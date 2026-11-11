@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/apps/ui/kit/theme"
 	"github.com/QuincySx/Alva/integration/engine"
 	"github.com/egoist/mygo/ui"
 )
@@ -102,12 +103,12 @@ func (p *NativePage) buildWorkspaceLocalIdentity(c *ui.Context) {
 }
 
 func (p *NativePage) buildWorkspaceSession(c *ui.Context, session hub.Session) {
-	p.buildWorkspaceNavigationSession(c, session, false, "session:"+session.ID)
+	p.buildWorkspaceNavigationSession(c, session, false, "session:"+session.ID, 0)
 }
 
 // region is the row's unique place in the list (pinned group, project, recent):
 // one session can appear in two regions, and widget keys must not collide.
-func (p *NativePage) buildWorkspaceNavigationSession(c *ui.Context, session hub.Session, recent bool, region string) {
+func (p *NativePage) buildWorkspaceNavigationSession(c *ui.Context, session hub.Session, recent bool, region string, leadingInset float32) {
 	t := c.Theme()
 	selected := p.selected == session.ID
 	// The row is the button plus its "更多" action; the same menu opens on
@@ -115,6 +116,7 @@ func (p *NativePage) buildWorkspaceNavigationSession(c *ui.Context, session hub.
 	ui.Row(c.Key("row:" + region)).FillWidth().MinWidth(0).Gap(2).AlignItems(ui.Center).Children(func() {
 		button := ui.ButtonBase(c.Key(region)).Label(p.sessionLabel(session)).Tooltip(p.sessionLabel(session)).
 			Grow(1).MinWidth(0).MinHeight(workspaceNavigationRowHeight).Padding(4, 8).Gap(8).AlignItems(ui.Center).Radius(8).
+			PaddingStart(theme.Space2 + leadingInset).
 			Selected(selected).Disabled(p.busy)
 		if selected {
 			button.Background(t.Surface)

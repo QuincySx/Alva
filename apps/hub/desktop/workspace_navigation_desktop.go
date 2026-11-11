@@ -315,6 +315,12 @@ func (p *NativePage) buildWorkspaceNavigation(c *ui.Context) {
 	p.list.Label = func(i int) string { return rows[i].label }
 	ui.List(c.Key("workspace-session-list"), &p.list, len(rows), func(i int) {
 		r := rows[i]
+		nested := r.path != "" && r.kind != "project"
+		leadingInset := float32(0)
+		if nested {
+			// Reserve the folder disclosure slot inside each child's hit area.
+			leadingInset = 2*theme.IconSmall + theme.Space2 - workspaceIconSize
+		}
 		buildRow := func() {
 			switch r.kind {
 			case "heading":
@@ -323,7 +329,10 @@ func (p *NativePage) buildWorkspaceNavigation(c *ui.Context) {
 				}
 			case "status":
 				if !p.layout.sidebarCollapsed {
-					ui.Text(c, r.label).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(c.Theme().TextMuted).Padding(4, 12)
+					label := ui.Text(c, r.label).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(c.Theme().TextMuted).Padding(4, 12)
+					if nested {
+						label.PaddingStart(theme.Space2 + leadingInset)
+					}
 				}
 			case "project-error", "child-error":
 				disabled := p.navigation.loading || p.navigation.request.query != p.sessionQuery
@@ -332,6 +341,7 @@ func (p *NativePage) buildWorkspaceNavigation(c *ui.Context) {
 					disabled = p.navigation.loading || child.loading || p.navigation.query != p.sessionQuery
 				}
 				p.workspaceNavigationAction(c, r.key, r.label+" · 重试", "triangle-alert", false).
+					PaddingStart(theme.Space2 + leadingInset).
 					Disabled(disabled).OnClick(func() {
 					if r.kind == "project-error" {
 						p.retryWorkspaceProjects()
@@ -349,9 +359,10 @@ func (p *NativePage) buildWorkspaceNavigation(c *ui.Context) {
 					OnClick:     func() { p.toggleWorkspaceProject(r.path) },
 				}).Tooltip(r.project.Path)
 			case "session", "recent", "pinned":
-				p.buildWorkspaceNavigationSession(c, r.session, r.kind == "recent", r.key)
+				p.buildWorkspaceNavigationSession(c, r.session, r.kind == "recent", r.key, leadingInset)
 			case "files":
 				p.workspaceNavigationAction(c, r.key, r.label, "folder", false).
+					PaddingStart(theme.Space2 + leadingInset).
 					Disabled(p.busy || p.Service.WorkspaceViews == nil).OnClick(func() { p.openWorkspaceSessionChooserForSession("resources", r.session.ID) })
 			case "projects-pager":
 				p.buildWorkspaceProjectPager(c)
@@ -361,10 +372,9 @@ func (p *NativePage) buildWorkspaceNavigation(c *ui.Context) {
 				p.buildWorkspaceRecentPager(c)
 			}
 		}
-		if r.path != "" && r.kind != "project" {
-			// Account for TreeRow's disclosure slot before adding one text-indent level.
-			indent := theme.Space2 + 2*theme.IconSmall + theme.Space2 - workspaceIconSize
-			ui.Column(c.Key("child:" + r.key)).FillWidth().MinWidth(0).PaddingStart(indent).Children(buildRow)
+		if nested {
+			// Only the tree level belongs outside the hover/selection background.
+			ui.Column(c.Key("child:" + r.key)).FillWidth().MinWidth(0).PaddingStart(theme.Space1).Children(buildRow)
 		} else {
 			buildRow()
 		}
