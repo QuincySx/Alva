@@ -4,6 +4,14 @@ Go 是当前唯一受维护实现；Rust 与旧前端已按用户授权存入 Gi
 技术栈决策见 [ADR 0012](./docs/adr/0012-go-native-stack.md)，当前结构见 [ARCHITECTURE](./docs/ARCHITECTURE.md)，运行说明见 [USAGE](./docs/USAGE.md)。
 目录与源码验收不等于全部功能对等、全部平台或外部账户验收。
 
+## 2026-11-12 Agent 能力收口核对
+
+当前交付顺序与源码/接线/验收边界统一到 [ROADMAP 的能力清单](./docs/ROADMAP.md#当前能力收口计划--2026-11-12)。重核确认 M2 的会话管理、继续、排队/插话、编辑重发、重新生成、版本/分叉及通知已有实现，产品入口越层允许清单已为空；此前路线图与 GAP-09/10 的滞后描述已修正，不能据旧“余下”清单重复开发。
+
+本轮在当前源码运行 `go test -mod=readonly -tags desktop -race -p 1 -timeout 4m ./tests/scenarios` 退出0，汇总73项测试/子测试通过。使用真实SQLite/工作区与Alva装配，模型为本地协议回放、外部引擎为fixture；没有调用真实Claude、读取凭据或启动新的真实模型请求。该结果不代表全部产品完成或所有平台/账号通过。
+
+仍需接通 Worktree 会话 Tab 桌面入口、长文本粘贴/图片投递与查找入口；普通 Turn 保存点/撤销仍需独立实施。已观察到的原生空闲加载停留继续按读取→采纳→帧→AX分阶段定因，不预先归因数据库或用常驻重绘作为修复。
+
 ## 2026-11-09 外部引擎审批与 HTTP 设置 API 变更
 
 Claude 经 `--permission-prompt-tool stdio` 接审批卡，Codex/Pi 默认 app-server/rpc；不支持审批的引擎在权限芯片上标「此引擎不会询问」。**HTTP 破坏性变更**：server 的设置开关（PUT `.../settings/{subagents|memory|media|media-decoder|browser|mcp/ID|aep/ID|commands/...}`）现在默认写应用级（对所有任务生效），`"scope":"session"` 才写会话级；启用宿主项须同请求带 `host_access_approved:true` 与 `fingerprint`（从新增的 `GET .../settings/app` 读取），拒绝为 409 + 中文 message。
