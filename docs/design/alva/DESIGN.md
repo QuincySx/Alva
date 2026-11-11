@@ -1,12 +1,22 @@
 # Alva 桌面原型与界面契约
 
-状态：**基础规范与组件复用、功能 SPEC、按需组合预览**，2026-10-26。保留已确认线稿和正式页面；页面维护与可点击原型按具体请求交付。这里定义目标界面及其规范入口，实际产品进度见根 MIGRATION。
+状态：**基础规范与组件复用、功能 SPEC、按需组合预览**。当前维护正式页面；这里定义目标界面及规范入口，实际产品进度见根 MIGRATION。
+
+## 当前正式稿与清理复核 · 2026-11-11
+
+当前唯一设计包是 `alva.smallpen`，只保留 **01 产品界面**：23 个正式页面，加上 22 号的 960 窄窗版本，共 24 个 HTML 文件、1 个原型起点和 144 条页面跳转。旧 **00 工作台线稿** 的 15 页与 **旧视觉草稿（暂不评审）** 的 34 页已移入废纸篓；需要恢复时可从 Git 提交 `47f6f5cc` 找回。
+
+清理后的 package revision 为 `0ad8440916fe300737c670f9394efc6b286391b58f709d91b217e58a5f446848`。保留的页面、56 个组件／481 个变体、Token、字体与 7 份功能 SPEC 共 93 个文件逐字节保持不变。`smallpen check` 0 错误、4 条重复原始值提醒；生成器一致性及 `TestDesignPagesAreStructurallySound` 通过，144 条跳转目标均存在。
+
+已在浏览器打开[正式稿预览](http://127.0.0.1:43128/)；[开发工作台](http://127.0.0.1:43128/#page-8)与[窄窗](http://127.0.0.1:43128/#page-9)可直接查看。预览由 SmallPen 原生 HTML 导出，包含 23 页／24 版本；143／144 个热点可导出，唯一遗漏是原稿中隐藏的 AddProvider。预览演示声明的导航，不执行真实业务。当前前台图片及来源见 [exports/README.md](./exports/README.md)。
+
+本轮检查、移出清单与同次原生图像证据在 `/tmp/alva-smallpen-cleanup-20261111-165022/`、`/tmp/alva-formal-review-20261111-evidence/`；这些是临时审阅材料。下文早期的 72 页、三画布、双包与线稿保留记录均对应清理前历史，不是当前库存或编辑入口。
 
 **旧 JSON 包已于 2026-11-09 删除**：`alva-foundation.smallpen`、第一版 `alva.smallpen`、`preview.html`、`review.json` 及其作者脚本都可在 git 历史中找到，删除前的最后一个提交是 `690c4525`；下文所有对它们的引用（revision、`review.json.*`、旧命令）都是历史记录。
 
-**2026-11-09 格式迁移**：72 张页面已在 `alva.smallpen` 的 `pages/` 重建（01 产品界面 23、00 工作台线稿 15、旧视觉草稿（暂不评审）34，另有 22 号的 960 窄窗版本 `22 对话与面板.tablet.html`，它是窄窗版本、不是平板设备）；原型 3 个起点和 601 条连线（586 页面跳转、15 返回）都迁过来，需求和标注在 `docs/design/alva/requirements/*.md`。SmallPen 已废弃旧 JSON 包格式，本文里 `page draw`、`project show`、`component-define` 等命令和对旧包 revision 的引用都属历史记录。现行设计包是 `alva.smallpen`（新 HTML 格式：Token 与 56 个组件由生成器维护，72 张页面是包自己的正本、直接编辑），工作方式见 [CLI-GUIDE](./CLI-GUIDE.md)。
+**2026-11-09 格式迁移（清理前历史）**：72 张页面已在 `alva.smallpen` 的 `pages/` 重建（01 产品界面 23、00 工作台线稿 15、旧视觉草稿（暂不评审）34，另有 22 号的 960 窄窗版本 `22 对话与面板.tablet.html`，它是窄窗版本、不是平板设备）；原型 3 个起点和 601 条连线（586 页面跳转、15 返回）都迁过来，需求和标注在 `docs/design/alva/requirements/*.md`。SmallPen 已废弃旧 JSON 包格式，本文里 `page draw`、`project show`、`component-define` 等命令和对旧包 revision 的引用都属历史记录。现行设计包是 `alva.smallpen`（新 HTML 格式：Token 与 56 个组件由生成器维护，72 张页面是包自己的正本、直接编辑），工作方式见 [CLI-GUIDE](./CLI-GUIDE.md)。
 
-**2026-11-11 迁移复核（外部执行器实测）**：包身份 `pkg_6f1c0a8e2b5d4c379a1e5d0b7c3f2a41`，检查时的 revision `420a6c06afd9fbf55bfb84af6b52e328a9273da63bddbf1a5f78c54923c9827b`；`build_next.py --check` 与 `smallpen check` 均 0 错误。清点：72 页/73 版本、56 组件/481 变体、76 个生效 Token（61 个导出到 Kit + 15 个派生）、3 个原型起点、601 条连线、7 份需求 Markdown（27 条需求、64 条标注）。渲染复核：默认 light+desktop 554 目标无失败，78 条 `low_ui_contrast`；`--all-themes` 四种组合 216 条对比度提醒加 10 条排版发现，全部来自 22 号 desktop 版本被强行套 `viewport/narrow`（其真实窄窗是 `22 对话与面板.tablet.html`）；`text-contrast` 1889 处仍是跳过覆盖；另有 60 条 `repeated_raw_value` 提醒：41 条在 `00 工作台线稿`、19 条在 `旧视觉草稿（暂不评审）`，按值是 33 个颜色、11 个字体、10 个间距、6 个圆角的重复字面量；保留的线稿与旧视觉草稿本就带这些原始值，本轮不扩 Token、不改设计。修复：21 号 `PageTitle` 与 22 号 tablet 的 `ChatTitle` 补上 `text-text`，否则暗色下标题为黑。两处补 `text-text` 后包被接受的 revision 是 `51a05a0439d00116491939f65b7ccef5feda1867c3c451c205915cb95e1f23c6`；整包基线检查是在 `420a6c06a` 做的，修复后只做了 scoped 复核（21 明/暗 desktop、22 tablet 配 `viewport/narrow` 明/暗），未在新 revision 上重跑整包 `--all-themes`。证据在 `/tmp/alva-smallpen-audit-2026-11-11/`（临时目录，不入库）。
+**2026-11-11 迁移复核（清理前历史，外部执行器实测）**：包身份 `pkg_6f1c0a8e2b5d4c379a1e5d0b7c3f2a41`，检查时的 revision `420a6c06afd9fbf55bfb84af6b52e328a9273da63bddbf1a5f78c54923c9827b`；`build_next.py --check` 与 `smallpen check` 均 0 错误。清点：72 页/73 版本、56 组件/481 变体、76 个生效 Token（61 个导出到 Kit + 15 个派生）、3 个原型起点、601 条连线、7 份需求 Markdown（27 条需求、64 条标注）。渲染复核：默认 light+desktop 554 目标无失败，78 条 `low_ui_contrast`；`--all-themes` 四种组合 216 条对比度提醒加 10 条排版发现，全部来自 22 号 desktop 版本被强行套 `viewport/narrow`（其真实窄窗是 `22 对话与面板.tablet.html`）；`text-contrast` 1889 处仍是跳过覆盖；另有 60 条 `repeated_raw_value` 提醒：41 条在 `00 工作台线稿`、19 条在 `旧视觉草稿（暂不评审）`，按值是 33 个颜色、11 个字体、10 个间距、6 个圆角的重复字面量；保留的线稿与旧视觉草稿本就带这些原始值，本轮不扩 Token、不改设计。修复：21 号 `PageTitle` 与 22 号 tablet 的 `ChatTitle` 补上 `text-text`，否则暗色下标题为黑。两处补 `text-text` 后包被接受的 revision 是 `51a05a0439d00116491939f65b7ccef5feda1867c3c451c205915cb95e1f23c6`；整包基线检查是在 `420a6c06a` 做的，修复后只做了 scoped 复核（21 明/暗 desktop、22 tablet 配 `viewport/narrow` 明/暗），未在新 revision 上重跑整包 `--all-themes`。证据在 `/tmp/alva-smallpen-audit-2026-11-11/`（临时目录，不入库）。
 
 **对比度取舍（用户决定，2026-11-09）**：美观优先。只靠描边区分的控件（Checkbox／Radio／Switch 关闭态、头像、禁用态等）在亮色下与背景对比度低于 WCAG 1.4.11 的 3:1，`check --render` 的约 29 条 `low_ui_contrast` 提醒（新包全部页面计入后更多）视为已知、接受；不为满足它去改 `controlBorder`、`border` 等颜色 Token 或组件描边。参照的 lobe-mygo 未选中 Checkbox 描边约 1.16:1，比我们的约 2.6 更淡。
 
@@ -192,6 +202,8 @@ Product revision `0c285b1d5e710f87559a6b84c6bb8b312ba1cbe26a73981a6ed23e8e488411
 本次只改 `home-composer` 的5条既有说明和 `providers` 的一条来源说明，保持requirement ID、标题、links、全部annotation/flow、图形、Token、组件和线稿。Product revision为 `b11e1b3104d71cd4697869fac0cd309256ae33bd3648159a3dd51726d72992b4`，Foundation保持 `1f19aafa7ac0e316c04ed462b13716ed2a8ea5e11500b71ef488bfdcfe13284b`。[保留性核对](./exports/archive/core-composer-contract-2026-10-26.json)只证明本次元数据写入；实现、窗口/设备、真实Codex和一小时稳定性验收另见MIGRATION，不将旧图像或旧测试改标为本轮通过。
 
 ## 现行工作方式：基础规范、SPEC与组合预览 · 2026-10-26
+
+本节记录旧 JSON 阶段的流程。现行 HTML 作者方式见 [CLI-GUIDE](./CLI-GUIDE.md)，功能正本在 `requirements/*.md`；以下旧命令、双包和 JSON requirement 路径不再作为当前操作入口。
 
 本轮采用 `smallpen help skills --json` 提供的 `smallpen-ui-design` Skill（核对版本 alpha.21）。Skill 提供设计/预览操作流程；本项目的风格、组件和业务选择仍由以下现有位置维护，不复制到 Skill 中。
 
@@ -491,6 +503,8 @@ CLI spec 能读取精确容器坐标、尺寸和对齐规则；这些数据不�
 
 ## 正式 Design System 与页面装配
 
+本节为清理前历史记录；当时保留的两个旧画布已在 2026-11-11 移出当前包，当前库存和来源以上方复核为准。
+
 原 **00 工作台线稿** 的 15 张画板保持原始文件与连线；另在 **01 产品界面** 装配正式界面。旧视觉草稿继续保留。复用现有 Foundation 包和依赖身份，新增 `ui.*` Tokens 与 `Alva …` 组件族，不修改早期 90 个 Token 或 10 个组件的含义。正式组件从 SmallPen 原生组件目录和自动生成的 Design System 浏览，不另造组件展示页面集合。
 
 视觉方向是纸白 / 深墨双主题，以阅读、查找和明确的行动层级为先。暖珊瑚色用于身份、主操作、焦点和必要选择，普通操作使用中性色；成功、警告、危险保留独立语义。主操作实底，次要操作柔和底色，轻操作透明。输入区保留浅边界，阴影只用于浮层；不以层层套卡片、常驻装饰动画建立层级。密集工具状态优先折叠，停止与待处理事项保持可发现。
@@ -568,9 +582,9 @@ Web 健康检查和两份工作区投影均返回最终 revision，投影错误�
 
 ## 当前先在 SmallPen 看什么
 
-当前通过 SmallPen 网页服务查看原始可编辑设计：[正式产品界面](http://127.0.0.1:43128/?screen=workspace&file-id=52af4e0e-c022-5cdd-af7c-e0821c774456&page-id=14e1fbeb-6b2d-50e8-b141-c970dd88198d&layout=layers)、[Tokens 与组件库](http://127.0.0.1:43128/?screen=workspace&file-id=f9594f9e-ee60-542c-9ba5-b10d0ab0bb76&page-id=9b4f7fb5-4683-5d2f-bdda-2b86243e8997&layout=layers)、[保留的工作台线稿](http://127.0.0.1:43128/?screen=workspace&file-id=52af4e0e-c022-5cdd-af7c-e0821c774456&page-id=0edcf8ef-1e5f-5483-a7bf-cf990ffaf8af&layout=layers)。这些 file/page ID 取自实际 Web 工作区投影。用户在 ORCA 旁边打开网页即可，后续不自动启动桌面端。服务直接加载两份 SmallPen 设计包。
+当前通过 [SmallPen 原生正式稿预览](http://127.0.0.1:43128/) 审阅 01 产品界面的 23 页／24 版本。设计正本是单个 HTML 包 `alva.smallpen`，作者入口见 [CLI-GUIDE](./CLI-GUIDE.md)；本轮浏览器页面是可导航审阅导出，不是设计编辑器或业务客户端。
 
-第一张画布 **00 工作台线稿** 包含四张工作台画板、05 模型选择器、06 输入区添加菜单、07 右侧工作区、08–11 供应商与模型设置，以及 12–15 伙伴与群聊。**框架 / 03 成果展开** 展示真实工作台中的右侧文件标签；**选择器 / 07 右侧工作区** 在一张组件画板内对照空态、已开标签的后台任务空态及添加标签菜单，不复制整套应用页面。
+当前只有 **01 产品界面** 画布，包含工作台、交互菜单、伙伴、设置和连接等正式页面。旧线稿与旧视觉草稿已在 2026-11-11 移出当前包，历史内容可从 Git `47f6f5cc` 找回。
 
 本轮参照并实际查看了 [Codex 官方工作台截图与发布说明](https://learn.chatgpt.com/docs/changelog)、[Claude 的对话与浏览器并排界面](https://claude.com/product/cowork)、[Cursor Agents Window 的会话与文件并排界面](https://cursor.com/docs/agent/agents-window)。这些是结构参考，不代表三个产品具有相同布局或能力；以下是 Alva 的设计判断：
 
@@ -601,7 +615,7 @@ SmallPen 只保留一张选择器画板，生产实现一个模型选择组件�
 
 本轮模型优先 revision：`6c63c17bc5ef60afc5e3d32c552c05eac5d81fe40cc4f197fa5d48082b586eb6`。主选择器为 560 × 484，同一张 880 × 560 画板额外展示左侧配置浮层。浅色桌面检查完整完成，0 问题；实际 CLI 渲染已人工查看，之后仅去除重复原型连线。当前记录见 `review.json.currentModelFirstSelectorReview`；各轮旧方案及检查保留原 revision，不能用于声称当前原型具备动态选择能力。
 
-第二张画布 **旧视觉草稿（暂不评审）** 保留早期细化内容。原先暂缓的 Foundation 在本轮正式扩展；旧定义仍按历史用途保留。下面的功能覆盖、配置和交互清单作为后续细化的候选约束，**产品行为继续遵循线稿契约，正式视觉以 01 产品界面和 Alva 组件族为准**。旧 PNG、离线预览及其报告只对应原有细化草稿，不是本轮交付入口；本轮不新增仓库内导出集合。
+历史上的 **旧视觉草稿（暂不评审）** 已退出当前维护包。以下早期功能清单保留历史用途；现行功能规则以 `requirements/*.md` 为正本，视觉以 01 产品界面与共享组件为准。
 
 工作台初版的审阅 revision 为 `953730354dfdafef91e06d22f983c71a09b5c084c960f03fdfc436a553a0fa58`：当时四张浅色桌面线稿完整检查、0 问题、15 条原生连线，四张渲染已人工查看。当前选择器记录见 `review.json.currentModelFirstSelectorReview`。窄窗、主题、细部交互和生产运行留待继续验收。当前使用 SmallPen Web 服务；ORCA 的 iab 自动创建接口不可用，用户可直接点击上方链接打开，浏览器画布显示尚未自动确认。桌面旧报告保留原 revision。
 
@@ -712,7 +726,7 @@ SmallPen Web 的 `/health` 正常，工作区 API 已返回同一最终 revision
 
 页面里的项目名、任务、文件、模型路由和运行结果均为示例数据。原型导航不连接真实账户、不保存配置、不发起模型调用，不代表控件已经有实际业务行为。
 
-作者意图与日志保留早期试写和拒绝记录，不是按文件顺序全部重放的迁移脚本；当前可编辑设计以两份保存的包为准。`workbench.py` 维护四张工作台、输入区和右侧共用外壳；`model_picker.py`、`composer_menu.py`、`right_workspace.py` 维护各自局部组件；`provider_setup.py` 维护保留的历史线稿；当前正式连接流程由 `product_pages.provider_setup()` 与 `design_system.provider_definitions()` 维护，`companions.py` 维护伙伴身份、Skills 与群聊布局。写入必须提供已审阅的 `--since` revision；工作台可按 `--page` 限定，`--setup` 只用于初次转换，不可重放。`review.py` / `preview.py` 仍只审阅旧细化草稿，不覆盖本轮线稿，也不应重标旧导出的 revision。
+早期 JSON 作者脚本与日志仅作历史，不按文件顺序重放。当前作者入口统一见 [CLI-GUIDE](./CLI-GUIDE.md)：维护单个 HTML 包，旧脚本、双包和旧原生 ID 不再是当前编辑入口。
 
 ## 设计选择
 

@@ -1,10 +1,9 @@
 # exports 目录卫生
 
-- 根目录严格只保留三张前台 PNG、`README.md`、`AGENTS.md` 与 `archive/`。
-- 不新增根目录脚本、日志、报告或其他 JSON；技术来源、报告与完整原生证据放入 archive 子目录。
-- 当前三张来自已保存正本 `2854e314e6e451feac570500c2a53c95b81845dffd3064f5d851125c8947a8a5` 的
-  `export --format png --evidence` 原生导出（保存后重跑），不再是待审 preview。
-- B3 的窗口壳可见留白统一绑定现有 `{ui.space.2}`（8px）；顶部 8px 从工具行下沿计算，标题栏仍高 36px。
-- 前台 PNG 与 `archive/workspace-tabs-reference-2026-11-06/formal/` 内 fresh 副本同哈希；
-  旧 preview 材料保留在 `archive/workspace-tabs-reference-2026-11-06/` 与 `b3/`，不得冒充正本血缘。
-- 设计已保存 ≠ 运行端验收；运行状态见根 MIGRATION，不由本目录图片推定。
+- 根目录只保留三张前台 PNG、`README.md`、`AGENTS.md` 与 `archive/`；不新增脚本、日志或 JSON。
+- 当前前台 PNG 来自 HTML 正式包 revision `0ad8440916fe300737c670f9394efc6b286391b58f709d91b217e58a5f446848`。
+- 22 desktop 浅色／深色为 1440×960；22 tablet + viewport/narrow 深色为 960×960。
+- 使用 `export --format png --evidence`，图、spec、wireframe、evidence 必须来自同次布局；每张分别保留主题和 layout hash。
+- 本轮临时证据位于 `/tmp/alva-formal-review-20261111-evidence/`；后续使用前核对包 revision，过期则重新导出。
+- 当前正式页面及浏览器入口见 README.md。旧线稿和视觉草稿已退出设计包，旧 archive 材料仅代表历史，不能冒充当前血缘。
+- 页面维护与浏览器 Review 不等于运行端功能验收；实际状态仍见根 MIGRATION。

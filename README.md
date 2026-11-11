@@ -113,7 +113,7 @@ Go 实现采用 [GNU AGPL-3.0-only](./LICENSE) 开源，第三方声明见 [NOTI
 协议转换吸收 yetone/magpie 固定 MIT 源码切片，不引入其完整应用或 new-api 服务。native协议直连薄适配，
 跨协议才调用Magpie；有损工具/推理续传明确拒绝，不以EOF补成功。第三方 DTO 不进入 wire/kernel/Agent SDK。
 
-界面规范从 [SmallPen 基础设计与功能契约](./docs/design/alva/DESIGN.md) 进入；设计或预览前通过 `smallpen help skills --json` 加载工具自带 Skill，并读项目 [CLI 指南](./docs/design/alva/CLI-GUIDE.md)。基础 Token/组件与需求正本复用现有定义；要试业务组合可在包外 `drafts/` 写草稿，用 `smallpen check --draft`、`view --draft --as png` 或 `export --draft` 以包的 Token/组件渲染，而不保存样例页面。已有 [设计包](./docs/design/alva/alva.smallpen) 保留「00 工作台线稿」与「01 产品界面」；离线预览是旧细化草稿。设计规范可映射不同平台，Alva 当前生产桌面栈与实际平台验收仍分别以 ADR 和 MIGRATION 为准。
+界面规范从 [SmallPen 基础设计与功能契约](./docs/design/alva/DESIGN.md) 进入；设计或预览前通过 `smallpen help skills --json` 加载工具自带 Skill，并读项目 [CLI 指南](./docs/design/alva/CLI-GUIDE.md)。基础 Token/组件与需求正本复用现有定义；要试业务组合可在包外 `drafts/` 写草稿，用 `smallpen check --draft`、`view --draft --as png` 或 `export --draft` 以包的 Token/组件渲染，而不保存样例页面。当前 [设计包](./docs/design/alva/alva.smallpen) 只保留「01 产品界面」canvas 的 23 个正式页面及 22 号的 960 窄窗版本（共 24 个 HTML 文件）；旧「00 工作台线稿」与旧视觉草稿已于 2026-11-11 移出当前包，可从 git `47f6f5cc` 找回。审阅使用 SmallPen 原生导出的浏览器预览，当前入口见 [预览说明](./docs/design/alva/exports/README.md)。设计规范可映射不同平台，Alva 当前生产桌面栈与实际平台验收仍分别以 ADR 和 MIGRATION 为准。
 页面进入Go实现时先看[页面/业务/存储映射](./docs/ARCHITECTURE.md#hub-页面与业务落地)；页面共用产品服务与所选存储，功能实施和真实平台验收分别以[MIGRATION](./MIGRATION.md)及设计状态表为准，不以静态页面或构建完成代替业务验收。
 Hub业务先按[领域职责与各入口覆盖表](./docs/ARCHITECTURE.md#hub-页面与业务落地)定位owner；引用、路由、审批、调度、目标、伙伴历史及连接推理的可重复操作见[Hub业务验收](./docs/HUB-FLOWS.md)。两份地图分别说明职责与实际流程，不以某个页面完成代替整个领域完成。
 

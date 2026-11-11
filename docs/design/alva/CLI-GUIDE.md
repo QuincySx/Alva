@@ -19,7 +19,7 @@ alva.smallpen/
   index.html       包名、包 ID、主题默认值（<html data-appearance="light" data-viewport="desktop">）
   tokens.css       Token、主题、@font-face
   components/*.html  每个文件一个 <sp-component>：共享元素 + <sp-variant when="Kind: A; State: B">
-  pages/<模块>/<页面>[.mobile|.tablet].html   页面：72 张，是包自己的正本，直接编辑（22 号的 .tablet 是 960 窄窗，不是平板设备）
+  pages/<模块>/<页面>[.mobile|.tablet].html   页面：23 张 / 24 个文件，是包自己的正本，直接编辑（22 号的 .tablet 是 960 窄窗，不是平板设备）
   assets/fonts/    TTF 字体（Alva UI Sans SC、JetBrains Mono、Alva Interface Icons）
 ```
 
@@ -47,11 +47,11 @@ smallpen check PKG --revert [--file F]  # 把被拒绝的文件退回已接受�
 
 `check` 会写入“已接受版本”状态，只对要接受的新包运行，不要在别人正在 App 里打开的包上乱跑。`--all-themes` 耗时很长（超过 2 分钟），需要时放在能等待完成的地方。
 
-警告与渲染问题分开阅读：`check --render` 的发现不会让检查失败，但要逐条判断。在 revision `420a6c06a`（2026-11-11 实测）：
+警告与渲染问题分开阅读：`check --render` 的发现不会让检查失败，但要逐条判断。当前清理后 revision `0ad84409` 的数据检查为 0 错误、4 条重复原始值提醒；当前审阅入口见 [DESIGN](./DESIGN.md#当前正式稿与清理复核--2026-11-11)。以下是在清理前 revision `420a6c06a` 的历史渲染范围，不能套用到任意当前目标：
 
-- 不带 `--theme` 的默认作用域（`appearance/light + viewport/desktop`，554 个目标）：78 条 `low_ui_contrast`，没有越界或断词；另有 60 条 `repeated_raw_value` 提醒：41 条在 `00 工作台线稿`、19 条在 `旧视觉草稿（暂不评审）`，按值是 33 个颜色、11 个字体、10 个间距、6 个圆角的重复字面量。保留的线稿与旧视觉草稿本来就带这些原始值，本轮不扩 Token、不改设计；它们不是错误。
+- 不带 `--theme` 的默认作用域（`appearance/light + viewport/desktop`，554 个目标）：78 条 `low_ui_contrast`，没有越界或断词；另有 60 条 `repeated_raw_value` 提醒：41 条在 `00 工作台线稿`、19 条在 `旧视觉草稿（暂不评审）`，按值是 33 个颜色、11 个字体、10 个间距、6 个圆角的重复字面量。保留的线稿与旧视觉草稿本来就带这些原始值，本轮不扩 Token、不改设计；它们不是错误。（此条目标数按 2026-11-11 清理前的 72 页包统计，属清理前历史记录；清理后这两个 canvas 已移出包。）
 - 加 `--all-themes` 后是 216 条 `low_ui_contrast`（78+78+30+30，明暗 × 宽窄）加上 10 条排版发现：8 条 `content_overflow` 与 2 条 `text_word_split`，全部只发生在 `工作台 / 22 对话与面板` 的 **desktop 页面版本被强行套上 `viewport/narrow`** 时。22 号真正的窄窗版本是 `22 对话与面板.tablet.html`（body 写死 960），所以不要把 `--all-themes` 的结果说成“所有组合都干净”。
-- 每次都跳过的检查：`text-contrast`（1889 处，原因是要不透明纯色文字且祖先背景无混排），这属于覆盖缺口而不是通过。
+- 上述历史整包作用域跳过 `text-contrast` 1889 处（需要不透明纯色文字且祖先背景无混排）；具体数量随目标而变，跳过属于覆盖缺口而不是通过。
 
 对比度那部分（只靠描边的控件低于 3:1）已由用户决定接受，见 `AGENTS.md` 与 DESIGN.md 的对比度取舍；不要为此改 Token 或组件描边。
 
@@ -89,8 +89,8 @@ smallpen export PKG --draft drafts/Trial.html --format html --output DIR
 
 ## 页面、原型与需求
 
-- **canvas**：页面 `<body data-canvas="01 产品界面">` 分组；三个 canvas 是 `01 产品界面`（23）、`00 工作台线稿`（15）、`旧视觉草稿（暂不评审）`（34）。
-- **原型**：起点是 `<body data-flow="名称">`（每个 canvas 一个），跳转是元素上的 `data-click="模块/页面"`，返回是 `data-click="back"`。连线只在同一个 canvas 内有效，601 条连线都落在存在的同 canvas 页面上。组件实例内部的部件要链接时，写在 `<sp-use>` 里对应的覆盖元素上。守这条的是 `TestDesignPagesAreStructurallySound`（`apps/ui/kit/theme/design_sync_test.go`）：它只保证结构（每个页面有 canvas、每个 canvas 恰好一个 `data-flow` 起点、连线落在同 canvas 的页面、需求文件里的 `pages/...` 存在），数量只记录不断言。
+- **canvas**：页面 `<body data-canvas="01 产品界面">` 分组；当前包只有一个 canvas `01 产品界面`（23 页 / 24 个文件）。旧的 `00 工作台线稿`（15）与 `旧视觉草稿（暂不评审）`（34）已于 2026-11-11 移出维护包，可从 git `47f6f5cc` 找回。
+- **原型**：起点是 `<body data-flow="名称">`（每个 canvas 一个，当前即 `工作台 / 21 新任务`），跳转是元素上的 `data-click="模块/页面"`，返回是 `data-click="back"`。连线只在同一个 canvas 内有效，当前 144 条 `data-click` 都落在存在的 `01 产品界面` 页面上（清理前为 3 起点 / 601 连线，属历史记录）。组件实例内部的部件要链接时，写在 `<sp-use>` 里对应的覆盖元素上。守这条的是 `TestDesignPagesAreStructurallySound`（`apps/ui/kit/theme/design_sync_test.go`）：它只保证结构（每个页面有 canvas、每个 canvas 恰好一个 `data-flow` 起点、连线落在同 canvas 的页面、需求文件里的 `pages/...` 存在），数量只记录不断言。
 - **窄窗**：`--theme viewport/narrow` 只换 Token 值（宽 1024）；整页布局不同的才另写文件。22 号的 960 窄窗是 `22 对话与面板.tablet.html`，body 写死 960。
 - **需求与标注**：新格式没有这两个对象。7 份需求在 `docs/design/alva/requirements/*.md`（正本），每条列出绑定的页面文件和 `data-name` 链；绑定过的页面顶部有一行 `<!-- 需求与标注见 … -->`，App 保存时可能丢掉这行，不影响正本。
 - **来历**：这些页面由旧 JSON 包一次性转换而来（转换脚本已随旧包删除），现在页面就是包里的正本，直接编辑。
