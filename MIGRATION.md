@@ -16,6 +16,8 @@ Go 是当前唯一受维护实现；Rust 与旧前端已按用户授权存入 Gi
 
 最终输入链路的定向race回归：Product 17项、desktop 29项（含真实OnPaste分派、草稿恢复、失败重贴/保留其他来源、迟到回执、typed首发和不内联长正文），architecture 278项全部通过；受影响包vet通过，模块完整性校验通过。期间补强了明确粘贴的UTF-8文字始终保持纯文本，PDF/HTML样式前缀不触发文档处理。
 
+整仓 `go test -mod=readonly -tags desktop -race -p 1 -timeout 6m ./...` 退出0，全树vet退出0；这两轮在最后的纯文本分类补强前启动，不冒充最终冻结源码的整仓复跑，最终受影响包以以上定向回归/vet为据。生产构建源为 `f9f78768`，已原位更新唯一 `/Users/smallraw/Applications/Alva.app`；严格签名和安装后的Go build ID核对通过，原Info.plist/全部Resources/启动profile保持。实际窗口已正常退出、重开，未触发真实模型调用；该安装验收不替代系统粘贴及模型读取附件的实机验收。
+
 ## 2026-11-09 外部引擎审批与 HTTP 设置 API 变更
 
 Claude 经 `--permission-prompt-tool stdio` 接审批卡，Codex/Pi 默认 app-server/rpc；不支持审批的引擎在权限芯片上标「此引擎不会询问」。**HTTP 破坏性变更**：server 的设置开关（PUT `.../settings/{subagents|memory|media|media-decoder|browser|mcp/ID|aep/ID|commands/...}`）现在默认写应用级（对所有任务生效），`"scope":"session"` 才写会话级；启用宿主项须同请求带 `host_access_approved:true` 与 `fingerprint`（从新增的 `GET .../settings/app` 读取），拒绝为 409 + 中文 message。
