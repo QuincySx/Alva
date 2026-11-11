@@ -25,6 +25,86 @@ func composerFixtureFile(t *testing.T, name string, data []byte) string {
 	}
 	return path
 }
+
+func TestComposerPastedTextReopensWithScopedReadsAndSearch(t *testing.T) {
+	s, requests := fixture(t)
+	scope := hub.ComposerDraftScope{Kind: "home", ID: "pasted-source"}
+	text := strings.Repeat("引用🙂\n", 4000) + "unique clipboard needle\n"
+	f, err := s.CaptureComposerText(t.Context(), scope, text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !f.Text || f.Name != "pasted-text.txt" || f.Bytes != int64(len(text)) || len(requests) != 0 || s.Runtime.HasActive() {
+		t.Fatal("pasted text lost bytes or executed", f)
+	}
+	selection := SelectedComposerFile(f)
+	path, err := s.ComposerFilePrivatePath(t.Context(), selection, false)
+	if err != nil || f.SourcePath != path {
+		t.Fatal("pasted source was not its retained private original", f, path, err)
+	}
+	manifests, input, err := s.PrepareComposerFileContext(t.Context(), []ComposerFileSelection{selection}, 16<<10)
+	if err != nil || len(manifests) != 1 || manifests[0].InlineText != "" || strings.Contains(input, "unique clipboard needle") {
+		t.Fatal("long pasted text was inlined instead of referenced", manifests, err)
+	}
+	store := s.Store.(*productstore.Store)
+	if err = store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := productstore.Open(t.Context(), filepath.Join(s.DataDirectory, "product"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	cold := &HubService{Store: reopened, DataDirectory: s.DataDirectory}
+	page, err := cold.ReadComposerFile(t.Context(), selection, false, 0, 64<<10)
+	if err != nil || string(page.Data) != text {
+		t.Fatal("reopened pasted text changed", err)
+	}
+	found, err := cold.SearchComposerFile(t.Context(), selection, false, "unique clipboard needle", 0, 10)
+	if err != nil || len(found.Matches) == 0 {
+		t.Fatal("pasted text was not searchable", found, err)
+	}
+	foreign := selection
+	foreign.Scope.ID = "another-draft"
+	if _, err = cold.ReadComposerFile(t.Context(), foreign, false, 0, 4096); !errors.Is(err, hub.ErrComposerFileChanged) {
+		t.Fatal("foreign draft read pasted text", err)
+	}
+}
+
+func TestComposerPastedTextRejectsInvalidOrCancelledInput(t *testing.T) {
+	s, _ := fixture(t)
+	scope := hub.ComposerDraftScope{Kind: "home", ID: "invalid-paste"}
+	for _, text := range []string{"", "a\x00b", string([]byte{0xff})} {
+		if _, err := s.CaptureComposerText(t.Context(), scope, text); err == nil {
+			t.Fatal("invalid pasted text was saved")
+		}
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := s.CaptureComposerText(ctx, scope, "cancelled text"); !errors.Is(err, context.Canceled) {
+		t.Fatal("cancelled paste was saved", err)
+	}
+	store, err := s.composerFileStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, err := store.ListComposerFiles(t.Context(), scope, 8)
+	if err != nil || len(files) != 0 {
+		t.Fatal("rejected paste committed a catalog entry", files, err)
+	}
+}
+
+func TestComposerPastedDocumentSyntaxStaysPlainText(t *testing.T) {
+	s, _ := fixture(t)
+	scope := hub.ComposerDraftScope{Kind: "home", ID: "text-not-document"}
+	for _, text := range []string{"%PDF-1.7\nquoted document syntax", "<html><body>quoted markup</body></html>"} {
+		f, err := s.CaptureComposerText(t.Context(), scope, text)
+		if err != nil || !f.Text || f.MediaType != "text/plain; charset=utf-8" || f.TextKey != "" {
+			t.Fatal("explicit text was parsed as a document", f, err)
+		}
+	}
+}
+
 func TestComposerFilePreSessionCaptureSurvivesRestartAndSourceRemoval(t *testing.T) {
 	s, requests := fixture(t)
 	scope := hub.ComposerDraftScope{Kind: "home", ID: "project-first-send"}

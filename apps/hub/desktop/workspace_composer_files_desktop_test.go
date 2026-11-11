@@ -7,15 +7,130 @@ package hubdesktop
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/apps/hub/product"
+	view "github.com/QuincySx/Alva/apps/ui/chat"
 	"github.com/egoist/mygo/ui"
 )
+
+func TestWorkspaceLongPasteBecomesDurableSearchableAttachment(t *testing.T) {
+	service := durableWorkspaceService(t)
+	p := NewNativePage(service)
+	tester := ui.NewTester(workspaceStaticView(p), 1240, 850)
+	p.loadWorkspaceDraft()
+	waitWorkspace(t, p, tester, func() bool { return p.workspaceDraftEntry(p.workspaceComposerDraftScope()).known })
+	if err := tester.Click("Message"); err != nil {
+		t.Fatal(err)
+	}
+	tester.Type("请分析附件，保留这段说明")
+	want := p.model.Draft
+	text := strings.Repeat("代码与说明🙂\n", 3000) + "paste-search-marker\n"
+	tester.SetClipboard(text)
+	tester.Command("paste")
+	waitWorkspace(t, p, tester, func() bool { return !p.busy && len(p.composerFiles[""]) == 1 })
+	if p.model.Draft != want || p.problem != "" || p.selected != "" || service.Runtime.HasActive() {
+		t.Fatal("paste changed the prompt, created a session or executed", p.model.Draft, p.problem)
+	}
+	selection := p.composerFiles[""][0]
+	page, err := service.ReadComposerFile(t.Context(), selection, false, 0, 64<<10)
+	if err != nil || string(page.Data) != text {
+		t.Fatal("clipboard bytes were not retained", err)
+	}
+	found, err := service.SearchComposerFile(t.Context(), selection, false, "paste-search-marker", 0, 10)
+	if err != nil || len(found.Matches) != 1 {
+		t.Fatal("clipboard attachment cannot be searched", found, err)
+	}
+	p.flushWorkspaceDraft()
+	scope := p.workspaceComposerDraftScope()
+	waitWorkspace(t, p, tester, func() bool {
+		e := p.workspaceDraftEntry(scope)
+		return !e.dirty && !e.saving && len(e.queue) == 0
+	})
+	cold := NewNativePage(service)
+	coldTester := ui.NewTester(workspaceStaticView(cold), 1240, 850)
+	cold.loadWorkspaceDraft()
+	waitWorkspace(t, cold, coldTester, func() bool { return len(cold.composerFiles[""]) == 1 && !cold.workspaceDraftEntry(scope).loading })
+	if cold.model.Draft != want || cold.composerFiles[""][0] != selection {
+		t.Fatal("draft reload lost pasted attachment or prompt")
+	}
+	sessions, err := service.Conversations.Page(t.Context(), "", hub.SessionCursor{}, 8)
+	if err != nil || len(sessions.Sessions) != 0 {
+		t.Fatal("paste created a conversation", sessions, err)
+	}
+}
+
+func TestWorkspacePasteFailureKeepsOtherPendingFilesAndCanBeRetried(t *testing.T) {
+	service, requests := fixture(t)
+	p := NewNativePage(service)
+	p.model.Draft = "keep manual draft"
+	tester := ui.NewTester(workspaceStaticView(p), 1240, 850)
+	missing := filepath.Join(t.TempDir(), "not-created.txt")
+	p.captureWorkspaceFilePaths([]string{missing})
+	waitWorkspace(t, p, tester, func() bool { return !p.busy && len(p.composerFilePending[""]) == 1 })
+	if !p.captureWorkspacePastedText(strings.Repeat("x", view.MaxDraftBytes) + "\x00") {
+		t.Fatal("long clipboard input was not handled")
+	}
+	waitWorkspace(t, p, tester, func() bool { return !p.busy })
+	if p.model.Draft != "keep manual draft" || len(p.composerFilePending[""]) != 1 || p.composerFilePending[""][0].path != missing || !strings.Contains(p.problem, "重新粘贴") {
+		t.Fatal("failed paste lost another pending file or the draft", p.composerFilePending, p.problem)
+	}
+	p.captureWorkspacePastedText(strings.Repeat("x", view.MaxDraftBytes+1))
+	waitWorkspace(t, p, tester, func() bool { return !p.busy && len(p.composerFiles[""]) == 1 })
+	if len(p.composerFilePending[""]) != 1 || p.composerFilePending[""][0].path != missing || len(requests) != 0 || service.Runtime.HasActive() {
+		t.Fatal("retry lost an unrelated pending source or executed")
+	}
+}
+
+func TestWorkspacePasteThresholdAndMemoryBudget(t *testing.T) {
+	service, _ := fixture(t)
+	p := NewNativePage(service)
+	p.model.Draft = "keep draft"
+	if p.captureWorkspacePastedText(strings.Repeat("x", view.MaxDraftBytes)) {
+		t.Fatal("ordinary paste was diverted into an attachment")
+	}
+	if !p.captureWorkspacePastedText(strings.Repeat("x", maxWorkspacePastedTextBytes+1)) || p.busy || len(p.composerFiles[""]) != 0 || p.model.Draft != "keep draft" {
+		t.Fatal("oversized clipboard input was captured or changed the prompt")
+	}
+}
+
+func TestWorkspaceLatePasteFailureDoesNotOverwriteNewView(t *testing.T) {
+	service, _ := fixture(t)
+	gate := workspaceDelayedComposerFileReceipt{ServiceStore: service.Store, files: service.Store.(hub.ComposerFileStore), entered: make(chan hub.ComposerFile, 1), release: make(chan struct{}), err: errors.New("late capture receipt failure")}
+	t.Cleanup(func() {
+		select {
+		case <-gate.release:
+		default:
+			close(gate.release)
+		}
+	})
+	service.Store = gate
+	p := NewNativePage(service)
+	tester := ui.NewTester(workspaceStaticView(p), 1240, 850)
+	p.captureWorkspacePastedText(strings.Repeat("x", view.MaxDraftBytes+1))
+	select {
+	case <-gate.entered:
+	case <-time.After(time.Second):
+		t.Fatal("capture did not reach the catalog")
+	}
+	p.generation++
+	p.problem, p.model.Draft = "new view problem", "new view draft"
+	close(gate.release)
+	deadline := time.Now().Add(time.Second)
+	for p.busy && time.Now().Before(deadline) {
+		tester.Frame()
+		time.Sleep(time.Millisecond)
+	}
+	if p.busy || p.problem != "new view problem" || p.model.Draft != "new view draft" || len(p.composerFilePending[""]) != 0 {
+		t.Fatal("late paste changed a newer view or retained clipboard text", p.problem, p.model.Draft)
+	}
+}
 
 func TestWorkspaceComposerFilesAtBeforeSessionCapturesOnlyAndKeepsText(t *testing.T) {
 	service, requests := fixture(t)
@@ -147,6 +262,7 @@ type workspaceDelayedComposerFileReceipt struct {
 	files   hub.ComposerFileStore
 	entered chan hub.ComposerFile
 	release chan struct{}
+	err     error
 }
 
 func (s workspaceDelayedComposerFileReceipt) SaveComposerFile(ctx context.Context, f hub.ComposerFile) (hub.ComposerFile, error) {
@@ -155,7 +271,10 @@ func (s workspaceDelayedComposerFileReceipt) SaveComposerFile(ctx context.Contex
 		s.entered <- receipt
 		<-s.release
 	}
-	return receipt, err
+	if err != nil {
+		return receipt, err
+	}
+	return receipt, s.err
 }
 func (s workspaceDelayedComposerFileReceipt) ComposerFile(ctx context.Context, id string) (hub.ComposerFile, error) {
 	return s.files.ComposerFile(ctx, id)

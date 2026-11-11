@@ -12,8 +12,10 @@
 | 能力 | 当前事实 | 仍需交付 | owner / 验收 |
 |---|---|---|---|
 | 模型与本机 Agent | Connections、Alva 与显式 Codex/Pi/Claude adapter 已装配；本机来源由 CLI 自己消费 | 当前版本的 Codex 完整窗口流程、真实审批/问答和恢复另验；Claude 依用户要求仅用 fixture | `bootstrap` / `integration/engine/process`；模型、工具回执、Stop/join、重开同 native 身份 |
-| 文件、Shell、权限与问答 | 读/写/编辑/搜索、显式 Shell/Web、Ask/Auto/Full、问题与持久等待已有实现；普通工具错误/拒绝会反馈模型继续 | 长文本粘贴仍只是拒绝提示；图片粘贴/拖入未闭环；原生选择器/IME需实机核对 | `product` / `bootstrap` / `desktop`；原件、作用域、审批、取消、模型实际读取分别有据 |
+| 文件、Shell、权限与问答 | 读/写/编辑/搜索、显式 Shell/Web、Ask/Auto/Full、问题与持久等待已有实现；普通工具错误/拒绝会反馈模型继续；本轮已把长文本粘贴接入文件引用 | 图片粘贴/拖入未闭环；新粘贴接线、原生选择器/IME需实机核对 | `product` / `bootstrap` / `desktop`；原件、作用域、审批、取消、模型实际读取分别有据 |
 | Skills、MCP、记忆与浏览器 | 已有配置、产品服务与按下一 Turn 装配；主机/网络能力保持显式启用与批准 | 所选 Skill、远程 MCP/OAuth 与平台许可逐项实机验证；不为补清单自动开启能力 | `SettingsService` / `bootstrap`；保存→下一 Turn 生效→关闭/取消真实收尾 |
+| 多 Agent 与委派 | Team/Worker FIFO、受控 native 子 Agent、独立会话与执行 owner 已有实现 | 外部引擎的 native 子线程/Inspector、集中运行/待处理状态与并发取消继续验收；会话 Tab 不等同于委派执行 | `TeamCoordinator` / `bootstrap` / `integration/engine`；父子归属、真实结果与取消/join，不因关闭观察页而 Stop |
+| 目标、计划与自动化 | 目标引用、只读计划、可选任务工具与默认暂停的 interval 自动化已有实现 | 跨重开与真实长任务流程继续验收；Run once 尚未进入现有自动化契约 | `product` / `extension/planning` / `AutomationCoordinator`；引用/保存不执行，只有显式准入才开始任务 |
 | 会话与上下文 | 管理、继续、排队/插话、编辑重发、版本/分叉、通知、摘要压缩与用量已有实现 | 原生空闲刷新/加载停留待定因；长流、IME、后台恢复与长期内存继续验收 | `ConversationService` / `TurnService` / `desktop`；本轮 `tests/scenarios` race 73 项测试/子测试通过，模型为本地回放 |
 | 开发工作区会话 | `DeveloperWorkspacesService` / `ConversationTabsService` 与 SQLite CAS/首发绑定已在后端 | 桌面「仓库→Worktree」两级导航、单行标题 Tab、新建草稿、关闭归档/找回、各 Tab 路由/权限/计划恢复 | `desktop` 接现有产品服务；切换不 Stop，关闭不删目录/会话，首 Send 不重复创建 |
 | 改动安全 | 工具 diff 与 Worker 工作树审阅/采纳已有入口 | 普通 Turn 的保存点、跨工具改动汇总、审阅后撤销/回溯尚未闭环 | 产品/host/workspace；预览、冲突拒绝、不覆盖后续用户改动、重开事实 |
@@ -22,7 +24,7 @@
 
 执行顺序：
 
-1. **输入投递**：先把 >32 KiB 粘贴接到现有不可变文件 catalog；正文保留，显式 Send 才投递，长文本仍由模型按范围读取/搜索。
+1. **输入投递（本轮已接线）**：>32 KiB、至多8 MiB粘贴接现有不可变文件 catalog；正文保留，显式 Send 才投递，长文本仍由模型按范围读取/搜索；自动化/实机分别记录。
 2. **工作区接线**：复用现有后端补齐 Worktree 会话 Tab；普通文件夹继续列会话，普通聊天独立，不增加第三级侧栏。
 3. **改动安全**：补普通 Turn 保存点、汇总与撤销；Worker adopt 不冒充普通会话回退。
 4. **查找和其余呈现**：搜索源、图片粘贴/拖拽、结构化表格/HTML，再做逐页精修。

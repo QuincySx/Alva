@@ -234,13 +234,7 @@ func (p *NativePage) buildWorkspaceComposer(c *ui.Context) {
 			messageEditor := ui.TextAreaBase(c.Key("workspace-message"), &p.model.Draft).Label("Message").
 				Placeholder(placeholder).FillWidth().MinWidth(0).FontSize(workspaceFontSubtitle).LineHeight(workspaceReadingLineHeight).
 				Lines(2, 5).Padding(0).Border(0, ui.Transparent).FocusRing(false).
-				Disabled(waiting || loading).OnChange(p.markWorkspaceDraftEdited).OnPaste(func(text string) bool {
-				if len(text) <= view.MaxDraftBytes {
-					return false
-				}
-				p.problem = "粘贴内容超过 32 KiB，请通过添加菜单附上文件。草稿未发送。"
-				return true
-			})
+				Disabled(waiting || loading).OnChange(p.markWorkspaceDraftEdited)
 			p.buildWorkspacePicker(c, messageEditor, editor)
 			ui.Row(c.Key("controls")).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
 				add := workspaceComposerIconButton(c.Key("add"), "plus", "Add attachments", "添加文件", workspaceIconControlSize).

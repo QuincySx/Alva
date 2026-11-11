@@ -6,15 +6,39 @@
 package hubdesktop
 
 import (
+	"context"
 	"fmt"
 	"path/filepath"
 
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/apps/hub/product"
+	view "github.com/QuincySx/Alva/apps/ui/chat"
 	"github.com/egoist/mygo/ui"
 )
 
 type workspaceComposerPendingFile struct{ path, problem string }
+
+// Clipboard text is already in memory; bound interactive capture separately
+// from the larger, streamed local-file budget.
+const maxWorkspacePastedTextBytes = 8 << 20
+
+func (p *NativePage) captureWorkspacePastedText(text string) bool {
+	if len(text) <= view.MaxDraftBytes {
+		return false
+	}
+	if len(text) > maxWorkspacePastedTextBytes {
+		p.problem = "粘贴文本超过 8 MiB，请改为添加文件。原有草稿已保留。"
+		return true
+	}
+	if p.busy || p.inputBlocked() {
+		p.problem = "当前状态暂不能保存粘贴附件，请稍后重新粘贴。原有草稿已保留。"
+		return true
+	}
+	p.captureWorkspaceComposerInputs([]string{"pasted-text.txt"}, func(ctx context.Context, scope hub.ComposerDraftScope, _ string) (hub.ComposerFile, error) {
+		return p.Service.CaptureComposerText(ctx, scope, text)
+	}, false)
+	return true
+}
 
 func (p *NativePage) captureWorkspaceComposerFiles() []product.ComposerFileSelection {
 	return append([]product.ComposerFileSelection(nil), p.composerFiles[p.selected]...)
@@ -91,16 +115,25 @@ func (p *NativePage) workspaceFileCandidateDirectory() string {
 // Busy remains visible until actual captures return; failures preserve earlier
 // captures and the entire message, and never delete a selected original.
 func (p *NativePage) captureWorkspaceFilePaths(paths []string) {
+	p.captureWorkspaceComposerInputs(paths, p.Service.CaptureComposerFile, true)
+}
+
+// File selection and pasted text share ownership, budgets, pending cards and
+// receipt adoption. Failed clipboard captures are retried by pasting again;
+// their text is not retained indefinitely in hidden per-session UI state.
+func (p *NativePage) captureWorkspaceComposerInputs(paths []string, capture func(context.Context, hub.ComposerDraftScope, string) (hub.ComposerFile, error), keepFailed bool) {
 	if p.busy || p.inputBlocked() || len(paths) == 0 {
 		return
 	}
 	id, scope, generation := p.selected, p.workspaceComposerDraftScope(), p.generation
 	pendingPaths := make(map[string]bool)
+	requested := make(map[string]bool, len(paths))
 	for _, pending := range p.composerFilePending[id] {
 		pendingPaths[pending.path] = true
 	}
 	for _, path := range paths {
 		pendingPaths[path] = true
+		requested[path] = true
 	}
 	if len(p.composerFiles[id])+len(pendingPaths) > 8 {
 		p.problem = "每份草稿最多选择 8 个文件，请先移除部分引用。草稿文字已保留。"
@@ -133,7 +166,7 @@ func (p *NativePage) captureWorkspaceFilePaths(paths []string) {
 		var err error
 		for _, path := range paths {
 			var f hub.ComposerFile
-			f, err = p.Service.CaptureComposerFile(p.ctx, scope, path)
+			f, err = capture(p.ctx, scope, path)
 			if err != nil {
 				break
 			}
@@ -153,19 +186,25 @@ func (p *NativePage) captureWorkspaceFilePaths(paths []string) {
 						break
 					}
 				}
-				if !captured {
-					if err != nil {
+				if !captured && (keepFailed || !requested[pending.path]) {
+					if err != nil && requested[pending.path] {
 						pending.problem = err.Error()
 					}
 					kept = append(kept, pending)
 				}
 			}
 			p.composerFilePending[id] = kept
-			if err != nil {
-				p.problem = err.Error() + "；草稿文字和已保存的文件引用保留。"
-			}
 			if p.selected != id || p.generation != generation {
 				return
+			}
+			if err != nil {
+				p.problem = err.Error() + "；草稿文字和已保存的文件引用保留。"
+				if !keepFailed {
+					p.problem += "请重新粘贴重试。"
+				}
+			}
+			if len(files) > 0 {
+				p.markWorkspaceDraftEdited()
 			}
 		})
 	}()

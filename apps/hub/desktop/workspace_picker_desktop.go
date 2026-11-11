@@ -15,7 +15,6 @@ import (
 
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/apps/hub/product"
-	view "github.com/QuincySx/Alva/apps/ui/chat"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -271,11 +270,7 @@ func (p *NativePage) buildWorkspacePicker(c *ui.Context, editor, composer ui.Ele
 		return p.workspaceComposerKey(k)
 	}).OnPaste(func(text string) bool {
 		s.pasted = true
-		if len(text) <= view.MaxDraftBytes {
-			return false
-		}
-		p.problem = "粘贴内容超过 32 KiB，请通过添加菜单附上文件。草稿未发送。"
-		return true
+		return p.captureWorkspacePastedText(text)
 	})
 	changed, composing := editor.Changed(), editor.Composing()
 	start, caret := editor.TextSelection()

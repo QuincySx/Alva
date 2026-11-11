@@ -96,6 +96,35 @@ func TestComposerFileSubmissionFreezesTypedFilesAndPreservesManualHistory(t *tes
 		t.Fatal("manual input history missing")
 	}
 }
+
+func TestComposerPastedTextSubmissionDeliversReferenceWithoutInlining(t *testing.T) {
+	s, _ := fixture(t)
+	calls := make(chan engine.Request, 1)
+	if err := s.Runtime.Register("composer-file-fixture", composerFileRecordingRuntime{calls: calls}); err != nil {
+		t.Fatal(err)
+	}
+	target := s.DefaultTarget
+	target.EngineID = "composer-file-fixture"
+	s.Targets = append(s.Targets, target)
+	text := strings.Repeat("pasted source code\n", 3000) + "un-inlined-tail-marker"
+	f, err := s.CaptureComposerText(t.Context(), hub.ComposerDraftScope{Kind: "home", ID: "new-conversation"}, text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	session := createComposerFileFixtureSession(t, s, f, "pasted submission")
+	if _, err = s.Store.Switch(t.Context(), session.ID, target, "fixture file-capable engine"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.SubmitComposerFileDraft(t.Context(), session.ID, "Analyze the attached source", nil, nil, []ComposerFileSelection{SelectedComposerFile(f)}); err != nil {
+		t.Fatal(err)
+	}
+	request := <-calls
+	waitIdle(t, s, session.ID)
+	if len(request.InputFiles) != 1 || request.InputFiles[0].SHA256 != f.SHA256 || request.InputFiles[0].Path != f.SourcePath || strings.Contains(request.Prompt, "un-inlined-tail-marker") {
+		t.Fatal("pasted text bypassed the captured-file delivery path", request)
+	}
+}
+
 func TestComposerFileSubmissionRejectsUnsupportedEngineBeforeExecution(t *testing.T) {
 	s, requests := fixture(t)
 	f, err := s.CaptureComposerFile(t.Context(), hub.ComposerDraftScope{Kind: "home", ID: "new-conversation"}, composerFixtureFile(t, "notes.txt", []byte("source")))

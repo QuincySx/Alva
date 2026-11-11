@@ -310,6 +310,8 @@ JS/Python填写绝对interpreter路径；WASM的interpreter/args/env全部留空
 输入 `/` 或打开“+ → 命令与 Skills…”可在首发前选择内置plan/review和明确项目中的 `.alva/skills`。方向键移动、Enter只选取、Escape关闭，仍须明确Send；选择不运行脚本或进程。项目Skill固定workspace/名称/原文SHA，创建后绑定实际会话/分支，Send重验。未全局启用Skills时只暴露本轮所选来源，不启用兄弟目录；来源改变或引擎不支持会拒绝保稿。不会隐式扫描HOME或导入compatibility目录。
 
 首页和会话均可输入 `@` 搜索项目/最近文件，或用明确绝对路径、`~/`路径、目录导航和原生选择器选电脑上的文件；有界候选不建立全盘正文索引。选择保存不可变原件，移除chip不删除原件。单轮至多8个所选文件，捕获技术上限256MiB/文件；UTF-8短文本至多4KiB/文件和16KiB/请求，并受实际上下文准入限制，长文本经既有context_read/search按需读取。
+
+输入区单次粘贴超过32KiB、至多8MiB的文本时，会保存为`pasted-text.txt`附件，原有说明文字保留，明确发送后才投递引用。更大的内容请添加文件。保存失败可重新粘贴；已有草稿、附件和其他待保存的文件选择保留，应用不修改系统剪贴板。图片粘贴/拖拽另属待接能力。
 Office是有损文本派生；macOS PDF使用独立PDFKit处理器，超限/扫描PDF/锁定/不支持如实报告，无OCR或版面还原。PNG/JPEG/GIF只在明确视觉路由上通过既有media派生与receipt一次投递，不自动启用media Tool、推断视觉能力或重放历史像素。捕获文件由原scope及home→session实际采纳grant守护，不能靠DTO把另一会话的原件拿来使用。同一会话后续仍可读取已选文本引用；新一轮不自动附加旧图片。
 旧HTTP/Worker的session/branch暂存引用继续使用下面明确DraftID/SHA协议及既有8条/40MiB限制；新的桌面捕获文件不是该HTTP字段，不将共享服务等同于HTTP已曝光。
 

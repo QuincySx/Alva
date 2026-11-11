@@ -50,11 +50,6 @@ func TestWorkspaceComposerRequiresExplicitBoundedInput(t *testing.T) {
 	if p.model.Draft != want || service.Runtime.HasActive() || len(requests) != 0 {
 		t.Fatal("typing or Enter executed a task or lost multiline Unicode input")
 	}
-	tester.SetClipboard(strings.Repeat("x", view.MaxDraftBytes+1))
-	tester.Command("paste")
-	if p.model.Draft != want || p.problem == "" {
-		t.Fatal("oversized paste changed the draft without an actionable error")
-	}
 	p.model.Draft = strings.Repeat("x", view.MaxDraftBytes+1)
 	tester.Frame()
 	if !tester.HasText("消息超过 32 KiB，请缩短内容或添加文件。") {

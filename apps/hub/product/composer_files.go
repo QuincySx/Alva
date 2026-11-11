@@ -1,4 +1,4 @@
-// INPUT: Explicit composer ownership, selected local regular files, privatefs and immutable Hub file catalog.
+// INPUT: Explicit composer ownership, selected local files or pasted text, privatefs and immutable Hub file catalog.
 // OUTPUT: Streamed pre-session capture, immutable manifests and authenticated bounded reads/search for every engine.
 // POS: [L7 Hub product] User-selected files grant only exact captured-file access, without source-directory or write authority.
 package product
@@ -109,19 +109,54 @@ func (s *HubService) CaptureComposerFile(ctx context.Context, scope hub.Composer
 	if err != nil || !os.SameFile(before, actual) {
 		return result, hub.ErrComposerFileChanged
 	}
+	return s.captureComposerInput(ctx, store, scope, before.Name(), canonical, before.Size(), source, false, func() error {
+		after, err := source.Stat()
+		if err != nil || !os.SameFile(before, after) || before.Size() != after.Size() || !before.ModTime().Equal(after.ModTime()) {
+			return hub.ErrComposerFileChanged
+		}
+		return nil
+	})
+}
+
+// CaptureComposerText retains explicitly pasted text in the same immutable
+// catalog as selected files. Its source is the product-owned original, never
+// an invented host path or an implicit grant to a directory.
+func (s *HubService) CaptureComposerText(ctx context.Context, scope hub.ComposerDraftScope, text string) (hub.ComposerFile, error) {
+	if err := scope.Validate(); err != nil {
+		return hub.ComposerFile{}, err
+	}
+	if len(text) == 0 || int64(len(text)) > hub.MaxComposerFileBytes || !utf8.ValidString(text) || strings.ContainsRune(text, 0) {
+		return hub.ComposerFile{}, errors.New("pasted text must be valid UTF-8, nonempty and no larger than 256 MiB")
+	}
+	store, err := s.composerFileStore()
+	if err != nil {
+		return hub.ComposerFile{}, err
+	}
+	return s.captureComposerInput(ctx, store, scope, "pasted-text.txt", "", int64(len(text)), strings.NewReader(text), true, nil)
+}
+
+// Both inputs share bounded copy/hash/catalog persistence. Only local files
+// supply a source-identity check, which runs before the immutable catalog commit.
+func (s *HubService) captureComposerInput(ctx context.Context, store hub.ComposerFileStore, scope hub.ComposerDraftScope, name, path string, size int64, source io.Reader, plainText bool, verify func() error) (hub.ComposerFile, error) {
+	if err := ctx.Err(); err != nil {
+		return hub.ComposerFile{}, err
+	}
 	id, err := hub.NewID("file-")
 	if err != nil {
-		return result, err
+		return hub.ComposerFile{}, err
 	}
 	directory, err := s.composerFileDirectory(id)
 	if err != nil {
-		return result, err
+		return hub.ComposerFile{}, err
 	}
 	output, err := private.OpenFile(filepath.Join(directory, "original"))
 	if err != nil {
-		return result, err
+		return hub.ComposerFile{}, err
 	}
-	result = hub.ComposerFile{ID: id, Scope: scope, Name: before.Name(), SourcePath: canonical, Bytes: before.Size(), OriginalKey: "original", CreatedAt: time.Now().UnixMilli()}
+	if path == "" {
+		path = filepath.Join(directory, "original")
+	}
+	result := hub.ComposerFile{ID: id, Scope: scope, Name: name, SourcePath: path, Bytes: size, OriginalKey: "original", CreatedAt: time.Now().UnixMilli()}
 	hash := sha256.New()
 	buffer := make([]byte, hub.ComposerFileChunkBytes)
 	text := true
@@ -167,17 +202,25 @@ func (s *HubService) CaptureComposerFile(ctx context.Context, scope hub.Composer
 	if err != nil {
 		return hub.ComposerFile{}, err
 	}
-	after, err := source.Stat()
-	if err != nil || !os.SameFile(before, after) || before.Size() != after.Size() || !before.ModTime().Equal(after.ModTime()) || count != before.Size() {
+	if count != size {
 		return hub.ComposerFile{}, hub.ErrComposerFileChanged
+	}
+	if verify != nil {
+		if err := verify(); err != nil {
+			return hub.ComposerFile{}, err
+		}
 	}
 	result.SHA256 = hex.EncodeToString(hash.Sum(nil))
 	result.Text = text && len(tail) == 0
 	result.MediaType = http.DetectContentType(sample)
+	if plainText {
+		// Explicit clipboard text stays text even if it resembles PDF or HTML.
+		result.Text, result.MediaType = true, "text/plain; charset=utf-8"
+	}
 	// PDF and legacy document syntax is not extracted human-readable text,
 	// even when every byte happens to be valid UTF-8.
 	ext := strings.ToLower(filepath.Ext(result.Name))
-	if result.MediaType == "application/pdf" || ext == ".pdf" || ext == ".rtf" || ext == ".doc" || ext == ".xls" || ext == ".ppt" {
+	if !plainText && (result.MediaType == "application/pdf" || ext == ".pdf" || ext == ".rtf" || ext == ".doc" || ext == ".xls" || ext == ".ppt") {
 		result.Text = false
 	}
 	result.Processing = "Original bytes retained with SHA-256 in a private associated folder. Selection grants only exact captured-file reads; no directory or write access."

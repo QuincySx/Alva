@@ -37,7 +37,7 @@ ServiceStore组合hub.Store与必须的NativeOwnerResolver；审批直接消费�
 | composer_home.go / composer_home_test.go | 首发前显式项目受管Skill目录/原文与workspace/SHA准备；创建后复制绑定真实branch，Send产生精确typed Skill输入，不扫描HOME或开启全目录 |
 | composer_draft.go / composer_draft_test.go | 明确Send重验全部选择、应用计划意图并共用普通/Worker准入；变动或篡改拒绝保留稿 |
 | composer_drafts.go / composer_drafts_test.go | 显式逻辑范围的耐久手稿owner、严格保存既有准备DTO、跨窗已提交缓存与匹配revision消费；取消/join真实I/O，旧Send回执不清新稿；普通首Send与开发tab首Send共用只校验已存在canonical目录的gate，普通空workspace仍按原策略创建私有目录，开发tab绝不创建目录 |
-| composer_files.go / composer_files_candidates.go / composer_files_documents.go / composer_files_test.go / composer_files_pdf_darwin_test.go | 首会话前显式本地文件流式捕获、private关联原件/有界Office文本派生、SQLite不可变catalog、项目/最近/绝对路径fuzzy候选与精确scope/SHA的Read/Search；短文本4KiB/总16KiB及上下文预算；PDF可注入系统独立worker，扫描/锁定/越界及媒体未处理状态真实记录 |
+| composer_files.go / composer_files_candidates.go / composer_files_documents.go / composer_files_test.go / composer_files_pdf_darwin_test.go | 首会话前显式本地文件或粘贴文本共用流式捕获/哈希/catalog提交，CaptureComposerText的来源为private关联原件；本地文件仍复验来源身份，有界Office文本派生、SQLite不可变catalog、项目/最近/绝对路径fuzzy候选与精确scope/SHA的Read/Search；短文本4KiB/总16KiB及上下文预算；PDF可注入系统独立worker，扫描/锁定/越界及媒体未处理状态真实记录 |
 | composer_file_submission.go / composer_file_restore.go / composer_file_ownership.go / composer_file_submission_test.go | 真实持久草稿关联恢复原scope文件回执、仅atomic home→session的不可变grant、foreign session拒绝；普通Send/Worker共用typed engine.InputFile冻结器，原始正文/模型manifest分开，经原路由/Plan/准入，不从prompt解析授权 |
 | workspace_references.go / workspace_references_test.go | saved项目有界分页搜索、文件原件/目录metadata artifact、共享附件预算和分支准入 |
 | plan_mode.go / plan_mode_test.go | 下一Turn只读计划配置，空闲native/checkpoint校验与普通配置批准保留 |
