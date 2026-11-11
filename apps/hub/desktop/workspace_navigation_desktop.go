@@ -9,6 +9,8 @@ import (
 	"context"
 
 	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/apps/ui/kit"
+	"github.com/QuincySx/Alva/apps/ui/kit/theme"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -264,14 +266,14 @@ func (p *NativePage) workspaceNavigationRows() []workspaceNavigationRow {
 			continue
 		}
 		if s.loading {
-			rows = append(rows, workspaceNavigationRow{kind: "status", key: "project-loading:" + project.Path, label: "正在加载任务…"})
+			rows = append(rows, workspaceNavigationRow{kind: "status", key: "project-loading:" + project.Path, label: "正在加载任务…", path: project.Path})
 		} else if s.problem != "" {
 			rows = append(rows, workspaceNavigationRow{kind: "child-error", key: "project-error:" + project.Path, label: "任务加载失败", path: project.Path})
 		} else if len(s.page.Sessions) == 0 {
-			rows = append(rows, workspaceNavigationRow{kind: "status", key: "project-empty:" + project.Path, label: "此页没有匹配的任务"})
+			rows = append(rows, workspaceNavigationRow{kind: "status", key: "project-empty:" + project.Path, label: "此页没有匹配的任务", path: project.Path})
 		}
 		for _, session := range s.page.Sessions {
-			rows = append(rows, workspaceNavigationRow{kind: "session", key: "project-session:" + project.Path + ":" + session.ID, label: p.sessionLabel(session), session: session})
+			rows = append(rows, workspaceNavigationRow{kind: "session", key: "project-session:" + project.Path + ":" + session.ID, label: p.sessionLabel(session), path: project.Path, session: session})
 		}
 		if len(s.page.Sessions) > 0 {
 			rows = append(rows, workspaceNavigationRow{kind: "files", key: "project-files:" + project.Path, label: "项目文件", path: project.Path, session: s.page.Sessions[0]})
@@ -313,45 +315,58 @@ func (p *NativePage) buildWorkspaceNavigation(c *ui.Context) {
 	p.list.Label = func(i int) string { return rows[i].label }
 	ui.List(c.Key("workspace-session-list"), &p.list, len(rows), func(i int) {
 		r := rows[i]
-		switch r.kind {
-		case "heading":
-			if !p.layout.sidebarCollapsed {
-				ui.Text(c, r.label).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(c.Theme().TextMuted).Padding(0, 12).Margin(4, 0, 0)
-			}
-		case "status":
-			if !p.layout.sidebarCollapsed {
-				ui.Text(c, r.label).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(c.Theme().TextMuted).Padding(4, 12)
-			}
-		case "project-error", "child-error":
-			disabled := p.navigation.loading || p.navigation.request.query != p.sessionQuery
-			if r.kind == "child-error" {
-				child := p.navigation.projects[r.path]
-				disabled = p.navigation.loading || child.loading || p.navigation.query != p.sessionQuery
-			}
-			p.workspaceNavigationAction(c, r.key, r.label+" · 重试", "triangle-alert", false).
-				Disabled(disabled).OnClick(func() {
-				if r.kind == "project-error" {
-					p.retryWorkspaceProjects()
-				} else {
-					p.retryWorkspaceProjectSessions(r.path)
+		buildRow := func() {
+			switch r.kind {
+			case "heading":
+				if !p.layout.sidebarCollapsed {
+					ui.Text(c, r.label).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(c.Theme().TextMuted).Padding(0, 12).Margin(4, 0, 0)
 				}
-			})
-		case "project-load":
-			p.workspaceNavigationAction(c, r.key, r.label, "folder", false).OnClick(p.refreshWorkspaceProjects)
-		case "project":
-			p.workspaceNavigationAction(c, r.key, r.label, "folder", false).Tooltip(r.project.Path).
-				Disabled(p.navigation.loading || p.navigation.query != p.sessionQuery).OnClick(func() { p.toggleWorkspaceProject(r.path) })
-		case "session", "recent", "pinned":
-			p.buildWorkspaceNavigationSession(c, r.session, r.kind == "recent", r.key)
-		case "files":
-			p.workspaceNavigationAction(c, r.key, r.label, "folder", false).
-				Disabled(p.busy || p.Service.WorkspaceViews == nil).OnClick(func() { p.openWorkspaceSessionChooserForSession("resources", r.session.ID) })
-		case "projects-pager":
-			p.buildWorkspaceProjectPager(c)
-		case "child-pager":
-			p.buildWorkspaceProjectSessionPager(c, r.path)
-		case "recent-pager":
-			p.buildWorkspaceRecentPager(c)
+			case "status":
+				if !p.layout.sidebarCollapsed {
+					ui.Text(c, r.label).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(c.Theme().TextMuted).Padding(4, 12)
+				}
+			case "project-error", "child-error":
+				disabled := p.navigation.loading || p.navigation.request.query != p.sessionQuery
+				if r.kind == "child-error" {
+					child := p.navigation.projects[r.path]
+					disabled = p.navigation.loading || child.loading || p.navigation.query != p.sessionQuery
+				}
+				p.workspaceNavigationAction(c, r.key, r.label+" · 重试", "triangle-alert", false).
+					Disabled(disabled).OnClick(func() {
+					if r.kind == "project-error" {
+						p.retryWorkspaceProjects()
+					} else {
+						p.retryWorkspaceProjectSessions(r.path)
+					}
+				})
+			case "project-load":
+				p.workspaceNavigationAction(c, r.key, r.label, "folder", false).OnClick(p.refreshWorkspaceProjects)
+			case "project":
+				child := p.navigation.projects[r.path]
+				kit.TreeRow(c, r.label, kit.TreeRowProps{
+					Key: r.key, Kind: kit.TreeFolder, Expanded: child != nil && child.open,
+					Unavailable: p.navigation.loading || p.navigation.query != p.sessionQuery,
+					OnClick:     func() { p.toggleWorkspaceProject(r.path) },
+				}).Tooltip(r.project.Path)
+			case "session", "recent", "pinned":
+				p.buildWorkspaceNavigationSession(c, r.session, r.kind == "recent", r.key)
+			case "files":
+				p.workspaceNavigationAction(c, r.key, r.label, "folder", false).
+					Disabled(p.busy || p.Service.WorkspaceViews == nil).OnClick(func() { p.openWorkspaceSessionChooserForSession("resources", r.session.ID) })
+			case "projects-pager":
+				p.buildWorkspaceProjectPager(c)
+			case "child-pager":
+				p.buildWorkspaceProjectSessionPager(c, r.path)
+			case "recent-pager":
+				p.buildWorkspaceRecentPager(c)
+			}
+		}
+		if r.path != "" && r.kind != "project" {
+			// Account for TreeRow's disclosure slot before adding one text-indent level.
+			indent := theme.Space4 + 2*theme.IconSmall + theme.Space2 - workspaceIconSize
+			ui.Column(c.Key("child:" + r.key)).FillWidth().MinWidth(0).PaddingStart(indent).Children(buildRow)
+		} else {
+			buildRow()
 		}
 	}).Grow(1).MinHeight(0).Gap(4)
 }
