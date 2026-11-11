@@ -4,7 +4,9 @@
 
 **旧 JSON 包已于 2026-11-09 删除**：`alva-foundation.smallpen`、第一版 `alva.smallpen`、`preview.html`、`review.json` 及其作者脚本都可在 git 历史中找到，删除前的最后一个提交是 `690c4525`；下文所有对它们的引用（revision、`review.json.*`、旧命令）都是历史记录。
 
-**2026-11-09 格式迁移**：72 张页面已在 `alva.smallpen` 的 `pages/` 重建（01 产品界面 23、00 工作台线稿 15、旧视觉草稿（暂不评审）34，另有 22 号的 960 窄窗版本 `22 对话与面板.tablet.html`，它是窄窗版本、不是平板设备）；原型 3 个起点和 601 条连线（586 页面跳转、15 返回）都迁过来，需求和标注在 `docs/design/alva/requirements/*.md`。SmallPen 已废弃旧 JSON 包格式，本文里 `page draw`、`project show`、`component-define` 等命令和对旧包 revision 的引用都属历史记录。现行设计包是 `alva.smallpen`（新 HTML 格式，Token 与 56 个组件已迁入，页面见后续迁移），工作方式见 [CLI-GUIDE](./CLI-GUIDE.md)。
+**2026-11-09 格式迁移**：72 张页面已在 `alva.smallpen` 的 `pages/` 重建（01 产品界面 23、00 工作台线稿 15、旧视觉草稿（暂不评审）34，另有 22 号的 960 窄窗版本 `22 对话与面板.tablet.html`，它是窄窗版本、不是平板设备）；原型 3 个起点和 601 条连线（586 页面跳转、15 返回）都迁过来，需求和标注在 `docs/design/alva/requirements/*.md`。SmallPen 已废弃旧 JSON 包格式，本文里 `page draw`、`project show`、`component-define` 等命令和对旧包 revision 的引用都属历史记录。现行设计包是 `alva.smallpen`（新 HTML 格式：Token 与 56 个组件由生成器维护，72 张页面是包自己的正本、直接编辑），工作方式见 [CLI-GUIDE](./CLI-GUIDE.md)。
+
+**2026-11-11 迁移复核（外部执行器实测）**：包身份 `pkg_6f1c0a8e2b5d4c379a1e5d0b7c3f2a41`，检查时的 revision `420a6c06afd9fbf55bfb84af6b52e328a9273da63bddbf1a5f78c54923c9827b`；`build_next.py --check` 与 `smallpen check` 均 0 错误。清点：72 页/73 版本、56 组件/481 变体、76 个生效 Token（61 个导出到 Kit + 15 个派生）、3 个原型起点、601 条连线、7 份需求 Markdown（27 条需求、64 条标注）。渲染复核：默认 light+desktop 554 目标无失败，78 条 `low_ui_contrast`；`--all-themes` 四种组合 216 条对比度提醒加 10 条排版发现，全部来自 22 号 desktop 版本被强行套 `viewport/narrow`（其真实窄窗是 `22 对话与面板.tablet.html`）；`text-contrast` 1889 处仍是跳过覆盖；另有 60 条 `repeated_raw_value` 提醒：41 条在 `00 工作台线稿`、19 条在 `旧视觉草稿（暂不评审）`，按值是 33 个颜色、11 个字体、10 个间距、6 个圆角的重复字面量；保留的线稿与旧视觉草稿本就带这些原始值，本轮不扩 Token、不改设计。修复：21 号 `PageTitle` 与 22 号 tablet 的 `ChatTitle` 补上 `text-text`，否则暗色下标题为黑。两处补 `text-text` 后包被接受的 revision 是 `51a05a0439d00116491939f65b7ccef5feda1867c3c451c205915cb95e1f23c6`；整包基线检查是在 `420a6c06a` 做的，修复后只做了 scoped 复核（21 明/暗 desktop、22 tablet 配 `viewport/narrow` 明/暗），未在新 revision 上重跑整包 `--all-themes`。证据在 `/tmp/alva-smallpen-audit-2026-11-11/`（临时目录，不入库）。
 
 **对比度取舍（用户决定，2026-11-09）**：美观优先。只靠描边区分的控件（Checkbox／Radio／Switch 关闭态、头像、禁用态等）在亮色下与背景对比度低于 WCAG 1.4.11 的 3:1，`check --render` 的约 29 条 `low_ui_contrast` 提醒（新包全部页面计入后更多）视为已知、接受；不为满足它去改 `controlBorder`、`border` 等颜色 Token 或组件描边。参照的 lobe-mygo 未选中 Checkbox 描边约 1.16:1，比我们的约 2.6 更淡。
 
@@ -418,7 +420,7 @@ Avoid unnecessary secondary labels and descriptions. Let the layout do the expla
 
 继续复核双轴表达时，补全了 StatusBadge／Alva Badge／Alva Segment 的 `justify=center`，以及 Alva Button 的 Label `textAlign=center`。前者在 row 中明确水平居中，配合原有 `align=center` 实现垂直居中；不能依赖 hug 样本刚好没有水平剩余空间。4 个组件的 126 个已有变体只增加对齐字段，没有增加尺寸档位、修改 padding 或移动节点。原尺寸与隔离拉伸探针的同次布局规格／图像证据见 `review.json.currentTwoAxisAlignmentReview`；CLI 的轴向映射见踩坑指南。
 
-验收分两层：结构上验证内容区和槽位、行高、基线、换行与裁剪；视觉上用固定样本集观察是否稳定、易读。样本应覆盖中文、`ABC`、`gyp`、数字、混排、回退／emoji、长文案、RTL 和字体缩放。当前 SmallPen 静态验收不代表 Android／iOS 排版或无障碍缩放已经通过；具体平台映射与 CLI 能力边界见 [踩坑指南的文字对齐规则](./CLI-GUIDE.md#文字对齐先约定对象再测量)。
+验收分两层：结构上验证内容区和槽位、行高、基线、换行与裁剪；视觉上用固定样本集观察是否稳定、易读。样本应覆盖中文、`ABC`、`gyp`、数字、混排、回退／emoji、长文案、RTL 和字体缩放。当前 SmallPen 静态验收不代表 Android／iOS 排版或无障碍缩放已经通过；具体平台映射与 CLI 能力边界见 [CLI-GUIDE 的文字对齐与原始值](./CLI-GUIDE.md#文字对齐与原始值)。
 
 ## 图标对齐修复 · 2026-10-22
 

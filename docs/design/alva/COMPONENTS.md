@@ -2,7 +2,7 @@
 
 Avoid unnecessary secondary labels and descriptions. Let the layout do the explaining
 
-以当前 23 张正式页面及已明确的工作台、对话、资料、协作、自动化、设置和诊断需求为范围。共享 Foundation 继续复用，页面与业务流程留在 Product；这是设计资源的分工。Go 侧的组件库是 Alva Kit（`apps/ui/kit`，[ADR 0014](../../adr/0014-alva-kit-component-library.md)）：token 与组件目录以本设计为单一来源，经导出脚本进入 Kit，不对外独立发布。
+以当前正式页面及已明确的工作台、对话、资料、协作、自动化、设置和诊断需求为范围。一个包 `alva.smallpen` 同时容纳共享 Token/组件与页面：共享定义由生成器维护，页面直接编辑；旧 Foundation/Product 两包分工已随 2026-11-09 的格式迁移结束（历史见下文与 DESIGN.md）。Go 侧的组件库是 Alva Kit（`apps/ui/kit`，[ADR 0014](../../adr/0014-alva-kit-component-library.md)）：token 与组件目录以本设计为单一来源，经导出脚本进入 Kit，不对外独立发布。
 
 正式目录为 **56 个 Alva 组件、481 个原生变体**（2026-11-09 起在新格式包 `alva.smallpen` 中由 `source/build_next.py` 生成，命令写法见 [CLI-GUIDE](./CLI-GUIDE.md)；下文提到的 `page draw`、intent 等旧 CLI 用法仅为历史记录）。ProviderForm仅区分Preset/Custom结构，ProviderModels独立表达6种目录状态，不将供应商与状态相乘。输入区的Composer使用14个视觉样本；草稿、执行、录音、浮层在运行时独立，不照抄为互斥枚举。Icon保留68个原始符号，并用原生flipX表达唯一PanelLeft语义选择；已有Button的112个组合计入总数，数量不是完整度指标。历史组件另行保留。
 
@@ -10,32 +10,32 @@ Avoid unnecessary secondary labels and descriptions. Let the layout do the expla
 
 `Alva PageHeader.Navigation=Expanded/Collapsed` 是本轮唯一新增局部结构轴；Header36绑定既有 `ui.control.height`，图标动作32，标题16/来源12横排。Expanded的开关在Sidebar顶部，Collapsed由外层隐藏整棵Sidebar，将同语义PanelLeft开关放入页头。Sidebar不再以Narrow主题代替收起状态；展开统一220且保留标签。SettingsNav208顶行36，主设置页头的HeaderReturn复用Ghost/Leading Button，不建立新的返回组件；连接Sheet搬原WizardBack节点，不复制按钮。
 
-`Alva Icon.Name=PanelLeft` 使用已有Lucide panel-right字形的原生水平镜像，仍保持同一24网格、字体度量、双轴居中；原Panel继续表示右侧资源面板。没有手画图形、修改68个字体字形或逐图标偏移。运行端使用标准Lucide panel-left语义。源维护入口为 `source/native_shell_refresh.py` 的一次性revision守卫迁移；系统safe-area不是静态Token，具体规则和最新修订见[原生壳定义](./DESIGN.md#已保存的原生内嵌标题栏与导航壳--2026-11-05)。
+`Alva Icon.Name=PanelLeft` 使用已有Lucide panel-right字形的原生水平镜像，仍保持同一24网格、字体度量、双轴居中；原Panel继续表示右侧资源面板。没有手画图形、修改68个字体字形或逐图标偏移。运行端使用标准Lucide panel-left语义。当时的源维护入口是已随旧 JSON 包删除的 `source/native_shell_refresh.py`；同一原生外壳结构现在由 `source/build_next.py` 的 `shell_deltas()` 生成到 `components/`。系统safe-area不是静态Token，具体规则和修订记录见[原生壳定义](./DESIGN.md#已保存的原生内嵌标题栏与导航壳--2026-11-05)。
 
 ## 组件维护与业务组合
 
-先通过 `smallpen help skills --json` 加载 bundled `smallpen-ui-design`，再按 [DESIGN 的现行工作方式](./DESIGN.md#现行工作方式基础规范spec与组合预览--2026-10-26) 确定维护基础库、组合预览或正式页面的范围。使用下面的现有组件，先读允许的覆盖与尺寸约束；普通容器承载业务内容，功能 SPEC 引用通用定义并记录差异。包外 intent、`page draw --preview`、证据留存与 Review 字段统一见 [CLI-GUIDE](./CLI-GUIDE.md#组合预览复用定义不保存样例页面)，不为每个使用位置再建一套弹层状态。
+先通过 `smallpen help skills --json` 加载 bundled `smallpen-ui-design`，再按 [DESIGN 的现行工作方式](./DESIGN.md#现行工作方式基础规范spec与组合预览--2026-10-26) 确定维护基础库、组合预览或正式页面的范围。使用下面的现有组件，先读允许的覆盖与尺寸约束；普通容器承载业务内容，功能 SPEC 引用通用定义并记录差异。不保存样例页面的预览做法（`drafts/` 草稿、`check --draft`、`view --draft --as png`、`export --draft`）与证据留存见 [CLI-GUIDE 的「不保存样例页面的预览（drafts）」](./CLI-GUIDE.md#不保存样例页面的预览drafts)，不为每个使用位置再建一套弹层状态。
 
 ## 去哪里改
 
 | 修改内容 | 位置 |
 |---|---|
-| 颜色、字体角色、字号、间距、圆角、控件高度、明暗主题 | SmallPen Web 的 **Foundation → Tokens**；作者定义在 `source/design_system.py` 的 `token_definitions()` |
+| 颜色、字体角色、字号、间距、圆角、控件高度、明暗主题 | `alva.smallpen/tokens.css`（生成物）；作者定义在 `source/design_system.py` 的 `token_definitions()`，改完运行 `build_next.py` |
 | 共用区块的 padding／gap／布局约定 | 同文件的 `block()`；复用现有标尺，不为每个区块再建 Token |
-| 按钮、输入、选择、阅读内容等共享组件与变体 | **Foundation → 原生 Design System／组件目录**；作者定义在 `definitions()`、`complete_common_states()`、`content_definitions()` |
-| 页面内容、组合、导航、具体交互流程 | **Product → 01 产品界面**；对应 `source/product_pages.py` 等页面作者文件 |
-| 输入区生命周期、权限／添加／引用／命令菜单、录音 | **Foundation → Alva Composer / PermissionMenu / ComposerMenu / VoiceInput / RunStatus**；`source/composer_states.py`。菜单文案是内容，权限值不与运行状态相乘 |
-| 首页触发、退出、异步回执、实现范围 | **Product → requirements/home-composer.json**；原生 requirements / annotations 绑定 21/22 真实节点。不是页面上的辅助文案；改 UI 同步核对行为与未定项 |
-| 连接表单与可选模型目录 | **Foundation → Alva ProviderForm / ProviderModels**；`source/design_system.py` 的 `provider_definitions()`。具体来源、端点和模式是实例数据；24/25/26装配在 `product_pages.provider_setup()` |
-| 连接来源、折叠/测试、获取/手填、保存/返回 | **Product → requirements/providers.json / navigation.json**；含真实CRUD/CAS、秘密草稿、启停/删除与尚缺Test/自动目录/账户认证，绑定真实节点，不增加画布说明或浮层副本 |
+| 按钮、输入、选择、阅读内容等共享组件与变体 | `alva.smallpen/components/*.html`（生成物）；作者定义在 `definitions()`、`complete_common_states()`、`content_definitions()` |
+| 页面内容、组合、导航、具体交互流程 | 直接编辑 `alva.smallpen/pages/<模块>/<页面>.html`（生成器不产生页面，也不覆盖它们）；`data-canvas` 分组，`data-click` 连线 |
+| 输入区生命周期、权限／添加／引用／命令菜单、录音 | 组件 `Composer / PermissionMenu / ComposerMenu / VoiceInput / RunStatus`；作者定义在 `source/composer_states.py`。菜单文案是内容，权限值不与运行状态相乘 |
+| 首页触发、退出、异步回执、实现范围 | `requirements/home-composer.md`（需求正本，新格式没有 requirement/annotation 对象）；每条列出绑定的页面文件与 `data-name` 链。不是页面上的辅助文案；改 UI 同步核对行为与未定项 |
+| 连接表单与可选模型目录 | 组件 `ProviderForm / ProviderModels`；作者定义在 `source/design_system.py` 的 `provider_definitions()`。具体来源、端点和模式是实例数据；24/25/26 直接在 `pages/连接/*.html` 装配 |
+| 连接来源、折叠/测试、获取/手填、保存/返回 | `requirements/providers.md` / `requirements/navigation.md`；含真实CRUD/CAS、秘密草稿、启停/删除与尚缺Test/自动目录/账户认证，绑定真实节点，不增加画布说明或浮层副本 |
 
-先读取保存包与 revision，再按 [CLI-GUIDE](./CLI-GUIDE.md) 增量修改。代码是作者输入，不能用全量重新生成覆盖 Web 中的最新编辑。两个包保持相邻与稳定身份，原来的 Web 页面可以刷新继续使用。
+先读取包与 revision（`smallpen changes PKG --since REVISION`），再按 [CLI-GUIDE](./CLI-GUIDE.md) 增量修改。Python 源是组件的作者输入，不能用全量重新生成覆盖 App 中的最新编辑；App 里改过组件时先把改动回写到 Python 源。包身份 `pkg_6f1c0a8e2b5d4c379a1e5d0b7c3f2a41` 保持稳定，只有一个现行包。
 
-正式视觉以 [2026-11-04 已确认基准](./DESIGN.md#当前正式视觉基准--2026-11-04) 为准。布局增量由 `source/boundary_refresh.py` 维护，保留旧正式节点和功能绑定；源定义的默认值不替代保存包的后续 native finishing。修改共享组件后也要检查实例是否冻结了旧颜色，迁移时保留真实文案、语义图标、几何、可见状态与 interactions。
+正式视觉以 [2026-11-04 已确认基准](./DESIGN.md#当前正式视觉基准--2026-11-04) 为准。当时的布局增量由已删除的 `source/boundary_refresh.py` 维护，保留旧正式节点和功能绑定；现在同类改动落在 `source/design_system.py` 与 `pages/`，源定义的默认值不替代保存包的后续 native finishing。修改共享组件后也要检查实例是否冻结了旧颜色，迁移时保留真实文案、语义图标、几何、可见状态与 interactions。
 
 ## Button 加载态与复用
 
-`cmp_alva_button` 的 Loading / LoadingFocus 保留原动作文字与布局宽度。Text 将原文字设为透明但仍参与布局，Loader 绝对居中；不能把文字隐藏退出布局。Leading / Trailing 在原图标槽显示 Loader，后置图标加载时仍在文字右侧；Icon 保持原正方形。实例切状态时沿用相同文案与父容器的宽度分配，不把动作名统一替换成“处理中”。需要描述进度时使用所属流程的状态内容。
+`Button`（`components/Button.html`）的 Loading / LoadingFocus 保留原动作文字与布局宽度。Text 将原文字设为透明但仍参与布局，Loader 绝对居中；不能把文字隐藏退出布局。Leading / Trailing 在原图标槽显示 Loader，后置图标加载时仍在文字右侧；Icon 保持原正方形。实例切状态时沿用相同文案与父容器的宽度分配，不把动作名统一替换成“处理中”。需要描述进度时使用所属流程的状态内容。
 
 运行控件负责保留可访问名称和焦点、暴露 busy、抑制重复激活及落实减弱动效。静态透明文字和 Loader 不证明这些运行行为已经实现。VoiceInput 的“转写中”是需持续可读的状态内容，使用带前置 Loader 的结构；ProviderModels 获取按钮沿用原动作名。
 
@@ -65,7 +65,7 @@ ConnectionRow 的尾部 Check 表示当前选择，使用 accent；普通/未配
 
 通用页31的外观采用连续设置行，值按钮宽度随内容，标签区填充剩余空间；组内gap为0，行内上下padding均为8，末行不再画分隔线。SettingRow标签用常规字重，必要说明间距为4。Switch的On使用accent/onAccent，Focus/OnFocus沿用共享的主题色焦点环和表面色间隔；现有6种状态及组件身份保留。
 
-编辑入口为 `design_system.definitions()` 的SettingRow/Switch、`product_pages.preference()` / `general()`；调用规则在原生 `requirements/preferences.json`。SmallPen编辑器的对象选中轮廓不是组件焦点样式，判断颜色应读保存稿的tokenBindings和实际导出。
+编辑入口为 `design_system.definitions()` 的SettingRow/Switch；31/35 等页面直接在 `pages/设置/*.html` 装配；调用规则在 `requirements/preferences.md`。SmallPen编辑器的对象选中轮廓不是组件焦点样式；判断颜色应读页面/组件 HTML 上的 Token 类（如 `text-text`、`bg-accent`）、`source/design_system.py` 的作者定义，以及 `view --as spec` 给出的 Token 来源。
 
 ## 图标只用一套
 

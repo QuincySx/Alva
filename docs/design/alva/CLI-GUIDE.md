@@ -1,6 +1,6 @@
 # SmallPen CLI 使用指南（新格式）
 
-> 对象：`@smallpen/cli 0.2.0-alpha.2` 及之后，读写 `alva.smallpen`。更早的 JSON 格式包（`alva-foundation.smallpen` 和第一版 `alva.smallpen`）已被 SmallPen 废弃，并于 2026-11-09 从仓库删除，可在 git 提交 690c4525 找到；旧版 alpha.18~21 的命令（`page draw`、`project show` 等）已不存在。
+> 对象：已安装的稳定版 `@smallpen/cli 0.2.0`（`smallpen version` 核对），读写 `alva.smallpen`。更早的 JSON 格式包（`alva-foundation.smallpen` 和第一版 `alva.smallpen`）已被 SmallPen 废弃，并于 2026-11-09 从仓库删除，可在 git 提交 690c4525 找到；旧版 alpha.18~21 的命令（`page draw`、`project show` 等）已不存在。
 
 ## 先加载 Skill，再看帮助
 
@@ -35,7 +35,7 @@ python3 -I docs/design/alva/source/build_next.py --check   # 只比对：包与�
 smallpen check docs/design/alva/alva.smallpen --render
 ```
 
-页面不由生成器产生，直接编辑 `pages/` 下的 HTML，改完 `smallpen check PKG --render --page "工作台/21 新任务" --all-themes`（明暗 × 宽窄）。
+页面不由生成器产生，直接编辑 `pages/` 下的 HTML，改完按范围复核：`smallpen check PKG --render --page "工作台/21 新任务" --theme appearance/dark` 这类点名组合最省时间。`--platform` 选的是页面版本（结构，例如 `desktop` 或 `tablet`），`--theme` 只换 Token 取值（appearance/viewport 组）；两者不要混用。22 号的正常组合是 `desktop` 页面版本配 `viewport/desktop`，或 `tablet` 页面版本配 `viewport/narrow`。
 
 ## 编辑后必须 `check`
 
@@ -45,7 +45,15 @@ smallpen check PKG --render             # 另查文字放得下、越界、重�
 smallpen check PKG --revert [--file F]  # 把被拒绝的文件退回已接受版本
 ```
 
-`check` 会写入“已接受版本”状态，只对要接受的新包运行，不要在别人正在 App 里打开的包上乱跑。`--all-themes` 耗时很长（超过 2 分钟），需要时放在能等待完成的地方。警告与渲染问题分开阅读：`check --render` 的发现不会让检查失败，但要逐条判断（本包当前的 29 条都是“只靠描边的控件对比度不足 3:1”，来自设计 Token，不是排版错误）。
+`check` 会写入“已接受版本”状态，只对要接受的新包运行，不要在别人正在 App 里打开的包上乱跑。`--all-themes` 耗时很长（超过 2 分钟），需要时放在能等待完成的地方。
+
+警告与渲染问题分开阅读：`check --render` 的发现不会让检查失败，但要逐条判断。在 revision `420a6c06a`（2026-11-11 实测）：
+
+- 不带 `--theme` 的默认作用域（`appearance/light + viewport/desktop`，554 个目标）：78 条 `low_ui_contrast`，没有越界或断词；另有 60 条 `repeated_raw_value` 提醒：41 条在 `00 工作台线稿`、19 条在 `旧视觉草稿（暂不评审）`，按值是 33 个颜色、11 个字体、10 个间距、6 个圆角的重复字面量。保留的线稿与旧视觉草稿本来就带这些原始值，本轮不扩 Token、不改设计；它们不是错误。
+- 加 `--all-themes` 后是 216 条 `low_ui_contrast`（78+78+30+30，明暗 × 宽窄）加上 10 条排版发现：8 条 `content_overflow` 与 2 条 `text_word_split`，全部只发生在 `工作台 / 22 对话与面板` 的 **desktop 页面版本被强行套上 `viewport/narrow`** 时。22 号真正的窄窗版本是 `22 对话与面板.tablet.html`（body 写死 960），所以不要把 `--all-themes` 的结果说成“所有组合都干净”。
+- 每次都跳过的检查：`text-contrast`（1889 处，原因是要不透明纯色文字且祖先背景无混排），这属于覆盖缺口而不是通过。
+
+对比度那部分（只靠描边的控件低于 3:1）已由用户决定接受，见 `AGENTS.md` 与 DESIGN.md 的对比度取舍；不要为此改 Token 或组件描边。
 
 ## 看设计：spec、wireframe、PNG
 
@@ -61,10 +69,28 @@ smallpen export PKG --component Button --format png --evidence --output DIR/Butt
 - 结果超过 8 KiB 会落到临时 `resultFile`，30 分钟后清理；要保留就用 `--output`，或加 `--stdout`。
 - `export` 只写你指定的 `--output`，不会改包。
 
+## 不保存样例页面的预览（drafts）
+
+想试一个组合又不往包里存页面时，把完整页面文件写在包旁边的 `drafts/` 目录（或用 `--draft -` 从标准输入喂文本），包本身不会保存草稿：
+
+```sh
+smallpen check  PKG --draft drafts/Trial.html --render   # 用包的 Token/组件绘制并检查，不成为页面
+smallpen view   PKG --draft drafts/Trial.html --as png   # 需要时用 --theme / --scale 选择预览
+smallpen export PKG --draft drafts/Trial.html --format html --output DIR
+```
+
+方向确定后再把文件移到 `pages/` 下并 `check`，它才成为页面。证据留存用 `export --format png --evidence`（同一次布局给出 PNG/spec/wireframe 与 JSON evidence，`--output` 是不带扩展名的前缀）；Review 记录 revision、页面版本/变体、显式主题与 `layout.hash`。
+
+## 文字对齐与原始值
+
+- 对齐先约定对象再测量：需要居中的行或图标槽在组件里写 flex 的 `items-center justify-center`；要让文字盒内部居中用 `text-center`。不能指望 hug 样本刚好没有剩余空间；flex 子级默认 shrink，多个 `w-full` 文本在同排不会自动平分剩余宽度，要按语义给可伸缩的那个 `min-w-0 w-full`。上下留白用相等的 `pt`/`pb`（或对称 `py`），不加视觉补偿偏移。
+- 同一区块的 padding／gap 用 `design_system.py` 的 `block()` 复用标尺，不再为每个区块建 Token；重复出现的原始值会被 `check` 报 `repeated_raw_value`，是同一个设计决定就命名 Token，用一次可以留字面量。
+- 生成器会把 hug 父级上非法的 `w-full` 子级改成 `w-fit`，包内不要手改这条结果。
+
 ## 页面、原型与需求
 
 - **canvas**：页面 `<body data-canvas="01 产品界面">` 分组；三个 canvas 是 `01 产品界面`（23）、`00 工作台线稿`（15）、`旧视觉草稿（暂不评审）`（34）。
-- **原型**：起点是 `<body data-flow="名称">`（每个 canvas 一个），跳转是元素上的 `data-click="模块/页面"`，返回是 `data-click="back"`。连线只在同一个 canvas 内有效，`TestDesignPagesKeepTheirInventoryLinksAndRequirements` 守着：601 条连线都落在存在的同 canvas 页面上。组件实例内部的部件要链接时，写在 `<sp-use>` 里对应的覆盖元素上。
+- **原型**：起点是 `<body data-flow="名称">`（每个 canvas 一个），跳转是元素上的 `data-click="模块/页面"`，返回是 `data-click="back"`。连线只在同一个 canvas 内有效，601 条连线都落在存在的同 canvas 页面上。组件实例内部的部件要链接时，写在 `<sp-use>` 里对应的覆盖元素上。守这条的是 `TestDesignPagesAreStructurallySound`（`apps/ui/kit/theme/design_sync_test.go`）：它只保证结构（每个页面有 canvas、每个 canvas 恰好一个 `data-flow` 起点、连线落在同 canvas 的页面、需求文件里的 `pages/...` 存在），数量只记录不断言。
 - **窄窗**：`--theme viewport/narrow` 只换 Token 值（宽 1024）；整页布局不同的才另写文件。22 号的 960 窄窗是 `22 对话与面板.tablet.html`，body 写死 960。
 - **需求与标注**：新格式没有这两个对象。7 份需求在 `docs/design/alva/requirements/*.md`（正本），每条列出绑定的页面文件和 `data-name` 链；绑定过的页面顶部有一行 `<!-- 需求与标注见 … -->`，App 保存时可能丢掉这行，不影响正本。
 - **来历**：这些页面由旧 JSON 包一次性转换而来（转换脚本已随旧包删除），现在页面就是包里的正本，直接编辑。

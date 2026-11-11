@@ -6,7 +6,7 @@ Product UI design lives outside SDK and runtime code. These artifacts describe t
 ## 逻辑
 Each project owns one current DESIGN.md, editable design packages, CLI authoring inputs and revision-bound review evidence.
 ## 约束
-Respect the chosen authoring tool. Do not hand-edit canonical SmallPen package files or add repository maps inside them. Read App edits before regenerating. Prototype navigation is not execution or permission authority.
+Respect the chosen authoring tool. In the current SmallPen HTML package format its files are the source: `pages/` are edited as files, while in this project `tokens.css` and `components/` are generated through `source/build_next.py` from the Python authoring sources. Do not add repository maps inside a package. Read App edits before regenerating. Prototype navigation is not execution or permission authority.
 ## 业务域清单
 | 路径 | 职责 |
 |---|---|
