@@ -363,7 +363,7 @@ func (p *NativePage) buildWorkspaceNavigation(c *ui.Context) {
 		}
 		if r.path != "" && r.kind != "project" {
 			// Account for TreeRow's disclosure slot before adding one text-indent level.
-			indent := theme.Space4 + 2*theme.IconSmall + theme.Space2 - workspaceIconSize
+			indent := theme.Space2 + 2*theme.IconSmall + theme.Space2 - workspaceIconSize
 			ui.Column(c.Key("child:" + r.key)).FillWidth().MinWidth(0).PaddingStart(indent).Children(buildRow)
 		} else {
 			buildRow()
