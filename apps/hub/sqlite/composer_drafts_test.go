@@ -18,6 +18,51 @@ import (
 	private "github.com/QuincySx/Alva/platform/storage/sqlite"
 )
 
+func TestComposerDraftOptionsAreIndependentDurableIntent(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "product")
+	s, err := Open(t.Context(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Close() }()
+	a := hub.ComposerDraft{Scope: hub.ComposerDraftScope{Kind: "home", ID: "tab:first"}, Text: "A", Options: &hub.ComposerDraftOptions{Target: target("alva"), PlanMode: true, PermissionPolicy: hub.PermissionAuto}}
+	a.Options.Target.RequiredCapabilities = []string{"tool_calls"}
+	b := hub.CloneComposerDraft(a)
+	b.Scope.ID, b.Text, b.Options.PlanMode, b.Options.PermissionPolicy = "tab:second", "B", false, hub.PermissionFull
+	b.Options.Target.RequiredCapabilities[0] = "other"
+	if a.Options.Target.RequiredCapabilities[0] != "tool_calls" || !a.Options.PlanMode {
+		t.Fatal("options alias another draft")
+	}
+	for _, d := range []hub.ComposerDraft{a, b} {
+		if _, err = s.SaveComposerDraft(t.Context(), d, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	invalid := hub.CloneComposerDraft(a)
+	invalid.Options.PermissionPolicy = "invalid"
+	if _, err = s.SaveComposerDraft(t.Context(), invalid, 1); err == nil {
+		t.Fatal("invalid draft policy persisted")
+	}
+	if err = s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s, err = Open(t.Context(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []hub.ComposerDraft{a, b} {
+		got, e := s.ComposerDraft(t.Context(), want.Scope)
+		want.Revision = 1
+		if e != nil || !reflect.DeepEqual(got, want) {
+			t.Fatal("options changed on reopen", got, want, e)
+		}
+	}
+	var count int
+	if err = s.db.QueryRowContext(t.Context(), `SELECT count(*) FROM hub_sessions`).Scan(&count); err != nil || count != 0 {
+		t.Fatal("intent created session", count, err)
+	}
+}
+
 func TestComposerDraftsRestoreTextReferencesAndRetainedRevision(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "product")
 	s, err := Open(t.Context(), dir)

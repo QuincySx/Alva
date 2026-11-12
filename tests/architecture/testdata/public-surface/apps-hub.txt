@@ -908,10 +908,17 @@ type ComposerDraft struct {
 	PendingSessionID string                   `json:"pending_session_id,omitempty"`
 	References       []ComposerDraftReference `json:"references,omitempty"`
 	PreparedCommands json.RawMessage          `json:"prepared_commands,omitempty"`
+	Options          *ComposerDraftOptions    `json:"options,omitempty"`
 }
 
 type ComposerDraftAdmissionStore interface {
 	CreateComposerSession(context.Context, ComposerDraft, string, string, Target) (Session, ComposerDraft, error)
+}
+
+type ComposerDraftOptions struct {
+	Target           Target           `json:"target"`
+	PlanMode         bool             `json:"plan_mode"`
+	PermissionPolicy PermissionPolicy `json:"permission_policy"`
 }
 
 type ComposerDraftReference struct {
@@ -1044,6 +1051,8 @@ type ConversationTab struct {
 	CreatedAt  int64  `json:"created_at"`
 	SelectedAt int64  `json:"selected_at,omitempty"`
 	Archived   bool   `json:"archived,omitempty"`
+
+	Unavailable bool `json:"-"`
 }
 
 type ConversationTabAdmission struct {
@@ -1054,6 +1063,10 @@ type ConversationTabAdmission struct {
 
 type ConversationTabAdmissionStore interface {
 	AdmitConversationTab(context.Context, ComposerDraft, string, WorktreeScope, string, uint64, Target) (ConversationTabAdmission, error)
+}
+
+type ConversationTabOwnerStore interface {
+	ConversationTabForSession(context.Context, string) (WorktreeScope, ConversationTab, error)
 }
 
 type ConversationTabSet struct {
@@ -1353,6 +1366,11 @@ type NativeCommand struct {
 
 type NativeOwnerResolver interface {
 	NativeOwner(context.Context, string, string) (string, error)
+}
+
+type OrdinaryNavigationStore interface {
+	PageOrdinarySessions(context.Context, string, SessionCursor, int) (SessionPage, error)
+	PinnedOrdinarySessions(context.Context) ([]Session, error)
 }
 
 type PendingInput struct {

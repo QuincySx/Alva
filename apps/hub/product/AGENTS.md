@@ -17,7 +17,7 @@ ServiceStore组合hub.Store与必须的NativeOwnerResolver；审批直接消费�
 ## 业务域清单
 | 文件 | 职责 |
 |---|---|
-| navigation.go / navigation_test.go | 真实保存workspace与精确子会话冷分页、managed路径显示政策、可选port回执/游标校验与100计划索引；不退回最近页、不扫描目录、不Tick执行 |
+| navigation.go / navigation_test.go | 真实保存workspace与精确子会话冷分页、managed路径显示政策、可选port回执/游标校验与100计划索引；不退回最近页、不扫描目录、不Tick执行；NavigationPage/NavigationPinned经独立插口读取普通侧栏，保留独立全局Page搜索，校验范围/游标/预算回执 |
 | connections.go / connections_test.go | 独立连接owner与完整保存回执校验；可选RequestID创建/明确恢复共用Apply/provider校验，精确重试不重复创建，编辑/删除不被重放覆盖；聊天/开发者共用凭据插口与取消/join；ContextWindow 按精确路由返回声明的上下文窗口（不读秘值） |
 | routing.go / routing_test.go | 连接路由按（连接ID，模型ID）匹配并要求协议未变，改名/移端点仍有效；完整账户/计费/能力route的一份准入政策；显式Switch/Fallback与既存branch历史选择分别表达，过期route在新Turn前拒绝，不把历史访问当执行授权 |
 | connection_catalog.go / connection_catalog_test.go | 明确同源目录GET/测试、四协议分页/预算、来源绑定凭据及取消/join；保存不联网、不声称完成推理测试；候选只在目录明确给出整数时带 CatalogContextWindow |
@@ -30,7 +30,7 @@ ServiceStore组合hub.Store与必须的NativeOwnerResolver；审批直接消费�
 | companions_rounds.go | 固定成员与Turn的同回合进度、等待审阅/明确继续/终止、已知回复幂等补投；未知效果不自动重放 |
 | companions_history_test.go | 较新Turn占满历史页时仍找到原成员回复；真实私聊/群聊删除重开后可发现历史，普通Submit/direct Runtime均零执行 |
 | workspace_views.go / workspace_views_resources.go / workspace_views_test.go | 逐会话标签/顺序/宽度CAS与严格回执；真实文件/任务/原件/Inspector有界读取、WorkspaceFileTab把工具路径（工作区内绝对或相对，Rel前对根与目标都解析软链接、失败用原值）钉成active分支file标签，只读metadata不授权、来源重验及独立观察I/O取消/join，固定共享metadata预算保留浅层根文件与partial分页范围回归；ABA不覆盖新位置，不重放执行 |
-| developer_workspaces.go / developer_workspaces_test.go | 显式Repository/approved Git Worktree导航与worktree-scoped conversation tabs；Worktrees先只读复验保存的Path/CommonDir identity，changed common-dir以repository conflict拒绝且不列成员；tab/home draft身份跨workspace唯一且归档不释放，纯view metadata CAS/归档/重开；首Send显式注入DeveloperWorkspaces owner，写库前verify-only确认scope仍存在且canonical等值并仍是同repo实时成员（缺能力fail closed、绝不创建目录），再复用home draft原子Session准入并在取消时join，不启动模型、不Stop或删Git/session |
+| developer_workspaces.go / developer_workspaces_test.go | 显式Repository/approved Git Worktree导航与worktree-scoped conversation tabs；Worktrees先只读复验保存的Path/CommonDir identity，changed common-dir以repository conflict拒绝且不列成员；tab/home draft身份跨workspace唯一且归档不释放，纯view metadata CAS/归档/重开；首Send显式注入DeveloperWorkspaces owner，写库前verify-only确认scope仍存在且canonical等值并仍是同repo实时成员（缺能力fail closed、绝不创建目录），再复用home draft原子Session准入并在取消时join，不启动模型、不Stop或删Git/session；LookupSession冷读精确Session→Tab owner；首发采用捕获Options中的选定路由、仍只建身份不执行，Unavailable仅影响呈现、不允许恢复删除身份 |
 | goals.go / goals_test.go | Create核对精确canonical请求及已存不可变事实，Read核对Goal ID；坏/取消回执不自动重试，显式原RequestID恢复唯一目标。范围冷keyset分页、原件引用/首发同锁绑定与Send重审；创建/移除引用不执行或删原件 |
 | permissions.go / permissions_test.go | 与Plan共用空闲native/checkpoint gate；显式Full范围确认、下一Turn策略持久且不启用可选能力 |
 | composer_commands.go / composer_commands_test.go | 冷命令/受管Skills目录、有限参数、来源/branch/SHA绑定的typed preparation，选取不启用不执行 |

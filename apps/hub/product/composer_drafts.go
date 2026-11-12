@@ -66,7 +66,7 @@ func (s *ComposerDraftsService) Read(ctx context.Context, scope hub.ComposerDraf
 	if err != nil {
 		return hub.ComposerDraft{}, err
 	}
-	if value.Scope != scope || value.Revision == 0 && (value.Text != "" || value.PendingSessionID != "" || len(value.References) != 0 || len(value.PreparedCommands) != 0) {
+	if value.Scope != scope || value.Revision == 0 && (value.Text != "" || value.PendingSessionID != "" || len(value.References) != 0 || len(value.PreparedCommands) != 0 || value.Options != nil) {
 		return hub.ComposerDraft{}, errors.New("composer draft store returned an invalid read receipt")
 	}
 	if err = s.publish(value); err != nil {

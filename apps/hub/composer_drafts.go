@@ -43,6 +43,15 @@ type ComposerDraft struct {
 	PendingSessionID string                   `json:"pending_session_id,omitempty"`
 	References       []ComposerDraftReference `json:"references,omitempty"`
 	PreparedCommands json.RawMessage          `json:"prepared_commands,omitempty"`
+	Options          *ComposerDraftOptions    `json:"options,omitempty"`
+}
+
+// ComposerDraftOptions is next-Turn intent, not an execution or host grant.
+// Session settings remain authoritative after a draft is bound to a session.
+type ComposerDraftOptions struct {
+	Target           Target           `json:"target"`
+	PlanMode         bool             `json:"plan_mode"`
+	PermissionPolicy PermissionPolicy `json:"permission_policy"`
 }
 
 // Empty drafts retain their revision. Deleting a row or restarting revision
@@ -61,6 +70,14 @@ type ComposerDraftAdmissionStore interface {
 func (d ComposerDraft) Validate() error {
 	if err := d.Scope.Validate(); err != nil {
 		return err
+	}
+	if d.Options != nil {
+		if err := d.Options.Target.Validate(); err != nil {
+			return err
+		}
+		if err := d.Options.PermissionPolicy.Validate(); err != nil {
+			return err
+		}
 	}
 	if d.Revision >= 1<<63 || !composerDraftText(d.Text, 64<<10, true) || len(d.References) > 8 || len(d.PreparedCommands) > 32<<10 || d.PendingSessionID != "" && (!composerDraftText(d.PendingSessionID, 256, false) || d.Scope.Kind != "home") {
 		return errors.New("composer draft exceeds its text, preparation, reference or revision budget")
@@ -85,6 +102,11 @@ func (d ComposerDraft) Validate() error {
 func CloneComposerDraft(d ComposerDraft) ComposerDraft {
 	d.References = append([]ComposerDraftReference(nil), d.References...)
 	d.PreparedCommands = append(json.RawMessage(nil), d.PreparedCommands...)
+	if d.Options != nil {
+		options := *d.Options
+		options.Target.RequiredCapabilities = append([]string(nil), options.Target.RequiredCapabilities...)
+		d.Options = &options
+	}
 	return d
 }
 

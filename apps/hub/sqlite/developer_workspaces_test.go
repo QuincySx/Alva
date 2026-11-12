@@ -19,6 +19,107 @@ import (
 
 const developerTime = int64(1_760_000_000_000)
 
+func TestConversationTabOwnerAndOrdinaryNavigationStayDistinct(t *testing.T) {
+	s := newStore(t)
+	repository := developerRepositoryFixture(t, s)
+	scope := hub.WorktreeScope{RepositoryID: repository.ID, Path: repository.Path}
+	tab := draftConversationTab("navigation-owner", "Developer draft", developerTime)
+	tabs, err := s.SaveConversationTabs(t.Context(), hub.ConversationTabSet{Scope: scope, Tabs: []hub.ConversationTab{tab}, ActiveTabID: tab.ID}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	draft, err := s.SaveComposerDraft(t.Context(), hub.ComposerDraft{Scope: hub.ComposerDraftScope{Kind: "home", ID: tab.DraftID}, Text: "first input"}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	admitted, err := s.AdmitConversationTab(t.Context(), draft, "Developer session", scope, tab.ID, tabs.Revision, target("alva"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = s.PinSession(t.Context(), admitted.Session.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 3; i++ {
+		ordinary, e := s.CreateSession(t.Context(), fmt.Sprintf("ordinary %d", i), scope.Path, target("alva"))
+		if e != nil {
+			t.Fatal(e)
+		}
+		if e = s.PinSession(t.Context(), ordinary.ID, true); e != nil {
+			t.Fatal(e)
+		}
+	}
+	var cursor hub.SessionCursor
+	seen := make(map[string]bool)
+	for {
+		page, e := s.PageOrdinarySessions(t.Context(), "", cursor, 1)
+		if e != nil {
+			t.Fatal(e)
+		}
+		for _, item := range page.Sessions {
+			if item.ID == admitted.Session.ID || seen[item.ID] {
+				t.Fatal("duplicate/developer session in sidebar", item.ID)
+			}
+			seen[item.ID] = true
+		}
+		if !page.HasMore {
+			break
+		}
+		cursor = page.Next
+	}
+	if len(seen) != 3 {
+		t.Fatal("sidebar pagination lost ordinary sessions", seen)
+	}
+	pinned, err := s.PinnedOrdinarySessions(t.Context())
+	if err != nil || len(pinned) != 3 {
+		t.Fatal("pinned navigation", pinned, err)
+	}
+	projects, err := s.PageWorkspaces(t.Context(), hub.WorkspaceNavigationQuery{}, hub.WorkspaceCursor{}, 8)
+	if err != nil || len(projects.Items) != 1 || projects.Items[0].SessionCount != 3 {
+		t.Fatal("project count included developer session", projects, err)
+	}
+	children, err := s.PageWorkspaceSessions(t.Context(), scope.Path, "", hub.SessionCursor{}, 8)
+	if err != nil || len(children.Sessions) != 3 {
+		t.Fatal("project children", children, err)
+	}
+	tabs = admitted.Tabs
+	tabs.Tabs[0].Archived, tabs.ActiveTabID = true, ""
+	if _, err = s.SaveConversationTabs(t.Context(), tabs, tabs.Revision); err != nil {
+		t.Fatal(err)
+	}
+	owner, owned, err := s.ConversationTabForSession(t.Context(), admitted.Session.ID)
+	if err != nil || owner != scope || !owned.Archived || owned.ID != tab.ID {
+		t.Fatal("archive lost owner", owner, owned, err)
+	}
+	global, err := s.PageSessions(t.Context(), "Developer session", hub.SessionCursor{}, 8)
+	if err != nil || len(global.Sessions) != 1 || global.Sessions[0].ID != admitted.Session.ID {
+		t.Fatal("global search lost archived conversation", global, err)
+	}
+	page, err := s.PageOrdinarySessions(t.Context(), "Developer session", hub.SessionCursor{}, 8)
+	if err != nil || len(page.Sessions) != 0 {
+		t.Fatal("archive reappeared in ordinary navigation", page, err)
+	}
+	if err = s.RenameSession(t.Context(), admitted.Session.ID, "Renamed developer"); err != nil {
+		t.Fatal("navigation exclusion broke management", err)
+	}
+	if err = s.DeleteSession(t.Context(), admitted.Session.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err = s.ConversationTabForSession(t.Context(), admitted.Session.ID); !errors.Is(err, hub.ErrNotFound) {
+		t.Fatal("deleted owner exposed", err)
+	}
+	remaining, err := s.ConversationTabs(t.Context(), scope)
+	if err != nil || !remaining.Tabs[0].Archived {
+		t.Fatal("delete did not retire the view", err)
+	}
+	if _, err = s.SaveConversationTabs(t.Context(), remaining, remaining.Revision); err != nil {
+		t.Fatal("deleted binding blocked worktree saves", err)
+	}
+	remaining.Tabs[0].Archived, remaining.ActiveTabID = false, remaining.Tabs[0].ID
+	if _, err = s.SaveConversationTabs(t.Context(), remaining, remaining.Revision+1); !errors.Is(err, hub.ErrNotFound) {
+		t.Fatal("deleted tab was restored", err)
+	}
+}
+
 func developerRepositoryFixture(t *testing.T, store *Store) hub.DeveloperRepository {
 	return developerRepositoryFixtureNamed(t, store, "repository-fixture")
 }

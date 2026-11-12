@@ -17,6 +17,40 @@ import (
 
 const maxConversationTabSetData = 4 << 20
 
+func (s *Store) ConversationTabForSession(ctx context.Context, id string) (scope hub.WorktreeScope, tab hub.ConversationTab, err error) {
+	defer func() { err = normalizeStoreError(err) }()
+	if id == "" || len(id) > 256 || !utf8.ValidString(id) || strings.ContainsRune(id, 0) {
+		return scope, tab, errors.New("bounded session identity required")
+	}
+	rows, err := s.list.QueryContext(ctx, `SELECT ts.repository,ts.path,tab.value,json_extract(hub_sessions.data,'$.workspace') FROM hub_conversation_tab_sets ts, json_each(ts.data,'$.tabs') tab JOIN hub_sessions ON hub_sessions.id=json_extract(tab.value,'$.session_id') WHERE ts.path=json_extract(hub_sessions.data,'$.workspace') AND hub_sessions.id=? AND coalesce(json_extract(hub_sessions.data,'$.deleted_at'),0)=0 LIMIT 2`, id)
+	if err != nil {
+		return scope, tab, err
+	}
+	defer rows.Close()
+	found := false
+	for rows.Next() {
+		if found {
+			return hub.WorktreeScope{}, hub.ConversationTab{}, errors.New("session has multiple conversation tab owners")
+		}
+		var data []byte
+		var workspace string
+		if err = rows.Scan(&scope.RepositoryID, &scope.Path, &data, &workspace); err != nil {
+			return hub.WorktreeScope{}, hub.ConversationTab{}, err
+		}
+		if len(data) > 8<<10 || json.Unmarshal(data, &tab) != nil || scope.Validate() != nil || tab.Validate() != nil || tab.SessionID != id || workspace != scope.Path {
+			return hub.WorktreeScope{}, hub.ConversationTab{}, errors.New("conversation tab owner metadata is corrupt")
+		}
+		found = true
+	}
+	if err = rows.Err(); err != nil {
+		return hub.WorktreeScope{}, hub.ConversationTab{}, err
+	}
+	if !found {
+		return hub.WorktreeScope{}, hub.ConversationTab{}, hub.ErrNotFound
+	}
+	return scope, tab, nil
+}
+
 func developerWorkspacesSchema(ctx context.Context, tx *sql.Tx) error {
 	for _, statement := range []string{
 		`CREATE TABLE hub_developer_repositories(id TEXT PRIMARY KEY CHECK(length(id)>0),path TEXT NOT NULL UNIQUE CHECK(length(path)>0),common_dir TEXT NOT NULL UNIQUE CHECK(length(common_dir)>0),created INTEGER NOT NULL CHECK(created>0),data BLOB NOT NULL)`,
@@ -236,6 +270,9 @@ func (s *Store) ConversationTabs(ctx context.Context, scope hub.WorktreeScope) (
 	defer func() { err = normalizeStoreError(err) }()
 	err = s.transaction(ctx, func(tx *sql.Tx) error {
 		value, err = conversationTabs(ctx, tx, scope)
+		if err == nil {
+			err = projectConversationTabAvailability(ctx, tx, &value)
+		}
 		return err
 	})
 	if err != nil {
@@ -301,22 +338,95 @@ func (s *Store) SaveConversationTabs(ctx context.Context, next hub.ConversationT
 			if tab.SessionID == "" {
 				continue
 			}
-			session, e := read[hub.Session](ctx, tx, liveSessionQuery, tab.SessionID)
+			session, e := read[hub.Session](ctx, tx, rawSessionQuery, tab.SessionID)
 			if e != nil {
 				return e
 			}
 			if session.ID != tab.SessionID || session.Workspace != next.Scope.Path {
 				return errors.New("conversation tab session belongs to another workspace")
 			}
+			if session.DeletedAt != 0 && !tab.Archived {
+				return hub.ErrNotFound
+			}
 		}
 		value = hub.CloneConversationTabSet(next)
 		value.Revision = expected + 1
-		return writeConversationTabs(ctx, tx, value)
+		if e := writeConversationTabs(ctx, tx, value); e != nil {
+			return e
+		}
+		return projectConversationTabAvailability(ctx, tx, &value)
 	})
 	if err != nil {
 		return hub.ConversationTabSet{}, err
 	}
 	return hub.CloneConversationTabSet(value), nil
+}
+
+// A soft delete also retires its view atomically. The retained binding cannot
+// be reopened, but must not prevent other tabs in that worktree being saved.
+func archiveDeletedConversationTab(ctx context.Context, tx *sql.Tx, session hub.Session) error {
+	var scope hub.WorktreeScope
+	var data []byte
+	var revision uint64
+	err := tx.QueryRowContext(ctx, `SELECT repository,path,revision,data FROM hub_conversation_tab_sets WHERE path=?`, session.Workspace).Scan(&scope.RepositoryID, &scope.Path, &revision, &data)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	tabs, err := decodeConversationTabSet(data, scope, revision)
+	if err != nil {
+		return err
+	}
+	found := false
+	for i := range tabs.Tabs {
+		if tabs.Tabs[i].SessionID == session.ID {
+			tabs.Tabs[i].Archived, found = true, true
+			if tabs.ActiveTabID == tabs.Tabs[i].ID {
+				tabs.ActiveTabID = ""
+			}
+		}
+	}
+	if !found {
+		return nil
+	}
+	if tabs.ActiveTabID == "" {
+		for i := range tabs.Tabs {
+			if !tabs.Tabs[i].Archived {
+				tabs.ActiveTabID, tabs.Tabs[i].SelectedAt = tabs.Tabs[i].ID, now()
+				break
+			}
+		}
+	}
+	tabs.Revision++
+	if err = tabs.Validate(); err != nil {
+		return err
+	}
+	return writeConversationTabs(ctx, tx, tabs)
+}
+
+func projectConversationTabAvailability(ctx context.Context, tx *sql.Tx, tabs *hub.ConversationTabSet) error {
+	rows, err := tx.QueryContext(ctx, `SELECT s.id FROM hub_conversation_tab_sets ts,json_each(ts.data,'$.tabs') tab JOIN hub_sessions s ON s.id=json_extract(tab.value,'$.session_id') WHERE ts.repository=? AND ts.path=? AND coalesce(json_extract(s.data,'$.deleted_at'),0)<>0`, tabs.Scope.RepositoryID, tabs.Scope.Path)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	unavailable := make(map[string]bool)
+	for rows.Next() {
+		var id string
+		if err = rows.Scan(&id); err != nil {
+			return err
+		}
+		unavailable[id] = true
+	}
+	if err = rows.Err(); err != nil {
+		return err
+	}
+	for i := range tabs.Tabs {
+		tabs.Tabs[i].Unavailable = unavailable[tabs.Tabs[i].SessionID]
+	}
+	return nil
 }
 
 func validateConversationTabOwnership(ctx context.Context, tx *sql.Tx, next hub.ConversationTabSet) error {
@@ -403,7 +513,7 @@ func (s *Store) AdmitConversationTab(ctx context.Context, captured hub.ComposerD
 				return hub.ErrConversationTabsConflict
 			}
 			value = hub.ConversationTabAdmission{Session: session, Draft: hub.CloneComposerDraft(current), Tabs: hub.CloneConversationTabSet(tabs)}
-			return nil
+			return projectConversationTabAvailability(ctx, tx, &value.Tabs)
 		}
 		if tab.SessionID != "" {
 			return errors.New("conversation tab is already bound to a session without its pending draft")
@@ -426,6 +536,7 @@ func (s *Store) AdmitConversationTab(ctx context.Context, captured hub.ComposerD
 		}
 		updated := hub.CloneConversationTabSet(tabs)
 		updated.Tabs[index].SessionID = session.ID
+		updated.Tabs[index].Title = title
 		updated.Revision++
 		if e = updated.Validate(); e != nil {
 			return e
@@ -434,7 +545,7 @@ func (s *Store) AdmitConversationTab(ctx context.Context, captured hub.ComposerD
 			return e
 		}
 		value = hub.ConversationTabAdmission{Session: session, Draft: hub.CloneComposerDraft(draft), Tabs: hub.CloneConversationTabSet(updated)}
-		return nil
+		return projectConversationTabAvailability(ctx, tx, &value.Tabs)
 	})
 	if err != nil {
 		return hub.ConversationTabAdmission{}, err
@@ -446,4 +557,6 @@ var (
 	_ hub.DeveloperRepositoryStore      = (*Store)(nil)
 	_ hub.ConversationTabStore          = (*Store)(nil)
 	_ hub.ConversationTabAdmissionStore = (*Store)(nil)
+	_ hub.ConversationTabOwnerStore     = (*Store)(nil)
+	_ hub.OrdinaryNavigationStore       = (*Store)(nil)
 )

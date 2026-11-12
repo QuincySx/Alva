@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/integration/engine"
 	"github.com/QuincySx/Alva/platform/storage"
 )
 
@@ -266,6 +267,32 @@ func (s *ConversationTabsService) Read(ctx context.Context, scope hub.WorktreeSc
 	return hub.CloneConversationTabSet(value), nil
 }
 
+func (s *ConversationTabsService) LookupSession(ctx context.Context, id string) (hub.WorktreeScope, hub.ConversationTab, error) {
+	if strings.TrimSpace(id) == "" || len(id) > 256 || !utf8.ValidString(id) || strings.ContainsRune(id, 0) {
+		return hub.WorktreeScope{}, hub.ConversationTab{}, errors.New("explicit bounded session identity required")
+	}
+	port, ok := s.store.(hub.ConversationTabOwnerStore)
+	if !ok {
+		return hub.WorktreeScope{}, hub.ConversationTab{}, engine.ErrUnsupported
+	}
+	ctx, end, err := s.owner.begin(ctx)
+	if err != nil {
+		return hub.WorktreeScope{}, hub.ConversationTab{}, err
+	}
+	defer end()
+	scope, tab, err := port.ConversationTabForSession(ctx, id)
+	if err == nil {
+		err = ctx.Err()
+	}
+	if err != nil {
+		return hub.WorktreeScope{}, hub.ConversationTab{}, err
+	}
+	if scope.Validate() != nil || tab.Validate() != nil || tab.SessionID != id {
+		return hub.WorktreeScope{}, hub.ConversationTab{}, errors.New("conversation tab owner returned an invalid receipt")
+	}
+	return scope, tab, nil
+}
+
 func (s *ConversationTabsService) Save(ctx context.Context, next hub.ConversationTabSet, expected uint64) (hub.ConversationTabSet, error) {
 	next = hub.CloneConversationTabSet(next)
 	if expected >= 1<<63-1 {
@@ -287,7 +314,14 @@ func (s *ConversationTabsService) Save(ctx context.Context, next hub.Conversatio
 		return hub.ConversationTabSet{}, err
 	}
 	next.Revision = expected + 1
-	if value.Validate() != nil || !reflect.DeepEqual(value, next) {
+	actual := hub.CloneConversationTabSet(value)
+	for i := range next.Tabs {
+		next.Tabs[i].Unavailable = false
+	}
+	for i := range actual.Tabs {
+		actual.Tabs[i].Unavailable = false
+	}
+	if value.Validate() != nil || !reflect.DeepEqual(actual, next) {
 		return hub.ConversationTabSet{}, errors.New("conversation tab save returned an invalid receipt; reload before saving again")
 	}
 	return hub.CloneConversationTabSet(value), nil
@@ -321,7 +355,11 @@ func (s *ConversationTabsService) CreateFirstSession(ctx context.Context, captur
 		return hub.ConversationTabAdmission{}, err
 	}
 	scope.Path = canonical
-	value, err := s.admission.AdmitConversationTab(ctx, captured, title, scope, tabID, expected, s.target)
+	target := s.target
+	if captured.Options != nil {
+		target = captured.Options.Target
+	}
+	value, err := s.admission.AdmitConversationTab(ctx, captured, title, scope, tabID, expected, target)
 	if err != nil {
 		return hub.ConversationTabAdmission{}, err
 	}

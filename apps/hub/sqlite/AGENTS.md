@@ -22,8 +22,8 @@ Waiting保留Turn身份、Worker Task及Automation的RunningTurnID；运行资�
 | companion_skill_scope.go / companion_skill_scope_test.go | 伙伴会话的实际Skill允许列表、空闲native准入、普通导入不扩大与重开冻结回归 |
 | composer_files.go / composer_files_test.go | 原件/派生文件只保存不可变metadata、分块SHA与home/session来源；显式pre-session捕获catalog、幂等保存/冲突、最大文件metadata预算、重开与有界recent索引；home→session grant只由真实Pending事务认领，普通session稿不能铸造归属，不复制文件正文 |
 | workspace_views.go / workspace_views_test.go | 会话资源标签/顺序/宽度偏好CAS、branch归属、深拷贝和失败原子性，旧view不冒充保存成功 |
-| developer_workspaces.go / developer_workspaces_test.go | 显式repository与worktree-scoped tab set的v8事务/CAS/归档/重开；tab/derived home draft身份跨scope事务内全局唯一且归档不释放、既有tab不可删除；SessionID只保留首Send绑定，原子复用createSessionTx+draft认领/文件grant，失败全rollback且不建Turn/样例；跨scope身份扫描只在next引入本scope未持有的tab/DraftID时执行，选择/归档/排序复用既有身份即跳过，启动仍全库校验唯一性 |
-| composer_drafts.go / composer_drafts_test.go | 逻辑home/会话手稿、引用回执与保留空版本的CAS；新建会话同事务写入默认开启持久等待的设置（旧会话已存值不改）；首发共用创建政策原子绑定/复用Session，真实v5→v6升级/故障回滚、跨窗竞争/重开及旧回执隔离，不恢复执行 |
+| developer_workspaces.go / developer_workspaces_test.go | 显式repository与worktree-scoped tab set的v8事务/CAS/归档/重开；tab/derived home draft身份跨scope事务内全局唯一且归档不释放、既有tab不可删除；SessionID只保留首Send绑定，原子复用createSessionTx+draft认领/文件grant，失败全rollback且不建Turn/样例；跨scope身份扫描只在next引入本scope未持有的tab/DraftID时执行，选择/归档/排序复用既有身份即跳过，启动仍全库校验唯一性；按唯一工作区路径索引查归档owner；首发同事务赋会话标题，删除同事务归档绑定、删除可用性只读投影且不阻塞其他Tab的CAS |
+| composer_drafts.go / composer_drafts_test.go | 逻辑home/会话手稿、引用回执与保留空版本的CAS；新建会话同事务写入默认开启持久等待的设置（旧会话已存值不改）；首发共用创建政策原子绑定/复用Session，真实v5→v6升级/故障回滚、跨窗竞争/重开及旧回执隔离，不恢复执行；Options随原JSON耐久保存与首发迁移，无新schema/表 |
 | workflow_migration_test.go | 冻结v4事实的v5原子升级/故障回滚、连接/目标/模型偏好保留与schema失败前禁止执行恢复 |
 | permissions.go / permissions_test.go | 空闲native下一Turn权限事务、Full显式确认、普通导入不升权；开关Plan不改权限档 |
 | routing_test.go | 引擎键分支、同引擎换模型保留原生会话（含旧整路由键行）、fallback仅当轮、过期fallback可见跳过、端点迁移审计与通知、FinishTurn失败不卡会话、长错误保留前缀 |
@@ -44,7 +44,7 @@ Waiting保留Turn身份、Worker Task及Automation的RunningTurnID；运行资�
 | browser.go / browser_test.go | 显式fresh-browser snapshot编辑禁用、独立批准、重开与active不变回归 |
 | native_owner.go | native root到唯一product owner的metadata-only反查，不读native正文 |
 | sessions.go / sessions_test.go / sessions_manage_test.go | 首页全历史keyset/字面检索，仅主会话、不把Worker当无关会话；重命名/置顶/软删除在同一事务里读后写（不改UpdatedAt与Status；删除拒绝运行/等待中的会话，置顶上限32，Worker与伙伴会话不可管理），软删除由notDeletedFilter统一从列表/搜索/项目导航/置顶中隐藏，数据与原生记录全部保留，已删除会话拒绝新一轮；所有产品对会话的读写统一经liveSessionQuery，已删除会话在Detail/Settings/SetPlanMode/SetFallback/History/Switch/准入等处一律NotFound，仅DetailIncludingDeleted（内部管理读）能见；删除在同事务内拒绝仍有运行/等待Worker或运行中Worker任务的Lead（ErrSessionHasWorkers），并把该会话所有启用的自动化暂停（LastError=所属会话已删除，自动化列表可见原因，不再到点）；continue准入在同事务内要求最新一轮为cancelled（ErrNothingToContinue）；标题拒绝控制/格式字符（含孤立CR、NUL、bidi控制）；列表读（PageSessions/PageWorkspaces/PageWorkspaceSessions/PinnedSessions/LatestTurn）走独立只读连接（Store.list，query_only），写连接保持单连接串行，所以排在长事务后的列表读不再让左栏和搜索一直「加载中」；回归TestListReadsDoNotQueueBehindTheWriteConnection |
-| navigation.go / navigation_test.go | 同一主会话过滤下的全库workspace聚合/稳定路径cursor、精确项目子会话keyset和100计划全局只读索引；保留空owner原义、location过滤不推创建来源，无新schema或执行策略 |
+| navigation.go / navigation_test.go | 同一主会话过滤下的全库workspace聚合/稳定路径cursor、精确项目子会话keyset和100计划全局只读索引；保留空owner原义、location过滤不推创建来源，无新schema或执行策略；普通导航用一次非相关JSON1会话排除集合，在count/cursor/limit之前过滤开发Tab，global PageSessions不排除 |
 | timeline.go / approval_settled_test.go | shared product clock下分支/fallback/handoff typed时间线；RecordApprovalSettled追加Alva已决定审批一行（工具展示取自该调用已脱敏的tool_start，每attempt最多256条，计数存在attempt记录里不扫事件；只有根会话自己的调用取其展示） |
 | team_snapshot.go / team_snapshot_test.go | 同事务Lead完整roster/Worker仅self的handoff metadata，队列不消费、16worker/16KiB与重启冻结证据 |
 | handoff_policy.go | 保存和engine编码前复用shared known-credential redactor，不复制regex或称任意秘密检测 |

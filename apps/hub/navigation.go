@@ -54,6 +54,13 @@ type WorkspaceNavigationStore interface {
 	PageWorkspaceSessions(context.Context, string, string, SessionCursor, int) (SessionPage, error)
 }
 
+// OrdinaryNavigationStore omits developer-tab-owned sessions from the sidebar.
+// PageSessions remains the independent global search, including those sessions.
+type OrdinaryNavigationStore interface {
+	PageOrdinarySessions(context.Context, string, SessionCursor, int) (SessionPage, error)
+	PinnedOrdinarySessions(context.Context) ([]Session, error)
+}
+
 // The existing global 100-configuration budget also bounds this cold index.
 // Listing never ticks the scheduler or changes a pinned execution route.
 type AutomationBrowseStore interface {

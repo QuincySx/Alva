@@ -219,6 +219,10 @@ func (c *ConversationService) History(ctx context.Context, id string, after uint
 
 func (c *ConversationService) HistoryBefore(ctx context.Context, id string, before uint64, limit int) ([]hub.HistoryEntry, error)
 
+func (c *ConversationService) NavigationPage(ctx context.Context, query string, cursor hub.SessionCursor, limit int) (hub.SessionPage, error)
+
+func (c *ConversationService) NavigationPinned(ctx context.Context) ([]hub.Session, error)
+
 func (c *ConversationService) Page(ctx context.Context, query string, cursor hub.SessionCursor, limit int) (hub.SessionPage, error)
 
 func (c *ConversationService) Pinned(ctx context.Context) ([]hub.Session, error)
@@ -366,6 +370,8 @@ func (s *ContextService) Pending(sessionID string) bool
 func (s *ConversationTabsService) Close(ctx context.Context) error
 
 func (s *ConversationTabsService) CreateFirstSession(ctx context.Context, captured hub.ComposerDraft, title string, scope hub.WorktreeScope, tabID string, expected uint64) (hub.ConversationTabAdmission, error)
+
+func (s *ConversationTabsService) LookupSession(ctx context.Context, id string) (hub.WorktreeScope, hub.ConversationTab, error)
 
 func (s *ConversationTabsService) Read(ctx context.Context, scope hub.WorktreeScope) (hub.ConversationTabSet, error)
 
@@ -1355,6 +1361,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/integration/engine"
 	"github.com/QuincySx/Alva/platform/storage"
 )
 
@@ -1377,6 +1384,7 @@ import (
 	"errors"
 	"path/filepath"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/integration/engine"

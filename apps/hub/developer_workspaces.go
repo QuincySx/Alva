@@ -126,6 +126,9 @@ type ConversationTab struct {
 	CreatedAt  int64  `json:"created_at"`
 	SelectedAt int64  `json:"selected_at,omitempty"`
 	Archived   bool   `json:"archived,omitempty"`
+	// Unavailable is a read-time projection of a deleted session. It is never
+	// persisted as a second deletion fact, and cannot authorize restoration.
+	Unavailable bool `json:"-"`
 }
 
 // ConversationTabDraftID derives the stable home draft identity for a new tab.
@@ -220,6 +223,12 @@ func CloneConversationTabSet(value ConversationTabSet) ConversationTabSet {
 type ConversationTabStore interface {
 	ConversationTabs(context.Context, WorktreeScope) (ConversationTabSet, error)
 	SaveConversationTabs(context.Context, ConversationTabSet, uint64) (ConversationTabSet, error)
+}
+
+// ConversationTabOwnerStore locates the original view owner, including archived
+// tabs. Lookup neither restores that tab nor grants execution authority.
+type ConversationTabOwnerStore interface {
+	ConversationTabForSession(context.Context, string) (WorktreeScope, ConversationTab, error)
 }
 
 // ConversationTabAdmission is an immutable first-Send receipt. It binds exactly

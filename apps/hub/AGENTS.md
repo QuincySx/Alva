@@ -32,9 +32,9 @@ NativeOwnerResolver是产品存储的显式只读路由契约；ErrNotFound统�
 | companions.go | 稳定伙伴Profile、固定Skill来源、群成员/范围快照与隔离会话；独立mutation及可选删除历史/keyset浏览插口，不扩大ExecutionStore |
 | companion_skill_scope.go | 实际伙伴Skill装配的有界固定来源/SHA允许列表；nil普通会话与明确空限制区分，普通配置导入不得扩大 |
 | workspace_views.go | 逐会话资源标签/顺序、来源身份、查询/分页/滚动/专注及有界宽度偏好CAS；纯观察位置不授予执行权 |
-| navigation.go | 独立可选只读workspace目录/精确子会话分页与全库有界自动化索引；已存路径位置过滤不冒充项目来源事实，不扩大ExecutionStore或创建会话 |
-| developer_workspaces.go / developer_workspaces_test.go | 显式Repository、approved Git实时Worktree与conversation-tab纯值DTO/端口；tab/derived home draft身份跨worktree全局归属且归档不释放，scope/revision/active/archive；开着(未归档)的tab最多1024、已归档另有4096存储保护上限，关闭即归档并释放名额，首Send只原子绑定一个真实Session，不接管ExecutionStore或资源Tabs |
-| composer_drafts.go / composer_drafts_test.go | home/会话逻辑范围的共享手动输入、显式引用回执与单调revision CAS；首次创建身份独立原子插口，清空保留版本，不执行、过期或删除原件 |
+| navigation.go | 独立可选只读workspace目录/精确子会话分页与全库有界自动化索引；已存路径位置过滤不冒充项目来源事实，不扩大ExecutionStore或创建会话；普通侧栏另有OrdinaryNavigationStore，按归属排除开发会话；全局PageSessions仍可检索，ExecutionStore不增加读取职责 |
+| developer_workspaces.go / developer_workspaces_test.go | 显式Repository、approved Git实时Worktree与conversation-tab纯值DTO/端口；tab/derived home draft身份跨worktree全局归属且归档不释放，scope/revision/active/archive；开着(未归档)的tab最多1024、已归档另有4096存储保护上限，关闭即归档并释放名额，首Send只原子绑定一个真实Session，不接管ExecutionStore或资源Tabs；ConversationTabOwnerStore按Session查回归档owner；Unavailable仅为删除事实的只读投影、不写入第二份删除事实 |
+| composer_drafts.go / composer_drafts_test.go | home/会话逻辑范围的共享手动输入、显式引用回执与单调revision CAS；首次创建身份独立原子插口，清空保留版本，不执行、过期或删除原件；可选Options保存路由/计划/权限意图并深拷贝，不能代替下一Turn准入与宿主批准 |
 | composer_files.go | 首会话前不可变本地文件catalog、显式来源scope与分块SHA DTO；独立只读ownership插口读取真实home→session grant，原件不重归属，ID/URI/hash不代替会话授权 |
 | runtime_options_test.go | 冻结参数传给真实adapter、配置能力不支持时零Execute |
 | permissions.go | 产品Ask/Auto/Full值与校验；Settings仅保存下一Turn意图，真实宿主执行政策不进入SDK |
