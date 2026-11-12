@@ -20,13 +20,17 @@ Go 是当前唯一受维护实现；Rust 与旧前端已按用户授权存入 Gi
 
 唯一Alva已原位更新并严格签名；首次更新时原进程不在运行、Info.plist未变，Resources仅alva-launch.json追加显式 --git-executable /usr/bin/git --git-host-approved，保留原参数、外部CLI环境与数据目录。此配置只装配既有Git owner，导入仍须用户明确选定仓库；创建/采纳/删除工作树和模型执行没有自动授权。
 
+最终源码 `e61dc778` 已在唯一 `/Users/smallraw/Applications/Alva.app` 实机验证：通过路径Dialog导入当前仓库，侧栏显示仓库→实际 `feat/m1-message-stream` Worktree；加号创建两个未发送Tab，切换、关闭第二个、从历史恢复均成功。正常 Cmd+Q 退出后进程归零，重开并再次选择该Worktree，两个原Tab身份及第二项选中状态保持。实际窗口已查看单行标题布局，当前留下两个空草稿供查看；没有Send、录音或真实模型调用。启动仍是原有local-demo，此验收不替代真实引擎首发/审批/多窗口冲突及长期内存验证。
+
+最终冻结Go源码整仓 `go test -mod=readonly -tags desktop -race -p 1 -timeout 6m ./...` 退出0，4181项、122包通过；全树 `go vet -mod=readonly -tags desktop ./...` 与 `go mod verify` 均退出0。运行前后已跟踪Go源码/go.mod/go.sum集合哈希一致；之后仅更新本验收记录与路线图，不改安装源码。已安装Go build ID为 `rGVlyTMKDwjXyedMXqr6/bzTOCUnk1fBjJlmd2Gi2/VOeAap51hUC7q46HWDDS/o5Uaoe-0rLro9UthNeEe`，规范路径进程数为1；证据目录中的checks.json将本次冻结检查与此前4180项的未冻结轮次分开记录。
+
 ## 2026-11-12 Agent 能力收口核对
 
 当前交付顺序与源码/接线/验收边界统一到 [ROADMAP 的能力清单](./docs/ROADMAP.md#当前能力收口计划--2026-11-12)。重核确认 M2 的会话管理、继续、排队/插话、编辑重发、重新生成、版本/分叉及通知已有实现，产品入口越层允许清单已为空；此前路线图与 GAP-09/10 的滞后描述已修正，不能据旧“余下”清单重复开发。
 
 本轮在当前源码运行 `go test -mod=readonly -tags desktop -race -p 1 -timeout 4m ./tests/scenarios` 退出0，汇总73项测试/子测试通过。使用真实SQLite/工作区与Alva装配，模型为本地协议回放、外部引擎为fixture；没有调用真实Claude、读取凭据或启动新的真实模型请求。该结果不代表全部产品完成或所有平台/账号通过。
 
-仍需接通 Worktree 会话 Tab 桌面入口、图片投递与查找入口；普通 Turn 保存点/撤销仍需独立实施。已观察到的原生空闲加载停留继续按读取→采纳→帧→AX分阶段定因，不预先归因数据库或用常驻重绘作为修复。
+当时列出的 Worktree 会话 Tab 桌面入口已由本页上方同日接线记录推进；图片投递与查找入口、普通 Turn 保存点/撤销仍需独立实施。已观察到的原生空闲加载停留继续按读取→采纳→帧→AX分阶段定因，不预先归因数据库或用常驻重绘作为修复。
 
 本轮第一项接线为长文本粘贴：>32KiB且≤8MiB保存为同一ComposerFile附件，保留手动正文，复用既有作用域/哈希/首发准入/长文件按需读取；只有显式Send才执行。产品新增CaptureComposerText，与本地文件共用有界复制/哈希/catalog提交，文件来源身份仍在提交前复验。编辑器原先两处OnPaste覆盖，现由选择器唯一回调同时处理粘贴标记与捕获；失败不丢其他待保存来源，迟到失败不覆盖新视图。公开面快照及行为SPEC同步；真实系统粘贴与真实模型对新输入的使用仍需另验，不能由无窗口/recording-runtime检查代替。
 
