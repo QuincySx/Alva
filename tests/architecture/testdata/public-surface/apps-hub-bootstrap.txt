@@ -313,6 +313,8 @@ type Config struct {
 	GitExecutable         string
 	GitHostAccessApproved bool
 
+	TurnChanges bool
+
 	MCPVault keychain.Vault
 }
 

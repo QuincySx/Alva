@@ -1410,7 +1410,10 @@ func (s *Store) recover(ctx context.Context, only string) (providerResult0 error
 			}
 		}
 		if only != "" {
-			return nil
+			return recoverTurnChanges(ctx, tx, only)
+		}
+		if err := recoverTurnChanges(ctx, tx, ""); err != nil {
+			return err
 		}
 		if err := recoverPending(ctx, tx); err != nil {
 			return err

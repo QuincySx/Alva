@@ -305,6 +305,8 @@ func (v SessionModelOptionsSnapshot) Options(target Target) (ModelOptions, bool)
 
 func (v SessionModelOptionsSnapshot) Validate() error
 
+func (v TurnChanges) Validate() error
+
 func (v WorkspaceView) Validate() error
 
 func (w DeveloperWorktree) Validate(repositoryID string) error
@@ -339,14 +341,14 @@ func LoopbackHost(host string) bool
 
 func ModelPreferenceKey(target Target) string
 
-func New(store ExecutionStore) *Runtime
+func New(store ExecutionStore, options ...RuntimeOption) *Runtime
 
 func NewID(prefix string) (string, error)
 
 func NewWithWaits(store interface {
 	ExecutionStore
 	WaitStore
-}) *Runtime
+}, options ...RuntimeOption) *Runtime
 
 func PreferenceChoices() PreferenceOptions
 
@@ -365,6 +367,8 @@ func ValidateAEP(entries []AEPBundle) error
 func ValidateTask(scope string, claims []ResourceClaim) error
 
 func ValidateWorkspaceNavigation(query WorkspaceNavigationQuery, cursor WorkspaceCursor, limit int) error
+
+func WithTurnChangeRecorder(recorder TurnChangeRecorder) RuntimeOption
 
 import "context"
 
@@ -514,6 +518,13 @@ import (
 	"path/filepath"
 	"strings"
 	"unicode/utf8"
+)
+
+import (
+	"context"
+	"errors"
+	"path/filepath"
+	"strings"
 )
 
 import (
@@ -1468,6 +1479,8 @@ type RouteSeen struct {
 type Runtime struct {
 }
 
+type RuntimeOption func(*Runtime)
+
 type Session struct {
 	ID             string         `json:"id"`
 	Title          string         `json:"title"`
@@ -1708,6 +1721,8 @@ type ToolSettingsStore interface {
 }
 
 type Turn struct {
+	Changes *TurnChanges `json:"changes,omitempty"`
+
 	Origin          string              `json:"origin,omitempty"`
 	ID              string              `json:"id"`
 	AutomationID    string              `json:"automation_id,omitempty"`
@@ -1720,6 +1735,43 @@ type Turn struct {
 	ActiveAttemptID string              `json:"active_attempt_id"`
 	CreatedAt       int64               `json:"created_at"`
 	EndedAt         int64               `json:"ended_at"`
+}
+
+type TurnChangeRecorder interface {
+	BeginTurnChanges(context.Context, Claim) (TurnChangeRecording, error)
+}
+
+type TurnChangeRecording interface {
+	FinishTurnChanges(context.Context, bool, bool) error
+}
+
+type TurnChanges struct {
+	Revision  uint64           `json:"revision"`
+	SessionID string           `json:"session_id"`
+	TurnID    string           `json:"turn_id"`
+	Workspace string           `json:"workspace"`
+	State     string           `json:"state"`
+	Before    string           `json:"before,omitempty"`
+	After     string           `json:"after,omitempty"`
+	Scope     string           `json:"scope,omitempty"`
+	Problem   string           `json:"problem,omitempty"`
+	Files     []TurnFileChange `json:"files,omitempty"`
+}
+
+type TurnChangesStore interface {
+	Detail(context.Context, string) (Detail, error)
+	ReadTurnChanges(context.Context, string, string) (TurnChanges, error)
+	SaveTurnChanges(context.Context, TurnChanges) (TurnChanges, error)
+}
+
+type TurnFileChange struct {
+	Path       string `json:"path"`
+	BeforeSHA  string `json:"before_sha,omitempty"`
+	AfterSHA   string `json:"after_sha,omitempty"`
+	BeforeMode uint32 `json:"before_mode,omitempty"`
+	AfterMode  uint32 `json:"after_mode,omitempty"`
+	BeforeSize int64  `json:"before_size,omitempty"`
+	AfterSize  int64  `json:"after_size,omitempty"`
 }
 
 type TurnRecoverer interface {

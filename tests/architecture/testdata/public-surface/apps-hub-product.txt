@@ -279,6 +279,8 @@ func (p SharedLocksPlugin) Register(_ context.Context, r *core.Registrar) error
 
 func (p TeamPlugin) Register(_ context.Context, r *core.Registrar) error
 
+func (r *turnChangeRecording) FinishTurnChanges(ctx context.Context, settled, waiting bool) error
+
 func (s *CompanionService) Archive(ctx context.Context, owner string) (hub.CompanionArchive, error)
 
 func (s *CompanionService) Close(ctx context.Context) error
@@ -717,6 +719,14 @@ func (s *TranscriptService) Older(ctx context.Context, sessionID string, before 
 
 func (s *TranscriptService) Tail(ctx context.Context, sessionID string) (TranscriptChunk, error)
 
+func (s *TurnChangesService) BeginTurnChanges(ctx context.Context, claim hub.Claim) (hub.TurnChangeRecording, error)
+
+func (s *TurnChangesService) Close(ctx context.Context) error
+
+func (s *TurnChangesService) File(ctx context.Context, session, turn string, revision uint64, path, side string, offset int) (TurnChangeFilePage, error)
+
+func (s *TurnChangesService) Review(ctx context.Context, session, turn string) (hub.TurnChanges, error)
+
 func (s *WorkspaceViewsService) Close(ctx context.Context) error
 
 func (s *WorkspaceViewsService) Read(ctx context.Context, id string) (hub.WorkspaceView, error)
@@ -798,6 +808,8 @@ func (t *TurnService) SendQueued(ctx context.Context, id, inputID string) (TurnS
 func (t *TurnService) Start(owner context.Context, id, prompt string) (TurnStart, error)
 
 func (t *TurnService) Stop(ctx context.Context, id, executionID string) error
+
+func (t *TurnService) UndoChanges(ctx context.Context, session, turn string, revision uint64) error
 
 func (t TraceTarget) Child(step TraceStep) (TraceTarget, error)
 
@@ -902,6 +914,8 @@ func NewTraceService(history TranscriptStore, service *HubService) *TraceService
 func NewTraceWindow(limitBytes int) *TraceWindow
 
 func NewTranscriptWindow(limitBytes int) *TranscriptWindow
+
+func NewTurnChangesService(store hub.TurnChangesStore, files *worktree.TurnSnapshots) (*TurnChangesService, error)
 
 func NewWorkspaceViewsService(store hub.WorkspaceViewStore) (*WorkspaceViewsService, error)
 
@@ -1362,6 +1376,20 @@ import (
 
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/integration/engine"
+	"github.com/QuincySx/Alva/platform/storage"
+)
+
+import (
+	"context"
+	"errors"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/apps/hub/worktree"
 	"github.com/QuincySx/Alva/platform/storage"
 )
 
@@ -1995,6 +2023,7 @@ type HubService struct {
 
 	Conversations *ConversationService
 	Turns         *TurnService
+	Changes       *TurnChangesService
 }
 
 type InspectorExport struct {
@@ -2321,6 +2350,17 @@ type TurnCapabilities struct {
 	Interject bool
 
 	Fork bool
+}
+
+type TurnChangeFilePage struct {
+	Text   string
+	Size   int64
+	Next   int
+	More   bool
+	Binary bool
+}
+
+type TurnChangesService struct {
 }
 
 type TurnService struct {

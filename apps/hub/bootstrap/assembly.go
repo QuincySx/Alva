@@ -83,6 +83,8 @@ type Config struct {
 	External              []ExternalEngine
 	GitExecutable         string
 	GitHostAccessApproved bool
+	// TurnChanges explicitly enables bounded workspace snapshots before execution.
+	TurnChanges bool
 	// MCPVault stores MCP OAuth authorizations. Nil opens the system
 	// keychain on first OAuth use; there is no plaintext fallback.
 	MCPVault keychain.Vault
@@ -110,6 +112,8 @@ type Application struct {
 	pendingMu           sync.Mutex
 	pending             map[*ownedRunner]struct{}
 	mcp                 *mcpConnector
+	git                 *worktree.Manager
+	changes             *product.TurnChangesService
 }
 
 // Open uses only the factories selected by the program. It creates no session,
@@ -199,7 +203,29 @@ func Open(ctx context.Context, config Config) (application *Application, result 
 	}
 	store, repository := a.Store, a.Repository
 	a.Shells = shell.NewSessions()
-	runtime := hub.NewWithWaits(store)
+	if config.GitExecutable != "" || config.GitHostAccessApproved {
+		a.git, err = worktree.New(worktree.Config{GitExecutable: config.GitExecutable, Root: filepath.Join(dir, "managed-workers"), ApprovedHostAccess: config.GitHostAccessApproved})
+		if err != nil {
+			return nil, err
+		}
+	}
+	var runtimeOptions []hub.RuntimeOption
+	if config.TurnChanges {
+		changeStore, ok := store.(hub.TurnChangesStore)
+		if !ok {
+			return nil, errors.New("selected product storage does not support Turn changes")
+		}
+		snapshots, err := worktree.NewTurnSnapshots(filepath.Join(dir, "turn-changes"), a.git)
+		if err != nil {
+			return nil, err
+		}
+		a.changes, err = product.NewTurnChangesService(changeStore, snapshots)
+		if err != nil {
+			return nil, err
+		}
+		runtimeOptions = append(runtimeOptions, hub.WithTurnChangeRecorder(a.changes))
+	}
+	runtime := hub.NewWithWaits(store, runtimeOptions...)
 	a.Runtime = runtime
 	approvals := host.NewApprovalBroker(32)
 	a.Approvals = approvals
@@ -786,11 +812,9 @@ func Open(ctx context.Context, config Config) (application *Application, result 
 		}
 		service.Targets = append(service.Targets, hub.Target{EngineID: entry.Vendor, ModelID: "engine-default", ProviderID: "engine-default", AccountSource: adapter.AccountSource(), BillingRoute: "external runtime account"})
 	}
-	if config.GitExecutable != "" || config.GitHostAccessApproved {
-		service.Worktrees, err = worktree.New(worktree.Config{GitExecutable: config.GitExecutable, Root: filepath.Join(dir, "managed-workers"), ApprovedHostAccess: config.GitHostAccessApproved})
-		if err != nil {
-			return nil, err
-		}
+	service.Changes = a.changes
+	service.Worktrees = a.git
+	if service.Worktrees != nil {
 		service.DeveloperWorkspaces, err = product.NewDeveloperWorkspacesService(store, service.Worktrees)
 		if err != nil {
 			return nil, err
@@ -885,6 +909,11 @@ func (a *Application) Close(ctx context.Context) error {
 			return err
 		}
 	}
+	if a.changes != nil {
+		if err := a.changes.Close(ctx); err != nil {
+			return err
+		}
+	}
 	var shellCloseErr error
 	if a.Shells != nil {
 		shellCloseErr = a.Shells.Close(ctx)
@@ -892,11 +921,11 @@ func (a *Application) Close(ctx context.Context) error {
 			return errors.Join(shellCloseErr, errors.New("session shell physical cleanup incomplete; fact stores retained"))
 		}
 	}
-	if a.Service != nil && a.Service.Worktrees != nil {
-		if err := a.Service.Worktrees.Close(ctx); err != nil {
+	if a.git != nil {
+		if err := a.git.Close(ctx); err != nil {
 			return err
 		}
-		if !a.Service.Worktrees.CleanupComplete() {
+		if !a.git.CleanupComplete() {
 			return errors.New("managed Git physical cleanup incomplete; stores retained")
 		}
 	}

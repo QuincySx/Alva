@@ -17,6 +17,7 @@ ServiceStore组合hub.Store与必须的NativeOwnerResolver；审批直接消费�
 ## 业务域清单
 | 文件 | 职责 |
 |---|---|
+| turn_changes.go / turn_changes_test.go | 普通Turn快照记录、精确live owner/写回执校验、有界文件页与显式审阅撤销；暂停间隔重验、真实共享lease重叠永久unknown；复用Runtime独占文件动作，undoing→undone/unknown，未知不重放、不改会话历史 |
 | navigation.go / navigation_test.go | 真实保存workspace与精确子会话冷分页、managed路径显示政策、可选port回执/游标校验与100计划索引；不退回最近页、不扫描目录、不Tick执行；NavigationPage/NavigationPinned经独立插口读取普通侧栏，保留独立全局Page搜索，校验范围/游标/预算回执 |
 | connections.go / connections_test.go | 独立连接owner与完整保存回执校验；可选RequestID创建/明确恢复共用Apply/provider校验，精确重试不重复创建，编辑/删除不被重放覆盖；聊天/开发者共用凭据插口与取消/join；ContextWindow 按精确路由返回声明的上下文窗口（不读秘值） |
 | routing.go / routing_test.go | 连接路由按（连接ID，模型ID）匹配并要求协议未变，改名/移端点仍有效；完整账户/计费/能力route的一份准入政策；显式Switch/Fallback与既存branch历史选择分别表达，过期route在新Turn前拒绝，不把历史访问当执行授权 |

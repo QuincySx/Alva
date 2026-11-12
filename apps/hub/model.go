@@ -234,6 +234,7 @@ func (f BranchFork) Point() engine.ForkPoint {
 }
 
 type Turn struct {
+	Changes *TurnChanges `json:"changes,omitempty"`
 	// Origin is empty for an ordinary prompt and "continue" for a turn the
 	// product started to continue a stopped reply.
 	Origin          string              `json:"origin,omitempty"`

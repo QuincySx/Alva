@@ -4,6 +4,24 @@ Go 是当前唯一受维护实现；Rust 与旧前端已按用户授权存入 Gi
 技术栈决策见 [ADR 0012](./docs/adr/0012-go-native-stack.md)，当前结构见 [ARCHITECTURE](./docs/ARCHITECTURE.md)，运行说明见 [USAGE](./docs/USAGE.md)。
 目录与源码验收不等于全部功能对等、全部平台或外部账户验收。
 
+## 2026-11-12 普通 Turn 文件保存点与撤销
+
+本批通过可选 `Config.TurnChanges` / 桌面 `--turn-changes` 接通普通会话文件变化：真实workspace租约内保存Before，再Execute，真正返回后封闭回调并结算After；原有六方法ExecutionStore、SDK和engine.Request不变。产品Turn JSON内保存独立revision事实，无新schema/table；private内容地址blob/manifest先完成文件及目录Sync，Git还保存dirty/untracked未忽略字节的私有tree refs（无commit、index/HEAD改写、hook/filter）。普通目录有界扫描，不支持/超限在引擎启动前拒绝，原件不自动删除。
+
+文件证据与Worker binding独立；两者复用现有literal读取、目录pinning及同一staged apply实现。撤销先核对整组已审阅After存在性/SHA/Unix模式，再耐久进入undoing，逐路径再验后恢复Before；成功undone，失败/崩溃unknown，无自动回滚或重放。保留原历史和非变化路径。记录的是工作区执行间隔，不将外部编辑器在同一期间的修改冒充可区分的工具归属；不是OS原子多文件/hash-CAS，不恢复ACL/xattr/owner或工作区外副作用。真实共享lease一旦重叠（含旧后台资源仍持有）即永久不可撤销；Waiting续跑前当前快照不同于上次After同样unknown。
+
+消息「查看改动」复用现有Kit Dialog/列表/Button，按Session/Turn/revision/epoch处理；文件最多8KiB/页，短内容随内容增高，长内容有界滚动/分页，二进制只显示元数据。确认后才调用共享TurnService.UndoChanges，经既有Runtime独占workspace action；可明确取消并等待真实收尾。SmallPen正本仍是 `0ad84409…`、changes查询0变化；没有新增Token、组件、样例页或生产栈。已有DialogHeader规格与实际1240×850MyGo无窗口截图已查看，其他宽度/系统窗口另验。
+
+专项已覆盖真实文件新增/删除/二进制/权限、dirty基线、整组后改拒绝、父目录替换/私有blob损坏、目录Sync失败不发布、1024上限复用、SQLite CAS/原件不变/冷恢复unknown、可替换provider错owner拒绝、并发/retained资源/Waiting间隔污染拒绝、Kit真实按钮审阅/确认/错误保留。真实Alva+harness+SQLite+本地HTTP回放已执行write_file、撤销并重开，2次本地模型请求、无重放；demo显式开/关及空工作区也通过。上述自动化使用fixture，不据此宣称真实账户通过。
+
+冻结Go源码的整仓 `go test -mod=readonly -tags desktop -race -p 1 -timeout 6m ./...` 退出0，4204项测试/子测试、122包通过；全树vet、模块完整性及278项architecture检查通过。已跟踪Go源码/go.mod/go.sum集合SHA为 `5ec269308e0298ab40688a574d5366b55302672db8bb999ceda8761d1fd24f0d`，检查后未修改Go源码。构建基于 `646fb636` 加本批待提交改动；提交因1Password签名代理 `failed to fill whole buffer` 失败，未关闭签名或伪报新commit。
+
+唯一 `/Users/smallraw/Applications/Alva.app` 已原位更新并严格签名验证，Go build ID为 `RSGN1jFGBTHji_0iDf1G/IkqiFciTALZzz8uBnp49/F_bV0rO-0_kRItgBLADo/0CQ7_P8PxSRAyopC5tTs`；安装产物与候选build ID一致，规范路径进程数为1。保留既有数据目录、Info.plist及其余Resources，启动profile追加显式 `--turn-changes`。实机发现已声明的Codex/Pi PATH指向已不存在的Node24.19.0目录，Codex npm shim因此退出127；只将这两个现有PATH首项改为已验证存在的mise Node24稳定别名目录，其他参数/环境/账号来源不变。严格重签后，同一声明环境的 `codex --version` 返回 `codex-cli 0.167.1`；没有添加产品运行时自动发现、复制认证或修改CLI信任。
+
+实际原生窗口中，离线demo普通聊天完成并可打开0文件改动Dialog；随后在已导入仓库的同一Worktree新建第三个验收Tab，显式选Codex后只读请求README前两行。首次环境失败及显式重试均保留；成功Turn `turn-639b94d9c2fd8988270bbd1a8bc1417a` 执行真实commandExecution，工具结果 `# Alva`、最终回复 `Alva`，对应Git保存点0文件且撤销禁用。正常Cmd+Q确认进程归零再重开，原三个Tab身份、第三项选中、失败/成功历史、工具结果及同一改动Dialog均恢复，未触发新Turn。Claude未调用；这次真实只读Codex验收不替代写文件撤销、审批/问答、Stop/join或所有引擎的实机验收。
+
+背景AX操作时曾观察到仓库加载内容延迟出现；实际前台窗口中重新展开及冷重开后展开正常。未对该现象定因，也未用额外点击或常驻重绘作为修复；空闲/遮挡、IME、多窗口与长时内存仍独立待验。证据目录 `/tmp/alva-turn-changes-review-20261112` 保存冻结源码hash、安装/Node修正及最终检查回执、紧凑Dialog截图；临时证据不是用户原件归档服务。整个Agent尚未完成，后续范围见ROADMAP。
+
 ## 2026-11-12 Worktree 会话接线
 
 桌面已消费原有 DeveloperWorkspacesService/ConversationTabsService：显式仓库→Worktree两级导航，既有36标题行内28会话Tab、加号新草稿与单一下拉虚拟历史；普通目录和普通聊天保留原入口。每个未发Tab按稳定派生DraftID分别保存正文、引用和模型/计划/权限意图，普通首页/空Worktree不借用彼此输入。首次Send在现有事务中绑定Tab/草稿/真实会话并保存生成标题，采用捕获的实际选定路由；后续设置/加载/准入失败保留同一身份，重试仍经共享产品门。来源home的迁移/消费不再硬编码普通首页，切换与归档不Stop，只有一个当前内容视图及观察者。

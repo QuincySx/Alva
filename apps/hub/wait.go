@@ -21,8 +21,8 @@ func BlocksInput(status engine.Outcome) bool { return status == Running || statu
 func NewWithWaits(store interface {
 	ExecutionStore
 	WaitStore
-}) *Runtime {
-	r := New(store)
+}, options ...RuntimeOption) *Runtime {
+	r := New(store, options...)
 	r.waits = store
 	return r
 }

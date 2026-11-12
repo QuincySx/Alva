@@ -1,5 +1,5 @@
 // INPUT: context, errors, sync, time, engine and the durable product Store
-// OUTPUT: Runtime registry, execution identity, serial attempts with coalesced stream deltas, cancellation/join, permission routing and authorized fallback
+// OUTPUT: Runtime registry, execution identity, serial attempts with coalesced stream deltas, cancellation/join, permission routing, optional leased Turn snapshots and authorized fallback
 // POS: [L7 Hub product] Product supervisor without SDK, concrete adapters or native fact storage dependencies
 package hub
 
@@ -45,6 +45,7 @@ type Runtime struct {
 	stuck       map[string]bool // sessions whose Turn could not be finished
 	redact      func(string) string
 	exit        func(ExecutionExit)
+	changes     TurnChangeRecorder
 }
 
 // ExecutionExit is delivered once the physical owner of a Turn has released
@@ -92,8 +93,12 @@ func (r *Runtime) SetRouteResolver(resolver RouteResolver) {
 	r.mu.Unlock()
 }
 
-func New(store ExecutionStore) *Runtime {
-	return &Runtime{store: store, engines: make(map[string]engine.Runtime), descriptors: make(map[string]engine.Descriptor), active: make(map[string]*activeRun), workspaces: newWorkspaceRegistry()}
+func New(store ExecutionStore, options ...RuntimeOption) *Runtime {
+	r := &Runtime{store: store, engines: make(map[string]engine.Runtime), descriptors: make(map[string]engine.Descriptor), active: make(map[string]*activeRun), workspaces: newWorkspaceRegistry()}
+	for _, option := range options {
+		option(r)
+	}
+	return r
 }
 
 // HasActive reports execution ownership, not whether any UI is observing it.
@@ -789,11 +794,11 @@ func (r *Runtime) attempt(ctx context.Context, active *activeRun, claim *Claim) 
 		// branch. That would lose its context and overwrite native authority.
 		executeErr = fmt.Errorf("%w: this engine cannot resume the retained native branch", engine.ErrUnsupported)
 	} else {
-		release, admissionErr := r.workspaces.acquire(ctx, claim.Session.Workspace, !target.Capabilities().ToolControl)
+		release, uncontended, admissionErr := r.workspaces.acquireObserved(ctx, claim.Session.Workspace, !target.Capabilities().ToolControl)
 		if admissionErr != nil {
 			executeErr = admissionErr
 		} else {
-			seal, retain := retainableWorkspace(release)
+			seal, retain, freeze := observableWorkspace(release)
 			defer seal()
 			handoff, handoffErr := EncodeHandoff(claim.Handoff)
 			if handoffErr != nil {
@@ -817,46 +822,66 @@ func (r *Runtime) attempt(ctx context.Context, active *activeRun, claim *Claim) 
 				if target.Capabilities().ToolControl {
 					request.RetainWorkspace = retain
 				}
-				// A paused model still publishes received text within one window.
-				stopTicker, tickerDone := make(chan struct{}), make(chan struct{})
-				go func() {
-					defer close(tickerDone)
-					ticker := time.NewTicker(tick)
-					defer ticker.Stop()
-					for {
-						select {
-						case <-stopTicker:
-							return
-						case <-ticker.C:
-							eventMu.Lock()
-							if accepting && eventErr == nil && buffered && time.Since(bufferedAt) >= window {
-								flush()
+				var recording TurnChangeRecording
+				if r.changes != nil {
+					recording, executeErr = r.changes.BeginTurnChanges(ctx, *claim)
+				}
+				if executeErr == nil {
+					// A paused model still publishes received text within one window.
+					stopTicker, tickerDone := make(chan struct{}), make(chan struct{})
+					go func() {
+						defer close(tickerDone)
+						ticker := time.NewTicker(tick)
+						defer ticker.Stop()
+						for {
+							select {
+							case <-stopTicker:
+								return
+							case <-ticker.C:
+								eventMu.Lock()
+								if accepting && eventErr == nil && buffered && time.Since(bufferedAt) >= window {
+									flush()
+								}
+								eventMu.Unlock()
 							}
-							eventMu.Unlock()
+						}
+					}()
+					executeErr = target.Execute(ctx, request, observe)
+					if request.Fork != nil && errors.Is(executeErr, engine.ErrForkUnreachable) {
+						// The engine could not reach the recorded cut and reported
+						// nothing. Turn the branch into an index continuation in one
+						// transaction and run the Turn again, once, in place.
+						eventMu.Lock()
+						untouched := !contract.Started && !buffered && eventErr == nil
+						eventMu.Unlock()
+						if degrader, ok := r.store.(ForkDegrader); ok && untouched {
+							if degraded, degradeErr := degrader.DegradeFork(context.WithoutCancel(ctx), claim.Attempt.ID); degradeErr == nil {
+								indexed, encodeErr := EncodeHandoff(degraded)
+								if encodeErr == nil {
+									request.Fork, request.Prompt = nil, indexed+claim.Turn.Prompt
+									claim.Branch.Fork = nil
+									executeErr = target.Execute(ctx, request, observe)
+								}
+							}
 						}
 					}
-				}()
-				executeErr = target.Execute(ctx, request, observe)
-				if request.Fork != nil && errors.Is(executeErr, engine.ErrForkUnreachable) {
-					// The engine could not reach the recorded cut and reported
-					// nothing. Turn the branch into an index continuation in one
-					// transaction and run the Turn again, once, in place.
+					close(stopTicker)
+					<-tickerDone
+				}
+				if recording != nil {
 					eventMu.Lock()
-					untouched := !contract.Started && !buffered && eventErr == nil
+					flush()
+					accepting = false
 					eventMu.Unlock()
-					if degrader, ok := r.store.(ForkDegrader); ok && untouched {
-						if degraded, degradeErr := degrader.DegradeFork(context.WithoutCancel(ctx), claim.Attempt.ID); degradeErr == nil {
-							indexed, encodeErr := EncodeHandoff(degraded)
-							if encodeErr == nil {
-								request.Fork, request.Prompt = nil, indexed+claim.Turn.Prompt
-								claim.Branch.Fork = nil
-								executeErr = target.Execute(ctx, request, observe)
-							}
-						}
+					settled := freeze() && uncontended() && (executeErr == nil || cancellationOnly(executeErr))
+					finishCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Minute)
+					changeErr := recording.FinishTurnChanges(finishCtx, settled, outcome == engine.Waiting)
+					cancel()
+					if changeErr != nil {
+						executeErr = errors.Join(executeErr, changeErr)
+						sideEffects = true
 					}
 				}
-				close(stopTicker)
-				<-tickerDone
 				seal()
 			}
 		}

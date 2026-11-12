@@ -22,6 +22,7 @@ Waiting保留Turn身份、Worker Task及Automation的RunningTurnID；运行资�
 | companion_skill_scope.go / companion_skill_scope_test.go | 伙伴会话的实际Skill允许列表、空闲native准入、普通导入不扩大与重开冻结回归 |
 | composer_files.go / composer_files_test.go | 原件/派生文件只保存不可变metadata、分块SHA与home/session来源；显式pre-session捕获catalog、幂等保存/冲突、最大文件metadata预算、重开与有界recent索引；home→session grant只由真实Pending事务认领，普通session稿不能铸造归属，不复制文件正文 |
 | workspace_views.go / workspace_views_test.go | 会话资源标签/顺序/宽度偏好CAS、branch归属、深拷贝和失败原子性，旧view不冒充保存成功 |
+| turn_changes.go / turn_changes_test.go | 可选TurnChangesStore在既有Turn JSON内CAS，保留原执行字段和不可变Before；live owner、空闲撤销门、unknown不可升级，重开把recording/undoing标unknown，不新增schema或副作用重放 |
 | developer_workspaces.go / developer_workspaces_test.go | 显式repository与worktree-scoped tab set的v8事务/CAS/归档/重开；tab/derived home draft身份跨scope事务内全局唯一且归档不释放、既有tab不可删除；SessionID只保留首Send绑定，原子复用createSessionTx+draft认领/文件grant，失败全rollback且不建Turn/样例；跨scope身份扫描只在next引入本scope未持有的tab/DraftID时执行，选择/归档/排序复用既有身份即跳过，启动仍全库校验唯一性；按唯一工作区路径索引查归档owner；首发同事务赋会话标题，删除同事务归档绑定、删除可用性只读投影且不阻塞其他Tab的CAS |
 | composer_drafts.go / composer_drafts_test.go | 逻辑home/会话手稿、引用回执与保留空版本的CAS；新建会话同事务写入默认开启持久等待的设置（旧会话已存值不改）；首发共用创建政策原子绑定/复用Session，真实v5→v6升级/故障回滚、跨窗竞争/重开及旧回执隔离，不恢复执行；Options随原JSON耐久保存与首发迁移，无新schema/表 |
 | workflow_migration_test.go | 冻结v4事实的v5原子升级/故障回滚、连接/目标/模型偏好保留与schema失败前禁止执行恢复 |

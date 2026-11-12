@@ -101,6 +101,7 @@ type HubService struct {
 	// them, never through Store or Runtime (tests/architecture gate).
 	Conversations *ConversationService
 	Turns         *TurnService
+	Changes       *TurnChangesService
 	// mu serializes admission and source preparation; draftMu protects only the
 	// small published draft lists so observers never wait for disk/admission I/O.
 	mu                  sync.Mutex

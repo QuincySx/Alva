@@ -1,4 +1,4 @@
-# L7 · Managed Worker worktrees
+# L7 · Workspace evidence and managed Worker worktrees
 > Explicit approved Git operations in new product-private targets, never a Rust compatibility bridge.
 
 ## 地位
@@ -12,6 +12,8 @@ Read-only developer navigation accepts only an explicit existing toplevel, canon
 Whole operations serialize their large snapshots, have at most eight owned admissions and a two-minute owner/caller deadline. Every command has thirty seconds and 64KiB stderr/explicit stdout limits. Trees have at most4096 regular files,32 path components,20MiB/file and128MiB raw total. Private old/new evidence is64MiB/snapshot; patches16MiB; retained evidence at most32/256MiB. Reaching a cap fails visibly; nothing is silently deleted. Explicit evidence archive/recovery UI remains unimplemented. Removal has a separate cold whole-tree/index/HEAD review, exact product revision plus independent deletion confirmation, registered-path/branch/common-repository validation and actual Git removal/postcondition. It works after the Lead HEAD advances, retains branch/history/evidence, and refuses stale bytes/index or unmanaged targets; failures remain unknown, never replayed.
 
 ## 约束
+
+Ordinary Turn snapshots use separate bounded content-addressed evidence and private Git tree refs, not Worker bindings. The actual saved root excludes ignored files under Git; non-Git scans are bounded and reject symlinks. Evidence is workspace-interval data, not attribution of concurrent outside-editor changes. Literal undo shares the adoption implementation and preserves the original file permissions; neither path is an OS atomic multi-file transaction.
 
 No shell, user worktree reset, automatic commit/push, user profile/config migration or credential access. New private worktrees use no-checkout and direct blob copying so repository clean/smudge filters never execute. Unsupported symlinks/submodules/oversized trees fail explicitly. Creation is not adoption or proof of verification; product/native UI integration is separate acceptance. Preview saves private hash-verified binary patches and original/proposed literal bytes without `git add`/`status`. Apply does not use Git apply (which can invoke repository filters): it prepares all bytes, rechecks explicit paths, applies literal replacements/deletions and verifies final SHA/mode. It requires durable adopting status and exclusive leases on both workspaces; HEAD/index/source must still equal the saved base. Failed application is unknown/inspect-only, never replay/reset/rollback; private original copies remain for human recovery. Hash/recheck is optimistic, not an OS atomic hash-CAS, multi-file atomic transaction or hostile same-UID sandbox.
 Actual parent descriptors are pinned component-by-component with before/after inode checks; final file IO is basename-only on those handles. Git process cwd separately has canonical path and before/after startup identity checks: Darwin cannot chdir into /dev/fd directory handles, so native process-level atomic fchdir is NOT provided or claimed. Constructors start no Git. Product/native UI acceptance uses the same Manager; existing native history cannot be retargeted, dirty/shared-head changes fail rather than merge, and the first version supports one explicit adoption per isolated Worker.
@@ -27,6 +29,7 @@ Windows parity is unfinished: the constructor checks Unix executable bits, and s
 | create.go | Repository-root validation, no-checkout managed worktree and bounded direct blob population |
 | remove.go / remove_test.go | Explicit reviewed managed-only removal, revalidated whole-tree/index/HEAD, real Git exit and retained branch/evidence; stale/foreign/cancel refusal |
 | create_test.go | Actual temporary Git repository, unadopted edits stay isolated, hooks/smudge trap and explicit target/mode refusal |
+| turn_snapshots.go / turn_snapshots_test.go | 独立普通TurnSnapshots文件证据owner，复用literal读取/pinning/apply；Git literal dirty/untracked未忽略树的refs/alva/turns私有tree refs，无commit/index/HEAD改写；非Git有界目录扫描，内容地址blob/manifest与目录Sync后发布、双向拒绝证据根重叠、精确后态预检再撤销 |
 | snapshot.go | Bounded literal tree/index/file snapshots, symlink refusal and deterministic SHA/mode evidence |
 | evidence.go | Private immutable binary patches, explicit small raw pages and checked no-commit adoption |
 | evidence_test.go | Actual text/binary/mode/deletion adoption and stale/dirty/symlink/filter/tamper refusal |

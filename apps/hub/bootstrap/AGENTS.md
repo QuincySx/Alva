@@ -35,6 +35,7 @@ ProductStorage另显式组合应用级PreferencesStore与ConnectionsStore；Open
 | session_model_wait_test.go | Waiting期间可编辑的下一Turn参数不改变原配方hash，真实重开续轮保持旧参数且新Turn应用新值 |
 | wait_crash_test.go | 杀死真实Hub续跑进程后unknown/no replay、过期拒绝及显式审阅Abandon |
 | plan_mode.go / plan_test.go / composer_checkpoint_test.go | 真实只读Guard配方、移除process/network可选集成而保留已存批准；实际模型拒写/Ask恢复和冻结checkpoint入口一致性回归 |
+| turn_changes_test.go | 显式Config.TurnChanges装配独立记录owner及实际RuntimeOption；真实Alva/本地HTTP文件工具→快照→撤销→SQLite重开，不重放模型；默认关闭，Git仍复用原明确批准owner，Close先Runtime后快照服务/Git/事实 |
 | assembly.go | 显式Config、Open/Application和真实执行资源owned shutdown；每次Alva装配追加product.ChartBlocksPlugin，外部adapter以ProductInstructions接收同一图表格式说明（装配期注入，不改engine.Request/会话SystemPrompt；adapter只在确认追加的通道送出，目前仅Claude，Codex/Pi不画图但照常运行）；HubService.Transcripts用实际产品store装配为窄消息流读取，HubService.Traces用同一store与该HubService的Inspector路由装配为窄轨迹读取；live仅构造cold Gateway与Developer，后者组合明确主/额外route与保存的Connections目标源；approved Git存在时追加DeveloperWorkspaces，ConversationTabs显式接收该owner（无Git为nil）使首Send能复验live worktree；Close先取消/join真实请求，依赖方ConversationTabs先于DeveloperWorkspaces关闭 |
 | tools.go | 六类可选Plugin真实装配（planning/interaction/utility 显式导入 native 适配，普通 Tool 根包不再绑定原生产品）、same-session问题broker、actual tool信任与Shell跨轮Session owner/attempt Lease与Web物理收尾 |
 | assembly_test.go | no-start、真实demo跨重启native resume、route绑定与未批准零副作用回归 |

@@ -325,7 +325,25 @@ func (m *Manager) Apply(ctx context.Context, h hub.WorktreeBinding, e hub.Worktr
 		return err
 	}
 	defer root.Close()
-	for _, change := range e.Changes {
+	frozen, err := os.OpenRoot(filepath.Join(m.config.Root, "evidence", e.ID))
+	if err != nil {
+		return err
+	}
+	defer frozen.Close()
+	return applyLiteralChanges(owned, root, e.ID, e.Changes, shared,
+		func(side, name string) (fileState, bool, error) {
+			return readLiteral(frozen, filepath.Join(side, name))
+		},
+		func(current fileState, exists bool, after fileState) os.FileMode {
+			return adoptionPermissions(current, exists, after.Mode)
+		})
+}
+
+// applyLiteralChanges is shared by Worker adoption and ordinary Turn undo.
+// Both callers supply checked private originals/proposals; no patch text is run.
+func applyLiteralChanges(ctx context.Context, root *os.Root, identity string, changes []hub.WorktreeChange, shared fileSnapshot, source func(string, string) (fileState, bool, error), permissions func(fileState, bool, fileState) os.FileMode) error {
+	var err error
+	for _, change := range changes {
 		state, exists, err := readLiteral(root, change.Path)
 		if err != nil {
 			return err
@@ -334,15 +352,6 @@ func (m *Manager) Apply(ctx context.Context, h hub.WorktreeBinding, e hub.Worktr
 			return errors.New("affected shared path changed or already exists; no adoption")
 		}
 	}
-	// Git apply can execute repository clean/smudge filters. Apply the exact
-	// literal snapshot instead: prepare all output bytes before touching any
-	// target, retain original bytes in private evidence, and never interpret
-	// the human-readable patch as executable instructions.
-	frozen, err := os.OpenRoot(filepath.Join(m.config.Root, "evidence", e.ID))
-	if err != nil {
-		return err
-	}
-	defer frozen.Close()
 	type staged struct {
 		parent                *os.Root
 		name, temp            string
@@ -357,15 +366,15 @@ func (m *Manager) Apply(ctx context.Context, h hub.WorktreeBinding, e hub.Worktr
 			_ = file.parent.Close()
 		}
 	}()
-	for i, change := range e.Changes {
-		if err = owned.Err(); err != nil {
+	for i, change := range changes {
+		if err = ctx.Err(); err != nil {
 			return err
 		}
-		before, exists, err := readLiteral(frozen, filepath.Join("old", change.Path))
+		before, exists, err := source("old", change.Path)
 		if err != nil || exists != (change.BeforeSHA256 != "") || (exists && (before.SHA256 != change.BeforeSHA256 || before.Mode != change.BeforeMode)) {
 			return errors.New("private original backup differs from reviewed evidence")
 		}
-		after, exists, err := readLiteral(frozen, filepath.Join("new", change.Path))
+		after, exists, err := source("new", change.Path)
 		if err != nil || exists != (change.AfterSHA256 != "") || (exists && (after.SHA256 != change.AfterSHA256 || after.Mode != change.AfterMode)) {
 			return errors.New("private proposed bytes differ from reviewed evidence")
 		}
@@ -384,8 +393,8 @@ func (m *Manager) Apply(ctx context.Context, h hub.WorktreeBinding, e hub.Worktr
 		if !exists {
 			continue
 		}
-		name := ".alva-adopt-" + e.ID + "-" + strconv.Itoa(i)
-		mode := adoptionPermissions(current, currentExists, after.Mode)
+		name := ".alva-adopt-" + identity + "-" + strconv.Itoa(i)
+		mode := permissions(current, currentExists, after)
 		file, err := parent.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 		if err != nil {
 			return err
@@ -399,8 +408,8 @@ func (m *Manager) Apply(ctx context.Context, h hub.WorktreeBinding, e hub.Worktr
 			return err
 		}
 	}
-	for _, change := range e.Changes {
-		if err = owned.Err(); err != nil {
+	for _, change := range changes {
+		if err = ctx.Err(); err != nil {
 			return err
 		}
 		file := prepared[change.Path]
@@ -434,7 +443,7 @@ func (m *Manager) Apply(ctx context.Context, h hub.WorktreeBinding, e hub.Worktr
 			return err
 		}
 	}
-	for _, change := range e.Changes {
+	for _, change := range changes {
 		file := prepared[change.Path]
 		state, exists, err := readPinned(file.parent, file.name)
 		if err != nil || exists != (change.AfterSHA256 != "") || (exists && (state.SHA256 != change.AfterSHA256 || state.Mode != change.AfterMode || state.Perm != file.afterPerm)) {

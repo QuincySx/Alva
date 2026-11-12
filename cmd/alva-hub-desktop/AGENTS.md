@@ -23,6 +23,7 @@ Pi默认--pi-transport rpc经原生双向协议与产品审批处理；显式exe
 
 | 文件 | 职责 |
 |---|---|
+| --turn-changes | 可选显式普通Turn文件保存点（默认off）；只在Send准入后读取工作区；普通文件夹支持有界快照，Git根须既有明确Git批准。失败拒绝启动，后续字节/权限变化拒绝撤销；不启用模型/网络/可选工具 |
 | main.go | 可取消的冷启动/显式配置、唯一bootstrap装配与资源关闭；进入窗口前还原启动signal handler |
 | production_desktop.go | 常规构建显式flags或无参数已安装profile的启动入口与普通窗口runner |
 | launch_profile_desktop.go / launch_profile_desktop_test.go | 固定bundle Resources严格manifest、明确外部PATH、三engine冷注册与非法来源零存储回归 |

@@ -217,3 +217,13 @@ Plan关系：Plan始终最高只读。切入Plan重置Ask；显式选择Ask/Auto
 标注：
 - [behavior-contract] req_alva_composer_coverage — 首页未完成功能及未定项清单；不以组件样本或备注冒充运行实现。 — `pages/工作台/21 新任务.html` → `Main / ConversationSurface / Body / Conversation / Welcome / WelcomeContent / Composer`
 - [behavior-contract] req_alva_composer_coverage — 首页未完成功能及未定项清单；不以组件样本或备注冒充运行实现。 — `pages/工作台/22 对话与面板.html` → `Main / ConversationSurface / Body / Conversation / Composer`
+
+### 普通轮次的文件改动审阅与撤销（2026-11-12）
+
+启用 `--turn-changes` 后，明确 Send 在实际工作区租约内先保存原始文件快照，失败不调用引擎；真正 Execute 返回后、租约释放前结算后态。发送前已有的脏改动属于基线。Git 根覆盖已跟踪与未忽略的未跟踪文件；不覆盖忽略项、Git 分支/索引、会话历史、网络动作或工作区外副作用。普通目录使用有界扫描，超预算、软链接等不支持情况明确拒绝，不把部分扫描说成完整保存点。快照是执行期间工作区的变化，不声称识别外部编辑器在同一期间的改动归属。
+
+用户消息悬浮动作及最新已完成回复的动作行提供「查看改动」。复用 Dialog、列表、Button 既有定义，无独立新视觉状态页或 Token。打开仅经共享服务读取该 Session/Turn 的当前 revision，列表最多128个文件，文件修改前/后每页最多8KiB；短内容按内容高度展示，长内容有界滚动/分页，二进制只显示元数据。关闭观察窗不 Stop、不执行、不撤销。
+
+「撤销本轮改动」先进入同一 Dialog 的明确确认。提交绑定已审阅 revision，并经既有 Runtime 独占工作区动作取得真实租约；整组路径的存在性、SHA 和权限均等于已保存后态才可修改，任一路径后改则零路径拒绝。只恢复这组文件的原始字节/权限，保留会话与其他路径；不使用 reset/checkout/stash/Git apply。应用前耐久记录 undoing，成功为 undone，中途失败或崩溃为 unknown，保留原件且不自动回滚、重试或重放。用户可明确取消等待/操作，界面等待真实收尾后才结束忙碌状态。
+
+同根实际共享租约重叠（包括旧后台资源尚未释放）与未证明资源完成均不能产生可撤销后态；等待中的轮次不允许撤销，恢复前若工作区与上次后态不同则永久 unknown。界面读取/动作分别按 Session、Turn、revision、generation/epoch 处理迟到结果。文件证据根与工作区必须双向不重叠；内容地址原件、manifest 及目录持久化先于产品回执与引擎调用。源码/自动化、真实系统窗口和真实账号验收分别记录于 MIGRATION。
