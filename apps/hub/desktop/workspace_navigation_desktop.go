@@ -327,7 +327,7 @@ func (p *NativePage) buildWorkspaceNavigation(c *ui.Context) {
 		buildRow := func() {
 			switch r.kind {
 			case "repository-import":
-				p.workspaceNavigationAction(c, r.key, r.label, "folder", false).Disabled(p.busy || p.window == nil).OnClick(p.importWorkspaceDeveloperRepository)
+				p.workspaceNavigationAction(c, r.key, r.label, "folder", false).Disabled(p.busy).OnClick(p.importWorkspaceDeveloperRepository)
 			case "repository-error":
 				p.workspaceNavigationAction(c, r.key, r.label, "refresh-cw", false).Disabled(p.busy || p.workspaces.navLoading).OnClick(p.refreshWorkspaceDeveloperRepositories)
 			case "repository":

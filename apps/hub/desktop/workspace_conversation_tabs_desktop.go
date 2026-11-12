@@ -79,3 +79,26 @@ func (p *NativePage) buildWorkspaceConversationHistory(c *ui.Context, anchor ui.
 		})
 	})
 }
+
+func (p *NativePage) buildWorkspaceDeveloperImport(c *ui.Context) {
+	s := &p.workspaces
+	if !s.importOpen {
+		return
+	}
+	kit.Dialog(c, &s.importOpen, kit.DialogProps{Label: "Import repository dialog"}, func() {
+		kit.DialogHeader(c, "导入 Git 仓库", "", nil)
+		input := workspaceControlInput(c, "repository-path", &s.importPath).Label("Repository path").Placeholder("Git 仓库的绝对路径").FillWidth().Disabled(p.busy).Bind(&s.importInput)
+		input.OnSubmit(p.confirmWorkspaceDeveloperImport)
+		if s.importFocus {
+			s.importInput.Focus(c)
+			s.importFocus = false
+		}
+		if s.importProblem != "" {
+			ui.Text(c, s.importProblem).Role(ui.RoleStatus).Label("Repository import problem").FontSize(workspaceFontCaption).TextColor(c.Theme().Danger)
+		}
+		kit.DialogFooter(c, func() {
+			kit.Button(c, "取消", kit.ButtonProps{Key: "repository-cancel", Disabled: p.busy, OnClick: func() { s.importOpen = false }})
+			kit.Button(c, "导入", kit.ButtonProps{Key: "repository-confirm", Kind: kit.Primary, Busy: p.busy, Disabled: s.importPath == "", OnClick: p.confirmWorkspaceDeveloperImport}).Label("Import repository")
+		})
+	})
+}

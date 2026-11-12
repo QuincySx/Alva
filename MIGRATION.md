@@ -12,9 +12,13 @@ Go 是当前唯一受维护实现；Rust 与旧前端已按用户授权存入 Gi
 
 显式搜索、通知、新窗口与范围选择器经归属导航回原Tab；资料弹出窗先预约窗口身份、等导航完成后再装配资料状态，完成/失败/取消及返回普通工作台时不保留有效预约。新Tab外观复用Kit Ghost Button/InlineAction与既有资源Tab样式，未增加原生按钮允许清单、Token或主题。
 
-自动化新增5项Worktree专项（含真实SQLite、全新NativePage恢复、两个未发草稿/文件/路由/权限隔离、失败首发不重复会话、真实Runtime的本地回调fixture归档后仍保留原审批/问答且可响应、删除历史隐藏、延迟归属导航的资料窗）；配套资源返回回归与底层存储检查分别执行。没有调用真实Claude/Codex账号。外部执行worker在用户同意后仍被本机PreToolUse拒绝启动，本批由主会话实施，子agent仅只读审查。
+自动化新增6项Worktree专项（含真实SQLite、全新NativePage恢复、两个未发草稿/文件/路由/权限隔离、失败首发不重复会话、真实Runtime的本地回调fixture归档后仍保留原审批/问答且可响应、删除历史隐藏、延迟归属导航的资料窗、绝对路径导入Dialog真实输入/提交）；配套资源返回回归与底层存储检查分别执行。没有调用真实Claude/Codex账号。外部执行worker在用户同意后仍被本机PreToolUse拒绝启动，本批由主会话实施，子agent仅只读审查。
 
 视觉核对使用未改动的SmallPen正本 revision 0ad8440916fe300737c670f9394efc6b286391b58f709d91b217e58a5f446848：22号desktop/light的WorkspaceTabs原生导出与1440×960无窗口实际MyGo正常/长标题图，标题行36、Tab28、长字省略且关闭位置保留。该范围不是所有状态/宽度或真实OS窗口的像素一致验收；证据暂存 /tmp/alva-worktree-review-20261112-RgGivD。Git入口仍消费显式GitExecutable/GitHostAccessApproved；缺少配置不自动查找或启用Git。
+
+实机导入验证中，MyGo原生Directory选择器在文件夹已选中时仍显示Open不可用；尚未判定是平台、框架还是自动化交互原因，不把它算作通过。仓库入口已改为共享Kit Dialog的绝对路径确认导入，沿同一产品/Git owner，失败保留字段；不增加自制浮层、路径扫描或另一套存储。该路径输入/确认另有真实控件回归，原普通文件夹选择器问题仍单独待验。
+
+唯一Alva已原位更新并严格签名；首次更新时原进程不在运行、Info.plist未变，Resources仅alva-launch.json追加显式 --git-executable /usr/bin/git --git-host-approved，保留原参数、外部CLI环境与数据目录。此配置只装配既有Git owner，导入仍须用户明确选定仓库；创建/采纳/删除工作树和模型执行没有自动授权。
 
 ## 2026-11-12 Agent 能力收口核对
 

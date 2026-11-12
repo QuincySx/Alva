@@ -9,13 +9,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/apps/hub/product"
 	"github.com/QuincySx/Alva/integration/engine"
-	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
 )
 
 type workspaceHomeTransient struct {
@@ -33,21 +34,24 @@ type workspaceHomeTransient struct {
 }
 
 type workspaceDeveloperState struct {
-	repositories []hub.DeveloperRepository
-	expanded     map[string]bool
-	worktrees    map[string][]hub.DeveloperWorktree
-	navLoading   bool
-	navProblem   string
-	navEpoch     uint64
-	scope        hub.WorktreeScope
-	tabs         hub.ConversationTabSet
-	tabID        string
-	loading      bool
-	epoch        uint64
-	cancel       context.CancelFunc
-	historyOpen  bool
-	historyQuery string
-	homes        map[hub.ComposerDraftScope]workspaceHomeTransient
+	importOpen, importFocus   bool
+	importPath, importProblem string
+	importInput               ui.Handle
+	repositories              []hub.DeveloperRepository
+	expanded                  map[string]bool
+	worktrees                 map[string][]hub.DeveloperWorktree
+	navLoading                bool
+	navProblem                string
+	navEpoch                  uint64
+	scope                     hub.WorktreeScope
+	tabs                      hub.ConversationTabSet
+	tabID                     string
+	loading                   bool
+	epoch                     uint64
+	cancel                    context.CancelFunc
+	historyOpen               bool
+	historyQuery              string
+	homes                     map[hub.ComposerDraftScope]workspaceHomeTransient
 }
 
 func (p *NativePage) workspaceDeveloperTab() *hub.ConversationTab {
@@ -179,29 +183,45 @@ func (p *NativePage) refreshWorkspaceDeveloperRepositories() {
 }
 
 func (p *NativePage) importWorkspaceDeveloperRepository() {
-	if p.busy || p.window == nil || p.Service.DeveloperWorkspaces == nil {
+	if p.busy || p.Service.DeveloperWorkspaces == nil {
+		return
+	}
+	s := &p.workspaces
+	s.importOpen, s.importFocus, s.importProblem = true, true, ""
+	if s.importPath == "" {
+		s.importPath = p.workspace
+	}
+}
+
+func (p *NativePage) confirmWorkspaceDeveloperImport() {
+	s := &p.workspaces
+	if p.busy || !s.importOpen || p.Service.DeveloperWorkspaces == nil {
+		return
+	}
+	path := s.importPath
+	if !filepath.IsAbs(path) || len(path) > 4096 || strings.ContainsRune(path, 0) {
+		s.importProblem = "请输入 Git 仓库的绝对路径。"
 		return
 	}
 	p.busy = true
+	s.importProblem = ""
 	go func() {
-		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: p.window, Title: "导入 Git 仓库", Directory: true})
-		var repository hub.DeveloperRepository
+		repository, err := p.Service.DeveloperWorkspaces.Import(p.ctx, path)
 		var trees []hub.DeveloperWorktree
-		if err == nil && len(paths) != 0 {
-			repository, err = p.Service.DeveloperWorkspaces.Import(p.ctx, paths[0])
-			if err == nil {
-				trees, err = p.Service.DeveloperWorkspaces.Worktrees(p.ctx, repository.ID)
-			}
+		if err == nil {
+			trees, err = p.Service.DeveloperWorkspaces.Worktrees(p.ctx, repository.ID)
 		}
 		p.dispatch(func() {
 			p.busy = false
 			if err != nil {
-				p.problem = err.Error()
+				s.importProblem = err.Error()
+				if repository.ID != "" {
+					s.importProblem = "仓库已导入，Worktree 读取失败：" + err.Error()
+					p.refreshWorkspaceDeveloperRepositories()
+				}
 				return
 			}
-			if repository.ID == "" {
-				return
-			}
+			s.importOpen = false
 			p.acceptWorkspaceDeveloperTrees(repository.ID, trees)
 			p.refreshWorkspaceDeveloperRepositories()
 		})

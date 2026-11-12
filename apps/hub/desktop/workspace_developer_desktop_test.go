@@ -384,3 +384,41 @@ func TestWorkspaceDeveloperResourceWindowWaitsForOwnerNavigation(t *testing.T) {
 		t.Fatal("failed/cancelled navigation retained a live reservation")
 	}
 }
+
+func TestWorkspaceDeveloperExplicitImportDialog(t *testing.T) {
+	service := durableWorkspaceService(t)
+	scope := installWorkspaceDeveloperFixture(t, service)
+	p := NewNativePage(service)
+	tester := ui.NewTester(workspaceStaticView(p), 1240, 850)
+	if err := tester.Click("导入 Git 仓库"); err != nil {
+		t.Fatal(err)
+	}
+	tester.Frame()
+	if _, shown := tester.Find("Import repository dialog"); !shown {
+		t.Fatal("import dialog did not open")
+	}
+	p.workspaces.importPath = "relative/path"
+	p.confirmWorkspaceDeveloperImport()
+	tester.Frame()
+	if p.workspaces.importProblem == "" || p.busy || !p.workspaces.importOpen {
+		t.Fatal("relative path did not retain editable dialog")
+	}
+	if err := tester.Click("Repository path"); err != nil {
+		t.Fatal(err)
+	}
+	tester.Key(ui.Cmd, ui.KeyA)
+	tester.Type(scope.Path)
+	if err := tester.Click("Import repository"); err != nil {
+		t.Fatal(err)
+	}
+	awaitWorkspaceDeveloper(t, p, tester, func() bool {
+		return !p.busy && !p.workspaces.importOpen && !p.workspaces.navLoading && len(p.workspaces.repositories) == 1
+	})
+	if !p.workspaces.expanded[scope.RepositoryID] || len(p.workspaces.worktrees[scope.RepositoryID]) != 1 || service.Runtime.HasActive() {
+		t.Fatal("import did not publish real navigation or executed")
+	}
+	page, err := service.Conversations.Page(t.Context(), "", hub.SessionCursor{}, 8)
+	if err != nil || len(page.Sessions) != 0 {
+		t.Fatal("import created session", page, err)
+	}
+}

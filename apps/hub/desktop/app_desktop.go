@@ -945,6 +945,7 @@ func (p *NativePage) Build(c *ui.Context) {
 	c.OnShortcut(ui.Cmd, ui.KeyK, p.openWorkspaceSearch)
 	defer p.buildWorkspaceModelDefaults(c)
 	defer p.buildWorkspaceSearch(c)
+	defer p.buildWorkspaceDeveloperImport(c)
 	defer p.buildSessionRenameDialog(c)
 	defer p.buildSessionDeleteDialog(c)
 	defer p.buildWorkspaceGoal(c)

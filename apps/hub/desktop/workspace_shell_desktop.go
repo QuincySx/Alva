@@ -301,7 +301,7 @@ func (p *NativePage) workspaceComposerIsDemo() bool {
 }
 
 func (p *NativePage) buildWorkspaceMenu(m *ui.Menu) {
-	if m.Item("导入 Git 仓库").Disabled(p.busy || p.window == nil || p.Service.DeveloperWorkspaces == nil).Chosen() {
+	if m.Item("导入 Git 仓库").Disabled(p.busy || p.Service.DeveloperWorkspaces == nil).Chosen() {
 		p.importWorkspaceDeveloperRepository()
 	}
 	if m.Item("新任务").Disabled(p.busy).Chosen() {
