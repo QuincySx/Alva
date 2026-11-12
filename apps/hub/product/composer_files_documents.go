@@ -61,7 +61,7 @@ func (s *HubService) extractComposerDocument(ctx context.Context, directory stri
 		f.Processing += " Legacy/RTF document original retained; legacy binary and RTF extraction is unsupported by the built-in bounded parser. Use an approved document Skill/tool."
 		return
 	default:
-		f.Processing += " Binary/media original retained; no decoder, OCR, transcription, archive unpacking or media understanding performed. Use an approved format-specific Skill/tool."
+		f.Processing += " Binary/media original retained; no text derivative, OCR, transcription, archive unpacking or media understanding produced. Use an approved format-specific Skill/tool."
 		return
 	}
 	text, err := extractComposerOffice(ctx, filepath.Join(directory, f.OriginalKey), f.Bytes, ext)

@@ -262,6 +262,7 @@ func workspacePickerInsertion(before, after string, caret int) (int, string) {
 
 func (p *NativePage) buildWorkspacePicker(c *ui.Context, editor, composer ui.Element) {
 	s := &p.picker
+	services := c.Services()
 	editor.Bind(&s.editor).OnTextKey(func(k ui.TextKey) bool {
 		if s.open && k.Key == ui.KeyTab && k.Mods == 0 {
 			s.search.RequestFocus()
@@ -270,7 +271,7 @@ func (p *NativePage) buildWorkspacePicker(c *ui.Context, editor, composer ui.Ele
 		return p.workspaceComposerKey(k)
 	}).OnPaste(func(text string) bool {
 		s.pasted = true
-		return p.captureWorkspacePastedText(text)
+		return p.captureWorkspaceClipboard(services, text)
 	})
 	changed, composing := editor.Changed(), editor.Composing()
 	start, caret := editor.TextSelection()

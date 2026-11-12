@@ -33,13 +33,14 @@ apps/hub/product.HubService拥有产品认领与原始文件耐久保存；本�
 SmallPen正式设计是视觉依据：先核对Foundation Tokens与组件variant，再装配Product页面；复用本目录shared controls，不能直接用框架默认外观替代已有设计。实现改动以同主题/同尺寸导出和控件几何对照验收；业务测试不代替视觉核对，不能为迁就实现反改设计。未实现的产品能力必须如实标识，静态样例数据不能成为运行事实。
 用户预览只保留一个明确的客户端与数据目录；更新前核对未发送草稿、待导入文件和真实运行状态，保全后正常退出再更新，不逐轮另起预览客户端。自动化画面检查优先使用独立无窗口宿主。
 沿用唯一Alva.app安装入口原位更新；checkpoint保留回执、源码差异与检查证据，不再逐轮留可启动的旧客户端或构建副本。启动后核对实际进程路径与构建ID，再报告最新版已运行；只完成build不能报已更新预览。清理旧程序用废纸篓，保留数据目录。
-无WebView/npm/React。用户显式文件选择才读取本地原件，20MiB/文件、每会话共享8条/40MiB暂存上限，单次捕获集合另重验8条/40MiB；尚非每窗独立暂存预算。原始媒体不自动送模型，不假称压缩/抽帧。消息呈现不是模型历史权威。
+无WebView/npm/React。只在用户显式选择/粘贴/拖入时读取原件；ComposerFile文件流式捕获技术上限256MiB/文件、单次至多8个引用，PNG粘贴另限合计20MiB及既有8192边/16MP验证。原Upload接口仍保留20MiB/文件、每会话共享8条/40MiB暂存与选择集合重验，不能混淆两条输入预算。捕获不自动送模型，明确Send后的媒体处理仍按既有引擎能力/回执，不假称OCR/理解。消息呈现不是模型历史权威。
 媒体evidence只开4条metadata页，显式manifest/selection/receipt点击才读有界JSON，Preview/显式Play才读全SHA核验派生BLOB；一个bitmap、最多一个pending帧UI closure。仅单独批准decoder后Play播放已验证静音MP4；已保存canonical WAV可独立显式播放，MyGo拥有共享系统output，window只拥有一条voice；声音故障不报成功。Pause/Seek/导航须join自身voice或真cancel/reap decoder，未完成保留owner并阻止关窗；无autoplay/WebView/模型投递，5fps播放clock不冒充source PTS，diagnostics非持久receipt。真实OS窗口可观察QA仍待完成。
 ## 业务域清单
 
 路由选择/故障切换消费product/routing同一政策；既存branch按产品ID导航历史，过期账户不能因此新建执行。`workspace_routing_desktop_test.go`覆盖高级入口的动态停用与历史可访问，原普通模型菜单共用同一准入。
 | 文件 | 职责 |
 |---|---|
+| workspace_composer_transfer_desktop.go / workspace_composer_transfer_desktop_test.go | 明确粘贴优先系统FileList、其次PNG、再原文字路径；只读选中格式、20MiB图片总量/64KiB列表/8项、加载忙碌拒绝；Composer原生Copy与legacy文件drop共用既有捕获owner，hover不读原件、无重复帧捕获，不新增Token或卡片样式 |
 | workspace_automation_index_desktop.go / workspace_automation_index_desktop_test.go | 首页常驻自动化真实全库冷索引、稳定ID虚拟行与明确原owner选择；实际CRUD仍走原会话服务，不创建空会话/不启动调度 |
 | workspace_density_desktop_test.go | 同尺寸真实MyGo多任务容量/字号/按钮/限宽选择器验收与可选fixture PNG；不发模型、不读取用户目录 |
 | workspace_metrics_desktop.go | 单一正常密度的Foundation映射：界面13/辅助11/小标题14/标题20，普通控件32、图标动作28/图标16/小图标14、导航行28；阅读字号仍由原偏好控制，不增加密度模式 |

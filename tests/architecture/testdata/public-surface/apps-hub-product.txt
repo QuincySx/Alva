@@ -417,6 +417,8 @@ func (s *HubService) CancelContextCompaction(sessionID string)
 
 func (s *HubService) CaptureComposerFile(ctx context.Context, scope hub.ComposerDraftScope, path string) (hub.ComposerFile, error)
 
+func (s *HubService) CaptureComposerImage(ctx context.Context, scope hub.ComposerDraftScope, data []byte) (hub.ComposerFile, error)
+
 func (s *HubService) CaptureComposerText(ctx context.Context, scope hub.ComposerDraftScope, text string) (hub.ComposerFile, error)
 
 func (s *HubService) ComposerCatalog(ctx context.Context, id string, query ComposerCatalogQuery) (ComposerCatalogPage, error)
@@ -1004,6 +1006,16 @@ import (
 	"io"
 
 	"github.com/QuincySx/Alva/apps/hub"
+)
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"image/png"
+
+	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/platform/system/media"
 )
 
 import (

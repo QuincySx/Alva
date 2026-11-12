@@ -195,7 +195,7 @@ func TestComposerFileInlineBudgetsBinaryAndBoundedSearch(t *testing.T) {
 		t.Fatal("search lost cross-chunk match", matches, err)
 	}
 	binary, err := s.CaptureComposerFile(t.Context(), scope, composerFixtureFile(t, "photo.weird", []byte{0, 1, 2, 3, 255}))
-	if err != nil || binary.Text || binary.TextKey != "" || !strings.Contains(binary.Processing, "no decoder") {
+	if err != nil || binary.Text || binary.TextKey != "" || !strings.Contains(binary.Processing, "no text derivative") {
 		t.Fatal("arbitrary binary was rejected or falsely parsed", binary, err)
 	}
 	if _, err = s.SearchComposerFile(t.Context(), SelectedComposerFile(binary), false, "x", 0, 5); err == nil {

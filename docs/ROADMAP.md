@@ -12,7 +12,7 @@
 | 能力 | 当前事实 | 仍需交付 | owner / 验收 |
 |---|---|---|---|
 | 模型与本机 Agent | Connections、Alva 与显式 Codex/Pi/Claude adapter 已装配；本机来源由 CLI 自己消费；本轮Codex0.167.1原生窗口读取工具→回复→重启恢复通过 | 当前版本真实审批/问答、写入和Stop/join继续验收；Claude 依用户要求仅用 fixture | `bootstrap` / `integration/engine/process`；模型、工具回执、Stop/join、重开同 native 身份 |
-| 文件、Shell、权限与问答 | 读/写/编辑/搜索、显式 Shell/Web、Ask/Auto/Full、问题与持久等待已有实现；普通工具错误/拒绝会反馈模型继续；本轮已把长文本粘贴接入文件引用 | 图片粘贴/拖入未闭环；新粘贴接线、原生选择器/IME需实机核对 | `product` / `bootstrap` / `desktop`；原件、作用域、审批、取消、模型实际读取分别有据 |
+| 文件、Shell、权限与问答 | 读/写/编辑/搜索、显式 Shell/Web、Ask/Auto/Full、问题与持久等待已有实现；普通工具错误/拒绝会反馈模型继续；长文本/PNG粘贴与Composer本地文件拖入已接现有文件引用，macOS图片复制/草稿重开/Codex识别通过 | 系统原生拖放、其他平台剪贴板、原生选择器/IME继续实机核对；当前图片发送仍需要说明文字 | `product` / `bootstrap` / `desktop`；原件、作用域、审批、取消、模型实际读取分别有据 |
 | Skills、MCP、记忆与浏览器 | 已有配置、产品服务与按下一 Turn 装配；主机/网络能力保持显式启用与批准 | 所选 Skill、远程 MCP/OAuth 与平台许可逐项实机验证；不为补清单自动开启能力 | `SettingsService` / `bootstrap`；保存→下一 Turn 生效→关闭/取消真实收尾 |
 | 多 Agent 与委派 | Team/Worker FIFO、受控 native 子 Agent、独立会话与执行 owner 已有实现 | 外部引擎的 native 子线程/Inspector、集中运行/待处理状态与并发取消继续验收；会话 Tab 不等同于委派执行 | `TeamCoordinator` / `bootstrap` / `integration/engine`；父子归属、真实结果与取消/join，不因关闭观察页而 Stop |
 | 目标、计划与自动化 | 目标引用、只读计划、可选任务工具与默认暂停的 interval 自动化已有实现 | 跨重开与真实长任务流程继续验收；Run once 尚未进入现有自动化契约 | `product` / `extension/planning` / `AutomationCoordinator`；引用/保存不执行，只有显式准入才开始任务 |
@@ -27,7 +27,7 @@
 1. **输入投递（本轮已接线）**：>32 KiB、至多8 MiB粘贴接现有不可变文件 catalog；正文保留，显式 Send 才投递，长文本仍由模型按范围读取/搜索；自动化/实机分别记录。
 2. **工作区接线（本轮已实施，基础实机流程通过）**：复用现有后端接入 Worktree 会话 Tab；普通文件夹继续列会话，普通聊天独立，不增加第三级侧栏。真实引擎/跨窗/长期验收仍分开记录。
 3. **改动安全（本轮已实施，验收分开）**：普通 Turn 文件保存点、汇总与受检撤销走共享服务及真实执行租约；Worker adopt 与普通文件撤销分别归属，原件归档管理和Git审阅/提交仍保留后续。
-4. **查找和其余呈现**：搜索源、图片粘贴/拖拽、结构化表格/HTML，再做逐页精修。
+4. **查找和其余呈现**：图片粘贴/文件拖入本轮已接线，系统拖放/跨平台继续验收；接下来补搜索源、结构化表格/HTML，再做逐页精修。
 
 空闲加载风险与每一批接线同时验收：必须区分服务读取、主线程采纳、原生帧和 AX/截图，不用模拟点击或常驻重绘掩盖原因。
 内核收窄、另一套 runtime、移动端与远程控制不混入这一批。每个功能包闭环后更新本表与 MIGRATION，再进入下一包。

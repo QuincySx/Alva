@@ -4,6 +4,24 @@ Go 是当前唯一受维护实现；Rust 与旧前端已按用户授权存入 Gi
 技术栈决策见 [ADR 0012](./docs/adr/0012-go-native-stack.md)，当前结构见 [ARCHITECTURE](./docs/ARCHITECTURE.md)，运行说明见 [USAGE](./docs/USAGE.md)。
 目录与源码验收不等于全部功能对等、全部平台或外部账户验收。
 
+## 2026-11-12 图片粘贴与文件拖入
+
+本批复用既有ComposerFile原件/catalog/草稿、首发归属和typed文件投递，不建立第二套上传/执行服务。CaptureComposerImage在20MiB内先经现有媒体8192边/16MP预算探测，再完整PNG解码验证；像素丢弃、保存收到的PNG原字节/SHA，无压缩、派生或自动模型调用。解码不冒充OS可强制中断，处理说明已从不准确的“no decoder”改为未产出文本派生/OCR/理解。
+
+唯一编辑器OnPaste先识别系统FileList，再PNG，否则沿原有文字路径；只取选中格式，不把普通URL/HTML变为文件授权。Composer内原生Copy和legacy文件drop复用同一捕获owner，每pass只消费一次；容量8项、64KiB文件列表、一次图片合计20MiB，加载/运行/等待/捕获忙碌拒绝，目录不递归。保留原正文、其他pending及实际成功回执；不在页面字段长期缓存PNG。20MiB/64KiB是MyGo返回数据后的应用接纳上限，系统TIFF→PNG及native分配在此之前，不宣称硬内存隔离。
+
+产品图片专项race 10项通过，桌面真实Tester粘贴/DropFiles专项及原长文本回归8项通过，公开面显式更新28项通过。独立只读审查确认原P2处理说明已修复，transfer接线无未解决P1/P2。整仓首轮只有旧binary测试仍断言“no decoder”而失败，已同步为真实处理说明，最终冻结复验结果见后续回执；没有用专项检查替代整仓结果。外部worker应用修改，主会话复核并使用既有授权环境检查；worker未关闭hook或扩大sandbox，访问共享Go缓存被拒后可用自身临时缓存，未把权限拒绝算代码测试通过。
+
+SmallPen正本revision `0ad8440916fe300737c670f9394efc6b286391b58f709d91b217e58a5f446848` 的changes查询0变化；已查看Attachment.Ready的light/desktop规格与PNG，layout hash `a1041b3f3a1a0b7f67b601d4ddb9d5913e61490e6f6133efac5cec41002ff381`。继续复用现有卡片、控件与accent描边，无新Token/变体/样例页；此范围不代表所有尺寸/状态像素一致。
+
+唯一 `/Users/smallraw/Applications/Alva.app` 已正常退出后原位更新，严格签名、Info.plist及全部Resources/启动profile保持核对通过；安装签名命令的一次参数空格错误已立即修正再验证。Go build ID `8h4mKiDL0Ocl4CsatDWH/oVnC7l5lre_BzLpcuAog/3Dq-oJhs88RCZmLn8hIh/H9IZgBkFZTYrK5bgnHzF`，数据仍在原go-hub目录，没有另起客户端或改外部Agent账号来源。
+
+macOS实机：Preview打开本批生成的480×240左右双色PNG，明确Copy→Alva当前Codex输入框Paste，保留原说明且显示2500字节PNG卡片，未发即正常Cmd+Q且规范进程归零；重开同一Worktree/Tab恢复相同 `file-d0c9dd8b65580940013732114456ce06` 与正文。明确Send后Turn `turn-6a0a01c2ab806531bb3083badd05e694` / Attempt `attempt-2abd432aeee3f9b4f112960c2e1aa340` 的真实Codex回复“左：红色；右：蓝色”，输入28649/输出13/缓存85%，未调用文件工具；完成后输入和附件引用被消费、原件保留。系统复制产生的PNG字节与源文件编码不同，保留的是收到的2500字节，SHA `0c6d9fc0bcf720263e039830873b57db0025513316ebc7a85e6a70755269d208`，不伪称与1653字节原文件编码相同。未调用Claude/Pi或读取认证文件。
+
+最终冻结复验 `go test -mod=readonly -tags desktop -race -p 1 -timeout 6m ./...` 退出0：4218项测试/子测试通过、16项按条件跳过，检查122包（109有测试通过、13无测试文件），无失败；全树vet与go mod verify均退出0。1354份Go源码/测试及module文件的路径+内容清单SHA `0942cbe54848122ebec097fc39af19d234a4bdfef22baa4122c5f62488018852` 在复验后逐项一致；首轮回执与最终回执分别保存，不重标首轮失败为通过。最终重构建与已安装Go build ID相同，严格签名复验通过、规范进程数1；检查后只改验收文档，候选文件0600不可启动。
+
+系统原生拖放、其他平台剪贴板、图片首发的全部模型组合、IME/连续缩放及长时内存仍分别待验；本批DropFiles无窗口回归不冒充系统拖放通过，图片发送当前仍需说明文字。证据在 `/tmp/alva-composer-transfer-review-20261112`。构建验收仍绑定上方冻结源码；1Password签名现已恢复，普通Turn批次已沿原配置独立签名提交为 `0882022`，图片输入与本节记录另组成独立提交，不改变签名/发布配置或push。整个Agent尚未完成，后续按ROADMAP继续。
+
 ## 2026-11-12 普通 Turn 文件保存点与撤销
 
 本批通过可选 `Config.TurnChanges` / 桌面 `--turn-changes` 接通普通会话文件变化：真实workspace租约内保存Before，再Execute，真正返回后封闭回调并结算After；原有六方法ExecutionStore、SDK和engine.Request不变。产品Turn JSON内保存独立revision事实，无新schema/table；private内容地址blob/manifest先完成文件及目录Sync，Git还保存dirty/untracked未忽略字节的私有tree refs（无commit、index/HEAD改写、hook/filter）。普通目录有界扫描，不支持/超限在引擎启动前拒绝，原件不自动删除。
@@ -14,7 +32,7 @@ Go 是当前唯一受维护实现；Rust 与旧前端已按用户授权存入 Gi
 
 专项已覆盖真实文件新增/删除/二进制/权限、dirty基线、整组后改拒绝、父目录替换/私有blob损坏、目录Sync失败不发布、1024上限复用、SQLite CAS/原件不变/冷恢复unknown、可替换provider错owner拒绝、并发/retained资源/Waiting间隔污染拒绝、Kit真实按钮审阅/确认/错误保留。真实Alva+harness+SQLite+本地HTTP回放已执行write_file、撤销并重开，2次本地模型请求、无重放；demo显式开/关及空工作区也通过。上述自动化使用fixture，不据此宣称真实账户通过。
 
-冻结Go源码的整仓 `go test -mod=readonly -tags desktop -race -p 1 -timeout 6m ./...` 退出0，4204项测试/子测试、122包通过；全树vet、模块完整性及278项architecture检查通过。已跟踪Go源码/go.mod/go.sum集合SHA为 `5ec269308e0298ab40688a574d5366b55302672db8bb999ceda8761d1fd24f0d`，检查后未修改Go源码。构建基于 `646fb636` 加本批待提交改动；提交因1Password签名代理 `failed to fill whole buffer` 失败，未关闭签名或伪报新commit。
+冻结Go源码的整仓 `go test -mod=readonly -tags desktop -race -p 1 -timeout 6m ./...` 退出0，4204项测试/子测试、122包通过；全树vet、模块完整性及278项architecture检查通过。已跟踪Go源码/go.mod/go.sum集合SHA为 `5ec269308e0298ab40688a574d5366b55302672db8bb999ceda8761d1fd24f0d`，检查后未修改Go源码。构建基于 `646fb636` 加当时本批工作区改动；首次提交曾因1Password签名代理 `failed to fill whole buffer` 失败，恢复后沿原签名配置独立提交为 `0882022`，未关闭签名或伪报构建来源。
 
 唯一 `/Users/smallraw/Applications/Alva.app` 已原位更新并严格签名验证，Go build ID为 `RSGN1jFGBTHji_0iDf1G/IkqiFciTALZzz8uBnp49/F_bV0rO-0_kRItgBLADo/0CQ7_P8PxSRAyopC5tTs`；安装产物与候选build ID一致，规范路径进程数为1。保留既有数据目录、Info.plist及其余Resources，启动profile追加显式 `--turn-changes`。实机发现已声明的Codex/Pi PATH指向已不存在的Node24.19.0目录，Codex npm shim因此退出127；只将这两个现有PATH首项改为已验证存在的mise Node24稳定别名目录，其他参数/环境/账号来源不变。严格重签后，同一声明环境的 `codex --version` 返回 `codex-cli 0.167.1`；没有添加产品运行时自动发现、复制认证或修改CLI信任。
 

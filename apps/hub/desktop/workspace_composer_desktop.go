@@ -222,11 +222,12 @@ func (p *NativePage) buildWorkspaceComposer(c *ui.Context) {
 		}
 		editor := ui.Column(c.Key("editor")).Label("Task composer").FillWidth().Padding(8).Gap(8).
 			Radius(16).Background(t.Surface)
+		dropOver := p.buildWorkspaceComposerDrop(editor)
 		// The Foundation border is an inside stroke, separate from the 8px
 		// content inset. MyGo's layout Border would add a second inset.
 		editor.DrawOver(func(painter *ui.Painter, bounds ui.Rect) {
 			color, width := t.Border, float32(1)
-			if editor.FocusWithin() {
+			if editor.FocusWithin() || dropOver {
 				color, width = t.Accent, 2
 			}
 			painter.Stroke(bounds, color, 16, width)
