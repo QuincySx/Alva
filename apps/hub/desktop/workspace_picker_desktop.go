@@ -67,7 +67,7 @@ func (p *NativePage) workspacePickerScope() string {
 }
 
 func (p *NativePage) workspacePickerBlocked() bool {
-	return p.busy || p.workspaceComposerRunning() || p.inputBlocked() || p.selected != "" && (p.detail.Session.ID != p.selected || p.chat.Busy)
+	return p.busy || p.workspaces.loading || p.workspaceDeveloperEmpty() || p.workspaceComposerRunning() || p.inputBlocked() || p.selected != "" && (p.detail.Session.ID != p.selected || p.chat.Busy)
 }
 
 func (p *NativePage) closeWorkspacePicker() {

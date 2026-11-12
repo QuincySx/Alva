@@ -217,6 +217,14 @@ func (p *NativePage) buildWorkspaceHeader(c *ui.Context) {
 		if p.pane == "workspace-scope" {
 			workspaceIconAction(c, "scope-cancel", "Cancel scope selection", "chevron-left").Tooltip("返回").Disabled(p.busy).OnClick(p.cancelWorkspaceScopeSelection)
 		}
+		if p.workspaces.scope.RepositoryID != "" && p.pane == "" {
+			p.buildWorkspaceConversationTabs(c)
+			p.buildWorkspaceViewSwitch(c)
+			if reserveRight {
+				ui.Box(c).Size(workspaceIconControlSize, workspaceIconControlSize).Shrink(0)
+			}
+			return
+		}
 		ui.Row(c.Key("workspace-title")).Grow(1).MinWidth(0).Gap(8).AlignItems(ui.Center).
 			Transition(ui.ElementTransition{Duration: workspacePaneMotionDuration, Position: true}).Children(func() {
 			title := p.workspaceTitle()
@@ -293,6 +301,9 @@ func (p *NativePage) workspaceComposerIsDemo() bool {
 }
 
 func (p *NativePage) buildWorkspaceMenu(m *ui.Menu) {
+	if m.Item("导入 Git 仓库").Disabled(p.busy || p.window == nil || p.Service.DeveloperWorkspaces == nil).Chosen() {
+		p.importWorkspaceDeveloperRepository()
+	}
 	if m.Item("新任务").Disabled(p.busy).Chosen() {
 		p.startWorkspaceTask()
 	}
@@ -308,10 +319,10 @@ func (p *NativePage) buildWorkspaceMenu(m *ui.Menu) {
 		p.openDeveloper()
 	}
 	if p.selected == "" {
-		if m.Item("选择项目文件夹").Disabled(p.busy || p.window == nil).Chosen() {
+		if m.Item("选择项目文件夹").Disabled(p.busy || p.window == nil || p.workspaces.scope.RepositoryID != "").Chosen() {
 			p.chooseWorkspace()
 		}
-		if m.Item("使用私有工作区").Disabled(p.busy || p.workspace == "").Chosen() {
+		if m.Item("使用私有工作区").Disabled(p.busy || p.workspace == "" || p.workspaces.scope.RepositoryID != "").Chosen() {
 			p.workspace = ""
 		}
 		return

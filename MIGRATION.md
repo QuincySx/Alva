@@ -4,6 +4,18 @@ Go 是当前唯一受维护实现；Rust 与旧前端已按用户授权存入 Gi
 技术栈决策见 [ADR 0012](./docs/adr/0012-go-native-stack.md)，当前结构见 [ARCHITECTURE](./docs/ARCHITECTURE.md)，运行说明见 [USAGE](./docs/USAGE.md)。
 目录与源码验收不等于全部功能对等、全部平台或外部账户验收。
 
+## 2026-11-12 Worktree 会话接线
+
+桌面已消费原有 DeveloperWorkspacesService/ConversationTabsService：显式仓库→Worktree两级导航，既有36标题行内28会话Tab、加号新草稿与单一下拉虚拟历史；普通目录和普通聊天保留原入口。每个未发Tab按稳定派生DraftID分别保存正文、引用和模型/计划/权限意图，普通首页/空Worktree不借用彼此输入。首次Send在现有事务中绑定Tab/草稿/真实会话并保存生成标题，采用捕获的实际选定路由；后续设置/加载/准入失败保留同一身份，重试仍经共享产品门。来源home的迁移/消费不再硬编码普通首页，切换与归档不Stop，只有一个当前内容视图及观察者。
+
+新增共享读取插口分别服务普通侧栏与Session→Tab归属；全局Page搜索仍包含开发和归档会话。侧栏在count/cursor/limit前以一次JSON1排除集合过滤，不逐会话重复扫描全部Tab；归属按唯一工作区路径索引读取。会话软删除同事务归档内部绑定，Unavailable是由原删除事实计算的只读投影、不另存tombstone，历史不提供恢复且其他Tab的CAS继续可用。草稿Options仍是意图、不代替执行或主机批准，无新schema/运行时/SDK政策。
+
+显式搜索、通知、新窗口与范围选择器经归属导航回原Tab；资料弹出窗先预约窗口身份、等导航完成后再装配资料状态，完成/失败/取消及返回普通工作台时不保留有效预约。新Tab外观复用Kit Ghost Button/InlineAction与既有资源Tab样式，未增加原生按钮允许清单、Token或主题。
+
+自动化新增5项Worktree专项（含真实SQLite、全新NativePage恢复、两个未发草稿/文件/路由/权限隔离、失败首发不重复会话、真实Runtime的本地回调fixture归档后仍保留原审批/问答且可响应、删除历史隐藏、延迟归属导航的资料窗）；配套资源返回回归与底层存储检查分别执行。没有调用真实Claude/Codex账号。外部执行worker在用户同意后仍被本机PreToolUse拒绝启动，本批由主会话实施，子agent仅只读审查。
+
+视觉核对使用未改动的SmallPen正本 revision 0ad8440916fe300737c670f9394efc6b286391b58f709d91b217e58a5f446848：22号desktop/light的WorkspaceTabs原生导出与1440×960无窗口实际MyGo正常/长标题图，标题行36、Tab28、长字省略且关闭位置保留。该范围不是所有状态/宽度或真实OS窗口的像素一致验收；证据暂存 /tmp/alva-worktree-review-20261112-RgGivD。Git入口仍消费显式GitExecutable/GitHostAccessApproved；缺少配置不自动查找或启用Git。
+
 ## 2026-11-12 Agent 能力收口核对
 
 当前交付顺序与源码/接线/验收边界统一到 [ROADMAP 的能力清单](./docs/ROADMAP.md#当前能力收口计划--2026-11-12)。重核确认 M2 的会话管理、继续、排队/插话、编辑重发、重新生成、版本/分叉及通知已有实现，产品入口越层允许清单已为空；此前路线图与 GAP-09/10 的滞后描述已修正，不能据旧“余下”清单重复开发。

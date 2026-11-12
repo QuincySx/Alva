@@ -30,7 +30,7 @@ func (p *NativePage) captureWorkspacePastedText(text string) bool {
 		p.problem = "粘贴文本超过 8 MiB，请改为添加文件。原有草稿已保留。"
 		return true
 	}
-	if p.busy || p.inputBlocked() {
+	if p.busy || p.inputBlocked() || p.workspaces.loading || p.workspaceDeveloperEmpty() {
 		p.problem = "当前状态暂不能保存粘贴附件，请稍后重新粘贴。原有草稿已保留。"
 		return true
 	}
@@ -122,7 +122,7 @@ func (p *NativePage) captureWorkspaceFilePaths(paths []string) {
 // receipt adoption. Failed clipboard captures are retried by pasting again;
 // their text is not retained indefinitely in hidden per-session UI state.
 func (p *NativePage) captureWorkspaceComposerInputs(paths []string, capture func(context.Context, hub.ComposerDraftScope, string) (hub.ComposerFile, error), keepFailed bool) {
-	if p.busy || p.inputBlocked() || len(paths) == 0 {
+	if p.busy || p.inputBlocked() || p.workspaces.loading || p.workspaceDeveloperEmpty() || len(paths) == 0 {
 		return
 	}
 	id, scope, generation := p.selected, p.workspaceComposerDraftScope(), p.generation

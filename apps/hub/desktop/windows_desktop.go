@@ -25,6 +25,7 @@ type nativeWindows struct {
 	output          io.Writer
 	pages           map[*NativePage]struct{}
 	resourceOrigins map[*NativePage]*NativePage
+	resourceKeys    map[*NativePage]string
 	resourceReturns map[*NativePage]string
 	diagnostics     *debug.Server
 	diagnosticNext  uint64
@@ -129,8 +130,9 @@ func (m *nativeWindows) open(sessionID string) error {
 	p.loadWorkspaceDraft()
 	p.refreshSessions()
 	p.refreshWorkspaceProjects()
+	p.refreshWorkspaceDeveloperRepositories()
 	if sessionID != "" {
-		p.selectSession(sessionID)
+		p.navigateWorkspaceConversation(sessionID)
 	}
 	p.window.Focus()
 	mygo.App.Focus()
@@ -144,7 +146,7 @@ func (m *nativeWindows) open(sessionID string) error {
 // already open resource window receives focus rather than another duplicate.
 func (m *nativeWindows) openResourceFrom(origin *NativePage, sessionID string, tab hub.WorkspaceTab) error {
 	key := sessionID + "\x00" + tab.ID
-	if origin != nil && origin.resources.popout != "" {
+	if origin != nil && (origin.resources.popout != "" || m.pendingResourceKey(origin) != "") {
 		origin = m.resourceReturnTarget(origin)
 	}
 	if m.resourceOrigins == nil {
@@ -152,7 +154,7 @@ func (m *nativeWindows) openResourceFrom(origin *NativePage, sessionID string, t
 	}
 	before := make(map[*NativePage]bool, len(m.pages))
 	for page := range m.pages {
-		if page.resources.popout == key {
+		if page.resources.popout == key || m.pendingResourceKey(page) == key {
 			if origin != nil && origin != page {
 				m.resourceOrigins[page] = origin
 			}
@@ -162,40 +164,62 @@ func (m *nativeWindows) openResourceFrom(origin *NativePage, sessionID string, t
 		}
 		before[page] = true
 	}
-	if err := m.open(sessionID); err != nil {
+	if err := m.open(""); err != nil {
 		return err
 	}
 	for page := range m.pages {
 		if !before[page] {
-			page.resources.popout = key
-			page.resources.openRequested = true
-			m.resourceOrigins[page] = origin
-			page.returnResourceWindow = func() {
-				if m.prepareResourceReturn(page) {
-					// Use normal close guards. A pending save or cleanup keeps
-					// this observer and its return request alive until retried.
-					page.window.Close()
-				} else {
-					page.window.Invalidate()
-				}
-			}
+			m.prepareResourceWindow(page, origin, sessionID, tab)
 			break
 		}
 	}
 	return nil
 }
 
+// A reservation is valid only during owner navigation. Failure/cancellation
+// releases it before any later deduplication or workbench-return decision.
+func (m *nativeWindows) pendingResourceKey(page *NativePage) string {
+	if !page.workspaces.loading {
+		delete(m.resourceKeys, page)
+		return ""
+	}
+	return m.resourceKeys[page]
+}
+
+func (m *nativeWindows) prepareResourceWindow(page, origin *NativePage, sessionID string, tab hub.WorkspaceTab) {
+	key := sessionID + "\x00" + tab.ID
+	if m.resourceKeys == nil {
+		m.resourceKeys = make(map[*NativePage]string)
+	}
+	if m.resourceOrigins == nil {
+		m.resourceOrigins = make(map[*NativePage]*NativePage)
+	}
+	m.resourceKeys[page], m.resourceOrigins[page] = key, origin
+	page.returnResourceWindow = func() {
+		if m.prepareResourceReturn(page) {
+			page.window.Close()
+		} else {
+			page.window.Invalidate()
+		}
+	}
+	page.navigateWorkspaceConversationAfter(sessionID, func() {
+		delete(m.resourceKeys, page)
+		page.resources.popout, page.resources.openRequested = key, true
+		page.openWorkspaceResource(tab)
+	})
+}
+
 // Resolve only live workbench windows. Returning a resource never navigates
 // another observer away from its current session or unsaved settings form.
 func (m *nativeWindows) resourceReturnTarget(popup *NativePage) *NativePage {
 	if origin := m.resourceOrigins[popup]; origin != nil && origin != popup {
-		if _, alive := m.pages[origin]; alive && origin.resources.popout == "" {
+		if _, alive := m.pages[origin]; alive && origin.resources.popout == "" && m.pendingResourceKey(origin) == "" {
 			return origin
 		}
 	}
 	var fallback *NativePage
 	for page := range m.pages {
-		if page == popup || page.resources.popout != "" {
+		if page == popup || page.resources.popout != "" || m.pendingResourceKey(page) != "" {
 			continue
 		}
 		if page.selected == popup.selected {
@@ -219,6 +243,7 @@ func (m *nativeWindows) prepareResourceReturn(popup *NativePage) bool {
 		popup.returnResourceWindow = nil
 		delete(m.resourceOrigins, popup)
 		delete(m.resourceReturns, popup)
+		delete(m.resourceKeys, popup)
 		if state := popup.workspaceResourceSession(); state != nil && state.view.Focused {
 			state.view.Focused = false
 			popup.changedWorkspaceResources()
@@ -241,6 +266,7 @@ func (m *nativeWindows) forgetPage(page *NativePage) *NativePage {
 	}
 	delete(m.pages, page)
 	delete(m.resourceOrigins, page)
+	delete(m.resourceKeys, page)
 	delete(m.resourceReturns, page)
 	for popup, origin := range m.resourceOrigins {
 		if origin == page {
@@ -276,7 +302,7 @@ func (m *nativeWindows) openAttention(id string) {
 			return // deleted or gone: ignore the click
 		}
 		target.window.Update(func() {
-			target.selectSession(session)
+			target.navigateWorkspaceConversation(session)
 			target.window.Show()
 			target.window.Focus()
 			mygo.App.Focus()

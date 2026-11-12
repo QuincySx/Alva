@@ -214,6 +214,7 @@ func (p *NativePage) chooseWorkspaceModel(index int) {
 	}
 	if p.selected == "" {
 		p.composer.target = target
+		p.markWorkspaceDraftEdited()
 	} else {
 		p.switchBranch(target)
 	}

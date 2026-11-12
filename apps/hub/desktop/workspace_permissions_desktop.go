@@ -63,6 +63,7 @@ func (p *NativePage) setWorkspacePermission(policy hub.PermissionPolicy, confirm
 		if p.planModes != nil {
 			p.planModes[""] = false
 		}
+		p.markWorkspaceDraftEdited()
 		return
 	}
 	id, branchID := p.selected, p.detail.Session.ActiveBranchID
@@ -80,6 +81,7 @@ func (p *NativePage) setWorkspacePermission(policy hub.PermissionPolicy, confirm
 				return
 			}
 			p.acceptWorkspacePlanSettings(id, branchID, false)
+			p.clearWorkspaceConversationOptions()
 			p.acceptWorkspacePermissionSettings(id, branchID, policy)
 			p.problem = ""
 		})

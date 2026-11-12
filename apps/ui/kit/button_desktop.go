@@ -151,7 +151,7 @@ func Button(c *ui.Context, label string, p ButtonProps) ui.Element {
 			slot(leading, p.Busy, "activity")
 		}
 		if label != "" {
-			text := ui.Text(c, label).FontSize(theme.FontSizeBody).FontWeight(theme.FontWeightRegular).LineHeight(theme.LineNormal).SingleLine()
+			text := ui.Text(c, label).FontSize(theme.FontSizeBody).FontWeight(theme.FontWeightRegular).LineHeight(theme.LineNormal).SingleLine().MinWidth(0).Shrink(1)
 			if p.Busy && leading == "" && trailing == "" {
 				text.Opacity(0)
 				ui.Box(c.Key("loading-overlay")).Absolute().Top(0).Right(0).Bottom(0).Left(0).Center().Children(func() {

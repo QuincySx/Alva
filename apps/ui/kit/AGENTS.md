@@ -17,7 +17,7 @@ K2 说明：MyGo 的 `TooltipBase` 在提示显示时会吞掉 Esc，所以 Dial
 | 路径 | 职责 |
 |---|---|
 | doc.go / kit_desktop.go | 包说明；Tone、焦点环、SVG 缓存、Loader、浮层表面等共享件 |
-| text / icon / button / iconbutton _desktop.go | Text（字阶）、Icon（Lucide 16/14）、Button（4 Kind、Busy、IconOnly、门控 OnClick）、IconButton（28、Selected、必填名称） |
+| text / icon / button / iconbutton _desktop.go | Text（字阶）、Icon（Lucide 16/14）、Button（4 Kind、Busy、IconOnly、门控 OnClick、受限宽度的单行标签可收缩省略）、IconButton（28、Selected、必填名称） |
 | inline_desktop.go | InlineAction：输入框内的 14px 轻量动作（无底色、hover 只变色、同高命中区、框内焦点描边），Password 的显隐与以后的清除按钮共用 |
 | input / field _desktop.go | Input、Password（掩码、尾部显隐切换自带名称）、TextArea（Invalid、ReadOnly、Busy、Disabled）与 Field（标题、提示、错误、状态注入） |
 | display / choice / rows / dialog / shell _desktop.go | K2：Badge、Avatar、Notice、EmptyState、Skeleton、Progress、Step、Pagination、DetailRow、Toast（ToastView 与 ShowToast）、Divider、Card；Radio、Segmented、Tabs、ToggleButton；ListRow 及 NavItem、TreeRow、SkillRow、ResourceRow、CompanionRow、SettingRow；Popover、Dialog/Sheet、DialogHeader/Footer；PageHeader、PanelHeader、Sidebar、SettingsNav。浮层统一经 `popupShadow` 取 shadow.popup |

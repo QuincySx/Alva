@@ -23,6 +23,7 @@ type workspaceDraftSubmission struct {
 	revision     uint64
 	version      uint64
 	homeRevision uint64
+	homeScope    hub.ComposerDraftScope
 }
 
 type workspaceDraftSave struct {
@@ -49,6 +50,9 @@ type workspaceDraftsState struct {
 func (p *NativePage) workspaceComposerDraftScope() hub.ComposerDraftScope {
 	if p.selected != "" {
 		return hub.ComposerDraftScope{Kind: "session", ID: p.selected}
+	}
+	if tab := p.workspaceDeveloperTab(); tab != nil {
+		return hub.ComposerDraftScope{Kind: "home", ID: tab.DraftID}
 	}
 	return hub.ComposerDraftScope{Kind: "home", ID: "new-conversation"}
 }
@@ -79,6 +83,10 @@ func (p *NativePage) captureWorkspaceDurableDraft() (hub.ComposerDraft, error) {
 	value := hub.ComposerDraft{Scope: scope, Text: p.model.Draft, PreparedCommands: commands}
 	if e := p.durableDrafts.entries[scope]; e != nil {
 		value.PendingSessionID = e.committed.PendingSessionID
+		value.Options = hub.CloneComposerDraft(e.local).Options
+	}
+	if scope.Kind == "home" && p.workspaceDeveloperTab() != nil {
+		value.Options = &hub.ComposerDraftOptions{Target: p.workspaceComposerTarget(), PlanMode: p.workspacePlanEnabled(), PermissionPolicy: p.workspacePermissionPolicy()}
 	}
 	for _, ref := range p.captureWorkspaceReferences() {
 		value.References = append(value.References, hub.ComposerDraftReference{Kind: ref.Kind, ID: ref.ID, SHA256: ref.SHA256})
@@ -90,7 +98,7 @@ func (p *NativePage) captureWorkspaceDurableDraft() (hub.ComposerDraft, error) {
 }
 
 func (p *NativePage) markWorkspaceDraftEdited() {
-	if p.Service.ComposerDrafts == nil {
+	if p.Service.ComposerDrafts == nil || p.workspaceDeveloperEmpty() {
 		return
 	}
 	e := p.workspaceDraftEntry(p.workspaceComposerDraftScope())
@@ -104,7 +112,7 @@ func (p *NativePage) markWorkspaceDraftEdited() {
 }
 
 func (p *NativePage) loadWorkspaceDraft() {
-	if p.Service.ComposerDrafts == nil {
+	if p.Service.ComposerDrafts == nil || p.workspaceDeveloperEmpty() {
 		return
 	}
 	scope := p.workspaceComposerDraftScope()
@@ -115,8 +123,14 @@ func (p *NativePage) loadWorkspaceDraft() {
 		}
 		return
 	}
-	if local, err := p.captureWorkspaceDurableDraft(); err == nil && !sameWorkspaceDraftContent(local, hub.ComposerDraft{Scope: scope}) {
-		e.local, e.dirty, e.version = local, true, e.version+1
+	if local, err := p.captureWorkspaceDurableDraft(); err == nil {
+		if local.Text != "" || len(local.References) != 0 || len(local.PreparedCommands) != 0 {
+			e.local, e.dirty, e.version = local, true, e.version+1
+		} else if !e.dirty {
+			// Default intent is the pre-read baseline, not a user edit. A real
+			// OnChange still increments version while this read is in flight.
+			e.local = local
+		}
 	}
 	p.readWorkspaceDraft(scope, false)
 }
@@ -182,6 +196,15 @@ func (p *NativePage) readWorkspaceDraft(scope hub.ComposerDraftScope, replace bo
 }
 
 func (p *NativePage) applyWorkspaceLocalDraft(scope hub.ComposerDraftScope, value hub.ComposerDraft, files []product.ComposerFileSelection, records map[string]hub.ComposerFile) {
+	if p.composerFileRecords == nil {
+		p.composerFileRecords = make(map[string]hub.ComposerFile)
+	}
+	for id, record := range records {
+		p.composerFileRecords[id] = record
+	}
+	if scope.Kind == "home" && scope != p.workspaceComposerDraftScope() {
+		return
+	}
 	id := scope.ID
 	if scope.Kind == "home" {
 		id = ""
@@ -208,6 +231,16 @@ func (p *NativePage) applyWorkspaceLocalDraft(scope hub.ComposerDraftScope, valu
 			p.workspaceReferences[id] = append(p.workspaceReferences[id], product.DraftReferenceSelection{Kind: ref.Kind, ID: ref.ID, SHA256: ref.SHA256})
 		}
 	}
+	if files == nil {
+		files = []product.ComposerFileSelection{}
+		for _, ref := range value.References {
+			if ref.Kind == "file" {
+				if record, ok := p.composerFileRecords[ref.ID]; ok {
+					files = append(files, product.SelectedComposerFile(record))
+				}
+			}
+		}
+	}
 	if files != nil {
 		if p.composerFiles == nil {
 			p.composerFiles = make(map[string][]product.ComposerFileSelection)
@@ -222,11 +255,20 @@ func (p *NativePage) applyWorkspaceLocalDraft(scope hub.ComposerDraftScope, valu
 	}
 	if p.workspaceComposerDraftScope() == scope {
 		p.model.Draft = value.Text
+		if scope.Kind == "home" && value.Options != nil {
+			options := hub.CloneComposerDraft(value).Options
+			p.composer.target = options.Target
+			if p.planModes == nil {
+				p.planModes = make(map[string]bool)
+			}
+			p.planModes[""] = options.PlanMode
+			p.acceptWorkspaceHomePermission(options.PermissionPolicy)
+		}
 	}
 }
 
 func (p *NativePage) observeWorkspaceDraft() {
-	if p.Service.ComposerDrafts == nil {
+	if p.Service.ComposerDrafts == nil || p.workspaceDeveloperEmpty() {
 		return
 	}
 	scope := p.workspaceComposerDraftScope()
@@ -302,7 +344,7 @@ func (p *NativePage) startWorkspaceDraftSave(scope hub.ComposerDraftScope) {
 }
 
 func (p *NativePage) flushWorkspaceDraft() {
-	if p.Service.ComposerDrafts == nil {
+	if p.Service.ComposerDrafts == nil || p.workspaceDeveloperEmpty() {
 		return
 	}
 	scope := p.workspaceComposerDraftScope()
@@ -338,6 +380,7 @@ func (p *NativePage) prepareWorkspaceDraftSubmission(after func(workspaceDraftSu
 		token := workspaceDraftSubmission{valid: true, scope: scope, revision: value.Revision, version: version}
 		if scope.Kind == "session" {
 			token.homeRevision = p.workspaceLinkedHomeRevision(scope.ID, value)
+			token.homeScope = p.workspaceLinkedHomeScope(scope.ID)
 		}
 		after(token)
 	})
@@ -357,7 +400,7 @@ func (p *NativePage) finishWorkspaceDraftSubmission(token workspaceDraftSubmissi
 		e.committed = value
 	}
 	if token.homeRevision != 0 {
-		homeScope := hub.ComposerDraftScope{Kind: "home", ID: "new-conversation"}
+		homeScope := token.homeScope
 		if home := p.durableDrafts.entries[homeScope]; home != nil {
 			if current, ok := p.Service.ComposerDrafts.Snapshot(homeScope); ok && current.Revision > home.committed.Revision && current.PendingSessionID == "" && !home.dirty {
 				home.committed, home.local = current, hub.CloneComposerDraft(current)
@@ -481,7 +524,7 @@ func (p *NativePage) restoreWorkspacePendingSession(home hub.ComposerDraft, file
 }
 
 func (p *NativePage) bindWorkspaceCreatedDraft(id string, bound hub.ComposerDraft, imported []product.DraftReferenceSelection) {
-	home := p.workspaceDraftEntry(hub.ComposerDraftScope{Kind: "home", ID: "new-conversation"})
+	home := p.workspaceDraftEntry(bound.Scope)
 	if current, err := p.captureWorkspaceDurableDraft(); err == nil && !sameWorkspaceDraftContent(current, home.local) {
 		p.markWorkspaceDraftEdited()
 	}
@@ -505,7 +548,7 @@ func (p *NativePage) bindWorkspaceCreatedDraft(id string, bound hub.ComposerDraf
 }
 
 func (p *NativePage) workspaceLinkedHomeRevision(id string, session hub.ComposerDraft) uint64 {
-	home, ok := p.Service.ComposerDrafts.Snapshot(hub.ComposerDraftScope{Kind: "home", ID: "new-conversation"})
+	home, ok := p.Service.ComposerDrafts.Snapshot(p.workspaceLinkedHomeScope(id))
 	if !ok || home.PendingSessionID != id {
 		return 0
 	}
@@ -516,11 +559,24 @@ func (p *NativePage) workspaceLinkedHomeRevision(id string, session hub.Composer
 	return home.Revision
 }
 
+func (p *NativePage) workspaceLinkedHomeScope(id string) hub.ComposerDraftScope {
+	for scope, entry := range p.durableDrafts.entries {
+		if scope.Kind == "home" && entry.committed.PendingSessionID == id {
+			return scope
+		}
+	}
+	return hub.ComposerDraftScope{}
+}
+
 // The home scope is relocated only after its complete input has a committed
 // session copy. A crash before this CAS retains the atomic pending identity; a
 // crash after it leaves the input in the actual session, never an empty gap.
 func (p *NativePage) completeWorkspaceDraftTransfer(saved hub.ComposerDraft, version uint64, after func(error)) {
-	scope := hub.ComposerDraftScope{Kind: "home", ID: "new-conversation"}
+	scope := p.workspaceLinkedHomeScope(saved.Scope.ID)
+	if scope.Kind != "home" {
+		after(nil)
+		return
+	}
 	home := p.workspaceDraftEntry(scope)
 	if home.version != version || home.local.Text != saved.Text || !bytes.Equal(home.local.PreparedCommands, saved.PreparedCommands) || home.conflict {
 		after(nil)

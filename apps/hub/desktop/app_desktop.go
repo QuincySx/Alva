@@ -32,6 +32,8 @@ type NativePage struct {
 	layout                         workspaceLayoutState
 	layoutPersistence              workspaceLayoutPersistence
 	navigation                     workspaceNavigationState
+	workspaces                     workspaceDeveloperState
+	workspacesHistoryList          ui.ListState
 	settingsScope                  workspaceSettingsScopeState
 	workspaceAutomationIndex       workspaceAutomationIndexState
 	diagnosticLog                  *slog.Logger
@@ -308,7 +310,7 @@ func (p *NativePage) loadSessions(cursor hub.SessionCursor) {
 	p.sessionLoading = true
 	query := p.sessionQuery
 	go func() {
-		page, err := p.Service.Conversations.Page(p.ctx, query, cursor, 64)
+		page, err := p.Service.Conversations.NavigationPage(p.ctx, query, cursor, 64)
 		p.dispatch(func() {
 			p.sessionLoading = false
 			if p.sessionQuery != query {
@@ -326,6 +328,10 @@ func (p *NativePage) loadSessions(cursor hub.SessionCursor) {
 	}()
 }
 func (p *NativePage) selectSession(id string) {
+	p.selectSessionNavigation(id, nil)
+}
+
+func (p *NativePage) selectSessionNavigation(id string, change func()) {
 	p.traceUI("select_session")
 	if p.busy {
 		return
@@ -343,9 +349,18 @@ func (p *NativePage) selectSession(id string) {
 	p.stopPlayback()
 	p.observeWorkspaceResources()
 	p.drafts[p.selected] = p.model.Draft
+	p.stashWorkspaceHomeTransient()
+	if change != nil {
+		change()
+	} else if !p.workspaceDeveloperOwns(id) {
+		p.leaveWorkspaceDeveloper()
+	}
 	p.selected = id
 	p.selectWorkspaceResources(id)
 	p.model.Draft = p.drafts[id]
+	if id == "" {
+		p.restoreWorkspaceHomeTransient()
+	}
 	p.loadWorkspaceDraft()
 	p.generation++
 	p.resetTranscript()
@@ -666,7 +681,7 @@ func (p *NativePage) sendPreparedFileSnapshot(prompt string, selections []produc
 		if err == nil && draft.valid {
 			_, draftErr = p.Service.ComposerDrafts.Consume(p.ctx, draft.scope, draft.revision)
 			if draftErr == nil && draft.homeRevision != 0 {
-				_, draftErr = p.Service.ComposerDrafts.Consume(p.ctx, hub.ComposerDraftScope{Kind: "home", ID: "new-conversation"}, draft.homeRevision)
+				_, draftErr = p.Service.ComposerDrafts.Consume(p.ctx, draft.homeScope, draft.homeRevision)
 			}
 		}
 		finishReferences()
@@ -882,6 +897,7 @@ func (p *NativePage) changeWorkspaceBranch(change func(string) (hub.Branch, erro
 				p.problem = err.Error()
 				return
 			}
+			p.clearWorkspaceConversationOptions()
 			p.loadTail()
 		})
 	}()

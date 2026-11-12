@@ -36,6 +36,9 @@ func (p *NativePage) sendWorkspaceDraft() {
 }
 
 func (p *NativePage) sendWorkspaceDraftReady(firstDraft workspaceDraftSubmission) {
+	if p.workspaceDeveloperEmpty() || p.workspaces.loading {
+		return
+	}
 	if p.voice.recorder != nil {
 		p.voice.problem = "请先结束录音并确认文字，再发送。"
 		return
@@ -49,6 +52,9 @@ func (p *NativePage) sendWorkspaceDraftReady(firstDraft workspaceDraftSubmission
 		return
 	}
 	if p.selected != "" {
+		if p.retryWorkspaceConversationOptions() {
+			return
+		}
 		if p.workspacePendingFiles() {
 			p.sendWorkspacePendingFiles()
 			return
@@ -77,6 +83,12 @@ func (p *NativePage) sendWorkspaceDraftReady(firstDraft workspaceDraftSubmission
 	if firstDraft.valid {
 		capturedDraft = hub.CloneComposerDraft(p.workspaceDraftEntry(firstDraft.scope).committed)
 	}
+	tabScope, tabID, tabRevision := p.workspaces.scope, p.workspaces.tabID, p.workspaces.tabs.Revision
+	sourceHome := p.workspaceComposerDraftScope()
+	if tabID != "" && (!firstDraft.valid || p.Service.ConversationTabs == nil) {
+		p.problem = "Worktree 会话需要耐久草稿与首发绑定服务。"
+		return
+	}
 	finishReferences := p.referenceOwner.begin()
 	if finishReferences == nil {
 		return
@@ -89,14 +101,18 @@ func (p *NativePage) sendWorkspaceDraftReady(firstDraft workspaceDraftSubmission
 		err := validateWorkspaceHomeSelections(p.ctx, p.Service, workspace, target, selections)
 		var session hub.Session
 		var boundDraft hub.ComposerDraft
+		var tabAdmission hub.ConversationTabAdmission
 		if err == nil {
-			if firstDraft.valid {
+			if tabID != "" {
+				tabAdmission, err = p.Service.ConversationTabs.CreateFirstSession(p.ctx, capturedDraft, title, tabScope, tabID, tabRevision)
+				session, boundDraft = tabAdmission.Session, tabAdmission.Draft
+			} else if firstDraft.valid {
 				session, boundDraft, err = p.Service.CreateComposerSession(p.ctx, capturedDraft, title, workspace)
 			} else {
 				session, err = p.Service.Create(p.ctx, title, workspace)
 			}
 		}
-		if err == nil && hub.RouteKey(target) != hub.RouteKey(p.Service.DefaultTarget) {
+		if err == nil && tabID == "" && hub.RouteKey(target) != hub.RouteKey(p.Service.DefaultTarget) {
 			_, err = p.Service.SwitchTarget(p.ctx, session.ID, target, "Explicit new-task model selection")
 		}
 		if err == nil && homePlan {
@@ -113,6 +129,9 @@ func (p *NativePage) sendWorkspaceDraftReady(firstDraft workspaceDraftSubmission
 		p.dispatch(func() {
 			p.busy, p.chat.Busy = false, false
 			if session.ID != "" {
+				if tabID != "" {
+					p.workspaces.tabs = tabAdmission.Tabs
+				}
 				if firstDraft.valid {
 					p.bindWorkspaceCreatedDraft(session.ID, boundDraft, imported)
 				}
@@ -145,6 +164,7 @@ func (p *NativePage) sendWorkspaceDraftReady(firstDraft workspaceDraftSubmission
 				delete(p.permissionPolicies, "")
 				p.homePermissionScope = ""
 				delete(p.drafts, "")
+				delete(p.workspaces.homes, sourceHome)
 				p.refreshWorkspaceNavigation()
 			}
 			if err != nil {
@@ -170,6 +190,7 @@ func (p *NativePage) sendWorkspaceDraftReady(firstDraft workspaceDraftSubmission
 					if firstDraft.version == copyVersion {
 						token.revision = saved.Revision
 						token.homeRevision = p.workspaceLinkedHomeRevision(session.ID, saved)
+						token.homeScope = p.workspaceLinkedHomeScope(session.ID)
 					}
 					p.completeWorkspaceDraftTransfer(saved, copyVersion, func(moveErr error) {
 						if moveErr != nil {

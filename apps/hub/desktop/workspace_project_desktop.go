@@ -8,7 +8,7 @@ package hubdesktop
 import "github.com/egoist/mygo"
 
 func (p *NativePage) chooseWorkspace() {
-	if p.selected != "" || p.busy || p.window == nil {
+	if p.selected != "" || p.busy || p.window == nil || p.workspaces.scope.RepositoryID != "" {
 		return
 	}
 	p.busy = true

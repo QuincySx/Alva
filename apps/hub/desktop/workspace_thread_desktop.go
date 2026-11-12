@@ -519,7 +519,7 @@ func (p *NativePage) openForkOrigin() {
 		return
 	}
 	p.pendingAround = origin.EventSequence
-	p.selectSession(origin.SessionID)
+	p.navigateWorkspaceConversation(origin.SessionID)
 }
 
 // buildWorkspaceForkBanner is the line at the top of a forked conversation.

@@ -73,6 +73,7 @@ type workspaceProjectNavigationState struct {
 func (p *NativePage) refreshWorkspaceNavigation() {
 	p.refreshSessions()
 	p.refreshWorkspaceProjects()
+	p.refreshWorkspaceDeveloperRepositories()
 }
 
 func (p *NativePage) refreshWorkspaceProjects() {
@@ -230,10 +231,12 @@ type workspaceNavigationRow struct {
 	kind, key, label, path string
 	project                hub.WorkspaceEntry
 	session                hub.Session
+	repository             hub.DeveloperRepository
+	worktree               hub.DeveloperWorktree
 }
 
 func (p *NativePage) workspaceNavigationRows() []workspaceNavigationRow {
-	rows := []workspaceNavigationRow{}
+	rows := p.workspaceDeveloperRows()
 	pinnedIDs := make(map[string]bool, len(p.sessionOps.pinned))
 	if len(p.sessionOps.pinned) > 0 {
 		rows = append(rows, workspaceNavigationRow{kind: "heading", key: "pinned-heading", label: "置顶"})
@@ -315,7 +318,7 @@ func (p *NativePage) buildWorkspaceNavigation(c *ui.Context) {
 	p.list.Label = func(i int) string { return rows[i].label }
 	ui.List(c.Key("workspace-session-list"), &p.list, len(rows), func(i int) {
 		r := rows[i]
-		nested := r.path != "" && r.kind != "project"
+		nested := r.kind == "worktree" || r.path != "" && r.kind != "project"
 		leadingInset := float32(0)
 		if nested {
 			// Reserve the folder disclosure slot inside each child's hit area.
@@ -323,6 +326,17 @@ func (p *NativePage) buildWorkspaceNavigation(c *ui.Context) {
 		}
 		buildRow := func() {
 			switch r.kind {
+			case "repository-import":
+				p.workspaceNavigationAction(c, r.key, r.label, "folder", false).Disabled(p.busy || p.window == nil).OnClick(p.importWorkspaceDeveloperRepository)
+			case "repository-error":
+				p.workspaceNavigationAction(c, r.key, r.label, "refresh-cw", false).Disabled(p.busy || p.workspaces.navLoading).OnClick(p.refreshWorkspaceDeveloperRepositories)
+			case "repository":
+				kit.TreeRow(c, r.label, kit.TreeRowProps{Key: r.key, Kind: kit.TreeFolder, Expanded: p.workspaces.expanded[r.repository.ID], Unavailable: p.busy || p.workspaces.navLoading,
+					OnClick: func() { p.toggleWorkspaceDeveloperRepository(r.repository.ID) }}).Tooltip(r.repository.Path)
+			case "worktree":
+				scope := hub.WorktreeScope{RepositoryID: r.worktree.RepositoryID, Path: r.worktree.Path}
+				p.workspaceNavigationAction(c, r.key, r.label, "git-branch", p.workspaces.scope == scope).PaddingStart(theme.Space2 + leadingInset).
+					Tooltip(r.worktree.Path).Disabled(p.busy || p.workspaces.loading).OnClick(func() { p.openWorkspaceDeveloper(scope, "", false) })
 			case "heading":
 				if !p.layout.sidebarCollapsed {
 					ui.Text(c, r.label).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(c.Theme().TextMuted).Padding(0, 12).Margin(4, 0, 0)

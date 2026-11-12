@@ -222,10 +222,8 @@ func (p *NativePage) openWorkspaceSearchResult(id string) {
 	if !found {
 		return
 	}
-	p.selectSession(id)
-	if p.selected == id {
-		p.closeWorkspaceSearch()
-	}
+	p.closeWorkspaceSearch()
+	p.navigateWorkspaceConversation(id)
 }
 
 func (p *NativePage) buildWorkspaceSearch(c *ui.Context) {

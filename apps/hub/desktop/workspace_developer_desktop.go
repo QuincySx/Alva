@@ -1,0 +1,608 @@
+// INPUT: Explicit approved-Git navigation, durable conversation-tab services and the existing active page.
+// OUTPUT: Two-level repository/worktree navigation, CAS tab actions and isolated home-draft staging.
+// POS: [L7 Hub UI] Tabs own view metadata only; switching or archiving never stops an execution owner.
+//go:build desktop
+
+package hubdesktop
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/apps/hub/product"
+	"github.com/QuincySx/Alva/integration/engine"
+	"github.com/egoist/mygo"
+)
+
+type workspaceHomeTransient struct {
+	workspace    string
+	pending      []workspaceComposerPendingFile
+	files        []workspaceSelectedFile
+	text         string
+	target       hub.Target
+	plan         bool
+	policy       hub.PermissionPolicy
+	policyScope  string
+	preparations []product.ComposerPreparation
+	references   []product.DraftReferenceSelection
+	captured     []product.ComposerFileSelection
+}
+
+type workspaceDeveloperState struct {
+	repositories []hub.DeveloperRepository
+	expanded     map[string]bool
+	worktrees    map[string][]hub.DeveloperWorktree
+	navLoading   bool
+	navProblem   string
+	navEpoch     uint64
+	scope        hub.WorktreeScope
+	tabs         hub.ConversationTabSet
+	tabID        string
+	loading      bool
+	epoch        uint64
+	cancel       context.CancelFunc
+	historyOpen  bool
+	historyQuery string
+	homes        map[hub.ComposerDraftScope]workspaceHomeTransient
+}
+
+func (p *NativePage) workspaceDeveloperTab() *hub.ConversationTab {
+	for i := range p.workspaces.tabs.Tabs {
+		t := &p.workspaces.tabs.Tabs[i]
+		if t.ID == p.workspaces.tabID && !t.Archived && !t.Unavailable {
+			return t
+		}
+	}
+	return nil
+}
+
+func (p *NativePage) workspaceDeveloperEmpty() bool {
+	return p.workspaces.scope.RepositoryID != "" && p.workspaceDeveloperTab() == nil
+}
+
+func (p *NativePage) workspaceDeveloperOwns(id string) bool {
+	tab := p.workspaceDeveloperTab()
+	return id != "" && tab != nil && tab.SessionID == id
+}
+
+func (p *NativePage) leaveWorkspaceDeveloper() {
+	s := &p.workspaces
+	if s.cancel != nil {
+		s.cancel()
+		s.cancel = nil
+	}
+	s.epoch++
+	s.scope, s.tabs, s.tabID = hub.WorktreeScope{}, hub.ConversationTabSet{}, ""
+	s.loading, s.historyOpen = false, false
+}
+
+func (p *NativePage) stashWorkspaceHomeTransient() {
+	if p.selected != "" || p.workspaceDeveloperEmpty() {
+		return
+	}
+	if p.workspaces.homes == nil {
+		p.workspaces.homes = make(map[hub.ComposerDraftScope]workspaceHomeTransient)
+	}
+	p.workspaces.homes[p.workspaceComposerDraftScope()] = workspaceHomeTransient{
+		workspace: p.workspace,
+		pending:   append([]workspaceComposerPendingFile(nil), p.composerFilePending[""]...),
+		files:     append([]workspaceSelectedFile(nil), p.workspaceFiles[""]...),
+		text:      p.model.Draft, target: p.workspaceComposerTarget(), plan: p.workspacePlanEnabled(), policy: p.workspacePermissionPolicy(), policyScope: p.homePermissionScope,
+		preparations: append([]product.ComposerPreparation(nil), p.composerSelections[""]...),
+		references:   append([]product.DraftReferenceSelection(nil), p.workspaceReferences[""]...),
+		captured:     append([]product.ComposerFileSelection(nil), p.composerFiles[""]...),
+	}
+}
+
+func (p *NativePage) restoreWorkspaceHomeTransient() {
+	delete(p.drafts, "")
+	delete(p.composerFiles, "")
+	delete(p.composerSelections, "")
+	delete(p.workspaceReferences, "")
+	delete(p.composerFilePending, "")
+	delete(p.workspaceFiles, "")
+	p.model.Draft = ""
+	p.composer.target = hub.Target{}
+	delete(p.planModes, "")
+	delete(p.permissionPolicies, "")
+	p.homePermissionScope = ""
+	var saved workspaceHomeTransient
+	if !p.workspaceDeveloperEmpty() {
+		saved = p.workspaces.homes[p.workspaceComposerDraftScope()]
+	}
+	if p.workspaces.scope.RepositoryID == "" {
+		p.workspace = saved.workspace
+	}
+	p.model.Draft, p.drafts[""] = saved.text, saved.text
+	p.composer.target = saved.target
+	if p.planModes == nil {
+		p.planModes = make(map[string]bool)
+	}
+	p.planModes[""] = saved.plan
+	if p.permissionPolicies == nil {
+		p.permissionPolicies = make(map[string]hub.PermissionPolicy)
+	}
+	p.permissionPolicies[""] = saved.policy
+	p.homePermissionScope = saved.policyScope
+	if p.composerSelections == nil {
+		p.composerSelections = make(map[string][]product.ComposerPreparation)
+	}
+	p.composerSelections[""] = saved.preparations
+	if p.workspaceReferences == nil {
+		p.workspaceReferences = make(map[string][]product.DraftReferenceSelection)
+	}
+	p.workspaceReferences[""] = saved.references
+	if p.composerFiles == nil {
+		p.composerFiles = make(map[string][]product.ComposerFileSelection)
+	}
+	p.composerFiles[""] = saved.captured
+	if len(saved.pending) != 0 {
+		if p.composerFilePending == nil {
+			p.composerFilePending = make(map[string][]workspaceComposerPendingFile)
+		}
+		p.composerFilePending[""] = append([]workspaceComposerPendingFile(nil), saved.pending...)
+	}
+	if len(saved.files) != 0 {
+		if p.workspaceFiles == nil {
+			p.workspaceFiles = make(map[string][]workspaceSelectedFile)
+		}
+		p.workspaceFiles[""] = append([]workspaceSelectedFile(nil), saved.files...)
+	}
+}
+
+func (p *NativePage) refreshWorkspaceDeveloperRepositories() {
+	if p.Service.DeveloperWorkspaces == nil {
+		return
+	}
+	s := &p.workspaces
+	s.navEpoch++
+	epoch := s.navEpoch
+	s.navLoading, s.navProblem = true, ""
+	go func() {
+		values, err := p.Service.DeveloperWorkspaces.Repositories(p.ctx)
+		p.dispatch(func() {
+			if s.navEpoch != epoch {
+				return
+			}
+			s.navLoading = false
+			if err != nil {
+				s.navProblem = err.Error()
+				return
+			}
+			s.repositories = values
+		})
+	}()
+}
+
+func (p *NativePage) importWorkspaceDeveloperRepository() {
+	if p.busy || p.window == nil || p.Service.DeveloperWorkspaces == nil {
+		return
+	}
+	p.busy = true
+	go func() {
+		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: p.window, Title: "导入 Git 仓库", Directory: true})
+		var repository hub.DeveloperRepository
+		var trees []hub.DeveloperWorktree
+		if err == nil && len(paths) != 0 {
+			repository, err = p.Service.DeveloperWorkspaces.Import(p.ctx, paths[0])
+			if err == nil {
+				trees, err = p.Service.DeveloperWorkspaces.Worktrees(p.ctx, repository.ID)
+			}
+		}
+		p.dispatch(func() {
+			p.busy = false
+			if err != nil {
+				p.problem = err.Error()
+				return
+			}
+			if repository.ID == "" {
+				return
+			}
+			p.acceptWorkspaceDeveloperTrees(repository.ID, trees)
+			p.refreshWorkspaceDeveloperRepositories()
+		})
+	}()
+}
+
+func (p *NativePage) acceptWorkspaceDeveloperTrees(id string, trees []hub.DeveloperWorktree) {
+	s := &p.workspaces
+	if s.expanded == nil {
+		s.expanded = make(map[string]bool)
+	}
+	if s.worktrees == nil {
+		s.worktrees = make(map[string][]hub.DeveloperWorktree)
+	}
+	s.expanded[id], s.worktrees[id] = true, trees
+}
+
+func (p *NativePage) toggleWorkspaceDeveloperRepository(id string) {
+	s := &p.workspaces
+	if p.busy || s.navLoading || p.Service.DeveloperWorkspaces == nil {
+		return
+	}
+	if s.expanded[id] {
+		s.expanded[id] = false
+		return
+	}
+	s.navEpoch++
+	epoch := s.navEpoch
+	s.navLoading, s.navProblem = true, ""
+	go func() {
+		trees, err := p.Service.DeveloperWorkspaces.Worktrees(p.ctx, id)
+		p.dispatch(func() {
+			if s.navEpoch != epoch {
+				return
+			}
+			s.navLoading = false
+			if err != nil {
+				s.navProblem = err.Error()
+				return
+			}
+			p.acceptWorkspaceDeveloperTrees(id, trees)
+		})
+	}()
+}
+
+func (p *NativePage) openWorkspaceDeveloper(scope hub.WorktreeScope, tabID string, reopen bool) {
+	p.openWorkspaceDeveloperAfter(scope, tabID, reopen, nil)
+}
+
+func (p *NativePage) openWorkspaceDeveloperAfter(scope hub.WorktreeScope, tabID string, reopen bool, after func()) {
+	if p.busy || p.Service.ConversationTabs == nil {
+		return
+	}
+	s := &p.workspaces
+	if s.cancel != nil {
+		s.cancel()
+	}
+	ctx, cancel := context.WithCancel(p.ctx)
+	s.cancel, s.loading = cancel, true
+	s.epoch++
+	epoch := s.epoch
+	generation, pane := p.generation, p.pane
+	go func() {
+		defer cancel()
+		tabs, err := p.Service.ConversationTabs.Read(ctx, scope)
+		if err == nil && tabID != "" {
+			found := false
+			for i := range tabs.Tabs {
+				tab := &tabs.Tabs[i]
+				if tab.ID != tabID {
+					continue
+				}
+				found = true
+				if tab.Unavailable || tab.Archived && !reopen {
+					err = hub.ErrNotFound
+					break
+				}
+				tab.Archived, tab.SelectedAt = false, time.Now().UnixMilli()
+				tabs.ActiveTabID = tabID
+			}
+			if !found {
+				err = hub.ErrNotFound
+			}
+			if err == nil {
+				tabs, err = p.Service.ConversationTabs.Save(ctx, tabs, tabs.Revision)
+			}
+		}
+		p.dispatch(func() {
+			if s.epoch != epoch {
+				return
+			}
+			s.loading, s.cancel = false, nil
+			if p.generation != generation || p.pane != pane {
+				return
+			}
+			if err != nil {
+				p.problem = err.Error()
+				return
+			}
+			p.showWorkspaceDeveloper(tabs)
+			if after != nil {
+				after()
+			}
+		})
+	}()
+}
+
+func (p *NativePage) showWorkspaceDeveloper(tabs hub.ConversationTabSet) {
+	var selected string
+	for _, tab := range tabs.Tabs {
+		if tab.ID == tabs.ActiveTabID {
+			selected = tab.SessionID
+			break
+		}
+	}
+	if p.workspaces.scope == tabs.Scope && p.workspaces.tabID == tabs.ActiveTabID && p.selected == selected {
+		p.workspaces.tabs, p.workspaces.historyOpen = tabs, false
+		return
+	}
+	p.selectSessionNavigation(selected, func() {
+		p.workspaces.scope, p.workspaces.tabs, p.workspaces.tabID = tabs.Scope, tabs, tabs.ActiveTabID
+		p.workspaces.historyOpen = false
+		p.workspace = tabs.Scope.Path
+	})
+	if selected == "" {
+		p.chat.Busy = false
+	}
+}
+
+func (p *NativePage) mutateWorkspaceConversationTabs(change func(*hub.ConversationTabSet) error) {
+	s := &p.workspaces
+	if p.busy || s.loading || s.scope.RepositoryID == "" || p.Service.ConversationTabs == nil {
+		return
+	}
+	next := hub.CloneConversationTabSet(s.tabs)
+	if err := change(&next); err != nil {
+		p.problem = err.Error()
+		return
+	}
+	if err := next.Validate(); err != nil {
+		p.problem = err.Error()
+		return
+	}
+	p.busy = true
+	s.epoch++
+	epoch := s.epoch
+	go func() {
+		value, err := p.Service.ConversationTabs.Save(p.ctx, next, next.Revision)
+		p.dispatch(func() {
+			p.busy = false
+			if s.epoch != epoch {
+				return
+			}
+			if err != nil {
+				p.problem = err.Error()
+				return
+			}
+			p.showWorkspaceDeveloper(value)
+		})
+	}()
+}
+
+func (p *NativePage) newWorkspaceConversationTab() {
+	p.mutateWorkspaceConversationTabs(func(tabs *hub.ConversationTabSet) error {
+		id, err := hub.NewID("conversation-")
+		if err != nil {
+			return err
+		}
+		now := time.Now().UnixMilli()
+		tabs.Tabs = append(tabs.Tabs, hub.ConversationTab{ID: id, DraftID: hub.ConversationTabDraftID(id), Title: fmt.Sprintf("新会话 %d", len(tabs.Tabs)+1), CreatedAt: now, SelectedAt: now})
+		tabs.ActiveTabID = id
+		return nil
+	})
+}
+
+func (p *NativePage) selectWorkspaceConversationTab(id string) {
+	p.mutateWorkspaceConversationTabs(func(tabs *hub.ConversationTabSet) error {
+		for i := range tabs.Tabs {
+			if tabs.Tabs[i].ID == id {
+				if tabs.Tabs[i].Unavailable {
+					return hub.ErrNotFound
+				}
+				tabs.Tabs[i].Archived, tabs.Tabs[i].SelectedAt = false, time.Now().UnixMilli()
+				tabs.ActiveTabID = id
+				return nil
+			}
+		}
+		return hub.ErrNotFound
+	})
+}
+
+func (p *NativePage) closeWorkspaceConversationTab(id string) {
+	p.mutateWorkspaceConversationTabs(func(tabs *hub.ConversationTabSet) error {
+		found := false
+		for i := range tabs.Tabs {
+			if tabs.Tabs[i].ID == id {
+				tabs.Tabs[i].Archived, found = true, true
+			}
+		}
+		if !found {
+			return hub.ErrNotFound
+		}
+		if tabs.ActiveTabID == id {
+			tabs.ActiveTabID = ""
+			var latest int64
+			for _, tab := range tabs.Tabs {
+				if !tab.Archived && (tabs.ActiveTabID == "" || tab.SelectedAt >= latest) {
+					tabs.ActiveTabID, latest = tab.ID, tab.SelectedAt
+				}
+			}
+			for i := range tabs.Tabs {
+				if tabs.Tabs[i].ID == tabs.ActiveTabID {
+					tabs.Tabs[i].SelectedAt = time.Now().UnixMilli()
+				}
+			}
+		}
+		return nil
+	})
+}
+
+// Only explicit navigation (search, notification, chooser) may restore an
+// archived owner. Background list/detail updates never call this path.
+func (p *NativePage) navigateWorkspaceConversation(id string) {
+	p.navigateWorkspaceConversationAfter(id, nil)
+}
+
+func (p *NativePage) navigateWorkspaceConversationAfter(id string, after func()) {
+	if p.busy {
+		return
+	}
+	if p.Service.ConversationTabs == nil {
+		p.selectSession(id)
+		if after != nil && p.selected == id {
+			after()
+		}
+		return
+	}
+	s := &p.workspaces
+	if s.cancel != nil {
+		s.cancel()
+	}
+	ctx, cancel := context.WithCancel(p.ctx)
+	s.cancel = cancel
+	s.epoch++
+	epoch := s.epoch
+	s.loading = true
+	generation, pane := p.generation, p.pane
+	go func() {
+		defer cancel()
+		scope, tab, err := p.Service.ConversationTabs.LookupSession(ctx, id)
+		p.dispatch(func() {
+			if s.epoch != epoch {
+				return
+			}
+			s.loading, s.cancel = false, nil
+			if p.generation != generation || p.pane != pane {
+				return
+			}
+			if errors.Is(err, hub.ErrNotFound) || errors.Is(err, engine.ErrUnsupported) {
+				p.selectSession(id)
+				if after != nil && p.selected == id {
+					after()
+				}
+				return
+			}
+			if err != nil {
+				p.problem = err.Error()
+				return
+			}
+			p.openWorkspaceDeveloperAfter(scope, tab.ID, true, after)
+		})
+	}()
+}
+
+func (p *NativePage) workspaceDeveloperRows() []workspaceNavigationRow {
+	if p.Service.DeveloperWorkspaces == nil {
+		return nil
+	}
+	s := &p.workspaces
+	rows := []workspaceNavigationRow{{kind: "heading", key: "repositories-heading", label: "开发项目"}, {kind: "repository-import", key: "repository-import", label: "导入 Git 仓库"}}
+	if s.navLoading {
+		rows = append(rows, workspaceNavigationRow{kind: "status", key: "repositories-loading", label: "正在读取仓库…"})
+	}
+	if s.navProblem != "" {
+		rows = append(rows, workspaceNavigationRow{kind: "repository-error", key: "repositories-error", label: s.navProblem + " · 重试"})
+	}
+	query := strings.ToLower(p.sessionQuery)
+	for _, repo := range s.repositories {
+		if query != "" && !strings.Contains(strings.ToLower(repo.Name+" "+repo.Path), query) {
+			continue
+		}
+		rows = append(rows, workspaceNavigationRow{kind: "repository", key: "repository:" + repo.ID, label: repo.Name, repository: repo})
+		if !s.expanded[repo.ID] {
+			continue
+		}
+		for _, tree := range s.worktrees[repo.ID] {
+			label := tree.Branch
+			if label == "" {
+				label = tree.Name
+			}
+			rows = append(rows, workspaceNavigationRow{kind: "worktree", key: "worktree:" + repo.ID + ":" + tree.Path, label: label, worktree: tree})
+		}
+	}
+	return rows
+}
+
+// A committed first-Send identity survives a later route/settings failure.
+// Only another explicit Send retries its retained intent, through the same
+// product gates; it never creates another session or replays a failed Turn.
+func (p *NativePage) retryWorkspaceConversationOptions() bool {
+	if !p.workspaceDeveloperOwns(p.selected) || p.Service.ComposerDrafts == nil {
+		return false
+	}
+	scope := p.workspaceComposerDraftScope()
+	e := p.durableDrafts.entries[scope]
+	if e == nil || e.local.Options == nil {
+		return false
+	}
+	if p.busy {
+		return true
+	}
+	options := hub.CloneComposerDraft(e.local).Options
+	if err := p.Service.ValidateTarget(options.Target); err != nil {
+		p.problem = err.Error()
+		return true
+	}
+	prompt, err := p.model.Prompt()
+	if err != nil {
+		p.problem = err.Error()
+		return true
+	}
+	id, generation, version := p.selected, p.generation, e.version
+	current := p.workspaceComposerTarget()
+	preparations, references, files := p.captureWorkspaceSelections(), p.captureWorkspaceReferences(), p.captureWorkspaceComposerFiles()
+	p.busy = true
+	go func() {
+		var err error
+		if hub.RouteKey(current) != hub.RouteKey(options.Target) {
+			_, err = p.Service.SwitchTarget(p.ctx, id, options.Target, "Retry explicit worktree first-Send selection")
+		}
+		if err == nil {
+			err = p.Service.SetPlanMode(p.ctx, id, options.PlanMode)
+		}
+		if err == nil && !options.PlanMode {
+			err = p.Service.SetPermissionPolicy(p.ctx, id, options.PermissionPolicy, options.PermissionPolicy == hub.PermissionFull)
+		}
+		p.dispatch(func() {
+			p.busy = false
+			if p.selected != id || p.generation != generation {
+				return
+			}
+			if err != nil {
+				p.problem = err.Error()
+				return
+			}
+			value, captureErr := p.captureWorkspaceDurableDraft()
+			if captureErr != nil {
+				p.problem = captureErr.Error()
+				return
+			}
+			unchanged := e.version == version && value.Text == prompt
+			value.Options = nil
+			e.version++
+			e.local, e.dirty = value, true
+			copyVersion := e.version
+			p.busy, p.chat.Busy = true, true
+			p.queueWorkspaceDraftSave(scope, value, copyVersion, func(saved hub.ComposerDraft, saveErr error) {
+				if saveErr != nil {
+					p.busy, p.chat.Busy, p.problem = false, false, saveErr.Error()
+					return
+				}
+				token := workspaceDraftSubmission{valid: true, scope: scope, version: version}
+				if unchanged {
+					token.version, token.revision = copyVersion, saved.Revision
+				}
+				homeVersion := copyVersion
+				if home := p.durableDrafts.entries[p.workspaceLinkedHomeScope(id)]; home != nil {
+					homeVersion = home.version
+				}
+				p.completeWorkspaceDraftTransfer(saved, homeVersion, func(moveErr error) {
+					if moveErr != nil {
+						p.busy, p.chat.Busy, p.problem = false, false, moveErr.Error()
+						return
+					}
+					p.detail = hub.Detail{}
+					p.busy = false
+					p.scheduleWorkspaceFirstSend(id, prompt, preparations, references, files, token)
+				})
+			})
+		})
+	}()
+	return true
+}
+
+func (p *NativePage) clearWorkspaceConversationOptions() {
+	if !p.workspaceDeveloperOwns(p.selected) {
+		return
+	}
+	if e := p.durableDrafts.entries[p.workspaceComposerDraftScope()]; e != nil && e.local.Options != nil {
+		e.local.Options = nil
+		e.version++
+		e.dirty = true
+	}
+}

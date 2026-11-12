@@ -52,6 +52,9 @@ func (p *NativePage) workspaceComposerRunning() bool {
 }
 
 func (p *NativePage) workspaceComposerLoading() bool {
+	if p.workspaces.loading || p.workspaceDeveloperEmpty() {
+		return true
+	}
 	return p.selected != "" && (p.detail.Session.ID != p.selected || p.chat.Busy && !p.busy && !p.workspaceComposerRunning() && p.detail.Session.Status != engine.Waiting)
 }
 
@@ -93,6 +96,12 @@ func (p *NativePage) workspaceComposerKey(k ui.TextKey) bool {
 // Pointer and editor shortcuts share this view-level readiness check. Durable
 // admission remains in the existing product service and execution owner.
 func (p *NativePage) workspaceComposerSendProblem() string {
+	if p.workspaceDeveloperEmpty() {
+		return "请先新建或恢复一个会话。"
+	}
+	if p.workspaces.loading {
+		return "正在读取 Worktree 会话。"
+	}
 	if p.Service.ComposerDrafts != nil {
 		e := p.durableDrafts.entries[p.workspaceComposerDraftScope()]
 		if e != nil && e.loading {

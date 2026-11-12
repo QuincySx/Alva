@@ -46,7 +46,7 @@ func (p *NativePage) sessionRunning(session hub.Session) bool {
 
 func (p *NativePage) loadPinnedSessions() {
 	go func() {
-		pinned, err := p.Service.Conversations.Pinned(p.ctx)
+		pinned, err := p.Service.Conversations.NavigationPinned(p.ctx)
 		p.dispatch(func() {
 			if err != nil {
 				p.problem = err.Error()

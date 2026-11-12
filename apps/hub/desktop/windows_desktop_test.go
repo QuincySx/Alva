@@ -62,11 +62,15 @@ func TestResourceReturnAfterOriginClosedKeepsCurrentObserver(t *testing.T) {
 	if target := m.forgetPage(origin); target != nil || len(m.resourceOrigins) != 0 {
 		t.Fatal("closed workbench is still retained by its popup")
 	}
+	m.resourceKeys = map[*NativePage]string{popup: "session\x00tab"}
 	if m.prepareResourceReturn(popup) || len(m.pages) != 1 || popup.resources.popout != "" || popup.returnResourceWindow != nil || state.view.Focused || state.changed != 1 {
 		t.Fatal("missing origin did not restore the current observer's workbench in place")
 	}
 	if popup.selected != "session" || popup.model.Draft != "keep this draft" || service.Runtime.HasActive() {
 		t.Fatal("restoring the remaining workbench changed its session/draft or executed")
+	}
+	if m.resourceKeys[popup] != "" {
+		t.Fatal("promoted workbench retained the popup reservation")
 	}
 }
 

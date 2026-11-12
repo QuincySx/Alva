@@ -192,12 +192,13 @@ func (p *NativePage) selectWorkspaceScopeSession(id string) {
 		return
 	}
 	destination := p.settingsScope.destination
-	p.selectSession(id)
-	if p.selected != id {
-		return
-	}
-	p.settingsScope.selected, p.settingsScope.selectedGeneration = id, p.generation
-	p.setPane(workspaceScopePane(destination))
+	p.navigateWorkspaceConversationAfter(id, func() {
+		if p.selected != id {
+			return
+		}
+		p.settingsScope.selected, p.settingsScope.selectedGeneration = id, p.generation
+		p.setPane(workspaceScopePane(destination))
+	})
 }
 
 func (p *NativePage) workspaceScopeReady() bool {
