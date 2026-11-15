@@ -11,3 +11,4 @@
 | 路径 | 职责 |
 |---|---|
 | qa/ | 显式本机验收工具 |
+| package/macos/ | 显式 macOS Alva.app 打包（zip/dmg、签名、可选公证） |
