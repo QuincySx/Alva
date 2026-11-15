@@ -170,6 +170,38 @@ func TestInstalledDefaultEngineCodexIsSelectedWithoutStartingIt(t *testing.T) {
 	}
 }
 
+func TestBundleDataDirectoryKeepsEarlierGoHubData(t *testing.T) {
+	product := func(dir string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Join(dir, "product"), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "product", "product.sqlite"), nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	root := filepath.Join(t.TempDir(), "Alva")
+	if got := bundleDataDirectory(root); got != root {
+		t.Fatal("fresh install must use the default root", got)
+	}
+	// Only a rust-era or empty go-hub directory: still the default root.
+	if err := os.MkdirAll(filepath.Join(root, "go-hub"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if got := bundleDataDirectory(root); got != root {
+		t.Fatal("go-hub without a product database must not be adopted", got)
+	}
+	product(filepath.Join(root, "go-hub"))
+	if got := bundleDataDirectory(root); got != filepath.Join(root, "go-hub") {
+		t.Fatal("earlier go-hub product data must stay visible", got)
+	}
+	// Once the default root has its own product, it always wins.
+	product(root)
+	if got := bundleDataDirectory(root); got != root {
+		t.Fatal("default root product must win over go-hub", got)
+	}
+}
+
 func TestInstalledBundleDefaultsToCurrentUserDataDirectory(t *testing.T) {
 	home := filepath.Join(t.TempDir(), "Application Support")
 	previous := userDataDirectory

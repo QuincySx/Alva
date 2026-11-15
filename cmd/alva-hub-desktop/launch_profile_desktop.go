@@ -35,7 +35,22 @@ var userDataDirectory = func() (string, error) {
 	if err != nil || !filepath.IsAbs(base) {
 		return "", errors.New("cannot resolve the current user's application data directory; pass --data-dir")
 	}
-	return filepath.Join(base, "Alva"), nil
+	return bundleDataDirectory(filepath.Join(base, "Alva")), nil
+}
+
+// bundleDataDirectory keeps earlier Go builds' data visible: developer builds
+// stored the product under Alva/go-hub, while bundles default to Alva itself.
+// Until the default root holds a product database, an existing go-hub product
+// is used in place — nothing is copied, moved or converted.
+func bundleDataDirectory(root string) string {
+	if _, err := os.Stat(filepath.Join(root, "product", "product.sqlite")); err == nil {
+		return root
+	}
+	legacy := filepath.Join(root, "go-hub")
+	if _, err := os.Stat(filepath.Join(legacy, "product", "product.sqlite")); err == nil {
+		return legacy
+	}
+	return root
 }
 
 type desktopExternalEnvironment struct {
