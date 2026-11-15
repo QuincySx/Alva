@@ -6,9 +6,6 @@
 package hubdesktop
 
 import (
-	"strings"
-	"unicode/utf8"
-
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/apps/hub/product"
 	view "github.com/QuincySx/Alva/apps/ui/chat"
@@ -91,21 +88,32 @@ func (p *NativePage) resetTranscript() {
 // placed among them, into shared message rows.
 func (p *NativePage) projectTranscript() {
 	blocks := p.bindInteractionBlocks(p.transcript.Blocks())
-	rows := make([]view.Message, len(blocks))
+	rows := make([]view.Message, 0, len(blocks))
 	p.transcriptBlocks = make(map[string]product.Block, len(blocks))
 	p.transcriptTools = make(map[string]transcriptTool)
-	for i, block := range blocks {
-		rows[i] = transcriptRow(block)
+	for _, block := range blocks {
+		if block.Kind == product.BlockKindTimeline && block.Name == "branch_switch" {
+			continue
+		}
+		rows = append(rows, transcriptRow(block))
 		p.transcriptBlocks[block.ID] = block
 		if block.Kind == product.BlockKindTool {
 			p.transcriptTools[block.ID] = transcriptToolOf(block)
 		}
 	}
+	rows = p.projectWorkspaceProcessRows(rows)
 	p.transcriptRows = rows
 	p.markWaitingCardRow()
 	// Pending requests change rows without a detail refresh.
 	p.model.Messages = rows
 	p.refreshToolBlocks()
+}
+
+// A partial Turn may project hundreds of records into one collapsed row.
+// Its first visible row cannot express upward scrolling intent; use one explicit
+// bounded Older action rather than repeatedly draining history during Build.
+func (p *NativePage) workspacePartialProcessHead() bool {
+	return len(p.model.Messages) > 0 && p.model.Messages[0].Role == "Work trace"
 }
 
 // followTranscriptScroll pages by what the last frame showed: near the top it
@@ -115,7 +123,7 @@ func (p *NativePage) followTranscriptScroll() {
 	if last < first || p.selected == "" || p.polling || p.busy {
 		return
 	}
-	if first < 5 && p.transcript.MoreBefore() {
+	if first < 5 && p.transcript.MoreBefore() && !p.workspacePartialProcessHead() {
 		p.older()
 		return
 	}
@@ -125,10 +133,14 @@ func (p *NativePage) followTranscriptScroll() {
 }
 
 func (p *NativePage) buildWorkspaceTranscript(c *ui.Context) {
+	p.syncToolBlocks() // Scope cleanup also runs while process parents are collapsed.
 	p.followTranscriptScroll()
-	p.chat.MessageGap = 24
+	_, _, p.chat.MessageGap = p.readingPreferences().ReadingMetrics()
 	ui.Column(c).Label("Conversation transcript").Grow(1).MinHeight(0).FillWidth().Padding(16, 0, 0, 0).Children(func() {
 		p.buildWorkspaceForkBanner(c)
+		if p.transcript.MoreBefore() && p.workspacePartialProcessHead() {
+			kit.Button(c, "加载更早记录", kit.ButtonProps{Key: "earlier-process", Kind: kit.Ghost, Disabled: p.polling || p.busy, OnClick: p.older}).Label("Load earlier process history").AlignSelf(ui.Start)
+		}
 		p.chat.BuildMessages(c)
 		p.buildWorkspaceContinue(c)
 	})
@@ -144,6 +156,10 @@ func (p *NativePage) transcriptBinding() workspaceTranscriptBinding {
 func newWorkspaceTranscriptRenderer(p *NativePage, options *markdown.Options) func(*ui.Context, view.Message) bool {
 	return func(c *ui.Context, row view.Message) bool {
 		current := p.transcriptBinding()
+		if row.Role == "Work trace" {
+			p.buildWorkspaceProcess(c, row.ID, options)
+			return true
+		}
 		if row.Role == "You" {
 			p.buildWorkspaceUserTurn(c, row)
 			return true
@@ -175,7 +191,7 @@ func (p *NativePage) transcriptAuthor(row view.Message) (string, string) {
 	// The block carries only its attempt's unambiguous committed origin.
 	block, exists := p.transcriptBlocks[row.ID]
 	if !exists || block.SessionID != p.selected || block.NativeSessionID == "" {
-		return "Alva", ""
+		return "", ""
 	}
 	var target hub.Target
 	found := false
@@ -184,12 +200,12 @@ func (p *NativePage) transcriptAuthor(row view.Message) (string, string) {
 			continue
 		}
 		if found && hub.RouteKey(target) != hub.RouteKey(branch.Target) {
-			return "Alva", ""
+			return "", ""
 		}
 		target, found = branch.Target, true
 	}
 	if !found {
-		return "Alva", ""
+		return "", ""
 	}
 	author := target.EngineID
 	switch author {
@@ -223,47 +239,11 @@ func (p *NativePage) copyTranscriptMessage(c *ui.Context, binding workspaceTrans
 }
 
 func (p *NativePage) buildWorkspaceTranscriptMessage(c *ui.Context, row view.Message, binding workspaceTranscriptBinding, options *markdown.Options) {
-	author, model := p.transcriptAuthor(row)
 	assistant := row.Role == "Alva"
-	ui.Row(c).Label("Message turn " + row.ID).FillWidth().Gap(12).AlignItems(ui.Start).Children(func() {
-		if assistant {
-			mark := "a"
-			if author != "Alva" {
-				r, _ := utf8.DecodeRuneInString(author)
-				mark = strings.ToUpper(string(r))
-			}
-			ui.Box(c).Label("Message avatar "+row.ID).Size(32, 32).Shrink(0).Radius(8).
-				Background(workspacePalette(c).selection).Border(1, c.Theme().Border).
-				AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-				ui.Text(c, mark).Label("Message avatar glyph " + row.ID).FontSize(workspaceFontBody).FontWeight(600).LineHeight(1.5).TextColor(c.Theme().Accent)
-			})
-		} else {
-			ui.Box(c).Width(32).Shrink(0)
-		}
-		ui.Column(c).Label("Message content " + row.ID).FillWidth().MinWidth(0).Gap(12).Children(func() {
-			ui.Row(c).Label("Message header " + row.ID).FillWidth().Height(32).Gap(8).AlignItems(ui.Center).Children(func() {
-				label := row.Role
-				if assistant {
-					label = author
-				}
-				name := ui.Text(c, label).Label("Message author " + row.ID).FontSize(workspaceFontBody).FontWeight(600).LineHeight(1.5).MinWidth(0).Shrink(1).SingleLine()
-				if label == "Alva" || label == "Codex" || label == "Claude" || label == "Pi" {
-					name.Shrink(0)
-				}
-				if assistant && model != "" {
-					ui.Text(c, model).Label("Message model " + row.ID).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(c.Theme().TextMuted).MinWidth(0).Shrink(1).SingleLine()
-				}
-				ui.Box(c).Grow(1)
-				if row.Text != "" {
-					workspaceIconAction(c, "message-more", "Message actions "+row.ID, "ellipsis").Shrink(0).Menu(func(m *ui.Menu) {
-						if m.Item("复制消息").Chosen() {
-							p.copyTranscriptMessage(c, binding, row.ID)
-						}
-					})
-				}
-			})
+	ui.Column(c).Label("Message turn " + row.ID).FillWidth().MinWidth(0).Gap(8).Children(func() {
+		ui.Column(c).Label("Message content " + row.ID).FillWidth().MinWidth(0).Gap(8).Children(func() {
 			p.charts.scope(binding.session, row.ID, row.Text, row.Status == view.Running || row.Status == view.Stopping, func() {
-				buildWorkspaceTranscriptMarkdown(c, row, options)
+				p.buildWorkspaceTranscriptMarkdown(c, row, options)
 			})
 			if p.transcriptBlocks[row.ID].Truncated {
 				ui.Text(c, "内容较长，这里只显示开头部分；完整内容保存在原始记录中。").Label("Message truncated " + row.ID).
@@ -277,13 +257,25 @@ func (p *NativePage) buildWorkspaceTranscriptMessage(c *ui.Context, row view.Mes
 					if assistant {
 						p.buildWorkspaceReplyActions(c, p.transcriptBlocks[row.ID])
 					}
+					workspaceIconAction(c, "message-more", "Message actions "+row.ID, "ellipsis").Menu(func(m *ui.Menu) {
+						if m.Item("复制消息").Chosen() {
+							p.copyTranscriptMessage(c, binding, row.ID)
+						}
+						author, model := p.transcriptAuthor(row)
+						if author != "" {
+							m.Item("来源：" + author).Disabled(true)
+						}
+						if model != "" {
+							m.Item("模型：" + model).Disabled(true)
+						}
+					})
 				})
 			}
 		})
 	})
 }
 
-func buildWorkspaceTranscriptMarkdown(c *ui.Context, row view.Message, options *markdown.Options) {
+func (p *NativePage) buildWorkspaceTranscriptMarkdown(c *ui.Context, row view.Message, options *markdown.Options) {
 	if options == nil {
 		options = &markdown.Options{}
 	}
@@ -292,14 +284,20 @@ func buildWorkspaceTranscriptMarkdown(c *ui.Context, row view.Message, options *
 	if previous != nil {
 		theme = *previous
 	}
-	theme.FontSize, theme.LineHeight = c.Theme().FontSize, 1.75
+	theme.FontSize, theme.LineHeight = c.Theme().FontSize, workspaceReadingLineHeight
+	if theme.LineHeight == 0 {
+		theme.LineHeight = workspaceReadingLineHeight
+	}
+	lineHeight, paragraphGap, _ := p.readingPreferences().ReadingMetrics()
+	theme.LineHeight = lineHeight
+	theme.BlockSpacing = paragraphGap / theme.FontSize
 	if row.Status == view.Failed {
 		theme.Text = c.Theme().Danger
 	}
 	options.Theme = &theme
 	defer func() { options.Theme = previous }()
 	if row.Text == "" && (row.Status == view.Running || row.Status == view.Stopping) {
-		ui.Text(c, "正在整理思路…").FontSize(c.Theme().FontSize).LineHeight(1.75).TextColor(c.Theme().TextMuted)
+		ui.Text(c, "正在整理思路…").FontSize(c.Theme().FontSize).LineHeight(p.readingLineHeight()).TextColor(c.Theme().TextMuted)
 	} else if row.Status == view.Running || row.Status == view.Stopping {
 		markdown.Stream(c, row.Text, options)
 	} else {
@@ -381,8 +379,9 @@ func (p *NativePage) buildWorkspaceUserTurn(c *ui.Context, row view.Message) {
 			if interjected {
 				kit.Text(c, "插话", kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, Key: "interjection-label"}).AlignSelf(ui.End)
 			}
-			ui.Column(c).Label("User message " + row.ID).FillWidth().Padding(12).Radius(16).Background(workspacePalette(c).subtle).Children(func() {
-				ui.Text(c, row.Text).FontSize(c.Theme().FontSize).FontWeight(400).LineHeight(1.75)
+			textWidth, _ := c.MeasureText(0, ui.Span{Text: row.Text, Font: c.Theme().Font, Size: c.Theme().FontSize, Weight: 400})
+			ui.Column(c).Label("User message "+row.ID).Width(min(textWidth+24, 560)).MaxWidthPercent(100).MinWidth(0).AlignSelf(ui.End).Padding(8, 12).Radius(16).Background(workspacePalette(c).subtle).Children(func() {
+				ui.Text(c, row.Text).FontSize(c.Theme().FontSize).FontWeight(400).LineHeight(p.readingLineHeight())
 			})
 			if !interjected {
 				p.buildWorkspaceUserActions(c, block, hovered)

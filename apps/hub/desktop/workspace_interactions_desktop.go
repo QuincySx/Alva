@@ -359,7 +359,6 @@ func (p *NativePage) buildWorkspaceInteractionCard(c *ui.Context, row view.Messa
 	}
 	item, actionable := cards.actions[row.ID]
 	ui.Row(c.Key("interaction-" + row.ID)).FillWidth().Gap(12).AlignItems(ui.Start).Children(func() {
-		ui.Box(c).Width(32).Shrink(0)
 		if !actionable || v.State != product.InteractionWaiting {
 			line := interactionLine(v)
 			icon := "check"
@@ -369,7 +368,7 @@ func (p *NativePage) buildWorkspaceInteractionCard(c *ui.Context, row view.Messa
 			case product.InteractionWaiting:
 				icon = "clock"
 			}
-			ui.Row(c).Label("Interaction " + row.ID).FillWidth().MinWidth(0).Height(37).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Row(c).Label("Interaction "+row.ID).FillWidth().MinWidth(0).MinHeight(workspaceNavigationRowHeight).Padding(4, 8).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Icon(c, workspaceIcon(icon)).Label("Interaction icon "+row.ID).Size(16, 16).Shrink(0)
 				ui.Text(c, line).FontSize(workspaceFontBody).LineHeight(1.5).TextColor(c.Theme().TextMuted).MinWidth(0).Shrink(1).SingleLine()
 			})
@@ -653,7 +652,6 @@ func usageText(usage engine.Usage) string {
 
 func buildWorkspaceUsageLine(c *ui.Context, rowID string, usage engine.Usage) {
 	ui.Row(c).Label("Usage " + rowID).FillWidth().Gap(12).Children(func() {
-		ui.Box(c).Width(32).Shrink(0)
 		ui.Text(c, usageText(usage)).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(workspacePalette(c).controlBorder).SingleLine()
 	})
 }

@@ -135,12 +135,12 @@ func TestWorkspaceConversationKeepsCanonicalReadingWidth(t *testing.T) {
 		page.detail.Session = hub.Session{ID: "session", Title: "真实任务"}
 		tester := ui.NewTester(workspaceStaticView(page), width, 850)
 		composer, ok := tester.Find("Task composer")
-		// B3 uses left8 + sidebar220 + gap8, then the main body's 24px gutters.
-		available := float32(width) - 244 - 48
-		reading := min(float32(760), available)
-		left := float32(236 + 24)
-		if !ok || math.Abs(float64(composer.W-reading)) > .1 || math.Abs(float64(composer.X-left-(available-reading)/2)) > .1 {
-			t.Fatal("conversation composer escaped the 760px reading column", width, composer)
+		// B3 uses left8 + sidebar220 + gap8; existing chats share a left-aligned 960px column with 16px gutters.
+		available := float32(width) - 244 - 32
+		reading := min(float32(960), available)
+		left := float32(236 + 16)
+		if !ok || math.Abs(float64(composer.W-reading)) > .1 || math.Abs(float64(composer.X-left)) > .1 {
+			t.Fatal("conversation composer escaped the shared 960px reading column", width, composer)
 		}
 		history, historyOK := tester.Find("Message history")
 		if !historyOK || math.Abs(float64(history.W-available)) > .1 || math.Abs(float64(history.X-left)) > .1 || width == 1440 && history.W <= composer.W {

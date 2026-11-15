@@ -1724,6 +1724,8 @@ type Block struct {
 	TurnID          string
 	AttemptID       string
 	Turn            uint64
+	Phase           engine.MessagePhase
+	AttemptStatus   BlockStatus
 	Status          BlockStatus
 	Name            string
 	Text            string

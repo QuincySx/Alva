@@ -345,8 +345,7 @@ func (p *NativePage) buildWorkspaceToolBlock(c *ui.Context, row view.Message, to
 		v = *block.Tool
 	}
 	open := state.expanded[row.ID]
-	ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Start).Children(func() {
-		ui.Box(c).Width(32).Shrink(0)
+	ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Start).Children(func() {
 		ui.Column(c).Label("Tool content " + row.ID).FillWidth().MinWidth(0).Gap(8).Children(func() {
 			switch v.Kind {
 			case engine.ToolSubagent:
@@ -367,12 +366,12 @@ func (p *NativePage) buildWorkspaceToolBlock(c *ui.Context, row view.Message, to
 func (p *NativePage) buildToolDisclosure(c *ui.Context, rowID, icon, label string, tool transcriptTool, binding workspaceTranscriptBinding, open bool) {
 	button := ui.ButtonBase(c.Key("tool-disclosure")).Label("Tool activity "+rowID).
 		Expanded(open).
-		FillWidth().Height(37).Padding(8, 0).Gap(8).Radius(0).
+		FillWidth().MinHeight(workspaceNavigationRowHeight).Padding(4, 8).Gap(8).Radius(8).
 		AlignItems(ui.Center).Justify(ui.Start).Background(ui.Transparent).
 		TextColor(c.Theme().TextMuted).FontSize(workspaceFontBody).FontWeight(400).LineHeight(1.5)
 	button.OnClick(func() { p.toggleToolBlock(binding, rowID, tool) }).Children(func() {
 		ui.Icon(c, workspaceIcon(icon)).Label("Tool activity icon "+rowID).Size(16, 16).Shrink(0)
-		ui.Text(c, label).MinWidth(0).Shrink(1).SingleLine()
+		ui.Text(c, label).FillWidth().MinWidth(0).Shrink(1)
 		chevron := "chevron-right"
 		if open {
 			chevron = "chevron-down"
@@ -396,8 +395,8 @@ func buildToolMono(c *ui.Context, rowID, text string) {
 	if text == "" {
 		return
 	}
-	ui.Column(c).Label("Tool output " + rowID).FillWidth().MinWidth(0).Padding(8).Radius(8).Background(workspacePalette(c).subtle).Children(func() {
-		ui.Text(c, text).Font("monospace").FontSize(12).LineHeight(1.5).TextColor(c.Theme().Text)
+	ui.Column(c).Label("Tool output " + rowID).FillWidth().MinWidth(0).Padding(12).Radius(8).Background(workspacePalette(c).subtle).Children(func() {
+		ui.Text(c, text).Font("monospace").FontSize(workspaceFontBody).LineHeight(workspaceReadingLineHeight).TextColor(c.Theme().Text)
 	})
 }
 
@@ -474,10 +473,10 @@ func (p *NativePage) buildToolDetail(c *ui.Context, row view.Message, block prod
 				}
 				path := match.Path
 				ui.ButtonBase(c.Key("tool-result-"+strconv.Itoa(i))).Label("Open search result "+row.ID+" "+strconv.Itoa(i)).
-					FillWidth().Height(28).Padding(4, 8).Radius(6).AlignItems(ui.Center).Justify(ui.Start).Background(ui.Transparent).
+					FillWidth().MinHeight(28).Padding(4, 8).Radius(6).AlignItems(ui.Center).Justify(ui.Start).Background(ui.Transparent).
 					TextColor(c.Theme().Text).FontSize(workspaceFontBody).Disabled(path == "").
 					OnClick(func() { p.openToolFile(binding, path) }).Children(func() {
-					ui.Text(c, label).MinWidth(0).Shrink(1).SingleLine()
+					ui.Text(c, label).FillWidth().MinWidth(0).Shrink(1)
 				})
 			}
 		})

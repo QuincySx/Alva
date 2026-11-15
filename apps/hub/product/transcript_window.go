@@ -132,6 +132,9 @@ func (w *TranscriptWindow) ApplyOlder(chunk TranscriptChunk) {
 // if the older events had been projected first.
 func mergeOlder(older, current blockState) blockState {
 	merged := current
+	if merged.Phase == "" && !current.final {
+		merged.Phase = older.Phase
+	}
 	merged.Kind = older.Kind
 	if !current.final {
 		merged.Text = older.Text + current.Text
@@ -181,6 +184,7 @@ func (w *TranscriptWindow) Blocks() []Block {
 	blocks := make([]Block, len(w.view.blocks))
 	for i := range w.view.blocks {
 		blocks[i] = w.view.blocks[i].Block
+		blocks[i].AttemptStatus = w.view.outcomes[blocks[i].AttemptID]
 		blocks[i].Ref = cloneReference(blocks[i].Ref)
 		blocks[i].History = w.view.blocks[i].last
 	}
@@ -211,7 +215,7 @@ func (w *TranscriptWindow) MoreBefore() bool { return w.moreBefore }
 func (w *TranscriptWindow) MoreAfter() bool { return w.moreAfter }
 
 func blockBytes(b *Block) int {
-	size := blockOverhead + len(b.ID) + len(b.SessionID) + len(b.TurnID) + len(b.AttemptID) + len(b.Name) + len(b.Text) + len(b.NativeSessionID) + len(b.HandoffID) + toolViewBytes(b.Tool) + interactionViewBytes(b.Interaction)
+	size := blockOverhead + len(b.ID) + len(b.SessionID) + len(b.TurnID) + len(b.AttemptID) + len(b.Name) + len(b.Phase) + len(b.AttemptStatus) + len(b.Text) + len(b.NativeSessionID) + len(b.HandoffID) + toolViewBytes(b.Tool) + interactionViewBytes(b.Interaction)
 	if b.Usage != nil {
 		size += 48
 	}

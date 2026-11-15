@@ -195,12 +195,12 @@ func (p *NativePage) buildWorkspaceComposer(c *ui.Context) {
 	if attachmentProblem == "" {
 		attachmentProblem = p.workspaceTargetProblem()
 	}
-	ui.Column(c.Key("workspace-composer")).FillWidth().Gap(8).Children(func() {
+	ui.Column(c.Key("workspace-composer")).Label("Workspace composer region").FillWidth().Gap(8).Children(func() {
 		p.buildWorkspaceDraftNotice(c)
 		p.buildMCPApprovalNotice(c)
 		p.buildWorkspaceQueue(c)
 		if status := p.workspaceComposerStatus(); status != "" {
-			ui.Row(c.Key("status")).AlignItems(ui.Center).Gap(8).Children(func() {
+			ui.Row(c.Key("status")).Label("Composer status").AlignItems(ui.Center).Gap(8).Children(func() {
 				icon := "loader-circle"
 				switch {
 				case waiting || len(p.approvals) != 0:

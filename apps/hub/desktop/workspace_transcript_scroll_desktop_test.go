@@ -6,10 +6,12 @@
 package hubdesktop
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -245,5 +247,55 @@ func transcriptScrollFrameBudget(t *testing.T, versions bool) {
 	t.Logf("20k rows headless scroll (version switchers=%v): p50=%s p95=%s max=%s n=%d", versions, frames[len(frames)/2], p95, frames[len(frames)-1], len(frames))
 	if p95 > 8*time.Millisecond {
 		t.Fatal("scroll frame CPU p95 exceeds 8 ms", p95)
+	}
+}
+
+type countedProcessHistory struct {
+	fixedHistory
+	before atomic.Int32
+}
+
+func (h *countedProcessHistory) HistoryBefore(ctx context.Context, id string, before uint64, limit int) ([]hub.HistoryEntry, error) {
+	h.before.Add(1)
+	return h.fixedHistory.HistoryBefore(ctx, id, before, limit)
+}
+func TestWorkspaceTranscriptPartialProcessDoesNotDrainOlderHistory(t *testing.T) {
+	p, _, _ := transcriptPageFixture(t, false, false)
+	history := &countedProcessHistory{}
+	for i := range 400 {
+		for _, kind := range []engine.Kind{engine.ToolStart, engine.ToolEnd} {
+			history.fixedHistory = append(history.fixedHistory, hub.HistoryEntry{Sequence: uint64(len(history.fixedHistory) + 1), SessionID: p.selected, TurnID: "long-turn", AttemptID: "long-attempt", Event: engine.Event{Kind: kind, SessionID: "long-native", ID: fmt.Sprint(i), Name: "fixture", Display: show(engine.ToolDisplay{Kind: engine.ToolOther})}})
+		}
+	}
+	history.fixedHistory = append(history.fixedHistory, hub.HistoryEntry{Sequence: 801, SessionID: p.selected, TurnID: "long-turn", AttemptID: "long-attempt", Event: engine.Event{Kind: engine.Message, ID: "answer", Text: "Visible final", Phase: engine.MessageFinalAnswer}})
+	p.Service.Transcripts = &product.TranscriptService{Store: history}
+	chunk, err := p.Service.Transcripts.Tail(t.Context(), p.selected)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.transcript.Reset(chunk)
+	p.projectTranscript()
+	if !p.transcript.MoreBefore() || !p.workspacePartialProcessHead() {
+		t.Fatal("fixture is not a partial long Turn")
+	}
+	tester := ui.NewTester(workspaceStaticView(p), 1240, 850)
+	before, first := history.before.Load(), p.transcript.First()
+	for range 30 {
+		tester.Frame()
+	}
+	if history.before.Load() != before || p.transcript.First() != first || p.polling {
+		t.Fatal("collapsed tail drained unrequested history")
+	}
+	connectionClick(t, tester, "Load earlier process history")
+	waitTranscript(t, tester, func() bool { return !p.polling && p.transcript.First() < first })
+	after := history.before.Load()
+	if after <= before || after-before > 16 {
+		t.Fatal("explicit read exceeded bounded service page", before, after)
+	}
+	for range 30 {
+		tester.Frame()
+	}
+	if history.before.Load() != after {
+		t.Fatal("one explicit click caused repeated old reads")
 	}
 }

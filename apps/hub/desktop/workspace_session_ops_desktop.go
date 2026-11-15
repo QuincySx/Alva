@@ -269,7 +269,7 @@ func (p *NativePage) buildWorkspaceContinue(c *ui.Context) {
 		return
 	}
 	t := c.Theme()
-	ui.Row(c.Key("continue-bar")).Label("Stopped reply actions").FillWidth().MaxWidth(760).AlignSelf(ui.Center).Gap(8).AlignItems(ui.Center).Padding(8, 8).Shrink(0).Children(func() {
+	ui.Row(c.Key("continue-bar")).Label("Stopped reply actions").FillWidth().MaxWidth(960).AlignSelf(ui.Start).Gap(8).AlignItems(ui.Center).Padding(8, 8).Shrink(0).Children(func() {
 		ui.Text(c, "上次回复已停止，已生成的内容已保留。").Label("Stopped reply notice").FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.TextMuted)
 		workspaceControlButton(c, "continue-stopped", "继续", "secondary").Label("Continue stopped reply").
 			Tooltip("接着上次停止的位置继续生成").OnClick(p.continueStopped)

@@ -1,5 +1,5 @@
 // INPUT:  MyGo ui/markdown and the UI-thread-confined presentation model
-// OUTPUT: NativeView, NewNativeView, Build and independently composed BuildMessages with optional row rendering/spacing, visible-row observation and a jump to one row
+// OUTPUT: NativeView, NewNativeView, Build and independently composed BuildMessages with optional row rendering/spacing/reading-column alignment, visible-row observation and a jump to one row
 // POS: [L6 shared UI] Native self-drawn chat surface with virtualized keyed rows and explicit actions
 //go:build desktop
 
@@ -27,8 +27,12 @@ type NativeView struct {
 	// MessageGap optionally sets BuildMessages row spacing. Zero or negative
 	// keeps its default sixteen pixels; BuildChat keeps its original spacing.
 	MessageGap float32
-	list       ui.ListState
-	markdown   *markdown.Options
+	// MessageMaxWidth and AlignMessagesStart affect only BuildMessages.
+	// Zero values preserve the centered 760px shared reading layout.
+	MessageMaxWidth    float32
+	AlignMessagesStart bool
+	list               ui.ListState
+	markdown           *markdown.Options
 }
 
 func NewNativeView(model *Model) *NativeView {
@@ -104,11 +108,18 @@ func (v *NativeView) buildMessages(c *ui.Context, conversation bool) {
 	}
 	v.list.Key = func(i int) any { return m.Messages[i].ID }
 	v.list.Label = func(i int) string { return m.Messages[i].Role }
+	width, alignment := float32(760), ui.Center
+	if v.MessageMaxWidth > 0 {
+		width = v.MessageMaxWidth
+	}
+	if v.AlignMessagesStart {
+		alignment = ui.Start
+	}
 	ui.List(c.Key("messages"), &v.list, len(m.Messages), func(i int) {
 		row := m.Messages[i]
 		if conversation {
-			ui.Row(c).FillWidth().Justify(ui.Center).Children(func() {
-				ui.Column(c).FillWidth().MaxWidth(760).Children(func() {
+			ui.Row(c).FillWidth().Justify(alignment).Children(func() {
+				ui.Column(c).FillWidth().MinWidth(0).MaxWidth(width).Children(func() {
 					if v.RenderMessage != nil && v.RenderMessage(c, row) {
 						return
 					}

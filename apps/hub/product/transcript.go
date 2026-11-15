@@ -1,5 +1,5 @@
 // INPUT: context, strconv, hub committed history pages, engine events (with tool displays, interaction resolutions, usage, context reports and wait calls) and the tool view folding
-// OUTPUT: Block content-block values (tool blocks carry a ToolView, interaction blocks an InteractionView, usage blocks the attempt's Usage, context blocks a compaction outcome), the latest measured context usage, TranscriptStore port, TranscriptService paging and the shared history projection
+// OUTPUT: Block content-block values with explicit public phase and actual attempt outcome (tool blocks carry a ToolView, interaction blocks an InteractionView, usage blocks the attempt's Usage, context blocks a compaction outcome), the latest measured context usage, TranscriptStore port, TranscriptService paging and the shared history projection
 // POS: [L7 Hub product] UI-independent Message Stream projection from committed product history; never model context or fact authority
 package product
 
@@ -61,6 +61,8 @@ type Block struct {
 	TurnID          string
 	AttemptID       string
 	Turn            uint64 // HistoryEntry.TurnSequence; 0 when unknown
+	Phase           engine.MessagePhase
+	AttemptStatus   BlockStatus
 	Status          BlockStatus
 	Name            string
 	Text            string
@@ -526,6 +528,9 @@ func (p *projection) apply(entry hub.HistoryEntry) string {
 		b.Name, b.Text, b.final = "interjection", event.Text, true
 	case engine.MessageDelta, engine.Message:
 		b := p.upsert(id, entry, BlockKindReply, BlockStatusRunning)
+		if event.Kind == engine.Message || event.Phase != "" {
+			b.Phase = event.Phase
+		}
 		if event.Kind == engine.Message {
 			b.Text, b.Status, b.final, b.Truncated, b.Ref = event.Text, BlockStatusCompleted, true, event.Truncated, cloneReference(event.Reference)
 		} else {

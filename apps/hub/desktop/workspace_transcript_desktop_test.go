@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math"
 	"strings"
 	"sync/atomic"
@@ -250,7 +251,7 @@ func TestWorkspaceTranscriptToolOpensItsTraceStep(t *testing.T) {
 				t.Fatal("collapsed tool read or dumped original evidence", tester.Texts())
 			}
 			activity, ok := tester.Find("Tool activity attempt/tool")
-			if !ok || math.Abs(float64(activity.H-37)) > .01 || activity.W > 760 {
+			if !ok || math.Abs(float64(activity.H-28)) > .01 || activity.W > 960 {
 				t.Fatal("tool disclosure lost compact reading geometry", activity)
 			}
 			for _, label := range []string{"Tool activity icon attempt/tool", "Tool disclosure icon attempt/tool"} {
@@ -466,57 +467,73 @@ func TestWorkspaceTranscriptLateDetailReadCannotRefillClearedSelection(t *testin
 
 func TestWorkspaceTranscriptCanonicalMessagesInBothAppearances(t *testing.T) {
 	for _, dark := range []bool{false, true} {
-		t.Run(map[bool]string{false: "light", true: "dark"}[dark], func(t *testing.T) {
-			p, _, _ := transcriptPageFixture(t, false, false)
-			preferences := transcriptPreferences(t, p)
-			size := 16
-			if _, err := preferences.Update(t.Context(), hub.PreferenceUpdate{ExpectedRevision: preferences.Snapshot().Revision, FontSize: &size}); err != nil {
-				t.Fatal(err)
-			}
-			tester := ui.NewTester(workspaceStaticView(p), 1440, 960)
-			tester.SetDark(dark)
-			bubble, bubbleOK := tester.Find("User message turn/input")
-			turn, turnOK := tester.Find("User turn turn/input")
-			user, userOK := tester.Find("User paragraph")
-			assistant, assistantOK := tester.Find("Assistant paragraph")
-			avatar, avatarOK := tester.Find("Message avatar attempt/reply")
-			tool, toolOK := tester.Find("Tool activity attempt/tool")
-			if !bubbleOK || !turnOK || !userOK || !assistantOK || !avatarOK || !toolOK || bubble.W != 560 || turn.W != 760 || math.Abs(float64(bubble.X+bubble.W-turn.X-turn.W)) > .01 ||
-				math.Abs(float64(user.X-bubble.X-12)) > .01 || math.Abs(float64(user.Y-bubble.Y-12)) > .01 || math.Abs(float64(bubble.H-user.H-24)) > .01 ||
-				avatar.W != 32 || avatar.H != 32 || math.Abs(float64(assistant.X-avatar.X-44)) > .01 || math.Abs(float64(tool.X-assistant.X)) > .01 {
-				t.Fatal("right-aligned user bubble or avatar/reply/tool columns differ from formal22", turn, bubble, user, avatar, assistant, tool)
-			}
-			header, headerOK := tester.Find("Workspace header")
-			transcript, transcriptOK := tester.Find("Conversation transcript")
-			history, historyOK := tester.Find("Message history")
-			if !headerOK || !transcriptOK || !historyOK || transcript.Y != header.Y+header.H+workspaceRegionGap || history.Y != transcript.Y+16 || turn.Y != history.Y ||
-				math.Abs(float64(tool.Y-turn.Y-turn.H-24)) > .01 || math.Abs(float64(avatar.Y-tool.Y-tool.H-24)) > .01 {
-				t.Fatal("conversation lost formal22 top16 and row24 spacing below the unchanged header", header, transcript, history, turn, tool, avatar)
-			}
-			want := ui.Hex("#F5F6F8") // Formal22 UserMessage binds ui.color.subtle.
-			if dark {
-				want = ui.Hex("#252932")
-			}
-			got := tester.Image().RGBAAt(int(bubble.X+20), int(bubble.Y+3))
-			if got.R != want.R || got.G != want.G || got.B != want.B {
-				t.Fatal("user bubble does not use canonical subtle", got, want)
-			}
-			if math.Abs(float64(user.H-assistant.H)) > .01 {
-				t.Fatal("plain user text and ordinary assistant Markdown have different body typography", user, assistant)
-			}
-			reference := ui.NewTester(func(c *ui.Context) {
-				p.applyPreferences(c)
-				ui.Text(c, "Body reference").FontSize(16).FontWeight(400).LineHeight(1.75)
-			}, 760, 100)
-			bodyReference, ok := reference.Find("Body reference")
-			if !ok || math.Abs(float64(user.H-bodyReference.H)) > .01 {
-				t.Fatal("message body differs from native sixteen point, 1.75 line-height text", user, bodyReference)
-			}
-			messageHeader, ok := tester.Find("Message header attempt/reply")
-			if !ok || messageHeader.H != 32 || messageHeader.Y != avatar.Y || messageHeader.X != assistant.X || math.Abs(float64(assistant.Y-messageHeader.Y-messageHeader.H-12)) > .01 {
-				t.Fatal("assistant header or body gap differs from the canonical layout", messageHeader, assistant)
-			}
-		})
+		for _, width := range []int{960, 1440} {
+			t.Run(fmt.Sprintf("%t/%d", dark, width), func(t *testing.T) {
+				p, _, _ := transcriptPageFixture(t, false, false)
+				preferences := transcriptPreferences(t, p)
+				size := 16
+				if _, err := preferences.Update(t.Context(), hub.PreferenceUpdate{ExpectedRevision: preferences.Snapshot().Revision, FontSize: &size}); err != nil {
+					t.Fatal(err)
+				}
+				tester := ui.NewTester(workspaceStaticView(p), width, 960)
+				tester.SetDark(dark)
+				find := func(label string) ui.Rect {
+					t.Helper()
+					r, ok := tester.Find(label)
+					if !ok {
+						t.Fatal("missing", label)
+					}
+					return r
+				}
+				near := func(a, b float32) {
+					t.Helper()
+					if math.Abs(float64(a-b)) > .02 {
+						t.Fatal("geometry differs", a, b)
+					}
+				}
+				paper, composer := find("Workspace main surface"), find("Task composer")
+				turn, bubble, user := find("User turn turn/input"), find("User message turn/input"), find("User paragraph")
+				assistant, content, tool := find("Assistant paragraph"), find("Message content attempt/reply"), find("Tool activity attempt/tool")
+				left, w := paper.X+16, min(paper.W-32, float32(960))
+				for _, r := range []ui.Rect{turn, content, tool, composer} {
+					near(r.X, left)
+					near(r.W, w)
+				}
+				near(bubble.X+bubble.W, turn.X+turn.W)
+				near(user.X, bubble.X+12)
+				near(user.Y, bubble.Y+8)
+				near(bubble.H, user.H+16)
+				if bubble.W >= 560 {
+					t.Fatal("short bubble did not hug", bubble)
+				}
+				near(user.H, 16*1.6)
+				near(assistant.H, 16*1.6)
+				for _, label := range []string{"Message avatar attempt/reply", "Message header attempt/reply", "Message author attempt/reply", "Message model attempt/reply"} {
+					if _, ok := tester.Find(label); ok {
+						t.Fatal("repeated identity gutter", label)
+					}
+				}
+				header, transcript, history := find("Workspace header"), find("Conversation transcript"), find("Message history")
+				near(transcript.Y, header.Y+header.H+workspaceRegionGap)
+				near(history.Y, transcript.Y+16)
+				near(turn.Y, history.Y)
+				near(tool.Y, turn.Y+turn.H+16)
+				near(content.Y, tool.Y+tool.H+16)
+				region, status := find("Workspace composer region"), find("Composer status")
+				near(region.Y, transcript.Y+transcript.H+12)
+				near(status.Y, region.Y)
+				near(composer.Y, status.Y+status.H+8)
+				want := ui.Hex("#F5F6F8")
+				if dark {
+					want = ui.Hex("#252932")
+				}
+				got := tester.Image().RGBAAt(int(bubble.X+20), int(bubble.Y+3))
+				if got.R != want.R || got.G != want.G || got.B != want.B {
+					t.Fatal("subtle fill", got, want)
+				}
+				renderDensityReview(t, tester, fmt.Sprintf("chat-%t-%d.png", dark, width))
+			})
+		}
 	}
 }
 
@@ -558,21 +575,38 @@ func TestWorkspaceTranscriptSavedEngineIdentityNeverUsesComposerTarget(t *testin
 			if author != wantAuthor || model != strings.ReplaceAll(target.ModelID, "engine-default", "") || tester.HasText("unrelated-next-model") || tester.HasText("engine-default") {
 				t.Fatal("reply identity came from next-turn target or a fabricated CLI model", author, model, tester.Texts())
 			}
-			if _, ok := tester.Find("Message model saved-attempt/reply"); ok != (target.ModelID != "engine-default") {
-				t.Fatal("actual model availability does not control its identity label")
+			for _, label := range []string{"Message model saved-attempt/reply", "Message author saved-attempt/reply", "Message avatar saved-attempt/reply"} {
+				if _, ok := tester.Find(label); ok {
+					t.Fatal("permanent identity", label)
+				}
 			}
-			header, _ := tester.Find("Message header saved-attempt/reply")
-			authorBox, _ := tester.Find("Message author saved-attempt/reply")
+			content, _ := tester.Find("Message content saved-attempt/reply")
 			actions, _ := tester.Find("Message actions saved-attempt/reply")
-			if authorBox.X < header.X || authorBox.X+authorBox.W > actions.X || actions.W != 28 || actions.H != 28 || actions.X+actions.W > header.X+header.W+.01 {
-				t.Fatal("long saved identity displaced the content action or left its header", header, authorBox, actions)
+			if math.Abs(float64(actions.W-28)) > .02 || math.Abs(float64(actions.H-28)) > .02 || actions.X < content.X || actions.X+actions.W > content.X+content.W+.01 {
+				t.Fatal("message action outside content", content, actions)
 			}
+			connectionClick(t, tester, "Message actions saved-attempt/reply")
+			want := []string{"复制消息", "来源：" + wantAuthor}
+			if model != "" {
+				want = append(want, "模型："+model)
+			}
+			if strings.Join(tester.Menu(), "\n") != strings.Join(want, "\n") {
+				t.Fatal("recorded origin missing", tester.Menu(), want)
+			}
+			tester.CloseMenu()
+
 			replaceTranscript(t, p, hub.HistoryEntry{Sequence: 3, SessionID: p.selected, AttemptID: "unknown-attempt", Event: engine.Event{Kind: engine.Message, ID: "reply", Text: "No retained origin"}})
 			p.applyDetail()
 			tester.Frame()
-			if _, ok := tester.Find("Message model unknown-attempt/reply"); ok || inspector.pages.Load() != 0 || inspector.reads.Load() != 0 || p.Service.Runtime.HasActive() {
-				t.Fatal("missing native identity fabricated a model or started an evidence read")
+			connectionClick(t, tester, "Message actions unknown-attempt/reply")
+			if got := tester.Menu(); len(got) != 1 || got[0] != "复制消息" {
+				t.Fatal("unknown origin fabricated", got)
 			}
+			tester.CloseMenu()
+			if inspector.pages.Load() != 0 || inspector.reads.Load() != 0 || p.Service.Runtime.HasActive() {
+				t.Fatal("presentation executed or read evidence")
+			}
+
 		})
 	}
 }
@@ -586,14 +620,14 @@ func TestWorkspaceTranscriptStreamingCopyAndErrorStayInReplyColumn(t *testing.T)
 	)
 	p.applyDetail()
 	tester := ui.NewTester(workspaceStaticView(p), 960, 1200)
-	avatar, avatarOK := tester.Find("Message avatar attempt/reply")
+	avatar, avatarOK := tester.Find("Message content attempt/reply")
 	if !avatarOK {
-		t.Fatal("streaming reply has no identity column")
+		t.Fatal("streaming reply has no content column")
 	}
 	appendTranscript(t, p, hub.HistoryEntry{Sequence: 4, SessionID: p.selected, AttemptID: "attempt", Event: engine.Event{Kind: engine.MessageDelta, ID: "reply", Text: " continued"}})
 	p.applyDetail()
 	tester.Frame()
-	updated, ok := tester.Find("Message avatar attempt/reply")
+	updated, ok := tester.Find("Message content attempt/reply")
 	if !ok || updated.X != avatar.X {
 		t.Fatal("stream append replaced its keyed reply column", avatar, updated)
 	}
@@ -609,7 +643,7 @@ func TestWorkspaceTranscriptStreamingCopyAndErrorStayInReplyColumn(t *testing.T)
 	p.applyDetail()
 	tester.Frame()
 	errorBody, found := tester.Find("Actual engine error")
-	if !found || errorBody.X != updated.X+44 || inspector.pages.Load() != 0 || inspector.reads.Load() != 0 || p.Service.Runtime.HasActive() {
+	if !found || errorBody.X != updated.X || inspector.pages.Load() != 0 || inspector.reads.Load() != 0 || p.Service.Runtime.HasActive() {
 		t.Fatal("error lost reply-column geometry or presentation performed I/O", errorBody, updated)
 	}
 }
@@ -641,7 +675,7 @@ func TestWorkspaceTranscriptBodyFollowsSavedGeneralSizeAndSystemScale(t *testing
 		t.Helper()
 		for _, label := range []string{"User paragraph", "Assistant paragraph"} {
 			body, ok := tester.Find(label)
-			if !ok || math.Abs(float64(body.H-size*1.75)) > .01 {
+			if !ok || math.Abs(float64(body.H-size*1.6)) > .01 {
 				t.Fatal("actual transcript did not consume saved body size and system scale", size, label, body)
 			}
 		}
@@ -660,5 +694,104 @@ func TestWorkspaceTranscriptBodyFollowsSavedGeneralSizeAndSystemScale(t *testing
 	assertBodySize(24)
 	if inspector.pages.Load() != 0 || inspector.reads.Load() != 0 || p.Service.Runtime.HasActive() {
 		t.Fatal("body preference presentation read evidence or started execution")
+	}
+}
+
+func TestWorkspaceUserBubbleHugsAndWrapsRealContent(t *testing.T) {
+	for _, width := range []int{320, 800} {
+		for _, text := range []string{"好", strings.Repeat("很长的消息 mixed text ", 300), strings.Repeat("VeryLongUnbrokenIdentifier0123456789", 256)} {
+			p, _, _ := transcriptPageFixture(t, false, false)
+			tester := ui.NewTester(func(c *ui.Context) {
+				p.applyPreferences(c)
+				ui.Scroll(c).Fill().Children(func() {
+					ui.Column(c).FillWidth().Shrink(0).Children(func() {
+						p.buildWorkspaceUserTurn(c, view.Message{ID: "measured", Role: "You", Text: text})
+					})
+				})
+			}, width, 900)
+			turn, _ := tester.Find("User turn measured")
+			bubble, ok := tester.Find("User message measured")
+			if !ok {
+				t.Fatal("bubble missing")
+			}
+			body, ok := tester.Find(text)
+			if !ok {
+				t.Fatal("body missing")
+			}
+			if math.Abs(float64(body.X-bubble.X-12)) > .02 || math.Abs(float64(body.Y-bubble.Y-8)) > .02 || text == "好" && math.Abs(float64(bubble.H-body.H-16)) > .02 {
+				t.Fatal("asymmetric bubble padding", body, bubble)
+			}
+			if text == "好" {
+				if bubble.W >= 100 {
+					t.Fatal("short text stretches", bubble)
+				}
+			} else {
+				if math.Abs(float64(bubble.W-min(turn.W, 560))) > .02 || body.H <= 2*14*1.6 {
+					t.Fatal("long text does not wrap/cap", width, bubble, body)
+				}
+				// Tester.Find returns viewport-clipped bounds. Check bottom padding at
+				// the actual scroll end instead of comparing clipped top-frame heights.
+				tester.Scroll(float32(width)/2, 450, 0, 1e6)
+				tester.Frame()
+				endBubble, shown := tester.Find("User message measured")
+				endBody, bodyShown := tester.Find(text)
+				if !shown || !bodyShown || math.Abs(float64(endBubble.Y+endBubble.H-endBody.Y-endBody.H-8)) > .03 {
+					t.Fatal("wrapped content lost bottom padding", endBubble, endBody)
+				}
+			}
+		}
+	}
+}
+
+func TestWorkspaceCommittedReadingPreferencesReachPeerChat(t *testing.T) {
+	p, _, _ := transcriptPageFixture(t, false, false)
+	preferences := transcriptPreferences(t, p)
+	entries := transcriptFixtureHistory(p.selected, "native-transcript", nil, false)
+	entries[2].Event.Text = "First reading paragraph\n\nSecond reading paragraph"
+	replaceTranscript(t, p, entries...)
+	p.applyDetail()
+	peer := NewNativePage(p.Service)
+	peer.selected = p.selected
+	peer.detail = p.detail
+	replaceTranscript(t, peer, entries...)
+	peer.applyDetail()
+	a := ui.NewTester(workspaceStaticView(p), 1440, 960)
+	b := ui.NewTester(workspaceStaticView(peer), 1440, 960)
+	assertReading := func(tester *ui.Tester, size, leading, gap, turn float32) {
+		t.Helper()
+		tester.Frame()
+		first, ok1 := tester.Find("First reading paragraph")
+		second, ok2 := tester.Find("Second reading paragraph")
+		if !ok1 || !ok2 || math.Abs(float64(first.H-size*leading)) > .02 || math.Abs(float64(second.Y-first.Y-first.H-gap)) > .02 {
+			t.Fatal("shared reading metrics", first, second, size, leading, gap)
+		}
+	}
+	assertReading(b, 14, 1.6, 8, 16)
+	openPreferencePage(t, p, a)
+	choosePreference(t, a, "Body size", "16")
+	choosePreference(t, a, "Reading spacing", "relaxed")
+	if preferences.Snapshot().FontSize != 14 || preferences.Snapshot().ReadingSpacing != "" {
+		t.Fatal("draft changed committed style")
+	}
+	assertReading(b, 14, 1.6, 8, 16)
+	connectionClick(t, a, "Save preferences")
+	settlePreferences(t, p, a)
+	assertReading(b, 16, 1.8, 12, 24)
+	if peer.chat.MessageGap != 24 {
+		t.Fatal("peer turn gap did not update", peer.chat.MessageGap)
+	}
+	b.SetPreferences(ui.Preferences{TextScale: 1.5})
+	assertReading(b, 24, 1.8, 12, 24)
+	if preferences.Snapshot().FontSize != 16 || preferences.Snapshot().ReadingSpacing != "relaxed" {
+		t.Fatal("system scale changed saved preference")
+	}
+	connectionClick(t, a, "Restore default preferences")
+	assertReading(b, 24, 1.8, 12, 24)
+	connectionClick(t, a, "Save preferences")
+	settlePreferences(t, p, a)
+	b.SetPreferences(ui.Preferences{})
+	assertReading(b, 14, 1.6, 8, 16)
+	if p.Service.Runtime.HasActive() {
+		t.Fatal("appearance started execution")
 	}
 }

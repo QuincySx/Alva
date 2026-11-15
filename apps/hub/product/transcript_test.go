@@ -449,3 +449,55 @@ func TestTranscriptServicePagesUntilEnoughBlocks(t *testing.T) {
 		t.Fatal("missing history store was not reported")
 	}
 }
+
+func TestTranscriptExplicitCommentaryAndAttemptOutcomeAreIndependentOfToolFailure(t *testing.T) {
+	w := NewTranscriptWindow(0)
+	entry := func(seq uint64, e engine.Event) hub.HistoryEntry {
+		return hub.HistoryEntry{Sequence: seq, SessionID: "session", TurnID: "turn", AttemptID: "attempt", Event: e}
+	}
+	w.Reset(TranscriptChunk{entries: []hub.HistoryEntry{
+		entry(1, engine.Event{Kind: engine.SessionStarted, SessionID: "native"}),
+		entry(2, engine.Event{Kind: engine.Message, ID: "note", Text: "checking", Phase: engine.MessageCommentary}),
+		entry(3, engine.Event{Kind: engine.ToolStart, ID: "call", Name: "tool"}),
+		entry(4, engine.Event{Kind: engine.ToolEnd, ID: "call", Name: "tool", IsError: true, Text: "missing"}),
+		entry(5, engine.Event{Kind: engine.Message, ID: "answer", Text: "recovered", Phase: engine.MessageFinalAnswer}),
+		entry(6, engine.Event{Kind: engine.Completed, Outcome: engine.Succeeded}),
+	}})
+	var note, failed, answer bool
+	for _, b := range w.Blocks() {
+		if b.Kind == BlockKindReply && b.Text == "checking" {
+			note = b.Phase == engine.MessageCommentary
+		}
+		if b.Kind == BlockKindTool {
+			failed = b.Status == BlockStatusFailed && b.AttemptStatus == BlockStatus(engine.Succeeded)
+		}
+		if b.Kind == BlockKindReply && b.Text == "recovered" {
+			answer = b.Phase == engine.MessageFinalAnswer
+		}
+	}
+	if !note || !failed || !answer {
+		t.Fatal(w.Blocks())
+	}
+}
+
+func TestTranscriptUnknownFinalPhaseDoesNotInheritCommentary(t *testing.T) {
+	entry := func(seq uint64, e engine.Event) hub.HistoryEntry {
+		return hub.HistoryEntry{Sequence: seq, SessionID: "s", TurnID: "turn", AttemptID: "a", Event: e}
+	}
+	older := TranscriptChunk{entries: []hub.HistoryEntry{entry(1, engine.Event{Kind: engine.MessageDelta, ID: "message", Text: "checking", Phase: engine.MessageCommentary})}}
+	final := TranscriptChunk{entries: []hub.HistoryEntry{entry(2, engine.Event{Kind: engine.Message, ID: "message", Text: "final with unknown phase"})}}
+	for _, backward := range []bool{false, true} {
+		w := NewTranscriptWindow(0)
+		if backward {
+			w.Reset(final)
+			w.ApplyOlder(older)
+		} else {
+			w.Reset(older)
+			w.ApplyNewer(final)
+		}
+		blocks := w.Blocks()
+		if len(blocks) != 1 || blocks[0].Phase != "" || blocks[0].Text != "final with unknown phase" {
+			t.Fatal(backward, blocks)
+		}
+	}
+}

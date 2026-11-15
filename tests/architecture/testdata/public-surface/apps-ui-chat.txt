@@ -103,6 +103,9 @@ type NativeView struct {
 	RenderMessage func(*ui.Context, Message) bool
 
 	MessageGap float32
+
+	MessageMaxWidth    float32
+	AlignMessagesStart bool
 }
 
 type Status string

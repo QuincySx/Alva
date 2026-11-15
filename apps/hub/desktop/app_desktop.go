@@ -81,6 +81,7 @@ type NativePage struct {
 	transcriptRows                 []view.Message
 	transcriptBlocks               map[string]product.Block
 	transcriptTools                map[string]transcriptTool
+	process                        workspaceProcessState
 	toolBlocks                     workspaceToolBlocks
 	interactionCards               workspaceInteractionCards
 	charts                         *transcriptCharts
@@ -1020,7 +1021,7 @@ func (p *NativePage) buildWorkspaceMainContent(c *ui.Context, resourceFocus bool
 	}
 	body := ui.Column(c).Grow(1).MinHeight(0).FillWidth().Padding(24).Gap(16)
 	if p.pane == "" && p.selected != "" {
-		body.Padding(0, 24, 12, 24)
+		body.Padding(0, 16, 12, 16)
 	}
 	if resourceFocus {
 		body.Padding(0, 12, 12, 24)
@@ -1055,17 +1056,19 @@ func (p *NativePage) buildWorkspaceMainContent(c *ui.Context, resourceFocus bool
 		if p.buildWorkspacePane(c) {
 			return
 		}
-		ui.Column(c).Grow(1).MinWidth(0).FillWidth().Gap(16).Children(func() {
+		ui.Column(c).Grow(1).MinWidth(0).FillWidth().Gap(12).Children(func() {
 			if p.trace.active {
 				p.buildWorkspaceTrace(c)
 				return
 			}
+			p.chat.MessageMaxWidth, p.chat.AlignMessagesStart = 960, true
 			p.buildWorkspaceTranscript(c)
+			p.chat.MessageMaxWidth, p.chat.AlignMessagesStart = 0, false
 			p.buildInteractionJump(c)
 			if len(p.model.Messages) > 0 && !p.chat.AtEnd() {
 				ui.Button(c, "Jump to latest").OnClick(p.chat.ScrollToEnd)
 			}
-			ui.Column(c).FillWidth().MaxWidth(workspaceReadingWidth).AlignSelf(ui.Center).Children(func() {
+			ui.Column(c).FillWidth().MinWidth(0).MaxWidth(960).AlignSelf(ui.Start).Children(func() {
 				p.buildWorkspaceComposer(c)
 			})
 		})

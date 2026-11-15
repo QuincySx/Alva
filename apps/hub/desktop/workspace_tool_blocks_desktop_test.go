@@ -159,6 +159,7 @@ func TestWorkspaceToolBlocksSummariesAndExpandedBodies(t *testing.T) {
 	replaceTranscript(t, f.p, history...)
 	f.p.applyDetail()
 	tester := ui.NewTester(workspaceStaticView(f.p), 1440, 960)
+	openFixtureToolProcesses(t, tester, f.p)
 	for _, text := range []string{"go test ./... … · 退出码 2", "ls · 退出码 0", "修改 src/main.go · +1 −1", "搜索 TODO · 2 处以上", "工具 · demo_echo · 已完成"} {
 		if !tester.HasText(text) {
 			t.Fatal("collapsed tool row text missing", text, tester.Texts())
@@ -229,6 +230,7 @@ func TestWorkspaceToolBlocksReadBodyAndFileJump(t *testing.T) {
 	replaceTranscript(t, f.p, history...)
 	f.p.applyDetail()
 	tester := ui.NewTester(workspaceStaticView(f.p), 1440, 960)
+	openFixtureToolProcesses(t, tester, f.p)
 	if !tester.HasText("读取 src/main.go") || f.inspector.reads.Load() != 0 {
 		t.Fatal("read row is not its path or read before expansion", tester.Texts())
 	}
@@ -289,6 +291,7 @@ func TestWorkspaceToolBlocksLateBodyReadIsDropped(t *testing.T) {
 	release := make(chan struct{})
 	f.inspector.readRelease = release
 	tester := ui.NewTester(workspaceStaticView(f.p), 1240, 850)
+	openFixtureToolProcesses(t, tester, f.p)
 	connectionClick(t, tester, "Tool activity attempt-t1/read")
 	select {
 	case <-f.inspector.readEntered:
@@ -332,6 +335,7 @@ func TestWorkspaceToolBlocksAgentCardEntersChildAndReturns(t *testing.T) {
 	replaceTranscript(t, f.p, history...)
 	f.p.applyDetail()
 	tester := ui.NewTester(workspaceStaticView(f.p), 1440, 960)
+	openFixtureToolProcesses(t, tester, f.p)
 	if _, ok := tester.Find("Agent card attempt-t1/spawn"); !ok || !tester.HasText("Review the open diff") || !tester.HasText("完成") || !tester.HasText("失败") {
 		t.Fatal("sub-Agent card lacks task or status", tester.Texts())
 	}
@@ -373,6 +377,7 @@ func TestWorkspaceToolBlocksSupersededTodoCollapses(t *testing.T) {
 	replaceTranscript(t, f.p, history...)
 	f.p.applyDetail()
 	tester := ui.NewTester(workspaceStaticView(f.p), 1440, 960)
+	openFixtureToolProcesses(t, tester, f.p)
 	if !tester.HasText("待办已更新") || tester.HasText("OLD FIRST ITEM") || !tester.HasText("NEW FIRST ITEM") || !tester.HasText("third") {
 		t.Fatal("earlier todo of the Turn is not one collapsed line, or the latest is incomplete", tester.Texts())
 	}
@@ -420,12 +425,14 @@ func TestWorkspaceToolBlocksKeepExpansionWhileScrolling(t *testing.T) {
 	p := NewNativePage(service)
 	p.ctx = t.Context()
 	tester := ui.NewTester(workspaceStaticView(p), 1240, 850)
+	openFixtureToolProcesses(t, tester, p)
 	p.selectSession(session.ID)
 	waitTranscript(t, tester, func() bool { return !p.polling && !p.chat.Busy && len(p.model.Messages) > 0 })
+	openFixtureToolProcesses(t, tester, p)
 	last := ""
-	for i := len(p.model.Messages) - 1; i >= 0 && last == ""; i-- {
-		if _, tool := p.transcriptTools[p.model.Messages[i].ID]; tool {
-			last = p.model.Messages[i].ID
+	for _, block := range p.transcript.Blocks() {
+		if block.Kind == product.BlockKindTool {
+			last = block.ID
 		}
 	}
 	if !tester.HasText("echo 119") {
@@ -445,6 +452,9 @@ func TestWorkspaceToolBlocksKeepExpansionWhileScrolling(t *testing.T) {
 		}
 		return false
 	})
+	if _, shown := tester.Find("Load earlier process history"); shown {
+		connectionClick(t, tester, "Load earlier process history")
+	}
 	waitTranscript(t, tester, func() bool { return !p.polling && len(p.model.Messages) > loaded })
 	tester.Frame()
 	if first, lastRow := p.chat.VisibleRows(); lastRow < first || p.model.Messages[first].ID != anchor {
@@ -516,6 +526,7 @@ func TestWorkspaceTranscriptToolScrollFrameBudget(t *testing.T) {
 		t.Fatal("bench window does not hold 21k rows", len(p.model.Messages))
 	}
 	tester := ui.NewTester(workspaceStaticView(p), 1240, 850)
+	openFixtureToolProcesses(t, tester, p)
 	list, ok := tester.Find("Message history")
 	if !ok {
 		t.Fatal("message list is not rendered")
@@ -551,6 +562,7 @@ func TestWorkspaceToolBlocksShellReceiptShowsStatusNotJSON(t *testing.T) {
 	replaceTranscript(t, f.p, history...)
 	f.p.applyDetail()
 	tester := ui.NewTester(workspaceStaticView(f.p), 1440, 960)
+	openFixtureToolProcesses(t, tester, f.p)
 	if !tester.HasText("make test · 退出码 2") || !tester.HasText("sleep 100 · 运行中") {
 		t.Fatal("receipt rows lack exit code or job status", tester.Texts())
 	}
@@ -583,6 +595,7 @@ func TestWorkspaceToolBlocksFailedReadRetriesOnReexpand(t *testing.T) {
 	f.p.applyDetail()
 	f.inspector.failReads.Store(1)
 	tester := ui.NewTester(workspaceStaticView(f.p), 1240, 850)
+	openFixtureToolProcesses(t, tester, f.p)
 	connectionClick(t, tester, "Tool activity attempt-t1/read")
 	waitToolBlocks(t, tester, f.p, func() bool {
 		body := f.p.toolBlocks.bodies["attempt-t1/read"]
@@ -623,6 +636,7 @@ func TestWorkspaceToolBlocksKeepStateAcrossGenerationButNotBranch(t *testing.T) 
 	replaceTranscript(t, f.p, history...)
 	f.p.applyDetail()
 	tester := ui.NewTester(workspaceStaticView(f.p), 1240, 850)
+	openFixtureToolProcesses(t, tester, f.p)
 	connectionClick(t, tester, "Tool activity attempt-t1/read")
 	waitToolBlocks(t, tester, f.p, func() bool { return tester.HasText("kept body text") })
 	reads := f.inspector.reads.Load()
@@ -645,6 +659,7 @@ func TestWorkspaceToolBlocksPendingTabDroppedOnFailedReadOrBranchChange(t *testi
 	f := newToolBlocksFixture(t)
 	tab := hub.WorkspaceTab{Kind: "files", Title: "项目文件", BranchID: f.p.detail.Session.ActiveBranchID, Query: "main.go"}
 	tester := ui.NewTester(workspaceStaticView(f.p), 1440, 960)
+	openFixtureToolProcesses(t, tester, f.p)
 	// A failed view read drops the requested tab.
 	if err := f.p.Service.WorkspaceViews.Close(t.Context()); err != nil {
 		t.Fatal(err)
@@ -681,6 +696,38 @@ func TestWorkspaceToolBlocksPendingTabDroppedOnFailedReadOrBranchChange(t *testi
 	for _, open := range f.p.workspaceResourceSession().view.Tabs {
 		if open.Kind == "files" && open.Query == "main.go" {
 			t.Fatal("a tab requested on the previous branch was opened after the branch changed")
+		}
+	}
+}
+
+// Tool-body regressions start after explicitly opening the two shared parents;
+// default collapsed/process chronology is covered by workspace_process tests.
+func openFixtureToolProcesses(t *testing.T, tester *ui.Tester, p *NativePage) {
+	t.Helper()
+	for _, row := range p.model.Messages {
+		if row.Role != "Work trace" {
+			continue
+		}
+		label := "Toggle execution process " + row.ID
+		if _, shown := tester.Find(label); !shown {
+			continue
+		}
+		if !p.process.expanded[row.ID] {
+			connectionClick(t, tester, label)
+		}
+		group := p.process.groups[row.ID]
+		if group == nil {
+			continue
+		}
+		for i, id := range group.entries {
+			if p.transcriptBlocks[id].Kind != product.BlockKindTool || i > 0 && p.transcriptBlocks[group.entries[i-1]].Kind == product.BlockKindTool {
+				continue
+			}
+			key := row.ID + "/tools/" + id
+			label = "Toggle process tools " + row.ID + " " + id
+			if _, shown := tester.Find(label); shown && !p.process.tools[key] {
+				connectionClick(t, tester, label)
+			}
 		}
 	}
 }
