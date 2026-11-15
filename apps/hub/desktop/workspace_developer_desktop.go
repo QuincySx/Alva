@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -34,14 +35,22 @@ type workspaceHomeTransient struct {
 }
 
 type workspaceDeveloperState struct {
+	sidebarTabs               map[hub.WorktreeScope]*workspaceSidebarTabs
+	sidebarTabSerial          uint64
 	importOpen, importFocus   bool
 	importPath, importProblem string
 	importInput               ui.Handle
 	repositories              []hub.DeveloperRepository
+	repositoriesLoading       bool
+	repositoriesEpoch         uint64
 	expanded                  map[string]bool
 	worktrees                 map[string][]hub.DeveloperWorktree
 	navLoading                bool
 	navProblem                string
+	navRepository             string
+	navAttempted              map[string]bool
+	navProblems               map[string]string
+	pendingWorktrees          map[string][]hub.DeveloperWorktree
 	navEpoch                  uint64
 	scope                     hub.WorktreeScope
 	tabs                      hub.ConversationTabSet
@@ -85,6 +94,7 @@ func (p *NativePage) leaveWorkspaceDeveloper() {
 }
 
 func (p *NativePage) stashWorkspaceHomeTransient() {
+	p.snapshotCurrentSidebarTabs()
 	if p.selected != "" || p.workspaceDeveloperEmpty() {
 		return
 	}
@@ -163,16 +173,16 @@ func (p *NativePage) refreshWorkspaceDeveloperRepositories() {
 		return
 	}
 	s := &p.workspaces
-	s.navEpoch++
-	epoch := s.navEpoch
-	s.navLoading, s.navProblem = true, ""
+	s.repositoriesEpoch++
+	epoch := s.repositoriesEpoch
+	s.repositoriesLoading, s.navProblem = true, ""
 	go func() {
 		values, err := p.Service.DeveloperWorkspaces.Repositories(p.ctx)
 		p.dispatch(func() {
-			if s.navEpoch != epoch {
+			if s.repositoriesEpoch != epoch {
 				return
 			}
-			s.navLoading = false
+			s.repositoriesLoading = false
 			if err != nil {
 				s.navProblem = err.Error()
 				return
@@ -228,29 +238,78 @@ func (p *NativePage) confirmWorkspaceDeveloperImport() {
 	}()
 }
 
+// Only explicit import owns opening a repository; read receipts never change disclosure.
 func (p *NativePage) acceptWorkspaceDeveloperTrees(id string, trees []hub.DeveloperWorktree) {
-	s := &p.workspaces
-	if s.expanded == nil {
-		s.expanded = make(map[string]bool)
+	p.storeWorkspaceDeveloperTrees(id, trees)
+	if p.workspaces.expanded == nil {
+		p.workspaces.expanded = make(map[string]bool)
 	}
+	p.workspaces.expanded[id] = true
+}
+
+func (p *NativePage) storeWorkspaceDeveloperTrees(id string, trees []hub.DeveloperWorktree) {
+	s := &p.workspaces
 	if s.worktrees == nil {
 		s.worktrees = make(map[string][]hub.DeveloperWorktree)
 	}
-	s.expanded[id], s.worktrees[id] = true, trees
+	s.worktrees[id] = slices.Clone(trees)
+	delete(s.pendingWorktrees, id)
+}
+
+func workspaceDeveloperAddedTrees(current, fresh []hub.DeveloperWorktree) int {
+	if len(fresh) == 0 {
+		return 0
+	}
+	known := make(map[string]bool, len(current))
+	for _, tree := range current {
+		known[tree.Path] = true
+	}
+	added := 0
+	for _, tree := range fresh {
+		if !known[tree.Path] {
+			added++
+		}
+	}
+	return added
 }
 
 func (p *NativePage) toggleWorkspaceDeveloperRepository(id string) {
 	s := &p.workspaces
+	if p.busy || p.Service.DeveloperWorkspaces == nil {
+		return
+	}
+	if s.expanded == nil {
+		s.expanded = make(map[string]bool)
+	}
+	// Membership distinguishes an empty, loaded snapshot from an unread repository.
+	_, loaded := s.worktrees[id]
+	if loaded || s.navAttempted[id] {
+		s.expanded[id] = !s.expanded[id]
+		return
+	}
+	if s.navLoading {
+		return
+	}
+	s.expanded[id] = true
+	p.refreshWorkspaceDeveloperWorktrees(id)
+}
+
+func (p *NativePage) refreshWorkspaceDeveloperWorktrees(id string) {
+	s := &p.workspaces
 	if p.busy || s.navLoading || p.Service.DeveloperWorkspaces == nil {
 		return
 	}
-	if s.expanded[id] {
-		s.expanded[id] = false
-		return
+	if s.navAttempted == nil {
+		s.navAttempted = make(map[string]bool)
 	}
+	if s.navProblems == nil {
+		s.navProblems = make(map[string]string)
+	}
+	s.navAttempted[id] = true
+	delete(s.navProblems, id)
 	s.navEpoch++
 	epoch := s.navEpoch
-	s.navLoading, s.navProblem = true, ""
+	s.navLoading, s.navRepository = true, id
 	go func() {
 		trees, err := p.Service.DeveloperWorkspaces.Worktrees(p.ctx, id)
 		p.dispatch(func() {
@@ -259,12 +318,30 @@ func (p *NativePage) toggleWorkspaceDeveloperRepository(id string) {
 			}
 			s.navLoading = false
 			if err != nil {
-				s.navProblem = err.Error()
+				s.navProblems[id] = err.Error()
 				return
 			}
-			p.acceptWorkspaceDeveloperTrees(id, trees)
+			cached, loaded := s.worktrees[id]
+			if loaded && workspaceDeveloperAddedTrees(cached, trees) > 0 {
+				if s.pendingWorktrees == nil {
+					s.pendingWorktrees = make(map[string][]hub.DeveloperWorktree)
+				}
+				s.pendingWorktrees[id] = slices.Clone(trees)
+				return
+			}
+			p.storeWorkspaceDeveloperTrees(id, trees)
 		})
 	}()
+}
+
+// The displayed immutable batch is captured by each UI action, so an old button
+// cannot silently accept a newer snapshot the user has not seen.
+func (p *NativePage) acceptWorkspaceDeveloperPending(id string, displayed []hub.DeveloperWorktree) {
+	s := &p.workspaces
+	if p.busy || s.navLoading || len(displayed) == 0 || !slices.Equal(s.pendingWorktrees[id], displayed) {
+		return
+	}
+	p.storeWorkspaceDeveloperTrees(id, displayed)
 }
 
 func (p *NativePage) openWorkspaceDeveloper(scope hub.WorktreeScope, tabID string, reopen bool) {
@@ -339,12 +416,14 @@ func (p *NativePage) showWorkspaceDeveloper(tabs hub.ConversationTabSet) {
 	}
 	if p.workspaces.scope == tabs.Scope && p.workspaces.tabID == tabs.ActiveTabID && p.selected == selected {
 		p.workspaces.tabs, p.workspaces.historyOpen = tabs, false
+		p.snapshotCurrentSidebarTabs()
 		return
 	}
 	p.selectSessionNavigation(selected, func() {
 		p.workspaces.scope, p.workspaces.tabs, p.workspaces.tabID = tabs.Scope, tabs, tabs.ActiveTabID
 		p.workspaces.historyOpen = false
 		p.workspace = tabs.Scope.Path
+		p.snapshotCurrentSidebarTabs()
 	})
 	if selected == "" {
 		p.chat.Busy = false
@@ -501,8 +580,8 @@ func (p *NativePage) workspaceDeveloperRows() []workspaceNavigationRow {
 		return nil
 	}
 	s := &p.workspaces
-	rows := []workspaceNavigationRow{{kind: "heading", key: "repositories-heading", label: "开发项目"}, {kind: "repository-import", key: "repository-import", label: "导入 Git 仓库"}}
-	if s.navLoading {
+	var rows []workspaceNavigationRow
+	if s.repositoriesLoading && len(s.repositories) == 0 {
 		rows = append(rows, workspaceNavigationRow{kind: "status", key: "repositories-loading", label: "正在读取仓库…"})
 	}
 	if s.navProblem != "" {
@@ -523,6 +602,7 @@ func (p *NativePage) workspaceDeveloperRows() []workspaceNavigationRow {
 				label = tree.Name
 			}
 			rows = append(rows, workspaceNavigationRow{kind: "worktree", key: "worktree:" + repo.ID + ":" + tree.Path, label: label, worktree: tree})
+			rows = append(rows, p.sidebarTabRows(hub.WorktreeScope{RepositoryID: repo.ID, Path: tree.Path})...)
 		}
 	}
 	return rows

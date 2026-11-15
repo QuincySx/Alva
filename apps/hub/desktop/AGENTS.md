@@ -118,6 +118,8 @@ SmallPen正式设计是视觉依据：先核对Foundation Tokens与组件variant
 | workspace_transcript_desktop.go / workspace_transcript_desktop_test.go | product内容块（含绑定进来的pending请求）→稳定ID行与工具/来源投影（类型来自Block而非引擎名，工具块交workspace_tool_blocks，交互块与用量行交workspace_interactions，压缩状态块交workspace_context_meter）、截断块明示只显示开头、可见行驱动的自动分页；共享有界列表独立top16、左对齐最大960与输入边界一致，正文默认14/1.6/段8/轮16且消费已保存阅读设置；用户气泡hug/560约束、对称8/12内距，普通消息无头像槽和重复身份行，已存来源在消息更多入口读取；沿同一Markdown注册，回复正文构建时把会话/行ID/是否流式交给图表钩子；工具披露的“在轨迹中查看”切到该工具自身分支的轨迹步骤，拒绝旧会话/分支/行绑定、未知owner不猜当前分支，不用composer目标给历史贴模型 |
 | workspace_chart_blocks_desktop.go / workspace_chart_blocks_desktop_test.go | 仅消息流Markdown的`chart`代码块钩子（轨迹详情/导出仍为原文）：product.ParseChart结果按块文本缓存（≤32条/≈8MiB，LRU；字节估算含键文本、标签、几何与绘制缓冲/路径上限），每块的「查看数据/查看图表」与选中状态按会话+行ID+块序号保存（≤256），滚出再回来保持；ui/chart绘制bar(Rect+NewBand，可堆叠)/line(MinMax按像素列降采样)/area(同样按像素列取首/最低/最高/末点但保留下标，上下沿对齐，复用路径与缓冲不逐帧分配；堆叠时null在自身带上断开)，长度为1的连续段画圆点，pie(Pie/Sector+值图例，超7项折叠「其他」，第8项起选中时在图例下读出)/scatter(Point)，多series图例，chart.Select悬停/键盘读数（饼图按同样规则：指针移动才改选、方向键在悬停时仍有效、离开清空），经验证的8色分类色板随主题明暗切换；图区固定220px。流式中未闭合或解析失败显示「正在生成图表…」；回复结束后，仍无效则原文代码块+「图表数据无效：原因」，块到消息完整正文末尾仍未闭合（停止/失败/60KiB截断）则原文+「代码块未闭合」——以完整row.Text判断，完成后约250ms的逐字显现期间不闪错；测试覆盖五类型绘制与明暗截图、占位/回退/未闭合、显现期不闪错、孤点、堆叠缺口、饼图折叠读数与悬停键盘、切换、滚动保持、暗色像素、缓存估算与上限，ALVA_UI_BENCH=1时5个2000点折线、5个双series面积图同屏滚动p95≤8ms门 |
 | workspace_process_desktop.go / workspace_process_desktop_test.go | 显式公共commentary与工具连续段的四层披露，最终/未知/部分回复及交互保留在外；真实attempt终态、CallID分页锚点、每页32与状态键总预算256，私有推理不当公共说明；查看不执行或Stop |
+| workspace_repository_navigation_desktop_test.go | 计数／阻塞式假Git源和真实SQLite／Kit行：已读展开零I/O、首读／刷新不强开、错误保快照、+N明确采纳与旧批次隔离；不调用账户或用户Git |
+| workspace_navigation_tabs_desktop.go / workspace_navigation_tabs_desktop_test.go | 单一项目分组、8px层级与独立Worktree行尾会话披露；默认两层、当前Header顺序、非当前冷读，最多16个范围索引并取消/隔离迟到回执，关闭披露不归档/Stop |
 | workspace_transcript_scroll_desktop_test.go | 真实SQLite历史下滚到顶部自动加载且首个可见行不变、往上翻时新内容不拉回底部、裁剪窗口滚到底部重新加载最新、无“更早的消息”菜单；ALVA_UI_BENCH=1时2万行无窗口滚动帧CPU p95≤8ms门 |
 | team_desktop.go | 原生collaboration、真实Worker会话focus；捕获该Worker文件/Skill与手动正文入原branch的typed FIFO，提交才消费匹配回执；队列编辑/取消/分页、显式resume/stop和持久生命周期 |
 | team_desktop_test.go | MyGo建Team/Worker零执行、typed文件/Skill入队重开/防重/显式FIFO与同Turn等待继续、原件/派生损坏在HTTP前失败且保留新稿；跨pane审批及真实Stop等待owner清理并保留后续队列 |
@@ -133,3 +135,7 @@ SmallPen正式设计是视觉依据：先核对Foundation Tokens与组件variant
 | workspace_thread_desktop.go / workspace_thread_desktop_test.go | 运行中Enter排队、⌘Enter插话（引擎不支持则服务降为排队并在输入区内联提示）、输入区上方的排队条（状态徽标、修改、取消、暂停后「发送队首」）；用户消息悬停的「编辑并重新发送」「从这里分叉」与「‹2/3›」切换器（只空闲可切）、最后一条回复的「重新生成」、分叉来源条与跳回来源位置；禁用时给出原因；全部经 TurnService/ConversationService，控件用Alva Kit，无新增kit_adoption条目 |
 
 部分长Turn在窗口首部折成过程行时，使用明确「加载更早记录」每次经同一有界Older服务读取；不得以可见行数少为由自动排空旧历史。工具scope清理独立于过程是否展开。
+
+仓库展开／收起只切换本窗已读快照，不再次读Git；首次展开或右键「刷新 Worktree」才读取，失败仅明确刷新重试。读回执不拥有展开状态，迟到完成不能重新展开。刷新新增路径先在行尾以既有Ghost Button显示+N，明确选择才显示最新批次；旧批次按钮不采纳后来结果，不改会话／Tab／草稿或执行权限。快照是本窗视图缓存，窗口重开首次重读，不新增持久import状态或定时扫描。
+
+仓库后台读取不在已有树之前插入loading行，也不对全部缓存仓库行切换disabled外观；读取中的仓库在同一行尾显示有界loader，节点位置保持。workspace_navigation_motion_desktop_test.go使用真实动画／静止指针验证刷新几何与展开稳定性。

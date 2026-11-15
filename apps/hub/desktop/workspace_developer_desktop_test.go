@@ -390,7 +390,10 @@ func TestWorkspaceDeveloperExplicitImportDialog(t *testing.T) {
 	scope := installWorkspaceDeveloperFixture(t, service)
 	p := NewNativePage(service)
 	tester := ui.NewTester(workspaceStaticView(p), 1240, 850)
-	if err := tester.Click("导入 Git 仓库"); err != nil {
+	if err := tester.Click("Add project"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tester.ChooseMenuItem("Git 仓库…"); err != nil {
 		t.Fatal(err)
 	}
 	tester.Frame()

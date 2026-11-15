@@ -9,7 +9,6 @@ import (
 	"context"
 
 	"github.com/QuincySx/Alva/apps/hub"
-	"github.com/QuincySx/Alva/apps/ui/kit"
 	"github.com/QuincySx/Alva/apps/ui/kit/theme"
 	"github.com/egoist/mygo/ui"
 )
@@ -233,10 +232,12 @@ type workspaceNavigationRow struct {
 	session                hub.Session
 	repository             hub.DeveloperRepository
 	worktree               hub.DeveloperWorktree
+	tabScope               hub.WorktreeScope
+	tab                    hub.ConversationTab
 }
 
 func (p *NativePage) workspaceNavigationRows() []workspaceNavigationRow {
-	rows := p.workspaceDeveloperRows()
+	var rows []workspaceNavigationRow
 	pinnedIDs := make(map[string]bool, len(p.sessionOps.pinned))
 	if len(p.sessionOps.pinned) > 0 {
 		rows = append(rows, workspaceNavigationRow{kind: "heading", key: "pinned-heading", label: "置顶"})
@@ -246,6 +247,7 @@ func (p *NativePage) workspaceNavigationRows() []workspaceNavigationRow {
 		}
 	}
 	rows = append(rows, workspaceNavigationRow{kind: "heading", key: "projects-heading", label: "项目"})
+	rows = append(rows, p.workspaceDeveloperRows()...)
 	v := &p.navigation
 	if v.loading {
 		rows = append(rows, workspaceNavigationRow{kind: "status", key: "projects-loading", label: "正在加载项目…"})
@@ -253,7 +255,7 @@ func (p *NativePage) workspaceNavigationRows() []workspaceNavigationRow {
 		rows = append(rows, workspaceNavigationRow{kind: "project-error", key: "projects-error", label: "项目加载失败"})
 	} else if !v.loaded {
 		rows = append(rows, workspaceNavigationRow{kind: "project-load", key: "projects-load", label: "载入项目"})
-	} else if len(v.page.Items) == 0 {
+	} else if len(v.page.Items) == 0 && (v.query != "" || len(p.workspaces.repositories) == 0) {
 		label := "还没有已保存的项目"
 		if v.query != "" {
 			label = "没有匹配的项目"
@@ -322,7 +324,7 @@ func (p *NativePage) buildWorkspaceNavigation(c *ui.Context) {
 		leadingInset := float32(0)
 		if nested {
 			// Reserve the folder disclosure slot inside each child's hit area.
-			leadingInset = 2*theme.IconSmall + theme.Space2 - workspaceIconSize
+			leadingInset = theme.Space2
 		}
 		buildRow := func() {
 			switch r.kind {
@@ -331,13 +333,20 @@ func (p *NativePage) buildWorkspaceNavigation(c *ui.Context) {
 			case "repository-error":
 				p.workspaceNavigationAction(c, r.key, r.label, "refresh-cw", false).Disabled(p.busy || p.workspaces.navLoading).OnClick(p.refreshWorkspaceDeveloperRepositories)
 			case "repository":
-				kit.TreeRow(c, r.label, kit.TreeRowProps{Key: r.key, Kind: kit.TreeFolder, Expanded: p.workspaces.expanded[r.repository.ID], Unavailable: p.busy || p.workspaces.navLoading,
-					OnClick: func() { p.toggleWorkspaceDeveloperRepository(r.repository.ID) }}).Tooltip(r.repository.Path)
+				p.buildSidebarProject(c, r, true)
 			case "worktree":
-				scope := hub.WorktreeScope{RepositoryID: r.worktree.RepositoryID, Path: r.worktree.Path}
-				p.workspaceNavigationAction(c, r.key, r.label, "git-branch", p.workspaces.scope == scope).PaddingStart(theme.Space2 + leadingInset).
-					Tooltip(r.worktree.Path).Disabled(p.busy || p.workspaces.loading).OnClick(func() { p.openWorkspaceDeveloper(scope, "", false) })
+				p.buildSidebarWorktree(c, r)
+			case "worktree-tab":
+				p.workspaceNavigationAction(c, r.key, r.label, "message-square", p.workspaces.scope == r.tabScope && p.workspaces.tabID == r.tab.ID).PaddingStart(24).
+					Tooltip(r.tab.Title).Disabled(p.busy || p.workspaces.loading).OnClick(func() { p.openWorkspaceDeveloper(r.tabScope, r.tab.ID, false) })
+			case "worktree-tab-status":
+				ui.Text(c, r.label).FontSize(workspaceFontCaption).TextColor(c.Theme().TextMuted).Padding(4, 24)
+
 			case "heading":
+				if r.key == "projects-heading" {
+					p.buildSidebarProjectsHeading(c)
+					break
+				}
 				if !p.layout.sidebarCollapsed {
 					ui.Text(c, r.label).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(c.Theme().TextMuted).Padding(0, 12).Margin(4, 0, 0)
 				}
@@ -366,12 +375,7 @@ func (p *NativePage) buildWorkspaceNavigation(c *ui.Context) {
 			case "project-load":
 				p.workspaceNavigationAction(c, r.key, r.label, "folder", false).OnClick(p.refreshWorkspaceProjects)
 			case "project":
-				child := p.navigation.projects[r.path]
-				kit.TreeRow(c, r.label, kit.TreeRowProps{
-					Key: r.key, Kind: kit.TreeFolder, Expanded: child != nil && child.open,
-					Unavailable: p.navigation.loading || p.navigation.query != p.sessionQuery,
-					OnClick:     func() { p.toggleWorkspaceProject(r.path) },
-				}).Tooltip(r.project.Path)
+				p.buildSidebarProject(c, r, false)
 			case "session", "recent", "pinned":
 				p.buildWorkspaceNavigationSession(c, r.session, r.kind == "recent", r.key, leadingInset)
 			case "files":
@@ -386,12 +390,7 @@ func (p *NativePage) buildWorkspaceNavigation(c *ui.Context) {
 				p.buildWorkspaceRecentPager(c)
 			}
 		}
-		if nested {
-			// Only the tree level belongs outside the hover/selection background.
-			ui.Column(c.Key("child:" + r.key)).FillWidth().MinWidth(0).PaddingStart(theme.Space1).Children(buildRow)
-		} else {
-			buildRow()
-		}
+		buildRow()
 	}).Grow(1).MinHeight(0).Gap(4)
 }
 
