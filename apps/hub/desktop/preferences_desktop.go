@@ -18,6 +18,7 @@ import (
 type preferencesPane struct {
 	base                 hub.Preferences
 	theme, density, size string
+	spacing              string
 	reducedMotion        bool
 	loading, saving      bool
 	readFailed           bool
@@ -26,13 +27,14 @@ type preferencesPane struct {
 }
 
 func (p *preferencesPane) dirty() bool {
-	return p.theme != p.base.Theme || p.density != p.base.Density || p.size != strconv.Itoa(p.base.FontSize) || p.reducedMotion != p.base.ReducedMotion
+	return p.theme != p.base.Theme || p.density != p.base.Density || p.size != strconv.Itoa(p.base.FontSize) || p.spacing != p.base.ReadingSpacing || p.reducedMotion != p.base.ReducedMotion
 }
 func (p *preferencesPane) accept(value hub.Preferences) {
 	p.base = value
 	p.theme = value.Theme
 	p.density = value.Density
 	p.size = strconv.Itoa(value.FontSize)
+	p.spacing = value.ReadingSpacing
 	p.reducedMotion = value.ReducedMotion
 }
 
@@ -42,6 +44,7 @@ func (p *preferencesPane) restoreDefaults() {
 	defaults := hub.DefaultPreferences()
 	p.theme = defaults.Theme
 	p.size = strconv.Itoa(defaults.FontSize)
+	p.spacing = defaults.ReadingSpacing
 	p.reducedMotion = defaults.ReducedMotion
 	p.problem = ""
 }
@@ -86,8 +89,8 @@ func (p *NativePage) savePreferences() {
 		v.problem = "Choose a supported body size."
 		return
 	}
-	theme, density := v.theme, v.density
-	update := hub.PreferenceUpdate{ExpectedRevision: v.base.Revision, Theme: &theme, Density: &density, FontSize: &size}
+	theme, spacing := v.theme, v.spacing
+	update := hub.PreferenceUpdate{ExpectedRevision: v.base.Revision, Theme: &theme, ReadingSpacing: &spacing, FontSize: &size}
 	reducedMotion := v.reducedMotion
 	update.ReducedMotion = &reducedMotion
 	v.saving = true
@@ -140,7 +143,11 @@ func preferenceValueLabel(value string) string {
 		return "舒适"
 	case "compact":
 		return "紧凑"
-	case "14", "16":
+	case "":
+		return "标准"
+	case "relaxed":
+		return "宽松"
+	case "12", "13", "14", "16", "18":
 		return value + " px"
 	default:
 		return value
@@ -215,12 +222,27 @@ func (p *NativePage) buildPreferences(c *ui.Context) {
 					}
 					disabled := v.base.Revision == 0 || v.loading || v.saving
 					preferenceChoice(c, "theme", "颜色主题", "Color theme", &v.theme, options.Themes, disabled, "")
-					preferenceChoice(c, "size", "正文大小", "Body size", &v.size, sizes, disabled, "")
+					preferenceChoice(c, "size", "聊天字号", "Body size", &v.size, sizes, disabled, "")
+					preferenceChoice(c, "reading", "阅读间距", "Reading spacing", &v.spacing, options.ReadingSpacings, disabled, "")
 					ui.Row(c).FillWidth().AlignItems(ui.Center).Padding(8, 0).Gap(8).Children(func() {
 						ui.Text(c, "减弱动效").FontSize(workspaceFontBody).LineHeight(1.5).Grow(1).MinWidth(0)
 						workspaceControlSwitch(c, "preference-reduced-motion", &v.reducedMotion, disabled).Label("Reduce application motion").Tooltip("系统要求减弱动效时始终遵循系统。")
 					})
 				})
+			})
+			preview := hub.Preferences{ReadingSpacing: v.spacing}
+			lineHeight, paragraph, _ := preview.ReadingMetrics()
+			size, parseErr := strconv.Atoi(v.size)
+			if parseErr != nil {
+				size = hub.DefaultPreferences().FontSize
+			}
+			scale := c.Preferences().TextScale
+			if scale <= 0 {
+				scale = 1
+			}
+			ui.Column(c).Label("Reading preview").FillWidth().Padding(12).Gap(paragraph).Radius(8).Background(workspacePalette(c).subtle).Children(func() {
+				ui.Text(c, "让阅读保持清晰，让思考自然发生。").FontSize(float32(size) * scale).LineHeight(lineHeight)
+				ui.Text(c, "下一步，从一个问题开始。").FontSize(float32(size) * scale).LineHeight(lineHeight)
 			})
 			ui.Column(c).FillWidth().Gap(8).Children(func() {
 				if v.loading {
@@ -255,10 +277,7 @@ func (p *NativePage) observePreferences() {
 }
 
 func (p *NativePage) applyPreferences(c *ui.Context) {
-	value := hub.DefaultPreferences()
-	if p.Service.Preferences != nil {
-		value = p.Service.Preferences.Snapshot()
-	}
+	value := p.readingPreferences()
 	dark := c.Theme().Dark
 	if value.Theme != "system" {
 		dark = value.Theme == "dark"
@@ -318,4 +337,18 @@ func (p *NativePage) applyPreferences(c *ui.Context) {
 		t.TextMuted = t.TextMuted.Mix(t.Text, .4)
 	}
 	c.SetTheme(t)
+}
+
+// readingPreferences reads the shared committed snapshot, never a settings
+// pane draft or SQL. Every ordinary chat consumes the same reading policy.
+func (p *NativePage) readingLineHeight() float32 {
+	lineHeight, _, _ := p.readingPreferences().ReadingMetrics()
+	return lineHeight
+}
+
+func (p *NativePage) readingPreferences() hub.Preferences {
+	if p.Service.Preferences != nil {
+		return p.Service.Preferences.Snapshot()
+	}
+	return hub.DefaultPreferences()
 }

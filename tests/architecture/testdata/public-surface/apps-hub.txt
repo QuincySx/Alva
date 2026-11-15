@@ -183,6 +183,8 @@ func (p PermissionPolicy) Validate() error
 
 func (p Preferences) Apply(update PreferenceUpdate) (Preferences, error)
 
+func (p Preferences) ReadingMetrics() (lineHeight, paragraphGap, turnGap float32)
+
 func (p Preferences) Validate() error
 
 func (r *Runtime) ActiveExecution(sessionID string) (executionID string, active bool)
@@ -1463,9 +1465,10 @@ type PermissionBinding struct {
 type PermissionPolicy string
 
 type PreferenceOptions struct {
-	Themes    []string
-	Densities []string
-	FontSizes []int
+	Themes          []string
+	Densities       []string
+	FontSizes       []int
+	ReadingSpacings []string
 }
 
 type PreferenceUpdate struct {
@@ -1473,6 +1476,7 @@ type PreferenceUpdate struct {
 	Theme            *string `json:"theme,omitempty"`
 	Density          *string `json:"density,omitempty"`
 	FontSize         *int    `json:"font_size,omitempty"`
+	ReadingSpacing   *string `json:"reading_spacing,omitempty"`
 	ReducedMotion    *bool   `json:"reduced_motion,omitempty"`
 	SidebarWidth     *int    `json:"sidebar_width,omitempty"`
 	SidebarCollapsed *bool   `json:"sidebar_collapsed,omitempty"`
@@ -1483,6 +1487,7 @@ type Preferences struct {
 	Theme            string `json:"theme"`
 	Density          string `json:"density"`
 	FontSize         int    `json:"font_size"`
+	ReadingSpacing   string `json:"reading_spacing,omitempty"`
 	ReducedMotion    bool   `json:"reduced_motion"`
 	SidebarWidth     int    `json:"sidebar_width"`
 	SidebarCollapsed bool   `json:"sidebar_collapsed"`

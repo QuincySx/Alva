@@ -8,7 +8,7 @@
 
 应用设置拥有独立导航壳和同一返回来源；分类切换不覆盖来源，返回保留会话/Inspector定位及草稿，媒体离开仍真实join并释放正文，返回只恢复冷索引位置。Stop按本窗session和不可变执行owner身份记录未完成请求，跨会话导航不丢失，实际终态才清理；提交回执仅清理匹配的捕获草稿，不覆盖后续输入。
 
-General是会话外的应用偏好页；原生Select只编辑本窗草稿，明确Save/Reload复用共享PreferencesService与有版本的原子保存。Build/观察仅读已提交内存快照，theme/body size在所有窗口生效；Density正式两档布局未区分、语言暂固定，两者按确认隐藏入口并保留已有值。外部修改、冲突与存储失败保留草稿，实际保存返回前阻止关闭其窗口。Reduced motion复用同一CAS偏好；已提交应用开关与系统要求取或，框架动画及共同Loader同时消费，编辑未Save不改变动效。
+General是会话外的应用偏好页；聊天字号12/13/14/16/18与阅读间距紧凑/标准/宽松分别消费唯一Preferences纯值政策，正文和Markdown/段落/轮次间距跨窗随成功Save更新；本窗预览可以先看草稿，按钮与图标几何不跟着字号变化。原生Select只编辑本窗草稿，明确Save/Reload复用共享PreferencesService与有版本的原子保存。Build/观察仅读已提交内存快照，theme/body size在所有窗口生效；Density正式两档布局未区分、语言暂固定，两者按确认隐藏入口并保留已有值。外部修改、冲突与存储失败保留草稿，实际保存返回前阻止关闭其窗口。Reduced motion复用同一CAS偏好；已提交应用开关与系统要求取或，框架动画及共同Loader同时消费，编辑未Save不改变动效。
 
 Developer options是会话外页面，Integration tests与Model evaluation使用不同用例/报告，冷预览后显式运行。保存的Connections实时成为精确revision目标；编辑/禁用跨窗撤销旧选择/预览，已冻结job仍可观察/停止。所有窗口观察同一Developer owner；不借用聊天历史/工具，关闭非最后观察窗不Stop，最后窗有开发者请求时须明确Stop并等待实际收尾。
 

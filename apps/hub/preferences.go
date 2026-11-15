@@ -1,5 +1,5 @@
 // INPUT: context and pure application appearance values and optimistic revisions.
-// OUTPUT: Preferences, PreferenceUpdate and a small application-scoped persistence port.
+// OUTPUT: Preferences, sparse PreferenceUpdate, shared font/reading metrics and an application-scoped persistence port.
 // POS: [L7 Hub product] One preference policy independent of UI, SQLite and session execution.
 package hub
 
@@ -28,6 +28,7 @@ type Preferences struct {
 	Theme            string `json:"theme"`
 	Density          string `json:"density"`
 	FontSize         int    `json:"font_size"`
+	ReadingSpacing   string `json:"reading_spacing,omitempty"`
 	ReducedMotion    bool   `json:"reduced_motion"`
 	SidebarWidth     int    `json:"sidebar_width"`
 	SidebarCollapsed bool   `json:"sidebar_collapsed"`
@@ -40,20 +41,22 @@ type PreferenceUpdate struct {
 	Theme            *string `json:"theme,omitempty"`
 	Density          *string `json:"density,omitempty"`
 	FontSize         *int    `json:"font_size,omitempty"`
+	ReadingSpacing   *string `json:"reading_spacing,omitempty"`
 	ReducedMotion    *bool   `json:"reduced_motion,omitempty"`
 	SidebarWidth     *int    `json:"sidebar_width,omitempty"`
 	SidebarCollapsed *bool   `json:"sidebar_collapsed,omitempty"`
 }
 
 type PreferenceOptions struct {
-	Themes    []string
-	Densities []string
-	FontSizes []int
+	Themes          []string
+	Densities       []string
+	FontSizes       []int
+	ReadingSpacings []string
 }
 
 // PreferenceChoices returns fresh option slices for all consumers.
 func PreferenceChoices() PreferenceOptions {
-	return PreferenceOptions{Themes: []string{"system", "light", "dark"}, Densities: []string{"comfortable", "compact"}, FontSizes: []int{14, 16}}
+	return PreferenceOptions{Themes: []string{"system", "light", "dark"}, Densities: []string{"comfortable", "compact"}, FontSizes: []int{12, 13, 14, 16, 18}, ReadingSpacings: []string{"compact", "", "relaxed"}}
 }
 
 // DefaultPreferences is used only when initializing a new preference singleton.
@@ -73,7 +76,10 @@ func (p Preferences) Validate() error {
 		return fmt.Errorf("%w: density", ErrInvalidPreferences)
 	}
 	if !slices.Contains(options.FontSizes, p.FontSize) {
-		return fmt.Errorf("%w: body size must be 14 or 16", ErrInvalidPreferences)
+		return fmt.Errorf("%w: unsupported chat font size", ErrInvalidPreferences)
+	}
+	if !slices.Contains(options.ReadingSpacings, p.ReadingSpacing) {
+		return fmt.Errorf("%w: reading spacing", ErrInvalidPreferences)
 	}
 	if p.SidebarWidth != 0 && (p.SidebarWidth < MinSidebarWidth || p.SidebarWidth > MaxSidebarWidth) {
 		return fmt.Errorf("%w: sidebar width", ErrInvalidPreferences)
@@ -87,7 +93,7 @@ func (p Preferences) Apply(update PreferenceUpdate) (Preferences, error) {
 	if err := p.Validate(); err != nil {
 		return Preferences{}, err
 	}
-	if update.ExpectedRevision == 0 || update.Theme == nil && update.Density == nil && update.FontSize == nil && update.ReducedMotion == nil && update.SidebarWidth == nil && update.SidebarCollapsed == nil {
+	if update.ExpectedRevision == 0 || update.Theme == nil && update.Density == nil && update.FontSize == nil && update.ReadingSpacing == nil && update.ReducedMotion == nil && update.SidebarWidth == nil && update.SidebarCollapsed == nil {
 		return Preferences{}, fmt.Errorf("%w: expected revision and at least one change required", ErrInvalidPreferences)
 	}
 	if update.ExpectedRevision != p.Revision {
@@ -104,6 +110,9 @@ func (p Preferences) Apply(update PreferenceUpdate) (Preferences, error) {
 	}
 	if update.FontSize != nil {
 		p.FontSize = *update.FontSize
+	}
+	if update.ReadingSpacing != nil {
+		p.ReadingSpacing = *update.ReadingSpacing
 	}
 	if update.ReducedMotion != nil {
 		p.ReducedMotion = *update.ReducedMotion
@@ -126,4 +135,19 @@ func (p Preferences) Apply(update PreferenceUpdate) (Preferences, error) {
 type PreferencesStore interface {
 	Preferences(context.Context) (Preferences, error)
 	UpdatePreferences(context.Context, PreferenceUpdate) (Preferences, error)
+}
+
+// ReadingMetrics returns the chat's line-height multiplier and paragraph/turn
+// gaps in logical pixels. Empty is the canonical standard spacing; optional
+// absent JSON therefore keeps existing preferences valid without data rewrites.
+// Control/icon geometry and navigation density are independent.
+func (p Preferences) ReadingMetrics() (lineHeight, paragraphGap, turnGap float32) {
+	switch p.ReadingSpacing {
+	case "compact":
+		return 1.45, 6, 12
+	case "relaxed":
+		return 1.8, 12, 24
+	default:
+		return 1.6, 8, 16
+	}
 }

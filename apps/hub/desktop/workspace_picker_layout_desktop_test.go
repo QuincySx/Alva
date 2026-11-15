@@ -159,8 +159,8 @@ func TestPreferencesFlatFoundationLayout(t *testing.T) {
 			// B3: root/nav gap8, header36 above the paper at y52, then the
 			// existing body24, 36px title and 16px section spacing.
 			if main != (ui.Rect{X: 224, Y: 52, W: float32(width - 232), H: 790}) || !backOK || back.X != 232 || back.Y != 10 || back.H != 32 ||
-				title.X != 248 || title.Y != 76 || appearance.X != 248 || appearance.Y != 122 || appearance.W != wantWidth || appearance.H != 169 ||
-				save.Y != 307 || save.X+save.W != title.X+title.W || motion.X != save.X+30 || motion.Y != 259 || motion.W != 38 || motion.H != 24 {
+				title.X != 248 || title.Y != 76 || appearance.X != 248 || appearance.Y != 122 || appearance.W != wantWidth || appearance.H != 217 ||
+				save.Y != 447.8 || save.X+save.W != title.X+title.W || motion.X != save.X+30 || motion.Y != 307 || motion.W != 38 || motion.H != 24 {
 				t.Fatal("General no longer follows flat bounded saved rows", title, appearance, save, motion)
 			}
 		})

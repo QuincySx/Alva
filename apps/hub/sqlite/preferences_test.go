@@ -514,3 +514,41 @@ func preferencesVersionOneClaim(t *testing.T, store *Store, session hub.Session,
 	}
 	return hub.Claim{Session: session, Branch: branch, Turn: turn, Attempt: attempt}
 }
+
+func TestChatReadingPreferencesSurviveReopenAndSparseCAS(t *testing.T) {
+	ctx := t.Context()
+	dir := filepath.Join(t.TempDir(), "private")
+	s, err := Open(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	initial, err := s.Preferences(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	spacing, size := "compact", 13
+	saved, err := s.UpdatePreferences(ctx, hub.PreferenceUpdate{ExpectedRevision: initial.Revision, ReadingSpacing: &spacing, FontSize: &size})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.UpdatePreferences(ctx, hub.PreferenceUpdate{ExpectedRevision: initial.Revision, ReadingSpacing: &spacing}); !errors.Is(err, hub.ErrPreferenceConflict) {
+		t.Fatal("stale reading edit accepted", err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s, err = Open(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	reopened, err := s.Preferences(ctx)
+	if err != nil || reopened != saved {
+		t.Fatal(reopened, saved, err)
+	}
+	width := 300
+	next, err := s.UpdatePreferences(ctx, hub.PreferenceUpdate{ExpectedRevision: saved.Revision, SidebarWidth: &width})
+	if err != nil || next.FontSize != size || next.ReadingSpacing != spacing {
+		t.Fatal(next, err)
+	}
+}

@@ -62,3 +62,33 @@ func TestPreferenceSidebarUsesSharedBoundedPolicy(t *testing.T) {
 		}
 	}
 }
+
+func TestChatReadingPreferencesSharePolicyAndKeepLayout(t *testing.T) {
+	initial := hub.DefaultPreferences()
+	for _, size := range []int{12, 13, 14, 16, 18} {
+		for _, spacing := range []string{"compact", "", "relaxed"} {
+			next, err := initial.Apply(hub.PreferenceUpdate{ExpectedRevision: initial.Revision, FontSize: &size, ReadingSpacing: &spacing})
+			if err != nil {
+				t.Fatal(size, spacing, err)
+			}
+			line, paragraph, turn := next.ReadingMetrics()
+			if line <= 1 || paragraph <= 0 || turn <= paragraph || next.Density != initial.Density {
+				t.Fatal(next, line, paragraph, turn)
+			}
+			width := 320
+			layout, err := next.Apply(hub.PreferenceUpdate{ExpectedRevision: next.Revision, SidebarWidth: &width})
+			if err != nil || layout.ReadingSpacing != spacing || layout.FontSize != size {
+				t.Fatal(layout, err)
+			}
+		}
+	}
+	bad := "unbounded"
+	if _, err := initial.Apply(hub.PreferenceUpdate{ExpectedRevision: initial.Revision, ReadingSpacing: &bad}); !errors.Is(err, hub.ErrInvalidPreferences) {
+		t.Fatal(err)
+	}
+	choices := hub.PreferenceChoices()
+	choices.ReadingSpacings[0] = bad
+	if err := initial.Validate(); err != nil {
+		t.Fatal("consumer changed policy", err)
+	}
+}
