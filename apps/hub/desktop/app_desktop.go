@@ -21,7 +21,6 @@ import (
 	"github.com/QuincySx/Alva/apps/ui/modules"
 	"github.com/QuincySx/Alva/extension/interaction"
 	"github.com/QuincySx/Alva/integration/engine"
-	"github.com/QuincySx/Alva/integration/protocol/skill"
 	agentcontext "github.com/QuincySx/Alva/sdk/agent/context"
 	"github.com/QuincySx/Alva/sdk/agent/security"
 	"github.com/egoist/mygo"
@@ -145,7 +144,7 @@ type NativePage struct {
 	settings                       hub.Settings
 	settingsForm                   settingsFormState
 	mcpNotice                      mcpApprovalNotice
-	skillForm                      skillFormState
+	rules                          rulesPageState
 	sessionModelOptions            workspaceSessionModelOptionsState
 	wait                           waitPane
 	paneBusy                       bool
@@ -164,9 +163,6 @@ type NativePage struct {
 	inspectFrames                  []InspectorFrame
 	inspectList                    ui.ListState
 	updates                        chan func()
-	skills                         []skill.Skill
-	skillDraft                     string
-	compatibilityDraft             string
 	team                           hub.TeamDetail
 	teamLead, teamWorker           string
 	workerName, workerDraft        string

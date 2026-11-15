@@ -35,8 +35,6 @@ func (p *NativePage) workspacePaneBuilder() func(*ui.Context) {
 		return p.buildAutomations
 	case "inspector":
 		return p.buildInspector
-	case "skills":
-		return p.buildSkills
 	case "team":
 		return p.buildTeam
 	case "routing":

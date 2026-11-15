@@ -1,0 +1,319 @@
+// INPUT: Real product SQLite fixtures with saved project workspaces, the headless native window and env-gated PNG output
+// OUTPUT: Settings › 规则与 Skills with no project, a project and no task, and a selected task; add/edit/toggle/archive/restore/search flows
+// POS: [L7 Hub UI tests] Proves the page manages a saved project's real .alva/skills without a task and keeps per-task switches separate
+//go:build desktop
+
+package hubdesktop
+
+import (
+	"context"
+	"image/png"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/apps/hub/product"
+	"github.com/egoist/mygo/ui"
+)
+
+// saveRulesScreenshot writes a PNG when ALVA_F1_SCREENSHOT_DIR is set.
+func saveRulesScreenshot(t *testing.T, tester *ui.Tester, name string) {
+	t.Helper()
+	dir := os.Getenv("ALVA_F1_SCREENSHOT_DIR")
+	if dir == "" {
+		return
+	}
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Create(filepath.Join(dir, name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if err := png.Encode(f, tester.Image()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// rulesSettled is true once no project, list, mutation or task read is pending.
+func rulesSettled(p *NativePage) bool {
+	r := &p.rules
+	if p.pane != "settings-rules" || !r.projectsLoaded || r.projectsLoading || r.busy != "" || r.loading || r.stale || r.project != "" && !r.loaded {
+		return false
+	}
+	if p.selected != "" && p.detail.Session.ID == p.selected && (r.project == "" || r.project == p.detail.Session.Workspace) {
+		return r.task.session == p.selected && r.task.read && !r.task.loading && !r.task.busy && !r.task.stale
+	}
+	return true
+}
+
+func openRulesPage(t *testing.T, p *NativePage, tester *ui.Tester) {
+	t.Helper()
+	p.openWorkspaceSettingsCategory("rules")
+	waitWorkspace(t, p, tester, func() bool { return rulesSettled(p) })
+}
+
+func waitRules(t *testing.T, p *NativePage, tester *ui.Tester) {
+	t.Helper()
+	tester.Frame()
+	waitWorkspace(t, p, tester, func() bool { return rulesSettled(p) })
+}
+
+func rulesClick(t *testing.T, tester *ui.Tester, label string) {
+	t.Helper()
+	if err := tester.Click(label); err != nil {
+		t.Fatal(label, err)
+	}
+}
+
+func rulesMenu(t *testing.T, p *NativePage, tester *ui.Tester, trigger, item string) {
+	t.Helper()
+	rulesClick(t, tester, trigger)
+	if err := tester.ChooseMenuItem(item); err != nil {
+		t.Fatal(trigger, item, err)
+	}
+	waitRules(t, p, tester)
+}
+
+func projectSkills(t *testing.T, s *product.HubService, workspace string) product.ProjectSkills {
+	t.Helper()
+	view, err := s.ProjectSkills(context.Background(), workspace)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return view
+}
+
+// savedProject creates one task in a fresh folder; the folder becomes a saved project.
+func savedProject(t *testing.T, s *product.HubService, title string) hub.Session {
+	t.Helper()
+	session, err := s.Create(t.Context(), title, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(5 * time.Millisecond) // distinct last-active times
+	return session
+}
+
+func TestRulesSettingsWithoutProjectsShowsAddProject(t *testing.T) {
+	s, requests := fixture(t)
+	p := NewNativePage(s)
+	tester := ui.NewTester(workspaceStaticView(p), 1240, 850)
+	openRulesPage(t, p, tester)
+	for _, text := range []string{"规则与 Skills", "先添加一个项目", "添加项目", "当前任务", "尚未选择任务"} {
+		if !tester.HasText(text) {
+			t.Fatal("empty rules page is missing", text, tester.Texts())
+		}
+	}
+	if add, ok := tester.Find("Add skill"); !ok || add.W == 0 {
+		t.Fatal("Add skill is not shown")
+	}
+	if p.rules.project != "" || tester.HasText("Skills 保存在这个项目") {
+		t.Fatal("a project was invented without a saved workspace")
+	}
+	saveRulesScreenshot(t, tester, "01-no-project.png")
+	if s.Runtime.HasActive() || len(requests) != 0 {
+		t.Fatal("rules page executed work")
+	}
+}
+
+func TestRulesSettingsManagesProjectSkillsWithoutATask(t *testing.T) {
+	s, requests := fixture(t)
+	older := savedProject(t, s, "older project task")
+	recent := savedProject(t, s, "recent project task")
+	p := NewNativePage(s)
+	tester := ui.NewTester(workspaceStaticView(p), 1240, 1200)
+	openRulesPage(t, p, tester)
+	if p.rules.project != recent.Workspace {
+		t.Fatal("without a task the most recently used project is not chosen", p.rules.project, recent.Workspace)
+	}
+	for _, text := range []string{"项目", filepath.Base(recent.Workspace), "这个项目还没有 Skill", "项目规则", "尚未选择任务", "从下一轮开始使用新内容"} {
+		if !tester.HasText(text) {
+			t.Fatal("project page is missing", text, tester.Texts())
+		}
+	}
+	// Add the first Skill: the managed directory is created in the chosen project only.
+	rulesClick(t, tester, "Add skill")
+	rulesClick(t, tester, "Skill name")
+	tester.Type("release-notes")
+	rulesClick(t, tester, "Skill description")
+	tester.Type("Write release notes")
+	rulesClick(t, tester, "Skill body")
+	tester.Type("Use the changelog.")
+	saveRulesScreenshot(t, tester, "02-add-skill-form.png")
+	rulesClick(t, tester, "Save skill")
+	waitRules(t, p, tester)
+	if p.rules.problem != "" || p.rules.form.open || !tester.HasText("release-notes") || !tester.HasText("已保存「release-notes」") {
+		t.Fatal("saved Skill not listed", p.rules.problem, p.rules.form.errors, tester.Texts())
+	}
+	if view := projectSkills(t, s, recent.Workspace); len(view.Skills) != 1 || view.Skills[0].Meta.Name != "release-notes" {
+		t.Fatal("Skill not stored in the chosen project", view)
+	}
+	if _, err := os.Stat(filepath.Join(older.Workspace, ".alva")); !os.IsNotExist(err) {
+		t.Fatal("another project got a Skill directory")
+	}
+	saveRulesScreenshot(t, tester, "03-project-without-task.png")
+
+	// Turning the switch off archives the Skill; on restores the same version.
+	rulesClick(t, tester, "Enable skill release-notes")
+	waitRules(t, p, tester)
+	view := projectSkills(t, s, recent.Workspace)
+	if len(view.Skills) != 0 || len(view.Archives) != 1 || !tester.HasText("已停用 · 归档") {
+		t.Fatal("switch off did not archive", view, p.rules.problem)
+	}
+	saveRulesScreenshot(t, tester, "04-skill-disabled.png")
+	rulesClick(t, tester, "Enable skill "+view.Archives[0].Receipt)
+	waitRules(t, p, tester)
+	if view = projectSkills(t, s, recent.Workspace); len(view.Skills) != 1 || len(view.Archives) != 0 {
+		t.Fatal("switch on did not restore", view, p.rules.problem)
+	}
+
+	// Edit through the ⋯ menu keeps the old version under 旧版本.
+	rulesMenu(t, p, tester, "Skill actions release-notes", "编辑")
+	if !p.rules.form.open || p.rules.form.body != "Use the changelog." {
+		t.Fatal("edit did not load the Skill", p.rules.form, p.rules.problem)
+	}
+	rulesClick(t, tester, "Skill body")
+	tester.Key(ui.Cmd, ui.KeyA)
+	tester.Type("Use the changelog, newest first.")
+	rulesClick(t, tester, "Save skill")
+	waitRules(t, p, tester)
+	view = projectSkills(t, s, recent.Workspace)
+	if len(view.Skills) != 1 || len(view.Archives) != 1 || !tester.HasText("旧版本（编辑时自动保留）") {
+		t.Fatal("edit did not keep the old version", view, p.rules.problem)
+	}
+	form, err := s.ProjectSkillForm(t.Context(), recent.Workspace, "release-notes")
+	if err != nil || form.Body != "Use the changelog, newest first." {
+		t.Fatal("edit not saved", form, err)
+	}
+	if _, ok := tester.Find("Enable skill " + view.Archives[0].Receipt); !ok {
+		t.Fatal("old version row missing")
+	}
+	saveRulesScreenshot(t, tester, "04b-edited-with-old-version.png")
+
+	// ⋯ › 停用并归档, then search narrows the list by name.
+	rulesMenu(t, p, tester, "Skill actions release-notes", "停用并归档")
+	if view = projectSkills(t, s, recent.Workspace); len(view.Skills) != 0 || len(view.Archives) != 2 {
+		t.Fatal("archive from the menu did not move the Skill aside", view)
+	}
+	rulesClick(t, tester, "Search skills")
+	tester.Type("nothing-like-this")
+	tester.Frame()
+	if !tester.HasText("没有名称或说明包含「nothing-like-this」的 Skill。") {
+		t.Fatal("search did not filter", tester.Texts())
+	}
+
+	// Choosing the other project shows its own (empty) Skills.
+	rulesClick(t, tester, "Rules project")
+	rulesClick(t, tester, filepath.Base(older.Workspace))
+	waitRules(t, p, tester)
+	if p.rules.project != older.Workspace || !p.rules.picked || !tester.HasText("这个项目还没有 Skill") {
+		t.Fatal("project selector did not switch", p.rules.project)
+	}
+	if s.Runtime.HasActive() || len(requests) != 0 {
+		t.Fatal("rules page executed work")
+	}
+}
+
+func TestRulesSettingsCurrentTaskSection(t *testing.T) {
+	s, requests := fixture(t)
+	other := savedProject(t, s, "other project task")
+	task := savedProject(t, s, "current task")
+	if err := s.SaveProjectSkillForm(t.Context(), task.Workspace, "", product.SkillForm{Name: "review", Description: "Review code", Body: "Check tests."}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(task.Workspace, "compat.json"), []byte(`{"version":1,"rules":["agents"]}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(task.Workspace, "AGENTS.md"), []byte("Project rule"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	p := NewNativePage(s)
+	p.selected = task.ID
+	var err error
+	if p.detail, err = s.Store.Detail(t.Context(), task.ID); err != nil {
+		t.Fatal(err)
+	}
+	p.applyDetail()
+	tester := ui.NewTester(workspaceStaticView(p), 1240, 1200)
+	openRulesPage(t, p, tester)
+	if p.rules.project != task.Workspace {
+		t.Fatal("the current task's project is not the default", p.rules.project)
+	}
+	for _, text := range []string{"review", "当前任务", "在这个任务里使用项目技能", "项目规则兼容配置", filepath.Base(task.Workspace) + "（当前任务）"} {
+		if !tester.HasText(text) {
+			t.Fatal("task page is missing", text, tester.Texts())
+		}
+	}
+	// The per-task switch writes only this session's setting.
+	rulesClick(t, tester, "Toggle project skills")
+	waitRules(t, p, tester)
+	settings, err := s.SessionSettings(t.Context(), task.ID)
+	if err != nil || !settings.SkillsEnabled || !p.rules.task.skillsEnabled {
+		t.Fatal("task switch not saved", err, p.rules.task.problem)
+	}
+	if otherSettings, _ := s.SessionSettings(t.Context(), other.ID); otherSettings.SkillsEnabled {
+		t.Fatal("task switch changed another task")
+	}
+	// Project rules: the compatibility config lists the rule files it enables.
+	rulesClick(t, tester, "Compatibility configuration file")
+	tester.Type("compat.json")
+	rulesClick(t, tester, "Apply compatibility next turn")
+	waitRules(t, p, tester)
+	if p.rules.task.problem != "" || p.rules.task.compatibility != "compat.json" || !tester.HasText("AGENTS.md") || !tester.HasText("项目规则 · 显式加载") {
+		t.Fatal("compatibility not applied or its rules not listed", p.rules.task.problem, tester.Texts())
+	}
+	saveRulesScreenshot(t, tester, "05-task-selected.png")
+	// Viewing another project keeps the task's switches with the task's own project.
+	rulesClick(t, tester, "Rules project")
+	rulesClick(t, tester, filepath.Base(other.Workspace))
+	waitRules(t, p, tester)
+	if !tester.HasText("属于另一个项目") || tester.HasText("在这个任务里使用项目技能") {
+		t.Fatal("another project's page showed the task's switches", tester.Texts())
+	}
+	saveRulesScreenshot(t, tester, "06-task-other-project.png")
+	rulesClick(t, tester, "Show the current task's project")
+	waitRules(t, p, tester)
+	if p.rules.project != task.Workspace || !tester.HasText("在这个任务里使用项目技能") {
+		t.Fatal("could not return to the task's project", p.rules.project)
+	}
+	rulesClick(t, tester, "Disable compatibility")
+	waitRules(t, p, tester)
+	if settings, err = s.SessionSettings(t.Context(), task.ID); err != nil || settings.CompatibilityFile != "" {
+		t.Fatal("compatibility not disabled", err)
+	}
+	if s.Runtime.HasActive() || len(requests) != 0 {
+		t.Fatal("rules page executed work")
+	}
+}
+
+func TestRulesSettingsTaskMenuOpensTheTasksProject(t *testing.T) {
+	s, _ := fixture(t)
+	savedProject(t, s, "recent other project")
+	task, err := s.Create(t.Context(), "private task", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := NewNativePage(s)
+	p.selected = task.ID
+	if p.detail, err = s.Store.Detail(t.Context(), task.ID); err != nil {
+		t.Fatal(err)
+	}
+	p.applyDetail()
+	tester := ui.NewTester(workspaceStaticView(p), 1400, 1400)
+	if err := workspaceTestMenu(tester, "项目技能"); err != nil {
+		t.Fatal(err)
+	}
+	waitRules(t, p, tester)
+	// A private task workspace is not in the project list but is still the task's place for Skills.
+	if p.pane != "settings-rules" || p.rules.project != task.Workspace || !tester.HasText("当前任务的私有工作区") || p.rules.problem != "" {
+		t.Fatal("task menu did not open the task's own workspace", p.pane, p.rules.project, p.rules.problem)
+	}
+	if !strings.Contains(strings.Join(tester.Texts(), "\n"), "在这个任务里使用项目技能") {
+		t.Fatal("task section missing")
+	}
+}

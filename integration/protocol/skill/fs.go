@@ -1,5 +1,5 @@
 // INPUT: context, os.Root, io/fs, MIME and Skill protocol values
-// OUTPUT: FS, Root, Open, OpenWithin, OpenAgentSkillsWithin, OpenPinned, Close, List, Load, Resource, Resources, Install, Archive, Restore
+// OUTPUT: FS, Root, Archived, Open, OpenWithin, OpenAgentSkillsWithin, OpenPinned, Close, List, Load, Resource, Resources, Install, Archive, Archives, Restore
 // POS: [integration / external protocol] Explicit bounded skill roots with pinned descriptors and recoverable managed writes
 package skill
 
@@ -389,7 +389,7 @@ func (r *FS) managed() (*os.Root, error) {
 	return nil, errors.New("no managed writable skill root")
 }
 func randomID() (string, error) {
-	var b [12]byte
+	var b [archiveIDLength / 2]byte
 	if _, err := rand.Read(b[:]); err != nil {
 		return "", err
 	}
@@ -500,6 +500,80 @@ func (r *FS) Archive(ctx context.Context, name string) (string, error) {
 	}
 	r.index = nil
 	return archive, nil
+}
+
+// Archived is one version moved aside by Archive; Receipt is what Restore takes.
+type Archived struct {
+	Receipt string
+	Name    string
+}
+
+// archiveIDLength is the hex length of the randomID suffix Archive appends.
+const archiveIDLength = 24
+
+// archivedName returns the Skill name of a receipt Archive made, or false.
+func archivedName(receipt string) (string, bool) {
+	cut := len(receipt) - archiveIDLength - 1
+	if cut < 1 || receipt[cut] != '-' {
+		return "", false
+	}
+	if _, err := hex.DecodeString(receipt[cut+1:]); err != nil || strings.ToLower(receipt[cut+1:]) != receipt[cut+1:] {
+		return "", false
+	}
+	name := receipt[:cut]
+	return name, ValidName(name)
+}
+
+// Archives lists the archived versions in the managed root (or the only root
+// of a read-only project repository), sorted by receipt. It reads directory
+// entries only, never an archived document, and lists only names Archive
+// itself produces; Restore still validates the document it moves back.
+func (r *FS) Archives(ctx context.Context) ([]Archived, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	root, err := r.managed()
+	if err != nil {
+		if len(r.roots) != 1 {
+			return nil, err
+		}
+		root = r.roots[0].root
+	}
+	st, err := root.Lstat(".archive")
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !st.IsDir() || st.Mode()&os.ModeSymlink != 0 {
+		return nil, errors.New("invalid archive directory")
+	}
+	d, err := root.Open(".archive")
+	if err != nil {
+		return nil, err
+	}
+	entries, err := d.ReadDir(1025)
+	d.Close()
+	if err != nil && !errors.Is(err, io.EOF) {
+		return nil, err
+	}
+	if len(entries) > 1024 {
+		return nil, errors.New("skill archive entry limit exceeded")
+	}
+	var out []Archived
+	for _, e := range entries {
+		if !e.IsDir() || e.Type()&os.ModeSymlink != 0 {
+			continue
+		}
+		if name, ok := archivedName(e.Name()); ok {
+			out = append(out, Archived{Receipt: e.Name(), Name: name})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Receipt < out[j].Receipt })
+	return out, nil
 }
 func (r *FS) Restore(ctx context.Context, archive string) error {
 	r.mu.Lock()

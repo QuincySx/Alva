@@ -119,11 +119,25 @@ func TestProgressiveLoadAndArchiveRestore(t *testing.T) {
 	if err != nil || len(list) != 0 {
 		t.Fatalf("archived still listed: %v %v", list, err)
 	}
+	// Only receipts Archive produces are listed; other entries are not restorable identities.
+	archiveDir := filepath.Join(r.roots[0].root.Name(), ".archive")
+	for _, foreign := range []string{"example", "example-not-hex", "Bad-0123456789abcdef01234567"} {
+		if err = os.Mkdir(filepath.Join(archiveDir, foreign), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	archives, err := r.Archives(ctx)
+	if err != nil || len(archives) != 1 || archives[0].Receipt != id || archives[0].Name != "example" {
+		t.Fatalf("archives: %+v %v", archives, err)
+	}
 	if err = r.Restore(ctx, id); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = r.Load(ctx, "example"); err != nil {
 		t.Fatal(err)
+	}
+	if archives, err = r.Archives(ctx); err != nil || len(archives) != 0 {
+		t.Fatalf("restored version still archived: %+v %v", archives, err)
 	}
 }
 func TestSkillPathsSymlinksAndBudgets(t *testing.T) {

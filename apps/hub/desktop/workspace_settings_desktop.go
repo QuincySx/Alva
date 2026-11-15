@@ -29,7 +29,7 @@ func workspaceSettingsPane(name string) bool {
 	switch name {
 	case "preferences", "developer", "connections", "gateway", "settings-scope",
 		"settings-plugins", "settings-rules", "settings-data", "settings-security",
-		"settings", "plugins", "tools", "commands", "media-settings", "browser-settings", "skills":
+		"settings", "plugins", "tools", "commands", "media-settings", "browser-settings":
 		return true
 	}
 	return false
@@ -49,7 +49,7 @@ func (p *NativePage) workspaceSettingsCategory() string {
 		return p.settingsScope.destination
 	case "settings-plugins", "settings", "plugins", "tools", "commands", "media-settings", "browser-settings":
 		return "plugins"
-	case "settings-rules", "skills":
+	case "settings-rules":
 		return "rules"
 	case "settings-data":
 		return "data"
@@ -71,7 +71,12 @@ func (p *NativePage) openWorkspaceSettingsCategory(category string) {
 		p.openDeveloper()
 	case "gateway":
 		p.setPane("gateway")
-	case "plugins", "rules", "data", "security":
+	case "rules":
+		if p.pane != "settings-rules" {
+			p.resetRules()
+		}
+		p.setPane("settings-rules")
+	case "plugins", "data", "security":
 		p.setPane("settings-" + category)
 	}
 }
@@ -130,6 +135,11 @@ func (p *NativePage) buildWorkspaceSettingsCategory(c *ui.Context) {
 	case "security":
 		p.buildSecuritySettings(c)
 		return
+	case "rules":
+		// Skills belong to a saved project; a selected task only adds its
+		// own switches below them.
+		p.buildRulesSettings(c)
+		return
 	}
 	ui.Text(c, workspaceScopeLabel(category)).FontSize(workspaceFontHeading).FontWeight(600).LineHeight(1.5)
 	ready := p.workspaceNavigationDetailReady() && !p.chat.Busy
@@ -146,12 +156,6 @@ func (p *NativePage) buildWorkspaceSettingsCategory(c *ui.Context) {
 	})
 	if !ready {
 		ui.Text(c, "此分类的操作绑定已保存的任务，请先选择任务。").FontSize(workspaceFontBody).LineHeight(1.5).TextColor(c.Theme().TextMuted)
-		return
-	}
-	if category == "rules" {
-		ui.Text(c, "项目 Skills 与显式项目规则，使用当前任务已保存的工作区。").FontSize(workspaceFontBody).LineHeight(1.5).TextColor(c.Theme().TextMuted)
-		workspaceControlIconButton(c, "settings-open-skills", "管理规则与 Skills", "book-open", "secondary", p.paneBusy).
-			Label("Manage project rules and Skills").OnClick(p.openSkills)
 	}
 }
 

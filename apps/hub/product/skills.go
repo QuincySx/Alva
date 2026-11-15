@@ -21,8 +21,15 @@ func (s *HubService) projectSkills(ctx context.Context, id string, write, create
 	if write && hub.BlocksInput(detail.Session.Status) {
 		return nil, errors.New("finish current Turn before editing project skills")
 	}
+	return openManagedSkills(detail.Session.Workspace, write, create)
+}
+
+// openManagedSkills pins <workspace>/.alva/skills. create first makes the
+// managed directories as real directories; it is an explicit product action,
+// never a scan, and rejects symlinked ancestors.
+func openManagedSkills(workspace string, write, create bool) (*skill.FS, error) {
 	if create {
-		root, err := os.OpenRoot(detail.Session.Workspace)
+		root, err := os.OpenRoot(workspace)
 		if err != nil {
 			return nil, err
 		}
@@ -43,7 +50,7 @@ func (s *HubService) projectSkills(ctx context.Context, id string, write, create
 			}
 		}
 	}
-	return skill.OpenWithin(detail.Session.Workspace, ManagedSkillDirectory, write)
+	return skill.OpenWithin(workspace, ManagedSkillDirectory, write)
 }
 func (s *HubService) InitializeSkills(ctx context.Context, id string) error {
 	repository, err := s.projectSkills(ctx, id, true, true)
