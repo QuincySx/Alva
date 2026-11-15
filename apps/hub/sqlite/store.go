@@ -1,5 +1,5 @@
 // INPUT: context, database/sql, encoding/json, hub, storage/sqlite and system/privatefs
-// OUTPUT: Store implementing isolated durable Hub facts, tombstone-safe Attempt claims, superseded-delta deletion, Turn-sequenced history and exclusive recovery
+// OUTPUT: Store implementing isolated durable Hub facts, tombstone-safe Attempt claims, superseded-delta deletion, Turn-sequenced history, idempotent derived/local-engine tables and exclusive recovery
 // POS: [L7 Hub product] Product SQLite authority separate from native SessionRepository execution records
 package sqlite
 
@@ -302,6 +302,11 @@ func Open(ctx context.Context, dir string) (*Store, error) {
 	// version bump: older binaries ignore the table, and every existing schema
 	// step and failure/downgrade path stays byte-for-byte the same.
 	if err = connectionTestsSchema(ctx, initialization); err != nil {
+		initialization.Rollback()
+		s.Close()
+		return nil, err
+	}
+	if err = localEnginesSchema(ctx, initialization); err != nil {
 		initialization.Rollback()
 		s.Close()
 		return nil, err

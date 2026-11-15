@@ -36,6 +36,7 @@ Waiting保留Turn身份、Worker Task及Automation的RunningTurnID；运行资�
 | store_test.go | 可逆路由/安全fallback、native事实归属、commit失败/忽略sink错误不能成功/大handoff/恢复回归 |
 | plan_mode.go / plan_mode_test.go | 事务内只改PlanMode且保留批准与权限档；统一beginAttempt拒绝Plan借外部引擎；测试只覆盖切换路由后启动外部引擎、已授权外部fallback、批准与权限档保留及持久化、已准入/外部分支被拒，Worker、自动化与等待恢复没有对应的计划模式测试 |
 | settings.go | session-scoped默认禁用编辑、独立host确认启用与idle-only耐久snapshot |
+| local_engines.go / local_engines_test.go | hub_local_engines应用级单行（revision CAS），保存用户启用的本机CLI的路径/PATH/配置目录位置/transport与默认策略，不存凭据；开库时幂等CREATE IF NOT EXISTS并插入revision 1空集，不升user_version；revision不一致或校验失败按损坏拒绝 |
 | app_settings.go / app_settings_test.go | v9显式迁移：hub_app_settings单行意图（revision CAS，落盘前清除主机批准位）与hub_workspace_approvals（工作区/类型/项/指纹）；会话覆盖的开始/改回、配置编辑（变更项关闭）与逐项启用 |
 | settings_test.go | 配置导入不自批、归属/active限制和关闭重开耐久回归 |
 | compatibility_test.go | 项目相对配置路径默认off、导入不启用、idle-only与关闭重开保存；provider不读文件 |

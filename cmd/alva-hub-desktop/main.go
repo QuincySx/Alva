@@ -1,4 +1,4 @@
-// INPUT: Explicit flags or installed bundle profile, private data/CLI configuration directories, cancellable credentials and bootstrap stores
+// INPUT: Explicit flags or installed bundle profile, private data/CLI configuration directories, cancellable credentials, bootstrap stores and saved local CLI choices
 // OUTPUT: Separate desktop-tagged Go native Hub executable
 // POS: [L7 Hub product] Product assembly above EngineRuntime; leaves the direct alva-desktop harness entrance independent
 //go:build desktop
@@ -215,7 +215,7 @@ func prepareDesktopProfile(ctx context.Context, launch desktopLaunchProfile, inp
 	if *live {
 		startupKind = provider.Kind(*kind)
 	}
-	application, err := bootstrap.Open(ctx, bootstrap.Config{OpenStores: bootstrap.LocalStores, OpenMemory: bootstrap.LocalMemory, OpenBindings: bootstrap.LocalBindings, DataDirectory: *directory, Demo: !*live && allowDemoFixture, DefaultEngine: *defaultEngine, ProviderKind: startupKind, Provider: config, ImageCapable: *imageCapable, External: external, GitExecutable: *gitExecutable, GitHostAccessApproved: *gitApproved, TurnChanges: *turnChanges})
+	application, err := bootstrap.Open(ctx, bootstrap.Config{OpenStores: bootstrap.LocalStores, OpenMemory: bootstrap.LocalMemory, OpenBindings: bootstrap.LocalBindings, DataDirectory: *directory, Demo: !*live && allowDemoFixture, DefaultEngine: *defaultEngine, ProviderKind: startupKind, Provider: config, ImageCapable: *imageCapable, External: external, GitExecutable: *gitExecutable, GitHostAccessApproved: *gitApproved, TurnChanges: *turnChanges, LocalEngines: true})
 	if err != nil {
 		if application != nil {
 			cleanup, cancel := context.WithTimeout(context.Background(), 10*time.Second)

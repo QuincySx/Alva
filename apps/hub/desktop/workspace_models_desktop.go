@@ -43,6 +43,10 @@ func workspaceTargetLabel(target hub.Target) string {
 	if target.ModelID == "" || hub.IsUnconfiguredTarget(target) {
 		return "选择模型"
 	}
+	if target.ModelID == "engine-default" {
+		// An external CLI runs its own default model; show the engine instead.
+		return hub.LocalEngineName(target.EngineID)
+	}
 	return target.ModelID
 }
 
@@ -85,6 +89,9 @@ func workspaceModelRows(targets []hub.Target, connections []hub.ModelConnection,
 		if !exists {
 			row := workspaceModelRow{key: key, connection: connection, name: target.ModelID, model: target.ModelID,
 				source: target.ProviderID + " · " + target.AccountSource, capabilities: "能力未声明", chosen: -1}
+			if target.ModelID == "engine-default" {
+				row.name, row.source = hub.LocalEngineName(target.EngineID), "本机 CLI"
+			}
 			if entry, ok := metadata[connection]; ok {
 				row.source = entry.Name
 				if model, exists := models[key]; exists {

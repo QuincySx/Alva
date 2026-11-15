@@ -76,6 +76,7 @@ type HubService struct {
 	ComposerDrafts      *ComposerDraftsService
 	Documents           *document.Processor
 	Connections         *ConnectionsService
+	LocalEngines        *LocalEnginesService
 	Goals               *GoalsService
 	Companions          *CompanionService
 	WorkspaceViews      *WorkspaceViewsService

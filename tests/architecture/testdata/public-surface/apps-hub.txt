@@ -101,6 +101,8 @@ const MaxComposerFileBytes int64 = 256 << 20
 
 const MaxConnectionKeys = 8
 
+const MaxLocalEngines = 3
+
 const MaxPinnedSessions = 32
 
 const MaxTurnText = 64 << 10
@@ -141,6 +143,8 @@ func (c Capabilities) ValidateIntent() error
 
 func (c CommandSettings) Validate() error
 
+func (c LocalEngineCandidate) Usable() bool
+
 func (c ModelConnection) Apply(u ConnectionUpdate, secret ConnectionSecrets) (ModelConnection, ConnectionSecrets, error)
 
 func (c ModelConnection) Clone() ModelConnection
@@ -159,6 +163,8 @@ func (d ComposerDraft) Validate() error
 
 func (d MediaDecoder) Validate() error
 
+func (e LocalEngine) Validate() error
+
 func (f BranchFork) Point() engine.ForkPoint
 
 func (f ComposerFile) Validate() error
@@ -172,6 +178,12 @@ func (g Goal) Validate() error
 func (i CapabilityItem) Key() string
 
 func (i DeveloperRepositoryIdentity) Validate() error
+
+func (l LocalEngines) Clone() LocalEngines
+
+func (l LocalEngines) Find(vendor string) (LocalEngine, bool)
+
+func (l LocalEngines) Validate() error
 
 func (m ConnectionModel) DeclaredContextWindow() int
 
@@ -343,6 +355,8 @@ func ConversationTabDraftID(tabID string) string
 
 func DefaultCatalogURL(endpoint string) string
 
+func DefaultLocalEngine(candidate LocalEngineCandidate, enabledAt int64) (LocalEngine, error)
+
 func DefaultPreferences() Preferences
 
 func EncodeHandoff(h *Handoff) (string, error)
@@ -352,6 +366,8 @@ func IsDemoTarget(target Target) bool
 func IsUnconfiguredTarget(target Target) bool
 
 func KeyHint(key string) string
+
+func LocalEngineName(vendor string) string
 
 func LoopbackHost(host string) bool
 
@@ -375,6 +391,8 @@ func RouteKey(target Target) string
 func TitleHasControl(title string) bool
 
 func UnconfiguredTarget() Target
+
+func ValidLocalPath(path string) bool
 
 func ValidPendingText(text string) error
 
@@ -494,6 +512,15 @@ import (
 	"context"
 	"errors"
 	"github.com/QuincySx/Alva/integration/engine"
+)
+
+import (
+	"context"
+	"errors"
+	"math"
+	"path/filepath"
+	"strings"
+	"unicode/utf8"
 )
 
 import (
@@ -1351,6 +1378,41 @@ type LineSegment struct {
 	Closed   bool   `json:"closed,omitempty"`
 }
 
+type LocalEngine struct {
+	Vendor  string `json:"vendor"`
+	Command string `json:"command"`
+
+	Version string `json:"version,omitempty"`
+
+	Path string `json:"path"`
+
+	ConfigDirectory     string `json:"config_directory,omitempty"`
+	Transport           string `json:"transport"`
+	CodexSandbox        string `json:"codex_sandbox,omitempty"`
+	CodexApprovalPolicy string `json:"codex_approval_policy,omitempty"`
+	EnabledAt           int64  `json:"enabled_at"`
+}
+
+type LocalEngineCandidate struct {
+	Vendor          string `json:"vendor"`
+	Name            string `json:"name"`
+	Command         string `json:"command,omitempty"`
+	Version         string `json:"version,omitempty"`
+	Path            string `json:"path,omitempty"`
+	ConfigDirectory string `json:"config_directory,omitempty"`
+	Problem         string `json:"problem,omitempty"`
+}
+
+type LocalEngines struct {
+	Revision uint64        `json:"revision"`
+	Engines  []LocalEngine `json:"engines"`
+}
+
+type LocalEnginesStore interface {
+	LocalEngines(context.Context) (LocalEngines, error)
+	SaveLocalEngines(context.Context, uint64, []LocalEngine) (LocalEngines, error)
+}
+
 type MCPServer struct {
 	ID                 string            `json:"id"`
 	Name               string            `json:"name,omitempty"`
@@ -2089,6 +2151,8 @@ var ErrInvalidGoal = errors.New("invalid goal")
 
 var ErrInvalidPreferences = errors.New("invalid application preferences")
 
+var ErrLocalEnginesConflict = errors.New("local engine settings changed; reload before saving")
+
 var ErrModelPreferenceConflict = errors.New("model preference changed; reload before saving")
 
 var ErrNotFound = errors.New("product object is unavailable in this scope")
@@ -2126,3 +2190,5 @@ var ErrWorkerQueueEmpty = errors.New("Worker queue is empty")
 var ErrWorkerResourcesBlocked = errors.New("Worker head is waiting for older or running resource claims")
 
 var ErrWorkspaceViewConflict = errors.New("workspace view changed in another window; reload before saving")
+
+var LocalEngineVendors = []string{"codex", "claude", "pi"}

@@ -1,4 +1,4 @@
-// INPUT: Explicit product directory, chat/developer routes and approved external executable/CLI configuration snapshots
+// INPUT: Explicit product directory, chat/developer routes, approved external executable/CLI configuration snapshots and opt-in saved local CLI choices
 // OUTPUT: Shared Application assembly, explicit cold initial engine selection and owned developer/chat shutdown for desktop/server
 // POS: [L7 Hub product] One Hub product recipe above engine adapters; no UI dependency or startup execution
 package bootstrap
@@ -14,6 +14,7 @@ import (
 	"github.com/QuincySx/Alva/apps/developer"
 	"github.com/QuincySx/Alva/apps/gateway"
 	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/apps/hub/localcli"
 	"github.com/QuincySx/Alva/apps/hub/product"
 	"github.com/QuincySx/Alva/apps/hub/worktree"
 	browserextension "github.com/QuincySx/Alva/extension/browser"
@@ -98,6 +99,13 @@ type Config struct {
 	GitHostAccessApproved bool
 	// TurnChanges explicitly enables bounded workspace snapshots before execution.
 	TurnChanges bool
+	// LocalEngines installs the application-level choice of locally installed
+	// Agent CLIs (settings "使用本机账号"): saved choices register at Open and
+	// later choices register live. External flags for the same vendor win.
+	LocalEngines bool
+	// DetectLocalEngines replaces locating installed CLIs (tests); nil uses the
+	// current user's login PATH and well-known install directories.
+	DetectLocalEngines *localcli.Environment
 	// MCPVault stores MCP OAuth authorizations. Nil opens the system
 	// keychain on first OAuth use; there is no plaintext fallback.
 	MCPVault keychain.Vault
@@ -111,7 +119,12 @@ type Application struct {
 	Shells     *shell.Sessions
 	Targets    []hub.Target
 	Service    *product.HubService
-	external   []*vendorengine.Adapter
+	// externalMu guards external/uninstalledBindings/local because a saved
+	// local engine can register after Open; Close sets externalClosed.
+	externalMu     sync.Mutex
+	externalClosed bool
+	external       []*vendorengine.Adapter
+	local          map[string]localRegistration
 	// Factories may return a resource alongside an error. Until an adapter
 	// accepts ownership, the application retains that exact supplied store.
 	uninstalledBindings []storage.BindingStore
@@ -813,30 +826,18 @@ func Open(ctx context.Context, config Config) (application *Application, result 
 		}
 	}
 	for _, entry := range config.External {
-		if config.OpenBindings == nil {
-			return nil, errors.New("external runtime identity storage was not installed by assembly")
-		}
-		stateDirectory := filepath.Join(dir, "engines", entry.Vendor)
-		bindings, err := config.OpenBindings(ctx, stateDirectory)
-		if !storage.Missing(bindings) {
-			a.uninstalledBindings = append(a.uninstalledBindings, bindings)
-		}
+		target, err := a.installExternal(ctx, config.OpenBindings, dir, entry)
 		if err != nil {
 			return nil, err
 		}
-		if storage.Missing(bindings) {
-			return nil, errors.New("binding factory returned a missing or typed-nil provider")
-		}
-		adapter, err := vendorengine.New(vendorengine.Config{Bindings: bindings, Vendor: entry.Vendor, Command: entry.Command, PrefixArgs: entry.PrefixArgs, Env: entry.Env, StateDirectory: stateDirectory, CLIConfigDirectory: entry.CLIConfigDirectory, ApprovedHostAccess: entry.ApprovedHostAccess, Transport: entry.Transport, CodexSandbox: entry.CodexSandbox, CodexApprovalPolicy: entry.CodexApprovalPolicy, ProductInstructions: product.ChartInstructions})
-		if err != nil {
+		service.Targets = append(service.Targets, target)
+	}
+	if config.LocalEngines {
+		// Saved local CLI choices register like the flags above; a flag for the
+		// same vendor wins and the saved choice is shown as startup-configured.
+		if service.LocalEngines, err = a.openLocalEngines(ctx, config.OpenBindings, dir, store, seen, config.DetectLocalEngines); err != nil {
 			return nil, err
 		}
-		a.external = append(a.external, adapter)
-		a.uninstalledBindings = a.uninstalledBindings[:len(a.uninstalledBindings)-1]
-		if err = runtime.RegisterDescriptor(entry.Vendor, adapter.Descriptor()); err != nil {
-			return nil, err
-		}
-		service.Targets = append(service.Targets, hub.Target{EngineID: entry.Vendor, ModelID: "engine-default", ProviderID: "engine-default", AccountSource: adapter.AccountSource(), BillingRoute: "external runtime account"})
 	}
 	if config.DefaultEngine != "" && config.DefaultEngine != "alva" {
 		for _, target := range service.Targets {
@@ -918,6 +919,12 @@ func (a *Application) Close(ctx context.Context) error {
 			return err
 		}
 	}
+	if a.Service != nil && a.Service.LocalEngines != nil {
+		// Stops live registration before any adapter or store closes.
+		if err := a.Service.LocalEngines.Close(ctx); err != nil {
+			return err
+		}
+	}
 	if a.Service != nil && a.Service.Developer != nil {
 		if err := a.Service.Developer.Close(ctx); err != nil {
 			return err
@@ -963,18 +970,23 @@ func (a *Application) Close(ctx context.Context) error {
 			return errors.New("managed Git physical cleanup incomplete; stores retained")
 		}
 	}
+	a.externalMu.Lock()
+	a.externalClosed = true
 	for _, adapter := range a.external {
 		if err := adapter.Close(ctx); err != nil {
+			a.externalMu.Unlock()
 			return err
 		}
 	}
 	for len(a.uninstalledBindings) > 0 {
 		last := len(a.uninstalledBindings) - 1
 		if err := a.uninstalledBindings[last].Close(); err != nil {
+			a.externalMu.Unlock()
 			return err
 		}
 		a.uninstalledBindings = a.uninstalledBindings[:last]
 	}
+	a.externalMu.Unlock()
 	var err = shellCloseErr
 	// Failed early observation/cleanup can outlive the execution's terminal
 	// status. The application still owns those exact resources, and never

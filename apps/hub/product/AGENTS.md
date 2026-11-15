@@ -26,6 +26,7 @@ ServiceStore组合hub.Store与必须的NativeOwnerResolver；审批直接消费�
 | connection_keys_test.go | 逐Key测试结果/耗时、仅未改已保存连接持久、旧revision保持过期、重开/删除及ResolveTargetKeys回归 |
 | connection_context_test.go | 目录上下文窗口只认文档化整数字段（Gemini inputTokenLimit、网关 context_length/max_model_len），其他取值不声明且不让目录失败；保存的路由窗口目录优先、手填次之、越界拒存 |
 | context.go / context_test.go | M4 手动压缩：ContextService 按产品会话存一次性「下次发送前压缩」意图（进程内存：它是一次性 UI 选择而非产品事实，持久化需改产品 schema 且可能在重启多天后意外触发；丢失只意味不压缩，芯片如实显示）；HubService 仅在当前分支引擎声明 ContextCompaction 时接受，可取消，由装配在请求被引擎接纳后 Clear；测试还覆盖压缩状态块与用量表投影 |
+| local_engines.go / local_engines_test.go | LocalEnginesService：本机CLI检测结果、已保存选择与本进程状态（可用/已启用/重启后生效/无法启用/由启动参数配置/即将支持）的冷快照；Detect/ProbeExecutable经注入的检测器（只看路径与`--version`），Enable（缺CLI自己的登录目录、未支持vendor、启动参数已配置均拒绝）与Disable走revision CAS后调用bootstrap注入的Register；Targets并入AvailableTargets，停用即刻从模型选择与Send校验消失；注册失败只标在该行、不阻止启动；Close停准入、取消并等待在途操作 |
 | model_preferences.go / model_preferences_test.go | 收藏/Agent/默认参数独立保存、已提交快照、未知回执显式Reload和真实关闭，不改变连接版本或选择模型 |
 | session_model_options.go / session_model_options_test.go | 当前会话参数读/CAS保存/清除、实际Descriptor和完整回执校验；复用连接owner取消/join，不改当前或挂起Attempt |
 | companions.go / companions_receipts.go / companions_test.go | 伙伴/群CRUD真回执、稳定Skill来源与私聊/群成员隔离；有限回合复用既有Runtime和真实审批/Stop，取消/join后再关闭存储 |

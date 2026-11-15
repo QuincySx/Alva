@@ -1,5 +1,5 @@
 // INPUT: Redacted connection snapshot, its explicit model declarations and page-local filter/search/collapse state.
-// OUTPUT: Two-column connection manager: connection list, access summary and grouped enable/disable model list.
+// OUTPUT: Two-column connection manager: connection list with the detected-local-CLI block, access summary and grouped enable/disable model list.
 // POS: [L7 Hub UI] Read-mostly view; every change goes through the existing revision-checked save/enable/delete handlers.
 //go:build desktop
 
@@ -109,6 +109,7 @@ func (p *NativePage) buildConnectionManager(c *ui.Context) {
 					}
 				})
 			})
+			p.buildLocalEngines(c)
 			workspaceControlIconButton(c, "connection-list-add", "添加连接", "plus", "secondary", v.loading || v.saving || v.readFailed).
 				FillWidth().Label("添加连接").OnClick(func() { v.mode, v.deleteReview, v.problem = "sources", false, "" })
 		})

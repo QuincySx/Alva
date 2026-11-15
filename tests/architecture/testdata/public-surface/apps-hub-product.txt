@@ -76,6 +76,16 @@ const (
 )
 
 const (
+	LocalEngineAvailable   = "available"
+	LocalEngineEnabled     = "enabled"
+	LocalEngineRestart     = "restart"
+	LocalEngineFailed      = "failed"
+	LocalEngineStartup     = "startup"
+	LocalEngineUnavailable = "unavailable"
+	LocalEngineSoon        = "soon"
+)
+
+const (
 	MCPProbeConnected          = "connected"
 	MCPProbeFailed             = "failed"
 	MCPProbeNeedsAuthorization = "needs_authorization"
@@ -665,6 +675,20 @@ func (s *HubService) WorkspaceResource(ctx context.Context, id string, tab hub.W
 
 func (s *HubService) WorkspaceTask(ctx context.Context, lead, team, worker, task string, sequence uint64, offset int64) (WorkspaceResourceBody, error)
 
+func (s *LocalEnginesService) Close(ctx context.Context) error
+
+func (s *LocalEnginesService) Detect(ctx context.Context) error
+
+func (s *LocalEnginesService) Disable(ctx context.Context, expected uint64, vendor string) error
+
+func (s *LocalEnginesService) Enable(ctx context.Context, expected uint64, vendor string) error
+
+func (s *LocalEnginesService) ProbeExecutable(ctx context.Context, vendor, command string) (hub.LocalEngineCandidate, error)
+
+func (s *LocalEnginesService) Snapshot() LocalEnginesView
+
+func (s *LocalEnginesService) Targets() []hub.Target
+
 func (s *PreferencesService) Close(ctx context.Context) error
 
 func (s *PreferencesService) Read(ctx context.Context) (hub.Preferences, error)
@@ -910,6 +934,8 @@ func NewDeveloperWorkspacesService(store hub.DeveloperRepositoryStore, source hu
 func NewGoalsService(store hub.GoalStore, sessions GoalSessions, repository GoalArtifacts) (*GoalsService, error)
 
 func NewHubService(store ServiceStore, runtime *hub.Runtime, repository storage.Repository, target hub.Target, directory string, demo bool) (*HubService, error)
+
+func NewLocalEnginesService(ctx context.Context, store hub.LocalEnginesStore, options LocalEnginesOptions) (*LocalEnginesService, error)
 
 func NewPreferencesService(ctx context.Context, store hub.PreferencesStore) (*PreferencesService, error)
 
@@ -1559,6 +1585,16 @@ import (
 	"time"
 
 	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/platform/storage"
+)
+
+import (
+	"context"
+	"errors"
+	"sync"
+	"time"
+
+	"github.com/QuincySx/Alva/apps/hub"
 )
 
 import (
@@ -2021,6 +2057,7 @@ type HubService struct {
 	ComposerDrafts      *ComposerDraftsService
 	Documents           *document.Processor
 	Connections         *ConnectionsService
+	LocalEngines        *LocalEnginesService
 	Goals               *GoalsService
 	Companions          *CompanionService
 	WorkspaceViews      *WorkspaceViewsService
@@ -2114,6 +2151,39 @@ type InterjectResult struct {
 	Input hub.PendingInput
 
 	Notice string
+}
+
+type LocalEngineRow struct {
+	Vendor    string
+	Name      string
+	Candidate hub.LocalEngineCandidate
+	Saved     *hub.LocalEngine
+	State     string
+	Problem   string
+
+	Supported bool
+}
+
+type LocalEnginesOptions struct {
+	Detect func(context.Context) []hub.LocalEngineCandidate
+	Probe  func(context.Context, string, string) hub.LocalEngineCandidate
+
+	Register func(context.Context, hub.LocalEngine) (hub.Target, error)
+
+	Startup []string
+
+	Supported []string
+	Now       func() time.Time
+}
+
+type LocalEnginesService struct {
+}
+
+type LocalEnginesView struct {
+	Revision  uint64
+	Rows      []LocalEngineRow
+	Detected  bool
+	Detecting bool
 }
 
 type MCPConnector interface {
@@ -2496,6 +2566,8 @@ var ErrContextCompactionUnsupported = errors.New("the current engine cannot comp
 var ErrFingerprintRequired = errors.New("启用需要宿主访问的开关时，请带上刚读取到的该项指纹（fingerprint），批准只对这份配置有效。")
 
 var ErrHostApprovalRequired = errors.New("启用需要宿主访问的开关时，请在同一请求里明确批准宿主访问（host_access_approved）。")
+
+var ErrLocalEngineRestart = errors.New("local engine change applies after restart")
 
 var ErrNoWorkspaceToApprove = errors.New("这个任务没有保存的工作区，无法批准宿主访问。")
 

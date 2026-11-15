@@ -65,6 +65,8 @@ type modelConnectionsPane struct {
 	// Manager model list view state.
 	modelFilter, modelQuery string
 	collapsed               map[string]bool
+	// local is the detected-local-CLI block (workspace_local_engines_desktop.go).
+	local localEnginesPane
 }
 
 func (p *NativePage) openConnections() {
@@ -72,6 +74,7 @@ func (p *NativePage) openConnections() {
 	if p.connections.mode == "" {
 		p.reloadConnections()
 	}
+	p.detectLocalEngines(false)
 }
 
 func (p *NativePage) observeConnections() {
@@ -499,6 +502,10 @@ func (p *NativePage) buildConnections(c *ui.Context) {
 	case "form":
 		p.buildConnectionForm(c)
 	default:
+		if v.local.confirm != "" && p.Service.LocalEngines != nil {
+			ui.Column(c).FillWidth().AlignItems(ui.Center).Children(func() { p.buildLocalEngineConfirm(c) })
+			return
+		}
 		p.buildConnectionManager(c)
 	}
 }

@@ -8,6 +8,7 @@
 显式--codex-command默认app-server双向stdio；--codex-transport exec明确选择旧打印协议，不按失败回退/重放。app-server默认--codex-sandbox workspace-write与--codex-approval-policy on-request，可明确选read-only、untrusted/never；这些原生策略不冒充Alva Ask/Auto/Full。写根仅saved canonical cwd，关闭network与默认tmp写根；策略flag只接受对应显式Codex/app-server，非法组合在storage I/O前拒绝。不增加登录、凭据读取或账户发现。
 Pi默认--pi-transport rpc经原生双向协议与产品审批处理；显式exec保留只读print，非法transport或没有对应command在存储I/O前拒绝；不按失败切换协议。
 正常build仅当无参数且实际executable位于*.app/Contents/MacOS时，读取同bundle唯一固定Resources/alva-launch.json；显式终端flags完全替代profile，普通CLI不搜索安装、HOME或旧配置。严格version=1 JSON包含arguments数组和可选external_environment；后者只接受已选择且host-approved引擎的PATH绝对目录列表。profile不可请求stdin秘密，不包含API key；实际CLI配置只交给所选CLI。无演示模型；已存Connections目标由下一Turn按原有产品服务解析为真实Alva route，指向已移除demo route的旧会话要求用户显式重选模型。bundle（*.app/Contents/MacOS无参数启动）可无profile或arguments为空，且无--data-dir时默认当前用户 os.UserConfigDir()/Alva（macOS为~/Library/Application Support/Alva，owner-only创建）；终端CLI（含带参数）仍须显式--data-dir。QA smoke不读取安装profile。
+桌面入口总是开启bootstrap.Config.LocalEngines：设置「模型与连接」里用户确认「使用本机账号」的本机CLI（检测只看可执行文件路径与`--version`，保存其运行PATH与CLI自己的配置目录位置）在下次启动时与对应--*-command旗标等价注册，启用当次即实时注册；显式旗标对同一vendor优先。
 安装manifest示例（路径由安装者明确填写，不作机器扫描）：
 ```json
 {"version":1,"arguments":["--data-dir","/absolute/private/alva","--codex-command","/absolute/bin/codex","--codex-config-dir","/absolute/codex-config","--pi-command","/absolute/bin/pi","--pi-config-dir","/absolute/pi-agent-config","--pi-transport","rpc","--external-host-approved"],"external_environment":{"pi":{"PATH":"/absolute/node/bin:/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin"}}}
@@ -30,6 +31,7 @@ Pi默认--pi-transport rpc经原生双向协议与产品审批处理；显式exe
 | automation_e2e_desktop.go | 仅desktop&&e2e导入MyGo官方automation插件；只有显式MYGO_AUTOMATION私有Unix socket才监听，普通发布无入口 |
 | smoke_desktop.go | 仅desktop&&smoke临时隔离目录/本地demo(启用allowDemoFixture)和own-window readiness诊断 |
 | demo_fixture_desktop_test.go | 包测试启用demo fixture + 发行默认无demo回归 |
+| local_engines_desktop_test.go | 桌面入口打开Config.LocalEngines：已保存的「使用本机账号」Codex选择冷注册为唯一codex route且不起CLI；同时给--codex-command时旗标优先、行状态为由启动参数配置 |
 | Startup regressions | `main_test.go` | 实际open pipe无EOF取消/不关闭借用stdin、拒绝超限key且零模型/窗口/Store、启动context结束后真正Send仍可执行；Codex app-server默认/显式exec冷装配与独立native policy映射，不启动用户CLI |
 
 --default-engine codex（或其他已显式配置的外部引擎）仅选择新任务／新Tab初始route，不替代--live的内建Alva provider配置；已存会话和草稿保持原选择。安装profile可以明确默认Codex；发行构建没有本地演示目标。

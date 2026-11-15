@@ -1,5 +1,5 @@
 // INPUT: Explicit connection storage, shared connection policy and native provider constructors.
-// OUTPUT: Shared committed snapshots, request-bound create/recovery, CRUD, exact route resolution (with remaining keys and declared context window), last-test cache and joined shutdown.
+// OUTPUT: Shared committed snapshots, request-bound create/recovery, CRUD, exact route resolution (with remaining keys and declared context window), last-test cache, AvailableTargets (with live local-engine routes) and joined shutdown.
 // POS: [L7 product service] Owns connection configuration, explicit catalog probes and joined lifecycle without account discovery.
 package product
 
@@ -459,11 +459,15 @@ func (s *ConnectionsService) ContextWindow(target hub.Target) int {
 	return 0
 }
 
-// AvailableTargets is a cold observation of configured and committed dynamic routes.
+// AvailableTargets is a cold observation of configured and committed dynamic
+// routes, including user-enabled local engines.
 func (s *HubService) AvailableTargets() []hub.Target {
 	out := append([]hub.Target(nil), s.Targets...)
 	if s.Connections != nil {
 		out = append(out, s.Connections.Targets()...)
+	}
+	if s.LocalEngines != nil {
+		out = append(out, s.LocalEngines.Targets()...)
 	}
 	return out
 }

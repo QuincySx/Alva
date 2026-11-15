@@ -29,6 +29,7 @@ type ProductStorage interface {
 	hub.PreferencesStore
 	hub.AppSettingsStore
 	hub.ConnectionsStore
+	hub.LocalEnginesStore
 	hub.GoalStore
 	hub.CompanionStore
 	hub.WorkspaceViewStore

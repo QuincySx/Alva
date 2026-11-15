@@ -1,0 +1,206 @@
+// INPUT: Real product SQLite LocalEnginesStore, fake detection and a recording registrar
+// OUTPUT: Row states, explicit enable/disable with CAS, live Targets, restart/failure/startup/soon states and Close admission regressions
+// POS: [L7 Hub product test] The service saves only explicit choices and never registers without one
+package product
+
+import (
+	"context"
+	"errors"
+	"path/filepath"
+	"sync"
+	"testing"
+
+	"github.com/QuincySx/Alva/apps/hub"
+	productstore "github.com/QuincySx/Alva/apps/hub/sqlite"
+	"github.com/QuincySx/Alva/platform/storage"
+)
+
+type localRegistrar struct {
+	mu    sync.Mutex
+	calls []hub.LocalEngine
+	err   error
+}
+
+func (r *localRegistrar) register(_ context.Context, engine hub.LocalEngine) (hub.Target, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.calls = append(r.calls, engine)
+	if r.err != nil {
+		return hub.Target{}, r.err
+	}
+	return hub.Target{EngineID: engine.Vendor, ModelID: "engine-default", ProviderID: "engine-default", AccountSource: "explicit CLI configuration sha256:test", BillingRoute: "external runtime account"}, nil
+}
+
+func localCandidates() []hub.LocalEngineCandidate {
+	return []hub.LocalEngineCandidate{
+		{Vendor: "codex", Name: "Codex", Command: "/opt/codex/bin/codex", Version: "codex-cli 0.169.0", Path: "/opt/codex/bin:/opt/node/bin:/usr/bin:/bin", ConfigDirectory: "/home/u/.codex"},
+		{Vendor: "claude", Name: "Claude Code", Command: "/opt/claude", Version: "2.0.0 (Claude Code)", Path: "/opt:/usr/bin"},
+		{Vendor: "pi", Name: "Pi", Problem: "未找到"},
+	}
+}
+
+func localEnginesFixture(t *testing.T, registrar *localRegistrar, startup ...string) (*LocalEnginesService, *productstore.Store) {
+	t.Helper()
+	store, err := productstore.Open(t.Context(), filepath.Join(t.TempDir(), "product"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	return newLocalEnginesFixture(t, store, registrar, startup...), store
+}
+
+func newLocalEnginesFixture(t *testing.T, store hub.LocalEnginesStore, registrar *localRegistrar, startup ...string) *LocalEnginesService {
+	t.Helper()
+	service, err := NewLocalEnginesService(t.Context(), store, LocalEnginesOptions{
+		Detect: func(context.Context) []hub.LocalEngineCandidate { return localCandidates() },
+		Probe: func(_ context.Context, vendor, command string) hub.LocalEngineCandidate {
+			return hub.LocalEngineCandidate{Vendor: vendor, Name: hub.LocalEngineName(vendor), Command: command, Version: "manual 1.0", Path: "/manual/bin:/usr/bin", ConfigDirectory: "/home/u/.codex"}
+		},
+		Register: registrar.register, Startup: startup, Supported: []string{"codex"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = service.Close(context.Background()) })
+	return service
+}
+
+func localRow(t *testing.T, s *LocalEnginesService, vendor string) LocalEngineRow {
+	t.Helper()
+	for _, row := range s.Snapshot().Rows {
+		if row.Vendor == vendor {
+			return row
+		}
+	}
+	t.Fatalf("no row for %s", vendor)
+	return LocalEngineRow{}
+}
+
+func TestLocalEnginesDetectEnableDisableAndReopen(t *testing.T) {
+	registrar := &localRegistrar{}
+	service, store := localEnginesFixture(t, registrar)
+	if view := service.Snapshot(); view.Detected || view.Revision != 1 || len(view.Rows) != 3 || len(service.Targets()) != 0 {
+		t.Fatalf("cold snapshot: %+v", view)
+	}
+	if err := service.Enable(t.Context(), 1, "codex"); err == nil {
+		t.Fatal("enabled without a detected candidate")
+	}
+	if err := service.Detect(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got := localRow(t, service, "codex"); got.State != LocalEngineAvailable || got.Saved != nil {
+		t.Fatalf("detected codex: %+v", got)
+	}
+	if got := localRow(t, service, "claude"); got.State != LocalEngineSoon {
+		t.Fatalf("claude must be detected but not offered yet: %+v", got)
+	}
+	if got := localRow(t, service, "pi"); got.State != LocalEngineUnavailable || got.Problem != "未找到" {
+		t.Fatalf("missing pi: %+v", got)
+	}
+	if len(registrar.calls) != 0 {
+		t.Fatal("detection registered an engine")
+	}
+	if err := service.Enable(t.Context(), 1, "claude"); err == nil {
+		t.Fatal("unsupported vendor enabled")
+	}
+	if err := service.Enable(t.Context(), 7, "codex"); !errors.Is(err, hub.ErrLocalEnginesConflict) {
+		t.Fatalf("stale revision accepted: %v", err)
+	}
+	if err := service.Enable(t.Context(), 1, "codex"); err != nil {
+		t.Fatal(err)
+	}
+	row := localRow(t, service, "codex")
+	if row.State != LocalEngineEnabled || row.Saved == nil || row.Saved.Path != localCandidates()[0].Path || row.Saved.ConfigDirectory != "/home/u/.codex" || row.Saved.CodexSandbox != "workspaceWrite" {
+		t.Fatalf("enabled codex: %+v", row)
+	}
+	if targets := service.Targets(); len(targets) != 1 || targets[0].EngineID != "codex" {
+		t.Fatalf("live targets: %+v", targets)
+	}
+	committed, err := store.LocalEngines(t.Context())
+	if err != nil || committed.Revision != 2 || len(committed.Engines) != 1 || committed.Engines[0].Command != "/opt/codex/bin/codex" {
+		t.Fatalf("committed: %+v %v", committed, err)
+	}
+	// A new service over the same store registers the saved choice at start.
+	reopened := newLocalEnginesFixture(t, store, registrar)
+	if len(reopened.Targets()) != 1 || len(registrar.calls) != 2 || registrar.calls[1] != committed.Engines[0] {
+		t.Fatalf("saved choice not registered at start: %+v", registrar.calls)
+	}
+	if err = service.Disable(t.Context(), 2, "codex"); err != nil {
+		t.Fatal(err)
+	}
+	if len(service.Targets()) != 0 || localRow(t, service, "codex").State != LocalEngineAvailable {
+		t.Fatalf("disable left the route selectable: %+v", service.Snapshot())
+	}
+	if committed, err = store.LocalEngines(t.Context()); err != nil || len(committed.Engines) != 0 {
+		t.Fatalf("disable not committed: %+v %v", committed, err)
+	}
+}
+
+func TestLocalEnginesRestartFailureStartupAndManualProbe(t *testing.T) {
+	registrar := &localRegistrar{err: ErrLocalEngineRestart}
+	service, _ := localEnginesFixture(t, registrar)
+	if err := service.Detect(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.Enable(t.Context(), 1, "codex"); err != nil {
+		t.Fatal(err)
+	}
+	if row := localRow(t, service, "codex"); row.State != LocalEngineRestart || len(service.Targets()) != 0 {
+		t.Fatalf("restart-required choice: %+v", row)
+	}
+	registrar.err = errors.New("可执行文件已不存在：/opt/codex/bin/codex")
+	failing := newLocalEnginesFixture(t, service.store, registrar)
+	if row := localRow(t, failing, "codex"); row.State != LocalEngineFailed || row.Problem != registrar.err.Error() || len(failing.Targets()) != 0 {
+		t.Fatalf("a missing executable must show on its row, not fail startup: %+v", row)
+	}
+	calls := len(registrar.calls)
+	startup := newLocalEnginesFixture(t, service.store, registrar, "codex")
+	if row := localRow(t, startup, "codex"); row.State != LocalEngineStartup || len(registrar.calls) != calls {
+		t.Fatalf("startup flags must win without registering the saved choice: %+v", row)
+	}
+	if err := startup.Enable(t.Context(), 2, "codex"); err == nil {
+		t.Fatal("enabled over startup flags")
+	}
+	registrar.err = nil
+	manual, _ := localEnginesFixture(t, registrar)
+	candidate, err := manual.ProbeExecutable(t.Context(), "codex", "/manual/bin/codex")
+	if err != nil || !candidate.Usable() || localRow(t, manual, "codex").State != LocalEngineAvailable {
+		t.Fatalf("manual probe: %+v %v", candidate, err)
+	}
+}
+
+func TestLocalEnginesRequireCodexAccountDirectoryAndCloseAdmission(t *testing.T) {
+	registrar := &localRegistrar{}
+	store, err := productstore.Open(t.Context(), filepath.Join(t.TempDir(), "product"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	service, err := NewLocalEnginesService(t.Context(), store, LocalEnginesOptions{
+		Detect: func(context.Context) []hub.LocalEngineCandidate {
+			found := localCandidates()
+			found[0].ConfigDirectory = ""
+			return found
+		},
+		Probe:    func(context.Context, string, string) hub.LocalEngineCandidate { return hub.LocalEngineCandidate{} },
+		Register: registrar.register, Supported: []string{"codex"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = service.Detect(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err = service.Enable(t.Context(), 1, "codex"); err == nil || len(registrar.calls) != 0 {
+		t.Fatalf("codex without its local account directory enabled: %v", err)
+	}
+	if err = service.Close(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err = service.Detect(t.Context()); !errors.Is(err, storage.ErrClosed) {
+		t.Fatalf("closed service admitted detection: %v", err)
+	}
+	if _, err = NewLocalEnginesService(t.Context(), store, LocalEnginesOptions{}); err == nil {
+		t.Fatal("service without detection/registration accepted")
+	}
+}

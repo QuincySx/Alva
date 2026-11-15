@@ -156,6 +156,20 @@ import (
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+
+	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/apps/hub/localcli"
+	"github.com/QuincySx/Alva/apps/hub/product"
+	vendorengine "github.com/QuincySx/Alva/integration/engine/process"
+	"github.com/QuincySx/Alva/platform/storage"
+)
+
+import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -190,6 +204,7 @@ import (
 	"github.com/QuincySx/Alva/apps/developer"
 	"github.com/QuincySx/Alva/apps/gateway"
 	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/apps/hub/localcli"
 	"github.com/QuincySx/Alva/apps/hub/product"
 	"github.com/QuincySx/Alva/apps/hub/worktree"
 	browserextension "github.com/QuincySx/Alva/extension/browser"
@@ -337,6 +352,10 @@ type Config struct {
 
 	TurnChanges bool
 
+	LocalEngines bool
+
+	DetectLocalEngines *localcli.Environment
+
 	MCPVault keychain.Vault
 }
 
@@ -367,6 +386,7 @@ type ProductStorage interface {
 	hub.PreferencesStore
 	hub.AppSettingsStore
 	hub.ConnectionsStore
+	hub.LocalEnginesStore
 	hub.GoalStore
 	hub.CompanionStore
 	hub.WorkspaceViewStore
@@ -390,3 +410,5 @@ type Stores struct {
 }
 
 type StoresFactory func(context.Context, string) (Stores, error)
+
+var LocalEngineSupported = []string{"codex"}
