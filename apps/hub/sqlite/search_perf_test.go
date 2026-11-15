@@ -1,5 +1,5 @@
 // INPUT: A real private SQLite product store filled with a synthetic multi-session history (replies plus large tool outputs) written before the index
-// OUTPUT: Backfill throughput and per-page search latency for indexed, short-word, rare, missing and deep-paged queries, with bounded-time assertions
+// OUTPUT: Backfill and CJK catch-up throughput, index size against message text, and per-page search latency for trigram, CJK, rare, missing, deep-paged, non-adjacent and scanned queries, with bounded-time assertions
 // POS: [L7 Hub product storage test] Performance sanity gate; ALVA_SEARCH_PERF_MESSAGES scales the history for documented numbers
 package sqlite
 
@@ -73,38 +73,64 @@ func TestMessageSearchStaysBoundedOnALargeSyntheticHistory(t *testing.T) {
 		}
 	}
 	t.Logf("synthetic history: %d messages + %d tool outputs, %.1f MiB of event rows, written in %v", messages, messages, float64(bytes)/(1<<20), time.Since(started).Round(time.Millisecond))
-	pages := func() int64 {
-		var count, size int64
-		if err := s.db.QueryRow(`SELECT (SELECT page_count FROM pragma_page_count()),(SELECT page_size FROM pragma_page_size())`).Scan(&count, &size); err != nil {
+	// used is the space pages in use take (freed pages excluded), so dropping
+	// a table shows up immediately.
+	used := func() int64 {
+		var count, free, size int64
+		if err := s.db.QueryRow(`SELECT (SELECT page_count FROM pragma_page_count()),(SELECT freelist_count FROM pragma_freelist_count()),(SELECT page_size FROM pragma_page_size())`).Scan(&count, &free, &size); err != nil {
 			t.Fatal(err)
 		}
-		return count * size
+		return (count - free) * size
 	}
-	before := pages()
-	// Backfill as a pre-index database would: bounded batches until done.
-	started = time.Now()
-	batches, slowest := 0, time.Duration(0)
-	for {
-		batchStarted := time.Now()
-		progress, err := s.BackfillMessageIndex(ctx, 2048)
-		if err != nil {
-			t.Fatal(err)
+	backfillAll := func(stage string) {
+		t.Helper()
+		started := time.Now()
+		batches, slowest := 0, time.Duration(0)
+		for {
+			batchStarted := time.Now()
+			progress, err := s.BackfillMessageIndex(ctx, 2048)
+			if err != nil {
+				t.Fatal(err)
+			}
+			batches++
+			slowest = max(slowest, time.Since(batchStarted))
+			if progress.Done {
+				break
+			}
 		}
-		batches++
-		slowest = max(slowest, time.Since(batchStarted))
-		if progress.Done {
-			break
+		elapsed := time.Since(started)
+		t.Logf("%s: %d batches of 2048 sequences in %v (%.0f messages/s), slowest batch %v", stage, batches, elapsed.Round(time.Millisecond), float64(messages)/elapsed.Seconds(), slowest.Round(time.Millisecond))
+		if slowest > 3*time.Second {
+			t.Fatalf("one %s batch held the write connection for %v", stage, slowest)
 		}
 	}
-	backfill := time.Since(started)
-	t.Logf("backfill: %d batches of 2048 sequences in %v (%.0f messages/s), slowest batch %v", batches, backfill.Round(time.Millisecond), float64(messages)/backfill.Seconds(), slowest.Round(time.Millisecond))
-	t.Logf("database grew by %.1f MiB for the message index (%.1f MiB before)", float64(pages()-before)/(1<<20), float64(before)/(1<<20))
-	if slowest > 3*time.Second {
-		t.Fatalf("one backfill batch held the write connection for %v", slowest)
-	}
+	before := used()
+	// Backfill as a pre-index database would: bounded batches until done; the
+	// trigram pass writes the CJK index alongside.
+	backfillAll("backfill (both indexes)")
+	both := used()
 	if got := indexRows(t, s, ""); got < messages-sessions {
 		t.Fatalf("backfill indexed %d of %d messages", got, messages)
 	}
+	// An upgrade from the trigram-only release: its index is complete, the CJK
+	// index starts empty and catches up over the indexed messages.
+	dropMessageIndex(t, s.db, cjkIndexTables...)
+	trigramOnly := used()
+	if err := s.transaction(ctx, func(tx *sql.Tx) error { return messageSearchSchema(ctx, tx) }); err != nil {
+		t.Fatal(err)
+	}
+	backfillAll("CJK catch-up after upgrade")
+	if got := cjkRows(t, s, ""); got < messages-sessions {
+		t.Fatalf("catch-up indexed %d of %d messages", got, messages)
+	}
+	var text int64
+	if err := s.db.QueryRow(`SELECT sum(length(CAST(` + messageText + ` AS BLOB))) FROM hub_message_index m JOIN hub_events e ON e.seq=m.seq`).Scan(&text); err != nil {
+		t.Fatal(err)
+	}
+	trigramSize, cjkSize := trigramOnly-before, used()-trigramOnly
+	t.Logf("message text %.1f MiB; trigram index %.1f MiB (%.1fx), CJK index %.1f MiB (%.1fx); both written together %.1f MiB; history %.1f MiB",
+		float64(text)/(1<<20), float64(trigramSize)/(1<<20), float64(trigramSize)/float64(text), float64(cjkSize)/(1<<20), float64(cjkSize)/float64(text), float64(both-before)/(1<<20), float64(before)/(1<<20))
+	worst, worstName := time.Duration(0), ""
 	measure := func(name, query string, pages int) (hits int) {
 		t.Helper()
 		cursor := hub.MessageSearchCursor{}
@@ -115,9 +141,12 @@ func TestMessageSearchStaysBoundedOnALargeSyntheticHistory(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			if elapsed > worst {
+				worst, worstName = elapsed, fmt.Sprintf("%s page %d", name, page+1)
+			}
 			hits += len(result.Hits)
 			if page == 0 || page == pages-1 || !result.HasMore {
-				t.Logf("search %-22s page %d: %2d hits, examined %4d, %v", name, page+1, len(result.Hits), result.Examined, elapsed.Round(10*time.Microsecond))
+				t.Logf("search %-30s page %d: %2d hits, examined %4d, more %-5v %v", name, page+1, len(result.Hits), result.Examined, result.HasMore, elapsed.Round(10*time.Microsecond))
 			}
 			if elapsed > time.Second {
 				t.Fatalf("search %s page %d took %v", name, page+1, elapsed)
@@ -139,9 +168,26 @@ func TestMessageSearchStaysBoundedOnALargeSyntheticHistory(t *testing.T) {
 	if measure("missing indexed word", "不存在的词组合", 1) != 0 {
 		t.Fatal("missing word matched")
 	}
-	measure("two-character word (scan)", "部署", 1)
 	measure("tool-only text", "tool output line", 1)
-	// The scan path's worst case: no newest message matches, so a page spends
-	// its whole budget and says where to continue.
-	measure("two-character miss (scan)", "鲸鱼", 3)
+	// Short CJK words go through the CJK index over the whole history.
+	if measure("two-character word (CJK)", "部署", 1) != 20 {
+		t.Fatal("common two-character word did not fill the first page")
+	}
+	measure("one character (CJK)", "租", 1)
+	measure("two words, 10 pages deep (CJK)", "部署 回滚", 10)
+	if rare := measure("rare two-character word (CJK)", "罕见", 100); rare != (messages-1)/9973+1 {
+		t.Fatalf("rare two-character word found %d", rare)
+	}
+	if measure("two-character miss (CJK)", "鲸鱼", 3) != 0 {
+		t.Fatal("missing two-character word matched")
+	}
+	// The CJK index's worst case: both characters are in every message but
+	// never next to each other, so FTS5 checks positions across the history.
+	if measure("common chars never adjacent", "条第", 3) != 0 {
+		t.Fatal("non-adjacent characters matched as a phrase")
+	}
+	// What still scans: short words without a CJK character. The worst case is
+	// a miss, where a page spends its whole budget and says where to continue.
+	measure("two-letter miss (scan)", "zq", 3)
+	t.Logf("worst search page: %v (%s)", worst.Round(10*time.Microsecond), worstName)
 }

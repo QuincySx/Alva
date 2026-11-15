@@ -20,8 +20,11 @@ const (
 	MaxMessageSearchTerms = 8
 	MaxMessageSearchPage  = 50
 	// MinIndexedTermRunes is the shortest word the trigram index can look up.
-	// A query whose words are all shorter is answered by a bounded scan of the
-	// newest messages instead, one scan budget per page.
+	// Words with Chinese, Japanese or Korean characters are looked up at any
+	// length by a character index instead. Only a query whose words are all
+	// shorter and contain no such character (short latin words, digits,
+	// punctuation) is answered by a bounded scan of the newest messages, one
+	// scan budget per page.
 	MinIndexedTermRunes = 3
 )
 

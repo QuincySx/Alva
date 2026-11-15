@@ -1,5 +1,5 @@
 // INPUT: Real product store history written without a model, the shared SearchService, a title-read gate and native headless frames.
-// OUTPUT: Debounced one-read typing, titles-before-messages order, highlighted snippets, archived marks, load-more, empty state, Esc cancel and the open-at-message jump.
+// OUTPUT: Debounced one-read typing, titles-before-messages order, highlighted snippets, archived marks, load-more, empty state, Esc cancel, the open-at-message jump and short Chinese words found beyond the newest messages without a "search earlier" step.
 // POS: [L7 Hub UI testing] Proves the dialog reads bounded pages only and lands on the matched message through the transcript Around window.
 //go:build desktop
 
@@ -303,6 +303,89 @@ func TestWorkspaceSearchEmptyStateLoadMoreAndEscapeCancelsTheTypingPause(t *test
 	if store.countQuery(typed) != 0 {
 		t.Fatalf("a closed dialog still searched: %s", store.seenReports())
 	}
+	if service.Runtime.HasActive() {
+		t.Fatal("searching executed a model")
+	}
+}
+
+// TestWorkspaceSearchFindsShortChineseWordsWithoutSearchingEarlierMessages is
+// F4b: a two-character (or one-character) Chinese word whose only matches sit
+// behind more newer messages than one scan page reads comes back on the first
+// page, so the dialog never asks to "search earlier messages" for it. A short
+// latin word still scans and keeps that step.
+func TestWorkspaceSearchFindsShortChineseWordsWithoutSearchingEarlierMessages(t *testing.T) {
+	service, _ := fixture(t)
+	ctx := context.Background()
+	session, err := service.Create(t.Context(), "长期运维记录", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeSearchTurn(t, service, session.ID, "很早以前：生产环境怎么部署？", "先在预发布环境部署，租户逐个切换。")
+	// More newer messages than one scan page (2048) reads, none with the words.
+	claim, err := service.Store.BeginTurn(ctx, session.ID, "日常记录")
+	if err != nil {
+		t.Fatal(err)
+	}
+	events := []engine.Event{{Kind: engine.SessionStarted, SessionID: "native-" + session.ID}}
+	for i := range 2100 {
+		events = append(events, engine.Event{Kind: engine.Message, ID: fmt.Sprint("filler-", i), Text: fmt.Sprintf("第 %d 条日常记录 zz", i)})
+	}
+	events = append(events, engine.Event{Kind: engine.Completed, SessionID: "native-" + session.ID, Outcome: engine.Succeeded})
+	for _, event := range events {
+		if err = service.Store.Record(ctx, claim.Attempt.ID, event, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err = service.Store.FinishTurn(ctx, claim.Turn.ID, engine.Succeeded); err != nil {
+		t.Fatal(err)
+	}
+	search, err := product.NewSearchService(service.Store.(hub.MessageSearchStore))
+	if err != nil {
+		t.Fatal(err)
+	}
+	service.Search = search
+	p, tester, _ := workspaceSearchPage(t, service, 1240, 850)
+	if err := tester.Click("Search saved sessions"); err != nil {
+		t.Fatal(err)
+	}
+	waitWorkspaceSearch(t, tester, func() bool { return p.search.open && !p.search.loading })
+	const earlier = "最近的消息里没有找到，继续搜索更早的消息"
+	for query, want := range map[string]int{"部署": 2, "租": 1, "部署 租户": 1} {
+		searchAndWait(t, p, tester, query)
+		m := p.search.messages
+		if !m.read || len(m.hits) != want || m.hasMore {
+			t.Fatalf("%q: hits=%d more=%v examined=%d, want %d hits on one page", query, len(m.hits), m.hasMore, m.examined, want)
+		}
+		for _, hit := range m.hits {
+			if hit.SessionID != session.ID || len(hit.Matches) == 0 {
+				t.Fatalf("%q hit: %+v", query, hit)
+			}
+		}
+		for range 2 {
+			tester.Frame()
+		}
+		if tester.HasText(earlier) {
+			t.Fatalf("%q still offers to search earlier messages", query)
+		}
+		if _, ok := tester.Find("Load more message results"); ok {
+			t.Fatalf("%q offers more results after the index answered in full", query)
+		}
+		if query == "部署" {
+			if _, ok := tester.Find("Message results"); !ok {
+				t.Fatal("message section has no heading")
+			}
+			saveSearchScreenshot(t, tester, "f4b-01-short-chinese-word.png")
+		}
+	}
+	// The bounded scan remains for short words without a CJK character.
+	searchAndWait(t, p, tester, "zq")
+	for range 2 {
+		tester.Frame()
+	}
+	if m := p.search.messages; len(m.hits) != 0 || !m.hasMore || !tester.HasText(earlier) {
+		t.Fatalf("a short latin miss should keep the search-earlier step: hits=%d more=%v", len(m.hits), m.hasMore)
+	}
+	saveSearchScreenshot(t, tester, "f4b-02-short-latin-still-scans.png")
 	if service.Runtime.HasActive() {
 		t.Fatal("searching executed a model")
 	}

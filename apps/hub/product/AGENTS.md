@@ -51,7 +51,7 @@ ServiceStore组合hub.Store与必须的NativeOwnerResolver；审批直接消费�
 | settings_forms.go | ApproveExact：按用户确认时的配置指纹批准，比较与写入同锁，配置已变则拒绝（ErrSettingsChanged）；MCP待批准行使用它 |
 | wait.go | Alva journal专属的共享UI/HTTP等待DTO、persistent（新会话默认开启）、陈旧/跨分支拒绝、结果保存/同Turn继续/审阅放弃 |
 | service.go | 产品session/Turn服务（Transcripts/Traces两个窄读取服务由bootstrap装配）、expected-branch原子准入、独立DraftID/版本显式选择与精确消费、20MiB UploadReader原文件引用与显式审批，持有独立Gateway/问答/会话外Developer及可选DeveloperWorkspaces/ConversationTabs owner；Transcripts为窄消息流读取服务，由bootstrap用实际store装配；Search为全局消息搜索服务，同样由bootstrap装配 |
-| search.go / search_test.go | SearchService：FindMessages（先校验搜索词再读一页已提交消息）、Archived（标题结果的归档标记）、StartIndexing（只启动一次、立即返回的后台回填，每批2048个序号、批间让出写连接，出错即停并记录原因，下次打开从持久游标继续）、Progress与Close（取消并等待当前批真正结束，超时保留owner）；不选择或打开会话、不执行；测试：启动不等待、Close等真实批次、进度到完成、长会话命中经TranscriptService.Around落在窗口里而Tail看不到 |
+| search.go / search_test.go | SearchService：FindMessages（先校验搜索词再读一页已提交消息）、Archived（标题结果的归档标记）、StartIndexing（只启动一次、立即返回的后台回填，每批2048个序号、批间让出写连接，出错即停并记录原因，下次打开从持久游标继续；同一个回填也为已有trigram索引的库补上CJK单字索引，进度一并显示）、Progress与Close（取消并等待当前批真正结束，超时保留owner）；不选择或打开会话、不执行；测试：启动不等待、Close等真实批次、进度到完成、长会话命中经TranscriptService.Around落在窗口里而Tail看不到 |
 | service_test.go | 真实双store/local harness、双观察者捕获/迟到发布/失败重试、上传/权限/历史/Inspector和其他engine等待不借Alva authority回归 |
 | history.go | 产品绑定的有界metadata/字面关键词/正文range Tool与Plugin |
 | tool_view.go | engine.ToolDisplay→ToolView折叠（overlay/merge）、ToolBody/ToolJump派生、字节估算、ToolTail/ToolLineSummary；不认工具名或引擎名 |

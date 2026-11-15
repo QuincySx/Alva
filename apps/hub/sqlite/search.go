@@ -1,6 +1,6 @@
-// INPUT: context, database/sql, hub message-search contract, session/line visibility and the FTS5 trigram module registered on both connections
-// OUTPUT: idempotent message-index schema, in-transaction indexing of committed user/assistant text, bounded purge, resumable backfill, SearchMessages and ArchivedSessions
-// POS: [L7 Hub product storage] The index is derived from hub_events and never rewrites or deletes them; searches read the dedicated read connection in bounded pages
+// INPUT: context, database/sql, hub message-search contract, session/line visibility, the FTS5 module registered on both connections and the CJK index of search_cjk.go
+// OUTPUT: idempotent message-index schema, in-transaction indexing of committed user/assistant text, bounded purge, resumable backfill of both indexes, SearchMessages and ArchivedSessions
+// POS: [L7 Hub product storage] The indexes are derived from hub_events and never rewrite or delete them; searches read the dedicated read connection in bounded pages
 package sqlite
 
 import (
@@ -19,7 +19,8 @@ import (
 // (its product history sequence, session, Turn, role and time); the FTS5 table
 // is contentless, so the text itself stays only in hub_events and every snippet
 // is cut from there. Trigram tokens give case-insensitive substring matches,
-// Chinese included, for words of three or more characters.
+// Chinese included, for words of three or more characters; the CJK index of
+// search_cjk.go covers Chinese, Japanese and Korean words of any length.
 //
 // The tables are derived data created idempotently without a schema version:
 // an older binary ignores them, and whatever it commits meanwhile is picked up
@@ -35,10 +36,11 @@ var messageSearchStatements = []string{
 
 const (
 	// messageSearchIndexedBudget bounds the index candidates one page examines
-	// when the query has a word the trigram index can look up.
+	// when the query has a word the trigram or the CJK index can look up.
 	messageSearchIndexedBudget = 512
 	// messageSearchScanBudget bounds the newest messages one page scans when
-	// every word is shorter than hub.MinIndexedTermRunes.
+	// no index can: every word is shorter than hub.MinIndexedTermRunes and has
+	// no CJK character (short latin words, digits, punctuation).
 	messageSearchScanBudget = 2048
 	messageSearchBatch      = 64
 	// maxBackfillEvents bounds one backfill transaction.
@@ -51,7 +53,7 @@ const (
 )
 
 func messageSearchSchema(ctx context.Context, tx *sql.Tx) error {
-	for _, statement := range messageSearchStatements {
+	for _, statement := range slices.Concat(messageSearchStatements, cjkSearchStatements) {
 		if _, err := tx.ExecContext(ctx, statement); err != nil {
 			return err
 		}
@@ -66,10 +68,11 @@ func messageSearchSchema(ctx context.Context, tx *sql.Tx) error {
 const messageText = `CASE json_extract(e.data,'$.event.kind') WHEN 'message' THEN json_extract(e.data,'$.event.text') WHEN 'input_delivered' THEN json_extract(e.data,'$.event.text') WHEN '' THEN CASE WHEN json_extract(e.data,'$.timeline') IS NULL THEN json_extract(e.data,'$.input') END END`
 const messageRole = `CASE json_extract(e.data,'$.event.kind') WHEN 'message' THEN 'assistant' ELSE 'user' END`
 
-// indexMessage adds one committed message to the index inside the caller's
-// transaction, so the row commits or rolls back with the message itself. Only
+// indexMessage adds one committed message to both indexes inside the caller's
+// transaction, so the rows commit or roll back with the message itself. Only
 // ordinary sessions are indexed: Worker and companion sessions are never
-// search results.
+// search results. A message already in hub_message_index (an older binary
+// indexed it without the CJK index) still gets its CJK row.
 func indexMessage(ctx context.Context, tx *sql.Tx, seq int64, session, turn string, role hub.MessageRole, text string, at int64) error {
 	if strings.TrimSpace(text) == "" {
 		return nil
@@ -85,11 +88,16 @@ func indexMessage(ctx context.Context, tx *sql.Tx, seq int64, session, turn stri
 	if err != nil {
 		return err
 	}
-	if added, err := result.RowsAffected(); err != nil || added != 1 {
+	added, err := result.RowsAffected()
+	if err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, `INSERT INTO hub_message_fts(rowid,body) VALUES(?,?)`, seq, text)
-	return err
+	if added == 1 {
+		if _, err = tx.ExecContext(ctx, `INSERT INTO hub_message_fts(rowid,body) VALUES(?,?)`, seq, text); err != nil {
+			return err
+		}
+	}
+	return indexCJK(ctx, tx, seq, text)
 }
 
 // indexInserted indexes the history row the caller just inserted.
@@ -104,11 +112,18 @@ func indexInserted(ctx context.Context, tx *sql.Tx, inserted sql.Result, session
 	return indexMessage(ctx, tx, seq, session, turn, role, text, at)
 }
 
-// purgeSessionMessages removes at most bound index rows of one session and
-// reports whether more remain. The history rows themselves are untouched.
+// purgeSessionMessages removes at most bound messages of one session from
+// both indexes and reports whether more remain. The history rows themselves
+// are untouched.
 func purgeSessionMessages(ctx context.Context, tx *sql.Tx, session string, bound int) (bool, error) {
 	const victims = `SELECT seq FROM hub_message_index WHERE session=? ORDER BY seq LIMIT ?`
 	if _, err := tx.ExecContext(ctx, `DELETE FROM hub_message_fts WHERE rowid IN (`+victims+`)`, session, bound); err != nil {
+		return false, err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM hub_message_cjk_fts WHERE rowid IN (SELECT seq FROM hub_message_cjk_rows WHERE seq IN (`+victims+`))`, session, bound); err != nil {
+		return false, err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM hub_message_cjk_rows WHERE seq IN (`+victims+`)`, session, bound); err != nil {
 		return false, err
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM hub_message_index WHERE seq IN (`+victims+`)`, session, bound); err != nil {
@@ -142,11 +157,32 @@ type backfillRow struct {
 	at            int64
 }
 
-// BackfillMessageIndex indexes messages committed before the index existed
+// liveSessions remembers, for one backfill transaction, which sessions are
+// live ordinary conversations whose messages belong in the indexes.
+type liveSessions map[string]bool
+
+func (l liveSessions) ordinary(ctx context.Context, tx *sql.Tx, session string) (bool, error) {
+	if ok, seen := l[session]; seen {
+		return ok, nil
+	}
+	var count int
+	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM hub_sessions WHERE id=? AND `+ordinarySessionFilter, session).Scan(&count); err != nil {
+		return false, err
+	}
+	l[session] = count == 1
+	return count == 1, nil
+}
+
+// BackfillMessageIndex indexes messages committed before the indexes existed
 // (or by an older binary), examining at most maxEvents further history
-// sequences in one transaction. Its cursor is durable, so a restart resumes
-// where the last committed batch stopped. It reads hub_events and never
-// changes them.
+// sequences in one transaction. Two durable cursors make it resumable across
+// restarts. While the CJK cursor is behind the trigram cursor (a database
+// whose trigram index predates the CJK index), a batch catches the CJK index
+// up over already-indexed messages; otherwise it advances the trigram pass,
+// which writes both indexes, and the CJK cursor moves with it. The CJK cursor
+// never passes the trigram one, so whatever an older binary's backfill adds to
+// hub_message_index lands above it. Progress reports the CJK cursor, the lower
+// of the two. It reads hub_events and never changes them.
 func (s *Store) BackfillMessageIndex(ctx context.Context, maxEvents int) (progress hub.MessageIndexProgress, err error) {
 	defer func() { err = normalizeStoreError(err) }()
 	if maxEvents < 1 || maxEvents > maxBackfillEvents {
@@ -160,11 +196,23 @@ func (s *Store) BackfillMessageIndex(ctx context.Context, maxEvents int) (progre
 				return err
 			}
 		}
-		var scanned, total int64
+		var scanned, cjk, total int64
 		if err := tx.QueryRowContext(ctx, `SELECT scanned FROM hub_message_index_state WHERE id=1`).Scan(&scanned); err != nil {
 			return err
 		}
+		if err := tx.QueryRowContext(ctx, `SELECT scanned FROM hub_message_cjk_state WHERE id=1`).Scan(&cjk); err != nil {
+			return err
+		}
 		if err := tx.QueryRowContext(ctx, `SELECT coalesce(max(seq),0) FROM hub_events`).Scan(&total); err != nil {
+			return err
+		}
+		if cjk < scanned {
+			upper := min(scanned, cjk+int64(maxEvents))
+			progress = hub.MessageIndexProgress{Scanned: uint64(upper), Total: uint64(max(total, 0)), Done: upper >= total}
+			if err := catchUpCJK(ctx, tx, cjk, upper); err != nil {
+				return err
+			}
+			_, err := tx.ExecContext(ctx, `UPDATE hub_message_cjk_state SET scanned=? WHERE id=1`, upper)
 			return err
 		}
 		upper := min(total, scanned+int64(maxEvents))
@@ -192,16 +240,11 @@ func (s *Store) BackfillMessageIndex(ctx context.Context, maxEvents int) (progre
 		if err = errors.Join(err, rows.Err(), rows.Close()); err != nil {
 			return err
 		}
-		live := map[string]bool{}
+		live := liveSessions{}
 		for _, row := range found {
-			ok, seen := live[row.session]
-			if !seen {
-				var count int
-				if err = tx.QueryRowContext(ctx, `SELECT count(*) FROM hub_sessions WHERE id=? AND `+ordinarySessionFilter, row.session).Scan(&count); err != nil {
-					return err
-				}
-				ok = count == 1
-				live[row.session] = ok
+			ok, err := live.ordinary(ctx, tx, row.session)
+			if err != nil {
+				return err
 			}
 			if !ok {
 				continue
@@ -210,7 +253,11 @@ func (s *Store) BackfillMessageIndex(ctx context.Context, maxEvents int) (progre
 				return err
 			}
 		}
-		_, err = tx.ExecContext(ctx, `UPDATE hub_message_index_state SET scanned=? WHERE id=1`, upper)
+		if _, err = tx.ExecContext(ctx, `UPDATE hub_message_index_state SET scanned=? WHERE id=1`, upper); err != nil {
+			return err
+		}
+		// indexMessage wrote the CJK rows of this range too.
+		_, err = tx.ExecContext(ctx, `UPDATE hub_message_cjk_state SET scanned=max(scanned,?) WHERE id=1`, upper)
 		return err
 	})
 	if err == nil && !purged {
@@ -269,12 +316,16 @@ type searchCandidate struct {
 }
 
 // SearchMessages reads one bounded page of committed messages matching every
-// word of query, newest first. Words of three or more characters go through
-// the trigram index; a query of only shorter words scans the newest index rows
-// instead. Either way one page examines a fixed budget of candidates and
-// reports where to continue, so no request walks a whole session or the whole
-// history. Deleted, Worker and companion sessions and messages outside the
-// session's current version line are skipped.
+// word of query, newest first. Words of three or more characters can go
+// through the trigram index and words with CJK characters through the CJK
+// index; a page uses the one index that constrains more of the words (the
+// trigram index on a tie) and checks every candidate against all words. Only
+// a query whose words are all short with no CJK character (short latin words,
+// digits, punctuation) scans the newest index rows instead. Either way one page
+// examines a fixed budget of candidates and reports where to continue, so no
+// request walks a whole session or the whole history. Deleted, Worker and
+// companion sessions and messages outside the session's current version line
+// are skipped.
 func (s *Store) SearchMessages(ctx context.Context, query string, cursor hub.MessageSearchCursor, limit int) (page hub.MessageSearchPage, err error) {
 	defer func() { err = normalizeStoreError(err) }()
 	terms, err := hub.ParseMessageQuery(query)
@@ -284,14 +335,24 @@ func (s *Store) SearchMessages(ctx context.Context, query string, cursor hub.Mes
 	if limit < 1 || limit > hub.MaxMessageSearchPage || cursor.Before > math.MaxInt64 {
 		return page, errors.New("bounded message search cursor/limit required")
 	}
-	var indexed []string
+	var trigrams, characters []string
 	for _, term := range terms {
 		if utf8.RuneCountInString(term) >= hub.MinIndexedTermRunes {
-			indexed = append(indexed, `"`+strings.ReplaceAll(term, `"`, `""`)+`"`)
+			trigrams = append(trigrams, `"`+strings.ReplaceAll(term, `"`, `""`)+`"`)
+		}
+		if phrase := cjkPhrase(term); phrase != "" {
+			characters = append(characters, phrase)
 		}
 	}
+	var lookup messageLookup
+	switch {
+	case len(characters) > len(trigrams):
+		lookup = messageLookup{table: "hub_message_cjk_fts", match: strings.Join(characters, " AND ")}
+	case len(trigrams) != 0:
+		lookup = messageLookup{table: "hub_message_fts", match: strings.Join(trigrams, " AND ")}
+	}
 	budget := messageSearchScanBudget
-	if len(indexed) != 0 {
+	if lookup.table != "" {
 		budget = messageSearchIndexedBudget
 	}
 	before := int64(math.MaxInt64)
@@ -306,7 +367,7 @@ func (s *Store) SearchMessages(ctx context.Context, query string, cursor hub.Mes
 			return hub.MessageSearchPage{}, err
 		}
 		want := min(messageSearchBatch, budget-page.Examined)
-		candidates, err := s.searchCandidates(ctx, strings.Join(indexed, " AND "), before, want)
+		candidates, err := s.searchCandidates(ctx, lookup, before, want)
 		if err != nil {
 			return hub.MessageSearchPage{}, err
 		}
@@ -361,14 +422,21 @@ func (s *Store) SearchMessages(ctx context.Context, query string, cursor hub.Mes
 	return page, nil
 }
 
+// messageLookup is the full-text index one search page reads and the FTS5
+// expression it matches; the zero value scans the newest index rows instead.
+// table is one of the two constant index names, never user input.
+type messageLookup struct {
+	table, match string
+}
+
 // searchCandidates reads the next batch of index rows below before, newest
-// first, with each row's message text: through the trigram index when match
-// is set, otherwise straight down the index.
-func (s *Store) searchCandidates(ctx context.Context, match string, before int64, limit int) ([]searchCandidate, error) {
+// first, with each row's message text: through the lookup's index when it has
+// one, otherwise straight down the index.
+func (s *Store) searchCandidates(ctx context.Context, lookup messageLookup, before int64, limit int) ([]searchCandidate, error) {
 	var rows *sql.Rows
 	var err error
-	if match != "" {
-		rows, err = s.list.QueryContext(ctx, `SELECT m.seq,m.session,m.turn,m.role,m.time,`+messageText+` FROM hub_message_fts f JOIN hub_message_index m ON m.seq=f.rowid JOIN hub_events e ON e.seq=m.seq WHERE hub_message_fts MATCH ? AND f.rowid<? ORDER BY f.rowid DESC LIMIT ?`, match, before, limit)
+	if lookup.table != "" {
+		rows, err = s.list.QueryContext(ctx, `SELECT m.seq,m.session,m.turn,m.role,m.time,`+messageText+` FROM `+lookup.table+` f JOIN hub_message_index m ON m.seq=f.rowid JOIN hub_events e ON e.seq=m.seq WHERE `+lookup.table+` MATCH ? AND f.rowid<? ORDER BY f.rowid DESC LIMIT ?`, lookup.match, before, limit)
 	} else {
 		rows, err = s.list.QueryContext(ctx, `SELECT m.seq,m.session,m.turn,m.role,m.time,`+messageText+` FROM hub_message_index m JOIN hub_events e ON e.seq=m.seq WHERE m.seq<? ORDER BY m.seq DESC LIMIT ?`, before, limit)
 	}

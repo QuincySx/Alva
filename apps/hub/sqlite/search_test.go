@@ -88,12 +88,26 @@ func legacyBeginTurn(t *testing.T, store *Store, id, prompt string) (hub.Claim, 
 		t.Fatal(err)
 	}
 	claim, beginErr := store.BeginTurn(ctx, id, prompt)
-	for _, statement := range []string{`DROP TABLE hub_message_fts`, `DROP TABLE hub_message_index`, `DROP TABLE hub_message_index_state`} {
-		if _, err = store.db.ExecContext(ctx, statement); err != nil {
+	dropMessageIndex(t, store.db, messageIndexTables...)
+	return claim, beginErr
+}
+
+// messageIndexTables are every derived message-search table: the trigram
+// index with its metadata and cursor, and the CJK index with its guard rows
+// and cursor. cjkIndexTables are only the latter, what a database indexed by
+// the trigram-only release lacks.
+var (
+	cjkIndexTables     = []string{"hub_message_cjk_fts", "hub_message_cjk_rows", "hub_message_cjk_state"}
+	messageIndexTables = append([]string{"hub_message_fts", "hub_message_index", "hub_message_index_state"}, cjkIndexTables...)
+)
+
+func dropMessageIndex(t testing.TB, db *sql.DB, tables ...string) {
+	t.Helper()
+	for _, table := range tables {
+		if _, err := db.Exec(`DROP TABLE ` + table); err != nil {
 			t.Fatal(err)
 		}
 	}
-	return claim, beginErr
 }
 
 func historyFingerprint(t *testing.T, s *Store) string {
@@ -246,8 +260,9 @@ func TestMessageSearchPagesNewestFirstWithoutGapsOrRepeats(t *testing.T) {
 			seen[hit.Sequence] = true
 		}
 	}
-	// Short words scan a fixed budget per page: rare matches still page to the
-	// end, and a page may honestly come back empty with more to read.
+	// Short words without a CJK character scan a fixed budget per page: rare
+	// matches still page to the end, and a page may honestly come back empty
+	// with more to read. Short CJK words go through the CJK index instead.
 	session, err := s.CreateSession(ctx, "稀疏", t.TempDir(), target("alva"))
 	if err != nil {
 		t.Fatal(err)
@@ -260,19 +275,22 @@ func TestMessageSearchPagesNewestFirstWithoutGapsOrRepeats(t *testing.T) {
 	for index := range texts {
 		texts[index] = fmt.Sprintf("普通回复 %d", index)
 		if index%1700 == 0 {
-			texts[index] = fmt.Sprintf("稀有词 %d", index)
+			texts[index] = fmt.Sprintf("稀有词 zq %d", index)
 		}
 	}
 	bulkReplies(t, s, claim, texts, true)
-	first, err := s.SearchMessages(ctx, "稀有", hub.MessageSearchCursor{}, 10)
+	first, err := s.SearchMessages(ctx, "zq", hub.MessageSearchCursor{}, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if first.Examined != messageSearchScanBudget || !first.HasMore {
 		t.Fatalf("short-word page did not stop at its scan budget: %+v", first)
 	}
-	if hits := searchAll(t, s, "稀有", 10); len(hits) != 3 {
+	if hits := searchAll(t, s, "zq", 10); len(hits) != 3 {
 		t.Fatalf("budgeted scan lost rare matches: %d", len(hits))
+	}
+	if first, err = s.SearchMessages(ctx, "稀有", hub.MessageSearchCursor{}, 10); err != nil || first.Examined != 3 || first.HasMore || len(first.Hits) != 3 {
+		t.Fatalf("a two-character Chinese word did not use the CJK index: %+v %v", first, err)
 	}
 	if hits := searchAll(t, s, "稀有词", 10); len(hits) != 3 {
 		t.Fatalf("indexed lookup lost rare matches: %d", len(hits))
@@ -442,11 +460,7 @@ func TestMessageBackfillIndexesExistingHistoryResumablyWithoutChangingIt(t *test
 		t.Fatal(err)
 	}
 	// Make this a database written before the index existed.
-	for _, statement := range []string{`DROP TABLE hub_message_fts`, `DROP TABLE hub_message_index`, `DROP TABLE hub_message_index_state`} {
-		if _, err = s.db.Exec(statement); err != nil {
-			t.Fatal(err)
-		}
-	}
+	dropMessageIndex(t, s.db, messageIndexTables...)
 	history := historyFingerprint(t, s)
 	if err = s.Close(); err != nil {
 		t.Fatal(err)
