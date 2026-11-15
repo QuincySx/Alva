@@ -1,5 +1,5 @@
 // INPUT: Redacted key hints of the edited connection, typed key drafts and the last catalog test record.
-// OUTPUT: Ordered key-list editor (replace, delete, backup keys), the full-list ConnectionUpdate edit and per-key test results.
+// OUTPUT: Ordered key-list editor (replace, delete, backup keys; required wording for official presets), the full-list ConnectionUpdate edit and per-key test results.
 // POS: [L7 Hub UI] Key text only lives in page-local drafts; the service owns storage, relay policy and test persistence.
 //go:build desktop
 
@@ -133,6 +133,17 @@ func connectionPill(c *ui.Context, text string, ok bool) {
 	})
 }
 
+// connectionKeyCopy is the single-key field's title, placeholder and hint.
+// Official API services always need the vendor's key; only custom and local
+// services may run without authentication. Saving stays allowed either way
+// (the manager then warns about a keyless preset).
+func connectionKeyCopy(source string, custom bool) (title, placeholder, hint string) {
+	if preset, ok := connectionPresetFor(source); ok && !custom {
+		return "API Key", "粘贴你的 API Key", preset.keyHint
+	}
+	return "API Key（可选）", "服务不需要认证时留空", ""
+}
+
 // buildConnectionKeys is the 密钥 block of the connection form.
 func (p *NativePage) buildConnectionKeys(c *ui.Context, busy, custom bool) {
 	v := &p.connections
@@ -192,11 +203,15 @@ func (p *NativePage) buildConnectionKeys(c *ui.Context, busy, custom bool) {
 	// Saved keys are edited through their rows; the single input only serves a
 	// connection that has no saved key (create, or an edit that started keyless).
 	if !saved {
+		title, placeholder, hint := connectionKeyCopy(v.source, custom)
 		var key ui.Element
 		ui.Column(c).FillWidth().Gap(8).Children(func() {
-			ui.Text(c, "API Key（可选）").FontSize(workspaceFontBody).FontWeight(600).LineHeight(1.5)
+			ui.Text(c, title).FontSize(workspaceFontBody).FontWeight(600).LineHeight(1.5)
 			key = workspaceControlPassword(c, "connection-key", &v.draft.APIKey, &v.revealAPIKey, locked).
-				Label("Edit API Key").Placeholder("服务不需要认证时留空").OnChange(p.resetConnectionProbe).Ref(&v.keyFocus)
+				Label("Edit API Key").Placeholder(placeholder).OnChange(p.resetConnectionProbe).Ref(&v.keyFocus)
+			if hint != "" {
+				ui.Text(c, hint).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.TextMuted).Wrap()
+			}
 		})
 		if !custom && !v.details {
 			key.Ref(&v.focus)

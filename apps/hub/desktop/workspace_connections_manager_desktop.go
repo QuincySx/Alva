@@ -1,5 +1,5 @@
 // INPUT: Redacted connection snapshot, its explicit model declarations and page-local filter/search/collapse state.
-// OUTPUT: Two-column connection manager: connection list with the detected-local-CLI block, access summary and grouped enable/disable model list.
+// OUTPUT: Two-column connection manager: top-down connection list + detected-local-CLI block with a pinned add action, zero-connection empty state, not-selectable/keyless notices, access summary and grouped enable/disable model list.
 // POS: [L7 Hub UI] Read-mostly view; every change goes through the existing revision-checked save/enable/delete handlers.
 //go:build desktop
 
@@ -96,32 +96,100 @@ func (p *NativePage) buildConnectionManager(c *ui.Context) {
 	v := &p.connections
 	t := c.Theme()
 	ui.Row(c).Label("Connection manager").Fill().Gap(12).Children(func() {
+		// Top-down: 我的连接 → 检测到本机 CLI, scrolling together; the remaining
+		// height stays below them and 添加连接 is pinned at the bottom.
 		ui.Column(c).Label("Connection list").Width(208).FillHeight().Shrink(0).Padding(12).Gap(8).Background(t.Surface).Children(func() {
-			ui.Text(c, "我的连接").FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.TextMuted)
 			ui.Scroll(c.Key("connections-list")).Grow(1).MinHeight(0).FillWidth().Children(func() {
-				ui.Column(c).FillWidth().Gap(8).Children(func() {
-					for _, entry := range v.entries {
-						connectionListRow(c, entry, entry.ID == v.selected).Disabled(v.saving).
-							OnClick(func() { v.selected, v.deleteReview, v.problem = entry.ID, false, "" })
-					}
-					if len(v.entries) == 0 && !v.loading {
-						ui.Text(c, "尚未添加连接").TextColor(t.TextMuted)
-					}
+				ui.Column(c).FillWidth().Gap(16).Children(func() {
+					ui.Column(c).Label("My connections").FillWidth().Gap(8).Children(func() {
+						ui.Text(c, "我的连接").FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.TextMuted)
+						for _, entry := range v.entries {
+							connectionListRow(c, entry, entry.ID == v.selected).Disabled(v.saving).
+								OnClick(func() { v.selected, v.deleteReview, v.problem = entry.ID, false, "" })
+						}
+						if len(v.entries) == 0 && !v.loading {
+							ui.Text(c, "尚未添加连接").FontSize(workspaceFontBody).LineHeight(1.5).TextColor(t.TextMuted)
+						}
+					})
+					p.buildLocalEngines(c)
 				})
 			})
-			p.buildLocalEngines(c)
 			workspaceControlIconButton(c, "connection-list-add", "添加连接", "plus", "secondary", v.loading || v.saving || v.readFailed).
-				FillWidth().Label("添加连接").OnClick(func() { v.mode, v.deleteReview, v.problem = "sources", false, "" })
+				FillWidth().Label("添加连接").OnClick(p.startConnectionCreate)
 		})
 		ui.Column(c).Label("Connection models").Grow(1).MinWidth(0).FillHeight().Padding(16).Gap(16).Background(t.Surface).Children(func() {
 			entry, ok := p.selectedConnection()
 			if !ok {
+				if len(v.entries) == 0 && !v.loading && !v.readFailed {
+					p.buildConnectionEmpty(c)
+				}
 				return
 			}
 			p.buildConnectionDetailHeader(c, entry)
+			for _, notice := range connectionNotices(entry) {
+				connectionNotice(c, notice)
+			}
 			p.buildConnectionAccess(c, entry)
 			p.buildConnectionModelList(c, entry)
 		})
+	})
+}
+
+func (p *NativePage) startConnectionCreate() {
+	v := &p.connections
+	v.mode, v.deleteReview, v.problem = "sources", false, ""
+}
+
+// buildConnectionEmpty fills the detail pane before any connection exists.
+func (p *NativePage) buildConnectionEmpty(c *ui.Context) {
+	v := &p.connections
+	t := c.Theme()
+	ui.Column(c).Label("No connections").Grow(1).FillWidth().MinHeight(0).Gap(12).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		ui.Box(c).Size(40, 40).Radius(8).Background(workspacePalette(c).subtle).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+			ui.Icon(c, workspaceIcon("plug")).Size(workspaceIconSize, workspaceIconSize).TextColor(t.TextMuted)
+		})
+		ui.Text(c, "还没有模型连接").FontSize(workspaceFontSubtitle).FontWeight(600).LineHeight(1.5)
+		ui.Text(c, "添加 OpenAI、Anthropic 等服务的 API Key 后，启用的模型会出现在输入框的模型选择里。").
+			FontSize(workspaceFontBody).LineHeight(1.5).TextColor(t.TextMuted).MaxWidth(420).TextAlign(ui.Center).Wrap()
+		if p.Service.LocalEngines != nil {
+			ui.Text(c, "已安装 Codex 等命令行工具？也可以用左侧「检测到本机 CLI」直接连接，无需 API Key。").
+				FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.TextMuted).MaxWidth(420).TextAlign(ui.Center).Wrap()
+		}
+		workspaceControlIconButton(c, "connection-empty-add", "添加连接", "plus", "primary", v.loading || v.saving || v.readFailed).
+			Label("Add first connection").AlignSelf(ui.Center).OnClick(p.startConnectionCreate)
+	})
+}
+
+// connectionNotices explains, from the saved connection alone, why its models
+// would not appear in model selection or why its requests would likely fail.
+// Nothing is blocked: saving already succeeded and these only point to the fix.
+func connectionNotices(entry hub.ModelConnection) []string {
+	var notices []string
+	enabled := 0
+	for _, model := range entry.Models {
+		if model.Enabled {
+			enabled++
+		}
+	}
+	switch {
+	case !entry.Enabled:
+		notices = append(notices, "此连接已停用，它的模型不会出现在模型选择里。点「启用连接」后才能使用。")
+	case len(entry.Models) == 0:
+		notices = append(notices, "还没有添加模型，此连接不会出现在模型选择里。点「添加模型」获取模型目录，并启用至少一个模型。")
+	case enabled == 0:
+		notices = append(notices, "还没有启用的模型，此连接不会出现在模型选择里。在下方列表打开至少一个模型的开关。")
+	}
+	if preset, ok := connectionPresetForEndpoint(entry.Endpoint); ok && !entry.HasAPIKey {
+		notices = append(notices, "未设置 API Key，发往 "+preset.name+" 的请求很可能会失败。点「编辑连接」补填密钥。")
+	}
+	return notices
+}
+
+func connectionNotice(c *ui.Context, text string) {
+	t := c.Theme()
+	ui.Row(c).Label("Connection notice").FillWidth().Padding(12).Gap(8).Radius(8).Background(workspacePalette(c).subtle).AlignItems(ui.Start).Children(func() {
+		ui.Icon(c, workspaceIcon("triangle-alert")).Size(workspaceIconSize, workspaceIconSize).Shrink(0).TextColor(t.Warning)
+		ui.Text(c, text).Role(ui.RoleStatus).FontSize(workspaceFontBody).LineHeight(1.5).Grow(1).MinWidth(0).Wrap()
 	})
 }
 

@@ -164,3 +164,37 @@ func TestLocalCLIManualExecutableAndRestartNotice(t *testing.T) {
 	}
 	saveMCPNoticeScreenshot(t, tester, "t2-restart.png")
 }
+
+func TestEmptyConnectionManagerListsTopDownAndOffersFirstConnection(t *testing.T) {
+	s, _ := connectionsFixture(t)
+	fake := &uiLocalEngines{found: []hub.LocalEngineCandidate{
+		{Vendor: "codex", Name: "Codex", Command: "/opt/homebrew/bin/codex", Version: "codex-cli 0.169.0", Path: "/opt/homebrew/bin:/usr/bin:/bin", ConfigDirectory: "/Users/someone/.codex"},
+	}}
+	fake.install(t, s)
+	p := NewNativePage(s)
+	tester := openConnectionTestPage(t, p, 1240, 850)
+	settleLocalEngines(t, p, tester)
+	list, listOK := tester.Find("Connection list")
+	mine, mineOK := tester.Find("My connections")
+	local, localOK := tester.Find("Local CLIs")
+	add, addOK := tester.Find("添加连接")
+	if !listOK || !mineOK || !localOK || !addOK || !tester.HasText("尚未添加连接") {
+		t.Fatalf("empty manager is missing a left-column block: %q", tester.Texts())
+	}
+	// 我的连接 → 检测到本机 CLI directly below → spacer → 添加连接 pinned at the bottom.
+	if mine.Y > local.Y || local.Y-(mine.Y+mine.H) > 24 || add.Y-(local.Y+local.H) < 200 || list.Y+list.H-(add.Y+add.H) > 12.5 {
+		t.Fatalf("left column order: list=%+v mine=%+v local=%+v add=%+v", list, mine, local, add)
+	}
+	models, _ := tester.Find("Connection models")
+	first, firstOK := tester.Find("Add first connection")
+	if !firstOK || first.X < models.X || first.Y < models.Y || first.Y+first.H > models.Y+models.H ||
+		!tester.HasText("还没有模型连接") || !tester.HasText("「检测到本机 CLI」直接连接，无需 API Key") {
+		t.Fatalf("empty detail pane did not offer the first connection and the local CLI option: %q", tester.Texts())
+	}
+	saveConnectionsScreenshotPair(t, tester, "g1-06-empty-manager")
+	connectionClick(t, tester, "Add first connection")
+	tester.Frame()
+	if p.connections.mode != "sources" || !tester.HasText("添加供应商") {
+		t.Fatal("the empty state's add action did not open the source chooser")
+	}
+}

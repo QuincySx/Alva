@@ -1,5 +1,5 @@
 // INPUT: Shared connection service, redacted committed DTOs and native MyGo controls.
-// OUTPUT: Request-bound create/recovery, explicit CRUD, masked drafts, ordered-key drafts, cancellable catalog/manual model selection, per-key test results and per-model context-window declarations.
+// OUTPUT: Official source presets, default-enabled request-bound create/recovery, explicit CRUD, masked drafts, ordered-key drafts, cancellable catalog/manual model selection, per-key test results and per-model context-window declarations.
 // POS: [L7 Hub UI] Owns page-local drafts and navigation; product service owns policy, secrets and routes.
 //go:build desktop
 
@@ -157,6 +157,37 @@ func (p *NativePage) editingConnection() (hub.ModelConnection, bool) {
 	return hub.ModelConnection{}, false
 }
 
+// connectionPreset is one "API 服务" source: an official endpoint that needs
+// the vendor's API key. Custom and Local sources may legitimately run without
+// authentication, so only presets present the key as required.
+type connectionPreset struct{ source, name, protocol, endpoint, catalog, keyHint string }
+
+var connectionPresets = []connectionPreset{
+	{"OpenAI", "OpenAI", "openai_responses", "https://api.openai.com/v1/responses", "https://api.openai.com/v1/models", "可在 platform.openai.com 创建 API Key。"},
+	{"Anthropic", "Anthropic", "anthropic", "https://api.anthropic.com/v1/messages", "https://api.anthropic.com/v1/models", "可在 console.anthropic.com 创建 API Key。"},
+	{"Gemini", "Google Gemini", "gemini", "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent", "https://generativelanguage.googleapis.com/v1beta/models", "可在 aistudio.google.com 创建 API Key。"},
+}
+
+func connectionPresetFor(source string) (connectionPreset, bool) {
+	for _, preset := range connectionPresets {
+		if preset.source == source {
+			return preset, true
+		}
+	}
+	return connectionPreset{}, false
+}
+
+// connectionPresetForEndpoint finds the preset whose official host serves
+// endpoint, so a saved connection is recognised after its form is gone.
+func connectionPresetForEndpoint(endpoint string) (connectionPreset, bool) {
+	for _, preset := range connectionPresets {
+		if connectionSameOrigin(preset.endpoint, endpoint) {
+			return preset, true
+		}
+	}
+	return connectionPreset{}, false
+}
+
 func (p *NativePage) chooseConnectionSource(source string) {
 	v := &p.connections
 	if v.saving || v.loading {
@@ -166,26 +197,20 @@ func (p *NativePage) chooseConnectionSource(source string) {
 	// Returning through the source chooser keeps the same source's draft.
 	if v.source != source {
 		p.resetConnectionProbe()
-		v.draft = hub.ConnectionUpdate{Auth: "api_key"}
+		// A new connection starts enabled: saving it is what makes its enabled
+		// models selectable. Editing copies the saved flag instead.
+		v.draft = hub.ConnectionUpdate{Auth: "api_key", Enabled: true}
 		v.headers, v.modelID, v.modelName = nil, "", ""
 		v.details, v.advanced = false, false
 		v.contextWindows = nil
 		v.resetKeyRows()
 		v.draftMissing = false
 		v.draftStale, v.creationRequest, v.creationAttempt = false, "", nil
-		switch source {
-		case "OpenAI":
-			v.draft.Name, v.draft.Protocol, v.draft.Endpoint = "OpenAI", "openai_responses", "https://api.openai.com/v1/responses"
-			v.draft.CatalogURL = "https://api.openai.com/v1/models"
-		case "Anthropic":
-			v.draft.Name, v.draft.Protocol, v.draft.Endpoint = "Anthropic", "anthropic", "https://api.anthropic.com/v1/messages"
-			v.draft.CatalogURL = "https://api.anthropic.com/v1/models"
-		case "Gemini":
-			v.draft.Name, v.draft.Protocol, v.draft.Endpoint = "Google Gemini", "gemini", "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-			v.draft.CatalogURL = "https://generativelanguage.googleapis.com/v1beta/models"
-		case "Local":
+		if preset, ok := connectionPresetFor(source); ok {
+			v.draft.Name, v.draft.Protocol, v.draft.Endpoint, v.draft.CatalogURL = preset.name, preset.protocol, preset.endpoint, preset.catalog
+		} else if source == "Local" {
 			v.draft.Name, v.draft.Protocol, v.draft.Auth = "本地模型服务", "openai_chat", "none"
-		default:
+		} else {
 			v.draft.Protocol = "openai_responses"
 		}
 		v.autoCatalog = v.draft.CatalogURL

@@ -245,7 +245,6 @@ func TestNativeSavedConnectionBecomesDeveloperTargetAndDisableInvalidatesPreview
 	connectionType(t, tester, "Edit 模型目录地址（可选，同源）", upstream.URL+"/models")
 	connectionType(t, tester, "Edit 模型 ID", "exact-ui-model")
 	tester.Key(0, ui.KeyEnter)
-	connectionClick(t, tester, "Enable connection draft")
 	connectionClick(t, tester, "Save connection")
 	settleConnections(t, p, tester)
 	if len(a.Service.Developer.Targets()) != 1 || calls.Load() != 0 {

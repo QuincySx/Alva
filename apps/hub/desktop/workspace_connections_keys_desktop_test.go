@@ -46,6 +46,26 @@ func saveConnectionsScreenshot(t *testing.T, tester *ui.Tester, name string) {
 	}
 }
 
+// saveConnectionsScreenshotPair renders the current frame in light and dark,
+// then returns the tester to light.
+func saveConnectionsScreenshotPair(t *testing.T, tester *ui.Tester, base string) {
+	t.Helper()
+	if os.Getenv("ALVA_CONNECTIONS_SCREENSHOT_DIR") == "" {
+		return
+	}
+	for _, dark := range []bool{false, true} {
+		suffix := "light"
+		if dark {
+			suffix = "dark"
+		}
+		tester.SetDark(dark)
+		tester.Frame()
+		saveConnectionsScreenshot(t, tester, base+"-"+suffix+".png")
+	}
+	tester.SetDark(false)
+	tester.Frame()
+}
+
 func keyedConnection(t *testing.T, s *product.HubService, name, endpoint string, keys ...string) hub.ModelConnection {
 	t.Helper()
 	edits := make([]hub.ConnectionKeyEdit, len(keys))
