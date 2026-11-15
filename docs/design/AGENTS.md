@@ -10,4 +10,4 @@ Respect the chosen authoring tool. In the current SmallPen HTML package format i
 ## 业务域清单
 | 路径 | 职责 |
 |---|---|
-| alva/ | Formal design package on the single 01 产品界面 canvas (23 pages, 24 HTML files): shared Tokens, UI typography, pinned Lucide icons, editor menus/voice/lifecycle states and product/settings/model/companion pages; native HTML review workflow, CLI pitfalls and Go/HTML ownership plan. The old wireframe and draft canvases left the maintained package on 2026-11-11 (recoverable from git `47f6f5cc`) |
+| alva/ | Formal design package on the single 01 产品界面 canvas (24 saved pages, 25 HTML files, including44 conversation-process review): shared Tokens, UI typography, pinned Lucide icons, editor menus/voice/lifecycle states and product/settings/model/companion pages; native HTML review workflow, CLI pitfalls and Go/HTML ownership plan. The old wireframe and draft canvases left the maintained package on 2026-11-11 (recoverable from git `47f6f5cc`) |

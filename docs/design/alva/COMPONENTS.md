@@ -1,10 +1,34 @@
 # Alva 常用组件覆盖与复用
 
-Avoid unnecessary secondary labels and descriptions. Let the layout do the explaining
+## 聊天过程的组合 · 2026-11-14
 
-以当前正式页面及已明确的工作台、对话、资料、协作、自动化、设置和诊断需求为范围。一个包 `alva.smallpen` 同时容纳共享 Token/组件与页面：共享定义由生成器维护，页面直接编辑；旧 Foundation/Product 两包分工已随 2026-11-09 的格式迁移结束（历史见下文与 DESIGN.md）。Go 侧的组件库是 Alva Kit（`apps/ui/kit`，[ADR 0014](../../adr/0014-alva-kit-component-library.md)）：token 与组件目录以本设计为单一来源，经导出脚本进入 Kit，不对外独立发布。
+2026-11-15：21／22（含窄窗）／27／29／40已统一共享Composer与interaction区块，44仍为对照；同类paint覆盖已归回组件。页面布局依照home-composer现有Token标尺，组件生成器同时保留副本基底／变体paint；作者使用与排查见CLI-GUIDE。
 
-正式目录为 **56 个 Alva 组件、481 个原生变体**（2026-11-09 起在新格式包 `alva.smallpen` 中由 `source/build_next.py` 生成，命令写法见 [CLI-GUIDE](./CLI-GUIDE.md)；下文提到的 `page draw`、intent 等旧 CLI 用法仅为历史记录）。ProviderForm仅区分Preset/Custom结构，ProviderModels独立表达6种目录状态，不将供应商与状态相乘。输入区的Composer使用14个视觉样本；草稿、执行、录音、浮层在运行时独立，不照抄为互斥枚举。Icon保留68个原始符号，并用原生flipX表达唯一PanelLeft语义选择；已有Button的112个组合计入总数，数量不是完整度指标。历史组件另行保留。
+44的紧凑过程密度已落实到共享ToolActivity／CodeBlock作者定义；具体padding、行高与主操作区别只在home-composer SPEC维护。页面组合不会通过不对称padding或新增字号补偿。Go Kit／APP尺寸接线仍待后续实施。
+
+现有Button／ToolActivity／CodeBlock组合成父级拥有的过程区，四层显隐与业务来源只在[home-composer SPEC](./requirements/home-composer.md#执行过程的逐层查看--2026-11-14)定义；不增加按调用类别或展开组合相乘的组件变体。当前22默认收起；四层视觉保存在同一文稿的交互／44 聊天过程供审阅，Web点击和Go交互尚未接线。阅读正文复用type-subtitle-reading，导航及工具摘要保持现行角色；短／长消息的CLI能力边界见CLI-GUIDE。
+
+## 消息头像与阅读对齐 · 2026-11-14
+
+MessageHeader复用现有Author轴：Assistant／User的Avatar默认hidden，Partner显式shown；不用全局头像开关或新变体。普通会话由父级省略整条重复身份行，单机器人身份集中在顶部，群聊保留成员Header；正文没有头像占位列。消息内容及Composer统一左对齐和16内距，最大阅读列960，详情见 [消息身份与阅读排版](./requirements/home-composer.md#消息身份与阅读排版--2026-11-14)。名册头像、功能图标与其他组件保持；本轮设计更新尚未同步Go实现。
+
+## 当前伙伴对象命名 · 2026-11-14
+
+“伙伴”指有各自配置与工作文件夹的智能体，名册分组为智能体／群聊；27和28现为智能体会话／智能体配置，文件路径与当前跳转／SPEC绑定一起改名。文件夹字段分别标明智能体和群聊归属，群内执行使用群目录，身份配置仍属于智能体。仅内容与命名调整，不增加组件／Token／变体或改动前轮布局；语义正本见CONTEXT与companions SPEC。
+
+## 前一版伙伴视觉提案 · 2026-11-14
+
+27–30重新组合既有Avatar／MessageHeader／Composer及Button／Input／TextArea／Checkbox／Icon，基础56组件／495变体与76 Tokens均不变。24头像槽与对称上下padding稳定32高名册行；发送复用Composer的32圆形Icon按钮，未接线的附件／模型／权限／语音入口在伙伴组合中隐藏。资料和群设置仍在主区编辑，固定底栏，复用已有输入控件；新外观不授予权限或接入新的业务能力。当前布局和行为正本见 [companions SPEC](./requirements/companions.md)，下方原生基线组合仅作历史比较。
+
+## 历史：伙伴模块的现状组合 · 2026-11-14
+
+27–30统一复用Sidebar及Button／Input／TextArea／Checkbox／Icon；名册是原生简单图标＋标签行，不使用带头像／说明的CompanionRow来误表达当前APP。资料和群设置在主区内联，独立滚动正文＋固定操作底栏，不再复用Dialog画不存在的弹窗。TextArea作者定义改为四边space.3=12，与既有apps/ui/kit及workspaceControlTextArea一致，六种State不变。名册选中、账户确认和表单草稿各由原owner拥有；具体状态与行为只写在 [companions SPEC](./requirements/companions.md)。
+
+## 当前 Sidebar 整理提案 · 2026-11-13
+
+Sidebar供21／22／40／27–30复用。当前提案统一项目区，新增的是既有IconButton组成的AddProject入口，不是新的组件或业务画板。Git根Code／目录根Folder居左，disclosure居右，根标签与其他导航对齐；下级工作区／会话只多8px。NavItem.Depth=Root左8、Child左16、Grandchild左24／右8，复用7种State形成21组合。不要恢复旧基线的28px leading或叠加外层缩进。Worktree可选会话层默认隐藏，沿TreeRow惯例由父级视图控制可见性、箭头和选中路径，不为每个Worktree增加全局Sidebar配置轴。
+
+编辑入口仍是source/design_system.py与生成器；不要写嵌套实例padding期待生效，不让通用navigation recipe覆盖Sidebar。Root与Child预览同步到开发画廊，不改变产品APP。添加项目、分类与真实展开状态的权威正文在 [navigation SPEC](./requirements/navigation.md)；当前revision、默认／展开预览与覆盖边界见 [DESIGN](./DESIGN.md#当前worktree可选会话层--2026-11-13)。
 
 ## 原生顶部壳复用 · 2026-11-05
 

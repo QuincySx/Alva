@@ -1,6 +1,24 @@
 # SmallPen CLI 使用指南（新格式）
 
+## 原生对齐进行中 · 2026-11-15
+
+当前保存稿revision `073e4f7a107d333decf30d97e6480942bfa36bc3a0a6c541e16bb5d28a1d00fb`；31增加聊天字号、阅读间距与本窗预览，复用SettingRow，不增加Token／组件／配置轴。共享Switch的可操作Off轮廓沿已有secondary语义强化，Go Kit同步。普通聊天的四层过程与左对齐阅读列、Worktree可选会话层正在接入原生，业务正本见requirements；自动化与伙伴／群组本轮延期。 可操作单选／复选框的浅色轮廓沿既有controlBorder由#929AA9调整为#818B9C（白底3.44:1，subtle底3.18:1），深色值、Token数、组件轴不变；Go Palette从同一源导出。SmallPen数据／PNG、Go无窗口、真实系统窗口和Codex账户联调分别记录，不能互相替代；最终交付回执以MIGRATION为准。
+
 > 对象：已安装的稳定版 `@smallpen/cli 0.2.0`（`smallpen version` 核对），读写 `alva.smallpen`。更早的 JSON 格式包（`alva-foundation.smallpen` 和第一版 `alva.smallpen`）已被 SmallPen 废弃，并于 2026-11-09 从仓库删除，可在 git 提交 690c4525 找到；旧版 alpha.18~21 的命令（`page draw`、`project show` 等）已不存在。
+
+## 当前审阅方式 · 2026-11-14
+
+用户明确要求在当前设计文稿中查看：聊天过程四层对照保存为交互／44 聊天过程，普通会话默认页仍是22。交付时直接告诉页号；不以单独图片、包外draft或静态网站代替文稿内审阅。
+
+用户在SmallPen Web实时查看现行alva.smallpen，默认直接修改该包，让Web端同步；不主动导出静态HTML审阅网站或新开服务。需要试版时使用隔离副本，原生PNG／spec只作内部QA；通过后再次changes核对源包，再把已核对的页面差异写回。只有用户明确需要导出交付时才另做HTML审阅包。当前伙伴27–30为新视觉提案，APP尚未实施，见 [companions SPEC](./requirements/companions.md)。
+
+页面27／28当前名为“智能体会话／智能体配置”，名册分组为智能体／群聊；请使用当前页面文件路径及companions SPEC，不把历史的“伙伴私聊”名称重新加回。
+
+## 组件修改未联动时先查这里 · 2026-11-15
+
+聊天页21／22（含窄窗）／27／29／40与44共同消费当前组件。通用外观改design_system.py／composer_states.py；页面只改内容、状态、可见性和必要的组合尺寸。Editor、Prompt、Send不再重复通用paint／字号，摘要绑定现有control-row，正文与外层间距规则在home-composer维护，不新增一套页面Token。
+
+发现修改未生效时，依次查页面是否有同名部件覆盖、作者定义是否被末尾recipe覆写、生成HTML是否真的输出目标属性，再查实际渲染。既有生成器曾在副本基底和变体丢掉fill／stroke／radius／shadow；COPY_KEYS已修复，不能再靠页面class绕过。副本paint与副本内部布局不同，后者仍服从组件定义及CLI支持的尺寸约束。运行build_next.py --check、smallpen check及真实页面渲染，不将生成器自洽等同于已验证paint继承。
 
 ## 先加载 Skill，再看帮助
 
@@ -37,6 +55,22 @@ smallpen check docs/design/alva/alva.smallpen --render
 
 页面不由生成器产生，直接编辑 `pages/` 下的 HTML，改完按范围复核：`smallpen check PKG --render --page "工作台/21 新任务" --theme appearance/dark` 这类点名组合最省时间。`--platform` 选的是页面版本（结构，例如 `desktop` 或 `tablet`），`--theme` 只换 Token 取值（appearance/viewport 组）；两者不要混用。22 号的正常组合是 `desktop` 页面版本配 `viewport/desktop`，或 `tablet` 页面版本配 `viewport/narrow`。
 
+## 历史伙伴模块对齐 · 2026-11-14
+
+正式包revision `39425049970e085639298a982cd8cb5fa77dfdceb583396e532c7e439a061ec7`；原43128入口中的27–30对应私聊、资料、群聊、群设置，详见 [exports](./exports/README.md) 与 [companions SPEC](./requirements/companions.md)。只同步现有伙伴主区；全局Sidebar仍保留前轮批准的提案，产品Go不变。
+
+空的实例`<p data-name="Value"></p>`会保留组件的原示例文字，不能用它清空继承内容。无文字的固定TextArea可隐藏Value；Input.Select必须保留Value的fill槽，使用零宽占位清空可见文案，不能直接hidden导致尾部箭头跑到左侧。零宽字符只是静态绘图占位，不是运行端字段值。截图后同时核对spec的实际内容、尾部图标位置与同帧bounds；不要仅因数据检查通过就宣称对齐。
+
+## 当前Worktree可选会话层 · 2026-11-13
+
+当前说明见 [DESIGN](./DESIGN.md#当前worktree可选会话层--2026-11-13)。正式稿默认收起，Worktree行尾箭头按需展开同一顶部Tab集合；父级视图控制独立展开状态，复用TreeRow的子节点可见性惯例，不为多行开关增加全局Sidebar配置轴。NavItem.Depth用Root/Child/Grandchild三层、既有8/16/24标尺与State变体。组件56、变体495、Token76；正式检查0错误、5提醒。临时可点击比较只在隔离副本添加两页，通过命名部件覆盖和原生prototype跳转导出，不保存额外正式页面、不模拟真实业务。两个包的revision、选择及证据分别见 [exports/README](./exports/README.md)；勿把副本图当正式包原生导出。下方旧revision保留各自日期的含义。
+
+## 短消息hug与长文检查 · 2026-11-14
+
+当前CLI不允许在hug轴上叠加max-w；w-fit气泡加w-fit文字能收拢短文，却不会自动按父宽换行。已用960宽长文本draft复核：会得到content_overflow／outside_root；把子文字改w-full而父仍w-fit会被layout_not_in_app拒绝。不要把短句通过当成长内容自适应已完成，也不要按每条字符串计算固定像素宽来掩盖。
+
+现行五个会话稿展示短文hug（气泡和文字都w-fit）；包外长文draft明确用w-full／max-w-[560px]和w-full文字，在实际窄宽检查换行。二者是同一个内容自适应规则的代表，不新增全局尺寸轴。生产实现须由原生布局／文本测量在可用宽度内实现内容适宽并封顶，不能照抄静态短文的无界hug。其自动切换与更多窗口宽度仍需真实实现验收；业务视觉规则以home-composer为准。
+
 ## 编辑后必须 `check`
 
 ```sh
@@ -47,7 +81,7 @@ smallpen check PKG --revert [--file F]  # 把被拒绝的文件退回已接受�
 
 `check` 会写入“已接受版本”状态，只对要接受的新包运行，不要在别人正在 App 里打开的包上乱跑。`--all-themes` 耗时很长（超过 2 分钟），需要时放在能等待完成的地方。
 
-警告与渲染问题分开阅读：`check --render` 的发现不会让检查失败，但要逐条判断。当前清理后 revision `0ad84409` 的数据检查为 0 错误、4 条重复原始值提醒；当前审阅入口见 [DESIGN](./DESIGN.md#当前正式稿与清理复核--2026-11-11)。以下是在清理前 revision `420a6c06a` 的历史渲染范围，不能套用到任意当前目标：
+警告与渲染问题分开阅读：`check --render` 的发现不会让检查失败，但要逐条判断。2026-11-11 清理后 revision `0ad84409` 的数据检查为 0 错误、4 条重复原始值提醒；当前审阅入口见 [DESIGN](./DESIGN.md#当前正式稿与清理复核--2026-11-11)。以下是在清理前 revision `420a6c06a` 的历史渲染范围，不能套用到任意当前目标：
 
 - 不带 `--theme` 的默认作用域（`appearance/light + viewport/desktop`，554 个目标）：78 条 `low_ui_contrast`，没有越界或断词；另有 60 条 `repeated_raw_value` 提醒：41 条在 `00 工作台线稿`、19 条在 `旧视觉草稿（暂不评审）`，按值是 33 个颜色、11 个字体、10 个间距、6 个圆角的重复字面量。保留的线稿与旧视觉草稿本来就带这些原始值，本轮不扩 Token、不改设计；它们不是错误。（此条目标数按 2026-11-11 清理前的 72 页包统计，属清理前历史记录；清理后这两个 canvas 已移出包。）
 - 加 `--all-themes` 后是 216 条 `low_ui_contrast`（78+78+30+30，明暗 × 宽窄）加上 10 条排版发现：8 条 `content_overflow` 与 2 条 `text_word_split`，全部只发生在 `工作台 / 22 对话与面板` 的 **desktop 页面版本被强行套上 `viewport/narrow`** 时。22 号真正的窄窗版本是 `22 对话与面板.tablet.html`（body 写死 960），所以不要把 `--all-themes` 的结果说成“所有组合都干净”。

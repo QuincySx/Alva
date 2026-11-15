@@ -216,11 +216,17 @@ func rowStates(state string) (selected, disabled bool, forced force.State) {
 }
 
 func navItemPage() Page {
-	return Page{Name: "NavItem", Design: "NavItem", Category: "导航", Axes: []Axis{axis("State", "Default", "Hover", "Selected", "Focus", "Disabled", "SelectedFocus", "SelectedDisabled")},
+	return Page{Name: "NavItem", Design: "NavItem", Category: "导航", Axes: []Axis{axis("State", "Default", "Hover", "Selected", "Focus", "Disabled", "SelectedFocus", "SelectedDisabled"), axis("Depth", "Root", "Child", "Grandchild")},
 		Cell: func(c *ui.Context, sel []string) {
 			selected, disabled, forced := rowStates(sel[0])
 			force.With(forced, func() {
-				NavItem(c, "工作区", NavItemProps{Icon: icon.Chat, Selected: selected, Disabled: disabled, Key: "n"}).Width(theme.SizeNavigation)
+				row := NavItem(c, "工作区", NavItemProps{Icon: icon.Chat, Selected: selected, Disabled: disabled, Key: "n"}).Width(theme.SizeNavigation)
+				switch sel[1] {
+				case "Child":
+					row.PaddingStart(theme.Space4)
+				case "Grandchild":
+					row.PaddingStart(theme.Space6)
+				}
 			})
 		}}
 }

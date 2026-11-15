@@ -1,5 +1,5 @@
 <sp-component name="ToolActivity" props="State: Collapsed | Running | Error | Expanded | Focus | ExpandedFocus | ErrorExpanded">
-  <div data-name="ToolActivity" class="flex flex-row w-[440px] h-fit items-center justify-start gap-2 p-2 bg-transparent rounded-ctrl">
+  <div data-name="ToolActivity" class="flex flex-row w-[440px] h-fit items-center justify-start gap-2 py-1 px-2 bg-transparent rounded-ctrl">
     <sp-use component="Icon" data-name="Icon" props="Name: Code" class="w-icon-small h-icon-small">
       <p data-name="Glyph" class="type-icon-small"></p>
     </sp-use>
@@ -16,7 +16,7 @@
   </sp-variant>
   <sp-variant when="State: Error">
     <sp-use data-name="Icon" props="Name: Warning">
-      <p data-name="Glyph" class="type-icon-small"></p>
+      <p data-name="Glyph" class="type-icon-small text-danger"></p>
     </sp-use>
     <p data-name="Label" class="text-danger">工具执行失败 · 查看详情</p>
   </sp-variant>
@@ -33,7 +33,7 @@
   </sp-variant>
   <sp-variant when="State: ErrorExpanded">
     <sp-use data-name="Icon" props="Name: Warning">
-      <p data-name="Glyph" class="type-icon-small"></p>
+      <p data-name="Glyph" class="type-icon-small text-danger"></p>
     </sp-use>
     <p data-name="Label" class="text-danger">工具执行失败 · 查看详情</p>
     <sp-use data-name="Chevron" props="Name: ChevronUp">

@@ -62,9 +62,30 @@ owner：UI持有导航来源、mode与未存草稿；共享product服务校验ID
 
 窗口壳：静态样例使用 36 高原生工具行，按钮中心 y26；左右/底部/栏间与工具行下沿到内容卡片均绑定现有 ui.space.2（实际 8）。顶部安全区读取 MyGo TitleBarHiddenInset 的真实 c.TitleBar.Left/Right/Height，不自绘红绿灯，不把 ui.size.header 误绑成 52。左开关保持在原生安全区右侧或左栏右上两个既定端点；整个窗口只有一个右栏 Panel 开关，在右栏展开时位于右栏 header，关闭时保持窗口最右同一边缘锚点。More 只在右栏展开时出现。
 
-仓库导入：复用现有 Dialog、路径 Input 和 Button；明确输入/粘贴仓库绝对路径后点导入或按 Enter，失败保留输入，成功后发布真实仓库/Worktree 导航。打开、取消和输入不导入，不建会话或启动模型；实际导入仍由显式批准的 Git 产品服务校验。
+左栏整理提案（2026-11-13，设计审阅中，尚未实施到 APP）：侧栏只保留「项目」与「最近对话」两组内容；伙伴与群聊、自动化仍是固定功能入口。项目区统一容纳 Git 项目与普通目录，二者产品身份与存储服务不合并。Git 项目根用 Code 图标，默认只列 Worktree；每行可显式展开其已打开标签的快切列表，规则见下文；普通目录根用 Folder 图标，展开列该项目的普通会话。Worktree 的 Agent 会话继续位于主标题栏 Tab，默认不展开会话层；用户显式展开单个Worktree时允许可选第三级快切。示例使用一个 alva-agent Git 项目与一个产品资料目录，避免同名假数据造成重复印象；示例默认展开不构成运行端自动展开策略，实际展开状态独立持久化。
 
-工作台：侧栏严格为“仓库 → Worktree”两级，不展开第三级 Session。每个 Worktree 独立保存并恢复自己的打开会话 Tab 集合、顺序和当前项；点击 Worktree 直接恢复该 Worktree 上次由用户选择的会话，不先要求挑选 Session。标题行使用该 Worktree 当前 Agent 会话 Tab（28 高、16 图标、13/11 字号），加号紧跟 Tab；右侧一个下拉入口承载全部会话、历史与已归档会话找回，不保留永久“全部标签/归档”文字按钮。+ 只创建独立新草稿；Send 前不建立 HubSession、不启动执行。关闭或归档 Tab 只移出视图并保留 Worktree；不 Stop、不删除 Worktree。“历史”下拉可找回原会话。后台 UpdatedAt 更新不得抢占当前选择或重新打开已归档会话；只有用户明确恢复时才重开。长标题优先保留关闭位置；运行端应自动省略并提供完整标题 tooltip，静态样例仅用短标题与省略号，tooltip 行为尚待平台验收。
+项目添加入口：项目标题右侧的 Plus，名称「添加项目」，代替常驻的「导入 Git 仓库」列表行；现有 Git 导入服务由此动作承接。点击复用现有 Dialog、目录选择／路径 Input 与确认 Button，选择本机现有目录后由产品服务识别 Git；Git 目录进入仓库／Worktree 流程，普通目录进入普通项目流程。明确确认才加入导航，打开／取消／输入不写入、不建会话或启动模型；读取或导入失败保留输入和重试。不得把项目添加和顶栏「新任务」混为同一个动作。待本提案确认后再调整运行端入口及公共应用服务装配。
+
+缩进与层级：所有一级项目名与固定导航的文字左边界一致；项目根只保留一个16px类型图标，14px展开箭头置于行尾，右／下分别表示收起／展开，整行可切换。子行通过 NavItem.Depth=Child 左16／右8，相比 Root 左8 只多8px，不再叠加外层缩进或左侧 disclosure 保留列。使用既有字阶、28高行和主题；项目名加重，子项保持常规字重。分支完整标识和路径归 tooltip／菜单，不为每项加说明行。
+
+场景归属提案：普通目录内会话在项目下找，无项目的日常会话归「最近对话」；Git Worktree 会话归主区 Tab／历史，保留既有关闭不 Stop、显式找回和草稿隔离。此处是下一轮运行端导航梳理的设计目标，不冒称当前普通导航查询已经完成新分类。分页、运行／等待／失败标识、更多菜单、键盘和权限能力仍须保留，禁止只展示示例中的几个成功状态。
+
+入口绑定：工作台21与22共用 `Sidebar / SidebarSurface / Navigation / ProjectHeader / AddProject`。此动作定义写在本 SPEC，不为每处重复画 Popover 或新增业务页面；静态稿不执行本机目录选择。空项目区只保留标题和添加动作，不制造假项目或常驻说明；没有最近对话时隐藏该分组。
+
+
+开发项目工作区：侧栏中的Git项目默认保持“仓库 → Worktree”两级；可选会话层仅由用户点击该Worktree行尾箭头展开，不默认展开。每个 Worktree 独立保存并恢复自己的打开会话 Tab 集合、顺序和当前项；点击 Worktree 直接恢复该 Worktree 上次由用户选择的会话，不先要求挑选 Session。标题行使用该 Worktree 当前 Agent 会话 Tab（28 高、16 图标、13/11 字号），加号紧跟 Tab；右侧一个下拉入口承载全部会话、历史与已归档会话找回，不保留永久“全部标签/归档”文字按钮。+ 只创建独立新草稿；Send 前不建立 HubSession、不启动执行。关闭或归档 Tab 只移出视图并保留 Worktree；不 Stop、不删除 Worktree。“历史”下拉可找回原会话。后台 UpdatedAt 更新不得抢占当前选择或重新打开已归档会话；只有用户明确恢复时才重开。长标题优先保留关闭位置；运行端应自动省略并提供完整标题 tooltip，静态样例仅用短标题与省略号，tooltip 行为尚待平台验收。
+
+可选Worktree会话层（2026-11-13用户确认，设计目标，APP尚未实施）：这里的“右边”专指左栏Worktree行尾的展开箭头，不是窗口右侧资料面板。Worktree正文继续选择／恢复该工作区；行尾28px独立动作只显隐它的会话快切列表。初次进入／没有已保存偏好的Worktree默认收起，只有明确展开才出现第三级；状态按仓库身份+Worktree路径独立保存在既有产品导航视图状态中，不与其他工作区、普通目录或右栏开关捆绑。项目折叠和窗口切换不丢掉已明确保存的展开意图；持久化失败／冲突沿既有视图CAS处理，保留本窗选择和展开状态，不冒称保存，旧回执不覆盖后续意图。
+
+列表只镜像该Worktree已经打开的顶部Tab（包括未发送草稿），以同一稳定Tab ID关联；顺序、标题、状态和当前项共用一个来源，不再查询或维护另一套“会话集合”。点击列表项只激活原Tab，双向同步选中，保留该Tab草稿、引用、路由、权限和滚动位置；不新开会话、不执行Agent、不触碰其他Worktree的选择。已归档／关闭Tab不混入此列表，仍从原历史入口显式找回；后台UpdatedAt不抢焦点、不重开归档项。
+
+展开时当前Tab作为选中叶子，所属Worktree用字重表示当前路径；收起后选中样式回到Worktree行，真实选中身份不变。层级标题x48→x56→x64，每级仅8px；复用NavItem.Depth Root/Child/Grandchild（左8/16/24、右8）及既有State，不新增字号、颜色、宽度或Token。展开子节点的可见性属于父级视图状态，与TreeRow既有约定一致，不把每个Worktree的开关乘成全局Sidebar配置轴。静态样例仅给登录改造Worktree的两个已打开Tab，不代表其他工作区没有会话。
+
+收起箭头不关闭／归档任何Tab，不Stop、不改变任务执行／审批owner；归档和关闭继续走原Tab操作。运行、等待审批、失败等真实状态不能因新增快切而丢失；键盘聚焦行尾后Enter/Space切换展开，工作区正文Enter选择工作区，列表项Enter选择原Tab，按树导航惯例处理左右键；收起前焦点在被隐藏子项时，返回该Worktree正文或行尾箭头，不遗留隐藏焦点。0个打开Tab时不画空会话假行；加载／失败沿既有树列表状态呈现，失败可重试。
+
+列表并入既有有界／虚拟化导航模型，折叠只保留轻量索引；不为10或100个标签常驻独立内容页、渲染器、轮询器或执行订阅。只让当前Tab拥有内容观察者，迟到回执不能强行展开、改选或复活旧标签。此规则复用既有产品导航/Worktree标签服务与SQLite视图状态，不向SDK内核加产品默认或setter；没有新增右侧面板。
+
+绑定：`Sidebar / SidebarSurface / Navigation / WorktreeList / LoginWorktreeRow / LoginWorktreeToggle` 与 `... / MainWorktreeRow / MainWorktreeToggle` 为独立展开动作；`... / LoginSessions / LoginSessionPrimary|LoginSessionBoundary` 镜像主区 `Main / WorkspaceTabs` 的两个打开标签。默认正式页收起，展开示意使用同一组件命名部件覆写的隔离预览，不另存一套正式业务页面。
 
 普通聊天/普通目录项目：标题行使用同高 36 单标题，不显示会话 Tab、不增加第二/第三行目录副标题；正文仍是标题行下 gap 8 的圆角内容面板。目录/工作区来源信息归侧栏、菜单或项目入口，不占用标题行。
 
@@ -96,11 +117,23 @@ Worktree 接线补充（2026-11-12）：每个未发 Tab 以稳定 Tab ID 派生
 - `pages/设置/36 Gateway.html` → `SettingsRegion / ReturnRow / HeaderReturn`
 - `pages/设置/37 开发者测试.html` → `SettingsRegion / ReturnRow / HeaderReturn`
 - `pages/设置/38 开发者评估.html` → `SettingsRegion / ReturnRow / HeaderReturn`
-- `pages/工作台/21 新任务.html` → `Sidebar / SidebarTools / SearchAction`
-- `pages/工作台/22 对话与面板.html` → `Sidebar / SidebarTools / SearchAction`
+- `pages/工作台/21 新任务.html` → `Sidebar / Brand / Search`
+- `pages/工作台/22 对话与面板.html` → `Sidebar / Brand / Search`
 
 标注：
 - [behavior-contract] req_alva_navigation_native_shell — 36工具行、动态native-safe避让、导航真隐藏与PanelLeft开关位置。 — `pages/工作台/21 新任务.html` → `Main / PageTitleRow`
 - [behavior-contract] req_alva_navigation_native_shell — 36工具行、动态native-safe避让、导航真隐藏与PanelLeft开关位置。 — `pages/工作台/22 对话与面板.html` → `Main / WorkspaceTabs`
-- [behavior-contract] req_alva_navigation_native_shell — SearchAction 打开窗口正中统一搜索 Dialog，不新增页面；当前查真实会话/目录，未来复用同入口。 — `pages/工作台/21 新任务.html` → `Sidebar / SidebarTools / SearchAction`
-- [behavior-contract] req_alva_navigation_native_shell — 同一 SearchAction 契约；取消保留原页、栏位与草稿，选择结果才导航。 — `pages/工作台/22 对话与面板.html` → `Sidebar / SidebarTools / SearchAction`
+- [behavior-contract] req_alva_navigation_native_shell — SearchAction 打开窗口正中统一搜索 Dialog，不新增页面；当前查真实会话/目录，未来复用同入口。 — `pages/工作台/21 新任务.html` → `Sidebar / Brand / Search`
+- [behavior-contract] req_alva_navigation_native_shell — 同一 SearchAction 契约；取消保留原页、栏位与草稿，选择结果才导航。 — `pages/工作台/22 对话与面板.html` → `Sidebar / Brand / Search`
+
+## 原生Worktree可选层接线 · 2026-11-15
+
+单一项目标题与添加入口复用现有工具按钮／选单，文件夹与Git仓库选项只调已有选择／导入服务。Worktree主体负责进入，行尾箭头独立展开顶部同一Tab集合，默认收起；普通文件夹会话保持既有owner，不能因物理路径与仓库相同而隐藏或隐式迁移。非当前范围只作一次冷索引读取，最多16个范围；采纳Header快照／收起／驱逐取消旧读并隔离迟到回执。查看、展开与关闭披露不创建会话、不归档、不Stop。
+
+仓库已有节点的后台读取保持其行位置与hover，不在整棵树前插入临时状态行；真实读取中的仓库在既有行尾槽展示Loader，结束后恢复箭头。未读过的空列表可以显示首次加载状态。不会为只读刷新把全部缓存仓库切换成disabled外观。
+
+## 仓库展开与显式刷新 · 2026-11-15
+
+展开／收起是本窗视图操作：已有Worktree快照立即显示，不重新读Git，不先换成loading；首次展开或右键「刷新 Worktree」才读一次。读取期间旧树保持原位，只在对应仓库行尾显示既有Loader；用户可收起，回执只更新数据、不擅自展开。失败保留已显示快照，用同行错误图标／tooltip说明并从同一刷新入口重试，折叠重开不自动重试。其他已读仓库不被阻塞。
+
+首次成功显示所有返回的Worktree，不造假分页。主动刷新若发现新路径，保持当前列表，行尾用现有Ghost Button `+N` 提示「显示新增的N个Worktree」，明确点击或同一右键菜单选择才采纳该最新批次；新的成功刷新替换旧批次，失败保留最近成功批次，旧按钮不能采纳未展示的新批次。没有新增路径的刷新直接更新已有事实／移除已不存在项。此处「显示」只是本窗缓存选择，不是新增持久import实体，不创建／归档会话、不改Tab／草稿、不授予Git或执行权限；所有实际操作仍经既有live校验。缓存随本窗生命周期，重开窗口首次重读，不引入定时扫描。

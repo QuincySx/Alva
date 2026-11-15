@@ -4,8 +4,8 @@
 
 ## req_alva_preference_choices — 设置偏好选择行与共用选项菜单
 
-状态：2026-10-26 当前版本仅显示颜色主题、14/16px正文大小和减弱动效。语言/密度暂固定并隐藏入口，保留既有保存值和共享组件，后续有真实能力再展示。
-选择行复用Foundation Alva SettingRow.Control=Select，文字/图标垂直居中、对称padding；选项是数据，不为每个值建变体或新Token。颜色主题跟随系统/浅色/深色，字号从唯一共享PreferenceChoices读取。
+状态：2026-11-15 当前版本显示颜色主题、聊天字号12/13/14/16/18px、阅读间距（紧凑/标准/宽松）和减弱动效。语言/密度暂固定并隐藏入口，保留既有保存值和共享组件，后续有真实能力再展示。
+选择行复用Foundation Alva SettingRow.Control=Select，文字/图标垂直居中、对称padding；选项是数据，不为每个值建变体或新Token。颜色主题跟随系统/浅色/深色，字号与间距选项从唯一共享PreferenceChoices读取。标准为14px／1.6、段间8／轮次16；紧凑1.45／6／12，宽松1.8／12／24。按钮、图标和导航密度独立。未提交预览只在本窗，Save成功后普通会话的正文、Markdown、段落与轮次间距跨窗生效，重开保留；Restore defaults也需Save。
 选择只编辑本窗草稿，明确Save经同一PreferencesService/SQLite CAS原子保存；成功回执后跨窗生效，Reload读取真实已提交值。冲突/取消/读取失败保留草稿，不写默认库或提前改变主题。
 验收：无会话即可打开；编辑不影响其他窗口；保存后实际颜色/字号同步，重开仍保留；失效revision拒绝；隐藏的语言/密度不占焦点且不篡改已存值。
 
@@ -14,6 +14,8 @@
 - `pages/设置/31 通用.html` → `SettingsRegion / SettingsMain / Appearance / PreferenceRows / Density`
 - `pages/设置/31 通用.html` → `SettingsRegion / SettingsMain / Appearance / PreferenceRows / Language`
 - `pages/设置/31 通用.html` → `SettingsRegion / SettingsMain / Appearance / PreferenceRows / FontSize`
+- `pages/设置/31 通用.html` → `SettingsRegion / SettingsMain / Appearance / PreferenceRows / ReadingSpacing`
+- `pages/设置/31 通用.html` → `SettingsRegion / SettingsMain / ReadingPreview`
 
 标注：
 - [behavior-contract] req_alva_preference_choices — SettingRow Select当前值入口；点击/Enter/Space打开共用Popover+SelectOption；Esc返回焦点。值与选项为数据，不复制弹层画板，静态不保存。 — `pages/设置/31 通用.html` → `SettingsRegion / SettingsMain / Appearance / PreferenceRows / Theme`
@@ -35,3 +37,5 @@
 
 标注：
 - [behavior-contract] req_alva_preference_motion — 共用Switch，On为主题重点色；键盘焦点与选中值独立，真实动效/保存由产品实现。 — `pages/设置/31 通用.html` → `SettingsRegion / SettingsMain / Appearance / PreferenceRows / Motion`
+
+RestoreDefaults复用Ghost Button；只将本窗草稿恢复默认，仍须明确Save，不改隐藏Density或布局值。绑定：`pages/设置/31 通用.html` → `SettingsRegion / SettingsMain / PreferencesActions / RestoreDefaults`。原生页和稿件保持相同三项动作顺序：恢复默认、重新加载、保存偏好。

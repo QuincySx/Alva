@@ -73,7 +73,10 @@ func Switch(c *ui.Context, on *bool, label string, p SwitchProps) ui.Element {
 	checked, disabled := *on, p.Disabled
 	focused := !disabled && fs.Focused(b.FocusVisible())
 	surface, accent := col(pl.Surface), col(pl.Accent)
-	track, thumb, stroke := col(pl.Subtle), col(pl.Secondary), col(pl.Border)
+	track, thumb, stroke := col(pl.Subtle), col(pl.Secondary), col(pl.Secondary)
+	if disabled {
+		stroke = col(pl.Border)
+	}
 	x := float32(switchInset)
 	if checked {
 		x = switchWidth - switchInset - switchThumb

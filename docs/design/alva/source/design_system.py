@@ -32,7 +32,7 @@ def token_definitions():
         'border':('#E2E5EB','#303640'),
         'accent':('#6555CD','#AAA1FF'),'onAccent':('#FFFFFF','#231F46'),
         'accentSoft':('#EFEDF9','#2C2945'),
-        'controlBorder':('#929AA9','#7F8999'),
+        'controlBorder':('#818B9C','#7F8999'),
         'success':('#32704F','#A0CDB3'),
         'successBg':('#EDF4EE','#29392F'),'warning':('#856029','#E4C596'),
         'warningBg':('#F8F1E5','#3C3428'),'danger':('#AC4050','#E6A6B2'),
@@ -77,6 +77,7 @@ BLOCKS={
     'card':dict(padding=ref('space.4'),gap=ref('space.4'),radius=ref('radius.card')),
     'list':dict(padding=[ref('space.2'),ref('space.3')],gap=ref('space.2'),radius=ref('radius.ctrl')),
     'form':dict(gap=ref('space.4')),
+    'interaction':dict(padding=ref('space.3'),gap=ref('space.2'),radius=ref('radius.card')),
     'dialog':dict(padding=ref('space.6'),gap=ref('space.4'),radius=ref('radius.card')),
     'composer':dict(padding=ref('space.2'),gap=ref('space.2'),radius=ref('radius.card')),
     'popover':dict(padding=ref('space.2'),gap=ref('space.1'),radius=ref('radius.card'),
@@ -330,7 +331,7 @@ def content_definitions():
     code=component('CodeBlock',box('CodeBlock',[
         row('Header',[text('Language','Go','caption','secondary'),button('Copy','复制','Ghost',symbol='Copy')]),
         text('Code','result, err := agent.Run(ctx, input)\nif err != nil {\n    return err\n}',fontFamily=ref('font.mono'),lineHeight=ref('line.reading')),
-    ],width=560,height='hug',padding=ref('space.4'),gap=ref('space.2'),fill=ref('color.subtle'),radius=ref('radius.ctrl')),
+    ],width=560,height='hug',padding=ref('space.3'),gap=ref('space.2'),fill=ref('color.subtle'),radius=ref('radius.ctrl')),
         {'State':['Default','Copied','CopyError']},[
             {'when':{'State':'Copied'},'set':{'Copy.Label.text':'已复制','Copy.Icon.props':{'Name':'Check'}}},
             {'when':{'State':'CopyError'},'set':{'Copy.Label.text':'复制失败','Copy.Icon.props':{'Name':'Warning'}}},
@@ -421,7 +422,7 @@ def definitions():
             {'when':{'State':'Error'},'set':{'Hint.color':ref('color.danger'),'Hint.text':'请检查此项配置'}},
             {'when':{'State':'Disabled'},'set':{'Title.color':ref('color.secondary')}}]))
     defs.append(component('TextArea',box('TextArea',[text('Value','说明任务、引用资料，或输入你的回答…','body','secondary')],
-        width=360,height=96,padding=[ref('space.3'),ref('space.2')],fill=ref('color.subtle'),stroke=ref('color.border'),radius=ref('radius.ctrl')),
+        width=360,height=96,padding=ref('space.3'),fill=ref('color.subtle'),stroke=ref('color.border'),radius=ref('radius.ctrl')),
         {'State':['Default','Focus','Error','Disabled']},[
             {'when':{'State':'Focus'},'set':{'fill':ref('color.surface'),'stroke':{'color':ref('color.accent'),'width':ref('border.focus')}}},
             {'when':{'State':'Error'},'set':{'fill':ref('color.surface'),'stroke':ref('color.danger')}},
@@ -452,14 +453,14 @@ def definitions():
         {'when':{'State':'OnFocus'},'set':{'Ring.stroke':{'color':ref('color.accent'),'width':ref('border.focus')}}},
         {'when':{'State':'OnDisabled'},'set':{'Ring.Dot.fill':ref('color.secondary'),'Label.color':ref('color.secondary')}}])
     defs.append(component('Switch',row('Switch',[box('OnSpacer',width='fill',height=1,visible=False),box('Thumb',width=16,height=16,fill=ref('color.secondary'),radius=ref('radius.pill'))],
-        width=38,height=24,padding=4,gap=0,fill=ref('color.subtle'),stroke=ref('color.border'),radius=ref('radius.pill')),
+        width=38,height=24,padding=4,gap=0,fill=ref('color.subtle'),stroke=ref('color.secondary'),radius=ref('radius.pill')),
         {'State':['Off','On','Focus','Disabled','OnFocus','OnDisabled']},[
             {'when':{'State':'On'},'set':{'fill':ref('color.accent'),'stroke':ref('color.accent'),'OnSpacer.visible':True,'Thumb.fill':ref('color.onAccent')}},
             {'when':{'State':'Focus'},'set':{'stroke':{'color':ref('color.accent'),'width':ref('border.focus')}}},
-            {'when':{'State':'Disabled'},'set':{'Thumb.fill':ref('color.secondary')}}]))
+            {'when':{'State':'Disabled'},'set':{'Thumb.fill':ref('color.secondary'),'stroke':ref('color.border')}}]))
     defs[-1]['variants'].extend([
         {'when':{'State':'OnFocus'},'set':{'OnSpacer.visible':True,'fill':ref('color.accent'),'stroke':{'color':ref('color.accent'),'width':ref('border.focus')},'Thumb.fill':ref('color.onAccent')}},
-        {'when':{'State':'OnDisabled'},'set':{'OnSpacer.visible':True,'Thumb.fill':ref('color.secondary')}}])
+        {'when':{'State':'OnDisabled'},'set':{'OnSpacer.visible':True,'Thumb.fill':ref('color.secondary'),'stroke':ref('color.border')}}])
     tones=['Neutral','Accent','Success','Warning','Danger','Info']
     tone_map={'Accent':('accentSoft','accent'),'Success':('successBg','success'),'Warning':('warningBg','warning'),'Danger':('dangerBg','danger'),'Info':('subtle','secondary')}
     defs.append(component('Badge',row('Badge',[text('Label','状态','caption','secondary',width='hug',textAlign='center')],width='hug',height='hug',justify='center',padding=[4,8],
@@ -471,9 +472,11 @@ def definitions():
             {'when':{'Kind':'Person'},'set':{'radius':ref('radius.pill')}},
             {'when':{'Kind':'Provider'},'set':{'fill':ref('color.subtle'),'Label.color':ref('color.secondary')}}]))
     defs.append(component('NavItem',row('NavItem',[icon('Icon','Chat'),text('Label','项目与会话','body'),
-        text('Meta','3','caption','secondary',width='hug',textAlign='center')],width=208,height=ref('control.row'),padding=[0,ref('space.3')],
+        text('Meta','3','caption','secondary',width='hug',textAlign='center')],width=208,height=ref('control.row'),padding=[0,ref('space.2')],
         fill=ref('color.transparent'),stroke=ref('color.transparent'),radius=ref('radius.ctrl')),
-        {'State':['Default','Hover','Selected','Focus','Disabled']},[
+        {'State':['Default','Hover','Selected','Focus','Disabled'],'Depth':['Root','Child','Grandchild']},[
+            {'when':{'Depth':'Child'},'set':{'padding':[0,ref('space.2'),0,ref('space.4')]}},
+            {'when':{'Depth':'Grandchild'},'set':{'padding':[0,ref('space.2'),0,ref('space.6')]}},
             {'when':{'State':'Hover'},'set':{'fill':ref('color.hover')}},
             {'when':{'State':'Selected'},'set':{'fill':ref('color.surface'),'Label.color':ref('color.text'),'Icon.Glyph.color':ref('color.text')}},
             {'when':{'State':'Focus'},'set':{'stroke':{'color':ref('color.accent'),'width':ref('border.focus')}}},
@@ -549,21 +552,21 @@ def definitions():
             {'when':{'State':state},'set':{'Status.Label.text':label,'Status.props':{'Tone':tone},'Icon.props':{'Name':symbol}}}
             for state,label,tone,symbol in [('Waiting','等你确认','Warning','Help'),('Done','已完成','Success','Check'),('Failed','失败','Danger','Warning'),('Cancelled','已取消','Neutral','Stop')]], 'Execution'))
     defs.append(component('ToolActivity',row('ToolActivity',[icon('Icon','Code',small=True),text('Label','已读取 3 份资料','body','secondary'),icon('Chevron','ChevronDown',small=True)],
-        width=440,height='hug',padding=ref('space.2'),fill=ref('color.transparent'),radius=ref('radius.ctrl')),
+        width=440,height='hug',padding=[ref('space.1'),ref('space.2')],fill=ref('color.transparent'),radius=ref('radius.ctrl')),
         {'State':['Collapsed','Running','Error']},[
             {'when':{'State':'Running'},'set':{'Icon.props':{'Name':'Loader'},'Label.text':'正在检查项目文件…'}},
-            {'when':{'State':'Error'},'set':{'Icon.props':{'Name':'Warning'},'Label.color':ref('color.danger'),'Label.text':'工具执行失败 · 查看详情'}}], 'Conversation'))
+            {'when':{'State':'Error'},'set':{'Icon.props':{'Name':'Warning'},'Icon.Glyph.color':ref('color.danger'),'Label.color':ref('color.danger'),'Label.text':'工具执行失败 · 查看详情'}}], 'Conversation'))
     defs.append(component('QuestionOption',row('QuestionOption',[instance('Radio','Radio',{'State':'Off'},texts={'Label':'选项'},sets={'Label.visible':False},width=18,height=20),
         box('Copy',[text('Title','按推荐方案继续','body',strong=True),text('Description','说明选择的影响与代价','caption','secondary')],width='fill',gap=ref('space.1'))],
-        width=540,height='hug',padding=ref('space.3'),fill=ref('color.surface'),stroke=ref('color.border'),radius=ref('radius.ctrl')),
+        width=540,height='hug',padding=[ref('space.2'),ref('space.3')],fill=ref('color.surface'),stroke=ref('color.border'),radius=ref('radius.ctrl')),
         {'State':['Default','Selected','Disabled']},[
             {'when':{'State':'Selected'},'set':{'fill':ref('color.accentSoft'),'stroke':ref('color.accent'),'Radio.props':{'State':'On'}}},
             {'when':{'State':'Disabled'},'set':{'Radio.props':{'State':'Disabled'},'Title.color':ref('color.secondary')}}], 'Interaction'))
     defs.append(component('Approval',box('Approval',[row('Header',[icon('Icon','Shield',color='warning'),text('Title','需要你的许可','subtitle',strong=True),badge('Status','等待确认','Warning')]),
         text('Description','研究伙伴请求执行命令，影响范围如下。','body','secondary'),
         box('Effect',[text('Command','go test ./tests/...','body'),text('Scope','当前项目 · 运行命令','caption','secondary')],width='fill',padding=ref('space.3'),gap=8,fill=ref('color.subtle'),radius=ref('radius.ctrl')),
-        row('Actions',[button('Deny','拒绝'),box('ActionSpace',width='fill',height=1),button('Allow','仅允许这一次','Primary')])],width=560,height='hug',padding=ref('space.4'),gap=ref('space.4'),
-        fill=ref('color.surface'),stroke=ref('color.border'),radius=ref('radius.card')),
+        row('Actions',[button('Deny','拒绝'),box('ActionSpace',width='fill',height=1),button('Allow','仅允许这一次','Primary')])],width=560,height='hug',
+        fill=ref('color.surface'),stroke=ref('color.border'),**block('interaction')),
         {'State':['Pending','Allowed','Denied','Expired']},[
             {'when':{'State':s},'set':{'Status.Label.text':label,'Status.props':{'Tone':tone},'Actions.visible':False}}
             for s,label,tone in [('Allowed','已允许','Success'),('Denied','已拒绝','Neutral'),('Expired','请求已过期','Neutral')]], 'Interaction'))
@@ -583,29 +586,54 @@ def definitions():
     defs.append(component('Skeleton',box('Skeleton',[box('LineOne',width='fill',height=12,fill=ref('color.subtle'),radius=4),
         box('LineTwo',width='fill',height=12,fill=ref('color.subtle'),radius=4),box('LineThree',width=180,height=12,fill=ref('color.subtle'),radius=4)],
         width=360,height='hug',gap=ref('space.3'),padding=ref('space.4'),fill=ref('color.surface')),category='Feedback'))
-    def nav(name,label,symbol,selected=False,meta=''):
-        return instance(name,'NavItem',{'State':'Selected' if selected else 'Default'},texts={'Label':label,'Meta':meta},
-            sets={'Icon.props':{'Name':symbol}},width='fill',height=ref('control.row'))
+    def nav(name,label,symbol,selected=False,child=False,depth=None):
+        return instance(name,'NavItem',{'State':'Selected' if selected else 'Default','Depth':depth or ('Child' if child else 'Root')},texts={'Label':label},
+            sets={'Icon.props':{'Name':symbol},'Meta.visible':False},width='fill',height=ref('control.row'))
+    def navigation_heading(name,label):
+        return box(name,[text('Label',label,'caption','secondary')],width='fill',height='hug',padding=[0,ref('space.2')],margin=[ref('space.1'),0,0,0])
+    def directory(name,label,expanded=False,symbol='Folder'):
+        return row(name,[icon('Folder',symbol),text('Label',label,strong=True),
+            icon('Disclosure','ChevronDown' if expanded else 'ChevronRight',small=True)],
+            width='fill',height=ref('control.row'),padding=[ref('space.1'),ref('space.2')],gap=ref('space.2'),radius=ref('radius.ctrl'))
+    def session(name,label,child=False):
+        return row(name,[nav('Session',label,'Chat' if child else 'Clock',child=child),icon_button('More','More')],
+            width='fill',height=ref('control.row'),gap=2)
+    def worktree(name,label,selected=False):
+        # Selecting a Worktree and disclosing its open tabs are separate actions.
+        return row(name+'Row',[nav(name,label,'Branch',selected,child=True),icon_button(name+'Toggle','ChevronRight')],
+            width='fill',height=ref('control.row'),gap=0,fill=ref('color.surface' if selected else 'color.transparent'),radius=ref('radius.ctrl'))
     defs.append(component('Sidebar',box('Sidebar',[
-        row('Brand',[box('BrandMark',[instance('Mark','Icon',{'Name':'Sparkles'},sets={'Glyph.text':'a','Glyph.fontFamily':ref('font.family'),
-            'Glyph.fontSize':ref('font.size.subtitle'),'Glyph.fontWeight':ref('font.weight.strong'),'Glyph.color':ref('color.onAccent')},width=ref('icon.size'),height=ref('icon.size'))],
-            width=32,height=32,align='center',justify='center',fill=ref('color.accent'),radius=ref('radius.ctrl')),
-            text('BrandLabel','Alva','subtitle',strong=True)],height=44,padding=4),
-        button('NewTask','新任务','Secondary',symbol='Plus',width='fill'),
-        nav('Search','搜索任务与资料','Search'),nav('Partners','伙伴与群聊','Users'),nav('Automations','自动化','Calendar'),
-        text('ProjectTitle','项目','caption','secondary',margin=[8,0,0,0]),
-        nav('Project','alva-agent','Folder',meta=''),nav('CurrentThread','整理桌面工作台','Chat',True),
-        nav('SecondThread','检查插件加载','Chat'),nav('AnotherProject','我的资料','Folder'),
-        text('RecentTitle','最近','caption','secondary',margin=[8,0,0,0]),
-        nav('RecentTask','整理模型连接','Clock'),nav('RecentResearch','本周资料研究','Clock'),
-        box('SidebarSpace',width='fill',height='fill'),
-        row('Footer',[instance('Owner','Avatar',{'Kind':'Person'},texts={'Label':'S'},width=28,height=28),
-            text('OwnerName','Smallraw','body'),icon_button('OpenSettings','Settings')],padding=4),
-    ],width=ref('size.sidebar'),height=960,**block('navigation',gap=ref('space.1')),fill=ref('color.subtle')),
+        row('Brand',[box('NativeSafeArea',width=50,height=28),box('TopSpacer',width='fill',height=1),
+            icon_button('Search','Search'),icon_button('NewTask','Plus'),icon_button('SidebarToggle','PanelLeft')],
+            height=ref('size.header'),padding=[0,ref('space.2')],gap=ref('space.1')),
+        box('SidebarSurface',[
+            nav('Partners','伙伴与群聊','Users'),nav('Automations','自动化','Calendar'),
+            box('Navigation',[
+                row('ProjectHeader',[text('Label','项目','caption','secondary'),icon_button('AddProject','Plus')],
+                    height=ref('control.row'),padding=[0,0,0,ref('space.2')],gap=ref('space.1'),margin=[ref('space.1'),0,0,0]),
+                directory('Repository','alva-agent',True,symbol='Code'),
+                box('WorktreeList',[worktree('MainWorktree','main'),worktree('LoginWorktree','登录改造',True),
+                    # Parent view state owns disclosure, as with TreeRow expanded children.
+                    box('LoginSessions',[nav('LoginSessionPrimary','实现登录表单','Code',True,depth='Grandchild'),
+                        nav('LoginSessionBoundary','验证登录边界','Shield',depth='Grandchild')],
+                        width='fill',height='hug',gap=ref('space.1'),visible=False)],
+                    width='fill',height='hug',gap=ref('space.1')),
+                directory('Project','产品资料',True),
+                box('ProjectSessions',[session('ProjectDiscussion','整理需求文档',child=True),
+                    session('ProjectReview','审阅交互流程',child=True)],width='fill',height='hug',gap=ref('space.1')),
+                navigation_heading('RecentTitle','最近对话'),session('CurrentThread','整理桌面工作台'),
+                session('SecondThread','本周的工作安排'),box('SidebarSpace',width='fill',height='fill')
+            ],width='fill',height='fill',gap=ref('space.1')),
+            row('Footer',[box('Owner',[icon('Icon','User',color='accent')],width=28,height=28,align='center',justify='center',
+                fill=ref('color.accentSoft'),radius=ref('radius.pill')),
+                text('OwnerName','本地工作台'),icon_button('OpenSettings','Settings')],height=36,padding=4)
+        ],width='fill',height='fill',padding=ref('space.2'),gap=2,fill=ref('color.subtle'),
+            stroke=ref('color.border'),radius=ref('radius.card'))
+    ],width=ref('size.sidebar'),height=960,padding=0,gap=ref('space.2'),fill=ref('color.transparent')),
         {'Area':['Work','Partners','Settings','New']},[
-            {'when':{'Area':'Partners'},'set':{'CurrentThread.props':{'State':'Default'},'Partners.props':{'State':'Selected'}}},
-            {'when':{'Area':'Settings'},'set':{'CurrentThread.props':{'State':'Default'},'OpenSettings.props':{'State':'Pressed'}}},
-            {'when':{'Area':'New'},'set':{'CurrentThread.props':{'State':'Default'}}},
+            {'when':{'Area':'Partners'},'set':{'LoginWorktreeRow.fill':ref('color.transparent'),'LoginSessionPrimary.props':{'State':'Default','Depth':'Grandchild'},'LoginWorktree.props':{'State':'Default','Depth':'Child'},'Partners.props':{'State':'Selected','Depth':'Root'}}},
+            {'when':{'Area':'Settings'},'set':{'LoginWorktreeRow.fill':ref('color.transparent'),'LoginSessionPrimary.props':{'State':'Default','Depth':'Grandchild'},'LoginWorktree.props':{'State':'Default','Depth':'Child'},'OpenSettings.props':{'State':'Pressed'}}},
+            {'when':{'Area':'New'},'set':{'LoginWorktreeRow.fill':ref('color.transparent'),'LoginSessionPrimary.props':{'State':'Default','Depth':'Grandchild'},'LoginWorktree.props':{'State':'Default','Depth':'Child'}}},
         ],'Shell'))
     categories=[('General','通用','Settings'),('Models','模型与连接','Chip'),('Plugins','插件与工具','Plugin'),('Skills','规则与 Skills','Book'),
         ('Storage','数据与存储','Database'),('Security','权限与安全','Shield'),('Gateway','Gateway','Globe'),('Developer','开发者','Code')]
@@ -630,11 +658,11 @@ def definitions():
             {'when':{'State':'Selected'},'set':{'fill':ref('color.accentSoft'),'stroke':ref('color.accentSoft')}},
             {'when':{'State':'Paused'},'set':{'Description.text':'已暂停 · 可以恢复'}},
             {'when':{'State':'Error'},'set':{'Description.text':'运行失败 · 查看详情','Description.color':ref('color.danger')}}], 'Companions'))
-    defs.append(component('MessageHeader',row('MessageHeader',[instance('Avatar','Avatar',{'Kind':'Agent'},texts={'Label':'A'},width=28,height=28),
+    defs.append(component('MessageHeader',row('MessageHeader',[instance('Avatar','Avatar',{'Kind':'Agent'},texts={'Label':'A'},width=24,height=24,visible=False),
         text('Author','Alva','body',strong=True,width='hug'),text('Model','GPT · ALVA','caption','secondary'),icon_button('More','More')],width=620,height='hug'),
         {'Author':['Assistant','User','Partner']},[
             {'when':{'Author':'User'},'set':{'Author.text':'你','Avatar.Label.text':'S','Avatar.props':{'Kind':'Person'},'Model.text':'刚刚'}},
-            {'when':{'Author':'Partner'},'set':{'Author.text':'研究伙伴','Avatar.Label.text':'研'}}], 'Conversation'))
+            {'when':{'Author':'Partner'},'set':{'Author.text':'研究伙伴','Avatar.Label.text':'研','Avatar.visible':True}}], 'Conversation'))
     defs.append(component('Question',box('Question',[
         row('Header',[icon('Icon','Help',color='accent'),text('Title','接下来按哪种方式整理？','subtitle',strong=True),badge('Status','等待回答','Accent')]),
         text('Description','选择一项，或在 Other 中填写你的方案。','caption','secondary',visible=False),
@@ -643,7 +671,7 @@ def definitions():
         instance('Third','QuestionOption',{'State':'Default'},texts={'Title':'两部分一起规划','Description':'统一设计，分别推进实现'},width='fill',height='hug'),
         field('Other','其他方案','写下你的选择…'),
         row('Footer',[text('Scope','仅回答此问题，不授予执行权限','caption','secondary'),button('Submit','提交回答','Primary')]),
-    ],width=620,height='hug',padding=ref('space.4'),gap=ref('space.3'),fill=ref('color.surface'),stroke=ref('color.border'),radius=ref('radius.card')),
+    ],width=620,height='hug',fill=ref('color.surface'),stroke=ref('color.border'),**block('interaction')),
         {'State':['Pending','Submitted','Expired']},[
             {'when':{'State':s},'set':{'Status.Label.text':label,'Footer.visible':False,'Other.visible':False}}
             for s,label in [('Submitted','已提交'),('Expired','问题已过期')]], 'Interaction'))
@@ -700,8 +728,8 @@ def definitions():
     for definition in defs:
         name=definition['name'].removeprefix('Alva ')
         recipe=('list' if name in ('MenuItem','ConnectionRow','ModelRow','ResourceRow','TaskRow','CompanionRow') else
-            'navigation' if name in ('Sidebar','SettingsNav') else
-            'card' if name in ('Approval','Question') else None)
+            'navigation' if name=='SettingsNav' else
+            None)
         if recipe:definition['base'].update(block(recipe))
         # Menus keep the shared vertical rhythm without the wider content-list gutter.
         if name=='MenuItem':definition['base']['padding']=[ref('space.1'),ref('space.2')]

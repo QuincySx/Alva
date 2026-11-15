@@ -68,10 +68,19 @@
           <sp-use component="SettingRow" data-name="FontSize" props="Control: Select" class="w-full h-fit">
             <div data-name="Copy">
               <p data-name="Description" class="hidden"></p>
-              <p data-name="Title">正文大小</p>
+              <p data-name="Title">聊天字号</p>
             </div>
             <sp-use data-name="Select">
               <p data-name="Label">14 px</p>
+            </sp-use>
+          </sp-use>
+          <sp-use component="SettingRow" data-name="ReadingSpacing" props="Control: Select" class="w-full h-fit">
+            <div data-name="Copy">
+              <p data-name="Description" class="hidden"></p>
+              <p data-name="Title">阅读间距</p>
+            </div>
+            <sp-use data-name="Select">
+              <p data-name="Label">标准</p>
             </sp-use>
           </sp-use>
           <sp-use component="SettingRow" data-name="Motion" props="Control: Switch" class="w-full h-fit border-transparent">
@@ -82,6 +91,10 @@
             </div>
           </sp-use>
         </div>
+      </div>
+      <div data-name="ReadingPreview" class="flex flex-col w-full h-fit items-start justify-start gap-2 p-3 rounded-ctrl bg-subtle">
+        <p data-name="PreviewFirst" class="w-full h-fit type-subtitle-reading text-text">让阅读保持清晰，让思考自然发生。</p>
+        <p data-name="PreviewSecond" class="w-full h-fit type-subtitle-reading text-text">下一步，从一个问题开始。</p>
       </div>
       <div data-name="Interaction" class="flex flex-col w-full h-fit items-start justify-start gap-3 bg-transparent hidden">
         <div data-name="InteractionTitle" class="flex flex-row w-full h-fit items-start justify-start gap-2">
@@ -124,6 +137,9 @@
         </div>
       </sp-use>
       <div data-name="PreferencesActions" class="flex flex-row w-full h-fit items-center justify-end gap-2">
+        <sp-use component="Button" data-name="RestoreDefaults" props="Content: Text; Kind: Ghost; State: Default" class="w-fit h-control-height">
+          <p data-name="Label">恢复默认</p>
+        </sp-use>
         <sp-use component="Button" data-name="ReloadPreferences" props="Content: Text; Kind: Secondary; State: Default" class="w-fit h-control-height">
           <p data-name="Label">重新加载</p>
         </sp-use>

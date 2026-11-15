@@ -248,6 +248,8 @@ def classes_for(attrs, keys, keep_zero=False):
 
 BOX_KEYS = ["layout", "width", "height", "align", "justify", "gap", "padding", "margin", "fill", "stroke", "radius", "shadow", "opacity", "visible"]
 TEXT_KEYS = ["width", "height", "margin", "opacity", "visible", "color", "textAlign", "font", "flip"]
+# Component copies own paint as well as size; dropping these silently defeats shared styles.
+COPY_KEYS = ["width", "height", "margin", "opacity", "visible", "fill", "stroke", "radius", "shadow"]
 GROUPS = {  # attribute key -> the class-producing keys it controls (a property replaces its whole class group)
 }
 
@@ -257,7 +259,7 @@ DEFS = {d["name"]: d for d in ds.definitions()}
 
 def shell_deltas():
     """Edits of the saved package (native_shell_refresh.py) that design_system.py never received: the PanelLeft symbol (the Panel glyph
-    mirrored), PageHeader.Navigation (Expanded | Collapsed, toggle at the start, system reserve), the Sidebar top row, the SettingsNav
+    mirrored), PageHeader.Navigation (Expanded | Collapsed, toggle at the start, system reserve), the SettingsNav
     title row and the PanelHeader More action."""
     icon = DEFS["Alva Icon"]
     panel = next(r for r in icon["variants"] if r["when"] == {"Name": "Panel"})
@@ -282,16 +284,6 @@ def shell_deltas():
             child["visible"] = False
             panel_header.insert(i + 1, ds.icon_button("More", "More"))
             break
-    # Sidebar: the brand row becomes the top toolbar row (system reserve, spacer, PanelLeft toggle); brand mark and label stay hidden
-    side = DEFS["Alva Sidebar"]["base"]
-    side["padding"] = [0, ds.ref("space.3"), ds.ref("space.3"), ds.ref("space.3")]
-    side["gap"] = ds.ref("space.1")
-    brand = next(c for c in side["children"] if c["name"] == "Brand")
-    for c in brand["children"]:
-        c["visible"] = False
-    brand["children"] = [ds.box("NativeSafeArea", width=62, height=32), *brand["children"],
-                         ds.box("TopSpacer", width="fill", height=32), ds.icon_button("SidebarToggle", "PanelLeft")]
-    brand.update(height=ds.ref("size.header"), padding=0, gap=ds.ref("space.2"))
     # SettingsNav: title row below the system reserve; the in-nav return action is replaced by the page's HeaderReturn
     nav = DEFS["Alva SettingsNav"]["base"]
     nav["padding"] = [0, ds.ref("space.3"), ds.ref("space.3"), ds.ref("space.3")]
@@ -598,7 +590,7 @@ def emit_node(path, comp, indent, state):
             cls.append("whitespace-pre-wrap")
         return [f'{pad}<p data-name="{name}"{visattr}{class_attr(cls)}>{text_html(a["text"])}</p>']
     if kind == "use":
-        cls = classes_for(a2, ["width", "height", "margin", "opacity", "visible"])
+        cls = classes_for(a2, COPY_KEYS)
         inner = emit_ov(a["ov"]["kids"], indent + 1)
         props = props_attr(a.get("props"))
         comp_name = node["use"].removeprefix("Alva ")
@@ -619,7 +611,7 @@ def group_keys(node):
     if kind == "text":
         return ["opacity", "visible", "color", "textAlign", "font", "width", "height", "margin", "flip"]
     if kind == "use":
-        return ["width", "height", "margin", "opacity", "visible"]
+        return COPY_KEYS
     return BOX_KEYS
 
 
@@ -826,6 +818,8 @@ def generate():
         comps["components/" + n + ".html"] = text
         total += count
     files = OrderedDict(comps)
+    # Page 22 avatars use this composite independently of component typography.
+    type_class((ds.ref("font.family"), ds.ref("font.size.subtitle"), ds.ref("font.weight.strong"), 1))
     files["tokens.css"] = tokens_css()  # after the components: type Tokens are registered while they are emitted
     files["../source/token_names.json"] = names_json()
     return files, total

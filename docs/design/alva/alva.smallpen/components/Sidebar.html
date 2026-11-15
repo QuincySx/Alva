@@ -1,112 +1,221 @@
 <sp-component name="Sidebar" props="Area: Work | Partners | Settings | New">
-  <div data-name="Sidebar" class="flex flex-col w-sidebar h-[960px] items-start justify-start gap-1 pb-3 px-3 bg-subtle">
-    <div data-name="Brand" class="flex flex-row w-full h-header items-center justify-start gap-2">
-      <div data-name="NativeSafeArea" class="flex flex-col w-[62px] h-[32px] items-start justify-start">
+  <div data-name="Sidebar" class="flex flex-col w-sidebar h-[960px] items-start justify-start gap-2 bg-transparent">
+    <div data-name="Brand" class="flex flex-row w-full h-header items-center justify-start gap-1 px-2">
+      <div data-name="NativeSafeArea" class="flex flex-col w-[50px] h-[28px] items-start justify-start">
       </div>
-      <div data-name="BrandMark" class="flex flex-col w-[32px] h-[32px] items-center justify-center bg-accent rounded-ctrl hidden">
-        <sp-use component="Icon" data-name="Mark" props="Name: Sparkles" class="w-icon-size h-icon-size">
-          <p data-name="Glyph" class="type-subtitle-strong-lh1 text-on-accent">a</p>
-        </sp-use>
+      <div data-name="TopSpacer" class="flex flex-col w-full h-[1px] items-start justify-start">
       </div>
-      <p data-name="BrandLabel" class="w-full h-fit hidden text-text type-subtitle-strong">Alva</p>
-      <div data-name="TopSpacer" class="flex flex-col w-full h-[32px] items-start justify-start">
-      </div>
+      <sp-use component="IconButton" data-name="Search" props="State: Default" class="w-control-icon h-control-icon">
+        <sp-use data-name="Icon" props="Name: Search"></sp-use>
+      </sp-use>
+      <sp-use component="IconButton" data-name="NewTask" props="State: Default" class="w-control-icon h-control-icon">
+        <sp-use data-name="Icon" props="Name: Plus"></sp-use>
+      </sp-use>
       <sp-use component="IconButton" data-name="SidebarToggle" props="State: Default" class="w-control-icon h-control-icon">
         <sp-use data-name="Icon" props="Name: PanelLeft"></sp-use>
       </sp-use>
     </div>
-    <sp-use component="Button" data-name="NewTask" props="Kind: Secondary; State: Default; Content: Leading" class="w-full h-control-height">
-      <p data-name="Label">新任务</p>
-      <sp-use data-name="Icon" props="Name: Plus"></sp-use>
-    </sp-use>
-    <sp-use component="NavItem" data-name="Search" props="State: Default" class="w-full h-control-row">
-      <p data-name="Label">搜索任务与资料</p>
-      <p data-name="Meta">&#8203;</p>
-      <sp-use data-name="Icon" props="Name: Search"></sp-use>
-    </sp-use>
-    <sp-use component="NavItem" data-name="Partners" props="State: Default" class="w-full h-control-row">
-      <p data-name="Label">伙伴与群聊</p>
-      <p data-name="Meta">&#8203;</p>
-      <sp-use data-name="Icon" props="Name: Users"></sp-use>
-    </sp-use>
-    <sp-use component="NavItem" data-name="Automations" props="State: Default" class="w-full h-control-row">
-      <p data-name="Label">自动化</p>
-      <p data-name="Meta">&#8203;</p>
-      <sp-use data-name="Icon" props="Name: Calendar"></sp-use>
-    </sp-use>
-    <p data-name="ProjectTitle" class="w-full h-fit mt-2 text-secondary type-caption">项目</p>
-    <sp-use component="NavItem" data-name="Project" props="State: Default" class="w-full h-control-row">
-      <p data-name="Label">alva-agent</p>
-      <p data-name="Meta">&#8203;</p>
-      <sp-use data-name="Icon" props="Name: Folder"></sp-use>
-    </sp-use>
-    <sp-use component="NavItem" data-name="CurrentThread" props="State: Selected" class="w-full h-control-row">
-      <p data-name="Label">整理桌面工作台</p>
-      <p data-name="Meta">&#8203;</p>
-      <sp-use data-name="Icon" props="Name: Chat"></sp-use>
-    </sp-use>
-    <sp-use component="NavItem" data-name="SecondThread" props="State: Default" class="w-full h-control-row">
-      <p data-name="Label">检查插件加载</p>
-      <p data-name="Meta">&#8203;</p>
-      <sp-use data-name="Icon" props="Name: Chat"></sp-use>
-    </sp-use>
-    <sp-use component="NavItem" data-name="AnotherProject" props="State: Default" class="w-full h-control-row">
-      <p data-name="Label">我的资料</p>
-      <p data-name="Meta">&#8203;</p>
-      <sp-use data-name="Icon" props="Name: Folder"></sp-use>
-    </sp-use>
-    <p data-name="RecentTitle" class="w-full h-fit mt-2 text-secondary type-caption">最近</p>
-    <sp-use component="NavItem" data-name="RecentTask" props="State: Default" class="w-full h-control-row">
-      <p data-name="Label">整理模型连接</p>
-      <p data-name="Meta">&#8203;</p>
-      <sp-use data-name="Icon" props="Name: Clock"></sp-use>
-    </sp-use>
-    <sp-use component="NavItem" data-name="RecentResearch" props="State: Default" class="w-full h-control-row">
-      <p data-name="Label">本周资料研究</p>
-      <p data-name="Meta">&#8203;</p>
-      <sp-use data-name="Icon" props="Name: Clock"></sp-use>
-    </sp-use>
-    <div data-name="SidebarSpace" class="flex flex-col w-full h-full items-start justify-start">
-    </div>
-    <div data-name="Footer" class="flex flex-row w-full h-fit items-center justify-start gap-2 p-1">
-      <sp-use component="Avatar" data-name="Owner" props="Kind: Person" class="w-[28px] h-[28px]">
-        <p data-name="Label">S</p>
+    <div data-name="SidebarSurface" class="flex flex-col w-full h-full items-start justify-start gap-[2px] p-2 bg-subtle border border-border border-inside rounded-card">
+      <sp-use component="NavItem" data-name="Partners" props="State: Default; Depth: Root" class="w-full h-control-row">
+        <p data-name="Label">伙伴与群聊</p>
+        <sp-use data-name="Icon" props="Name: Users"></sp-use>
+        <p data-name="Meta" class="hidden"></p>
       </sp-use>
-      <p data-name="OwnerName" class="w-full h-fit text-text type-body">Smallraw</p>
-      <sp-use component="IconButton" data-name="OpenSettings" props="State: Default" class="w-control-icon h-control-icon">
-        <sp-use data-name="Icon" props="Name: Settings"></sp-use>
+      <sp-use component="NavItem" data-name="Automations" props="State: Default; Depth: Root" class="w-full h-control-row">
+        <p data-name="Label">自动化</p>
+        <sp-use data-name="Icon" props="Name: Calendar"></sp-use>
+        <p data-name="Meta" class="hidden"></p>
       </sp-use>
+      <div data-name="Navigation" class="flex flex-col w-full h-full items-start justify-start gap-1">
+        <div data-name="ProjectHeader" class="flex flex-row w-full h-control-row items-center justify-start gap-1 pl-2 mt-1">
+          <p data-name="Label" class="w-full h-fit text-secondary type-caption">项目</p>
+          <sp-use component="IconButton" data-name="AddProject" props="State: Default" class="w-control-icon h-control-icon">
+            <sp-use data-name="Icon" props="Name: Plus"></sp-use>
+          </sp-use>
+        </div>
+        <div data-name="Repository" class="flex flex-row w-full h-control-row items-center justify-start gap-2 py-1 px-2 rounded-ctrl">
+          <sp-use component="Icon" data-name="Folder" props="Name: Code" class="w-icon-size h-icon-size"></sp-use>
+          <p data-name="Label" class="w-full h-fit text-text type-body-strong">alva-agent</p>
+          <sp-use component="Icon" data-name="Disclosure" props="Name: ChevronDown" class="w-icon-small h-icon-small">
+            <p data-name="Glyph" class="type-icon-small"></p>
+          </sp-use>
+        </div>
+        <div data-name="WorktreeList" class="flex flex-col w-full h-fit items-start justify-start gap-1">
+          <div data-name="MainWorktreeRow" class="flex flex-row w-full h-control-row items-center justify-start gap-[0px] bg-transparent rounded-ctrl">
+            <sp-use component="NavItem" data-name="MainWorktree" props="State: Default; Depth: Child" class="w-full h-control-row">
+              <p data-name="Label">main</p>
+              <sp-use data-name="Icon" props="Name: Branch"></sp-use>
+              <p data-name="Meta" class="hidden"></p>
+            </sp-use>
+            <sp-use component="IconButton" data-name="MainWorktreeToggle" props="State: Default" class="w-control-icon h-control-icon">
+              <sp-use data-name="Icon" props="Name: ChevronRight"></sp-use>
+            </sp-use>
+          </div>
+          <div data-name="LoginWorktreeRow" class="flex flex-row w-full h-control-row items-center justify-start gap-[0px] bg-surface rounded-ctrl">
+            <sp-use component="NavItem" data-name="LoginWorktree" props="State: Selected; Depth: Child" class="w-full h-control-row">
+              <p data-name="Label">登录改造</p>
+              <sp-use data-name="Icon" props="Name: Branch"></sp-use>
+              <p data-name="Meta" class="hidden"></p>
+            </sp-use>
+            <sp-use component="IconButton" data-name="LoginWorktreeToggle" props="State: Default" class="w-control-icon h-control-icon">
+              <sp-use data-name="Icon" props="Name: ChevronRight"></sp-use>
+            </sp-use>
+          </div>
+          <div data-name="LoginSessions" class="flex flex-col w-full h-fit items-start justify-start gap-1 hidden">
+            <sp-use component="NavItem" data-name="LoginSessionPrimary" props="State: Selected; Depth: Grandchild" class="w-full h-control-row">
+              <p data-name="Label">实现登录表单</p>
+              <sp-use data-name="Icon" props="Name: Code"></sp-use>
+              <p data-name="Meta" class="hidden"></p>
+            </sp-use>
+            <sp-use component="NavItem" data-name="LoginSessionBoundary" props="State: Default; Depth: Grandchild" class="w-full h-control-row">
+              <p data-name="Label">验证登录边界</p>
+              <sp-use data-name="Icon" props="Name: Shield"></sp-use>
+              <p data-name="Meta" class="hidden"></p>
+            </sp-use>
+          </div>
+        </div>
+        <div data-name="Project" class="flex flex-row w-full h-control-row items-center justify-start gap-2 py-1 px-2 rounded-ctrl">
+          <sp-use component="Icon" data-name="Folder" props="Name: Folder" class="w-icon-size h-icon-size"></sp-use>
+          <p data-name="Label" class="w-full h-fit text-text type-body-strong">产品资料</p>
+          <sp-use component="Icon" data-name="Disclosure" props="Name: ChevronDown" class="w-icon-small h-icon-small">
+            <p data-name="Glyph" class="type-icon-small"></p>
+          </sp-use>
+        </div>
+        <div data-name="ProjectSessions" class="flex flex-col w-full h-fit items-start justify-start gap-1">
+          <div data-name="ProjectDiscussion" class="flex flex-row w-full h-control-row items-center justify-start gap-[2px]">
+            <sp-use component="NavItem" data-name="Session" props="State: Default; Depth: Child" class="w-full h-control-row">
+              <p data-name="Label">整理需求文档</p>
+              <sp-use data-name="Icon" props="Name: Chat"></sp-use>
+              <p data-name="Meta" class="hidden"></p>
+            </sp-use>
+            <sp-use component="IconButton" data-name="More" props="State: Default" class="w-control-icon h-control-icon">
+              <sp-use data-name="Icon" props="Name: More"></sp-use>
+            </sp-use>
+          </div>
+          <div data-name="ProjectReview" class="flex flex-row w-full h-control-row items-center justify-start gap-[2px]">
+            <sp-use component="NavItem" data-name="Session" props="State: Default; Depth: Child" class="w-full h-control-row">
+              <p data-name="Label">审阅交互流程</p>
+              <sp-use data-name="Icon" props="Name: Chat"></sp-use>
+              <p data-name="Meta" class="hidden"></p>
+            </sp-use>
+            <sp-use component="IconButton" data-name="More" props="State: Default" class="w-control-icon h-control-icon">
+              <sp-use data-name="Icon" props="Name: More"></sp-use>
+            </sp-use>
+          </div>
+        </div>
+        <div data-name="RecentTitle" class="flex flex-col w-full h-fit items-start justify-start px-2 mt-1">
+          <p data-name="Label" class="w-full h-fit text-secondary type-caption">最近对话</p>
+        </div>
+        <div data-name="CurrentThread" class="flex flex-row w-full h-control-row items-center justify-start gap-[2px]">
+          <sp-use component="NavItem" data-name="Session" props="State: Default; Depth: Root" class="w-full h-control-row">
+            <p data-name="Label">整理桌面工作台</p>
+            <sp-use data-name="Icon" props="Name: Clock"></sp-use>
+            <p data-name="Meta" class="hidden"></p>
+          </sp-use>
+          <sp-use component="IconButton" data-name="More" props="State: Default" class="w-control-icon h-control-icon">
+            <sp-use data-name="Icon" props="Name: More"></sp-use>
+          </sp-use>
+        </div>
+        <div data-name="SecondThread" class="flex flex-row w-full h-control-row items-center justify-start gap-[2px]">
+          <sp-use component="NavItem" data-name="Session" props="State: Default; Depth: Root" class="w-full h-control-row">
+            <p data-name="Label">本周的工作安排</p>
+            <sp-use data-name="Icon" props="Name: Clock"></sp-use>
+            <p data-name="Meta" class="hidden"></p>
+          </sp-use>
+          <sp-use component="IconButton" data-name="More" props="State: Default" class="w-control-icon h-control-icon">
+            <sp-use data-name="Icon" props="Name: More"></sp-use>
+          </sp-use>
+        </div>
+        <div data-name="SidebarSpace" class="flex flex-col w-full h-full items-start justify-start">
+        </div>
+      </div>
+      <div data-name="Footer" class="flex flex-row w-full h-[36px] items-center justify-start gap-2 p-1">
+        <div data-name="Owner" class="flex flex-col w-[28px] h-[28px] items-center justify-center bg-accent-soft rounded-pill">
+          <sp-use component="Icon" data-name="Icon" props="Name: User" class="w-icon-size h-icon-size">
+            <p data-name="Glyph" class="text-accent"></p>
+          </sp-use>
+        </div>
+        <p data-name="OwnerName" class="w-full h-fit text-text type-body">本地工作台</p>
+        <sp-use component="IconButton" data-name="OpenSettings" props="State: Default" class="w-control-icon h-control-icon">
+          <sp-use data-name="Icon" props="Name: Settings"></sp-use>
+        </sp-use>
+      </div>
     </div>
   </div>
   <sp-variant when="Area: Partners">
-    <sp-use data-name="Partners" props="State: Selected">
-      <p data-name="Label">伙伴与群聊</p>
-      <p data-name="Meta">&#8203;</p>
-      <sp-use data-name="Icon" props="Name: Users"></sp-use>
-    </sp-use>
-    <sp-use data-name="CurrentThread" props="State: Default">
-      <p data-name="Label">整理桌面工作台</p>
-      <p data-name="Meta">&#8203;</p>
-      <sp-use data-name="Icon" props="Name: Chat"></sp-use>
-    </sp-use>
+    <div data-name="SidebarSurface">
+      <sp-use data-name="Partners" props="State: Selected; Depth: Root">
+        <p data-name="Label">伙伴与群聊</p>
+        <sp-use data-name="Icon" props="Name: Users"></sp-use>
+        <p data-name="Meta" class="hidden"></p>
+      </sp-use>
+      <div data-name="Navigation">
+        <div data-name="WorktreeList">
+          <div data-name="LoginWorktreeRow" class="bg-transparent">
+            <sp-use data-name="LoginWorktree" props="State: Default; Depth: Child">
+              <p data-name="Label">登录改造</p>
+              <sp-use data-name="Icon" props="Name: Branch"></sp-use>
+              <p data-name="Meta" class="hidden"></p>
+            </sp-use>
+          </div>
+          <div data-name="LoginSessions">
+            <sp-use data-name="LoginSessionPrimary" props="State: Default; Depth: Grandchild">
+              <p data-name="Label">实现登录表单</p>
+              <sp-use data-name="Icon" props="Name: Code"></sp-use>
+              <p data-name="Meta" class="hidden"></p>
+            </sp-use>
+          </div>
+        </div>
+      </div>
+    </div>
   </sp-variant>
   <sp-variant when="Area: Settings">
-    <sp-use data-name="CurrentThread" props="State: Default">
-      <p data-name="Label">整理桌面工作台</p>
-      <p data-name="Meta">&#8203;</p>
-      <sp-use data-name="Icon" props="Name: Chat"></sp-use>
-    </sp-use>
-    <div data-name="Footer">
-      <sp-use data-name="OpenSettings" props="State: Pressed">
-        <sp-use data-name="Icon" props="Name: Settings"></sp-use>
-      </sp-use>
+    <div data-name="SidebarSurface">
+      <div data-name="Navigation">
+        <div data-name="WorktreeList">
+          <div data-name="LoginWorktreeRow" class="bg-transparent">
+            <sp-use data-name="LoginWorktree" props="State: Default; Depth: Child">
+              <p data-name="Label">登录改造</p>
+              <sp-use data-name="Icon" props="Name: Branch"></sp-use>
+              <p data-name="Meta" class="hidden"></p>
+            </sp-use>
+          </div>
+          <div data-name="LoginSessions">
+            <sp-use data-name="LoginSessionPrimary" props="State: Default; Depth: Grandchild">
+              <p data-name="Label">实现登录表单</p>
+              <sp-use data-name="Icon" props="Name: Code"></sp-use>
+              <p data-name="Meta" class="hidden"></p>
+            </sp-use>
+          </div>
+        </div>
+      </div>
+      <div data-name="Footer">
+        <sp-use data-name="OpenSettings" props="State: Pressed">
+          <sp-use data-name="Icon" props="Name: Settings"></sp-use>
+        </sp-use>
+      </div>
     </div>
   </sp-variant>
   <sp-variant when="Area: New">
-    <sp-use data-name="CurrentThread" props="State: Default">
-      <p data-name="Label">整理桌面工作台</p>
-      <p data-name="Meta">&#8203;</p>
-      <sp-use data-name="Icon" props="Name: Chat"></sp-use>
-    </sp-use>
+    <div data-name="SidebarSurface">
+      <div data-name="Navigation">
+        <div data-name="WorktreeList">
+          <div data-name="LoginWorktreeRow" class="bg-transparent">
+            <sp-use data-name="LoginWorktree" props="State: Default; Depth: Child">
+              <p data-name="Label">登录改造</p>
+              <sp-use data-name="Icon" props="Name: Branch"></sp-use>
+              <p data-name="Meta" class="hidden"></p>
+            </sp-use>
+          </div>
+          <div data-name="LoginSessions">
+            <sp-use data-name="LoginSessionPrimary" props="State: Default; Depth: Grandchild">
+              <p data-name="Label">实现登录表单</p>
+              <sp-use data-name="Icon" props="Name: Code"></sp-use>
+              <p data-name="Meta" class="hidden"></p>
+            </sp-use>
+          </div>
+        </div>
+      </div>
+    </div>
   </sp-variant>
 </sp-component>

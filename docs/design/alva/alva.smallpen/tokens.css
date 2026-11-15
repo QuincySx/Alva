@@ -14,7 +14,7 @@
   --color-accent: #6555CD;
   --color-on-accent: #FFFFFF;
   --color-accent-soft: #EFEDF9;
-  --color-control-border: #929AA9;
+  --color-control-border: #818B9C;
   --color-success: #32704F;
   --color-success-bg: #EDF4EE;
   --color-warning: #856029;
@@ -71,10 +71,10 @@
   --type-body-strong: 600 13px/1.5 "Alva UI Sans SC";
   --type-subtitle-strong: 600 14px/1.5 "Alva UI Sans SC";
   --type-heading-strong: 600 20px/1.5 "Alva UI Sans SC";
-  --type-subtitle-strong-lh1: 600 14px/1 "Alva UI Sans SC";
   --type-mono-body-reading: 400 13px/1.6 "JetBrains Mono";
   --type-caption-strong: 600 11px/1.5 "Alva UI Sans SC";
   --type-subtitle-reading: 400 14px/1.6 "Alva UI Sans SC";
+  --type-subtitle-strong-lh1: 600 14px/1 "Alva UI Sans SC";
   --opacity-none: 0;
   --opacity-disabled: 0.6;
   --opacity-pressed: 0.96;

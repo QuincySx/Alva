@@ -1,6 +1,6 @@
 <sp-component name="MessageHeader" props="Author: Assistant | User | Partner">
   <div data-name="MessageHeader" class="flex flex-row w-[620px] h-fit items-center justify-start gap-2">
-    <sp-use component="Avatar" data-name="Avatar" props="Kind: Agent" class="w-[28px] h-[28px]">
+    <sp-use component="Avatar" data-name="Avatar" props="Kind: Agent" class="w-[24px] h-[24px] hidden">
       <p data-name="Label">A</p>
     </sp-use>
     <p data-name="Author" class="w-fit h-fit text-text type-body-strong">Alva</p>
@@ -17,7 +17,7 @@
     <p data-name="Model">刚刚</p>
   </sp-variant>
   <sp-variant when="Author: Partner">
-    <sp-use data-name="Avatar" props="Kind: Agent">
+    <sp-use data-name="Avatar" props="Kind: Agent" class="shown">
       <p data-name="Label">研</p>
     </sp-use>
     <p data-name="Author">研究伙伴</p>

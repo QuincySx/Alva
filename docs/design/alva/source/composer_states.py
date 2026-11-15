@@ -100,15 +100,16 @@ def definitions():
     model = button('Model', 'GPT · ALVA', 'Ghost', symbol='Chip')
     for trigger in [permission, model]:
         trigger.setdefault('set', {})['Trailing.visible'] = True
+    send = button('Send', '发送', 'Primary', state='Disabled', symbol='ArrowUp', content='Icon', radius=ref('radius.pill'))
     editor = box('Editor', [
         instance('Attachments', 'Attachment', {'State': 'Ready'}, width='fill', height='hug', visible=False),
         text('Prompt', '说明你要完成的事，@ 引用文件或伙伴', 'subtitle', 'secondary', lineHeight=ref('line.reading')),
-        # Prompt's 28px line + 8px gap + 20px reserve = two 28px lines.
-        box('Space', width='fill', height=20),
+        # Shared initial reserve: about two reading lines; text remains content sized.
+        box('Space', width='fill', height=12),
         row('Controls', [icon_button('Attach', 'Plus'), permission, box('ControlSpace', width='fill', height=1), model,
             instance('Voice', 'VoiceInput', {'State': 'Idle'}, width='hug', height=ref('control.height')),
-            button('Send', '发送', 'Primary', state='Disabled', symbol='ArrowUp', content='Icon')]),
-    ], width='fill', height='hug', fill=ref('color.surface'), stroke=ref('color.border'), **block('composer'))
+            send]),
+    ], width='fill', height='hug', fill=ref('color.subtle'), stroke=ref('color.border'), **block('composer'))
     states = ['Idle', 'Focus', 'Ready', 'Attaching', 'Submitting', 'Running', 'Waiting', 'Stopping', 'Stopped', 'Complete', 'Failed', 'Recording', 'Transcribing', 'Disabled']
     rules = [
         {'when': {'State': 'Focus'}, 'set': {'Editor.stroke': ref('color.accent')}},
@@ -130,6 +131,18 @@ def definitions():
     for rule in rules:
         if 'Send.props' in rule['set']:
             rule['set']['Send.props']={'Kind':'Primary','Content':'Icon',**rule['set']['Send.props']}
+    # Derive surface from the existing send-state rules: pages must not freeze its paint.
+    send_states = {state: send['props']['State'] for state in states}
+    for rule in rules:
+        props = rule['set'].get('Send.props')
+        if props:
+            send_states[rule['when']['State']] = props['State']
+    for state, send_state in send_states.items():
+        disabled = send_state == 'Disabled'
+        rules.append({'when': {'State': state}, 'set': {
+            'Send.fill': ref('color.surface' if disabled else 'color.text'),
+            'Send.stroke': ref('color.border' if disabled else 'color.text'),
+        }})
     definitions.append(component('Composer', box('Composer', [
         instance('Status', 'RunStatus', {'State': 'Working'}, width='fill', height='hug', visible=False), editor,
     ], width=720, height='hug', gap=8), {'State': states}, rules, 'Conversation',

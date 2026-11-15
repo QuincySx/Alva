@@ -19,37 +19,58 @@
       </sp-use>
     </div>
     <div data-name="ConversationSurface" class="flex flex-col w-full h-full items-start justify-start rounded-card bg-surface">
-      <div data-name="Body" class="flex flex-row w-full h-full items-start justify-start pt-4 pb-3 px-6">
-        <div data-name="Conversation" class="flex flex-col w-full h-full items-start justify-start gap-4">
-          <div data-name="Transcript" class="flex flex-col w-full h-full items-start justify-start gap-4">
+      <div data-name="Body" class="flex flex-row w-full h-full items-start justify-start pt-4 pb-3 px-4">
+        <div data-name="Conversation" class="flex flex-col w-full max-w-[960px] h-full items-start justify-start gap-3">
+          <div data-name="Transcript" class="flex flex-col w-full h-full min-h-[0px] items-start justify-start gap-4">
             <div data-name="UserTurn" class="flex flex-row w-full h-fit items-start justify-end">
-              <div data-name="UserBubble" class="flex flex-col w-[516px] h-fit items-start justify-start py-[10px] px-[14px] rounded-card bg-subtle">
-                <p data-name="UserText" class="w-full h-fit font-[Alva_UI_Sans_SC] text-[13px] font-[400] leading-[1.6] text-text">把登录表单、错误态和验证边界整理成一份可实现的方案。</p>
+              <div data-name="UserBubble" class="flex flex-col w-fit h-fit items-start justify-start px-3 py-2 rounded-card bg-subtle">
+                <p data-name="UserText" class="w-fit h-fit type-subtitle-reading text-text">把登录表单、错误态和验证边界整理成一份可实现的方案。</p>
               </div>
             </div>
-            <div data-name="AssistantTurn" class="flex flex-row w-full h-fit items-start justify-start gap-3">
-              <div data-name="AssistantAvatar" class="flex flex-row w-[32px] h-[32px] items-center justify-center rounded-ctrl bg-accent-soft">
-                <p data-name="AssistantInitial" class="w-full h-fit type-subtitle-strong-lh1 text-center text-accent">a</p>
-              </div>
-              <div data-name="AssistantContent" class="flex flex-col w-full h-fit items-start justify-start gap-[10px]">
-                <div data-name="AssistantMeta" class="flex flex-row w-full h-[28px] items-center justify-start gap-2">
-                  <p data-name="AssistantName" class="w-fit h-fit type-subtitle-strong text-text">Alva</p>
-                  <p data-name="AssistantModel" class="w-full h-fit type-caption text-secondary">GPT · ALVA</p>
-                  <sp-use component="IconButton" data-name="AssistantMore" props="State: Default" class="w-[28px] h-[28px]">
-                    <sp-use data-name="Icon" props="Name: More"></sp-use>
-                  </sp-use>
-                </div>
-                <p data-name="AssistantBody" class="w-full h-fit font-[Alva_UI_Sans_SC] text-[13px] font-[400] leading-[1.6] text-text">登录改造按表单、边界和恢复三部分拆开。先让错误可解释，再处理凭据失效和会话恢复。</p>
-                <sp-use component="ToolActivity" data-name="ReadProject" props="State: Collapsed" class="w-full h-fit">
+            <div data-name="AssistantTurn" class="flex flex-row w-full h-fit items-start justify-start">
+              <div data-name="AssistantContent" class="flex flex-col w-full h-fit items-start justify-start gap-2">
+                <div data-name="WorkTrace" class="flex flex-col w-full h-fit items-start justify-start gap-1">
+  <sp-use component="Button" data-name="TraceSummary" props="Kind: Ghost; State: Default; Content: Leading" class="w-fit h-control-row">
+    <sp-use data-name="Icon" props="Name: Loader"></sp-use>
+    <p data-name="Label">正在工作…</p>
+    <sp-use data-name="Trailing" props="Name: ChevronRight" class="shown"></sp-use>
+  </sp-use>
+  <div data-name="TraceContent" class="flex flex-col w-full h-fit items-start justify-start gap-2 hidden">
+    <p data-name="ProcessNote" class="w-full h-fit type-subtitle-reading text-secondary">先读取项目资料，核对登录表单与验证边界。</p>
+    <div data-name="ToolGroup" class="flex flex-col w-full h-fit items-start justify-start gap-2">
+      <sp-use component="Button" data-name="ToolGroupSummary" props="Kind: Ghost; State: Default; Content: Leading" class="w-fit h-control-row">
+        <sp-use data-name="Icon" props="Name: Code"></sp-use>
+        <p data-name="Label">工具调用</p>
+        <sp-use data-name="Trailing" props="Name: ChevronRight" class="shown"></sp-use>
+      </sp-use>
+      <div data-name="ToolCallList" class="flex flex-col w-full h-fit items-start justify-start gap-0 pl-2 hidden">
+        <sp-use component="ToolActivity" data-name="ReadProject" props="State: Collapsed" class="w-full h-fit">
                   <sp-use data-name="Icon" props="Name: Check"></sp-use>
                   <p data-name="Label">已读取 6 份项目资料</p>
                 </sp-use>
-                <sp-use component="ToolActivity" data-name="ReadBoundary" props="State: Collapsed" class="w-full h-fit">
+        <div data-name="ReadProjectOutput" class="flex flex-col w-full h-fit items-start justify-start gap-1 hidden">
+          <sp-use component="CodeBlock" data-name="OutputPreview" props="State: Default" class="w-full h-fit">
+            <div data-name="Header"><p data-name="Language">文本输出</p></div>
+            <p data-name="Code">01 登录表单&#10;02 验证边界&#10;03 会话恢复</p>
+          </sp-use>
+          <sp-use component="Button" data-name="ViewFullOutput" props="Kind: Ghost; State: Default; Content: Leading" class="w-fit h-control-height">
+            <sp-use data-name="Icon" props="Name: External"></sp-use><p data-name="Label">显示完整输出</p>
+          </sp-use>
+        </div>
+        <sp-use component="ToolActivity" data-name="ReadBoundary" props="State: Collapsed" class="w-full h-fit">
                   <sp-use data-name="Icon" props="Name: Shield"></sp-use>
                   <p data-name="Label">已整理登录表单与验证边界</p>
                 </sp-use>
-                <div data-name="LoginPlan" class="flex flex-row w-full h-fit items-stretch justify-start gap-4 p-4 rounded-card bg-subtle">
-                  <div data-name="PlanOutline" class="flex flex-col w-[184px] h-fit items-start justify-start gap-[6px] p-3 rounded-ctrl bg-surface">
+      </div>
+    </div>
+  </div>
+
+</div>
+<p data-name="AssistantBody" class="w-full h-fit type-subtitle-reading text-text">登录改造按表单、边界和恢复三部分拆开。先让错误可解释，再处理凭据失效和会话恢复。</p>
+
+
+                <div data-name="LoginPlan" class="flex flex-row w-full h-fit items-stretch justify-start gap-3 p-3 rounded-ctrl bg-surface border border-border border-inside">
+                  <div data-name="PlanOutline" class="flex flex-col w-[184px] h-fit items-start justify-start gap-1 p-2 rounded-small bg-subtle">
                     <p data-name="PlanOutlineTitle" class="w-full h-fit type-body-strong text-text">登录改造方案</p>
                     <p data-name="PlanOutlineOne" class="w-full h-fit type-caption text-text">01  登录表单</p>
                     <p data-name="PlanOutlineTwo" class="w-full h-fit type-caption text-secondary">02  验证边界</p>
@@ -66,7 +87,7 @@
                       </sp-use>
                     </div>
                     <p data-name="PlanDocumentMeta" class="w-full h-fit type-caption text-secondary">方案 · 3 个章节</p>
-                    <p data-name="PlanDocumentSummary" class="w-full h-fit font-[Alva_UI_Sans_SC] text-[13px] font-[400] leading-[1.6] text-text">登录、验证与会话恢复</p>
+                    <p data-name="PlanDocumentSummary" class="w-full h-fit font-family text-body font-regular leading-[1.6] text-text">登录、验证与会话恢复</p>
                   </div>
                 </div>
                 <div data-name="AnswerActions" class="flex flex-row w-full h-[28px] items-center justify-start gap-1">
@@ -89,6 +110,7 @@
             <div data-name="Editor">
               <div data-name="Controls">
                 <sp-use data-name="Model" data-click="交互/39 模型选择器"></sp-use>
+<sp-use data-name="Send"></sp-use>
               </div>
               <p data-name="Prompt">补充错误态与无障碍标签</p>
             </div>

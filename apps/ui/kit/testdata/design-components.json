@@ -466,7 +466,7 @@
     },
     {
       "name": "NavItem",
-      "variants": 7,
+      "variants": 21,
       "axes": [
         {
           "name": "State",
@@ -478,6 +478,14 @@
             "Disabled",
             "SelectedFocus",
             "SelectedDisabled"
+          ]
+        },
+        {
+          "name": "Depth",
+          "values": [
+            "Root",
+            "Child",
+            "Grandchild"
           ]
         }
       ]
