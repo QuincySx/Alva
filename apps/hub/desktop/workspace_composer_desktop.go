@@ -195,9 +195,13 @@ func (p *NativePage) buildWorkspaceComposer(c *ui.Context) {
 	if attachmentProblem == "" {
 		attachmentProblem = p.workspaceTargetProblem()
 	}
+	if len(p.Service.AvailableTargets()) == 0 && hub.IsUnconfiguredTarget(target) {
+		attachmentProblem = "" // the guidance notice above already explains it
+	}
 	ui.Column(c.Key("workspace-composer")).Label("Workspace composer region").FillWidth().Gap(8).Children(func() {
 		p.buildWorkspaceDraftNotice(c)
 		p.buildMCPApprovalNotice(c)
+		p.buildWorkspaceNoModelNotice(c)
 		p.buildWorkspaceQueue(c)
 		if status := p.workspaceComposerStatus(); status != "" {
 			ui.Row(c.Key("status")).Label("Composer status").AlignItems(ui.Center).Gap(8).Children(func() {
@@ -516,6 +520,26 @@ func workspaceUnavailablePermission(c *ui.Context, label, reason string) {
 		ui.Column(c).FillWidth().Gap(2).Children(func() {
 			ui.Text(c, label+" · 不可用").FontSize(workspaceFontBody).TextColor(c.Theme().TextMuted)
 			ui.Text(c, reason).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(c.Theme().TextMuted)
+		})
+	})
+}
+
+// With no saved Connection and no enabled external engine the product has no
+// model at all. Guide the user to the add flow instead of offering a fake reply.
+func (p *NativePage) buildWorkspaceNoModelNotice(c *ui.Context) {
+	if len(p.Service.AvailableTargets()) != 0 || p.Service.Connections == nil {
+		return
+	}
+	t := c.Theme()
+	ui.Column(c.Key("no-model-notice")).Label("No model connection guidance").FillWidth().Gap(8).Padding(12).Radius(12).Background(t.Surface).Children(func() {
+		ui.Text(c, "还没有可用的模型").FontSize(workspaceFontBody).FontWeight(600).LineHeight(1.5)
+		ui.Text(c, "添加一个模型连接后才能发送消息。你的 API Key 只保存在本机。").Role(ui.RoleStatus).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.TextMuted).Wrap()
+		workspaceControlButton(c, "add-first-connection", "添加模型连接", "primary", false).Label("Add model connection").OnClick(func() {
+			p.composer.closePopovers()
+			p.openConnections()
+			if p.connections.mode == "" {
+				p.connections.mode = "sources"
+			}
 		})
 	})
 }

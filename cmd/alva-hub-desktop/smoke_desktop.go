@@ -18,6 +18,9 @@ import (
 	"path/filepath"
 )
 
+// The smoke QA build is the only shipped-source path that may use the offline fixture.
+func init() { allowDemoFixture = true }
+
 // Smoke fixtures never consume an installed product launch profile.
 func prepareDesktopFromExecutable(ctx context.Context, _ string, args []string, input io.Reader, diagnostic io.Writer) (*desktopStartup, error) {
 	return prepareDesktop(ctx, args, input, diagnostic)

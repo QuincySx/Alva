@@ -73,7 +73,7 @@ func (p *NativePage) buildGateway(c *ui.Context) {
 	ui.Column(c).Grow(1).FillWidth().Gap(16).Children(func() {
 		settingsPageTitle(c, "Gateway", "在本机开放一个模型 API，供其他程序使用当前配置的模型账户。它只转发模型请求，不运行 Agent 工具，也不读取会话历史。")
 		if p.Service.Gateway == nil {
-			ui.Text(c, "需要先配置一个可用的模型连接。").FontSize(workspaceFontBody).TextColor(t.TextMuted)
+			ui.Text(c, "Gateway 暂未开放。").FontSize(workspaceFontBody).TextColor(t.TextMuted)
 			return
 		}
 		status := p.gatewayStatus

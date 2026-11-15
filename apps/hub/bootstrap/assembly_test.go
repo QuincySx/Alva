@@ -186,3 +186,23 @@ func testStores(ctx context.Context, directory string) (Stores, error) {
 }
 
 type productPorts struct{ ProductStorage }
+
+// Without Demo and without a startup route the application is connections-only:
+// no built-in model is selectable, and a stray provider option is not ignored.
+func TestConnectionsOnlyOpenOffersNoBuiltInRoute(t *testing.T) {
+	ctx := context.Background()
+	a, err := Open(ctx, Config{OpenStores: testStores, OpenMemory: LocalMemory, OpenBindings: LocalBindings, DataDirectory: filepath.Join(t.TempDir(), "private")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeApp(t, a)
+	if a.Service.Demo || len(a.Service.AvailableTargets()) != 0 || !hub.IsUnconfiguredTarget(a.Service.DefaultTarget) || a.Service.Gateway != nil {
+		t.Fatalf("connections-only application offers a built-in route: %+v", a.Service.AvailableTargets())
+	}
+	if err := a.Service.ValidateTarget(hub.UnconfiguredTarget()); err == nil {
+		t.Fatal("placeholder default validates as a sendable route")
+	}
+	if _, err := Open(ctx, Config{OpenStores: testStores, OpenMemory: LocalMemory, OpenBindings: LocalBindings, DataDirectory: filepath.Join(t.TempDir(), "private"), Provider: provider.Config{Model: "ignored"}}); err == nil {
+		t.Fatal("provider options without a protocol were silently ignored")
+	}
+}

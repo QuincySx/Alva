@@ -469,3 +469,21 @@ func EncodeHandoff(h *Handoff) (string, error) {
 	}
 	return "[Hub handoff: references/index only; not original files or complete transcripts. Read relevant session history explicitly.]\n" + string(data) + "\n\n", nil
 }
+
+// IsDemoTarget recognises the retired offline demonstration route that older
+// saved sessions may still point at. It is a legacy identity, never selectable
+// outside tests and smoke builds.
+func IsDemoTarget(target Target) bool {
+	return target.EngineID == "alva" && target.ModelID == "local-demo" && target.ProviderID == "local" && target.AccountSource == "local-fixture" && target.BillingRoute == "no-billing"
+}
+
+// UnconfiguredTarget is the typed placeholder default of a connections-only
+// application. It is never listed in Targets, so no Send can validate against it.
+func UnconfiguredTarget() Target {
+	return Target{EngineID: "alva", ModelID: "unconfigured", ProviderID: "unconfigured", AccountSource: "unconfigured", BillingRoute: "none"}
+}
+
+// IsUnconfiguredTarget reports whether target is the connections-only placeholder.
+func IsUnconfiguredTarget(target Target) bool {
+	return RouteKey(target) == RouteKey(UnconfiguredTarget())
+}

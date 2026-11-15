@@ -107,7 +107,7 @@ func TestInstalledProfileRejectsAmbiguityAndUnapprovedSourcesBeforeStorage(t *te
 		}
 		return data
 	}
-	cases := [][]byte{nil, []byte(`{"version":1,"version":1,"arguments":["--demo"]}`), []byte(`{"Version":1,"arguments":["--demo"]}`), []byte(`{"version":2,"arguments":["--demo"]}`), []byte(`{"version":1,"arguments":["--demo"],"unexpected":true}`), []byte(`{"version":1,"arguments":["--demo"],"external_environment":{"pi":{"HOME":"/tmp"}}}`), []byte(strings.Repeat(" ", (64<<10)+1))}
+	cases := [][]byte{[]byte(`{"version":1,"arguments":["--api-key-stdin"]}`), []byte(`{"version":1,"version":1,"arguments":["--demo"]}`), []byte(`{"Version":1,"arguments":["--demo"]}`), []byte(`{"version":2,"arguments":["--demo"]}`), []byte(`{"version":1,"arguments":["--demo"],"unexpected":true}`), []byte(`{"version":1,"arguments":["--demo"],"external_environment":{"pi":{"HOME":"/tmp"}}}`), []byte(strings.Repeat(" ", (64<<10)+1))}
 	for _, environment := range []map[string]desktopExternalEnvironment{{"pi": {Path: process.SafePath}}, {"pi": {Path: "relative/bin"}}, {"pi": {Path: process.SafePath + string(os.PathListSeparator)}}} {
 		launch := base
 		launch.ExternalEnvironment = environment
@@ -151,5 +151,54 @@ func TestPiTransportFlagsRemainExplicitAndCold(t *testing.T) {
 		if _, err := os.Stat(directory); !os.IsNotExist(err) {
 			t.Fatal("invalid Pi transport created storage", err)
 		}
+	}
+}
+
+func TestInstalledDefaultEngineCodexIsSelectedWithoutStartingIt(t *testing.T) {
+	launch := desktopLaunchProfile{Version: 1, Arguments: []string{"--data-dir", filepath.Join(t.TempDir(), "data"), "--demo", "--default-engine", "codex", "--codex-command", "/explicit/not-started-codex", "--codex-config-dir", t.TempDir(), "--external-host-approved"}}
+	data, err := json.Marshal(launch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	startup, err := prepareDesktopFromExecutable(t.Context(), installedDesktopFixture(t, data), nil, nil, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer startup.close(t.Context())
+	if startup.application.Service.DefaultTarget.EngineID != "codex" || startup.application.Runtime.HasActive() {
+		t.Fatal("installed default is still demo or started native CLI")
+	}
+}
+
+func TestInstalledBundleDefaultsToCurrentUserDataDirectory(t *testing.T) {
+	home := filepath.Join(t.TempDir(), "Application Support")
+	previous := userDataDirectory
+	userDataDirectory = func() (string, error) { return filepath.Join(home, "Alva"), nil }
+	t.Cleanup(func() { userDataDirectory = previous })
+	allowDemoFixture = false
+	t.Cleanup(func() { allowDemoFixture = true })
+	// No profile, an empty-arguments profile and an arguments profile without --data-dir all start.
+	for name, manifest := range map[string][]byte{"missing": nil, "empty": []byte(`{"version":1,"arguments":[]}`), "no-data-dir": []byte(`{"version":1,"arguments":["--turn-changes"]}`)} {
+		executable := installedDesktopFixture(t, manifest)
+		startup, err := prepareDesktopFromExecutable(t.Context(), executable, nil, nil, io.Discard)
+		if err != nil {
+			t.Fatal(name, err)
+		}
+		if startup.application.Service.Demo || startup.application.Runtime.HasActive() {
+			t.Fatal(name, "bundle default started demo or work")
+		}
+		startup.close(t.Context())
+		info, err := os.Stat(filepath.Join(home, "Alva"))
+		if err != nil || info.Mode().Perm()&0077 != 0 {
+			t.Fatal(name, "per-user data directory missing or not owner-only", err)
+		}
+	}
+	// A plain CLI outside a bundle still needs an explicit directory.
+	plain := filepath.Join(t.TempDir(), "alva-hub-desktop")
+	if err := os.WriteFile(plain, nil, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := prepareDesktopFromExecutable(t.Context(), plain, nil, nil, io.Discard); err == nil || !strings.Contains(err.Error(), "--data-dir is required") {
+		t.Fatal("plain CLI acquired a default data directory", err)
 	}
 }

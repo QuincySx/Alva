@@ -138,4 +138,4 @@ SmallPen正式设计是视觉依据：先核对Foundation Tokens与组件variant
 
 仓库展开／收起只切换本窗已读快照，不再次读Git；首次展开或右键「刷新 Worktree」才读取，失败仅明确刷新重试。读回执不拥有展开状态，迟到完成不能重新展开。刷新新增路径先在行尾以既有Ghost Button显示+N，明确选择才显示最新批次；旧批次按钮不采纳后来结果，不改会话／Tab／草稿或执行权限。快照是本窗视图缓存，窗口重开首次重读，不新增持久import状态或定时扫描。
 
-仓库后台读取不在已有树之前插入loading行，也不对全部缓存仓库行切换disabled外观；读取中的仓库在同一行尾显示有界loader，节点位置保持。workspace_navigation_motion_desktop_test.go使用真实动画／静止指针验证刷新几何与展开稳定性。
+仓库后台读取不在已有树之前插入loading行，也不对全部缓存仓库行切换disabled外观；读取中的仓库在同一行尾显示有界loader，节点位置保持。workspace_navigation_motion_desktop_test.go使用真实动画／静止指针验证刷新几何与展开稳定性。演示标记只属于已注册的内建本地demo route（发行版无此route）。无任何可用模型时输入区上方显示“添加模型连接”引导且发送禁用并说明原因；指向已移除demo route的旧会话提示重选模型、不静默改选；Gateway无route显示“Gateway 暂未开放”，与外部默认引擎选择独立。

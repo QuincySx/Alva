@@ -1,5 +1,5 @@
 // INPUT: Explicit product directory, chat/developer routes and approved external executable/CLI configuration snapshots
-// OUTPUT: Shared Application assembly and owned developer/chat shutdown for desktop/server
+// OUTPUT: Shared Application assembly, explicit cold initial engine selection and owned developer/chat shutdown for desktop/server
 // POS: [L7 Hub product] One Hub product recipe above engine adapters; no UI dependency or startup execution
 package bootstrap
 
@@ -71,20 +71,28 @@ type Config struct {
 	OpenMemory    MemoryFactory
 	OpenBindings  BindingsFactory
 	DataDirectory string
-	Demo          bool
+	// Demo selects the offline deterministic fixture. It exists for tests, the
+	// smoke QA build and the standalone CLI/server fixtures only; the shipped
+	// desktop never sets it. With Demo false and no ProviderKind the
+	// application is connections-only: models come from saved Connections and
+	// configured external engines, and no built-in route is offered.
+	Demo bool
+	// DefaultEngine explicitly chooses the initial route from configured engines.
+	// Empty/alva keeps the built-in route; it never starts a CLI or retargets saved sessions.
+	DefaultEngine string
 	ProviderKind  provider.Kind
 	Provider      provider.Config
 	// ImageCapable is an operator declaration for exactly ProviderKind/Model.
 	// No protocol, model name or external route implies this capability.
 	ImageCapable bool
-	// DeveloperRoutes are explicit extra model routes for developer tests/evals.
-	// They never change conversation routes or confer external CLI account access.
-	DeveloperRoutes       []developer.Route
 	// FallbackKeys are the remaining saved keys of a connection route, in use
 	// order after Provider.APIKey. They are set only by connection resolution;
 	// each model call starts at Provider.APIKey and relays on rate-limit,
 	// credential or payment rejection before any output (key_relay.go).
 	FallbackKeys []string
+	// DeveloperRoutes are explicit extra model routes for developer tests/evals.
+	// They never change conversation routes or confer external CLI account access.
+	DeveloperRoutes       []developer.Route
 	External              []ExternalEngine
 	GitExecutable         string
 	GitHostAccessApproved bool
@@ -140,14 +148,16 @@ func Open(ctx context.Context, config Config) (application *Application, result 
 	}
 	if !config.Demo {
 		if config.ProviderKind == "" {
-			return nil, errors.New("explicit provider protocol required for live mode")
-		}
-		if _, err := provider.Build(config.ProviderKind, config.Provider); err != nil {
+			if config.Provider.Endpoint != "" || config.Provider.Model != "" || config.Provider.APIKey != "" || len(config.Provider.Headers) > 0 || config.ImageCapable {
+				return nil, errors.New("explicit provider protocol required for a startup model route")
+			}
+		} else if _, err := provider.Build(config.ProviderKind, config.Provider); err != nil {
 			return nil, err
 		}
 	} else if config.Provider.Endpoint != "" || config.Provider.Model != "" || config.Provider.APIKey != "" || len(config.Provider.Headers) > 0 {
 		return nil, errors.New("provider configuration cannot be silently ignored in demo mode")
 	}
+	connectionsOnly := !config.Demo && config.ProviderKind == ""
 	headers := make(map[string]string, len(config.Provider.Headers))
 	for k, v := range config.Provider.Headers {
 		headers[k] = v
@@ -177,6 +187,9 @@ func Open(ctx context.Context, config Config) (application *Application, result 
 			config.External[index].CLIConfigDirectory = canonical
 		}
 		seen[entry.Vendor] = true
+	}
+	if config.DefaultEngine != "" && config.DefaultEngine != "alva" && !seen[config.DefaultEngine] {
+		return nil, errors.New("default engine must be an explicitly configured external engine")
 	}
 	dir, err := private.EnsureDir(config.DataDirectory)
 	if err != nil {
@@ -288,7 +301,9 @@ func Open(ctx context.Context, config Config) (application *Application, result 
 			if err != nil {
 				return nil, err
 			}
-		} else if request.Model != expected.ModelID || request.Provider != expected.ProviderID || request.AccountSource != expected.AccountSource || request.BillingRoute != expected.BillingRoute {
+		} else if !config.Demo && hub.IsDemoTarget(requestTarget) {
+			return nil, errors.New("saved Alva route used the removed demonstration model; choose a configured model")
+		} else if connectionsOnly || request.Model != expected.ModelID || request.Provider != expected.ProviderID || request.AccountSource != expected.AccountSource || request.BillingRoute != expected.BillingRoute {
 			return nil, errors.New("saved Alva route differs from explicit process configuration; choose the configured route or start a new conversation")
 		}
 		var log storage.Session
@@ -693,7 +708,7 @@ func Open(ctx context.Context, config Config) (application *Application, result 
 	}
 	descriptor := adapter.Descriptor()
 	descriptor.Inspector = inspector
-	if !config.Demo {
+	if !config.Demo && !connectionsOnly {
 		descriptor.Config.ProviderProtocol = string(config.ProviderKind)
 		descriptor.Config.SupportsCustomHTTPHeaders = true
 	}
@@ -701,7 +716,9 @@ func Open(ctx context.Context, config Config) (application *Application, result 
 		return nil, err
 	}
 	target := hub.Target{EngineID: "alva", ModelID: "local-demo", ProviderID: "local", AccountSource: "local-fixture", BillingRoute: "no-billing"}
-	if !config.Demo {
+	if connectionsOnly {
+		target = hub.UnconfiguredTarget()
+	} else if !config.Demo {
 		target.ModelID = config.Provider.Model
 		target.ProviderID = string(config.ProviderKind)
 		target.AccountSource = "explicit-stdin-or-unauthenticated"
@@ -710,6 +727,10 @@ func Open(ctx context.Context, config Config) (application *Application, result 
 	service, err := product.NewHubService(store, runtime, repository, target, dir, config.Demo)
 	if err != nil {
 		return nil, err
+	}
+	if connectionsOnly {
+		// The placeholder only types new sessions; it is never a selectable route.
+		service.Targets = nil
 	}
 	a.Service = service
 	if service.Settings != nil {
@@ -777,7 +798,7 @@ func Open(ctx context.Context, config Config) (application *Application, result 
 		runtime.SetErrorRedactor(redactor.Text)
 	}
 	developerRoutes := append([]developer.Route(nil), config.DeveloperRoutes...)
-	if !config.Demo {
+	if !config.Demo && !connectionsOnly {
 		developerRoutes = append(developerRoutes, developer.Route{ID: "configured", Protocol: config.ProviderKind, Provider: config.Provider})
 	}
 	service.Developer, err = developer.NewServiceWithSource(developerRoutes, connectionDeveloperSource{connections: service.Connections})
@@ -785,7 +806,7 @@ func Open(ctx context.Context, config Config) (application *Application, result 
 		return nil, err
 	}
 	a.Service = service
-	if !config.Demo {
+	if !config.Demo && !connectionsOnly {
 		service.Gateway, err = gateway.NewLocal(map[string]gateway.Route{"alva": {Kind: config.ProviderKind, Provider: config.Provider}})
 		if err != nil {
 			return nil, err
@@ -816,6 +837,14 @@ func Open(ctx context.Context, config Config) (application *Application, result 
 			return nil, err
 		}
 		service.Targets = append(service.Targets, hub.Target{EngineID: entry.Vendor, ModelID: "engine-default", ProviderID: "engine-default", AccountSource: adapter.AccountSource(), BillingRoute: "external runtime account"})
+	}
+	if config.DefaultEngine != "" && config.DefaultEngine != "alva" {
+		for _, target := range service.Targets {
+			if target.EngineID == config.DefaultEngine {
+				service.DefaultTarget = target
+				break
+			}
+		}
 	}
 	service.Changes = a.changes
 	service.Worktrees = a.git

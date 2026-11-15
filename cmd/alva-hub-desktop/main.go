@@ -23,6 +23,11 @@ import (
 	"github.com/QuincySx/Alva/platform/system/secretinput"
 )
 
+// allowDemoFixture keeps the offline deterministic model out of the shipped
+// desktop. Only the smoke QA build (smoke_desktop.go) and package tests turn it
+// on; without it, no --live route means models come from saved Connections.
+var allowDemoFixture bool
+
 func main() {
 	if err := run(); err != nil {
 		fmt.Fprintln(os.Stderr, "ALVA Hub native:", err)
@@ -92,8 +97,13 @@ func prepareDesktopProfile(ctx context.Context, launch desktopLaunchProfile, inp
 	var debugOptions debug.Options
 	debugOptions.Bind(flags)
 	directory := flags.String("data-dir", defaultDataDirectory(), "required explicit owner-only directory for new Go product/native databases; no Rust data import")
-	live := flags.Bool("live", false, "use an explicit model service; no model calls occur before Send")
-	demo := flags.Bool("demo", false, "local deterministic demonstration (default)")
+	live := flags.Bool("live", false, "optional extra explicit model route for development; saved Connections remain the normal source; no model calls occur before Send")
+	defaultEngine := flags.String("default-engine", "", "initial engine for new chats/tabs; requires an explicitly configured external engine, or alva")
+	demo := new(bool)
+	if allowDemoFixture {
+		// Tests and the smoke QA build only; the shipped binary has no such flag.
+		demo = flags.Bool("demo", false, "local deterministic demonstration fixture (tests and smoke builds only)")
+	}
 	endpoint := flags.String("endpoint", "", "full OpenAI-chat-compatible URL required with --live")
 	model := flags.String("model", "", "model ID required with --live")
 	kind := flags.String("provider-kind", string(provider.OpenAIChatKind), "explicit protocol: openai_chat, openai_responses, anthropic or gemini")
@@ -118,6 +128,14 @@ func prepareDesktopProfile(ctx context.Context, launch desktopLaunchProfile, inp
 	}
 	if err := validateMode(*live); err != nil {
 		return nil, err
+	}
+	if *directory == "" && launch.Bundle {
+		// Installed bundle without --data-dir: this user's own application data.
+		dataDir, dirErr := userDataDirectory()
+		if dirErr != nil {
+			return nil, dirErr
+		}
+		*directory = dataDir
 	}
 	if flags.NArg() != 0 || *directory == "" {
 		return nil, errors.New("--data-dir is required; positional arguments are not accepted")
@@ -192,7 +210,12 @@ func prepareDesktopProfile(ctx context.Context, launch desktopLaunchProfile, inp
 	if err != nil {
 		return nil, err
 	}
-	application, err := bootstrap.Open(ctx, bootstrap.Config{OpenStores: bootstrap.LocalStores, OpenMemory: bootstrap.LocalMemory, OpenBindings: bootstrap.LocalBindings, DataDirectory: *directory, Demo: !*live, ProviderKind: provider.Kind(*kind), Provider: config, ImageCapable: *imageCapable, External: external, GitExecutable: *gitExecutable, GitHostAccessApproved: *gitApproved, TurnChanges: *turnChanges})
+	// Without --live there is no startup route; the kind default must not imply one.
+	var startupKind provider.Kind
+	if *live {
+		startupKind = provider.Kind(*kind)
+	}
+	application, err := bootstrap.Open(ctx, bootstrap.Config{OpenStores: bootstrap.LocalStores, OpenMemory: bootstrap.LocalMemory, OpenBindings: bootstrap.LocalBindings, DataDirectory: *directory, Demo: !*live && allowDemoFixture, DefaultEngine: *defaultEngine, ProviderKind: startupKind, Provider: config, ImageCapable: *imageCapable, External: external, GitExecutable: *gitExecutable, GitHostAccessApproved: *gitApproved, TurnChanges: *turnChanges})
 	if err != nil {
 		if application != nil {
 			cleanup, cancel := context.WithTimeout(context.Background(), 10*time.Second)

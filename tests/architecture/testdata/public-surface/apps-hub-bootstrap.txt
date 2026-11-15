@@ -319,15 +319,18 @@ type Config struct {
 	OpenMemory    MemoryFactory
 	OpenBindings  BindingsFactory
 	DataDirectory string
-	Demo          bool
+
+	Demo bool
+
+	DefaultEngine string
 	ProviderKind  provider.Kind
 	Provider      provider.Config
 
 	ImageCapable bool
 
-	DeveloperRoutes []developer.Route
+	FallbackKeys []string
 
-	FallbackKeys          []string
+	DeveloperRoutes       []developer.Route
 	External              []ExternalEngine
 	GitExecutable         string
 	GitHostAccessApproved bool

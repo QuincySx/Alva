@@ -3,7 +3,7 @@
 ## 地位
 L7产品配方：组合apps/hub/product、共享存储profile、integration/engine/alva、外部engine和可选插件。
 ## 逻辑
-Open仅接显式存储工厂/目录/provider/approved executable snapshots，验证但不联网、不起CLI/MCP/任务。每次Alva装配绑定实际Hub owner/nativeID、同一审批Guard/ToolLockRegistry、native refs、History/Team/Skills/MCP；Close先Team pumps与owner执行再adapter再store。真实demo echo实例来自Builder.DeclaredTools，不用同名假对象或放宽unknown。
+Open仅接显式存储工厂/目录/provider/approved executable snapshots，验证但不联网、不起CLI/MCP/任务。每次Alva装配绑定实际Hub owner/nativeID、同一审批Guard/ToolLockRegistry、native refs、History/Team/Skills/MCP；Close先Team pumps与owner执行再adapter再store。Config.Demo仅测试/smoke/独立CLI夹具；Demo=false且无ProviderKind即connections-only（无内建route，DefaultTarget为hub.UnconfiguredTarget占位且不入Targets，指向已移除demo route的保存Alva route被明确拒绝）。真实demo echo实例来自Builder.DeclaredTools，不用同名假对象或放宽unknown。
 外部Codex/Claude/Pi可显式指定已存在的absolute CLI配置目录；Open只验证canonical目录元数据，由实际adapter返回SHA256 AccountSource绑定产品target。目录变化后旧branch来源在adapter执行前拒绝；已批准Codex app-server按Cindy继承本机HOME/工具链环境并单独设置CODEX_HOME，未选择配置时CODEX_HOME仍为产品私有目录；其他transport/vendor仍私有HOME，Pi仅传对应PI_CODING_AGENT_DIR并保留禁自动发现选项。所选目录代表完整CLI配置复用，由CLI自行读取，不读取/复制/链接凭据，不写CLI信任文件。
 Native SubAgent必须显式opt-in，其Plugin也进入exact attempt资源registry；递归child的setup失败owner和physical cleanup持续保留，绑定actual parent identity ceiling及子会话独立facts/审批，不冒充Hub Worker。AEP仅已检查pin+独立host批准后下一TurnStage/Open；未知native风险先耐久commit，失败构建仍绑定已知native日志供Inspector；factory/SDK终态均owned Close，cleanup强失败不降为取消。
 持久memory默认关闭，仅显式opt-in后lazy调用程序选择的MemoryFactory；opaque namespace由saved canonical workspace path派生，模型不能选择其他project namespace；无远程embedding/自动scan/extract，不自动委派给child。Hooks/diagnostics同样显式disabled edits+独立host批准，下一Turn装配实际Plugin；Hook pre-input仍重新HITL，diagnostic exit0不冒充零问题。
@@ -66,3 +66,5 @@ ProductStorage另显式组合应用级PreferencesStore与ConnectionsStore；Open
 | preferences_test.go | 选定opaque外观端口贯穿共享owner、无会话冷读写、读取失败零fallback；实际写入忽略取消时Close超时仍保留组件直到完成，重开无重放 |
 | composer_skills_test.go | 首发前选定Skill经过产品/SQLite/Runtime到真实本地HTTP的目录与Tool读取；全局SkillsEnabled保持false、兄弟来源不暴露 |
 | fork_native.go / fork_native_test.go | Alva原生分叉：切点是记录意图时固定的绝对原生记录序号（BeforeSequence/ThroughSequence），在来源最新至多512条/8 MiB对话尾部里截断后写入新原生会话；插话消息不算提示；CheckFork预检切点可达，不可达返回engine.ErrForkUnreachable（不报任何事件），由Runtime就地降级为交接索引，绝不给空上下文；工厂另装InterjectionPlugin |
+
+Config.DefaultEngine只在显式已注册引擎中选择新会话／空Tab的初始route；空／alva保留内建配方，未知或未配置引擎在storage I/O前拒绝，不暗回退、不触发CLI。已有branch与耐久草稿选择不迁移。

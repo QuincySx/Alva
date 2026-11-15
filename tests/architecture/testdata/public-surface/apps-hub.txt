@@ -347,6 +347,10 @@ func DefaultPreferences() Preferences
 
 func EncodeHandoff(h *Handoff) (string, error)
 
+func IsDemoTarget(target Target) bool
+
+func IsUnconfiguredTarget(target Target) bool
+
 func KeyHint(key string) string
 
 func LoopbackHost(host string) bool
@@ -369,6 +373,8 @@ func ResolveSettings(session Settings, app AppSettings, approvals []WorkspaceApp
 func RouteKey(target Target) string
 
 func TitleHasControl(title string) bool
+
+func UnconfiguredTarget() Target
 
 func ValidPendingText(text string) error
 

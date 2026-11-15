@@ -241,6 +241,15 @@ func (p *NativePage) workspaceTargetProblem() string {
 	if p.Service.ValidateTarget(target) == nil {
 		return ""
 	}
+	if hub.IsDemoTarget(target) {
+		return "该会话使用的演示模型已移除，请选择一个模型。草稿已保留。"
+	}
+	if hub.IsUnconfiguredTarget(target) {
+		if len(p.Service.AvailableTargets()) == 0 {
+			return "还没有可用的模型连接，请先添加模型连接。"
+		}
+		return "请先选择一个模型再发送。"
+	}
 	if product.IsConnectionTarget(target) {
 		return "模型连接已更改或停用，请重新选择模型。草稿已保留。"
 	}

@@ -23,6 +23,19 @@ type desktopLaunchProfile struct {
 	Version             int                                   `json:"version"`
 	Arguments           []string                              `json:"arguments"`
 	ExternalEnvironment map[string]desktopExternalEnvironment `json:"external_environment"`
+	// Bundle is set by the loader, never by JSON, when the executable really runs
+	// from *.app/Contents/MacOS with no terminal arguments.
+	Bundle bool `json:"-"`
+}
+
+// userDataDirectory is the per-user default of an installed bundle. A variable
+// so tests never touch the real home.
+var userDataDirectory = func() (string, error) {
+	base, err := os.UserConfigDir() // ~/Library/Application Support on macOS
+	if err != nil || !filepath.IsAbs(base) {
+		return "", errors.New("cannot resolve the current user's application data directory; pass --data-dir")
+	}
+	return filepath.Join(base, "Alva"), nil
 }
 
 type desktopExternalEnvironment struct {
@@ -45,8 +58,13 @@ func loadDesktopLaunchProfile(executable string, args []string) (desktopLaunchPr
 	if filepath.Base(macOS) != "MacOS" || filepath.Base(contents) != "Contents" || filepath.Ext(bundle) != ".app" {
 		return launch, nil
 	}
+	launch.Bundle = true
 	manifest := filepath.Join(contents, "Resources", desktopLaunchProfileName)
 	info, err := os.Lstat(manifest)
+	if os.IsNotExist(err) {
+		// No profile: a bundle starts with product defaults (per-user data directory).
+		return launch, nil
+	}
 	if err != nil || !info.Mode().IsRegular() || info.Size() > 64<<10 {
 		return launch, errors.New("installed desktop requires a regular Resources/alva-launch.json launch profile of at most 64 KiB")
 	}
@@ -56,9 +74,10 @@ func loadDesktopLaunchProfile(executable string, args []string) (desktopLaunchPr
 	}
 	defer file.Close()
 	data, err := io.ReadAll(io.LimitReader(file, (64<<10)+1))
-	if err != nil || len(data) > 64<<10 || strictjson.ValidateObject(data, &launch) != nil || json.Unmarshal(data, &launch) != nil || launch.Version != 1 || len(launch.Arguments) == 0 {
-		return desktopLaunchProfile{}, errors.New("installed desktop launch profile requires strict version 1 JSON and explicit arguments")
+	if err != nil || len(data) > 64<<10 || strictjson.ValidateObject(data, &launch) != nil || json.Unmarshal(data, &launch) != nil || launch.Version != 1 {
+		return desktopLaunchProfile{}, errors.New("installed desktop launch profile requires strict version 1 JSON")
 	}
+	launch.Bundle = true
 	for _, arg := range launch.Arguments {
 		if !strings.HasPrefix(arg, "-") {
 			continue

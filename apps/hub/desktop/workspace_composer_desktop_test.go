@@ -389,3 +389,24 @@ func TestWorkspaceComposerTooltipsExplainDisabledActionsAndActualPolicy(t *testi
 		t.Fatalf("Stop tooltip falsely acknowledged execution cleanup: status=%s texts=%q", p.model.Status, tester.Texts())
 	}
 }
+
+func TestWorkspaceDemoBadgeTracksBuiltinRouteWithExplicitNativeDefault(t *testing.T) {
+	service, _ := fixture(t)
+	demo := service.DefaultTarget
+	native := demo
+	native.EngineID = "codex"
+	native.ModelID = "engine-default"
+	native.ProviderID = "engine-default"
+	native.AccountSource = "explicit test CLI"
+	native.BillingRoute = "external runtime account"
+	service.Targets = append(service.Targets, native)
+	service.DefaultTarget = native
+	p := NewNativePage(service)
+	if p.workspaceComposerIsDemo() {
+		t.Fatal("native default falsely shown as demo")
+	}
+	p.composer.target = demo
+	if !p.workspaceComposerIsDemo() {
+		t.Fatal("explicit local demo falsely shown as real")
+	}
+}

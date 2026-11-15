@@ -1,0 +1,91 @@
+// INPUT: A connections-only product service (no built-in route), zero saved Connections and a session saved against the retired demo route
+// OUTPUT: Add-connection guidance with Send disabled, the removed-demo notice for old sessions and a truthful Gateway page
+// POS: [L7 Hub UI test] Proves the shipped product never offers or fakes a model and never silently retargets old sessions
+//go:build desktop
+
+package hubdesktop
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/apps/hub/product"
+	"github.com/egoist/mygo/ui"
+)
+
+func connectionsOnlyFixture(t *testing.T) (*product.HubService, hub.Session) {
+	t.Helper()
+	s, _ := connectionsFixture(t)
+	demo := hub.Target{EngineID: "alva", ModelID: "local-demo", ProviderID: "local", AccountSource: "local-fixture", BillingRoute: "no-billing"}
+	s.DefaultTarget = demo
+	old, err := s.Create(t.Context(), "旧演示会话", t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Demo, s.Targets, s.DefaultTarget = false, nil, hub.UnconfiguredTarget()
+	return s, old
+}
+
+func TestNewTaskWithoutConnectionsGuidesToAddOneAndDisablesSend(t *testing.T) {
+	s, _ := connectionsOnlyFixture(t)
+	p := NewNativePage(s)
+	p.ctx = t.Context()
+	p.model.Draft = "你好"
+	tester := ui.NewTester(workspaceStaticView(p), 1240, 850)
+	tester.Frame()
+	if !tester.HasText("还没有可用的模型") || tester.HasText("演示模式") {
+		t.Fatal("guidance missing or demo marker shown", tester.Texts())
+	}
+	if problem := p.workspaceComposerSendProblem(); !strings.Contains(problem, "添加模型连接") {
+		t.Fatal("send is not blocked with the reason:", problem)
+	}
+	saveMCPNoticeScreenshot(t, tester, "no-connections-new-task.png")
+	if err := tester.Click("Add model connection"); err != nil {
+		t.Fatal(err)
+	}
+	tester.Frame()
+	if p.pane != "connections" || p.connections.mode != "sources" {
+		t.Fatal("button did not open the add-connection flow", p.pane, p.connections.mode)
+	}
+}
+
+func TestOldDemoSessionAsksForAModelWithoutRetargeting(t *testing.T) {
+	s, old := connectionsOnlyFixture(t)
+	p := NewNativePage(s)
+	p.ctx = t.Context()
+	p.selected = old.ID
+	var err error
+	if p.detail, err = s.Store.Detail(t.Context(), old.ID); err != nil {
+		t.Fatal(err)
+	}
+	p.applyDetail()
+	p.model.Draft = "继续"
+	tester := ui.NewTester(workspaceStaticView(p), 1240, 850)
+	tester.Frame()
+	waitWorkspace(t, p, tester, func() bool { return p.sessionModelOptions.ready })
+	const notice = "该会话使用的演示模型已移除，请选择一个模型。草稿已保留。"
+	if problem := p.workspaceComposerSendProblem(); problem != notice || !tester.HasText(notice) {
+		t.Fatal("removed demo notice missing:", problem, tester.Texts())
+	}
+	saveMCPNoticeScreenshot(t, tester, "old-demo-session.png")
+	detail, err := s.Store.Detail(t.Context(), old.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if branch, _ := product.ActiveBranch(detail); !hub.IsDemoTarget(branch.Target) {
+		t.Fatal("opening the session silently retargeted it", branch.Target)
+	}
+}
+
+func TestGatewayWithoutRouteSaysNotOpen(t *testing.T) {
+	s, _ := connectionsOnlyFixture(t)
+	p := NewNativePage(s)
+	p.ctx = t.Context()
+	p.pane = "gateway"
+	tester := ui.NewTester(workspaceStaticView(p), 1240, 850)
+	tester.Frame()
+	if !tester.HasText("Gateway 暂未开放。") {
+		t.Fatal(tester.Texts())
+	}
+}

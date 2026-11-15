@@ -387,3 +387,60 @@ func testExternalResumeCancelledBeforeNativeHeader(t *testing.T, vendor string) 
 		}
 	}
 }
+
+func TestExplicitDefaultEngineSelectsColdNewChatWithoutRetargetingSavedSession(t *testing.T) {
+	profile := t.TempDir()
+	marker := filepath.Join(t.TempDir(), "not-started")
+	cfg := externalProfileConfig(t, filepath.Join(t.TempDir(), "data"), profile, marker)
+	a, err := Open(t.Context(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old, err := a.Service.Create(t.Context(), "Saved demo", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	closeApp(t, a)
+	cfg.DefaultEngine = "codex"
+	a, err = Open(t.Context(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeApp(t, a)
+	if a.Service.DefaultTarget.EngineID != "codex" || a.Service.DefaultTarget.AccountSource != a.Targets[1].AccountSource {
+		t.Fatal("explicit account route not selected")
+	}
+	fresh, err := a.Service.Create(t.Context(), "New native chat", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ id, engine string }{{old.ID, "alva"}, {fresh.ID, "codex"}} {
+		detail, err := a.Store.Detail(t.Context(), tc.id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		found := false
+		for _, branch := range detail.Branches {
+			if branch.ID == detail.Session.ActiveBranchID {
+				found = branch.Target.EngineID == tc.engine
+			}
+		}
+		if !found {
+			t.Fatal("new default silently retargeted saved session", tc.engine)
+		}
+	}
+	if _, err := os.Stat(marker); !os.IsNotExist(err) || a.Runtime.HasActive() {
+		t.Fatal("default selection executed a CLI", err)
+	}
+}
+func TestUnconfiguredDefaultEngineRejectsBeforeStorage(t *testing.T) {
+	cfg := externalProfileConfig(t, filepath.Join(t.TempDir(), "data"), t.TempDir(), filepath.Join(t.TempDir(), "never"))
+	cfg.DefaultEngine = "pi"
+	cfg.OpenStores = func(context.Context, string) (Stores, error) {
+		t.Fatal("invalid default touched storage")
+		return Stores{}, nil
+	}
+	if _, err := Open(t.Context(), cfg); err == nil || !strings.Contains(err.Error(), "default engine") {
+		t.Fatal("unavailable default silently fell back", err)
+	}
+}

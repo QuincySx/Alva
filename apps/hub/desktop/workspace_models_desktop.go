@@ -40,7 +40,7 @@ type workspaceModelPickerState struct {
 }
 
 func workspaceTargetLabel(target hub.Target) string {
-	if target.ModelID == "" {
+	if target.ModelID == "" || hub.IsUnconfiguredTarget(target) {
 		return "选择模型"
 	}
 	return target.ModelID

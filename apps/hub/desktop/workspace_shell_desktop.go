@@ -297,7 +297,15 @@ func (p *NativePage) openWorkspacePanel() {
 
 func (p *NativePage) workspaceComposerIsDemo() bool {
 	target := p.workspaceComposerTarget()
-	return p.Service.Demo && target.EngineID == "alva" && hub.RouteKey(target) == hub.RouteKey(p.Service.DefaultTarget)
+	if !p.Service.Demo || target.EngineID != "alva" {
+		return false
+	}
+	for _, registered := range p.Service.Targets {
+		if hub.RouteKey(target) == hub.RouteKey(registered) {
+			return true
+		}
+	}
+	return false
 }
 
 func (p *NativePage) buildWorkspaceMenu(m *ui.Menu) {
