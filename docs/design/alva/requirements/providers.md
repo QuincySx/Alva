@@ -93,11 +93,27 @@ owner：未保存表单、创建RequestID与捕获提交只在本窗内存持有
 绑定位置：
 - `pages/连接/25 配置连接.html` → `SheetBody / Dialog / DialogFooter`
 - `pages/连接/26 自定义连接.html` → `SheetBody / Dialog / DialogFooter`
-- `pages/设置/23 模型与连接.html` → `SettingsRegion / SettingsMain / Manager / Models / ConnectionTitle / EditConnection`
+- `pages/设置/23 模型与连接.html` → `SettingsRegion / SettingsMain / Manager / Detail / DetailHeader / EditConnection`
 - `pages/设置/23 模型与连接.html` → `SettingsRegion / SettingsMain / Manager`
+- `pages/连接/45 编辑连接.html` → `SheetBody / Dialog / Footer`
 
 标注：
 - [behavior-contract] req_alva_provider_save — 稳定RequestID创建；未知回执明确重试/恢复，Created脱敏且不可变；较新/删除要求显式审阅或Reload。本窗未存草稿与请求身份不承诺重启恢复。 — `pages/连接/25 配置连接.html` → `SheetBody / Dialog / DialogFooter`
 - [behavior-contract] req_alva_provider_save — 稳定RequestID创建；未知回执明确重试/恢复，Created脱敏且不可变；较新/删除要求显式审阅或Reload。本窗未存草稿与请求身份不承诺重启恢复。 — `pages/连接/26 自定义连接.html` → `SheetBody / Dialog / DialogFooter`
-- [behavior-contract] req_alva_provider_save — Save真实回执后回23；Edit携既存ID/revision不重建，失败保稿/冲突Reload；Cancel零写入、启停不Stop当前轮。 — `pages/设置/23 模型与连接.html` → `SettingsRegion / SettingsMain / Manager / Models / ConnectionTitle / EditConnection`
+- [behavior-contract] req_alva_provider_save — Save真实回执后回23；Edit携既存ID/revision不重建，失败保稿/冲突Reload；Cancel零写入、启停不Stop当前轮。 — `pages/设置/23 模型与连接.html` → `SettingsRegion / SettingsMain / Manager / Detail / DetailHeader / EditConnection`
 - [behavior-contract] req_alva_provider_save — 23连接/模型管理：Enable/Disable走revision持久化，仅影响后续选择；Delete二次确认，取消零变更，保存/失败/冲突按真实回执，不Stop当前Attempt。 — `pages/设置/23 模型与连接.html` → `SettingsRegion / SettingsMain / Manager`
+
+## req_alva_provider_keys — 有序多密钥接力与测试记录
+
+状态：2026-11-15 用户拍板"全部做完"，设计稿23（左右两栏、按启用状态分组的模型开关列表）与45（编辑连接）已保存；产品实现进行中，验收以MIGRATION为准。
+多密钥：一个连接保存有序密钥，最多8个，每次模型调用都从第1个开始。仅当失败是限流（429）、认证失败（401/403）或额度不足（402），且尚未向调用方交付任何输出时，才用下一个密钥重做同一请求；其他错误、已开始输出后的失败一律原样返回，不sleep/backoff，不跨调用记忆当前密钥。接力属于产品层（bootstrap）政策，provider transport仍不重试。Gateway与开发者路由只用第1个密钥。
+脱敏：列表与编辑器只返回每个密钥的末4位提示（密钥短于12字符时不给提示，显示"密钥 N"）；原文不进DTO、日志或错误。编辑可替换、删除、新增、调整顺序；留空不修改已存密钥。
+测试记录：测试连接对每个密钥分别做目录GET访问，记录时间、每个密钥的结果与耗时；只在测试对象是已保存且未改协议／端点／目录／认证／密钥／headers的连接时持久化最后一次结果（带当时revision）。连接revision变化后显示"配置已修改，需重新测试"，不冒充有效；删除连接同时删除记录。测试只证明目录访问，不代表生成或Agent兼容。
+模型列表：23按"已启用／未启用"分组并可按此筛选、搜索；能力徽标只来自显式声明（视觉输入），不按模型名推断厂商或系列。
+验收：429/402/401在首个输出前切换、500/400不切换、首个输出后不切换、每次从第1个开始、全部失败返回最后错误；旧单密钥数据读取为1个密钥；重排／删除／新增密钥保存后顺序正确；测试记录随revision失效、随删除消失。
+
+绑定位置：
+- `pages/设置/23 模型与连接.html` → `SettingsRegion / SettingsMain / Manager / Detail / Access`
+- `pages/设置/23 模型与连接.html` → `SettingsRegion / SettingsMain / Manager / Detail / ModelList`
+- `pages/连接/45 编辑连接.html` → `SheetBody / Dialog / Keys`
+- `pages/连接/45 编辑连接.html` → `SheetBody / Dialog / TestRow`

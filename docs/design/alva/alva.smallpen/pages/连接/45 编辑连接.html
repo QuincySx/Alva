@@ -1,0 +1,141 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>连接 / 45 编辑连接</title>
+  <link rel="stylesheet" href="../../tokens.css">
+</head>
+<body data-canvas="01 产品界面" class="w-viewport-width h-viewport-height flex flex-col items-stretch justify-start pt-2 pb-3 px-3 bg-canvas">
+  <!-- 需求与标注见 docs/design/alva/requirements/*.md：req_alva_navigation_native_shell、req_alva_provider_save、req_alva_provider_keys -->
+  <div data-name="SheetReturnRow" class="flex flex-row w-full h-control-height items-center justify-start gap-2 px-6">
+    <div data-name="NativeSafeArea" class="flex flex-row w-[50px] h-[32px] items-start justify-start"></div>
+    <sp-use component="Button" data-name="SheetBack" props="Content: Leading; Kind: Ghost; State: Default" data-click="设置/23 模型与连接" class="w-fit h-control-height">
+      <sp-use data-name="Icon" props="Name: ChevronLeft"></sp-use>
+      <p data-name="Label">返回模型与连接</p>
+    </sp-use>
+  </div>
+  <div data-name="SheetBody" class="flex flex-col w-full h-full items-center justify-center p-3">
+    <div data-name="Dialog" class="flex flex-col w-full h-fit items-start justify-start gap-5 p-6 rounded-card bg-surface shadow-popup max-w-[720px]">
+      <div data-name="Header" class="flex flex-row w-full h-fit items-center justify-start gap-3">
+        <sp-use component="Avatar" data-name="ProviderAvatar" props="Kind: Provider" class="w-[40px] h-[40px]">
+          <p data-name="Label">O</p>
+        </sp-use>
+        <div data-name="HeaderCopy" class="flex flex-col w-full h-fit items-start justify-start gap-1">
+          <p data-name="HeaderTitle" class="w-full h-fit type-heading-strong text-text">编辑连接</p>
+          <p data-name="HeaderDescription" class="w-full h-fit type-caption text-secondary">OpenAI · 主连接 · 修改只影响之后的新一轮</p>
+        </div>
+        <sp-use component="IconButton" data-name="Close" props="State: Default" data-click="设置/23 模型与连接" class="w-control-icon h-control-icon">
+          <sp-use data-name="Icon" props="Name: Close"></sp-use>
+        </sp-use>
+      </div>
+      <div data-name="Basics" class="flex flex-row w-full h-fit items-start justify-start gap-4">
+          <sp-use component="Field" data-name="Name" props="State: Default" class="w-full h-fit">
+            <p data-name="Title">连接名称</p>
+            <p data-name="Hint" class="hidden"></p>
+            <sp-use data-name="Control" props="Kind: Text; State: Default">
+              <p data-name="Value">OpenAI · 主连接</p>
+            </sp-use>
+          </sp-use>
+          <sp-use component="Field" data-name="Auth" props="State: Default" class="w-full h-fit">
+            <p data-name="Title">认证方式</p>
+            <p data-name="Hint" class="hidden"></p>
+            <sp-use data-name="Control" props="Kind: Select; State: Default">
+              <p data-name="Value">API Key</p>
+            </sp-use>
+          </sp-use>
+      </div>
+      <div data-name="Keys" class="flex flex-col w-full h-fit items-start justify-start gap-2">
+        <div data-name="KeysHeader" class="flex flex-row w-full h-fit items-center justify-start gap-2">
+          <p data-name="KeysTitle" class="w-full h-fit type-body-strong text-text">密钥</p>
+          <sp-use component="Button" data-name="AddKey" props="Content: Leading; Kind: Ghost; State: Default" class="w-fit h-control-height">
+            <sp-use data-name="Icon" props="Name: Plus"></sp-use>
+            <p data-name="Label">添加备用密钥</p>
+          </sp-use>
+        </div>
+        <div data-name="KeyList" class="flex flex-col w-full h-fit items-start justify-start rounded-ctrl border border-border border-inside">
+            <div data-name="Primary" class="flex flex-row w-full h-fit items-center justify-start gap-3 py-2 px-3 border-b border-border border-inside">
+              <sp-use component="Icon" data-name="KeyIcon" props="Name: Key" class="w-icon-small h-icon-small">
+                <p data-name="Glyph" class="type-icon-small text-secondary"></p>
+              </sp-use>
+              <p data-name="Mask" class="w-full h-fit type-mono-body-reading text-text">sk-…3fA9</p>
+              <sp-use component="Badge" data-name="Role" props="Tone: Success" class="w-fit h-fit">
+                <p data-name="Label">使用中</p>
+              </sp-use>
+              <sp-use component="IconButton" data-name="Replace" props="State: Default" class="w-control-icon h-control-icon">
+                <sp-use data-name="Icon" props="Name: Edit"></sp-use>
+              </sp-use>
+              <sp-use component="IconButton" data-name="Remove" props="State: Default" class="w-control-icon h-control-icon">
+                <sp-use data-name="Icon" props="Name: Trash"></sp-use>
+              </sp-use>
+            </div>
+            <div data-name="Backup" class="flex flex-row w-full h-fit items-center justify-start gap-3 py-2 px-3">
+              <sp-use component="Icon" data-name="KeyIcon" props="Name: Key" class="w-icon-small h-icon-small">
+                <p data-name="Glyph" class="type-icon-small text-secondary"></p>
+              </sp-use>
+              <p data-name="Mask" class="w-full h-fit type-mono-body-reading text-text">sk-…Q7c1</p>
+              <sp-use component="Badge" data-name="Role" props="Tone: Neutral" class="w-fit h-fit">
+                <p data-name="Label">备用 1</p>
+              </sp-use>
+              <sp-use component="IconButton" data-name="Replace" props="State: Default" class="w-control-icon h-control-icon">
+                <sp-use data-name="Icon" props="Name: Edit"></sp-use>
+              </sp-use>
+              <sp-use component="IconButton" data-name="Remove" props="State: Default" class="w-control-icon h-control-icon">
+                <sp-use data-name="Icon" props="Name: Trash"></sp-use>
+              </sp-use>
+            </div>
+        </div>
+        <p data-name="KeysHint" class="w-full h-fit type-caption text-secondary">请求先走第一个密钥；额度用完或被限流时由下一个接替。已保存的密钥不回显，替换时才重新输入。</p>
+      </div>
+      <div data-name="Endpoint" class="flex flex-col w-full h-fit items-start justify-start gap-3">
+        <p data-name="EndpointTitle" class="w-full h-fit type-body-strong text-text">端点</p>
+        <div data-name="EndpointFields" class="flex flex-row w-full h-fit items-start justify-start gap-4">
+          <div data-name="ProtocolSlot" class="flex flex-col w-[220px] h-fit items-start justify-start">
+          <sp-use component="Field" data-name="Protocol" props="State: Default" class="w-full h-fit">
+            <p data-name="Title">API 协议</p>
+            <p data-name="Hint" class="hidden"></p>
+            <sp-use data-name="Control" props="Kind: Select; State: Default">
+              <p data-name="Value">OpenAI Responses</p>
+            </sp-use>
+          </sp-use>
+          </div>
+          <sp-use component="Field" data-name="Url" props="State: Default" class="w-full h-fit">
+            <p data-name="Title">完整请求地址</p>
+            <p data-name="Hint" class="hidden"></p>
+            <sp-use data-name="Control" props="Kind: Text; State: Default">
+              <p data-name="Value">https://api.openai.com/v1/responses</p>
+            </sp-use>
+          </sp-use>
+        </div>
+      </div>
+      <div data-name="TestRow" class="flex flex-row w-full h-fit items-center justify-start gap-3 py-3 px-4 rounded-ctrl bg-subtle">
+        <sp-use component="Icon" data-name="TestIcon" props="Name: Check" class="w-icon-size h-icon-size">
+          <p data-name="Glyph" class="text-success"></p>
+        </sp-use>
+        <div data-name="TestCopy" class="flex flex-col w-full h-fit items-start justify-start gap-1">
+          <p data-name="TestTitle" class="w-full h-fit type-body text-text">上次测试：2 个密钥均可访问模型目录</p>
+          <p data-name="TestDescription" class="w-full h-fit type-caption text-secondary">11-15 10:42 · …3fA9 312 ms · …Q7c1 288 ms。只验证目录访问，不代表每个模型都可调用。</p>
+        </div>
+        <sp-use component="Button" data-name="Test" props="Content: Text; Kind: Secondary; State: Default" class="w-fit h-control-height">
+          <p data-name="Label">重新测试</p>
+        </sp-use>
+      </div>
+      <p data-name="ModelsHint" class="w-full h-fit type-caption text-secondary">模型的启用、分组与参数在「模型与连接」页管理，这里只改连接本身。</p>
+      <div data-name="Footer" class="flex flex-row w-full h-fit items-center justify-start gap-2 pt-4 border-t border-border border-inside">
+        <sp-use component="Button" data-name="Delete" props="Content: Leading; Kind: Ghost; State: Default" class="w-fit h-control-height">
+          <sp-use data-name="Icon" props="Name: Trash">
+            <p data-name="Glyph" class="text-danger"></p>
+          </sp-use>
+          <p data-name="Label" class="text-danger">删除连接</p>
+        </sp-use>
+        <div data-name="FooterSpace" class="flex flex-row w-full h-[1px] items-start justify-start"></div>
+        <sp-use component="Button" data-name="Cancel" props="Content: Text; Kind: Secondary; State: Default" data-click="设置/23 模型与连接" class="w-fit h-control-height">
+          <p data-name="Label">取消</p>
+        </sp-use>
+        <sp-use component="Button" data-name="Save" props="Content: Text; Kind: Primary; State: Default" data-click="设置/23 模型与连接" class="w-fit h-control-height">
+          <p data-name="Label">保存修改</p>
+        </sp-use>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
