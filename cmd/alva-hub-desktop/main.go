@@ -1,4 +1,4 @@
-// INPUT: Explicit flags or installed bundle profile, private data/CLI configuration directories, cancellable credentials, bootstrap stores and saved local CLI choices
+// INPUT: Explicit flags or installed bundle profile, private data/CLI configuration directories, cancellable credentials, bootstrap stores and saved local CLI and Git/savepoint choices
 // OUTPUT: Separate desktop-tagged Go native Hub executable
 // POS: [L7 Hub product] Product assembly above EngineRuntime; leaves the direct alva-desktop harness entrance independent
 //go:build desktop
@@ -120,9 +120,9 @@ func prepareDesktopProfile(ctx context.Context, launch desktopLaunchProfile, inp
 	piConfig := flags.String("pi-config-dir", "", "optional absolute existing Pi agent configuration directory; reuses the complete CLI configuration")
 	piTransport := flags.String("pi-transport", "rpc", "Pi rpc with product tool approvals (default), or explicit read-only exec transport")
 	externalApproved := flags.Bool("external-host-approved", false, "acknowledge explicit external executable host/account access; does not authorize automatic fallback")
-	gitExecutable := flags.String("git-executable", "", "optional explicit absolute Git for managed Worker worktrees; no discovery or startup execution")
+	gitExecutable := flags.String("git-executable", "", "optional explicit absolute Git for managed Worker worktrees; no discovery or startup execution; wins over the saved settings choice")
 	gitApproved := flags.Bool("git-host-approved", false, "approve this explicit Git host snapshot; each isolation/adoption still requires its own user action")
-	turnChanges := flags.Bool("turn-changes", false, "capture bounded workspace bytes before each Turn and allow explicitly reviewed undo; requires Git approval for repositories")
+	turnChanges := flags.Bool("turn-changes", false, "capture bounded workspace bytes before each Turn and allow explicitly reviewed undo; requires Git approval for repositories; keeps savepoints on whatever settings say")
 	if err := flags.Parse(args); err != nil {
 		return nil, err
 	}
@@ -215,7 +215,7 @@ func prepareDesktopProfile(ctx context.Context, launch desktopLaunchProfile, inp
 	if *live {
 		startupKind = provider.Kind(*kind)
 	}
-	application, err := bootstrap.Open(ctx, bootstrap.Config{OpenStores: bootstrap.LocalStores, OpenMemory: bootstrap.LocalMemory, OpenBindings: bootstrap.LocalBindings, DataDirectory: *directory, Demo: !*live && allowDemoFixture, DefaultEngine: *defaultEngine, ProviderKind: startupKind, Provider: config, ImageCapable: *imageCapable, External: external, GitExecutable: *gitExecutable, GitHostAccessApproved: *gitApproved, TurnChanges: *turnChanges, LocalEngines: true})
+	application, err := bootstrap.Open(ctx, bootstrap.Config{OpenStores: bootstrap.LocalStores, OpenMemory: bootstrap.LocalMemory, OpenBindings: bootstrap.LocalBindings, DataDirectory: *directory, Demo: !*live && allowDemoFixture, DefaultEngine: *defaultEngine, ProviderKind: startupKind, Provider: config, ImageCapable: *imageCapable, External: external, GitExecutable: *gitExecutable, GitHostAccessApproved: *gitApproved, TurnChanges: *turnChanges, LocalEngines: true, WorkspaceFeatures: true})
 	if err != nil {
 		if application != nil {
 			cleanup, cancel := context.WithTimeout(context.Background(), 10*time.Second)

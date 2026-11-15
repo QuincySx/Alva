@@ -318,6 +318,11 @@ func Open(ctx context.Context, dir string) (*Store, error) {
 		s.Close()
 		return nil, err
 	}
+	if err = workspaceFeaturesSchema(ctx, initialization); err != nil {
+		initialization.Rollback()
+		s.Close()
+		return nil, err
+	}
 	// The message index is derived the same way: older binaries ignore it and
 	// the resumable backfill covers whatever they commit meanwhile.
 	if err = messageSearchSchema(ctx, initialization); err != nil {

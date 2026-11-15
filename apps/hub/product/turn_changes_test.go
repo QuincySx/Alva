@@ -1,5 +1,5 @@
 // INPUT: Real Runtime/workspace leases, private SQLite/native stores and a local file-writing engine fixture
-// OUTPUT: End-to-end Turn review/undo, unsafe overlap/retention/wait-gap refusal and failed-baseline zero-execution regressions
+// OUTPUT: End-to-end Turn review/undo, unsafe overlap/retention/wait-gap refusal, failed-baseline zero-execution and live recording switch regressions
 // POS: [L7 acceptance] No external model, credentials or user workspace is used
 package product
 
@@ -353,6 +353,78 @@ func TestTurnChangesWaitingGapCannotEraseInterveningEdits(t *testing.T) {
 				t.Fatal("pause-gap edit became undoable", v)
 			}
 		})
+	}
+}
+
+func resumeChangedTurn(t *testing.T, s *HubService, id, turn string) {
+	t.Helper()
+	detail, err := s.Store.Detail(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	branch, err := ActiveBranch(detail)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _, done, err := s.Runtime.ResumeWaitOwned(t.Context(), id, branch.ID, turn, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err = <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("resume stuck")
+	}
+}
+
+// The settings switch changes recording live: only Turns admitted while it is
+// on get a record, a Turn switched on mid-wait gets none (no partial claim) and
+// a Turn already being recorded finishes its record after it is switched off.
+func TestTurnChangesRecordingSwitchOnlyRecordsWholeTurns(t *testing.T) {
+	e := &turnChangesEngine{action: func(_ context.Context, r engine.Request) error {
+		text := r.Prompt
+		if r.WaitRevision != 0 {
+			text = "resumed"
+		}
+		return os.WriteFile(filepath.Join(r.Workspace, "file"), []byte(text), 0600)
+	}}
+	s, root := turnChangesFixture(t, e)
+	a := createChangeSession(t, s, root)
+	if err := s.Store.SetDurableWaits(t.Context(), a.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	s.Changes.SetRecording(false)
+	if s.Changes.Recording() {
+		t.Fatal("switch ignored")
+	}
+	off := startChangedTurn(t, s, a.ID, "while off")
+	if v := reviewChanges(t, s, a.ID, off.TurnID); v.Revision != 0 {
+		t.Fatal("recorded while off", v)
+	}
+	if data, _ := os.ReadFile(filepath.Join(root, "file")); string(data) != "while off" {
+		t.Fatal("Turn did not run while recording was off", string(data))
+	}
+	waitedOff := startChangedTurn(t, s, a.ID, "wait")
+	s.Changes.SetRecording(true)
+	resumeChangedTurn(t, s, a.ID, waitedOff.TurnID)
+	if v := reviewChanges(t, s, a.ID, waitedOff.TurnID); v.Revision != 0 {
+		t.Fatal("a Turn switched on while waiting claimed a partial record", v)
+	}
+	on := startChangedTurn(t, s, a.ID, "while on")
+	if v := reviewChanges(t, s, a.ID, on.TurnID); v.State != "ready" || len(v.Files) != 1 {
+		t.Fatal("not recorded after switching on", v)
+	}
+	waitedOn := startChangedTurn(t, s, a.ID, "wait")
+	if v := reviewChanges(t, s, a.ID, waitedOn.TurnID); v.State != "waiting" {
+		t.Fatal(v)
+	}
+	s.Changes.SetRecording(false)
+	resumeChangedTurn(t, s, a.ID, waitedOn.TurnID)
+	if v := reviewChanges(t, s, a.ID, waitedOn.TurnID); v.State != "ready" || len(v.Files) != 1 {
+		t.Fatal("switching off stranded a started record", v)
 	}
 }
 

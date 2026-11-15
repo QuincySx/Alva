@@ -181,6 +181,7 @@ type NativePage struct {
 	worktreePatchID                string
 	worktreeList                   ui.ListState
 	turnChanges                    workspaceTurnChangesState
+	features                       workspaceFeaturesPane
 	shellJobs                      []product.ShellJob
 	shellJobList                   ui.ListState
 }
@@ -948,6 +949,7 @@ func (p *NativePage) Build(c *ui.Context) {
 	defer p.buildWorkspaceSearch(c)
 	defer p.buildWorkspaceDeveloperImport(c)
 	defer p.buildTurnChanges(c)
+	defer p.buildWorkspaceGitConfirm(c)
 	defer p.buildSessionRenameDialog(c)
 	defer p.buildSessionDeleteDialog(c)
 	defer p.buildWorkspaceGoal(c)

@@ -1,5 +1,5 @@
 // INPUT: context, private files, hub supervisor/store and owner-scoped native artifact repository
-// OUTPUT: HubService with durable admission (new sessions start on NewTaskRoute), explicit immutable draft selections, the optional Search service and shared developer job owner
+// OUTPUT: HubService with durable admission (new sessions start on NewTaskRoute), explicit immutable draft selections, the optional Search/LocalEngines/WorkspaceFeatures services and shared developer job owner
 // POS: [L7 Hub product] UI-independent shared Hub product service, not an alternate native fact authority
 package product
 
@@ -78,6 +78,7 @@ type HubService struct {
 	Documents           *document.Processor
 	Connections         *ConnectionsService
 	LocalEngines        *LocalEnginesService
+	WorkspaceFeatures   *WorkspaceFeaturesService
 	Goals               *GoalsService
 	Companions          *CompanionService
 	WorkspaceViews      *WorkspaceViewsService

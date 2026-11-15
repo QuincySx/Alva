@@ -54,6 +54,18 @@ const (
 )
 
 const (
+	GitAccessUndetected  = "undetected"
+	GitAccessAvailable   = "available"
+	GitAccessEnabled     = "enabled"
+	GitAccessRestart     = "restart"
+	GitAccessStopping    = "stopping"
+	GitAccessFailed      = "failed"
+	GitAccessStartup     = "startup"
+	GitAccessNeedsTools  = "needs-tools"
+	GitAccessUnavailable = "unavailable"
+)
+
+const (
 	InteractionKindPermission InteractionKind = "permission"
 	InteractionKindQuestion   InteractionKind = "question"
 )
@@ -147,6 +159,13 @@ const (
 	TraceStepModel TraceStepKind = "model"
 	TraceStepTool  TraceStepKind = "tool"
 	TraceStepChild TraceStepKind = "child"
+)
+
+const (
+	TurnChangesOff         = "off"
+	TurnChangesOn          = "on"
+	TurnChangesStartup     = "startup"
+	TurnChangesUnsupported = "unsupported"
 )
 
 const ChartInstructions = "Charts: when a chart clearly helps, put one JSON object in a fenced code block tagged chart. Example:\n" +
@@ -797,7 +816,23 @@ func (s *TurnChangesService) Close(ctx context.Context) error
 
 func (s *TurnChangesService) File(ctx context.Context, session, turn string, revision uint64, path, side string, offset int) (TurnChangeFilePage, error)
 
+func (s *TurnChangesService) Recording() bool
+
 func (s *TurnChangesService) Review(ctx context.Context, session, turn string) (hub.TurnChanges, error)
+
+func (s *TurnChangesService) SetRecording(on bool)
+
+func (s *WorkspaceFeaturesService) Close(ctx context.Context) error
+
+func (s *WorkspaceFeaturesService) DetectGit(ctx context.Context) error
+
+func (s *WorkspaceFeaturesService) DisableGit(ctx context.Context, expected uint64) error
+
+func (s *WorkspaceFeaturesService) EnableGit(ctx context.Context, expected uint64) error
+
+func (s *WorkspaceFeaturesService) SetTurnChanges(ctx context.Context, expected uint64, on bool) error
+
+func (s *WorkspaceFeaturesService) Snapshot() WorkspaceFeaturesView
 
 func (s *WorkspaceViewsService) Close(ctx context.Context) error
 
@@ -992,6 +1027,8 @@ func NewTraceWindow(limitBytes int) *TraceWindow
 func NewTranscriptWindow(limitBytes int) *TranscriptWindow
 
 func NewTurnChangesService(store hub.TurnChangesStore, files *worktree.TurnSnapshots) (*TurnChangesService, error)
+
+func NewWorkspaceFeaturesService(store hub.WorkspaceFeaturesStore, saved hub.WorkspaceFeatures, options WorkspaceFeaturesOptions) (*WorkspaceFeaturesService, error)
 
 func NewWorkspaceViewsService(store hub.WorkspaceViewStore) (*WorkspaceViewsService, error)
 
@@ -1483,6 +1520,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -2114,6 +2152,7 @@ type HubService struct {
 	Documents           *document.Processor
 	Connections         *ConnectionsService
 	LocalEngines        *LocalEnginesService
+	WorkspaceFeatures   *WorkspaceFeaturesService
 	Goals               *GoalsService
 	Companions          *CompanionService
 	WorkspaceViews      *WorkspaceViewsService
@@ -2592,6 +2631,36 @@ type WorkspaceApprovalView struct {
 	hub.WorkspaceApproval
 	Name    string `json:"name,omitempty"`
 	Current bool   `json:"current"`
+}
+
+type WorkspaceFeaturesOptions struct {
+	DetectGit func(context.Context) hub.GitCandidate
+
+	GitStartup         bool
+	TurnChangesStartup bool
+
+	ActiveGit string
+
+	GitProblem string
+
+	SetTurnChanges func(bool)
+	Now            func() time.Time
+}
+
+type WorkspaceFeaturesService struct {
+}
+
+type WorkspaceFeaturesView struct {
+	Revision   uint64
+	Saved      hub.WorkspaceFeatures
+	Candidate  hub.GitCandidate
+	Detected   bool
+	Detecting  bool
+	GitState   string
+	GitProblem string
+
+	ActiveGit   string
+	TurnChanges string
 }
 
 type WorkspaceReferencePage struct {

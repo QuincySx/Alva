@@ -40,6 +40,12 @@ type Environment struct {
 	KnownDirectories func(home string) []string
 	// Timeout bounds one `--version` run; zero means 10 seconds.
 	Timeout time.Duration
+	// GitShims are extra paths DetectGit treats like the macOS /usr/bin/git
+	// shim and never runs (tests).
+	GitShims []string
+	// DeveloperDirectory replaces `xcode-select -p` for DetectGit (tests); nil
+	// asks it on macOS only.
+	DeveloperDirectory func(context.Context) (string, error)
 }
 
 // CurrentEnvironment describes this process. A macOS app started from Finder

@@ -1,4 +1,4 @@
-// INPUT: Explicit product directory, chat/developer routes, approved external executable/CLI configuration snapshots and opt-in saved local CLI choices
+// INPUT: Explicit product directory, chat/developer routes, approved external executable/CLI configuration snapshots and opt-in saved local CLI and Git/savepoint choices
 // OUTPUT: Shared Application assembly, explicit cold initial engine selection (launch flag over the app default model), the background message-index backfill owner and owned developer/chat shutdown for desktop/server
 // POS: [L7 Hub product] One Hub product recipe above engine adapters; no UI dependency or startup execution
 package bootstrap
@@ -106,6 +106,14 @@ type Config struct {
 	GitHostAccessApproved bool
 	// TurnChanges explicitly enables bounded workspace snapshots before execution.
 	TurnChanges bool
+	// WorkspaceFeatures installs the application-level "Git 与改动保存点"
+	// choices: a saved Git approval builds the same Git owner as
+	// GitExecutable+GitHostAccessApproved on the next start, and the saved
+	// savepoint switch records like TurnChanges and changes live. The flags win.
+	WorkspaceFeatures bool
+	// DetectGit replaces locating Git (tests); nil uses the current user's
+	// login PATH and well-known install directories.
+	DetectGit *localcli.Environment
 	// LocalEngines installs the application-level choice of locally installed
 	// Agent CLIs (settings "使用本机账号"): saved choices register at Open and
 	// later choices register live. External flags for the same vendor win.
@@ -244,14 +252,18 @@ func Open(ctx context.Context, config Config) (application *Application, result 
 	}
 	store, repository := a.Store, a.Repository
 	a.Shells = shell.NewSessions()
-	if config.GitExecutable != "" || config.GitHostAccessApproved {
-		a.git, err = worktree.New(worktree.Config{GitExecutable: config.GitExecutable, Root: filepath.Join(dir, "managed-workers"), ApprovedHostAccess: config.GitHostAccessApproved})
+	features, err := planWorkspaceFeatures(ctx, config, store)
+	if err != nil {
+		return nil, err
+	}
+	if features.gitExecutable != "" || features.gitApproved {
+		a.git, err = worktree.New(worktree.Config{GitExecutable: features.gitExecutable, Root: filepath.Join(dir, "managed-workers"), ApprovedHostAccess: features.gitApproved})
 		if err != nil {
 			return nil, err
 		}
 	}
 	var runtimeOptions []hub.RuntimeOption
-	if config.TurnChanges {
+	if features.changes {
 		changeStore, ok := store.(hub.TurnChangesStore)
 		if !ok {
 			return nil, errors.New("selected product storage does not support Turn changes")
@@ -264,6 +276,7 @@ func Open(ctx context.Context, config Config) (application *Application, result 
 		if err != nil {
 			return nil, err
 		}
+		a.changes.SetRecording(features.recording)
 		runtimeOptions = append(runtimeOptions, hub.WithTurnChangeRecorder(a.changes))
 	}
 	runtime := hub.NewWithWaits(store, runtimeOptions...)
@@ -858,6 +871,11 @@ func Open(ctx context.Context, config Config) (application *Application, result 
 			return nil, err
 		}
 	}
+	if config.WorkspaceFeatures {
+		if service.WorkspaceFeatures, err = a.openWorkspaceFeatures(store, features, config.DetectGit); err != nil {
+			return nil, err
+		}
+	}
 	// The launch flag wins over the application default model: a named external
 	// engine becomes the launch route, and any named engine (alva too) limits
 	// the default/automatic new-task rules to itself (product.NewTaskRoute).
@@ -951,6 +969,12 @@ func (a *Application) Close(ctx context.Context) error {
 	if a.Service != nil && a.Service.LocalEngines != nil {
 		// Stops live registration before any adapter or store closes.
 		if err := a.Service.LocalEngines.Close(ctx); err != nil {
+			return err
+		}
+	}
+	if a.Service != nil && a.Service.WorkspaceFeatures != nil {
+		// Stops Git detection and settings writes before the stores close.
+		if err := a.Service.WorkspaceFeatures.Close(ctx); err != nil {
 			return err
 		}
 	}

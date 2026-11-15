@@ -560,7 +560,7 @@ func (p *NativePage) buildWorkspaceUserActions(c *ui.Context, block product.Bloc
 		show(edit)
 		fork := kit.IconButton(c, icon.Branch, "从这里分叉", kit.IconButtonProps{Key: "fork", Disabled: reason != "", Tooltip: pickReason(reason, "从这条消息分出一个新任务，不复制历史"), OnClick: func() { p.forkFromTurn(block.TurnID) }})
 		show(fork)
-		if p.Service.Changes != nil && block.TurnID != "" {
+		if p.workspaceTurnChangesVisible() && block.TurnID != "" {
 			show(kit.Button(c, "查看改动", kit.ButtonProps{Key: "changes", Kind: kit.Ghost, Disabled: p.busy, OnClick: func() { p.openTurnChanges(block.TurnID) }}).Label("Review user Turn changes " + block.TurnID))
 		}
 	})
@@ -613,7 +613,7 @@ func (p *NativePage) buildWorkspaceReplyActions(c *ui.Context, block product.Blo
 	if !p.workspaceLastReply(block) {
 		return
 	}
-	if p.Service.Changes != nil && block.TurnID != "" {
+	if p.workspaceTurnChangesVisible() && block.TurnID != "" {
 		kit.Button(c, "查看改动", kit.ButtonProps{Key: "changes-" + block.ID, Kind: kit.Ghost, Disabled: p.busy, OnClick: func() { p.openTurnChanges(block.TurnID) }}).Label("Review Turn changes " + block.TurnID)
 	}
 	reason := p.thread.disabled

@@ -1,5 +1,5 @@
 // INPUT: Existing workspace panes, minimal media index locations and native MyGo controls.
-// OUTPUT: Shared Settings navigation and one return destination retained across category changes.
+// OUTPUT: Shared Settings navigation, one return destination retained across category changes and the 数据与存储 page (data directory, Git 与改动保存点).
 // POS: [L7 Hub UI] Navigation preserves drafts and execution owners while releasing hidden media bodies.
 //go:build desktop
 
@@ -78,6 +78,9 @@ func (p *NativePage) openWorkspaceSettingsCategory(category string) {
 		p.setPane("settings-rules")
 	case "plugins", "data", "security":
 		p.setPane("settings-" + category)
+		if category == "data" {
+			p.detectWorkspaceGit(false)
+		}
 	}
 }
 
@@ -162,14 +165,21 @@ func (p *NativePage) buildWorkspaceSettingsCategory(c *ui.Context) {
 func (p *NativePage) buildDataSettings(c *ui.Context) {
 	t := c.Theme()
 	settingsPageTitle(c, "数据与存储", "")
-	settingsGroup(c, "data-directory", "数据目录", "会话、设置和本地记录都保存在这里。令牌等授权凭据保存在系统钥匙串，不在此目录。", func() {
-		directory := p.Service.DataDirectory
-		if directory == "" {
-			directory = "当前应用未声明数据目录。"
-		}
-		ui.Text(c, directory).Label("Application data directory " + directory).FontSize(workspaceFontBody).LineHeight(1.5).TextColor(t.TextMuted).Wrap()
+	ui.Scroll(c.Key("data-settings-scroll")).Label("Data settings").Grow(1).FillWidth().MinHeight(0).Children(func() {
+		ui.Column(c).FillWidth().Gap(24).Children(func() {
+			settingsGroup(c, "data-directory", "数据目录", "会话、设置和本地记录都保存在这里。令牌等授权凭据保存在系统钥匙串，不在此目录。", func() {
+				directory := p.Service.DataDirectory
+				if directory == "" {
+					directory = "当前应用未声明数据目录。"
+				}
+				ui.Text(c, directory).Label("Application data directory " + directory).FontSize(workspaceFontBody).LineHeight(1.5).TextColor(t.TextMuted).Wrap()
+			})
+			// Git access and savepoints live here because both keep their data
+			// on disk under this directory (managed worktrees, savepoints).
+			p.buildWorkspaceFeatures(c)
+			ui.Text(c, "查看或导出会话执行记录在“开发者”页。").FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.TextMuted)
+		})
 	})
-	ui.Text(c, "查看或导出会话执行记录在“开发者”页。").FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.TextMuted)
 }
 
 // An explicit return reads only its prior metadata page. If a read from before

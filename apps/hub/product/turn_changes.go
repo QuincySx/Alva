@@ -1,5 +1,5 @@
 // INPUT: Optional Turn evidence store, bounded native snapshots and actual execution interval receipts
-// OUTPUT: Shared recording/review/file pages and explicit revision-bound undo through the existing workspace owner
+// OUTPUT: Shared recording/review/file pages, the live recording switch (SetRecording/Recording) and explicit revision-bound undo through the existing workspace owner
 // POS: [L7 product service] Does not rewrite messages, restart an Agent or replay uncertain mutations
 package product
 
@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -23,7 +24,18 @@ type TurnChangesService struct {
 	owner      serviceOwner
 	gate       chan struct{}
 	recordings map[string]*turnChangeRecording
+	// paused stops recording Turns that have no evidence yet. The zero value
+	// records, which is the --turn-changes flag; settings switch it live.
+	paused atomic.Bool
 }
+
+// SetRecording switches recording for Turns admitted from now on. A Turn that
+// already has evidence keeps being recorded until it settles, so turning it off
+// never strands a half-written record.
+func (s *TurnChangesService) SetRecording(on bool) { s.paused.Store(!on) }
+
+// Recording reports whether newly admitted Turns are recorded.
+func (s *TurnChangesService) Recording() bool { return !s.paused.Load() }
 
 func NewTurnChangesService(store hub.TurnChangesStore, files *worktree.TurnSnapshots) (*TurnChangesService, error) {
 	if storage.Missing(store) || files == nil {
@@ -123,6 +135,12 @@ func (s *TurnChangesService) BeginTurnChanges(ctx context.Context, claim hub.Cla
 	}
 	if v.SessionID != claim.Session.ID || v.TurnID != claim.Turn.ID || v.Workspace != claim.Session.Workspace {
 		return nil, errors.New("Turn snapshot owner receipt mismatch")
+	}
+	if v.Revision == 0 && (s.paused.Load() || claim.WaitRevision != 0) {
+		// Not recorded from its start: recording is off, or it was switched on
+		// while this Turn waited. A snapshot taken now would claim only part of
+		// the Turn, so the Turn runs without one (the Runtime skips Finish).
+		return nil, nil
 	}
 	if v.State == "undone" || v.State == "undoing" {
 		return nil, errors.New("Turn snapshot has already entered undo; continuation refused")

@@ -156,6 +156,8 @@ func (c Capabilities) ValidateIntent() error
 
 func (c CommandSettings) Validate() error
 
+func (c GitCandidate) Usable() bool
+
 func (c LocalEngineCandidate) Usable() bool
 
 func (c ModelConnection) Apply(u ConnectionUpdate, secret ConnectionSecrets) (ModelConnection, ConnectionSecrets, error)
@@ -183,6 +185,10 @@ func (f BranchFork) Point() engine.ForkPoint
 func (f ComposerFile) Validate() error
 
 func (g CompanionGroup) Validate() error
+
+func (g GitAccess) Enabled() bool
+
+func (g GitAccess) Validate() error
 
 func (g Goal) Creation() GoalCreate
 
@@ -352,6 +358,8 @@ func (w DeveloperWorktree) Validate(repositoryID string) error
 
 func (w WorkspaceApproval) Validate() error
 
+func (w WorkspaceFeatures) Validate() error
+
 func BlocksInput(status engine.Outcome) bool
 
 func CarryEnablement(current, next Capabilities, revokeChanged bool) Capabilities
@@ -377,6 +385,10 @@ func DefaultLocalEngine(candidate LocalEngineCandidate, enabledAt int64) (LocalE
 func DefaultPreferences() Preferences
 
 func EncodeHandoff(h *Handoff) (string, error)
+
+func GitAccessDisclosure(candidate GitCandidate) []string
+
+func GitAccessFromCandidate(candidate GitCandidate, approvedAt int64) (GitAccess, error)
 
 func IsDemoTarget(target Target) bool
 
@@ -416,6 +428,8 @@ func RouteKey(target Target) string
 func RouteOf(target Target) ModelRoute
 
 func TitleHasControl(title string) bool
+
+func TurnChangesDisclosure(dataDirectory string) []string
 
 func UnconfiguredTarget() Target
 
@@ -548,6 +562,14 @@ import (
 	"path/filepath"
 	"strings"
 	"unicode/utf8"
+)
+
+import (
+	"context"
+	"errors"
+	"math"
+	"path/filepath"
+	"strings"
 )
 
 import (
@@ -1289,6 +1311,20 @@ type ForkOrigin struct {
 	TurnSequence uint64 `json:"turn_sequence"`
 
 	EventSequence uint64 `json:"event_sequence"`
+}
+
+type GitAccess struct {
+	Executable string `json:"executable,omitempty"`
+
+	Version    string `json:"version,omitempty"`
+	ApprovedAt int64  `json:"approved_at,omitempty"`
+}
+
+type GitCandidate struct {
+	Command               string `json:"command,omitempty"`
+	Version               string `json:"version,omitempty"`
+	Problem               string `json:"problem,omitempty"`
+	NeedsCommandLineTools bool   `json:"needs_command_line_tools,omitempty"`
 }
 
 type Goal struct {
@@ -2109,6 +2145,19 @@ type WorkspaceEntry struct {
 	LastActiveAt int64  `json:"last_active_at"`
 }
 
+type WorkspaceFeatures struct {
+	Revision uint64 `json:"revision"`
+
+	Git GitAccess `json:"git"`
+
+	TurnChanges bool `json:"turn_changes"`
+}
+
+type WorkspaceFeaturesStore interface {
+	WorkspaceFeatures(context.Context) (WorkspaceFeatures, error)
+	SaveWorkspaceFeatures(context.Context, uint64, WorkspaceFeatures) (WorkspaceFeatures, error)
+}
+
 type WorkspaceFileSource struct {
 	ID, BranchID, WorkspaceID, Path, Name, Kind, Revision string
 	Bytes                                                 int64
@@ -2286,6 +2335,8 @@ var ErrWorkerDormant = errors.New("Worker is dormant or Team has ended")
 var ErrWorkerQueueEmpty = errors.New("Worker queue is empty")
 
 var ErrWorkerResourcesBlocked = errors.New("Worker head is waiting for older or running resource claims")
+
+var ErrWorkspaceFeaturesConflict = errors.New("Git and savepoint settings changed; reload before saving")
 
 var ErrWorkspaceViewConflict = errors.New("workspace view changed in another window; reload before saving")
 
