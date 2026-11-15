@@ -7,8 +7,8 @@
 #   ALVA_VERSION          override version (default: git describe --match 'v[0-9]*' --always --dirty)
 #   ALVA_BUNDLE_ID        default work.alva.hub
 #   ALVA_MIN_MACOS        LSMinimumSystemVersion, default 13.0 (also -mmacosx-version-min target)
-#   ALVA_DATA_DIR         absolute data dir written into alva-launch.json
-#                         (default: $HOME/Library/Application Support/Alva of the BUILD machine; see AGENTS.md)
+#   ALVA_DATA_DIR         optional absolute data dir pinned in alva-launch.json; unset (default) writes no
+#                         profile, so each user's app uses their own ~/Library/Application Support/Alva
 #   ALVA_SIGN_IDENTITY    e.g. "Developer ID Application: Name (TEAMID)"; default is ad-hoc ("-")
 #   ALVA_NOTARY_PROFILE   notarytool keychain profile; requires ALVA_SIGN_IDENTITY; submits + staples
 set -euo pipefail
@@ -25,8 +25,8 @@ short="$(printf '%s' "$version" | sed -E 's/^v//; s/^([0-9]+(\.[0-9]+){0,2}).*/\
 case "$short" in [0-9]*) ;; *) short="0.0.0" ;; esac
 bundle_id="${ALVA_BUNDLE_ID:-work.alva.hub}"
 min_macos="${ALVA_MIN_MACOS:-13.0}"
-data_dir="${ALVA_DATA_DIR:-$HOME/Library/Application Support/Alva}"
-case "$data_dir" in /*) ;; *) echo "ALVA_DATA_DIR must be absolute (launch profile rejects relative paths)" >&2; exit 2 ;; esac
+data_dir="${ALVA_DATA_DIR:-}"
+case "$data_dir" in ""|/*) ;; *) echo "ALVA_DATA_DIR must be absolute (launch profile rejects relative paths)" >&2; exit 2 ;; esac
 arch="$(uname -m)"
 identity="${ALVA_SIGN_IDENTITY:--}"
 if [ -n "${ALVA_NOTARY_PROFILE:-}" ] && [ "$identity" = "-" ]; then
@@ -72,11 +72,15 @@ cat > "$app/Contents/Info.plist" <<PLIST
 </dict>
 </plist>
 PLIST
-# Strict version-1 manifest; arguments must be explicit. No --demo, no secrets.
+# Without a profile the bundle resolves the current user's data directory at
+# runtime. Only an explicit ALVA_DATA_DIR pins one (strict version-1 manifest;
+# no --demo, no secrets).
+if [ -n "$data_dir" ]; then
 python3 -I - "$app/Contents/Resources/alva-launch.json" "$data_dir" <<'PY'
 import json, sys
 json.dump({"version": 1, "arguments": ["--data-dir", sys.argv[2]]}, open(sys.argv[1], "w"), indent=2)
 PY
+fi
 plutil -lint "$app/Contents/Info.plist"
 
 echo "==> codesign ($identity)"
