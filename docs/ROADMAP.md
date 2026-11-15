@@ -4,6 +4,16 @@
 架构决定与原因见 [ADR 0013](./adr/0013-module-freeze-and-v1-scope.md)，实际进度与验收证据仍以根
 [MIGRATION](../MIGRATION.md) 为准。顺序可以调整，调整时更新本页。
 
+## 本轮交付顺序 · 2026-11-15
+
+用户本轮要求先完成原生 UI 对齐，再收口标准 Agent 日用链路。自动化、伙伴／群聊暂缓，已有实现与数据保留；它们不阻塞本轮基础 Agent 验收。
+
+1. **UI 对齐**：以当前 SmallPen 正本为准，先修共享聊天阅读列、消息／工具／交互卡片和输入区，再核对项目侧栏、Worktree Tab、设置／连接和右侧资源栏。普通会话无头像槽；项目只默认两层，可按需展开同一 Worktree 已打开的会话。字体与阅读间距采用真正落到消费者的应用设置，按钮／图标维持标准尺寸。
+2. **标准 Agent 主线**：新任务／选模型 → 文件与 Skill 引用 → 发送／流式结果 → 工具／问题／审批 → 停止并等待收尾 → 继续／重开；普通目录、Git 仓库／Worktree 各自验证草稿、Tab 首发、关闭归档与找回，修复发现的实际阻塞。
+3. **验收与交付**：逐模块检查真实控件和有界状态，随后进行全仓 race／vet／模块完整性检查，只更新唯一 Alva 客户端。真实 Codex 联调、原生窗口和系统许可分别记录；Claude 不做真实调用。没有证据的项目继续列为未验收，不因测试通过改称全部完成。
+
+本轮代码、控件回归与真实Codex基础链路已通过，最终包已更新；实窗视觉仍受捕获阻塞，完整process Inspector、设备与长时验收继续保留。详细回执见[MIGRATION的2026-11-15记录](../MIGRATION.md#2026-11-15-原生-ui-与标准-codex-链路)，下表保留前轮模块事实，不能把延期项算作完成。
+
 ## 当前能力收口计划 · 2026-11-12
 
 按用户实际使用的一条链验收：选模型/Agent → 输入与引用 → 权限/提问 → 工具执行 → 结果 → 停止/续写/重开。
@@ -11,7 +21,7 @@
 
 | 能力 | 当前事实 | 仍需交付 | owner / 验收 |
 |---|---|---|---|
-| 模型与本机 Agent | Connections、Alva 与显式 Codex/Pi/Claude adapter 已装配；本机来源由 CLI 自己消费；本轮Codex0.167.1原生窗口读取工具→回复→重启恢复通过 | 当前版本真实审批/问答、写入和Stop/join继续验收；Claude 依用户要求仅用 fixture | `bootstrap` / `integration/engine/process`；模型、工具回执、Stop/join、重开同 native 身份 |
+| 模型与本机 Agent | Connections、Alva 与显式 Codex/Pi/Claude adapter 已装配；本机来源由 CLI 自己消费；本轮Codex0.167.1原生窗口读取工具→回复→重启恢复通过 | 2026-11-15真实读写、审批拒绝/允许、Stop/join/无延迟副作用和冷重开通过；模型主动多问题/native子线程及完整Inspector仍待验；Claude仅fixture | `bootstrap` / `integration/engine/process`；模型、工具回执、Stop/join、重开同 native 身份 |
 | 文件、Shell、权限与问答 | 读/写/编辑/搜索、显式 Shell/Web、Ask/Auto/Full、问题与持久等待已有实现；普通工具错误/拒绝会反馈模型继续；长文本/PNG粘贴与Composer本地文件拖入已接现有文件引用，macOS图片复制/草稿重开/Codex识别通过 | 系统原生拖放、其他平台剪贴板、原生选择器/IME继续实机核对；当前图片发送仍需要说明文字 | `product` / `bootstrap` / `desktop`；原件、作用域、审批、取消、模型实际读取分别有据 |
 | Skills、MCP、记忆与浏览器 | 已有配置、产品服务与按下一 Turn 装配；主机/网络能力保持显式启用与批准 | 所选 Skill、远程 MCP/OAuth 与平台许可逐项实机验证；不为补清单自动开启能力 | `SettingsService` / `bootstrap`；保存→下一 Turn 生效→关闭/取消真实收尾 |
 | 多 Agent 与委派 | Team/Worker FIFO、受控 native 子 Agent、独立会话与执行 owner 已有实现 | 外部引擎的 native 子线程/Inspector、集中运行/待处理状态与并发取消继续验收；会话 Tab 不等同于委派执行 | `TeamCoordinator` / `bootstrap` / `integration/engine`；父子归属、真实结果与取消/join，不因关闭观察页而 Stop |

@@ -4,6 +4,39 @@ Go 是当前唯一受维护实现；Rust 与旧前端已按用户授权存入 Gi
 技术栈决策见 [ADR 0012](./docs/adr/0012-go-native-stack.md)，当前结构见 [ARCHITECTURE](./docs/ARCHITECTURE.md)，运行说明见 [USAGE](./docs/USAGE.md)。
 目录与源码验收不等于全部功能对等、全部平台或外部账户验收。
 
+## 2026-11-15 仓库开合与显式刷新
+
+仓库开合现在只改变本窗已读快照的显隐，包含已读空缓存，不再每次展开重新查询Git。首次展开或右键「刷新 Worktree」才读；冷读失败后也只明确刷新重试。所有缓存行继续显示，只有所读仓库行尾Loader；错误用同行图标和tooltip，不把整棵树替换成状态行。首次成功显示全部返回项；已有快照刷新发现新路径时保留当前列表，用同行既有Ghost Button「+N」明确接受最新完整批次。后续成功刷新替换／清除旧pending，失败保留最近成功批次，旧按钮不能接受未展示的新批次。此处是本窗视图缓存，随窗口生命周期，不新增持久import状态、定时扫描、会话／Tab mutation或执行授权；实际操作仍经过产品live校验。
+
+回执只更新数据，不强行展开／选择。仓库列表读取与Worktree读取已分离epoch和loading owner，普通导航刷新不能吞掉首读而留下无错误空态。专项计数／阻塞Git fixture与真实SQLite／Kit验证首读一次、反复开合零新增读取、另一缓存仓库可操作、收起后晚回执不强开、错误保树／显式重试、+N子按钮不触发父行和不改变会话／草稿，以及index先回、Worktree迟到的交错；原明暗raw动画／悬停检查继续通过。独立只读复审原P2已消除，无未解决新P1/P2。
+
+相关专项race、完整Hub desktop包race（210.278s）、architecture、相关vet、go mod verify与正式desktop构建全部通过；本轮不是重新宣称全树／所有平台验收。冻结Go／module清单1362路径，验后未漂移；原有暂存补丁保持原样。已原位安装唯一Alva.app，构建号20261115.3，build ID `nZ4mm_tS_VH7V_yXx--g/WfgnD230Jr1gcAjAAc_p/RuVJnUcz30LQiOnxDd9y/CfXvUhjLiE4_TbNpTKi2`，严格签名和候选build ID校验通过，launch profile字节保持。正常quit原PID55074后启动新版PID26878，无强制终止或另起客户端。实际macOS窗口36502截图与树状态确认仓库首次读取并显示真实分支，随后6次开合为收／展／收／展／收／展，观察快照无「正在读取仓库」替换；这不是逐帧录像／系统调用计数，零重复源读取由上述fixture单独证明。当前已留在展开态供用户检查，未发送消息、调用模型或创建Worktree。证据在 `/tmp/alva-nav-expand-20261115`。
+
+## 2026-11-15 使用复查：默认引擎与导航跳闪
+
+用户复查发现实际安装配置仍默认选内建local-demo，真实Codex虽已注册且单独联调通过，首次使用入口仍不正确。本批新增明确`--default-engine codex`／bootstrap.Config.DefaultEngine，只从已配置引擎选择新任务／空Tab初始route；未知或缺少引擎在storage I/O前拒绝，不隐式发现／授权／启动CLI，也不重写已有branch和草稿。内建demo仍明确可选，页头与诊断的demo标记按当前实际route判断，不再依赖DefaultTarget等于内建目标。安装profile仅增加此明确默认选择，data目录、CLI配置路径、原生策略及external环境保留。
+
+原生动画／静止指针回归复现仓库读取时临时loading行插在树前，Worktree箭头Y从185移到213.5又返回；现有节点读取改为同行尾固定尺寸loader，缓存行不因只读刷新集体切换disabled。原有串行读／epoch与展开行为保留，不扩成新取消机制。修前回归失败、修后通过；真实p.Build下Worktree箭头展开、悬停和动画稳定性在明暗两态通过。本批修复已复现的列表跳动；未据此宣称已复现用户可能所指的原地持续明暗闪烁，CUA原生管道仍启动失败。
+
+bootstrap、desktop入口及Hub desktop三个相关包的完整race通过，最终predicate小改后专项race及architecture通过，相关vet与正式构建通过；公开bootstrap Config快照显式更新。新增真实本机Codex验收不调用SwitchTarget：默认Create→首次Send→实际工具读取随机文件→验证回复通过，未调用Claude。修复安装包构建号20261115.2，build ID `3VNuaf9yqv6BTSmlJLhX/1t1elRk_zRHJGL-Io03r/2jTZd-CXYjWq-UMxPKAi/AdXSa4mi7xdds-liuc9i`，严格签名与候选一致校验通过；当前旧窗口未被强制中断，需要正常退出重开生效。旧草稿若仍选local-demo，由用户在既有模型菜单改选Codex；本批不作数据迁移、不自动发送。证据在 `/tmp/alva-default-flicker-20261115`，原暂存补丁保持不变。
+
+## 2026-11-15 原生 UI 与标准 Codex 链路
+
+本轮按用户要求先对齐普通工作台／会话、项目／Worktree和设置，自动化、伙伴／群组延期；保留已有实现和数据。当前源码已形成可用的标准Codex闭环，但不把所有扩展、平台或视觉状态称作全部完成。
+
+普通消息去掉头像槽和常驻来源／模型行，来源保留在按原记录读取的消息更多入口；正文、工具、交互卡片与输入框共享16水平内距和左对齐最大960列。短气泡按真实字体测量hug，长文本按可用宽度／560上限换行，上下8／左右12。General增加聊天字号与阅读间距、草稿预览、恢复默认及明确Save／Reload，复用共享Preferences纯值政策和SQLite CAS；跨窗已提交快照、重开、冲突和系统文字缩放有实际控件回归，控制／图标几何独立。选项／数值唯一规范见[preferences SPEC](./docs/design/alva/requirements/preferences.md)。
+
+过程区沿真实Turn／Attempt的连续段组成四层查看，只收起显式公共commentary与工具，未知／部分／最终回复、提问和审批留在外面；不显示私有推理。Codex明确phase经事件和产品Block保留，未知最终phase不会继承早期commentary；工具失败不伪造整个Agent失败。CallID阅读锚点、每页32条、展开键总预算256、首部残缺长Turn的明确有界Older入口，以及收起时的分支工具状态清理均有回归。项目统一一个标题／添加入口，普通目录保留owner；Worktree行尾独立展开Header同一Tab集合，默认两层，索引范围总预算16，采纳新快照／收起／驱逐都会撤销旧读取并隔离迟到回执。展开／关闭披露不执行、归档或Stop；原有Tab关闭归档和搜索找回继续复用共享服务。
+
+真实本机Codex0.167.1在独立临时数据／工作区通过工具读随机文件并写入结果、实际shell写启动标记后Stop／真实owner收尾／超过原sleep期限仍无延迟写入、关闭重开后同native身份继续读取。另用untrusted原生策略验证真实拒绝和允许：拒绝不创建文件，允许才写入。首次联调发现原生offer为accept＋持久execpolicy amendment＋cancel、没有decline，旧映射拒绝会unsupported；现按已提供的decline优先、否则已提供的cancel拒绝，保持native interrupted事实，一次允许只用accept，不选择会话／永久策略。四种精确wire fixture和只读复审通过；失败记录保留，不重标为成功。未调用真实Claude、未读取或复制认证内容、未改本机CLI配置／hooks／信任记录。
+
+最终冻结复验：`go test -mod=readonly -tags desktop -race -p 1 -timeout 6m ./...`退出0，109个有测试包通过、13个无测试文件包；全树vet、go mod verify、正式desktop构建均退出0。最终源码／测试／原生资产清单1483项，SHA `dc4be928862a60ad1eb391f99322b2b3f670b9cc5ab148ff0df347643da1b06c`，验后逐项未漂移。4份公开面快照显式核对，独立审查无未解决P1/P2。SmallPen正本revision `073e4f7a107d333decf30d97e6480942bfa36bc3a0a6c541e16bb5d28a1d00fb`，仍为24页／25版本、56组件／495变体、76Token；31明暗、Radio等点名组合无渲染问题。此前708335e5全包浅色检查的45条均为outline对比度发现；可操作Switch及浅色单选／复选框轮廓已沿既有语义强化，禁用态保持弱化。其余透明按钮／禁用态发现未当作全局无障碍验收通过，也没有把局部复验说成全组合零问题。
+
+已替换唯一 `/Users/smallraw/Applications/Alva.app`，构建号20261115，Go build ID `iMtvlMueNHOhbIJr2WN1/b7QyrXP9HIh58cVkLPR3/-wCP2Yk4R2rnsB176TN3/h8KOQ2dOdqL9J7tngpdG`；签名严格复验、候选与已安装build ID一致、启动profile保持原内容的检查通过。原暂存补丁保持原样，未覆盖其他已有改动。旧／中间验收回执各保留其版本；最终原生二进制与上述冻结源码对应。
+
+实际系统窗口／设备仍分别记录：中间新版同一安装包的实际UI线程诊断回调能载入已有会话（5行、无history／composer busy、无页面问题和活动执行），但CUA持续返回cgWindowNotFound，当前场景capture明确拒绝旧帧（frame_pending）。最终包正常启动为单一进程；没有把启动、callback或无窗口PNG冒充最终系统窗口视觉通过。旧／中间原生进程短时采样约62MiB物理占用／195MiB峰值，不证明31GiB长时问题根治。完整外部process Inspector／大结果原件查看、模型主动多问题与native子线程、系统语音许可／声学、IME／读屏／系统拖放／连续缩放和长时内存仍待单独完成；自动化与伙伴本轮不收口。证据在 `/tmp/alva-ready-20261115`；真实账户原始回执位于其日志所指的独立临时目录，调试token不写入本文。
+
+
 ## 2026-11-12 图片粘贴与文件拖入
 
 本批复用既有ComposerFile原件/catalog/草稿、首发归属和typed文件投递，不建立第二套上传/执行服务。CaptureComposerImage在20MiB内先经现有媒体8192边/16MP预算探测，再完整PNG解码验证；像素丢弃、保存收到的PNG原字节/SHA，无压缩、派生或自动模型调用。解码不冒充OS可强制中断，处理说明已从不准确的“no decoder”改为未产出文本派生/OCR/理解。
