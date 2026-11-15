@@ -1,5 +1,5 @@
 // INPUT: Explicit connection storage, shared connection policy and native provider constructors.
-// OUTPUT: Shared committed snapshots, request-bound create/recovery, CRUD, exact route resolution with its declared context window and joined shutdown.
+// OUTPUT: Shared committed snapshots, request-bound create/recovery, CRUD, exact route resolution (with remaining keys and declared context window), last-test cache and joined shutdown.
 // POS: [L7 product service] Owns connection configuration, explicit catalog probes and joined lifecycle without account discovery.
 package product
 
@@ -20,10 +20,16 @@ type ConnectionsService struct {
 	mu         sync.RWMutex
 	current    []hub.ModelConnection
 	modelPrefs hub.ModelPreferencesSnapshot
+	tests      map[string]connectionTestRecord
 	closed     bool
 	stopped    chan struct{}
 	cancel     context.CancelFunc
 	done       chan struct{}
+}
+
+type connectionTestRecord struct {
+	test     hub.ConnectionTest
+	revision uint64
 }
 
 type connectionStorageError struct {
@@ -76,6 +82,18 @@ func NewConnectionsService(ctx context.Context, store hub.ConnectionsStore) (*Co
 	}
 	s := &ConnectionsService{store: store, access: make(chan struct{}, 1), stopped: make(chan struct{})}
 	s.modelPrefs = prefs.Clone()
+	s.tests = map[string]connectionTestRecord{}
+	if tests, ok := store.(hub.ConnectionTestStore); ok && !storage.Missing(tests) {
+		for _, c := range value {
+			test, revision, found, loadErr := tests.LoadConnectionTest(ctx, c.ID)
+			if loadErr != nil {
+				return nil, connectionError("read connection test", loadErr)
+			}
+			if found {
+				s.tests[c.ID] = connectionTestRecord{test, revision}
+			}
+		}
+	}
 	s.access <- struct{}{}
 	if err = s.publish(value); err != nil {
 		return nil, err
@@ -299,6 +317,9 @@ func (s *ConnectionsService) Delete(ctx context.Context, id string, expected uin
 	if err = s.store.DeleteConnection(ctx, id, expected); err != nil {
 		return connectionError("delete", err)
 	}
+	s.mu.Lock()
+	delete(s.tests, id)
+	s.mu.Unlock()
 	values := s.Snapshot()
 	out := values[:0]
 	for _, c := range values {
@@ -325,9 +346,26 @@ func (s *ConnectionsService) Targets() []hub.Target {
 // ResolveTarget consumes the exact committed connection revision. Active attempts
 // keep their immutable copy; later edits, disable or deletion affect the next attempt.
 func (s *ConnectionsService) ResolveTarget(ctx context.Context, target hub.Target) (provider.Kind, provider.Config, bool, error) {
+	resolved, err := s.ResolveTargetKeys(ctx, target)
+	return resolved.Kind, resolved.Config, resolved.ImageCapable, err
+}
+
+// ResolvedTarget is one committed route recipe. Config carries the first API
+// key; FallbackKeys are the remaining saved keys in use order, for a caller that
+// chooses a key-relay policy (the provider constructor itself has none).
+type ResolvedTarget struct {
+	Kind         provider.Kind
+	Config       provider.Config
+	ImageCapable bool
+	FallbackKeys []string
+}
+
+// ResolveTargetKeys is ResolveTarget plus the remaining saved keys. Callers that
+// need a single key (gateway, developer routes) keep using ResolveTarget.
+func (s *ConnectionsService) ResolveTargetKeys(ctx context.Context, target hub.Target) (ResolvedTarget, error) {
 	ctx, err := s.acquire(ctx)
 	if err != nil {
-		return "", provider.Config{}, false, err
+		return ResolvedTarget{}, err
 	}
 	defer s.release()
 	for _, c := range s.Snapshot() {
@@ -336,25 +374,43 @@ func (s *ConnectionsService) ResolveTarget(ctx context.Context, target hub.Targe
 				continue
 			}
 			if !c.Enabled || !m.Enabled {
-				return "", provider.Config{}, false, errors.New("model connection or model is disabled")
+				return ResolvedTarget{}, errors.New("model connection or model is disabled")
 			}
 			if target.ProviderID != c.Protocol {
-				return "", provider.Config{}, false, errors.New("model connection protocol changed; select a current route")
+				return ResolvedTarget{}, errors.New("model connection protocol changed; select a current route")
 			}
 			secret, err := s.store.ConnectionSecrets(ctx, c.ID, c.Revision)
 			if err != nil {
-				return "", provider.Config{}, false, connectionError("resolve", err)
+				return ResolvedTarget{}, connectionError("resolve", err)
 			}
 			// Revalidate private storage values using the shared pure edit policy.
 			// The actual consumer constructs the provider once from this recipe.
 			if _, secret, err = c.Apply(connectionEdit(c), secret); err != nil {
-				return "", provider.Config{}, false, errors.New("saved model connection configuration is invalid")
+				return ResolvedTarget{}, errors.New("saved model connection configuration is invalid")
 			}
 			config := provider.Config{Endpoint: c.ModelEndpoint(m.ID), Model: m.ID, APIKey: secret.APIKey, Headers: secret.Headers}
-			return provider.Kind(c.Protocol), config, m.ImageCapable, nil
+			resolved := ResolvedTarget{Kind: provider.Kind(c.Protocol), Config: config, ImageCapable: m.ImageCapable}
+			if keys := secret.Keys(); len(keys) > 1 {
+				resolved.FallbackKeys = keys[1:]
+			}
+			return resolved, nil
 		}
 	}
-	return "", provider.Config{}, false, errors.New("saved model connection route changed or was deleted; select a current route")
+	return ResolvedTarget{}, errors.New("saved model connection route changed or was deleted; select a current route")
+}
+
+// LastTest returns the last persisted catalog test of a saved connection and the
+// revision it ran against. ok is false when none exists; a consumer shows it as
+// current only while revision equals the connection's present revision.
+func (s *ConnectionsService) LastTest(id string) (test hub.ConnectionTest, revision uint64, ok bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	record, ok := s.tests[id]
+	if !ok {
+		return hub.ConnectionTest{}, 0, false
+	}
+	record.test.Keys = append([]hub.ConnectionKeyTest(nil), record.test.Keys...)
+	return record.test, record.revision, true
 }
 
 // ResolveRoute revalidates a saved connection route against the newest

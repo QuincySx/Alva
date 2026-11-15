@@ -1,5 +1,5 @@
-// INPUT: Explicit connection edits, exact model identities and standard value validation.
-// OUTPUT: Redacted connection values (with catalog/operator model context-window declarations), optimistic CRUD, optional request-bound creation receipts, revision-bound routes and the default same-origin catalog derivation.
+// INPUT: Explicit connection edits (single key or ordered key list), exact model identities and standard value validation.
+// OUTPUT: Redacted connection values (key hints, catalog/operator model context-window declarations), optimistic CRUD, optional request-bound creation receipts, last-test records, revision-bound routes and the default same-origin catalog derivation.
 // POS: [L7 Hub product] Shared connection policy without provider, credential discovery or execution dependencies.
 package hub
 
@@ -20,15 +20,18 @@ var ErrConnectionCreationConflict = errors.New("connection creation changed or i
 
 // ModelConnection is safe for lists and editors: credential/header values are never returned.
 type ModelConnection struct {
-	ID          string            `json:"id"`
-	Revision    uint64            `json:"revision"`
-	Name        string            `json:"name"`
-	Protocol    string            `json:"protocol"`
-	Endpoint    string            `json:"endpoint"`
-	CatalogURL  string            `json:"catalog_url,omitempty"`
-	Auth        string            `json:"auth"`
-	Enabled     bool              `json:"enabled"`
-	HasAPIKey   bool              `json:"has_api_key"`
+	ID         string `json:"id"`
+	Revision   uint64 `json:"revision"`
+	Name       string `json:"name"`
+	Protocol   string `json:"protocol"`
+	Endpoint   string `json:"endpoint"`
+	CatalogURL string `json:"catalog_url,omitempty"`
+	Auth       string `json:"auth"`
+	Enabled    bool   `json:"enabled"`
+	HasAPIKey  bool   `json:"has_api_key"`
+	// KeyHints is the redacted tail of each saved key in use order: the last 4
+	// characters, or "" when the key is shorter than 12. Never more of a key.
+	KeyHints    []string          `json:"key_hints,omitempty"`
 	HeaderNames []string          `json:"header_names,omitempty"`
 	Models      []ConnectionModel `json:"models"`
 	CreatedAt   int64             `json:"created_at"`
@@ -77,18 +80,72 @@ type ConnectionUpdate struct {
 	Auth             string            `json:"auth"`
 	Enabled          bool              `json:"enabled"`
 	Models           []ConnectionModel `json:"models"`
-	// Empty APIKey preserves the saved value. ClearAPIKey explicitly removes it.
-	APIKey         string            `json:"-"`
-	ClearAPIKey    bool              `json:"clear_api_key"`
-	Headers        map[string]string `json:"-"`
-	ReplaceHeaders bool              `json:"replace_headers"`
+	// Empty APIKey preserves the saved keys; a value replaces the first key.
+	// ClearAPIKey explicitly removes every key.
+	APIKey      string `json:"-"`
+	ClearAPIKey bool   `json:"clear_api_key"`
+	// ReplaceKeys states the complete new ordered key list in Keys (at most
+	// MaxConnectionKeys). It cannot be combined with APIKey or ClearAPIKey.
+	ReplaceKeys    bool                `json:"replace_keys"`
+	Keys           []ConnectionKeyEdit `json:"-"`
+	Headers        map[string]string   `json:"-"`
+	ReplaceHeaders bool                `json:"replace_headers"`
 }
 
 // ConnectionSecrets is an explicit assembly-only capability; never a list/editor DTO.
 // The selected provider owns protection at rest; this contract promises no encryption.
 type ConnectionSecrets struct {
+	// APIKey mirrors APIKeys[0] ("" when there is no key); APIKeys is the full
+	// ordered list. A value carrying only APIKey is read as a single key.
 	APIKey  string            `json:"-"`
+	APIKeys []string          `json:"-"`
 	Headers map[string]string `json:"-"`
+}
+
+// MaxConnectionKeys bounds the ordered key list of one connection.
+const MaxConnectionKeys = 8
+
+// ConnectionKeyEdit is one entry of a complete replacement key list. Keep>=0
+// reuses the saved key at that index (the original never leaves storage);
+// Keep<0 enters Value as a new key.
+type ConnectionKeyEdit struct {
+	Keep  int
+	Value string
+}
+
+func (ConnectionKeyEdit) String() string   { return "[private model key edit]" }
+func (ConnectionKeyEdit) GoString() string { return "[private model key edit]" }
+
+// Keys returns the ordered keys, reading a legacy single APIKey as one key.
+func (s ConnectionSecrets) Keys() []string {
+	if len(s.APIKeys) > 0 {
+		return append([]string(nil), s.APIKeys...)
+	}
+	if s.APIKey != "" {
+		return []string{s.APIKey}
+	}
+	return nil
+}
+
+// KeyHint is the redacted display tail of one key: its last 4 characters, or
+// "" for a key shorter than 12 characters.
+func KeyHint(key string) string {
+	runes := []rune(key)
+	if len(runes) < 12 {
+		return ""
+	}
+	return string(runes[len(runes)-4:])
+}
+
+func keyHints(keys []string) []string {
+	if len(keys) == 0 {
+		return nil
+	}
+	hints := make([]string, len(keys))
+	for i, key := range keys {
+		hints[i] = KeyHint(key)
+	}
+	return hints
 }
 
 func (ConnectionSecrets) String() string   { return "[private model credentials]" }
@@ -102,6 +159,36 @@ type ConnectionsStore interface {
 	SaveConnection(context.Context, ConnectionUpdate) (ModelConnection, error)
 	DeleteConnection(context.Context, string, uint64) error
 	ConnectionSecrets(context.Context, string, uint64) (ConnectionSecrets, error)
+}
+
+// ConnectionKeyTest is one key's catalog-access result. Hint is the redacted
+// key tail ("" when short or when the connection sends no key); Problem is a
+// sanitized classification, never a response body, URL or key.
+type ConnectionKeyTest struct {
+	Hint      string `json:"hint"`
+	OK        bool   `json:"ok"`
+	Problem   string `json:"problem,omitempty"`
+	LatencyMS int64  `json:"latency_ms"`
+}
+
+// ConnectionTest identifies the actual validation scope (generation and Agent
+// compatibility remain untested). Keys holds one result per tested key in use
+// order; At is the Unix time of the test.
+type ConnectionTest struct {
+	Scope      string              `json:"scope"`
+	ModelCount int                 `json:"model_count"`
+	At         int64               `json:"at"`
+	Keys       []ConnectionKeyTest `json:"keys,omitempty"`
+}
+
+// ConnectionTestStore is an optional capability keeping the last catalog test of
+// a saved connection, bound to the revision it was run against. Deleting the
+// connection deletes its record. Save fails with ErrConnectionConflict when the
+// connection is not at exactly that revision.
+type ConnectionTestStore interface {
+	SaveConnectionTest(ctx context.Context, id string, revision uint64, test ConnectionTest) error
+	// LoadConnectionTest reports ok=false when no record exists.
+	LoadConnectionTest(ctx context.Context, id string) (test ConnectionTest, revision uint64, ok bool, err error)
 }
 
 // ConnectionCreate freezes one explicit creation identity. Its secrets retain
@@ -160,6 +247,7 @@ type ConnectionCreationStore interface {
 func (c ModelConnection) Clone() ModelConnection {
 	c.Models = append([]ConnectionModel(nil), c.Models...)
 	c.HeaderNames = append([]string(nil), c.HeaderNames...)
+	c.KeyHints = append([]string(nil), c.KeyHints...)
 	return c
 }
 
@@ -260,11 +348,56 @@ func (c ModelConnection) Apply(u ConnectionUpdate, secret ConnectionSecrets) (Mo
 	if u.ClearAPIKey && u.APIKey != "" {
 		return ModelConnection{}, ConnectionSecrets{}, errors.New("cannot replace and clear an API key together")
 	}
+	if u.ReplaceKeys && (u.APIKey != "" || u.ClearAPIKey) {
+		return ModelConnection{}, ConnectionSecrets{}, errors.New("cannot combine a full key list with a single key edit")
+	}
 	hadKey := c.HasAPIKey
-	if u.ClearAPIKey {
-		secret.APIKey = ""
-	} else if u.APIKey != "" {
-		secret.APIKey = u.APIKey
+	keys := secret.Keys()
+	clearing := u.ClearAPIKey
+	switch {
+	case u.ReplaceKeys:
+		if len(u.Keys) > MaxConnectionKeys {
+			return ModelConnection{}, ConnectionSecrets{}, fmt.Errorf("at most %d API keys", MaxConnectionKeys)
+		}
+		next := make([]string, 0, len(u.Keys))
+		for _, edit := range u.Keys {
+			if edit.Keep >= 0 {
+				if edit.Keep >= len(keys) {
+					return ModelConnection{}, ConnectionSecrets{}, errors.New("kept API key does not exist")
+				}
+				next = append(next, keys[edit.Keep])
+			} else {
+				if edit.Value == "" {
+					return ModelConnection{}, ConnectionSecrets{}, errors.New("new API key is empty")
+				}
+				next = append(next, edit.Value)
+			}
+		}
+		keys = next
+		clearing = len(keys) == 0
+	case u.ClearAPIKey:
+		keys = nil
+	case u.APIKey != "":
+		if len(keys) == 0 {
+			keys = []string{u.APIKey}
+		} else {
+			keys[0] = u.APIKey
+		}
+	}
+	if u.Auth == "none" {
+		keys = nil
+	}
+	if len(keys) > MaxConnectionKeys {
+		return ModelConnection{}, ConnectionSecrets{}, fmt.Errorf("at most %d API keys", MaxConnectionKeys)
+	}
+	for _, key := range keys {
+		if key == "" || len(key) > 8192 || strings.ContainsAny(key, "\x00\r\n") {
+			return ModelConnection{}, ConnectionSecrets{}, errors.New("invalid API key")
+		}
+	}
+	secret.APIKeys, secret.APIKey = keys, ""
+	if len(keys) > 0 {
+		secret.APIKey = keys[0]
 	}
 	if u.ReplaceHeaders {
 		secret.Headers = cloneConnectionHeaders(u.Headers)
@@ -316,12 +449,13 @@ func (c ModelConnection) Apply(u ConnectionUpdate, secret ConnectionSecrets) (Mo
 	// sends no credential instead of being refused for the chosen mode. A key
 	// the connection already had but storage no longer returns is not "left
 	// without": that stays an error rather than silently dropping credentials.
-	if c.Auth == "api_key" && secret.APIKey == "" && (!hadKey || u.ClearAPIKey) {
+	if c.Auth == "api_key" && secret.APIKey == "" && (!hadKey || clearing) {
 		c.Auth = "none"
 	}
 	c.Enabled = u.Enabled
 	c.Models = append([]ConnectionModel(nil), u.Models...)
-	c.HasAPIKey = secret.APIKey != ""
+	c.HasAPIKey = len(keys) > 0
+	c.KeyHints = keyHints(keys)
 	c.HeaderNames = names
 	if err := c.Validate(); err != nil {
 		return ModelConnection{}, ConnectionSecrets{}, err

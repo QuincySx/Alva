@@ -1,5 +1,5 @@
 // INPUT: An explicit bootstrap recipe, committed connection service and exact saved target.
-// OUTPUT: An immutable per-attempt provider recipe, including declared image capability.
+// OUTPUT: An immutable per-attempt provider recipe, including declared image capability and the remaining saved keys for relay.
 // POS: [L7 composition] Resolves current connection credentials without changing a process default or discovering accounts.
 package bootstrap
 
@@ -18,13 +18,14 @@ func resolveConnectionConfig(ctx context.Context, base Config, service *product.
 	if service == nil || service.Connections == nil {
 		return Config{}, errors.New("model connection service is unavailable")
 	}
-	kind, config, images, err := service.Connections.ResolveTarget(ctx, target)
+	resolved, err := service.Connections.ResolveTargetKeys(ctx, target)
 	if err != nil {
 		return Config{}, err
 	}
 	base.Demo = false
-	base.ProviderKind = kind
-	base.Provider = config
-	base.ImageCapable = images
+	base.ProviderKind = resolved.Kind
+	base.Provider = resolved.Config
+	base.ImageCapable = resolved.ImageCapable
+	base.FallbackKeys = resolved.FallbackKeys
 	return base, nil
 }

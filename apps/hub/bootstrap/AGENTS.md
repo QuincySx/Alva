@@ -26,7 +26,8 @@ ProductStorage另显式组合应用级PreferencesStore与ConnectionsStore；Open
 独立插件验收：`portable_aep_test.go` 实际装配JS作者示例/Go编译WASIp1模块，检查无执行、明确批准、下一Turn状态回调、shutdown证据及快照收尾。
 | 文件 | 职责 |
 |---|---|
-| connections.go / connections_test.go | 每attempt按已提交连接revision解析实际provider/模型/账户/计费与视觉声明；真实HTTP、重开续轮与过期路由零调用回归 |
+| connections.go / connections_test.go | 每attempt按已提交连接revision解析实际provider/模型/账户/计费与视觉声明；真实HTTP、重开续轮与过期路由零调用回归；剩余备用Key经Config.FallbackKeys带入 |
+| key_relay.go / key_relay_test.go | 多Key接力：仅当错误是ProviderError且为RateLimited/Credential/HTTP 402且尚未向调用方交付任何输出时换下一Key重做同一请求；每次调用从第1个Key开始、不sleep/不记忆、取消立即返回、全部失败返回最后错误；500/400等原样返回。真实loopback HTTP按Key计数回归 |
 | context.go / context_test.go | 每次Alva装配的压缩配方：窗口取已保存路由的声明值（未声明为0，harness按默认128K只作触发预算），Force=请求的CompactContext或产品一次性手动意图，Report经adapter的ReportContext转成engine报告；runner构造成功（请求被接纳）后才Clear意图。真实factory+本地HTTP回归：意图→摘要请求带首轮→主请求以摘要替换首轮→报告/用量/意图清除且不重复压缩 |
 | permissions.go / permissions_test.go | frozen Ask/Auto/Full真实approval handler；Auto按效果判断(有资源声明的Write，路径已由Guard限在工作区，不看工具名)，Exec/网络仍问；Full不放宽Guard/独立host批准；工具自己声明的Billable效果(如Worker创建)在任何档位都问，真实HTTP文件执行和危险效果回归 |
 | live_session_test.go | createLive助手（在线审批/提问测试显式关闭默认开启的持久等待）与新会话默认开启持久等待回归 |

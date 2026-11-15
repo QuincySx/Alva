@@ -99,6 +99,8 @@ const MaxComposerExtractedBytes int64 = 2 << 20
 
 const MaxComposerFileBytes int64 = 256 << 20
 
+const MaxConnectionKeys = 8
+
 const MaxPinnedSessions = 32
 
 const MaxTurnText = 64 << 10
@@ -108,6 +110,10 @@ const Running engine.Outcome = "running"
 const TaskQueued engine.Outcome = "queued"
 
 const TurnOriginContinue = "continue"
+
+func (ConnectionKeyEdit) GoString() string
+
+func (ConnectionKeyEdit) String() string
 
 func (ConnectionSecrets) GoString() string
 
@@ -261,6 +267,8 @@ func (s *CompanionSkillScope) Validate() error
 
 func (s ComposerDraftScope) Validate() error
 
+func (s ConnectionSecrets) Keys() []string
+
 func (s ConversationTabSet) Validate() error
 
 func (s GoalScope) Validate() error
@@ -336,6 +344,8 @@ func DefaultCatalogURL(endpoint string) string
 func DefaultPreferences() Preferences
 
 func EncodeHandoff(h *Handoff) (string, error)
+
+func KeyHint(key string) string
 
 func LoopbackHost(host string) bool
 
@@ -1013,6 +1023,18 @@ type ConnectionCreationStore interface {
 	ConnectionCreation(context.Context, string) (ConnectionCreationReceipt, error)
 }
 
+type ConnectionKeyEdit struct {
+	Keep  int
+	Value string
+}
+
+type ConnectionKeyTest struct {
+	Hint      string `json:"hint"`
+	OK        bool   `json:"ok"`
+	Problem   string `json:"problem,omitempty"`
+	LatencyMS int64  `json:"latency_ms"`
+}
+
 type ConnectionModel struct {
 	ID      string `json:"id"`
 	Name    string `json:"name"`
@@ -1026,7 +1048,21 @@ type ConnectionModel struct {
 
 type ConnectionSecrets struct {
 	APIKey  string            `json:"-"`
+	APIKeys []string          `json:"-"`
 	Headers map[string]string `json:"-"`
+}
+
+type ConnectionTest struct {
+	Scope      string              `json:"scope"`
+	ModelCount int                 `json:"model_count"`
+	At         int64               `json:"at"`
+	Keys       []ConnectionKeyTest `json:"keys,omitempty"`
+}
+
+type ConnectionTestStore interface {
+	SaveConnectionTest(ctx context.Context, id string, revision uint64, test ConnectionTest) error
+
+	LoadConnectionTest(ctx context.Context, id string) (test ConnectionTest, revision uint64, ok bool, err error)
 }
 
 type ConnectionUpdate struct {
@@ -1040,10 +1076,13 @@ type ConnectionUpdate struct {
 	Enabled          bool              `json:"enabled"`
 	Models           []ConnectionModel `json:"models"`
 
-	APIKey         string            `json:"-"`
-	ClearAPIKey    bool              `json:"clear_api_key"`
-	Headers        map[string]string `json:"-"`
-	ReplaceHeaders bool              `json:"replace_headers"`
+	APIKey      string `json:"-"`
+	ClearAPIKey bool   `json:"clear_api_key"`
+
+	ReplaceKeys    bool                `json:"replace_keys"`
+	Keys           []ConnectionKeyEdit `json:"-"`
+	Headers        map[string]string   `json:"-"`
+	ReplaceHeaders bool                `json:"replace_headers"`
 }
 
 type ConnectionsStore interface {
@@ -1327,15 +1366,17 @@ type MediaDecoder struct {
 }
 
 type ModelConnection struct {
-	ID          string            `json:"id"`
-	Revision    uint64            `json:"revision"`
-	Name        string            `json:"name"`
-	Protocol    string            `json:"protocol"`
-	Endpoint    string            `json:"endpoint"`
-	CatalogURL  string            `json:"catalog_url,omitempty"`
-	Auth        string            `json:"auth"`
-	Enabled     bool              `json:"enabled"`
-	HasAPIKey   bool              `json:"has_api_key"`
+	ID         string `json:"id"`
+	Revision   uint64 `json:"revision"`
+	Name       string `json:"name"`
+	Protocol   string `json:"protocol"`
+	Endpoint   string `json:"endpoint"`
+	CatalogURL string `json:"catalog_url,omitempty"`
+	Auth       string `json:"auth"`
+	Enabled    bool   `json:"enabled"`
+	HasAPIKey  bool   `json:"has_api_key"`
+
+	KeyHints    []string          `json:"key_hints,omitempty"`
 	HeaderNames []string          `json:"header_names,omitempty"`
 	Models      []ConnectionModel `json:"models"`
 	CreatedAt   int64             `json:"created_at"`

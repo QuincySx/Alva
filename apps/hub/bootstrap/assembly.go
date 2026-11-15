@@ -80,6 +80,11 @@ type Config struct {
 	// DeveloperRoutes are explicit extra model routes for developer tests/evals.
 	// They never change conversation routes or confer external CLI account access.
 	DeveloperRoutes       []developer.Route
+	// FallbackKeys are the remaining saved keys of a connection route, in use
+	// order after Provider.APIKey. They are set only by connection resolution;
+	// each model call starts at Provider.APIKey and relays on rate-limit,
+	// credential or payment rejection before any output (key_relay.go).
+	FallbackKeys []string
 	External              []ExternalEngine
 	GitExecutable         string
 	GitHostAccessApproved bool
@@ -384,7 +389,7 @@ func Open(ctx context.Context, config Config) (application *Application, result 
 		}
 		builder := harness.NewDemoBuilder(agentLog)
 		if !runConfig.Demo {
-			model, buildErr := provider.Build(runConfig.ProviderKind, runConfig.Provider)
+			model, buildErr := buildKeyRelay(runConfig.ProviderKind, runConfig.Provider, runConfig.FallbackKeys)
 			err = buildErr
 			if err != nil {
 				return nil, err

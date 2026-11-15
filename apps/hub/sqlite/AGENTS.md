@@ -13,7 +13,8 @@ Waiting保留Turn身份、Worker Task及Automation的RunningTurnID；运行资�
 ## 业务域清单
 | 文件 | 职责 |
 |---|---|
-| connections.go / connections_test.go | 连接/credential分表CRUD与CAS；v7 RequestID创建ledger同事务保存脱敏初次回执，恢复可见已编辑/已删除事实，不存秘密或其hash；严格单列PK/全局唯一约束在恢复前检查 |
+| connections.go / connections_test.go | 连接/credential分表CRUD与CAS；v7 RequestID创建ledger同事务保存脱敏初次回执，恢复可见已编辑/已删除事实，不存秘密或其hash；严格单列PK/全局唯一约束在恢复前检查；凭据行存有序api_keys（旧行只有api_key则读作一个Key，写回统一新形状）；hub_connection_tests保存最近一次目录测试（含revision，同事务随连接删除；开库时幂等CREATE IF NOT EXISTS，不升user_version） |
+| connections_keys_test.go | 有序多Key往返/重排、旧单Key行前向读取与改写、测试记录保存/读取/revision绑定/删除级联回归 |
 | goals.go / goals_test.go | 目标稳定事实、RequestID幂等/冲突、范围绑定keyset分页及v3→v4原子升级，不隐式创建会话 |
 | model_preferences.go / model_preferences_test.go | 独立模型参数/收藏CAS、失败原子回滚及重开；真实Attempt冻结和Waiting续轮沿用旧参数，不支持的目标零准入 |
 | session_model_options_test.go | 会话覆盖CAS/重开/清除、普通Settings导入保留、运行中只影响下一新Turn及Waiting冻结 |

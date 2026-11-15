@@ -298,6 +298,14 @@ func Open(ctx context.Context, dir string) (*Store, error) {
 			return nil, err
 		}
 	}
+	// The last catalog-test record is derived, non-critical data added without a
+	// version bump: older binaries ignore the table, and every existing schema
+	// step and failure/downgrade path stays byte-for-byte the same.
+	if err = connectionTestsSchema(ctx, initialization); err != nil {
+		initialization.Rollback()
+		s.Close()
+		return nil, err
+	}
 	if err = validateAppSettingsSchema(ctx, initialization); err != nil {
 		initialization.Rollback()
 		s.Close()

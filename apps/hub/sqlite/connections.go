@@ -1,5 +1,5 @@
 // INPUT: Shared connection edits, selected private SQLite and existing transaction helpers.
-// OUTPUT: Atomic request-bound creations, redacted recovery, optimistic CRUD and explicitly scoped credential resolution.
+// OUTPUT: Atomic request-bound creations, redacted recovery, optimistic CRUD, ordered private keys, per-connection last catalog-test records and explicitly scoped credential resolution.
 // POS: [L7 SQLite adapter] Separates public connection metadata from private credential rows; never discovers accounts.
 package sqlite
 
@@ -17,9 +17,57 @@ import (
 
 // Credentials are separate from ordinary metadata and exports. The containing
 // product database is private (0600); SQLite does not encrypt these bytes.
+//
+// APIKeys is the ordered key list. A row holding only the older single api_key
+// reads as one key; every write uses the ordered shape.
 type connectionCredentialRow struct {
-	APIKey  string            `json:"api_key"`
+	APIKey  string            `json:"api_key,omitempty"`
+	APIKeys []string          `json:"api_keys,omitempty"`
 	Headers map[string]string `json:"headers"`
+}
+
+// connectionTestsSchema idempotently adds the last catalog-test record table.
+func connectionTestsSchema(ctx context.Context, tx *sql.Tx) error {
+	_, err := tx.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS hub_connection_tests(connection TEXT PRIMARY KEY,revision INTEGER NOT NULL,data BLOB NOT NULL)`)
+	return err
+}
+
+func (s *Store) SaveConnectionTest(ctx context.Context, id string, revision uint64, test hub.ConnectionTest) (err error) {
+	defer func() { err = normalizeStoreError(err) }()
+	return s.transaction(ctx, func(tx *sql.Tx) error {
+		c, err := connection(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if revision == 0 || c.Revision != revision {
+			return hub.ErrConnectionConflict
+		}
+		data, err := body(test)
+		if err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `INSERT INTO hub_connection_tests(connection,revision,data) VALUES(?,?,?) ON CONFLICT(connection) DO UPDATE SET revision=excluded.revision,data=excluded.data`, id, revision, data)
+		return err
+	})
+}
+
+func (s *Store) LoadConnectionTest(ctx context.Context, id string) (test hub.ConnectionTest, revision uint64, ok bool, err error) {
+	defer func() { err = normalizeStoreError(err) }()
+	err = s.transaction(ctx, func(tx *sql.Tx) error {
+		test, err = read[hub.ConnectionTest](ctx, tx, `SELECT data FROM hub_connection_tests WHERE connection=?`, id)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		ok = true
+		return tx.QueryRowContext(ctx, `SELECT revision FROM hub_connection_tests WHERE connection=?`, id).Scan(&revision)
+	})
+	if err != nil {
+		return hub.ConnectionTest{}, 0, false, err
+	}
+	return test, revision, ok, nil
 }
 
 // The durable replay index contains only the original redacted receipt and a
@@ -122,10 +170,17 @@ func connectionCredentials(ctx context.Context, q querier, c hub.ModelConnection
 	if err != nil {
 		return hub.ConnectionSecrets{}, err
 	}
-	secret := hub.ConnectionSecrets{APIKey: r.APIKey, Headers: r.Headers}
+	keys := r.APIKeys
+	if len(keys) == 0 && r.APIKey != "" {
+		keys = []string{r.APIKey}
+	}
+	secret := hub.ConnectionSecrets{APIKeys: keys, Headers: r.Headers}
+	if len(keys) > 0 {
+		secret.APIKey = keys[0]
+	}
 	check := hub.ConnectionUpdate{ID: c.ID, ExpectedRevision: c.Revision, Name: c.Name, Protocol: c.Protocol, Endpoint: c.Endpoint, Auth: c.Auth, Enabled: c.Enabled, Models: c.Models}
 	validated, checkedSecret, err := c.Apply(check, secret)
-	if err != nil || checkedSecret.APIKey != secret.APIKey || !maps.Equal(checkedSecret.Headers, secret.Headers) || validated.HasAPIKey != c.HasAPIKey || !slices.Equal(validated.HeaderNames, c.HeaderNames) {
+	if err != nil || !slices.Equal(checkedSecret.APIKeys, secret.APIKeys) || !maps.Equal(checkedSecret.Headers, secret.Headers) || validated.HasAPIKey != c.HasAPIKey || !slices.Equal(validated.HeaderNames, c.HeaderNames) {
 		return hub.ConnectionSecrets{}, errors.New("product model credentials are corrupt")
 	}
 	return secret, nil
@@ -157,8 +212,17 @@ func connections(ctx context.Context, tx *sql.Tx) ([]hub.ModelConnection, error)
 		if err != nil {
 			return nil, err
 		}
-		if _, err = connectionCredentials(ctx, tx, c); err != nil {
+		secret, err := connectionCredentials(ctx, tx, c)
+		if err != nil {
 			return nil, err
+		}
+		// Rows saved before key hints existed carry none; hints are derived from
+		// the private keys so the redacted view is always complete.
+		if c.HasAPIKey {
+			c.KeyHints = nil
+			for _, key := range secret.Keys() {
+				c.KeyHints = append(c.KeyHints, hub.KeyHint(key))
+			}
 		}
 		result = append(result, c)
 	}
@@ -206,7 +270,7 @@ func (s *Store) saveConnection(ctx context.Context, u hub.ConnectionUpdate, requ
 					if err != nil {
 						return err
 					}
-					if stored.APIKey != private.APIKey || !maps.Equal(stored.Headers, private.Headers) {
+					if !slices.Equal(stored.APIKeys, private.APIKeys) || !maps.Equal(stored.Headers, private.Headers) {
 						return hub.ErrConnectionCreationConflict
 					}
 					value = receipt.Created.Clone()
@@ -254,7 +318,7 @@ func (s *Store) saveConnection(ctx context.Context, u hub.ConnectionUpdate, requ
 		if err != nil {
 			return err
 		}
-		private, err := json.Marshal(connectionCredentialRow{secret.APIKey, secret.Headers})
+		private, err := json.Marshal(connectionCredentialRow{APIKeys: secret.APIKeys, Headers: secret.Headers})
 		if err != nil {
 			return err
 		}
@@ -304,6 +368,9 @@ func (s *Store) DeleteConnection(ctx context.Context, id string, expected uint64
 		if expected == 0 || c.Revision != expected {
 			return hub.ErrConnectionConflict
 		}
+		if _, err = tx.ExecContext(ctx, `DELETE FROM hub_connection_tests WHERE connection=?`, id); err != nil {
+			return err
+		}
 		if _, err = tx.ExecContext(ctx, `DELETE FROM hub_connection_credentials WHERE connection=?`, id); err != nil {
 			return err
 		}
@@ -332,3 +399,4 @@ func (s *Store) ConnectionSecrets(ctx context.Context, id string, revision uint6
 
 var _ hub.ConnectionsStore = (*Store)(nil)
 var _ hub.ConnectionCreationStore = (*Store)(nil)
+var _ hub.ConnectionTestStore = (*Store)(nil)

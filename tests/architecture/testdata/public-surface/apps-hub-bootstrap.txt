@@ -6,6 +6,12 @@ func (a *mcpAuthorizer) Unauthorized(ctx context.Context, status int, _ []string
 
 func (b claimedWaitBackend) Claim(ctx context.Context) (func(), error)
 
+func (m *keyRelayModel) ModelID() string
+
+func (m *keyRelayModel) ProviderID() string
+
+func (m *keyRelayModel) Stream(ctx context.Context, request abi.ModelRequest, emit func(wire.StreamChunk) error) error
+
 func (m *mcpConnector) Authorize(ctx context.Context, server hub.MCPServer, open func(string) error) (product.MCPCredential, error)
 
 func (m *mcpConnector) CredentialStatus(ctx context.Context, server hub.MCPServer) product.MCPCredential
@@ -165,6 +171,17 @@ import (
 import (
 	"context"
 	"errors"
+	"net/http"
+
+	"github.com/QuincySx/Alva/integration/llm/provider"
+	agentabi "github.com/QuincySx/Alva/sdk/agent/abi"
+	"github.com/QuincySx/Alva/sdk/kernel/abi"
+	"github.com/QuincySx/Alva/sdk/llm/wire"
+)
+
+import (
+	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"sync"
@@ -308,7 +325,9 @@ type Config struct {
 
 	ImageCapable bool
 
-	DeveloperRoutes       []developer.Route
+	DeveloperRoutes []developer.Route
+
+	FallbackKeys          []string
 	External              []ExternalEngine
 	GitExecutable         string
 	GitHostAccessApproved bool

@@ -1,5 +1,5 @@
 // INPUT: Explicit current connection drafts, exact saved-secret revisions and operator-triggered read-only catalog requests.
-// OUTPUT: Bounded model candidates (with explicitly stated catalog context windows) and truthful catalog-access tests with sanitized errors and joined cancellation.
+// OUTPUT: Bounded model candidates (with explicitly stated catalog context windows) and truthful per-key catalog-access tests with sanitized errors, latency, optional persistence and joined cancellation.
 // POS: [L7 product service] Reuses the connection owner; no generation, discovery, redirects, retries or ambient proxy.
 package product
 
@@ -19,6 +19,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/platform/storage"
 )
 
 var ErrConnectionCatalogUnavailable = errors.New("model catalog unavailable; enter an explicit same-origin catalog URL or add model IDs manually")
@@ -28,20 +29,112 @@ type ConnectionCatalog struct {
 	Models []hub.ConnectionModel `json:"models"`
 }
 
-// ConnectionTest identifies the actual validation scope; generation and Agent compatibility remain untested.
-type ConnectionTest struct {
-	Scope      string `json:"scope"`
-	ModelCount int    `json:"model_count"`
-}
+// ConnectionTest and ConnectionKeyTest are the shared hub records: the actual
+// validation scope (generation and Agent compatibility remain untested) with one
+// result per tested key.
+type (
+	ConnectionTest    = hub.ConnectionTest
+	ConnectionKeyTest = hub.ConnectionKeyTest
+)
 
-// TestConnection verifies access to the explicitly configured model catalog with a GET.
-// It deliberately never submits a generation request, even when no catalog is available.
+// TestConnection verifies access to the explicitly configured model catalog with
+// a GET per key, in use order, each with its own latency. It deliberately never
+// submits a generation request, even when no catalog is available.
+//
+// Per-key failures are results, not call failures: the returned ConnectionTest
+// always lists every key that was tried. The error is nil when at least one key
+// worked; when every key failed the result is still returned together with the
+// last key's error. Setup failures and cancellation return a zero result.
+//
+// When the draft is the unchanged saved connection (same protocol, endpoint,
+// catalog and auth, no credential or header edits) the result is also persisted
+// against the saved revision; see LastTest.
 func (s *ConnectionsService) TestConnection(ctx context.Context, draft hub.ConnectionUpdate) (ConnectionTest, error) {
-	result, err := s.FetchModels(ctx, draft)
+	ctx, err := s.acquire(ctx)
 	if err != nil {
 		return ConnectionTest{}, err
 	}
-	return ConnectionTest{Scope: "model_catalog_access", ModelCount: len(result.Models)}, nil
+	defer s.release()
+	c, secret, err := s.catalogDraft(ctx, draft)
+	if err != nil {
+		return ConnectionTest{}, err
+	}
+	if c.CatalogURL == "" {
+		return ConnectionTest{}, ErrConnectionCatalogUnavailable
+	}
+	keys := secret.Keys()
+	if len(keys) == 0 {
+		keys = []string{""} // an unauthenticated connection is probed once without a credential
+	}
+	transport := &http.Transport{Proxy: nil, DialContext: (&net.Dialer{Timeout: 10 * time.Second}).DialContext, TLSHandshakeTimeout: 10 * time.Second, ResponseHeaderTimeout: 10 * time.Second, DisableKeepAlives: true, MaxResponseHeaderBytes: 32 << 10}
+	defer transport.CloseIdleConnections()
+	client := &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	result := ConnectionTest{Scope: "model_catalog_access", At: time.Now().Unix()}
+	var lastErr error
+	succeeded := false
+	for _, key := range keys {
+		single := secret
+		single.APIKey, single.APIKeys = key, nil
+		probe, cancel := context.WithTimeout(ctx, 15*time.Second)
+		started := time.Now()
+		catalog, probeErr := fetchConnectionCatalog(probe, client, c, single)
+		cancel()
+		if ctx.Err() != nil {
+			return ConnectionTest{}, ctx.Err()
+		}
+		entry := hub.ConnectionKeyTest{Hint: hub.KeyHint(key), OK: probeErr == nil, LatencyMS: time.Since(started).Milliseconds()}
+		if probeErr != nil {
+			lastErr = probeErr
+			entry.Problem = probeProblem(probeErr)
+		} else if !succeeded {
+			succeeded, result.ModelCount = true, len(catalog.Models)
+		}
+		result.Keys = append(result.Keys, entry)
+	}
+	if saved, ok := s.Connection(draft.ID); ok && unchangedTestDraft(draft, saved) {
+		if store, ok := s.store.(hub.ConnectionTestStore); ok && !storage.Missing(store) {
+			if err := store.SaveConnectionTest(ctx, saved.ID, saved.Revision, result); err != nil {
+				return result, connectionError("save connection test", err)
+			}
+			s.mu.Lock()
+			s.tests[saved.ID] = connectionTestRecord{result, saved.Revision}
+			s.mu.Unlock()
+		}
+	}
+	if !succeeded {
+		return result, lastErr
+	}
+	return result, nil
+}
+
+// probeProblem is the sanitized classification of one key's catalog failure:
+// the catalog errors never carry response bodies, URLs or keys.
+func probeProblem(err error) string {
+	text := err.Error()
+	if len(text) > 160 {
+		text = text[:160]
+	}
+	return text
+}
+
+// unchangedTestDraft reports whether a draft tests exactly the saved connection:
+// the same revision, source and credentials, so the result describes it.
+func unchangedTestDraft(draft hub.ConnectionUpdate, saved hub.ModelConnection) bool {
+	if draft.ID == "" || draft.ExpectedRevision != saved.Revision || draft.Protocol != saved.Protocol || draft.Endpoint != saved.Endpoint ||
+		draft.CatalogURL != saved.CatalogURL || draft.Auth != saved.Auth || draft.APIKey != "" || draft.ClearAPIKey || draft.ReplaceHeaders {
+		return false
+	}
+	if draft.ReplaceKeys {
+		if len(draft.Keys) != len(saved.KeyHints) {
+			return false
+		}
+		for i, edit := range draft.Keys {
+			if edit.Keep != i {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 func (s *ConnectionsService) FetchModels(ctx context.Context, draft hub.ConnectionUpdate) (ConnectionCatalog, error) {
@@ -79,7 +172,7 @@ func (s *ConnectionsService) catalogDraft(ctx context.Context, u hub.ConnectionU
 		}
 		// An edited source cannot silently borrow credentials from the saved source.
 		changedSource := current.Protocol != u.Protocol || current.Endpoint != u.Endpoint || current.Auth != u.Auth
-		if changedSource && ((current.HasAPIKey && u.APIKey == "" && !u.ClearAPIKey && u.Auth != "none") || len(current.HeaderNames) > 0 && !u.ReplaceHeaders) {
+		if changedSource && ((current.HasAPIKey && u.APIKey == "" && !u.ClearAPIKey && !u.ReplaceKeys && u.Auth != "none") || len(current.HeaderNames) > 0 && !u.ReplaceHeaders) {
 			return hub.ModelConnection{}, secret, errors.New("connection source changed; explicitly enter a key and replace saved headers before testing this source")
 		}
 		if !changedSource {
