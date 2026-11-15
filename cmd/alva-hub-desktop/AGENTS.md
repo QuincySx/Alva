@@ -34,4 +34,4 @@ Pi默认--pi-transport rpc经原生双向协议与产品审批处理；显式exe
 | local_engines_desktop_test.go | 桌面入口打开Config.LocalEngines：已保存的「使用本机账号」Codex选择冷注册为唯一codex route且不起CLI；同时给--codex-command时旗标优先、行状态为由启动参数配置 |
 | Startup regressions | `main_test.go` | 实际open pipe无EOF取消/不关闭借用stdin、拒绝超限key且零模型/窗口/Store、启动context结束后真正Send仍可执行；Codex app-server默认/显式exec冷装配与独立native policy映射，不启动用户CLI |
 
---default-engine codex（或其他已显式配置的外部引擎）仅选择新任务／新Tab初始route，不替代--live的内建Alva provider配置；已存会话和草稿保持原选择。安装profile可以明确默认Codex；发行构建没有本地演示目标。
+--default-engine codex（或其他已显式配置的外部引擎）仅选择新任务／新Tab初始route，不替代--live的内建Alva provider配置；已存会话和草稿保持原选择。优先级：启动参数 > 设置里的应用默认模型 > 第一个可用模型（连接按保存顺序，其后外部/本机引擎）；--default-engine alva把默认/自动规则限定在Alva路由。安装profile可以明确默认Codex；发行构建没有本地演示目标。

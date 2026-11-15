@@ -1,5 +1,5 @@
 // INPUT: Explicit approved-Git navigation, durable conversation-tab services and the existing active page.
-// OUTPUT: Two-level repository/worktree navigation, CAS tab actions and isolated home-draft staging.
+// OUTPUT: Two-level repository/worktree navigation, CAS tab actions and isolated home-draft staging (only an explicit model choice is staged).
 // POS: [L7 Hub UI] Tabs own view metadata only; switching or archiving never stops an execution owner.
 //go:build desktop
 
@@ -105,7 +105,7 @@ func (p *NativePage) stashWorkspaceHomeTransient() {
 		workspace: p.workspace,
 		pending:   append([]workspaceComposerPendingFile(nil), p.composerFilePending[""]...),
 		files:     append([]workspaceSelectedFile(nil), p.workspaceFiles[""]...),
-		text:      p.model.Draft, target: p.workspaceComposerTarget(), plan: p.workspacePlanEnabled(), policy: p.workspacePermissionPolicy(), policyScope: p.homePermissionScope,
+		text:      p.model.Draft, target: workspaceHomeTarget(p.composer.target), plan: p.workspacePlanEnabled(), policy: p.workspacePermissionPolicy(), policyScope: p.homePermissionScope,
 		preparations: append([]product.ComposerPreparation(nil), p.composerSelections[""]...),
 		references:   append([]product.DraftReferenceSelection(nil), p.workspaceReferences[""]...),
 		captured:     append([]product.ComposerFileSelection(nil), p.composerFiles[""]...),
@@ -132,7 +132,8 @@ func (p *NativePage) restoreWorkspaceHomeTransient() {
 		p.workspace = saved.workspace
 	}
 	p.model.Draft, p.drafts[""] = saved.text, saved.text
-	p.composer.target = saved.target
+	// Only an explicit choice is kept; an unchosen home follows the new-task route.
+	p.composer.target = workspaceHomeTarget(saved.target)
 	if p.planModes == nil {
 		p.planModes = make(map[string]bool)
 	}

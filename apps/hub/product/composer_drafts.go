@@ -199,7 +199,7 @@ func (s *HubService) CreateComposerSession(ctx context.Context, captured hub.Com
 	if err != nil {
 		return hub.Session{}, hub.ComposerDraft{}, err
 	}
-	return s.ComposerDrafts.CreateSession(ctx, captured, title, canonical, s.DefaultTarget)
+	return s.ComposerDrafts.CreateSession(ctx, captured, title, canonical, s.newSessionTarget())
 }
 
 func (s *ComposerDraftsService) publish(value hub.ComposerDraft) error {

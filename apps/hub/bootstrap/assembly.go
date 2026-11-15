@@ -1,5 +1,5 @@
 // INPUT: Explicit product directory, chat/developer routes, approved external executable/CLI configuration snapshots and opt-in saved local CLI choices
-// OUTPUT: Shared Application assembly, explicit cold initial engine selection, the background message-index backfill owner and owned developer/chat shutdown for desktop/server
+// OUTPUT: Shared Application assembly, explicit cold initial engine selection (launch flag over the app default model), the background message-index backfill owner and owned developer/chat shutdown for desktop/server
 // POS: [L7 Hub product] One Hub product recipe above engine adapters; no UI dependency or startup execution
 package bootstrap
 
@@ -80,6 +80,9 @@ type Config struct {
 	Demo bool
 	// DefaultEngine explicitly chooses the initial route from configured engines.
 	// Empty/alva keeps the built-in route; it never starts a CLI or retargets saved sessions.
+	// A launch flag wins over the application default model (Preferences.DefaultModel):
+	// a named external engine is the new-task route, and a named engine (alva too)
+	// limits the default/automatic rules to itself. See product.HubService.NewTaskRoute.
 	DefaultEngine string
 	ProviderKind  provider.Kind
 	Provider      provider.Config
@@ -848,6 +851,10 @@ func Open(ctx context.Context, config Config) (application *Application, result 
 			return nil, err
 		}
 	}
+	// The launch flag wins over the application default model: a named external
+	// engine becomes the launch route, and any named engine (alva too) limits
+	// the default/automatic new-task rules to itself (product.NewTaskRoute).
+	service.LaunchEngine = config.DefaultEngine
 	if config.DefaultEngine != "" && config.DefaultEngine != "alva" {
 		for _, target := range service.Targets {
 			if target.EngineID == config.DefaultEngine {

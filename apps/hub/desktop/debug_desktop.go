@@ -135,7 +135,7 @@ func (p *NativePage) Diagnostic(owner context.Context, enqueue func(func()), cap
 			if err := json.Unmarshal(raw, &args); err != nil {
 				return err
 			}
-			rows, _ := workspaceModelRows(p.Service.AvailableTargets(), nil, p.workspaceComposerTarget(), p.Service.DefaultTarget)
+			rows, _ := workspaceModelRows(p.Service.AvailableTargets(), nil, p.workspaceComposerTarget(), p.Service.NewTaskRoute().Target)
 			for i := range rows {
 				for j, target := range rows[i].routes {
 					if diagnosticRouteKey(target) != args.RouteKey {

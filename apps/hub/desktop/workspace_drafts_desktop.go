@@ -1,5 +1,5 @@
 // INPUT: Shared durable draft owner, UI edit events and logical session/home navigation.
-// OUTPUT: Debounced CAS saves, cross-window restore, version-bound submission and close flush guards.
+// OUTPUT: Debounced CAS saves, cross-window restore (a saved placeholder route is not a choice), version-bound submission and close flush guards.
 // POS: [L7 Hub UI] Keeps manual input until its captured revision is actually admitted; Build never performs storage I/O.
 //go:build desktop
 
@@ -257,7 +257,7 @@ func (p *NativePage) applyWorkspaceLocalDraft(scope hub.ComposerDraftScope, valu
 		p.model.Draft = value.Text
 		if scope.Kind == "home" && value.Options != nil {
 			options := hub.CloneComposerDraft(value).Options
-			p.composer.target = options.Target
+			p.composer.target = workspaceHomeTarget(options.Target)
 			if p.planModes == nil {
 				p.planModes = make(map[string]bool)
 			}

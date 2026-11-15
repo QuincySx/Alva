@@ -288,6 +288,10 @@ func (r DeveloperRepository) Validate() error
 
 func (r GoalCreate) Validate() error
 
+func (r ModelRoute) IsZero() bool
+
+func (r ModelRoute) Target() Target
+
 func (s *CompanionSkillScope) Clone() *CompanionSkillScope
 
 func (s *CompanionSkillScope) Validate() error
@@ -406,6 +410,8 @@ func PreferenceChoices() PreferenceOptions
 func ResolveSettings(session Settings, app AppSettings, approvals []WorkspaceApproval) Settings
 
 func RouteKey(target Target) string
+
+func RouteOf(target Target) ModelRoute
 
 func TitleHasControl(title string) bool
 
@@ -1548,6 +1554,14 @@ type ModelPreferencesStore interface {
 	SaveModelPreference(context.Context, ModelPreference) (ModelPreferencesSnapshot, error)
 }
 
+type ModelRoute struct {
+	EngineID      string `json:"engine_id"`
+	ModelID       string `json:"model_id"`
+	ProviderID    string `json:"provider_id"`
+	AccountSource string `json:"account_source"`
+	BillingRoute  string `json:"billing_route"`
+}
+
 type NativeCommand struct {
 	Command            string            `json:"command"`
 	Args               []string          `json:"args,omitempty"`
@@ -1619,6 +1633,8 @@ type PreferenceUpdate struct {
 	ReducedMotion    *bool   `json:"reduced_motion,omitempty"`
 	SidebarWidth     *int    `json:"sidebar_width,omitempty"`
 	SidebarCollapsed *bool   `json:"sidebar_collapsed,omitempty"`
+
+	DefaultModel *ModelRoute `json:"default_model,omitempty"`
 }
 
 type Preferences struct {
@@ -1630,6 +1646,8 @@ type Preferences struct {
 	ReducedMotion    bool   `json:"reduced_motion"`
 	SidebarWidth     int    `json:"sidebar_width"`
 	SidebarCollapsed bool   `json:"sidebar_collapsed"`
+
+	DefaultModel ModelRoute `json:"default_model,omitzero"`
 }
 
 type PreferencesStore interface {

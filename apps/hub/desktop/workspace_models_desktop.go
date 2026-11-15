@@ -1,6 +1,6 @@
-// INPUT: Committed Hub targets, redacted connection metadata and MyGo virtual lists.
-// OUTPUT: Whole-row ModelRow states, independent favorites/options and exact-route keyboard selection.
-// POS: [L7 Hub UI] Shared row geometry follows Foundation; browsing and row actions never send.
+// INPUT: Committed Hub targets, redacted connection metadata, the new-task route and MyGo virtual lists.
+// OUTPUT: The shared model picker (composer and Settings default-model hosts): whole-row ModelRow states, optional automatic row, favorites/options and exact-route keyboard selection.
+// POS: [L7 Hub UI] Shared row geometry follows Foundation; browsing and row actions never send, only each host's choose acts.
 //go:build desktop
 
 package hubdesktop
@@ -18,7 +18,11 @@ type workspaceModelRow struct {
 	routes                                                     []hub.Target
 	chosen                                                     int
 	favorite                                                   bool
+	automatic                                                  bool // the Settings "自动" choice, no route of its own
 }
+
+// workspaceAutomaticModel names the automatic default-model choice.
+const workspaceAutomaticModel = "自动（第一个可用模型）"
 
 type workspaceModelSource struct{ key, name, icon string }
 
@@ -157,6 +161,9 @@ func (s *workspaceModelPickerState) filter() {
 	s.visible = s.visible[:0]
 	query := strings.Fields(strings.ToLower(s.query))
 	for i, row := range s.rows {
+		if row.automatic && s.provider != "" {
+			continue // the automatic choice belongs to no connection
+		}
 		if s.provider == "favorites" && !row.favorite || s.provider != "" && s.provider != "favorites" && row.connection != s.provider {
 			continue
 		}
@@ -173,8 +180,34 @@ func (s *workspaceModelPickerState) filter() {
 	s.list.ScrollTo(0, ui.Start)
 }
 
-func (p *NativePage) moveWorkspaceModel(delta int, absolute bool) {
-	s := &p.composer.modelPicker
+// workspaceModelPickerHost is one owner of the shared model picker popover:
+// the composer (the next route, with favorite/options row actions) or the
+// Settings default-model selector (the app default, with an automatic first
+// row). Rows, search, the provider rail and keyboard navigation are shared;
+// only what a choice does differs.
+type workspaceModelPickerHost struct {
+	key, label string
+	state      *workspaceModelPickerState
+	open       *bool
+	focus      *ui.Handle
+	current    hub.Target
+	// automatic, when non-empty, adds the "自动（第一个可用模型）" row with this
+	// description; autoCurrent marks it as the current choice.
+	automatic   string
+	autoCurrent bool
+	actions     bool // favorite and options row actions (composer only)
+	below       bool // open under the anchor instead of above it
+	blocked     bool
+	choose      func(index int)
+}
+
+func (p *NativePage) workspaceComposerModelPicker(current hub.Target) workspaceModelPickerHost {
+	return workspaceModelPickerHost{key: "models", label: "Composer menu", state: &p.composer.modelPicker, open: &p.composer.targetOpen,
+		focus: &p.composer.targetFocus, current: current, actions: true, blocked: p.workspacePickerBlocked(), choose: p.chooseWorkspaceModel}
+}
+
+func (p *NativePage) moveWorkspaceModel(h workspaceModelPickerHost, delta int, absolute bool) {
+	s := h.state
 	if len(s.visible) == 0 {
 		return
 	}
@@ -184,12 +217,12 @@ func (p *NativePage) moveWorkspaceModel(delta int, absolute bool) {
 		s.active = min(max(s.active+delta, 0), len(s.visible)-1)
 	}
 	s.list.ScrollIntoView(s.active)
-	p.composer.targetFocus.RequestFocus()
+	h.focus.RequestFocus()
 }
 
 func (p *NativePage) chooseWorkspaceModel(index int) {
 	s := &p.composer.modelPicker
-	if !p.composer.targetOpen || p.workspacePickerBlocked() || index < 0 || index >= len(s.rows) {
+	if !p.composer.targetOpen || p.workspacePickerBlocked() || index < 0 || index >= len(s.rows) || s.rows[index].automatic {
 		return
 	}
 	row := s.rows[index]
@@ -228,8 +261,12 @@ func (p *NativePage) chooseWorkspaceModel(index int) {
 }
 
 func (p *NativePage) buildWorkspaceTargetMenu(c *ui.Context, anchor ui.Element, current hub.Target) {
-	s := &p.composer.modelPicker
-	if !p.composer.targetOpen {
+	p.buildWorkspaceModelPicker(c, anchor, p.workspaceComposerModelPicker(current))
+}
+
+func (p *NativePage) buildWorkspaceModelPicker(c *ui.Context, anchor ui.Element, h workspaceModelPickerHost) {
+	s := h.state
+	if !*h.open {
 		s.open = false
 		return
 	}
@@ -240,14 +277,14 @@ func (p *NativePage) buildWorkspaceTargetMenu(c *ui.Context, anchor ui.Element, 
 		if p.Service.Connections != nil {
 			connections = p.Service.Connections.Snapshot()
 		}
-		s.rows, s.sources = workspaceModelRows(p.Service.AvailableTargets(), connections, current, p.Service.DefaultTarget)
+		s.rows, s.sources = workspaceModelRows(p.Service.AvailableTargets(), connections, h.current, p.Service.NewTaskRoute().Target)
 		if p.Service.Connections != nil {
 			s.sources = append(s.sources[:1], append([]workspaceModelSource{{key: "favorites", name: "收藏", icon: "star"}}, s.sources[1:]...)...)
 			for i := range s.rows {
 				row := &s.rows[i]
 				pref := p.Service.Connections.ModelPreference(row.routes[0])
 				row.favorite = pref.Favorite
-				if row.key != workspaceModelIdentity(current) && pref.PreferredEngine != "" {
+				if row.key != workspaceModelIdentity(h.current) && pref.PreferredEngine != "" {
 					for j, route := range row.routes {
 						if route.EngineID == pref.PreferredEngine {
 							row.chosen = j
@@ -257,9 +294,14 @@ func (p *NativePage) buildWorkspaceTargetMenu(c *ui.Context, anchor ui.Element, 
 				}
 			}
 		}
+		if h.automatic != "" {
+			automatic := workspaceModelRow{key: "automatic", automatic: true, name: workspaceAutomaticModel, source: h.automatic, chosen: -1,
+				search: strings.ToLower(workspaceAutomaticModel + "\nautomatic auto\n" + h.automatic)}
+			s.rows = append([]workspaceModelRow{automatic}, s.rows...)
+		}
 		s.filter()
 		for i, index := range s.visible {
-			if s.rows[index].key == workspaceModelIdentity(current) {
+			if h.autoCurrent && s.rows[index].automatic || !h.autoCurrent && !s.rows[index].automatic && s.rows[index].key == workspaceModelIdentity(h.current) {
 				s.active = i
 				break
 			}
@@ -272,9 +314,17 @@ func (p *NativePage) buildWorkspaceTargetMenu(c *ui.Context, anchor ui.Element, 
 	_, height := c.Size()
 	bounds := anchor.Bounds()
 	available := max(0, max(bounds.Y, height-bounds.Y-bounds.H)-10)
-	ui.PopoverBase(c.Key("models"), anchor, &p.composer.targetOpen, func(panel ui.Element) {
-		panel.Label("Composer menu").Bind(&s.optionsPanel).AttachTo(anchor, ui.AnchorTopRight, ui.AnchorBottomRight).
-			Width(640).MaxWidthPercent(95).Margin(0, 0, 6, 0).Height(min(560, available)).MinHeight(0).Padding(16).Gap(16).
+	if h.below {
+		available = max(0, height-bounds.Y-bounds.H-16)
+	}
+	ui.PopoverBase(c.Key(h.key), anchor, h.open, func(panel ui.Element) {
+		panel.Label(h.label).Bind(&s.optionsPanel)
+		if h.below {
+			panel.AttachTo(anchor, ui.AnchorBottomRight, ui.AnchorTopRight).Margin(6, 0, 0, 0)
+		} else {
+			panel.AttachTo(anchor, ui.AnchorTopRight, ui.AnchorBottomRight).Margin(0, 0, 6, 0)
+		}
+		panel.Width(640).MaxWidthPercent(95).Height(min(560, available)).MinHeight(0).Padding(16).Gap(16).
 			Radius(16).Background(c.Theme().Surface).
 			Shadow(0, 6, 20, 0, ui.RGBA(0, 0, 0, 0.10))
 		panel.DrawOver(func(p *ui.Painter, r ui.Rect) { p.Stroke(r, c.Theme().Border, 16, 1) })
@@ -291,11 +341,11 @@ func (p *NativePage) buildWorkspaceTargetMenu(c *ui.Context, anchor ui.Element, 
 					}
 					switch k.Key {
 					case ui.KeyDown:
-						p.moveWorkspaceModel(0, false)
+						p.moveWorkspaceModel(h, 0, false)
 						return true
 					case ui.KeyEnter:
 						if len(s.visible) > 0 {
-							p.chooseWorkspaceModel(s.visible[s.active])
+							h.choose(s.visible[s.active])
 						}
 						return true
 					}
@@ -307,7 +357,12 @@ func (p *NativePage) buildWorkspaceTargetMenu(c *ui.Context, anchor ui.Element, 
 					p.Stroke(r, c.Theme().Accent, 8, 2)
 				}
 			})
-			workspaceIconAction(c, "close-models", "Close model picker", "x").OnClick(func() { p.composer.closePopovers() })
+			workspaceIconAction(c, "close-models", "Close model picker", "x").OnClick(func() {
+				*h.open = false
+				if h.state == &p.composer.modelPicker {
+					p.composer.closePopovers()
+				}
+			})
 		})
 		ui.Row(c.Key("body")).FillWidth().Grow(1).MinHeight(0).Gap(12).Children(func() {
 			ui.List(c.Key("providers"), &s.providers, len(s.sources)).Label("Model connections").Width(40).MinHeight(0).FillHeight().Gap(12).Rows(func(row ui.ListRow) {
@@ -336,16 +391,21 @@ func (p *NativePage) buildWorkspaceTargetMenu(c *ui.Context, anchor ui.Element, 
 				s.list.Key = func(i int) any { return s.rows[s.visible[i]].key }
 				list := ui.List(c.Key("model-list"), &s.list, len(s.visible)).Label("Configured agents and models").
 					FillWidth().Grow(1).MinHeight(0).Gap(4)
-				list.OnShortcut(0, ui.KeyHome, func() { p.moveWorkspaceModel(0, true) }).
-					OnShortcut(0, ui.KeyEnd, func() { p.moveWorkspaceModel(len(s.visible)-1, true) }).
-					OnShortcut(0, ui.KeyUp, func() { p.moveWorkspaceModel(-1, false) }).
-					OnShortcut(0, ui.KeyDown, func() { p.moveWorkspaceModel(1, false) })
-				list.Rows(func(item ui.ListRow) { p.buildWorkspaceModelRow(item.Context, item.Index, current) })
+				list.OnShortcut(0, ui.KeyHome, func() { p.moveWorkspaceModel(h, 0, true) }).
+					OnShortcut(0, ui.KeyEnd, func() { p.moveWorkspaceModel(h, len(s.visible)-1, true) }).
+					OnShortcut(0, ui.KeyUp, func() { p.moveWorkspaceModel(h, -1, false) }).
+					OnShortcut(0, ui.KeyDown, func() { p.moveWorkspaceModel(h, 1, false) })
+				list.Rows(func(item ui.ListRow) { p.buildWorkspaceModelRow(item.Context, h, item.Index) })
 			})
 		})
 		if s.problem != "" {
 			ui.Text(c, s.problem).Role(ui.RoleStatus).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(c.Theme().Danger).FillWidth()
-			workspaceControlButton(c, "reload-model-preferences", "重新加载", "secondary", s.saving).Label("Reload model preferences").OnClick(func() { p.reloadWorkspaceModelPreferences(false) })
+			if h.actions {
+				workspaceControlButton(c, "reload-model-preferences", "重新加载", "secondary", s.saving).Label("Reload model preferences").OnClick(func() { p.reloadWorkspaceModelPreferences(false) })
+			}
+		}
+		if !h.actions {
+			return // the Settings host already is the connections page
 		}
 		ui.ButtonBase(c.Key("configure")).Label("Configure models").FillWidth().Height(workspaceControlHeight).Shrink(0).Padding(0, 12).Gap(8).AlignItems(ui.Center).Radius(8).
 			Justify(ui.Start).OnClick(func() { p.composer.closePopovers(); p.openConnections() }).Children(func() {
@@ -355,15 +415,18 @@ func (p *NativePage) buildWorkspaceTargetMenu(c *ui.Context, anchor ui.Element, 
 	})
 }
 
-func (p *NativePage) buildWorkspaceModelRow(c *ui.Context, visible int, current hub.Target) {
-	s := &p.composer.modelPicker
+func (p *NativePage) buildWorkspaceModelRow(c *ui.Context, h workspaceModelPickerHost, visible int) {
+	s := h.state
 	index := s.visible[visible]
 	row := &s.rows[index]
 	selected := false
 	label := "Choose Agent · " + row.model
-	if row.chosen >= 0 {
+	switch {
+	case row.automatic:
+		selected, label = h.autoCurrent, "Use the first available model"
+	case row.chosen >= 0:
 		target := row.routes[row.chosen]
-		selected = hub.RouteKey(target) == hub.RouteKey(current)
+		selected = !h.autoCurrent && hub.RouteKey(target) == hub.RouteKey(h.current)
 		label = "Use " + target.EngineID + " · " + target.ModelID
 	}
 	// MyGo dispatches a click to the nearest interactive child. The row owns
@@ -371,9 +434,9 @@ func (p *NativePage) buildWorkspaceModelRow(c *ui.Context, visible int, current 
 	button := ui.ButtonBase(c.Key(row.key)).Role(ui.RoleListItem).Label(label).Selected(selected).
 		FillWidth().MinWidth(0).Padding(8, 12).Gap(8).Radius(8).
 		AlignItems(ui.Center).Justify(ui.Start).TextColor(c.Theme().Text).FocusRing(false).
-		Disabled(p.workspacePickerBlocked()).OnClick(func() { p.chooseWorkspaceModel(index) })
+		Disabled(h.blocked).OnClick(func() { h.choose(index) })
 	if visible == s.active {
-		button.Bind(&p.composer.targetFocus)
+		button.Bind(h.focus)
 	}
 	if selected {
 		button.Background(workspacePalette(c).subtle)
@@ -385,15 +448,25 @@ func (p *NativePage) buildWorkspaceModelRow(c *ui.Context, visible int, current 
 			painter.Stroke(bounds, c.Theme().Accent, 8, 2)
 		}
 	})
-	button.OnShortcut(0, ui.KeyHome, func() { p.moveWorkspaceModel(0, true) }).
-		OnShortcut(0, ui.KeyEnd, func() { p.moveWorkspaceModel(len(s.visible)-1, true) }).
-		OnShortcut(0, ui.KeyUp, func() { p.moveWorkspaceModel(visible-1, true) }).
-		OnShortcut(0, ui.KeyDown, func() { p.moveWorkspaceModel(visible+1, true) })
+	button.OnShortcut(0, ui.KeyHome, func() { p.moveWorkspaceModel(h, 0, true) }).
+		OnShortcut(0, ui.KeyEnd, func() { p.moveWorkspaceModel(h, len(s.visible)-1, true) }).
+		OnShortcut(0, ui.KeyUp, func() { p.moveWorkspaceModel(h, visible-1, true) }).
+		OnShortcut(0, ui.KeyDown, func() { p.moveWorkspaceModel(h, visible+1, true) })
 	button.Children(func() {
 		ui.Column(c.Key("copy")).Grow(1).MinWidth(0).Gap(4).Children(func() {
 			ui.Text(c, row.name).FontSize(workspaceFontBody).FontWeight(600).LineHeight(1.5).TextColor(c.Theme().Text).SingleLine().MinWidth(0)
-			ui.Text(c, row.source+" · "+row.capabilities).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(c.Theme().TextMuted).SingleLine().MinWidth(0)
+			detail := row.source + " · " + row.capabilities
+			if row.automatic {
+				detail = row.source
+			}
+			ui.Text(c, detail).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(c.Theme().TextMuted).SingleLine().MinWidth(0)
 		})
+		if row.automatic || !h.actions {
+			if selected {
+				ui.Icon(c, workspaceIcon("check")).Size(workspaceIconSize, workspaceIconSize).Shrink(0).TextColor(c.Theme().Accent)
+			}
+			return
+		}
 		favorite := workspaceModelRowAction(c.Key("favorite"), "star", "Favorite model: "+row.model, "收藏模型").
 			Checked(row.favorite).Disabled(s.saving || p.Service.Connections == nil).
 			OnClick(func() { p.toggleWorkspaceModelFavorite(row.routes[0]) })

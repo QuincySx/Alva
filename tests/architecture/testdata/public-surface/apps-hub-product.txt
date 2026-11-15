@@ -97,6 +97,16 @@ const (
 )
 
 const (
+	NewTaskRouteLaunch NewTaskRouteSource = "launch"
+
+	NewTaskRouteDefault NewTaskRouteSource = "default"
+
+	NewTaskRouteAutomatic NewTaskRouteSource = "automatic"
+
+	NewTaskRouteNone NewTaskRouteSource = "none"
+)
+
+const (
 	SectionMCP      = "mcp"
 	SectionAEP      = "aep"
 	SectionTools    = "tools"
@@ -473,6 +483,8 @@ func (s *HubService) EnqueueComposerWorkerFileDraft(ctx context.Context, lead, t
 
 func (s *HubService) EnqueueWorkerDraft(ctx context.Context, lead, team, worker, prompt string, claims []hub.ResourceClaim, references []DraftReferenceSelection) (hub.WorkerTask, error)
 
+func (s *HubService) FirstAvailableTarget(engine string) (hub.Target, bool)
+
 func (s *HubService) InitializeSkills(ctx context.Context, id string) error
 
 func (s *HubService) InspectCompatibility(ctx context.Context, id, file string) (receipt compatibility.Receipt, err error)
@@ -508,6 +520,8 @@ func (s *HubService) MediaSelection(ctx context.Context, id, branchID, uri strin
 func (s *HubService) MediaSelections(ctx context.Context, id, branchID string, after, highWater uint64) (storage.ArtifactIndexPage, error)
 
 func (s *HubService) MediaSources(ctx context.Context, id, branchID string, after, highWater uint64) (storage.ArtifactIndexPage, error)
+
+func (s *HubService) NewTaskRoute() NewTaskRoute
 
 func (s *HubService) ObserveInspectorAt(ctx context.Context, id, branchID string, path []ChildHop, after uint64, sink func(InspectorPage) error) error
 
@@ -618,6 +632,8 @@ func (s *HubService) SessionSettings(ctx context.Context, sessionID string) (hub
 func (s *HubService) SetAutomationEnabled(ctx context.Context, owner, id string, revision uint64, enabled, approved bool) (hub.Automation, error)
 
 func (s *HubService) SetCompatibilityFile(ctx context.Context, id, file string) error
+
+func (s *HubService) SetDefaultModel(ctx context.Context, base hub.Preferences, target hub.Target) (hub.Preferences, error)
 
 func (s *HubService) SetFallback(ctx context.Context, id string, targets []hub.Target) error
 
@@ -2063,6 +2079,7 @@ type HubService struct {
 	Runtime             *hub.Runtime
 	Repository          storage.Repository
 	DefaultTarget       hub.Target
+	LaunchEngine        string
 	Targets             []hub.Target
 	DataDirectory       string
 	Demo                bool
@@ -2235,6 +2252,15 @@ type MCPToolSummary struct {
 	Name        string `json:"name"`
 	Description string `json:"description,omitempty"`
 }
+
+type NewTaskRoute struct {
+	Target hub.Target
+	Source NewTaskRouteSource
+
+	Unavailable bool
+}
+
+type NewTaskRouteSource string
 
 type PreferencesService struct {
 }

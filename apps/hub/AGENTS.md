@@ -15,7 +15,7 @@ Settings.PlanMode是产品下一Turn纯值；独立SetPlanMode只改该值并保
 ## 约束
 Runtime仅消费六方法ExecutionStore；设置/浏览由实际产品consumer要求，SQLite实现及事务不拆分。
 隐含上限（runtime.go）：每个Turn最多8次Attempt（含fallback）；整个Hub最多64个同时准入的运行，超出报预算耗尽；每个Attempt最多64个待处理的审批/问答，重复或超出即失败。Turn的prompt上限：HTTP入口32KiB（server）、存储64KiB（sqlite）。
-应用外观走独立PreferencesStore，聊天字号与阅读间距（行高/段落/轮次映射）沿同一纯值政策和CAS保存，控制几何独立；选项/默认/合并校验集中preferences.go；不混入按会话的SettingsStore或执行依赖。界面拥有草稿，共享PreferencesService只发布成功提交的revision，存储端在原子事务内复用同一政策。
+应用外观走独立PreferencesStore，聊天字号与阅读间距（行高/段落/轮次映射）沿同一纯值政策和CAS保存，控制几何独立；应用默认模型（Preferences.DefaultModel，可比较的ModelRoute，零值=自动）也在这里：它只决定没有自带路由的新任务起点，不是执行依赖，Runtime从不读取；选项/默认/合并校验集中preferences.go；不混入按会话的SettingsStore或执行依赖。界面拥有草稿，共享PreferencesService只发布成功提交的revision，存储端在原子事务内复用同一政策。
 产品 ID 永远不等于 native ID。UI 只观察已提交产品历史，不拥有执行取消。可恢复 Error 不释放 active；唯一 Completed 收尾。SQLite产品store在子包，与native session.sqlite隔离，不读旧Rust DB。
 引擎回调在产品层串行提交；首次校验/持久化错误锁存，adapter忽略错误或后补成功也必须失败且不fallback。Execute返回后关闭回调准入，迟到回调不能修改facts。
 同键（Kind/ID/SessionID）纯文本增量在eventMu下合并，每条原始增量仍立即校验；不超过16KiB、约250ms提交一行，非增量事件先flush再提交，顺序不变。独立100ms时钟保证模型停顿时已收文字最晚一个窗口可见；Execute返回后先join时钟再flush剩余缓冲，最后关闭准入。
@@ -42,7 +42,7 @@ NativeOwnerResolver是产品存储的显式只读路由契约；ErrNotFound统�
 | runtime_options_test.go | 冻结参数传给真实adapter、配置能力不支持时零Execute |
 | permissions.go | 产品Ask/Auto/Full值与校验；Settings仅保存下一Turn意图，真实宿主执行政策不进入SDK |
 | model.go | 产品事实、分开的ExecutionStore/SessionStore/SettingsStore与产品Store组合接口与版本化交接索引；HistoryEntry.TurnSequence读取时填充、不写入事件；等待继续/放弃与Alva审批已决定(approval_settled，每attempt最多256条，带工具展示)的时间线kind/ApprovalSettled值及可选ApprovalSettledStore端口供消息流投影；RouteKey对连接路由归一化（旧值 connection:<id>@<n> 照常命中），RouteResolver/RouteFacts与可选RouteRecorder/FallbackNotifier/TurnRecoverer端口；分支身份=（会话，引擎），同引擎换模型复用分支与原生会话 |
-| preferences.go / preferences_test.go | 应用级外观与左栏折叠/有界宽度DTO、三组选项与唯一纯值政策、稀疏revision CAS端口；消费者修改选项不改变共享校验，布局不覆盖独立外观 |
+| preferences.go / preferences_test.go | 应用级外观与左栏折叠/有界宽度DTO、三组选项与唯一纯值政策、稀疏revision CAS端口；消费者修改选项不改变共享校验，布局不覆盖独立外观；DefaultModel为应用默认模型（ModelRoute/RouteOf：Target去掉逐轮授权与能力字段，按RouteKey匹配；零值=自动，指向占位或已退役demo路由拒存；PreferenceUpdate传零值指针即清除） |
 | wait.go | 可选WaitStore、分支最近Turn观察、显式同Turn继续与输入冻结政策，不增加SDK状态 |
 | search.go | 全局消息搜索契约：可选MessageSearchStore（有界页SearchMessages、可续传BackfillMessageIndex、≤256个会话的ArchivedSessions）、keyset游标（Before=产品历史序号，0=最新）/命中（会话标题、目录、归档标记、序号锚点、角色、片段与高亮区间、时间）/进度DTO；纯函数ParseMessageQuery（≤256字节、≤8个词、去控制/格式字符）、MatchMessage（每个词都要出现，忽略大小写）与MessageSnippet（首个命中附近约120字的单行片段、两端省略号）；只搜已提交的用户与回复正文，不含工具输出与私下推理 |
 | runtime.go / runtime_identity_test.go | 独立Descriptor/engine registry、串行执行与流式增量合并写入、绑定实际owner身份的取消/审批与授权fallback；fallback只服务当轮（不改活动分支）、执行前经RouteResolver复验、跳过/切换失败写fallback_unavailable、过长错误先经注入的SetErrorRedactor脱敏（bootstrap接platform/storage/redaction，hub不直接依赖）再保留4096字节前缀并带截断标记；ModelPreferenceKey对连接路由按（连接ID，模型ID）取键，与RouteKey一致、FinishTurn失败后重试interrupted或下一条消息先RecoverSession；权限四项binding原子分派、同run fallback拒绝旧审批及准入/替换/取消收尾身份回归 |

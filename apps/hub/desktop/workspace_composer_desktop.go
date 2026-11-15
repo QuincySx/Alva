@@ -1,6 +1,6 @@
-// INPUT: MyGo native base controls, existing Hub draft/execution state and configured engine targets
+// INPUT: MyGo native base controls, existing Hub draft/execution state, configured engine targets and the product new-task route
 // OUTPUT: Formal workspace composer with explicit send/stop, attachment, actual route/policy popovers and the context meter slot
-// POS: [L7 Hub UI] Owns presentation drafts and overlays; all durable actions remain with the existing product owner
+// POS: [L7 Hub UI] Owns presentation drafts and overlays; an unchosen home follows NewTaskRoute, an explicit choice keeps its route; durable actions remain with the product owner
 //go:build desktop
 
 package hubdesktop
@@ -41,10 +41,33 @@ func (p *NativePage) workspaceComposerTarget() hub.Target {
 			return branch.Target
 		}
 	}
+	// An explicit home choice keeps its route. Without one, the new task
+	// follows the live new-task route, so it adopts the first route that
+	// appears and shows an unavailable default instead of replacing it.
 	if p.composer.target.EngineID != "" {
 		return p.composer.target
 	}
-	return p.Service.DefaultTarget
+	return p.Service.NewTaskRoute().Target
+}
+
+// workspaceHomeDefaultUnavailable reports the explicit application default the
+// unchosen home composer shows when that default no longer resolves.
+func (p *NativePage) workspaceHomeDefaultUnavailable() (hub.Target, bool) {
+	if p.selected != "" || p.composer.target.EngineID != "" {
+		return hub.Target{}, false
+	}
+	route := p.Service.NewTaskRoute()
+	return route.Target, route.Unavailable
+}
+
+// workspaceHomeTarget is the route to remember for a home draft: only an
+// explicit choice. The connections-only placeholder is never a choice, so a
+// draft saved before any route existed adopts the first route later.
+func workspaceHomeTarget(target hub.Target) hub.Target {
+	if hub.IsUnconfiguredTarget(target) {
+		return hub.Target{}
+	}
+	return target
 }
 
 func (p *NativePage) workspaceComposerRunning() bool {
@@ -284,7 +307,11 @@ func (p *NativePage) buildWorkspaceComposer(c *ui.Context) {
 				p.buildWorkspacePermissionMenu(c, permission, target)
 				ui.Box(c).Grow(1).MinWidth(0)
 				p.buildWorkspaceContextMeter(c)
-				model := workspaceComposerChip(c.Key("target"), "bot", workspaceTargetLabel(target), "Agent and model").
+				targetLabel := workspaceTargetLabel(target)
+				if _, unavailable := p.workspaceHomeDefaultUnavailable(); unavailable {
+					targetLabel += "（不可用）"
+				}
+				model := workspaceComposerChip(c.Key("target"), "bot", targetLabel, "Agent and model").
 					MinWidth(0).MaxWidth(240).Shrink(1).Disabled(p.busy || loading).
 					Expanded(p.composer.targetOpen).OnClick(func() {
 					p.closeWorkspacePicker()

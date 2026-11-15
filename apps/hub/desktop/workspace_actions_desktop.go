@@ -1,6 +1,6 @@
-// INPUT: Page-local task/file drafts, actual configured target and existing HubService lifecycle.
+// INPUT: Page-local task/file drafts, actual configured target, the product new-task route and existing HubService lifecycle.
 // OUTPUT: Cold navigation and explicit Create/Switch/Upload/Detail/Submit with retryable partial imports.
-// POS: [L7 Hub UI] Retains committed identity, prompt snapshot and saved references across admission failures.
+// POS: [L7 Hub UI] Retains committed identity, prompt snapshot and saved references across admission failures; an unavailable default blocks Send, never substitutes.
 //go:build desktop
 
 package hubdesktop
@@ -243,6 +243,10 @@ func (p *NativePage) workspaceTargetProblem() string {
 	}
 	if p.Service.ValidateTarget(target) == nil {
 		return ""
+	}
+	if _, unavailable := p.workspaceHomeDefaultUnavailable(); unavailable {
+		// Never substitute another route for the explicit default.
+		return "默认模型「" + p.workspaceRouteName(target) + "」已停用或删除，请选择其他模型，或在设置中更换默认模型。草稿已保留。"
 	}
 	if hub.IsDemoTarget(target) {
 		return "该会话使用的演示模型已移除，请选择一个模型。草稿已保留。"

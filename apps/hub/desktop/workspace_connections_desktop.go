@@ -1,5 +1,5 @@
 // INPUT: Shared connection service, redacted committed DTOs and native MyGo controls.
-// OUTPUT: Official source presets, default-enabled request-bound create/recovery, explicit CRUD, masked drafts, ordered-key drafts, cancellable catalog/manual model selection, per-key test results and per-model context-window declarations.
+// OUTPUT: Official source presets, the page-title 默认模型 selector, default-enabled request-bound create/recovery, explicit CRUD, masked drafts, ordered-key drafts, cancellable catalog/manual model selection, per-key test results and per-model context-window declarations.
 // POS: [L7 Hub UI] Owns page-local drafts and navigation; product service owns policy, secrets and routes.
 //go:build desktop
 
@@ -67,6 +67,8 @@ type modelConnectionsPane struct {
 	collapsed               map[string]bool
 	// local is the detected-local-CLI block (workspace_local_engines_desktop.go).
 	local localEnginesPane
+	// defaultModel is the 默认模型 selector (workspace_default_model_desktop.go).
+	defaultModel workspaceDefaultModelState
 }
 
 func (p *NativePage) openConnections() {
@@ -476,6 +478,12 @@ func (p *NativePage) deleteConnection(entry hub.ModelConnection) {
 }
 
 func (p *NativePage) guardConnectionsClose(event *mygo.CloseEvent) bool {
+	if p.connections.defaultModel.saving {
+		event.PreventDefault()
+		p.setPane("connections")
+		p.connections.defaultModel.problem = "正在保存默认模型，请等待存储完成后关闭窗口。"
+		return true
+	}
 	if p.connections.requestBusy && !p.connections.saving {
 		event.PreventDefault()
 		p.cancelConnectionProbe()
@@ -503,13 +511,18 @@ func (p *NativePage) buildConnections(c *ui.Context) {
 		return
 	}
 	if v.mode == "" {
-		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Start).Children(func() {
+		// PageTitle: copy on the left, DefaultSelection centred beside it.
+		ui.Row(c).FillWidth().Gap(16).AlignItems(ui.Center).Children(func() {
 			ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
 				ui.Text(c, "模型与连接").FontSize(workspaceFontHeading).FontWeight(600).LineHeight(1.5)
 				ui.Text(c, "每个连接提供它支持的模型；启用的模型会出现在输入框的模型选择里。").FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(c.Theme().TextMuted)
 			})
+			p.buildWorkspaceDefaultModel(c)
 			connectionButton(c, "connections-reload", "刷新连接", "refresh-cw", v.loading || v.saving).OnClick(p.reloadConnections)
 		})
+		if v.defaultModel.problem != "" {
+			ui.Text(c, v.defaultModel.problem).Role(ui.RoleStatus).TextColor(c.Theme().Danger)
+		}
 	}
 	if v.problem != "" {
 		ui.Text(c, v.problem).Role(ui.RoleStatus).TextColor(c.Theme().Danger)

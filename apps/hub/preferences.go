@@ -1,6 +1,6 @@
-// INPUT: context and pure application appearance values and optimistic revisions.
-// OUTPUT: Preferences, sparse PreferenceUpdate, shared font/reading metrics and an application-scoped persistence port.
-// POS: [L7 Hub product] One preference policy independent of UI, SQLite and session execution.
+// INPUT: context, pure application appearance values, the app default model route and optimistic revisions.
+// OUTPUT: Preferences, sparse PreferenceUpdate, ModelRoute/RouteOf, shared font/reading metrics and an application-scoped persistence port.
+// POS: [L7 Hub product] One preference policy independent of UI, SQLite and session execution; the default model only seeds new tasks.
 package hub
 
 import (
@@ -32,7 +32,37 @@ type Preferences struct {
 	ReducedMotion    bool   `json:"reduced_motion"`
 	SidebarWidth     int    `json:"sidebar_width"`
 	SidebarCollapsed bool   `json:"sidebar_collapsed"`
+	// DefaultModel is the explicit application default route for new tasks
+	// (Settings › 模型与连接 › 默认模型). Zero means automatic: the first
+	// available route. It only seeds a new task, tab or draft without a route
+	// of its own; saved sessions and drafts keep theirs, and a default that no
+	// longer resolves is shown as unavailable, never replaced by another route.
+	DefaultModel ModelRoute `json:"default_model,omitzero"`
 }
+
+// ModelRoute is the comparable stored identity of one exact route: a Target
+// without per-Turn authorization or capability fields. Matching uses RouteKey,
+// so a connection route stays (engine, connection ID, model ID). Zero is none.
+type ModelRoute struct {
+	EngineID      string `json:"engine_id"`
+	ModelID       string `json:"model_id"`
+	ProviderID    string `json:"provider_id"`
+	AccountSource string `json:"account_source"`
+	BillingRoute  string `json:"billing_route"`
+}
+
+// RouteOf keeps only the route identity of target.
+func RouteOf(target Target) ModelRoute {
+	return ModelRoute{EngineID: target.EngineID, ModelID: target.ModelID, ProviderID: target.ProviderID, AccountSource: target.AccountSource, BillingRoute: target.BillingRoute}
+}
+
+// Target returns the route as a Target with no authorization or capabilities.
+func (r ModelRoute) Target() Target {
+	return Target{EngineID: r.EngineID, ModelID: r.ModelID, ProviderID: r.ProviderID, AccountSource: r.AccountSource, BillingRoute: r.BillingRoute}
+}
+
+// IsZero reports the absent route (automatic for DefaultModel).
+func (r ModelRoute) IsZero() bool { return r == ModelRoute{} }
 
 // PreferenceUpdate changes only supplied fields at the expected revision.
 // Nil fields are unchanged; an update must supply at least one field.
@@ -45,6 +75,9 @@ type PreferenceUpdate struct {
 	ReducedMotion    *bool   `json:"reduced_motion,omitempty"`
 	SidebarWidth     *int    `json:"sidebar_width,omitempty"`
 	SidebarCollapsed *bool   `json:"sidebar_collapsed,omitempty"`
+	// DefaultModel replaces the default route; a pointer to the zero route
+	// clears it back to automatic.
+	DefaultModel *ModelRoute `json:"default_model,omitempty"`
 }
 
 type PreferenceOptions struct {
@@ -84,6 +117,14 @@ func (p Preferences) Validate() error {
 	if p.SidebarWidth != 0 && (p.SidebarWidth < MinSidebarWidth || p.SidebarWidth > MaxSidebarWidth) {
 		return fmt.Errorf("%w: sidebar width", ErrInvalidPreferences)
 	}
+	if !p.DefaultModel.IsZero() {
+		// Only a complete route identity is a default; the connections-only
+		// placeholder and the retired demo route can never be chosen.
+		target := p.DefaultModel.Target()
+		if target.Validate() != nil || IsUnconfiguredTarget(target) || IsDemoTarget(target) {
+			return fmt.Errorf("%w: default model", ErrInvalidPreferences)
+		}
+	}
 	return nil
 }
 
@@ -93,7 +134,7 @@ func (p Preferences) Apply(update PreferenceUpdate) (Preferences, error) {
 	if err := p.Validate(); err != nil {
 		return Preferences{}, err
 	}
-	if update.ExpectedRevision == 0 || update.Theme == nil && update.Density == nil && update.FontSize == nil && update.ReadingSpacing == nil && update.ReducedMotion == nil && update.SidebarWidth == nil && update.SidebarCollapsed == nil {
+	if update.ExpectedRevision == 0 || update.Theme == nil && update.Density == nil && update.FontSize == nil && update.ReadingSpacing == nil && update.ReducedMotion == nil && update.SidebarWidth == nil && update.SidebarCollapsed == nil && update.DefaultModel == nil {
 		return Preferences{}, fmt.Errorf("%w: expected revision and at least one change required", ErrInvalidPreferences)
 	}
 	if update.ExpectedRevision != p.Revision {
@@ -122,6 +163,9 @@ func (p Preferences) Apply(update PreferenceUpdate) (Preferences, error) {
 	}
 	if update.SidebarCollapsed != nil {
 		p.SidebarCollapsed = *update.SidebarCollapsed
+	}
+	if update.DefaultModel != nil {
+		p.DefaultModel = *update.DefaultModel
 	}
 	p.Revision++
 	if err := p.Validate(); err != nil {

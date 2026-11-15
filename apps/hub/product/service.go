@@ -1,5 +1,5 @@
 // INPUT: context, private files, hub supervisor/store and owner-scoped native artifact repository
-// OUTPUT: HubService with durable admission, explicit immutable draft selections, the optional Search service and shared developer job owner
+// OUTPUT: HubService with durable admission (new sessions start on NewTaskRoute), explicit immutable draft selections, the optional Search service and shared developer job owner
 // POS: [L7 Hub product] UI-independent shared Hub product service, not an alternate native fact authority
 package product
 
@@ -63,7 +63,8 @@ type HubService struct {
 	Store               ServiceStore
 	Runtime             *hub.Runtime
 	Repository          storage.Repository
-	DefaultTarget       hub.Target
+	DefaultTarget       hub.Target // launch route or the connections-only placeholder; see NewTaskRoute
+	LaunchEngine        string     // engine named by an explicit --default-engine; see NewTaskRoute
 	Targets             []hub.Target
 	DataDirectory       string
 	Demo                bool
@@ -220,7 +221,7 @@ func (s *HubService) Create(ctx context.Context, title, workspace string) (hub.S
 	if err != nil {
 		return hub.Session{}, err
 	}
-	return s.Store.CreateSession(ctx, title, canonical, s.DefaultTarget)
+	return s.Store.CreateSession(ctx, title, canonical, s.newSessionTarget())
 }
 
 // ActiveBranch resolves only the persisted branch selected by product routing.

@@ -1,5 +1,5 @@
 // INPUT: Public preference choices and independent consumer edits.
-// OUTPUT: Option ownership and application-wide appearance policy regressions.
+// OUTPUT: Option ownership, application-wide appearance policy and sparse default-model route regressions.
 // POS: [L7 Hub product] Consumers cannot change shared validation by editing their option lists.
 package hub_test
 
@@ -90,5 +90,36 @@ func TestChatReadingPreferencesSharePolicyAndKeepLayout(t *testing.T) {
 	choices.ReadingSpacings[0] = bad
 	if err := initial.Validate(); err != nil {
 		t.Fatal("consumer changed policy", err)
+	}
+}
+
+func TestPreferenceDefaultModelIsSparseValidatedAndClearable(t *testing.T) {
+	value := hub.DefaultPreferences()
+	value.Theme, value.SidebarWidth = "dark", 348
+	if !value.DefaultModel.IsZero() {
+		t.Fatal("a fresh preference singleton has an explicit default model")
+	}
+	route := hub.RouteOf(hub.Target{EngineID: "alva", ModelID: "gpt-4o", ProviderID: "openai_responses", AccountSource: "connection:abc", BillingRoute: "https://api.example/v1/responses", AutomaticAuthorized: true, RequiredCapabilities: []string{"vision"}})
+	if route.Target().AutomaticAuthorized || route.Target().RequiredCapabilities != nil {
+		t.Fatal("stored default carries per-Turn authorization or capabilities")
+	}
+	saved, err := value.Apply(hub.PreferenceUpdate{ExpectedRevision: value.Revision, DefaultModel: &route})
+	if err != nil || saved.DefaultModel != route || saved.Theme != "dark" || saved.SidebarWidth != 348 {
+		t.Fatal("default model update replaced independent fields", saved, err)
+	}
+	theme := "light"
+	appearance, err := saved.Apply(hub.PreferenceUpdate{ExpectedRevision: saved.Revision, Theme: &theme})
+	if err != nil || appearance.DefaultModel != route {
+		t.Fatal("appearance update dropped the default model", appearance, err)
+	}
+	for _, bad := range []hub.ModelRoute{hub.RouteOf(hub.UnconfiguredTarget()), {EngineID: "alva", ModelID: "local-demo", ProviderID: "local", AccountSource: "local-fixture", BillingRoute: "no-billing"}, {EngineID: "alva", ModelID: "partial"}} {
+		if actual, err := appearance.Apply(hub.PreferenceUpdate{ExpectedRevision: appearance.Revision, DefaultModel: &bad}); !errors.Is(err, hub.ErrInvalidPreferences) || actual != (hub.Preferences{}) {
+			t.Fatal("invalid default model accepted", bad, actual, err)
+		}
+	}
+	automatic := hub.ModelRoute{}
+	cleared, err := appearance.Apply(hub.PreferenceUpdate{ExpectedRevision: appearance.Revision, DefaultModel: &automatic})
+	if err != nil || !cleared.DefaultModel.IsZero() || cleared.Theme != theme {
+		t.Fatal("explicit automatic choice did not clear only the default", cleared, err)
 	}
 }
