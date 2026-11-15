@@ -75,7 +75,7 @@ func TestCodexNativeWindowsEnvironmentPreservesMixedCaseValues(t *testing.T) {
 
 func TestCodexInheritedSecretsSelectCredentialKeysOnly(t *testing.T) {
 	effective := map[string]string{"HOME": "/public/native-home", "PATH": "/public/toolchain", "LANG": "en_US.UTF-8", "OPENAI_API_KEY": "controlled-native-key", "GITHUB_TOKEN": "short", "SERVICE_SECRET": "controlled-secret", "AUTHORIZATION": "fixture bearer"}
-	values := codexEnvironmentSecrets(effective, map[string]string{"PRIVATE_OVERRIDE": "/explicit-private-path"})
+	values := nativeEnvironmentSecrets(effective, map[string]string{"PRIVATE_OVERRIDE": "/explicit-private-path"})
 	for _, expected := range []string{"controlled-native-key", "short", "controlled-secret", "fixture bearer", "/explicit-private-path"} {
 		if !slices.Contains(values, expected) {
 			t.Fatal("known credential or explicit override missing from snapshot")

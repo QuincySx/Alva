@@ -250,14 +250,10 @@ func (p *NativePage) buildLocalEngineConfirm(c *ui.Context) {
 	ui.Column(c).Label("Local CLI confirmation").FillWidth().MaxWidth(560).Shrink(0).Padding(24).Gap(12).
 		Radius(16).Background(t.Surface).DrawOver(func(painter *ui.Painter, r ui.Rect) { painter.Stroke(r, t.Border, 16, 1) }).Children(func() {
 		ui.Text(c, "使用本机 "+row.Name+" 账号？").FontSize(workspaceFontHeading).FontWeight(600).LineHeight(1.5)
-		lines := []string{
+		lines := append([]string{
 			row.Name + "（" + row.Candidate.Version + "）将在你选择的工作区中以你的系统权限读写文件、运行命令。",
 			"可执行文件：" + row.Candidate.Command,
-			"账号：使用本机 " + row.Name + " 的登录（" + row.Candidate.ConfigDirectory + "）。该目录只由 " + row.Name + " 自己读取，Alva 不读取、不保存其中的登录信息。",
-		}
-		if engine, err := hub.DefaultLocalEngine(row.Candidate, 0); err == nil && engine.CodexSandbox == "workspaceWrite" && engine.CodexApprovalPolicy == "onRequest" {
-			lines = append(lines, "默认策略：只有工作区可写、网络关闭；需要更多权限时 "+row.Name+" 会先请你批准。")
-		}
+		}, hub.LocalEngineDisclosure(row.Candidate)...)
 		lines = append(lines, "启用后它会出现在输入框的模型选择里，可随时在这里停用。")
 		for _, line := range lines {
 			ui.Text(c, line).FontSize(workspaceFontBody).LineHeight(1.5)

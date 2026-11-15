@@ -61,7 +61,7 @@ NativeOwnerResolver是产品存储的显式只读路由契约；ErrNotFound统�
 | worktree.go | Worker私有工作树binding、固定SHA/path evidence、revision/adoption/明确删除审阅及removed/unknown纯产品事实合约 |
 | team_runtime.go | FIFO任务同事务认领并复用唯一Hub Runtime执行owner |
 | automation.go | 默认暂停、固定branch/route的本地计划事实与独立AutomationStore，同普通Turn原子准入而非第二runtime |
-| local_engines.go / local_engines_test.go | 用户明确「使用本机账号」启用的本机Agent CLI纯值：LocalEngine（vendor、绝对command、运行所需PATH、CLI自己的配置目录、transport与Codex原生默认策略，不含凭据）、LocalEngines（revision CAS）、LocalEngineCandidate检测结果与独立LocalEnginesStore插口；DefaultLocalEngine给出与--codex-*旗标相同的默认值，不扩大ExecutionStore |
+| local_engines.go / local_engines_test.go | 用户明确「使用本机账号」启用的本机Agent CLI纯值：LocalEngine（vendor、绝对command、运行所需PATH、CLI自己的配置目录——Codex的CODEX_HOME、Pi的PI_CODING_AGENT_DIR、Claude在本机HOME下自行解析的~/.claude——、transport与Codex原生默认策略，不含凭据）、LocalEngines（revision CAS）、LocalEngineCandidate检测结果与独立LocalEnginesStore插口；DefaultLocalEngine给出与--codex-*旗标相同的默认值；LocalEngineDisclosure按vendor给出确认框里如实的账号与审批说明（与bootstrap实际启动的配方一致，UI只渲染）；不扩大ExecutionStore |
 | localcli | 本机CLI可执行文件定位与GUI PATH解析（登录shell的PATH变量+常见安装目录），在该PATH下`--version`跑通才算检测成功；不读CLI配置/登录/会话 |
 | sqlite | 私有耐久产品store、事务认领、历史、外观singleton原子迁移/CAS与崩溃修复；消息全文索引（FTS5 trigram，随消息同事务写入，后台有界回填） |
 | product | UI无关L7共享服务（含应用级新任务默认权限与工作区批准列表/撤销）、消息流内容块投影/字节有界窗口与窄TranscriptService、工具事件Display→ToolView折叠（不认工具/引擎名）、审批与问答块（两条交互路径合成一个视图、统一回答入口）与attempt用量块、图表数据块格式/严格解析与唯一模型说明、执行轨迹窄TraceService/TraceWindow（Inspector元数据分页、配对、产品轮次锚点、时间轴排布）、独立应用外观owner、真实文件/历史/Inspector/Skill与SDK配方；路由准入及显式fallback政策共用一份；附件/项目引用按显式DraftID/版本集合重验及精确消费，伙伴删除索引与完整只读分页 |

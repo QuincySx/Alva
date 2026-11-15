@@ -1,6 +1,6 @@
 // INPUT: context, encoding/json, owned native/process, system/privatefs and engine
-// OUTPUT: Adapter for explicit Claude/Codex/Pi JSONL processes with bounded journals, optional approved CLI configuration, append-only product instructions and declared Interjection/Fork capabilities
-// POS: [integration / native external-engine adapter] Explicit configuration ownership; only Codex app-server composes an approved native environment
+// OUTPUT: Adapter for explicit Claude/Codex/Pi JSONL processes with bounded journals, optional approved CLI configuration or native Claude profile, append-only product instructions and declared Interjection/Fork capabilities
+// POS: [integration / native external-engine adapter] Explicit configuration ownership; only Codex app-server and the approved native Claude profile compose a native environment
 package process
 
 import (
@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -47,8 +48,16 @@ type Config struct {
 	CodexApprovalPolicy string
 	// CLIConfigDirectory reuses the complete explicit vendor CLI configuration.
 	// Only the CLI reads its contents. Codex app-server preserves native HOME;
-	// the other transports keep HOME and other vendor profiles private.
+	// the other transports keep HOME and other vendor profiles private unless
+	// NativeProfile selects the user's own Claude profile instead.
 	CLIConfigDirectory string
+	// NativeProfile (Claude stream-json only) is the user's confirmed choice to
+	// use their own local Claude account: the CLI runs with the native
+	// environment and HOME and without CLAUDE_CONFIG_DIR, exactly as in a
+	// terminal, so it resolves its default profile, global config and login.
+	// CLIConfigDirectory must be that canonical <HOME>/.claude; it is checked
+	// by metadata before every start and only the CLI reads its contents.
+	NativeProfile      bool
 	ApprovedHostAccess bool
 	Timeout            time.Duration
 	MaxJournalBytes    int64
@@ -114,6 +123,15 @@ func New(config Config) (*Adapter, error) {
 		}
 		config.CLIConfigDirectory = canonical
 	}
+	if config.NativeProfile {
+		if config.Vendor != "claude" || config.Transport != "stream-json" || config.CLIConfigDirectory == "" {
+			return nil, errors.New("native profile requires Claude stream-json and its approved home .claude directory")
+		}
+		windows := runtime.GOOS == "windows"
+		if err := claudeNativeProfile(composeClaudeNativeEnvironment(os.Environ(), config.Env, windows), config.CLIConfigDirectory, windows); err != nil {
+			return nil, err
+		}
+	}
 	if config.Timeout == 0 {
 		config.Timeout = 10 * time.Minute
 	}
@@ -165,6 +183,11 @@ func (a *Adapter) AccountSource() string {
 		return "explicit executable; private HOME"
 	}
 	digest := sha256.Sum256([]byte(a.config.CLIConfigDirectory))
+	if a.config.NativeProfile {
+		// Distinct from an explicit CLAUDE_CONFIG_DIR route over the same
+		// directory: Claude resolves a different login item and global config.
+		return "native HOME Claude profile sha256:" + hex.EncodeToString(digest[:])
+	}
 	return "explicit CLI configuration sha256:" + hex.EncodeToString(digest[:])
 }
 
@@ -414,6 +437,16 @@ func (a *Adapter) Execute(parent context.Context, request engine.Request, sink f
 	if request.AccountSource != "" && request.AccountSource != a.AccountSource() {
 		return errors.New("saved external account source differs from explicit CLI configuration; choose the configured route or start a new conversation")
 	}
+	// The native Claude profile is composed and re-checked before any journal
+	// or process I/O: a changed HOME must not run under another account.
+	var native map[string]string
+	if a.config.NativeProfile {
+		windows := runtime.GOOS == "windows"
+		native = composeClaudeNativeEnvironment(a.nativeEnvironment(), a.config.Env, windows)
+		if err := claudeNativeProfile(native, a.config.CLIConfigDirectory, windows); err != nil {
+			return err
+		}
+	}
 	if err := request.Generation.Validate(); err != nil {
 		return err
 	}
@@ -465,6 +498,9 @@ func (a *Adapter) Execute(parent context.Context, request engine.Request, sink f
 	defer file.Close()
 	j := &journal{file: file, limit: a.config.MaxJournalBytes}
 	j.secrets = redaction.EnvironmentSecrets(a.config.Env)
+	if native != nil {
+		j.secrets = nativeEnvironmentSecrets(native, a.config.Env)
+	}
 	ctx, cancel := context.WithTimeout(parent, a.config.Timeout)
 	defer cancel()
 	detach := context.AfterFunc(a.lifetime, cancel)
@@ -494,36 +530,39 @@ func (a *Adapter) Execute(parent context.Context, request engine.Request, sink f
 		defer emitMu.Unlock()
 		return emitRaw(event)
 	}
-	env := make(map[string]string)
-	for key, value := range a.config.Env {
-		env[key] = value
-	}
-	// Only the selected CLI may read an explicitly approved configuration directory.
-	// HOME and every other vendor profile remain inside the private engine state.
-	home, err := private.EnsureDir(filepath.Join(a.config.StateDirectory, "home"))
-	if err != nil {
-		return err
-	}
-	env["HOME"] = home
-	env["CODEX_HOME"] = filepath.Join(home, "codex")
-	env["CLAUDE_CONFIG_DIR"] = filepath.Join(home, "claude")
-	env["PI_CODING_AGENT_DIR"] = filepath.Join(home, "pi")
-	if a.config.CLIConfigDirectory != "" {
-		switch a.config.Vendor {
-		case "codex":
-			env["CODEX_HOME"] = a.config.CLIConfigDirectory
-		case "claude":
-			env["CLAUDE_CONFIG_DIR"] = a.config.CLIConfigDirectory
-		case "pi":
-			env["PI_CODING_AGENT_DIR"] = a.config.CLIConfigDirectory
+	env := native
+	if env == nil {
+		env = make(map[string]string)
+		for key, value := range a.config.Env {
+			env[key] = value
 		}
-	}
-	platformEnv, err := platformHome(home)
-	if err != nil {
-		return err
-	}
-	for key, value := range platformEnv {
-		env[key] = value
+		// Only the selected CLI may read an explicitly approved configuration directory.
+		// HOME and every other vendor profile remain inside the private engine state.
+		home, err := private.EnsureDir(filepath.Join(a.config.StateDirectory, "home"))
+		if err != nil {
+			return err
+		}
+		env["HOME"] = home
+		env["CODEX_HOME"] = filepath.Join(home, "codex")
+		env["CLAUDE_CONFIG_DIR"] = filepath.Join(home, "claude")
+		env["PI_CODING_AGENT_DIR"] = filepath.Join(home, "pi")
+		if a.config.CLIConfigDirectory != "" {
+			switch a.config.Vendor {
+			case "codex":
+				env["CODEX_HOME"] = a.config.CLIConfigDirectory
+			case "claude":
+				env["CLAUDE_CONFIG_DIR"] = a.config.CLIConfigDirectory
+			case "pi":
+				env["PI_CODING_AGENT_DIR"] = a.config.CLIConfigDirectory
+			}
+		}
+		platformEnv, err := platformHome(home)
+		if err != nil {
+			return err
+		}
+		for key, value := range platformEnv {
+			env[key] = value
+		}
 	}
 	if err = ctx.Err(); err != nil {
 		return err

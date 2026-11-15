@@ -1,5 +1,5 @@
 // INPUT: Pure local-engine values and detection candidates
-// OUTPUT: Validation bounds and per-vendor enablement defaults regressions
+// OUTPUT: Validation bounds, per-vendor enablement defaults and truthful confirmation disclosure regressions
 // POS: [L7 Hub product test] One policy shared by SQLite, product service and bootstrap
 package hub
 
@@ -23,6 +23,27 @@ func TestDefaultLocalEngineUsesFlagDefaultsAndRejectsUnusableCandidates(t *testi
 	candidate.Problem = "无法运行 --version"
 	if _, err = DefaultLocalEngine(candidate, 1); err == nil {
 		t.Fatal("unusable candidate enabled")
+	}
+}
+
+func TestLocalEngineDisclosureMatchesWhatEachVendorStarts(t *testing.T) {
+	candidate := LocalEngineCandidate{Command: "/opt/cli", Version: "1", Path: "/opt:/usr/bin"}
+	for vendor, want := range map[string][]string{
+		"codex":  {"/home/u/.codex", "默认策略：只有工作区可写、网络关闭"},
+		"claude": {"以你的用户目录运行", "/home/u/.claude", "允许/拒绝规则先生效", "审批卡", "安全模式", "hooks"},
+		"pi":     {"/home/u/.pi/agent", "API Key 环境变量不会带入", "bash、编辑或写文件", "读取和搜索直接执行"},
+	} {
+		candidate.Vendor, candidate.Name = vendor, LocalEngineName(vendor)
+		candidate.ConfigDirectory = map[string]string{"codex": "/home/u/.codex", "claude": "/home/u/.claude", "pi": "/home/u/.pi/agent"}[vendor]
+		text := strings.Join(LocalEngineDisclosure(candidate), "\n")
+		for _, fact := range want {
+			if !strings.Contains(text, fact) {
+				t.Fatalf("%s disclosure lacks %q:\n%s", vendor, fact, text)
+			}
+		}
+		if vendor != "codex" && strings.Contains(text, "默认策略") {
+			t.Fatalf("%s disclosure claims the Codex native policy:\n%s", vendor, text)
+		}
 	}
 }
 

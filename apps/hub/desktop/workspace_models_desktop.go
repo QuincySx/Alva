@@ -67,6 +67,11 @@ func workspaceModelConnection(target hub.Target) string {
 	if id, ok := hub.ConnectionAccountID(target.AccountSource); ok {
 		return "connection:" + id
 	}
+	if target.ModelID == "engine-default" {
+		// A local CLI runs its own model, so the engine is the identity: two
+		// CLIs with the same account wording never collapse into one row.
+		return "engine:" + target.EngineID + "\x00" + target.AccountSource + "\x00" + target.BillingRoute
+	}
 	return target.ProviderID + "\x00" + target.AccountSource + "\x00" + target.BillingRoute
 }
 
@@ -117,7 +122,12 @@ func workspaceModelRows(targets []hub.Target, connections []hub.ModelConnection,
 				if metadata[connection].Protocol == "gemini" {
 					icon = "sparkles"
 				}
-				sources = append(sources, workspaceModelSource{key: connection, name: row.source, icon: icon})
+				name := row.source
+				if target.ModelID == "engine-default" {
+					// Each local CLI is its own filter: "Claude Code · 本机 CLI".
+					name, icon = row.name+" · "+row.source, "terminal"
+				}
+				sources = append(sources, workspaceModelSource{key: connection, name: name, icon: icon})
 				seenSources[connection] = true
 			}
 		}

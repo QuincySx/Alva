@@ -65,6 +65,10 @@ type ExternalEngine struct {
 	// CLIConfigDirectory reuses a complete explicit vendor CLI configuration.
 	// The CLI alone reads it; this assembly only validates its canonical directory.
 	CLIConfigDirectory string
+	// NativeProfile (Claude stream-json only) runs the CLI with the native HOME
+	// and no CLAUDE_CONFIG_DIR so it uses the user's own login; CLIConfigDirectory
+	// must be that home's .claude. Only a confirmed "使用本机账号" choice sets it.
+	NativeProfile      bool
 	ApprovedHostAccess bool
 }
 type Config struct {
@@ -187,6 +191,9 @@ func Open(ctx context.Context, config Config) (application *Application, result 
 		}
 		if (entry.Vendor != "claude" && entry.Vendor != "codex" && entry.Vendor != "pi") || seen[entry.Vendor] {
 			return nil, errors.New("unique supported external engine identity required")
+		}
+		if entry.NativeProfile && (entry.Vendor != "claude" || entry.Transport != "stream-json" || entry.CLIConfigDirectory == "") {
+			return nil, errors.New("native CLI profile requires Claude stream-json and its home .claude directory")
 		}
 		if entry.CLIConfigDirectory != "" {
 			if !filepath.IsAbs(entry.CLIConfigDirectory) {

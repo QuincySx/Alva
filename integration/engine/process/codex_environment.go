@@ -1,5 +1,5 @@
 // INPUT: Approved native environment snapshot, explicit overrides and CLI configuration directory
-// OUTPUT: Codex-only composed environment and bounded known credential snapshot
+// OUTPUT: Codex app-server composed environment and the bounded known credential snapshot shared with the Claude native profile
 // POS: [integration / native external-engine adapter] Native toolchain context is inherited without reading configuration, trust or credential files
 package process
 
@@ -99,7 +99,7 @@ func composeCodexEnvironment(inherited []string, overrides map[string]string, co
 
 // Inherited public paths/locales are not credentials. Only known credential
 // keys join the existing conservative policy for explicitly supplied overrides.
-func codexEnvironmentSecrets(effective, overrides map[string]string) []string {
+func nativeEnvironmentSecrets(effective, overrides map[string]string) []string {
 	known := make(map[string]bool)
 	for _, value := range redaction.EnvironmentSecrets(overrides) {
 		known[value] = true

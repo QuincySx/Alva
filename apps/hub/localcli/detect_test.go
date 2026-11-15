@@ -1,5 +1,5 @@
 // INPUT: Fake executables (shell CLIs, a node-script CLI and a fake node) in temp dirs and stubbed login PATH
-// OUTPUT: Regressions for PATH resolution, `--version` success/failure, shim paths, manual probes and login-shell marker parsing
+// OUTPUT: Regressions for PATH resolution, `--version` success/failure, shim paths, Claude/Pi account locations observed only by existence, manual probes and login-shell marker parsing
 // POS: [L7 Hub product test] Detection never touches the developer's real CLIs or home
 //go:build !windows
 
@@ -101,6 +101,31 @@ func TestDetectKeepsShimPathAndSkipsMissingConfigDirectory(t *testing.T) {
 	}
 	if codex.ConfigDirectory != "" {
 		t.Fatalf("absent ~/.codex must not be reported: %+v", codex)
+	}
+}
+
+func TestDetectReportsClaudeAndPiAccountDirectoriesWithoutOpeningThem(t *testing.T) {
+	root := t.TempDir()
+	home, bin := filepath.Join(root, "home"), filepath.Join(root, "bin")
+	writeExecutable(t, filepath.Join(bin, "claude"), "#!/bin/sh\necho '2.1.325 (Claude Code)'\n")
+	writeExecutable(t, filepath.Join(bin, "pi"), "#!/bin/sh\necho '1.5.2'\n")
+	for _, dir := range []string{filepath.Join(home, ".claude"), filepath.Join(home, ".pi", "agent")} {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		// Unreadable to everyone but root: only its existence can be observed.
+		if err := os.Chmod(dir, 0); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+	}
+	found := Detect(t.Context(), fixedEnvironment(home, "", bin))
+	claude, pi := found[1], found[2]
+	if !claude.Usable() || claude.Version != "2.1.325 (Claude Code)" || claude.ConfigDirectory != filepath.Join(home, ".claude") {
+		t.Fatalf("Claude Code account location: %+v", claude)
+	}
+	if !pi.Usable() || pi.Version != "1.5.2" || pi.ConfigDirectory != filepath.Join(home, ".pi", "agent") {
+		t.Fatalf("Pi account location: %+v", pi)
 	}
 }
 

@@ -35,6 +35,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -254,6 +255,12 @@ import (
 )
 
 import (
+	"errors"
+	"path/filepath"
+	"strings"
+)
+
+import (
 	"path/filepath"
 	"runtime"
 	"sort"
@@ -280,6 +287,8 @@ type Config struct {
 	CodexApprovalPolicy string
 
 	CLIConfigDirectory string
+
+	NativeProfile      bool
 	ApprovedHostAccess bool
 	Timeout            time.Duration
 	MaxJournalBytes    int64

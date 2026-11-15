@@ -100,7 +100,7 @@ func (a *Adapter) executeCodexAppServer(parent context.Context, request engine.R
 	if err != nil {
 		return err
 	}
-	secrets := codexEnvironmentSecrets(env, a.config.Env)
+	secrets := nativeEnvironmentSecrets(env, a.config.Env)
 	if _, err := codexStreamKeep(secrets); err != nil {
 		return err
 	}

@@ -384,6 +384,8 @@ func IsUnconfiguredTarget(target Target) bool
 
 func KeyHint(key string) string
 
+func LocalEngineDisclosure(candidate LocalEngineCandidate) []string
+
 func LocalEngineName(vendor string) string
 
 func LoopbackHost(host string) bool

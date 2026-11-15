@@ -10,4 +10,4 @@ Finder 启动的 App PATH 很短，npm/mise 安装的 CLI 是依赖 node 的脚�
 | 文件 | 职责 |
 |---|---|
 | detect.go | Environment/CurrentEnvironment、Detect（每个 vendor 一个候选）、Probe（手动选择的绝对可执行文件）、LoginShellPath 与有界 `--version` 运行 |
-| detect_test.go | node 脚本 CLI 需要 PATH 里的 node、GUI PATH 无 node 不算检测成功、shim 路径保留、缺配置目录、手动路径校验、登录 shell 标记解析与 PATH 去重回归 |
+| detect_test.go | node 脚本 CLI 需要 PATH 里的 node、GUI PATH 无 node 不算检测成功、shim 路径保留、缺配置目录、Claude/Pi 配置目录为 000 不可读时仍只凭存在性报告、手动路径校验、登录 shell 标记解析与 PATH 去重回归 |

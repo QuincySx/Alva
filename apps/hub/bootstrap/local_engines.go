@@ -1,6 +1,6 @@
 // INPUT: Approved ExternalEngine snapshots, the selected binding factory, saved hub.LocalEngines and localcli detection
-// OUTPUT: Application.installExternal (one registration path for flags and saved choices) and the live LocalEnginesService wiring
-// POS: [L7 Hub product] Saved "使用本机账号" choices become the same ExternalEngine registration as --codex-command; no CLI starts here
+// OUTPUT: Application.installExternal (one registration path for flags and saved choices), the Codex/Claude/Pi local-account mapping and the live LocalEnginesService wiring
+// POS: [L7 Hub product] Saved "使用本机账号" choices become the same ExternalEngine registration as the --*-command flags (Claude adds its native profile); no CLI starts here
 package bootstrap
 
 import (
@@ -25,10 +25,13 @@ type localRegistration struct {
 	target hub.Target
 }
 
-// LocalEngineSupported are the vendors the desktop offers to enable today.
-// Claude and Pi are detected and shown, but their local-account behaviour has
-// not been accepted yet.
-var LocalEngineSupported = []string{"codex"}
+// LocalEngineSupported are the vendors the desktop offers to enable. Each one
+// reaches the user's own login without Alva reading it: Codex app-server with
+// the native HOME and CODEX_HOME=~/.codex; Claude stream-json with the native
+// HOME and no CLAUDE_CONFIG_DIR (any value, even ~/.claude, selects another
+// login item and global config); Pi rpc with PI_CODING_AGENT_DIR=~/.pi/agent
+// and the private HOME, where its auth.json/settings.json/models.json live.
+var LocalEngineSupported = []string{"codex", "claude", "pi"}
 
 // installExternal is the only external engine registration: it opens the
 // engine's identity store, constructs the adapter (no process starts) and
@@ -53,7 +56,7 @@ func (a *Application) installExternal(ctx context.Context, openBindings Bindings
 	if storage.Missing(bindings) {
 		return hub.Target{}, errors.New("binding factory returned a missing or typed-nil provider")
 	}
-	adapter, err := vendorengine.New(vendorengine.Config{Bindings: bindings, Vendor: entry.Vendor, Command: entry.Command, PrefixArgs: entry.PrefixArgs, Env: entry.Env, StateDirectory: stateDirectory, CLIConfigDirectory: entry.CLIConfigDirectory, ApprovedHostAccess: entry.ApprovedHostAccess, Transport: entry.Transport, CodexSandbox: entry.CodexSandbox, CodexApprovalPolicy: entry.CodexApprovalPolicy, ProductInstructions: product.ChartInstructions})
+	adapter, err := vendorengine.New(vendorengine.Config{Bindings: bindings, Vendor: entry.Vendor, Command: entry.Command, PrefixArgs: entry.PrefixArgs, Env: entry.Env, StateDirectory: stateDirectory, CLIConfigDirectory: entry.CLIConfigDirectory, NativeProfile: entry.NativeProfile, ApprovedHostAccess: entry.ApprovedHostAccess, Transport: entry.Transport, CodexSandbox: entry.CodexSandbox, CodexApprovalPolicy: entry.CodexApprovalPolicy, ProductInstructions: product.ChartInstructions})
 	if err != nil {
 		return hub.Target{}, err
 	}
@@ -85,6 +88,22 @@ func localExternal(saved hub.LocalEngine) (ExternalEngine, error) {
 			return ExternalEngine{}, errors.New("本机 CLI 配置目录已不存在：" + saved.ConfigDirectory)
 		}
 		entry.CLIConfigDirectory = canonical
+	}
+	if saved.Vendor == "claude" {
+		// The user's own Claude login lives under the native HOME's default
+		// profile; the adapter re-checks HOME/.claude before every start.
+		if entry.CLIConfigDirectory == "" || entry.Transport != "stream-json" {
+			return ExternalEngine{}, errors.New("Claude Code 本机账号需要 ~/.claude 与审批通道")
+		}
+		home, err := os.UserHomeDir()
+		current := ""
+		if err == nil {
+			current, err = filepath.EvalSymlinks(filepath.Join(home, ".claude"))
+		}
+		if err != nil || current != entry.CLIConfigDirectory {
+			return ExternalEngine{}, errors.New("Claude Code 的本机配置目录已不是当前用户的 ~/.claude，请重新启用：" + saved.ConfigDirectory)
+		}
+		entry.NativeProfile = true
 	}
 	return entry, nil
 }

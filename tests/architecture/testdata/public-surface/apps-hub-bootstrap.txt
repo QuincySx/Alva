@@ -369,6 +369,8 @@ type ExternalEngine struct {
 	CodexApprovalPolicy string
 
 	CLIConfigDirectory string
+
+	NativeProfile      bool
 	ApprovedHostAccess bool
 }
 
@@ -412,4 +414,4 @@ type Stores struct {
 
 type StoresFactory func(context.Context, string) (Stores, error)
 
-var LocalEngineSupported = []string{"codex"}
+var LocalEngineSupported = []string{"codex", "claude", "pi"}

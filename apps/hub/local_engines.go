@@ -1,5 +1,5 @@
 // INPUT: context and pure values for user-enabled local Agent CLI executables
-// OUTPUT: LocalEngine, LocalEngines, LocalEngineCandidate, ErrLocalEnginesConflict and the application-scoped LocalEnginesStore port
+// OUTPUT: LocalEngine, LocalEngines, LocalEngineCandidate, ErrLocalEnginesConflict, the per-vendor LocalEngineDisclosure and the application-scoped LocalEnginesStore port
 // POS: [L7 Hub product] One local-engine enablement policy independent of detection, SQLite, adapters and UI; stores paths, never credentials
 package hub
 
@@ -28,8 +28,10 @@ type LocalEngine struct {
 	Version string `json:"version,omitempty"`
 	// Path is the PATH (absolute directories) the CLI process runs with.
 	Path string `json:"path"`
-	// ConfigDirectory is the CLI's own configuration directory (for Codex its
-	// CODEX_HOME). Only the CLI reads it; Alva checks that it exists.
+	// ConfigDirectory is the CLI's own configuration directory: Codex CODEX_HOME,
+	// Pi PI_CODING_AGENT_DIR, and for Claude the default ~/.claude it resolves
+	// itself under the native HOME (no CLAUDE_CONFIG_DIR is set). Only the CLI
+	// reads it; Alva checks that it exists.
 	ConfigDirectory     string `json:"config_directory,omitempty"`
 	Transport           string `json:"transport"`
 	CodexSandbox        string `json:"codex_sandbox,omitempty"`
@@ -180,6 +182,37 @@ func (l LocalEngines) Find(vendor string) (LocalEngine, bool) {
 func (l LocalEngines) Clone() LocalEngines {
 	l.Engines = append([]LocalEngine(nil), l.Engines...)
 	return l
+}
+
+// LocalEngineDisclosure is the truthful part of the "使用本机账号" confirmation:
+// which account the CLI uses and how its actions reach approval. It lives
+// beside DefaultLocalEngine because both describe exactly what bootstrap
+// starts for that vendor; the UI only renders the lines.
+func LocalEngineDisclosure(candidate LocalEngineCandidate) []string {
+	name, directory := LocalEngineName(candidate.Vendor), candidate.ConfigDirectory
+	switch candidate.Vendor {
+	case "claude":
+		// Native HOME without CLAUDE_CONFIG_DIR; stream-json with
+		// --permission-mode manual --permission-prompt-tool stdio --safe-mode.
+		return []string{
+			"账号：" + name + " 以你的用户目录运行，使用与终端里相同的登录和设置（含 " + directory + "），会话记录也由它保存在那里。这些只由 " + name + " 自己读写，Alva 不读取、不保存其中的登录信息。",
+			"审批：你在 " + name + " 设置里的允许/拒绝规则先生效，其余需要确认的操作会在 Alva 弹出审批卡。",
+			"以安全模式启动：不加载你的 CLAUDE.md、Skills、已安装的插件、hooks、MCP 服务器和自定义命令；组织管理的策略仍然生效。",
+		}
+	case "pi":
+		// PI_CODING_AGENT_DIR with the private HOME and explicit PATH only; rpc
+		// with the bundled approval extension and every other discovery off.
+		return []string{
+			"账号：使用本机 " + name + " 的登录与模型设置（" + directory + "）。该目录只由 " + name + " 自己读取，Alva 不读取、不保存其中的登录信息；终端里设置的 API Key 环境变量不会带入。",
+			"审批：" + name + " 每次运行 bash、编辑或写文件都会在 Alva 弹出审批卡；读取和搜索直接执行。",
+			"不加载 " + name + " 的扩展、MCP、Skills、提示模板和项目上下文文件。",
+		}
+	}
+	lines := []string{"账号：使用本机 " + name + " 的登录（" + directory + "）。该目录只由 " + name + " 自己读取，Alva 不读取、不保存其中的登录信息。"}
+	if engine, err := DefaultLocalEngine(candidate, 0); err == nil && engine.CodexSandbox == "workspaceWrite" && engine.CodexApprovalPolicy == "onRequest" {
+		lines = append(lines, "默认策略：只有工作区可写、网络关闭；需要更多权限时 "+name+" 会先请你批准。")
+	}
+	return lines
 }
 
 // DefaultLocalEngine turns a usable detection into the enablement record with

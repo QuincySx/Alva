@@ -1,5 +1,5 @@
 // INPUT: Real product SQLite LocalEnginesStore, fake detection and a recording registrar
-// OUTPUT: Row states, explicit enable/disable with CAS, live Targets, restart/failure/startup/soon states and Close admission regressions
+// OUTPUT: Row states, explicit enable/disable with CAS, live Targets, restart/failure/startup/soon states, Claude/Pi enablement with their own directories and Close admission regressions
 // POS: [L7 Hub product test] The service saves only explicit choices and never registers without one
 package product
 
@@ -202,5 +202,69 @@ func TestLocalEnginesRequireCodexAccountDirectoryAndCloseAdmission(t *testing.T)
 	}
 	if _, err = NewLocalEnginesService(t.Context(), store, LocalEnginesOptions{}); err == nil {
 		t.Fatal("service without detection/registration accepted")
+	}
+}
+
+func TestLocalEnginesEnableClaudeAndPiWithTheirOwnConfigDirectories(t *testing.T) {
+	registrar := &localRegistrar{}
+	store, err := productstore.Open(t.Context(), filepath.Join(t.TempDir(), "product"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	found := []hub.LocalEngineCandidate{
+		{Vendor: "codex", Name: "Codex", Problem: "未找到"},
+		{Vendor: "claude", Name: "Claude Code", Command: "/opt/claude", Version: "2.1.325 (Claude Code)", Path: "/opt:/usr/bin"},
+		{Vendor: "pi", Name: "Pi", Command: "/opt/pi", Version: "1.5.2", Path: "/opt:/opt/node/bin:/usr/bin", ConfigDirectory: "/home/u/.pi/agent"},
+	}
+	service, err := NewLocalEnginesService(t.Context(), store, LocalEnginesOptions{
+		Detect: func(context.Context) []hub.LocalEngineCandidate {
+			return append([]hub.LocalEngineCandidate(nil), found...)
+		},
+		Probe:    func(context.Context, string, string) hub.LocalEngineCandidate { return hub.LocalEngineCandidate{} },
+		Register: registrar.register, Supported: []string{"codex", "claude", "pi"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = service.Close(context.Background()) })
+	if err = service.Detect(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	for _, vendor := range []string{"claude", "pi"} {
+		if row := localRow(t, service, vendor); row.State != LocalEngineAvailable || !row.Supported {
+			t.Fatalf("%s must be offered, not shown as coming soon: %+v", vendor, row)
+		}
+	}
+	// Claude without its own ~/.claude would run without the user's login.
+	if err = service.Enable(t.Context(), 1, "claude"); err == nil || len(registrar.calls) != 0 {
+		t.Fatalf("Claude without its local configuration directory enabled: %v", err)
+	}
+	found[1].ConfigDirectory = "/home/u/.claude"
+	if err = service.Detect(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err = service.Enable(t.Context(), 1, "claude"); err != nil {
+		t.Fatal(err)
+	}
+	if err = service.Enable(t.Context(), 2, "pi"); err != nil {
+		t.Fatal(err)
+	}
+	if len(registrar.calls) != 2 || registrar.calls[0].Transport != "stream-json" || registrar.calls[0].ConfigDirectory != "/home/u/.claude" ||
+		registrar.calls[1].Transport != "rpc" || registrar.calls[1].ConfigDirectory != "/home/u/.pi/agent" || registrar.calls[1].Path != found[2].Path {
+		t.Fatalf("registered choices: %+v", registrar.calls)
+	}
+	if targets := service.Targets(); len(targets) != 2 || targets[0].EngineID != "claude" || targets[1].EngineID != "pi" {
+		t.Fatalf("live targets: %+v", targets)
+	}
+	committed, err := store.LocalEngines(t.Context())
+	if err != nil || committed.Revision != 3 || len(committed.Engines) != 2 {
+		t.Fatalf("committed: %+v %v", committed, err)
+	}
+	if err = service.Disable(t.Context(), 3, "claude"); err != nil {
+		t.Fatal(err)
+	}
+	if targets := service.Targets(); len(targets) != 1 || targets[0].EngineID != "pi" || localRow(t, service, "claude").State != LocalEngineAvailable {
+		t.Fatalf("disabling Claude must leave only Pi: %+v", targets)
 	}
 }
