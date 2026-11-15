@@ -32,6 +32,12 @@ const (
 )
 
 const (
+	MessageCommentary    MessagePhase = "commentary"
+	MessagePartialAnswer MessagePhase = "partial_answer"
+	MessageFinalAnswer   MessagePhase = "final_answer"
+)
+
+const (
 	PermissionEquivalent PermissionRelation = "equivalent"
 	PermissionStricter   PermissionRelation = "stricter"
 )
@@ -306,6 +312,7 @@ type Descriptor struct {
 type Effect string
 
 type Event struct {
+	Phase       MessagePhase      `json:"phase,omitempty"`
 	Kind        Kind              `json:"kind"`
 	SessionID   string            `json:"session_id,omitempty"`
 	ID          string            `json:"id,omitempty"`
@@ -495,6 +502,8 @@ type Interjector interface {
 }
 
 type Kind string
+
+type MessagePhase string
 
 type Outcome string
 

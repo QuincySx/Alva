@@ -195,6 +195,19 @@ func TestCodexAppServerFixtureProcess(t *testing.T) {
 				fmt.Println(strings.Repeat("x", (1<<20)+1))
 				os.Exit(0)
 			}
+
+			if strings.HasPrefix(mode, "offered-") {
+				item("item/started", "commandExecution", "cmd", map[string]any{"command": "echo fixture", "status": "inProgress"})
+				offered := []any{"accept", map[string]any{"acceptWithExecpolicyAmendment": map[string]any{"execpolicy_amendment": []string{"echo"}}}, "cancel"}
+				if mode == "offered-both" {
+					offered = append(offered, "decline")
+				}
+				if mode == "offered-session" {
+					offered[0] = "acceptForSession"
+				}
+				write(map[string]any{"id": 7, "method": "item/commandExecution/requestApproval", "params": map[string]any{"threadId": "rpc-native", "turnId": "turn-native", "itemId": "cmd", "command": "echo fixture", "availableDecisions": offered}})
+				continue
+			}
 			if mode == "ask" || mode == "sequential-secret" || mode == "secret-identity" || mode == "cancel" || mode == "resolved" {
 				item("item/started", "commandExecution", "cmd", map[string]any{"command": "echo fixture", "cwd": "/fixture", "status": "inProgress"})
 				write(map[string]any{"id": 7, "method": "item/commandExecution/requestApproval", "params": map[string]any{"threadId": "rpc-native", "turnId": "turn-native", "itemId": "cmd", "command": "echo fixture", "availableDecisions": []string{"accept", "decline"}}})
@@ -260,6 +273,23 @@ func TestCodexAppServerFixtureProcess(t *testing.T) {
 				}
 				item("item/completed", "commandExecution", "cmd", map[string]any{"status": "completed"})
 				finish("completed")
+				continue
+			}
+
+			if strings.HasPrefix(mode, "offered-") {
+				want, status := "cancel", "interrupted"
+				if mode == "offered-both" {
+					want, status = "decline", "completed"
+				}
+				if mode == "offered-allow" {
+					want, status = "accept", "completed"
+				}
+				if id != "rpc-n:7" || string(frame.Result) != `{"decision":"`+want+`"}` {
+					os.Exit(119)
+				}
+				notify("serverRequest/resolved", map[string]any{"requestId": frame.ID})
+				item("item/completed", "commandExecution", "cmd", map[string]any{"status": "declined"})
+				finish(status)
 				continue
 			}
 			if mode == "unknown" {
@@ -1046,5 +1076,58 @@ func TestCodexOversizedFinalMessageKeepsMarkedPrefixAndJournalReference(t *testi
 	run := codexRun{session: "native", rpc: &codexRPC{journal: &journal{}}, emit: func(event engine.Event) error { events = append(events, event); return nil }}
 	if err := run.event(engine.Event{Kind: engine.Message, ID: "answer", Text: "short answer"}); err != nil || len(events) != 1 || events[0].Truncated || events[0].Reference != nil || events[0].Text != "short answer" {
 		t.Fatal("bounded Codex answer was rewritten", err, events)
+	}
+}
+
+func TestCodexUnknownCompletedMessagePhaseRemainsUnknown(t *testing.T) {
+	for _, phase := range []engine.MessagePhase{"", "unknown", engine.MessageCommentary, engine.MessagePartialAnswer, engine.MessageFinalAnswer} {
+		got := codexMessagePhase(phase)
+		if phase == "unknown" {
+			if got != "" {
+				t.Fatal(got)
+			}
+		} else if got != phase {
+			t.Fatal(phase, got)
+		}
+	}
+}
+
+// The current native untrusted command offer is accept + persistent amendment
+// + cancel. A boolean one-shot product response must not invent decline or
+// silently select a broader session/policy amendment.
+func TestCodexAppServerUsesOnlyOfferedOneShotApprovalDecisions(t *testing.T) {
+	for _, mode := range []string{"offered-cancel", "offered-both", "offered-allow", "offered-session"} {
+		t.Run(mode, func(t *testing.T) {
+			a, _ := codexAppServerFixture(t, mode)
+			var terminal engine.Outcome
+			requested, resolved := 0, 0
+			err := a.Execute(t.Context(), engine.Request{OwnerID: "owner", Workspace: t.TempDir(), Prompt: "fixture"}, func(event engine.Event) error {
+				switch event.Kind {
+				case engine.PermissionRequest:
+					requested++
+					if mode == "offered-session" {
+						if err := a.RespondPermission(t.Context(), event.SessionID, event.ID, engine.PermissionDecision{Allow: true}); !errors.Is(err, engine.ErrUnsupported) {
+							t.Fatal("one-shot allow broadened to session or policy", err)
+						}
+					}
+					return a.RespondPermission(t.Context(), event.SessionID, event.ID, engine.PermissionDecision{Allow: mode == "offered-allow"})
+				case engine.InteractionResolved:
+					resolved++
+					if event.Resolution == nil || event.Resolution.Allowed == nil || *event.Resolution.Allowed != (mode == "offered-allow") {
+						t.Fatal("native decision receipt missing", event.Resolution)
+					}
+				case engine.Completed:
+					terminal = event.Outcome
+				}
+				return nil
+			})
+			want := engine.Succeeded
+			if mode == "offered-cancel" || mode == "offered-session" {
+				want = engine.Interrupted
+			}
+			if err != nil || terminal != want || requested != 1 || resolved != 1 {
+				t.Fatal("offered native decision did not settle exactly once", terminal, requested, resolved, err)
+			}
+		})
 	}
 }

@@ -222,3 +222,22 @@ func TestInteractionResolutionAndPermissionDisplayPlacement(t *testing.T) {
 		})
 	}
 }
+
+func TestPublicMessagePhaseHasExplicitKindAndDomain(t *testing.T) {
+	for _, phase := range []MessagePhase{"", MessageCommentary, MessagePartialAnswer, MessageFinalAnswer} {
+		var c StreamContract
+		if err := c.Accept(Event{Kind: SessionStarted, SessionID: "native"}); err != nil {
+			t.Fatal(err)
+		}
+		if err := c.Accept(Event{Kind: Message, ID: "answer", Text: "answer", Phase: phase}); err != nil {
+			t.Fatal(phase, err)
+		}
+	}
+	for _, e := range []Event{{Kind: ToolStart, ID: "tool", Name: "tool", Phase: MessageCommentary}, {Kind: Message, ID: "m", Text: "answer", Phase: "inferred"}} {
+		var c StreamContract
+		_ = c.Accept(Event{Kind: SessionStarted, SessionID: "native"})
+		if err := c.Accept(e); err == nil {
+			t.Fatal("accepted unsupported phase", e)
+		}
+	}
+}

@@ -1,5 +1,5 @@
 // INPUT: Codex app-server item, turn and server-request frames
-// OUTPUT: Bounded engine events (including measured context reports when Codex declares its window), exact native interaction correlation, responses, the relayed resolution (offered choices only) on resolved events and InputDelivered for userMessage items carrying a steered clientId
+// OUTPUT: Bounded engine events with explicit public message phases (including measured context reports when Codex declares its window), exact native interaction correlation, responses, the relayed resolution (offered choices only) on resolved events and InputDelivered for userMessage items carrying a steered clientId
 // POS: [integration / native external-engine adapter] Native facts remain distinct from product ownership and human permission policy
 package process
 
@@ -23,6 +23,7 @@ type codexPending struct {
 	question engine.UserInputRequest
 	accept   bool
 	decline  bool
+	cancel   bool
 }
 
 type codexRun struct {
@@ -44,8 +45,9 @@ type codexRun struct {
 	// displays keeps each open tool's display for the permission request that
 	// asks to run it; resolutions keeps the decision or answers this adapter
 	// relayed until the native resolved notification reports them.
-	displays    map[string]*engine.ToolDisplay
-	resolutions map[string]*engine.InteractionResolution
+	displays      map[string]*engine.ToolDisplay
+	messagePhases map[string]engine.MessagePhase
+	resolutions   map[string]*engine.InteractionResolution
 	// steerOpen, steers (pending by clientUserMessageId) and steerIDs (every
 	// identity used by this run) are guarded by mu; Interject runs elsewhere.
 	steerOpen bool
@@ -65,6 +67,9 @@ func (r *codexRun) reference(id string) *engine.Reference {
 
 func (r *codexRun) event(event engine.Event) error {
 	event.SessionID = r.session
+	if event.Kind == engine.Message || event.Kind == engine.MessageDelta {
+		event.Phase = r.messagePhases[event.ID]
+	}
 	r.rpc.journal.mu.Lock()
 	private := r.rpc.journal.privateOutput
 	secrets := append([]string(nil), r.rpc.journal.secrets...)
@@ -203,7 +208,7 @@ func (a *Adapter) respondCodexPermission(ctx context.Context, session, id string
 		run.mu.Unlock()
 		return engine.ErrSessionNotFound
 	}
-	if decision.Allow && !pending.accept || !decision.Allow && !pending.decline {
+	if decision.Allow && !pending.accept || !decision.Allow && !pending.decline && !pending.cancel {
 		run.mu.Unlock()
 		return fmt.Errorf("%w: native approval does not offer this decision", engine.ErrUnsupported)
 	}
@@ -221,6 +226,11 @@ func (a *Adapter) respondCodexPermission(ctx context.Context, session, id string
 	choice := "decline"
 	if decision.Allow {
 		choice = "accept"
+	} else if !pending.decline && pending.cancel {
+		// Some native untrusted approvals offer cancel instead of decline.
+		// Refuse using the offered interruption; never invent a decision or
+		// broaden a one-shot approval to a session/persistent policy amendment.
+		choice = "cancel"
 	}
 	return run.rpc.send(ctx, map[string]any{"id": pending.id, "result": map[string]string{"decision": choice}}, false)
 }
@@ -503,18 +513,28 @@ func (r *codexRun) handle(ctx context.Context, frame codexFrame) error {
 
 func (r *codexRun) item(completed bool, raw json.RawMessage) error {
 	var item struct {
-		ID               string          `json:"id"`
-		Type             string          `json:"type"`
-		Text             string          `json:"text"`
-		Status           string          `json:"status"`
-		AggregatedOutput string          `json:"aggregatedOutput"`
-		ExitCode         *int            `json:"exitCode"`
-		Success          *bool           `json:"success"`
-		Error            json.RawMessage `json:"error"`
-		ClientID         *string         `json:"clientId"`
+		ID               string              `json:"id"`
+		Type             string              `json:"type"`
+		Text             string              `json:"text"`
+		Phase            engine.MessagePhase `json:"phase"`
+		Status           string              `json:"status"`
+		AggregatedOutput string              `json:"aggregatedOutput"`
+		ExitCode         *int                `json:"exitCode"`
+		Success          *bool               `json:"success"`
+		Error            json.RawMessage     `json:"error"`
+		ClientID         *string             `json:"clientId"`
 	}
 	if json.Unmarshal(raw, &item) != nil || !nativeID.MatchString(item.ID) || item.Type == "" {
 		return errors.New("invalid Codex item")
+	}
+	if item.Type == "agentMessage" {
+		phase := codexMessagePhase(item.Phase)
+		if completed || phase != "" {
+			if r.messagePhases == nil {
+				r.messagePhases = map[string]engine.MessagePhase{}
+			}
+			r.messagePhases[item.ID] = phase
+		}
 	}
 	previous := r.items[item.ID]
 	if !completed {
@@ -606,6 +626,7 @@ func (r *codexRun) serverRequest(ctx context.Context, frame codexFrame) error {
 				if json.Unmarshal(raw, &choice) == nil {
 					pending.accept = pending.accept || choice == "accept"
 					pending.decline = pending.decline || choice == "decline"
+					pending.cancel = pending.cancel || choice == "cancel"
 				}
 			}
 		}
@@ -703,4 +724,15 @@ func (r *codexRun) nativeTurn() string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.turnID
+}
+
+// Completion is authoritative even when the provider omits a phase. Unknown
+// text remains public; a previous commentary hint cannot hide a final answer.
+func codexMessagePhase(phase engine.MessagePhase) engine.MessagePhase {
+	switch phase {
+	case engine.MessageCommentary, engine.MessagePartialAnswer, engine.MessageFinalAnswer:
+		return phase
+	default:
+		return ""
+	}
 }

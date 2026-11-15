@@ -1,5 +1,5 @@
 // INPUT: context, encoding/json, errors, fmt
-// OUTPUT: Runtime, Request (optional Fork, context compaction/report), Event (with bounded tool Display, interaction Resolution, InputDelivered receipts and ContextReport), Usage with optional cache counts, Capabilities (incl. Interjection/Fork/ContextCompaction), PermissionDecision and stream validation
+// OUTPUT: Runtime, Request (optional Fork, context compaction/report), Event (with explicit public MessagePhase, bounded tool Display, interaction Resolution, InputDelivered receipts and ContextReport), Usage with optional cache counts, Capabilities (incl. Interjection/Fork/ContextCompaction), PermissionDecision and stream validation
 // POS: [L4.5 engine contract] Independent multi-engine execution contract without SDK or Hub product policy
 package engine
 
@@ -232,7 +232,18 @@ func (r InteractionResolution) Validate(kind string) error {
 	return nil
 }
 
+// MessagePhase describes explicitly reported public assistant text.
+// Empty is unknown and must remain visible; callers must not infer finality.
+type MessagePhase string
+
+const (
+	MessageCommentary    MessagePhase = "commentary"
+	MessagePartialAnswer MessagePhase = "partial_answer"
+	MessageFinalAnswer   MessagePhase = "final_answer"
+)
+
 type Event struct {
+	Phase       MessagePhase      `json:"phase,omitempty"`
 	Kind        Kind              `json:"kind"`
 	SessionID   string            `json:"session_id,omitempty"`
 	ID          string            `json:"id,omitempty"`
@@ -301,6 +312,16 @@ func (s *StreamContract) Accept(event Event) error {
 	}
 	if event.Question != nil && event.Kind != UserInputRequested {
 		return errors.New("user input belongs only to an explicit question event")
+	}
+	if event.Phase != "" {
+		if event.Kind != Message && event.Kind != MessageDelta {
+			return errors.New("message phase belongs only to assistant text")
+		}
+		switch event.Phase {
+		case MessageCommentary, MessagePartialAnswer, MessageFinalAnswer:
+		default:
+			return errors.New("unknown assistant message phase")
+		}
 	}
 	if event.Truncated && event.Kind != Message && event.Kind != ContentBlock && event.Kind != ToolEnd {
 		return errors.New("only a final message, content block or tool result can be truncated")
