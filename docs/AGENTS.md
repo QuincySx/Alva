@@ -18,5 +18,6 @@ Do not treat archived Rust paths or competitor examples as active implementation
 | history/ | Complete dated Go checkpoints and initial repository layout review |
 | BUS-RULES.md | Typed capabilities and explicit bounded notifications |
 | REGISTRAR-RULES.md | Assembly contribution boundaries |
+| acceptance/ | v1「可分享给别人用」目标与 J0–J8 真实窗口验收旅程、判定规则和状态表；是 v1 完成的唯一判定 |
 | ROADMAP.md | Agent能力链、源码/接线/验收分开的当前收口清单，输入投递→Worktree会话→改动安全→查找/呈现的交付顺序，以及v1原里程碑与长会话预算；进度与证据仍在 MIGRATION |
 | adr/ | Accepted Go stack decision, ADR 0013 v1 scope/content blocks/long-session/narrowing amendments and historical archive pointer |
