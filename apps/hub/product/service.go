@@ -1,5 +1,5 @@
 // INPUT: context, private files, hub supervisor/store and owner-scoped native artifact repository
-// OUTPUT: HubService with durable admission, explicit immutable draft selections and shared developer job owner
+// OUTPUT: HubService with durable admission, explicit immutable draft selections, the optional Search service and shared developer job owner
 // POS: [L7 Hub product] UI-independent shared Hub product service, not an alternate native fact authority
 package product
 
@@ -92,6 +92,9 @@ type HubService struct {
 	// Traces is the narrow execution-trace reader; UI reads native trace
 	// metadata only through it, never through Store, Repository or Inspector.
 	Traces *TraceService
+	// Search is the global message search and the owner of its background
+	// index backfill; titles stay with Conversations.Page.
+	Search *SearchService
 	// Settings is the only settings entry for UI: application intent,
 	// per-workspace approvals and session overrides, never Store directly.
 	Settings *SettingsService

@@ -697,6 +697,16 @@ func (s *PreferencesService) Snapshot() hub.Preferences
 
 func (s *PreferencesService) Update(ctx context.Context, update hub.PreferenceUpdate) (hub.Preferences, error)
 
+func (s *SearchService) Archived(ctx context.Context, ids []string) (map[string]bool, error)
+
+func (s *SearchService) Close(ctx context.Context) error
+
+func (s *SearchService) FindMessages(ctx context.Context, query string, cursor hub.MessageSearchCursor, limit int) (hub.MessageSearchPage, error)
+
+func (s *SearchService) Progress() (hub.MessageIndexProgress, string)
+
+func (s *SearchService) StartIndexing() error
+
 func (s *SettingsService) Approve(ctx context.Context, sessionID, kind, item string, approve bool) (SettingsView, error)
 
 func (s *SettingsService) ApproveExact(ctx context.Context, sessionID, kind, item, fingerprint string) (SettingsView, error)
@@ -944,6 +954,8 @@ func NewHubService(store ServiceStore, runtime *hub.Runtime, repository storage.
 func NewLocalEnginesService(ctx context.Context, store hub.LocalEnginesStore, options LocalEnginesOptions) (*LocalEnginesService, error)
 
 func NewPreferencesService(ctx context.Context, store hub.PreferencesStore) (*PreferencesService, error)
+
+func NewSearchService(store hub.MessageSearchStore) (*SearchService, error)
 
 func NewTeamCoordinator(store hub.TeamStore, runtime *hub.Runtime) *TeamCoordinator
 
@@ -2078,6 +2090,8 @@ type HubService struct {
 
 	Traces *TraceService
 
+	Search *SearchService
+
 	Settings *SettingsService
 
 	Context *ContextService
@@ -2230,6 +2244,9 @@ type ResolvedTarget struct {
 	Config       provider.Config
 	ImageCapable bool
 	FallbackKeys []string
+}
+
+type SearchService struct {
 }
 
 type ServiceStore interface {

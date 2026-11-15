@@ -1,5 +1,5 @@
-// INPUT: context, database/sql, encoding/json, hub, storage/sqlite and system/privatefs
-// OUTPUT: Store implementing isolated durable Hub facts, tombstone-safe Attempt claims, superseded-delta deletion, Turn-sequenced history, idempotent derived/local-engine tables and exclusive recovery
+// INPUT: context, database/sql, encoding/json, hub, storage/sqlite, the FTS5 extension and system/privatefs
+// OUTPUT: Store implementing isolated durable Hub facts, tombstone-safe Attempt claims, superseded-delta deletion, Turn-sequenced history, idempotent derived/local-engine/message-index tables and exclusive recovery
 // POS: [L7 Hub product] Product SQLite authority separate from native SessionRepository execution records
 package sqlite
 
@@ -11,10 +11,12 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
 	"github.com/ncruces/go-sqlite3"
+	"github.com/ncruces/go-sqlite3/ext/fts5"
 
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/integration/engine"
@@ -32,6 +34,9 @@ type Store struct {
 	// for an in-flight millisecond-scale read (busy_timeout bounds it).
 	list *sql.DB
 	lock *private.Lock
+	// messagesPurged records that no soft-deleted session still has message
+	// index rows; a delete that leaves some behind clears it again.
+	messagesPurged atomic.Bool
 }
 
 func Open(ctx context.Context, dir string) (*Store, error) {
@@ -39,7 +44,9 @@ func Open(ctx context.Context, dir string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	db, err := private.Open(ctx, dir, "product.sqlite")
+	// Both connections register FTS5: the message index is a trigram FTS5
+	// table, written in the write transactions and read by searches.
+	db, err := private.Open(ctx, dir, "product.sqlite", fts5.Register)
 	if err != nil {
 		lock.Close()
 		return nil, err
@@ -311,6 +318,13 @@ func Open(ctx context.Context, dir string) (*Store, error) {
 		s.Close()
 		return nil, err
 	}
+	// The message index is derived the same way: older binaries ignore it and
+	// the resumable backfill covers whatever they commit meanwhile.
+	if err = messageSearchSchema(ctx, initialization); err != nil {
+		initialization.Rollback()
+		s.Close()
+		return nil, err
+	}
 	if err = validateAppSettingsSchema(ctx, initialization); err != nil {
 		initialization.Rollback()
 		s.Close()
@@ -332,7 +346,7 @@ func Open(ctx context.Context, dir string) (*Store, error) {
 		s.Close()
 		return nil, err
 	}
-	if s.list, err = private.Open(ctx, dir, "product.sqlite", func(connection *sqlite3.Conn) error { return connection.Exec("PRAGMA query_only=ON") }); err != nil {
+	if s.list, err = private.Open(ctx, dir, "product.sqlite", fts5.Register, func(connection *sqlite3.Conn) error { return connection.Exec("PRAGMA query_only=ON") }); err != nil {
 		s.Close()
 		return nil, err
 	}
@@ -929,11 +943,16 @@ func beginComposerTurnAs(ctx context.Context, tx *sql.Tx, id string, input hub.C
 			}
 		}
 		claim = hub.Claim{Session: session, Branch: branch, Turn: turn, Attempt: attempt, Handoff: h}
-		input, err := body(hub.HistoryEntry{Origin: input.Origin, Input: input.UserText, InputFiles: engine.CloneInputFiles(input.Files), InputSkills: engine.CloneInputSkills(input.Skills), SessionID: id, TurnID: turn.ID, AttemptID: attempt.ID, Time: now()})
+		userText, at := input.UserText, now()
+		input, err := body(hub.HistoryEntry{Origin: input.Origin, Input: input.UserText, InputFiles: engine.CloneInputFiles(input.Files), InputSkills: engine.CloneInputSkills(input.Skills), SessionID: id, TurnID: turn.ID, AttemptID: attempt.ID, Time: at})
 		if err != nil {
 			return err
 		}
-		if _, err = tx.ExecContext(ctx, `INSERT INTO hub_events(session,turn,attempt,data) VALUES(?,?,?,?)`, id, turn.ID, attempt.ID, input); err != nil {
+		inserted, err := tx.ExecContext(ctx, `INSERT INTO hub_events(session,turn,attempt,data) VALUES(?,?,?,?)`, id, turn.ID, attempt.ID, input)
+		if err != nil {
+			return err
+		}
+		if err = indexInserted(ctx, tx, inserted, id, turn.ID, hub.MessageRoleUser, userText, at); err != nil {
 			return err
 		}
 		if err = saveHandoff(ctx, tx, id, turn.ID, attempt.ID, h); err != nil {
@@ -1113,6 +1132,17 @@ func (s *Store) Record(ctx context.Context, attemptID string, event engine.Event
 			return err
 		}
 		inserted, err := tx.ExecContext(ctx, `INSERT INTO hub_events(session,turn,attempt,data) VALUES(?,?,?,?)`, attempt.SessionID, attempt.TurnID, attempt.ID, data)
+		if err != nil {
+			return err
+		}
+		// A final assistant message and an interjection receipt are committed
+		// message text: index them in this same transaction.
+		switch event.Kind {
+		case engine.Message:
+			err = indexInserted(ctx, tx, inserted, attempt.SessionID, attempt.TurnID, hub.MessageRoleAssistant, event.Text, entry.Time)
+		case engine.InputDelivered:
+			err = indexInserted(ctx, tx, inserted, attempt.SessionID, attempt.TurnID, hub.MessageRoleUser, event.Text, entry.Time)
+		}
 		if err != nil {
 			return err
 		}

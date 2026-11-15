@@ -49,8 +49,21 @@ const (
 )
 
 const (
+	MaxMessageSearchQuery = 256
+	MaxMessageSearchTerms = 8
+	MaxMessageSearchPage  = 50
+
+	MinIndexedTermRunes = 3
+)
+
+const (
 	MaxPendingInputs    = 8
 	MaxPendingInputText = 16 << 10
+)
+
+const (
+	MessageRoleUser      MessageRole = "user"
+	MessageRoleAssistant MessageRole = "assistant"
 )
 
 const (
@@ -371,6 +384,10 @@ func LocalEngineName(vendor string) string
 
 func LoopbackHost(host string) bool
 
+func MatchMessage(text string, terms []string) bool
+
+func MessageSnippet(text string, terms []string) (snippet string, matches []TextSpan, ok bool)
+
 func ModelPreferenceKey(target Target) string
 
 func New(store ExecutionStore, options ...RuntimeOption) *Runtime
@@ -381,6 +398,8 @@ func NewWithWaits(store interface {
 	ExecutionStore
 	WaitStore
 }, options ...RuntimeOption) *Runtime
+
+func ParseMessageQuery(query string) ([]string, error)
 
 func PreferenceChoices() PreferenceOptions
 
@@ -585,6 +604,14 @@ import (
 	"sort"
 
 	"github.com/QuincySx/Alva/integration/engine"
+)
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 import (
@@ -1441,6 +1468,44 @@ type MediaDecoder struct {
 	HostAccessApproved bool   `json:"host_access_approved"`
 }
 
+type MessageHit struct {
+	SessionID string      `json:"session_id"`
+	Title     string      `json:"title"`
+	Workspace string      `json:"workspace,omitempty"`
+	Archived  bool        `json:"archived,omitempty"`
+	Sequence  uint64      `json:"sequence"`
+	TurnID    string      `json:"turn_id,omitempty"`
+	Role      MessageRole `json:"role"`
+	Snippet   string      `json:"snippet"`
+	Matches   []TextSpan  `json:"matches,omitempty"`
+	Time      int64       `json:"time"`
+}
+
+type MessageIndexProgress struct {
+	Scanned uint64 `json:"scanned"`
+	Total   uint64 `json:"total"`
+	Done    bool   `json:"done"`
+}
+
+type MessageRole string
+
+type MessageSearchCursor struct {
+	Before uint64 `json:"before,omitempty"`
+}
+
+type MessageSearchPage struct {
+	Hits     []MessageHit        `json:"hits"`
+	Next     MessageSearchCursor `json:"next"`
+	HasMore  bool                `json:"has_more"`
+	Examined int                 `json:"examined"`
+}
+
+type MessageSearchStore interface {
+	SearchMessages(ctx context.Context, query string, cursor MessageSearchCursor, limit int) (MessageSearchPage, error)
+	BackfillMessageIndex(ctx context.Context, maxEvents int) (MessageIndexProgress, error)
+	ArchivedSessions(ctx context.Context, ids []string) (map[string]bool, error)
+}
+
 type ModelConnection struct {
 	ID         string `json:"id"`
 	Revision   uint64 `json:"revision"`
@@ -1812,6 +1877,11 @@ type TeamWorkerSnapshot struct {
 	LastOutcome *TeamTaskIndex  `json:"last_outcome,omitempty"`
 }
 
+type TextSpan struct {
+	Start int `json:"start"`
+	End   int `json:"end"`
+}
+
 type TimelineEvent struct {
 	Kind         string  `json:"kind"`
 	Text         string  `json:"text"`
@@ -2158,6 +2228,8 @@ var ErrInvalidGoal = errors.New("invalid goal")
 var ErrInvalidPreferences = errors.New("invalid application preferences")
 
 var ErrLocalEnginesConflict = errors.New("local engine settings changed; reload before saving")
+
+var ErrMessageQuery = errors.New("搜索词需为 1–256 字节、最多 8 个词")
 
 var ErrModelPreferenceConflict = errors.New("model preference changed; reload before saving")
 

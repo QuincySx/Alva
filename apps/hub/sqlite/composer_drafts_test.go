@@ -285,7 +285,7 @@ func TestComposerSchemaSixFailureRollsBackDraftsBeforeRecovery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = legacy.BeginTurn(t.Context(), session.ID, "explicit fixture"); err != nil {
+	if _, err = legacyBeginTurn(t, legacy, session.ID, "explicit fixture"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = db.ExecContext(t.Context(), `CREATE TABLE hub_composer_files(foreign_fact TEXT)`); err != nil {

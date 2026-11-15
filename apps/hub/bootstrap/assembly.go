@@ -1,5 +1,5 @@
 // INPUT: Explicit product directory, chat/developer routes, approved external executable/CLI configuration snapshots and opt-in saved local CLI choices
-// OUTPUT: Shared Application assembly, explicit cold initial engine selection and owned developer/chat shutdown for desktop/server
+// OUTPUT: Shared Application assembly, explicit cold initial engine selection, the background message-index backfill owner and owned developer/chat shutdown for desktop/server
 // POS: [L7 Hub product] One Hub product recipe above engine adapters; no UI dependency or startup execution
 package bootstrap
 
@@ -751,6 +751,15 @@ func Open(ctx context.Context, config Config) (application *Application, result 
 	}
 	service.Transcripts = &product.TranscriptService{Store: store}
 	service.Traces = product.NewTraceService(store, service)
+	// Message search indexes new commits in their own transaction; history
+	// from before the index is backfilled in bounded background batches that
+	// never hold up opening the application.
+	if service.Search, err = product.NewSearchService(store); err != nil {
+		return nil, err
+	}
+	if err = service.Search.StartIndexing(); err != nil {
+		return nil, err
+	}
 	service.Documents = document.NewProcessor()
 	service.Goals, err = product.NewGoalsService(store, store, repository)
 	if err != nil {
@@ -872,6 +881,12 @@ func (a *Application) Close(ctx context.Context) error {
 	defer a.closeMu.Unlock()
 	if a.closed {
 		return a.closeErr
+	}
+	// The index backfill writes through the product store; it stops first.
+	if a.Service != nil && a.Service.Search != nil {
+		if err := a.Service.Search.Close(ctx); err != nil {
+			return err
+		}
 	}
 	if a.Service != nil && a.Service.Companions != nil {
 		if err := a.Service.Companions.Close(ctx); err != nil {

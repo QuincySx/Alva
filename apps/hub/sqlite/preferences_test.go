@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ncruces/go-sqlite3/ext/fts5"
+
 	"github.com/QuincySx/Alva/apps/hub"
 	private "github.com/QuincySx/Alva/platform/storage/sqlite"
 )
@@ -433,7 +435,9 @@ func TestPreferencesCorruptionAndMissingStateNeverReset(t *testing.T) {
 
 func preferencesVersionOneDatabase(t *testing.T, dir string) *sql.DB {
 	t.Helper()
-	db, err := private.Open(context.Background(), dir, "product.sqlite")
+	// FTS5 is only registered (no table is created) so legacyBeginTurn can
+	// lend today's message index to a legacy writer for one call.
+	db, err := private.Open(context.Background(), dir, "product.sqlite", fts5.Register)
 	if err != nil {
 		t.Fatal(err)
 	}

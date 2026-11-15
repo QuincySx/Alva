@@ -422,7 +422,7 @@ func TestConnectionCreationSchemaSevenMigrationAndFailureBeforeRecovery(t *testi
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err = legacy.BeginTurn(t.Context(), session.ID, "fixture running turn"); err != nil {
+		if _, err = legacyBeginTurn(t, legacy, session.ID, "fixture running turn"); err != nil {
 			t.Fatal(err)
 		}
 		if broken {

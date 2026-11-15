@@ -568,6 +568,7 @@ func (p *NativePage) navigateWorkspaceConversationAfter(id string, after func())
 			}
 			if err != nil {
 				p.problem = err.Error()
+				p.pendingAround = 0 // a jump that never navigated must not land on the next selection
 				return
 			}
 			p.openWorkspaceDeveloperAfter(scope, tab.ID, true, after)

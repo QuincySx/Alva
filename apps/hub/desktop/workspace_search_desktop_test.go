@@ -158,7 +158,7 @@ func workspaceSearchClick(t *testing.T, tester *ui.Tester, label string) {
 // and proves the text actually landed before the test submits it.
 func typeWorkspaceSearchQuery(t *testing.T, p *NativePage, tester *ui.Tester, value string) {
 	t.Helper()
-	if err := tester.Click("Find saved session by title or workspace"); err != nil {
+	if err := tester.Click("Find saved session or message"); err != nil {
 		t.Fatal(err)
 	}
 	tester.Command("selectAll")

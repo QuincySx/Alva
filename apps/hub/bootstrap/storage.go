@@ -44,6 +44,7 @@ type ProductStorage interface {
 	hub.ComposerExecutionStore
 	hub.PendingStore
 	hub.VersionStore
+	hub.MessageSearchStore
 	Close() error
 }
 

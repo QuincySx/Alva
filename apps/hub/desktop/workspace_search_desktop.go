@@ -1,6 +1,6 @@
-// INPUT: Dialog-local query text, shared Store.PageSessions pages and the page's own session selection owner.
-// OUTPUT: Centered saved-session search dialog with committed-query pages, stale-input guard, real retry and cancel.
-// POS: [L7 Hub UI] Reads bounded session indexes only; opening, typing, paging or cancelling never navigates or executes.
+// INPUT: Dialog-local query text, shared Conversations.Page title pages, SearchService message pages/archived marks and the page's own navigation owner.
+// OUTPUT: Centered search dialog: debounced committed queries, title results first then message results, stale-input guard, real retry and cancel.
+// POS: [L7 Hub UI] Reads bounded session and message indexes only; typing, paging or cancelling never navigates or executes.
 //go:build desktop
 
 package hubdesktop
@@ -37,6 +37,14 @@ type workspaceSearchState struct {
 	cancel           context.CancelFunc
 	epoch            uint64
 	input            ui.Handle
+	// archived marks title results whose conversation tab was closed.
+	archived map[string]bool
+	// messages are the committed-message results of the submitted query.
+	messages workspaceSearchMessages
+	// debounce is the typing pause timer; debounceSeq retires a fired timer
+	// whose text was replaced, submitted or closed meanwhile.
+	debounce    *time.Timer
+	debounceSeq uint64
 	// Render-side phase dedup belongs to the UI thread, like every other field
 	// here. The read-side facts travel by value to their own goroutine instead.
 	renderEpoch                 uint64
@@ -116,10 +124,43 @@ func (p *NativePage) submitWorkspaceSearch() {
 	p.loadWorkspaceSearchTarget(workspacePageTarget(hub.SessionCursor{}, nil, p.search.query))
 }
 
+// workspaceSearchDebounce is the typing pause after which the dialog commits
+// the typed text by itself. A keystroke only restarts this timer; the one
+// bounded read happens when typing stops, or at once on Enter.
+const workspaceSearchDebounce = 300 * time.Millisecond
+
+func (p *NativePage) scheduleWorkspaceSearch() {
+	v := &p.search
+	p.stopWorkspaceSearchDebounce()
+	seq, typed := v.debounceSeq, v.query
+	v.debounce = time.AfterFunc(workspaceSearchDebounce, func() {
+		p.dispatch(func() {
+			if v.debounceSeq != seq || !v.open || v.query != typed {
+				return
+			}
+			v.debounce = nil
+			if v.query == v.submitted && v.hasPage && !v.loading && v.problem == "" {
+				return // typed back to the text already shown
+			}
+			p.submitWorkspaceSearch()
+		})
+	})
+}
+
+func (p *NativePage) stopWorkspaceSearchDebounce() {
+	v := &p.search
+	v.debounceSeq++
+	if v.debounce != nil {
+		v.debounce.Stop()
+		v.debounce = nil
+	}
+}
+
 func (p *NativePage) closeWorkspaceSearch() {
 	v := &p.search
 	v.open, v.wantFocus, v.loading = false, false, false
 	v.renderLogged = false
+	p.stopWorkspaceSearchDebounce()
 	p.cancelWorkspaceSearchRead()
 }
 
@@ -130,12 +171,14 @@ func (p *NativePage) cancelWorkspaceSearchRead() {
 		v.cancel = nil
 	}
 	v.epoch++
+	p.cancelWorkspaceSearchMessages()
 }
 
 // A re-entry cancels and epochs out the previous read, so fast re-typing, a
 // close, or a reopen cannot let an older page overwrite a newer one.
 func (p *NativePage) loadWorkspaceSearchTarget(target workspacePageRequest[hub.SessionCursor]) {
 	v := &p.search
+	p.stopWorkspaceSearchDebounce()
 	p.cancelWorkspaceSearchRead()
 	ctx, cancel := context.WithCancel(p.ctx)
 	v.cancel = cancel
@@ -143,6 +186,9 @@ func (p *NativePage) loadWorkspaceSearchTarget(target workspacePageRequest[hub.S
 	epoch, query, cursor := v.epoch, target.query, target.cursor
 	v.request = workspacePageTarget(cursor, target.back, query)
 	v.loading, v.problem = true, ""
+	// A fresh query (not a title page step) also reads its first message page.
+	search := p.Service.Search
+	withMessages := search != nil && query != "" && cursor == (hub.SessionCursor{}) && len(target.back) == 0
 	// request fires after the cancel and epoch settle so the initial read, a
 	// pager step and an explicit retry all report the same epoch they carry.
 	trace := p.newWorkspaceSearchTrace(epoch, p.search.query, query)
@@ -154,6 +200,19 @@ func (p *NativePage) loadWorkspaceSearchTarget(target workspacePageRequest[hub.S
 		page, err := p.Service.Conversations.Page(ctx, query, cursor, workspaceSearchPageSize)
 		trace.log("store-done", "store_ms", time.Since(storeStarted).Milliseconds(),
 			"err", err != nil, "result_count", len(page.Sessions))
+		var archived map[string]bool
+		if err == nil && search != nil && len(page.Sessions) > 0 {
+			ids := make([]string, len(page.Sessions))
+			for i, session := range page.Sessions {
+				ids[i] = session.ID
+			}
+			archived, err = search.Archived(ctx, ids)
+		}
+		var messages hub.MessageSearchPage
+		var messageErr error
+		if err == nil && withMessages {
+			messages, messageErr = search.FindMessages(ctx, query, hub.MessageSearchCursor{}, workspaceSearchMessagePage)
+		}
 		if ctx.Err() != nil {
 			trace.log("ctx-skip", "cancelled", true)
 			return // cancelled by a newer query, a close, or window teardown
@@ -173,6 +232,11 @@ func (p *NativePage) loadWorkspaceSearchTarget(target workspacePageRequest[hub.S
 			// only after a successful read.
 			v.sessions, v.page, v.cursor = page.Sessions, page, cursor
 			v.back, v.submitted, v.loadedQuery, v.hasPage = target.back, query, query, true
+			v.archived = archived
+			if withMessages || query == "" {
+				v.messages.reset(query, withMessages)
+				v.messages.accept(messages, messageErr, false)
+			}
 			trace.log("applied", "loading", false, "result_count", len(page.Sessions))
 		})
 	}()
@@ -246,8 +310,9 @@ func (p *NativePage) buildWorkspaceSearch(c *ui.Context) {
 			Padding(16).Gap(12).Radius(workspacePaneRadius).Background(t.Surface)
 		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
 			ui.Icon(c, workspaceIcon("search")).Size(workspaceIconSize, workspaceIconSize).TextColor(t.TextMuted).Shrink(0)
-			search := workspaceControlInput(c, "session-search", &v.query).Label("Find saved session by title or workspace").
-				Placeholder("搜索已存任务").Grow(1).MinWidth(0).Bind(&v.input)
+			search := workspaceControlInput(c, "session-search", &v.query).Label("Find saved session or message").
+				Placeholder("搜索任务标题、目录或消息").Grow(1).MinWidth(0).Bind(&v.input)
+			search.OnChange(p.scheduleWorkspaceSearch)
 			search.OnSubmit(p.submitWorkspaceSearch)
 			search.OnShortcut(0, ui.KeyEscape, p.closeWorkspaceSearch)
 			if v.wantFocus {
@@ -275,28 +340,31 @@ func (p *NativePage) buildWorkspaceSearch(c *ui.Context) {
 			case !valid:
 				// Typed but uncommitted text has no result set yet; the visible
 				// list stays empty instead of reusing the previous query's page.
-				workspaceSearchStatus(c, "未搜索", "Saved session search not submitted")
-			case len(v.sessions) == 0:
-				label := "没有匹配的任务"
-				if v.submitted == "" {
-					label = "还没有已存任务"
-				}
-				workspaceSearchStatus(c, label, "Saved session search empty")
+				// The typing pause (or Enter) commits it.
+				workspaceSearchStatus(c, "停止输入后开始搜索", "Saved session search not submitted")
+			case v.submitted == "" && len(v.sessions) == 0:
+				workspaceSearchStatus(c, "还没有已存任务", "Saved session search empty")
+			case v.submitted != "" && len(v.sessions) == 0 && v.messages.nothingFound():
+				p.buildWorkspaceSearchNothing(c)
 			default:
+				if v.submitted != "" && len(v.sessions) > 0 {
+					workspaceSearchSection(c, "会话", "Session title results")
+				}
 				for _, session := range v.sessions {
 					p.buildWorkspaceSearchResult(c, session)
 				}
+				if v.page.HasMore || len(v.back) > 0 {
+					ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
+						workspaceControlButton(c, "session-search-previous", "上一页", "secondary", len(v.back) == 0).
+							Label("Previous saved session page").OnClick(p.previousWorkspaceSearch)
+						ui.Spacer(c)
+						workspaceControlButton(c, "session-search-next", "下一页", "secondary", !v.page.HasMore).
+							Label("Next saved session page").OnClick(p.nextWorkspaceSearch)
+					})
+				}
+				p.buildWorkspaceSearchMessages(c)
 			}
 		})
-		if valid && (v.page.HasMore || len(v.back) > 0) {
-			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
-				workspaceControlButton(c, "session-search-previous", "上一页", "secondary", !valid || len(v.back) == 0).
-					Label("Previous saved session page").OnClick(p.previousWorkspaceSearch)
-				ui.Spacer(c)
-				workspaceControlButton(c, "session-search-next", "下一页", "secondary", !valid || !v.page.HasMore).
-					Label("Next saved session page").OnClick(p.nextWorkspaceSearch)
-			})
-		}
 	})
 	if modal.Dismissed() {
 		p.closeWorkspaceSearch() // Escape and backdrop cancel the read too
@@ -309,33 +377,45 @@ func workspaceSearchStatus(c *ui.Context, label, accessible string) {
 		FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.TextMuted)
 }
 
-func (p *NativePage) buildWorkspaceSearchResult(c *ui.Context, session hub.Session) {
+// workspaceSearchRow is the one activatable result row of the dialog, shared
+// by title and message results so both keep the same hover, selection and
+// disabled behavior.
+func (p *NativePage) workspaceSearchRow(c *ui.Context, key, label, tooltip string, selected bool, open func(), content func(iconColor ui.Color)) {
 	t := c.Theme()
-	label := p.sessionLabel(session)
-	selected := p.selected == session.ID
-	row := ui.ButtonBase(c.Key("session-result-"+session.ID)).Label("Open saved session "+session.ID).
-		Tooltip(label).FillWidth().MinWidth(0).MinHeight(workspaceNavigationRowHeight).
+	row := ui.ButtonBase(c.Key(key)).Label(label).
+		Tooltip(tooltip).FillWidth().MinWidth(0).MinHeight(workspaceNavigationRowHeight).
 		Padding(4, 8).Gap(8).AlignItems(ui.Center).Radius(8).Selected(selected).Disabled(p.busy)
 	if selected {
 		row.Background(t.Surface)
 	} else if row.Hovered() {
 		row.Background(t.SurfaceHover)
 	}
-	row.OnClick(func() { p.openWorkspaceSearchResult(session.ID) }).Children(func() {
-		iconColor := t.TextMuted
-		if selected {
-			iconColor = t.Text
-		}
-		ui.Icon(c, workspaceIcon("message-square")).Size(workspaceIconSize, workspaceIconSize).TextColor(iconColor).Shrink(0)
-		directory := session.Workspace
-		if directory == "" {
-			directory = "未指定项目"
-		}
-		ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-			ui.Text(c, session.Title).Label("Session title " + session.ID).FillWidth().SingleLine().
-				FontSize(workspaceFontBody).LineHeight(1.5).TextColor(t.Text)
-			ui.Text(c, directory).Label("Session workspace " + session.ID).FillWidth().SingleLine().
-				FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.TextMuted)
+	iconColor := t.TextMuted
+	if selected {
+		iconColor = t.Text
+	}
+	row.OnClick(open).Children(func() { content(iconColor) })
+}
+
+func (p *NativePage) buildWorkspaceSearchResult(c *ui.Context, session hub.Session) {
+	t := c.Theme()
+	p.workspaceSearchRow(c, "session-result-"+session.ID, "Open saved session "+session.ID, p.sessionLabel(session), p.selected == session.ID,
+		func() { p.openWorkspaceSearchResult(session.ID) }, func(iconColor ui.Color) {
+			ui.Icon(c, workspaceIcon("message-square")).Size(workspaceIconSize, workspaceIconSize).TextColor(iconColor).Shrink(0)
+			directory := session.Workspace
+			if directory == "" {
+				directory = "未指定项目"
+			}
+			ui.Column(c).Grow(1).MinWidth(0).Children(func() {
+				ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, session.Title).Label("Session title " + session.ID).Grow(1).MinWidth(0).SingleLine().
+						FontSize(workspaceFontBody).LineHeight(1.5).TextColor(t.Text)
+					if p.search.archived[session.ID] {
+						workspaceSearchArchivedBadge(c, "session-archived-"+session.ID)
+					}
+				})
+				ui.Text(c, directory).Label("Session workspace " + session.ID).FillWidth().SingleLine().
+					FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.TextMuted)
+			})
 		})
-	})
 }
