@@ -51,6 +51,12 @@ func (s *connectionFaultStore) CreateConnection(ctx context.Context, request hub
 func (s *connectionFaultStore) ConnectionCreation(ctx context.Context, id string) (hub.ConnectionCreationReceipt, error) {
 	return s.ConnectionsStore.(hub.ConnectionCreationStore).ConnectionCreation(ctx, id)
 }
+func (s *connectionFaultStore) SaveConnectionTest(ctx context.Context, id string, revision uint64, test hub.ConnectionTest) error {
+	return s.ConnectionsStore.(hub.ConnectionTestStore).SaveConnectionTest(ctx, id, revision, test)
+}
+func (s *connectionFaultStore) LoadConnectionTest(ctx context.Context, id string) (hub.ConnectionTest, uint64, bool, error) {
+	return s.ConnectionsStore.(hub.ConnectionTestStore).LoadConnectionTest(ctx, id)
+}
 func (s *connectionFaultStore) saveConnection(ctx context.Context, commit func() (hub.ModelConnection, error)) (hub.ModelConnection, error) {
 	s.writes.Add(1)
 	if s.entered != nil {
@@ -110,7 +116,10 @@ func connectionClick(t *testing.T, tester *ui.Tester, label string) {
 				break
 			}
 			dy := float32(0)
-			if box.Y < viewport.Y {
+			if box.W == 0 && box.H == 0 && box.Y <= viewport.Y+1 {
+				// A control scrolled out above the viewport collapses to zero size.
+				dy = -80
+			} else if box.Y < viewport.Y {
 				dy = box.Y - viewport.Y - 8
 			} else if box.Y+box.H > viewport.Y+viewport.H {
 				dy = box.Y + box.H - viewport.Y - viewport.H + 8
@@ -218,7 +227,7 @@ func TestNativeConnectionsExplicitSaveRoutesAndSecretRedaction(t *testing.T) {
 		}
 	}
 	connectionClick(t, tester, "Edit connection")
-	connectionClick(t, tester, "Clear saved API Key")
+	connectionClick(t, tester, "Delete key 1")
 	connectionClick(t, tester, "Save connection")
 	settleConnections(t, p, tester)
 	entry = s.Connections.Snapshot()[0]
@@ -313,9 +322,13 @@ func TestNativeConnectionsBackCancelFailureConflictAndColdBuild(t *testing.T) {
 	if p.connections.draft.Name != "OpenAI" || p.connections.draft.ExpectedRevision != 2 {
 		t.Fatal("explicit reload did not load committed revision")
 	}
-	connectionType(t, tester, "Edit API Key", "dummy-unsaved-key")
+	connectionClick(t, tester, "Replace key 1")
+	connectionType(t, tester, "Replacement for key 1", "dummy-unsaved-key")
+	if p.connections.keyRows[0].value != "dummy-unsaved-key" {
+		t.Fatal("row replacement did not hold the typed key")
+	}
 	connectionClick(t, tester, "Cancel connection draft")
-	if p.connections.draft.APIKey != "" || len(p.connections.headers) != 0 || p.connections.mode != "" {
+	if p.connections.draft.APIKey != "" || p.connections.keyRows != nil || len(p.connections.headers) != 0 || p.connections.mode != "" {
 		t.Fatal("Cancel retained secret fields")
 	}
 	connectionClick(t, tester, "Back to workspace")
@@ -719,8 +732,12 @@ func TestNativeConnectionsKeyVisibilityOnlyRevealsCurrentDraft(t *testing.T) {
 	connectionClick(t, tester, "Save connection")
 	settleConnections(t, p, tester)
 	connectionClick(t, tester, "Edit connection")
+	if _, found := tester.Find("Edit API Key"); found {
+		t.Fatal("a connection with saved keys must edit them through their rows")
+	}
+	connectionClick(t, tester, "Replace key 1")
 	connectionClick(t, tester, "Toggle API Key visibility")
-	if p.connections.draft.APIKey != "" || tester.HasText(key) {
+	if p.connections.draft.APIKey != "" || p.connections.keyRows[0].value != "" || tester.HasText(key) {
 		t.Fatal("reveal read a saved credential into the empty edit draft")
 	}
 	connectionClick(t, tester, "Cancel connection draft")

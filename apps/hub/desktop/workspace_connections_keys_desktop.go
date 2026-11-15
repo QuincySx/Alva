@@ -1,0 +1,344 @@
+// INPUT: Redacted key hints of the edited connection, typed key drafts and the last catalog test record.
+// OUTPUT: Ordered key-list editor (replace, delete, backup keys), the full-list ConnectionUpdate edit and per-key test results.
+// POS: [L7 Hub UI] Key text only lives in page-local drafts; the service owns storage, relay policy and test persistence.
+//go:build desktop
+
+package hubdesktop
+
+import (
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/egoist/mygo/ui"
+)
+
+// connectionKeyRow is one entry of the editable key list. saved>=0 is the index
+// of an already saved key (its text never leaves storage; value, when set,
+// replaces it); saved<0 is a new backup key typed in value.
+type connectionKeyRow struct {
+	saved  int
+	value  string
+	reveal bool
+	// replacing shows the inline replacement input of a saved row.
+	replacing bool
+}
+
+// ensureKeyRows seeds the editable list from the edited connection's key
+// hints once per draft identity, so a draft whose ID was adopted by creation
+// recovery still edits the keys that creation saved.
+func (p *NativePage) ensureKeyRows() {
+	v := &p.connections
+	if v.draft.ID == "" || v.keyRowsID == v.draft.ID {
+		return
+	}
+	entry, ok := p.editingConnection()
+	if !ok {
+		return
+	}
+	p.seedKeyRows(entry)
+}
+
+func (p *NativePage) seedKeyRows(entry hub.ModelConnection) {
+	v := &p.connections
+	count := len(entry.KeyHints)
+	if count == 0 && entry.HasAPIKey {
+		count = 1
+	}
+	v.keyRows = make([]connectionKeyRow, count)
+	for i := range v.keyRows {
+		v.keyRows[i].saved = i
+	}
+	v.keySaved, v.keyRowsID = count, entry.ID
+}
+
+func (v *modelConnectionsPane) resetKeyRows() {
+	v.keyRows, v.keySaved, v.keyRowsID = nil, 0, ""
+}
+
+// connectionKeyEdits states the complete new ordered key list from the page
+// drafts. The primary input replaces the first saved key (or becomes the first
+// key when none is saved). changed is false when the list is exactly the saved
+// one, so an untouched list never sends ReplaceKeys.
+func (v *modelConnectionsPane) connectionKeyEdits() (edits []hub.ConnectionKeyEdit, changed bool) {
+	for _, row := range v.keyRows {
+		switch {
+		case row.value != "":
+			edits = append(edits, hub.ConnectionKeyEdit{Keep: -1, Value: row.value})
+		case row.saved >= 0:
+			edits = append(edits, hub.ConnectionKeyEdit{Keep: row.saved})
+		}
+	}
+	if v.draft.APIKey != "" {
+		primary := hub.ConnectionKeyEdit{Keep: -1, Value: v.draft.APIKey}
+		if len(v.keyRows) > 0 && v.keyRows[0].saved >= 0 {
+			edits[0] = primary
+		} else {
+			edits = append([]hub.ConnectionKeyEdit{primary}, edits...)
+		}
+	}
+	changed = len(edits) != v.keySaved
+	for i, edit := range edits {
+		changed = changed || edit.Keep != i
+	}
+	return edits, changed
+}
+
+func (p *NativePage) addBackupKey() {
+	v := &p.connections
+	p.ensureKeyRows()
+	if p.connectionKeyCount() >= hub.MaxConnectionKeys {
+		return
+	}
+	v.keyRows = append(v.keyRows, connectionKeyRow{saved: -1})
+	p.resetConnectionProbe()
+}
+
+// connectionKeyCount is the number of key slots the draft occupies, including
+// still-empty backup rows, so the 8-key limit holds before anything is typed.
+func (p *NativePage) connectionKeyCount() int {
+	v := &p.connections
+	n := len(v.keyRows)
+	if v.draft.APIKey != "" && !(n > 0 && v.keyRows[0].saved >= 0) {
+		n++
+	}
+	return n
+}
+
+func (p *NativePage) removeKeyRow(i int) {
+	v := &p.connections
+	if i < 0 || i >= len(v.keyRows) {
+		return
+	}
+	v.keyRows = append(v.keyRows[:i], v.keyRows[i+1:]...)
+	p.resetConnectionProbe()
+}
+
+func connectionKeyName(hint string, index int) string {
+	if hint == "" {
+		return fmt.Sprintf("密钥 %d", index+1)
+	}
+	return "…" + hint
+}
+
+func connectionPill(c *ui.Context, text string, ok bool) {
+	t := c.Theme()
+	color := t.TextMuted
+	if ok {
+		color = t.Success
+	}
+	ui.Row(c).Shrink(0).Padding(2, 8).Radius(10).Background(workspacePalette(c).subtle).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, text).FontSize(workspaceFontCaption).LineHeight(1.5).SingleLine().TextColor(color)
+	})
+}
+
+// buildConnectionKeys is the 密钥 block of the connection form.
+func (p *NativePage) buildConnectionKeys(c *ui.Context, busy, custom bool) {
+	v := &p.connections
+	t := c.Theme()
+	p.ensureKeyRows()
+	entry, editing := p.editingConnection()
+	saved := editing && entry.HasAPIKey && v.keySaved > 0
+	locked := busy
+	ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, "密钥").FontSize(workspaceFontSubtitle).FontWeight(600).LineHeight(1.5).Grow(1)
+		connectionButton(c, "connection-key-add", "添加备用密钥", "plus", locked || p.connectionKeyCount() >= hub.MaxConnectionKeys).
+			Label("Add backup key").OnClick(p.addBackupKey)
+	})
+	hasSavedRow := false
+	for _, row := range v.keyRows {
+		hasSavedRow = hasSavedRow || row.saved >= 0
+	}
+	if hasSavedRow {
+		ui.Column(c).Label("Saved keys").FillWidth().Radius(8).DrawOver(func(painter *ui.Painter, r ui.Rect) { painter.Stroke(r, t.Border, 8, 1) }).Children(func() {
+			position := 0
+			for i := range v.keyRows {
+				row := &v.keyRows[i]
+				if row.saved < 0 {
+					continue
+				}
+				hint := ""
+				if row.saved < len(entry.KeyHints) {
+					hint = entry.KeyHints[row.saved]
+				}
+				name, at, index := connectionKeyName(hint, row.saved), position, i
+				position++
+				ui.Column(c.Key(fmt.Sprintf("saved-key-%d", row.saved))).FillWidth().Children(func() {
+					if at > 0 {
+						ui.Box(c).FillWidth().Height(1).Background(t.Border)
+					}
+					ui.Row(c).FillWidth().MinHeight(44).Padding(0, 8, 0, 12).Gap(8).AlignItems(ui.Center).Children(func() {
+						ui.Icon(c, workspaceIcon("key-round")).Size(workspaceIconSmall, workspaceIconSmall).Shrink(0).TextColor(t.TextMuted)
+						ui.Text(c, name).FontSize(workspaceFontBody).LineHeight(1.5).SingleLine().Grow(1).MinWidth(0)
+						if at == 0 {
+							connectionPill(c, "使用中", true)
+						} else {
+							connectionPill(c, fmt.Sprintf("备用 %d", at), false)
+						}
+						connectionButton(c, "replace", "替换", "", locked).Label(fmt.Sprintf("Replace key %d", at+1)).AlignSelf(ui.Center).OnClick(func() { row.replacing = !row.replacing })
+						workspaceIconAction(c, "delete", fmt.Sprintf("Delete key %d", at+1), "trash-2").Disabled(locked).OnClick(func() { p.removeKeyRow(index) })
+					})
+					if row.replacing {
+						ui.Row(c).FillWidth().Padding(0, 12, 8).Gap(8).Children(func() {
+							workspaceControlPassword(c, "replace-input", &row.value, &row.reveal, locked).
+								Label(fmt.Sprintf("Replacement for key %d", at+1)).Placeholder("输入新的密钥").OnChange(p.resetConnectionProbe)
+						})
+					}
+				})
+			}
+		})
+	}
+	// Saved keys are edited through their rows; the single input only serves a
+	// connection that has no saved key (create, or an edit that started keyless).
+	if !saved {
+		var key ui.Element
+		ui.Column(c).FillWidth().Gap(8).Children(func() {
+			ui.Text(c, "API Key（可选）").FontSize(workspaceFontBody).FontWeight(600).LineHeight(1.5)
+			key = workspaceControlPassword(c, "connection-key", &v.draft.APIKey, &v.revealAPIKey, locked).
+				Label("Edit API Key").Placeholder("服务不需要认证时留空").OnChange(p.resetConnectionProbe).Ref(&v.keyFocus)
+		})
+		if !custom && !v.details {
+			key.Ref(&v.focus)
+		}
+	}
+	number := 0
+	for i := range v.keyRows {
+		row := &v.keyRows[i]
+		if row.saved >= 0 {
+			continue
+		}
+		number++
+		index, n := i, number
+		ui.Row(c.Key(fmt.Sprintf("backup-key-%d", i))).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Column(c).Grow(1).MinWidth(0).Children(func() {
+				workspaceControlPassword(c, "input", &row.value, &row.reveal, locked).
+					Label(fmt.Sprintf("Backup key %d", n)).Placeholder(fmt.Sprintf("备用密钥 %d", n)).OnChange(p.resetConnectionProbe)
+			})
+			workspaceIconAction(c, "delete", fmt.Sprintf("Delete backup key %d", n), "trash-2").Disabled(locked).OnClick(func() { p.removeKeyRow(index) })
+		})
+	}
+	ui.Text(c, "请求先走第一个密钥；额度用完或被限流时由下一个接替。已保存的密钥不回显，替换时才重新输入。").
+		FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.TextMuted).Wrap()
+}
+
+func connectionTestTime(at int64) string {
+	if at <= 0 {
+		return ""
+	}
+	return time.Unix(at, 0).Local().Format("01-02 15:04")
+}
+
+// connectionKeyTestSummary is the one-line per-key result: "…1111 312 ms · …2222 失败：原因".
+func connectionKeyTestSummary(keys []hub.ConnectionKeyTest) string {
+	parts := make([]string, len(keys))
+	for i, key := range keys {
+		parts[i] = connectionKeyName(key.Hint, i)
+		if key.OK {
+			parts[i] += fmt.Sprintf(" %d ms", key.LatencyMS)
+		} else {
+			parts[i] += " 失败"
+			if key.Problem != "" {
+				parts[i] += "：" + key.Problem
+			}
+		}
+	}
+	return strings.Join(parts, " · ")
+}
+
+// buildConnectionTestBlock is the test bar: its own subtle block with a status
+// icon, title, per-key line, time and the test action on the right. It shows the
+// current result of this form, else the saved connection's last persisted one
+// (stale when the revision moved on). Output never contains key text.
+func (p *NativePage) buildConnectionTestBlock(c *ui.Context, busy bool) {
+	v := &p.connections
+	t := c.Theme()
+	title, icon, color := "尚未测试连接", "clock", t.TextMuted
+	var keys []hub.ConnectionKeyTest
+	var detail []string
+	at := int64(0)
+	count := func(list []hub.ConnectionKeyTest) (ok int) {
+		for _, key := range list {
+			if key.OK {
+				ok++
+			}
+		}
+		return ok
+	}
+	entry, editing := p.editingConnection()
+	switch {
+	case v.testState == "loading":
+		title = "正在测试目录访问…"
+	case v.testHas:
+		keys, at = v.testResult.Keys, v.testResult.At
+		switch ok := count(keys); {
+		case ok == len(keys):
+			title, icon, color = fmt.Sprintf("测试通过：%d 个密钥均可访问模型目录", ok), "check", t.Success
+			detail = append(detail, "目录访问测试通过；生成与 Agent 兼容性尚未验证。")
+		case ok > 0:
+			title, icon, color = fmt.Sprintf("部分密钥可用：%d / %d 个可访问模型目录", ok, len(keys)), "triangle-alert", t.Warning
+		default:
+			title, icon, color = "测试失败：所有密钥都无法访问模型目录", "triangle-alert", t.Danger
+		}
+	case v.testProblem != "":
+		title, icon, color = v.testProblem, "triangle-alert", t.Danger
+	case editing && p.Service.Connections != nil:
+		if last, revision, ok := p.Service.Connections.LastTest(entry.ID); ok {
+			if revision != entry.Revision {
+				title, icon, color = "配置已修改，需重新测试", "triangle-alert", t.Warning
+			} else {
+				keys, at = last.Keys, last.At
+				switch n := count(keys); {
+				case n == len(keys) && n > 0:
+					title, icon, color = fmt.Sprintf("上次测试：%d 个密钥均可访问模型目录", n), "check", t.Success
+				default:
+					title, icon, color = fmt.Sprintf("上次测试：%d / %d 个密钥可访问模型目录", n, len(keys)), "triangle-alert", t.Warning
+				}
+			}
+		}
+	}
+	if v.testProblem != "" && v.testHas {
+		detail = append(detail, v.testProblem)
+	}
+	if len(keys) > 0 {
+		detail = append(detail, connectionKeyTestSummary(keys))
+	}
+	if when := connectionTestTime(at); when != "" {
+		detail = append(detail, when+" · 只验证目录访问，不代表每个模型都可调用。")
+	} else {
+		detail = append(detail, "只验证目录访问，不代表每个模型都可调用。")
+	}
+	ui.Row(c).Label("Connection test result").FillWidth().Padding(12).Gap(12).Radius(8).Background(workspacePalette(c).subtle).AlignItems(ui.Center).Children(func() {
+		ui.Icon(c, workspaceIcon(icon)).Size(workspaceIconSize, workspaceIconSize).Shrink(0).TextColor(color).AlignSelf(ui.Start)
+		ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
+			ui.Text(c, title).Role(ui.RoleStatus).FontSize(workspaceFontBody).LineHeight(1.5).Wrap()
+			for _, line := range detail {
+				ui.Text(c, line).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.TextMuted).Wrap()
+			}
+		})
+		p.buildConnectionProbe(c, busy)
+	})
+}
+
+// connectionHasTestRecord reports whether a result (current or valid last)
+// exists, turning the test action into "重新测试".
+func (p *NativePage) connectionHasTestRecord() bool {
+	v := &p.connections
+	if v.testHas {
+		return true
+	}
+	entry, ok := p.editingConnection()
+	if !ok || p.Service.Connections == nil {
+		return false
+	}
+	_, _, found := p.Service.Connections.LastTest(entry.ID)
+	return found
+}
+
+func connectionInitial(name string) string {
+	name = strings.TrimSpace(name)
+	for _, r := range name {
+		return strings.ToUpper(string(r))
+	}
+	return "?"
+}

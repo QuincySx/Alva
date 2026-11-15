@@ -1,5 +1,5 @@
 // INPUT: Shared connection service, redacted committed DTOs and native MyGo controls.
-// OUTPUT: Request-bound create/recovery, explicit CRUD, masked drafts, cancellable catalog/manual model selection and per-model context-window declarations.
+// OUTPUT: Request-bound create/recovery, explicit CRUD, masked drafts, ordered-key drafts, cancellable catalog/manual model selection, per-key test results and per-model context-window declarations.
 // POS: [L7 Hub UI] Owns page-local drafts and navigation; product service owns policy, secrets and routes.
 //go:build desktop
 
@@ -54,6 +54,17 @@ type modelConnectionsPane struct {
 	requestBusy                     bool
 	// contextWindows holds each draft model's typed context-window text (M4).
 	contextWindows map[string]*string
+	// Ordered key-list editor (workspace_connections_keys_desktop.go).
+	keyRows   []connectionKeyRow
+	keySaved  int
+	keyRowsID string
+	keyFocus  ui.Handle
+	// testResult is this form's latest catalog test (kept even when every key failed).
+	testResult hub.ConnectionTest
+	testHas    bool
+	// Manager model list view state.
+	modelFilter, modelQuery string
+	collapsed               map[string]bool
 }
 
 func (p *NativePage) openConnections() {
@@ -156,6 +167,7 @@ func (p *NativePage) chooseConnectionSource(source string) {
 		v.headers, v.modelID, v.modelName = nil, "", ""
 		v.details, v.advanced = false, false
 		v.contextWindows = nil
+		v.resetKeyRows()
 		v.draftMissing = false
 		v.draftStale, v.creationRequest, v.creationAttempt = false, "", nil
 		switch source {
@@ -194,6 +206,7 @@ func (p *NativePage) editConnection(entry hub.ModelConnection) {
 	v.headers, v.modelID, v.modelName = nil, "", ""
 	v.details, v.advanced, v.deleteReview, v.problem = true, false, false, ""
 	v.contextWindows = nil
+	p.seedKeyRows(entry)
 	v.draftMissing = false
 	v.draftStale, v.creationRequest, v.creationAttempt = false, "", nil
 	v.focus.Focus()
@@ -212,6 +225,7 @@ func (p *NativePage) cancelConnectionDraft() {
 	v.draft, v.headers = hub.ConnectionUpdate{}, nil
 	v.modelID, v.modelName = "", ""
 	v.contextWindows = nil
+	v.resetKeyRows()
 }
 
 func (p *NativePage) addConnectionModel() {
@@ -344,6 +358,20 @@ func (p *NativePage) connectionDraftSnapshot() (hub.ConnectionUpdate, bool) {
 		if entry, ok := p.editingConnection(); update.APIKey != "" || ok && update.ID != "" && entry.HasAPIKey {
 			update.Auth = "api_key"
 		}
+		// A key list that differs from the saved one is sent whole; an
+		// untouched list sends nothing and leaves the saved keys alone.
+		p.ensureKeyRows()
+		if edits, changed := v.connectionKeyEdits(); changed {
+			if update.ID == "" && len(edits) == 1 {
+				update.APIKey = edits[0].Value
+			} else {
+				update.APIKey, update.ReplaceKeys, update.Keys = "", true, edits
+				update.Auth = "none"
+				if len(edits) > 0 {
+					update.Auth = "api_key"
+				}
+			}
+		}
 	}
 	if update.ReplaceHeaders {
 		update.Headers = make(map[string]string, len(v.headers))
@@ -411,6 +439,9 @@ func (p *NativePage) deleteConnection(entry hub.ModelConnection) {
 				return
 			}
 			v.selected, v.deleteReview = "", false
+			if v.mode == "form" {
+				p.cancelConnectionDraft()
+			}
 			p.observeConnections()
 		})
 	}()
@@ -445,11 +476,11 @@ func (p *NativePage) buildConnections(c *ui.Context) {
 	}
 	if v.mode == "" {
 		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Start).Children(func() {
-			ui.Column(c).Grow(1).MinWidth(0).Gap(8).Children(func() {
+			ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
 				ui.Text(c, "模型与连接").FontSize(workspaceFontHeading).FontWeight(600).LineHeight(1.5)
+				ui.Text(c, "每个连接提供它支持的模型；启用的模型会出现在输入框的模型选择里。").FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(c.Theme().TextMuted)
 			})
 			connectionButton(c, "connections-reload", "刷新连接", "refresh-cw", v.loading || v.saving).OnClick(p.reloadConnections)
-			workspaceControlIconButton(c, "connections-add", "添加供应商", "plus", "primary", v.loading || v.saving || v.readFailed).Label("添加连接").OnClick(func() { v.mode, v.deleteReview, v.problem = "sources", false, "" })
 		})
 	}
 	if v.problem != "" {
@@ -525,112 +556,6 @@ func connectionSourceRow(c *ui.Context, key, title, description, icon string) ui
 	return b
 }
 
-func (p *NativePage) buildConnectionManager(c *ui.Context) {
-	v := &p.connections
-	ui.Row(c).Label("Connection manager").Fill().Gap(12).Children(func() {
-		ui.Column(c).Label("Connection list").Width(208).FillHeight().Shrink(0).Padding(12).Gap(8).Background(c.Theme().Surface).Children(func() {
-			ui.Text(c, "我的连接").FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(c.Theme().TextMuted)
-			ui.Scroll(c.Key("connections-list")).Grow(1).MinHeight(0).FillWidth().Children(func() {
-				ui.Column(c).FillWidth().Gap(8).Children(func() {
-					for _, entry := range v.entries {
-						connectionListRow(c, entry, entry.ID == v.selected).Disabled(v.saving).
-							OnClick(func() { v.selected, v.deleteReview, v.problem = entry.ID, false, "" })
-					}
-					if len(v.entries) == 0 && !v.loading {
-						ui.Text(c, "尚未添加连接").TextColor(c.Theme().TextMuted)
-					}
-				})
-			})
-			workspaceControlIconButton(c, "connection-list-add", "添加供应商", "plus", "secondary", v.loading || v.saving || v.readFailed).FillWidth().OnClick(func() { v.mode, v.deleteReview, v.problem = "sources", false, "" })
-		})
-		ui.Column(c).Label("Connection models").Grow(1).MinWidth(0).FillHeight().Padding(16).Gap(16).Background(c.Theme().Surface).Children(func() {
-			entry, ok := p.selectedConnection()
-			if !ok {
-				return
-			}
-			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Column(c).Grow(1).MinWidth(0).Gap(8).Children(func() {
-					ui.Text(c, entry.Name).FontSize(workspaceFontSubtitle).FontWeight(600).LineHeight(1.5)
-					ui.Text(c, connectionProtocolLabel(entry.Protocol)+" · ALVA").FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(c.Theme().TextMuted)
-				})
-				workspaceControlButton(c, "connection-edit", "连接设置", "secondary", v.saving || v.loading || v.readFailed).Label("Edit connection").OnClick(func() { p.editConnection(entry) })
-				workspaceIconAction(c, "connection-delete", "Delete connection", "trash-2").Disabled(v.saving || v.loading || v.readFailed).OnClick(func() {
-					v.deleteReview, v.deleteID, v.deleteRevision = true, entry.ID, entry.Revision
-				})
-			})
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				label, status := "启用连接", "已禁用"
-				if entry.Enabled {
-					label, status = "禁用连接", "已启用"
-				}
-				ui.Text(c, status).Grow(1)
-				workspaceControlButton(c, "connection-toggle", label, "secondary", v.saving || v.loading || v.readFailed).Label("Toggle connection enabled").OnClick(func() { p.changeConnectionEnabled(entry) })
-			})
-			if v.deleteReview {
-				ui.Text(c, "删除连接将移除其模型和凭据，之后无法再选择；现有会话记录保留。").TextColor(c.Theme().Danger)
-				ui.Row(c).Gap(8).Children(func() {
-					workspaceControlButton(c, "connection-delete-cancel", "取消删除", "secondary", v.saving).Label("Cancel delete connection").OnClick(func() { v.deleteReview = false })
-					workspaceControlButton(c, "connection-delete-confirm", "确认删除", "danger", v.saving).Label("Confirm delete connection").OnClick(func() { p.deleteConnection(entry) })
-				})
-			}
-			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-				ui.Text(c, "模型").FontSize(workspaceFontSubtitle).FontWeight(600).LineHeight(1.5).Grow(1)
-				workspaceControlIconButton(c, "connection-add-model", "添加模型", "plus", "secondary", v.saving || v.loading || v.readFailed).Label("Edit connection models").OnClick(func() { p.editConnection(entry) })
-			})
-			ui.Scroll(c.Key("connection-model-list")).Grow(1).MinHeight(0).Children(func() {
-				ui.Column(c).FillWidth().Gap(8).Children(func() {
-					if len(entry.Models) == 0 {
-						ui.Text(c, "尚未添加模型").TextColor(c.Theme().TextMuted)
-					}
-					for _, model := range entry.Models {
-						ui.Row(c.Key(model.ID)).FillWidth().MinHeight(56).Gap(8).Padding(8, 12).AlignItems(ui.Center).Children(func() {
-							ui.Icon(c, workspaceIcon("cpu")).Size(workspaceIconSize, workspaceIconSize).Shrink(0).TextColor(c.Theme().TextMuted)
-							name := model.Name
-							if name == "" {
-								name = model.ID
-							}
-							ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
-								ui.Text(c, name).FontSize(workspaceFontBody).FontWeight(600).LineHeight(1.5).SingleLine()
-								ui.Text(c, model.ID).TextColor(c.Theme().TextMuted).FontSize(workspaceFontCaption).LineHeight(1.5).SingleLine()
-							})
-							state := "未启用"
-							if model.Enabled {
-								state = "已启用"
-							}
-							ui.Text(c, state).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(c.Theme().TextMuted)
-						})
-					}
-				})
-			})
-		})
-	})
-}
-
-func connectionListRow(c *ui.Context, entry hub.ModelConnection, selected bool) ui.Element {
-	t := c.Theme()
-	b := ui.ButtonBase(c.Key(entry.ID)).Label("Connection "+entry.Name).FillWidth().MinWidth(0).
-		Padding(8, 12).Gap(8).Radius(8).AlignItems(ui.Center).Justify(ui.Start).Selected(selected)
-	if selected {
-		b.Background(workspacePalette(c).subtle)
-	} else if b.Hovered() {
-		b.Background(t.SurfaceHover)
-	}
-	b.Children(func() {
-		ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
-			ui.Text(c, entry.Name).FontSize(workspaceFontBody).FontWeight(600).LineHeight(1.5).SingleLine().TextColor(t.Text)
-			auth := "API Key"
-			if entry.Auth == "none" {
-				auth = "无认证"
-			}
-			ui.Text(c, auth).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.TextMuted).SingleLine()
-		})
-		if entry.Enabled {
-			ui.Icon(c, workspaceIcon("check")).Size(16, 16).Shrink(0).TextColor(t.Accent)
-		}
-	})
-	return b
-}
-
 func connectionTextField(c *ui.Context, key, title string, value *string, disabled bool) ui.Element {
 	var input ui.Element
 	ui.Column(c.Key(key + "-field")).FillWidth().Gap(8).Children(func() {
@@ -685,40 +610,44 @@ func (p *NativePage) buildConnectionForm(c *ui.Context) {
 		MaxHeight(min(dialogHeight, bodyHeight)).AlignItems(ui.Center).Children(func() {
 		ui.Column(c).Label("Connection form dialog").FillWidth().MaxWidth(800).Height(min(dialogHeight, bodyHeight)).Shrink(0).MinHeight(0).
 			Padding(24).Gap(16).Radius(16).Background(c.Theme().Surface).DrawOver(func(painter *ui.Painter, r ui.Rect) { painter.Stroke(r, c.Theme().Border, 16, 1) }).Children(func() {
-			if v.creationRequest != "" && v.creationAttempt != nil || v.draft.ID != "" {
-				ui.Row(c).FillWidth().Gap(8).Children(func() {
-					ui.Box(c).Grow(1)
-					if v.creationRequest != "" && v.creationAttempt != nil {
-						connectionButton(c, "connection-form-recover", "恢复保存结果", "refresh-cw", busy || v.requestBusy).Label("Recover connection creation").OnClick(p.recoverConnectionCreation)
-					}
-					if v.draft.ID != "" {
-						connectionButton(c, "connection-form-reload", "重新载入", "refresh-cw", busy).Label("Reload connection draft").OnClick(p.reloadConnections)
-					}
-				})
+			title, subtitle := "添加连接", v.source
+			if v.source == "Custom" {
+				subtitle = "自定义连接 · 兼容 API 或自有服务"
+			} else if v.source == "Local" {
+				subtitle = "本地服务 · 连接已经启动的 HTTP 服务"
 			}
-			title := v.source
-			if title == "Custom" {
-				title = "自定义连接"
+			if !custom {
+				if endpoint, err := url.Parse(v.draft.Endpoint); err == nil && endpoint.Host != "" {
+					subtitle = v.source + " · " + endpoint.Host
+				}
 			}
-			if title == "Local" {
-				title = "本地服务"
-			}
+			avatar := v.source
 			if v.draft.ID != "" {
-				title = v.draft.Name
+				title, avatar = "编辑连接", v.draft.Name
+				subtitle = v.draft.Name + " · " + connectionProtocolLabel(v.draft.Protocol) + " · 修改只影响之后的新一轮"
 			}
-			ui.Row(c).FillWidth().Padding(0, 0, 16).AlignItems(ui.Start).Gap(8).Children(func() {
-				ui.Column(c).Grow(1).MinWidth(0).Gap(8).Children(func() {
-					ui.Text(c, title).FontSize(workspaceFontHeading).FontWeight(600).LineHeight(1.5)
-					if !custom {
-						if endpoint, err := url.Parse(v.draft.Endpoint); err == nil && endpoint.Host != "" {
-							ui.Text(c, endpoint.Host).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(c.Theme().TextMuted)
-						}
-					}
+			ui.Row(c).FillWidth().Padding(0, 0, 8).AlignItems(ui.Center).Gap(12).Children(func() {
+				connectionAvatar(c, avatar, 40)
+				ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
+					ui.Text(c, title).FontSize(workspaceFontHeading).FontWeight(600).LineHeight(1.5).SingleLine()
+					ui.Text(c, subtitle).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(c.Theme().TextMuted).SingleLine()
 				})
+				if v.creationRequest != "" && v.creationAttempt != nil {
+					connectionButton(c, "connection-form-recover", "恢复保存结果", "refresh-cw", busy || v.requestBusy).AlignSelf(ui.Center).Label("Recover connection creation").OnClick(p.recoverConnectionCreation)
+				}
+				if v.draft.ID != "" {
+					connectionButton(c, "connection-form-reload", "重新载入", "refresh-cw", busy).AlignSelf(ui.Center).Label("Reload connection draft").OnClick(p.reloadConnections)
+				}
 				workspaceIconAction(c, "connection-form-close", "Close connection draft", "x").Disabled(busy).OnClick(p.cancelConnectionDraft)
 			})
 			ui.Scroll(c.Key("connection-form-scroll")).Label("Connection form details").Grow(1).MinHeight(0).FillWidth().Children(func() {
-				ui.Column(c).FillWidth().Gap(16).Children(func() {
+				// A right gutter keeps the scroll bar off the controls once the
+				// content overflows; a pristine create form is short enough to skip it.
+				gutter := float32(12)
+				if v.draft.ID == "" && !v.advanced && len(v.draft.Models) == 0 && len(v.keyRows) == 0 && (v.catalogState == "" || v.catalogState == "idle") {
+					gutter = 0
+				}
+				ui.Column(c).FillWidth().Padding(0, gutter, 0, 0).Gap(16).Children(func() {
 					if !custom {
 						connectionButton(c, "connection-details", "连接设置", "chevron-down", busy).Label("Connection details").OnClick(func() { v.details = !v.details })
 					}
@@ -745,31 +674,9 @@ func (p *NativePage) buildConnectionForm(c *ui.Context) {
 							p.resetConnectionProbe()
 						})
 					}
-					{
-						var key ui.Element
-						ui.Column(c).FillWidth().Gap(8).Children(func() {
-							ui.Text(c, "API Key（可选）").FontSize(workspaceFontBody).FontWeight(600).LineHeight(1.5)
-							key = workspaceControlPassword(c, "connection-key", &v.draft.APIKey, &v.revealAPIKey, busy || v.draft.ClearAPIKey).
-								Label("Edit API Key").Placeholder("服务不需要认证时留空").OnChange(p.resetConnectionProbe)
-						})
-						if !custom && !v.details {
-							key.Ref(&v.focus)
-						}
-						if entry, ok := p.editingConnection(); ok && entry.HasAPIKey {
-							key.Placeholder("已保存；留空保留")
-							workspaceControlCheckbox(c, "connection-clear-key", &v.draft.ClearAPIKey, "清除已保存的 Key").Label("Clear saved API Key").Disabled(busy).OnChange(func() {
-								p.resetConnectionProbe()
-								if v.draft.ClearAPIKey {
-									v.draft.APIKey = ""
-									v.revealAPIKey = false
-								}
-							})
-						}
-					}
+					p.buildConnectionKeys(c, busy, custom)
 					ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 						connectionButton(c, "connection-advanced", "高级设置", "chevron-down", busy).Label("Advanced connection headers").OnClick(func() { v.advanced = !v.advanced })
-						ui.Box(c).Grow(1)
-						p.buildConnectionProbe(c, busy)
 					})
 					if v.advanced {
 						connectionTextField(c, "connection-catalog-url", "模型目录地址（可选，同源）", &v.draft.CatalogURL, busy).OnChange(func() {
@@ -778,7 +685,7 @@ func (p *NativePage) buildConnectionForm(c *ui.Context) {
 						})
 						p.buildConnectionHeaders(c, busy)
 					}
-					p.buildConnectionProbeStatus(c)
+					p.buildConnectionTestBlock(c, busy)
 					ui.Column(c).FillWidth().Gap(8).Children(func() {
 						ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 							ui.Text(c, "模型（可选）").FontSize(workspaceFontSubtitle).FontWeight(600).LineHeight(1.5)
@@ -822,12 +729,27 @@ func (p *NativePage) buildConnectionForm(c *ui.Context) {
 					})
 				})
 			})
+			if entry, ok := p.editingConnection(); ok && v.draft.ID != "" && v.deleteReview {
+				ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
+					ui.Text(c, "删除连接将移除其模型和凭据，之后无法再选择；现有会话记录保留。").TextColor(c.Theme().Danger).Grow(1).MinWidth(0).Wrap()
+					workspaceControlButton(c, "connection-delete-cancel", "取消删除", "secondary", v.saving).Label("Cancel delete connection").OnClick(func() { v.deleteReview = false })
+					workspaceControlButton(c, "connection-delete-confirm", "确认删除", "danger", v.saving).Label("Confirm delete connection").OnClick(func() { p.deleteConnection(entry) })
+				})
+			}
 			ui.Row(c).Label("Connection form footer").FillWidth().Height(52).Padding(16, 0, 0).Gap(8).AlignItems(ui.Center).
 				Draw(func(painter *ui.Painter, r ui.Rect) { painter.Line(r.X, r.Y+.5, r.X+r.W, r.Y+.5, 1, c.Theme().Border) }).Children(func() {
+				if entry, ok := p.editingConnection(); ok && v.draft.ID != "" {
+					workspaceControlIconButton(c, "connection-form-delete", "删除连接", "trash-2", "danger", busy || v.readFailed).Label("Delete connection").
+						OnClick(func() { v.deleteReview, v.deleteID, v.deleteRevision = true, entry.ID, entry.Revision })
+				}
 				workspaceControlCheckbox(c, "connection-enabled", &v.draft.Enabled, "启用此连接").Label("Enable connection draft").Disabled(busy)
 				ui.Box(c).Grow(1)
 				workspaceControlButton(c, "connection-cancel", "取消", "secondary", busy).Label("Cancel connection draft").OnClick(p.cancelConnectionDraft)
-				p.workspaceControlAction(c, "connection-save", "保存连接", "", "primary", v.saving, p.saveConnectionDraft, v.loading || v.readFailed || v.requestBusy || v.draftMissing || v.draftStale).
+				saveLabel := "保存连接"
+				if v.draft.ID != "" {
+					saveLabel = "保存修改"
+				}
+				p.workspaceControlAction(c, "connection-save", saveLabel, "", "primary", v.saving, p.saveConnectionDraft, v.loading || v.readFailed || v.requestBusy || v.draftMissing || v.draftStale).
 					Label("Save connection")
 			})
 		})
@@ -885,6 +807,7 @@ func (p *NativePage) resetConnectionProbe() {
 		v.requestCancel()
 	}
 	v.catalogState, v.testState, v.catalogProblem, v.testProblem = "idle", "idle", "", ""
+	v.testResult, v.testHas = hub.ConnectionTest{}, false
 	v.catalogModels, v.catalogQuery, v.catalogPage = nil, "", 0
 }
 func (p *NativePage) cancelConnectionProbe() {
@@ -913,9 +836,10 @@ func (p *NativePage) runConnectionProbe(test bool) {
 	}
 	go func() {
 		var result product.ConnectionCatalog
+		var tested product.ConnectionTest
 		var err error
 		if test {
-			_, err = p.Service.Connections.TestConnection(ctx, draft)
+			tested, err = p.Service.Connections.TestConnection(ctx, draft)
 		} else {
 			result, err = p.Service.Connections.FetchModels(ctx, draft)
 		}
@@ -940,6 +864,8 @@ func (p *NativePage) runConnectionProbe(test bool) {
 			}
 			if test {
 				v.testState, v.testProblem = state, message
+				// Per-key results are kept even when every key failed.
+				v.testResult, v.testHas = tested, len(tested.Keys) > 0
 				return
 			}
 			v.catalogState, v.catalogProblem = state, message
@@ -981,25 +907,17 @@ func connectionProbeError(err error) string {
 func (p *NativePage) buildConnectionProbe(c *ui.Context, busy bool) {
 	v := &p.connections
 	testing := v.requestBusy && v.testState == "loading"
-	p.workspaceControlAction(c, "connection-test", "测试连接", "", "ghost", testing, func() { p.runConnectionProbe(true) }, busy || v.requestBusy && !testing).Label("Test connection catalog access").
+	label := "测试连接"
+	if p.connectionHasTestRecord() {
+		label = "重新测试"
+	}
+	p.workspaceControlAction(c, "connection-test", label, "", "ghost", testing, func() { p.runConnectionProbe(true) }, busy || v.requestBusy && !testing).Label("Test connection catalog access").
 		Tooltip("仅验证目录 GET 访问与认证；不会发起生成，也不代表 Agent 兼容。")
 	if v.requestBusy {
 		workspaceControlButton(c, "connection-request-cancel", "取消请求", "ghost").Label("Cancel connection request").OnClick(p.cancelConnectionProbe)
 	}
 }
 
-func (p *NativePage) buildConnectionProbeStatus(c *ui.Context) {
-	v := &p.connections
-	switch v.testState {
-	case "loading":
-		ui.Text(c, "正在测试目录访问…").Role(ui.RoleStatus).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(c.Theme().TextMuted)
-	case "ready":
-		ui.Text(c, "目录访问测试通过；生成与 Agent 兼容性尚未验证。").Role(ui.RoleStatus).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(c.Theme().TextMuted)
-	}
-	if v.testProblem != "" {
-		ui.Text(c, v.testProblem).Role(ui.RoleStatus).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(c.Theme().TextMuted)
-	}
-}
 func (p *NativePage) buildConnectionCatalog(c *ui.Context, busy bool) {
 	v := &p.connections
 	switch v.catalogState {
