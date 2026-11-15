@@ -289,25 +289,21 @@ func TestCanceledPickerRetainsUnadoptedCommittedCapturedFile(t *testing.T) {
 			waitWorkspace(t, p, tester, func() bool { return !p.picker.loading && len(p.picker.rows) == 1 })
 			p.picker.active = 0
 			p.chooseWorkspacePicker()
+			if !p.picker.preparing {
+				t.Fatal("file selection was not admitted")
+			}
 			var release sync.Once
 			defer release.Do(func() { close(wrapped.release) })
-			var captured hub.ComposerFile
-			select {
-			case captured = <-wrapped.entered:
-			case <-time.After(time.Second):
-				t.Fatal("file selection did not commit a captured original")
-			}
+			captured := waitPickerCapture(t, p, wrapped.entered)
 			if beforeReceipt {
 				p.closeWorkspacePicker()
 			}
 			release.Do(func() { close(wrapped.release) })
 			if !beforeReceipt {
-				deadline := time.Now().Add(time.Second)
-				for len(p.updates) == 0 && time.Now().Before(deadline) {
+				// The released capture returns, drops its claim and queues its
+				// adoption receipt as the very next step.
+				for !workspaceReferenceOwnerIdle(p) || len(p.updates) == 0 {
 					time.Sleep(time.Millisecond)
-				}
-				if len(p.updates) == 0 {
-					t.Fatal("successful capture did not queue its adoption receipt")
 				}
 				p.closeWorkspacePicker()
 			}
@@ -331,6 +327,31 @@ func TestCanceledPickerRetainsUnadoptedCommittedCapturedFile(t *testing.T) {
 			}
 		})
 	}
+}
+
+// waitPickerCapture follows the selected file's capture to its own outcome.
+// Capturing fsyncs the original, its folders and the catalog, which has no
+// fixed duration on a loaded disk, so no wall-clock budget decides the result:
+// the capture either reaches the store barrier or returns without saving and
+// drops the reference claim it took at admission.
+func waitPickerCapture(t *testing.T, p *NativePage, entered <-chan hub.ComposerFile) hub.ComposerFile {
+	t.Helper()
+	for {
+		select {
+		case f := <-entered:
+			return f
+		case <-time.After(time.Millisecond):
+		}
+		if workspaceReferenceOwnerIdle(p) {
+			t.Fatal("file selection returned without committing a captured original")
+		}
+	}
+}
+
+func workspaceReferenceOwnerIdle(p *NativePage) bool {
+	p.referenceOwner.mu.Lock()
+	defer p.referenceOwner.mu.Unlock()
+	return p.referenceOwner.active == 0
 }
 
 func waitClosedReferenceOwner(t *testing.T, p *NativePage) {

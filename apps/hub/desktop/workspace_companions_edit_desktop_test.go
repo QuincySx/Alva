@@ -26,14 +26,32 @@ func companionEditableGroup(t *testing.T) (*NativePage, *ui.Tester, hub.Companio
 	p, tester := companionPage(t)
 	tester = ui.NewTester(workspaceStaticView(p), 1240, 1100)
 	var profiles []hub.CompanionProfile
-	var members []string
 	for _, name := range []string{"Draft research", "Draft review"} {
 		profile, err := p.Service.SaveCompanionProfile(t.Context(), hub.CompanionProfile{OwnerID: hub.LocalCompanionOwner, Name: name, Target: p.Service.DefaultTarget, Enabled: true}, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
 		profiles = append(profiles, profile)
-		members = append(members, profile.ID)
+	}
+	// The editor saves members in roster order (按名册顺序发言), and member
+	// order is part of the group's scope. Two profiles created in the same
+	// millisecond are ordered by their random IDs, so commit the group in the
+	// roster's actual order: creation order would make an unrelated edit save
+	// a reordered member list and open a new scope.
+	roster, err := p.Service.Companions.List(t.Context(), hub.LocalCompanionOwner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var members []string
+	for _, listed := range roster {
+		for _, profile := range profiles {
+			if listed.ID == profile.ID {
+				members = append(members, profile.ID)
+			}
+		}
+	}
+	if len(members) != len(profiles) {
+		t.Fatal("roster did not list the fixture profiles", roster)
 	}
 	g, err := p.Service.SaveCompanionGroup(t.Context(), hub.CompanionGroup{OwnerID: hub.LocalCompanionOwner, Name: "Committed group", Members: members, ReplyMode: "mentions", ReplyLimit: 2, Workspace: t.TempDir(), Enabled: true}, 0)
 	if err != nil {

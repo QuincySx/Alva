@@ -174,6 +174,24 @@ func TestNativeGatewayLateStartCallbackCannotPublishPreviousListenerCredentials(
 	}
 }
 
+// settleGatewayAction applies this window's queued updates until its own
+// Gateway action has returned. The queue is shared with every other observer
+// of the page: p.poll() also starts the permission-default read, whose update
+// can arrive first, so the next update is not necessarily the Gateway receipt.
+// A click's own frames may also have applied the receipt already.
+func settleGatewayAction(t *testing.T, p *NativePage, action string) {
+	t.Helper()
+	timeout := time.After(3 * time.Second)
+	for p.gatewayBusy {
+		select {
+		case update := <-p.updates:
+			update()
+		case <-timeout:
+			t.Fatal(action + " did not settle")
+		}
+	}
+}
+
 func TestNativeGatewayRenderedStopCannotCancelReplacementListener(t *testing.T) {
 	s, _ := fixture(t)
 	local, err := gateway.NewLocal(map[string]gateway.Route{"explicit": {Kind: provider.OpenAIChatKind, Provider: provider.Config{Endpoint: "http://127.0.0.1:1", Model: "explicit"}}})
@@ -200,12 +218,7 @@ func TestNativeGatewayRenderedStopCannotCancelReplacementListener(t *testing.T) 
 	if err = tester.Click("Stop local model API and cancel active requests"); err != nil {
 		t.Fatal(err)
 	}
-	select {
-	case update := <-p.updates:
-		update()
-	case <-time.After(3 * time.Second):
-		t.Fatal("rendered Stop did not settle")
-	}
+	settleGatewayAction(t, p, "rendered Stop")
 	if status := local.Snapshot(); !status.Running || status.Stopping || status.Generation != next.Generation || p.problem == "" {
 		t.Fatal("stale rendered Stop canceled the replacement listener", status, p.problem)
 	}
@@ -245,14 +258,7 @@ func TestNativeGatewayPressedStopCannotFollowPolledReplacement(t *testing.T) {
 	// pointer-up. The new listener must have a different control identity.
 	p.poll()
 	tester.Release(x, y)
-	if p.gatewayBusy {
-		select {
-		case update := <-p.updates:
-			update()
-		case <-time.After(3 * time.Second):
-			t.Fatal("pressed Stop did not settle")
-		}
-	}
+	settleGatewayAction(t, p, "pressed Stop")
 	if status := local.Snapshot(); !status.Running || status.Stopping || status.Generation != next.Generation {
 		t.Fatal("pressed old Stop canceled the polled replacement listener", status, p.problem)
 	}
@@ -260,12 +266,7 @@ func TestNativeGatewayPressedStopCannotFollowPolledReplacement(t *testing.T) {
 	if err = tester.Click("Stop local model API and cancel active requests"); err != nil {
 		t.Fatal(err)
 	}
-	select {
-	case update := <-p.updates:
-		update()
-	case <-time.After(3 * time.Second):
-		t.Fatal("fresh Stop did not settle")
-	}
+	settleGatewayAction(t, p, "fresh Stop")
 	if local.Snapshot().Running || p.problem != "" {
 		t.Fatal("new listener identity disabled a fresh explicit Stop", p.problem)
 	}

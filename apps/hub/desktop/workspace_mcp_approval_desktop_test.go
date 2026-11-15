@@ -77,7 +77,13 @@ func TestWorkspaceShowsPendingMCPApprovalAboveTheComposerAndApprovesAfterConfirm
 	}
 	p.applyDetail()
 	tester := ui.NewTester(workspaceStaticView(p), 1240, 850)
-	waitWorkspace(t, p, tester, func() bool { return p.mcpNotice.loaded && !p.mcpNotice.loading })
+	// Wait for every read the page clock started for this task, not only the
+	// notice: the selected-task read removes the "options not read yet" line
+	// below the composer and moves the notice. Landing between a click's press
+	// and release, it would make the release miss the button.
+	waitWorkspace(t, p, tester, func() bool {
+		return p.mcpNotice.loaded && !p.mcpNotice.loading && !p.polling && p.workspaceSessionModelOptionsProblem() == "" && !p.permissionDefault.loading
+	})
 	const line = "2 个 MCP 服务器在此工作区待批准 · "
 	if !tester.HasText(line) {
 		t.Fatal("pending approval line missing", tester.Texts())

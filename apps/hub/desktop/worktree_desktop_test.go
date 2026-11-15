@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/QuincySx/Alva/apps/hub/worktree"
 	"github.com/egoist/mygo/ui"
@@ -75,7 +76,7 @@ func TestNativeWorktreeIsolationEvidenceAndTwoStepAdoption(t *testing.T) {
 	if err = tester.Click("Approve Git and isolate new Worker"); err != nil {
 		t.Fatal(err)
 	}
-	settlePage(t, tester, page)
+	settleWorktreeAction(t, tester, page)
 	if page.problem != "" {
 		t.Fatal(page.problem)
 	}
@@ -93,14 +94,14 @@ func TestNativeWorktreeIsolationEvidenceAndTwoStepAdoption(t *testing.T) {
 	if err = tester.Click("Generate exact Worker diff evidence"); err != nil {
 		t.Fatal(err)
 	}
-	settlePage(t, tester, page)
+	settleWorktreeAction(t, tester, page)
 	if page.problem != "" || page.worktreePatch.Text != "" {
 		t.Fatal("metadata preview failed or hydrated raw patch", page.problem)
 	}
 	if err = tester.Click("Read raw diff page (may contain project secrets)"); err != nil {
 		t.Fatal(err)
 	}
-	settlePage(t, tester, page)
+	settleWorktreeAction(t, tester, page)
 	if page.problem != "" || page.worktreePatch.Text == "" {
 		t.Fatal("explicit raw page missing", page.problem)
 	}
@@ -131,7 +132,7 @@ func TestNativeWorktreeIsolationEvidenceAndTwoStepAdoption(t *testing.T) {
 	if err = tester.Click("Confirm apply reviewed paths to shared workspace"); err != nil {
 		t.Fatal(err)
 	}
-	settlePage(t, tester, page)
+	settleWorktreeAction(t, tester, page)
 	if page.problem != "" {
 		t.Fatal(page.problem)
 	}
@@ -142,7 +143,7 @@ func TestNativeWorktreeIsolationEvidenceAndTwoStepAdoption(t *testing.T) {
 	if err = tester.Click("Review managed worktree removal"); err != nil {
 		t.Fatal(err)
 	}
-	settlePage(t, tester, page)
+	settleWorktreeAction(t, tester, page)
 	if page.problem != "" {
 		t.Fatal(page.problem)
 	}
@@ -156,7 +157,7 @@ func TestNativeWorktreeIsolationEvidenceAndTwoStepAdoption(t *testing.T) {
 	if err = tester.Click("Confirm delete reviewed worktree and retire Worker"); err != nil {
 		t.Fatal(err)
 	}
-	settlePage(t, tester, page)
+	settleWorktreeAction(t, tester, page)
 	if page.problem != "" {
 		t.Fatal(page.problem)
 	}
@@ -175,5 +176,21 @@ func TestNativeWorktreeIsolationEvidenceAndTwoStepAdoption(t *testing.T) {
 	}
 	if len(requests) != 0 || s.Runtime.HasActive() {
 		t.Fatal("worktree controls executed model/Worker queue")
+	}
+}
+
+// settleWorktreeAction waits for the page's Git-backed pane action to return.
+// Each action starts several Git processes and is bounded by the worktree
+// owner itself (30 s per command, 2 min per operation), so the test follows that
+// real outcome instead of settlePage's three-second budget, which process
+// start-up under load exceeded while the action was still making progress.
+func settleWorktreeAction(t *testing.T, tester *ui.Tester, page *NativePage) {
+	t.Helper()
+	for {
+		tester.Frame()
+		if !page.paneBusy {
+			return
+		}
+		time.Sleep(time.Millisecond)
 	}
 }
