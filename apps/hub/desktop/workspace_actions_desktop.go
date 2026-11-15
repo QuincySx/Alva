@@ -75,7 +75,9 @@ func (p *NativePage) sendWorkspaceDraftReady(firstDraft workspaceDraftSubmission
 	selections := p.captureWorkspaceSelections()
 	references := p.captureWorkspaceReferences()
 	homePlan := p.workspacePlanEnabled()
-	homePolicy := p.workspacePermissionPolicy()
+	// Without an explicit home choice the new session takes the application
+	// default inside its own creation transaction.
+	homePolicy, homeExplicit := p.workspaceHomePermission()
 	workspace := p.workspace
 	files := append([]workspaceSelectedFile(nil), p.workspaceFiles[""]...)
 	selectedFiles := p.captureWorkspaceComposerFiles()
@@ -115,11 +117,12 @@ func (p *NativePage) sendWorkspaceDraftReady(firstDraft workspaceDraftSubmission
 		if err == nil && tabID == "" && hub.RouteKey(target) != hub.RouteKey(p.Service.DefaultTarget) {
 			_, err = p.Service.SwitchTarget(p.ctx, session.ID, target, "Explicit new-task model selection")
 		}
+		// A tier choice ends Plan, so it is saved first; Plan keeps the tier.
+		if err == nil && homeExplicit {
+			err = p.Service.SetPermissionPolicy(p.ctx, session.ID, homePolicy, homePolicy == hub.PermissionFull)
+		}
 		if err == nil && homePlan {
 			err = p.Service.SetPlanMode(p.ctx, session.ID, true)
-		}
-		if err == nil && !homePlan && homePolicy != hub.PermissionAsk {
-			err = p.Service.SetPermissionPolicy(p.ctx, session.ID, homePolicy, homePolicy == hub.PermissionFull)
 		}
 		var imported []product.DraftReferenceSelection
 		if err == nil {

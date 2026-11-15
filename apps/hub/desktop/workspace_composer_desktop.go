@@ -188,7 +188,7 @@ func (p *NativePage) buildWorkspaceComposer(c *ui.Context) {
 		p.composer.closePopovers()
 		p.composer.context = composerContext
 		if p.selected == "" && p.homePermissionScope != p.workspacePermissionScope() {
-			p.acceptWorkspaceHomePermission(hub.PermissionAsk)
+			p.resetWorkspaceHomePermission()
 		}
 	}
 	attachmentProblem := p.workspaceAttachmentProblem()

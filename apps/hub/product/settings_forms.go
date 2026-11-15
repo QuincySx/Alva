@@ -1,5 +1,5 @@
 // INPUT: Hub scope/approval policy, optional AppSettingsStore and the product session store
-// OUTPUT: SettingsService (redacted form model, section CAS saves, switches, workspace approvals, overrides, reset) and EffectiveSettings
+// OUTPUT: SettingsService (redacted form model with the new-session default tier, section CAS saves, switches, workspace approvals, overrides, reset) and EffectiveSettings
 // POS: [L7 Hub product] The only settings entry for UI; secrets are write-only and saving never starts a process
 package product
 
@@ -84,17 +84,18 @@ type SessionSettingsView struct {
 
 // SettingsView is the redacted form model; secret values are SecretKept.
 type SettingsView struct {
-	App          bool                 `json:"app"`
-	SessionID    string               `json:"session_id,omitempty"`
-	SessionTitle string               `json:"session_title,omitempty"`
-	Workspace    string               `json:"workspace,omitempty"`
-	Override     bool                 `json:"override"`
-	Idle         bool                 `json:"idle"`
-	Revision     uint64               `json:"revision"`
-	Capabilities hub.Capabilities     `json:"capabilities"`
-	Fingerprints map[string]string    `json:"fingerprints"`
-	Items        []SettingsItem       `json:"items"`
-	Session      *SessionSettingsView `json:"session,omitempty"`
+	App               bool                 `json:"app"`
+	SessionID         string               `json:"session_id,omitempty"`
+	SessionTitle      string               `json:"session_title,omitempty"`
+	Workspace         string               `json:"workspace,omitempty"`
+	Override          bool                 `json:"override"`
+	Idle              bool                 `json:"idle"`
+	Revision          uint64               `json:"revision"`
+	DefaultPermission hub.PermissionPolicy `json:"default_permission"` // committed tier new sessions start from
+	Capabilities      hub.Capabilities     `json:"capabilities"`
+	Fingerprints      map[string]string    `json:"fingerprints"`
+	Items             []SettingsItem       `json:"items"`
+	Session           *SessionSettingsView `json:"session,omitempty"`
 }
 
 // Item returns one switch state; ok is false when the item does not exist.
@@ -432,7 +433,7 @@ func (s *SettingsService) Load(ctx context.Context, scope SettingsScope) (Settin
 
 func (s *SettingsService) view(scope SettingsScope, source settingsSource) SettingsView {
 	c := source.capabilities(scope)
-	view := SettingsView{App: scope.App, SessionID: scope.SessionID, Revision: source.app.Revision, Idle: true,
+	view := SettingsView{App: scope.App, SessionID: scope.SessionID, Revision: source.app.Revision, Idle: true, DefaultPermission: source.app.DefaultPermission.Effective(),
 		Capabilities: redactCapabilities(c), Fingerprints: make(map[string]string, len(settingsSections))}
 	for _, section := range settingsSections {
 		view.Fingerprints[section] = s.fingerprint(c, section)

@@ -248,7 +248,7 @@ func TestPreferencesVersionOneUpgradePreservesProductAndNativeFacts(t *testing.T
 		t.Fatal(err)
 	}
 	old := &Store{db: db}
-	session, err := old.CreateSession(ctx, "existing session", t.TempDir(), target("fixture"))
+	session, err := legacyCreateSession(t, old, "existing session", target("fixture"))
 	if err != nil {
 		t.Fatal(err)
 	}

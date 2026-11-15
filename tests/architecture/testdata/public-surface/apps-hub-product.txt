@@ -717,7 +717,11 @@ func (s *SettingsService) Reset(ctx context.Context, scope SettingsScope, sectio
 
 func (s *SettingsService) RevokeMCP(ctx context.Context, scope SettingsScope, serverID string) (MCPCredential, error)
 
+func (s *SettingsService) RevokeWorkspaceApproval(ctx context.Context, workspace, kind, item string) error
+
 func (s *SettingsService) Save(ctx context.Context, scope SettingsScope, section, expected string, desired hub.Capabilities) (SettingsView, error)
+
+func (s *SettingsService) SaveDefaultPermission(ctx context.Context, scope SettingsScope, expected, policy hub.PermissionPolicy, confirmed bool) (SettingsView, error)
 
 func (s *SettingsService) SetCapability(ctx context.Context, scope SettingsScope, kind, item string, enabled, hostApproved bool, fingerprint string) error
 
@@ -726,6 +730,8 @@ func (s *SettingsService) SetEnabled(ctx context.Context, scope SettingsScope, k
 func (s *SettingsService) SetOverride(ctx context.Context, sessionID string, override bool) (SettingsView, error)
 
 func (s *SettingsService) SetSessionSwitch(ctx context.Context, sessionID, kind string, enabled bool) error
+
+func (s *SettingsService) WorkspaceApprovals(ctx context.Context) ([]WorkspaceApprovalView, error)
 
 func (s *TraceService) Around(ctx context.Context, target TraceTarget, sequence uint64, hint TraceHint) (TraceChunk, error)
 
@@ -2260,17 +2266,18 @@ type SettingsService struct {
 }
 
 type SettingsView struct {
-	App          bool                 `json:"app"`
-	SessionID    string               `json:"session_id,omitempty"`
-	SessionTitle string               `json:"session_title,omitempty"`
-	Workspace    string               `json:"workspace,omitempty"`
-	Override     bool                 `json:"override"`
-	Idle         bool                 `json:"idle"`
-	Revision     uint64               `json:"revision"`
-	Capabilities hub.Capabilities     `json:"capabilities"`
-	Fingerprints map[string]string    `json:"fingerprints"`
-	Items        []SettingsItem       `json:"items"`
-	Session      *SessionSettingsView `json:"session,omitempty"`
+	App               bool                 `json:"app"`
+	SessionID         string               `json:"session_id,omitempty"`
+	SessionTitle      string               `json:"session_title,omitempty"`
+	Workspace         string               `json:"workspace,omitempty"`
+	Override          bool                 `json:"override"`
+	Idle              bool                 `json:"idle"`
+	Revision          uint64               `json:"revision"`
+	DefaultPermission hub.PermissionPolicy `json:"default_permission"`
+	Capabilities      hub.Capabilities     `json:"capabilities"`
+	Fingerprints      map[string]string    `json:"fingerprints"`
+	Items             []SettingsItem       `json:"items"`
+	Session           *SessionSettingsView `json:"session,omitempty"`
 }
 
 type SharedLocksPlugin struct{ Registry *core.ToolLockRegistry }
@@ -2509,6 +2516,12 @@ type WorkerPumpStatus struct {
 	Error  string `json:"error,omitempty"`
 }
 
+type WorkspaceApprovalView struct {
+	hub.WorkspaceApproval
+	Name    string `json:"name,omitempty"`
+	Current bool   `json:"current"`
+}
+
 type WorkspaceReferencePage struct {
 	Entries   []WorkspaceReferenceSelection `json:"entries"`
 	Next      string                        `json:"next"`
@@ -2564,6 +2577,8 @@ var ErrConnectionCatalogUnavailable = errors.New("model catalog unavailable; ent
 var ErrContextCompactionUnsupported = errors.New("the current engine cannot compact its context on request")
 
 var ErrFingerprintRequired = errors.New("启用需要宿主访问的开关时，请带上刚读取到的该项指纹（fingerprint），批准只对这份配置有效。")
+
+var ErrFullPermissionConfirmation = errors.New("完全访问需要先确认允许的范围。")
 
 var ErrHostApprovalRequired = errors.New("启用需要宿主访问的开关时，请在同一请求里明确批准宿主访问（host_access_approved）。")
 

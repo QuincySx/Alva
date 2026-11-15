@@ -1,5 +1,5 @@
 // INPUT: Shared hub scope/approval policy and the private product SQLite transaction helpers.
-// OUTPUT: Application capability intent with revision CAS, workspace approvals and session override transitions.
+// OUTPUT: Application capability intent and new-session permission tier with revision CAS, workspace approvals (per workspace or all) and session override transitions.
 // POS: [L7 SQLite adapter] Persistence and atomicity only; ResolveSettings stays the single effective-settings rule.
 package sqlite
 
@@ -77,25 +77,13 @@ func (s *Store) SaveAppSettings(ctx context.Context, expected uint64, capabiliti
 		if current.Revision != expected {
 			return hub.ErrAppSettingsConflict
 		}
-		value = hub.AppSettings{Revision: current.Revision + 1, Capabilities: capabilities.Intent()}
+		// Only the capabilities change; the new-session tier is kept.
+		value = current
+		value.Revision, value.Capabilities = current.Revision+1, capabilities.Intent()
 		if value.Capabilities.MCP == nil {
 			value.Capabilities.MCP = []hub.MCPServer{}
 		}
-		if err = value.Validate(); err != nil {
-			return err
-		}
-		data, err := body(value)
-		if err != nil {
-			return err
-		}
-		result, err := tx.ExecContext(ctx, `UPDATE hub_app_settings SET revision=?,data=? WHERE id=1 AND revision=?`, value.Revision, data, expected)
-		if err != nil {
-			return err
-		}
-		if n, err := result.RowsAffected(); err != nil || n != 1 {
-			return errors.Join(err, hub.ErrAppSettingsConflict)
-		}
-		return nil
+		return writeAppSettings(ctx, tx, expected, value)
 	})
 	if err != nil {
 		return hub.AppSettings{}, err
@@ -103,32 +91,103 @@ func (s *Store) SaveAppSettings(ctx context.Context, expected uint64, capabiliti
 	return value, nil
 }
 
-func (s *Store) WorkspaceApprovals(ctx context.Context, workspace string) (values []hub.WorkspaceApproval, err error) {
+// SaveDefaultPermission changes only the tier new sessions start from.
+// Existing sessions keep the tier saved in their own settings.
+func (s *Store) SaveDefaultPermission(ctx context.Context, expected uint64, policy hub.PermissionPolicy) (value hub.AppSettings, err error) {
 	defer func() { err = normalizeStoreError(err) }()
+	if err = policy.Validate(); err != nil {
+		return hub.AppSettings{}, err
+	}
 	err = s.transaction(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT kind,item,fingerprint,data FROM hub_workspace_approvals WHERE workspace=? ORDER BY kind,item LIMIT 1025`, workspace)
+		current, err := appSettings(ctx, tx)
 		if err != nil {
 			return err
 		}
-		defer rows.Close()
-		for rows.Next() {
-			var kind, item, fingerprint string
-			var data []byte
-			if err = rows.Scan(&kind, &item, &fingerprint, &data); err != nil {
-				return err
-			}
-			var value hub.WorkspaceApproval
-			if len(data) > 16<<10 || json.Unmarshal(data, &value) != nil || value.Workspace != workspace || value.Kind != kind || value.Item != item || value.Fingerprint != fingerprint || value.Validate() != nil {
-				return errors.New("workspace approval is corrupt")
-			}
-			values = append(values, value)
+		if current.Revision != expected {
+			return hub.ErrAppSettingsConflict
 		}
-		if len(values) > 1024 {
-			return errors.New("workspace approvals exceed 1024 items")
-		}
-		return rows.Err()
+		value = current
+		value.Revision, value.DefaultPermission = current.Revision+1, policy.Effective()
+		return writeAppSettings(ctx, tx, expected, value)
+	})
+	if err != nil {
+		return hub.AppSettings{}, err
+	}
+	return value, nil
+}
+
+func writeAppSettings(ctx context.Context, tx *sql.Tx, expected uint64, value hub.AppSettings) error {
+	if err := value.Validate(); err != nil {
+		return err
+	}
+	data, err := body(value)
+	if err != nil {
+		return err
+	}
+	result, err := tx.ExecContext(ctx, `UPDATE hub_app_settings SET revision=?,data=? WHERE id=1 AND revision=?`, value.Revision, data, expected)
+	if err != nil {
+		return err
+	}
+	if n, err := result.RowsAffected(); err != nil || n != 1 {
+		return errors.Join(err, hub.ErrAppSettingsConflict)
+	}
+	return nil
+}
+
+// newSessionPermission is the tier a session created in tx starts from.
+func newSessionPermission(ctx context.Context, tx *sql.Tx) (hub.PermissionPolicy, error) {
+	value, err := appSettings(ctx, tx)
+	if err != nil {
+		return "", err
+	}
+	if policy := value.DefaultPermission.Effective(); policy != hub.PermissionAsk {
+		return policy, nil
+	}
+	return "", nil // Ask keeps the original empty snapshot.
+}
+
+func (s *Store) WorkspaceApprovals(ctx context.Context, workspace string) (values []hub.WorkspaceApproval, err error) {
+	defer func() { err = normalizeStoreError(err) }()
+	err = s.transaction(ctx, func(tx *sql.Tx) error {
+		values, err = workspaceApprovals(ctx, tx, `SELECT workspace,kind,item,fingerprint,data FROM hub_workspace_approvals WHERE workspace=? ORDER BY kind,item LIMIT 1025`, workspace)
+		return err
 	})
 	return values, err
+}
+
+// AllWorkspaceApprovals lists every recorded approval in workspace order.
+func (s *Store) AllWorkspaceApprovals(ctx context.Context) (values []hub.WorkspaceApproval, err error) {
+	defer func() { err = normalizeStoreError(err) }()
+	err = s.transaction(ctx, func(tx *sql.Tx) error {
+		values, err = workspaceApprovals(ctx, tx, `SELECT workspace,kind,item,fingerprint,data FROM hub_workspace_approvals ORDER BY workspace,kind,item LIMIT 1025`)
+		return err
+	})
+	return values, err
+}
+
+func workspaceApprovals(ctx context.Context, tx *sql.Tx, query string, args ...any) ([]hub.WorkspaceApproval, error) {
+	rows, err := tx.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var values []hub.WorkspaceApproval
+	for rows.Next() {
+		var workspace, kind, item, fingerprint string
+		var data []byte
+		if err = rows.Scan(&workspace, &kind, &item, &fingerprint, &data); err != nil {
+			return nil, err
+		}
+		var value hub.WorkspaceApproval
+		if len(data) > 16<<10 || json.Unmarshal(data, &value) != nil || value.Workspace != workspace || value.Kind != kind || value.Item != item || value.Fingerprint != fingerprint || value.Validate() != nil {
+			return nil, errors.New("workspace approval is corrupt")
+		}
+		values = append(values, value)
+	}
+	if len(values) > 1024 {
+		return nil, errors.New("workspace approvals exceed 1024 items")
+	}
+	return values, rows.Err()
 }
 
 func (s *Store) SaveWorkspaceApproval(ctx context.Context, approval hub.WorkspaceApproval) (err error) {

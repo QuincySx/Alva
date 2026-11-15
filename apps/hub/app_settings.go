@@ -1,5 +1,5 @@
-// INPUT: Session next-turn Settings, application capability defaults and per-workspace approval facts
-// OUTPUT: Capabilities, AppSettings, WorkspaceApproval, CapabilityItem, ResolveSettings and CarryEnablement
+// INPUT: Session next-turn Settings, application capability defaults, the new-session permission tier and per-workspace approval facts
+// OUTPUT: Capabilities, AppSettings (with DefaultPermission), WorkspaceApproval, CapabilityItem, ResolveSettings and CarryEnablement
 // POS: [L7 Hub product] One pure scope/approval policy; application intent never grants host access by itself
 package hub
 
@@ -19,7 +19,8 @@ var ErrAppSettingsConflict = errors.New("application settings changed; reload be
 // Capabilities are the next-turn plugin/tool sections that a session either
 // takes from application settings or replaces with its own override snapshot.
 // Skills, compatibility files, durable waits, plan/permission and model
-// parameters stay session-scoped because they bind project files or checkpoints.
+// parameters stay session-scoped because they bind project files or checkpoints;
+// AppSettings.DefaultPermission is only the tier a new session starts from.
 type Capabilities struct {
 	MCP              []MCPServer     `json:"mcp"`
 	AEP              []AEPBundle     `json:"aep,omitempty"`
@@ -37,6 +38,10 @@ type Capabilities struct {
 type AppSettings struct {
 	Revision     uint64       `json:"revision"`
 	Capabilities Capabilities `json:"capabilities"`
+	// DefaultPermission is the tier a new session starts from. It is copied
+	// once at creation, so changing it never alters an existing session's
+	// saved tier. Empty means Ask.
+	DefaultPermission PermissionPolicy `json:"default_permission,omitempty"`
 }
 
 // WorkspaceApproval binds one host item to one saved workspace and the exact
@@ -54,7 +59,11 @@ type WorkspaceApproval struct {
 type AppSettingsStore interface {
 	AppSettings(context.Context) (AppSettings, error)
 	SaveAppSettings(context.Context, uint64, Capabilities) (AppSettings, error)
+	// SaveDefaultPermission replaces only the new-session tier at the expected revision.
+	SaveDefaultPermission(context.Context, uint64, PermissionPolicy) (AppSettings, error)
 	WorkspaceApprovals(context.Context, string) ([]WorkspaceApproval, error)
+	// AllWorkspaceApprovals lists every recorded approval, bounded like WorkspaceApprovals.
+	AllWorkspaceApprovals(context.Context) ([]WorkspaceApproval, error)
 	SaveWorkspaceApproval(context.Context, WorkspaceApproval) error
 	DeleteWorkspaceApproval(context.Context, string, string, string) error
 	ReplaceSessionCapabilities(context.Context, string, Capabilities) error
@@ -300,6 +309,9 @@ func (c Capabilities) ValidateIntent() error {
 func (a AppSettings) Validate() error {
 	if a.Revision == 0 {
 		return errors.New("application settings revision required")
+	}
+	if err := a.DefaultPermission.Validate(); err != nil {
+		return err
 	}
 	if fingerprint(a.Capabilities.Clone()) != fingerprint(a.Capabilities.Intent()) {
 		return errors.New("application settings cannot store host access approval")

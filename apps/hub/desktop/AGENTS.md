@@ -62,10 +62,10 @@ SmallPen正式设计是视觉依据：先核对Foundation Tokens与组件variant
 | workspace_resources_desktop.go / workspace_resources_desktop_test.go | 与Main同级的subtle+16圆角+1px border资源面（工具块在视图载入前请求的标签载入后再打开），ResourceTabs/动作在面外、36px Tabbar与原生右侧避让、28px关闭及More内弹出/收回；首页空态、无服务明确提示、零标签显式开合和高级导航暂时隐藏观察；32px路径/当前载入内容查找、文档阅读内距；实际4KiB Markdown/原始内容/校验入口、有界页与实际空错态，真实bootstrap/SQLite组合回归；来源身份消歧、排序/改宽CAS、关闭/选中/拖放及ABA隔离，不Stop |
 | workspace_voice_desktop.go / workspace_voice_desktop_test.go | 显式系统本地录音、独立Stop/Cancel和真实Done收尾；结果绑定原草稿/会话，晚到或已改保留待采纳，32KiB预算，不自动发送 |
 | workspace_goals_desktop.go / workspace_goals_desktop_test.go / workspace_goal_submission_desktop_test.go | 共用目标Dialog、幂等回执与项目/当前会话的冷cursor分页浏览重选；旧范围回调隔离，重开后显式首发引用真实原件 |
-| workspace_permissions_desktop.go / workspace_permissions_desktop_test.go | 原生Ask/Auto/Full、Full范围确认、首页仅意图/保存会话真实持久、Plan互斥及失败不伪报成功；非原生引擎的权限芯片按其声明的PermissionCallback能力显示（有则“逐次审批”，无则“此引擎不会询问”），不按引擎名 |
+| workspace_permissions_desktop.go / workspace_permissions_desktop_test.go | 原生Ask/Auto/Full（三档文案与bootstrap执行一致，菜单与设置页共用）、Full范围确认、首页未明确选择时跟随应用默认档（换项目/路由回到默认）、明确选择才在首发写入，保存会话真实持久；选档退出Plan、开关Plan不改权限档，失败不伪报成功；非原生引擎的权限芯片按其声明的PermissionCallback能力显示（有则“逐次审批”，无则“此引擎不会询问”），不按引擎名 |
 | workspace_engine_permission_desktop_test.go | 两个仅PermissionCallback不同的已注册引擎：标记随能力出现/消失，芯片说明与之一致 |
 | workspace_picker_desktop.go / workspace_picker_desktop_test.go | 原生输入/显式菜单触发的命令、Skills及项目/最近/绝对路径文件候选和目录导航；取消/迟到结果隔离、Enter选取仅准备草稿；平台Cmd+Enter复用Send准入，菜单/IME/运行等待不误发，旧回执保留新草稿 |
-| workspace_plan_desktop.go / workspace_plan_desktop_test.go | 首页本窗计划意图与已存会话真实下一Turn策略，成功保存才更新branch缓存 |
+| workspace_plan_desktop.go / workspace_plan_desktop_test.go | 首页本窗计划意图与已存会话真实下一Turn策略，成功保存才更新branch缓存；开关计划模式保留权限档，说明里写明关闭后仍是哪一档 |
 | workspace_prepared_desktop.go / workspace_prepared_desktop_test.go | 捕获typed/DraftID版本选择、首发Create前复用目标范围/Plan校验；本窗引用owner在真实在途操作返回后释放关闭或未采纳claim，失败保留与匹配消费，不覆盖新草稿 |
 | workspace_shell_desktop.go / workspace_shell_desktop_test.go | B3导航顺序：SidebarTools36在SidebarSurface外，只留开搜索对话框的28图标与28新任务按钮，旧侧栏内联搜索行已移除，欢迎/会话页同一入口；壳层同一左开关在侧栏右上与原生左区右侧之间移动，Main/标题同步向左、PanelLeft28真隐藏侧栏/分隔器；右开关独立于动画父容器保持每帧同位，主页头只预留28槽；普通聊天/目录单标题、位置只作tooltip，会话页头右侧放「对话/轨迹」视图切换，窄窗专注不换owner，More菜单由资源Tabbar呈现；真实本地模式Footer、40px品牌/24字号限宽首页及Ghost建议；首页Panel只打开空右栏，保留草稿/会话/业务pane，不Create/Send |
 | workspace_search_desktop.go / workspace_search_trace_desktop.go / workspace_search_trace_e2e_desktop.go / workspace_search_desktop_test.go | 居中DialogBase搜索已存任务：真实`Store.PageSessions` 32/页游标前进后退、Enter经MyGo官方`OnSubmit`一次投递（一次Enter只发一次共享读、被hold的读不自我取消、同文再次Enter是合法刷新）、typed query未提交不沿用旧页、替换/Escape/Cmd+K重开以epoch取消迟到读、失败显示真实错误并按原请求重试、结果行仅从当前有效页经既有selection owner导航且保留草稿；结果行中心落在有界滚动视口内，无窗口验收不冒充OS窗口或已模拟队列迟到回调；一次已验证等待的稀疏数值诊断：同一epoch覆盖初次/翻页/重试的request与store-start/done耗时与错误布尔/计数、ctx-skip、dispatch-enqueued、UI dispatch内epoch-drop、applied及Build侧epoch/loading去重的render快照，只记epoch/字节长度/布尔/耗时/计数，不记查询文本、路径、会话ID或原始错误；普通build仅在已有diagnostic owner时输出否则静默，e2e仅复用MyGo既有MYGO_AUTOMATION opt-in回落到共享stderr logger，无新设置/env flag/协议/timer/polling/repaint/retry或行为变化 |
@@ -129,7 +129,8 @@ SmallPen正式设计是视觉依据：先核对Foundation Tokens与组件variant
 | approvals_desktop.go / approvals_desktop_test.go | 对话之外（pane/设置/资源专注）的置顶one-call审批，完整正文有界滚动/动作行独立；Allow/Deny共享Loading保焦点尺寸，实际回执防重、问答隔离与旧读排除 |
 | workspace_engine_interactions_desktop.go / workspace_engine_interactions_desktop_test.go | native审批/多问题opaque handle及poll/epoch（读取更新后重投影卡片）；对话之外的置顶面板；完整请求滚动、动作可达/保焦点、Other空白拒绝、秘密掩码、失败保稿、成功隐藏原请求且不伪造resolved事实；Build无I/O |
 | preferences_motion_desktop_test.go | 应用减弱动效的真实Save/CAS/跨窗投影及paint-only Loader停止请求帧；系统减弱要求始终有效 |
-| settings_form_desktop.go | 设置表单唯一owner：作用域条（应用设置/仅本会话/改回应用设置）、冷读与按pane/task/generation/epoch隔离的保存/开关/批准/恢复默认，确认卡、字段错误与路径/列表/只写密钥（遮罩）控件 |
+| settings_form_desktop.go | 设置表单唯一owner：作用域条（应用设置/仅本会话/改回应用设置；权限页只编辑应用设置）、冷读与按pane/task/generation/epoch隔离的保存/开关/批准/恢复默认，确认卡、字段错误与路径/列表/只写密钥（遮罩）控件；每次读回同步本窗的新任务默认权限 |
+| settings_security_desktop.go / settings_security_desktop_test.go | 设置·权限与安全（不选任务也可用）：新任务默认权限三档（QuestionOption行，草稿→保存→回执，升到完全访问先确认范围，读值CAS），选中任务时「当前任务」显示其已保存档并复用输入区权限菜单修改（下一轮生效，Plan开启时注明权限档不变），各工作区已批准的宿主项（MCP/插件/Hook等，配置变化标为不再生效）逐条撤销；本窗冷读应用默认供首页输入区（首页可见时最多3秒刷新）；不改已有会话、不授予宿主访问；无界面测试覆盖有/无任务、Full确认、撤销与首发取默认/明确选择，截图见ALVA_F2_SCREENSHOT_DIR |
 | settings_pages_desktop.go | 「插件与工具」概览与能力开关，工具、Hooks与诊断、浏览器、媒体、扩展插件中文表单；保存不启动进程，主机项启用先确认并只批准当前任务工作区 |
 | settings_mcp_desktop.go | MCP 服务器列表/编辑（本地命令或远程HTTP、请求头遮罩、认证无/OAuth）、明文传输提示、显式测试连接与工具列表、OAuth授权/取消/撤销 |
 | settings_pages_desktop_test.go | 表单保存不自批、启用先确认、编辑撤销批准、中文字段错误与草稿保留、恢复默认需确认的无界面回归 |

@@ -281,7 +281,7 @@ func TestComposerSchemaSixFailureRollsBackDraftsBeforeRecovery(t *testing.T) {
 	directory := filepath.Join(t.TempDir(), "v5-conflict")
 	db, _, goal := composerVersionFiveDatabase(t, directory)
 	legacy := &Store{db: db}
-	session, err := legacy.CreateSession(t.Context(), "retain running fact", t.TempDir(), target("alva"))
+	session, err := legacyCreateSession(t, legacy, "retain running fact", target("alva"))
 	if err != nil {
 		t.Fatal(err)
 	}

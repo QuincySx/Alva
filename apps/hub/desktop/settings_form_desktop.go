@@ -185,8 +185,9 @@ type settingsFormState struct {
 
 // settingsFormScope edits application settings unless the user explicitly
 // chose this task's own override. The selected task is the approval context.
+// The security page only edits application settings.
 func (p *NativePage) settingsFormScope() product.SettingsScope {
-	if p.selected != "" && p.settingsForm.sessionOnly {
+	if p.selected != "" && p.settingsForm.sessionOnly && p.pane != "settings-security" {
 		return product.SettingsScope{SessionID: p.selected}
 	}
 	return product.SettingsScope{App: true, SessionID: p.selected}
@@ -239,6 +240,7 @@ func (p *NativePage) loadSettingsForm() {
 func (p *NativePage) acceptSettingsView(view product.SettingsView) {
 	f := &p.settingsForm
 	f.view, f.loaded = view, true
+	p.acceptPermissionDefault(view.DefaultPermission) // Every read carries the committed default.
 	f.scope = product.SettingsScope{App: view.App, SessionID: view.SessionID}
 	if view.SessionID != "" && !view.App {
 		f.sessionOnly = true

@@ -60,6 +60,8 @@ type NativePage struct {
 	planLoaded                     map[string]bool
 	permissionPolicies             map[string]hub.PermissionPolicy
 	homePermissionScope            string
+	permissionDefault              permissionDefaultState
+	security                       workspaceSecurityState
 	pendingFirstSend               string
 	pendingFirstPrompt             string
 	pendingFirstSelections         []product.ComposerPreparation
@@ -515,6 +517,7 @@ func (p *NativePage) poll() {
 	p.pollEngineInteractions()
 	p.observeWorkspaceDraft()
 	p.observeMCPApprovalNotice()
+	p.observePermissionDefault()
 	p.observeWorkspaceVoice()
 	p.observeWorkspaceResources()
 	p.pollWorkspaceCompanions()

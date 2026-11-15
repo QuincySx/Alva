@@ -642,11 +642,12 @@ func (p *NativePage) retryWorkspaceConversationOptions() bool {
 		if hub.RouteKey(current) != hub.RouteKey(options.Target) {
 			_, err = p.Service.SwitchTarget(p.ctx, id, options.Target, "Retry explicit worktree first-Send selection")
 		}
+		// A tier choice ends Plan, so it is saved first; Plan keeps the tier.
+		if err == nil {
+			err = p.Service.SetPermissionPolicy(p.ctx, id, options.PermissionPolicy, options.PermissionPolicy == hub.PermissionFull)
+		}
 		if err == nil {
 			err = p.Service.SetPlanMode(p.ctx, id, options.PlanMode)
-		}
-		if err == nil && !options.PlanMode {
-			err = p.Service.SetPermissionPolicy(p.ctx, id, options.PermissionPolicy, options.PermissionPolicy == hub.PermissionFull)
 		}
 		p.dispatch(func() {
 			p.busy = false

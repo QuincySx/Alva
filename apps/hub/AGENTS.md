@@ -9,7 +9,8 @@ AEP产品快照仍由程序选择组件：显式interpreter供JS/Python，空int
 ActiveExecution只读当前物理owner的不可变身份（本次准入的初始Attempt ID，fallback内不变，同Turn恢复后换新身份）；StartOnBranchOwned/ResumeWaitOwned从原子准入直接返回该身份，快速完成后不另行发现替换owner。CancelExecution在原control/mu锁序内校验该身份再取消，迟到操作不取消替换owner，原Cancel入口共用实现。CancelAndWait在Runtime内捕获实际owner并等待其exited，覆盖尚无身份的准入；CancelExecutionAndWait保留UI已观察身份，拒绝替换owner。超时不释放owner，Worker Stop先冻结下一pump认领再join独立等待续轮，旧ID拒绝后原FIFO可继续。未完成准入返回active但空身份，实际Execute收尾前不释放owner；不是新的持久状态或权限。
 ActivePermission只冷读真实ready owner的execution/attempt/engine/native四项binding，不制造pending或native身份；RespondPermissionBound按原control→mu锁序逐项重验，拒绝替换owner和同run fallback的新attempt/engine/native。普通RespondPermission复用同一分派；native产品在首次Detail读取前冻结binding，旧Alva审批不能重新发现并授权外部引擎。
 等待通过独立WaitStore端口装配，ExecutionStore仍六方法；挂起结束实际Attempt但不结束Turn。同Turn显式继续认领新Attempt、无新prompt/handoff且禁止fallback；结果只保存不执行。普通输入、路由与next-turn配方在waiting时冻结。
-Settings.PlanMode是产品下一Turn纯值；独立SetPlanMode只改该值并保留其他批准。实际只读Guard与可选进程集成收敛由bootstrap消费，存储统一Attempt事务拒绝Plan外部引擎准入（含fallback/Worker/自动化），不扩Runtime六方法执行依赖。
+Settings.PlanMode是产品下一Turn纯值；独立SetPlanMode只改该值并保留其他批准。实际只读Guard与可选进程集成收敛由bootstrap消费，存储统一Attempt事务拒绝Plan外部引擎准入（含fallback/Worker/自动化），不扩Runtime六方法执行依赖。开关Plan不改权限档。
+新任务默认权限档是AppSettings.DefaultPermission：属于会话可覆盖的应用级意图（每个会话自己保存的档就是覆盖），创建会话时在同一事务复制一次，之后改默认不影响已有会话；它是执行政策，不进外观PreferencesStore。
 
 ## 约束
 Runtime仅消费六方法ExecutionStore；设置/浏览由实际产品consumer要求，SQLite实现及事务不拆分。
@@ -47,7 +48,7 @@ NativeOwnerResolver是产品存储的显式只读路由契约；ErrNotFound统�
 | runtime_coalesce_test.go / export_test.go | 1000增量合并且逐字节一致、穿插工具保序、停顿期内可见、契约拒绝与持久化错误锁存后零写入；仅测试可调短合并窗口 |
 | descriptor_test.go | 第五engine声明/不可替换、纯冷读与snapshot切片隔离、关闭后拒绝注册 |
 | settings.go / aep.go | next-turn私有MCP（本地进程或远程Streamable HTTP：地址/请求头/认证无或OAuth，OAuth要求https、loopback除外）/AEP snapshot、native SubAgent及项目兼容配置文件的opt-in纯值与预算，不引入protocol/进程依赖 |
-| app_settings.go / app_settings_test.go | 应用级能力意图（MCP/AEP/工具/Hooks/浏览器/媒体/子Agent/记忆）、按工作区+配置指纹的批准事实与唯一ResolveSettings：会话覆盖（含旧会话已有配置）优先，否则应用意图仅在精确批准的工作区运行；应用设置落盘不含批准位 |
+| app_settings.go / app_settings_test.go | 应用级能力意图（MCP/AEP/工具/Hooks/浏览器/媒体/子Agent/记忆）、新任务默认权限档DefaultPermission（只在创建会话时复制一次，已有会话保留自己的档，空=Ask）、按工作区+配置指纹的批准事实（可按工作区或全部列出）与唯一ResolveSettings：会话覆盖（含旧会话已有配置）优先，否则应用意图仅在精确批准的工作区运行；应用设置落盘不含批准位 |
 | tools.go | Shell/Web显式配置、独立access批准与Planning/Notebook/Interaction/Utility下一Turn可选开关纯值 |
 | commands.go | lifecycle Hooks/diagnostics明确argv/env/timeout与独立host批准纯值，禁止内核进程政策 |
 | media.go | 默认关闭媒体工具、两条显式decoder路径和独立host批准纯值，不推测模型视觉能力 |
@@ -62,9 +63,9 @@ NativeOwnerResolver是产品存储的显式只读路由契约；ErrNotFound统�
 | local_engines.go / local_engines_test.go | 用户明确「使用本机账号」启用的本机Agent CLI纯值：LocalEngine（vendor、绝对command、运行所需PATH、CLI自己的配置目录、transport与Codex原生默认策略，不含凭据）、LocalEngines（revision CAS）、LocalEngineCandidate检测结果与独立LocalEnginesStore插口；DefaultLocalEngine给出与--codex-*旗标相同的默认值，不扩大ExecutionStore |
 | localcli | 本机CLI可执行文件定位与GUI PATH解析（登录shell的PATH变量+常见安装目录），在该PATH下`--version`跑通才算检测成功；不读CLI配置/登录/会话 |
 | sqlite | 私有耐久产品store、事务认领、历史、外观singleton原子迁移/CAS与崩溃修复 |
-| product | UI无关L7共享服务、消息流内容块投影/字节有界窗口与窄TranscriptService、工具事件Display→ToolView折叠（不认工具/引擎名）、审批与问答块（两条交互路径合成一个视图、统一回答入口）与attempt用量块、图表数据块格式/严格解析与唯一模型说明、执行轨迹窄TraceService/TraceWindow（Inspector元数据分页、配对、产品轮次锚点、时间轴排布）、独立应用外观owner、真实文件/历史/Inspector/Skill与SDK配方；路由准入及显式fallback政策共用一份；附件/项目引用按显式DraftID/版本集合重验及精确消费，伙伴删除索引与完整只读分页 |
+| product | UI无关L7共享服务（含应用级新任务默认权限与工作区批准列表/撤销）、消息流内容块投影/字节有界窗口与窄TranscriptService、工具事件Display→ToolView折叠（不认工具/引擎名）、审批与问答块（两条交互路径合成一个视图、统一回答入口）与attempt用量块、图表数据块格式/严格解析与唯一模型说明、执行轨迹窄TraceService/TraceWindow（Inspector元数据分页、配对、产品轮次锚点、时间轴排布）、独立应用外观owner、真实文件/历史/Inspector/Skill与SDK配方；路由准入及显式fallback政策共用一份；附件/项目引用按显式DraftID/版本集合重验及精确消费，伙伴删除索引与完整只读分页 |
 | bootstrap | Hub共用实际装配和安全关闭，图表格式说明在装配期送入引擎（Alva插件提示、Claude追加式系统提示；Codex/Pi的通道会替换用户配置故不注入），Connections以精确revision进入独立Developer目标源，显式CLI配置路径来源与实际adapter一致；已保存的本机CLI选择与--codex-command等旗标走同一外部引擎注册（旗标优先），启用可在运行中生效；MCP/AEP等exact attempt资源重试与facts释放顺序，desktop/server不各造recipe |
-| desktop | 原生窗口按钮与36px共享页头组成的正式工作台/输入区，按真实titlebar安全区布局且侧栏完全隐藏/恢复；消费共享产品服务与虚拟消息（经Transcripts按块窗口、滚到顶部自动加载；回复中的chart数据块自绘为图表）；中间窗口「对话/轨迹」切换，轨迹只经Traces读取，工具块按ToolView类型呈现（命令/读/改/搜索/子Agent卡片/待办）并跳到对应步骤、右栏文件或子会话；审批与问答在对话里是卡片（卡内操作、处理后折叠一行），回复底部一行淡色用量；共享保宽/保焦点Loading、Foundation Switch、ModelRow整行状态与独立操作及ComposerMenu/General布局回归、一小时opt-in稳定性、paint-only减弱动效与平台发送快捷键准入；已提交模型参数观察与表单草稿分别持有；群编辑不污染执行事实，scope切换隔离旧历史；应用外观及左栏折叠/宽度稀疏CAS跨窗同步（Density/语言入口暂隐藏，减弱动效真实消费），首发/设置返回/Stop/等待保留真实上下文；问答/审批独立读错、防重及迟到回执隔离，不拥有执行 |
+| desktop | 原生窗口按钮与36px共享页头组成的正式工作台/输入区（设置·权限与安全不选任务即可改新任务默认权限、撤销工作区批准），按真实titlebar安全区布局且侧栏完全隐藏/恢复；消费共享产品服务与虚拟消息（经Transcripts按块窗口、滚到顶部自动加载；回复中的chart数据块自绘为图表）；中间窗口「对话/轨迹」切换，轨迹只经Traces读取，工具块按ToolView类型呈现（命令/读/改/搜索/子Agent卡片/待办）并跳到对应步骤、右栏文件或子会话；审批与问答在对话里是卡片（卡内操作、处理后折叠一行），回复底部一行淡色用量；共享保宽/保焦点Loading、Foundation Switch、ModelRow整行状态与独立操作及ComposerMenu/General布局回归、一小时opt-in稳定性、paint-only减弱动效与平台发送快捷键准入；已提交模型参数观察与表单草稿分别持有；群编辑不污染执行事实，scope切换隔离旧历史；应用外观及左栏折叠/宽度稀疏CAS跨窗同步（Density/语言入口暂隐藏，减弱动效真实消费），首发/设置返回/Stop/等待保留真实上下文；问答/审批独立读错、防重及迟到回执隔离，不拥有执行 |
 | worktree | 显式approved Git、live repository/worktree只读发现、no-checkout直读blob、pin父目录原字节diff/采纳；不运行filter/checkout hook或自动commit/reset |
 | server | 认证 loopback HTTP/SSE，同源 product 服务与耐久游标，不接客户端 host path |
 | devtools | 独立只读stdio MCP诊断；显式Hub/token fd，真实bounded历史index/typed Inspector/2KiB读取，不启动或修改Agent |

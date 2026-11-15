@@ -1,5 +1,5 @@
-// INPUT: Shared scoped composer drafts and private SQLite transactions.
-// OUTPUT: Reopen-safe draft reads, monotonic compare-and-swap saves and schema validation.
+// INPUT: Shared scoped composer drafts, the application new-session permission tier and private SQLite transactions.
+// OUTPUT: Reopen-safe draft reads, monotonic compare-and-swap saves, the shared session-creation policy and schema validation.
 // POS: [L7 SQLite adapter] Stores manual input without execution recovery, expiry or original deletion.
 package sqlite
 
@@ -186,8 +186,14 @@ func createSessionTx(ctx context.Context, tx *sql.Tx, title, workspace string, t
 		return hub.Session{}, err
 	}
 	// Durable waits default on for every new session so a Turn waiting for a
-	// human survives an app restart. Stored sessions keep their saved value.
-	if err = saveSettings(ctx, tx, hub.Settings{Version: 1, SessionID: id, MCP: []hub.MCPServer{}, DurableWaits: true}); err != nil {
+	// human survives an app restart. The permission tier starts from the
+	// application default read in this transaction. Stored sessions keep
+	// their saved values.
+	policy, err := newSessionPermission(ctx, tx)
+	if err != nil {
+		return hub.Session{}, err
+	}
+	if err = saveSettings(ctx, tx, hub.Settings{Version: 1, SessionID: id, MCP: []hub.MCPServer{}, DurableWaits: true, PermissionPolicy: policy}); err != nil {
 		return hub.Session{}, err
 	}
 	return value, nil

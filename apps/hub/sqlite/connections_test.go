@@ -418,7 +418,7 @@ func TestConnectionCreationSchemaSevenMigrationAndFailureBeforeRecovery(t *testi
 		directory := filepath.Join(t.TempDir(), "v6")
 		db, original := connectionsVersionSixDatabase(t, directory)
 		legacy := &Store{db: db}
-		session, err := legacy.CreateSession(t.Context(), "retain running authority", t.TempDir(), target("a"))
+		session, err := legacyCreateSession(t, legacy, "retain running authority", target("a"))
 		if err != nil {
 			t.Fatal(err)
 		}

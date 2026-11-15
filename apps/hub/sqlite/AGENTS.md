@@ -25,7 +25,7 @@ Waiting保留Turn身份、Worker Task及Automation的RunningTurnID；运行资�
 | workspace_views.go / workspace_views_test.go | 会话资源标签/顺序/宽度偏好CAS、branch归属、深拷贝和失败原子性，旧view不冒充保存成功 |
 | turn_changes.go / turn_changes_test.go | 可选TurnChangesStore在既有Turn JSON内CAS，保留原执行字段和不可变Before；live owner、空闲撤销门、unknown不可升级，重开把recording/undoing标unknown，不新增schema或副作用重放 |
 | developer_workspaces.go / developer_workspaces_test.go | 显式repository与worktree-scoped tab set的v8事务/CAS/归档/重开；tab/derived home draft身份跨scope事务内全局唯一且归档不释放、既有tab不可删除；SessionID只保留首Send绑定，原子复用createSessionTx+draft认领/文件grant，失败全rollback且不建Turn/样例；跨scope身份扫描只在next引入本scope未持有的tab/DraftID时执行，选择/归档/排序复用既有身份即跳过，启动仍全库校验唯一性；按唯一工作区路径索引查归档owner；首发同事务赋会话标题，删除同事务归档绑定、删除可用性只读投影且不阻塞其他Tab的CAS |
-| composer_drafts.go / composer_drafts_test.go | 逻辑home/会话手稿、引用回执与保留空版本的CAS；新建会话同事务写入默认开启持久等待的设置（旧会话已存值不改）；首发共用创建政策原子绑定/复用Session，真实v5→v6升级/故障回滚、跨窗竞争/重开及旧回执隔离，不恢复执行；Options随原JSON耐久保存与首发迁移，无新schema/表 |
+| composer_drafts.go / composer_drafts_test.go | 逻辑home/会话手稿、引用回执与保留空版本的CAS；新建会话同事务写入默认开启持久等待、权限档取应用默认的设置（旧会话已存值不改）；首发共用创建政策原子绑定/复用Session，真实v5→v6升级/故障回滚、跨窗竞争/重开及旧回执隔离，不恢复执行；Options随原JSON耐久保存与首发迁移，无新schema/表 |
 | workflow_migration_test.go | 冻结v4事实的v5原子升级/故障回滚、连接/目标/模型偏好保留与schema失败前禁止执行恢复 |
 | permissions.go / permissions_test.go | 空闲native下一Turn权限事务、Full显式确认、普通导入不升权；开关Plan不改权限档 |
 | routing_test.go | 引擎键分支、同引擎换模型保留原生会话（含旧整路由键行）、fallback仅当轮、过期fallback可见跳过、端点迁移审计与通知、FinishTurn失败不卡会话、长错误保留前缀 |
@@ -37,7 +37,7 @@ Waiting保留Turn身份、Worker Task及Automation的RunningTurnID；运行资�
 | plan_mode.go / plan_mode_test.go | 事务内只改PlanMode且保留批准与权限档；统一beginAttempt拒绝Plan借外部引擎；测试只覆盖切换路由后启动外部引擎、已授权外部fallback、批准与权限档保留及持久化、已准入/外部分支被拒，Worker、自动化与等待恢复没有对应的计划模式测试 |
 | settings.go | session-scoped默认禁用编辑、独立host确认启用与idle-only耐久snapshot |
 | local_engines.go / local_engines_test.go | hub_local_engines应用级单行（revision CAS），保存用户启用的本机CLI的路径/PATH/配置目录位置/transport与默认策略，不存凭据；开库时幂等CREATE IF NOT EXISTS并插入revision 1空集，不升user_version；revision不一致或校验失败按损坏拒绝 |
-| app_settings.go / app_settings_test.go | v9显式迁移：hub_app_settings单行意图（revision CAS，落盘前清除主机批准位）与hub_workspace_approvals（工作区/类型/项/指纹）；会话覆盖的开始/改回、配置编辑（变更项关闭）与逐项启用 |
+| app_settings.go / app_settings_test.go | v9显式迁移：hub_app_settings单行意图（revision CAS，落盘前清除主机批准位；能力保存与新任务默认权限档保存互不覆盖）与hub_workspace_approvals（工作区/类型/项/指纹，可全部列出）；会话覆盖的开始/改回、配置编辑（变更项关闭）与逐项启用 |
 | settings_test.go | 配置导入不自批、归属/active限制和关闭重开耐久回归 |
 | compatibility_test.go | 项目相对配置路径默认off、导入不启用、idle-only与关闭重开保存；provider不读文件 |
 | tools.go / tools_test.go | 六类可选工具默认off、编辑清授权、Shell/Web独立access批准、idle-only和重开耐久 |

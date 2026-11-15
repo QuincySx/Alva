@@ -1,18 +1,19 @@
 // INPUT: Actual native permission controls, untouched home drafts and shared saved-session settings.
-// OUTPUT: Full confirmation/cancellation, Plan reset and explicit policy persistence without model execution.
+// OUTPUT: Full confirmation/cancellation, Plan keeping the tier and explicit policy persistence without model execution.
 // POS: [L7 UI tests] Checks real click paths and successful-store-only presentation.
 //go:build desktop
 
 package hubdesktop
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/egoist/mygo/ui"
 )
 
-func TestWorkspacePermissionConfirmationAndPlanReset(t *testing.T) {
+func TestWorkspacePermissionConfirmationAndPlanKeepsTier(t *testing.T) {
 	service, requests := fixture(t)
 	p := NewNativePage(service)
 	p.model.Draft = "保留草稿"
@@ -38,15 +39,17 @@ func TestWorkspacePermissionConfirmationAndPlanReset(t *testing.T) {
 	if p.workspacePermissionPolicy() != hub.PermissionFull || p.composer.permissionOpen {
 		t.Fatal("explicit Full choice not retained")
 	}
+	// Plan is a separate read-only switch: it never rewrites the tier, and the
+	// composer says which tier comes back when Plan is turned off.
 	p.setWorkspacePlanMode(true)
 	tester.Frame()
-	if !p.workspacePlanEnabled() || p.workspacePermissionPolicy() != hub.PermissionAsk {
-		t.Fatal("Plan retained latent Full")
+	if !p.workspacePlanEnabled() || p.workspacePermissionPolicy() != hub.PermissionFull || !strings.Contains(p.workspacePlanDescription(), "「完全访问」") {
+		t.Fatal("Plan changed the permission tier or hid it")
 	}
 	p.setWorkspacePlanMode(false)
 	tester.Frame()
-	if p.workspacePermissionPolicy() != hub.PermissionAsk {
-		t.Fatal("exiting Plan restored Full")
+	if p.workspacePlanEnabled() || p.workspacePermissionPolicy() != hub.PermissionFull {
+		t.Fatal("exiting Plan did not keep the chosen tier")
 	}
 	click("Permission policy")
 	click("自动审批")

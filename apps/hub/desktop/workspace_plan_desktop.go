@@ -1,5 +1,5 @@
 // INPUT: Page-local home intent, asynchronously loaded native settings and the actual saved branch/Turn state.
-// OUTPUT: Explicit Plan menu choice, truthful next-turn policy descriptions and successful-store-only UI snapshots.
+// OUTPUT: Explicit Plan menu choice that keeps the permission tier, truthful next-turn policy descriptions and successful-store-only UI snapshots.
 // POS: [L7 Hub UI] Home selection is a draft; saved-session policy changes go through the shared product service.
 //go:build desktop
 
@@ -46,10 +46,11 @@ func (p *NativePage) workspacePlanDescription() string {
 	if p.selected != "" && !p.planLoaded[p.workspacePlanKey()] {
 		return "正在读取已保存的下一轮策略；读取完成后可选择计划模式。"
 	}
+	tier := nativePermissionTitle(p.workspacePermissionPolicy())
 	if p.workspacePlanEnabled() {
-		return "只读计划：下一轮只允许读取；写文件、执行、网络和未知效果直接拒绝。Hooks、诊断、MCP/AEP、Shell/Web、浏览器、媒体与子 Agent 本轮不装配。关闭后恢复逐次询问，仍须明确发送。"
+		return "只读计划：下一轮只允许读取；写文件、执行、网络和未知效果直接拒绝。Hooks、诊断、MCP/AEP、Shell/Web、浏览器、媒体与子 Agent 本轮不装配。权限档保持为「" + tier + "」，关闭后恢复，仍须明确发送。"
 	}
-	return "计划模式限制下一轮为只读规划；只保存选择，明确发送后才执行。关闭后恢复逐次询问，不会批准任何操作。"
+	return "计划模式限制下一轮为只读规划，不改变权限档；只保存选择，明确发送后才执行。关闭后仍是「" + tier + "」，不会批准任何操作。"
 }
 
 func (p *NativePage) workspacePlanCanChange() bool {
@@ -84,8 +85,7 @@ func (p *NativePage) setWorkspacePlanMode(enabled bool) {
 		p.planModes = make(map[string]bool)
 	}
 	if p.selected == "" {
-		p.planModes[""] = enabled
-		p.acceptWorkspaceHomePermission(hub.PermissionAsk)
+		p.planModes[""] = enabled // Plan never changes the permission tier.
 		p.markWorkspaceDraftEdited()
 		return
 	}
@@ -105,7 +105,6 @@ func (p *NativePage) setWorkspacePlanMode(enabled bool) {
 			}
 			p.acceptWorkspacePlanSettings(id, branchID, enabled)
 			p.clearWorkspaceConversationOptions()
-			p.acceptWorkspacePermissionSettings(id, branchID, hub.PermissionAsk)
 			p.problem = ""
 		})
 	}()

@@ -59,7 +59,7 @@ func TestWorkspaceSettingsScopedCategorySelectsExistingOwnerAndUsesRealPolicy(t 
 		t.Fatal("explicit scope open did not return to its category")
 	}
 	connectionClick(t, tester, "Settings permission policy")
-	connectionClick(t, tester, "自动审批")
+	clickComposerMenuItem(t, tester, 1) // 自动审批; the default rows above show the same titles
 	settleWorkspaceNavigation(t, p, tester)
 	settings, err := service.Store.Settings(t.Context(), owner.ID)
 	if err != nil || settings.PermissionPolicy != hub.PermissionAuto || p.permissionPolicies[""] != hub.PermissionFull || service.Runtime.HasActive() {

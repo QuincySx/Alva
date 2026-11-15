@@ -168,24 +168,6 @@ func (p *NativePage) buildDataSettings(c *ui.Context) {
 	ui.Text(c, "查看或导出会话执行记录在“开发者”页。").FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.TextMuted)
 }
 
-func (p *NativePage) buildSecuritySettings(c *ui.Context) {
-	settingsPageTitle(c, "权限与安全", "权限只影响所选任务的下一轮，正在运行的一轮保持原样。")
-	if p.settingsNeedsTask(c, "尚未选择任务：权限按任务保存，请先选择任务。") || p.chat.Busy {
-		return
-	}
-	label, description := p.workspacePermissionDescription(p.workspaceComposerTarget().EngineID)
-	ui.Row(c.Key("security-permission")).FillWidth().AlignItems(ui.Center).Padding(8, 0).Gap(12).Children(func() {
-		ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-			ui.Text(c, "下一轮权限 · "+label).FontSize(workspaceFontBody).LineHeight(1.5)
-			ui.Text(c, description).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(c.Theme().TextMuted).Wrap()
-		})
-		anchor := workspaceControlIconButton(c, "settings-permission", "修改", "shield-check", "secondary", !p.workspacePlanCanChange()).
-			Label("Settings permission policy").OnClick(func() { p.composer.permissionOpen = !p.composer.permissionOpen })
-		p.buildNativePermissionMenu(c, anchor)
-	})
-	ui.Text(c, "插件、MCP 和命令在每个工作区第一次运行前都要单独批准；批准绑定当时的配置，配置改变后需要重新批准。").FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(c.Theme().TextMuted).Wrap()
-}
-
 // An explicit return reads only its prior metadata page. If a read from before
 // Settings is still settling, keep the location until that owner releases it.
 func (p *NativePage) restoreWorkspacePane() {

@@ -1,5 +1,5 @@
 // INPUT: Private product SQLite, v8 databases and application/workspace settings
-// OUTPUT: v9 migration, revision CAS, approval persistence, override transitions and reopen regressions
+// OUTPUT: v9 migration, revision CAS, new-session default tier, approval persistence and listing, override transitions and reopen regressions
 // POS: [L7 SQLite adapter] Application intent and approvals survive restarts; approvals never ride in intent
 package sqlite
 
@@ -108,4 +108,84 @@ func TestSessionOverrideTransitions(t *testing.T) {
 	if value, err = store.Settings(ctx, session.ID); err != nil || value.OverridesCapabilities() {
 		t.Fatal("returning to application settings kept the session copy", value.MCP, err)
 	}
+}
+
+func TestDefaultPermissionCASKeepsCapabilitiesAndStartsOnlyNewSessions(t *testing.T) {
+	ctx := context.Background()
+	store, err := Open(ctx, filepath.Join(t.TempDir(), "private"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	existing, err := store.CreateSession(ctx, "existing", t.TempDir(), target("alva"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	value, err := store.AppSettings(ctx)
+	if err != nil || value.DefaultPermission.Effective() != hub.PermissionAsk {
+		t.Fatal("default tier must start at Ask", value.DefaultPermission, err)
+	}
+	if _, err = store.SaveDefaultPermission(ctx, value.Revision, "root"); err == nil {
+		t.Fatal("unknown tier accepted")
+	}
+	saved, err := store.SaveDefaultPermission(ctx, value.Revision, hub.PermissionAuto)
+	if err != nil || saved.Revision != value.Revision+1 || saved.DefaultPermission != hub.PermissionAuto {
+		t.Fatal(err)
+	}
+	if _, err = store.SaveDefaultPermission(ctx, value.Revision, hub.PermissionFull); !errors.Is(err, hub.ErrAppSettingsConflict) {
+		t.Fatal("stale revision accepted", err)
+	}
+	// A capability save keeps the tier; a tier save keeps the capabilities.
+	if saved, err = store.SaveAppSettings(ctx, saved.Revision, hub.Capabilities{SubagentsEnabled: true}); err != nil || saved.DefaultPermission != hub.PermissionAuto {
+		t.Fatal("capability save dropped the default tier", saved.DefaultPermission, err)
+	}
+	if saved, err = store.SaveDefaultPermission(ctx, saved.Revision, hub.PermissionAuto); err != nil || !saved.Capabilities.SubagentsEnabled {
+		t.Fatal("tier save dropped capabilities", err)
+	}
+	created, err := store.CreateSession(ctx, "created", t.TempDir(), target("alva"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[string]hub.PermissionPolicy{existing.ID: hub.PermissionAsk, created.ID: hub.PermissionAuto} {
+		settings, err := store.Settings(ctx, id)
+		if err != nil || settings.PermissionPolicy.Effective() != want || !settings.DurableWaits {
+			t.Fatal("new-session tier wrong or reached an existing session", id, settings.PermissionPolicy, err)
+		}
+	}
+	fingerprint := hub.Capabilities{MCP: []hub.MCPServer{{ID: "a", Command: "/bin/echo"}}}.Items()[0].Fingerprint
+	for _, workspace := range []string{t.TempDir(), t.TempDir()} {
+		if err = store.SaveWorkspaceApproval(ctx, hub.WorkspaceApproval{Workspace: workspace, Kind: hub.CapabilityMCP, Item: "a", Fingerprint: fingerprint}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	all, err := store.AllWorkspaceApprovals(ctx)
+	if err != nil || len(all) != 2 || all[0].Workspace == all[1].Workspace {
+		t.Fatal("approvals of every workspace must be listed", all, err)
+	}
+}
+
+// legacyCreateSession creates a session in a pre-v9 fixture database with
+// current code, which reads the v9 new-session default. The v9 tables exist
+// only for that write, so the real migration still creates them on reopen.
+func legacyCreateSession(t *testing.T, store *Store, title string, target hub.Target) (hub.Session, error) {
+	t.Helper()
+	ctx := t.Context()
+	tx, err := store.db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = appSettingsSchema(ctx, tx); err != nil {
+		_ = tx.Rollback()
+		t.Fatal(err)
+	}
+	if err = tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	session, createErr := store.CreateSession(ctx, title, t.TempDir(), target)
+	for _, statement := range []string{`DROP TABLE hub_workspace_approvals`, `DROP TABLE hub_app_settings`} {
+		if _, err = store.db.ExecContext(ctx, statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return session, createErr
 }
