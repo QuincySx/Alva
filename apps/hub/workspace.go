@@ -100,27 +100,27 @@ func (r *workspaceRegistry) acquireObserved(ctx context.Context, path string, ex
 			r.mu.Unlock()
 			var once sync.Once
 			return func() {
-				once.Do(func() {
+					once.Do(func() {
+						r.mu.Lock()
+						defer r.mu.Unlock()
+						for i, item := range r.active {
+							if item.id == request.id {
+								r.active = append(r.active[:i], r.active[i+1:]...)
+								r.notify()
+								return
+							}
+						}
+					})
+				}, func() bool {
 					r.mu.Lock()
 					defer r.mu.Unlock()
-					for i, item := range r.active {
-						if item.id == request.id {
-							r.active = append(r.active[:i], r.active[i+1:]...)
-							r.notify()
-							return
+					for _, lease := range r.active {
+						if lease.id == request.id {
+							return !lease.overlapped
 						}
 					}
-				})
-			}, func() bool {
-				r.mu.Lock()
-				defer r.mu.Unlock()
-				for _, lease := range r.active {
-					if lease.id == request.id {
-						return !lease.overlapped
-					}
-				}
-				return false
-			}, nil
+					return false
+				}, nil
 		}
 		changed := r.changed
 		r.mu.Unlock()
