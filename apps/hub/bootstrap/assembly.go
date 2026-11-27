@@ -930,175 +930,223 @@ func (a *Application) Close(ctx context.Context) error {
 	if a.closed {
 		return a.closeErr
 	}
-	// The index backfill writes through the product store; it stops first.
-	if a.Service != nil && a.Service.Search != nil {
-		if err := a.Service.Search.Close(ctx); err != nil {
-			return err
+	var errMu sync.Mutex
+	var phase1Err error
+	var retainedErr error
+	addPhase1 := func(err error) {
+		if err == nil {
+			return
+		}
+		errMu.Lock()
+		phase1Err = errors.Join(phase1Err, err)
+		errMu.Unlock()
+	}
+	addRetained := func(err error) {
+		if err == nil {
+			return
+		}
+		errMu.Lock()
+		retainedErr = errors.Join(retainedErr, err)
+		errMu.Unlock()
+	}
+
+	// Phase 1: initiate close/cancel across all runtime owners, services, and
+	// external adapters concurrently without allowing one timeout to skip others.
+	var wg sync.WaitGroup
+	launch := func(fn func()) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			fn()
+		}()
+	}
+	if a.Service != nil {
+		if a.Service.Search != nil {
+			launch(func() { addPhase1(a.Service.Search.Close(ctx)) })
+		}
+		if a.Service.Companions != nil {
+			launch(func() { addPhase1(a.Service.Companions.Close(ctx)) })
+		}
+		if a.Service.WorkspaceViews != nil {
+			launch(func() { addPhase1(a.Service.WorkspaceViews.Close(ctx)) })
+		}
+		// ConversationTabs depends on DeveloperWorkspaces for first-Send live
+		// worktree proof, so ConversationTabs closes before DeveloperWorkspaces.
+		if a.Service.ConversationTabs != nil || a.Service.DeveloperWorkspaces != nil {
+			launch(func() {
+				if a.Service.ConversationTabs != nil {
+					addPhase1(a.Service.ConversationTabs.Close(ctx))
+				}
+				if a.Service.DeveloperWorkspaces != nil {
+					addPhase1(a.Service.DeveloperWorkspaces.Close(ctx))
+				}
+			})
+		}
+		if a.Service.ComposerDrafts != nil {
+			launch(func() { addPhase1(a.Service.ComposerDrafts.Close(ctx)) })
+		}
+		if a.Service.Documents != nil {
+			launch(func() {
+				err := a.Service.Documents.Close(ctx)
+				addPhase1(err)
+				if err == nil && !a.Service.Documents.CleanupComplete() {
+					addPhase1(errors.New("document processing physical cleanup incomplete; stores retained"))
+				}
+			})
+		}
+		if a.Service.Preferences != nil {
+			launch(func() { addPhase1(a.Service.Preferences.Close(ctx)) })
+		}
+		if a.Service.Connections != nil {
+			launch(func() { addPhase1(a.Service.Connections.Close(ctx)) })
+		}
+		if a.Service.Developer != nil {
+			launch(func() { addPhase1(a.Service.Developer.Close(ctx)) })
+		}
+		if a.Service.Gateway != nil {
+			launch(func() { addPhase1(a.Service.Gateway.Close(ctx)) })
+		}
+		if a.Service.Automations != nil {
+			launch(func() { addPhase1(a.Service.Automations.Close(ctx)) })
+		}
+		if a.Service.Teams != nil {
+			launch(func() { addPhase1(a.Service.Teams.Close(ctx)) })
 		}
 	}
-	if a.Service != nil && a.Service.Companions != nil {
-		if err := a.Service.Companions.Close(ctx); err != nil {
-			return err
-		}
+	// GitReview and WorkspaceFeatures close before the managed Git owner.
+	if (a.Service != nil && (a.Service.GitReview != nil || a.Service.WorkspaceFeatures != nil)) || a.git != nil {
+		launch(func() {
+			if a.Service != nil && a.Service.GitReview != nil {
+				addPhase1(a.Service.GitReview.Close(ctx))
+			}
+			if a.Service != nil && a.Service.WorkspaceFeatures != nil {
+				addPhase1(a.Service.WorkspaceFeatures.Close(ctx))
+			}
+			if a.git != nil {
+				gitErr := a.git.Close(ctx)
+				addPhase1(gitErr)
+				if gitErr == nil && !a.git.CleanupComplete() {
+					addPhase1(errors.New("managed Git physical cleanup incomplete; stores retained"))
+				}
+			}
+		})
 	}
-	if a.Service != nil && a.Service.WorkspaceViews != nil {
-		if err := a.Service.WorkspaceViews.Close(ctx); err != nil {
-			return err
+	// LocalEngines stops live registration before closing external adapters and uninstalled bindings.
+	launch(func() {
+		if a.Service != nil && a.Service.LocalEngines != nil {
+			addPhase1(a.Service.LocalEngines.Close(ctx))
 		}
+		a.externalMu.Lock()
+		a.externalClosed = true
+		externals := append([]*vendorengine.Adapter(nil), a.external...)
+		bindings := append([]storage.BindingStore(nil), a.uninstalledBindings...)
+		a.uninstalledBindings = nil
+		a.externalMu.Unlock()
+		var remaining []storage.BindingStore
+		var bindMu sync.Mutex
+		var extWG sync.WaitGroup
+		for _, adapter := range externals {
+			extWG.Add(1)
+			go func(ad *vendorengine.Adapter) {
+				defer extWG.Done()
+				addPhase1(ad.Close(ctx))
+			}(adapter)
+		}
+		for _, binding := range bindings {
+			if err := binding.Close(); err != nil {
+				addPhase1(err)
+				bindMu.Lock()
+				remaining = append(remaining, binding)
+				bindMu.Unlock()
+			}
+		}
+		extWG.Wait()
+		if len(remaining) > 0 {
+			a.externalMu.Lock()
+			a.uninstalledBindings = append(a.uninstalledBindings, remaining...)
+			a.externalMu.Unlock()
+		}
+	})
+	if a.Runtime != nil || a.changes != nil {
+		launch(func() {
+			if a.Runtime != nil {
+				addPhase1(a.Runtime.Close(ctx))
+			}
+			if a.changes != nil {
+				addPhase1(a.changes.Close(ctx))
+			}
+		})
 	}
-	// Conversation tabs depend on developer worktree navigation for first-Send
-	// live-worktree proof, so the dependent owner closes first and an in-flight
-	// Send can still finish its checks; afterwards both fail closed.
-	if a.Service != nil && a.Service.ConversationTabs != nil {
-		if err := a.Service.ConversationTabs.Close(ctx); err != nil {
-			return err
-		}
-	}
-	if a.Service != nil && a.Service.DeveloperWorkspaces != nil {
-		if err := a.Service.DeveloperWorkspaces.Close(ctx); err != nil {
-			return err
-		}
-	}
-	if a.Service != nil && a.Service.ComposerDrafts != nil {
-		if err := a.Service.ComposerDrafts.Close(ctx); err != nil {
-			return err
-		}
-	}
-	if a.Service != nil && a.Service.Documents != nil {
-		if err := a.Service.Documents.Close(ctx); err != nil {
-			return err
-		}
-		if !a.Service.Documents.CleanupComplete() {
-			return errors.New("document processing physical cleanup incomplete; stores retained")
-		}
-	}
-	if a.Service != nil && a.Service.Preferences != nil {
-		if err := a.Service.Preferences.Close(ctx); err != nil {
-			return err
-		}
-	}
-	if a.Service != nil && a.Service.Connections != nil {
-		if err := a.Service.Connections.Close(ctx); err != nil {
-			return err
-		}
-	}
-	if a.Service != nil && a.Service.LocalEngines != nil {
-		// Stops live registration before any adapter or store closes.
-		if err := a.Service.LocalEngines.Close(ctx); err != nil {
-			return err
-		}
-	}
-	if a.Service != nil && a.Service.WorkspaceFeatures != nil {
-		// Stops Git detection and settings writes before the stores close.
-		if err := a.Service.WorkspaceFeatures.Close(ctx); err != nil {
-			return err
-		}
-	}
-	if a.Service != nil && a.Service.Developer != nil {
-		if err := a.Service.Developer.Close(ctx); err != nil {
-			return err
-		}
-	}
-	if a.Service != nil && a.Service.Gateway != nil {
-		if err := a.Service.Gateway.Close(ctx); err != nil {
-			return err
-		}
-	}
-	if a.Service != nil && a.Service.Automations != nil {
-		if err := a.Service.Automations.Close(ctx); err != nil {
-			return err
-		}
-	}
-	if a.Service != nil && a.Service.Teams != nil {
-		if err := a.Service.Teams.Close(ctx); err != nil {
-			return err
-		}
-	}
-	if a.Runtime != nil {
-		if err := a.Runtime.Close(ctx); err != nil {
-			return err
-		}
-	}
-	if a.changes != nil {
-		if err := a.changes.Close(ctx); err != nil {
-			return err
-		}
-	}
-	var shellCloseErr error
 	if a.Shells != nil {
-		shellCloseErr = a.Shells.Close(ctx)
-		if !a.Shells.CleanupComplete() {
-			return errors.Join(shellCloseErr, errors.New("session shell physical cleanup incomplete; fact stores retained"))
-		}
+		launch(func() {
+			shellCloseErr := a.Shells.Close(ctx)
+			addRetained(shellCloseErr)
+			if !a.Shells.CleanupComplete() {
+				addPhase1(errors.New("session shell physical cleanup incomplete; fact stores retained"))
+			}
+		})
 	}
-	if a.git != nil {
-		if err := a.git.Close(ctx); err != nil {
-			return err
-		}
-		if !a.git.CleanupComplete() {
-			return errors.New("managed Git physical cleanup incomplete; stores retained")
-		}
+	wg.Wait()
+
+	// Close interactive brokers and drain pending native runners only after
+	// Runtime and services have cancelled active turns, so an in-flight
+	// prompt settles as cancelled rather than an unexpected broker expiry.
+	if a.Approvals != nil {
+		addPhase1(a.Approvals.Close())
 	}
-	a.externalMu.Lock()
-	a.externalClosed = true
-	for _, adapter := range a.external {
-		if err := adapter.Close(ctx); err != nil {
-			a.externalMu.Unlock()
-			return err
-		}
+	if a.Questions != nil {
+		a.Questions.Close()
 	}
-	for len(a.uninstalledBindings) > 0 {
-		last := len(a.uninstalledBindings) - 1
-		if err := a.uninstalledBindings[last].Close(); err != nil {
-			a.externalMu.Unlock()
-			return err
-		}
-		a.uninstalledBindings = a.uninstalledBindings[:last]
-	}
-	a.externalMu.Unlock()
-	var err = shellCloseErr
-	// Failed early observation/cleanup can outlive the execution's terminal
-	// status. The application still owns those exact resources, and never
-	// closes native facts underneath pending Plugin I/O workers.
+
 	a.pendingMu.Lock()
 	var pending []*ownedRunner
 	for runner := range a.pending {
 		pending = append(pending, runner)
 	}
 	a.pendingMu.Unlock()
-	unfinished := false
-	for _, runner := range pending {
-		err = errors.Join(err, runner.Close(ctx))
-		unfinished = unfinished || !runner.CleanupComplete()
+	if len(pending) > 0 {
+		var pendingWG sync.WaitGroup
+		for _, runner := range pending {
+			pendingWG.Add(1)
+			go func(r *ownedRunner) {
+				defer pendingWG.Done()
+				rErr := r.Close(ctx)
+				addRetained(rErr)
+				if !r.CleanupComplete() {
+					addPhase1(errors.New("native runner resource cleanup incomplete; stores remain open for Close retry"))
+				}
+			}(runner)
+		}
+		pendingWG.Wait()
 	}
-	if unfinished {
-		return errors.Join(err, errors.New("native runner resource cleanup incomplete; stores remain open for Close retry"))
+
+	if phase1Err != nil {
+		return errors.Join(retainedErr, phase1Err)
 	}
-	if a.Approvals != nil {
-		err = errors.Join(err, a.Approvals.Close())
-	}
-	if a.Questions != nil {
-		a.Questions.Close()
-	}
+
+	// Phase 2: close persistent stores only after all Phase 1 owners physically completed.
+	var storeErr error
 	a.memoryMu.Lock()
 	if a.memory != nil {
 		if closeErr := a.memory.Close(); closeErr != nil {
-			a.memoryMu.Unlock()
-			return errors.Join(err, closeErr)
+			storeErr = errors.Join(storeErr, closeErr)
 		}
 	}
 	a.memoryMu.Unlock()
 	if a.Repository != nil {
 		if closeErr := a.Repository.Close(); closeErr != nil {
-			return errors.Join(err, closeErr)
+			storeErr = errors.Join(storeErr, closeErr)
 		}
 	}
 	if a.Store != nil {
 		if closeErr := a.Store.Close(); closeErr != nil {
-			return errors.Join(err, closeErr)
+			storeErr = errors.Join(storeErr, closeErr)
 		}
 	}
+	if storeErr != nil {
+		return errors.Join(retainedErr, storeErr)
+	}
 	a.closed = true
-	a.closeErr = err
-	return err
+	a.closeErr = retainedErr
+	return retainedErr
 }

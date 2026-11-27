@@ -152,3 +152,40 @@ func TestApplicationCloseJoinsActualHookNotificationBeforeFacts(t *testing.T) {
 		t.Error("explicitly closed Hook plugin reopened")
 	}
 }
+
+func TestApplicationCloseConcurrentPhase1DoesNotStarvePendingOwners(t *testing.T) {
+	ctx := context.Background()
+	a, err := Open(ctx, Config{OpenStores: testStores, OpenMemory: LocalMemory, OpenBindings: LocalBindings, DataDirectory: filepath.Join(t.TempDir(), "private"), Demo: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = a.Close(ctx) })
+
+	// Inject two runners into pending: first blocks until deadline, second completes
+	// only if Phase 1 cancels/closes all owners concurrently rather than stopping
+	// at the first timeout.
+	slow := &cleanupFixture{failure: errors.New("slow resource")}
+	fast := &cleanupFixture{failure: errors.New("fast resource")}
+	rSlow := &ownedRunner{ownerID: "o1", nativeID: "n1", resources: []attemptResource{slow}}
+	rFast := &ownedRunner{ownerID: "o2", nativeID: "n2", resources: []attemptResource{fast}}
+	fast.complete.Store(true)
+	a.pendingMu.Lock()
+	a.pending = map[*ownedRunner]struct{}{rSlow: {}, rFast: {}}
+	rSlow.onClosed = func() { a.pendingMu.Lock(); delete(a.pending, rSlow); a.pendingMu.Unlock() }
+	rFast.onClosed = func() { a.pendingMu.Lock(); delete(a.pending, rFast); a.pendingMu.Unlock() }
+	a.pendingMu.Unlock()
+
+	short, cancel := context.WithTimeout(ctx, 25*time.Millisecond)
+	closeErr := a.Close(short)
+	cancel()
+	if closeErr == nil || a.closed {
+		t.Fatalf("expected Phase 1 failure retaining stores, got err=%v closed=%v", closeErr, a.closed)
+	}
+	if !rFast.CleanupComplete() {
+		t.Fatal("slow Phase 1 owner starved fast owner cleanup")
+	}
+	slow.complete.Store(true)
+	if err := a.Close(ctx); err == nil || !a.closed {
+		t.Fatalf("retry did not settle Application.Close: err=%v closed=%v", err, a.closed)
+	}
+}

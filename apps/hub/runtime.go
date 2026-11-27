@@ -32,20 +32,21 @@ var ErrSessionNotRunning = errors.New("Hub session is not running")
 var ErrSessionBusy = errors.New("Hub session already running")
 
 type Runtime struct {
-	store       ExecutionStore
-	waits       WaitStore
-	mu          sync.Mutex
-	engines     map[string]engine.Runtime
-	descriptors map[string]engine.Descriptor
-	active      map[string]*activeRun
-	closed      bool
-	workspaces  *workspaceRegistry
-	actions     map[*workspaceAction]struct{}
-	resolver    RouteResolver
-	stuck       map[string]bool // sessions whose Turn could not be finished
-	redact      func(string) string
-	exit        func(ExecutionExit)
-	changes     TurnChangeRecorder
+	store         ExecutionStore
+	waits         WaitStore
+	mu            sync.Mutex
+	engines       map[string]engine.Runtime
+	descriptors   map[string]engine.Descriptor
+	active        map[string]*activeRun
+	closed        bool
+	workspaces    *workspaceRegistry
+	actions       map[*workspaceAction]struct{}
+	resolver      RouteResolver
+	stuck         map[string]bool // sessions whose Turn could not be finished
+	redact        func(string) string
+	exit          func(ExecutionExit)
+	exitObservers map[chan struct{}]struct{}
+	changes       TurnChangeRecorder
 }
 
 // ExecutionExit is delivered once the physical owner of a Turn has released
@@ -400,16 +401,30 @@ func (r *Runtime) startOwned(owner context.Context, sessionID string, admit func
 		active.control.Lock()
 		r.mu.Lock()
 		delete(r.active, sessionID)
+		observe := r.exit
+		var exitCh chan struct{}
+		if observe != nil {
+			if r.exitObservers == nil {
+				r.exitObservers = make(map[chan struct{}]struct{})
+			}
+			exitCh = make(chan struct{})
+			r.exitObservers[exitCh] = struct{}{}
+		}
 		r.mu.Unlock()
 		active.control.Unlock()
 		active.done <- err
 		close(active.done)
 		close(active.exited)
-		r.mu.Lock()
-		observe := r.exit
-		r.mu.Unlock()
 		if observe != nil {
-			go observe(ExecutionExit{SessionID: sessionID, ExecutionID: claim.Attempt.ID, TurnID: claim.Turn.ID, Err: err})
+			go func() {
+				defer func() {
+					r.mu.Lock()
+					delete(r.exitObservers, exitCh)
+					r.mu.Unlock()
+					close(exitCh)
+				}()
+				observe(ExecutionExit{SessionID: sessionID, ExecutionID: claim.Attempt.ID, TurnID: claim.Turn.ID, Err: err})
+			}()
 		}
 	}()
 	return claim.Turn.ID, claim.Attempt.ID, active.done, nil
@@ -442,7 +457,24 @@ func (r *Runtime) Close(ctx context.Context) error {
 			return ctx.Err()
 		}
 	}
-	return nil
+	for {
+		r.mu.Lock()
+		exits := make([]chan struct{}, 0, len(r.exitObservers))
+		for ch := range r.exitObservers {
+			exits = append(exits, ch)
+		}
+		r.mu.Unlock()
+		if len(exits) == 0 {
+			return nil
+		}
+		for _, ch := range exits {
+			select {
+			case <-ch:
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		}
+	}
 }
 func (r *Runtime) executeClaim(ctx context.Context, active *activeRun, claim Claim) error {
 	sessionID := claim.Session.ID
@@ -868,11 +900,11 @@ func (r *Runtime) attempt(ctx context.Context, active *activeRun, claim *Claim) 
 					close(stopTicker)
 					<-tickerDone
 				}
+				eventMu.Lock()
+				flush()
+				accepting = false
+				eventMu.Unlock()
 				if recording != nil {
-					eventMu.Lock()
-					flush()
-					accepting = false
-					eventMu.Unlock()
 					settled := freeze() && uncontended() && (executeErr == nil || cancellationOnly(executeErr))
 					finishCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Minute)
 					changeErr := recording.FinishTurnChanges(finishCtx, settled, outcome == engine.Waiting)
