@@ -61,3 +61,52 @@ func TestTypedNilStateInputsAndReplacementAreAtomic(t *testing.T) {
 		t.Fatal("failed tool mutation advanced registry")
 	}
 }
+
+func TestExtensionsNilSafe(t *testing.T) {
+	var nilExt *Extensions
+	PutExtension(nilExt, "ignored")
+	if got, ok := GetExtension[string](nilExt); ok || got != "" {
+		t.Fatalf("unexpected value from nil Extensions: %q %v", got, ok)
+	}
+	DeleteExtension[string](nilExt)
+
+	zero := &Extensions{}
+	PutExtension(zero, "stored")
+	if got, ok := GetExtension[string](zero); !ok || got != "stored" {
+		t.Fatalf("expected stored value, got %q %v", got, ok)
+	}
+	DeleteExtension[string](zero)
+	if _, ok := GetExtension[string](zero); ok {
+		t.Fatal("expected extension to be deleted")
+	}
+}
+
+func TestNormalizeResourceWindowsAndUNCPaths(t *testing.T) {
+	cases := []struct {
+		name      string
+		resource  string
+		workspace string
+		want      string
+	}{
+		{"windows-drive-clean", `c:\ws\sub\..\file.txt`, "", "C:/ws/file.txt"},
+		{"windows-relative-join", `sub\file.txt`, `C:\ws`, "C:/ws/sub/file.txt"},
+		{"windows-abs-ignores-workspace", `D:\other.txt`, `C:\ws`, "D:/other.txt"},
+		{"windows-drive-root-escape", `C:\..`, "", "C:/"},
+		{"unc-ignores-workspace", `\\server\share\dir\..\file.txt`, `C:\ws`, "//server/share/file.txt"},
+		{"posix-clean", `/var/tmp/../log`, "/ws", "/var/log"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := NormalizeResource(tc.resource, tc.workspace)
+			if got != tc.want {
+				t.Fatalf("NormalizeResource(%q, %q) = %q, want %q", tc.resource, tc.workspace, got, tc.want)
+			}
+			if again := NormalizeResource(got, ""); again != got {
+				t.Fatalf("NormalizeResource not idempotent: %q -> %q", got, again)
+			}
+		})
+	}
+	if got := NormalizeResource("///var/log", ""); got != "/var/log" {
+		t.Fatalf("triple-slash POSIX path = %q", got)
+	}
+}

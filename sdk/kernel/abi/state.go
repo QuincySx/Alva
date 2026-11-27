@@ -179,14 +179,23 @@ type Extensions struct {
 
 func NewExtensions() *Extensions { return &Extensions{values: make(map[reflect.Type]any)} }
 func PutExtension[T any](extensions *Extensions, value T) {
+	if extensions == nil {
+		return
+	}
 	extensions.mu.Lock()
 	defer extensions.mu.Unlock()
+	if extensions.values == nil {
+		extensions.values = make(map[reflect.Type]any)
+	}
 	extensions.values[reflect.TypeFor[T]()] = value
 }
 func GetExtension[T any](extensions *Extensions) (T, bool) {
+	var zero T
+	if extensions == nil {
+		return zero, false
+	}
 	extensions.mu.RLock()
 	defer extensions.mu.RUnlock()
-	var zero T
 	value, ok := extensions.values[reflect.TypeFor[T]()]
 	if !ok {
 		return zero, false
@@ -195,6 +204,9 @@ func GetExtension[T any](extensions *Extensions) (T, bool) {
 	return typed, ok
 }
 func DeleteExtension[T any](extensions *Extensions) {
+	if extensions == nil {
+		return
+	}
 	extensions.mu.Lock()
 	delete(extensions.values, reflect.TypeFor[T]())
 	extensions.mu.Unlock()

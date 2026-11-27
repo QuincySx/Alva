@@ -124,7 +124,7 @@ func CloneRecords(records []SessionRecord) []SessionRecord {
 			out[i].Parent = &parent
 		}
 		if record.Message != nil {
-			message := wire.CloneMessages([]wire.Message{*record.Message})[0]
+			message := wire.CloneMessage(*record.Message)
 			out[i].Message = &message
 		}
 		if record.ModelIntent != nil {

@@ -10,7 +10,7 @@ import (
 func CloneEvent(event Event) Event {
 	copy := event
 	if event.Message != nil {
-		value := wire.CloneMessages([]wire.Message{*event.Message})[0]
+		value := wire.CloneMessage(*event.Message)
 		copy.Message = &value
 	}
 	if event.ToolCall != nil {
@@ -18,7 +18,7 @@ func CloneEvent(event Event) Event {
 		copy.ToolCall = &call
 	}
 	if event.ContentBlock != nil {
-		block := wire.CloneContent([]wire.ContentBlock{*event.ContentBlock})[0]
+		block := wire.CloneContentBlock(*event.ContentBlock)
 		copy.ContentBlock = &block
 	}
 	if event.ToolResult != nil {
