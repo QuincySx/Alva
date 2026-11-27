@@ -87,7 +87,7 @@ func PlanCompaction(view []wire.Message, keepTokens int, estimator agentabi.Toke
 				continue
 			}
 			best = i
-			if suffix[i] <= keepTokens {
+			if tokens[latest]+suffix[i] <= keepTokens {
 				break
 			}
 		}

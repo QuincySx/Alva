@@ -1,4 +1,4 @@
-// INPUT: context, crypto/sha256, encoding/hex/json, errors, fmt, math, reflect, strings, unicode/utf8, kernel/abi, llm/wire
+// INPUT: context, crypto/sha256, encoding/hex/json, errors, fmt, math, strings, unicode/utf8, agent/abi, kernel/abi, llm/wire
 // OUTPUT: StoreServices, MemoryFactsBackend, ContextFileLoader, file DTOs and Store service operations
 // POS: [L3 capability library] Explicit bounded SDK capabilities, no OS IO and no mutation of durable ConversationLog facts.
 package agentcontext
@@ -10,10 +10,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	agentabi "github.com/QuincySx/Alva/sdk/agent/abi"
 	"github.com/QuincySx/Alva/sdk/kernel/abi"
 	"github.com/QuincySx/Alva/sdk/llm/wire"
 	"math"
-	"reflect"
 	"strings"
 	"unicode/utf8"
 )
@@ -79,7 +79,7 @@ func (store *Store) InjectMemory(ctx context.Context, agentID, query string, max
 	used := 0
 	var result []abi.MemoryFact
 	for _, fact := range facts {
-		tokens := (len([]rune(fact.Text)) + 3) / 4
+		tokens := agentabi.SimpleTokenEstimator{}.EstimateText(fact.Text)
 		if store.counter != nil {
 			tokens = store.counter.CountTokens(fact.Text)
 		}
@@ -162,12 +162,16 @@ func (store *Store) RewriteBatch(agentID string, rewrites []MessageRewrite) erro
 		if err := rewrite.Message.Validate(); err != nil {
 			return err
 		}
-		rewrite.Message = wire.CloneMessages([]wire.Message{rewrite.Message})[0]
+		rewrite.Message = wire.CloneMessage(rewrite.Message)
 		rewrite.Message.ID = rewrite.ID
 		owned[i] = rewrite
 	}
 	for i, rewrite := range owned {
-		tokens[i] = store.tokens(rewrite.Message)
+		count, err := store.tokens(rewrite.Message)
+		if err != nil {
+			return err
+		}
+		tokens[i] = count
 	}
 	store.mu.Lock()
 	defer store.mu.Unlock()
@@ -189,6 +193,7 @@ func (store *Store) RewriteBatch(agentID string, rewrites []MessageRewrite) erro
 		session.entries[index].Message = rewrite.Message
 		session.entries[index].Metadata.EstimatedTokens = tokens[i]
 	}
+	store.bumpVersion(session)
 	return nil
 }
 func (store *Store) Externalize(ctx context.Context, agentID string, selected abi.MessageRange, path string) (wire.Reference, error) {
@@ -198,7 +203,7 @@ func (store *Store) Externalize(ctx context.Context, agentID string, selected ab
 	if store.servicesErr != nil {
 		return wire.Reference{}, store.servicesErr
 	}
-	entries := store.Entries(agentID)
+	entries, startVersion := store.entriesWithVersion(agentID)
 	from, to, err := resolveRange(selected, entries)
 	if err != nil {
 		return wire.Reference{}, err
@@ -242,14 +247,17 @@ func (store *Store) Externalize(ctx context.Context, agentID string, selected ab
 	reference.Processing += "; Context entries serialized as JSON; durable conversation facts unchanged"
 	key := sha256.Sum256(encoded)
 	message := wire.Message{ID: "context/externalized/" + hex.EncodeToString(key[:]), Role: wire.RoleUser, Content: []wire.ContentBlock{{Kind: wire.ContentReference, Reference: &reference}}}
-	tokens := store.tokens(message)
+	tokens, err := store.tokens(message)
+	if err != nil {
+		return reference, fmt.Errorf("artifact retained at %s; context unchanged: %w", reference.URI, err)
+	}
 	store.mu.Lock()
 	defer store.mu.Unlock()
 	if err := ctx.Err(); err != nil {
 		return reference, fmt.Errorf("artifact retained at %s; context unchanged: %w", reference.URI, err)
 	}
 	session := store.sessions[agentID]
-	if session == nil || !reflect.DeepEqual(session.entries, entries) {
+	if session == nil || session.version != startVersion {
 		return reference, fmt.Errorf("context changed during externalization; artifact retained at %s; original context not replaced", reference.URI)
 	}
 	replacement := abi.ContextEntry{ID: message.ID, Message: message, Metadata: abi.ContextMetadata{Layer: abi.OnDemand, Priority: abi.Normal, EstimatedTokens: tokens, ExternalizedPath: path, Origin: "context.externalize"}}
@@ -257,5 +265,6 @@ func (store *Store) Externalize(ctx context.Context, agentID string, selected ab
 	next = append(next, replacement)
 	next = append(next, session.entries[to:]...)
 	session.entries = next
+	store.bumpVersion(session)
 	return reference, nil
 }

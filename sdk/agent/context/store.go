@@ -1,4 +1,4 @@
-// INPUT: context, crypto/sha256, encoding/hex/json, errors, fmt, sort, strings, sync, time, kernel/abi, llm/wire
+// INPUT: context, crypto/sha256, encoding/hex/json, errors, fmt, sort, strings, sync, time, agent/abi, kernel/abi, llm/wire
 // OUTPUT: Store, NewStore, Summarizer, SummarizerFunc
 // POS: [L3 capability library] Four-layer ephemeral context state with real budget, metadata, compression shortcuts and memory facts.
 package agentcontext
@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	agentabi "github.com/QuincySx/Alva/sdk/agent/abi"
 	"github.com/QuincySx/Alva/sdk/kernel/abi"
 	"github.com/QuincySx/Alva/sdk/llm/wire"
 	"sort"
@@ -30,12 +31,16 @@ func (fn SummarizerFunc) Summarize(ctx context.Context, entries []abi.ContextEnt
 type contextSession struct {
 	entries []abi.ContextEntry
 	turn    uint64
+	version uint64
 }
 type Store struct {
-	mu             sync.RWMutex
-	sessions       map[string]*contextSession
-	facts          map[string]abi.MemoryFact
-	next           uint64
+	mu       sync.RWMutex
+	sessions map[string]*contextSession
+	facts    map[string]abi.MemoryFact
+	next     uint64
+	// nextVersion is store-wide so a session recreated after ClearAll never
+	// reuses a version an in-flight Externalize captured from its predecessor.
+	nextVersion    uint64
 	budget, window int
 	counter        abi.TokenCounter
 	summarizer     Summarizer
@@ -62,9 +67,16 @@ func (store *Store) session(id string) *contextSession {
 	session := store.sessions[id]
 	if session == nil {
 		session = &contextSession{}
+		store.bumpVersion(session)
 		store.sessions[id] = session
 	}
 	return session
+}
+
+// bumpVersion requires the write lock.
+func (store *Store) bumpVersion(session *contextSession) {
+	store.nextVersion++
+	session.version = store.nextVersion
 }
 func (store *Store) InjectMessage(agentID string, layer abi.ContextLayer, message wire.Message) error {
 	if agentID == "" {
@@ -78,8 +90,11 @@ func (store *Store) InjectMessage(agentID string, layer abi.ContextLayer, messag
 	default:
 		return errors.New("unknown context layer")
 	}
-	message = wire.CloneMessages([]wire.Message{message})[0]
-	tokens := store.tokens(message)
+	message = wire.CloneMessage(message)
+	tokens, err := store.tokens(message)
+	if err != nil {
+		return err
+	}
 	store.mu.Lock()
 	defer store.mu.Unlock()
 	session := store.session(agentID)
@@ -93,10 +108,12 @@ func (store *Store) InjectMessage(agentID string, layer abi.ContextLayer, messag
 			entry.Metadata.EstimatedTokens = tokens
 			entry.Metadata.Layer = layer
 			session.entries[i] = entry
+			store.bumpVersion(session)
 			return nil
 		}
 	}
 	session.entries = append(session.entries, abi.ContextEntry{ID: message.ID, Message: message, Metadata: abi.ContextMetadata{Layer: layer, Priority: abi.Normal, EstimatedTokens: tokens, CreatedAt: time.Now().UTC(), CreatedAtTurn: session.turn, Origin: string(message.Role)}})
+	store.bumpVersion(session)
 	return nil
 }
 func (store *Store) ReadMessage(agentID, messageID string) (abi.ContextEntry, bool) {
@@ -112,13 +129,17 @@ func (store *Store) ReadMessage(agentID, messageID string) (abi.ContextEntry, bo
 	return abi.ContextEntry{}, false
 }
 func (store *Store) Entries(agentID string) []abi.ContextEntry {
+	entries, _ := store.entriesWithVersion(agentID)
+	return entries
+}
+func (store *Store) entriesWithVersion(agentID string) ([]abi.ContextEntry, uint64) {
 	store.mu.RLock()
 	defer store.mu.RUnlock()
 	session := store.sessions[agentID]
 	if session == nil {
-		return nil
+		return nil, 0
 	}
-	return cloneEntries(session.entries)
+	return cloneEntries(session.entries), session.version
 }
 func (store *Store) AdvanceTurn(agentID string) {
 	store.mu.Lock()
@@ -217,6 +238,7 @@ func (store *Store) RemoveMessage(agentID, messageID string) error {
 	for i, entry := range session.entries {
 		if entry.ID == messageID {
 			session.entries = append(session.entries[:i], session.entries[i+1:]...)
+			store.bumpVersion(session)
 			return nil
 		}
 	}
@@ -231,15 +253,19 @@ func (store *Store) RemoveRange(agentID string, selected abi.MessageRange) error
 		return err
 	}
 	session.entries = append(session.entries[:from], session.entries[to:]...)
+	store.bumpVersion(session)
 	return nil
 }
 func (store *Store) RewriteMessage(agentID, messageID string, message wire.Message) error {
 	if err := message.Validate(); err != nil {
 		return err
 	}
-	message = wire.CloneMessages([]wire.Message{message})[0]
+	message = wire.CloneMessage(message)
 	message.ID = messageID
-	tokens := store.tokens(message)
+	tokens, err := store.tokens(message)
+	if err != nil {
+		return err
+	}
 	store.mu.Lock()
 	defer store.mu.Unlock()
 	session := store.session(agentID)
@@ -248,6 +274,7 @@ func (store *Store) RewriteMessage(agentID, messageID string, message wire.Messa
 			session.entries[i].Message = message
 			session.entries[i].Metadata.EstimatedTokens = tokens
 			session.entries[i].Metadata.Compacted = true
+			store.bumpVersion(session)
 			return nil
 		}
 	}
@@ -262,6 +289,9 @@ func (store *Store) ClearLayer(agentID string, layer abi.ContextLayer) {
 		if entry.Metadata.Layer != layer {
 			kept = append(kept, entry)
 		}
+	}
+	if len(kept) != len(session.entries) {
+		store.bumpVersion(session)
 	}
 	session.entries = kept
 }
@@ -299,6 +329,7 @@ func (store *Store) SlidingWindow(agentID string, keep int) error {
 		}
 	}
 	session.entries = kept
+	store.bumpVersion(session)
 	return nil
 }
 func (store *Store) ReplaceToolResult(agentID, messageID, summary string) error {
@@ -369,6 +400,7 @@ func (store *Store) tag(agentID, messageID string, update func(*abi.ContextMetad
 	for i := range session.entries {
 		if session.entries[i].ID == messageID {
 			update(&session.entries[i].Metadata)
+			store.bumpVersion(session)
 			return nil
 		}
 	}
@@ -461,15 +493,22 @@ func (store *Store) DeleteMemory(ctx context.Context, id string) error {
 	store.mu.Unlock()
 	return nil
 }
-func (store *Store) tokens(message wire.Message) int {
-	encoded, _ := json.Marshal(message.Content)
-	if store.counter != nil {
-		return store.counter.CountTokens(string(encoded)) + 4
+func (store *Store) tokens(message wire.Message) (int, error) {
+	encoded, err := json.Marshal(message.Content)
+	if err != nil {
+		return 0, err
 	}
-	return (len([]rune(string(encoded)))+3)/4 + 4
+	if store.counter != nil {
+		count := store.counter.CountTokens(string(encoded))
+		if count < 0 {
+			return 0, errors.New("token counter returned negative result")
+		}
+		return count + 4, nil
+	}
+	return agentabi.SimpleTokenEstimator{}.EstimateText(string(encoded)) + 4, nil
 }
 func cloneEntry(entry abi.ContextEntry) abi.ContextEntry {
-	entry.Message = wire.CloneMessages([]wire.Message{entry.Message})[0]
+	entry.Message = wire.CloneMessage(entry.Message)
 	return entry
 }
 func cloneEntries(entries []abi.ContextEntry) []abi.ContextEntry {

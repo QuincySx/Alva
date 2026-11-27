@@ -198,3 +198,54 @@ func TestRootUsesActualSessionAndChildCannotExpandParentBudget(t *testing.T) {
 		t.Fatal(child, err)
 	}
 }
+
+type typedNilModel struct{ fixtureModel }
+
+func TestSpawnScopeTypedNilModelAndConfigurableExcludedTools(t *testing.T) {
+	var missing *typedNilModel
+	if _, err := NewRoot(missing, nil, Config{Timeout: time.Second, MaxIterations: 1}); err == nil {
+		t.Fatal("typed-nil model admitted by NewRoot")
+	}
+	tools := []abi.Tool{namedTool("read"), namedTool("agent"), namedTool("secret")}
+	customRoot, err := NewRoot(fixtureModel{}, tools, Config{Timeout: time.Second, MaxIterations: 2, MaxDepth: 1, ExcludedTools: []string{"secret"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if names := customRoot.ParentToolNames(); len(names) != 2 || names[0] != "read" || names[1] != "agent" {
+		t.Fatalf("unexpected ParentToolNames with custom ExcludedTools: %v", names)
+	}
+	child, err := customRoot.SpawnChild(context.Background(), agentabi.ChildScopeConfig{Role: "worker"}, []string{"read", "agent", "secret"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if names := child.ParentToolNames(); len(names) != 2 || names[0] != "read" || names[1] != "agent" {
+		t.Fatalf("unexpected child tools: %v", names)
+	}
+	allowAllRoot, err := NewRoot(fixtureModel{}, tools, Config{Timeout: time.Second, MaxIterations: 1, ExcludedTools: []string{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if names := allowAllRoot.ParentToolNames(); len(names) != 3 {
+		t.Fatalf("expected all 3 tools with empty ExcludedTools, got %v", names)
+	}
+}
+
+func TestBlackboardPostConcurrencyWithoutLockHeldAcrossPublish(t *testing.T) {
+	board, err := NewBlackboard(limits())
+	if err != nil {
+		t.Fatal(err)
+	}
+	sub := board.Subscribe()
+	defer sub.Close()
+	msg, err := NewBoardMessage("worker", "hello")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := board.Post(msg); err != nil {
+		t.Fatal(err)
+	}
+	got, err := sub.Recv(context.Background())
+	if err != nil || got.ID != msg.ID {
+		t.Fatalf("expected published message %s, got %+v err=%v", msg.ID, got, err)
+	}
+}

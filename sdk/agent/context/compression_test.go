@@ -51,3 +51,35 @@ func TestCriticalToolGroupSurvivesWindowAndPriorityCompression(t *testing.T) {
 		}
 	}
 }
+
+type fixedTokenCounter int
+
+func (c fixedTokenCounter) CountTokens(string) int { return int(c) }
+func (fixedTokenCounter) ContextWindow() int       { return 1024 }
+
+func TestCompressToolResultDoesNotMutateCallerContentSlice(t *testing.T) {
+	origBlocks := []wire.ContentBlock{{Kind: wire.ContentToolResult, ToolResult: &wire.ToolResult{CallID: "c1", Content: []wire.ContentBlock{{Kind: wire.ContentText, Text: "original"}}}}}
+	origMsg := wire.Message{ID: "m1", Role: wire.RoleTool, Content: origBlocks}
+	working := []wire.Message{origMsg}
+	store := NewStore(1000, 1000, nil, nil)
+	if err := (DefaultApply{}).ApplyCompressions(context.Background(), []abi.CompressAction{{Kind: abi.CompressToolResult, MessageID: "m1", Summary: "short"}}, &working, store, "agent"); err != nil {
+		t.Fatal(err)
+	}
+	if working[0].Content[0].ToolResult.Content[0].Text != "short" {
+		t.Fatal("working tool result not replaced")
+	}
+	if origBlocks[0].ToolResult.Content[0].Text != "original" {
+		t.Fatal("CompressToolResult mutated caller Content slice")
+	}
+}
+
+func TestDefaultSystemUsesWindowWhenBudgetZeroAndStoreChecksNegativeCounter(t *testing.T) {
+	system := DefaultSystem(0, 512)
+	if system.BudgetTokens != 512 || system.Handle.Budget("s").BudgetTokens != 512 {
+		t.Fatalf("expected window fallback budget 512, got system=%d handle=%d", system.BudgetTokens, system.Handle.Budget("s").BudgetTokens)
+	}
+	store := NewStore(1000, 1000, fixedTokenCounter(-1), nil)
+	if err := store.InjectMessage("a", abi.RuntimeInject, wire.TextMessage(wire.RoleUser, "hi")); err == nil {
+		t.Fatal("expected negative token counter to return error")
+	}
+}

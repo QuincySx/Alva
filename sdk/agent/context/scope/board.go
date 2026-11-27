@@ -249,17 +249,19 @@ func (board *Blackboard) Post(message BoardMessage) error {
 		return err
 	}
 	board.mu.Lock()
-	defer board.mu.Unlock()
 	if board.ids[message.ID] {
+		board.mu.Unlock()
 		return errors.New("duplicate board message")
 	}
 	if len(encoded) > board.limits.MaxMessageBytes || len(board.messages) >= board.limits.MaxMessages || len(encoded) > board.limits.MaxBytes-board.bytes {
+		board.mu.Unlock()
 		return errors.New("board capacity exceeded; message was not posted")
 	}
 	message = cloneBoardMessage(message)
 	board.messages = append(board.messages, message)
 	board.ids[message.ID] = true
 	board.bytes += len(encoded)
+	board.mu.Unlock()
 	board.topic.Publish(message)
 	return nil
 }

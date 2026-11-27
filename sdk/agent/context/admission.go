@@ -1,4 +1,4 @@
-// INPUT: context, encoding/json, errors, fmt, reflect, unicode/utf8, kernel/abi
+// INPUT: context, encoding/json, errors, fmt, reflect, agent/abi, kernel/abi
 // OUTPUT: BudgetAdmission
 // POS: [L3 context policy] Optional final request estimation guard including tools and late wrapper additions.
 package agentcontext
@@ -9,8 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
-	"unicode/utf8"
 
+	agentabi "github.com/QuincySx/Alva/sdk/agent/abi"
 	"github.com/QuincySx/Alva/sdk/kernel/abi"
 )
 
@@ -50,7 +50,7 @@ func (policy BudgetAdmission) AdmitModel(ctx context.Context, runtime abi.Runtim
 	if err != nil {
 		return errors.New("context budget cannot encode final request")
 	}
-	used := (utf8.RuneCount(data) + 3) / 4
+	used := agentabi.SimpleTokenEstimator{}.EstimateText(string(data))
 	if system.Counter != nil {
 		used = system.Counter.CountTokens(string(data))
 		if used <= 0 {

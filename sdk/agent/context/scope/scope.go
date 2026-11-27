@@ -1,4 +1,4 @@
-// INPUT: context, crypto/rand, encoding/hex, errors, sync, time, agent/abi, kernel/abi
+// INPUT: context, crypto/rand, encoding/hex, errors, reflect, sync, time, unicode/utf8, agent/abi, kernel/abi
 // OUTPUT: SpawnScope, Config, NewRoot, SessionTracker
 // POS: [L3 capability library] Spawn tree identity, direct-parent authority ceilings and lifecycle without executing or creating a host session.
 package scope
@@ -10,6 +10,7 @@ import (
 	"errors"
 	agentabi "github.com/QuincySx/Alva/sdk/agent/abi"
 	"github.com/QuincySx/Alva/sdk/kernel/abi"
+	"reflect"
 	"sync"
 	"time"
 	"unicode/utf8"
@@ -21,6 +22,9 @@ type Config struct {
 	SessionID               string
 	Timeout                 time.Duration
 	MaxIterations, MaxDepth int
+	// ExcludedTools names parent tools excluded from child inheritance and
+	// ParentToolNames; nil defaults to excluding "agent".
+	ExcludedTools []string
 }
 type SpawnScope struct {
 	mu                                          sync.RWMutex
@@ -29,7 +33,20 @@ type SpawnScope struct {
 	completed                                   bool
 	model                                       abi.LanguageModel
 	tools                                       []abi.Tool
+	excluded                                    map[string]bool
 	config                                      Config
+}
+
+func nilImplementation(value any) bool {
+	if value == nil {
+		return true
+	}
+	v := reflect.ValueOf(value)
+	switch v.Kind() {
+	case reflect.Pointer, reflect.Map, reflect.Func, reflect.Chan, reflect.Interface, reflect.Slice:
+		return v.IsNil()
+	}
+	return false
 }
 
 func identity() (string, error) {
@@ -40,7 +57,7 @@ func identity() (string, error) {
 	return hex.EncodeToString(raw[:]), nil
 }
 func NewRoot(model abi.LanguageModel, tools []abi.Tool, config Config) (*SpawnScope, error) {
-	if model == nil || config.Timeout <= 0 || config.MaxIterations < 1 || config.MaxDepth < 0 {
+	if nilImplementation(model) || config.Timeout <= 0 || config.MaxIterations < 1 || config.MaxDepth < 0 {
 		return nil, errors.New("valid model and scope limits required")
 	}
 	if _, err := abi.NewToolRegistry(tools); err != nil {
@@ -60,7 +77,18 @@ func NewRoot(model abi.LanguageModel, tools []abi.Tool, config Config) (*SpawnSc
 			return nil, err
 		}
 	}
-	return &SpawnScope{id: id, sessionID: session, role: "root", model: model, tools: append([]abi.Tool(nil), tools...), config: config}, nil
+	excludedNames := config.ExcludedTools
+	if excludedNames == nil {
+		excludedNames = []string{"agent"}
+	}
+	excluded := make(map[string]bool, len(excludedNames))
+	for _, name := range excludedNames {
+		if name != "" {
+			excluded[name] = true
+		}
+	}
+	config.ExcludedTools = append([]string(nil), config.ExcludedTools...)
+	return &SpawnScope{id: id, sessionID: session, role: "root", model: model, tools: append([]abi.Tool(nil), tools...), excluded: excluded, config: config}, nil
 }
 
 // SpawnChild requires explicit direct-parent grants; nil means no tools. A
@@ -100,9 +128,9 @@ func (parent *SpawnScope) SpawnChild(ctx context.Context, config agentabi.ChildS
 	if config.MaxIterations > 0 {
 		limits.MaxIterations = config.MaxIterations
 	}
-	tools := filterTools(parent.tools, allowedToolNames)
+	tools := filterTools(parent.tools, allowedToolNames, parent.excluded)
 	parent.children++
-	return &SpawnScope{id: id, parentID: parent.id, sessionID: session, role: config.Role, systemPrompt: config.SystemPrompt, depth: parent.depth + 1, model: parent.model, tools: tools, config: limits}, nil
+	return &SpawnScope{id: id, parentID: parent.id, sessionID: session, role: config.Role, systemPrompt: config.SystemPrompt, depth: parent.depth + 1, model: parent.model, tools: tools, excluded: parent.excluded, config: limits}, nil
 }
 func (scope *SpawnScope) Snapshot() agentabi.ScopeSnapshot {
 	scope.mu.RLock()
@@ -117,28 +145,28 @@ func (scope *SpawnScope) SystemPrompt() string     { return scope.systemPrompt }
 func (scope *SpawnScope) ToolsByNames(allowed []string) []abi.Tool {
 	scope.mu.RLock()
 	defer scope.mu.RUnlock()
-	return filterTools(scope.tools, allowed)
+	return filterTools(scope.tools, allowed, scope.excluded)
 }
 func (scope *SpawnScope) ParentToolNames() []string {
 	scope.mu.RLock()
 	defer scope.mu.RUnlock()
 	var names []string
 	for _, tool := range scope.tools {
-		if tool.Name() != "agent" {
+		if !scope.excluded[tool.Name()] {
 			names = append(names, tool.Name())
 		}
 	}
 	return names
 }
 func (scope *SpawnScope) Complete() { scope.mu.Lock(); scope.completed = true; scope.mu.Unlock() }
-func filterTools(tools []abi.Tool, allowed []string) []abi.Tool {
+func filterTools(tools []abi.Tool, allowed []string, excluded map[string]bool) []abi.Tool {
 	names := make(map[string]bool, len(allowed))
 	for _, name := range allowed {
 		names[name] = true
 	}
 	var result []abi.Tool
 	for _, tool := range tools {
-		if tool.Name() != "agent" && names[tool.Name()] {
+		if !excluded[tool.Name()] && names[tool.Name()] {
 			result = append(result, tool)
 		}
 	}

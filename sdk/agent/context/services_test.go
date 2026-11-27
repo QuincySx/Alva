@@ -123,6 +123,25 @@ func TestContextExternalizationExactBytesAndConcurrentConflict(t *testing.T) {
 	}
 }
 
+func TestContextExternalizationRejectsSessionRecreatedAfterClearAll(t *testing.T) {
+	backend, _ := NewMemoryReferences("session", 1<<20)
+	var store *Store
+	callback := referenceStoreCallback{ReferenceBackend: backend, after: func() {
+		store.ClearAll("session")
+		_ = store.InjectMessage("session", abi.RuntimeInject, wire.TextMessage(wire.RoleUser, "after clear"))
+	}}
+	store = NewStore(1000, 1000, nil, nil, StoreServices{References: callback})
+	_ = store.InjectMessage("session", abi.RuntimeInject, wire.TextMessage(wire.RoleUser, "before clear"))
+	reference, err := store.Externalize(context.Background(), "session", abi.MessageRange{From: abi.MessageSelector{Kind: abi.FromStart}, To: abi.MessageSelector{Kind: abi.ToEnd}}, "")
+	if err == nil || !strings.Contains(err.Error(), "context changed") || reference.URI == "" {
+		t.Fatal("recreated session reused the captured version", reference, err)
+	}
+	entries := store.Entries("session")
+	if len(entries) != 1 || entries[0].Message.Text() != "after clear" {
+		t.Fatal("externalization replaced the recreated session's entries", entries)
+	}
+}
+
 type factsFixture struct {
 	facts      []abi.MemoryFact
 	stored     abi.MemoryFact

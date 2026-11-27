@@ -54,7 +54,7 @@ func (DefaultApply) ApplyInjections(ctx context.Context, injections []abi.Inject
 			if err := injection.Message.Validate(); err != nil {
 				return err
 			}
-			*messages = append(*messages, wire.CloneMessages([]wire.Message{*injection.Message})[0])
+			*messages = append(*messages, wire.CloneMessage(*injection.Message))
 		case abi.InjectMemory:
 			var facts []string
 			for _, fact := range injection.Memory {
@@ -103,14 +103,21 @@ func (apply DefaultApply) ApplyCompressions(ctx context.Context, actions []abi.C
 				if message.ID != action.MessageID {
 					continue
 				}
+				var cloned []wire.ContentBlock
 				for j, block := range message.Content {
 					if block.ToolResult != nil {
-						result := *block.ToolResult
+						if cloned == nil {
+							cloned = wire.CloneContent(message.Content)
+						}
+						result := *cloned[j].ToolResult
 						result.Content = []wire.ContentBlock{{Kind: wire.ContentText, Text: action.Summary}}
-						message.Content[j].ToolResult = &result
-						(*messages)[i] = message
+						cloned[j].ToolResult = &result
 						found = true
 					}
+				}
+				if cloned != nil {
+					message.Content = cloned
+					(*messages)[i] = message
 				}
 			}
 			if !found {

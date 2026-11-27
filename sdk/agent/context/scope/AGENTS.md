@@ -6,8 +6,8 @@ context 能力子域；只依赖 agent ABI、kernel、wire 和标准库。产品
 
 ## 逻辑
 SpawnScope 管理唯一 scope/session identity、depth、角色、预算与 direct-parent 工具授权上限。
-每次 SpawnChild 必须显式给出工具名列表；nil=无工具。父绑定 agent 工具不继承，递归须为 child 重建工具，
-child不能重新授予自己没收到的祖先工具。Scope只声明宿主会话目标ID，实际宿主必须按该ID绑定并持久化。
+每次 SpawnChild 必须显式给出工具名列表；nil=无工具。`Config.ExcludedTools` 控制排除继承与 `ParentToolNames` 的工具集合（nil 默认排除 `agent`，空 slice 不排除，递归仍须为 child 重建），
+child不能重新授予自己没收到的祖先工具。`NewRoot` 拒绝 typed-nil model。Scope只声明宿主会话目标ID，实际宿主必须按该ID绑定并持久化。
 root Config.SessionID可显式绑定实际已存在session，空值才生成；child始终生成新目标identity。
 child timeout/max-iterations只能继承或缩小直接父预算，不能用显式正值重新扩大预算。
 SessionTracker 记录有界父子树；它是观测关系，不是读取会话内容的授权能力。

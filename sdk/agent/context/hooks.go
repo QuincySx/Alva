@@ -71,6 +71,9 @@ func (hooks DefaultHooks) OnBudgetExceeded(ctx context.Context, handle abi.Conte
 	return hooks.RulesHooks.OnBudgetExceeded(ctx, handle, agentID, snapshot)
 }
 func DefaultSystem(budget, window int) *abi.ContextSystem {
+	if budget <= 0 && window > 0 {
+		budget = window
+	}
 	store := NewStore(budget, window, nil, nil)
 	return &abi.ContextSystem{Hooks: DefaultHooks{RulesHooks: RulesHooks{MaxMessages: 30}}, Handle: store, Apply: DefaultApply{Summarizer: SummarizerFunc(store.SummarizeEntries)}, BudgetTokens: budget}
 }
@@ -92,7 +95,7 @@ func (chain HooksChain) OnMessage(ctx context.Context, handle abi.ContextHandle,
 	var all []abi.Injection
 	for _, layer := range chain.Hooks {
 		if hook, ok := layer.(abi.ContextMessageHook); ok {
-			injections, err := hook.OnMessage(ctx, handle, id, wire.CloneMessages([]wire.Message{message})[0])
+			injections, err := hook.OnMessage(ctx, handle, id, wire.CloneMessage(message))
 			if err != nil {
 				return nil, err
 			}
@@ -151,7 +154,7 @@ func (chain HooksChain) Ingest(ctx context.Context, handle abi.ContextHandle, id
 				if next.Message == nil {
 					return abi.IngestAction{}, errors.New("ingest modify missing message")
 				}
-				entry.Message = wire.CloneMessages([]wire.Message{*next.Message})[0]
+				entry.Message = wire.CloneMessage(*next.Message)
 				entry.Message.ID = entry.ID
 				if next.Priority != nil {
 					entry.Metadata.Priority = *next.Priority
@@ -159,7 +162,7 @@ func (chain HooksChain) Ingest(ctx context.Context, handle abi.ContextHandle, id
 					action.Priority = &priority
 				}
 				action.Kind = abi.IngestModify
-				message := wire.CloneMessages([]wire.Message{entry.Message})[0]
+				message := wire.CloneMessage(entry.Message)
 				action.Message = &message
 			default:
 				return abi.IngestAction{}, errors.New("unknown ingest action")

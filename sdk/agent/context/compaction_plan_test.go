@@ -70,6 +70,32 @@ func TestPlanCompactionCutsInsideALongTurnOnlyAtResolvedGroups(t *testing.T) {
 	}
 }
 
+func TestPlanCompactionAccountsForPinnedUserTokensWhenCuttingInsideLongTurn(t *testing.T) {
+	est := agentabi.SimpleTokenEstimator{}
+	userMsg := planUser(strings.Repeat("u", 400))
+	view := []wire.Message{
+		userMsg,
+		planCall("a"),
+		planResult("a", strings.Repeat("a", 800)),
+		planCall("b"),
+		planResult("b", strings.Repeat("b", 200)),
+		planCall("c"),
+		planResult("c", strings.Repeat("c", 80)),
+		planReply("done"),
+	}
+	userTokens, _ := est.EstimateMessages([]wire.Message{userMsg})
+	suffixFromB, _ := est.EstimateMessages(view[3:])
+	suffixFromC, _ := est.EstimateMessages(view[5:])
+	keepTokens := userTokens + suffixFromC + 5
+	if keepTokens < suffixFromB {
+		t.Fatalf("unexpected token layout: keep=%d suffixFromB=%d", keepTokens, suffixFromB)
+	}
+	plan, ok := PlanCompaction(view, keepTokens, est)
+	if !ok || plan.Pinned != 0 || plan.Cut != 5 {
+		t.Fatalf("expected cut at index 5 accounting for pinned user input, got %+v ok=%v", plan, ok)
+	}
+}
+
 func TestRenderForSummaryBoundsBlocksAndNeverOpensMedia(t *testing.T) {
 	reference := wire.Reference{URI: "alva-artifact://secret"}
 	message := wire.Message{Role: wire.RoleTool, Content: []wire.ContentBlock{
