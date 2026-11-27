@@ -59,6 +59,7 @@ type Plugin struct {
 	handle     *stateHandle
 	serial     uint64
 	failure    error
+	ending     bool
 	closed     bool
 	cleaned    bool
 	gateway    *pluginGateway
@@ -224,9 +225,30 @@ func (p *Plugin) OnRunStart(ctx context.Context, runtime abi.RuntimeContext) err
 	if err == nil && a.Action == "block" {
 		err = errors.New("agent blocked by approved Plugin: " + a.Reason)
 	}
-	return err
+	if err != nil {
+		p.mu.Lock()
+		if p.cancelRun != nil {
+			p.cancelRun()
+			p.cancelRun = nil
+		}
+		if p.runID == runtime.RunID {
+			p.runID = ""
+			p.runCtx = nil
+			p.runtime = abi.RuntimeContext{}
+		}
+		p.mu.Unlock()
+		return err
+	}
+	return nil
 }
 func (p *Plugin) OnRunEnd(ctx context.Context, runtime abi.RuntimeContext, cause error) error {
+	p.mu.Lock()
+	if p.ending || p.closed || p.runID == "" || p.runID != runtime.RunID {
+		p.mu.Unlock()
+		return nil
+	}
+	p.ending = true
+	p.mu.Unlock()
 	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	var runErr any
@@ -248,7 +270,11 @@ func (p *Plugin) Close(ctx context.Context) error {
 	p.closed = true
 	if p.cancelRun != nil {
 		p.cancelRun()
+		p.cancelRun = nil
 	}
+	p.runID = ""
+	p.runCtx = nil
+	p.runtime = abi.RuntimeContext{}
 	p.handle = nil
 	p.mu.Unlock()
 	closeErr := p.client.Close(ctx)

@@ -18,6 +18,7 @@ import (
 	"github.com/QuincySx/Alva/platform/host/command"
 	"github.com/QuincySx/Alva/platform/storage"
 	"github.com/QuincySx/Alva/platform/storage/redaction"
+	"github.com/QuincySx/Alva/sdk/agent/security"
 	"github.com/QuincySx/Alva/sdk/kernel/abi"
 	"github.com/QuincySx/Alva/sdk/llm/wire"
 )
@@ -51,7 +52,7 @@ func (m *nativeManager) Run(ctx context.Context, request Request) (report Report
 		return report, errors.Join(errors.New("diagnostics profile differs from actual authorized call"), decodeErr)
 	}
 	if err := p.config.Guard.Authorize(ctx, e, request.Call, p.tool.DescribeEffect(request.Call)); err != nil {
-		return report, err
+		return report, security.Recoverable(err)
 	}
 	select {
 	case p.gate <- struct{}{}:

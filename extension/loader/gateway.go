@@ -14,6 +14,7 @@ import (
 
 	"github.com/QuincySx/Alva/platform/storage/redaction"
 	strictjson "github.com/QuincySx/Alva/platform/system/strictjson"
+	"github.com/QuincySx/Alva/sdk/agent/security"
 	"github.com/QuincySx/Alva/sdk/kernel/abi"
 	"github.com/QuincySx/Alva/sdk/llm/wire"
 )
@@ -61,7 +62,7 @@ func (g *pluginGateway) Execute(ctx context.Context, execution abi.ToolExecution
 	if runID != execution.RunID {
 		return wire.ToolResult{}, errors.New("AEP gateway run mismatch")
 	}
-	var args struct {
+	type gatewayArgs struct {
 		Action    string          `json:"action"`
 		Query     string          `json:"query,omitempty"`
 		After     int             `json:"after,omitempty"`
@@ -69,11 +70,13 @@ func (g *pluginGateway) Execute(ctx context.Context, execution abi.ToolExecution
 		Tool      string          `json:"tool,omitempty"`
 		Arguments json.RawMessage `json:"arguments,omitempty"`
 	}
-	if err := strictjson.ValidateObject(call.Arguments, &args); err != nil {
-		return wire.ToolResult{}, err
-	}
-	if err := decodeCallback(call.Arguments, &args); err != nil {
-		return wire.ToolResult{}, err
+	args, err := strictjson.DecodeObject[gatewayArgs](call.Arguments, strictjson.DecodeOptions{
+		MaxBytes:   256 << 10,
+		Required:   []string{"action"},
+		RejectNull: true,
+	})
+	if err != nil {
+		return wire.ToolResult{}, modelFailure(err)
 	}
 	if err := p.healthy(); err != nil {
 		return wire.ToolResult{}, err
@@ -105,18 +108,18 @@ func (g *pluginGateway) Execute(ctx context.Context, execution abi.ToolExecution
 		return wire.ToolResult{}, err
 	}
 	if err := p.config.Guard.Authorize(ctx, execution, call, g.DescribeEffect(call)); err != nil {
-		return wire.ToolResult{}, err
+		return wire.ToolResult{}, security.Recoverable(err)
 	}
 	switch args.Action {
 	case "catalog":
 		if args.Arguments != nil || args.Tool != "" || args.After < 0 || args.After > len(p.tools) || len(args.Query) > 256 || !utf8.ValidString(args.Query) {
-			return wire.ToolResult{}, errors.New("invalid bounded Plugin catalog query")
+			return wire.ToolResult{}, modelFailure(errors.New("invalid bounded Plugin catalog query"))
 		}
 		if args.Limit == 0 {
 			args.Limit = 5
 		}
 		if args.Limit < 1 || args.Limit > 8 {
-			return wire.ToolResult{}, errors.New("catalog limit must be 1..8")
+			return wire.ToolResult{}, modelFailure(errors.New("catalog limit must be 1..8"))
 		}
 		type summary struct {
 			Name        string         `json:"name"`
@@ -161,14 +164,14 @@ func (g *pluginGateway) Execute(ctx context.Context, execution abi.ToolExecution
 		return wire.ToolResult{CallID: call.ID, Content: []wire.ContentBlock{{Kind: wire.ContentText, Text: string(data)}}}, nil
 	case "call":
 		if args.Query != "" || args.After != 0 || args.Limit != 0 || args.Tool == "" || len(args.Arguments) > 256<<10 || !wire.ValidJSON(args.Arguments) || strings.TrimSpace(string(args.Arguments))[0] != '{' {
-			return wire.ToolResult{}, errors.New("explicit remote tool and bounded object arguments required")
+			return wire.ToolResult{}, modelFailure(errors.New("explicit remote tool and bounded object arguments required"))
 		}
 		found := false
 		for _, tool := range p.tools {
 			found = found || tool.Name == args.Tool
 		}
 		if !found {
-			return wire.ToolResult{}, errors.New("remote tool is not in the approved handshake")
+			return wire.ToolResult{}, modelFailure(errors.New("remote tool is not in the approved handshake"))
 		}
 		data, err := p.client.Call(ctx, "tools/call", map[string]any{"name": args.Tool, "arguments": args.Arguments})
 		if err != nil {
@@ -179,9 +182,12 @@ func (g *pluginGateway) Execute(ctx context.Context, execution abi.ToolExecution
 		}
 		return p.resultReference(ctx, call.ID, data, false)
 	default:
-		return wire.ToolResult{}, errors.New("unknown Plugin gateway action")
+		return wire.ToolResult{}, modelFailure(errors.New("unknown Plugin gateway action"))
 	}
 }
+
+// modelFailure marks argument errors the model can correct; host failures stay plain.
+func modelFailure(err error) error { return &abi.ToolFailedError{Reason: err.Error(), Cause: err} }
 
 func (p *Plugin) resultReference(ctx context.Context, callID string, data json.RawMessage, actionResult bool) (wire.ToolResult, error) {
 	if !wire.ValidJSON(data) {

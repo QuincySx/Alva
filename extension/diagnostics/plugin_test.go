@@ -487,3 +487,23 @@ func TestQueuedManagerCannotLaunchAfterItsRunEnds(t *testing.T) {
 		t.Fatal("old-run queued command actually started", err)
 	}
 }
+
+func TestDiagnosticArgumentErrorsAreModelCorrectable(t *testing.T) {
+	f := newFixture(t, true)
+	manager := &managerFixture{infos: []ProfileInfo{{ID: "approved"}}, run: func(Request) (Report, error) { t.Fatal("invalid arguments started diagnostics"); return Report{}, nil }}
+	p, err := New(context.Background(), Config{Repository: f.repo, Owner: "owner", SessionID: "native", Cwd: f.cwd, Guard: f.guard, Manager: manager, Report: func(context.Context, Activity) error { return nil }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	state, _ := abi.NewAgentState(model(`{"action":"list"}`, nil), f.log, []abi.Tool{p.Tool()})
+	if err = p.OnRunStart(context.Background(), abi.RuntimeContext{RunID: "run", Workspace: f.cwd, State: state}); err != nil {
+		t.Fatal(err)
+	}
+	defer p.OnRunEnd(context.Background(), abi.RuntimeContext{RunID: "run"}, nil)
+	execution := abi.ToolExecutionContext{SessionID: "native", Session: f.log, RunID: "run", CallID: "call", Workspace: f.cwd, ActualTool: p.Tool()}
+	for _, args := range []string{`{"action":"list","bogus":1}`, `{"action":"list","after":"missing"}`, `{"action":"run","profile_id":"missing"}`} {
+		if _, err := p.Tool().Execute(context.Background(), execution, wire.ToolCall{ID: "call", Name: "project_diagnostics", Arguments: json.RawMessage(args)}); !errors.As(err, new(*abi.ToolFailedError)) {
+			t.Fatalf("%s: expected ToolFailedError, got %v", args, err)
+		}
+	}
+}

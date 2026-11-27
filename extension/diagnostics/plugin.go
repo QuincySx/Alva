@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"path/filepath"
-	"reflect"
 	"strings"
 	"sync"
 	"time"
@@ -95,14 +94,8 @@ func New(ctx context.Context, config Config) (*Plugin, error) {
 	if config.Manager != nil && len(config.Profiles) > 0 {
 		return nil, errors.New("choose an explicit diagnostics manager or native profiles, not ignored settings")
 	}
-	if config.Manager != nil {
-		value := reflect.ValueOf(config.Manager)
-		switch value.Kind() {
-		case reflect.Pointer, reflect.Map, reflect.Slice, reflect.Func, reflect.Chan, reflect.Interface:
-			if value.IsNil() {
-				return nil, errors.New("typed nil diagnostics manager")
-			}
-		}
+	if config.Manager != nil && storage.Missing(config.Manager) {
+		return nil, errors.New("typed nil diagnostics manager")
 	}
 	log, err := config.Repository.OpenSession(ctx, config.Owner, config.SessionID)
 	if err != nil {
@@ -243,10 +236,10 @@ func (t *diagnosticTool) Execute(ctx context.Context, e abi.ToolExecutionContext
 	}
 	args, err := decodeArguments(call.Arguments)
 	if err != nil {
-		return wire.ToolResult{}, err
+		return wire.ToolResult{}, modelFailure(err)
 	}
 	if err := p.config.Guard.Authorize(ctx, e, call, t.DescribeEffect(call)); err != nil {
-		return wire.ToolResult{}, err
+		return wire.ToolResult{}, security.Recoverable(err)
 	}
 	if args.Action == "list" {
 		start := 0
@@ -260,7 +253,7 @@ func (t *diagnosticTool) Execute(ctx context.Context, e abi.ToolExecutionContext
 				}
 			}
 			if !found {
-				return wire.ToolResult{}, errors.New("unknown diagnostics catalog cursor")
+				return wire.ToolResult{}, modelFailure(errors.New("unknown diagnostics catalog cursor"))
 			}
 		}
 		count := min(len(p.catalog)-start, 5)
@@ -289,7 +282,7 @@ func (t *diagnosticTool) Execute(ctx context.Context, e abi.ToolExecutionContext
 		}
 	}
 	if !found {
-		return wire.ToolResult{}, errors.New("unknown configured diagnostic profile")
+		return wire.ToolResult{}, modelFailure(errors.New("unknown configured diagnostic profile"))
 	}
 	report, err := p.manager.Run(ctx, Request{ProfileID: args.ProfileID, Execution: e, Call: wire.CloneToolCall(call)})
 	err = errors.Join(err, ctx.Err(), p.check(e))
@@ -319,3 +312,6 @@ func (t *diagnosticTool) Execute(ctx context.Context, e abi.ToolExecutionContext
 	}
 	return wire.ToolResult{CallID: call.ID, IsError: err != nil || report.ExitCode != 0, Content: []wire.ContentBlock{{Kind: wire.ContentText, Text: string(data)}}}, err
 }
+
+// modelFailure marks argument errors the model can correct; host failures stay plain.
+func modelFailure(err error) error { return &abi.ToolFailedError{Reason: err.Error(), Cause: err} }

@@ -1,4 +1,4 @@
-// INPUT: isolated explicit source bundles and owner-only temporary snapshot parents
+// INPUT: context, os, path/filepath, runtime, strings, testing, platform/system/privatefs
 // OUTPUT: Real snapshot/digest pin, symlink/special budget and no source mutation regressions
 // POS: [L4 extension] Plugin staging acceptance without executing installed programs or user bundles
 package loader
@@ -7,6 +7,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -170,5 +171,36 @@ func TestSnapshotCanonicalParentSurvivesAliasReplacementAndRejectsChangedCode(t 
 	}
 	if err = bundle.ValidateForLaunch(context.Background()); err == nil {
 		t.Fatal("changed snapshot executed under old digest")
+	}
+}
+
+func TestBundleCloseRetriesAfterRemoveAllFailure(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("chmod 0500 read-only parent test requires non-root Unix")
+	}
+	source, parent := t.TempDir(), privateParent(t)
+	manifest := writeBundle(t, source, "")
+	bundle, err := Stage(context.Background(), source, parent, manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(parent, 0500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(parent, 0700) })
+	if err := bundle.Close(); err == nil {
+		t.Fatal("expected Close error when parent directory is read-only")
+	}
+	if _, err := os.Stat(bundle.Root()); err != nil {
+		t.Fatalf("expected snapshot directory to remain after failed RemoveAll: %v", err)
+	}
+	if err := os.Chmod(parent, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := bundle.Close(); err != nil {
+		t.Fatalf("expected retry Close to succeed after restoring parent perms: %v", err)
+	}
+	if _, err := os.Stat(bundle.Root()); !os.IsNotExist(err) {
+		t.Fatalf("expected snapshot directory removed after retry Close, stat err=%v", err)
 	}
 }

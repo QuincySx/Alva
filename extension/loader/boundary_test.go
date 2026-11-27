@@ -118,3 +118,28 @@ func TestAEPCloseCancelsAndJoinsApproval(t *testing.T) {
 		t.Fatal("cleanup retry incomplete")
 	}
 }
+
+func TestLoaderOnRunStartBlockRollsBackRunIDAndUnmatchedOnRunEndIsNoop(t *testing.T) {
+	f := newPluginFixture(t, "block-start", nil)
+	model := pluginModel(func(_ context.Context, _ abi.ModelRequest, emit func(wire.StreamChunk) error) error {
+		return emit(wire.StreamChunk{Kind: wire.ChunkFinish})
+	})
+	state, _ := abi.NewAgentState(model, f.log, nil)
+	runtime := abi.RuntimeContext{State: state, RunID: "run-1", Workspace: f.workspace}
+	if err := f.p.OnRunStart(context.Background(), runtime); err == nil {
+		t.Fatal("expected blocked OnRunStart error")
+	}
+	f.p.mu.Lock()
+	runID := f.p.runID
+	f.p.mu.Unlock()
+	if runID != "" {
+		t.Fatalf("failed OnRunStart left runID=%q", runID)
+	}
+	// Unmatched OnRunEnd must not close or destroy the plugin.
+	if err := f.p.OnRunEnd(context.Background(), abi.RuntimeContext{State: state, RunID: "wrong-run", Workspace: f.workspace}, nil); err != nil {
+		t.Fatalf("unmatched OnRunEnd returned error: %v", err)
+	}
+	if err := f.p.healthy(); err != nil {
+		t.Fatalf("unmatched OnRunEnd closed/poisoned plugin: %v", err)
+	}
+}

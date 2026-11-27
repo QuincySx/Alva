@@ -604,3 +604,15 @@ func TestPluginOnlyRegistersOneGatewayWithoutStartingWorkers(t *testing.T) {
 		t.Fatal("ordinary model turn starts MCP")
 	}
 }
+
+func TestGatewayArgumentErrorsAreModelCorrectable(t *testing.T) {
+	p, _, runtime := fixture(t, security.ApprovalFunc(allow))
+	if err := p.OnRunStart(context.Background(), runtime); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range []string{`{"action":"search_tools","server_id":"fixture","bogus":1}`, `{"action":"unknown","server_id":"fixture"}`, `{"action":"call_tool","server_id":"fixture","tool_name":"echo","arguments":[]}`} {
+		if _, err := invoke(context.Background(), p, args); !errors.As(err, new(*abi.ToolFailedError)) {
+			t.Fatalf("%s: expected ToolFailedError, got %v", args, err)
+		}
+	}
+}

@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/QuincySx/Alva/platform/storage"
 	agentabi "github.com/QuincySx/Alva/sdk/agent/abi"
 	agentcontext "github.com/QuincySx/Alva/sdk/agent/context"
 	"github.com/QuincySx/Alva/sdk/agent/context/scope"
@@ -41,6 +42,11 @@ type Plugin struct {
 	budget   *Budget
 	state    *abi.AgentState
 	runID    string
+	ending   bool
+	active   int
+	idle     chan struct{}
+	life     context.Context
+	cancel   context.CancelFunc
 	children map[*childOwner]struct{}
 	// live holds the bound run's direct children for Children/StopChild.
 	live   []*liveChild
@@ -48,10 +54,10 @@ type Plugin struct {
 }
 
 func New(config Config) (*Plugin, error) {
-	if config.SessionID == "" || nilImplementation(config.Factory) || config.Guard == nil || nilImplementation(config.References) || config.Timeout <= 0 || config.Timeout > 30*time.Minute || config.MaxIterations < 1 || config.MaxIterations > 256 || config.MaxDepth < 0 || config.MaxDepth > 8 {
+	if config.SessionID == "" || storage.Missing(config.Factory) || config.Guard == nil || storage.Missing(config.References) || config.Timeout <= 0 || config.Timeout > 30*time.Minute || config.MaxIterations < 1 || config.MaxIterations > 256 || config.MaxDepth < 0 || config.MaxDepth > 8 {
 		return nil, errors.New("explicit subagent session/factory/security/reference capabilities and finite limits required")
 	}
-	if config.Models != nil && nilImplementation(config.Models) || config.Templates != nil && nilImplementation(config.Templates) {
+	if config.Models != nil && storage.Missing(config.Models) || config.Templates != nil && storage.Missing(config.Templates) {
 		return nil, errors.New("typed-nil optional subagent capability")
 	}
 	if config.MaxChildren == 0 {
@@ -123,7 +129,7 @@ func (p *Plugin) OnRunStart(ctx context.Context, runtime abi.RuntimeContext) err
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.closed || len(p.children) > 0 {
+	if p.closed || p.ending || p.active != 0 || len(p.children) > 0 {
 		return errors.New("subagent owner is closed or still owns unfinished child cleanup")
 	}
 	if p.runID != "" {
@@ -134,24 +140,55 @@ func (p *Plugin) OnRunStart(ctx context.Context, runtime abi.RuntimeContext) err
 	p.state = runtime.State
 	p.runID = runtime.RunID
 	p.live = nil
+	p.ending = false
+	p.life, p.cancel = context.WithCancel(ctx)
 	return nil
+}
+
+func (p *Plugin) beginCall(ctx context.Context, execution abi.ToolExecutionContext) (context.Context, *scope.SpawnScope, *abi.AgentState, *Budget, string, func(), error) {
+	p.mu.Lock()
+	if p.closed || p.ending || p.scope == nil || p.state == nil || p.runID == "" || p.runID != execution.RunID || p.state.Session().ID() != p.config.SessionID {
+		p.mu.Unlock()
+		return nil, nil, nil, nil, "", nil, errors.New("subagent Plugin is not bound to this active parent run")
+	}
+	active, state, budget, runID, life := p.scope, p.state, p.budget, p.runID, p.life
+	if p.active == 0 {
+		p.idle = make(chan struct{})
+	}
+	p.active++
+	p.mu.Unlock()
+	opCtx, cancel := context.WithCancel(ctx)
+	var stopLife func() bool
+	if life != nil {
+		stopLife = context.AfterFunc(life, cancel)
+		if life.Err() != nil {
+			cancel()
+		}
+	}
+	var once sync.Once
+	finish := func() {
+		once.Do(func() {
+			if stopLife != nil {
+				stopLife()
+			}
+			cancel()
+			p.mu.Lock()
+			p.active--
+			if p.active == 0 {
+				close(p.idle)
+			}
+			p.mu.Unlock()
+		})
+	}
+	if err := opCtx.Err(); err != nil {
+		finish()
+		return nil, nil, nil, nil, "", nil, err
+	}
+	return opCtx, active, state, budget, runID, finish, nil
 }
 
 func sameActualTool(left, right abi.Tool) bool {
 	return left != nil && right != nil && reflect.TypeOf(left) == reflect.TypeOf(right) && reflect.ValueOf(left).Comparable() && reflect.ValueOf(right).Comparable() && left == right
-}
-
-func nilImplementation(value any) bool {
-	if value == nil {
-		return true
-	}
-	reflected := reflect.ValueOf(value)
-	switch reflected.Kind() {
-	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Pointer, reflect.Slice:
-		return reflected.IsNil()
-	default:
-		return false
-	}
 }
 func (p *Plugin) grantableNames(active *scope.SpawnScope, state *abi.AgentState) []string {
 	if active == nil {
@@ -220,20 +257,36 @@ func (p *Plugin) BeforeModel(_ context.Context, runtime abi.RuntimeContext, requ
 }
 func (p *Plugin) OnRunEnd(ctx context.Context, runtime abi.RuntimeContext, _ error) error {
 	p.mu.Lock()
-	owned := p.runID == runtime.RunID
-	p.mu.Unlock()
-	if !owned {
+	if p.runID == "" || p.runID != runtime.RunID {
+		p.mu.Unlock()
 		return nil
 	}
-	err := p.closeChildren(ctx)
+	p.ending = true
+	if p.cancel != nil {
+		p.cancel()
+	}
+	active, idle := p.active, p.idle
+	p.mu.Unlock()
+	var waitErr error
+	if active != 0 {
+		select {
+		case <-idle:
+		case <-ctx.Done():
+			waitErr = ctx.Err()
+		}
+	}
+	err := errors.Join(waitErr, p.closeChildren(ctx))
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.runID == runtime.RunID {
+	if p.runID == runtime.RunID && p.active == 0 && waitErr == nil {
 		if p.scope != nil {
 			p.scope.Complete()
 		}
 		p.runID = ""
 		p.state = nil
+		p.life = nil
+		p.cancel = nil
+		p.ending = false
 	}
 	return err
 }

@@ -4,7 +4,6 @@
 package diagnostics
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 
@@ -18,23 +17,12 @@ type diagnosticArguments struct {
 }
 
 func decodeArguments(raw json.RawMessage) (diagnosticArguments, error) {
-	var args diagnosticArguments
-	if len(raw) > 4096 {
-		return args, errors.New("diagnostics input exceeds 4 KiB")
-	}
-	if err := strictjson.ValidateObject(raw, &args); err != nil {
-		return args, err
-	}
-	var fields map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &fields); err != nil {
-		return args, err
-	}
-	for _, field := range fields {
-		if bytes.Equal(bytes.TrimSpace(field), []byte("null")) {
-			return args, errors.New("diagnostics fields cannot be null")
-		}
-	}
-	if err := json.Unmarshal(raw, &args); err != nil {
+	args, err := strictjson.DecodeObject[diagnosticArguments](raw, strictjson.DecodeOptions{
+		MaxBytes:   4096,
+		Required:   []string{"action"},
+		RejectNull: true,
+	})
+	if err != nil {
 		return args, err
 	}
 	if args.Action != "list" && args.Action != "run" || args.Action == "list" && args.ProfileID != "" || args.Action == "run" && (args.ProfileID == "" || len(args.ProfileID) > 128 || args.After != "") || len(args.After) > 128 {

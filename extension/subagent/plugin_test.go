@@ -272,3 +272,154 @@ func TestModelBudgetBoundsStreamsWithoutHoldingParentCoordinator(t *testing.T) {
 		t.Fatal("oversized profile accepted")
 	}
 }
+
+func TestOnRunEndWaitsForInFlightExecuteBeforeClosingChildren(t *testing.T) {
+	inPrepare, releasePrepare, childClosed := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	p, _, execution := setup(t, func(ctx context.Context, _ []wire.Message, emit func(abi.Event) error) error {
+		return emit(abi.Event{Kind: abi.EventMessageCommitted, Message: &wire.Message{Role: wire.RoleAssistant, Content: []wire.ContentBlock{{Kind: wire.ContentText, Text: "ok"}}}})
+	}, nil)
+	p.config.Factory = ChildFactoryFunc(func(ctx context.Context, request ChildRequest) (Child, error) {
+		close(inPrepare)
+		<-releasePrepare
+		return Child{
+			Runner:  runFunc(func(ctx context.Context, _ []wire.Message, _ func(abi.Event) error) error { return ctx.Err() }),
+			Session: core.NewMemorySession(request.Scope.SessionID()),
+			Link:    abi.RecordReference{SessionID: "parent", RecordID: "parent:1", Sequence: 1},
+			Close: func(context.Context) error {
+				close(childClosed)
+				return nil
+			},
+		}, nil
+	})
+	execDone := make(chan error, 1)
+	go func() {
+		_, err := execute(t, p, execution, `{"task":"work"}`)
+		execDone <- err
+	}()
+	<-inPrepare
+	runEndDone := make(chan error, 1)
+	go func() {
+		runEndDone <- p.OnRunEnd(context.Background(), abi.RuntimeContext{RunID: execution.RunID}, nil)
+	}()
+	// Give OnRunEnd a moment to enter active-call wait; it must not return before Execute finishes.
+	time.Sleep(20 * time.Millisecond)
+	select {
+	case err := <-runEndDone:
+		t.Fatalf("OnRunEnd returned before in-flight Execute finished: %v", err)
+	default:
+	}
+	close(releasePrepare)
+	if err := <-runEndDone; err != nil {
+		t.Fatalf("OnRunEnd failed: %v", err)
+	}
+	<-execDone
+	select {
+	case <-childClosed:
+	default:
+		t.Fatal("child prepared during OnRunEnd was not closed")
+	}
+	if !p.CleanupComplete() {
+		t.Fatal("plugin cleanup incomplete after OnRunEnd joined Execute")
+	}
+}
+
+type trackingComm struct {
+	t          *testing.T
+	kind       string
+	failAttach bool
+	order      *[]string
+}
+
+func (c trackingComm) Kind() string                  { return c.kind }
+func (c trackingComm) Description() string           { return c.kind }
+func (c trackingComm) ConfigSchema() json.RawMessage { return json.RawMessage(`{"type":"object"}`) }
+func (c trackingComm) Attach(context.Context, agentabi.SpawnCommContext, json.RawMessage) (agentabi.SpawnCommHandle, error) {
+	if c.failAttach {
+		return agentabi.SpawnCommHandle{}, errors.New("attach failed")
+	}
+	return agentabi.SpawnCommHandle{
+		OnComplete: completionFunc(func(_ context.Context, res agentabi.SpawnResult) error {
+			if !res.IsError {
+				c.t.Errorf("expected IsError=true on rollback")
+			}
+			*c.order = append(*c.order, c.kind)
+			return nil
+		}),
+	}, nil
+}
+
+func TestSetupFailureCleansUpEarlierCallbacksInReverseOrder(t *testing.T) {
+	p, _, execution := setup(t, nil, nil)
+	var order []string
+	registry, err := agentabi.NewCommunicationRegistry(4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := registry.Register(trackingComm{t: t, kind: "c1", order: &order}); err != nil {
+		t.Fatal(err)
+	}
+	if err := registry.Register(trackingComm{t: t, kind: "c2", order: &order}); err != nil {
+		t.Fatal(err)
+	}
+	p.config.Communications = registry
+	p.config.Factory = ChildFactoryFunc(func(context.Context, ChildRequest) (Child, error) {
+		return Child{}, errors.New("prepare failed")
+	})
+	if _, err := execute(t, p, execution, `{"task":"work","comms":[{"kind":"c1","config":{}},{"kind":"c2","config":{}}]}`); err == nil {
+		t.Fatal("expected prepare failure")
+	}
+	if strings.Join(order, ",") != "c2,c1" {
+		t.Fatalf("expected reverse cleanup order c2,c1, got %q", strings.Join(order, ","))
+	}
+}
+
+func TestLargeInlineTextPlusLargeMetaRespects16KiBTotalReceipt(t *testing.T) {
+	// Combine a large child_session_id-sized metadata payload (via long task/role/etc.? No, meta has fixed fields,
+	// so use escaped JSON characters and a long committed reply to verify final JSON <= 16 KiB).
+	longBody := strings.Repeat("\x00", 4000) + strings.Repeat("a", 12000)
+	p, _, execution := setup(t, nil, nil)
+	original := p.config.Factory
+	p.config.Factory = ChildFactoryFunc(func(ctx context.Context, request ChildRequest) (Child, error) {
+		child, err := original.Prepare(ctx, request)
+		if err != nil {
+			return child, err
+		}
+		child.Link = abi.RecordReference{SessionID: strings.Repeat("s", 1024), RecordID: strings.Repeat("r", 1024), Sequence: 1}
+		child.Runner = runFunc(func(ctx context.Context, _ []wire.Message, emit func(abi.Event) error) error {
+			msg := wire.TextMessage(wire.RoleAssistant, longBody)
+			records, err := child.Session.AppendRecords(ctx, []abi.SessionRecord{abi.BuiltinRecord(abi.SessionRecord{Kind: abi.RecordConversation, Message: &msg})})
+			if err != nil {
+				return err
+			}
+			r := records[0]
+			return emit(abi.Event{Kind: abi.EventMessageCommitted, Message: r.Message, Record: &abi.RecordReference{SessionID: child.Session.ID(), RecordID: r.ID, Sequence: r.Sequence}})
+		})
+		return child, nil
+	})
+	result, err := execute(t, p, execution, `{"task":"work"}`)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(result.Content) != 1 || len(result.Content[0].Text) > 16<<10 {
+		t.Fatalf("receipt JSON exceeded 16 KiB: len=%d", len(result.Content[0].Text))
+	}
+	var decoded map[string]any
+	if err := json.Unmarshal([]byte(result.Content[0].Text), &decoded); err != nil {
+		t.Fatalf("receipt JSON invalid: %v", err)
+	}
+	if truncated, _ := decoded["selected_text_truncated"].(bool); !truncated {
+		t.Fatalf("expected selected_text_truncated=true, got %+v", decoded)
+	}
+}
+
+func TestSpawnArgumentErrorsAreModelCorrectable(t *testing.T) {
+	p, _, execution := setup(t, func(context.Context, []wire.Message, func(abi.Event) error) error {
+		t.Error("invalid arguments started a child")
+		return nil
+	}, nil)
+	for _, args := range []string{`{"task":"work","bogus":1}`, `{"task":"   "}`, `{"task":"work","agent_type":"missing"}`} {
+		if _, err := execute(t, p, execution, args); !errors.As(err, new(*abi.ToolFailedError)) {
+			t.Fatalf("%s: expected ToolFailedError, got %v", args, err)
+		}
+	}
+}

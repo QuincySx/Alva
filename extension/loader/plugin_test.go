@@ -113,6 +113,9 @@ func TestPluginProcessHelper(t *testing.T) {
 			}
 			previous = params.StateHandle
 			action := aep.Action{Action: "continue"}
+			if request.Method == "extension/on_agent_start" && mode == "block-start" {
+				action = aep.Action{Action: "block", Reason: "start blocked"}
+			}
 			if request.Method == "extension/before_tool_call" && params.ToolCall.Name == "target" {
 				switch mode {
 				case "modify":

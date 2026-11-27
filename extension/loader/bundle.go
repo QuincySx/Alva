@@ -26,8 +26,8 @@ type Bundle struct {
 	directory, entry, digest string
 	parent, root             *os.Root
 	name                     string
-	once                     sync.Once
-	err                      error
+	mu                       sync.Mutex
+	removed                  bool
 	manifest                 Manifest
 }
 
@@ -365,13 +365,31 @@ func copyTree(ctx context.Context, source, target *os.Root, relative string, dep
 	return nil
 }
 func (b *Bundle) Close() error {
-	b.once.Do(func() {
-		if b.root != nil {
-			b.err = b.root.Close()
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	var err error
+	if b.root != nil {
+		if closeErr := b.root.Close(); closeErr != nil {
+			err = errors.Join(err, closeErr)
+		} else {
+			b.root = nil
 		}
-		if b.parent != nil {
-			b.err = errors.Join(b.err, b.parent.RemoveAll(b.name), b.parent.Close())
+	}
+	if b.parent != nil {
+		if !b.removed {
+			if rmErr := b.parent.RemoveAll(b.name); rmErr != nil {
+				err = errors.Join(err, rmErr)
+			} else {
+				b.removed = true
+			}
 		}
-	})
-	return b.err
+		if b.removed {
+			if closeErr := b.parent.Close(); closeErr != nil {
+				err = errors.Join(err, closeErr)
+			} else {
+				b.parent = nil
+			}
+		}
+	}
+	return err
 }

@@ -4,11 +4,9 @@
 package managedmcp
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -16,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	strictjson "github.com/QuincySx/Alva/platform/system/strictjson"
+	"github.com/QuincySx/Alva/sdk/agent/security"
 	"github.com/QuincySx/Alva/sdk/kernel/abi"
 	"github.com/QuincySx/Alva/sdk/llm/wire"
 )
@@ -61,39 +60,32 @@ func (g *gateway) Execute(ctx context.Context, execution abi.ToolExecutionContex
 	if !active {
 		return wire.ToolResult{}, errors.New("MCP gateway is not bound to this active run")
 	}
-	if len(call.Arguments) > 256<<10 || !utf8.Valid(call.Arguments) || !wire.ValidJSON(call.Arguments) || bytes.TrimSpace(call.Arguments)[0] != '{' {
-		return wire.ToolResult{}, errors.New("MCP gateway input exceeds 256 KiB or is not UTF-8")
-	}
-	var input gatewayInput
-	if err := strictjson.ValidateObject(call.Arguments, &input); err != nil {
-		return wire.ToolResult{}, err
-	}
-	decoder := json.NewDecoder(bytes.NewReader(call.Arguments))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&input); err != nil {
-		return wire.ToolResult{}, err
-	}
-	if decoder.Decode(new(any)) != io.EOF {
-		return wire.ToolResult{}, errors.New("MCP gateway input must be one object")
+	input, err := strictjson.DecodeObject[gatewayInput](call.Arguments, strictjson.DecodeOptions{
+		MaxBytes:   256 << 10,
+		Required:   []string{"action"},
+		RejectNull: true,
+	})
+	if err != nil {
+		return wire.ToolResult{}, modelFailure(err)
 	}
 	if input.Limit == 0 {
 		input.Limit = 5
 	}
 	if input.Limit < 1 || input.Limit > 20 || input.Offset < 0 || input.Offset > 1000000 || utf8.RuneCountInString(input.Query) > 200 || len(input.Server) > 128 || len(input.Tool) > 256 {
-		return wire.ToolResult{}, errors.New("MCP discovery input exceeds bounds")
+		return wire.ToolResult{}, modelFailure(errors.New("MCP discovery input exceeds bounds"))
 	}
 	switch input.Action {
 	case "list_servers":
 	case "search_tools":
 		if input.Server == "" {
-			return wire.ToolResult{}, errors.New("search_tools requires one explicit server_id")
+			return wire.ToolResult{}, modelFailure(errors.New("search_tools requires one explicit server_id"))
 		}
 	case "describe_tool", "call_tool":
 		if input.Server == "" || input.Tool == "" {
-			return wire.ToolResult{}, errors.New("exact MCP server and tool required")
+			return wire.ToolResult{}, modelFailure(errors.New("exact MCP server and tool required"))
 		}
 	default:
-		return wire.ToolResult{}, errors.New("unknown MCP gateway action")
+		return wire.ToolResult{}, modelFailure(errors.New("unknown MCP gateway action"))
 	}
 	if input.Action == "call_tool" {
 		if len(input.Arguments) == 0 {
@@ -101,7 +93,7 @@ func (g *gateway) Execute(ctx context.Context, execution abi.ToolExecutionContex
 		}
 		var object map[string]json.RawMessage
 		if json.Unmarshal(input.Arguments, &object) != nil || object == nil {
-			return wire.ToolResult{}, errors.New("MCP arguments must be an object")
+			return wire.ToolResult{}, modelFailure(errors.New("MCP arguments must be an object"))
 		}
 	}
 	if input.Action != "list_servers" {
@@ -135,7 +127,7 @@ func (g *gateway) Execute(ctx context.Context, execution abi.ToolExecutionContex
 		return wire.ToolResult{}, err
 	}
 	if err := p.guard.Authorize(operation, execution, call, g.DescribeEffect(call)); err != nil {
-		return wire.ToolResult{}, err
+		return wire.ToolResult{}, security.Recoverable(err)
 	}
 	if _, err := p.record(operation, runID, input.Server, "gateway_input", map[string]any{"tool_call_id": call.ID, "input": json.RawMessage(call.Arguments)}); err != nil {
 		return wire.ToolResult{}, g.failWorkers(operation, err)
@@ -272,3 +264,6 @@ func preview(text string, maxRunes int) string {
 	}
 	return text
 }
+
+// modelFailure marks argument errors the model can correct; host failures stay plain.
+func modelFailure(err error) error { return &abi.ToolFailedError{Reason: err.Error(), Cause: err} }
