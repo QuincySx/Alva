@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"strconv"
 	"strings"
 )
@@ -60,8 +61,17 @@ func (g *Gate) Check(r *http.Request) int {
 	if len(auth) != 1 || len(auth[0]) != len(g.expected) || subtle.ConstantTimeCompare([]byte(auth[0]), []byte(g.expected)) != 1 {
 		return http.StatusUnauthorized
 	}
-	if strings.Contains(r.URL.RawQuery, "token") {
-		return http.StatusBadRequest
+	if r.URL.RawQuery != "" {
+		values, err := url.ParseQuery(r.URL.RawQuery)
+		if err != nil {
+			return http.StatusBadRequest
+		}
+		for key := range values {
+			switch strings.ToLower(key) {
+			case "token", "access_token", "auth", "auth_token", "bearer", "api_key", "apikey", "secret", "session_token", "id_token", "refresh_token", "authorization", "x-auth-token", "x-api-key":
+				return http.StatusBadRequest
+			}
+		}
 	}
 	return 0
 }

@@ -26,13 +26,15 @@ func TestGateExactLocalAuthorityAndOutOfBandAuthorization(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, mode := range []string{"valid", "cross-host", "cross-origin", "duplicate-origin", "cross-site", "duplicate-auth", "query", "missing-auth", "forwarded"} {
+	for _, mode := range []string{"valid", "valid-pagination-query", "cross-host", "cross-origin", "duplicate-origin", "cross-site", "duplicate-auth", "query", "query-access-token", "query-semicolon", "missing-auth", "forwarded"} {
 		t.Run(mode, func(t *testing.T) {
 			r := httptest.NewRequest("GET", "/v1/health", nil)
 			r.Host = "127.0.0.1:1234"
 			r.Header.Set("Authorization", "Bearer "+token)
 			want := 0
 			switch mode {
+			case "valid-pagination-query":
+				r.URL.RawQuery = "page_token=abc&max_tokens=100"
 			case "cross-host":
 				r.Host = "evil.example:1234"
 				want = http.StatusForbidden
@@ -51,6 +53,12 @@ func TestGateExactLocalAuthorityAndOutOfBandAuthorization(t *testing.T) {
 				want = http.StatusUnauthorized
 			case "query":
 				r.URL.RawQuery = "token=" + token
+				want = http.StatusBadRequest
+			case "query-access-token":
+				r.URL.RawQuery = "ACCESS_TOKEN=" + token
+				want = http.StatusBadRequest
+			case "query-semicolon":
+				r.URL.RawQuery = "a=1;token=" + token
 				want = http.StatusBadRequest
 			case "missing-auth":
 				r.Header.Del("Authorization")

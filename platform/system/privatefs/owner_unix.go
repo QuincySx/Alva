@@ -21,3 +21,7 @@ func checkOwner(info os.FileInfo, regular bool) error {
 	}
 	return nil
 }
+
+func openExistingPrivate(path string) (*os.File, error) {
+	return os.OpenFile(path, os.O_RDWR|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+}

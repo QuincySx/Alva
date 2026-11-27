@@ -264,18 +264,36 @@ func (p *Process) BeginClose() {
 		close(p.closing)
 		p.observe.Unlock()
 		go func() {
+			var err error
+			defer func() {
+				if p.Stdin != nil {
+					_ = p.Stdin.Close()
+				}
+				if p.Stdout != nil {
+					_ = p.Stdout.Close()
+				}
+				if p.Stderr != nil {
+					_ = p.Stderr.Close()
+				}
+				if p.process != 0 && p.process != windows.InvalidHandle {
+					err = errors.Join(err, windows.CloseHandle(p.process))
+				}
+				if p.job != 0 && p.job != windows.InvalidHandle {
+					err = errors.Join(err, windows.CloseHandle(p.job))
+				}
+				p.err = err
+				close(p.done)
+			}()
 			// Kill before touching synchronous pipe endpoints: Close must never
 			// wait on a blocked ReadFile while the child still owns its writer.
-			if err := windows.TerminateJobObject(p.job, 1); err != nil {
-				p.err = errors.New("owned job termination failed; physical cleanup is unconfirmed")
-				close(p.done)
+			if terminateErr := windows.TerminateJobObject(p.job, 1); terminateErr != nil {
+				err = errors.New("owned job termination failed; physical cleanup is unconfirmed")
 				return
 			}
 			for {
 				var accounting jobAccounting
-				if err := windows.QueryInformationJobObject(p.job, windows.JobObjectBasicAccountingInformation, uintptr(unsafe.Pointer(&accounting)), uint32(unsafe.Sizeof(accounting)), nil); err != nil {
-					p.err = errors.New("owned job cleanup observation failed")
-					close(p.done)
+				if queryErr := windows.QueryInformationJobObject(p.job, windows.JobObjectBasicAccountingInformation, uintptr(unsafe.Pointer(&accounting)), uint32(unsafe.Sizeof(accounting)), nil); queryErr != nil {
+					err = errors.New("owned job cleanup observation failed")
 					return
 				}
 				if accounting.ActiveProcesses == 0 {
@@ -283,18 +301,14 @@ func (p *Process) BeginClose() {
 				}
 				time.Sleep(5 * time.Millisecond)
 			}
-			status, err := windows.WaitForSingleObject(p.process, windows.INFINITE)
-			if err == nil && status == windows.WAIT_OBJECT_0 {
-				err = windows.GetExitCodeProcess(p.process, &p.code)
-				p.hasCode = err == nil
-			} else if err == nil {
-				err = errors.New("owned leader exit was not confirmed")
+			status, waitErr := windows.WaitForSingleObject(p.process, windows.INFINITE)
+			if waitErr == nil && status == windows.WAIT_OBJECT_0 {
+				waitErr = windows.GetExitCodeProcess(p.process, &p.code)
+				p.hasCode = waitErr == nil
+			} else if waitErr == nil {
+				waitErr = errors.New("owned leader exit was not confirmed")
 			}
-			p.Stdin.Close()
-			p.Stdout.Close()
-			p.Stderr.Close()
-			p.err = errors.Join(err, windows.CloseHandle(p.process), windows.CloseHandle(p.job))
-			close(p.done)
+			err = waitErr
 		}()
 	})
 }

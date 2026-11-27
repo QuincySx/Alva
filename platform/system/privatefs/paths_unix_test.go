@@ -6,8 +6,10 @@
 package privatefs_test
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 
 	"github.com/QuincySx/Alva/platform/system/privatefs"
@@ -67,5 +69,37 @@ func TestPrivatePathsRejectAliasesAndDoNotRepairPermissions(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join(dir, "actual"))
 	if err != nil || string(data) != "retained" {
 		t.Fatal("private bytes changed", err)
+	}
+	// A group/world-accessible directory is refused with the typed sentinel
+	// (entries explain it without parsing text) and is never tightened here.
+	shared := filepath.Join(t.TempDir(), "shared")
+	if err := os.Mkdir(shared, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(shared, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := privatefs.EnsureDir(shared); !errors.Is(err, privatefs.ErrSharedDirectory) {
+		t.Fatal("shared directory was not refused with ErrSharedDirectory", err)
+	}
+	if info, err := os.Stat(shared); err != nil || info.Mode().Perm() != 0755 {
+		t.Fatal("refused directory was repaired", err)
+	}
+	if err := privatefs.CheckDir(dir); err != nil {
+		t.Fatalf("CheckDir rejected private dir: %v", err)
+	}
+	if err := privatefs.CheckDir(shared); !errors.Is(err, privatefs.ErrSharedDirectory) {
+		t.Fatalf("CheckDir(shared) = %v, want ErrSharedDirectory", err)
+	}
+	if err := privatefs.CheckDir(alias); err == nil {
+		t.Fatal("CheckDir accepted symlink")
+	}
+	fifo := filepath.Join(dir, "fifo")
+	if err := syscall.Mkfifo(fifo, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if f, err := privatefs.OpenFile(fifo); err == nil {
+		f.Close()
+		t.Fatal("OpenFile accepted FIFO")
 	}
 }
