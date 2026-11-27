@@ -74,6 +74,21 @@ func (s *scriptState) readFile(raw string) ([]byte, error) {
 	}
 	return data, nil
 }
+func (b *fsBudget) reserveWrite(size int64) bool {
+	if size < 0 {
+		return false
+	}
+	for {
+		used := b.written.Load()
+		if size > maxWriteBytes-used {
+			return false
+		}
+		if b.written.CompareAndSwap(used, used+size) {
+			return true
+		}
+	}
+}
+
 func (s *scriptState) writeFile(raw string, data []byte, appendMode bool) (int, error) {
 	m, rel, err := s.resolve(raw, true)
 	if err != nil {
@@ -82,9 +97,16 @@ func (s *scriptState) writeFile(raw string, data []byte, appendMode bool) (int, 
 	if rel == "." || len(data) > 1<<20 || !utf8.Valid(data) {
 		return 0, errors.New("writeFile requires a non-root path and <=1MiB UTF-8 content")
 	}
-	if s.job.files.written.Add(int64(len(data))) > maxWriteBytes {
+	size := int64(len(data))
+	if !s.job.files.reserveWrite(size) {
 		return 0, errors.New("job file write byte budget exceeded")
 	}
+	committed := int64(0)
+	defer func() {
+		if rollback := size - committed; rollback > 0 {
+			s.job.files.written.Add(-rollback)
+		}
+	}()
 	if err = m.root.MkdirAll(filepath.Dir(rel), 0700); err != nil {
 		return 0, scriptIO(err)
 	}
@@ -99,11 +121,12 @@ func (s *scriptState) writeFile(raw string, data []byte, appendMode bool) (int, 
 		return 0, scriptIO(err)
 	}
 	info, err := f.Stat()
-	if err != nil || !info.Mode().IsRegular() || info.Size()+int64(len(data)) > maxFileBytes {
+	if err != nil || !info.Mode().IsRegular() || info.Size()+size > maxFileBytes {
 		f.Close()
 		return 0, errors.New("script write requires a bounded regular file")
 	}
 	n, err := f.Write(data)
+	committed = int64(n)
 	err = errors.Join(err, f.Sync(), f.Close())
 	return n, scriptIO(err)
 }

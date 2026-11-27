@@ -346,3 +346,32 @@ func TestScriptFuelExhaustionAfterLoopEntryCancelsOwner(t *testing.T) {
 		t.Fatal("script did not exhaust the actual owner's fuel after entering JS", entered, prefix, budget, j.fuel.Get(), err)
 	}
 }
+
+func TestScriptWriteBudgetRollsBackOnRejectedWrites(t *testing.T) {
+	j, _ := scriptFixture(t)
+	// Exceeds maxWriteBytes (64 MiB) when combined with existing budget usage:
+	// reserveWrite must fail without poisoning remaining budget.
+	j.files.written.Store(maxWriteBytes - 10)
+	over := evaluate(t, j, `writeFile('over.txt', '0123456789abcdef')`)
+	if over.Error == "" {
+		t.Fatal("expected write budget rejection")
+	}
+	if got := j.files.written.Load(); got != maxWriteBytes-10 {
+		t.Fatalf("rejected budget check leaked written counter: got %d, want %d", got, maxWriteBytes-10)
+	}
+	// Reset written to 0, then trigger an open failure after reservation (target path is a directory).
+	j.files.written.Store(0)
+	if res := evaluate(t, j, `mkdir('dir'); writeFile('dir', 'hello world')`); res.Error == "" {
+		t.Fatal("expected directory write failure")
+	}
+	if got := j.files.written.Load(); got != 0 {
+		t.Fatalf("failed writeFile leaked written budget: got %d, want 0", got)
+	}
+	// Subsequent bounded write succeeds.
+	if ok := evaluate(t, j, `writeFile('ok.txt', 'hello')`); ok.Error != "" {
+		t.Fatalf("subsequent write failed: %+v", ok)
+	}
+	if got := j.files.written.Load(); got != 5 {
+		t.Fatalf("written counter mismatch: got %d, want 5", got)
+	}
+}

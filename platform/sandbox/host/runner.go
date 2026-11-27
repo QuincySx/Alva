@@ -7,7 +7,6 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
-	"encoding/binary"
 	"errors"
 	"fmt"
 	"os"
@@ -37,7 +36,7 @@ const MaxModuleBytes = 64 << 20
 type Runner struct {
 	mu        sync.Mutex
 	cache     wazero.CompilationCache
-	modules   map[[32]byte]bool
+	modules   map[[32]byte]*runnerModule
 	active    int
 	idle      chan struct{}
 	closing   bool
@@ -45,10 +44,34 @@ type Runner struct {
 	closeErr  error
 }
 
+type runnerModule struct {
+	mu      sync.Mutex
+	metered []byte
+}
+
+func (m *runnerModule) meteredBytes(ctx context.Context, runtime wazero.Runtime, raw []byte) ([]byte, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.metered != nil {
+		return m.metered, nil
+	}
+	// First validation is a security boundary: instrumentation appends
+	// private globals; it must never legalize hostile original indices.
+	if _, err := runtime.CompileModule(ctx, raw); err != nil {
+		return nil, err
+	}
+	metered, err := instrumentFuel(ctx, raw, MaxFuel)
+	if err != nil {
+		return nil, err
+	}
+	m.metered = metered
+	return metered, nil
+}
+
 func NewRunner() *Runner {
 	idle := make(chan struct{})
 	close(idle)
-	return &Runner{cache: wazero.NewCompilationCache(), modules: make(map[[32]byte]bool), idle: idle}
+	return &Runner{cache: wazero.NewCompilationCache(), modules: make(map[[32]byte]*runnerModule), idle: idle}
 }
 func (runner *Runner) Run(ctx context.Context, request Request, caps Capabilities) (Outcome, error) {
 	if len(request.Module) > MaxModuleBytes {
@@ -56,8 +79,10 @@ func (runner *Runner) Run(ctx context.Context, request Request, caps Capabilitie
 	}
 	hash := sha256.New()
 	hash.Write(request.Module)
-	var fuelKey [8]byte
-	binary.LittleEndian.PutUint64(fuelKey[:], request.Limits.Fuel)
+	var fuelKey [1]byte
+	if request.Limits.Fuel != 0 {
+		fuelKey[0] = 1
+	}
 	hash.Write(fuelKey[:])
 	var digest [32]byte
 	copy(digest[:], hash.Sum(nil))
@@ -66,11 +91,15 @@ func (runner *Runner) Run(ctx context.Context, request Request, caps Capabilitie
 		runner.mu.Unlock()
 		return Outcome{}, errors.New("sandbox runner closed")
 	}
-	if !runner.modules[digest] && len(runner.modules) >= 16 {
-		runner.mu.Unlock()
-		return Outcome{}, errors.New("runner distinct module cache budget exceeded")
+	entry := runner.modules[digest]
+	if entry == nil {
+		if len(runner.modules) >= 16 {
+			runner.mu.Unlock()
+			return Outcome{}, errors.New("runner distinct module cache budget exceeded")
+		}
+		entry = &runnerModule{}
+		runner.modules[digest] = entry
 	}
-	runner.modules[digest] = true
 	if runner.active == 0 {
 		runner.idle = make(chan struct{})
 	}
@@ -84,7 +113,7 @@ func (runner *Runner) Run(ctx context.Context, request Request, caps Capabilitie
 		}
 		runner.mu.Unlock()
 	}()
-	return run(ctx, request, caps, runner.cache)
+	return run(ctx, request, caps, runner.cache, entry)
 }
 func (runner *Runner) Close(ctx context.Context) error {
 	runner.mu.Lock()
@@ -160,7 +189,7 @@ func Run(ctx context.Context, request Request, caps Capabilities) (outcome Outco
 	defer func() { runErr = errors.Join(runErr, runner.Close(context.Background())) }()
 	return runner.Run(ctx, request, caps)
 }
-func run(ctx context.Context, request Request, caps Capabilities, cache wazero.CompilationCache) (outcome Outcome, runErr error) {
+func run(ctx context.Context, request Request, caps Capabilities, cache wazero.CompilationCache, modEntry *runnerModule) (outcome Outcome, runErr error) {
 	if err := ctx.Err(); err != nil {
 		return outcome, err
 	}
@@ -230,14 +259,11 @@ func run(ctx context.Context, request Request, caps Capabilities, cache wazero.C
 		j.outcome.Stdout = append([]byte(nil), stdout.data...)
 		j.outcome.Stderr = append([]byte(nil), stderr.data...)
 	}()
-	compiled, err := runtime.CompileModule(jobCtx, request.Module)
-	if err != nil {
-		return outcome, err
-	}
+	var compiled wazero.CompiledModule
+	var err error
 	if request.Limits.Fuel != 0 {
-		// First validation is a security boundary: instrumentation appends
-		// private globals; it must never legalize hostile original indices.
-		metered, err := instrumentFuel(jobCtx, request.Module, request.Limits.Fuel)
+		var metered []byte
+		metered, err = modEntry.meteredBytes(jobCtx, runtime, request.Module)
 		if err != nil {
 			return outcome, err
 		}
@@ -246,6 +272,11 @@ func run(ctx context.Context, request Request, caps Capabilities, cache wazero.C
 			return outcome, err
 		}
 		j.outcome.FuelLimit = request.Limits.Fuel
+	} else {
+		compiled, err = runtime.CompileModule(jobCtx, request.Module)
+		if err != nil {
+			return outcome, err
+		}
 	}
 	config := wazero.NewModuleConfig().WithName(request.JobID).WithArgs(request.Args...).WithFSConfig(fsConfig).WithStdout(stdout).WithStderr(stderr).WithRandSource(rand.Reader).WithSysWalltime().WithSysNanotime().WithSysNanosleep().WithEnv("PWD", request.Context.Workspace)
 	if request.Limits.Fuel != 0 {
@@ -253,8 +284,13 @@ func run(ctx context.Context, request Request, caps Capabilities, cache wazero.C
 	}
 	instance, err := runtime.InstantiateModule(jobCtx, compiled, config)
 	if request.Limits.Fuel != 0 && instance != nil {
-		j.fuel = instance.ExportedGlobal(fuelRemainingExport).(api.MutableGlobal)
-		j.fuelExhausted = instance.ExportedGlobal(fuelExhaustedExport).(api.MutableGlobal)
+		var ok1, ok2 bool
+		j.fuel, ok1 = instance.ExportedGlobal(fuelRemainingExport).(api.MutableGlobal)
+		j.fuelExhausted, ok2 = instance.ExportedGlobal(fuelExhaustedExport).(api.MutableGlobal)
+		if !ok1 || !ok2 {
+			return outcome, errors.New("instrumented fuel globals missing")
+		}
+		j.fuel.Set(request.Limits.Fuel)
 		if err == nil {
 			if initialize := instance.ExportedFunction(fuelInitializeExport); initialize != nil {
 				_, err = initialize.Call(jobCtx)
@@ -263,8 +299,8 @@ func run(ctx context.Context, request Request, caps Capabilities, cache wazero.C
 				_, err = start.Call(jobCtx)
 			}
 		}
-		j.outcome.FuelRemaining = instance.ExportedGlobal(fuelRemainingExport).Get()
-		j.outcome.FuelExhausted = instance.ExportedGlobal(fuelExhaustedExport).Get() != 0
+		j.outcome.FuelRemaining = j.fuel.Get()
+		j.outcome.FuelExhausted = j.fuelExhausted.Get() != 0
 		if j.outcome.FuelExhausted {
 			err = errors.Join(ErrFuelExhausted, err)
 		}

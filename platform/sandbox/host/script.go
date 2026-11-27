@@ -9,6 +9,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"errors"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -21,6 +22,18 @@ import (
 
 //go:embed scriptwasm/quickjs.wasm
 var quickJSModule []byte
+
+var meteredQuickJS = sync.OnceValues(func() ([]byte, error) {
+	// Validate the embedded original QuickJS binary once with the exact same
+	// Core V2 validator before instrumenting fuel globals.
+	ctx := context.Background()
+	validator := wazero.NewRuntimeWithConfig(ctx, wazero.NewRuntimeConfig().WithMemoryLimitPages(1024))
+	defer validator.Close(ctx)
+	if _, err := validator.CompileModule(ctx, quickJSModule); err != nil {
+		return nil, err
+	}
+	return instrumentFuel(ctx, quickJSModule, MaxFuel)
+})
 
 type scriptState struct {
 	job                *job
@@ -121,18 +134,22 @@ func (j *job) script(ctx context.Context, request abi.ScriptRequest) (result abi
 		return result, err
 	}
 	// Cold native compilation is charged to the enclosing job deadline. Start
-	// the script's execution deadline only after both validated code variants
-	// are ready; race-enabled cold compilation can itself exceed ten seconds.
-	compiled, err := runtime.CompileModule(ctx, quickJSModule)
-	if err == nil && j.fuel != nil {
-		// Cache one fixed metered engine, then seed its private counter from
-		// the suspended SDK worker. Inner instructions consume that SAME
-		// remaining job budget; invoking run_script cannot evade --wasm-fuel.
+	// the script's execution deadline only after the validated code variant
+	// is ready; race-enabled cold compilation can itself exceed ten seconds.
+	var compiled wazero.CompiledModule
+	var err error
+	if j.fuel != nil {
+		// Reuse the cached MaxFuel-metered engine, then seed its private
+		// counter from the suspended SDK worker. Inner instructions consume
+		// that SAME remaining job budget; invoking run_script cannot evade
+		// --wasm-fuel.
 		var encoded []byte
-		encoded, err = instrumentFuel(ctx, quickJSModule, MaxFuel)
+		encoded, err = meteredQuickJS()
 		if err == nil {
 			compiled, err = runtime.CompileModule(ctx, encoded)
 		}
+	} else {
+		compiled, err = runtime.CompileModule(ctx, quickJSModule)
 	}
 	if err != nil {
 		if ctx.Err() != nil {
@@ -149,11 +166,15 @@ func (j *job) script(ctx context.Context, request abi.ScriptRequest) (result abi
 	state.ctx = owned
 	instance, err := runtime.InstantiateModule(owned, compiled, wazero.NewModuleConfig().WithName("isolated-script").WithRandSource(rand.Reader).WithSysWalltime().WithSysNanotime().WithStartFunctions())
 	if err == nil && j.fuel != nil {
-		remaining := instance.ExportedGlobal(fuelRemainingExport).(api.MutableGlobal)
+		remaining, ok1 := instance.ExportedGlobal(fuelRemainingExport).(api.MutableGlobal)
+		exhausted, ok2 := instance.ExportedGlobal(fuelExhaustedExport).(api.MutableGlobal)
+		if !ok1 || !ok2 {
+			return result, errors.New("instrumented script fuel globals missing")
+		}
 		remaining.Set(j.fuel.Get())
 		defer func() {
 			j.fuel.Set(remaining.Get())
-			if instance.ExportedGlobal(fuelExhaustedExport).Get() != 0 {
+			if exhausted.Get() != 0 {
 				j.fuelExhausted.Set(1)
 				runErr = errors.Join(runErr, ErrFuelExhausted)
 				j.abort(ErrFuelExhausted)

@@ -194,3 +194,25 @@ func TestActualSDKGuestRunsWithMeasuredInstructionFuel(t *testing.T) {
 		t.Fatal("real metered SDK guest failed", outcome, err)
 	}
 }
+
+func TestRunnerCachesFuelInstrumentationAcrossDifferentBudgets(t *testing.T) {
+	// Infinite loop with a binary start or _start function; runs twice with different Fuel limits.
+	raw := fuelFixture([]byte{0x03, 0x40, 0x0c, 0, 0x0b, 0x0b}, false, false, nil)
+	runner := NewRunner()
+	defer runner.Close(context.Background())
+
+	for _, fuel := range []uint64{17, 5, 19, 7} {
+		req := tinyFuelRequest(t, raw)
+		req.Limits.Fuel = fuel
+		outcome, err := runner.Run(t.Context(), req, Capabilities{})
+		if !errors.Is(err, ErrFuelExhausted) || !outcome.FuelExhausted || outcome.FuelLimit != fuel || outcome.FuelRemaining != 0 {
+			t.Fatalf("fuel=%d run mismatch: outcome=%+v err=%v", fuel, outcome, err)
+		}
+	}
+	runner.mu.Lock()
+	entries := len(runner.modules)
+	runner.mu.Unlock()
+	if entries != 1 {
+		t.Fatalf("expected 1 cached module entry across varying fuel budgets, got %d", entries)
+	}
+}
