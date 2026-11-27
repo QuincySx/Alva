@@ -42,8 +42,11 @@ func privileged(info os.FileInfo) bool {
 // no symlink was observed before/after opening and its inode did not change.
 // Once a parent is pinned all file IO uses basename relative to that handle.
 func pinParent(root *os.Root, relative string) (*os.Root, string, error) {
-	if !filepath.IsLocal(relative) || relative == "." {
+	if !filepath.IsLocal(relative) {
 		return nil, "", errors.New("snapshot requires a relative regular-file target")
+	}
+	if relative == "." {
+		return nil, "", targetError("file must be regular and at most 20 MiB")
 	}
 	parent, err := root.OpenRoot(".")
 	if err != nil {
@@ -52,9 +55,17 @@ func pinParent(root *os.Root, relative string) (*os.Root, string, error) {
 	parts := strings.Split(filepath.ToSlash(filepath.Clean(relative)), "/")
 	for _, part := range parts[:len(parts)-1] {
 		before, err := parent.Lstat(part)
-		if err != nil || !before.IsDir() || before.Mode()&os.ModeSymlink != 0 {
+		if err != nil {
 			parent.Close()
-			return nil, "", errors.New("snapshot ancestor is not a real directory")
+			return nil, "", err
+		}
+		if before.Mode()&os.ModeSymlink != 0 {
+			parent.Close()
+			return nil, "", targetError("file tool symlinks are not allowed")
+		}
+		if !before.IsDir() {
+			parent.Close()
+			return nil, "", targetError("snapshot ancestor is not a real directory")
 		}
 		next, err := parent.OpenRoot(part)
 		if err != nil {
@@ -91,8 +102,11 @@ func readPinned(ctx context.Context, parent *os.Root, name string) ([]byte, os.F
 	if err != nil {
 		return nil, nil, err
 	}
-	if !before.Mode().IsRegular() || before.Mode()&os.ModeSymlink != 0 || privileged(before) || before.Size() > maxFileBytes {
-		return nil, nil, errors.New("snapshot target must be unprivileged regular file <=20 MiB")
+	if before.Mode()&os.ModeSymlink != 0 {
+		return nil, nil, targetError("file tool symlinks are not allowed")
+	}
+	if !before.Mode().IsRegular() || privileged(before) || before.Size() > maxFileBytes {
+		return nil, nil, targetError("snapshot target must be unprivileged regular file <=20 MiB")
 	}
 	f, err := parent.Open(name)
 	if err != nil {
@@ -111,7 +125,7 @@ func readPinned(ctx context.Context, parent *os.Root, name string) ([]byte, os.F
 		return nil, nil, err
 	}
 	if len(data) > maxFileBytes {
-		return nil, nil, errors.New("snapshot grew beyond 20 MiB")
+		return nil, nil, targetError("snapshot grew beyond 20 MiB")
 	}
 	if afterName.Mode()&os.ModeSymlink != 0 || !os.SameFile(before, afterRead) || !os.SameFile(before, afterName) || before.Size() != afterRead.Size() || before.Size() != afterName.Size() || !before.ModTime().Equal(afterRead.ModTime()) || !before.ModTime().Equal(afterName.ModTime()) || before.Mode() != afterName.Mode() {
 		return nil, nil, ErrSnapshotChanged
@@ -129,8 +143,11 @@ func (w *Workspace) ReadSnapshot(ctx context.Context, path string, guard *securi
 	if err != nil {
 		return FileSnapshot{}, err
 	}
-	w.mu.Lock()
-	defer w.mu.Unlock()
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	if w.closed {
+		return FileSnapshot{}, os.ErrClosed
+	}
 	grant, relative, err := w.locate(resolved, abi.AccessRead)
 	if err != nil {
 		return FileSnapshot{}, err
@@ -165,6 +182,9 @@ func (w *Workspace) ReplaceCheckedSnapshot(ctx context.Context, path string, bef
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	if w.closed {
+		return FileSnapshot{}, os.ErrClosed
+	}
 	grant, relative, err := w.locate(resolved, abi.AccessWrite)
 	if err != nil {
 		return FileSnapshot{}, err

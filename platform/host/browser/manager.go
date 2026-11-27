@@ -255,7 +255,7 @@ func (m *Manager) read(i *instance, stream string, reader io.Reader) {
 			frame["base64"] = base64.StdEncoding.EncodeToString(line.Data)
 		}
 		encoded, _ := json.Marshal(frame)
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		ctx, cancel := context.WithTimeout(i.life, 5*time.Second)
 		defer cancel()
 		i.observe.Lock()
 		observeErr := m.config.Observe(ctx, IOEvent{InstanceID: i.id, Stream: stream, Frame: encoded})

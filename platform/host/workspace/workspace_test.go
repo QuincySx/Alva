@@ -8,9 +8,11 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 
 	"github.com/QuincySx/Alva/sdk/agent/security"
+	"github.com/QuincySx/Alva/sdk/kernel/abi"
 )
 
 func TestMakeDirectoryIsConfinedAndNonRecursive(t *testing.T) {
@@ -79,5 +81,81 @@ func TestUpdateCallbackFailureAndCancellationKeepOriginal(t *testing.T) {
 	entries, listErr := os.ReadDir(w.Directory())
 	if err != nil || listErr != nil || string(actual) != "original bytes" || len(entries) != 1 {
 		t.Fatal("failed update changed the original or retained a staging file", string(actual), err, listErr)
+	}
+}
+
+func TestWorkspaceCloseConcurrentReadsAndUnreadableSearchSubdir(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	w, err := OpenWorkspace(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	guard, err := security.NewGuard(dir, nil, w, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(dir, "doc.txt")
+	if err := w.Update(ctx, target, guard, func([]byte, bool) ([]byte, error) {
+		return []byte("needle concurrent text"), nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(target)
+	if err != nil || info.Mode().Perm() != 0600 {
+		t.Fatalf("new file permissions = %v, err=%v (want 0600)", info.Mode().Perm(), err)
+	}
+	if err := os.Mkdir(filepath.Join(dir, "locked"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "locked", "hidden.txt"), []byte("needle hidden"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if os.Geteuid() != 0 {
+		if err := os.Chmod(filepath.Join(dir, "locked"), 0000); err != nil {
+			t.Fatal(err)
+		}
+		defer os.Chmod(filepath.Join(dir, "locked"), 0700)
+		res, err := w.Search(ctx, ".", "needle", guard)
+		if err != nil {
+			t.Fatalf("search aborted on unreadable subdir: %v", err)
+		}
+		if !res.Truncated || len(res.Matches) != 1 || res.Matches[0].Path != "doc.txt" {
+			t.Fatalf("unexpected search result: %+v", res)
+		}
+	}
+	var wg sync.WaitGroup
+	for i := 0; i < 4; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for j := 0; j < 10; j++ {
+				if _, err := w.ReadFile(ctx, target, guard); err != nil {
+					t.Errorf("concurrent ReadFile failed: %v", err)
+				}
+				if _, err := w.Search(ctx, ".", "needle", guard); err != nil {
+					t.Errorf("concurrent Search failed: %v", err)
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal("idempotent close failed:", err)
+	}
+	if _, err := w.ReadFile(ctx, target, guard); !errors.Is(err, os.ErrClosed) {
+		t.Fatalf("ReadFile after Close = %v, want os.ErrClosed", err)
+	}
+	if err := w.Update(ctx, target, guard, func([]byte, bool) ([]byte, error) { return []byte("x"), nil }); !errors.Is(err, os.ErrClosed) {
+		t.Fatalf("Update after Close = %v, want os.ErrClosed", err)
+	}
+	if _, err := w.Search(ctx, ".", "needle", guard); !errors.Is(err, os.ErrClosed) {
+		t.Fatalf("Search after Close = %v, want os.ErrClosed", err)
+	}
+	if _, err := w.Resolve(ctx, target, abi.AccessRead); !errors.Is(err, os.ErrClosed) {
+		t.Fatalf("Resolve after Close = %v, want os.ErrClosed", err)
 	}
 }

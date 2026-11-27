@@ -37,34 +37,44 @@ type DirectoryListing struct {
 	ContentsOpened bool             `json:"contents_opened"`
 }
 
-func (w *Workspace) authorize(ctx context.Context, path string, access abi.Access, guard *security.Guard) (fileRoot, string, error) {
+func (w *Workspace) authorize(ctx context.Context, path string, access abi.Access, guard *security.Guard) (string, error) {
 	if guard == nil {
-		return fileRoot{}, "", errors.New("filesystem operation requires security guard")
+		return "", errors.New("filesystem operation requires security guard")
 	}
-	absolute, err := guard.CheckPath(ctx, path, access)
-	if err != nil {
-		return fileRoot{}, "", err
-	}
-	return w.locate(absolute, access)
+	return guard.CheckPath(ctx, path, access)
 }
 
 func (w *Workspace) ReadFile(ctx context.Context, path string, guard *security.Guard) ([]byte, error) {
-	root, relative, err := w.authorize(ctx, path, abi.AccessRead, guard)
+	absolute, err := w.authorize(ctx, path, abi.AccessRead, guard)
 	if err != nil {
 		return nil, err
 	}
-	w.mu.Lock()
-	defer w.mu.Unlock()
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	if w.closed {
+		return nil, os.ErrClosed
+	}
+	root, relative, err := w.locate(absolute, abi.AccessRead)
+	if err != nil {
+		return nil, err
+	}
 	return readFile(ctx, root.root, relative)
 }
 
 func (w *Workspace) ListDirectory(ctx context.Context, path string, guard *security.Guard) (DirectoryListing, error) {
-	root, relative, err := w.authorize(ctx, path, abi.AccessRead, guard)
+	absolute, err := w.authorize(ctx, path, abi.AccessRead, guard)
 	if err != nil {
 		return DirectoryListing{}, err
 	}
-	w.mu.Lock()
-	defer w.mu.Unlock()
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	if w.closed {
+		return DirectoryListing{}, os.ErrClosed
+	}
+	root, relative, err := w.locate(absolute, abi.AccessRead)
+	if err != nil {
+		return DirectoryListing{}, err
+	}
 	f, err := root.root.Open(relative)
 	if err != nil {
 		return DirectoryListing{}, errors.Join(ErrDirectoryUnavailable, err)
@@ -93,29 +103,41 @@ func (w *Workspace) Update(ctx context.Context, path string, guard *security.Gua
 	if transform == nil {
 		return errors.New("filesystem update requires transformation")
 	}
-	root, relative, err := w.authorize(ctx, path, abi.AccessWrite, guard)
+	absolute, err := w.authorize(ctx, path, abi.AccessWrite, guard)
 	if err != nil {
 		return err
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	before, err := inspect(root.root, relative, true)
+	if w.closed {
+		return os.ErrClosed
+	}
+	root, relative, err := w.locate(absolute, abi.AccessWrite)
 	if err != nil {
 		return err
 	}
-	var previous []byte
-	if before != nil {
-		previous, err = readFile(ctx, root.root, relative)
-		if err != nil {
-			return err
-		}
+	parent, name, err := pinParent(root.root, relative)
+	if err != nil {
+		return err
 	}
-	data, err := transform(previous, before != nil)
+	defer parent.Close()
+	previous, before, err := readPinned(ctx, parent, name)
+	exists := true
+	if errors.Is(err, os.ErrNotExist) {
+		exists = false
+		before = nil
+		previous = nil
+		err = nil
+	}
+	if err != nil {
+		return err
+	}
+	data, err := transform(previous, exists)
 	if err != nil {
 		return err
 	}
 	if len(data) > maxFileBytes {
 		return errors.New("filesystem update exceeds 20 MiB")
 	}
-	return atomicWrite(ctx, root.root, relative, data, before)
+	return atomicWrite(ctx, parent, name, data, before)
 }

@@ -8,7 +8,6 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
-	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -27,9 +26,10 @@ type fileRoot struct {
 	root   *os.Root
 }
 type Workspace struct {
-	mu    sync.Mutex
-	cwd   string
-	roots []fileRoot
+	mu     sync.RWMutex
+	closed bool
+	cwd    string
+	roots  []fileRoot
 }
 
 func OpenWorkspace(directory string) (*Workspace, error) { return OpenFileSystem(directory, nil) }
@@ -61,9 +61,17 @@ func OpenFileSystem(directory string, extra []security.AuthorizedRoot) (*Workspa
 	return w, nil
 }
 func (w *Workspace) Close() error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.closed {
+		return nil
+	}
+	w.closed = true
 	var err error
 	for _, r := range w.roots {
-		err = errors.Join(err, r.root.Close())
+		if r.root != nil {
+			err = errors.Join(err, r.root.Close())
+		}
 	}
 	return err
 }
@@ -105,6 +113,11 @@ func (w *Workspace) Resolve(ctx context.Context, path string, access abi.Access)
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	if w.closed {
+		return "", os.ErrClosed
+	}
 	r, relative, err := w.locate(path, access)
 	if err != nil {
 		return "", err
@@ -128,6 +141,9 @@ func (w *Workspace) MakeDirectory(ctx context.Context, path string, guard *secur
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	if w.closed {
+		return os.ErrClosed
+	}
 	r, relative, err := w.locate(resolved, abi.AccessWrite)
 	if err != nil {
 		return err
@@ -148,71 +164,58 @@ func (w *Workspace) MakeDirectory(ctx context.Context, path string, guard *secur
 	return r.root.Mkdir(relative, 0700)
 }
 func readFile(ctx context.Context, root *os.Root, relative string) ([]byte, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	before, err := inspect(root, relative, false)
+	parent, name, err := pinParent(root, relative)
 	if err != nil {
 		return nil, err
 	}
-	if before == nil || !before.Mode().IsRegular() || before.Size() > maxFileBytes {
-		return nil, targetError("file must be regular and at most 20 MiB")
-	}
-	f, err := root.Open(relative)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	actual, err := f.Stat()
-	if err != nil || !os.SameFile(before, actual) {
-		return nil, errors.New("file changed during open")
-	}
-	data, err := io.ReadAll(io.LimitReader(f, maxFileBytes+1))
-	if err != nil {
-		return nil, err
-	}
-	if len(data) > maxFileBytes {
-		return nil, targetError("file exceeds 20 MiB")
-	}
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	return data, nil
+	defer parent.Close()
+	data, _, err := readPinned(ctx, parent, name)
+	return data, err
 }
 
-func atomicWrite(ctx context.Context, root *os.Root, name string, data []byte, before os.FileInfo) error {
+func atomicWrite(ctx context.Context, parent *os.Root, name string, data []byte, before os.FileInfo) error {
 	var random [12]byte
 	if _, err := rand.Read(random[:]); err != nil {
 		return err
 	}
-	stage := filepath.Join(filepath.Dir(name), ".alva-write-"+hex.EncodeToString(random[:]))
+	stage := ".alva-write-" + hex.EncodeToString(random[:])
 	mode := os.FileMode(0600)
 	if before != nil {
 		mode = before.Mode().Perm()
 	}
-	f, err := root.OpenFile(stage, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
+	f, err := parent.OpenFile(stage, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if err != nil {
 		return err
 	}
-	defer root.Remove(stage)
+	defer parent.Remove(stage)
+	modeErr := f.Chmod(mode)
 	_, writeErr := f.Write(data)
 	syncErr := f.Sync()
 	closeErr := f.Close()
-	if err = errors.Join(writeErr, syncErr, closeErr); err != nil {
+	if err = errors.Join(modeErr, writeErr, syncErr, closeErr); err != nil {
 		return err
 	}
 	if err = ctx.Err(); err != nil {
 		return err
 	}
-	current, err := root.Lstat(name)
+	current, err := parent.Lstat(name)
 	if before == nil {
 		if !errors.Is(err, os.ErrNotExist) {
 			return errors.New("file appeared before atomic replace")
 		}
-	} else if err != nil || !os.SameFile(before, current) || before.Size() != current.Size() || !before.ModTime().Equal(current.ModTime()) {
+	} else if err != nil || current.Mode()&os.ModeSymlink != 0 || !os.SameFile(before, current) || before.Size() != current.Size() || !before.ModTime().Equal(current.ModTime()) || before.Mode() != current.Mode() {
 		return errors.New("file changed before atomic replace")
 	}
-	return root.Rename(stage, name)
+	if err = parent.Rename(stage, name); err != nil {
+		return err
+	}
+	directory, openErr := parent.Open(".")
+	if openErr != nil {
+		return openErr
+	}
+	syncErr = directory.Sync()
+	closeErr = directory.Close()
+	return errors.Join(syncErr, closeErr)
 }
 
 // Directory reports the configured workspace identity, never a reopenable capability.

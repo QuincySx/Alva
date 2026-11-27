@@ -33,18 +33,41 @@ func (w *Workspace) Search(ctx context.Context, path, query string, guard *secur
 	if query == "" || len(query) > 1024 || !utf8.ValidString(query) {
 		return SearchResult{}, errors.New("Search requires a nonempty UTF-8 literal query of at most 1024 bytes")
 	}
-	root, relative, err := w.authorize(ctx, path, abi.AccessRead, guard)
+	target, err := w.authorize(ctx, path, abi.AccessRead, guard)
 	if err != nil {
 		return SearchResult{}, err
 	}
-	w.mu.Lock()
-	defer w.mu.Unlock()
+	w.mu.RLock()
+	locked := true
+	defer func() {
+		if locked {
+			w.mu.RUnlock()
+		}
+	}()
+	if w.closed {
+		return SearchResult{}, os.ErrClosed
+	}
+	root, relative, err := w.locate(target, abi.AccessRead)
+	if err != nil {
+		return SearchResult{}, err
+	}
 	var matches []SearchMatch
 	nodes, scanned, files := 0, 0, 0
 	truncated := false
 	stop := errors.New("search budget reached")
-	err = fs.WalkDir(root.root.FS(), filepath.ToSlash(relative), func(path string, entry fs.DirEntry, walkErr error) error {
+	rootSlash := filepath.ToSlash(relative)
+	err = fs.WalkDir(root.root.FS(), rootSlash, func(path string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if path != rootSlash && errors.Is(walkErr, os.ErrPermission) {
+				truncated = true
+				if entry != nil && entry.IsDir() {
+					return fs.SkipDir
+				}
+				return nil
+			}
 			return walkErr
 		}
 		if err := ctx.Err(); err != nil {
@@ -66,11 +89,32 @@ func (w *Workspace) Search(ctx context.Context, path, query string, guard *secur
 			return nil
 		}
 		absolute := filepath.Join(root.path, filepath.FromSlash(path))
-		if _, err := guard.CheckPath(ctx, absolute, abi.AccessRead); err != nil {
+		// Release read lock around CheckPath because Guard.CheckPath calls back
+		// into Workspace.Resolve, which acquires RLock (reentrant RLock deadlocks
+		// in Go if a writer is queued).
+		w.mu.RUnlock()
+		locked = false
+		_, checkErr := guard.CheckPath(ctx, absolute, abi.AccessRead)
+		w.mu.RLock()
+		locked = true
+		if w.closed {
+			return os.ErrClosed
+		}
+		if checkErr != nil {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
 			return nil
 		}
 		info, err := entry.Info()
 		if err != nil {
+			if ctxErr := ctx.Err(); ctxErr != nil {
+				return ctxErr
+			}
+			if path != rootSlash && (errors.Is(err, os.ErrPermission) || errors.Is(err, os.ErrNotExist)) {
+				truncated = true
+				return nil
+			}
 			return err
 		}
 		if !info.Mode().IsRegular() || info.Size() > 1<<20 {
@@ -83,6 +127,13 @@ func (w *Workspace) Search(ctx context.Context, path, query string, guard *secur
 		}
 		data, err := readFile(ctx, root.root, filepath.FromSlash(path))
 		if err != nil {
+			if ctxErr := ctx.Err(); ctxErr != nil {
+				return ctxErr
+			}
+			if path != rootSlash && (errors.Is(err, os.ErrPermission) || errors.Is(err, os.ErrNotExist) || errors.Is(err, ErrTarget)) {
+				truncated = true
+				return nil
+			}
 			return err
 		}
 		scanned += len(data)
