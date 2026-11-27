@@ -39,3 +39,34 @@ func TestWireCloneOwnsNestedContentAndArguments(t *testing.T) {
 		t.Fatal("wire clone shared nested storage")
 	}
 }
+
+func TestWireCloneMessageAndContentBlockOwnership(t *testing.T) {
+	usage := Usage{InputTokens: 5}
+	msg := Message{
+		Role: RoleAssistant,
+		Content: []ContentBlock{
+			{Kind: ContentText, Text: "one "},
+			{Kind: ContentReasoning, Reasoning: &Reasoning{Text: "hidden"}},
+			{Kind: ContentText, Text: "two"},
+		},
+		Usage: &usage,
+	}
+	if msg.Text() != "one two" {
+		t.Fatalf("unexpected Message.Text(): %q", msg.Text())
+	}
+	clonedMsg := CloneMessage(msg)
+	clonedMsg.Content[0].Text = "mutated"
+	clonedMsg.Usage.InputTokens = 99
+	if msg.Content[0].Text != "one " || msg.Usage.InputTokens != 5 {
+		t.Fatal("CloneMessage shared nested state")
+	}
+	block := ContentBlock{
+		Kind:          ContentProviderState,
+		ProviderState: &ProviderState{Provider: "p", Data: json.RawMessage(`{"k":1}`)},
+	}
+	clonedBlock := CloneContentBlock(block)
+	clonedBlock.ProviderState.Data[2] = 'z'
+	if string(block.ProviderState.Data) != `{"k":1}` {
+		t.Fatal("CloneContentBlock shared provider state bytes")
+	}
+}

@@ -95,7 +95,12 @@ func (config ModelConfig) Validate() error {
 			return errors.New("empty allowed tool name")
 		}
 	}
-	for _, text := range append(append([]string(nil), config.StopSequences...), config.TurnSystemAdditions...) {
+	for _, text := range config.StopSequences {
+		if !validStrings(text) {
+			return errors.New("model configuration text must be valid UTF-8")
+		}
+	}
+	for _, text := range config.TurnSystemAdditions {
 		if !validStrings(text) {
 			return errors.New("model configuration text must be valid UTF-8")
 		}

@@ -86,3 +86,23 @@ func TestAccumulatorRejectsPayloadOutsideDeclaredChunkKind(t *testing.T) {
 		}
 	}
 }
+
+func TestAccumulatorChargesIncrementalTextBytesNotPerDeltaOverhead(t *testing.T) {
+	const total = 100 << 10
+	a := NewStreamAccumulator(128 << 10)
+	for i := 0; i < total; i++ {
+		if err := a.Push(StreamChunk{Kind: ChunkText, Text: "a"}); err != nil {
+			t.Fatalf("delta %d failed unexpectedly: %v", i, err)
+		}
+	}
+	if err := a.Push(StreamChunk{Kind: ChunkFinish, FinishReason: "stop"}); err != nil {
+		t.Fatal(err)
+	}
+	msg, err := a.Finish()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(msg.Text()) != total {
+		t.Fatalf("got %d bytes, want %d", len(msg.Text()), total)
+	}
+}

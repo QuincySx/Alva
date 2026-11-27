@@ -73,6 +73,10 @@ func (video Video) Validate() error
 
 func CloneContent(content []ContentBlock) []ContentBlock
 
+func CloneContentBlock(block ContentBlock) ContentBlock
+
+func CloneMessage(message Message) Message
+
 func CloneMessages(messages []Message) []Message
 
 func CloneModelConfig(config ModelConfig) ModelConfig
@@ -112,6 +116,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 )
 
 import (

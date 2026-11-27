@@ -1,5 +1,5 @@
-// INPUT: encoding/json, errors, fmt
-// OUTPUT: Message, ContentBlock, ToolCall, ToolResult, StreamChunk, Usage, CloneUsage, TextMessage
+// INPUT: encoding/json, errors, fmt, strings
+// OUTPUT: Message, ContentBlock, ToolCall, ToolResult, StreamChunk, Usage, CloneUsage, CloneMessage, CloneContentBlock, TextMessage
 // POS: [L0 foundation] Provider-neutral typed model messages and bounded-stream vocabulary without runtime policy.
 package wire
 
@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 )
 
 type Role string
@@ -100,13 +101,27 @@ func TextMessage(role Role, text string) Message {
 }
 
 func (m Message) Text() string {
-	var result string
+	first := ""
+	var builder strings.Builder
+	count := 0
 	for _, block := range m.Content {
-		if block.Kind == ContentText {
-			result += block.Text
+		if block.Kind != ContentText {
+			continue
 		}
+		if count == 0 {
+			first = block.Text
+		} else {
+			if count == 1 {
+				builder.WriteString(first)
+			}
+			builder.WriteString(block.Text)
+		}
+		count++
 	}
-	return result
+	if count <= 1 {
+		return first
+	}
+	return builder.String()
 }
 
 func (m Message) Validate() error {
@@ -250,6 +265,16 @@ func CloneToolCall(call ToolCall) ToolCall {
 	return call
 }
 
+// CloneMessage returns a deep copy of one message.
+func CloneMessage(message Message) Message {
+	message.Content = CloneContent(message.Content)
+	if message.Usage != nil {
+		usage := CloneUsage(*message.Usage)
+		message.Usage = &usage
+	}
+	return message
+}
+
 // CloneMessages prevents middleware/providers from mutating the durable transcript.
 func CloneMessages(messages []Message) []Message {
 	if messages == nil {
@@ -257,14 +282,62 @@ func CloneMessages(messages []Message) []Message {
 	}
 	out := make([]Message, len(messages))
 	for i, message := range messages {
-		out[i] = message
-		out[i].Content = CloneContent(message.Content)
-		if message.Usage != nil {
-			usage := CloneUsage(*message.Usage)
-			out[i].Usage = &usage
-		}
+		out[i] = CloneMessage(message)
 	}
 	return out
+}
+
+// CloneContentBlock returns a deep copy of one content block.
+func CloneContentBlock(block ContentBlock) ContentBlock {
+	if block.ToolCall != nil {
+		call := CloneToolCall(*block.ToolCall)
+		block.ToolCall = &call
+	}
+	if block.ToolResult != nil {
+		result := *block.ToolResult
+		result.Content = CloneContent(result.Content)
+		block.ToolResult = &result
+	}
+	if block.Reference != nil {
+		reference := *block.Reference
+		block.Reference = &reference
+	}
+	if block.Reasoning != nil {
+		value := *block.Reasoning
+		block.Reasoning = &value
+	}
+	if block.Refusal != nil {
+		value := *block.Refusal
+		block.Refusal = &value
+	}
+	if block.ProviderState != nil {
+		value := *block.ProviderState
+		value.Data = append(json.RawMessage(nil), value.Data...)
+		block.ProviderState = &value
+	}
+	if block.Image != nil {
+		value := *block.Image
+		value.Payload = cloneMedia(value.Payload)
+		block.Image = &value
+	}
+	if block.Audio != nil {
+		value := *block.Audio
+		value.Payload = cloneMedia(value.Payload)
+		block.Audio = &value
+	}
+	if block.Video != nil {
+		value := *block.Video
+		if value.Payload != nil {
+			payload := cloneMedia(*value.Payload)
+			value.Payload = &payload
+		}
+		value.Frames = append([]VideoFrame(nil), value.Frames...)
+		for j := range value.Frames {
+			value.Frames[j].Image.Payload = cloneMedia(value.Frames[j].Image.Payload)
+		}
+		block.Video = &value
+	}
+	return block
 }
 
 func CloneContent(content []ContentBlock) []ContentBlock {
@@ -273,55 +346,7 @@ func CloneContent(content []ContentBlock) []ContentBlock {
 	}
 	out := make([]ContentBlock, len(content))
 	for i, block := range content {
-		out[i] = block
-		if block.ToolCall != nil {
-			call := CloneToolCall(*block.ToolCall)
-			out[i].ToolCall = &call
-		}
-		if block.ToolResult != nil {
-			result := *block.ToolResult
-			result.Content = CloneContent(result.Content)
-			out[i].ToolResult = &result
-		}
-		if block.Reference != nil {
-			reference := *block.Reference
-			out[i].Reference = &reference
-		}
-		if block.Reasoning != nil {
-			value := *block.Reasoning
-			out[i].Reasoning = &value
-		}
-		if block.Refusal != nil {
-			value := *block.Refusal
-			out[i].Refusal = &value
-		}
-		if block.ProviderState != nil {
-			value := *block.ProviderState
-			value.Data = append(json.RawMessage(nil), value.Data...)
-			out[i].ProviderState = &value
-		}
-		if block.Image != nil {
-			value := *block.Image
-			value.Payload = cloneMedia(value.Payload)
-			out[i].Image = &value
-		}
-		if block.Audio != nil {
-			value := *block.Audio
-			value.Payload = cloneMedia(value.Payload)
-			out[i].Audio = &value
-		}
-		if block.Video != nil {
-			value := *block.Video
-			if value.Payload != nil {
-				payload := cloneMedia(*value.Payload)
-				value.Payload = &payload
-			}
-			value.Frames = append([]VideoFrame(nil), value.Frames...)
-			for j := range value.Frames {
-				value.Frames[j].Image.Payload = cloneMedia(value.Frames[j].Image.Payload)
-			}
-			out[i].Video = &value
-		}
+		out[i] = CloneContentBlock(block)
 	}
 	return out
 }
@@ -386,7 +411,7 @@ func CloneStreamChunk(chunk StreamChunk) StreamChunk {
 		chunk.ToolCall = &value
 	}
 	if chunk.ContentBlock != nil {
-		value := CloneContent([]ContentBlock{*chunk.ContentBlock})[0]
+		value := CloneContentBlock(*chunk.ContentBlock)
 		chunk.ContentBlock = &value
 	}
 	if chunk.Usage != nil {

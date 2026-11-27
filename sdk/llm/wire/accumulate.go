@@ -138,21 +138,39 @@ func (accumulator *StreamAccumulator) Push(chunk StreamChunk) (err error) {
 			}
 			accumulator.calls[id] = true
 		}
-		encoded, err := json.Marshal(block)
-		if err != nil {
-			return err
+		if chunk.Kind == ChunkText {
+			creating := false
+			if index >= 0 {
+				_, exists := accumulator.indexed[index]
+				creating = !exists
+			} else {
+				creating = len(accumulator.message.Content) == 0 || accumulator.message.Content[len(accumulator.message.Content)-1].Kind != ContentText
+			}
+			charge := len(block.Text)
+			if creating {
+				charge += textBlockOverhead
+			}
+			if charge > remaining {
+				return errors.New("model response byte limit exceeded")
+			}
+			accumulator.bytes += charge
+		} else {
+			encoded, err := json.Marshal(block)
+			if err != nil {
+				return err
+			}
+			if len(encoded) > remaining {
+				return errors.New("model response byte limit exceeded")
+			}
+			accumulator.bytes += len(encoded)
 		}
-		if len(encoded) > remaining {
-			return errors.New("model response byte limit exceeded")
-		}
-		accumulator.bytes += len(encoded)
 		if index >= 0 {
 			existing, exists := accumulator.indexed[index]
 			if exists {
 				existing.block.Text += block.Text
 				accumulator.indexed[index] = existing
 			} else {
-				accumulator.indexed[index] = indexedContent{block: CloneContent([]ContentBlock{*block})[0], complete: chunk.Kind != ChunkText}
+				accumulator.indexed[index] = indexedContent{block: CloneContentBlock(*block), complete: chunk.Kind != ChunkText}
 			}
 		} else if chunk.Kind == ChunkText && len(accumulator.message.Content) > 0 && accumulator.message.Content[len(accumulator.message.Content)-1].Kind == ContentText {
 			accumulator.message.Content[len(accumulator.message.Content)-1].Text += block.Text
@@ -160,7 +178,7 @@ func (accumulator *StreamAccumulator) Push(chunk StreamChunk) (err error) {
 			if len(accumulator.message.Content) >= MaxStreamContentBlocks {
 				return errors.New("model content block count limit exceeded")
 			}
-			accumulator.message.Content = append(accumulator.message.Content, CloneContent([]ContentBlock{*block})[0])
+			accumulator.message.Content = append(accumulator.message.Content, CloneContentBlock(*block))
 		}
 	}
 	if accumulator.bytes > accumulator.maxBytes {
@@ -168,6 +186,8 @@ func (accumulator *StreamAccumulator) Push(chunk StreamChunk) (err error) {
 	}
 	return nil
 }
+
+const textBlockOverhead = len(`{"kind":"text","text":""}`)
 
 // Snapshot includes partial blocks for diagnostics; Finish is mandatory for success.
 func (accumulator *StreamAccumulator) Snapshot() Message {
@@ -183,7 +203,7 @@ func (accumulator *StreamAccumulator) Snapshot() Message {
 			message.Content = append(message.Content, accumulator.indexed[index].block)
 		}
 	}
-	return CloneMessages([]Message{message})[0]
+	return CloneMessage(message)
 }
 func (accumulator *StreamAccumulator) Finish() (Message, error) {
 	if accumulator.failure != nil {
