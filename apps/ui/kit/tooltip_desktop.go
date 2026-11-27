@@ -1,5 +1,5 @@
-// INPUT: An anchor element and tip text.
-// OUTPUT: Tooltip: the design tip (surface, 1px border, 4px radius, caption text) shown after hover rest and at once on keyboard focus.
+// INPUT: An anchor element, optional help icon and tip text.
+// OUTPUT: A bounded Tooltip shown on hover rest or keyboard focus, and the small focusable Help anchor for static labels.
 // POS: [L7 Kit] Timing, Escape and focus triggers belong to MyGo's TooltipBase; the kit only dresses it and also gives the anchor a Description for assistive technology.
 //go:build desktop
 
@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/QuincySx/Alva/apps/ui/kit/icon"
 	"github.com/QuincySx/Alva/apps/ui/kit/internal/audit"
 	"github.com/QuincySx/Alva/apps/ui/kit/theme"
 	"github.com/egoist/mygo/ui"
@@ -19,6 +20,16 @@ import (
 // The text is required; an empty text attaches nothing.
 func Tooltip(c *ui.Context, anchor ui.Element, text string) ui.Element {
 	return tooltip(c, anchor, text, false)
+}
+
+// Help adds a small, focusable tooltip anchor beside a static label.
+func Help(c *ui.Context, label, text string) ui.Element {
+	if strings.TrimSpace(text) == "" {
+		return ui.Element{}
+	}
+	anchor := Icon(c, icon.Warning, IconProps{Small: true, Tone: ToneSecondary, Label: label + "的说明", Key: "help"}).Focusable()
+	Tooltip(c, anchor, text)
+	return anchor
 }
 
 // tooltip is Tooltip that also keeps the busy hint: the anchor's one Description reads "tip. busy hint".
@@ -46,7 +57,7 @@ func tooltip(c *ui.Context, anchor ui.Element, text string, busy bool) ui.Elemen
 
 // tipSurface is the design tip: surface, 1px border, 4px radius and the popup shadow.
 func tipSurface(tip ui.Element, pl theme.Palette) ui.Element {
-	tip.Padding(theme.Space1, theme.Space2).Radius(theme.RadiusSmall).Background(col(pl.Surface)).Border(1, col(pl.Border)).TextColor(col(pl.Text))
+	tip.MaxWidth(theme.SizeSidebar+theme.Space8).Padding(theme.Space1, theme.Space2).Radius(theme.RadiusSmall).Background(col(pl.Surface)).Border(1, col(pl.Border)).TextColor(col(pl.Text))
 	return popupShadow(tip, pl)
 }
 

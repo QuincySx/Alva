@@ -35,50 +35,47 @@
           <p data-name="Label">添加 Skill</p>
         </sp-use>
       </div>
+      <sp-use component="SettingRow" data-name="Project" props="Control: Select" class="w-full h-fit">
+        <div data-name="Copy">
+          <p data-name="Title">项目</p>
+          <p data-name="Description" class="shown">管理的目录：alva-agent/.alva/skills</p>
+        </div>
+        <sp-use data-name="Select">
+          <p data-name="Label">alva-agent</p>
+        </sp-use>
+      </sp-use>
       <div data-name="RuleToolbar" class="flex flex-row w-full h-fit items-center justify-start gap-2">
         <sp-use component="Input" data-name="RuleSearch" props="Kind: Search; State: Default" class="w-full h-control-height">
-          <p data-name="Value">搜索规则或 Skill…</p>
+          <p data-name="Value">按名称搜索 Skill…</p>
         </sp-use>
-        <div data-name="RuleFilter" class="flex flex-row w-fit h-fit items-center justify-start gap-1 p-1 rounded-ctrl bg-subtle">
-          <sp-use component="Segment" data-name="RuleFilter0" props="State: Selected" class="w-fit h-[32px]">
-            <p data-name="Label" class="w-[36px]">Skills</p>
-          </sp-use>
-          <sp-use component="Segment" data-name="RuleFilter1" props="State: Default" class="w-fit h-[32px]">
-            <p data-name="Label" class="w-[57px]">项目规则</p>
-          </sp-use>
-          <sp-use component="Segment" data-name="RuleFilter2" props="State: Default" class="w-fit h-[32px]">
-            <p data-name="Label" class="w-[57px]">兼容来源</p>
-          </sp-use>
-        </div>
       </div>
       <div data-name="SkillList" class="flex flex-col w-full h-fit items-start justify-start gap-3 bg-transparent">
-        <sp-use component="SkillRow" data-name="Research" props="State: Shared" class="w-full h-fit">
+        <sp-use component="SkillRow" data-name="Review" props="State: Owned" class="w-full h-fit">
+          <sp-use data-name="Icon" props="Name: Sparkles"></sp-use>
           <div data-name="Copy">
-            <p data-name="Description">共享库 · 固定 v1</p>
-            <p data-name="Title">资料研究</p>
+            <p data-name="Description">项目 · 只在明确提到时使用 · 审查代码变更</p>
+            <p data-name="Title">code-review</p>
           </div>
           <sp-use data-name="Enabled" props="State: On"></sp-use>
-        </sp-use>
-        <sp-use component="SkillRow" data-name="Review" props="State: Shared" class="w-full h-fit">
-          <div data-name="Copy">
-            <p data-name="Description">共享库 · 固定 v1</p>
-            <p data-name="Title">代码审查</p>
-          </div>
-          <sp-use data-name="Enabled" props="State: On"></sp-use>
+          <sp-use data-name="More" data-click="overlay:设置/33b 项目 Skill 菜单; position: bottom-right; relative-to: self; close-outside"></sp-use>
         </sp-use>
         <sp-use component="SkillRow" data-name="Docs" props="State: Owned" class="w-full h-fit">
+          <sp-use data-name="Icon" props="Name: Sparkles"></sp-use>
           <div data-name="Copy">
-            <p data-name="Description">研究伙伴自有 · v2</p>
-            <p data-name="Title">文档整理</p>
+            <p data-name="Description">项目 · 按说明自动选用 · 整理项目文档</p>
+            <p data-name="Title">organize-docs</p>
           </div>
           <sp-use data-name="Enabled" props="State: On"></sp-use>
+          <sp-use data-name="More" data-click="overlay:设置/33b 项目 Skill 菜单; position: bottom-right; relative-to: self; close-outside"></sp-use>
         </sp-use>
-        <sp-use component="SkillRow" data-name="Unavailable" props="State: Unavailable" class="w-full h-fit">
+        <sp-use component="SkillRow" data-name="Archived" props="State: Owned" class="w-full h-fit">
+          <sp-use data-name="Icon" props="Name: Sparkles"></sp-use>
           <div data-name="Copy">
-            <p data-name="Description">来源缺失 · 当前不会挂载</p>
-            <p data-name="Title">自定义工作流</p>
+            <p data-name="Description">已停用 · 归档 a13f42</p>
+            <p data-name="Title">release-notes</p>
           </div>
           <sp-use data-name="Enabled" props="State: Off"></sp-use>
+          <sp-use data-name="More" data-click="overlay:设置/33c 已停用 Skill 菜单; position: bottom-right; relative-to: self; close-outside"></sp-use>
         </sp-use>
       </div>
       <div data-name="RuleSources" class="flex flex-col w-full h-fit items-start justify-start gap-3 bg-transparent">
@@ -96,17 +93,11 @@
         <sp-use component="SettingRow" data-name="Compatibility" props="Control: Switch" class="w-full h-fit">
           <sp-use data-name="Control" props="State: Off"></sp-use>
           <div data-name="Copy">
-            <p data-name="Description">按需开启；相同来源与身份去重，不按名称合并。</p>
+            <p data-name="Description" class="hidden">按需开启；相同来源与身份去重，不按名称合并。</p>
             <p data-name="Title">标准格式兼容</p>
           </div>
-        </sp-use>
+        <sp-use data-name="Help" class="shown"></sp-use></sp-use>
       </div>
-      <sp-use component="Notice" data-name="SkillGrant" props="Tone: Info" class="w-full h-fit hidden">
-        <div data-name="Copy">
-          <p data-name="Description">新增或改写共享 Skill 时，明确保存位置与影响范围。</p>
-          <p data-name="Title">Skill 说明不授予权限</p>
-        </div>
-      </sp-use>
     </div>
   </div>
 </body>

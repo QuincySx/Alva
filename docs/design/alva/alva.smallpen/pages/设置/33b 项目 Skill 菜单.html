@@ -1,0 +1,29 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>设置 / 33b 项目 Skill 菜单</title>
+  <link rel="stylesheet" href="../../tokens.css">
+</head>
+<body data-canvas="01 产品界面" class="w-[160px] h-fit flex flex-col items-start justify-start bg-transparent">
+  <!-- 需求与标注见 docs/design/alva/requirements/navigation.md：更多菜单的作用范围。 -->
+  <div data-name="ActiveSkillMenu" class="flex flex-col w-full h-fit items-start justify-start gap-1 p-2 bg-surface border border-border border-inside rounded-card shadow-popup">
+    <sp-use component="MenuItem" data-name="Edit" props="State: Default" data-click="close-overlay" class="w-full h-fit">
+      <sp-use data-name="Icon" class="hidden"></sp-use>
+      <div data-name="Copy">
+        <p data-name="Label">编辑</p>
+        <p data-name="Description" class="hidden"></p>
+      </div>
+      <p data-name="Shortcut" class="hidden"></p>
+    </sp-use>
+    <sp-use component="MenuItem" data-name="Archive" props="State: Default" data-click="close-overlay" class="w-full h-fit">
+      <sp-use data-name="Icon" class="hidden"></sp-use>
+      <div data-name="Copy">
+        <p data-name="Label">停用并归档</p>
+        <p data-name="Description" class="hidden"></p>
+      </div>
+      <p data-name="Shortcut" class="hidden"></p>
+    </sp-use>
+  </div>
+</body>
+</html>

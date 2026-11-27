@@ -1,10 +1,12 @@
 // INPUT: Explicit connection storage, shared connection policy and native provider constructors.
-// OUTPUT: Shared committed snapshots, request-bound create/recovery, CRUD, exact route resolution (with remaining keys and declared context window), last-test cache, AvailableTargets (with live local-engine routes) and joined shutdown.
+// OUTPUT: Committed snapshots with publication generations, request-bound create/recovery, exact route resolution, developer targets, last-test cache, and joined shutdown.
 // POS: [L7 product service] Owns connection configuration, explicit catalog probes and joined lifecycle without account discovery.
 package product
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"strings"
 	"sync"
@@ -14,11 +16,19 @@ import (
 	"github.com/QuincySx/Alva/platform/storage"
 )
 
+// DeveloperConnectionTargetID identifies the same saved model in Connections
+// and in the developer target list without exposing the endpoint or credentials.
+func DeveloperConnectionTargetID(target hub.Target) string {
+	sum := sha256.Sum256([]byte(hub.RouteKey(target)))
+	return "connection-" + hex.EncodeToString(sum[:26])
+}
+
 type ConnectionsService struct {
 	store      hub.ConnectionsStore
 	access     chan struct{}
 	mu         sync.RWMutex
 	current    []hub.ModelConnection
+	generation uint64
 	modelPrefs hub.ModelPreferencesSnapshot
 	tests      map[string]connectionTestRecord
 	closed     bool
@@ -105,6 +115,19 @@ func (s *ConnectionsService) Snapshot() []hub.ModelConnection {
 	defer s.mu.RUnlock()
 	return cloneConnections(s.current)
 }
+
+// SnapshotAfter returns the current redacted snapshot and its publication
+// generation. If generation is current, no copy is made and the snapshot is
+// nil. Pass zero for the initial snapshot, including an empty catalog.
+func (s *ConnectionsService) SnapshotAfter(generation uint64) ([]hub.ModelConnection, uint64) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if generation == s.generation {
+		return nil, s.generation
+	}
+	return cloneConnections(s.current), s.generation
+}
+
 func cloneConnections(value []hub.ModelConnection) []hub.ModelConnection {
 	out := make([]hub.ModelConnection, len(value))
 	for i, c := range value {
@@ -141,6 +164,7 @@ func (s *ConnectionsService) publish(value []hub.ModelConnection) error {
 		}
 	}
 	s.current = cloneConnections(value)
+	s.generation++
 	return nil
 }
 func (s *ConnectionsService) Read(ctx context.Context) ([]hub.ModelConnection, error) {

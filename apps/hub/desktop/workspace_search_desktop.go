@@ -11,6 +11,9 @@ import (
 	"time"
 
 	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/apps/ui/kit"
+	"github.com/QuincySx/Alva/apps/ui/kit/icon"
+	"github.com/QuincySx/Alva/apps/ui/kit/theme"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -298,35 +301,32 @@ func (p *NativePage) buildWorkspaceSearch(c *ui.Context) {
 		}
 		return
 	}
-	modal := ui.DialogBase(c.Key("workspace-search-dialog"), &v.open, func(backdrop, panel ui.Element) {
+	props := kit.DialogProps{
+		Label: "Saved session search dialog", BodyLabel: "Saved session search results",
+		Width: 560, MaxHeight: 600, OnDismiss: p.closeWorkspaceSearch,
+	}
+	props.Header = func() {
 		t := c.Theme()
-		p.traceWorkspaceSearchRender()
-		backdrop.Background(ui.RGBA(0, 0, 0, .35))
-		width, height := c.Size()
-		panel.Label("Saved session search dialog").
-			Width(min(float32(560), width-2*workspaceWindowInset)).
-			MaxWidth(min(float32(560), width-2*workspaceWindowInset)).
-			MaxHeight(min(float32(600), height-2*workspaceWindowInset)).
-			Padding(16).Gap(12).Radius(workspacePaneRadius).Background(t.Surface)
 		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
 			ui.Icon(c, workspaceIcon("search")).Size(workspaceIconSize, workspaceIconSize).TextColor(t.TextMuted).Shrink(0)
 			search := workspaceControlInput(c, "session-search", &v.query).Label("Find saved session or message").
 				Placeholder("搜索任务标题、目录或消息").Grow(1).MinWidth(0).Bind(&v.input)
 			search.OnChange(p.scheduleWorkspaceSearch)
 			search.OnSubmit(p.submitWorkspaceSearch)
-			search.OnShortcut(0, ui.KeyEscape, p.closeWorkspaceSearch)
 			if v.wantFocus {
 				v.input.Focus(c)
 				v.wantFocus = false
 			}
 			workspaceControlIconButton(c, "session-search-submit", "搜索", "search", "secondary").
 				Label("Submit saved session search").OnClick(p.submitWorkspaceSearch)
-			workspaceIconAction(c, "workspace-search-close", "Close session search", "x").
-				Tooltip("关闭搜索").OnClick(p.closeWorkspaceSearch)
+			kit.IconButton(c, icon.Close, "Close session search", kit.IconButtonProps{Key: "workspace-search-close", Tooltip: "关闭搜索", OnClick: p.closeWorkspaceSearch})
 		})
+	}
+	kit.Dialog(c.Key("workspace-search-dialog"), &v.open, props, func() {
+		p.traceWorkspaceSearchRender()
+		t := c.Theme()
 		valid := p.workspaceSearchValid()
-		ui.Scroll(c.Key("session-search-results")).Label("Saved session search results").
-			Grow(1).MinHeight(0).Gap(4).Children(func() {
+		ui.Column(c.Key("session-search-rows")).FillWidth().Shrink(0).Gap(theme.Space1).Children(func() {
 			switch {
 			case v.loading:
 				workspaceSearchStatus(c, "正在搜索已存任务…", "Saved session search loading")
@@ -366,9 +366,6 @@ func (p *NativePage) buildWorkspaceSearch(c *ui.Context) {
 			}
 		})
 	})
-	if modal.Dismissed() {
-		p.closeWorkspaceSearch() // Escape and backdrop cancel the read too
-	}
 }
 
 func workspaceSearchStatus(c *ui.Context, label, accessible string) {

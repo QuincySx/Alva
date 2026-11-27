@@ -1,0 +1,27 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>工作台 / 重命名任务</title>
+  <link rel="stylesheet" href="../../tokens.css">
+</head>
+<body data-canvas="01 产品界面" class="w-[480px] h-fit flex flex-col items-start justify-start bg-transparent">
+  <div data-name="RenameSessionDialog" class="flex flex-col w-full h-fit items-start justify-start gap-3 p-6 rounded-card bg-surface shadow-popup">
+    <sp-use component="DialogHeader" data-name="Header" class="w-full h-fit">
+      <div data-name="Copy">
+        <p data-name="Title">重命名任务</p>
+        <p data-name="Description" class="hidden"></p>
+      </div>
+      <sp-use data-name="Close" data-click="close-overlay"></sp-use>
+    </sp-use>
+    <sp-use component="Input" data-name="SessionTitle" props="Kind: Text; State: Focus" class="w-full h-control-height">
+      <p data-name="Value" class="text-text">整理需求文档</p>
+    </sp-use>
+    <sp-use component="DialogFooter" data-name="Actions" class="w-full h-fit">
+      <p data-name="Scope" class="hidden"></p>
+      <sp-use data-name="Cancel" props="Kind: Secondary; State: Default; Content: Text" data-click="close-overlay"><p data-name="Label">取消</p></sp-use>
+      <sp-use data-name="Save" props="Kind: Primary; State: Default; Content: Text" data-click="close-overlay"><p data-name="Label">保存</p></sp-use>
+    </sp-use>
+  </div>
+</body>
+</html>

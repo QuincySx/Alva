@@ -65,6 +65,9 @@ func (p *NativePage) openSessionRename(session hub.Session) {
 
 func (p *NativePage) closeSessionRename() {
 	o := &p.sessionOps
+	if o.working {
+		return
+	}
 	o.renameOpen, o.renameFocus, o.renameProblem = false, false, ""
 }
 
@@ -131,6 +134,9 @@ func (p *NativePage) openSessionDelete(session hub.Session) {
 
 func (p *NativePage) closeSessionDelete() {
 	o := &p.sessionOps
+	if o.working {
+		return
+	}
 	o.deleteOpen, o.deleteProblem = false, ""
 }
 
@@ -189,10 +195,23 @@ func (p *NativePage) buildSessionRenameDialog(c *ui.Context) {
 	if !o.renameOpen {
 		return
 	}
-	kit.Dialog(c, &o.renameOpen, kit.DialogProps{Label: "Rename session dialog"}, func() {
-		kit.DialogHeader(c, "重命名任务", "", func() { p.closeSessionRename() })
+	props := kit.DialogProps{Label: "Rename session dialog", DismissLocked: o.working, OnDismiss: p.closeSessionRename}
+	props.Header = func() {
+		closeDialog := p.closeSessionRename
+		if o.working {
+			closeDialog = nil
+		}
+		kit.DialogHeader(c, "重命名任务", "", closeDialog)
+	}
+	props.Footer = func() {
+		kit.DialogFooter(c, func() {
+			kit.Button(c, "取消", kit.ButtonProps{Key: "session-rename-cancel", Disabled: o.working, OnClick: p.closeSessionRename})
+			kit.Button(c, "保存", kit.ButtonProps{Key: "session-rename-save", Kind: kit.Primary, Busy: o.working, OnClick: p.submitSessionRename})
+		})
+	}
+	kit.Dialog(c.Key("session-rename"), &o.renameOpen, props, func() {
 		input := workspaceControlInput(c, "session-rename-input", &o.renameText).Label("Session title").
-			Placeholder("任务名称").FillWidth().Bind(&o.renameInput)
+			Placeholder("任务名称").FillWidth().Disabled(o.working).Bind(&o.renameInput)
 		input.OnSubmit(p.submitSessionRename)
 		if o.renameFocus {
 			o.renameInput.Focus(c)
@@ -201,10 +220,6 @@ func (p *NativePage) buildSessionRenameDialog(c *ui.Context) {
 		if o.renameProblem != "" {
 			ui.Text(c, o.renameProblem).Label("Rename problem").Role(ui.RoleStatus).FontSize(workspaceFontCaption).TextColor(c.Theme().Danger)
 		}
-		kit.DialogFooter(c, func() {
-			kit.Button(c, "取消", kit.ButtonProps{Key: "session-rename-cancel", OnClick: p.closeSessionRename})
-			kit.Button(c, "保存", kit.ButtonProps{Key: "session-rename-save", Kind: kit.Primary, Disabled: o.working, OnClick: p.submitSessionRename})
-		})
 	})
 }
 
@@ -213,15 +228,25 @@ func (p *NativePage) buildSessionDeleteDialog(c *ui.Context) {
 	if !o.deleteOpen {
 		return
 	}
-	kit.Dialog(c, &o.deleteOpen, kit.DialogProps{Label: "Delete session dialog"}, func() {
-		kit.DialogHeader(c, "删除任务？", "「"+o.deleteTitle+"」会从列表、搜索和通知中消失，数据仍保留在本机。", func() { p.closeSessionDelete() })
+	props := kit.DialogProps{Label: "Delete session dialog", DismissLocked: o.working, OnDismiss: p.closeSessionDelete}
+	props.Header = func() {
+		closeDialog := p.closeSessionDelete
+		if o.working {
+			closeDialog = nil
+		}
+		kit.DialogHeader(c, "删除任务？", "", closeDialog)
+	}
+	props.Footer = func() {
+		kit.DialogFooter(c, func() {
+			kit.Button(c, "取消", kit.ButtonProps{Key: "session-delete-cancel", Disabled: o.working, OnClick: p.closeSessionDelete}).AutoFocus()
+			kit.Button(c, "删除", kit.ButtonProps{Key: "session-delete-confirm", Kind: kit.Danger, Busy: o.working, OnClick: p.confirmSessionDelete})
+		})
+	}
+	kit.Dialog(c.Key("session-delete"), &o.deleteOpen, props, func() {
+		kit.Text(c, "「"+o.deleteTitle+"」会从列表、搜索和通知中消失，数据仍保留在本机。", kit.TextProps{Tone: kit.ToneSecondary})
 		if o.deleteProblem != "" {
 			ui.Text(c, o.deleteProblem).Label("Delete problem").Role(ui.RoleStatus).FontSize(workspaceFontCaption).TextColor(c.Theme().Danger)
 		}
-		kit.DialogFooter(c, func() {
-			kit.Button(c, "取消", kit.ButtonProps{Key: "session-delete-cancel", OnClick: p.closeSessionDelete})
-			kit.Button(c, "删除", kit.ButtonProps{Key: "session-delete-confirm", Kind: kit.Danger, Disabled: o.working, OnClick: p.confirmSessionDelete})
-		})
 	})
 }
 

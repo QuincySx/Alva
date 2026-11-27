@@ -1,10 +1,9 @@
-// INPUT: encoding/json tokens, math, strconv, unicode/utf8 and the SDK Plugin registrar
-// OUTPUT: Chart/ChartSeries/ChartPoint/ChartType, ParseChart, ChartInstructions and ChartBlocksPlugin
+// INPUT: encoding/json tokens, math, strconv and unicode/utf8
+// OUTPUT: Chart/ChartSeries/ChartPoint/ChartType, ParseChart and ChartInstructions (DataBlocksPlugin delivers it)
 // POS: [L7 Hub product] The one chart data-block format: strict pure parser, its limits and the only model-facing description kept together
 package product
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,8 +12,6 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf8"
-
-	"github.com/QuincySx/Alva/sdk/agent/core"
 )
 
 // ChartInstructions is the only description of the chart data block given to
@@ -76,15 +73,6 @@ type ChartSeries struct {
 }
 
 type ChartPoint struct{ X, Y float64 }
-
-// ChartBlocksPlugin contributes ChartInstructions as a separate system prompt
-// part. It never touches the session's own SystemPrompt or its budget.
-type ChartBlocksPlugin struct{}
-
-func (ChartBlocksPlugin) Name() string { return "hub-chart-blocks" }
-func (ChartBlocksPlugin) Register(_ context.Context, r *core.Registrar) error {
-	return r.SystemPrompt(ChartInstructions)
-}
 
 // ParseChart is pure: it reads the text of one chart code block and returns the
 // chart or a short, user-readable reason. Unknown and duplicate fields are

@@ -1,5 +1,5 @@
-// INPUT:  MyGo ui/markdown and the UI-thread-confined presentation model
-// OUTPUT: NativeView, NewNativeView, Build and independently composed BuildMessages with optional row rendering/spacing/reading-column alignment, visible-row observation and a jump to one row
+// INPUT: MyGo ui/markdown, the Alva Kit floating action and the UI-thread-confined presentation model
+// OUTPUT: NativeView, Build and independently composed BuildMessages with optional row rendering/spacing/alignment, visible-row observation and a shared jump to latest
 // POS: [L6 shared UI] Native self-drawn chat surface with virtualized keyed rows and explicit actions
 //go:build desktop
 
@@ -8,6 +8,9 @@ package chat
 import (
 	"fmt"
 
+	"github.com/QuincySx/Alva/apps/ui/kit"
+	"github.com/QuincySx/Alva/apps/ui/kit/icon"
+	"github.com/QuincySx/Alva/apps/ui/kit/theme"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
 )
@@ -42,12 +45,9 @@ func NewNativeView(model *Model) *NativeView {
 func (v *NativeView) Build(c *ui.Context) {
 	m := v.Model
 	ui.Column(c).Fill().Gap(10).Children(func() {
-		ui.Row(c).Gap(8).Children(func() {
-			ui.Text(c, m.StatusText()).Role(ui.RoleStatus).FontSize(13).Grow(1)
-			if len(m.Messages) > 0 && !v.AtEnd() {
-				ui.Button(c, "Jump to latest").OnClick(v.ScrollToEnd)
-			}
-		})
+		if m.Status != Idle {
+			ui.Text(c, m.StatusText()).Role(ui.RoleStatus).FontSize(13)
+		}
 		if m.Error != "" {
 			ui.Text(c, "Error: "+m.Error).FontSize(13)
 		}
@@ -61,15 +61,13 @@ func (v *NativeView) Build(c *ui.Context) {
 // BuildChat shares native chat controls without importing any Hub domain.
 func (v *NativeView) BuildChat(c *ui.Context) {
 	m := v.Model
-	v.list.Key = func(i int) any { return m.Messages[i].ID }
-	v.list.Label = func(i int) string { return m.Messages[i].Role }
 	ui.Column(c).Grow(1).MinHeight(0).FillWidth().Gap(10).Children(func() {
 		v.buildMessages(c, false)
 		ui.TextArea(c.Key("composer"), &m.Draft).
-			Label("Message").Placeholder("Message — Enter adds a line; use Send to run").
+			Label("Message").Placeholder("Message").Tooltip("Enter adds a line. Choose Send to submit.").
 			Height(88).Disabled(m.ActiveRunID != "" || v.Busy).OnPaste(func(text string) bool {
 			if len(text) > MaxDraftBytes {
-				m.Error = "Pasted text exceeds 32 KiB. Use a durable session to attach a selected file as a reference; nothing was uploaded or sent."
+				m.Error = "Pasted text exceeds 32 KiB. Shorten the message or send it in parts."
 				if v.LargePasteHint != "" {
 					m.Error = v.LargePasteHint
 				}
@@ -78,13 +76,13 @@ func (v *NativeView) BuildChat(c *ui.Context) {
 			return false
 		})
 		ui.Row(c).Gap(8).Children(func() {
-			ui.Text(c, fmt.Sprintf("%d / %d KiB · explicit Send only", len(m.Draft)/1024, MaxDraftBytes/1024)).FontSize(12).TextColor(c.Theme().TextMuted).Grow(1)
-			ui.Button(c, "Stop").Disabled(m.ActiveRunID == "" || m.Status == Stopping || v.Busy).OnClick(func() {
+			ui.Text(c, fmt.Sprintf("%d / %d KiB", len(m.Draft)/1024, MaxDraftBytes/1024)).FontSize(12).TextColor(c.Theme().TextMuted).Grow(1)
+			kit.IconButton(c, icon.Stop, "Stop", kit.IconButtonProps{Key: "stop", Disabled: m.ActiveRunID == "" || m.Status == Stopping || v.Busy}).OnClick(func() {
 				if v.Stop != nil {
 					v.Stop()
 				}
 			})
-			ui.PrimaryButton(c, "Send").Disabled(!m.CanSend() || v.Busy).OnClick(func() {
+			kit.IconButton(c, icon.ArrowUp, "Send", kit.IconButtonProps{Key: "send", Disabled: !m.CanSend() || v.Busy}).OnClick(func() {
 				if v.Send != nil {
 					v.Send()
 				}
@@ -98,6 +96,21 @@ func (v *NativeView) BuildChat(c *ui.Context) {
 func (v *NativeView) BuildMessages(c *ui.Context) { v.buildMessages(c, true) }
 
 func (v *NativeView) buildMessages(c *ui.Context, conversation bool) {
+	ui.Column(c.Key("message-viewport")).Grow(1).FillWidth().MinWidth(0).MinHeight(0).Clip().Children(func() {
+		v.buildMessageList(c, conversation)
+		first, last := v.VisibleRows()
+		if len(v.Model.Messages) == 0 || last < first || v.AtEnd() {
+			return
+		}
+		// Only the action takes pointer input. The list remains interactive on either side.
+		ui.Row(c.Key("jump-to-latest")).Absolute().Left(0).Right(0).Bottom(theme.Space2).
+			Justify(ui.Center).PassThrough().Children(func() {
+			kit.JumpToLatest(c, v.ScrollToEnd)
+		})
+	})
+}
+
+func (v *NativeView) buildMessageList(c *ui.Context, conversation bool) {
 	m := v.Model
 	justify, gap := ui.End, float32(8)
 	if conversation {

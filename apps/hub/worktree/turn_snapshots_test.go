@@ -251,7 +251,120 @@ func TestTurnSnapshotsPublishOnlyAfterDirectoryDurabilityAndReuseAtCap(t *testin
 		t.Fatal("unchanged existing evidence refused at exact cap", reused, err)
 	}
 	turnWrite(t, root, "new", []byte("new snapshot"), 0600)
-	if _, _, err = s.Capture(t.Context(), root, "s", "t", "after"); err == nil {
-		t.Fatal("new manifest admitted beyond cap")
+	var skip *hub.TurnChangesSkip
+	if _, _, err = s.Capture(t.Context(), root, "s", "t", "after"); !errors.As(err, &skip) {
+		t.Fatal("new manifest beyond cap was not a storage-full skip", err)
+	}
+}
+
+func sparseTurnFile(t *testing.T, path string, size int64) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = f.Truncate(size); err != nil {
+		t.Fatal(err)
+	}
+	_ = f.Close()
+}
+
+// G1-09: a workspace outside the savepoint bounds is a skip with a readable
+// reason, not a refusal; tampered evidence still refuses.
+func TestTurnSnapshotsReportSkipForOutOfBoundsWorkspaces(t *testing.T) {
+	for _, c := range []struct {
+		name, reason string
+		setup        func(t *testing.T, root, evidence string)
+	}{
+		{"symlink", "工作区包含符号链接：nested/link", func(t *testing.T, root, _ string) {
+			turnWrite(t, root, "nested/file", []byte("x"), 0600)
+			if err := os.Symlink("file", filepath.Join(root, "nested/link")); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"repository-without-access", "工作区是 Git 仓库，但未启用 Git 访问（设置 › 数据与存储）", func(t *testing.T, root, _ string) {
+			if err := os.Mkdir(filepath.Join(root, ".git"), 0700); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"nested-repository", "工作区包含嵌套的 Git 仓库：vendor/lib/.git", func(t *testing.T, root, _ string) {
+			if err := os.MkdirAll(filepath.Join(root, "vendor/lib/.git"), 0700); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"too-many-files", "工作区文件超过 4096 个", func(t *testing.T, root, _ string) {
+			for i := range 4097 {
+				turnWrite(t, root, fmt.Sprintf("d%02d/f%04d", i%40, i), nil, 0600)
+			}
+		}},
+		{"large-file", "文件超过 20 MiB：media/big.bin", func(t *testing.T, root, _ string) {
+			sparseTurnFile(t, filepath.Join(root, "media/big.bin"), 21<<20)
+		}},
+		{"total", "工作区文件合计超过 128 MiB", func(t *testing.T, root, _ string) {
+			for i := range 7 {
+				sparseTurnFile(t, filepath.Join(root, fmt.Sprintf("part-%d", i)), 19<<20)
+			}
+		}},
+		{"evidence-full", evidenceFull, func(t *testing.T, root, evidence string) {
+			turnWrite(t, root, "file", []byte("x"), 0600)
+			for i := range 1025 {
+				if err := os.WriteFile(filepath.Join(evidence, "snapshots", fmt.Sprintf("retained-%04d", i)), []byte("retained"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s, root := turnSnapshotFixture(t, nil)
+			c.setup(t, root, s.root)
+			id, _, err := s.Capture(t.Context(), root, "s", "t", "before")
+			var skip *hub.TurnChangesSkip
+			if !errors.As(err, &skip) || id != "" {
+				t.Fatalf("want a skip, got %q %v", id, err)
+			}
+			if skip.Reason != c.reason {
+				t.Fatalf("reason %q, want %q", skip.Reason, c.reason)
+			}
+		})
+	}
+	s, root := turnSnapshotFixture(t, nil)
+	turnWrite(t, root, "file", []byte("x"), 0600)
+	if err := os.RemoveAll(filepath.Join(s.root, "blobs")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(s.root, "blobs"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	var skip *hub.TurnChangesSkip
+	if _, _, err := s.Capture(t.Context(), root, "s", "t", "before"); err == nil || errors.As(err, &skip) {
+		t.Fatal("replaced evidence directory was not a refusal", err)
+	}
+	if got := shownPath(strings.Repeat("长", 100) + "/x\n"); len(got) > 170 || !strings.HasPrefix(got, "…") || strings.ContainsRune(got, '\n') {
+		t.Fatalf("shown path not bounded and printable: %q", got)
+	}
+}
+
+func TestTurnSnapshotsRepositorySkipsTooManyFilesAndKeepsOutputBudgetDistinct(t *testing.T) {
+	m, repo := managerFixture(t)
+	repo, err := filepath.EvalSymlinks(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = m.run(t.Context(), repo, []string{"ls-files"}, nil, nil, 4); !errors.Is(err, errOutputBudget) {
+		t.Fatal("stdout over budget is not distinguishable", err)
+	}
+	s, err := NewTurnSnapshots(filepath.Join(t.TempDir(), "evidence"), m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range 4097 {
+		turnWrite(t, repo, fmt.Sprintf("u%02d/f%04d", i%40, i), nil, 0600)
+	}
+	var skip *hub.TurnChangesSkip
+	if _, _, err = s.Capture(t.Context(), repo, "s", "t", "before"); !errors.As(err, &skip) || skip.Reason != "工作区文件超过 4096 个" {
+		t.Fatal("repository over the file bound was not a skip", err)
 	}
 }

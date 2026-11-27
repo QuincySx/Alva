@@ -6,14 +6,131 @@
 package hubdesktop
 
 import (
+	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/apps/hub/product"
+	memorysqlite "github.com/QuincySx/Alva/platform/storage/memory"
+	"github.com/QuincySx/Alva/sdk/agent/memory"
 	"github.com/egoist/mygo/ui"
 )
+
+func TestSettingsMCPManagementOpensEditorAndConfirmationAtCompactSize(t *testing.T) {
+	service, _ := fixture(t)
+	scope := product.SettingsScope{App: true}
+	view, err := service.Settings.Load(t.Context(), scope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	desired := view.Capabilities
+	for i := range 16 {
+		id := fmt.Sprintf("server-%02d", i)
+		desired.MCP = append(desired.MCP, hub.MCPServer{ID: id, Name: id, Command: "/bin/echo"})
+	}
+	if _, err = service.Settings.Save(t.Context(), scope, product.SectionMCP, view.Fingerprints[product.SectionMCP], desired); err != nil {
+		t.Fatal(err)
+	}
+	p := NewNativePage(service)
+	p.openWorkspaceSettingsCategory("plugins")
+	tester := ui.NewTester(workspaceStaticView(p), 960, 680)
+	awaitSettingsForm(t, tester, p)
+	saveMCPNoticeScreenshot(t, tester, "settings-plugins-compact.png")
+
+	row, found := tester.Find("Open MCP 服务器")
+	if !found {
+		t.Fatal("MCP management row is missing")
+	}
+	// Hit the label side of the row, away from the chevron.
+	tester.ClickAt(row.X+22, row.Y+row.H/2)
+	awaitSettingsForm(t, tester, p)
+	if p.pane != "settings" {
+		t.Fatalf("clicking the management row left pane at %s", p.pane)
+	}
+	settingsClick(t, tester, p, "Edit MCP server server-00")
+	editor, open := tester.Find("MCP server editor")
+	input, visible := tester.Find("命令输入")
+	if !open || !visible || input.Y < editor.Y || input.Y+input.H > editor.Y+editor.H {
+		t.Fatalf("editor did not open in view after editing the first server: editor=%+v input=%+v", editor, input)
+	}
+	if _, listed := tester.Find("MCP server server-00"); listed {
+		t.Fatal("server list competes with active editor")
+	}
+	saveMCPNoticeScreenshot(t, tester, "settings-mcp-editor-compact.png")
+	settingsClick(t, tester, p, "Cancel MCP edit")
+	settingsClick(t, tester, p, "Delete MCP server server-00")
+	if _, open = tester.Find("Settings confirmation"); !open || !tester.Focused("Cancel confirmation") {
+		t.Fatal("confirmation failed to open with keyboard focus on Cancel")
+	}
+	saveMCPNoticeScreenshot(t, tester, "settings-mcp-confirm-compact.png")
+	tester.Key(0, ui.KeyEscape)
+	tester.Frame()
+	if p.settingsForm.confirm != nil || len(p.settingsForm.view.Capabilities.MCP) != 16 {
+		t.Fatal("Escape did not close the confirmation without deleting")
+	}
+	list, ok := tester.Find("MCP server settings")
+	if !ok {
+		t.Fatal("MCP list is missing after cancel")
+	}
+	tester.Scroll(list.X+list.W/2, list.Y+20, 0, 5000)
+	settingsClick(t, tester, p, "Edit MCP server server-15")
+	settingsClick(t, tester, p, "Cancel MCP edit")
+	end, ok := tester.Find("Edit MCP server server-15")
+	if !ok || end.Y < list.Y || end.Y+end.H > list.Y+list.H {
+		t.Fatalf("cancel did not restore the last server to view: list=%+v edit=%+v", list, end)
+	}
+}
+
+func TestWorkspaceProjectMemoryControlsBrowseEditAndConfirmDeletion(t *testing.T) {
+	service, page, tester, _ := settingsPageFixture(t, "project memory")
+	store, err := memorysqlite.Open(t.Context(), filepath.Join(t.TempDir(), "memory"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	backend, err := store.Bind("visible-project")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = memory.NewService(backend, memory.NoopEmbeddingProvider{}).StoreEntry(t.Context(), "desktop-checks", "旧桌面端测试命令", "project"); err != nil {
+		t.Fatal(err)
+	}
+	workspace := page.detail.Session.Workspace
+	service.Memory = product.NewWorkspaceMemoryService(service.Conversations, func(_ context.Context, selectedWorkspace string) (memory.Backend, error) {
+		if selectedWorkspace != workspace {
+			t.Errorf("wrong workspace reached catalog: %s", selectedWorkspace)
+		}
+		return backend, nil
+	})
+	page.openSettings()
+	tester.Frame()
+	if err = tester.Click("管理项目记忆"); err != nil {
+		t.Fatal(err)
+	}
+	waitWorkspace(t, page, tester, func() bool { return page.projectMemory != nil && !page.projectMemory.loading })
+	if err = tester.Click("Open memory desktop-checks"); err != nil {
+		t.Fatal(err)
+	}
+	waitWorkspace(t, page, tester, func() bool { return page.projectMemory.savedText == "旧桌面端测试命令" })
+	settingsType(t, tester, "Memory text", "新桌面端测试命令")
+	if err = tester.Click("Save memory"); err != nil {
+		t.Fatal(err)
+	}
+	waitWorkspace(t, page, tester, func() bool { return page.projectMemory.savedText == "新桌面端测试命令" })
+	if err = tester.Click("Delete memory"); err != nil {
+		t.Fatal(err)
+	}
+	if entries, err := backend.FTSSearch(t.Context(), "测试", 2); err != nil || len(entries) != 1 {
+		t.Fatal("opening confirmation removed the entry", entries, err)
+	}
+	if err = tester.Click("Confirm memory deletion"); err != nil {
+		t.Fatal(err)
+	}
+	waitWorkspace(t, page, tester, func() bool { return !page.projectMemory.loading && len(page.projectMemory.files) == 0 })
+}
 
 func settingsPageFixture(t *testing.T, title string) (*product.HubService, *NativePage, *ui.Tester, chan struct{}) {
 	t.Helper()
@@ -30,7 +147,7 @@ func settingsPageFixture(t *testing.T, title string) (*product.HubService, *Nati
 	}
 	p.applyDetail()
 	tester := ui.NewTester(workspaceStaticView(p), 1500, 2200)
-	if err = workspaceTestMenu(tester, "会话设置"); err != nil {
+	if err = workspaceTestSettingsCategory(tester, "Plugins and tools"); err != nil {
 		t.Fatal(err)
 	}
 	awaitSettingsForm(t, tester, p)
@@ -91,6 +208,30 @@ func enableWithConfirmation(t *testing.T, tester *ui.Tester, p *NativePage, kind
 	}
 }
 
+func TestNativeShellSettingsShowWhereToSaveBeforeEnabling(t *testing.T) {
+	service, p, tester, _ := settingsPageFixture(t, "project tests")
+	settingsClick(t, tester, p, "Open 工具")
+	executable := filepath.Join(t.TempDir(), "not-started-shell")
+	settingsType(t, tester, "Shell 可执行文件输入", executable)
+	settingsClick(t, tester, p, "Toggle shell")
+	settingsClick(t, tester, p, "Confirm enable-shell-")
+	if !tester.HasText("请先填写并保存可执行文件的绝对路径。") {
+		t.Fatal("the Shell executable field did not show how to proceed", p.settingsForm.errors)
+	}
+	if shell := effective(t, service, p).Tools.Shell; shell.Executable != "" || shell.Enabled || shell.HostAccessApproved {
+		t.Fatal("unsaved executable was enabled or approved", shell)
+	}
+
+	settingsClick(t, tester, p, "Save tools")
+	if shell := effective(t, service, p).Tools.Shell; shell.Executable != executable || shell.Enabled || shell.HostAccessApproved {
+		t.Fatal("save did not preserve the draft separately from approval", shell)
+	}
+	enableWithConfirmation(t, tester, p, hub.CapabilityShell, "")
+	if shell := effective(t, service, p).Tools.Shell; !shell.Enabled || !shell.HostAccessApproved {
+		t.Fatal("confirmed executable was not approved for this workspace", shell)
+	}
+}
+
 func TestNativeBrowserSettingsNeverLaunchOnSaveOrApproval(t *testing.T) {
 	service, p, tester, _ := settingsPageFixture(t, "browser preferences")
 	settingsClick(t, tester, p, "Open 浏览器工具")
@@ -109,7 +250,7 @@ func TestNativeBrowserSettingsNeverLaunchOnSaveOrApproval(t *testing.T) {
 	if value := effective(t, service, p); value.Browser.Enabled || value.Browser.HostAccessApproved {
 		t.Fatal("browser edit retained its approval")
 	}
-	if state, _ := p.settingsForm.view.Item(hub.CapabilityBrowser, ""); !state.Enabled || !state.NeedsApproval || !tester.HasText("尚未批准") {
+	if state, _ := p.settingsForm.view.Item(hub.CapabilityBrowser, ""); !state.Enabled || !state.NeedsApproval || !tester.HasText("工作区待批准") {
 		t.Fatal("changed configuration does not ask for workspace approval", state)
 	}
 }

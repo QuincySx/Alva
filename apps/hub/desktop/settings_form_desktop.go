@@ -13,6 +13,8 @@ import (
 
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/apps/hub/product"
+	"github.com/QuincySx/Alva/apps/ui/kit"
+	"github.com/QuincySx/Alva/apps/ui/kit/theme"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -159,7 +161,7 @@ func sortedKeys(values map[string]string) []string {
 
 type settingsConfirm struct {
 	key, message, action string
-	danger               bool
+	open, danger         bool
 	run                  func()
 }
 
@@ -177,6 +179,7 @@ type settingsFormState struct {
 	notice         string
 	errors         product.FieldErrors
 	editor         *settingsEditor
+	listScroll     ui.ScrollState
 	confirm        *settingsConfirm
 	busyItem       string
 	mcp            settingsMCPState
@@ -242,9 +245,7 @@ func (p *NativePage) acceptSettingsView(view product.SettingsView) {
 	f.view, f.loaded = view, true
 	p.acceptPermissionDefault(view.DefaultPermission) // Every read carries the committed default.
 	f.scope = product.SettingsScope{App: view.App, SessionID: view.SessionID}
-	if view.SessionID != "" && !view.App {
-		f.sessionOnly = true
-	}
+	f.sessionOnly = view.SessionID != "" && !view.App
 	if f.resetEditorFor != nil {
 		f.resetEditorFor(p)
 	}
@@ -319,7 +320,7 @@ func (p *NativePage) toggleSettingsItem(kind, item, label string, enabled bool) 
 	default:
 		message += "现在没有选择任务，它会在每个工作区第一次使用前请求批准。"
 	}
-	f.confirm = &settingsConfirm{key: "enable-" + kind + "-" + item, message: message, action: "确认启用", run: run}
+	f.confirm = &settingsConfirm{open: true, key: "enable-" + kind + "-" + item, message: message, action: "确认启用", run: run}
 }
 
 func (p *NativePage) approveSettingsItem(kind, item, label string, approve bool) {
@@ -335,12 +336,12 @@ func (p *NativePage) approveSettingsItem(kind, item, label string, approve bool)
 		run()
 		return
 	}
-	f.confirm = &settingsConfirm{key: "approve-" + kind + "-" + item, message: "允许 " + label + " 在工作区 " + f.view.Workspace + " 中运行当前配置？配置改变后需要重新批准。", action: "批准", run: run}
+	f.confirm = &settingsConfirm{open: true, key: "approve-" + kind + "-" + item, message: "允许 " + label + " 在工作区 " + f.view.Workspace + " 中运行当前配置？配置改变后需要重新批准。", action: "批准", run: run}
 }
 
 func (p *NativePage) resetSettingsSection(section, description string) {
 	f := &p.settingsForm
-	f.confirm = &settingsConfirm{key: "reset-" + section, message: description, action: "恢复默认", danger: true, run: func() {
+	f.confirm = &settingsConfirm{open: true, key: "reset-" + section, message: description, action: "恢复默认", danger: true, run: func() {
 		p.runSettings("已恢复默认。", false, func(ctx context.Context, scope product.SettingsScope) (product.SettingsView, error) {
 			return p.Service.Settings.Reset(ctx, scope, section)
 		})
@@ -355,8 +356,7 @@ func (p *NativePage) setSettingsOverride(override bool) {
 	if !override {
 		message, action = "让这个任务改回使用应用设置？它自己的那份设置会被丢弃。", "改回应用设置"
 	}
-	f.confirm = &settingsConfirm{key: "override", message: message, action: action, danger: !override, run: func() {
-		f.sessionOnly = override
+	f.confirm = &settingsConfirm{open: true, key: "override", message: message, action: action, danger: !override, run: func() {
 		p.runSettings("", false, func(ctx context.Context, _ product.SettingsScope) (product.SettingsView, error) {
 			return p.Service.Settings.SetOverride(ctx, session, override)
 		})
@@ -367,44 +367,45 @@ func (p *NativePage) setSettingsOverride(override bool) {
 // whether it uses application settings or its own override.
 func (p *NativePage) buildSettingsScope(c *ui.Context) {
 	f := &p.settingsForm
-	t := c.Theme()
 	v := f.view
-	ui.Column(c.Key("settings-scope-bar")).Label("Settings scope").FillWidth().Gap(4).Padding(12).Radius(8).Background(workspacePalette(c).subtle).Children(func() {
-		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-			title := "正在编辑：应用设置（所有会话）"
-			if !v.App {
-				title = "正在编辑：仅本会话 · " + v.SessionTitle
-			}
-			ui.Text(c, title).FontSize(workspaceFontBody).FontWeight(600).LineHeight(1.5).Grow(1).MinWidth(0)
-			busy := f.saving || f.loading || !f.loaded
-			switch {
-			case v.SessionID == "":
-			case !v.App:
-				workspaceControlButton(c, "settings-scope-app", "编辑应用设置", "ghost", busy).Label("Edit application settings").OnClick(func() { f.sessionOnly = false })
-				workspaceControlButton(c, "settings-scope-revert", "改回应用设置", "secondary", busy || !v.Idle).Label("Return task to application settings").OnClick(func() { p.setSettingsOverride(false) })
-			case v.Override:
-				workspaceControlButton(c, "settings-scope-session", "编辑本会话设置", "secondary", busy).Label("Edit this task's own settings").OnClick(func() { f.sessionOnly = true })
-			default:
-				workspaceControlButton(c, "settings-scope-override", "仅本会话…", "ghost", busy || !v.Idle).Label("Use session-only settings for this task").OnClick(func() { p.setSettingsOverride(true) })
-			}
-		})
-		var line string
+	if !f.loaded {
+		return
+	}
+	ui.Row(c.Key("settings-scope-bar")).Label("Settings scope").FillWidth().Gap(theme.Space2).AlignItems(ui.Center).Wrap().Children(func() {
+		title := "应用设置"
+		help := "新任务和沿用应用设置的会话从下一轮开始使用此配置。访问本机或网络的能力需按工作区批准。"
+		if !v.App {
+			title = "仅本会话"
+			help = "「" + v.SessionTitle + "」从下一轮开始使用此配置。"
+		} else if v.Override {
+			help = "当前任务「" + v.SessionTitle + "」有单独的配置。"
+		}
+		running := v.SessionID != "" && !v.Idle
+		if running {
+			help += "本轮使用启动时的配置。"
+		}
+		kit.Text(c, title, kit.TextProps{Strong: true, Key: "scope-title"}).MinWidth(0)
+		kit.Help(c, title, help)
+		if v.SessionTitle != "" {
+			kit.Text(c, v.SessionTitle, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, SingleLine: true, Key: "scope-task"}).MinWidth(0)
+		}
+		if running {
+			kit.Text(c, "运行中", kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneWarning, Key: "scope-running"}).Role(ui.RoleStatus)
+		}
+		if n := v.PendingApprovals(); v.App && !v.Override && v.SessionID != "" && n > 0 {
+			kit.Text(c, strconv.Itoa(n)+" 项待批准", kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneWarning, Key: "scope-pending"}).Role(ui.RoleStatus)
+		}
+		ui.Spacer(c).Grow(1)
+		busy := f.saving || f.loading
 		switch {
 		case v.SessionID == "":
-			line = "下一轮对话开始时生效。启用会运行本机命令或访问网络的项目时，每个工作区第一次使用前都要批准。"
 		case !v.App:
-			line = "这个任务使用自己的设置，修改只影响它，下一轮生效。"
+			workspaceControlButton(c, "settings-scope-app", "编辑应用设置", "ghost", busy).Label("Edit application settings").OnClick(func() { f.sessionOnly = false })
+			workspaceControlButton(c, "settings-scope-revert", "改回应用设置", "secondary", busy || !v.Idle).Label("Return task to application settings").OnClick(func() { p.setSettingsOverride(false) })
 		case v.Override:
-			line = "当前任务“" + v.SessionTitle + "”使用自己的设置，这里的修改不会影响它。"
+			workspaceControlButton(c, "settings-scope-session", "编辑本会话设置", "secondary", busy).Label("Edit this task's own settings").OnClick(func() { f.sessionOnly = true })
 		default:
-			line = "当前任务“" + v.SessionTitle + "”使用应用设置。"
-			if n := v.PendingApprovals(); n > 0 {
-				line += "有 " + strconv.Itoa(n) + " 项需要在它的工作区批准后才会运行。"
-			}
-		}
-		ui.Text(c, line).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.TextMuted).Wrap()
-		if v.SessionID != "" && !v.Idle {
-			ui.Text(c, "任务正在运行；本轮已固定的设置不会改变。").FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.Warning).Wrap()
+			workspaceControlButton(c, "settings-scope-override", "仅本会话…", "ghost", busy || !v.Idle).Label("Use session-only settings for this task").OnClick(func() { p.setSettingsOverride(true) })
 		}
 	})
 }
@@ -418,20 +419,34 @@ func (p *NativePage) buildSettingsStatus(c *ui.Context) {
 	}
 	if f.confirm != nil {
 		confirm := f.confirm
-		ui.Column(c.Key("settings-confirm")).Label("Settings confirmation").FillWidth().Gap(8).Padding(12).Radius(8).Border(1, t.Border).Children(func() {
-			ui.Text(c, confirm.message).FontSize(workspaceFontBody).LineHeight(1.5).Wrap()
-			ui.Row(c).Gap(8).Children(func() {
-				kind := "primary"
+		if !confirm.open {
+			f.confirm = nil
+		} else {
+			props := kit.DialogProps{Label: "Settings confirmation"}
+			props.Header = func() { kit.DialogHeader(c, confirm.action, "", nil) }
+			props.Footer = func() {
+				kind := kit.Primary
 				if confirm.danger {
-					kind = "danger"
+					kind = kit.Danger
 				}
-				workspaceControlButton(c, "settings-confirm-run", confirm.action, kind, f.saving).Label("Confirm " + confirm.key).OnClick(confirm.run)
-				workspaceControlButton(c, "settings-confirm-cancel", "取消", "secondary").Label("Cancel confirmation").OnClick(func() { f.confirm = nil })
+				kit.DialogFooter(c, func() {
+					kit.Button(c, "取消", kit.ButtonProps{Key: "settings-confirm-cancel", OnClick: func() { confirm.open = false }}).Label("Cancel confirmation").AutoFocus()
+					kit.Button(c, confirm.action, kit.ButtonProps{Key: "settings-confirm-run", Kind: kind, Disabled: f.saving, OnClick: func() {
+						confirm.open = false
+						confirm.run()
+					}}).Label("Confirm " + confirm.key)
+				})
+			}
+			kit.Dialog(c.Key("settings-confirm"), &confirm.open, props, func() {
+				kit.Text(c, confirm.message, kit.TextProps{Tone: kit.ToneSecondary})
 			})
-		})
+		}
 	}
 	if f.problem != "" {
-		ui.Text(c, f.problem).Role(ui.RoleStatus).FontSize(workspaceFontBody).LineHeight(1.5).TextColor(t.Danger).Wrap()
+		kit.Text(c, f.problem, kit.TextProps{Tone: kit.ToneDanger, Key: "settings-problem"}).Role(ui.RoleStatus)
+		if !f.loaded && p.Service.Settings != nil && p.pane != "settings-security" {
+			workspaceControlButton(c, "settings-retry", "重试", "secondary", f.loading).Label("Retry reading settings").AlignSelf(ui.Start).OnClick(p.reloadSettingsForm)
+		}
 	}
 	if len(f.errors) > 0 {
 		ui.Text(c, "请先修正标红的字段。").Role(ui.RoleStatus).FontSize(workspaceFontBody).LineHeight(1.5).TextColor(t.Danger)
@@ -442,25 +457,38 @@ func (p *NativePage) buildSettingsStatus(c *ui.Context) {
 		}
 	}
 	if f.notice != "" {
-		ui.Text(c, f.notice).Role(ui.RoleStatus).FontSize(workspaceFontBody).LineHeight(1.5).TextColor(t.Success)
+		kit.Text(c, f.notice, kit.TextProps{Tone: kit.ToneSuccess, Key: "settings-receipt"}).Role(ui.RoleStatus)
 	}
 }
 
 func settingsPageTitle(c *ui.Context, title, description string) {
-	ui.Text(c, title).FontSize(workspaceFontHeading).FontWeight(600).LineHeight(1.5)
-	if description != "" {
-		ui.Text(c, description).FontSize(workspaceFontBody).LineHeight(1.5).TextColor(c.Theme().TextMuted).Wrap()
-	}
+	ui.Row(c.Key("settings-title")).MinWidth(0).AlignItems(ui.Center).Gap(theme.Space2).Children(func() {
+		kit.Text(c, title, kit.TextProps{Role: kit.RoleHeading, Strong: true, Key: "title"}).Role(ui.RoleHeading).Level(1).MinWidth(0)
+		kit.Help(c, title, description)
+	})
 }
 
 func settingsGroup(c *ui.Context, key, title, description string, children func()) {
-	ui.Column(c.Key(key)).Label(title).FillWidth().Gap(8).Children(func() {
-		ui.Text(c, title).FontSize(workspaceFontSubtitle).FontWeight(600).LineHeight(1.5)
-		if description != "" {
-			ui.Text(c, description).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(c.Theme().TextMuted).Wrap()
-		}
+	ui.Column(c.Key(key)).Label(title).FillWidth().MinWidth(0).Gap(theme.Space2).Children(func() {
+		ui.Row(c.Key("heading")).FillWidth().AlignItems(ui.Center).Gap(theme.Space2).Children(func() {
+			kit.Text(c, title, kit.TextProps{Role: kit.RoleSubtitle, Strong: true, Key: "title"}).Role(ui.RoleHeading).Level(2).MinWidth(0)
+			kit.Help(c, title, description)
+		})
 		children()
 	})
+}
+
+// settingsEditorLayout keeps the save and cancel actions reachable while
+// arguments and environment rows grow inside the editor.
+func settingsEditorLayout(c *ui.Context, key, label string, fields, actions func()) {
+	settingsScroll(c, key, label).Children(fields)
+	kit.Divider(c, false)
+	ui.Row(c.Key(key + "-actions")).FillWidth().Gap(theme.Space2).Justify(ui.End).Wrap().Children(actions)
+}
+
+func settingsScroll(c *ui.Context, key, label string) ui.Element {
+	// MyGo draws an overlay scrollbar inside the scroll bounds.
+	return ui.Scroll(c.Key(key)).Label(label).Grow(1).FillWidth().MinHeight(0).PaddingEnd(theme.Space3)
 }
 
 // settingsSwitchRow is a SettingRow with a switch bound to one capability item.
@@ -468,27 +496,21 @@ func (p *NativePage) settingsSwitchRow(c *ui.Context, kind, item, title, descrip
 	f := &p.settingsForm
 	state, ok := f.view.Item(kind, item)
 	enabled := state.Enabled
-	ui.Row(c.Key("switch-"+kind+"-"+item)).FillWidth().AlignItems(ui.Center).Padding(8, 0).Gap(12).Children(func() {
-		ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-			ui.Text(c, title).FontSize(workspaceFontBody).LineHeight(1.5)
-			if description != "" {
-				ui.Text(c, description).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(c.Theme().TextMuted).Wrap()
+	kit.SettingRow(c, kit.SettingRowProps{Title: title, Description: description, Key: "switch-" + kind + "-" + item}, func() {
+		ui.Row(c.Key("switch-control")).Gap(theme.Space2).AlignItems(ui.Center).Shrink(0).Children(func() {
+			value := enabled
+			label := "Toggle " + kind
+			if item != "" {
+				label += " " + item
 			}
-			p.settingsApprovalLine(c, state, title)
+			if f.saving && f.busyItem == kind+"\x00"+item {
+				p.workspaceLoadingIcon(c, workspaceIconSmall, c.Theme().TextMuted)
+			}
+			workspaceControlSwitch(c, "toggle-"+kind+"-"+item, &value, !ok || f.saving || f.loading || !f.view.Idle && !f.view.App).
+				Label(label).Description(title).Tooltip(title).OnChange(func() { p.toggleSettingsItem(kind, item, title, value) })
 		})
-		value := enabled
-		busy := f.saving && f.busyItem == kind+"\x00"+item
-		label := "Toggle " + kind
-		if item != "" {
-			label += " " + item
-		}
-		workspaceControlSwitch(c, "toggle-"+kind+"-"+item, &value, !ok || f.saving || f.loading || !f.view.Idle && !f.view.App).Label(label).Tooltip(title).OnChange(func() {
-			p.toggleSettingsItem(kind, item, title, value)
-		})
-		if busy {
-			p.workspaceLoadingIcon(c, workspaceIconSmall, c.Theme().TextMuted)
-		}
 	})
+	p.settingsApprovalLine(c, state, title)
 }
 
 // settingsApprovalLine explains whether an enabled host item runs for the
@@ -496,21 +518,17 @@ func (p *NativePage) settingsSwitchRow(c *ui.Context, kind, item, title, descrip
 func (p *NativePage) settingsApprovalLine(c *ui.Context, state product.SettingsItem, label string) {
 	f := &p.settingsForm
 	t := c.Theme()
-	if !state.Host || !state.Enabled || !f.view.App || f.view.SessionID == "" {
+	if !state.Host || !state.Enabled || !f.view.App || f.view.SessionID == "" || f.view.Override {
 		return
 	}
-	if f.view.Override {
-		ui.Text(c, "当前任务使用自己的设置，不受这里影响。").FontSize(workspaceFontCaption).TextColor(t.TextMuted)
-		return
-	}
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+	ui.Row(c.Key("workspace-approval-" + state.Kind + "-" + state.Item)).FillWidth().Gap(theme.Space2).AlignItems(ui.Center).Wrap().Children(func() {
 		if state.Approved {
-			ui.Text(c, "已在当前任务的工作区批准").FontSize(workspaceFontCaption).TextColor(t.Success)
+			ui.Text(c, "工作区已批准").Role(ui.RoleStatus).FontSize(workspaceFontCaption).TextColor(t.Success)
 			workspaceControlButton(c, "unapprove-"+state.Kind+"-"+state.Item, "撤销批准", "ghost", f.saving).Label("Withdraw workspace approval " + state.Kind + " " + state.Item).
 				OnClick(func() { p.approveSettingsItem(state.Kind, state.Item, label, false) })
 			return
 		}
-		ui.Text(c, "当前任务的工作区尚未批准，下一轮不会运行").FontSize(workspaceFontCaption).TextColor(t.Warning)
+		ui.Text(c, "工作区待批准").Role(ui.RoleStatus).FontSize(workspaceFontCaption).TextColor(t.Warning)
 		workspaceControlButton(c, "approve-"+state.Kind+"-"+state.Item, "在此工作区批准", "secondary", f.saving).Label("Approve in workspace " + state.Kind + " " + state.Item).
 			OnClick(func() { p.approveSettingsItem(state.Kind, state.Item, label, true) })
 	})
@@ -522,6 +540,13 @@ func (p *NativePage) settingsFieldError(c *ui.Context, field string) {
 	}
 }
 
+func (p *NativePage) markSettingsField(c *ui.Context, input ui.Element, field string) {
+	if message := p.settingsForm.errors.For(field); message != "" {
+		input.Invalid(true).Description(message)
+		workspaceControlInputBorder(input, c.Theme(), c.Theme().Danger)
+	}
+}
+
 // settingsTextField is a labelled input with its field error underneath.
 func (p *NativePage) settingsTextField(c *ui.Context, key, label, field, placeholder string, value *string) {
 	ui.Column(c.Key("field-" + key)).FillWidth().Gap(4).Children(func() {
@@ -530,6 +555,7 @@ func (p *NativePage) settingsTextField(c *ui.Context, key, label, field, placeho
 		if placeholder != "" {
 			input.Placeholder(placeholder)
 		}
+		p.markSettingsField(c, input, field)
 		p.settingsFieldError(c, field)
 	})
 }
@@ -543,6 +569,7 @@ func (p *NativePage) settingsPathField(c *ui.Context, key, label, field, placeho
 			if placeholder != "" {
 				input.Placeholder(placeholder)
 			}
+			p.markSettingsField(c, input, field)
 			workspaceControlButton(c, key+"-choose", "选择…", "secondary", p.window == nil || p.settingsForm.saving).Label("Choose " + label).
 				OnClick(func() { p.chooseSettingsPath(value, label, directory) })
 		})
@@ -568,6 +595,7 @@ func (p *NativePage) settingsListField(c *ui.Context, key, label, field, placeho
 				if placeholder != "" {
 					input.Placeholder(placeholder)
 				}
+				p.markSettingsField(c, input, field)
 				workspaceControlIconButton(c, key+"-remove-"+strconv.Itoa(index), "", "trash-2", "ghost", p.settingsForm.saving).Label("Remove " + label + " " + strconv.Itoa(index+1)).
 					OnClick(func() { *values = append((*values)[:index:index], (*values)[index+1:]...) })
 			})
@@ -587,8 +615,11 @@ func (p *NativePage) settingsEnvField(c *ui.Context, key, label, field, namePlac
 			index := i
 			row := &(*rows)[index]
 			ui.Row(c.Key(key + "-row-" + strconv.Itoa(index))).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-				workspaceControlInput(c, key+"-name-"+strconv.Itoa(index), &row.name).Label(label + " name " + strconv.Itoa(index+1)).Placeholder(namePlaceholder).Width(200).Shrink(0).Disabled(p.settingsForm.saving)
+				name := workspaceControlInput(c, key+"-name-"+strconv.Itoa(index), &row.name).Label(label + " name " + strconv.Itoa(index+1)).
+					Placeholder(namePlaceholder).Grow(1).MinWidth(0).MaxWidth(200).Disabled(p.settingsForm.saving)
 				value := workspaceControlInput(c, key+"-value-"+strconv.Itoa(index), &row.value).Label(label + " value " + strconv.Itoa(index+1)).Grow(1).MinWidth(0).Disabled(p.settingsForm.saving)
+				p.markSettingsField(c, name, field)
+				p.markSettingsField(c, value, field)
 				if !row.reveal {
 					value.Password()
 				}
@@ -603,7 +634,7 @@ func (p *NativePage) settingsEnvField(c *ui.Context, key, label, field, namePlac
 					OnClick(func() { *rows = append((*rows)[:index:index], (*rows)[index+1:]...) })
 			})
 		}
-		workspaceControlIconButton(c, key+"-add", "添加", "plus", "ghost", p.settingsForm.saving || len(*rows) >= 64).Label("Add " + label).
+		workspaceControlIconButton(c, key+"-add", "添加", "plus", "ghost", p.settingsForm.saving || len(*rows) >= 64).Label("Add " + label).AlignSelf(ui.Start).
 			OnClick(func() { *rows = append(*rows, settingsEnvRow{}) })
 		p.settingsFieldError(c, field)
 	})
@@ -612,17 +643,21 @@ func (p *NativePage) settingsEnvField(c *ui.Context, key, label, field, namePlac
 // settingsSaveBar is the shared Save / Reset row of a configuration form.
 func (p *NativePage) settingsSaveBar(c *ui.Context, key string, save func(), reset func()) {
 	f := &p.settingsForm
-	ui.Row(c.Key(key)).FillWidth().Gap(8).Justify(ui.End).AlignItems(ui.Center).Children(func() {
+	kit.Divider(c, false)
+	ui.Row(c.Key(key)).FillWidth().Gap(theme.Space2).Justify(ui.End).AlignItems(ui.Center).Wrap().Children(func() {
 		if reset != nil {
 			workspaceControlButton(c, key+"-reset", "恢复默认", "ghost", f.saving || !f.loaded).Label("Reset " + key + " to defaults").OnClick(reset)
 		}
-		workspaceControlButton(c, key+"-reload", "重新载入", "secondary", f.saving).Label("Reload " + key).OnClick(func() {
-			f.loaded, f.problem, f.errors, f.notice = false, "", nil, ""
-			f.epoch++
-			p.loadSettingsForm()
-		})
+		workspaceControlButton(c, key+"-reload", "重新载入", "secondary", f.saving || f.loading).Label("Reload " + key).OnClick(p.reloadSettingsForm)
 		p.workspaceControlAction(c, key+"-save", "保存", "", "primary", f.saving, save, !f.loaded || f.loading).Label("Save " + key)
 	})
+}
+
+func (p *NativePage) reloadSettingsForm() {
+	f := &p.settingsForm
+	f.loaded, f.problem, f.errors, f.notice, f.confirm = false, "", nil, "", nil
+	f.epoch++
+	p.loadSettingsForm()
 }
 
 // sessionReady reports whether a task-bound page may act now.
@@ -631,8 +666,8 @@ func (p *NativePage) settingsNeedsTask(c *ui.Context, purpose string) bool {
 		return false
 	}
 	ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, purpose).FontSize(workspaceFontBody).LineHeight(1.5).TextColor(c.Theme().TextMuted).Grow(1).MinWidth(0).Wrap()
-		workspaceControlButton(c, "settings-choose-session", "选择任务", "secondary", p.busy || p.paneBusy).Label("Choose settings session").
+		ui.Text(c, "尚未选择任务").Role(ui.RoleStatus).FontSize(workspaceFontBody).TextColor(c.Theme().TextMuted).Grow(1).MinWidth(0)
+		workspaceControlButton(c, "settings-choose-session", "选择任务", "secondary", p.busy || p.paneBusy).Label("Choose settings session").Tooltip(purpose).
 			OnClick(func() { p.openWorkspaceSessionChooser(p.workspaceSettingsCategory()) })
 	})
 	return true

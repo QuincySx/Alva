@@ -109,18 +109,17 @@ func (p *NativePage) automationAction(action string, entry hub.Automation) {
 }
 func (p *NativePage) buildAutomations(c *ui.Context) {
 	ui.Scroll(c).Grow(1).MinHeight(0).Gap(8).Children(func() {
-		ui.Text(c, "Local ordinary-session automations").Bold()
-		ui.Text(c, "New/edited schedules are paused. Enable separately confirms the exact saved engine/model/account/billing route. Runs use normal durable Turns, never automatic fallback or catch-up. Busy/missed intervals skip; Stop/failure pauses. Closing this app stops its timer; no OS daemon is installed. Team Leads/Workers are not eligible.").FontSize(11)
+		ui.Text(c, "Automation schedules").Bold()
 		if p.Service.Automations.HasError() {
-			ui.Text(c, "Scheduler observed an admission error. Review saved status/history; nothing is automatically retried.").FontSize(workspaceFontCaption)
+			ui.Text(c, "Schedule admission failed. Review saved schedule status.").Role(ui.RoleStatus).FontSize(workspaceFontCaption)
 		}
-		ui.Button(c, "Refresh saved schedules").Disabled(p.paneBusy).OnClick(p.openAutomations)
+		workspaceIconAction(c, "automation-refresh", "Refresh saved schedules", "refresh-cw").Disabled(p.paneBusy).OnClick(p.openAutomations)
 		ui.TextInput(c.Key("automation-title"), &p.automation.Title).Label("Automation title").Disabled(p.paneBusy)
 		ui.TextArea(c.Key("automation-prompt"), &p.automation.Prompt).Label("Automation prompt").Height(130).Disabled(p.paneBusy)
 		ui.TextInput(c.Key("automation-interval"), &p.automation.Interval).Label("Automation interval minutes").Disabled(p.paneBusy)
 		ui.Button(c, "Save schedule paused").Disabled(p.paneBusy).OnClick(func() { p.automationAction("save", hub.Automation{}) })
 		if p.automation.EditID != "" {
-			ui.Text(c, "Editing revision-pinned schedule "+p.automation.EditID).FontSize(11)
+			ui.Text(c, "Editing "+p.automation.EditID).FontSize(11)
 			ui.Button(c, "Cancel schedule edit").OnClick(func() {
 				p.automation.EditID = ""
 				p.automation.Revision = 0
@@ -129,7 +128,7 @@ func (p *NativePage) buildAutomations(c *ui.Context) {
 			})
 		}
 		if len(p.automation.Entries) == 0 && !p.paneBusy {
-			ui.Text(c, "No saved schedules. Opening this page never creates or runs work.")
+			ui.Text(c, "No saved schedules.").Role(ui.RoleStatus)
 		}
 		for _, entry := range p.automation.Entries {
 			entry := entry
@@ -149,7 +148,9 @@ func (p *NativePage) buildAutomations(c *ui.Context) {
 				if entry.Enabled {
 					ui.Button(c.Key("pause-"+entry.ID), "Pause future intervals (not current Turn)").Disabled(p.paneBusy).OnClick(func() { p.automationAction("pause", entry) })
 				} else {
-					ui.Button(c.Key("enable-"+entry.ID), "Confirm pinned account/billing and enable schedule").Disabled(p.paneBusy || entry.RunningTurnID != "").OnClick(func() { p.automationAction("enable", entry) })
+					ui.Button(c.Key("enable-"+entry.ID), "Confirm pinned account/billing and enable schedule").
+						Tooltip("Schedules run while Alva is open. Missed intervals are skipped. Stopping a run or a run failure pauses the schedule.").
+						Disabled(p.paneBusy || entry.RunningTurnID != "").OnClick(func() { p.automationAction("enable", entry) })
 				}
 			})
 			if p.automation.DeleteID == entry.ID && p.automation.DeleteRevision == entry.Revision {

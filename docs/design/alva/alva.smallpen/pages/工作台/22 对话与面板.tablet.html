@@ -10,11 +10,17 @@
     <div data-name="ChatHeader" class="flex flex-row w-full h-[36px] items-center justify-start gap-1 py-1 px-2">
       <div data-name="NativeInset" class="flex flex-row w-[86px] h-[1px] items-start justify-start">
       </div>
-      <sp-use component="IconButton" data-name="LeftSidebarToggle" props="State: Default" class="w-[28px] h-[28px]">
-        <sp-use data-name="Icon" props="Name: Panel"></sp-use>
+      <sp-use component="IconButton" data-name="LeftSidebarToggle" props="State: Default">
+        <sp-use data-name="Icon" props="Name: PanelLeft"></sp-use>
       </sp-use>
-      <p data-name="ChatTitle" class="w-full h-fit text-text type-subtitle-strong">登录表单方案</p>
-      <sp-use component="IconButton" data-name="RightWorkspaceToggle" props="State: Default" class="w-[28px] h-[28px]">
+      <sp-use component="Icon" data-name="ConversationIcon" props="Name: Chat" class="w-icon-size h-icon-size"><p data-name="Glyph" class="text-secondary"></p></sp-use>
+      <p data-name="ChatTitle" class="w-full min-w-[0px] h-fit text-text type-body-strong">实现登录表单</p>
+      <div data-name="WorkspaceViewSwitch" class="flex flex-row w-fit h-fit items-center gap-1 p-1 rounded-ctrl bg-subtle">
+        <sp-use component="Segment" data-name="ConversationView" props="State: Selected" class="h-[24px]"><p data-name="Label" class="text-text">对话</p></sp-use>
+        <sp-use component="Segment" data-name="TraceView" props="State: Default" class="h-[24px]"><p data-name="Label" class="text-secondary">轨迹</p></sp-use>
+      </div>
+      <sp-use component="IconButton" data-name="ConversationActions" props="State: Default" data-click="overlay:交互/46b 会话操作; position: bottom-right; relative-to: self; close-outside"><sp-use data-name="Icon" props="Name: More"></sp-use></sp-use>
+      <sp-use component="IconButton" data-name="RightWorkspaceToggle" props="State: Default">
         <sp-use data-name="Icon" props="Name: Panel"></sp-use>
       </sp-use>
     </div>
@@ -35,7 +41,7 @@
     <p data-name="Label">正在工作…</p>
     <sp-use data-name="Trailing" props="Name: ChevronRight" class="shown"></sp-use>
   </sp-use>
-  <div data-name="TraceContent" class="flex flex-col w-full h-fit items-start justify-start gap-2 hidden">
+  <div data-name="TraceContent" class="flex flex-col w-full h-fit items-start justify-start gap-1 hidden pl-3 border-l border-border border-inside">
     <p data-name="ProcessNote" class="w-full h-fit type-subtitle-reading text-secondary">先读取项目资料，核对登录表单与验证边界。</p>
     <div data-name="ToolGroup" class="flex flex-col w-full h-fit items-start justify-start gap-2">
       <sp-use component="Button" data-name="ToolGroupSummary" props="Kind: Ghost; State: Default; Content: Leading" class="w-fit h-control-row">
@@ -77,7 +83,7 @@
                     <p data-name="PlanOutlineThree" class="w-full h-fit type-caption text-accent">03  会话恢复</p>
                   </div>
                   <div data-name="PlanDocument" class="flex flex-col w-full h-fit items-start justify-center gap-2">
-                    <div data-name="PlanDocumentHeader" class="flex flex-row w-full h-[24px] items-center justify-start gap-[6px]">
+                    <div data-name="PlanDocumentHeader" class="flex flex-row w-full h-[24px] items-center justify-start gap-2">
                       <sp-use component="Icon" data-name="PlanFileIcon" props="Name: File" class="w-[16px] h-[16px]">
                         <p data-name="Glyph" class="text-secondary w-[16px] type-icon"></p>
                       </sp-use>
@@ -91,13 +97,10 @@
                   </div>
                 </div>
                 <div data-name="AnswerActions" class="flex flex-row w-full h-[28px] items-center justify-start gap-1">
-                  <sp-use component="IconButton" data-name="CopyAnswer" props="State: Default" class="w-[28px] h-[28px]">
+                  <sp-use component="IconButton" data-name="CopyAnswer" props="State: Default">
                     <sp-use data-name="Icon" props="Name: Copy"></sp-use>
                   </sp-use>
-                  <sp-use component="IconButton" data-name="ShareAnswer" props="State: Default" class="w-[28px] h-[28px]">
-                    <sp-use data-name="Icon" props="Name: External"></sp-use>
-                  </sp-use>
-                  <sp-use component="IconButton" data-name="MoreAnswer" props="State: Default" class="w-[28px] h-[28px]">
+                  <sp-use component="IconButton" data-name="MoreAnswer" props="State: Default" data-click="overlay:对话/47b 消息更多菜单; position: top-left; relative-to: self; close-outside">
                     <sp-use data-name="Icon" props="Name: More"></sp-use>
                   </sp-use>
                 </div>
@@ -109,7 +112,8 @@
           <sp-use component="Composer" data-name="Composer" props="State: Running" class="w-full h-fit">
             <div data-name="Editor">
               <div data-name="Controls">
-                <sp-use data-name="Model" data-click="交互/39 模型选择器"></sp-use>
+                <sp-use data-name="Attach" data-click="overlay:交互/41 输入区添加菜单; position: top-left; close-outside"></sp-use>
+                <sp-use data-name="Model" data-click="overlay:交互/39 模型选择器; position: top-right; relative-to: self; close-outside"></sp-use>
 <sp-use data-name="Send"></sp-use>
               </div>
               <p data-name="Prompt">补充错误态与无障碍标签</p>

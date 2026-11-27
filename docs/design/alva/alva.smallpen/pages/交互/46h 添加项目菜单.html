@@ -1,0 +1,29 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>交互 / 46h 添加项目菜单</title>
+  <link rel="stylesheet" href="../../tokens.css">
+</head>
+<body data-canvas="01 产品界面" class="w-[216px] h-fit flex flex-col items-start justify-start bg-transparent">
+  <!-- 来源：requirements/navigation.md。触发位置为左栏的项目标题加号。 -->
+  <div data-name="AddProjectMenu" class="flex flex-col w-full h-fit items-start justify-start gap-1 p-2 bg-surface border border-border border-inside rounded-card shadow-popup">
+    <sp-use component="MenuItem" data-name="ChooseFolder" props="State: Default" class="w-full h-fit">
+      <sp-use data-name="Icon" class="hidden"></sp-use>
+      <div data-name="Copy">
+        <p data-name="Label">选择文件夹…</p>
+        <p data-name="Description" class="hidden"></p>
+      </div>
+      <p data-name="Shortcut" class="hidden"></p>
+    </sp-use>
+    <sp-use component="MenuItem" data-name="ImportRepository" props="State: Default" data-click="overlay:工作台/导入 Git 仓库; position: center; relative-to: page; backdrop; close-outside" class="w-full h-fit">
+      <sp-use data-name="Icon" class="hidden"></sp-use>
+      <div data-name="Copy">
+        <p data-name="Label">Git 仓库…</p>
+        <p data-name="Description" class="hidden"></p>
+      </div>
+      <p data-name="Shortcut" class="hidden"></p>
+    </sp-use>
+  </div>
+</body>
+</html>

@@ -66,9 +66,9 @@ def definitions():
         return box(name, width='fill', height=1, fill=ref('color.border'))
     menu = component('ComposerMenu', row('ComposerMenu', [
         popover('List', [
-            box('Options', [item('First', '文件、图片或视频…', 'Paperclip', 'Hover'), item('Second', '新建目标', 'Target'),
-                item('Third', '计划模式', 'List'), item('Fourth', '协同模式', 'Users'),
-                separator('Divider'), item('Fifth', '添加目录…', 'Folder')], width='fill', height='hug', gap=0),
+            box('Options', [item('First', '文件、图片或视频…', 'Paperclip', 'Hover'), item('Second', '文件或路径…', 'Folder'),
+                item('Third', '命令与 Skills…', 'Code'), item('Fourth', '计划模式', 'List'),
+                separator('Divider'), item('Fifth', '新建或选择目标', 'Target')], width='fill', height='hug', gap=0),
             row('Message', [icon('MessageIcon', 'Search'), text('MessageText', '没有匹配的结果', color='secondary')],
                 padding=ref('space.2'), visible=False),
             separator('FooterLine'), text('Query', '输入 @ 搜索文件、任务或伙伴', 'caption', 'secondary', margin=[ref('space.1'), ref('space.2')]),
@@ -77,6 +77,7 @@ def definitions():
             text('Description', '阅读项目资料，整理计划；确认后执行。', color='secondary')],
             width='fill', height='hug', padding=ref('space.3'), gap=ref('space.2'), visible=False),
     ], width=352, height='hug', align='start', gap=8), {'View': ['Add', 'References', 'Commands', 'Empty', 'Loading', 'Error']}, [
+        {'when': {'View': 'Add'}, 'set': {'Divider.visible': False, 'FooterLine.visible': False, 'Query.visible': False}},
         {'when': {'View': 'References'}, 'set': {
             'First.Copy.Label.text': 'ARCHITECTURE.md', 'First.Icon.props': {'Name': 'File'},
             'Second.Copy.Label.text': '模型连接流程', 'Second.Icon.props': {'Name': 'Activity'},
@@ -112,7 +113,7 @@ def definitions():
     ], width='fill', height='hug', fill=ref('color.subtle'), stroke=ref('color.border'), **block('composer'))
     states = ['Idle', 'Focus', 'Ready', 'Attaching', 'Submitting', 'Running', 'Waiting', 'Stopping', 'Stopped', 'Complete', 'Failed', 'Recording', 'Transcribing', 'Disabled']
     rules = [
-        {'when': {'State': 'Focus'}, 'set': {'Editor.stroke': ref('color.accent')}},
+        {'when': {'State': 'Focus'}, 'set': {'Editor.stroke': {'color': ref('color.accent'), 'width': ref('border.focus')}}},
         {'when': {'State': 'Ready'}, 'set': {'Prompt.text': '梳理当前项目的模型连接流程。', 'Prompt.color': ref('color.text'), 'Send.props': {'State': 'Default'}}},
         {'when': {'State': 'Attaching'}, 'set': {'Attachments.visible': True, 'Attachments.props': {'State': 'Uploading'}, 'Prompt.text': '等附件准备好后发送…'}},
         {'when': {'State': 'Submitting'}, 'set': {'Prompt.text': '梳理当前项目的模型连接流程。', 'Prompt.color': ref('color.text'), 'Send.props': {'State': 'Loading'}, 'Voice.props': {'State': 'Disabled'}, 'Attach.props': {'State': 'Disabled'}}},
@@ -120,7 +121,7 @@ def definitions():
         {'when': {'State': 'Waiting'}, 'set': {'Status.visible': True, 'Status.props': {'State': 'Waiting'}, 'Prompt.text': '先完成上方提问或审批', 'Send.Icon.props': {'Name': 'Pause'}}},
         {'when': {'State': 'Stopping'}, 'set': {'Status.visible': True, 'Status.props': {'State': 'Stopping'}, 'Prompt.text': '补充内容会留在草稿中…', 'Send.props': {'State': 'Loading'}, 'Send.Label.text': '正在停止'}},
         {'when': {'State': 'Stopped'}, 'set': {'Status.visible': True, 'Status.props': {'State': 'Stopped'}, 'Prompt.text': '继续输入，开始下一轮…'}},
-        {'when': {'State': 'Complete'}, 'set': {'Status.visible': True, 'Status.props': {'State': 'Done'}, 'Prompt.text': '继续聊聊…'}},
+        {'when': {'State': 'Complete'}, 'set': {'Status.visible': False, 'Prompt.text': '继续聊聊…'}},
         {'when': {'State': 'Failed'}, 'set': {'Status.visible': True, 'Status.props': {'State': 'Error'}, 'Status.Label.text': '发送失败，草稿已保留', 'Prompt.text': '梳理当前项目的模型连接流程。', 'Prompt.color': ref('color.text'), 'Send.props': {'State': 'Default'}}},
         {'when': {'State': 'Recording'}, 'set': {'Voice.props': {'State': 'Recording'}, 'Prompt.text': '正在听…'}},
         {'when': {'State': 'Transcribing'}, 'set': {'Voice.props': {'State': 'Transcribing'}, 'Prompt.text': '正在转写，原有草稿会保留…'}},

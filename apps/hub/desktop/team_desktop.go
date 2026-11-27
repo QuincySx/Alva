@@ -18,7 +18,30 @@ import (
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/apps/hub/product"
 	view "github.com/QuincySx/Alva/apps/ui/chat"
+	"github.com/QuincySx/Alva/apps/ui/kit/icon"
 )
+
+func (p *NativePage) bindWorkspaceTeamPanel() workspacePanel {
+	return workspacePanel{
+		entries: []workspacePanelEntry{{kind: "tasks", title: "协作", icon: icon.Users, available: func() bool { return p.Service.Teams != nil }}},
+		views: []workspacePanelView{
+			{kind: "tasks", icon: "users-round", build: p.buildWorkspaceTeamResources, match: sameWorkspaceTeamRoot},
+			{kind: "task", icon: "list"},
+		},
+	}
+}
+
+func sameWorkspaceTeamRoot(a, b hub.WorkspaceTab) bool {
+	return b.Kind == "tasks" && a.WorkerID == "" && b.WorkerID == "" // The Team belongs to the lead task.
+}
+
+func (p *NativePage) buildWorkspaceTeamResources(c *ui.Context, tab *hub.WorkspaceTab) {
+	empty := "此任务还没有协作成员。"
+	if tab.WorkerID != "" {
+		empty = "此成员还没有协作任务。"
+	}
+	p.buildWorkspaceCommittedResource(c, p.workspaceResourceSession(), tab, empty)
+}
 
 func (p *NativePage) selectedWorker() (hub.Worker, bool) {
 	for _, w := range p.team.Workers {
@@ -258,9 +281,12 @@ func excerpt(text string, limit int) string {
 func (p *NativePage) buildTeam(c *ui.Context) {
 	ui.Scroll(c).Grow(1).MinHeight(0).Gap(6).Children(func() {
 		ui.Text(c, "Collaboration · durable Lead / Workers").Bold()
-		ui.Text(c, "Workers are independent Hub sessions with their own native records, branches, queue and permissions. Viewing does not execute; queued work survives restart but requires explicit Resume. No autonomous/bypass permission is implied.").FontSize(11)
+		foreignTeam := p.team.Team.ID != "" && p.team.Team.LeadSessionID != p.teamLead
 		ui.Row(c).Gap(6).Children(func() {
 			ui.Button(c, "Refresh Team").Disabled(p.paneBusy).OnClick(p.loadTeam)
+			if foreignTeam {
+				return
+			}
 			if p.team.Team.ID == "" || p.team.Team.Status != "active" {
 				ui.Button(c, "Create Team on this Lead").Disabled(p.paneBusy).OnClick(func() { p.teamAction("create", "") })
 			}
@@ -268,7 +294,7 @@ func (p *NativePage) buildTeam(c *ui.Context) {
 				ui.Button(c, "Focus Lead").OnClick(func() { p.selectSession(p.teamLead) })
 			}
 		})
-		if p.team.Team.ID == "" {
+		if foreignTeam || p.team.Team.ID == "" {
 			return
 		}
 		ui.Text(c, p.team.Team.ID+" · "+p.team.Team.Status).FontSize(11)
@@ -312,18 +338,27 @@ func (p *NativePage) buildTeam(c *ui.Context) {
 			ui.Button(c, "Focus Worker history").OnClick(func() { p.selectSession(selected.SessionID) })
 			for _, entry := range []struct{ label, action string }{{"Resume queued tasks", "resume"}, {"Stop Worker and pump", "stop"}, {"Hibernate idle", "hibernated"}, {"Archive idle", "archived"}, {"Restore Worker", "active"}} {
 				entry := entry
-				ui.Button(c, entry.label).Disabled(p.paneBusy).OnClick(func() { p.teamAction(entry.action, "") })
+				button := ui.Button(c, entry.label).Disabled(p.paneBusy).OnClick(func() { p.teamAction(entry.action, "") })
+				if entry.action == "resume" {
+					button.Tooltip("Queued work survives restart and resumes on request.")
+				}
 			}
 		})
 		ui.TextInput(c.Key("worker-path"), &p.workerPath).Label("Declared workspace-relative resource (blank = whole workspace)")
 		ui.Row(c).Gap(4).Children(func() {
-			ui.Button(c, "Writer claim (default)").OnClick(func() { p.workerReadOnly = false })
-			ui.Button(c, "Reader claim").OnClick(func() { p.workerReadOnly = true })
-			ui.Text(c, fmt.Sprintf("read-only intent=%v; not a permission grant", p.workerReadOnly)).FontSize(11)
+			writer := ui.Button(c, "Writer claim (default)").Role(ui.RoleRadio).Checked(!p.workerReadOnly).
+				Tooltip("A write claim coordinates queued work. Permissions still apply.").OnClick(func() { p.workerReadOnly = false })
+			reader := ui.Button(c, "Reader claim").Role(ui.RoleRadio).Checked(p.workerReadOnly).
+				Tooltip("A read claim coordinates queued work. Permissions still apply.").OnClick(func() { p.workerReadOnly = true })
+			if p.workerReadOnly {
+				reader.Background(workspacePalette(c).selection)
+			} else {
+				writer.Background(workspacePalette(c).selection)
+			}
 		})
 		ui.TextArea(c.Key("worker-task"), &p.workerDraft).Label("Worker task / queued edit (16 KiB)").Height(70).Disabled(p.paneBusy)
 		if p.editTaskID != "" && len(p.editClaims) > 1 {
-			ui.Text(c, fmt.Sprintf("Editing %d claims: only the first path/mode changes here; remaining claims are preserved.", len(p.editClaims))).FontSize(11)
+			ui.Text(c, fmt.Sprintf("Editing claim 1 of %d", len(p.editClaims))).FontSize(11)
 		}
 		label := "Queue task only"
 		if p.editTaskID != "" {
@@ -336,7 +371,8 @@ func (p *NativePage) buildTeam(c *ui.Context) {
 			ui.Column(c).Gap(3).Padding(4).Children(func() {
 				ui.Text(c, task.ID+" · "+string(task.Status)+" · "+excerpt(task.Scope, 160)).FontSize(workspaceFontCaption)
 				if task.RequiredBranchID != "" {
-					ui.Text(c, "Pinned branch: "+task.RequiredBranchID+". Return to that saved branch before dispatch; attachments never follow another route.").FontSize(11)
+					ui.Text(c, "Pinned branch: "+task.RequiredBranchID).FontSize(11).
+						Focusable().Tooltip("Return to this branch before dispatching the task.")
 				}
 				if task.Outcome != nil {
 					ui.Text(c, task.Outcome.Summary+"\n"+task.Outcome.Processing).FontSize(11)

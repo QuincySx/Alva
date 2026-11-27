@@ -8,6 +8,8 @@ package hubdesktop
 import (
 	"time"
 
+	"github.com/QuincySx/Alva/apps/ui/kit"
+	"github.com/QuincySx/Alva/apps/ui/kit/theme"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -159,7 +161,8 @@ func workspaceLoadingIconMotion(c *ui.Context, size float32, color ui.Color, red
 			}
 			// Paint-only rotation shares the unrotated SVG mask. It neither
 			// rebuilds the page nor creates a timer/goroutine per control.
-			angle := float32(p.Now().UnixMilli()%840) * 360 / 840
+			period := theme.MotionSpinner.Milliseconds()
+			angle := float32(p.Now().UnixMilli()%period) * 360 / float32(period)
 			p.Transform(ui.Rotation(angle), r.X+r.W/2, r.Y+r.H/2, func() { p.Icon(svg, r, color) })
 			p.After(35 * time.Millisecond)
 		})
@@ -266,42 +269,11 @@ func workspaceControlValueSelect(c *ui.Context, key string, value *string, optio
 }
 
 func workspaceControlSelectAppearance(c *ui.Context, key string, value *string, options []string, plain bool) ui.Element {
-	t := c.Theme()
-	selectParts := ui.SelectBase(c.Key(key), value)
-	b := selectParts.Trigger.Height(workspaceControlHeight).Padding(0, 8).Gap(8).Radius(8).
-		AlignItems(ui.Center).Justify(ui.SpaceBetween).FontSize(workspaceFontBody).FontWeight(400).LineHeight(1.5).
-		Background(workspacePalette(c).subtle).TextColor(t.Text).FocusRing(false)
-	if plain {
-		b.Background(ui.Transparent).TextColor(t.TextMuted).DrawOver(func(p *ui.Painter, r ui.Rect) {
-			if b.FocusVisible() {
-				p.Stroke(r, t.Surface, 8, 4)
-				p.Stroke(r, t.Accent, 8, 2)
-			}
-		})
-	} else {
-		if b.Focused() {
-			b.Background(t.Surface)
-		}
-		workspaceControlInputBorder(b, t, t.Border)
+	choices := make([]kit.Option[string], len(options))
+	for i, option := range options {
+		choices[i] = kit.Option[string]{Value: option, Label: option}
 	}
-	b.Children(func() {
-		ui.Text(c, *value).Grow(1).MinWidth(0).SingleLine().FontSize(workspaceFontBody).LineHeight(1.5)
-		ui.Icon(c, workspaceIcon("chevron-down")).Size(workspaceIconSmall, workspaceIconSmall).Shrink(0).TextColor(t.TextMuted)
-	})
-	selectParts.Popup(func(panel ui.Element) {
-		panel.Margin(4, 0, 0).Padding(4).Radius(8).Background(t.Surface).Border(1, t.Border)
-		for _, option := range options {
-			item := selectParts.Item(option).Label(option).Padding(4, 8).Gap(8).MinHeight(workspaceControlHeight).Radius(8).
-				AlignItems(ui.Center).TextColor(t.Text)
-			if item.Highlighted() {
-				item.Background(workspacePalette(c).selection)
-			} else if item.Hovered() {
-				item.Background(workspacePalette(c).hover)
-			}
-			item.Children(func() { ui.Text(c, option).FontSize(workspaceFontBody).LineHeight(1.5).SingleLine() })
-		}
-	})
-	return b
+	return kit.Select(c, value, choices, kit.SelectProps{Key: key, Placeholder: *value, Plain: plain})
 }
 
 func workspaceControlCheckbox(c *ui.Context, key string, value *bool, text string) ui.Element {

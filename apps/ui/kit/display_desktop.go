@@ -172,7 +172,10 @@ const (
 
 // EmptyStateProps configure EmptyState.
 type EmptyStateProps struct {
-	Kind               EmptyKind
+	Kind EmptyKind
+	// Icon replaces the state's icon (Folder, Warning, Lock), as a search
+	// without results shows Search; the loader of Loading stays.
+	Icon               icon.Name
 	Title, Description string
 	// Action is an optional control under the text (a Button).
 	Action func()
@@ -188,6 +191,9 @@ func EmptyState(c *ui.Context, p EmptyStateProps) ui.Element {
 		glyph, tone = icon.Warning, ToneDanger
 	case EmptyUnavailable:
 		glyph, tone = icon.Lock, ToneSecondary
+	}
+	if p.Icon != "" {
+		glyph = p.Icon
 	}
 	return ui.Column(keyed(c, p.Key)).FillWidth().Center().Gap(theme.Space2).Padding(theme.Space6).Children(func() {
 		if p.Kind == EmptyLoading {

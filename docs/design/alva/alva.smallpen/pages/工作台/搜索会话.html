@@ -1,0 +1,26 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>工作台 / 搜索会话</title>
+  <link rel="stylesheet" href="../../tokens.css">
+</head>
+<body data-canvas="01 产品界面" class="w-[560px] h-fit flex flex-col items-start justify-start bg-transparent">
+  <div data-name="SessionSearchDialog" class="flex flex-col w-full h-fit items-start justify-start gap-3 p-6 rounded-card bg-surface shadow-popup">
+    <div data-name="SearchHeader" class="flex flex-row w-full h-fit items-center justify-start gap-2">
+      <sp-use component="Input" data-name="Query" props="Kind: Search; State: Focus" class="w-full h-control-height">
+        <p data-name="Value" class="text-secondary">搜索任务标题、目录或消息</p>
+      </sp-use>
+      <sp-use component="IconButton" data-name="Submit" props="State: Default" class="w-control-icon h-control-icon"><sp-use data-name="Icon" props="Name: Search"></sp-use></sp-use>
+      <sp-use component="IconButton" data-name="Close" props="State: Default" data-click="close-overlay" class="w-control-icon h-control-icon"><sp-use data-name="Icon" props="Name: Close"></sp-use></sp-use>
+    </div>
+    <div data-name="SessionResult" class="flex flex-row w-full h-fit items-center justify-start gap-2 px-2 py-2 rounded-ctrl">
+      <sp-use component="Icon" data-name="SessionIcon" props="Name: Chat" class="w-icon-size h-icon-size"></sp-use>
+      <div data-name="Session" class="flex flex-col w-full h-fit items-start justify-start gap-1">
+        <p data-name="Title" class="w-full h-fit type-body text-text">整理需求文档</p>
+        <p data-name="Directory" class="w-full h-fit type-caption text-secondary">alva-agent</p>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

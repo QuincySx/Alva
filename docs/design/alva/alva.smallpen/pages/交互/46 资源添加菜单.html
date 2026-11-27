@@ -1,0 +1,61 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>交互 / 46 资源添加菜单</title>
+  <link rel="stylesheet" href="../../tokens.css">
+</head>
+<body data-canvas="01 产品界面" class="w-[256px] h-fit flex flex-col items-start justify-start bg-transparent">
+  <!-- 需求与标注见 docs/design/alva/requirements/resources.md：req_alva_resources_tabs -->
+  <div data-name="ResourceAddMenu" class="flex flex-col w-full h-fit items-start justify-start gap-1 p-2 bg-surface border border-border border-inside rounded-card shadow-popup">
+    <sp-use component="MenuItem" data-name="ProjectFiles" props="State: Default" data-click="工作台/59a 项目文件待选" class="w-full h-fit">
+      <p data-name="Shortcut" class="hidden"></p>
+      <div data-name="Copy">
+        <p data-name="Description" class="hidden"></p>
+        <p data-name="Label">项目文件</p>
+      </div>
+      <sp-use data-name="Icon" props="Name: Folder"></sp-use>
+    </sp-use>
+    <sp-use component="MenuItem" data-name="GitChanges" props="State: Default" data-click="工作台/60 Git 改动" class="w-full h-fit">
+      <p data-name="Shortcut" class="hidden"></p>
+      <div data-name="Copy">
+        <p data-name="Description" class="hidden"></p>
+        <p data-name="Label">Git 改动</p>
+      </div>
+      <sp-use data-name="Icon" props="Name: Branch"></sp-use>
+    </sp-use>
+    <sp-use component="MenuItem" data-name="Browser" props="State: Default" data-click="工作台/61 浏览器" class="w-full h-fit">
+      <p data-name="Shortcut" class="hidden"></p>
+      <div data-name="Copy">
+        <p data-name="Description" class="hidden"></p>
+        <p data-name="Label">浏览器</p>
+      </div>
+      <sp-use data-name="Icon" props="Name: Globe"></sp-use>
+    </sp-use>
+    <sp-use component="MenuItem" data-name="Collaboration" props="State: Default" data-click="工作台/62 协作" class="w-full h-fit">
+      <p data-name="Shortcut" class="hidden"></p>
+      <div data-name="Copy">
+        <p data-name="Description" class="hidden"></p>
+        <p data-name="Label">协作</p>
+      </div>
+      <sp-use data-name="Icon" props="Name: Users"></sp-use>
+    </sp-use>
+    <sp-use component="MenuItem" data-name="Processes" props="State: Default" data-click="工作台/63 后台进程" class="w-full h-fit">
+      <p data-name="Shortcut" class="hidden"></p>
+      <div data-name="Copy">
+        <p data-name="Description" class="hidden"></p>
+        <p data-name="Label">后台进程</p>
+      </div>
+      <sp-use data-name="Icon" props="Name: Terminal"></sp-use>
+    </sp-use>
+    <sp-use component="MenuItem" data-name="Agents" props="State: Default" data-click="工作台/64 后台 Agent" class="w-full h-fit">
+      <p data-name="Shortcut" class="hidden"></p>
+      <div data-name="Copy">
+        <p data-name="Description" class="hidden"></p>
+        <p data-name="Label">后台 Agent</p>
+      </div>
+      <sp-use data-name="Icon" props="Name: Agent"></sp-use>
+    </sp-use>
+  </div>
+</body>
+</html>

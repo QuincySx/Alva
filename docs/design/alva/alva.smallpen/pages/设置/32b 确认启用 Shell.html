@@ -1,0 +1,27 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>设置 / 32b 确认启用 Shell</title>
+  <link rel="stylesheet" href="../../tokens.css">
+</head>
+<body data-canvas="01 产品界面" class="w-[480px] h-fit flex flex-col bg-transparent">
+  <div data-name="Dialog" class="flex flex-col w-full h-fit gap-3 p-6 rounded-card bg-surface border border-border border-inside shadow-popup">
+    <sp-use component="DialogHeader" data-name="Header" class="w-full h-fit">
+      <div data-name="Copy">
+        <p data-name="Title">确认启用</p>
+        <p data-name="Description" class="hidden"></p>
+      </div>
+      <sp-use data-name="Close" class="hidden"></sp-use>
+    </sp-use>
+    <div data-name="Body" class="flex flex-col w-full h-fit gap-3">
+      <p data-name="Paragraph1" class="w-full h-fit type-body text-secondary">启用后，Shell 会以你的权限访问本机或网络。确认在工作区 alva-agent 中允许它运行；其他工作区第一次使用时仍要单独批准。</p>
+    </div>
+    <sp-use component="DialogFooter" data-name="Footer" class="w-full h-fit">
+      <p data-name="Scope" class="hidden"></p>
+      <sp-use data-name="Cancel" data-click="close-overlay" class="border-control-border"></sp-use>
+      <sp-use data-name="Save" props="Kind: Primary; State: Default; Content: Text" data-click="close-overlay"><p data-name="Label">确认启用</p></sp-use>
+    </sp-use>
+  </div>
+</body>
+</html>

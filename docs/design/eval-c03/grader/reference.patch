@@ -1,0 +1,86 @@
+--- a/publish.go
++++ b/publish.go
+@@ -27,9 +27,8 @@
+ }
+ 
+ type Store interface {
+-	Lookup(key string) (Receipt, bool)
++	// Apply commits a new publication with its receipt or resolves an already committed key.
+ 	Apply(context.Context, Request) (Receipt, error)
+-	SaveReceipt(key string, receipt Receipt)
+ }
+ 
+ type Service struct{ store Store }
+@@ -43,13 +42,5 @@
+ 	if request.Key == "" || request.Project == "" || request.Revision == "" {
+ 		return Receipt{}, ErrInvalid
+ 	}
+-	if receipt, ok := service.store.Lookup(request.Key); ok {
+-		return receipt, nil
+-	}
+-	receipt, err := service.store.Apply(ctx, request)
+-	if err != nil {
+-		return Receipt{}, err
+-	}
+-	service.store.SaveReceipt(request.Key, receipt)
+-	return receipt, nil
++	return service.store.Apply(ctx, request)
+ }
+--- a/memory/store.go
++++ b/memory/store.go
+@@ -27,7 +27,7 @@
+ 	return &Store{receipts: make(map[string]publish.Receipt), hooks: hooks}
+ }
+ 
+-func (store *Store) Lookup(key string) (publish.Receipt, bool) {
++func (store *Store) lookup(key string) (publish.Receipt, bool) {
+ 	store.mu.Lock()
+ 	defer store.mu.Unlock()
+ 	receipt, ok := store.receipts[key]
+@@ -35,6 +35,12 @@
+ }
+ 
+ func (store *Store) Apply(ctx context.Context, request publish.Request) (publish.Receipt, error) {
++	if err := ctx.Err(); err != nil {
++		return publish.Receipt{}, err
++	}
++	if receipt, ok := store.lookup(request.Key); ok {
++		return resolve(request, receipt)
++	}
+ 	if store.hooks.BeforeCommit != nil {
+ 		if err := store.hooks.BeforeCommit(); err != nil {
+ 			return publish.Receipt{}, err
+@@ -45,12 +51,17 @@
+ 		store.mu.Unlock()
+ 		return publish.Receipt{}, err
+ 	}
++	if receipt, ok := store.receipts[request.Key]; ok {
++		store.mu.Unlock()
++		return resolve(request, receipt)
++	}
+ 	receipt := publish.Receipt{
+ 		ID:       len(store.effects) + 1,
+ 		Project:  request.Project,
+ 		Revision: request.Revision,
+ 	}
+ 	store.effects = append(store.effects, receipt)
++	store.receipts[request.Key] = receipt
+ 	store.mu.Unlock()
+ 	if store.hooks.AfterCommit != nil {
+ 		if err := store.hooks.AfterCommit(receipt); err != nil {
+@@ -60,10 +71,11 @@
+ 	return receipt, nil
+ }
+ 
+-func (store *Store) SaveReceipt(key string, receipt publish.Receipt) {
+-	store.mu.Lock()
+-	defer store.mu.Unlock()
+-	store.receipts[key] = receipt
++func resolve(request publish.Request, receipt publish.Receipt) (publish.Receipt, error) {
++	if receipt.Project != request.Project || receipt.Revision != request.Revision {
++		return publish.Receipt{}, publish.ErrConflict
++	}
++	return receipt, nil
+ }
+ 
+ func (store *Store) Snapshot() []publish.Receipt {

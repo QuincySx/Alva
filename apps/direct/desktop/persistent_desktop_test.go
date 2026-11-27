@@ -64,26 +64,30 @@ func pumpPersistent(t *testing.T, p *PersistentPage, tester *ui.Tester, ready fu
 	t.Helper()
 	deadline := time.NewTimer(4 * time.Second)
 	defer deadline.Stop()
-	ticker := time.NewTicker(5 * time.Millisecond)
+	// Owner updates arrive on the dispatcher. Only the permission broker still
+	// needs polling, and rendering while waiting would compete with both owners.
+	ticker := time.NewTicker(50 * time.Millisecond)
 	defer ticker.Stop()
 	for !ready() {
 		select {
 		case fn := <-p.updates:
 			fn()
-			p.refreshPermissions()
-			tester.Frame()
 		case <-ticker.C:
 			p.refreshPermissions()
-			tester.Frame()
 		case <-deadline.C:
-			t.Fatalf("actual persistent UI did not settle: busy=%v status=%s problem=%s", p.busy, p.model.Status, p.problem)
+			if p.run.Controller != nil {
+				snapshot, err := p.run.Controller.Snapshot(p.run.ID)
+				t.Logf("Controller run %s: status=%s high water=%d error=%q snapshot error=%v", p.run.ID, snapshot.Status, snapshot.HighWater, snapshot.Error, err)
+			}
+			t.Fatalf("actual persistent UI did not settle: busy=%v status=%s observed=%d pending updates=%d approvals=%d problem=%q", p.busy, p.model.Status, p.model.LastSequence(), len(p.updates), len(p.approvals), p.problem)
 		}
 	}
+	tester.Frame()
 }
 
 func TestPersistentNativeHomeCreateSendAndInspectorAreActualDirectPaths(t *testing.T) {
 	p, tester := persistentFixture(t, direct.Config{Demo: true})
-	if !tester.HasText("Create or select a durable direct session. Nothing executes on startup.") || p.Service.HasActive() {
+	if !tester.HasText("ALVA · Direct") || !tester.HasText("New session") || tester.HasText("Nothing executes on startup.") || p.Service.HasActive() {
 		t.Fatal("cold direct home executed or hid its identity")
 	}
 	page, err := p.Service.List(t.Context(), "")

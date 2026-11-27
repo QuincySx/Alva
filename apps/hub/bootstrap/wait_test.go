@@ -1,5 +1,5 @@
 // INPUT: Actual shared Hub bootstrap, persistent product/native ports and local-only SSE tool fixtures.
-// OUTPUT: Restarted same-Turn waits, once-only resolution/approval/question, yielded calls shown waiting then completed, and immutable recipe acceptance.
+// OUTPUT: Restarted same-Turn waits, once-only resolution, yielded calls, and effective recipe validation including workspace approvals.
 // POS: [L7 integration] Verifies the product owner and native Controller together without paid models or replayed input.
 package bootstrap
 
@@ -214,7 +214,10 @@ func TestHubWaitApprovalAndQuestion(t *testing.T) {
 				tool, args = "ask_human", `{"question":"Choose explicitly","options":[{"label":"First"},{"label":"Second"}]}`
 			}
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if calls.Add(1) <= 2 {
+				attempt := calls.Add(1)
+				if kind == "approval" && attempt == 2 {
+					waitReply(w, tool, `{ "content" : "approved once", "path" : "once.txt" }`, "")
+				} else if attempt <= 2 {
 					waitReply(w, tool, args, "")
 				} else {
 					waitReply(w, "", "", "resolved once")
@@ -294,6 +297,102 @@ func TestHubWaitApprovalAndQuestion(t *testing.T) {
 				if err != nil || string(data) != "approved once" {
 					t.Fatal(string(data), err)
 				}
+			}
+		})
+	}
+}
+
+func TestHubWaitApprovalWithInheritedWorkspaceGrant(t *testing.T) {
+	for _, mode := range []string{"same-process", "restart"} {
+		t.Run(mode, func(t *testing.T) {
+			ctx := t.Context()
+			workspace := t.TempDir()
+			path := filepath.Join(workspace, "review.txt")
+			if err := os.WriteFile(path, []byte("before approval"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			var calls atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if calls.Add(1) <= 2 {
+					waitReply(w, "edit_file", `{"path":"review.txt","old":"before approval","new":"approved edit"}`, "")
+					return
+				}
+				waitReply(w, "", "", "approved edit completed")
+			}))
+			defer server.Close()
+			config := waitConfig(t, server.URL)
+			a, err := Open(ctx, config)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { closeApp(t, a) }()
+			app, err := a.Store.AppSettings(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			app.Capabilities.Tools.Shell = hub.ShellSettings{Executable: "/bin/sh", Enabled: true}
+			if _, err = a.Store.SaveAppSettings(ctx, app.Revision, app.Capabilities); err != nil {
+				t.Fatal(err)
+			}
+			session, err := a.Service.Create(ctx, "inherited workspace approval", workspace)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err = a.Service.Settings.Approve(ctx, session.ID, hub.CapabilityShell, "", true); err != nil {
+				t.Fatal(err)
+			}
+			raw, err := a.Store.Settings(ctx, session.ID)
+			if err != nil || raw.OverridesCapabilities() || !raw.DurableWaits {
+				t.Fatal("session must inherit application tools and retain durable waiting", raw, err)
+			}
+			effective, err := a.Service.EffectiveSettings(ctx, session.ID)
+			if err != nil || !effective.Tools.Shell.Enabled || !effective.Tools.Shell.HostAccessApproved {
+				t.Fatal("actual execution must receive the granted shell setting", effective, err)
+			}
+			turn, err := a.Service.Submit(ctx, session.ID, "edit the file after asking", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			view := waitStatus(t, a, session.ID, engine.Waiting)
+			if view.TurnID != turn || view.CanResume || len(view.Snapshot.State.Requests) != 1 || view.Snapshot.State.Requests[0].Kind != "approval" {
+				t.Fatal(view)
+			}
+			resolveFirst(t, a, session.ID, view, `{"allow":true}`)
+			if mode == "restart" {
+				closeApp(t, a)
+				a, err = Open(ctx, config)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err = a.Service.Settings.RevokeWorkspaceApproval(ctx, session.Workspace, hub.CapabilityShell, ""); err != nil {
+					t.Fatal(err)
+				}
+				view = waitStatus(t, a, session.ID, engine.Waiting)
+				if view.CanResume || view.ResumeProblem == "" {
+					t.Fatal("revoked workspace grant did not disable continuation", view)
+				}
+				if _, err = a.Service.ResumeWait(ctx, session.ID, waitTarget(view)); err == nil {
+					t.Fatal("continued with a revoked workspace grant")
+				}
+				if _, err = a.Service.Settings.Approve(ctx, session.ID, hub.CapabilityShell, "", true); err != nil {
+					t.Fatal(err)
+				}
+			}
+			data, err := os.ReadFile(path)
+			if err != nil || string(data) != "before approval" || calls.Load() != 1 {
+				t.Fatal("recording an approval or blocking a changed recipe executed work", string(data), calls.Load(), err)
+			}
+			view = waitStatus(t, a, session.ID, engine.Waiting)
+			if !view.CanResume || view.ResumeProblem != "" {
+				t.Fatal("unchanged effective recipe was blocked", view)
+			}
+			if resumed, err := a.Service.ResumeWait(ctx, session.ID, waitTarget(view)); err != nil || resumed != turn {
+				t.Fatal("same Turn did not resume", resumed, err)
+			}
+			waitStatus(t, a, session.ID, engine.Succeeded)
+			data, err = os.ReadFile(path)
+			if err != nil || string(data) != "approved edit" || calls.Load() != 3 {
+				t.Fatal("expected one approved edit followed by completion", string(data), calls.Load(), err)
 			}
 		})
 	}

@@ -1,5 +1,5 @@
 // INPUT: Current worktree tab metadata and existing Alva header/control styles.
-// OUTPUT: One 36px title row with 28px conversation tabs and a bounded virtual history popover.
+// OUTPUT: One 36px title row with quiet inactive 28px tabs, visible current selection and a bounded virtual history popover.
 // POS: [L7 Hub UI] Reuses the resource-tab visual language without allocating an independent page per tab.
 //go:build desktop
 
@@ -28,10 +28,14 @@ func (p *NativePage) buildWorkspaceConversationTabs(c *ui.Context) {
 					fill = c.Theme().Surface
 				}
 				ui.Row(c.Key(tab.ID)).MaxWidth(180).Shrink(0).Height(workspaceNavigationRowHeight).Padding(0, 8).Gap(8).Radius(8).Background(fill).AlignItems(ui.Center).Children(func() {
+					color := c.Theme().TextMuted
+					if tab.ID == s.tabID {
+						color = c.Theme().Text
+					}
 					kit.Button(c, tab.Title, kit.ButtonProps{Key: "activate", Kind: kit.Ghost, Icon: icon.Chat, Disabled: p.busy || s.loading,
 						OnClick: func() { p.selectWorkspaceConversationTab(tab.ID) }}).
 						Label("Select conversation " + tab.ID).Tooltip(tab.Title).Role(ui.RoleTab).MinWidth(0).Grow(1).Shrink(1).Height(workspaceNavigationRowHeight).
-						Padding(0).Gap(8).Justify(ui.Start).Selected(tab.ID == s.tabID).Background(fill).TextColor(c.Theme().Text)
+						Padding(0).Gap(8).Justify(ui.Start).Selected(tab.ID == s.tabID).Background(fill).TextColor(color)
 					kit.InlineAction(c, icon.Close, "Archive conversation "+tab.ID, kit.InlineActionProps{Key: "close", Tooltip: "关闭并归档 · " + tab.Title,
 						Disabled: p.busy || s.loading, OnClick: func() { p.closeWorkspaceConversationTab(tab.ID) }}).Size(16, workspaceNavigationRowHeight)
 
@@ -85,8 +89,15 @@ func (p *NativePage) buildWorkspaceDeveloperImport(c *ui.Context) {
 	if !s.importOpen {
 		return
 	}
-	kit.Dialog(c, &s.importOpen, kit.DialogProps{Label: "Import repository dialog"}, func() {
-		kit.DialogHeader(c, "导入 Git 仓库", "", nil)
+	props := kit.DialogProps{Label: "Import repository dialog", DismissLocked: p.busy}
+	props.Header = func() { kit.DialogHeader(c, "导入 Git 仓库", "", nil) }
+	props.Footer = func() {
+		kit.DialogFooter(c, func() {
+			kit.Button(c, "取消", kit.ButtonProps{Key: "repository-cancel", Disabled: p.busy, OnClick: func() { s.importOpen = false }})
+			kit.Button(c, "导入", kit.ButtonProps{Key: "repository-confirm", Kind: kit.Primary, Busy: p.busy, Disabled: s.importPath == "", OnClick: p.confirmWorkspaceDeveloperImport}).Label("Import repository")
+		})
+	}
+	kit.Dialog(c.Key("repository-import"), &s.importOpen, props, func() {
 		input := workspaceControlInput(c, "repository-path", &s.importPath).Label("Repository path").Placeholder("Git 仓库的绝对路径").FillWidth().Disabled(p.busy).Bind(&s.importInput)
 		input.OnSubmit(p.confirmWorkspaceDeveloperImport)
 		if s.importFocus {
@@ -96,9 +107,5 @@ func (p *NativePage) buildWorkspaceDeveloperImport(c *ui.Context) {
 		if s.importProblem != "" {
 			ui.Text(c, s.importProblem).Role(ui.RoleStatus).Label("Repository import problem").FontSize(workspaceFontCaption).TextColor(c.Theme().Danger)
 		}
-		kit.DialogFooter(c, func() {
-			kit.Button(c, "取消", kit.ButtonProps{Key: "repository-cancel", Disabled: p.busy, OnClick: func() { s.importOpen = false }})
-			kit.Button(c, "导入", kit.ButtonProps{Key: "repository-confirm", Kind: kit.Primary, Busy: p.busy, Disabled: s.importPath == "", OnClick: p.confirmWorkspaceDeveloperImport}).Label("Import repository")
-		})
 	})
 }

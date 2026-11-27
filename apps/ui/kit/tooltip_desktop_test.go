@@ -73,3 +73,23 @@ func TestTooltipWithEmptyTextAttachesNothing(t *testing.T) {
 	}), 200, 100)
 	_ = tester
 }
+
+func TestFieldHelpAppearsOnFocusAndErrorsStayVisible(t *testing.T) {
+	value := ""
+	tester := ui.NewTester(kittest.Centered(func(c *ui.Context) {
+		Field(c, FieldProps{Title: "地址", Hint: "使用服务提供的完整 URL", Error: "地址无效", Key: "field"}, func() {
+			Input(c, &value, InputProps{Key: "input"})
+		})
+	}), 500, 260)
+	if tester.HasText("使用服务提供的完整 URL") || !tester.HasText("地址无效") {
+		t.Fatal("only the active validation error should be shown by default")
+	}
+	tester.Key(0, ui.KeyTab)
+	if !tester.Focused("地址的说明") || !tester.HasText("使用服务提供的完整 URL") {
+		t.Fatal("keyboard focus did not expose field help")
+	}
+	tester.Key(0, ui.KeyEscape)
+	if tester.HasText("使用服务提供的完整 URL") || !tester.HasText("地址无效") {
+		t.Fatal("dismissing help changed visibility of the validation error")
+	}
+}

@@ -50,6 +50,7 @@ type job struct {
 	bytes         int
 	inputBytes    int
 	stdinClosed   bool
+	background    bool
 	status        Status
 	runID, callID string
 }

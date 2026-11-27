@@ -1,5 +1,5 @@
 // INPUT: Explicit saved-workspace paths, bounded metadata queries and existing ordinary-session facts.
-// OUTPUT: Optional read-only workspace navigation and global automation browsing contracts.
+// OUTPUT: Optional read-only workspace navigation, global automation browsing and last-shown session location contracts.
 // POS: [L7 Hub product] Presentation indexes do not expand ExecutionStore or create projects, sessions or tasks.
 package hub
 
@@ -65,4 +65,18 @@ type OrdinaryNavigationStore interface {
 // Listing never ticks the scheduler or changes a pinned execution route.
 type AutomationBrowseStore interface {
 	ListAutomationIndex(context.Context) ([]Automation, error)
+}
+
+// LastSessionStore keeps the one session a desktop window last showed, so a
+// cold start can reopen it. It is a view location only: reading it never
+// selects, resumes or runs anything, and an ID whose session is gone is simply
+// not found by the caller. Empty means the new-task page.
+type LastSessionStore interface {
+	LastSession(context.Context) (string, error)
+	SetLastSession(context.Context, string) error
+}
+
+// ValidLastSession bounds a remembered location: empty or a short session ID.
+func ValidLastSession(id string) bool {
+	return len(id) <= 256 && utf8.ValidString(id) && !strings.ContainsAny(id, "\x00\r\n")
 }

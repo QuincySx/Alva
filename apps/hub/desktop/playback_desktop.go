@@ -177,20 +177,18 @@ func (p *NativePage) buildPlayback(c *ui.Context) {
 	}
 	if p.media.PlaybackKind == "audio" {
 		ui.Text(c, "Local audio playback").Bold()
-		ui.Text(c, "Play this derived mono 16kHz WAV (at most 60 seconds). Uses the system audio output. Seek and position refer to the mixer, not an acoustic or device-playhead receipt. Pause closes this voice; already queued audio may take a short buffer to drain. No audio is sent to a model.").FontSize(11)
 		ui.TextInput(c.Key("audio-seek"), &p.playerSeek).Label("Local audio seek milliseconds").Disabled(p.playerBusy)
 		ui.Row(c).Gap(6).Children(func() {
-			ui.Button(c, "Play selected audio derivative").Disabled(p.playerBusy || p.paneBusy).OnClick(p.playMedia)
-			ui.Button(c, "Pause and close local audio").Disabled(!p.playerBusy || p.playerStopping).OnClick(p.stopPlayback)
+			ui.Button(c, "Play selected audio derivative").Tooltip("Play the selected WAV through the system audio output.").Disabled(p.playerBusy || p.paneBusy).OnClick(p.playMedia)
+			ui.Button(c, "Pause and close local audio").Tooltip("Queued audio may take a moment to finish.").Disabled(!p.playerBusy || p.playerStopping).OnClick(p.stopPlayback)
 		})
 		ui.Text(c, fmt.Sprintf("Mixer position: %d / %d ms · playback/cleanup pending=%v", p.playerPosition, p.playerDuration, p.playerBusy)).FontSize(11)
 		return
 	}
-	ui.Text(c, "Local silent video playback · explicit native decoder").Bold()
-	ui.Text(c, "Play reads this verified transcode only (<=8MiB/60s/720px/5fps, no audio). Requires separate saved decoder host approval. One bitmap is updated on the UI thread; no frames are sent to a model. Playback clock is nominal 5fps, NOT original/source PTS evidence. Decoder diagnostics are non-persistent and not a processing/delivery receipt.").FontSize(11)
+	ui.Text(c, "Local silent video playback").Bold()
 	ui.TextInput(c.Key("video-seek"), &p.playerSeek).Label("Local video seek milliseconds").Disabled(p.playerBusy)
 	ui.Row(c).Gap(6).Children(func() {
-		ui.Button(c, "Play selected silent derivative").Disabled(p.playerBusy || p.paneBusy).OnClick(p.playMedia)
+		ui.Button(c, "Play selected silent derivative").Tooltip("Play the verified transcode at 5 fps using the approved local decoder.").Disabled(p.playerBusy || p.paneBusy).OnClick(p.playMedia)
 		ui.Button(c, "Pause and reap local decoder").Disabled(!p.playerBusy || p.playerStopping).OnClick(p.stopPlayback)
 	})
 	ui.Text(c, fmt.Sprintf("Nominal playback position: %d / %d ms · running/cleanup pending=%v", p.playerPosition, p.playerDuration, p.playerBusy)).FontSize(11)

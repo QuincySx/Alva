@@ -489,18 +489,53 @@
       "character": "",
       "lucide": "loader-circle",
       "svgSha256": "83789c9ed68cc3f4f290736a2fd5e0acae39ba2b8705a5b7e34d507f1f44477a"
+    },
+    {
+      "name": "Diff",
+      "codepoint": "U+E044",
+      "character": "",
+      "lucide": "diff",
+      "svgSha256": "50eefec596864245cf2daa2fc2b78c262a4821ea62992bebc5b29c15a044f23f"
+    },
+    {
+      "name": "FileDiff",
+      "codepoint": "U+E045",
+      "character": "",
+      "lucide": "file-diff",
+      "svgSha256": "cb3d830bf2d23459fede53bf7be155cf27acc9eada0b33e74ac703286ec16f6e"
+    },
+    {
+      "name": "FileSearchCorner",
+      "codepoint": "U+E046",
+      "character": "",
+      "lucide": "file-search-corner",
+      "svgSha256": "858f320457e9d68d5d42dcaa689dc9e709752eb81c3b621a123614028660e971"
+    },
+    {
+      "name": "Binary",
+      "codepoint": "U+E047",
+      "character": "",
+      "lucide": "binary",
+      "svgSha256": "725c084cb9ea4050852c7d0394da9959f431043fff1d0cf56aab690bd8b12b5f"
+    },
+    {
+      "name": "TableProperties",
+      "codepoint": "U+E048",
+      "character": "",
+      "lucide": "table-properties",
+      "svgSha256": "04cd769fc1e24ffbc905e627bff335ecc5cf712332d80490a0a7136d46a52bb7"
     }
   ],
   "files": [
     {
       "file": "AlvaInterfaceIcons-Regular.ttf",
-      "bytes": 34928,
-      "sha256": "3a9d32c2cb4c015b46638df480dc16d6255675f620167413d91a8be3c65801fe"
+      "bytes": 37540,
+      "sha256": "bf965dedbe8aa4355e46710257325b5ec051663bd46d92dcbe725d18fbaebfdc"
     },
     {
       "file": "AlvaInterfaceIcons-Regular.woff",
-      "bytes": 19312,
-      "sha256": "d73558fc282d2968626e79738d636527bd25b1d3ddf365a943d78e3f692c84a6"
+      "bytes": 20556,
+      "sha256": "0f1094019081d09b672f01f769cf68f2834e66ca3b40dd6248472f0623256c3c"
     }
   ]
 }

@@ -102,8 +102,8 @@ func TestGalleryCoversDesignCatalog(t *testing.T) {
 			t.Errorf("deferred entry %s is not a design component", name)
 		}
 	}
-	if total != 56 {
-		t.Fatalf("the design catalog has %d Alva components, the reviewed count is 56", total)
+	if total != 57 {
+		t.Fatalf("the design catalog has %d Alva components, the reviewed count is 57", total)
 	}
 	if covered+len(deferred) != total {
 		t.Fatalf("%d built + %d deferred != %d design components", covered, len(deferred), total)

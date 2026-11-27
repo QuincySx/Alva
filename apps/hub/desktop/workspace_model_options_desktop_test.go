@@ -58,8 +58,8 @@ func TestWorkspaceModelOptionsMatchCanonicalFieldsAndOutsidePlacement(t *testing
 	if !close(panel.W, 300) || !close(picker.X-panel.X-panel.W, 12) || panel.X < 4 || panel.Y < 4 || panel.Y+panel.H > 956 {
 		t.Fatal("options are not 300px wide outside the picker with a 12px gap", panel, picker)
 	}
-	if !close(panel.H, 471.5) {
-		t.Fatal("canonical option content is not 495px high", panel)
+	if !close(panel.H, 439) {
+		t.Fatal("canonical option content is not 439px high", panel)
 	}
 	components := []struct {
 		label  string
@@ -67,7 +67,7 @@ func TestWorkspaceModelOptionsMatchCanonicalFieldsAndOutsidePlacement(t *testing
 	}{
 		{"Model options header", 32}, {"Model options source", 16.5}, {"Model Agent field", 59.5},
 		{"Model options effort title", 19.5}, {"Model effort segments", 36}, {"Model context field", 59.5},
-		{"Model vision setting", 40}, {"Edit model defaults: " + target.ModelID, 32}, {"Model options scope", 16.5},
+		{"Model vision setting", 40}, {"Edit model defaults: " + target.ModelID, 32},
 	}
 	previous := ui.Rect{}
 	for i, component := range components {
@@ -90,6 +90,9 @@ func TestWorkspaceModelOptionsMatchCanonicalFieldsAndOutsidePlacement(t *testing
 	if tester.HasText("128000") || !p.composer.modelPicker.inlineOptions.vision {
 		t.Fatal("capability or scope presentation invented unsupported facts")
 	}
+	if settings, ok := tester.Access("Edit model defaults: " + target.ModelID); !ok || settings.Description != "模型默认 · 保存后下一轮生效。" || tester.HasText("保存后下一轮生效") {
+		t.Fatal("model options scope should be available on demand", settings, tester.Texts())
+	}
 	connectionClick(t, tester, "Model context limit")
 	if tester.Focused("Model context limit") {
 		t.Fatal("undeclared Context limit became editable")
@@ -103,6 +106,11 @@ func TestWorkspaceModelOptionsMatchCanonicalFieldsAndOutsidePlacement(t *testing
 func TestWorkspaceModelOptionsAgentKeyboardOnlyChangesDraft(t *testing.T) {
 	p, tester, target := workspaceOptionsFixture(t, 1440, 960)
 	connectionClick(t, tester, "Model effort: 高")
+	connectionClick(t, tester, "Model Agent")
+	tester.Key(0, ui.KeyEscape)
+	if !tester.Focused("Model Agent") || p.composer.modelPicker.config == "" || !p.composer.targetOpen {
+		t.Fatal("dismissing the Agent select closed its containing popovers or lost focus")
+	}
 	connectionClick(t, tester, "Model Agent")
 	tester.Key(0, ui.KeyHome)
 	tester.Key(0, ui.KeyEnter)

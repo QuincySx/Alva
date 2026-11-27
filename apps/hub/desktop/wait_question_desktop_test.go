@@ -139,10 +139,10 @@ func TestNativeDurableQuestionControlsSurviveReopenAndDoNotGrantPermission(t *te
 			}
 			openWaits := func() {
 				t.Helper()
-				if err := workspaceTestOpenMenu(tester); err != nil {
+				if err := workspaceTestOpenConversationMenu(tester); err != nil {
 					t.Fatal(err)
 				}
-				box, found := tester.Find("More actions")
+				box, found := tester.Find("Current conversation actions")
 				if !found || box.Y < 0 || box.Y+box.H > 818 {
 					t.Fatal("menu remains outside the default viewport", box)
 				}
@@ -150,13 +150,13 @@ func TestNativeDurableQuestionControlsSurviveReopenAndDoNotGrantPermission(t *te
 					t.Fatal(err)
 				}
 			}
-			openWaits()
+			click("Review waiting task")
 			settlePage(t, tester, page)
 			if calls.Load() != 1 || !tester.HasText("Choose the task input explicitly") || tester.HasText("Explicit result JSON (at most 16 KiB)") {
 				t.Fatal("cold question needs manual JSON or restarted execution", calls.Load(), page.wait)
 			}
 			before := page.wait.View
-			click("Save clarification without executing") // No default or implicit blank answer.
+			click("Save clarification") // No default or implicit blank answer.
 			var expected interaction.Answer
 			switch kind {
 			case "single", "expired":
@@ -168,14 +168,14 @@ func TestNativeDurableQuestionControlsSurviveReopenAndDoNotGrantPermission(t *te
 				click("3. Third choice")
 				click("✓ 1. First choice")
 				click("✓ 3. Third choice")
-				click("Save clarification without executing") // An empty selection cannot be submitted.
+				click("Save clarification") // An empty selection cannot be submitted.
 				click("3. Third choice")
 				click("1. First choice")
 				expected.Selected = []int{1, 3}
 			case "text":
 				click("Clarification answer · Saved clarification")
 				tester.Type(" \t ")
-				click("Save clarification without executing")
+				click("Save clarification")
 				unchanged, err := app.Service.Waits(t.Context(), session.ID)
 				if err != nil || unchanged.Snapshot.Revision != before.Snapshot.Revision || !tester.HasText("Answer cannot be blank.") {
 					t.Fatal("blank text was accepted or not explained", unchanged, err)
@@ -183,7 +183,7 @@ func TestNativeDurableQuestionControlsSurviveReopenAndDoNotGrantPermission(t *te
 				click("Clarification answer · Saved clarification")
 				tester.Key(ui.Cmd, ui.KeyA)
 				tester.Type(strings.Repeat("<", 3000)) // JSON escaping exceeds 16 KiB even though UTF-8 text does not.
-				click("Save clarification without executing")
+				click("Save clarification")
 				if !tester.HasText("Answer exceeds the 16 KiB saved JSON limit.") {
 					t.Fatal("encoded answer limit was not explained")
 				}
@@ -228,7 +228,7 @@ func TestNativeDurableQuestionControlsSurviveReopenAndDoNotGrantPermission(t *te
 				draft := page.wait.Answers[page.wait.View.Snapshot.State.Requests[0].ID]
 				revision := page.wait.View.Snapshot.Revision
 				click("1. First choice")
-				click("Save clarification without executing")
+				click("Save clarification")
 				click("Continue this waiting Turn")
 				if !tester.HasText("请求已过期") || page.paneBusy || page.wait.View.CanResume || page.wait.View.Snapshot.Revision != revision || page.wait.Answers[page.wait.View.Snapshot.State.Requests[0].ID] != draft || calls.Load() != 1 || app.Runtime.SessionActive(session.ID) {
 					t.Fatal("expired question admitted an answer or execution", page.wait, calls.Load())
@@ -237,7 +237,7 @@ func TestNativeDurableQuestionControlsSurviveReopenAndDoNotGrantPermission(t *te
 			}
 			page.poll()
 			waitNativePage(t, tester, page, func() bool { return page.wait.Current })
-			click("Save clarification without executing")
+			click("Save clarification")
 			settlePage(t, tester, page)
 			var saved interaction.Answer
 			view := page.wait.View
@@ -249,7 +249,7 @@ func TestNativeDurableQuestionControlsSurviveReopenAndDoNotGrantPermission(t *te
 			page, tester = newPage()
 			openWaits()
 			settlePage(t, tester, page)
-			if calls.Load() != 1 || !page.wait.View.CanResume || tester.HasText("Save clarification without executing") {
+			if calls.Load() != 1 || !page.wait.View.CanResume || tester.HasText("Save clarification") {
 				t.Fatal("saved answer was lost, editable or executed on reopen", page.wait, calls.Load())
 			}
 			click("Continue this waiting Turn")

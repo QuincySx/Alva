@@ -1,0 +1,120 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>设置 / 23b 本机智能体</title>
+  <link rel="stylesheet" href="../../tokens.css">
+</head>
+<body data-canvas="01 产品界面" class="w-viewport-width h-viewport-height flex flex-row items-start justify-start gap-3 pt-2 pb-3 px-3 bg-canvas">
+  <!-- 需求与标注见 docs/design/alva/requirements/*.md：req_alva_navigation_native_shell、req_alva_navigation_settings、req_alva_provider_save、req_alva_provider_keys -->
+  <sp-use component="SettingsNav" data-name="SettingsNav" props="Category: Models" class="w-navigation h-full">
+    <sp-use data-name="Developer" data-click="设置/37 开发者测试"></sp-use>
+    <sp-use data-name="Gateway" data-click="设置/36 Gateway"></sp-use>
+    <sp-use data-name="General" data-click="设置/31 通用"></sp-use>
+    <sp-use data-name="Models" data-click="设置/23 模型与连接"></sp-use>
+    <sp-use data-name="Plugins" data-click="设置/32 插件与工具"></sp-use>
+    <sp-use data-name="Security" data-click="设置/35 权限与安全"></sp-use>
+    <sp-use data-name="Skills" data-click="设置/33 规则与 Skills"></sp-use>
+    <sp-use data-name="Storage" data-click="设置/34 数据与存储"></sp-use>
+  </sp-use>
+  <div data-name="SettingsRegion" class="flex flex-col w-full h-full items-start justify-start rounded-card bg-surface">
+    <div data-name="ReturnRow" class="flex flex-row w-full h-control-height items-center justify-start px-6">
+      <sp-use component="Button" data-name="HeaderReturn" props="Content: Leading; Kind: Ghost; State: Default" data-click="工作台/22 对话与面板" class="w-fit h-control-height">
+        <sp-use data-name="Icon" props="Name: ChevronLeft"></sp-use>
+        <p data-name="Label">返回工作台</p>
+      </sp-use>
+    </div>
+    <div data-name="SettingsMain" class="flex flex-col w-full h-full items-start justify-start gap-4 p-6 max-w-[1120px]">
+      <div data-name="PageTitle" class="flex flex-row w-full h-fit items-center justify-start gap-4">
+        <div data-name="PageTitleCopy" class="flex flex-col w-full h-fit items-start justify-start gap-1">
+          <p data-name="PageTitleTitle" class="w-full h-fit type-heading-strong text-text">模型与连接</p>
+        </div>
+        <div data-name="DefaultSelection" class="flex flex-row w-fit h-fit items-center justify-end gap-2">
+          <p data-name="DefaultLabel" class="w-fit h-fit type-caption text-secondary">新任务默认模型</p>
+          <sp-use component="Button" data-name="DefaultModel" data-click="overlay:设置/23d 本机来源默认模型; position: bottom-right; relative-to: self; close-outside" props="Content: Trailing; Kind: Ghost; State: Default" class="w-fit h-control-height">
+            <p data-name="Label">自动 · Codex</p>
+          </sp-use>
+        </div>
+      </div>
+      <div data-name="Manager" class="flex flex-row w-full h-full items-start justify-start gap-4">
+        <div data-name="Connections" class="flex flex-col w-[208px] h-full items-start justify-start gap-1 pr-3 border-r border-border border-inside">
+          <div data-name="ConnectionsHead" class="flex flex-row w-full h-fit items-center justify-start gap-2 px-2">
+            <p data-name="ConnectionsLabel" class="w-full h-fit type-caption-strong text-secondary">API 连接</p>
+            <sp-use component="Button" data-name="AddConnection" props="Content: Leading; Kind: Ghost; State: Default" data-click="overlay:连接/24 选择供应商; position: center; backdrop; close-outside" class="w-fit h-control-height">
+              <p data-name="Label">添加连接</p>
+              <sp-use data-name="Icon" props="Name: Plus"></sp-use>
+            </sp-use>
+          </div>
+        <sp-use component="ConnectionRow" data-name="OpenAI" data-click="设置/23 模型与连接" props="State: Default" class="w-full h-fit">
+          <div data-name="Copy">
+            <p data-name="Title">OpenAI 主连接</p>
+            <p data-name="Description" class="hidden"></p>
+          </div>
+        </sp-use>
+        <sp-use component="ConnectionRow" data-name="Anthropic" props="State: Default" class="w-full h-fit">
+          <sp-use data-name="Status" class="hidden"></sp-use>
+          <div data-name="Copy">
+            <p data-name="Title">Anthropic · 工作</p>
+            <p data-name="Description" class="hidden"></p>
+          </div>
+        </sp-use>
+        <sp-use component="ConnectionRow" data-name="DeepSeek" props="State: Default" class="w-full h-fit">
+          <sp-use data-name="Status" class="hidden"></sp-use>
+          <div data-name="Copy">
+            <p data-name="Title">DeepSeek</p>
+            <p data-name="Description" class="hidden"></p>
+          </div>
+        </sp-use>
+        <sp-use component="ConnectionRow" data-name="Gemini" props="State: Default" class="w-full h-fit">
+          <sp-use data-name="Status" class="hidden"></sp-use>
+          <div data-name="Copy">
+            <p data-name="Title">Google Gemini</p>
+            <p data-name="Description" class="hidden">连接已停用</p>
+          </div>
+        </sp-use>
+          <div data-name="LocalSources" class="flex flex-col w-full h-fit pt-4">
+            <sp-use component="NavItem" data-name="LocalAgents" props="State: Selected; Depth: Root" class="w-full h-control-height">
+              <sp-use data-name="Icon" props="Name: Terminal"></sp-use>
+              <p data-name="Label">本机 AI 工具</p>
+              <p data-name="Meta" class="hidden"></p>
+            </sp-use>
+          </div>
+        </div>
+        <div data-name="Detail" class="flex flex-col w-full h-full items-start justify-start px-4 gap-3">
+          <div data-name="LocalHeader" class="flex flex-row w-full h-fit items-center justify-start gap-2">
+            <div data-name="Heading" class="flex flex-row w-full h-fit items-center gap-1">
+              <p data-name="Title" class="w-fit h-fit type-subtitle-strong text-text">本机 AI 工具</p>
+              <sp-use component="Icon" data-name="Help" props="Name: Warning" class="w-icon-small h-icon-small"><p data-name="Glyph" class="type-icon-small text-secondary"></p></sp-use>
+            </div>
+            <sp-use component="Button" data-name="Detect" props="Content: Leading; Kind: Ghost; State: Default" class="w-fit h-control-height">
+              <sp-use data-name="Icon" props="Name: Refresh"></sp-use>
+              <p data-name="Label">重新检测</p>
+            </sp-use>
+          </div>
+          <div data-name="CodexRow" class="flex flex-row w-full h-fit items-center justify-start gap-4 py-2 border-b border-border border-inside">
+            <p data-name="Name" class="w-full h-fit type-body-strong text-text">Codex</p>
+            <p data-name="Status" class="w-fit h-fit type-caption text-secondary">已启用</p>
+            <sp-use component="Button" data-name="Action" props="Content: Text; Kind: Ghost; State: Default" class="w-fit h-control-height">
+              <p data-name="Label">停用</p>
+            </sp-use>
+          </div>
+          <div data-name="ClaudeCodeRow" class="flex flex-row w-full h-fit items-center justify-start gap-4 py-2 border-b border-border border-inside">
+            <p data-name="Name" class="w-full h-fit type-body-strong text-text">Claude Code</p>
+            <p data-name="Status" class="w-fit h-fit type-caption text-secondary">未接入</p>
+            <sp-use component="Button" data-name="Action" props="Content: Text; Kind: Ghost; State: Default" class="w-fit h-control-height">
+              <p data-name="Label">接入</p>
+            </sp-use>
+          </div>
+          <div data-name="PiRow" class="flex flex-row w-full h-fit items-center justify-start gap-4 py-2 border-b border-border border-inside">
+            <p data-name="Name" class="w-full h-fit type-body-strong text-text">Pi</p>
+            <p data-name="Status" class="w-fit h-fit type-caption text-secondary">未接入</p>
+            <sp-use component="Button" data-name="Action" props="Content: Text; Kind: Ghost; State: Default" class="w-fit h-control-height">
+              <p data-name="Label">接入</p>
+            </sp-use>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

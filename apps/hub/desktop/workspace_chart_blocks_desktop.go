@@ -1,6 +1,6 @@
 // INPUT: product.ParseChart values, the MyGo ui/markdown code-block hook and ui/chart scales, marks, paths and selection
-// OUTPUT: transcriptCharts: a bounded parse cache, per-block view state and the "chart" code-block renderer for Message Stream Markdown
-// POS: [L7 Hub UI] Trusted native drawing of model-supplied chart data in the Message Stream only; the data is never executed
+// OUTPUT: transcriptCharts: a bounded parse cache, per-block view state and the shared "chart" fence renderer; fencedBlockUnclosedAtEnd for data blocks
+// POS: [L7 Hub UI] Draws bounded data charts in message and project file Markdown.
 //go:build desktop
 
 package hubdesktop
@@ -40,10 +40,15 @@ var (
 )
 
 func chartColor(t *ui.Theme, i int) ui.Color {
-	if t.Dark {
-		return chartPaletteDark[i%len(chartPaletteDark)]
+	colors := chartColors(t.Dark)
+	return colors[i%len(colors)]
+}
+
+func chartColors(dark bool) []ui.Color {
+	if dark {
+		return chartPaletteDark[:]
 	}
-	return chartPaletteLight[i%len(chartPaletteLight)]
+	return chartPaletteLight[:]
 }
 
 // chartViewKey names one chart block within one message of one session; the
@@ -76,7 +81,7 @@ type transcriptCharts struct {
 	parses    int
 	views     map[chartViewKey]*chartView
 	viewOrder []chartViewKey
-	// The message whose Markdown is being built; set only around that call.
+	// The document whose Markdown is being built; set only around that call.
 	// text is its complete text, ahead of what a reveal animation has shown.
 	session, row, text string
 	streaming          bool
@@ -86,9 +91,7 @@ func newTranscriptCharts() *transcriptCharts {
 	return &transcriptCharts{entries: make(map[string]*chartEntry), views: make(map[chartViewKey]*chartView)}
 }
 
-// scope binds the chart hook to one message for the duration of build: the
-// virtual list may build rows during layout, but each Markdown build is
-// synchronous, so the hook always sees the message it is drawing.
+// scope binds the chart hook to one document for its synchronous build.
 func (t *transcriptCharts) scope(session, row, text string, streaming bool, build func()) {
 	if t == nil {
 		build()
@@ -102,12 +105,13 @@ func (t *transcriptCharts) scope(session, row, text string, streaming bool, buil
 	build()
 }
 
-// chartUnclosedAtEnd reports whether an open block's code already ends the
-// message's complete text, so no closing fence can follow. Right after a reply
-// completes, the reveal animation may still show a prefix: the block then looks
-// open only because the rest has not been shown, and its code is not yet the
-// end of the text. Whitespace is ignored so indented (list) fences compare too.
-func chartUnclosedAtEnd(code, text string) bool {
+// fencedBlockUnclosedAtEnd reports whether an open data block's code (chart or
+// table, named by language) already ends the message's complete text, so no
+// closing fence can follow. Right after a reply completes, the reveal animation
+// may still show a prefix: the block then looks open only because the rest has
+// not been shown, and its code is not yet the end of the text. Whitespace is
+// ignored so indented (list) fences compare too.
+func fencedBlockUnclosedAtEnd(code, text, language string) bool {
 	squeeze := func(s string) string {
 		return strings.Map(func(r rune) rune {
 			if unicode.IsSpace(r) {
@@ -119,7 +123,7 @@ func chartUnclosedAtEnd(code, text string) bool {
 	code, text = squeeze(code), squeeze(text)
 	if code == "" {
 		// An opening fence with nothing after it.
-		return strings.HasSuffix(text, "```chart") || strings.HasSuffix(text, "~~~chart")
+		return strings.HasSuffix(text, "```"+language) || strings.HasSuffix(text, "~~~"+language)
 	}
 	return strings.HasSuffix(text, code)
 }
@@ -215,7 +219,7 @@ func (t *transcriptCharts) view(key chartViewKey) *chartView {
 func (t *transcriptCharts) render(c *ui.Context, block *markdown.CodeBlockView) {
 	label := fmt.Sprintf("%s#%d", t.row, block.Index)
 	if block.Open {
-		if t.streaming || !chartUnclosedAtEnd(block.Code(), t.text) {
+		if t.streaming || !fencedBlockUnclosedAtEnd(block.Code(), t.text, "chart") {
 			chartPlaceholder(c, label)
 			return
 		}

@@ -1,6 +1,6 @@
 // INPUT: Installed bundle executable, bounded explicit Resources launch manifest and existing bootstrap external snapshots
-// OUTPUT: No-argument bundle launch options and approved per-engine PATH without ambient configuration discovery
-// POS: [L7 Hub product] Reuses normal desktop startup for an explicitly installed product profile; ordinary CLI flags remain mandatory
+// OUTPUT: No-argument bundle launch options, a shared owner-only (0700) per-user default and approved per-engine PATH without ambient configuration discovery
+// POS: [L7 Hub product] Resolves the installed bundle profile and the data directory shared with explicit --use-app-data launches
 //go:build desktop
 
 package main
@@ -28,8 +28,8 @@ type desktopLaunchProfile struct {
 	Bundle bool `json:"-"`
 }
 
-// userDataDirectory is the per-user default of an installed bundle. A variable
-// so tests never touch the real home.
+// userDataDirectory resolves the default for installed bundles and explicit
+// --use-app-data launches. Tests substitute an isolated path.
 var userDataDirectory = func() (string, error) {
 	base, err := os.UserConfigDir() // ~/Library/Application Support on macOS
 	if err != nil || !filepath.IsAbs(base) {
@@ -53,6 +53,36 @@ func bundleDataDirectory(root string) string {
 	return root
 }
 
+// bundleExecutable reports a canonical executable inside *.app/Contents/MacOS.
+func bundleExecutable(canonical string) bool {
+	macOS := filepath.Dir(canonical)
+	contents := filepath.Dir(macOS)
+	return filepath.Base(macOS) == "MacOS" && filepath.Base(contents) == "Contents" && filepath.Ext(filepath.Dir(contents)) == ".app"
+}
+
+// launchedAsBundle is a no-argument start of an installed *.app: the person
+// double-clicked it and cannot see stderr.
+func launchedAsBundle(executable string, args []string) bool {
+	if len(args) != 0 {
+		return false
+	}
+	canonical, err := filepath.EvalSymlinks(executable)
+	return err == nil && bundleExecutable(canonical)
+}
+
+// keepBundleDataDirectoryPrivate keeps the bundle's own default data
+// directory owner-only (0700). A directory another tool or a copy left group
+// or world accessible is tightened when it is a real directory this user can
+// change; anything else is left for the strict private check to refuse. It is
+// never applied to an explicit --data-dir.
+func keepBundleDataDirectoryPrivate(directory string) {
+	info, err := os.Lstat(directory)
+	if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 || info.Mode().Perm()&0077 == 0 {
+		return
+	}
+	_ = os.Chmod(directory, 0700)
+}
+
 type desktopExternalEnvironment struct {
 	Path string `json:"PATH"`
 }
@@ -67,12 +97,10 @@ func loadDesktopLaunchProfile(executable string, args []string) (desktopLaunchPr
 	if err != nil {
 		return launch, errors.New("desktop executable unavailable")
 	}
-	macOS := filepath.Dir(canonical)
-	contents := filepath.Dir(macOS)
-	bundle := filepath.Dir(contents)
-	if filepath.Base(macOS) != "MacOS" || filepath.Base(contents) != "Contents" || filepath.Ext(bundle) != ".app" {
+	if !bundleExecutable(canonical) {
 		return launch, nil
 	}
+	contents := filepath.Dir(filepath.Dir(canonical))
 	launch.Bundle = true
 	manifest := filepath.Join(contents, "Resources", desktopLaunchProfileName)
 	info, err := os.Lstat(manifest)

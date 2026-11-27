@@ -268,7 +268,7 @@ func TestNativeHistoryVirtualizationAndReadingAnchor(t *testing.T) {
 	if m.Messages[after].ID != anchorID || v.list.AtEnd() {
 		t.Fatal("new message displaced the user's reading anchor")
 	}
-	if err := tt.Click("Jump to latest"); err != nil {
+	if err := tt.Click("跳到最新消息"); err != nil {
 		t.Fatal(err)
 	}
 	if !v.list.AtEnd() {
@@ -291,13 +291,13 @@ func TestNativeStopAndTerminalMarkdown(t *testing.T) {
 	if err := tt.Click("Stop"); err != nil {
 		t.Fatal(err)
 	}
-	if stops != 1 || !tt.HasText("Stopping — waiting for runtime acknowledgement") {
+	if stops != 1 || m.Status != Stopping || !tt.HasText("Stopping…") {
 		t.Fatal("Stop must wait for runtime acknowledgement")
 	}
 	m.Observe("run", 2, "**partial**\n\nStopped safely.", Cancelled, "")
 	tt.Frame()
 	tt.Advance(time.Second)
-	if !tt.HasText("Stopped — partial output retained") || !tt.HasText("Stopped safely.") {
+	if _, ok := tt.Find("Stopped"); !ok || !tt.HasText("Stopped safely.") {
 		t.Fatalf("terminal Markdown or status missing: %q", tt.Texts())
 	}
 }

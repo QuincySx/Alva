@@ -14,7 +14,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -24,6 +23,7 @@ import (
 	"github.com/QuincySx/Alva/apps/hub/bootstrap"
 	"github.com/QuincySx/Alva/integration/llm/eval"
 	"github.com/QuincySx/Alva/integration/llm/provider"
+	"github.com/QuincySx/Alva/sdk/llm/wire"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -90,6 +90,149 @@ func settleDeveloper(t *testing.T, p *NativePage, tester *ui.Tester) {
 	}
 	t.Fatal("developer controls did not settle", p.developer.snapshot, p.developer.problem)
 }
+
+func TestNativeDeveloperAgentShowsActualStepsAndIndependentChecks(t *testing.T) {
+	s, _ := fixture(t)
+	var calls atomic.Int32
+	followUp := make(chan struct{})
+	release := make(chan struct{})
+	var releaseOnce sync.Once
+	allowFollowUp := func() { releaseOnce.Do(func() { close(release) }) }
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		data, _ := io.ReadAll(r.Body)
+		if r.URL.Path != "/selected" || r.Header.Get("Authorization") != "Bearer fixture-agent-key" || !bytes.Contains(data, []byte(`"model":"selected-model"`)) {
+			t.Error("agent evaluation did not use the selected route")
+		}
+		var tool string
+		var args map[string]string
+		n := calls.Add(1)
+		switch n {
+		case 1:
+			tool, args = "list_directory", map[string]string{"path": "logs"}
+		case 2:
+			if !bytes.Contains(data, []byte("check-current.jsonl")) {
+				t.Error("real list receipt did not reach the agent model")
+			}
+			close(followUp)
+			<-release
+			tool, args = "write_file", map[string]string{"path": "out/release.json", "content": `{"config_source":"config/current.json","services":[{"id":"indexer","version":"2.4.1"},{"id":"console","version":"0.9.3"}],"blockers":[{"service":"console","code":"missing_manifest","source":"logs/check-current.jsonl"}]}`}
+		}
+		delta := map[string]any{"content": "private-agent-reply"}
+		finish := "stop"
+		if tool != "" {
+			raw, _ := json.Marshal(args)
+			delta["content"] = "private-agent-preface"
+			delta["tool_calls"] = []any{map[string]any{"index": 0, "id": fmt.Sprintf("release-%d", n), "type": "function", "function": map[string]any{"name": tool, "arguments": string(raw)}}}
+			finish = "tool_calls"
+		}
+		event, _ := json.Marshal(map[string]any{"choices": []any{map[string]any{"index": 0, "delta": delta, "finish_reason": finish}}, "usage": map[string]int{"prompt_tokens": 15, "completion_tokens": 8}})
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprintf(w, "data: %s\n\ndata: [DONE]\n\n", event)
+	}))
+	defer func() { allowFollowUp(); upstream.Close() }()
+	var err error
+	s.Developer, err = developer.NewService([]developer.Route{
+		{ID: "other", Protocol: provider.OpenAIChatKind, Provider: provider.Config{Endpoint: upstream.URL + "/other", Model: "other-model"}},
+		{ID: "selected", Protocol: provider.OpenAIChatKind, Provider: provider.Config{Endpoint: upstream.URL + "/selected", Model: "selected-model", APIKey: "fixture-agent-key"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { allowFollowUp(); _ = s.Developer.Close(t.Context()) }()
+	p := NewNativePage(s)
+	tester := ui.NewTester(workspaceStaticView(p), 1320, 1000)
+	if err = workspaceTestWorkbenchMenu(tester, "开发者"); err != nil {
+		t.Fatal(err)
+	}
+	connectionClick(t, tester, "Agent evaluation")
+	connectionClick(t, tester, "other · other-model")
+	connectionClick(t, tester, "selected · selected-model")
+	developerTesterEdit(t, tester, "Total call budget", "8")
+	connectionClick(t, tester, "Preview developer plan")
+	if p.developer.plan.Kind != developer.EvaluateAgent || p.developer.plan.MaxCallsPerTrial != 8 ||
+		p.developer.plan.Reports[0].Target.ID != "selected" || calls.Load() != 0 ||
+		!tester.HasText("独立验收 · 5 项") || !tester.HasText("当前服务和版本") {
+		t.Fatal("agent preview did not expose the selected route, budget and planned checks", p.developer.plan, p.developer.problem)
+	}
+	connectionClick(t, tester, "Run agent evaluation")
+	select {
+	case <-followUp:
+	case <-time.After(3 * time.Second):
+		t.Fatal("agent did not reach the second model request", p.developer.snapshot, p.developer.problem)
+	}
+	p.pollDeveloper()
+	tester.Frame()
+	trial := p.developer.snapshot.Report.Trials[0]
+	if trial.Status != "running" || trial.Checks[0].Status != "pending" || len(trial.Steps) != 3 ||
+		trial.Steps[1].ToolNames["list_directory"] != 1 || trial.Steps[2].Status != "running" ||
+		!tester.HasText("实际步骤 · 3") {
+		t.Fatal("live agent events or pending checks were lost", trial)
+	}
+	allowFollowUp()
+	settleDeveloper(t, p, tester)
+	tester.Frame()
+	result := p.developer.snapshot.Report.Reports[0].Results[0]
+	if p.developer.snapshot.State != "completed" || calls.Load() != 3 ||
+		p.developer.snapshot.Report.Reports[0].Passed != 1 || !tester.HasText("Agent 评估结果") ||
+		!tester.HasText("实际步骤 · 5") || !tester.HasText("独立验收 · 5/5 通过") ||
+		!developerAgentDetailVisible(tester, "Agent step 5") || !developerAgentDetailVisible(tester, "保留原始输入") ||
+		result.TextBytes != len("private-agent-reply") || result.Usage == nil || result.Usage.InputTokens != 45 || result.Usage.OutputTokens != 24 {
+		t.Fatal("agent report did not expose actual steps and verified artifact", p.developer.snapshot, p.developer.problem)
+	}
+	raw, _ := json.Marshal(p.developer.snapshot.Report)
+	for _, value := range []string{upstream.URL, "fixture-agent-key", "private-agent-reply", "private-agent-preface", "missing_manifest"} {
+		if bytes.Contains(raw, []byte(value)) {
+			t.Fatal("agent report leaked private route or model data")
+		}
+	}
+	sessions, err := s.Store.ListSessions(t.Context(), 100)
+	if err != nil || len(sessions) != 0 {
+		t.Fatal("agent evaluation created a chat session", sessions, err)
+	}
+	saveChatScreenshot(t, tester, "result.png")
+}
+
+func developerAgentDetailVisible(tester *ui.Tester, label string) bool {
+	viewport, ok := tester.Find("Agent steps and artifact checks")
+	item, found := tester.Find(label)
+	return ok && found && item.Y >= viewport.Y && item.Y+item.H <= viewport.Y+viewport.H
+}
+
+func TestNativeDeveloperAgentLongTimelineCanScrollToLastCheck(t *testing.T) {
+	trial := developer.TrialTrace{TargetID: "fixture", CaseID: "T06", Trial: 1, Status: "failed",
+		Checks: []developer.TrialStep{{Kind: "release_inputs_unchanged", Status: "failed", Finding: "release_inputs_changed"}}}
+	for range 40 {
+		trial.Steps = append(trial.Steps, developer.TrialStep{Kind: "model_request", Status: "passed", Usage: &wire.Usage{InputTokens: 10, OutputTokens: 5}})
+	}
+	second := developer.TrialTrace{TargetID: "fixture", CaseID: "T06", Trial: 2, Status: "passed"}
+	report := developer.Report{Kind: developer.EvaluateAgent, Trials: []developer.TrialTrace{trial, second}}
+	selection := 0
+	tester := ui.NewTester(func(c *ui.Context) {
+		c.DisableAnimations()
+		buildDeveloperTrials(c, report, nil, "completed_with_failures", &selection, nil)
+	}, 920, 620)
+	row, ok := tester.Find("T06 · 发布报告 · 第 2 轮 · 通过")
+	if !ok {
+		t.Fatal("second trial row is missing")
+	}
+	tester.ClickAt(row.X+row.W*0.75, row.Y+row.H/2)
+	if selection != 2 {
+		t.Fatal("clicking the row between the label and the status did not select the trial")
+	}
+	if err := tester.Click("T06 · 发布报告 · 第 1 轮 · 未通过"); err != nil || selection != 1 {
+		t.Fatal("first trial could not be selected again", err)
+	}
+	scroll, ok := tester.Find("Agent steps and artifact checks")
+	if !ok || developerAgentDetailVisible(tester, "保留原始输入") {
+		t.Fatal("long agent evidence fits without scrolling")
+	}
+	tester.Scroll(scroll.X+scroll.W/2, scroll.Y+scroll.H/2, 0, 3000)
+	tester.Frame()
+	if !developerAgentDetailVisible(tester, "Agent step 40") || !developerAgentDetailVisible(tester, "保留原始输入") {
+		t.Fatal("could not scroll to the last step and artifact check")
+	}
+}
+
 func TestNativeDeveloperOptionsSeparateTestsAndEvaluationWithoutSession(t *testing.T) {
 	s, requests := fixture(t)
 	var calls atomic.Int32
@@ -107,7 +250,7 @@ func TestNativeDeveloperOptionsSeparateTestsAndEvaluationWithoutSession(t *testi
 	defer s.Developer.Close(t.Context())
 	p := NewNativePage(s)
 	tester := ui.NewTester(workspaceStaticView(p), 1240, 850)
-	if err = workspaceTestMenu(tester, "开发者"); err != nil {
+	if err = workspaceTestWorkbenchMenu(tester, "开发者"); err != nil {
 		t.Fatal(err)
 	}
 	if p.selected != "" || calls.Load() != 0 || !tester.HasText("Integration tests") || !tester.HasText("Model evaluation") {
@@ -120,12 +263,17 @@ func TestNativeDeveloperOptionsSeparateTestsAndEvaluationWithoutSession(t *testi
 	if p.developer.plan.Kind != developer.Test || p.developer.plan.TotalPlannedCalls != 5 || len(p.developer.plan.Scores) != 0 || calls.Load() != 0 {
 		t.Fatal(p.developer.plan, p.developer.problem)
 	}
+	tester.Frame()
+	if !tester.HasText("计划中的用例") || !tester.HasText("核对单选题") || !tester.HasText("验证工具选择") {
+		t.Fatal("cold preview did not show the expected checks")
+	}
+	connectionClick(t, tester, "编辑配置")
 	developerTesterEdit(t, tester, "Total call budget", "4")
 	if err = tester.Click("Run integration tests"); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(p.developer.problem, "Preview") || calls.Load() != 0 {
-		t.Fatal("edited plan ran", p.developer.problem)
+	if p.developer.planBinding != "" || calls.Load() != 0 {
+		t.Fatal("edited plan stayed active or ran", p.developer.problem)
 	}
 	developerTesterEdit(t, tester, "Total call budget", "32")
 	if err = tester.Click("Preview developer plan"); err != nil {
@@ -137,6 +285,13 @@ func TestNativeDeveloperOptionsSeparateTestsAndEvaluationWithoutSession(t *testi
 	settleDeveloper(t, p, tester)
 	if p.developer.snapshot.State != "completed" || calls.Load() != 5 || p.developer.snapshot.Report.Reports[0].Passed != 5 || len(p.developer.snapshot.Report.Scores) != 0 {
 		t.Fatal(p.developer.snapshot, p.developer.problem, calls.Load())
+	}
+	tester.Frame()
+	if _, visible := tester.Find("Latest developer report JSON"); visible || !tester.HasText("接入测试结果") {
+		t.Fatal("the report should lead with the result summary and keep JSON collapsed")
+	}
+	if !tester.HasText("实际调用  ask_human ×1") || !tester.HasText("核对单选题") {
+		t.Fatal("result did not show the observed call and question check")
 	}
 	if err = tester.Click("Model evaluation"); err != nil {
 		t.Fatal(err)
@@ -196,7 +351,7 @@ func TestNativeDeveloperStopFromAnotherWindowCancelsActualRequest(t *testing.T) 
 	}
 	other := NewNativePage(s)
 	tester := ui.NewTester(workspaceStaticView(other), 1240, 850)
-	if err = workspaceTestMenu(tester, "开发者"); err != nil {
+	if err = workspaceTestWorkbenchMenu(tester, "开发者"); err != nil {
 		t.Fatal(err)
 	}
 	if other.developer.snapshot.State != "running" {
@@ -268,12 +423,17 @@ func TestNativeSavedConnectionBecomesDeveloperTargetAndDisableInvalidatesPreview
 	}
 	other := NewNativePage(a.Service)
 	otherTester := openConnectionTestPage(t, other, 1240, 850)
+	connectionClick(t, otherTester, "Connection access details")
 	connectionClick(t, otherTester, "Toggle connection enabled")
 	settleConnections(t, other, otherTester)
 	p.pollDeveloper()
 	tester.Frame()
-	if p.developer.planBinding != "" || len(p.developer.targets) != 0 || !tester.HasText("Latest developer report JSON") || calls.Load() != 5 {
+	if p.developer.planBinding != "" || len(p.developer.targets) != 0 || !tester.HasText("接入测试结果") || calls.Load() != 5 {
 		t.Fatal("cross-window disable kept an executable preview/selection or hid completed evidence")
+	}
+	connectionClick(t, tester, "完整报告（JSON）")
+	if _, visible := tester.Find("Latest developer report JSON"); !visible {
+		t.Fatal("completed report details were lost when the route was disabled")
 	}
 	sessions, err := a.Store.ListSessions(t.Context(), 100)
 	if err != nil || len(sessions) != 0 {

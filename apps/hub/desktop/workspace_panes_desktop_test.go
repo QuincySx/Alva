@@ -109,9 +109,9 @@ func TestWorkspacePaneMotionSettlesAndHonorsReduction(t *testing.T) {
 				if action == "Open resource workspace" && after.W >= before.W || action == "Collapse resource workspace" && after.W <= before.W {
 					t.Fatal("right pane did not resize the main frame", action, before, after)
 				}
-				_, more := tester.Find("More actions")
-				if more != (action == "Open resource workspace") || tester.FramePending() {
-					t.Fatal("right actions or animation did not settle", action, more, tester.FramePending())
+				_, add := tester.Find("Open resource tab")
+				if add != (action == "Open resource workspace") || tester.FramePending() {
+					t.Fatal("right actions or animation did not settle", action, add, tester.FramePending())
 				}
 			}
 		})
@@ -126,7 +126,7 @@ func TestWorkspaceIndependentPaneControlsKeepPlacementAndDraft(t *testing.T) {
 	settleResource(t, p, tester, func() bool { return p.workspaceResourceSession().loaded })
 	left, _ := tester.Find("Collapse session navigation")
 	right, _ := tester.Find("Open resource workspace")
-	if _, shown := tester.Find("More actions"); shown || p.workspaceResourcesVisible() {
+	if _, shown := tester.Find("Open resource tab"); shown || p.workspaceResourcesVisible() {
 		t.Fatal("uninitialized resource view opened without an explicit request")
 	}
 	connectionClick(t, tester, "Open resource workspace")
@@ -140,7 +140,7 @@ func TestWorkspaceIndependentPaneControlsKeepPlacementAndDraft(t *testing.T) {
 		bar.Y+bar.H/2 != header.Y+header.H/2 || closeRight != right {
 		t.Fatal("right pane did not shrink the main frame or retain the opener anchor", main, panel, header, bar, right, closeRight)
 	}
-	if _, shown := tester.Find("More actions"); !shown {
+	if _, shown := tester.Find("Open resource tab"); !shown {
 		t.Fatal("opened resource tabbar has no reachable actions")
 	}
 	sidebar, _ := tester.Find("Session navigation")
@@ -170,18 +170,18 @@ func TestWorkspaceIndependentPaneControlsKeepPlacementAndDraft(t *testing.T) {
 	if err != nil || !saved.Collapsed || len(saved.Tabs) != 0 || p.model.Draft != "保留这个草稿" || p.selected != session.ID || p.Service.Runtime.HasActive() {
 		t.Fatal("view toggles changed draft, session, persisted tabs or execution", saved, err)
 	}
-	// At minimum width, keep the same top-right return while preserving the
-	// existing resource focus policy and the independent left navigation.
+	// At minimum width the top-right return and all three panes still fit.
 	tester.SetSize(960, 850)
 	right, _ = tester.Find("Open resource workspace")
 	connectionClick(t, tester, "Open resource workspace")
 	closeRight, _ = tester.Find("Collapse resource workspace")
-	if closeRight != right || !p.workspaceResourcesFullWidth(960) {
-		t.Fatal("focused resources lost the stationary return", right, closeRight)
+	narrowComposer, narrowComposerShown := tester.Find("Task composer")
+	if closeRight != right || !narrowComposerShown || narrowComposer.W < 400 {
+		t.Fatal("narrow split lost the stationary return or composer", right, closeRight, narrowComposer)
 	}
 	connectionClick(t, tester, "Collapse session navigation")
 	composer, shown := tester.Find("Task composer")
-	if !shown || composer.W < workspaceConversationMinWidth || p.workspaceResourcesFullWidth(960) {
+	if !shown || composer.W < workspaceConversationMinWidth {
 		t.Fatal("hiding the left navigation did not restore a usable split", composer)
 	}
 	p.setPane("handoffs")
@@ -202,15 +202,19 @@ func TestWorkspaceHomeRightPaneIsViewOnly(t *testing.T) {
 	p.model.Draft = "尚未发送"
 	tester := ui.NewTester(workspaceStaticView(p), 1240, 850)
 	connectionClick(t, tester, "Open resource workspace")
-	if _, shown := tester.Find("Resource empty state"); !shown || p.pane != "" || p.selected != "" || !tester.HasText("选择任务后查看资料") {
+	if _, shown := tester.Find("Resource empty state"); !shown || p.pane != "" || p.selected != "" || !tester.HasText("选择任务") || tester.HasText("选择任务后查看资料") {
 		t.Fatal("home opener navigated to task selection instead of opening the right pane")
 	}
-	if _, shown := tester.Find("More actions"); !shown {
-		t.Fatal("view-only home pane lost the application actions")
+	if _, shown := tester.Find("Open resource tab"); !shown {
+		t.Fatal("view-only home pane lost its resource opener")
+	}
+	_ = tester.Click("Open resource tab")
+	if len(tester.Menu()) != 0 {
+		t.Fatal("view-only home pane offered commands without a task", tester.Menu())
 	}
 	connectionClick(t, tester, "Collapse resource workspace")
-	if _, shown := tester.Find("More actions"); shown {
-		t.Fatal("closed right pane left actions in the main header")
+	if _, shown := tester.Find("Open resource tab"); shown {
+		t.Fatal("closed right pane left resource actions in the header")
 	}
 	rows, err := service.Store.ListSessions(t.Context(), 128)
 	if err != nil || len(rows) != 0 || len(requests) != 0 || service.Runtime.HasActive() || p.model.Draft != "尚未发送" {

@@ -1,0 +1,197 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>对话 / 56 上下文用量</title>
+  <link rel="stylesheet" href="../../tokens.css">
+</head>
+<body data-canvas="01 产品界面" class="w-viewport-width h-viewport-height flex flex-row items-start justify-start gap-2 p-2 bg-canvas">
+  <!-- 2026-11-16 按现有实现补稿，待用户整理；需求说明见 sp-chat/conversation-features.md（评审后并入 requirements/）-->
+  <sp-use component="Sidebar" data-name="Sidebar" props="Area: Work" class="w-sidebar h-full">
+    <div data-name="Brand">
+      <sp-use data-name="NewTask" data-click="工作台/21 新任务"></sp-use>
+    </div>
+    <div data-name="SidebarSurface">
+      <sp-use data-name="Partners" data-click="伙伴/27 智能体会话"></sp-use>
+      <div data-name="Navigation">
+        <div data-name="WorktreeList">
+          <div data-name="MainWorktreeRow">
+            <sp-use data-name="MainWorktree" data-click="工作台/22 对话与面板"></sp-use>
+          </div>
+          <div data-name="LoginWorktreeRow">
+            <sp-use data-name="LoginWorktree" data-click="工作台/22 对话与面板"></sp-use>
+          </div>
+        </div>
+        <div data-name="CurrentThread">
+          <sp-use data-name="Session" data-click="工作台/40 等待用户回答"></sp-use>
+        </div>
+      </div>
+      <div data-name="Footer">
+        <sp-use data-name="OpenSettings" data-click="设置/31 通用"></sp-use>
+      </div>
+    </div>
+  </sp-use>
+  <div data-name="Main" class="flex flex-col w-full h-full items-start justify-start gap-2">
+    <div data-name="WorkspaceTabs" class="flex flex-row w-full h-header items-center justify-start gap-1 py-1 px-2">
+      <sp-use component="Tab" data-name="CurrentSessionTab" props="State: Selected" class="w-fit h-control-row">
+        <sp-use data-name="Icon" props="Name: Code"></sp-use>
+        <p data-name="Label">实现登录表单</p>
+      </sp-use>
+      <sp-use component="Tab" data-name="BoundarySessionTab" props="State: Default" class="w-fit h-control-row">
+        <sp-use data-name="Icon" props="Name: Shield"></sp-use>
+        <p data-name="Label">验证登录边界</p>
+      </sp-use>
+      <sp-use component="IconButton" data-name="NewSessionTab" props="State: Default" data-click="工作台/21 新任务" class="w-control-icon h-control-icon">
+        <sp-use data-name="Icon" props="Name: Plus"></sp-use>
+      </sp-use>
+      <div data-name="TabBarSpacer" class="flex flex-col w-full h-[1px] items-start justify-start"></div>
+      <sp-use component="IconButton" data-name="SessionMenu" props="State: Default" class="w-control-icon h-control-icon">
+        <sp-use data-name="Icon" props="Name: ChevronDown"></sp-use>
+      </sp-use>
+      <sp-use component="IconButton" data-name="ResourcePanelToggle" props="State: Default" data-click="工作台/22 对话与面板" class="w-control-icon h-control-icon">
+        <sp-use data-name="Icon" props="Name: Panel"></sp-use>
+      </sp-use>
+    </div>
+    <div data-name="ConversationSurface" class="flex flex-col w-full h-full items-start justify-start rounded-card bg-surface">
+      <div data-name="Body" class="flex flex-row w-full h-full items-start justify-start pt-4 pb-3 px-4">
+        <div data-name="Conversation" class="flex flex-col w-full max-w-[960px] h-full items-start justify-start gap-3">
+          <div data-name="Transcript" class="flex flex-col w-full h-full min-h-[0px] items-start justify-start gap-4">
+            <div data-name="FirstUserTurn" class="flex flex-row w-full h-fit items-start justify-end">
+              <div data-name="UserBubble" class="flex flex-col w-fit h-fit items-start justify-start px-3 py-2 rounded-card bg-subtle">
+                <p data-name="UserText" class="w-fit h-fit type-subtitle-reading text-text">继续整理登录模块的发布记录。</p>
+              </div>
+            </div>
+
+            <div data-name="CompactedLine" class="flex flex-row w-full h-fit items-center justify-start gap-3">
+              <div data-name="StatusIconSlot" class="flex flex-row w-control-height h-fit items-center justify-center">
+                <sp-use component="Icon" data-name="StatusIcon" props="Name: File" class="w-icon-small h-icon-small"><p data-name="Glyph" class="type-icon-small text-secondary"></p></sp-use>
+              </div>
+              <p data-name="StatusText" class="w-full h-fit type-caption text-secondary">已压缩早期对话 · 覆盖 30 条消息（记录 #1–#40） · 手动</p>
+              <sp-use component="Button" data-name="OpenRecord" props="Kind: Ghost; State: Default; Content: Text" class="w-fit h-control-row">
+                <p data-name="Label">查看记录</p>
+              </sp-use>
+            </div>
+            <div data-name="FirstReply" class="flex flex-col w-full h-fit items-start justify-start gap-2">
+              <div data-name="WorkTrace" class="flex flex-col w-full h-fit items-start justify-start gap-1">
+                <sp-use component="Button" data-name="TraceSummary" props="Kind: Ghost; State: Default; Content: Text" class="w-fit h-control-row">
+                  <p data-name="Label">已完成</p>
+                  <sp-use data-name="Trailing" props="Name: ChevronRight" class="shown"></sp-use>
+                </sp-use>
+              </div>
+              <p data-name="AssistantBody" class="w-full h-fit type-subtitle-reading text-text">已整理 11 月的三次发布：表单错误态、凭据失效处理与会话恢复。</p>
+              <div data-name="FirstReplyActions" class="flex flex-row w-full h-fit items-center justify-start gap-1">
+                <sp-use component="IconButton" data-name="CopyMessage" props="State: Default"><sp-use data-name="Icon" props="Name: Copy"></sp-use></sp-use>
+                <sp-use component="IconButton" data-name="MoreMessage" props="State: Default"><sp-use data-name="Icon" props="Name: More"></sp-use></sp-use>
+              </div>
+            </div>
+
+            <div data-name="SecondUserTurn" class="flex flex-row w-full h-fit items-start justify-end">
+              <div data-name="UserBubble" class="flex flex-col w-fit h-fit items-start justify-start px-3 py-2 rounded-card bg-subtle">
+                <p data-name="UserText" class="w-fit h-fit type-subtitle-reading text-text">把每次发布的回滚步骤也补上。</p>
+              </div>
+            </div>
+
+            <div data-name="CompactFailedLine" class="flex flex-row w-full h-fit items-center justify-start gap-3">
+              <div data-name="StatusIconSlot" class="flex flex-row w-control-height h-fit items-center justify-center">
+                <sp-use component="Icon" data-name="StatusIcon" props="Name: Warning" class="w-icon-small h-icon-small"><p data-name="Glyph" class="type-icon-small text-warning"></p></sp-use>
+              </div>
+              <p data-name="StatusText" class="w-full h-fit type-caption text-warning">压缩失败，本次按近期对话截断</p>
+            </div>
+            <div data-name="SecondReply" class="flex flex-col w-full h-fit items-start justify-start gap-2">
+              <div data-name="WorkTrace" class="flex flex-col w-full h-fit items-start justify-start gap-1">
+                <sp-use component="Button" data-name="TraceSummary" props="Kind: Ghost; State: Default; Content: Text" class="w-fit h-control-row">
+                  <p data-name="Label">已完成</p>
+                  <sp-use data-name="Trailing" props="Name: ChevronRight" class="shown"></sp-use>
+                </sp-use>
+              </div>
+              <p data-name="AssistantBody" class="w-full h-fit type-subtitle-reading text-text">三次发布的回滚步骤已补在每条记录末尾，会话恢复那次需要先清理本地缓存。</p>
+              <div data-name="SecondReplyActions" class="flex flex-row w-full h-fit items-center justify-start gap-1">
+                <sp-use component="IconButton" data-name="CopyMessage" props="State: Default"><sp-use data-name="Icon" props="Name: Copy"></sp-use></sp-use>
+                <sp-use component="Button" data-name="Regenerate" props="Kind: Ghost; State: Default; Content: Leading" class="w-fit h-control-row">
+                  <sp-use data-name="Icon" props="Name: Refresh"></sp-use>
+                  <p data-name="Label">重新生成</p>
+                </sp-use>
+                <sp-use component="IconButton" data-name="MoreMessage" props="State: Default" data-click="overlay:对话/47b 消息更多菜单; position: bottom-left; relative-to: self; close-outside"><sp-use data-name="Icon" props="Name: More"></sp-use></sp-use>
+              </div>
+            </div>
+            <div data-name="MessageSpace" class="flex flex-col w-full h-full items-start justify-start"></div>
+          </div>
+          <div data-name="ComposerWithContext" class="flex flex-col w-full h-fit items-start justify-start gap-2">
+            <sp-use component="RunStatus" data-name="Status" props="State: Done" class="w-full h-fit"></sp-use>
+            <div data-name="Editor" class="flex flex-col w-full h-fit items-start justify-start gap-2 p-2 bg-subtle border border-border border-inside rounded-card">
+              <p data-name="Prompt" class="w-full h-fit text-secondary type-subtitle-reading">继续聊聊…</p>
+              <div data-name="Space" class="flex flex-col w-full h-[12px] items-start justify-start"></div>
+              <div data-name="Controls" class="flex flex-row w-full h-fit items-center justify-start gap-2">
+                <sp-use component="IconButton" data-name="Attach" props="State: Default"><sp-use data-name="Icon" props="Name: Plus"></sp-use></sp-use>
+                <sp-use component="Button" data-name="Permission" props="Kind: Ghost; State: Default; Content: Leading" class="w-fit h-control-height">
+                  <sp-use data-name="Icon" props="Name: Shield"></sp-use>
+                  <p data-name="Label">每次询问</p>
+                  <sp-use data-name="Trailing" props="Name: ChevronDown" class="shown"></sp-use>
+                </sp-use>
+                <div data-name="ControlSpace" class="flex flex-col w-full h-[1px] items-start justify-start"></div>
+                <sp-use component="Button" data-name="ContextMeter" props="Kind: Ghost; State: Hover; Content: Leading" class="w-fit h-control-height">
+                  <sp-use data-name="Icon" props="Name: Warning"><p data-name="Glyph" class="type-icon-small text-warning"></p></sp-use>
+                  <p data-name="Label" class="text-warning">上下文 88%</p>
+                  <sp-use data-name="Trailing" props="Name: ChevronDown" class="shown"><p data-name="Glyph" class="type-icon-small text-warning"></p></sp-use>
+                </sp-use>
+                <sp-use component="Button" data-name="Model" props="Kind: Ghost; State: Default; Content: Leading" data-click="overlay:交互/39 模型选择器; position: top-right; relative-to: self; close-outside" class="w-fit h-control-height">
+                  <sp-use data-name="Icon" props="Name: Chip"></sp-use>
+                  <p data-name="Label">GPT · ALVA</p>
+                  <sp-use data-name="Trailing" props="Name: ChevronDown" class="shown"></sp-use>
+                </sp-use>
+                <sp-use component="VoiceInput" data-name="Voice" props="State: Idle" class="w-fit h-control-height"></sp-use>
+                <sp-use component="Button" data-name="Send" props="Kind: Primary; State: Disabled; Content: Icon" class="w-control-height h-control-height bg-surface border border-border border-inside rounded-pill">
+                  <p data-name="Label">发送</p>
+                  <sp-use data-name="Icon" props="Name: ArrowUp"></sp-use>
+                </sp-use>
+              </div>
+            </div>
+          </div>
+          <div data-name="ContextPopover" class="absolute right-[226px] bottom-[58px] flex flex-col w-[320px] h-fit items-start justify-start gap-2 p-3 bg-surface border border-border border-inside rounded-card shadow-popup">
+            <p data-name="PopoverTitle" class="w-full h-fit type-subtitle-strong text-text">上下文</p>
+            <sp-use component="Progress" data-name="Usage" props="State: Running" class="w-full h-fit">
+              <div data-name="Copy">
+                <p data-name="Title">已用 88% · 112,000 / 128,000 tokens</p>
+                <p data-name="Percent" class="hidden"></p>
+              </div>
+              <div data-name="Track">
+                <div data-name="Fill" class="bg-warning"></div>
+                <div data-name="Remaining" class="w-[36px]"></div>
+              </div>
+            </sp-use>
+            <div data-name="Parts" class="flex flex-col w-full h-fit items-start justify-start">
+              <sp-use component="DetailRow" data-name="System" class="w-full h-fit">
+                <p data-name="Label">系统</p>
+                <p data-name="Value" class="text-right">11,000</p>
+              </sp-use>
+
+              <sp-use component="DetailRow" data-name="ToolDefinitions" class="w-full h-fit">
+                <p data-name="Label">工具定义</p>
+                <p data-name="Value" class="text-right">22,000</p>
+              </sp-use>
+
+              <sp-use component="DetailRow" data-name="Summary" class="w-full h-fit">
+                <p data-name="Label">摘要</p>
+                <p data-name="Value" class="text-right">27,500</p>
+              </sp-use>
+
+              <sp-use component="DetailRow" data-name="Recent" class="w-full h-fit">
+                <p data-name="Label">最近消息</p>
+                <p data-name="Value" class="text-right">51,500</p>
+              </sp-use>
+            </div>
+            <p data-name="PartsNote" class="w-full h-fit type-caption text-secondary">构成按最近一次请求的实际总数等比估算。</p>
+            <p data-name="LastRequest" class="w-full h-fit type-caption text-secondary">最近一次请求：输入 110,000（缓存 88,000） · 输出 2,000</p>
+            <p data-name="NearLimit" class="w-full h-fit type-caption text-warning">接近上限，下次请求前会自动压缩早期对话。</p>
+            <p data-name="CompactNote" class="w-full h-fit type-caption text-secondary">把早期对话浓缩成摘要，保留最近的原文；在下次发送时执行。</p>
+            <sp-use component="Button" data-name="Compact" props="Kind: Secondary; State: Default; Content: Leading" class="w-fit h-control-height">
+              <sp-use data-name="Icon" props="Name: File"></sp-use>
+              <p data-name="Label">压缩</p>
+            </sp-use>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

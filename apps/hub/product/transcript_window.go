@@ -1,5 +1,5 @@
 // INPUT: TranscriptChunk pages, the shared history projection, tool views and engine context usage
-// OUTPUT: TranscriptWindow block accumulation, boundary merge (tool views, interaction request/settlement, per-call yielded-wait settlements and the latest context measurement included), superseded todo marking and byte-bounded trimming
+// OUTPUT: TranscriptWindow block accumulation, boundary merge (tool views, call and attempt time spans, interaction request/settlement, per-call yielded-wait settlements and the latest context measurement included), superseded todo marking and byte-bounded trimming
 // POS: [L7 Hub product] UI-thread Message Stream window without I/O; counts blocks and bytes, never events
 package product
 
@@ -89,6 +89,16 @@ func (w *TranscriptWindow) ApplyOlder(chunk TranscriptChunk) {
 			w.view.outcomes[attempt] = outcome
 		}
 	}
+	for attempt, span := range older.spans {
+		current := w.view.spans[attempt]
+		if current.Start == 0 {
+			current.Start = span.Start
+		}
+		if current.End == 0 {
+			current.End = span.End
+		}
+		w.view.spans[attempt] = current
+	}
 	if !w.view.context.decided {
 		w.view.context = older.context
 	}
@@ -156,6 +166,12 @@ func mergeOlder(older, current blockState) blockState {
 	}
 	if merged.Kind == BlockKindTool {
 		merged.Tool = mergeToolView(older.Tool, current.Tool)
+		if merged.Span.Start == 0 {
+			merged.Span.Start = older.Span.Start
+		}
+		if merged.Span.End == 0 {
+			merged.Span.End = older.Span.End
+		}
 	}
 	if merged.Kind == BlockKindInteraction && older.requested && !current.requested {
 		// The older part holds the request, the current part its settlement.
@@ -185,8 +201,13 @@ func (w *TranscriptWindow) Blocks() []Block {
 	for i := range w.view.blocks {
 		blocks[i] = w.view.blocks[i].Block
 		blocks[i].AttemptStatus = w.view.outcomes[blocks[i].AttemptID]
+		blocks[i].AttemptSpan = w.view.spans[blocks[i].AttemptID]
 		blocks[i].Ref = cloneReference(blocks[i].Ref)
 		blocks[i].History = w.view.blocks[i].last
+		if _, yielded := w.view.yielded[blocks[i].ID]; yielded {
+			// Its end event only said it yielded; the call ends after the wait.
+			blocks[i].Span.End = 0
+		}
 	}
 	return blocks
 }

@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/QuincySx/Alva/apps/ui/kit"
 	"strings"
 
 	"github.com/QuincySx/Alva/apps/hub"
@@ -609,7 +610,6 @@ func (p *NativePage) buildWorkspaceCompanions(c *ui.Context) {
 			})
 			workspaceControlIconButton(c, "companion-new", "新建伙伴", "plus", "secondary", v.busy || v.running).Label("New companion").FillWidth().OnClick(p.newWorkspaceCompanion)
 			workspaceControlIconButton(c, "group-new", "新建群聊", "users-round", "secondary", v.busy || v.running).Label("New companion group").FillWidth().OnClick(p.newWorkspaceCompanionGroup)
-			ui.Text(c, "伙伴身份与模型、Agent 分开管理").FontSize(11).TextColor(t.TextMuted).Wrap()
 		})
 		ui.Column(c).Grow(1).MinWidth(0).FillHeight().Padding(24).Gap(16).Children(func() {
 			if v.problem != "" {
@@ -624,8 +624,7 @@ func (p *NativePage) buildWorkspaceCompanions(c *ui.Context) {
 				return
 			}
 			if v.selected == "" {
-				ui.Text(c, "选择伙伴，或创建一个伙伴和群聊").FontSize(20)
-				ui.Text(c, "保存资料和创建群聊不会运行模型。").TextColor(t.TextMuted)
+				ui.Text(c, "选择伙伴或群聊").FontSize(20)
 				return
 			}
 			p.buildWorkspaceCompanionHeader(c)
@@ -647,7 +646,6 @@ func (p *NativePage) buildWorkspaceCompanionHeader(c *ui.Context) {
 	}
 	if v.profile.Deleted || v.group.Deleted {
 		ui.Text(c, name+" · 已删除历史（只读）").FontSize(20)
-		ui.Text(c, "保留原会话与群范围；不会恢复身份、账号授权或执行。").TextColor(c.Theme().TextMuted).Wrap()
 		return
 	}
 	ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
@@ -713,7 +711,6 @@ func (p *NativePage) buildWorkspaceCompanionProfile(c *ui.Context) {
 				}
 			})
 			p.buildWorkspaceCompanionSkills(c)
-			ui.Text(c, "Skill 文本不会授予工具、文件、MCP 或账号权限；资料保存后在下一轮生效。Full 访问须在真实会话中单独确认。").FontSize(workspaceFontCaption).TextColor(c.Theme().TextMuted).Wrap()
 		})
 	})
 	ui.Row(c).Gap(8).Children(func() {
@@ -742,13 +739,17 @@ func (p *NativePage) buildWorkspaceCompanionSkills(c *ui.Context) {
 			sourceIDs = append(sourceIDs, session.ID)
 		}
 	}
-	sourceLabel := ""
+	sourceLabel := "选择来源任务"
+	if len(sources) == 0 {
+		sourceLabel = "没有可用的来源任务"
+	}
 	for i, id := range sourceIDs {
 		if id == v.skillSource {
 			sourceLabel = sources[i]
 		}
 	}
-	workspaceControlSelect(c, "companion-skill-source", &sourceLabel, sources).Label("Companion Skill source session").FillWidth().Disabled(v.busy).OnChange(func() {
+	workspaceControlSelect(c, "companion-skill-source", &sourceLabel, sources).Label("Companion Skill source session").FillWidth().Disabled(v.busy || len(sources) == 0).
+		Tooltip("选择同一工作区的任务，查找已启用的项目 Skills。").OnChange(func() {
 		for i, label := range sources {
 			if label == sourceLabel {
 				v.skillSource = sourceIDs[i]
@@ -756,9 +757,6 @@ func (p *NativePage) buildWorkspaceCompanionSkills(c *ui.Context) {
 			}
 		}
 	})
-	if len(sources) == 0 {
-		ui.Text(c, "先选择一个现有项目工作区；仅从其中已启用的项目 Skills 明确添加引用。").FontSize(workspaceFontCaption).TextColor(c.Theme().TextMuted).Wrap()
-	}
 	for _, entry := range v.skillCatalog {
 		entry := entry
 		workspaceControlButton(c, "companion-skill-add-"+entry.ID, "添加 "+entry.Name, "secondary", v.busy || !entry.Available).Label("Add companion Skill " + entry.Name).OnClick(func() { p.pinWorkspaceCompanionSkill(entry.Name) })
@@ -836,8 +834,8 @@ func (p *NativePage) buildWorkspaceCompanionGroupEditor(c *ui.Context) {
 			limit := fmt.Sprint(v.groupDraft.ReplyLimit)
 			workspaceControlSelect(c, "group-reply-limit", &limit, []string{"1", "2", "3", "4", "8", "16"}).Label("Group reply limit").Disabled(v.busy).OnChange(func() { fmt.Sscan(limit, &v.groupDraft.ReplyLimit) })
 			ui.Text(c, "共享工作区")
-			workspaceControlInput(c, "group-workspace", &v.groupDraft.Workspace).Label("Group workspace").Placeholder("留空创建本群独立私有工作区").FillWidth().Disabled(v.busy)
-			ui.Text(c, "群仅使用本群消息与明确允许在此工作区使用的 Skills；不带入私聊或私人记忆。更换成员/工作区后开启独立记录范围，旧范围仍可查看。").TextColor(c.Theme().TextMuted).Wrap()
+			workspace := workspaceControlInput(c, "group-workspace", &v.groupDraft.Workspace).Label("Group workspace").Placeholder("留空创建本群独立私有工作区").FillWidth().Disabled(v.busy)
+			kit.Tooltip(c, workspace, "更换成员或工作区将另开群记录，旧记录仍可查看。")
 		})
 	})
 	ui.Row(c).Gap(8).Children(func() {
@@ -875,12 +873,11 @@ func (p *NativePage) buildWorkspaceCompanionChat(c *ui.Context) {
 		p.buildQuestions(c)
 		p.chat.BuildMessages(c)
 	} else {
-		ui.Text(c, "返回此伙伴的独立会话以查看历史")
 		workspaceControlButton(c, "companion-observe-private", "查看私聊记录", "secondary").OnClick(func() { p.selectSession(v.conversation.SessionID); p.pane = "companions" })
 	}
 	workspaceControlTextArea(c, "companion-prompt", &v.prompt).Label("Companion message").Height(96).FillWidth().Disabled(v.busy)
 	ui.Row(c).Gap(8).Children(func() {
-		ui.Text(c, "长期私聊与群聊记录相互隔离").FontSize(11).TextColor(c.Theme().TextMuted).Grow(1)
+		ui.Spacer(c)
 		if p.selected == v.conversation.SessionID && p.workspaceComposerRunning() {
 			workspaceControlButton(c, "companion-stop-"+id+"-"+executionID, "停止", "danger", executionID == "" || p.modelStopping()).Label("Stop companion execution").OnClick(func() { p.stopExecution(id, executionID) })
 		} else {
@@ -902,7 +899,7 @@ func (p *NativePage) buildWorkspaceCompanionGroupChat(c *ui.Context) {
 	v := &p.companions
 	running := p.workspaceCompanionGroupRunning()
 	ui.Row(c).FillWidth().Gap(8).Children(func() {
-		ui.Text(c, "仅用户明确发送开启本轮；成员发言不会自动开启下一轮").FontSize(workspaceFontCaption).TextColor(c.Theme().TextMuted).Grow(1).Wrap()
+		ui.Spacer(c).Grow(1)
 		workspaceIconAction(c, "group-refresh", "Refresh companion group messages", "refresh-cw").Disabled(v.busy).OnClick(p.loadWorkspaceCompanionGroup)
 		if !v.group.Deleted {
 			workspaceControlButton(c, "group-stop", "停止本轮", "danger", !running || v.stopping).Label("Stop companion group round").OnClick(p.stopWorkspaceCompanionGroup)
@@ -1098,12 +1095,12 @@ func (p *NativePage) buildWorkspaceCompanionRoundRecovery(c *ui.Context, r hub.C
 	}
 	v := &p.companions
 	review := v.roundReviews[r.ID]
-	ui.Text(c, fmt.Sprintf("已投递 %d / %d 位伙伴；仅继续未完成部分，不重放已完成执行。", r.NextMember, len(r.Members))).FontSize(workspaceFontCaption).Wrap()
+	ui.Text(c, fmt.Sprintf("已投递 %d / %d 位伙伴", r.NextMember, len(r.Members))).Role(ui.RoleStatus).FontSize(workspaceFontCaption).Wrap()
 	for _, member := range r.Members {
 		ui.Text(c, member.Profile.Name+" · 固定 "+workspaceTargetLabel(member.Profile.Target)+" · "+member.Profile.Target.AccountSource+" · "+member.Profile.Target.BillingRoute).FontSize(11).TextColor(c.Theme().TextMuted).Wrap()
 	}
 	if review.Wait != nil && review.Wait.Status == engine.Waiting {
-		ui.Text(c, "此轮等待原伙伴检查点；先保存真实问题/审批结果，再明确继续。").Wrap()
+		ui.Text(c, "等待伙伴检查点").Role(ui.RoleStatus).Wrap()
 	}
 	if r.NextMember < len(r.Members) {
 		member := r.Members[r.NextMember]
@@ -1121,7 +1118,8 @@ func (p *NativePage) buildWorkspaceCompanionRoundRecovery(c *ui.Context, r hub.C
 		}
 	})
 	ui.Row(c).Gap(8).Children(func() {
-		workspaceControlButton(c, "group-continue-"+r.ID, "继续本群回合", "primary", v.running || v.busy || !approved).Label("Continue saved group round " + r.ID).OnClick(func() { p.continueWorkspaceCompanionRound(r, review) })
+		workspaceControlButton(c, "group-continue-"+r.ID, "继续本群回合", "primary", v.running || v.busy || !approved).Label("Continue saved group round " + r.ID).
+			Tooltip("从尚未完成的伙伴继续。").OnClick(func() { p.continueWorkspaceCompanionRound(r, review) })
 		workspaceControlButton(c, "group-terminate-review-"+r.ID, "终止回合…", "secondary", v.running || v.busy).Label("Review group round termination " + r.ID).OnClick(func() { v.terminationRound = r.ID })
 	})
 	if v.terminationRound == r.ID {

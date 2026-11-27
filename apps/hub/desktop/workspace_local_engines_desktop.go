@@ -1,5 +1,5 @@
 // INPUT: Shared LocalEnginesService snapshot (detected CLIs, saved choices, live state) and native MyGo controls
-// OUTPUT: "检测到本机 CLI" section of the connection manager, the "使用本机账号" confirmation sheet and manual executable check
+// OUTPUT: Compact local agent rows, an explicit enablement sheet with login and permission details, and manual executable checks
 // POS: [L7 Hub UI] Page-local view state only; detection, saving and registration stay in the product service and bootstrap
 //go:build desktop
 
@@ -13,17 +13,21 @@ import (
 
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/apps/hub/product"
+	"github.com/QuincySx/Alva/apps/ui/kit"
+	"github.com/QuincySx/Alva/apps/ui/kit/theme"
 	"github.com/egoist/mygo/ui"
 )
+
+const localAIToolsTitle = "本机 AI 工具"
 
 type localEnginesPane struct {
 	requested, busy bool
 	// confirm is the vendor whose enablement awaits explicit confirmation.
-	confirm    string
-	revision   uint64
-	manual     bool
-	manualPath string
-	problem    string
+	confirm      string
+	revision     uint64
+	manualVendor string
+	manualPath   string
+	problem      string
 }
 
 // detectLocalEngines runs once per settings visit unless asked again; it only
@@ -48,7 +52,7 @@ func (p *NativePage) detectLocalEngines(force bool) {
 func (p *NativePage) checkLocalExecutable(vendor string) {
 	v := &p.connections.local
 	path := strings.TrimSpace(v.manualPath)
-	if p.Service.LocalEngines == nil || v.busy || path == "" {
+	if p.Service.LocalEngines == nil || v.busy || path == "" || v.manualVendor != vendor {
 		return
 	}
 	v.busy, v.problem = true, ""
@@ -62,7 +66,7 @@ func (p *NativePage) checkLocalExecutable(vendor string) {
 			case !candidate.Usable():
 				v.problem = hub.LocalEngineName(vendor) + "：" + candidate.Problem
 			default:
-				v.manual = false
+				v.manualVendor, v.manualPath = "", ""
 			}
 		})
 	}()
@@ -83,6 +87,11 @@ func (p *NativePage) enableLocalEngine() {
 				v.problem = localEngineError(err)
 			}
 			p.observeConnections()
+			// From the source chooser, return to the manager on confirmation.
+			if err == nil && p.connections.mode == "sources" {
+				p.connections.localSelected = true
+				p.cancelConnectionDraft()
+			}
 		})
 	}()
 }
@@ -123,7 +132,7 @@ func localPathSummary(path string) string {
 	return "…" + string(filepath.Separator) + filepath.Join(filepath.Base(filepath.Dir(path)), filepath.Base(path))
 }
 
-// buildLocalEngines is the design's "检测到本机 CLI" block in the left column.
+// buildLocalEngines is the detail pane for the local agent source.
 func (p *NativePage) buildLocalEngines(c *ui.Context) {
 	if p.Service.LocalEngines == nil {
 		return
@@ -131,139 +140,200 @@ func (p *NativePage) buildLocalEngines(c *ui.Context) {
 	v := &p.connections.local
 	t := c.Theme()
 	view := p.Service.LocalEngines.Snapshot()
-	ui.Column(c).Label("Local CLIs").FillWidth().Gap(8).Children(func() {
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "检测到本机 CLI").FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.TextMuted).Grow(1)
-			workspaceIconAction(c, "local-detect", "Detect local CLIs", "refresh-cw").Disabled(v.busy).OnClick(func() { p.detectLocalEngines(true) })
+	ui.Column(c.Key("local-agent-detail")).Label("Local CLIs").FillWidth().Grow(1).MinHeight(0).Gap(theme.Space3).Children(func() {
+		ui.Row(c).FillWidth().AlignItems(ui.Start).Gap(theme.Space2).Shrink(0).Children(func() {
+			ui.Row(c).Grow(1).MinWidth(0).Gap(theme.Space1).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, localAIToolsTitle).Role(ui.RoleHeading).Level(2).FontSize(workspaceFontHeading).FontWeight(theme.FontWeightStrong).LineHeight(theme.LineNormal)
+				kit.Help(c, localAIToolsTitle, "接入后，可在 Alva 里选择已登录的本机工具和账号发送任务。")
+			})
+			workspaceControlIconButton(c, "local-detect", "重新检测", "refresh-cw", "ghost", v.busy).Label("Detect local CLIs").Shrink(0).
+				OnClick(func() { p.detectLocalEngines(true) })
 		})
-		if view.Detecting || !view.Detected && v.busy {
-			ui.Text(c, "正在检测…").FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.TextMuted)
-		}
-		// The first supported CLI that was not found offers a hand-chosen executable.
-		var missing *product.LocalEngineRow
-		for _, row := range view.Rows {
-			if row.State == product.LocalEngineUnavailable && row.Saved == nil {
-				if missing == nil && row.Supported && view.Detected {
-					entry := row
-					missing = &entry
+		ui.Scroll(c.Key("local-agent-rows")).Label("Local agent details viewport").FillWidth().Grow(1).MinHeight(0).Children(func() {
+			ui.Column(c).FillWidth().Shrink(0).Padding(0, theme.Space2, theme.Space2, 0).Gap(theme.Space1).Children(func() {
+				if view.Detecting || !view.Detected && v.busy {
+					ui.Text(c, "正在检测…").Role(ui.RoleStatus).FontSize(workspaceFontCaption).LineHeight(theme.LineNormal).TextColor(t.TextMuted)
 				}
-				continue
-			}
-			p.buildLocalEngineRow(c, view.Revision, row)
-		}
-		if missing != nil {
-			name, vendor := missing.Name, missing.Vendor
-			ui.Text(c, "未检测到 "+name).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.TextMuted)
-			if !v.manual {
-				workspaceControlButton(c, "local-manual", "手动选择可执行文件", "ghost", v.busy).Label("Choose " + name + " executable").OnClick(func() { v.manual = true })
-			} else {
-				workspaceControlInput(c, "local-manual-path", &v.manualPath).Label(name + " executable path").Placeholder("可执行文件的绝对路径").FillWidth()
-				ui.Row(c).FillWidth().Gap(8).Children(func() {
-					workspaceControlButton(c, "local-manual-cancel", "取消", "ghost", v.busy).Label("Cancel " + name + " executable").OnClick(func() { v.manual, v.problem = false, "" })
-					workspaceControlButton(c, "local-manual-check", "检查", "secondary", v.busy || strings.TrimSpace(v.manualPath) == "").Label("Check " + name + " executable").OnClick(func() { p.checkLocalExecutable(vendor) })
-				})
-			}
-		}
-		if v.problem != "" {
-			ui.Text(c, v.problem).FontSize(workspaceFontCaption).LineHeight(1.5).Role(ui.RoleStatus).TextColor(t.Danger)
-		}
+				if v.problem != "" {
+					ui.Text(c, v.problem).Role(ui.RoleStatus).FontSize(workspaceFontBody).LineHeight(theme.LineNormal).TextColor(t.Danger).Wrap()
+				}
+				for _, row := range view.Rows {
+					missing := row.State == product.LocalEngineUnavailable && row.Saved == nil
+					if missing && !view.Detected && v.manualVendor != row.Vendor {
+						continue
+					}
+					kit.Divider(c, false)
+					p.buildLocalEngineRow(c, view.Revision, row, missing && row.Supported)
+				}
+			})
+		})
 	})
 }
 
-func (p *NativePage) buildLocalEngineRow(c *ui.Context, revision uint64, row product.LocalEngineRow) {
+func (p *NativePage) buildLocalEngineRow(c *ui.Context, revision uint64, row product.LocalEngineRow, manual bool) {
 	v := &p.connections.local
 	t := c.Theme()
-	version, command := row.Candidate.Version, row.Candidate.Command
+	showManual := v.manualVendor == row.Vendor
+	version := row.Candidate.Version
 	if row.Saved != nil {
-		version, command = row.Saved.Version, row.Saved.Command
+		version = row.Saved.Version
 	}
-	ui.Column(c.Key("local-" + row.Vendor)).Label("Local CLI " + row.Name).FillWidth().Gap(6).Children(func() {
-		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-			connectionAvatar(c, row.Name, 28)
-			ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-				ui.Text(c, row.Name).FontSize(workspaceFontBody).FontWeight(600).LineHeight(1.5).SingleLine()
-				if version != "" {
-					ui.Text(c, version).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.TextMuted).SingleLine()
-				}
-				if command != "" {
-					ui.Text(c, localPathSummary(command)).Label("Local CLI path " + command).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.TextMuted).SingleLine()
+	status, reason, warning, color := "未检测到", row.Problem, "", t.TextMuted
+	switch row.State {
+	case product.LocalEngineAvailable:
+		status = "未接入"
+		if row.Candidate.ConfigDirectory == "" {
+			status = "需在终端登录"
+			reason = "请先在终端登录 " + row.Name + "。"
+		}
+	case product.LocalEngineEnabled:
+		status, color = "已启用", t.Success
+	case product.LocalEngineRestart:
+		status, color = "重启后生效", t.Warning
+	case product.LocalEngineFailed:
+		status, warning, color = "无法启用", row.Problem, t.Danger
+	case product.LocalEngineStartup:
+		status = "由启动参数配置"
+	case product.LocalEngineSoon:
+		status = "即将支持"
+	case product.LocalEngineUnavailable:
+		if row.Candidate.Command != "" && row.Problem != "" {
+			status, warning, color = "无法运行", row.Problem, t.Warning
+		}
+	}
+	ui.Column(c.Key("local-" + row.Vendor)).Label("Local CLI " + row.Name).FillWidth().Gap(theme.Space1).Children(func() {
+		ui.Row(c).FillWidth().MinHeight(44).Gap(theme.Space3).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, row.Name).FontSize(workspaceFontBody).FontWeight(theme.FontWeightStrong).LineHeight(theme.LineNormal).
+				Grow(1).MinWidth(0).SingleLine().Tooltip(version)
+			ui.Text(c, status).FontSize(workspaceFontBody).LineHeight(theme.LineNormal).TextColor(color).Width(112).Shrink(0).Tooltip(reason)
+			ui.Row(c).Width(80).Shrink(0).Justify(ui.End).Children(func() {
+				switch {
+				case row.State == product.LocalEngineAvailable && row.Candidate.ConfigDirectory != "":
+					workspaceControlButton(c, "local-use-"+row.Vendor, "接入", "secondary", v.busy).Label("Use local " + row.Name + " account").
+						OnClick(func() { v.confirm, v.revision, v.problem = row.Vendor, revision, "" })
+				case row.State == product.LocalEngineEnabled || row.State == product.LocalEngineRestart || row.State == product.LocalEngineFailed:
+					workspaceControlButton(c, "local-disable-"+row.Vendor, "停用", "ghost", v.busy).Label("Disable local " + row.Name).
+						OnClick(func() { p.disableLocalEngine(row.Vendor, revision) })
+				case manual && !showManual:
+					workspaceControlButton(c, "local-manual", "手动选择", "ghost", v.busy).Label("Choose " + row.Name + " executable").
+						Tooltip("手动选择可执行文件").OnClick(func() { v.manualVendor, v.manualPath, v.problem = row.Vendor, "", "" })
 				}
 			})
 		})
-		switch row.State {
-		case product.LocalEngineAvailable:
-			if row.Candidate.ConfigDirectory == "" {
-				ui.Text(c, "未找到 "+row.Name+" 的本机登录目录，请先在终端登录 "+row.Name+"。").FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.TextMuted)
-				return
-			}
-			workspaceControlButton(c, "local-use-"+row.Vendor, "使用本机账号", "secondary", v.busy).Label("Use local " + row.Name + " account").FillWidth().
-				OnClick(func() { v.confirm, v.revision, v.problem = row.Vendor, revision, "" })
-		case product.LocalEngineEnabled, product.LocalEngineRestart, product.LocalEngineFailed:
-			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-				switch row.State {
-				case product.LocalEngineEnabled:
-					connectionPill(c, "已启用", true)
-				case product.LocalEngineRestart:
-					connectionPill(c, "重启后生效", false)
-				default:
-					connectionPill(c, "无法启用", false)
-				}
-				ui.Box(c).Grow(1)
-				workspaceControlButton(c, "local-disable-"+row.Vendor, "停用", "ghost", v.busy).Label("Disable local " + row.Name).
-					OnClick(func() { p.disableLocalEngine(row.Vendor, revision) })
+		if showManual {
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(theme.Space2).Padding(0, 0, theme.Space2).Children(func() {
+				workspaceControlInput(c, "local-manual-path", &v.manualPath).Label(row.Name + " executable path").Placeholder("可执行文件的绝对路径").Grow(1).MinWidth(0).Disabled(v.busy)
+				workspaceControlButton(c, "local-manual-cancel", "取消", "ghost", v.busy).Label("Cancel " + row.Name + " executable").
+					OnClick(func() { v.manualVendor, v.manualPath, v.problem = "", "", "" })
+				workspaceControlButton(c, "local-manual-check", "检查", "secondary", v.busy || strings.TrimSpace(v.manualPath) == "").Label("Check " + row.Name + " executable").
+					OnClick(func() { p.checkLocalExecutable(row.Vendor) })
 			})
-			switch row.State {
-			case product.LocalEngineRestart:
-				ui.Text(c, "已保存。本次运行已注册另一份 "+row.Name+" 配置，重启 Alva 后使用新的设置。").FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.TextMuted)
-			case product.LocalEngineFailed:
-				ui.Text(c, row.Problem).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.Danger)
-			}
-		case product.LocalEngineStartup:
-			ui.Row(c).Children(func() { connectionPill(c, "由启动参数配置", true) })
-		case product.LocalEngineSoon:
-			ui.Row(c).Children(func() { connectionPill(c, "即将支持", false) })
-		default:
-			if row.Problem != "" {
-				ui.Text(c, row.Problem).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.TextMuted)
-			}
+		}
+		if warning != "" {
+			ui.Text(c, warning).Role(ui.RoleStatus).FontSize(workspaceFontCaption).LineHeight(theme.LineNormal).TextColor(color).Wrap()
 		}
 	})
 }
 
-// buildLocalEngineConfirm is the one explicit host/account approval: the CLI
-// runs commands in the user's workspaces with the user's own local account.
-func (p *NativePage) buildLocalEngineConfirm(c *ui.Context) {
+// buildLocalAccountSources shows the same installed agents in the source
+// chooser. Both entries use the same explicit enablement sheet.
+func (p *NativePage) buildLocalAccountSources(c *ui.Context) {
 	v := &p.connections.local
 	t := c.Theme()
-	var row product.LocalEngineRow
-	for _, candidate := range p.Service.LocalEngines.Snapshot().Rows {
-		if candidate.Vendor == v.confirm {
-			row = candidate
-		}
+	view := p.Service.LocalEngines.Snapshot()
+	caption := func(text string, color ui.Color) {
+		ui.Text(c, text).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(color).Wrap()
 	}
-	cancel := func() {
-		if !v.busy {
-			v.confirm = ""
+	ui.Column(c.Key("local-accounts")).Label("Local agent accounts").FillWidth().Padding(0, 0, 4, 32).Gap(4).Children(func() {
+		if view.Detecting || !view.Detected && v.busy {
+			caption("正在检测本机 CLI…", t.TextMuted)
 		}
-	}
-	c.OnShortcut(0, ui.KeyEscape, cancel)
-	ui.Column(c).Label("Local CLI confirmation").FillWidth().MaxWidth(560).Shrink(0).Padding(24).Gap(12).
-		Radius(16).Background(t.Surface).DrawOver(func(painter *ui.Painter, r ui.Rect) { painter.Stroke(r, t.Border, 16, 1) }).Children(func() {
-		ui.Text(c, "使用本机 "+row.Name+" 账号？").FontSize(workspaceFontHeading).FontWeight(600).LineHeight(1.5)
-		lines := append([]string{
-			row.Name + "（" + row.Candidate.Version + "）将在你选择的工作区中以你的系统权限读写文件、运行命令。",
-			"可执行文件：" + row.Candidate.Command,
-		}, hub.LocalEngineDisclosure(row.Candidate)...)
-		lines = append(lines, "启用后它会出现在输入框的模型选择里，可随时在这里停用。")
-		for _, line := range lines {
-			ui.Text(c, line).FontSize(workspaceFontBody).LineHeight(1.5)
+		for _, row := range view.Rows {
+			ui.Row(c.Key("account-" + row.Vendor)).Label("Local account " + row.Name).FillWidth().MinHeight(44).Gap(8).AlignItems(ui.Center).Children(func() {
+				connectionAvatar(c, row.Name, 28)
+				ui.Column(c).Grow(1).MinWidth(0).Children(func() {
+					ui.Text(c, row.Name).FontSize(workspaceFontBody).FontWeight(600).LineHeight(1.5).SingleLine()
+					detail := row.Candidate.Version
+					command := row.Candidate.Command
+					if row.Saved != nil {
+						detail, command = row.Saved.Version, row.Saved.Command
+					}
+					if command != "" {
+						detail = strings.TrimPrefix(detail+" · "+localPathSummary(command), " · ")
+					}
+					switch {
+					case row.State == product.LocalEngineUnavailable && view.Detected:
+						detail = "未检测到"
+					case row.State == product.LocalEngineAvailable && row.Candidate.ConfigDirectory == "":
+						detail = "需在终端登录"
+					case row.State == product.LocalEngineFailed && row.Problem != "":
+						detail = row.Problem
+					}
+					if detail != "" {
+						ui.Text(c, detail).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.TextMuted).SingleLine()
+					}
+				})
+				switch row.State {
+				case product.LocalEngineAvailable:
+					if row.Candidate.ConfigDirectory != "" {
+						workspaceControlButton(c, "use", "接入 "+row.Name, "secondary", v.busy).Label("Use local " + row.Name + " account").
+							OnClick(func() { v.confirm, v.revision, v.problem = row.Vendor, view.Revision, "" })
+					}
+				case product.LocalEngineEnabled:
+					connectionStatusText(c, "已启用", true)
+				case product.LocalEngineRestart:
+					connectionStatusText(c, "重启后生效", false)
+				case product.LocalEngineFailed:
+					connectionStatusText(c, "无法启用", false)
+				case product.LocalEngineStartup:
+					connectionStatusText(c, "由启动参数配置", true)
+				case product.LocalEngineSoon:
+					connectionStatusText(c, "即将支持", false)
+				}
+			})
 		}
 		if v.problem != "" {
-			ui.Text(c, v.problem).Role(ui.RoleStatus).TextColor(t.Danger)
+			ui.Text(c, v.problem).Role(ui.RoleStatus).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.Danger).Wrap()
 		}
-		ui.Row(c).FillWidth().Gap(8).Justify(ui.End).Children(func() {
-			workspaceControlButton(c, "local-confirm-cancel", "取消", "secondary", v.busy).Label("Cancel local engine").OnClick(cancel)
-			workspaceControlButton(c, "local-confirm", "使用本机账号", "primary", v.busy || !row.Candidate.Usable()).Label("Confirm local engine").OnClick(p.enableLocalEngine)
-		})
 	})
+}
+
+func (p *NativePage) localEngineConfirmationRow() product.LocalEngineRow {
+	for _, candidate := range p.Service.LocalEngines.Snapshot().Rows {
+		if candidate.Vendor == p.connections.local.confirm {
+			return candidate
+		}
+	}
+	return product.LocalEngineRow{}
+}
+
+func (p *NativePage) cancelLocalEngineConfirmation() {
+	if v := &p.connections.local; !v.busy {
+		v.confirm = ""
+	}
+}
+
+func localEngineConfirmationTitle(name string) string {
+	return "允许 Alva 使用这台电脑上的 " + name + "？"
+}
+
+func (p *NativePage) buildLocalEngineConfirmationContent(c *ui.Context, row product.LocalEngineRow) {
+	v := &p.connections.local
+	t := c.Theme()
+	ui.Text(c, row.Name+"（"+row.Candidate.Version+"）将在你选择的工作区中以你的系统权限读写文件、运行命令。").FontSize(workspaceFontBody).LineHeight(1.5).Wrap()
+	for _, line := range hub.LocalEngineDisclosure(row.Candidate) {
+		ui.Text(c, line).FontSize(workspaceFontBody).LineHeight(1.5).Wrap()
+	}
+	ui.Text(c, "可执行文件："+row.Candidate.Command).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.TextMuted).Wrap()
+	if v.problem != "" {
+		ui.Text(c, v.problem).Role(ui.RoleStatus).TextColor(t.Danger)
+	}
+}
+
+func (p *NativePage) buildLocalEngineConfirmationActions(c *ui.Context, row product.LocalEngineRow) {
+	v := &p.connections.local
+	kit.DialogFooter(c, func() {
+		workspaceControlButton(c, "local-confirm-cancel", "取消", "secondary", v.busy).Label("Cancel local engine").OnClick(p.cancelLocalEngineConfirmation)
+		workspaceControlButton(c, "local-confirm", "接入 "+row.Name, "primary", v.busy || !row.Candidate.Usable()).Label("Confirm local engine").OnClick(p.enableLocalEngine)
+	}).Shrink(0)
 }

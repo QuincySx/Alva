@@ -1,5 +1,5 @@
 // INPUT: MyGo native base controls, existing Hub draft/execution state, configured engine targets and the product new-task route
-// OUTPUT: Formal workspace composer with explicit send/stop, attachment, actual route/policy popovers and the context meter slot
+// OUTPUT: Workspace editor with guarded send/stop, accessible blocked-action hints, model connection and reload actions, and route/policy popovers.
 // POS: [L7 Hub UI] Owns presentation drafts and overlays; an unchosen home follows NewTaskRoute, an explicit choice keeps its route; durable actions remain with the product owner
 //go:build desktop
 
@@ -11,6 +11,8 @@ import (
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/apps/hub/product"
 	view "github.com/QuincySx/Alva/apps/ui/chat"
+	"github.com/QuincySx/Alva/apps/ui/kit"
+	"github.com/QuincySx/Alva/apps/ui/kit/theme"
 	"github.com/QuincySx/Alva/integration/engine"
 	"github.com/egoist/mygo/ui"
 )
@@ -23,6 +25,7 @@ type workspaceComposerState struct {
 	confirmFull                         bool
 	settingsSaving                      bool
 	modelPicker                         workspaceModelPickerState
+	targetCopy                          workspaceModelTargetCopy
 	contextOpen                         bool // context meter popover (M4)
 }
 
@@ -140,10 +143,13 @@ func (p *NativePage) workspaceComposerSendProblem() string {
 	case p.busy:
 		return "正在提交或导入附件，等待真实接收回执。"
 	case p.workspaceComposerRunning():
-		return "任务正在进行，草稿已保留；请等待完成或先停止任务。"
+		return "等待任务完成或停止任务。"
 	case p.inputBlocked():
 		return "任务正在等待回应，请先处理等待中的问题或审批。"
 	case p.workspaceComposerLoading():
+		if problem := p.workspaceSessionModelOptionsProblem(); p.sessionModelOptions.problem != "" && problem != "" && !p.polling {
+			return problem
+		}
 		return "正在加载当前会话，完成后可发送。"
 	case p.voice.recorder != nil:
 		return "请先结束录音并确认文字，再发送。"
@@ -167,8 +173,16 @@ func (p *NativePage) workspaceComposerStatus() string {
 	if p.modelStopping() {
 		return "正在停止…"
 	}
-	if len(p.approvals) != 0 && p.workspaceComposerRunning() {
-		return "等待你的确认"
+	if p.workspaceComposerRunning() {
+		// Alva broker requests and an external engine's own requests both
+		// pause the Turn on the person; an approval outranks a question.
+		permissions, questions := p.pendingInteractionCounts()
+		if permissions != 0 {
+			return "等待你的确认"
+		}
+		if questions != 0 {
+			return "等待你的回应"
+		}
 	}
 	if p.selected != "" && p.detail.Session.ID == p.selected && p.detail.Session.Status == engine.Waiting {
 		return "等待你的回应"
@@ -183,6 +197,9 @@ func (p *NativePage) workspaceComposerStatus() string {
 		return "正在提交…"
 	}
 	if p.selected != "" && (p.detail.Session.ID != p.selected || p.chat.Busy) {
+		if p.sessionModelOptions.problem != "" && !p.polling {
+			return ""
+		}
 		return "正在加载…"
 	}
 	status := p.model.Status
@@ -214,26 +231,16 @@ func (p *NativePage) buildWorkspaceComposer(c *ui.Context) {
 			p.resetWorkspaceHomePermission()
 		}
 	}
-	attachmentProblem := p.workspaceAttachmentProblem()
-	if attachmentProblem == "" {
-		attachmentProblem = p.workspaceTargetProblem()
-	}
-	if len(p.Service.AvailableTargets()) == 0 && hub.IsUnconfiguredTarget(target) {
-		attachmentProblem = "" // the guidance notice above already explains it
-	}
 	ui.Column(c.Key("workspace-composer")).Label("Workspace composer region").FillWidth().Gap(8).Children(func() {
 		p.buildWorkspaceDraftNotice(c)
 		p.buildMCPApprovalNotice(c)
-		p.buildWorkspaceNoModelNotice(c)
 		p.buildWorkspaceQueue(c)
-		if status := p.workspaceComposerStatus(); status != "" {
+		if status := p.workspaceComposerStatus(); status != "" && status != "已完成" {
 			ui.Row(c.Key("status")).Label("Composer status").AlignItems(ui.Center).Gap(8).Children(func() {
 				icon := "loader-circle"
 				switch {
 				case waiting || len(p.approvals) != 0:
 					icon = "circle-question-mark"
-				case status == "已完成":
-					icon = "check"
 				case status == "已停止，已保留部分输出":
 					icon = "square"
 				case status == "执行失败":
@@ -245,10 +252,16 @@ func (p *NativePage) buildWorkspaceComposer(c *ui.Context) {
 					ui.Icon(c, workspaceIcon(icon)).Size(16, 16).TextColor(t.TextMuted)
 				}
 				ui.Text(c, status).Role(ui.RoleStatus).FontSize(workspaceFontBody).LineHeight(1.5).TextColor(t.TextMuted)
+				if waiting {
+					kit.Button(c, "审阅等待事项", kit.ButtonProps{Key: "review-wait", Kind: kit.Secondary,
+						Disabled: p.paneBusy, OnClick: p.openWaits}).Label("Review waiting task")
+				}
 			})
 		}
+		p.buildSubagentBar(c)
+		p.buildWorkspaceHandoff(c)
 		editor := ui.Column(c.Key("editor")).Label("Task composer").FillWidth().Padding(8).Gap(8).
-			Radius(16).Background(t.Surface)
+			Radius(16).Background(workspacePalette(c).subtle)
 		dropOver := p.buildWorkspaceComposerDrop(editor)
 		// The Foundation border is an inside stroke, separate from the 8px
 		// content inset. MyGo's layout Border would add a second inset.
@@ -261,17 +274,24 @@ func (p *NativePage) buildWorkspaceComposer(c *ui.Context) {
 		})
 		editor.Children(func() {
 			p.buildWorkspaceAttachments(c)
-			placeholder := "告诉我你要完成什么…"
+			placeholder := "描述目标，或用 @ 引用文件…"
+			if p.selected != "" {
+				placeholder = "补充问题或下一步…"
+			}
 			if running {
-				placeholder = "补充说明，Enter 排队…"
-				if p.thread.caps.Interject {
-					placeholder = "补充说明，Enter 排队，⌘Enter 插话…"
-				}
+				placeholder = "补充消息…"
 			}
 			messageEditor := ui.TextAreaBase(c.Key("workspace-message"), &p.model.Draft).Label("Message").
 				Placeholder(placeholder).FillWidth().MinWidth(0).FontSize(workspaceFontSubtitle).LineHeight(workspaceReadingLineHeight).
 				Lines(2, 5).Padding(0).Border(0, ui.Transparent).FocusRing(false).
 				Disabled(waiting || loading).OnChange(p.markWorkspaceDraftEdited)
+			if p.workspaceRunningInput() {
+				hint := "Enter 排队。"
+				if p.thread.caps.Interject {
+					hint = "Enter 排队，⌘Enter 插话。"
+				}
+				messageEditor.Tooltip(hint)
+			}
 			p.buildWorkspacePicker(c, messageEditor, editor)
 			ui.Row(c.Key("controls")).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
 				add := workspaceComposerIconButton(c.Key("add"), "plus", "Add attachments", "添加文件", workspaceIconControlSize).
@@ -307,23 +327,7 @@ func (p *NativePage) buildWorkspaceComposer(c *ui.Context) {
 				p.buildWorkspacePermissionMenu(c, permission, target)
 				ui.Box(c).Grow(1).MinWidth(0)
 				p.buildWorkspaceContextMeter(c)
-				targetLabel := workspaceTargetLabel(target)
-				if _, unavailable := p.workspaceHomeDefaultUnavailable(); unavailable {
-					targetLabel += "（不可用）"
-				}
-				model := workspaceComposerChip(c.Key("target"), "bot", targetLabel, "Agent and model").
-					MinWidth(0).MaxWidth(240).Shrink(1).Disabled(p.busy || loading).
-					Expanded(p.composer.targetOpen).OnClick(func() {
-					p.closeWorkspacePicker()
-					p.composer.targetOpen = !p.composer.targetOpen
-					p.composer.addOpen, p.composer.permissionOpen = false, false
-					if p.composer.targetOpen {
-						p.composer.targetActive = ""
-						p.composer.targetFocus.RequestFocus(c)
-					}
-				})
-				model.Tooltip("选择下一次提交使用的模型与 Agent。\n" + workspaceTargetDetails(target))
-				p.buildWorkspaceTargetMenu(c, model, target)
+				p.buildWorkspaceComposerModel(c, target, loading)
 				p.buildWorkspaceVoice(c)
 				if running {
 					hint := "停止任务；等待执行进程和回调清理完成。"
@@ -346,13 +350,48 @@ func (p *NativePage) buildWorkspaceComposer(c *ui.Context) {
 				}
 			})
 		})
-		if attachmentProblem != "" {
-			ui.Text(c, attachmentProblem).Role(ui.RoleStatus).FontSize(workspaceFontCaption).TextColor(t.Danger)
+	})
+}
+
+func (p *NativePage) buildWorkspaceComposerModel(c *ui.Context, target hub.Target, loading bool) {
+	if problem := p.workspaceSessionModelOptionsProblem(); p.sessionModelOptions.problem != "" && problem != "" {
+		workspaceComposerIconButton(c.Key("retry-session-options"), "refresh-cw", "Retry session model options", "重新加载会话参数\n"+problem, workspaceIconControlSize).
+			TextColor(c.Theme().Danger).Disabled(p.polling || p.busy).OnClick(p.loadTail)
+	}
+	if p.Service.Connections != nil && len(p.Service.AvailableTargets()) == 0 {
+		if hub.IsUnconfiguredTarget(target) {
+			workspaceComposerChipBase(c.Key("add-first-connection"), "Add model connection").
+				Tooltip("添加模型连接").Disabled(p.busy || loading).OnClick(p.openFirstConnection).
+				Children(func() {
+					ui.Icon(c, workspaceIcon("plus")).Size(16, 16).Shrink(0)
+					ui.Text(c, "添加模型连接").FontSize(workspaceFontBody).LineHeight(1.5).SingleLine()
+				})
+			return
 		}
-		if len(p.model.Draft) > view.MaxDraftBytes {
-			ui.Text(c, "消息超过 32 KiB，请缩短内容或添加文件。").Role(ui.RoleStatus).FontSize(workspaceFontCaption).TextColor(t.Danger)
+		workspaceComposerIconButton(c.Key("add-first-connection"), "plus", "Add model connection", "添加模型连接", workspaceIconControlSize).
+			Disabled(p.busy || loading).OnClick(p.openFirstConnection)
+	}
+	targetLabel, targetSource := p.workspaceComposerTargetCopy(target)
+	if _, unavailable := p.workspaceHomeDefaultUnavailable(); unavailable {
+		targetLabel += "（不可用）"
+	}
+	leading := "cpu"
+	if target.ModelID == "engine-default" {
+		leading = "terminal"
+	}
+	model := workspaceComposerTargetChip(c.Key("target"), leading, targetLabel, targetSource).
+		Disabled(p.busy || loading).
+		Expanded(p.composer.targetOpen).OnClick(func() {
+		p.closeWorkspacePicker()
+		p.composer.targetOpen = !p.composer.targetOpen
+		p.composer.addOpen, p.composer.permissionOpen = false, false
+		if p.composer.targetOpen {
+			p.composer.targetActive = ""
+			p.composer.targetFocus.RequestFocus(c)
 		}
 	})
+	model.Tooltip(strings.Join([]string{"选择下一次提交使用的模型或本机 Agent。", targetLabel, targetSource, workspaceTargetDetails(target)}, "\n"))
+	p.buildWorkspaceTargetMenu(c, model, target)
 }
 
 // Disabled native controls do not receive tooltips. Their fixed-size parent
@@ -360,7 +399,7 @@ func (p *NativePage) buildWorkspaceComposer(c *ui.Context) {
 func (p *NativePage) workspaceComposerAction(c *ui.Context, icon, label, hint string, disabled, primary, loading bool, action func()) {
 	slot := ui.Box(c).Size(workspaceIconControlSize, workspaceIconControlSize)
 	if disabled && !loading {
-		slot.Label(label + " unavailable").Focusable().Tooltip(hint)
+		slot.Label(label + " unavailable").Focusable().Description(hint).Tooltip(hint)
 	}
 	slot.Children(func() {
 		activityColor := c.Theme().TextMuted
@@ -402,31 +441,43 @@ func workspaceComposerIconButtonState(c *ui.Context, icon, label, hint string, s
 	return b
 }
 
-func workspaceComposerChip(c *ui.Context, icon, text, label string) ui.Element {
+func workspaceComposerChipBase(c *ui.Context, label string) ui.Element {
 	b := ui.ButtonBase(c).Label(label).Height(workspaceIconControlSize).Padding(4, 8).Gap(8).Radius(8).
 		AlignItems(ui.Center).Justify(ui.Center).TextColor(c.Theme().TextMuted)
 	if b.Hovered() || b.FocusVisible() {
 		b.Background(workspacePalette(c).hover).TextColor(c.Theme().Text)
 	}
-	b.Children(func() {
+	return b
+}
+
+func workspaceComposerChip(c *ui.Context, icon, text, label string) ui.Element {
+	return workspaceComposerChipBase(c, label).Children(func() {
 		ui.Icon(c, workspaceIcon(icon)).Size(16, 16).Shrink(0)
 		ui.Text(c, text).FontSize(workspaceFontBody).LineHeight(1.5).SingleLine().MinWidth(0).Shrink(1)
 		ui.Icon(c, workspaceIcon("chevron-down")).Size(14, 14).Shrink(0)
 	})
-	return b
+}
+
+func workspaceComposerTargetChip(c *ui.Context, icon, name, source string) ui.Element {
+	return workspaceComposerChipBase(c, "Agent and model").Gap(6).MinWidth(0).Shrink(1).Children(func() {
+		ui.Icon(c, workspaceIcon(icon)).Size(16, 16).Shrink(0)
+		ui.Text(c, name).FontSize(workspaceFontBody).FontWeight(600).TextColor(c.Theme().Text).LineHeight(1.5).SingleLine().TruncateMiddle().MinWidth(0).MaxWidth(160).Shrink(1)
+		if source != "" {
+			ui.Text(c, "·").FontSize(workspaceFontCaption).Shrink(0)
+			ui.Text(c, source).FontSize(workspaceFontCaption).LineHeight(1.5).SingleLine().TruncateMiddle().MinWidth(0).MaxWidth(112).Shrink(1)
+		}
+		ui.Icon(c, workspaceIcon("chevron-down")).Size(14, 14).Shrink(0)
+	})
 }
 
 func workspaceComposerPopover(c *ui.Context, anchor ui.Element, open *bool, width float32, content func()) {
 	_, height := c.Size()
 	bounds := anchor.Bounds()
 	available := max(0, max(bounds.Y, height-bounds.Y-bounds.H)-10)
-	ui.PopoverBase(c, anchor, open, func(panel ui.Element) {
-		panel.Label("Composer menu").AttachTo(anchor, ui.AnchorTopLeft, ui.AnchorBottomLeft).Width(width).MaxWidthPercent(95).MaxHeight(available).Margin(0, 0, 6, 0).Padding(8).Gap(0).
-			Radius(16).Background(c.Theme().Surface).
-			Shadow(0, 8, 30, -6, ui.RGBA(28, 32, 55, 0.17)).DrawOver(func(p *ui.Painter, r ui.Rect) {
-			p.Stroke(r, c.Theme().Border, 16, 1)
-		})
-		ui.Scroll(c).Label("Composer menu contents").Column().FillWidth().Gap(0).MaxHeight(max(0, available-16)).Children(content)
+	kit.Popover(c, anchor, open, kit.PopoverProps{Label: "Composer menu", Width: width, Configure: func(panel ui.Element) {
+		panel.AttachTo(anchor, ui.AnchorTopLeft, ui.AnchorBottomLeft).MaxWidthPercent(95).MaxHeight(available).Margin(0, 0, 6, 0)
+	}}, func() {
+		ui.Scroll(c).Label("Composer menu contents").Column().FillWidth().Gap(0).MaxHeight(max(0, available-2*theme.Space2)).Children(content)
 	})
 }
 
@@ -527,12 +578,12 @@ func (p *NativePage) buildWorkspacePermissionMenu(c *ui.Context, anchor ui.Eleme
 			label, description = "只读计划", p.workspacePlanDescription()
 		}
 		ui.Row(c).Role(ui.RoleMenuItemRadio).Label("Current permission policy").Checked(true).
+			Focusable().Description(description).Tooltip(description).
 			FillWidth().Padding(8, 12).AlignItems(ui.Center).Gap(8).Children(func() {
 			ui.Icon(c, workspaceIcon("shield-check")).Size(16, 16).TextColor(c.Theme().Accent)
 			ui.Text(c, label).FontSize(workspaceFontBody).Grow(1)
 			ui.Icon(c, workspaceIcon("check")).Size(16, 16).TextColor(c.Theme().Accent)
 		})
-		ui.Text(c, description).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(c.Theme().TextMuted).Padding(8, 12)
 		if target.EngineID != "alva" {
 			workspaceUnavailablePermission(c, "每次询问（Ask）", "当前引擎未提供逐次审批策略切换。")
 		}
@@ -542,31 +593,8 @@ func (p *NativePage) buildWorkspacePermissionMenu(c *ui.Context, anchor ui.Eleme
 }
 
 func workspaceUnavailablePermission(c *ui.Context, label, reason string) {
-	ui.ButtonBase(c).Role(ui.RoleMenuItemRadio).Label(label).Checked(false).Disabled(true).
-		FillWidth().Padding(8, 12).Tooltip(reason).Children(func() {
-		ui.Column(c).FillWidth().Gap(2).Children(func() {
-			ui.Text(c, label+" · 不可用").FontSize(workspaceFontBody).TextColor(c.Theme().TextMuted)
-			ui.Text(c, reason).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(c.Theme().TextMuted)
-		})
-	})
-}
-
-// With no saved Connection and no enabled external engine the product has no
-// model at all. Guide the user to the add flow instead of offering a fake reply.
-func (p *NativePage) buildWorkspaceNoModelNotice(c *ui.Context) {
-	if len(p.Service.AvailableTargets()) != 0 || p.Service.Connections == nil {
-		return
-	}
-	t := c.Theme()
-	ui.Column(c.Key("no-model-notice")).Label("No model connection guidance").FillWidth().Gap(8).Padding(12).Radius(12).Background(t.Surface).Children(func() {
-		ui.Text(c, "还没有可用的模型").FontSize(workspaceFontBody).FontWeight(600).LineHeight(1.5)
-		ui.Text(c, "添加一个模型连接后才能发送消息。你的 API Key 只保存在本机。").Role(ui.RoleStatus).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.TextMuted).Wrap()
-		workspaceControlButton(c, "add-first-connection", "添加模型连接", "primary", false).Label("Add model connection").OnClick(func() {
-			p.composer.closePopovers()
-			p.openConnections()
-			if p.connections.mode == "" {
-				p.connections.mode = "sources"
-			}
-		})
+	ui.Row(c).Role(ui.RoleMenuItemRadio).Label(label).Checked(false).AccessDisabled(true).
+		FillWidth().Padding(8, 12).Focusable().Description(reason).Tooltip(reason).Children(func() {
+		ui.Text(c, label+" · 不可用").FontSize(workspaceFontBody).TextColor(c.Theme().TextMuted)
 	})
 }

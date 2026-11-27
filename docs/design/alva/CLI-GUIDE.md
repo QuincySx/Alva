@@ -138,6 +138,18 @@ smallpen token export PKG --format json --by appearance --output DIR   # 每个�
 
 Alva Kit 的管线是 `source/export_tokens.py`：调用 `token list`，用 `source/token_names.json` 把 CSS 名映射回 Kit 名（`color-on-accent` → `color.onAccent`），写出 `apps/ui/kit/theme/tokens.json` 和 `apps/ui/kit/testdata/design-components.json`。包里出现表外的 Token、类型不符或缺 Token 都直接失败，不静默跳过。派生 Token（`type-*` 字体组合、`opacity-*`）不进 Kit。
 
+页面实例继承组件自己的尺寸，例如 `IconButton` 的 `control.icon` 和 `Tab` 的 `control.row`。页面拥有的布局引用同角色的 Token，例如 `h-header` 和 `w-panel`。有意改变共享约束的实例在对应需求或页面注释里写明原因。Hub 从 `theme.Apply`、`theme.Of`、`theme.RegisterFonts` 和生成的尺寸常量读取这套值，窗口偏好在应用主题后叠加。
+
+新增或退役 Token 时，在设计源里记录语义和消费者。先查已有组件、标尺和派生组合。值相同的角色按用途决定是否合并，例如 28px 图标动作与 28px 导航行有各自的尺寸约束。
+
+| Token | 消费者或保留依据 |
+|---|---|
+| `font-icons`、`font-mono`、`text-*`、`line-*` | SmallPen 的 `type-*` 组合读取基础字体和排版标尺。Kit 与 Hub 使用生成的正文、代码和控件排版值。 |
+| `size-panel`、`size-header` | 22/59 系列布局与 Hub 右栏默认宽度、工作台页头。SmallPen 右栏支持 432px 与 320px 两种主题宽度。 |
+| `color-sidebar`、`color-scrim`、`motion-normal`、`motion-spinner` | Kit 侧栏、Kit 与 Hub 遮罩，以及原生过渡和加载动画。SmallPen 的未使用报告按稿内直接引用统计。 |
+| `type-subtitle-strong-lh1` | 设计生成器保留的紧凑小标题排版组合，当前页面无直接引用。 |
+| `flag-motion-reduced` | 导出表中的预留项，当前没有运行时消费者。原生减少动效来自应用偏好和系统偏好。 |
+
 ## 设计稿对照
 
 ```sh

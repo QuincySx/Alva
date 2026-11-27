@@ -64,7 +64,7 @@ func NewPersistentPage(service *direct.Service) *PersistentPage {
 	p.chat.SetMarkdownOptions(modules.NewRegistry().Options())
 	p.chat.Send = p.send
 	p.chat.Stop = p.stop
-	p.chat.LargePasteHint = "Pasted text exceeds32KiB. Attach an explicitly selected file as a durable reference; nothing was uploaded or sent."
+	p.chat.LargePasteHint = "Pasted text exceeds 32 KiB. Attach a file instead."
 	return p
 }
 func (p *PersistentPage) changed() {
@@ -203,10 +203,6 @@ func (p *PersistentPage) loadHistory(before uint64) {
 			p.history = page
 			p.reviewing = before != 0
 			p.model.Messages = directRows(page.Rows)
-			p.model.Notice = "Only this bounded native record window is displayed; Inspector retains original typed records and references. Cold viewing never resumes an Agent."
-			if p.reviewing {
-				p.model.Notice = "Reading an earlier fixed record window. Latest reloads current committed facts; execution is not replayed."
-			}
 			if run, ok := p.Service.CurrentRun(id); ok {
 				p.attachRun(run)
 			}

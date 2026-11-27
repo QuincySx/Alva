@@ -1,0 +1,33 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>设置 / 34b 启用 Git 访问</title>
+  <link rel="stylesheet" href="../../tokens.css">
+</head>
+<body data-canvas="01 产品界面" class="w-[560px] h-fit flex flex-col bg-transparent">
+  <div data-name="Dialog" class="flex flex-col w-full h-fit gap-3 p-6 rounded-card bg-surface border border-border border-inside shadow-popup">
+    <sp-use component="DialogHeader" data-name="Header" class="w-full h-fit">
+      <div data-name="Copy">
+        <p data-name="Title">启用 Git 访问？</p>
+        <p data-name="Description" class="hidden"></p>
+      </div>
+      <sp-use data-name="Close" class="hidden"></sp-use>
+    </sp-use>
+    <div data-name="Body" class="flex flex-col w-full h-fit gap-3">
+      <p data-name="Paragraph1" class="w-full h-fit type-body text-secondary">可执行文件：/opt/homebrew/bin/git（git version 2.50.1）</p>
+      <p data-name="Paragraph3" class="w-full h-fit type-body text-secondary">用途：读取 Git 仓库与已有工作树的信息；在你选择隔离时为 Worker 新建 Alva 私有工作树和对应分支；比较改动，并在你确认采纳后把改动按原字节写回项目。</p>
+      <p data-name="Paragraph4" class="w-full h-fit type-body text-secondary">每一次隔离、采纳和移除都需要你单独操作并确认；启用本身不会对任何仓库执行操作。</p>
+      <p data-name="Paragraph5" class="w-full h-fit type-body text-secondary">Alva 不会自动提交、合并、推送或重置；不运行仓库的 hooks 和 clean/smudge 过滤器，不读取凭据，也不联网。</p>
+      <p data-name="Paragraph6" class="w-full h-fit type-body text-secondary">「项目文件」、文件标签和「Git 改动」通过 Git 只读查看文件状态与差异。查询读取你的全局 Git 配置以应用忽略规则。</p>
+      <p data-name="Paragraph7" class="w-full h-fit type-body text-secondary">开启改动保存点时，Git 仓库里的快照会写入 Alva 私有引用 refs/alva/turns 与对象，不改动分支、暂存区和 HEAD。</p>
+      <p data-name="Paragraph8" class="w-full h-fit type-body text-secondary">保存后需重启 Alva 生效：Git 访问在启动时建立，由工作树、仓库导航、会话 Tab 和 Git 保存点共用，运行中不能替换。</p>
+    </div>
+    <sp-use component="DialogFooter" data-name="Footer" class="w-full h-fit">
+      <p data-name="Scope" class="hidden"></p>
+      <sp-use data-name="Cancel" data-click="close-overlay" class="border-control-border"></sp-use>
+      <sp-use data-name="Save" props="Kind: Primary; State: Default; Content: Text" data-click="close-overlay"><p data-name="Label">启用</p></sp-use>
+    </sp-use>
+  </div>
+</body>
+</html>

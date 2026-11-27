@@ -1,0 +1,38 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>工作台 / 任务行菜单</title>
+  <link rel="stylesheet" href="../../tokens.css">
+</head>
+<body data-canvas="01 产品界面" class="w-[160px] h-fit flex flex-col items-start justify-start bg-transparent">
+  <!-- 需求与标注见 docs/design/alva/requirements/navigation.md：更多菜单的作用范围。固定样例为侧栏「整理需求文档」。 -->
+  <div data-name="TaskRowMenu" class="flex flex-col w-full h-fit items-start justify-start gap-1 p-2 bg-surface border border-border border-inside rounded-card shadow-popup">
+    <sp-use component="MenuItem" data-name="Rename" props="State: Default" data-click="overlay:工作台/重命名任务; position: center; relative-to: page; backdrop" class="w-full h-fit">
+      <sp-use data-name="Icon" class="hidden"></sp-use>
+      <div data-name="Copy">
+        <p data-name="Label">重命名</p>
+        <p data-name="Description" class="hidden"></p>
+      </div>
+      <p data-name="Shortcut" class="hidden"></p>
+    </sp-use>
+    <sp-use component="MenuItem" data-name="Pin" props="State: Default" data-click="close-overlay" class="w-full h-fit">
+      <sp-use data-name="Icon" class="hidden"></sp-use>
+      <div data-name="Copy">
+        <p data-name="Label">置顶</p>
+        <p data-name="Description" class="hidden"></p>
+      </div>
+      <p data-name="Shortcut" class="hidden"></p>
+    </sp-use>
+    <div data-name="Separator" class="w-full h-[1px] bg-border"></div>
+    <sp-use component="MenuItem" data-name="Delete" props="State: Danger" data-click="overlay:工作台/删除任务; position: center; relative-to: page; backdrop" class="w-full h-fit">
+      <sp-use data-name="Icon" class="hidden"></sp-use>
+      <div data-name="Copy">
+        <p data-name="Label">删除…</p>
+        <p data-name="Description" class="hidden"></p>
+      </div>
+      <p data-name="Shortcut" class="hidden"></p>
+    </sp-use>
+  </div>
+</body>
+</html>

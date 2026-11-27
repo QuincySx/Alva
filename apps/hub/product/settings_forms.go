@@ -654,7 +654,7 @@ func enableError(err error) error {
 	case strings.Contains(message, "AEP enablement requires"):
 		return FieldErrors{{Field: "aep", Message: "请先保存，让 Alva 检查插件源目录后再启用。"}}
 	case strings.Contains(message, "absolute explicit shell executable"), strings.Contains(message, "explicit absolute command"):
-		return FieldErrors{{Field: "tools.shell", Message: "请先填写并保存可执行文件的绝对路径。"}}
+		return FieldErrors{{Field: "tools.shell.executable", Message: "请先填写并保存可执行文件的绝对路径。"}}
 	case strings.Contains(message, "browser requires an explicit absolute executable"):
 		return FieldErrors{{Field: "browser", Message: "请先填写并保存浏览器可执行文件的绝对路径。"}}
 	case strings.Contains(message, "media decoder requires two"):

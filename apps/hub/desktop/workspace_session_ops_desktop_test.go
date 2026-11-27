@@ -69,6 +69,11 @@ func TestSidebarSessionActionsRenamePinAndSoftDelete(t *testing.T) {
 	page.refreshSessions()
 	waitWorkspace(t, page, tester, func() bool { return len(page.sessions) == 2 && !page.sessionLoading })
 	saveSessionScreenshot(t, tester, "sidebar-session-actions.png")
+	if err = tester.Click(page.sessionLabel(beta)); err != nil {
+		t.Fatal(err)
+	}
+	waitWorkspace(t, page, tester, func() bool { return page.selected == beta.ID && !page.polling })
+	page.model.Draft = "preserve the selected task's draft"
 
 	// Rename through the row's menu and dialog; the title survives a re-read.
 	if err = tester.Click("Session actions " + alpha.ID); err != nil {
@@ -103,6 +108,9 @@ func TestSidebarSessionActionsRenamePinAndSoftDelete(t *testing.T) {
 	got, err := app.Service.Conversations.Detail(t.Context(), alpha.ID)
 	if err != nil || got.Session.Title != "新名称" {
 		t.Fatal("rename did not persist", got.Session.Title, err)
+	}
+	if page.selected != beta.ID || page.model.Draft != "preserve the selected task's draft" {
+		t.Fatal("renaming the other task changed the selected task or its draft", page.selected, page.model.Draft)
 	}
 
 	// Pin: the session moves to the pinned group.

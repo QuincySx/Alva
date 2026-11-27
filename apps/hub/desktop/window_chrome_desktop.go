@@ -6,11 +6,12 @@
 package hubdesktop
 
 import (
+	"github.com/QuincySx/Alva/apps/ui/kit/theme"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
 
-const workspaceHeaderHeight float32 = 36
+const workspaceHeaderHeight float32 = theme.SizeHeader
 
 func workspaceWindowOptions(platform string) mygo.WindowOptions {
 	style := mygo.TitleBarHidden

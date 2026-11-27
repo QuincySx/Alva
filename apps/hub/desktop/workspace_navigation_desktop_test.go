@@ -1,5 +1,5 @@
 // INPUT: Actual SQLite workspace metadata, bounded navigation ports and headless native controls.
-// OUTPUT: Cold project hierarchy, independent cursor paging and stale child receipt isolation regressions.
+// OUTPUT: Cold project hierarchy, independent cursor paging, stale child receipt isolation and the one-click 「项目文件」 files tab (G2-16) regressions.
 // POS: [L7 Hub UI testing] Exercises saved facts without OS windows, file-body reads, accounts or model execution.
 //go:build desktop
 
@@ -164,5 +164,88 @@ func TestWorkspaceNavigationRejectsChildReceiptAfterProjectReload(t *testing.T) 
 	tester.Frame()
 	if p.navigation.projects[path] != current || len(current.page.Sessions) != 1 || current.page.Sessions[0].Title == "stale child snapshot" {
 		t.Fatal("a child receipt from the previous project page replaced the new scope", p.navigation.projects[path] == current, current, p.navigation.problem, probe.childReads.Load())
+	}
+}
+
+// G2-16: the sidebar 「项目文件」 row shows that project's files in the right
+// pane's project files tab in one click. It selects the project's most recent
+// task for the tab's branch (or keeps a current task of the same project) and
+// never opens the task chooser.
+func TestWorkspaceSidebarProjectFilesOpensTheFilesTab(t *testing.T) {
+	for _, mode := range []string{"direct", "conversation-tabs"} {
+		t.Run(mode, func(t *testing.T) {
+			service, requests := fixture(t)
+			views, err := product.NewWorkspaceViewsService(service.Store.(hub.WorkspaceViewStore))
+			if err != nil {
+				t.Fatal(err)
+			}
+			service.WorkspaceViews = views
+			t.Cleanup(func() { _ = views.Close(context.Background()) })
+			if mode == "conversation-tabs" {
+				// The real application looks the task up among Worktree tabs
+				// first; an ordinary project task is not one.
+				installRulesWorktreeFixture(t, service)
+			}
+			base, err := filepath.EvalSymlinks(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			project := filepath.Join(base, "project")
+			sessions := createNavigationProject(t, service, project, 2)
+			for _, name := range []string{"README.md", "main.go"} {
+				if err = os.WriteFile(filepath.Join(project, name), []byte("content of "+name+"\n"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			p := NewNativePage(service)
+			p.ctx = t.Context()
+			tester := ui.NewTester(workspaceStaticView(p), 1440, 960)
+			p.refreshWorkspaceProjects()
+			settleWorkspaceNavigation(t, p, tester)
+			path := p.navigation.page.Items[0].Path
+			p.toggleWorkspaceProject(path)
+			settleWorkspaceNavigation(t, p, tester)
+			child := p.navigation.projects[path]
+			if len(child.page.Sessions) != 2 {
+				t.Fatal("project did not list both tasks", child.page.Sessions)
+			}
+			latest := child.page.Sessions[0]
+			older := child.page.Sessions[1]
+			filesOpen := func() bool {
+				tab := p.workspaceActiveResource()
+				return p.workspaceResourcesVisible() && tab != nil && tab.Kind == "files" && !p.resources.loading && resourceFilesCount(p) == 2
+			}
+			connectionClick(t, tester, "项目文件")
+			settleResource(t, p, tester, filesOpen)
+			if p.selected != latest.ID || p.pane != "" || p.settingsScope.destination != "" || tester.HasText("选择任务") {
+				t.Fatal("project files went through the task chooser or selected another task", p.selected, latest.ID, p.pane, p.settingsScope.destination)
+			}
+			if tab := p.workspaceActiveResource(); tab.BranchID != p.detail.Session.ActiveBranchID || tab.Title != "项目文件" {
+				t.Fatal("files tab is not bound to the selected task's branch", tab)
+			}
+			if _, ok := tester.Find("Open resource main.go"); !ok {
+				t.Fatal("project files tab does not list the project's files", tester.Texts())
+			}
+			saveChatScreenshot(t, tester, "fx5-sidebar-project-files-"+mode+".png")
+
+			// A current task of the same project keeps its place; the row only
+			// brings back its files tab.
+			p.selectSession(older.ID)
+			settleWorkspaceNavigation(t, p, tester)
+			settleResource(t, p, tester, p.workspaceNavigationDetailReady)
+			connectionClick(t, tester, "项目文件")
+			settleResource(t, p, tester, filesOpen)
+			if p.selected != older.ID || p.pane != "" {
+				t.Fatal("project files moved away from the current task of the same project", p.selected, older.ID, p.pane)
+			}
+			for _, s := range sessions {
+				if s.ID != latest.ID && s.ID != older.ID {
+					t.Fatal("unexpected project task", s.ID)
+				}
+			}
+			if service.Runtime.HasActive() || len(requests) != 0 {
+				t.Fatal("opening project files executed")
+			}
+		})
 	}
 }

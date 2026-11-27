@@ -1,0 +1,43 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>运行 / 58b 确认停止任务</title>
+  <link rel="stylesheet" href="../../tokens.css">
+</head>
+<body data-canvas="01 产品界面" class="w-[480px] h-fit flex flex-col items-start justify-start bg-transparent">
+  <!-- 2026-11-16 运行状态提案，待用户确认；需求说明见 sp-runtime/runtime.md（评审后并入 requirements/）：req_alva_runtime_stop_confirm -->
+  <div data-name="StopTurnDialog" class="flex flex-col w-full h-fit items-start justify-start gap-3 p-6 rounded-card bg-surface shadow-popup">
+    <sp-use component="DialogHeader" data-name="DialogHeader" class="w-full h-fit">
+      <div data-name="Copy">
+        <p data-name="Title">停止「实现登录表单」？</p>
+        <p data-name="Description" class="shown">alva-agent › 登录改造 · Codex · 已运行 3 分 12 秒</p>
+      </div>
+      <sp-use data-name="Close" data-click="close-overlay"></sp-use>
+    </sp-use>
+    <div data-name="StopFacts" class="flex flex-col w-full h-fit items-start justify-start gap-2">
+      <div data-name="WhatStops" class="flex flex-row w-full h-fit items-start justify-start gap-2">
+        <sp-use component="Icon" data-name="FactIcon" props="Name: Stop" class="w-icon-small h-icon-small"><p data-name="Glyph" class="type-icon-small text-secondary"></p></sp-use>
+        <p data-name="FactText" class="w-full h-fit type-body text-text">会结束这个任务，以及它的 Codex 进程、2 个子智能体和本轮启动的 MCP 服务。</p>
+      </div>
+      <div data-name="WaitsCleanup" class="flex flex-row w-full h-fit items-start justify-start gap-2">
+        <sp-use component="Icon" data-name="FactIcon" props="Name: Loader" class="w-icon-small h-icon-small"><p data-name="Glyph" class="type-icon-small text-secondary"></p></sp-use>
+        <p data-name="FactText" class="w-full h-fit type-body text-text">Alva 会等进程退出、清理完成后再显示「已停止」。</p>
+      </div>
+      <div data-name="CannotUndo" class="flex flex-row w-full h-fit items-start justify-start gap-2">
+        <sp-use component="Icon" data-name="FactIcon" props="Name: Info" class="w-icon-small h-icon-small"><p data-name="Glyph" class="type-icon-small text-secondary"></p></sp-use>
+        <p data-name="FactText" class="w-full h-fit type-body text-text">无法撤销；已生成的内容会保留，可在会话里点「继续」。</p>
+      </div>
+    </div>
+    <sp-use component="DialogFooter" data-name="DialogFooter" class="w-full h-fit">
+      <p data-name="Scope" class="hidden"></p>
+      <sp-use data-name="Cancel" data-click="close-overlay">
+        <p data-name="Label">取消</p>
+      </sp-use>
+      <sp-use data-name="Save" props="Kind: Danger; State: Default; Content: Text" data-click="close-overlay">
+        <p data-name="Label">停止任务</p>
+      </sp-use>
+    </sp-use>
+  </div>
+</body>
+</html>

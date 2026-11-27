@@ -39,3 +39,13 @@
 - `COMPONENTS.md` 的旧说法、`DESIGN.md` 中已被取代的尺寸与字级旧值，随 K1 订正。
 
 否决：直接依赖 lobe-mygo。原因：需要升级 MyGo 到预发布版，视觉是 Lobe UI 而非我们的设计，且缺少设计稿要求的状态与可访问性。
+
+## 2026-11-16 修订：MyGo 升到 v0.9.1
+
+决定第 1 条的“MyGo 保持 ADR 0012 固定的 v0.7.4”，按用户 2026-11-16 的决定改为 v0.9.1。上文背景里
+“0.7.4 没有 `MenuBase`”是当时的事实：v0.8.0 起 MyGo 提供 `MenuBase`、`ContextMenuBase`、`AccordionBase`、
+`TreeBase`，v0.9.1 还有 `Element.TruncateStart`。kit 自写的菜单键盘模型这次不替换，是否改用 MyGo 的 Base 另行决定。
+
+## 补记：桌面浮层的统一入口（2026-11-23）
+
+桌面端的居中对话框、锚定弹出层和下拉选择统一经 Alva Kit 绘制。同一任务的多个步骤复用同一个窗口内的对话框。控件边缘、阴影与间距由 Kit 维护，居中对话框共用遮罩与窗口安全边距；尺寸由内容和可用空间决定。连接、搜索、目标和模型设置沿用各自的草稿和保存策略。详情见[桌面浮层的交互约定](../design/alva/requirements/navigation.md#桌面浮层的交互约定)。

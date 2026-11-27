@@ -51,14 +51,14 @@
               <p data-name="Value">选择测试专用路由</p>
             </sp-use>
             <p data-name="Hint" class="hidden"></p>
-            <p data-name="Title">模型路由</p>
+            <div data-name="Heading"><p data-name="Title">模型路由</p></div>
           </sp-use>
           <sp-use component="Field" data-name="Suite" props="State: Default" class="w-full h-fit">
             <sp-use data-name="Control" props="Kind: Select; State: Default">
               <p data-name="Value">工具使用与提问</p>
             </sp-use>
             <p data-name="Hint" class="hidden"></p>
-            <p data-name="Title">任务集</p>
+            <div data-name="Heading"><p data-name="Title">任务集</p></div>
           </sp-use>
         </div>
         <div data-name="RunFields" class="flex flex-row w-full h-fit items-center justify-start gap-2">
@@ -67,14 +67,14 @@
               <p data-name="Value">未设置</p>
             </sp-use>
             <p data-name="Hint" class="hidden"></p>
-            <p data-name="Title">费用预算</p>
+            <div data-name="Heading"><p data-name="Title">费用预算</p></div>
           </sp-use>
           <sp-use component="Field" data-name="Trials" props="State: Default" class="w-full h-fit">
             <sp-use data-name="Control" props="Kind: Text; State: Default">
               <p data-name="Value">3</p>
             </sp-use>
             <p data-name="Hint" class="hidden"></p>
-            <p data-name="Title">重复次数</p>
+            <div data-name="Heading"><p data-name="Title">重复次数</p></div>
           </sp-use>
         </div>
         <div data-name="RunActions" class="flex flex-row w-full h-fit items-center justify-start gap-2">
@@ -98,12 +98,7 @@
           <p data-name="Title">还没有评估记录</p>
         </sp-use>
       </div>
-      <sp-use component="Notice" data-name="DeveloperBoundary" props="Tone: Info" class="w-full h-fit hidden">
-        <div data-name="Copy">
-          <p data-name="Description">开发者操作不暗中使用订阅登录态，也不改变日常对话路由。</p>
-          <p data-name="Title">评估与测试分别记录</p>
-        </div>
-      </sp-use>
+      
     </div>
   </div>
 </body>

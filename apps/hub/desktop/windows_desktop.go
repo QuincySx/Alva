@@ -1,5 +1,5 @@
 // INPUT: One shared HubService, MyGo UI-thread window actions and page-local view state
-// OUTPUT: Bounded native observers and guarded resource popout/return within the same application
+// OUTPUT: Bounded native observers (the first reopens the last shown session) and guarded resource popout/return within the same application
 // POS: [L7 Hub product] Window ownership and origin cleanup never stop or duplicate a shared product Turn.
 //go:build desktop
 
@@ -29,6 +29,9 @@ type nativeWindows struct {
 	resourceReturns map[*NativePage]string
 	diagnostics     *debug.Server
 	diagnosticNext  uint64
+	attention       *navigationAttentionReads
+	// restored is set once the first window has had its launch location.
+	restored bool
 }
 
 func (m *nativeWindows) open(sessionID string) error {
@@ -36,6 +39,7 @@ func (m *nativeWindows) open(sessionID string) error {
 		return errors.New("at most eight Hub windows; close another observer before opening one")
 	}
 	p := NewNativePage(m.service)
+	p.attention.reads = m.attention
 	if m.diagnostics != nil && !m.diagnostics.Closed() {
 		p.diagnosticLog = m.diagnostics.Logger()
 	}
@@ -46,10 +50,18 @@ func (m *nativeWindows) open(sessionID string) error {
 	options := workspaceWindowOptions(runtime.GOOS)
 	options.Content = ui.View(p.Build)
 	p.window = mygo.NewWindow(options)
+	p.html.open = newMyGoHTMLPreviewOpener(p.window)
 	m.pages[p] = struct{}{}
+	p.window.OnHide(p.resources.fileMedia.reset)
+	p.window.OnShow(p.syncWorkspaceFileMedia)
+	p.window.OnMinimize(p.resources.fileMedia.reset)
+	p.window.OnRestore(p.syncWorkspaceFileMedia)
 	p.window.OnClosed(func() {
+		p.html.close()
 		p.referenceOwner.close()
 		p.closeWorkspaceResources()
+		p.resources.fileMedia.close()
+		p.webReader.reads.Wait()
 		target := m.forgetPage(p)
 		p.gatewayCredentials = ""
 		detach()
@@ -64,6 +76,7 @@ func (m *nativeWindows) open(sessionID string) error {
 		observePage(ctx, p.window.Update, p.poll, ticker.C)
 	}()
 	p.window.OnClose(func(event *mygo.CloseEvent) {
+		p.acknowledgeNavigationAttention(p.window.IsFocused() && p.window.IsVisible())
 		if p.guardWorkspaceDraftClose(event) {
 			p.window.Invalidate()
 			return
@@ -133,7 +146,12 @@ func (m *nativeWindows) open(sessionID string) error {
 	p.refreshWorkspaceDeveloperRepositories()
 	if sessionID != "" {
 		p.navigateWorkspaceConversation(sessionID)
+	} else if !m.restored {
+		// Only the application's first window returns to the last shown
+		// session; later windows open on a new task.
+		p.restoreWorkspaceLocation()
 	}
+	m.restored = true
 	p.window.Focus()
 	mygo.App.Focus()
 	if m.output != nil {

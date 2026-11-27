@@ -1,5 +1,5 @@
 // INPUT: A connections-only product service (no built-in route), zero saved Connections and a session saved against the retired demo route
-// OUTPUT: Add-connection guidance with Send disabled, the removed-demo notice for old sessions and a truthful Gateway page
+// OUTPUT: Add-connection action with Send disabled, a contextual reason for retired demo routes, and a truthful Gateway page
 // POS: [L7 Hub UI test] Proves the shipped product never offers or fakes a model and never silently retargets old sessions
 //go:build desktop
 
@@ -34,8 +34,8 @@ func TestNewTaskWithoutConnectionsGuidesToAddOneAndDisablesSend(t *testing.T) {
 	p.model.Draft = "你好"
 	tester := ui.NewTester(workspaceStaticView(p), 1240, 850)
 	tester.Frame()
-	if !tester.HasText("还没有可用的模型") || tester.HasText("演示模式") {
-		t.Fatal("guidance missing or demo marker shown", tester.Texts())
+	if !tester.HasText("添加模型连接") || tester.HasText("还没有可用的模型") || tester.HasText("演示模式") {
+		t.Fatal("first-connection action missing or duplicated by a notice", tester.Texts())
 	}
 	if problem := p.workspaceComposerSendProblem(); !strings.Contains(problem, "添加模型连接") {
 		t.Fatal("send is not blocked with the reason:", problem)
@@ -64,10 +64,11 @@ func TestOldDemoSessionAsksForAModelWithoutRetargeting(t *testing.T) {
 	tester := ui.NewTester(workspaceStaticView(p), 1240, 850)
 	tester.Frame()
 	waitWorkspace(t, p, tester, func() bool { return p.sessionModelOptions.ready })
-	const notice = "该会话使用的演示模型已移除，请选择一个模型。草稿已保留。"
-	if problem := p.workspaceComposerSendProblem(); problem != notice || !tester.HasText(notice) {
-		t.Fatal("removed demo notice missing:", problem, tester.Texts())
+	const notice = "该会话使用的演示模型已移除，请选择一个模型。"
+	if problem := p.workspaceComposerSendProblem(); problem != notice {
+		t.Fatal("removed demo lost its send gate:", problem, tester.Texts())
 	}
+	assertWorkspaceSendHint(t, tester, notice)
 	saveMCPNoticeScreenshot(t, tester, "old-demo-session.png")
 	detail, err := s.Store.Detail(t.Context(), old.ID)
 	if err != nil {

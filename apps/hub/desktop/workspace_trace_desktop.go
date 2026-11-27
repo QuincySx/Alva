@@ -1,5 +1,5 @@
 // INPUT: Product TraceService pages/details/search, TraceWindow steps, LayoutTrace geometry and MyGo chart, list and markdown controls
-// OUTPUT: Conversation/trace view switch, swim-lane timeline with scale choice, virtual step list with paging and error back-off, step detail tabs with sequence-addressed raw records, literal search jumps and child enter/return
+// OUTPUT: Conversation/trace view switch (segments shared with the sub-agent view's own switch), swim-lane timeline with scale choice, virtual step list with paging and error back-off, step detail tabs with sequence-addressed raw records read in bounded segments (加载更多 within 32 KiB, then 下一段/上一段), literal search jumps and child enter/return; switching views leaves a sub-agent view first
 // POS: [L7 Hub UI] Execution-trace presentation of the middle window; reads only through the product TraceService and never starts execution
 //go:build desktop
 
@@ -60,12 +60,20 @@ type workspaceTraceState struct {
 	detailShape string
 	tab         string
 
-	rawSeq  uint64
-	rawURI  string
-	rawText string
-	rawNext int64
-	rawMore bool
-	rawBusy bool
+	// The raw view holds one bounded segment of a record: rawText starts at
+	// byte rawStart, rawNext continues it, rawStarts are the earlier segment
+	// starts 「上一段」 returns to and rawTotal the record's size.
+	rawSeq    uint64
+	rawURI    string
+	rawText   string
+	rawStart  int64
+	rawNext   int64
+	rawTotal  int64
+	rawStarts []int64
+	rawMore   bool
+	rawBusy   bool
+	// rawLimit overrides the raw segment bound (tests); 0 = traceRawSegment.
+	rawLimit int
 
 	query       string
 	searchQuery string
@@ -85,7 +93,7 @@ type workspaceTraceState struct {
 func (p *NativePage) resetTrace() {
 	old := p.trace
 	// Epochs only move forward, so no read started before the reset matches.
-	p.trace = workspaceTraceState{active: old.active, markdown: old.markdown, windowLimit: old.windowLimit,
+	p.trace = workspaceTraceState{active: old.active, markdown: old.markdown, windowLimit: old.windowLimit, rawLimit: old.rawLimit,
 		epoch: old.epoch + 1, selectEpoch: old.selectEpoch + 1, detailEpoch: old.detailEpoch + 1, searchEpoch: old.searchEpoch + 1}
 }
 
@@ -93,13 +101,17 @@ func (p *NativePage) showTrace() {
 	if p.selected == "" {
 		return
 	}
+	p.leaveSubagent()
 	p.trace.active = true
 	if p.trace.window == nil || p.trace.generation != p.generation || p.trace.target.SessionID != p.selected {
 		p.openDefaultTrace()
 	}
 }
 
-func (p *NativePage) showConversation() { p.trace.active = false }
+func (p *NativePage) showConversation() {
+	p.leaveSubagent()
+	p.trace.active = false
+}
 
 func (p *NativePage) openDefaultTrace() {
 	if p.selected == "" || p.detail.Session.ID != p.selected || p.detail.Session.ActiveBranchID == "" {
@@ -386,6 +398,7 @@ func (p *NativePage) clearTraceSelection() {
 	p.trace.selectEpoch++
 	p.trace.detailEpoch++
 	p.trace.rawSeq, p.trace.rawURI, p.trace.rawText, p.trace.rawNext, p.trace.rawMore, p.trace.rawBusy = 0, "", "", 0, false, false
+	p.trace.rawStart, p.trace.rawTotal, p.trace.rawStarts = 0, 0, nil
 }
 
 func (p *NativePage) revealTraceStep(id string) {
@@ -452,9 +465,35 @@ func (p *NativePage) traceSelectedStep() (product.TraceStep, bool) {
 	return p.trace.window.Step(p.trace.selected)
 }
 
+// traceRawSegment bounds the raw text one record view holds: 「加载更多」
+// appends 2 KiB pages up to it, then 「下一段」 replaces the shown text with
+// the following pages and 「上一段」 returns, so a large record (a long tool
+// output) is never accumulated whole on the UI thread.
+const (
+	traceRawSegment   = 32 << 10
+	traceRawBackLimit = 1024 // earlier segment starts kept for 「上一段」
+)
+
+// traceRawMove is what a raw read does with the shown segment.
+type traceRawMove int
+
+const (
+	traceRawOpen     traceRawMove = iota // the record's first page
+	traceRawMore                         // append the next page to the segment
+	traceRawNext                         // the next segment replaces this one
+	traceRawPrevious                     // the previous segment replaces this one
+)
+
+func (p *NativePage) traceRawLimit() int {
+	if p.trace.rawLimit > 0 {
+		return p.trace.rawLimit
+	}
+	return traceRawSegment
+}
+
 // readTraceRaw reads one of the selected step's records, identified by its
-// sequence, in 2 KiB pages.
-func (p *NativePage) readTraceRaw(sequence uint64, more bool) {
+// sequence, in 2 KiB pages within one bounded segment.
+func (p *NativePage) readTraceRaw(sequence uint64, move traceRawMove) {
 	step, ok := p.traceSelectedStep()
 	if !ok || p.trace.rawBusy {
 		return
@@ -468,11 +507,23 @@ func (p *NativePage) readTraceRaw(sequence uint64, more bool) {
 	if record.Sequence == 0 || record.URI == "" {
 		return
 	}
-	offset := int64(0)
-	if more && p.trace.rawSeq == sequence {
-		offset = p.trace.rawNext
-	} else {
-		p.trace.rawText, p.trace.rawNext, p.trace.rawMore = "", 0, false
+	same := p.trace.rawSeq == sequence
+	offset, starts, appendPage := int64(0), []int64(nil), false
+	switch {
+	case same && move == traceRawMore && len(p.trace.rawText) < p.traceRawLimit():
+		offset, starts, appendPage = p.trace.rawNext, p.trace.rawStarts, true
+	case same && move == traceRawNext && p.trace.rawMore:
+		offset, starts = p.trace.rawNext, append(append([]int64(nil), p.trace.rawStarts...), p.trace.rawStart)
+		if len(starts) > traceRawBackLimit {
+			starts = starts[len(starts)-traceRawBackLimit:]
+		}
+	case same && move == traceRawPrevious && len(p.trace.rawStarts) > 0:
+		last := len(p.trace.rawStarts) - 1
+		offset, starts = p.trace.rawStarts[last], append([]int64(nil), p.trace.rawStarts[:last]...)
+	case same && move != traceRawOpen:
+		return
+	default:
+		p.trace.rawText, p.trace.rawStart, p.trace.rawNext, p.trace.rawTotal, p.trace.rawStarts, p.trace.rawMore = "", 0, 0, 0, nil, false
 	}
 	p.trace.rawSeq, p.trace.rawURI, p.trace.rawBusy = sequence, record.URI, true
 	session, generation, epoch, selectEpoch, target := p.selected, p.generation, p.trace.epoch, p.trace.selectEpoch, p.trace.target
@@ -490,8 +541,12 @@ func (p *NativePage) readTraceRaw(sequence uint64, more bool) {
 				p.trace.problem = err.Error()
 				return
 			}
-			p.trace.rawText += page.Text
-			p.trace.rawNext, p.trace.rawMore = page.NextOffset, page.Truncated
+			if appendPage {
+				p.trace.rawText += page.Text
+			} else {
+				p.trace.rawText, p.trace.rawStart, p.trace.rawStarts = page.Text, offset, starts
+			}
+			p.trace.rawNext, p.trace.rawMore, p.trace.rawTotal = page.NextOffset, page.Truncated && page.NextOffset > offset, page.TotalBytes
 		})
 	}()
 }
@@ -675,29 +730,37 @@ func (p *NativePage) buildWorkspaceViewSwitch(c *ui.Context) {
 	if p.selected == "" || p.pane != "" {
 		return
 	}
+	viewing := p.subagentViewing()
+	buildWorkspaceViewSegments(c, workspaceViewSegments{key: "workspace-view-switch", label: "Middle window view", conversationLabel: "Show conversation", traceLabel: "Show execution trace",
+		conversation: !p.trace.active && !viewing, trace: p.trace.active && !viewing, onConversation: p.showConversation, onTrace: p.showTrace})
+}
+
+// workspaceViewSegments is one 对话/轨迹 choice: the header's for the main
+// session and the sub-agent view's own, drawn the same way.
+type workspaceViewSegments struct {
+	key, label                    string
+	conversationLabel, traceLabel string
+	conversation, trace           bool
+	onConversation, onTrace       func()
+}
+
+func buildWorkspaceViewSegments(c *ui.Context, v workspaceViewSegments) {
 	t := c.Theme()
-	ui.Row(c.Key("workspace-view-switch")).Label("Middle window view").Gap(2).Padding(2).Radius(8).
+	ui.Row(c.Key(v.key)).Label(v.label).Gap(2).Padding(2).Radius(8).
 		Background(workspacePalette(c).subtle).Shrink(0).Children(func() {
 		for _, choice := range []struct {
 			key, text, label string
-			trace            bool
-		}{{"view-conversation", "对话", "Show conversation", false}, {"view-trace", "轨迹", "Show execution trace", true}} {
-			selected := p.trace.active == choice.trace
-			button := ui.ButtonBase(c.Key(choice.key)).Label(choice.label).Selected(selected).Height(24).Padding(0, 10).
+			selected         bool
+			click            func()
+		}{{"view-conversation", "对话", v.conversationLabel, v.conversation, v.onConversation}, {"view-trace", "轨迹", v.traceLabel, v.trace, v.onTrace}} {
+			button := ui.ButtonBase(c.Key(choice.key)).Label(choice.label).Selected(choice.selected).Height(24).Padding(0, 10).
 				Radius(6).AlignItems(ui.Center).FontSize(workspaceFontBody).TextColor(t.TextMuted).FocusRing(false)
-			if selected {
+			if choice.selected {
 				button.Background(t.Surface).TextColor(t.Text)
 			} else if button.Hovered() {
 				button.TextColor(t.Text)
 			}
-			trace := choice.trace
-			button.OnClick(func() {
-				if trace {
-					p.showTrace()
-				} else {
-					p.showConversation()
-				}
-			}).Children(func() { ui.Text(c, choice.text).FontSize(workspaceFontBody).LineHeight(1.5).SingleLine() })
+			button.OnClick(choice.click).Children(func() { ui.Text(c, choice.text).FontSize(workspaceFontBody).LineHeight(1.5).SingleLine() })
 		}
 	})
 }
@@ -716,7 +779,7 @@ func (p *NativePage) buildWorkspaceTrace(c *ui.Context) {
 		w := p.trace.window
 		switch {
 		case w != nil && w.Unsupported():
-			ui.Text(c, "当前分支的引擎没有提供执行轨迹，只能查看对话。").FontSize(workspaceFontBody).TextColor(t.TextMuted)
+			ui.Text(c, "当前引擎未提供执行轨迹").Role(ui.RoleStatus).FontSize(workspaceFontBody).TextColor(t.TextMuted)
 			return
 		case w == nil:
 			ui.Text(c, "正在读取执行记录…").FontSize(workspaceFontBody).TextColor(t.TextMuted)
@@ -740,6 +803,9 @@ func (p *NativePage) buildTraceToolbar(c *ui.Context) {
 		if len(p.trace.frames) > 0 {
 			workspaceControlIconButton(c, "trace-parent", "返回父会话", "chevron-left", "").Label("Return to parent trace").OnClick(p.returnTraceParent)
 			ui.Text(c, fmt.Sprintf("子 Agent 会话 · 第 %d 层", len(p.trace.target.Path))).FontSize(workspaceFontBody).TextColor(t.TextMuted).SingleLine()
+		} else if p.subagentViewing() {
+			// The sub-agent view's own bar names the child and returns.
+			ui.Text(c, "子智能体执行记录").FontSize(workspaceFontBody).TextColor(t.TextMuted).SingleLine()
 		} else {
 			p.buildTraceBranchMenu(c)
 		}
@@ -950,10 +1016,8 @@ func (p *NativePage) buildTraceSteps(c *ui.Context) {
 }
 
 func (p *NativePage) buildTraceDetail(c *ui.Context) {
-	t := c.Theme()
 	step, ok := p.traceSelectedStep()
 	if !ok {
-		ui.Text(c, "选择一个步骤查看详情。").FontSize(workspaceFontBody).TextColor(t.TextMuted)
 		return
 	}
 	ui.Text(c, traceStepTitle(step)).FontSize(workspaceFontSubtitle).FontWeight(600).LineHeight(1.5)
@@ -968,7 +1032,7 @@ func (p *NativePage) buildTraceDetail(c *ui.Context) {
 			workspaceControlButton(c, "trace-tab-"+key, tab.text, kind).Label("Trace detail " + tab.text).Selected(selected).OnClick(func() {
 				p.trace.tab = key
 				if key == "raw" && p.trace.rawURI == "" && len(step.Records) > 0 {
-					p.readTraceRaw(step.Records[0].Sequence, false)
+					p.readTraceRaw(step.Records[0].Sequence, traceRawOpen)
 				}
 			})
 		}
@@ -1082,7 +1146,7 @@ func (p *NativePage) buildTracePreview(c *ui.Context, step product.TraceStep) {
 	}
 	section("错误", detail.Error, false)
 	if detail.Truncated {
-		ui.Text(c, "正文较长，这里只显示开头部分；完整内容在“原始内容”中分页查看。").FontSize(workspaceFontCaption).TextColor(t.TextMuted)
+		ui.Text(c, "预览已截断").Role(ui.RoleStatus).FontSize(workspaceFontCaption).TextColor(t.TextMuted)
 	}
 	if detail.Message == "" && detail.Arguments == "" && detail.Result == "" && detail.Error == "" {
 		ui.Text(c, "这一步没有可读正文。").FontSize(workspaceFontBody).TextColor(t.TextMuted)
@@ -1105,7 +1169,7 @@ func (p *NativePage) buildTraceRaw(c *ui.Context, step product.TraceStep) {
 				name = record.Type
 			}
 			workspaceControlButton(c, "trace-raw-"+strconv.FormatUint(sequence, 10), fmt.Sprintf("#%d %s", sequence, name), kind).
-				Label(fmt.Sprintf("Trace raw #%d", sequence)).OnClick(func() { p.readTraceRaw(sequence, false) })
+				Label(fmt.Sprintf("Trace raw #%d", sequence)).OnClick(func() { p.readTraceRaw(sequence, traceRawOpen) })
 		}
 	})
 	text := p.trace.rawText
@@ -1113,7 +1177,28 @@ func (p *NativePage) buildTraceRaw(c *ui.Context, step product.TraceStep) {
 		text = "读取中…"
 	}
 	ui.Text(c, text).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.Text).Selectable()
-	if p.trace.rawMore {
-		p.workspaceControlAction(c, "trace-raw-more", "加载更多", "", "", p.trace.rawBusy, func() { p.readTraceRaw(p.trace.rawSeq, true) }).Label("Load more raw record")
+	if p.trace.rawText == "" {
+		return
 	}
+	ui.Row(c).Label("Trace raw paging").FillWidth().Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
+		sequence, busy := p.trace.rawSeq, p.trace.rawBusy
+		if len(p.trace.rawStarts) > 0 {
+			p.workspaceControlAction(c, "trace-raw-previous", "上一段", "", "ghost", busy, func() { p.readTraceRaw(sequence, traceRawPrevious) }).Label("Previous raw segment")
+		}
+		if p.trace.rawMore {
+			if len(p.trace.rawText) < p.traceRawLimit() {
+				p.workspaceControlAction(c, "trace-raw-more", "加载更多", "", "", busy, func() { p.readTraceRaw(sequence, traceRawMore) }).Label("Load more raw record")
+			} else {
+				p.workspaceControlAction(c, "trace-raw-next", "下一段", "", "", busy, func() { p.readTraceRaw(sequence, traceRawNext) }).Label("Next raw segment")
+			}
+		}
+		if p.trace.rawTotal > 0 {
+			end := p.trace.rawNext
+			if end <= p.trace.rawStart {
+				end = p.trace.rawStart + int64(len(p.trace.rawText))
+			}
+			ui.Text(c, fmt.Sprintf("第 %d–%d 字节，共 %d 字节", p.trace.rawStart+1, end, p.trace.rawTotal)).
+				FontSize(workspaceFontCaption).TextColor(t.TextMuted).SingleLine()
+		}
+	})
 }

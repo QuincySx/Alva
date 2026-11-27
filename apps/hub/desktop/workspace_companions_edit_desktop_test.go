@@ -545,7 +545,7 @@ func TestWorkspaceCompanionLatePrivateReceiptKeepsSettingsReturn(t *testing.T) {
 				t.Fatal("private conversation did not reach its actual store")
 			}
 			selected, generation := p.selected, p.generation
-			companionClick(t, tester, "General settings")
+			companionClick(t, tester, "Open settings")
 			release()
 			waitWorkspace(t, p, tester, func() bool { return !p.companions.busy })
 			conversation := p.companions.conversation

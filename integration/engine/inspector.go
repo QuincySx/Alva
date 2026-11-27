@@ -1,5 +1,5 @@
 // INPUT: context, time and trusted host-bound native inspection identities
-// OUTPUT: Inspector read contract, forward/backward bounded metadata with pairing fields, reference DTOs and independent inspection capabilities including BackwardPages
+// OUTPUT: Inspector read contract, forward/backward bounded metadata with pairing fields, reference DTOs and independent inspection capabilities including BackwardPages and Events
 // POS: [L4.5 engine contract] Observation is independent of execution and never grants scope, restores an Agent or owns cancellation.
 package engine
 
@@ -27,6 +27,9 @@ type InspectionCapabilities struct {
 	// Inspector that does not declare it may ignore Before, so consumers must
 	// not page it backward (a tail read would silently start at the beginning).
 	BackwardPages bool `json:"backward_pages"`
+	// Events declares that the Inspector implements EventInspector: it can
+	// present committed records in the engine's own Event vocabulary.
+	Events bool `json:"events,omitempty"`
 }
 
 // InspectionScope is supplied by trusted product routing. An HTTP/native UI

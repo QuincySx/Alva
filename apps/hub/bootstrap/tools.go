@@ -23,7 +23,7 @@ import (
 	"github.com/QuincySx/Alva/sdk/kernel/abi"
 )
 
-func (a *Application) optionalTools(ctx context.Context, owner, native, cwd string, s hub.ToolSettings, w *workspacefs.Workspace, g *security.Guard, locks *core.ToolLockRegistry, waits *durable.Controller, report func(context.Context, string, string, string) error, retainWorkspace func() (func(), error), plugins *[]core.Plugin, trusted *[]abi.Tool, resources *[]attemptResource) error {
+func (a *Application) optionalTools(ctx context.Context, owner, native, cwd string, s hub.ToolSettings, w *workspacefs.Workspace, g *security.Guard, locks *core.ToolLockRegistry, waits *durable.Controller, report func(context.Context, string, string, string) error, retainWorkspace func() (func(), error), plugins *[]core.Plugin, trusted, jsonApprovalTools *[]abi.Tool, resources *[]attemptResource) error {
 	add := func(p core.Plugin, tools []abi.Tool) {
 		*plugins = append(*plugins, p)
 		*trusted = append(*trusted, tools...)
@@ -69,7 +69,13 @@ func (a *Application) optionalTools(ctx context.Context, owner, native, cwd stri
 			return err
 		}
 		*resources = append(*resources, p)
-		add(p, p.Tools())
+		tools := p.Tools()
+		for _, tool := range tools {
+			if tool.Name() == "execute_shell" {
+				*jsonApprovalTools = append(*jsonApprovalTools, tool)
+			}
+		}
+		add(p, tools)
 	}
 	if s.Web.Enabled {
 		c := web.Config{Repository: a.Repository, Owner: owner, SessionID: native, Cwd: cwd, Guard: g, ReadURLs: s.Web.ReadURLs, ApprovedNetworkAccess: s.Web.NetworkAccessApproved, Timeout: time.Duration(s.Web.TimeoutMS) * time.Millisecond, Network: web.NetworkPolicy{AllowedPrivateOrigins: s.Web.AllowedPrivateOrigins}, Report: func(ctx context.Context, v web.Activity) error { return report(ctx, v.SessionID, v.ID, v.Name) }}

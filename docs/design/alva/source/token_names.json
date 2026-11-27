@@ -57,6 +57,11 @@
    "type": "color"
   },
   {
+   "kit": "color.unread",
+   "css": "color-unread",
+   "type": "color"
+  },
+  {
    "kit": "color.controlBorder",
    "css": "color-control-border",
    "type": "color"

@@ -22,11 +22,11 @@ func TestApprovalBindingOfNonBillableEffectMatchesTheOldShape(t *testing.T) {
 	}
 	claims := []abi.ResourceClaim{{Resource: "/w/a", Access: abi.AccessWrite}}
 	oldJSON, _ := json.Marshal(oldBinding{"s", "t", "h", "i", oldEffect{abi.EffectWrite, "d", claims}})
-	newJSON, _ := json.Marshal(approvalBinding{"s", "t", "h", "i", abi.Effect{Kind: abi.EffectWrite, Description: "d", Resources: claims}})
+	newJSON, _ := json.Marshal(approvalBinding{SessionID: "s", ToolName: "t", ArgumentsSHA256: "h", InputSummary: "i", Effect: abi.Effect{Kind: abi.EffectWrite, Description: "d", Resources: claims}})
 	if string(oldJSON) != string(newJSON) {
 		t.Fatalf("fingerprint input changed:\nold %s\nnew %s", oldJSON, newJSON)
 	}
-	billable, _ := json.Marshal(approvalBinding{"s", "t", "h", "i", abi.Effect{Kind: abi.EffectWrite, Billable: true}})
+	billable, _ := json.Marshal(approvalBinding{SessionID: "s", ToolName: "t", ArgumentsSHA256: "h", InputSummary: "i", Effect: abi.Effect{Kind: abi.EffectWrite, Billable: true}})
 	if string(billable) == string(newJSON) {
 		t.Fatal("a billable effect must bind differently")
 	}

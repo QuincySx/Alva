@@ -21,6 +21,7 @@ const (
 	ToolSearch   ToolKind = "search"
 	ToolSubagent ToolKind = "subagent"
 	ToolTodo     ToolKind = "todo"
+	ToolSkill    ToolKind = "skill"
 	ToolOther    ToolKind = "other"
 )
 
@@ -70,7 +71,7 @@ type ToolDisplay struct {
 	ExitCode      *int   `json:"exit_code,omitempty"`
 	OutputInTrace bool   `json:"output_in_trace,omitempty"`
 
-	// read, edit; the root of a search
+	// read, edit; the root of a search; a resource inside a skill
 	Path string `json:"path,omitempty"`
 
 	// edit: Files counts the files touched (Path is the first). Added without
@@ -92,6 +93,12 @@ type ToolDisplay struct {
 	Task           string `json:"task,omitempty"`
 	ChildSessionID string `json:"child_session_id,omitempty"`
 	Status         string `json:"status,omitempty"`
+	// DetachedChild means the launch tool and the child thread have separate
+	// lifecycles; Status is the reported child state when available.
+	DetachedChild bool `json:"detached_child,omitempty"`
+	// ChildUpdates are states reported for already-known child threads by a
+	// later operation. They neither establish ancestry nor create new rows.
+	ChildUpdates []ChildStatusUpdate `json:"child_updates,omitempty"`
 
 	// todo: Plan is free-form text when the plan is not a checklist.
 	Todos []TodoItem `json:"todos,omitempty"`
@@ -100,6 +107,26 @@ type ToolDisplay struct {
 	// read, subagent: a session reference whose bounded read is the content
 	// (a file snapshot, a child's selected answer), through the engine's Inspector.
 	Output string `json:"output,omitempty"`
+
+	// skill: Skill names the skill the call used; Path is the resource inside
+	// it the call read, and Listing marks a call that only listed the skill's
+	// resources. Neither ever carries the skill's instructions or resource text.
+	Skill   string `json:"skill,omitempty"`
+	Listing bool   `json:"listing,omitempty"`
+}
+
+// ChildStatusUpdate is a reported state for an already-established child.
+type ChildStatusUpdate struct {
+	SessionID string     `json:"session_id"`
+	State     ChildState `json:"state"`
+}
+
+func (u ChildStatusUpdate) valid() bool {
+	switch u.State {
+	case ChildRunning, ChildCompleted, ChildFailed, ChildCancelled:
+		return nativeID(u.SessionID)
+	}
+	return false
 }
 
 // Display bounds. The encoded display adds at most ToolDisplayBytes to a
@@ -117,6 +144,7 @@ const (
 	toolDisplayPlan   = 1024
 	toolDisplayItem   = 160 // result and todo text
 	toolDisplayStatus = 32
+	toolDisplayName   = 128 // skill name
 )
 
 // BoundToolDisplay returns a copy clipped to every field bound (UTF-8 safe;
@@ -134,6 +162,7 @@ func BoundToolDisplay(display ToolDisplay) *ToolDisplay {
 	d.Task = clip(d.Task, toolDisplayText)
 	d.Plan = clip(d.Plan, toolDisplayPlan)
 	d.Status = clip(strings.ToLower(d.Status), toolDisplayStatus)
+	d.Skill = clip(firstLines(d.Skill), toolDisplayName)
 	if len(d.ChildSessionID) > 256 || !utf8.ValidString(d.ChildSessionID) || strings.ContainsRune(d.ChildSessionID, 0) {
 		d.ChildSessionID = ""
 	}
@@ -148,6 +177,17 @@ func BoundToolDisplay(display ToolDisplay) *ToolDisplay {
 		d.Diff = &diff
 	}
 	d.Results = append([]ToolMatch(nil), d.Results[:min(len(d.Results), ToolDisplayResults)]...)
+	d.ChildUpdates = nil
+	seenChildren := make(map[string]bool)
+	for _, update := range display.ChildUpdates {
+		if len(d.ChildUpdates) == MaxChildRuns {
+			break
+		}
+		if update.valid() && !seenChildren[update.SessionID] {
+			d.ChildUpdates = append(d.ChildUpdates, update)
+			seenChildren[update.SessionID] = true
+		}
+	}
 	for i := range d.Results {
 		d.Results[i].Path, d.Results[i].Text = clip(d.Results[i].Path, toolDisplayPath), clip(firstLines(d.Results[i].Text), toolDisplayItem)
 		d.Results[i].Line = max(d.Results[i].Line, 0)
@@ -189,6 +229,8 @@ func BoundToolDisplay(display ToolDisplay) *ToolDisplay {
 			d.Diff = nil
 		case d.Plan != "":
 			d.Plan = ""
+		case len(d.ChildUpdates) > 0:
+			d.ChildUpdates = d.ChildUpdates[:len(d.ChildUpdates)-1]
 		default:
 			return &ToolDisplay{Kind: d.Kind}
 		}
@@ -202,7 +244,7 @@ func (d *ToolDisplay) keepKindFields() {
 	if kind != ToolCommand {
 		d.Command, d.ExitCode, d.OutputInTrace = "", nil, false
 	}
-	if kind != ToolRead && kind != ToolEdit && kind != ToolSearch {
+	if kind != ToolRead && kind != ToolEdit && kind != ToolSearch && kind != ToolSkill {
 		d.Path = ""
 	}
 	if kind != ToolEdit {
@@ -213,6 +255,10 @@ func (d *ToolDisplay) keepKindFields() {
 	}
 	if kind != ToolSubagent {
 		d.Task, d.ChildSessionID = "", ""
+		d.DetachedChild = false
+	}
+	if kind != ToolSubagent && kind != ToolOther {
+		d.ChildUpdates = nil
 	}
 	if kind != ToolSubagent && kind != ToolCommand {
 		d.Status = ""
@@ -222,6 +268,9 @@ func (d *ToolDisplay) keepKindFields() {
 	}
 	if kind != ToolRead && kind != ToolSubagent {
 		d.Output = ""
+	}
+	if kind != ToolSkill {
+		d.Skill, d.Listing = "", false
 	}
 }
 
@@ -237,7 +286,7 @@ func (d *ToolDisplay) Validate() error {
 	text := func(value string, limit int) bool {
 		return len(value) <= limit && utf8.ValidString(value) && !strings.ContainsRune(value, 0)
 	}
-	if !text(d.Command, toolDisplayText) || !text(d.Path, toolDisplayPath) || !text(d.Query, toolDisplayText) || !text(d.Task, toolDisplayText) || !text(d.Plan, toolDisplayPlan) || !text(d.Output, toolDisplayText) || !text(d.Status, toolDisplayStatus) || !text(d.ChildSessionID, 256) {
+	if !text(d.Command, toolDisplayText) || !text(d.Path, toolDisplayPath) || !text(d.Query, toolDisplayText) || !text(d.Task, toolDisplayText) || !text(d.Plan, toolDisplayPlan) || !text(d.Output, toolDisplayText) || !text(d.Status, toolDisplayStatus) || !text(d.ChildSessionID, 256) || !text(d.Skill, toolDisplayName) {
 		return errors.New("tool display text exceeds its bound")
 	}
 	if d.Status != strings.ToLower(d.Status) {
@@ -248,6 +297,16 @@ func (d *ToolDisplay) Validate() error {
 	}
 	if len(d.Results) > ToolDisplayResults || len(d.Todos) > ToolDisplayTodos {
 		return errors.New("tool display list exceeds its bound")
+	}
+	if len(d.ChildUpdates) > MaxChildRuns {
+		return errors.New("tool display child updates exceed their bound")
+	}
+	seenChildren := make(map[string]bool)
+	for _, update := range d.ChildUpdates {
+		if !update.valid() || seenChildren[update.SessionID] {
+			return errors.New("invalid tool display child update")
+		}
+		seenChildren[update.SessionID] = true
 	}
 	for _, match := range d.Results {
 		if !text(match.Path, toolDisplayPath) || !text(match.Text, toolDisplayItem) || match.Line < 0 {
@@ -279,13 +338,15 @@ func (d *ToolDisplay) Validate() error {
 		return false
 	}
 	if !mark(d.Command != "" || d.ExitCode != nil || d.OutputInTrace, ToolCommand) ||
-		!mark(d.Path != "", ToolRead, ToolEdit, ToolSearch) ||
+		!mark(d.Path != "", ToolRead, ToolEdit, ToolSearch, ToolSkill) ||
 		!mark(d.Files != 0 || d.Added != nil || d.Removed != nil || d.Diff != nil, ToolEdit) ||
 		!mark(d.Query != "" || d.Matches != nil || d.MoreMatches || len(d.Results) > 0, ToolSearch) ||
-		!mark(d.Task != "" || d.ChildSessionID != "", ToolSubagent) ||
+		!mark(d.Task != "" || d.ChildSessionID != "" || d.DetachedChild, ToolSubagent) ||
+		!mark(len(d.ChildUpdates) > 0, ToolSubagent, ToolOther) ||
 		!mark(d.Status != "", ToolSubagent, ToolCommand) ||
 		!mark(len(d.Todos) > 0 || d.Plan != "", ToolTodo) ||
-		!mark(d.Output != "", ToolRead, ToolSubagent) {
+		!mark(d.Output != "", ToolRead, ToolSubagent) ||
+		!mark(d.Skill != "" || d.Listing, ToolSkill) {
 		return errors.New("tool display field does not belong to its kind")
 	}
 	if encodedSize(*d) > ToolDisplayBytes {
@@ -298,7 +359,7 @@ func (d *ToolDisplay) Validate() error {
 // except Kind, e.g. an adapter's redaction before BoundToolDisplay.
 func MapToolDisplayStrings(display ToolDisplay, f func(string) string) ToolDisplay {
 	d := *CloneToolDisplay(&display)
-	for _, field := range []*string{&d.Command, &d.Path, &d.Query, &d.Task, &d.ChildSessionID, &d.Status, &d.Plan, &d.Output} {
+	for _, field := range []*string{&d.Command, &d.Path, &d.Query, &d.Task, &d.ChildSessionID, &d.Status, &d.Plan, &d.Output, &d.Skill} {
 		if *field != "" {
 			*field = f(*field)
 		}
@@ -324,6 +385,9 @@ func MapToolDisplayStrings(display ToolDisplay, f func(string) string) ToolDispl
 			d.Todos[i].Text = f(d.Todos[i].Text)
 		}
 	}
+	for i := range d.ChildUpdates {
+		d.ChildUpdates[i].SessionID = f(d.ChildUpdates[i].SessionID)
+	}
 	return d
 }
 
@@ -345,6 +409,7 @@ func CloneToolDisplay(display *ToolDisplay) *ToolDisplay {
 	}
 	d.Results = append([]ToolMatch(nil), d.Results...)
 	d.Todos = append([]TodoItem(nil), d.Todos...)
+	d.ChildUpdates = append([]ChildStatusUpdate(nil), d.ChildUpdates...)
 	if len(d.Results) == 0 {
 		d.Results = nil
 	}
@@ -356,7 +421,7 @@ func CloneToolDisplay(display *ToolDisplay) *ToolDisplay {
 
 func knownToolKind(kind ToolKind) bool {
 	switch kind {
-	case ToolCommand, ToolRead, ToolEdit, ToolSearch, ToolSubagent, ToolTodo, ToolOther:
+	case ToolCommand, ToolRead, ToolEdit, ToolSearch, ToolSubagent, ToolTodo, ToolSkill, ToolOther:
 		return true
 	}
 	return false

@@ -40,11 +40,7 @@ func TestNativeEmbeddedGatewayStartsOnlyOnExplicitConsent(t *testing.T) {
 	}
 	p.applyDetail()
 	tester := ui.NewTester(workspaceStaticView(p), 1400, 1400)
-	if err = workspaceTestMenu(tester, "会话设置"); err != nil {
-		t.Fatal(err)
-	}
-	settlePage(t, tester, p)
-	if err = tester.Click("Gateway settings"); err != nil {
+	if err = workspaceTestSettingsCategory(tester, "Gateway settings"); err != nil {
 		t.Fatal(err)
 	}
 	if local.Snapshot().Running {

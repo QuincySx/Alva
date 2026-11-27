@@ -1,6 +1,6 @@
-// INPUT: Saved-project listing, project-scoped Skill product methods, the selected task's session switches/compatibility file and Alva Kit controls
-// OUTPUT: Settings › 规则与 Skills: project selector, the project's Skills (enable = present, off = archived), editor, search and a "当前任务" section
-// POS: [L7 Hub UI] Works without a task; never adds a global Skills root, scans folders, runs Skill scripts or changes a running Turn
+// INPUT: Saved-project and Git repository/worktree listing (window's worktree snapshot), project-scoped Skill product methods, the selected task's session switches/compatibility file and Alva Kit controls
+// OUTPUT: Settings › 规则与 Skills: grouped project selector (项目 / Git 仓库), the managed path, the project's Skills (enable = present, off = archived), editor, search and a "当前任务" section
+// POS: [L7 Hub UI] Works without a task; a worktree manages its own checkout's Skills; never adds a global Skills root, scans folders, calls Git to list, runs Skill scripts or changes a running Turn
 //go:build desktop
 
 package hubdesktop
@@ -26,15 +26,14 @@ const rulesProjectLimit = 128
 
 // rulesPageState is Settings › 规则与 Skills for this window.
 type rulesPageState struct {
-	projects        []hub.WorkspaceEntry
-	projectsMore    bool
+	projects        product.SkillProjectList
 	projectsLoaded  bool
 	projectsLoading bool
 	projectsProblem string
 	projectsEpoch   uint64
 
-	// project is the chosen saved workspace; picked marks an explicit choice
-	// that the default (current task's project, else most recent) keeps.
+	// project is the chosen workspace; picked marks an explicit choice that the
+	// default (current task's workspace, else most recent project) keeps.
 	project string
 	picked  bool
 
@@ -91,12 +90,6 @@ type rulesSkillRow struct {
 	active, conflict  bool
 }
 
-// openSkills is the task menu entry: the same Settings page, opened on the
-// selected task's project.
-func (p *NativePage) openSkills() {
-	p.openWorkspaceSettingsCategory("rules")
-}
-
 // resetRules is called when the page is (re)opened: it reads the projects
 // again and lets the default choice apply. In-flight receipts are dropped.
 func (p *NativePage) resetRules() {
@@ -121,17 +114,73 @@ func (p *NativePage) rulesTaskWorkspace() string {
 	return p.detail.Session.Workspace
 }
 
+// rulesDefaultProject is the selected task's workspace (a worktree tab's task
+// defaults to its worktree), else the most recently used saved project, else
+// the first Git repository.
 func (p *NativePage) rulesDefaultProject() string {
 	if p.selected != "" {
 		return p.rulesTaskWorkspace()
 	}
-	best := hub.WorkspaceEntry{}
-	for _, entry := range p.rules.projects {
+	best := product.SkillProject{}
+	for _, entry := range p.rules.projects.Projects {
 		if best.Path == "" || entry.LastActiveAt > best.LastActiveAt {
 			best = entry
 		}
 	}
+	if best.Path == "" && len(p.rules.projects.Repositories) > 0 {
+		return p.rules.projects.Repositories[0].Path
+	}
 	return best.Path
+}
+
+// rulesWorktrees are the worktrees this window already knows: the one on
+// screen (a worktree tab's task) first, then the navigation snapshot of each
+// repository read so far. Gathering them reads nothing, so listing never runs Git.
+func (p *NativePage) rulesWorktrees() []hub.WorktreeScope {
+	s := &p.workspaces
+	var scopes []hub.WorktreeScope
+	if s.scope.RepositoryID != "" {
+		scopes = append(scopes, s.scope)
+	}
+	ids := make([]string, 0, len(s.worktrees))
+	for id := range s.worktrees {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	for _, id := range ids {
+		for _, tree := range s.worktrees[id] {
+			scopes = append(scopes, hub.WorktreeScope{RepositoryID: id, Path: tree.Path})
+		}
+	}
+	return scopes
+}
+
+// rulesProjectEntry is the listed entry for the chosen workspace, if any.
+func (p *NativePage) rulesProjectEntry() (product.SkillProject, bool) {
+	r := &p.rules
+	for _, group := range [][]product.SkillProject{r.projects.Projects, r.projects.Repositories} {
+		for _, entry := range group {
+			if entry.Path == r.project {
+				return entry, true
+			}
+		}
+	}
+	return product.SkillProject{}, false
+}
+
+// rulesScope names the chosen workspace and its tasks in scope copy; a saved
+// project (or an unlisted workspace such as a private one) keeps the original
+// wording. "this" is always followed by Chinese text, so the Latin word keeps
+// its trailing space.
+func (p *NativePage) rulesScope() (this, tasks string) {
+	entry, _ := p.rulesProjectEntry()
+	switch entry.Kind {
+	case product.SkillProjectRepository:
+		return "这个仓库主目录", "仓库主目录里的任务"
+	case product.SkillProjectWorktree:
+		return "这个 Worktree ", "这个 Worktree 里的任务"
+	}
+	return "这个项目", "项目里的任务"
 }
 
 // observeRules starts the reads the page needs; Build calls it every frame.
@@ -161,19 +210,19 @@ func (p *NativePage) loadRulesProjects() {
 	r := &p.rules
 	r.projectsEpoch++
 	r.projectsLoading = true
-	epoch := r.projectsEpoch
+	epoch, worktrees := r.projectsEpoch, p.rulesWorktrees()
 	go func() {
-		page, err := p.Service.BrowseWorkspaces(p.ctx, "", hub.WorkspaceCursor{}, rulesProjectLimit)
+		list, err := p.Service.SkillProjects(p.ctx, worktrees, rulesProjectLimit)
 		p.dispatch(func() {
 			if r.projectsEpoch != epoch {
 				return
 			}
 			r.projectsLoading, r.projectsLoaded = false, true
 			if err != nil {
-				r.projects, r.projectsMore, r.projectsProblem = nil, false, err.Error()
+				r.projects, r.projectsProblem = product.SkillProjectList{}, err.Error()
 				return
 			}
-			r.projects, r.projectsMore, r.projectsProblem = page.Items, page.HasMore, ""
+			r.projects, r.projectsProblem = list, ""
 		})
 	}()
 }
@@ -261,14 +310,16 @@ func (p *NativePage) rulesMutate(kind, notice string, op func(ctx context.Contex
 }
 
 func (p *NativePage) archiveRulesSkill(name string) {
-	p.rulesMutate("archive", "已停用「"+name+"」并归档，打开它的开关即可恢复。项目里的任务从下一轮起不再使用它。", func(ctx context.Context, project string) error {
+	_, tasks := p.rulesScope()
+	p.rulesMutate("archive", "已停用「"+name+"」并归档，打开它的开关即可恢复。"+tasks+"从下一轮起不再使用它。", func(ctx context.Context, project string) error {
 		_, err := p.Service.ArchiveProjectSkill(ctx, project, name)
 		return err
 	})
 }
 
 func (p *NativePage) restoreRulesSkill(name, receipt string) {
-	p.rulesMutate("restore", "已恢复「"+name+"」，项目里的任务从下一轮起可以使用它。", func(ctx context.Context, project string) error {
+	_, tasks := p.rulesScope()
+	p.rulesMutate("restore", "已恢复「"+name+"」，"+tasks+"从下一轮起可以使用它。", func(ctx context.Context, project string) error {
 		return p.Service.RestoreProjectSkill(ctx, project, receipt)
 	})
 }
@@ -277,7 +328,8 @@ func (p *NativePage) saveRulesSkill() {
 	f := p.rules.form
 	form := product.SkillForm{Name: f.name, Description: f.summary, Body: f.body, Explicit: f.explicit}
 	p.rules.form.errors = nil
-	p.rulesMutate("save", "已保存「"+strings.TrimSpace(f.name)+"」，项目里的任务从下一轮起使用新内容。", func(ctx context.Context, project string) error {
+	_, tasks := p.rulesScope()
+	p.rulesMutate("save", "已保存「"+strings.TrimSpace(f.name)+"」，"+tasks+"从下一轮起使用新内容。", func(ctx context.Context, project string) error {
 		return p.Service.SaveProjectSkillForm(ctx, project, f.original, form)
 	})
 }
@@ -475,17 +527,29 @@ func (p *NativePage) rulesRows() (rows, older []rulesSkillRow) {
 	return rows, older
 }
 
+// rulesProjectOptions lists saved projects (folder icon, 项目) and then the
+// Git repositories, each followed by its worktrees (branch icon, Git 仓库).
+// The selected task's workspace is marked, and added when it is not listed.
 func (p *NativePage) rulesProjectOptions() []kit.Option[string] {
 	r := &p.rules
 	task := p.rulesTaskWorkspace()
-	options := make([]kit.Option[string], 0, len(r.projects)+1)
+	options := make([]kit.Option[string], 0, len(r.projects.Projects)+len(r.projects.Repositories)+1)
 	listed := false
-	for _, entry := range r.projects {
-		label := entry.Name
-		if entry.Path == task {
-			label, listed = label+"（当前任务）", true
+	for _, group := range [][]product.SkillProject{r.projects.Projects, r.projects.Repositories} {
+		for _, entry := range group {
+			option := kit.Option[string]{Value: entry.Path, Label: entry.Name, Icon: icon.Folder, Description: "项目 · " + entry.Path}
+			switch entry.Kind {
+			case product.SkillProjectRepository:
+				option.Icon, option.Description = icon.Branch, "Git 仓库 · "+entry.Path
+			case product.SkillProjectWorktree:
+				option.Label = p.rulesWorktreeLabel(entry)
+				option.Icon, option.Description = icon.Branch, "Git 仓库 "+entry.RepositoryName+" 的 Worktree · "+entry.Path
+			}
+			if entry.Path == task {
+				option.Label, listed = option.Label+"（当前任务）", true
+			}
+			options = append(options, option)
 		}
-		options = append(options, kit.Option[string]{Value: entry.Path, Label: label, Description: entry.Path})
 	}
 	if task != "" && !listed {
 		label := filepath.Base(task) + "（当前任务）"
@@ -495,6 +559,50 @@ func (p *NativePage) rulesProjectOptions() []kit.Option[string] {
 		options = append(options, kit.Option[string]{Value: task, Label: label, Description: task})
 	}
 	return options
+}
+
+// rulesWorktreeLabel names a worktree as the sidebar does: its branch when the
+// window's snapshot knows it, otherwise its folder name.
+func (p *NativePage) rulesWorktreeLabel(entry product.SkillProject) string {
+	for _, tree := range p.workspaces.worktrees[entry.RepositoryID] {
+		if tree.Path == entry.Path && tree.Branch != "" {
+			return tree.Branch
+		}
+	}
+	return entry.Name
+}
+
+// rulesWorkspaceName names a workspace with its kind, as in 项目「app」,
+// 仓库「app」 or Worktree「feature/login」.
+func (p *NativePage) rulesWorkspaceName(path string) string {
+	for _, entry := range p.rules.projects.Repositories {
+		if entry.Path != path {
+			continue
+		}
+		if entry.Kind == product.SkillProjectWorktree {
+			return " Worktree「" + p.rulesWorktreeLabel(entry) + "」"
+		}
+		return "仓库「" + entry.Name + "」"
+	}
+	return "项目「" + filepath.Base(path) + "」"
+}
+
+// rulesScopeCopy says where the chosen workspace's Skills live and which tasks
+// share them: a worktree is its own checkout, so its Skills are its own files.
+func (p *NativePage) rulesScopeCopy() string {
+	directory := product.ManagedSkillDirectory
+	lead := "Skills 保存在这个项目的 " + directory + "，项目里的所有任务共用。"
+	entry, _ := p.rulesProjectEntry()
+	switch entry.Kind {
+	case product.SkillProjectRepository:
+		lead = "Skills 保存在这个仓库主目录的 " + directory + "，在主目录里工作的任务共用；每个 Worktree 是独立的检出，用的是它自己的 " + directory +
+			"。这些文件和仓库里的其他文件一样，未被 Git 忽略时会出现在改动里。"
+	case product.SkillProjectWorktree:
+		lead = "Skills 保存在这个 Worktree 自己的 " + directory + "，只有在这个 Worktree 里工作的任务使用；主目录和其他 Worktree 是独立的检出，不受影响。" +
+			"这些文件和 Worktree 里的其他文件一样，未被 Git 忽略时会出现在这个 Worktree 的改动里。"
+	}
+	return lead + "新增、修改或停用后，任务从下一轮开始使用新内容：" +
+		"开启了「使用项目技能」的任务会按说明自动选用，其他任务只在输入框里明确选择时才会用到。Alva 只在需要时读取正文，不会运行其中的脚本，也不会因此给工具额外权限。"
 }
 
 func (p *NativePage) buildRulesSettings(c *ui.Context) {
@@ -538,7 +646,6 @@ func (p *NativePage) buildRulesProject(c *ui.Context) bool {
 	options := p.rulesProjectOptions()
 	if len(options) == 0 {
 		kit.EmptyState(c, kit.EmptyStateProps{Key: "rules-no-project", Title: "先添加一个项目",
-			Description: "Skills 按项目保存。选择一个文件夹并用它新建任务后，就能在这里管理它的 Skills。",
 			Action: func() {
 				kit.Button(c, "添加项目", kit.ButtonProps{Icon: icon.Plus, Key: "rules-add-project", Disabled: p.busy}).Label("Add project").AlignSelf(ui.Center).Menu(func(m *ui.Menu) {
 					if m.Item("选择文件夹…").Disabled(p.window == nil || p.busy).Chosen() {
@@ -558,19 +665,22 @@ func (p *NativePage) buildRulesProject(c *ui.Context) bool {
 		ui.Text(c, "正在读取当前任务…").Role(ui.RoleStatus).FontSize(workspaceFontBody).LineHeight(1.5).TextColor(t.TextMuted)
 		return false
 	}
-	settingsGroup(c, "rules-project", "项目", "", func() {
+	settingsGroup(c, "rules-project", "项目", p.rulesScopeCopy(), func() {
 		value := r.project
-		kit.Select(c, &value, options, kit.SelectProps{Label: "Rules project", Placeholder: "选择项目", Disabled: r.busy != "", Key: "rules-project-select"})
+		selector := kit.Select(c, &value, options, kit.SelectProps{Label: "Rules project", Placeholder: "选择项目", Disabled: r.busy != "", Key: "rules-project-select"})
+		if len(r.projects.Repositories) > 0 {
+			kit.Tooltip(c, selector, "Git 仓库下列出导入的仓库，以及侧栏里展开过、且有任务的 Worktree。")
+		}
 		if value != r.project {
 			p.chooseRulesProject(value, true)
 		}
-		ui.Text(c, r.project).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.TextMuted).SingleLine()
-		if r.projectsMore {
+		ui.Text(c, "管理的目录："+filepath.Join(r.project, product.ManagedSkillDirectory)).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.TextMuted).Wrap().Selectable()
+		if r.projects.More {
 			ui.Text(c, fmt.Sprintf("只列出了前 %d 个项目。", rulesProjectLimit)).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.TextMuted)
 		}
-		ui.Text(c, "Skills 保存在这个项目的 "+product.ManagedSkillDirectory+"，项目里的所有任务共用。新增、修改或停用后，任务从下一轮开始使用新内容："+
-			"开启了「使用项目技能」的任务会按说明自动选用，其他任务只在输入框里明确选择时才会用到。Alva 只在需要时读取正文，不会运行其中的脚本，也不会因此给工具额外权限。").
-			FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.TextMuted).Wrap()
+		if r.projects.WorktreesMore {
+			ui.Text(c, "Worktree 太多，只检查了前一部分。").FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.TextMuted)
+		}
 	})
 	return true
 }
@@ -587,14 +697,15 @@ func (p *NativePage) buildRulesSkills(c *ui.Context) {
 		if r.problem != "" {
 			ui.Text(c, r.problem).Role(ui.RoleStatus).FontSize(workspaceFontBody).LineHeight(1.5).TextColor(t.Danger).Wrap()
 		}
+		this, _ := p.rulesScope()
 		if !r.loaded {
-			ui.Text(c, "正在读取这个项目的 Skills…").Role(ui.RoleStatus).FontSize(workspaceFontBody).LineHeight(1.5).TextColor(t.TextMuted)
+			ui.Text(c, "正在读取"+this+"的 Skills…").Role(ui.RoleStatus).FontSize(workspaceFontBody).LineHeight(1.5).TextColor(t.TextMuted)
 			return
 		}
 		rows, older := p.rulesRows()
 		switch {
 		case len(r.view.Skills) == 0 && len(r.view.Archives) == 0 && r.problem == "":
-			ui.Text(c, "这个项目还没有 Skill。点「添加 Skill」写第一个。").FontSize(workspaceFontBody).LineHeight(1.5).TextColor(t.TextMuted)
+			ui.Text(c, this+"还没有 Skill").Role(ui.RoleStatus).FontSize(workspaceFontBody).LineHeight(1.5).TextColor(t.TextMuted)
 		case len(rows) == 0 && len(older) == 0 && strings.TrimSpace(r.query) != "":
 			ui.Text(c, "没有名称或说明包含「"+strings.TrimSpace(r.query)+"」的 Skill。").FontSize(workspaceFontBody).LineHeight(1.5).TextColor(t.TextMuted)
 		}
@@ -604,7 +715,7 @@ func (p *NativePage) buildRulesSkills(c *ui.Context) {
 			}
 		})
 		if len(older) > 0 {
-			ui.Text(c, "旧版本（编辑时自动保留）").FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.TextMuted).Margin(8, 0, 0)
+			ui.Text(c, "旧版本").FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.TextMuted).Margin(8, 0, 0)
 			ui.Column(c.Key("rules-skill-older")).Label("Older skill versions").FillWidth().Gap(2).Children(func() {
 				for _, row := range older {
 					p.buildRulesSkillRow(c, row, blocked)
@@ -631,16 +742,17 @@ func (p *NativePage) buildRulesSkillRow(c *ui.Context, row rulesSkillRow, blocke
 				}
 			})
 			kit.IconButton(c, icon.More, "Skill actions "+id, kit.IconButtonProps{Key: "actions", Disabled: blocked, Tooltip: "更多操作"}).Menu(func(m *ui.Menu) {
+				key := fmt.Sprintf("%d\x00%s\x00", p.rules.choice, id)
 				if row.active {
-					if m.Item("编辑").Chosen() {
+					if m.Item("编辑").ID(key + "edit-project-skill").Disabled(blocked).Chosen() {
 						p.editRulesSkill(row.name)
 					}
-					if m.Item("停用并归档").Chosen() {
+					if m.Item("停用并归档").ID(key + "archive").Disabled(blocked).Chosen() {
 						p.archiveRulesSkill(row.name)
 					}
 					return
 				}
-				if m.Item("恢复").Disabled(row.conflict).Chosen() {
+				if m.Item("恢复").ID(key + "restore").Disabled(blocked || row.conflict).Chosen() {
 					p.restoreRulesSkill(row.name, row.receipt)
 				}
 			})
@@ -651,7 +763,8 @@ func (p *NativePage) buildRulesSkillForm(c *ui.Context) {
 	r := &p.rules
 	f := &r.form
 	busy := r.busy != ""
-	title, hint := "添加 Skill", "保存到这个项目的 "+product.ManagedSkillDirectory+"。"
+	this, _ := p.rulesScope()
+	title, hint := "添加 Skill", "保存到"+this+"的 "+product.ManagedSkillDirectory+"。"
 	if f.original != "" {
 		title, hint = "编辑 Skill", "保存时先归档旧版本（含附带文件），失败会自动恢复。"
 	}
@@ -694,7 +807,7 @@ func (p *NativePage) buildRulesTask(c *ui.Context) {
 	settingsGroup(c, "rules-task", "当前任务", "", func() {
 		if p.selected == "" {
 			ui.Row(c.Key("rules-task-none")).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, "尚未选择任务。选择任务后，可以为它单独开启项目技能和项目规则。").FontSize(workspaceFontBody).LineHeight(1.5).TextColor(t.TextMuted).Grow(1).MinWidth(0).Wrap()
+				ui.Text(c, "未选择任务").FontSize(workspaceFontBody).LineHeight(1.5).TextColor(t.TextMuted).Grow(1).MinWidth(0).Wrap()
 				kit.Button(c, "选择任务", kit.ButtonProps{Key: "settings-choose-session", Disabled: p.busy || p.paneBusy,
 					OnClick: func() { p.openWorkspaceSessionChooser("rules") }}).Label("Choose settings session")
 			})
@@ -707,7 +820,7 @@ func (p *NativePage) buildRulesTask(c *ui.Context) {
 		}
 		if r.project != "" && workspace != r.project {
 			ui.Row(c.Key("rules-task-elsewhere")).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, "当前任务「"+p.workspaceTitle()+"」属于另一个项目「"+filepath.Base(workspace)+"」。").FontSize(workspaceFontBody).LineHeight(1.5).TextColor(t.TextMuted).Grow(1).MinWidth(0).Wrap()
+				ui.Text(c, "当前任务「"+p.workspaceTitle()+"」属于另一个"+p.rulesWorkspaceName(workspace)+"。").FontSize(workspaceFontBody).LineHeight(1.5).TextColor(t.TextMuted).Grow(1).MinWidth(0).Wrap()
 				kit.Button(c, "查看该项目", kit.ButtonProps{Key: "rules-task-project", Disabled: r.busy != "",
 					OnClick: func() { p.chooseRulesProject(workspace, true) }}).Label("Show the current task's project")
 			})
@@ -723,7 +836,7 @@ func (p *NativePage) buildRulesTask(c *ui.Context) {
 			return
 		}
 		blocked := task.busy || task.loading || p.inputBlocked()
-		ui.Text(c, p.workspaceTitle()+" · 只影响这个任务，从下一轮开始生效").FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.TextMuted).SingleLine()
+		ui.Text(c, p.workspaceTitle()).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.TextMuted).SingleLine()
 		kit.SettingRow(c, kit.SettingRowProps{Title: "在这个任务里使用项目技能", Key: "rules-task-skills",
 			Description: "开启后，这个任务会按说明自动选用上面的 Skills；关闭时只使用你在输入框里明确选择的。技能声明的工具不会因此获得额外权限。"}, func() {
 			on := task.skillsEnabled

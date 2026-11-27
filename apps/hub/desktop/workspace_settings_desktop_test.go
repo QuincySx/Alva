@@ -10,6 +10,7 @@ import (
 	"context"
 	"fmt"
 	"image"
+	"math"
 	"reflect"
 	"sync"
 	"sync/atomic"
@@ -21,6 +22,23 @@ import (
 	"github.com/QuincySx/Alva/integration/engine"
 	"github.com/egoist/mygo/ui"
 )
+
+func requireSettingsHelp(t *testing.T, tester *ui.Tester, label, text string) {
+	t.Helper()
+	if tester.HasText(text) {
+		t.Fatalf("help for %q is visible before hover", label)
+	}
+	box, ok := tester.Find(label)
+	if !ok || box.W <= 0 || box.H <= 0 {
+		t.Fatalf("missing help anchor %q", label)
+	}
+	tester.Move(box.X+box.W/2, box.Y+box.H/2)
+	tester.Advance(700 * time.Millisecond)
+	if !tester.HasText(text) {
+		t.Fatalf("hover did not reveal the help for %q: %q", label, tester.Texts())
+	}
+	tester.Move(0, 0)
+}
 
 func TestWorkspaceSettingsScopedCategorySelectsExistingOwnerAndUsesRealPolicy(t *testing.T) {
 	service := preferenceFixture(t)
@@ -78,7 +96,7 @@ func TestWorkspaceHomePanelChooserRequiresExplicitExistingScope(t *testing.T) {
 	tester := ui.NewTester(workspaceStaticView(p), 1440, 960)
 	connectionClick(t, tester, "Open resource workspace")
 	settleWorkspaceNavigation(t, p, tester)
-	if p.pane != "" || p.selected != "" || !p.workspaceResourcesVisible() || !tester.HasText("选择任务后查看资料") {
+	if p.pane != "" || p.selected != "" || !p.workspaceResourcesVisible() || !tester.HasText("选择任务") || tester.HasText("选择任务后查看资料") {
 		t.Fatal("home opener navigated or selected a task instead of revealing an empty pane")
 	}
 	connectionClick(t, tester, "选择任务")
@@ -186,8 +204,12 @@ func TestWorkspaceSettingsBackStaysInMainHeader(t *testing.T) {
 			nav, navOK := tester.Find("Settings navigation")
 			title, titleOK := tester.Find("设置")
 			header, headerOK := tester.Find("Settings header")
-			if !ok || !navOK || !titleOK || !headerOK || nav.X != 8 || nav.Y != 52 || nav.W != workspaceSettingsNavWidth ||
-				header.X != 224 || header.Y != 8 || header.H != 36 || back.X != header.X+8 || back.Y != header.Y+2 || back.H != 32 ||
+			navWidth := float32(208)
+			if size.width == 1000 {
+				navWidth = 176
+			}
+			if !ok || !navOK || !titleOK || !headerOK || nav.X != 8 || nav.Y != 52 || nav.W != navWidth ||
+				header.X != nav.X+navWidth+8 || header.Y != 8 || header.H != 36 || back.X != header.X+8 || back.Y != header.Y+2 || back.H != 32 ||
 				title.X != 16 || title.Y != 15.5 || title.H != 21 || back.X < nav.X+nav.W+8 {
 				t.Fatal("shared Back is not in the main header beside the compact settings navigation", back, nav, title, header)
 			}
@@ -199,10 +221,100 @@ func TestWorkspaceSettingsBackStaysInMainHeader(t *testing.T) {
 					t.Fatal("formal Settings category missing", category)
 				}
 			}
+			for _, group := range []string{"基本设置", "能力与数据", "开发与服务"} {
+				if _, ok := tester.AccessByRole(ui.RoleHeading, group); !ok {
+					t.Fatal("settings navigation group is missing", group)
+				}
+			}
 		}
 		check()
 		switchSettingsCategory(t, tester)
 		check()
+	}
+}
+
+func TestWorkspaceSettingsNavigationSpacingAndShortScroll(t *testing.T) {
+	page := NewNativePage(preferenceFixture(t))
+	tester := ui.NewTester(workspaceStaticView(page), 960, 680)
+	tester.SetTitleBar(ui.TitleBar{Height: 52, Left: 86})
+	openPreferencePage(t, page, tester)
+	find := func(label string) ui.Rect {
+		t.Helper()
+		box, ok := tester.Find(label)
+		if !ok {
+			t.Fatalf("missing %q", label)
+		}
+		return box
+	}
+	viewport := find("Settings categories")
+	previousBottom, groupGap := viewport.Y, float32(20)
+	for _, group := range []struct {
+		title string
+		rows  []string
+	}{
+		{"基本设置", []string{"General settings", "Models and connections"}},
+		{"能力与数据", []string{"Plugins and tools", "Rules and Skills", "Permissions and security", "Data and storage"}},
+		{"开发与服务", []string{"Gateway settings", "Developer options"}},
+	} {
+		header := find(group.title)
+		if header.Y-previousBottom != groupGap {
+			t.Fatalf("unexpected spacing before %q: top=%v previous bottom=%v", group.title, header.Y, previousBottom)
+		}
+		groupGap = 24
+		nextY := header.Y + header.H + 8
+		for _, label := range group.rows {
+			row := find(label)
+			if row.Y != nextY || row.H != 32 || row.Y+row.H > viewport.Y+viewport.H {
+				t.Fatalf("unexpected navigation target %q: %+v, want top=%v height=32 within %+v", label, row, nextY, viewport)
+			}
+			previousBottom = row.Y + row.H
+			nextY = previousBottom + 4
+		}
+	}
+	tester.SetSize(960, 352)
+	tester.Frame()
+	viewport = find("Settings categories")
+	toolbar := find("Settings navigation header")
+	tester.Scroll(viewport.X+viewport.W/2, viewport.Y+viewport.H/2, 0, 10000)
+	developer := find("Developer options")
+	if developer.Y < viewport.Y || developer.Y+developer.H > viewport.Y+viewport.H || toolbar != find("Settings navigation header") {
+		t.Fatalf("short navigation did not scroll independently: row=%+v viewport=%+v toolbar=%+v", developer, viewport, toolbar)
+	}
+	if err := tester.Click("Developer options"); err != nil || page.pane != "developer" {
+		t.Fatalf("developer row was unreachable after scrolling: pane=%q err=%v", page.pane, err)
+	}
+}
+
+func TestWorkspaceSettingsCategoryHoverAndSelectionFillRow(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		t.Run(fmt.Sprint(dark), func(t *testing.T) {
+			page := NewNativePage(preferenceFixture(t))
+			tester := ui.NewTester(workspaceStaticView(page), 960, 680)
+			tester.SetDark(dark)
+			openPreferencePage(t, page, tester)
+			active, ok := tester.AccessByRole(ui.RoleButton, "General settings")
+			if !ok || active.Current != ui.CurrentPage {
+				t.Fatal("the active settings category is not exposed as the current page", active)
+			}
+			row, ok := tester.Find("Gateway settings")
+			if !ok || row.W < 150 || row.H != 32 {
+				t.Fatal("the compact category row does not reserve its full target", row)
+			}
+			x, y := row.X+row.W-6, row.Y+row.H/2
+			idle := tester.Image().RGBAAt(int(x), int(y))
+			tester.Move(x, y)
+			hovered := tester.Image().RGBAAt(int(x), int(y))
+			if idle == hovered {
+				t.Fatal("category hover is invisible over the navigation surface", idle)
+			}
+			tester.ClickAt(x, y)
+			tester.Move(row.X+row.W+6, y)
+			selected := tester.Image().RGBAAt(int(x), int(y))
+			active, ok = tester.AccessByRole(ui.RoleButton, "Gateway settings")
+			if page.pane != "gateway" || !ok || active.Current != ui.CurrentPage || selected == idle || selected == hovered {
+				t.Fatal("the row edge did not activate and keep the category selected", page.pane, active, selected)
+			}
+		})
 	}
 }
 
@@ -350,7 +462,7 @@ func TestWorkspaceSettingsNavigationKeepsBackgroundExecution(t *testing.T) {
 	}
 }
 
-func TestWorkspaceSettingsPendingConnectionFormSharesRemainingHeight(t *testing.T) {
+func TestWorkspaceSettingsPendingConnectionFormKeepsFixedActions(t *testing.T) {
 	for _, size := range []struct {
 		width, height int
 		bar           ui.TitleBar
@@ -387,26 +499,12 @@ func TestWorkspaceSettingsPendingConnectionFormSharesRemainingHeight(t *testing.
 					}
 					return r
 				}
-				questions := viewport("Native human questions")
-				form := viewport("Connection form viewport")
-				viewport("Allow native once")
-				viewport("Deny native once")
-				if questions.Y+questions.H > form.Y || size.bar.Height > 0 && questions.Y < size.bar.Height {
-					t.Fatalf("pending questions and form viewports overlap: questions=%+v form=%+v", questions, form)
-				}
-				// Scroll each actual viewport to its lower actions without
-				// answering the native request or submitting the connection.
-				tester.Scroll(questions.X+questions.W/2, questions.Y+questions.H/2, 0, 10000)
-				viewport("Send native answers")
-				viewport("Skip native questions")
-				// The outer gutter belongs to the full-dialog viewport, not
-				// its nested field scroller. Its footer must remain reachable
-				// even when both pending panels leave less than dialog chrome.
-				tester.Scroll(form.X+form.W-4, form.Y+form.H/2, 0, 10000)
+				form := viewport("Connection form dialog")
+				header := viewport("Connection form header")
 				footer := viewport("Connection form footer")
 				cancel, save := viewport("Cancel connection draft"), viewport("Save connection")
 				details := viewport("Connection form details")
-				if details.Y+details.H > footer.Y || cancel.H != 32 || save.H != 32 || footer.Y+footer.H > form.Y+form.H {
+				if form.W != 520 || form.H != 520 || header.Y+header.H > details.Y || details.Y+details.H > footer.Y || cancel.H != 32 || save.H != 32 || footer.Y+footer.H > form.Y+form.H {
 					t.Fatalf("form footer overlaps details, shrinks actions or leaves its viewport: details=%+v footer=%+v cancel=%+v save=%+v form=%+v", details, footer, cancel, save, form)
 				}
 				before, _ := tester.Find("Enable model pending-model-15")
@@ -415,8 +513,15 @@ func TestWorkspaceSettingsPendingConnectionFormSharesRemainingHeight(t *testing.
 				if before.H > 0 && model.Y >= before.Y || model.Y < details.Y || model.Y+model.H > details.Y+details.H {
 					t.Fatalf("connection detail viewport did not scroll to the last draft model: before=%+v model=%+v details=%+v", before, model, details)
 				}
-				viewport("Cancel connection draft")
-				viewport("Save connection")
+				if viewport("Connection form header") != header || viewport("Cancel connection draft") != cancel || viewport("Save connection") != save {
+					t.Fatal("scrolling long connection fields moved the header or footer actions")
+				}
+				connectionClick(t, tester, "Cancel connection draft")
+				for _, label := range []string{"Allow native once", "Deny native once", "Send native answers", "Skip native questions"} {
+					if _, ok := tester.Find(label); !ok {
+						t.Fatal("closing the form lost a pending request", label)
+					}
+				}
 				if pending.questionCalls.Load() != 0 || pending.permissionCalls.Load() != 0 || store.writes.Load() != 0 || len(p.Service.Connections.Snapshot()) != 0 || !p.Service.Runtime.HasActive() {
 					t.Fatal("layout or scrolling implicitly answered, saved, or stopped the real pending owner")
 				}
@@ -425,31 +530,53 @@ func TestWorkspaceSettingsPendingConnectionFormSharesRemainingHeight(t *testing.
 	}
 }
 
-func TestWorkspaceSettingsConnectionFormRetainsUncontendedHeight(t *testing.T) {
-	for _, size := range []struct{ width, height int }{{1240, 850}, {960, 680}} {
+func TestWorkspaceSettingsConnectionFormRetainsDialogSize(t *testing.T) {
+	for _, size := range []struct{ width, height int }{{1240, 850}, {960, 680}, {960, 352}} {
 		for _, source := range []string{"OpenAI", "Custom", "Local"} {
 			t.Run(fmt.Sprintf("%dx%d/%s", size.width, size.height, source), func(t *testing.T) {
 				service, store := connectionsFixture(t)
 				p := NewNativePage(service)
 				p.openConnections()
 				tester := ui.NewTester(workspaceStaticView(p), size.width, size.height)
+				tester.SetTitleBar(ui.TitleBar{Height: 52, Left: 86})
 				settleConnections(t, p, tester)
-				p.chooseConnectionSource(source)
+				p.startConnectionCreate()
 				tester.Frame()
-				check := func(height float32) {
+				sourceFrame, sourceOpen := tester.Find("Connection source dialog")
+				if !sourceOpen {
+					t.Fatal("source chooser did not open")
+				}
+				if size.height == 352 && source == "Local" {
+					view, ok := tester.Find("Connection sources viewport")
+					if !ok {
+						t.Fatal("source choices were not scrollable")
+					}
+					tester.Scroll(view.X+view.W/2, view.Y+view.H/2, 0, 10000)
+					connectionClick(t, tester, "Add Local connection")
+					fields, fieldsOK := tester.Find("Connection form details")
+					name, nameOK := tester.Find("Edit 连接名称")
+					if !fieldsOK || !nameOK || name.Y < fields.Y || name.Y+name.H > fields.Y+fields.H {
+						t.Fatal("opening a form inherited the chooser's scroll position", fields, name)
+					}
+				} else {
+					p.chooseConnectionSource(source)
+					tester.Frame()
+				}
+				check := func() {
 					t.Helper()
 					dialog, ok := tester.Find("Connection form dialog")
-					body, bodyOK := tester.Find("Connection sheet body")
-					wantY := body.Y + 24 + (body.H-48-height)/2
-					if !ok || !bodyOK || dialog.W != 800 || dialog.H != height || dialog.Y != wantY || dialog.Y+dialog.H > body.Y+body.H-24 {
-						t.Fatalf("uncontended form lost its centered remaining-body dimensions: dialog=%+v body=%+v want height=%v y=%v", dialog, body, height, wantY)
+					if !ok || dialog != sourceFrame || dialog.W != 520 || dialog.H != min(520, float32(size.height)-120) {
+						t.Fatalf("form lost the shared source dialog bounds: dialog=%+v source=%+v", dialog, sourceFrame)
 					}
 				}
-				if source == "OpenAI" {
-					check(553)
-					connectionClick(t, tester, "Connection details")
+				check()
+				if size.width == 960 && source == "OpenAI" {
+					saveConnectionsScreenshotPair(t, tester, fmt.Sprintf("connection-form-%dx%d", size.width, size.height))
 				}
-				check(float32(size.height) - 100)
+				if source == "OpenAI" {
+					connectionClick(t, tester, "Connection details")
+					check()
+				}
 				if store.writes.Load() != 0 || service.Runtime.HasActive() {
 					t.Fatal("sizing an untouched form saved or executed")
 				}
@@ -459,6 +586,7 @@ func TestWorkspaceSettingsConnectionFormRetainsUncontendedHeight(t *testing.T) {
 }
 
 func TestWorkspaceSettingsPendingSourcesKeepEveryChoiceReachable(t *testing.T) {
+	const tolerance = .02
 	for _, bar := range []ui.TitleBar{{Height: 52, Left: 86}, {Height: 52, Right: 138}} {
 		t.Run(fmt.Sprint(bar), func(t *testing.T) {
 			p, pending := workspaceInteractionPage(t)
@@ -473,15 +601,13 @@ func TestWorkspaceSettingsPendingSourcesKeepEveryChoiceReachable(t *testing.T) {
 			tester := ui.NewTester(workspaceStaticView(p), 960, 680)
 			tester.SetTitleBar(bar)
 			settleConnections(t, p, tester)
-			p.connections.mode = "sources"
+			p.startConnectionCreate()
 			tester.Frame()
 			for _, source := range []string{"OpenAI", "Anthropic", "Gemini", "Custom", "Local"} {
 				view, viewOK := tester.Find("Connection sources viewport")
-				questions, questionsOK := tester.Find("Native human questions")
-				body, bodyOK := tester.Find("Connection sheet body")
-				if !viewOK || !questionsOK || !bodyOK || view.X != 32 || view.W != 896 || view.H <= 0 ||
-					questions.Y+questions.H != view.Y || view.Y+view.H != body.Y+body.H-24 || questions.Y < bar.Height {
-					t.Fatal("sources viewport overlaps pending or escapes its remaining body", view, questions, body)
+				dialog, dialogOK := tester.Find("Connection source dialog")
+				if !viewOK || !dialogOK || view.H <= 0 || view.X < dialog.X || view.Y < dialog.Y || view.Y+view.H > dialog.Y+dialog.H+tolerance {
+					t.Fatal("sources viewport escaped its dialog beside pending requests", view, dialog)
 				}
 				label := "Add " + source + " connection"
 				row, ok := tester.Find(label)
@@ -490,11 +616,7 @@ func TestWorkspaceSettingsPendingSourcesKeepEveryChoiceReachable(t *testing.T) {
 				}
 				tester.Scroll(view.X+view.W-4, view.Y+view.H/2, 0, row.Y-view.Y-8)
 				row, ok = tester.Find(label)
-				wantHeight := float32(32)
-				if source == "Custom" || source == "Local" {
-					wantHeight = 48
-				}
-				if !ok || row.X != 144 || row.W != 672 || row.H != wantHeight || row.Y < view.Y || row.Y+row.H > view.Y+view.H {
+				if !ok || row.X < view.X || row.X+row.W > view.X+view.W+tolerance || math.Abs(float64(row.H-workspaceControlHeight)) > tolerance || row.Y < view.Y-tolerance || row.Y+row.H > view.Y+view.H+tolerance {
 					t.Fatal("source option is not fully reachable after scrolling", source, row, view)
 				}
 				connectionClick(t, tester, label)
@@ -506,50 +628,76 @@ func TestWorkspaceSettingsPendingSourcesKeepEveryChoiceReachable(t *testing.T) {
 					t.Fatal("source return lost its original destination")
 				}
 			}
-			view, _ := tester.Find("Connection sources viewport")
-			tester.Scroll(view.X+view.W-4, view.Y+view.H/2, 0, -10000)
-			close, closeOK := tester.Find("Cancel connection sources")
-			if !closeOK || close.X != 788 || close.Y != view.Y+24 || close.W != 28 || close.H != 28 {
-				t.Fatal("source close did not remain reachable at the top of its card", close, view)
-			}
-			questions, _ := tester.Find("Native human questions")
-			tester.Scroll(questions.X+questions.W/2, questions.Y+questions.H/2, 0, 10000)
-			for _, label := range []string{"Send native answers", "Skip native questions", "Allow native once", "Deny native once"} {
-				action, ok := tester.Find(label)
-				if !ok || action.H != 32 || action.Y < bar.Height || action.Y+action.H > view.Y {
-					t.Fatal("pending action became unreachable beside the sources viewport", label, action)
-				}
-			}
 			connectionClick(t, tester, "Cancel connection sources")
-			if p.connections.mode != "" {
-				t.Fatal("source close stopped using its original cancel handler")
-			}
-			p.connections.mode = "sources"
-			tester.Frame()
-			connectionClick(t, tester, "返回模型与连接")
 			if p.connections.mode != "" || pending.questionCalls.Load() != 0 || pending.permissionCalls.Load() != 0 || store.writes.Load() != 0 ||
 				len(p.Service.Connections.Snapshot()) != 0 || !p.Service.Runtime.HasActive() {
 				t.Fatal("scrolling, choosing or returning implicitly answered, saved or stopped the actual pending owner")
+			}
+			for _, label := range []string{"Send native answers", "Skip native questions", "Allow native once", "Deny native once"} {
+				if _, ok := tester.Find(label); !ok {
+					t.Fatal("pending action was lost after closing the source dialog", label)
+				}
 			}
 		})
 	}
 }
 
-func TestWorkspaceSettingsSourcesKeepUncontendedCardCentered(t *testing.T) {
-	for _, bar := range []ui.TitleBar{{}, {Height: 52, Left: 86}, {Height: 52, Right: 138}} {
-		service, store := connectionsFixture(t)
-		p := NewNativePage(service)
-		p.openConnections()
-		tester := ui.NewTester(workspaceStaticView(p), 960, 680)
-		tester.SetTitleBar(bar)
-		settleConnections(t, p, tester)
-		p.connections.mode = "sources"
-		tester.Frame()
-		body, bodyOK := tester.Find("Connection sheet body")
-		dialog, dialogOK := tester.Find("Connection source dialog")
-		if !bodyOK || !dialogOK || dialog.X != 120 || dialog.W != 720 || dialog.H != 419 || dialog.Y != body.Y+(body.H-dialog.H)/2 ||
-			store.writes.Load() != 0 || service.Runtime.HasActive() {
-			t.Fatal("bounded source scrolling changed the normal card size, center or cold behavior", bar, body, dialog)
-		}
+func TestWorkspaceSettingsSourcesOverlayPreservesManagerAndFixedClose(t *testing.T) {
+	const tolerance = .02
+	for _, size := range []struct{ width, height int }{{960, 680}, {960, 352}, {476, 352}} {
+		t.Run(fmt.Sprintf("%dx%d", size.width, size.height), func(t *testing.T) {
+			service := defaultModelFixture(t)
+			saveDefaultModelConnection(t, service, "First connection", "first-model")
+			second := saveDefaultModelConnection(t, service, "Second connection", "second-model")
+			selectedID, _ := hub.ConnectionAccount(second)
+			p := NewNativePage(service)
+			tester := openConnectionTestPage(t, p, size.width, size.height)
+			tester.SetTitleBar(ui.TitleBar{Height: 52, Left: 86})
+			connectionClick(t, tester, "Connection Second connection")
+			background := map[string]ui.Rect{}
+			for _, label := range []string{"Settings navigation", "Connection manager header", "Connection Second connection", "Connection models"} {
+				if box, ok := tester.Find(label); ok {
+					background[label] = box
+				} else {
+					t.Fatal("manager is missing", label)
+				}
+			}
+			connectionClick(t, tester, "添加连接")
+			for label, before := range background {
+				if after, ok := tester.Find(label); !ok || after != before {
+					t.Fatalf("opening source choices replaced or moved %q: before=%+v after=%+v", label, before, after)
+				}
+			}
+			dialog, dialogOK := tester.Find("Connection source dialog")
+			view, viewOK := tester.Find("Connection sources viewport")
+			close, closeOK := tester.Find("Cancel connection sources")
+			w, h := float32(size.width), float32(size.height)
+			if !dialogOK || !viewOK || !closeOK || dialog.W != min(520, w-48) || dialog.Y < 60 || dialog.H > min(520, h-120) ||
+				math.Abs(float64(dialog.X+dialog.W/2-w/2)) > tolerance || math.Abs(float64(dialog.Y+dialog.H/2-h/2)) > tolerance ||
+				close.Y < dialog.Y || close.Y+close.H > view.Y || close.W != 28 || close.H != 28 || view.H < 48 {
+				t.Fatal("source modal is out of bounds or its close overlaps the scrollable body", dialog, close, view)
+			}
+			tester.Move(1, 1)
+			saveConnectionsScreenshotPair(t, tester, fmt.Sprintf("source-dialog-%dx%d", size.width, size.height))
+			tester.Scroll(view.X+view.W/2, view.Y+view.H/2, 0, 10000)
+			last, lastOK := tester.Find("Add Local connection")
+			if after, ok := tester.Find("Cancel connection sources"); !ok || after != close || !lastOK || last.Y < view.Y-tolerance || last.Y+last.H > view.Y+view.H+tolerance {
+				t.Fatal("scrolling to the last source displaced the fixed close action", after, close, view, last)
+			}
+			connectionClick(t, tester, "Cancel connection sources")
+			connectionClick(t, tester, "添加连接")
+			tester.Key(0, ui.KeyEscape)
+			if p.connections.mode != "" || p.connections.selected != selectedID {
+				t.Fatal("Escape lost the selected connection or left the modal open")
+			}
+			if size.width == 960 && size.height == 680 {
+				connectionClick(t, tester, "添加连接")
+				gateway, _ := tester.Find("Gateway settings")
+				tester.ClickAt(gateway.X+gateway.W/2, gateway.Y+gateway.H/2)
+				if p.connections.mode != "" || p.pane != "connections" || p.connections.selected != selectedID {
+					t.Fatal("backdrop click activated the underlying settings category")
+				}
+			}
+		})
 	}
 }

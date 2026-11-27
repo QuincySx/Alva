@@ -1,0 +1,210 @@
+const (
+	Idle        Status = "idle"
+	Running     Status = "running"
+	Waiting     Status = "waiting"
+	Interrupted Status = "interrupted"
+)
+
+const Namespace = "alva.harness.durable"
+
+const SnapshotType = "wait_state"
+
+func (*Controller) Name() string
+
+func (*suspension) Error() string
+
+func (*waitTool) DescribeEffect(wire.ToolCall) abi.Effect
+
+func (*waitTool) Description() string
+
+func (*waitTool) IsReadOnly(wire.ToolCall) bool
+
+func (*waitTool) Name() string
+
+func (*waitTool) ParametersSchema() json.RawMessage
+
+func (*waitTool) Scheduling(wire.ToolCall) abi.Scheduling
+
+func (b *MemoryBackend) Claim(ctx context.Context) (func(), error)
+
+func (b *MemoryBackend) Commit(ctx context.Context, revision uint64, state State, messages []wire.Message) (Snapshot, error)
+
+func (b *MemoryBackend) Load(ctx context.Context) (Snapshot, error)
+
+func (b *MemoryBackend) Log() abi.ConversationLog
+
+func (c *Controller) Abandon(ctx context.Context) error
+
+func (c *Controller) Approve(ctx context.Context, r security.ApprovalRequest) (security.ApprovalDecision, error)
+
+func (c *Controller) Ask(ctx context.Context, q interaction.Question) (interaction.Answer, error)
+
+func (c *Controller) BeforeModel(ctx context.Context, r abi.RuntimeContext, _ *abi.ModelRequest) error
+
+func (c *Controller) OnRunStart(_ context.Context, r abi.RuntimeContext) error
+
+func (c *Controller) Register(_ context.Context, r *core.Registrar) error
+
+func (c *Controller) Resolve(ctx context.Context, resolution Resolution) error
+
+func (c *Controller) Resume(ctx context.Context, agent *core.Agent, emit func(abi.Event) error) (Outcome, error)
+
+func (c *Controller) Snapshot(ctx context.Context) (Snapshot, error)
+
+func (c *Controller) Start(ctx context.Context, agent *core.Agent, input []wire.Message, emit func(abi.Event) error) (Outcome, error)
+
+func (c *Controller) Tool() abi.Tool
+
+func (jsonApprovalTools) Name() string
+
+func (state State) Validate() error
+
+func (t *waitTool) Execute(ctx context.Context, e abi.ToolExecutionContext, call wire.ToolCall) (wire.ToolResult, error)
+
+func (tools jsonApprovalTools) WrapTool(ctx context.Context, e abi.ToolExecutionContext, call wire.ToolCall, next abi.ToolFunc) (wire.ToolResult, error)
+
+func JSONApprovalMiddleware(tools []abi.Tool) abi.Middleware
+
+func New(config Config) (*Controller, error)
+
+func NewMemoryBackend(id string) *MemoryBackend
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"time"
+	"unicode/utf8"
+
+	"github.com/QuincySx/Alva/sdk/kernel/abi"
+	"github.com/QuincySx/Alva/sdk/llm/wire"
+)
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"reflect"
+	"slices"
+	"strings"
+	"unicode"
+
+	"github.com/QuincySx/Alva/platform/system/strictjson"
+	"github.com/QuincySx/Alva/sdk/agent/security"
+	"github.com/QuincySx/Alva/sdk/kernel/abi"
+	"github.com/QuincySx/Alva/sdk/llm/wire"
+)
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+
+	"github.com/QuincySx/Alva/extension/interaction"
+	"github.com/QuincySx/Alva/platform/system/strictjson"
+	"github.com/QuincySx/Alva/sdk/agent/security"
+	"github.com/QuincySx/Alva/sdk/kernel/abi"
+	"github.com/QuincySx/Alva/sdk/llm/wire"
+)
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"reflect"
+	"sync"
+	"time"
+
+	"github.com/QuincySx/Alva/sdk/agent/core"
+	"github.com/QuincySx/Alva/sdk/kernel/abi"
+	"github.com/QuincySx/Alva/sdk/kernel/bus"
+	"github.com/QuincySx/Alva/sdk/llm/wire"
+)
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+
+	"github.com/QuincySx/Alva/platform/system/strictjson"
+	"github.com/QuincySx/Alva/sdk/kernel/abi"
+	"github.com/QuincySx/Alva/sdk/llm/wire"
+)
+
+import (
+	"context"
+	"encoding/json"
+	"sync"
+
+	"github.com/QuincySx/Alva/sdk/agent/core"
+	"github.com/QuincySx/Alva/sdk/kernel/abi"
+	"github.com/QuincySx/Alva/sdk/llm/wire"
+)
+
+type Backend interface {
+	Log() abi.ConversationLog
+	Claim(context.Context) (func(), error)
+	Load(context.Context) (Snapshot, error)
+	Commit(context.Context, uint64, State, []wire.Message) (Snapshot, error)
+}
+
+type Config struct {
+	Backend Backend
+	TTL     time.Duration
+	Now     func() time.Time
+}
+
+type Controller struct {
+}
+
+type MemoryBackend struct {
+}
+
+type Outcome struct {
+	Suspended bool
+	Requests  []Request
+}
+
+type Request struct {
+	ID        string          `json:"id"`
+	Kind      string          `json:"kind"`
+	RunID     string          `json:"run_id"`
+	CallID    string          `json:"call_id"`
+	Binding   string          `json:"binding"`
+	Payload   json.RawMessage `json:"payload"`
+	ExpiresAt time.Time       `json:"expires_at"`
+	Result    json.RawMessage `json:"result,omitempty"`
+}
+
+type Resolution struct {
+	RequestID, Binding string
+	Result             json.RawMessage
+}
+
+type Snapshot struct {
+	Revision uint64
+	State    State
+}
+
+type State struct {
+	Version  int       `json:"version"`
+	Status   Status    `json:"status"`
+	Requests []Request `json:"requests,omitempty"`
+	Grants   []Request `json:"grants,omitempty"`
+}
+
+type Status string
+
+var ErrConflict = errors.New("durable state revision changed")
+
+var ErrExpired = errors.New("durable request expired")
+
+var ErrInterrupted = errors.New("execution interrupted; inspect facts and explicitly abandon before new work; no automatic replay")

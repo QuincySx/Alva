@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"sync"
 	"time"
 
@@ -32,14 +33,15 @@ type TargetSource interface {
 	Resolve(context.Context, []eval.Target) ([]Route, error)
 }
 type Request struct {
-	Mode            Mode     `json:"mode"`
-	Targets         []string `json:"targets"`
-	ToolNames       []string `json:"tool_names,omitempty"`
-	Dataset         *Dataset `json:"dataset,omitempty"`
-	Repeats         int      `json:"repeats"`
-	MaxCalls        int      `json:"max_calls"`
-	TimeoutMS       int      `json:"timeout_ms"`
-	MaxOutputTokens uint32   `json:"max_output_tokens"`
+	Mode            Mode               `json:"mode"`
+	Targets         []string           `json:"targets"`
+	ToolNames       []string           `json:"tool_names,omitempty"`
+	Dataset         *Dataset           `json:"dataset,omitempty"`
+	Repeats         int                `json:"repeats"`
+	MaxCalls        int                `json:"max_calls"`
+	TimeoutMS       int                `json:"timeout_ms"`
+	MaxOutputTokens uint32             `json:"max_output_tokens"`
+	Audit           *AgentAuditOptions `json:"audit,omitempty"`
 }
 type Snapshot struct {
 	ID           uint64 `json:"id"`
@@ -66,6 +68,7 @@ type Service struct {
 	snapshot Snapshot
 	cancel   context.CancelFunc
 	done     chan struct{}
+	audit    *releaseAuditRun
 }
 
 func NewService(routes []Route) (*Service, error) {
@@ -120,10 +123,14 @@ func (s *Service) Targets() []eval.Target {
 }
 
 func (s *Service) prepare(request Request) (prepared, error) {
+	// Preserve the original operator bytes for UTF-8 validation. JSON would
+	// replace invalid UTF-8 during the defensive request copy.
+	originalAudit := request.Audit
 	data, err := json.Marshal(request)
 	if err != nil || len(data) > 128<<10 {
 		return prepared{}, errors.New("bounded explicit developer request required")
 	}
+	request = Request{}
 	if err = json.Unmarshal(data, &request); err != nil {
 		return prepared{}, err
 	}
@@ -160,6 +167,9 @@ func (s *Service) prepare(request Request) (prepared, error) {
 		return prepared{}, err
 	}
 	p := prepared{request: request, cases: cases, options: eval.Options{Repeats: request.Repeats, MaxCalls: request.MaxCalls, Timeout: time.Duration(request.TimeoutMS) * time.Millisecond}, plan: Report{Version: 1, Kind: request.Mode, Mode: "plan", Reports: []eval.Report{}}}
+	if err := allocateReleaseBudget(&p.plan, &p.options, len(request.Targets), request.MaxOutputTokens); err != nil {
+		return prepared{}, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
@@ -181,7 +191,7 @@ func (s *Service) prepare(request Request) (prepared, error) {
 				return prepared{}, errors.New("ambiguous developer target")
 			}
 			found = true
-			report, e := eval.Plan(target.target, cases, p.options)
+			report, e := planDeveloperCases(request.Mode, target.target, cases, p.options)
 			if e != nil {
 				return prepared{}, e
 			}
@@ -195,6 +205,10 @@ func (s *Service) prepare(request Request) (prepared, error) {
 	}
 	if p.plan.TotalPlannedCalls > request.MaxCalls {
 		return prepared{}, errors.New("complete developer matrix exceeds call budget")
+	}
+	p.plan.Trials = plannedTrials(request.Mode, request.Dataset, p.plan.Reports)
+	if err := planReleaseAudit(&p.plan, originalAudit, p.options); err != nil {
+		return prepared{}, err
 	}
 	return p, nil
 }
@@ -224,8 +238,10 @@ func (s *Service) Start(request Request) error {
 	s.cancel = cancel
 	s.done = make(chan struct{})
 	s.snapshot = Snapshot{ID: s.snapshot.ID + 1, State: "running", Report: finalizeOutput(request.Mode, p.request.Dataset, p.plan)}
+	audit := newReleaseAuditRun(p.plan)
+	s.audit = audit
 	s.mu.Unlock()
-	go s.execute(ctx, p)
+	go s.execute(ctx, p, audit)
 	return nil
 }
 
@@ -269,7 +285,7 @@ func (m observedModel) Stream(ctx context.Context, r abi.ModelRequest, emit func
 	m.started()
 	return m.LanguageModel.Stream(ctx, r, emit)
 }
-func (s *Service) execute(ctx context.Context, p prepared) {
+func (s *Service) execute(ctx context.Context, p prepared, audit *releaseAuditRun) {
 	result := p.plan
 	result.Mode = "explicit-run"
 	state := "completed"
@@ -279,12 +295,27 @@ func (s *Service) execute(ctx context.Context, p prepared) {
 			state = "canceled"
 		}
 	} else {
-		result.Reports = nil
-		for _, target := range p.targets {
+		if p.request.Mode == EvaluateAgent {
+			result.Reports = slices.Clone(result.Reports)
+		} else {
+			result.Reports = nil
+		}
+		traces := newTraceTracker(result.Trials, func(index int, trial TrialTrace) {
+			s.mu.Lock()
+			s.snapshot.Report.Trials[index] = trial
+			s.mu.Unlock()
+		})
+		traces.audit = audit
+		for i, target := range p.targets {
 			model := observedModel{target.model, func() { s.mu.Lock(); s.snapshot.StartedCalls++; s.mu.Unlock() }}
-			report, err := eval.Run(ctx, model, target.target, p.cases, p.options)
-			result.Reports = append(result.Reports, report)
-			if report.Errors > 0 || p.request.Mode == Test && report.Failed > 0 {
+			report, scores, err := runDeveloperCases(ctx, p.request.Mode, model, target.target, p.cases, p.options, traces)
+			if p.request.Mode == EvaluateAgent {
+				result.Reports[i] = report
+			} else {
+				result.Reports = append(result.Reports, report)
+			}
+			result.ToolScores = append(result.ToolScores, scores...)
+			if report.Errors > 0 || (p.request.Mode == Test || p.request.Mode == EvaluateAgent) && report.Failed > 0 {
 				state = "completed_with_failures"
 			}
 			if err != nil {
@@ -292,19 +323,37 @@ func (s *Service) execute(ctx context.Context, p prepared) {
 				break
 			}
 		}
+		result.Trials = traces.trials
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	audit.finishRun()
+	audit.apply(&result)
 	s.snapshot.State = state
 	s.snapshot.Report = finalizeOutput(p.request.Mode, p.request.Dataset, result)
+	s.audit = nil
 	s.cancel()
 	s.cancel = nil
 	close(s.done)
 }
+
+// Guide queues text for the next actual model request of one active T06 trial.
+// The returned receipt confirms acceptance; Snapshot reports eventual delivery.
+func (s *Service) Guide(jobID uint64, targetID string, trial int, text string) (AgentGuidance, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed || s.audit == nil || s.snapshot.ID != jobID {
+		return AgentGuidance{}, errors.New("the selected T06 audit job is no longer accepting guidance")
+	}
+	return s.audit.submit(targetID, trial, text)
+}
+
 func (s *Service) Snapshot() Snapshot {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	data, _ := json.Marshal(s.snapshot)
+	current := s.snapshot
+	s.audit.apply(&current.Report)
+	data, _ := json.Marshal(current)
 	var snapshot Snapshot
 	_ = json.Unmarshal(data, &snapshot)
 	return snapshot

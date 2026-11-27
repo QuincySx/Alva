@@ -51,9 +51,7 @@ func TestWorkspaceLayoutPreferencesRealSQLiteReopenAndUnsavedForm(t *testing.T) 
 	tester.Release(edge.X+132, edge.Y+300)
 	connectionClick(t, tester, "Collapse session navigation")
 	p.model.Draft = "仍在编辑的聊天草稿"
-	if err := workspaceTestMenu(tester, "设置"); err != nil {
-		t.Fatal(err)
-	}
+	tester.Key(ui.Cmd, ui.KeyComma)
 	settlePreferences(t, p, tester)
 	choosePreference(t, tester, "Color theme", "dark")
 	form := p.preferences

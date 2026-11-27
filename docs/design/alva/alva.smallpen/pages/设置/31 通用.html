@@ -93,8 +93,9 @@
         </div>
       </div>
       <div data-name="ReadingPreview" class="flex flex-col w-full h-fit items-start justify-start gap-2 p-3 rounded-ctrl bg-subtle">
-        <p data-name="PreviewFirst" class="w-full h-fit type-subtitle-reading text-text">让阅读保持清晰，让思考自然发生。</p>
-        <p data-name="PreviewSecond" class="w-full h-fit type-subtitle-reading text-text">下一步，从一个问题开始。</p>
+        <p data-name="PreviewTitle" class="w-full h-fit type-caption text-secondary">聊天预览</p>
+        <p data-name="PreviewFirst" class="w-full h-fit type-subtitle-reading text-text">我会先看项目结构，把值得关注的文件列出来。</p>
+        <p data-name="PreviewSecond" class="w-full h-fit type-subtitle-reading text-text">确认范围后，再逐项检查。</p>
       </div>
       <div data-name="Interaction" class="flex flex-col w-full h-fit items-start justify-start gap-3 bg-transparent hidden">
         <div data-name="InteractionTitle" class="flex flex-row w-full h-fit items-start justify-start gap-2">
@@ -110,32 +111,27 @@
           <sp-use component="SettingRow" data-name="Notification" props="Control: Switch" class="w-full h-fit">
             <sp-use data-name="Control" props="State: On"></sp-use>
             <div data-name="Copy">
-              <p data-name="Description" class="shown">任务完成时发送桌面通知。</p>
+              <p data-name="Description" class="hidden">任务完成时发送桌面通知。</p>
               <p data-name="Title">桌面完成通知</p>
             </div>
-          </sp-use>
+          <sp-use data-name="Help" class="shown"></sp-use></sp-use>
           <sp-use component="SettingRow" data-name="Sound" props="Control: Switch" class="w-full h-fit">
             <sp-use data-name="Control" props="State: Off"></sp-use>
             <div data-name="Copy">
-              <p data-name="Description" class="shown">仅用于重要任务状态。</p>
+              <p data-name="Description" class="hidden">仅用于重要任务状态。</p>
               <p data-name="Title">提示音</p>
             </div>
-          </sp-use>
+          <sp-use data-name="Help" class="shown"></sp-use></sp-use>
           <sp-use component="SettingRow" data-name="WindowLayout" props="Control: Switch" class="w-full h-fit border-transparent">
             <sp-use data-name="Control" props="State: On"></sp-use>
             <div data-name="Copy">
-              <p data-name="Description" class="shown">恢复面板与位置，不自动执行命令。</p>
+              <p data-name="Description" class="hidden">恢复面板与位置，不自动执行命令。</p>
               <p data-name="Title">记住窗口布局</p>
             </div>
-          </sp-use>
+          <sp-use data-name="Help" class="shown"></sp-use></sp-use>
         </div>
       </div>
-      <sp-use component="Notice" data-name="GeneralScope" props="Tone: Info" class="w-full h-fit hidden">
-        <div data-name="Copy">
-          <p data-name="Description" class="shown">更改主题不会影响当前任务或执行权限。</p>
-          <p data-name="Title">偏好可以随时调整</p>
-        </div>
-      </sp-use>
+      
       <div data-name="PreferencesActions" class="flex flex-row w-full h-fit items-center justify-end gap-2">
         <sp-use component="Button" data-name="RestoreDefaults" props="Content: Text; Kind: Ghost; State: Default" class="w-fit h-control-height">
           <p data-name="Label">恢复默认</p>

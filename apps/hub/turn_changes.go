@@ -1,5 +1,5 @@
 // INPUT: Admitted Turn identity, bounded workspace snapshot receipts and explicit reviewed undo intent
-// OUTPUT: Optional Turn change recording/storage contracts, separate from execution and native facts
+// OUTPUT: Optional Turn change recording/storage contracts (incl. the final "skipped" state, TurnChangesSkip and its timeline notice kind), separate from execution and native facts
 // POS: [L7 Hub product] Workspace evidence only; does not claim tool attribution or reversibility of external effects
 package hub
 
@@ -35,12 +35,32 @@ type TurnFileChange struct {
 	AfterSize  int64  `json:"after_size,omitempty"`
 }
 
+// TurnChangesSkip is a savepoint refusal that leaves the Turn safe to run: the
+// workspace is outside the savepoint bounds (file count or size, symlinks,
+// special files, a Git repository without approved Git access) or the evidence
+// storage is full. The Turn then runs without a savepoint and shows Reason on
+// that Turn; every other capture failure still refuses the Turn.
+type TurnChangesSkip struct{ Reason string }
+
+func (e *TurnChangesSkip) Error() string { return "Turn savepoint skipped: " + e.Reason }
+
+// TimelineTurnChangesSkipped is the message-stream notice a "skipped" record
+// leaves on its Turn; the event text is the record's Problem.
+const TimelineTurnChangesSkipped = "turn_changes_skipped"
+
 func (v TurnChanges) Validate() error {
 	if v.SessionID == "" || v.TurnID == "" || !filepath.IsAbs(v.Workspace) || filepath.Clean(v.Workspace) != v.Workspace || len(v.Problem) > 2048 || len(v.Files) > 128 {
 		return errors.New("invalid bounded Turn change identity")
 	}
 	switch v.State {
 	case "recording", "ready", "waiting", "unknown", "undoing", "undone":
+	case "skipped":
+		// The Turn ran without a savepoint: only the reason is kept, never a
+		// partial snapshot, so nothing can be reviewed or undone.
+		if v.Before != "" || v.After != "" || v.Scope != "" || len(v.Files) != 0 || v.Problem == "" {
+			return errors.New("skipped Turn change keeps only its reason")
+		}
+		return nil
 	default:
 		return errors.New("invalid Turn change state")
 	}
@@ -79,7 +99,10 @@ func (v TurnChanges) Validate() error {
 }
 
 // TurnChangesStore is an independent optional product capability. Revision zero
-// means no evidence; writes compare the existing revision atomically.
+// means no evidence; writes compare the existing revision atomically. A
+// "skipped" value may only be the first and final record of a Turn; saving it
+// also appends its Problem to that Turn's message stream as a
+// TimelineTurnChangesSkipped notice in the same transaction.
 type TurnChangesStore interface {
 	Detail(context.Context, string) (Detail, error)
 	ReadTurnChanges(context.Context, string, string) (TurnChanges, error)

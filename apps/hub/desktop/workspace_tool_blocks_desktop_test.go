@@ -1,5 +1,5 @@
 // INPUT: Actual private native records and artifacts, product TranscriptWindow/TraceService/WorkspaceFileTab, a cold Inspector adapter and headless MyGo controls.
-// OUTPUT: Per-type collapsed rows, expanded bodies (tail, diff, results, reference read), file/child/trace jumps, late-read rejection, superseded todos, kept expansion while scrolling and an opt-in tool-row frame-time gate.
+// OUTPUT: Per-type collapsed rows (skill rows name the skill, G2-17; line without state/exit code; exit code as receipt), expanded bodies (tail, diff, results, reference read), file/child/trace jumps, late-read rejection, superseded todos, kept expansion while scrolling and an opt-in tool-row frame-time gate.
 // POS: [L7 Hub UI tests] Exercises typed tool blocks over retained evidence without launching a model, process or OS window.
 //go:build desktop
 
@@ -160,9 +160,15 @@ func TestWorkspaceToolBlocksSummariesAndExpandedBodies(t *testing.T) {
 	f.p.applyDetail()
 	tester := ui.NewTester(workspaceStaticView(f.p), 1440, 960)
 	openFixtureToolProcesses(t, tester, f.p)
-	for _, text := range []string{"go test ./... … · 退出码 2", "ls · 退出码 0", "修改 src/main.go · +1 −1", "搜索 TODO · 2 处以上", "工具 · demo_echo · 已完成"} {
-		if !tester.HasText(text) {
+	// The line names the call; its exit code (a command's only) is the receipt.
+	for _, text := range []string{"go test ./... …", "退出 2", "ls", "退出 0", "修改 src/main.go · +1 −1", "搜索 TODO · 2 处以上", "工具 · demo_echo", "5 次调用 · 1 次失败"} {
+		if !tester.HasText(text) && !tester.HasText("本页 "+text) {
 			t.Fatal("collapsed tool row text missing", text, tester.Texts())
+		}
+	}
+	for _, text := range tester.Texts() {
+		if strings.Contains(text, "退出码") || strings.HasSuffix(text, "· 已完成") {
+			t.Fatal("state or exit code is still part of a row line", text)
 		}
 	}
 	if tester.HasText("Echo result body") || tester.HasText("LAST LINE") || f.inspector.pages.Load() != 0 || f.inspector.reads.Load() != 0 {
@@ -171,6 +177,7 @@ func TestWorkspaceToolBlocksSummariesAndExpandedBodies(t *testing.T) {
 	if icon, ok := tester.Find("Tool activity icon attempt-t1/cmd"); !ok || icon.W != 16 {
 		t.Fatal("failed command lost its icon", icon)
 	}
+	saveChatScreenshot(t, tester, "tools-1-collapsed.png")
 	for _, id := range []string{"cmd", "codex", "edit", "find", "echo"} {
 		connectionClick(t, tester, "Tool activity attempt-t1/"+id)
 	}
@@ -187,6 +194,7 @@ func TestWorkspaceToolBlocksSummariesAndExpandedBodies(t *testing.T) {
 	if !tester.HasText("Echo result body") {
 		t.Fatal("other tool lost its result text")
 	}
+	saveChatScreenshot(t, tester, "tools-2-expanded.png")
 	for _, id := range []string{"edit"} {
 		if _, ok := tester.Find("Open tool file attempt-t1/" + id); !ok {
 			t.Fatal("file jump missing", id)
@@ -209,6 +217,7 @@ func TestWorkspaceToolBlocksSummariesAndExpandedBodies(t *testing.T) {
 		tab := f.p.workspaceActiveResource()
 		return tab != nil && tab.Kind == "file" && tab.File != nil && tab.File.Path == "src/main.go"
 	})
+	saveChatScreenshot(t, tester, "tools-3-file-opened-right.png")
 }
 
 func TestWorkspaceToolBlocksReadBodyAndFileJump(t *testing.T) {
@@ -247,8 +256,8 @@ func TestWorkspaceToolBlocksReadBodyAndFileJump(t *testing.T) {
 		t.Fatal("read snippet is not shown")
 	}
 	reads := f.inspector.reads.Load()
-	connectionClick(t, tester, "Tool activity attempt-t1/read")
-	connectionClick(t, tester, "Tool activity attempt-t1/read")
+	transcriptClick(t, tester, "Tool activity attempt-t1/read")
+	transcriptClick(t, tester, "Tool activity attempt-t1/read")
 	tester.Frame()
 	if f.inspector.reads.Load() != reads {
 		t.Fatal("re-expanding read the same body again")
@@ -261,7 +270,15 @@ func TestWorkspaceToolBlocksReadBodyAndFileJump(t *testing.T) {
 	if string(f.p.resources.page.Body.Data) != "package main\n\nfunc main() {}\n" {
 		t.Fatal("resource panel did not read the tool's file", string(f.p.resources.page.Body.Data))
 	}
-	// A path the workspace no longer has opens the project file search instead.
+	// A path the workspace no longer has reuses the existing project search.
+	connectionClick(t, tester, "Open resource tab")
+	if err := tester.ChooseMenuItem("项目文件"); err != nil {
+		t.Fatal(err)
+	}
+	settleResource(t, f.p, tester, func() bool { return resourceFilesCount(f.p) == 1 })
+	id := f.p.workspaceActiveResource().ID
+	connectionClick(t, tester, "项目文件树")
+	connectionClick(t, tester, "Select resource src/main.go")
 	connectionClick(t, tester, "Tool activity attempt-t1/gone")
 	if !tester.HasText("File is unavailable") {
 		t.Fatal("failed read lost its error text")
@@ -269,8 +286,111 @@ func TestWorkspaceToolBlocksReadBodyAndFileJump(t *testing.T) {
 	connectionClick(t, tester, "Open tool file attempt-t1/gone")
 	waitToolBlocks(t, tester, f.p, func() bool {
 		tab := f.p.workspaceActiveResource()
-		return tab != nil && tab.Kind == "files" && tab.Query == "missing.go"
+		return tab != nil && tab.ID == id && tab.Query == "missing.go"
 	})
+	if tree := f.p.workspaceActiveFileTree(); tree == nil || tree.hidden || tree.query != "missing.go" {
+		t.Fatal("the missing-file jump did not show its query in the existing project tree", tree)
+	}
+}
+
+func TestWorkspaceToolFileJumpYieldsToLaterResourceNavigation(t *testing.T) {
+	for _, action := range []string{"open another file", "select a tab", "collapse the pane"} {
+		t.Run(action, func(t *testing.T) {
+			p, session := resourcePageFixture(t)
+			writeResourceFiles(t, session.Workspace, map[string]string{"older.txt": "old read", "newer.txt": "new selection"})
+			tester := ui.NewTester(workspaceStaticView(p), 1240, 850)
+			settleResource(t, p, tester, func() bool { return p.workspaceResourceSession().loaded })
+			openWorkspaceFilesForTest(t, p, tester)
+			settleResource(t, p, tester, func() bool { return resourceFilesCount(p) == 2 })
+			projectID := p.workspaceActiveResource().ID
+			connectionClick(t, tester, "Open resource tab")
+			if err := tester.ChooseMenuItem("浏览器"); err != nil {
+				t.Fatal(err)
+			}
+			settleResource(t, p, tester, func() bool {
+				s := p.workspaceResourceSession()
+				return !s.saving && s.changed == s.saved && p.workspaceActiveResource().Kind == "browser"
+			})
+			store := &delayedFileListingStore{
+				ServiceStore: p.Service.Store,
+				entered:      make(chan struct{}), canceled: make(chan struct{}), release: make(chan struct{}, 1), returned: make(chan struct{}),
+			}
+			p.Service.Store = store
+			t.Cleanup(func() {
+				p.cancelWorkspaceResourceOpen()
+				select {
+				case store.release <- struct{}{}:
+				default:
+				}
+			})
+			store.armed.Store(true)
+			first := "older.txt"
+			if action == "collapse the pane" {
+				first = "missing.txt" // Its fallback must not reopen the project search.
+			}
+			p.openWorkspaceToolDiffFile(first)
+			select {
+			case <-store.entered:
+			case <-time.After(time.Second):
+				t.Fatal("older file jump did not start reading")
+			}
+			switch action {
+			case "open another file":
+				request := p.resources.pathOpen
+				if err := tester.RightClick("Select resource 项目文件"); err != nil {
+					t.Fatal(err)
+				}
+				if err := tester.ChooseMenuItem("关闭标签"); err != nil {
+					t.Fatal(err)
+				}
+				if p.resources.pathOpen != request || p.workspaceActiveResource().Kind != "browser" {
+					t.Fatal("closing an inactive tab interrupted the current file jump")
+				}
+				p.openWorkspaceToolDiffFile("newer.txt")
+			case "select a tab":
+				connectionClick(t, tester, "Select resource 项目文件")
+			case "collapse the pane":
+				connectionClick(t, tester, "Collapse resource workspace")
+			}
+			select {
+			case <-store.canceled:
+			case <-time.After(time.Second):
+				t.Fatal("later resource navigation did not cancel the older file jump")
+			}
+			settleResource(t, p, tester, func() bool {
+				s := p.workspaceResourceSession()
+				return !s.saving && s.changed == s.saved && !p.resources.loading && p.resources.pathOpen == nil
+			})
+			store.release <- struct{}{}
+			select {
+			case <-store.returned:
+			case <-time.After(time.Second):
+				t.Fatal("the canceled store read did not finish")
+			}
+			select {
+			case update := <-p.updates:
+				update()
+			case <-time.After(time.Second):
+				t.Fatal("the older read did not report completion")
+			}
+			tester.Frame()
+			active := p.workspaceActiveResource()
+			switch action {
+			case "open another file":
+				if active.Kind != "file" || workspacePreviewPath(active) != "newer.txt" || string(p.resources.page.Body.Data) != "new selection" {
+					t.Fatal("the older response replaced the newer file", active)
+				}
+			case "select a tab":
+				if active.ID != projectID || active.Query != "" || len(p.workspaceResourceSession().view.Tabs) != 2 {
+					t.Fatal("the older response replaced the selected project tab", active)
+				}
+			case "collapse the pane":
+				if p.workspaceResourcesVisible() || active.Kind != "browser" || len(p.workspaceResourceSession().view.Tabs) != 2 {
+					t.Fatal("the older missing-file fallback reopened the resource pane", active)
+				}
+			}
+		})
+	}
 }
 
 func TestWorkspaceToolBlocksLateBodyReadIsDropped(t *testing.T) {
@@ -563,7 +683,7 @@ func TestWorkspaceToolBlocksShellReceiptShowsStatusNotJSON(t *testing.T) {
 	f.p.applyDetail()
 	tester := ui.NewTester(workspaceStaticView(f.p), 1440, 960)
 	openFixtureToolProcesses(t, tester, f.p)
-	if !tester.HasText("make test · 退出码 2") || !tester.HasText("sleep 100 · 运行中") {
+	if !tester.HasText("make test") || !tester.HasText("退出 2") || !tester.HasText("sleep 100") || !tester.HasText("运行中") {
 		t.Fatal("receipt rows lack exit code or job status", tester.Texts())
 	}
 	connectionClick(t, tester, "Tool activity attempt-t1/job")
@@ -577,6 +697,42 @@ func TestWorkspaceToolBlocksShellReceiptShowsStatusNotJSON(t *testing.T) {
 	}
 	if _, ok := tester.Find("Inspect tool result attempt-t1/job"); !ok {
 		t.Fatal("the full-output trace jump is gone")
+	}
+}
+
+// G2-17: a skill call reads as a used Skill with its name, not as a generic
+// tool; its loaded instructions stay out of the collapsed title.
+func TestWorkspaceToolBlocksSkillRowsNameTheSkill(t *testing.T) {
+	f := newToolBlocksFixture(t)
+	body := `{"name":"marker-reply","instructions":"SKILL BODY: always answer with the marker"}`
+	var history []hub.HistoryEntry
+	history = append(history, f.entries("t1", "load", "skill", show(engine.ToolDisplay{Kind: engine.ToolSkill, Skill: "marker-reply"}), nil, body, false, nil, nil)...)
+	history = append(history, f.entries("t1", "res", "skill", show(engine.ToolDisplay{Kind: engine.ToolSkill, Skill: "marker-reply", Path: "references/notes.md"}), nil, `{"text":"notes"}`, false, nil, nil)...)
+	history = append(history, f.entries("t1", "list", "skill", show(engine.ToolDisplay{Kind: engine.ToolSkill, Skill: "marker-reply", Listing: true}), nil, `{"resources":[]}`, false, nil, nil)...)
+	replaceTranscript(t, f.p, history...)
+	f.p.applyDetail()
+	tester := ui.NewTester(workspaceStaticView(f.p), 1440, 960)
+	openFixtureToolProcesses(t, tester, f.p)
+	for _, text := range []string{"使用 Skill · marker-reply", "读取 Skill 资源 · marker-reply/references/notes.md", "查看 Skill 资源 · marker-reply"} {
+		if !tester.HasText(text) {
+			t.Fatal("skill row text missing", text, tester.Texts())
+		}
+	}
+	for _, text := range tester.Texts() {
+		if strings.Contains(text, "工具 · skill") || strings.Contains(text, "SKILL BODY") {
+			t.Fatal("skill call shown as a generic tool or with its body in the title", text)
+		}
+	}
+	if icon, ok := tester.Find("Tool activity icon attempt-t1/load"); !ok || icon.W != 16 {
+		t.Fatal("skill row lost its icon", icon)
+	}
+	saveChatScreenshot(t, tester, "fx5-skill-rows.png")
+	connectionClick(t, tester, "Tool activity attempt-t1/load")
+	if !tester.HasText(body) {
+		t.Fatal("expanded skill block lost its result", tester.Texts())
+	}
+	if _, ok := tester.Find("Open tool file attempt-t1/res"); ok {
+		t.Fatal("a skill resource offered a project file jump")
 	}
 }
 
@@ -700,6 +856,40 @@ func TestWorkspaceToolBlocksPendingTabDroppedOnFailedReadOrBranchChange(t *testi
 	}
 }
 
+// G2-14: read/edit titles show a path relative to the task's folder, and
+// otherwise ~-abbreviated or the base name; the full path stays in the tooltip.
+func TestWorkspaceToolBlockTitlesShowPathsRelativeToTheTask(t *testing.T) {
+	home := "/Users/someone"
+	for _, tc := range []struct{ path, root, want string }{
+		{"/w/project/src/main.go", "/w/project", "src/main.go"},
+		{"src/main.go", "/w/project", "src/main.go"},
+		{"/w/project", "/w/project", "project"},
+		{"/w/projectx/a.go", "/w/project", "a.go"},
+		{"/w/project/../other/a.go", "/w/project", "a.go"},
+		{"/Users/someone/notes/todo.md", "/w/project", "~/notes/todo.md"},
+		{"/Users/someone/notes/todo.md", "", "~/notes/todo.md"},
+		{"/etc/hosts", "/w/project", "hosts"},
+		{"/tmp/x/project/main.go", "/private/tmp/x/project", "main.go"},
+		{"/private/tmp/x/project/main.go", "/tmp/x/project", "main.go"},
+	} {
+		if got := toolDisplayPath(tc.path, tc.root, home); got != tc.want {
+			t.Fatalf("toolDisplayPath(%q, %q) = %q, want %q", tc.path, tc.root, got, tc.want)
+		}
+	}
+	f := newToolBlocksFixture(t)
+	edited := filepath.Join(f.workspace, "src", "main.go")
+	history := f.entries("t1", "edit", "editor", show(engine.ToolDisplay{Kind: engine.ToolEdit, Path: edited, Files: 1, Added: n(1), Removed: n(1), Diff: &engine.ToolDiff{Old: "func main() {}", New: "func main() { run() }", Partial: true}}), nil, `{"written_bytes":30}`, false, nil, nil)
+	history = append(history, f.entries("t1", "read", "reader", show(engine.ToolDisplay{Kind: engine.ToolRead, Path: "/etc/hosts"}), nil, "127.0.0.1 localhost", false, nil, nil)...)
+	replaceTranscript(t, f.p, history...)
+	f.p.applyDetail()
+	tester := ui.NewTester(workspaceStaticView(f.p), 1240, 850)
+	openFixtureToolProcesses(t, tester, f.p)
+	if !tester.HasText("修改 src/main.go · +1 −1") || !tester.HasText("读取 hosts") || tester.HasText("修改 "+edited+" · +1 −1") {
+		t.Fatal("tool titles did not shorten absolute paths", tester.Texts())
+	}
+	saveChatScreenshot(t, tester, "fx4-edit-relative-path.png")
+}
+
 // Tool-body regressions start after explicitly opening the two shared parents;
 // default collapsed/process chronology is covered by workspace_process tests.
 func openFixtureToolProcesses(t *testing.T, tester *ui.Tester, p *NativePage) {
@@ -709,7 +899,9 @@ func openFixtureToolProcesses(t *testing.T, tester *ui.Tester, p *NativePage) {
 			continue
 		}
 		label := "Toggle execution process " + row.ID
-		if _, shown := tester.Find(label); !shown {
+		// A row clipped out of the message list collapses to zero size, and
+		// MyGo's Tester will not click it.
+		if box, shown := tester.Find(label); !shown || box.W == 0 || box.H == 0 {
 			continue
 		}
 		if !p.process.expanded[row.ID] {
@@ -725,9 +917,45 @@ func openFixtureToolProcesses(t *testing.T, tester *ui.Tester, p *NativePage) {
 			}
 			key := row.ID + "/tools/" + id
 			label = "Toggle process tools " + row.ID + " " + id
-			if _, shown := tester.Find(label); shown && !p.process.tools[key] {
+			if box, shown := tester.Find(label); shown && box.W > 0 && box.H > 0 && !p.process.tools[key] {
 				connectionClick(t, tester, label)
 			}
 		}
 	}
+}
+
+// transcriptClick clicks a control in the message list, first wheeling the
+// list until the control is inside it: MyGo's Tester will not click a control
+// clipped out of view (zero size at the edge it left by).
+func transcriptClick(t *testing.T, tester *ui.Tester, label string) {
+	t.Helper()
+	list, ok := tester.Find("Message history")
+	if !ok {
+		t.Fatal("message list is not rendered")
+	}
+	for range 60 {
+		box, found := tester.Find(label)
+		if !found {
+			t.Fatal("missing transcript control", label, tester.Texts())
+		}
+		var dy float32
+		switch {
+		case box.W == 0 && box.H == 0:
+			// How far it is is unknown: wheel a page toward the edge it left by.
+			dy = list.H / 2
+			if box.Y <= list.Y+1 {
+				dy = -list.H / 2
+			}
+		case box.Y < list.Y:
+			dy = box.Y - list.Y - 8
+		case box.Y+box.H > list.Y+list.H:
+			dy = box.Y + box.H - list.Y - list.H + 8
+		default:
+			connectionClick(t, tester, label)
+			return
+		}
+		tester.Scroll(list.X+list.W/2, list.Y+list.H/2, 0, dy)
+		tester.Frame()
+	}
+	t.Fatal("transcript control could not be scrolled into view", label)
 }

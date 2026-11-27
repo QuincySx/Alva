@@ -1,5 +1,5 @@
-// INPUT: Explicitly disclosed Worktree scope, shared conversation-tab service and the current header's tab snapshot.
-// OUTPUT: Optional bounded sidebar tab indexes with isolated cold reads and existing guarded navigation.
+// INPUT: Worktree scopes, shared conversation-tab service, current tab snapshot and sidebar attention projection.
+// OUTPUT: Worktree task summaries, independent select/disclosure actions and optional bounded sidebar tab indexes with isolated cold reads.
 // POS: [L7 Hub UI] Read-only view disclosure; no session creation, archive, execution observer or Stop ownership.
 //go:build desktop
 
@@ -8,9 +8,12 @@ package hubdesktop
 import (
 	"context"
 	"fmt"
+	"strings"
+
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/apps/ui/kit"
 	"github.com/QuincySx/Alva/apps/ui/kit/icon"
+	"github.com/QuincySx/Alva/apps/ui/kit/theme"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -145,20 +148,105 @@ func (p *NativePage) buildSidebarWorktree(c *ui.Context, r workspaceNavigationRo
 	scope := hub.WorktreeScope{RepositoryID: r.worktree.RepositoryID, Path: r.worktree.Path}
 	open := p.sidebarTabsOpen(scope)
 	selected := p.workspaces.scope == scope
-	fill := ui.Transparent
-	if selected && !open {
-		fill = c.Theme().Surface
+	disabled := p.busy || p.workspaces.loading
+	var counts worktreeAttention
+	if !open {
+		counts = p.worktreeAttention(scope)
 	}
-	ui.Row(c.Key(r.key)).FillWidth().MinWidth(0).Height(workspaceNavigationRowHeight).Gap(0).Radius(8).Background(fill).Children(func() {
-		p.workspaceNavigationAction(c, r.key+":select", r.label, "git-branch", selected && !open).Grow(1).MinWidth(0).PaddingStart(16).
-			Tooltip(r.worktree.Path).Disabled(p.busy || p.workspaces.loading).OnClick(func() { p.openWorkspaceDeveloper(scope, "", false) })
+	count, pending, details := workspaceWorktreeSummary(counts)
+	height := workspaceNavigationRowHeight
+	if pending != "" || count != "" {
+		height += theme.Space4
+	}
+	tip := r.worktree.Path
+	if details != "" {
+		tip += "\n" + details
+	}
+	t := c.Theme()
+	ink, iconColor := t.Text, t.TextMuted
+	weight := theme.FontWeightRegular
+	if selected {
+		if open {
+			weight = theme.FontWeightStrong
+		} else {
+			ink, iconColor = t.Accent, t.Accent
+		}
+	}
+	workspaceNavigationRowSurface(c, r.key, selected && !open, disabled).Height(height).AlignItems(ui.Start).Children(func() {
+		kit.ListRow(c, r.label, kit.ListRowProps{
+			Key: r.key + ":select", Description: details, Dense: true, Selected: selected && !open, Disabled: disabled,
+			OnClick: func() { p.openWorkspaceDeveloper(scope, "", false) },
+			Content: func() {
+				ui.Row(c.Key("heading")).FillWidth().Height(workspaceNavigationRowHeight).AlignItems(ui.Center).Gap(theme.Space2).Children(func() {
+					ui.Icon(c, workspaceIcon("git-branch")).Size(workspaceIconSize, workspaceIconSize).TextColor(iconColor).Shrink(0)
+					ui.Text(c, r.label).TextColor(ink).FontSize(workspaceFontBody).FontWeight(weight).LineHeight(1.5).SingleLine().Grow(1).MinWidth(0)
+					if counts.Unread > 0 {
+						workspaceUnreadDot(c)
+					}
+				})
+				if count != "" || pending != "" {
+					ui.Row(c.Key("summary")).FillWidth().AlignItems(ui.Center).Gap(theme.Space1).Children(func() {
+						if count != "" {
+							ui.Text(c, count).FontSize(workspaceFontCaption).TextColor(t.TextMuted).SingleLine().MinWidth(0)
+						}
+						if pending != "" {
+							ui.Text(c, pending).FontSize(workspaceFontCaption).TextColor(t.Warning).SingleLine().Shrink(0)
+						}
+					})
+				}
+			},
+		}).Tooltip(tip).Width(0).Grow(1).MinWidth(0).Height(height).Column().Gap(0).
+			Padding(0, theme.Space2).PaddingStart(theme.Space4).Background(ui.Transparent)
 		arrow := icon.ChevronRight
 		if open {
 			arrow = icon.ChevronDown
 		}
-		kit.IconButton(c, arrow, "Toggle worktree sessions "+scope.RepositoryID+" "+scope.Path, kit.IconButtonProps{Key: "disclose", Disabled: p.busy || p.Service.ConversationTabs == nil, Tooltip: "展开或收起会话", OnClick: func() { p.toggleSidebarTabs(scope) }}).Expanded(open)
+		kit.IconButton(c, arrow, "Toggle worktree sessions "+scope.RepositoryID+" "+scope.Path, kit.IconButtonProps{Key: "disclose", Disabled: p.busy || p.Service.ConversationTabs == nil, Tooltip: "展开或收起会话", OnClick: func() { p.toggleSidebarTabs(scope) }}).
+			Height(height).Justify(ui.Start).Padding((workspaceNavigationRowHeight-theme.IconSmall)/2, 0, 0).
+			Background(ui.Transparent).Expanded(open)
 	})
 }
+
+// The available width of a worktree row can be small. Keep the pending count
+// visible while making the exact reasons and all other counts available on the row.
+func workspaceWorktreeSummary(counts worktreeAttention) (count, pending, details string) {
+	var parts []string
+	if counts.Tasks > 0 {
+		count = fmt.Sprintf("%d 个子任务", counts.Tasks)
+		parts = append(parts, count)
+	}
+	if counts.Approval > 0 {
+		pending = fmt.Sprintf("%d 项待审批", counts.Approval)
+		parts = append(parts, pending)
+	}
+	if counts.Question > 0 {
+		question := fmt.Sprintf("%d 项待回答", counts.Question)
+		parts = append(parts, question)
+		if pending == "" {
+			pending = question
+		} else {
+			pending = fmt.Sprintf("%d 项待处理", counts.Approval+counts.Question)
+		}
+	}
+	if counts.Unread > 0 {
+		unread := fmt.Sprintf("%d 个未读", counts.Unread)
+		parts = append(parts, unread)
+	}
+	if counts.Running > 0 {
+		parts = append(parts, fmt.Sprintf("%d 个运行中", counts.Running))
+	}
+	if counts.Waiting > 0 {
+		parts = append(parts, fmt.Sprintf("%d 个等待中", counts.Waiting))
+	}
+	details = strings.Join(parts, " · ")
+	if pending == "" {
+		count = details
+	} else if count != "" {
+		count += " ·"
+	}
+	return count, pending, details
+}
+
 func (p *NativePage) buildSidebarProject(c *ui.Context, r workspaceNavigationRow, repository bool) {
 	open := false
 	symbol := icon.Folder

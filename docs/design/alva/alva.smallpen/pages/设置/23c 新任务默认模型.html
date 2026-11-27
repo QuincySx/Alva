@@ -1,0 +1,78 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>设置 / 23c 新任务默认模型</title>
+  <link rel="stylesheet" href="../../tokens.css">
+</head>
+<body data-canvas="01 产品界面" class="flex flex-col w-[640px] h-[500px] bg-transparent">
+  <div data-name="ModelPicker" class="flex flex-col w-full h-full items-start justify-start gap-2 p-3 rounded-card bg-surface border border-border border-inside shadow-popup">
+    <div data-name="PickerHeading" class="flex flex-row w-full h-fit items-center justify-start gap-2">
+      <p data-name="PickerTitle" class="w-full h-fit type-body-strong text-text">选择默认模型</p>
+      <sp-use component="IconButton" data-name="ClosePicker" props="State: Default" data-click="close-overlay" class="w-control-icon h-control-icon">
+        <sp-use data-name="Icon" props="Name: Close"></sp-use>
+      </sp-use>
+    </div>
+    <sp-use component="Input" data-name="ModelSearch" props="Kind: Search; State: Focus" class="w-full h-control-height">
+      <p data-name="Value">搜索模型、连接或本机 Agent…</p>
+    </sp-use>
+    <div data-name="PickerBody" class="flex flex-row w-full h-full min-h-0 items-start justify-start gap-3">
+      <div data-name="ProviderFilters" class="flex flex-col w-[164px] h-fit items-start justify-start gap-1">
+        <p data-name="SourceTitle" class="w-full h-fit type-caption text-secondary">来源</p>
+        <sp-use component="NavItem" data-name="AllProviders" props="State: Selected; Depth: Root" class="w-full h-control-row">
+          <sp-use data-name="Icon" props="Name: Chip"></sp-use>
+          <p data-name="Label">全部</p>
+          <p data-name="Meta" class="hidden"></p>
+        </sp-use>
+        <sp-use component="NavItem" data-name="Favorites" props="State: Default; Depth: Root" class="w-full h-control-row">
+          <sp-use data-name="Icon" props="Name: Star"></sp-use>
+          <p data-name="Label">收藏</p>
+          <p data-name="Meta" class="hidden"></p>
+        </sp-use>
+        <sp-use component="NavItem" data-name="OpenAIProvider" props="State: Default; Depth: Root" class="w-full h-control-row">
+          <sp-use data-name="Icon" props="Name: Globe"></sp-use>
+          <p data-name="Label">OpenAI 主连接</p>
+          <p data-name="Meta" class="hidden"></p>
+        </sp-use>
+        <sp-use component="NavItem" data-name="LocalAgent" props="State: Default; Depth: Root" class="w-full h-control-row">
+          <sp-use data-name="Icon" props="Name: Terminal"></sp-use>
+          <p data-name="Label">Codex</p>
+          <p data-name="Meta" class="hidden"></p>
+        </sp-use>
+      </div>
+      <div data-name="Models" class="flex flex-col w-full h-fit items-start justify-start gap-1">
+        <sp-use component="ModelRow" data-name="Automatic" props="Mode: Picker; State: Default" data-click="close-overlay" class="w-full h-fit">
+          <sp-use data-name="Favorite" class="hidden"></sp-use>
+          <sp-use data-name="Settings" class="hidden"></sp-use>
+          <div data-name="Copy"><p data-name="Title">自动（第一个可用模型）</p><p data-name="Description">当前使用 GPT · OpenAI 主连接</p></div>
+        </sp-use>
+        <sp-use component="ModelRow" data-name="Model0" props="Mode: Picker; State: Selected" data-click="close-overlay" class="w-full h-fit">
+          <sp-use data-name="Favorite" class="hidden"></sp-use>
+          <sp-use data-name="Settings" class="hidden"></sp-use>
+          <div data-name="Copy">
+            <p data-name="Description">OpenAI 主连接 · 视觉输入</p>
+            <p data-name="Title">GPT</p>
+          </div>
+        </sp-use>
+        <sp-use component="ModelRow" data-name="Model1" props="Mode: Picker; State: Default" data-click="close-overlay" class="w-full h-fit">
+          <sp-use data-name="Favorite" class="hidden"></sp-use>
+          <sp-use data-name="Settings" class="hidden"></sp-use>
+          <div data-name="Copy">
+            <p data-name="Description">OpenAI 主连接 · 文本</p>
+            <p data-name="Title">GPT Mini</p>
+          </div>
+        </sp-use>
+        <sp-use component="ModelRow" data-name="Model4" props="Mode: Picker; State: Default" data-click="close-overlay" class="w-full h-fit">
+          <sp-use data-name="Favorite" class="hidden"></sp-use>
+          <sp-use data-name="Settings" class="hidden"></sp-use>
+          <sp-use data-name="Route" props="Name: Terminal"></sp-use>
+          <div data-name="Copy">
+            <p data-name="Description">本机 Agent</p>
+            <p data-name="Title">Codex</p>
+          </div>
+        </sp-use>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

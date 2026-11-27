@@ -219,7 +219,6 @@ func (p *NativePage) buildEngineQuestions(c *ui.Context) {
 		enabled := v.current && !busy
 		ui.Scroll(c.Key("native-questions-" + key)).Label("Native human questions").Height(280).Gap(6).Children(func() {
 			ui.Text(c, "Native questions · "+item.EngineID).Bold()
-			ui.Text(c, "Answers clarify the task. Tool permissions use separate requests.").FontSize(11)
 			for _, question := range item.Event.Question.Questions {
 				q := question
 				ui.Column(c.Key("native-question-" + q.ID)).Gap(4).Children(func() {

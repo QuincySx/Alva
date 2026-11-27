@@ -56,7 +56,7 @@ func (a *Application) installExternal(ctx context.Context, openBindings Bindings
 	if storage.Missing(bindings) {
 		return hub.Target{}, errors.New("binding factory returned a missing or typed-nil provider")
 	}
-	adapter, err := vendorengine.New(vendorengine.Config{Bindings: bindings, Vendor: entry.Vendor, Command: entry.Command, PrefixArgs: entry.PrefixArgs, Env: entry.Env, StateDirectory: stateDirectory, CLIConfigDirectory: entry.CLIConfigDirectory, NativeProfile: entry.NativeProfile, ApprovedHostAccess: entry.ApprovedHostAccess, Transport: entry.Transport, CodexSandbox: entry.CodexSandbox, CodexApprovalPolicy: entry.CodexApprovalPolicy, ProductInstructions: product.ChartInstructions})
+	adapter, err := vendorengine.New(vendorengine.Config{Bindings: bindings, Vendor: entry.Vendor, Command: entry.Command, PrefixArgs: entry.PrefixArgs, Env: entry.Env, StateDirectory: stateDirectory, CLIConfigDirectory: entry.CLIConfigDirectory, NativeProfile: entry.NativeProfile, ApprovedHostAccess: entry.ApprovedHostAccess, Transport: entry.Transport, CodexSandbox: entry.CodexSandbox, CodexApprovalPolicy: entry.CodexApprovalPolicy, ProductInstructions: product.DataBlockInstructions})
 	if err != nil {
 		return hub.Target{}, err
 	}

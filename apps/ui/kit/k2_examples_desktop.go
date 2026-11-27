@@ -232,15 +232,25 @@ func navItemPage() Page {
 }
 
 func treeRowPage() Page {
-	return Page{Name: "TreeRow", Design: "TreeRow", Category: "数据", Axes: []Axis{axis("Kind", "Folder", "File"), axis("State", "Default", "Selected", "Focus", "SelectedFocus", "Unavailable")},
+	return Page{Name: "TreeRow", Design: "TreeRow", Category: "数据", Axes: []Axis{axis("Layout", "Standard", "Compact"), axis("Kind", "Folder", "File"), axis("State", "Default", "Selected", "Focus", "SelectedFocus", "Unavailable")},
 		Cell: func(c *ui.Context, sel []string) {
-			selected, _, forced := rowStates(sel[1])
-			kind, label := TreeFolder, "src"
-			if sel[0] == "File" {
+			selected, _, forced := rowStates(sel[2])
+			kind, label, meta := TreeFolder, "src", ""
+			if sel[1] == "File" {
 				kind, label = TreeFile, "main.go"
 			}
+			unavailable := sel[2] == "Unavailable"
+			if unavailable && kind == TreeFolder {
+				label, meta = "node_modules", "已跳过 · 依赖目录"
+			}
+			compact := sel[0] == "Compact"
+			props := TreeRowProps{Kind: kind, Compact: compact, Level: 1, Selected: selected, Focused: strings.HasSuffix(sel[2], "Focus"), Unavailable: unavailable, Meta: meta, Key: "t"}
+			if compact && kind == TreeFile {
+				label = "schema.gen.ts"
+				props.Icon = icon.Code
+			}
 			force.With(forced, func() {
-				TreeRow(c, label, TreeRowProps{Kind: kind, Level: 1, Selected: selected, Unavailable: sel[1] == "Unavailable", Key: "t"}).Width(theme.SizeNavigation)
+				TreeRow(c, label, props).Width(theme.SizeNavigation)
 			})
 		}}
 }

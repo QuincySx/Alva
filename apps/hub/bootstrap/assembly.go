@@ -30,6 +30,7 @@ import (
 	skillextension "github.com/QuincySx/Alva/extension/skill"
 	"github.com/QuincySx/Alva/extension/subagent"
 	"github.com/QuincySx/Alva/harness"
+	"github.com/QuincySx/Alva/harness/durable"
 	"github.com/QuincySx/Alva/integration/engine"
 	"github.com/QuincySx/Alva/integration/engine/alva"
 	vendorengine "github.com/QuincySx/Alva/integration/engine/process"
@@ -257,7 +258,9 @@ func Open(ctx context.Context, config Config) (application *Application, result 
 		return nil, err
 	}
 	if features.gitExecutable != "" || features.gitApproved {
-		a.git, err = worktree.New(worktree.Config{GitExecutable: features.gitExecutable, Root: filepath.Join(dir, "managed-workers"), ApprovedHostAccess: features.gitApproved})
+		// UserGit is only a captured home/signing snapshot; Git reads the user's
+		// global configuration for desktop review and backend Git operations.
+		a.git, err = worktree.New(worktree.Config{GitExecutable: features.gitExecutable, Root: filepath.Join(dir, "managed-workers"), ApprovedHostAccess: features.gitApproved, UserGit: worktree.CurrentUserGit()})
 		if err != nil {
 			return nil, err
 		}
@@ -498,15 +501,17 @@ func Open(ctx context.Context, config Config) (application *Application, result 
 			}
 		}
 		tools := filetools.FileTools(workspace, guard, backend, nativeID)
+		jsonApprovalTools := append([]abi.Tool(nil), tools...)
 		history := &product.HistoryTool{Store: store, ProductID: request.OwnerID, NativeID: nativeID}
 		builder.Plugin(product.HistoryPlugin{Tool: history})
 		trustedTools := append(append(append([]abi.Tool(nil), builder.DeclaredTools()...), tools...), history)
 		teamTool := &product.TeamTool{Service: a.Service, ProductID: request.OwnerID, NativeID: nativeID, Guard: guard}
 		builder.Plugin(product.TeamPlugin{Tool: teamTool})
 		trustedTools = append(trustedTools, teamTool)
-		// The chart block format is a separate prompt part after the session's
-		// own SystemPrompt; it never uses that field or its 8 KiB budget.
-		builder.Plugin(product.ChartBlocksPlugin{})
+		// The data block formats (chart and table) are a separate prompt part
+		// after the session's own SystemPrompt; it never uses that field or its
+		// 8 KiB budget.
+		builder.Plugin(product.DataBlocksPlugin{})
 		if waits != nil {
 			plugins = append(plugins, waits)
 			trustedTools = append(trustedTools, waits.Tool())
@@ -549,8 +554,11 @@ func Open(ctx context.Context, config Config) (application *Application, result 
 			}
 			return request.ReportActivity(engine.Activity{ID: id, Name: name, Effect: engine.EffectUnknown})
 		}
-		if err = a.optionalTools(ctx, request.OwnerID, nativeID, request.Workspace, settings.Tools, workspace, guard, toolLocks, waits, reportCommand, request.RetainWorkspace, &plugins, &trustedTools, &loaded); err != nil {
+		if err = a.optionalTools(ctx, request.OwnerID, nativeID, request.Workspace, settings.Tools, workspace, guard, toolLocks, waits, reportCommand, request.RetainWorkspace, &plugins, &trustedTools, &jsonApprovalTools, &loaded); err != nil {
 			return nil, err
+		}
+		if waits != nil {
+			builder.Middleware(durable.JSONApprovalMiddleware(jsonApprovalTools), -9501)
 		}
 		if settings.Browser.Enabled {
 			browserDirectory, err := private.EnsureDir(filepath.Join(dir, "browser-profiles"))
@@ -669,6 +677,7 @@ func Open(ctx context.Context, config Config) (application *Application, result 
 					plugins = append(plugins, plugin)
 					loaded = append(loaded, plugin)
 					trustedTools = append(trustedTools, plugin.Tool())
+					owned.subagents = plugin
 				}
 			}
 			if childErr != nil {
@@ -735,7 +744,7 @@ func Open(ctx context.Context, config Config) (application *Application, result 
 			return errors.New("product permission service unavailable")
 		}
 		return a.Service.RespondNativeApproval(ctx, "alva", nativeID, requestID, decision.Allow)
-	}, alva.FactoryOptions{SystemPrompt: true, MaxTurns: true, Generation: true, DurableWaits: true, FileInputs: true, SkillInputs: true, ContextCompaction: true, Interjection: true, Fork: true, CheckFork: func(ctx context.Context, fork engine.ForkPoint) error {
+	}, alva.FactoryOptions{SystemPrompt: true, MaxTurns: true, Generation: true, DurableWaits: true, FileInputs: true, SkillInputs: true, ContextCompaction: true, Interjection: true, Fork: true, ChildControl: true, CheckFork: func(ctx context.Context, fork engine.ForkPoint) error {
 		return checkForkedConversation(ctx, repository, store, fork)
 	}})
 	inspector, err := alva.NewRepositoryInspector(repository)
@@ -769,6 +778,9 @@ func Open(ctx context.Context, config Config) (application *Application, result 
 		service.Targets = nil
 	}
 	a.Service = service
+	if config.OpenMemory != nil {
+		service.Memory = product.NewWorkspaceMemoryService(service.Conversations, a.workspaceMemory)
+	}
 	if service.Settings != nil {
 		service.Settings.InstallMCPConnector(a.mcp)
 	}
@@ -892,6 +904,10 @@ func Open(ctx context.Context, config Config) (application *Application, result 
 	service.Worktrees = a.git
 	if service.Worktrees != nil {
 		service.DeveloperWorkspaces, err = product.NewDeveloperWorkspacesService(store, service.Worktrees)
+		if err != nil {
+			return nil, err
+		}
+		service.GitReview, err = product.NewGitReviewService(store, service.Worktrees)
 		if err != nil {
 			return nil, err
 		}

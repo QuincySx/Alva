@@ -72,17 +72,16 @@ Hub Desktop 的 Skills 面板可填写同一项目相对 JSON 路径，点击 **
 
 ## 运行
 
-使用 Go 1.27.2；本目录的 `.tool-versions` 固定本地工具版本。go.mod 位于仓库根目录，module path 为 `github.com/QuincySx/Alva`；以下命令直接在仓库根目录执行。
+使用仓库固定的 Go 工具链；本目录的 `.tool-versions` 固定本地工具版本。go.mod 位于仓库根目录，module path 为 `github.com/QuincySx/Alva`；以下命令直接在仓库根目录执行。
 
 ```sh
 go run -mod=readonly ./cmd/alva --demo --prompt '你好，Alva'
-go run -mod=readonly -tags desktop ./cmd/alva-desktop --demo
-go run -mod=readonly -tags desktop ./cmd/alva-hub-desktop --demo --data-dir /absolute/private/alva-go
+tools/qa/check.sh
 ```
 
-demo 是真实走模型接口 → echo 工具 → 模型接口的本地确定性 fixture，不调用模型账户。
+CLI demo 使用本地确定性模型与 echo 工具。桌面开发默认使用 MyGo 无窗口检查。需要隔离窗口 demo 时按[测试流程](../tools/qa/AGENTS.md)选择 Hub 或 direct。
 桌面启动不发送请求；明确发送才执行，Enter 发送、Shift+Enter 换行（输入法组字中的 Enter 只选候选），Stop 等待运行方确认。Hub 工作台还支持下文说明的 ⌘/Ctrl+Enter 发送。
-消息使用虚拟列表，阅读旧消息时不强制拉到底部，可以点击 Jump to latest。
+向上翻看旧消息时，聊天区保留阅读位置。点击聊天区底部中央的「↓ 跳到最新消息」即可回到末尾，继续跟随新消息。
 
 live 必须显式指定完整 endpoint 和 model，不发现环境变量或旧配置。
 可选 `--api-key-stdin` 从标准输入读取密钥，不能把密钥放进命令参数。
@@ -134,7 +133,7 @@ stdin/stdout 专用于 MCP stdio。`hub_inspect` 只读会话小索引、历史�
 两个自绘桌面也可显式启用独立 UI 调试服务，默认关闭、默认只读：
 
 ```sh
-go run -mod=readonly -tags desktop ./cmd/alva-hub-desktop --demo --data-dir /absolute/private/alva-go --debug-listen 127.0.0.1:0 --startup-secrets-stdin </absolute/private/startup-secrets.json
+go run -mod=readonly -tags desktop,smoke ./cmd/alva-hub-desktop --demo --debug-listen 127.0.0.1:0 --startup-secrets-stdin </absolute/private/startup-secrets.json
 go run -mod=readonly ./cmd/alva-devtools-mcp --ui http://127.0.0.1:PORT --token-file /absolute/private/ui-token
 ```
 
@@ -183,11 +182,7 @@ Gateway不是会话上传入口，不自动执行工具、解析host文件、抓
 ## 构建和验证
 
 ```sh
-go test -mod=readonly -race -p 1 ./...
-go test -mod=readonly -race -p 1 -tags desktop ./...
-go vet -mod=readonly ./...
-go vet -mod=readonly -tags desktop ./...
-go mod verify
+tools/qa/check.sh full
 CGO_ENABLED=0 go build -mod=readonly -o build/alva ./cmd/alva
 CGO_ENABLED=0 go build -mod=readonly -o build/alva-gateway ./cmd/alva-gateway
 CGO_ENABLED=0 go build -mod=readonly -o build/alva-hub-server ./cmd/alva-hub-server
@@ -200,13 +195,14 @@ CGO_ENABLED=0 go build -mod=readonly -tags desktop -o build/alva-hub-desktop ./c
 普通测试不启动窗口；带 `desktop` 的测试使用 MyGo Tester，不调用真实模型。
 SDK 同时执行跨目标编译；WASIp1 worker已有真实fresh-host执行回归，完整平台分发仍在迁移。
 
-MyGo v0.7.4 的 [`ui.NewTester`](https://mygo.egoist.dev/docs/ui/testing) 在内存中渲染真实控件，可操作 Click/Press/Move/Release/Key/Type/Scroll、切换尺寸和明暗主题，并读取 Image/Frame；不需要启动 Alva 窗口。优先用这一入口测试布局、浮层位置、焦点、审批、发送/停止和 SQLite 重开；测试中的本地 HTTP/helper 不代表真实账户通过。`Advance` 推进 UI 动画时钟，不代替等待实际数据库/子进程收尾。
+MyGo v0.9.1 的 [`ui.NewTester`](https://mygo.egoist.dev/docs/ui/testing) 在内存中渲染真实控件，可操作 Click/Press/Move/Release/Key/Type/Scroll、切换尺寸和明暗主题，并读取 Image/Frame；不需要启动 Alva 窗口。优先用这一入口测试布局、浮层位置、焦点、审批、发送/停止和 SQLite 重开；测试中的本地 HTTP/helper 不代表真实账户通过。`Advance` 推进 UI 动画时钟，不代替等待实际数据库/子进程收尾。按名称 `Click` 会拒绝被裁出滚动视口（尺寸为0）、被遮挡或命中的不是该元素自身控件的目标；测试先把目标滚入可见区，或对确认可见的包装元素用 `ClickAt` 点其中心。
 
 ```sh
-go test -mod=readonly -tags desktop -race -p 1 -timeout 6m ./apps/hub/desktop
+tools/qa/check.sh ui
+tools/qa/check.sh test ./apps/hub/desktop
 ```
 
-需要检查安装后的真实窗口时，`desktop e2e` 构建才导入 MyGo 官方 `plugins/automation`；额外显式设置 `MYGO_AUTOMATION` 为私有目录内的 Unix socket 路径，未设置则不监听。插件使用官方 JSONL 的 windows/tree/act/input/menu/capture/idle，可检查实际元素树与画面；它仍连接真实运行窗口，不能算无窗口验收。普通 `desktop` 发布构建不包含插件。只替换唯一安装入口进行这类验收，结束后恢复普通构建，不另外启动多个客户端。框架 Inspector 的窗口树/盒模型/性能面板见[官方说明](https://mygo.egoist.dev/docs/ui/inspector)，与无窗口测试及产品 Inspector 各有不同职责。
+需要检查安装后的真实窗口时，`desktop e2e` 构建才导入 MyGo 官方 `plugins/automation`；额外显式设置 `MYGO_AUTOMATION` 为私有目录内的 Unix socket 路径，未设置则不监听。插件使用官方 JSONL 的 windows/tree/act/input/menu/capture/idle，可检查实际元素树与画面；它仍连接真实运行窗口，不能算无窗口验收。普通 `desktop` 发布构建不包含插件。此类专项探针使用本轮自建的临时程序和独立测试数据，结束后回收。日常实机交付使用固定的 Alva Debug。框架 Inspector 的窗口树/盒模型/性能面板见[官方说明](https://mygo.egoist.dev/docs/ui/inspector)，与无窗口测试及产品 Inspector 各有不同职责。
 
 ```sh
 CGO_ENABLED=0 GOOS=js GOARCH=wasm go build -mod=readonly ./sdk/... ./integration/llm/codec
@@ -231,7 +227,7 @@ Script有编译完成后开始的10秒独立初始化/执行deadline、32MiB跟�
 引擎出自固定C源码，可用[显式maintainer构建脚本](../platform/sandbox/host/scriptwasm/build.py)重建；普通Go编译无需C工具链；引擎重建使用显式WASI SDK clang。
 
 依赖首次下载后，可给这些命令设置 `GOPROXY=off GOTOOLCHAIN=local` 验证离线构建。
-MyGo 固定 v0.7.4，Go 工具链固定 1.27.3，checksum 校验保持开启；普通原生程序无需 Node/Bun/npm，显式选择的外部 Agent CLI 自行拥有其运行环境。
+MyGo 固定 v0.9.1（2026-11-16 由 v0.7.4 升级，见 MIGRATION），Go 工具链固定 1.27.3，checksum 校验保持开启；普通原生程序无需 Node/Bun/npm，显式选择的外部 Agent CLI 自行拥有其运行环境。
 当前只在 macOS arm64 环境编译和测试，真实 OS 窗口、其他平台另行验收。
 
 ## 数据与生命周期
@@ -309,15 +305,29 @@ JS/Python填写绝对interpreter路径；WASM的interpreter/args/env全部留空
 
 ## Hub 原生工作台
 
-`alva-hub-desktop`使用21/22工作台结构：侧栏、任务搜索、真实会话列表、顶部项目/会话位置与限宽输入区。窗口标题为Alva，MyGo v0.7.4保留原生系统按钮，macOS使用`TitleBarHiddenInset`，其他平台使用隐藏标题栏；36px页头按实时`TitleBar`安全区避让，与侧栏顶部同线。侧栏收起后完全隐藏，页头提供展开入口，“更多→新任务”仍可使用；原宽度偏好与草稿保留。空白处支持原生拖动/双击，关闭仍沿用原保存和收尾守卫，系统圆角、阴影与缩放边缘保留；跨平台实机验收分别记录。本机仅维护`/Users/smallraw/Applications/Alva.app`，沿用同一显式数据目录，不逐轮另开客户端。窗口壳实现与全部产品页面的视觉/业务验收分别见MIGRATION。
+`alva-hub-desktop`使用21/22工作台结构：侧栏、任务搜索、真实会话列表、顶部项目/会话位置与限宽输入区。窗口标题为Alva，MyGo v0.9.1保留原生系统按钮，macOS使用`TitleBarHiddenInset`，其他平台使用隐藏标题栏；36px页头按实时`TitleBar`安全区避让，与侧栏顶部同线。侧栏收起后完全隐藏，页头提供展开入口，仍可用 ⌘N 新建任务草稿和 ⌘, 打开设置。原宽度偏好与草稿保留。空白处支持原生拖动/双击，关闭仍沿用原保存和收尾守卫，系统圆角、阴影与缩放边缘保留；跨平台实机验收分别记录。窗口壳实现与全部产品页面的视觉/业务验收分别见MIGRATION。
 
-安装后的 `.app` 无参数启动只读取固定的 `Contents/Resources/alva-launch.json`（version 1）；安装者在其中明确给出 arguments 与可选 external_environment 的每引擎 PATH。它不搜索 HOME、旧配置或凭据；未知/重复字段、超限内容和 stdin 秘密请求均拒绝。普通终端显式传参时不合并此文件，仍需 `--data-dir`。本机安装配置可同时注册明确选择的 Codex/Pi，以及离线演示 Alva；选中保存的模型连接才通过 Alva 的真实 provider 路由执行，演示模式不代表真实推理。
+安装后的 `.app` 无参数启动时默认使用当前用户的 Alva 数据目录。可选启动配置位于 `Contents/Resources/alva-launch.json`（version 1）；安装者在其中明确给出 arguments 与可选 external_environment 的每引擎 PATH。它不搜索 HOME、旧配置或凭据；未知/重复字段、超限内容和 stdin 秘密请求均拒绝。普通终端启动显式选择 `--use-app-data` 或 `--data-dir`，并独立解析传入参数。Alva 的 Provider 使用已保存的模型连接，安装配置也可显式注册选定的外部引擎。
 
 安装profile里的外部CLI运行环境也需要维护：npm shim即使文件存在，声明的PATH缺少Node仍会在app-server初始化前退出127。先以该profile声明的PATH执行所选CLI的 `--version` 核对，不以交互终端能运行代替GUI环境验收。mise用户可由安装者验证 `mise which node` 指向的现存稳定主版本目录，再明确更新profile；不要把已删除的补丁版本目录写死，也不要让产品遇错后扫描另一套运行时、配置或账号。修改app包内profile后须重新签名并验证。
 首页“新任务”只回到编辑页，不创建空会话；建议按钮只填草稿。点击顶部工作区可显式选择项目文件夹；未选目录则使用新的私有工作区。文件夹选择不授予工具权限，也不改变已有会话的目录。
 首条Send先保存捕获草稿，再以同一SQLite事务创建会话并绑定home PendingSessionID；同一产品准入冻结路由、正文、typed文件/Skill，原始用户正文与模型小索引分别保存；输入/Enter不发送。Message 中 Enter（以及 macOS ⌘+Enter、其他平台 Ctrl+Enter）沿同一 Send 路径提交，Shift+Enter 换行；菜单打开时发送键不选择、不发送，输入法组字中的 Enter 只选候选，IME/录音/提交中/运行/等待或会话未就绪也不能绕过准入（被挡住的 Enter 仍是换行，空白草稿的 Enter 什么都不做）。导入、创建或准入失败保留草稿、已创建身份和已成功引用；重试只导入失败及剩余文件。提交期间可继续编辑，旧接收回执不清除更新后的草稿，初次/同会话重载期间禁发。运行显示Stop并等待实际owner确认，切到其他会话再回来仍保留未完成停止；下一条草稿不自动提交。
 “+”允许首页及已有会话先选任意位置/类型的本机文件，立即流式捕获原件与SHA到私有附属目录，随后与正文/引用一起保存草稿；重开不依赖原路径仍存在。捕获、解析与模型实际可用分别显示；失败可重试/移除，不默默丢弃后Send。模型菜单列程序目标与已启用应用连接，方向键/Enter选择、长列表滚动；失效路由或切分支后不兼容附件提前禁发并保留稿。原生权限菜单可选择每次询问、自动审批与完全访问；外部引擎继续其真实固定政策，不借原生授权。macOS系统本地语音见下方说明，其他平台明确不支持。
-会话设置、等待、Inspector、协作、自动化和“路由与故障切换”从页头更多菜单进入；已批准fallback仍可查看与明确禁用。播放资源未收尾时保留暂停/清理入口，切页或关闭观察窗口不等于停止Agent。
+中间页头的「会话操作」用于当前会话的等待、Inspector、协作、自动化和路由与故障切换。应用默认与会话覆盖从「设置 → 插件与工具」管理，项目技能从「设置 → 规则与 Skills」管理。已批准的 fallback 仍可查看和禁用。
+
+在会话里展开右栏，空栏可以直接选择「项目文件」「Git 改动」「浏览器」「后台进程」或「后台 Agent」；有协作服务时还可以打开「协作」。已有标签时，点标签旁的「+」打开同一组工具。打开工具会保留原来的标签和中间聊天。关闭最后一个标签回到工具列表，点右上角的收起按钮可隐藏整个右栏。浏览器支持手动输入网址、阅读正文、打开链接和前进后退，登录表单和需要 JavaScript 的页面可用系统浏览器访问。右键点标签可移动、关闭或弹出。
+
+宽窗里打开项目文件时，右栏默认给正文留出更多空间。拖动聊天与资料之间的分隔线可以保存自己习惯的宽度；分隔线获得焦点时按 Home 恢复默认布局。浏览项目文件时单击文件在树的左边预览，双击将它保留为独立标签。点文件顶栏的项目列表图标，可以收起或恢复右侧文件树。从一个固定标签单击另一个文件时，继续复用临时预览，原先固定的文件仍可从标签返回。
+
+在右侧文件树的「筛选文件」中输入文件名或相对路径，按回车预览第一项。有 Git 改动时，点筛选框旁的漏斗只列出改动文件，再点一次恢复全部。要重新列出文件，可在文件树空白处右键选择「刷新项目文件」。要找当前文件里的文字，点文件顶栏的「⋯」，选择「在文件中查找…」，查找范围是已载入的正文。
+
+「Git 改动」是只读审阅面板，右侧列出有改动的目录和文件。单击在左侧预览差异，双击固定当前比较。同一文件有已暂存和未暂存改动时，可切换比较侧并分别固定标签。行数随比较侧切换。用顶栏的刷新图标重新读取仓库状态，点列表图标收起文件树。
+
+Markdown 默认显示预览，点文件顶栏的「文档＋放大镜」图标，可在预览和源码间切换。有 Git 改动时，顶栏会出现带加减号的文档图标，点一下看逐行差异，再点一下返回文件。有多处改动时，可用差异上方的箭头逐处查看。
+
+侧栏底部「本地工作台」提供「新窗口」和「开发者」，旁边齿轮打开设置。播放资源未收尾时保留暂停/清理入口，切页或关闭观察窗口不等于停止Agent。
+
+右栏「后台 Agent」显示当前会话的主任务，以及各轮已报告的子 Agent。新子任务启动、上报进度或等待审批时，你正在查看的右栏标签会保留。主动打开「后台 Agent」后，点某一行可查看它的来源轮次与已报告的活动。「后台进程」按本会话和启动进程的子 Agent 分组，展开可看输出帧数。引擎只提供部分状态时，面板会标明覆盖范围。切换会话会更换观察对象，关闭面板后任务继续运行。
 
 输入 `/` 或打开“+ → 命令与 Skills…”可在首发前选择内置plan/review和明确项目中的 `.alva/skills`。方向键移动、Enter只选取、Escape关闭，仍须明确Send；选择不运行脚本或进程。项目Skill固定workspace/名称/原文SHA，创建后绑定实际会话/分支，Send重验。未全局启用Skills时只暴露本轮所选来源，不启用兄弟目录；来源改变或引擎不支持会拒绝保稿。不会隐式扫描HOME或导入compatibility目录。
 
@@ -333,6 +343,31 @@ HTTP上传回执提供`draft_id`与`info.sha256`。`POST /v1/sessions/{id}/turns
 
 每次询问允许读取，其他操作逐次询问。自动审批仅自动批准原生工作区文件写入；命令、网络、MCP和未知效果继续询问，尚不提供“安全命令”自动分类。完全访问需在同一菜单确认范围，只在现有Guard工作区与独立host批准范围内自动批准，不启用插件或放宽敏感路径限制。首页选择仅属于当前workspace/route，换范围恢复Ask；首发后保存到实际会话，不沿用给新任务。选择权限显式退出Plan；切入Plan重置Ask，退出不会恢复旧Full。运行/waiting/未放弃checkpoint期间不能更改，选择本身不执行任务。
 
+### 开发实测复用正式数据
+
+macOS 平时工作打开 `~/Applications/Alva.app`，试新功能打开 `~/Applications/Alva Debug.app`。两版默认共用模型连接、设置和会话，在 Debug 里编辑的内容也会保存。切换前先保存草稿并按 ⌘Q 退出当前版本，再打开另一个。安装时正在运行的窗口下次启动才会加载新版。
+
+正式版由你自行通过官网、Homebrew 等渠道更新。开发测试、Debug 安装和发布打包的命令见[开发与测试手册](../tools/qa/AGENTS.md)。
+
+`--use-app-data` 原地打开安装版的当前用户默认数据目录，macOS 为 `~/Library/Application Support/Alva`。如果默认根目录尚无产品数据库，而其 `go-hub` 子目录已有，两个入口都会原地打开 `go-hub`。模型连接、会话与设置随同加载。如果安装 profile 已用 `--data-dir` 指定另一目录，开发版也传同一个显式路径。两个参数互斥。切换可写 Hub 实例前先退出当前实例。只读核验可读取同一目录。
+
+需要清库、造数或注入失败的自动化测试使用独立临时目录。Hub smoke 默认会新建隔离目录，显式传入的 `--data-dir` 必须是全新或空的私有测试目录。已有数据的目录会在打开数据库前被拒绝。
+
+### 在项目中读取、编辑和运行测试
+
+1. 在「设置 → 模型与连接」保存并启用模型，或在「本机 AI 工具」选择已安装的 Codex，确认后沿用 Codex 自己的账号。
+2. 点击「新任务」，在顶部工作区选择实际项目目录，在输入区选择对应模型或 Codex。首次发送可以先要求读取一个已知的项目文件，确认对话使用了预期目录。
+3. 如果选用 Alva 模型连接并需要执行测试命令，在该会话打开「会话操作 → 会话设置 → 工具」。填入 Shell 可执行文件的绝对路径（例如 macOS 的 `/bin/sh`），点击「保存」，再打开「启用 Shell」并确认当前工作区的批准。应用级 Shell 已启用时，可在同一处点击「在此工作区批准」。下一轮才会提供命令工具。Codex 使用其原生工作区和命令审批。
+4. 下一轮让智能体做一处可核对的编辑并运行实际测试命令。Alva 的「每次询问」会请你批准编辑和测试命令，「自动审批」仍会请你批准测试命令。查看工具回执中的文件变更和测试结果。退出后从侧栏打开同一项目下的原会话，可以查回执并继续任务。
+
+原生 Alva Shell 在 macOS 的默认 `PATH` 为 `/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin`。由 mise 等工具管理的运行时可在 Shell 的「环境变量」里显式配置 `PATH`，也可在任务里指定测试程序的绝对路径。项目命令需要的其他环境变量也需显式提供，例如 Go 在无 `HOME` 的情况下需要绝对路径的 `GOCACHE`，并需要 `GOPATH` 或 `GOMODCACHE` 来定位模块缓存。
+
+## 换 Agent 与项目记忆
+
+同一会话可以切换 Agent，也可以回到已保留的原生会话。交接会在预算内选入任务原始要求和近期问答、命令结果，保留原始记录位置。输入框旁的「查看历史交接」打开实际保存的快照。较长内容可在会话中回查。交接预算会考虑已知目标窗口、最近用量、本轮输入和附件。
+
+「设置 → 插件与工具 → 持久记忆」允许 Alva Agent 在审批后保存项目记忆。「管理项目记忆」使用当前任务的工作区，可查看记忆、修正已保存的文字，或明确确认删除。来自工作区文件的索引条目会标明来源，移除索引条目时保留原文件。中文可用短词查找连续正文中的记忆。
+
 ## 伙伴、资源标签与系统语音
 
 侧栏“伙伴”无需先创建普通会话。先保存伙伴名称、角色、模型/引擎和明确项目，可从已存项目选固定Skill；保存不执行、不批准账号。私聊/群发送前确认所选账号和计费，配置变更撤销旧确认。群选择成员、全部回复或明确@、有限回复数；私聊与群×成员各用独立会话，改成员/项目后保留旧范围历史。
@@ -345,11 +380,19 @@ HTTP上传回执提供`draft_id`与`info.sha256`。`POST /v1/sessions/{id}/turns
 
 ## Hub 模型连接
 
-设置的“模型与连接”提供来源预设、手填完整请求端点/模型ID、添加/编辑/启停与二次删除。保存成功后，启用的模型进入输入区选择器；默认仍由程序明确配置，页面不会自动切换当前账号。使用动态连接的真实请求不标为演示；HTTP健康字段`demo`表示程序默认配方，不表示所有已保存连接均为演示。
+第一次在工作台点「添加模型连接」，选择来源，获取模型列表或手动填写模型 ID，启用模型并保存。可用连接保存成功后会回到刚才的任务，已写的文字、附件和所选项目都在；点发送才会开始对话。从设置页主动添加连接时，保存后留在连接管理页，可以接着管理其他模型。
+
+在「设置 → 模型与连接」里，从左栏选「本机 AI 工具」可以接入或停用 Codex 等 CLI；每个工具使用你在该工具中已登录的账号执行任务。仅使用本机智能体时，打开此页就能看到它们。点「添加连接」后，在同一个弹窗内选来源、填写配置并保存。点左上角返回可重新选择来源，再点同一来源会保留已填内容；取消会放弃本次修改。选一条 API 连接后，右侧列出它的模型；展开「连接详情」查看认证方式、端点与最近一次模型列表检查结果，点「编辑连接」可修改配置。右上角的「新任务默认模型」用于未指定模型的新任务或新标签页。打开此页会自动读取本机连接；读取失败时可在错误旁点「重新读取」。
+
+在首页输入区点模型名称，可以按连接、模型名或本机 Agent 查找。两个连接提供同一个模型时，看名称下方的连接来源。点选后回到原草稿，这次任务会用所选目标，应用默认值仍由设置管理。使用动态连接的真实请求不标为演示；HTTP健康字段`demo`表示程序默认配方，不表示所有已保存连接均为演示。
 
 API Key和自定义请求头值只在本窗掩码草稿和私有SQLite凭据分表保存，列表/普通DTO/错误不回显；不是加密或系统钥匙串。编辑时Key留空保留原值，显式清除或改为无认证才删除。普通导航保留本窗草稿，Cancel明确放弃；保存失败/版本冲突留稿，刷新后重新编辑。启停/编辑/删除影响之后的选择与准入，已有会话须重新选择新revision路由；不会中断当前执行或静默切换账号。
 
-保存、打开页面和添加手填模型都不调用网络。明确点击测试/获取目录才访问同源目录，支持四协议及有界分页；目录测试不能证明真实推理成功，本机Agent账户认证仍未提供。远程端点要求HTTPS，本地HTTP只允许loopback。产品库通过v4→v5事务升级，保留已有会话/连接/目标/模型偏好与独立native库；失败不会重置。不要并发运行两个进程打开同一数据目录。
+保存、打开页面和添加手填模型都不调用网络。「检查模型列表」向服务商请求列表，显示返回数量或失败原因。「获取模型列表」让你挑选要加入连接的模型。要验证模型能否回复，在已启用的模型行点「测试模型」，预览后运行接入测试；测试直接使用此连接已保存的地址和密钥。连接使用所填的 HTTP 或 HTTPS 端点，HTTP 会明文传输凭据。产品库通过v4→v5事务升级，保留已有会话/连接/目标/模型偏好与独立native库；失败不会重置。
+
+macOS 首次访问局域网模型地址时可能提示「本地网络」授权。授权后可重新执行测试。若已拒绝，在「系统设置 → 隐私与安全性 → 本地网络」中检查 Alva 的权限。[Apple 本地网络隐私说明](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy)
+
+模型服务运行在同一台 Mac 上且监听回环地址时，在「添加连接」选择「本地模型服务」，填入 `127.0.0.1` 的完整请求端点并启用模型。本机 Magpie 验收使用 **OpenAI Chat Completions** 协议、`http://127.0.0.1:3425/v1/chat/completions` 和 `opencode-go/deepseek-v4.1-flash`。该网关允许回环请求免认证，因此选择「无需认证」。其他服务按各自的地址和认证策略填写。 [真实桌面验收](../MIGRATION.md#2026-11-21-hub-真实模型日用验收)
 
 模型选择器支持真实目录聚合、搜索/连接筛选/收藏及参数范围。当前会话参数按所选账户/模型独立Save/Reload/Clear；模型默认用于未覆盖的新Turn。运行中修改只影响下一新Turn，Waiting继续保留原Attempt参数；Clear恢复已提交默认。失败/冲突保留草稿并要求Reload，不改当前模型或执行。Context无可信声明时只读未声明。
 
@@ -399,26 +442,103 @@ go test -mod=readonly ./tests/extensibility -run TestExternalModuleSDKConsumer
 
 ## 开发者选项：测试与评估
 
-开发者能力在产品中：Hub侧栏 **Developer options**，以及同一个CLI的 `alva developer test` / `alva developer eval`。
+Hub 侧栏的 **Developer options** 和 `alva developer` 共用下表的四种评测。
 共享逻辑位于[`apps/developer`](../apps/developer/AGENTS.md)，单响应测量复用SDK外的[`integration/llm/eval`](../integration/llm/eval/AGENTS.md)。
 
 | 功能 | 目标 | 输出 |
 |---|---|---|
 | Integration tests / test | 接入和工具契约是否正确；目前检查单选、多选、自由文字、无需工具、选另一个工具 | passed/failed/error，不输出模型质量分 |
 | Model evaluation / eval | 在独立版本化任务集上比较多次表现 | 加权任务分、全部trial通过的任务数、覆盖/错误、耗时/首输出及已报告usage |
+| 工具评估 / tools | 同一合成工作区任务分别提供工具与移除工具 | 每个工具的选择、参数正确、执行成功，和有、无工具两组的任务通过数 |
+| Agent 评估 / agent | T06 要求 Agent 自己查找有效配置和发布日志，写出带来源的发布报告 | 每轮模型请求、实际工具调用、交付物验收结果和输入文件完整性 |
 
 模型评分不是普通实现测试的通过数量。协议/CLI/UI回归仍使用本地fixture，不等于GPT/Claude/Gemini真实成绩。
-当前两条开发者流程都是单响应：不执行广告工具、不读取聊天历史，不证明多轮Agent、Other回填、真实权限/持久恢复或视觉能力。
+接入测试和模型评估测量一次完整回复。工具评估会把临时文件操作的实际回执交给模型继续作答。Agent 任务把完整目标交给 Alva 的多轮循环，每次试跑使用独立的样例工作区。
 
 ### Hub UI
 
 无需创建聊天会话，点击侧栏Developer options。Integration tests与Model evaluation分别选择；模型来自本进程明确装配的route，
 live默认提供当前配置的模型，程序也可通过bootstrap.Config.DeveloperRoutes注入额外模型。外部Agent CLI订阅不自动转换成模型API权限。
 
-选择模型、trial/总调用/token/超时预算；测试可设置工具名称变体，评估可编辑独立任务集JSON。点击Preview developer plan只校验，
+选择模型、trial/总调用/token/超时预算；测试可设置工具名称变体，评估可编辑独立任务集JSON。点击「预览计划」只校验，
 确认调用数量后明确Run才请求模型；修改预览内容必须重新预览。Stop会取消并等待实际请求；多个窗口共享同一owner和最新结果，
 最后窗口有开发者任务时须先Stop。打开/切页/观察不启动任务，评测也不创建聊天session或执行其插件。
-报告JSON可复制；最新报告只保留在当前进程，尚无持久评测历史。每次实际Run使用所选模型账户并可能产生推理费用。
+预览后可选中任意用例轮次，查看即将检查的步骤。运行中默认跟随当前用例，也可点开已运行的轮次。工具评估会分别显示有工具和无工具的试跑，并标出实际调用的工具、参数校验、执行、文件结果、续答和失败原因。模型回复、调用参数和工具回执正文不进入报告。
+需要汇总时展开「工具汇总」，需要复制数据时展开「完整报告（JSON）」。最新报告默认留在当前进程。启用 Agent 评估审计后可将报告保存为本地文件，在历史对照页重新打开。每次实际 Run 使用所选模型账户并可能产生推理费用。
+
+点击页首「打开评测工作台」，用系统打开独立的离线 HTML 页面。无需连接模型即可浏览示例或选择本地 T06 审计 JSON。已结束的 Agent 审计结果还提供「导出本轮审计到 HTML 工作台…」，可将该页面和本轮的审阅证据保存为一个新的 `.html` 文件，内含补充消息和最终交付物。也可直接在浏览器打开仓库中的 [评测工作台](../apps/developer/workbench/index.html)。
+
+要对照 T06 的两轮，点击 **对照本地记录**，在 A、B 两侧各选一份由 Agent 评估保存的 T06 审计 JSON。文件有多个试次时可以分别选择。先核对两侧的模型、样例、预算与指导条件，再查看每项验收、实际工具调用及原始交付物。
+
+「模型与连接」中的「本机 AI 工具」列出已安装的 Codex、Claude Code 和 Pi。点击「接入」先查看登录来源与权限，确认后该智能体出现在输入框的选择器，由对应命令行工具使用自己的登录。
+
+在「模型与连接」里点击已保存、启用的模型行上的「模型测试」，会打开预选该模型路线的接入测试页。仍可切到「工具评估」，保留所选路线。连接目录探测也可在原连接表单独运行。
+
+### 审阅 kitty 本地试次
+
+在工作台选择「追踪 kitty 远程命令」，再打开 **对照本地记录**。A、B 两侧各选择一个 `kind: swe-atlas-qna-pilot` 的试次 JSON。本次交付包中的 `实跑原件/第二轮A/trial.json` 和 `实跑原件/第二轮B/graded-trial.json` 可用于复核。展开「查看记录的运行环境」「候选作答」「answer.txt 原件」及「执行轨迹」查看证据。随 JSON 导入的本机判卷会显示判据和理由。未导入有效判卷的记录保留「未评分」，试次状态和已留存的作答仍可查看。 [工作台](../apps/developer/workbench/index.html)
+
+### 复现 kitty 本地试跑
+
+从 `task.toml` 取固定镜像和仓库提交，使用 Linux AMD64 临时容器。已试配方给容器 4 CPU、8 GiB 内存，关闭容器网络并以只读方式提供题目仓库。主机运行 Agent 并连接明确选择的模型，把上游题干原样交给模型。待评分的作答交给单独的验证器环境。 [题干](./benchmarks/swe-atlas/data/qa/qa-6905333b74f22949d97ba9e3/instruction.md) · [任务环境](./benchmarks/swe-atlas/data/qa/qa-6905333b74f22949d97ba9e3/task.toml) · [上游验证入口](./benchmarks/swe-atlas/data/qa/qa-6905333b74f22949d97ba9e3/tests/test.sh)
+
+按仓库内的复现说明拉取固定镜像，从 Alva 仓库根目录运行以下命令。试跑必填 `-endpoint` 和 `-model`，`-out` 指向尚不存在的目录。判卷也需要显式提供 `--endpoint` 和 `--model`，裁判地址填写支持相同协议的数字回环地址。要复跑指导条件，通过 `-guidance` 传入对应记录中的原文。 [完整复现说明](../tools/eval/kittytrial/README.md)
+
+```sh
+kitty_trial_dir=/absolute/private/kitty-new-trial
+kitty_trial_endpoint=http://127.0.0.1:3425/v1/chat/completions
+kitty_trial_model=opencode-go/deepseek-v4.1-flash
+go run -mod=readonly ./tools/eval/kittytrial \
+  -out "$kitty_trial_dir" -endpoint "$kitty_trial_endpoint" -model "$kitty_trial_model"
+python3 tools/eval/kittytrial/grade.py "$kitty_trial_dir" \
+  --endpoint "$kitty_trial_endpoint" --model "$kitty_trial_model"
+```
+
+历史 A2/B2 使用当时的预算通知、16,000 字节单命令上限和模型自行写入答卷的配方。现版保持同一固定题目、镜像和 32 次响应上限，终端单命令上限为 72 KiB，工具输入失败可由模型修正。终端探索最多 24 次响应，剩余时间降到 150 秒时提前进入无工具收尾，由试跑器保存 SDK 的最终文本。按本节命令生成的报告应记录现版条件。 [历史试次及现版配方](../tools/eval/kittytrial/README.md)
+
+将 `trial.json` 或带评分的 `graded-trial.json` 导入工作台。比较前核对两侧的模型、镜像、预算和指导条件。 [本轮记录与条件](./MODEL-EVALUATION.md#当前基线先复现一道公开原题)
+
+### CLI 工具评估
+
+`workspace-tools` v1 有读取日志及引用、搜索配置、列目录、写文件、精确编辑和直接回答六题。每题有提供工具和移除工具两组。临时项目里的写入和编辑检查实际文件字节。有工具组需要执行正确步骤并给出正确答案。无工具组的写入、编辑用例只有自然语言声称完成时记为未验证。后续读取引用的选择率以模型实际走到该步的次数为分母。
+
+使用接入测试同样的 `version`、`routes`、`repeats` 和 `max_output_tokens` 配置，省略 `tool_names` 与 `dataset`。每个模型每轮预留最多 18 次请求。三轮单模型可这样运行：
+
+```sh
+go run -mod=readonly ./cmd/alva developer tools --config /absolute/tools.json --max-calls 54
+go run -mod=readonly ./cmd/alva developer tools --config /absolute/tools.json --max-calls 54 --run --secrets-stdin < /absolute/explicit-secrets.json > tools-report.json
+```
+
+报告中的 `tool_scores` 记录各阶段计数、实际出现的已声明工具名，以及答题阶段的额外调用。`selected` 只计单独选中该步要求的工具。`reports` 给出每题、每组的结论和错误。执行错误单独统计。请求保留首次输入 SHA，报告不包含工具原参数或原始答案。
+
+### CLI 完整 Agent 任务
+
+沿用工具评估的模型路线配置，省略 `tool_names` 和 `dataset`。下面的例子选一个模型跑一轮，最多调用 16 次。第一条命令可先看预算和验收项，第二条才提交任务。
+
+```sh
+go run -mod=readonly ./cmd/alva developer agent --config /absolute/route.json --max-calls 16
+go run -mod=readonly ./cmd/alva developer agent --config /absolute/route.json --max-calls 16 --run --secrets-stdin < /absolute/explicit-secrets.json > agent-report.json
+```
+
+T06 的工作区同时有本次和上次发布的材料。Agent 决定探索顺序，读取所需证据并写入 `out/release.json`。每轮的 `steps` 按实际发生顺序记录请求和工具操作，`checks` 分项核对报告、服务版本、阻塞项、证据来源及输入文件。两条路线即使使用不同的工具顺序，也可以交付同样正确的结果。题目合同见[模型评测设计](./MODEL-EVALUATION.md#备选草案与已有诊断)。
+
+多模型或多轮时，总调用数按「模型数 × 轮数」向下取整均分。`max_calls_per_trial` 是同一批内每轮的硬上限。`budget_exhausted` 表示 Agent 还要续跑时用尽了额度，已写出的文件仍有独立验收结果。每个模型步骤保留 Provider 实际返回的用量，只有每次请求都有回执时才计算该轮的用量合计。
+
+### 审阅有人工指导的 Agent 任务
+
+在「Agent 评估」启用审计后，先预览任务原文、固定工具、输入样例及本次预算。可以直接开始跑一轮，也可以在开始前填写给所有选中试次的指导。运行中追加的指导针对选定的一次试跑。审阅时看对应的模型请求序号，能区分已经交给 Provider 的文字和来不及送出的文字。
+
+每轮留存第一次成功写出的有界报告和结束时的发布报告，单份上限 16 KiB。中间写入记录显示写入前后的大小和指纹，最多记录 64 次，超过时显示省略数。保存后可在桌面的历史对照页打开两份报告，看两边收到的指导、实际文件和验收结果。运行环境栏按已知信息显示，缺失的构建身份标为未知。
+
+终端也可用同一份模型路线做一次对照。以下两次运行各自拥有 16 次请求额度，第二次在开工时给出排版指导。报告文件会包含你输入的指导和本题的交付物。
+
+```sh
+alva developer agent --config route.json --audit --max-calls 16 --run --secrets-stdin < credentials.json > baseline.json
+alva developer agent --config route.json --audit --guidance '请按服务 ID 排序，并用两个空格缩进。' --max-calls 16 --run --secrets-stdin < credentials.json > guided.json
+alva developer agent-compare baseline.json guided.json
+```
+
+比较时先确认两轮的任务、环境和预算，再查看人工指导、模型调用、实际文件和验收项。JSON 的缩进和键序可以改变原始文件指纹，同时五项内容验收都通过。原件和验收项分别回答「它具体交了什么」和「它是否满足题目」。3D 渲染题的环境、图像版本和人工评价要求见[评测设计](./MODEL-EVALUATION.md#怎么审阅一次有人工指导的交付)。
 
 ### CLI接入测试
 

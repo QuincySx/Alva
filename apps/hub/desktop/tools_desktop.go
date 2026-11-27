@@ -43,8 +43,7 @@ func (p *NativePage) shellJobAction(branch, job string, reset bool) {
 }
 func (p *NativePage) buildShellJobs(c *ui.Context) {
 	ui.Text(c, "Owned background Shell jobs").Bold()
-	ui.Text(c, "Successful turns leave background jobs under this application's native-session owner. Each retains global host execution exclusion until actual reap. Stop works while another tool waits; it never accepts arbitrary PIDs. Closing the application stops jobs. Interrupted jobs are recorded unknown after restart and never adopted/replayed.").FontSize(11)
-	ui.Button(c, "Refresh owned Shell jobs").Disabled(p.paneBusy).OnClick(func() { p.shellJobAction("", "", false) })
+	workspaceIconAction(c, "shell-refresh", "Refresh owned Shell jobs", "refresh-cw").Disabled(p.paneBusy).OnClick(func() { p.shellJobAction("", "", false) })
 	p.shellJobList.Key = func(i int) any { return p.shellJobs[i].BranchID + "/" + p.shellJobs[i].Job.Status.Task.ID }
 	ui.List(c, &p.shellJobList, len(p.shellJobs), func(i int) {
 		entry := p.shellJobs[i]
@@ -74,7 +73,6 @@ func (p *NativePage) buildQuestions(c *ui.Context) {
 	ui.Scroll(c.Key("human-question")).Label("Human clarification").Height(240).Gap(4).Children(func() {
 		ui.Text(c, "Clarification: "+q.Header).Bold()
 		ui.Text(c, q.Prompt).FontSize(workspaceFontCaption)
-		ui.Text(c, "Your answer is a clarification. File, shell and network permissions use separate requests.").FontSize(11)
 		for i, choice := range q.Options {
 			index := i + 1
 			label := fmt.Sprintf("%d. %s", index, choice.Label)

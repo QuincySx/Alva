@@ -132,14 +132,56 @@ func codexItemDisplay(itemType string, raw json.RawMessage) *engine.ToolDisplay 
 		return &engine.ToolDisplay{Kind: engine.ToolSearch, Query: item.text("query")}
 	case "imageView":
 		return &engine.ToolDisplay{Kind: engine.ToolRead, Path: item.text("path")}
-	case "collabToolCall":
-		display := engine.ToolDisplay{Kind: engine.ToolSubagent, Task: item.text("prompt")}
-		if status := item.text("status"); status == "completed" || status == "failed" {
-			display.Status = status
-		}
-		return &display
+	case "collabToolCall", "collabAgentToolCall":
+		return codexCollaborationDisplay(itemType, item)
 	}
 	return other()
+}
+
+func codexCollaborationDisplay(itemType string, item displayFields) *engine.ToolDisplay {
+	tool, sender := item.text("tool"), item.text("senderThreadId")
+	states := displayFieldsOf(item["agentsStates"])
+	display := other()
+	var children []string
+	_ = json.Unmarshal(item["receiverThreadIds"], &children)
+	hasChild := len(children) == 1 && children[0] != "" && children[0] != sender
+	if tool == "spawnAgent" || tool == "" && itemType == "collabToolCall" {
+		display.Kind, display.Task = engine.ToolSubagent, item.text("prompt")
+		display.DetachedChild = true
+		if hasChild {
+			display.ChildSessionID = children[0]
+			display.Status = string(codexChildState(displayFieldsOf(states[children[0]]).text("status")))
+		} else if item.text("status") == "failed" {
+			display.Status = "failed"
+		}
+		return display
+	}
+	// Wait/close (and other collaboration receipts) report existing
+	// threads. The product joins only identities it already observed.
+	for _, child := range children {
+		if child == "" || child == sender || len(display.ChildUpdates) == engine.MaxChildRuns {
+			continue
+		}
+		if state := codexChildState(displayFieldsOf(states[child]).text("status")); state != "" {
+			display.ChildUpdates = append(display.ChildUpdates, engine.ChildStatusUpdate{SessionID: child, State: state})
+		}
+	}
+	return display
+}
+
+func codexChildState(status string) engine.ChildState {
+	switch status {
+	case "running":
+		return engine.ChildRunning
+	case "completed":
+		return engine.ChildCompleted
+	case "errored":
+		return engine.ChildFailed
+	case "interrupted", "shutdown":
+		return engine.ChildCancelled
+	default:
+		return ""
+	}
 }
 
 // codexExecDisplay maps a Codex exec JSONL item (snake_case fields).

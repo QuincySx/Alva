@@ -28,16 +28,6 @@
       "integrity": "sha512-yLAiQB3MWUJEstsEDAwenSA3m7vr1tdLvgnC16Q/XMxRRma0DWwMs8M2bWlvgShrIs1m2mWMJ+0AiahqQO4GrA=="
     }
   },
-  "font": {
-    "family": "Alva UI Sans SC",
-    "weights": [
-      400,
-      600
-    ],
-    "license": "OFL-1.1",
-    "source": "docs/design/alva/fonts/UI-NOTICE.json",
-    "coverage": "Design subset; platform fallback remains enabled for arbitrary text"
-  },
   "files": {
     "lucide/plus.svg": "dfcf07b39b0f4c0b422595ae488fb08c468ef4782f6ef37d0deceaadfb2a5693",
     "lucide/search.svg": "e0d89f53155655032f5c07fd8da930800b62b69a778d1dd76b388b9b78bf1d3f",
@@ -66,10 +56,6 @@
     "lucide/git-branch.svg": "2c81fc736815fb13d645bd8a9b49aa0ddf06c6ef5a31dc099a78ca8a215b8dae",
     "lucide/users-round.svg": "7b16e9beee68c3508034758a34006c038a461907370438a495e176cc5d7332a1",
     "lucide/calendar.svg": "5c0372f26e27a19c72b51e27315fa57d0dddbc325c6a2bf0ec32218e3a542ef6",
-    "fonts/AlvaUISansSC-Regular.ttf": "02b74d7ceaa62a6110f2b7f324e766f6fdf383ec036d51ec1f44310beb1e6763",
-    "fonts/AlvaUISansSC-SemiBold.ttf": "8f68e67384bb68839b199c0665d21c9af61ad9cfc1463ec1ce4672131cf68f3a",
-    "fonts/OFL.txt": "1c05c68c34f9708415aada51f17e1b0092d2cea709bf4a94cd38114f9e73d7d9",
-    "fonts/UI-NOTICE.json": "984474bc1cb76647a2ed870fabf47c0fee7934bc6aae015a586b13917aaa0984",
     "lucide/plug.svg": "500e34d1b165a82dfd4fe9b58db78f84296a88ae093ccdc4f22690cb089a9790",
     "lucide/cloud.svg": "cd20f58645a810b284355420c61fc4b9fc70ea9be257fe7a7251d508832ef60a",
     "lucide/cpu.svg": "5eb864994312ce7600b63080fc2117c9a04a9b74a8d4aa233f75d83c4bd2ab8a",

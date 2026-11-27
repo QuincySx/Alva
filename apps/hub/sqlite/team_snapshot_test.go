@@ -67,6 +67,15 @@ func TestTeamHandoffSnapshotsIndicesWithoutChangingWorkersAndRedactsCredentials(
 	if err = s.Record(ctx, old.Attempt.ID, engine.Event{Kind: engine.SessionStarted, SessionID: "fixture-native-lead"}, false); err != nil {
 		t.Fatal(err)
 	}
+	for _, event := range []engine.Event{
+		{Kind: engine.Message, Phase: engine.MessageCommentary, Text: "outgoing commentary should stay out"},
+		{Kind: engine.Message, Phase: engine.MessageFinalAnswer, Text: "saved project answer"},
+		{Kind: engine.Message, Phase: engine.MessageFinalAnswer, Text: "api_key=alva-fixture-secret-value"},
+	} {
+		if err = s.Record(ctx, old.Attempt.ID, event, false); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if err = s.Record(ctx, old.Attempt.ID, engine.Event{Kind: engine.Completed, Outcome: engine.Succeeded}, false); err != nil {
 		t.Fatal(err)
 	}
@@ -107,6 +116,9 @@ func TestTeamHandoffSnapshotsIndicesWithoutChangingWorkersAndRedactsCredentials(
 	}
 	if strings.Contains(encoded, "alva-fixture-secret-value") || !strings.Contains(encoded, "[REDACTED]") || strings.Contains(encoded, "PRIVATE WORKER") || strings.Contains(encoded, "archived task still retained") {
 		t.Fatal("handoff leaked source prose/credential", encoded)
+	}
+	if !strings.Contains(encoded, "saved project answer") || strings.Contains(encoded, "outgoing commentary") {
+		t.Fatal("handoff selected the wrong assistant history", encoded)
 	}
 	detail, err := s.Detail(ctx, w1.SessionID)
 	if err != nil || detail.Session.Status != hub.Running {

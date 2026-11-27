@@ -7,7 +7,10 @@ package desktop
 
 import (
 	"fmt"
+
 	chat "github.com/QuincySx/Alva/apps/ui/chat"
+	"github.com/QuincySx/Alva/apps/ui/kit"
+	"github.com/QuincySx/Alva/apps/ui/kit/icon"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -27,10 +30,9 @@ ready:
 	ui.Row(c).Fill().Padding(12).Gap(12).Children(func() {
 		ui.Column(c).Width(250).FillHeight().Gap(8).Children(func() {
 			ui.Text(c, "ALVA · Direct").Role(ui.RoleHeading).Level(1).Bold().FontSize(21)
-			ui.Text(c, "Native durable sessions · direct harness").FontSize(12)
 			ui.TextInput(c.Key("direct-title"), &p.title).Label("Session title").Placeholder("Session title")
 			ui.Button(c, "New session").Disabled(p.busy).OnClick(p.create)
-			ui.Button(c, "Refresh sessions").Disabled(p.listBusy).OnClick(func() { p.sessionBack = nil; p.refreshSessions("") })
+			kit.IconButton(c, icon.Refresh, "Refresh sessions", kit.IconButtonProps{Key: "refresh-sessions", Disabled: p.listBusy}).OnClick(func() { p.sessionBack = nil; p.refreshSessions("") })
 			ui.Scroll(c).Grow(1).MinHeight(0).Gap(6).Children(func() {
 				for _, row := range p.rows.Sessions {
 					row := row
@@ -42,35 +44,31 @@ ready:
 				}
 			})
 			ui.Row(c).Gap(6).Children(func() {
-				ui.Button(c, "Previous sessions").Disabled(p.listBusy || len(p.sessionBack) == 0).OnClick(func() {
+				kit.IconButton(c, icon.ChevronLeft, "Previous sessions", kit.IconButtonProps{Key: "previous-sessions", Disabled: p.listBusy || len(p.sessionBack) == 0}).OnClick(func() {
 					last := len(p.sessionBack) - 1
 					after := p.sessionBack[last]
 					p.sessionBack = p.sessionBack[:last]
 					p.refreshSessions(after)
 				})
-				ui.Button(c, "More sessions").Disabled(p.listBusy || !p.rows.HasMore || len(p.sessionBack) >= 64).OnClick(func() { p.sessionBack = append(p.sessionBack, p.sessionAfter); p.refreshSessions(p.rows.Next) })
+				kit.IconButton(c, icon.ChevronRight, "More sessions", kit.IconButtonProps{Key: "next-sessions", Disabled: p.listBusy || !p.rows.HasMore || len(p.sessionBack) >= 64}).OnClick(func() { p.sessionBack = append(p.sessionBack, p.sessionAfter); p.refreshSessions(p.rows.Next) })
 			})
-			ui.Text(c, "Session history stays in this new Go data directory. No old Rust/CLI/Hub history is imported.").FontSize(11)
 		})
 		ui.Column(c).Grow(1).FillHeight().MinWidth(0).Gap(8).Children(func() {
 			mode := "LIVE · " + p.Service.RouteLabel()
 			if p.Service.Demo() {
-				mode = "DEMO · local model/tool fixture, no service billing"
+				mode = "DEMO · local fixture"
 			}
 			ui.Text(c, mode).FontSize(12)
 			if p.problem != "" {
 				ui.Text(c, "Problem: "+p.problem).FontSize(12)
 			}
 			if p.selected == "" {
-				ui.Text(c, "Create or select a durable direct session. Nothing executes on startup.").FontSize(18)
 				return
 			}
 			ui.Text(c, p.meta.Title).Role(ui.RoleHeading).Level(2).Bold().FontSize(18)
 			ui.Text(c, "Native session "+p.selected).FontSize(11)
 			if p.meta.Workspace != "" {
 				ui.Text(c, "Saved project: "+p.meta.Workspace).FontSize(11)
-			} else {
-				ui.Text(c, "No workspace file tools granted. Attachments remain explicit references.").FontSize(11)
 			}
 			p.buildDirectApprovals(c)
 			ui.Row(c).Gap(8).Children(func() {
@@ -82,23 +80,25 @@ ready:
 				return
 			}
 			ui.Row(c).Gap(8).Children(func() {
-				ui.Button(c, "Earlier records").Disabled(p.busy || !p.history.HasEarlier).OnClick(func() { p.loadHistory(p.history.After + 1) })
-				ui.Button(c, "Latest records").Disabled(p.busy).OnClick(func() { p.loadHistory(0) })
-				ui.Button(c, "Attach files").Disabled(p.busy || p.model.ActiveRunID != "" || p.window == nil).OnClick(p.upload)
+				kit.IconButton(c, icon.ChevronUp, "Earlier records", kit.IconButtonProps{Key: "earlier-records", Disabled: p.busy || !p.history.HasEarlier}).OnClick(func() { p.loadHistory(p.history.After + 1) })
+				kit.IconButton(c, icon.ChevronDown, "Latest records", kit.IconButtonProps{Key: "latest-records", Disabled: p.busy}).OnClick(func() { p.loadHistory(0) })
+				kit.IconButton(c, icon.Paperclip, "Attach files", kit.IconButtonProps{Key: "attach-files", Disabled: p.busy || p.model.ActiveRunID != "" || p.window == nil}).OnClick(p.upload)
+				if p.reviewing {
+					ui.Text(c, "Earlier records").Role(ui.RoleStatus).FontSize(11).TextColor(c.Theme().TextMuted)
+				}
 			})
 			for _, artifact := range p.attachments {
 				artifact := artifact
 				ui.Row(c).Gap(8).Children(func() {
-					ui.Text(c, fmt.Sprintf("File: %s · %d bytes · saved original, not automatically model-delivered", artifact.Name, artifact.Bytes)).FontSize(11).Grow(1)
-					ui.Button(c.Key(artifact.ID), "Remove draft reference").Disabled(p.busy || p.model.ActiveRunID != "").OnClick(func() { p.changed(); p.removeAttachment(artifact.ID) })
+					ui.Text(c, fmt.Sprintf("%s · %d bytes", artifact.Name, artifact.Bytes)).FontSize(11).Grow(1)
+					kit.IconButton(c, icon.Close, "Remove draft reference", kit.IconButtonProps{Key: artifact.ID, Tooltip: "Remove the draft reference. The original stays saved.", Disabled: p.busy || p.model.ActiveRunID != ""}).OnClick(func() { p.changed(); p.removeAttachment(artifact.ID) })
 				})
 			}
-			ui.Text(c, p.model.StatusText()).Role(ui.RoleStatus).FontSize(12)
+			if p.model.Status != chat.Idle {
+				ui.Text(c, p.model.StatusText()).Role(ui.RoleStatus).FontSize(12)
+			}
 			if p.model.Error != "" {
 				ui.Text(c, "Run error: "+p.model.Error).FontSize(12)
-			}
-			if p.model.Notice != "" {
-				ui.Text(c, p.model.Notice).FontSize(11)
 			}
 			p.chat.BuildChat(c)
 		})
@@ -107,7 +107,7 @@ ready:
 func (p *PersistentPage) buildDirectApprovals(c *ui.Context) {
 	shown := p.approvals
 	if len(shown) > 1 {
-		ui.Text(c, fmt.Sprintf("%d actual permissions pending; remaining calls stay blocked.", len(shown))).FontSize(11)
+		ui.Text(c, fmt.Sprintf("%d permissions pending", len(shown))).Role(ui.RoleStatus).FontSize(11)
 		shown = shown[:1]
 	}
 	for _, request := range shown {
@@ -120,7 +120,7 @@ func (p *PersistentPage) buildDirectApprovals(c *ui.Context) {
 			}
 			summary := request.InputSummary
 			ui.TextArea(c.Key("direct-request-"+request.ID), &summary).Label("Requested input — review before allowing").ReadOnly(true).Height(90)
-			ui.Text(c, "Actual native session "+request.SessionID+", call "+request.CallID+". One call only.").FontSize(11)
+			ui.Text(c, "Session "+request.SessionID+" · Call "+request.CallID).FontSize(11)
 			ui.Row(c).Gap(8).Children(func() {
 				ui.Button(c.Key("direct-allow-"+request.ID), "Allow once").Disabled(p.approvalBusy).OnClick(func() { p.respond(request.ID, true) })
 				ui.Button(c.Key("direct-deny-"+request.ID), "Deny once").Disabled(p.approvalBusy).OnClick(func() { p.respond(request.ID, false) })
@@ -134,14 +134,12 @@ func (p *PersistentPage) buildDirectInspector(c *ui.Context) {
 		ui.Row(c).Gap(6).Children(func() {
 			for _, group := range []string{"All", "LLM", "Tools", "Middleware", "Other"} {
 				group := group
-				ui.Button(c, "Records: "+group).Disabled(p.inspectorBusy).OnClick(func() { p.changed(); p.inspectGroup = group })
+				ui.Button(c, "Records: "+group).Tooltip("Filter the current record page.").Disabled(p.inspectorBusy).OnClick(func() { p.changed(); p.inspectGroup = group })
 			}
 		})
-		ui.Text(c, "Categories filter this metadata page only; cursors and model history are unchanged.").FontSize(11)
 		if p.inspectLoadedQuery != "" {
 			ui.Text(c, "Results for literal query: "+p.inspectLoadedQuery).FontSize(11)
 		}
-		ui.Text(c, "Read-only metadata and explicit original text pages; observation never restores an Agent or executes tools.").FontSize(11)
 		ui.TextInput(c.Key("direct-inspector-search"), &p.inspectQuery).Label("Literal record search").Placeholder("Literal search in this session").Disabled(p.inspectorBusy)
 		ui.Button(c, "Search / reset Inspector").Disabled(p.inspectorBusy).OnClick(func() { p.inspectAfter = nil; p.loadInspector(0, 0) })
 		ui.Scroll(c).Label("Record metadata page").Height(220).Gap(6).Children(func() {
@@ -157,8 +155,8 @@ func (p *PersistentPage) buildDirectInspector(c *ui.Context) {
 				})
 			}
 		})
-		ui.Button(c, "Export all records at this snapshot").Disabled(p.inspectorBusy || p.inspector.HighWater == 0).OnClick(p.exportInspector)
-		ui.Text(c, "Private JSONL export includes all record kinds at this snapshot; category/search filters are not export selection. Original files remain references.").FontSize(11)
+		ui.Button(c, "Export all records at this snapshot").Tooltip("Save every record category to a private JSONL file. Exported attachments are references.").
+			Disabled(p.inspectorBusy || p.inspector.HighWater == 0).OnClick(p.exportInspector)
 		if p.inspectExportPath != "" {
 			ui.TextArea(c.Key("direct-export-path"), &p.inspectExportPath).Label("Private Inspector export").ReadOnly(true).Height(64)
 		}

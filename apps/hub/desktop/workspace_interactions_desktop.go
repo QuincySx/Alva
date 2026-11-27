@@ -84,6 +84,19 @@ func (p *NativePage) pendingInteractions() []product.Interaction {
 	return product.CombineInteractions(p.approvals, p.questions, native)
 }
 
+// pendingInteractionCounts counts the selected session's pending approvals
+// and questions over both paths (Alva broker and external engine requests).
+func (p *NativePage) pendingInteractionCounts() (permissions, questions int) {
+	for _, item := range p.pendingInteractions() {
+		if item.View.Kind == product.InteractionKindPermission {
+			permissions++
+		} else {
+			questions++
+		}
+	}
+	return permissions, questions
+}
+
 // pendingSignature names the current pending request set; rows are bound
 // again only when it changes.
 func (p *NativePage) pendingSignature() string {
@@ -206,6 +219,7 @@ func (p *NativePage) waitingCardRow() int {
 // jumpToInteraction returns to the conversation and scrolls to the first
 // waiting card without changing which requests are pending.
 func (p *NativePage) jumpToInteraction() {
+	p.leaveSubagent()
 	p.trace.active = false
 	if p.pane != "" {
 		p.setPane("")

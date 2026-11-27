@@ -163,7 +163,7 @@ func TestSecuritySettingsWithTaskChangesItsTierAndRevokesApprovals(t *testing.T)
 		return p.detail.Session.ID == owner.ID && p.planLoaded[p.workspacePlanKey()] && !p.chat.Busy
 	})
 	openSecurityPage(t, p, tester)
-	for _, text := range []string{"新任务的默认权限", "当前任务", "Selected task · 每次询问", "从下一轮开始生效", "MCP 服务器 · 文件", filepath.Base(owner.Workspace)} {
+	for _, text := range []string{"新任务的默认权限", "当前任务", "Selected task · 每次询问", "MCP 服务器 · 文件", filepath.Base(owner.Workspace)} {
 		if !tester.HasText(text) {
 			t.Fatal("security page with a task is missing", text, tester.Texts())
 		}

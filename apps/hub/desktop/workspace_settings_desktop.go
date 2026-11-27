@@ -1,16 +1,23 @@
 // INPUT: Existing workspace panes, minimal media index locations and native MyGo controls.
-// OUTPUT: Shared Settings navigation, one return destination retained across category changes and the 数据与存储 page (data directory, Git 与改动保存点).
+// OUTPUT: Shared Settings navigation, one return destination retained across category changes and the 数据与存储 page (data directory, storage usage, conversation export, Git 与改动保存点).
 // POS: [L7 Hub UI] Navigation preserves drafts and execution owners while releasing hidden media bodies.
 //go:build desktop
 
 package hubdesktop
 
 import (
+	"github.com/QuincySx/Alva/apps/ui/kit/theme"
 	"github.com/QuincySx/Alva/platform/storage"
 	"github.com/egoist/mygo/ui"
 )
 
-const workspaceSettingsNavWidth float32 = 208
+const (
+	workspaceSettingsNavWidth   float32 = theme.SizeNavigation
+	workspaceSettingsNavCompact float32 = theme.SizeNavigation - theme.Space8
+	workspaceSettingsCompactAt  float32 = 1000
+	workspaceSettingsGeneralMax float32 = 704
+	workspaceSettingsContentMax float32 = 1120
+)
 
 type workspaceMediaLocation struct {
 	branch, mode, source, selection string
@@ -19,17 +26,18 @@ type workspaceMediaLocation struct {
 }
 
 type workspaceReturnState struct {
-	pane, selected string
-	generation     uint64
-	media          workspaceMediaLocation
-	restoreMedia   bool
+	pane, selected  string
+	generation      uint64
+	media           workspaceMediaLocation
+	restoreMedia    bool
+	firstConnection bool
 }
 
 func workspaceSettingsPane(name string) bool {
 	switch name {
 	case "preferences", "developer", "connections", "gateway", "settings-scope",
 		"settings-plugins", "settings-rules", "settings-data", "settings-security",
-		"settings", "plugins", "tools", "commands", "media-settings", "browser-settings":
+		"settings", "plugins", "tools", "commands", "media-settings", "browser-settings", "memory-settings":
 		return true
 	}
 	return false
@@ -47,7 +55,7 @@ func (p *NativePage) workspaceSettingsCategory() string {
 		return "gateway"
 	case "settings-scope":
 		return p.settingsScope.destination
-	case "settings-plugins", "settings", "plugins", "tools", "commands", "media-settings", "browser-settings":
+	case "settings-plugins", "settings", "plugins", "tools", "commands", "media-settings", "browser-settings", "memory-settings":
 		return "plugins"
 	case "settings-rules":
 		return "rules"
@@ -57,6 +65,14 @@ func (p *NativePage) workspaceSettingsCategory() string {
 		return "security"
 	}
 	return ""
+}
+
+func (p *NativePage) openApplicationSettings() {
+	if p.Service.Preferences != nil {
+		p.openPreferences()
+		return
+	}
+	p.openWorkspaceSettingsCategory("plugins")
 }
 
 func (p *NativePage) openWorkspaceSettingsCategory(category string) {
@@ -80,6 +96,7 @@ func (p *NativePage) openWorkspaceSettingsCategory(category string) {
 		p.setPane("settings-" + category)
 		if category == "data" {
 			p.detectWorkspaceGit(false)
+			p.measureStorage(false)
 		}
 	}
 }
@@ -91,6 +108,9 @@ func (p *NativePage) isWorkspaceSettings() bool {
 // Settings categories share a single origin; switching categories never creates
 // another return step or reconstructs an Inspector page from its first cursor.
 func (p *NativePage) workspacePaneDestination(name string) string {
+	if name != "connections" {
+		p.workspaceReturn.firstConnection = false
+	}
 	if name != p.pane && (workspaceSettingsPane(name) || p.isWorkspaceSettings()) {
 		p.composer.closePopovers()
 	}
@@ -125,6 +145,10 @@ func (p *NativePage) workspacePaneDestination(name string) string {
 }
 
 func (p *NativePage) buildWorkspaceSettingsCategory(c *ui.Context) {
+	if p.pane == "memory-settings" {
+		p.buildProjectMemory(c)
+		return
+	}
 	category := p.workspaceSettingsCategory()
 	switch category {
 	case "plugins":
@@ -157,27 +181,18 @@ func (p *NativePage) buildWorkspaceSettingsCategory(c *ui.Context) {
 		workspaceControlButton(c, "settings-choose-session", "选择任务", "secondary", p.busy || p.paneBusy).
 			Label("Choose settings session").OnClick(func() { p.openWorkspaceSessionChooser(category) })
 	})
-	if !ready {
-		ui.Text(c, "此分类的操作绑定已保存的任务，请先选择任务。").FontSize(workspaceFontBody).LineHeight(1.5).TextColor(c.Theme().TextMuted)
-	}
 }
 
 func (p *NativePage) buildDataSettings(c *ui.Context) {
-	t := c.Theme()
 	settingsPageTitle(c, "数据与存储", "")
-	ui.Scroll(c.Key("data-settings-scroll")).Label("Data settings").Grow(1).FillWidth().MinHeight(0).Children(func() {
+	settingsScroll(c, "data-settings-scroll", "Data settings").Children(func() {
 		ui.Column(c).FillWidth().Gap(24).Children(func() {
-			settingsGroup(c, "data-directory", "数据目录", "会话、设置和本地记录都保存在这里。令牌等授权凭据保存在系统钥匙串，不在此目录。", func() {
-				directory := p.Service.DataDirectory
-				if directory == "" {
-					directory = "当前应用未声明数据目录。"
-				}
-				ui.Text(c, directory).Label("Application data directory " + directory).FontSize(workspaceFontBody).LineHeight(1.5).TextColor(t.TextMuted).Wrap()
-			})
+			p.buildDataDirectoryGroup(c)
+			p.buildStorageUsageGroup(c)
 			// Git access and savepoints live here because both keep their data
 			// on disk under this directory (managed worktrees, savepoints).
 			p.buildWorkspaceFeatures(c)
-			ui.Text(c, "查看或导出会话执行记录在“开发者”页。").FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.TextMuted)
+			p.buildConversationExportGroup(c)
 		})
 	})
 }
@@ -200,75 +215,89 @@ func (p *NativePage) restoreWorkspacePane() {
 	p.loadMedia(origin.media.cursor, origin.media.highWater)
 }
 
-func (p *NativePage) buildWorkspaceSettings(c *ui.Context) {
-	t := c.Theme()
-	if p.pane == "connections" && p.connections.mode != "" {
-		ui.Column(c).Fill().Padding(workspaceTopInset(c), workspaceWindowInset, workspaceWindowInset, workspaceWindowInset).Background(workspacePalette(c).scrim).Children(func() {
-			workspaceHeaderRegion(c, "connection-sheet-header", "Connection sheet header", workspaceWindowInset, func() {
-				busy := p.connections.saving || p.connections.loading
-				if p.connections.mode == "form" {
-					label := "返回选择供应商"
-					if p.connections.draft.ID != "" {
-						label = "返回模型与连接"
-					}
-					connectionButton(c, "connection-form-back", label, "chevron-left", busy).
-						Label("Back from connection form").AlignSelf(ui.Center).OnClick(p.backConnectionForm)
-				} else {
-					connectionButton(c, "connections-back-manager", "返回模型与连接", "chevron-left", busy).AlignSelf(ui.Center).OnClick(p.cancelConnectionDraft)
+func (p *NativePage) buildWorkspaceSettingsNavigation(c *ui.Context) {
+	current := p.workspaceSettingsCategory()
+	type category struct{ key, title, icon, label string }
+	groups := []struct {
+		title string
+		items []category
+	}{
+		{"基本设置", []category{
+			{"general", "通用", "sliders-horizontal", "General settings"},
+			{"models", "模型与连接", "plug", "Models and connections"},
+		}},
+		{"能力与数据", []category{
+			{"plugins", "插件与工具", "puzzle", "Plugins and tools"},
+			{"rules", "规则与 Skills", "book-open", "Rules and Skills"},
+			{"security", "权限与安全", "shield", "Permissions and security"},
+			{"data", "数据与存储", "database", "Data and storage"},
+		}},
+		{"开发与服务", []category{
+			{"gateway", "Gateway", "globe", "Gateway settings"},
+			{"developer", "开发者", "code-xml", "Developer options"},
+		}},
+	}
+	ui.Scroll(c.Key("settings-navigation")).Role(ui.RoleNavigation).Label("Settings categories").Fill().MinHeight(0).
+		Children(func() {
+			ui.Column(c).FillWidth().Padding(theme.Space4+theme.Space1, theme.Space2, theme.Space3, theme.Space2).Gap(theme.Space6).Children(func() {
+				for _, group := range groups {
+					ui.Column(c.Key(group.title)).FillWidth().MinWidth(0).Gap(theme.Space2).Children(func() {
+						ui.Text(c, group.title).Role(ui.RoleHeading).Level(2).Padding(0, theme.Space2).
+							FontSize(workspaceFontCaption).FontWeight(theme.FontWeightStrong).LineHeight(theme.LineNormal).TextColor(c.Theme().TextMuted)
+						ui.Column(c.Key("categories")).FillWidth().Gap(theme.Space1).Children(func() {
+							for _, item := range group.items {
+								disabled := item.key == "general" && p.Service.Preferences == nil || item.key == "models" && p.Service.Connections == nil
+								selected := current == item.key
+								row := workspaceAction(c, "settings-"+item.key, item.title, item.icon, selected).
+									Height(theme.ControlHeight).Label(item.label).Disabled(disabled).
+									OnClick(func() { p.openWorkspaceSettingsCategory(item.key) })
+								if selected {
+									row.Current(ui.CurrentPage)
+								} else if !disabled && row.Hovered() {
+									row.Background(workspacePalette(c).hover)
+								}
+								if disabled {
+									row.Description("此安装未提供此项设置。")
+								}
+							}
+						})
+					})
 				}
 			})
-			ui.Column(c).Label("Connection sheet body").FillWidth().Grow(1).MinHeight(0).Padding(24).
-				AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-				p.buildApprovals(c)
-				p.buildQuestions(c)
-				p.buildConnections(c)
-			})
 		})
-		return
+}
+
+func (p *NativePage) buildWorkspaceSettings(c *ui.Context) {
+	t := c.Theme()
+	viewport, _ := c.Size()
+	navWidth, padding := workspaceSettingsNavWidth, float32(theme.Space6)
+	if viewport <= workspaceSettingsCompactAt {
+		navWidth, padding = workspaceSettingsNavCompact, theme.Space4
 	}
 	workspaceShell(c).Children(func() {
-		ui.Column(c.Key("settings-navigation-column")).Label("Settings navigation column").Width(workspaceSettingsNavWidth).Shrink(0).
+		ui.Column(c.Key("settings-navigation-column")).Label("Settings navigation column").Width(navWidth).Shrink(0).
 			FillHeight().Gap(workspaceRegionGap).Children(func() {
 			workspaceColumnToolbar(c, "settings-navigation-header", "Settings navigation header", workspaceLeftSafeInset(c, workspaceWindowInset), workspaceWindowInset, func() {
 				ui.Text(c, "设置").FontSize(workspaceFontSubtitle).FontWeight(600).LineHeight(1.5).SingleLine()
 			})
 			workspaceAuxiliarySurface(c, "settings-navigation-surface", "Settings navigation").FillWidth().Children(func() {
-				ui.Column(c.Key("settings-navigation")).Label("Settings categories").Fill().Padding(8).Gap(2).Children(func() {
-					for _, category := range []struct{ key, title, icon, label string }{
-						{"general", "通用", "sliders-horizontal", "General settings"},
-						{"models", "模型与连接", "plug", "Models and connections"},
-						{"plugins", "插件与工具", "puzzle", "Plugins and tools"},
-						{"rules", "规则与 Skills", "book-open", "Rules and Skills"},
-						{"data", "数据与存储", "database", "Data and storage"},
-						{"security", "权限与安全", "shield", "Permissions and security"},
-						{"gateway", "Gateway", "globe", "Gateway settings"},
-						{"developer", "开发者", "code-xml", "Developer options"},
-					} {
-						disabled := category.key == "general" && p.Service.Preferences == nil || category.key == "models" && p.Service.Connections == nil
-						workspaceAction(c, "settings-"+category.key, category.title, category.icon, p.workspaceSettingsCategory() == category.key).
-							Height(workspaceControlHeight).Padding(0, 12).Label(category.label).Disabled(disabled).
-							OnClick(func() { p.openWorkspaceSettingsCategory(category.key) })
-					}
-				})
+				p.buildWorkspaceSettingsNavigation(c)
 			})
 		})
-		alignment := ui.Center
+		alignment, maxWidth := ui.Center, workspaceSettingsContentMax
+		gap := float32(theme.Space6)
 		if p.pane == "preferences" {
 			alignment = ui.Start
+			maxWidth, gap = workspaceSettingsGeneralMax, theme.Space4
 		}
 		ui.Column(c.Key("settings-main-column")).Label("Settings main column").Grow(1).MinWidth(0).FillHeight().Gap(workspaceRegionGap).Children(func() {
-			mainLeft := workspaceWindowInset + workspaceSettingsNavWidth + workspaceRegionGap
+			mainLeft := workspaceWindowInset + navWidth + workspaceRegionGap
 			workspaceColumnToolbar(c, "settings-header", "Settings header", workspaceLeftSafeInset(c, mainLeft), workspaceRightSafeInset(c), func() {
 				workspaceControlIconButton(c, "settings-back-workspace", "返回工作台", "chevron-left", "ghost").
 					Label("Back to workspace").AlignSelf(ui.Center).OnClick(func() { p.setPane("") })
 			})
 			workspaceMainSurface(c, "settings-main", "Settings main surface").AlignItems(alignment).Children(func() {
-				maxWidth := float32(1120)
-				gap := float32(24)
-				if p.pane == "preferences" {
-					maxWidth, gap = 800, 16
-				}
-				ui.Column(c).Label("Settings body").FillWidth().MinWidth(0).MaxWidth(maxWidth).Grow(1).MinHeight(0).Padding(24).Gap(gap).Children(func() {
+				ui.Column(c).Label("Settings body").FillWidth().MinWidth(0).MaxWidth(maxWidth).Grow(1).MinHeight(0).Padding(padding).Gap(gap).Children(func() {
 					if p.playerBusy {
 						ui.Button(c, "暂停本地播放").Label("Pause local video and wait for decoder cleanup").Disabled(p.playerStopping).OnClick(p.stopPlayback)
 					}
@@ -298,7 +327,7 @@ func (p *NativePage) buildWorkspaceSettings(c *ui.Context) {
 						p.buildGateway(c)
 						return
 					}
-					if p.pane == "settings-plugins" || p.pane == "settings-rules" || p.pane == "settings-data" || p.pane == "settings-security" {
+					if p.pane == "settings-plugins" || p.pane == "settings-rules" || p.pane == "settings-data" || p.pane == "settings-security" || p.pane == "memory-settings" {
 						p.buildWorkspaceSettingsCategory(c)
 						return
 					}

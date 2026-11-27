@@ -1,0 +1,29 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>交互 / 46e 工作台操作</title>
+  <link rel="stylesheet" href="../../tokens.css">
+</head>
+<body data-canvas="01 产品界面" class="w-[216px] h-fit flex flex-col items-start justify-start bg-transparent">
+  <!-- 来源：requirements/navigation.md。触发位置为左栏底部的本地工作台。 -->
+  <div data-name="WorkbenchActionsMenu" class="flex flex-col w-full h-fit items-start justify-start gap-1 p-2 bg-surface border border-border border-inside rounded-card shadow-popup">
+    <sp-use component="MenuItem" data-name="NewWindow" props="State: Default" class="w-full h-fit">
+      <sp-use data-name="Icon" class="hidden"></sp-use>
+      <div data-name="Copy">
+        <p data-name="Label">新窗口</p>
+        <p data-name="Description" class="hidden"></p>
+      </div>
+      <p data-name="Shortcut" class="hidden"></p>
+    </sp-use>
+    <sp-use component="MenuItem" data-name="Developer" props="State: Default" class="w-full h-fit">
+      <sp-use data-name="Icon" class="hidden"></sp-use>
+      <div data-name="Copy">
+        <p data-name="Label">开发者</p>
+        <p data-name="Description" class="hidden"></p>
+      </div>
+      <p data-name="Shortcut" class="hidden"></p>
+    </sp-use>
+  </div>
+</body>
+</html>

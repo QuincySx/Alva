@@ -1,0 +1,146 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>对话 / 55 子智能体</title>
+  <link rel="stylesheet" href="../../tokens.css">
+</head>
+<body data-canvas="01 产品界面" class="w-viewport-width h-viewport-height flex flex-row items-start justify-start gap-2 p-2 bg-canvas">
+  <!-- 需求与标注见 docs/design/alva/requirements/conversation.md：req_alva_conversation_subagents -->
+  <sp-use component="Sidebar" data-name="Sidebar" props="Area: Work" class="w-sidebar h-full">
+    <div data-name="Brand">
+      <sp-use data-name="NewTask" data-click="工作台/21 新任务"></sp-use>
+    </div>
+    <div data-name="SidebarSurface">
+      <sp-use data-name="Partners" data-click="伙伴/27 智能体会话"></sp-use>
+      <div data-name="Navigation">
+        <div data-name="WorktreeList">
+          <div data-name="MainWorktreeRow">
+            <sp-use data-name="MainWorktree" data-click="工作台/22 对话与面板"></sp-use>
+          </div>
+          <div data-name="LoginWorktreeRow">
+            <sp-use data-name="LoginWorktree" data-click="工作台/22 对话与面板"></sp-use>
+          </div>
+        </div>
+        <div data-name="CurrentThread">
+          <sp-use data-name="Session" data-click="工作台/40 等待用户回答"></sp-use>
+        </div>
+      </div>
+      <div data-name="Footer">
+        <sp-use data-name="OpenSettings" data-click="设置/31 通用"></sp-use>
+      </div>
+    </div>
+  </sp-use>
+  <div data-name="Main" class="flex flex-col w-full h-full items-start justify-start gap-2">
+    <div data-name="WorkspaceTabs" class="flex flex-row w-full h-header items-center justify-start gap-1 py-1 px-2">
+      <sp-use component="Tab" data-name="CurrentSessionTab" props="State: Selected" class="w-fit h-control-row">
+        <sp-use data-name="Icon" props="Name: Code"></sp-use>
+        <p data-name="Label">实现登录表单</p>
+      </sp-use>
+      <sp-use component="Tab" data-name="BoundarySessionTab" props="State: Default" class="w-fit h-control-row">
+        <sp-use data-name="Icon" props="Name: Shield"></sp-use>
+        <p data-name="Label">验证登录边界</p>
+      </sp-use>
+      <sp-use component="IconButton" data-name="NewSessionTab" props="State: Default" data-click="工作台/21 新任务" class="w-control-icon h-control-icon">
+        <sp-use data-name="Icon" props="Name: Plus"></sp-use>
+      </sp-use>
+      <div data-name="TabBarSpacer" class="flex flex-col w-full h-[1px] items-start justify-start"></div>
+      <sp-use component="IconButton" data-name="SessionMenu" props="State: Default" class="w-control-icon h-control-icon">
+        <sp-use data-name="Icon" props="Name: ChevronDown"></sp-use>
+      </sp-use>
+      <sp-use component="IconButton" data-name="ConversationActions" props="State: Default" data-click="overlay:交互/46b 会话操作; position: bottom-right; relative-to: self; close-outside" class="w-control-icon h-control-icon">
+        <sp-use data-name="Icon" props="Name: More"></sp-use>
+      </sp-use>
+      <sp-use component="IconButton" data-name="ResourcePanelToggle" props="State: Default" data-click="工作台/22 对话与面板" class="w-control-icon h-control-icon">
+        <sp-use data-name="Icon" props="Name: Panel"></sp-use>
+      </sp-use>
+    </div>
+    <div data-name="ConversationSurface" class="flex flex-col w-full h-full items-start justify-start rounded-card bg-surface">
+      <div data-name="Body" class="flex flex-row w-full h-full items-start justify-start pt-4 pb-3 px-4">
+        <div data-name="Conversation" class="flex flex-col w-full max-w-[960px] h-full items-start justify-start gap-3">
+          <div data-name="Transcript" class="flex flex-col w-full h-full min-h-[0px] items-start justify-start gap-4">
+            <div data-name="UserTurn" class="flex flex-row w-full h-fit items-start justify-end">
+              <div data-name="UserBubble" class="flex flex-col w-fit h-fit items-start justify-start px-3 py-2 rounded-card bg-subtle">
+                <p data-name="UserText" class="w-fit h-fit type-subtitle-reading text-text">并行处理：一个查登录测试失败的原因，一个补充验证边界文档。</p>
+              </div>
+            </div>
+            <div data-name="ParentReply" class="flex flex-col w-full h-fit items-start justify-start gap-2">
+              <div data-name="WorkTrace" class="flex flex-col w-full h-fit items-start justify-start gap-1">
+                <sp-use component="Button" data-name="TraceSummary" props="Kind: Ghost; State: Default; Content: Leading" class="w-fit h-control-row">
+                  <sp-use data-name="Icon" props="Name: Loader"></sp-use>
+                  <p data-name="Label">正在工作…</p>
+                  <sp-use data-name="Trailing" props="Name: ChevronRight" class="shown"></sp-use>
+                </sp-use>
+              </div>
+              <sp-use component="ToolActivity" data-name="SpawnTests" props="State: Collapsed" class="w-full h-fit">
+                <sp-use data-name="Icon" props="Name: Check"></sp-use>
+                <p data-name="Label">已允许 · 子 Agent · 调查登录测试失败</p>
+                <sp-use data-name="Chevron" class="hidden"></sp-use>
+              </sp-use>
+              <sp-use component="ToolActivity" data-name="SpawnDocs" props="State: Collapsed" class="w-full h-fit">
+                <sp-use data-name="Icon" props="Name: Check"></sp-use>
+                <p data-name="Label">已允许 · 子 Agent · 补充验证边界文档</p>
+                <sp-use data-name="Chevron" class="hidden"></sp-use>
+              </sp-use>
+            </div>
+            <div data-name="MessageSpace" class="flex flex-col w-full h-full items-start justify-start"></div>
+          </div>
+          <sp-use component="RunStatus" data-name="ComposerStatus" props="State: Waiting" class="w-full h-fit"></sp-use>
+
+          <div data-name="SubagentBar" class="flex flex-col w-full h-fit items-start justify-start gap-1 p-1 bg-subtle border border-border border-inside rounded-card">
+            <div data-name="SubagentSummary" class="flex flex-row w-full h-control-height items-center justify-start gap-2 px-3">
+              <sp-use component="Icon" data-name="AgentsIcon" props="Name: Agent" class="w-icon-small h-icon-small"><p data-name="Glyph" class="type-icon-small text-secondary"></p></sp-use>
+              <p data-name="SummaryText" class="w-full h-fit type-body-strong text-text">2 个智能体 · 工作中</p>
+              <sp-use component="Icon" data-name="Disclosure" props="Name: ChevronDown" class="w-icon-small h-icon-small"><p data-name="Glyph" class="type-icon-small text-secondary"></p></sp-use>
+            </div>
+            <div data-name="SubagentTests" class="flex flex-row w-full h-fit items-center justify-start gap-1 pr-1 rounded-ctrl" data-click="对话/55b 子智能体会话">
+              <sp-use component="TaskRow" data-name="SubagentTask" props="State: Running" class="w-full h-fit bg-transparent">
+                <sp-use data-name="Icon" props="Name: Loader"><p data-name="Glyph" class="text-accent"></p></sp-use>
+                <div data-name="Copy">
+                  <p data-name="Title">调查登录测试失败</p>
+                  <p data-name="Description">工作中 · 读取 LoginForm.test.tsx · 1m05s · 12k token</p>
+                </div>
+                <sp-use data-name="Status" class="hidden"></sp-use>
+                <sp-use data-name="Action" class="hidden"></sp-use>
+              </sp-use>
+              <sp-use component="Button" data-name="StopSubagent" props="Kind: Ghost; State: Default; Content: Leading" class="w-fit h-control-row">
+                <sp-use data-name="Icon" props="Name: Stop"></sp-use>
+                <p data-name="Label">停止</p>
+              </sp-use>
+            </div>
+
+            <div data-name="SubagentDocs" class="flex flex-row w-full h-fit items-center justify-start gap-1 pr-1 rounded-ctrl">
+              <sp-use component="TaskRow" data-name="SubagentTask" props="State: Running" class="w-full h-fit bg-transparent">
+                <sp-use data-name="Icon" props="Name: Pause"><p data-name="Glyph" class="text-warning"></p></sp-use>
+                <div data-name="Copy">
+                  <p data-name="Title">补充验证边界文档</p>
+                  <p data-name="Description">等待批准 · 18s · 6.4k token</p>
+                </div>
+                <sp-use data-name="Status" class="hidden"></sp-use>
+                <sp-use data-name="Action" class="hidden"></sp-use>
+              </sp-use>
+              <sp-use component="Button" data-name="GoApprove" props="Kind: Ghost; State: Default; Content: Leading" class="w-fit h-control-row">
+                <sp-use data-name="Icon" props="Name: Shield"></sp-use>
+                <p data-name="Label">去批准</p>
+              </sp-use>
+              <sp-use component="Button" data-name="StopSubagent" props="Kind: Ghost; State: Default; Content: Leading" class="w-fit h-control-row">
+                <sp-use data-name="Icon" props="Name: Stop"></sp-use>
+                <p data-name="Label">停止</p>
+              </sp-use>
+            </div>
+          </div>
+          <sp-use component="Composer" data-name="Composer" props="State: Running" class="w-full h-fit">
+            <sp-use data-name="Status" class="hidden"></sp-use>
+            <div data-name="Editor">
+              <div data-name="Controls">
+                <sp-use data-name="Model" data-click="overlay:交互/39 模型选择器; position: top-right; relative-to: self; close-outside"></sp-use>
+              </div>
+              <p data-name="Prompt">补充消息…</p>
+            </div>
+          </sp-use>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

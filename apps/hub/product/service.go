@@ -1,5 +1,5 @@
 // INPUT: context, private files, hub supervisor/store and owner-scoped native artifact repository
-// OUTPUT: HubService with durable admission (new sessions start on NewTaskRoute), explicit immutable draft selections, the optional Search/LocalEngines/WorkspaceFeatures services and shared developer job owner
+// OUTPUT: HubService with durable admission (new sessions start on NewTaskRoute), explicit immutable draft selections, the optional Search/LocalEngines/WorkspaceFeatures/GitReview services, the sub-agent conversation reader and shared developer job owner
 // POS: [L7 Hub product] UI-independent shared Hub product service, not an alternate native fact authority
 package product
 
@@ -88,18 +88,27 @@ type HubService struct {
 	Automations         *AutomationCoordinator
 	Worktrees           *worktree.Manager
 	Shells              *shell.Sessions
+	// GitReview serves the desktop's read-only status and diff views and
+	// owns separate backend index and commit operations.
+	// It is nil while Git access is not enabled.
+	GitReview *GitReviewService
 	// Transcripts is the narrow Message Stream reader; UI reads history only
 	// through it, never through Store.History*.
 	Transcripts *TranscriptService
 	// Traces is the narrow execution-trace reader; UI reads native trace
 	// metadata only through it, never through Store, Repository or Inspector.
 	Traces *TraceService
+	// SubagentTranscripts reads a sub-agent's own conversation from its
+	// native records in bounded pages (the F9 child view).
+	SubagentTranscripts *SubagentTranscriptService
 	// Search is the global message search and the owner of its background
 	// index backfill; titles stay with Conversations.Page.
 	Search *SearchService
 	// Settings is the only settings entry for UI: application intent,
 	// per-workspace approvals and session overrides, never Store directly.
 	Settings *SettingsService
+	// Memory manages saved workspace entries through the installed catalog.
+	Memory *WorkspaceMemoryService
 	// Context holds one-shot manual context compaction requests (M4).
 	Context *ContextService
 	// Conversations and Turns are the narrow product entries: desktop, HTTP
@@ -200,6 +209,7 @@ func NewHubService(store ServiceStore, runtime *hub.Runtime, repository storage.
 	service := &HubService{Store: store, Runtime: runtime, Repository: repository, DefaultTarget: target, Targets: []hub.Target{target}, DataDirectory: dir, Demo: demo, Context: NewContextService(), attachments: make(map[string][]DraftAttachment)}
 	service.Conversations = &ConversationService{service: service}
 	service.Turns = &TurnService{service: service}
+	service.SubagentTranscripts = NewSubagentTranscriptService(service)
 	// A finished Turn releases its session to the next queued input.
 	runtime.SetExitObserver(service.dispatchAfterExit)
 	if teams, ok := store.(hub.TeamStore); ok {

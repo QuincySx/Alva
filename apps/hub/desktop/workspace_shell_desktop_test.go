@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/apps/hub/product"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -27,7 +28,7 @@ func TestWorkspaceHeaderShowsOnlyRightPanelOnHome(t *testing.T) {
 	tester := workspaceShellTester(p, 1440, 960)
 	header, _ := tester.Find("Workspace header")
 	panel, panelOK := tester.Find("Open resource workspace")
-	more, moreOK := tester.Find("More actions")
+	more, moreOK := tester.Find("Resource tab actions")
 	title, titleOK := tester.Find("Workspace title 新任务")
 	if !panelOK || moreOK || !titleOK || panel.W != 28 || panel.H != 28 ||
 		panel.X+panel.W != header.X+header.W-8 || panel.Y != header.Y+4 || title.X != header.X+32 {
@@ -79,10 +80,10 @@ func TestWorkspaceWelcomeUsesCanonicalHeadingGhostAndInsets(t *testing.T) {
 				second, secondOK := tester.Find("整理资料")
 				add, addOK := tester.Find("Add attachments")
 				near := func(a, b float32) bool { return math.Abs(float64(a-b)) < .1 }
-				if !headingOK || !composerOK || !messageOK || !firstOK || !secondOK || !addOK || !near(heading.H, 30) || !near(composer.H, 96.8) || !near(first.H, 32) {
-					t.Fatal("canonical 24/1.5 heading, 112 editor or 36 Ghost changed", heading, composer, first)
+				if !headingOK || !composerOK || !messageOK || !firstOK || !secondOK || !addOK || !near(heading.H, 42) || !near(composer.H, 96.8) || !near(first.H, 32) {
+					t.Fatal("welcome heading, editor or suggestion geometry changed", heading, composer, first)
 				}
-				if !near(composer.Y-heading.Y-heading.H, 16) || !near(first.Y-composer.Y-composer.H, 12) || !near(second.X-first.X-first.W, 8) {
+				if !near(composer.Y-heading.Y-heading.H, 16) || !near(first.Y-composer.Y-composer.H, 8) || !near(second.X-first.X-first.W, 8) {
 					t.Fatal("canonical content gaps changed", heading, composer, first, second)
 				}
 				if !near(message.X-composer.X, 8) || !near(message.Y-composer.Y, 8) || !near(composer.Y+composer.H-add.Y-add.H, 8) {
@@ -165,9 +166,15 @@ func TestWorkspaceSidebarKeepsGeometryAndFooter(t *testing.T) {
 		if !ok || newTask.W != 28 || newTask.H != 28 || newTask.X != 160 || newTask.Y != 12 {
 			t.Fatalf("new task should remain the 28px sidebar tool: %+v", newTask)
 		}
-		settings, ok := tester.Find("General settings")
+		settings, ok := tester.Find("Open settings")
 		if !ok || settings.Y < float32(size.height)-72 || settings.Y+settings.H > float32(size.height) || settings.W != 28 {
 			t.Fatalf("footer escaped the viewport: settings=%+v", settings)
+		}
+		workbench, workbenchOK := tester.Find("Workbench actions")
+		avatar, avatarOK := tester.Find("Local mode avatar")
+		_, menuOK := tester.AccessByRole(ui.RoleMenuButton, "Workbench actions")
+		if !workbenchOK || !avatarOK || !menuOK || workbench.Y != settings.Y || workbench.H != 28 || avatar != (ui.Rect{X: workbench.X, Y: workbench.Y, W: 28, H: 28}) {
+			t.Fatal("workbench menu lost its role or aligned footer geometry", workbench, avatar, settings)
 		}
 		header, headerOK := tester.Find("Workspace header")
 		composer, composerOK := tester.Find("Task composer")
@@ -201,8 +208,9 @@ func TestWorkspaceFormalShellAndWelcomeBrandMatchSavedNativeLayout(t *testing.T)
 		if !mainOK || !sidebarOK || main != (ui.Rect{X: 236, Y: 52, W: 1196, H: 900}) || sidebar != (ui.Rect{X: 8, Y: 52, W: 220, H: 900}) {
 			t.Fatal("formal outer padding/gap and fill surface changed", main, sidebar)
 		}
-		if !brandOK || brand.X != 454 || math.Abs(float64(brand.Y-386.6)) > .1 || brand.W != 32 || brand.H != 32 || heading.X != brand.X || heading.Y-brand.Y-brand.H != 12 || composer.Y-heading.Y-heading.H != 16 {
-			t.Fatal("saved Avatar Agent brand or welcome grouping changed", brand, heading, composer)
+		if !brandOK || brand.X != composer.X || brand.W != 32 || brand.H != 32 || heading.X-brand.X-brand.W != 12 ||
+			math.Abs(float64(heading.Y+heading.H/2-brand.Y-brand.H/2)) > .1 || composer.Y-heading.Y-heading.H != 16 {
+			t.Fatal("welcome brand and title should share a centerline above the editor", brand, heading, composer)
 		}
 		pixels := tester.Image()
 		canvas := pixels.RGBAAt(0, 0)
@@ -215,8 +223,6 @@ func TestWorkspaceFormalShellAndWelcomeBrandMatchSavedNativeLayout(t *testing.T)
 
 func TestWorkspaceHeaderMenuUsesSupportedDestinations(t *testing.T) {
 	service, requests := fixture(t)
-	service.Teams = nil
-	service.Automations = nil
 	session, err := service.Create(context.Background(), "真实会话", "")
 	if err != nil {
 		t.Fatal(err)
@@ -231,16 +237,16 @@ func TestWorkspaceHeaderMenuUsesSupportedDestinations(t *testing.T) {
 	if !tester.HasText("真实会话") || tester.HasText("会话设置") {
 		t.Fatal("header did not retain the actual title or exposed the advanced controls outside their menu")
 	}
-	if err := workspaceTestOpenMenu(tester); err != nil {
+	if err := workspaceTestOpenConversationMenu(tester); err != nil {
 		t.Fatal(err)
 	}
 	items := tester.Menu()
-	for _, label := range []string{"对话", "会话设置", "等待中的任务", "Inspector", "媒体资料", "项目技能"} {
+	for _, label := range []string{"对话", "等待中的任务", "Inspector", "路由与故障切换", "交接记录", "媒体资料", "协作", "自动化", "最新消息"} {
 		if !slices.Contains(items, label) {
 			t.Fatalf("missing real destination %q in %q", label, items)
 		}
 	}
-	for _, label := range []string{"协作", "自动化", "伙伴与群聊", "模型与连接"} {
+	for _, label := range []string{"会话设置", "应用设置", "项目技能", "伙伴与群聊", "模型与连接", "新窗口", "开发者", "Git 改动", "关闭当前标签"} {
 		if slices.Contains(items, label) {
 			t.Fatalf("unsupported destination %q pretends to work", label)
 		}
@@ -250,5 +256,61 @@ func TestWorkspaceHeaderMenuUsesSupportedDestinations(t *testing.T) {
 	}
 	if page.pane != "handoffs" || service.Runtime.HasActive() || len(requests) != 0 {
 		t.Fatal("opening the existing handoff pane executed or navigated to another destination")
+	}
+	if page.workspaceResourcesVisible() {
+		t.Fatal("session actions opened the resource pane")
+	}
+	page.model.Draft = "retain the conversation draft"
+	if err := workspaceTestSettingsCategory(tester, "Plugins and tools"); err != nil {
+		t.Fatal(err)
+	}
+	awaitSettingsForm(t, tester, page)
+	if !page.settingsForm.view.App || page.settingsForm.view.SessionID != session.ID {
+		t.Fatal("application settings lost the selected task's override controls", page.settingsForm.view)
+	}
+	for _, action := range []string{"Use session-only settings for this task", "Confirm override"} {
+		if err := tester.Click(action); err != nil {
+			t.Fatal(err)
+		}
+	}
+	awaitSettingsForm(t, tester, page)
+	app, err := service.Settings.Load(t.Context(), product.SettingsScope{App: true})
+	if err != nil || !app.App || app.Override || page.settingsForm.view.App || !page.settingsForm.view.Override {
+		t.Fatal("explicit task override did not stay on the selected session", page.settingsForm.view, app, err)
+	}
+	if err := tester.Click("Back to workspace"); err != nil {
+		t.Fatal(err)
+	}
+	if page.selected != session.ID || page.pane != "handoffs" || page.model.Draft != "retain the conversation draft" || service.Runtime.HasActive() {
+		t.Fatal("returning from application settings changed the originating conversation", page.selected, page.pane, page.model.Draft)
+	}
+}
+
+func TestWorkspaceHeaderMenuRejectsChoiceAfterConversationReselection(t *testing.T) {
+	service, _ := fixture(t)
+	session, err := service.Create(t.Context(), "reselected conversation", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := NewNativePage(service)
+	page.selected = session.ID
+	page.detail, err = service.Store.Detail(t.Context(), session.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tester := workspaceShellTester(page, 1240, 850)
+	if err := workspaceTestOpenConversationMenu(tester); err != nil {
+		t.Fatal(err)
+	}
+	page.selectSession(session.ID)
+	if err := tester.ChooseMenuItem("交接记录"); err != nil {
+		t.Fatal(err)
+	}
+	if page.pane != "" || page.selected != session.ID {
+		t.Fatal("menu choice from the previous selection changed the new view", page.pane, page.selected)
+	}
+	waitWorkspace(t, page, tester, func() bool { return !page.polling })
+	if err := workspaceTestMenu(tester, "交接记录"); err != nil || page.pane != "handoffs" {
+		t.Fatal("current selection could not open its own handoff pane", page.pane, err)
 	}
 }

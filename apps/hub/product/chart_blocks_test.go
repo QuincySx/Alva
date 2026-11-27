@@ -1,4 +1,4 @@
-// INPUT: ParseChart, ChartInstructions and ChartBlocksPlugin with literal chart block texts
+// INPUT: ParseChart, ChartInstructions and DataBlocksPlugin with literal chart block texts
 // OUTPUT: Valid sample per type, every limit, non-finite numbers, shape/emptiness/unknown-field rejection and prompt registration
 // POS: [L7 Hub product tests] The chart format and its model-facing description stay one checked contract
 package product
@@ -188,14 +188,14 @@ func TestChartInstructionsDescribeTheParsedFormat(t *testing.T) {
 		}
 	}
 	model := &promptCaptureModel{}
-	agent, err := core.NewBuilder(model, core.NewMemorySession("chart-prompt")).SystemPrompt("USER-SYSTEM").Plugin(ChartBlocksPlugin{}).Build(t.Context())
+	agent, err := core.NewBuilder(model, core.NewMemorySession("chart-prompt")).SystemPrompt("USER-SYSTEM").Plugin(DataBlocksPlugin{}).Build(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := agent.Run(t.Context(), []wire.Message{wire.TextMessage(wire.RoleUser, "hi")}, func(abi.Event) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(model.system, "USER-SYSTEM\n\n") || !strings.HasSuffix(model.system, ChartInstructions) {
-		t.Fatal("plugin did not append the chart description after the session system prompt", model.system)
+	if !strings.HasPrefix(model.system, "USER-SYSTEM\n\n") || !strings.HasSuffix(model.system, DataBlockInstructions) || strings.Count(model.system, ChartInstructions) != 1 || strings.Count(model.system, TableInstructions) != 1 {
+		t.Fatal("plugin did not append the chart and table descriptions once after the session system prompt", model.system)
 	}
 }

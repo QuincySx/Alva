@@ -1,5 +1,5 @@
 // INPUT: context, HubService admission and the Hub Runtime execution owner
-// OUTPUT: TurnService: Send, owner-bound Start, identity-bound Stop and execution observation
+// OUTPUT: TurnService: Send, owner-bound Start, identity-bound Stop/StopAndWait and execution observation (per session and the cross-session Running list)
 // POS: [L7 Hub product] Narrow execution entry for desktop, HTTP and CLI; entries never call the Runtime directly
 package product
 
@@ -83,6 +83,20 @@ func (t *TurnService) AnyActive() bool {
 // Stop cancels only the execution with the observed identity.
 func (t *TurnService) Stop(ctx context.Context, id, executionID string) error {
 	return t.service.Runtime.CancelExecution(ctx, id, executionID)
+}
+
+// StopAndWait cancels only the execution with the observed identity and
+// returns once that owner exited and its cleanup ended. A replaced or ended
+// owner is hub.ErrSessionNotRunning; a deadline leaves the cancellation
+// requested and the owner in place, never reported as stopped.
+func (t *TurnService) StopAndWait(ctx context.Context, id, executionID string) error {
+	return t.service.Runtime.CancelExecutionAndWait(ctx, id, executionID)
+}
+
+// Running lists every session's physical execution owner from memory,
+// including uncommitted admissions (empty ExecutionID); it reads no storage.
+func (t *TurnService) Running() []hub.ExecutionView {
+	return t.service.Runtime.ActiveExecutions()
 }
 
 // Engine returns the immutable public description of a registered engine:

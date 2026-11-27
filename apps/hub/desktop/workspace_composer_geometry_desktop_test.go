@@ -150,6 +150,28 @@ func TestWorkspaceToolbarMenusPreferAboveTheirTrigger(t *testing.T) {
 	}
 }
 
+func TestWorkspaceToolbarMenusDismissOnOutsideEditorPress(t *testing.T) {
+	for _, trigger := range []string{"Add attachments", "Permission policy", "Agent and model"} {
+		t.Run(trigger, func(t *testing.T) {
+			service, requests := fixture(t)
+			p := NewNativePage(service)
+			p.model.Draft = "保留现有草稿"
+			tester := ui.NewTester(workspaceStaticView(p), 1240, 850)
+			connectionClick(t, tester, trigger)
+			panel, panelOK := tester.Find("Composer menu")
+			editor, editorOK := tester.Find("Message")
+			x, y := editor.X+editor.W-8, editor.Y+editor.H/2
+			if !panelOK || !editorOK || (x >= panel.X && x < panel.X+panel.W && y >= panel.Y && y < panel.Y+panel.H) {
+				t.Fatal("the editor press must be outside the open menu", panel, editor)
+			}
+			tester.ClickAt(x, y)
+			if _, open := tester.Find("Composer menu"); open || !tester.Focused("Message") || p.model.Draft != "保留现有草稿" || service.Runtime.HasActive() || len(requests) != 0 {
+				t.Fatal("outside press did not close the menu and leave the editor's focus and draft")
+			}
+		})
+	}
+}
+
 func TestWorkspaceComposerMenusMatchFoundationInsetsAndRows(t *testing.T) {
 	for _, tc := range []struct {
 		name, trigger string

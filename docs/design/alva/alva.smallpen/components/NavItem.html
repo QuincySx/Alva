@@ -9,20 +9,23 @@
   <sp-variant when="State: Hover; Depth: Root" class="bg-hover"></sp-variant>
   <sp-variant when="State: Hover; Depth: Child" class="py-[0px] pl-4 pr-2 bg-hover"></sp-variant>
   <sp-variant when="State: Hover; Depth: Grandchild" class="py-[0px] pl-6 pr-2 bg-hover"></sp-variant>
-  <sp-variant when="State: Selected; Depth: Root" class="bg-surface">
+  <sp-variant when="State: Selected; Depth: Root" class="bg-accent-soft">
     <sp-use data-name="Icon" props="Name: Chat">
-      <p data-name="Glyph" class="text-text"></p>
+      <p data-name="Glyph" class="text-accent"></p>
     </sp-use>
+    <p data-name="Label" class="text-accent">项目与会话</p>
   </sp-variant>
-  <sp-variant when="State: Selected; Depth: Child" class="py-[0px] pl-4 pr-2 bg-surface">
+  <sp-variant when="State: Selected; Depth: Child" class="py-[0px] pl-4 pr-2 bg-accent-soft">
     <sp-use data-name="Icon" props="Name: Chat">
-      <p data-name="Glyph" class="text-text"></p>
+      <p data-name="Glyph" class="text-accent"></p>
     </sp-use>
+    <p data-name="Label" class="text-accent">项目与会话</p>
   </sp-variant>
-  <sp-variant when="State: Selected; Depth: Grandchild" class="py-[0px] pl-6 pr-2 bg-surface">
+  <sp-variant when="State: Selected; Depth: Grandchild" class="py-[0px] pl-6 pr-2 bg-accent-soft">
     <sp-use data-name="Icon" props="Name: Chat">
-      <p data-name="Glyph" class="text-text"></p>
+      <p data-name="Glyph" class="text-accent"></p>
     </sp-use>
+    <p data-name="Label" class="text-accent">项目与会话</p>
   </sp-variant>
   <sp-variant when="State: Focus; Depth: Root" class="border-focus border-accent border-inside"></sp-variant>
   <sp-variant when="State: Focus; Depth: Child" class="py-[0px] pl-4 pr-2 border-focus border-accent border-inside"></sp-variant>
@@ -36,34 +39,37 @@
   <sp-variant when="State: Disabled; Depth: Grandchild" class="py-[0px] pl-6 pr-2">
     <p data-name="Label" class="text-secondary">项目与会话</p>
   </sp-variant>
-  <sp-variant when="State: SelectedFocus; Depth: Root" class="bg-surface border-focus border-accent border-inside">
+  <sp-variant when="State: SelectedFocus; Depth: Root" class="bg-accent-soft border-focus border-accent border-inside">
     <sp-use data-name="Icon" props="Name: Chat">
-      <p data-name="Glyph" class="text-text"></p>
+      <p data-name="Glyph" class="text-accent"></p>
     </sp-use>
+    <p data-name="Label" class="text-accent">项目与会话</p>
   </sp-variant>
-  <sp-variant when="State: SelectedFocus; Depth: Child" class="py-[0px] pl-4 pr-2 bg-surface border-focus border-accent border-inside">
+  <sp-variant when="State: SelectedFocus; Depth: Child" class="py-[0px] pl-4 pr-2 bg-accent-soft border-focus border-accent border-inside">
     <sp-use data-name="Icon" props="Name: Chat">
-      <p data-name="Glyph" class="text-text"></p>
+      <p data-name="Glyph" class="text-accent"></p>
     </sp-use>
+    <p data-name="Label" class="text-accent">项目与会话</p>
   </sp-variant>
-  <sp-variant when="State: SelectedFocus; Depth: Grandchild" class="py-[0px] pl-6 pr-2 bg-surface border-focus border-accent border-inside">
+  <sp-variant when="State: SelectedFocus; Depth: Grandchild" class="py-[0px] pl-6 pr-2 bg-accent-soft border-focus border-accent border-inside">
     <sp-use data-name="Icon" props="Name: Chat">
-      <p data-name="Glyph" class="text-text"></p>
+      <p data-name="Glyph" class="text-accent"></p>
     </sp-use>
+    <p data-name="Label" class="text-accent">项目与会话</p>
   </sp-variant>
-  <sp-variant when="State: SelectedDisabled; Depth: Root" class="bg-surface">
-    <sp-use data-name="Icon" props="Name: Chat">
-      <p data-name="Glyph" class="text-secondary"></p>
-    </sp-use>
-    <p data-name="Label" class="text-secondary">项目与会话</p>
-  </sp-variant>
-  <sp-variant when="State: SelectedDisabled; Depth: Child" class="py-[0px] pl-4 pr-2 bg-surface">
+  <sp-variant when="State: SelectedDisabled; Depth: Root" class="bg-accent-soft">
     <sp-use data-name="Icon" props="Name: Chat">
       <p data-name="Glyph" class="text-secondary"></p>
     </sp-use>
     <p data-name="Label" class="text-secondary">项目与会话</p>
   </sp-variant>
-  <sp-variant when="State: SelectedDisabled; Depth: Grandchild" class="py-[0px] pl-6 pr-2 bg-surface">
+  <sp-variant when="State: SelectedDisabled; Depth: Child" class="py-[0px] pl-4 pr-2 bg-accent-soft">
+    <sp-use data-name="Icon" props="Name: Chat">
+      <p data-name="Glyph" class="text-secondary"></p>
+    </sp-use>
+    <p data-name="Label" class="text-secondary">项目与会话</p>
+  </sp-variant>
+  <sp-variant when="State: SelectedDisabled; Depth: Grandchild" class="py-[0px] pl-6 pr-2 bg-accent-soft">
     <sp-use data-name="Icon" props="Name: Chat">
       <p data-name="Glyph" class="text-secondary"></p>
     </sp-use>

@@ -32,6 +32,7 @@ Middleware 注入。确有缺陷可审计修复；抽象合并须先说明独立
 - 不隐式发现旧配置、凭据或会话，不添加历史格式/数据兼容桥，不删除用户数据或外部共享缓存。
   例外（用户 2026-11-15 确认）：可以查找本机已安装 Agent CLI（如 `codex`）和 Git 的可执行文件位置并列给用户；只看路径与 `--version`，不读其配置、登录信息或会话，用户明确确认（"使用本机账号"/启用 Git）后才启用；macOS 未装命令行工具时不调用 `/usr/bin/git` 占位程序。
 - Agent Skills/项目规则/Claude基础Agent文件通过显式可选 `extension/compatibility` 转换，默认关闭；不导入厂商授权/执行政策，不改变SDK内核。
+- **界面文案禁令（Alva 全部产品界面及 SmallPen）**：禁止常驻解释性文案，包括操作教程、重复按钮含义、实现机制、草稿保留说明和例行免责声明。优先删掉；必要说明附到对应控件的悬停和键盘焦点提示，没有合适控件时才用一个小叹号。常用工具栏动作用可辨认的图标，保留可访问名称和提示。禁止为了容纳这些说明堆卡片、描边或胶囊。字段名、实际数据、需要处理的错误及需用户确认的后果要能辨认。验收同时看默认画面、鼠标与键盘。
 - 桌面外壳与原生 UI 采用固定 MyGo 自绘；WebView 只允许作为中间窗口的 HTML 内容块（[ADR 0013](./docs/adr/0013-module-freeze-and-v1-scope.md)），无需 Rust/React/npm。QuickJS-NG 的固定 WASM 资产及 C 重建桥属于当前 Go 宿主能力，必须保留来源、哈希与许可。
 - 遵守 [FRACTAL-DOCS.md](./FRACTAL-DOCS.md)：源码三行头、逐级 AGENTS.md 及级联地图更新。
 - 公开面变化须显式更新 `tests/architecture/testdata/public-surface`；依赖和分形闸在 `architecture`。
@@ -39,13 +40,9 @@ Middleware 注入。确有缺陷可审计修复；抽象合并须先说明独立
 - 小步提交，每个逻辑改动独立 commit；使用 feat:/fix:/refactor:/chore:，非显然原因写入 body。
 - 维护 AGPL-3.0-only 与第三方许可/归属；见根 LICENSE、NOTICE。
 
-在仓库根目录执行主要检查：
+### 开发、验收与发布
 
-```sh
-go test -mod=readonly -tags desktop -race -p 1 -timeout 6m ./...
-go vet -mod=readonly -tags desktop ./...
-go mod verify
-```
+日常开发默认无窗口，UI 用 MyGo Tester。桌面改动通过相关检查后，本机只原位更新 `~/Applications/Alva Debug.app`。正式发版生成分发包，已安装的正式版由用户通过官网、Homebrew 等渠道自行更新。按任务选择命令、数据目录和验收方式，统一见[开发与测试手册](./tools/qa/AGENTS.md)。
 
 ## 业务域清单
 
@@ -55,7 +52,7 @@ go mod verify
 | `sdk/` | L0 wire/bus/沙箱 ABI；L1 kernel 契约；L2 通用循环；L2.3 Agent 语义；L2.5 装配；L3 能力库 |
 | `extension/` | L4 可选 Tool/Plugin/Middleware；planning/interaction/utility 根包是可独立安装的普通能力（引用输出可选），native/ 才绑定原生会话政策 |
 | `harness/` | L5 默认配方、同名替换、引用/历史选择/摘要压缩/子会话政策；durable/为可选可插拔等待恢复 |
-| `apps/` | L6 direct/Gateway、共享developer test/eval与L7 Hub；入口在cmd，Hub desktop/server共用bootstrap/product、应用外观及同Turn等待恢复 |
+| `apps/` | L6 direct/Gateway、共享 developer test/eval、独立只读项目浏览 apps/projectfiles 与 L7 Hub；入口在cmd，Hub desktop/server共用bootstrap/product、应用外观及同Turn等待恢复 |
 | `integration/` | 模型/协议/引擎适配及注入模型的契约eval；仅engine根契约为L4.5，具体adapter是产品桥接 |
 | `platform/` | host 执行/审批 owner、独立 workspace 文件能力、system 底层原语、storage共享契约及独立facts/memory/bindings/blob实现、sandbox |
 | `tests/` | architecture 静态闸/公开快照/分形检查与独立 extensibility 消费者实验 |

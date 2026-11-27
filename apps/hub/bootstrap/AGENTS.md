@@ -10,7 +10,7 @@ Native SubAgent必须显式opt-in，其Plugin也进入exact attempt资源registr
 媒体默认off，启用仅下一Alva Turn注册actual media Tool；可选decoder只消费明确两exe+独立host批准的snapshot，不发现程序。模型视觉支持仅由operator Config.ImageCapable声明并绑定exact provider/model，未知拒绝select，demo不能自称支持；原始上传不自动投递，实际JPEG选择只进入一个请求副本。
 明确Send的typed captured images可在MediaEnabled=false时装配inputs-only同一media middleware：最多2个PNG/JPEG/GIF/每个20MiB，只从已存catalog和认证bounded chunks完整重验SHA/path/route。product原件保持不变，额外native input-attachment副本用于Library要求的实际session原件authority与派生provenance；既有ProcessImage/JPEG/selection/receipt一次投递，不启用media Tool/decoder、不读取未选历史上传、不伪称原件直接进入模型或视觉理解。
 Browser只消费显式批准snapshot并注册actual7个Tools，同Guard/先耐久risk；每run fresh private profile，不读用户浏览器、登录、keychain或已有配置。构造/保存不启动，正常结束/取消/early失败都由exact attempt资源registry收尾，清理未完成不关facts。未委派给native child。
-Alva持久等待默认off，使用同一个native journal、Guard/问题Handler和实际Controller；factory在插件启动前获得native claim，直到真实资源收尾才释放。恢复绑定route/canonical workspace/设置与process配方hash；冷读/Resolve不启动Agent，UI/HTTP只调用共享Service。
+Alva持久等待使用同一个native journal、Guard/问题Handler和实际Controller；factory在插件启动前获得native claim，直到真实资源收尾才释放。恢复绑定route/canonical workspace/设置与process配方hash；只有实际装配的内建文件和 execute_shell 实例支持同一 JSON 参数对象重新编码后的审批匹配。冷读/Resolve不启动Agent，UI/HTTP只调用共享Service。
 ## 约束
 
 AEP native与独立WASIp1沿同一配方装配。OpenPlugin返回非nil+error时保留至pending runner resources，重试Close完成后才能移除快照；不能用失败后的native fallback或重新执行代替清理。
@@ -31,34 +31,37 @@ ProductStorage另显式组合应用级PreferencesStore、ConnectionsStore、Loca
 | context.go / context_test.go | 每次Alva装配的压缩配方：窗口取已保存路由的声明值（未声明为0，harness按默认128K只作触发预算），Force=请求的CompactContext或产品一次性手动意图，Report经adapter的ReportContext转成engine报告；runner构造成功（请求被接纳）后才Clear意图。真实factory+本地HTTP回归：意图→摘要请求带首轮→主请求以摘要替换首轮→报告/用量/意图清除且不重复压缩 |
 | permissions.go / permissions_test.go | frozen Ask/Auto/Full真实approval handler；Auto按效果判断(有资源声明的Write，路径已由Guard限在工作区，不看工具名)，Exec/网络仍问；Full不放宽Guard/独立host批准；工具自己声明的Billable效果(如Worker创建)在任何档位都问，真实HTTP文件执行和危险效果回归 |
 | live_session_test.go | createLive助手（在线审批/提问测试显式关闭默认开启的持久等待）与新会话默认开启持久等待回归 |
-| wait.go / wait_test.go | 同日志Controller、不可变配方hash、实际lease借用和跨重开同Turn/审批/问题闭环；新Turn遇到上一个已终止Turn遗留的Running/Interrupted原生标记时自动复位为Idle（默认开启持久等待后失败/取消/崩溃的轮次不再卡死会话）；waiting回执列出让出的工具调用（超过256字节/非UTF-8/含NUL的call ID跳过而不让等待失败），回归让出的ask_human/写文件块先显示等待、继续后显示完成 |
+| wait.go / wait_test.go | 同日志Controller、不可变配方hash、实际lease借用和跨重开同Turn/审批/问题闭环；继承应用配置且批准有效时可继续同一编辑，撤销工作区批准后阻止续跑；新Turn遇到上一个已终止Turn遗留的Running/Interrupted原生标记时自动复位为Idle（默认开启持久等待后失败/取消/崩溃的轮次不再卡死会话）；waiting回执列出让出的工具调用（超过256字节/非UTF-8/含NUL的call ID跳过而不让等待失败），回归让出的ask_human/写文件块先显示等待、继续后显示完成 |
 | companion_skills.go / companion_skills_test.go | 实际伙伴Skill repo的name/原文SHA限制、四类读取重验及真实HTTP未共享Skill隔离；受限scope不接受compatibility导入 |
 | session_model_wait_test.go | Waiting期间可编辑的下一Turn参数不改变原配方hash，真实重开续轮保持旧参数且新Turn应用新值 |
 | wait_crash_test.go | 杀死真实Hub续跑进程后unknown/no replay、过期拒绝及显式审阅Abandon |
 | plan_mode.go / plan_test.go / composer_checkpoint_test.go | 真实只读Guard配方、移除process/network可选集成而保留已存批准；实际模型拒写/Ask恢复和冻结checkpoint入口一致性回归 |
 | workspace_features.go / workspace_features_test.go | Config.WorkspaceFeatures（仅desktop开启）：Open在建Git owner与Runtime之前读取一次已保存的「Git 与改动保存点」，未给--git-*旗标时把已确认的Git批准当作GitExecutable+GitHostAccessApproved交给同一worktree.New（可执行文件已不存在只标在该行、不阻止启动；旗标缺批准仍响亮失败）；存储支持保存点时总是装配TurnChangesService以便开关实时生效，初值=--turn-changes或已保存开关，--turn-changes始终保持记录；Git批准改动下次启动生效（Git owner被worktree/仓库导航/会话Tab/Git保存点共享且在Runtime后关闭，运行中不替换）；DetectGit经localcli；Close在关存储前关闭该服务。回归：假git只响应--version、其他运行留标记，验证Open零执行、旗标优先、缺失可执行文件、检测→批准→重启生效、保存点保存/实时开关/重开 |
 | turn_changes_test.go | 显式Config.TurnChanges装配独立记录owner及实际RuntimeOption；真实Alva/本地HTTP文件工具→快照→撤销→SQLite重开，不重放模型；默认关闭，Git仍复用原明确批准owner，Close先Runtime后快照服务/Git/事实 |
-| assembly.go | 显式Config、Open/Application和真实执行资源owned shutdown；Config.DefaultEngine同时写入HubService.LaunchEngine，启动参数优先于应用默认模型（product.NewTaskRoute）；每次Alva装配追加product.ChartBlocksPlugin，外部adapter以ProductInstructions接收同一图表格式说明（装配期注入，不改engine.Request/会话SystemPrompt；adapter只在确认追加的通道送出，目前仅Claude，Codex/Pi不画图但照常运行）；HubService.Transcripts用实际产品store装配为窄消息流读取，HubService.Traces用同一store与该HubService的Inspector路由装配为窄轨迹读取；live仅构造cold Gateway与Developer，后者组合明确主/额外route与保存的Connections目标源；approved Git存在时追加DeveloperWorkspaces，ConversationTabs显式接收该owner（无Git为nil）使首Send能复验live worktree；Close先取消/join真实请求，依赖方ConversationTabs先于DeveloperWorkspaces关闭 |
+| assembly.go | 显式Config、Open/Application和真实执行资源owned shutdown；Config.DefaultEngine同时写入HubService.LaunchEngine，启动参数优先于应用默认模型（product.NewTaskRoute）；每次Alva装配追加product.ChartaBlocksPlugin，外部adapter以ProductInstructions接收同一段图表与表格格式说明（DataBlockInstructions）（装配期注入，不改engine.Request/会话SystemPrompt；adapter只在确认追加的通道送出，目前仅Claude，Codex/Pi不画图但照常运行）；HubService.Transcripts用实际产品store装配为窄消息流读取，HubService.Traces用同一store与该HubService的Inspector路由装配为窄轨迹读取；live仅构造cold Gateway与Developer，后者组合明确主/额外route与保存的Connections目标源；approved Git存在时追加DeveloperWorkspaces与GitReview（Git owner构造时捕获一次worktree.CurrentUserGit：用户 HOME/XDG 供「Git 改动」和活动文件视图只读查询时应用全局忽略规则，SSH_AUTH_SOCK/GNUPGHOME/TMPDIR 只传给独立的后端提交签名），ConversationTabs显式接收该owner（无Git为nil）使首Send能复验live worktree；Close先取消/join真实请求，依赖方ConversationTabs先于DeveloperWorkspaces关闭，GitReview随后取消并join等待签名的提交 |
 | local_engines.go / local_engines_test.go | Config.LocalEngines（仅desktop开启）：installExternal是旗标与已保存本机CLI的唯一外部引擎注册路径（开identity库、构造adapter不起进程、注册descriptor）；LocalEngineSupported为Codex/Claude Code/Pi三者；Open时把已保存的「使用本机账号」选择映射为与--*-command/--*-config-dir相同的ExternalEngine（PATH经Env、CLI配置目录canonical、ApprovedHostAccess来自用户确认；Codex app-server本机HOME+CODEX_HOME=~/.codex，Pi rpc私有HOME+PI_CODING_AGENT_DIR=~/.pi/agent，Claude stream-json另设NativeProfile并先核对当前用户~/.claude未变，变了只标在该行），之后的启用在运行中注册；同vendor旗标优先；Runtime不替换已注册引擎，故同进程内换成不同可执行文件/PATH/目录的选择标为重启后生效，相同快照重新启用复用原adapter；可执行文件或目录已不存在只标在该行不阻止启动；externalMu保护运行中注册，Close先关LocalEngines服务再关adapter。回归：假CLI只响应--version、其他调用留标记，验证Open零进程、实时启停/重启提示、旗标优先与缺失可执行文件 |
 | local_accounts_test.go | Claude Code/Pi本机账号：~/.claude、~/.claude.json、~/.pi/agent全程000不可读的假HOME下真实localcli检测→启用→实时路由→实际启动记录argv/env的假CLI（Claude为本机HOME、无CLAUDE_CONFIG_DIR、manual+permission-prompt-tool stdio+safe-mode；Pi为PI_CODING_AGENT_DIR、私有HOME、rpc+唯一自带extension+禁发现/offline），停用/重启用与冷启动重新注册不起CLI；HOME改指别处时Claude行标为无法启用，非Claude的NativeProfile在建库前拒绝 |
 | tools.go | 六类可选Plugin真实装配（planning/interaction/utility 显式导入 native 适配，普通 Tool 根包不再绑定原生产品）、same-session问题broker、actual tool信任与Shell跨轮Session owner/attempt Lease与Web物理收尾 |
 | assembly_test.go | no-start、真实demo跨重启native resume、route绑定与未批准零副作用回归 |
 | default_model_test.go | 真实Open+SQLite：connections-only首连接成为新任务路由、应用默认模型跨重开、删除后标不可用且新任务不换到其他账户；--default-engine codex优先于应用默认模型、去掉旗标后默认模型生效，已存会话不动，零CLI进程 |
 | external_profiles_test.go | 显式CLI配置canonical来源、冷启动/非法目录零存储、跨重开账号目录变化的旧route零进程；Codex/Pi实际resume在header前Stop的cancelled/保留native/同branch继续与产品重开历史回归 |
-| chart_prompt_test.go | 实际Alva factory→本地记录HTTP：请求体首条system消息先原样保留会话SystemPrompt（贴近8KiB上限）再追加ChartInstructions，无会话prompt时同样只出现一次 |
+| chart_prompt_test.go | 实际Alva factory→本地记录HTTP：请求体首条system消息先原样保留会话SystemPrompt（贴近8KiB上限）再追加DataBlockInstructions（图表与表格说明各一次），无会话prompt时同样只出现一次 |
 | options_test.go | actual registered factory→local HTTP system role；opt-in请求轮数/系统prompt实际传给harness，不只改Descriptor |
 | generation_options_test.go | 保存模型默认值→Attempt→Runtime→harness→真实本地HTTP；温度/输出token/推理/system及工具后轮数限制 |
 | session_model_options_test.go | 保存当前会话覆盖→SQLite重开→真实HTTP；请求中修改不影响已发请求、下一Turn换新覆盖与清除恢复默认 |
 | developer_test.go | 主/额外模型route的冷装配、独立开发者任务与应用Close实际取消/join HTTP、不创建聊天会话或切换账户 |
-| developer_dynamic.go / developer_dynamic_test.go | 已提交Connections映射revision绑定开发者目标；显式Run复用唯一凭据插口，SQLite重开/编辑禁用中冻结job/精确HTTP与真实工具参数评分回归，目录探测不冒充推理 |
+| developer_dynamic.go / developer_dynamic_test.go | 已提交Connections与设置页共用稳定的开发者目标ID；显式Run复用唯一凭据插口，SQLite重开/编辑禁用中冻结job/精确HTTP与真实工具参数评分回归 |
 | developer_workspaces_test.go | 无approved Git时明确nil导航、普通chat不变；显式Git装配真实Repository/Worktree，临时draft首Send不绕过耐久tab/draft准入且启动零执行 |
 | compatibility_test.go | 默认off、native/标准Skill一个目录一个Tool、真实模板child与独立HITL、规则变更拒绝同Turn恢复；Snapshot进attempt owner |
 | subagent_test.go | 真实四次local model/root-child HITL、typed关系、引用隔离与冷Inspector闭环 |
+| subagents.go | ownedRunner.Children/StopChild：把本attempt装配的根subagent插件暴露为alva.ChildRunner（含子Agent未提交回复草稿Reply/ReplyAfter；字段在resources.go），ErrChildNotRunning映射为engine.ErrSessionNotFound；装配声明FactoryOptions.ChildControl |
+| subagent_transcript_test.go | F9b真实本地HTTP两个子Agent：SubagentTranscripts.Locate/Tail把A的任务与正在流式的草稿、B的任务与写文件工具块（edit/路径）及紧随其后的可操作审批块投影出来；经卡片同意后父Turn仍在运行时Newer跟进到B的完成工具块与回复；停止A后草稿消失；Turn结束后仅凭已提交卡片（无live链接）经有界查找定位到同一子会话 |
+| subagent_runs_test.go | 真实本地HTTP两个并行子Agent：TurnService.Subagents与ProjectSubagents列出两行（A思考中可停、B的写文件审批落在B行为等待），过期执行身份不停任何子Agent，StopSubagent返回前A已记录运行结束与资源关闭、B与父Turn继续，父模型收到A的stopped/cancelled回执与B的完成结果，结束后保留观察且不再可停 |
 | mcp_test.go | 明确本地真实MCP子进程、lazy启动、actual attempt资源注册及SDK/应用物理收尾 |
 | mcp_connector.go | 唯一把MCP传输、OAuth与钥匙串接起来的地方：按快照生成stdio/Streamable HTTP配置，测试连接（stderr尾部脱敏），OAuth授权/状态/撤销，运行期Authorizer只从钥匙串读取与刷新、轮换后回写，从不弹浏览器；无钥匙串时拒绝OAuth |
 | mcp_connector_test.go | 未批准不启动、应用级MCP仅在批准工作区进入Attempt、本地假授权服务器全流程、过期刷新轮换、撤销及数据目录无令牌字节回归 |
 | aep_test.go | 实际本地AEP进程下一Turn启动、pin拒绝、握手失败真实日志/终态和snapshot清理 |
-| memory.go / memory_test.go | lazy workspace-bound持久memory配方、真实HITL/跨重启/引用投递/不扫描/不同workspace隔离 |
+| memory.go / memory_test.go | lazy workspace-bound持久memory配方、真实HITL/跨重启/引用投递/不扫描/不同workspace隔离；可选桌面 catalog 沿同一保存工作区绑定共享契约，回归涵盖第二任务的记忆浏览、中文查找与编辑/删除版本冲突。 |
 | commands_test.go | 实际本地命令/SDK/HITL、pre-input新权限、诊断来源/exit/reap证据和prior Activity |
 | resources.go / resources_test.go | exact per-attempt资源注册、early-observer失败/physical cleanup重试、strong错误、实际native claim与facts关闭顺序，以及actual Hooks.Notify取消/Close超时重试 |
 | media_test.go | 真实HTTP/SDK/SQLite原件保留、JPEG派生、未知route拒绝、单请求图、重启预览和无历史重放 |

@@ -1,11 +1,13 @@
-// INPUT: Product TranscriptWindow content blocks, typed native references, the trace view's jump entry and the page's chart block hook.
-// OUTPUT: Block-to-row projection (pending requests bound in), scroll-driven paging, reply columns, copy actions, interaction cards, usage lines, context compaction lines and tool blocks that open their trace step or child session record.
+// INPUT: Product TranscriptWindow content blocks, typed native references, the trace view's jump entry and the message stream's Markdown block hooks.
+// OUTPUT: Block-to-row projection (pending requests bound in; Turns that ran without a savepoint noted), scroll-driven paging, reply columns (a process's public notes in the secondary color), copy actions, the shared user bubble, interaction cards, usage lines, context compaction lines and tool blocks that open their trace step or child session record; row actions carry a binding that names the conversation or a sub-agent's conversation; each projection refreshes the sub-agent panel; internal product records (handoff index, route/fallback bookkeeping, a Stop's settlement) stay out of the conversation and the few actionable ones read as short Chinese notices.
 // POS: [L7 Hub UI] Keeps product presentation and tool details separate from shared scrolling and Markdown; never model context.
 //go:build desktop
 
 package hubdesktop
 
 import (
+	"fmt"
+
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/apps/hub/product"
 	view "github.com/QuincySx/Alva/apps/ui/chat"
@@ -15,9 +17,13 @@ import (
 	"github.com/egoist/mygo/ui/markdown"
 )
 
+// workspaceTranscriptBinding names the Message Stream a row action came
+// from: the conversation (child "") or a sub-agent's read-only conversation
+// (child is its panel row key).
 type workspaceTranscriptBinding struct {
 	session, branch string
 	generation      uint64
+	child           string
 }
 
 // Result references and native ownership remain separate from each other and
@@ -66,22 +72,60 @@ func transcriptRow(block product.Block) view.Message {
 	case product.BlockKindActivity:
 		row.Role = "Execution activity · " + block.Name
 	case product.BlockKindTimeline:
-		row.Role, row.RunID = "Product · "+block.Name, ""
+		row.Role, row.RunID = "Notice", ""
 	default:
 		row.Role = "Status"
 		switch block.Name {
 		case "retry":
 			row.Role = "Retry warning"
-		case "notice", "fallback_notice":
+		case "notice", "fallback_notice", product.BlockNameSavepointSkipped:
 			row.Role = "Notice"
 		}
 	}
 	return row
 }
 
+// workspaceConversationText is what the conversation shows for a block, or
+// false when it shows nothing. Product timeline records are internal (the
+// handoff index delivered to an engine, route audit, fallback bookkeeping):
+// only the few a person can act on become a short Chinese notice. A
+// settlement's own text is product bookkeeping too, so it becomes a line by
+// outcome, and a Stop's settlement is left to the stopped notice under the
+// reply. The original records stay in history, the trace and the handoff pane.
+func workspaceConversationText(block product.Block) (string, bool) {
+	switch block.Kind {
+	case product.BlockKindTimeline:
+		switch block.Name {
+		case "execution_owner_failure":
+			return "这一轮没有确认正常结束，不会自动重做。", true
+		case hub.TimelineWaitResumed:
+			return "已从等待点继续。", true
+		case hub.TimelineWaitAbandoned:
+			return "已放弃这个等待点；之前的结果和改动都保留。", true
+		case "worker_outcome":
+			return "协作成员的任务有了结果，详情见「协作」。", true
+		case "worker_worktree", "worker_adoption":
+			return "协作成员的工作区有更新，详情见「协作」。", true
+		}
+		return "", false
+	case product.BlockKindStatus:
+		if block.Name != "settlement" {
+			break
+		}
+		switch block.Status {
+		case product.BlockStatusInterrupted:
+			return "这一轮被中断了，结果未知，不会自动重做。", true
+		case product.BlockStatusFailed:
+			return "这一轮没有正常结束，不会自动重做。", true
+		}
+		return "", false
+	}
+	return block.Text, true
+}
+
 func (p *NativePage) resetTranscript() {
 	p.transcript = product.NewTranscriptWindow(0)
-	p.transcriptRows, p.transcriptBlocks, p.transcriptTools = nil, nil, nil
+	p.transcriptRows, p.transcriptBlocks, p.transcriptTools, p.transcriptSkipped = nil, nil, nil, nil
 }
 
 // projectTranscript turns the window's blocks, with the pending requests
@@ -91,9 +135,28 @@ func (p *NativePage) projectTranscript() {
 	rows := make([]view.Message, 0, len(blocks))
 	p.transcriptBlocks = make(map[string]product.Block, len(blocks))
 	p.transcriptTools = make(map[string]transcriptTool)
+	p.transcriptSkipped = nil
+	p.transcriptHandoffs = nil
 	for _, block := range blocks {
-		if block.Kind == product.BlockKindTimeline && block.Name == "branch_switch" {
+		if block.Kind == product.BlockKindTimeline && block.TargetBranchID != "" && (block.HandoffID != "" || block.Name == "branch_switch") {
+			if p.transcriptHandoffs == nil {
+				p.transcriptHandoffs = make(map[string]product.Block)
+			}
+			if p.transcriptHandoffs[block.TargetBranchID].History < block.History {
+				p.transcriptHandoffs[block.TargetBranchID] = block
+			}
+		}
+		text, shown := workspaceConversationText(block)
+		if !shown {
 			continue
+		}
+		// Copy and the row read the shown line, never the internal record.
+		block.Text = text
+		if block.Kind == product.BlockKindStatus && block.Name == product.BlockNameSavepointSkipped && block.TurnID != "" {
+			if p.transcriptSkipped == nil {
+				p.transcriptSkipped = map[string]bool{}
+			}
+			p.transcriptSkipped[block.TurnID] = true
 		}
 		rows = append(rows, transcriptRow(block))
 		p.transcriptBlocks[block.ID] = block
@@ -107,6 +170,7 @@ func (p *NativePage) projectTranscript() {
 	// Pending requests change rows without a detail refresh.
 	p.model.Messages = rows
 	p.refreshToolBlocks()
+	p.projectSubagents(blocks)
 }
 
 // A partial Turn may project hundreds of records into one collapsed row.
@@ -142,12 +206,47 @@ func (p *NativePage) buildWorkspaceTranscript(c *ui.Context) {
 			kit.Button(c, "加载更早记录", kit.ButtonProps{Key: "earlier-process", Kind: kit.Ghost, Disabled: p.polling || p.busy, OnClick: p.older}).Label("Load earlier process history").AlignSelf(ui.Start)
 		}
 		p.chat.BuildMessages(c)
+		p.captureNavigationAttentionFrame()
 		p.buildWorkspaceContinue(c)
 	})
 }
 
 func (p *NativePage) transcriptBinding() workspaceTranscriptBinding {
-	return workspaceTranscriptBinding{p.selected, p.detail.Session.ActiveBranchID, p.generation}
+	return workspaceTranscriptBinding{p.selected, p.detail.Session.ActiveBranchID, p.generation, ""}
+}
+
+// transcriptBindingCurrent reports that a row action's stream is still the
+// one shown for the same session, branch and generation.
+func (p *NativePage) transcriptBindingCurrent(binding workspaceTranscriptBinding) bool {
+	current := p.transcriptBinding()
+	current.child = binding.child
+	return binding == current && (binding.child == "" || p.subagentConversation(binding.child) != nil)
+}
+
+// bindingBlock is the block a binding's stream shows under id.
+func (p *NativePage) bindingBlock(binding workspaceTranscriptBinding, id string) (product.Block, bool) {
+	if binding.child == "" {
+		block, ok := p.transcriptBlocks[id]
+		return block, ok
+	}
+	if conversation := p.subagentConversation(binding.child); conversation != nil {
+		block, ok := conversation.blocks[id]
+		return block, ok
+	}
+	return product.Block{}, false
+}
+
+// bindingTool is the tool identity a binding's stream shows under id.
+func (p *NativePage) bindingTool(binding workspaceTranscriptBinding, id string) (transcriptTool, bool) {
+	if binding.child == "" {
+		tool, ok := p.transcriptTools[id]
+		return tool, ok
+	}
+	if conversation := p.subagentConversation(binding.child); conversation != nil {
+		tool, ok := conversation.tools[id]
+		return tool, ok
+	}
+	return transcriptTool{}, false
 }
 
 // Tool blocks keep per-block expansion within the currently observed
@@ -229,23 +328,33 @@ func (p *NativePage) transcriptAuthor(row view.Message) (string, string) {
 }
 
 func (p *NativePage) copyTranscriptMessage(c *ui.Context, binding workspaceTranscriptBinding, id string) {
-	if binding != p.transcriptBinding() {
+	if !p.transcriptBindingCurrent(binding) {
 		return
 	}
-	if block, exists := p.transcriptBlocks[id]; exists && block.Text != "" {
+	if block, exists := p.bindingBlock(binding, id); exists && block.Text != "" {
 		c.WriteClipboard(block.Text)
 		c.Announce("已复制消息")
 	}
 }
 
 func (p *NativePage) buildWorkspaceTranscriptMessage(c *ui.Context, row view.Message, binding workspaceTranscriptBinding, options *markdown.Options) {
-	assistant := row.Role == "Alva"
+	// A sub-agent's conversation is read-only: no regenerate, versions or source menu.
+	own := binding.child == ""
+	assistant := row.Role == "Alva" && own
+	block, _ := p.bindingBlock(binding, row.ID)
 	ui.Column(c).Label("Message turn " + row.ID).FillWidth().MinWidth(0).Gap(8).Children(func() {
 		ui.Column(c).Label("Message content " + row.ID).FillWidth().MinWidth(0).Gap(8).Children(func() {
-			p.charts.scope(binding.session, row.ID, row.Text, row.Status == view.Running || row.Status == view.Stopping, func() {
-				p.buildWorkspaceTranscriptMarkdown(c, row, options)
+			streaming := row.Status == view.Running || row.Status == view.Stopping
+			restoreMermaid := p.mermaid.bind(binding, row.ID, row.Text, streaming)
+			p.charts.scope(binding.session, row.ID, row.Text, streaming, func() {
+				p.tables.scope(binding.session, row.ID, row.Text, streaming, func() {
+					p.html.scope(binding.session, row.ID, row.Text, streaming, func() {
+						p.buildWorkspaceTranscriptMarkdown(c, row, options)
+					})
+				})
 			})
-			if p.transcriptBlocks[row.ID].Truncated {
+			restoreMermaid()
+			if block.Truncated {
 				ui.Text(c, "内容较长，这里只显示开头部分；完整内容保存在原始记录中。").Label("Message truncated " + row.ID).
 					FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(c.Theme().TextMuted)
 			}
@@ -255,11 +364,15 @@ func (p *NativePage) buildWorkspaceTranscriptMessage(c *ui.Context, row view.Mes
 						p.copyTranscriptMessage(c, binding, row.ID)
 					})
 					if assistant {
-						p.buildWorkspaceReplyActions(c, p.transcriptBlocks[row.ID])
+						p.buildWorkspaceReplyActions(c, block)
 					}
 					workspaceIconAction(c, "message-more", "Message actions "+row.ID, "ellipsis").Menu(func(m *ui.Menu) {
-						if m.Item("复制消息").Chosen() {
+						key := fmt.Sprintf("%s\x00%s\x00%d\x00%s\x00%s\x00copy", binding.session, binding.branch, binding.generation, binding.child, row.ID)
+						if m.Item("复制消息").ID(key).Chosen() {
 							p.copyTranscriptMessage(c, binding, row.ID)
+						}
+						if !own {
+							return
 						}
 						author, model := p.transcriptAuthor(row)
 						if author != "" {
@@ -293,6 +406,9 @@ func (p *NativePage) buildWorkspaceTranscriptMarkdown(c *ui.Context, row view.Me
 	theme.BlockSpacing = paragraphGap / theme.FontSize
 	if row.Status == view.Failed {
 		theme.Text = c.Theme().Danger
+	} else if p.process.rowGroups[row.ID] != "" {
+		// A public note inside a work process reads secondary (44 ProcessNote).
+		theme.Text = c.Theme().TextMuted
 	}
 	options.Theme = &theme
 	defer func() { options.Theme = previous }()
@@ -336,6 +452,10 @@ func (p *NativePage) enterTranscriptToolChild(binding workspaceTranscriptBinding
 }
 
 func (p *NativePage) jumpTranscriptTool(binding workspaceTranscriptBinding, rowID string, tool transcriptTool, child bool) {
+	if binding.child != "" {
+		p.jumpSubagentTool(binding, rowID, tool, child)
+		return
+	}
 	if binding != p.transcriptBinding() || tool.sessionID != p.selected || p.transcriptTools[rowID] != tool {
 		return
 	}
@@ -372,19 +492,33 @@ func (p *NativePage) buildWorkspaceUserTurn(c *ui.Context, row view.Message) {
 		})
 		return
 	}
+	caption := ""
+	if interjected {
+		caption = "插话"
+	}
+	p.buildWorkspaceUserBubble(c, row, caption, func(hovered bool) {
+		if !interjected {
+			p.buildWorkspaceUserActions(c, block, hovered)
+		}
+	})
+}
+
+// buildWorkspaceUserBubble draws a user message bubble on the right with an
+// optional caption above it and the caller's actions below it (nil: none).
+func (p *NativePage) buildWorkspaceUserBubble(c *ui.Context, row view.Message, caption string, actions func(hovered bool)) {
 	turn := ui.Row(c).Label("User turn " + row.ID).FillWidth().Justify(ui.End)
 	hovered := turn.Hovered()
 	turn.Children(func() {
 		ui.Column(c).Label("User message column " + row.ID).FillWidth().MaxWidth(560).Gap(4).Children(func() {
-			if interjected {
-				kit.Text(c, "插话", kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, Key: "interjection-label"}).AlignSelf(ui.End)
+			if caption != "" {
+				kit.Text(c, caption, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, Key: "interjection-label"}).AlignSelf(ui.End)
 			}
 			textWidth, _ := c.MeasureText(0, ui.Span{Text: row.Text, Font: c.Theme().Font, Size: c.Theme().FontSize, Weight: 400})
 			ui.Column(c).Label("User message "+row.ID).Width(min(textWidth+24, 560)).MaxWidthPercent(100).MinWidth(0).AlignSelf(ui.End).Padding(8, 12).Radius(16).Background(workspacePalette(c).subtle).Children(func() {
 				ui.Text(c, row.Text).FontSize(c.Theme().FontSize).FontWeight(400).LineHeight(p.readingLineHeight())
 			})
-			if !interjected {
-				p.buildWorkspaceUserActions(c, block, hovered)
+			if actions != nil {
+				actions(hovered)
 			}
 		})
 	})

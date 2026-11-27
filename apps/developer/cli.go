@@ -36,15 +36,20 @@ type configuration struct {
 	MaxOutputTokens uint32   `json:"max_output_tokens"`
 }
 type Report struct {
-	Version           int           `json:"version"`
-	Kind              Mode          `json:"kind"`
-	DatasetID         string        `json:"dataset_id,omitempty"`
-	DatasetVersion    string        `json:"dataset_version,omitempty"`
-	DatasetSHA256     string        `json:"dataset_sha256,omitempty"`
-	Scores            []Score       `json:"scores,omitempty"`
-	Mode              string        `json:"mode"`
-	TotalPlannedCalls int           `json:"total_planned_calls"`
-	Reports           []eval.Report `json:"reports"`
+	Version           int             `json:"version"`
+	Kind              Mode            `json:"kind"`
+	DatasetID         string          `json:"dataset_id,omitempty"`
+	DatasetVersion    string          `json:"dataset_version,omitempty"`
+	DatasetSHA256     string          `json:"dataset_sha256,omitempty"`
+	Scores            []Score         `json:"scores,omitempty"`
+	ToolScores        []ToolScore     `json:"tool_scores,omitempty"`
+	Trials            []TrialTrace    `json:"trials,omitempty"`
+	Audit             *AgentAuditPlan `json:"audit,omitempty"`
+	Mode              string          `json:"mode"`
+	TotalPlannedCalls int             `json:"total_planned_calls"`
+	MaxCallsPerTrial  int             `json:"max_calls_per_trial,omitempty"`
+	MaxTokensPerCall  uint32          `json:"max_output_tokens_per_call,omitempty"`
+	Reports           []eval.Report   `json:"reports"`
 }
 
 func readConfiguration(name string) (configuration, error) {
@@ -93,12 +98,16 @@ func readConfiguration(name string) (configuration, error) {
 
 func RunCLI(ctx context.Context, args []string, input io.Reader, stdout, stderr io.Writer) error {
 	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
-		fmt.Fprintln(stdout, "alva developer test|eval --config FILE [--run] [--secrets-stdin]\n  test: model integration contracts; eval: versioned task quality and repeated-trial scores")
+		fmt.Fprintln(stdout, "alva developer test|eval|tools|agent --config FILE [--run] [--secrets-stdin]\n  test: model integration contracts\n  eval: versioned task quality\n  tools: workspace tool workflows with baselines\n  agent: multi-turn workspace task with artifact checks")
+		fmt.Fprintln(stdout, "alva developer agent-compare LEFT_FILE RIGHT_FILE\n  agent-compare: offline comparison of two explicit Agent audit reports")
 		return nil
 	}
+	if args[0] == "agent-compare" {
+		return runAuditCompareCLI(args[1:], stdout)
+	}
 	mode := Mode(args[0])
-	if mode != Test && mode != Evaluate {
-		return errors.New("developer mode must be test or eval")
+	if mode != Test && mode != Evaluate && mode != EvaluateTools && mode != EvaluateAgent {
+		return errors.New("developer mode must be test, eval, tools, agent or agent-compare")
 	}
 	args = args[1:]
 	flags := flag.NewFlagSet("alva developer "+string(mode), flag.ContinueOnError)
@@ -108,6 +117,15 @@ func RunCLI(ctx context.Context, args []string, input io.Reader, stdout, stderr 
 	secrets := flags.Bool("secrets-stdin", false, "read {route_id: api_key} from bounded pipe/regular stdin; never env or argv")
 	maxCalls := flags.Int("max-calls", 32, "total planned model-call ceiling, 1..256; repeats are explicit trials, never retries")
 	timeout := flags.Duration("per-call-timeout", 30*time.Second, "context deadline for each actual model request; at most 2m")
+	var auditEnabled bool
+	var guidance []string
+	if mode == EvaluateAgent {
+		flags.BoolVar(&auditEnabled, "audit", false, "include the T06 prompt, fixture, explicit guidance and artifact originals in JSON")
+		flags.Func("guidance", "preset guidance for every trial; repeatable and requires --audit", func(text string) error {
+			guidance = append(guidance, text)
+			return nil
+		})
+	}
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
@@ -123,6 +141,12 @@ func RunCLI(ctx context.Context, args []string, input io.Reader, stdout, stderr 
 	}
 	if *timeout <= 0 || *timeout > 2*time.Minute {
 		return errors.New("per-call-timeout must be positive and at most 2m")
+	}
+	var auditOptions *AgentAuditOptions
+	if auditEnabled {
+		auditOptions = &AgentAuditOptions{Guidance: guidance}
+	} else if len(guidance) != 0 {
+		return errors.New("preset guidance requires --audit")
 	}
 	config, err := readConfiguration(*file)
 	if err != nil {
@@ -140,6 +164,9 @@ func RunCLI(ctx context.Context, args []string, input io.Reader, stdout, stderr 
 	}
 	options := eval.Options{Repeats: config.Repeats, MaxCalls: *maxCalls, Timeout: *timeout}
 	result := Report{Version: 1, Mode: "plan", Kind: mode, Reports: []eval.Report{}}
+	if err := allocateReleaseBudget(&result, &options, len(config.Routes), config.MaxOutputTokens); err != nil {
+		return err
+	}
 	ids := map[string]bool{}
 	models := make([]abi.LanguageModel, len(config.Routes))
 	for i, r := range config.Routes {
@@ -147,7 +174,7 @@ func RunCLI(ctx context.Context, args []string, input io.Reader, stdout, stderr 
 			return errors.New("duplicate route ID")
 		}
 		ids[r.ID] = true
-		plan, e := eval.Plan(eval.Target{ID: r.ID, Protocol: string(r.Protocol), Model: r.Model}, cases, options)
+		plan, e := planDeveloperCases(mode, eval.Target{ID: r.ID, Protocol: string(r.Protocol), Model: r.Model}, cases, options)
 		if e != nil {
 			return e
 		}
@@ -160,6 +187,10 @@ func RunCLI(ctx context.Context, args []string, input io.Reader, stdout, stderr 
 	}
 	if *maxCalls < 1 || *maxCalls > 256 || result.TotalPlannedCalls > *maxCalls {
 		return errors.New("complete route matrix exceeds total --max-calls; no requests sent")
+	}
+	result.Trials = plannedTrials(mode, config.Dataset, result.Reports)
+	if err := planReleaseAudit(&result, auditOptions, options); err != nil {
+		return err
 	}
 	if !*execute {
 		return json.NewEncoder(stdout).Encode(finalizeOutput(mode, config.Dataset, result))
@@ -192,12 +223,21 @@ func RunCLI(ctx context.Context, args []string, input io.Reader, stdout, stderr 
 		}
 	}
 	result.Mode = "explicit-run"
-	result.Reports = nil
+	if mode != EvaluateAgent {
+		result.Reports = nil
+	}
 	var runErr error
 	failures, executionErrors := 0, 0
+	traces := newTraceTracker(result.Trials, nil)
+	traces.audit = newReleaseAuditRun(result)
 	for i, r := range config.Routes {
-		report, e := eval.Run(ctx, models[i], eval.Target{ID: r.ID, Protocol: string(r.Protocol), Model: r.Model}, cases, options)
-		result.Reports = append(result.Reports, report)
+		report, scores, e := runDeveloperCases(ctx, mode, models[i], eval.Target{ID: r.ID, Protocol: string(r.Protocol), Model: r.Model}, cases, options, traces)
+		if mode == EvaluateAgent {
+			result.Reports[i] = report
+		} else {
+			result.Reports = append(result.Reports, report)
+		}
+		result.ToolScores = append(result.ToolScores, scores...)
 		failures += report.Failed + report.Errors
 		executionErrors += report.Errors
 		if e != nil {
@@ -205,6 +245,9 @@ func RunCLI(ctx context.Context, args []string, input io.Reader, stdout, stderr 
 			break
 		}
 	}
+	result.Trials = traces.trials
+	traces.audit.finishRun()
+	traces.audit.apply(&result)
 	if err := json.NewEncoder(stdout).Encode(finalizeOutput(mode, config.Dataset, result)); err != nil {
 		return err
 	}

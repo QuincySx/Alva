@@ -1,5 +1,5 @@
-// INPUT: context, strconv, hub committed history pages, engine events (with tool displays, interaction resolutions, usage, context reports and wait calls) and the tool view folding
-// OUTPUT: Block content-block values with explicit public phase and actual attempt outcome (tool blocks carry a ToolView, interaction blocks an InteractionView, usage blocks the attempt's Usage, context blocks a compaction outcome), the latest measured context usage, TranscriptStore port, TranscriptService paging and the shared history projection
+// INPUT: context, strconv, time, hub committed history pages (with their commit times), engine events (with tool displays, interaction resolutions, usage, context reports and wait calls) and the tool view folding
+// OUTPUT: Block content-block values with explicit public phase, actual attempt outcome and committed time spans (a tool call's start→end, its attempt's start→Completed); tool blocks carry a ToolView, interaction blocks an InteractionView, usage blocks the attempt's Usage, context blocks a compaction outcome; the latest measured context usage, TranscriptStore port, TranscriptService paging and the shared history projection
 // POS: [L7 Hub product] UI-independent Message Stream projection from committed product history; never model context or fact authority
 package product
 
@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"strconv"
+	"time"
 
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/integration/engine"
@@ -41,6 +42,10 @@ const (
 	BlockStatusWaiting     BlockStatus = "waiting"
 )
 
+// BlockNameSavepointSkipped names the status block of a Turn that ran without
+// a savepoint; its Text is the reason (TurnChangesSkippedNotice).
+const BlockNameSavepointSkipped = "savepoint_skipped"
+
 // Block is one item of the Message Stream projected from committed history.
 //
 // ID is stable across pages: attemptID+"/"+event ID, turnID+"/input",
@@ -48,7 +53,8 @@ const (
 // "/question/"+request ID, attemptID+"/usage", or a sequence-qualified
 // status/timeline ID. Name is the tool, content-block kind, activity or
 // timeline kind; status blocks name their source: "error", "retry",
-// "settlement", "usage" or "context". Truncated marks
+// "settlement", "usage", "context", "notice" or BlockNameSavepointSkipped; a
+// Stop's own cancellation error has no block. Truncated marks
 // Text as a bounded prefix that Ref, when set, reaches in full. Ref is the final
 // event's native reference (for a tool, its latest event's). NativeSessionID
 // attributes authorship: a tool keeps its call's native owner, other blocks
@@ -70,6 +76,7 @@ type Block struct {
 	Ref             *engine.Reference
 	NativeSessionID string
 	HandoffID       string
+	TargetBranchID  string // Destination of a product branch switch or handoff.
 	// History is the latest committed product history sequence folded into
 	// the block, the position a trace jump binds its Turn evidence to.
 	History uint64
@@ -91,6 +98,28 @@ type Block struct {
 	// Rich marks a user block whose Turn carried files or Skills: it cannot be
 	// edited, regenerated or queued.
 	Rich bool
+	// Span is a tool call as committed: the commit times of its start and end
+	// events (zero for an edge outside the window, a call still running, or
+	// one whose end only said it yielded into a durable wait).
+	Span TimeSpan
+	// AttemptSpan is the block's attempt as committed: from the entry that
+	// began it (the Turn's input, an automatic fallback or a wait
+	// continuation) to its Completed event; zero edges are outside the window
+	// or have not happened.
+	AttemptSpan TimeSpan
+}
+
+// TimeSpan is a committed interval in Unix milliseconds, the product
+// history's commit times. A zero edge is unknown: outside the window, not yet
+// committed, or missing from an old record.
+type TimeSpan struct{ Start, End int64 }
+
+// Duration is End−Start when both edges are known and in order.
+func (s TimeSpan) Duration() (time.Duration, bool) {
+	if s.Start <= 0 || s.End <= 0 || s.End < s.Start {
+		return 0, false
+	}
+	return time.Duration(s.End-s.Start) * time.Millisecond, true
 }
 
 // TranscriptStore is the only history capability the Message Stream needs.
@@ -276,6 +305,8 @@ type projection struct {
 	// fallback: failed attempts of that Turn before it were rescued, so their
 	// error is a grey notice rather than a failure.
 	fellBack map[string]uint64
+	// spans holds each attempt's committed start and Completed times.
+	spans map[string]TimeSpan
 }
 
 // contextFact is the latest context measurement and where it came from.
@@ -301,7 +332,31 @@ type settlement struct {
 }
 
 func newProjection() *projection {
-	return &projection{index: map[string]int{}, origins: map[string]blockOrigin{}, outcomes: map[string]BlockStatus{}, yielded: map[string]yield{}, settled: map[string][]settlement{}}
+	return &projection{index: map[string]int{}, origins: map[string]blockOrigin{}, outcomes: map[string]BlockStatus{}, yielded: map[string]yield{}, settled: map[string][]settlement{}, spans: map[string]TimeSpan{}}
+}
+
+// beginAttempt records the commit time of the entry that began an attempt:
+// the first attempt's Turn input, or the fallback or wait continuation that
+// started a later one. The earliest one wins.
+func (p *projection) beginAttempt(entry hub.HistoryEntry) {
+	if entry.AttemptID == "" || entry.Time <= 0 {
+		return
+	}
+	span := p.spans[entry.AttemptID]
+	if span.Start == 0 || entry.Time < span.Start {
+		span.Start = entry.Time
+	}
+	p.spans[entry.AttemptID] = span
+}
+
+// endAttempt records the commit time of an attempt's Completed event.
+func (p *projection) endAttempt(entry hub.HistoryEntry) {
+	if entry.AttemptID == "" || entry.Time <= 0 {
+		return
+	}
+	span := p.spans[entry.AttemptID]
+	span.End = entry.Time
+	p.spans[entry.AttemptID] = span
 }
 
 // settleYielded gives a tool block that yielded into a durable wait its wait
@@ -449,11 +504,13 @@ func (p *projection) apply(entry hub.HistoryEntry) string {
 	if entry.Origin == hub.TurnOriginContinue && entry.Input == "" {
 		// The fixed continue instruction is not a user message: the stream
 		// shows a status block at the point the reply resumed.
+		p.beginAttempt(entry)
 		b := p.upsert(entry.TurnID+"/continue", entry, BlockKindStatus, BlockStatusCompleted)
 		b.Name, b.Text, b.final = "continue", "继续生成", true
 		return changed
 	}
 	if entry.Input != "" {
+		p.beginAttempt(entry)
 		b := p.upsert(entry.TurnID+"/input", entry, BlockKindUser, BlockStatusCompleted)
 		if !b.final {
 			b.Text, b.final = entry.Input, true
@@ -464,6 +521,10 @@ func (p *projection) apply(entry hub.HistoryEntry) string {
 	sequence := strconv.FormatUint(entry.Sequence, 10)
 	if entry.Timeline != nil {
 		event := entry.Timeline
+		if event.Kind == "automatic_fallback" || event.Kind == hub.TimelineWaitResumed {
+			// Both are committed in the transaction that began their attempt.
+			p.beginAttempt(entry)
+		}
 		if settled := event.Approval; event.Kind == hub.TimelineApprovalSettled && settled != nil {
 			view := &InteractionView{Kind: InteractionKindPermission, State: InteractionDenied, Effect: knownEffect(settled.Effect), Tool: engine.CloneToolDisplay(settled.Tool)}
 			if settled.Allowed {
@@ -474,17 +535,29 @@ func (p *projection) apply(entry hub.HistoryEntry) string {
 			return changed
 		}
 		switch event.Kind {
+		case "branch_switch":
+			if entry.Sequence > p.context.sequence {
+				// The old branch's measurement cannot describe the selected route.
+				p.context = contextFact{sequence: entry.Sequence, decided: true}
+			}
 		case "route_resolved":
 			return changed // audit fact only; never a message
 		case "route_endpoint_changed", "fallback_unavailable", "fork_degraded":
 			b := p.upsert("product/"+sequence, entry, BlockKindStatus, BlockStatusCompleted)
 			b.Name, b.Text, b.final = "notice", event.Text, true
 			return changed
+		case hub.TimelineTurnChangesSkipped:
+			// A notice like the ones above, named so a view can also withhold
+			// "查看改动" for this Turn.
+			b := p.upsert("product/"+sequence, entry, BlockKindStatus, BlockStatusCompleted)
+			b.Name, b.Text, b.final = BlockNameSavepointSkipped, event.Text, true
+			return changed
 		case "automatic_fallback":
 			p.rescue(entry)
 		}
 		b := p.upsert("product/"+sequence, entry, BlockKindTimeline, BlockStatusCompleted)
 		b.Name, b.Text, b.HandoffID, b.final = event.Kind, event.Text+"\n"+event.FromBranchID+" → "+event.ToBranchID, event.HandoffID, true
+		b.TargetBranchID = event.ToBranchID
 		if status, settles := waitSettlement(event.Kind); settles && entry.TurnID != "" {
 			p.addSettlement(entry.TurnID, settlement{sequence: entry.Sequence, status: status})
 			for id, wait := range p.yielded {
@@ -541,10 +614,16 @@ func (p *projection) apply(entry hub.HistoryEntry) string {
 		rememberTool(b, entry)
 		b.Text, b.Status, b.final, b.Truncated = event.Text, BlockStatusRunning, false, false
 		b.Tool = foldToolView(b.Tool, b.Name, event)
+		if b.Span.Start == 0 && entry.Time > 0 {
+			b.Span.Start = entry.Time
+		}
 	case engine.ToolEnd:
 		b := p.upsert(id, entry, BlockKindTool, BlockStatusRunning)
 		rememberTool(b, entry)
 		b.Text, b.Status, b.final, b.Truncated = event.Text, BlockStatusCompleted, true, event.Truncated
+		if entry.Time > 0 {
+			b.Span.End = entry.Time
+		}
 		if event.IsError {
 			b.Status = BlockStatusFailed
 		}
@@ -586,6 +665,11 @@ func (p *projection) apply(entry hub.HistoryEntry) string {
 			b.Name, b.Text, b.Ref, b.Context, b.final = "context", contextCompactionText(c), cloneReference(c.Reference), cloneContextCompaction(c), true
 		}
 	case engine.Error:
+		if event.Failure == engine.FailureCancelled && !event.Recoverable {
+			// A Stop is the attempt's cancelled outcome, not a failure: its
+			// record stays in history and the trace, but no error block is shown.
+			break
+		}
 		b := p.upsert(entry.AttemptID+"/error/"+sequence, entry, BlockKindStatus, BlockStatusFailed)
 		b.Name, b.Text, b.final, b.Failure = "error", event.Text, true, event.Failure
 		if event.Recoverable {
@@ -606,6 +690,7 @@ func (p *projection) apply(entry hub.HistoryEntry) string {
 		if entry.AttemptID != "" {
 			p.outcomes[entry.AttemptID] = outcome
 		}
+		p.endAttempt(entry)
 		if entry.AttemptID != p.context.attempt && entry.Sequence > p.context.sequence {
 			// The newest attempt ended without measuring its context.
 			p.context = contextFact{sequence: entry.Sequence, attempt: entry.AttemptID, decided: true}

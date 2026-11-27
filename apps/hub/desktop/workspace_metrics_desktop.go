@@ -5,16 +5,18 @@
 
 package hubdesktop
 
+import "github.com/QuincySx/Alva/apps/ui/kit/theme"
+
 const (
-	workspaceFontCaption         float32 = 11
-	workspaceFontBody            float32 = 13
-	workspaceFontSubtitle        float32 = 14
-	workspaceFontHeading         float32 = 20
-	workspaceFontDisplay         float32 = 28
-	workspaceControlHeight       float32 = 32
-	workspaceIconControlSize     float32 = 28
-	workspaceIconSize            float32 = 16
-	workspaceIconSmall           float32 = 14
-	workspaceNavigationRowHeight float32 = 28
-	workspaceReadingLineHeight   float32 = 1.6
+	workspaceFontCaption         float32 = theme.FontSizeCaption
+	workspaceFontBody            float32 = theme.FontSizeBody
+	workspaceFontSubtitle        float32 = theme.FontSizeSubtitle
+	workspaceFontHeading         float32 = theme.FontSizeHeading
+	workspaceFontDisplay         float32 = theme.FontSizeDisplay
+	workspaceControlHeight       float32 = theme.ControlHeight
+	workspaceIconControlSize     float32 = theme.ControlIcon
+	workspaceIconSize            float32 = theme.IconSize
+	workspaceIconSmall           float32 = theme.IconSmall
+	workspaceNavigationRowHeight float32 = theme.ControlRow
+	workspaceReadingLineHeight   float32 = theme.LineReading
 )

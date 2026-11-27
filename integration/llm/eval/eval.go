@@ -157,6 +157,12 @@ func Plan(target Target, cases []Case, options Options) (Report, error) {
 // cancellation. Per-call deadlines require a context-cooperative model, as the
 // existing LanguageModel contract does; no detached worker pretends to time out.
 func Run(ctx context.Context, model abi.LanguageModel, target Target, cases []Case, options Options) (Report, error) {
+	return RunObserved(ctx, model, target, cases, options, nil)
+}
+
+// RunObserved reports each request's start and final result synchronously.
+// Observe receives read-only receipts, with no raw response or arguments.
+func RunObserved(ctx context.Context, model abi.LanguageModel, target Target, cases []Case, options Options, observe func(Result)) (Report, error) {
 	report, frozen, options, err := prepare(target, cases, options)
 	if err != nil {
 		return report, err
@@ -176,6 +182,9 @@ func Run(ctx context.Context, model abi.LanguageModel, target Target, cases []Ca
 			if err := ctx.Err(); err != nil {
 				return report, err
 			}
+			if observe != nil {
+				observe(Result{CaseID: c.ID, CaseVersion: c.Version, RequestSHA256: c.hash, Trial: trial, Status: "running"})
+			}
 			result := runCase(ctx, model, c, trial, options.Timeout)
 			report.Results = append(report.Results, result)
 			report.AttemptedCalls++
@@ -186,6 +195,9 @@ func Run(ctx context.Context, model abi.LanguageModel, target Target, cases []Ca
 				report.Failed++
 			default:
 				report.Errors++
+			}
+			if observe != nil {
+				observe(result)
 			}
 			if err := ctx.Err(); err != nil {
 				return report, err

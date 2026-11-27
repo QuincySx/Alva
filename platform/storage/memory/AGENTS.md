@@ -13,6 +13,7 @@ Store实现共享storage.MemoryStore；Bind只返回sdk/agent/memory.Backend，�
 | 名称 | 文件/子目录 | 职责 |
 |---|---|---|
 | Store | store.go | Private schema, lifecycle, namespace binding, file/chunk/cache persistence |
-| Search | search.go | Real FTS5/BM25, bounded vector cosine and verified float encoding |
+| Search | search.go | FTS5/BM25, scoped and bounded CJK literal substrings, bounded vector cosine and verified float encoding |
+| Catalog | catalog.go | Workspace-bound keyset pages, bounded saved text, revision-checked note replacement and explicit removal of index records |
 | Atomic file checkpoint | replace.go | Complete replacement with typed capability and rollback before hash advancement |
 | Regressions | store_test.go | FTS5/vector/cache restart, namespace separation and explicit malformed/budget failures |

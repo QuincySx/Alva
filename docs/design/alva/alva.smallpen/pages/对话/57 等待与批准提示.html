@@ -1,0 +1,134 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>对话 / 57 等待与批准提示</title>
+  <link rel="stylesheet" href="../../tokens.css">
+</head>
+<body data-canvas="01 产品界面" class="w-viewport-width h-viewport-height flex flex-row items-start justify-start gap-2 p-2 bg-canvas">
+  <!-- 2026-11-16 按现有实现补稿，待用户整理；需求说明见 sp-chat/conversation-features.md（评审后并入 requirements/）-->
+  <sp-use component="Sidebar" data-name="Sidebar" props="Area: Work" class="w-sidebar h-full">
+    <div data-name="Brand">
+      <sp-use data-name="NewTask" data-click="工作台/21 新任务"></sp-use>
+    </div>
+    <div data-name="SidebarSurface">
+      <sp-use data-name="Partners" data-click="伙伴/27 智能体会话"></sp-use>
+      <div data-name="Navigation">
+        <div data-name="WorktreeList">
+          <div data-name="MainWorktreeRow">
+            <sp-use data-name="MainWorktree" data-click="工作台/22 对话与面板"></sp-use>
+          </div>
+          <div data-name="LoginWorktreeRow">
+            <sp-use data-name="LoginWorktree" data-click="工作台/22 对话与面板"></sp-use>
+          </div>
+        </div>
+        <div data-name="CurrentThread">
+          <sp-use data-name="Session" data-click="工作台/40 等待用户回答"></sp-use>
+        </div>
+      </div>
+      <div data-name="Footer">
+        <sp-use data-name="OpenSettings" data-click="设置/31 通用"></sp-use>
+      </div>
+    </div>
+  </sp-use>
+  <div data-name="Main" class="flex flex-col w-full h-full items-start justify-start gap-2">
+    <div data-name="WorkspaceTabs" class="flex flex-row w-full h-header items-center justify-start gap-1 py-1 px-2">
+      <sp-use component="Tab" data-name="CurrentSessionTab" props="State: Selected" class="w-fit h-control-row">
+        <sp-use data-name="Icon" props="Name: Code"></sp-use>
+        <p data-name="Label">实现登录表单</p>
+      </sp-use>
+      <sp-use component="Tab" data-name="BoundarySessionTab" props="State: Default" class="w-fit h-control-row">
+        <sp-use data-name="Icon" props="Name: Shield"></sp-use>
+        <p data-name="Label">验证登录边界</p>
+      </sp-use>
+      <sp-use component="IconButton" data-name="NewSessionTab" props="State: Default" data-click="工作台/21 新任务" class="w-control-icon h-control-icon">
+        <sp-use data-name="Icon" props="Name: Plus"></sp-use>
+      </sp-use>
+      <div data-name="TabBarSpacer" class="flex flex-col w-full h-[1px] items-start justify-start"></div>
+      <sp-use component="IconButton" data-name="SessionMenu" props="State: Default" class="w-control-icon h-control-icon">
+        <sp-use data-name="Icon" props="Name: ChevronDown"></sp-use>
+      </sp-use>
+      <sp-use component="IconButton" data-name="ResourcePanelToggle" props="State: Default" data-click="工作台/22 对话与面板" class="w-control-icon h-control-icon">
+        <sp-use data-name="Icon" props="Name: Panel"></sp-use>
+      </sp-use>
+    </div>
+    <div data-name="ConversationSurface" class="flex flex-col w-full h-full items-start justify-start rounded-card bg-surface">
+      <div data-name="Body" class="flex flex-row w-full h-full items-start justify-start pt-4 pb-3 px-4">
+        <div data-name="Conversation" class="flex flex-col w-full max-w-[960px] h-full items-start justify-start gap-3">
+          <div data-name="Transcript" class="flex flex-col w-full h-full min-h-[0px] items-start justify-start gap-4">
+            <div data-name="UserTurn" class="flex flex-row w-full h-fit items-start justify-end">
+              <div data-name="UserBubble" class="flex flex-col w-fit h-fit items-start justify-start px-3 py-2 rounded-card bg-subtle">
+                <p data-name="UserText" class="w-fit h-fit type-subtitle-reading text-text">跑一遍登录模块的测试并修复失败项。</p>
+              </div>
+            </div>
+            <div data-name="SettledReply" class="flex flex-col w-full h-fit items-start justify-start gap-2">
+              <div data-name="WorkTrace" class="flex flex-col w-full h-fit items-start justify-start gap-1">
+                <sp-use component="Button" data-name="TraceSummary" props="Kind: Ghost; State: Default; Content: Text" class="w-fit h-control-row">
+                  <p data-name="Label">已完成</p>
+                  <sp-use data-name="Trailing" props="Name: ChevronRight" class="shown"></sp-use>
+                </sp-use>
+              </div>
+              <sp-use component="ToolActivity" data-name="AllowedCommand" props="State: Collapsed" class="w-full h-fit">
+                <sp-use data-name="Icon" props="Name: Check"></sp-use>
+                <p data-name="Label">已允许 · 运行命令 `npm test -- login`</p>
+                <sp-use data-name="Chevron" class="hidden"></sp-use>
+              </sp-use>
+              <sp-use component="ToolActivity" data-name="DeniedEdit" props="State: Collapsed" class="w-full h-fit">
+                <sp-use data-name="Icon" props="Name: Close"></sp-use>
+                <p data-name="Label">已拒绝 · 修改 .env.local</p>
+                <sp-use data-name="Chevron" class="hidden"></sp-use>
+              </sp-use>
+              <sp-use component="ToolActivity" data-name="AnsweredQuestion" props="State: Collapsed" class="w-full h-fit">
+                <sp-use data-name="Icon" props="Name: Check"></sp-use>
+                <p data-name="Label">已回答 · 选择了 只修复表单校验</p>
+                <sp-use data-name="Chevron" class="hidden"></sp-use>
+              </sp-use>
+              <sp-use component="ToolActivity" data-name="ExpiredRead" props="State: Collapsed" class="w-full h-fit">
+                <sp-use data-name="Icon" props="Name: Close"></sp-use>
+                <p data-name="Label">已过期 · 读取 ~/.npmrc</p>
+                <sp-use data-name="Chevron" class="hidden"></sp-use>
+              </sp-use>
+              <p data-name="AssistantBody" class="w-full h-fit type-subtitle-reading text-text">表单校验的 3 个失败用例已修复，测试全部通过；.env.local 未改动。</p>
+              <div data-name="SettledReplyActions" class="flex flex-row w-full h-fit items-center justify-start gap-1">
+                <sp-use component="IconButton" data-name="CopyMessage" props="State: Default"><sp-use data-name="Icon" props="Name: Copy"></sp-use></sp-use>
+                <sp-use component="Button" data-name="Regenerate" props="Kind: Ghost; State: Default; Content: Leading" class="w-fit h-control-row">
+                  <sp-use data-name="Icon" props="Name: Refresh"></sp-use>
+                  <p data-name="Label">重新生成</p>
+                </sp-use>
+                <sp-use component="IconButton" data-name="MoreMessage" props="State: Default" data-click="overlay:对话/47b 消息更多菜单; position: bottom-left; relative-to: self; close-outside"><sp-use data-name="Icon" props="Name: More"></sp-use></sp-use>
+              </div>
+            </div>
+            <div data-name="MessageSpace" class="flex flex-col w-full h-full items-start justify-start"></div>
+          </div>
+          <div data-name="WorkspaceApprovals" class="flex flex-col w-full h-fit items-start justify-start gap-2">
+            <div data-name="PendingLine" class="flex flex-row w-full h-fit items-center justify-start gap-2">
+              <p data-name="PendingText" class="w-fit h-fit type-caption text-secondary">2 个 MCP 服务器在此工作区待批准 ·</p>
+              <sp-use component="Button" data-name="ReviewApprovals" props="Kind: Ghost; State: Disabled; Content: Text" class="w-fit h-control-row">
+                <p data-name="Label">批准</p>
+              </sp-use>
+            </div>
+            <div data-name="ApprovalConfirm" class="flex flex-col w-full h-fit items-start justify-start gap-2 p-3 bg-surface border border-border border-inside rounded-ctrl">
+              <p data-name="ConfirmText" class="w-full h-fit type-body text-text">允许 2 个 MCP 服务器 在工作区 ~/Projects/login-demo 中以你的权限运行当前配置？配置改变后需要重新批准，其他工作区仍要单独批准。</p>
+              <div data-name="ConfirmActions" class="flex flex-row w-fit h-fit items-center justify-start gap-2">
+                <sp-use component="Button" data-name="ConfirmApprove" props="Kind: Primary; State: Default; Content: Text" class="w-fit h-control-height">
+                  <p data-name="Label">批准</p>
+                </sp-use>
+                <sp-use component="Button" data-name="CancelApprove" props="Kind: Secondary; State: Default; Content: Text" class="w-fit h-control-height">
+                  <p data-name="Label">取消</p>
+                </sp-use>
+              </div>
+            </div>
+          </div>
+          <sp-use component="Composer" data-name="Composer" props="State: Complete" class="w-full h-fit">
+            <div data-name="Editor">
+              <div data-name="Controls">
+                <sp-use data-name="Model" data-click="overlay:交互/39 模型选择器; position: top-right; relative-to: self; close-outside"></sp-use>
+              </div>
+            </div>
+          </sp-use>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

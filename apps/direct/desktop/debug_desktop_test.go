@@ -45,8 +45,11 @@ func TestDiagnosticActionsUseActualNativeComposerAndCallbacks(t *testing.T) {
 		}
 	}
 	tester := ui.NewTester(v.Build, 900, 720)
-	if sends != 0 || !tester.HasText("DEMO · local fixture, no model service") {
+	if sends != 0 || !tester.HasText("DEMO · local fixture") {
 		t.Fatal("direct framing must describe the actual route without starting work")
+	}
+	if session, ok := tester.Access("Temporary session"); !ok || !session.Focusable || session.Description != "Closing Alva discards this conversation." || tester.HasText(session.Description) {
+		t.Fatal("temporary session consequence should be available on demand", session)
 	}
 	queue := make(chan func(), 1)
 	owner, methods, err := v.Diagnostic(ctx, func(fn func()) { queue <- fn }, func() ([]byte, error) {

@@ -1,5 +1,5 @@
 // INPUT: Alva Input (Text/Search; Select is its own control), TextArea and Field definitions, MyGo TextInputBase/TextAreaBase.
-// OUTPUT: Input, Password, TextArea: 32px subtle inputs with 1px border, 2px accent focus, danger error, read-only, disabled and busy states.
+// OUTPUT: Input, Password, TextArea: 32px token-styled inputs with focus/error/read-only/disabled/busy states and an optional named clear action.
 // POS: [L7 Kit] Input returns the editable element (Changed/Focused work on it); the surrounding box is a container that draws the border.
 //go:build desktop
 
@@ -31,7 +31,11 @@ type InputProps struct {
 	Busy bool
 	// Width fixes the width; zero fills the available width.
 	Width float32
-	Key   string
+	// OnClear, when set, shows a Close action in the trailing slot while the
+	// value is not empty (the Search kind's clear); it empties the value
+	// before calling OnClear.
+	OnClear func()
+	Key     string
 }
 
 // merge applies the enclosing Field's name and states.
@@ -125,6 +129,12 @@ func inputBox(c *ui.Context, value *string, p InputProps, trailing slotBuilder, 
 		switch {
 		case trailing != nil:
 			trailing(c, pl, p.Disabled)
+		case p.OnClear != nil && *value != "" && !p.Busy && !p.ReadOnly:
+			clear := p.OnClear
+			InlineAction(c, icon.Close, "Clear "+p.Label, InlineActionProps{Key: "clear", Tooltip: "清除", Disabled: p.Disabled, OnClick: func() {
+				*value = ""
+				clear()
+			}})
 		case p.Trailing != "" && !p.Busy:
 			Icon(c, p.Trailing, IconProps{Small: true, Tone: ToneSecondary})
 		}

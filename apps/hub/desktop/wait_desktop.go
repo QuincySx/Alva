@@ -120,16 +120,16 @@ func (p *NativePage) buildWaits(c *ui.Context) {
 	resolvable := !blocked && v.Status == engine.Waiting && v.Snapshot.State.Status == durable.Waiting && p.model.ActiveRunID == ""
 	ui.Row(c).Gap(8).Children(func() {
 		workspaceControlIconButton(c, "wait-refresh", "刷新", "refresh-cw", "secondary", p.paneBusy).Label("Refresh waiting tasks").OnClick(p.openWaits)
-		workspaceControlButton(c, "wait-continue", "继续这一轮", "primary", blocked || !v.CanResume).Label("Continue this waiting Turn").OnClick(func() {
+		workspaceControlButton(c, "wait-continue", "继续这一轮", "primary", blocked || !v.CanResume).Label("Continue this waiting Turn").
+			Tooltip("从检查点恢复这一轮。已完成的工具调用与输入不会重放。").OnClick(func() {
 			target := p.waitTarget()
 			p.waitAction(func(id string) error { _, err := p.Service.ResumeWait(p.ctx, id, target); return err })
 		})
 	})
 	ui.Scroll(c).Label("Waiting task details").Grow(1).MinHeight(0).Gap(8).Children(func() {
 		settingsPageTitle(c, "等待中的任务", "")
-		ui.Text(c, "等待时执行会退出并保留检查点。填写结果不会调用模型或工具；点“继续”才会恢复同一轮，之前的工具和输入不会重放。").FontSize(workspaceFontCaption).Wrap()
-		if !p.wait.Current {
-			ui.Text(c, "检查点不可用或正在刷新；操作前需要一次成功读取。").FontSize(workspaceFontCaption)
+		if !p.wait.Current && p.wait.Problem == "" {
+			ui.Text(c, "检查点暂不可用").Role(ui.RoleStatus).FontSize(workspaceFontCaption)
 		}
 		if p.wait.Problem != "" {
 			ui.Text(c, "检查点读取失败："+p.wait.Problem).FontSize(workspaceFontCaption).TextColor(c.Theme().Danger)
@@ -161,7 +161,7 @@ func (p *NativePage) buildWaits(c *ui.Context) {
 			canResolve := resolvable && live
 			ui.Text(c, fmt.Sprintf("%s · %s · %s 到期", r.Kind, r.ID, r.ExpiresAt.Format("2006-01-02 15:04:05 MST"))).Bold()
 			if !live {
-				ui.Text(c, "请求已过期。请先检查检查点，再决定是否放弃。").FontSize(workspaceFontCaption)
+				ui.Text(c, "请求已过期").Role(ui.RoleStatus).FontSize(workspaceFontCaption)
 			}
 			if r.Kind == "question" {
 				ui.Column(c.Key("wait-question-" + r.ID)).Gap(4).Children(func() {
@@ -172,7 +172,7 @@ func (p *NativePage) buildWaits(c *ui.Context) {
 			ui.TextArea(c.Key("wait-payload-"+r.ID), &payload).Label("Complete stored request — untrusted data").ReadOnly(true).Height(160)
 			ui.Text(c, "绑定："+r.Binding).FontSize(11)
 			if len(r.Result) != 0 {
-				ui.Text(c, "结果已保存；点“继续”之前执行保持暂停。")
+				ui.Text(c, "结果已保存").Role(ui.RoleStatus)
 				result := string(r.Result)
 				ui.TextArea(c.Key("wait-result-"+r.ID), &result).Label("Complete saved result — untrusted data").ReadOnly(true).Height(80)
 				continue

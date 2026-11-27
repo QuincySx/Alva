@@ -1,0 +1,37 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>交互 / 46i 差异中的文件菜单</title>
+  <link rel="stylesheet" href="../../tokens.css">
+</head>
+<body data-canvas="01 产品界面" class="w-[216px] h-fit flex flex-col items-start justify-start bg-transparent">
+  <!-- 来源：requirements/resources.md。差异查看时的当前文件路径操作。 -->
+  <div data-name="DiffFileMenu" class="flex flex-col w-full h-fit items-start justify-start gap-1 p-2 bg-surface border border-border border-inside rounded-card shadow-popup">
+    <sp-use component="MenuItem" data-name="CopyPath" props="State: Default" data-click="close-overlay" class="w-full h-fit">
+      <sp-use data-name="Icon" class="hidden"></sp-use>
+      <div data-name="Copy">
+        <p data-name="Label">复制路径</p>
+        <p data-name="Description" class="hidden"></p>
+      </div>
+      <p data-name="Shortcut" class="hidden"></p>
+    </sp-use>
+    <sp-use component="MenuItem" data-name="CopyRelativePath" props="State: Default" data-click="close-overlay" class="w-full h-fit">
+      <sp-use data-name="Icon" class="hidden"></sp-use>
+      <div data-name="Copy">
+        <p data-name="Label">复制相对路径</p>
+        <p data-name="Description" class="hidden"></p>
+      </div>
+      <p data-name="Shortcut" class="hidden"></p>
+    </sp-use>
+    <sp-use component="MenuItem" data-name="ShowInFinder" props="State: Default" data-click="close-overlay" class="w-full h-fit">
+      <sp-use data-name="Icon" class="hidden"></sp-use>
+      <div data-name="Copy">
+        <p data-name="Label">在 Finder 中显示</p>
+        <p data-name="Description" class="hidden"></p>
+      </div>
+      <p data-name="Shortcut" class="hidden"></p>
+    </sp-use>
+  </div>
+</body>
+</html>

@@ -81,13 +81,13 @@ jobs:
         run: |
           node -e "if (Number(process.versions.node.split('.')[0]) < 20) process.exit(1)"
           node --test integration/protocol/aep/javascript/test/runtime.test.mjs
-      - name: Full native and headless race regressions
+      - name: Headless Go regressions and static checks
         # Metered SDK and CLI cases include native compilation in their real
         # wall-clock budget. Do not compete cold compilers across packages;
         # each package's actual concurrency/race tests still run unchanged.
-        run: go test -mod=readonly -race -p 1 -timeout 6m -count=1 -tags desktop ./...
-      - name: Static checks and tagged dependency firewall
-        run: go vet -mod=readonly -tags desktop ./...
+        run: tools/qa/check.sh full
+      - name: Isolated Hub smoke startup
+        run: tools/qa/check.sh smoke
       - name: Browser-portable SDK
         env:
           CGO_ENABLED: '0'

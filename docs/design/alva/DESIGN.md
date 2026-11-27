@@ -1,5 +1,51 @@
 # Alva 桌面原型与界面契约
 
+## 从主页面核对菜单和弹窗 · 2026-11-24
+
+在正式包的「01 产品界面」打开[对话与面板](<./alva.smallpen/pages/工作台/22 对话与面板.html>)。桌面 HTML 和窄窗 HTML 分开维护。「02 界面规范」的[浮层规范](./alva.smallpen/pages/规范/浮层规范.html)定义 Popup 的锚点、Dialog 的标题／正文／操作区，以及 Modal 打开期间的背景遮罩、焦点和关闭规则。
+
+| 从哪里打开 | 在画板上核对什么 |
+|---|---|
+| 左栏搜索、项目加号、任务行「…」 | 搜索已存任务与消息、按路径导入 Git 仓库、重命名或删除所指任务。两个任务对话框使用同一示例「整理需求文档」。[任务行菜单](./alva.smallpen/pages/工作台/任务行菜单.html) |
+| 主聊天标题、消息、输入框 | 会话「…」作用于当前会话；消息「…」作用于所点回复；子智能体历史回复单独提供复制。输入框加号可进入新建或已保存的目标。[会话操作](<./alva.smallpen/pages/交互/46b 会话操作.html>)、[子智能体消息菜单](<./alva.smallpen/pages/对话/47c 子智能体消息更多菜单.html>)、[任务目标](./alva.smallpen/pages/工作台/任务目标.html) |
+| 主聊天阅读历史 | 消息区底部居中浮出「跳到最新消息」。从历史示例点胶囊可回到 22 的跟随态。[22b 阅读历史](<./alva.smallpen/pages/工作台/22b 阅读历史.html>)、[行为契约](./requirements/home-composer.md#req_alva_conversation_jump_to_latest--跳到最新消息) |
+| 右栏空态、「＋」、资料标签、文件阅读区 | 空态直接列出工具；跟在标签后的加号打开资料菜单。标签菜单作用于该标签，阅读选项属于当前文件。[22c 资料区空态](<./alva.smallpen/pages/工作台/22c 资料区空态.html>)、[资料添加](<./alva.smallpen/pages/交互/46 资源添加菜单.html>)、[项目文件](<./alva.smallpen/pages/工作台/59 项目文件.html>) |
+| 模型选择器和连接设置 | 聊天模型选择器锚定在输入框。已有会话可调整当前会话参数，新任务可调整模型默认参数。设置页的默认模型选择器向下展开，连接列表里的参数按钮编辑该连接的模型。新增与编辑模型以居中模态打开。[聊天模型参数](<./alva.smallpen/pages/交互/39b 当前会话模型参数.html>)、[连接模型设置](<./alva.smallpen/pages/连接/42 模型设置.html>) |
+| 设置、运行状态、本轮改动 | 启用 Git、启用 Shell、恢复 MCP 默认、停止任务和审阅本轮改动均有具体画板。[启用 Git](<./alva.smallpen/pages/设置/34b 启用 Git 访问.html>)、[停止任务](<./alva.smallpen/pages/运行/58b 确认停止任务.html>)、[本轮改动](<./alva.smallpen/pages/对话/52b 本轮改动对话框.html>) |
+
+右栏「＋」的六个资料入口分别连接到[项目文件](<./alva.smallpen/pages/工作台/59a 项目文件待选.html>)、[Git 改动](<./alva.smallpen/pages/工作台/60 Git 改动.html>)、[浏览器](<./alva.smallpen/pages/工作台/61 浏览器.html>)、[协作](<./alva.smallpen/pages/工作台/62 协作.html>)、[后台进程](<./alva.smallpen/pages/工作台/63 后台进程.html>)和[后台 Agent](<./alva.smallpen/pages/工作台/64 后台 Agent.html>)。后台活动按所选会话归属，见[观察范围与验收](./requirements/resources.md#req_alva_resources_session_activity--当前会话的后台活动)。Inspector 和执行轨迹详情留待后续细化。设置共用确认框以启用 Shell、恢复 MCP 默认为示例，其他确认文案按业务状态变化。
+
+桌面新增或调整菜单项时，核对触发控件、目标对象、浮层和返回位置。业务画面直接维护在 `pages/`。共享部件在 `source/` 修改后生成，再运行生成器一致性检查和 SmallPen 包检查。右键、双击、真实保存和权限生效由桌面交互测试验收。设置重设计目录里的八张对照稿继续按评审稿使用。
+
+## 工作台右栏 · 2026-11-24
+
+已选会话的空右栏在正文中央列出可用工具，组内左对齐。右栏加号跟在标签后，关闭最后一个资料标签回到工具列表。单击文件在右侧文件树的左边预览，双击固定为独立标签。项目文件和独立标签都可收起文件树。改动状态显示在路径旁，差异在正文区域打开；干净的 Markdown 标题栏提供源码／预览切换。标签操作在标签右键菜单中。后台进程和 Agent 由用户主动打开，状态变化保留当前观察位置和聊天焦点。[窗口规则与验收](./requirements/resources.md#中间聊天区与右侧资料区)
+
+## 工作台文件阅读 · 2026-11-25
+
+文件、Markdown 和差异共用连续的阅读面。右侧文件树贴齐通栏工具条下缘，沿用左栏的表面、边框与圆角。路径右侧使用文件框内的加减号、带放大镜的折角纸张、项目符号列表和省略号，分别操作差异、Markdown、文件树和当前文件。有可确认的 Git 改动时，目录首行的放大镜输入旁出现漏斗。正文查找从文件菜单打开。宽窗为文件阅读提供更宽的默认资料栏，分隔条以用户保存的位置为准。[文件阅读契约](./requirements/resources.md#工作台文件阅读层级--2026-11-25)
+
+[59 项目文件](<./alva.smallpen/pages/工作台/59 项目文件.html>) · [59 窄窗](<./alva.smallpen/pages/工作台/59 项目文件.tablet.html>) · [59e 差异](<./alva.smallpen/pages/工作台/59e 项目文件差异.html>) · [59h 正文查找](<./alva.smallpen/pages/工作台/59h 文件中查找.html>) · [59i 只看改动](<./alva.smallpen/pages/工作台/59i 只看改动.html>)
+
+## 浮层规范 · 2026-11-23
+
+正式 SmallPen 包的「02 界面规范」画布包含「规范 / 浮层规范」。共享外观使用 surface、border、radius.card 和 shadow.popup。
+
+- **Popup（锚定浮层）**用审批方式菜单演示。浮层以触发控件为基准留 4 dp，空间不足时换侧。按 Esc 关闭后焦点回到触发控件。
+- **Dialog（对话框）**用添加连接表单演示标题、正文和底部操作的容器结构。画板单独展示容器。该表单实际以模态打开，在窗口内居中，四周至少留 24 dp 并避开原生标题栏。
+- **Modal（模态状态）**用停止任务确认演示。35% 遮罩下仍可看见运行状态，背景无法点击或接收键盘焦点，Tab 在对话框内移动。关闭后回到触发控件。Kit 支持 Esc 和点遮罩关闭，写入中的流程可拦截关闭。
+
+对话框仅正文区域滚动，标题和操作区固定。正文边缘与 12 dp 轨道留 4 dp，轨道外侧保留 8 dp。短内容保持同一对齐线，MyGo 在内容溢出并悬停或拖动时显示滚动条。轨道尺寸复用现有间距；滚动条随原生滚动区创建，绘制样例作为画板的组合说明。静态画板展示溢出的首屏，底部以下的内容在原生表单中通过滚动到达。[浮层规范](./alva.smallpen/pages/规范/浮层规范.html) · [25 配置连接](./alva.smallpen/pages/连接/25%20配置连接.html)
+
+
+## 桌面工作台视觉复核 · 2026-11-18
+
+本轮按用户指定的 ui-design-filipiuk-style 扩到整个工作台，并同步原生Go呈现。保留Alva的紫色与正常密度，集中整理导航选中、标签对比、过程层级、输入区状态和文件阅读身份；共享NavItem／Tab／Composer由Python正本生成，22宽窄版、44和59系列直接组合，无新增Token、组件或变体轴。具体视觉规则分别在 [home-composer](./requirements/home-composer.md) 与 [resources](./requirements/resources.md)。
+
+后续按用户反馈，侧栏复合行的hover／选中底色贯穿正文与右侧操作，正文、三角和省略号仍各自独立响应；正式Sidebar组合将底色交给父行，不新增组件轴。
+
+设计数据、原生无窗口回归和真实macOS窗口分开验收；最终截图、测试命令、全包race超时及实窗异步刷新观察限制见 [MIGRATION](../../../MIGRATION.md#2026-11-18-桌面工作台视觉复核)。正式稿仍在同一份alva.smallpen，临时PNG不作为另一个审阅网站或生产实现。
+
 ## 本轮原生接线回执 · 2026-11-15
 
 最终保存稿revision `073e4f7a107d333decf30d97e6480942bfa36bc3a0a6c541e16bb5d28a1d00fb`。普通聊天阅读列、四层过程、Worktree可选会话层和31阅读设置已接原生共享服务；基础Codex真实读写／审批／Stop／重开通过，详见[根MIGRATION](../../../MIGRATION.md#2026-11-15-原生-ui-与标准-codex-链路)。系统窗口捕获受阻，Go控件、SmallPen原生PNG、实际callback和OS视觉分别记录；伙伴／群组和自动化延期。没有将24页或495变体数量当成功能完成率。
@@ -182,7 +228,7 @@ AI 接手或使用 CLI 修改前先读 [SmallPen CLI 使用指南](./CLI-GUIDE.m
 
 用户明确要求“直接改”，本轮转入运行端实施，不再等待静态图视觉确认。共享定义及22代表布局已保存回正式包：Foundation `1268268b4445af4409543fe20164cdd255160cb9e4e2031a094446f0dd91e94c`，Product `d8fb60ba7192050c123b3fc6c095e37a4eff5af280a214dca086d958507eca1b`。以下本日早先的窗口壳记录保留历史修订，本节与原生requirements是当前规则入口；较早导出的图片不改标为新revision。
 
-左侧32开关展开时在左栏右上角，收起时移动到红绿灯右侧；Main外框与标题同步向左，标题最终排在开关右侧8。展开反向。右开关始终固定于窗口右上安全区，独立于Main/RightWorkspace动画父容器，每帧不漂移；右栏打开才显示标签/Add/More，收起后只留开关。右侧关闭时只显示展开入口；分栏时Main外框实际收窄，右栏与Main同级，顶部复用36 Tabbar、32动作，More和资料弹出/收回操作归入右栏。低于既有阅读宽度时保留资源专注，窗口壳保留同一收起动作，主工具行/Tabbar只预留相应32槽，不重复构建开关；点击右侧入口不退出当前业务面板，也不自动折叠左栏。已有保存视图继续恢复，新空视图需明确打开；首页只开空右栏，选择任务是单独动作。
+左侧32开关展开时在左栏右上角，收起时移动到红绿灯右侧；Main外框与标题同步向左，标题最终排在开关右侧8。展开反向。右开关始终固定于窗口右上安全区，独立于Main/RightWorkspace动画父容器，每帧不漂移；右栏打开才显示标签/Add/More，收起后只留开关。右侧关闭时只显示展开入口；分栏时Main外框实际收窄，右栏与Main同级，顶部复用36 Tabbar、32动作，右栏「…」承载当前资料标签的移动、关闭、弹出和资料窗收回。会话操作在中间页头，应用操作随左侧导航。低于既有阅读宽度时保留资源专注，窗口壳保留同一收起动作，主工具行/Tabbar只预留相应32槽，不重复构建开关；点击右侧入口不退出当前业务面板，也不自动折叠左栏。已有保存视图继续恢复，新空视图需明确打开；首页只开空右栏，选择任务是单独动作。
 
 左/中/右复用既有16圆角；左右subtle、中间surface，外距和区域间隔仍12，不增加圆角档位或装饰描边。开合使用MyGo原生160ms位置/尺寸过渡，两个开关均由不动的窗口壳持有稳定控件身份；只有左开关的位置参与过渡，支持中途反向；标题局部位置与主框同步，避免先向右跳；原生退出快照只持有构建时捕获的绘制值，不跨帧读取已过期Element。已提交的减弱动效偏好与系统要求取或，立即切换；连续拖动分隔器直接跟手，动画结束不保留常驻刷新。
 
@@ -296,7 +342,9 @@ Product revision `0c285b1d5e710f87559a6b84c6bb8b312ba1cbe26a73981a6ed23e8e488411
 
 ## General与原生编辑器组件对齐 · 2026-10-26
 
-模型选择器39的原生ModelRow后续校准已按相同两包修订核对：整行hover/selected覆盖右侧收藏与参数，复用既有32px动作/20px图标、8/12内距、8间隔和14/600标题；选中使用subtle底色。正式组件没有额外勾号，已从实现撤去。原生明暗、长名称及独立操作的[定向审查](./exports/archive/model-picker-2026-10-26/report.md)与旧General/菜单证据分别记录，未反改设计来适配实现。
+2026-11-23 更新：39 的模型行在左侧用既有图标位标识 API 模型或本机智能体；选中后同一位置换成强调色勾号。文字和整行高亮保留，收藏和参数有各自的点击区域。
+
+2026-10-26 记录：模型选择器39的原生ModelRow后续校准已按相同两包修订核对：整行hover/selected覆盖右侧收藏与参数，复用既有32px动作/20px图标、8/12内距、8间隔和14/600标题；选中使用subtle底色。正式组件没有额外勾号，已从实现撤去。原生明暗、长名称及独立操作的[定向审查](./exports/archive/model-picker-2026-10-26/report.md)与旧General/菜单证据分别记录，未反改设计来适配实现。
 
 当前Product revision为 `587801a76b8311d623f3cd89b65328b030a6cc09d370558c1cbb2fab23f80152`，Foundation保持 `1f19aafa7ac0e316c04ed462b13716ed2a8ea5e11500b71ef488bfdcfe13284b`。公开typed批次仅隐藏31的Density、Language及未实现Interaction分组，并同步两条既有preferences说明；节点/组件/原型/annotation身份保留，不另加Token或变体。下节 `b11e…` 继续绑定它的元数据批次。
 
@@ -377,7 +425,7 @@ Foundation保存revision为`1f19aafa7ac0e316c04ed462b13716ed2a8ea5e11500b71ef488
 | 权限 Ask / Auto / Full | 下一次明确 Send 生效，运行、waiting、checkpoint 冻结；Full 在同一菜单确认范围。Auto 仅自动批准已知原生工作区文件写入；命令、网络、MCP、未知效果仍问。设计中的安全命令自动分类仍未实现 | `product.SetPermissionPolicy`、共享 Settings、bootstrap 审批 handler 和原 Guard；核对保存/重开、Full 取消、越界拒绝、当前 Attempt 不变 |
 | Plan | 最高只读，切入重置 Ask；选择权限显式退出，退出不恢复旧 Full；进程/网络集成本轮不装配 | product 与 Attempt 准入、native Guard；读/拒写、冻结恢复和 external fallback 零调用 |
 | 连接 / 手填模型 | 稳定 ID + revision 的创建、编辑、启停、二次删除；空 Key 编辑保留，Clear 或 Auth=none 清除。秘密存私有 SQLite 分表，未加密，不宣称系统钥匙串 | `product.ConnectionsService` / `hub.ConnectionsStore`、bootstrap；CAS 冲突、失败保稿、脱敏读取、重开与 exact-revision 路由准入 |
-| 连接测试 / 自动目录 | 已有四协议显式目录 GET、六态、搜索/分页/选择及手填合并；自定义/本地须明确同源目录地址，保存不联网。Test仅证明目录访问，不冒称推理成功 | `ConnectionsService.TestConnection/FetchModels`；真实本地HTTP、401/超时/空目录、来源变更、取消/迟到结果与Close回归 |
+| 检查及获取模型列表 | 四协议从服务商读取模型列表。检查逐个验证密钥，获取把响应显示成可筛选、可加入草稿的候选。要验证模型回复，从已启用模型行点「测试模型」，预览计划后运行 | `ConnectionsService.TestConnection/FetchModels`；真实本地HTTP、401/超时/空目录、来源变更、取消/迟到结果与Close回归 |
 | 本机 Agent 来源 | 用户确认直接复用明确选择的本机 Codex CLI 配置/登录状态；不自建登录/退出，不扫描或复制凭据。真实调用边界见根 MIGRATION，Claude仅fixture | 实际 Agent adapter、显式 executable/config route；来源变化拒绝、同thread恢复和真实取消/join |
 | 联合模型选择器 | 已有真实连接/模型聚合、搜索/筛选、收藏、兼容Agent及默认参数Save/Reload；独立偏好revision不改连接授权，实际Attempt冻结并应用参数。当前会话覆盖已有按账户/模型独立CAS、清除和下一新Turn生效；运行/Waiting保留原Attempt。Context上限缺可信声明时保持未声明，不冒用样例 | 产品目录/路由与ConnectionsService提供事实；16384路由虚拟列表、失效拒绝、真实Provider请求、等待续轮冻结及未知回执Reload回归 |
 | 新建目标 | 已有共用表单、稳定目标事实、项目/会话范围、RequestID幂等回执及可移除草稿引用；首次明确Send才绑定真实会话与原件Artifact。原件消费目前仅Alva | `GoalsService` / `GoalStore`与既有Submit链；创建/取消零执行、失败保稿、未知回执显式重试、最大转义原件、真实首发/重开回归 |

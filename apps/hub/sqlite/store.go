@@ -79,6 +79,9 @@ func Open(ctx context.Context, dir string) (*Store, error) {
 		`CREATE TABLE IF NOT EXISTS hub_attempts(id TEXT PRIMARY KEY,session TEXT NOT NULL REFERENCES hub_sessions(id),turn TEXT NOT NULL REFERENCES hub_turns(id),status TEXT NOT NULL,data BLOB NOT NULL)`,
 		`CREATE TABLE IF NOT EXISTS hub_events(seq INTEGER PRIMARY KEY AUTOINCREMENT,session TEXT NOT NULL REFERENCES hub_sessions(id),turn TEXT REFERENCES hub_turns(id),attempt TEXT REFERENCES hub_attempts(id),data BLOB NOT NULL)`,
 		`CREATE INDEX IF NOT EXISTS hub_events_session ON hub_events(session,seq)`,
+		`CREATE INDEX IF NOT EXISTS hub_events_session_activity ON hub_events(session,seq) WHERE ` + strings.ReplaceAll(agentHistoryFilter, "e.data", "data"),
+		`CREATE TABLE IF NOT EXISTS hub_navigation_read_origin(id INTEGER PRIMARY KEY CHECK(id=1), seq INTEGER NOT NULL)`,
+		`CREATE TABLE IF NOT EXISTS hub_navigation_reply_reads(seq INTEGER PRIMARY KEY REFERENCES hub_events(seq) ON DELETE CASCADE)`,
 		`CREATE INDEX IF NOT EXISTS hub_events_turn ON hub_events(turn,seq)`,
 		`CREATE TABLE IF NOT EXISTS hub_fallback(session TEXT PRIMARY KEY REFERENCES hub_sessions(id),data BLOB NOT NULL)`,
 		`CREATE TABLE IF NOT EXISTS hub_handoffs(id TEXT PRIMARY KEY,session TEXT NOT NULL REFERENCES hub_sessions(id),data BLOB NOT NULL)`,
@@ -319,6 +322,11 @@ func Open(ctx context.Context, dir string) (*Store, error) {
 		return nil, err
 	}
 	if err = workspaceFeaturesSchema(ctx, initialization); err != nil {
+		initialization.Rollback()
+		s.Close()
+		return nil, err
+	}
+	if err = lastSessionSchema(ctx, initialization); err != nil {
 		initialization.Rollback()
 		s.Close()
 		return nil, err
@@ -723,7 +731,7 @@ func beginAttempt(ctx context.Context, tx *sql.Tx, session hub.Session, branch h
 	turn.ActiveAttemptID = id
 	return attempt, writeTurn(ctx, tx, *turn)
 }
-func handoff(ctx context.Context, tx *sql.Tx, session hub.Session, branch hub.Branch) (*hub.Handoff, error) {
+func handoff(ctx context.Context, tx *sql.Tx, session hub.Session, branch hub.Branch, prompt string, attachmentCount int) (*hub.Handoff, error) {
 	visible, visibleArgs, err := versionPredicate(ctx, tx, session, "ht.seq", true)
 	if err != nil {
 		return nil, err
@@ -825,6 +833,9 @@ func handoff(ctx context.Context, tx *sql.Tx, session hub.Session, branch hub.Br
 			}
 		}
 	}
+	if err = addHandoffHistory(ctx, tx, session, branch, value, filter, visibleArgs, prompt, attachmentCount); err != nil {
+		return nil, err
+	}
 	return protectHandoff(value)
 }
 func beginTurn(ctx context.Context, tx *sql.Tx, id, prompt string) (hub.Claim, error) {
@@ -898,7 +909,7 @@ func beginComposerTurnAs(ctx context.Context, tx *sql.Tx, id string, input hub.C
 		if route != nil {
 			branch.Target = *route
 		}
-		h, err := handoff(ctx, tx, session, branch)
+		h, err := handoff(ctx, tx, session, branch, prompt, len(input.Files)+len(input.Skills))
 		if err != nil {
 			return err
 		}
@@ -1057,7 +1068,7 @@ func (s *Store) BeginFallback(ctx context.Context, previous string, target hub.T
 		if err != nil {
 			return err
 		}
-		h, err := handoff(ctx, tx, detail.Session, branch)
+		h, err := handoff(ctx, tx, detail.Session, branch, turn.Prompt, len(turn.InputFiles)+len(turn.InputSkills))
 		if err != nil {
 			return err
 		}

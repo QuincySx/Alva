@@ -1,24 +1,27 @@
 // INPUT: Foundation sidebar dimensions, page-local layout intent and native MyGo splitter input.
-// OUTPUT: Shared pointer/keyboard splitter, bounded sidebar width and explicit collapsed navigation intent.
+// OUTPUT: Shared pointer/keyboard splitter and responsive navigation, conversation and resource widths, including the default file reader split.
 // POS: [L7 Hub UI] Changes presentation only; persistence and execution remain with their existing owners.
 //go:build desktop
 
 package hubdesktop
 
 import (
-	"time"
-
 	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/apps/ui/kit/theme"
 	"github.com/egoist/mygo/ui"
 )
 
 const (
 	workspaceConversationMinWidth float32 = 432
-	workspaceWindowInset          float32 = 8
-	workspaceRegionGap            float32 = 8
-	workspacePaneRadius           float32 = 16 // Foundation ui.radius.card, shared by all three panes.
+	workspaceCompactSidebarWidth  float32 = 192 // Room for the native left band and navigation controls.
+	workspaceResourceMinWidth     float32 = 320
+	workspaceResourceMaxWidth     float32 = 960
+	workspaceFileReaderWidth      float32 = 656
+	workspaceWindowInset          float32 = theme.Space2
+	workspaceRegionGap            float32 = theme.Space2
+	workspacePaneRadius           float32 = theme.RadiusCard
 	workspaceShellWidth                   = 2*workspaceWindowInset + workspaceRegionGap
-	workspacePaneMotionDuration           = 160 * time.Millisecond
+	workspacePaneMotionDuration           = theme.MotionNormal
 )
 
 func workspacePaneTransition() ui.ElementTransition {
@@ -130,18 +133,87 @@ func (p *NativePage) workspaceSidebarDisplayedWidth(viewport float32) float32 {
 		width = hub.DefaultSidebarWidth
 	}
 	// A smaller viewport changes only the display, never the saved preference.
-	return min(max(float32(hub.MinSidebarWidth), width), p.workspaceSidebarMaximumWidth(viewport))
+	minimum, maximum := p.workspaceSidebarWidthBounds(viewport)
+	return min(max(minimum, width), maximum)
 }
 
-func (p *NativePage) workspaceShellHorizontalInset() float32 {
-	if p.layout.sidebarCollapsed {
-		return 2 * workspaceWindowInset
+func (p *NativePage) workspaceSidebarWidthBounds(viewport float32) (minimum, maximum float32) {
+	minimum = hub.MinSidebarWidth
+	maximum = viewport - workspaceShellWidth - 48 - workspaceConversationMinWidth
+	if p.workspaceResourcesVisible() && !p.workspaceResourcesFullWidth() {
+		maximum = viewport - workspaceShellWidth - workspaceRegionGap - p.workspaceSplitConversationWidth(viewport) - workspaceResourceMinWidth
+		minimum = min(minimum, max(workspaceCompactSidebarWidth, maximum))
 	}
-	return workspaceShellWidth
+	return minimum, max(minimum, min(hub.MaxSidebarWidth, maximum))
 }
 
-func (p *NativePage) workspaceSidebarMaximumWidth(viewport float32) float32 {
-	return max(float32(hub.MinSidebarWidth), min(float32(hub.MaxSidebarWidth), viewport-workspaceShellWidth-48-workspaceConversationMinWidth))
+func (p *NativePage) workspaceSplitConversationWidth(viewport float32) float32 {
+	regular := workspaceConversationMinWidth + 2*float32(theme.Space4) // Transcript and composer side padding.
+	if p.layout.sidebarCollapsed {
+		return regular
+	}
+	// When both auxiliary panes are open, share the narrow-window space
+	// between navigation and conversation before compressing the resources.
+	available := viewport - workspaceShellWidth - workspaceRegionGap - workspaceCompactSidebarWidth - workspaceResourceMinWidth
+	return max(workspaceConversationMinWidth, min(regular, available))
+}
+
+func (p *NativePage) workspaceResourceWidth(preferred, viewport float32) float32 {
+	if preferred == 0 {
+		preferred = theme.SizePanel(false)
+		if p.workspaceReadingTabsOpen() {
+			preferred = workspaceFileReaderWidth
+		}
+	}
+	insets := workspaceShellWidth
+	if !p.layout.sidebarCollapsed {
+		insets += workspaceRegionGap
+	}
+	available := max(float32(0), viewport-insets-p.workspaceSidebarDisplayedWidth(viewport))
+	// Even below the native window minimum, keep both panes in the layout.
+	conversation := min(p.workspaceSplitConversationWidth(viewport), available*2/3)
+	return min(preferred, workspaceResourceMaxWidth, available-conversation)
+}
+
+func (p *NativePage) workspaceReadingTabsOpen() bool {
+	if s := p.workspaceResourceSession(); s != nil {
+		for _, tab := range s.view.Tabs {
+			if p.resourcePanels.view(tab.Kind).reader {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (p *NativePage) resizeWorkspaceResources(s *workspaceResourceSession, value, viewport float32) {
+	if s != p.workspaceResourceSession() || !s.loaded || p.workspaceResourcesFullWidth() {
+		return
+	}
+	value = p.workspaceResourceWidth(max(workspaceResourceMinWidth, value), viewport)
+	if value >= workspaceResourceMinWidth && value != p.workspaceResourceWidth(s.view.Width, viewport) {
+		s.view.Width = value
+		p.changedWorkspaceResources()
+	}
+}
+
+func (p *NativePage) buildWorkspaceResourceResize(c *ui.Context, s *workspaceResourceSession, viewport float32) {
+	maximum := p.workspaceResourceWidth(workspaceResourceMaxWidth, viewport)
+	workspaceSplitter(c, &p.resources.resize, workspaceSplitterSpec{
+		key: "resource-resize", label: "Resize resource workspace",
+		tooltip: "拖动调整资料宽度；方向键调整，Home 恢复默认宽度",
+		minimum: min(workspaceResourceMinWidth, maximum), maximum: maximum, width: p.workspaceResourceWidth(s.view.Width, viewport), direction: -1,
+		valid: func() bool {
+			return maximum > workspaceResourceMinWidth && p.workspaceResourceSession() == s && s.loaded && !p.workspaceResourcesFullWidth()
+		},
+		resize: func(value float32) { p.resizeWorkspaceResources(s, value, viewport) },
+		reset: func() {
+			if s.view.Width != 0 {
+				s.view.Width = 0
+				p.changedWorkspaceResources()
+			}
+		},
+	}).Left(-8)
 }
 
 func (p *NativePage) changeWorkspaceSidebar(width float32, collapsed bool) {
@@ -168,13 +240,16 @@ func (p *NativePage) toggleWorkspaceSidebar() {
 
 func (p *NativePage) buildWorkspaceSidebarResize(c *ui.Context, viewport float32) {
 	width := p.workspaceSidebarDisplayedWidth(viewport)
+	minimum, maximum := p.workspaceSidebarWidthBounds(viewport)
 	workspaceSplitter(c, &p.layout.sidebarResize, workspaceSplitterSpec{
 		key: "sidebar-resize", label: "Resize session navigation",
 		tooltip: "拖动调整导航宽度；方向键调整，Home 恢复默认宽度",
-		minimum: hub.MinSidebarWidth, maximum: p.workspaceSidebarMaximumWidth(viewport), width: width, direction: 1,
-		valid: func() bool { return !p.layout.sidebarCollapsed && !p.isWorkspaceSettings() },
+		minimum: minimum, maximum: maximum, width: width, direction: 1,
+		valid: func() bool { return minimum < maximum && !p.layout.sidebarCollapsed && !p.isWorkspaceSettings() },
 		resize: func(value float32) {
-			p.changeWorkspaceSidebar(min(value, p.workspaceSidebarMaximumWidth(viewport)), false)
+			if value = max(minimum, min(value, maximum)); value != width {
+				p.changeWorkspaceSidebar(value, false)
+			}
 		},
 		reset: func() { p.changeWorkspaceSidebar(0, false) },
 	}).Left(width - 8)

@@ -1,0 +1,1381 @@
+<!doctype html>
+<html lang="zh-CN" data-appearance="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'unsafe-inline'; font-src 'self'; form-action 'none'; base-uri 'none'">
+<title>Alva 设置 · 交互设计稿</title>
+<link rel="stylesheet" href="./alva.smallpen/tokens.css">
+<style>
+:root{color-scheme:light;--rail:224px;--content:1024px;--ease:160ms ease}
+:root[data-appearance=dark]{color-scheme:dark}
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;background:var(--color-canvas);color:var(--color-text);font:400 14px/1.6 var(--font-family),"PingFang SC","Microsoft YaHei",sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+button,a{-webkit-tap-highlight-color:transparent}
+button{cursor:pointer}
+button:disabled{cursor:default;opacity:.48}
+a{color:inherit;text-decoration:none}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--color-accent);outline-offset:3px}
+h1,h2,h3,h4,p{margin:0} h2,h3,h4,strong{font-weight:600}
+small,.muted{color:var(--color-secondary)}
+small{font-size:12px}
+code,.mono{font-family:var(--font-mono),ui-monospace,monospace;font-size:12px;overflow-wrap:anywhere}
+[hidden]{display:none!important}
+.icon{font:400 17px/1 var(--font-icons),sans-serif;display:inline-grid;place-items:center;flex:none;width:18px;height:18px;vertical-align:middle}
+.shell{min-height:100dvh;display:grid;grid-template-columns:var(--rail) minmax(0,1fr)}
+.rail{position:sticky;top:0;height:100dvh;background:var(--color-sidebar);border-inline-end:1px solid var(--color-border);padding:22px 14px 16px;display:flex;flex-direction:column;overflow:auto}
+.brand{display:flex;align-items:center;gap:10px;padding:0 8px 22px;line-height:1.1;font-size:20px;letter-spacing:-.055em;font-weight:600}
+.brandmark{width:28px;height:28px;border-radius:8px;background:var(--color-accent);color:var(--color-on-accent);display:grid;place-items:center;position:relative;box-shadow:0 2px 5px color-mix(in srgb,var(--color-accent) 20%,transparent)}
+.brandmark .icon{font-size:17px}
+.search-trigger{display:flex;align-items:center;gap:8px;width:100%;padding:8px 9px;margin-bottom:20px;text-align:left;background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-ctrl);font-size:12px;color:var(--color-secondary)}
+kbd{margin-inline-start:auto;font:400 10px var(--font-mono),monospace;border:1px solid var(--color-border);padding:2px 4px;border-radius:4px;white-space:nowrap}
+.nav-group+.nav-group{margin-top:15px}
+.nav-caption{font-size:11px;color:var(--color-secondary);padding:0 9px 5px}
+.navlink{display:flex;align-items:center;gap:9px;min-height:37px;margin-block:1px;padding:6px 9px;border-radius:var(--radius-ctrl);color:var(--color-secondary);font-size:13px;transition:background var(--ease),color var(--ease)}
+.navlink .icon{font-size:16px}
+.navlink:hover,.search-trigger:hover{background:var(--color-hover);color:var(--color-text)}
+.navlink.active{color:var(--color-accent);background:var(--color-accent-soft);font-weight:600}
+.workspace{min-width:0}
+.topbar{min-height:66px;position:sticky;top:0;z-index:4;background:var(--color-canvas);border-bottom:1px solid var(--color-border);display:flex;align-items:center}
+.frame{width:100%;max-width:calc(var(--content) + 96px);padding-inline:48px;margin-inline:auto}
+.topbar-inner{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.crumbs{display:flex;flex-wrap:wrap;align-items:center;gap:8px;color:var(--color-secondary);font-size:12px}
+.crumbs .icon{font-size:13px;width:13px}
+.crumbs [aria-current]{color:var(--color-text);font-weight:600}
+.crumbs a:hover{color:var(--color-accent)}
+.scope-trigger{position:relative;display:flex;align-items:center;gap:8px;border:1px solid var(--color-border);border-radius:8px;background:var(--color-surface);padding:6px 9px;font-size:12px;min-width:0}
+.scope-trigger span:not(.icon){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.scope-trigger .icon{width:15px;font-size:15px;color:var(--color-secondary)}
+.button.mobile-menu{display:none}
+main{padding-block:32px 58px}
+.head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;margin-bottom:24px}
+.head h1{font-size:32px;letter-spacing:-.045em;font-weight:600;line-height:1.23}
+.head-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;flex:none}
+.box{background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-card);min-width:0}
+.pad{padding:22px}
+.stack{display:grid;gap:16px}
+.stack+.stack,.section+.section{margin-top:24px}
+.section-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:14px}
+.section-head h2{font-size:18px;letter-spacing:-.025em;line-height:1.4}
+.section-head p{font-size:12px;color:var(--color-secondary);margin-top:5px}
+.page-grid,.appearance{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.78fr);gap:16px;align-items:start}
+.appearance{overflow:hidden;grid-template-columns:minmax(0,1.26fr) minmax(0,.95fr);gap:0;align-items:stretch}
+.appearance .pad{padding:21px 23px 16px}
+.appearance .section-head{margin-bottom:9px}
+.search-hit{outline:2px solid var(--color-accent);outline-offset:3px;scroll-margin-top:85px;border-radius:8px}.formrows>.row+.row,.records>.row+.row{border-top:1px solid var(--color-border)}
+.row{min-width:0;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 0}
+.row p{font-size:12px;margin-top:2px;color:var(--color-secondary);overflow-wrap:anywhere}
+.row h3,.row strong{font-size:13px}
+.row-name{display:flex;align-items:center;gap:11px;min-width:0}
+.row-name>div{min-width:0;overflow-wrap:anywhere}
+.row .control{flex:none}
+.iconbox{display:grid;place-items:center;width:36px;height:36px;border-radius:9px;background:var(--color-accent-soft);color:var(--color-accent);flex:none}
+.iconbox.neutral{background:var(--color-subtle);color:var(--color-secondary)}
+.iconbox.small{width:31px;height:31px}
+.control,.button{min-height:34px}
+.button{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:5px 11px;font-size:12px;border-radius:var(--radius-ctrl);border:1px solid var(--color-border);background:var(--color-surface);text-align:center;font-weight:600;transition:background var(--ease);line-height:1.45}
+.button .icon{width:15px;height:15px;font-size:15px}
+.button.icon-only{width:34px;padding:0}
+.inactive-control{display:inline-flex}
+.inactive-control .button:disabled{pointer-events:none}
+.button:hover:not(:disabled){background:var(--color-hover)}
+.button.primary{background:var(--color-accent);border-color:transparent;color:var(--color-on-accent)}
+.button.primary:hover:not(:disabled){background:color-mix(in srgb,var(--color-accent) 88%,var(--color-text))}
+.button.ghost{background:transparent;border-color:transparent;color:var(--color-secondary)}
+.button.danger{color:var(--color-danger)}
+.solid-link{color:var(--color-accent);font-weight:600}
+.actions{display:flex;align-items:center;flex-wrap:wrap;gap:7px}
+.savebar{display:flex;gap:8px;align-items:center;justify-content:space-between;padding-top:12px;border-top:1px solid var(--color-border)}
+.savebar>.actions{margin-left:auto}
+input:not([type=checkbox]):not([type=radio]),textarea,select{border:1px solid var(--color-border);border-radius:var(--radius-ctrl);background:var(--color-surface);color:var(--color-text);padding:8px 10px;max-width:100%;min-width:0}
+select{padding-right:22px;font-size:12px} input[type=radio],input[type=checkbox]{accent-color:var(--color-accent)}
+.segment{display:inline-flex;border:1px solid var(--color-border);border-radius:8px;padding:2px;background:var(--color-subtle);gap:2px}
+.segment button{min-width:32px;min-height:28px;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--color-secondary);padding:3px 7px;font-size:12px}
+.segment button[aria-pressed=true]{background:var(--color-surface);border-color:var(--color-border);color:var(--color-text);box-shadow:0 1px 2px #17203a14}
+.switch{width:35px;height:20px;min-height:20px;border:1px solid var(--color-control-border);border-radius:var(--radius-pill);background:var(--color-subtle);padding:2px;display:inline-flex;align-items:center;transition:background var(--ease)}
+.switch::before{content:"";width:13px;height:13px;display:block;border-radius:50%;background:var(--color-secondary);transition:transform var(--ease)}
+.switch[aria-checked=true]{background:var(--color-accent);border-color:var(--color-accent)}
+.switch[aria-checked=true]::before{background:var(--color-on-accent);transform:translateX(15px)}
+.preview-wrap{background:var(--color-subtle);border-inline-start:1px solid var(--color-border);padding:23px 22px 22px;display:flex;flex-direction:column;min-width:0}
+.preview-label{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--color-secondary);margin-bottom:14px}
+.preview-label .icon{font-size:15px;width:15px}
+.preview-label small{margin-left:auto;font-size:11px}
+.chat-demo{color:var(--color-text);background:var(--color-surface);border:1px solid var(--color-border);border-radius:12px;overflow:hidden;box-shadow:var(--shadow-popup);max-width:100%;min-height:225px}
+.chat-demo[data-demo-dark]{--color-surface:#1C1F26;--color-text:#EAECF3;--color-border:#303640;--color-secondary:#A6ADBA;--color-subtle:#252932;--color-accent:#AAA1FF;--color-accent-soft:#2C2945}
+.chat-demo[data-demo-light]{--color-surface:#fff;--color-text:#272A34;--color-border:#E2E5EB;--color-secondary:#626B7A;--color-subtle:#F5F6F8;--color-accent:#6555CD;--color-accent-soft:#EFEDF9}
+.chat-title{display:flex;align-items:center;gap:7px;padding:10px 13px;font-size:12px;font-weight:600;border-bottom:1px solid var(--color-border)}
+.chat-title .icon{font-size:14px;color:var(--color-accent)}
+.chat-main{padding:14px 13px 15px;display:grid;gap:var(--sample-turn,12px);line-height:var(--sample-line,1.6);font-size:var(--sample-size,14px)}
+.bubble{justify-self:end;padding:6px 9px;max-width:100%;background:var(--color-accent-soft);border-radius:9px 9px 3px 9px}
+.reply{padding-inline:2px}.chat-tool{display:flex;align-items:center;gap:6px;color:var(--color-secondary);font-size:.83em;margin-bottom:var(--sample-paragraph,6px)}.chat-tool .icon{font-size:13px;width:13px}
+.reply p+p{margin-top:var(--sample-paragraph,6px)}
+.reply code{color:var(--color-accent);font-family:var(--font-mono),monospace;font-size:.87em}
+.jumps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.jump{display:flex;align-items:center;gap:9px;min-height:38px;padding:7px 9px;border-radius:var(--radius-ctrl);font-size:13px}
+.jump:hover{background:var(--color-hover)}
+.jump>.icon:last-child{margin-inline-start:auto;color:var(--color-secondary);width:15px}
+.scope-line{display:flex;align-items:center;flex-wrap:wrap;gap:8px;color:var(--color-secondary);margin-bottom:12px;font-size:12px}
+.scope-line .actions{margin-inline-start:auto}
+.section-gap{margin-top:23px}
+.subnav{display:flex;gap:7px;overflow:auto;margin:-5px 0 20px;padding:4px 3px 8px 3px}
+.subnav a{white-space:nowrap;border:1px solid var(--color-border);border-radius:8px;padding:6px 10px;color:var(--color-secondary);background:var(--color-surface);font-size:12px}
+.subnav a:hover{border-color:var(--color-control-border)}
+.subnav a[aria-current]{background:var(--color-accent-soft);color:var(--color-accent);border-color:transparent;font-weight:600}
+.pill{display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--color-secondary);background:var(--color-subtle);border-radius:var(--radius-pill);padding:3px 8px;line-height:1.4;white-space:nowrap}
+.pill.dot::before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor}
+.pill.ok{background:var(--color-success-bg);color:var(--color-success)}
+.pill.warn,.warning{background:var(--color-warning-bg);color:var(--color-warning)}
+.pill.error{background:var(--color-danger-bg);color:var(--color-danger)}
+.notice{display:flex;align-items:flex-start;gap:9px;padding:10px 12px;border-radius:9px;background:var(--color-subtle);font-size:12px;color:var(--color-secondary);margin-bottom:12px}
+.notice .icon{font-size:15px;width:15px;margin-top:2px}
+.notice.warning{background:var(--color-warning-bg);color:var(--color-warning)}
+.blank{border:1px dashed var(--color-border);border-radius:10px;padding:18px;color:var(--color-secondary);font-size:13px}
+.table-wrap{overflow:auto}
+table{width:100%;min-width:550px;border-collapse:collapse;text-align:left;font-size:13px}
+th,td{padding:10px 8px;border-bottom:1px solid var(--color-border)}
+th{font-size:11px;color:var(--color-secondary);font-weight:600;white-space:nowrap}
+tr:last-child td{border-bottom:0}
+.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;margin-bottom:13px}
+.field{display:grid;gap:5px;font-size:12px;font-weight:600;min-width:0}
+.field.wide{grid-column:1/-1}
+.field textarea{min-height:85px;resize:vertical}
+.radio-options{display:grid;gap:7px;margin-bottom:13px}
+.radio-option{display:flex;align-items:flex-start;gap:9px;border:1px solid var(--color-border);border-radius:9px;padding:8px 10px;cursor:pointer}
+.radio-option:has(input:checked){border-color:var(--color-accent);background:var(--color-accent-soft)}
+.radio-option input{margin-top:5px}
+.radio-option p{font-size:12px;color:var(--color-secondary)}
+.form-end{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}
+.bar{display:flex;height:8px;border-radius:99px;overflow:hidden;gap:2px;background:var(--color-subtle);margin:12px 0 4px}
+.bar span{background:var(--color-accent);width:var(--w)}
+.bar span:nth-child(2){opacity:.55}.bar span:nth-child(3){opacity:.30}
+dialog{width:min(580px,calc(100% - 28px));max-height:min(90dvh,840px);border:1px solid var(--color-border);background:var(--color-surface);color:var(--color-text);border-radius:var(--radius-card);box-shadow:var(--shadow-popup);padding:0;overflow:auto}
+dialog::backdrop{background:color-mix(in srgb,var(--color-scrim) 62%,transparent);backdrop-filter:blur(2px)}
+.dialog-content{padding:20px}
+.dialog-head{display:flex;justify-content:space-between;gap:14px;margin-bottom:16px}
+.dialog-head h2{font-size:19px}
+.dialog-head p{margin-top:3px;color:var(--color-secondary);font-size:12px}
+.dialog-head .button{align-self:start}
+#review-tooltip{position:fixed;z-index:20;width:max-content;max-width:min(300px,calc(100vw - 16px));padding:5px 8px;
+  background:var(--color-surface);color:var(--color-text);border:1px solid var(--color-border);border-radius:4px;
+  font-size:12px;white-space:pre-line;overflow-wrap:anywhere;pointer-events:none;box-shadow:var(--shadow-popup)}
+.source-row{display:flex;align-items:center;gap:10px;text-align:left;padding:9px 10px;width:100%;background:none;border:0;border-radius:8px}
+.source-row:hover,.source-row:focus-visible{background:var(--color-subtle)}
+.source-row+.source-row{margin-top:3px}
+.source-row>span:last-child{margin-left:auto;color:var(--color-secondary)}
+.source-row strong,.source-row small{display:block;overflow-wrap:anywhere}
+.search-box{width:100%;margin-bottom:12px}
+.error-text{font-size:12px;color:var(--color-danger);margin-top:8px}
+#toasts{position:fixed;bottom:20px;right:22px;z-index:10;max-width:min(400px,calc(100% - 44px))}
+.toast{display:flex;gap:8px;align-items:center;background:var(--color-surface);color:var(--color-text);border:1px solid var(--color-border);border-radius:10px;box-shadow:var(--shadow-popup);padding:10px 13px;font-size:13px}
+.toast .icon{color:var(--color-success)}
+pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--color-subtle);border-radius:8px;padding:10px;font:400 12px/1.6 var(--font-mono),monospace}
+@media(max-width:1060px){.frame{padding-inline:31px}.appearance{grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr)}.appearance .pad,.preview-wrap{padding-inline:17px}}
+@media(max-width:880px){:root{--rail:190px}.frame{padding-inline:23px}.page-grid{grid-template-columns:1fr}.appearance .row{gap:8px}}
+@media(max-width:760px){.appearance{grid-template-columns:1fr}.preview-wrap{border-inline-start:0;border-top:1px solid var(--color-border)}.chat-demo{min-height:0}.jump{gap:6px}.jump{padding-inline:10px}}
+@media(max-width:620px){
+.model-list{display:block;min-width:0}.model-list thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.model-list tbody{display:grid;gap:8px}.model-list tr{display:grid;grid-template-columns:1fr auto;gap:5px 11px;padding:10px 0;border-bottom:1px solid var(--color-border)}
+.model-list tr:first-child{border-top:1px solid var(--color-border)}
+.model-list td{display:flex;align-items:center;gap:8px;border:0;padding:0;font-size:12px;min-width:0}
+.model-list td:first-child{display:block;font-size:13px;grid-column:1/-1}
+.model-list td[data-label]::before{content:attr(data-label);color:var(--color-secondary);font-size:11px}
+.model-list td:last-child{justify-self:end}
+:root{--rail:0px}.shell{display:block}.rail{display:none;position:fixed;z-index:8;width:231px;left:0;top:54px;height:calc(100dvh - 54px);box-shadow:var(--shadow-popup)}.rail.open{display:flex}.button.mobile-menu{display:inline-flex;padding:5px 7px}.topbar{min-height:54px}.scope-trigger{max-width:47%}.topbar-inner{gap:8px}.frame{padding-inline:16px}.crumbs{margin-right:auto}.crumb-root,.crumb-root+.icon{display:none}main{padding-block:22px 44px}.head{align-items:flex-start;flex-direction:column;gap:9px;margin-bottom:17px}.head h1{font-size:28px}.pad{padding:15px}.jumps{grid-template-columns:1fr;gap:8px}.jump{min-height:0;padding:10px}.fields{gap:10px}.row{gap:8px}.row .actions{justify-content:flex-end}}
+@media(max-width:380px){.fields{grid-template-columns:1fr}.row.wrap{flex-wrap:wrap}.section-head{flex-wrap:wrap}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important}}
+:root[data-reduced=true] *, :root[data-reduced=true] *::before,:root[data-reduced=true] *::after{transition:none!important}
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail" id="rail">
+    <div class="brand"><span class="brandmark" data-icon="sparkles"></span>Alva</div>
+    <button class="search-trigger" type="button" data-action="search"><span data-icon="search"></span>搜索设置 <kbd>⌘ K</kbd></button>
+    <nav id="navigation" aria-label="设置分类"></nav>
+  </aside>
+  <div class="workspace">
+    <header class="topbar"><div class="frame topbar-inner">
+      <button class="button ghost mobile-menu" type="button" data-action="nav" aria-label="打开设置分类" aria-expanded="false" data-icon="menu"></button>
+      <nav class="crumbs" id="crumbs" aria-label="当前位置"></nav>
+      <button class="scope-trigger" id="scope-trigger" type="button" data-action="scope"></button>
+    </div></header>
+    <main class="frame" id="screen" tabindex="-1"></main>
+  </div>
+</div>
+<dialog id="dialog"><div class="dialog-content" id="dialog-content"></div></dialog>
+<div id="review-tooltip" role="tooltip" hidden></div>
+<div id="toasts" role="status" aria-live="polite"></div>
+<noscript>请启用浏览器的 JavaScript 以查看交互原型。</noscript>
+<script>
+const glyphs = {"plus":"\ue000","x":"\ue001","search":"\ue002","check":"\ue003","chevron-down":"\ue004","chevron-right":"\ue005","chevron-left":"\ue006","chevron-up":"\ue007","arrow-up":"\ue008","arrow-right":"\ue009","square":"\ue00a","pause":"\ue00b","play":"\ue00c","ellipsis":"\ue00d","menu":"\ue00e","panel-right":"\ue00f","panels-top-left":"\ue010","maximize":"\ue011","external-link":"\ue012","message-square":"\ue013","folder":"\ue014","file-text":"\ue015","code-xml":"\ue016","terminal":"\ue017","globe":"\ue018","shield-check":"\ue019","lock":"\ue01a","key-round":"\ue01b","settings":"\ue01c","sliders-horizontal":"\ue01d","user-round":"\ue01e","users-round":"\ue01f","bot":"\ue020","brain":"\ue021","cpu":"\ue022","sparkles":"\ue023","star":"\ue024","book-open":"\ue025","plug":"\ue026","database":"\ue027","cloud":"\ue028","download":"\ue029","upload":"\ue02a","refresh-cw":"\ue02b","clock":"\ue02c","calendar":"\ue02d","activity":"\ue02e","chart-column":"\ue02f","list":"\ue030","list-checks":"\ue031","git-branch":"\ue032","link":"\ue033","copy":"\ue034","pencil":"\ue035","trash-2":"\ue036","image":"\ue037","paperclip":"\ue038","mic":"\ue039","volume-2":"\ue03a","eye":"\ue03b","info":"\ue03c","triangle-alert":"\ue03d","circle-question-mark":"\ue03e","sun":"\ue03f","moon":"\ue040","funnel":"\ue041","target":"\ue042","loader-circle":"\ue043"};
+const groups = [
+  ['应用', [
+    ['general','通用','sliders-horizontal','调整应用主题和对话阅读体验。',{}],
+    ['connections','模型与连接','plug','管理 Alva 的模型 API，或接入已安装的本机智能体。',{
+      providers:'API 连接', local:'本机智能体'
+    }],
+    ['plugins','插件与工具','list-checks','管理 Alva 能调用的能力，以及这些能力在哪些工作区可用。',{
+      overview:'概览', mcp:'MCP 服务器', tools:'工具', hooks:'Hooks 与诊断', aep:'扩展插件', browser:'浏览器工具', media:'媒体工具', memory:'项目记忆'
+    }]
+  ]],
+  ['工作区与数据', [
+    ['rules','项目规则与 Skills','book-open','管理项目的 Skills，以及当前任务读取的规则与兼容来源。',{
+      skills:'项目 Skills', rules:'当前任务规则'
+    }],
+    ['security','权限与审批','shield-check','查看新任务默认权限、当前任务权限与已批准的工作区。',{
+      default:'新任务默认', task:'当前任务', grants:'工作区批准'
+    }],
+    ['data','数据与存储','database','查看数据目录与占用，管理 Git、保存点和会话导出。',{
+      storage:'本地存储', changes:'Git 与保存点', export:'会话导出'
+    }]
+  ]],
+  ['开发', [
+    ['gateway','Gateway','globe','供本机其他程序调用已配置的模型 API。',{}],
+    ['developer','模型评测','code-xml','预览测试和评估计划，查看已保留的审计与诊断记录。',{
+      test:'接入测试', evaluation:'模型评估', tool:'工具评估', agent:'Agent 试跑', audit:'审计与诊断'
+    }]
+  ]]
+];
+const categories = Object.fromEntries(groups.flatMap(([,items]) => items.map(([id,label,icon,description,tabs]) => [id,{label,icon,description,tabs}])));
+const taskChoices = {
+  alva:{name:'整理设置入口',project:'alva-agent',path:'/示例项目/alva-agent',engine:'Alva'},
+  review:{name:'检查文档变更',project:'alva-agent',path:'/示例项目/alva-agent',engine:'Alva'},
+  codex:{name:'检查命令行参数',project:'cli-demo',path:'/示例项目/cli-demo',engine:'Codex'}
+};
+const preferenceDefaults = {theme:'system',size:'14',spacing:'standard',motion:false};
+const permissionOptions = [
+  ['ask','每次询问','读取不询问；写文件、运行命令、联网和其他操作逐次询问。'],
+  ['edits','自动审批','工作区内的文件写入自动批准；命令、网络、MCP 和未知效果逐次询问。'],
+  ['full','完全访问','已启用的能力可在工作区内自动执行。计费操作仍询问；敏感路径、越界限制和独立宿主批准继续有效。']
+];
+const sources = [
+  ['openai','OpenAI','cpu','OpenAI API','OpenAI Responses'],
+  ['anthropic','Anthropic','cpu','Anthropic API','Anthropic Messages'],
+  ['gemini','Google Gemini','sparkles','Gemini API','Gemini generateContent'],
+  ['custom','自定义连接','globe','兼容 API 或自有服务','OpenAI Chat Completions'],
+  ['local','本地服务','terminal','已运行的 HTTP 模型服务','OpenAI Chat Completions'],
+  ['account','本机智能体','terminal','已安装的 Codex、Claude Code 或 Pi','']
+];
+const state = {
+  task:'alva', prefs:{...preferenceDefaults}, preferenceDraft:{...preferenceDefaults},
+  defaultPermission:'ask', permissionDraft:'ask', taskPermissions:{alva:'edits',review:'ask'}, defaultModel:'',
+  git:false, gitPending:null, savepoints:true, gateway:false, compat:{}, project:'alva-agent', skillSearch:'',
+  capabilities:{subagents:true, memory:false, planning:true, notebook:false, interaction:true, utility:true, shell:false, web:false, browser:false, media:true, decoder:false},
+  sessionOverride:{}, pluginScope:'application', mcpTests:{}, approvals:{'/示例项目/alva-agent|mcp:docs':true},
+  providers:[{id:'architecture',source:'custom',name:'OpenAI 兼容 · 示例',protocol:'OpenAI Chat Completions',endpoint:'https://models.example.invalid/v1',hasKey:true,enabled:true,models:[{name:'示例代码模型',id:'code-demo',context:'32768',enabled:true,image:false}]}],
+  localEngines:{codex:false,claude:false,pi:false},
+  mcp:[{id:'docs',name:'项目文档',transport:'本地 stdio',target:'/示例路径/doc-mcp',enabled:true,tested:false,showTools:false}],
+  skills:[{id:'review-checklist',name:'review-checklist',project:'alva-agent',description:'按项目约定检查测试、变更范围和回归风险。',body:'阅读 diff，检查回归风险。修改完成后报告运行过的检查。',enabled:true}],
+  hooks:[], aep:[],
+  config:{shell:'/bin/zsh',shellEnv:'',webRead:true,webSearch:'',webOrigins:'',webTimeout:'',browserPath:'/示例路径/chromium',headless:true,browserProxy:'',browserStartup:'',browserOperation:'',ffmpeg:'/示例路径/ffmpeg',ffprobe:'/示例路径/ffprobe'},
+  memory:[{id:'work',name:'README.md',file:true,body:'在提交前运行项目测试。评审记录保留在 docs/。'},{id:'test',name:'测试偏好',file:false,body:'涉及 Go 工作区时优先使用项目 README 的命令。'}],
+  plan:null, results:null, targets:{}, developerDrafts:{}, checked:false
+};
+const screen = document.getElementById('screen');
+const modal = document.getElementById('dialog');
+const dialogContent = document.getElementById('dialog-content');
+const tooltip = document.getElementById('review-tooltip');
+const systemDark = matchMedia('(prefers-color-scheme: dark)');
+let route, toastTimer, lastFocus, searchTarget;
+let tipAnchor, tipTimer;
+const E = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+const tip = text => text ? ' data-tip="'+E(text)+'" aria-description="'+E(text)+'"' : '';
+const icon = name => '<span class="icon" aria-hidden="true">'+(glyphs[name] || glyphs.info)+'</span>';
+const stat = (text,tone='',dot=false) => '<span class="pill '+tone+(dot?' dot':'')+'">'+E(text)+'</span>';
+const href = (cat,sub='') => '#'+cat+(sub?'/'+sub:'');
+function activeRoute() {
+  const [category, requested] = location.hash.slice(1).split('/');
+  const cat = Object.hasOwn(categories,category) ? category : 'general';
+  const tabs = categories[cat].tabs;
+  return {cat,sub:Object.hasOwn(tabs,requested) ? requested : Object.keys(tabs)[0] || ''};
+}
+function go(cat,sub='') {
+  const target = href(cat,sub);
+  if (location.hash === target) render();
+  else location.hash = target;
+}
+function button(label,action,kind='',opts={}) {
+  const hint=opts.hint || (opts.iconOnly ? label : '');
+  const control='<button type="button" class="button '+kind+(opts.iconOnly?' icon-only':'')+'" data-action="'+E(action)+'"'+
+    (opts.arg !== undefined ? ' data-arg="'+E(opts.arg)+'"' : '')+(opts.id ? ' id="'+E(opts.id)+'"' : '')+
+    (opts.iconOnly?' aria-label="'+E(label)+'"':'')+(opts.disabled?' disabled':tip(hint))+'>'+
+    (opts.icon?icon(opts.icon):'')+(opts.iconOnly?'':E(label))+'</button>';
+  return opts.disabled&&opts.hint ? '<span class="inactive-control" tabindex="0" role="group" aria-label="'+E(label+'不可用')+'"'+tip(hint)+'>'+control+'</span>' : control;
+}
+function link(label,cat,sub='',kind='button',symbol='',hint='') {
+  return '<a href="'+href(cat,sub)+'" class="'+kind+'"'+tip(hint)+'>'+(symbol?icon(symbol):'')+E(label)+'</a>';
+}
+function toggle(label,action,on,arg='',hint='') {
+  return '<button class="switch control" type="button" role="switch" aria-label="'+E(label)+'" aria-checked="'+on+'" data-action="'+action+'" data-arg="'+E(arg)+'"'+tip(hint)+'></button>';
+}
+const row = (title,description,control='',symbol='') => '<div class="row wrap"><div class="row-name">'+
+  (symbol?'<span class="iconbox small neutral">'+icon(symbol)+'</span>':'')+'<div><h3>'+E(title)+'</h3>'+
+  (description?'<p>'+E(description)+'</p>':'')+'</div></div>'+control+'</div>';
+const actions = (...items) => '<div class="actions">'+items.join('')+'</div>';
+const note = (description,warning=false) => '<div class="notice'+(warning?' warning':'')+'">'+icon(warning?'triangle-alert':'info')+'<span>'+E(description)+'</span></div>';
+const section = (title,body,detail='',trailing='') => '<section class="box pad"><div class="section-head"><div><h2>'+E(title)+'</h2>'+
+  (detail?'<p>'+E(detail)+'</p>':'')+'</div>'+trailing+'</div>'+body+'</section>';
+const field = (label,name,value='',options={}) => '<label class="field'+(options.wide?' wide':'')+'"><span>'+E(label)+'</span>'+
+  (options.choices
+    ? select(name,value,options.choices,(options.extra || '')+tip(options.hint))
+    : options.textarea
+      ? '<textarea name="'+name+'" '+(options.required?'required':'')+' placeholder="'+E(options.placeholder || '')+'"'+tip(options.hint)+'>'+E(value)+'</textarea>'
+      : '<input name="'+name+'" type="'+(options.type || 'text')+'" value="'+E(value)+'" placeholder="'+E(options.placeholder || '')+'" '+(options.required?'required ':'')+(options.extra || '')+tip(options.hint)+'>')+'</label>';
+function select(name,value,choices,extra='') {
+  return '<select name="'+name+'" '+extra+'>'+choices.map(choice => {
+    const [id,label] = Array.isArray(choice) ? choice : [choice,choice];
+    return '<option value="'+E(id)+'"'+(id===value?' selected':'')+'>'+E(label)+'</option>';
+  }).join('')+'</select>';
+}
+const escapeArgs = args => args.map(E).join(':');
+const task = () => taskChoices[state.task];
+const empty = message => '<div class="blank">'+E(message)+'</div>';
+const formButton = (label,hint='') => '<button class="button primary" type="submit"'+tip(hint)+'>'+E(label)+'</button>';
+const form = (content,label='保存示例配置',key='') => '<form '+(key?'data-form="'+key+'"':'')+'>'+content+
+  '<p class="error-text" data-form-error hidden role="alert"></p><div class="form-end">'+
+  button('取消','close','ghost')+formButton(label)+'</div></form>';
+function showToast(message) {
+  document.getElementById('toasts').innerHTML='<div class="toast">'+icon('check')+E(message)+'</div>';
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {document.getElementById('toasts').textContent='';},3500);
+}
+function hideTooltip() {
+  clearTimeout(tipTimer);
+  tipAnchor=null;
+  tooltip.hidden=true;
+}
+function showTooltip(anchor,delay=0) {
+  hideTooltip();
+  tipAnchor=anchor;
+  const paint=()=>{
+    if (tipAnchor!==anchor || !anchor.isConnected) return;
+    (anchor.closest('dialog[open]')||document.body).append(tooltip);
+    tooltip.textContent=anchor.dataset.tip;
+    tooltip.hidden=false;
+    const a=anchor.getBoundingClientRect(), b=tooltip.getBoundingClientRect();
+    tooltip.style.left=Math.max(8,Math.min(a.left+(a.width-b.width)/2,innerWidth-b.width-8))+'px';
+    tooltip.style.top=Math.max(8,a.top>=b.height+14?a.top-b.height-6:Math.min(a.bottom+6,innerHeight-b.height-8))+'px';
+  };
+  if (delay) tipTimer=setTimeout(paint,delay);
+  else paint();
+}
+function refresh(message) {
+  render();
+  if (message) showToast(message);
+}
+function showDialog(title,body,description='') {
+  hideTooltip();
+  screen.querySelector('.search-hit')?.classList.remove('search-hit');
+  if (!modal.open) lastFocus = document.activeElement;
+  dialogContent.innerHTML='<header class="dialog-head"><div><h2 id="dialog-title">'+E(title)+'</h2>'+
+    (description?'<p>'+E(description)+'</p>':'')+'</div><button type="button" class="button ghost" data-action="close" aria-label="关闭">'+icon('x')+'</button></header>'+body;
+  modal.setAttribute('aria-labelledby','dialog-title');
+  if (!modal.open) modal.showModal();
+  const focus = dialogContent.querySelector('[data-autofocus], input:not([type=hidden]), select, textarea');
+  if (focus) focus.focus();
+  else dialogContent.querySelector('[data-action=close]').focus();
+}
+function confirm(title,text,label,callback,warning=false) {
+  showDialog(title,form(note(text,warning),label));
+  bindForm(() => callback());
+}
+function bindForm(callback) {
+  dialogContent.querySelector('form').addEventListener('submit',event => {
+    event.preventDefault();
+    const result = callback(new FormData(event.currentTarget));
+    if (result) {
+      const error = event.currentTarget.querySelector('[data-form-error]');
+      error.hidden=false; error.textContent=result;
+      return;
+    }
+    modal.close();
+  });
+}
+function applyTheme() {
+  const {theme,motion} = state.prefs;
+  document.documentElement.dataset.appearance = theme==='system' ? (systemDark.matches?'dark':'light') : theme;
+  document.documentElement.dataset.reduced = String(motion);
+}
+function renderNavigation() {
+  document.getElementById('navigation').innerHTML=groups.map(([name,items]) =>
+    '<div class="nav-group"><p class="nav-caption">'+name+'</p>'+items.map(([cat,label,symbol]) =>
+      '<a class="navlink'+(route.cat===cat?' active':'')+'" href="'+href(cat)+'"'+
+      (route.cat===cat?' aria-current="page"':'')+'>'+icon(symbol)+E(label)+'</a>').join('')+'</div>').join('');
+  const info = categories[route.cat];
+  const home = '<a class="crumb-root" href="#general">设置</a>'+icon('chevron-right');
+  document.getElementById('crumbs').innerHTML = home + (route.sub
+    ? link(info.label,route.cat,'','')+icon('chevron-right')+'<span aria-current="page">'+info.tabs[route.sub]+'</span>'
+    : '<span aria-current="page">'+info.label+'</span>');
+  document.getElementById('scope-trigger').innerHTML = icon('folder')+
+    '<span>'+(task() ? E(task().project)+' · '+E(task().name) : '未选择任务')+'</span>'+icon('chevron-down');
+}
+function pageHead(trailing='') {
+  const info = categories[route.cat];
+  return '<header class="head"><h1>'+E(info.label)+'</h1>'+
+    (trailing?'<div class="head-actions">'+trailing+'</div>':'')+'</header>';
+}
+function subnav() {
+  const {tabs} = categories[route.cat];
+  if (!route.sub) return '';
+  return '<nav class="subnav" aria-label="分类内页">'+Object.entries(tabs).map(([id,label]) =>
+    '<a href="'+href(route.cat,id)+'"'+(route.sub===id?' aria-current="page"':'')+'>'+label+'</a>').join('')+'</nav>';
+}
+function jump(cat,sub,symbol,title,description) {
+  return '<a class="jump" href="'+href(cat,sub)+'"'+tip(description)+'>'+icon(symbol)+'<strong>'+E(title)+'</strong>'+icon('chevron-right')+'</a>';
+}
+function scopePicker() {
+  const entries = Object.entries(taskChoices).map(([id,item]) =>
+    sourceRow(id,item.name,item.project+' · '+item.engine,'folder','pick-scope',state.task===id?'check':'chevron-right')
+  ).join('');
+  showDialog('选择示例任务',entries+sourceRow('none','不选择任务','','subtract','pick-scope',state.task==='none'?'check':'chevron-right','只查看应用设置。'));
+}
+function sourceRow(id,title,detail,symbol,action,last='chevron-right',hint='') {
+  return '<button class="source-row" type="button" data-action="'+action+'" data-arg="'+E(id)+'"'+tip(hint)+'><span class="iconbox small neutral">'+icon(symbol)+
+    '</span><span><strong>'+E(title)+'</strong>'+(detail?'<small>'+E(detail)+'</small>':'')+'</span>'+icon(last)+'</button>';
+}
+function renderGeneral() {
+  const draft = state.preferenceDraft;
+  const dirty = JSON.stringify(draft)!==JSON.stringify(state.prefs);
+  const themes = [['system','跟随系统','panels-top-left'],['light','浅色','sun'],['dark','深色','moon']];
+  const themeButtons = '<div class="segment" role="group" aria-label="颜色主题">'+themes.map(([id,title,symbol]) =>
+    '<button type="button" aria-label="'+title+'" aria-pressed="'+(draft.theme===id)+'" data-action="theme" data-arg="'+id+'"'+tip(title)+'>'+
+    icon(symbol)+'</button>').join('')+'</div>';
+  const previewTheme = draft.theme==='system'?(systemDark.matches?'dark':'light'):draft.theme;
+  const spacing = {compact:[1.45,6,12],standard:[1.6,8,16],loose:[1.8,12,24]}[draft.spacing];
+  const appearance = '<section class="box appearance"><div class="pad"><div class="section-head"><h2>外观与阅读</h2></div><div class="formrows">'+
+    row('颜色主题','',themeButtons)+
+    row('聊天字号','',select('size',draft.size,['12','13','14','16','18'].map(s=>[s,s+' px']),'data-change="preference" aria-label="聊天字号"'+tip('应用于会话正文。')))+
+    row('阅读间距','',select('spacing',draft.spacing,[['compact','紧凑'],['standard','标准'],['loose','宽松']],'data-change="preference" aria-label="阅读间距"'+tip('调整行距、段落和消息之间的距离。')))+
+    row('减弱动效','',toggle('减弱动效','motion',draft.motion,'','减少界面过渡，仍遵循系统设置。'))+
+    '</div><div class="savebar">'+button('恢复默认','reset-preferences','ghost')+
+    actions(dirty?button('重新加载','reload-preferences','ghost',{icon:'refresh-cw',iconOnly:true}):'',button('保存偏好','save-preferences','primary',{disabled:!dirty,hint:dirty?'保存后应用到窗口和聊天正文。':'当前没有未保存的偏好。'}))+
+    '</div></div><div class="preview-wrap"><div class="preview-label">'+icon('eye')+'实时预览 <small>示例对话</small></div>'+
+    '<div class="chat-demo" data-demo-'+previewTheme+' style="--sample-size:'+draft.size+'px;--sample-line:'+spacing[0]+';--sample-paragraph:'+spacing[1]+'px;--sample-turn:'+spacing[2]+'px">'+
+    '<div class="chat-title">'+icon('message-square')+'整理设置入口</div><div class="chat-main">'+
+    '<p class="bubble">先帮我确认项目的测试怎么跑。</p><div class="reply"><div class="chat-tool">'+icon('file-text')+
+    '读取 <code>README.md</code></div><p>我在项目说明里找到了测试命令。</p>'+
+    '<p>先运行 <code>go test ./...</code>，再看失败的用例和对应文件。</p></div></div></div></div></section>';
+  return pageHead()+appearance+'<section class="section-gap"><div class="section-head"><div><h2>常用入口</h2></div></div><div class="jumps">'+
+    jump('connections','providers','plug','配置模型连接','添加供应商，管理可用模型。')+
+    jump('security','default','shield-check','设定新任务权限','决定下一次新建 Alva 任务如何询问。')+
+    jump('data','storage','database','查看本地数据','查看储存位置、空间占用和导出。')+'</div></section>';
+}
+function renderConnections() {
+  if (route.sub==='local') {
+    const entries = [
+      ['codex','Codex','/示例路径/bin/codex · 版本 0.134.0（示例）'],
+      ['claude','Claude Code','示例中未找到可执行文件'],
+      ['pi','Pi','示例中未找到可执行文件']
+    ];
+    return pageHead(button('重新检测','detect-local','ghost',{icon:'refresh-cw',iconOnly:true,hint:'检测本机可执行文件路径和版本。'}))+subnav()+
+      section('本机智能体','<div class="records">'+entries.map(([id,name,details])=>row(name,state.checked?details:'尚未检测',
+        actions(state.localEngines[id]?stat('已启用','ok',true):stat('未启用','',true),
+          button(state.localEngines[id]?'停用':'接入本机 '+name,'local-account',state.localEngines[id]?'':'primary',{arg:id,disabled:!state.checked || id!=='codex',
+            hint:!state.checked?'请先检测本机智能体。':id!=='codex'?'未找到可执行文件。':state.localEngines[id]?'停用此本机来源。':'使用此 CLI 已登录的账户和执行权限。'})),
+        'terminal')).join('')+'</div>');
+  }
+  const providerCards = state.providers.map(provider => {
+    const key = provider.id;
+    const modelRows = provider.models.map(model => '<tr><td><strong>'+E(model.name)+'</strong><br><code>'+E(model.id)+'</code></td>'+
+      '<td data-label="上下文">'+(model.context?E(model.context)+' tokens':'未声明')+'</td>'+
+      '<td data-label="输入">'+E(model.image?'文本、图片':'文本')+'</td><td data-label="状态">'+toggle('启用 '+model.name,'model-toggle',model.enabled,escapeArgs([key,model.id]))+'</td>'+
+      '<td>'+actions(button('编辑模型','edit-model','ghost',{arg:escapeArgs([key,model.id]),icon:'pencil',iconOnly:true}),
+      button('模型实测','test-model','ghost',{arg:escapeArgs([key,model.id]),disabled:!provider.enabled||!model.enabled}))+'</td></tr>').join('');
+    return section(provider.name,
+      '<div class="records">'+row('启用连接','',
+        toggle('启用 '+provider.name,'provider-toggle',provider.enabled,key,'停用后，此连接的模型将从新任务可选项移除。'))+
+      row('服务地址',provider.endpoint,stat(provider.hasKey?'API Key 已配置':'无需认证'))+
+      row('模型列表',provider.tested?'已收到模型列表':'尚未检查',
+        button('检查模型列表','test-provider','ghost',{arg:key,icon:'refresh-cw',iconOnly:true,disabled:!provider.enabled,hint:provider.enabled?'向服务商请求可用模型列表。':'请先启用模型连接。'}))+
+      '</div><div class="section-head section-gap"><h2>可用模型</h2>'+
+      button('添加模型','edit-model','',{arg:key,icon:'plus'})+'</div>'+
+      (modelRows?'<div class="table-wrap"><table class="model-list"><thead><tr><th scope="col">模型</th><th scope="col">上下文窗口</th><th scope="col">输入</th><th scope="col">启用</th><th scope="col">操作</th></tr></thead><tbody>'+modelRows+'</tbody></table></div>':
+        empty('此连接还没有模型。')),
+      provider.protocol,actions(button('编辑连接','edit-provider','ghost',{arg:key,icon:'pencil',iconOnly:true}),button('删除','delete-provider','ghost danger',{arg:key})));
+  }).join('');
+  const available=evalTargets();
+  const current=available.find(([id])=>id===state.defaultModel);
+  const modelProblem=state.defaultModel&&!current?'已存模型不可用，请重新选择。':'';
+  const defaultControl=button(current?current[1]:state.defaultModel?'选择可用模型':'自动选择','default-model','',
+    {icon:'chevron-down',hint:'适用于未自行选择模型的新任务。'});
+  return pageHead(button('添加供应商','provider-source','primary',{icon:'plus'}))+subnav()+
+    '<div class="stack"><div class="box pad">'+row('新任务默认模型',modelProblem,defaultControl,'cpu')+'</div>'+
+    (providerCards || empty('还没有 API 连接。'))+'</div>';
+}
+function chooseSource() {
+  const items = sources.map(([id,title,symbol,description]) => sourceRow(id,title,'',symbol,'select-source','chevron-right',description)).join('');
+  showDialog('添加供应商','<input class="search-box" id="source-search" type="search" placeholder="搜索服务" aria-label="搜索服务">'+
+    '<div id="source-results">'+items+'</div>');
+  document.getElementById('source-search').oninput=event => {
+    const q=event.target.value.trim().toLowerCase();
+    const rows=[...document.querySelectorAll('#source-results > button')];
+    rows.forEach(el => el.hidden=!(el.textContent+' '+el.dataset.tip).toLowerCase().includes(q));
+    document.getElementById('empty-sources')?.remove();
+    if (rows.every(el=>el.hidden)) document.getElementById('source-results').insertAdjacentHTML('beforeend','<p class="blank" id="empty-sources">没有匹配的供应商。</p>');
+  };
+}
+function editProvider(sourceId,existing=null) {
+  const [,sourceName,,,protocol] = sources.find(([id])=>id===sourceId);
+  const protocols=['OpenAI Chat Completions','OpenAI Responses','Anthropic Messages','Gemini generateContent'];
+  const original=existing || {name:sourceName,protocol,endpoint:'',hasKey:sourceId!=='local',catalog:''};
+  const flexible=sourceId==='custom'||sourceId==='local';
+  const body='<div class="fields">'+field('显示名称','name',original.name,{required:true})+
+    (flexible?field('API 协议','protocol',original.protocol,{choices:protocols}):field('API 协议','protocol',original.protocol,{extra:'readonly'}))+
+    field('服务地址','endpoint',original.endpoint,{required:true,wide:true,type:'url',placeholder:'https://models.example.invalid/v1'})+
+    field('模型目录地址（可选，同源）','catalog',original.catalog,{wide:true,type:'url',placeholder:'https://models.example.invalid/v1/models'})+
+    (flexible?field('认证方式','auth',original.hasKey?'key':'none',{choices:[['key','API Key'],['none','无需认证']]}):'')+
+    '<div id="demo-key">'+field('示例 API Key','key','',{type:'password',placeholder:existing?.hasKey?'•••••••• 已配置':'仅供原型演示',extra:'autocomplete="off"',hint:'原型只记录是否填写，无需输入真实密钥。'})+'</div></div>';
+  showDialog(existing?'编辑连接':'配置 '+sourceName,form(body,'保存连接'));
+  const auth=dialogContent.querySelector('[name=auth]');
+  function showKey() {document.getElementById('demo-key').hidden=auth?.value==='none';}
+  showKey();
+  if (auth) auth.onchange=showKey;
+  bindForm(data=>{
+    if (data.get('auth')!=='none' && !original.hasKey && !data.get('key')?.trim()) return '请选择无需认证，或填入一个示例 Key。';
+    const endpoint=new URL(data.get('endpoint'));
+    if (!['https:','http:'].includes(endpoint.protocol)) return '请输入 HTTP 或 HTTPS 地址。';
+    const catalog=data.get('catalog');
+    if (catalog && new URL(catalog).origin!==endpoint.origin) return '模型目录地址须与服务地址同源。';
+    const next={
+      name:data.get('name').trim(),protocol:data.get('protocol'),endpoint:data.get('endpoint'),catalog,
+      hasKey:data.get('auth')!=='none' && Boolean(data.get('key')?.trim() || existing?.hasKey),tested:false
+    };
+    if (!next.name) return '请输入显示名称。';
+    if (data.get('auth')!=='none' && !next.hasKey) return '请填入任意示例 Key。';
+    if (existing) Object.assign(existing,next);
+    else state.providers.push({...next,id:'provider-'+Date.now(),source:sourceId,enabled:true,models:[]});
+    refresh('已保存示例连接。');
+  });
+}
+function modelEditor(provider,model) {
+  const body='<div class="fields">'+field('显示名称','name',model?.name,{required:true})+
+    field('模型 ID','id',model?.id,{required:true,placeholder:'code-demo'})+
+    field('上下文窗口（tokens）','context',model?.context,{type:'number',extra:'min="1" step="1"',hint:'留空表示未声明；目录提供时优先使用目录值。'})+
+    '<label class="field"><span>输入能力</span><span><input type="checkbox" name="image" '+(model?.image?'checked':'')+'> 接收图片</span></label></div>';
+  showDialog(model?'编辑模型':'添加模型',form(body,'保存模型'),provider.name+' · '+provider.protocol);
+  bindForm(data=>{
+    const id=data.get('id').trim(),name=data.get('name').trim();
+    if (!id||!name) return '请填写模型 ID 和显示名称。';
+    if (provider.models.some(item=>item!==model && item.id===id)) return '该连接已存在相同的模型 ID。';
+    const next={id,name,context:data.get('context'),image:data.has('image')};
+    if (model) Object.assign(model,next);
+    else provider.models.push({...next,enabled:true});
+    refresh('已保存示例模型。');
+  });
+}
+const pluginEntries = [
+  ['mcp','plug','配置本地或远程服务器，逐个启用和测试。'],
+  ['tools','sliders-horizontal','配置任务笔记、Shell 及网页工具。'],
+  ['hooks','terminal','为生命周期事件或工具配置命令。'],
+  ['aep','code-xml','管理扩展包、解释器与启用状态。'],
+  ['browser','globe','设置浏览器路径、代理及超时。'],
+  ['media','image','设置图片工具和外部解码器。'],
+  ['memory','brain','根据当前任务查看或编辑项目记忆。']
+];
+function settingsData() {
+  return state.pluginScope==='session' ? state.sessionOverride[state.task] : state;
+}
+function pluginOverview() {
+  const settings=settingsData();
+  const count=kind => settings[kind].length ? settings[kind].length+' 项配置' : '未配置';
+  const summary={mcp:count('mcp'),tools:'按能力启用',hooks:count('hooks'),aep:count('aep'),browser:settings.capabilities.browser?'已启用':'未启用',media:settings.capabilities.media?'图片工具已启用':'未启用',memory:task()?.project||'需要任务'};
+  return pluginScopeControl()+'<div class="page-grid">'+section('管理插件与工具','<div class="records">'+pluginEntries.map(([id,symbol,desc])=>
+    row(categories.plugins.tabs[id],'',actions(stat(summary[id]),link('管理','plugins',id,'button','chevron-right',desc)),symbol)).join('')+'</div>')+
+    section('能力开关','<div class="formrows">'+
+      row('原生子 Agent','',toggle('原生子 Agent','capability',settings.capabilities.subagents,'subagents','下一轮可派生子 Agent，每次派生需审批。'),'bot')+
+      row('持久记忆','',toggle('持久记忆','capability',settings.capabilities.memory,'memory','按工作区共享，写入需审批。'),'brain')+
+      '</div>')+'</div>';
+}
+function inScope(item) {
+  const {capabilities,mcp}=settingsData();
+  return Object.hasOwn(capabilities,item) ? capabilities[item] : Boolean(mcp.find(row=>item==='mcp:'+row.id)?.enabled);
+}
+function approvalKey(item) {return [task()?.path,item].join('|');}
+function approvalControl(item) {
+  if (state.pluginScope==='session') return stat('已对此任务启用','ok');
+  if (!task()) return stat('选择任务后查看批准');
+  const isAllowed=Boolean(state.approvals[approvalKey(item)]);
+  return actions(stat(isAllowed?'已批准':'待工作区批准',isAllowed?'ok':'warn',true),
+    button(isAllowed?'撤销批准':'批准此工作区','workspace-approval','',{arg:item}));
+}
+function pluginScopeControl() {
+  if (!task()) return '<div class="scope-line"><strong>应用设置</strong>'+button('选择任务','scope','ghost',{hint:'选择任务可查看对应工作区的批准和配置。'})+'</div>';
+  const taskSpecific=state.pluginScope==='session';
+  const hasOverride=Boolean(state.sessionOverride[state.task]);
+  const controls=taskSpecific
+    ? actions(button('编辑应用设置','plugin-scope','ghost'),button('改回应用设置','discard-plugin-scope','danger'))
+    : actions(button(hasOverride?'编辑本任务设置':'仅为当前任务配置','plugin-scope','ghost',
+        {hint:hasOverride?'打开此任务保存的独立配置。':'为 '+task().name+' 建立独立配置。'}));
+  const scope=taskSpecific?'当前任务 · '+task().name:'应用设置 · '+task().project;
+  return '<div class="scope-line">'+icon('folder')+'<strong>'+E(scope)+'</strong>'+controls+'</div>';
+}
+function switchPluginScope() {
+  if (state.pluginScope==='session' || state.sessionOverride[state.task]){
+    state.pluginScope=state.pluginScope==='session'?'application':'session';refresh();return;
+  }
+  confirm('为此任务配置插件与工具','复制任务当前可用的配置。应用设置变化后，此任务仍使用自己的配置。','仅为当前任务配置',()=>{
+    const copy=structuredClone({capabilities:state.capabilities,config:state.config,mcp:state.mcp,hooks:state.hooks,aep:state.aep});
+    for(const id of Object.keys(copy.capabilities)){
+      if(approvalLabels[id]) copy.capabilities[id] &&= Boolean(state.approvals[approvalKey(id)]);
+    }
+    for(const entry of copy.mcp) entry.enabled &&= Boolean(state.approvals[approvalKey('mcp:'+entry.id)]);
+    for(const entry of copy.aep) entry.enabled &&= Boolean(state.approvals[approvalKey('aep:'+entry.id)]);
+    for(const entry of copy.hooks) entry.enabled &&= Boolean(state.approvals[approvalKey((entry.type==='Hook'?'hook:':'diagnostic:')+entry.id)]);
+    state.sessionOverride[state.task]=copy;
+    state.pluginScope='session';
+    refresh('已建立本任务的示例配置。');
+  });
+}
+function mcpProbeKey(id) {
+  return state.pluginScope==='session' ? 'task:'+state.task+'|'+id : approvalKey('mcp:'+id);
+}
+function canTestMCP(key) {
+  return Boolean(task() && inScope(key) && (state.pluginScope==='session'||state.approvals[approvalKey(key)]));
+}
+function mcpPanel() {
+  const records=settingsData().mcp.map(server=>{
+    const key='mcp:'+server.id;
+    const probe=state.mcpTests[mcpProbeKey(server.id)];
+    const tested=canTestMCP(key) && probe;
+    const status=tested?'固定回执 · 示例返回 2 个工具':'未检测';
+    const tools=tested&&probe.open?'<pre>list_project_docs\nread_project_doc</pre>':'';
+    return section(server.name,'<div class="records">'+row(server.transport,server.target,toggle('启用 '+server.name,'mcp-toggle',inScope(key),key))+
+      row(state.pluginScope==='session'?'任务内启用':'工作区批准',task()?.path||'尚未选择任务',inScope(key)?approvalControl(key):stat('服务器未启用'))+
+      row('连接检查',status,actions(button('测试连接','mcp-test','',{arg:server.id,disabled:!canTestMCP(key)}),
+        tested?button(probe.open?'收起工具':'显示工具','mcp-show-tools','ghost',{arg:server.id}):''))+
+      '</div>'+tools,server.id,actions(button('编辑','edit-mcp','',{arg:server.id}),button('删除','delete-mcp','ghost danger',{arg:server.id})));
+  }).join('');
+  return pluginScopeControl()+'<div class="stack">'+(records || empty('还没有 MCP 服务器。'))+'</div>';
+}
+function mcpEditor(existing) {
+  const localFields = '<div id="mcp-local" class="fields">'+field('命令','command',existing?.command||(!existing?.url?existing?.target:''),{wide:true,placeholder:'/示例路径/mcp'})+
+    field('参数（每行一个）','args',existing?.args,{textarea:true})+field('环境变量（每行一项）','env',existing?.env,{textarea:true})+'</div>';
+  const remoteFields = '<div id="mcp-remote" class="fields" hidden>'+field('地址','url',existing?.url,{wide:true,type:'url',placeholder:'https://mcp.example.invalid'})+
+    field('认证','auth',existing?.auth||'无',{choices:['无','OAuth']})+field('请求头','headers',existing?.headers,{textarea:true})+'</div>';
+  const content='<div class="fields">'+field('标识','id',existing?.id,{required:true,extra:'pattern="[A-Za-z0-9_.:\\-]+" title="字母、数字和 . _ : -"'})+
+    field('显示名称','name',existing?.name)+field('连接类型','transport',existing?.transport||'本地 stdio',{choices:['本地 stdio','远程 HTTP']})+
+    '</div>'+localFields+remoteFields;
+  showDialog(existing?'编辑 MCP 服务器':'添加 MCP 服务器',form(content,'保存服务器'));
+  const transport=dialogContent.querySelector('[name=transport]');
+  function refreshTransport() {
+    const remote=transport.value==='远程 HTTP';
+    document.getElementById('mcp-local').hidden=remote;
+    document.getElementById('mcp-remote').hidden=!remote;
+    dialogContent.querySelector('[name=url]').disabled=!remote;
+  }
+  transport.onchange=refreshTransport; refreshTransport();
+  bindForm(data=>{
+    const id=data.get('id').trim();
+    if (!/^[A-Za-z0-9_.:-]+$/.test(id) || settingsData().mcp.some(item=>item!==existing&&item.id===id)) return '请输入未使用的有效标识。';
+    const remote=data.get('transport')==='远程 HTTP',target=data.get(remote?'url':'command')?.trim();
+    if (!target || (!remote&&!target.startsWith('/')&&target!=='npx')) return remote?'请输入远程服务地址。':'请输入绝对命令路径或 npx。';
+    if (existing) forgetHostConfig('mcp:'+existing.id);
+    const next={id,name:data.get('name').trim()||id,transport:data.get('transport'),target,command:data.get('command'),url:data.get('url'),
+      args:data.get('args'),auth:data.get('auth'),enabled:existing?.enabled&&state.pluginScope==='application'||false};
+    if (existing) Object.assign(existing,next);
+    else settingsData().mcp.push(next);
+    refresh('已保存示例服务器。');
+  });
+}
+const toolRows = [
+  ['planning','任务与笔记','维护任务清单和计划笔记。'],
+  ['notebook','Notebook 单元格','读取和编辑 .ipynb 单元格。'],
+  ['interaction','向你提问','需要澄清时在对话里提问。'],
+  ['utility','实用工具','偏好记录、工具搜索与等待。']
+];
+function capabilityRow(id,title,description) {
+  return row(title,'',toggle(title,'capability',inScope(id),id,description));
+}
+function hostRow(id,title,description) {
+  return capabilityRow(id,title,description)+(inScope(id)?row('工作区批准',task()?.path||'',approvalControl(id)):'');
+}
+function capabilityConfig(kind) {
+  const c=settingsData().config;
+  const checkbox=(name,label,checked)=>'<label class="field"><span>'+E(label)+'</span><span><input name="'+name+'" type="checkbox" '+(checked?'checked':'')+'> 启用</span></label>';
+  const timeout=(name,label,value)=>field(label,name,value,{type:'number',extra:'min="0" max="60000"',hint:'留空使用默认值。'});
+  const tools='<div class="fields">'+field('Shell 可执行文件','shell',c.shell,{placeholder:'/bin/zsh'})+
+    field('Shell 环境变量','shellEnv',c.shellEnv,{placeholder:'名称=值'})+checkbox('webRead','读取网页',c.webRead)+
+    timeout('webTimeout','网页超时（毫秒）',c.webTimeout)+
+    field('搜索端点','webSearch',c.webSearch,{type:'url'})+field('允许访问的内网来源','webOrigins',c.webOrigins)+'</div>';
+  const browser='<div class="fields">'+field('浏览器可执行文件','browserPath',c.browserPath)+checkbox('headless','无头模式',c.headless)+
+    field('代理（可选）','browserProxy',c.browserProxy,{type:'url',wide:true})+
+    timeout('browserStartup','启动超时（毫秒）',c.browserStartup)+timeout('browserOperation','操作超时（毫秒）',c.browserOperation)+'</div>';
+  const media='<div class="fields">'+field('ffmpeg 绝对路径','ffmpeg',c.ffmpeg)+field('ffprobe 绝对路径','ffprobe',c.ffprobe)+'</div>';
+  return '<form data-form="config">'+({tools,browser,media}[kind])+
+    '<p class="error-text" data-form-error hidden role="alert"></p><div class="form-end">'+formButton('保存配置')+'</div></form>';
+}
+function pluginConfigPanel(kind) {
+  const settings = kind==='tools' ? section('内置工具','<div class="formrows">'+toolRows.map(item=>capabilityRow(...item)).join('')+'</div>') :
+    kind==='browser' ? section('浏览器工具','<div class="formrows">'+hostRow('browser','启用浏览器工具','每轮使用独立浏览器配置。')+'</div>') :
+    section('图片与解码','<div class="formrows">'+capabilityRow('media','图片工具','缩放 PNG、JPEG、GIF，投递取决于模型输入能力。')+
+    hostRow('decoder','启用外部解码器','ffmpeg/ffprobe 以你的完整权限运行。')+'</div>');
+  const title={tools:'Shell 与网页配置',browser:'浏览器配置',media:'外部解码器路径'}[kind];
+  const host=(kind==='tools'?'<div class="formrows">'+hostRow('shell','启用 Shell','先保存可执行文件路径。')+
+    hostRow('web','启用网页工具','读取与搜索会访问网络。')+'</div>':'');
+  return pluginScopeControl()+'<div class="page-grid">'+settings+section(title,host+capabilityConfig(kind))+'</div>';
+}
+function pluginCommands(kind) {
+  const isHook=kind==='hooks';
+  const records=settingsData()[kind].map(item=>row(item.name||item.id,
+    [item.type,item.trigger,item.command||item.source].filter(Boolean).join(' · '),
+    actions(item.enabled&&kind==='aep'?approvalControl('aep:'+item.id):'',
+      item.enabled&&kind==='hooks'?approvalControl(item.type==='Hook'?'hook:'+item.id:'diagnostic:'+item.id):'',
+      toggle('启用 '+item.id,'toggle-record',item.enabled,escapeArgs([kind,item.id])),
+      button('编辑','edit-record','',{arg:escapeArgs([kind,item.id])}),button('删除','delete-record','ghost danger',{arg:escapeArgs([kind,item.id])})),
+    isHook?'terminal':'code-xml')).join('');
+  return pluginScopeControl()+section(isHook?'命令列表':'扩展插件列表',records?'<div class="records">'+records+'</div>':empty(isHook?'还没有 Hook 或诊断。':'还没有扩展插件。'));
+}
+function recordEditor(kind,type,existing) {
+  const hook=kind==='hooks';
+  const label=hook?type:'扩展插件';
+  const content='<div class="fields">'+field('标识','id',existing?.id,{required:true})+
+    (hook?field('触发事件','trigger',existing?.trigger||'工具执行前',{choices:['工具执行前','工具执行后']})+
+      field('匹配工具（可选）','match',existing?.match)+field('超时（毫秒）','timeout',existing?.timeout,{type:'number',extra:'min="0" max="60000"'}):
+      field('插件目录','source',existing?.source,{required:true,placeholder:'/示例路径/plugin'}))+
+    field(hook?'命令':'解释器','command',existing?.command,{required:true,wide:true,placeholder:'/示例路径/bin'})+
+    field('参数（每行一个）','args',existing?.args,{textarea:true})+field('环境变量（每行一项）','env',existing?.env,{textarea:true})+'</div>';
+  showDialog((existing?'编辑 ':'添加 ')+label,form(content,'保存配置'));
+  bindForm(data=>{
+    const next=Object.fromEntries(data);
+    next.id=next.id.trim();
+    next.type=type;
+    if (!/^[A-Za-z0-9_.:-]+$/.test(next.id) || settingsData()[kind].some(item=>item!==existing&&item.id===next.id)) return '请输入未使用的有效标识。';
+    if (!next.command.trim().startsWith('/') || (!hook&&!next.source.trim().startsWith('/'))) return '请输入以 / 开头的示例绝对路径。';
+    if (existing) {
+      forgetHostConfig((hook?(existing.type==='Hook'?'hook':'diagnostic'):'aep')+':'+existing.id);
+      Object.assign(existing,next,{enabled:false});
+    } else settingsData()[kind].push({...next,enabled:false});
+    refresh('已保存示例配置。');
+  });
+}
+function renderMemory() {
+  if (!task()) return section('项目记忆',empty('尚未选择任务。'),'',button('选择任务','scope','primary'));
+  const entries=task().engine==='Alva'?state.memory:[];
+  return section(task().project,entries.length?'<div class="records">'+entries.map(item=>row(item.name,
+    item.file?'来源 · 工作区文件':'来源 · 已保存记忆',button('查看','view-memory','',{arg:item.id}),item.file?'file-text':'brain')).join('')+'</div>':
+    empty('这个工作区还没有保存的记忆。'),task().path,button('刷新','refresh-memory','ghost',{icon:'refresh-cw',iconOnly:true}));
+}
+function renderPlugins() {
+  const sub=route.sub;
+  const action={mcp:button('添加服务器','edit-mcp','primary',{icon:'plus'}),hooks:actions(button('添加诊断','edit-record','',{arg:'hooks:诊断',icon:'plus'}),button('添加 Hook','edit-record','primary',{arg:'hooks:Hook',icon:'plus'})),
+    aep:button('添加插件','edit-record','primary',{arg:'aep:AEP',icon:'plus'})}[sub]||'';
+  const views={overview:pluginOverview,mcp:mcpPanel,tools:()=>pluginConfigPanel('tools'),browser:()=>pluginConfigPanel('browser'),
+    media:()=>pluginConfigPanel('media'),hooks:()=>pluginCommands('hooks'),aep:()=>pluginCommands('aep'),memory:renderMemory};
+  return pageHead(action)+subnav()+views[sub]();
+}
+function radioOptions(name,value,choices) {
+  return '<div class="radio-options">'+choices.map(([id,title,description]) =>
+    '<label class="radio-option"'+tip(description)+'><input type="radio" name="'+name+'" value="'+E(id)+'" '+(value===id?'checked':'')+
+    ' aria-description="'+E(description)+'"><strong>'+E(title)+'</strong></label>').join('')+'</div>';
+}
+function skillRows() {
+  const matching=state.skills.filter(item=>item.project===state.project && (item.name+' '+item.description).toLowerCase().includes(state.skillSearch.toLowerCase()));
+  const rows=matching.map(item=>row(item.name,item.description,actions(stat(item.enabled?'使用中':'已归档',item.enabled?'ok':'',true),
+    item.enabled?button('编辑','edit-skill','ghost',{arg:item.id,icon:'pencil'}):'',
+    button(item.enabled?'停用并归档':'恢复','archive-skill','',{arg:item.id})),'book-open'));
+  return rows.length?'<div class="records">'+rows.join('')+'</div>':empty(state.skillSearch?'没有匹配的 Skill。':'此项目尚无受管 Skill。');
+}
+function renderRules() {
+  if (route.sub==='rules') {
+    if (!task()) return pageHead()+subnav()+section('当前任务规则',empty('尚未选择任务。'),'',button('选择任务','scope','primary'));
+    const c=state.compat[state.task]||{};
+    const settings=task().engine==='Alva'?'<form data-form="compat"><div class="fields">'+field('项目相对配置路径','path',c.path||'',{wide:true,placeholder:'.alva/compatibility.json',required:true})+
+      '</div><p class="error-text" data-form-error hidden role="alert"></p><div class="form-end">'+
+      (c.path?button('关闭兼容配置','clear-compat','ghost'):'')+formButton('应用到下一轮','只读取此任务明确指定的项目文件。')+'</div></form>':
+      empty('规则由本机 Codex 管理。');
+    return pageHead()+subnav()+'<div class="page-grid">'+section(task().name,settings,task().engine+' · '+task().path)+
+      section('已启用来源',c.path?row(c.path,'',stat('下一轮读取','ok',true),'file-text'):empty('尚未启用规则兼容来源。'))+'</div>';
+  }
+  const choose=select('project',state.project,[['alva-agent','alva-agent'],['cli-demo','cli-demo'],['alva-agent-worktree','alva-agent/worktree-demo'],['','不选项目']],
+    'data-change="project" aria-label="选择示例项目"');
+  const matchingTask=task()?.project===state.project && task()?.engine==='Alva';
+  return pageHead(button('添加 Skill','edit-skill','primary',{icon:'plus',disabled:!state.project,hint:state.project?'保存到所选项目。':'请先选择项目。'}))+subnav()+'<div class="stack">'+
+    section('项目',row('保存位置',state.project?'/示例项目/'+state.project+'/.alva/skills':'尚未选择项目',choose,'folder'))+
+    (state.project?section('项目 Skills','<input class="search-box" type="search" id="skill-search" aria-label="按名称搜索 Skill" placeholder="按名称搜索 Skill…" value="'+E(state.skillSearch)+'"><div id="skill-results">'+skillRows()+'</div>')+
+      section('当前任务',matchingTask?row(task().name,'',
+        toggle('自动使用 Skills','automatic-skills',Boolean(state.compat[state.task]?.auto),'','允许 Alva 自动选用当前项目的 Skill。'),'message-square'):
+        empty('无匹配的 Alva 任务。'),'',matchingTask?'':button('选择任务','scope','ghost',{hint:'请选择属于此项目的 Alva 任务。'})):'')+'</div>';
+}
+function skillEditor(existing) {
+  const content='<div class="fields">'+field('名称','name',existing?.name,{required:true,placeholder:'review-checklist'})+
+    '<label class="field"><span>调用方式</span><span><input type="checkbox" name="explicit" '+(existing?.explicit?'checked':'')+'> 仅显式调用</span></label>'+
+    field('说明','description',existing?.description,{required:true,wide:true})+
+    field('正文','body',existing?.body,{textarea:true,required:true,wide:true})+'</div>';
+  showDialog(existing?'编辑 Skill':'添加 Skill',form(content,'保存 Skill'),'示例保存位置 · /示例项目/'+state.project+'/.alva/skills');
+  bindForm(data=>{
+    const name=data.get('name').trim();
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name)) return '名称使用小写字母、数字及单个连字符。';
+    if (state.skills.some(item=>item!==existing && item.project===state.project && item.name===name)) return '这个项目里已有同名 Skill。';
+    const next={name,description:data.get('description').trim(),body:data.get('body').trim(),explicit:data.has('explicit')};
+    if (!next.description||!next.body) return '请输入说明与正文。';
+    if (existing) Object.assign(existing,next);
+    else state.skills.push({...next,id:'skill-'+Date.now(),project:state.project,enabled:true});
+    refresh('已保存示例 Skill，将在下轮可用。');
+  });
+}
+const approvalLabels={shell:'Shell',web:'网页工具',browser:'浏览器工具',decoder:'外部解码器',mcp:'MCP 服务器',aep:'扩展插件',hook:'Hook',diagnostic:'诊断'};
+function describeApproval(key) {
+  const [kind,...rest]=key.split(':');
+  const id=rest.join(':');
+  const name=(kind==='mcp'?state.mcp.find(row=>row.id===id)?.name:null)||id;
+  return approvalLabels[kind]+(name?' · '+name:'');
+}
+function renderSecurity() {
+  const sections={
+    default:()=>'<div class="page-grid">'+section('新任务的默认权限',
+      '<form data-form="permissions">'+radioOptions('permission',state.permissionDraft,permissionOptions)+
+      '<div class="savebar"><small>目前已保存 · '+permissionOptions.find(([id])=>id===state.defaultPermission)[1]+'</small>'+
+      actions(button('重新载入','reload-permissions','ghost',{icon:'refresh-cw',iconOnly:true}),'<button class="button primary" type="submit" '+(state.defaultPermission===state.permissionDraft?'disabled':'')+
+        tip('适用于新建的 Alva 任务。')+'>保存默认权限</button>')+'</div></form>')+
+      section('其他权限入口','<div class="records">'+row('当前任务',task()?task().name:'尚未选择任务',link('查看','security','task'),'message-square')+
+      row('工作区批准','',link('查看','security','grants'),'folder')+'</div>')+'</div>',
+    task:()=>section('当前任务',task()?
+      (task().engine==='Alva'?'<form data-form="task-permission">'+radioOptions('permission',state.taskPermissions[state.task]||'ask',permissionOptions)+'<div class="form-end">'+formButton('应用到下一轮')+'</div></form>':
+      empty('此任务的执行权限由 '+task().engine+' 管理。')):empty('尚未选择任务。'),task()?task().name+' · '+task().engine:'',
+      button('选择任务','scope','')),
+    grants:()=>{
+      const projects=new Map(Object.values(taskChoices).map(entry=>[entry.path,entry.project]));
+      const workspaces=[...projects].map(([path,project])=>{
+        const items=Object.keys(state.approvals).filter(key=>key.startsWith(path+'|')&&state.approvals[key]);
+        return items.length?section(project,'<div class="records">'+items.map(key=>
+          row(describeApproval(key.slice(path.length+1)),'已批准',button('撤销','revoke-grant','danger',{arg:key,
+            hint:'批准绑定此工作区和已批准的配置。'}),'shield-check')).join('')+'</div>',path):'';
+      }).join('');
+      return '<div class="stack">'+(workspaces||empty('没有工作区批准记录。'))+'</div>';
+    }
+  };
+  return pageHead()+subnav()+sections[route.sub]();
+}
+function renderData() {
+  const views={
+    storage:()=>'<div class="page-grid">'+section('应用数据目录',row('当前路径','/示例数据/Alva',
+      button('显示目录','show-storage','ghost',{icon:'folder',iconOnly:true}),'folder'))+
+      section('存储占用','<strong style="font-size:27px;letter-spacing:-.04em">148 MB</strong><div class="bar" aria-hidden="true">'+
+      '<span style="--w:55%"></span><span style="--w:25%"></span><span style="--w:20%"></span></div>'+
+      '<div class="records">'+row('会话和运行记录','',stat('82 MB'))+row('附件和媒体','',stat('36 MB'))+
+      row('保存点','',stat('30 MB'))+'</div>','',button('重新统计','measure','ghost',{icon:'refresh-cw',iconOnly:true}))+'</div>',
+    changes:()=>'<div class="page-grid">'+section('Git 访问',row('本机 Git',state.gitDetected?'/示例路径/bin/git · 2.51.0（示例）':'尚未检测',
+      button('检测 Git','detect-git','ghost',{icon:'refresh-cw',iconOnly:true}),'git-branch')+
+      row('启用应用 Git 访问','',actions(stat(state.gitPending===null?(state.git?'已启用':'未启用'):'重启后生效',state.gitPending!==null?'warn':''),button(
+      (state.gitPending ?? state.git)?'停用 Git':'启用 Git','git','primary',{disabled:!state.gitDetected,hint:state.gitDetected?'查看改动和管理工作树。':'请先检测本机 Git。'})))+
+      (state.gitPending!==null?actions(button('演示重启后的状态','git-restart','ghost')):''))+
+      section('改动保存点',row('为新轮次记录保存点','',toggle('改动保存点','savepoints',state.savepoints,'','下次发送时生效。Git 工作区需要启用 Git 访问。'),'list-checks')+
+        '<details><summary>查看保存位置与限制</summary><p class="muted">保存点保存在应用数据目录。超过文件或容量限制会显示跳过提示；撤销前会检查当前文件是否冲突。</p></details>')+'</div>',
+    export:()=>section('导出会话','<form data-form="export"><div class="fields">'+
+      field('范围','scope',state.exportScope||'current',{choices:[['current','当前任务'],['all','全部会话']],extra:'data-change="export-scope"'})+
+      field('格式','format',state.exportFormat||'Markdown',{choices:['Markdown','JSON','两者'],extra:'data-change="export-format"'})+'</div>'+
+      ((state.exportScope||'current')==='current'?row('当前任务',task()?.name||'尚未选择任务',button('选择任务','scope',''),'message-square'):'')+
+      '<div class="form-end"><button class="button primary" type="submit" '+(!task()&&(state.exportScope||'current')==='current'?'disabled':'')+
+      tip('包含可见消息、工具调用摘要和附件名称。')+'>'+icon('download')+'预览导出</button></div></form>')
+  };
+  return pageHead()+subnav()+views[route.sub]();
+}
+function renderGateway() {
+  if (state.gatewayMode!=='available') return pageHead()+section('本机模型 API',
+    row('服务状态','本次未装配',button('查看可用时的示例','gateway-available','')));
+  return pageHead(button('返回未装配状态','gateway-unavailable','ghost'))+
+    section('本机模型 API',
+    row('服务状态',state.gateway?'示例监听地址 · 127.0.0.1:43192':'',stat(state.gateway?'运行中（示例）':'未启动',state.gateway?'ok':'',true),'globe')+
+    (state.gateway?row('访问凭据','',button('查看示例凭据','gateway-credentials','',{hint:'仅启动窗口可查看，停止后失效。'}),'key-round'):'')+
+    '<div class="form-end">'+button(state.gateway?'停止并取消请求':'启动','gateway',state.gateway?'danger':'primary',
+      {hint:state.gateway?'停止监听并取消进行中的请求。':'本机应用调用可能计入模型账户费用。'})+'</div>',
+    '',link('查看模型连接','connections','providers','button','plug'));
+}
+const evalExamples={
+  test:{title:'接入测试',description:'检查模型是否选对工具并提供符合契约的参数。',cases:4,repeats:'1'},
+  evaluation:{title:'模型评估',description:'按版本化题集比较模型表现与稳定性。',cases:8,repeats:'3'},
+  tool:{title:'工具评估',description:'比较有工具与无工具时的表现，检查选择和参数。',cases:6,repeats:'3'},
+  agent:{title:'Agent 评估',description:'用隔离的示例任务检查初始条件、执行与产物。',cases:1,repeats:'1'}
+};
+function evalTargets() {
+  return state.providers.filter(provider=>provider.enabled).flatMap(provider=>provider.models.filter(model=>model.enabled)
+    .map(model=>[provider.id+':'+model.id,model.name+' · '+provider.name,provider.protocol]));
+}
+function renderDeveloper() {
+  if(route.sub==='audit') {
+    return pageHead()+subnav()+'<div class="page-grid">'+section('Agent 审计',state.results?.mode==='agent'?
+      row('最近一次示例试跑','',button('查看审计','audit-record','primary',{hint:'查看此试次的初始文件、工具配置、断言和产物。'}),'list-checks'):
+      empty('尚无 Agent 评估记录。')+link('前往 Agent 评估','developer','agent'))+
+      section('任务诊断',task()?'<div class="records">'+[['会话记录与导出','file-text'],['等待中的任务','clock'],['路由与故障切换','git-branch'],['交接记录','list']].map(([name,symbol])=>
+      row(name,task().name,button('预览','debug-record','',{arg:name}),symbol)).join('')+'</div>':empty('尚未选择任务。'),
+      task()?.engine||'',button('选择任务','scope','ghost'))+'</div>';
+  }
+  const {title,description,repeats}=evalExamples[route.sub];
+  const targets=evalTargets();
+  const draft=state.developerDrafts[route.sub]||{};
+  const selectTargets=targets.length?'<div class="radio-options">'+targets.map(([id,model,protocol])=>
+    '<label class="radio-option"><input type="checkbox" name="targets" value="'+E(id)+'" '+((state.targets[route.sub]||[targets[0][0]]).includes(id)?'checked':'')+
+    '><span><strong>'+E(model)+'</strong><p>'+E(protocol)+'</p></span></label>').join('')+'</div>':
+    empty('没有已启用的模型。')+link('配置模型','connections','providers');
+  const modeInput=route.sub==='test'?field('提问工具名称','names',draft.names || 'ask_user',{wide:true,hint:'多个工具名以逗号分隔。'}):
+    route.sub==='evaluation'?field('版本化任务集（示例）','dataset',draft.dataset || '{"version":"alva-eval/v1","cases":[{"id":"case-01"}]}',{textarea:true,wide:true}):
+    route.sub==='agent'?field('补充指导（可选）','guide',draft.guide||'',{textarea:true,wide:true}):'';
+  const active=state.plan?.mode===route.sub?state.plan:null;
+  const results=state.results?.mode===route.sub?state.results:null;
+  const planContent=active?'<div class="records">'+row('目标模型',active.targets.join('、'),stat(active.targets.length+' 个'))+
+    row('预计调用',active.cases+' 项示例 × '+active.repeats+' 次 × '+active.targets.length+' 个模型',stat(active.calls+' 次'))+
+    row('总请求上限',active.budget+' 次 · '+active.timeout+' ms / 请求',stat(active.output+' tokens'))+'</div>'+
+    '<div class="form-end">'+button('演示运行'+title,'run-eval','primary',{icon:'play'})+'</div>':empty('尚无运行计划。');
+  const resultContent=results?section('示例试次','<div class="records">'+row('示例用例 01',route.sub==='agent'?'':'模型选用 ask_user 并提供缺少的项目字段。',
+    actions(stat('回放 · 固定样例','ok',true),button('查看步骤','eval-detail','',{icon:'file-text'})),'activity')+'</div>'):'';
+  return pageHead()+subnav()+'<div class="page-grid">'+section(title,'<form id="eval-form" data-form="eval">'+selectTargets+
+    '<div class="fields">'+field('每个用例次数','repeats',draft.repeats||repeats,{type:'number',required:true,extra:'min="1" max="20"'})+
+    field('总请求上限','budget',draft.budget||'32',{type:'number',required:true,extra:'min="1"'})+
+    field('请求超时（毫秒）','timeout',draft.timeout||'30000',{type:'number',required:true,extra:'min="1"'})+
+    field('输出 token 上限','output',draft.output||'2048',{type:'number',required:true,extra:'min="1"'})+modeInput+'</div>'+
+    '<p class="error-text" data-form-error hidden role="alert"></p><div class="form-end"><button type="submit" class="button primary" '+(!targets.length?'disabled':'')+
+    tip(description)+'>预览计划</button></div></form>')+
+    '<div class="stack" id="plan-and-results">'+section('运行计划',planContent)+resultContent+'</div></div>';
+}
+function render() {
+  hideTooltip();
+  route=activeRoute();
+  applyTheme();
+  renderNavigation();
+  const pages={general:renderGeneral,connections:renderConnections,plugins:renderPlugins,rules:renderRules,security:renderSecurity,data:renderData,gateway:renderGateway,developer:renderDeveloper};
+  screen.innerHTML=pages[route.cat]();
+  document.querySelectorAll('[data-icon]').forEach(element=>element.innerHTML=icon(element.dataset.icon));
+  document.title=categories[route.cat].label+' · Alva 设置设计稿';
+}
+function forceScope(id) {
+  state.task=id;
+  state.pluginScope='application';
+  modal.close();
+  refresh();
+}
+function clearApprovals(item) {
+  for (const {path} of Object.values(taskChoices)) delete state.approvals[path+'|'+item];
+}
+function forgetHostConfig(item) {
+  if (state.pluginScope==='application') clearApprovals(item);
+  if (!item.startsWith('mcp:')) return;
+  const serverId=item.slice(4);
+  for(const key of Object.keys(state.mcpTests)){
+    if (state.pluginScope==='application' && !key.startsWith('task:') && key.endsWith('|'+serverId)) delete state.mcpTests[key];
+    else if(state.pluginScope==='session' && key===mcpProbeKey(serverId)) delete state.mcpTests[key];
+  }
+}
+function toggleCapability(item) {
+  const next=!inScope(item);
+  const currentTask=task();
+  const commit=()=>{
+    const {mcp,capabilities}=settingsData();
+    if (item.startsWith('mcp:')) mcp.find(row=>'mcp:'+row.id===item).enabled=next;
+    else capabilities[item]=next;
+    if (next&&approvalLabels[item.split(':')[0]]&&currentTask&&state.pluginScope==='application') state.approvals[approvalKey(item)]=true;
+    if(item.startsWith('mcp:')&&!next) delete state.mcpTests[mcpProbeKey(item.slice(4))];
+    refresh(next?'已启用示例配置，将从下一轮生效。':'已关闭示例配置。');
+  };
+  if (next&&approvalLabels[item.split(':')[0]]) {
+    const path={shell:'shell',browser:'browserPath',decoder:'ffmpeg'}[item];
+    const config=settingsData().config;
+    if (path && (!config[path] || item==='decoder'&&!config.ffprobe)) {
+      showToast('请先填写并保存可执行文件路径。');
+      return;
+    }
+    const impact=state.pluginScope==='session'?'只对此任务启用。':
+      currentTask?'同时为工作区「'+currentTask.project+'」记录该配置的批准。':'仍需在所用工作区另行批准。';
+    const effects={
+      shell:'Shell 可按当前用户权限执行命令。',
+      web:'网页工具可读取或搜索网络内容。',
+      browser:'浏览器工具可操作配置的浏览器并访问网络。',
+      decoder:'ffmpeg 和 ffprobe 会以当前用户权限运行。'
+    };
+    confirm('启用 '+describeApproval(item),(effects[item]||'此配置可启动本机程序或访问网络服务。')+impact,'确认启用',commit,true);
+  } else commit();
+}
+function focusSearchTarget() {
+  if(!searchTarget) return;
+  const alternatives = searchTarget.split(' || ');
+  const target = alternatives.map(selector=>screen.querySelector(selector)).find(Boolean);
+  searchTarget=null;
+  if(!target){screen.focus();return;}
+  const row=target.closest('.row')||target;
+  row.classList.add('search-hit');
+  row.scrollIntoView({block:'center'});
+  target.focus({preventScroll:true});
+}
+function searchSettings() {
+  const all=Object.entries(categories).flatMap(([cat,{label,description,icon,tabs}])=>[
+    {link:cat,title:label,description,icon},
+    ...Object.entries(tabs).map(([sub,title])=>({link:cat+'/'+sub,title,description:label,icon}))
+  ]);
+  const searchTerms={
+    'general':'外观 阅读 主题 颜色 设置 字号 深色 浅色 动效',
+    'connections/providers':'OpenAI Anthropic Gemini API Key 认证 模型目录 上下文 添加 自定义 本地服务',
+    'connections/local':'Codex Claude Code Pi CLI 终端 本机账号',
+    'plugins/tools':'Shell 网页 Notebook 命令 工具',
+    'plugins/media':'图片 影像 音频 视频 ffmpeg ffprobe 解码器',
+    'plugins/mcp':'OAuth 服务器 工具 远程 本地',
+    'plugins/aep':'WASM JavaScript Python 脚本 AEP',
+    'security/default':'自动审批 完全访问 每次询问',
+    'data/changes':'Git 保存点 撤销 Worktree',
+    'developer/audit':'审计 诊断 会话 Inspector 交接 路由'
+  };
+  const rows=[
+    {link:'general',title:'颜色主题',description:'通用 › 外观与阅读',icon:'sun',selector:'[data-action="theme"][aria-pressed="true"]'},
+    {link:'general',title:'聊天字号',description:'通用 › 外观与阅读',icon:'sliders-horizontal',selector:'[name="size"]'},
+    {link:'connections/providers',title:'检查模型列表',description:'模型与连接 › API 连接',icon:'plug',selector:'[data-action="test-provider"]:not(:disabled) || [data-action="provider-source"]'},
+    {link:'plugins/mcp',title:'添加 MCP 服务器',description:'插件与工具 › MCP 服务器',icon:'plus',selector:'[data-action="edit-mcp"]'},
+    {link:'security/grants',title:'撤销工作区批准',description:'权限与审批 › 工作区批准',icon:'shield-check',selector:'[data-action="revoke-grant"]'},
+    {link:'data/changes',title:'改动保存点',description:'数据与存储 › Git 与保存点',icon:'list-checks',selector:'[data-action="savepoints"]'}
+  ];
+  function results(query) {
+    const entries=query?[...rows,...all]:all;
+    return entries.filter(item=>(item.title+' '+item.description+' '+(item.selector?'':searchTerms[item.link]||'')).toLowerCase().includes(query.toLowerCase())).map(item=>
+      sourceRow(item.selector?item.link+'|'+item.selector:item.link,item.title,item.selector?item.description:'',item.icon,'search-go','chevron-right',
+        item.selector?'':item.description)).join('')||empty('没有匹配的设置。');
+  }
+  showDialog('搜索设置','<input class="search-box" type="search" id="search-input" aria-label="查找设置" placeholder="搜索模型、Git、权限…">'+
+    '<div id="search-results">'+results('')+'</div>');
+  const input=document.getElementById('search-input');
+  input.oninput=()=>document.getElementById('search-results').innerHTML=results(input.value.trim());
+  input.onkeydown=event=>{
+    const first=document.querySelector('#search-results button');
+    if (event.key==='Enter') {event.preventDefault();first?.click();}
+    if (event.key==='ArrowDown') {event.preventDefault(); first?.focus();}
+  };
+}
+function modifyLocal(id) {
+  if (state.localEngines[id]) return confirm('停用 Codex','停用后，新的任务不能再选这个本机引擎。','停用',()=>{
+    state.localEngines[id]=false; refresh('已停用示例 Codex。');
+  });
+  confirm('接入本机 Codex',
+    '真实接入会使用你在终端配置的 Codex 身份、该 CLI 拥有的系统权限和选定工作区，运行可能计入账户费用。此处仅演示授权确认。',
+    '接入本机 Codex',()=>{state.localEngines[id]=true;refresh('已记录示例授权。');},true);
+}
+function showMemory(id) {
+  const item=state.memory.find(row=>row.id===id);
+  const remove=button(item.file?'从索引移除':'删除这条记忆','delete-memory','ghost danger',{arg:id});
+  if (item.file) {
+    showDialog(item.name,'<pre>'+E(item.body)+'</pre><div class="form-end">'+remove+'</div>',task().path);
+    return;
+  }
+  showDialog(item.name,form(field('正文','body',item.body,{required:true,textarea:true}), '保存修改')+'<div class="form-end">'+remove+'</div>','来源 · 已保存的项目记忆');
+  bindForm(data=>{
+    const body=data.get('body').trim();
+    if (!body || new TextEncoder().encode(body).length>65536) return '正文不能为空，最多 64 KiB。';
+    item.body=body;
+    refresh('已保存示例记忆。');
+  });
+}
+function evalStep() {
+  const mode=state.results?.mode;
+  const items=mode==='agent'?
+    [['初始文件','README.md 与约定的发布日志'],['实际产物','release-report.md（示例）'],['断言','产物存在，且包含测试记录与风险摘要']]:
+    [['模型请求','固定样例 · 未发送真实请求'],['工具选择','ask_user（示例回执）'],['参数核验','question 字段已提供（示例断言）']];
+  showDialog('示例试次详情','<div class="records">'+items.map(([title,desc])=>row(title,desc)).join('')+'</div>');
+}
+const clickActions={
+  close:()=>modal.close(),
+  search:searchSettings,
+  'search-go':arg=>{
+    const split=arg.indexOf('|');
+    const destination=split<0?arg:arg.slice(0,split);
+    searchTarget=split<0?null:arg.slice(split+1);
+    modal.close();
+    const [cat,sub]=destination.split('/');
+    if(location.hash===href(cat,sub)){
+      render();
+      if(searchTarget) requestAnimationFrame(focusSearchTarget);
+    } else go(cat,sub);
+  },
+  nav:(_,el)=>{
+    const open=document.getElementById('rail').classList.toggle('open');
+    el.setAttribute('aria-expanded',String(open));
+    if(open) document.querySelector('.navlink.active').focus();
+  },
+  scope:scopePicker,
+  'pick-scope':forceScope,
+  theme:arg=>{state.preferenceDraft.theme=arg;refresh();},
+  motion:()=>{state.preferenceDraft.motion=!state.preferenceDraft.motion;refresh();},
+  'reset-preferences':()=>{state.preferenceDraft={...preferenceDefaults};refresh('已恢复默认草稿。');},
+  'reload-preferences':()=>{state.preferenceDraft={...state.prefs};refresh('已恢复已保存的偏好。');},
+  'save-preferences':()=>{state.prefs={...state.preferenceDraft};refresh('已保存本次演示的偏好。');},
+  'provider-source':chooseSource,
+  'default-model':()=>{
+    const available=evalTargets();
+    const choices=[['','自动选择','由应用选择可用模型。'],...available];
+    showDialog('新任务默认模型',form(radioOptions('model',available.some(([id])=>id===state.defaultModel)?state.defaultModel:'',choices),'保存默认模型'),
+      '已有任务和草稿保留各自选择。');
+    bindForm(data=>{state.defaultModel=data.get('model');refresh('已保存示例默认模型。');});
+  },
+  'test-model':arg=>{state.targets.test=[arg];state.plan=null;go('developer','test');},
+  'select-source':arg=>{if(arg==='account'){modal.close();go('connections','local');}else editProvider(arg);},
+  'edit-provider':arg=>{const item=state.providers.find(provider=>provider.id===arg);editProvider(item.source,item);},
+  'delete-provider':arg=>{
+    const item=state.providers.find(provider=>provider.id===arg);
+    confirm('删除示例连接','「'+item.name+'」及其模型将从原型中移除。','删除连接',()=>{
+      state.providers=state.providers.filter(provider=>provider.id!==arg);state.plan=null;refresh('已删除示例连接。');
+    },true);
+  },
+  'test-provider':arg=>{state.providers.find(item=>item.id===arg).tested=true;refresh('已显示固定示例回执，未发送网络请求。');},
+  'provider-toggle':arg=>{const item=state.providers.find(provider=>provider.id===arg);item.enabled=!item.enabled;state.plan=null;refresh();},
+  'edit-model':arg=>{
+    const [id,...parts]=arg.split(':');
+    const provider=state.providers.find(item=>item.id===id);
+    modelEditor(provider,provider.models.find(model=>model.id===parts.join(':')));
+  },
+  'model-toggle':arg=>{
+    const [id,...parts]=arg.split(':');
+    const model=state.providers.find(item=>item.id===id).models.find(item=>item.id===parts.join(':'));
+    model.enabled=!model.enabled; state.plan=null;refresh();
+  },
+  'detect-local':()=>{state.checked=true;refresh('已展示本机 CLI 的固定检测样例。');},
+  'local-account':modifyLocal,
+  'plugin-scope':switchPluginScope,
+  'discard-plugin-scope':()=>confirm('改回应用设置','此任务的独立示例配置将丢弃。','改回应用设置',()=>{
+    delete state.sessionOverride[state.task];
+    state.pluginScope='application';
+    refresh('已让示例任务重新使用应用设置。');
+  },true),
+  capability:toggleCapability,
+  'mcp-toggle':toggleCapability,
+  'workspace-approval':arg=>{
+    const key=approvalKey(arg);
+    const allowed=Boolean(state.approvals[key]);
+    confirm(allowed?'撤销批准':'批准此工作区','「'+task().project+'」 · '+describeApproval(arg)+'。批准绑定当前配置，影响后续轮次。',
+      allowed?'撤销':'确认批准',()=>{state.approvals[key]=!allowed;refresh(allowed?'已撤销示例批准。':'已记录示例批准。');});
+  },
+  'edit-mcp':arg=>mcpEditor(settingsData().mcp.find(item=>item.id===arg)),
+  'delete-mcp':arg=>{
+    const item=settingsData().mcp.find(row=>row.id===arg);
+    confirm('删除「'+item.name+'」','删除服务器配置后，此服务器将从原型列表移除。','删除',()=>{
+      forgetHostConfig('mcp:'+arg);settingsData().mcp=settingsData().mcp.filter(row=>row.id!==arg);refresh('已删除示例服务器。');
+    },true);
+  },
+  'mcp-test':arg=>{state.mcpTests[mcpProbeKey(arg)]={open:false};refresh('已显示固定工具清单，未启动实际服务器。');},
+  'mcp-show-tools':arg=>{const probe=state.mcpTests[mcpProbeKey(arg)];probe.open=!probe.open;refresh();},
+  'edit-record':arg=>{
+    const [kind,...parts]=arg.split(':');
+    const type=parts.join(':');
+    const existing=settingsData()[kind].find(row=>row.id===type);
+    recordEditor(kind,existing?.type||type,existing);
+  },
+  'toggle-record':arg=>{
+    const [kind,...parts]=arg.split(':');
+    const item=settingsData()[kind].find(row=>row.id===parts.join(':'));
+    const approval=(kind==='aep'?'aep':item.type==='Hook'?'hook':'diagnostic')+':'+item.id;
+    if (item.enabled) {item.enabled=false;refresh('已停用示例配置。');return;}
+    confirm('启用 '+item.id,'该能力使用配置的命令。'+(task()?'当前工作区会记录这条示例配置的批准。':'所用工作区仍需另行批准。'),
+      '确认启用',()=>{item.enabled=true; if(task()&&state.pluginScope==='application') state.approvals[approvalKey(approval)]=true; refresh('已启用示例配置。');},true);
+  },
+  'delete-record':arg=>{
+    const [kind,...parts]=arg.split(':');
+    const id=parts.join(':');
+    const item=settingsData()[kind].find(row=>row.id===id);
+    confirm('删除配置','「'+id+'」将从示例配置列表移除。','删除',()=>{
+      forgetHostConfig((kind==='aep'?'aep':item.type==='Hook'?'hook':'diagnostic')+':'+id);
+      settingsData()[kind]=settingsData()[kind].filter(row=>row.id!==id);refresh('已删除示例配置。');
+    },true);
+  },
+  'refresh-memory':()=>showToast('已重新读取示例记忆。'),
+  'view-memory':showMemory,
+  'delete-memory':id=>{
+    const item=state.memory.find(row=>row.id===id);
+    confirm(item.file?'从记忆索引移除':'删除示例记忆',item.file?'工作区文件保留。':'此示例记忆将从原型中移除。',
+      item.file?'确认移除':'确认删除',()=>{state.memory=state.memory.filter(row=>row.id!==id);refresh('已更新示例记忆列表。');},true);
+  },
+  'edit-skill':arg=>skillEditor(state.skills.find(item=>item.id===arg)),
+  'archive-skill':arg=>{const item=state.skills.find(skill=>skill.id===arg);item.enabled=!item.enabled;refresh(item.enabled?'已恢复示例 Skill。':'已归档示例 Skill。');},
+  'automatic-skills':()=>{const config=state.compat[state.task] ||= {};config.auto=!config.auto;refresh('下一轮使用更新后的示例设置。');},
+  'clear-compat':()=>{delete state.compat[state.task].path;refresh('下一轮关闭示例兼容配置。');},
+  'reload-permissions':()=>{state.permissionDraft=state.defaultPermission;refresh();},
+  'revoke-grant':arg=>confirm('撤销工作区批准','后续轮次需要重新批准该能力。','撤销',()=>{
+    delete state.approvals[arg];refresh('已撤销示例批准。');
+  },true),
+  'show-storage':()=>showDialog('示例数据目录','<pre>/示例数据/Alva</pre>'),
+  measure:()=>showToast('已展示固定的示例统计。'),
+  'detect-git':()=>{state.gitDetected=true;refresh('已显示示例 Git 路径和版本。');},
+  git:()=>{
+    const enable=!(state.gitPending ?? state.git);
+    const update=()=>{state.gitPending=enable===state.git?null:enable;refresh('已保存示例 Git 选择。');};
+    if(enable) confirm('启用 Git','允许 Alva 使用已检测到的 Git 执行文件。重启后可查看 Git 改动。','启用并保存',update);
+    else update();
+  },
+  'git-restart':()=>{state.git=state.gitPending;state.gitPending=null;refresh('已展示重启后的示例状态。');},
+  savepoints:()=>{state.savepoints=!state.savepoints;refresh('保存点设置将用于新发送的轮次。');},
+  'gateway-available':()=>{state.gatewayMode='available';refresh();},
+  'gateway-unavailable':()=>{state.gatewayMode='unavailable';state.gateway=false;refresh();},
+  gateway:()=>{
+    if(state.gateway){state.gateway=false;refresh('示例服务已停止，旧凭据不再显示。');return;}
+    confirm('启动本机模型 API','本机程序发出的请求可能计入模型账户费用。此处只演示服务状态。','同意并演示启动',()=>{
+      state.gateway=true;refresh('已展示固定的监听与凭据样例。');
+    },true);
+  },
+  'gateway-credentials':()=>showDialog('示例访问凭据','<pre>地址  127.0.0.1:43192\nBearer  example-token-not-valid</pre>'),
+  'run-eval':()=>confirm('演示运行计划','正式运行会向所选模型发请求并可能计费。此处只回放一个固定样例。','回放示例',()=>{
+    state.results={mode:route.sub};refresh('已显示示例试次。');
+  },true),
+  'eval-detail':evalStep,
+  'audit-record':evalStep,
+  'debug-record':arg=>showDialog(arg,empty('暂无示例记录。'),task()?.name||'')
+};
+function applyNewPermission(value,isDefault) {
+  const commit=()=>{
+    if(isDefault) state.defaultPermission=value;
+    else state.taskPermissions[state.task]=value;
+    refresh(isDefault?'已保存示例默认权限，已有任务保留各自的档位。':'已应用到该任务的下一轮。');
+  };
+  if (value==='full') confirm('确认完全访问',permissionOptions[2][2]+(isDefault?' 只设置新任务的默认档位。':' 只修改当前任务。'),'确认完全访问',commit,true);
+  else commit();
+}
+function planEvaluation(data,formElement) {
+  const targets=data.getAll('targets');
+  const error=formElement.querySelector('[data-form-error]');
+  function fail(message) {error.textContent=message;error.hidden=false;}
+  if(!targets.length) return fail('请至少选择一个模型。');
+  const {cases:exampleCases}=evalExamples[route.sub];
+  let cases=exampleCases;
+  if (route.sub==='evaluation') {
+    try {
+      const dataset=JSON.parse(data.get('dataset'));
+      if (!dataset.version||!Array.isArray(dataset.cases)||!dataset.cases.length) throw new Error('dataset');
+      cases=dataset.cases.length;
+    } catch {return fail('请输入包含 version 与非空 cases 的 JSON 示例。');}
+  }
+  const values=Object.fromEntries(data);
+  const calls=cases*Number(values.repeats)*targets.length;
+  if(calls>Number(values.budget)) return fail('预计 '+calls+' 次调用，超过总请求上限。');
+  state.plan={...values,mode:route.sub,cases,targets:evalTargets().filter(([id])=>targets.includes(id)).map(([,name])=>name),calls};
+  refresh('已生成示例计划。');
+}
+const formActions={
+  config:(data,formElement)=>{
+    const next=Object.fromEntries(data);
+    if(route.sub==='tools') next.webRead=data.has('webRead');
+    if(route.sub==='browser') next.headless=data.has('headless');
+    for(const name of ['shell','browserPath','ffmpeg','ffprobe']){
+      if(next[name]&&!next[name].startsWith('/')){
+        const error=formElement.querySelector('[data-form-error]');error.textContent='请输入以 / 开头的可执行文件路径。';error.hidden=false;return;
+      }
+    }
+    const {config,capabilities}=settingsData();
+    const fields={shell:['shell','shellEnv'],web:['webRead','webSearch','webOrigins','webTimeout'],
+      browser:['browserPath','headless','browserProxy','browserStartup','browserOperation'],decoder:['ffmpeg','ffprobe']};
+    for(const [capability,names] of Object.entries(fields)){
+      if(!names.some(name=>Object.hasOwn(next,name)&&next[name]!==config[name])) continue;
+      forgetHostConfig(capability);
+      if(state.pluginScope==='session') capabilities[capability]=false;
+    }
+    Object.assign(config,next);
+    refresh('已保存示例配置。');
+  },
+  compat:(data,formElement)=>{
+    const path=data.get('path').trim();
+    if(!path||path.startsWith('/')||path.split('/').includes('..')){
+      const error=formElement.querySelector('[data-form-error]');error.textContent='请输入工作区内的相对路径。';error.hidden=false;return;
+    }
+    (state.compat[state.task] ||= {}).path=path;refresh('配置将在示例任务下一轮生效。');
+  },
+  permissions:data=>applyNewPermission(data.get('permission'),true),
+  'task-permission':data=>applyNewPermission(data.get('permission'),false),
+  export:data=>{
+    const scope=data.get('scope')==='all'?'example-conversations':'example-task';
+    const format=data.get('format');
+    const names=format==='两者'?[scope+'.md',scope+'.json']:[scope+(format==='JSON'?'.json':'.md')];
+    showDialog('预览会话导出',form('<div class="records">'+names.map(name=>row(name,'','', 'file-text')).join('')+'</div>','完成演示'));
+    bindForm(()=>showToast('已完成导出演示。'));
+  },
+  eval:planEvaluation
+};
+document.addEventListener('pointerover',event=>{
+  const anchor=event.target.closest('[data-tip]');
+  if (anchor && !anchor.contains(event.relatedTarget) && anchor!==tipAnchor) showTooltip(anchor,450);
+});
+document.addEventListener('pointerout',event=>{
+  const anchor=event.target.closest('[data-tip]');
+  if (anchor && anchor===tipAnchor && !anchor.contains(event.relatedTarget) && !anchor.matches(':focus-visible')) hideTooltip();
+});
+document.addEventListener('focusin',event=>{
+  const anchor=event.target.closest('[data-tip]');
+  if (anchor && event.target.matches(':focus-visible')) showTooltip(anchor);
+});
+document.addEventListener('focusout',event=>{
+  if (tipAnchor?.contains(event.target) && !tipAnchor.contains(event.relatedTarget)) hideTooltip();
+});
+addEventListener('scroll',hideTooltip,true);
+addEventListener('resize',hideTooltip);
+document.addEventListener('click',event=>{
+  const buttonElement=event.target.closest('button[data-action]');
+  if(buttonElement&&!buttonElement.disabled){
+    const action=clickActions[buttonElement.dataset.action];
+    const nextArg=buttonElement.dataset.arg||'';
+    action?.(nextArg,buttonElement);
+    if (!modal.open && !buttonElement.isConnected && document.activeElement===document.body) {
+      const replacement=[...document.querySelectorAll('button[data-action]')].find(item=>item.dataset.action===buttonElement.dataset.action&&
+        (item.dataset.arg||'')===nextArg&&!item.disabled);
+      (replacement||screen).focus();
+    }
+  }
+  const anchor=event.target.closest('a[href^="#"]');
+  if(anchor && document.getElementById('rail').classList.contains('open')){
+    document.getElementById('rail').classList.remove('open');
+    document.querySelector('.mobile-menu').setAttribute('aria-expanded','false');
+  }
+});
+document.addEventListener('submit',event=>{
+  event.preventDefault();
+  const action=formActions[event.target.dataset.form];
+  action?.(new FormData(event.target),event.target);
+});
+document.addEventListener('input',event=>{
+  if(event.target.id==='skill-search'){
+    state.skillSearch=event.target.value;
+    document.getElementById('skill-results').innerHTML=skillRows();
+  }
+  if(event.target.form?.id==='eval-form'){
+    const values=new FormData(event.target.form);
+    state.developerDrafts[route.sub]=Object.fromEntries(values);
+    state.targets[route.sub]=values.getAll('targets');
+    state.plan=null;
+    document.querySelector('#plan-and-results [data-action=run-eval]')?.remove();
+    document.querySelector('#plan-and-results .records')?.replaceChildren(document.createTextNode('配置已修改，请重新预览计划。'));
+  }
+});
+document.addEventListener('change',event=>{
+  const target=event.target;
+  const name=target.dataset.change;
+  if(name==='preference'){
+    state.preferenceDraft[target.name]=target.value;
+    refresh();
+    screen.querySelector('[name='+target.name+']').focus();
+  }else if(name==='project'){
+    state.project=target.value;state.skillSearch='';refresh();screen.querySelector('[name=project]').focus();
+  }else if(name==='export-scope'||name==='export-format'){
+    if(name==='export-scope') state.exportScope=target.value;
+    else state.exportFormat=target.value;
+    refresh();screen.querySelector('[data-change='+name+']').focus();
+  }else if(target.name==='permission'&&target.form?.dataset.form==='permissions'){
+    state.permissionDraft=target.value;
+    target.form.querySelector('button[type=submit]').disabled=state.permissionDraft===state.defaultPermission;
+  }
+});
+modal.addEventListener('close',()=>{
+  hideTooltip();
+  if(searchTarget || document.querySelector('.search-hit')) return;
+  if(lastFocus?.isConnected) lastFocus.focus();
+  else screen.focus();
+});
+document.addEventListener('keydown',event=>{
+  if(event.key==='Escape') hideTooltip();
+  if(event.key.toLowerCase()==='k'&&(event.metaKey||event.ctrlKey)){
+    event.preventDefault();
+    if(!modal.open) searchSettings();
+  }else if(event.key==='Escape'&&!modal.open && document.getElementById('rail').classList.contains('open')){
+    document.getElementById('rail').classList.remove('open');
+    const toggle=document.querySelector('.mobile-menu');
+    toggle.setAttribute('aria-expanded','false');toggle.focus();
+  }
+});
+addEventListener('hashchange',()=>{
+  render();scrollTo(0,0);
+  if(searchTarget) focusSearchTarget();
+  else screen.focus({preventScroll:true});
+});
+systemDark.addEventListener('change',render);
+render();
+</script>
+</body>
+</html>

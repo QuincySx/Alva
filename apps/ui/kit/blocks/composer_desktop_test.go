@@ -245,8 +245,12 @@ func TestModelFormEditKeepsTheIDReadOnly(t *testing.T) {
 	tester := ui.NewTester(kittest.Centered(func(c *ui.Context) {
 		ModelForm(c, ModelFormView{Mode: ModelEdit, ID: &id, Name: &name}, ModelFormActions{}, nil, "f")
 	}), 560, 420)
-	if !tester.HasText("编辑模型") || !tester.HasText("已添加的模型不能改 ID") {
-		t.Fatal("edit title or ID hint missing")
+	if !tester.HasText("编辑模型") || tester.HasText("已添加的模型不能改 ID") {
+		t.Fatal("edit title missing or ID help is visible by default")
+	}
+	tester.Key(0, ui.KeyTab)
+	if !tester.Focused("模型 ID的说明") || !tester.HasText("已添加的模型不能改 ID") {
+		t.Fatal("focus did not reveal the ID help")
 	}
 	tester.Key(0, ui.KeyTab)
 	if !tester.Focused("模型 ID") {

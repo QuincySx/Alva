@@ -1,0 +1,544 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>工作台 / 59d 项目文件其他状态</title>
+  <link rel="stylesheet" href="../../tokens.css">
+</head>
+<body data-canvas="01 产品界面" class="flex flex-col w-fit h-fit items-start justify-start gap-4 p-4 bg-canvas">
+  <!-- 2026-11-17 工作台视觉复核，按已确认的 f12 行为实现；需求与标注见 docs/design/alva/requirements/resources.md：req_alva_resources_files_tree、req_alva_resources_files_search、req_alva_resources_file_view。树、文件名、大小与代码均为设计样例。 -->
+  <p data-name="ReviewTitle" class="w-full h-fit type-subtitle-strong text-text">项目文件其他状态</p>
+  <div data-name="TreeStates" class="flex flex-row w-fit h-fit items-start justify-start gap-4">
+    <div data-name="FirstListScene" class="flex flex-col w-[432px] h-fit items-start justify-start gap-2">
+      <p data-name="ReviewLabel" class="w-full h-fit type-caption text-secondary">01　首次列出</p>
+      <div data-name="Pane" class="flex flex-col w-full h-[640px] items-start justify-start gap-2">
+        <div data-name="ResourceTabs" class="flex flex-row w-full h-header items-center justify-start gap-1 py-1 px-2">
+          <sp-use component="Tab" data-name="FilesTab" props="State: Selected" class="w-[112px]">
+            <sp-use data-name="Icon" props="Name: Folder"></sp-use>
+            <p data-name="Label" class="w-[52px]">项目文件</p>
+          </sp-use>
+          <sp-use component="IconButton" data-name="NewResourceTab" props="State: Default" data-click="overlay:交互/46 资源添加菜单; position: bottom-left; relative-to: self; close-outside">
+            <sp-use data-name="Icon" props="Name: Plus"></sp-use>
+          </sp-use>
+          <div data-name="ResourceTabSpacer" class="flex flex-col w-full h-[1px] items-start justify-start">
+          </div>
+          <sp-use component="IconButton" data-name="ResourceCollapse" props="State: Default">
+            <sp-use data-name="Icon" props="Name: Panel"></sp-use>
+          </sp-use>
+        </div>
+        <div data-name="ResourceSurface" class="flex flex-row w-full h-full items-stretch justify-end rounded-card bg-surface border border-border border-inside overflow-hidden">
+          <div data-name="BrowseFilesInset" class="flex flex-col w-[172px] h-full px-2 pb-2">
+            <div data-name="BrowseFiles" class="flex flex-col w-full h-full min-w-[0px] rounded-card bg-subtle border border-border border-inside overflow-hidden">
+              <div data-name="SearchRow" class="flex flex-row w-full h-fit items-center justify-start gap-1 p-2">
+                <sp-use component="Input" data-name="FileSearch" props="Kind: Search; State: Default" class="w-full min-w-[0px] h-control-height">
+                  <sp-use data-name="Leading" props="Name: Search"></sp-use>
+                  <p data-name="Value">筛选文件</p>
+                </sp-use>
+              </div>
+              <div data-name="Listing" class="flex flex-col w-full h-full items-center justify-start pt-8 px-3">
+                <sp-use component="EmptyState" data-name="State" props="State: Loading" class="w-full h-fit bg-transparent">
+                  <sp-use data-name="Icon" props="Name: Loader"></sp-use>
+                  <p data-name="Title">正在列出项目文件…</p>
+                  <p data-name="Description" class="hidden"></p>
+                  <sp-use data-name="Action" class="hidden"></sp-use>
+                </sp-use>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div data-name="ExpandingScene" class="flex flex-col w-[432px] h-fit items-start justify-start gap-2">
+      <p data-name="ReviewLabel" class="w-full h-fit type-caption text-secondary">02　展开文件夹：只列出这一层</p>
+      <div data-name="Pane" class="flex flex-col w-full h-[640px] items-start justify-start gap-2">
+        <div data-name="ResourceTabs" class="flex flex-row w-full h-header items-center justify-start gap-1 py-1 px-2">
+          <sp-use component="Tab" data-name="FilesTab" props="State: Selected" class="w-[112px]">
+            <sp-use data-name="Icon" props="Name: Folder"></sp-use>
+            <p data-name="Label" class="w-[52px]">项目文件</p>
+          </sp-use>
+          <sp-use component="IconButton" data-name="NewResourceTab" props="State: Default" data-click="overlay:交互/46 资源添加菜单; position: bottom-left; relative-to: self; close-outside">
+            <sp-use data-name="Icon" props="Name: Plus"></sp-use>
+          </sp-use>
+          <div data-name="ResourceTabSpacer" class="flex flex-col w-full h-[1px] items-start justify-start">
+          </div>
+          <sp-use component="IconButton" data-name="ResourceCollapse" props="State: Default">
+            <sp-use data-name="Icon" props="Name: Panel"></sp-use>
+          </sp-use>
+        </div>
+        <div data-name="ResourceSurface" class="flex flex-row w-full h-full items-stretch justify-end rounded-card bg-surface border border-border border-inside overflow-hidden">
+          <div data-name="BrowseFilesInset" class="flex flex-col w-[172px] h-full px-2 pb-2">
+            <div data-name="BrowseFiles" class="flex flex-col w-full h-full min-w-[0px] rounded-card bg-subtle border border-border border-inside overflow-hidden">
+              <div data-name="SearchRow" class="flex flex-row w-full h-fit items-center justify-start gap-1 p-2">
+                <sp-use component="Input" data-name="FileSearch" props="Kind: Search; State: Default" class="w-full min-w-[0px] h-control-height">
+                  <sp-use data-name="Leading" props="Name: Search"></sp-use>
+                  <p data-name="Value">筛选文件</p>
+                </sp-use>
+              </div>
+              <div data-name="FileTree" class="flex flex-col w-full h-full items-start justify-start gap-0 px-1">
+                <sp-use component="TreeRow" data-name="Git" props="Kind: Folder; State: Unavailable; Layout: Compact" class="w-full">
+                  <sp-use data-name="Expand" class="opacity-none"></sp-use>
+                  <p data-name="Label">.git</p>
+                  <p data-name="Meta" class="hidden"></p>
+                </sp-use>
+                <sp-use component="TreeRow" data-name="Dist" props="Kind: Folder; State: Unavailable; Layout: Compact" class="w-full">
+                  <sp-use data-name="Expand" class="opacity-none"></sp-use>
+                  <p data-name="Label">dist</p>
+                  <p data-name="Meta" class="hidden"></p>
+                </sp-use>
+                <sp-use component="TreeRow" data-name="Docs" props="Kind: Folder; State: Default; Layout: Compact" class="w-full">
+                  <p data-name="Label">docs</p>
+                  <p data-name="Meta" class="hidden"></p>
+                </sp-use>
+                <sp-use component="TreeRow" data-name="NodeModules" props="Kind: Folder; State: Unavailable; Layout: Compact" class="w-full">
+                  <sp-use data-name="Expand" class="opacity-none"></sp-use>
+                  <p data-name="Label">node_modules</p>
+                  <p data-name="Meta" class="hidden"></p>
+                </sp-use>
+                <sp-use component="TreeRow" data-name="Src" props="Kind: Folder; State: Selected; Layout: Compact" class="w-full">
+                  <sp-use data-name="Expand" props="Name: ChevronDown"></sp-use>
+                  <p data-name="Label">src</p>
+                  <p data-name="Meta" class="hidden"></p>
+                </sp-use>
+                <div data-name="SrcListing" class="relative flex flex-row w-full h-fit items-center justify-start pl-3">
+                  <div data-name="GuideLevel1" class="absolute left-4 top-0 bottom-3 w-[1px] bg-border"></div>
+                  <sp-use component="TreeRow" data-name="Row" props="Kind: File; State: Default; Layout: Compact" class="w-full">
+                    <sp-use data-name="Icon" props="Name: Loader"></sp-use>
+                    <p data-name="Label" class="text-secondary">正在列出…</p>
+                  </sp-use>
+                </div>
+                <sp-use component="TreeRow" data-name="PackageJson" props="Kind: File; State: Default; Layout: Compact" class="w-full">
+                  <sp-use data-name="Icon" props="Name: Settings"></sp-use>
+                  <p data-name="Label">package.json</p>
+                </sp-use>
+                <sp-use component="TreeRow" data-name="Readme" props="Kind: File; State: Default; Layout: Compact" class="w-full">
+                  <sp-use data-name="Icon" props="Name: File"></sp-use>
+                  <p data-name="Label">README.md</p>
+                </sp-use>
+                <sp-use component="TreeRow" data-name="Tsconfig" props="Kind: File; State: Default; Layout: Compact" class="w-full">
+                  <sp-use data-name="Icon" props="Name: Settings"></sp-use>
+                  <p data-name="Label">tsconfig.json</p>
+                </sp-use>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div data-name="EmptyFolderScene" class="flex flex-col w-[432px] h-fit items-start justify-start gap-2">
+      <p data-name="ReviewLabel" class="w-full h-fit type-caption text-secondary">03　空文件夹</p>
+      <div data-name="Pane" class="flex flex-col w-full h-[640px] items-start justify-start gap-2">
+        <div data-name="ResourceTabs" class="flex flex-row w-full h-header items-center justify-start gap-1 py-1 px-2">
+          <sp-use component="Tab" data-name="FilesTab" props="State: Selected" class="w-[112px]">
+            <sp-use data-name="Icon" props="Name: Folder"></sp-use>
+            <p data-name="Label" class="w-[52px]">项目文件</p>
+          </sp-use>
+          <sp-use component="IconButton" data-name="NewResourceTab" props="State: Default" data-click="overlay:交互/46 资源添加菜单; position: bottom-left; relative-to: self; close-outside">
+            <sp-use data-name="Icon" props="Name: Plus"></sp-use>
+          </sp-use>
+          <div data-name="ResourceTabSpacer" class="flex flex-col w-full h-[1px] items-start justify-start">
+          </div>
+          <sp-use component="IconButton" data-name="ResourceCollapse" props="State: Default">
+            <sp-use data-name="Icon" props="Name: Panel"></sp-use>
+          </sp-use>
+        </div>
+        <div data-name="ResourceSurface" class="flex flex-row w-full h-full items-stretch justify-end rounded-card bg-surface border border-border border-inside overflow-hidden">
+          <div data-name="BrowseFilesInset" class="flex flex-col w-[172px] h-full px-2 pb-2">
+            <div data-name="BrowseFiles" class="flex flex-col w-full h-full min-w-[0px] rounded-card bg-subtle border border-border border-inside overflow-hidden">
+              <div data-name="SearchRow" class="flex flex-row w-full h-fit items-center justify-start gap-1 p-2">
+                <sp-use component="Input" data-name="FileSearch" props="Kind: Search; State: Default" class="w-full min-w-[0px] h-control-height">
+                  <sp-use data-name="Leading" props="Name: Search"></sp-use>
+                  <p data-name="Value">筛选文件</p>
+                </sp-use>
+              </div>
+              <div data-name="FileTree" class="flex flex-col w-full h-full items-start justify-start gap-0 px-1">
+                <sp-use component="TreeRow" data-name="Git" props="Kind: Folder; State: Unavailable; Layout: Compact" class="w-full">
+                  <sp-use data-name="Expand" class="opacity-none"></sp-use>
+                  <p data-name="Label">.git</p>
+                  <p data-name="Meta" class="hidden"></p>
+                </sp-use>
+                <sp-use component="TreeRow" data-name="Dist" props="Kind: Folder; State: Unavailable; Layout: Compact" class="w-full">
+                  <sp-use data-name="Expand" class="opacity-none"></sp-use>
+                  <p data-name="Label">dist</p>
+                  <p data-name="Meta" class="hidden"></p>
+                </sp-use>
+                <sp-use component="TreeRow" data-name="Docs" props="Kind: Folder; State: Default; Layout: Compact" class="w-full">
+                  <p data-name="Label">docs</p>
+                  <p data-name="Meta" class="hidden"></p>
+                </sp-use>
+                <sp-use component="TreeRow" data-name="Fixtures" props="Kind: Folder; State: Selected; Layout: Compact" class="w-full">
+                  <sp-use data-name="Expand" props="Name: ChevronDown"></sp-use>
+                  <p data-name="Label">fixtures</p>
+                  <p data-name="Meta" class="hidden"></p>
+                </sp-use>
+                <div data-name="FixturesEmpty" class="relative flex flex-row w-full h-fit items-center justify-start pl-3">
+                  <div data-name="GuideLevel1" class="absolute left-4 top-0 bottom-3 w-[1px] bg-border"></div>
+                  <sp-use component="TreeRow" data-name="Row" props="Kind: File; State: Default; Layout: Compact" class="w-full">
+                    <sp-use data-name="Icon" class="opacity-none"></sp-use>
+                    <p data-name="Label" class="text-secondary">空文件夹</p>
+                  </sp-use>
+                </div>
+                <sp-use component="TreeRow" data-name="NodeModules" props="Kind: Folder; State: Unavailable; Layout: Compact" class="w-full">
+                  <sp-use data-name="Expand" class="opacity-none"></sp-use>
+                  <p data-name="Label">node_modules</p>
+                  <p data-name="Meta" class="hidden"></p>
+                </sp-use>
+                <sp-use component="TreeRow" data-name="Src" props="Kind: Folder; State: Default; Layout: Compact" class="w-full">
+                  <p data-name="Label">src</p>
+                  <p data-name="Meta" class="hidden"></p>
+                </sp-use>
+                <sp-use component="TreeRow" data-name="PackageJson" props="Kind: File; State: Default; Layout: Compact" class="w-full">
+                  <sp-use data-name="Icon" props="Name: Settings"></sp-use>
+                  <p data-name="Label">package.json</p>
+                </sp-use>
+                <sp-use component="TreeRow" data-name="Readme" props="Kind: File; State: Default; Layout: Compact" class="w-full">
+                  <sp-use data-name="Icon" props="Name: File"></sp-use>
+                  <p data-name="Label">README.md</p>
+                </sp-use>
+                <sp-use component="TreeRow" data-name="Tsconfig" props="Kind: File; State: Default; Layout: Compact" class="w-full">
+                  <sp-use data-name="Icon" props="Name: Settings"></sp-use>
+                  <p data-name="Label">tsconfig.json</p>
+                </sp-use>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div data-name="ListErrorScene" class="flex flex-col w-[432px] h-fit items-start justify-start gap-2">
+      <p data-name="ReviewLabel" class="w-full h-fit type-caption text-secondary">04　列出失败：只重试这一层</p>
+      <div data-name="Pane" class="flex flex-col w-full h-[640px] items-start justify-start gap-2">
+        <div data-name="ResourceTabs" class="flex flex-row w-full h-header items-center justify-start gap-1 py-1 px-2">
+          <sp-use component="Tab" data-name="FilesTab" props="State: Selected" class="w-[112px]">
+            <sp-use data-name="Icon" props="Name: Folder"></sp-use>
+            <p data-name="Label" class="w-[52px]">项目文件</p>
+          </sp-use>
+          <sp-use component="IconButton" data-name="NewResourceTab" props="State: Default" data-click="overlay:交互/46 资源添加菜单; position: bottom-left; relative-to: self; close-outside">
+            <sp-use data-name="Icon" props="Name: Plus"></sp-use>
+          </sp-use>
+          <div data-name="ResourceTabSpacer" class="flex flex-col w-full h-[1px] items-start justify-start">
+          </div>
+          <sp-use component="IconButton" data-name="ResourceCollapse" props="State: Default">
+            <sp-use data-name="Icon" props="Name: Panel"></sp-use>
+          </sp-use>
+        </div>
+        <div data-name="ResourceSurface" class="flex flex-row w-full h-full items-stretch justify-end rounded-card bg-surface border border-border border-inside overflow-hidden">
+          <div data-name="BrowseFilesInset" class="flex flex-col w-[172px] h-full px-2 pb-2">
+            <div data-name="BrowseFiles" class="flex flex-col w-full h-full min-w-[0px] rounded-card bg-subtle border border-border border-inside overflow-hidden">
+              <div data-name="SearchRow" class="flex flex-row w-full h-fit items-center justify-start gap-1 p-2">
+                <sp-use component="Input" data-name="FileSearch" props="Kind: Search; State: Default" class="w-full min-w-[0px] h-control-height">
+                  <sp-use data-name="Leading" props="Name: Search"></sp-use>
+                  <p data-name="Value">筛选文件</p>
+                </sp-use>
+              </div>
+              <div data-name="FileTree" class="flex flex-col w-full h-full items-start justify-start gap-0 px-1">
+                <sp-use component="TreeRow" data-name="Git" props="Kind: Folder; State: Unavailable; Layout: Compact" class="w-full">
+                  <sp-use data-name="Expand" class="opacity-none"></sp-use>
+                  <p data-name="Label">.git</p>
+                  <p data-name="Meta" class="hidden"></p>
+                </sp-use>
+                <sp-use component="TreeRow" data-name="Dist" props="Kind: Folder; State: Unavailable; Layout: Compact" class="w-full">
+                  <sp-use data-name="Expand" class="opacity-none"></sp-use>
+                  <p data-name="Label">dist</p>
+                  <p data-name="Meta" class="hidden"></p>
+                </sp-use>
+                <sp-use component="TreeRow" data-name="Docs" props="Kind: Folder; State: Default; Layout: Compact" class="w-full">
+                  <p data-name="Label">docs</p>
+                  <p data-name="Meta" class="hidden"></p>
+                </sp-use>
+                <sp-use component="TreeRow" data-name="NodeModules" props="Kind: Folder; State: Unavailable; Layout: Compact" class="w-full">
+                  <sp-use data-name="Expand" class="opacity-none"></sp-use>
+                  <p data-name="Label">node_modules</p>
+                  <p data-name="Meta" class="hidden"></p>
+                </sp-use>
+                <sp-use component="TreeRow" data-name="Private" props="Kind: Folder; State: Selected; Layout: Compact" class="w-full">
+                  <sp-use data-name="Expand" props="Name: ChevronDown"></sp-use>
+                  <p data-name="Label">private</p>
+                  <p data-name="Meta" class="hidden"></p>
+                </sp-use>
+                <div data-name="PrivateError" class="relative flex flex-row w-full h-fit items-center justify-start pl-3">
+                  <div data-name="GuideLevel1" class="absolute left-4 top-0 bottom-3 w-[1px] bg-border"></div>
+                  <div data-name="Row" class="flex flex-row w-full h-control-row items-center justify-start gap-1 px-1">
+                    <sp-use component="Icon" data-name="Icon" props="Name: Warning" class="w-icon-small h-icon-small">
+                      <p data-name="Glyph" class="type-icon-small text-danger"></p>
+                    </sp-use>
+                    <p data-name="Label" class="w-full h-fit type-body text-danger">没有读取权限</p>
+                    <sp-use component="IconButton" data-name="Action" props="State: Default">
+                      <sp-use data-name="Icon" props="Name: Refresh"></sp-use>
+                    </sp-use>
+                  </div>
+                </div>
+                <sp-use component="TreeRow" data-name="Src" props="Kind: Folder; State: Default; Layout: Compact" class="w-full">
+                  <p data-name="Label">src</p>
+                  <p data-name="Meta" class="hidden"></p>
+                </sp-use>
+                <sp-use component="TreeRow" data-name="PackageJson" props="Kind: File; State: Default; Layout: Compact" class="w-full">
+                  <sp-use data-name="Icon" props="Name: Settings"></sp-use>
+                  <p data-name="Label">package.json</p>
+                </sp-use>
+                <sp-use component="TreeRow" data-name="Readme" props="Kind: File; State: Default; Layout: Compact" class="w-full">
+                  <sp-use data-name="Icon" props="Name: File"></sp-use>
+                  <p data-name="Label">README.md</p>
+                </sp-use>
+                <sp-use component="TreeRow" data-name="Tsconfig" props="Kind: File; State: Default; Layout: Compact" class="w-full">
+                  <sp-use data-name="Icon" props="Name: Settings"></sp-use>
+                  <p data-name="Label">tsconfig.json</p>
+                </sp-use>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div data-name="FileStates" class="flex flex-row w-fit h-fit items-start justify-start gap-4">
+    <div data-name="SearchEmptyScene" class="flex flex-col w-[432px] h-fit items-start justify-start gap-2">
+      <p data-name="ReviewLabel" class="w-full h-fit type-caption text-secondary">05　搜索无结果</p>
+      <div data-name="Pane" class="flex flex-col w-full h-[640px] items-start justify-start gap-2">
+        <div data-name="ResourceTabs" class="flex flex-row w-full h-header items-center justify-start gap-1 py-1 px-2">
+          <sp-use component="Tab" data-name="FilesTab" props="State: Selected" class="w-[112px]">
+            <sp-use data-name="Icon" props="Name: Folder"></sp-use>
+            <p data-name="Label" class="w-[52px]">项目文件</p>
+          </sp-use>
+          <sp-use component="IconButton" data-name="NewResourceTab" props="State: Default" data-click="overlay:交互/46 资源添加菜单; position: bottom-left; relative-to: self; close-outside">
+            <sp-use data-name="Icon" props="Name: Plus"></sp-use>
+          </sp-use>
+          <div data-name="ResourceTabSpacer" class="flex flex-col w-full h-[1px] items-start justify-start">
+          </div>
+          <sp-use component="IconButton" data-name="ResourceCollapse" props="State: Default">
+            <sp-use data-name="Icon" props="Name: Panel"></sp-use>
+          </sp-use>
+        </div>
+        <div data-name="ResourceSurface" class="flex flex-row w-full h-full items-stretch justify-end rounded-card bg-surface border border-border border-inside overflow-hidden">
+          <div data-name="BrowseFilesInset" class="flex flex-col w-[172px] h-full px-2 pb-2">
+            <div data-name="BrowseFiles" class="flex flex-col w-full h-full min-w-[0px] rounded-card bg-subtle border border-border border-inside overflow-hidden">
+              <div data-name="SearchRow" class="flex flex-row w-full h-fit items-center justify-start gap-1 p-2">
+                <sp-use component="Input" data-name="FileSearch" props="Kind: Search; State: Focus" class="w-full min-w-[0px] h-control-height">
+                  <sp-use data-name="Leading" props="Name: Search"></sp-use>
+                  <p data-name="Value" class="text-text">loginx</p>
+                  <sp-use data-name="Trailing" props="Name: Close" class="shown"></sp-use>
+                </sp-use>
+              </div>
+              <div data-name="NoResults" class="flex flex-col w-full h-full items-center justify-start pt-8 px-3">
+                <sp-use component="EmptyState" data-name="State" props="State: Empty" class="w-full h-fit bg-transparent">
+                  <sp-use data-name="Icon" props="Name: Search"></sp-use>
+                  <p data-name="Title">没有匹配的文件</p>
+                  <p data-name="Description" class="shown">已搜索前 4096 项</p>
+                  <sp-use data-name="Action" class="hidden"></sp-use>
+                </sp-use>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div data-name="BinaryScene" class="flex flex-col w-[432px] h-fit items-start justify-start gap-2">
+      <p data-name="ReviewLabel" class="w-full h-fit type-caption text-secondary">06　二进制文件</p>
+      <div data-name="Pane" class="flex flex-col w-full h-[640px] items-start justify-start gap-2">
+        <div data-name="ResourceTabs" class="flex flex-row w-full h-header items-center justify-start gap-1 py-1 px-2">
+          <sp-use component="Tab" data-name="FilesTab" props="State: Default" data-click="工作台/59 项目文件" class="w-[112px]">
+            <sp-use data-name="Icon" props="Name: Folder"></sp-use>
+            <p data-name="Label" class="w-[52px]">项目文件</p>
+          </sp-use>
+          <sp-use component="Tab" data-name="SqliteTab" props="State: Selected" class="w-[124px]">
+            <sp-use data-name="Icon" props="Name: Database"></sp-use>
+            <p data-name="Label" class="w-[64px]">dev.sqlite</p>
+          </sp-use>
+          <sp-use component="IconButton" data-name="NewResourceTab" props="State: Default" data-click="overlay:交互/46 资源添加菜单; position: bottom-left; relative-to: self; close-outside">
+            <sp-use data-name="Icon" props="Name: Plus"></sp-use>
+          </sp-use>
+          <div data-name="ResourceTabSpacer" class="flex flex-col w-full h-[1px] items-start justify-start">
+          </div>
+          <sp-use component="IconButton" data-name="ResourceCollapse" props="State: Default">
+            <sp-use data-name="Icon" props="Name: Panel"></sp-use>
+          </sp-use>
+        </div>
+        <div data-name="ResourceSurface" class="flex flex-col w-full h-full items-start justify-start rounded-card bg-surface border border-border border-inside overflow-hidden">
+          <div data-name="FileHeader" class="flex flex-row w-full h-[40px] items-center justify-start gap-1 px-3 bg-surface">
+            <!-- 完整相对路径的悬停提示为 db/dev.sqlite。 -->
+            <div data-name="FileIdentity" class="flex flex-row w-full min-w-[0px] h-fit items-center gap-1 overflow-hidden">
+              <p data-name="FileParentPath" class="w-fit h-fit type-body text-secondary">db /</p>
+              <p data-name="FileName" class="w-full h-fit type-body-strong text-text">dev.sqlite</p>
+            </div>
+            <sp-use component="IconButton" data-name="ToggleBinary" props="State: Default" class="w-[28px] h-[28px]"><sp-use data-name="Icon" props="Name: Binary" class="w-icon-small h-icon-small"><p data-name="Glyph" class="type-icon-small"></p></sp-use></sp-use>
+            <sp-use component="IconButton" data-name="ToggleFileTree" props="State: Default"><sp-use data-name="Icon" props="Name: List" class="w-icon-small h-icon-small"><p data-name="Glyph" class="type-icon-small"></p></sp-use></sp-use>
+            <sp-use component="IconButton" data-name="ReadingOptions" props="State: Default" data-click="overlay:交互/46g 二进制文件阅读选项; position: bottom-right; relative-to: self; close-outside"><sp-use data-name="Icon" props="Name: More" class="w-icon-small h-icon-small"><p data-name="Glyph" class="type-icon-small"></p></sp-use></sp-use>
+          </div>
+          <div data-name="Binary" class="flex flex-col w-full h-full items-center justify-start pt-8 px-3">
+            <sp-use component="EmptyState" data-name="State" props="State: Empty" class="w-full h-fit bg-transparent">
+              <sp-use data-name="Icon" props="Name: File"></sp-use>
+              <p data-name="Title">二进制文件</p>
+              <p data-name="Description" class="shown">可使用标题栏的二进制按钮查看字节。</p>
+              <sp-use data-name="Action" class="hidden"></sp-use>
+            </sp-use>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div data-name="LimitScene" class="flex flex-col w-[432px] h-fit items-start justify-start gap-2">
+      <p data-name="ReviewLabel" class="w-full h-fit type-caption text-secondary">07　文件过大：已达预览上限</p>
+      <div data-name="Pane" class="flex flex-col w-full h-[640px] items-start justify-start gap-2">
+        <div data-name="ResourceTabs" class="flex flex-row w-full h-header items-center justify-start gap-1 py-1 px-2">
+          <sp-use component="Tab" data-name="FilesTab" props="State: Default" data-click="工作台/59 项目文件" class="w-[112px]">
+            <sp-use data-name="Icon" props="Name: Folder"></sp-use>
+            <p data-name="Label" class="w-[52px]">项目文件</p>
+          </sp-use>
+          <sp-use component="Tab" data-name="OrdersTab" props="State: Selected" class="w-[132px]">
+            <sp-use data-name="Icon" props="Name: Code"></sp-use>
+            <p data-name="Label" class="w-[72px]">orders.json</p>
+          </sp-use>
+          <sp-use component="IconButton" data-name="NewResourceTab" props="State: Default" data-click="overlay:交互/46 资源添加菜单; position: bottom-left; relative-to: self; close-outside">
+            <sp-use data-name="Icon" props="Name: Plus"></sp-use>
+          </sp-use>
+          <div data-name="ResourceTabSpacer" class="flex flex-col w-full h-[1px] items-start justify-start">
+          </div>
+          <sp-use component="IconButton" data-name="ResourceCollapse" props="State: Default">
+            <sp-use data-name="Icon" props="Name: Panel"></sp-use>
+          </sp-use>
+        </div>
+        <div data-name="ResourceSurface" class="flex flex-col w-full h-full items-start justify-start rounded-card bg-surface border border-border border-inside overflow-hidden">
+          <div data-name="FileHeader" class="flex flex-row w-full h-[40px] items-center justify-start gap-1 px-3 bg-surface">
+            <!-- 完整相对路径的悬停提示为 fixtures/orders.json。 -->
+            <div data-name="FileIdentity" class="flex flex-row w-full min-w-[0px] h-fit items-center gap-1 overflow-hidden">
+              <p data-name="FileParentPath" class="w-fit h-fit type-body text-secondary">fixtures /</p>
+              <p data-name="FileName" class="w-full h-fit type-body-strong text-text">orders.json</p>
+            </div>
+            <sp-use component="IconButton" data-name="ToggleFileTree" props="State: Default"><sp-use data-name="Icon" props="Name: List" class="w-icon-small h-icon-small"><p data-name="Glyph" class="type-icon-small"></p></sp-use></sp-use>
+            <sp-use component="IconButton" data-name="ReadingOptions" props="State: Default" data-click="overlay:交互/46c 文件阅读选项; position: bottom-right; relative-to: self; close-outside"><sp-use data-name="Icon" props="Name: More" class="w-icon-small h-icon-small"><p data-name="Glyph" class="type-icon-small"></p></sp-use></sp-use>
+          </div>
+          <div data-name="CodeView" class="flex flex-row w-full h-full items-start justify-start gap-3 pt-2 px-4">
+            <p data-name="LineNumbers" class="w-fit h-fit type-mono-body-reading text-secondary text-right whitespace-pre-wrap">27571<br>27572<br>27573<br>27574<br>27575<br>27576<br>27577<br>27578<br>27579<br>27580<br>27581<br>27582<br>27583<br>27584<br>27585<br>27586<br>27587<br>27588<br>27589<br>27590<br>27591<br>27592</p>
+            <p data-name="Code" class="w-full h-fit type-mono-body-reading text-text whitespace-pre">  { "id": 90417, "status": "paid" },<br>  { "id": 90418, "status": "paid" },<br>  { "id": 90419, "status": "refunded" },<br>  { "id": 90422, "status": "paid" },<br>  { "id": 90423, "status": "pending" },<br>  { "id": 90425, "status": "paid" },<br>  { "id": 90426, "status": "paid" },<br>  { "id": 90431, "status": "canceled" },<br>  { "id": 90432, "status": "paid" },<br>  { "id": 90433, "status": "pending" },<br>  { "id": 90436, "status": "paid" },<br>  { "id": 90437, "status": "paid" },<br>  { "id": 90440, "status": "refunded" },<br>  { "id": 90441, "status": "paid" },<br>  { "id": 90442, "status": "paid" },<br>  { "id": 90445, "status": "pending" },<br>  { "id": 90446, "status": "paid" },<br>  { "id": 90447, "status": "paid" },<br>  { "id": 90450, "status": "paid" },<br>  { "id": 90451, "status": "canceled" },<br>  { "id": 90452, "status": "paid" },<br>  { "id": 90455, "status": "paid" },</p>
+          </div>
+          <div data-name="ReadDivider" class="flex flex-col w-full h-[1px] items-start justify-start bg-border">
+          </div>
+          <div data-name="ReadFooter" class="flex flex-row w-full h-fit items-center justify-start gap-2 py-2 px-4">
+            <sp-use component="Icon" data-name="LimitIcon" props="Name: Info" class="w-icon-small h-icon-small">
+              <p data-name="Glyph" class="type-icon-small"></p>
+            </sp-use>
+            <p data-name="ReadProgress" class="w-full h-fit type-caption text-secondary">已达预览上限</p>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div data-name="ReadErrorScene" class="flex flex-col w-[432px] h-fit items-start justify-start gap-2">
+      <p data-name="ReviewLabel" class="w-full h-fit type-caption text-secondary">08　读取失败</p>
+      <div data-name="Pane" class="flex flex-col w-full h-[640px] items-start justify-start gap-2">
+        <div data-name="ResourceTabs" class="flex flex-row w-full h-header items-center justify-start gap-1 py-1 px-2">
+          <sp-use component="Tab" data-name="FilesTab" props="State: Default" data-click="工作台/59 项目文件" class="w-[112px]">
+            <sp-use data-name="Icon" props="Name: Folder"></sp-use>
+            <p data-name="Label" class="w-[52px]">项目文件</p>
+          </sp-use>
+          <sp-use component="Tab" data-name="LoginFormTab" props="State: Selected" class="w-[144px]">
+            <sp-use data-name="Icon" props="Name: Code"></sp-use>
+            <p data-name="Label" class="w-[84px]">LoginForm.tsx</p>
+          </sp-use>
+          <sp-use component="IconButton" data-name="NewResourceTab" props="State: Default" data-click="overlay:交互/46 资源添加菜单; position: bottom-left; relative-to: self; close-outside">
+            <sp-use data-name="Icon" props="Name: Plus"></sp-use>
+          </sp-use>
+          <div data-name="ResourceTabSpacer" class="flex flex-col w-full h-[1px] items-start justify-start">
+          </div>
+          <sp-use component="IconButton" data-name="ResourceCollapse" props="State: Default">
+            <sp-use data-name="Icon" props="Name: Panel"></sp-use>
+          </sp-use>
+        </div>
+        <div data-name="ResourceSurface" class="flex flex-col w-full h-full items-start justify-start rounded-card bg-surface border border-border border-inside overflow-hidden">
+          <div data-name="FileHeader" class="flex flex-row w-full h-[40px] items-center justify-start gap-1 px-3 bg-surface">
+            <!-- 完整相对路径的悬停提示为 src/login/LoginForm.tsx。 -->
+            <div data-name="FileIdentity" class="flex flex-row w-full min-w-[0px] h-fit items-center gap-1 overflow-hidden">
+              <p data-name="FileParentPath" class="w-fit h-fit type-body text-secondary">src / login /</p>
+              <p data-name="FileName" class="w-full h-fit type-body-strong text-text">LoginForm.tsx</p>
+            </div>
+            <sp-use component="IconButton" data-name="ToggleFileTree" props="State: Default"><sp-use data-name="Icon" props="Name: List" class="w-icon-small h-icon-small"><p data-name="Glyph" class="type-icon-small"></p></sp-use></sp-use>
+            <sp-use component="IconButton" data-name="ReadingOptions" props="State: Default"><sp-use data-name="Icon" props="Name: More" class="w-icon-small h-icon-small"><p data-name="Glyph" class="type-icon-small"></p></sp-use></sp-use>
+          </div>
+          <div data-name="ReadError" class="flex flex-col w-full h-full items-center justify-start pt-8 px-3">
+            <sp-use component="EmptyState" data-name="State" props="State: Error" class="w-full h-fit bg-transparent">
+              <sp-use data-name="Icon" props="Name: Warning"></sp-use>
+              <p data-name="Title">无法读取这个文件</p>
+              <p data-name="Description" class="shown">文件已被移动或删除。</p>
+              <sp-use data-name="Action" props="Kind: Secondary; State: Default; Content: Leading" class="shown">
+                <p data-name="Label">重新读取</p>
+                <sp-use data-name="Icon" props="Name: Refresh"></sp-use>
+              </sp-use>
+            </sp-use>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div data-name="MediaPreviewStates" class="flex flex-row w-fit h-fit gap-4">
+    <div data-name="ImageScene" class="flex flex-col w-[432px] h-fit gap-2">
+      <p data-name="ReviewLabel" class="type-caption text-secondary">alva-icon.png</p>
+      <div data-name="ImageReader" class="flex flex-col w-full h-[320px] bg-surface border border-border rounded-ctrl overflow-hidden">
+        <div data-name="FileHeader" class="flex flex-row w-full h-[40px] items-center gap-1 px-3 bg-surface">
+          <p data-name="FileName" class="w-full min-w-[0px] type-body-strong text-text">alva-icon.png</p>
+          <sp-use component="IconButton" data-name="ToggleBinary" props="State: Default" class="w-[28px] h-[28px]"><sp-use data-name="Icon" props="Name: Binary" class="w-icon-small h-icon-small"><p data-name="Glyph" class="type-icon-small"></p></sp-use></sp-use>
+          <sp-use component="IconButton" data-name="ToggleFileTree" props="State: Default" class="w-[28px] h-[28px]"><sp-use data-name="Icon" props="Name: List" class="w-icon-small h-icon-small"><p data-name="Glyph" class="type-icon-small"></p></sp-use></sp-use>
+          <sp-use component="IconButton" data-name="ReadingOptions" props="State: Default" class="w-[28px] h-[28px]"><sp-use data-name="Icon" props="Name: More" class="w-icon-small h-icon-small"><p data-name="Glyph" class="type-icon-small"></p></sp-use></sp-use>
+        </div>
+        <div data-name="Image" class="flex flex-row w-full h-full items-center justify-center">
+          <img data-name="PreviewBitmap" src="../../assets/previews/alva-icon.png" alt="Alva" class="w-[192px] h-[192px]">
+        </div>
+      </div>
+    </div>
+    <div data-name="AudioScene" class="flex flex-col w-[432px] h-fit gap-2">
+      <p data-name="ReviewLabel" class="type-caption text-secondary">intro.wav</p>
+      <div data-name="AudioReader" class="flex flex-col w-full h-[320px] bg-surface border border-border rounded-ctrl overflow-hidden">
+        <div data-name="FileHeader" class="flex flex-row w-full h-[40px] items-center gap-1 px-3 bg-surface">
+          <p data-name="FileName" class="w-full min-w-[0px] type-body-strong text-text">intro.wav</p>
+          <sp-use component="IconButton" data-name="ToggleBinary" props="State: Default" class="w-[28px] h-[28px]"><sp-use data-name="Icon" props="Name: Binary" class="w-icon-small h-icon-small"><p data-name="Glyph" class="type-icon-small"></p></sp-use></sp-use>
+          <sp-use component="IconButton" data-name="ToggleFileTree" props="State: Default" class="w-[28px] h-[28px]"><sp-use data-name="Icon" props="Name: List" class="w-icon-small h-icon-small"><p data-name="Glyph" class="type-icon-small"></p></sp-use></sp-use>
+          <sp-use component="IconButton" data-name="ReadingOptions" props="State: Default" class="w-[28px] h-[28px]"><sp-use data-name="Icon" props="Name: More" class="w-icon-small h-icon-small"><p data-name="Glyph" class="type-icon-small"></p></sp-use></sp-use>
+        </div>
+        <div data-name="AudioIdentity" class="flex flex-col w-full h-full items-center justify-center gap-2"><sp-use component="Icon" props="Name: Volume"></sp-use><p data-name="FileName" class="type-body-strong text-text">intro.wav</p></div>
+        <div data-name="AudioControls" class="flex flex-row w-full h-fit items-center gap-2 px-3 py-2">
+          <sp-use component="Button" data-name="Play" props="Kind: Secondary; State: Default"><p data-name="Label">播放</p></sp-use>
+          <div data-name="PlaybackTrack" class="w-full h-[4px] bg-subtle rounded-ctrl"></div><p data-name="Time" class="w-fit type-caption text-secondary">0:00 / 0:12</p>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div data-name="BinaryInspectorStates" class="flex flex-row w-fit h-fit items-start gap-4">
+    <div data-name="BinaryHex" class="flex flex-col w-[720px] h-fit gap-2">
+      <p data-name="ReviewLabel" class="w-full h-fit type-caption text-secondary">dev.sqlite · 字节视图</p>
+      <div data-name="Reader" class="flex flex-col w-full h-fit bg-surface border border-border border-inside rounded-ctrl overflow-hidden">
+        <div data-name="FileHeader" class="flex flex-row w-full h-[40px] items-center gap-1 px-3 bg-surface">
+          <p data-name="FileName" class="w-full min-w-[0px] type-body-strong text-text">dev.sqlite</p>
+          <sp-use component="IconButton" data-name="ToggleBinary" props="State: Selected" class="w-[28px] h-[28px] bg-border border-border"><sp-use data-name="Icon" props="Name: Binary" class="w-icon-small h-icon-small"><p data-name="Glyph" class="type-icon-small text-text"></p></sp-use></sp-use>
+          <sp-use component="IconButton" data-name="ToggleFileStructure" props="State: Default" class="w-[28px] h-[28px]"><sp-use data-name="Icon" props="Name: TableProperties" class="w-icon-small h-icon-small"><p data-name="Glyph" class="type-icon-small"></p></sp-use></sp-use>
+          <sp-use component="IconButton" data-name="ToggleFileTree" props="State: Default" class="w-[28px] h-[28px]"><sp-use data-name="Icon" props="Name: List" class="w-icon-small h-icon-small"><p data-name="Glyph" class="type-icon-small"></p></sp-use></sp-use>
+          <sp-use component="IconButton" data-name="ReadingOptions" props="State: Default" class="w-[28px] h-[28px]"><sp-use data-name="Icon" props="Name: More" class="w-icon-small h-icon-small"><p data-name="Glyph" class="type-icon-small"></p></sp-use></sp-use>
+        </div>
+        <div data-name="Heading" class="flex flex-row w-full h-fit items-center gap-3 px-3 py-1"><p data-name="Col1" class="w-[76px] h-fit type-caption text-secondary whitespace-pre">偏移量</p><p data-name="Col2" class="w-[410px] h-fit type-caption text-secondary whitespace-pre">十六进制</p><p data-name="Col3" class="w-full h-fit type-caption text-secondary whitespace-pre">ASCII</p></div>
+        <div data-name="Row1" class="flex flex-row w-full h-fit items-center gap-3 px-3 py-1"><p data-name="Col1" class="w-[76px] h-fit type-mono-body-reading text-secondary whitespace-pre">00000000</p><p data-name="Col2" class="w-[410px] h-fit type-mono-body-reading text-text whitespace-pre">53 51 4c 69 74 65 20 66 6f 72 6d 61 74 20 33 00</p><p data-name="Col3" class="w-full h-fit type-mono-body-reading text-text whitespace-pre">SQLite format 3.</p></div>
+        <div data-name="Row2" class="flex flex-row w-full h-fit items-center gap-3 px-3 py-1"><p data-name="Col1" class="w-[76px] h-fit type-mono-body-reading text-secondary whitespace-pre">00000010</p><p data-name="Col2" class="w-[410px] h-fit type-mono-body-reading text-text whitespace-pre">10 00 01 01 00 40 20 20 00 00 00 00 00 00 00 02</p><p data-name="Col3" class="w-full h-fit type-mono-body-reading text-text whitespace-pre">.....@  ........</p></div>
+        <div data-name="Row3" class="flex flex-row w-full h-fit items-center gap-3 px-3 py-1"><p data-name="Col1" class="w-[76px] h-fit type-mono-body-reading text-secondary whitespace-pre">00000020</p><p data-name="Col2" class="w-[410px] h-fit type-mono-body-reading text-text whitespace-pre">00 00 00 00 00 00 00 00 00 00 00 01 00 00 00 04</p><p data-name="Col3" class="w-full h-fit type-mono-body-reading text-text whitespace-pre">................</p></div>
+        <div data-name="Row4" class="flex flex-row w-full h-fit items-center gap-3 px-3 py-1"><p data-name="Col1" class="w-[76px] h-fit type-mono-body-reading text-secondary whitespace-pre">00000030</p><p data-name="Col2" class="w-[410px] h-fit type-mono-body-reading text-text whitespace-pre">00 00 00 00 00 00 00 00 00 00 00 01 00 00 00 00</p><p data-name="Col3" class="w-full h-fit type-mono-body-reading text-text whitespace-pre">................</p></div>
+        <div data-name="Row5" class="flex flex-row w-full h-fit items-center gap-3 px-3 py-1"><p data-name="Col1" class="w-[76px] h-fit type-mono-body-reading text-secondary whitespace-pre">00000040</p><p data-name="Col2" class="w-[410px] h-fit type-mono-body-reading text-text whitespace-pre">00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00</p><p data-name="Col3" class="w-full h-fit type-mono-body-reading text-text whitespace-pre">................</p></div>
+        <div data-name="Row6" class="flex flex-row w-full h-fit items-center gap-3 px-3 py-1"><p data-name="Col1" class="w-[76px] h-fit type-mono-body-reading text-secondary whitespace-pre">00000050</p><p data-name="Col2" class="w-[410px] h-fit type-mono-body-reading text-text whitespace-pre">00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00</p><p data-name="Col3" class="w-full h-fit type-mono-body-reading text-text whitespace-pre">................</p></div>
+        <div data-name="Row7" class="flex flex-row w-full h-fit items-center gap-3 px-3 py-1"><p data-name="Col1" class="w-[76px] h-fit type-mono-body-reading text-secondary whitespace-pre">00000060</p><p data-name="Col2" class="w-[410px] h-fit type-mono-body-reading text-text whitespace-pre">00 00 00 00 0d 00 00 00 01 0f ba 00 0f ba 00 00</p><p data-name="Col3" class="w-full h-fit type-mono-body-reading text-text whitespace-pre">................</p></div>
+      </div>
+    </div>
+    <div data-name="BinaryFields" class="flex flex-col w-[720px] h-fit gap-2">
+      <p data-name="ReviewLabel" class="w-full h-fit type-caption text-secondary">dev.sqlite · 结构字段</p>
+      <div data-name="Reader" class="flex flex-col w-full h-fit bg-surface border border-border border-inside rounded-ctrl overflow-hidden">
+        <div data-name="FileHeader" class="flex flex-row w-full h-[40px] items-center gap-1 px-3 bg-surface">
+          <p data-name="FileName" class="w-full min-w-[0px] type-body-strong text-text">dev.sqlite</p>
+          <sp-use component="IconButton" data-name="ToggleBinary" props="State: Selected" class="w-[28px] h-[28px] bg-border border-border"><sp-use data-name="Icon" props="Name: Binary" class="w-icon-small h-icon-small"><p data-name="Glyph" class="type-icon-small text-text"></p></sp-use></sp-use>
+          <sp-use component="IconButton" data-name="ToggleFileStructure" props="State: Selected" class="w-[28px] h-[28px] bg-border border-border"><sp-use data-name="Icon" props="Name: TableProperties" class="w-icon-small h-icon-small"><p data-name="Glyph" class="type-icon-small text-text"></p></sp-use></sp-use>
+          <sp-use component="IconButton" data-name="ToggleFileTree" props="State: Default" class="w-[28px] h-[28px]"><sp-use data-name="Icon" props="Name: List" class="w-icon-small h-icon-small"><p data-name="Glyph" class="type-icon-small"></p></sp-use></sp-use>
+          <sp-use component="IconButton" data-name="ReadingOptions" props="State: Default" class="w-[28px] h-[28px]"><sp-use data-name="Icon" props="Name: More" class="w-icon-small h-icon-small"><p data-name="Glyph" class="type-icon-small"></p></sp-use></sp-use>
+        </div>
+        <div data-name="Heading" class="flex flex-row w-full h-fit items-center gap-3 px-3 py-1"><p data-name="Col1" class="w-[208px] h-fit type-caption text-secondary whitespace-pre">字段</p><p data-name="Col2" class="w-[100px] h-fit type-caption text-secondary whitespace-pre">偏移量</p><p data-name="Col3" class="w-[60px] h-fit type-caption text-secondary whitespace-pre">字节数</p><p data-name="Col4" class="w-full h-fit type-caption text-secondary whitespace-pre">值</p></div>
+        <div data-name="Row1" class="flex flex-row w-full h-fit items-center gap-3 px-3 py-1"><p data-name="Col1" class="w-[208px] h-fit type-mono-body-reading text-text whitespace-pre">Signature</p><p data-name="Col2" class="w-[100px] h-fit type-mono-body-reading text-secondary whitespace-pre">00000000</p><p data-name="Col3" class="w-[60px] h-fit type-mono-body-reading text-text whitespace-pre">16</p><p data-name="Col4" class="w-full h-fit type-mono-body-reading text-text whitespace-pre">SQLite format 3</p></div>
+        <div data-name="Row2" class="flex flex-row w-full h-fit items-center gap-3 px-3 py-1"><p data-name="Col1" class="w-[208px] h-fit type-mono-body-reading text-text whitespace-pre">Page size</p><p data-name="Col2" class="w-[100px] h-fit type-mono-body-reading text-secondary whitespace-pre">00000010</p><p data-name="Col3" class="w-[60px] h-fit type-mono-body-reading text-text whitespace-pre">2</p><p data-name="Col4" class="w-full h-fit type-mono-body-reading text-text whitespace-pre">4096</p></div>
+        <div data-name="Row3" class="flex flex-row w-full h-fit items-center gap-3 px-3 py-1"><p data-name="Col1" class="w-[208px] h-fit type-mono-body-reading text-text whitespace-pre">Write format</p><p data-name="Col2" class="w-[100px] h-fit type-mono-body-reading text-secondary whitespace-pre">00000012</p><p data-name="Col3" class="w-[60px] h-fit type-mono-body-reading text-text whitespace-pre">1</p><p data-name="Col4" class="w-full h-fit type-mono-body-reading text-text whitespace-pre">1</p></div>
+        <div data-name="Row4" class="flex flex-row w-full h-fit items-center gap-3 px-3 py-1"><p data-name="Col1" class="w-[208px] h-fit type-mono-body-reading text-text whitespace-pre">Read format</p><p data-name="Col2" class="w-[100px] h-fit type-mono-body-reading text-secondary whitespace-pre">00000013</p><p data-name="Col3" class="w-[60px] h-fit type-mono-body-reading text-text whitespace-pre">1</p><p data-name="Col4" class="w-full h-fit type-mono-body-reading text-text whitespace-pre">1</p></div>
+        <div data-name="Row5" class="flex flex-row w-full h-fit items-center gap-3 px-3 py-1"><p data-name="Col1" class="w-[208px] h-fit type-mono-body-reading text-text whitespace-pre">In-header page count</p><p data-name="Col2" class="w-[100px] h-fit type-mono-body-reading text-secondary whitespace-pre">0000001C</p><p data-name="Col3" class="w-[60px] h-fit type-mono-body-reading text-text whitespace-pre">4</p><p data-name="Col4" class="w-full h-fit type-mono-body-reading text-text whitespace-pre">2</p></div>
+        <div data-name="Row6" class="flex flex-row w-full h-fit items-center gap-3 px-3 py-1"><p data-name="Col1" class="w-[208px] h-fit type-mono-body-reading text-text whitespace-pre">Schema format</p><p data-name="Col2" class="w-[100px] h-fit type-mono-body-reading text-secondary whitespace-pre">0000002C</p><p data-name="Col3" class="w-[60px] h-fit type-mono-body-reading text-text whitespace-pre">4</p><p data-name="Col4" class="w-full h-fit type-mono-body-reading text-text whitespace-pre">4</p></div>
+        <div data-name="Row7" class="flex flex-row w-full h-fit items-center gap-3 px-3 py-1"><p data-name="Col1" class="w-[208px] h-fit type-mono-body-reading text-text whitespace-pre">Text encoding code</p><p data-name="Col2" class="w-[100px] h-fit type-mono-body-reading text-secondary whitespace-pre">00000038</p><p data-name="Col3" class="w-[60px] h-fit type-mono-body-reading text-text whitespace-pre">4</p><p data-name="Col4" class="w-full h-fit type-mono-body-reading text-text whitespace-pre">1</p></div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

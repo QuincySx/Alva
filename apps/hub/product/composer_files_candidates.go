@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/apps/internal/projectpath"
 )
 
 type ComposerFileCandidate struct {
@@ -162,11 +163,11 @@ func (s *HubService) SearchComposerFileCandidates(ctx context.Context, scope hub
 		}
 	} else {
 		if workspace != "" {
-			w, guard, root, err := openReferenceWorkspace(workspace)
+			w, guard, root, err := projectpath.Open(workspace)
 			if err != nil {
 				return page, err
 			}
-			index, err := scanReferencePaths(ctx, scope.ID, hub.Branch{ID: scope.ID}, workspace, ".", root, guard, maxWorkspaceIndexNodes)
+			index, err := scanReferencePaths(ctx, scope.ID, hub.Branch{ID: scope.ID}, workspace, ".", root, guard, maxWorkspaceIndexNodes, referenceSkipped)
 			closeErr := errors.Join(root.Close(), w.Close())
 			if err != nil || closeErr != nil {
 				return page, errors.Join(err, closeErr)

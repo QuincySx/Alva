@@ -6,6 +6,7 @@
 package kit
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/QuincySx/Alva/apps/ui/kit/kittest"
@@ -72,6 +73,33 @@ func TestSelectClickChoosesAndEscapeClosesKeepingValue(t *testing.T) {
 	}
 	if !tester.Focused("推理强度") {
 		t.Fatal("focus did not return to the trigger after Escape")
+	}
+}
+
+func TestSelectBoundedPopupScrollsToTheKeyboardHighlight(t *testing.T) {
+	const maxHeight = 120
+	options := make([]Option[int], 12)
+	for i := range options {
+		options[i] = Option[int]{Value: i + 1, Label: fmt.Sprintf("选项 %02d", i+1)}
+	}
+	value := 1
+	tester := ui.NewTester(kittest.Centered(func(c *ui.Context) {
+		Select(c, &value, options, SelectProps{Label: "选项列表", PopupMaxHeight: maxHeight})
+	}), 360, 320)
+	tester.Key(0, ui.KeyTab)
+	tester.Key(0, ui.KeyDown)
+	popup, found := tester.AccessByRole(ui.RoleListBox, "")
+	if !found || popup.Bounds.H > maxHeight {
+		t.Fatalf("select options should open within a %d px viewport, got %+v", maxHeight, popup)
+	}
+	tester.Key(0, ui.KeyEnd)
+	last, found := tester.Find(options[len(options)-1].Label)
+	if !found || last.H == 0 || last.Y < popup.Bounds.Y || last.Y+last.H > popup.Bounds.Y+popup.Bounds.H {
+		t.Fatalf("keyboard highlight should scroll its entire row into view, row=%v popup=%v", last, popup.Bounds)
+	}
+	tester.Key(0, ui.KeyEnter)
+	if value != len(options) || !tester.Focused("选项列表") {
+		t.Fatalf("Enter should choose the highlighted option and restore trigger focus, selected=%d", value)
 	}
 }
 

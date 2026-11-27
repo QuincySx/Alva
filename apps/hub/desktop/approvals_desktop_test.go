@@ -168,6 +168,19 @@ func TestNativeApprovalAndQuestionRejectEachOthersIdentity(t *testing.T) {
 	if err != nil || len(p.questions) != 1 {
 		t.Fatal("rejected identities consumed an independent question", err)
 	}
+	assertSidebar := func(approval, question bool) {
+		t.Helper()
+		snapshot, err := p.Service.Conversations.NavigationAttention(t.Context(), hub.NavigationAttentionQuery{Sessions: []string{p.selected}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.attention.sessions, _ = readNavigationAttention(t.Context(), p.Service, snapshot)
+		got := p.sessionAttention(p.detail.Session)
+		if got.Approval != approval || got.Question != question {
+			t.Fatalf("sidebar pending signals: %+v, want approval=%v question=%v", got, approval, question)
+		}
+	}
+	assertSidebar(true, true)
 	tester := ui.NewTester(workspaceStaticView(p), 1240, 850)
 	clickNativeQuestion(t, tester, "Clarification answer")
 	tester.Type(text)
@@ -181,10 +194,12 @@ func TestNativeApprovalAndQuestionRejectEachOthersIdentity(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("clarification was not delivered")
 	}
+	assertSidebar(true, false)
 	if err := tester.Click("Deny once"); err != nil {
 		t.Fatal(err)
 	}
 	waitWorkspace(t, p, tester, func() bool { return !p.Service.Runtime.HasActive() })
+	assertSidebar(false, false)
 	if decision := <-owner.decided; decision.Allowed || decision.Scope != security.Once {
 		t.Fatal("explicit denial changed", decision)
 	}

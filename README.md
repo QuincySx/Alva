@@ -77,7 +77,7 @@ tools/        手工    显式维护与本机验收
 依赖方向由实际 import 防火墙验证：SDK 不能依赖 integration/platform/extension/harness/apps；
 kernel 不能依赖 agent。上层可以显式消费下层或横向实现，不允许反向偷带产品政策。
 direct CLI/desktop 直连 harness 与 host，不经 EngineRuntime；Hub core 只看 engine 根契约，
-具体 Alva/外部适配器在 `apps/hub/bootstrap` 装配。共享呈现在 `apps/ui`，不依赖 direct/Hub 或执行 owner。
+具体 Alva/外部适配器在 `apps/hub/bootstrap` 装配。[项目文件浏览器](./apps/projectfiles/AGENTS.md) 可从任意 Go 调用方打开一个明确的目录、列树、筛选并分段预览。Hub 为它绑定会话、标签和已启用的 Git 服务。共享呈现在 `apps/ui`，不依赖 direct/Hub 或执行 owner。
 
 存储组件由外层一次选择：direct消费必传Storage，Hub消费必传Stores工厂；工具、harness、Inspector与UI沿同一契约工作，不识别具体数据库、不暗选默认后端。见[存储边界](./docs/ARCHITECTURE.md#存储替换边界)。
 
@@ -123,11 +123,10 @@ Hub业务先按[领域职责与各入口覆盖表](./docs/ARCHITECTURE.md#hub-�
 
 ```sh
 go run -mod=readonly ./cmd/alva --demo --prompt '你好，Alva'
-go run -mod=readonly -tags desktop ./cmd/alva-desktop --demo
-go run -mod=readonly -tags desktop ./cmd/alva-hub-desktop --demo --data-dir /absolute/private/alva
+tools/qa/check.sh ui
 ```
 
-CLI demo 使用本地确定性模型/工具 fixture；桌面启动后等待显式 Send。
+CLI 演示使用本地确定性模型，UI 检查使用 MyGo 的内存测试器。开发、回归、Debug 安装、原生窗口及模型实测的固定入口见[测试流程](./tools/qa/AGENTS.md)。
 完整 live 配置、Gateway/Hub Server、调试、WASM、构建验证和数据生命周期见 [使用说明](./docs/USAGE.md)。
 剩余平台/产品验收与本批结果见 [MIGRATION](./MIGRATION.md)。
 

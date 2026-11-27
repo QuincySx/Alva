@@ -1,5 +1,5 @@
 // INPUT: Real product Turn ownership, bounded change evidence and expected revision
-// OUTPUT: Atomic optional Turn change reads/CAS in existing Turn JSON, preserving execution fields
+// OUTPUT: Atomic optional Turn change reads/CAS in existing Turn JSON, preserving execution fields; a first-and-final "skipped" record appends its timeline notice in the same transaction
 // POS: [L7 storage] No filesystem IO, native fact rewrite, schema bridge or automatic undo
 package sqlite
 
@@ -55,8 +55,11 @@ func (s *Store) SaveTurnChanges(ctx context.Context, next hub.TurnChanges) (hub.
 		if revision == ^uint64(0) {
 			return errors.New("Turn change revision exhausted")
 		}
-		if turn.Changes == nil && next.State != "recording" && next.State != "unknown" {
+		if turn.Changes == nil && next.State != "recording" && next.State != "unknown" && next.State != "skipped" {
 			return errors.New("Turn evidence must begin with an execution recording")
+		}
+		if turn.Changes != nil && (next.State == "skipped" || turn.Changes.State == "skipped") {
+			return errors.New("a skipped Turn savepoint is final and can only be its first record")
 		}
 		if turn.Changes != nil && turn.Changes.State == "unknown" && next.State != "unknown" {
 			return errors.New("unknown Turn evidence cannot become reversible")
@@ -75,7 +78,12 @@ func (s *Store) SaveTurnChanges(ctx context.Context, next hub.TurnChanges) (hub.
 		}
 		next.Revision++
 		turn.Changes = &next
-		return writeTurn(ctx, tx, turn)
+		if err = writeTurn(ctx, tx, turn); err != nil || next.State != "skipped" {
+			return err
+		}
+		// The Turn runs without a savepoint: say why on that Turn, atomically
+		// with the record, so the notice and the refused review agree.
+		return timeline(ctx, tx, next.SessionID, next.TurnID, turn.ActiveAttemptID, hub.TimelineEvent{Kind: hub.TimelineTurnChangesSkipped, Text: next.Problem})
 	})
 	return next, normalizeStoreError(err)
 }

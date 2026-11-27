@@ -1,6 +1,6 @@
 // INPUT: context, crypto/rand, encoding/json, sync, harness.Runner, engine, shared record redaction, kernel/abi, llm/wire
 // OUTPUT: Adapter, explicit native-session RunnerFactory/FactoryOptions and independent Descriptor
-// POS: [L7 Alva product adapter] Complete Alva harness bridge preserving qualified native facts, bounded tool evidence/display, cache-aware usage, context reports and scoped cancellation
+// POS: [L7 Alva product adapter] Complete Alva harness bridge preserving qualified native facts, bounded tool evidence/display, cache-aware usage, context reports, scoped cancellation and the running execution's sub-agent controller
 package alva
 
 import (
@@ -51,6 +51,10 @@ type FactoryOptions struct {
 	// reachable in the source conversation. Without it the adapter cannot
 	// vouch for a fork and refuses to be checked.
 	CheckFork func(context.Context, engine.ForkPoint) error
+	// ChildControl: runners the factory returns may implement ChildRunner
+	// for the native sub-agents they installed; the adapter then serves
+	// engine.ChildController for the running execution.
+	ChildControl bool
 }
 type Adapter struct {
 	factory RunnerFactory
@@ -59,10 +63,11 @@ type Adapter struct {
 	mu      sync.Mutex
 	active  map[string]context.CancelFunc
 	inboxes map[string]*inbox
+	runners map[string]ChildRunner
 }
 
 func New(factory RunnerFactory) *Adapter {
-	return &Adapter{factory: factory, active: make(map[string]context.CancelFunc), inboxes: make(map[string]*inbox)}
+	return &Adapter{factory: factory, active: make(map[string]context.CancelFunc), inboxes: make(map[string]*inbox), runners: make(map[string]ChildRunner)}
 }
 
 // NewWithPermissions advertises callback support only with a real scoped host.
@@ -84,7 +89,7 @@ func (a *Adapter) Descriptor() engine.Descriptor {
 	return d
 }
 func (a *Adapter) Capabilities() engine.Capabilities {
-	return engine.Capabilities{DurableWaits: a.options.DurableWaits, Streaming: true, Resume: true, Cancel: true, ToolControl: true, PermissionCallback: a.respond != nil, FileInputs: a.options.FileInputs, SkillInputs: a.options.SkillInputs, ContextCompaction: a.options.ContextCompaction, Interjection: a.options.Interjection, Fork: a.options.Fork}
+	return engine.Capabilities{DurableWaits: a.options.DurableWaits, Streaming: true, Resume: true, Cancel: true, ToolControl: true, PermissionCallback: a.respond != nil, FileInputs: a.options.FileInputs, SkillInputs: a.options.SkillInputs, ContextCompaction: a.options.ContextCompaction, Interjection: a.options.Interjection, Fork: a.options.Fork, ChildControl: a.options.ChildControl}
 }
 
 var _ engine.Interjector = (*Adapter)(nil)
@@ -205,6 +210,7 @@ func (a *Adapter) Execute(parent context.Context, request engine.Request, sink f
 		a.mu.Lock()
 		delete(a.active, id)
 		delete(a.inboxes, id)
+		delete(a.runners, id)
 		a.mu.Unlock()
 	}()
 	contract := engine.StreamContract{}
@@ -292,6 +298,11 @@ func (a *Adapter) Execute(parent context.Context, request engine.Request, sink f
 	}
 	if err := emit(engine.Event{Kind: engine.SessionStarted, SessionID: id}); err != nil {
 		return settleOwned(err)
+	}
+	if children, ok := runner.(ChildRunner); ok && a.options.ChildControl {
+		a.mu.Lock()
+		a.runners[id] = children
+		a.mu.Unlock()
 	}
 	open := make(map[string]openTool)
 	// Product events get the same redaction the native store applies to the
@@ -423,7 +434,7 @@ func (a *Adapter) Execute(parent context.Context, request engine.Request, sink f
 	err = errors.Join(settleOwned(errors.Join(err, callbackErr)), ctx.Err())
 	// Tool cleanup precedes fatal Error, preserving the final-only contract.
 	for callID, tool := range open {
-		if sendErr := emit(engine.Event{Kind: engine.ToolEnd, ID: callID, Name: tool.name, IsError: true, Text: "Execution ended before tool settlement was observed; inspect native facts.", Display: tool.display}); sendErr != nil {
+		if sendErr := emit(engine.Event{Kind: engine.ToolEnd, ID: callID, Name: tool.name, IsError: true, Text: "运行结束时这个工具还没有返回结果。", Display: tool.display}); sendErr != nil {
 			return errors.Join(err, sendErr)
 		}
 	}

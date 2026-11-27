@@ -74,7 +74,7 @@ func TestPaletteCoversDesignColors(t *testing.T) {
 	if fields := reflect.TypeOf(Palette{}).NumField(); fields != colors+1 {
 		t.Fatalf("Palette has %d fields for %d design colors plus the popup shadow", fields, colors)
 	}
-	if colors != 20 {
+	if colors != 21 {
 		t.Fatalf("design source color count changed to %d: review every component before accepting", colors)
 	}
 }

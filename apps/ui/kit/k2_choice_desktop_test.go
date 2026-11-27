@@ -209,10 +209,13 @@ func TestSkillResourceCompanionAndSettingRows(t *testing.T) {
 			})
 		})
 	}), 480, 480)
-	for _, text := range []string{"自有", "不可用", "https://example.invalid", "已暂停", "出错", "启动时刷新"} {
+	for _, text := range []string{"自有", "不可用", "https://example.invalid", "已暂停", "出错"} {
 		if !tester.HasText(text) {
 			t.Fatalf("%q missing", text)
 		}
+	}
+	if tester.HasText("启动时刷新") {
+		t.Fatal("setting help is always visible")
 	}
 	tester.Key(0, ui.KeyTab)
 	tester.Key(0, ui.KeyTab)

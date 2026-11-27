@@ -109,7 +109,7 @@ func TestNativeCompatibilityControlIsOptionalAndDoesNotExecute(t *testing.T) {
 	}
 	page.applyDetail()
 	tester := ui.NewTester(workspaceStaticView(page), 1400, 1400)
-	if err := workspaceTestMenu(tester, "项目技能"); err != nil {
+	if err := workspaceTestSettingsCategory(tester, "Rules and Skills"); err != nil {
 		t.Fatal(err)
 	}
 	waitRules(t, page, tester)

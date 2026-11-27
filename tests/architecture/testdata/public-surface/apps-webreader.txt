@@ -1,0 +1,33 @@
+func NormalizeURL(address string) (string, bool)
+
+func Read(ctx context.Context, address string) (Document, error)
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"mime"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+	"unicode"
+
+	"golang.org/x/net/html"
+	"golang.org/x/net/html/charset"
+)
+
+type Document struct {
+	Address string
+	Title   string
+	Text    string
+	Links   []Link
+}
+
+type Link struct {
+	Title   string
+	Address string
+}

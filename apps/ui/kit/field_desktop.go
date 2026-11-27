@@ -15,7 +15,7 @@ import (
 // FieldProps configure Field. The zero value is an enabled field with only a title.
 type FieldProps struct {
 	Title string
-	// Hint is caption text under the control; Error replaces it and marks the control invalid.
+	// Hint appears on the title's help icon. Error is shown under the control and marks it invalid.
 	Hint, Error string
 	Disabled    bool
 	ReadOnly    bool
@@ -46,14 +46,14 @@ func Field(c *ui.Context, p FieldProps, control func()) ui.Element {
 	defer fieldScope.Store(previous)
 	return ui.Column(keyed(c, p.Key)).FillWidth().Gap(theme.Space1).Children(func() {
 		if p.Title != "" {
-			Text(c, p.Title, TextProps{Strong: true, SingleLine: true, Key: "title"})
+			ui.Row(c.Key("heading")).FillWidth().Gap(theme.Space1).AlignItems(ui.Center).Children(func() {
+				Text(c, p.Title, TextProps{Strong: true, SingleLine: true, Key: "title"}).MinWidth(0)
+				Help(c, p.Title, p.Hint)
+			})
 		}
 		control()
-		switch {
-		case p.Error != "":
+		if p.Error != "" {
 			Text(c, p.Error, TextProps{Role: RoleCaption, Tone: ToneDanger, Key: "error"})
-		case p.Hint != "":
-			Text(c, p.Hint, TextProps{Role: RoleCaption, Tone: ToneSecondary, Key: "hint"})
 		}
 	})
 }

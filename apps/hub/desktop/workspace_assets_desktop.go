@@ -1,5 +1,5 @@
-// INPUT: Embedded licensed Alva UI font subset and pinned Lucide SVGs from the canonical design.
-// OUTPUT: One shared workspace icon family, font registration and semantic surface palette.
+// INPUT: Alva Kit theme palette and pinned Lucide SVGs from the canonical design.
+// OUTPUT: Workspace icons and semantic surface roles for native controls.
 // POS: [L7 Hub UI] Preserves source geometry and font metrics without per-label or per-icon offsets.
 //go:build desktop
 
@@ -7,30 +7,17 @@ package hubdesktop
 
 import (
 	"embed"
-	"fmt"
 	"io/fs"
 	"path"
 	"strings"
 	"sync"
 
+	"github.com/QuincySx/Alva/apps/ui/kit/theme"
 	"github.com/egoist/mygo/ui"
 )
 
-//go:embed assets/lucide/*.svg assets/lucide/LICENSE assets/fonts/* assets/provenance.json
+//go:embed assets/lucide/*.svg assets/lucide/LICENSE assets/provenance.json
 var workspaceAssets embed.FS
-
-var registerWorkspaceAssets = sync.OnceValue(func() error {
-	for _, file := range []string{"AlvaUISansSC-Regular.ttf", "AlvaUISansSC-SemiBold.ttf"} {
-		data, err := workspaceAssets.ReadFile("assets/fonts/" + file)
-		if err != nil {
-			return err
-		}
-		if err = ui.RegisterFont(data, "Alva UI Sans SC"); err != nil {
-			return fmt.Errorf("register workspace font: %w", err)
-		}
-	}
-	return nil
-})
 
 var workspaceIcons = sync.OnceValue(func() map[string]*ui.SVG {
 	files, err := fs.Glob(workspaceAssets, "assets/lucide/*.svg")
@@ -56,13 +43,16 @@ func workspaceIcon(name string) *ui.SVG {
 	return icon
 }
 
-type workspaceColors struct{ sidebar, subtle, hover, selection, controlBorder, dangerBg, scrim ui.Color }
+type workspaceColors struct{ subtle, hover, selection, controlBorder, dangerBg, scrim ui.Color }
 
-// Alva Foundation ui.color.*, revision 843480b8 (2026-11-04).
-// This is the shared UI palette; the older prototype color.* roles are separate.
 func workspacePalette(c *ui.Context) workspaceColors {
-	if c.Theme().Dark {
-		return workspaceColors{ui.Hex("#14161B"), ui.Hex("#252932"), ui.Hex("#2C313C"), ui.Hex("#2C2945"), ui.Hex("#7F8999"), ui.Hex("#422E33"), ui.Hex("#101216")}
+	p := theme.Of(c)
+	return workspaceColors{
+		subtle:        theme.UI(p.Subtle),
+		hover:         theme.UI(p.Hover),
+		selection:     theme.UI(p.AccentSoft),
+		controlBorder: theme.UI(p.ControlBorder),
+		dangerBg:      theme.UI(p.DangerBg),
+		scrim:         theme.UI(p.Scrim),
 	}
-	return workspaceColors{ui.Hex("#F3F4F7"), ui.Hex("#F5F6F8"), ui.Hex("#E9EBF0"), ui.Hex("#EFEDF9"), ui.Hex("#929AA9"), ui.Hex("#F8ECEE"), ui.Hex("#E3E6ED")}
 }

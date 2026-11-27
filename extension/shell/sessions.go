@@ -1,5 +1,5 @@
 // INPUT: Trusted per-attempt shell configuration, actual native session authority and explicit application lifetime
-// OUTPUT: Sessions registry, per-attempt Lease, scoped job status/Stop and snapshot-based interruption recovery
+// OUTPUT: Sessions registry with its OwnedSession list, per-attempt Lease, scoped job status/Stop and snapshot-based interruption recovery
 // POS: [L4 extension] Explicit product resource owner keeps successful background jobs across turns; no daemon/PID adoption or replay.
 package shell
 
@@ -31,9 +31,10 @@ type Lease struct {
 	generation uint64
 }
 type JobStatus struct {
-	RunID  string `json:"origin_run_id"`
-	Status Status `json:"status"`
-	Frames int    `json:"output_frames"`
+	RunID      string `json:"origin_run_id"`
+	Status     Status `json:"status"`
+	Frames     int    `json:"output_frames"`
+	Background bool   `json:"background,omitempty"`
 }
 
 func detachedStatus(status Status) Status {
@@ -162,6 +163,28 @@ func (l *Lease) CleanupComplete() bool {
 	return l.generation != l.Plugin.generation || !l.reserved
 }
 
+// OwnedSession names one shell owner the registry holds: the product owner
+// and the native session its jobs belong to.
+type OwnedSession struct{ Owner, Native string }
+
+// Owned lists the owners this registry holds, sorted. It reads no job and
+// starts, adopts or stops nothing; List reads each owner's jobs.
+func (s *Sessions) Owned() []OwnedSession {
+	s.mu.Lock()
+	result := make([]OwnedSession, 0, len(s.entries))
+	for key := range s.entries {
+		result = append(result, OwnedSession{Owner: key.owner, Native: key.native})
+	}
+	s.mu.Unlock()
+	sort.Slice(result, func(i, j int) bool {
+		if result[i].Owner != result[j].Owner {
+			return result[i].Owner < result[j].Owner
+		}
+		return result[i].Native < result[j].Native
+	})
+	return result
+}
+
 func (s *Sessions) List(owner, native string) []JobStatus {
 	s.mu.Lock()
 	p := s.entries[sessionKey{owner, native}]
@@ -176,7 +199,7 @@ func (s *Sessions) List(owner, native string) []JobStatus {
 		j.mu.Lock()
 		status := j.status
 		status.Task = j.task
-		result = append(result, JobStatus{RunID: j.runID, Status: detachedStatus(status), Frames: len(j.frames)})
+		result = append(result, JobStatus{RunID: j.runID, Status: detachedStatus(status), Frames: len(j.frames), Background: j.background})
 		j.mu.Unlock()
 	}
 	sort.Slice(result, func(i, j int) bool { return result[i].Status.Task.ID < result[j].Status.Task.ID })

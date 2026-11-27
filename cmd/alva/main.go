@@ -54,7 +54,7 @@ func run(ctx context.Context, args []string, input io.Reader, output, diagnostic
 	flags := flag.NewFlagSet("alva", flag.ContinueOnError)
 	flags.SetOutput(diagnostics)
 	flags.Usage = func() {
-		fmt.Fprintln(diagnostics, "Usage: alva [options]\n       alva developer test|eval [options]\nDeveloper help: alva developer --help")
+		fmt.Fprintln(diagnostics, "Usage: alva [options]\n       alva developer test|eval|tools|agent [options]\nDeveloper help: alva developer --help")
 		flags.PrintDefaults()
 	}
 	demo := flags.Bool("demo", false, "use the deterministic local model/tool fixture (default)")

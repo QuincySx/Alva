@@ -126,6 +126,16 @@ type ChildLink struct {
 	Link     abi.RecordReference `json:"link"`
 }
 
+type ChildLinkEvidence struct {
+	ChildLink
+	CallID                          string
+	IntentSequence, OutcomeSequence uint64
+}
+
+type ChildLinkLister interface {
+	PageChildLinks(ctx context.Context, owner, parent string, after uint64, limit int) ([]ChildLinkEvidence, error)
+}
+
 type ChildReader interface {
 	Parent(ctx context.Context, owner, id string) (string, error)
 	ParentLink(ctx context.Context, owner, id string) (ChildLink, error)
@@ -158,6 +168,13 @@ type Conversations interface {
 type Journal interface {
 	SessionReader
 	ArtifactWriter
+}
+
+type MemoryCatalog interface {
+	PageMemory(ctx context.Context, after string, limit int) ([]memory.File, error)
+	ReadMemory(ctx context.Context, path string) (memory.File, string, error)
+	ReviseMemory(ctx context.Context, expected memory.File, text string) error
+	ForgetMemory(ctx context.Context, expected memory.File) error
 }
 
 type MemoryStore interface {
@@ -283,6 +300,8 @@ var ErrActive = errors.New("session already has an active run")
 var ErrBindingConflict = errors.New("session identity is already bound to another owner or workspace")
 
 var ErrClosed = errors.New("storage is closed")
+
+var ErrMemoryChanged = errors.New("the saved memory changed; read it again")
 
 var ErrNotFound = errors.New("session or artifact is unavailable to this owner")
 

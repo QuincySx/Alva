@@ -107,14 +107,14 @@ func validateWorkspaceHomeSelections(ctx context.Context, service *product.HubSe
 	for _, selected := range selections {
 		if selected.Kind == product.ComposerGoalEntry {
 			if selected.GoalRef == nil {
-				return errors.New("目标引用已变化，请移除后重新选择。草稿已保留。")
+				return errors.New("目标引用已变化，请移除后重新选择。")
 			}
 			current, err := service.PrepareComposerGoal(ctx, "", workspace, selected.GoalRef.GoalID)
 			if err != nil {
 				return err
 			}
 			if !reflect.DeepEqual(current, selected) {
-				return errors.New("目标引用已变化，请移除后重新选择。草稿已保留。")
+				return errors.New("目标引用已变化，请移除后重新选择。")
 			}
 		} else if selected.SkillRef != nil && selected.SkillRef.Workspace != "" {
 			current, err := service.PrepareComposerHomeSelection(ctx, workspace, product.ComposerSelectionRequest{EntryID: selected.EntryID, Arguments: selected.Arguments})
@@ -122,13 +122,13 @@ func validateWorkspaceHomeSelections(ctx context.Context, service *product.HubSe
 				return err
 			}
 			if !reflect.DeepEqual(current, selected) {
-				return errors.New("项目 Skill 来源已变化，请移除后重新选择。草稿已保留。")
+				return errors.New("项目 Skill 来源已变化，请移除后重新选择。")
 			}
 		} else if err := service.RevalidateComposerPreparation(ctx, "", selected); err != nil {
 			return err
 		}
 		if target.EngineID != "alva" && (selected.Kind == product.ComposerGoalEntry || selected.Intent == product.ComposerIntentPlan) {
-			return errors.New("目标或计划引用需要 Alva Agent。草稿已保留。")
+			return errors.New("目标或计划引用需要 Alva Agent。")
 		}
 	}
 	return ctx.Err()

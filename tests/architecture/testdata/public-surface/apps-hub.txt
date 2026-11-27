@@ -23,6 +23,23 @@ const (
 )
 
 const (
+	GitDiffStaged   = "staged"
+	GitDiffUnstaged = "unstaged"
+)
+
+const (
+	GitUnchanged   GitChange = ""
+	GitModified    GitChange = "modified"
+	GitAdded       GitChange = "added"
+	GitDeleted     GitChange = "deleted"
+	GitRenamed     GitChange = "renamed"
+	GitCopied      GitChange = "copied"
+	GitTypeChanged GitChange = "typechange"
+	GitUntracked   GitChange = "untracked"
+	GitConflicted  GitChange = "conflicted"
+)
+
+const (
 	GoalProjectScope GoalScopeKind = "project"
 	GoalSessionScope GoalScopeKind = "session"
 )
@@ -40,6 +57,18 @@ const (
 	MaxArchivedConversationTabs = 4096
 
 	ConversationMaxTabID = 251
+)
+
+const (
+	MaxGitReviewFiles = 500
+
+	MaxGitReviewPaths = 4096
+
+	MaxGitDiffBytes = 256 << 10
+
+	MaxGitCommitMessage = 64 << 10
+
+	GitCommitSubjectHint = 72
 )
 
 const (
@@ -120,9 +149,13 @@ const MaxPinnedSessions = 32
 
 const MaxTurnText = 64 << 10
 
+const NotStarted engine.Outcome = ""
+
 const Running engine.Outcome = "running"
 
 const TaskQueued engine.Outcome = "queued"
+
+const TimelineTurnChangesSkipped = "turn_changes_skipped"
 
 const TurnOriginContinue = "continue"
 
@@ -178,11 +211,15 @@ func (d ComposerDraft) Validate() error
 
 func (d MediaDecoder) Validate() error
 
+func (e *TurnChangesSkip) Error() string
+
 func (e LocalEngine) Validate() error
 
 func (f BranchFork) Point() engine.ForkPoint
 
 func (f ComposerFile) Validate() error
+
+func (f GitChangedFile) Conflicted() bool
 
 func (g CompanionGroup) Validate() error
 
@@ -218,7 +255,11 @@ func (p Preferences) ReadingMetrics() (lineHeight, paragraphGap, turnGap float32
 
 func (p Preferences) Validate() error
 
+func (q NavigationAttentionQuery) Validate() error
+
 func (r *Runtime) ActiveExecution(sessionID string) (executionID string, active bool)
+
+func (r *Runtime) ActiveExecutions() []ExecutionView
 
 func (r *Runtime) ActivePermission(sessionID string) (PermissionBinding, bool)
 
@@ -231,6 +272,8 @@ func (r *Runtime) CancelAndWait(ctx context.Context, sessionID string) error
 func (r *Runtime) CancelExecution(ctx context.Context, sessionID, expectedExecutionID string) error
 
 func (r *Runtime) CancelExecutionAndWait(ctx context.Context, sessionID, expectedExecutionID string) error
+
+func (r *Runtime) ChildRuns(ctx context.Context, sessionID string) (ChildRunsView, error)
 
 func (r *Runtime) Close(ctx context.Context) error
 
@@ -282,6 +325,8 @@ func (r *Runtime) StartOnBranchOwned(owner context.Context, sessionID, branchID,
 
 func (r *Runtime) StartWorkerTask(owner context.Context, lead, team, workerID string) (WorkerTask, <-chan error, error)
 
+func (r *Runtime) StopChild(ctx context.Context, sessionID, executionID, childSessionID string) error
+
 func (r *Runtime) WithExclusiveWorkspaces(ctx context.Context, paths []string, apply func(context.Context) error) error
 
 func (r ConnectionCreate) Validate() error
@@ -307,6 +352,8 @@ func (s ComposerDraftScope) Validate() error
 func (s ConnectionSecrets) Keys() []string
 
 func (s ConversationTabSet) Validate() error
+
+func (s GitReviewStatus) Hidden() int
 
 func (s GoalScope) Validate() error
 
@@ -390,6 +437,10 @@ func GitAccessDisclosure(candidate GitCandidate) []string
 
 func GitAccessFromCandidate(candidate GitCandidate, approvedAt int64) (GitAccess, error)
 
+func GitCommitMessage(message string) (string, error)
+
+func GitCommitSubject(message string) string
+
 func IsDemoTarget(target Target) bool
 
 func IsUnconfiguredTarget(target Target) bool
@@ -433,6 +484,12 @@ func TurnChangesDisclosure(dataDirectory string) []string
 
 func UnconfiguredTarget() Target
 
+func ValidGitReviewFingerprint(value string) bool
+
+func ValidGitReviewPath(path string) bool
+
+func ValidLastSession(id string) bool
+
 func ValidLocalPath(path string) bool
 
 func ValidPendingText(text string) error
@@ -440,6 +497,8 @@ func ValidPendingText(text string) error
 func ValidTurnText(text string) error
 
 func ValidateAEP(entries []AEPBundle) error
+
+func ValidateGitReviewPaths(paths []string) error
 
 func ValidateTask(scope string, claims []ResourceClaim) error
 
@@ -558,6 +617,16 @@ import (
 import (
 	"context"
 	"errors"
+	"io/fs"
+	"math"
+	"path/filepath"
+	"strings"
+	"unicode/utf8"
+)
+
+import (
+	"context"
+	"errors"
 	"math"
 	"path/filepath"
 	"strings"
@@ -576,8 +645,8 @@ import (
 	"context"
 	"errors"
 	"math"
-	"strings"
-	"unicode/utf8"
+
+	"github.com/QuincySx/Alva/integration/engine"
 )
 
 import (
@@ -649,6 +718,13 @@ import (
 	"errors"
 	"strings"
 	"unicode/utf8"
+)
+
+import (
+	"context"
+	"errors"
+
+	"github.com/QuincySx/Alva/integration/engine"
 )
 
 import (
@@ -863,6 +939,12 @@ type CapabilityItem struct {
 	Host        bool   `json:"host"`
 	Enabled     bool   `json:"enabled"`
 	Fingerprint string `json:"fingerprint,omitempty"`
+}
+
+type ChildRunsView struct {
+	ExecutionID, AttemptID, EngineID, NativeSessionID string
+	Controllable                                      bool
+	Runs                                              []engine.ChildRun
 }
 
 type Claim struct {
@@ -1295,6 +1377,10 @@ type ExecutionStore interface {
 	FinishTurn(context.Context, string, engine.Outcome) error
 }
 
+type ExecutionView struct {
+	SessionID, ExecutionID, EngineID, NativeSessionID string
+}
+
 type FallbackNotifier interface {
 	RecordFallbackSkip(ctx context.Context, attemptID string, target Target, reason string) error
 }
@@ -1325,6 +1411,81 @@ type GitCandidate struct {
 	Version               string `json:"version,omitempty"`
 	Problem               string `json:"problem,omitempty"`
 	NeedsCommandLineTools bool   `json:"needs_command_line_tools,omitempty"`
+}
+
+type GitChange string
+
+type GitChangedFile struct {
+	Path          string        `json:"path"`
+	OrigPath      string        `json:"orig_path,omitempty"`
+	Staged        GitChange     `json:"staged,omitempty"`
+	Unstaged      GitChange     `json:"unstaged,omitempty"`
+	Submodule     bool          `json:"submodule,omitempty"`
+	StagedStats   *GitLineStats `json:"staged_stats,omitempty"`
+	UnstagedStats *GitLineStats `json:"unstaged_stats,omitempty"`
+}
+
+type GitCommitReceipt struct {
+	Commit  string `json:"commit"`
+	Branch  string `json:"branch,omitempty"`
+	Subject string `json:"subject"`
+}
+
+type GitDiffRequest struct {
+	Path     string `json:"path"`
+	OrigPath string `json:"orig_path,omitempty"`
+	Side     string `json:"side"`
+}
+
+type GitFileDiff struct {
+	Path      string `json:"path"`
+	OrigPath  string `json:"orig_path,omitempty"`
+	Side      string `json:"side"`
+	Old       string `json:"old,omitempty"`
+	New       string `json:"new,omitempty"`
+	OldSize   int64  `json:"old_size"`
+	NewSize   int64  `json:"new_size"`
+	Binary    bool   `json:"binary,omitempty"`
+	TooLarge  bool   `json:"too_large,omitempty"`
+	Symlink   bool   `json:"symlink,omitempty"`
+	Submodule bool   `json:"submodule,omitempty"`
+}
+
+type GitLineStats struct {
+	Added   int `json:"added"`
+	Removed int `json:"removed"`
+}
+
+type GitReviewSessions interface {
+	Detail(context.Context, string) (Detail, error)
+}
+
+type GitReviewSource interface {
+	GitReviewStatus(ctx context.Context, workspace string) (GitReviewStatus, error)
+	GitReviewDiff(ctx context.Context, workspace string, request GitDiffRequest) (GitFileDiff, error)
+
+	GitReviewStage(ctx context.Context, workspace string, paths []string, all bool) error
+	GitReviewUnstage(ctx context.Context, workspace string, paths []string) error
+
+	GitReviewCommit(ctx context.Context, workspace, message, fingerprint string) (GitCommitReceipt, error)
+}
+
+type GitReviewStatus struct {
+	Toplevel    string           `json:"toplevel"`
+	Branch      string           `json:"branch,omitempty"`
+	Detached    bool             `json:"detached,omitempty"`
+	Head        string           `json:"head,omitempty"`
+	Upstream    string           `json:"upstream,omitempty"`
+	Ahead       int              `json:"ahead,omitempty"`
+	Behind      int              `json:"behind,omitempty"`
+	Operation   string           `json:"operation,omitempty"`
+	Files       []GitChangedFile `json:"files,omitempty"`
+	Total       int              `json:"total"`
+	Staged      int              `json:"staged"`
+	Unstaged    int              `json:"unstaged"`
+	Untracked   int              `json:"untracked"`
+	Conflicted  int              `json:"conflicted"`
+	Fingerprint string           `json:"fingerprint"`
 }
 
 type Goal struct {
@@ -1380,15 +1541,16 @@ type GoalStore interface {
 }
 
 type Handoff struct {
-	ID             string         `json:"id"`
-	SessionID      string         `json:"session_id"`
-	SourceBranchID string         `json:"source_branch_id"`
-	TargetBranchID string         `json:"target_branch_id"`
-	Workspace      string         `json:"workspace"`
-	Through        uint64         `json:"through"`
-	Entries        []HandoffEntry `json:"entries"`
-	Team           *TeamSnapshot  `json:"team,omitempty"`
-	Processing     string         `json:"processing"`
+	ID             string           `json:"id"`
+	SessionID      string           `json:"session_id"`
+	SourceBranchID string           `json:"source_branch_id"`
+	TargetBranchID string           `json:"target_branch_id"`
+	Workspace      string           `json:"workspace"`
+	Through        uint64           `json:"through"`
+	Entries        []HandoffEntry   `json:"entries"`
+	Team           *TeamSnapshot    `json:"team,omitempty"`
+	History        []HandoffExcerpt `json:"history,omitempty"`
+	Processing     string           `json:"processing"`
 }
 
 type HandoffEntry struct {
@@ -1397,6 +1559,13 @@ type HandoffEntry struct {
 	Status       engine.Outcome `json:"status"`
 	HistoryAfter uint64         `json:"history_after"`
 	BranchID     string         `json:"branch_id"`
+}
+
+type HandoffExcerpt struct {
+	TurnID   string `json:"turn_id"`
+	Sequence uint64 `json:"sequence,omitempty"`
+	Role     string `json:"role"`
+	Text     string `json:"text"`
 }
 
 type HistoryEntry struct {
@@ -1420,6 +1589,11 @@ type HookSpec struct {
 	Event   string `json:"event"`
 	Matcher string `json:"matcher,omitempty"`
 	NativeCommand
+}
+
+type LastSessionStore interface {
+	LastSession(context.Context) (string, error)
+	SetLastSession(context.Context, string) error
 }
 
 type Line struct {
@@ -1613,6 +1787,39 @@ type NativeOwnerResolver interface {
 	NativeOwner(context.Context, string, string) (string, error)
 }
 
+type NavigationAttentionQuery struct {
+	After    uint64
+	Sessions []string
+	Scopes   []WorktreeScope
+}
+
+type NavigationAttentionSnapshot struct {
+	Sessions  []NavigationSessionActivity
+	Worktrees []NavigationWorktreeActivity
+}
+
+type NavigationAttentionStore interface {
+	NavigationAttentionBaseline(context.Context) (uint64, error)
+	NavigationAttention(context.Context, NavigationAttentionQuery) (NavigationAttentionSnapshot, error)
+	MarkNavigationRepliesRead(context.Context, []uint64) error
+}
+
+type NavigationSessionActivity struct {
+	ID        string
+	Status    engine.Outcome
+	UpdatedAt int64
+
+	AttemptID string
+
+	Reply uint64
+}
+
+type NavigationWorktreeActivity struct {
+	Scope    WorktreeScope
+	Tabs     int
+	Sessions []string
+}
+
 type OrdinaryNavigationStore interface {
 	PageOrdinarySessions(context.Context, string, SessionCursor, int) (SessionPage, error)
 	PinnedOrdinarySessions(context.Context) ([]Session, error)
@@ -1738,6 +1945,16 @@ type Session struct {
 	ActiveLineID string `json:"active_line_id,omitempty"`
 
 	ForkedFrom *ForkOrigin `json:"forked_from,omitempty"`
+}
+
+type SessionActivityStore interface {
+	SessionAgentEvents(ctx context.Context, sessionID string, after uint64, limit int) ([]SessionAgentEvent, error)
+	SessionActivityBranches(ctx context.Context, sessionID string) ([]Branch, error)
+}
+
+type SessionAgentEvent struct {
+	HistoryEntry
+	EngineID, BranchID string
 }
 
 type SessionCursor struct {
@@ -2004,6 +2221,8 @@ type TurnChanges struct {
 	Files     []TurnFileChange `json:"files,omitempty"`
 }
 
+type TurnChangesSkip struct{ Reason string }
+
 type TurnChangesStore interface {
 	Detail(context.Context, string) (Detail, error)
 	ReadTurnChanges(context.Context, string, string) (TurnChanges, error)
@@ -2182,6 +2401,7 @@ type WorkspacePage struct {
 type WorkspaceTab struct {
 	ID, Kind, Title, BranchID, URI string
 	File                           *WorkspaceFileSource `json:",omitempty"`
+	GitDiff                        *GitDiffRequest      `json:",omitempty"`
 	TeamID, WorkerID, TaskID       string
 	TaskSequence                   uint64
 	Offset                         int64
@@ -2268,6 +2488,8 @@ var ErrAutomationSkipped = errors.New("automation tick skipped; no catch-up or q
 
 var ErrAutomationStale = errors.New("automation changed, paused, claimed or not due; refresh before acting")
 
+var ErrChildControlUnsupported = errors.New("this engine does not report its sub-agents")
+
 var ErrCompanionConflict = errors.New("companion configuration changed; reload before saving")
 
 var ErrCompanionDisabled = errors.New("companion or group is disabled")
@@ -2283,6 +2505,8 @@ var ErrConnectionCreationConflict = errors.New("connection creation changed or i
 var ErrConversationTabsConflict = errors.New("conversation tabs changed; reload the worktree before saving")
 
 var ErrDeveloperRepositoryConflict = errors.New("developer repository identity changed; refresh explicit imports")
+
+var ErrGitReviewNotRepository = errors.New("当前工作区不是 Git 仓库")
 
 var ErrGoalConflict = errors.New("goal request changed; use a new request identity")
 

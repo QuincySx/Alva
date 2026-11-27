@@ -1,5 +1,5 @@
 // INPUT: tokens.json, docs/design/alva/alva.smallpen/tokens.css, source/token_names.json and (when python3 exists) source/build_next.py --check.
-// OUTPUT: Proof, with no smallpen CLI, that every page has a canvas, every canvas exactly one prototype start, every link lands on a page of the same canvas, every requirement file has requirements and refers to existing pages, and that tokens.json equals the design package's tokens.css (light, dark, Narrow, number and shadow Tokens) and that the package equals its generator.
+// OUTPUT: Proof, with no smallpen CLI, that every page has a canvas, prototype canvases each have one start, the static reference canvas has none, links stay within a canvas, requirement references exist, and tokens.json and the generated design package match their sources.
 // POS: [L7 Kit tests] CI guard for Token drift: editing only design_system.py, only tokens.css or only tokens.json fails here; the CLI-based exporter tests are skipped where smallpen is not installed.
 package theme
 
@@ -180,7 +180,7 @@ func TestDesignPackageMatchesItsGenerator(t *testing.T) {
 }
 
 // The pages are the package's own source after the legacy conversion, so designers add and change them in the App. This test
-// only guards structure (canvases, prototype starts, links, requirement files); counts are logged, never asserted.
+// guards canvas structure, prototype starts, link targets and requirement references. It logs the page and link inventory.
 func TestDesignPagesAreStructurallySound(t *testing.T) {
 	pages := filepath.Join(designDir, "alva.smallpen/pages")
 	canvasOf := map[string]string{} // "Module/Page" -> canvas
@@ -220,16 +220,28 @@ func TestDesignPagesAreStructurallySound(t *testing.T) {
 		flowsOf[m[1]] += strings.Count(text, "data-flow=")
 		for _, c := range clickRe.FindAllStringSubmatch(text, -1) {
 			links++
-			if c[1] == "back" {
+			// SmallPen prototype actions: "back" and "close-overlay" have no
+			// target page; "overlay:<page>; position…" opens <page> as an overlay,
+			// so its target must exist in the same canvas like a plain link.
+			switch target := c[1]; {
+			case target == "back" || target == "close-overlay":
 				back++
-			} else {
-				clicks = append(clicks, click{rel, m[1], c[1]})
+			case strings.HasPrefix(target, "overlay:"):
+				target = strings.TrimSpace(strings.SplitN(strings.TrimPrefix(target, "overlay:"), ";", 2)[0])
+				clicks = append(clicks, click{rel, m[1], target})
+			default:
+				clicks = append(clicks, click{rel, m[1], target})
 			}
 		}
 	}
 	for canvas, n := range flowsOf {
-		if n != 1 {
-			t.Errorf("canvas %q has %d prototype starts (data-flow), want exactly 1", canvas, n)
+		want := 1
+		if canvas == "02 界面规范" {
+			// DESIGN.md describes this canvas as a static reference for overlay components.
+			want = 0
+		}
+		if n != want {
+			t.Errorf("canvas %q has %d prototype starts (data-flow), want exactly %d", canvas, n, want)
 		}
 	}
 	for _, c := range clicks {

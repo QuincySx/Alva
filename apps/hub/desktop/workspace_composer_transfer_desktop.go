@@ -48,7 +48,7 @@ func (p *NativePage) captureWorkspaceClipboard(services ui.Services, text string
 		return p.captureWorkspacePastedText(text)
 	}
 	if p.workspaceComposerTransferBlocked() {
-		p.problem = "当前状态暂不能添加附件，请稍后重新粘贴。草稿已保留。"
+		p.problem = "当前无法添加附件。"
 		return true
 	}
 	if p.workspaceTransferCapacity() <= 0 {
@@ -62,7 +62,7 @@ func (p *NativePage) captureWorkspaceClipboard(services ui.Services, text string
 	}
 	items := data.Items()
 	if len(items) == 0 || len(items) > p.workspaceTransferCapacity() {
-		p.problem = "没有可用图片或图片数量超限，请检查后重新粘贴。草稿已保留。"
+		p.problem = "没有可用图片或图片数量超限。"
 		return true
 	}
 	images := make(map[string][]byte, len(items))
@@ -71,11 +71,11 @@ func (p *NativePage) captureWorkspaceClipboard(services ui.Services, text string
 	for i, item := range items {
 		raw, err := item.Read(transfer.PNG)
 		if err != nil || len(raw) == 0 {
-			p.problem = "无法读取剪贴板图片，请重新复制后粘贴。草稿已保留。"
+			p.problem = "无法读取剪贴板图片。"
 			return true
 		}
 		if len(raw) > maxWorkspaceClipboardImageBytes-total {
-			p.problem = "一次粘贴的图片总量不能超过 20 MiB，请改为添加文件。草稿已保留。"
+			p.problem = "一次粘贴的图片总量不能超过 20 MiB，请改为添加文件。"
 			return true
 		}
 		total += len(raw)
@@ -92,12 +92,12 @@ func (p *NativePage) captureWorkspaceClipboard(services ui.Services, text string
 func (p *NativePage) captureWorkspaceFileTransfer(data transfer.Data) {
 	raw, err := data.Read(transfer.FileList)
 	if err != nil || len(raw) == 0 || len(raw) > maxWorkspaceClipboardFileListBytes {
-		p.problem = "本地文件列表不可用或过大，请重新选择文件。草稿已保留。"
+		p.problem = "本地文件列表不可用或过大。"
 		return
 	}
 	paths, err := data.Files()
 	if err != nil {
-		p.problem = "无法读取本地文件列表，请重新选择文件。草稿已保留。"
+		p.problem = "无法读取本地文件列表。"
 		return
 	}
 	p.captureWorkspaceTransferPaths(paths)
@@ -112,7 +112,7 @@ func (p *NativePage) captureWorkspaceTransferPaths(paths []string) {
 	for _, path := range paths {
 		total += len(path)
 		if total > maxWorkspaceClipboardFileListBytes || !filepath.IsAbs(path) || len(path) > 4096 || !utf8.ValidString(path) || strings.ContainsRune(path, 0) {
-			p.problem = "请添加有效的本地绝对文件路径。草稿已保留。"
+			p.problem = "需要有效的本地绝对文件路径。"
 			return
 		}
 		if !slices.Contains(unique, path) {
@@ -124,7 +124,7 @@ func (p *NativePage) captureWorkspaceTransferPaths(paths []string) {
 		}
 	}
 	if len(unique) == 0 {
-		p.problem = "没有可用的本地文件；目录和远程链接不会自动导入。"
+		p.problem = "没有可导入的本地文件。"
 		return
 	}
 	p.captureWorkspaceFilePaths(unique)

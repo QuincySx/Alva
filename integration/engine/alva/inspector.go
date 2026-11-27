@@ -1,5 +1,5 @@
 // INPUT: Explicit native Repository and engine-only observation DTOs
-// OUTPUT: RepositoryInspector cold forward/backward metadata with pairing fields, forward literal search/text, causal child, backpressured observation and bounded JSONL export
+// OUTPUT: RepositoryInspector (declaring Events, see inspector_events.go) cold forward/backward metadata with pairing fields, forward literal search/text, causal child, backpressured observation and bounded JSONL export
 // POS: [L7 Alva product adapter] Committed native facts remain authoritative; observation neither creates nor restores execution.
 package alva
 
@@ -29,7 +29,7 @@ func NewRepositoryInspector(repository Storage) (*RepositoryInspector, error) {
 	return &RepositoryInspector{repository: repository}, nil
 }
 func (*RepositoryInspector) InspectionCapabilities() engine.InspectionCapabilities {
-	return engine.InspectionCapabilities{Level: engine.InspectionFull, Historical: true, Live: true, RawRecords: true, RecursiveChildren: true, ExportJSONL: true, BackwardPages: true}
+	return engine.InspectionCapabilities{Level: engine.InspectionFull, Historical: true, Live: true, RawRecords: true, RecursiveChildren: true, ExportJSONL: true, BackwardPages: true, Events: true}
 }
 func inspectionEntry(entry storage.RecordEntry) engine.InspectionEntry {
 	result := engine.InspectionEntry{ID: entry.ID, Sequence: entry.Sequence, Time: entry.Time, Kind: string(entry.Kind), Namespace: entry.Namespace, Type: entry.Type, SchemaVersion: entry.SchemaVersion, Summary: entry.Summary, Value: engine.InspectionReference{URI: entry.Value.URI, MediaType: entry.Value.MediaType, SHA256: entry.Value.SHA256, Bytes: entry.Value.Bytes, Processing: entry.Value.Processing},

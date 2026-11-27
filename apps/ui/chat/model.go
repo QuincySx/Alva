@@ -104,7 +104,7 @@ func (m *Model) Admitted(runID, prompt string) {
 	if len(m.Messages) > m.maxRows {
 		kept := append([]Message(nil), m.Messages[len(m.Messages)-m.maxRows:]...)
 		m.Messages = kept
-		m.Notice = "Earlier presentation rows were evicted. This foundation does not persist or restore chat history."
+		m.Notice = "Earlier messages are no longer displayed."
 	}
 }
 
@@ -144,16 +144,16 @@ func (m *Model) FailAdmission(err error) { m.Error = err.Error() }
 func (m *Model) StatusText() string {
 	switch m.Status {
 	case Running:
-		return "Running — execution is owned by the runtime"
+		return "Running"
 	case Stopping:
-		return "Stopping — waiting for runtime acknowledgement"
+		return "Stopping…"
 	case Completed:
 		return "Completed"
 	case Cancelled:
-		return "Stopped — partial output retained"
+		return "Stopped"
 	case Failed:
-		return "Failed — no automatic retry or fallback"
+		return "Failed"
 	default:
-		return "Ready — nothing runs until you send"
+		return "Ready"
 	}
 }

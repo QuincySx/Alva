@@ -1,21 +1,26 @@
 // INPUT: Real native connection pages over a durable SQLite store and loopback catalog servers.
-// OUTPUT: Multi-key edit/ReplaceKeys, per-key test bar, stale last-test, grouped model list and screenshot regressions.
+// OUTPUT: Multi-key edit/ReplaceKeys, per-key test bar, stale last-test, manager access disclosure and searchable model-list regressions.
 // POS: [L7 Hub UI testing] Loopback only; key values are dummy strings and never appear in rendered text.
 //go:build desktop
 
 package hubdesktop
 
 import (
+	"context"
 	"fmt"
 	"image/png"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/apps/hub/bootstrap"
 	"github.com/QuincySx/Alva/apps/hub/product"
 	"github.com/egoist/mygo/ui"
 )
@@ -105,7 +110,8 @@ func TestNativeConnectionsKeyListEditBuildsReplaceKeys(t *testing.T) {
 	p := NewNativePage(s)
 	tester := openConnectionTestPage(t, p, 1240, 850)
 	// Manager: hints and the unnamed-short-key fallback, never key text.
-	if !tester.HasText("…1111 使用中 · 备用 2 个（额度用完或限流时接替）") {
+	connectionClick(t, tester, "Connection access details")
+	if !tester.HasText("主密钥 …1111 · 备用 2 个") {
 		t.Fatalf("manager access summary missing: %v", tester.Texts())
 	}
 	openEdit(t, p, tester, "Multi")
@@ -217,6 +223,49 @@ func catalogByKey(good ...string) *httptest.Server {
 	}))
 }
 
+func TestNativeConnectionsModelListCheckReportsSingleKeyAndEmptyList(t *testing.T) {
+	var empty atomic.Bool
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != "/models" || r.Header.Get("Authorization") != "Bearer "+keyAlpha {
+			t.Error("model list check did not target the configured GET and key")
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		if empty.Load() {
+			fmt.Fprint(w, `{"data":[]}`)
+			return
+		}
+		fmt.Fprint(w, `{"data":[{"id":"alpha-model"}]}`)
+	}))
+	t.Cleanup(server.Close)
+	s, _ := connectionsFixture(t)
+	keyedConnection(t, s, "Single key", server.URL, keyAlpha)
+	p := NewNativePage(s)
+	tester := openConnectionTestPage(t, p, 960, 680)
+	openEdit(t, p, tester, "Single key")
+	if !tester.HasText("这一步向服务商请求可用模型列表。") {
+		t.Fatal("unchecked form did not explain what the action requests")
+	}
+	connectionClick(t, tester, "Check connection model list")
+	settleConnectionProbe(t, p, tester)
+	if !tester.HasText("已收到模型列表（1 个模型）") || !hasTextContaining(tester, "· 耗时 ") ||
+		tester.HasText("这一步向服务商请求可用模型列表。") ||
+		hasTextContaining(tester, "1 个密钥") || tester.HasText(keyAlpha) {
+		t.Fatalf("single-key check should report the list response without procedural counts or credentials: %v", tester.Texts())
+	}
+	empty.Store(true)
+	connectionClick(t, tester, "Check connection model list")
+	settleConnectionProbe(t, p, tester)
+	if !tester.HasText("服务商返回了空的模型列表") || tester.HasText("未能读取模型列表") || len(p.connections.draft.Models) != 3 {
+		t.Fatalf("an empty list is a response and should keep the saved model draft: %v", tester.Texts())
+	}
+	connectionClick(t, tester, "Cancel connection draft")
+	connectionClick(t, tester, "Connection access details")
+	if !hasTextContaining(tester, "服务商返回了空的模型列表") {
+		t.Fatalf("manager did not show the recorded empty list: %v", tester.Texts())
+	}
+}
+
 func TestNativeConnectionsTestBarShowsPerKeyResultsAndStaleLastTest(t *testing.T) {
 	server := catalogByKey(keyAlpha)
 	defer server.Close()
@@ -225,33 +274,49 @@ func TestNativeConnectionsTestBarShowsPerKeyResultsAndStaleLastTest(t *testing.T
 	p := NewNativePage(s)
 	tester := openConnectionTestPage(t, p, 1240, 850)
 	openEdit(t, p, tester, "Tested")
-	if tester.HasText("重新测试") || !tester.HasText("测试连接") {
-		t.Fatal("no record yet must offer 测试连接")
+	if tester.HasText("重新检查") || !tester.HasText("检查模型列表") {
+		t.Fatal("no record yet must offer 检查模型列表")
 	}
-	connectionClick(t, tester, "Test connection catalog access")
+	connectionClick(t, tester, "Check connection model list")
 	settleConnectionProbe(t, p, tester)
 	tester.Frame()
 	v := &p.connections
 	if v.testState != "ready" || !v.testHas || len(v.testResult.Keys) != 2 || !v.testResult.Keys[0].OK || v.testResult.Keys[1].OK {
 		t.Fatalf("partial failure: state=%q result=%+v", v.testState, v.testResult)
 	}
-	for _, want := range []string{"部分密钥可用：1 / 2", "…1111 ", " ms · …2222 失败", "只验证目录访问，不代表每个模型都可调用。", "重新测试"} {
+	for _, want := range []string{"1 / 2 个密钥收到了模型列表", "…1111 ", " ms · …2222 失败", "重新检查"} {
 		if !hasTextContaining(tester, want) {
 			t.Fatalf("test bar lacks %q: %v", want, tester.Texts())
 		}
 	}
 	// The unchanged saved connection persisted it: reopening shows the last test.
 	connectionClick(t, tester, "Cancel connection draft")
+	if !hasTextContaining(tester, "1 / 2 个密钥收到了模型列表") || slices.Contains(tester.Texts(), "Connection access") {
+		t.Fatal("collapsed manager does not surface an actual partial directory failure", tester.Texts())
+	}
 	openEdit(t, p, tester, "Tested")
-	if !hasTextPrefix(tester, "上次测试：1 / 2 个密钥可访问模型目录") || !hasTextContaining(tester, " ms · …2222 失败") {
+	if !hasTextPrefix(tester, "上次检查：1 / 2 个密钥收到了模型列表") || !hasTextContaining(tester, " ms · …2222 失败") {
 		t.Fatalf("last test not shown: %v", tester.Texts())
 	}
+	connectionType(t, tester, "Edit 完整请求地址", "http://127.0.0.1:1/v1/chat/completions")
+	if !tester.HasText("连接草稿已修改，请重新检查模型列表") || hasTextPrefix(tester, "上次检查：") {
+		t.Fatal("saved directory test was attributed to unsaved settings", tester.Texts())
+	}
+	connectionClick(t, tester, "Cancel connection draft")
+	openEdit(t, p, tester, "Tested")
 	// Any saved change moves the revision: the record is stale, not valid.
 	connectionType(t, tester, "Edit 连接名称", "Tested renamed")
 	connectionClick(t, tester, "Save connection")
 	settleConnections(t, p, tester)
+	if tester.HasText("1 / 2 个密钥收到了模型列表") || tester.HasText("配置已修改，请重新检查模型列表") {
+		t.Fatal("collapsed manager presents a stale test as a current result", tester.Texts())
+	}
+	connectionClick(t, tester, "Connection access details")
+	if !tester.HasText("配置已修改，请重新检查模型列表") {
+		t.Fatal("expanded manager lost the stale-test explanation", tester.Texts())
+	}
 	openEdit(t, p, tester, "Tested renamed")
-	if !tester.HasText("配置已修改，需重新测试") || hasTextPrefix(tester, "上次测试：") {
+	if !tester.HasText("配置已修改，请重新检查模型列表") || hasTextPrefix(tester, "上次检查：") {
 		t.Fatalf("stale record not flagged: %v", tester.Texts())
 	}
 }
@@ -264,14 +329,14 @@ func TestNativeConnectionsTestBarKeepsPerKeyResultsWhenEveryKeyFails(t *testing.
 	p := NewNativePage(s)
 	tester := openConnectionTestPage(t, p, 1240, 850)
 	openEdit(t, p, tester, "Refused")
-	connectionClick(t, tester, "Test connection catalog access")
+	connectionClick(t, tester, "Check connection model list")
 	settleConnectionProbe(t, p, tester)
 	tester.Frame()
 	v := &p.connections
 	if v.testState != "error" || !v.testHas || len(v.testResult.Keys) != 2 || v.testResult.Keys[0].OK || v.testResult.Keys[1].OK {
 		t.Fatalf("all failed: state=%q result=%+v", v.testState, v.testResult)
 	}
-	if !hasTextPrefix(tester, "测试失败：所有密钥") || !hasTextContaining(tester, "…1111 失败") || !hasTextContaining(tester, " · …2222 失败") {
+	if !hasTextPrefix(tester, "所有密钥都未能读取模型列表") || !hasTextContaining(tester, "…1111 失败") || !hasTextContaining(tester, " · …2222 失败") {
 		t.Fatalf("per-key failures hidden by the call error: %v", tester.Texts())
 	}
 }
@@ -294,28 +359,48 @@ func hasTextPrefix(tester *ui.Tester, prefix string) bool {
 	return false
 }
 
-func TestNativeConnectionsModelGroupsFilterSearchAndToggle(t *testing.T) {
-	enabled, disabled := connectionModelGroups([]hub.ConnectionModel{{ID: "a", Enabled: true}, {ID: "b", Name: "Bee"}, {ID: "c", Enabled: true}}, "全部", "")
-	if len(enabled) != 2 || len(disabled) != 1 {
-		t.Fatal("grouping by enabled state")
+func TestNativeConnectionsModelListFilterSearchAndToggle(t *testing.T) {
+	models := []hub.ConnectionModel{{ID: "a", Enabled: true}, {ID: "b", Name: "Bee"}, {ID: "c", Enabled: true}}
+	if all := filterConnectionModels(models, "全部", ""); !slices.Equal(all, models) {
+		t.Fatal("unfiltered list changed the saved order")
 	}
-	if e, d := connectionModelGroups([]hub.ConnectionModel{{ID: "a", Enabled: true}, {ID: "b"}}, "未启用", ""); len(e) != 0 || len(d) != 1 {
+	if only := filterConnectionModels(models, "未启用", ""); len(only) != 1 || only[0].ID != "b" {
 		t.Fatal("filter 未启用")
 	}
-	if e, d := connectionModelGroups([]hub.ConnectionModel{{ID: "a", Enabled: true}, {ID: "b", Name: "Bee"}}, "全部", "BEE"); len(e) != 0 || len(d) != 1 {
+	if only := filterConnectionModels(models, "全部", "BEE"); len(only) != 1 || only[0].ID != "b" {
 		t.Fatal("search matches name case-insensitively")
 	}
 	s, store := connectionsFixture(t)
 	entry := keyedConnection(t, s, "Grouped", "http://127.0.0.1:1", keyAlpha, keyBravo)
 	p := NewNativePage(s)
-	tester := openConnectionTestPage(t, p, 1240, 850)
-	for _, want := range []string{"已启用 2 / 3", "视觉", "已连接", "Beta"} {
+	tester := openConnectionTestPage(t, p, 960, 680)
+	for _, want := range []string{"已启用 2 / 3", "视觉", "连接已启用", "Beta"} {
 		if !tester.HasText(want) {
 			t.Fatalf("manager lacks %q: %v", want, tester.Texts())
 		}
 	}
+	if tester.HasText("已连接") {
+		t.Fatal("the saved enabled flag is not a connection test result")
+	}
+	detail, detailOK := tester.Find("Connection models")
+	filter, filterOK := tester.Find("Model filter")
+	search, searchOK := tester.Find("Search connection models")
+	if !detailOK || !filterOK || !searchOK || search.W < 100 || search.X < filter.X+filter.W || search.X+search.W > detail.X+detail.W {
+		t.Fatalf("model search overflowed the compact detail toolbar: detail=%+v filter=%+v search=%+v", detail, filter, search)
+	}
 	if _, ok := tester.Find("Enable model alpha-model"); !ok {
 		t.Fatal("model row missing")
+	}
+	row, rowOK := tester.Find("Connection model alpha-model")
+	switchBox, switchOK := tester.Find("Enable model alpha-model")
+	if !rowOK || !switchOK {
+		t.Fatal("model hover fixture lost the row or switch")
+	}
+	x, y := int(row.X+4), int(row.Y+row.H/2)
+	idle := tester.Image().RGBAAt(x, y)
+	tester.Move(switchBox.X+switchBox.W/2, switchBox.Y+switchBox.H/2)
+	if tester.Image().RGBAAt(x, y) == idle {
+		t.Fatal("hovering the trailing switch did not highlight the full model row")
 	}
 	connectionClick(t, tester, "Model filter 未启用")
 	if _, ok := tester.Find("Enable model alpha-model"); ok {
@@ -325,15 +410,26 @@ func TestNativeConnectionsModelGroupsFilterSearchAndToggle(t *testing.T) {
 		t.Fatal("filter 未启用 dropped a disabled model")
 	}
 	connectionClick(t, tester, "Model filter 全部")
-	connectionClick(t, tester, "Model group 已启用")
-	if _, ok := tester.Find("Enable model alpha-model"); ok {
-		t.Fatal("collapsed group still lists its models")
+	for _, name := range []string{"Model group 已启用", "Model group 未启用"} {
+		if _, present := tester.Find(name); present {
+			t.Fatal("model states remain duplicated as groups")
+		}
 	}
-	connectionClick(t, tester, "Model group 已启用")
+	alpha, _ := tester.Find("Connection model alpha-model")
+	beta, _ := tester.Find("Connection model beta-model")
+	gamma, _ := tester.Find("Connection model gamma-model")
+	if !(alpha.Y < beta.Y && beta.Y < gamma.Y) {
+		t.Fatal("shown list changed saved order", alpha, beta, gamma)
+	}
 	connectionType(t, tester, "Search connection models", "gamma")
 	if _, ok := tester.Find("Enable model alpha-model"); ok {
 		t.Fatal("search kept a non-matching model")
 	}
+	connectionClick(t, tester, "Model filter 未启用")
+	if !tester.HasText("没有匹配的模型") {
+		t.Fatal("combined search and state filter lost the empty result")
+	}
+	connectionClick(t, tester, "Model filter 全部")
 	connectionType(t, tester, "Search connection models", "")
 	// The switch persists through the ordinary save and leaves keys alone.
 	connectionClick(t, tester, "Enable model beta-model")
@@ -344,6 +440,108 @@ func TestNativeConnectionsModelGroupsFilterSearchAndToggle(t *testing.T) {
 	}
 	if !tester.HasText("已启用 3 / 3") {
 		t.Fatal("count did not follow the switch")
+	}
+}
+
+func TestNativeConnectionsModelListShowsIDsWhenTheyDisambiguate(t *testing.T) {
+	s, _ := connectionsFixture(t)
+	_, err := s.Connections.Save(t.Context(), hub.ConnectionUpdate{
+		Name: "Team API", Protocol: "openai_chat", Auth: "none", Endpoint: "http://127.0.0.1:1/v1/chat/completions", Enabled: true,
+		Models: []hub.ConnectionModel{
+			{ID: "gpt-4o", Name: "GPT-4o", Enabled: true, ImageCapable: true},
+			{ID: "gpt-4.1-mini", Name: "GPT‑4.1 mini", Enabled: true},
+			{ID: "draft-reasoner-v2", Name: "Review assistant", Enabled: true},
+			{ID: "qwen-2", Name: "Qwen 2", Enabled: true},
+			{ID: "qwen-2-preview", Name: "Qwen-2"},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := NewNativePage(s)
+	tester := openConnectionTestPage(t, p, 960, 680)
+	for _, id := range []string{"gpt-4o", "gpt-4.1-mini"} {
+		if _, present := tester.Find(id); present {
+			t.Fatalf("model ID redundantly repeats the display name: %s", id)
+		}
+	}
+	for _, text := range []string{"GPT-4o", "GPT‑4.1 mini", "draft-reasoner-v2", "qwen-2", "qwen-2-preview", "视觉"} {
+		if _, present := tester.Find(text); !present {
+			t.Fatalf("model list lost distinguishing information %q: %v", text, tester.Texts())
+		}
+	}
+	connectionClick(t, tester, "Model filter 已启用")
+	if _, present := tester.Find("qwen-2"); !present {
+		t.Fatal("filtering hid an ID that distinguishes the model in the catalog")
+	}
+	connectionType(t, tester, "Search connection models", "gpt-4o")
+	name, present := tester.Find("GPT-4o")
+	if !present {
+		t.Fatal("an ID hidden from the row is no longer searchable")
+	}
+	tester.Move(name.X+name.W/2, name.Y+name.H/2)
+	tester.Advance(time.Second)
+	if !tester.HasText("GPT-4o\ngpt-4o") {
+		t.Fatal("model tooltip lost the exact ID", tester.Texts())
+	}
+	connectionClick(t, tester, "Model settings gpt-4o")
+	if !dialogOpen(tester, "Model settings dialog") || p.connections.modelDialog.id != "gpt-4o" {
+		t.Fatal("settings did not preserve the exact model ID")
+	}
+}
+
+func TestNativeConnectionsAccessDisclosureIsKeyboardOperableAndScoped(t *testing.T) {
+	var hits atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	defer server.Close()
+	s, store := connectionsFixture(t)
+	first := keyedConnection(t, s, "Main API", server.URL, keyAlpha, keyBravo)
+	second := keyedConnection(t, s, "Backup API", "http://127.0.0.1:1", keyCarol)
+	p := NewNativePage(s)
+	tester := openConnectionTestPage(t, p, 960, 680)
+	connectionClick(t, tester, "Connection "+first.Name)
+	for _, label := range []string{"Connection access", "Delete connection", "Toggle connection enabled", "Open model list check", first.Endpoint} {
+		if _, present := tester.Find(label); present {
+			t.Fatalf("closed connection details expose %q", label)
+		}
+	}
+	if _, present := tester.Find("Connection model alpha-model"); !present {
+		t.Fatal("model list is missing from the collapsed view")
+	}
+	for i := 0; i < 30 && !tester.Focused("Connection access details"); i++ {
+		tester.Key(0, ui.KeyTab)
+	}
+	if !tester.Focused("Connection access details") {
+		t.Fatal("disclosure is outside keyboard navigation")
+	}
+	writes := store.writes.Load()
+	tester.Key(0, ui.KeyEnter)
+	if !p.connections.accessOpen || !tester.Focused("Connection access details") || !tester.HasText(first.Endpoint) || !tester.HasText("主密钥 …1111 · 备用 1 个") || !tester.HasText("尚未检查模型列表") {
+		t.Fatal("keyboard did not show the selected connection's full redacted facts", tester.Texts())
+	}
+	if hits.Load() != 0 || store.writes.Load() != writes || tester.HasText(keyAlpha) || tester.HasText(keyBravo) {
+		t.Fatal("disclosure sends network requests, writes or reveals saved keys")
+	}
+	connectionClick(t, tester, "Open model list check")
+	if p.connections.mode != "form" || p.connections.requestBusy || hits.Load() != 0 {
+		t.Fatal("opening the directory test started it without a user action")
+	}
+	connectionClick(t, tester, "Check connection model list")
+	settleConnectionProbe(t, p, tester)
+	connectionClick(t, tester, "Cancel connection draft")
+	connectionClick(t, tester, "Connection access details")
+	if p.connections.accessOpen || !tester.HasText("所有密钥都未能读取模型列表") {
+		t.Fatal("a real failure became invisible when details were closed", tester.Texts())
+	}
+	connectionClick(t, tester, "Connection access details")
+	connectionClick(t, tester, "Model filter 未启用")
+	connectionType(t, tester, "Search connection models", "Beta")
+	connectionClick(t, tester, "Connection "+second.Name)
+	if p.connections.accessOpen || p.connections.modelQuery != "" || p.connections.modelFilter != "" || tester.HasText(first.Endpoint) || tester.HasText("所有密钥都未能读取模型列表") {
+		t.Fatal("switching connections kept another connection's detail or filter state", tester.Texts())
 	}
 }
 
@@ -372,8 +570,28 @@ func TestNativeConnectionsScreenshots(t *testing.T) {
 	}
 	server := catalogByKey(keyAlpha, keyBravo)
 	defer server.Close()
-	s, _ := connectionsFixture(t)
-	keyedConnection(t, s, "OpenAI · 主连接", server.URL, keyAlpha, keyBravo)
+	app, err := bootstrap.Open(t.Context(), bootstrap.Config{DataDirectory: filepath.Join(t.TempDir(), "private"), OpenStores: bootstrap.LocalStores})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = app.Close(context.Background()) })
+	s := app.Service
+	local := &uiLocalEngines{found: []hub.LocalEngineCandidate{
+		{Vendor: "codex", Name: "Codex", Version: "codex-cli 0.169.0", Command: "/opt/homebrew/bin/codex", Path: "/opt/homebrew/bin:/usr/bin:/bin", ConfigDirectory: "/Users/someone/.codex"},
+		{Vendor: "claude", Name: "Claude Code", Version: "Claude Code 2.1.0", Command: "/opt/homebrew/bin/claude", Path: "/opt/homebrew/bin:/usr/bin:/bin"},
+	}}
+	local.install(t, s)
+	primary, err := s.Connections.Save(t.Context(), hub.ConnectionUpdate{
+		Name: "OpenAI · 团队", Protocol: "openai_chat", Endpoint: server.URL + "/v1/chat/completions", CatalogURL: server.URL + "/v1/models",
+		Auth: "api_key", Enabled: true, ReplaceKeys: true, Keys: []hub.ConnectionKeyEdit{{Keep: -1, Value: keyAlpha}, {Keep: -1, Value: keyBravo}},
+		Models: []hub.ConnectionModel{{ID: "gpt-4.1-mini", Name: "GPT-4.1 mini", Enabled: true}, {ID: "gpt-4o", Name: "GPT-4o", Enabled: true, ImageCapable: true}, {ID: "gpt-4o-mini", Name: "GPT-4o mini"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SetDefaultModel(t.Context(), s.Preferences.Snapshot(), primary.Target(primary.Models[0])); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := s.Connections.Save(t.Context(), hub.ConnectionUpdate{Name: "DeepSeek", Protocol: "openai_chat", Endpoint: "https://api.deepseek.com/chat/completions",
 		Auth: "api_key", APIKey: keyCarol, Enabled: true, Models: []hub.ConnectionModel{{ID: "deepseek-chat", Enabled: true}, {ID: "deepseek-reasoner"}}}); err != nil {
 		t.Fatal(err)
@@ -383,28 +601,15 @@ func TestNativeConnectionsScreenshots(t *testing.T) {
 	}
 	p := NewNativePage(s)
 	tester := openConnectionTestPage(t, p, 1440, 960)
-	connectionClick(t, tester, "Connection OpenAI · 主连接")
-	for _, dark := range []bool{false, true} {
-		suffix := "light"
-		if dark {
-			suffix = "dark"
-		}
-		tester.SetDark(dark)
-		tester.Frame()
-		saveConnectionsScreenshot(t, tester, "manager-"+suffix+".png")
-	}
-	tester.SetDark(false)
+	settleLocalEngines(t, p, tester)
+	connectionClick(t, tester, "Connection OpenAI · 团队")
 	connectionClick(t, tester, "Edit connection")
-	connectionClick(t, tester, "Test connection catalog access")
+	connectionClick(t, tester, "Check connection model list")
 	settleConnectionProbe(t, p, tester)
+	connectionClick(t, tester, "Cancel connection draft")
+	tester.Move(1, 1)
+	saveConnectionsScreenshotPair(t, tester, "01-manager")
+	tester.SetSize(960, 680)
 	tester.Frame()
-	for _, dark := range []bool{false, true} {
-		suffix := "light"
-		if dark {
-			suffix = "dark"
-		}
-		tester.SetDark(dark)
-		tester.Frame()
-		saveConnectionsScreenshot(t, tester, "edit-"+suffix+".png")
-	}
+	saveConnectionsScreenshotPair(t, tester, "02-manager-960")
 }

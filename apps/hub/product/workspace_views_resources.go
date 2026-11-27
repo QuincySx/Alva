@@ -1,5 +1,5 @@
-// INPUT: Saved product branches, pinned workspace search selections and shared native evidence readers.
-// OUTPUT: Bounded actual file/artifact/task reads, cold original indexes and tool-path file tab pinning for workspace tabs.
+// INPUT: Saved product branches, pinned workspace search selections, shared native evidence readers and the committed Message Stream history.
+// OUTPUT: Hub-scoped file pins and bounded resource pages, host receipt validation, tool diffs and cold original indexes.
 // POS: [L7 Hub product] Revalidates resource ownership on every read without restoring or replaying execution.
 package product
 
@@ -7,24 +7,54 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
-	"os"
-	"path/filepath"
+	"fmt"
+	"image"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/apps/projectfiles"
+	"github.com/QuincySx/Alva/integration/engine"
 	"github.com/QuincySx/Alva/platform/storage"
-	"github.com/QuincySx/Alva/sdk/kernel/abi"
 )
 
 const WorkspaceResourcePageBytes = 4096
 
+const (
+	// WorkspaceFilePageBytes is one read of a project file: the file view
+	// reads from the start and appends each further read.
+	WorkspaceFilePageBytes = projectfiles.FilePageBytes
+	// WorkspaceFilePreviewBytes is how much of a project file the view
+	// reads at most; reads stop there (WorkspaceResourceBody.Limited).
+	WorkspaceFilePreviewBytes = projectfiles.FilePreviewBytes
+)
+
+// WorkspaceResourceBody is one bounded range of a resource. Processing says
+// how it was read, in the pane's words, except an artifact's: that is the
+// artifact's own saved record, which models also read, and stays as saved.
+// Binary says the content shows as bytes rather than text (decided as
+// projectfiles.ClassifyPage does); a text range with more to read ends on a
+// whole UTF-8 character, so NextOffset may stop up to three bytes short of
+// the page size and the next range starts at the cut character.
+//
+// A project file reads WorkspaceFilePageBytes at a time, each range ending
+// after its last line break when it has one, and stops at
+// WorkspaceFilePreviewBytes: Limited says this range reached that preview
+// limit and nothing further is read.
 type WorkspaceResourceBody struct {
 	Title, MediaType, Processing, SHA256 string
 	Data                                 []byte
 	Offset, NextOffset, TotalBytes       int64
-	HasMore                              bool
+	HasMore, Binary, Limited             bool
+}
+
+// workspaceResourceRange preserves the host receipt and applies the same
+// bounded text classification as the project viewer.
+func workspaceResourceRange(body WorkspaceResourceBody, name string) WorkspaceResourceBody {
+	page := projectfiles.ClassifyPage(name, projectfiles.Page{MediaType: body.MediaType, Data: body.Data,
+		Offset: body.Offset, NextOffset: body.NextOffset, HasMore: body.HasMore})
+	body.MediaType, body.Data, body.Binary, body.NextOffset = page.MediaType, page.Data, page.Binary, page.NextOffset
+	return body
 }
 
 type WorkspaceResourceEntry struct {
@@ -38,7 +68,56 @@ type WorkspaceResourcePage struct {
 	Next, HighWater uint64
 	After           string
 	HasMore         bool
-	Processing      string
+	// Processing is a note above the list for the person reading it, empty
+	// when there is nothing worth saying (a files list says so only when
+	// the bounded scan may have missed files).
+	Processing string
+	// ToolDiff is a "tool-diff" tab's content; nil for every other kind.
+	ToolDiff *WorkspaceToolDiff
+}
+
+// WorkspaceToolDiff is what an edit tool call displayed, re-read from
+// committed history: Path is its first file and Files how many it touched;
+// Diff is nil when the call displayed none. Diff.Partial marks snippets,
+// hunks or a clipped prefix, never the whole file.
+type WorkspaceToolDiff struct {
+	Path  string
+	Files int
+	Diff  *engine.ToolDiff
+}
+
+// workspaceWorkerLabel and workspaceTaskLabel are the states the resource
+// pane lists, in the words a person reads; an unknown value shows as saved.
+func workspaceWorkerLabel(lifecycle hub.WorkerLifecycle) string {
+	switch lifecycle {
+	case hub.WorkerActive:
+		return "活跃"
+	case hub.WorkerHibernated:
+		return "休眠"
+	case hub.WorkerArchived:
+		return "已归档"
+	}
+	return string(lifecycle)
+}
+
+func workspaceTaskLabel(status engine.Outcome) string {
+	switch status {
+	case hub.TaskQueued:
+		return "排队中"
+	case hub.Running:
+		return "进行中"
+	case engine.Succeeded:
+		return "已完成"
+	case engine.Failed:
+		return "失败"
+	case engine.Cancelled:
+		return "已取消"
+	case engine.Interrupted:
+		return "已中断"
+	case engine.Waiting:
+		return "等待中"
+	}
+	return string(status)
 }
 
 func workspaceResourceLabel(value string) string {
@@ -85,12 +164,18 @@ func (s *HubService) WorkspaceResource(ctx context.Context, id string, tab hub.W
 		result.Body, err = s.ReadWorkspaceFile(ctx, id, WorkspaceReferenceSelection{ID: f.ID, BranchID: f.BranchID, WorkspaceID: f.WorkspaceID, Path: f.Path, Name: f.Name, Kind: f.Kind, Revision: f.Revision, Bytes: f.Bytes}, tab.Offset)
 	case "artifact":
 		result.Body, err = s.ReadWorkspaceArtifact(ctx, id, tab.BranchID, tab.URI, tab.Offset)
+		result.Body = workspaceResourceRange(result.Body, result.Body.Title)
 	case "record":
 		page, e := s.InspectorRead(ctx, id, tab.BranchID, tab.URI, tab.Offset)
 		err = e
-		result.Body = WorkspaceResourceBody{Title: tab.Title, MediaType: "text/plain", Data: []byte(page.Text), Offset: page.Offset, NextOffset: page.NextOffset, TotalBytes: page.TotalBytes, HasMore: page.Truncated, Processing: "Explicit bounded committed record range; no Agent restore or execution."}
+		result.Body = workspaceResourceRange(WorkspaceResourceBody{Title: tab.Title, MediaType: "text/plain", Data: []byte(page.Text), Offset: page.Offset, NextOffset: page.NextOffset, TotalBytes: page.TotalBytes, HasMore: page.Truncated, Processing: "只读取了这条已提交记录的一段，不会恢复或运行智能体。"}, tab.Title)
 	case "task":
 		result.Body, err = s.WorkspaceTask(ctx, id, tab.TeamID, tab.WorkerID, tab.TaskID, tab.TaskSequence, tab.Offset)
+		result.Body = workspaceResourceRange(result.Body, "task.json")
+	case "tool-diff":
+		result.ToolDiff, err = s.workspaceToolDiff(ctx, id, tab.URI, tab.Cursor)
+	case "git", "browser", "processes", "agents":
+		// These tabs use their own content sources in the desktop.
 	case "files":
 		if detail.Session.ActiveBranchID != tab.BranchID {
 			return result, ErrWorkspaceReferenceChanged
@@ -98,9 +183,10 @@ func (s *HubService) WorkspaceResource(ctx context.Context, id string, tab hub.W
 		page, e := s.SearchWorkspaceReferences(ctx, id, tab.Query, tab.After, 16)
 		err = e
 		result.After, result.HasMore = page.Next, page.HasMore
-		result.Processing = "Project names and metadata only. Click a file to explicitly read its selected 4 KiB range."
-		if page.Truncated {
-			result.Processing += " The bounded metadata scan is partial; refine the query."
+		// Say something only when the list may miss files: the skipped .git
+		// and node_modules directories are not a partial list.
+		if page.Limited {
+			result.Processing = fmt.Sprintf("项目文件较多，只查找了前 %d 项，有些文件可能不在列表里。", page.Scanned)
 		}
 		for _, f := range page.Entries {
 			if f.Kind == "file" {
@@ -119,7 +205,6 @@ func (s *HubService) WorkspaceResource(ctx context.Context, id string, tab hub.W
 			page, err = s.WorkspaceArtifacts(ctx, id, tab.BranchID, tab.Cursor, tab.HighWater)
 		}
 		result.Next, result.HighWater, result.HasMore = page.Next, page.HighWater, page.HasMore
-		result.Processing = "Committed immutable originals and evidence. Click to read an actual bounded range; binary content is shown as bytes."
 		for _, entry := range page.Entries {
 			result.Entries = append(result.Entries, WorkspaceResourceEntry{Location: hub.WorkspaceTab{Kind: "artifact", Title: entry.Info.Name, BranchID: tab.BranchID, URI: entry.Info.Reference().URI}, Detail: entry.Info.MediaType + " · " + entry.Info.Kind})
 		}
@@ -127,7 +212,11 @@ func (s *HubService) WorkspaceResource(ctx context.Context, id string, tab hub.W
 		page, e := s.Inspector(ctx, id, tab.BranchID, tab.Query, tab.Cursor, tab.HighWater)
 		err = e
 		result.Next, result.HighWater, result.HasMore = page.Next, page.HighWater, page.HasMore
-		result.Processing = page.Processing
+		// The Inspector page keeps its own record note; the pane says only
+		// what a search covers.
+		if tab.Query != "" {
+			result.Processing = "只在当前这一页记录里查找文字；翻到下一范围可以继续查找。"
+		}
 		for _, entry := range page.Entries {
 			if entry.Value.URI != "" {
 				title := strings.TrimSpace(entry.Namespace + " / " + entry.Type)
@@ -140,12 +229,14 @@ func (s *HubService) WorkspaceResource(ctx context.Context, id string, tab hub.W
 		}
 		team, e := s.Teams.Store.TeamForLead(ctx, id)
 		if e != nil {
+			if tab.WorkerID == "" && errors.Is(e, hub.ErrNotFound) {
+				return result, ctx.Err()
+			}
 			return result, e
 		}
-		result.Processing = "Committed collaboration tasks. Opening, switching and closing tabs never resumes or stops a worker."
 		if tab.WorkerID == "" {
 			for _, worker := range team.Workers {
-				result.Entries = append(result.Entries, WorkspaceResourceEntry{Location: hub.WorkspaceTab{Kind: "tasks", Title: workspaceResourceLabel(worker.Name), BranchID: tab.BranchID, TeamID: team.Team.ID, WorkerID: worker.ID}, Detail: string(worker.Lifecycle)})
+				result.Entries = append(result.Entries, WorkspaceResourceEntry{Location: hub.WorkspaceTab{Kind: "tasks", Title: workspaceResourceLabel(worker.Name), BranchID: tab.BranchID, TeamID: team.Team.ID, WorkerID: worker.ID}, Detail: workspaceWorkerLabel(worker.Lifecycle)})
 			}
 		} else {
 			if tab.TeamID != team.Team.ID {
@@ -155,7 +246,7 @@ func (s *HubService) WorkspaceResource(ctx context.Context, id string, tab hub.W
 			err = e
 			result.Next, result.HasMore = page.Next, page.HasMore
 			for _, task := range page.Tasks {
-				result.Entries = append(result.Entries, WorkspaceResourceEntry{Location: hub.WorkspaceTab{Kind: "task", Title: workspaceResourceLabel(task.Scope), BranchID: tab.BranchID, TeamID: tab.TeamID, WorkerID: tab.WorkerID, TaskID: task.ID, TaskSequence: task.Sequence}, Detail: string(task.Status)})
+				result.Entries = append(result.Entries, WorkspaceResourceEntry{Location: hub.WorkspaceTab{Kind: "task", Title: workspaceResourceLabel(task.Scope), BranchID: tab.BranchID, TeamID: tab.TeamID, WorkerID: tab.WorkerID, TaskID: task.ID, TaskSequence: task.Sequence}, Detail: workspaceTaskLabel(task.Status)})
 			}
 		}
 	}
@@ -168,13 +259,98 @@ func (s *HubService) WorkspaceResource(ctx context.Context, id string, tab hub.W
 	return result, nil
 }
 
+// workspaceToolDiff re-reads the committed history around an edit tool
+// block's position and returns the diff that block displays. A "tool-diff"
+// tab saves only this location (block ID and history sequence), never the
+// diff itself; a block no longer in that history is hub.ErrNotFound.
+func (s *HubService) workspaceToolDiff(ctx context.Context, id, block string, sequence uint64) (*WorkspaceToolDiff, error) {
+	if s.Transcripts == nil {
+		return nil, errors.New("transcript history is unavailable")
+	}
+	chunk, err := s.Transcripts.Around(ctx, id, sequence)
+	if err != nil {
+		return nil, err
+	}
+	window := NewTranscriptWindow(0)
+	window.Reset(chunk)
+	for _, b := range window.Blocks() {
+		if b.ID != block || b.Kind != BlockKindTool || b.Tool == nil || b.Tool.Kind != engine.ToolEdit {
+			continue
+		}
+		change := &WorkspaceToolDiff{Path: b.Tool.Path, Files: b.Tool.Files}
+		if b.Tool.Diff != nil {
+			diff := *b.Tool.Diff
+			change.Diff = &diff
+		}
+		return change, nil
+	}
+	return nil, hub.ErrNotFound
+}
+
 func (s *HubService) ReadWorkspaceFile(ctx context.Context, id string, selection WorkspaceReferenceSelection, offset int64) (WorkspaceResourceBody, error) {
-	if !workspaceReferencePath(selection.Path) || selection.Kind != "file" || offset < 0 {
-		return WorkspaceResourceBody{}, errors.New("pinned project file and nonnegative offset required")
+	return s.readWorkspaceFile(ctx, id, selection, offset, false)
+}
+
+// ReadWorkspaceFileBytes reads a bounded range after an explicit request to
+// inspect a binary file's bytes. Ordinary previews do not read known binaries.
+// The observation owner tracks cancellation and shutdown through completion.
+func (s *HubService) ReadWorkspaceFileBytes(ctx context.Context, id string, selection WorkspaceReferenceSelection, offset int64) (WorkspaceResourceBody, error) {
+	if s.WorkspaceViews == nil {
+		return WorkspaceResourceBody{}, errors.New("workspace view service is unavailable")
+	}
+	ctx, end, err := s.WorkspaceViews.begin(ctx)
+	if err != nil {
+		return WorkspaceResourceBody{}, err
+	}
+	defer end()
+	return s.readWorkspaceFile(ctx, id, selection, offset, true)
+}
+
+// ReadWorkspaceFileImage resolves a session-owned pin and derives an image
+// preview. The observer owns the read and decode until both finish.
+func (s *HubService) ReadWorkspaceFileImage(ctx context.Context, id string, selection WorkspaceReferenceSelection) (image.Image, error) {
+	if s.WorkspaceViews == nil {
+		return nil, errors.New("workspace view service is unavailable")
+	}
+	ctx, end, err := s.WorkspaceViews.begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer end()
+	browser, file, err := s.openWorkspaceFile(ctx, id, selection)
+	if err != nil {
+		return nil, err
+	}
+	defer browser.Close()
+	return browser.ReadImage(ctx, file)
+}
+
+// ReadWorkspaceMedia returns a bounded snapshot of the pinned local file for
+// playback. The player receives bytes and never reopens the project path.
+func (s *HubService) ReadWorkspaceMedia(ctx context.Context, id string, selection WorkspaceReferenceSelection) ([]byte, error) {
+	if s.WorkspaceViews == nil {
+		return nil, errors.New("workspace view service is unavailable")
+	}
+	ctx, end, err := s.WorkspaceViews.begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer end()
+	browser, file, err := s.openWorkspaceFile(ctx, id, selection)
+	if err != nil {
+		return nil, err
+	}
+	defer browser.Close()
+	return browser.ReadMedia(ctx, file)
+}
+
+func (s *HubService) openWorkspaceFile(ctx context.Context, id string, selection WorkspaceReferenceSelection) (*projectfiles.Browser, projectfiles.File, error) {
+	if !workspaceReferencePath(selection.Path) || selection.Kind != "file" {
+		return nil, projectfiles.File{}, errors.New("pinned project file required")
 	}
 	detail, err := s.Store.Detail(ctx, id)
 	if err != nil {
-		return WorkspaceResourceBody{}, err
+		return nil, projectfiles.File{}, err
 	}
 	var branch hub.Branch
 	for _, b := range detail.Branches {
@@ -183,52 +359,42 @@ func (s *HubService) ReadWorkspaceFile(ctx context.Context, id string, selection
 		}
 	}
 	if branch.ID == "" || selection.WorkspaceID != workspaceReferenceScope(id, detail.Session.Workspace) {
-		return WorkspaceResourceBody{}, ErrWorkspaceReferenceChanged
+		return nil, projectfiles.File{}, ErrWorkspaceReferenceChanged
 	}
-	w, guard, root, err := openReferenceWorkspace(detail.Session.Workspace)
+	if selection.ID != workspaceReferenceHash(selection.WorkspaceID+"\x00"+selection.Path) {
+		return nil, projectfiles.File{}, ErrWorkspaceReferenceChanged
+	}
+	browser, err := projectfiles.Open(detail.Session.Workspace)
+	if err != nil {
+		return nil, projectfiles.File{}, err
+	}
+	file := projectfiles.File{Directory: detail.Session.Workspace, Path: selection.Path, Name: selection.Name, Revision: selection.Revision, Bytes: selection.Bytes}
+	return browser, file, nil
+}
+
+func (s *HubService) readWorkspaceFile(ctx context.Context, id string, selection WorkspaceReferenceSelection, offset int64, raw bool) (WorkspaceResourceBody, error) {
+	if offset < 0 {
+		return WorkspaceResourceBody{}, errors.New("pinned project file and nonnegative offset required")
+	}
+	browser, file, err := s.openWorkspaceFile(ctx, id, selection)
 	if err != nil {
 		return WorkspaceResourceBody{}, err
 	}
-	defer w.Close()
-	defer root.Close()
-	if _, err = guard.CheckPath(ctx, selection.Path, abi.AccessRead); err != nil {
-		return WorkspaceResourceBody{}, err
+	defer browser.Close()
+	read := browser.Read
+	if raw {
+		read = browser.ReadBytes
 	}
-	before, err := root.Lstat(filepath.FromSlash(selection.Path))
+	page, err := read(ctx, file, offset)
 	if err != nil {
 		return WorkspaceResourceBody{}, err
 	}
-	if !before.Mode().IsRegular() || referenceSelection(id, branch, detail.Session.Workspace, selection.Path, before) != selection {
-		return WorkspaceResourceBody{}, ErrWorkspaceReferenceChanged
+	var processing string
+	if raw || !page.Binary || len(page.Data) > 0 {
+		processing = "从文件开头起每次读取最多 64 KiB、最多 1 MiB；读取前后都核对过项目和文件没有变化。不会发给模型，也不会运行命令。"
 	}
-	file, err := root.Open(filepath.FromSlash(selection.Path))
-	if err != nil {
-		return WorkspaceResourceBody{}, err
-	}
-	defer file.Close()
-	opened, err := file.Stat()
-	if err != nil || !os.SameFile(before, opened) {
-		return WorkspaceResourceBody{}, ErrWorkspaceReferenceChanged
-	}
-	if offset > before.Size() {
-		return WorkspaceResourceBody{}, errors.New("file position exceeds current source length")
-	}
-	data := make([]byte, WorkspaceResourcePageBytes)
-	n, err := file.ReadAt(data, offset)
-	if err != nil && !errors.Is(err, io.EOF) {
-		return WorkspaceResourceBody{}, err
-	}
-	if err = ctx.Err(); err != nil {
-		return WorkspaceResourceBody{}, err
-	}
-	after, err := root.Lstat(filepath.FromSlash(selection.Path))
-	if err != nil || !os.SameFile(before, after) || referenceSelection(id, branch, detail.Session.Workspace, selection.Path, after) != selection {
-		return WorkspaceResourceBody{}, ErrWorkspaceReferenceChanged
-	}
-	if _, err = guard.CheckPath(ctx, selection.Path, abi.AccessRead); err != nil {
-		return WorkspaceResourceBody{}, err
-	}
-	return WorkspaceResourceBody{Title: selection.Path, Data: data[:n], Offset: offset, NextOffset: offset + int64(n), TotalBytes: before.Size(), HasMore: offset+int64(n) < before.Size(), Processing: "Explicit 4 KiB source range; saved project and observed source identity revalidated. No model delivery, command or browser replay."}, nil
+	return WorkspaceResourceBody{Title: file.Path, MediaType: page.MediaType, Data: page.Data, Offset: page.Offset,
+		NextOffset: page.NextOffset, TotalBytes: page.TotalBytes, HasMore: page.HasMore, Binary: page.Binary, Limited: page.Limited, Processing: processing}, nil
 }
 
 // WorkspaceFileTab pins the file a tool block names as a resource-panel file
@@ -249,45 +415,19 @@ func (s *HubService) WorkspaceFileTab(ctx context.Context, id, path string) (hub
 		return hub.WorkspaceTab{}, err
 	}
 	directory := detail.Session.Workspace
-	relative := filepath.Clean(path)
-	if filepath.IsAbs(relative) {
-		// An engine may report a symlink-resolved path (/private/tmp for
-		// /tmp) or an unresolved one; compare both sides resolved, falling
-		// back to the given spelling when resolution fails.
-		root, target := resolvedPath(directory), resolvedPath(relative)
-		if relative, err = filepath.Rel(root, target); err != nil {
-			return hub.WorkspaceTab{}, ErrWorkspaceReferenceChanged
-		}
-	}
-	relative = filepath.ToSlash(relative)
-	if !workspaceReferencePath(relative) {
-		return hub.WorkspaceTab{}, ErrWorkspaceReferenceChanged
-	}
-	w, guard, root, err := openReferenceWorkspace(directory)
+	browser, err := projectfiles.Open(directory)
 	if err != nil {
 		return hub.WorkspaceTab{}, err
 	}
-	defer w.Close()
-	defer root.Close()
-	if _, err = guard.CheckPath(ctx, relative, abi.AccessRead); err != nil {
+	defer browser.Close()
+	pin, err := browser.Pin(ctx, path)
+	if err != nil {
 		return hub.WorkspaceTab{}, err
 	}
-	info, err := root.Lstat(filepath.FromSlash(relative))
-	if err != nil || !info.Mode().IsRegular() {
-		return hub.WorkspaceTab{}, ErrWorkspaceReferenceChanged
-	}
-	selection := referenceSelection(id, branch, directory, relative, info)
-	file := hub.WorkspaceFileSource{ID: selection.ID, BranchID: selection.BranchID, WorkspaceID: selection.WorkspaceID, Path: selection.Path, Name: selection.Name, Kind: selection.Kind, Revision: selection.Revision, Bytes: selection.Bytes}
-	return hub.WorkspaceTab{Kind: "file", Title: workspaceResourceLabel(selection.Name), BranchID: branch.ID, File: &file}, ctx.Err()
-}
-
-// resolvedPath is path with symlinks resolved, or path itself when it
-// cannot be resolved (for example a file that no longer exists).
-func resolvedPath(path string) string {
-	if resolved, err := filepath.EvalSymlinks(path); err == nil {
-		return resolved
-	}
-	return path
+	scope := workspaceReferenceScope(id, directory)
+	file := hub.WorkspaceFileSource{ID: workspaceReferenceHash(scope + "\x00" + pin.Path), BranchID: branch.ID, WorkspaceID: scope,
+		Path: pin.Path, Name: pin.Name, Kind: "file", Revision: pin.Revision, Bytes: pin.Bytes}
+	return hub.WorkspaceTab{Kind: "file", Title: workspaceResourceLabel(pin.Name), BranchID: branch.ID, File: &file}, nil
 }
 
 func (s *HubService) workspaceArtifactBranch(ctx context.Context, id, branchID string) (hub.Branch, error) {
@@ -339,5 +479,5 @@ func (s *HubService) WorkspaceTask(ctx context.Context, lead, team, worker, task
 		return WorkspaceResourceBody{}, errors.New("task position exceeds current committed result; refresh from start")
 	}
 	end := min(offset+WorkspaceResourcePageBytes, int64(len(data)))
-	return WorkspaceResourceBody{Title: "Task " + task, MediaType: "application/json", Data: append([]byte(nil), data[offset:end]...), Offset: offset, NextOffset: end, TotalBytes: int64(len(data)), HasMore: end < int64(len(data)), Processing: "Committed worker task and actual outcome. Observation does not dispatch, stop or replay this task."}, nil
+	return WorkspaceResourceBody{Title: "Task " + task, MediaType: "application/json", Data: append([]byte(nil), data[offset:end]...), Offset: offset, NextOffset: end, TotalBytes: int64(len(data)), HasMore: end < int64(len(data)), Processing: "已提交的协作任务和它的实际结果。查看不会派发、停止或重新运行这个任务。"}, nil
 }

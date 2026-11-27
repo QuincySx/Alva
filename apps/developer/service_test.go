@@ -72,8 +72,16 @@ func TestDeveloperServiceColdPlansTestAndEvaluationAreDistinct(t *testing.T) {
 		t.Fatal(result)
 	}
 	result.Report.Reports[0].Results[0].Status = "mutated"
+	question := result.Report.Trials[0]
+	if question.Status != "passed" || question.Steps[1].ToolNames["ask_human"] != 1 || question.Steps[3].Kind != "single-choice" || question.Steps[3].Status != "passed" {
+		t.Fatal("contract trial did not preserve its actual checks", question)
+	}
+	question.Steps[1].ToolNames["ask_human"] = 19
 	if s.Snapshot().Report.Reports[0].Results[0].Status != "passed" {
 		t.Fatal("observer mutated owner result")
+	}
+	if s.Snapshot().Report.Trials[0].Steps[1].ToolNames["ask_human"] != 1 {
+		t.Fatal("observer mutated owner trace")
 	}
 	data, _ := json.Marshal(s.Snapshot())
 	if bytes.Contains(data, []byte("private-key")) || bytes.Contains(data, []byte(server.URL)) {
@@ -166,6 +174,10 @@ func TestDeveloperCancelAndCloseKeepActualRequestOwner(t *testing.T) {
 	if err = s.Start(request); err == nil {
 		t.Fatal("second window started another job")
 	}
+	running := s.Snapshot().Report.Trials
+	if len(running) != 15 || running[0].Steps[0].Status != "running" || running[1].Status != "pending" {
+		t.Fatal("live trace did not identify the active request and pending trials", running)
+	}
 	if err = s.Close(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -177,6 +189,9 @@ func TestDeveloperCancelAndCloseKeepActualRequestOwner(t *testing.T) {
 	v := s.Snapshot()
 	if v.State != "canceled" || v.StartedCalls != 1 || v.Report.Reports[0].AttemptedCalls != 1 || v.Report.Reports[0].PlannedCalls != 15 {
 		t.Fatal(v)
+	}
+	if v.Report.Trials[0].Steps[0].Finding != "request_canceled_or_expired" || v.Report.Trials[0].Steps[1].Status != "skipped" || v.Report.Trials[1].Status != "pending" {
+		t.Fatal("canceled trace lost the active error or marked future trials as executed", v.Report.Trials[:2])
 	}
 	if err = s.Start(request); err == nil {
 		t.Fatal("closed service restarted")

@@ -25,7 +25,7 @@ PermissionManager.ModeForSession/SetSessionMode仅供可信host显式控制单�
 
 | 名称 | 文件/子目录 | 职责 |
 |---|---|---|
-| Permissions | `permission.go` | 模式、审批 callback、会话缓存与取消 |
+| Permissions | `permission.go` | 模式、审批 callback、会话缓存与取消；面向模型的拒绝/路径失败原因是导出常量（含 ReasonPathMissing/ReasonPathAccess），界面可按常量换成自己的语言，模型收到的原文不变 |
 | Explicit rules | `rules.go`, `rules_test.go` | 有界规则快照、参数通配、deny/ask优先与不可伪造只读 |
 | Security guard | `guard.go` | 敏感路径、授权根、宿主 resolver 与审批的统一闸门 |
 | Regression | `security_test.go` | 越界/敏感/解析逃逸、缓存隔离、迟到审批 |

@@ -1,5 +1,5 @@
 // INPUT: Real product service and SQLite, a LocalEnginesService with fake detection/registration and the headless native window
-// OUTPUT: The "检测到本机 CLI" rows, per-vendor (Codex/Claude Code/Pi) confirmation copy, enable/disable, model picker labels, restart notice and manual executable check
+// OUTPUT: Local AI tool navigation, per-vendor account and permission confirmation, enable/disable, model picker labels, restart notice and manual executable checks
 // POS: [L7 Hub UI test] Proves enabling a local CLI always needs the truthful confirmation and only then reaches model selection
 //go:build desktop
 
@@ -81,19 +81,19 @@ func TestLocalCLIRowsConfirmBeforeEnablingAndReachModelSelection(t *testing.T) {
 	p := NewNativePage(s)
 	tester := openConnectionTestPage(t, p, 1240, 850)
 	settleLocalEngines(t, p, tester)
-	for _, text := range []string{"检测到本机 CLI", "Codex", "使用本机账号", "Claude Code", "未找到 Claude Code 的本机登录目录，请先在终端登录 Claude Code。"} {
+	for _, text := range []string{"本机 AI 工具", "Codex", "接入", "Claude Code", "需在终端登录"} {
 		if !tester.HasText(text) {
 			t.Fatalf("missing %q: %q", text, tester.Texts())
 		}
 	}
-	// Pi was not found: no row, only the hand-chosen executable offer.
-	if _, listed := tester.Find("Local CLI Pi"); listed || !tester.HasText("未检测到 Pi") || tester.HasText("即将支持") {
-		t.Fatalf("a CLI that was not found is listed, or a supported CLI is shown as coming soon: %q", tester.Texts())
+	// Missing Pi remains visible as a supported agent with a manual path action.
+	if _, listed := tester.Find("Local CLI Pi"); !listed || !tester.HasText("未检测到") || tester.HasText("即将支持") {
+		t.Fatalf("missing agent was not listed with an accurate state: %q", tester.Texts())
 	}
 	saveMCPNoticeScreenshot(t, tester, "t2-detected.png")
 	connectionClick(t, tester, "Use local Codex account")
 	tester.Frame()
-	for _, text := range []string{"使用本机 Codex 账号？", "Codex（codex-cli 0.169.0）将在你选择的工作区中以你的系统权限读写文件、运行命令。",
+	for _, text := range []string{"允许 Alva 使用这台电脑上的 Codex？", "Codex（codex-cli 0.169.0）将在你选择的工作区中以你的系统权限读写文件、运行命令。",
 		"账号：使用本机 Codex 的登录（/Users/someone/.codex）。该目录只由 Codex 自己读取，Alva 不读取、不保存其中的登录信息。",
 		"默认策略：只有工作区可写、网络关闭；需要更多权限时 Codex 会先请你批准。"} {
 		if !tester.HasText(text) {
@@ -120,7 +120,7 @@ func TestLocalCLIRowsConfirmBeforeEnablingAndReachModelSelection(t *testing.T) {
 	rows, _ := workspaceModelRows(s.AvailableTargets(), nil, hub.Target{}, s.DefaultTarget)
 	listed := false
 	for _, row := range rows {
-		listed = listed || row.name == "Codex" && row.source == "本机 CLI"
+		listed = listed || row.name == "Codex" && row.source == "本机 Agent"
 	}
 	if !listed {
 		t.Fatalf("model selection does not show Codex: %+v", rows)
@@ -129,7 +129,7 @@ func TestLocalCLIRowsConfirmBeforeEnablingAndReachModelSelection(t *testing.T) {
 	connectionClick(t, tester, "Disable local Codex")
 	waitWorkspace(t, p, tester, func() bool { return !p.connections.local.busy })
 	tester.Frame()
-	if codexTargets(s) != 0 || !tester.HasText("使用本机账号") {
+	if _, offered := tester.Find("Use local Codex account"); codexTargets(s) != 0 || !offered {
 		t.Fatal("disable did not remove the route")
 	}
 }
@@ -141,7 +141,7 @@ func TestLocalCLIManualExecutableAndRestartNotice(t *testing.T) {
 	p := NewNativePage(s)
 	tester := openConnectionTestPage(t, p, 1240, 850)
 	settleLocalEngines(t, p, tester)
-	if !tester.HasText("未检测到 Codex") || tester.HasText("使用本机账号") {
+	if _, offered := tester.Find("Use local Codex account"); !tester.HasText("未检测到") || offered {
 		t.Fatalf("missing CLI state: %q", tester.Texts())
 	}
 	connectionClick(t, tester, "Choose Codex executable")
@@ -150,9 +150,9 @@ func TestLocalCLIManualExecutableAndRestartNotice(t *testing.T) {
 	tester.Frame()
 	saveMCPNoticeScreenshot(t, tester, "t2-manual.png")
 	connectionClick(t, tester, "Check Codex executable")
-	waitWorkspace(t, p, tester, func() bool { return !p.connections.local.busy && !p.connections.local.manual })
+	waitWorkspace(t, p, tester, func() bool { return !p.connections.local.busy && p.connections.local.manualVendor == "" })
 	tester.Frame()
-	if !tester.HasText("使用本机账号") {
+	if _, offered := tester.Find("Use local Codex account"); !offered {
 		t.Fatalf("checked executable not offered: %q", tester.Texts())
 	}
 	connectionClick(t, tester, "Use local Codex account")
@@ -166,37 +166,148 @@ func TestLocalCLIManualExecutableAndRestartNotice(t *testing.T) {
 	saveMCPNoticeScreenshot(t, tester, "t2-restart.png")
 }
 
-func TestEmptyConnectionManagerListsTopDownAndOffersFirstConnection(t *testing.T) {
+func TestLocalCLIManualPathOpensForEachMissingAgent(t *testing.T) {
 	s, _ := connectionsFixture(t)
+	(&uiLocalEngines{}).install(t, s)
+	p := NewNativePage(s)
+	tester := openConnectionTestPage(t, p, 960, 680)
+	settleLocalEngines(t, p, tester)
+	for _, name := range []string{"Codex", "Claude Code", "Pi"} {
+		if _, ok := tester.Find("Choose " + name + " executable"); !ok {
+			t.Fatalf("missing agent %s cannot choose its own executable", name)
+		}
+	}
+	connectionClick(t, tester, "Choose Codex executable")
+	connectionType(t, tester, "Codex executable path", "/fixture/codex")
+	connectionClick(t, tester, "Choose Claude Code executable")
+	_, codexInput := tester.Find("Codex executable path")
+	if codexInput || p.connections.local.manualVendor != "claude" || p.connections.local.manualPath != "" {
+		t.Fatal("switching agents carried the Codex input or path to Claude Code")
+	}
+	const command = "/fixture/claude"
+	connectionType(t, tester, "Claude Code executable path", command)
+	connectionClick(t, tester, "Check Claude Code executable")
+	waitWorkspace(t, p, tester, func() bool { return !p.connections.local.busy })
+	for _, row := range s.LocalEngines.Snapshot().Rows {
+		if row.Vendor == "claude" && row.Candidate.Command != command || row.Vendor == "codex" && row.Candidate.Command != "" {
+			t.Fatalf("manual path was applied to the wrong agent: %s %q", row.Vendor, row.Candidate.Command)
+		}
+	}
+}
+
+func TestLocalCLIRedetectionKeepsManualPathOnItsAgent(t *testing.T) {
+	s, _ := connectionsFixture(t)
+	fake := &uiLocalEngines{}
+	fake.install(t, s)
+	p := NewNativePage(s)
+	tester := openConnectionTestPage(t, p, 960, 680)
+	settleLocalEngines(t, p, tester)
+	connectionClick(t, tester, "Choose Codex executable")
+	const command = "/fixture/manual-codex"
+	connectionType(t, tester, "Codex executable path", command)
+	fake.mu.Lock()
+	fake.found = []hub.LocalEngineCandidate{{Vendor: "codex", Name: "Codex", Command: "/fixture/detected-codex", Version: "codex-cli 0.169.0"}}
+	fake.mu.Unlock()
+	connectionClick(t, tester, "Detect local CLIs")
+	settleLocalEngines(t, p, tester)
+	_, codexInput := tester.Find("Codex executable path")
+	_, claudeInput := tester.Find("Claude Code executable path")
+	if !codexInput || claudeInput || p.connections.local.manualVendor != "codex" || p.connections.local.manualPath != command {
+		t.Fatal("detecting Codex moved the active path editor to the next missing agent")
+	}
+	connectionClick(t, tester, "Check Codex executable")
+	waitWorkspace(t, p, tester, func() bool { return !p.connections.local.busy })
+	for _, row := range s.LocalEngines.Snapshot().Rows {
+		if row.Vendor == "codex" && row.Candidate.Command != command || row.Vendor == "claude" && row.Candidate.Command != "" {
+			t.Fatalf("manual path lost its owner after detection: %s %q", row.Vendor, row.Candidate.Command)
+		}
+	}
+}
+
+func TestEmptyConnectionManagerShowsLocalAgentsAndKeepsAPIEntry(t *testing.T) {
+	s := defaultModelFixture(t)
 	fake := &uiLocalEngines{found: []hub.LocalEngineCandidate{
 		{Vendor: "codex", Name: "Codex", Command: "/opt/homebrew/bin/codex", Version: "codex-cli 0.169.0", Path: "/opt/homebrew/bin:/usr/bin:/bin", ConfigDirectory: "/Users/someone/.codex"},
 	}}
 	fake.install(t, s)
 	p := NewNativePage(s)
-	tester := openConnectionTestPage(t, p, 1240, 850)
+	tester := openConnectionTestPage(t, p, 960, 680)
 	settleLocalEngines(t, p, tester)
+	body, bodyOK := tester.Find("Settings body")
 	list, listOK := tester.Find("Connection list")
-	mine, mineOK := tester.Find("My connections")
 	local, localOK := tester.Find("Local CLIs")
-	add, addOK := tester.Find("添加连接")
-	if !listOK || !mineOK || !localOK || !addOK || !tester.HasText("尚未添加连接") {
-		t.Fatalf("empty manager is missing a left-column block: %q", tester.Texts())
+	localEntry, localEntryOK := tester.AccessByRole(ui.RoleButton, "Local agent settings")
+	if !bodyOK || !listOK || !localOK || !localEntryOK || localEntry.Current != ui.CurrentPage || list.W != 208 || list.Y+list.H > body.Y+body.H ||
+		local.X < list.X+list.W || local.Y != list.Y || localEntry.Bounds.X < list.X || localEntry.Bounds.X+localEntry.Bounds.W > list.X+list.W {
+		t.Fatalf("local management should lead the detail pane: body=%+v list=%+v local=%+v entry=%+v", body, list, local, localEntry)
 	}
-	// 我的连接 → 检测到本机 CLI directly below → spacer → 添加连接 pinned at the bottom.
-	if mine.Y > local.Y || local.Y-(mine.Y+mine.H) > 24 || add.Y-(local.Y+local.H) < 200 || list.Y+list.H-(add.Y+add.H) > 12.5 {
-		t.Fatalf("left column order: list=%+v mine=%+v local=%+v add=%+v", list, mine, local, add)
+	first, firstOK := tester.Find("添加连接")
+	if !firstOK || first.X < list.X || first.X+first.W > list.X+list.W || tester.HasText("还没有模型连接") {
+		t.Fatalf("API creation should stay in the list beside local management: %q", tester.Texts())
 	}
-	models, _ := tester.Find("Connection models")
-	first, firstOK := tester.Find("Add first connection")
-	if !firstOK || first.X < models.X || first.Y < models.Y || first.Y+first.H > models.Y+models.H ||
-		!tester.HasText("还没有模型连接") || !tester.HasText("「检测到本机 CLI」直接连接，无需 API Key") {
-		t.Fatalf("empty detail pane did not offer the first connection and the local CLI option: %q", tester.Texts())
+	connectionClick(t, tester, "Use local Codex account")
+	connectionClick(t, tester, "Confirm local engine")
+	waitWorkspace(t, p, tester, func() bool { return !p.connections.local.busy && p.connections.local.confirm == "" })
+	if codexTargets(s) != 1 || !tester.HasText("已启用") {
+		t.Fatal("confirmed agent did not return to local management with an enabled state")
 	}
-	saveConnectionsScreenshotPair(t, tester, "g1-06-empty-manager")
-	connectionClick(t, tester, "Add first connection")
+	tester.Move(1, 1)
+	saveConnectionsScreenshotPair(t, tester, "local-agents-no-api-960")
+	connectionClick(t, tester, "添加连接")
 	tester.Frame()
-	if p.connections.mode != "sources" || !tester.HasText("添加供应商") {
+	if p.connections.mode != "sources" || !tester.HasText("添加连接") {
 		t.Fatal("the empty state's add action did not open the source chooser")
+	}
+}
+
+func TestLocalCLISourceSelectionSurvivesReopeningAndConnectionChanges(t *testing.T) {
+	s := defaultModelFixture(t)
+	(&uiLocalEngines{found: []hub.LocalEngineCandidate{
+		{Vendor: "codex", Name: "Codex", Command: "/opt/homebrew/bin/codex", Version: "codex-cli 0.169.0", Path: "/opt/homebrew/bin:/usr/bin:/bin", ConfigDirectory: "/Users/someone/.codex"},
+	}}).install(t, s)
+	first := saveDefaultModelConnection(t, s, "First API", "first-model")
+	second := saveDefaultModelConnection(t, s, "Second API", "second-model")
+	p := NewNativePage(s)
+	tester := openConnectionTestPage(t, p, 960, 680)
+	settleLocalEngines(t, p, tester)
+	current, covered := tester.AccessByRole(ui.RoleButton, "Connection First API")
+	_, localVisible := tester.Find("Local CLIs")
+	if !covered || current.Current != ui.CurrentPage || localVisible || !tester.HasText("first-model") {
+		t.Fatal("first API should open by default without the local inventory")
+	}
+	connectionClick(t, tester, "Local agent settings")
+	_, apiVisible := tester.Find("Connection model first-model")
+	if _, live := tester.Find("Local CLIs"); !live || apiVisible {
+		t.Fatal("selecting local agents did not switch the detail pane")
+	}
+	connectionClick(t, tester, "Use local Codex account")
+	connectionClick(t, tester, "Confirm local engine")
+	waitWorkspace(t, p, tester, func() bool { return !p.connections.local.busy && p.connections.local.confirm == "" })
+	if !tester.HasText("已启用") || codexTargets(s) != 1 {
+		t.Fatal("enabled agent did not appear in local details")
+	}
+	tester.Move(1, 1)
+	saveConnectionsScreenshotPair(t, tester, "local-agents-with-api-960")
+	connectionClick(t, tester, "Back to workspace")
+	p.openConnections()
+	settleConnections(t, p, tester)
+	startOpenAIConnection(t, tester)
+	connectionClick(t, tester, "Save connection")
+	settleConnections(t, p, tester)
+	if _, live := tester.Find("Local CLIs"); !live || !tester.HasText("OpenAI") {
+		t.Fatal("entering again or adding an API connection stole the selected local source")
+	}
+	connectionClick(t, tester, "Connection Second API")
+	firstID, _ := hub.ConnectionAccount(first)
+	secondID, _ := hub.ConnectionAccount(second)
+	entry, _ := s.Connections.Connection(firstID)
+	if err := s.Connections.Delete(t.Context(), firstID, entry.Revision); err != nil {
+		t.Fatal(err)
+	}
+	p.observeConnections()
+	tester.Frame()
+	if p.connections.localSelected || p.connections.selected != secondID || !tester.HasText("second-model") {
+		t.Fatal("a background delete of an unrelated connection stole the selected API source")
 	}
 }
 
@@ -258,12 +369,12 @@ func TestLocalClaudeAndPiConfirmTheirOwnAccountAndApprovalsBeforeModelSelection(
 		}
 	}
 	codexPolicy := "默认策略：只有工作区可写、网络关闭；需要更多权限时 Claude Code 会先请你批准。"
-	confirm("claude", "Claude Code", "f5-claude-confirm.png", []string{"使用本机 Claude Code 账号？",
+	confirm("claude", "Claude Code", "f5-claude-confirm.png", []string{"允许 Alva 使用这台电脑上的 Claude Code？",
 		"Claude Code（2.1.325 (Claude Code)）将在你选择的工作区中以你的系统权限读写文件、运行命令。",
 		"账号：Claude Code 以你的用户目录运行，使用与终端里相同的登录和设置（含 /Users/someone/.claude），会话记录也由它保存在那里。这些只由 Claude Code 自己读写，Alva 不读取、不保存其中的登录信息。",
 		"审批：你在 Claude Code 设置里的允许/拒绝规则先生效，其余需要确认的操作会在 Alva 弹出审批卡。",
 		"以安全模式启动：不加载你的 CLAUDE.md、Skills、已安装的插件、hooks、MCP 服务器和自定义命令；组织管理的策略仍然生效。"}, []string{codexPolicy})
-	confirm("pi", "Pi", "f5-pi-confirm.png", []string{"使用本机 Pi 账号？",
+	confirm("pi", "Pi", "f5-pi-confirm.png", []string{"允许 Alva 使用这台电脑上的 Pi？",
 		"账号：使用本机 Pi 的登录与模型设置（/Users/someone/.pi/agent）。该目录只由 Pi 自己读取，Alva 不读取、不保存其中的登录信息；终端里设置的 API Key 环境变量不会带入。",
 		"审批：Pi 每次运行 bash、编辑或写文件都会在 Alva 弹出审批卡；读取和搜索直接执行。",
 		"不加载 Pi 的扩展、MCP、Skills、提示模板和项目上下文文件。"}, []string{"默认策略"})
@@ -275,7 +386,7 @@ func TestLocalClaudeAndPiConfirmTheirOwnAccountAndApprovalsBeforeModelSelection(
 	rows, sources := workspaceModelRows(s.AvailableTargets(), nil, hub.Target{}, s.DefaultTarget)
 	found := map[string]bool{}
 	for _, row := range rows {
-		if row.source == "本机 CLI" {
+		if row.source == "本机 Agent" {
 			found[row.name] = len(row.routes) == 1
 		}
 	}
@@ -283,7 +394,7 @@ func TestLocalClaudeAndPiConfirmTheirOwnAccountAndApprovalsBeforeModelSelection(
 	for _, source := range sources {
 		filters[source.name] = source.icon == "terminal"
 	}
-	if !found["Claude Code"] || !found["Pi"] || !filters["Claude Code · 本机 CLI"] || !filters["Pi · 本机 CLI"] {
+	if !found["Claude Code"] || !found["Pi"] || !filters["Claude Code"] || !filters["Pi"] {
 		t.Fatalf("model selection labels: rows %+v filters %+v", found, filters)
 	}
 	picker := NewNativePage(s)
@@ -293,7 +404,7 @@ func TestLocalClaudeAndPiConfirmTheirOwnAccountAndApprovalsBeforeModelSelection(
 	}, 1240, 850)
 	connectionClick(t, pickerTester, "Agent and model")
 	pickerTester.Frame()
-	for _, label := range []string{"Use claude · engine-default", "Use pi · engine-default", "Filter models: Claude Code · 本机 CLI", "Filter models: Pi · 本机 CLI"} {
+	for _, label := range []string{"Use claude · engine-default", "Use pi · engine-default", "Filter models: Claude Code", "Filter models: Pi"} {
 		if _, ok := pickerTester.Find(label); !ok {
 			t.Fatalf("model picker missing %q: %q", label, pickerTester.Texts())
 		}
@@ -311,5 +422,100 @@ func TestLocalClaudeAndPiConfirmTheirOwnAccountAndApprovalsBeforeModelSelection(
 		if _, ok := tester.Find(label); !ok {
 			t.Fatalf("disabled CLI not offered again: %q", label)
 		}
+	}
+}
+
+func TestConnectionSourcesLocalAgentAccountReusesTheConfirmation(t *testing.T) {
+	// Without a local-engines service the source is not offered at all.
+	bare, _ := connectionsFixture(t)
+	bareTester := openConnectionTestPage(t, NewNativePage(bare), 1240, 850)
+	connectionClick(t, bareTester, "添加连接")
+	if bareTester.HasText("本机 AI 工具") {
+		t.Fatal("local AI tools offered without a local-engines service")
+	}
+
+	s, _ := connectionsFixture(t)
+	fake := &uiLocalEngines{found: []hub.LocalEngineCandidate{
+		{Vendor: "codex", Name: "Codex", Command: "/opt/homebrew/bin/codex", Version: "codex-cli 0.169.0", Path: "/opt/homebrew/bin:/usr/bin:/bin", ConfigDirectory: "/Users/someone/.codex"},
+		{Vendor: "claude", Name: "Claude Code", Command: "/opt/homebrew/bin/claude", Version: "2.1.0 (Claude Code)", Path: "/opt/homebrew/bin:/usr/bin:/bin"},
+		{Vendor: "pi", Name: "Pi", Problem: "未找到"},
+	}}
+	fake.install(t, s)
+	p := NewNativePage(s)
+	tester := openConnectionTestPage(t, p, 960, 680)
+	settleLocalEngines(t, p, tester)
+	connectionClick(t, tester, "添加连接")
+	for _, text := range []string{"本机 AI 工具", "选择工具"} {
+		if !tester.HasText(text) {
+			t.Fatalf("source chooser lacks %q: %q", text, tester.Texts())
+		}
+	}
+	requireSettingsHelp(t, tester, "Add Account connection", "接入已安装的 Codex、Claude Code 或 Pi")
+	saveConnectionsScreenshotPair(t, tester, "fx1-24-sources")
+	connectionType(t, tester, "Search connection sources", "does not match")
+	if !tester.HasText("没有匹配的服务") || tester.HasText("API 服务") || tester.HasText("其他来源") {
+		t.Fatalf("empty search should include feedback without empty groups: %q", tester.Texts())
+	}
+	connectionType(t, tester, "Search connection sources", "goo")
+	if _, ok := tester.AccessByRole(ui.RoleButton, "Add Account connection"); ok {
+		t.Fatal("search kept the account source")
+	}
+	connectionType(t, tester, "Search connection sources", "")
+	connectionClick(t, tester, "Add Account connection")
+	tester.Frame()
+	for _, text := range []string{"Codex", "codex-cli 0.169.0 · /opt/homebrew/bin/codex", "Claude Code", "Pi", "未检测到"} {
+		if !tester.HasText(text) {
+			t.Fatalf("account section lacks %q: %q", text, tester.Texts())
+		}
+	}
+	if _, ok := tester.Find("Use local Claude Code account"); ok {
+		t.Fatal("a CLI without its login directory was offered")
+	}
+	showAccountRows := func() {
+		t.Helper()
+		view, ok := tester.Find("Connection sources viewport")
+		if !ok {
+			t.Fatal("expanded accounts lost the dialog viewport")
+		}
+		tester.Scroll(view.X+view.W/2, view.Y+view.H/2, 0, 10000)
+	}
+	showAccountRows()
+	claude, found := tester.Find("Local account Claude Code")
+	hasLoginState := false
+	for _, node := range tester.AccessAll() {
+		if node.Name == "需在终端登录" && !node.Offscreen && claude.Contains(node.Bounds.X, node.Bounds.Y) {
+			hasLoginState = true
+			break
+		}
+	}
+	if !found || !hasLoginState {
+		t.Fatal("Claude Code account row did not display its missing-login status", claude, tester.Texts())
+	}
+	saveConnectionsScreenshotPair(t, tester, "fx1-24-local-accounts")
+	connectionClick(t, tester, "Use local Codex account")
+	tester.Frame()
+	if !tester.HasText("允许 Alva 使用这台电脑上的 Codex？") || p.connections.mode != "sources" || fake.register != 0 || codexTargets(s) != 0 {
+		t.Fatalf("接入 skipped the confirmation: %q", tester.Texts())
+	}
+	saveConnectionsScreenshot(t, tester, "fx1-24-confirm-light.png")
+	tester.Key(0, ui.KeyEscape)
+	if p.connections.mode != "sources" || !p.connections.accountOpen || fake.register != 0 || !tester.HasText("本机 AI 工具") {
+		t.Fatal("cancelling the confirmation left the source chooser or enabled the CLI")
+	}
+	showAccountRows()
+	connectionClick(t, tester, "Use local Codex account")
+	tester.Frame()
+	connectionClick(t, tester, "Confirm local engine")
+	waitWorkspace(t, p, tester, func() bool { return !p.connections.local.busy && p.connections.local.confirm == "" })
+	tester.Frame()
+	if p.connections.mode != "" || fake.register != 1 || codexTargets(s) != 1 || !tester.HasText("已启用") {
+		t.Fatalf("confirmed account did not reach model selection and the manager: mode=%q %q", p.connections.mode, tester.Texts())
+	}
+	// The source now reports it as enabled instead of offering it again.
+	connectionClick(t, tester, "添加连接")
+	connectionClick(t, tester, "Add Account connection")
+	tester.Frame()
+	if _, ok := tester.Find("Use local Codex account"); ok || !tester.HasText("已启用") {
+		t.Fatal("enabled CLI offered again in the account source")
 	}
 }

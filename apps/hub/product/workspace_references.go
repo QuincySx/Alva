@@ -10,24 +10,22 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
-	"io"
 	"net/http"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/QuincySx/Alva/apps/hub"
-	"github.com/QuincySx/Alva/platform/host/workspace"
+	"github.com/QuincySx/Alva/apps/internal/projectpath"
+	"github.com/QuincySx/Alva/apps/projectfiles"
 	"github.com/QuincySx/Alva/platform/storage"
 	"github.com/QuincySx/Alva/sdk/agent/security"
 	"github.com/QuincySx/Alva/sdk/kernel/abi"
 	"github.com/QuincySx/Alva/sdk/llm/wire"
 )
 
-var ErrWorkspaceReferenceChanged = errors.New("workspace selection changed; search and select it again")
+var ErrWorkspaceReferenceChanged = projectfiles.ErrChanged
 
 const (
 	maxDraftReferenceCount        = 8
@@ -57,6 +55,11 @@ type WorkspaceReferencePage struct {
 	HasMore   bool                          `json:"has_more"`
 	Truncated bool                          `json:"truncated"`
 	Scanned   int                           `json:"scanned"`
+	// Limited reports that the node budget stopped the scan, so some names
+	// were never read; Truncated is also set for the .git and node_modules
+	// directories the index skips on purpose. It is not serialized, so
+	// directory manifests keep their exact bytes.
+	Limited bool `json:"-"`
 }
 
 type DraftWorkspaceReference struct {
@@ -84,7 +87,7 @@ func workspaceReferenceScope(id, directory string) string {
 }
 
 func workspaceReferencePath(path string) bool {
-	return path != "" && len(path) <= 4096 && utf8.ValidString(path) && !strings.ContainsAny(path, "\\\x00") && filepath.IsLocal(path) && filepath.ToSlash(filepath.Clean(path)) == path
+	return projectpath.Valid(path)
 }
 
 func referenceSelection(id string, branch hub.Branch, directory, path string, info os.FileInfo) WorkspaceReferenceSelection {
@@ -100,99 +103,23 @@ func referenceSelection(id string, branch hub.Branch, directory, path string, in
 	return WorkspaceReferenceSelection{
 		ID: workspaceReferenceHash(scope + "\x00" + path), BranchID: branch.ID, WorkspaceID: scope,
 		Path: path, Name: name, Kind: kind, Bytes: size,
-		Revision: workspaceReferenceHash(fmt.Sprintf("%s\x00%d\x00%d\x00%d", path, info.Size(), info.ModTime().UnixNano(), info.Mode())),
+		Revision: projectfiles.Revision(path, info),
 	}
 }
 
-// openReferenceWorkspace uses only the saved workspace. A client path never
-// creates an additional grant, and symlink ancestors cannot retarget that root.
-func openReferenceWorkspace(directory string) (*workspace.Workspace, *security.Guard, *os.Root, error) {
-	canonical, err := filepath.EvalSymlinks(directory)
-	if err != nil || canonical != directory {
-		return nil, nil, nil, errors.New("saved workspace must remain a canonical real directory")
-	}
-	w, err := workspace.OpenWorkspace(directory)
-	if err != nil {
-		return nil, nil, nil, err
-	}
-	guard, err := security.NewGuard(directory, nil, w, nil)
-	if err != nil {
-		w.Close()
-		return nil, nil, nil, err
-	}
-	root, err := os.OpenRoot(directory)
-	if err != nil {
-		w.Close()
-		return nil, nil, nil, err
-	}
-	return w, guard, root, nil
-}
+// referenceSkipped is the folders the reference index and directory
+// manifests skip: version control and dependency trees.
+func referenceSkipped(name string) bool { return name == ".git" || name == "node_modules" }
 
-// scanReferencePaths reads names and metadata, never file bodies. Every
-// directory read has the remaining node budget, including very wide roots.
-func scanReferencePaths(ctx context.Context, id string, branch hub.Branch, directory, start string, root *os.Root, guard *security.Guard, budget int) (WorkspaceReferencePage, error) {
-	var page WorkspaceReferencePage
-	queue := []string{start}
-	for len(queue) > 0 {
-		if err := ctx.Err(); err != nil {
-			return page, err
-		}
-		path := queue[0]
-		queue = queue[1:]
-		if !workspaceReferencePath(path) {
-			continue
-		}
-		if _, err := guard.CheckPath(ctx, path, abi.AccessRead); err != nil {
-			if ctx.Err() != nil {
-				return page, ctx.Err()
-			}
-			continue
-		}
-		info, err := root.Lstat(filepath.FromSlash(path))
-		if err != nil {
-			return page, err
-		}
-		if info.Mode()&os.ModeSymlink != 0 || (!info.IsDir() && !info.Mode().IsRegular()) {
-			continue
-		}
-		page.Entries = append(page.Entries, referenceSelection(id, branch, directory, path, info))
-		page.Scanned++
-		if !info.IsDir() {
-			continue
-		}
-		if path != start && (info.Name() == ".git" || info.Name() == "node_modules") {
-			page.Truncated = true
-			continue
-		}
-		remaining := budget - page.Scanned - len(queue)
-		if remaining <= 0 {
-			page.Truncated = true
-			continue
-		}
-		file, err := root.Open(filepath.FromSlash(path))
-		if err != nil {
-			return page, err
-		}
-		entries, readErr := file.ReadDir(remaining + 1)
-		closeErr := file.Close()
-		if readErr != nil && !errors.Is(readErr, io.EOF) {
-			return page, errors.Join(readErr, closeErr)
-		}
-		if closeErr != nil {
-			return page, closeErr
-		}
-		if len(entries) > remaining {
-			entries = entries[:remaining]
-			page.Truncated = true
-		}
-		for _, entry := range entries {
-			if entry.Type()&os.ModeSymlink == 0 {
-				queue = append(queue, filepath.ToSlash(filepath.Join(path, entry.Name())))
-			}
-		}
+// scanReferencePaths binds the shared traversal's observed metadata to the saved
+// session and branch before it is returned or serialized as a draft manifest.
+func scanReferencePaths(ctx context.Context, id string, branch hub.Branch, directory, start string, root *os.Root, guard *security.Guard, budget int, skip func(string) bool) (WorkspaceReferencePage, error) {
+	scan, err := projectpath.Scan(ctx, start, root, guard, budget, skip)
+	page := WorkspaceReferencePage{Scanned: scan.Scanned, Truncated: scan.Truncated, Limited: scan.Limited}
+	for _, entry := range scan.Entries {
+		page.Entries = append(page.Entries, referenceSelection(id, branch, directory, entry.Path, entry.Info))
 	}
-	sort.Slice(page.Entries, func(i, j int) bool { return page.Entries[i].Path < page.Entries[j].Path })
-	return page, nil
+	return page, err
 }
 
 // SearchWorkspaceReferences searches a bounded metadata index of the current
@@ -210,13 +137,13 @@ func (s *HubService) SearchWorkspaceReferences(ctx context.Context, id, query, a
 	if err != nil {
 		return WorkspaceReferencePage{}, err
 	}
-	w, guard, root, err := openReferenceWorkspace(detail.Session.Workspace)
+	w, guard, root, err := projectpath.Open(detail.Session.Workspace)
 	if err != nil {
 		return WorkspaceReferencePage{}, err
 	}
 	defer w.Close()
 	defer root.Close()
-	index, err := scanReferencePaths(ctx, id, branch, detail.Session.Workspace, ".", root, guard, maxWorkspaceIndexNodes)
+	index, err := scanReferencePaths(ctx, id, branch, detail.Session.Workspace, ".", root, guard, maxWorkspaceIndexNodes, referenceSkipped)
 	if err != nil {
 		return WorkspaceReferencePage{}, err
 	}
@@ -230,7 +157,7 @@ func (s *HubService) SearchWorkspaceReferences(ctx context.Context, id, query, a
 		}
 		cursor.After = previous.After
 	}
-	page := WorkspaceReferencePage{Scanned: index.Scanned, Truncated: index.Truncated}
+	page := WorkspaceReferencePage{Scanned: index.Scanned, Truncated: index.Truncated, Limited: index.Limited}
 	for _, entry := range index.Entries {
 		if entry.Path <= cursor.After || !strings.Contains(strings.ToLower(entry.Path), strings.ToLower(query)) {
 			continue
@@ -280,7 +207,7 @@ func (s *HubService) PrepareWorkspaceReference(ctx context.Context, id string, s
 	if count >= maxDraftReferenceCount {
 		return result, errors.New("shared session staging allows at most 8 files or project references")
 	}
-	w, guard, root, err := openReferenceWorkspace(detail.Session.Workspace)
+	w, guard, root, err := projectpath.Open(detail.Session.Workspace)
 	if err != nil {
 		return result, err
 	}
@@ -307,7 +234,7 @@ func (s *HubService) PrepareWorkspaceReference(ctx context.Context, id string, s
 		input.Text = utf8.Valid(snapshot.Data) && (strings.HasPrefix(input.MediaType, "text/") || strings.HasPrefix(input.MediaType, "application/json"))
 		input.Processing = "Checked project file original bytes saved with SHA-256. No parsing, compression, OCR or media understanding performed. Metadata/reference only; original bytes not delivered to the model. Selection grants no filesystem access."
 	} else {
-		index, err := scanReferencePaths(ctx, id, branch, detail.Session.Workspace, selection.Path, root, guard, maxWorkspaceDirectoryNodes)
+		index, err := scanReferencePaths(ctx, id, branch, detail.Session.Workspace, selection.Path, root, guard, maxWorkspaceDirectoryNodes, referenceSkipped)
 		if err != nil {
 			return result, err
 		}

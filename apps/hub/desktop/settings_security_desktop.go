@@ -14,6 +14,8 @@ import (
 	"github.com/QuincySx/Alva/apps/hub/product"
 	"github.com/QuincySx/Alva/apps/ui/kit"
 	"github.com/QuincySx/Alva/apps/ui/kit/blocks"
+	"github.com/QuincySx/Alva/apps/ui/kit/icon"
+	"github.com/QuincySx/Alva/apps/ui/kit/theme"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -65,12 +67,13 @@ func (p *NativePage) observePermissionDefault() {
 
 // workspaceSecurityState holds the approvals list of the security page.
 type workspaceSecurityState struct {
-	epoch     uint64 // settingsForm.epoch at the last read
-	loaded    bool
-	loading   bool
-	approvals []product.WorkspaceApprovalView
-	problem   string
-	revoking  string
+	epoch                          uint64 // settingsForm.epoch at the last read
+	loaded                         bool
+	loading                        bool
+	approvals                      []product.WorkspaceApprovalView
+	problem                        string
+	revoking                       string
+	revokeFailedKey, revokeProblem string
 }
 
 func initSecurityEditor(p *NativePage) {
@@ -104,36 +107,33 @@ func (p *NativePage) saveDefaultPermission() {
 		run(false)
 		return
 	}
-	f.confirm = &settingsConfirm{key: "default-full", message: "允许新任务中已启用的能力在各自工作区内自动执行？会计费的操作仍询问，敏感路径、越界限制和独立宿主批准仍有效。这只设置新任务的默认权限，已有任务不受影响。", action: "确认完全访问", run: func() { run(true) }}
+	f.confirm = &settingsConfirm{open: true, key: "default-full", message: "允许新任务中已启用的能力在各自工作区内自动执行？会计费的操作仍询问，敏感路径、越界限制和独立宿主批准仍有效。这只设置新任务的默认权限，已有任务不受影响。", action: "确认完全访问", run: func() { run(true) }}
 }
 
 func (p *NativePage) buildSecuritySettings(c *ui.Context) {
 	p.ensureSettingsForm(initSecurityEditor)
 	p.observeWorkspaceApprovals()
 	f := &p.settingsForm
-	settingsPageTitle(c, "权限与安全", "权限以真实操作和执行范围为准；正在运行的一轮保持原样。")
-	ui.Scroll(c).Grow(1).FillWidth().MinHeight(0).Children(func() {
+	settingsPageTitle(c, "权限与安全", "")
+	settingsScroll(c, "security-settings-scroll", "Permissions and security settings").Children(func() {
 		ui.Column(c).FillWidth().Gap(24).Children(func() {
-			settingsGroup(c, "security-default", "新任务的默认权限", "新建任务、草稿和标签页从这里开始；已有任务保留各自保存的权限。只对 Alva 引擎生效，外部引擎按各自的配置运行。", func() {
+			settingsGroup(c, "security-default", "新任务的默认权限", "适用于新建的 Alva 任务。已有任务和外部引擎继续使用各自的权限配置。", func() {
 				// The rows keep their place while the form loads, so nothing
 				// below them moves when the saved value arrives.
 				ready := f.loaded && f.editor != nil
-				ui.Column(c.Key("security-default-tiers")).Label("Default permission tiers").FillWidth().Gap(8).Children(func() {
+				ui.Column(c.Key("security-default-tiers")).Label("Default permission tiers").Role(ui.RoleRadioGroup).FocusGroup(ui.Vertical).FillWidth().Gap(theme.Space2).Children(func() {
 					for _, tier := range nativePermissionTiers {
-						tier := tier
-						blocks.QuestionOption(c, blocks.OptionView{Label: tier.title, Description: tier.hint, Selected: ready && p.securityDraft() == tier.policy, Disabled: !ready || f.saving}, func() {
+						selected := ready && p.securityDraft() == tier.policy
+						option := blocks.QuestionOption(c, blocks.OptionView{Label: tier.title, Selected: selected, Disabled: !ready || f.saving}, func() {
 							*f.editor.str("permission"), f.notice, f.confirm = string(tier.policy), "", nil
-						}, "security-default-"+string(tier.policy))
+						}, "security-default-"+string(tier.policy)).Role(ui.RoleRadio).Checked(selected)
+						kit.Tooltip(c, option, tier.hint)
 					}
 				})
-				ui.Row(c.Key("security-default-actions")).FillWidth().Gap(8).Justify(ui.End).AlignItems(ui.Center).Children(func() {
-					workspaceControlButton(c, "security-default-reload", "重新载入", "secondary", f.saving).Label("Reload default permission").OnClick(func() {
-						f.loaded, f.problem, f.errors, f.notice, f.confirm = false, "", nil, "", nil
-						f.epoch++
-						p.loadSettingsForm()
-					})
+				ui.Row(c.Key("security-default-actions")).FillWidth().Gap(theme.Space2).Justify(ui.End).AlignItems(ui.Center).Wrap().Children(func() {
+					workspaceControlButton(c, "security-default-reload", "重新载入", "ghost", f.saving || f.loading).Label("Reload default permission").OnClick(p.reloadSettingsForm)
 					dirty := ready && p.securityDraft() != f.view.DefaultPermission.Effective()
-					p.workspaceControlAction(c, "security-default-save", "保存", "", "primary", f.saving, p.saveDefaultPermission, !dirty || f.loading).Label("Save default permission")
+					p.workspaceControlAction(c, "security-default-save", "保存默认权限", "", "primary", f.saving, p.saveDefaultPermission, !dirty || f.loading).Label("Save default permission")
 				})
 				// The disabled rows already show the first load; its status line
 				// would move everything below when the saved value arrives.
@@ -154,7 +154,7 @@ func (p *NativePage) buildSecurityCurrentTask(c *ui.Context) {
 	settingsGroup(c, "security-task", "当前任务", "", func() {
 		if p.selected == "" {
 			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, "尚未选择任务。选择任务后，可在这里查看并修改它自己的权限。").FontSize(workspaceFontBody).LineHeight(1.5).TextColor(t.TextMuted).Grow(1).MinWidth(0).Wrap()
+				ui.Text(c, "尚未选择任务").Role(ui.RoleStatus).FontSize(workspaceFontBody).TextColor(t.TextMuted).Grow(1).MinWidth(0)
 				workspaceControlButton(c, "settings-choose-session", "选择任务", "secondary", p.busy || p.paneBusy).Label("Choose settings session").
 					OnClick(func() { p.openWorkspaceSessionChooser(p.workspaceSettingsCategory()) })
 			})
@@ -171,12 +171,12 @@ func (p *NativePage) buildSecurityCurrentTask(c *ui.Context) {
 			description = "计划模式开启时下一轮只读；计划模式不改变权限档，关闭后按该权限执行。"
 		}
 		ui.Row(c.Key("security-permission")).FillWidth().AlignItems(ui.Center).Padding(8, 0).Gap(12).Children(func() {
-			ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-				ui.Text(c, p.workspaceTitle()+" · "+label).FontSize(workspaceFontBody).LineHeight(1.5).Wrap()
-				ui.Text(c, description).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.TextMuted).Wrap()
+			ui.Row(c).Grow(1).MinWidth(0).Gap(theme.Space1).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, p.workspaceTitle()+" · "+label).FontSize(workspaceFontBody).LineHeight(1.5).MinWidth(0).Wrap()
 				if nativePermissionEngine(engineID) {
-					ui.Text(c, "修改只保存这个任务的权限，从下一轮开始生效。").FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.TextMuted).Wrap()
+					description += "修改从这个任务的下一轮开始生效。"
 				}
+				kit.Help(c, label, description)
 			})
 			if !nativePermissionEngine(engineID) {
 				return
@@ -217,13 +217,15 @@ func (p *NativePage) revokeWorkspaceApproval(approval product.WorkspaceApprovalV
 	if s.revoking != "" || s.loading {
 		return
 	}
-	s.revoking, s.problem = approvalKey(approval.WorkspaceApproval), ""
+	key := approvalKey(approval.WorkspaceApproval)
+	s.revoking, s.revokeFailedKey, s.revokeProblem = key, "", ""
 	go func() {
 		err := p.Service.Settings.RevokeWorkspaceApproval(p.ctx, approval.Workspace, approval.Kind, approval.Item)
 		p.dispatch(func() {
 			s.revoking = ""
 			if err != nil {
-				s.problem = err.Error()
+				s.revokeFailedKey, s.revokeProblem = key, err.Error()
+				return
 			}
 			// Read again; the composer's pending-approval line reads again too.
 			s.loaded, p.mcpNotice.loaded = false, false
@@ -272,7 +274,7 @@ func approvalTitle(a product.WorkspaceApprovalView) string {
 func (p *NativePage) buildWorkspaceApprovals(c *ui.Context) {
 	s := &p.security
 	t := c.Theme()
-	settingsGroup(c, "security-approvals", "已批准的工作区", "MCP 服务器、扩展插件、Hooks 等会访问本机或网络的项目按工作区批准，批准绑定当时的配置，配置改变后要重新批准。撤销后从下一轮起不再运行。", func() {
+	settingsGroup(c, "security-approvals", "已批准的工作区", "批准适用于当时的配置。修改配置后需重新批准，撤销从下一轮开始生效。", func() {
 		switch {
 		case s.loading && !s.loaded:
 			ui.Text(c, "正在读取已批准的项目…").Role(ui.RoleStatus).FontSize(workspaceFontBody).LineHeight(1.5).TextColor(t.TextMuted)
@@ -286,19 +288,32 @@ func (p *NativePage) buildWorkspaceApprovals(c *ui.Context) {
 		for _, approval := range s.approvals {
 			approval := approval
 			if approval.Workspace != workspace {
+				if workspace != "" {
+					kit.Divider(c, false)
+				}
 				workspace = approval.Workspace
-				kit.ResourceRow(c, filepath.Base(workspace), kit.ResourceRowProps{Kind: kit.ResourceDirectory, Detail: workspace, Key: "approval-workspace-" + workspace})
+				ui.Row(c.Key("approval-workspace-" + workspace)).FillWidth().Gap(theme.Space2).AlignItems(ui.Start).Children(func() {
+					kit.Icon(c, icon.Folder, kit.IconProps{Key: "folder"}).TextColor(t.TextMuted).Shrink(0)
+					ui.Column(c.Key("workspace-copy")).Grow(1).MinWidth(0).Children(func() {
+						kit.Text(c, filepath.Base(workspace), kit.TextProps{Strong: true, Key: "name"})
+						kit.Text(c, workspace, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, Key: "path"}).Selectable()
+					})
+				})
 			}
 			detail := "已批准 · " + time.UnixMilli(approval.ApprovedAt).Local().Format("2006-01-02 15:04")
 			if !approval.Current {
 				detail = "配置已变化或已移除，这条批准不再生效"
 			}
 			key := approvalKey(approval.WorkspaceApproval)
-			kit.ListRow(c, approvalTitle(approval), kit.ListRowProps{Description: detail, Indent: 1, Key: "approval-" + key, Trailing: func() {
+			kit.SettingRow(c, kit.SettingRowProps{Title: approvalTitle(approval), Description: detail, Key: "approval-" + key}, func() {
 				workspaceControlButton(c, "revoke-"+key, "撤销", "ghost", s.revoking != "" || s.loading).
 					Label("Revoke approval " + approval.Kind + " " + approval.Item + " in " + approval.Workspace).
 					OnClick(func() { p.revokeWorkspaceApproval(approval) })
-			}})
+			}).Padding(theme.Space1, 0, theme.Space1, theme.Space6)
+			if s.revokeFailedKey == key {
+				kit.Text(c, "撤销失败："+s.revokeProblem, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneDanger, Key: "revoke-failed-" + key}).
+					Role(ui.RoleStatus).PaddingStart(theme.Space6)
+			}
 		}
 	})
 }

@@ -1,5 +1,5 @@
 // INPUT: Actual product SQLite history through the shared TranscriptService and headless MyGo wheel scrolling
-// OUTPUT: Top-of-list automatic paging with a fixed first visible row, no pull-down on new content, trimmed-window reload and an opt-in frame-time gate
+// OUTPUT: Stable paged reading anchors, floating return to latest, trimmed-window reload and an opt-in frame-time gate
 // POS: [L7 Hub UI tests] Message Stream scrolling regressions without a model, process or OS window
 //go:build desktop
 
@@ -8,6 +8,7 @@ package hubdesktop
 import (
 	"context"
 	"fmt"
+	"math"
 	"os"
 	"sort"
 	"strings"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/apps/hub/product"
+	"github.com/QuincySx/Alva/apps/ui/kit/theme"
 	"github.com/QuincySx/Alva/integration/engine"
 	"github.com/egoist/mygo/ui"
 )
@@ -146,6 +148,64 @@ func TestWorkspaceTranscriptNewContentDoesNotPullReviewerDown(t *testing.T) {
 	}
 }
 
+func TestWorkspaceJumpToLatestFloatsInsideTheTranscript(t *testing.T) {
+	const label = "跳到最新消息"
+	p, tester, _ := transcriptScrollPage(t, 30)
+	viewport, hasViewport := tester.Find("Message history")
+	composer, hasComposer := tester.Find("Workspace composer region")
+	if !hasViewport || !hasComposer || !p.chat.AtEnd() {
+		t.Fatal("expected a laid-out tail and composer", viewport, composer)
+	}
+	if _, shown := tester.Find(label); shown {
+		t.Fatal("the action appears while following the latest messages")
+	}
+	// Leave the last row, then let the chip appear without moving either sibling.
+	tester.Scroll(viewport.X+viewport.W/2, viewport.Y+viewport.H/2, 0, -750)
+	tester.Frame()
+	chip, shown := tester.Find(label)
+	if !shown || p.chat.AtEnd() || chip.W != 118 || chip.H != theme.ControlHeight {
+		t.Fatal("expected the compact action while reading earlier messages", chip, shown)
+	}
+	if math.Abs(float64(chip.X+chip.W/2-viewport.X-viewport.W/2)) > .5 ||
+		math.Abs(float64(viewport.Y+viewport.H-chip.Y-chip.H-theme.Space2)) > .5 ||
+		math.Abs(float64(composer.Y-chip.Y-chip.H-theme.Space2-theme.Space3)) > .5 {
+		t.Fatal("action must float at the center bottom of the transcript, just above the composer region", chip, viewport, composer)
+	}
+	if after, _ := tester.Find("Message history"); after != viewport {
+		t.Fatal("showing the action resized the transcript", viewport, after)
+	}
+	if after, _ := tester.Find("Workspace composer region"); after != composer {
+		t.Fatal("showing the action moved the composer", composer, after)
+	}
+	saveChatScreenshot(t, tester, "hub-jump-latest.png")
+	tester.SetDark(true)
+	saveChatScreenshot(t, tester, "hub-jump-latest-dark.png")
+	// Wheel input passes through the full-width positioner next to the capsule.
+	first, _ := p.chat.VisibleRows()
+	tester.Scroll(chip.X-chip.W/2, chip.Y+chip.H/2, 0, -360)
+	if after, _ := p.chat.VisibleRows(); after >= first || p.chat.AtEnd() {
+		t.Fatal("the floating action intercepted adjacent transcript input", first, after)
+	}
+	if err := tester.Click("Message"); err != nil {
+		t.Fatal(err)
+	}
+	tester.Type("继续这一段草稿")
+	if p.model.Draft != "继续这一段草稿" {
+		t.Fatal("the floating action blocked composer input", p.model.Draft)
+	}
+	if err := tester.Click(label); err != nil {
+		t.Fatal(err)
+	}
+	tester.Frame()
+	_, last := p.chat.VisibleRows()
+	if !p.chat.AtEnd() || last != len(p.model.Messages)-1 || p.model.Draft != "继续这一段草稿" {
+		t.Fatal("jump did not resume the tail with the draft intact", last, len(p.model.Messages), p.model.Draft)
+	}
+	if _, shown := tester.Find(label); shown {
+		t.Fatal("the action did not disappear at the latest messages")
+	}
+}
+
 func TestWorkspaceTranscriptTrimmedWindowReloadsLatestAtBottom(t *testing.T) {
 	p, tester, session := transcriptScrollPage(t, 120)
 	// A tight window shows the MoreAfter path that a 64 MiB one reaches only
@@ -170,7 +230,7 @@ func TestWorkspaceTranscriptTrimmedWindowReloadsLatestAtBottom(t *testing.T) {
 
 func TestWorkspaceTranscriptMenuDropsEarlierMessages(t *testing.T) {
 	p, tester, _ := transcriptScrollPage(t, 2)
-	if err := workspaceTestOpenMenu(tester); err != nil {
+	if err := workspaceTestOpenConversationMenu(tester); err != nil {
 		t.Fatal(err)
 	}
 	if err := tester.ChooseMenuItem("更早的消息"); err == nil {

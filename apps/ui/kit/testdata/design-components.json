@@ -268,7 +268,7 @@
     },
     {
       "name": "Icon",
-      "variants": 69,
+      "variants": 74,
       "axes": [
         {
           "name": "Name",
@@ -341,6 +341,11 @@
             "Filter",
             "Target",
             "Loader",
+            "Diff",
+            "FileDiff",
+            "FileSearchCorner",
+            "Binary",
+            "TableProperties",
             "PanelLeft"
           ]
         }
@@ -392,6 +397,21 @@
             "Loading",
             "ErrorFocus",
             "ReadOnly"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "JumpToLatest",
+      "variants": 4,
+      "axes": [
+        {
+          "name": "State",
+          "values": [
+            "Default",
+            "Hover",
+            "Pressed",
+            "Focus"
           ]
         }
       ]
@@ -927,8 +947,15 @@
     },
     {
       "name": "TreeRow",
-      "variants": 10,
+      "variants": 20,
       "axes": [
+        {
+          "name": "Layout",
+          "values": [
+            "Standard",
+            "Compact"
+          ]
+        },
         {
           "name": "Kind",
           "values": [

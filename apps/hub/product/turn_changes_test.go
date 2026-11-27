@@ -197,10 +197,16 @@ func TestTurnChangesRuntimeReviewUndoRetainsDirtyInputAndHistory(t *testing.T) {
 	}
 }
 
+// A capture failure that is not a workspace bound (here the private evidence
+// directory was replaced) still refuses the Turn before the engine runs.
 func TestTurnChangesFailedBaselineNeverExecutes(t *testing.T) {
 	e := &turnChangesEngine{action: func(context.Context, engine.Request) error { return nil }}
 	s, root := turnChangesFixture(t, e)
-	if err := os.Symlink("other", filepath.Join(root, "link")); err != nil {
+	evidence := filepath.Join(s.DataDirectory, "turn-changes", "blobs")
+	if err := os.RemoveAll(evidence); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(evidence, nil, 0600); err != nil {
 		t.Fatal(err)
 	}
 	c := createChangeSession(t, s, root)

@@ -1,5 +1,5 @@
 // INPUT: Explicit canonical workspace, private product evidence root and optional approved Git owner
-// OUTPUT: Bounded content-addressed Turn snapshots, private Git tree refs and shared checked literal undo
+// OUTPUT: Bounded content-addressed Turn snapshots, private Git tree refs and shared checked literal undo; out-of-bounds workspaces and full evidence storage report hub.TurnChangesSkip
 // POS: [L7 filesystem evidence] No index/HEAD reset, model execution, automatic replay or claim of external-effect reversal
 package worktree
 
@@ -15,6 +15,7 @@ import (
 	"reflect"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"unicode/utf8"
@@ -41,6 +42,54 @@ type turnSnapshot struct {
 	Workspace string                  `json:"workspace"`
 	Scope     string                  `json:"scope"`
 	Files     map[string]snapshotFile `json:"files"`
+}
+
+// evidenceFull is the skip reason when savepoint storage reached its caps;
+// nothing is ever deleted to make room.
+const evidenceFull = "保存点存储已满（最多 1024 个快照、1 GiB），旧保存点不会自动删除"
+
+// reason is the user-facing sentence for a workspace outside savepoint bounds.
+func (e *outOfBounds) reason() string {
+	path := shownPath(e.path)
+	switch e.kind {
+	case "files":
+		return "工作区文件超过 4096 个"
+	case "total":
+		return "工作区文件合计超过 128 MiB"
+	case "large":
+		return "文件超过 20 MiB：" + path
+	case "symlink":
+		return "工作区包含符号链接：" + path
+	case "special":
+		return "工作区包含特殊文件（不是普通文件或带特殊权限位）：" + path
+	case "git":
+		return "工作区包含嵌套的 Git 仓库：" + path
+	case "depth":
+		return "文件夹层级超过 32 层：" + path
+	case "entries":
+		if path != "" {
+			return "文件夹里的条目超过 4096 个：" + path
+		}
+		return "工作区文件和文件夹合计超过 8192 个"
+	}
+	return "工作区包含不支持的文件名：" + path
+}
+
+// shownPath keeps a workspace-relative path printable and short (its tail is
+// the informative part) so the reason stays inside the 2 KiB record bound.
+func shownPath(path string) string {
+	quoted := strings.ContainsFunc(path, func(r rune) bool { return r < 0x20 || r == 0x7f || r == utf8.RuneError || r == '\\' })
+	if quoted || !utf8.ValidString(path) {
+		path = strconv.QuoteToGraphic(path)
+	}
+	if len(path) > 160 {
+		path = path[len(path)-160:]
+		for len(path) > 0 && !utf8.RuneStart(path[0]) {
+			path = path[1:]
+		}
+		path = "…" + path
+	}
+	return path
 }
 
 func NewTurnSnapshots(directory string, git *Manager) (*TurnSnapshots, error) {
@@ -151,7 +200,7 @@ func (s *TurnSnapshots) current(ctx context.Context, path string) (fileSnapshot,
 	_, err = root.Lstat(".git")
 	if err == nil {
 		if s.git == nil {
-			return nil, "", errors.New("Git workspace snapshots require the explicitly approved Git owner")
+			return nil, "", &hub.TurnChangesSkip{Reason: "工作区是 Git 仓库，但未启用 Git 访问（设置 › 数据与存储）"}
 		}
 		owned, end, err := s.git.operation(ctx)
 		if err != nil {
@@ -173,7 +222,7 @@ func (s *TurnSnapshots) current(ctx context.Context, path string) (fileSnapshot,
 	var walk func(*os.Root, string, int) error
 	walk = func(dir *os.Root, prefix string, depth int) error {
 		if depth > 32 {
-			return errors.New("directory snapshot depth budget exceeded")
+			return boundsError("depth", prefix, "directory snapshot depth budget exceeded")
 		}
 		f, e := dir.Open(".")
 		if e != nil {
@@ -185,7 +234,7 @@ func (s *TurnSnapshots) current(ctx context.Context, path string) (fileSnapshot,
 			return e
 		}
 		if len(entries) > 4096 {
-			return errors.New("directory snapshot entry budget exceeded")
+			return boundsError("entries", prefix, "directory snapshot entry budget exceeded")
 		}
 		for _, entry := range entries {
 			if e = ctx.Err(); e != nil {
@@ -193,11 +242,14 @@ func (s *TurnSnapshots) current(ctx context.Context, path string) (fileSnapshot,
 			}
 			visited++
 			if visited > 8192 {
-				return errors.New("directory snapshot traversal budget exceeded")
+				return boundsError("entries", "", "directory snapshot traversal budget exceeded")
 			}
 			name := filepath.Join(prefix, entry.Name())
-			if !validPath(name) || entry.Type()&os.ModeSymlink != 0 {
-				return errors.New("directory snapshot contains unsupported path or symlink")
+			if entry.Type()&os.ModeSymlink != 0 {
+				return boundsError("symlink", name, "directory snapshot contains unsupported path or symlink")
+			}
+			if !validPath(name) {
+				return boundsError(pathBoundsKind(name), name, "directory snapshot contains unsupported path or symlink")
 			}
 			if entry.IsDir() {
 				child, _, e := pinParent(dir, filepath.Join(entry.Name(), "placeholder"), false)
@@ -212,7 +264,7 @@ func (s *TurnSnapshots) current(ctx context.Context, path string) (fileSnapshot,
 			} else {
 				names = append(names, name)
 				if len(names) > 4096 {
-					return errors.New("directory snapshot exceeds4096 files")
+					return boundsError("files", "", "directory snapshot exceeds4096 files")
 				}
 			}
 		}
@@ -228,12 +280,16 @@ func (s *TurnSnapshots) current(ctx context.Context, path string) (fileSnapshot,
 			return nil, "", err
 		}
 		state, exists, err := readLiteral(root, name)
+		var bounds *outOfBounds
+		if errors.As(err, &bounds) {
+			return nil, "", err // e.g. a file over 20 MiB, a FIFO or a setuid file
+		}
 		if err != nil || !exists {
 			return nil, "", errors.Join(errors.New("workspace changed during snapshot"), err)
 		}
 		total += len(state.Data)
 		if total > 128<<20 {
-			return nil, "", errors.New("directory snapshot exceeds128MiB")
+			return nil, "", boundsError("total", "", "directory snapshot exceeds128MiB")
 		}
 		out[name] = state
 	}
@@ -276,6 +332,10 @@ func (s *TurnSnapshots) Capture(ctx context.Context, workspace, session, turn, s
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	files, scope, err := s.current(ctx, workspace)
+	var bounds *outOfBounds
+	if errors.As(err, &bounds) {
+		return "", "", &hub.TurnChangesSkip{Reason: bounds.reason()}
+	}
 	if err != nil {
 		return "", "", err
 	}
@@ -290,8 +350,11 @@ func (s *TurnSnapshots) Capture(ctx context.Context, workspace, session, turn, s
 	}
 	entries, err := blobs.Readdir(16385)
 	err = errors.Join(err, blobs.Close())
-	if (err != nil && !errors.Is(err, io.EOF)) || len(entries) >= 16385 {
-		return "", "", errors.New("Turn evidence blob-count budget reached; no evidence was deleted")
+	if err != nil && !errors.Is(err, io.EOF) {
+		return "", "", err
+	}
+	if len(entries) >= 16385 {
+		return "", "", &hub.TurnChangesSkip{Reason: evidenceFull}
 	}
 	var total int64
 	for _, e := range entries {
@@ -310,7 +373,7 @@ func (s *TurnSnapshots) Capture(ctx context.Context, workspace, session, turn, s
 		return "", "", err
 	}
 	if len(names) > 1024 {
-		return "", "", errors.New("1024 Turn snapshots retained; explicit archive management required, nothing deleted")
+		return "", "", &hub.TurnChangesSkip{Reason: evidenceFull}
 	}
 	manifest := turnSnapshot{Workspace: workspace, Scope: scope, Files: map[string]snapshotFile{}}
 	for name, state := range files {
@@ -322,7 +385,9 @@ func (s *TurnSnapshots) Capture(ctx context.Context, workspace, session, turn, s
 		if os.IsNotExist(readErr) {
 			total += int64(len(state.Data))
 			if total > 1<<30 || len(entries) >= 16384 {
-				return "", "", errors.New("Turn evidence exceeds1GiB/16384 blobs; nothing deleted")
+				// Blobs already written stay (shared content-addressed evidence);
+				// nothing is deleted and no snapshot is published.
+				return "", "", &hub.TurnChangesSkip{Reason: evidenceFull}
 			}
 			if err = writePrivate(root, blob, state.Data); err != nil {
 				return "", "", err
@@ -339,7 +404,7 @@ func (s *TurnSnapshots) Capture(ctx context.Context, workspace, session, turn, s
 	}
 	id := "snapshot-" + sha(data)
 	if _, e := root.Lstat(filepath.Join("snapshots", id)); os.IsNotExist(e) && len(names) >= 1024 {
-		return "", "", errors.New("1024 Turn snapshots retained; no new evidence was created or deleted")
+		return "", "", &hub.TurnChangesSkip{Reason: evidenceFull}
 	}
 	if err = writePrivate(root, filepath.Join("snapshots", id), data); err != nil && !os.IsExist(err) {
 		return "", "", err

@@ -12,6 +12,8 @@ import (
 
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/apps/hub/product"
+	"github.com/QuincySx/Alva/apps/ui/kit"
+	"github.com/QuincySx/Alva/apps/ui/kit/theme"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
@@ -22,7 +24,7 @@ func (p *NativePage) chooseSettingsPath(target *string, label string, directory 
 	}
 	epoch, pane := p.settingsForm.epoch, p.pane
 	go func() {
-		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: p.window, Directory: directory, Title: "选择" + label + "（只记录路径，不会运行）"})
+		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: p.window, Directory: directory, Title: "选择" + label})
 		p.dispatch(func() {
 			if p.settingsForm.epoch != epoch || p.pane != pane {
 				return
@@ -80,12 +82,8 @@ func (p *NativePage) buildPluginsCategory(c *ui.Context) {
 	if !f.loaded {
 		return
 	}
-	ui.Scroll(c).Grow(1).FillWidth().MinHeight(0).Children(func() {
+	settingsScroll(c, "plugins-settings-scroll", "Plugins and tools settings").Children(func() {
 		ui.Column(c).FillWidth().Gap(24).Children(func() {
-			settingsGroup(c, "settings-capabilities", "能力", "", func() {
-				p.settingsSwitchRow(c, hub.CapabilitySubagents, "", "原生子 Agent", "允许 Alva 派生子 Agent 分担任务（最多 8 个，并行 2 个），每次派生仍需审批。")
-				p.settingsSwitchRow(c, hub.CapabilityMemory, "", "持久记忆", "按工作区保存记忆，同一项目的会话共享；写入仍需审批。")
-			})
 			settingsGroup(c, "settings-sections", "管理", "", func() {
 				count := func(kind string) string {
 					on, total := p.settingsItemsOn(kind)
@@ -107,24 +105,36 @@ func (p *NativePage) buildPluginsCategory(c *ui.Context) {
 					}
 					return "未启用"
 				}
-				for _, entry := range []struct {
-					key, title, icon, summary string
-					open                      func()
-				}{
-					{"mcp", "MCP 服务器", "plug", count(hub.CapabilityMCP), p.openMCPSettings},
-					{"aep", "扩展插件", "puzzle", count(hub.CapabilityAEP), p.openAEP},
-					{"tools", "工具", "sliders-horizontal", fmt.Sprintf("%d 项已启用", toolsOn), p.openTools},
-					{"commands", "Hooks 与诊断", "terminal", fmt.Sprintf("Hooks %d/%d，诊断 %d/%d", hooksOn, hooks, diagOn, diags), p.openCommands},
-					{"browser", "浏览器工具", "globe", state(hub.CapabilityBrowser), p.openBrowserSettings},
-					{"media", "媒体工具", "folder", state(hub.CapabilityMedia), p.openMediaSettings},
-				} {
-					entry := entry
-					ui.Row(c.Key("settings-entry-"+entry.key)).FillWidth().AlignItems(ui.Center).Gap(12).Padding(8, 0).Children(func() {
-						ui.Icon(c, workspaceIcon(entry.icon)).Size(workspaceIconSmall, workspaceIconSmall).Shrink(0).TextColor(c.Theme().TextMuted)
-						ui.Text(c, entry.title).FontSize(workspaceFontBody).LineHeight(1.5).Grow(1).MinWidth(0)
-						ui.Text(c, entry.summary).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(c.Theme().TextMuted)
-						workspaceControlIconButton(c, "settings-open-"+entry.key, "管理", "chevron-right", "secondary", p.paneBusy).Label("Open " + entry.title).OnClick(entry.open)
-					})
+				ui.Column(c.Key("management-list")).FillWidth().Gap(theme.Space1).Children(func() {
+					for _, entry := range []struct {
+						key, title, icon, summary string
+						open                      func()
+					}{
+						{"mcp", "MCP 服务器", "plug", count(hub.CapabilityMCP), p.openMCPSettings},
+						{"aep", "扩展插件", "puzzle", count(hub.CapabilityAEP), p.openAEP},
+						{"tools", "工具", "sliders-horizontal", fmt.Sprintf("%d 项已启用", toolsOn), p.openTools},
+						{"commands", "Hooks 与诊断", "terminal", fmt.Sprintf("Hooks %d/%d，诊断 %d/%d", hooksOn, hooks, diagOn, diags), p.openCommands},
+						{"browser", "浏览器工具", "globe", state(hub.CapabilityBrowser), p.openBrowserSettings},
+						{"media", "媒体工具", "folder", state(hub.CapabilityMedia), p.openMediaSettings},
+					} {
+						kit.ListRow(c, entry.title, kit.ListRowProps{
+							Key: "settings-open-" + entry.key, Description: entry.summary, OnClick: entry.open, Disabled: p.paneBusy,
+							Leading: func() {
+								ui.Icon(c, workspaceIcon(entry.icon)).Size(workspaceIconSmall, workspaceIconSmall).Shrink(0).TextColor(c.Theme().TextMuted)
+							},
+							Trailing: func() {
+								ui.Icon(c, workspaceIcon("chevron-right")).Size(workspaceIconSmall, workspaceIconSmall).Shrink(0).TextColor(c.Theme().TextMuted)
+							},
+						}).Role(ui.RoleButton).Label("Open " + entry.title)
+					}
+				})
+			})
+			settingsGroup(c, "settings-capabilities", "能力开关", "", func() {
+				p.settingsSwitchRow(c, hub.CapabilitySubagents, "", "原生子 Agent", "允许 Alva 派生子 Agent 分担任务（最多 8 个，并行 2 个），每次派生仍需审批。")
+				kit.Divider(c, false)
+				p.settingsSwitchRow(c, hub.CapabilityMemory, "", "持久记忆", "按工作区保存记忆，同一项目的会话共享；写入仍需审批。")
+				if p.Service.Memory != nil {
+					workspaceControlAction(c, "settings-open-memory", "管理项目记忆", "database", "secondary", false, p.openProjectMemory).AlignSelf(ui.Start)
 				}
 			})
 		})
@@ -171,7 +181,7 @@ func (p *NativePage) buildTools(c *ui.Context) {
 		return
 	}
 	e := f.editor
-	ui.Scroll(c).Grow(1).FillWidth().MinHeight(0).Children(func() {
+	settingsScroll(c, "tools-settings-scroll", "Tool settings").Children(func() {
 		ui.Column(c).FillWidth().Gap(24).Children(func() {
 			settingsGroup(c, "tools-builtin", "内置工具", "", func() {
 				p.settingsSwitchRow(c, hub.CapabilityPlanning, "", "任务与笔记", "让 Alva 维护任务清单和计划笔记。")
@@ -179,7 +189,7 @@ func (p *NativePage) buildTools(c *ui.Context) {
 				p.settingsSwitchRow(c, hub.CapabilityInteraction, "", "向你提问", "需要澄清时在对话里提问。")
 				p.settingsSwitchRow(c, hub.CapabilityUtility, "", "实用工具", "偏好记录、工具搜索与等待。")
 			})
-			settingsGroup(c, "tools-shell", "Shell", "以你的完整权限在工作区运行命令。", func() {
+			settingsGroup(c, "tools-shell", "Shell", "用于在工作区运行项目测试和其他命令，使用你的完整权限。先保存 Shell 可执行文件，再启用。", func() {
 				p.settingsSwitchRow(c, hub.CapabilityShell, "", "启用 Shell", "")
 				p.settingsPathField(c, "tools-shell-executable", "Shell 可执行文件", "tools.shell.executable", "/bin/zsh", e.str("shell"), false)
 				p.settingsEnvField(c, "tools-shell-env", "环境变量", "tools.shell.env", "名称", e.env("shell.env"))
@@ -270,7 +280,7 @@ func (p *NativePage) saveCommand() {
 
 func (p *NativePage) deleteCommand(kind string, index int, label string) {
 	f := &p.settingsForm
-	f.confirm = &settingsConfirm{key: "delete-" + kind + "-" + strconv.Itoa(index), message: "删除“" + label + "”？", action: "删除", danger: true, run: func() {
+	f.confirm = &settingsConfirm{open: true, key: "delete-" + kind + "-" + strconv.Itoa(index), message: "删除“" + label + "”？", action: "删除", danger: true, run: func() {
 		desired := f.view.Capabilities.Clone()
 		if kind == hub.CapabilityHook {
 			desired.Commands.Hooks = append(desired.Commands.Hooks[:index:index], desired.Commands.Hooks[index+1:]...)
@@ -290,7 +300,14 @@ func (p *NativePage) buildCommands(c *ui.Context) {
 	if !f.loaded {
 		return
 	}
-	ui.Scroll(c).Grow(1).FillWidth().MinHeight(0).Children(func() {
+	if e := f.editor; e != nil {
+		settingsEditorLayout(c, "command-editor-scroll", "Command editor", func() { p.buildCommandEditor(c, e) }, func() {
+			workspaceControlButton(c, "command-cancel", "取消", "secondary", f.saving).Label("Cancel command edit").OnClick(func() { f.editor, f.errors = nil, nil })
+			p.workspaceControlAction(c, "command-save", "保存", "", "primary", f.saving, p.saveCommand).Label("Save command")
+		})
+		return
+	}
+	settingsScroll(c, "command-settings-scroll", "Hooks and diagnostics settings").TrackScroll(&f.listScroll).Children(func() {
 		ui.Column(c).FillWidth().Gap(24).Children(func() {
 			settingsGroup(c, "commands-hooks", "Hooks", "最多 32 个；超时默认 10 秒，最长 60 秒。", func() {
 				for i, hook := range f.view.Capabilities.Commands.Hooks {
@@ -314,40 +331,39 @@ func (p *NativePage) buildCommands(c *ui.Context) {
 				}
 				workspaceControlIconButton(c, "diagnostic-add", "添加诊断", "plus", "secondary", f.saving || len(f.view.Capabilities.Commands.Diagnostics) >= 16).Label("Add diagnostic").OnClick(func() { p.editCommand(hub.CapabilityDiagnostic, -1) })
 			})
-			if e := f.editor; e != nil {
-				title := "编辑诊断"
-				if e.kind == hub.CapabilityHook {
-					title = "编辑 Hook"
-				}
-				settingsGroup(c, "commands-editor", title, "改动后需要重新启用并批准。", func() {
-					field := e.kind + "." + *e.str("id")
-					if e.index < 0 {
-						p.settingsTextField(c, "command-id", "标识", field+".id", "例如 format-check", e.str("id"))
-					}
-					if e.kind == hub.CapabilityHook {
-						ui.Text(c, "触发事件").FontSize(workspaceFontBody)
-						workspaceControlSelect(c, "command-event", e.str("event"), hookEvents).Label("Hook event").FillWidth().Disabled(f.saving)
-						p.settingsFieldError(c, field+".event")
-						p.settingsTextField(c, "command-matcher", "匹配工具（可选）", field+".matcher", "例如 *_file，只允许首尾 *", e.str("extra"))
-					} else {
-						p.settingsTextField(c, "command-description", "说明", field+".description", "告诉 Alva 何时使用", e.str("extra"))
-					}
-					p.settingsPathField(c, "command-command", "命令", field+".command", "可执行文件的绝对路径", e.str("command"), false)
-					p.settingsListField(c, "command-args", "参数", field+".args", "", e.list("args"))
-					p.settingsEnvField(c, "command-env", "环境变量", field+".env", "名称", e.env("env"))
-					p.settingsTextField(c, "command-timeout", "超时（毫秒）", field+".timeout", "留空使用默认值", e.str("timeout"))
-					ui.Row(c).Gap(8).Justify(ui.End).FillWidth().Children(func() {
-						workspaceControlButton(c, "command-cancel", "取消", "secondary", f.saving).Label("Cancel command edit").OnClick(func() { f.editor, f.errors = nil, nil })
-						p.workspaceControlAction(c, "command-save", "保存", "", "primary", f.saving, p.saveCommand).Label("Save command")
-					})
-				})
-			}
+
 			ui.Row(c).FillWidth().Justify(ui.End).Children(func() {
 				workspaceControlButton(c, "commands-reset", "恢复默认", "ghost", f.saving).Label("Reset commands to defaults").OnClick(func() {
 					p.resetSettingsSection(product.SectionCommands, "停用全部 Hooks 和诊断？配置会保留。")
 				})
 			})
 		})
+	})
+}
+
+func (p *NativePage) buildCommandEditor(c *ui.Context, e *settingsEditor) {
+	f := &p.settingsForm
+	title := "诊断配置"
+	if e.kind == hub.CapabilityHook {
+		title = "Hook 配置"
+	}
+	settingsGroup(c, "commands-editor", title, "改动后需要重新启用并批准。", func() {
+		field := e.kind + "." + strings.TrimSpace(*e.str("id"))
+		if e.index < 0 {
+			p.settingsTextField(c, "command-id", "标识", field+".id", "例如 format-check", e.str("id"))
+		}
+		if e.kind == hub.CapabilityHook {
+			ui.Text(c, "触发事件").FontSize(workspaceFontBody)
+			workspaceControlSelect(c, "command-event", e.str("event"), hookEvents).Label("Hook event").FillWidth().Disabled(f.saving)
+			p.settingsFieldError(c, field+".event")
+			p.settingsTextField(c, "command-matcher", "匹配工具（可选）", field+".matcher", "例如 *_file，只允许首尾 *", e.str("extra"))
+		} else {
+			p.settingsTextField(c, "command-description", "说明", field+".description", "告诉 Alva 何时使用", e.str("extra"))
+		}
+		p.settingsPathField(c, "command-command", "命令", field+".command", "可执行文件的绝对路径", e.str("command"), false)
+		p.settingsListField(c, "command-args", "参数", field+".args", "", e.list("args"))
+		p.settingsEnvField(c, "command-env", "环境变量", field+".env", "名称", e.env("env"))
+		p.settingsTextField(c, "command-timeout", "超时（毫秒）", field+".timeout", "留空使用默认值", e.str("timeout"))
 	})
 }
 
@@ -391,7 +407,7 @@ func (p *NativePage) buildBrowserSettings(c *ui.Context) {
 		return
 	}
 	e := f.editor
-	ui.Scroll(c).Grow(1).FillWidth().MinHeight(0).Children(func() {
+	settingsScroll(c, "browser-settings-scroll", "Browser tool settings").Children(func() {
 		ui.Column(c).FillWidth().Gap(16).Children(func() {
 			p.settingsSwitchRow(c, hub.CapabilityBrowser, "", "启用浏览器工具", "导航、点击和输入可能产生外部影响，仍需逐次审批。")
 			p.settingsPathField(c, "browser-executable", "浏览器可执行文件", "browser.executable", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", e.str("executable"), false)
@@ -432,7 +448,7 @@ func (p *NativePage) buildMediaSettings(c *ui.Context) {
 		return
 	}
 	e := f.editor
-	ui.Scroll(c).Grow(1).FillWidth().MinHeight(0).Children(func() {
+	settingsScroll(c, "media-settings-scroll", "Media tool settings").Children(func() {
 		ui.Column(c).FillWidth().Gap(24).Children(func() {
 			p.settingsSwitchRow(c, hub.CapabilityMedia, "", "图片工具", "读取 PNG、JPEG、GIF 并缩放到 512px 以内，不调用外部程序。只有声明支持图片的模型连接才会收到图片。")
 			settingsGroup(c, "media-decoder", "视频与 WebP 解码", "使用你指定的 ffmpeg/ffprobe，以完整权限运行。", func() {
@@ -483,7 +499,7 @@ func (p *NativePage) saveAEPEntry() {
 
 func (p *NativePage) deleteAEP(index int, label string) {
 	f := &p.settingsForm
-	f.confirm = &settingsConfirm{key: "delete-aep-" + strconv.Itoa(index), message: "删除扩展插件“" + label + "”？源目录不会被删除。", action: "删除", danger: true, run: func() {
+	f.confirm = &settingsConfirm{open: true, key: "delete-aep-" + strconv.Itoa(index), message: "删除扩展插件“" + label + "”？源目录不会被删除。", action: "删除", danger: true, run: func() {
 		desired := f.view.Capabilities.Clone()
 		desired.AEP = append(desired.AEP[:index:index], desired.AEP[index+1:]...)
 		p.saveSettingsSection(product.SectionAEP, desired, false)
@@ -499,7 +515,14 @@ func (p *NativePage) buildAEP(c *ui.Context) {
 	if !f.loaded {
 		return
 	}
-	ui.Scroll(c).Grow(1).FillWidth().MinHeight(0).Children(func() {
+	if e := f.editor; e != nil {
+		settingsEditorLayout(c, "aep-editor-scroll", "Extension editor", func() { p.buildAEPEditor(c, e) }, func() {
+			workspaceControlButton(c, "aep-cancel", "取消", "secondary", f.saving).Label("Cancel AEP edit").OnClick(func() { f.editor, f.errors = nil, nil })
+			p.workspaceControlAction(c, "aep-save", "检查并保存", "", "primary", f.saving, p.saveAEPEntry).Label("Inspect and save AEP")
+		})
+		return
+	}
+	settingsScroll(c, "aep-settings-scroll", "Extension settings").TrackScroll(&f.listScroll).Children(func() {
 		ui.Column(c).FillWidth().Gap(16).Children(func() {
 			for i, entry := range f.view.Capabilities.AEP {
 				index, entry := i, entry
@@ -518,25 +541,23 @@ func (p *NativePage) buildAEP(c *ui.Context) {
 				})
 			}
 			workspaceControlIconButton(c, "aep-add", "添加插件", "plus", "secondary", f.saving || len(f.view.Capabilities.AEP) >= 8).Label("Add AEP plugin").OnClick(func() { p.editAEP(-1) })
-			if e := f.editor; e != nil {
-				id := *e.str("id")
-				settingsGroup(c, "aep-editor", "插件配置", "WASM 插件的解释器、参数和环境变量留空。", func() {
-					p.settingsPathField(c, "aep-source", "源目录", "aep."+id+".source", "包含 manifest 的插件目录", e.str("source"), true)
-					p.settingsPathField(c, "aep-interpreter", "解释器（JS/Python）", "aep."+id+".interpreter", "例如 /opt/homebrew/bin/node", e.str("interpreter"), false)
-					p.settingsListField(c, "aep-args", "解释器参数", "aep."+id+".args", "", e.list("args"))
-					p.settingsEnvField(c, "aep-env", "环境变量", "aep."+id+".env", "名称", e.env("env"))
-					p.settingsFieldError(c, "aep")
-					ui.Row(c).Gap(8).Justify(ui.End).FillWidth().Children(func() {
-						workspaceControlButton(c, "aep-cancel", "取消", "secondary", f.saving).Label("Cancel AEP edit").OnClick(func() { f.editor, f.errors = nil, nil })
-						p.workspaceControlAction(c, "aep-save", "检查并保存", "", "primary", f.saving, p.saveAEPEntry).Label("Inspect and save AEP")
-					})
-				})
-			}
+
 			ui.Row(c).FillWidth().Justify(ui.End).Children(func() {
 				workspaceControlButton(c, "aep-reset", "恢复默认", "ghost", f.saving).Label("Reset AEP to defaults").OnClick(func() {
 					p.resetSettingsSection(product.SectionAEP, "停用全部扩展插件？配置会保留。")
 				})
 			})
 		})
+	})
+}
+
+func (p *NativePage) buildAEPEditor(c *ui.Context, e *settingsEditor) {
+	id := *e.str("id")
+	settingsGroup(c, "aep-editor", "插件配置", "WASM 插件的解释器、参数和环境变量留空。", func() {
+		p.settingsPathField(c, "aep-source", "源目录", "aep."+id+".source", "包含 manifest 的插件目录", e.str("source"), true)
+		p.settingsPathField(c, "aep-interpreter", "解释器（JS/Python）", "aep."+id+".interpreter", "例如 /opt/homebrew/bin/node", e.str("interpreter"), false)
+		p.settingsListField(c, "aep-args", "解释器参数", "aep."+id+".args", "", e.list("args"))
+		p.settingsEnvField(c, "aep-env", "环境变量", "aep."+id+".env", "名称", e.env("env"))
+		p.settingsFieldError(c, "aep")
 	})
 }

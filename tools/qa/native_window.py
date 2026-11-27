@@ -1,9 +1,10 @@
 # INPUT: Explicit --run macOS QA request, pinned Go toolchain and independent native diagnostic API
-# OUTPUT: Temporary own-app bundle/data/logs and separately reported callback/render evidence without credentials
+# OUTPUT: Isolated demo data/logs and separately reported callback/render evidence without credentials
 # POS: Manual native acceptance runs demo only and never substitutes retained pixels for a current rendered frame.
 
 import argparse
 import base64
+import ctypes
 import json
 import os
 import pathlib
@@ -19,48 +20,96 @@ import urllib.error
 import urllib.request
 
 
+def is_fixture_process(pid, executable):
+    if type(pid) is not int or pid <= 0:
+        return False
+    # On macOS ps/pgrep can expose argv[0], which is not the process executable.
+    proc_pidpath = ctypes.CDLL("/usr/lib/libproc.dylib").proc_pidpath
+    proc_pidpath.argtypes = (ctypes.c_int, ctypes.c_void_p, ctypes.c_uint32)
+    proc_pidpath.restype = ctypes.c_int
+    path = ctypes.create_string_buffer(4096)
+    return proc_pidpath(pid, path, len(path)) > 0 and os.fsdecode(path.value) == str(executable)
+
+
+def stop_launchservices_fixture(executable, app_pid):
+    if app_pid is None:
+        # Startup can fail before health publishes its PID. Find candidates
+        # only for this fresh path, then check the kernel executable identity.
+        found = subprocess.run(["/usr/bin/pgrep", "-f", "^" + re.escape(str(executable)) + "([[:space:]]|$)"], capture_output=True, text=True, timeout=5)
+        if found.returncode not in (0, 1):
+            raise RuntimeError("Could not check for the own LaunchServices fixture.")
+        pids = [int(value) for value in found.stdout.split()]
+    else:
+        pids = [app_pid]
+    for pid in pids:
+        for terminate in (signal.SIGTERM, signal.SIGKILL):
+            if not is_fixture_process(pid, executable):
+                break
+            try:
+                os.kill(pid, terminate)
+            except ProcessLookupError:
+                break
+            deadline = time.monotonic() + 5
+            while time.monotonic() < deadline and is_fixture_process(pid, executable):
+                time.sleep(0.1)
+        if is_fixture_process(pid, executable):
+            raise RuntimeError("Own LaunchServices fixture did not exit.")
+
+
 def main():
-    parser = argparse.ArgumentParser(description="Explicit local demo QA; opens and terminates only its own temporary native app.")
+    parser = argparse.ArgumentParser(description="Explicit local demo QA; opens and terminates only its own temporary native app.", allow_abbrev=False)
     parser.add_argument("--run", action="store_true", required=True)
     parser.add_argument("--app", choices=("direct", "hub"), default="hub")
     parser.add_argument("--launchservices", action="store_true", help="Ad-hoc sign only the own temporary bundle and launch it through macOS open.")
-    parser.add_argument("--hold-seconds", type=int, default=0, help="Keep only this QA window alive for optional own-app CUA inspection, at most60 seconds.")
+    parser.add_argument("--hold-seconds", type=int, default=0, help="Keep this QA window alive for optional inspection, at most 60 seconds.")
     args = parser.parse_args()
     if sys.platform != "darwin":
         parser.error("This bundle/launch probe is macOS-only; Windows has a separate native CI job.")
     if not 0 <= args.hold_seconds <= 60:
-        parser.error("hold-seconds must be0..60")
-    module = pathlib.Path(__file__).resolve().parents[2]
-    root = pathlib.Path(tempfile.mkdtemp(prefix="alva-native-window-qa-"))
+        parser.error("hold-seconds must be 0..60")
+    root = pathlib.Path(tempfile.mkdtemp(prefix="alva-native-window-qa-")).resolve()
     print("Own QA artifacts: " + str(root), flush=True)
-    bundle = root / "AlvaWindowQA.app"
+    with tempfile.TemporaryDirectory(prefix="runtime-", dir=root) as runtime:
+        run_fixture(args, root, pathlib.Path(runtime))
+
+
+def run_fixture(args, root, runtime):
+    module = pathlib.Path(__file__).resolve().parents[2]
+    bundle = runtime / "AlvaWindowQA.app"
     executable = bundle / "Contents" / "MacOS" / "alva-window-qa"
     executable.parent.mkdir(parents=True)
     with (bundle / "Contents" / "Info.plist").open("wb") as output:
-        plistlib.dump({"CFBundleExecutable": executable.name, "CFBundleIdentifier": "work.alva.window.qa." + str(time.time_ns()), "CFBundleName": "AlvaWindowQA", "CFBundlePackageType": "APPL", "NSHighResolutionCapable": True}, output)
+        plistlib.dump({"CFBundleExecutable": executable.name, "CFBundleIdentifier": "work.alva.window.qa." + secrets.token_hex(16), "CFBundleName": "AlvaWindowQA", "CFBundlePackageType": "APPL", "NSHighResolutionCapable": True}, output)
     command = "alva-hub-desktop" if args.app == "hub" else "alva-desktop"
+    tags = "desktop,smoke" if args.app == "hub" else "desktop"
     environment = dict(os.environ, CGO_ENABLED="0", GOPROXY="off", GOTOOLCHAIN="local")
-    subprocess.run(["go", "build", "-mod=readonly", "-tags", "desktop", "-o", str(executable), "./cmd/" + command], cwd=module, env=environment, check=True)
+    subprocess.run(["go", "build", "-mod=readonly", "-tags", tags, "-o", str(executable), "./cmd/" + command], cwd=module, env=environment, check=True)
     credential = base64.urlsafe_b64encode(secrets.token_bytes(32)).rstrip(b"=").decode()
     invocation = [str(executable), "--demo", "--debug-listen", "127.0.0.1:0", "--debug-controls", "--debug-execution", "--startup-secrets-stdin"]
     invocation += ["--data-dir", str(root / "data")]
-    endpoint = None
     app_pid = None
     close_request = None
+    home = runtime / "home"
+    home.mkdir(mode=0o700)
+    tmp = runtime / "tmp"
+    tmp.mkdir(mode=0o700)
+    app_environment = {"PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "LANG": "en_US.UTF-8", "LC_ALL": "en_US.UTF-8", "HOME": str(home), "TMPDIR": str(tmp)}
+    startup = runtime / "startup-input.json"
     with (root / "native.log").open("wb") as output:
-        app_environment = {"PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "LANG": "en_US.UTF-8", "LC_ALL": "en_US.UTF-8", "TMPDIR": tempfile.gettempdir()}
-        startup = root / "startup-input.json"
         if args.launchservices:
+            startup.touch(mode=0o600, exist_ok=False)
             startup.write_text(json.dumps({"debug_token": credential}))
-            startup.chmod(0o600)
             subprocess.run(["/usr/bin/codesign", "--force", "--deep", "--sign", "-", str(bundle)], check=True)
-            child = subprocess.Popen(["/usr/bin/open", "-n", "-W", "--stdin", str(startup), "--stdout", str(root / "stdout.log"), "--stderr", str(root / "native.log"), str(bundle), "--args", *invocation[1:]], stdin=subprocess.DEVNULL, stdout=output, stderr=output, env=app_environment)
+            launch = ["/usr/bin/open", "-n", "-W", "--stdin", str(startup), "--stdout", str(root / "stdout.log"), "--stderr", str(root / "native.log")]
+            for name, value in app_environment.items():
+                launch.extend(("--env", name + "=" + value))
+            child = subprocess.Popen([*launch, str(bundle), "--args", *invocation[1:]], stdin=subprocess.DEVNULL, stdout=output, stderr=output, cwd=root, env=app_environment)
         else:
-            child = subprocess.Popen(invocation, stdin=subprocess.PIPE, stdout=output, stderr=output, env=app_environment)
+            child = subprocess.Popen(invocation, stdin=subprocess.PIPE, stdout=output, stderr=output, cwd=root, env=app_environment)
         try:
             if not args.launchservices:
-                child.stdin.write(json.dumps({"debug_token": credential}).encode())
-                child.stdin.close()
+                with child.stdin as pipe:
+                    pipe.write(json.dumps({"debug_token": credential}).encode())
             deadline = time.monotonic() + 40
 
             def wait_for(probe):
@@ -86,9 +135,12 @@ def main():
                 with opener.open(req, timeout=7) as response:
                     return response.read(4 * 1024 * 1024 + 1)
 
-            app_pid = json.loads(request("/v1/debug/health"))["process_id"]
-            if startup.exists():
-                startup.unlink()
+            health_pid = json.loads(request("/v1/debug/health"))["process_id"]
+            own_process = is_fixture_process(health_pid, executable) if args.launchservices else health_pid == child.pid
+            if not own_process:
+                raise RuntimeError("Diagnostics did not identify the own QA application.")
+            app_pid = health_pid
+            startup.unlink(missing_ok=True)
 
             views = wait_for(lambda: json.loads(request("/v1/debug/views"))["views"])
             view_id = views[0]["id"]
@@ -162,27 +214,24 @@ def main():
                 except Exception:
                     pass  # Normal final-window Close can close HTTP before its acknowledgement.
             try:
-                child.wait(timeout=8)
-            except subprocess.TimeoutExpired:
-                if args.launchservices:
-                    candidates = [app_pid] if isinstance(app_pid, int) and app_pid > 0 else []
-                    if not candidates:
-                        found = subprocess.run(["/usr/bin/pgrep", "-f", "^" + re.escape(str(executable)) + "([[:space:]]|$)"], capture_output=True, text=True)
-                        candidates = [int(value) for value in found.stdout.split() if value.isdigit()]
-                    for pid in candidates:
-                        identity = subprocess.run(["/bin/ps", "-p", str(pid), "-o", "command="], capture_output=True, text=True).stdout.strip()
-                        if identity == str(executable) or identity.startswith(str(executable) + " "):
-                            os.kill(pid, signal.SIGTERM)
-                elif child.poll() is None:
-                    child.send_signal(signal.SIGTERM)
                 try:
-                    child.wait(timeout=5)
+                    child.wait(timeout=8)
                 except subprocess.TimeoutExpired:
-                    child.kill()
-                    child.wait(timeout=5)
-            if startup.exists():
-                startup.unlink()
+                    child.terminate()
+                    try:
+                        child.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        child.kill()
+                        child.wait(timeout=5)
+            finally:
+                if args.launchservices:
+                    stop_launchservices_fixture(executable, app_pid)
+
+
+def exit_on_term(signum, _):
+    raise SystemExit(128 + signum)
 
 
 if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, exit_on_term)
     main()

@@ -1,9 +1,10 @@
 // INPUT: Synthetic committed tool events carrying adapter-normalized displays, the TranscriptWindow and a real saved workspace
-// OUTPUT: Display-to-view conversion per kind, start/end folding, body sources and jumps, display-less legacy events, page-edge merges, superseded todos, byte accounting and file tab pinning
+// OUTPUT: Display-to-view conversion per kind (including skill name/resource folding), start/end folding, body sources and jumps, display-less legacy events, page-edge merges, superseded todos, byte accounting, file tab pinning and tool-diff tab re-reads
 // POS: [L7 Hub product] Pure tool view tests independent of MyGo, native windows, tool names and engine names
 package product
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -72,6 +73,16 @@ func TestToolViewBodiesAndJumpsFollowTheDisplay(t *testing.T) {
 	noChild := toolBlock(t, "c", &engine.ToolDisplay{Kind: engine.ToolSubagent, Task: "Elsewhere"}, nil, "", true)
 	if v := noChild.Tool; v.Jump != ToolJumpTrace || v.Body != ToolBodyText {
 		t.Fatalf("subagent without a child: %+v", v)
+	}
+	// A skill keeps its name and resource path across start and end; a skill
+	// resource is not a project file, so it never jumps to the file panel.
+	skill := toolBlock(t, "k", &engine.ToolDisplay{Kind: engine.ToolSkill, Skill: "marker-reply", Path: "references/notes.md"}, &engine.ToolDisplay{Kind: engine.ToolSkill}, `{"text":"x"}`, false)
+	if v := skill.Tool; v.Kind != engine.ToolSkill || v.Skill != "marker-reply" || v.Path != "references/notes.md" || v.Jump != ToolJumpTrace || v.Body != ToolBodyText {
+		t.Fatalf("skill view: %+v", v)
+	}
+	listing := toolBlock(t, "k", &engine.ToolDisplay{Kind: engine.ToolSkill, Skill: "marker-reply", Listing: true}, &engine.ToolDisplay{Kind: engine.ToolSkill, Skill: "marker-reply"}, "{}", false)
+	if v := listing.Tool; !v.Listing || v.Skill != "marker-reply" {
+		t.Fatalf("skill listing view: %+v", v)
 	}
 }
 
@@ -202,5 +213,44 @@ func TestWorkspaceFileTabPinsOnlyRegularFilesInsideTheWorkspace(t *testing.T) {
 		if _, err := s.WorkspaceFileTab(t.Context(), session.ID, path); err == nil {
 			t.Fatal("pinned a path that is not a regular workspace file", path)
 		}
+	}
+}
+
+func TestWorkspaceToolDiffTabRereadsTheCallFromCommittedHistory(t *testing.T) {
+	s, session := resourceService(t)
+	edit := engine.BoundToolDisplay(engine.ToolDisplay{Kind: engine.ToolEdit, Path: "src/main.go", Files: 2, Added: number(1), Removed: number(1), Diff: &engine.ToolDiff{Old: "old line", New: "new line", Partial: true}})
+	history := []hub.HistoryEntry{
+		{Sequence: 1, SessionID: session.ID, TurnID: "turn", Input: "edit it"},
+		{Sequence: 2, SessionID: session.ID, TurnID: "turn", AttemptID: "attempt", Event: engine.Event{Kind: engine.ToolStart, ID: "edit", Name: "editor", Display: edit}},
+		{Sequence: 3, SessionID: session.ID, TurnID: "turn", AttemptID: "attempt", Event: engine.Event{Kind: engine.ToolEnd, ID: "edit", Name: "editor", Text: "ok"}},
+		{Sequence: 4, SessionID: session.ID, TurnID: "turn", AttemptID: "attempt", Event: engine.Event{Kind: engine.ToolEnd, ID: "read", Name: "reader", Text: "body", Display: &engine.ToolDisplay{Kind: engine.ToolRead, Path: "a.go"}}},
+	}
+	s.Transcripts = &TranscriptService{Store: &memoryHistory{entries: history}}
+	tab := hub.WorkspaceTab{ID: "diff-tab", Kind: "tool-diff", Title: "main.go 改动", BranchID: session.ActiveBranchID, URI: "attempt/edit", Cursor: 3}
+	if err := (hub.WorkspaceView{SessionID: session.ID, Tabs: []hub.WorkspaceTab{tab}, Active: tab.ID}).Validate(); err != nil {
+		t.Fatal("tool diff tab is not a valid saved location", err)
+	}
+	page, err := s.WorkspaceResource(t.Context(), session.ID, tab)
+	if err != nil || page.ToolDiff == nil || page.ToolDiff.Path != "src/main.go" || page.ToolDiff.Files != 2 || page.ToolDiff.Diff == nil || page.ToolDiff.Diff.Old != "old line" || page.ToolDiff.Diff.New != "new line" || !page.ToolDiff.Diff.Partial || len(page.Body.Data) != 0 {
+		t.Fatalf("tool diff tab did not re-read the call's displayed diff: %+v %v", page.ToolDiff, err)
+	}
+	// An unknown position falls back to the latest history.
+	tab.Cursor = 0
+	if page, err = s.WorkspaceResource(t.Context(), session.ID, tab); err != nil || page.ToolDiff == nil || page.ToolDiff.Diff == nil {
+		t.Fatal("tool diff tab without a position did not read the latest history", err)
+	}
+	for _, block := range []string{"attempt/read", "attempt/missing"} {
+		tab.URI = block
+		if _, err = s.WorkspaceResource(t.Context(), session.ID, tab); !errors.Is(err, hub.ErrNotFound) {
+			t.Fatal("a block that is not an edit call answered a diff", block, err)
+		}
+	}
+	tab.URI = ""
+	if err = (hub.WorkspaceView{SessionID: session.ID, Tabs: []hub.WorkspaceTab{tab}, Active: tab.ID}).Validate(); err == nil {
+		t.Fatal("a tool diff tab without its block was accepted")
+	}
+	tab.URI, tab.BranchID = "attempt/edit", "foreign-branch"
+	if _, err = s.WorkspaceResource(t.Context(), session.ID, tab); !errors.Is(err, hub.ErrNotFound) {
+		t.Fatal("a tool diff tab of a foreign branch was read", err)
 	}
 }

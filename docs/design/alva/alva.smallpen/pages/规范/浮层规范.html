@@ -1,0 +1,122 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>规范 / 浮层规范</title>
+  <link rel="stylesheet" href="../../tokens.css">
+</head>
+<body data-canvas="02 界面规范" class="w-[1496px] h-fit flex flex-col items-start gap-8 p-8 bg-canvas">
+  <div data-name="Heading" class="flex flex-col w-full h-fit gap-2">
+    <p data-name="Title" class="w-full h-fit type-heading-strong text-text">浮层规范</p>
+    <p data-name="Summary" class="w-full h-fit type-body text-secondary">Dialog 定义内容怎样组织。Modal 表示背景暂时不可操作。Alva 的居中对话框打开时进入模态状态。</p>
+  </div>
+  <div data-name="Examples" class="flex flex-row w-full h-fit items-start gap-6">
+    <div data-name="PopupExample" class="flex flex-col w-[320px] h-fit gap-4">
+      <p data-name="PopupTitle" class="w-full h-fit type-subtitle-strong text-text">锚定浮层（Popup）</p>
+      <div data-name="PopupScene" class="flex flex-col w-full h-[368px] items-start gap-6 p-6 rounded-card border border-border border-inside bg-surface">
+        <div data-name="PermissionSetting" class="flex flex-col w-full h-fit gap-2">
+          <p data-name="PermissionLabel" class="w-full h-fit type-body-strong text-text">审批方式</p>
+          <p data-name="PermissionDescription" class="w-full h-fit type-caption text-secondary">新任务请求在工作区执行操作时使用。</p>
+        </div>
+        <div data-name="PermissionPopup" class="flex flex-col w-full h-fit items-start gap-1">
+          <sp-use component="Button" data-name="PopupAnchor" props="Kind: Secondary; State: Focus; Content: Trailing" class="w-fit h-control-height">
+            <p data-name="Label">每次询问</p>
+          </sp-use>
+          <sp-use component="PermissionMenu" data-name="PopupPanel" props="Mode: Ask" class="w-[240px] h-fit"></sp-use>
+        </div>
+      </div>
+      <div data-name="PopupRules" class="flex flex-col w-full h-fit gap-2">
+        <p data-name="AnchorRule" class="w-full h-fit type-body text-text">对齐触发控件，默认留 4 dp。空间不足时翻到另一侧，始终留在窗口内。</p>
+        <p data-name="PopupDismiss" class="w-full h-fit type-body text-secondary">背景保持可见。点外关闭，按 Esc 关闭时焦点回到触发控件。</p>
+      </div>
+    </div>
+    <div data-name="DialogExample" class="flex flex-col w-[520px] h-fit gap-4">
+      <p data-name="DialogTitle" class="w-full h-fit type-subtitle-strong text-text">对话框（Dialog）</p>
+      <div data-name="DialogPanel" class="flex flex-col w-full h-[368px] items-start gap-3 p-6 pr-2 rounded-card border border-border border-inside bg-surface shadow-popup">
+        <div data-name="HeaderFrame" class="flex flex-col w-full h-fit pr-4">
+          <sp-use component="DialogHeader" data-name="FixedHeader" class="w-full h-fit">
+            <div data-name="Copy">
+              <p data-name="Description" class="shown">OpenAI · api.openai.com</p>
+              <p data-name="Title">添加连接</p>
+            </div>
+          </sp-use>
+        </div>
+        <div data-name="BodyViewport" class="relative flex flex-col w-full h-full min-h-0 items-start gap-4 pr-4 overflow-hidden">
+          <div data-name="KeysHeading" class="flex flex-row w-full h-fit items-center gap-2">
+            <p data-name="KeysTitle" class="w-full h-fit type-subtitle-strong text-text">密钥</p>
+            <sp-use component="Button" data-name="BackupKey" props="Kind: Ghost; State: Default; Content: Leading" class="w-fit h-control-height">
+              <p data-name="Label">添加备用密钥</p>
+            </sp-use>
+          </div>
+          <sp-use component="Field" data-name="ApiKey" props="State: Default" class="w-full h-fit">
+            <div data-name="Heading"><p data-name="Title">API Key</p><sp-use data-name="Help" class="shown"></sp-use></div>
+            <p data-name="Hint" class="hidden">可在 platform.openai.com 创建 API Key。</p>
+            <sp-use data-name="Control" props="Kind: Password; State: Default"><p data-name="Value">粘贴你的 API Key</p></sp-use>
+          </sp-use>
+          <sp-use component="Button" data-name="ConnectionSettings" props="Kind: Ghost; State: Default; Content: Leading" class="w-fit h-control-height">
+            <sp-use data-name="Icon" props="Name: ChevronRight"></sp-use>
+            <p data-name="Label">高级设置</p>
+          </sp-use>
+          <div data-name="ScrollbarTrack" class="absolute right-0 top-1 bottom-0 flex flex-col w-3 items-center justify-start">
+            <div data-name="ScrollbarThumb" class="w-[6px] h-[112px] rounded-pill bg-secondary opacity-[0.55]"></div>
+          </div>
+        </div>
+        <div data-name="FooterFrame" class="flex flex-col w-full h-fit pr-4">
+          <sp-use component="DialogFooter" data-name="FixedFooter" class="w-full h-fit">
+            <p data-name="Scope" class="hidden"></p>
+            <sp-use data-name="Cancel" props="Kind: Ghost; Content: Text; State: Default"></sp-use>
+            <sp-use data-name="Save"><p data-name="Label">保存连接</p></sp-use>
+          </sp-use>
+        </div>
+      </div>
+      <div data-name="DialogRules" class="flex flex-col w-full h-fit gap-2">
+        <p data-name="DialogStructure" class="w-full h-fit type-body text-text">连接表单由标题、可滚动正文和固定操作区组成。这里单独展示容器结构，实际打开时进入模态状态。</p>
+        <p data-name="DialogBoundary" class="w-full h-fit type-body text-secondary">在窗口内居中，四周至少留 24 dp，并避开原生标题栏。</p>
+      </div>
+    </div>
+    <div data-name="ModalExample" class="flex flex-col w-full h-fit gap-4">
+      <p data-name="ModalTitle" class="w-full h-fit type-subtitle-strong text-text">模态状态（Modal）</p>
+      <div data-name="ModalScene" class="relative flex flex-col w-full h-[368px] items-center justify-center rounded-card border border-border border-inside bg-surface overflow-hidden">
+        <div data-name="RuntimeBackdrop" class="absolute left-0 top-0 right-0 bottom-0 flex flex-col gap-3 p-4">
+          <div data-name="RuntimeHeader" class="flex flex-row w-full h-fit items-center gap-2">
+            <p data-name="RuntimeTitle" class="w-full h-fit type-subtitle-strong text-text">运行状态</p>
+            <sp-use component="Button" data-name="Refresh" props="Kind: Ghost; State: Default; Content: Leading" class="w-fit h-control-height">
+              <sp-use data-name="Icon" props="Name: Refresh"></sp-use>
+              <p data-name="Label">刷新</p>
+            </sp-use>
+          </div>
+          <div data-name="RuntimeList" class="w-full h-full rounded-ctrl bg-subtle"></div>
+          <p data-name="RuntimeStatus" class="w-full h-fit type-caption text-secondary">当前有 1 个任务正在运行</p>
+        </div>
+        <div data-name="ModalScrim" class="absolute left-0 top-0 right-0 bottom-0 bg-scrim opacity-[0.35]"></div>
+        <div data-name="StopTurnDialog" class="flex flex-col w-[480px] h-fit items-start gap-2 p-6 rounded-card border border-border border-inside bg-surface shadow-popup">
+          <sp-use component="DialogHeader" data-name="StopHeader" class="w-full h-fit">
+            <div data-name="Copy">
+              <p data-name="Title">停止「实现登录表单」？</p>
+              <p data-name="Description" class="shown">alva-agent · Codex · 已运行 3 分 12 秒</p>
+            </div>
+          </sp-use>
+          <div data-name="StopFacts" class="flex flex-col w-full h-fit gap-2">
+            <p data-name="WhatStops" class="w-full h-fit type-body text-text">会结束这个任务，以及由它启动的进程。</p>
+            <p data-name="WhatStays" class="w-full h-fit type-caption text-secondary">已生成的内容会保留，可在会话里点「继续」。</p>
+          </div>
+          <sp-use component="DialogFooter" data-name="StopActions" class="w-full h-fit">
+            <p data-name="Scope" class="hidden"></p>
+            <sp-use data-name="Cancel" props="Kind: Ghost; State: Focus; Content: Text"></sp-use>
+            <sp-use data-name="Save" props="Kind: Danger; State: Default; Content: Text"><p data-name="Label">停止任务</p></sp-use>
+          </sp-use>
+        </div>
+      </div>
+      <div data-name="ModalRules" class="flex flex-col w-full h-fit gap-2">
+        <p data-name="BlockedBackground" class="w-full h-fit type-body text-text">35% 遮罩下仍看得见运行状态，但背景无法操作。Tab 只在确认框内移动，初始焦点在「取消」。</p>
+        <p data-name="ModalDismiss" class="w-full h-fit type-body text-secondary">按 Esc 或点遮罩可关闭，焦点随即回到触发控件。表单保存期间可暂时阻止关闭。</p>
+      </div>
+    </div>
+  </div>
+  <div data-name="ScrollRule" class="flex flex-col w-full h-fit gap-3 pt-6 border-t border-border border-inside">
+    <p data-name="ScrollTitle" class="w-full h-fit type-subtitle-strong text-text">独立滚动轨道</p>
+    <p data-name="ScrollGeometry" class="w-full h-fit type-body-strong text-text">正文边缘 → 4 dp 间隔 → 12 dp 轨道 → 8 dp 外留白 → 面板边框</p>
+    <p data-name="ScrollBehavior" class="w-full h-fit type-body text-secondary">仅正文溢出时显示原生滚动条。短内容仍与标题、底部操作区对齐。</p>
+  </div>
+</body>
+</html>

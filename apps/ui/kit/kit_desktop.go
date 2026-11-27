@@ -45,7 +45,7 @@ const (
 	// Primary buttons dim instead of changing fill: the Foundation Primary hover and pressed opacities.
 	hoverOpacity   = .98
 	pressedOpacity = .96
-	// mirror flips an icon horizontally (PanelLeft).
+	// mirror reverses a scale axis to flip an icon.
 	mirror       = -1
 	tipGap       = 6
 	menuMinWidth = 200
@@ -139,6 +139,13 @@ func popupShadow(e ui.Element, p theme.Palette) ui.Element {
 // popupSurface styles a floating panel with the design popover recipe: surface, border, card radius,
 // space.2 padding and the popup shadow.
 func popupSurface(e ui.Element, p theme.Palette) ui.Element {
-	e.Padding(theme.Space2).Gap(theme.Space1).Radius(theme.RadiusCard).Background(col(p.Surface)).Border(1, col(p.Border))
+	border := col(p.Border)
+	e.Padding(theme.Space2).Gap(theme.Space1).Radius(theme.RadiusCard).Background(col(p.Surface)).DrawOver(func(pt *ui.Painter, r ui.Rect) {
+		pt.Stroke(r, border, theme.RadiusCard, 1)
+	})
 	return popupShadow(e, p)
+}
+
+func anchoredPopupSurface(e ui.Element, p theme.Palette) ui.Element {
+	return popupSurface(e, p).Margin(theme.Space1, 0, 0)
 }

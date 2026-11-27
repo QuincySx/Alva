@@ -223,7 +223,7 @@ func TestNativeOptionalToolsAndHumanClarification(t *testing.T) {
 	}
 	p.applyDetail()
 	tester := ui.NewTester(workspaceStaticView(p), 1400, 1600)
-	if err = workspaceTestMenu(tester, "会话设置"); err != nil {
+	if err = workspaceTestSettingsCategory(tester, "Plugins and tools"); err != nil {
 		t.Fatal(err)
 	}
 	// The settings entries render only once the form has loaded, which

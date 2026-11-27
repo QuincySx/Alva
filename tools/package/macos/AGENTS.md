@@ -1,15 +1,35 @@
 # macOS packaging
-> 显式调用的 Alva.app 打包脚本：编译、组装、签名、产出 zip/dmg。
+> 构建 macOS 正式发行包，在本机安装 Alva Debug。
 
 ## 地位
-维护者发布工具，不进入生产包、不被测试或 CI 隐式运行；不启动 GUI。
+
+供维护者打包正式版和安装本机 Debug 版。
+
 ## 逻辑
-build.sh 以 CGO_ENABLED=0 构建 -tags desktop 的 cmd/alva-hub-desktop，组装 build/macos/Alva.app（Info.plist、Alva.icns、Resources/alva-launch.json），ad-hoc 签名后用 ditto 出 zip、hdiutil 出 dmg。ALVA_SIGN_IDENTITY 切换 Developer ID（hardened runtime），ALVA_NOTARY_PROFILE 再追加 notarytool 公证与 stapler。默认不写 launch profile，App 运行时使用当前用户的 ~/Library/Application Support/Alva；只有显式 ALVA_DATA_DIR 才在签名前写入只含 --data-dir 的 profile（之后改动会使签名失效），不含 --demo 与秘密。
+
+两个渠道均以 `CGO_ENABLED=0` 和 `-tags desktop` 构建同一个生产入口 `cmd/alva-hub-desktop`，组装 Info.plist、图标与许可并验证签名。
+
+| 渠道 | 构建命令 | 应用包与标识 |
+|---|---|---|
+| Release（默认） | `tools/package/macos/build.sh` | `build/macos/Alva.app`、zip 和 dmg，默认 `work.alva.hub` |
+| Debug | `ALVA_CHANNEL=debug tools/package/macos/build.sh` | `build/macos-debug/Alva Debug.app`，固定 `work.alva.hub.debug` |
+
+Debug 保留 Go 符号和本地源码路径，仅产出 ad-hoc 签名的应用包。Release 可通过 `ALVA_BUNDLE_ID` 指定专用标识，`work.alva.hub.debug` 由 Debug 保留。Release 默认使用 ad-hoc 签名，`ALVA_SIGN_IDENTITY` 可切换至 Developer ID（hardened runtime），`ALVA_NOTARY_PROFILE` 启用 notarytool 公证与 stapler。
+
+本机安装脚本默认选择 Debug，先校验签名与渠道标识，再原位替换 Debug 应用包。开发、实机验收和正式发版的操作顺序见[开发与测试手册](../../qa/AGENTS.md)。
+
 ## 约束
-ALVA_DATA_DIR 必须绝对路径（launch_profile 拒绝相对路径且不展开 ~ 或 $HOME）；默认取构建机 HOME，仅适合本机，分发需 launch_profile 支持 home 相对目录。输出仅在被忽略的 /build/。公证需 Apple Developer 账号，脚本默认不执行。图标源图为仓库内 icon-1024.png，由 make_icon_source.py（仅标准库）生成，用 sips/iconutil 派生 icns。
+
+两个渠道无参启动时默认使用当前用户的 `~/Library/Application Support/Alva`，顺次运行可复用已保存的连接、模型及会话。直接执行开发版程序时可传 `--use-app-data`。单独调用打包脚本且显式指定绝对路径 `ALVA_DATA_DIR` 时，签名前写入仅含 `--data-dir` 的启动配置。启动配置使用字面路径，改动后须重新签名。
+
+构建输出仅在被忽略的 `/build/` 下，各渠道独立。公证需 Apple Developer 账号，由 Release 显式启用。仓库内的图标源图 `icon-1024.png` 由只用标准库的 `make_icon_source.py` 生成，打包使用 sips 和 iconutil 派生 icns。截图与报告使用同一份构建。临时预览程序退出后清理，保留用户数据和评测原件。
+
 ## 业务域清单
+
 | 路径 | 职责 |
 |---|---|
-| build.sh | 构建、组装、签名、可选公证、zip/dmg |
+| build.sh | 按渠道构建、组装及签名，声明局域网模型连接用途，在 `Contents/Resources/Licenses` 收录根 LICENSE/NOTICE 与 Mermaid 上游许可。Release 额外打包 zip/dmg，可选公证 |
+| install.sh | 构建并验证 Debug，原位更新 `~/Applications/Alva Debug.app` |
 | make_icon_source.py | 确定性生成占位图标源图 |
 | icon-1024.png | 图标源图（1024 透明底圆角方块 + A） |
+| LICENSE.x-image / LICENSE.go-mp3 | 随应用包附带的图片与 MP3 解码器许可 |

@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/QuincySx/Alva/apps/ui/kit/theme"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -146,22 +147,37 @@ func TestPreferencesFlatFoundationLayout(t *testing.T) {
 		t.Run(fmt.Sprint(width), func(t *testing.T) {
 			service := preferenceFixture(t)
 			p := NewNativePage(service)
-			tester := ui.NewTester(workspaceStaticView(p), width, 850)
+			height, navWidth, padding := 850, float32(208), float32(24)
+			if width == 960 {
+				height, navWidth, padding = 680, 176, 16
+			}
+			tester := ui.NewTester(workspaceStaticView(p), width, height)
 			tester.SetTitleBar(ui.TitleBar{Height: 52, Left: 86})
 			openPreferencePage(t, p, tester)
-			title, _ := tester.Find("General page title")
+			pageTitle, titleOK := tester.AccessByRole(ui.RoleHeading, "通用")
+			title := pageTitle.Bounds
 			appearance, _ := tester.Find("Preferences appearance")
+			reading, _ := tester.Find("Preferences reading")
+			preview, previewOK := tester.Find("Reading preview")
+			previewTitle, previewTitleOK := tester.Find("聊天预览")
 			save, _ := tester.Find("Save preferences")
 			motion, _ := tester.Find("Reduce application motion")
-			wantWidth := min(float32(752), float32(width)-280)
+			actions, _ := tester.Find("Preference actions")
+			mainX := navWidth + 16
+			wantWidth := min(float32(704), float32(width)-mainX-8) - padding*2
 			main, _ := tester.Find("Settings main surface")
 			back, backOK := tester.Find("Back to workspace")
-			// B3: root/nav gap8, header36 above the paper at y52, then the
-			// existing body24, 36px title and 16px section spacing.
-			if main != (ui.Rect{X: 224, Y: 52, W: float32(width - 232), H: 790}) || !backOK || back.X != 232 || back.Y != 10 || back.H != 32 ||
-				title.X != 248 || title.Y != 76 || appearance.X != 248 || appearance.Y != 122 || appearance.W != wantWidth || appearance.H != 217 ||
-				save.Y != 447.8 || save.X+save.W != title.X+title.W || motion.X != save.X+30 || motion.Y != 307 || motion.W != 38 || motion.H != 24 {
-				t.Fatal("General no longer follows flat bounded saved rows", title, appearance, save, motion)
+			if main != (ui.Rect{X: mainX, Y: 52, W: float32(width) - mainX - 8, H: float32(height - 60)}) ||
+				!backOK || back.X != main.X+8 || back.Y != 10 || back.H != 32 ||
+				!titleOK || title.X != main.X+padding || title.Y != main.Y+padding ||
+				appearance.X != title.X || appearance.Y != title.Y+title.H+theme.Space4 || appearance.W != wantWidth ||
+				reading.X != appearance.X || reading.Y != appearance.Y+appearance.H+theme.Space4 || reading.W != appearance.W ||
+				!previewOK || !previewTitleOK || preview.X != reading.X || preview.W != reading.W || preview.Y+preview.H != reading.Y+reading.H ||
+				previewTitle.X != preview.X+theme.Space3 || previewTitle.Y != preview.Y+theme.Space3 ||
+				math.Abs(float64(actions.Y-preview.Y-preview.H-theme.Space4)) > .1 || save.Y != actions.Y+theme.Space3 ||
+				save.X+save.W != title.X+title.W || save.Y+save.H > main.Y+main.H ||
+				motion.X+motion.W != appearance.X+appearance.W || motion.Y >= reading.Y || motion.W != 38 || motion.H != 24 {
+				t.Fatal("General lost its bounded appearance and reading groups or adjacent Save", title, appearance, reading, preview, actions, save, motion)
 			}
 		})
 	}

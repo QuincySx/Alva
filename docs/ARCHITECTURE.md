@@ -85,6 +85,10 @@ CLI显式配置端点/模型/秘密，默认plan，--run才执行；Hub预览后
 
 SmallPen页面描述布局、组件和交互意图；可运行能力以Go入口、共享服务与耐久事实为准。新增页面先找现有owner及端口，再补缺失领域，不能按“每页一个Service、每层一份规则”重复实现。
 
+右侧工作区是桌面面板插件的宿主。每个窗口装配一份[内置面板目录](../apps/hub/desktop/workspace_panels_desktop.go)。各面板提供入口、支持的标签类型、正文、标签外观与观察清理。宿主负责「＋」、空态、标签选择、弹出与位置恢复。一个面板可以承接多种标签，例如项目文件同时承接目录浏览和双击打开的文件。
+
+面板调用各自的业务能力。[项目文件](../apps/projectfiles/AGENTS.md)接受明确的目录，[网页阅读](../apps/webreader/AGENTS.md)接受 HTTP(S) 地址，两者都能由其他 Go 程序直接使用。「Git 改动」通过 Hub 的 Git 服务绑定当前会话和已授权的工作树，只读查询仓库状态和差异。Git 服务保留独立的后台暂存、取消暂存和提交契约。面板随桌面程序装配，SDK 的 Agent Plugin 另有自己的执行契约。
+
 | 业务域 | 政策与执行owner | 持久化事实 | 入口与当前边界 |
 |---|---|---|---|
 | 会话、分支、草稿 | HubService明确提交；product/routing统一账户/计费准入；唯一Runtime拥有执行与取消/join | Session/Branch/Turn/Attempt；原件仍在native Repository | 桌面与HTTP；提交携带明确引用集合，不能隐式消费整个session草稿；历史branch导航不授予新执行 |

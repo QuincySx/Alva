@@ -8,14 +8,25 @@
 <body data-canvas="01 产品界面" class="w-viewport-width h-viewport-height flex flex-row items-start justify-start gap-2 p-2 bg-canvas">
   <sp-use component="Sidebar" data-name="Sidebar" props="Area: Work" class="w-sidebar h-full">
     <div data-name="Brand">
+      <sp-use data-name="Search" data-click="overlay:工作台/搜索会话; position: center; relative-to: page; backdrop; close-outside"></sp-use>
       <sp-use data-name="NewTask" data-click="工作台/21 新任务"></sp-use>
     </div>
     <div data-name="SidebarSurface">
       <sp-use data-name="Partners" data-click="伙伴/27 智能体会话"></sp-use>
       <div data-name="Navigation">
+        <div data-name="ProjectHeader">
+          <sp-use data-name="AddProject" data-click="overlay:交互/46h 添加项目菜单; position: bottom-left; relative-to: self; close-outside"></sp-use>
+        </div>
+        <div data-name="ProjectSessions">
+          <div data-name="ProjectDiscussion">
+            <sp-use data-name="More" data-click="overlay:工作台/任务行菜单; position: bottom-left; relative-to: self; close-outside"></sp-use>
+          </div>
+        </div>
         <div data-name="WorktreeList">
           <div data-name="MainWorktreeRow">
-            <sp-use data-name="MainWorktree" data-click="工作台/22 对话与面板"></sp-use>
+            <sp-use data-name="MainWorktree" data-click="工作台/22 对话与面板">
+              <p data-name="Meta" class="shown text-warning">1 项待审批</p>
+            </sp-use>
           </div>
           <div data-name="LoginWorktreeRow" class="bg-transparent">
             <sp-use data-name="LoginWorktree" props="State: Default; Depth: Child" data-click="工作台/22 对话与面板"></sp-use>
@@ -24,47 +35,62 @@
             <sp-use data-name="LoginSessionPrimary" props="State: Default; Depth: Grandchild"></sp-use>
           </div>
         </div>
+        <div data-name="SecondThread">
+          <sp-use data-name="Session">
+            <p data-name="Meta" class="shown text-unread">●</p>
+          </sp-use>
+        </div>
         <div data-name="CurrentThread">
-          <sp-use data-name="Session" props="State: Selected" data-click="工作台/40 等待用户回答"></sp-use>
+          <sp-use data-name="Session" props="State: Selected" data-click="工作台/40 等待用户回答">
+            <p data-name="Meta" class="shown text-warning">待回答</p>
+          </sp-use>
         </div>
       </div>
       <div data-name="Footer">
+        <div data-name="Owner" data-click="overlay:交互/46e 工作台操作; position: top-left; relative-to: self; close-outside"></div>
+        <p data-name="OwnerName" data-click="overlay:交互/46e 工作台操作; position: top-left; relative-to: self; close-outside"></p>
         <sp-use data-name="OpenSettings" data-click="设置/31 通用"></sp-use>
       </div>
     </div>
   </sp-use>
-  <div data-name="Main" class="flex flex-col w-full h-full items-start justify-start rounded-card bg-surface">
-    <sp-use component="PageHeader" data-name="Header" props="Navigation: Expanded" class="w-full h-control-height">
-      <div data-name="Copy">
-        <p data-name="Description">alva-agent · 当前会话</p>
-        <p data-name="Title">整理桌面工作台</p>
+  <div data-name="Main" class="flex flex-col w-full h-full items-start justify-start gap-2">
+    <div data-name="ChatHeader" class="flex flex-row w-full h-header items-center justify-start gap-1 px-2">
+      <sp-use component="Icon" data-name="ConversationIcon" props="Name: Chat" class="w-icon-size h-icon-size"><p data-name="Glyph" class="text-secondary"></p></sp-use>
+      <p data-name="ChatTitle" class="w-full min-w-[0px] h-fit text-text type-body-strong">整理桌面工作台</p>
+      <div data-name="WorkspaceViewSwitch" class="flex flex-row w-fit h-fit items-center gap-1 p-1 rounded-ctrl bg-subtle">
+        <sp-use component="Segment" data-name="ConversationView" props="State: Selected" class="h-[24px]"><p data-name="Label" class="text-text">对话</p></sp-use>
+        <sp-use component="Segment" data-name="TraceView" props="State: Default" class="h-[24px]"><p data-name="Label" class="text-secondary">轨迹</p></sp-use>
       </div>
-    </sp-use>
-    <div data-name="Body" class="flex flex-row w-full h-full items-center justify-start">
-      <div data-name="Conversation" class="flex flex-col w-full h-full items-start justify-start gap-3 p-4">
-        <div data-name="UserTurn" class="flex flex-row w-full h-fit items-start justify-end max-w-[960px]">
-          <div data-name="UserMessage" class="flex flex-col w-fit h-fit items-start justify-start px-3 py-2 rounded-card bg-subtle">
-            <p data-name="UserText" class="w-fit h-fit type-subtitle-reading text-text">把模型连接和伙伴群聊的流程整理成一份可实现的方案。</p>
+      <sp-use component="IconButton" data-name="ConversationActions" props="State: Default" data-click="overlay:交互/46b 会话操作; position: bottom-right; relative-to: self; close-outside"><sp-use data-name="Icon" props="Name: More"></sp-use></sp-use>
+      <sp-use component="IconButton" data-name="RightWorkspaceToggle" props="State: Default"><sp-use data-name="Icon" props="Name: Panel"></sp-use></sp-use>
+    </div>
+    <div data-name="ConversationSurface" class="flex flex-col w-full h-full min-h-[0px] items-start justify-start rounded-card bg-surface">
+      <div data-name="Body" class="flex flex-row w-full h-full items-center justify-start">
+        <div data-name="Conversation" class="flex flex-col w-full h-full items-start justify-start gap-3 p-4">
+          <div data-name="UserTurn" class="flex flex-row w-full h-fit items-start justify-end max-w-[960px]">
+            <div data-name="UserMessage" class="flex flex-col w-fit h-fit items-start justify-start px-3 py-2 rounded-card bg-subtle">
+              <p data-name="UserText" class="w-fit h-fit type-subtitle-reading text-text">把模型连接和伙伴群聊的流程整理成一份可实现的方案。</p>
+            </div>
           </div>
-        </div>
-        <sp-use component="Question" data-name="Question" props="State: Pending" class="w-full h-fit max-w-[960px]">
-          <div data-name="Footer">
-            <sp-use data-name="Submit" data-click="工作台/22 对话与面板"></sp-use>
-          </div>
-        </sp-use>
-        <div data-name="MessageSpace" class="flex flex-col w-full h-full items-start justify-start">
-        </div>
-        <sp-use component="Composer" data-name="Composer" props="State: Waiting" class="w-full h-fit max-w-[960px]">
-          <div data-name="Editor">
-            <p data-name="Prompt">回答上方问题后继续</p>
-<div data-name="Controls"><sp-use data-name="Send"></sp-use></div>
-          </div>
-        </sp-use>
-        <div data-name="ThreadFooter" class="flex flex-row w-full h-[0px] items-center justify-end gap-2 max-w-[960px] hidden">
-          <p data-name="ThreadState" class="w-full h-fit type-caption text-secondary hidden">等待你的回答</p>
-          <sp-use component="Badge" data-name="Context" props="Tone: Neutral" class="w-fit h-fit hidden">
-            <p data-name="Label" class="w-[74px]">Context  18%</p>
+          <sp-use component="Question" data-name="Question" props="State: Pending" class="w-full h-fit max-w-[960px]">
+            <div data-name="Footer">
+              <sp-use data-name="Submit" data-click="工作台/22 对话与面板"></sp-use>
+            </div>
           </sp-use>
+          <div data-name="MessageSpace" class="flex flex-col w-full h-full items-start justify-start">
+          </div>
+          <sp-use component="Composer" data-name="Composer" props="State: Waiting" class="w-full h-fit max-w-[960px]">
+            <div data-name="Editor">
+              <p data-name="Prompt">回答上方问题后继续</p>
+  <div data-name="Controls"><sp-use data-name="Send"></sp-use></div>
+            </div>
+          </sp-use>
+          <div data-name="ThreadFooter" class="flex flex-row w-full h-[0px] items-center justify-end gap-2 max-w-[960px] hidden">
+            <p data-name="ThreadState" class="w-full h-fit type-caption text-secondary hidden">等待你的回答</p>
+            <sp-use component="Badge" data-name="Context" props="Tone: Neutral" class="w-fit h-fit hidden">
+              <p data-name="Label" class="w-[74px]">Context  18%</p>
+            </sp-use>
+          </div>
         </div>
       </div>
     </div>

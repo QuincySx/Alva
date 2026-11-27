@@ -59,7 +59,7 @@ func TestWorkspaceNativeTitleBarFactsKeepOneAlignedShell(t *testing.T) {
 						region, regionOK := tester.Find("Workspace header region")
 						body, bodyOK := tester.Find("New task welcome")
 						panel, panelOK := tester.Find("Open resource workspace")
-						more, moreOK := tester.Find("More actions")
+						more, moreOK := tester.Find("Resource tab actions")
 						title, titleOK := tester.Find("Workspace title 新任务")
 						_, sourceShown := tester.Find("私有工作区 · 项目")
 						if !mainOK || main != (ui.Rect{X: mainX, Y: paperY, W: mainWidth, H: 850 - paperY - workspaceWindowInset}) ||
@@ -127,9 +127,7 @@ func TestWorkspaceNativeSettingsReturnAvoidsControlsAndPreservesDraft(t *testing
 			p.changeWorkspaceSidebar(348, true)
 			tester := ui.NewTester(workspaceStaticView(p), 960, 680)
 			tester.SetTitleBar(bar)
-			if err := workspaceTestMenu(tester, "设置"); err != nil {
-				t.Fatal(err)
-			}
+			tester.Key(ui.Cmd, ui.KeyComma)
 			settlePreferences(t, p, tester)
 			header, ok := tester.Find("Settings header")
 			nav, navOK := tester.Find("Settings navigation header")
@@ -151,9 +149,7 @@ func TestWorkspaceNativeSettingsReturnAvoidsControlsAndPreservesDraft(t *testing
 			if _, ok := tester.Find("Session navigation"); ok {
 				t.Fatal("settings return restored an unwanted rail")
 			}
-			if err := workspaceTestMenu(tester, "新任务"); err != nil {
-				t.Fatal(err)
-			}
+			tester.Key(ui.Cmd, ui.KeyN)
 			if p.selected != "" || service.Runtime.HasActive() {
 				t.Fatal("More new task created or executed a session")
 			}
@@ -161,56 +157,54 @@ func TestWorkspaceNativeSettingsReturnAvoidsControlsAndPreservesDraft(t *testing
 	}
 }
 
-func TestWorkspaceNativeConnectionSheetUsesOneSafeReturn(t *testing.T) {
+func TestWorkspaceNativeConnectionFormUsesOneSafeReturn(t *testing.T) {
 	for _, bar := range []ui.TitleBar{{}, {Height: 52, Left: 86}, {Height: 52, Right: 138}} {
-		for _, form := range []bool{false, true} {
-			t.Run(fmt.Sprintf("bar=%v/form=%v", bar, form), func(t *testing.T) {
-				service, store := connectionsFixture(t)
-				p := NewNativePage(service)
-				p.model.Draft = "workspace draft beside sheet"
-				p.openConnections()
-				tester := ui.NewTester(workspaceStaticView(p), 960, 680)
-				tester.SetTitleBar(bar)
-				settleConnections(t, p, tester)
-				p.connections.mode = "sources"
-				label, dialogLabel := "返回模型与连接", "Connection source dialog"
-				if form {
-					p.chooseConnectionSource("OpenAI")
-					p.connections.draft.Name = "preserved source draft"
-					label, dialogLabel = "Back from connection form", "Connection form dialog"
-				}
-				tester.Frame()
-				header, headerOK := tester.Find("Connection sheet header")
-				region, regionOK := tester.Find("Connection sheet header region")
-				body, bodyOK := tester.Find("Connection sheet body")
-				back, backOK := tester.Find(label)
-				dialog, dialogOK := tester.Find(dialogLabel)
-				if !headerOK || !regionOK || !bodyOK || !backOK || !dialogOK || header.H != 36 || back.H != 32 ||
-					back.Y != header.Y+2 || back.X != workspaceWindowInset+b3LeftSafe(bar, workspaceWindowInset) || body.Y != region.Y+region.H ||
-					dialog.Y < body.Y+24 || dialog.Y+dialog.H > body.Y+body.H-24 || back.Y+back.H > dialog.Y || bar.Right > 0 && body.Y < bar.Height {
-					t.Fatal("connection return is duplicated in the card or overlaps native controls", header, region, body, back, dialog)
-				}
-				p.connections.saving = true
-				tester.Frame()
-				_ = tester.Click(label)
-				mode := "sources"
-				if form {
-					mode = "form"
-				}
-				if p.connections.mode != mode {
-					t.Fatal("sheet return bypassed the original save guard")
-				}
-				p.connections.saving = false
-				tester.Frame()
-				if err := tester.Click(label); err != nil {
-					t.Fatal(err)
-				}
-				if form && (p.connections.mode != "sources" || p.connections.draft.Name != "preserved source draft") ||
-					!form && p.connections.mode != "" || p.model.Draft != "workspace draft beside sheet" || store.writes.Load() != 0 || service.Runtime.HasActive() {
-					t.Fatal("moving the existing return changed draft, persistence or execution", p.connections.mode)
-				}
-			})
-		}
+		t.Run(fmt.Sprintf("bar=%v", bar), func(t *testing.T) {
+			service, store := connectionsFixture(t)
+			p := NewNativePage(service)
+			p.model.Draft = "workspace draft beside modal"
+			p.openConnections()
+			tester := ui.NewTester(workspaceStaticView(p), 960, 680)
+			tester.SetTitleBar(bar)
+			settleConnections(t, p, tester)
+			connectionClick(t, tester, "添加连接")
+			connectionClick(t, tester, "Add OpenAI connection")
+			p.connections.draft.Name = "preserved source draft"
+			const label = "Back from connection form"
+			tester.Frame()
+			header, headerOK := tester.Find("Connection form header")
+			body, bodyOK := tester.Find("Connection form details")
+			back, backOK := tester.Find(label)
+			dialog, dialogOK := tester.Find("Connection form dialog")
+			if !headerOK || !bodyOK || !backOK || !dialogOK || back.W != 28 || back.H != 28 ||
+				back.X != header.X || back.Y < header.Y || back.Y+back.H > header.Y+header.H || header.Y+header.H > body.Y || dialog.Y < bar.Height {
+				t.Fatal("connection return is outside its fixed header or overlaps native controls", header, body, back, dialog)
+			}
+			p.connections.saving = true
+			tester.Frame()
+			_ = tester.Click(label)
+			tester.Key(0, ui.KeyEscape)
+			tester.ClickAt(8, 340)
+			if p.connections.mode != "form" {
+				t.Fatal("back, Escape, or backdrop bypassed the original save guard")
+			}
+			p.connections.saving = false
+			tester.Frame()
+			if err := tester.Click(label); err != nil {
+				t.Fatal(err)
+			}
+			_, sourceOpen := tester.Find("Connection source dialog")
+			if !sourceOpen || p.connections.mode != "sources" || p.connections.draft.Name != "preserved source draft" ||
+				p.model.Draft != "workspace draft beside modal" || store.writes.Load() != 0 || service.Runtime.HasActive() {
+				t.Fatal("moving the existing return changed draft, persistence or execution", p.connections.mode)
+			}
+			connectionClick(t, tester, "Add OpenAI connection")
+			tester.Key(0, ui.KeyEscape)
+			if p.connections.mode != "" || p.connections.draft.Name != "" || p.pane != "connections" || p.model.Draft != "workspace draft beside modal" ||
+				!tester.Focused("添加连接") {
+				t.Fatal("Escape did not follow connection form cancellation")
+			}
+		})
 	}
 }
 
@@ -229,7 +223,7 @@ func TestWorkspaceNativeHeaderTruncatesLongIdentityBeforeActions(t *testing.T) {
 		title, titleOK := tester.Find("Workspace title " + p.detail.Session.Title)
 		_, sourceShown := tester.Find(location + " · 当前会话")
 		panel, panelOK := tester.Find("Open resource workspace")
-		more, moreOK := tester.Find("More actions")
+		more, moreOK := tester.Find("Resource tab actions")
 		if !titleOK || sourceShown || !panelOK || moreOK || header.H != 36 || title.H != 19.5 ||
 			title.W <= 0 || title.X+title.W > panel.X-4+.1 ||
 			panel.W != 28 || panel.X != b3RightToggleX(960, ui.TitleBar{Height: 52, Left: 86}) {

@@ -1,11 +1,12 @@
 // INPUT: Optional shared navigation ports and the product's explicit managed workspace location.
-// OUTPUT: Validated cold project/session pages and bounded global automation snapshots.
+// OUTPUT: Validated cold project/session pages, bounded global automation snapshots, sidebar activity and the remembered last-shown session.
 // POS: [L7 product facade] Reuses stored facts without filesystem scans, new execution or credential discovery.
 package product
 
 import (
 	"context"
 	"errors"
+	"math"
 	"path/filepath"
 	"strings"
 	"unicode/utf8"
@@ -64,6 +65,82 @@ func (c *ConversationService) NavigationPinned(ctx context.Context) ([]hub.Sessi
 		seen[item.ID] = true
 	}
 	return append([]hub.Session(nil), items...), nil
+}
+
+// NavigationAttentionBaseline initializes or reads the cutoff for history that
+// predates use of the sidebar read receipts.
+func (c *ConversationService) NavigationAttentionBaseline(ctx context.Context) (uint64, error) {
+	port, ok := c.service.Store.(hub.NavigationAttentionStore)
+	if !ok {
+		return 0, engine.ErrUnsupported
+	}
+	return port.NavigationAttentionBaseline(ctx)
+}
+
+// NavigationAttention reads sidebar metadata without opening conversations or tabs.
+func (c *ConversationService) NavigationAttention(ctx context.Context, query hub.NavigationAttentionQuery) (hub.NavigationAttentionSnapshot, error) {
+	if err := query.Validate(); err != nil {
+		return hub.NavigationAttentionSnapshot{}, err
+	}
+	port, ok := c.service.Store.(hub.NavigationAttentionStore)
+	if !ok {
+		return hub.NavigationAttentionSnapshot{}, engine.ErrUnsupported
+	}
+	return port.NavigationAttention(ctx, query)
+}
+
+// MarkNavigationRepliesRead saves one bounded batch of actually viewed reply
+// identities. Repeating a batch after an uncertain receipt is idempotent.
+func (c *ConversationService) MarkNavigationRepliesRead(ctx context.Context, sequences []uint64) error {
+	if len(sequences) == 0 || len(sequences) > 512 {
+		return errors.New("sidebar reply receipts require 1..512 identities")
+	}
+	for _, seq := range sequences {
+		if seq == 0 || seq > math.MaxInt64 {
+			return errors.New("sidebar reply receipts require bounded identities")
+		}
+	}
+	port, ok := c.service.Store.(hub.NavigationAttentionStore)
+	if !ok {
+		return engine.ErrUnsupported
+	}
+	return port.MarkNavigationRepliesRead(ctx, sequences)
+}
+
+// LastSession is one bounded cold read of the session a window last showed.
+// ok is false when nothing is remembered, the store has no such location or
+// the session is gone (deleted or missing): the caller stays on a new task.
+// Reading it selects, resumes or runs nothing.
+func (c *ConversationService) LastSession(ctx context.Context) (session hub.Session, ok bool, err error) {
+	port, supported := c.service.Store.(hub.LastSessionStore)
+	if !supported {
+		return hub.Session{}, false, nil
+	}
+	id, err := port.LastSession(ctx)
+	if err != nil || id == "" {
+		return hub.Session{}, false, err
+	}
+	detail, err := c.Detail(ctx, id)
+	if errors.Is(err, hub.ErrNotFound) {
+		return hub.Session{}, false, nil
+	}
+	if err != nil {
+		return hub.Session{}, false, err
+	}
+	return detail.Session, true, nil
+}
+
+// RememberSession records the session a window now shows ("" for the
+// new-task page). Without a location store it is a no-op.
+func (c *ConversationService) RememberSession(ctx context.Context, id string) error {
+	port, supported := c.service.Store.(hub.LastSessionStore)
+	if !supported {
+		return nil
+	}
+	if !hub.ValidLastSession(id) {
+		return errors.New("bounded session ID required")
+	}
+	return port.SetLastSession(ctx, id)
 }
 
 func (s *HubService) BrowseWorkspaces(ctx context.Context, query string, cursor hub.WorkspaceCursor, limit int) (hub.WorkspacePage, error) {

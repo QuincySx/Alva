@@ -15,6 +15,8 @@ import (
 
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/apps/hub/product"
+	"github.com/QuincySx/Alva/apps/ui/kit"
+	"github.com/QuincySx/Alva/apps/ui/kit/theme"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -331,8 +333,8 @@ func (p *NativePage) buildWorkspacePicker(c *ui.Context, editor, composer ui.Ele
 	}
 	windowWidth, _ := c.Size()
 	stacked := commands && windowWidth*.95 < 640
-	panel := ui.PopoverBase(c.Key("workspace-picker"), editor, &s.open, func(panel ui.Element) {
-		panel.Label("Workspace picker").Width(width).MaxWidthPercent(95).MaxHeight(available).Padding(0).Gap(8)
+	panel := kit.Popover(c.Key("workspace-picker"), editor, &s.open, kit.PopoverProps{Label: "Workspace picker", Width: width, Transparent: true, Configure: func(panel ui.Element) {
+		panel.MaxWidthPercent(95).MaxHeight(available)
 		if belowComposer {
 			panel.AttachTo(editor, ui.AnchorBottomLeft, ui.AnchorTopLeft).
 				Margin(6+bounds.Y+bounds.H-inputBounds.Y-inputBounds.H, 0, 0, bounds.X-inputBounds.X)
@@ -347,15 +349,13 @@ func (p *NativePage) buildWorkspacePicker(c *ui.Context, editor, composer ui.Ele
 				c.AnimationFrame()
 			}
 		})
+	}}, func() {
 		content := func() {
 			listHeight := available
 			if stacked {
 				listHeight = min(199, available)
 			}
-			list := ui.Column(c.Key("picker-list")).Label("Composer picker list").FillWidth().MinWidth(0).Padding(8).Gap(4).
-				Radius(16).Background(c.Theme().Surface).DrawOver(func(p *ui.Painter, r ui.Rect) {
-				p.Stroke(r, c.Theme().Border, 16, 1)
-			})
+			list := kit.PanelSurface(c, ui.Column(c.Key("picker-list")).Label("Composer picker list").FillWidth().MinWidth(0))
 			list.Children(func() {
 
 				// Keep complete normal-density rows visible above the fixed query footer.
@@ -383,9 +383,6 @@ func (p *NativePage) buildWorkspacePicker(c *ui.Context, editor, composer ui.Ele
 						if s.hasMore && !s.loading {
 							workspaceControlButton(c, "picker-more", "更多结果", "ghost").Label("More composer results").OnClick(func() { p.queryWorkspacePicker(true) })
 						}
-						if s.truncated {
-							ui.Text(c, "显示有界路径候选；可缩小查询、输入绝对路径或通过文件选择器添加。").FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(c.Theme().TextMuted)
-						}
 					})
 				})
 
@@ -394,10 +391,14 @@ func (p *NativePage) buildWorkspacePicker(c *ui.Context, editor, composer ui.Ele
 				if s.kind == "references" {
 					placeholder = "@ 搜索当前项目或输入绝对路径"
 				}
-				ui.Row(c).FillWidth().Padding(4, 8).Children(func() {
+				ui.Row(c).FillWidth().Padding(4, 8).Gap(8).AlignItems(ui.Center).Children(func() {
 					query := ui.TextInputBase(c.Key("picker-query"), &s.query).Bind(&s.search).Label("Search composer items").Placeholder(placeholder).
-						FillWidth().Height(18).Padding(0).FontSize(workspaceFontCaption).LineHeight(1.5).
+						Grow(1).MinWidth(0).Height(18).Padding(0).FontSize(workspaceFontCaption).LineHeight(1.5).
 						TextColor(c.Theme().TextMuted).OnTextKey(p.workspacePickerSearchKey)
+					if s.truncated {
+						query.Tooltip("缩小查询范围可查看更完整的匹配结果。")
+						ui.Text(c, "部分结果").Role(ui.RoleStatus).FontSize(workspaceFontCaption).TextColor(c.Theme().TextMuted).Shrink(0)
+					}
 					s.queryComposing = query.Composing()
 					if query.Changed() && !query.Composing() {
 						p.queryWorkspacePicker(false)
@@ -487,10 +488,8 @@ func (p *NativePage) buildWorkspacePickerDetails(c *ui.Context, height float32) 
 		return
 	}
 	row := s.rows[s.active]
-	detail := ui.Scroll(c.Key("picker-details")).Label("Composer active item details").FillWidth().MinWidth(0).MaxHeight(height).
-		Padding(12).Gap(8).Radius(16).Background(c.Theme().Surface).DrawOver(func(p *ui.Painter, r ui.Rect) {
-		p.Stroke(r, c.Theme().Border, 16, 1)
-	})
+	detail := kit.PanelSurface(c, ui.Scroll(c.Key("picker-details")).Label("Composer active item details").FillWidth().MinWidth(0).MaxHeight(height)).
+		Padding(theme.Space3).Gap(theme.Space2)
 	detail.Children(func() {
 		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, row.command.Name).FontSize(workspaceFontSubtitle).FontWeight(600).LineHeight(1.5).Grow(1).MinWidth(0).SingleLine()

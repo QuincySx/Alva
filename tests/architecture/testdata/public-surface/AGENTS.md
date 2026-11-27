@@ -13,6 +13,8 @@
 ## 业务域清单
 | 名称 | 文件/子目录 | 职责 |
 |---|---|---|
+| 项目文件浏览器 | apps-projectfiles.txt | 显式项目目录的独立只读浏览、版本和分页，以及可选改动路径 |
+| 网页阅读 | apps-webreader.txt | HTTP(S) 地址规范化、有界读取与供应用呈现的正文和链接 |
 | wire | llm-wire.txt | 消息/媒体/模型配置/流累积值契约 |
 | bus | kernel-bus.txt | typed能力/独立有界通知，不包含另一套装配生命周期 |
 | kernel ABI | kernel-abi.txt | 最小循环词汇、运行事实与执行上下文 |
@@ -30,7 +32,7 @@
 | Local Gateway | apps-gateway.txt | 独立监听owner的generation/closed/stopping、显式一次Credentials与绑定停止；状态快照不含Bearer |
 | Hub shared services | apps-hub-product.txt | 共享草稿/引用/命令/Skills准备与实际产品准入，不是SDK内核契约 |
 | Hub assembly | apps-hub-bootstrap.txt | 程序显式选择存储、provider和外部CLI配置来源的装配入口，不下沉产品策略到SDK |
-| Shared native chat | apps-ui-chat.txt | 共享有界消息/输入、可选产品行呈现与行距；零值保留既有布局，不导出可变列表状态 |
+| Shared native chat | apps-ui-chat.txt | 共享有界消息/输入、可选产品行呈现与行距；记录提供视口底部浮动跳转的 Kit 依赖，列表状态由组件持有 |
 | External CLI adapter | integration-engine-process.txt | 显式程序/profile配置、只读账号来源事实与实际执行生命周期，不含账号数据 |
 | WASM execution | platform-sandbox-plugin.txt | 独立WASIp1模块配置和stdio执行owner，不含协议或存储 |
 | Engine input/interaction contract | integration-engine.txt / integration-engine-alva.txt | stdlib engine事件、typed文件/Skill与实际factory能力声明，不导入产品政策 |

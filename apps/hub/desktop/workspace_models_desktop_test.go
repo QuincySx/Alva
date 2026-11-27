@@ -1,5 +1,5 @@
 // INPUT: Committed static/dynamic Hub targets, connection metadata and headless MyGo input.
-// OUTPUT: Model identity, full-row paint/action geometry, virtual navigation and independent favorites/options.
+// OUTPUT: Exact route and named source selection, full-row paint/action geometry, virtual navigation, independent options and opt-in homepage screenshots.
 // POS: [L7 Hub UI testing] Exercises real selection without OS windows, network, model execution or empty sessions.
 //go:build desktop
 
@@ -10,6 +10,7 @@ import (
 	"math"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/egoist/mygo/ui"
@@ -136,6 +137,131 @@ func TestWorkspaceModelRowsGroupOnlyExactConnectionAndModel(t *testing.T) {
 	if workspaceModelIdentity(route) != workspaceModelIdentity(newRevision) || hub.RouteKey(route) != hub.RouteKey(newRevision) {
 		t.Fatal("presentation or routing identity depends on the connection revision")
 	}
+	duplicateName := entry.Clone()
+	duplicateName.ID = "separate-connection"
+	otherRoute := duplicateName.Target(duplicateName.Models[0])
+	rows, sources = workspaceModelRows([]hub.Target{route, otherRoute}, []hub.ModelConnection{entry, duplicateName}, route, route)
+	if len(rows) != 2 || len(sources) != 3 || !rows[0].sameModel || !rows[1].sameModel || rows[0].source == rows[1].source || sources[1].name == sources[2].name {
+		t.Fatal("matching connection and model names concealed distinct identities", rows, sources)
+	}
+}
+
+func TestWorkspaceModelPickerShowsExactConnectionAndLocalAgent(t *testing.T) {
+	s := defaultModelFixture(t)
+	const sharedID = "claude-sonnet-4-6"
+	const sharedName = "Claude Sonnet 4.6"
+	const longName = "Qwen 3.6 Coder · Long Context 128K · Preview 2026-11"
+	const directName, gatewayName = "团队直连", "共享网关"
+	shared := hub.ConnectionModel{ID: sharedID, Name: sharedName, Enabled: true, ImageCapable: true}
+	direct, err := s.Connections.Save(t.Context(), hub.ConnectionUpdate{Name: directName, Protocol: "anthropic", Endpoint: "http://127.0.0.1:1/v1/messages", Auth: "none", Enabled: true, Models: []hub.ConnectionModel{
+		shared, {ID: "claude-haiku-4-5", Name: "Claude Haiku 4.5", Enabled: true},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	gatewayUpdate := hub.ConnectionUpdate{Name: gatewayName, Protocol: "openai_chat", Endpoint: "http://127.0.0.1:2/v1/chat/completions", Auth: "none", Enabled: true, Models: []hub.ConnectionModel{
+		shared, {ID: "qwen-coder-long-context-preview", Name: longName, Enabled: true},
+	}}
+	gateway, err := s.Connections.Save(t.Context(), gatewayUpdate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, second := direct.Target(shared), gateway.Target(shared)
+	if _, err := s.SetDefaultModel(t.Context(), s.Preferences.Snapshot(), first); err != nil {
+		t.Fatal(err)
+	}
+	local := &uiLocalEngines{}
+	local.install(t, s)
+	if _, err := s.LocalEngines.ProbeExecutable(t.Context(), "codex", "/usr/local/bin/codex"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.LocalEngines.Enable(t.Context(), s.LocalEngines.Snapshot().Revision, "codex"); err != nil {
+		t.Fatal(err)
+	}
+	localRoutes := s.LocalEngines.Targets()
+	if len(localRoutes) != 1 {
+		t.Fatalf("expected one enabled local Agent, got %v", localRoutes)
+	}
+	p := NewNativePage(s)
+	p.model.Draft = "梳理本周改动，列出值得优先验证的回归风险。"
+	tester := ui.NewTester(workspaceStaticView(p), 1240, 850)
+	if !tester.HasText(sharedName) || !tester.HasText(directName) || hub.RouteKey(p.workspaceComposerTarget()) != hub.RouteKey(first) {
+		t.Fatal("closed composer does not show the committed default and its source", tester.Texts())
+	}
+	saveChatScreenshot(t, tester, "01-已选默认模型.png")
+	connectionClick(t, tester, "Agent and model")
+	for _, label := range []string{"Use alva · " + sharedID + " · " + directName, "Use alva · " + sharedID + " · " + gatewayName,
+		"Use codex · engine-default", "Filter models: " + directName, "Filter models: " + gatewayName, "Filter models: Codex"} {
+		if _, ok := tester.Find(label); !ok {
+			t.Fatalf("picker does not distinguish %q: %v", label, tester.Texts())
+		}
+	}
+	saveChatScreenshot(t, tester, "02-模型与本机智能体菜单.png")
+	tester.SetDark(true)
+	saveChatScreenshot(t, tester, "07-深色模型菜单.png")
+	tester.SetDark(false)
+	connectionClick(t, tester, "Filter models: "+gatewayName)
+	connectionType(t, tester, "Search models", "sonnet")
+	if len(p.composer.modelPicker.visible) != 1 || !tester.HasText(sharedName) {
+		t.Fatal("source and model search did not narrow to the exact connection", tester.Texts())
+	}
+	tester.Key(0, ui.KeyEnter)
+	if p.composer.targetOpen || hub.RouteKey(p.workspaceComposerTarget()) != hub.RouteKey(second) || !tester.HasText(gatewayName) || tester.HasText(directName) {
+		t.Fatal("selecting the same model on a second connection did not update the composer", tester.Texts())
+	}
+	saveChatScreenshot(t, tester, "03-同名模型换连接.png")
+	connectionClick(t, tester, "Agent and model")
+	connectionClick(t, tester, "Filter models: Codex")
+	if len(p.composer.modelPicker.visible) != 1 || !tester.HasText("本机 Agent") {
+		t.Fatal("local Agent filter does not show its own route type", tester.Texts())
+	}
+	connectionClick(t, tester, "Use codex · engine-default")
+	if p.composer.targetOpen || hub.RouteKey(p.workspaceComposerTarget()) != hub.RouteKey(localRoutes[0]) || !tester.HasText("Codex") || !tester.HasText("本机 Agent") {
+		t.Fatal("local Agent selection showed a model connection or picked the wrong route", tester.Texts())
+	}
+	saveChatScreenshot(t, tester, "04-已选本机智能体.png")
+	connectionClick(t, tester, "Agent and model")
+	connectionType(t, tester, "Search models", "qwen")
+	tester.Key(0, ui.KeyEnter)
+	narrow := ui.NewTester(workspaceStaticView(p), 840, 680)
+	if model, ok := narrow.Find(longName); !ok || model.W > 161 || !narrow.HasText(gatewayName) {
+		t.Fatal("long model crowded out its source in the narrow composer", model, narrow.Texts())
+	}
+	saveChatScreenshot(t, narrow, "05-窄窗长模型与来源.png")
+	connectionClick(t, narrow, "Agent and model")
+	saveChatScreenshot(t, narrow, "06-窄窗模型菜单.png")
+	if row, ok := narrow.Find("Use alva · qwen-coder-long-context-preview"); ok {
+		narrow.Move(row.X+100, row.Y+row.H/2)
+		narrow.Advance(time.Second)
+		if !narrow.HasText(longName + "\n" + gatewayName) {
+			t.Fatal("hover doesn't show the unabridged model name and connection", narrow.Texts())
+		}
+	} else {
+		t.Fatal("long selected model is outside the visible narrow picker")
+	}
+	narrow.Move(0, 0)
+	tester = narrow
+	tester.Key(0, ui.KeyEscape)
+	gatewayUpdate.ID, gatewayUpdate.ExpectedRevision, gatewayUpdate.Name = gateway.ID, gateway.Revision, "新的共享网关"
+	updated, err := s.Connections.Save(t.Context(), gatewayUpdate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tester.Frame()
+	if !tester.HasText(gatewayUpdate.Name) || hub.RouteKey(p.workspaceComposerTarget()) != hub.RouteKey(gateway.Target(gateway.Models[1])) {
+		t.Fatal("closed composer did not pick up a saved connection rename on the same route", tester.Texts())
+	}
+	if err := s.Connections.Delete(t.Context(), updated.ID, updated.Revision); err != nil {
+		t.Fatal(err)
+	}
+	tester.Frame()
+	if !tester.HasText("已删除的连接") || hub.RouteKey(p.workspaceComposerTarget()) != hub.RouteKey(gateway.Target(gateway.Models[1])) {
+		t.Fatal("removing the source hid or replaced the selected route", tester.Texts())
+	}
+	sessions, err := s.Store.ListSessions(t.Context(), 8)
+	if err != nil || len(sessions) != 0 || s.Runtime.HasActive() || p.model.Draft != "梳理本周改动，列出值得优先验证的回归风险。" {
+		t.Fatal("selection created a session, ran an Agent, or lost the text", err)
+	}
 }
 
 func TestWorkspaceModelPickerSearchProviderAndAgentDraft(t *testing.T) {
@@ -155,7 +281,7 @@ func TestWorkspaceModelPickerSearchProviderAndAgentDraft(t *testing.T) {
 	}
 	connectionClick(t, tester, "Model options: "+base.ModelID)
 	connectionClick(t, tester, "Model Agent")
-	connectionClick(t, tester, "Agent option: pi · "+base.ModelID)
+	connectionClick(t, tester, "PI")
 	if !p.composer.targetOpen || p.composer.modelPicker.rows[0].chosen != 1 || p.workspaceComposerTarget().EngineID != "alva" {
 		t.Fatal("changing Agent in options selected or closed the model")
 	}
@@ -172,7 +298,7 @@ func TestWorkspaceModelPickerSearchProviderAndAgentDraft(t *testing.T) {
 	if len(p.composer.modelPicker.visible) != 1 || p.composer.modelPicker.rows[p.composer.modelPicker.visible[0]].model != other.ModelID {
 		t.Fatal("Provider filter leaked another account")
 	}
-	connectionClick(t, tester, "Filter models: 全部模型")
+	connectionClick(t, tester, "Filter models: 全部")
 	connectionType(t, tester, "Search models", "SECOND different-ACCOUNT")
 	if len(p.composer.modelPicker.visible) != 1 {
 		t.Fatal("case-insensitive model/source search did not match")
@@ -220,15 +346,26 @@ func TestWorkspaceModelPickerRejectsChangedExactRoute(t *testing.T) {
 }
 
 func TestWorkspaceModelPickerVirtualizesLargeCatalogAndHasEmptyStates(t *testing.T) {
-	service, _ := fixture(t)
+	service, _ := connectionsFixture(t)
 	service.Targets = nil
 	p := NewNativePage(service)
-	tester := composerTester(p, 900)
-	connectionClick(t, tester, "Agent and model")
-	if !tester.HasText("还没有可用模型，请先配置连接。") {
+	p.model.Draft = "未发送的草稿"
+	settingsTester := ui.NewTester(workspaceStaticView(p), 1240, 850)
+	connectionClick(t, settingsTester, "Agent and model")
+	if !settingsTester.HasText("没有可用模型。") {
 		t.Fatal("empty catalog has no explicit configuration path")
 	}
-	tester.Key(0, ui.KeyEscape)
+	connectionClick(t, settingsTester, "Configure models")
+	settleConnections(t, p, settingsTester)
+	if _, found := settingsTester.Find("Connection manager header"); !found || p.pane != "connections" || p.composer.targetOpen || p.selected != "" || p.model.Draft != "未发送的草稿" {
+		t.Fatal("the empty catalog could not open connection settings without changing the draft", p.pane, settingsTester.Texts())
+	}
+	connectionClick(t, settingsTester, "Back to workspace")
+	if p.pane != "" || p.model.Draft != "未发送的草稿" {
+		t.Fatal("returning from connection settings lost the home draft", p.pane, p.model.Draft)
+	}
+	p = NewNativePage(service)
+	tester := composerTester(p, 900)
 	for i := range 16384 {
 		target := service.DefaultTarget
 		target.ModelID = fmt.Sprintf("catalog-%05d", i)
@@ -238,8 +375,8 @@ func TestWorkspaceModelPickerVirtualizesLargeCatalogAndHasEmptyStates(t *testing
 	if len(p.composer.modelPicker.rows) != 16384 {
 		t.Fatal("catalog was truncated")
 	}
-	// Native List builds only the viewport and overscan. Each rendered model
-	// contributes two texts; 16,384 rows must not become 16,384 controls.
+	// Native List builds only the viewport and overscan. The 16,384 models
+	// must not become 16,384 controls.
 	if len(tester.Texts()) > 150 {
 		t.Fatalf("large catalog built all controls: %d texts", len(tester.Texts()))
 	}

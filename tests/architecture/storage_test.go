@@ -26,12 +26,13 @@ func allowedStorageImport(file, imported string) bool {
 }
 
 func TestStorageSelectionIsConfinedToExplicitRecipe(t *testing.T) {
-	err := filepath.WalkDir(goRoot(), func(path string, entry fs.DirEntry, err error) error {
+	root := goRoot()
+	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
 		if entry.IsDir() {
-			if entry.Name() == "build" || entry.Name() == ".mygo" || entry.Name() == "vendor" {
+			if skipSourceDirectory(root, path) {
 				return filepath.SkipDir
 			}
 			return nil
@@ -39,7 +40,7 @@ func TestStorageSelectionIsConfinedToExplicitRecipe(t *testing.T) {
 		if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 			return nil
 		}
-		rel, err := filepath.Rel(goRoot(), path)
+		rel, err := filepath.Rel(root, path)
 		if err != nil {
 			return err
 		}

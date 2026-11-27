@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/QuincySx/Alva/apps/ui/kit/theme"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -130,6 +131,30 @@ func TestWorkspaceControlIntentColorsFollowFoundation(t *testing.T) {
 					t.Fatal("pressed lost its semantic surface", kind, pixel, pressed)
 				}
 			})
+		}
+	}
+}
+
+func TestWorkspaceCheckboxUsesFoundationControlBorder(t *testing.T) {
+	service, _ := fixture(t)
+	page := NewNativePage(service)
+	checked := false
+	tester := ui.NewTester(func(c *ui.Context) {
+		page.applyPreferences(c)
+		ui.Column(c).Padding(24).Children(func() {
+			workspaceControlCheckbox(c, "checkbox", &checked, "Attach context")
+		})
+	}, 320, 140)
+	for _, dark := range []bool{false, true} {
+		tester.SetDark(dark)
+		bounds, ok := tester.Find("Attach context")
+		if !ok || bounds.W == 0 || bounds.H == 0 {
+			t.Fatal("checkbox is missing or invisible", bounds)
+		}
+		border := theme.For(dark).ControlBorder
+		pixel := tester.Image().RGBAAt(int(bounds.X+9), int(bounds.Y+(bounds.H-18)/2))
+		if pixel.R != border.R || pixel.G != border.G || pixel.B != border.B {
+			t.Fatalf("checkbox border in dark=%t: got %v, want %v", dark, pixel, border)
 		}
 	}
 }

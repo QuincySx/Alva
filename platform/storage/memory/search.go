@@ -1,4 +1,4 @@
-// INPUT: context, container/heap, encoding/binary, errors, math, sort, strings, agent/memory.
+// INPUT: context, container/heap, encoding/binary, errors, math, sort, strings, unicode, agent/memory.
 // OUTPUT: Backend.FTSSearch and Backend.VectorSearch.
 // POS: [platform / durable storage] Actual FTS5/BM25 and bounded brute-force cosine retrieval, never a fake vector index.
 package memorysqlite
@@ -11,6 +11,7 @@ import (
 	"math"
 	"sort"
 	"strings"
+	"unicode"
 
 	"github.com/QuincySx/Alva/sdk/agent/memory"
 )
@@ -62,6 +63,12 @@ func (b *Backend) FTSSearch(ctx context.Context, query string, limit int) ([]mem
 	if b.store.closed {
 		return nil, ErrClosed
 	}
+	literal := strings.TrimSpace(query)
+	if strings.IndexFunc(literal, func(r rune) bool {
+		return !unicode.In(r, unicode.Han, unicode.Hiragana, unicode.Katakana, unicode.Hangul)
+	}) == -1 {
+		return b.searchCJK(ctx, literal, limit)
+	}
 	rows, err := b.store.db.QueryContext(ctx, `SELECT mc.id,mc.path,mc.text,mc.start_line,mc.end_line,bm25(chunks_fts) FROM chunks_fts JOIN memory_chunks mc ON mc.id=chunks_fts.rowid WHERE chunks_fts MATCH ? AND mc.namespace=? ORDER BY bm25(chunks_fts),mc.id LIMIT ?`, query, b.namespace, limit)
 	if err != nil {
 		return nil, err
@@ -82,6 +89,42 @@ func (b *Backend) FTSSearch(ctx context.Context, query string, limit int) ([]mem
 	}
 	return entries, rows.Err()
 }
+
+// The default FTS tokenizer treats a continuous CJK phrase as a single term.
+// A literal query can match inside that term using a bounded workspace scan.
+func (b *Backend) searchCJK(ctx context.Context, query string, limit int) ([]memory.Entry, error) {
+	const scanLimit = 10_000
+	rows, err := b.store.db.QueryContext(ctx, `SELECT id,path,text,start_line,end_line FROM memory_chunks WHERE namespace=? ORDER BY path,id LIMIT ?`, b.namespace, scanLimit+1)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var entries []memory.Entry
+	var scanned, totalBytes, matchedBytes int
+	for rows.Next() {
+		var entry memory.Entry
+		if err := rows.Scan(&entry.ChunkID, &entry.Path, &entry.Text, &entry.StartLine, &entry.EndLine); err != nil {
+			return nil, err
+		}
+		scanned++
+		totalBytes += len(entry.Text) + len(entry.Path)
+		if scanned > scanLimit || totalBytes > 64<<20 {
+			return nil, ErrBudget
+		}
+		if strings.Contains(entry.Text, query) {
+			matchedBytes += len(entry.Text) + len(entry.Path)
+			if matchedBytes > 4<<20 {
+				return nil, ErrBudget
+			}
+			entries = append(entries, entry)
+			if len(entries) == limit {
+				break
+			}
+		}
+	}
+	return entries, rows.Err()
+}
+
 func cosine(a, b []float32) float64 {
 	var dot, left, right float64
 	for index, value := range a {

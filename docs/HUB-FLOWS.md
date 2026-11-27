@@ -2,6 +2,25 @@
 
 本表把用户动作、服务与持久化结果连起来。页面可见、Go 测试、真实窗口操作和真实模型请求分别验收；静态 UI 或一次成功回复不能替代整条流程。当前实现与本轮实际结果见根 [MIGRATION](../MIGRATION.md)。
 
+## 修改业务前，从哪里查规则和验收
+
+一个用户动作有两件事值得固定下来。一是业务承诺，包括操作对象、允许操作的条件、何时生效，以及失败或重开后保留什么。二是判定方法，写成「准备什么 → 做什么 → 观察哪个事实 → 怎样才算通过」。一条规则只在所属规格里维护，下面列出入口。
+
+| 业务 | 应当守住的一条行为 | 规则与可复跑的证据 |
+|---|---|---|
+| 工作树与未读 | 阅读回复、回应审批、展开树各自改变自己的状态 | [导航规格](design/alva/requirements/navigation.md#左栏的未读与待处理) · [逐步验收及命令](acceptance/PAGE-TESTS.md#工作树状态验收) |
+| 会话与上下文 | 重开还能找回会话；排队消息保留，发送次数可核对 | [会话规格](design/alva/requirements/conversation.md) · [会话恢复](../tests/scenarios/sessions_test.go) · [队列恢复](../tests/scenarios/queue_test.go) · [版本与模型上下文](../tests/scenarios/versions_test.go) |
+| 附件、图片与大结果 | 上传后原件可找回，上传本身不会启动模型。一轮发送选择了哪些引用、是否真的投递，可分别核查 | [资源规格](design/alva/requirements/resources.md) · [原件和提交](../apps/hub/product/service_test.go) · [媒体投递](../harness/media_test.go) |
+| 项目记忆 | 打开管理页先确定工作区。从索引移除文件后原件仍在；编辑存储记录需保存，删除需确认 | [项目记忆的实际入口](../apps/hub/desktop/workspace_memory_desktop.go) · [浏览、编辑与删除回归](../apps/hub/desktop/settings_pages_desktop_test.go) |
+| 模型与连接 | 保存连接、从服务商读取模型列表、请求模型回复各有独立回执。确认模型能否回复时，在已启用的模型行点「测试模型」，预览计划后运行 | [接入规格](design/alva/requirements/providers.md) · [连接到首条消息、认证失败恢复](../tests/scenarios/connections_test.go) |
+| 设置与作用范围 | 当前窗口预览外观，显式保存后跨窗生效；保存冲突时保留草稿 | [偏好规格](design/alva/requirements/preferences.md) · [跨窗与重新打开](../apps/hub/desktop/preferences_desktop_test.go) |
+| 工具、审批与提问 | 审批绑定具体请求，拒绝后不写文件；提问把回答送回对应执行 | [权限场景](../tests/scenarios/permissions_test.go) · [问答与重开场景](../tests/scenarios/questions_test.go) · [真实窗口 J4](acceptance/JOURNEYS.md#j4-权限与问答) |
+| 模型评测 | 预览计划时请求数为零；运行结果能追到题目、环境、每次尝试和执行证据 | [评测规格](MODEL-EVALUATION.md) · [计划与运行](../apps/developer/service_test.go) · [审计报告](../apps/developer/audit_file_test.go) |
+
+**怎么改规则。** 调整颜色、层级或控件位置时，用原有场景复跑用户动作。若改的是谁能操作、什么时候产生费用、写入哪个对象或什么算已读，先在对应规格写明新旧行为，再同步改覆盖该差异的用例。尚在讨论的行为标为提案。验收遇到差异时，记录违反了哪条预期和复现步骤，再决定修实现还是修改业务约定。
+
+**怎么认定完成。** 每条验收记下构建版本、数据与环境、预期、实测结果和证据。自动回归验证可重复的状态变化，真实窗口验证用户能否看到并操作，真实账号验证指定引擎或模型的外部行为。用到哪一层就记录哪一层，未跑的层级明示「未跑」。v1 发布仍按 [J0–J8 用户旅程](acceptance/JOURNEYS.md) 判定，实际运行回执放在 [MIGRATION](../MIGRATION.md)。
+
 ## 2026-11-15 当前验收入口
 
 本轮范围为普通Agent／项目工作区；自动化、伙伴／群组延期。实际回执与最终源码／包身份见[根MIGRATION](../MIGRATION.md#2026-11-15-原生-ui-与标准-codex-链路)。
@@ -59,7 +78,7 @@
 | 用户动作 | 实现与必须保持的事实 | 本轮验收边界 |
 |---|---|---|
 | 从 Dock 打开唯一 Alva | 无参数只消费安装者固定 bundle manifest；注册明确的 Codex/Pi 及 Alva，普通 CLI 参数独立，不发现或复制认证 | 三个入口的普通/race 回归各32项通过，真实安装/重启另记 MIGRATION |
-| 折叠/展开左栏，拖动两侧分界，缩窄窗口 | 左栏220–432，收起整棵隐藏；展开时左右共享指针/键盘splitter。窄窗只夹取显示，资源专注保留返回；观察/折叠不 Stop | 左右布局、偏好稀疏 CAS、真实 SQLite 重开、旧回执/失败/取消/关窗/运行 owner 回归；平台鼠标拖动单独验收 |
+| 折叠/展开左栏，拖动两侧分界，缩窄窗口 | 左栏220–432，收起整棵隐藏；展开时左右共享指针/键盘splitter。窄窗临时夹取显示宽度，聊天、输入框和右栏同时可见；观察/折叠不 Stop | 左右布局、偏好稀疏 CAS、真实 SQLite 重开、旧回执/失败/取消/关窗/运行 owner 回归；平台鼠标拖动单独验收 |
 | 保存布局时同时编辑外观 | 同一 PreferencesService 只提交实际改动的布局字段；width/collapsed独立版本，另一窗的宽度/折叠不被旧值覆盖。实际存储回执前阻止关闭，已取消观察不陷入关窗循环，失败保留本地意图 | 新增9项持久化及3种双窗确定性CAS冲突回归；不复制 General 未保存表单 |
 | Codex 新发 → 读取文件 → Stop → 同 thread 再发 | 本机明确 CLI 配置，工具开始/结束成对、原 native thread 不变；取消必须真实 join | 本机0.165.0真实账户三步通过，两次新随机文件内容匹配；不借此推定真实人类审批/多问题全通过 |
 | Pi 新发 → 读取文件 → Stop → 原生恢复 | 显式 RPC 和固定内容哈希扩展，握手/私有 session 验证后才 prompt；审批在写/编辑/bash执行前，问题使用独立callback | 本机1.4.0真实账户三步通过，两次工具读取匹配、Stop cancelled、native ID不变；写入批准/拒绝与问答另由真实CLI+本地HTTP验证，不冒充付费模型决定 |

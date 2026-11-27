@@ -1,11 +1,12 @@
 // INPUT: Explicit view-store fakes, real product/native SQLite and confined source fixtures.
-// OUTPUT: Bounded resource reads/metadata index, root-source retention/partial pagination and actual source/branch/cancellation isolation.
+// OUTPUT: Bounded resource reads/metadata index, root-source retention/partial pagination, Chinese pane notes (G2-18), whole-character text ranges and filekind classification (G2-21) and actual source/branch/cancellation isolation.
 // POS: [L7 product tests] Observation never creates an execution, replays a tool or grants another owner evidence.
 package product
 
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -14,8 +15,11 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/apps/projectfiles"
+	"github.com/QuincySx/Alva/integration/engine"
 )
 
 func resourceService(t *testing.T) (*HubService, hub.Session) {
@@ -44,18 +48,52 @@ func resourceFileTab(t *testing.T, s *HubService, p hub.Session, path string) hu
 	return hub.WorkspaceTab{ID: "file-tab", Kind: "file", Title: f.Name, BranchID: f.BranchID, File: &hub.WorkspaceFileSource{ID: f.ID, BranchID: f.BranchID, WorkspaceID: f.WorkspaceID, Path: f.Path, Name: f.Name, Kind: f.Kind, Revision: f.Revision, Bytes: f.Bytes}}
 }
 
+func TestWorkspaceResourceReadValidatesRestoredFileReceipt(t *testing.T) {
+	s, project := resourceService(t)
+	const content = "bounded preview"
+	referenceFile(t, project, "notes.txt", content)
+	tab, err := s.WorkspaceFileTab(t.Context(), project.ID, filepath.Join(project.Workspace, "notes.txt"))
+	if err != nil || tab.File == nil {
+		t.Fatalf("tool file tab: %+v, %v", tab, err)
+	}
+	selection := WorkspaceReferenceSelection(*tab.File)
+	if page, err := s.ReadWorkspaceFile(t.Context(), project.ID, selection, 0); err != nil || string(page.Data) != content {
+		t.Fatalf("restored tool file receipt: %+v, %v", page, err)
+	}
+	for name, change := range map[string]func(*WorkspaceReferenceSelection){
+		"source ID": func(file *WorkspaceReferenceSelection) { file.ID = "other" },
+		"workspace": func(file *WorkspaceReferenceSelection) { file.WorkspaceID = "other" },
+		"branch":    func(file *WorkspaceReferenceSelection) { file.BranchID = "other" },
+		"name":      func(file *WorkspaceReferenceSelection) { file.Name = "other" },
+		"revision":  func(file *WorkspaceReferenceSelection) { file.Revision = "other" },
+		"size":      func(file *WorkspaceReferenceSelection) { file.Bytes++ },
+	} {
+		t.Run(name, func(t *testing.T) {
+			modified := selection
+			change(&modified)
+			page, err := s.ReadWorkspaceFile(t.Context(), project.ID, modified, 0)
+			if len(page.Data) != 0 || !errors.Is(err, ErrWorkspaceReferenceChanged) {
+				t.Fatalf("changed receipt: %+v, %v", page, err)
+			}
+		})
+	}
+}
+
 func TestWorkspaceResourcesActualBoundedFileReadAndChangedSourceRejection(t *testing.T) {
 	s, p := resourceService(t)
-	content := strings.Repeat("actual source bytes\n", 900)
+	line := "actual source bytes\n"
+	content := strings.Repeat(line, 4000)
 	referenceFile(t, p, "nested/original.txt", content)
 	tab := resourceFileTab(t, s, p, "nested/original.txt")
 	page, err := s.WorkspaceResource(t.Context(), p.ID, tab)
-	if err != nil || len(page.Body.Data) != WorkspaceResourcePageBytes || !page.Body.HasMore || string(page.Body.Data) != content[:WorkspaceResourcePageBytes] {
-		t.Fatal("actual range was not read", page.Body, err)
+	// One read is 64 KiB, ending after its last whole line.
+	first := WorkspaceFilePageBytes / len(line) * len(line)
+	if err != nil || len(page.Body.Data) != first || !page.Body.HasMore || string(page.Body.Data) != content[:first] {
+		t.Fatal("actual range was not read", len(page.Body.Data), err)
 	}
 	tab.Offset = page.Body.NextOffset
 	next, err := s.WorkspaceResource(t.Context(), p.ID, tab)
-	if err != nil || !bytes.Equal(next.Body.Data, []byte(content[tab.Offset:tab.Offset+WorkspaceResourcePageBytes])) {
+	if err != nil || next.Body.HasMore || !bytes.Equal(next.Body.Data, []byte(content[tab.Offset:])) {
 		t.Fatal("wrong next source range", err)
 	}
 	other, err := s.Create(t.Context(), "Other", "")
@@ -87,7 +125,7 @@ func TestWorkspaceResourcesRootFilesSurvivePartialMetadataBudgetAndPageHonestly(
 		referenceFile(t, p, fmt.Sprintf(".hidden/deep/child-%04d.txt", i), "body is not an index entry")
 	}
 	first, err := s.SearchWorkspaceReferences(t.Context(), p.ID, "README", "", 1)
-	if err != nil || len(first.Entries) != 1 || !first.HasMore || first.Next == "" || !first.Truncated || first.Scanned != maxWorkspaceIndexNodes {
+	if err != nil || len(first.Entries) != 1 || !first.HasMore || first.Next == "" || !first.Truncated || !first.Limited || first.Scanned != maxWorkspaceIndexNodes {
 		t.Fatal("root files were displaced or the bounded index overclaimed completeness", first, err)
 	}
 	next, err := s.SearchWorkspaceReferences(t.Context(), p.ID, "README", first.Next, 1)
@@ -99,11 +137,47 @@ func TestWorkspaceResourcesRootFilesSurvivePartialMetadataBudgetAndPageHonestly(
 		t.Fatal("shallow root files did not retain the metadata budget", paths)
 	}
 	page, err := s.WorkspaceResource(t.Context(), p.ID, hub.WorkspaceTab{ID: "files", Kind: "files", Title: "Files", BranchID: p.ActiveBranchID, Query: "README.md"})
-	if err != nil || len(page.Entries) != 1 || page.Entries[0].Detail != "README.md" || page.HasMore || page.After != "" || len(page.Body.Data) != 0 || !strings.Contains(page.Processing, "metadata only") || !strings.Contains(page.Processing, "partial") {
-		t.Fatal("Files did not preserve the real root source or partial metadata-only scope", page, err)
+	if err != nil || len(page.Entries) != 1 || page.Entries[0].Detail != "README.md" || page.HasMore || page.After != "" || len(page.Body.Data) != 0 || page.Processing != fmt.Sprintf("项目文件较多，只查找了前 %d 项，有些文件可能不在列表里。", maxWorkspaceIndexNodes) {
+		t.Fatal("Files did not preserve the real root source or say in Chinese that the bounded scan was partial", page, err)
 	}
 	if s.Runtime.HasActive() {
 		t.Fatal("metadata indexing started execution")
+	}
+}
+
+// G2-18: the files list showed English developer text above every list. It
+// now says something, in Chinese, only when the bounded scan may have missed
+// files; skipping .git and node_modules is not a partial list. Directory
+// manifests, which models read, keep their exact bytes.
+func TestWorkspaceResourcesFilesNoteOnlyWhenScanMissedFiles(t *testing.T) {
+	s, p := resourceService(t)
+	referenceFile(t, p, "main.go", "package main\n")
+	referenceFile(t, p, ".git/HEAD", "ref: refs/heads/main\n")
+	referenceFile(t, p, "web/node_modules/left-pad/index.js", "module.exports = 1\n")
+	index, err := s.SearchWorkspaceReferences(t.Context(), p.ID, "", "", 16)
+	if err != nil || !index.Truncated || index.Limited {
+		t.Fatal("skipped .git/node_modules must stay truncated for records but not a partial list", index, err)
+	}
+	page, err := s.WorkspaceResource(t.Context(), p.ID, hub.WorkspaceTab{ID: "files", Kind: "files", Title: "项目文件", BranchID: p.ActiveBranchID})
+	if err != nil || page.Processing != "" || len(page.Entries) == 0 {
+		t.Fatal("a complete project list showed a note", page.Processing, err)
+	}
+	encoded, err := json.Marshal(WorkspaceReferencePage{Truncated: true, Limited: true, Scanned: 1})
+	if err != nil || string(encoded) != `{"entries":null,"next":"","has_more":false,"truncated":true,"scanned":1}` {
+		t.Fatal("the presentation-only flag changed the serialized manifest", string(encoded), err)
+	}
+	file := resourceFileTab(t, s, p, "main.go")
+	body, err := s.WorkspaceResource(t.Context(), p.ID, file)
+	if err != nil || !strings.HasPrefix(body.Body.Processing, "从文件开头起每次读取最多 64 KiB") {
+		t.Fatal("file read note is not the pane's Chinese note", body.Body.Processing, err)
+	}
+	for status, want := range map[engine.Outcome]string{hub.TaskQueued: "排队中", hub.Running: "进行中", engine.Succeeded: "已完成", engine.Failed: "失败", "custom": "custom"} {
+		if got := workspaceTaskLabel(status); got != want {
+			t.Fatal("task state label", status, got)
+		}
+	}
+	if workspaceWorkerLabel(hub.WorkerHibernated) != "休眠" {
+		t.Fatal("worker state label")
 	}
 }
 
@@ -320,5 +394,80 @@ func TestWorkspaceViewWidthBoundsRemainExplicit(t *testing.T) {
 		if err := view.Validate(); err != nil {
 			t.Fatal("valid resource width rejected", width, err)
 		}
+	}
+}
+
+// G2-21: ranges were cut at exactly 4 KiB, often inside a multi-byte
+// character, and the pane then showed the whole range as bytes. A text
+// range with more to read now ends on a whole character and the next one
+// starts at the cut character; text or bytes is decided as mojian's filekind
+// does, never by whether a cut range happens to be valid UTF-8.
+func TestWorkspaceResourcesTextRangesEndOnWholeCharacters(t *testing.T) {
+	s, p := resourceService(t)
+	// One paragraph longer than a read, so a read ends inside a line and
+	// must stop before the character the 64 KiB boundary cuts.
+	var doc strings.Builder
+	doc.WriteString("# 中文说明\n\n")
+	for i := 0; doc.Len() < 2*WorkspaceFilePageBytes+400; i++ {
+		fmt.Fprintf(&doc, "第%03d段：资料、执行与成果各有位置。", i)
+	}
+	doc.WriteString("\n")
+	referenceFile(t, p, "说明.md", doc.String())
+	tab := resourceFileTab(t, s, p, "说明.md")
+	var read bytes.Buffer
+	cut := false
+	for pages := 0; ; pages++ {
+		page, err := s.WorkspaceResource(t.Context(), p.ID, tab)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body := page.Body
+		if body.Binary || body.MediaType != "text/markdown" || !utf8.Valid(body.Data) || body.Offset != tab.Offset || body.NextOffset != body.Offset+int64(len(body.Data)) {
+			t.Fatalf("range %d is not whole Markdown text: binary=%v media=%q valid=%v offsets=%d..%d len=%d", pages, body.Binary, body.MediaType, utf8.Valid(body.Data), body.Offset, body.NextOffset, len(body.Data))
+		}
+		cut = cut || body.HasMore && len(body.Data) < WorkspaceFilePageBytes
+		read.Write(body.Data)
+		if !body.HasMore {
+			break
+		}
+		tab.Offset = body.NextOffset
+	}
+	if read.String() != doc.String() || !cut {
+		t.Fatal("ranges lost or repeated characters, or no boundary fell inside a character", cut)
+	}
+	for _, item := range []struct {
+		name, media string
+		data        []byte
+		binary      bool
+	}{
+		{"server", "", []byte("\x7fELF\x00\x01"), true},
+		{"logo.png", "", []byte("plain looking prefix"), true},
+		{"main.go", "", []byte("package main\n\x01\x02\x03"), false},
+		{"data.bin", "", append(bytes.Repeat([]byte("a"), 90), bytes.Repeat([]byte{1}, 10)...), true},
+		{"LICENSE", "", []byte("Permission is hereby granted\tfree of charge\n"), false},
+		{"upload", "image/png", []byte("text-looking"), true},
+		{"upload", "text/plain; charset=utf-8", []byte("a\x00b"), false},
+	} {
+		if got := projectfiles.IsBinary(item.name, item.media, item.data); got != item.binary {
+			t.Fatalf("%s (%s) classified as binary=%v", item.name, item.media, got)
+		}
+	}
+	// A binary range keeps its exact bytes; a source that ends inside a
+	// character is shown as it is rather than never finishing.
+	png := append([]byte("\x89PNG\r\n\x1a\n"), bytes.Repeat([]byte{0xe4, '\n'}, WorkspaceFilePageBytes)...)
+	referenceFile(t, p, "logo.png", string(png))
+	page, err := s.WorkspaceResource(t.Context(), p.ID, resourceFileTab(t, s, p, "logo.png"))
+	if err != nil || !page.Body.Binary || page.Body.MediaType != "image/png" || len(page.Body.Data) != 0 || page.Body.NextOffset != 0 {
+		t.Fatal("binary range was trimmed or misclassified", page.Body.MediaType, len(page.Body.Data), err)
+	}
+
+	pinned := resourceFileTab(t, s, p, "logo.png").File
+	raw, err := s.ReadWorkspaceFileBytes(t.Context(), p.ID, WorkspaceReferenceSelection{ID: pinned.ID, BranchID: pinned.BranchID, WorkspaceID: pinned.WorkspaceID, Path: pinned.Path, Name: pinned.Name, Kind: pinned.Kind, Revision: pinned.Revision, Bytes: pinned.Bytes}, 0)
+	if err != nil || !raw.Binary || len(raw.Data) != WorkspaceFilePageBytes || raw.NextOffset != WorkspaceFilePageBytes {
+		t.Fatal("explicit binary read lost bytes", len(raw.Data), err)
+	}
+	end := workspaceResourceRange(WorkspaceResourceBody{Data: []byte("ab\xe4\xb8"), NextOffset: 4, TotalBytes: 4}, "tail.txt")
+	if len(end.Data) != 4 || end.NextOffset != 4 {
+		t.Fatal("the last range of a source was trimmed", end)
 	}
 }

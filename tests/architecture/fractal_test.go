@@ -12,13 +12,14 @@ import (
 )
 
 func TestFractalSourceHeadersAndDirectories(t *testing.T) {
+	root := goRoot()
 	directories := map[string]bool{}
-	err := filepath.WalkDir(goRoot(), func(path string, entry fs.DirEntry, err error) error {
+	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
 		if entry.IsDir() {
-			if entry.Name() == "build" || entry.Name() == ".mygo" || entry.Name() == "vendor" {
+			if skipSourceDirectory(root, path) {
 				return filepath.SkipDir
 			}
 			return nil

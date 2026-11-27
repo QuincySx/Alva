@@ -88,6 +88,105 @@ func TestDialogScrimPaintsTokenAndClickDismisses(t *testing.T) {
 	}
 }
 
+func TestDialogKeepsShortConfirmationsSmallAndGuardsDismissal(t *testing.T) {
+	open, locked := true, true
+	dismissed, backgroundClicks := 0, 0
+	tester := ui.NewTester(func(c *ui.Context) {
+		theme.Apply(c, theme.Options{})
+		ui.Column(c).Fill().Padding(theme.Space2).Children(func() {
+			Button(c, "背景操作", ButtonProps{OnClick: func() { backgroundClicks++ }})
+			Dialog(c, &open, DialogProps{
+				Label: "短确认", DismissLocked: locked, OnDismiss: func() { dismissed++ },
+			}, func() {
+				Text(c, "继续操作？", TextProps{})
+			})
+		})
+	}, 360, 300)
+	panel, found := tester.AccessByRole(ui.RoleDialog, "短确认")
+	if !found || panel.Bounds.H > 120 || panel.Bounds.W > 360-dialogMargins {
+		t.Fatalf("expected a naturally sized confirmation inside the window, got %+v", panel)
+	}
+	backgroundX, backgroundY := float32(16), float32(16)
+	tester.Key(0, ui.KeyEscape)
+	tester.ClickAt(backgroundX, backgroundY)
+	if !open || dismissed != 0 || backgroundClicks != 0 {
+		t.Fatalf("locked dialog handled a dismissal or passed through a click: open=%v dismissed=%d background clicks=%d", open, dismissed, backgroundClicks)
+	}
+	locked = false
+	tester.Frame()
+	tester.ClickAt(backgroundX, backgroundY)
+	tester.Frame()
+	if open || dismissed != 1 || backgroundClicks != 0 {
+		t.Fatalf("unlocked dialog should dismiss once without passing through the click: open=%v dismissed=%d background clicks=%d", open, dismissed, backgroundClicks)
+	}
+}
+
+func TestDialogScrollTrackClearsBodyControlsAndKeepsShortBodyAligned(t *testing.T) {
+	const width, height = 720, 384
+	open, long := true, false
+	clicks := 0
+	tester := ui.NewTester(func(c *ui.Context) {
+		theme.Apply(c, theme.Options{})
+		Dialog(c, &open, DialogProps{
+			Label: "对话框", Width: 520, Height: 520, BodyLabel: "正文",
+			Header: func() { DialogHeader(c, "固定标题", "", nil).Label("标题区") },
+			Footer: func() {
+				DialogFooter(c, func() { Button(c, "确定", ButtonProps{}) }).Label("操作区")
+			},
+		}, func() {
+			Button(c, "靠边操作", ButtonProps{OnClick: func() { clicks++ }}).FillWidth()
+			if long {
+				for i := range 20 {
+					ui.Box(c.Key(i)).Height(theme.ControlHeight)
+				}
+				Text(c, "最后一项", TextProps{})
+			}
+		})
+	}, width, height)
+	rect := func(name string) ui.Rect {
+		t.Helper()
+		r, ok := tester.Find(name)
+		if !ok || r.W <= 0 || r.H <= 0 {
+			t.Fatalf("missing %s: %v", name, r)
+		}
+		return r
+	}
+	head, footer, body, button := rect("标题区"), rect("操作区"), rect("正文"), rect("靠边操作")
+	right := func(r ui.Rect) float32 { return r.X + r.W }
+	trackX := right(body) - theme.Space3/2
+	trackY := body.Y + theme.Space2
+	if button.X != head.X || right(button) != right(head) || right(button) != right(footer) ||
+		right(body)-theme.Space3-right(button) != theme.Space1 {
+		t.Fatalf("body content should align with the header and footer and clear the scroll track: header=%v footer=%v body=%v button=%v", head, footer, body, button)
+	}
+	tester.Move(trackX, trackY)
+	surface := theme.UI(theme.Light.Surface)
+	if pixel := kittest.PixelAt(tester, width, trackX, trackY); !kittest.Near(pixel, surface) {
+		t.Fatalf("short content should leave the scrollbar gutter empty, got %v", pixel)
+	}
+
+	long = true
+	tester.Frame()
+	if rect("靠边操作") != button {
+		t.Fatal("adding overflow shifted the body's leading action")
+	}
+	tester.Move(right(button)-1, button.Y+button.H/2)
+	if pixel := kittest.PixelAt(tester, width, trackX, trackY); kittest.Near(pixel, surface) {
+		t.Fatal("overflowing content should paint the hovered scrollbar in the gutter")
+	}
+	tester.ClickAt(right(button)-1, button.Y+button.H/2)
+	if clicks != 1 {
+		t.Fatal("the native scroll track intercepted the trailing edge of the button")
+	}
+	tester.Press(trackX, trackY)
+	tester.Move(trackX, body.Y+body.H-theme.Space1)
+	tester.Release(trackX, body.Y+body.H-theme.Space1)
+	last := rect("最后一项")
+	if last.Y < body.Y || last.Y+last.H > body.Y+body.H || rect("标题区") != head || rect("操作区") != footer {
+		t.Fatalf("dragging the gutter scrollbar should reveal the last row and leave header/footer fixed: body=%v last=%v", body, last)
+	}
+}
+
 func TestDialogActionsAndSheetDocking(t *testing.T) {
 	h, tester := openDialog(t, false)
 	panel, _ := tester.Find("删除会话")

@@ -7,7 +7,7 @@ SDK不依赖本目录。会话事实、Hub产品事实、memory与不可变字�
 ## 逻辑
 SessionReader/Records/Conversations/References/Children等小端口按消费者组合；Repository只是应用完整profile。
 会话、分页、引用、因果关系的返回类型始终是同一共享契约，不能在下一层退回具体Repository/Session。
-MemoryStore.Bind返回同一SDK memory.Backend；BindingStore保存外部runtime的owner/workspace create-or-verify事实。
+MemoryStore.Bind返回同一SDK memory.Backend；可选 MemoryCatalog 通过同一已绑定后端提供用户浏览、按版本编辑和显式移除索引。BindingStore保存外部runtime的owner/workspace create-or-verify事实。
 
 契约的语义与方法签名一起约束替换组件：
 
@@ -18,6 +18,7 @@ MemoryStore.Bind返回同一SDK memory.Backend；BindingStore保存外部runtime
 | ConversationTail | 固定session/highWater；Metadata返回独立副本、从新到旧；Read取最新count条并按对话时序返回，受maxBytes限制；不选择模型窗口或拼省略提示 |
 | Artifacts/References | 全程owner+session绑定；URI/hash不是权限。metadata页不取正文；bounded读/完整读校验对应hash，返回独立buffer；引用继续使用SDK ReferenceBackend |
 | Children | 实际父run/call的已提交intent为先决条件，child与typed因果link原子创建；关系查询不自动授予父/子正文权限 |
+| ChildLinkLister | 可选分页观察父会话已提交的精确child链接及对应调用记录位置，不恢复执行、不读取对话正文 |
 | Runs | 执行前独占claim与旧未知intent结算；release幂等，Recover不重放工具或替实际owner取消执行 |
 | BindingStore | 已分namespace的native ID，create-or-verify；重复相同值幂等、owner/workspace冲突零改写；不存在与provider失败分别报告 |
 

@@ -50,6 +50,9 @@ func TestToolDisplayValidationRejectsMalformedOrOversized(t *testing.T) {
 		{Kind: ToolCommand, Path: "a.go"},
 		{Kind: ToolRead, Command: "ls"},
 		{Kind: ToolOther, Output: "alva-artifact://x"},
+		{Kind: ToolRead, Skill: "review"},
+		{Kind: ToolOther, Listing: true},
+		{Kind: ToolSkill, Skill: strings.Repeat("s", 200)},
 		{Kind: ToolCommand, Command: "bad\x00"},
 	} {
 		if (&display).Validate() == nil {
@@ -129,14 +132,28 @@ func hostileStrings(random *rand.Rand) []string {
 	return values
 }
 
+func TestBoundToolDisplaySkillKeepsOnlyItsNameAndResource(t *testing.T) {
+	d := BoundToolDisplay(ToolDisplay{Kind: ToolSkill, Skill: "marker-reply\nsecond line", Path: "references/notes.md", Query: "dropped", Task: "dropped"})
+	if err := d.Validate(); err != nil || d.Skill != "marker-reply …" || d.Path != "references/notes.md" || d.Query != "" || d.Task != "" {
+		t.Fatalf("skill display not bounded to its own fields: %+v %v", d, err)
+	}
+	listing := BoundToolDisplay(ToolDisplay{Kind: ToolSkill, Skill: strings.Repeat("长", 100), Listing: true})
+	if err := listing.Validate(); err != nil || len(listing.Skill) > 128 || !listing.Listing {
+		t.Fatalf("skill name not clipped or listing lost: %+v %v", listing, err)
+	}
+	if other := BoundToolDisplay(ToolDisplay{Kind: ToolRead, Path: "a.go", Skill: "x", Listing: true}); other.Skill != "" || other.Listing {
+		t.Fatalf("a non-skill display kept skill fields: %+v", other)
+	}
+}
+
 func TestBoundToolDisplayOutputAlwaysValidates(t *testing.T) {
 	random := rand.New(rand.NewSource(13))
 	values := hostileStrings(random)
-	kinds := []ToolKind{ToolCommand, ToolRead, ToolEdit, ToolSearch, ToolSubagent, ToolTodo, ToolOther}
+	kinds := []ToolKind{ToolCommand, ToolRead, ToolEdit, ToolSearch, ToolSubagent, ToolTodo, ToolSkill, ToolOther}
 	for _, kind := range kinds {
 		for i, value := range values {
 			other := values[(i+7)%len(values)]
-			display := ToolDisplay{Kind: kind, Command: value, ExitCode: count(-3), OutputInTrace: true, Path: other, Files: -1, Added: count(-1), Removed: count(2), Diff: &ToolDiff{Old: value, New: other}, Query: value, Matches: count(-5), MoreMatches: true, Task: other, ChildSessionID: value, Status: value, Plan: other, Output: value}
+			display := ToolDisplay{Kind: kind, Command: value, ExitCode: count(-3), OutputInTrace: true, Path: other, Files: -1, Added: count(-1), Removed: count(2), Diff: &ToolDiff{Old: value, New: other}, Query: value, Matches: count(-5), MoreMatches: true, Task: other, ChildSessionID: value, Status: value, Plan: other, Output: value, Skill: other, Listing: true}
 			for j := 0; j < 40; j++ {
 				display.Results = append(display.Results, ToolMatch{Path: values[(i+j)%len(values)], Line: -j, Text: values[(i+2*j)%len(values)]})
 				display.Todos = append(display.Todos, TodoItem{Text: values[(i+3*j)%len(values)], Status: TodoStatus(values[j%len(values)])})
@@ -155,10 +172,10 @@ func TestBoundToolDisplayOutputAlwaysValidates(t *testing.T) {
 }
 
 func TestMapToolDisplayStringsVisitsEveryStringField(t *testing.T) {
-	display := ToolDisplay{Kind: ToolSearch, Command: "c", Path: "p", Query: "q", Task: "t", ChildSessionID: "s", Status: "st", Plan: "pl", Output: "o", Diff: &ToolDiff{Old: "do", New: "dn"}, Results: []ToolMatch{{Path: "rp", Text: "rt"}}, Todos: []TodoItem{{Text: "tt", Status: TodoPending}}}
+	display := ToolDisplay{Kind: ToolSearch, Command: "c", Path: "p", Query: "q", Task: "t", ChildSessionID: "s", Status: "st", Plan: "pl", Output: "o", Skill: "sk", Diff: &ToolDiff{Old: "do", New: "dn"}, Results: []ToolMatch{{Path: "rp", Text: "rt"}}, Todos: []TodoItem{{Text: "tt", Status: TodoPending}}}
 	mapped := MapToolDisplayStrings(display, func(value string) string { return "(" + value + ")" })
 	data, _ := json.Marshal(mapped)
-	for _, value := range []string{"c", "p", "q", "t", "s", "st", "pl", "o", "do", "dn", "rp", "rt", "tt"} {
+	for _, value := range []string{"c", "p", "q", "t", "s", "st", "pl", "o", "sk", "do", "dn", "rp", "rt", "tt"} {
 		if !strings.Contains(string(data), `"(`+value+`)"`) {
 			t.Fatal("string field not mapped", value, string(data))
 		}

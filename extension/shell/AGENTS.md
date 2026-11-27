@@ -25,7 +25,7 @@ Sessions.List与私有job snapshot均在锁内复制Task开始/结束时间和Ex
 | 名称 | 文件/子目录 | 职责 |
 |---|---|---|
 | 装配 | `plugin.go` | 显式配方、同会话生命周期、Close 与持久事实 |
-| 应用内会话owner | `sessions.go` / `sessions_test.go` | 跨Turn后台资源、generation Lease、scoped分离状态/Stop/Reset、真实Close与基于快照的重启unknown不重放 |
+| 应用内会话owner | `sessions.go` / `sessions_test.go` | 跨Turn后台资源、generation Lease、Owned只列出所持owner键（不读job、不启停）、scoped分离状态/Stop/Reset、真实Close与基于快照的重启unknown不重放；JobStatus记录启动时是否请求后台运行，供只读资料栏过滤 |
 | 所有权快照 | `ownership.go` | 所有权事实与pending_jobs快照原子同批、最新快照读取与旧会话一次性分页重建 |
 | 快照回归 | `ownership_test.go` | 超4096条记录会话首次绑定只读快照、旧会话分页结果与原全量扫描一致后写快照、注入失败时事实与快照都不出现 |
 | 任务 | `job.go` | 实际 Task/进程、完整脱敏帧/输入、真实收尾 |

@@ -1,20 +1,28 @@
-// INPUT: Product ToolView values over engine ToolDisplay kinds, the trace reader's bounded Raw pages, workspace file tab pinning and MyGo editor.DiffView.
-// OUTPUT: Typed tool rows (command/read/edit/search/other), sub-Agent cards and todo lists with per-block expansion, async bounded bodies and file/child/trace jumps.
+// INPUT: Product ToolView values over engine ToolDisplay kinds and committed call spans, the trace reader's bounded Raw pages, workspace file tab pinning, the right-pane tool diff tab, Alva Kit buttons and CodeBlock for the detail and MyGo editor.DiffView.
+// OUTPUT: Typed tool rows (command/read/edit/search/skill/other; a skill row names the skill and resource, never its body) with a receipt (command exit code as reported, non-success state, committed duration), sub-Agent cards and todo lists with per-block expansion, async bounded bodies shown as copyable output previews and file/diff/child jumps plus 「完整输出」 (the call's trace step on its preview tab), for the conversation or a sub-agent's conversation alike (diff jumps: conversation only); common file refusals in failed blocks read in Chinese (and say when the task has no project folder) while the model keeps its own text.
 // POS: [L7 Hub UI] Renders tool blocks by presentation type only; never names a tool or an engine and starts reads only from explicit actions or window updates.
 //go:build desktop
 
 package hubdesktop
 
 import (
+	"context"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 	"unicode/utf8"
 
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/apps/hub/product"
 	view "github.com/QuincySx/Alva/apps/ui/chat"
+	"github.com/QuincySx/Alva/apps/ui/kit"
+	kitblocks "github.com/QuincySx/Alva/apps/ui/kit/blocks"
+	kiticon "github.com/QuincySx/Alva/apps/ui/kit/icon"
 	"github.com/QuincySx/Alva/integration/engine"
+	"github.com/QuincySx/Alva/sdk/agent/security"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 )
@@ -49,6 +57,10 @@ type workspaceToolBlocks struct {
 	expanded map[string]bool
 	bodies   map[string]*workspaceToolBody
 	diffs    map[string]workspaceToolDiff
+	// copied is the block whose output preview was copied last, at copiedAt;
+	// its copy button reads 「已复制」 for toolCopiedFor.
+	copied   string
+	copiedAt time.Time
 }
 
 // workspacePendingResource is a tab requested while its view was loading,
@@ -58,10 +70,13 @@ type workspacePendingResource struct {
 	tab             hub.WorkspaceTab
 }
 
+type workspacePathOpen struct{ cancel context.CancelFunc }
+
 const (
 	toolBodyPages = 4 // 2 KiB trace Raw pages per expanded body
 	toolTailLines = 40
 	toolTailBytes = 8 << 10
+	toolCopiedFor = 1500 * time.Millisecond
 )
 
 func (p *NativePage) toolScope() workspaceToolScope {
@@ -79,24 +94,44 @@ func (p *NativePage) syncToolBlocks() *workspaceToolBlocks {
 // refreshToolBlocks follows a window update: bodies of blocks that left the
 // window are released, and expanded blocks that gained a body source read it.
 func (p *NativePage) refreshToolBlocks() {
+	p.refreshToolBlocksOf(p.transcriptBinding())
+}
+
+// refreshToolBlocksOf follows one stream's window update; blocks a sub-agent
+// conversation still shows keep their bodies, and the reverse.
+func (p *NativePage) refreshToolBlocksOf(binding workspaceTranscriptBinding) {
 	state := p.syncToolBlocks()
 	for id := range state.bodies {
-		if _, kept := p.transcriptBlocks[id]; !kept {
+		if !p.toolBlockShown(id) {
 			delete(state.bodies, id)
 		}
 	}
 	for id := range state.diffs {
-		if _, kept := p.transcriptBlocks[id]; !kept {
+		if !p.toolBlockShown(id) {
 			delete(state.diffs, id)
 		}
 	}
 	for id := range state.expanded {
-		p.loadToolBody(id)
+		p.loadToolBody(binding, id)
 	}
 }
 
+// toolBlockShown reports a block held by the conversation or by a kept
+// sub-agent conversation; their block IDs never coincide.
+func (p *NativePage) toolBlockShown(id string) bool {
+	if _, kept := p.transcriptBlocks[id]; kept {
+		return true
+	}
+	for _, conversation := range p.subagents.conversations {
+		if _, kept := conversation.blocks[id]; kept {
+			return true
+		}
+	}
+	return false
+}
+
 func (p *NativePage) toggleToolBlock(binding workspaceTranscriptBinding, rowID string, tool transcriptTool) {
-	if p.transcriptBinding() != binding || p.transcriptTools[rowID] != tool {
+	if current, ok := p.bindingTool(binding, rowID); !p.transcriptBindingCurrent(binding) || !ok || current != tool {
 		return
 	}
 	state := p.syncToolBlocks()
@@ -110,15 +145,16 @@ func (p *NativePage) toggleToolBlock(binding workspaceTranscriptBinding, rowID s
 	if body := state.bodies[rowID]; body != nil && body.problem != "" {
 		delete(state.bodies, rowID)
 	}
-	p.loadToolBody(rowID)
+	p.loadToolBody(binding, rowID)
 }
 
 // loadToolBody reads an expanded block's reference body (at most four 2 KiB
-// pages) through its own native branch, off the UI thread.
-func (p *NativePage) loadToolBody(rowID string) {
+// pages) through its own native branch, or a sub-agent's typed child path,
+// off the UI thread.
+func (p *NativePage) loadToolBody(binding workspaceTranscriptBinding, rowID string) {
 	state := p.syncToolBlocks()
-	block, shown := p.transcriptBlocks[rowID]
-	tool, known := p.transcriptTools[rowID]
+	block, shown := p.bindingBlock(binding, rowID)
+	tool, known := p.bindingTool(binding, rowID)
 	if !shown || !known || !state.expanded[rowID] || block.Tool == nil || block.Tool.Body != product.ToolBodyReference {
 		return
 	}
@@ -128,13 +164,12 @@ func (p *NativePage) loadToolBody(rowID string) {
 	}
 	body := &workspaceToolBody{uri: uri, loading: true}
 	state.bodies[rowID] = body
-	branch := p.transcriptToolBranch(tool)
-	if branch == "" || p.Service.Traces == nil {
+	scope, epoch := state.scope, state.epoch
+	target, ok := p.toolBodyTarget(binding, tool)
+	if !ok || p.Service.Traces == nil {
 		body.loading, body.problem = false, "这条工具记录没有可用的原始分支。"
 		return
 	}
-	scope, epoch := state.scope, state.epoch
-	target := product.TraceTarget{SessionID: scope.session, BranchID: branch}
 	go func() {
 		var text strings.Builder
 		more := false
@@ -165,35 +200,73 @@ func (p *NativePage) loadToolBody(rowID string) {
 	}()
 }
 
+// toolBodyTarget is where a block's records are read: the tool's own native
+// branch, or the sub-agent conversation's typed child path.
+func (p *NativePage) toolBodyTarget(binding workspaceTranscriptBinding, tool transcriptTool) (product.TraceTarget, bool) {
+	if binding.child != "" {
+		conversation := p.subagentConversation(binding.child)
+		if conversation == nil || len(conversation.target.Path) == 0 {
+			return product.TraceTarget{}, false
+		}
+		return conversation.target, true
+	}
+	branch := p.transcriptToolBranch(tool)
+	return product.TraceTarget{SessionID: binding.session, BranchID: branch}, branch != ""
+}
+
 // openToolFile pins a tool's file in the resource panel. A path the product
 // cannot pin (outside the workspace, gone) opens the project file search for
 // its name instead.
 func (p *NativePage) openToolFile(binding workspaceTranscriptBinding, path string) {
-	if binding != p.transcriptBinding() || path == "" || binding.session != p.selected {
+	if !p.transcriptBindingCurrent(binding) || path == "" || binding.session != p.selected {
 		return
 	}
+	p.openWorkspacePath(path, func() bool { return p.transcriptBindingCurrent(binding) })
+}
+
+// openWorkspacePath pins a file while this remains the latest navigation intent.
+func (p *NativePage) openWorkspacePath(path string, current func() bool) {
 	if p.Service.WorkspaceViews == nil {
 		p.problem = "工作区资料面板不可用。"
 		return
 	}
-	session := binding.session
+	p.cancelWorkspaceResourceOpen()
+	if tree := p.workspaceActiveFileTree(); tree != nil {
+		tree.cancelPin()
+	}
+	scope := p.toolScope()
+	ctx, cancel := context.WithCancel(p.ctx)
+	request := &workspacePathOpen{cancel: cancel}
+	p.resources.pathOpen = request
 	go func() {
-		tab, err := p.Service.WorkspaceFileTab(p.ctx, session, path)
+		defer cancel()
+		tab, err := p.Service.WorkspaceFileTab(ctx, scope.session, path)
 		p.dispatch(func() {
-			if binding != p.transcriptBinding() {
+			if p.resources.pathOpen != request {
+				return
+			}
+			p.resources.pathOpen = nil
+			if p.ctx.Err() != nil || p.toolScope() != scope || !current() || err == nil && tab.BranchID != scope.branch {
 				return
 			}
 			if err != nil {
-				branch := p.detail.Session.ActiveBranchID
-				if p.detail.Session.ID != session || branch == "" {
+				if p.detail.Session.ID != scope.session || scope.branch == "" {
 					p.problem = "这个文件不在当前工作区中。"
 					return
 				}
-				tab = hub.WorkspaceTab{Kind: "files", Title: "项目文件", BranchID: branch, Query: toolSearchQuery(filepath.Base(path))}
+				tab = hub.WorkspaceTab{Kind: "files", Title: "项目文件", BranchID: scope.branch, Query: toolSearchQuery(filepath.Base(path))}
 			}
 			p.openToolResource(tab)
 		})
 	}()
+}
+
+func (p *NativePage) cancelWorkspaceResourceOpen() {
+	if request := p.resources.pathOpen; request != nil {
+		request.cancel()
+		p.resources.pathOpen = nil
+	}
+	p.resources.pending = nil
 }
 
 func toolSearchQuery(name string) string {
@@ -204,6 +277,7 @@ func toolSearchQuery(name string) string {
 }
 
 func (p *NativePage) openToolResource(tab hub.WorkspaceTab) {
+	p.cancelWorkspaceResourceOpen()
 	p.openWorkspaceResources()
 	if s := p.workspaceResourceSession(); s != nil && s.loaded {
 		p.openWorkspaceResource(tab)
@@ -275,13 +349,62 @@ func firstLine(text string) string {
 	return line
 }
 
-// toolBlockSummary is a collapsed row: icon and one line per type.
-func toolBlockSummary(block product.Block, v product.ToolView) (string, string) {
-	status := view.Status(block.Status)
-	suffix := ""
-	if text := toolStatusText(status); text != "" {
-		suffix = " · " + text
+// workspaceUserHome is read once; it only shortens displayed paths.
+var workspaceUserHome = sync.OnceValue(func() string {
+	home, err := os.UserHomeDir()
+	if err != nil || !filepath.IsAbs(home) {
+		return ""
 	}
+	return filepath.Clean(home)
+})
+
+// workspaceToolRoot is the folder tool paths are shown relative to: the shown
+// session's workspace once its detail has been read, else none.
+func (p *NativePage) workspaceToolRoot() string {
+	if p.selected != "" && p.detail.Session.ID == p.selected {
+		return p.detail.Session.Workspace
+	}
+	return ""
+}
+
+// toolDisplayPath shortens an absolute tool path for a block title: relative
+// to the task's folder when inside it, ~-abbreviated under the home folder,
+// otherwise the base name. A relative path is shown as the engine gave it.
+// It is display only; reads, jumps and approvals keep the original path.
+func toolDisplayPath(path, root, home string) string {
+	if !filepath.IsAbs(path) {
+		return path
+	}
+	clean := filepath.Clean(path)
+	within := func(base string) (string, bool) {
+		if base == "" || !filepath.IsAbs(base) {
+			return "", false
+		}
+		// macOS reports /tmp and /var through /private; accept either spelling.
+		for _, b := range []string{filepath.Clean(base), strings.TrimPrefix(filepath.Clean(base), "/private")} {
+			for _, target := range []string{clean, strings.TrimPrefix(clean, "/private")} {
+				rel, err := filepath.Rel(b, target)
+				if err == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel) {
+					return rel, true
+				}
+			}
+		}
+		return "", false
+	}
+	if rel, ok := within(root); ok {
+		return rel
+	}
+	if rel, ok := within(home); ok {
+		return "~" + string(filepath.Separator) + rel
+	}
+	return filepath.Base(clean)
+}
+
+// toolBlockSummary is a collapsed row: icon and one line per type. root is the
+// task's folder that read/edit paths are shown relative to. State, exit code
+// and duration are the row's receipt (toolBlockReceipt), not part of the line.
+func toolBlockSummary(block product.Block, v product.ToolView, root string) (string, string) {
+	status := view.Status(block.Status)
 	icon, label := "terminal", ""
 	switch v.Kind {
 	case engine.ToolCommand:
@@ -289,23 +412,15 @@ func toolBlockSummary(block product.Block, v product.ToolView) (string, string) 
 		if label == "" {
 			label = "运行命令"
 		}
-		if v.ExitCode != nil {
-			label += " · 退出码 " + strconv.Itoa(*v.ExitCode)
-			if status == view.Failed {
-				suffix = ""
-			}
-		} else if v.Status != "" && status == view.Completed {
-			label += " · " + toolOutcomeText(v.Status)
-		}
 	case engine.ToolRead:
 		icon, label = "file-text", "读取文件"
 		if v.Path != "" {
-			label = "读取 " + v.Path
+			label = "读取 " + toolDisplayPath(v.Path, root, workspaceUserHome())
 		}
 	case engine.ToolEdit:
 		icon, label = "pencil", "修改文件"
 		if v.Path != "" {
-			label = "修改 " + v.Path
+			label = "修改 " + toolDisplayPath(v.Path, root, workspaceUserHome())
 		}
 		if v.Files > 1 {
 			label += " 等 " + strconv.Itoa(v.Files) + " 个文件"
@@ -324,22 +439,65 @@ func toolBlockSummary(block product.Block, v product.ToolView) (string, string) 
 				label += "以上"
 			}
 		}
+	case engine.ToolSkill:
+		// Only the skill's name and resource path; its instructions are the
+		// result, shown in the expanded body.
+		icon, label = "sparkles", "使用 Skill"
+		switch {
+		case v.Path != "":
+			label = "读取 Skill 资源"
+			if v.Skill != "" {
+				label += " · " + v.Skill + "/" + v.Path
+			} else {
+				label += " · " + v.Path
+			}
+		case v.Listing:
+			label = "查看 Skill 资源"
+			if v.Skill != "" {
+				label += " · " + v.Skill
+			}
+		case v.Skill != "":
+			label += " · " + v.Skill
+		}
 	default:
 		label = "工具 · " + v.Name
-		if status == view.Completed {
-			suffix = " · 已完成"
+	}
+	switch status {
+	case view.Failed:
+		icon = "triangle-alert"
+	case view.Running, view.Stopping:
+		icon = "loader-circle"
+	}
+	return icon, label
+}
+
+// toolBlockReceipt is a call row's trailing facts and whether they read as a
+// failure: the exit code a command's engine reported (other kinds have none),
+// otherwise a state that is not a plain success, then the committed duration
+// once the call ended. Nothing is shown for a fact no engine reported.
+func toolBlockReceipt(block product.Block, v product.ToolView) (string, bool) {
+	status := view.Status(block.Status)
+	var parts []string
+	switch {
+	case v.Kind == engine.ToolCommand && v.ExitCode != nil:
+		parts = append(parts, "退出 "+strconv.Itoa(*v.ExitCode))
+	case toolStatusText(status) != "":
+		parts = append(parts, toolStatusText(status))
+	case v.Kind == engine.ToolCommand && v.Status != "" && status == view.Completed:
+		parts = append(parts, toolOutcomeText(v.Status))
+	}
+	if status != view.Running && status != view.Stopping && status != view.Status(product.BlockStatusWaiting) {
+		if d, known := block.Span.Duration(); known {
+			parts = append(parts, workspaceCallDuration(d))
 		}
 	}
-	if status == view.Failed {
-		icon = "triangle-alert"
-	}
-	return icon, label + suffix
+	return strings.Join(parts, " · "), status == view.Failed
 }
 
 // buildWorkspaceToolBlock renders one tool block by its presentation type.
 func (p *NativePage) buildWorkspaceToolBlock(c *ui.Context, row view.Message, tool transcriptTool, binding workspaceTranscriptBinding) {
 	state := p.syncToolBlocks()
-	block := p.transcriptBlocks[row.ID]
+	block, _ := p.bindingBlock(binding, row.ID)
 	v := product.ToolView{ToolDisplay: engine.ToolDisplay{Kind: engine.ToolOther}, Name: tool.name, Body: product.ToolBodyText, Jump: product.ToolJumpTrace}
 	if block.Tool != nil {
 		v = *block.Tool
@@ -353,8 +511,13 @@ func (p *NativePage) buildWorkspaceToolBlock(c *ui.Context, row view.Message, to
 			case engine.ToolTodo:
 				p.buildToolTodo(c, row, block, v, tool, binding, open)
 			default:
-				icon, label := toolBlockSummary(block, v)
-				p.buildToolDisclosure(c, row.ID, icon, label, tool, binding, open)
+				icon, label := toolBlockSummary(block, v, p.workspaceToolRoot())
+				tooltip := ""
+				if (v.Kind == engine.ToolRead || v.Kind == engine.ToolEdit) && filepath.IsAbs(v.Path) {
+					tooltip = v.Path // the title shows it shortened
+				}
+				receipt, failed := toolBlockReceipt(block, v)
+				p.buildToolDisclosure(c, row.ID, icon, label, tooltip, receipt, failed, tool, binding, open)
 				if open {
 					p.buildToolDetail(c, row, block, v, tool, binding)
 				}
@@ -363,21 +526,71 @@ func (p *NativePage) buildWorkspaceToolBlock(c *ui.Context, row view.Message, to
 	})
 }
 
-func (p *NativePage) buildToolDisclosure(c *ui.Context, rowID, icon, label string, tool transcriptTool, binding workspaceTranscriptBinding, open bool) {
-	button := ui.ButtonBase(c.Key("tool-disclosure")).Label("Tool activity "+rowID).
-		Expanded(open).
+// buildToolDisclosure is one call row (44 ToolCallList): icon and line, the
+// receipt (exit code, state, duration) before the chevron; a failed call reads
+// in danger.
+func (p *NativePage) buildToolDisclosure(c *ui.Context, rowID, icon, label, tooltip, receipt string, failed bool, tool transcriptTool, binding workspaceTranscriptBinding, open bool) {
+	button := ui.ButtonBase(c.Key("tool-disclosure")).Label("Tool activity " + rowID).
+		Expanded(open)
+	if tooltip != "" {
+		button.Tooltip(tooltip)
+	}
+	color := c.Theme().TextMuted
+	if failed {
+		color = c.Theme().Danger
+	}
+	button.
 		FillWidth().MinHeight(workspaceNavigationRowHeight).Padding(4, 8).Gap(8).Radius(8).
 		AlignItems(ui.Center).Justify(ui.Start).Background(ui.Transparent).
-		TextColor(c.Theme().TextMuted).FontSize(workspaceFontBody).FontWeight(400).LineHeight(1.5)
+		TextColor(color).FontSize(workspaceFontBody).FontWeight(400).LineHeight(1.5)
 	button.OnClick(func() { p.toggleToolBlock(binding, rowID, tool) }).Children(func() {
 		ui.Icon(c, workspaceIcon(icon)).Label("Tool activity icon "+rowID).Size(16, 16).Shrink(0)
 		ui.Text(c, label).FillWidth().MinWidth(0).Shrink(1)
+		if receipt != "" {
+			ui.Text(c, receipt).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(color).SingleLine().Shrink(0)
+		}
 		chevron := "chevron-right"
 		if open {
 			chevron = "chevron-down"
 		}
-		ui.Icon(c, workspaceIcon(chevron)).Label("Tool disclosure icon "+rowID).Size(16, 16).Shrink(0)
+		ui.Icon(c, workspaceIcon(chevron)).Label("Tool disclosure icon "+rowID).Size(16, 16).Shrink(0).TextColor(c.Theme().TextMuted)
 	})
+}
+
+// workspaceToolErrorText is the line a failed tool block shows. Common file
+// refusals arrive as the model-facing English reason the engine returned (the
+// model keeps reading that); a person reads them in Chinese, and a task
+// without a project folder says so. Other failures keep their own text.
+func workspaceToolErrorText(text string, project bool) string {
+	switch strings.TrimSpace(text) {
+	case security.ReasonPathMissing:
+		if !project {
+			return "这个任务没有项目文件夹，找不到这个路径。"
+		}
+		return "这个路径不存在。"
+	case security.ReasonPathAccess:
+		return "没有权限访问这个路径。"
+	case security.ReasonPathDenied:
+		if !project {
+			return "这个任务没有项目文件夹，不能访问这个路径。"
+		}
+		return "这个路径不在工作区内，或受保护。"
+	case security.ReasonUserDeclined:
+		return "你拒绝了这次调用。"
+	case security.ReasonRuleDenied:
+		return "权限规则不允许这次调用。"
+	case security.ReasonPlanMode:
+		return "计划模式下不能写入。"
+	}
+	return text
+}
+
+// toolResultText is a tool block's result as the conversation shows it.
+func (p *NativePage) toolResultText(block product.Block) string {
+	if block.Status != product.BlockStatusFailed {
+		return block.Text
+	}
+	return workspaceToolErrorText(block.Text, p.workspaceHasProject())
 }
 
 func (p *NativePage) buildToolText(c *ui.Context, text string, failed bool) {
@@ -400,6 +613,35 @@ func buildToolMono(c *ui.Context, rowID, text string) {
 	})
 }
 
+// buildToolOutput is a call's output preview (44 OutputPreview): the shown
+// text in a code block whose copy action copies exactly that text.
+func (p *NativePage) buildToolOutput(c *ui.Context, rowID, text string) {
+	if text == "" {
+		return
+	}
+	state := p.syncToolBlocks()
+	copied := kitblocks.CopyDefault
+	if state.copied == rowID {
+		if left := toolCopiedFor - c.Now().Sub(state.copiedAt); left > 0 {
+			copied = kitblocks.CopyCopied
+			c.After(left)
+		} else {
+			state.copied = ""
+		}
+	}
+	scope := state.scope
+	ui.Column(c.Key("tool-output")).Label("Tool output " + rowID).FillWidth().MinWidth(0).Children(func() {
+		kitblocks.CodeBlock(c, kitblocks.CodeBlockView{Language: "输出", Code: text, Copy: copied}, func() {
+			if p.toolScope() != scope {
+				return
+			}
+			c.WriteClipboard(text)
+			c.Announce("已复制输出")
+			p.toolBlocks.copied, p.toolBlocks.copiedAt = rowID, c.Now()
+		}, "code")
+	})
+}
+
 func (p *NativePage) buildToolReferenceBody(c *ui.Context, rowID string) {
 	body := p.toolBlocks.bodies[rowID]
 	switch {
@@ -408,7 +650,7 @@ func (p *NativePage) buildToolReferenceBody(c *ui.Context, rowID string) {
 	case body.problem != "":
 		ui.Text(c, body.problem).FontSize(workspaceFontBody).LineHeight(1.5).TextColor(c.Theme().Danger)
 	default:
-		buildToolMono(c, rowID, body.text)
+		p.buildToolOutput(c, rowID, body.text)
 		if body.more {
 			ui.Text(c, "这里只显示开头部分；完整内容可在轨迹中查看。").FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(c.Theme().TextMuted)
 		}
@@ -419,7 +661,8 @@ func (p *NativePage) buildToolDiff(c *ui.Context, rowID string, block product.Bl
 	cached, exists := p.toolBlocks.diffs[rowID]
 	if !exists || cached.source != block.Tool {
 		diff := block.Tool.Diff
-		cached = workspaceToolDiff{source: block.Tool, state: &editor.DiffState{Old: editor.NewBuffer(diff.Old), New: editor.NewBuffer(diff.New), Layout: editor.DiffUnified, Indicators: editor.DiffClassic, FitContent: true, Wrap: true, NoLineNumbers: diff.Partial, Font: ui.Font{Family: "monospace", Size: 12}}}
+		old, changed := workspaceToolDiffTexts(diff)
+		cached = workspaceToolDiff{source: block.Tool, state: &editor.DiffState{Old: editor.NewBuffer(old), New: editor.NewBuffer(changed), Layout: editor.DiffUnified, Indicators: editor.DiffClassic, FitContent: true, Wrap: true, NoLineNumbers: diff.Partial, Font: ui.Font{Family: "monospace", Size: 12}}}
 		p.toolBlocks.diffs[rowID] = cached
 	}
 	ui.Column(c).Label("Tool diff "+rowID).FillWidth().MinWidth(0).Radius(8).Border(1, c.Theme().Border).Clip().Children(func() {
@@ -431,6 +674,7 @@ func (p *NativePage) buildToolDiff(c *ui.Context, rowID string, block product.Bl
 // or other block, then its jumps.
 func (p *NativePage) buildToolDetail(c *ui.Context, row view.Message, block product.Block, v product.ToolView, tool transcriptTool, binding workspaceTranscriptBinding) {
 	failed := block.Status == product.BlockStatusFailed
+	result := p.toolResultText(block)
 	switch v.Kind {
 	case engine.ToolCommand:
 		if v.OutputInTrace {
@@ -438,16 +682,19 @@ func (p *NativePage) buildToolDetail(c *ui.Context, row view.Message, block prod
 			p.buildToolText(c, toolReceiptText(v), failed)
 			break
 		}
-		buildToolMono(c, row.ID, product.ToolTail(block.Text, toolTailLines, toolTailBytes))
+		p.buildToolOutput(c, row.ID, product.ToolTail(result, toolTailLines, toolTailBytes))
 	case engine.ToolRead:
-		if v.Body == product.ToolBodyReference {
+		switch {
+		case v.Body == product.ToolBodyReference:
 			p.buildToolReferenceBody(c, row.ID)
-		} else {
-			p.buildToolText(c, block.Text, failed)
+		case failed:
+			p.buildToolText(c, result, true)
+		default:
+			p.buildToolOutput(c, row.ID, result)
 		}
 	case engine.ToolEdit:
 		if failed {
-			p.buildToolText(c, block.Text, true)
+			p.buildToolText(c, result, true)
 		}
 		if v.Diff != nil {
 			p.buildToolDiff(c, row.ID, block)
@@ -459,7 +706,7 @@ func (p *NativePage) buildToolDetail(c *ui.Context, row view.Message, block prod
 		}
 	case engine.ToolSearch:
 		if failed || len(v.Results) == 0 {
-			p.buildToolText(c, block.Text, failed)
+			p.buildToolText(c, result, failed)
 			break
 		}
 		ui.Column(c).Label("Tool results " + row.ID).FillWidth().MinWidth(0).Gap(2).Children(func() {
@@ -481,19 +728,36 @@ func (p *NativePage) buildToolDetail(c *ui.Context, row view.Message, block prod
 			}
 		})
 	default:
-		p.buildToolText(c, block.Text, false)
+		if failed {
+			p.buildToolText(c, result, true)
+		} else {
+			p.buildToolOutput(c, row.ID, result)
+		}
 	}
 	if block.Truncated {
-		ui.Text(c, "结果较长，这里只显示开头部分；完整内容可在轨迹中查看。").FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(c.Theme().TextMuted)
+		ui.Text(c, "结果较长，这里只显示开头部分；完整内容见「完整输出」。").FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(c.Theme().TextMuted)
 	}
-	ui.Row(c).Label("Tool actions " + row.ID).FillWidth().Gap(8).Children(func() {
+	ui.Row(c).Label("Tool actions " + row.ID).FillWidth().Gap(8).Wrap().Children(func() {
+		kit.Button(c, "完整输出", kit.ButtonProps{Key: "tool-trace-jump", Kind: kit.Ghost, Icon: kiticon.External, Disabled: p.trace.loading, OnClick: func() { p.openToolFullOutput(binding, row.ID, tool) }}).Label("Inspect tool result " + row.ID)
+		if v.Kind == engine.ToolEdit && v.Diff != nil && binding.child == "" {
+			kit.Button(c, "在右栏查看差异", kit.ButtonProps{Key: "tool-diff-jump", Kind: kit.Ghost, OnClick: func() { p.openToolDiff(binding, row.ID, tool) }}).Label("Open tool diff " + row.ID)
+		}
 		if v.Jump == product.ToolJumpFile {
 			path := v.Path
-			ui.Button(c, "在右栏打开").Label("Open tool file " + row.ID).OnClick(func() { p.openToolFile(binding, path) })
+			kit.Button(c, "在右栏打开", kit.ButtonProps{Key: "tool-file-jump", Kind: kit.Ghost, OnClick: func() { p.openToolFile(binding, path) }}).Label("Open tool file " + row.ID)
 		}
-		ui.Button(c, "在轨迹中查看").Label("Inspect tool result " + row.ID).Disabled(p.trace.loading).
-			OnClick(func() { p.inspectTranscriptTool(binding, row.ID, tool) })
 	})
+}
+
+// openToolFullOutput opens a call's complete record (44 FullOutput): its own
+// trace step on the 预览 tab, which reads the result within the detail budget
+// and pages the raw record beyond it. It re-runs and retries nothing.
+func (p *NativePage) openToolFullOutput(binding workspaceTranscriptBinding, rowID string, tool transcriptTool) {
+	if !p.transcriptBindingCurrent(binding) {
+		return
+	}
+	p.trace.tab = "preview"
+	p.inspectTranscriptTool(binding, rowID, tool)
 }
 
 func agentStatusText(status view.Status) string {
@@ -558,7 +822,7 @@ func (p *NativePage) buildToolAgentCard(c *ui.Context, row view.Message, block p
 // ones as one "updated" line that can still be opened.
 func (p *NativePage) buildToolTodo(c *ui.Context, row view.Message, block product.Block, v product.ToolView, tool transcriptTool, binding workspaceTranscriptBinding, open bool) {
 	if v.Superseded && !open {
-		p.buildToolDisclosure(c, row.ID, "list", "待办已更新", tool, binding, false)
+		p.buildToolDisclosure(c, row.ID, "list", "待办已更新", "", "", false, tool, binding, false)
 		return
 	}
 	ui.Column(c).Label("Todo list "+row.ID).FillWidth().MinWidth(0).Padding(12).Gap(6).Radius(12).Border(1, c.Theme().Border).Children(func() {
@@ -567,7 +831,7 @@ func (p *NativePage) buildToolTodo(c *ui.Context, row view.Message, block produc
 			title += " · " + text
 		}
 		if v.Superseded {
-			p.buildToolDisclosure(c, row.ID, "list", title+" · 已更新", tool, binding, true)
+			p.buildToolDisclosure(c, row.ID, "list", title+" · 已更新", "", "", false, tool, binding, true)
 		} else {
 			ui.Row(c).Label("Tool activity " + row.ID).FillWidth().Height(28).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Icon(c, workspaceIcon("list")).Label("Tool activity icon "+row.ID).Size(16, 16).Shrink(0)

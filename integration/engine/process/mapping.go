@@ -191,7 +191,7 @@ func (m *mapper) toolEnd(id, name string, isError bool, display *engine.ToolDisp
 	}
 	delete(m.tools, id)
 	delete(m.displays, id)
-	return append(result, engine.Event{Kind: engine.ToolEnd, ID: id, Name: name, IsError: isError, Reference: m.reference(), Text: "Complete external tool I/O retained in private engine journal; raw body not copied into product history.", Display: display}), nil
+	return append(result, engine.Event{Kind: engine.ToolEnd, ID: id, Name: name, IsError: isError, Reference: m.reference(), Text: "工具的完整输出只保存在引擎的私有日志里，没有复制到对话中。", Display: display}), nil
 }
 func (m *mapper) mapLine(data []byte) ([]engine.Event, error) {
 	if !json.Valid(data) {
@@ -441,7 +441,7 @@ func (m *mapper) pi(kind string, frame map[string]json.RawMessage) ([]engine.Eve
 	case "tool_execution_end":
 		return m.toolEnd(str(frame, "toolCallId"), str(frame, "toolName"), boolean(frame, "isError"), nil)
 	case "auto_retry_start":
-		return []engine.Event{{Kind: engine.Error, Recoverable: true, Text: "Pi is retrying; execution has not ended"}}, nil
+		return []engine.Event{{Kind: engine.Error, Recoverable: true, Text: "Pi 遇到临时问题，正在重试…"}}, nil
 	case "auto_retry_end":
 		if !boolean(frame, "success") {
 			m.failure = "Pi retry exhausted"

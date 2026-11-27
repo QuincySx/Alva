@@ -137,7 +137,14 @@ func clickEngineQuestion(t *testing.T, tester *ui.Tester, label string) {
 			t.Fatal("missing native question control", label)
 		}
 		dy := float32(0)
-		if box.Y < viewport.Y {
+		if box.W == 0 && box.H == 0 {
+			// A control clipped out of the viewport collapses to zero size at
+			// the edge it left by; MyGo's Tester will not click it there.
+			dy = 80
+			if box.Y <= viewport.Y+1 {
+				dy = -80
+			}
+		} else if box.Y < viewport.Y {
 			dy = box.Y - viewport.Y - 8
 		} else if box.Y+box.H > viewport.Y+viewport.H {
 			dy = box.Y + box.H - viewport.Y - viewport.H + 8
@@ -274,9 +281,7 @@ func TestWorkspaceNativeInteractionBusyLateReceiptAndReadErrorKeepView(t *testin
 	if !tester.HasText("fixture native request read failure") || p.engineInteractions.current || len(p.engineInteractions.items) != len(items) || *p.engineInteractions.drafts[question.Handle.ID()].text["secret"] != "preserved secret draft" {
 		t.Fatal("read failure was hidden")
 	}
-	if err := tester.Click("Skip native questions"); err != nil {
-		t.Fatal(err)
-	}
+	clickEngineQuestion(t, tester, "Skip native questions")
 	if e.questionCalls.Load() != 0 {
 		t.Fatal("stale view submitted a response")
 	}

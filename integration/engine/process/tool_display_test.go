@@ -12,6 +12,33 @@ import (
 	"github.com/QuincySx/Alva/integration/engine"
 )
 
+func TestCodexModernAgentDisplayUsesReportedSpawnedThread(t *testing.T) {
+	raw := json.RawMessage(`{"id":"i","type":"collabAgentToolCall","tool":"spawnAgent","senderThreadId":"root","receiverThreadIds":["child"],"prompt":"Investigate","status":"completed","agentsStates":{"child":{"status":"running"}}}`)
+	spawn := codexItemDisplay("collabAgentToolCall", raw)
+	if spawn.Kind != engine.ToolSubagent || spawn.ChildSessionID != "child" || spawn.Task != "Investigate" || spawn.Status != "running" {
+		t.Fatalf("spawn result is not the child's completion: %+v", spawn)
+	}
+	for _, raw := range []json.RawMessage{
+		json.RawMessage(`{"tool":"sendInput","receiverThreadIds":["child"]}`),
+		json.RawMessage(`{"tool":"wait","receiverThreadIds":["child"]}`),
+		json.RawMessage(`{"tool":"closeAgent","receiverThreadIds":["child"]}`),
+	} {
+		if got := codexItemDisplay("collabAgentToolCall", raw); got.Kind != engine.ToolOther {
+			t.Fatalf("non-spawn classified as a child: %+v", got)
+		}
+	}
+	wait := codexItemDisplay("collabAgentToolCall", json.RawMessage(`{"tool":"wait","senderThreadId":"root","receiverThreadIds":["a","b","missing"],"agentsStates":{"a":{"status":"completed"},"b":{"status":"errored"},"root":{"status":"shutdown"}}}`))
+	if wait.Kind != engine.ToolOther || len(wait.ChildUpdates) != 2 ||
+		wait.ChildUpdates[0] != (engine.ChildStatusUpdate{SessionID: "a", State: engine.ChildCompleted}) ||
+		wait.ChildUpdates[1] != (engine.ChildStatusUpdate{SessionID: "b", State: engine.ChildFailed}) {
+		t.Fatalf("wait state report: %+v", wait)
+	}
+	close := codexItemDisplay("collabAgentToolCall", json.RawMessage(`{"tool":"closeAgent","senderThreadId":"root","receiverThreadIds":["b"],"agentsStates":{"b":{"status":"shutdown"}}}`))
+	if close.Kind != engine.ToolOther || len(close.ChildUpdates) != 1 || close.ChildUpdates[0].State != engine.ChildCancelled {
+		t.Fatalf("closure state report: %+v", close)
+	}
+}
+
 func TestCodexItemDisplays(t *testing.T) {
 	command := codexItemDisplay("commandExecution", json.RawMessage(`{"id":"i","type":"commandExecution","command":"go test ./...","exitCode":1,"aggregatedOutput":"FAIL"}`))
 	if command.Kind != engine.ToolCommand || command.Command != "go test ./..." || command.ExitCode == nil || *command.ExitCode != 1 {

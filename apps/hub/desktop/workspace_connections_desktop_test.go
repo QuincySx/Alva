@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -112,6 +113,9 @@ func connectionClick(t *testing.T, tester *ui.Tester, label string) {
 		for range 12 {
 			viewport, ok := tester.Find("Connection form details")
 			box, found := tester.Find(label)
+			if !ok && (strings.HasPrefix(label, "Enable model ") || strings.HasPrefix(label, "Model settings ") || strings.HasPrefix(label, "Test model ")) {
+				viewport, ok = tester.Find("Connection details viewport")
+			}
 			if !ok || !found {
 				break
 			}
@@ -159,7 +163,7 @@ func TestNativeConnectionsExplicitSaveRoutesAndSecretRedaction(t *testing.T) {
 	p.model.Draft = "保留任务草稿"
 	tester := openConnectionTestPage(t, p, 1240, 850)
 	startOpenAIConnection(t, tester)
-	if tester.HasText("完整请求地址") || !tester.HasText("测试连接") || !tester.HasText("获取模型") || tester.HasText("本机 Agent 账户") {
+	if tester.HasText("完整请求地址") || !tester.HasText("检查模型列表") || !tester.HasText("获取模型列表") || tester.HasText("本机 Agent 账户") {
 		t.Fatal("preset expanded by default or did not expose explicit read-only catalog requests")
 	}
 	connectionType(t, tester, "Edit API Key", "dummy-key-never-a-real-credential")
@@ -237,6 +241,7 @@ func TestNativeConnectionsExplicitSaveRoutesAndSecretRedaction(t *testing.T) {
 	if err != nil || entry.HasAPIKey || secret.APIKey != "" || entry.Auth != "none" {
 		t.Fatal("clearing the saved key did not leave a keyless connection")
 	}
+	connectionClick(t, tester, "Connection access details")
 	connectionClick(t, tester, "Toggle connection enabled")
 	settleConnections(t, p, tester)
 	if len(s.Connections.Targets()) != 0 || s.Connections.Snapshot()[0].Enabled {
@@ -272,7 +277,7 @@ func TestNativeConnectionsSaveWithoutAPIKey(t *testing.T) {
 		t.Fatalf("a connection without a key was not saved as a usable route: %+v", entries)
 	}
 	// Saving a preset without its key is allowed, but the manager says requests will likely fail.
-	if !tester.HasText("未设置 API Key，发往 OpenAI 的请求很可能会失败") || tester.HasText("不会出现在模型选择里") {
+	if !tester.HasText("未设置 OpenAI 的 API Key") || tester.HasText("还没有启用的模型") {
 		t.Fatalf("keyless preset save did not warn (or warned about selection): %q", tester.Texts())
 	}
 	secret, err := store.ConnectionSecrets(t.Context(), entries[0].ID, entries[0].Revision)
@@ -309,7 +314,7 @@ func TestNativeConnectionsBackCancelFailureConflictAndColdBuild(t *testing.T) {
 	store.failSave.Store(true)
 	connectionClick(t, tester, "Save connection")
 	settleConnections(t, p, tester)
-	if p.connections.draft.Name != "retained edit" || p.connections.mode != "form" || !tester.HasText("草稿已保留") || s.Connections.Snapshot()[0].Name != "OpenAI" || tester.HasText("private backend failure") {
+	if p.connections.draft.Name != "retained edit" || p.connections.mode != "form" || !tester.HasText("保存失败") || s.Connections.Snapshot()[0].Name != "OpenAI" || tester.HasText("private backend failure") {
 		t.Fatal("failed save lost a draft, leaked backend detail or claimed success")
 	}
 	store.failSave.Store(false)
@@ -322,6 +327,13 @@ func TestNativeConnectionsBackCancelFailureConflictAndColdBuild(t *testing.T) {
 	if !tester.HasText("其他窗口") || p.connections.draft.Name != "retained edit" {
 		t.Fatal("conflict overwrote the current draft")
 	}
+	store.failRead.Store(true)
+	connectionClick(t, tester, "Reload connection draft")
+	settleConnections(t, p, tester)
+	if !p.connections.readFailed || p.connections.draft.Name != "retained edit" || !tester.HasText("无法读取连接") || tester.HasText("重新读取") {
+		t.Fatal("failed form reload lost the draft or exposed a second read action")
+	}
+	store.failRead.Store(false)
 	connectionClick(t, tester, "Reload connection draft")
 	settleConnections(t, p, tester)
 	if p.connections.draft.Name != "OpenAI" || p.connections.draft.ExpectedRevision != 2 {
@@ -348,17 +360,20 @@ func TestNativeConnectionsBackCancelFailureConflictAndColdBuild(t *testing.T) {
 func TestNativeConnectionsInvalidReadAndActualSaveCloseGuard(t *testing.T) {
 	s, store := connectionsFixture(t)
 	p := NewNativePage(s)
-	tester := openConnectionTestPage(t, p, 1240, 850)
 	store.failRead.Store(true)
-	connectionClick(t, tester, "刷新连接")
-	settleConnections(t, p, tester)
-	connectionClick(t, tester, "添加连接")
-	if p.connections.mode != "" || !p.connections.readFailed {
-		t.Fatal("failed read allowed configuration writes")
+	tester := openConnectionTestPage(t, p, 1240, 850)
+	if !p.connections.readFailed || store.reads.Load() == 0 || !tester.HasText("无法读取连接") {
+		t.Fatal("entering the manager did not expose the automatic read failure")
+	}
+	if _, ok := tester.Find("添加连接"); ok {
+		t.Fatal("failed read offered a first connection based on unknown data")
 	}
 	store.failRead.Store(false)
-	connectionClick(t, tester, "刷新连接")
+	connectionClick(t, tester, "重新读取")
 	settleConnections(t, p, tester)
+	if p.connections.readFailed || tester.HasText("重新读取") || tester.HasText("刷新连接") {
+		t.Fatal("recovery kept an unconditional read action after success")
+	}
 	startOpenAIConnection(t, tester)
 	connectionType(t, tester, "Edit API Key", "dummy-close-key")
 	store.entered, store.release = make(chan struct{}, 1), make(chan struct{})
@@ -379,6 +394,44 @@ func TestNativeConnectionsInvalidReadAndActualSaveCloseGuard(t *testing.T) {
 	}
 }
 
+func TestNativeConnectionsManagerReadsAgainAfterStorageConflict(t *testing.T) {
+	for _, action := range []string{"Toggle connection enabled", "Enable model fixture-model", "Confirm delete connection"} {
+		t.Run(action, func(t *testing.T) {
+			s, store := connectionsFixture(t)
+			update := hub.ConnectionUpdate{Name: "Previous configuration", Protocol: "openai_chat", Endpoint: "http://127.0.0.1:1/chat", Auth: "none",
+				Enabled: true, Models: []hub.ConnectionModel{{ID: "fixture-model", Enabled: true}}}
+			entry, err := s.Connections.Save(t.Context(), update)
+			if err != nil {
+				t.Fatal(err)
+			}
+			p := NewNativePage(s)
+			tester := openConnectionTestPage(t, p, 960, 680)
+			if action != "Enable model fixture-model" {
+				connectionClick(t, tester, "Connection access details")
+			}
+			if action == "Confirm delete connection" {
+				connectionClick(t, tester, "Delete connection")
+			}
+			// An independent owner commits directly to the same store; this window's service cache is still old.
+			update.ID, update.ExpectedRevision, update.Name = entry.ID, entry.Revision, "Current configuration"
+			if _, err := store.ConnectionsStore.SaveConnection(t.Context(), update); err != nil {
+				t.Fatal(err)
+			}
+			reads := store.reads.Load()
+			connectionClick(t, tester, action)
+			settleConnections(t, p, tester)
+			if !p.connections.readConflict || p.connections.deleteReview || !tester.HasText("连接已更改或删除。") || store.reads.Load() != reads {
+				t.Fatal("rejected mutation did not offer explicit recovery or retained a stale delete review")
+			}
+			connectionClick(t, tester, "重新读取")
+			settleConnections(t, p, tester)
+			if p.connections.readConflict || !tester.HasText("Current configuration") || tester.HasText("重新读取") || store.reads.Load() != reads+1 {
+				t.Fatal("explicit recovery did not display the committed connection")
+			}
+		})
+	}
+}
+
 func TestNativeConnectionsNativeChoicesValidationAndViewport(t *testing.T) {
 	for _, size := range []struct{ width, height int }{{1240, 850}, {1000, 720}, {960, 680}} {
 		s, store := connectionsFixture(t)
@@ -386,8 +439,8 @@ func TestNativeConnectionsNativeChoicesValidationAndViewport(t *testing.T) {
 		tester := openConnectionTestPage(t, p, size.width, size.height)
 		connectionClick(t, tester, "添加连接")
 		connectionClick(t, tester, "Add Local connection")
-		if !tester.HasText("API Key（可选）") || p.connections.draft.Auth != "none" || p.connections.draft.Endpoint != "" {
-			t.Fatal("local connection invented an endpoint or did not offer the key as optional")
+		if !tester.HasText("无需认证") || tester.HasText("API Key（可选）") || p.connections.draft.Auth != "none" || p.connections.draft.Endpoint != "" {
+			t.Fatal("local connection invented an endpoint or did not start without authentication")
 		}
 		connectionClick(t, tester, "Connection protocol")
 		connectionClick(t, tester, "Anthropic Messages")
@@ -408,7 +461,7 @@ func TestNativeConnectionsNativeChoicesValidationAndViewport(t *testing.T) {
 		connectionType(t, tester, "Edit 完整请求地址", "http://remote.example/v1/messages?debug=1")
 		connectionClick(t, tester, "Save connection")
 		settleConnections(t, p, tester)
-		if p.connections.mode != "form" || p.connections.draft.Endpoint != "http://remote.example/v1/messages?debug=1" || !tester.HasText("草稿已保留") || store.writes.Load() != 0 {
+		if p.connections.mode != "form" || p.connections.draft.Endpoint != "http://remote.example/v1/messages?debug=1" || !tester.HasText("保存失败") || store.writes.Load() != 0 {
 			t.Fatal("invalid endpoint reached storage or discarded the draft")
 		}
 		// Plain HTTP to a non-loopback host is allowed (LAN and self-hosted gateways).
@@ -492,18 +545,45 @@ func TestNativeConnectionCatalogRealClickSixStatesAndManualMerge(t *testing.T) {
 		t.Fatal("catalog query did not filter exact results")
 	}
 	// Select a fetched candidate with the actual native button.
+	for _, candidate := range p.connections.catalogModels {
+		if candidate.Enabled {
+			t.Fatal("fetching enabled a catalog candidate", candidate.ID)
+		}
+	}
 	connectionClick(t, tester, "Add catalog model candidate-ID")
-	if len(p.connections.draft.Models) != 2 || p.connections.draft.Models[1].Enabled {
-		t.Fatal("candidate silently enabled or did not merge")
+	// G2-11: an explicit add starts enabled, like a new connection (G1-03).
+	if len(p.connections.draft.Models) != 2 || !p.connections.draft.Models[1].Enabled {
+		t.Fatal("added catalog model was not enabled or did not merge")
+	}
+	for _, candidate := range p.connections.catalogModels {
+		if candidate.Enabled {
+			t.Fatal("adding mutated the fetched catalog", candidate.ID)
+		}
+	}
+	// The user can still untick it before saving; the choice is kept.
+	connectionClick(t, tester, "Enable model candidate-ID")
+	if p.connections.draft.Models[1].Enabled {
+		t.Fatal("unticking the added model did not stick")
+	}
+	connectionClick(t, tester, "Enable model candidate-ID")
+	if !p.connections.draft.Models[1].Enabled {
+		t.Fatal("re-ticking the added model did not stick")
+	}
+	if os.Getenv("ALVA_CHAT_SCREENSHOT_DIR") != "" {
+		tester.SetSize(960, 900) // show the added row with its 启用 box
+		tester.Frame()
+		saveChatScreenshot(t, tester, "fx4-catalog-added-enabled.png")
+		tester.SetSize(960, 680)
+		tester.Frame()
 	}
 	connectionType(t, tester, "Search fetched models", "manual")
 	connectionClick(t, tester, "Add catalog model manual-ID")
 	if len(p.connections.draft.Models) != 2 || !p.connections.draft.Models[0].Enabled {
 		t.Fatal("catalog selection duplicated or changed manual model")
 	}
-	connectionClick(t, tester, "Test connection catalog access")
+	connectionClick(t, tester, "Check connection model list")
 	settleConnectionProbe(t, p, tester)
-	if p.connections.testState != "ready" || !tester.HasText("生成与 Agent 兼容性尚未验证") {
+	if p.connections.testState != "ready" || !tester.HasText("已收到模型列表（11 个模型）") {
 		t.Fatal("test result misstated validation scope")
 	}
 	for _, tc := range []struct {
@@ -665,9 +745,30 @@ func TestNativeConnectionsFoundationGeometry(t *testing.T) {
 	list, listOK := tester.Find("Connection list")
 	models, modelsOK := tester.Find("Connection models")
 	row, rowOK := tester.Find("Connection OpenAI")
-	if !listOK || !modelsOK || !rowOK || list.W != 208 || models.X-list.X-list.W != 12 || row.H != 56 {
+	if !listOK || !modelsOK || !rowOK || list.W != 208 || list.Y != models.Y || models.X-list.X-list.W != 12 || row.H != 32 {
 		t.Fatalf("Foundation manager layout: list=%+v models=%+v row=%+v", list, models, row)
 	}
+	tester.SetSize(960, 680)
+	tester.Frame()
+	detail, detailOK := tester.Find("Connection details viewport")
+	for _, label := range []string{"Edit connection", "Connection access details", "Add model manually"} {
+		action, found := tester.Find(label)
+		if !detailOK || !found || action.W < 28 || action.H < 28 || action.X < detail.X || action.X+action.W > detail.X+detail.W ||
+			action.Y < detail.Y || action.Y+action.H > detail.Y+detail.H {
+			t.Fatalf("%s clipped in compact connection detail: action=%+v detail=%+v", label, action, detail)
+		}
+	}
+	connectionClick(t, tester, "Connection access details")
+	for _, label := range []string{"Toggle connection enabled", "Delete connection", "Open model list check"} {
+		action, found := tester.Find(label)
+		if !found || action.W < 28 || action.H < 28 || action.X < detail.X || action.X+action.W > detail.X+detail.W || action.Y < detail.Y || action.Y+action.H > detail.Y+detail.H {
+			t.Fatalf("%s clipped in expanded compact connection detail: action=%+v detail=%+v", label, action, detail)
+		}
+	}
+	connectionClick(t, tester, "Delete connection")
+	connectionClick(t, tester, "Cancel delete connection")
+	tester.SetSize(1240, 850)
+	tester.Frame()
 	startOpenAIConnection(t, tester)
 	dialog, dialogOK := tester.Find("Connection form dialog")
 	footer, footerOK := tester.Find("Connection form footer")
@@ -678,14 +779,64 @@ func TestNativeConnectionsFoundationGeometry(t *testing.T) {
 	leading, leadingOK := tester.Find("API Key leading icon")
 	reveal, revealOK := tester.Find("API Key reveal icon")
 	fetch, fetchOK := tester.Find("Fetch connection models")
-	if !dialogOK || !footerOK || !cancelOK || !saveOK || !keyOK || dialog.W != 800 || footer.W != 752 || footer.H != 52 || key.H != 32 || cancel.H != 32 || save.H != 32 || save.X-cancel.X-cancel.W != 8 || footer.X+footer.W != save.X+save.W {
+	if !dialogOK || !footerOK || !cancelOK || !saveOK || !keyOK || dialog.W != 520 || footer.W != 470 || footer.H != 32 || key.H != 32 || cancel.H != 32 || save.H != 32 || save.X-cancel.X-cancel.W != 8 || footer.X+footer.W != save.X+save.W {
 		t.Fatalf("Foundation dialog controls: dialog=%+v footer=%+v key=%+v cancel=%+v save=%+v", dialog, footer, key, cancel, save)
 	}
-	if !passwordOK || !leadingOK || !revealOK || !fetchOK || password.W != 752 || leading.W != 14 || leading.H != 14 || reveal.W != 14 || reveal.H != 14 || leading.X-password.X != 8 || key.X-leading.X-leading.W != 8 || password.X+password.W-reveal.X-reveal.W != 8 || fetch.X+fetch.W != footer.X+footer.W {
+	if fetchOK && fetch.H == 0 {
+		view, ok := tester.Find("Connection form details")
+		if !ok {
+			t.Fatal("missing form viewport")
+		}
+		tester.Scroll(view.X+view.W/2, view.Y+view.H/2, 0, 10000)
+		fetch, fetchOK = tester.Find("Fetch connection models")
+	}
+	if !passwordOK || !leadingOK || !revealOK || !fetchOK || password.W != footer.W || leading.W != 14 || leading.H != 14 || reveal.W != 14 || reveal.H != 14 || leading.X-password.X != 8 || key.X-leading.X-leading.W != 8 || password.X+password.W-reveal.X-reveal.W != 8 || fetch.X+fetch.W != footer.X+footer.W {
 		t.Fatalf("Foundation Password slots or model action alignment: control=%+v leading=%+v input=%+v reveal=%+v fetch=%+v", password, leading, key, reveal, fetch)
 	}
-	if tester.HasText("模型目录地址（可选，同源）") || !tester.HasText("api.openai.com") || !tester.HasText("返回选择供应商") {
+	back, backOK := tester.AccessByRole(ui.RoleButton, "Back from connection form")
+	if tester.HasText("模型目录地址（可选，同源）") || !tester.HasText("api.openai.com") || !backOK || back.Description != "返回选择来源" {
 		t.Fatal("preset hierarchy expanded optional details or lost canonical source/header")
+	}
+}
+
+func TestNativeConnectionsLongListAlignsAndScrollsIndependently(t *testing.T) {
+	s, _ := connectionsFixture(t)
+	for i := range 28 {
+		if _, err := s.Connections.Save(t.Context(), hub.ConnectionUpdate{
+			Name: fmt.Sprintf("Connection fixture %02d", i), Protocol: "openai_chat", Auth: "none", Endpoint: "http://127.0.0.1:1/v1/chat/completions",
+			Enabled: true, Models: []hub.ConnectionModel{{ID: "fixture-model", Enabled: true}},
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	entries := s.Connections.Snapshot()
+	last := entries[len(entries)-1]
+	for _, size := range []struct{ width, height int }{{1440, 960}, {960, 680}} {
+		t.Run(fmt.Sprint(size.width), func(t *testing.T) {
+			p := NewNativePage(s)
+			tester := openConnectionTestPage(t, p, size.width, size.height)
+			list, listOK := tester.Find("Connection list")
+			view, viewOK := tester.Find("Connections list viewport")
+			detail, detailOK := tester.Find("Connection details viewport")
+			if !listOK || !viewOK || !detailOK || list.Y != detail.Y || view.Y <= list.Y || view.Y+view.H > list.Y+list.H {
+				t.Fatalf("misaligned or clipped connection panes: list=%+v viewport=%+v detail=%+v", list, view, detail)
+			}
+			label := "Connection " + last.Name
+			if box, ok := tester.Find(label); !ok || box.Y+box.H <= view.Y+view.H {
+				t.Fatalf("last list row should require scrolling: row=%+v viewport=%+v", box, view)
+			}
+			tester.Scroll(view.X+view.W/2, view.Y+view.H/2, 0, 10000)
+			if box, ok := tester.Find(label); !ok || box.Y < view.Y || box.Y+box.H > view.Y+view.H {
+				t.Fatalf("last list row did not scroll into view: row=%+v viewport=%+v", box, view)
+			}
+			if after, ok := tester.Find("Connection details viewport"); !ok || after != detail {
+				t.Fatalf("scrolling connection names moved the detail viewport: before=%+v after=%+v", detail, after)
+			}
+			connectionClick(t, tester, label)
+			if p.connections.selected != last.ID {
+				t.Fatalf("last connection was not selectable: got %q, want %q", p.connections.selected, last.ID)
+			}
+		})
 	}
 }
 
@@ -779,6 +930,7 @@ func TestNativeConnectionsDeleteReviewCannotFollowAnotherWindowsEdit(t *testing.
 	reviewer, editor := NewNativePage(s), NewNativePage(s)
 	reviewUI := openConnectionTestPage(t, reviewer, 1240, 850)
 	editUI := openConnectionTestPage(t, editor, 1240, 850)
+	connectionClick(t, reviewUI, "Connection access details")
 	connectionClick(t, reviewUI, "Delete connection")
 	connectionClick(t, editUI, "Edit connection")
 	connectionType(t, editUI, "Edit 连接名称", "changed after delete review")
@@ -818,9 +970,13 @@ func TestNativeConnectionsDeletedEditKeepsItsOwnDraftAndReloadExplainsAbsence(t 
 	removeUI := openConnectionTestPage(t, remover, 960, 680)
 	connectionClick(t, tester, "Connection editing connection")
 	connectionClick(t, tester, "Edit connection")
+	// The keyless connection reads back as 无需认证; a key needs API Key first.
+	connectionClick(t, tester, "Connection auth")
+	connectionClick(t, tester, "API Key")
 	connectionType(t, tester, "Edit API Key", "dummy-unsaved-edit")
 	connectionClick(t, tester, "Advanced connection headers")
 	connectionClick(t, removeUI, "Connection editing connection")
+	connectionClick(t, removeUI, "Connection access details")
 	connectionClick(t, removeUI, "Delete connection")
 	connectionClick(t, removeUI, "Confirm delete connection")
 	settleConnections(t, remover, removeUI)
@@ -863,7 +1019,7 @@ func TestNativeConnectionsUnverifiedSaveKeepsEditUntilExplicitReload(t *testing.
 	store.forgeReceipt.Store(true)
 	connectionClick(t, tester, "Save connection")
 	settleConnections(t, p, tester)
-	if p.connections.mode != "form" || p.connections.draft.Name != "actual committed edit" || !tester.HasText("草稿已保留") || !tester.HasText("reload before retrying") {
+	if p.connections.mode != "form" || p.connections.draft.Name != "actual committed edit" || !tester.HasText("保存失败") || !tester.HasText("reload before retrying") {
 		t.Fatal("an unverified save receipt cleared the draft or claimed success")
 	}
 	if current, _ := s.Connections.Connection(entry.ID); current.Revision != entry.Revision || current.Name != "before edit" {
@@ -921,7 +1077,8 @@ func TestNativeConnectionsLostCreationReceiptRetryRecoverAndCancel(t *testing.T)
 				connectionClick(t, tester, "Recover connection creation")
 			case "cancel":
 				connectionClick(t, tester, "Cancel connection draft")
-				connectionClick(t, tester, "刷新连接")
+				connectionClick(t, tester, "Back to workspace")
+				p.openConnections()
 			}
 			settleConnections(t, p, tester)
 			actual, err := store.ConnectionsStore.Connections(t.Context())
@@ -981,7 +1138,7 @@ func TestNativeConnectionsRecoverCreationPreservesLaterFieldsAndSecrets(t *testi
 	store.loseReceipt.Store(false)
 	connectionClick(t, tester, "Save connection")
 	settleConnections(t, p, tester)
-	if p.connections.creationRequest != request || !tester.HasText("请先恢复保存结果") {
+	if p.connections.creationRequest != request || !tester.HasText("连接的创建结果有冲突。") {
 		t.Fatal("changed request silently created another connection")
 	}
 	connectionClick(t, tester, "Recover connection creation")
@@ -1021,6 +1178,7 @@ func TestNativeConnectionsRecoverRevisedOrDeletedCreationRequiresReview(t *testi
 				connectionType(t, otherUI, "Edit 连接名称", "other window title")
 				connectionClick(t, otherUI, "Save connection")
 			} else {
+				connectionClick(t, otherUI, "Connection access details")
 				connectionClick(t, otherUI, "Delete connection")
 				connectionClick(t, otherUI, "Confirm delete connection")
 			}
@@ -1065,7 +1223,7 @@ func TestNativeConnectionsCreateStartsEnabledAndEditKeepsSavedFlag(t *testing.T)
 	if len(entries) != 1 || !entries[0].Enabled || len(s.Connections.Targets()) != 1 {
 		t.Fatalf("saving a new connection without touching the checkbox did not make its model selectable: %+v", entries)
 	}
-	if tester.HasText("不会出现在模型选择里") || tester.HasText("未设置 API Key") {
+	if tester.HasText("还没有启用的模型") || tester.HasText("未设置 OpenAI 的 API Key") {
 		t.Fatalf("a usable connection showed a notice: %q", tester.Texts())
 	}
 	// Editing shows the saved flag, not the create default.
@@ -1083,8 +1241,8 @@ func TestNativeConnectionsCreateStartsEnabledAndEditKeepsSavedFlag(t *testing.T)
 	if entries = s.Connections.Snapshot(); entries[0].Enabled || len(s.Connections.Targets()) != 0 {
 		t.Fatal("saving an edit re-enabled a disabled connection")
 	}
-	if !tester.HasText("此连接已停用，它的模型不会出现在模型选择里") {
-		t.Fatalf("a disabled connection did not explain why its models are missing: %q", tester.Texts())
+	if !hasTextContaining(tester, "连接已停用") || hasTextContaining(tester, "工作台才会列出这些模型") {
+		t.Fatalf("a disabled connection did not show its compact status: %q", tester.Texts())
 	}
 	if _, err := s.Connections.SetEnabled(t.Context(), entries[0].ID, entries[0].Revision, true); err != nil {
 		t.Fatal(err)
@@ -1112,13 +1270,13 @@ func TestNativeConnectionsZeroEnabledModelsExplainsModelSelection(t *testing.T) 
 	if len(entries) != 1 || !entries[0].Enabled || entries[0].Models[0].Enabled || len(s.Connections.Targets()) != 0 {
 		t.Fatalf("fixture: want an enabled connection with no enabled model: %+v", entries)
 	}
-	if !tester.HasText("还没有启用的模型，此连接不会出现在模型选择里。在下方列表打开至少一个模型的开关。") {
-		t.Fatalf("saving with zero enabled models did not explain the empty model selection: %q", tester.Texts())
+	if !tester.HasText("还没有启用的模型") || hasTextContaining(tester, "打开下方模型的开关") {
+		t.Fatalf("saving with zero enabled models did not show its compact status: %q", tester.Texts())
 	}
 	saveConnectionsScreenshotPair(t, tester, "g1-03-zero-enabled")
 	connectionClick(t, tester, "Enable model picked-model")
 	settleConnections(t, p, tester)
-	if len(s.Connections.Targets()) != 1 || tester.HasText("不会出现在模型选择里") {
+	if len(s.Connections.Targets()) != 1 || tester.HasText("还没有启用的模型") {
 		t.Fatalf("enabling a model did not clear the notice: %q", tester.Texts())
 	}
 }
@@ -1131,13 +1289,13 @@ func TestConnectionNoticesExplainUnselectableAndKeylessConnections(t *testing.T)
 		want  []string
 	}{
 		{"usable", hub.ModelConnection{Enabled: true, HasAPIKey: true, Endpoint: "https://api.openai.com/v1/responses", Models: model(true)}, nil},
-		{"disabled", hub.ModelConnection{Endpoint: "https://api.example.com/v1", Models: model(true)}, []string{"此连接已停用"}},
+		{"disabled", hub.ModelConnection{Endpoint: "https://api.example.com/v1", Models: model(true)}, nil},
 		{"no models", hub.ModelConnection{Enabled: true, Endpoint: "http://127.0.0.1:11434/v1/chat/completions"}, []string{"还没有添加模型"}},
 		{"none enabled", hub.ModelConnection{Enabled: true, Endpoint: "https://api.example.com/v1", Models: model(false)}, []string{"还没有启用的模型"}},
 		{"keyless gemini", hub.ModelConnection{Enabled: true, Endpoint: "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent", Models: model(true)},
-			[]string{"发往 Google Gemini 的请求很可能会失败"}},
+			[]string{"未设置 Google Gemini 的 API Key"}},
 		{"keyless anthropic none enabled", hub.ModelConnection{Enabled: true, Endpoint: "https://api.anthropic.com/v1/messages", Models: model(false)},
-			[]string{"还没有启用的模型", "发往 Anthropic 的请求很可能会失败"}},
+			[]string{"还没有启用的模型", "未设置 Anthropic 的 API Key"}},
 	} {
 		got := connectionNotices(tc.entry)
 		if len(got) != len(tc.want) {
@@ -1169,9 +1327,10 @@ func TestNativeConnectionsPresetKeyWordingIsRequiredAndCustomStaysOptional(t *te
 		if _, placeholder, _ := connectionKeyCopy(p.connections.source, false); placeholder != "粘贴你的 API Key" {
 			t.Fatalf("%s: preset placeholder %q", preset.source, placeholder)
 		}
-		if !hasExact("API Key") || tester.HasText("API Key（可选）") || !tester.HasText(preset.keyHint) {
+		if !hasExact("API Key") || tester.HasText("API Key（可选）") {
 			t.Fatalf("%s: preset key not presented as required: %q", preset.source, tester.Texts())
 		}
+		requireSettingsHelp(t, tester, "API Key的说明", preset.keyHint)
 		if preset.source == "OpenAI" {
 			saveConnectionsScreenshotPair(t, tester, "g1-04-preset-key")
 		}
@@ -1183,7 +1342,16 @@ func TestNativeConnectionsPresetKeyWordingIsRequiredAndCustomStaysOptional(t *te
 		if _, placeholder, _ := connectionKeyCopy(p.connections.source, true); placeholder != "服务不需要认证时留空" {
 			t.Fatalf("%s: optional placeholder %q", source, placeholder)
 		}
-		if !hasExact("API Key（可选）") || hasExact("API Key") || tester.HasText("创建 API Key") {
+		if source == "Local" {
+			// A local service starts with 无需认证 (design 26): no key field until API Key is chosen.
+			if !hasExact("无需认证") || hasExact("API Key（可选）") {
+				t.Fatalf("Local: did not start without authentication: %q", tester.Texts())
+			}
+			connectionClick(t, tester, "Connection auth")
+			connectionClick(t, tester, "API Key")
+		}
+		// "API Key" alone is now only the 认证方式 value; the key field keeps its optional wording.
+		if !hasExact("API Key（可选）") || tester.HasText("创建 API Key") {
 			t.Fatalf("%s: key wording is not optional: %q", source, tester.Texts())
 		}
 		connectionClick(t, tester, "Cancel connection draft")

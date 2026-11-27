@@ -31,7 +31,7 @@
     </div>
   </div>
   <sp-variant when="State: Focus">
-    <div data-name="Editor" class="border border-accent border-inside">
+    <div data-name="Editor" class="border-focus border-accent border-inside">
     </div>
   </sp-variant>
   <sp-variant when="State: Ready">
@@ -109,7 +109,6 @@
     </div>
   </sp-variant>
   <sp-variant when="State: Complete">
-    <sp-use data-name="Status" props="State: Done" class="shown"></sp-use>
     <div data-name="Editor">
       <p data-name="Prompt">继续聊聊…</p>
     </div>

@@ -1,0 +1,58 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>对话 / 52c 确认撤销本轮改动</title>
+  <link rel="stylesheet" href="../../tokens.css">
+</head>
+<body data-canvas="01 产品界面" class="w-[640px] h-fit flex flex-col items-start justify-start bg-transparent">
+  <!-- 2026-11-16 按现有实现补稿，待用户整理；需求说明见 sp-chat/conversation-features.md（评审后并入 requirements/）-->
+  <div data-name="TurnChangesDialog" class="flex flex-col w-full h-fit items-start justify-start gap-3 p-6 rounded-card bg-surface shadow-popup">
+    <sp-use component="DialogHeader" data-name="DialogHeader" class="w-full h-fit">
+      <div data-name="Copy">
+        <p data-name="Title">本轮改动</p>
+        <p data-name="Description" class="hidden"></p>
+      </div>
+      <sp-use data-name="Close" class="hidden"></sp-use>
+    </sp-use>
+    <div data-name="ChangeSummary" class="flex flex-row w-full h-fit items-center justify-start gap-2">
+      <p data-name="FileCount" class="w-full h-fit type-caption text-secondary">2 个文件</p>
+      <sp-use component="Button" data-name="Refresh" props="Kind: Ghost; State: Default; Content: Text" class="w-fit h-control-height">
+        <p data-name="Label">刷新</p>
+      </sp-use>
+    </div>
+    <p data-name="UndoScope" class="w-full h-fit type-caption text-secondary">工作区文件；不撤销网络操作、会话记录或工作区外修改。</p>
+    <div data-name="ChangedFiles" class="flex flex-col w-full h-fit items-start justify-start gap-1">
+      <sp-use component="TreeRow" data-name="LoginFormFile" props="Kind: File; State: Selected" class="w-full">
+        <p data-name="Label">src/login/LoginForm.tsx</p>
+        <p data-name="Meta" class="hidden"></p>
+      </sp-use>
+      <sp-use component="TreeRow" data-name="LoginCssFile" props="Kind: File; State: Default" class="w-full">
+        <p data-name="Label">src/login/login.css</p>
+        <p data-name="Meta" class="hidden"></p>
+      </sp-use>
+    </div>
+    <div data-name="FileSide" class="flex flex-row w-fit h-fit items-center justify-start gap-1">
+      <sp-use component="Segment" data-name="Before" props="State: Default"><p data-name="Label">修改前</p></sp-use>
+      <sp-use component="Segment" data-name="After" props="State: Selected"><p data-name="Label">修改后</p></sp-use>
+    </div>
+    <div data-name="FilePage" class="flex flex-col w-full h-fit items-start justify-start gap-2 p-3 bg-subtle rounded-ctrl">
+      <p data-name="FileLabel" class="w-full h-fit type-caption text-secondary">LoginForm.tsx · 修改后</p>
+      <p data-name="FileText" class="w-full h-fit type-mono-body-reading text-text whitespace-pre-wrap">&lt;Field label="密码" error={errors.password}&gt;
+  &lt;PasswordInput aria-describedby="password-error" /&gt;
+&lt;/Field&gt;
+&lt;p id="password-error" role="alert"&gt;{errors.password}&lt;/p&gt;</p>
+    </div>
+    <p data-name="UndoConfirm" class="w-full h-fit type-caption text-text">撤销这 2 个文件的本轮改动？文件若已有后续修改会拒绝覆盖。</p>
+    <sp-use component="DialogFooter" data-name="DialogFooter" class="w-full h-fit">
+      <p data-name="Scope" class="hidden"></p>
+      <sp-use data-name="Cancel" data-click="close-overlay">
+        <p data-name="Label">关闭</p>
+      </sp-use>
+      <sp-use data-name="Save" props="Kind: Danger; State: Default; Content: Text" data-click="close-overlay">
+        <p data-name="Label">确认撤销</p>
+      </sp-use>
+    </sp-use>
+  </div>
+</body>
+</html>

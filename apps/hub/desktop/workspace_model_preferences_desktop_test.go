@@ -418,7 +418,7 @@ func TestWorkspaceSessionModelOptionsObservationFailureBlocksAndRetries(t *testi
 	}
 }
 
-func TestWorkspaceSessionModelOptionsInitialReadFailureCanReloadLatest(t *testing.T) {
+func TestWorkspaceSessionModelOptionsInitialReadFailureCanRetryFromComposer(t *testing.T) {
 	s, _ := connectionsFixture(t)
 	session, err := s.Create(t.Context(), "initial read retry", "")
 	if err != nil {
@@ -433,16 +433,14 @@ func TestWorkspaceSessionModelOptionsInitialReadFailureCanReloadLatest(t *testin
 	p.selectSession(session.ID)
 	waitWorkspace(t, p, tester, func() bool { return !p.polling })
 	p.sendSnapshot(p.model.Draft)
-	if p.workspaceTargetProblem() == "" || p.busy || s.Runtime.HasActive() {
+	if p.workspaceTargetProblem() == "" || p.busy || s.Runtime.HasActive() || tester.HasText("正在加载…") {
 		t.Fatal("failed initial Settings read enabled submission")
 	}
 	store.fail.Store(false)
-	if err := workspaceTestMenu(tester, "最新消息"); err != nil {
-		t.Fatal("initial read failure has no actual reload path", err)
-	}
+	connectionClick(t, tester, "Retry session model options")
 	waitWorkspace(t, p, tester, func() bool { return !p.polling && p.detail.Session.ID == session.ID })
 	if p.workspaceTargetProblem() != "" || p.model.Draft != "retained during failed initial read" {
-		t.Fatal("actual Latest retry did not restore committed options and preserve the draft")
+		t.Fatal("composer retry did not restore committed options and preserve the draft")
 	}
 }
 

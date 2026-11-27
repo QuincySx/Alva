@@ -94,6 +94,7 @@ func overlayDisplay(base, top engine.ToolDisplay) engine.ToolDisplay {
 	text(&merged.Status, top.Status)
 	text(&merged.Plan, top.Plan)
 	text(&merged.Output, top.Output)
+	text(&merged.Skill, top.Skill)
 	number(&merged.ExitCode, top.ExitCode)
 	number(&merged.Added, top.Added)
 	number(&merged.Removed, top.Removed)
@@ -103,6 +104,12 @@ func overlayDisplay(base, top engine.ToolDisplay) engine.ToolDisplay {
 	}
 	if top.OutputInTrace {
 		merged.OutputInTrace = true
+	}
+	if top.DetachedChild {
+		merged.DetachedChild = true
+	}
+	if top.Listing {
+		merged.Listing = true
 	}
 	if top.Diff != nil {
 		merged.Diff = top.Diff
@@ -158,7 +165,7 @@ func toolViewBytes(v *ToolView) int {
 	if v == nil {
 		return 0
 	}
-	size := 192 + len(v.Name) + len(v.Command) + len(v.Path) + len(v.Query) + len(v.Task) + len(v.ChildSessionID) + len(v.Status) + len(v.Plan) + len(v.Output)
+	size := 192 + len(v.Name) + len(v.Command) + len(v.Path) + len(v.Query) + len(v.Task) + len(v.ChildSessionID) + len(v.Status) + len(v.Plan) + len(v.Output) + len(v.Skill)
 	if v.Diff != nil {
 		size += 32 + len(v.Diff.Old) + len(v.Diff.New)
 	}

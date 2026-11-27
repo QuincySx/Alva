@@ -14,7 +14,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/QuincySx/Alva/apps/hub"
-	"github.com/QuincySx/Alva/integration/engine"
 )
 
 // Dedicated drafts allow JSON escaping of the full 64 KiB text and 32 KiB
@@ -174,7 +173,10 @@ func createSessionTx(ctx context.Context, tx *sql.Tx, title, workspace string, t
 	if err != nil {
 		return hub.Session{}, err
 	}
-	value := hub.Session{ID: id, Title: title, Workspace: workspace, ActiveBranchID: branchID, Status: engine.Succeeded, CreatedAt: now(), UpdatedAt: now()}
+	// No Turn has run yet, so the session has no outcome: an empty status
+	// (hub.NotStarted) until the first Turn claims it. Earlier sessions keep
+	// their stored status unchanged.
+	value := hub.Session{ID: id, Title: title, Workspace: workspace, ActiveBranchID: branchID, Status: hub.NotStarted, CreatedAt: now(), UpdatedAt: now()}
 	data, err := body(value)
 	if err != nil {
 		return hub.Session{}, err

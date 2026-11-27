@@ -27,11 +27,11 @@ func (p *NativePage) captureWorkspacePastedText(text string) bool {
 		return false
 	}
 	if len(text) > maxWorkspacePastedTextBytes {
-		p.problem = "粘贴文本超过 8 MiB，请改为添加文件。原有草稿已保留。"
+		p.problem = "粘贴文本超过 8 MiB，请改为添加文件。"
 		return true
 	}
 	if p.busy || p.inputBlocked() || p.workspaces.loading || p.workspaceDeveloperEmpty() {
-		p.problem = "当前状态暂不能保存粘贴附件，请稍后重新粘贴。原有草稿已保留。"
+		p.problem = "当前无法保存剪贴板附件。"
 		return true
 	}
 	p.captureWorkspaceComposerInputs([]string{"pasted-text.txt"}, func(ctx context.Context, scope hub.ComposerDraftScope, _ string) (hub.ComposerFile, error) {
@@ -136,7 +136,7 @@ func (p *NativePage) captureWorkspaceComposerInputs(paths []string, capture func
 		requested[path] = true
 	}
 	if len(p.composerFiles[id])+len(pendingPaths) > 8 {
-		p.problem = "每份草稿最多选择 8 个文件，请先移除部分引用。草稿文字已保留。"
+		p.problem = "每份草稿最多选择 8 个文件。"
 		return
 	}
 	finish := p.referenceOwner.begin()
@@ -211,7 +211,7 @@ func (p *NativePage) captureWorkspaceComposerInputs(paths []string, capture func
 }
 func (p *NativePage) workspaceCapturedFileProblem() string {
 	if len(p.composerFilePending[p.selected]) != 0 {
-		return "所选文件尚未保存，请重试或移除待保存的选择；草稿文字保留。"
+		return "所选文件尚未保存。"
 	}
 	if len(p.composerFiles[p.selected])+len(p.workspaceReferences[p.selected]) > 8 {
 		return "每份草稿最多选择 8 个文件，请移除部分引用。"
@@ -227,7 +227,7 @@ func (p *NativePage) workspaceCapturedFileProblem() string {
 func (p *NativePage) buildWorkspaceCapturedFileCards(c *ui.Context) {
 	for i, pending := range p.composerFilePending[p.selected] {
 		name := filepath.Base(pending.path)
-		meta := "待保存 · 可重试"
+		meta := "待保存"
 		if p.busy {
 			meta = "正在保存原件…"
 		}

@@ -1,5 +1,5 @@
-// INPUT: Alva Button (Kind x State x Content) and IconButton (State) axes.
-// OUTPUT: Gallery pages with all 112 and 12 variants.
+// INPUT: Alva Button, IconButton and JumpToLatest design axes.
+// OUTPUT: Gallery pages for text and icon buttons and the floating jump action.
 // POS: [L7 Kit] Loading/LoadingFocus are Busy (+ forced focus); Hover/Pressed/Focus are forced through internal/force, never Props.
 //go:build desktop
 
@@ -67,6 +67,17 @@ func iconButtonPage() Page {
 			forced, busy, disabled := stateOf(sel[0])
 			p := IconButtonProps{Selected: strings.HasPrefix(sel[0], "Selected"), Busy: busy, Disabled: disabled, Key: "b"}
 			force.With(forced, func() { IconButton(c, icon.Panel, "切换面板", p) })
+		},
+	}
+}
+
+func jumpToLatestPage() Page {
+	return Page{
+		Name: "JumpToLatest", Design: "JumpToLatest", Category: "动作",
+		Axes: []Axis{axis("State", "Default", "Hover", "Pressed", "Focus")},
+		Cell: func(c *ui.Context, sel []string) {
+			forced, _, _ := stateOf(sel[0])
+			force.With(forced, func() { JumpToLatest(c, nil) })
 		},
 	}
 }

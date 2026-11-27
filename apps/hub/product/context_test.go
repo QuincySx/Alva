@@ -142,4 +142,8 @@ func TestContextReportsProjectCompactionBlocksAndTheLatestMeter(t *testing.T) {
 	if meter := w.Context(); meter == nil || meter.InputTokens != 700 {
 		t.Fatal("older page replaced the newest measurement", meter)
 	}
+	w.ApplyNewer(chunkOf(hub.HistoryEntry{Sequence: 31, Timeline: &hub.TimelineEvent{Kind: "branch_switch", FromBranchID: "previous", ToBranchID: "active"}}))
+	if w.Context() != nil {
+		t.Fatal("the previous engine's context was shown after switching branches")
+	}
 }

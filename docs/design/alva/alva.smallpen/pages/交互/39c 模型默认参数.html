@@ -1,0 +1,57 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>交互 / 39c 模型默认参数</title>
+  <link rel="stylesheet" href="../../tokens.css">
+</head>
+<body data-canvas="01 产品界面" class="w-[480px] h-[600px] flex flex-col bg-transparent">
+  <div data-name="ModelOptionsDialog" class="flex flex-col w-full h-full gap-3 p-6 rounded-card bg-surface border border-border border-inside shadow-popup">
+    <p data-name="Model" class="w-full h-fit type-heading-strong text-text">GPT</p>
+    <div data-name="ScopeSelector" class="flex flex-row w-fit h-fit items-center gap-1">
+      <sp-use component="Segment" data-name="Session" props="State: Default" data-click="overlay:交互/39b 当前会话模型参数; position: center; backdrop; close-outside" class="w-fit h-control-height"><p data-name="Label">当前会话</p></sp-use>
+      <sp-use component="Segment" data-name="Defaults" props="State: Selected" class="w-fit h-control-height"><p data-name="Label">模型默认</p></sp-use>
+    </div>
+    <div data-name="Body" class="flex flex-row w-full h-full min-h-0 gap-2">
+      <div data-name="ScrollViewport" class="relative flex flex-col w-full h-full min-h-0 overflow-hidden">
+        <div data-name="ScrollContent" class="absolute left-0 top-0 flex flex-col w-full h-fit gap-2">
+
+          <sp-use component="Field" data-name="Agent" props="State: Default" class="w-full h-fit">
+            <div data-name="Heading"><p data-name="Title">默认执行 Agent</p></div>
+            <sp-use data-name="Control" props="Kind: Select; State: Default"><p data-name="Value">ALVA</p></sp-use>
+            <p data-name="Hint" class="hidden"></p>
+          </sp-use>
+          <sp-use component="Field" data-name="Temperature" props="State: Default" class="w-full h-fit">
+            <div data-name="Heading"><p data-name="Title">温度</p></div>
+            <sp-use data-name="Control" props="Kind: Text; State: Default"><p data-name="Value">留空沿用 Agent</p></sp-use>
+            <p data-name="Hint" class="hidden"></p>
+          </sp-use>
+          <sp-use component="Field" data-name="Tokens" props="State: Default" class="w-full h-fit">
+            <div data-name="Heading"><p data-name="Title">最大输出 Tokens</p></div>
+            <sp-use data-name="Control" props="Kind: Text; State: Default"><p data-name="Value">留空沿用 Agent</p></sp-use>
+            <p data-name="Hint" class="hidden"></p>
+          </sp-use>
+          <sp-use component="Field" data-name="Reasoning" props="State: Default" class="w-full h-fit">
+            <div data-name="Heading"><p data-name="Title">推理强度</p></div>
+            <sp-use data-name="Control" props="Kind: Select; State: Default"><p data-name="Value">沿用 Agent</p></sp-use>
+            <p data-name="Hint" class="hidden"></p>
+          </sp-use>
+          <sp-use component="Field" data-name="Turns" props="State: Default" class="w-full h-fit">
+            <div data-name="Heading"><p data-name="Title">迭代上限</p></div>
+            <sp-use data-name="Control" props="Kind: Text; State: Default"><p data-name="Value">留空沿用 Agent</p></sp-use>
+            <p data-name="Hint" class="hidden"></p>
+          </sp-use>
+          <p data-name="PromptLabel" class="w-full h-fit type-body text-text">系统提示词</p>
+          <sp-use component="TextArea" data-name="Prompt" props="State: Default" class="w-full h-[96px]"><p data-name="Value"></p></sp-use>
+        </div>
+      </div>
+      <div data-name="ScrollThumb" class="w-1 h-[312px] rounded-pill bg-control-border"></div>
+    </div>
+    <div data-name="Footer" class="flex flex-row w-full h-fit items-center justify-end gap-2 pt-3 border-t border-border border-inside">
+      <sp-use component="Button" data-name="Reset" props="Kind: Secondary; State: Default; Content: Text" class="w-fit h-control-height border-control-border"><p data-name="Label">重置</p></sp-use>
+      <sp-use component="Button" data-name="Cancel" props="Kind: Secondary; State: Default; Content: Text" data-click="close-overlay" class="w-fit h-control-height border-control-border"><p data-name="Label">取消</p></sp-use>
+      <sp-use component="Button" data-name="Save" props="Kind: Primary; State: Default; Content: Text" data-click="close-overlay" class="w-fit h-control-height"><p data-name="Label">保存</p></sp-use>
+    </div>
+  </div>
+</body>
+</html>

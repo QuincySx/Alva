@@ -867,8 +867,14 @@ func (s *Store) DegradeFork(ctx context.Context, attemptID string) (handoffValue
 			if handoffValue, e = indexHandoff(session, branch); e != nil {
 				return e
 			}
-		} else if handoffValue, e = handoff(ctx, tx, session, branch); e != nil {
-			return e
+		} else {
+			turn, e := read[hub.Turn](ctx, tx, `SELECT data FROM hub_turns WHERE id=? AND session=?`, attempt.TurnID, session.ID)
+			if e != nil {
+				return e
+			}
+			if handoffValue, e = handoff(ctx, tx, session, branch, turn.Prompt, len(turn.InputFiles)+len(turn.InputSkills)); e != nil {
+				return e
+			}
 		}
 		if e = writeBranch(ctx, tx, branch); e != nil {
 			return e

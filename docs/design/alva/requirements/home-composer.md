@@ -2,6 +2,19 @@
 
 > 来源：旧 JSON 包的 `requirements/home-composer.json`（该包已于 2026-11-09 删除，见 git 提交 690c4525）。本文件是这些需求的正本；页面位置按新包路径和元素 `data-name` 链给出。
 
+## 工作台视觉层级 · 2026-11-18
+
+2026-11-19 细节复核：21 新任务页将 32px 品牌标记与 display 标题同排。标题与输入间隔 16px，建议动作紧接输入区，间隔 8px。空白输入提示写明可输入目标或用 `@` 引用文件，已打开的会话提示补充问题或下一步。31 通用设置以带标签的两段聊天示例预览草稿字号和阅读间距。
+
+本轮按 ui-design-filipiuk-style 复核整个桌面工作台，沿用 Alva 的紫色、Foundation 字号和紧凑密度，不增加主题、尺寸档或组件轴。对话与正在阅读的文件是第一层；导航、标签、工具摘要和元数据使用现有辅助角色。侧栏选中项使用 accentSoft 底与 accent 文字／图标；会话与资源标签都以 surface 底和正文色区分当前项，未选标签用 secondary，标题不靠统一加粗制造层级。
+
+侧栏复合行采用整行反馈：指针在正文、右侧三角或省略号任一处时，整行共用hover底色；选中底色也覆盖右侧操作区。行容器只负责背景，不承接导航事件；正文、展开／收起与更多菜单保留独立点击区域和键盘焦点，右侧操作不顺带选中或打开任务。
+
+Composer 使用 subtle 底、原有内距和聚焦描边。已完成回合的结果仍在会话／过程里保留，输入区不再常驻重复「已完成」；运行、等待确认、停止、失败和设置保存等仍显示真实状态。会话模型参数尚未就绪时，以中性辅助文字解释暂时无法发送；实际读取失败继续显示错误和重新加载指引。呈现变化不放宽发送门禁、不丢草稿、不改执行结果。
+
+展开的过程内容在摘要下使用12px内缩与细分隔线，工具组和单次调用继续独立展开。最终回复、审批、提问和恢复操作留在过程折叠区之外。44、22宽窄版及59系列复用这一层级；布局仍按既有宽／窄版本检查，不将强制把桌面三栏压到窄viewport当作受支持的组合。
+
+
 ## 消息身份与阅读排版 · 2026-11-14
 
 普通会话不显示用户或助手的消息头像，也不常驻重复的姓名／模型行；移除头像槽及其间距，不以空白占位。单机器人会话在顶部保留身份头像和名称，正文不再重复MessageHeader。群聊的不同机器人发言复用MessageHeader.Author=Partner，保留头像和名字；正文块从消息区左边界开始，不额外缩进一整列头像。导航名册的身份头像、工具图标、问答图标与运行状态属于各自功能，不随消息头像一起删除。
@@ -32,6 +45,8 @@
 
 当前SmallPen在22桌面／窄窗保存默认收起组合和具名隐藏内容，另在同一文稿的交互／44 聊天过程保存一张四层可见对照，供用户直接查看；不再把包外图作为审阅入口。44是四个查看层级的静态组合，没有把它们伪装成已接通的点击流程。22仍是运行中代表稿，44展示已结束的示例回合，不能把两者状态混写。静态消息、耗时、调用数、错误和输出均为设计示例；真实计数、耗时、退出码、分页、完整输出打开及Go交互仍待按此契约实施与验收。
 
+实现（2026-11-16，待真实窗口验收）：Go原生对话按本节四层呈现——TraceSummary为Ghost＋尾部Chevron，运行中前置Loader「正在工作…」（不计时），终态「工作了 1m 26s」，耗时只取产品历史的提交时间（attempt起点：Turn输入／继续、自动fallback或等待继续；终点：Completed；等待前后各算各的），两端缺一只显示状态词，同一attempt多段过程只在最后一段显示；ProcessNote为次要色公共commentary；ToolGroupSummary「N 次调用 · M 次失败」（Code图标，分页或Turn开头不在窗口内时「本页 …」，不从行数猜总数）；连续段只有一个调用时直接给ToolActivity行（省去「1 次调用」一层，已展开的单调用在后续调用加入时让工具组保持展开）；ToolCallList左缩进8，每行一个CallID：名称＋Receipt（只有命令类显示引擎报告的退出码「退出 N」，引擎未报告时不显示；非成功状态；ToolStart→ToolEnd提交耗时，运行中／等待中不显示）＋Disclosure，失败行danger；单次详情为CodeBlock「输出」预览（复制所显示文字）＋「完整输出」（Ghost＋External，按该调用的原分支／引用打开轨迹步骤的「预览」页签，不重试不重跑；原始记录在「原始内容」按2KiB页、每段≤32KiB以「下一段／上一段」查看，不整条常驻）。代码：`apps/hub/product/transcript.go`（Block.Span／AttemptSpan）、`apps/hub/desktop/workspace_process_desktop.go`、`workspace_tool_blocks_desktop.go`、`workspace_trace_desktop.go`。
+
 绑定位置：
 - `pages/工作台/22 对话与面板.html` → `Main / ConversationSurface / Body / Conversation / Transcript / AssistantTurn / AssistantContent / WorkTrace`
 - `pages/工作台/22 对话与面板.tablet.html` → 同名WorkTrace；其下TraceSummary／TraceContent／ToolGroupSummary／ToolCallList／ReadProjectOutput分别对应上述层级。
@@ -44,6 +59,16 @@ Composer的Editor底色／内距、Prompt字体、起始编辑预留及Send圆�
 页面布局与组件外观分工：同类摘要统一绑定control-row，发送／停止及必要选择控件保持control-height；阅读列外侧16、回合间16、阅读列到输入区12、段内8、过程层内4，均使用现有标尺。首页保留欢迎内容760限宽与居中，但只在最外内容边界留距，不叠加多层padding。完整会话保留每条用户消息；44省略重复上下文只用于四层对照。Question／Approval通过同一interaction区块配方持有内距12／间隔8／圆角，选项垂直8／水平12，描述及主操作完整保留。共享MessageHeader的群发言者头像24；单机器人顶部身份与名册头像仍按各自位置职责处理。
 
 生成链必须保留组件副本受支持的fill／stroke／radius／shadow，基底和状态变体均输出；当前由build_next.py的COPY_KEYS负责。不能用页面级override补偿生成丢失，也不把组件内部布局属性误当成任意副本插槽。具体作者入口与排查顺序见CLI-GUIDE。
+
+## req_alva_conversation_jump_to_latest — 跳到最新消息
+
+读取历史并离开末尾跟随时，消息视口底部居中浮出 `JumpToLatest`。胶囊在消息视口内距底 8 dp，沿用消息与输入区之间的 12 dp 间隔。输入区上方有后台活动条时，20 dp 从活动条顶部量起。消息和输入区按各自原有尺寸布局。
+
+胶囊为 118 × 32 dp，向下箭头为 14 dp，图文间距 8 dp，标签「跳到最新消息」使用现有正文加粗。浅／深色沿用中性填充、正文色、胶囊圆角及 `shadow.popup`。组件库提供 Default、Hover、Pressed、Focus，键盘焦点用 2 dp 强调色描边。
+
+用户阅读历史时，新消息保留阅读位置。点击或键盘激活胶囊后跳至会话末尾并恢复跟随。手动滚到末尾也收起胶囊。此操作保留当前会话、输入草稿和右栏选择。
+
+[22b 阅读历史](<../alva.smallpen/pages/工作台/22b 阅读历史.html>)保存阅读历史时的代表画面，绑定 `Main / ConversationSurface / Body / Conversation / Transcript / TranscriptActions / JumpToLatest`。点胶囊回到[22 对话与面板](<../alva.smallpen/pages/工作台/22 对话与面板.html>)以审阅跟随最新时的画面。
 
 ## req_alva_composer_state — 状态与实现边界
 
@@ -145,6 +170,8 @@ Send：共享服务先重验来源；首次创建后绑定同一实际会话/分
 | Send hover/focus | Alva Tooltip：可发送时提示发送与换行；运行时提示停止任务；提交中/停止中说明实际状态。禁用时说明当前原因，不复用一句误导文案 |
 交互：说明性提示使用 hover/focus，不能放必须点击的动作；可选择内容使用点击菜单。Esc 关闭最上层浮层并恢复触发点焦点；外部点击收起菜单；草稿与光标保留。Tooltip 关闭不改变已点击打开的菜单或运行状态。
 键盘：IME 合成先处理；菜单打开时普通 Enter 只选择活动项，平台发送键 ⌘/Ctrl+Enter 被消费但不选择、不发送、不插入换行。菜单关闭后的明确发送手势见 req_alva_composer_submit；Enter/Shift+Enter 仍换行。↑↓移动活动项，禁用项不激活，长列表滚动并保持活动项可见。
+首页选择器按来源列出 API 连接和已接入的本机 Agent。模型名相同时，以连接名区分；输入区保留所选来源。选择只作用于当前任务，保留草稿，发起执行仍需点击发送。应用级默认值由「设置 → 模型与连接 → 新任务默认模型」管理。
+
 定位：@ / 候选菜单锚定整个 Composer.Editor 卡片左上方，与卡片保持6px间距；不锚定正文 TextArea 的底边，不覆盖文字、光标或工具栏。Attach、Permission 与紧凑 Model 菜单优先出现在各自触发按钮上方，间距6px；空间不足时按视口翻转、限高并夹紧位置。菜单保持独立浮层，不占文档流或增加 Composer 高度，不移动正文和工具栏。39 模型选择器代表页仍保留原型导航。共享组件按锚点规则运行，不保存逐页坐标，也不为显示 hover 克隆按钮。焦点、读屏、字体缩放与窄窗要在运行组件中验证。
 状态：这些是组件引用与行为约定。当前首页不再通过逐项 overlay FRAME 演示；SmallPen 组件样本和 41 代表稿不执行键入、录音或任务动作。
 验收：同一 Tooltip 换多种文字仍可换行/撑高；触发点能打开对应内容、关闭后回焦点；重复使用不会增加页面画板或改变任务状态。
@@ -181,6 +208,8 @@ Send：共享服务先重验来源；首次创建后绑定同一实际会话/分
 - [behavior-contract] req_alva_composer_submit — Composer.Send：校验后提交，保护重复操作，按服务回执清理对应草稿版本。 — `pages/工作台/22 对话与面板.html` → `Main / ConversationSurface / Body / Conversation / Composer`
 
 ## req_alva_composer_execution — 运行、等待、停止与错误
+
+任务进入持久等待后，输入区的等待状态旁显示「审阅等待事项」，打开既有检查点页面。用户保存审批或回答后，从该页面显式继续原回合。
 
 状态：RunStatus/Composer 静态变体已有；执行事实来自 Go owner。
 运行：显示 Working；耗时/速率仅有真实数据时出现，未知不伪造 4s/60.8 tok/s。提交错误与执行错误分开，RunStatus.Error 默认“执行失败”。

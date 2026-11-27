@@ -11,7 +11,7 @@
 
 ## 约束
 
-- 此入口标明 Go native foundation 与 demo/live 路由，不冒充已完成 Hub 迁移。
+- 此入口显示 direct 产品名与 demo/live 路由。易失模式标为「Temporary session」，关闭后果通过该状态的悬停和键盘焦点提示说明。
 - 当前 SDK session 保留进程内多轮上下文，展示内存临时保留 64 行；只传新输入，不重复发送展示历史，不自动恢复/读取旧 Rust 存储。
 - 不自动发送、不自动调用付费模型/MCP，不下载图片或执行 Markdown 中的内容。
 - 无data-dir仍为独立易失foundation；显式data-dir的PersistentPage拥有native会话列表/原workspace绑定、引用上传、逐调用审批和冷typed Inspector。分支/团队属于独立Hub，媒体派生/MCP等可选direct配置仍另验。共享控件由 apps/ui/chat 提供；本包不得反向 import Hub/engine。
@@ -20,11 +20,11 @@
 
 | 名称 | 文件/子目录 | 职责 |
 |---|---|---|
-| Native view | `view_desktop.go` | 共享聊天控件外的 direct 产品说明与私有诊断 wrapper |
+| Native view | `view_desktop.go` | 共享聊天控件外的 direct 产品标识、实际模式与私有诊断 wrapper |
 | Native app | `app_desktop.go` | Window 生命周期、UI-thread 更新与可刷新但不重放执行的订阅 |
 | UI diagnostics | `debug_desktop.go` / `debug_desktop_test.go` | 注册实际model/composer/Send/Stop与own-window PNG，控件禁用状态一致；真实HTTP+MyGo Tester验证中文草稿/不重复执行/Stop等待，不冒充OS窗口验收 |
 | Persistent direct owner view | `persistent_desktop.go` | apps/direct实际会话/历史/附件/Controller订阅与独立权限观察，不用绘制当执行时钟 |
-| Persistent controls | `persistent_view_desktop.go` | MyGo会话列表/分页composer、跨pane审批、固定高水位metadata/显式2KiB原文Inspector |
+| Persistent controls | `persistent_view_desktop.go` | MyGo 会话列表与图标分页操作、跨 pane 审批、固定高水位 metadata 与显式 2KiB 原文 Inspector，筛选与导出范围见控件提示 |
 | Persistent diagnostics | `persistent_debug_desktop.go` | 实际native语义树与正常创建/选择/草稿/Send/Stop，current Build前拒绝旧scene |
 | Persistent export | `persistent_export_desktop.go` | 实际snapshot的私有JSONL保存，Close等待实际写入owner；不是按UI过滤器删改原事实 |
 | Persistent regressions | `persistent_desktop_test.go` | 实际控件创建/SDK demo/冷Inspector/附件移除、跨Inspector可见actual input和真实once批准写入 |

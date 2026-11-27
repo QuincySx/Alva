@@ -27,7 +27,7 @@
 | Managed MCP | `mcp/` | 按需单 gateway、实际Tool/native authority、审批至进程收尾的owned stdio 与同会话完整脱敏 journal |
 | Plugin loader | `loader/` | 安全bundle、JS/Python原生与独立WASIp1运行、同一AEP七钩子/gateway/审批/引用/取消join、有界最近消息state读取，Hub下一Turn装配 |
 | Memory | `memory/` | 显式 service 替换、实际调用/严格参数与引用工具、受控 MEMORY.md 扫描与结构化笔记提取 |
-| SubAgent | `subagent/` | SDK scope驱动的真实独立native子会话、直接父实际值授权与有限递归；可执行贡献/Attach返回值在child IO前校验，部分setup返回owner也收尾 |
+| SubAgent | `subagent/` | SDK scope驱动的真实独立native子会话、直接父实际值授权与有限递归；可执行贡献/Attach返回值在child IO前校验，部分setup返回owner也收尾；运行中直接子Agent的内存快照（含尚未提交的有界回复草稿）与只停一个子Agent并等待其收尾的StopChild |
 | Hooks | `hooks/` | 显式授权外部Hook与严格控制JSON、pre-intent改参、Notify取消/join、terminal Close/physical cleanup和真实输入/输出引用 |
 | Diagnostics | `diagnostics/` | 显式诊断命令/可替换 Manager、严格调用与同 native 证据核对、真实 exit，不搬空 LSP stub |
 | Media | `media/` | 显式原件派生、完整清单/哈希与单请求选中图/真实receipt及Tool/model完整取消/join；不自动送原件 |

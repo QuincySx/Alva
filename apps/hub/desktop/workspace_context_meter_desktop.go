@@ -9,6 +9,8 @@ import (
 	"strconv"
 
 	"github.com/QuincySx/Alva/apps/hub/product"
+	"github.com/QuincySx/Alva/apps/ui/kit"
+	"github.com/QuincySx/Alva/apps/ui/kit/theme"
 	"github.com/QuincySx/Alva/integration/engine"
 	"github.com/egoist/mygo/ui"
 )
@@ -102,13 +104,10 @@ func workspaceContextPopover(c *ui.Context, anchor ui.Element, open *bool, width
 	_, height := c.Size()
 	bounds := anchor.Bounds()
 	available := max(0, max(bounds.Y, height-bounds.Y-bounds.H)-10)
-	ui.PopoverBase(c, anchor, open, func(panel ui.Element) {
-		panel.Label("Context usage details").AttachTo(anchor, ui.AnchorTopRight, ui.AnchorBottomRight).Width(width).MaxWidthPercent(95).MaxHeight(available).Margin(0, 0, 6, 0).Padding(12).Gap(8).
-			Radius(16).Background(c.Theme().Surface).
-			Shadow(0, 8, 30, -6, ui.RGBA(28, 32, 55, 0.17)).DrawOver(func(p *ui.Painter, r ui.Rect) {
-			p.Stroke(r, c.Theme().Border, 16, 1)
-		})
-		ui.Scroll(c).Label("Context usage contents").Column().FillWidth().Gap(8).MaxHeight(max(0, available-24)).Children(content)
+	kit.Popover(c, anchor, open, kit.PopoverProps{Label: "Context usage details", Width: width, Configure: func(panel ui.Element) {
+		panel.AttachTo(anchor, ui.AnchorTopRight, ui.AnchorBottomRight).MaxWidthPercent(95).MaxHeight(available).Margin(0, 0, 6, 0).Padding(theme.Space3)
+	}}, func() {
+		ui.Scroll(c).Label("Context usage contents").Column().FillWidth().Gap(theme.Space2).MaxHeight(max(0, available-2*theme.Space3)).Children(content)
 	})
 }
 

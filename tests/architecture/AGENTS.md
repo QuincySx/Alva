@@ -11,6 +11,8 @@
 `sdk` 保留 L0/L1/L2/L2.3/L2.5/L3 细分职责；`extension` 为 L4、`harness` 为 L5、
 `apps` 为 L6/L7；`integration` 与 `platform` 是横向协议/原生支撑，不是绕过边界的容器。
 公开快照扫描 `sdk` 中wire/bus/kernel ABI/kernel core/agent ABI/agent core/agent context和纯sandbox ABI，以及 `harness` 默认配方（M4 起，稳定/暂定分档留待内核收窄第二批）；路径迁移只更新其 import 身份，不建立旧路径别名。
+apps/projectfiles 的只读浏览、原始字节与二进制字段解析契约进入公开快照，依赖闸覆盖 Hub、UI 与持久化回引。
+apps/webreader 的 HTTP(S) 地址规范化、有界读取及正文和链接类型进入公开快照，依赖闸覆盖直接及间接的 Hub 和 UI 引用。
 Hub根产品契约亦进入快照，显式审阅独立存储端口/DTO变化；不将产品类型移入SDK。
 Engine根契约/Alva工厂、显式选图media与owned process/document亦有公开快照，防止输入/回调和物理owner能力漂移。
 Hub bootstrap与外部process adapter的显式配置入口亦保留公开快照；CLI配置目录与只读来源事实不能通过新增字段默默改变账号政策。
@@ -23,6 +25,7 @@ Gateway独立Local owner的generation/closed/stopping、一次Credentials与绑�
 platform/sandbox/plugin是标准库/wazero叶子，不依赖AEP、SDK、host授权、存储或产品；由实际消费者接入协议。AEP和WASM peer新增公开面快照，既有SDK快照不变。
 
 根目录静态闸不联网、不执行被扫描包、不依赖 go list 或外部 lint 安装；失败给出完整依赖路径。
+整仓源码扫描跳过 Git 元数据、根目录 `.claude/worktrees/` 的独立检出及 `build`、`.mygo`、`vendor` 目录，继续检查当前检出中其余的 Go 源码。
 `../extensibility/`是独立执行的消费者实验，显式调用SDK与原生临时存储；不参与静态扫描实现，不被生产依赖，不声称实验等于完整产品支持。
 MyGo 只允许 `apps/direct/desktop`、`apps/hub/desktop`、`apps/ui/chat`、`apps/ui/modules` 与 `cmd`，不允许整个 apps/ui 或 apps 容器。共享 UI 不得直接/传递依赖 direct、Hub、harness、host 或 engine。
 `apps/hub` 核心只看标准库与 `integration/engine` 根契约，不能回引自身 product/bootstrap/sqlite/server/desktop。
@@ -47,12 +50,13 @@ platform/storage/blob根契约和adapter仅可标准库与根契约；根不依�
 
 | 文件 | 职责 |
 |---|---|
+| `kit_adoption_test.go` | 桌面控件迁移计数；禁止 Hub 直接创建自绘弹窗、弹出面板和选择器外壳，并检查剩余历史例外只减不增。 |
 | `boundaries_test.go` | import 图扫描、边界和回归反例 |
 | `layout_test.go` | 分层目录、纯容器地图存在与旧平铺目录不得复生的回归 |
-| `paths_test.go` | module 根定位、程序入口/桌面/验证角色路径；负例仍以独立字面路径验证精确边界 |
+| `paths_test.go` | module 根定位、整仓源码扫描范围、程序入口/桌面/验证角色路径；负例仍以独立字面路径验证精确边界 |
 | `conversion_test.go` | 吸收 Magpie 的固定来源/许可/本地哈希与 RelayKit 已移除的离线闸 |
 | `fractal_test.go` | 所有源码（含tagged/helper）三行头与目录分形文档强制检查 |
-| `surface_test.go` / `testdata` | SDK、共享存储与Hub根契约公开面AST快照与扫描器反例，须显式审核更新 |
+| `surface_test.go` / `testdata` | SDK、持久等待 harness、共享存储、Hub 根契约与开发者评测工作台导出入口公开面 AST 快照及扫描器反例，须显式审核更新 |
 | storage_test.go | 统一存储插口、具体provider/SQL泄漏与显式配方位置的正反例 |
 | reads_test.go | 禁止新增全量会话读取（单参`Messages`、`Records(x, 0)`）的AST闸、带理由白名单过期检查与扫描器正反例 |
 | tool_names_test.go | apps/hub/product与apps/hub/desktop非测试源码禁止整串等于已知工具名（Alva/Codex/Claude/Pi）或引擎ID的字符串字面量；带一句理由、键为路径#字面量#次数的显式白名单（次数为该文件内此字面量的精确出现数，只能减少，多于或少于登记值都报错）（既有Alva能力闸、引擎显示名、产品自有工具action等），过期条目报错；扫描器正反例 |

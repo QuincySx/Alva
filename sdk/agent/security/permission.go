@@ -1,5 +1,5 @@
 // INPUT: context, crypto/sha256, encoding/hex/json, errors, fmt, reflect, sort, sync, unicode/utf8, kernel/abi
-// OUTPUT: PermissionManager, PermissionMode, ApprovalHandler, ApprovalRequest, ApprovalDecision
+// OUTPUT: PermissionManager, PermissionMode, ApprovalHandler, ApprovalRequest, ApprovalDecision and the model-facing denial/path-failure Reason constants
 // POS: [L3 capability library] Session-scoped fail-closed HITL decisions with explicit cancellation and bounded authority.
 package security
 
@@ -50,6 +50,11 @@ const (
 	ReasonPlanMode     = "Plan mode is on: writes are disabled. Describe the change instead of making it."
 	ReasonRuleDenied   = "A permission rule denies this tool call. Consider another approach."
 	ReasonPathDenied   = "The path is outside the workspace or protected. Use a path inside the workspace."
+	// ReasonPathMissing and ReasonPathAccess are the model-facing failures of
+	// an ordinary path problem (Recoverable); interfaces may present them in
+	// their own language.
+	ReasonPathMissing = "Path does not exist."
+	ReasonPathAccess  = "The operating system denied access to this path."
 )
 
 // ErrTarget marks a file operation refused because of what the target is
@@ -76,9 +81,9 @@ func Recoverable(err error) error {
 	}
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		return &abi.ToolFailedError{Reason: "Path does not exist.", Cause: err}
+		return &abi.ToolFailedError{Reason: ReasonPathMissing, Cause: err}
 	case errors.Is(err, fs.ErrPermission):
-		return &abi.ToolFailedError{Reason: "The operating system denied access to this path.", Cause: err}
+		return &abi.ToolFailedError{Reason: ReasonPathAccess, Cause: err}
 	case errors.Is(err, ErrTarget):
 		return &abi.ToolFailedError{Reason: err.Error(), Cause: err}
 	}

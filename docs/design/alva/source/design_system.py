@@ -31,7 +31,7 @@ def token_definitions():
         'text':('#272A34','#EAECF3'),'secondary':('#626B7A','#A6ADBA'),
         'border':('#E2E5EB','#303640'),
         'accent':('#6555CD','#AAA1FF'),'onAccent':('#FFFFFF','#231F46'),
-        'accentSoft':('#EFEDF9','#2C2945'),
+        'accentSoft':('#EFEDF9','#2C2945'),'unread':('#2A78D6','#3987E5'),
         'controlBorder':('#818B9C','#7F8999'),
         'success':('#32704F','#A0CDB3'),
         'successBg':('#EDF4EE','#29392F'),'warning':('#856029','#E4C596'),
@@ -72,7 +72,7 @@ def token_definitions():
 # Block recipes compose the shared scale; they do not create more Tokens or axes.
 # Fixed dimensions of a component sample are not application layout constraints.
 BLOCKS={
-    'navigation':dict(padding=ref('space.3'),gap=ref('space.2')),
+    'navigation':dict(padding=ref('space.3'),gap=ref('space.1')),
     'page':dict(padding=ref('space.6'),gap=ref('space.6')),
     'card':dict(padding=ref('space.4'),gap=ref('space.4'),radius=ref('radius.card')),
     'list':dict(padding=[ref('space.2'),ref('space.3')],gap=ref('space.2'),radius=ref('radius.ctrl')),
@@ -106,7 +106,8 @@ def row(name,children=(),**extra):return box(name,children,**(dict(layout='row',
 def instance(name,component,props=None,texts=None,sets=None,**extra):
     if component=='ModelRow':props={'Mode':'Picker',**(props or {})}
     nested={
-        'Field':{'Value':'Control.Value'},
+        'Field':{'Value':'Control.Value','Title':'Heading.Title'},
+        'SettingRow':{'Title':'Copy.Title','Description':'Copy.Description'},
         'ConnectionRow':{'Title':'Copy.Title','Description':'Copy.Description'},
         'ModelRow':{'Title':'Copy.Title','Description':'Copy.Description'},
         'SkillRow':{'Title':'Copy.Title','Description':'Copy.Description'},
@@ -163,7 +164,7 @@ def badge(name,label,tone='Neutral',**extra):
 
 def field(name,label,value,hint='',state='Default',kind='Text',**extra):
     return instance(name,'Field',{'State':state},texts={'Title':label,'Value':value,'Hint':hint},
-        sets={'Hint.visible':bool(hint),'Control.props':{'Kind':kind,'State':state}},width='fill',height='hug',**extra)
+        sets={'Hint.visible':bool(hint) and state.startswith('Error'),'Heading.Help.visible':bool(hint) and not state.startswith('Error'),'Control.props':{'Kind':kind,'State':state}},width='fill',height='hug',**extra)
 
 
 def notice(name,title,description,tone='Info',**extra):
@@ -360,10 +361,18 @@ def provider_definitions():
             field('Protocol','API 协议','OpenAI Responses',kind='Select'),
             field('Endpoint','完整请求地址','https://api.example.com/v1/responses'),
         ],width='fill',height='hug',**block('form')),
+        row('KeyHeading',[
+            text('Title','密钥','subtitle',strong=True),button('AddBackupKey','添加备用密钥','Ghost',symbol='Plus'),
+        ],visible=False),
         field('ApiKey','API Key','••••••••••••••••',kind='Password'),
+        row('BackupKey',[
+            instance('BackupPassword','Input',{'Kind':'Password','State':'Default'},texts={'Value':'备用密钥 1'},width='fill',height=ref('control.height')),
+            icon_button('RemoveBackupKey','Trash'),
+        ],visible=False),
+        text('KeyPriority','请求先走第一个密钥；额度用完或被限流时由下一个接替。已保存的密钥不回显，替换时才重新输入。','caption','secondary',visible=False),
         row('Actions',[button('Advanced','高级设置','Ghost',symbol='ChevronDown'),
-            box('Space',width='fill',height=1),button('Test','测试连接','Ghost')]),
-        notice('TestStatus','等待测试','','Info',visible=False),
+            box('Space',width='fill',height=1),button('Test','检查模型列表','Ghost')]),
+        notice('TestStatus','尚未检查模型列表','','Info',visible=False),
     ],width=752,height='hug',**block('form')),{'Source':['Preset','Custom']},[
         {'when':{'Source':'Preset'},'set':{'ConnectionDetails.visible':False,'Actions.Advanced.visible':False,
             'ConnectionDetails.Identity.Name.Control.Value.text':'OpenAI · 主连接',
@@ -372,21 +381,22 @@ def provider_definitions():
     ],'Models','Shared add/edit connection fields. Source is a real structural choice; provider identity, name, endpoint and add/edit mode are instance data. Presets prefill full native endpoints; ConnectionSettings reveals the existing hidden group. Test is optional and separate from save/model discovery. Credentials here are masked examples, never real secrets.')
     models=component('ProviderModels',box('ProviderModels',[
         row('Header',[text('Title','模型（可选）','subtitle',strong=True),
-            text('Count','已选 2','caption','secondary',width='hug',visible=False),button('Fetch','获取模型','Secondary',symbol='Refresh')]),
-        text('Status','尚未获取模型','caption','secondary'),
-        notice('Error','模型获取失败','检查地址或凭据后重试，已填写内容会保留。','Danger',visible=False),
+            text('Count','已选 2','caption','secondary',width='hug',visible=False),button('Fetch','获取模型列表','Secondary',symbol='Refresh')]),
+        text('Status','获取列表后可选择模型，也可直接输入模型 ID。','caption','secondary'),
+        notice('Error','未能获取模型列表','请检查地址和凭据。','Danger',visible=False),
         instance('Search','Input',{'Kind':'Search','State':'Default'},texts={'Value':'搜索模型…'},width='fill',height=ref('control.height'),visible=False),
         box('Choices',[
             instance('ModelA','Checkbox',{'State':'On'},texts={'Label':'GPT'},width='fill',height=32),
             instance('ModelB','Checkbox',{'State':'On'},texts={'Label':'GPT Mini'},width='fill',height=32),
         ],width='fill',height='hug',gap=ref('space.1'),visible=False),
         row('Manual',[instance('ID','Input',{'Kind':'Text','State':'Default'},texts={'Value':'输入模型 ID'},width='fill',height=ref('control.height')),
+            instance('DisplayName','Input',{'Kind':'Text','State':'Default'},texts={'Value':'显示名称（可选）'},width='fill',height=ref('control.height'),visible=False),
             button('Add','添加','Secondary',state='Disabled')]),
     ],width=752,height='hug',gap=ref('space.2')),{'State':['Idle','Loading','Ready','Empty','Unavailable','Error']},[
         {'when':{'State':'Loading'},'set':{'Header.Fetch.props':{'Kind':'Secondary','Content':'Leading','State':'Loading'},'Status.visible':False}},
         {'when':{'State':'Ready'},'set':{'Status.visible':False,'Search.visible':True,'Choices.visible':True,'Header.Count.visible':True}},
-        {'when':{'State':'Empty'},'set':{'Status.text':'目录暂未返回模型，可手动添加或稍后刷新。','Header.Fetch.Label.text':'重新获取'}},
-        {'when':{'State':'Unavailable'},'set':{'Status.text':'此服务不提供模型目录，可手动添加。','Header.Fetch.visible':False}},
+        {'when':{'State':'Empty'},'set':{'Status.text':'服务商返回了空的模型列表。也可直接输入模型 ID。','Header.Fetch.Label.text':'重新获取'}},
+        {'when':{'State':'Unavailable'},'set':{'Status.text':'此服务未提供可读取的模型列表。可直接输入模型 ID。','Header.Fetch.visible':False}},
         {'when':{'State':'Error'},'set':{'Status.visible':False,'Error.visible':True,'Header.Fetch.Label.text':'重试'}},
     ],'Models','One optional inline model region, independent of ProviderForm.Source. Fetch uses the current draft without saving it; failed/unsupported catalog keeps manual ID and connection save available. Model labels are design examples. Manual Add enables only for a valid nonduplicate ID; stable identity is connection ID plus exact model ID. Loading/retry/selection do not create more pages or a Source×State product.')
     return [form,models]
@@ -414,14 +424,14 @@ def definitions():
             {'when':{'State':'Disabled'},'set':{'fill':ref('color.canvas'),'opacity':0.6,'Value.color':ref('color.secondary')}},
             {'when':{'State':'Loading'},'set':{'Trailing.visible':True,'Trailing.props':{'Name':'Loader'}}},
         ]))
-    defs.append(component('Field',box('Field',[text('Title','连接名称','body'),
+    defs.append(component('Field',box('Field',[row('Heading',[text('Title','连接名称','body',width='hug'),icon('Help','Warning',small=True,color='secondary')|{'visible':False}],gap=ref('space.1')),
         instance('Control','Input',{'Kind':'Text','State':'Default'},width='fill',height=ref('control.height')),
-        text('Hint','仅影响下一轮任务','caption','secondary')],width=360,height='hug',gap=ref('space.2')),
+        text('Hint','','caption','secondary',visible=False)],width=360,height='hug',gap=ref('space.2')),
         {'State':list(input_states)},[
             {'when':{'State':s},'set':{'Control.props':{'Kind':'Text','State':s}}} for s in input_states]+[
-            {'when':{'State':'Error'},'set':{'Hint.color':ref('color.danger'),'Hint.text':'请检查此项配置'}},
-            {'when':{'State':'Disabled'},'set':{'Title.color':ref('color.secondary')}}]))
-    defs.append(component('TextArea',box('TextArea',[text('Value','说明任务、引用资料，或输入你的回答…','body','secondary')],
+            {'when':{'State':'Error'},'set':{'Hint.visible':True,'Hint.color':ref('color.danger'),'Hint.text':'请检查此项配置'}},
+            {'when':{'State':'Disabled'},'set':{'Heading.Title.color':ref('color.secondary')}}]))
+    defs.append(component('TextArea',box('TextArea',[text('Value','输入内容…','body','secondary')],
         width=360,height=96,padding=ref('space.3'),fill=ref('color.subtle'),stroke=ref('color.border'),radius=ref('radius.ctrl')),
         {'State':['Default','Focus','Error','Disabled']},[
             {'when':{'State':'Focus'},'set':{'fill':ref('color.surface'),'stroke':{'color':ref('color.accent'),'width':ref('border.focus')}}},
@@ -478,13 +488,13 @@ def definitions():
             {'when':{'Depth':'Child'},'set':{'padding':[0,ref('space.2'),0,ref('space.4')]}},
             {'when':{'Depth':'Grandchild'},'set':{'padding':[0,ref('space.2'),0,ref('space.6')]}},
             {'when':{'State':'Hover'},'set':{'fill':ref('color.hover')}},
-            {'when':{'State':'Selected'},'set':{'fill':ref('color.surface'),'Label.color':ref('color.text'),'Icon.Glyph.color':ref('color.text')}},
+            {'when':{'State':'Selected'},'set':{'fill':ref('color.accentSoft'),'Label.color':ref('color.accent'),'Icon.Glyph.color':ref('color.accent')}},
             {'when':{'State':'Focus'},'set':{'stroke':{'color':ref('color.accent'),'width':ref('border.focus')}}},
             {'when':{'State':'Disabled'},'set':{'Label.color':ref('color.secondary')}}]))
-    defs.append(component('Tab',row('Tab',[icon('Icon','File',small=True),text('Label','文件','body',width='hug'),
+    defs.append(component('Tab',row('Tab',[icon('Icon','File',small=True),text('Label','文件','body','secondary',width='hug'),
         icon('Close','Close',small=True)],width=136,height=ref('control.row'),padding=[0,ref('space.2')],fill=ref('color.subtle'),stroke=ref('color.subtle'),radius=ref('radius.ctrl')),
         {'State':['Default','Selected','Focus','Busy']},[
-            {'when':{'State':'Selected'},'set':{'fill':ref('color.surface'),'stroke':ref('color.surface')}},
+            {'when':{'State':'Selected'},'set':{'fill':ref('color.surface'),'stroke':ref('color.surface'),'Label.color':ref('color.text')}},
             {'when':{'State':'Focus'},'set':{'stroke':ref('color.accent')}},
             {'when':{'State':'Busy'},'set':{'Icon.props':{'Name':'Loader'}}}]))
     defs.append(component('MenuItem',row('MenuItem',[icon('Icon','Folder'),box('Copy',[text('Label','添加目录','body'),text('Description','选择当前任务可用的资料','caption','secondary')],width='fill',gap=ref('space.1')),
@@ -497,21 +507,21 @@ def definitions():
     defs.append(component('Tooltip',box('Tooltip',[text('Label','显示运行详情','caption')],width='hug',height='hug',padding=[8,12],fill=ref('color.surface'),
         stroke=ref('color.border'),radius=ref('radius.small'),shadow=ref('shadow.popup'))))
     defs.append(component('Notice',row('Notice',[icon('Icon','Info'),box('Copy',[text('Title','连接状态','body',strong=True),
-        text('Description','说明发生了什么，以及可以采取的下一步。','caption','secondary')],width='fill',gap=ref('space.2'))],
+        text('Description','','caption','secondary',visible=False)],width='fill',gap=ref('space.2'))],
         width=480,height='hug',padding=ref('space.4'),align='start',fill=ref('color.subtle'),stroke=ref('color.subtle'),radius=ref('radius.ctrl')),
         {'Tone':['Info','Success','Warning','Danger']},[
             {'when':{'Tone':tone},'set':{'fill':ref('color.'+bg),'stroke':ref('color.'+bg),'Title.color':ref('color.'+fg),'Icon.Glyph.color':ref('color.'+fg),'Icon.props':{'Name':symbol}}}
             for tone,bg,fg,symbol in [('Info','subtle','secondary','Info'),('Success','successBg','success','Check'),('Warning','warningBg','warning','Warning'),('Danger','dangerBg','danger','Warning')]]))
     defs[-1]['variants'].append({'when':{'Tone':'Success'},'set':{'fill':ref('color.transparent'),'stroke':ref('color.transparent'),'padding':[8,0]}})
     defs.append(component('EmptyState',box('EmptyState',[icon('Icon','Folder'),text('Title','还没有内容','subtitle',strong=True,textAlign='center'),
-        text('Description','添加项目或打开已有内容，继续你的工作。','caption','secondary',textAlign='center'),button('Action','开始添加',symbol='Plus')],width=360,height='hug',padding=ref('space.8'),gap=ref('space.3'),
+        text('Description','','caption','secondary',textAlign='center',visible=False),button('Action','开始添加',symbol='Plus')],width=360,height='hug',padding=ref('space.8'),gap=ref('space.3'),
         align='center',fill=ref('color.surface'),radius=ref('radius.card')),
         {'State':['Empty','Loading','Error','Unavailable']},[
             {'when':{'State':'Loading'},'set':{'Icon.props':{'Name':'Refresh'},'Title.text':'正在加载…','Action.visible':False}},
             {'when':{'State':'Error'},'set':{'Icon.props':{'Name':'Warning'},'Title.text':'加载失败','Action.Label.text':'重试'}},
             {'when':{'State':'Unavailable'},'set':{'Icon.props':{'Name':'Lock'},'Title.text':'当前不可用','Action.Label.text':'查看说明'}}], 'Feedback'))
-    defs.append(component('SettingRow',row('SettingRow',[box('Copy',[text('Title','配置项','body'),text('Description','作用域、来源与生效时机','caption','secondary')],
-        width='fill',gap=ref('space.1')),instance('Control','Switch',{'State':'Off'},width=38,height=24),button('Action','配置'),
+    defs.append(component('SettingRow',row('SettingRow',[box('Copy',[text('Title','配置项','body'),text('Description','','caption','secondary',visible=False)],
+        width='fill',gap=ref('space.1')),icon('Help','Warning',small=True,color='secondary')|{'visible':False},instance('Control','Switch',{'State':'Off'},width=38,height=24),button('Action','配置'),
         button('Select','当前值','Ghost',content='Trailing')],width=620,height='hug',padding=[ref('space.2'),0],
         fill=ref('color.surface'),stroke={'color':ref('color.border'),'width':[0,0,1,0]}),{'Control':['Switch','Action','Select']},[
             {'when':{'Control':'Switch'},'set':{'Action.visible':False,'Select.visible':False}},
@@ -525,12 +535,13 @@ def definitions():
             {'when':{'State':'Selected'},'set':{'fill':ref('color.subtle'),'stroke':ref('color.subtle'),'Status.props':{'Name':'Check'},'Status.Glyph.color':ref('color.accent')}},
             {'when':{'State':'Disconnected'},'set':{'Status.props':{'Name':'ChevronRight'},'Status.Glyph.color':ref('color.secondary'),'Description.text':'未配置'}},
             {'when':{'State':'Error'},'set':{'Status.props':{'Name':'Warning'},'Status.Glyph.color':ref('color.danger'),'Description.text':'连接失败 · 可重试'}}], 'Models'))
-    defs.append(component('ModelRow',row('ModelRow',[instance('Avatar','Avatar',{'Kind':'Provider'},texts={'Label':'G'},width=32,height=32,visible=False),
+    defs.append(component('ModelRow',row('ModelRow',[icon('Route','Chip',small=True,color='secondary'),instance('Avatar','Avatar',{'Kind':'Provider'},texts={'Label':'G'},width=32,height=32,visible=False),
         box('Copy',[text('Title','GPT','body',strong=True),text('Description','OpenAI · 主连接 · 视觉输入','caption','secondary')],width='fill',gap=ref('space.1')),
-        badge('Effort','ALVA · 默认',visible=False),icon_button('Favorite','Star'),icon_button('Settings','Sliders'),instance('Enabled','Switch',{'State':'On'},width=38,height=24,visible=False)],width=480,height='hug',padding=ref('space.3'),
+        badge('Effort','ALVA · 默认',visible=False),icon_button('Favorite','Star'),button('TestModel','测试模型','Ghost',visible=False),icon_button('Settings','Sliders'),instance('Enabled','Switch',{'State':'On'},width=38,height=24,visible=False)],width=480,height='hug',padding=ref('space.3'),
         fill=ref('color.surface'),stroke=ref('color.surface'),radius=ref('radius.ctrl')),
         {'Mode':['Picker','Manage'],'State':['Default','Hover','Selected','Unavailable']},[
-            {'when':{'Mode':'Manage'},'set':{'Favorite.visible':False,'Effort.visible':False,'Enabled.visible':True}},
+            {'when':{'Mode':'Manage'},'set':{'Route.visible':False,'Favorite.visible':False,'Effort.visible':False,'Enabled.visible':True}},
+            {'when':{'Mode':'Picker','State':'Selected'},'set':{'Route.props':{'Name':'Check'},'Route.Glyph.color':ref('color.accent')}},
             {'when':{'State':'Hover'},'set':{'fill':ref('color.hover')}},
             {'when':{'State':'Selected'},'set':{'fill':ref('color.subtle'),'stroke':ref('color.subtle')}},
             {'when':{'State':'Unavailable'},'set':{'Title.color':ref('color.secondary'),'Description.text':'当前 Agent 不支持此连接','Enabled.props':{'State':'Disabled'}}}], 'Models'))
@@ -563,7 +574,7 @@ def definitions():
             {'when':{'State':'Selected'},'set':{'fill':ref('color.accentSoft'),'stroke':ref('color.accent'),'Radio.props':{'State':'On'}}},
             {'when':{'State':'Disabled'},'set':{'Radio.props':{'State':'Disabled'},'Title.color':ref('color.secondary')}}], 'Interaction'))
     defs.append(component('Approval',box('Approval',[row('Header',[icon('Icon','Shield',color='warning'),text('Title','需要你的许可','subtitle',strong=True),badge('Status','等待确认','Warning')]),
-        text('Description','研究伙伴请求执行命令，影响范围如下。','body','secondary'),
+        text('Description','研究伙伴请求执行命令','body','secondary'),
         box('Effect',[text('Command','go test ./tests/...','body'),text('Scope','当前项目 · 运行命令','caption','secondary')],width='fill',padding=ref('space.3'),gap=8,fill=ref('color.subtle'),radius=ref('radius.ctrl')),
         row('Actions',[button('Deny','拒绝'),box('ActionSpace',width='fill',height=1),button('Allow','仅允许这一次','Primary')])],width=560,height='hug',
         fill=ref('color.surface'),stroke=ref('color.border'),**block('interaction')),
@@ -574,9 +585,9 @@ def definitions():
         text('Label','选择供应商','body','secondary')],width=200,height='hug',padding=[8,0],fill=ref('color.surface')),{'State':['Current','Done','Next']},[
             {'when':{'State':'Current'},'set':{'Number.fill':ref('color.accent'),'NumberLabel.color':ref('color.onAccent'),'Label.color':ref('color.text')}},
             {'when':{'State':'Done'},'set':{'Number.fill':ref('color.successBg'),'NumberLabel.color':ref('color.success')}}], 'Navigation'))
-    defs.append(component('DialogHeader',row('DialogHeader',[box('Copy',[text('Title','配置你的工作方式','heading',strong=True),text('Description','选择需要的选项，再保存到当前作用域。','caption','secondary')],
+    defs.append(component('DialogHeader',row('DialogHeader',[box('Copy',[text('Title','配置你的工作方式','heading',strong=True),text('Description','','caption','secondary',visible=False)],
         width='fill',gap=8),icon_button('Close','Close')],width=640,height='hug',align='start',padding=[0,0,ref('space.4'),0]),category='Surfaces'))
-    defs.append(component('DialogFooter',row('DialogFooter',[text('Scope','应用设置 · 下一轮生效','caption','secondary'),button('Cancel','取消'),button('Save','保存','Primary')],
+    defs.append(component('DialogFooter',row('DialogFooter',[text('Scope','','caption','secondary',visible=False),button('Cancel','取消'),button('Save','保存','Primary')],
         width=640,height='hug',justify='end',padding=[ref('space.4'),0,0,0],fill=ref('color.surface'),stroke={'color':ref('color.border'),'width':[1,0,0,0]}),category='Surfaces'))
     defs.append(component('Progress',box('Progress',[row('Copy',[text('Title','正在执行','body'),text('Percent','60%','caption','secondary',width='hug')]),
         row('Track',[box('Fill',width='fill',height=4,fill=ref('color.accent'),radius=2),box('Remaining',width=120,height=4,fill=ref('color.subtle'),radius=2)],height=4,gap=0)],
@@ -596,12 +607,17 @@ def definitions():
             icon('Disclosure','ChevronDown' if expanded else 'ChevronRight',small=True)],
             width='fill',height=ref('control.row'),padding=[ref('space.1'),ref('space.2')],gap=ref('space.2'),radius=ref('radius.ctrl'))
     def session(name,label,child=False):
-        return row(name,[nav('Session',label,'Chat' if child else 'Clock',child=child),icon_button('More','More')],
-            width='fill',height=ref('control.row'),gap=2)
+        primary=nav('Session',label,'Chat' if child else 'Clock',child=child)
+        more=icon_button('More','More')
+        primary['fill']=more['fill']=ref('color.transparent')
+        return row(name,[primary,more],width='fill',height=ref('control.row'),gap=0,radius=ref('radius.ctrl'))
     def worktree(name,label,selected=False):
-        # Selecting a Worktree and disclosing its open tabs are separate actions.
-        return row(name+'Row',[nav(name,label,'Branch',selected,child=True),icon_button(name+'Toggle','ChevronRight')],
-            width='fill',height=ref('control.row'),gap=0,fill=ref('color.surface' if selected else 'color.transparent'),radius=ref('radius.ctrl'))
+        # One visual row; selection and disclosure keep independent hit areas.
+        primary=nav(name,label,'Branch',selected,child=True)
+        toggle=icon_button(name+'Toggle','ChevronRight')
+        primary['fill']=toggle['fill']=ref('color.transparent')
+        return row(name+'Row',[primary,toggle],width='fill',height=ref('control.row'),gap=0,
+            fill=ref('color.accentSoft' if selected else 'color.transparent'),radius=ref('radius.ctrl'))
     defs.append(component('Sidebar',box('Sidebar',[
         row('Brand',[box('NativeSafeArea',width=50,height=28),box('TopSpacer',width='fill',height=1),
             icon_button('Search','Search'),icon_button('NewTask','Plus'),icon_button('SidebarToggle','PanelLeft')],
@@ -635,16 +651,28 @@ def definitions():
             {'when':{'Area':'Settings'},'set':{'LoginWorktreeRow.fill':ref('color.transparent'),'LoginSessionPrimary.props':{'State':'Default','Depth':'Grandchild'},'LoginWorktree.props':{'State':'Default','Depth':'Child'},'OpenSettings.props':{'State':'Pressed'}}},
             {'when':{'Area':'New'},'set':{'LoginWorktreeRow.fill':ref('color.transparent'),'LoginSessionPrimary.props':{'State':'Default','Depth':'Grandchild'},'LoginWorktree.props':{'State':'Default','Depth':'Child'}}},
         ],'Shell'))
-    categories=[('General','通用','Settings'),('Models','模型与连接','Chip'),('Plugins','插件与工具','Plugin'),('Skills','规则与 Skills','Book'),
-        ('Storage','数据与存储','Database'),('Security','权限与安全','Shield'),('Gateway','Gateway','Globe'),('Developer','开发者','Code')]
+    settings_groups=[
+        ('BasicHeading','基本设置',[('General','通用','Settings'),('Models','模型与连接','Chip')]),
+        ('CapabilitiesHeading','能力与数据',[('Plugins','插件与工具','Plugin'),('Skills','规则与 Skills','Book'),('Security','权限与安全','Shield'),('Storage','数据与存储','Database')]),
+        ('ServiceHeading','开发与服务',[('Gateway','Gateway','Globe'),('Developer','开发者','Code')]),
+    ]
+    # Keep category parts addressable by existing page links. Heading padding and the
+    # inter-item gap give each group an 8px lead-in to its first 32px navigation row.
+    # Keep the public Category axis stable independently of the visible order.
+    category_axis=['General','Models','Plugins','Skills','Storage','Security','Gateway','Developer']
     settings_nodes=[button('BackToWork','返回工作台','Ghost',symbol='ChevronLeft',width='hug'),
         text('Title','设置','heading',strong=True),text('Scope','应用设置','caption','secondary',visible=False)]
-    for key,label,symbol in categories:
-        settings_nodes.append(instance(key,'NavItem',{'State':'Default'},texts={'Label':label,'Meta':''},sets={'Icon.props':{'Name':symbol},'Label.visible':True,'Meta.visible':False},width='fill',height=ref('control.row')))
+    for index,(key,title,items) in enumerate(settings_groups):
+        if index:
+            settings_nodes.append(box(key+'Separation',width='fill',height=ref('space.4')))
+        settings_nodes.append(box(key,[text('Label',title,'caption','secondary',strong=True)],
+            width='fill',height='hug',padding=[ref('space.6') if index==0 else 0,ref('space.2'),ref('space.1'),ref('space.2')]))
+        for name,label,symbol in items:
+            settings_nodes.append(instance(name,'NavItem',{'State':'Default'},texts={'Label':label,'Meta':''},sets={'Icon.props':{'Name':symbol},'Label.visible':True,'Meta.visible':False},width='fill',height=ref('control.height')))
     settings_nodes.append(box('SettingsSpace',width='fill',height='fill'))
     defs.append(component('SettingsNav',box('SettingsNav',settings_nodes,width=ref('size.navigation'),height=960,padding=ref('space.4'),gap=ref('space.2'),fill=ref('color.canvas'),
-        stroke=ref('color.transparent')),{'Category':[c[0] for c in categories]},[
-            {'when':{'Category':key},'set':{key+'.props':{'State':'Selected'}}} for key,_,_ in categories], 'Shell'))
+        stroke=ref('color.transparent')),{'Category':category_axis},[
+            {'when':{'Category':key},'set':{key+'.props':{'State':'Selected'}}} for key in category_axis], 'Shell'))
     defs.append(component('PageHeader',row('PageHeader',[row('Copy',[text('Title','整理桌面工作台','subtitle',strong=True,width='hug'),text('Description','alva-agent · 当前会话','caption','secondary')],width='fill',gap=ref('space.2')),
         icon_button('Panel','Panel'),icon_button('More','More')],width=900,height=ref('size.header'),padding=[0,ref('space.2'),0,ref('space.6')],fill=ref('color.surface')),category='Shell'))
     defs.append(component('PanelHeader',row('PanelHeader',[
@@ -656,13 +684,24 @@ def definitions():
         box('Copy',[text('Title','研究伙伴','body',strong=True),text('Description','资料研究 · 2 项 Skills','caption','secondary')],width='fill',gap=ref('space.1'))],width=260,height='hug',padding=ref('space.3'),
         fill=ref('color.transparent'),stroke=ref('color.transparent'),radius=ref('radius.ctrl')),{'State':['Default','Selected','Paused','Error']},[
             {'when':{'State':'Selected'},'set':{'fill':ref('color.accentSoft'),'stroke':ref('color.accentSoft')}},
-            {'when':{'State':'Paused'},'set':{'Description.text':'已暂停 · 可以恢复'}},
+            {'when':{'State':'Paused'},'set':{'Description.text':'已暂停'}},
             {'when':{'State':'Error'},'set':{'Description.text':'运行失败 · 查看详情','Description.color':ref('color.danger')}}], 'Companions'))
     defs.append(component('MessageHeader',row('MessageHeader',[instance('Avatar','Avatar',{'Kind':'Agent'},texts={'Label':'A'},width=24,height=24,visible=False),
         text('Author','Alva','body',strong=True,width='hug'),text('Model','GPT · ALVA','caption','secondary'),icon_button('More','More')],width=620,height='hug'),
         {'Author':['Assistant','User','Partner']},[
             {'when':{'Author':'User'},'set':{'Author.text':'你','Avatar.Label.text':'S','Avatar.props':{'Kind':'Person'},'Model.text':'刚刚'}},
             {'when':{'Author':'Partner'},'set':{'Author.text':'研究伙伴','Avatar.Label.text':'研','Avatar.visible':True}}], 'Conversation'))
+    jump_arrow=glyph|dict(name='Icon',text=next(g['character'] for g in glyphs if g['name']=='ArrowUp'),
+        fontSize=ref('font.size.iconSmall'),color=ref('color.text'),width=ref('icon.small'),flip='y')
+    defs.append(component('JumpToLatest',row('JumpToLatest',[
+        jump_arrow,text('Label','跳到最新消息','body',strong=True,width='hug'),
+    ],width=118,height=ref('control.height'),justify='center',fill=ref('color.hover'),stroke=ref('color.hover'),
+        radius=ref('radius.pill'),shadow=ref('shadow.popup')),
+        {'State':['Default','Hover','Pressed','Focus']},[
+            {'when':{'State':'Hover'},'set':{'fill':ref('color.border'),'stroke':ref('color.border')}},
+            {'when':{'State':'Pressed'},'set':{'fill':ref('color.border'),'stroke':ref('color.controlBorder')}},
+            {'when':{'State':'Focus'},'set':{'stroke':{'color':ref('color.accent'),'width':ref('border.focus')}}},
+        ],'Conversation','Floating transcript action while reading history; the transcript owns visibility and placement.'))
     defs.append(component('Question',box('Question',[
         row('Header',[icon('Icon','Help',color='accent'),text('Title','接下来按哪种方式整理？','subtitle',strong=True),badge('Status','等待回答','Accent')]),
         text('Description','选择一项，或在 Other 中填写你的方案。','caption','secondary',visible=False),
@@ -670,7 +709,7 @@ def definitions():
         instance('Second','QuestionOption',{'State':'Default'},texts={'Title':'先整理伙伴与 Skills','Description':'优先确认长期伙伴的身份与能力'},width='fill',height='hug'),
         instance('Third','QuestionOption',{'State':'Default'},texts={'Title':'两部分一起规划','Description':'统一设计，分别推进实现'},width='fill',height='hug'),
         field('Other','其他方案','写下你的选择…'),
-        row('Footer',[text('Scope','仅回答此问题，不授予执行权限','caption','secondary'),button('Submit','提交回答','Primary')]),
+        row('Footer',[button('Submit','提交回答','Primary')],justify='end'),
     ],width=620,height='hug',fill=ref('color.surface'),stroke=ref('color.border'),**block('interaction')),
         {'State':['Pending','Submitted','Expired']},[
             {'when':{'State':s},'set':{'Status.Label.text':label,'Footer.visible':False,'Other.visible':False}}
@@ -689,20 +728,28 @@ def definitions():
             {'when':{'Tone':'Error'},'set':{'Icon.props':{'Name':'Warning'},'Icon.Glyph.color':ref('color.danger'),'Label.text':'保存失败，草稿已保留'}},
             {'when':{'Tone':'Info'},'set':{'Icon.props':{'Name':'Info'},'Icon.Glyph.color':ref('color.secondary')}}], 'Feedback'))
     defs.append(component('TreeRow',row('TreeRow',[icon('Expand','ChevronRight',small=True),icon('Icon','Folder',small=True),text('Label','docs','body'),text('Meta','3','caption','secondary',width='hug')],
-        width=300,height=32,padding=[0,8],fill=ref('color.surface'),stroke=ref('color.transparent'),radius=ref('radius.small')),{'Kind':['Folder','File'],'State':['Default','Selected','Focus','SelectedFocus','Unavailable']},[
+        width=300,height=32,padding=[0,ref('space.2')],fill=ref('color.surface'),stroke=ref('color.transparent'),radius=ref('radius.small')),
+        {'Layout':['Standard','Compact'],'Kind':['Folder','File'],'State':['Default','Selected','Focus','SelectedFocus','Unavailable']},[
             {'when':{'Kind':'File'},'set':{'Expand.visible':False,'Icon.props':{'Name':'File'},'Label.text':'ARCHITECTURE.md','Meta.visible':False}},
             *[{'when':{'State':s},'set':{'fill':ref('color.accentSoft'),'Label.color':ref('color.accent')}} for s in ['Selected','SelectedFocus']],
             *[{'when':{'State':s},'set':{'stroke':{'color':ref('color.accent'),'width':ref('border.focus')}}} for s in ['Focus','SelectedFocus']],
             {'when':{'State':'Unavailable'},'set':{'Label.color':ref('color.secondary'),'Icon.Glyph.color':ref('color.secondary')}},
-        ],'Resources','Kind and selection/focus are independent. Parent owns indentation, expanded children and roving focus; expanded folders override Expand to ChevronDown. No arbitrary-depth tree or virtualization is claimed.'))
+            {'when':{'Layout':'Compact'},'set':{'height':ref('control.row'),'gap':ref('space.1'),'fill':ref('color.transparent')}},
+            {'when':{'Layout':'Compact','Kind':'Folder'},'set':{'Icon.visible':False}},
+            {'when':{'Layout':'Compact','Kind':'File'},'set':{'Icon.props':{'Name':'Code'},'Label.text':'schema.gen.ts'}},
+            *[{'when':{'Layout':'Compact','State':s},'set':{
+                'fill':ref('color.border'),'Label.color':ref('color.text'),'Meta.color':ref('color.text'),
+                'Expand.Glyph.color':ref('color.text'),'Icon.Glyph.color':ref('color.text'),
+            }} for s in ['Selected','SelectedFocus']],
+        ],'Resources','Compact is the file browser layout. Parent owns indentation, hierarchy guides, expanded children and roving focus; expanded folders override Expand to ChevronDown.'))
     defs.append(component('ModelForm',box('ModelForm',[
         row('Identity',[field('ModelID','模型 ID','填写准确的模型 ID',hint='按模型服务要求填写。'),field('DisplayName','显示名称','我的模型')],align='start'),
         row('Limits',[field('Purpose','模型用途','对话',kind='Select'),field('Context','Context 上限 · token','未声明')]),
         box('Capabilities',[
             text('CapabilityTitle','能力声明','subtitle',strong=True),
             row('CapabilityFields',[
-                instance('Vision','SettingRow',{'Control':'Switch'},texts={'Title':'视觉输入','Description':'按服务说明填写。'},sets={'fill':ref('color.transparent')},width='fill',height='hug'),
-                instance('Tools','SettingRow',{'Control':'Switch'},texts={'Title':'工具调用','Description':'模型和 Agent 都需要支持。'},sets={'fill':ref('color.transparent')},width='fill',height='hug'),
+                instance('Vision','SettingRow',{'Control':'Switch'},texts={'Title':'视觉输入','Description':'按服务说明填写。'},sets={'fill':ref('color.transparent'),'Help.visible':True},width='fill',height='hug'),
+                instance('Tools','SettingRow',{'Control':'Switch'},texts={'Title':'工具调用','Description':'模型和 Agent 都需要支持。'},sets={'fill':ref('color.transparent'),'Help.visible':True},width='fill',height='hug'),
             ],align='start'),
         ],width='fill',height='hug',padding=0,gap=ref('space.3'),fill=ref('color.transparent'),radius=ref('radius.ctrl')),
         row('Defaults',[field('Reasoning','思考程度默认值','跟随模型默认',kind='Select'),field('Visibility','对话选择器','启用',kind='Select')]),

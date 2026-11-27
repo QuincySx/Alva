@@ -1,4 +1,4 @@
-// INPUT: Explicit flags or installed bundle profile, private data/CLI configuration directories, cancellable credentials, bootstrap stores and saved local CLI and Git/savepoint choices
+// INPUT: Explicit flags or installed bundle profile, selected app/private data and CLI configuration directories, cancellable credentials, bootstrap stores and saved local CLI and Git/savepoint choices
 // OUTPUT: Separate desktop-tagged Go native Hub executable
 // POS: [L7 Hub product] Product assembly above EngineRuntime; leaves the direct alva-desktop harness entrance independent
 //go:build desktop
@@ -47,6 +47,11 @@ func run() (result error) {
 	// of silently consuming termination signals throughout the window lifetime.
 	stop()
 	if err != nil {
+		// A double-clicked app has no visible stderr: explain the refusal in a
+		// native alert before exiting. The start is still refused.
+		if startupErr == nil && launchedAsBundle(executable, os.Args[1:]) {
+			showStartupFailure(startupFailureText(err))
+		}
 		return err
 	}
 	defer func() {
@@ -96,9 +101,12 @@ func prepareDesktopProfile(ctx context.Context, launch desktopLaunchProfile, inp
 	flags.SetOutput(diagnostic)
 	var debugOptions debug.Options
 	debugOptions.Bind(flags)
-	directory := flags.String("data-dir", defaultDataDirectory(), "required explicit owner-only directory for new Go product/native databases; no Rust data import")
+	directory := flags.String("data-dir", "", "explicit owner-only directory for Go product/native databases")
+	var useAppData bool
+	if productionDesktop {
+		flags.BoolVar(&useAppData, "use-app-data", false, "use the installed app's default per-user data directory; mutually exclusive with --data-dir")
+	}
 	live := flags.Bool("live", false, "optional extra explicit model route for development; saved Connections remain the normal source; no model calls occur before Send")
-	defaultEngine := flags.String("default-engine", "", "initial engine for new chats/tabs; requires an explicitly configured external engine, or alva")
 	demo := new(bool)
 	if allowDemoFixture {
 		// Tests and the smoke QA build only; the shipped binary has no such flag.
@@ -109,36 +117,38 @@ func prepareDesktopProfile(ctx context.Context, launch desktopLaunchProfile, inp
 	kind := flags.String("provider-kind", string(provider.OpenAIChatKind), "explicit protocol: openai_chat, openai_responses, anthropic or gemini")
 	keyStdin := flags.Bool("api-key-stdin", false, "read optional API key from a cancellable pipe or regular file, never saved config/environment")
 	imageCapable := flags.Bool("image-capable", false, "operator declares this exact live provider/model route supports image input; not inferred, not a media enable switch")
-	claudeCommand := flags.String("claude-command", "", "explicit Claude executable; not started until a selected branch is sent")
-	codexCommand := flags.String("codex-command", "", "explicit Codex executable; not started until a selected branch is sent")
-	codexTransport := flags.String("codex-transport", "app-server", "Codex app-server (default) or explicit exec transport; no protocol fallback")
-	codexSandbox := flags.String("codex-sandbox", "workspace-write", "Codex app-server read-only or workspace-write in the saved cwd; network disabled")
-	codexApproval := flags.String("codex-approval-policy", "on-request", "Codex app-server on-request, untrusted or explicit never; independent of Alva permissions")
-	claudeConfig := flags.String("claude-config-dir", "", "optional absolute existing Claude configuration directory; reuses the complete CLI configuration")
-	codexConfig := flags.String("codex-config-dir", "", "optional absolute existing Codex configuration directory; reuses the complete CLI configuration")
-	piCommand := flags.String("pi-command", "", "explicit Pi executable; exact private native session resume only")
-	piConfig := flags.String("pi-config-dir", "", "optional absolute existing Pi agent configuration directory; reuses the complete CLI configuration")
-	piTransport := flags.String("pi-transport", "rpc", "Pi rpc with product tool approvals (default), or explicit read-only exec transport")
-	externalApproved := flags.Bool("external-host-approved", false, "acknowledge explicit external executable host/account access; does not authorize automatic fallback")
-	gitExecutable := flags.String("git-executable", "", "optional explicit absolute Git for managed Worker worktrees; no discovery or startup execution; wins over the saved settings choice")
-	gitApproved := flags.Bool("git-host-approved", false, "approve this explicit Git host snapshot; each isolation/adoption still requires its own user action")
-	turnChanges := flags.Bool("turn-changes", false, "capture bounded workspace bytes before each Turn and allow explicitly reviewed undo; requires Git approval for repositories; keeps savepoints on whatever settings say")
+	var defaultEngine, claudeCommand, codexCommand, piCommand, claudeConfig, codexConfig, piConfig, gitExecutable string
+	var externalApproved, gitApproved, turnChanges bool
+	codexTransport, codexSandbox, codexApproval, piTransport := "app-server", "workspace-write", "on-request", "rpc"
+	if productionDesktop {
+		flags.StringVar(&defaultEngine, "default-engine", "", "initial engine for new chats/tabs; requires an explicitly configured external engine, or alva")
+		flags.StringVar(&claudeCommand, "claude-command", "", "explicit Claude executable; not started until a selected branch is sent")
+		flags.StringVar(&codexCommand, "codex-command", "", "explicit Codex executable; not started until a selected branch is sent")
+		flags.StringVar(&codexTransport, "codex-transport", codexTransport, "Codex app-server (default) or explicit exec transport; no protocol fallback")
+		flags.StringVar(&codexSandbox, "codex-sandbox", codexSandbox, "Codex app-server read-only or workspace-write in the saved cwd; network disabled")
+		flags.StringVar(&codexApproval, "codex-approval-policy", codexApproval, "Codex app-server on-request, untrusted or explicit never; independent of Alva permissions")
+		flags.StringVar(&claudeConfig, "claude-config-dir", "", "optional absolute existing Claude configuration directory; reuses the complete CLI configuration")
+		flags.StringVar(&codexConfig, "codex-config-dir", "", "optional absolute existing Codex configuration directory; reuses the complete CLI configuration")
+		flags.StringVar(&piCommand, "pi-command", "", "explicit Pi executable; exact private native session resume only")
+		flags.StringVar(&piConfig, "pi-config-dir", "", "optional absolute existing Pi agent configuration directory; reuses the complete CLI configuration")
+		flags.StringVar(&piTransport, "pi-transport", piTransport, "Pi rpc with product tool approvals (default), or explicit read-only exec transport")
+		flags.BoolVar(&externalApproved, "external-host-approved", false, "acknowledge explicit external executable host/account access; does not authorize automatic fallback")
+		flags.StringVar(&gitExecutable, "git-executable", "", "optional explicit absolute Git for managed Worker worktrees; no discovery or startup execution; wins over the saved settings choice")
+		flags.BoolVar(&gitApproved, "git-host-approved", false, "approve this explicit Git host snapshot; each isolation/adoption still requires its own user action")
+		flags.BoolVar(&turnChanges, "turn-changes", false, "capture bounded workspace bytes before each Turn and allow explicitly reviewed undo; requires Git approval for repositories; keeps savepoints on whatever settings say")
+	}
 	if err := flags.Parse(args); err != nil {
 		return nil, err
 	}
 	if err := validateMode(*live); err != nil {
 		return nil, err
 	}
-	if *directory == "" && launch.Bundle {
-		// Installed bundle without --data-dir: this user's own application data.
-		dataDir, dirErr := userDataDirectory()
-		if dirErr != nil {
-			return nil, dirErr
-		}
-		*directory = dataDir
+	if flags.NArg() != 0 {
+		return nil, errors.New("positional arguments are not accepted")
 	}
-	if flags.NArg() != 0 || *directory == "" {
-		return nil, errors.New("--data-dir is required; positional arguments are not accepted")
+	useDefaultAppData := productionDesktop && (useAppData || launch.Bundle && *directory == "")
+	if productionDesktop && !useDefaultAppData && *directory == "" {
+		return nil, errors.New("--data-dir is required unless --use-app-data is set")
 	}
 	if *live && *demo {
 		return nil, errors.New("choose --live or --demo")
@@ -149,12 +159,14 @@ func prepareDesktopProfile(ctx context.Context, launch desktopLaunchProfile, inp
 	if *live && (*endpoint == "" || *model == "") {
 		return nil, errors.New("--live requires --endpoint and --model")
 	}
-	if *claudeConfig != "" && *claudeCommand == "" || *codexConfig != "" && *codexCommand == "" || *piConfig != "" && *piCommand == "" {
+	if claudeConfig != "" && claudeCommand == "" || codexConfig != "" && codexCommand == "" || piConfig != "" && piCommand == "" {
 		return nil, errors.New("--claude-config-dir/--codex-config-dir/--pi-config-dir require their corresponding --claude-command/--codex-command/--pi-command")
 	}
-	var codexFlags, codexPolicyFlags, piFlags bool
+	var dataDirFlag, codexFlags, codexPolicyFlags, piFlags bool
 	flags.Visit(func(f *flag.Flag) {
 		switch f.Name {
+		case "data-dir":
+			dataDirFlag = true
 		case "pi-transport":
 			piFlags = true
 		case "codex-transport":
@@ -163,19 +175,28 @@ func prepareDesktopProfile(ctx context.Context, launch desktopLaunchProfile, inp
 			codexFlags, codexPolicyFlags = true, true
 		}
 	})
-	if piFlags && *piCommand == "" || *piTransport != "rpc" && *piTransport != "exec" {
+	if useAppData && dataDirFlag {
+		return nil, errors.New("choose --use-app-data or --data-dir")
+	}
+	if !productionDesktop && dataDirFlag && *directory == "" {
+		return nil, errors.New("--data-dir requires a path")
+	}
+	if useDefaultAppData && allowDemoFixture {
+		return nil, errors.New("the demo fixture requires an isolated data directory")
+	}
+	if piFlags && piCommand == "" || piTransport != "rpc" && piTransport != "exec" {
 		return nil, errors.New("Pi transport must be rpc or exec and requires its corresponding --pi-command")
 	}
-	if codexFlags && *codexCommand == "" {
+	if codexFlags && codexCommand == "" {
 		return nil, errors.New("Codex transport/policy flags require their corresponding --codex-command")
 	}
-	if *codexTransport != "app-server" && *codexTransport != "exec" || *codexSandbox != "read-only" && *codexSandbox != "workspace-write" || *codexApproval != "on-request" && *codexApproval != "untrusted" && *codexApproval != "never" {
+	if codexTransport != "app-server" && codexTransport != "exec" || codexSandbox != "read-only" && codexSandbox != "workspace-write" || codexApproval != "on-request" && codexApproval != "untrusted" && codexApproval != "never" {
 		return nil, errors.New("invalid explicit Codex transport or native policy")
 	}
-	if *codexTransport == "exec" && codexPolicyFlags {
+	if codexTransport == "exec" && codexPolicyFlags {
 		return nil, errors.New("Codex native policy flags require app-server transport")
 	}
-	external := externalSnapshots(*claudeCommand, *codexCommand, *piCommand, *claudeConfig, *codexConfig, *piConfig, *codexTransport, *codexSandbox, *codexApproval, *piTransport, *externalApproved)
+	external := externalSnapshots(claudeCommand, codexCommand, piCommand, claudeConfig, codexConfig, piConfig, codexTransport, codexSandbox, codexApproval, piTransport, externalApproved)
 	if err := applyDesktopLaunchEnvironment(external, launch.ExternalEnvironment); err != nil {
 		return nil, err
 	}
@@ -206,6 +227,20 @@ func prepareDesktopProfile(ctx context.Context, launch desktopLaunchProfile, inp
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	if useDefaultAppData {
+		dataDir, err := userDataDirectory()
+		if err != nil {
+			return nil, err
+		}
+		keepBundleDataDirectoryPrivate(dataDir)
+		*directory = dataDir
+	} else {
+		var err error
+		*directory, err = prepareDataDirectory(*directory)
+		if err != nil {
+			return nil, err
+		}
+	}
 	diagnostics, err := debugOptions.New(startupSecrets, config.APIKey)
 	if err != nil {
 		return nil, err
@@ -215,8 +250,9 @@ func prepareDesktopProfile(ctx context.Context, launch desktopLaunchProfile, inp
 	if *live {
 		startupKind = provider.Kind(*kind)
 	}
-	application, err := bootstrap.Open(ctx, bootstrap.Config{OpenStores: bootstrap.LocalStores, OpenMemory: bootstrap.LocalMemory, OpenBindings: bootstrap.LocalBindings, DataDirectory: *directory, Demo: !*live && allowDemoFixture, DefaultEngine: *defaultEngine, ProviderKind: startupKind, Provider: config, ImageCapable: *imageCapable, External: external, GitExecutable: *gitExecutable, GitHostAccessApproved: *gitApproved, TurnChanges: *turnChanges, LocalEngines: true, WorkspaceFeatures: true})
+	application, err := bootstrap.Open(ctx, bootstrap.Config{OpenStores: bootstrap.LocalStores, OpenMemory: bootstrap.LocalMemory, OpenBindings: bootstrap.LocalBindings, DataDirectory: *directory, Demo: !*live && allowDemoFixture, DefaultEngine: defaultEngine, ProviderKind: startupKind, Provider: config, ImageCapable: *imageCapable, External: external, GitExecutable: gitExecutable, GitHostAccessApproved: gitApproved, TurnChanges: turnChanges, LocalEngines: productionDesktop, WorkspaceFeatures: productionDesktop})
 	if err != nil {
+		err = attributeDataDirectory(err, *directory)
 		if application != nil {
 			cleanup, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			err = errors.Join(err, application.Close(cleanup))

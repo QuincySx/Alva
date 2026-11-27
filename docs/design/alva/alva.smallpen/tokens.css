@@ -14,6 +14,7 @@
   --color-accent: #6555CD;
   --color-on-accent: #FFFFFF;
   --color-accent-soft: #EFEDF9;
+  --color-unread: #2A78D6;
   --color-control-border: #818B9C;
   --color-success: #32704F;
   --color-success-bg: #EDF4EE;
@@ -71,8 +72,8 @@
   --type-body-strong: 600 13px/1.5 "Alva UI Sans SC";
   --type-subtitle-strong: 600 14px/1.5 "Alva UI Sans SC";
   --type-heading-strong: 600 20px/1.5 "Alva UI Sans SC";
-  --type-mono-body-reading: 400 13px/1.6 "JetBrains Mono";
   --type-caption-strong: 600 11px/1.5 "Alva UI Sans SC";
+  --type-mono-body-reading: 400 13px/1.6 "JetBrains Mono";
   --type-subtitle-reading: 400 14px/1.6 "Alva UI Sans SC";
   --type-subtitle-strong-lh1: 600 14px/1 "Alva UI Sans SC";
   --opacity-none: 0;
@@ -93,6 +94,7 @@
   --color-accent: #AAA1FF;
   --color-on-accent: #231F46;
   --color-accent-soft: #2C2945;
+  --color-unread: #3987E5;
   --color-control-border: #7F8999;
   --color-success: #A0CDB3;
   --color-success-bg: #29392F;

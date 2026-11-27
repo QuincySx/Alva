@@ -143,6 +143,9 @@ func TestConversationMovesBetweenAlvaAndEachExternalEngine(t *testing.T) {
 		if !strings.Contains(section, "[Hub handoff") || !strings.Contains(section, "alva first turn") || !strings.Contains(section, vendor+" turn please") {
 			t.Fatalf("%s did not receive the handoff and its prompt:\n%s", vendor, section)
 		}
+		if !strings.Contains(section, "alva answer 1") {
+			t.Fatalf("%s did not receive the previous assistant's answer:\n%s", vendor, section)
+		}
 	}
 	// Back to Alva: the original native conversation continues with a handoff
 	// of what happened on the other engines.
@@ -155,7 +158,7 @@ func TestConversationMovesBetweenAlvaAndEachExternalEngine(t *testing.T) {
 		t.Fatalf("returning to Alva did not reuse its branch: %+v vs %+v", b, alvaBranch)
 	}
 	back := model.request(model.calls())
-	if !back.has("alva first turn") || !back.has("[Hub handoff") || !back.has("pi turn please") {
+	if !back.has("alva first turn") || !back.has("[Hub handoff") || !back.has("pi turn please") || !back.has("hello from pi") {
 		t.Fatalf("Alva did not receive its history plus the handoff: %s", back.Body)
 	}
 	// Every engine's turns survive a restart in the one Message Stream.
@@ -168,6 +171,80 @@ func TestConversationMovesBetweenAlvaAndEachExternalEngine(t *testing.T) {
 	for _, want := range []string{"hello from codex", "hello from claude", "hello from pi", "alva answer"} {
 		if !strings.Contains(joined, want) {
 			t.Fatalf("after restart the Message Stream lacks %q: %s", want, joined)
+		}
+	}
+}
+
+func TestTaskContextSurvivesCompactionRestartAndAgentSwitch(t *testing.T) {
+	const constraint = "Keep the export offline. EARLY-ONLY"
+	const decision = "Use TSV. CURRENT-DECISION"
+	const remaining = "Verify headers. STILL-OPEN"
+	log := filepath.Join(t.TempDir(), "engine-stdin.log")
+	model := newFakeModel(t, provider.OpenAIChatKind)
+	model.next = func(r modelRequest) reply {
+		if r.has("You compress an agent conversation") {
+			facts := constraint
+			if r.has(decision) {
+				facts += "\n" + decision
+			}
+			return text(facts)
+		}
+		return text(remaining)
+	}
+	config := liveConfig(t, model)
+	config.External = externalEngines(t, log)
+	h := openHub(t, config)
+	s := h.create("portable task continuity", "")
+	ctx := t.Context()
+	h.send(s.ID, constraint)
+	h.expect(s.ID, engine.Succeeded)
+	alva := h.branch(s.ID)
+
+	for _, next := range []string{decision, "Report the remaining work."} {
+		if err := h.service().RequestContextCompaction(ctx, s.ID); err != nil {
+			t.Fatal(err)
+		}
+		h.send(s.ID, next)
+		h.expect(s.ID, engine.Succeeded)
+	}
+	compactions := 0
+	for _, block := range h.blocks(s.ID) {
+		if block.Context != nil && block.Context.Status == engine.ContextCompacted {
+			compactions++
+		}
+	}
+	if compactions != 2 {
+		t.Fatalf("expected two saved compactions, received %d", compactions)
+	}
+
+	h.reopen()
+	if _, err := h.service().SwitchTarget(ctx, s.ID, engineTarget(t, h, "codex"), "continue with Codex"); err != nil {
+		t.Fatal(err)
+	}
+	const currentRequest = "Continue checking the export headers."
+	h.send(s.ID, currentRequest)
+	h.expect(s.ID, engine.Succeeded)
+	input, err := os.ReadFile(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{constraint, decision, remaining, currentRequest} {
+		if !strings.Contains(string(input), want) {
+			t.Fatalf("new Agent missed %q in its actual request", want)
+		}
+	}
+	if _, err = h.service().SwitchTarget(ctx, s.ID, alva.Target, "resume Alva"); err != nil {
+		t.Fatal(err)
+	}
+	h.send(s.ID, "What should I do next?")
+	h.expect(s.ID, engine.Succeeded)
+	if restored := h.branch(s.ID); restored.NativeSessionID != alva.NativeSessionID {
+		t.Fatalf("native context replaced during switch back: %s", restored.NativeSessionID)
+	}
+	request := model.request(model.calls())
+	for _, want := range []string{constraint, decision, "hello from codex", "ls -la", "Exit code: 0"} {
+		if !request.has(want) {
+			t.Fatalf("resumed Alva request missed %q", want)
 		}
 	}
 }

@@ -1,5 +1,5 @@
 // INPUT: context/JSON/errors/reflect/sync/time, agent/abi/core/context/scope/security, kernel/abi and llm/wire.
-// OUTPUT: Config/Plugin/New/Tool, stable catalog context, scope lifecycle and retryable Close/CleanupComplete.
+// OUTPUT: Config/Plugin/New/Tool, stable catalog context, scope lifecycle (resetting the live child list per run) and retryable Close/CleanupComplete.
 // POS: [L4 extension] Optional recursive agent Tool Plugin binds actual runtime state without inheriting root tools or logs.
 package subagent
 
@@ -42,7 +42,9 @@ type Plugin struct {
 	state    *abi.AgentState
 	runID    string
 	children map[*childOwner]struct{}
-	closed   bool
+	// live holds the bound run's direct children for Children/StopChild.
+	live   []*liveChild
+	closed bool
 }
 
 func New(config Config) (*Plugin, error) {
@@ -131,6 +133,7 @@ func (p *Plugin) OnRunStart(ctx context.Context, runtime abi.RuntimeContext) err
 	p.budget = budget
 	p.state = runtime.State
 	p.runID = runtime.RunID
+	p.live = nil
 	return nil
 }
 

@@ -1,5 +1,5 @@
 // INPUT: encoding/json, engine ToolDisplay helpers, shared record redaction and llm/wire tool calls/results
-// OUTPUT: Alva built-in tool names mapped to engine.ToolDisplay values from redacted arguments and complete results; field redaction then bounding; shell receipt status
+// OUTPUT: Alva built-in tool names (including the skill tool: name, resource path or listing) mapped to engine.ToolDisplay values from redacted arguments and complete results; field redaction then bounding; shell receipt status
 // POS: [L7 Alva product adapter] The Alva engine's own tool presentation knowledge; unknown tools are ToolOther; display text is redacted before it is clipped
 package alva
 
@@ -21,6 +21,7 @@ var toolKinds = map[string]engine.ToolKind{
 	"search_files":  engine.ToolSearch,
 	"agent":         engine.ToolSubagent,
 	"todo_write":    engine.ToolTodo,
+	"skill":         engine.ToolSkill,
 }
 
 type jsonFields map[string]json.RawMessage
@@ -85,6 +86,16 @@ func startDisplay(name string, arguments json.RawMessage) engine.ToolDisplay {
 		content := args.text("content")
 		if display.Todos = engine.Checklist(content); len(display.Todos) == 0 {
 			display.Plan = content
+		}
+	case engine.ToolSkill:
+		// Only what the call names: the skill and, for a resource read, its
+		// path. The loaded instructions stay in the result, never the title.
+		display.Skill = args.text("name")
+		switch args.text("operation") {
+		case "resource":
+			display.Path = args.text("path")
+		case "list_resources":
+			display.Listing = true
 		}
 	}
 	return display

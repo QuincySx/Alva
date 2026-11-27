@@ -1,5 +1,5 @@
 // INPUT: Optional Turn evidence store, bounded native snapshots and actual execution interval receipts
-// OUTPUT: Shared recording/review/file pages, the live recording switch (SetRecording/Recording) and explicit revision-bound undo through the existing workspace owner
+// OUTPUT: Shared recording/review/file pages, the live recording switch (SetRecording/Recording), skip-and-notify for out-of-bounds workspaces (TurnChangesSkippedNotice) and explicit revision-bound undo through the existing workspace owner
 // POS: [L7 product service] Does not rewrite messages, restart an Agent or replay uncertain mutations
 package product
 
@@ -36,6 +36,12 @@ func (s *TurnChangesService) SetRecording(on bool) { s.paused.Store(!on) }
 
 // Recording reports whether newly admitted Turns are recorded.
 func (s *TurnChangesService) Recording() bool { return !s.paused.Load() }
+
+// TurnChangesSkippedNotice is the one sentence a Turn shows when it ran
+// without a savepoint (the record's Problem and its message-stream notice).
+func TurnChangesSkippedNotice(reason string) string {
+	return "本轮未记录改动保存点：" + reason
+}
 
 func NewTurnChangesService(store hub.TurnChangesStore, files *worktree.TurnSnapshots) (*TurnChangesService, error) {
 	if storage.Missing(store) || files == nil {
@@ -142,20 +148,37 @@ func (s *TurnChangesService) BeginTurnChanges(ctx context.Context, claim hub.Cla
 		// the Turn, so the Turn runs without one (the Runtime skips Finish).
 		return nil, nil
 	}
+	if v.State == "skipped" {
+		// Skipped when it began: its continuation runs without one too.
+		return nil, nil
+	}
 	if v.State == "undone" || v.State == "undoing" {
 		return nil, errors.New("Turn snapshot has already entered undo; continuation refused")
 	}
+	var skip *hub.TurnChangesSkip
 	if v.Before == "" {
 		v.Before, v.Scope, err = s.files.Capture(ctx, v.Workspace, v.SessionID, v.TurnID, "before")
+		if errors.As(err, &skip) {
+			// The workspace is outside the savepoint bounds (or storage is
+			// full): run the Turn without a savepoint and say why on it.
+			// Review and undo stay unavailable for this Turn.
+			skipped := hub.TurnChanges{Revision: v.Revision, SessionID: v.SessionID, TurnID: v.TurnID, Workspace: v.Workspace, State: "skipped", Problem: changeProblem(errors.New(TurnChangesSkippedNotice(skip.Reason)))}
+			if _, err = s.save(ctx, skipped); err != nil {
+				return nil, err
+			}
+			return nil, nil
+		}
 		if err != nil {
 			return nil, err
 		}
 	} else if v.After != "" && v.State != "unknown" {
 		current, scope, e := s.files.Capture(ctx, v.Workspace, v.SessionID, v.TurnID, "check")
-		if e != nil {
+		if errors.As(e, &skip) {
+			v.State = "unknown"
+			v.Problem = changeProblem(errors.New("继续前无法核对工作区（" + skip.Reason + "），原始快照仅供检查，不可撤销。"))
+		} else if e != nil {
 			return nil, e
-		}
-		if current != v.After || scope != v.Scope {
+		} else if current != v.After || scope != v.Scope {
 			v.State = "unknown"
 			v.Problem = "暂停或重试期间工作区已有其他改动，原始快照仅供检查，不可撤销。"
 		}
@@ -213,7 +236,18 @@ func (r *turnChangeRecording) FinishTurnChanges(ctx context.Context, settled, wa
 		_, err = s.save(ctx, v)
 		return err
 	}
-	v.After, _, err = s.files.Capture(ctx, v.Workspace, v.SessionID, v.TurnID, "after")
+	after, _, err := s.files.Capture(ctx, v.Workspace, v.SessionID, v.TurnID, "after")
+	var skip *hub.TurnChangesSkip
+	if errors.As(err, &skip) {
+		// The Turn itself finished; only its result is outside the savepoint
+		// bounds now. Keep the earlier snapshots for inspection, never offer
+		// undo, and do not fail the Turn for it.
+		v.State = "unknown"
+		v.Problem = changeProblem(errors.New("本轮结束时无法记录改动（" + skip.Reason + "），原始快照仅供检查，不可撤销。"))
+		_, err = s.save(ctx, v)
+		return err
+	}
+	v.After = after
 	if err == nil {
 		v.Files, err = s.files.Difference(v.Workspace, v.Before, v.After)
 	}

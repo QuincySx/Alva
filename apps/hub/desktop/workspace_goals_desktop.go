@@ -12,6 +12,9 @@ import (
 
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/apps/hub/product"
+	"github.com/QuincySx/Alva/apps/ui/kit"
+	"github.com/QuincySx/Alva/apps/ui/kit/icon"
+	"github.com/QuincySx/Alva/apps/ui/kit/theme"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -228,33 +231,59 @@ func (p *NativePage) buildWorkspaceGoal(c *ui.Context) {
 		v.open = false
 		p.cancelWorkspaceGoalRead()
 	}
-	modal := ui.DialogBase(c.Key("workspace-goal"), &v.open, func(backdrop, panel ui.Element) {
-		t := c.Theme()
-		backdrop.Background(ui.RGBA(0, 0, 0, .35))
-		panel.Width(480).MaxWidth(480).Height(592).Padding(24).Gap(16).Radius(16).Background(t.Surface)
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
-			ui.Icon(c, workspaceIcon("target")).Size(workspaceIconSize, workspaceIconSize).TextColor(t.Accent)
-			title := "新建目标"
-			if v.browsing {
-				title = "已保存目标"
-			}
-			ui.Text(c, title).FontSize(workspaceFontHeading).FontWeight(600).LineHeight(1.5).Grow(1)
-			workspaceIconAction(c, "goal-close", "Close new goal", "x").Disabled(v.saving).OnClick(p.cancelWorkspaceGoal)
-		})
-		ui.Row(c).FillWidth().Gap(8).Shrink(0).Children(func() {
-			workspaceControlButton(c, "goal-show-saved", "已保存目标", "secondary", v.saving || v.browsing || v.workspace == "").Label("Saved goals").OnClick(p.openSavedWorkspaceGoals)
-			workspaceControlButton(c, "goal-show-new", "新建目标", "secondary", v.saving || !v.browsing).Label("New goal form").OnClick(func() {
-				p.cancelWorkspaceGoalRead()
-				v.browsing, v.problem = false, ""
-				v.focus.Focus()
+	if !v.open {
+		return
+	}
+	title, bodyLabel, bodyKey := "新建目标", "Goal form details", "new"
+	if v.browsing {
+		title, bodyLabel, bodyKey = "已保存目标", "Saved goal list", "saved"
+	}
+	props := kit.DialogProps{
+		Label: "Workspace goal dialog", Width: 480, Height: 592, BodyLabel: bodyLabel, BodyKey: bodyKey,
+		DismissLocked: v.saving, OnDismiss: p.cancelWorkspaceGoal,
+	}
+	props.Header = func() {
+		ui.Column(c.Key("workspace-goal-header")).FillWidth().Shrink(0).Gap(theme.Space2).Children(func() {
+			ui.Row(c).FillWidth().Gap(theme.Space2).AlignItems(ui.Center).Children(func() {
+				kit.Icon(c, icon.Target, kit.IconProps{Tone: kit.ToneAccent})
+				ui.Text(c, title).Role(ui.RoleHeading).FontSize(workspaceFontHeading).FontWeight(theme.FontWeightStrong).LineHeight(theme.LineNormal).Grow(1)
+				kit.IconButton(c, icon.Close, "Close new goal", kit.IconButtonProps{Key: "goal-close", Tooltip: "关闭", Disabled: v.saving, OnClick: p.cancelWorkspaceGoal})
 			})
+			ui.Row(c).FillWidth().Gap(theme.Space2).Children(func() {
+				workspaceControlButton(c, "goal-show-saved", "已保存目标", "secondary", v.saving || v.browsing || v.workspace == "").Label("Saved goals").OnClick(p.openSavedWorkspaceGoals)
+				workspaceControlButton(c, "goal-show-new", "新建目标", "secondary", v.saving || !v.browsing).Label("New goal form").OnClick(func() {
+					p.cancelWorkspaceGoalRead()
+					v.browsing, v.problem = false, ""
+					v.focus.Focus()
+				})
+			})
+			if v.browsing {
+				p.buildWorkspaceSavedGoalScope(c)
+			}
 		})
+	}
+	props.Footer = func() {
 		if v.browsing {
-			p.buildWorkspaceSavedGoals(c)
+			p.buildWorkspaceSavedGoalActions(c)
 			return
 		}
+		kit.DialogFooter(c, func() {
+			workspaceControlButton(c, "goal-cancel", "取消", "secondary", v.saving).Label("Cancel new goal").OnClick(p.cancelWorkspaceGoal)
+			label := "创建目标"
+			if v.receipt != nil {
+				label = "重试关联"
+			}
+			workspaceControlButton(c, "goal-create", label, "primary", v.saving || v.workspace == "" || p.Service.Goals == nil || strings.TrimSpace(v.request.Name) == "" || strings.TrimSpace(v.request.CompletionCriteria) == "").Label("Create goal").OnClick(p.createWorkspaceGoal)
+		})
+	}
+	kit.Dialog(c.Key("workspace-goal"), &v.open, props, func() {
+		if v.browsing {
+			p.buildWorkspaceSavedGoalRows(c)
+			return
+		}
+		t := c.Theme()
 		locked := v.saving || v.receipt != nil
-		ui.Scroll(c.Key("goal-form-details")).Label("Goal form details").Grow(1).MinHeight(0).Gap(12).Children(func() {
+		ui.Column(c.Key("goal-fields")).FillWidth().Shrink(0).Gap(theme.Space3).Children(func() {
 			ui.Column(c).FillWidth().Gap(4).Children(func() {
 				ui.Text(c, "目标名称").FontSize(workspaceFontCaption).TextColor(t.TextMuted)
 				workspaceControlInput(c, "goal-name", &v.request.Name).Label("Goal name").FillWidth().Ref(&v.focus).Disabled(locked)
@@ -272,41 +301,31 @@ func (p *NativePage) buildWorkspaceGoal(c *ui.Context) {
 						selected = "当前会话"
 					}
 				}
-				workspaceControlSelect(c, "goal-scope", &selected, labels).Label("Goal scope").FillWidth().Disabled(locked).OnChange(func() {
+				scope := workspaceControlSelect(c, "goal-scope", &selected, labels).Label("Goal scope").FillWidth().Disabled(locked).OnChange(func() {
 					v.request.Scope = hub.GoalScope{Kind: hub.GoalProjectScope, Workspace: v.workspace}
 					if selected == "当前会话" {
 						v.request.Scope.Kind, v.request.Scope.SessionID = hub.GoalSessionScope, v.session
 					}
 				})
 				if v.workspace == "" {
-					ui.Text(c, "请先在工作台选择项目文件夹，再创建项目目标。").Label("Goal requires selected project").FontSize(workspaceFontCaption).TextColor(t.TextMuted)
+					scope.Tooltip("在工作台选择项目文件夹后即可创建目标。")
+					ui.Text(c, "未选择项目").Label("Goal requires selected project").Role(ui.RoleStatus).FontSize(workspaceFontCaption).TextColor(t.TextMuted)
 				} else {
 					ui.Text(c, v.workspace).Label("Goal project scope").FontSize(workspaceFontCaption).TextColor(t.TextMuted).SingleLine()
 				}
 			})
 			if v.receipt != nil {
-				ui.Text(c, fmt.Sprintf("已创建 %s · revision %d；关联失败时可重试关联。", v.receipt.Goal.ID, v.receipt.Goal.Revision)).Label("Goal creation receipt").FontSize(workspaceFontCaption).TextColor(t.TextMuted)
+				ui.Text(c, fmt.Sprintf("已创建 %s · revision %d", v.receipt.Goal.ID, v.receipt.Goal.Revision)).Label("Goal creation receipt").FontSize(workspaceFontCaption).TextColor(t.TextMuted)
 			}
 			if v.problem != "" {
 				ui.Text(c, v.problem).Label("Goal form error").FontSize(workspaceFontCaption).TextColor(t.TextMuted)
 			}
 		})
-		ui.Row(c).FillWidth().Gap(8).Justify(ui.End).Shrink(0).Children(func() {
-			workspaceControlButton(c, "goal-cancel", "取消", "secondary", v.saving).Label("Cancel new goal").OnClick(p.cancelWorkspaceGoal)
-			label := "创建目标"
-			if v.receipt != nil {
-				label = "重试关联"
-			}
-			workspaceControlButton(c, "goal-create", label, "primary", v.saving || v.workspace == "" || p.Service.Goals == nil || strings.TrimSpace(v.request.Name) == "" || strings.TrimSpace(v.request.CompletionCriteria) == "").Label("Create goal").OnClick(p.createWorkspaceGoal)
-		})
 	})
-	if modal.Dismissed() && v.saving {
-		v.open = true
-	}
 }
 
-func (p *NativePage) buildWorkspaceSavedGoals(c *ui.Context) {
-	v, t := &p.goal, c.Theme()
+func (p *NativePage) buildWorkspaceSavedGoalScope(c *ui.Context) {
+	v := &p.goal
 	labels, selected := []string{"项目"}, "项目"
 	if v.session != "" {
 		labels = []string{"当前会话", "项目"}
@@ -324,7 +343,11 @@ func (p *NativePage) buildWorkspaceSavedGoals(c *ui.Context) {
 		v.previous, v.hasMore = nil, false
 		p.queryWorkspaceGoals(hub.GoalCursor{}, nil)
 	})
-	ui.Scroll(c.Key("saved-goals")).Label("Saved goal list").FillWidth().Grow(1).MinHeight(0).Gap(8).Children(func() {
+}
+
+func (p *NativePage) buildWorkspaceSavedGoalRows(c *ui.Context) {
+	v, t := &p.goal, c.Theme()
+	ui.Column(c.Key("saved-goal-rows")).FillWidth().Shrink(0).Gap(theme.Space2).Children(func() {
 		if v.loading {
 			ui.Text(c, "正在读取…").Role(ui.RoleStatus).FontSize(workspaceFontCaption).TextColor(t.TextMuted)
 		}
@@ -342,6 +365,10 @@ func (p *NativePage) buildWorkspaceSavedGoals(c *ui.Context) {
 			ui.Text(c, v.problem).Label("Saved goal error").FontSize(workspaceFontCaption).TextColor(t.TextMuted)
 		}
 	})
+}
+
+func (p *NativePage) buildWorkspaceSavedGoalActions(c *ui.Context) {
+	v := &p.goal
 	ui.Row(c).FillWidth().Gap(8).Shrink(0).Children(func() {
 		workspaceControlButton(c, "saved-goal-refresh", "刷新", "secondary", v.loading || v.preparing).Label("Refresh saved goals").OnClick(func() { p.queryWorkspaceGoals(hub.GoalCursor{}, nil) })
 		ui.Spacer(c).Grow(1)

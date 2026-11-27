@@ -1,12 +1,14 @@
 // INPUT: context, errors and bounded UTF-8 product view locations.
-// OUTPUT: WorkspaceViewStore, durable resource tabs and shared view validation.
+// OUTPUT: WorkspaceViewStore, durable resource tabs for task resources and desktop views, and shared view validation.
 // POS: [L7 Hub product] Stores observation locations separately from execution facts and authority.
 package hub
 
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"math"
+	"path/filepath"
 	"strings"
 	"unicode/utf8"
 )
@@ -21,10 +23,15 @@ type WorkspaceFileSource struct {
 }
 
 // WorkspaceTab retains small locations only. Bodies, previews, processes and
-// subscriptions never enter the product view store.
+// subscriptions never enter the product view store. A "tool-diff" tab locates
+// an edit tool call: URI is its Message Stream block ID and Cursor the
+// committed history sequence of that block; the diff is re-read from there.
+// A git-file tab stores the workspace-relative path of a removed file in URI.
+// A git-diff tab stores a repository-relative comparison in GitDiff.
 type WorkspaceTab struct {
 	ID, Kind, Title, BranchID, URI string
 	File                           *WorkspaceFileSource `json:",omitempty"`
+	GitDiff                        *GitDiffRequest      `json:",omitempty"`
 	TeamID, WorkerID, TaskID       string
 	TaskSequence                   uint64
 	Offset                         int64
@@ -40,7 +47,7 @@ type WorkspaceView struct {
 	Active             string
 	Collapsed, Focused bool
 	// Width is the preferred split-pane width in logical display units;
-	// zero uses the Foundation default. Viewport clamping does not alter it.
+	// zero uses the current view's default. Viewport clamping does not alter it.
 	Width float32
 }
 
@@ -66,15 +73,33 @@ func (v WorkspaceView) Validate() error {
 		}
 		seen[tab.ID] = true
 		active = active || tab.ID == v.Active
+		if tab.Kind != "git-diff" && tab.GitDiff != nil {
+			return errors.New("Git comparison belongs to a Git diff tab")
+		}
 		switch tab.Kind {
-		case "files", "artifacts", "inspector", "tasks", "media":
+		case "files", "artifacts", "inspector", "tasks", "media", "git", "browser", "processes", "agents":
 		case "file":
 			if tab.File == nil || tab.File.ID == "" || !valid(tab.File.ID, 256) || tab.File.BranchID != tab.BranchID || !valid(tab.File.Path, 4096) || !valid(tab.File.Name, 512) || !valid(tab.File.WorkspaceID, 256) || !valid(tab.File.Revision, 256) || tab.File.Kind != "file" || tab.File.Bytes < 0 {
 				return errors.New("file tab needs a pinned file source")
 			}
+		case "git-file":
+			if tab.File != nil || tab.URI == "." || !fs.ValidPath(tab.URI) || strings.ContainsRune(tab.URI, '\\') || !ValidGitReviewPath(filepath.FromSlash(tab.URI)) {
+				return errors.New("Git file tab needs a relative workspace path")
+			}
+		case "git-diff":
+			diff := tab.GitDiff
+			if tab.File != nil || tab.URI != "" || diff == nil || diff.Path == "." || !ValidGitReviewPath(diff.Path) ||
+				diff.Side != GitDiffStaged && diff.Side != GitDiffUnstaged ||
+				diff.OrigPath != "" && (diff.Side != GitDiffStaged || diff.OrigPath == "." || !ValidGitReviewPath(diff.OrigPath)) {
+				return errors.New("Git diff tab needs a repository-relative path and a valid comparison side")
+			}
 		case "artifact", "record":
 			if tab.URI == "" {
 				return errors.New("evidence tab needs a reference URI")
+			}
+		case "tool-diff":
+			if tab.URI == "" {
+				return errors.New("tool diff tab needs its tool block ID")
 			}
 		case "task":
 			if tab.TeamID == "" || tab.WorkerID == "" || tab.TaskID == "" || tab.TaskSequence == 0 {
@@ -101,6 +126,10 @@ func CloneWorkspaceView(v WorkspaceView) WorkspaceView {
 		if v.Tabs[i].File != nil {
 			file := *v.Tabs[i].File
 			v.Tabs[i].File = &file
+		}
+		if v.Tabs[i].GitDiff != nil {
+			diff := *v.Tabs[i].GitDiff
+			v.Tabs[i].GitDiff = &diff
 		}
 	}
 	return v

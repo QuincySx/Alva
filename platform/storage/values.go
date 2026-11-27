@@ -113,6 +113,14 @@ type ChildLink struct {
 	Link     abi.RecordReference `json:"link"`
 }
 
+// ChildLinkEvidence identifies the actual invocation that created a child.
+// OutcomeSequence is zero while there is no committed tool outcome.
+type ChildLinkEvidence struct {
+	ChildLink
+	CallID                          string
+	IntentSequence, OutcomeSequence uint64
+}
+
 type RecoveryReport struct{ ModelIntents, ToolIntents, UnknownToolExecutions int }
 
 type ArtifactEntry struct {

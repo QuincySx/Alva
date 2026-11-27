@@ -1,12 +1,10 @@
 // INPUT: Committed connection snapshots and the exact selected developer target identities.
-// OUTPUT: Cold revision-bound developer metadata and private immutable provider recipes.
+// OUTPUT: Cold developer target metadata and private immutable provider recipes resolved at Run.
 // POS: [L7 composition] Adapts saved Connections to the shared developer owner without constructing another provider.
 package bootstrap
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 
 	"github.com/QuincySx/Alva/apps/developer"
@@ -20,8 +18,7 @@ type connectionDeveloperSource struct {
 }
 
 func connectionDeveloperTarget(target hub.Target) eval.Target {
-	sum := sha256.Sum256([]byte(hub.RouteKey(target)))
-	return eval.Target{ID: "connection-" + hex.EncodeToString(sum[:26]), Protocol: target.ProviderID, Model: target.ModelID}
+	return eval.Target{ID: product.DeveloperConnectionTargetID(target), Protocol: target.ProviderID, Model: target.ModelID}
 }
 
 func (s connectionDeveloperSource) Targets() []eval.Target {

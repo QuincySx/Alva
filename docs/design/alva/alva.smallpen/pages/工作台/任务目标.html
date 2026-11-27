@@ -1,0 +1,45 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>工作台 / 任务目标</title>
+  <link rel="stylesheet" href="../../tokens.css">
+</head>
+<body data-canvas="01 产品界面" class="w-[480px] h-fit flex flex-col items-start justify-start bg-transparent">
+  <div data-name="NewGoalDialog" class="flex flex-col w-full h-fit items-start justify-start gap-3 p-6 rounded-card bg-surface shadow-popup">
+    <sp-use component="DialogHeader" data-name="Header" class="w-full h-fit">
+      <div data-name="Copy">
+        <p data-name="Title">新建目标</p>
+        <p data-name="Description" class="hidden"></p>
+      </div>
+      <sp-use data-name="Close" data-click="close-overlay"></sp-use>
+    </sp-use>
+    <div data-name="Views" class="flex flex-row w-full h-fit items-center justify-start gap-2">
+      <sp-use component="Button" data-name="Saved" props="Kind: Secondary; State: Default; Content: Text" data-click="overlay:工作台/已保存目标; position: center; relative-to: page; backdrop; close-outside" class="w-fit h-control-height"><p data-name="Label">已保存目标</p></sp-use>
+      <sp-use component="Button" data-name="New" props="Kind: Secondary; State: Disabled; Content: Text" class="w-fit h-control-height"><p data-name="Label">新建目标</p></sp-use>
+    </div>
+    <div data-name="Name" class="flex flex-col w-full h-fit items-start justify-start gap-1">
+      <p data-name="Label" class="w-full h-fit type-caption text-secondary">目标名称</p>
+      <sp-use component="Input" data-name="Input" props="Kind: Text; State: Focus" class="w-full h-control-height">
+        <p data-name="Value" class="hidden"></p>
+      </sp-use>
+    </div>
+    <div data-name="Criteria" class="flex flex-col w-full h-fit items-start justify-start gap-1">
+      <p data-name="Label" class="w-full h-fit type-caption text-secondary">完成标准</p>
+      <sp-use component="TextArea" data-name="CriteriaInput" props="State: Default" class="w-full h-[112px]"><p data-name="Value" class="hidden"></p></sp-use>
+    </div>
+    <div data-name="Scope" class="flex flex-col w-full h-fit items-start justify-start gap-1">
+      <p data-name="Label" class="w-full h-fit type-caption text-secondary">范围</p>
+      <sp-use component="Input" data-name="ScopeSelect" props="Kind: Select; State: Default" class="w-full h-control-height">
+        <p data-name="Value" class="text-text">当前会话</p>
+      </sp-use>
+    </div>
+    <p data-name="Workspace" class="w-full h-fit type-caption text-secondary">alva-agent</p>
+    <sp-use component="DialogFooter" data-name="Actions" class="w-full h-fit">
+      <p data-name="Scope" class="hidden"></p>
+      <sp-use data-name="Cancel" props="Kind: Secondary; State: Default; Content: Text" data-click="close-overlay"><p data-name="Label">取消</p></sp-use>
+      <sp-use data-name="Save" props="Kind: Primary; State: Disabled; Content: Text"><p data-name="Label">创建目标</p></sp-use>
+    </sp-use>
+  </div>
+</body>
+</html>

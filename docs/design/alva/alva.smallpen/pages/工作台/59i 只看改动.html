@@ -1,0 +1,267 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>工作台 / 59i 只看改动</title>
+  <link rel="stylesheet" href="../../tokens.css">
+</head>
+<body data-canvas="01 产品界面" class="w-viewport-width h-viewport-height flex flex-row items-start justify-start gap-2 p-2 bg-canvas">
+  <!-- 2026-11-17 工作台视觉复核，按已确认的 f12 行为实现；需求与标注见 docs/design/alva/requirements/resources.md：req_alva_resources_files_tree、req_alva_resources_files_search、req_alva_resources_tabs。树、文件名、大小与代码均为设计样例。 -->
+  <sp-use component="Sidebar" data-name="Sidebar" props="Area: Work" class="w-sidebar h-full">
+    <div data-name="Brand">
+      <sp-use data-name="Search" data-click="overlay:工作台/搜索会话; position: center; relative-to: page; backdrop; close-outside"></sp-use>
+      <sp-use data-name="NewTask" data-click="工作台/21 新任务"></sp-use>
+    </div>
+    <div data-name="SidebarSurface">
+      <sp-use data-name="Partners" data-click="伙伴/27 智能体会话"></sp-use>
+      <div data-name="Navigation">
+        <div data-name="ProjectHeader">
+          <sp-use data-name="AddProject" data-click="overlay:交互/46h 添加项目菜单; position: bottom-left; relative-to: self; close-outside"></sp-use>
+        </div>
+        <div data-name="ProjectSessions">
+          <div data-name="ProjectDiscussion">
+            <sp-use data-name="More" data-click="overlay:工作台/任务行菜单; position: bottom-left; relative-to: self; close-outside"></sp-use>
+          </div>
+        </div>
+        <div data-name="WorktreeList">
+          <div data-name="MainWorktreeRow">
+            <sp-use data-name="MainWorktree" data-click="工作台/22 对话与面板"></sp-use>
+          </div>
+          <div data-name="LoginWorktreeRow">
+            <sp-use data-name="LoginWorktree" data-click="工作台/22 对话与面板"></sp-use>
+          </div>
+        </div>
+        <div data-name="CurrentThread">
+          <sp-use data-name="Session" data-click="工作台/40 等待用户回答"></sp-use>
+        </div>
+      </div>
+      <div data-name="Footer">
+        <div data-name="Owner" data-click="overlay:交互/46e 工作台操作; position: top-left; relative-to: self; close-outside"></div>
+        <p data-name="OwnerName" data-click="overlay:交互/46e 工作台操作; position: top-left; relative-to: self; close-outside"></p>
+        <sp-use data-name="OpenSettings" data-click="设置/31 通用"></sp-use>
+      </div>
+    </div>
+  </sp-use>
+  <div data-name="Main" class="flex flex-col w-full h-full items-start justify-start gap-2">
+    <div data-name="WorkspaceTabs" class="flex flex-row w-full h-header items-center justify-start gap-1 py-1 px-2">
+      <sp-use component="Tab" data-name="LoginSessionTab" props="State: Selected" class="w-[144px]">
+        <sp-use data-name="Icon" props="Name: Code"></sp-use>
+        <p data-name="Label" class="w-[84px]">实现登录表单</p>
+      </sp-use>
+      <sp-use component="Tab" data-name="BoundarySessionTab" props="State: Default" class="w-[144px]">
+        <sp-use data-name="Icon" props="Name: Shield"></sp-use>
+        <p data-name="Label" class="w-[84px]">验证登录边界</p>
+      </sp-use>
+      <sp-use component="IconButton" data-name="NewSessionTab" props="State: Default" data-click="工作台/21 新任务">
+        <sp-use data-name="Icon" props="Name: Plus"></sp-use>
+      </sp-use>
+      <div data-name="TabBarSpacer" class="flex flex-col w-full h-[1px] items-start justify-start">
+      </div>
+      <sp-use component="IconButton" data-name="WorktreeHistory" props="State: Default">
+        <sp-use data-name="Icon" props="Name: ChevronDown"></sp-use>
+      </sp-use>
+      <div data-name="WorkspaceViewSwitch" class="flex flex-row w-fit h-fit items-center gap-1 p-1 rounded-ctrl bg-subtle">
+        <sp-use component="Segment" data-name="ConversationView" props="State: Selected" class="h-[24px]"><p data-name="Label" class="text-text">对话</p></sp-use>
+        <sp-use component="Segment" data-name="TraceView" props="State: Default" class="h-[24px]"><p data-name="Label" class="text-secondary">轨迹</p></sp-use>
+      </div>
+      <sp-use component="IconButton" data-name="ConversationActions" props="State: Default" data-click="overlay:交互/46b 会话操作; position: bottom-right; relative-to: self; close-outside"><sp-use data-name="Icon" props="Name: More"></sp-use></sp-use>
+    </div>
+    <div data-name="ConversationSurface" class="flex flex-col w-full h-full items-start justify-start rounded-card bg-surface">
+      <div data-name="Body" class="flex flex-row w-full h-full items-start justify-start pt-4 pb-3 px-4">
+        <div data-name="Conversation" class="flex flex-col w-full max-w-[960px] h-full items-start justify-start gap-3">
+          <div data-name="Transcript" class="flex flex-col w-full h-full min-h-[0px] items-start justify-start gap-4">
+            <div data-name="UserTurn" class="flex flex-row w-full h-fit items-start justify-end">
+              <div data-name="UserBubble" class="flex flex-col w-fit h-fit items-start justify-start px-3 py-2 rounded-card bg-subtle">
+                <p data-name="UserText" class="w-fit h-fit type-subtitle-reading text-text">把登录表单、错误态和验证边界整理成一份可实现的方案。</p>
+              </div>
+            </div>
+            <div data-name="AssistantTurn" class="flex flex-row w-full h-fit items-start justify-start">
+              <div data-name="AssistantContent" class="flex flex-col w-full h-fit items-start justify-start gap-2">
+                <div data-name="WorkTrace" class="flex flex-col w-full h-fit items-start justify-start gap-1">
+  <sp-use component="Button" data-name="TraceSummary" props="Kind: Ghost; State: Default; Content: Leading" class="w-fit h-control-row">
+    <sp-use data-name="Icon" props="Name: Loader"></sp-use>
+    <p data-name="Label">正在工作…</p>
+    <sp-use data-name="Trailing" props="Name: ChevronRight" class="shown"></sp-use>
+  </sp-use>
+  <div data-name="TraceContent" class="flex flex-col w-full h-fit items-start justify-start gap-1 hidden pl-3 border-l border-border border-inside">
+    <p data-name="ProcessNote" class="w-full h-fit type-subtitle-reading text-secondary">先读取项目资料，核对登录表单与验证边界。</p>
+    <div data-name="ToolGroup" class="flex flex-col w-full h-fit items-start justify-start gap-2">
+      <sp-use component="Button" data-name="ToolGroupSummary" props="Kind: Ghost; State: Default; Content: Leading" class="w-fit h-control-row">
+        <sp-use data-name="Icon" props="Name: Code"></sp-use>
+        <p data-name="Label">工具调用</p>
+        <sp-use data-name="Trailing" props="Name: ChevronRight" class="shown"></sp-use>
+      </sp-use>
+      <div data-name="ToolCallList" class="flex flex-col w-full h-fit items-start justify-start gap-0 pl-2 hidden">
+        <sp-use component="ToolActivity" data-name="ReadProject" props="State: Collapsed" class="w-full h-fit">
+                  <sp-use data-name="Icon" props="Name: Check"></sp-use>
+                  <p data-name="Label">已读取 6 份项目资料</p>
+                </sp-use>
+        <div data-name="ReadProjectOutput" class="flex flex-col w-full h-fit items-start justify-start gap-1 hidden">
+          <sp-use component="CodeBlock" data-name="OutputPreview" props="State: Default" class="w-full h-fit">
+            <div data-name="Header"><p data-name="Language">文本输出</p></div>
+            <p data-name="Code">01 登录表单&#10;02 验证边界&#10;03 会话恢复</p>
+          </sp-use>
+          <sp-use component="Button" data-name="ViewFullOutput" props="Kind: Ghost; State: Default; Content: Leading" class="w-fit h-control-height">
+            <sp-use data-name="Icon" props="Name: External"></sp-use><p data-name="Label">显示完整输出</p>
+          </sp-use>
+        </div>
+        <sp-use component="ToolActivity" data-name="ReadBoundary" props="State: Collapsed" class="w-full h-fit">
+                  <sp-use data-name="Icon" props="Name: Shield"></sp-use>
+                  <p data-name="Label">已整理登录表单与验证边界</p>
+                </sp-use>
+      </div>
+    </div>
+  </div>
+
+</div>
+<p data-name="AssistantBody" class="w-full h-fit type-subtitle-reading text-text">登录改造按表单、边界和恢复三部分拆开。先让错误可解释，再处理凭据失效和会话恢复。</p>
+
+
+                <div data-name="LoginPlan" class="flex flex-row w-full h-fit items-stretch justify-start gap-3 p-3 rounded-ctrl bg-surface border border-border border-inside">
+                  <div data-name="PlanOutline" class="flex flex-col w-[184px] h-fit items-start justify-start gap-1 p-2 rounded-small bg-subtle">
+                    <p data-name="PlanOutlineTitle" class="w-full h-fit type-body-strong text-text">登录改造方案</p>
+                    <p data-name="PlanOutlineOne" class="w-full h-fit type-caption text-text">01  登录表单</p>
+                    <p data-name="PlanOutlineTwo" class="w-full h-fit type-caption text-secondary">02  验证边界</p>
+                    <p data-name="PlanOutlineThree" class="w-full h-fit type-caption text-accent">03  会话恢复</p>
+                  </div>
+                  <div data-name="PlanDocument" class="flex flex-col w-full h-fit items-start justify-center gap-2">
+                    <div data-name="PlanDocumentHeader" class="flex flex-row w-full h-[24px] items-center justify-start gap-2">
+                      <sp-use component="Icon" data-name="PlanFileIcon" props="Name: File" class="w-[16px] h-[16px]">
+                        <p data-name="Glyph" class="text-secondary w-[16px] type-icon"></p>
+                      </sp-use>
+                      <p data-name="PlanDocumentTitle" class="w-full h-fit type-subtitle-strong text-text">登录改造方案.md</p>
+                      <sp-use component="Icon" data-name="PlanOpenIcon" props="Name: ChevronRight" class="w-[14px] h-[14px]">
+                        <p data-name="Glyph" class="text-secondary w-[14px] type-icon-small"></p>
+                      </sp-use>
+                    </div>
+                    <p data-name="PlanDocumentMeta" class="w-full h-fit type-caption text-secondary">方案 · 3 个章节</p>
+                    <p data-name="PlanDocumentSummary" class="w-full h-fit font-family text-body font-regular leading-[1.6] text-text">登录、验证与会话恢复</p>
+                  </div>
+                </div>
+                <div data-name="AnswerActions" class="flex flex-row w-full h-[28px] items-center justify-start gap-1">
+                  <sp-use component="IconButton" data-name="CopyAnswer" props="State: Default">
+                    <sp-use data-name="Icon" props="Name: Copy"></sp-use>
+                  </sp-use>
+                  <sp-use component="IconButton" data-name="MoreAnswer" props="State: Default" data-click="overlay:对话/47b 消息更多菜单; position: top-left; relative-to: self; close-outside">
+                    <sp-use data-name="Icon" props="Name: More"></sp-use>
+                  </sp-use>
+                </div>
+              </div>
+            </div>
+            <div data-name="MessageSpace" class="flex flex-col w-full h-full items-start justify-start">
+            </div>
+          </div>
+          <sp-use component="Composer" data-name="Composer" props="State: Running" class="w-full h-fit">
+            <div data-name="Editor">
+              <div data-name="Controls">
+                <sp-use data-name="Attach" data-click="overlay:交互/41 输入区添加菜单; position: top-left; close-outside"></sp-use>
+                <sp-use data-name="Model" data-click="overlay:交互/39 模型选择器; position: top-right; relative-to: self; close-outside"></sp-use>
+<sp-use data-name="Send"></sp-use>
+              </div>
+              <p data-name="Prompt">补充错误态与无障碍标签</p>
+            </div>
+          </sp-use>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div data-name="RightWorkspace" class="flex flex-col w-[656px] h-full items-start justify-start gap-2">
+    <div data-name="ResourceTabs" class="flex flex-row w-full h-header items-center justify-start gap-1 py-1 px-2">
+      <!-- The button follows the tab strip, which scrolls when space runs out. -->
+      <div data-name="ResourceTabStrip" class="flex flex-row w-fit h-control-row items-center gap-1 overflow-hidden">
+        <sp-use component="Tab" data-name="PlanResourceTab" props="State: Default" class="w-[136px]">
+          <sp-use data-name="Icon" props="Name: File"></sp-use>
+          <p data-name="Label" class="w-[76px]">登录改造.md</p>
+        </sp-use>
+        <sp-use component="Tab" data-name="GitResourceTab" props="State: Default" class="w-[104px]">
+          <sp-use data-name="Icon" props="Name: Branch"></sp-use>
+          <p data-name="Label">Git 改动</p>
+        </sp-use>
+        <sp-use component="Tab" data-name="FilesTab" props="State: Selected" class="w-[112px]">
+          <sp-use data-name="Icon" props="Name: Folder"></sp-use>
+          <p data-name="Label" class="w-[52px]">项目文件</p>
+        </sp-use>
+      </div>
+      <sp-use component="IconButton" data-name="NewResourceTab" props="State: Default" data-click="overlay:交互/46 资源添加菜单; position: bottom-left; relative-to: self; close-outside">
+        <sp-use data-name="Icon" props="Name: Plus"></sp-use>
+      </sp-use>
+      <div data-name="ResourceTabSpacer" class="w-full min-w-[0px] h-[1px]"></div>
+      <sp-use component="IconButton" data-name="ResourceCollapse" props="State: Default">
+        <sp-use data-name="Icon" props="Name: Panel"></sp-use>
+      </sp-use>
+    </div>
+    <div data-name="ResourceSurface" class="flex flex-col w-full h-full items-start justify-start rounded-card bg-surface border border-border border-inside overflow-hidden">
+      <div data-name="PreviewHeader" class="flex flex-row w-full h-[40px] items-center justify-start gap-1 px-3 bg-surface">
+        <!-- 完整相对路径的悬停提示为 src/api/schema.gen.ts。 -->
+        <div data-name="FileIdentity" class="flex flex-row w-full min-w-[0px] h-fit items-center gap-1 overflow-hidden">
+          <p data-name="FileParentPath" class="w-fit h-fit type-body text-secondary">src / api /</p>
+          <p data-name="FileName" class="w-full h-fit type-body-strong text-text">schema.gen.ts</p>
+        </div>
+        <sp-use component="IconButton" data-name="ShowChanges" props="State: Default" data-click="工作台/59e 项目文件差异"><sp-use data-name="Icon" props="Name: FileDiff" class="w-icon-small h-icon-small"><p data-name="Glyph" class="type-icon-small"></p></sp-use></sp-use>
+        <sp-use component="IconButton" data-name="ToggleFileTree" props="State: Selected" class="bg-border border-border"><sp-use data-name="Icon" props="Name: List" class="w-icon-small h-icon-small"><p data-name="Glyph" class="type-icon-small text-text"></p></sp-use></sp-use>
+        <sp-use component="IconButton" data-name="ReadingOptions" props="State: Default" data-click="overlay:交互/46c 文件阅读选项; position: bottom-right; relative-to: self; close-outside"><sp-use data-name="Icon" props="Name: More" class="w-icon-small h-icon-small"><p data-name="Glyph" class="type-icon-small"></p></sp-use></sp-use>
+      </div>
+      <div data-name="ProjectFileSplit" class="grid grid-cols-[1fr_224px] w-full h-full items-stretch bg-surface">
+        <div data-name="QuickPreview" class="flex flex-col w-full h-full min-w-[0px] gap-4 px-3 pt-2 overflow-hidden">
+
+          <div data-name="CodeView" class="flex flex-row w-full h-full items-start gap-3 overflow-hidden">
+            <p data-name="LineNumbers" class="w-fit h-fit type-mono-body-reading text-secondary text-right">1<br>2<br>3<br>4<br>5<br>6<br>7<br>8</p>
+            <p data-name="Code" class="w-fit h-fit type-mono-body-reading text-text whitespace-pre">// Generated by openapi-typescript.<br>// Do not edit by hand.<br><br>export interface paths {<br>  "/auth/login": {<br>    post: operations["login"];<br>  };<br>}</p>
+          </div>
+        </div>
+        <div data-name="BrowseFilesInset" class="flex flex-col w-full h-full px-2 pb-2">
+          <div data-name="BrowseFiles" class="flex flex-col w-full h-full min-w-[0px] rounded-card bg-subtle border border-border border-inside overflow-hidden">
+      <div data-name="SearchRow" class="flex flex-row w-full h-fit items-center justify-start gap-1 p-2">
+        <sp-use component="Input" data-name="FileSearch" props="Kind: Search; State: Default" data-click="工作台/59b 项目文件搜索结果" class="w-full min-w-[0px] h-control-height">
+          <sp-use data-name="Leading" props="Name: Search"></sp-use>
+          <p data-name="Value">筛选文件</p>
+        </sp-use>
+        <sp-use component="IconButton" data-name="ChangedFilesFilter" props="State: Selected" class="bg-border border-border" data-click="工作台/59 项目文件">
+          <sp-use data-name="Icon" props="Name: Filter" class="w-icon-small h-icon-small"><p data-name="Glyph" class="type-icon-small text-text"></p></sp-use>
+        </sp-use>
+      </div>
+      <div data-name="ChangedFileResults" class="flex flex-col w-full h-full px-1 items-start">
+          <div data-name="Src" class="flex flex-row w-full h-control-row items-center">
+            <sp-use component="TreeRow" data-name="Row" props="Kind: Folder; State: Default; Layout: Compact" class="w-full min-w-[0px]">
+              <sp-use data-name="Expand" props="Name: ChevronDown"></sp-use>
+              <p data-name="Label">src</p>
+            </sp-use>
+            
+          </div>
+          <div data-name="Api" class="flex flex-row w-full h-control-row items-center pl-3">
+            <sp-use component="TreeRow" data-name="Row" props="Kind: Folder; State: Default; Layout: Compact" class="w-full min-w-[0px]">
+              <sp-use data-name="Expand" props="Name: ChevronDown"></sp-use>
+              <p data-name="Label">api</p>
+            </sp-use>
+            
+          </div>
+          <div data-name="ModifiedSchema" class="flex flex-row w-full h-control-row items-center pl-6 rounded-small bg-border">
+            <sp-use component="TreeRow" data-name="Row" props="Kind: File; State: Selected; Layout: Compact" class="w-full min-w-[0px]">
+              <sp-use data-name="Icon" props="Name: Code"></sp-use>
+              <p data-name="Label">schema.gen.ts</p>
+            </sp-use>
+            <p data-name="Status" class="w-fit h-fit type-caption text-text">M</p>
+          </div>
+          <div data-name="Login" class="flex flex-row w-full h-control-row items-center pl-3">
+            <sp-use component="TreeRow" data-name="Row" props="Kind: Folder; State: Default; Layout: Compact" class="w-full min-w-[0px]">
+              <sp-use data-name="Expand" props="Name: ChevronDown"></sp-use>
+              <p data-name="Label">login</p>
+            </sp-use>
+            
+          </div>
+          <div data-name="DeletedLegacy" class="flex flex-row w-full h-control-row items-center pl-6">
+            <sp-use component="TreeRow" data-name="Row" props="Kind: File; State: Default; Layout: Compact" class="w-full min-w-[0px]">
+              <sp-use data-name="Icon" props="Name: Code"></sp-use>
+              <p data-name="Label">legacy.ts</p>
+            </sp-use>
+            <p data-name="Status" class="w-fit h-fit type-caption text-danger">D</p>
+          </div>
+
+      </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

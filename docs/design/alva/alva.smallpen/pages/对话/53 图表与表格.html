@@ -1,0 +1,218 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>对话 / 53 图表与表格</title>
+  <link rel="stylesheet" href="../../tokens.css">
+</head>
+<body data-canvas="01 产品界面" class="w-viewport-width h-viewport-height flex flex-row items-start justify-start gap-2 p-2 bg-canvas">
+  <!-- 2026-11-16 按现有实现补稿，待用户整理；需求说明见 sp-chat/conversation-features.md（评审后并入 requirements/）-->
+  <sp-use component="Sidebar" data-name="Sidebar" props="Area: Work" class="w-sidebar h-full">
+    <div data-name="Brand">
+      <sp-use data-name="NewTask" data-click="工作台/21 新任务"></sp-use>
+    </div>
+    <div data-name="SidebarSurface">
+      <sp-use data-name="Partners" data-click="伙伴/27 智能体会话"></sp-use>
+      <div data-name="Navigation">
+        <div data-name="WorktreeList">
+          <div data-name="MainWorktreeRow">
+            <sp-use data-name="MainWorktree" data-click="工作台/22 对话与面板"></sp-use>
+          </div>
+          <div data-name="LoginWorktreeRow">
+            <sp-use data-name="LoginWorktree" data-click="工作台/22 对话与面板"></sp-use>
+          </div>
+        </div>
+        <div data-name="CurrentThread">
+          <sp-use data-name="Session" data-click="工作台/40 等待用户回答"></sp-use>
+        </div>
+      </div>
+      <div data-name="Footer">
+        <sp-use data-name="OpenSettings" data-click="设置/31 通用"></sp-use>
+      </div>
+    </div>
+  </sp-use>
+  <div data-name="Main" class="flex flex-col w-full h-full items-start justify-start gap-2">
+    <div data-name="WorkspaceTabs" class="flex flex-row w-full h-header items-center justify-start gap-1 py-1 px-2">
+      <sp-use component="Tab" data-name="CurrentSessionTab" props="State: Selected" class="w-fit h-control-row">
+        <sp-use data-name="Icon" props="Name: Code"></sp-use>
+        <p data-name="Label">实现登录表单</p>
+      </sp-use>
+      <sp-use component="Tab" data-name="BoundarySessionTab" props="State: Default" class="w-fit h-control-row">
+        <sp-use data-name="Icon" props="Name: Shield"></sp-use>
+        <p data-name="Label">验证登录边界</p>
+      </sp-use>
+      <sp-use component="IconButton" data-name="NewSessionTab" props="State: Default" data-click="工作台/21 新任务" class="w-control-icon h-control-icon">
+        <sp-use data-name="Icon" props="Name: Plus"></sp-use>
+      </sp-use>
+      <div data-name="TabBarSpacer" class="flex flex-col w-full h-[1px] items-start justify-start"></div>
+      <sp-use component="IconButton" data-name="SessionMenu" props="State: Default" class="w-control-icon h-control-icon">
+        <sp-use data-name="Icon" props="Name: ChevronDown"></sp-use>
+      </sp-use>
+      <sp-use component="IconButton" data-name="ResourcePanelToggle" props="State: Default" data-click="工作台/22 对话与面板" class="w-control-icon h-control-icon">
+        <sp-use data-name="Icon" props="Name: Panel"></sp-use>
+      </sp-use>
+    </div>
+    <div data-name="ConversationSurface" class="flex flex-col w-full h-full items-start justify-start rounded-card bg-surface">
+      <div data-name="Body" class="flex flex-row w-full h-full items-start justify-start pt-4 pb-3 px-4">
+        <div data-name="Conversation" class="flex flex-col w-full max-w-[960px] h-full items-start justify-start gap-3">
+          <div data-name="Transcript" class="flex flex-col w-full h-full min-h-[0px] items-start justify-start gap-4">
+            <div data-name="UserTurn" class="flex flex-row w-full h-fit items-start justify-end">
+              <div data-name="UserBubble" class="flex flex-col w-fit h-fit items-start justify-start px-3 py-2 rounded-card bg-subtle">
+                <p data-name="UserText" class="w-fit h-fit type-subtitle-reading text-text">对比登录改造前后的耗时，并列出最近的请求明细。</p>
+              </div>
+            </div>
+            <div data-name="RichReply" class="flex flex-col w-full h-fit items-start justify-start gap-2">
+              <p data-name="AssistantBody" class="w-full h-fit type-subtitle-reading text-text">结果如下：</p>
+              <div data-name="ChartBlock" class="flex flex-col w-full h-fit items-start justify-start gap-2 p-3 rounded-ctrl bg-surface border border-border border-inside">
+                <div data-name="ChartHeader" class="flex flex-row w-full h-fit items-center justify-start gap-2">
+                  <p data-name="ChartTitle" class="w-fit h-fit type-body-strong text-text">登录耗时（中位数）</p>
+                  <p data-name="ChartUnit" class="w-fit h-fit type-caption text-secondary">单位：ms</p>
+                </div>
+                <div data-name="ChartLegend" class="flex flex-row w-fit h-fit items-center justify-start gap-3">
+                  <div data-name="BeforeKey" class="flex flex-row w-fit h-fit items-center justify-start gap-1">
+                    <div data-name="Swatch" class="flex flex-col w-[8px] h-[8px] items-start justify-start bg-secondary rounded-small"></div>
+                    <p data-name="KeyLabel" class="w-fit h-fit type-caption text-secondary">改造前</p>
+                  </div>
+                  <div data-name="AfterKey" class="flex flex-row w-fit h-fit items-center justify-start gap-1">
+                    <div data-name="Swatch" class="flex flex-col w-[8px] h-[8px] items-start justify-start bg-accent rounded-small"></div>
+                    <p data-name="KeyLabel" class="w-fit h-fit type-caption text-secondary">改造后</p>
+                  </div>
+                </div>
+                <div data-name="ChartPlot" class="flex flex-row w-full h-[96px] items-stretch justify-start gap-2">
+                  <div data-name="YAxis" class="flex flex-col w-[32px] h-full items-end justify-between">
+                    <p data-name="Y1000" class="w-full h-fit type-caption text-secondary text-right">1000</p>
+                    <p data-name="Y750" class="w-full h-fit type-caption text-secondary text-right">750</p>
+                    <p data-name="Y500" class="w-full h-fit type-caption text-secondary text-right">500</p>
+                    <p data-name="Y250" class="w-full h-fit type-caption text-secondary text-right">250</p>
+                    <p data-name="Y0" class="w-full h-fit type-caption text-secondary text-right">0</p>
+                  </div>
+                  <div data-name="PlotArea" class="w-full h-full">
+                    <div data-name="GridLines" class="absolute inset-0 flex flex-col items-start justify-between">
+                      <div data-name="Line1000" class="flex flex-col w-full h-[1px] items-start justify-start bg-border"></div>
+                      <div data-name="Line750" class="flex flex-col w-full h-[1px] items-start justify-start bg-border"></div>
+                      <div data-name="Line500" class="flex flex-col w-full h-[1px] items-start justify-start bg-border"></div>
+                      <div data-name="Line250" class="flex flex-col w-full h-[1px] items-start justify-start bg-border"></div>
+                      <div data-name="Line0" class="flex flex-col w-full h-[1px] items-start justify-start bg-border"></div>
+                    </div>
+                    <div data-name="Bars" class="absolute inset-0 flex flex-row items-end justify-around">
+                      <div data-name="WebBars" class="flex flex-row w-fit h-full items-end justify-center gap-1">
+                        <div data-name="Before" class="flex flex-col w-control-height h-[79px] items-start justify-start bg-secondary rounded-small"></div>
+                        <div data-name="After" class="flex flex-col w-control-height h-[41px] items-start justify-start bg-accent rounded-small"></div>
+                      </div>
+                      <div data-name="IosBars" class="flex flex-row w-fit h-full items-end justify-center gap-1">
+                        <div data-name="Before" class="flex flex-col w-control-height h-[73px] items-start justify-start bg-secondary rounded-small"></div>
+                        <div data-name="After" class="flex flex-col w-control-height h-[39px] items-start justify-start bg-accent rounded-small"></div>
+                      </div>
+                      <div data-name="AndroidBars" class="flex flex-row w-fit h-full items-end justify-center gap-1">
+                        <div data-name="Before" class="flex flex-col w-control-height h-[87px] items-start justify-start bg-secondary rounded-small"></div>
+                        <div data-name="After" class="flex flex-col w-control-height h-[50px] items-start justify-start bg-accent rounded-small"></div>
+                      </div>
+                      <div data-name="DesktopBars" class="flex flex-row w-fit h-full items-end justify-center gap-1">
+                        <div data-name="Before" class="flex flex-col w-control-height h-[61px] items-start justify-start bg-secondary rounded-small"></div>
+                        <div data-name="After" class="flex flex-col w-control-height h-[36px] items-start justify-start bg-accent rounded-small"></div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div data-name="XAxis" class="flex flex-row w-full h-fit items-center justify-start gap-2">
+                  <div data-name="XAxisInset" class="flex flex-col w-[32px] h-[1px] items-start justify-start"></div>
+                  <div data-name="XLabels" class="flex flex-row w-full h-fit items-center justify-around">
+                    <p data-name="WebLabel" class="w-[68px] h-fit type-caption text-secondary text-center">Web</p>
+                    <p data-name="IosLabel" class="w-[68px] h-fit type-caption text-secondary text-center">iOS</p>
+                    <p data-name="AndroidLabel" class="w-[68px] h-fit type-caption text-secondary text-center">Android</p>
+                    <p data-name="DesktopLabel" class="w-[68px] h-fit type-caption text-secondary text-center">桌面</p>
+                  </div>
+                </div>
+                <sp-use component="Button" data-name="ViewChartData" props="Kind: Ghost; State: Default; Content: Text" class="w-fit h-control-row">
+                  <p data-name="Label">查看数据</p>
+                </sp-use>
+              </div>
+              <div data-name="TableBlock" class="flex flex-col w-full h-fit items-start justify-start gap-2">
+                <div data-name="TableHeading" class="flex flex-col w-full h-fit items-start justify-start gap-1">
+                  <p data-name="TableTitle" class="w-full h-fit type-body-strong text-text">登录请求明细</p>
+                  <p data-name="TableCaption" class="w-full h-fit type-caption text-secondary">近 1 小时 · 按耗时降序</p>
+                </div>
+                <div data-name="TableGrid" class="grid grid-cols-[112px_96px_112px_104px_96px] w-fit h-fit bg-surface border border-border border-inside rounded-ctrl">
+                  <div data-name="Head1" class="flex flex-row w-full h-fit items-center justify-start py-2 px-3 bg-subtle"><p data-name="Label" class="w-full h-fit type-body-strong text-text">请求</p></div>
+                  <div data-name="Head2" class="flex flex-row w-full h-fit items-center justify-start py-2 px-3 bg-subtle"><p data-name="Label" class="w-full h-fit type-body-strong text-text">端</p></div>
+                  <div data-name="Head3" class="flex flex-row w-full h-fit items-center justify-start py-2 px-3 bg-subtle"><p data-name="Label" class="w-full h-fit type-body-strong text-text">结果</p></div>
+                  <div data-name="HeadDuration" class="flex flex-row w-full h-fit items-center justify-end gap-1 py-2 px-3 bg-subtle">
+                    <p data-name="Label" class="w-fit h-fit type-body-strong text-text">耗时 ms</p>
+                    <sp-use component="Icon" data-name="SortDescending" props="Name: ChevronDown" class="w-icon-small h-icon-small"><p data-name="Glyph" class="type-icon-small text-text"></p></sp-use>
+                  </div>
+                  <div data-name="Head5" class="flex flex-row w-full h-fit items-center justify-start py-2 px-3 bg-subtle"><p data-name="Label" class="w-full h-fit type-body-strong text-text">时间</p></div>
+                  <div data-name="R1C1" class="flex flex-row w-full h-fit items-center justify-start py-1 px-3 border-t border-border border-inside"><p data-name="Value" class="w-full h-fit type-body text-text">req-7f21</p></div>
+                  <div data-name="R1C2" class="flex flex-row w-full h-fit items-center justify-start py-1 px-3 border-t border-border border-inside"><p data-name="Value" class="w-full h-fit type-body text-text">Web</p></div>
+                  <div data-name="R1C3" class="flex flex-row w-full h-fit items-center justify-start py-1 px-3 border-t border-border border-inside"><p data-name="Value" class="w-full h-fit type-body text-text">成功</p></div>
+                  <div data-name="R1C4" class="flex flex-row w-full h-fit items-center justify-start py-1 px-3 border-t border-border border-inside"><p data-name="Value" class="w-full h-fit type-body text-text text-right">212</p></div>
+                  <div data-name="R1C5" class="flex flex-row w-full h-fit items-center justify-start py-1 px-3 border-t border-border border-inside"><p data-name="Value" class="w-full h-fit type-body text-text">10:42:08</p></div>
+                  <div data-name="R2C1" class="flex flex-row w-full h-fit items-center justify-start py-1 px-3 border-t border-border border-inside"><p data-name="Value" class="w-full h-fit type-body text-text">req-7f0c</p></div>
+                  <div data-name="R2C2" class="flex flex-row w-full h-fit items-center justify-start py-1 px-3 border-t border-border border-inside"><p data-name="Value" class="w-full h-fit type-body text-text">iOS</p></div>
+                  <div data-name="R2C3" class="flex flex-row w-full h-fit items-center justify-start py-1 px-3 border-t border-border border-inside"><p data-name="Value" class="w-full h-fit type-body text-text">成功</p></div>
+                  <div data-name="R2C4" class="flex flex-row w-full h-fit items-center justify-start py-1 px-3 border-t border-border border-inside"><p data-name="Value" class="w-full h-fit type-body text-text text-right">198</p></div>
+                  <div data-name="R2C5" class="flex flex-row w-full h-fit items-center justify-start py-1 px-3 border-t border-border border-inside"><p data-name="Value" class="w-full h-fit type-body text-text">10:41:55</p></div>
+                  <div data-name="R3C1" class="flex flex-row w-full h-fit items-center justify-start py-1 px-3 border-t border-border border-inside"><p data-name="Value" class="w-full h-fit type-body text-text">req-7ef3</p></div>
+                  <div data-name="R3C2" class="flex flex-row w-full h-fit items-center justify-start py-1 px-3 border-t border-border border-inside"><p data-name="Value" class="w-full h-fit type-body text-text">桌面</p></div>
+                  <div data-name="R3C3" class="flex flex-row w-full h-fit items-center justify-start py-1 px-3 border-t border-border border-inside"><p data-name="Value" class="w-full h-fit type-body text-text">成功</p></div>
+                  <div data-name="R3C4" class="flex flex-row w-full h-fit items-center justify-start py-1 px-3 border-t border-border border-inside"><p data-name="Value" class="w-full h-fit type-body text-text text-right">187</p></div>
+                  <div data-name="R3C5" class="flex flex-row w-full h-fit items-center justify-start py-1 px-3 border-t border-border border-inside"><p data-name="Value" class="w-full h-fit type-body text-text">10:41:31</p></div>
+                  <div data-name="R4C1" class="flex flex-row w-full h-fit items-center justify-start py-1 px-3 border-t border-border border-inside"><p data-name="Value" class="w-full h-fit type-body text-text">req-7ee0</p></div>
+                  <div data-name="R4C2" class="flex flex-row w-full h-fit items-center justify-start py-1 px-3 border-t border-border border-inside"><p data-name="Value" class="w-full h-fit type-body text-text">Android</p></div>
+                  <div data-name="R4C3" class="flex flex-row w-full h-fit items-center justify-start py-1 px-3 border-t border-border border-inside"><p data-name="Value" class="w-full h-fit type-body text-danger">凭据错误</p></div>
+                  <div data-name="R4C4" class="flex flex-row w-full h-fit items-center justify-start py-1 px-3 border-t border-border border-inside"><p data-name="Value" class="w-full h-fit type-body text-text text-right">164</p></div>
+                  <div data-name="R4C5" class="flex flex-row w-full h-fit items-center justify-start py-1 px-3 border-t border-border border-inside"><p data-name="Value" class="w-full h-fit type-body text-text">10:40:12</p></div>
+                  <div data-name="R5C1" class="flex flex-row w-full h-fit items-center justify-start py-1 px-3 border-t border-border border-inside"><p data-name="Value" class="w-full h-fit type-body text-text">req-7ec9</p></div>
+                  <div data-name="R5C2" class="flex flex-row w-full h-fit items-center justify-start py-1 px-3 border-t border-border border-inside"><p data-name="Value" class="w-full h-fit type-body text-text">Web</p></div>
+                  <div data-name="R5C3" class="flex flex-row w-full h-fit items-center justify-start py-1 px-3 border-t border-border border-inside"><p data-name="Value" class="w-full h-fit type-body text-text">成功</p></div>
+                  <div data-name="R5C4" class="flex flex-row w-full h-fit items-center justify-start py-1 px-3 border-t border-border border-inside"><p data-name="Value" class="w-full h-fit type-body text-text text-right">151</p></div>
+                  <div data-name="R5C5" class="flex flex-row w-full h-fit items-center justify-start py-1 px-3 border-t border-border border-inside"><p data-name="Value" class="w-full h-fit type-body text-text">10:39:47</p></div>
+                </div>
+                <div data-name="TableActions" class="flex flex-row w-fit h-fit items-center justify-start gap-1">
+                  <sp-use component="Button" data-name="ViewTableData" props="Kind: Ghost; State: Default; Content: Text" class="w-fit h-control-row">
+                    <p data-name="Label">查看数据</p>
+                  </sp-use>
+                  <sp-use component="Button" data-name="CopyMarkdown" props="Kind: Ghost; State: Default; Content: Leading" class="w-fit h-control-row">
+                    <sp-use data-name="Icon" props="Name: Copy"></sp-use>
+                    <p data-name="Label">复制 Markdown</p>
+                  </sp-use>
+                  <sp-use component="Button" data-name="CopyCsv" props="Kind: Ghost; State: Default; Content: Leading" class="w-fit h-control-row">
+                    <sp-use data-name="Icon" props="Name: Copy"></sp-use>
+                    <p data-name="Label">复制 CSV</p>
+                  </sp-use>
+                  <div data-name="TableRangeSlot" class="flex flex-row w-fit h-fit items-center justify-start pl-2"><p data-name="TableRange" class="w-fit h-fit type-caption text-secondary">第 41–45 行，共 45 行</p></div>
+                  <sp-use component="IconButton" data-name="PreviousRows" props="State: Default"><sp-use data-name="Icon" props="Name: ChevronLeft"></sp-use></sp-use>
+                  <sp-use component="IconButton" data-name="NextRows" props="State: Disabled"><sp-use data-name="Icon" props="Name: ChevronRight"></sp-use></sp-use>
+                </div>
+              </div>
+              <div data-name="InvalidChart" class="flex flex-col w-full h-fit items-start justify-start gap-1">
+                <sp-use component="CodeBlock" data-name="ChartSource" props="State: Default" class="w-full h-fit">
+                  <div data-name="Header">
+                    <p data-name="Language">chart</p>
+                  </div>
+                  <p data-name="Code">{"type":"bar","title":"各端失败率","x":["Web","iOS","Android"]}</p>
+                </sp-use>
+                <p data-name="InvalidReason" class="w-full h-fit type-caption text-secondary">图表数据无效：缺少 series</p>
+              </div>
+              <div data-name="RichReplyActions" class="flex flex-row w-full h-fit items-center justify-start gap-1">
+                <sp-use component="IconButton" data-name="CopyMessage" props="State: Default"><sp-use data-name="Icon" props="Name: Copy"></sp-use></sp-use>
+                <sp-use component="Button" data-name="Regenerate" props="Kind: Ghost; State: Default; Content: Leading" class="w-fit h-control-row">
+                  <sp-use data-name="Icon" props="Name: Refresh"></sp-use>
+                  <p data-name="Label">重新生成</p>
+                </sp-use>
+                <sp-use component="IconButton" data-name="MoreMessage" props="State: Default" data-click="overlay:对话/47b 消息更多菜单; position: bottom-left; relative-to: self; close-outside"><sp-use data-name="Icon" props="Name: More"></sp-use></sp-use>
+              </div>
+            </div>
+          </div>
+          <sp-use component="Composer" data-name="Composer" props="State: Complete" class="w-full h-fit">
+            <div data-name="Editor">
+              <div data-name="Controls">
+                <sp-use data-name="Model" data-click="overlay:交互/39 模型选择器; position: top-right; relative-to: self; close-outside"></sp-use>
+              </div>
+            </div>
+          </sp-use>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

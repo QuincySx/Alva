@@ -1,5 +1,5 @@
-// INPUT: Actual registered Alva factory, product ChartInstructions and one recording local HTTP model
-// OUTPUT: The chart block format reaches the real request body after an intact session SystemPrompt, with or without one
+// INPUT: Actual registered Alva factory, product DataBlockInstructions (chart, table and HTML formats) and one recording local HTTP model
+// OUTPUT: The chart, table and HTML block formats reach the real request body once, after an intact session SystemPrompt, with or without one
 // POS: [L7 Hub assembly tests] Proves the prompt part is delivered to the model, not merely registered
 package bootstrap
 
@@ -18,7 +18,7 @@ import (
 	"github.com/QuincySx/Alva/integration/llm/provider"
 )
 
-func TestAlvaRequestBodyCarriesChartFormatAfterSessionSystemPrompt(t *testing.T) {
+func TestAlvaRequestBodyCarriesDataBlockFormatsAfterSessionSystemPrompt(t *testing.T) {
 	bodies := make(chan []byte, 4)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var raw json.RawMessage
@@ -78,15 +78,15 @@ func TestAlvaRequestBodyCarriesChartFormatAfterSessionSystemPrompt(t *testing.T)
 		if len(body.Messages) == 0 || body.Messages[0].Role != "system" || json.Unmarshal(body.Messages[0].Content, &text) != nil {
 			t.Fatal("request body has no leading system message", body.Messages)
 		}
-		chart := strings.Index(text, product.ChartInstructions)
-		if chart < 0 {
-			t.Fatal("chart block format absent from the actual request body")
+		chart := strings.Index(text, product.DataBlockInstructions)
+		if chart < 0 || !strings.Contains(product.DataBlockInstructions, product.ChartInstructions) || !strings.Contains(product.DataBlockInstructions, product.TableInstructions) || !strings.Contains(product.DataBlockInstructions, product.HTMLInstructions) {
+			t.Fatal("chart, table and HTML block formats absent from the actual request body")
 		}
 		if system != "" && (!strings.HasPrefix(text, system+"\n\n") || chart <= len(system)) {
 			t.Fatal("session SystemPrompt is not intact and first", len(text))
 		}
-		if strings.Count(text, product.ChartInstructions) != 1 {
-			t.Fatal("chart format repeated in one request")
+		if strings.Count(text, product.ChartInstructions) != 1 || strings.Count(text, product.TableInstructions) != 1 || strings.Count(text, product.HTMLInstructions) != 1 {
+			t.Fatal("data block format repeated in one request")
 		}
 	}
 }

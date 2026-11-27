@@ -1,5 +1,5 @@
 // INPUT: Alva NavItem, TreeRow, SkillRow, ResourceRow, CompanionRow and SettingRow definitions plus the list recipe.
-// OUTPUT: ListRow, the shared interactive row (hover, selected, focus, disabled), and the row components built on it.
+// OUTPUT: ListRow with optional composed content and design rows, including standard and compact TreeRow layouts with keyboard focus and metadata slots.
 // POS: [L7 Kit] Rows are presentation: selection and expansion state belong to the caller, activation goes through gated OnClick.
 //go:build desktop
 
@@ -16,7 +16,10 @@ import (
 // ListRowProps configure ListRow.
 type ListRowProps struct {
 	// Leading and Trailing build the slots; either may be nil.
-	Leading, Trailing  func()
+	Leading, Trailing func()
+	// Content builds the row contents in place of the default slots and text.
+	// The title and description still describe the row to assistive technology.
+	Content            func()
 	Description        string
 	Selected, Disabled bool
 	// Dense uses the 28px navigation row height instead of the 32px list row.
@@ -76,6 +79,9 @@ func ListRow(c *ui.Context, title string, p ListRowProps) ui.Element {
 			}
 		})
 	}
+	if p.Content != nil {
+		return b.Children(p.Content)
+	}
 	return b.Children(func() {
 		if p.Leading != nil {
 			p.Leading()
@@ -118,31 +124,141 @@ const (
 // TreeRowProps configure TreeRow.
 type TreeRowProps struct {
 	Kind TreeKind
+	// Compact shows a 28px row with a single leading glyph, neutral selection
+	// and tree guides. The standard layout has separate chevron and icon slots.
+	Compact bool
+	// Icon replaces the default file glyph. Leading takes precedence.
+	Icon icon.Name
 	// Level is the nesting depth; the caller manages expansion and loading.
 	Level    int
 	Expanded bool
 	Selected bool
-	// Unavailable shows the entry dimmed and inert (a missing or unreadable path).
+	// Focused draws the keyboard focus on the row (Focus, SelectedFocus), as
+	// a tree whose list holds the focus does on its chosen row.
+	Focused bool
+	// Unavailable shows the entry secondary and inert (skipped, protected,
+	// a link or a missing path); a folder then shows no chevron.
 	Unavailable bool
-	OnClick     func()
-	Key         string
+	// Meta is the trailing caption: a count, or why the entry is unavailable.
+	Meta string
+	// Leading replaces the icon or the compact layout's single glyph slot.
+	Leading func()
+	// Trailing builds after the label in place of Meta, as an inline action.
+	Trailing func()
+	// Tone colors the label of a status row (secondary, danger); zero
+	// follows the state.
+	Tone    Tone
+	OnClick func()
+	Key     string
 }
 
-// TreeRow is a file or folder row; a folder shows an expansion chevron.
+// TreeRow is a file or folder row with a label and optional trailing metadata.
+// Without OnClick it is presentation for a list that owns choice and keys.
 func TreeRow(c *ui.Context, label string, p TreeRowProps) ui.Element {
-	return ListRow(c, label, ListRowProps{Dense: true, Indent: p.Level, Selected: p.Selected, Disabled: p.Unavailable, OnClick: p.OnClick, Key: p.Key, Leading: func() {
-		chevron := icon.ChevronRight
-		if p.Expanded {
-			chevron = icon.ChevronDown
+	audit.Named("TreeRow", label)
+	pl, fs := pal(c), force.Take()
+	interactive := p.OnClick != nil && !p.Unavailable
+	var b ui.Element
+	if interactive {
+		b = ui.ButtonBase(keyed(c, p.Key)).FocusRing(false).Role(ui.RoleTreeItem).Selected(p.Selected)
+	} else {
+		b = ui.Row(keyed(c, p.Key))
+	}
+	height, step, gap, level := theme.ControlHeight, theme.Space4, theme.Space2, p.Level
+	if p.Compact {
+		height, gap = theme.ControlRow, theme.Space1
+		step, level = compactTreeIndent(p.Level, b.Bounds().W)
+	}
+	b.Label(label).FillWidth().MinWidth(0).Height(float32(height)).Shrink(0).Padding(0, theme.Space2).
+		PaddingStart(theme.Space2 + float32(level*step)).Gap(float32(gap)).Radius(theme.RadiusSmall).AlignItems(ui.Center)
+	text, glyph := col(pl.Text), ToneInherit
+	if p.Compact {
+		glyph = ToneSecondary
+	}
+	switch {
+	case p.Unavailable:
+		text, glyph = col(pl.Secondary), ToneSecondary
+	case p.Selected && p.Compact:
+		glyph = ToneInherit
+		b.Background(col(pl.Border))
+	case p.Selected:
+		text = col(pl.Accent)
+		b.Background(col(pl.AccentSoft))
+	default:
+		b.Background(col(pl.Transparent))
+	}
+	if color, ok := toneColor(pl, p.Tone); ok {
+		text = color
+	}
+	b.TextColor(text)
+	focused := p.Focused || fs.Focused(interactive && b.FocusVisible())
+	accent := col(pl.Accent)
+	guide := col(pl.Border)
+	b.DrawOver(func(pt *ui.Painter, r ui.Rect) {
+		if p.Compact {
+			if nextStep, nextLevel := compactTreeIndent(p.Level, r.W); nextStep != step || nextLevel != level {
+				c.AnimationFrame()
+			}
+			for depth := range level {
+				x := r.X + theme.Space2 + theme.IconSmall/2 + float32(depth*step)
+				pt.Fill(ui.Rect{X: x, Y: r.Y, W: 1, H: r.H}, guide, 0)
+			}
 		}
-		if p.Kind == TreeFolder {
-			Icon(c, chevron, IconProps{Small: true, Tone: ToneSecondary, Key: "chevron"})
-			Icon(c, icon.Folder, IconProps{Small: true, Key: "g"})
-		} else {
-			ui.Box(c.Key("indent")).Size(theme.IconSmall, theme.IconSmall).Shrink(0)
-			Icon(c, icon.File, IconProps{Small: true, Key: "g"})
+		if focused {
+			inlineFocus(pt, r, theme.RadiusSmall, accent)
 		}
-	}})
+	})
+	if interactive {
+		b.OnClick(p.OnClick)
+	}
+	return b.Children(func() {
+		var chevron icon.Name
+		if p.Kind == TreeFolder && !p.Unavailable && p.Leading == nil {
+			chevron = icon.ChevronRight
+			if p.Expanded {
+				chevron = icon.ChevronDown
+			}
+		}
+		if !p.Compact {
+			Icon(c, chevron, IconProps{Small: true, Key: "chevron"})
+		}
+		switch {
+		case p.Leading != nil:
+			p.Leading()
+		case p.Compact && p.Kind == TreeFolder:
+			Icon(c, chevron, IconProps{Small: true, Tone: glyph, Key: "g"})
+		case p.Kind == TreeFolder:
+			Icon(c, icon.Folder, IconProps{Small: true, Tone: glyph, Key: "g"})
+		default:
+			name := p.Icon
+			if name == "" {
+				name = icon.File
+			}
+			Icon(c, name, IconProps{Small: true, Tone: glyph, Key: "g"})
+		}
+		Text(c, label, TextProps{SingleLine: true, Key: "label"}).Grow(1).MinWidth(0)
+		switch {
+		case p.Trailing != nil:
+			p.Trailing()
+		case p.Meta != "":
+			tone := ToneSecondary
+			if p.Compact && p.Selected && !p.Unavailable {
+				tone = ToneInherit
+			}
+			Text(c, p.Meta, TextProps{Role: RoleCaption, Tone: tone, SingleLine: true, Key: "meta"}).Shrink(0)
+		}
+	})
+}
+
+func compactTreeIndent(level int, width float32) (step, visible int) {
+	step = theme.Space3
+	if width < 4*theme.Space8 {
+		step = theme.Space2
+	}
+	const labelRoom = 3 * theme.FontSizeBody
+	const fixedWidth = 2*theme.Space2 + theme.IconSmall + theme.Space1
+	visible = min(level, max(0, int((width-fixedWidth-labelRoom)/float32(step))))
+	return step, visible
 }
 
 // SkillState is the design State axis of SkillRow; Shared is the zero value.
@@ -239,14 +355,12 @@ type SettingRowProps struct {
 	Key                string
 }
 
-// SettingRow lays out a setting's title and description with its control on the right (a Switch, a Ghost Button or a Select).
+// SettingRow lays out a setting's title and optional help with its control on the right (a Switch, a Ghost Button or a Select).
 func SettingRow(c *ui.Context, p SettingRowProps, control func()) ui.Element {
 	return ui.Row(keyed(c, p.Key)).FillWidth().Padding(theme.Space2, 0).Gap(theme.Space4).AlignItems(ui.Center).Children(func() {
-		ui.Column(c.Key("copy")).Grow(1).MinWidth(0).Gap(theme.Space1).Children(func() {
-			Text(c, p.Title, TextProps{Key: "title"})
-			if p.Description != "" {
-				Text(c, p.Description, TextProps{Role: RoleCaption, Tone: ToneSecondary, Key: "desc"})
-			}
+		ui.Row(c.Key("copy")).Grow(1).MinWidth(0).Gap(theme.Space1).AlignItems(ui.Center).Children(func() {
+			Text(c, p.Title, TextProps{Key: "title"}).MinWidth(0)
+			Help(c, p.Title, p.Description)
 		})
 		control()
 	})

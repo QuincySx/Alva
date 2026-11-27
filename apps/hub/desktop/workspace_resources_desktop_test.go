@@ -1,5 +1,5 @@
 // INPUT: Real bootstrap/SQLite services, MyGo full-page controls and delayed actual evidence reads.
-// OUTPUT: Formal reading geometry, distinct same-named sources, Markdown/raw/integrity/find and durable observer-tab regressions.
+// OUTPUT: Resource entry and tab geometry, chat isolation, durable observe/return and bounded file reading regressions.
 // POS: [L7 Hub UI tests] Exercises resource observation without OS windows, user files or external accounts.
 //go:build desktop
 
@@ -8,18 +8,23 @@ package hubdesktop
 import (
 	"context"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/apps/hub/bootstrap"
 	"github.com/QuincySx/Alva/apps/hub/product"
+	"github.com/QuincySx/Alva/apps/ui/kit/theme"
 	"github.com/QuincySx/Alva/platform/storage"
+	"github.com/QuincySx/Alva/sdk/agent/security"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 )
 
 func resourcePageFixture(t *testing.T) (*NativePage, hub.Session) {
@@ -63,10 +68,12 @@ func resourceTester(p *NativePage, width, height int) *ui.Tester {
 			}
 		}
 		ui.Row(c).Fill().Children(func() {
-			if !p.workspaceResourcesFullWidth(float32(width)) {
+			viewport, _ := c.Size()
+			split := viewport >= 960 && !p.workspaceResourcesFullWidth()
+			if split {
 				ui.Box(c).Grow(1).FillHeight()
 			}
-			p.buildWorkspaceResources(c, true)
+			p.buildWorkspaceResources(c, split)
 			p.buildWorkspaceResourceToggle(c, 0, 0)
 		})
 	}, width, height)
@@ -108,15 +115,23 @@ func TestWorkspaceResourcePopupReturnAndPageActionsStayVisible(t *testing.T) {
 			p.resources.popout = session.ID + "\x00" + p.workspaceActiveResource().ID
 			p.returnResourceWindow = func() { calls++ }
 			tester.Frame() // Builds the actual popup header and resolves its SVG.
-			button, found := tester.Find("More actions")
+			button, found := tester.Find("Return resource window")
 			if !found || button.W != 28 || button.H != 28 || button.X < 0 || button.X+button.W > float32(width) {
 				t.Fatal("popup return action is missing or clipped", button)
 			}
-			if err := workspaceTestMenu(tester, "收回资料窗口"); err != nil {
-				t.Fatal(err)
-			}
+			connectionClick(t, tester, "Return resource window")
 			if calls != 1 || p.selected != session.ID || p.Service.Runtime.HasActive() {
 				t.Fatal("popup return did not dispatch its independent window action")
+			}
+			// Closing its last tab keeps the separate window and its return action.
+			popout := p.resources.popout
+			connectionClick(t, tester, "Close resource Paged text")
+			if !p.workspaceResourcesFullWidth() || p.resources.popout != popout || p.workspaceActiveResource() != nil || !tester.HasText("项目文件") {
+				t.Fatal("closing the last tab removed the resource window's empty launcher or identity")
+			}
+			connectionClick(t, tester, "Return resource window")
+			if calls != 2 {
+				t.Fatal("empty resource window could not return", calls)
 			}
 		})
 	}
@@ -214,17 +229,19 @@ func TestWorkspaceResourceFormalCompositionUsesRealFileAndSQLite(t *testing.T) {
 					t.Fatal("a selected session without resource tabs must keep the chat layout")
 				}
 				openWorkspaceFilesForTest(t, p, tester)
-				settleResource(t, p, tester, func() bool { return !p.resources.loading && len(p.resources.page.Entries) == 1 })
-				if p.resources.page.Processing == "" || !tester.HasText(p.resources.page.Processing) {
-					t.Fatal("default resource index hid its actual bounded-scan status")
+				settleResource(t, p, tester, func() bool { return !p.resources.loading && resourceFilesCount(p) == 1 })
+				if p.resources.page.Processing != "" || tester.HasText("metadata") || tester.HasText("Project names") {
+					t.Fatal("a complete project list showed a note or English developer text", p.resources.page.Processing)
 				}
-				search, searchFound := tester.Find("Search resource names or evidence")
-				searchRow, _ := tester.Find("Resource path and find")
+				search, searchFound := tester.Find("Search project files")
+				searchRow, _ := tester.Find("Project files search")
 				if !searchFound || search.Y < searchRow.Y || search.Y+search.H > searchRow.Y+searchRow.H {
 					t.Fatal("shared resource search control escaped its intrinsic row", searchRow, search)
 				}
-				connectionClick(t, tester, "Open resource 工作台方案.md")
-				settleResource(t, p, tester, func() bool { return !p.resources.loading && p.resources.page.Body.Title != "" })
+				doubleClickWorkspaceFile(t, tester, "Open resource 工作台方案.md")
+				settleResource(t, p, tester, func() bool {
+					return p.workspaceActiveResource().Kind == "file" && !p.resources.loading && p.resources.page.Body.Title != ""
+				})
 				if string(p.resources.page.Body.Data) != content || !tester.HasText("Alva 工作台方案") {
 					t.Fatal("reading view did not render the actual file Markdown")
 				}
@@ -232,22 +249,25 @@ func TestWorkspaceResourceFormalCompositionUsesRealFileAndSQLite(t *testing.T) {
 				header, _ := tester.Find("Resource header")
 				path, _ := tester.Find("Resource path and find")
 				document, _ := tester.Find("Resource document")
+				mode, modeFound := tester.Find("查看源码")
+				reader, tree := assertWorkspaceFileTreeInsets(t, tester)
 				main, mainFound := tester.Find("Workspace main surface")
 				pageHeader, pageHeaderFound := tester.Find("Workspace header")
 				paperY := b3PaperY(native.bar)
-				if !mainFound || main != (ui.Rect{X: 236, Y: paperY, W: 756, H: 960 - paperY - 8}) ||
+				if !mainFound || main != (ui.Rect{X: 236, Y: paperY, W: 532, H: 960 - paperY - 8}) ||
 					!pageHeaderFound || pageHeader.Y != b3Top(native.bar) || pageHeader.H != 36 ||
-					!found || panel != (ui.Rect{X: 1000, Y: b3Top(native.bar), W: 432, H: 960 - b3Top(native.bar) - 8}) ||
-					header.Y != panel.Y || header.H != 36 || path.Y != paperY+1 || path.H != 32 ||
-					document.X != panel.X+17 || document.Y != path.Y+path.H+16 || document.W != panel.W-34 {
-					t.Fatal("real page composition diverged from formal22 native-shell geometry", main, pageHeader, panel, header, path, document)
+					!found || panel != (ui.Rect{X: 776, Y: b3Top(native.bar), W: 656, H: 960 - b3Top(native.bar) - 8}) ||
+					header.Y != panel.Y || header.H != 36 || path.Y != paperY+1 || path.H != 40 ||
+					!modeFound || reader.Y != path.Y+path.H || mode.Y < path.Y || mode.Y+mode.H > path.Y+path.H ||
+					document.X != panel.X+17 || document.Y != reader.Y+theme.Space4 || document.X+document.W >= tree.X {
+					t.Fatal("real page composition diverged from formal22 native-shell geometry", main, pageHeader, panel, header, path, mode, document, tree)
 				}
 				connectionClick(t, tester, "Collapse session navigation")
 				collapsedMain, _ := tester.Find("Workspace main surface")
 				collapsedPanel, _ := tester.Find("Resource workspace")
 				_, sidebarShown := tester.Find("Session navigation")
 				_, splitterShown := tester.Find("Resize session navigation")
-				if sidebarShown || splitterShown || collapsedMain != (ui.Rect{X: 8, Y: paperY, W: 984, H: 960 - paperY - 8}) || collapsedPanel != panel {
+				if sidebarShown || splitterShown || collapsedMain != (ui.Rect{X: 8, Y: paperY, W: 760, H: 960 - paperY - 8}) || collapsedPanel != panel {
 					t.Fatal("collapsed navigation left a rail or changed the formal reading panel", collapsedMain, collapsedPanel)
 				}
 				connectionClick(t, tester, "Expand session navigation")
@@ -260,50 +280,55 @@ func TestWorkspaceResourceFormalCompositionUsesRealFileAndSQLite(t *testing.T) {
 				if tester.HasText("SHA-256 " + p.resources.page.Body.SHA256) {
 					t.Fatal("byte metadata displaced the default document reading view")
 				}
-				connectionClick(t, tester, "Find in loaded resource content")
-				connectionClick(t, tester, "Find in currently loaded content")
+				openWorkspaceFileFind(t, tester)
 				tester.Type("伙伴")
 				if !tester.HasText("当前载入内容：2 处匹配") || string(p.resources.page.Body.Data) != content || p.resources.loading {
 					t.Fatalf("current-range find: query=%q open=%v loading=%v unchanged=%v texts=%q", p.resources.findQuery, p.resources.find, p.resources.loading, string(p.resources.page.Body.Data) == content, tester.Texts())
 				}
 				connectionClick(t, tester, "Close resource find")
-				connectionClick(t, tester, "Resource reading options")
+				connectionClick(t, tester, "文件操作")
 				if err := tester.ChooseMenuItem("查看校验信息"); err != nil {
 					t.Fatal(err)
 				}
-				bytes := fmt.Sprintf("0–%d / %d bytes", len(content), len(content))
+				bytes := fmt.Sprintf("第 0–%d 字节，共 %d 字节", len(content), len(content))
 				if !tester.HasText(bytes) || !tester.HasText(p.resources.page.Body.Processing) {
 					t.Fatal("explicit verification action lost actual file range metadata")
 				}
-				connectionClick(t, tester, "Resource reading options")
-				if err := tester.ChooseMenuItem("查看原始内容"); err != nil {
-					t.Fatal(err)
+				connectionClick(t, tester, "查看源码")
+				if _, shown := tester.Find("Actual resource bytes"); !shown || p.resources.code == nil || p.resources.code.Buffer.String() != content {
+					t.Fatal("raw view did not preserve the exact loaded Markdown in the code view")
 				}
-				if !tester.HasText(content) {
-					t.Fatal("raw view did not preserve the exact loaded Markdown")
+				// Drag to 432dp explicitly. It must survive, even though 432dp
+				// was the old default and remains the default for other tools.
+				explicit := theme.SizePanel(false)
+				edge, edgeFound := tester.Find("Resize resource workspace")
+				if !edgeFound {
+					t.Fatal("missing resource splitter")
 				}
-				connectionClick(t, tester, "Resize resource workspace")
-				tester.Key(0, ui.KeyLeft)
+				x, y := edge.X+edge.W/2, edge.Y+80
+				tester.Press(x, y)
+				tester.Move(x+panel.W-explicit, y)
+				tester.Release(x+panel.W-explicit, y)
 				settleResource(t, p, tester, func() bool { s := p.workspaceResourceSession(); return !s.saving && s.changed == s.saved })
-				if p.workspaceResourceSession().view.Width != 448 {
+				if p.workspaceResourceSession().view.Width != explicit {
 					t.Fatal("composition resize did not preserve the actual width preference")
 				}
 				tester.SetSize(960, 680)
 				panel, _ = tester.Find("Resource workspace")
-				if _, shown := tester.Find("Task composer"); shown || panel != (ui.Rect{X: 236, Y: b3Top(native.bar), W: 716, H: 680 - b3Top(native.bar) - 8}) {
-					t.Fatal("narrow expanded navigation lost its bounded focused resource", panel)
+				if composer, shown := tester.Find("Task composer"); !shown || composer.W < 400 || panel != (ui.Rect{X: 648, Y: b3Top(native.bar), W: 304, H: 680 - b3Top(native.bar) - 8}) {
+					t.Fatal("narrow expanded navigation lost its split with the conversation", composer, panel)
 				}
 				if _, shown := tester.Find("Collapse resource workspace"); !shown {
-					t.Fatal("narrow resource focus lost its return action")
+					t.Fatal("narrow resources lost their collapse action")
 				}
 				connectionClick(t, tester, "Collapse session navigation")
 				panel, _ = tester.Find("Resource workspace")
-				if _, shown := tester.Find("Task composer"); !shown || panel != (ui.Rect{X: 504, Y: b3Top(native.bar), W: 448, H: 680 - b3Top(native.bar) - 8}) || p.workspaceResourceSession().view.Width != 448 || string(p.resources.page.Body.Data) != content {
-					t.Fatal("narrow collapsed navigation did not restore the 432px conversation beside the clamped resource", panel)
+				if composer, shown := tester.Find("Task composer"); !shown || composer.W < 432 || panel != (ui.Rect{X: 952 - explicit, Y: b3Top(native.bar), W: explicit, H: 680 - b3Top(native.bar) - 8}) || p.workspaceResourceSession().view.Width != explicit || string(p.resources.page.Body.Data) != content {
+					t.Fatal("hiding navigation did not restore the preferred resource width beside the conversation", composer, panel)
 				}
 				connectionClick(t, tester, "Expand session navigation")
-				if _, shown := tester.Find("Task composer"); shown {
-					t.Fatal("narrow expanded navigation no longer focuses the resource")
+				if _, shown := tester.Find("Task composer"); !shown {
+					t.Fatal("expanding navigation hid the conversation")
 				}
 				connectionClick(t, tester, "Collapse resource workspace")
 				if _, shown := tester.Find("Task composer"); !shown || len(p.resources.page.Body.Data) != 0 {
@@ -313,7 +338,7 @@ func TestWorkspaceResourceFormalCompositionUsesRealFileAndSQLite(t *testing.T) {
 				settleResource(t, p, tester, func() bool { return !p.resources.loading && p.resources.page.Body.Title != "" })
 				tester.SetSize(1440, 960)
 				panel, _ = tester.Find("Resource workspace")
-				if panel.W != 448 || p.resources.metadata || p.resources.raw || p.resources.find {
+				if panel.W != explicit || p.resources.metadata || p.resources.raw || p.resources.find {
 					t.Fatal("widen/reopen lost the saved width or retained stale transient reading state", panel)
 				}
 				connectionClick(t, tester, "Close resource 工作台方案.md")
@@ -338,7 +363,7 @@ func TestWorkspaceResourceFormalCompositionUsesRealFileAndSQLite(t *testing.T) {
 					return s != nil && s.loaded && !restored.resources.loading && restored.detail.Session.ID == session.ID
 				})
 				panel, found = restoredTester.Find("Resource workspace")
-				if !found || panel.W != 448 || len(restored.workspaceResourceSession().view.Tabs) != 1 || reopened.Runtime.HasActive() {
+				if !found || panel.W != explicit || len(restored.workspaceResourceSession().view.Tabs) != 1 || reopened.Runtime.HasActive() {
 					t.Fatal("SQLite reopen lost actual tab/width state or executed", panel, restored.workspaceResourceSession())
 				}
 			})
@@ -348,7 +373,8 @@ func TestWorkspaceResourceFormalCompositionUsesRealFileAndSQLite(t *testing.T) {
 
 func TestWorkspaceResourcesSameNamedFilesKeepDistinctRowsAndExactReads(t *testing.T) {
 	p, session := resourcePageFixture(t)
-	paths := []string{"README.md", "docs/README.md", "integration/protocol/aep/python/README.md"}
+	const firstPath = "README.md"
+	paths := []string{firstPath, "docs/README.md", "integration/protocol/aep/python/README.md"}
 	for _, path := range paths {
 		name := filepath.Join(session.Workspace, filepath.FromSlash(path))
 		if err := os.MkdirAll(filepath.Dir(name), 0700); err != nil {
@@ -361,18 +387,18 @@ func TestWorkspaceResourcesSameNamedFilesKeepDistinctRowsAndExactReads(t *testin
 	tester := ui.NewTester(workspaceStaticView(p), 1440, 960)
 	settleResource(t, p, tester, func() bool { return p.workspaceResourceSession().loaded })
 	openWorkspaceFilesForTest(t, p, tester)
-	settleResource(t, p, tester, func() bool { return !p.resources.loading && p.resources.page.Processing != "" })
+	settleResource(t, p, tester, func() bool { return !p.resources.loading && resourceFilesCount(p) > 0 })
 	indexID := p.workspaceActiveResource().ID
-	connectionClick(t, tester, "Search resource names or evidence")
+	connectionClick(t, tester, "Search project files")
 	tester.Type("README.md")
-	tester.Key(0, ui.KeyEnter)
+	tester.Advance(160 * time.Millisecond)
 	settleResource(t, p, tester, func() bool {
-		return !p.resources.loading && p.workspaceActiveResource().Query == "README.md"
+		return p.workspaceActiveFileTree() != nil && p.workspaceActiveFileTree().index != nil && p.workspaceActiveFileTree().matched == "README.md"
 	})
-	if len(p.resources.page.Entries) != len(paths) {
+	if len(p.workspaceActiveFileTree().matches) != len(paths) {
 		t.Fatal("metadata search lost same-named sources", p.resources.page)
 	}
-	viewport, _ := tester.Find("Resource contents")
+	viewport, _ := tester.Find("Project file results")
 	lastY := viewport.Y
 	for _, path := range paths {
 		row, found := tester.Find("Open resource " + path)
@@ -383,14 +409,16 @@ func TestWorkspaceResourcesSameNamedFilesKeepDistinctRowsAndExactReads(t *testin
 	}
 	opened := make(map[string]string, len(paths))
 	for _, path := range paths {
-		connectionClick(t, tester, "Open resource "+path)
-		settleResource(t, p, tester, func() bool { return !p.resources.loading && p.resources.page.Body.Title != "" })
+		doubleClickWorkspaceFile(t, tester, "Open resource "+path)
+		settleResource(t, p, tester, func() bool {
+			return p.workspaceActiveResource().Kind == "file" && !p.resources.loading && p.resources.page.Body.Title != ""
+		})
 		if tab := p.workspaceActiveResource(); tab.File == nil || tab.File.Path != path || string(p.resources.page.Body.Data) != "Original from "+path {
 			t.Fatal("same-named row opened another source", path, tab, p.resources.page.Body)
 		}
 		opened[path] = p.workspaceActiveResource().ID
 		p.activateWorkspaceResource(indexID)
-		settleResource(t, p, tester, func() bool { return !p.resources.loading && len(p.resources.page.Entries) == len(paths) })
+		settleResource(t, p, tester, func() bool { return !p.resources.loading && len(p.workspaceActiveFileTree().matches) == len(paths) })
 		if p.workspaceActiveResource().Query != "README.md" {
 			t.Fatal("returning to the index lost its explicit query")
 		}
@@ -407,7 +435,7 @@ func TestWorkspaceResourcesSameNamedFilesKeepDistinctRowsAndExactReads(t *testin
 	for _, tab := range p.workspaceResourceSession().view.Tabs {
 		remaining[tab.ID] = true
 	}
-	if remaining[opened["docs/README.md"]] || !remaining[indexID] || !remaining[opened["README.md"]] || !remaining[opened["integration/protocol/aep/python/README.md"]] || len(remaining) != 3 {
+	if remaining[opened["docs/README.md"]] || !remaining[indexID] || !remaining[opened[firstPath]] || !remaining[opened["integration/protocol/aep/python/README.md"]] || len(remaining) != 3 {
 		t.Fatal("path-labelled close removed a different same-named tab", remaining)
 	}
 	if p.Service.Runtime.HasActive() {
@@ -442,7 +470,7 @@ func TestWorkspaceResourceMarkdownHeadingReferencesUseWholeDocument(t *testing.T
 		return s != nil && s.loaded && p.workspaceNavigationDetailReady() && !p.busy
 	})
 	openWorkspaceFilesForTest(t, p, tester)
-	settleResource(t, p, tester, func() bool { return !p.resources.loading && len(p.resources.page.Entries) == 1 })
+	settleResource(t, p, tester, func() bool { return !p.resources.loading && resourceFilesCount(p) == 1 })
 	connectionClick(t, tester, "Open resource references.md")
 	settleResource(t, p, tester, func() bool { return !p.resources.loading && p.resources.page.Body.Title != "" })
 	viewport, found := tester.Find("Resource contents")
@@ -582,23 +610,24 @@ func TestWorkspaceResourcesPointerAndKeyboardReorderResizePersistAndClamp(t *tes
 		t.Fatal("split pane has no resize handle")
 	}
 	panel, _ := tester.Find("Resource workspace")
-	if panel.W != 432 {
-		t.Fatal("pane no longer uses Foundation default", panel)
+	if panel.W != workspaceFileReaderWidth || s.view.Width != 0 {
+		t.Fatal("pane did not use the shared file-group default", panel)
 	}
 	tester.Press(edge.X+edge.W/2, edge.Y+80)
 	tester.Move(edge.X+edge.W/2-40, edge.Y+80)
 	tester.Move(edge.X+edge.W/2-80, edge.Y+80)
 	tester.Release(edge.X+edge.W/2-80, edge.Y+80)
-	if s.view.Width != 512 {
+	if s.view.Width != panel.W+80 {
 		t.Fatal("pointer resize did not preserve actual width", s.view.Width)
 	}
 	tester.Key(0, ui.KeyLeft)
-	if s.view.Width != 528 {
+	preferred := panel.W + 80 + 16
+	if s.view.Width != preferred {
 		t.Fatal("focused splitter has no keyboard resize", s.view.Width)
 	}
 	settleResource(t, p, tester, func() bool { return !s.saving && s.saved == s.changed && !p.resources.loading })
 	saved, err := p.Service.WorkspaceViews.Read(t.Context(), session.ID)
-	if err != nil || saved.Width != 528 || saved.Tabs[1].Title != "Originals" {
+	if err != nil || saved.Width != preferred || saved.Tabs[1].Title != "Originals" {
 		t.Fatal("drag/keyboard geometry did not use existing CAS", saved, err)
 	}
 	reopened := NewNativePage(p.Service)
@@ -613,7 +642,7 @@ func TestWorkspaceResourcesPointerAndKeyboardReorderResizePersistAndClamp(t *tes
 	reopened.workspaceResourceSession().view.Width = 900
 	narrower.Frame()
 	clamped, _ := narrower.Find("Resource workspace")
-	if clamped.W != 444 || reopened.workspaceResourceSession().view.Width != 900 {
+	if clamped.W != 464 || reopened.workspaceResourceSession().view.Width != 900 {
 		t.Fatal("viewport clamp rewrote preferred width", clamped, reopened.workspaceResourceSession().view.Width)
 	}
 	wide := resourceTester(reopened, 1800, 680)
@@ -625,8 +654,9 @@ func TestWorkspaceResourcesPointerAndKeyboardReorderResizePersistAndClamp(t *tes
 		t.Fatal(err)
 	}
 	wide.Key(0, ui.KeyHome)
-	if reopened.workspaceResourceSession().view.Width != 0 {
-		t.Fatal("Home did not restore Foundation default")
+	reset, _ := wide.Find("Resource workspace")
+	if reopened.workspaceResourceSession().view.Width != 0 || reset.W != workspaceFileReaderWidth {
+		t.Fatal("Home did not restore the shared file-group default", reset)
 	}
 }
 
@@ -766,7 +796,7 @@ func TestWorkspaceResourcesOldSaveCannotReplaceNewSessionABAEdits(t *testing.T) 
 	p.selectWorkspaceResources(a.ID)
 	s := p.workspaceResourceSession()
 	p.openWorkspaceResource(hub.WorkspaceTab{Kind: "artifacts", Title: "Originals", BranchID: a.ActiveBranchID})
-	p.moveWorkspaceResource(-1)
+	p.moveWorkspaceResourceTab(s.view.Active, -1)
 	p.resizeWorkspaceResources(s, 640, 1600)
 	close(store.release)
 	settleResource(t, p, tester, func() bool { return !s.saving && s.changed == s.saved && !p.resources.loading })
@@ -862,93 +892,76 @@ func settleResource(t *testing.T, p *NativePage, tester *ui.Tester, done func() 
 
 func TestWorkspaceResourcesActualFilesTabsSwitchCloseAndRestore(t *testing.T) {
 	p, session := resourcePageFixture(t)
-	content := strings.Repeat("actual project content\n", 700)
-	if err := os.WriteFile(filepath.Join(session.Workspace, "source.txt"), []byte(content), 0600); err != nil {
-		t.Fatal(err)
-	}
+	content := strings.Repeat("actual project content\n", 7000)
+	writeResourceFiles(t, session.Workspace, map[string]string{"source.txt": content})
 	tester := resourceTester(p, 420, 680)
-	settleResource(t, p, tester, func() bool { s := p.workspaceResourceSession(); return s != nil && s.loaded })
+	settleResource(t, p, tester, func() bool { return p.workspaceResourceSession().loaded })
 	openWorkspaceFilesForTest(t, p, tester)
-	settleResource(t, p, tester, func() bool { return !p.resources.loading && len(p.resources.page.Entries) == 1 })
-	if err := tester.Click("Open resource source.txt"); err != nil {
-		t.Fatal(err)
-	}
-	settleResource(t, p, tester, func() bool { return !p.resources.loading && p.resources.page.Body.Title != "" })
-	if string(p.resources.page.Body.Data) != content[:product.WorkspaceResourcePageBytes] || len(p.workspaceResourceSession().view.Tabs) != 2 {
-		t.Fatal("file click did not open actual independent tab")
-	}
-	if err := tester.Click("下一范围"); err != nil {
-		t.Fatal(err)
-	}
+	settleResource(t, p, tester, func() bool { return resourceFilesCount(p) == 1 })
+	doubleClickWorkspaceFile(t, tester, "Open resource source.txt")
 	settleResource(t, p, tester, func() bool {
-		return !p.resources.loading && p.resources.page.Body.Offset == product.WorkspaceResourcePageBytes
+		return p.workspaceActiveResource().Kind == "file" && !p.resources.loading && p.resources.page.Body.Title == "source.txt"
 	})
-	viewport, ok := tester.Find("Resource contents")
-	if !ok {
-		t.Fatal("resource body has no independent viewport")
+	first := p.resources.page.Body.NextOffset
+	if first <= 0 || first > product.WorkspaceFilePageBytes || string(p.resources.page.Body.Data) != content[:first] {
+		t.Fatal("first bounded read differs from original")
 	}
+	connectionClick(t, tester, "继续读取")
+	settleResource(t, p, tester, func() bool { return !p.resources.loading && p.resources.page.Body.NextOffset > first })
+	shown := p.resources.page.Body.NextOffset
+	if p.resources.page.Body.Offset != 0 || string(p.resources.page.Body.Data) != content[:shown] {
+		t.Fatal("reading on replaced or corrupted the prefix")
+	}
+	viewport, _ := tester.Find("Resource code")
 	tester.Scroll(viewport.X+viewport.W/2, viewport.Y+viewport.H/2, 0, 128)
+	tester.Frame()
 	p.observeWorkspaceResources()
-	scrolled := p.workspaceResourceSession().scroll[p.workspaceActiveResource().ID].Y
+	scrolled := p.resources.code.ScrollY()
 	if scrolled <= 0 {
-		t.Fatal("actual resource body did not scroll")
+		t.Fatal("code did not scroll")
 	}
-	if err := tester.Click("Select resource 项目文件"); err != nil {
-		t.Fatal(err)
+	connectionClick(t, tester, "Select resource 项目文件")
+	settleResource(t, p, tester, func() bool { return resourceFilesCount(p) == 1 })
+	connectionClick(t, tester, "Select resource source.txt")
+	settleResource(t, p, tester, func() bool { return p.resources.code != nil && p.resources.page.Body.NextOffset == shown })
+	if delta := p.resources.code.ScrollY() - scrolled; delta < -0.5 || delta > 0.5 {
+		t.Fatal("switching tabs lost the code scroll position", p.resources.code.ScrollY(), scrolled)
 	}
-	settleResource(t, p, tester, func() bool { return !p.resources.loading && len(p.resources.page.Entries) == 1 })
-	if err := tester.Click("Select resource source.txt"); err != nil {
-		t.Fatal(err)
-	}
-	settleResource(t, p, tester, func() bool {
-		return !p.resources.loading && p.resources.page.Body.Offset == product.WorkspaceResourcePageBytes
-	})
-	p.observeWorkspaceResources()
-	settleResource(t, p, tester, func() bool { s := p.workspaceResourceSession(); return !s.saving && s.saved == s.changed })
+	settleResource(t, p, tester, func() bool { v := p.workspaceResourceSession(); return !v.saving && v.saved == v.changed })
 	saved, err := p.Service.WorkspaceViews.Read(t.Context(), session.ID)
-	if err != nil || len(saved.Tabs) != 2 || saved.Tabs[1].Offset != product.WorkspaceResourcePageBytes || saved.Tabs[1].ScrollY != scrolled {
-		t.Fatal("positions were not durable", saved, err)
+	if err != nil || len(saved.Tabs) != 2 || saved.Tabs[1].Offset != 0 {
+		t.Fatal("saved a suffix as line one", saved, err)
 	}
 	reopened := NewNativePage(p.Service)
 	reopened.selected = session.ID
 	reopened.detail = p.detail
 	reopened.selectWorkspaceResources(session.ID)
-	reopenedTester := resourceTester(reopened, 420, 680)
-	settleResource(t, reopened, reopenedTester, func() bool {
-		s := reopened.workspaceResourceSession()
-		return s != nil && s.loaded && !reopened.resources.loading && reopened.resources.page.Body.Title != ""
-	})
-	if reopened.workspaceActiveResource().Offset != product.WorkspaceResourcePageBytes || reopened.workspaceResourceSession().scroll[reopened.workspaceActiveResource().ID].Y != scrolled {
-		t.Fatal("new observer lost committed range or scroll position")
+	rt := resourceTester(reopened, 420, 680)
+	settleResource(t, reopened, rt, func() bool { return !reopened.resources.loading && reopened.resources.page.Body.Title == "source.txt" })
+	if reopened.resources.page.Body.Offset != 0 || reopened.resources.page.Body.NextOffset != first {
+		t.Fatal("reopened file did not read from byte zero")
 	}
 	reopened.closeWorkspaceResources()
 	other, err := p.Service.Create(t.Context(), "Other", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	p.observeWorkspaceResources()
 	p.selected = other.ID
 	p.selectWorkspaceResources(other.ID)
-	settleResource(t, p, tester, func() bool { s := p.workspaceResourceSession(); return s != nil && s.loaded })
+	settleResource(t, p, tester, func() bool { return p.workspaceResourceSession().loaded })
 	if p.workspaceResourcesVisible() || len(p.resources.page.Body.Data) != 0 {
-		t.Fatal("other session retained source contents or tabs")
+		t.Fatal("another session retained source contents")
 	}
 	p.selected = session.ID
 	p.selectWorkspaceResources(session.ID)
-	settleResource(t, p, tester, func() bool {
-		return !p.resources.loading && p.resources.page.Body.Offset == product.WorkspaceResourcePageBytes
-	})
-	if err = tester.Click("Close resource source.txt"); err != nil {
-		t.Fatal(err)
-	}
-	settleResource(t, p, tester, func() bool {
-		return !p.resources.loading && p.workspaceActiveResource() != nil && p.workspaceActiveResource().Kind == "files"
-	})
+	settleResource(t, p, tester, func() bool { return !p.resources.loading && p.resources.page.Body.Title == "source.txt" })
+	connectionClick(t, tester, "Close resource source.txt")
+	settleResource(t, p, tester, func() bool { return resourceFilesCount(p) == 1 })
 	if _, err = os.Stat(filepath.Join(session.Workspace, "source.txt")); err != nil {
-		t.Fatal("closing source tab deleted original", err)
+		t.Fatal("closing removed the original", err)
 	}
 	if p.Service.Runtime.HasActive() {
-		t.Fatal("reading tabs executed")
+		t.Fatal("observation executed")
 	}
 }
 
@@ -975,11 +988,9 @@ func TestWorkspaceResourcesClosingAndCollapsingNeverStopsExecution(t *testing.T)
 		t.Fatal("collapse stopped execution")
 	}
 	openWorkspaceFilesForTest(t, p, tester)
-	tester.Frame()
-	p.closeWorkspaceResource(p.workspaceActiveResource().ID)
-	p.closeWorkspaceResources()
-	if p.workspaceResourcesVisible() || !p.Service.Runtime.HasActive() || owner.cancels.Load() != 0 {
-		t.Fatal("closing tabs stopped execution")
+	connectionClick(t, tester, "Close resource 项目文件")
+	if !p.workspaceResourcesVisible() || p.workspaceActiveResource() != nil || !p.Service.Runtime.HasActive() || owner.cancels.Load() != 0 {
+		t.Fatal("closing the last tab did not leave an empty observer and the running owner")
 	}
 }
 
@@ -1027,7 +1038,7 @@ func TestWorkspaceResourcesLateClosedReadCannotOverwriteAnotherTab(t *testing.T)
 	}
 }
 
-func TestWorkspaceResourcesNarrowLongTabsStayBoundedAndCanReorderFocusPopout(t *testing.T) {
+func TestWorkspaceResourcesNarrowLongTabsStayBoundedAndCanReorderPopout(t *testing.T) {
 	p, session := resourcePageFixture(t)
 	tester := resourceTester(p, 420, 680)
 	settleResource(t, p, tester, func() bool { return p.workspaceResourceSession().loaded })
@@ -1044,29 +1055,552 @@ func TestWorkspaceResourcesNarrowLongTabsStayBoundedAndCanReorderFocusPopout(t *
 			t.Fatalf("unbounded %s: %+v", label, r)
 		}
 	}
-	if !p.workspaceResourcesFullWidth(960) || p.workspaceResourcesFullWidth(1240) {
-		t.Fatal("narrow resources did not get bounded focus region")
-	}
 	if err := tester.Click("Open resource tab"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tester.ChooseMenuItem("专注资料"); err != nil {
-		t.Fatal(err)
+	if got := strings.Join(tester.Menu(), "|"); got != "项目文件|Git 改动|浏览器|协作|后台进程|后台 Agent" {
+		t.Fatalf("resource add menu = %q", got)
 	}
-	if !p.workspaceResourcesFullWidth(1240) {
-		t.Fatal("explicit focus ignored")
-	}
-	p.moveWorkspaceResource(-1)
+	tester.CloseMenu()
+	p.moveWorkspaceResourceTab(p.workspaceResourceSession().view.Active, -1)
 	if p.workspaceResourceSession().view.Tabs[0].Title != "Originals" {
 		t.Fatal("tab reorder did not move active identity")
 	}
-	opened := ""
-	p.openWindow = func(id string) error { opened = id; return nil }
+	var openedSession, openedTab string
+	p.openResourceWindow = func(id string, tab hub.WorkspaceTab) error {
+		openedSession, openedTab = id, tab.ID
+		return nil
+	}
 	settleResource(t, p, tester, func() bool { s := p.workspaceResourceSession(); return !s.saving && s.changed == s.saved })
-	if err := workspaceTestMenu(tester, "在新窗口打开资料"); err != nil {
+	if err := tester.RightClick("Select resource Originals"); err != nil {
 		t.Fatal(err)
 	}
-	if opened != session.ID {
-		t.Fatal("popout changed session identity")
+	if err := tester.ChooseMenuItem("在新窗口打开资料"); err != nil {
+		t.Fatal(err)
+	}
+	if openedSession != session.ID || openedTab != p.workspaceActiveResource().ID {
+		t.Fatal("popout changed the session or resource identity", openedSession, openedTab)
+	}
+}
+
+func TestWorkspaceResourceContextMenuOnlyActsOnItsTab(t *testing.T) {
+	p, session := resourcePageFixture(t)
+	tester := resourceTester(p, 960, 680)
+	settleResource(t, p, tester, func() bool { return p.workspaceResourceSession().loaded })
+	p.openWorkspacePanel()
+	tester.Frame()
+	if _, shown := tester.Find("Resource tab actions"); shown {
+		t.Fatal("resource pane left a global tab menu")
+	}
+	p.openWorkspaceResource(hub.WorkspaceTab{Kind: "files", Title: "Files", BranchID: session.ActiveBranchID})
+	first := p.workspaceActiveResource().ID
+	p.openWorkspaceResource(hub.WorkspaceTab{Kind: "artifacts", Title: "Originals", BranchID: session.ActiveBranchID})
+	second := p.workspaceActiveResource().ID
+	s := p.workspaceResourceSession()
+	settleResource(t, p, tester, func() bool { return !s.saving && s.changed == s.saved })
+	ordinaryWindows := 0
+	p.openWindow = func(string) error { ordinaryWindows++; return nil }
+	if err := tester.RightClick("Select resource Files"); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(tester.Menu(), "|"); got != "在新窗口打开资料|-|左移标签|右移标签|关闭标签" {
+		t.Fatal("right pane menu crossed its tab scope", got)
+	}
+	if err := tester.ChooseMenuItem("在新窗口打开资料"); err == nil || ordinaryWindows != 0 {
+		t.Fatal("resource popout fell back to an unrelated session window", err, ordinaryWindows)
+	}
+	if err := tester.ChooseMenuItem("右移标签"); err != nil || s.view.Tabs[1].ID != first || s.view.Active != second {
+		t.Fatal("relative move did not preserve the active tab", err, s.view)
+	}
+	if err := tester.RightClick("Select resource Files"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tester.ChooseMenuItem("关闭标签"); err != nil || len(s.view.Tabs) != 1 || s.view.Active != second {
+		t.Fatal("close did not select the remaining right-pane tab", err, s.view)
+	}
+	connectionClick(t, tester, "Collapse resource workspace")
+	for _, label := range []string{"Open resource tab", "Resource tab actions"} {
+		if _, found := tester.Find(label); found {
+			t.Fatal("resource controls escaped the collapsed pane", label)
+		}
+	}
+	if len(s.view.Tabs) != 1 || p.selected != session.ID || p.Service.Runtime.HasActive() {
+		t.Fatal("collapsing the resource pane changed its session or remaining tab", s.view)
+	}
+}
+
+func TestWorkspaceResourceAddOpensOnlyRightSideContent(t *testing.T) {
+	p, session := resourcePageFixture(t)
+	store := p.Service.Store.(hub.TeamStore)
+	p.Service.Teams = product.NewTeamCoordinator(store, p.Service.Runtime)
+	team, err := p.Service.Teams.CreateTeam(t.Context(), session.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const workerName = "资料栏协作成员"
+	worker, err := store.AddWorker(t.Context(), session.ID, team.Team.ID, workerName, p.Service.DefaultTarget)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const taskScope = "阅读工作区文件"
+	if _, err = p.Service.Teams.EnqueueWorker(t.Context(), session.ID, team.Team.ID, worker.ID, taskScope, nil); err != nil {
+		t.Fatal(err)
+	}
+	p.model.Draft = "保留中间草稿"
+	p.setPane("handoffs")
+	tester := resourceTester(p, 1240, 680)
+	settleResource(t, p, tester, func() bool { return p.workspaceResourceSession().loaded })
+	connectionClick(t, tester, "Open resource workspace")
+	if p.workspaceActiveResource() != nil {
+		t.Fatal("opening the right side selected an unsolicited tab")
+	}
+	for _, entry := range []struct{ label, kind string }{
+		{"项目文件", "files"}, {"Git 改动", "git"}, {"浏览器", "browser"},
+		{"协作", "tasks"}, {"后台进程", "processes"}, {"后台 Agent", "agents"},
+	} {
+		connectionClick(t, tester, "Open resource tab")
+		if err := tester.ChooseMenuItem(entry.label); err != nil {
+			t.Fatal(err)
+		}
+		if tab := p.workspaceActiveResource(); tab == nil || tab.Kind != entry.kind || p.pane != "handoffs" || p.selected != session.ID || p.model.Draft != "保留中间草稿" {
+			t.Fatalf("opening %s changed another view or lost the tab: %+v (%s)", entry.label, tab, p.pane)
+		}
+		if entry.kind == "tasks" {
+			settleResource(t, p, tester, func() bool { return !p.resources.loading })
+			connectionClick(t, tester, "Open resource "+workerName)
+			settleResource(t, p, tester, func() bool { return !p.resources.loading })
+			connectionClick(t, tester, "Open resource "+taskScope)
+			settleResource(t, p, tester, func() bool { return !p.resources.loading })
+			if p.workspaceActiveResource().Kind != "task" || p.pane != "handoffs" || len(p.resources.page.Body.Data) == 0 {
+				t.Fatal("collaboration task details left the right pane or failed to read the owned task", p.resources.problem)
+			}
+		}
+	}
+	if p.Service.Runtime.HasActive() {
+		t.Fatal("resource tabs started execution")
+	}
+}
+
+func TestWorkspaceResourceEmptyToolsAndAdjacentAddKeepTheConversation(t *testing.T) {
+	p, session := resourcePageFixture(t)
+	p.ctx = t.Context()
+	seedTranscriptTurns(t, p.Service, session.ID, 0, 24)
+	tester := ui.NewTester(workspaceStaticView(p), 1440, 850)
+	p.loadTail()
+	waitTranscript(t, tester, func() bool { return !p.polling && !p.chat.Busy && len(p.model.Messages) > 0 })
+	p.model.Draft = "保留当前会话的草稿"
+	wheelTranscript(t, tester, -420, func() bool { return !p.chat.AtEnd() })
+	first, _ := p.chat.VisibleRows()
+	anchor := p.model.Messages[first].ID
+	checkConversation := func() {
+		t.Helper()
+		current, _ := p.chat.VisibleRows()
+		if p.pane != "" || p.selected != session.ID || p.model.Draft != "保留当前会话的草稿" ||
+			p.chat.AtEnd() || p.model.Messages[current].ID != anchor || p.Service.Runtime.HasActive() {
+			t.Fatal("a right-side action moved the current chat, draft or reading anchor")
+		}
+	}
+	connectionClick(t, tester, "Open resource workspace")
+	checkConversation()
+	if p.workspaceActiveResource() != nil {
+		t.Fatal("expanding the empty right pane opened a tool")
+	}
+	launcher, shown := tester.Find("Resource empty state")
+	tools, toolsShown := tester.Find("Resource tools")
+	if !shown || !toolsShown || tools.W != 160 ||
+		math.Abs(float64(tools.X+tools.W/2-launcher.X-launcher.W/2)) > .5 ||
+		math.Abs(float64(tools.Y+tools.H/2-launcher.Y-launcher.H/2)) > .5 {
+		t.Fatal("empty panel lacks a compact centered tool launcher", launcher, tools)
+	}
+	for _, label := range []string{"项目文件", "Git 改动", "浏览器", "协作", "后台进程", "后台 Agent"} {
+		row, found := tester.Find(label)
+		if !found || row.X != tools.X || row.W != tools.W || row.H != theme.ControlHeight {
+			t.Fatalf("empty tool %s does not fill its aligned row: %v within %v", label, row, tools)
+		}
+	}
+	browser, _ := tester.Find("浏览器")
+	x, y := browser.X+browser.W-theme.Space2, browser.Y+browser.H/2
+	before := tester.Image().RGBAAt(int(x), int(y))
+	tester.Move(x, y)
+	if after := tester.Image().RGBAAt(int(x), int(y)); before == after {
+		t.Fatal("hover is invisible on the trailing part of a launcher row", before, after)
+	}
+	tester.Move(0, 0)
+	saveChatScreenshot(t, tester, "resource-tools-empty.png")
+	emptyAdd, _ := tester.Find("Open resource tab")
+	connectionClick(t, tester, "浏览器")
+	if tab := p.workspaceActiveResource(); tab == nil || tab.Kind != "browser" {
+		t.Fatal("the empty tool did not open its right-side tab", tab)
+	}
+	checkConversation()
+	tabs, tabsShown := tester.Find("Resource tabs")
+	add, addShown := tester.Find("Open resource tab")
+	toggle, toggleShown := tester.Find("Collapse resource workspace")
+	if !tabsShown || !addShown || !toggleShown || tabs.X != emptyAdd.X || add.W != theme.ControlIcon ||
+		math.Abs(float64(add.X-tabs.X-tabs.W-theme.Space1)) > .5 || add.X+add.W+theme.Space4 > toggle.X {
+		t.Fatal("the add button does not sit next to the leading label group, separate from the shell toggle", tabs, add, toggle, emptyAdd)
+	}
+	saveChatScreenshot(t, tester, "resource-tools-adjacent-add.png")
+	connectionClick(t, tester, "Open resource tab")
+	if err := tester.ChooseMenuItem("项目文件"); err != nil {
+		t.Fatal(err)
+	}
+	connectionClick(t, tester, "Select resource 浏览器")
+	checkConversation()
+	connectionClick(t, tester, "Close resource 浏览器")
+	connectionClick(t, tester, "Close resource 项目文件")
+	checkConversation()
+	if !p.workspaceResourcesVisible() || p.workspaceActiveResource() != nil || !tester.HasText("后台进程") {
+		t.Fatal("closing the last tab did not return to the tool launcher")
+	}
+	settleResource(t, p, tester, func() bool {
+		s := p.workspaceResourceSession()
+		return !s.saving && s.changed == s.saved
+	})
+	saved, err := p.Service.WorkspaceViews.Read(t.Context(), session.ID)
+	if err != nil || saved.Collapsed || len(saved.Tabs) != 0 {
+		t.Fatal("closing the last tab saved a collapsed pane", saved, err)
+	}
+}
+
+func TestWorkspaceResourceEntriesHideUnavailableCollaboration(t *testing.T) {
+	p, _ := resourcePageFixture(t)
+	p.Service.Teams = nil
+	tester := resourceTester(p, 960, 580)
+	settleResource(t, p, tester, func() bool { return p.workspaceResourceSession().loaded })
+	connectionClick(t, tester, "Open resource workspace")
+	if _, shown := tester.Find("协作"); shown {
+		t.Fatal("empty pane advertised collaboration without its service")
+	}
+	connectionClick(t, tester, "Open resource tab")
+	if got := strings.Join(tester.Menu(), "|"); got != "项目文件|Git 改动|浏览器|后台进程|后台 Agent" {
+		t.Fatal("add menu does not list exactly the available tools", got)
+	}
+	tester.CloseMenu()
+	tester.SetSize(420, 180)
+	tools, shown := tester.Find("Resource tools")
+	if !shown || tools.H <= theme.ControlHeight || tools.H >= 5*theme.ControlHeight {
+		t.Fatal("short window did not bound the launcher viewport", tools)
+	}
+	tester.Scroll(tools.X+tools.W/2, tools.Y+tools.H/2, 0, 200)
+	connectionClick(t, tester, "后台 Agent")
+	if tab := p.workspaceActiveResource(); tab == nil || tab.Kind != "agents" {
+		t.Fatal("the final launcher action was unreachable after scrolling", tab)
+	}
+}
+
+func writeResourceFiles(t *testing.T, root string, files map[string]string) {
+	t.Helper()
+	for path, body := range files {
+		name := filepath.Join(root, filepath.FromSlash(path))
+		if err := os.MkdirAll(filepath.Dir(name), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(name, []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// G2-18: the files list showed English developer text above every list. A
+// complete list now shows no note; the pane's tooltips, empty and error
+// states read in Chinese.
+func TestWorkspaceResourceFilesListShowsNoDeveloperText(t *testing.T) {
+	p, session := resourcePageFixture(t)
+	writeResourceFiles(t, session.Workspace, map[string]string{
+		"main.go":                       "package main\n\nfunc main() {}\n",
+		"README.md":                     "# 说明\n",
+		".git/HEAD":                     "ref: refs/heads/main\n",
+		"web/node_modules/pad/index.js": "module.exports = 1\n",
+	})
+	tester := ui.NewTester(workspaceStaticView(p), 1440, 960)
+	settleResource(t, p, tester, func() bool { s := p.workspaceResourceSession(); return s != nil && s.loaded })
+	openWorkspaceFilesForTest(t, p, tester)
+	settleResource(t, p, tester, func() bool { return !p.resources.loading && resourceFilesCount(p) >= 2 })
+	for _, dark := range []bool{false, true} {
+		tester.SetDark(dark)
+		tester.Frame()
+		saveChatScreenshot(t, tester, fmt.Sprintf("fx6-files-dark=%v.png", dark))
+	}
+	tester.SetDark(false)
+	if p.resources.page.Processing != "" {
+		t.Fatal("a list that skipped only .git/node_modules claimed to be partial", p.resources.page.Processing)
+	}
+	for _, english := range []string{"Project names", "metadata", "4 KiB", "refine the query", "Click a file", "partial"} {
+		if tester.HasText(english) {
+			t.Fatalf("files list shows English developer text %q: %q", english, tester.Texts())
+		}
+	}
+	connectionClick(t, tester, "Open resource main.go")
+	settleResource(t, p, tester, func() bool { return !p.resources.loading && p.resources.page.Body.Title != "" })
+	options, found := tester.Find("文件操作")
+	if !found {
+		t.Fatal("missing reading options")
+	}
+	tester.Move(options.X+options.W/2, options.Y+options.H/2)
+	tester.Advance(time.Second)
+	if !tester.HasText("更多文件操作") {
+		t.Fatalf("reading options has no Chinese tooltip: %q", tester.Texts())
+	}
+	tester.Move(1, 1)
+	tester.Advance(time.Second)
+	if err := os.WriteFile(filepath.Join(session.Workspace, "main.go"), []byte("package main\n\n// changed after the tab was opened\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	connectionClick(t, tester, "文件操作")
+	if err := tester.ChooseMenuItem("刷新当前资料"); err != nil {
+		t.Fatal(err)
+	}
+	settleResource(t, p, tester, func() bool {
+		return !p.resources.loading && strings.Contains(string(p.resources.page.Body.Data), "changed after")
+	})
+	if p.resources.problem != "" {
+		t.Fatal("explicit reread did not repin the changed source", p.resources.problem)
+	}
+	connectionClick(t, tester, "Select resource 项目文件")
+	settleResource(t, p, tester, func() bool { return !p.resources.loading && resourceFilesCount(p) >= 2 })
+	connectionClick(t, tester, "Search project files")
+	tester.Type("nothing-here")
+	tester.Advance(160 * time.Millisecond)
+	settleResource(t, p, tester, func() bool {
+		return p.workspaceActiveFileTree().index != nil && p.workspaceActiveFileTree().matched == "nothing-here"
+	})
+	if !tester.HasText("没有匹配的文件") || tester.HasText("试试更短的文件名或路径片段。") || tester.HasText("当前范围没有已提交资料") {
+		t.Fatal("an empty file search does not say so in Chinese", tester.Texts())
+	}
+}
+
+func TestWorkspaceResourceProblemsAndSizesReadAsChinese(t *testing.T) {
+	for _, item := range []struct {
+		err  error
+		want string
+	}{
+		{hub.ErrNotFound, "找不到这项资料，它可能已被删除。"},
+		{fmt.Errorf("read: %w", product.ErrWorkspaceReferenceChanged), "文件已经变化或不在项目里了，请回到项目文件列表重新打开。"},
+		{hub.ErrWorkspaceViewConflict, "资料栏在另一个窗口里改过了，请重新载入。"},
+		{&security.DeniedError{Reason: security.ReasonPathDenied}, "这个文件受保护或不在项目文件夹里，不能查看。"},
+		{fmt.Errorf("open: %w", os.ErrNotExist), "这个文件已经不存在了。"},
+		{fmt.Errorf("open: %w", os.ErrPermission), "系统不允许读取这个文件。"},
+		{fmt.Errorf("disk on fire"), "无法读取这项资料：disk on fire"},
+	} {
+		if got := workspaceResourceProblem(item.err, "无法读取这项资料："); got != item.want {
+			t.Fatalf("%v: got %q", item.err, got)
+		}
+	}
+	for n, want := range map[int64]string{0: "0 字节", 1023: "1023 字节", 4096: "4 KB", 4122: "4122 字节", 10 << 10: "10 KB", 16100: "15.7 KB", 3 << 20: "3 MB"} {
+		if got := workspaceByteSize(n); got != want {
+			t.Fatalf("%d bytes: got %q, want %q", n, got, want)
+		}
+	}
+	// A range saved at an older offset may start inside a character.
+	if text := workspaceResourceText([]byte("文x")[1:], 7); text != "x" {
+		t.Fatalf("leading bytes of a cut character were drawn: %q", text)
+	}
+	if text := workspaceResourceText([]byte("xx中"), 0); text != "xx中" {
+		t.Fatalf("a whole range lost text: %q", text)
+	}
+}
+
+// G2-19 replaced proportional file text with a highlighted read-only editor.
+// F12 keeps that code face and adds absolute line numbers, horizontal scrolling
+// and a single 64 KiB append action; Markdown remains a rendered document.
+func TestWorkspaceResourceCodeFilesUseCodeFaceAndSayWhenPartial(t *testing.T) {
+	p, session := resourcePageFixture(t)
+	source := "package main\n\nimport \"fmt\"\n\nfunc main() {\n\tif true {\n\t\tfmt.Println(\"你好\")\n\t}\n}\n"
+	source += strings.Repeat("// 中文内容继续显示\n", 3500)
+	words := func(word string) string { return strings.TrimSpace(strings.Repeat(word+" ", 120)) }
+	writeResourceFiles(t, session.Workspace, map[string]string{"main.go": source, "narrow.txt": words("iiii"), "README.md": "# 说明文档\n\n正文段落。\n"})
+	tester := ui.NewTester(workspaceStaticView(p), 1440, 960)
+	settleResource(t, p, tester, func() bool { return p.workspaceResourceSession().loaded })
+	openWorkspaceFilesForTest(t, p, tester)
+	settleResource(t, p, tester, func() bool { return resourceFilesCount(p) == 3 })
+	index := p.workspaceActiveResource().ID
+	open := func(path string) {
+		t.Helper()
+		p.activateWorkspaceResource(index)
+		settleResource(t, p, tester, func() bool { return resourceFilesCount(p) == 3 })
+		connectionClick(t, tester, "Open resource "+path)
+		settleResource(t, p, tester, func() bool { return !p.resources.loading && p.resources.page.Body.Title == path })
+	}
+	open("main.go")
+	code := p.resources.code
+	if code == nil || !code.ReadOnly || code.Font.Family != workspaceCodeFont || code.LineNumbers != editor.LineNumbersOn || code.SoftWrap || code.Buffer.Language() == nil || code.Buffer.Language().Name != "Go" {
+		t.Fatalf("not a numbered, unwrapped Go view: %+v", code)
+	}
+	shown := code.Buffer.String()
+	if shown != source[:len(shown)] || len(shown) > product.WorkspaceFilePageBytes || !strings.HasSuffix(shown, "\n") {
+		t.Fatal("first read lost its whole-line prefix")
+	}
+	if !tester.HasText("继续读取") || tester.HasText("起始位置") || tester.HasText("下一范围") || tester.HasText("读取下一段") {
+		t.Fatal("duplicate paging controls", tester.Texts())
+	}
+	for _, width := range []int{1440, 1080} {
+		tester.SetSize(width, 960)
+		footer, hasFooter := tester.Find("File read progress")
+		continueButton, hasButton := tester.Find("继续读取")
+		if !hasFooter || !hasButton || continueButton.H != 32 || continueButton.X+continueButton.W > footer.X+footer.W-16 ||
+			continueButton.Y < footer.Y+8 || continueButton.Y+continueButton.H > footer.Y+footer.H-8 {
+			t.Fatal("append action should stay inside the reading footer", width, footer, continueButton)
+		}
+		if width == 1080 && footer.W > 360 {
+			t.Fatal("narrow split must exercise a clamped reading footer", footer)
+		}
+	}
+	tester.SetSize(1440, 960)
+	for _, dark := range []bool{false, true} {
+		tester.SetDark(dark)
+		tester.Frame()
+		saveChatScreenshot(t, tester, fmt.Sprintf("f12-code-dark=%v.png", dark))
+	}
+	connectionClick(t, tester, "继续读取")
+	settleResource(t, p, tester, func() bool { return !p.resources.loading && !p.resources.page.Body.HasMore })
+	if p.resources.code.Buffer.String() != source || p.workspaceActiveResource().Offset != 0 {
+		t.Fatal("append lost or replaced the first lines")
+	}
+	// The code face resolves to a monospaced font in this app: narrow and
+	// wide letters take the same width; the body font's do not.
+	widths := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).AlignItems(ui.Start).Children(func() {
+			for _, item := range []struct{ label, font string }{{"code-i", workspaceCodeFont}, {"code-w", workspaceCodeFont}, {"body-i", ""}, {"body-w", ""}} {
+				letter := strings.Repeat("i", 8)
+				if strings.HasSuffix(item.label, "w") {
+					letter = strings.Repeat("W", 8)
+				}
+				text := ui.Text(c, letter).Label(item.label).FontSize(13).NoWrap()
+				if item.font != "" {
+					text.Font(item.font)
+				}
+			}
+		})
+	}, 400, 200)
+	codeI, _ := widths.Find("code-i")
+	codeW, _ := widths.Find("code-w")
+	bodyI, _ := widths.Find("body-i")
+	bodyW, _ := widths.Find("body-w")
+	if codeI.W <= 0 || codeI.W != codeW.W || bodyI.W == bodyW.W {
+		t.Fatal("the code face is not monospaced", codeI, codeW, bodyI, bodyW)
+	}
+	open("narrow.txt")
+	if p.resources.code == nil || p.resources.code.Buffer.Language() != nil || p.resources.code.Buffer.String() != words("iiii") {
+		t.Fatal("plain text did not open as plain code-face text")
+	}
+	open("README.md")
+	if _, found := tester.Find("Resource document"); !found || !tester.HasText("说明文档") {
+		t.Fatal("Markdown lost its rendered reading view")
+	}
+}
+
+// G2-21: a 4 KiB range boundary inside a Chinese character made the whole
+// range look like bytes, so a Chinese Markdown file showed as hex on every
+// page. Each range now ends on a whole character and still reads as the
+// document. A raster file opens as an image with a separate byte viewer.
+func TestWorkspaceResourceChineseRangesStayTextAndImageOpens(t *testing.T) {
+	p, session := resourcePageFixture(t)
+	var doc strings.Builder
+	doc.WriteString("# 中文说明\n\n")
+	for i := 0; doc.Len() < 140000; i++ {
+		fmt.Fprintf(&doc, "第%03d段：资料、执行与成果各有位置。\n\n", i)
+	}
+	writeResourceFiles(t, session.Workspace, map[string]string{"说明.md": doc.String(), "logo.png": string(projectImageFixture(t))})
+	tester := ui.NewTester(workspaceStaticView(p), 1440, 960)
+	settleResource(t, p, tester, func() bool { s := p.workspaceResourceSession(); return s != nil && s.loaded })
+	openWorkspaceFilesForTest(t, p, tester)
+	settleResource(t, p, tester, func() bool { return !p.resources.loading && resourceFilesCount(p) == 2 })
+	index := p.workspaceActiveResource().ID
+	connectionClick(t, tester, "Open resource 说明.md")
+	settleResource(t, p, tester, func() bool { return !p.resources.loading && p.resources.page.Body.Title == "说明.md" })
+	var read strings.Builder
+	for pages := 0; ; pages++ {
+		body := p.resources.page.Body
+		if body.Binary || !utf8.Valid(body.Data) || tester.HasText("这段内容不是文本") || tester.HasText("二进制文件") {
+			t.Fatalf("Chinese range %d showed as bytes", pages)
+		}
+		if _, found := tester.Find("Resource document"); !found {
+			t.Fatalf("Chinese range %d lost the Markdown reading view", pages)
+		}
+		read.Reset()
+		read.Write(body.Data)
+		if !body.HasMore {
+			break
+		}
+		offset := body.NextOffset
+		connectionClick(t, tester, "继续读取")
+		settleResource(t, p, tester, func() bool { return !p.resources.loading && p.resources.page.Body.NextOffset > offset })
+	}
+	if read.String() != doc.String() {
+		t.Fatal("reading range by range lost or repeated characters at the boundaries")
+	}
+	p.activateWorkspaceResource(index)
+	settleResource(t, p, tester, func() bool { return !p.resources.loading && resourceFilesCount(p) == 2 })
+	connectionClick(t, tester, "Open resource logo.png")
+	settleResource(t, p, tester, func() bool { return !p.resources.loading && p.resources.page.Body.Title == "logo.png" })
+	if !p.resources.page.Body.Binary || len(p.resources.page.Body.Data) != 0 || !tester.HasText("查看二进制") || !tester.HasText("logo.png") {
+		t.Fatalf("the image did not keep original bytes behind an explicit action: %q", tester.Texts())
+	}
+	if _, found := tester.Find("Actual resource bytes"); found || p.resources.filePages[index].binary != nil {
+		t.Fatal("binary file showed its bytes before the person asked")
+	}
+	assertWorkspaceFileBinaryInHeader(t, tester, "查看二进制", false)
+	assertProjectImageAspect(t, tester)
+	tester.Move(1, 1)
+	saveChatScreenshot(t, tester, "project-file-image-preview.png")
+	bitmap := p.resources.fileImage.bitmap
+	connectionClick(t, tester, "查看二进制")
+	settleResource(t, p, tester, func() bool { return !p.resources.loading && p.resources.raw })
+	assertWorkspaceFileBinaryInHeader(t, tester, "返回图片", true)
+	tester.Move(1, 1)
+	saveChatScreenshot(t, tester, "project-file-image-binary.png")
+	viewBefore := p.resources.filePages[index].binary
+	connectionClick(t, tester, "返回图片")
+	assertProjectImageAspect(t, tester)
+	if p.resources.fileImage.bitmap != bitmap || p.resources.filePages[index].binary != viewBefore || p.resources.loading {
+		t.Fatal("returning to the image discarded the decoded preview or its raw range")
+	}
+	doubleClickWorkspaceFile(t, tester, "Open resource logo.png")
+	settleResource(t, p, tester, func() bool {
+		return !p.resources.loading && p.workspaceActiveResource().Kind == "file" && p.resources.page.Body.Title == "logo.png"
+	})
+	assertProjectImageAspect(t, tester)
+	if p.resources.fileImage.bitmap != bitmap {
+		t.Fatal("pinning the same revision decoded another bitmap")
+	}
+	assertWorkspaceFileBinaryInHeader(t, tester, "查看二进制", false)
+	connectionClick(t, tester, "查看二进制")
+	settleResource(t, p, tester, func() bool { return !p.resources.loading && len(p.resources.page.Body.Data) > 0 })
+	table, found := tester.Find("Actual resource bytes")
+	ascii, foundASCII := tester.Find(".PNG....")
+	if !found || !foundASCII || ascii.X+ascii.W > table.X+table.W || p.resources.code != nil || !tester.HasText("89 50 4e 47") {
+		t.Fatal("explicit raw view did not show the exact bytes as hex and ASCII", tester.Texts())
+	}
+	tester.Move(1, 1)
+	saveChatScreenshot(t, tester, "project-file-binary-hex.png")
+	assertWorkspaceFileBinaryInHeader(t, tester, "查看文件结构", false)
+	if _, old := tester.AccessByRole(ui.RoleButton, "结构字段"); old || tester.HasText("已读 ") {
+		t.Fatal("the byte viewer kept its old toolbar", tester.Texts())
+	}
+	connectionClick(t, tester, "查看文件结构")
+	assertWorkspaceFileBinaryInHeader(t, tester, "返回十六进制", true)
+	for _, label := range []string{"Binary format fields", "Width", "00000010", "字节数", "值"} {
+		if !tester.HasText(label) {
+			t.Fatal("PNG inspection did not show its parsed fields", label, tester.Texts())
+		}
+	}
+	tester.Move(1, 1)
+	saveChatScreenshot(t, tester, "project-file-binary-fields.png")
+	connectionClick(t, tester, "Interlace method")
+	view := p.resources.filePages[p.workspaceActiveFilePreview().ID].binary
+	assertWorkspaceFileBinaryInHeader(t, tester, "查看文件结构", false)
+	if view.selectedOffset != 28 || view.selectedHexRow != 3 || !tester.HasText("00000018") {
+		t.Fatal("the structure field did not jump to its byte row", tester.Texts())
+	}
+	connectionClick(t, tester, "项目文件树")
+	if view.hexRowBytes != 16 || view.selectedOffset != 28 || view.selectedHexRow != 1 || !tester.HasText("00000010") {
+		t.Fatal("hiding the tree lost the field's selected offset", view.hexRowBytes, view.selectedOffset, view.selectedHexRow)
+	}
+	tester.SetZoom(2)
+	selected := 28 / view.hexRowBytes
+	first, last := view.hex.Visible()
+	if view.selectedOffset != 28 || view.selectedHexRow != selected || selected < first || selected > last {
+		t.Fatal("zoom lost the selected byte offset", view.hexRowBytes, view.selectedOffset, view.selectedHexRow, first, last)
 	}
 }

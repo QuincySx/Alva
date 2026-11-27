@@ -1,5 +1,5 @@
 # Kit icons
-> 设计的 68 个图标名加 PanelLeft，以及内嵌的 Lucide 1.61.0 SVG。
+> 设计的 73 个图标名加 PanelLeft，以及内嵌的 Lucide 1.61.0 SVG。
 
 ## 地位
 Alva Kit 的图标数据层，不导入 MyGo；解析与绘制在 kit 包的 `Icon`。

@@ -294,7 +294,7 @@ func TestWorkspaceRoutingMenuCanDisablePersistedFallback(t *testing.T) {
 	}
 	page.applyDetail()
 	tester := ui.NewTester(workspaceStaticView(page), 1240, 850)
-	if err = workspaceTestOpenMenu(tester); err != nil {
+	if err = workspaceTestOpenConversationMenu(tester); err != nil {
 		t.Fatal(err)
 	}
 	if err = tester.ChooseMenuItem("路由与故障切换"); err != nil {

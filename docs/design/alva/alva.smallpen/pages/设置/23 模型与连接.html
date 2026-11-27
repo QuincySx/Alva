@@ -28,107 +28,89 @@
       <div data-name="PageTitle" class="flex flex-row w-full h-fit items-center justify-start gap-4">
         <div data-name="PageTitleCopy" class="flex flex-col w-full h-fit items-start justify-start gap-1">
           <p data-name="PageTitleTitle" class="w-full h-fit type-heading-strong text-text">模型与连接</p>
-          <p data-name="PageTitleDescription" class="w-full h-fit type-caption text-secondary">每个连接提供它支持的模型；启用的模型会出现在输入框的模型选择里。</p>
         </div>
-        <div data-name="DefaultSelection" class="flex flex-row w-fit h-fit items-center justify-start gap-2">
-          <p data-name="DefaultLabel" class="w-fit h-fit type-caption text-secondary">默认模型</p>
-          <sp-use component="Button" data-name="DefaultModel" props="Content: Trailing; Kind: Secondary; State: Default" class="w-fit h-control-height">
-            <p data-name="Label">GPT · ALVA</p>
+        <div data-name="DefaultSelection" class="flex flex-row w-fit h-fit items-center justify-end gap-2">
+          <p data-name="DefaultLabel" class="w-fit h-fit type-caption text-secondary">新任务默认模型</p>
+          <sp-use component="Button" data-name="DefaultModel" data-click="overlay:设置/23c 新任务默认模型; position: bottom-right; relative-to: self; close-outside" props="Content: Trailing; Kind: Ghost; State: Default" class="w-fit h-control-height">
+            <p data-name="Label">GPT · OpenAI 主连接</p>
           </sp-use>
         </div>
       </div>
-      <div data-name="Manager" class="flex flex-row w-full h-full items-start justify-start rounded-card border border-border border-inside">
-        <div data-name="Connections" class="flex flex-col w-[264px] h-full items-start justify-start gap-1 p-2 bg-surface border-r border-border border-inside">
-          <div data-name="ConnectionsHead" class="flex flex-row w-full h-fit items-center justify-start pt-2 pb-1 px-3"><p data-name="ConnectionsLabel" class="w-full h-fit type-caption text-secondary">我的连接</p></div>
+      <div data-name="Manager" class="flex flex-row w-full h-full items-start justify-start gap-4">
+        <div data-name="Connections" class="flex flex-col w-[208px] h-full items-start justify-start gap-1 pr-3 border-r border-border border-inside">
+          <div data-name="ConnectionsHead" class="flex flex-row w-full h-fit items-center justify-start gap-2 px-2">
+            <p data-name="ConnectionsLabel" class="w-full h-fit type-caption-strong text-secondary">API 连接</p>
+            <sp-use component="Button" data-name="AddConnection" props="Content: Leading; Kind: Ghost; State: Default" data-click="overlay:连接/24 选择供应商; position: center; backdrop; close-outside" class="w-fit h-control-height">
+              <p data-name="Label">添加连接</p>
+              <sp-use data-name="Icon" props="Name: Plus"></sp-use>
+            </sp-use>
+          </div>
         <sp-use component="ConnectionRow" data-name="OpenAI" props="State: Selected" class="w-full h-fit">
-          <sp-use data-name="Avatar" class="shown"><p data-name="Label">O</p></sp-use>
           <div data-name="Copy">
-            <p data-name="Title">OpenAI · 主连接</p>
-            <p data-name="Description">sk-…3fA9 · 6 个模型</p>
+            <p data-name="Title">OpenAI 主连接</p>
+            <p data-name="Description" class="hidden"></p>
           </div>
         </sp-use>
         <sp-use component="ConnectionRow" data-name="Anthropic" props="State: Default" class="w-full h-fit">
-          <sp-use data-name="Avatar" class="shown"><p data-name="Label">A</p></sp-use>
+          <sp-use data-name="Status" class="hidden"></sp-use>
           <div data-name="Copy">
             <p data-name="Title">Anthropic · 工作</p>
-            <p data-name="Description">sk-ant…8Qx2 · 4 个模型</p>
+            <p data-name="Description" class="hidden"></p>
           </div>
         </sp-use>
         <sp-use component="ConnectionRow" data-name="DeepSeek" props="State: Default" class="w-full h-fit">
-          <sp-use data-name="Avatar" class="shown"><p data-name="Label">D</p></sp-use>
+          <sp-use data-name="Status" class="hidden"></sp-use>
           <div data-name="Copy">
             <p data-name="Title">DeepSeek</p>
-            <p data-name="Description">sk-…71bD · 2 个模型</p>
+            <p data-name="Description" class="hidden"></p>
           </div>
         </sp-use>
-        <sp-use component="ConnectionRow" data-name="Gemini" props="State: Error" class="w-full h-fit">
-          <sp-use data-name="Avatar" class="shown"><p data-name="Label">G</p></sp-use>
+        <sp-use component="ConnectionRow" data-name="Gemini" props="State: Default" class="w-full h-fit">
+          <sp-use data-name="Status" class="hidden"></sp-use>
           <div data-name="Copy">
             <p data-name="Title">Google Gemini</p>
-            <p data-name="Description">密钥失效 · 可重试</p>
+            <p data-name="Description" class="hidden">连接已停用</p>
           </div>
         </sp-use>
-          <div data-name="LocalHead" class="flex flex-row w-full h-fit items-center justify-start pt-3 pb-1 px-3"><p data-name="LocalLabel" class="w-full h-fit type-caption text-secondary">检测到本机 CLI</p></div>
-          <div data-name="LocalAccount" class="flex flex-row w-full h-fit items-center justify-start gap-2 py-2 px-3">
-            <sp-use component="Avatar" data-name="LocalAvatar" props="Kind: Provider" class="w-[32px] h-[32px]">
-              <p data-name="Label">C</p>
-            </sp-use>
-            <p data-name="LocalTitle" class="w-full h-fit type-body text-secondary">Claude Code</p>
-            <sp-use component="Button" data-name="UseLocal" props="Content: Text; Kind: Secondary; State: Default" class="w-fit h-control-height">
-              <p data-name="Label">使用本机账号</p>
+          <div data-name="LocalSources" class="flex flex-col w-full h-fit pt-4">
+            <sp-use component="NavItem" data-name="LocalAgents" props="State: Default; Depth: Root" data-click="设置/23b 本机智能体" class="w-full h-control-height">
+              <sp-use data-name="Icon" props="Name: Terminal"></sp-use>
+              <p data-name="Label">本机 AI 工具</p>
+              <p data-name="Meta" class="hidden"></p>
             </sp-use>
           </div>
-          <div data-name="ConnectionsSpace" class="flex flex-col w-full h-full items-start justify-start"></div>
-          <sp-use component="Button" data-name="AddConnection" props="Content: Leading; Kind: Secondary; State: Default" data-click="连接/24 选择供应商" class="w-full h-control-height">
-            <sp-use data-name="Icon" props="Name: Plus"></sp-use>
-            <p data-name="Label">添加连接</p>
-          </sp-use>
         </div>
         <div data-name="Detail" class="flex flex-col w-full h-full items-start justify-start">
-          <div data-name="DetailHeader" class="flex flex-row w-full h-fit items-center justify-start gap-3 py-4 px-5 border-b border-border border-inside">
-            <sp-use component="Avatar" data-name="ProviderAvatar" props="Kind: Provider" class="w-[40px] h-[40px]">
-              <p data-name="Label">O</p>
-            </sp-use>
+          <div data-name="DetailHeader" class="flex flex-row w-full h-fit items-center justify-start gap-2 pb-2 px-4">
             <div data-name="DetailTitle" class="flex flex-col w-full h-fit items-start justify-start gap-1">
-              <p data-name="DetailTitleTitle" class="w-full h-fit type-subtitle-strong text-text">OpenAI · 主连接</p>
-              <p data-name="DetailTitleDescription" class="w-full h-fit type-caption text-secondary">OpenAI 兼容协议 · ALVA 使用</p>
+              <p data-name="DetailTitleTitle" class="w-full h-fit type-subtitle-strong text-text">OpenAI 主连接</p>
+              <p data-name="DetailTitleDescription" class="w-full h-fit type-caption text-secondary">OpenAI Responses · 连接已启用</p>
             </div>
-            <sp-use component="Badge" data-name="Connected" props="Tone: Success" class="w-fit h-fit">
-              <p data-name="Label">已连接</p>
-            </sp-use>
-            <sp-use component="Button" data-name="EditConnection" props="Content: Text; Kind: Secondary; State: Default" data-click="连接/45 编辑连接" class="w-fit h-control-height">
+            <sp-use component="Button" data-name="EditConnection" props="Content: Text; Kind: Ghost; State: Default" data-click="overlay:连接/45 编辑连接; position: center; backdrop; close-outside" class="w-fit h-control-height">
               <p data-name="Label">编辑连接</p>
             </sp-use>
-            <sp-use component="IconButton" data-name="More" props="State: Default" class="w-control-icon h-control-icon">
-              <sp-use data-name="Icon" props="Name: More"></sp-use>
+          </div>
+          <div data-name="Access" class="flex flex-row w-full h-fit items-center justify-start py-1 px-4 border-t border-border border-inside">
+            <sp-use component="Button" data-name="ShowDetails" props="Content: Leading; Kind: Ghost; State: Default" class="w-fit h-control-height">
+              <sp-use data-name="Icon" props="Name: ChevronRight"></sp-use>
+              <p data-name="Label">连接详情</p>
             </sp-use>
           </div>
-          <div data-name="Access" class="flex flex-col w-full h-fit items-start justify-start py-2 px-5 border-b border-border border-inside">
-            <sp-use component="DetailRow" data-name="Keys" class="w-full h-fit">
-              <p data-name="Label">密钥</p>
-              <p data-name="Value">sk-…3fA9 使用中 · 备用 1 个（额度用完或限流时接替）</p>
-            </sp-use>
-            <sp-use component="DetailRow" data-name="Endpoint" class="w-full h-fit border-transparent">
-              <p data-name="Label">端点</p>
-              <p data-name="Value">https://api.openai.com/v1</p>
-            </sp-use>
-          </div>
-          <div data-name="ModelsHeader" class="flex flex-row w-full h-fit items-center justify-start gap-2 pt-4 px-5">
+          <div data-name="ModelsHeader" class="flex flex-row w-full h-fit items-center justify-start gap-2 pt-4 px-4">
             <p data-name="ModelsTitle" class="w-fit h-fit type-body-strong text-text">模型</p>
-            <p data-name="ModelsCount" class="w-full h-fit type-caption text-secondary">已启用 5 / 8</p>
-            <sp-use component="IconButton" data-name="Refresh" props="State: Default" class="w-control-icon h-control-icon">
-              <sp-use data-name="Icon" props="Name: Refresh"></sp-use>
-            </sp-use>
-            <sp-use component="Button" data-name="AddModel" props="Content: Leading; Kind: Secondary; State: Default" data-click="连接/43 手动添加模型" class="w-fit h-control-height">
+            <p data-name="ModelsCount" class="w-full h-fit type-caption text-secondary">已启用 5 / 7</p>
+            <sp-use component="Button" data-name="AddModel" props="Content: Leading; Kind: Primary; State: Default" data-click="overlay:连接/43 手动添加模型; position: center; relative-to: page; backdrop; close-outside" class="w-fit h-control-height">
               <sp-use data-name="Icon" props="Name: Plus"></sp-use>
               <p data-name="Label">添加模型</p>
             </sp-use>
           </div>
-          <div data-name="ModelsToolbar" class="flex flex-row w-full h-fit items-center justify-start gap-3 py-3 px-5">
-            <div data-name="ModelKinds" class="flex flex-row w-fit h-fit items-center justify-start gap-1 p-1 rounded-ctrl bg-subtle">
-              <sp-use component="Segment" data-name="KindAll" props="State: Selected" class="w-fit h-[28px]"><p data-name="Label">全部</p></sp-use>
-              <sp-use component="Segment" data-name="KindOn" props="State: Default" class="w-fit h-[28px]"><p data-name="Label">已启用</p></sp-use>
-              <sp-use component="Segment" data-name="KindOff" props="State: Default" class="w-fit h-[28px]"><p data-name="Label">未启用</p></sp-use>
+          <div data-name="ModelsToolbar" class="flex flex-row w-full h-fit items-center justify-start gap-3 py-3 px-4">
+            <div data-name="ModelKinds" class="flex flex-row w-fit h-fit items-center justify-start gap-1">
+              <div data-name="SelectedFilter" class="flex flex-col w-fit h-fit border-b border-accent border-inside">
+              <sp-use component="Button" data-name="KindAll" props="Content: Text; Kind: Ghost; State: Default" class="w-fit h-control-row"><p data-name="Label">全部</p></sp-use>
+              </div>
+              <sp-use component="Button" data-name="KindOn" props="Content: Text; Kind: Ghost; State: Default" class="w-fit h-control-row"><p data-name="Label">已启用</p></sp-use>
+              <sp-use component="Button" data-name="KindOff" props="Content: Text; Kind: Ghost; State: Default" class="w-fit h-control-row"><p data-name="Label">未启用</p></sp-use>
             </div>
             <div data-name="ToolbarSpace" class="flex flex-row w-full h-[1px] items-start justify-start"></div>
             <sp-use component="Input" data-name="SearchModels" props="Kind: Search; State: Default" class="w-[240px] h-control-height">
@@ -136,80 +118,55 @@
             </sp-use>
           </div>
           <div data-name="ModelList" class="flex flex-col w-full h-fit items-start justify-start px-2">
-          <div data-name="GroupEnabled" class="flex flex-row w-full h-fit items-center justify-start gap-1 pt-3 pb-1 px-3">
-            <sp-use component="Icon" data-name="Disclosure" props="Name: ChevronDown" class="w-icon-small h-icon-small">
-              <p data-name="Glyph" class="type-icon-small text-secondary"></p>
-            </sp-use>
-            <p data-name="GroupTitle" class="w-fit h-fit type-caption-strong text-secondary">已启用</p>
-            <p data-name="GroupCount" class="w-fit h-fit type-caption text-secondary">5</p>
-          </div>
           <sp-use component="ModelRow" data-name="GPT" props="Mode: Manage; State: Default" class="w-full h-fit">
-            <sp-use data-name="Avatar" class="shown"><p data-name="Label">G</p></sp-use>
             <div data-name="Copy">
               <p data-name="Title">GPT</p>
-              <p data-name="Description" class="hidden"></p>
+              <p data-name="Description" class="shown">新任务默认 · 视觉</p>
             </div>
-            <sp-use data-name="Effort" props="Tone: Neutral" class="shown"><p data-name="Label">视觉</p></sp-use>
+            <sp-use data-name="TestModel" class="shown"></sp-use>
+            <sp-use data-name="Settings" data-click="overlay:连接/42 模型设置; position: center; relative-to: page; backdrop; close-outside"></sp-use>
             <sp-use data-name="Enabled" props="State: On" class="shown"></sp-use>
           </sp-use>
           <sp-use component="ModelRow" data-name="GPTMini" props="Mode: Manage; State: Default" class="w-full h-fit">
-            <sp-use data-name="Avatar" class="shown"><p data-name="Label">G</p></sp-use>
             <div data-name="Copy">
               <p data-name="Title">GPT Mini</p>
               <p data-name="Description" class="hidden"></p>
             </div>
+            <sp-use data-name="TestModel" class="shown"></sp-use>
             <sp-use data-name="Enabled" props="State: On" class="shown"></sp-use>
           </sp-use>
           <sp-use component="ModelRow" data-name="O" props="Mode: Manage; State: Default" class="w-full h-fit">
-            <sp-use data-name="Avatar" class="shown"><p data-name="Label">o</p></sp-use>
             <div data-name="Copy">
               <p data-name="Title">o 系列推理</p>
               <p data-name="Description" class="hidden"></p>
             </div>
+            <sp-use data-name="TestModel" class="shown"></sp-use>
             <sp-use data-name="Enabled" props="State: On" class="shown"></sp-use>
           </sp-use>
           <sp-use component="ModelRow" data-name="Image" props="Mode: Manage; State: Default" class="w-full h-fit">
-            <sp-use data-name="Avatar" class="shown"><p data-name="Label">G</p></sp-use>
             <div data-name="Copy">
               <p data-name="Title">GPT Image</p>
-              <p data-name="Description" class="hidden"></p>
+              <p data-name="Description" class="shown">视觉</p>
             </div>
-            <sp-use data-name="Effort" props="Tone: Neutral" class="shown"><p data-name="Label">视觉</p></sp-use>
+            <sp-use data-name="TestModel" class="shown"></sp-use>
             <sp-use data-name="Enabled" props="State: On" class="shown"></sp-use>
           </sp-use>
           <sp-use component="ModelRow" data-name="Long" props="Mode: Manage; State: Default" class="w-full h-fit">
-            <sp-use data-name="Avatar" class="shown"><p data-name="Label">G</p></sp-use>
             <div data-name="Copy">
               <p data-name="Title">GPT Long Context</p>
               <p data-name="Description" class="hidden"></p>
             </div>
+            <sp-use data-name="TestModel" class="shown"></sp-use>
             <sp-use data-name="Enabled" props="State: On" class="shown"></sp-use>
           </sp-use>
-          <div data-name="GroupDisabled" class="flex flex-row w-full h-fit items-center justify-start gap-1 pt-3 pb-1 px-3">
-            <sp-use component="Icon" data-name="Disclosure" props="Name: ChevronDown" class="w-icon-small h-icon-small">
-              <p data-name="Glyph" class="type-icon-small text-secondary"></p>
-            </sp-use>
-            <p data-name="GroupTitle" class="w-fit h-fit type-caption-strong text-secondary">未启用</p>
-            <p data-name="GroupCount" class="w-fit h-fit type-caption text-secondary">3</p>
-          </div>
           <sp-use component="ModelRow" data-name="OMini" props="Mode: Manage; State: Default" class="w-full h-fit">
-            <sp-use data-name="Avatar" class="shown"><p data-name="Label">o</p></sp-use>
             <div data-name="Copy">
               <p data-name="Title">o 系列推理 Mini</p>
               <p data-name="Description" class="hidden"></p>
             </div>
             <sp-use data-name="Enabled" props="State: Off" class="shown"></sp-use>
           </sp-use>
-          <sp-use component="ModelRow" data-name="GPTPro" props="Mode: Manage; State: Unavailable" class="w-full h-fit">
-            <sp-use data-name="Avatar" class="shown"><p data-name="Label">G</p></sp-use>
-            <div data-name="Copy">
-              <p data-name="Title">GPT Pro</p>
-              <p data-name="Description" class="shown">需要更高的账户等级</p>
-            </div>
-            <sp-use data-name="Enabled" props="State: Disabled" class="shown"></sp-use>
-          </sp-use>
           <sp-use component="ModelRow" data-name="Custom" props="Mode: Manage; State: Default" class="w-full h-fit">
-            <sp-use data-name="Avatar" class="shown"><p data-name="Label">M</p></sp-use>
             <div data-name="Copy">
               <p data-name="Title">我的自定义模型</p>
               <p data-name="Description" class="shown">手动添加 · 能力待确认</p>

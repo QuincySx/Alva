@@ -10,6 +10,6 @@ Do not hand-draw replacements or mix icon families. Keep the original 24-unit ca
 ## 业务域清单
 | 路径 | 职责 |
 |---|---|
-| *.svg | 68 selected, unmodified official Lucide vector assets |
+| *.svg | 73 selected, unmodified official Lucide vector assets |
 | glyphs.json | Pinned tarball/integrity, original font SVG hash, stable mappings and official outlined glyph paths |
 | LICENSE | Complete upstream Lucide ISC and Feather MIT copyright/permission notices |

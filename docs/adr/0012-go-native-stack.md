@@ -181,3 +181,8 @@ Go 的接口/函数/显式生命周期替代 Rust 特定接线形式；正确性
 tests/architecture 与 tests/extensibility、tools/qa；授权文件系统在 platform/host/workspace，
 模型文件/安全扩展分别在 extension/files 与 extension/security。包职责与 SDK 核心契约保留，
 实际地图与源码验收见 [当前架构](../ARCHITECTURE.md)、[MIGRATION](../../MIGRATION.md)。
+
+## 2026-11-16 MyGo 固定版本升级
+
+用户决定把“MyGo 固定版本”由 v0.7.4 升到 v0.9.1。仍是单一固定版本、Go 自绘、checksum 校验开启，
+本 ADR 的决策不变；升级后的测试、截图对比、HTML 块复核与已知行为变化见根 [MIGRATION](../../MIGRATION.md)。

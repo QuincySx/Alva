@@ -1,5 +1,5 @@
 // INPUT: Synthetic committed history pages, an in-memory TranscriptStore and the product projection
-// OUTPUT: Migrated desktop identity/tool/origin cases plus streaming, final replacement, boundary merge, trimming, legacy and paging regressions
+// OUTPUT: Migrated desktop identity/tool/origin cases plus streaming, final replacement, boundary merge, trimming, legacy, paging and committed call/attempt time span regressions
 // POS: [L7 Hub product] Pure Message Stream tests independent of MyGo, native windows and product mutation
 package product
 
@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/integration/engine"
@@ -294,6 +295,31 @@ func TestTranscriptStatusActivityAndSettlementBlocks(t *testing.T) {
 	}
 }
 
+func TestTranscriptStopIsNoErrorBlock(t *testing.T) {
+	w := NewTranscriptWindow(0)
+	w.Reset(chunkOf(
+		hub.HistoryEntry{Sequence: 1, SessionID: "s", TurnID: "t", AttemptID: "a", Input: "write a long article"},
+		hub.HistoryEntry{Sequence: 2, SessionID: "s", TurnID: "t", AttemptID: "a", Event: engine.Event{Kind: engine.MessageDelta, ID: "m", Text: "partial"}},
+		hub.HistoryEntry{Sequence: 3, SessionID: "s", TurnID: "t", AttemptID: "a", Event: engine.Event{Kind: engine.Error, Text: "已停止", Failure: engine.FailureCancelled}},
+		hub.HistoryEntry{Sequence: 4, SessionID: "s", TurnID: "t", AttemptID: "a", Event: engine.Event{Kind: engine.Completed, Outcome: engine.Cancelled}},
+		hub.HistoryEntry{Sequence: 5, SessionID: "s", TurnID: "t2", AttemptID: "b", Input: "again"},
+		hub.HistoryEntry{Sequence: 6, SessionID: "s", TurnID: "t2", AttemptID: "b", Event: engine.Event{Kind: engine.Error, Text: "Codex 异常退出（退出码 9）", Failure: engine.FailureExecution}},
+		hub.HistoryEntry{Sequence: 7, SessionID: "s", TurnID: "t2", AttemptID: "b", Event: engine.Event{Kind: engine.Completed, Outcome: engine.Failed}},
+	))
+	var errors []Block
+	for _, block := range w.Blocks() {
+		if block.Kind == BlockKindStatus && block.Name == "error" {
+			errors = append(errors, block)
+		}
+		if block.AttemptID == "a" && block.Kind == BlockKindReply && (block.Text != "partial" || block.Status != BlockStatusCancelled) {
+			t.Fatal("stopped reply lost its kept content or stopped state", block)
+		}
+	}
+	if len(errors) != 1 || errors[0].AttemptID != "b" || errors[0].Status != BlockStatusFailed {
+		t.Fatal("a Stop became an error block or a real failure lost its own", errors)
+	}
+}
+
 func turnEntries(seq *uint64, turn int, reply string) []hub.HistoryEntry {
 	id, attempt := fmt.Sprintf("t%d", turn), fmt.Sprintf("a%d", turn)
 	var out []hub.HistoryEntry
@@ -499,5 +525,100 @@ func TestTranscriptUnknownFinalPhaseDoesNotInheritCommentary(t *testing.T) {
 		if len(blocks) != 1 || blocks[0].Phase != "" || blocks[0].Text != "final with unknown phase" {
 			t.Fatal(backward, blocks)
 		}
+	}
+}
+
+// timed builds a committed entry of one session with its commit time in ms.
+func timed(seq uint64, at int64, attempt string, e engine.Event) hub.HistoryEntry {
+	return hub.HistoryEntry{Sequence: seq, SessionID: "s", TurnID: "turn", AttemptID: attempt, Time: at, Event: e}
+}
+
+func TestTranscriptCallAndAttemptSpansComeFromCommitTimes(t *testing.T) {
+	input := hub.HistoryEntry{Sequence: 1, SessionID: "s", TurnID: "turn", AttemptID: "a", Time: 1_000, Input: "check it"}
+	start := timed(2, 2_000, "a", engine.Event{Kind: engine.ToolStart, ID: "call", Name: "tool"})
+	end := timed(3, 3_400, "a", engine.Event{Kind: engine.ToolEnd, ID: "call", Name: "tool", Text: "ok"})
+	done := timed(4, 87_000, "a", engine.Event{Kind: engine.Completed, Outcome: engine.Succeeded})
+
+	w := NewTranscriptWindow(0)
+	w.Reset(chunkOf(input, start))
+	running := blockByID(t, w, "a/call")
+	if _, known := running.Span.Duration(); known || running.Span.Start != 2_000 {
+		t.Fatal("a running call has no duration yet", running.Span)
+	}
+	if _, known := running.AttemptSpan.Duration(); known || running.AttemptSpan.Start != 1_000 {
+		t.Fatal("a running attempt has no elapsed time yet", running.AttemptSpan)
+	}
+	w.ApplyNewer(chunkOf(end, done))
+	call := blockByID(t, w, "a/call")
+	if d, known := call.Span.Duration(); !known || d != 1400*time.Millisecond {
+		t.Fatal("call duration", call.Span)
+	}
+	for _, b := range w.Blocks() {
+		if d, known := b.AttemptSpan.Duration(); !known || d != 86*time.Second {
+			t.Fatal("attempt elapsed is shared by its blocks", b.ID, b.AttemptSpan)
+		}
+	}
+
+	// The same facts across a page edge: the older page holds the input and
+	// the call's start, the newer one its end and the attempt's Completed.
+	w = NewTranscriptWindow(0)
+	w.Reset(chunkOf(end, done))
+	if span := blockByID(t, w, "a/call").Span; span.Start != 0 || span.End != 3_400 {
+		t.Fatal("a call whose start is outside the window has no start", span)
+	}
+	if _, known := blockByID(t, w, "a/call").AttemptSpan.Duration(); known {
+		t.Fatal("an attempt whose start is outside the window has no elapsed time")
+	}
+	w.ApplyOlder(chunkOf(input, start))
+	call = blockByID(t, w, "a/call")
+	if call.Span != (TimeSpan{Start: 2_000, End: 3_400}) || call.AttemptSpan != (TimeSpan{Start: 1_000, End: 87_000}) {
+		t.Fatal("page edge merge lost a span edge", call.Span, call.AttemptSpan)
+	}
+}
+
+func TestTranscriptLaterAttemptsStartAtTheirFallbackOrContinuation(t *testing.T) {
+	w := NewTranscriptWindow(0)
+	w.Reset(chunkOf(
+		hub.HistoryEntry{Sequence: 1, SessionID: "s", TurnID: "turn", AttemptID: "first", Time: 1_000, Input: "go"},
+		timed(2, 1_500, "first", engine.Event{Kind: engine.Error, Text: "rate limited", Failure: engine.FailureRateLimit}),
+		timed(3, 1_600, "first", engine.Event{Kind: engine.Completed, Outcome: engine.Failed}),
+		hub.HistoryEntry{Sequence: 4, SessionID: "s", TurnID: "turn", AttemptID: "second", Time: 2_000, Timeline: &hub.TimelineEvent{Kind: "automatic_fallback", Text: "fallback"}},
+		timed(5, 2_500, "second", engine.Event{Kind: engine.ToolStart, ID: "ask", Name: "tool"}),
+		timed(6, 2_600, "second", engine.Event{Kind: engine.ToolEnd, ID: "ask", Name: "tool", Text: "yielded"}),
+		timed(7, 2_700, "second", engine.Event{Kind: engine.Completed, Outcome: engine.Waiting, Wait: &engine.WaitCheckpoint{Revision: 1, Requests: 1, ExpiresAt: 1, Calls: []string{"ask"}}}),
+		hub.HistoryEntry{Sequence: 8, SessionID: "s", TurnID: "turn", AttemptID: "third", Time: 600_000, Timeline: &hub.TimelineEvent{Kind: hub.TimelineWaitResumed, Text: "continued"}},
+		timed(9, 600_100, "third", engine.Event{Kind: engine.ToolStart, ID: "next", Name: "tool"}),
+		timed(10, 600_300, "third", engine.Event{Kind: engine.ToolEnd, ID: "next", Name: "tool", Text: "ok"}),
+		timed(11, 605_000, "third", engine.Event{Kind: engine.Completed, Outcome: engine.Succeeded}),
+	))
+	if span := blockByID(t, w, "second/ask").AttemptSpan; span != (TimeSpan{Start: 2_000, End: 2_700}) {
+		t.Fatal("a fallback attempt starts at its fallback record", span)
+	}
+	if _, known := blockByID(t, w, "second/ask").Span.Duration(); known {
+		t.Fatal("a call that yielded into a wait has no end time of its own")
+	}
+	next := blockByID(t, w, "third/next")
+	if next.AttemptSpan != (TimeSpan{Start: 600_000, End: 605_000}) {
+		t.Fatal("a continued attempt excludes the wait before it", next.AttemptSpan)
+	}
+	if d, _ := next.Span.Duration(); d != 200*time.Millisecond {
+		t.Fatal(next.Span)
+	}
+}
+
+func TestTranscriptEntriesWithoutCommitTimesHaveNoSpans(t *testing.T) {
+	w := NewTranscriptWindow(0)
+	w.Reset(chunkOf(
+		hub.HistoryEntry{Sequence: 1, SessionID: "s", TurnID: "turn", AttemptID: "a", Input: "legacy"},
+		timed(2, 0, "a", engine.Event{Kind: engine.ToolStart, ID: "call", Name: "tool"}),
+		timed(3, 0, "a", engine.Event{Kind: engine.ToolEnd, ID: "call", Name: "tool"}),
+		timed(4, 0, "a", engine.Event{Kind: engine.Completed, Outcome: engine.Succeeded}),
+	))
+	call := blockByID(t, w, "a/call")
+	if call.Span != (TimeSpan{}) || call.AttemptSpan != (TimeSpan{}) {
+		t.Fatal("records without commit times invented a span", call.Span, call.AttemptSpan)
+	}
+	if _, known := (TimeSpan{Start: 5, End: 4}).Duration(); known {
+		t.Fatal("an inverted span has no duration")
 	}
 }

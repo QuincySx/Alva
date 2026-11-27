@@ -17,6 +17,7 @@ import (
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/apps/hub/bootstrap"
 	"github.com/QuincySx/Alva/apps/hub/product"
+	kittheme "github.com/QuincySx/Alva/apps/ui/kit/theme"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
@@ -52,7 +53,7 @@ func choosePreference(t *testing.T, tester *ui.Tester, label, value string) {
 
 func openPreferencePage(t *testing.T, p *NativePage, tester *ui.Tester) {
 	t.Helper()
-	if err := tester.Click("General settings"); err != nil {
+	if err := tester.Click("Open settings"); err != nil {
 		t.Fatal(err)
 	}
 	settlePreferences(t, p, tester)
@@ -105,6 +106,9 @@ func TestNativeGeneralPreferencesExplicitSaveSharedAppearanceAndReopen(t *testin
 	before := a.Service.Preferences.Snapshot()
 	choosePreference(t, tester, "Color theme", "dark")
 	choosePreference(t, tester, "Body size", "16")
+	if _, ok := tester.AccessByRole(ui.RoleStatus, "有未保存的更改"); !ok {
+		t.Fatal("the form does not identify its pending draft beside Save")
+	}
 	stored, err := a.Store.Preferences(t.Context())
 	if err != nil || stored != before || a.Service.Preferences.Snapshot() != before || theme.Dark || theme.FontSize != 14 || theme.Spacing != 4 {
 		t.Fatal("editing changed committed appearance or storage", stored, err, *theme)
@@ -113,6 +117,9 @@ func TestNativeGeneralPreferencesExplicitSaveSharedAppearanceAndReopen(t *testin
 		t.Fatal(err)
 	}
 	settlePreferences(t, p, tester)
+	if _, ok := tester.AccessByRole(ui.RoleStatus, "偏好已保存"); !ok {
+		t.Fatal("the form did not expose the successful save beside its actions")
+	}
 	otherTester.Frame()
 	want := hub.Preferences{Revision: before.Revision + 1, Theme: "dark", Density: before.Density, FontSize: 16}
 	stored, err = a.Store.Preferences(t.Context())
@@ -120,8 +127,11 @@ func TestNativeGeneralPreferencesExplicitSaveSharedAppearanceAndReopen(t *testin
 	if err != nil || stored != want || p.preferences.base != want || other.preferences.base != want || !theme.Dark || !otherTheme.Dark || theme.FontSize != 16 || otherTheme.FontSize != 16 || theme.Spacing != 4 || otherTheme.Spacing != 4 || labelAfter.H != labelBefore.H || labelAfter.H != 19.5 {
 		t.Fatal("saved reading theme or fixed normal UI label scale did not reach both observers", stored, err, *theme, *otherTheme, labelBefore, labelAfter)
 	}
-	tester.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1.5})
-	if theme.FontSize != 24 {
+	tester.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1.5, HighContrast: true})
+	darkPalette := kittheme.Dark
+	darkText := kittheme.UI(darkPalette.Text)
+	if theme.FontSize != 24 || theme.Border != kittheme.UI(darkPalette.Border).Mix(darkText, .45) ||
+		theme.TextMuted != kittheme.UI(darkPalette.Secondary).Mix(darkText, .4) {
 		t.Fatal("system accessibility preferences were lost", *theme)
 	}
 	sessions, err := a.Store.ListSessions(t.Context(), 100)
@@ -166,17 +176,19 @@ func TestNativeGeneralPreferencesCanonicalRowsKeepSelectKeyboardAndDraftValues(t
 			t.Fatalf("canonical preference copy is missing: %s", text)
 		}
 	}
-	title, _ := tester.Find("General page title")
-	card, _ := tester.Find("Preferences appearance")
+	pageTitle, titleOK := tester.AccessByRole(ui.RoleHeading, "通用")
+	title := pageTitle.Bounds
+	appearance, _ := tester.Find("Preferences appearance")
+	reading, _ := tester.Find("Preferences reading")
 	save, _ := tester.Find("Save preferences")
-	if card.Y < title.Y+title.H+16 || save.Y < card.Y+card.H || save.H != 32 {
-		t.Fatal("page title, appearance card and explicit save are out of order", title, card, save)
+	if !titleOK || appearance.Y < title.Y+title.H+16 || reading.Y < appearance.Y+appearance.H+16 || save.Y < reading.Y+reading.H || save.H != 32 {
+		t.Fatal("page title, appearance and reading groups or explicit save are out of order", title, appearance, reading, save)
 	}
-	for _, label := range []string{"Color theme", "Body size"} {
+	for label, group := range map[string]ui.Rect{"Color theme": appearance, "Body size": reading} {
 		name, okName := tester.Find(label)
 		trigger, okTrigger := tester.Find("Select " + label)
-		if !okName || !okTrigger || trigger.H != 32 || name.X < card.X || trigger.X+trigger.W > card.X+card.W || math.Abs(float64(name.Y+name.H/2-trigger.Y-trigger.H/2)) > 1 {
-			t.Fatalf("flat setting row %s lost its shared bounds, 36px trigger or vertical centering: %+v %+v", label, name, trigger)
+		if !okName || !okTrigger || trigger.H != 32 || name.X < group.X || trigger.X+trigger.W > group.X+group.W || math.Abs(float64(name.Y+name.H/2-trigger.Y-trigger.H/2)) > 1 {
+			t.Fatalf("setting row %s lost its shared bounds, 32px trigger or vertical centering: %+v %+v", label, name, trigger)
 		}
 	}
 	before := s.Preferences.Snapshot()
@@ -236,14 +248,14 @@ func TestNativeGeneralPreferencesRetainsDraftAcrossWindowsConflictAndReload(t *t
 	}
 	settlePreferences(t, second, secondTester)
 	firstTester.Frame()
-	if first.preferences.theme != "dark" || first.preferences.base != base || !first.preferences.dirty() || firstTheme.Dark || firstTheme.Spacing != 4 || !firstTester.HasText("Your draft is retained") {
+	if first.preferences.theme != "dark" || first.preferences.base != base || !first.preferences.dirty() || firstTheme.Dark || firstTheme.Spacing != 4 || !firstTester.HasText("偏好已在其他窗口或客户端更改。") {
 		t.Fatal("external save overwrote draft or draft changed committed theme", first.preferences, *firstTheme)
 	}
 	if err := firstTester.Click("Save preferences"); err != nil {
 		t.Fatal(err)
 	}
 	settlePreferences(t, first, firstTester)
-	if first.preferences.theme != "dark" || first.preferences.base != base || !firstTester.HasText("Your draft is retained") || s.Preferences.Snapshot().Revision != base.Revision+1 {
+	if first.preferences.theme != "dark" || first.preferences.base != base || !firstTester.HasText("偏好已在其他窗口或客户端更改。") || s.Preferences.Snapshot().Revision != base.Revision+1 {
 		t.Fatal("conflict lost draft or committed stale values", first.preferences)
 	}
 	if err := firstTester.Click("Reload preferences"); err != nil {
@@ -340,7 +352,11 @@ func TestNativeGeneralPreferencesReadSaveAndCanceledStorageKeepDraftAndSavedValu
 		}
 		settlePreferences(t, p, tester)
 		stored, err := store.PreferencesStore.Preferences(t.Context())
-		if err != nil || stored != before || s.Preferences.Snapshot() != before || p.preferences.base != before || p.preferences.theme != "dark" || !p.preferences.dirty() || !tester.HasText("Your draft is retained") {
+		want := "无法保存偏好。"
+		if failure == 2 {
+			want = "保存已取消。"
+		}
+		if err != nil || stored != before || s.Preferences.Snapshot() != before || p.preferences.base != before || p.preferences.theme != "dark" || !p.preferences.dirty() || !tester.HasText(want) {
 			t.Fatal("failed/canceled save changed committed state or lost draft", failure, p.preferences, stored, err)
 		}
 	}

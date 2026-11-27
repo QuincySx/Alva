@@ -29,6 +29,7 @@ Owner/session identifiers are opaque, not paths. Owner is injected by trusted pr
 | Redaction policy | ../redaction/ | Shared pure known-credential policy; no concrete store dependency for consumers |
 | Child facts | child.go | Atomic actual child creation/parent intent link and metadata-only ancestry lookup |
 | Child inspection | child_read.go | Exact bounded typed-link/hash and intent-index validation without restoring runtime or parent bodies |
+| Child listing | child_list.go | Parent/link-sequence indexed pagination of verified child links and exact parent call intent/outcome positions, without scanning conversations |
 | Child regressions | child_test.go | Causal intent requirements, atomic identity/link, owner isolation and no inherited artifact access |
 | Regressions | repository_test.go | Atomicity, reopen, corruption, isolation, bounded reads, recovery and v3→v4 upgrade with zero-instant old rows |
 | Backend conformance | contract_test.go | SDK共用原子性、身份、游标与取消验收 |

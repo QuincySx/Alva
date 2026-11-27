@@ -29,19 +29,17 @@ func (v *directView) Build(c *ui.Context) {
 	m := v.Model
 	ui.Column(c).Fill().Padding(16).Gap(10).Children(func() {
 		ui.Row(c).Gap(12).Children(func() {
-			ui.Text(c, "ALVA · Go native foundation").FontSize(20).Bold().Grow(1)
-			mode := "LIVE · explicit provider"
+			ui.Text(c, "ALVA · Direct").Role(ui.RoleHeading).Level(1).FontSize(20).Bold().Grow(1)
+			ui.Text(c, "Temporary session").Focusable().Tooltip("Closing Alva discards this conversation.").FontSize(12).TextColor(c.Theme().TextMuted)
+			mode := "LIVE"
 			if m.RouteLabel != "" {
 				mode = "LIVE · " + m.RouteLabel
 			}
 			if m.Demo {
-				mode = "DEMO · local fixture, no model service"
+				mode = "DEMO · local fixture"
 			}
 			ui.Text(c, mode).FontSize(12).TextColor(c.Theme().TextMuted)
 		})
-		ui.Text(c, "Self-drawn MyGo · no WebView, React, JavaScript or frontend server").FontSize(12).TextColor(c.Theme().TextMuted)
-		ui.Text(c, "In-process conversation only. Closing this app loses this session; restarting does not restore old Rust data.").FontSize(12)
-		ui.Text(c, "This volatile mode sends text only. Use --data-dir for durable direct sessions, file references, approvals and Inspector; Hub owns multi-engine branches and teams.").FontSize(12).TextColor(c.Theme().TextMuted)
 		v.NativeView.Build(c)
 	})
 }

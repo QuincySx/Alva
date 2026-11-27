@@ -239,17 +239,17 @@ func (p *NativePage) workspaceTargetProblem() string {
 		return problem
 	}
 	if p.workspaceTargetOptions(target).ValidateTarget(target) != nil {
-		return "这个 Agent 不支持已保存的模型参数，请在参数设置中调整后再发送。草稿已保留。"
+		return "这个 Agent 不支持已保存的模型参数，请在参数设置中调整。"
 	}
 	if p.Service.ValidateTarget(target) == nil {
 		return ""
 	}
 	if _, unavailable := p.workspaceHomeDefaultUnavailable(); unavailable {
 		// Never substitute another route for the explicit default.
-		return "默认模型「" + p.workspaceRouteName(target) + "」已停用或删除，请选择其他模型，或在设置中更换默认模型。草稿已保留。"
+		return "默认模型「" + p.workspaceRouteName(target) + "」已停用或删除，请选择其他模型，或在设置中更换默认模型。"
 	}
 	if hub.IsDemoTarget(target) {
-		return "该会话使用的演示模型已移除，请选择一个模型。草稿已保留。"
+		return "该会话使用的演示模型已移除，请选择一个模型。"
 	}
 	if hub.IsUnconfiguredTarget(target) {
 		if len(p.Service.AvailableTargets()) == 0 {
@@ -258,18 +258,18 @@ func (p *NativePage) workspaceTargetProblem() string {
 		return "请先选择一个模型再发送。"
 	}
 	if product.IsConnectionTarget(target) {
-		return "模型连接已更改或停用，请重新选择模型。草稿已保留。"
+		return "模型连接已更改或停用，请重新选择模型。"
 	}
-	return "模型路由已更改或停用，请重新选择模型。草稿已保留。"
+	return "模型路由已更改或停用，请重新选择模型。"
 }
 
 func (p *NativePage) workspaceGoalTargetProblem(target hub.Target) string {
 	if target.EngineID != "alva" && p.workspacePlanEnabled() {
-		return "计划模式需要 Alva Agent。请切回 Alva，或关闭计划模式后再发送。草稿已保留。"
+		return "计划模式需要 Alva Agent。请切回 Alva，或关闭计划模式后再发送。"
 	}
 	for _, selection := range p.composerSelections[p.selected] {
 		if target.EngineID != "alva" && selection.Intent == product.ComposerIntentPlan {
-			return "计划命令需要 Alva Agent。请切回 Alva，或移除计划引用后再发送。草稿已保留。"
+			return "计划命令需要 Alva Agent。请切回 Alva，或移除计划引用后再发送。"
 		}
 	}
 	if target.EngineID != "alva" {

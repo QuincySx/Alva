@@ -24,7 +24,6 @@ func (p *NativePage) buildWaitQuestion(c *ui.Context, request durable.Request, e
 	}
 	ui.Text(c, "Clarification: "+question.Header).Bold()
 	ui.Text(c, question.Prompt)
-	ui.Text(c, "Answers clarify the task. File, shell and network permissions use separate requests. Saving keeps execution suspended until Continue.").FontSize(workspaceFontCaption)
 	if len(request.Result) != 0 {
 		var answer interaction.Answer
 		if json.Unmarshal(request.Result, &answer) == nil {
@@ -86,7 +85,8 @@ func (p *NativePage) buildWaitQuestion(c *ui.Context, request durable.Request, e
 	if blank {
 		ui.Text(c, "Answer cannot be blank.").FontSize(workspaceFontCaption)
 	}
-	workspaceControlButton(c, "save-clarification", "Save clarification without executing", "primary", !enabled || err != nil || blank || len(data) == 0 || len(data) > 16<<10).OnClick(func() {
+	workspaceControlButton(c, "save-clarification", "Save clarification", "primary", !enabled || err != nil || blank || len(data) == 0 || len(data) > 16<<10).
+		Tooltip("Execution resumes when you choose Continue.").OnClick(func() {
 		p.resolveWait(request.ID, request.Binding, data)
 	})
 }

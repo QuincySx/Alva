@@ -355,6 +355,9 @@ func TestEditResendShowsTheSwitcherAndSwitchesBack(t *testing.T) {
 	if _, ok := tester.Find("Edited message"); !ok {
 		t.Fatal("the edit editor must replace the bubble", tester.Texts())
 	}
+	if resend, ok := tester.Access("重新发送"); !ok || resend.Description != "从这条消息创建新版本。可以切回旧版本。" || tester.HasText(resend.Description) {
+		t.Fatal("version consequence should be available on demand", resend)
+	}
 	saveThreadScreenshot(t, tester, "edit-resend-editor.png")
 	page.thread.editText = "bravo edited"
 	page.submitVersionEdit()

@@ -171,12 +171,11 @@ func (p *NativePage) readMedia(uri string, preview bool) {
 func (p *NativePage) buildMedia(c *ui.Context) {
 	ui.Scroll(c).Grow(1).MinHeight(0).Gap(8).Children(func() {
 		ui.Text(c, "Media evidence · read only").Bold()
-		ui.Text(c, "Opening lists metadata only. Original uploads are unchanged and not automatic model input. Click a manifest for losses/frame times; Preview verifies derivative bytes. Only explicit Play starts an independently approved local decoder, never a model or media selection.").FontSize(11)
 		ui.Row(c).Gap(6).Children(func() {
 			ui.Button(c, "Original upload index").Disabled(p.paneBusy).OnClick(func() { p.mediaNavigate("sources", "") })
 			ui.Button(c, "Selections and delivery receipts").Disabled(p.paneBusy).OnClick(func() { p.mediaNavigate("selections", "") })
-			ui.Button(c, "Refresh media index").Disabled(p.paneBusy).OnClick(func() { p.media.Back = nil; p.loadMedia(0, 0) })
-			ui.Button(c, "Close media evidence").OnClick(func() { p.setPane("") })
+			workspaceIconAction(c, "media-refresh", "Refresh media index", "refresh-cw").Disabled(p.paneBusy).OnClick(func() { p.media.Back = nil; p.loadMedia(0, 0) })
+			workspaceIconAction(c, "media-close", "Close media evidence", "x").OnClick(func() { p.setPane("") })
 		})
 		ui.Text(c, "Branch: "+p.media.Branch+" · page: "+p.media.Mode).FontSize(11)
 		ui.Row(c).Gap(6).Children(func() {
@@ -212,11 +211,13 @@ func (p *NativePage) buildMedia(c *ui.Context) {
 					ui.Button(c.Key("receipts-"+entry.Info.ID), "Read delivery receipt index").Disabled(p.paneBusy).OnClick(func() { p.mediaNavigate("receipts", entry.Info.Name) })
 				})
 			case "receipts":
-				ui.Button(c.Key(entry.Info.ID), "Read receipt state").Disabled(p.paneBusy).OnClick(func() { p.readMedia(entry.Info.Reference().URI, false) })
+				ui.Button(c.Key(entry.Info.ID), "Read receipt state").
+					Tooltip("Invocation intent and observed responses have separate receipt states.").
+					Disabled(p.paneBusy).OnClick(func() { p.readMedia(entry.Info.Reference().URI, false) })
 			}
 		}
 		if len(p.media.Page.Entries) == 0 && !p.paneBusy {
-			ui.Text(c, "No committed entries in this page range. This does not prove media was never read or delivered through another path.").FontSize(11)
+			ui.Text(c, "No committed entries in this page range.").Role(ui.RoleStatus).FontSize(11)
 		}
 		ui.Row(c).Gap(6).Children(func() {
 			ui.Button(c, "Previous media page").Disabled(p.paneBusy || len(p.media.Back) == 0).OnClick(func() {
@@ -230,14 +231,11 @@ func (p *NativePage) buildMedia(c *ui.Context) {
 				p.loadMedia(p.media.Page.Next, p.media.Page.HighWater)
 			})
 		})
-		ui.Text(c, "Prepared != sent. model_chain_invocation_intent is a durable intent before invoking the model chain, not proof of network acceptance. Response observation is not visual understanding. No automatic retry or replay; selected originals/audio/full video are never implied.").FontSize(11)
 		if p.media.PreviewBytes > 0 {
-			ui.Text(c, fmt.Sprintf("Explicit preview verified %d immutable derivative bytes. Local preview is not model delivery.", p.media.PreviewBytes)).FontSize(11)
+			ui.Text(c, fmt.Sprintf("Verified preview · %d bytes", p.media.PreviewBytes)).Role(ui.RoleStatus).FontSize(11)
 		}
 		if p.media.Bitmap != nil {
 			ui.Image(c, p.media.Bitmap).Width(400).MaxHeight(400).Fit(ui.Contain).Label("Verified derived media preview")
-		} else if p.media.PreviewBytes > 0 && !p.playerBusy {
-			ui.Text(c, "Verification did not autoplay. Explicit Play reads this selected derivative again.").FontSize(11)
 		}
 		p.buildPlayback(c)
 		if p.media.JSON != "" {

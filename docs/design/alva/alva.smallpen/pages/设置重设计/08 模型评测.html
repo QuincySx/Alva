@@ -1,0 +1,181 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>设置重设计 / 08 模型评测</title>
+  <link rel="stylesheet" href="../../tokens.css">
+</head>
+<body data-canvas="01 产品界面" class="w-viewport-width h-viewport-height flex flex-row items-start justify-start gap-3 pt-2 pb-3 px-3 bg-canvas">
+  <!-- 设置重设计提案。示例配置与状态仅供审阅。相关规格：requirements/providers.md、../../MODEL-EVALUATION.md。 -->
+  <div data-name="SettingsRail" class="flex flex-col w-navigation h-full items-start justify-start gap-6 px-3 py-4 bg-sidebar">
+    <div data-name="RailHeader" class="flex flex-col w-full h-fit items-start justify-start gap-4">
+      <sp-use data-name="ReturnToWorkspace" component="Button" props="Kind: Ghost; State: Default; Content: Leading" class="w-fit h-control-height" data-click="工作台/22 对话与面板">
+        <sp-use data-name="Icon" props="Name: ChevronLeft"></sp-use>
+        <p data-name="Label">返回工作台</p>
+      </sp-use>
+      <div data-name="RailTitle" class="flex flex-col w-full h-fit items-start justify-start pl-2">
+        <p data-name="Title" class="w-full h-fit type-heading-strong text-text">设置</p>
+      </div>
+    </div>
+    <div data-name="GeneralGroup" class="flex flex-col w-full h-fit items-start justify-start gap-2">
+      <div data-name="GroupLabel" class="flex flex-col w-full h-fit items-start justify-start pl-2">
+        <p data-name="Label" class="w-full h-fit type-caption text-secondary">应用</p>
+      </div>
+      <div data-name="Links" class="flex flex-col w-full h-fit items-start justify-start gap-1">
+        <sp-use data-name="General" component="NavItem" props="State: Default; Depth: Root" class="w-full h-control-row" data-click="设置重设计/01 通用">
+          <sp-use data-name="Icon" props="Name: Sliders"></sp-use>
+          <p data-name="Label">通用</p>
+          <p data-name="Meta" class="hidden"></p>
+        </sp-use>
+        <sp-use data-name="Models" component="NavItem" props="State: Default; Depth: Root" class="w-full h-control-row" data-click="设置重设计/02 模型与连接">
+          <sp-use data-name="Icon" props="Name: Link"></sp-use>
+          <p data-name="Label">模型与连接</p>
+          <p data-name="Meta" class="hidden"></p>
+        </sp-use>
+        <sp-use data-name="Tools" component="NavItem" props="State: Default; Depth: Root" class="w-full h-control-row" data-click="设置重设计/03 插件与工具">
+          <sp-use data-name="Icon" props="Name: Plugin"></sp-use>
+          <p data-name="Label">插件与工具</p>
+          <p data-name="Meta" class="hidden"></p>
+        </sp-use>
+      </div>
+    </div>
+    <div data-name="ContextGroup" class="flex flex-col w-full h-fit items-start justify-start gap-2">
+      <div data-name="GroupLabel" class="flex flex-col w-full h-fit items-start justify-start pl-2">
+        <p data-name="Label" class="w-full h-fit type-caption text-secondary">工作区与数据</p>
+      </div>
+      <div data-name="Links" class="flex flex-col w-full h-fit items-start justify-start gap-1">
+        <sp-use data-name="Context" component="NavItem" props="State: Default; Depth: Root" class="w-full h-control-row" data-click="设置重设计/04 项目规则与 Skills">
+          <sp-use data-name="Icon" props="Name: Folder"></sp-use>
+          <p data-name="Label">项目规则与 Skills</p>
+          <p data-name="Meta" class="hidden"></p>
+        </sp-use>
+        <sp-use data-name="Permission" component="NavItem" props="State: Default; Depth: Root" class="w-full h-control-row" data-click="设置重设计/05 权限与审批">
+          <sp-use data-name="Icon" props="Name: Shield"></sp-use>
+          <p data-name="Label">权限与审批</p>
+          <p data-name="Meta" class="hidden"></p>
+        </sp-use>
+        <sp-use data-name="Data" component="NavItem" props="State: Default; Depth: Root" class="w-full h-control-row" data-click="设置重设计/06 数据与存储">
+          <sp-use data-name="Icon" props="Name: Database"></sp-use>
+          <p data-name="Label">数据与存储</p>
+          <p data-name="Meta" class="hidden"></p>
+        </sp-use>
+      </div>
+    </div>
+    <div data-name="GatewayGroup" class="flex flex-col w-full h-fit items-start justify-start gap-2">
+      <div data-name="GroupLabel" class="flex flex-col w-full h-fit items-start justify-start pl-2">
+        <p data-name="Label" class="w-full h-fit type-caption text-secondary">开发</p>
+      </div>
+      <div data-name="Links" class="flex flex-col w-full h-fit items-start justify-start gap-1">
+        <sp-use data-name="Gateway" component="NavItem" props="State: Default; Depth: Root" class="w-full h-control-row" data-click="设置重设计/07 Gateway">
+          <sp-use data-name="Icon" props="Name: Globe"></sp-use>
+          <p data-name="Label">Gateway</p>
+          <p data-name="Meta" class="hidden"></p>
+        </sp-use>
+        <sp-use data-name="Evaluation" component="NavItem" props="State: Selected; Depth: Root" class="w-full h-control-row">
+          <sp-use data-name="Icon" props="Name: Chart"></sp-use>
+          <p data-name="Label">模型评测</p>
+          <p data-name="Meta" class="hidden"></p>
+        </sp-use>
+      </div>
+    </div>
+  </div>
+  <div data-name="SettingsRegion" class="flex flex-col w-full h-full min-w-0 items-start justify-start gap-8 p-6 rounded-card bg-surface">
+    <div data-name="PageHeader" class="flex flex-col w-full h-fit items-start justify-start gap-1 pb-4 border-b border-border border-inside">
+      <p data-name="Title" class="w-full h-fit font-family text-display font-strong leading-[1.5] text-text">模型评测</p>
+    </div>
+    <div data-name="PageBody" class="flex flex-row w-full h-fit items-start justify-start gap-6">
+      <div data-name="Primary" class="flex flex-col w-full h-fit items-start justify-start min-w-0 gap-6">
+        <div data-name="Modes" class="flex flex-row w-full h-fit items-center justify-start gap-1">
+          <sp-use data-name="Test" component="Button" props="Kind: Primary; State: Default; Content: Text" class="w-fit h-control-height">
+            <p data-name="Label">接入测试</p>
+          </sp-use>
+          <sp-use data-name="Model" component="Button" props="Kind: Ghost; State: Default; Content: Text" class="w-fit h-control-height">
+            <p data-name="Label">模型评估</p>
+          </sp-use>
+          <sp-use data-name="Tool" component="Button" props="Kind: Ghost; State: Default; Content: Text" class="w-fit h-control-height">
+            <p data-name="Label">工具评估</p>
+          </sp-use>
+          <sp-use data-name="Agent" component="Button" props="Kind: Ghost; State: Default; Content: Text" class="w-fit h-control-height">
+            <p data-name="Label">Agent 评估</p>
+          </sp-use>
+        </div>
+        <div data-name="TestSetup" class="flex flex-col w-full h-fit items-start justify-start gap-2">
+          <div data-name="Heading" class="flex flex-col w-full h-fit items-start justify-start gap-1">
+            <p data-name="Title" class="w-full h-fit type-subtitle-strong text-text">接入测试配置</p>
+          </div>
+          <div data-name="Model" class="flex flex-row w-full h-fit items-center justify-start gap-2 py-3 border-b border-border border-inside">
+            <div data-name="Copy" class="flex flex-col w-full h-fit items-start justify-start min-w-0 gap-1">
+              <p data-name="Title" class="w-full h-fit type-body-strong text-text">模型</p>
+            </div>
+            <sp-use data-name="Change" component="Button" props="Kind: Secondary; State: Default; Content: Text" class="w-fit h-control-height">
+              <p data-name="Label">选择模型</p>
+            </sp-use>
+          </div>
+          <div data-name="Repeats" class="flex flex-row w-full h-fit items-center justify-start gap-2 py-3 border-b border-border border-inside">
+            <div data-name="Copy" class="flex flex-col w-full h-fit items-start justify-start min-w-0 gap-1">
+              <p data-name="Title" class="w-full h-fit type-body-strong text-text">每题次数</p>
+            </div>
+            <sp-use data-name="Value" component="Badge" props="Tone: Neutral" class="w-fit h-fit">
+              <p data-name="Label">1 次</p>
+            </sp-use>
+          </div>
+          <div data-name="Limit" class="flex flex-row w-full h-fit items-center justify-start gap-2 py-3">
+            <div data-name="Copy" class="flex flex-col w-full h-fit items-start justify-start min-w-0 gap-1">
+              <p data-name="Title" class="w-full h-fit type-body-strong text-text">请求上限</p>
+            </div>
+            <sp-use data-name="Value" component="Badge" props="Tone: Neutral" class="w-fit h-fit">
+              <p data-name="Label">5 次</p>
+            </sp-use>
+          </div>
+          <div data-name="Actions" class="flex flex-row w-full h-fit items-center justify-start gap-2 justify-end">
+            <sp-use data-name="Preview" component="Button" props="Kind: Secondary; State: Default; Content: Text" class="w-fit h-control-height">
+              <p data-name="Label">预览计划</p>
+            </sp-use>
+          </div>
+        </div>
+        <div data-name="Evidence" class="flex flex-col w-full h-fit items-start justify-start gap-2">
+          <div data-name="Heading" class="flex flex-col w-full h-fit items-start justify-start gap-1">
+            <p data-name="Title" class="w-full h-fit type-subtitle-strong text-text">运行证据</p>
+          </div>
+          <div data-name="Report" class="flex flex-row w-full h-fit items-center justify-start gap-2 py-3">
+            <div data-name="Copy" class="flex flex-col w-full h-fit items-start justify-start min-w-0 gap-1">
+              <p data-name="Title" class="w-full h-fit type-body-strong text-text">报告</p>
+            </div>
+            <sp-use data-name="Value" component="Badge" props="Tone: Neutral" class="w-fit h-fit">
+              <p data-name="Label">尚无报告</p>
+            </sp-use>
+          </div>
+        </div>
+      </div>
+      <div data-name="Secondary" class="flex flex-col w-panel h-fit items-start justify-start gap-4">
+        <div data-name="PlanDetail" class="flex flex-col w-full h-fit items-start justify-start gap-3 p-4 rounded-card bg-subtle">
+          <div data-name="PanelIdentity" class="flex flex-row w-full h-fit items-center justify-start gap-2">
+            <sp-use data-name="Icon" component="Icon" props="Name: List" class="w-icon-size h-icon-size"></sp-use>
+            <p data-name="Caption" class="w-full h-fit type-caption text-secondary">计划预览示例</p>
+          </div>
+          <p data-name="PanelTitle" class="w-full h-fit type-heading-strong text-text">最多 5 次请求</p>
+          <div data-name="PlanFacts" class="flex flex-col w-full h-fit items-start justify-start">
+            <div data-name="Check" class="flex flex-row w-full h-fit items-center justify-start gap-2 py-2 border-b border-border border-inside">
+              <p data-name="Key" class="w-full h-fit type-body text-secondary">检查内容</p>
+              <p data-name="Value" class="w-fit h-fit type-body-strong text-text">提问工具</p>
+            </div>
+            <div data-name="Sent" class="flex flex-row w-full h-fit items-center justify-start gap-2 py-2 border-b border-border border-inside">
+              <p data-name="Key" class="w-full h-fit type-body text-secondary">已发送请求</p>
+              <p data-name="Value" class="w-fit h-fit type-body-strong text-text">0</p>
+            </div>
+            <div data-name="State" class="flex flex-row w-full h-fit items-center justify-start gap-2 py-2 border-b border-border border-inside">
+              <p data-name="Key" class="w-full h-fit type-body text-secondary">当前状态</p>
+              <p data-name="Value" class="w-fit h-fit type-body-strong text-text">待运行</p>
+            </div>
+          </div>
+          <p data-name="Billing" class="w-full h-fit type-caption text-secondary">预览计划不发请求；明确运行后才使用所选模型额度。</p>
+          <sp-use data-name="Run" component="Button" props="Kind: Primary; State: Default; Content: Leading" class="w-fit h-control-height">
+            <sp-use data-name="Icon" props="Name: Play"></sp-use>
+            <p data-name="Label">运行接入测试</p>
+          </sp-use>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

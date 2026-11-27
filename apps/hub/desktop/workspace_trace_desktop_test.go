@@ -1,5 +1,5 @@
 // INPUT: Actual product/native SQLite Turns written through Store.Record, the product TraceService and headless MyGo wheel, click and frame timing
-// OUTPUT: View switch keeping both scroll positions, earlier paging without jumps, selected step detail tabs, child enter/return, unsupported engines, search jumps, timeline clicks and an opt-in trace scroll frame gate
+// OUTPUT: View switch keeping both scroll positions, earlier paging without jumps, selected step detail tabs with bounded raw segments (next/previous), child enter/return, unsupported engines, search jumps, timeline clicks and an opt-in trace scroll frame gate
 // POS: [L7 Hub UI tests] Execution-trace view regressions without a model, process or OS window
 //go:build desktop
 
@@ -316,6 +316,32 @@ func TestWorkspaceTraceSelectedStepShowsDetailTabs(t *testing.T) {
 	if len(p.trace.rawText) <= first {
 		t.Fatal("load more did not append the next raw page")
 	}
+	// A full segment stops growing: the next pages replace it, and the
+	// previous segment comes back from its start, so a large record is never
+	// held whole.
+	firstPages, end := p.trace.rawText, p.trace.rawNext
+	p.trace.rawLimit = len(p.trace.rawText)
+	tester.Frame()
+	if _, ok := tester.Find("Load more raw record"); ok || !p.trace.rawMore {
+		t.Fatal("a full raw segment still grows", len(p.trace.rawText), p.trace.rawMore)
+	}
+	if detail, ok := tester.Find("Trace detail content"); ok {
+		tester.Scroll(detail.X+detail.W/2, detail.Y+detail.H/2, 0, 100000)
+		tester.Frame()
+	}
+	connectionClick(t, tester, "Next raw segment")
+	settleTrace(t, tester, p)
+	if p.trace.rawStart != end || len(p.trace.rawText) > 2048 || strings.HasPrefix(p.trace.rawText, firstPages[:16]) || !tester.HasText(fmt.Sprintf("第 %d–%d 字节，共 %d 字节", end+1, p.trace.rawNext, p.trace.rawTotal)) {
+		t.Fatal("next segment did not replace the shown pages", p.trace.rawStart, end, len(p.trace.rawText), tester.Texts())
+	}
+	connectionClick(t, tester, "Previous raw segment")
+	settleTrace(t, tester, p)
+	if p.trace.rawStart != 0 || len(p.trace.rawStarts) != 0 || !strings.HasPrefix(firstPages, p.trace.rawText) {
+		t.Fatal("previous segment did not return to the record start", p.trace.rawStart, p.trace.rawStarts)
+	}
+	if _, ok := tester.Find("Previous raw segment"); ok {
+		t.Fatal("the first segment offers a previous one")
+	}
 	if p.Service.Runtime.HasActive() {
 		t.Fatal("trace detail started execution")
 	}
@@ -384,7 +410,7 @@ func TestWorkspaceTraceUnsupportedEngineExplains(t *testing.T) {
 	p.selectSession(session.ID)
 	waitTranscript(t, tester, func() bool { return !p.polling && len(p.model.Messages) > 0 })
 	openTraceView(t, tester, p)
-	if !tester.HasText("当前分支的引擎没有提供执行轨迹，只能查看对话。") || p.trace.problem != "" || p.problem != "" || service.Runtime.HasActive() {
+	if !tester.HasText("当前引擎未提供执行轨迹") || p.trace.problem != "" || p.problem != "" || service.Runtime.HasActive() {
 		t.Fatal("engine without Inspector did not explain the missing trace", tester.Texts(), p.trace.problem, p.problem)
 	}
 }

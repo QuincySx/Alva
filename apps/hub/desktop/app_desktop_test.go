@@ -1,5 +1,5 @@
 // INPUT: testing, reflect, MyGo headless Tester and durable Hub service fixtures
-// OUTPUT: Native Hub startup, terminal ownership and sidebar freshness without changing page/cursor regressions
+// OUTPUT: Native Hub startup, terminal ownership, sidebar freshness without changing page/cursor and no-outcome-before-first-Turn regressions
 // POS: [L7 Hub product] No window launch, external model or subprocess execution
 //go:build desktop
 
@@ -47,20 +47,29 @@ func fixture(t *testing.T) (*product.HubService, chan engine.Request) {
 	return service, make(chan engine.Request, 1)
 }
 
-func workspaceTestOpenMenu(tester *ui.Tester) error {
-	if _, shown := tester.Find("More actions"); !shown {
-		if err := tester.Click("Open resource workspace"); err != nil {
-			return err
-		}
-	}
-	return tester.Click("More actions")
+func workspaceTestOpenConversationMenu(tester *ui.Tester) error {
+	return tester.Click("Current conversation actions")
 }
 
 func workspaceTestMenu(tester *ui.Tester, label string) error {
-	if err := workspaceTestOpenMenu(tester); err != nil {
+	if err := workspaceTestOpenConversationMenu(tester); err != nil {
 		return err
 	}
 	return tester.ChooseMenuItem(label)
+}
+
+func workspaceTestWorkbenchMenu(tester *ui.Tester, label string) error {
+	if err := tester.Click("Workbench actions"); err != nil {
+		return err
+	}
+	return tester.ChooseMenuItem(label)
+}
+
+func workspaceTestSettingsCategory(tester *ui.Tester, label string) error {
+	if err := tester.Click("Open settings"); err != nil {
+		return err
+	}
+	return tester.Click(label)
 }
 
 // Geometry and business-flow tests observe settled layout without changing the
@@ -155,5 +164,53 @@ func TestSidebarUsesFreshSelectedStatusWithoutRepaging(t *testing.T) {
 				t.Fatal("status observation executed an engine")
 			}
 		})
+	}
+}
+
+// G2-12: a task created without a Turn shows no outcome until it runs one.
+func TestNewTaskWithoutTurnShowsNoStatus(t *testing.T) {
+	service, requests := fixture(t)
+	session, err := service.Create(t.Context(), "Fresh task", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if session.Status != hub.NotStarted {
+		t.Fatal("a session without a Turn claimed an outcome", session.Status)
+	}
+	page := NewNativePage(service)
+	page.ctx = t.Context()
+	tester := ui.NewTester(workspaceStaticView(page), 1240, 850)
+	page.refreshSessions()
+	page.selectSession(session.ID)
+	waitNativePage(t, tester, page, func() bool {
+		return page.detail.Session.ID == session.ID && !page.chat.Busy && !page.sessionLoading && len(page.sessions) == 1
+	})
+	if label := page.sessionLabel(page.sessions[0]); label != "Fresh task" {
+		t.Fatal("sidebar label shows an outcome for a fresh task", label)
+	}
+	if status := page.workspaceComposerStatus(); status != "" || tester.HasText("已完成") || page.model.Status != view.Idle {
+		t.Fatal("composer shows an outcome for a fresh task", status, page.model.Status)
+	}
+	saveChatScreenshot(t, tester, "fx4-fresh-task-no-status.png")
+	// After a finished Turn the outcome shows as before.
+	claim, err := service.Store.BeginTurn(t.Context(), session.ID, "hello")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, event := range []engine.Event{{Kind: engine.SessionStarted, SessionID: "native-fresh"}, {Kind: engine.Message, SessionID: "native-fresh", ID: "a", Text: "hi"}, {Kind: engine.Completed, SessionID: "native-fresh", Outcome: engine.Succeeded}} {
+		if err = service.Store.Record(t.Context(), claim.Attempt.ID, event, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err = service.Store.FinishTurn(t.Context(), claim.Turn.ID, engine.Succeeded); err != nil {
+		t.Fatal(err)
+	}
+	page.loadTail()
+	waitNativePage(t, tester, page, func() bool { return page.detail.Session.Status == engine.Succeeded && !page.chat.Busy })
+	if label := page.sessionLabel(page.detail.Session); label != "Fresh task · completed" || page.workspaceComposerStatus() != "已完成" {
+		t.Fatal("finished Turn lost its outcome", label, page.workspaceComposerStatus())
+	}
+	if len(requests) != 0 {
+		t.Fatal("status observation executed an engine")
 	}
 }

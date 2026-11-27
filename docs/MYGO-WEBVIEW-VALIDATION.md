@@ -2,7 +2,7 @@
 
 2026-10-21。本文是依赖候选与隔离实验的检查记录，不是桌面技术栈变更 ADR。
 当时生产 `go.mod` / `go.sum` 保持 MyGo v0.5.5；没有把实验页面接入 Alva 产品或修改 SDK。
-后续2026-11-05的原生自绘窗口栏维护已将生产依赖固定为MyGo v0.7.4；仍是Go自绘。
+后续2026-11-05的原生自绘窗口栏维护已将生产依赖固定为MyGo v0.7.4，2026-11-16 按用户决定升级到 v0.9.1（HTML 块复核见文末）；仍是Go自绘。
 本文保留v0.6.0隔离实验的原始证据，不改标为新版混合界面验收；当前窗口验收见根MIGRATION。
 
 ## 结论
@@ -140,3 +140,69 @@ go test -mod=readonly -modfile=/tmp/alva-mygo-validation-QJJWJ1/alva-candidate.m
 
 `run_probe.py` 会打开并回收自建 GUI 测试窗口，应在 macOS 桌面会话中显式运行。
 它没有接入普通 CI，也没有替换产品 UI。后续是否升级生产依赖或变更自绘决策，应独立验收。
+
+## 2026-11-16 HTML 块 spike（MyGo v0.7.4，ADR 0013 §2 的准入检查）
+
+这一节是生产代码路径上的实测，不是隔离实验：消息流 Markdown 的 `html` 代码块钩子
+（`apps/hub/desktop/workspace_html_blocks_desktop.go`）经唯一的打开器
+（`html_preview_host_desktop.go`）创建 WebView。测试 `TestHTMLPreviewSpike`
+（`ALVA_HTML_SPIKE=1`，仅 macOS）用真实 `NativePage`、真实 MyGo 窗口和同一个打开器，
+不调用模型、不读账户。窗口是测试自己的：不激活应用、不抢键盘，5% 不透明、鼠标穿透、
+置于其他窗口之上（被别的窗口完全挡住时 MyGo 停止绘制，WebView 不会被摆放，截图为空）。
+滚轮事件直接发给本窗口的 `MyGoWebView` 对象，不经窗口服务器，不移动用户的指针。
+
+环境：Apple M4 Pro、macOS 27.2、Go 1.27.3、MyGo v0.7.4、系统 WebKit。证据在本机 scratchpad
+（`spike-result.json` 与两张页面截图），不入库；复现：
+
+```sh
+ALVA_HTML_SPIKE=1 ALVA_HTML_SPIKE_CYCLES=240 ALVA_HTML_SPIKE_DIR="$(mktemp -d)" \
+  go test -tags desktop,e2e ./apps/hub/desktop/ -run TestHTMLPreviewSpike -count=1 -v
+```
+
+预览页的装配：`PageOptions.Untrusted`、每次新建 `NewEphemeralSession`、`DevToolsDisabled`、
+`ScrollToContainer`；文档由自定义 scheme `alva-html://preview/<随机 token>/` 只对创建它的
+那一页供应一次，响应头带 `product.HTMLPreviewCSP` 加 `sandbox allow-scripts allow-same-origin`，
+文档第一个元素重复同一 CSP；WebKit 内容规则只放行 data:/blob:/about: 与该文档本身；
+预加载脚本在所有 frame 去掉 WebRTC 构造器和文件选择器；导航、新窗口、权限、下载全部拒绝。
+
+| 检查 | 结果 | 实测 |
+|---|---|---|
+| (a) 高度回传 | 通过 | 不可信页面不能调用 Go，由原生侧每 250 ms `Eval` 读内容高度（只认已解析的预览文档，夹在 64–1600 DIP）。777 px 盒子 + 8 px 边距：首次上报即 793，激活后 320 ms 行高到位；页面 1.5 s 时长高到 1093，激活后 1825 ms（变化后约 325 ms）行高更新 |
+| (b) 滚轮交接 | 通过 | `ScrollToContainer` 把网页上的滚轮交给外层原生消息列表：14 个精确（触控板）滚动事件含 began/changed/ended 与 momentum 阶段，每个 12 px，列表移动 168 px（逐像素一致），页面 `scrollY` 保持 0 |
+| (c) 断网 | 通过 | 测试页尝试 fetch、自身 scheme 的 fetch、XHR、WebSocket、EventSource、sendBeacon、Image、动态 script、URL 与 blob Worker、iframe、object、video、外链样式/字体/CSS url()、prefetch/preload/icon/dns-prefetch、表单提交、`location.href` 导航、window.open、主文档与 about:blank iframe 里的 RTCPeerConnection（STUN 指向本机 UDP）：全部被拦；本机 HTTP 金丝雀 0 次请求、UDP 0 包；34 次 CSP 违规事件同时来自响应头策略（含 sandbox）和 meta 策略；导航被取消 1 次，页面仍在；scheme 只供应 1 次、拒绝 0 次 |
+| (d) 无回调 | 通过 | `window.mygo` 与 `webkit.messageHandlers` 存在（MyGo 注入到每个页面），但 `mygo.call(...)` 与 `mygo.window.*` 都在 Go 侧被拒（"this page is untrusted"）；Alva 不绑定任何 Go 方法或事件，只注册预览 scheme（源码守卫测试）；页面 origin 为 `alva-html://preview`；localStorage 可写但只在本次内存会话，下一次激活读回为 null |
+| (e) 内存与生命周期 | 通过 | 后台串行 worker 先截图并销毁旧页，再创建新页；最多同时 1 个（worker 计数）。创建（到页面存在）首次 119 ms，之后中位 60 ms、p95 66 ms；销毁中位 1 ms、最大 2 ms。每次激活一个新的 WebContent 进程，约 31–32 MiB，旧进程全部退出（241 个 pid，停止后 0 个存活）。宿主进程 RSS：首页前 129 MiB → 1 次后 205 MiB → 20 次 265 MiB → 60 次 278 MiB → 120 次 281 MiB → 240 次 286 MiB → 停止后 287 MiB；Go 堆 in-use 稳定在约 14 MiB。截图按 1 像素/DIP 保存（最多 6 张/24 MiB，本次 4 张共 13 MB），242 次停止全部截到图 |
+
+结论：五项均满足，HTML 块按 ADR 0013 进入生产（F8b）。需要另外说明的边界：
+
+- 宿主 RSS 在 20 次之后趋平但不完全平：120→240 次多了约 5 MiB（每次约 40 KiB），来自 WebKit/AppKit
+  原生侧，Go 堆不增长。日常使用远低于这个激活次数，但长时间反复运行仍需在真实使用中观察。
+- 截图需要页面正在屏幕上显示：滚出视口或窗口被完全遮住时 WebKit 给出空图，此时卡片不保留截图，
+  只回到"运行预览"。
+- 高度上限 1600 DIP。页面不能自己滚动（滚轮交给消息列表），超出部分截断并提示。
+- 文件拖放到页面上、键盘焦点、横向滚动、缩放、选区拖动自动滚动、真人触控板惯性与鼠标滚轮手感，
+  以及 Windows/Linux，都没有在这里验证；真人点击「运行预览/停止预览」与暗色下的页面也待实机验收。
+
+## 2026-11-16 HTML 块 spike 复核（MyGo v0.9.1）
+
+用户决定把生产依赖从 v0.7.4 升到 v0.9.1 后，在同一生产代码路径上重跑 `TestHTMLPreviewSpike`：
+打开器、窗口设置与测量代码都没改，只把结果 JSON 里的版本从写死的 v0.7.4 改为读取构建信息。
+环境：Apple M4 Pro、macOS 27.2、Go 1.27.3、MyGo v0.9.1（`h1:vzMjSyahUjSk62+n+qmNXt8Bamyx1UNz359OyEDo/kg=`）、
+系统 WebKit；240 次激活（`ALVA_HTML_SPIKE_CYCLES=240`），复现命令同上节。证据在本机 scratchpad，不入库。
+无窗口的 HTML 块产品测试（`workspace_html_blocks_desktop_test.go`：静态卡片、单实例、源码与复制、回退、
+打开失败、换会话停止、关窗结束 worker、1 像素/DIP 快照、不绑定任何 Go 方法）在完整 `-tags desktop` 套件里同样通过。
+
+| 检查 | 结果 | v0.9.1 实测 | 与 v0.7.4 对比 |
+|---|---|---|---|
+| (a) 高度回传 | 通过 | 首次上报 793（打开后 282 ms），激活后 340 ms 行高到位；页面 1.5 s 时长到 1093，激活后 1850 ms（变化后约 350 ms）更新 | 数值相同，时延相差 25 ms 内 |
+| (b) 滚轮交接 | 通过 | 14 个精确滚动事件，每个 12 px，列表移动 168 px，页面 `scrollY` 保持 0 | 相同 |
+| (c) 断网 | 通过 | 上节列出的全部途径都被拦；本机 HTTP 金丝雀 0 次请求、UDP 0 包；34 次 CSP 违规；导航被取消 1 次；scheme 供应 1 次、拒绝 0 次 | 相同 |
+| (d) 无回调 | 通过 | `mygo.call(...)` 与 `mygo.window.*` 被拒（"this page is untrusted (PageOptions.Untrusted) and may not call Go methods"）；origin 为 `alva-html://preview`；localStorage 下一次激活读回 null | 相同 |
+| (e) 内存与生命周期 | 通过 | 最多同时 1 个；创建首次 137 ms，之后中位 53 ms、p95 63 ms；销毁中位 1 ms、最大 2 ms；241 个 WebContent 进程（各约 31 MiB）停止后 0 个存活；宿主 RSS：首页前 133 MiB → 1 次后 199 → 20 次 217 → 60 次 243 → 120 次 242 → 240 次 239 → 停止后 239 MiB；Go 堆 in-use 约 15 MiB；242 次停止全部截到图，保留 4 张共 13 MB | v0.7.4 为 129 → 205 → 265 → 278 → 281 → 286 → 287 MiB |
+
+结论：五项在 v0.9.1 上仍满足，ADR 0013 §2 的准入结论不变。60 次之后宿主 RSS 不再上涨
+（v0.7.4 时 120→240 次还多约 5 MiB）。
+
+仍要真实窗口或真人验收的部分与上节相同：文件拖放、键盘焦点、横向滚动、缩放、选区拖动自动滚动、
+真人触控板惯性与鼠标滚轮手感、Windows/Linux、真人点击「运行预览/停止预览」与暗色页面。另外，
+MyGo v0.8.0 起窗口不在前台时会把主题强调色淡成灰色（`Theme.InactiveAccent`），这只能在真实窗口里看到，待实机确认。

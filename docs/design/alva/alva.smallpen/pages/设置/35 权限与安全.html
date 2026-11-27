@@ -73,17 +73,12 @@
             <p data-name="Label">管理规则</p>
           </sp-use>
           <div data-name="Copy">
-            <p data-name="Description">可查看与撤销；不扩大其他会话权限。</p>
+            <p data-name="Description" class="hidden">可查看与撤销；不扩大其他会话权限。</p>
             <p data-name="Title">已记住的审批规则</p>
           </div>
-        </sp-use>
+        <sp-use data-name="Help" class="shown"></sp-use></sp-use>
       </div>
-      <sp-use component="Notice" data-name="QuestionVsApproval" props="Tone: Info" class="w-full h-fit hidden">
-        <div data-name="Copy">
-          <p data-name="Description">选项回答不会自动批准命令、文件访问或外部操作。</p>
-          <p data-name="Title">提问与审批是两种交互</p>
-        </div>
-      </sp-use>
+      
     </div>
   </div>
 </body>

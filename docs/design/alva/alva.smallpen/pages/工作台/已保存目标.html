@@ -1,0 +1,32 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>工作台 / 已保存目标</title>
+  <link rel="stylesheet" href="../../tokens.css">
+</head>
+<body data-canvas="01 产品界面" class="w-[480px] h-fit flex flex-col items-start justify-start bg-transparent">
+  <div data-name="SavedGoalsDialog" class="flex flex-col w-full h-fit items-start justify-start gap-3 p-6 rounded-card bg-surface shadow-popup">
+    <sp-use component="DialogHeader" data-name="Header" class="w-full h-fit">
+      <div data-name="Copy">
+        <p data-name="Title">已保存目标</p>
+        <p data-name="Description" class="hidden"></p>
+      </div>
+      <sp-use data-name="Close" data-click="close-overlay"></sp-use>
+    </sp-use>
+    <div data-name="Views" class="flex flex-row w-full h-fit items-center justify-start gap-2">
+      <sp-use component="Button" data-name="Saved" props="Kind: Secondary; State: Disabled; Content: Text" class="w-fit h-control-height"><p data-name="Label">已保存目标</p></sp-use>
+      <sp-use component="Button" data-name="New" props="Kind: Secondary; State: Default; Content: Text" data-click="overlay:工作台/任务目标; position: center; relative-to: page; backdrop; close-outside" class="w-fit h-control-height"><p data-name="Label">新建目标</p></sp-use>
+    </div>
+    <sp-use component="Input" data-name="Scope" props="Kind: Select; State: Default" class="w-full h-control-height">
+      <p data-name="Value" class="text-text">当前会话</p>
+    </sp-use>
+    <p data-name="Empty" class="w-full h-fit type-caption text-secondary">此范围还没有保存的目标。</p>
+    <div data-name="Actions" class="flex flex-row w-full h-fit items-center justify-start gap-2">
+      <sp-use component="Button" data-name="Refresh" props="Kind: Secondary; State: Default; Content: Text" class="w-fit h-control-height"><p data-name="Label">刷新</p></sp-use>
+      <sp-use component="Button" data-name="Previous" props="Kind: Secondary; State: Disabled; Content: Text" class="w-fit h-control-height"><p data-name="Label">上一页</p></sp-use>
+      <sp-use component="Button" data-name="Next" props="Kind: Secondary; State: Disabled; Content: Text" class="w-fit h-control-height"><p data-name="Label">下一页</p></sp-use>
+    </div>
+  </div>
+</body>
+</html>

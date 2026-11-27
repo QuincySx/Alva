@@ -15,6 +15,7 @@ import (
 
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/apps/hub/product"
+	"github.com/QuincySx/Alva/apps/ui/kit"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
@@ -133,7 +134,7 @@ func (p *NativePage) saveMCPServer() {
 
 func (p *NativePage) deleteMCP(index int, label string) {
 	f := &p.settingsForm
-	f.confirm = &settingsConfirm{key: "delete-mcp-" + strconv.Itoa(index), message: "删除 MCP 服务器“" + label + "”？已保存的 OAuth 授权需要另外撤销。", action: "删除", danger: true, run: func() {
+	f.confirm = &settingsConfirm{open: true, key: "delete-mcp-" + strconv.Itoa(index), message: "删除 MCP 服务器“" + label + "”？已保存的 OAuth 授权需要另外撤销。", action: "删除", danger: true, run: func() {
 		desired := f.view.Capabilities.Clone()
 		desired.MCP = append(desired.MCP[:index:index], desired.MCP[index+1:]...)
 		p.saveSettingsSection(product.SectionMCP, desired, false)
@@ -231,8 +232,8 @@ func (p *NativePage) buildMCPServerRow(c *ui.Context, index int, server hub.MCPS
 		p.settingsSwitchRow(c, hub.CapabilityMCP, server.ID, title, detail)
 		if mcpPlaintext(server) {
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-				ui.Icon(c, workspaceIcon("triangle-alert")).Size(workspaceIconSmall, workspaceIconSmall).TextColor(t.Warning)
-				ui.Text(c, "明文传输：地址使用 http，请求头和数据可能被同一网络中的人看到。").FontSize(workspaceFontCaption).TextColor(t.Warning).Wrap()
+				ui.Text(c, "明文 HTTP").FontSize(workspaceFontCaption).TextColor(t.Warning).Role(ui.RoleStatus)
+				kit.Help(c, "明文 HTTP", "同一网络中的人可能看到请求头和数据。")
 			})
 		}
 		probe, probed := p.Service.Settings.Probe(f.scope, server.ID)
@@ -252,14 +253,14 @@ func (p *NativePage) buildMCPServerRow(c *ui.Context, index int, server hub.MCPS
 		case probed:
 			status, color = "连接失败："+probe.Problem, t.Danger
 		}
-		ui.Text(c, status).Label("MCP status " + server.ID).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(color).Wrap()
+		ui.Text(c, status).Label("MCP status " + server.ID).Role(ui.RoleStatus).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(color).Wrap()
 		if server.Remote() && server.Auth == hub.MCPAuthOAuth {
 			p.buildMCPCredential(c, server)
 		}
 		if problem := f.mcp.problem[server.ID]; problem != "" {
 			ui.Text(c, problem).Role(ui.RoleStatus).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.Danger).Wrap()
 		}
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Row(c.Key("mcp-actions")).FillWidth().Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
 			item, _ := f.view.Item(hub.CapabilityMCP, server.ID)
 			canProbe := item.Approved && f.view.SessionID != "" && f.mcp.probing == ""
 			workspaceControlIconButton(c, "mcp-probe-"+server.ID, "测试连接", "refresh-cw", "secondary", !canProbe || f.saving).Label("Test MCP connection " + server.ID).
@@ -280,7 +281,7 @@ func (p *NativePage) buildMCPServerRow(c *ui.Context, index int, server hub.MCPS
 			workspaceControlIconButton(c, "mcp-delete-"+server.ID, "删除", "trash-2", "danger", f.saving).Label("Delete MCP server " + server.ID).OnClick(func() { p.deleteMCP(index, title) })
 		})
 		if state := mcpItem(f.view, server.ID); !state.Approved && f.view.SessionID == "" && state.Enabled {
-			ui.Text(c, "选择任务后才能测试连接。").FontSize(workspaceFontCaption).TextColor(t.TextMuted)
+			ui.Text(c, "未选择任务").Role(ui.RoleStatus).FontSize(workspaceFontCaption).TextColor(t.TextMuted)
 		}
 		if probed && probe.State == product.MCPProbeConnected && f.mcp.expanded[server.ID] {
 			ui.Column(c.Key("mcp-tools-list-"+server.ID)).Label("MCP tools "+server.ID).FillWidth().Gap(2).Padding(4, 0).Children(func() {
@@ -330,28 +331,32 @@ func (p *NativePage) buildMCPCredential(c *ui.Context, server hub.MCPServer) {
 			}
 		}
 	}
-	ui.Row(c.Key("mcp-oauth-" + server.ID)).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Icon(c, workspaceIcon("key-round")).Size(workspaceIconSmall, workspaceIconSmall).TextColor(color)
-		ui.Text(c, line).Label("MCP authorization " + server.ID).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(color).Grow(1).MinWidth(0).Wrap()
-		if f.mcp.authorizing == server.ID {
-			ui.Text(c, "等待浏览器中完成授权…").FontSize(workspaceFontCaption).TextColor(t.TextMuted)
-			workspaceControlButton(c, "mcp-oauth-cancel-"+server.ID, "取消", "secondary").Label("Cancel MCP authorization " + server.ID).OnClick(func() {
-				if f.mcp.cancel != nil {
-					f.mcp.cancel()
-				}
-			})
-			return
-		}
-		busy := f.mcp.authorizing != "" || f.saving
-		label := "授权"
-		if known && credential.State != product.MCPCredentialNone && credential.State != product.MCPCredentialUnsupported {
-			label = "重新授权"
-		}
-		workspaceControlIconButton(c, "mcp-oauth-start-"+server.ID, label, "external-link", "secondary", busy || known && credential.State == product.MCPCredentialUnsupported).
-			Label("Authorize MCP server " + server.ID).Tooltip("在系统浏览器中打开授权页面").OnClick(func() { p.authorizeMCP(server.ID, false) })
-		if known && (credential.State == product.MCPCredentialAuthorized || credential.State == product.MCPCredentialExpired) {
-			workspaceControlButton(c, "mcp-oauth-revoke-"+server.ID, "撤销授权", "danger", busy).Label("Revoke MCP authorization " + server.ID).OnClick(func() { p.authorizeMCP(server.ID, true) })
-		}
+	ui.Column(c.Key("mcp-oauth-" + server.ID)).FillWidth().Gap(4).Children(func() {
+		ui.Row(c.Key("authorization-status")).FillWidth().Gap(8).AlignItems(ui.Start).Children(func() {
+			ui.Icon(c, workspaceIcon("key-round")).Size(workspaceIconSmall, workspaceIconSmall).TextColor(color).Shrink(0)
+			ui.Text(c, line).Label("MCP authorization " + server.ID).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(color).Grow(1).MinWidth(0).Wrap()
+		})
+		ui.Row(c.Key("authorization-actions")).FillWidth().Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
+			if f.mcp.authorizing == server.ID {
+				ui.Text(c, "请在浏览器中完成授权…").Role(ui.RoleStatus).FontSize(workspaceFontCaption).TextColor(t.TextMuted).Wrap()
+				workspaceControlButton(c, "mcp-oauth-cancel-"+server.ID, "取消", "secondary").Label("Cancel MCP authorization " + server.ID).OnClick(func() {
+					if f.mcp.cancel != nil {
+						f.mcp.cancel()
+					}
+				})
+				return
+			}
+			busy := f.mcp.authorizing != "" || f.saving
+			label := "授权"
+			if known && credential.State != product.MCPCredentialNone && credential.State != product.MCPCredentialUnsupported {
+				label = "重新授权"
+			}
+			workspaceControlIconButton(c, "mcp-oauth-start-"+server.ID, label, "external-link", "secondary", busy || known && credential.State == product.MCPCredentialUnsupported).
+				Label("Authorize MCP server " + server.ID).Tooltip("在系统浏览器中打开授权页面").OnClick(func() { p.authorizeMCP(server.ID, false) })
+			if known && (credential.State == product.MCPCredentialAuthorized || credential.State == product.MCPCredentialExpired) {
+				workspaceControlButton(c, "mcp-oauth-revoke-"+server.ID, "撤销授权", "danger", busy).Label("Revoke MCP authorization " + server.ID).OnClick(func() { p.authorizeMCP(server.ID, true) })
+			}
+		})
 	})
 }
 
@@ -364,17 +369,22 @@ func (p *NativePage) buildSettings(c *ui.Context) {
 	if !f.loaded {
 		return
 	}
-	ui.Scroll(c).Grow(1).FillWidth().MinHeight(0).Children(func() {
+	if e := f.editor; e != nil && e.kind == hub.CapabilityMCP {
+		settingsEditorLayout(c, "mcp-editor-scroll", "MCP server editor", func() { p.buildMCPEditor(c, e) }, func() {
+			workspaceControlButton(c, "mcp-cancel", "取消", "secondary", f.saving).Label("Cancel MCP edit").OnClick(func() { f.editor, f.errors = nil, nil })
+			p.workspaceControlAction(c, "mcp-save", "保存", "", "primary", f.saving, p.saveMCPServer).Label("Save MCP server")
+		})
+		return
+	}
+	settingsScroll(c, "mcp-settings-scroll", "MCP server settings").TrackScroll(&f.listScroll).Children(func() {
 		ui.Column(c).FillWidth().Gap(12).Children(func() {
+			workspaceControlIconButton(c, "mcp-add", "添加服务器", "plus", "primary", f.saving || len(f.view.Capabilities.MCP) >= 32).
+				Label("Add MCP server").AlignSelf(ui.Start).OnClick(func() { p.editMCP(-1) })
 			if len(f.view.Capabilities.MCP) == 0 {
 				ui.Text(c, "还没有 MCP 服务器。").FontSize(workspaceFontBody).TextColor(c.Theme().TextMuted)
 			}
 			for i, server := range f.view.Capabilities.MCP {
 				p.buildMCPServerRow(c, i, server)
-			}
-			workspaceControlIconButton(c, "mcp-add", "添加服务器", "plus", "secondary", f.saving || len(f.view.Capabilities.MCP) >= 32).Label("Add MCP server").OnClick(func() { p.editMCP(-1) })
-			if e := f.editor; e != nil && e.kind == hub.CapabilityMCP {
-				p.buildMCPEditor(c, e)
 			}
 			ui.Row(c).FillWidth().Justify(ui.End).Children(func() {
 				workspaceControlButton(c, "mcp-reset", "恢复默认", "ghost", f.saving).Label("Reset MCP servers to defaults").OnClick(func() {
@@ -388,7 +398,7 @@ func (p *NativePage) buildSettings(c *ui.Context) {
 func (p *NativePage) buildMCPEditor(c *ui.Context, e *settingsEditor) {
 	f := &p.settingsForm
 	t := c.Theme()
-	id := *e.str("id")
+	id := strings.TrimSpace(*e.str("id"))
 	field := "mcp." + id
 	title := "添加 MCP 服务器"
 	if e.index >= 0 {
@@ -404,14 +414,17 @@ func (p *NativePage) buildMCPEditor(c *ui.Context, e *settingsEditor) {
 		if *e.str("transport") == mcpTransportLabels[1] {
 			p.settingsTextField(c, "mcp-url", "地址", field+".url", "https://example.com/mcp", e.str("url"))
 			if address, err := url.Parse(strings.TrimSpace(*e.str("url"))); err == nil && address.Scheme == "http" && !hub.LoopbackHost(address.Hostname()) {
-				ui.Text(c, "明文传输：http 地址上的数据和请求头没有加密。").FontSize(workspaceFontCaption).TextColor(t.Warning).Wrap()
+				ui.Row(c.Key("plaintext-http")).AlignItems(ui.Center).Gap(6).Children(func() {
+					ui.Text(c, "明文 HTTP").FontSize(workspaceFontCaption).TextColor(t.Warning).Role(ui.RoleStatus)
+					kit.Help(c, "明文 HTTP", "HTTP 不加密请求头和数据。")
+				})
 			}
 			p.settingsEnvField(c, "mcp-headers", "请求头", field+".headers", "例如 X-Api-Key", e.env("headers"))
 			ui.Text(c, "认证").FontSize(workspaceFontBody)
-			workspaceControlSelect(c, "mcp-auth", e.str("auth"), mcpAuthLabels).Label("MCP authorization").FillWidth().Disabled(f.saving)
+			auth := workspaceControlSelect(c, "mcp-auth", e.str("auth"), mcpAuthLabels).Label("MCP authorization").FillWidth().Disabled(f.saving)
 			p.settingsFieldError(c, field+".auth")
 			if *e.str("auth") == mcpAuthLabels[1] {
-				ui.Text(c, "保存后在列表里点“授权”，会用系统浏览器打开授权页面。令牌保存在系统钥匙串。").FontSize(workspaceFontCaption).TextColor(t.TextMuted).Wrap()
+				kit.Tooltip(c, auth, "保存后在列表里点「授权」，会用系统浏览器打开授权页面。令牌保存在系统钥匙串。")
 				p.settingsTextField(c, "mcp-client", "Client ID（可选）", field+".oauth_client_id", "服务器不支持自动注册时填写", e.str("client"))
 			}
 		} else {
@@ -419,9 +432,5 @@ func (p *NativePage) buildMCPEditor(c *ui.Context, e *settingsEditor) {
 			p.settingsListField(c, "mcp-args", "参数", field+".args", "", e.list("args"))
 			p.settingsEnvField(c, "mcp-env", "环境变量", field+".env", "名称", e.env("env"))
 		}
-		ui.Row(c).Gap(8).Justify(ui.End).FillWidth().Children(func() {
-			workspaceControlButton(c, "mcp-cancel", "取消", "secondary", f.saving).Label("Cancel MCP edit").OnClick(func() { f.editor, f.errors = nil, nil })
-			p.workspaceControlAction(c, "mcp-save", "保存", "", "primary", f.saving, p.saveMCPServer).Label("Save MCP server")
-		})
 	})
 }

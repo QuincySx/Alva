@@ -1,5 +1,5 @@
-// INPUT: Bounded committed transcript blocks, explicit public message phases and existing typed tool disclosures.
-// OUTPUT: Window-local process/tool-group disclosure with paged calls and preserved independent detail selection.
+// INPUT: Bounded committed transcript blocks (attempt outcome and committed attempt span), explicit public message phases and existing typed tool disclosures.
+// OUTPUT: Window-local process/tool-group disclosure with a quiet inset guide, committed elapsed/working summaries, paged calls and preserved independent detail selection.
 // POS: [L7 Hub UI] Presentation only; opening, closing or paging never executes, retries or stops an Agent.
 //go:build desktop
 
@@ -7,6 +7,9 @@ package hubdesktop
 
 import (
 	"fmt"
+	"strconv"
+	"time"
+
 	"github.com/QuincySx/Alva/apps/hub/product"
 	view "github.com/QuincySx/Alva/apps/ui/chat"
 	"github.com/QuincySx/Alva/apps/ui/kit"
@@ -24,6 +27,10 @@ type workspaceProcessGroup struct {
 	entries       []string
 	status        product.BlockStatus
 	partial       bool
+	// span is the attempt's committed start→Completed; timed marks the
+	// attempt's last process, the one that shows it.
+	span  product.TimeSpan
+	timed bool
 }
 type workspaceProcessState struct {
 	scope           workspaceToolScope
@@ -86,7 +93,16 @@ func (p *NativePage) projectWorkspaceProcessRows(rows []view.Message) []view.Mes
 			runs = append(runs, current)
 		}
 		current.entries = append(current.entries, b.ID)
-		current.status = b.AttemptStatus
+		current.status, current.span = b.AttemptStatus, b.AttemptSpan
+	}
+	// The attempt's elapsed time belongs to its last process, the one above
+	// its reply; an earlier one of the same attempt shows only the state.
+	lastRun := map[string]*workspaceProcessGroup{}
+	for _, run := range runs {
+		lastRun[run.attempt] = run
+	}
+	for _, run := range runs {
+		run.timed = lastRun[run.attempt] == run
 	}
 	state.groups = map[string]*workspaceProcessGroup{}
 	state.rowGroups = map[string]string{}
@@ -176,23 +192,78 @@ func (p *NativePage) shiftWorkspaceProcessPage(id string, scope workspaceToolSco
 	state.anchors[id] = g.entries[target]
 }
 
-func workspaceProcessLabel(status product.BlockStatus) string {
-	switch status {
+// workspaceProcessLabel is the process summary: the attempt's actual state
+// and, once it ended, its committed elapsed time (on the attempt's last
+// process only). Without both commit times the state word stands alone.
+func workspaceProcessLabel(group *workspaceProcessGroup) string {
+	elapsed := ""
+	if d, known := group.span.Duration(); known && group.timed {
+		elapsed = workspaceElapsed(d)
+	}
+	with := func(state string) string {
+		if elapsed == "" {
+			return state
+		}
+		return state + " · " + elapsed
+	}
+	switch group.status {
 	case product.BlockStatusRunning:
 		return "正在工作…"
 	case product.BlockStatusCompleted:
+		if elapsed != "" {
+			return "工作了 " + elapsed
+		}
 		return "已完成"
 	case product.BlockStatusFailed:
-		return "执行失败"
+		return with("执行失败")
 	case product.BlockStatusCancelled:
-		return "已停止"
+		return with("已停止")
 	case product.BlockStatusInterrupted:
-		return "执行已中断"
+		return with("执行已中断")
 	case product.BlockStatusWaiting:
 		return "等待处理"
 	default:
 		return "执行过程"
 	}
+}
+
+// workspaceElapsed is a process's elapsed time: 12s, 1m 26s, 1h 2m.
+func workspaceElapsed(d time.Duration) string {
+	if d < time.Second {
+		return "<1s"
+	}
+	d = d.Round(time.Second)
+	switch {
+	case d < time.Minute:
+		return strconv.Itoa(int(d/time.Second)) + "s"
+	case d < time.Hour:
+		return strconv.Itoa(int(d/time.Minute)) + "m " + strconv.Itoa(int(d%time.Minute/time.Second)) + "s"
+	}
+	return strconv.Itoa(int(d/time.Hour)) + "h " + strconv.Itoa(int(d%time.Hour/time.Minute)) + "m"
+}
+
+// workspaceCallDuration is one call's duration: 0.4s, 1.0s, 12s, 1m 26s.
+func workspaceCallDuration(d time.Duration) string {
+	switch {
+	case d < 100*time.Millisecond:
+		return "<0.1s"
+	case d < 10*time.Second:
+		return strconv.FormatFloat(d.Seconds(), 'f', 1, 64) + "s"
+	}
+	return workspaceElapsed(d)
+}
+
+// workspaceToolGroupLabel counts a run of calls and its failures; a run cut by
+// paging or a missing Turn start says it counts only this page.
+func workspaceToolGroupLabel(calls, failures int, page bool) string {
+	label := strconv.Itoa(calls) + " 次调用"
+	if page {
+		label = "本页 " + label
+	}
+	if failures > 0 {
+		label += " · " + strconv.Itoa(failures) + " 次失败"
+	}
+	return label
 }
 
 func (p *NativePage) buildWorkspaceProcess(c *ui.Context, id string, options *markdown.Options) {
@@ -202,14 +273,20 @@ func (p *NativePage) buildWorkspaceProcess(c *ui.Context, id string, options *ma
 		return
 	}
 	scope := state.scope
+	border := c.Theme().Border
 	valid := func() bool { return p.toolScope() == scope && p.process.groups[id] != nil }
 	open := state.expanded[id]
 	chevron := icon.ChevronRight
 	if open {
 		chevron = icon.ChevronDown
 	}
+	// Running shows the loader in front; the chevron always trails (44/22).
+	var leading icon.Name
+	if group.status == product.BlockStatusRunning {
+		leading = icon.Loader
+	}
 	ui.Column(c.Key(id)).Label("Execution process " + id).FillWidth().MinWidth(0).Gap(4).Children(func() {
-		kit.Button(c, workspaceProcessLabel(group.status), kit.ButtonProps{Key: "summary", Kind: kit.Ghost, Icon: chevron, OnClick: func() {
+		kit.Button(c, workspaceProcessLabel(group), kit.ButtonProps{Key: "summary", Kind: kit.Ghost, Icon: leading, TrailingIcon: chevron, OnClick: func() {
 			if !valid() {
 				return
 			}
@@ -219,7 +296,10 @@ func (p *NativePage) buildWorkspaceProcess(c *ui.Context, id string, options *ma
 		if !open {
 			return
 		}
-		ui.Column(c.Key("contents")).Label("Execution process contents " + id).FillWidth().MinWidth(0).Gap(4).Children(func() {
+		ui.Column(c.Key("contents")).Label("Execution process contents " + id).FillWidth().MinWidth(0).PaddingStart(12).Gap(4).
+			DrawOver(func(painter *ui.Painter, bounds ui.Rect) {
+				painter.Fill(ui.Rect{X: bounds.X + 4, Y: bounds.Y, W: 1, H: bounds.H}, border, 0)
+			}).Children(func() {
 			start := workspaceProcessStart(group.entries, state.anchors[id])
 			state.anchors[id] = group.entries[start]
 			from, to := start, min(start+workspaceProcessPageSize, len(group.entries))
@@ -249,22 +329,38 @@ func (p *NativePage) buildWorkspaceProcess(c *ui.Context, id string, options *ma
 						failures++
 					}
 				}
-				label := fmt.Sprintf("工具 %d 次", len(calls))
-				if group.partial || last > 0 {
-					label = fmt.Sprintf("本页工具 %d 次", len(calls))
-				}
-				if failures > 0 {
-					label += fmt.Sprintf(" · %d 失败", failures)
-				}
+				label := workspaceToolGroupLabel(len(calls), failures, group.partial || last > 0)
 				groupKey := calls[0]
 				toolsKey := id + "/tools/" + groupKey
+				buildCalls := func() {
+					for _, callID := range calls {
+						call, shown := p.transcriptBlocks[callID]
+						tool, known := p.transcriptTools[callID]
+						if shown && known {
+							p.buildWorkspaceToolBlock(c.Key(callID), transcriptRow(call), tool, p.transcriptBinding())
+						}
+					}
+				}
+				if len(calls) == 1 {
+					// A lone call is its own disclosure: a「1 次调用」group
+					// would only add a click. An opened call keeps its group
+					// open, so a later call joining the run never hides it.
+					if p.toolBlocks.expanded[groupKey] && !state.tools[toolsKey] {
+						state.remember(id)
+						state.remember(toolsKey)
+						state.tools[toolsKey] = true
+					}
+					ui.Column(c.Key(groupKey)).FillWidth().MinWidth(0).Children(buildCalls)
+					i = end
+					continue
+				}
 				toolsOpen := state.tools[toolsKey]
 				arrow := icon.ChevronRight
 				if toolsOpen {
 					arrow = icon.ChevronDown
 				}
 				ui.Column(c.Key(groupKey)).FillWidth().MinWidth(0).Gap(4).Children(func() {
-					kit.Button(c, label, kit.ButtonProps{Key: "tools", Kind: kit.Ghost, Icon: arrow, OnClick: func() {
+					kit.Button(c, label, kit.ButtonProps{Key: "tools", Kind: kit.Ghost, Icon: icon.Code, TrailingIcon: arrow, OnClick: func() {
 						if !valid() {
 							return
 						}
@@ -275,13 +371,7 @@ func (p *NativePage) buildWorkspaceProcess(c *ui.Context, id string, options *ma
 					if !toolsOpen {
 						return
 					}
-					for _, callID := range calls {
-						call, shown := p.transcriptBlocks[callID]
-						tool, known := p.transcriptTools[callID]
-						if shown && known {
-							p.buildWorkspaceToolBlock(c.Key(callID), transcriptRow(call), tool, p.transcriptBinding())
-						}
-					}
+					ui.Column(c.Key("calls")).Label("Process calls "+id+" "+groupKey).FillWidth().MinWidth(0).Padding(0, 0, 0, 8).Children(buildCalls)
 				})
 				i = end
 			}

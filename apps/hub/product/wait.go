@@ -1,4 +1,4 @@
-// INPUT: Saved active Hub branch/Turn, actual persistent native journal and explicit reviewed wait commands.
+// INPUT: Saved active Hub branch/Turn, effective execution settings, native journal and explicit wait commands.
 // OUTPUT: Cold wait view, bound resolution, same-Turn continuation and revision-bound abandonment.
 // POS: [L7 product] One supplied facts authority and the existing Hub execution owner; UI/HTTP never launch a second Agent.
 package product
@@ -88,9 +88,14 @@ func (s *HubService) waitView(ctx context.Context, id string) (WaitView, hub.Bra
 	for _, r := range view.Snapshot.State.Requests {
 		view.CanResume = view.CanResume && len(r.Result) > 0 && time.Now().Before(r.ExpiresAt)
 	}
-	if view.CanResume && (s.ValidateWaitRecipe == nil || s.ValidateWaitRecipe(ctx, b, settings) != nil) {
-		view.CanResume = false
-		view.ResumeProblem = "Execution recipe changed or cannot be verified; inspect and abandon before new work."
+	if view.CanResume {
+		// Bootstrap hashes the effective configuration, including any inherited
+		// capabilities and their exact workspace grants.
+		effective, settingsErr := s.EffectiveSettings(ctx, id)
+		if settingsErr != nil || s.ValidateWaitRecipe == nil || s.ValidateWaitRecipe(ctx, b, effective) != nil {
+			view.CanResume = false
+			view.ResumeProblem = "Execution recipe changed or cannot be verified; inspect and abandon before new work."
+		}
 	}
 	return view, b, backend, nil
 }

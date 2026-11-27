@@ -1,5 +1,5 @@
 // INPUT: Isolated app bundle manifests, approved fixture CLI paths and temporary Go product stores
-// OUTPUT: No-argument installed startup, explicit terminal override, strict profile and source-admission regressions
+// OUTPUT: No-argument installed startup, explicit terminal override and app-data reuse, strict profile and source-admission regressions
 // POS: [L7 Hub product] Verifies the actual cold bootstrap path without installed vendor processes, credentials, paid requests or windows
 //go:build desktop && !smoke
 
@@ -13,18 +13,25 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/apps/hub/product"
 	"github.com/QuincySx/Alva/platform/system/process"
 )
 
 func installedDesktopFixture(t *testing.T, manifest []byte) string {
 	t.Helper()
-	contents := filepath.Join(t.TempDir(), "Alva.app", "Contents")
+	return desktopBundleFixture(t, "Alva.app", manifest)
+}
+
+func desktopBundleFixture(t *testing.T, bundleName string, manifest []byte) string {
+	t.Helper()
+	contents := filepath.Join(t.TempDir(), bundleName, "Contents")
 	for _, directory := range []string{"MacOS", "Resources"} {
 		if err := os.MkdirAll(filepath.Join(contents, directory), 0700); err != nil {
 			t.Fatal(err)
 		}
 	}
-	executable := filepath.Join(contents, "MacOS", "Alva")
+	executable := filepath.Join(contents, "MacOS", "alva-hub-desktop")
 	if err := os.WriteFile(executable, nil, 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -232,5 +239,114 @@ func TestInstalledBundleDefaultsToCurrentUserDataDirectory(t *testing.T) {
 	}
 	if _, err := prepareDesktopFromExecutable(t.Context(), plain, nil, nil, io.Discard); err == nil || !strings.Contains(err.Error(), "--data-dir is required") {
 		t.Fatal("plain CLI acquired a default data directory", err)
+	}
+}
+
+func TestTerminalAppDataReusesSavedConnectionSessionAndSettings(t *testing.T) {
+	const fixtureKey = "synthetic-saved-connection-key"
+	ctx := t.Context()
+	root := filepath.Join(t.TempDir(), "Alva")
+	dataDir := filepath.Join(root, "go-hub")
+	previous := userDataDirectory
+	userDataDirectory = func() (string, error) { return bundleDataDirectory(root), nil }
+	t.Cleanup(func() { userDataDirectory = previous })
+	allowDemoFixture = false
+	t.Cleanup(func() { allowDemoFixture = true })
+
+	// Create earlier Go data at the existing explicit path, then open it via
+	// both the installed bundle default and the terminal opt-in in turn.
+	seed, err := prepareDesktop(ctx, []string{"--data-dir", dataDir}, nil, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := seed.application.Service
+	connection, err := service.Connections.Save(ctx, hub.ConnectionUpdate{
+		Name: "Saved connection", Protocol: "openai_chat", Endpoint: "https://example.invalid/v1/chat/completions",
+		Auth: "api_key", APIKey: fixtureKey, Enabled: true, Models: []hub.ConnectionModel{{ID: "saved-model", Enabled: true}},
+	})
+	if err != nil {
+		seed.close(ctx)
+		t.Fatal(err)
+	}
+	session, err := service.Create(ctx, "Saved session", t.TempDir())
+	if err != nil {
+		seed.close(ctx)
+		t.Fatal(err)
+	}
+	if err := service.WorkspaceFeatures.SetTurnChanges(ctx, service.WorkspaceFeatures.Snapshot().Revision, true); err != nil {
+		seed.close(ctx)
+		t.Fatal(err)
+	}
+	if err := seed.close(ctx); err != nil {
+		t.Fatal(err)
+	}
+	canonicalDataDir, err := filepath.EvalSymlinks(dataDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, launch := range []struct {
+		name     string
+		manifest []byte
+		args     []string
+	}{
+		{name: "bundle"},
+		{name: "terminal", manifest: []byte("invalid installed JSON"), args: []string{"--use-app-data"}},
+	} {
+		t.Run(launch.name, func(t *testing.T) {
+			startup, err := prepareDesktopFromExecutable(t.Context(), installedDesktopFixture(t, launch.manifest), launch.args, nil, io.Discard)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer startup.close(t.Context())
+			service := startup.application.Service
+			if service.DataDirectory != canonicalDataDir || service.Demo || startup.application.Runtime.HasActive() {
+				t.Fatal("startup did not open the selected saved directory cold", service.DataDirectory)
+			}
+			if saved, found := service.Connections.Connection(connection.ID); !found || saved.Revision != connection.Revision {
+				t.Fatal("saved connection is unavailable")
+			}
+			targets := service.AvailableTargets()
+			if len(targets) != 1 || targets[0].ModelID != "saved-model" {
+				t.Fatal("saved model is not the available route", targets)
+			}
+			if _, config, _, err := service.Connections.ResolveTarget(t.Context(), targets[0]); err != nil || config.APIKey != fixtureKey {
+				t.Fatal("saved credential is unavailable to the selected model")
+			}
+			sessions, err := startup.application.Store.ListSessions(t.Context(), 8)
+			if err != nil || len(sessions) != 1 || sessions[0].ID != session.ID {
+				t.Fatal("saved session is unavailable", sessions, err)
+			}
+			if service.WorkspaceFeatures.Snapshot().TurnChanges != product.TurnChangesOn {
+				t.Fatal("saved workspace setting is unavailable")
+			}
+		})
+	}
+	if _, err := os.Stat(filepath.Join(root, "product")); !os.IsNotExist(err) {
+		t.Fatal("startup wrote a new product instead of opening the earlier Go data in place", err)
+	}
+}
+
+func TestTerminalAppDataRejectsExplicitDirectoryAndDemoBeforeResolution(t *testing.T) {
+	previous := userDataDirectory
+	userDataDirectory = func() (string, error) {
+		t.Fatal("invalid startup resolved the app data directory")
+		return "", nil
+	}
+	t.Cleanup(func() { userDataDirectory = previous })
+	allowDemoFixture = false
+	t.Cleanup(func() { allowDemoFixture = true })
+	directory := filepath.Join(t.TempDir(), "not-created")
+	for _, args := range [][]string{{"--use-app-data", "--data-dir", directory}, {"--data-dir=", "--use-app-data"}} {
+		if startup, err := prepareDesktop(t.Context(), args, nil, io.Discard); startup != nil || err == nil || !strings.Contains(err.Error(), "choose --use-app-data or --data-dir") {
+			t.Fatal("accepted two data directory choices", args, err)
+		}
+	}
+	if _, err := os.Stat(directory); !os.IsNotExist(err) {
+		t.Fatal("invalid startup created explicit storage", err)
+	}
+	allowDemoFixture = true
+	if startup, err := prepareDesktop(t.Context(), []string{"--demo", "--use-app-data"}, nil, io.Discard); startup != nil || err == nil || !strings.Contains(err.Error(), "demo fixture requires an isolated data directory") {
+		t.Fatal("demo was allowed to use app data", err)
 	}
 }

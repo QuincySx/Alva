@@ -1,5 +1,5 @@
 // INPUT: Shared developer job owner, explicitly configured model targets and native control drafts.
-// OUTPUT: Separate integration-test and model-evaluation pages, cold plans, explicit Run/Cancel and bounded reports.
+// OUTPUT: Provider model-test entry, cold plans, integration/task/tool/Agent evaluation and offline workbench controls.
 // POS: [L7 Hub UI] Application-level developer options work without a chat session and never execute on observation.
 //go:build desktop
 
@@ -9,11 +9,17 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/QuincySx/Alva/apps/developer"
+	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/apps/hub/product"
+	"github.com/QuincySx/Alva/apps/ui/kit"
+	"github.com/QuincySx/Alva/apps/ui/kit/icon"
+	"github.com/QuincySx/Alva/apps/ui/kit/theme"
 	"github.com/QuincySx/Alva/platform/system/strictjson"
 	"github.com/egoist/mygo/ui"
 )
@@ -30,6 +36,12 @@ type developerPane struct {
 	reportText                                         string
 	problem                                            string
 	stopping                                           bool
+	planExpanded, reportExpanded                       bool
+	toolTotalsExpanded                                 bool
+	showConfiguration                                  bool
+	planTrial, runTrial                                int
+	audit                                              developerAuditPane
+	workbench                                          developerWorkbenchPane
 }
 
 func (p *NativePage) openDeveloper() {
@@ -46,13 +58,51 @@ func (p *NativePage) openDeveloper() {
 	}
 	p.pollDeveloper()
 }
+
+func (p *NativePage) openConnectionModelTest(target hub.Target) {
+	if p.Service.Developer == nil {
+		return
+	}
+	p.openDeveloper()
+	p.developer.mode, p.developer.repeats = developer.Test, "1"
+	p.developer.audit.historyOpen = false
+	p.developer.targets = map[string]bool{product.DeveloperConnectionTargetID(target): true}
+	p.invalidateDeveloperPlan()
+	p.developer.showConfiguration = true
+}
+
+func (p *NativePage) invalidateDeveloperPlan() {
+	p.developer.planBinding, p.developer.planText, p.developer.problem = "", "", ""
+	p.developer.planExpanded = false
+	p.developer.planTrial = 0
+	p.developer.audit.planExpanded = false
+}
+
+func (p *NativePage) developerConnectionNames() map[string]string {
+	names := map[string]string{}
+	if p.Service.Connections != nil {
+		for _, connection := range p.Service.Connections.Snapshot() {
+			for _, model := range connection.Models {
+				names[product.DeveloperConnectionTargetID(connection.Target(model))] = connection.Name
+			}
+		}
+	}
+	return names
+}
 func (p *NativePage) pollDeveloper() {
 	if p.pane != "developer" || p.Service.Developer == nil {
 		return
 	}
 	p.refreshDeveloperTargets()
 	snapshot := p.Service.Developer.Snapshot()
-	if snapshot.ID != p.developer.snapshot.ID || snapshot.State != p.developer.snapshot.State {
+	if snapshot.ID != p.developer.snapshot.ID {
+		p.developer.reportExpanded = false
+		p.developer.toolTotalsExpanded = false
+		p.developer.runTrial = 0
+		p.developer.audit.conditionsExpanded = false
+		p.developer.audit.result = developerAuditDetails{}
+	}
+	if snapshot.ID > 0 && snapshot.State != "running" && (snapshot.ID != p.developer.snapshot.ID || snapshot.State != p.developer.snapshot.State) {
 		data, _ := json.MarshalIndent(snapshot.Report, "", "  ")
 		p.developer.reportText = string(data)
 	}
@@ -73,8 +123,7 @@ func (p *NativePage) refreshDeveloperTargets() {
 				delete(p.developer.targets, id)
 			}
 		}
-		p.developer.planBinding = ""
-		p.developer.planText = ""
+		p.invalidateDeveloperPlan()
 	}
 	p.developer.targetBinding = binding
 }
@@ -92,26 +141,33 @@ func (p *NativePage) developerRequest() (developer.Request, string, error) {
 	}{{p.developer.repeats, &r.Repeats}, {p.developer.maxCalls, &r.MaxCalls}, {p.developer.timeout, &r.TimeoutMS}} {
 		n, err := strconv.Atoi(field.text)
 		if err != nil {
-			return r, "", fmt.Errorf("use explicit integer budgets")
+			return r, "", fmt.Errorf("每题次数、请求上限和超时须填写整数。")
 		}
 		*field.value = n
 	}
 	n, err := strconv.ParseUint(p.developer.tokens, 10, 32)
 	if err != nil {
-		return r, "", fmt.Errorf("use an explicit output token budget")
+		return r, "", fmt.Errorf("输出 token 上限须填写非负整数。")
 	}
 	r.MaxOutputTokens = uint32(n)
 	if r.Mode == developer.Test {
 		for _, name := range strings.Split(p.developer.names, ",") {
 			r.ToolNames = append(r.ToolNames, strings.TrimSpace(name))
 		}
-	} else {
+	} else if r.Mode == developer.Evaluate {
 		var dataset developer.Dataset
 		data := []byte(p.developer.dataset)
 		if len(data) > 64<<10 || strictjson.ValidateObject(data, &dataset) != nil || json.Unmarshal(data, &dataset) != nil {
-			return r, "", fmt.Errorf("invalid versioned task-set JSON; at most 64 KiB")
+			return r, "", fmt.Errorf("任务集须为带版本的有效 JSON，大小不超过 64 KiB。")
 		}
 		r.Dataset = &dataset
+	} else if r.Mode == developer.EvaluateAgent && p.developer.audit.enabled {
+		r.Audit = &developer.AgentAuditOptions{}
+		for _, line := range strings.Split(p.developer.audit.preset, "\n") {
+			if strings.TrimSpace(line) != "" {
+				r.Audit.Guidance = append(r.Audit.Guidance, strings.TrimSuffix(line, "\r"))
+			}
+		}
 	}
 	data, _ := json.Marshal(r)
 	return r, string(data), nil
@@ -128,13 +184,14 @@ func (p *NativePage) planDeveloper() {
 	}
 	p.developer.problem = ""
 	p.developer.planBinding = binding
+	p.developer.showConfiguration = false
 	data, _ := json.MarshalIndent(p.developer.plan, "", "  ")
 	p.developer.planText = string(data)
 }
 func (p *NativePage) runDeveloper() {
 	request, binding, err := p.developerRequest()
 	if err == nil && (p.developer.planBinding == "" || binding != p.developer.planBinding) {
-		p.developer.problem = "Preview the current plan before running; edited options invalidate the preview."
+		p.developer.problem = "测试计划未就绪。"
 		return
 	}
 	if err == nil {
@@ -146,6 +203,8 @@ func (p *NativePage) runDeveloper() {
 	}
 	p.developer.problem = ""
 	p.developer.planBinding = ""
+	p.developer.planExpanded = false
+	p.developer.showConfiguration = false
 	p.pollDeveloper()
 }
 func (p *NativePage) cancelDeveloper() {
@@ -160,7 +219,7 @@ func (p *NativePage) cancelDeveloper() {
 		p.dispatch(func() {
 			p.developer.stopping = false
 			if err != nil {
-				p.developer.problem = "Cancellation is still joining the actual model request; retry Stop."
+				p.developer.problem = "模型请求仍在停止。"
 			}
 			p.pollDeveloper()
 		})
@@ -168,125 +227,362 @@ func (p *NativePage) cancelDeveloper() {
 }
 func (p *NativePage) buildDeveloper(c *ui.Context) {
 	t := c.Theme()
-	settingsPageTitle(c, "开发者", "")
-	ui.Row(c).Gap(8).Children(func() {
-		kind := func(mode developer.Mode) string {
-			if p.developer.mode == mode {
-				return "primary"
-			}
-			return "secondary"
-		}
-		workspaceControlButton(c, "developer-mode-test", "接入测试", kind(developer.Test)).Label("Integration tests").OnClick(func() {
-			p.developer.mode = developer.Test
-			p.developer.repeats = "1"
-			p.developer.planBinding = ""
-			p.developer.planText = ""
+	d := &p.developer
+	running := d.snapshot.State == "running"
+	modeTitle, runLabel := "接入测试", "Run integration tests"
+	switch d.mode {
+	case developer.Evaluate:
+		modeTitle, runLabel = "模型评估", "Run model evaluation"
+	case developer.EvaluateTools:
+		modeTitle, runLabel = "工具评估", "Run tool evaluation"
+	case developer.EvaluateAgent:
+		modeTitle, runLabel = "Agent 评估", "Run agent evaluation"
+	}
+	ui.Column(c).FillWidth().Gap(theme.Space3).Children(func() {
+		ui.Row(c).FillWidth().Gap(theme.Space3).AlignItems(ui.Center).Justify(ui.SpaceBetween).Wrap().Children(func() {
+			settingsPageTitle(c, "模型测试", "")
+			ui.Row(c).Gap(theme.Space2).Wrap().Children(func() {
+				if d.mode == developer.EvaluateAgent && !running {
+					label, glyph := "历史对照", icon.Clock
+					if d.audit.historyOpen {
+						label, glyph = "返回 Agent 评估", icon.ChevronLeft
+					}
+					kit.IconButton(c, glyph, label, kit.IconButtonProps{Key: "developer-audit-history", OnClick: func() { d.audit.historyOpen = !d.audit.historyOpen }})
+				}
+				p.buildDeveloperWorkbenchButton(c, nil)
+			})
 		})
-		workspaceControlButton(c, "developer-mode-evaluate", "模型评估", kind(developer.Evaluate)).Label("Model evaluation").OnClick(func() {
-			p.developer.mode = developer.Evaluate
-			p.developer.repeats = "3"
-			p.developer.planBinding = ""
-			p.developer.planText = ""
+		p.buildDeveloperWorkbenchStatus(c)
+		ui.Row(c).AlignSelf(ui.Start).Padding(theme.Space1).Gap(theme.Space1).Radius(theme.RadiusCtrl).Background(workspacePalette(c).subtle).Wrap().Children(func() {
+			for _, item := range []struct {
+				mode              developer.Mode
+				key, title, label string
+				repeats, help     string
+			}{
+				{developer.Test, "test", "接入测试", "Integration tests", "1", "检查模型识别提问工具及传参的能力。"},
+				{developer.Evaluate, "evaluate", "模型评估", "Model evaluation", "3", "在版本化任务集上比较成绩和稳定性。"},
+				{developer.EvaluateTools, "tools", "工具评估", "Tool evaluation", "1", "在相同任务上比较有工具和无工具的表现。"},
+				{developer.EvaluateAgent, string(developer.EvaluateAgent), "Agent 评估", "Agent evaluation", "1", "在独立工作区生成发布报告并核验实际文件。"},
+			} {
+				kind := "ghost"
+				if d.mode == item.mode {
+					kind = "secondary"
+				}
+				mode := workspaceControlButton(c, "developer-mode-"+item.key, item.title, kind, running).Label(item.label).Checked(d.mode == item.mode).OnClick(func() {
+					if d.mode != item.mode {
+						d.mode, d.repeats = item.mode, item.repeats
+						d.audit.historyOpen = false
+						p.invalidateDeveloperPlan()
+					}
+				})
+				kit.Tooltip(c, mode, item.help)
+			}
 		})
 	})
-	p.buildDeveloperDebug(c)
-	if p.Service.Developer == nil {
-		ui.Text(c, "需要先配置可用的模型连接才能使用接入测试或模型评估。打开本页不会调用模型。").FontSize(workspaceFontBody).TextColor(t.TextMuted).Wrap()
+	if d.mode == developer.EvaluateAgent && d.audit.historyOpen && !running {
+		p.buildDeveloperAuditHistory(c)
 		return
 	}
-	if len(p.Service.Developer.Targets()) == 0 {
-		ui.Text(c, "需要先配置可用的模型连接才能使用接入测试或模型评估。打开本页不会调用模型。").FontSize(workspaceFontBody).TextColor(t.TextMuted).Wrap()
-		if p.developer.snapshot.ID == 0 {
-			return
-		}
-	}
-	if p.developer.mode == developer.Test {
-		ui.Text(c, "接入测试检查模型在一次回复里是否选对工具、填对参数；它不评价模型质量，也不验证多轮权限。").FontSize(workspaceFontCaption).TextColor(t.TextMuted).Wrap()
-	} else {
-		ui.Text(c, "模型评估在一组带版本的任务上重复运行并打分。分数只代表这组任务；执行错误和覆盖不全单独报告。").FontSize(workspaceFontCaption).TextColor(t.TextMuted).Wrap()
-	}
-	ui.Text(c, "运行会使用所选模型账户并可能产生费用；不会读取聊天记录，也不会执行本机工具。").FontSize(workspaceFontCaption).TextColor(t.Warning).Wrap()
-	if p.developer.problem != "" {
-		ui.Text(c, p.developer.problem).Role(ui.RoleStatus).TextColor(t.Danger).Wrap()
-	}
-	running := p.developer.snapshot.State == "running"
-	ui.Row(c).Gap(8).Children(func() {
-		workspaceControlButton(c, "developer-plan", "预览计划", "secondary", running).Label("Preview developer plan").OnClick(p.planDeveloper)
-		label, text := "Run integration tests", "运行接入测试"
-		if p.developer.mode == developer.Evaluate {
-			label, text = "Run model evaluation", "运行模型评估"
-		}
-		workspaceControlButton(c, "developer-run", text, "primary", running || p.developer.planBinding == "").Label(label).OnClick(p.runDeveloper)
-		workspaceControlButton(c, "developer-stop", "停止", "danger", !running || p.developer.stopping).Label("Stop developer run").OnClick(p.cancelDeveloper)
-	})
-	if p.developer.snapshot.ID > 0 {
-		ui.Text(c, fmt.Sprintf("第 %d 次运行：%s · 已发出请求 %d/%d", p.developer.snapshot.ID, p.developer.snapshot.State, p.developer.snapshot.StartedCalls, p.developer.snapshot.Report.TotalPlannedCalls)).FontSize(workspaceFontBody)
-		if p.developer.snapshot.State == "failed" {
-			ui.Text(c, "无法固定所选模型路线。请刷新连接设置并重新预览后再运行。").FontSize(workspaceFontBody).TextColor(t.Danger).Wrap()
-		}
-	}
-	ui.Scroll(c.Key("developer-content")).Label("Developer details").Grow(1).MinHeight(0).Children(func() {
-		ui.Column(c).FillWidth().Gap(8).Children(func() {
-			ui.Text(c, "模型路线").FontSize(workspaceFontSubtitle).FontWeight(600)
-			for _, target := range p.Service.Developer.Targets() {
-				target := target
-				selected := p.developer.targets[target.ID]
-				workspaceControlCheckbox(c, "developer-target-"+target.ID, &selected, target.ID+" · "+target.Protocol+" · "+target.Model).OnChange(func() {
-					p.developer.targets[target.ID] = selected
-					p.developer.planBinding = ""
+
+	hasTargets := p.Service.Developer != nil && len(p.Service.Developer.Targets()) > 0
+	hasReport := d.snapshot.ID > 0 && (d.snapshot.Report.Kind == d.mode || running)
+	hasReview := d.planBinding != "" || hasReport
+	showReview := hasReview && (running || !d.showConfiguration || !hasTargets)
+	ui.Scroll(c.Key("developer-content")).Label("Developer details").Grow(1).MinHeight(0).FillWidth().Children(func() {
+		ui.Column(c).FillWidth().MinWidth(0).Gap(theme.Space6).Children(func() {
+			names := p.developerConnectionNames()
+			switch {
+			case showReview && !running && d.planBinding != "":
+				settingsGroup(c, "developer-preview", "计划中的用例", "", func() {
+					if d.plan.Kind == developer.EvaluateAgent {
+						kit.Text(c, developerAgentBudget(d.plan), kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary})
+					}
+					if d.plan.Audit != nil {
+						buildDeveloperAuditConditions(c, d.plan, &d.audit.planExpanded, true)
+					}
+					buildDeveloperTrials(c, d.plan, names, "plan", &d.planTrial, nil)
+					developerDisclosure(c, "developer-plan-details", "计划详情（JSON）", &d.planExpanded)
+					if d.planExpanded {
+						workspaceControlTextArea(c, "developer-plan-text", &d.planText).Label("Cold plan — no requests sent").ReadOnly(true).Height(144).FillWidth()
+					}
+				})
+			case showReview && hasReport:
+				p.buildDeveloperReport(c, names, modeTitle)
+			case hasTargets:
+				p.buildDeveloperOptions(c, names, running)
+			default:
+				settingsGroup(c, "developer-empty", "还没有可测试的模型", "", func() {
+					workspaceControlButton(c, "developer-connections", "去模型与连接", "secondary").OnClick(p.openConnections)
 				})
 			}
-			ui.Row(c).Gap(8).Children(func() {
-				for _, field := range []struct {
-					key, title, label string
-					value             *string
-				}{
-					{"developer-repeats", "每个用例的次数", "Trials per case", &p.developer.repeats},
-					{"developer-max-calls", "总请求上限", "Total call budget", &p.developer.maxCalls},
-					{"developer-timeout", "超时（毫秒）", "Timeout (ms)", &p.developer.timeout},
-					{"developer-tokens", "输出 token 上限", "Output tokens", &p.developer.tokens},
-				} {
-					field := field
-					ui.Column(c).Gap(4).Children(func() {
-						ui.Text(c, field.title).FontSize(workspaceFontCaption)
-						workspaceControlInput(c, field.key, field.value).Label(field.label).Width(140).Disabled(running)
-					})
-				}
-			})
-			if p.developer.mode == developer.Test {
-				ui.Text(c, "提问工具名称（逗号分隔）").FontSize(workspaceFontCaption)
-				workspaceControlInput(c, "developer-names", &p.developer.names).Label("Question tool names (comma-separated)").FillWidth().Disabled(running)
-			} else {
-				ui.Text(c, "评估任务集（带版本的 JSON）").FontSize(workspaceFontCaption)
-				workspaceControlTextArea(c, "developer-dataset", &p.developer.dataset).Label("Versioned evaluation task set JSON").Height(200).FillWidth().Disabled(running)
-			}
-			if p.developer.planText != "" {
-				ui.Text(c, "计划预览（尚未发出请求）").FontSize(workspaceFontCaption)
-				workspaceControlTextArea(c, "developer-plan-text", &p.developer.planText).Label("Cold plan — no requests sent").ReadOnly(true).Height(140).FillWidth()
-			}
-			if p.developer.reportText != "" {
-				for _, score := range p.developer.snapshot.Report.Scores {
-					if score.WeightedScore != nil {
-						ui.Text(c, fmt.Sprintf("%s · 任务得分 %.1f%% · 稳定通过 %d/%d · 已评分 %d · 执行错误 %d", score.TargetID, *score.WeightedScore, score.ConsistentTaskPasses, score.TotalTasks, score.GradedTrials, score.ExecutionErrors)).FontSize(workspaceFontBody)
-					}
-				}
-				ui.Text(c, "最新报告").FontSize(workspaceFontCaption)
-				workspaceControlTextArea(c, "developer-report", &p.developer.reportText).Label("Latest developer report JSON").ReadOnly(true).Height(240).FillWidth()
+			if p.selected != "" && p.workspaceNavigationDetailReady() {
+				p.buildDeveloperDebug(c)
 			}
 		})
+	})
+
+	if hasTargets || running || d.mode == developer.EvaluateAgent && d.audit.guide.text != "" {
+		ui.Column(c).FillWidth().Gap(theme.Space2).Children(func() {
+			kit.Divider(c, false)
+			if running && d.snapshot.Report.Audit != nil || d.mode == developer.EvaluateAgent && d.audit.guide.text != "" {
+				p.buildDeveloperAuditGuide(c)
+			}
+			if d.problem != "" {
+				ui.Text(c, d.problem).Role(ui.RoleStatus).TextColor(t.Danger).FontSize(workspaceFontBody).Wrap()
+			}
+			ui.Row(c).FillWidth().Gap(theme.Space2).AlignItems(ui.Center).Wrap().Children(func() {
+				if running {
+					workspaceControlButton(c, "developer-stop", "停止运行", "danger", d.stopping).Label("Stop developer run").OnClick(p.cancelDeveloper)
+					return
+				}
+				if hasReview && hasTargets {
+					label := "编辑配置"
+					if d.showConfiguration {
+						label = "查看用例"
+					}
+					workspaceControlButton(c, "developer-config-toggle", label, "ghost").OnClick(func() {
+						d.showConfiguration = !d.showConfiguration
+					})
+				}
+				kind, runKind := "primary", "secondary"
+				hint := ""
+				if d.planBinding != "" {
+					kind, runKind = "secondary", "primary"
+					hint = fmt.Sprintf("预计最多 %d 次请求，运行会使用所选模型的额度。", d.plan.TotalPlannedCalls)
+				}
+				workspaceControlButton(c, "developer-plan", "预览计划", kind, !hasTargets).Label("Preview developer plan").OnClick(p.planDeveloper)
+				run := workspaceControlButton(c, "developer-run", "运行"+modeTitle, runKind, !hasTargets || d.planBinding == "").Label(runLabel).OnClick(p.runDeveloper)
+				kit.Tooltip(c, run, hint)
+			})
+		})
+	}
+}
+
+func (p *NativePage) buildDeveloperOptions(c *ui.Context, names map[string]string, running bool) {
+	d := &p.developer
+	settingsGroup(c, "developer-options", "测试配置", "", func() {
+		ui.Column(c).FillWidth().Gap(theme.Space1).Children(func() {
+			ui.Text(c, "模型").FontSize(workspaceFontCaption).TextColor(c.Theme().TextMuted)
+			for _, target := range p.Service.Developer.Targets() {
+				selected := d.targets[target.ID]
+				name := names[target.ID]
+				if name == "" {
+					name = target.ID
+				}
+				label := name + " · " + target.Model
+				workspaceControlCheckbox(c, "developer-target-"+target.ID, &selected, label).Disabled(running).
+					Tooltip(label + " · " + target.Protocol).OnChange(func() {
+					d.targets[target.ID] = selected
+					p.invalidateDeveloperPlan()
+				})
+			}
+		})
+		ui.Row(c).FillWidth().Gap(theme.Space3).Children(func() {
+			for _, field := range []struct {
+				key, title, label string
+				value             *string
+			}{
+				{"developer-repeats", "每题次数", "Trials per case", &d.repeats},
+				{"developer-max-calls", "请求上限", "Total call budget", &d.maxCalls},
+				{"developer-timeout", "每次请求超时（毫秒）", "Timeout (ms)", &d.timeout},
+				{"developer-tokens", "每次请求输出 token 上限", "Output tokens", &d.tokens},
+			} {
+				ui.Column(c).Width(136).MinWidth(0).Gap(theme.Space1).Children(func() {
+					ui.Text(c, field.title).FontSize(workspaceFontCaption).TextColor(c.Theme().TextMuted).Wrap()
+					workspaceControlInput(c, field.key, field.value).Label(field.label).FillWidth().Disabled(running).OnChange(p.invalidateDeveloperPlan)
+				})
+			}
+		})
+		if d.mode == developer.Test {
+			ui.Text(c, "提问工具名").FontSize(workspaceFontCaption).TextColor(c.Theme().TextMuted)
+			input := workspaceControlInput(c, "developer-names", &d.names).Label("Question tool names (comma-separated)").FillWidth().Disabled(running).OnChange(p.invalidateDeveloperPlan)
+			kit.Tooltip(c, input, "多个名称用逗号分隔。")
+		} else if d.mode == developer.Evaluate {
+			ui.Text(c, "评估任务集（JSON）").FontSize(workspaceFontCaption).TextColor(c.Theme().TextMuted)
+			workspaceControlTextArea(c, "developer-dataset", &d.dataset).Label("Versioned evaluation task set JSON").Height(144).FillWidth().Disabled(running).OnChange(p.invalidateDeveloperPlan)
+		} else if d.mode == developer.EvaluateAgent {
+			p.buildDeveloperAuditOptions(c, running)
+		}
+	})
+}
+
+func developerDisclosure(c *ui.Context, key, text string, expanded *bool) {
+	icon := "chevron-right"
+	if *expanded {
+		icon = "chevron-down"
+	}
+	workspaceControlIconButton(c, key, text, icon, "ghost").Checked(*expanded).OnClick(func() {
+		*expanded = !*expanded
+	})
+}
+
+func (p *NativePage) buildDeveloperReport(c *ui.Context, names map[string]string, modeTitle string) {
+	d := &p.developer
+	report, state := d.snapshot.Report, d.snapshot.State
+	title := modeTitle + "结果"
+	status := "已完成"
+	switch state {
+	case "running":
+		title = "运行状态"
+		status = "正在运行"
+	case "failed":
+		status = "启动失败，模型连接已更改。请打开「模型与连接」核对设置，再返回「开发者」重新预览。"
+	case "canceled":
+		status = "已停止"
+	case "completed_with_failures":
+		status = "已完成，有未通过的用例或请求错误"
+		if report.Kind == developer.EvaluateAgent {
+			status = "评估已结束，有轮次未完成或未通过"
+		}
+	}
+
+	settingsGroup(c, "developer-results", title, "", func() {
+		requests := fmt.Sprintf("发出 %d 次请求", d.snapshot.StartedCalls)
+		if state == "running" {
+			requests = fmt.Sprintf("已发出 %d 次请求，最多 %d 次", d.snapshot.StartedCalls, report.TotalPlannedCalls)
+		}
+		summary := status + "  ·  " + requests
+		if report.DatasetID != "" && report.DatasetVersion != "" {
+			summary += "  ·  " + report.DatasetID + " v" + report.DatasetVersion
+		}
+		ui.Text(c, summary).Role(ui.RoleStatus).FontSize(workspaceFontBody).TextColor(c.Theme().TextMuted).Wrap()
+		if report.Kind == developer.EvaluateAgent {
+			ui.Text(c, developerAgentBudget(report)).FontSize(workspaceFontCaption).TextColor(c.Theme().TextMuted).Wrap()
+		}
+		if report.Audit != nil {
+			buildDeveloperAuditConditions(c, report, &d.audit.conditionsExpanded, false)
+			if developerAuditReportAvailable(d.snapshot) {
+				p.buildDeveloperAuditSave(c)
+				p.buildDeveloperWorkbenchButton(c, &report)
+			}
+		}
+		buildDeveloperTrials(c, report, names, state, &d.runTrial, &d.audit.result)
+		if state == "running" || state == "failed" {
+			return
+		}
+		if len(report.ToolScores) > 0 {
+			developerDisclosure(c, "developer-tool-totals", "工具汇总", &d.toolTotalsExpanded)
+		}
+		for _, result := range report.Reports {
+			if report.Kind == developer.EvaluateTools && !d.toolTotalsExpanded && result.Errors == 0 {
+				continue
+			}
+			name := result.Target.Model
+			if connection := names[result.Target.ID]; connection != "" {
+				name += " · " + connection
+			}
+			stats := fmt.Sprintf("通过 %d   未通过 %d   请求错误 %d", result.Passed, result.Failed, result.Errors)
+			if report.Kind == developer.EvaluateAgent {
+				budgetExhausted := 0
+				for _, trial := range report.Trials {
+					if trial.TargetID == result.Target.ID && trial.Status == "budget_exhausted" {
+						budgetExhausted++
+					}
+				}
+				stats = fmt.Sprintf("通过 %d   未通过 %d   预算用尽 %d   执行故障 %d", result.Passed, result.Failed, budgetExhausted, result.Errors-budgetExhausted)
+			}
+			for _, score := range report.Scores {
+				if result.Target.ID == score.TargetID && score.WeightedScore != nil {
+					stats = fmt.Sprintf("得分 %.1f%%   稳定通过 %d/%d 题   请求错误 %d", *score.WeightedScore, score.ConsistentTaskPasses, score.TotalTasks, score.ExecutionErrors)
+				}
+			}
+			ui.Column(c.Key(result.Target.ID)).FillWidth().Gap(theme.Space2).Children(func() {
+				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(theme.Space2).Wrap().Children(func() {
+					ui.Text(c, name).FontSize(workspaceFontBody).FontWeight(600).Wrap()
+					if report.Kind != developer.EvaluateTools || result.Errors > 0 {
+						if report.Kind == developer.EvaluateTools {
+							stats = fmt.Sprintf("请求错误 %d", result.Errors)
+						}
+						ui.Text(c, stats).FontSize(workspaceFontCaption).TextColor(c.Theme().TextMuted).Wrap()
+					}
+				})
+				if report.Kind == developer.EvaluateTools && d.toolTotalsExpanded {
+					buildDeveloperToolTable(c, result.Target.ID, report.ToolScores)
+				}
+			})
+		}
+		if d.reportText != "" {
+			developerDisclosure(c, "developer-report-details", "完整报告（JSON）", &d.reportExpanded)
+			if d.reportExpanded {
+				workspaceControlTextArea(c, "developer-report", &d.reportText).Label("Latest developer report JSON").ReadOnly(true).Height(240).FillWidth()
+			}
+		}
+	})
+}
+
+func developerAgentBudget(report developer.Report) string {
+	return fmt.Sprintf("最多 %d 次请求 · 每轮最多 %d 次 · 每次最多输出 %d token · 单次超时 %d 毫秒",
+		report.TotalPlannedCalls, report.MaxCallsPerTrial, report.MaxTokensPerCall, report.Reports[0].TimeoutMS)
+}
+
+func buildDeveloperToolTable(c *ui.Context, targetID string, scores []developer.ToolScore) {
+	t := c.Theme()
+	ratio := func(n, total int) string {
+		if total == 0 {
+			return "–"
+		}
+		return fmt.Sprintf("%d/%d", n, total)
+	}
+	row := func(key, name, detail string, values []string, heading bool) {
+		r := ui.Row(c.Key(key)).Role(ui.RoleRow).FillWidth().Padding(theme.Space2, theme.Space3).Gap(theme.Space2).AlignItems(ui.Center)
+		nameRole, cellRole := ui.RoleRowHeader, ui.RoleCell
+		if heading {
+			r.Background(workspacePalette(c).subtle).Radius(theme.RadiusSmall)
+			nameRole, cellRole = ui.RoleColumnHeader, ui.RoleColumnHeader
+		}
+		r.Children(func() {
+			ui.Column(c).Role(nameRole).Label(name).Width(0).MinWidth(0).Grow(3).Gap(theme.Space1).Children(func() {
+				ui.Text(c, name).FontSize(workspaceFontBody).FontWeight(600).SingleLine()
+				if detail != "" {
+					ui.Text(c, detail).FontSize(workspaceFontCaption).TextColor(t.TextMuted).Wrap()
+				}
+			})
+			for _, value := range values {
+				cell := ui.Text(c, value).Role(cellRole).Width(0).MinWidth(0).Grow(1).FontSize(workspaceFontBody)
+				if heading {
+					cell.FontSize(workspaceFontCaption).TextColor(t.TextMuted).Wrap()
+				}
+			}
+		})
+	}
+	ui.Column(c).Role(ui.RoleTable).Label("Tool evaluation results").FillWidth().Gap(0).Children(func() {
+		row("head", "工具", "", []string{"选对工具", "参数正确", "执行成功", "有工具通过", "无工具通过"}, true)
+		for _, score := range scores {
+			if score.TargetID != targetID {
+				continue
+			}
+			name := score.Tool
+			if name == "direct_answer" {
+				name = "直接回答"
+			}
+			var calls []string
+			for tool, count := range score.ObservedCalls {
+				calls = append(calls, fmt.Sprintf("%s ×%d", tool, count))
+			}
+			for tool, count := range score.AnswerToolCalls {
+				calls = append(calls, fmt.Sprintf("续答 %s ×%d", tool, count))
+			}
+			sort.Strings(calls)
+			detail := ""
+			if len(calls) > 0 {
+				detail = "调用 " + strings.Join(calls, " · ")
+			}
+			row(score.Tool, name, detail, []string{
+				ratio(score.Selected, score.Opportunities),
+				ratio(score.ValidArguments, score.Selected),
+				ratio(score.Executed, score.ValidArguments),
+				ratio(score.WithToolsPassed, score.WithToolsGraded),
+				ratio(score.WithoutToolsPassed, score.WithoutToolsGraded),
+			}, false)
+			kit.Divider(c, false)
+		}
 	})
 }
 
 // buildDeveloperDebug collects the task debugging views that ordinary settings
 // pages no longer show. Each opens the existing read-only owner.
 func (p *NativePage) buildDeveloperDebug(c *ui.Context) {
-	settingsGroup(c, "developer-debug", "调试", "查看所选任务的执行记录、等待中的检查点、路由与交接。只读，不会启动 Agent。", func() {
-		if p.selected == "" || !p.workspaceNavigationDetailReady() {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, "先选择一个任务。").FontSize(workspaceFontBody).TextColor(c.Theme().TextMuted)
-			})
-			return
-		}
+	settingsGroup(c, "developer-debug", "调试", "", func() {
 		ui.Row(c).Gap(8).Children(func() {
 			workspaceControlIconButton(c, "developer-debug-records", "会话记录与导出", "file-text", "secondary", p.paneBusy).Label("View and export session records").OnClick(p.openInspector)
 			workspaceControlIconButton(c, "developer-debug-waits", "等待中的任务", "clock", "secondary", p.paneBusy).Label("Open waiting tasks").OnClick(p.openWaits)

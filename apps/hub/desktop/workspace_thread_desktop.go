@@ -169,7 +169,7 @@ func (p *NativePage) submitRunningDraft(interject bool) {
 				case errors.Is(err, hub.ErrPendingFull):
 					p.thread.notice = "队列已满（最多 8 条），请先取消一些或等待发送。"
 				case errors.Is(err, hub.ErrSessionNotRunning):
-					p.thread.notice = "任务刚刚结束，请直接发送。草稿已保留。"
+					p.thread.notice = "任务已结束，请直接发送。"
 				default:
 					p.thread.notice = err.Error()
 				}
@@ -296,22 +296,16 @@ func (p *NativePage) buildWorkspaceQueue(c *ui.Context) {
 		for i, item := range t.items {
 			p.buildWorkspaceQueueRow(c, i, item, running)
 		}
-		if len(t.items) == 0 {
+		if len(t.items) == 0 || running {
 			return
 		}
 		switch {
-		case running:
-			hint := "任务完成后会依次发送。Enter 排队。"
-			if t.caps.Interject {
-				hint = "任务完成后会依次发送。Enter 排队，⌘Enter 插话。"
-			}
-			kit.Text(c, hint, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, Key: "queue-hint"})
 		case p.detail.Session.Status == engine.Succeeded && t.items[0].State == hub.PendingQueued:
 			// The last Turn succeeded: the head starts by itself in a moment.
 			kit.Text(c, "正在发送队首…", kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, Key: "queue-sending"})
 		case t.items[0].State != hub.PendingInterjecting:
 			ui.Row(c.Key("queue-paused")).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-				kit.Text(c, "队列已暂停（上一轮失败、被停止，或应用刚重新打开）。", kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, Key: "queue-paused-text"})
+				kit.Text(c, "队列已暂停", kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, Key: "queue-paused-text"})
 				kit.Button(c, "发送队首", kit.ButtonProps{Key: "queue-send-head", Kind: kit.Primary, Disabled: t.working || p.busy, OnClick: func() { p.sendQueuedNow("") }})
 			})
 		}
@@ -560,7 +554,7 @@ func (p *NativePage) buildWorkspaceUserActions(c *ui.Context, block product.Bloc
 		show(edit)
 		fork := kit.IconButton(c, icon.Branch, "从这里分叉", kit.IconButtonProps{Key: "fork", Disabled: reason != "", Tooltip: pickReason(reason, "从这条消息分出一个新任务，不复制历史"), OnClick: func() { p.forkFromTurn(block.TurnID) }})
 		show(fork)
-		if p.workspaceTurnChangesVisible() && block.TurnID != "" {
+		if p.workspaceTurnChangesOffered(block.TurnID) {
 			show(kit.Button(c, "查看改动", kit.ButtonProps{Key: "changes", Kind: kit.Ghost, Disabled: p.busy, OnClick: func() { p.openTurnChanges(block.TurnID) }}).Label("Review user Turn changes " + block.TurnID))
 		}
 	})
@@ -599,10 +593,9 @@ func (p *NativePage) buildWorkspaceVersionEditor(c *ui.Context, block product.Bl
 			t.editFocus = false
 		}
 		area.Bind(&t.editInput)
-		kit.Text(c, "重新发送后，这条消息及其后的内容会成为一个新版本；旧版本保留，可随时切换回来。", kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, Key: "note"})
 		ui.Row(c.Key("actions")).Gap(8).Justify(ui.End).Children(func() {
 			kit.Button(c, "取消", kit.ButtonProps{Key: "cancel", OnClick: func() { t.editTurn, t.editText, t.editProblem = "", "", "" }})
-			kit.Button(c, "重新发送", kit.ButtonProps{Key: "resend", Kind: kit.Primary, Busy: t.working, OnClick: p.submitVersionEdit})
+			kit.Button(c, "重新发送", kit.ButtonProps{Key: "resend", Kind: kit.Primary, Busy: t.working, Tooltip: "从这条消息创建新版本。可以切回旧版本。", OnClick: p.submitVersionEdit})
 		})
 	})
 }
@@ -613,7 +606,7 @@ func (p *NativePage) buildWorkspaceReplyActions(c *ui.Context, block product.Blo
 	if !p.workspaceLastReply(block) {
 		return
 	}
-	if p.workspaceTurnChangesVisible() && block.TurnID != "" {
+	if p.workspaceTurnChangesOffered(block.TurnID) {
 		kit.Button(c, "查看改动", kit.ButtonProps{Key: "changes-" + block.ID, Kind: kit.Ghost, Disabled: p.busy, OnClick: func() { p.openTurnChanges(block.TurnID) }}).Label("Review Turn changes " + block.TurnID)
 	}
 	reason := p.thread.disabled

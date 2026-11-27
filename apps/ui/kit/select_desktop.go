@@ -40,7 +40,9 @@ type SelectProps struct {
 	Disabled bool
 	// Busy swaps the chevron for the loader.
 	Busy bool
-	Key  string
+	// PopupMaxHeight optionally caps the options viewport and enables scrolling.
+	PopupMaxHeight float32
+	Key            string
 }
 
 // Select draws a select choosing *selected from opts and returns its trigger (Changed reports a new choice).
@@ -103,31 +105,42 @@ func Select[T comparable](c *ui.Context, selected *T, opts []Option[T], p Select
 		return b
 	}
 	parts.Popup(func(panel ui.Element) {
-		popupSurface(panel, pl).Margin(theme.Space1, 0, 0)
-		for i, o := range opts {
-			audit.Named("SelectOption", o.Label)
-			isSelected := o.Value == *selected
-			content := func() { optionContent(c, o, isSelected) }
-			if o.Disabled {
-				// SelectBase's arrows highlight every Item, so a disabled option is shown but is not an Item:
-				// the keyboard walks straight past it and it cannot be chosen.
-				audit.Described("SelectOption", disabledOption)
-				ui.Box(c.Key(i)).Label(o.Label).Disabled(true).FillWidth().Padding(theme.Space1, theme.Space2).Gap(theme.Space2).MinHeight(theme.ControlHeight).
-					Radius(theme.RadiusCtrl).AlignItems(ui.Center).Row().TextColor(col(pl.Secondary)).Description(disabledOption).Children(content)
-				continue
+		anchoredPopupSurface(panel, pl)
+		renderOptions := func() {
+			for i, o := range opts {
+				audit.Named("SelectOption", o.Label)
+				isSelected := o.Value == *selected
+				content := func() { optionContent(c, o, isSelected) }
+				if o.Disabled {
+					// SelectBase's arrows highlight every Item, so a disabled option is shown but is not an Item:
+					// the keyboard walks straight past it and it cannot be chosen.
+					audit.Described("SelectOption", disabledOption)
+					ui.Box(c.Key(i)).Label(o.Label).Disabled(true).FillWidth().Padding(theme.Space1, theme.Space2).Gap(theme.Space2).MinHeight(theme.ControlHeight).
+						Radius(theme.RadiusCtrl).AlignItems(ui.Center).Row().TextColor(col(pl.Secondary)).Description(disabledOption).Children(content)
+					continue
+				}
+				item := parts.Item(o.Value).Label(o.Label).Padding(theme.Space1, theme.Space2).Gap(theme.Space2).MinHeight(theme.ControlHeight).
+					Radius(theme.RadiusCtrl).AlignItems(ui.Center).TextColor(col(pl.Text))
+				switch {
+				case item.Highlighted():
+					item.Background(col(pl.AccentSoft))
+				case item.Hovered():
+					item.Background(col(pl.Hover))
+				case isSelected:
+					item.Background(col(pl.Subtle))
+				}
+				item.Children(content)
 			}
-			item := parts.Item(o.Value).Label(o.Label).Padding(theme.Space1, theme.Space2).Gap(theme.Space2).MinHeight(theme.ControlHeight).
-				Radius(theme.RadiusCtrl).AlignItems(ui.Center).TextColor(col(pl.Text))
-			switch {
-			case item.Highlighted():
-				item.Background(col(pl.AccentSoft))
-			case item.Hovered():
-				item.Background(col(pl.Hover))
-			case isSelected:
-				item.Background(col(pl.Subtle))
-			}
-			item.Children(content)
 		}
+		if p.PopupMaxHeight <= 0 {
+			inOverlay(renderOptions)
+			return
+		}
+		_, height := c.Size()
+		panel.MaxHeight(min(p.PopupMaxHeight, max(0, height-2*theme.Space2)))
+		ui.Scroll(c.Key("kit-select-options")).FillWidth().Shrink(1).MinHeight(0).Children(func() {
+			ui.Column(c).FillWidth().Shrink(0).Gap(theme.Space1).Children(func() { inOverlay(renderOptions) })
+		})
 	})
 	return b
 }

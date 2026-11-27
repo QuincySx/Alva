@@ -7,6 +7,7 @@ SDK外部的可复用评测库，只依赖标准库、abi与wire；不选择Prov
 ## 逻辑
 Plan校验完整用例/调用预算并冻结请求，返回planned回执，不连接模型。
 Run顺序执行明确trial，复用既有StreamAccumulator校验完整终态，区分passed/failed/error。
+RunObserved 使用同一执行路径，同步提供每个试次开始和最终的只读回执。
 Case.Grade是宿主可信代码，只返回固定有界finding code；模型输出只供内存中的评分函数检查。
 
 ## 约束

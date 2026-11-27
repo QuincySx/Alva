@@ -6,6 +6,7 @@ package bootstrap
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -16,6 +17,7 @@ import (
 	"testing"
 
 	"github.com/QuincySx/Alva/integration/llm/provider"
+	"github.com/QuincySx/Alva/platform/storage"
 )
 
 func TestExplicitPersistentMemorySurvivesRestartWithoutScanningOrCrossWorkspaceRead(t *testing.T) {
@@ -140,5 +142,53 @@ func TestExplicitPersistentMemorySurvivesRestartWithoutScanningOrCrossWorkspaceR
 		if strings.Contains(<-results, body) {
 			t.Fatal("raw memory body automatically injected instead of reference")
 		}
+	}
+
+	// The desktop's catalog entry point uses the second task's saved
+	// workspace, including after reopening the application.
+	same, err := createLive(b.Service, ctx, "second task", session.Workspace)
+	if err != nil {
+		t.Fatal(err)
+	}
+	catalog := b.Service.Memory
+	files, _, err := catalog.Page(ctx, same.ID, "")
+	if err != nil || len(files) != 1 || files[0].Path != "explicit-key" {
+		t.Fatalf("shared catalog: %+v, %v", files, err)
+	}
+	file, text, err := catalog.Read(ctx, same.ID, files[0].Path)
+	if err != nil || text != body {
+		t.Fatalf("catalog source: %q, %v", text, err)
+	}
+	foreign, err := createLive(b.Service, ctx, "another project", t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err = catalog.Read(ctx, foreign.ID, file.Path); !errors.Is(err, storage.ErrNotFound) {
+		t.Fatal("catalog read crossed workspace boundary", err)
+	}
+	if err = catalog.Save(ctx, same.ID, file, "桌面端测试运行命令"); err != nil {
+		t.Fatal(err)
+	}
+	entries, err = backend.FTSSearch(ctx, "测试", 5)
+	if err != nil || len(entries) != 1 || entries[0].Text != "桌面端测试运行命令" {
+		t.Fatal("revised memory not found by its short Chinese keyword", entries, err)
+	}
+	if err = catalog.Forget(ctx, same.ID, file); !errors.Is(err, storage.ErrMemoryChanged) {
+		t.Fatal("old receipt was allowed to delete a revised memory", err)
+	}
+	file, _, err = catalog.Read(ctx, same.ID, file.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = catalog.Forget(ctx, same.ID, file); err != nil {
+		t.Fatal(err)
+	}
+	files, _, err = catalog.Page(ctx, same.ID, "")
+	if err != nil || len(files) != 0 {
+		t.Fatal("forgotten memory is still listed", files, err)
+	}
+	entries, err = backend.FTSSearch(ctx, "桌面端测试运行命令", 5)
+	if err != nil || len(entries) != 0 {
+		t.Fatal("forgotten memory is still searchable", entries, err)
 	}
 }

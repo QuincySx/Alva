@@ -108,6 +108,12 @@ type ChildReader interface {
 	ParentLink(ctx context.Context, owner, id string) (ChildLink, error)
 	ResolveChildLink(ctx context.Context, owner, parent string, sequence uint64) (ChildLink, error)
 }
+
+// ChildLinkLister pages committed direct child links and their parent call
+// record positions, ordered by the link sequence. It opens no child runner.
+type ChildLinkLister interface {
+	PageChildLinks(ctx context.Context, owner, parent string, after uint64, limit int) ([]ChildLinkEvidence, error)
+}
 type Children interface {
 	ChildReader
 	CreateChild(ctx context.Context, owner, parent, id, runID, callID, scope string) (ChildCreation, error)
@@ -140,6 +146,17 @@ type MemoryStore interface {
 	Bind(namespace string) (memory.Backend, error)
 	Close() error
 }
+
+// MemoryCatalog is the optional, namespace-bound management surface for user
+// actions. File-backed entries represent index snapshots, not workspace files.
+type MemoryCatalog interface {
+	PageMemory(ctx context.Context, after string, limit int) ([]memory.File, error)
+	ReadMemory(ctx context.Context, path string) (memory.File, string, error)
+	ReviseMemory(ctx context.Context, expected memory.File, text string) error
+	ForgetMemory(ctx context.Context, expected memory.File) error
+}
+
+var ErrMemoryChanged = errors.New("the saved memory changed; read it again")
 
 type SessionBinding struct{ ID, Owner, Workspace string }
 

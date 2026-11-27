@@ -33,6 +33,12 @@ func TestWorkspaceViewsReopenAndSessionIsolation(t *testing.T) {
 		t.Fatal(view, err)
 	}
 	view.Tabs = []hub.WorkspaceTab{{ID: "files-tab", Kind: "files", Title: "Saved position", BranchID: a.ActiveBranchID, Query: "notes", After: "scoped-metadata-cursor", ScrollY: 24}, {ID: "artifact-tab", Kind: "artifact", Title: "Original", BranchID: a.ActiveBranchID, URI: "alva-artifact://owned-source", Offset: 4096, ScrollY: 120}}
+	view.Tabs = append(view.Tabs, hub.WorkspaceTab{ID: "deleted", Kind: "git-file", BranchID: a.ActiveBranchID, Title: "old.go", URI: "pkg/old.go"})
+	view.Tabs = append(view.Tabs, hub.WorkspaceTab{ID: "rename", Kind: "git-diff", BranchID: a.ActiveBranchID, Title: "new.go",
+		GitDiff: &hub.GitDiffRequest{Path: "pkg/new.go", OrigPath: "pkg/old.go", Side: hub.GitDiffStaged}})
+	for _, kind := range []string{"browser", "processes", "agents"} {
+		view.Tabs = append(view.Tabs, hub.WorkspaceTab{ID: kind + "-tab", Kind: kind, BranchID: a.ActiveBranchID})
+	}
 	view.Active, view.Focused, view.Collapsed = "artifact-tab", true, true
 	view.Width = 640
 	saved, err := s.SaveWorkspaceView(t.Context(), view, 0)
@@ -47,6 +53,10 @@ func TestWorkspaceViewsReopenAndSessionIsolation(t *testing.T) {
 		t.Fatal("scope leaked", other, err)
 	}
 	foreign := hub.CloneWorkspaceView(saved)
+	foreign.Tabs[3].GitDiff.Path = "pkg/next.go"
+	if saved.Tabs[3].GitDiff.Path != "pkg/new.go" {
+		t.Fatal("view clone shared its mutable Git location")
+	}
 	foreign.SessionID = b.ID
 	if _, err = s.SaveWorkspaceView(t.Context(), foreign, 0); err == nil {
 		t.Fatal("foreign branch location accepted")
@@ -64,6 +74,51 @@ func TestWorkspaceViewsReopenAndSessionIsolation(t *testing.T) {
 	}
 	if _, err = s.WorkspaceView(t.Context(), "missing-session"); !errors.Is(err, hub.ErrNotFound) {
 		t.Fatal("missing session semantics", err)
+	}
+}
+
+func TestDeletedFileTabRejectsNonProjectPaths(t *testing.T) {
+	tab := hub.WorkspaceTab{ID: "removed", Kind: "git-file", BranchID: "branch"}
+	view := hub.WorkspaceView{SessionID: "s", Active: tab.ID, Tabs: []hub.WorkspaceTab{tab}}
+	for _, path := range []string{"", ".", "../outside", "/outside", "a//b", "a/.git/config", "a\\b"} {
+		view.Tabs[0].URI = path
+		if view.Validate() == nil {
+			t.Errorf("accepted %q", path)
+		}
+	}
+	view.Tabs[0].URI = "docs/Old Notes.md"
+	if err := view.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	view.Tabs[0].File = &hub.WorkspaceFileSource{}
+	if view.Validate() == nil {
+		t.Fatal("deleted path unexpectedly accepted an on-disk reference")
+	}
+}
+
+func TestGitDiffTabRequiresAValidRepositoryComparison(t *testing.T) {
+	tab := hub.WorkspaceTab{ID: "change", Kind: "git-diff", BranchID: "branch"}
+	view := hub.WorkspaceView{SessionID: "s", Active: tab.ID, Tabs: []hub.WorkspaceTab{tab}}
+	for _, request := range []*hub.GitDiffRequest{
+		nil,
+		{Path: ".", Side: hub.GitDiffStaged},
+		{Path: "a/.git/config", Side: hub.GitDiffUnstaged},
+		{Path: "docs/file", OrigPath: "../outside", Side: hub.GitDiffStaged},
+		{Path: "docs/file", OrigPath: "other", Side: hub.GitDiffUnstaged},
+		{Path: "docs/file", Side: "both"},
+	} {
+		view.Tabs[0].GitDiff = request
+		if view.Validate() == nil {
+			t.Errorf("accepted malformed comparison %+v", request)
+		}
+	}
+	view.Tabs[0].GitDiff = &hub.GitDiffRequest{Path: "docs/Current File.md", OrigPath: "docs/Old File.md", Side: hub.GitDiffStaged}
+	if err := view.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	view.Tabs[0].Kind = "git"
+	if view.Validate() == nil {
+		t.Fatal("review overview accepted an extra diff location")
 	}
 }
 

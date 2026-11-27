@@ -5,36 +5,69 @@
   <title>连接 / 25 配置连接</title>
   <link rel="stylesheet" href="../../tokens.css">
 </head>
-<body data-canvas="01 产品界面" class="w-viewport-width h-viewport-height flex flex-col items-stretch justify-start pt-2 pb-3 px-3 bg-canvas">
+<body data-canvas="01 产品界面" class="w-[520px] h-[520px] flex flex-col bg-transparent">
   <!-- 需求与标注见 docs/design/alva/requirements/*.md：req_alva_navigation_native_shell、req_alva_navigation_wizard、req_alva_provider_form、req_alva_provider_models、req_alva_provider_save -->
-  <div data-name="SheetReturnRow" class="flex flex-row w-full h-control-height items-center justify-start gap-2 px-6">
-    <div data-name="NativeSafeArea" class="flex flex-row w-[50px] h-[32px] items-start justify-start">
-    </div>
-    <sp-use component="Button" data-name="WizardBack" props="Content: Leading; Kind: Ghost; State: Default" data-click="连接/24 选择供应商" class="w-fit h-control-height">
-      <sp-use data-name="Icon" props="Name: ChevronLeft"></sp-use>
-      <p data-name="Label" class="w-[99px]">返回选择供应商</p>
-    </sp-use>
-  </div>
-  <div data-name="SheetBody" class="flex flex-col w-full h-full items-center justify-center p-3">
-    <div data-name="Dialog" class="flex flex-col w-full h-fit items-start justify-start gap-4 p-6 rounded-card bg-surface shadow-popup max-w-[800px]">
-      <sp-use component="DialogHeader" data-name="DialogHeader" class="w-full h-fit">
-        <sp-use data-name="Close" data-click="设置/23 模型与连接"></sp-use>
-        <div data-name="Copy">
-          <p data-name="Description" class="shown">api.openai.com</p>
-          <p data-name="Title">OpenAI</p>
-        </div>
-      </sp-use>
-      <sp-use component="ProviderForm" data-name="ProviderForm" props="Source: Preset" class="w-full h-fit"></sp-use>
-      <sp-use component="ProviderModels" data-name="ProviderModels" props="State: Idle" class="w-full h-fit"></sp-use>
-      <div data-name="DialogSpace" class="flex flex-col w-full h-[0px] items-start justify-start hidden">
-      </div>
-      <sp-use component="DialogFooter" data-name="DialogFooter" class="w-full h-fit">
-        <sp-use data-name="Cancel" data-click="设置/23 模型与连接"></sp-use>
-        <sp-use data-name="Save" data-click="设置/23 模型与连接">
-          <p data-name="Label">保存连接</p>
+  <div data-name="SheetBody" class="flex flex-col w-full h-full">
+    <div data-name="Dialog" class="flex flex-col w-full h-full items-start justify-start gap-3 p-6 pr-2 rounded-card bg-surface border border-border border-inside shadow-popup">
+      <div data-name="SheetReturnRow" class="flex flex-row w-full h-fit items-center justify-start gap-2 pr-4">
+        <sp-use component="IconButton" data-name="WizardBack" props="State: Default" data-click="close-overlay" class="w-control-icon h-control-icon">
+          <sp-use data-name="Icon" props="Name: ChevronLeft"></sp-use>
         </sp-use>
-        <p data-name="Scope" class="hidden"></p>
-      </sp-use>
+        <sp-use component="DialogHeader" data-name="DialogHeader" class="w-full h-fit">
+          <sp-use data-name="Close" data-click="设置/23 模型与连接"></sp-use>
+          <div data-name="Copy">
+            <p data-name="Description" class="shown">OpenAI · api.openai.com</p>
+            <p data-name="Title">添加连接</p>
+          </div>
+        </sp-use>
+      </div>
+      <!-- Only the form scrolls. Its viewport extends into the end inset by space.4. -->
+      <div data-name="FormBody" class="relative flex flex-col w-full h-full min-h-0 items-start justify-start gap-3 pr-4 overflow-hidden">
+        <sp-use component="ProviderForm" data-name="ProviderForm" props="Source: Preset" class="w-full h-fit">
+          <sp-use data-name="ConnectionSettings"><sp-use data-name="Icon" props="Name: ChevronRight"></sp-use></sp-use>
+          <div data-name="KeyHeading" class="shown"></div>
+          <sp-use data-name="ApiKey">
+            <p data-name="Hint" class="hidden">可在 platform.openai.com 创建 API Key。</p>
+            <sp-use data-name="Control"><p data-name="Value">粘贴你的 API Key</p></sp-use>
+          </sp-use>
+          <div data-name="BackupKey" class="shown"></div>
+          <p data-name="KeyPriority" class="hidden">请求先走第一个密钥；额度用完或被限流时由下一个接替。已保存的密钥不回显，替换时才重新输入。</p>
+          <div data-name="Actions">
+            <sp-use data-name="Advanced" class="shown"><sp-use data-name="Icon" props="Name: ChevronRight"></sp-use></sp-use>
+            <sp-use data-name="Test" class="hidden"></sp-use>
+          </div>
+        </sp-use>
+        <div data-name="CatalogTest" class="flex flex-row w-full h-fit items-center gap-3 p-3 bg-subtle rounded-ctrl">
+          <sp-use component="Icon" data-name="TestStatusIcon" props="Name: Clock" class="w-icon-size h-icon-size"></sp-use>
+          <div data-name="TestCopy" class="flex flex-col w-full h-fit gap-1">
+            <p data-name="Title" class="w-full h-fit type-body-strong text-text">尚未检查模型列表</p>
+          </div>
+          <sp-use component="Button" data-name="TestCatalog" props="Kind: Secondary; State: Default; Content: Text" class="w-fit h-control-height">
+            <p data-name="Label">检查模型列表</p>
+          </sp-use>
+        </div>
+        <sp-use component="ProviderModels" data-name="ProviderModels" props="State: Idle" class="w-full h-fit">
+          <div data-name="Manual">
+            <sp-use data-name="DisplayName" class="shown"></sp-use>
+          </div>
+        </sp-use>
+        <div data-name="ScrollbarTrack" class="absolute right-0 top-1 bottom-0 flex flex-col w-3 items-center justify-start">
+          <div data-name="ScrollbarThumb" class="w-[6px] h-[196px] rounded-pill bg-secondary opacity-[0.55]"></div>
+        </div>
+      </div>
+      <div data-name="FooterFrame" class="flex flex-col w-full h-fit pr-4">
+        <div data-name="DialogFooter" class="flex flex-row w-full h-fit items-center gap-2 pt-2 border-t border-border border-inside">
+          <sp-use component="Checkbox" data-name="Enabled" props="State: On" class="w-full h-control-height">
+            <p data-name="Label">启用此连接</p>
+          </sp-use>
+          <sp-use component="Button" data-name="Cancel" props="Kind: Secondary; Content: Text; State: Default" data-click="设置/23 模型与连接" class="w-fit h-control-height">
+            <p data-name="Label">取消</p>
+          </sp-use>
+          <sp-use component="Button" data-name="Save" props="Kind: Primary; Content: Text; State: Default" data-click="设置/23 模型与连接" class="w-fit h-control-height">
+            <p data-name="Label">保存连接</p>
+          </sp-use>
+        </div>
+      </div>
     </div>
   </div>
 </body>

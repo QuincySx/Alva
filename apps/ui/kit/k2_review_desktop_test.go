@@ -193,15 +193,22 @@ func TestTabsSelectedDisabledAndDuplicateDisabledLabels(t *testing.T) {
 }
 
 func TestListRowWithoutOnClickIsNotAControl(t *testing.T) {
+	activated := 0
 	tester := ui.NewTester(kittest.Centered(func(c *ui.Context) {
 		ui.Column(c).Width(300).Children(func() {
 			ListRow(c, "只读行", ListRowProps{Key: "info"})
-			ListRow(c, "可点行", ListRowProps{OnClick: func() {}, Key: "act"})
+			ListRow(c, "可点行", ListRowProps{Key: "act", OnClick: func() { activated++ }, Content: func() {
+				Text(c, "组合内容", TextProps{})
+			}})
 		})
 	}), 360, 160)
 	tester.Key(0, ui.KeyTab)
 	if tester.Focused("只读行") || !tester.Focused("可点行") {
 		t.Fatal("an informational row is a tab stop")
+	}
+	tester.Key(0, ui.KeyEnter)
+	if activated != 1 || !tester.HasText("组合内容") {
+		t.Fatal("composed row lost its content or keyboard action", activated, tester.Texts())
 	}
 	info, _ := tester.Find("只读行")
 	tester.Move(info.X+info.W/2, info.Y+info.H/2)

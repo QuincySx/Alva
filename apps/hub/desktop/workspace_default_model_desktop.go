@@ -13,6 +13,7 @@ import (
 	"github.com/QuincySx/Alva/apps/hub/product"
 	"github.com/QuincySx/Alva/apps/ui/kit"
 	"github.com/QuincySx/Alva/apps/ui/kit/icon"
+	"github.com/QuincySx/Alva/apps/ui/kit/theme"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -35,13 +36,18 @@ func (p *NativePage) workspaceRouteName(target hub.Target) string {
 	}
 	name := target.ModelID
 	if id, ok := hub.ConnectionAccount(target); ok && p.Service.Connections != nil {
-		if entry, found := p.Service.Connections.Connection(id); found {
+		connections := p.Service.Connections.Snapshot()
+		for _, entry := range connections {
+			if entry.ID != id {
+				continue
+			}
 			for _, model := range entry.Models {
 				if model.ID == target.ModelID && model.Name != "" {
 					name = model.Name
+					break
 				}
 			}
-			return name + " · " + entry.Name
+			return name + " · " + workspaceModelConnectionNames(connections)[id]
 		}
 	}
 	return name
@@ -56,7 +62,7 @@ func (p *NativePage) workspaceDefaultModelLabel() (string, bool) {
 	saved := p.Service.Preferences.Snapshot().DefaultModel
 	if saved.IsZero() {
 		if target, ok := p.Service.FirstAvailableTarget(""); ok {
-			return "自动 · " + p.workspaceRouteModelName(target), false
+			return "自动 · " + p.workspaceRouteName(target), false
 		}
 		return workspaceAutomaticModel, false
 	}
@@ -69,18 +75,11 @@ func (p *NativePage) workspaceDefaultModelLabel() (string, bool) {
 	return workspaceDefaultModelShort(p, target) + " · 不可用", true
 }
 
-// workspaceRouteModelName is workspaceRouteName without the connection name.
-func (p *NativePage) workspaceRouteModelName(target hub.Target) string {
-	name, _, _ := strings.Cut(p.workspaceRouteName(target), " · ")
-	return name
-}
-
-// workspaceDefaultModelShort follows the design's "<model> · <ENGINE>" label.
 func workspaceDefaultModelShort(p *NativePage, target hub.Target) string {
 	if target.ModelID == "engine-default" {
 		return hub.LocalEngineName(target.EngineID)
 	}
-	return p.workspaceRouteModelName(target) + " · " + strings.ToUpper(target.EngineID)
+	return p.workspaceRouteName(target) + " · " + strings.ToUpper(target.EngineID)
 }
 
 func (p *NativePage) workspaceDefaultModelPicker() workspaceModelPickerHost {
@@ -100,33 +99,71 @@ func (p *NativePage) workspaceDefaultModelPicker() workspaceModelPickerHost {
 		current: current, automatic: description, autoCurrent: automatic, below: true, blocked: d.saving, choose: p.chooseDefaultModel}
 }
 
-func (p *NativePage) buildWorkspaceDefaultModel(c *ui.Context) {
+func (p *NativePage) buildConnectionManagerHeader(c *ui.Context) {
 	d := &p.connections.defaultModel
 	label, unavailable := p.workspaceDefaultModelLabel()
-	description := "新任务、新标签页在没有自己的模型时使用它；已保存的任务和草稿不受影响。"
+	description := "新任务或新标签页未指定模型时使用。"
+	problem := ""
 	switch {
 	case p.Service.Preferences == nil:
-		description = "当前未装配应用偏好存储，默认模型不可用。"
+		problem = "当前未装配应用偏好存储，默认模型不可用。"
 	case unavailable:
-		description = "默认模型已停用或删除；新任务会显示不可用，不会自动换成其他模型。请选择其他模型或改回自动。"
-	case !hub.IsUnconfiguredTarget(p.Service.DefaultTarget):
-		description = "本次启动参数已指定新任务的引擎（--default-engine），优先于这里的设置。"
+		problem = "默认模型已停用或删除。请为新任务选择其他模型，或改回自动。"
 	}
-	ui.Row(c.Key("default-selection")).Label("Default model selection").Shrink(0).MinWidth(0).AlignItems(ui.Center).Gap(8).Children(func() {
-		ui.Text(c, "默认模型").FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(c.Theme().TextMuted).SingleLine()
-		// DefaultModel: Button Content=Trailing, Kind=Secondary (design 23).
-		props := kit.ButtonProps{Key: "default-model", TrailingIcon: icon.ChevronDown, Busy: d.saving, Disabled: p.Service.Preferences == nil, Tooltip: description,
-			OnClick: func() {
-				d.open = !d.open
-				if d.open {
-					d.focus.RequestFocus(c)
-				}
-			}}
-		if unavailable {
-			props.Icon = icon.Warning
+	override := ""
+	if !hub.IsUnconfiguredTarget(p.Service.DefaultTarget) {
+		override = "本次启动参数已指定新任务的引擎（--default-engine），优先于这里的设置。"
+	}
+	for _, status := range []string{problem, override} {
+		if status != "" {
+			description += "\n" + status
 		}
-		button := kit.Button(c, label, props).Label("Default model").Description(description).MaxWidth(280).MinWidth(0).Expanded(d.open)
-		p.buildWorkspaceModelPicker(c, button, p.workspaceDefaultModelPicker())
+	}
+	ui.Column(c.Key("connection-manager-header")).Label("Connection manager header").FillWidth().Gap(theme.Space1).Shrink(0).Children(func() {
+		width, _ := c.Size()
+		var header ui.Element
+		if width < 600 {
+			header = ui.Column(c.Key("stacked-heading")).Gap(theme.Space1).AlignItems(ui.Start)
+		} else {
+			header = ui.Row(c.Key("heading")).Gap(theme.Space3).Justify(ui.SpaceBetween).AlignItems(ui.Center)
+		}
+		header.FillWidth().MinWidth(0).Children(func() {
+			ui.Text(c, "模型与连接").Role(ui.RoleHeading).Level(1).FontSize(workspaceFontHeading).FontWeight(theme.FontWeightStrong).
+				LineHeight(theme.LineNormal).SingleLine().Shrink(0)
+			ui.Row(c.Key("default-selection")).Label("Default model selection").MinWidth(0).Shrink(1).AlignItems(ui.Center).Gap(theme.Space1).Children(func() {
+				kit.Text(c, "新任务默认模型", kit.TextProps{Tone: kit.ToneSecondary, Key: "title"}).Shrink(0)
+				props := kit.ButtonProps{Key: "default-model", Kind: kit.Ghost, TrailingIcon: icon.ChevronDown, Busy: d.saving, Disabled: p.Service.Preferences == nil,
+					Tooltip: label + "。" + description,
+					OnClick: func() {
+						d.open = !d.open
+						if d.open {
+							d.focus.RequestFocus(c)
+						}
+					}}
+				if unavailable {
+					props.Icon = icon.Warning
+				}
+				button := kit.Button(c, label, props).Label("Default model").
+					TextColor(c.Theme().Text).MaxWidth(460).MinWidth(0).Shrink(1).AlignSelf(ui.Center).Expanded(d.open)
+				p.buildWorkspaceModelPicker(c, button, p.workspaceDefaultModelPicker())
+				if p.Service.Preferences == nil {
+					kit.Help(c, "新任务默认模型", problem)
+				}
+			})
+		})
+		if unavailable || override != "" {
+			ui.Row(c.Key("default-model-status")).Gap(theme.Space2).AlignItems(ui.Center).Wrap().Children(func() {
+				if unavailable {
+					kit.Text(c, "默认模型已停用或删除", kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneWarning, Key: "unavailable"}).Role(ui.RoleStatus)
+				}
+				if override != "" {
+					kit.Text(c, "启动参数覆盖", kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, Key: "override"}).Role(ui.RoleStatus)
+				}
+			})
+		}
+		if d.problem != "" {
+			ui.Text(c, d.problem).Role(ui.RoleStatus).TextColor(c.Theme().Danger).Wrap()
+		}
 	})
 }
 

@@ -15,8 +15,9 @@ Windows新建时附带protected current-user-only DACL；按handle校验owner/AC
 ## 业务域清单
 | 文件 | 职责 |
 |---|---|
-| paths_other.go | 非Windows EnsureDir/OpenFile及现有mode/SameFile校验 |
+| errors.go | 平台无关的ErrSharedDirectory哨兵（文字与原报错相同），让入口不解析文字就能说明「目录同组/他人可访问」的拒绝原因；检查本身不变 |
+| paths_other.go | 非Windows EnsureDir/OpenFile及现有mode/SameFile校验；宽权限目录返回ErrSharedDirectory |
 | owner_unix.go / owner_other.go | 实际Unix UID/hardlink；未支持平台拒绝 |
-| paths_unix_test.go | 无SQL依赖的私有路径、宽权限不变、symlink/hardlink验收 |
+| paths_unix_test.go | 无SQL依赖的私有路径、宽权限不变（含755目录以ErrSharedDirectory拒绝且不被收紧）、symlink/hardlink验收 |
 | private_windows.go | 原子DACL创建与真实handle身份、CheckDir/File和OpenRead |
 | private_windows_test.go | Windows ACE/继承/宽权限不变/hardlink/ADS/reparse验收 |

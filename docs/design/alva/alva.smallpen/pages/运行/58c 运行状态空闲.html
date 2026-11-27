@@ -1,0 +1,164 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>运行 / 58c 运行状态空闲</title>
+  <link rel="stylesheet" href="../../tokens.css">
+</head>
+<body data-canvas="01 产品界面" class="w-viewport-width h-viewport-height flex flex-row items-start justify-start gap-2 p-2 bg-canvas">
+  <!-- 2026-11-16 运行状态提案，待用户确认；需求说明见 sp-runtime/runtime.md（评审后并入 requirements/）：req_alva_runtime_entry、req_alva_runtime_turns、req_alva_runtime_subagents、req_alva_runtime_engines、req_alva_runtime_shell_jobs、req_alva_runtime_mcp、req_alva_runtime_background、req_alva_runtime_stop_confirm、req_alva_runtime_empty -->
+  <sp-use component="Sidebar" data-name="Sidebar" props="Area: Work" class="w-sidebar h-full">
+    <div data-name="Brand">
+      <sp-use data-name="NewTask" data-click="工作台/21 新任务"></sp-use>
+    </div>
+    <div data-name="SidebarSurface">
+      <sp-use data-name="Partners" data-click="伙伴/27 智能体会话"></sp-use>
+      <div data-name="Navigation">
+        <div data-name="WorktreeList">
+          <div data-name="MainWorktreeRow">
+            <sp-use data-name="MainWorktree" data-click="工作台/22 对话与面板"></sp-use>
+          </div>
+          <div data-name="LoginWorktreeRow" class="bg-transparent">
+            <sp-use data-name="LoginWorktree" props="State: Default; Depth: Child" data-click="工作台/22 对话与面板"></sp-use>
+          </div>
+        </div>
+        <div data-name="CurrentThread">
+          <sp-use data-name="Session" data-click="工作台/40 等待用户回答"></sp-use>
+        </div>
+      </div>
+      <div data-name="Footer">
+        <sp-use data-name="OpenSettings" data-click="设置/31 通用"></sp-use>
+      </div>
+    </div>
+  </sp-use>
+  <sp-use component="IconButton" data-name="RuntimeIndicator" props="State: Selected" data-click="运行/58 运行状态" class="absolute right-[1256px] bottom-[20px] w-control-icon h-control-icon">
+    <sp-use data-name="Icon" props="Name: Activity"></sp-use>
+  </sp-use>
+  <div data-name="Main" class="flex flex-col w-full h-full items-start justify-start gap-2">
+    <div data-name="HeaderRow" class="flex flex-row w-full h-header items-center justify-start gap-2 px-1">
+      <sp-use component="Button" data-name="HeaderReturn" props="Content: Leading; Kind: Ghost; State: Default" data-click="工作台/22 对话与面板" class="w-fit h-control-height">
+        <sp-use data-name="Icon" props="Name: ChevronLeft"></sp-use>
+        <p data-name="Label">返回工作台</p>
+      </sp-use>
+    </div>
+    <div data-name="RuntimeSurface" class="flex flex-col w-full h-full items-start justify-start gap-6 p-6 rounded-card bg-surface">
+      <div data-name="PageTitle" class="flex flex-col w-full h-fit items-start justify-start gap-1 px-1">
+        <p data-name="PageTitleTitle" class="w-full h-fit type-heading-strong text-text">运行状态</p>
+        <p data-name="PageTitleDescription" class="w-full h-fit type-caption text-secondary">现在没有正在运行的任务或后台命令。</p>
+      </div>
+      <div data-name="Columns" class="flex flex-row w-full h-fit items-start justify-start gap-6">
+        <div data-name="ControlColumn" class="flex flex-col w-full h-fit items-start justify-start gap-6">
+          <div data-name="Turns" class="flex flex-col w-full h-fit items-start justify-start gap-2">
+            <div data-name="SectionHeader" class="flex flex-col w-full h-fit items-start justify-start gap-1 px-1">
+              <div data-name="TitleRow" class="flex flex-row w-full h-fit items-center justify-start gap-2">
+                <p data-name="Title" class="w-fit h-fit type-subtitle-strong text-text">正在运行的任务</p>
+                <p data-name="Count" class="w-fit h-fit type-caption text-secondary">0</p>
+              </div>
+            </div>
+            <div data-name="List" class="flex flex-col w-full h-fit items-start justify-start gap-1 p-1 bg-surface border border-border border-inside rounded-card">
+              <div data-name="Empty" class="flex flex-row w-full h-control-height items-center justify-start gap-2 pl-3 pr-1">
+                <sp-use component="Icon" data-name="EmptyIcon" props="Name: Check" class="w-icon-small h-icon-small"><p data-name="Glyph" class="type-icon-small text-secondary"></p></sp-use>
+                <p data-name="EmptyText" class="w-full h-fit type-caption text-secondary">没有正在运行的任务</p>
+              </div>
+            </div>
+          </div>
+          <div data-name="Subagents" class="flex flex-col w-full h-fit items-start justify-start gap-2">
+            <div data-name="SectionHeader" class="flex flex-col w-full h-fit items-start justify-start gap-1 px-1">
+              <div data-name="TitleRow" class="flex flex-row w-full h-fit items-center justify-start gap-2">
+                <p data-name="Title" class="w-fit h-fit type-subtitle-strong text-text">智能体</p>
+                <p data-name="Count" class="w-fit h-fit type-caption text-secondary">0</p>
+              </div>
+            </div>
+            <div data-name="List" class="flex flex-col w-full h-fit items-start justify-start gap-1 p-1 bg-surface border border-border border-inside rounded-card">
+              <div data-name="Empty" class="flex flex-row w-full h-control-height items-center justify-start gap-2 pl-3 pr-1">
+                <sp-use component="Icon" data-name="EmptyIcon" props="Name: Agent" class="w-icon-small h-icon-small"><p data-name="Glyph" class="type-icon-small text-secondary"></p></sp-use>
+                <p data-name="EmptyText" class="w-full h-fit type-caption text-secondary">没有正在运行的智能体</p>
+              </div>
+            </div>
+          </div>
+          <div data-name="ShellJobs" class="flex flex-col w-full h-fit items-start justify-start gap-2">
+            <div data-name="SectionHeader" class="flex flex-col w-full h-fit items-start justify-start gap-1 px-1">
+              <div data-name="TitleRow" class="flex flex-row w-full h-fit items-center justify-start gap-2">
+                <p data-name="Title" class="w-fit h-fit type-subtitle-strong text-text">后台命令</p>
+                <p data-name="Count" class="w-fit h-fit type-caption text-secondary">0</p>
+              </div>
+            </div>
+            <div data-name="List" class="flex flex-col w-full h-fit items-start justify-start gap-1 p-1 bg-surface border border-border border-inside rounded-card">
+              <div data-name="Empty" class="flex flex-row w-full h-control-height items-center justify-start gap-2 pl-3 pr-1">
+                <sp-use component="Icon" data-name="EmptyIcon" props="Name: Terminal" class="w-icon-small h-icon-small"><p data-name="Glyph" class="type-icon-small text-secondary"></p></sp-use>
+                <p data-name="EmptyText" class="w-full h-fit type-caption text-secondary">没有后台命令</p>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div data-name="SystemColumn" class="flex flex-col w-full h-fit items-start justify-start gap-6">
+          <div data-name="Engines" class="flex flex-col w-full h-fit items-start justify-start gap-2">
+            <div data-name="SectionHeader" class="flex flex-col w-full h-fit items-start justify-start gap-1 px-1">
+              <div data-name="TitleRow" class="flex flex-row w-full h-fit items-center justify-start gap-2">
+                <p data-name="Title" class="w-fit h-fit type-subtitle-strong text-text">引擎与外部进程</p>
+                <p data-name="Count" class="w-fit h-fit type-caption text-secondary">0</p>
+              </div>
+            </div>
+            <div data-name="List" class="flex flex-col w-full h-fit items-start justify-start gap-1 p-1 bg-surface border border-border border-inside rounded-card">
+              <div data-name="Empty" class="flex flex-row w-full h-control-height items-center justify-start gap-2 pl-3 pr-1">
+                <sp-use component="Icon" data-name="EmptyIcon" props="Name: Chip" class="w-icon-small h-icon-small"><p data-name="Glyph" class="type-icon-small text-secondary"></p></sp-use>
+                <p data-name="EmptyText" class="w-full h-fit type-caption text-secondary">还没有启用本机引擎。</p>
+                <sp-use component="Button" data-name="Settings" props="Kind: Ghost; State: Default; Content: Text" data-click="设置/23 模型与连接" class="w-fit h-control-row"><p data-name="Label">去设置</p></sp-use>
+              </div>
+            </div>
+          </div>
+          <div data-name="McpServers" class="flex flex-col w-full h-fit items-start justify-start gap-2">
+            <div data-name="SectionHeader" class="flex flex-col w-full h-fit items-start justify-start gap-1 px-1">
+              <div data-name="TitleRow" class="flex flex-row w-full h-fit items-center justify-start gap-2">
+                <p data-name="Title" class="w-fit h-fit type-subtitle-strong text-text">MCP 服务</p>
+                <p data-name="Count" class="w-fit h-fit type-caption text-secondary">0</p>
+              </div>
+            </div>
+            <div data-name="List" class="flex flex-col w-full h-fit items-start justify-start gap-1 p-1 bg-surface border border-border border-inside rounded-card">
+              <div data-name="Empty" class="flex flex-row w-full h-control-height items-center justify-start gap-2 pl-3 pr-1">
+                <sp-use component="Icon" data-name="EmptyIcon" props="Name: Plugin" class="w-icon-small h-icon-small"><p data-name="Glyph" class="type-icon-small text-secondary"></p></sp-use>
+                <p data-name="EmptyText" class="w-full h-fit type-caption text-secondary">还没有配置 MCP 服务。</p>
+                <sp-use component="Button" data-name="Settings" props="Kind: Ghost; State: Default; Content: Text" data-click="设置/32 插件与工具" class="w-fit h-control-row"><p data-name="Label">去设置</p></sp-use>
+              </div>
+            </div>
+          </div>
+          <div data-name="BackgroundJobs" class="flex flex-col w-full h-fit items-start justify-start gap-2">
+            <div data-name="SectionHeader" class="flex flex-col w-full h-fit items-start justify-start gap-1 px-1">
+              <div data-name="TitleRow" class="flex flex-row w-full h-fit items-center justify-start gap-2">
+                <p data-name="Title" class="w-fit h-fit type-subtitle-strong text-text">后台作业</p>
+              </div>
+            </div>
+            <div data-name="List" class="flex flex-col w-full h-fit items-start justify-start gap-1 p-1 bg-surface border border-border border-inside rounded-card">
+              <div data-name="MessageIndex" class="flex flex-row w-full h-fit items-start justify-start gap-2 py-2 px-3 rounded-ctrl">
+                <sp-use component="Icon" data-name="IndexIcon" props="Name: Search" class="w-icon-size h-icon-size"></sp-use>
+                <div data-name="IndexCopy" class="flex flex-col w-full h-fit items-start justify-start gap-1">
+                  <sp-use component="Progress" data-name="IndexProgress" props="State: Done" class="w-full h-fit">
+                    <div data-name="Copy">
+                      <p data-name="Title" class="type-body-strong">消息索引</p>
+                      <p data-name="Percent">24,180 条 · 已完成</p>
+                    </div>
+                  </sp-use>
+                  <p data-name="IndexNote" class="w-full h-fit type-caption text-secondary">新消息发送时直接写入索引</p>
+                </div>
+              </div>
+              <div data-name="Savepoints" class="flex flex-row w-full h-fit items-center justify-start gap-2 py-2 pl-3 pr-1 rounded-ctrl">
+                <div data-name="Copy" class="flex flex-col w-full h-fit items-start justify-start gap-1">
+                  <div data-name="TitleRow" class="flex flex-row w-full h-fit items-center justify-start gap-2">
+                    <sp-use component="Icon" data-name="Icon" props="Name: Database" class="w-icon-size h-icon-size"><p data-name="Glyph" class="text-secondary"></p></sp-use>
+                    <p data-name="Title" class="w-fit h-fit type-body-strong text-text">改动保存点</p>
+                      <sp-use component="Badge" data-name="Status" props="Tone: Neutral" class="w-fit h-fit"><p data-name="Label">已关闭</p></sp-use>
+                  </div>
+                  <div data-name="Lines" class="flex flex-col w-full h-fit items-start justify-start pl-6">
+                    <p data-name="Meta" class="w-full h-fit type-caption text-secondary">开启后对新发送的轮次生效</p>
+                  </div>
+                </div>
+                <sp-use component="Button" data-name="Settings" props="Kind: Ghost; State: Default; Content: Text" data-click="设置/34 数据与存储" class="w-fit h-control-row"><p data-name="Label">设置</p></sp-use>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

@@ -1,4 +1,4 @@
-// INPUT: context, errors, agent/memory.
+// INPUT: context, errors and agent/memory.
 // OUTPUT: Backend.ReplaceFile atomic optional memory.FileReplacer implementation.
 // POS: [platform / durable storage] File hash checkpoint, complete chunks and FTS index commit together or leave prior facts unchanged.
 package memorysqlite
@@ -6,12 +6,17 @@ package memorysqlite
 import (
 	"context"
 	"errors"
+
 	"github.com/QuincySx/Alva/sdk/agent/memory"
 )
 
 var _ memory.FileReplacer = (*Backend)(nil)
 
 func (b *Backend) ReplaceFile(ctx context.Context, file memory.File, chunks []memory.Chunk) error {
+	return b.replaceFile(ctx, file, chunks, nil)
+}
+
+func (b *Backend) replaceFile(ctx context.Context, file memory.File, chunks []memory.Chunk, expected *memory.File) error {
 	if file.Path == "" || !bounded(file.Path, 4096) || !bounded(file.Source, 256) || !bounded(file.Hash, 256) || !bounded(file.MTime, 128) || file.Size < 0 || len(chunks) > 2048 {
 		return errors.New("invalid atomic memory file/batch")
 	}
@@ -43,6 +48,14 @@ func (b *Backend) ReplaceFile(ctx context.Context, file memory.File, chunks []me
 		return err
 	}
 	defer tx.Rollback()
+	if expected != nil {
+		var current memory.File
+		err := tx.QueryRowContext(ctx, `SELECT path,source,hash,mtime,size FROM memory_files WHERE namespace=? AND path=?`, b.namespace, file.Path).
+			Scan(&current.Path, &current.Source, &current.Hash, &current.MTime, &current.Size)
+		if err = checkMemoryRevision(err, current, *expected); err != nil {
+			return err
+		}
+	}
 	if _, err = tx.ExecContext(ctx, "DELETE FROM memory_chunks WHERE namespace=? AND path=?", b.namespace, file.Path); err != nil {
 		return err
 	}

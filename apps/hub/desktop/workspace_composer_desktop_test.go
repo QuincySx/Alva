@@ -25,6 +25,65 @@ func composerTester(p *NativePage, width int) *ui.Tester {
 	}, width, 520)
 }
 
+func assertWorkspaceSendHint(t *testing.T, tester *ui.Tester, hint string) {
+	t.Helper()
+	if hint == "" || tester.HasText(hint) {
+		t.Fatal("blocked Send should expose its reason only on demand", hint, tester.Texts())
+	}
+	if button, ok := tester.Access("Send"); !ok || !button.Disabled || button.Description != hint {
+		t.Fatal("screen-reader tree lost the disabled Send reason", button)
+	}
+	send, found := tester.Find("Send unavailable")
+	if !found {
+		t.Fatal("blocked Send has no focusable explanation")
+	}
+	tester.Move(send.X+send.W/2, send.Y+send.H/2)
+	tester.Advance(time.Second)
+	if !tester.HasText(hint) {
+		t.Fatal("blocked Send did not explain its reason on hover", hint, tester.Texts())
+	}
+	tester.Move(0, 0)
+	tester.Advance(time.Second)
+	if tester.HasText(hint) {
+		t.Fatal("blocked Send tooltip remained visible after leaving")
+	}
+}
+
+func TestWorkspaceComposerReadinessAndSettledHierarchy(t *testing.T) {
+	p, _, _ := transcriptPageFixture(t, false, false)
+	p.sessionModelOptions = workspaceSessionModelOptionsState{}
+	p.model.Draft = "保留这份草稿"
+	tester := composerTester(p, 760)
+	if p.workspaceComposerStatus() != "已完成" {
+		t.Fatal("presentation changed the observed outcome")
+	}
+	if _, found := tester.Find("Composer status"); found {
+		t.Fatal("settled completion competes with the next draft")
+	}
+	assertWorkspaceSendHint(t, tester, p.workspaceSessionModelOptionsProblem())
+	if _, found := tester.Find("Retry session model options"); found || p.workspaceComposerSendProblem() == "" {
+		t.Fatal("unobserved options should block sending without showing a retry")
+	}
+	if err := tester.Click("Send"); err != nil {
+		t.Fatal(err)
+	}
+	if p.busy || p.model.Draft != "保留这份草稿" || p.Service.Runtime.HasActive() {
+		t.Fatal("unready submission changed the draft or started execution")
+	}
+	p.sessionModelOptions.problem = "读取连接中断"
+	tester.Frame()
+	assertWorkspaceSendHint(t, tester, p.workspaceSessionModelOptionsProblem())
+	if _, found := tester.Find("Retry session model options"); !found || p.workspaceComposerSendProblem() == "" {
+		t.Fatal("a real read failure lost its retry action or gate")
+	}
+	p.sessionModelOptions = workspaceSessionModelOptionsState{sessionID: p.selected, branchID: p.detail.Session.ActiveBranchID, ready: true}
+	p.detail.Session.Status = engine.Cancelled
+	tester.Frame()
+	if !tester.HasText("已停止，已保留部分输出") {
+		t.Fatal("stopped outcome disappeared with settled completion")
+	}
+}
+
 func TestWorkspaceComposerRequiresExplicitBoundedInput(t *testing.T) {
 	service, requests := fixture(t)
 	p := NewNativePage(service)
@@ -52,9 +111,7 @@ func TestWorkspaceComposerRequiresExplicitBoundedInput(t *testing.T) {
 	}
 	p.model.Draft = strings.Repeat("x", view.MaxDraftBytes+1)
 	tester.Frame()
-	if !tester.HasText("消息超过 32 KiB，请缩短内容或添加文件。") {
-		t.Fatal("oversized draft did not expose the submission limit")
-	}
+	assertWorkspaceSendHint(t, tester, "消息超过 32 KiB，请缩短内容或添加文件。")
 	if err := tester.Click("Send"); err != nil {
 		t.Fatal(err)
 	}
@@ -143,9 +200,7 @@ func TestWorkspaceDisabledConnectionCannotAdmitHomeDraft(t *testing.T) {
 		t.Fatal(err)
 	}
 	tester := ui.NewTester(workspaceStaticView(p), 1240, 850)
-	if !tester.HasText("模型连接已更改或停用，请重新选择模型。草稿已保留。") {
-		t.Fatal("stale route has no actionable state")
-	}
+	assertWorkspaceSendHint(t, tester, "模型连接已更改或停用，请重新选择模型。")
 	p.sendWorkspaceDraft()
 	sessions, err := service.Store.ListSessions(t.Context(), 8)
 	if err != nil || len(sessions) != 0 || p.model.Draft != "保留草稿" || p.busy || service.Runtime.HasActive() {
@@ -189,6 +244,14 @@ func TestWorkspaceComposerToolbarAlignsAndRunningDraftStaysIndependent(t *testin
 	}
 	if !tester.HasText("正在工作…") {
 		t.Fatal("actual running status is absent")
+	}
+	if message, ok := tester.Access("Message"); !ok || message.Placeholder != "补充消息…" || message.Description != "Enter 排队。" || tester.HasText("Enter 排队") {
+		t.Fatal("running composer should keep shortcuts out of the placeholder", message)
+	}
+	p.thread.caps.Interject = true
+	tester.Frame()
+	if message, ok := tester.Access("Message"); !ok || message.Placeholder != "补充消息…" || message.Description != "Enter 排队，⌘Enter 插话。" {
+		t.Fatal("interjection help should match actual engine capabilities", message)
 	}
 	if err := tester.Click("Message"); err != nil {
 		t.Fatal(err)
@@ -301,7 +364,14 @@ func TestWorkspaceComposerSubmissionAllowsEditingAndTruthfulTerminalStatus(t *te
 	}{{engine.Succeeded, "已完成"}, {engine.Cancelled, "已停止，已保留部分输出"}, {engine.Failed, "执行失败"}, {engine.Interrupted, "执行失败"}} {
 		p.detail.Session.Status = tc.outcome
 		tester.Frame()
-		if !tester.HasText(tc.want) {
+		if p.workspaceComposerStatus() != tc.want {
+			t.Errorf("observed %s lost its outcome %q", tc.outcome, tc.want)
+		}
+		if tc.outcome == engine.Succeeded {
+			if _, shown := tester.Find("Composer status"); shown {
+				t.Error("settled completion repeats above the next draft")
+			}
+		} else if !tester.HasText(tc.want) {
 			t.Errorf("observed %s lacks terminal RunStatus %q", tc.outcome, tc.want)
 		}
 	}

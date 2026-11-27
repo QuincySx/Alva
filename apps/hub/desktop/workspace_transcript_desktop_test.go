@@ -180,6 +180,9 @@ func transcriptPageFixture(t *testing.T, failed, noReference bool) (*NativePage,
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The injected history is a finished Turn; a created session has no outcome
+	// of its own until one runs (hub.NotStarted), so mirror the finished state.
+	p.detail.Session.Status = engine.Succeeded
 	reference := engine.Reference{SessionID: native, RecordID: records[0].ID, Sequence: records[0].Sequence}
 	var ref *engine.Reference
 	if !noReference {
@@ -279,6 +282,10 @@ func TestWorkspaceTranscriptToolOpensItsTraceStep(t *testing.T) {
 			}
 			if !tester.HasText("第 ? 轮 · 窗口内第 3 步") && !tester.HasText("第 ? 轮") || !tester.HasText("工具") {
 				t.Fatal("trace view did not render the selected step", tester.Texts())
+			}
+			// 「完整输出」 lands on the step's preview: the retained result itself.
+			if p.trace.tab != "preview" || !tester.HasText("exact retained original tool result") {
+				t.Fatal("full output did not open the call's result", p.trace.tab, tester.Texts())
 			}
 			if p.Service.Runtime.HasActive() || p.transcriptRows[1].Text != "Original result summary" {
 				t.Fatal("inspection executed or replaced retained evidence")
@@ -519,10 +526,12 @@ func TestWorkspaceTranscriptCanonicalMessagesInBothAppearances(t *testing.T) {
 				near(turn.Y, history.Y)
 				near(tool.Y, turn.Y+turn.H+16)
 				near(content.Y, tool.Y+tool.H+16)
-				region, status := find("Workspace composer region"), find("Composer status")
+				region := find("Workspace composer region")
 				near(region.Y, transcript.Y+transcript.H+12)
-				near(status.Y, region.Y)
-				near(composer.Y, status.Y+status.H+8)
+				near(composer.Y, region.Y)
+				if _, shown := tester.Find("Composer status"); shown {
+					t.Fatal("settled completion repeats above the next draft")
+				}
 				want := ui.Hex("#F5F6F8")
 				if dark {
 					want = ui.Hex("#252932")

@@ -1,5 +1,5 @@
 // INPUT: Explicit message Turn selection and shared revision-bound change review/undo services
-// OUTPUT: Existing Kit Dialog with bounded file list, before/after pages and a confirmed undo action
+// OUTPUT: Existing Kit Dialog with bounded file list, before/after pages and a confirmed undo action; a skipped Turn shows only its reason
 // POS: [L7 presentation] Read-only until explicit confirmation; closing a review never stops or starts execution
 //go:build desktop
 
@@ -28,6 +28,14 @@ type workspaceTurnChangesState struct {
 	undoCancel                         context.CancelFunc
 	writing, cancelRequested           bool
 	back                               []int
+}
+
+func (s *workspaceTurnChangesState) closeReview() {
+	if s.cancel != nil {
+		s.cancel()
+		s.cancel = nil
+	}
+	s.open = false
 }
 
 func (p *NativePage) openTurnChanges(turn string) {
@@ -121,8 +129,7 @@ func (p *NativePage) undoTurnChanges() {
 	ctx, cancel := context.WithCancel(p.ctx)
 	s.undoCancel = cancel
 	s.writing, s.cancelRequested = true, false
-	// Dismissing the observation dialog does not cancel an admitted file action.
-	// Runtime owns that action and joins it before application storage can close.
+	// Runtime joins an admitted file action before application storage can close.
 	go func() {
 		err := p.Service.Turns.UndoChanges(ctx, session, turn, revision)
 		cancel()
@@ -148,15 +155,28 @@ func (p *NativePage) undoTurnChanges() {
 func (p *NativePage) buildTurnChanges(c *ui.Context) {
 	s := &p.turnChanges
 	if !s.open || s.session != p.selected || s.generation != p.generation {
-		if s.cancel != nil {
-			s.cancel()
-			s.cancel = nil
-		}
-		s.open = false
+		s.closeReview()
 		return
 	}
-	kit.Dialog(c, &s.open, kit.DialogProps{Label: "Turn changes dialog", Width: 640}, func() {
-		kit.DialogHeader(c, "本轮改动", "", nil)
+	props := kit.DialogProps{Label: "Turn changes dialog", Width: 640, DismissLocked: s.writing, OnDismiss: s.closeReview}
+	props.Header = func() { kit.DialogHeader(c, "本轮改动", "", nil) }
+	props.Footer = func() {
+		if s.confirm {
+			kit.Text(c, fmt.Sprintf("撤销这 %d 个文件的本轮改动？文件若已有后续修改会拒绝覆盖。", len(s.value.Files)), kit.TextProps{Role: kit.RoleCaption})
+		}
+		kit.DialogFooter(c, func() {
+			if s.writing && s.undoCancel != nil {
+				kit.Button(c, "取消操作", kit.ButtonProps{Key: "changes-cancel", Disabled: s.cancelRequested, OnClick: func() { s.cancelRequested = true; s.undoCancel() }}).Label("Cancel Turn undo")
+			}
+			kit.Button(c, "关闭", kit.ButtonProps{Key: "changes-close", Disabled: s.writing, OnClick: s.closeReview})
+			if s.confirm {
+				kit.Button(c, "确认撤销", kit.ButtonProps{Key: "changes-confirm", Kind: kit.Danger, Busy: s.writing, Disabled: p.busy || s.busy, OnClick: p.undoTurnChanges}).Label("Confirm undo Turn changes")
+			} else {
+				kit.Button(c, "撤销本轮改动", kit.ButtonProps{Key: "changes-undo", Kind: kit.Danger, Disabled: s.busy || p.busy || s.value.State != "ready" || len(s.value.Files) == 0 || p.workspaceComposerRunning(), OnClick: func() { s.confirm = true }}).Label("Review undo Turn changes")
+			}
+		})
+	}
+	kit.Dialog(c.Key("turn-changes"), &s.open, props, func() {
 		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 			label := fmt.Sprintf("%d 个文件", len(s.value.Files))
 			if s.value.Revision == 0 {
@@ -170,6 +190,9 @@ func (p *NativePage) buildTurnChanges(c *ui.Context) {
 			}
 			if s.value.State == "waiting" {
 				label = "等待继续 · 暂不可撤销"
+			}
+			if s.value.State == "skipped" {
+				label = "本轮未记录保存点 · 不可查看或撤销"
 			}
 			kit.Text(c, label, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary})
 			ui.Box(c).Grow(1)
@@ -216,19 +239,5 @@ func (p *NativePage) buildTurnChanges(c *ui.Context) {
 		if s.problem != "" {
 			ui.Text(c, s.problem).Label("Turn changes problem").Role(ui.RoleStatus).FontSize(workspaceFontCaption).TextColor(c.Theme().Danger).Wrap()
 		}
-		if s.confirm {
-			kit.Text(c, fmt.Sprintf("撤销这 %d 个文件的本轮改动？文件若已有后续修改会拒绝覆盖。", len(s.value.Files)), kit.TextProps{Role: kit.RoleCaption})
-		}
-		kit.DialogFooter(c, func() {
-			if s.writing && s.undoCancel != nil {
-				kit.Button(c, "取消操作", kit.ButtonProps{Key: "changes-cancel", Disabled: s.cancelRequested, OnClick: func() { s.cancelRequested = true; s.undoCancel() }}).Label("Cancel Turn undo")
-			}
-			kit.Button(c, "关闭", kit.ButtonProps{Key: "changes-close", Disabled: p.busy, OnClick: func() { s.open = false }})
-			if s.confirm {
-				kit.Button(c, "确认撤销", kit.ButtonProps{Key: "changes-confirm", Kind: kit.Danger, Busy: p.busy, Disabled: s.busy, OnClick: p.undoTurnChanges}).Label("Confirm undo Turn changes")
-			} else {
-				kit.Button(c, "撤销本轮改动", kit.ButtonProps{Key: "changes-undo", Kind: kit.Danger, Disabled: s.busy || p.busy || s.value.State != "ready" || len(s.value.Files) == 0 || p.workspaceComposerRunning(), OnClick: func() { s.confirm = true }}).Label("Review undo Turn changes")
-			}
-		})
 	})
 }

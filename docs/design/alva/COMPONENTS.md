@@ -78,7 +78,7 @@ Sidebar供21／22／40／27–30复用。当前提案统一项目区，新增的
 | 标记 | Icon、Avatar、Badge、Step | 共享符号、身份、语义状态与流程步骤。静态状态用 Badge；可操作筛选用 ToggleButton／Segment，不把 Badge 当按钮 |
 | 反馈 | Notice、Toast、Tooltip、EmptyState、Progress、Skeleton | 就地错误与恢复、短回执、必要提示、空／无结果／加载／错误、进度及骨架。具体重试动作由所在流程提供 |
 | 列表与详情 | ConnectionRow、ModelRow、SkillRow、ResourceRow、TaskRow、CompanionRow、TreeRow、DetailRow | 连接、模型、技能、资料、任务与伙伴；排队、运行、等待、完成、失败分别表达。树的类型、选中和焦点分开；详情值可选择／复制 |
-| Agent 对话与资料 | Composer、PermissionMenu、ComposerMenu、VoiceInput、RunStatus、MessageHeader、ToolActivity、Attachment、CodeBlock、Citation | 输入、菜单、录音转写、任务收尾、工具活动、附件、复制回执与来源定位。长正文用共享文字角色排版 |
+| Agent 对话与资料 | Composer、PermissionMenu、ComposerMenu、VoiceInput、RunStatus、MessageHeader、JumpToLatest、ToolActivity、Attachment、CodeBlock、Citation | 输入、菜单、录音转写、任务收尾、回到最新消息、工具活动、附件、复制回执与来源定位。长正文用共享文字角色排版。[JumpToLatest 的位置与可见性](./requirements/home-composer.md#req_alva_conversation_jump_to_latest--跳到最新消息) |
 | 问答与表单容器 | Approval、Question、DialogHeader、DialogFooter、SettingRow、ModelForm、ProviderForm、ProviderModels | 待处理／提交／过期等业务事实；模型Add/Edit共用，编辑时ID只读；连接Preset/Custom结构与目录状态独立 |
 
 ConnectionRow 的尾部 Check 表示当前选择，使用 accent；普通/未配置行用中性 ChevronRight，不把默认行画成测试成功或等待。保存、启用、目录访问与推理成功分别来自实际事实。RunStatus 的 Metrics 默认隐藏且内容为空，只有得到真实测量数据才提供文字并显示；正文工作状态和必要操作仍保留。正式页面本轮装配与证据见 [页面更新](./DESIGN.md#正式页面稿更新--2026-10-26)。
@@ -93,7 +93,7 @@ ConnectionRow 的尾部 Check 表示当前选择，使用 accent；普通/未配
 
 ## 图标只用一套
 
-全套界面符号使用 **Lucide 1.61.0**，不混搭其他图标库，不再手画近似版本。使用官方 24×24 画布、2px 圆角线条；在现有 16／20 图标槽内等比缩放，颜色跟随文字／状态角色。来源与 ISC／MIT 许可见 `fonts/lucide/`；`fonts/icons.json` 是 68 个稳定 Alva 名称到官方图标的完整映射。
+全套界面符号使用 **Lucide 1.61.0**，不混搭其他图标库，不再手画近似版本。使用官方 24×24 画布、2px 圆角线条；在现有 16／20 图标槽内等比缩放，颜色跟随文字／状态角色。来源与 ISC／MIT 许可见 `fonts/lucide/`；`fonts/icons.json` 是 71 个稳定 Alva 名称到官方图标的完整映射。
 
 常用映射：Agent → `bot`，Chat → `message-square`，File → `file-text`，Task → `list-checks`，Plugin → `plug`，Shield → `shield-check`，Loader → `loader-circle`，Refresh → `refresh-cw`。加载与重试保持不同含义；不会给所有 AI 功能都加 Sparkles，也不靠装饰图标填满留白。
 
@@ -139,7 +139,7 @@ ProviderModels的Idle、Loading、Ready、Empty、Unavailable、Error分别表�
 | 对话框、确认框、抽屉 | DialogHeader／PanelHeader + 内容容器 + DialogFooter／Button | 滚动、焦点约束、背景可交互性、关闭规则、未保存内容处理 |
 | Markdown／长回复 | 共享标题和正文角色 + 列表／引用布局 + CodeBlock + Citation + ResourceRow | 解析、安全呈现、链接、流式增量、选择／复制与滚动定位；不复制每篇内容为新组件 |
 | 结果表格／批量操作 | 共用列布局 + 文字／Badge／Checkbox／Button + Pagination + EmptyState | 列定义、排序、筛选、选择范围、宽度与虚拟化；列结构随业务确定，不预制固定三列表格 |
-| 文件与资料树 | TreeRow + 缩进／子项容器 + MenuItem | Folder／File 与 Selected／Focus 独立；展开时覆写箭头，父层管理层级、键盘和按需加载 |
+| 文件与资料树 | TreeRow + 缩进／子项容器 + MenuItem | Standard 为 32 dp。文件浏览用 Compact 的 28 dp 行与中性选中底。父层管理展开箭头、层级导线、键盘和按需加载 |
 | 工具调用与 Inspector | ToolActivity + DetailRow + CodeBlock + Citation | 展开内容、原始事实引用、参数／结果、耗时、错误恢复；观察与停止分开 |
 | 计划、队列与执行记录 | TaskRow + Step／Checkbox + Progress + 详情容器 | 已排队、待回答、待审批与执行中不能混为同一状态；停止、重试按真实 owner 的生命周期处理 |
 | 可移除筛选与已选资源 | ToggleButton／SelectOption + IconButton，或 Attachment | 名称、选中语义、清除动作与键盘顺序；无须再造颜色／尺寸档位 |

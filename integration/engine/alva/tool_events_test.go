@@ -208,4 +208,20 @@ func TestToolEventsCarryTheAlvaDisplayOfEachBuiltIn(t *testing.T) {
 	if d := start.Display; d.Plan != "free-form note" || d.Todos != nil {
 		t.Fatalf("free-form plan display: %+v", d)
 	}
+	// A skill call names the skill; its loaded instructions stay in the result.
+	_, end, _ = runNamedToolCall(t, "skill", `{"name":"marker-reply"}`, textResult(`{"name":"marker-reply","instructions":"SECRET BODY"}`))
+	if d := end.Display; d.Kind != engine.ToolSkill || d.Skill != "marker-reply" || d.Path != "" || d.Listing {
+		t.Fatalf("skill load display: %+v", d)
+	}
+	if data, _ := json.Marshal(end.Display); strings.Contains(string(data), "SECRET BODY") {
+		t.Fatal("skill display carried the skill body", string(data))
+	}
+	start, _, _ = runNamedToolCall(t, "skill", `{"name":"marker-reply","operation":"resource","path":"references/notes.md"}`, textResult(`{"text":"x"}`))
+	if d := start.Display; d.Kind != engine.ToolSkill || d.Skill != "marker-reply" || d.Path != "references/notes.md" || d.Listing {
+		t.Fatalf("skill resource display: %+v", d)
+	}
+	start, _, _ = runNamedToolCall(t, "skill", `{"name":"marker-reply","operation":"list_resources"}`, textResult(`{"resources":[]}`))
+	if d := start.Display; d.Kind != engine.ToolSkill || d.Skill != "marker-reply" || !d.Listing || d.Path != "" {
+		t.Fatalf("skill listing display: %+v", d)
+	}
 }

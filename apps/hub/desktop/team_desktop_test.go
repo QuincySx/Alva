@@ -580,6 +580,17 @@ func TestNativeCollaborationCreatesOnlyExplicitWorkerAndKeepsHomeClean(t *testin
 	if err != nil || len(home.Sessions) != 1 {
 		t.Fatal("Worker became unrelated home session", err)
 	}
+	workerSession := page.team.Workers[0].SessionID
+	page.selectSession(workerSession)
+	waitWorkspace(t, page, tester, func() bool { return !page.polling && page.detail.Session.ID == workerSession })
+	if err := workspaceTestOpenConversationMenu(tester); err != nil {
+		t.Fatal(err)
+	}
+	for _, item := range tester.Menu() {
+		if item == "协作" {
+			t.Fatal("Worker conversation menu offered management of another conversation's Team")
+		}
+	}
 }
 func TestPendingPermissionVisibleInCollaborationPane(t *testing.T) {
 	service, _ := fixture(t)

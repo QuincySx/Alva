@@ -1,0 +1,9 @@
+<sp-component name="JumpToLatest" props="State: Default | Hover | Pressed | Focus">
+  <div data-name="JumpToLatest" class="flex flex-row w-[118px] h-control-height items-center justify-center gap-2 bg-hover border border-hover border-inside rounded-pill shadow-popup">
+    <p data-name="Icon" class="w-icon-small h-fit text-text text-center type-icon-small flip-y"></p>
+    <p data-name="Label" class="w-fit h-fit text-text type-body-strong">跳到最新消息</p>
+  </div>
+  <sp-variant when="State: Hover" class="bg-border border border-border border-inside"></sp-variant>
+  <sp-variant when="State: Pressed" class="bg-border border border-control-border border-inside"></sp-variant>
+  <sp-variant when="State: Focus" class="border-focus border-accent border-inside"></sp-variant>
+</sp-component>

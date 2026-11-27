@@ -73,7 +73,7 @@ func (p Page) Skipped() int {
 // Pages is every kit component page in gallery order.
 func Pages() []Page {
 	return append([]Page{
-		textPage(), iconPage(), buttonPage(), iconButtonPage(), inputPage(), textAreaPage(), fieldPage(),
+		textPage(), iconPage(), buttonPage(), iconButtonPage(), jumpToLatestPage(), inputPage(), textAreaPage(), fieldPage(),
 		selectPage(), checkboxPage(), switchPage(), tooltipPage(), menuPage(),
 	}, k2Pages()...)
 }

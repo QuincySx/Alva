@@ -242,7 +242,7 @@ def classes_for(attrs, keys, keep_zero=False):
             out.append(type_class(v))
         elif k == "flip":
             if v:
-                out.append("flip-x")
+                out.append("flip-y" if v == "y" else "flip-x")
     return out
 
 
@@ -260,7 +260,7 @@ DEFS = {d["name"]: d for d in ds.definitions()}
 def shell_deltas():
     """Edits of the saved package (native_shell_refresh.py) that design_system.py never received: the PanelLeft symbol (the Panel glyph
     mirrored), PageHeader.Navigation (Expanded | Collapsed, toggle at the start, system reserve), the SettingsNav
-    title row and the PanelHeader More action."""
+    title row and the resource tab bar."""
     icon = DEFS["Alva Icon"]
     panel = next(r for r in icon["variants"] if r["when"] == {"Name": "Panel"})
     icon["properties"]["Name"].append("PanelLeft")
@@ -277,13 +277,9 @@ def shell_deltas():
     for child in header["base"]["children"]:
         if child["name"] == "More":
             child["visible"] = False
-    # the resource panel header keeps More instead of the pop-out action
-    panel_header = DEFS["Alva PanelHeader"]["base"]["children"]
-    for i, child in enumerate(panel_header):
-        if child["name"] == "Detach":
-            child["visible"] = False
-            panel_header.insert(i + 1, ds.icon_button("More", "More"))
-            break
+    # Resource-tab commands belong to the individual tab's context menu.
+    panel_header = DEFS["Alva PanelHeader"]["base"]
+    panel_header["children"] = [c for c in panel_header["children"] if c["name"] != "Detach"]
     # SettingsNav: title row below the system reserve; the in-nav return action is replaced by the page's HeaderReturn
     nav = DEFS["Alva SettingsNav"]["base"]
     nav["padding"] = [0, ds.ref("space.3"), ds.ref("space.3"), ds.ref("space.3")]
@@ -407,6 +403,8 @@ class Comp:
             a["font"] = base_font(node)
             if "textAlign" in node:
                 a["textAlign"] = node["textAlign"]
+            if "flip" in node:
+                a["flip"] = node["flip"]
             a.setdefault("height", "hug")
         if node.get("use"):
             a["props"] = dict(node.get("props") or {})

@@ -25,13 +25,12 @@ Absorbed Magpie protocol conversion source
   existing Alva Go project license above remains AGPL-3.0-only.
 
 Native Hub workspace assets
-  apps/hub/desktop/assets embeds the unchanged Alva UI Sans SC 400/600 design
-  subsets derived from Noto Sans SC (SIL OFL-1.1), with platform font fallback,
-  and unchanged selected Lucide 1.61.0 SVGs (ISC AND MIT).
-  Complete upstream copyright/license notices accompany the runtime resources
-  in assets/fonts/OFL.txt and assets/lucide/LICENSE. Exact source provenance
-  and SHA-256 values are recorded in assets/provenance.json; font derivation
-  and metric provenance remain in assets/fonts/UI-NOTICE.json.
+  The Hub uses the shared Alva UI Sans SC 400/600 design subsets derived from
+  Noto Sans SC (SIL OFL-1.1), with platform font fallback. The font license and
+  derivation are in apps/ui/kit/theme/fonts/OFL.txt and UI-NOTICE.json.
+  apps/hub/desktop/assets embeds selected Lucide 1.61.0 SVGs (ISC AND MIT),
+  with the full upstream notice in lucide/LICENSE and source information and
+  SHA-256 values in provenance.json.
 
 Other dependencies retain their own license notices in their Go modules.
 Tool argument validation uses github.com/santhosh-tekuri/jsonschema/v6 v6.0.3,
@@ -47,6 +46,18 @@ from MIT to Apache-2.0: contributions with consent/new contributions use
 Apache-2.0 and original contributions without consent retain MIT. Preserve the
 complete upstream LICENSE and any dependency notices in binary distributions.
 No MCP SDK types or optional dependencies enter the portable Alva SDK.
+
+Hub Desktop's native Mermaid diagrams use github.com/zkrebbekx/go-mermaid
+v0.1.6, tag commit c07349c3aa2e4e3a0a34fc09d90a29a56e13adc9,
+checksum h1:iNRHNNcADyyBYT8uSUbN9Of/3A28lko8nc2tOc8ue1o=.
+The upstream MIT notice is preserved in
+apps/hub/desktop/internal/mermaid/LICENSE.go-mermaid and must accompany
+redistributions. The desktop imports the Go parser and SVG renderer only.
+
+Project image previews use golang.org/x/image v0.46.0 under the Go Authors’ BSD three-clause license. Its license is bundled as Licenses/LICENSE.x-image.
+
+Project audio previews use github.com/hajimehoshi/go-mp3 v0.3.4 via MyGo. The Apache 2.0 license is bundled as Licenses/LICENSE.go-mp3.
+
 Binary distribution must include applicable third-party notices and provide
 the corresponding source, build instructions and local modifications required
 by the licenses. This repository edit does not itself publish a binary or
@@ -87,7 +98,7 @@ Alva prototype monospace font and interface icons
   provides the design code/log font. The upstream TTF and equivalent WOFF are
   under SIL OFL 1.1; preserve docs/design/alva/fonts/JetBrainsMono-OFL.txt and
   JetBrainsMono-NOTICE.json with copies.
-  The 68 interface symbols use lucide-static v1.61.0 only. Original SVGs and
+The 71 interface symbols use lucide-static v1.61.0 only. Original SVGs and
   official outlined glyph paths are preserved in docs/design/alva/fonts/lucide.
   Lucide is ISC licensed; Feather-derived icons retain the MIT notice of
   Cole Bemis. The complete combined upstream notice is lucide/LICENSE.

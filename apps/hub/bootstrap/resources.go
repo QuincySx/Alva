@@ -1,5 +1,5 @@
 // INPUT: Actual per-attempt native resources, bounded explicit Close and independent physical-cleanup evidence
-// OUTPUT: OwnedRunner-compatible lifecycle preserving strong errors and safe application Close retries
+// OUTPUT: OwnedRunner-compatible lifecycle preserving strong errors and safe application Close retries; holds the attempt's sub-agent plugin for subagents.go
 // POS: [L7 Hub product] Native resource ownership only; never executes tasks, fabricates terminal status or replays a failed attempt
 package bootstrap
 
@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/QuincySx/Alva/extension/subagent"
 	"github.com/QuincySx/Alva/harness"
 	"github.com/QuincySx/Alva/integration/engine"
 	"github.com/QuincySx/Alva/integration/protocol/skill"
@@ -31,10 +32,13 @@ type ownedRunner struct {
 	skills            *skill.FS
 	nativeID, ownerID string
 	resources         []attemptResource
-	closeMu           sync.Mutex
-	closed            bool
-	closeErr          error
-	onClosed          func()
+	// subagents is the root sub-agent plugin this attempt installed, if any;
+	// it serves the live child view and per-child stop (subagents.go).
+	subagents *subagent.Plugin
+	closeMu   sync.Mutex
+	closed    bool
+	closeErr  error
+	onClosed  func()
 }
 
 func (r *ownedRunner) Run(ctx context.Context, messages []wire.Message, emit func(abi.Event) error) (err error) {

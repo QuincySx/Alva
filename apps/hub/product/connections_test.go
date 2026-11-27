@@ -59,6 +59,10 @@ func TestConnectionsServiceValidatesAndPublishesOnlyCommittedSnapshots(t *testin
 		t.Fatal(err)
 	}
 	defer service.Close(ctx)
+	empty, generation := service.SnapshotAfter(0)
+	if empty == nil || len(empty) != 0 || generation == 0 {
+		t.Fatal("initial empty snapshot has no publication generation")
+	}
 	u := productConnectionFixture()
 	u.Models = nil
 	saved, err := service.Save(ctx, u)
@@ -71,7 +75,13 @@ func TestConnectionsServiceValidatesAndPublishesOnlyCommittedSnapshots(t *testin
 	if err != nil || len(service.Targets()) != 1 {
 		t.Fatal("explicit model did not enable route", err)
 	}
-	snapshot := service.Snapshot()
+	snapshot, observed := service.SnapshotAfter(generation)
+	if len(snapshot) != 1 || observed == generation {
+		t.Fatal("saved connection did not publish a new snapshot")
+	}
+	if unchanged, same := service.SnapshotAfter(observed); unchanged != nil || same != observed {
+		t.Fatal("observing the same publication copied the catalog")
+	}
 	snapshot[0].Name = "mutated"
 	snapshot[0].Models[0].ID = "mutated"
 	if actual, _ := service.Connection(saved.ID); actual.Name == "mutated" || actual.Models[0].ID == "mutated" {
@@ -90,6 +100,9 @@ func TestConnectionsServiceValidatesAndPublishesOnlyCommittedSnapshots(t *testin
 	}
 	if actual, _ := service.Connection(saved.ID); actual.Revision != saved.Revision || actual.Name != saved.Name {
 		t.Fatal("failed save published draft")
+	}
+	if unchanged, same := service.SnapshotAfter(observed); unchanged != nil || same != observed {
+		t.Fatal("failed save invalidated an unchanged publication")
 	}
 	backend.failure = nil
 	old := saved
@@ -110,6 +123,9 @@ func TestConnectionsServiceValidatesAndPublishesOnlyCommittedSnapshots(t *testin
 	}
 	if err = service.Delete(ctx, saved.ID, saved.Revision); err != nil || len(service.Snapshot()) != 0 {
 		t.Fatal("delete did not publish", err)
+	}
+	if deleted, after := service.SnapshotAfter(observed); deleted == nil || len(deleted) != 0 || after == observed {
+		t.Fatal("deletion did not publish an explicitly empty catalog")
 	}
 }
 

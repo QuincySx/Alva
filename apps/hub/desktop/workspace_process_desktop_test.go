@@ -1,5 +1,5 @@
-// INPUT: Committed-style typed blocks, actual shared native disclosures and bounded headless frames.
-// OUTPUT: Process chronology, conservative phases, four-layer interaction, stable paging and view-cache regressions.
+// INPUT: Committed-style typed blocks (with committed call/attempt spans), actual shared native disclosures and bounded headless frames.
+// OUTPUT: Process chronology, conservative phases, four-layer interaction, lone-call rows, committed elapsed/receipt labels, stable paging and view-cache regressions; ALVA_CHAT_SCREENSHOT_DIR light/dark shots of page 44's layers.
 // POS: [L7 Hub UI tests] No model, OS window, user data or actual execution is started by process inspection.
 //go:build desktop
 
@@ -7,12 +7,15 @@ package hubdesktop
 
 import (
 	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/apps/hub/product"
 	view "github.com/QuincySx/Alva/apps/ui/chat"
 	"github.com/QuincySx/Alva/integration/engine"
 	"github.com/egoist/mygo/ui"
-	"strings"
-	"testing"
 )
 
 func processTool(id string) product.Block {
@@ -61,7 +64,7 @@ func TestWorkspaceProcessFourLayersRetainDetailAndPublicNotes(t *testing.T) {
 	failed.Status = product.BlockStatusFailed
 	note := product.Block{ID: "note", TurnID: "turn", AttemptID: "attempt", Kind: product.BlockKindReply, Phase: engine.MessageCommentary, Text: "Public progress note", Truncated: true, AttemptStatus: product.BlockStatusCompleted}
 	final := product.Block{ID: "answer", TurnID: "turn", AttemptID: "attempt", Kind: product.BlockKindReply, Phase: engine.MessageFinalAnswer, Text: "Always visible final answer", AttemptStatus: product.BlockStatusCompleted}
-	projectProcessFixture(p, []product.Block{failed, note, processTool("second"), final})
+	projectProcessFixture(p, []product.Block{note, failed, processTool("second"), final})
 	processID := p.transcriptRows[0].ID
 	tester := ui.NewTester(func(c *ui.Context) {
 		p.applyPreferences(c)
@@ -74,6 +77,7 @@ func TestWorkspaceProcessFourLayersRetainDetailAndPublicNotes(t *testing.T) {
 	if !tester.HasText(final.Text) || tester.HasText(note.Text) {
 		t.Fatal("default disclosure hides final or shows notes", tester.Texts())
 	}
+	saveChatScreenshot(t, tester, "process-1-collapsed.png")
 	if _, ok := tester.Find("Tool activity failed"); ok {
 		t.Fatal("tool visible before parent disclosure")
 	}
@@ -87,6 +91,10 @@ func TestWorkspaceProcessFourLayersRetainDetailAndPublicNotes(t *testing.T) {
 	if _, ok := tester.Find("Message actions note"); !ok {
 		t.Fatal("commentary lost recorded-source/copy menu")
 	}
+	if !tester.HasText("本页 2 次调用 · 1 次失败") {
+		t.Fatal("tool group does not count its calls and failures", tester.Texts())
+	}
+	saveChatScreenshot(t, tester, "process-2-expanded.png")
 	connectionClick(t, tester, "Toggle process tools "+processID+" failed")
 	if _, ok := tester.Find("Tool activity failed"); !ok {
 		t.Fatal("tools did not expand")
@@ -94,10 +102,12 @@ func TestWorkspaceProcessFourLayersRetainDetailAndPublicNotes(t *testing.T) {
 	if tester.HasText("Original output failed") {
 		t.Fatal("opening group expanded individual result")
 	}
+	saveChatScreenshot(t, tester, "process-3-tools.png")
 	connectionClick(t, tester, "Tool activity failed")
 	if !tester.HasText("Original output failed") {
 		t.Fatal("individual result did not open", tester.Texts())
 	}
+	saveChatScreenshot(t, tester, "process-4-result.png")
 	connectionClick(t, tester, "Toggle execution process "+processID)
 	if tester.HasText("Original output failed") {
 		t.Fatal("closed parent leaked detail")
@@ -169,5 +179,209 @@ func TestWorkspaceProcessNeverPublishesPrivateReasoning(t *testing.T) {
 	}
 	if p.transcriptBlocks["private"].Text != secret {
 		t.Fatal("presentation deleted underlying fact")
+	}
+}
+
+func processTester(p *NativePage) *ui.Tester {
+	return ui.NewTester(func(c *ui.Context) {
+		p.applyPreferences(c)
+		ui.Column(c).Fill().Padding(16).Gap(12).Children(func() {
+			for _, row := range p.model.Messages {
+				p.chat.RenderMessage(c.Key(row.ID), row)
+			}
+		})
+	}, 720, 640)
+}
+
+// processCall is a typed call of the fixture attempt with its committed span.
+func processCall(id string, display engine.ToolDisplay, status product.BlockStatus, text string, span product.TimeSpan) product.Block {
+	b := processTool(id)
+	b.Status, b.Text, b.Span = status, text, span
+	b.Tool = &product.ToolView{ToolDisplay: *engine.BoundToolDisplay(display), Name: "fixture", Body: product.ToolBodyText, Jump: product.ToolJumpTrace}
+	return b
+}
+
+func TestWorkspaceProcessLoneCallIsItsOwnDisclosure(t *testing.T) {
+	p, inspector, _ := transcriptPageFixture(t, false, false)
+	final := product.Block{ID: "answer", TurnID: "turn", AttemptID: "attempt", Kind: product.BlockKindReply, Phase: engine.MessageFinalAnswer, Text: "Answer", AttemptStatus: product.BlockStatusCompleted}
+	projectProcessFixture(p, []product.Block{processTool("only"), final})
+	processID := p.transcriptRows[0].ID
+	tester := processTester(p)
+	connectionClick(t, tester, "Toggle execution process "+processID)
+	if _, ok := tester.Find("Toggle process tools " + processID + " only"); ok {
+		t.Fatal("a lone call got a 「1 次调用」 group", tester.Texts())
+	}
+	if _, ok := tester.Find("Tool activity only"); !ok {
+		t.Fatal("a lone call is not shown directly under the process", tester.Texts())
+	}
+	saveChatScreenshot(t, tester, "process-lone-call-light.png")
+	connectionClick(t, tester, "Tool activity only")
+	if !tester.HasText("Original output only") {
+		t.Fatal("lone call output did not open", tester.Texts())
+	}
+	// A second call joins the run while the first is open: the group shows
+	// open, so the opened output stays where the reader left it.
+	projectProcessFixture(p, []product.Block{processTool("only"), processTool("next"), final})
+	tester.Frame()
+	if _, ok := tester.Find("Toggle process tools " + processID + " only"); !ok || !tester.HasText("Original output only") || !tester.HasText("2 次调用") {
+		t.Fatal("a joining call hid the opened output", tester.Texts())
+	}
+	if inspector.pages.Load() != 0 || inspector.reads.Load() != 0 || p.Service.Runtime.HasActive() {
+		t.Fatal("disclosure read evidence or executed")
+	}
+}
+
+// TestWorkspaceProcessShowsCommittedTimesAndReceipts is page 44's four
+// layers with committed times: 「工作了 1m 26s」, 「3 次调用 · 1 次失败」,
+// receipts 「0.4s」/「退出 1 · 1.0s」 and an output preview with copy and
+// 「完整输出」. ALVA_CHAT_SCREENSHOT_DIR saves each layer light and dark.
+func TestWorkspaceProcessShowsCommittedTimesAndReceipts(t *testing.T) {
+	p, _, _ := transcriptPageFixture(t, false, false)
+	user := product.Block{ID: "turn/input", TurnID: "turn", AttemptID: "attempt", Kind: product.BlockKindUser, Text: "整理一下登录和模型连接的流程。", Status: product.BlockStatusCompleted}
+	note := product.Block{ID: "note", TurnID: "turn", AttemptID: "attempt", Kind: product.BlockKindReply, Phase: engine.MessageCommentary, Text: "先读取项目说明，再检查登录与模型连接的流程。", Status: product.BlockStatusCompleted}
+	read := processCall("read", engine.ToolDisplay{Kind: engine.ToolRead, Path: "README.md"}, product.BlockStatusCompleted, "# Alva\n登录：账号密码与会话恢复\n模型连接：OpenAI 兼容端点", product.TimeSpan{Start: 2_000, End: 2_400})
+	check := processCall("check", engine.ToolDisplay{Kind: engine.ToolCommand, Command: "npm run check", ExitCode: n(1)}, product.BlockStatusFailed, "login.test.ts: 1 failed", product.TimeSpan{Start: 3_000, End: 4_000})
+	log := processCall("log", engine.ToolDisplay{Kind: engine.ToolRead, Path: "build.log"}, product.BlockStatusCompleted, "build ok", product.TimeSpan{Start: 5_000, End: 5_200})
+	answer := product.Block{ID: "answer", TurnID: "turn", AttemptID: "attempt", Kind: product.BlockKindReply, Phase: engine.MessageFinalAnswer, Text: "方案已整理，1 项检查未通过。", Status: product.BlockStatusCompleted}
+	blocks := []product.Block{user, note, read, check, log, answer}
+	for i := range blocks {
+		blocks[i].AttemptStatus, blocks[i].AttemptSpan = product.BlockStatusCompleted, product.TimeSpan{Start: 1_000, End: 87_000}
+	}
+	projectProcessFixture(p, blocks)
+	processID := p.transcriptRows[1].ID
+	tester := processTester(p)
+	shots := func(name string) {
+		saveChatScreenshot(t, tester, "process-44-"+name+"-light.png")
+		tester.SetDark(true)
+		tester.Frame()
+		saveChatScreenshot(t, tester, "process-44-"+name+"-dark.png")
+		tester.SetDark(false)
+		tester.Frame()
+	}
+	if !tester.HasText("工作了 1m 26s") || tester.HasText(note.Text) {
+		t.Fatal("collapsed process lacks its committed elapsed time", tester.Texts())
+	}
+	shots("1-collapsed")
+	connectionClick(t, tester, "Toggle execution process "+processID)
+	if !tester.HasText(note.Text) || !tester.HasText("3 次调用 · 1 次失败") {
+		t.Fatal("process note or call count missing", tester.Texts())
+	}
+	shots("2-process")
+	connectionClick(t, tester, "Toggle process tools "+processID+" read")
+	for _, text := range []string{"读取 README.md", "0.4s", "npm run check", "退出 1 · 1.0s", "读取 build.log", "0.2s"} {
+		if !tester.HasText(text) {
+			t.Fatal("call row or receipt missing", text, tester.Texts())
+		}
+	}
+	shots("3-calls")
+	connectionClick(t, tester, "Tool activity read")
+	if _, ok := tester.Find("Tool output read"); !ok || !tester.HasText(read.Text) || !tester.HasText("完整输出") {
+		t.Fatal("output preview or full-output entry missing", tester.Texts())
+	}
+	if _, ok := tester.Find("Inspect tool result read"); !ok {
+		t.Fatal("full output is not the call's own trace entry")
+	}
+	shots("4-output")
+	connectionClick(t, tester, "复制")
+	if tester.Clipboard() != read.Text || !tester.HasText("已复制") {
+		t.Fatal("output copy did not copy the shown preview", tester.Clipboard())
+	}
+	if p.Service.Runtime.HasActive() {
+		t.Fatal("viewing the process executed something")
+	}
+}
+
+func TestWorkspaceProcessRunningShowsWorkingWithoutTimes(t *testing.T) {
+	p, _, _ := transcriptPageFixture(t, false, false)
+	p.detail.Session.Status = hub.Running
+	user := product.Block{ID: "turn/input", TurnID: "turn", AttemptID: "attempt", Kind: product.BlockKindUser, Text: "检查登录流程", Status: product.BlockStatusCompleted}
+	done := processCall("done", engine.ToolDisplay{Kind: engine.ToolRead, Path: "README.md"}, product.BlockStatusCompleted, "ok", product.TimeSpan{Start: 2_000, End: 2_300})
+	live := processCall("live", engine.ToolDisplay{Kind: engine.ToolCommand, Command: "npm test"}, product.BlockStatusRunning, "", product.TimeSpan{Start: 3_000})
+	blocks := []product.Block{user, done, live}
+	for i := range blocks {
+		blocks[i].AttemptStatus, blocks[i].AttemptSpan = "", product.TimeSpan{Start: 1_000}
+	}
+	rows := projectProcessFixture(p, blocks)
+	tester := processTester(p)
+	connectionClick(t, tester, "Toggle execution process "+rows[1].ID)
+	connectionClick(t, tester, "Toggle process tools "+rows[1].ID+" done")
+	if !tester.HasText("正在工作…") || !tester.HasText("进行中") || !tester.HasText("0.3s") || tester.HasText("工作了") {
+		t.Fatal("running process or its running call shows a time it does not have", tester.Texts())
+	}
+	saveChatScreenshot(t, tester, "process-running-light.png")
+	tester.SetDark(true)
+	tester.Frame()
+	saveChatScreenshot(t, tester, "process-running-dark.png")
+}
+
+func TestWorkspaceProcessLabelUsesCommittedElapsedOnly(t *testing.T) {
+	span := product.TimeSpan{Start: 1_000, End: 13_400}
+	for _, c := range []struct {
+		group workspaceProcessGroup
+		want  string
+	}{
+		{workspaceProcessGroup{status: product.BlockStatusCompleted, span: span, timed: true}, "工作了 12s"},
+		{workspaceProcessGroup{status: product.BlockStatusCompleted, span: span}, "已完成"},
+		{workspaceProcessGroup{status: product.BlockStatusCompleted, span: product.TimeSpan{End: 13_400}, timed: true}, "已完成"},
+		{workspaceProcessGroup{status: product.BlockStatusFailed, span: span, timed: true}, "执行失败 · 12s"},
+		{workspaceProcessGroup{status: product.BlockStatusCancelled, span: span, timed: true}, "已停止 · 12s"},
+		{workspaceProcessGroup{status: product.BlockStatusInterrupted}, "执行已中断"},
+		{workspaceProcessGroup{status: product.BlockStatusRunning, span: product.TimeSpan{Start: 1_000}, timed: true}, "正在工作…"},
+		{workspaceProcessGroup{status: product.BlockStatusWaiting, span: span, timed: true}, "等待处理"},
+	} {
+		if got := workspaceProcessLabel(&c.group); got != c.want {
+			t.Fatalf("%+v: got %q want %q", c.group, got, c.want)
+		}
+	}
+	for d, want := range map[time.Duration]string{400 * time.Millisecond: "<1s", 86 * time.Second: "1m 26s", 3*time.Hour + 2*time.Minute: "3h 2m"} {
+		if got := workspaceElapsed(d); got != want {
+			t.Fatal(d, got)
+		}
+	}
+	for d, want := range map[time.Duration]string{50 * time.Millisecond: "<0.1s", 400 * time.Millisecond: "0.4s", time.Second: "1.0s", 12 * time.Second: "12s"} {
+		if got := workspaceCallDuration(d); got != want {
+			t.Fatal(d, got)
+		}
+	}
+	if got := workspaceToolGroupLabel(3, 0, true); got != "本页 3 次调用" {
+		t.Fatal(got)
+	}
+}
+
+func TestWorkspaceProcessElapsedSitsOnTheAttemptsLastProcess(t *testing.T) {
+	p, _, _ := transcriptPageFixture(t, false, false)
+	span := product.TimeSpan{Start: 1_000, End: 31_000}
+	middle := product.Block{ID: "between", TurnID: "turn", AttemptID: "attempt", Kind: product.BlockKindReply, Text: "Text of unknown phase stays outside"}
+	blocks := []product.Block{processTool("a"), middle, processTool("b")}
+	for i := range blocks {
+		blocks[i].AttemptStatus, blocks[i].AttemptSpan = product.BlockStatusCompleted, span
+	}
+	rows := projectProcessFixture(p, blocks)
+	first, last := p.process.groups[rows[0].ID], p.process.groups[rows[2].ID]
+	if workspaceProcessLabel(first) != "已完成" || workspaceProcessLabel(last) != "工作了 30s" {
+		t.Fatal("elapsed time repeated or misplaced", workspaceProcessLabel(first), workspaceProcessLabel(last))
+	}
+}
+
+func TestWorkspaceToolReceiptShowsOnlyReportedFacts(t *testing.T) {
+	span := product.TimeSpan{Start: 1_000, End: 1_200}
+	for _, c := range []struct {
+		block product.Block
+		want  string
+		fail  bool
+	}{
+		{processCall("cmd", engine.ToolDisplay{Kind: engine.ToolCommand, Command: "make", ExitCode: n(2)}, product.BlockStatusFailed, "", span), "退出 2 · 0.2s", true},
+		{processCall("cmd0", engine.ToolDisplay{Kind: engine.ToolCommand, Command: "ls", ExitCode: n(0)}, product.BlockStatusCompleted, "", span), "退出 0 · 0.2s", false},
+		// An engine that reports no exit code shows none, never a guess.
+		{processCall("cmd-unknown", engine.ToolDisplay{Kind: engine.ToolCommand, Command: "ls"}, product.BlockStatusCompleted, "", span), "0.2s", false},
+		{processCall("read-failed", engine.ToolDisplay{Kind: engine.ToolRead, Path: "a"}, product.BlockStatusFailed, "", span), "失败 · 0.2s", true},
+		{processCall("running", engine.ToolDisplay{Kind: engine.ToolCommand, Command: "sleep"}, product.BlockStatusRunning, "", product.TimeSpan{Start: 1_000}), "进行中", false},
+		{processCall("waiting", engine.ToolDisplay{Kind: engine.ToolOther}, product.BlockStatusWaiting, "", span), "等待中", false},
+		{processCall("untimed", engine.ToolDisplay{Kind: engine.ToolOther}, product.BlockStatusCompleted, "", product.TimeSpan{}), "", false},
+	} {
+		got, failed := toolBlockReceipt(c.block, *c.block.Tool)
+		if got != c.want || failed != c.fail {
+			t.Fatalf("%s: got %q/%v want %q/%v", c.block.ID, got, failed, c.want, c.fail)
+		}
 	}
 }

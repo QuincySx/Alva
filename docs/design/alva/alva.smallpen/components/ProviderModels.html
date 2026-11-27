@@ -4,15 +4,15 @@
       <p data-name="Title" class="w-full h-fit text-text type-subtitle-strong">模型（可选）</p>
       <p data-name="Count" class="w-fit h-fit hidden text-secondary type-caption">已选 2</p>
       <sp-use component="Button" data-name="Fetch" props="Kind: Secondary; State: Default; Content: Leading" class="w-fit h-control-height">
-        <p data-name="Label">获取模型</p>
+        <p data-name="Label">获取模型列表</p>
         <sp-use data-name="Icon" props="Name: Refresh"></sp-use>
       </sp-use>
     </div>
-    <p data-name="Status" class="w-full h-fit text-secondary type-caption">尚未获取模型</p>
+    <p data-name="Status" class="w-full h-fit text-secondary type-caption">获取列表后可选择模型，也可直接输入模型 ID。</p>
     <sp-use component="Notice" data-name="Error" props="Tone: Danger" class="w-full h-fit hidden">
       <div data-name="Copy">
-        <p data-name="Description" class="shown">检查地址或凭据后重试，已填写内容会保留。</p>
-        <p data-name="Title">模型获取失败</p>
+        <p data-name="Description" class="shown">请检查地址和凭据。</p>
+        <p data-name="Title">未能获取模型列表</p>
       </div>
     </sp-use>
     <sp-use component="Input" data-name="Search" props="Kind: Search; State: Default" class="w-full h-control-height hidden">
@@ -30,6 +30,9 @@
       <sp-use component="Input" data-name="ID" props="Kind: Text; State: Default" class="w-full h-control-height">
         <p data-name="Value">输入模型 ID</p>
       </sp-use>
+      <sp-use component="Input" data-name="DisplayName" props="Kind: Text; State: Default" class="w-full h-control-height hidden">
+        <p data-name="Value">显示名称（可选）</p>
+      </sp-use>
       <sp-use component="Button" data-name="Add" props="Kind: Secondary; State: Disabled; Content: Text" class="w-fit h-control-height">
         <p data-name="Label">添加</p>
       </sp-use>
@@ -38,7 +41,7 @@
   <sp-variant when="State: Loading">
     <div data-name="Header">
       <sp-use data-name="Fetch" props="Kind: Secondary; State: Loading; Content: Leading">
-        <p data-name="Label">获取模型</p>
+        <p data-name="Label">获取模型列表</p>
         <sp-use data-name="Icon" props="Name: Refresh"></sp-use>
       </sp-use>
     </div>
@@ -62,16 +65,16 @@
         <sp-use data-name="Icon" props="Name: Refresh"></sp-use>
       </sp-use>
     </div>
-    <p data-name="Status">目录暂未返回模型，可手动添加或稍后刷新。</p>
+    <p data-name="Status">服务商返回了空的模型列表。也可直接输入模型 ID。</p>
   </sp-variant>
   <sp-variant when="State: Unavailable">
     <div data-name="Header">
       <sp-use data-name="Fetch" props="Kind: Secondary; State: Default; Content: Leading" class="hidden">
-        <p data-name="Label">获取模型</p>
+        <p data-name="Label">获取模型列表</p>
         <sp-use data-name="Icon" props="Name: Refresh"></sp-use>
       </sp-use>
     </div>
-    <p data-name="Status">此服务不提供模型目录，可手动添加。</p>
+    <p data-name="Status">此服务未提供可读取的模型列表。可直接输入模型 ID。</p>
   </sp-variant>
   <sp-variant when="State: Error">
     <div data-name="Header">
@@ -83,8 +86,8 @@
     <p data-name="Status" class="hidden"></p>
     <sp-use data-name="Error" props="Tone: Danger" class="shown">
       <div data-name="Copy">
-        <p data-name="Description" class="shown">检查地址或凭据后重试，已填写内容会保留。</p>
-        <p data-name="Title">模型获取失败</p>
+        <p data-name="Description" class="shown">请检查地址和凭据。</p>
+        <p data-name="Title">未能获取模型列表</p>
       </div>
     </sp-use>
   </sp-variant>

@@ -81,7 +81,7 @@ var toolNameAllowlist = map[string]string{
 	"apps/hub/product/plan_mode.go#alva#1":                             alvaOnlyGate,
 	"apps/hub/product/questions.go#alva#1":                             alvaOnlyGate,
 	"apps/hub/product/service.go#alva#4":                               alvaOnlyGate,
-	"apps/hub/product/shell.go#alva#3":                                 alvaOnlyGate,
+	"apps/hub/product/shell.go#alva#1":                                 "registered route of the application shell registry's owner; external engines own their processes",
 	"apps/hub/product/team_tool.go#read#2":                             productAction,
 	"apps/hub/product/team_tool.go#edit#1":                             productAction,
 	"apps/hub/product/wait.go#alva#1":                                  alvaOnlyGate,

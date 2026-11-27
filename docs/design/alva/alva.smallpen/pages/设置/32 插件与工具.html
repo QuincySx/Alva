@@ -61,10 +61,10 @@
         </sp-use>
         <sp-use component="SkillRow" data-name="ShellPlugin" props="State: Shared" class="w-full h-fit">
           <div data-name="Copy">
-            <p data-name="Description">内置工具 · 每次询问</p>
-            <p data-name="Title">命令执行</p>
+            <p data-name="Description">在工作区运行项目测试和其他命令</p>
+            <p data-name="Title">启用 Shell</p>
           </div>
-          <sp-use data-name="Enabled" props="State: On"></sp-use>
+          <sp-use data-name="Enabled" props="State: Off" data-click="overlay:设置/32b 确认启用 Shell; position: center; backdrop; close-outside"></sp-use>
         </sp-use>
         <sp-use component="SkillRow" data-name="McpPlugin" props="State: Shared" class="w-full h-fit">
           <div data-name="Copy">
@@ -104,13 +104,11 @@
             <p data-name="Title">开发工具服务</p>
           </div>
         </sp-use>
-      </div>
-      <sp-use component="Notice" data-name="PluginScope" props="Tone: Info" class="w-full h-fit hidden">
-        <div data-name="Copy">
-          <p data-name="Description">工具执行仍经过现有权限检查；不同平台可用能力分别标明。</p>
-          <p data-name="Title">启用不等于授权</p>
+        <div data-name="McpActions" class="flex flex-row w-full h-fit justify-end">
+          <sp-use component="Button" data-name="ResetMCP" props="Kind: Ghost; State: Default; Content: Text" data-click="overlay:设置/32c 恢复 MCP 默认; position: center; backdrop; close-outside" class="w-fit h-control-height"><p data-name="Label">恢复默认</p></sp-use>
         </div>
-      </sp-use>
+      </div>
+      
     </div>
   </div>
 </body>

@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/QuincySx/Alva/apps/hub"
+	hubproduct "github.com/QuincySx/Alva/apps/hub/product"
 	"github.com/QuincySx/Alva/extension/shell"
 	workspacefs "github.com/QuincySx/Alva/platform/host/workspace"
 	"github.com/QuincySx/Alva/sdk/agent/core"
@@ -100,8 +102,29 @@ func TestNativeShellJobStopWaitsForItsActualApplicationOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	p.applyDetail()
+	s.WorkspaceViews, err = hubproduct.NewWorkspaceViewsService(s.Store.(hub.WorkspaceViewStore))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.WorkspaceViews.Close(context.Background()) })
+	p.selectWorkspaceResources(product.ID)
+	resources := resourceTester(p, 1240, 680)
+	settleResource(t, p, resources, func() bool { return p.workspaceResourceSession().loaded })
+	connectionClick(t, resources, "Open resource workspace")
+	connectionClick(t, resources, "Open resource tab")
+	if err := resources.ChooseMenuItem("后台进程"); err != nil {
+		t.Fatal(err)
+	}
+	settleResource(t, p, resources, func() bool { return !p.resources.activity.loading })
+	job := jobs[0].Job.Status.Task.ID
+	connectionClick(t, resources, "后台进程 "+job)
+	observed := p.resources.activity.snapshot.Processes
+	if !resources.HasText("本会话") || !resources.HasText("已记录 0 帧输出") || p.pane != "" || len(observed) != 1 || observed[0].Job.Status.Reaped {
+		t.Fatal("resource detail did not observe the actual live process", resources.Texts())
+	}
+	connectionClick(t, resources, "Collapse resource workspace")
 	tester := ui.NewTester(workspaceStaticView(p), 1500, 3000)
-	if err := workspaceTestMenu(tester, "会话设置"); err != nil {
+	if err := workspaceTestSettingsCategory(tester, "Plugins and tools"); err != nil {
 		t.Fatal(err)
 	}
 	awaitSettingsForm(t, tester, p)

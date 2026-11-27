@@ -7,9 +7,12 @@ package hubdesktop
 
 import (
 	"context"
-	"github.com/egoist/mygo/ui"
 	"strconv"
 	"time"
+
+	"github.com/QuincySx/Alva/apps/ui/kit"
+	"github.com/QuincySx/Alva/apps/ui/kit/theme"
+	"github.com/egoist/mygo/ui"
 )
 
 func (p *NativePage) gatewayAction(start bool, expectedGeneration uint64) {
@@ -69,43 +72,51 @@ func (p *NativePage) observeGateway() {
 }
 
 func (p *NativePage) buildGateway(c *ui.Context) {
-	t := c.Theme()
-	ui.Column(c).Grow(1).FillWidth().Gap(16).Children(func() {
-		settingsPageTitle(c, "Gateway", "在本机开放一个模型 API，供其他程序使用当前配置的模型账户。它只转发模型请求，不运行 Agent 工具，也不读取会话历史。")
-		if p.Service.Gateway == nil {
-			ui.Text(c, "Gateway 暂未开放。").FontSize(workspaceFontBody).TextColor(t.TextMuted)
-			return
-		}
-		status := p.gatewayStatus
-		ui.Text(c, "每个调用方的请求都会计入模型账户的费用。").FontSize(workspaceFontCaption).TextColor(t.Warning).Wrap()
-		ui.Row(c.Key("gateway-status")).FillWidth().AlignItems(ui.Center).Gap(12).Padding(8, 0).Children(func() {
-			ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-				switch {
-				case status.Running:
-					ui.Text(c, "运行中").FontSize(workspaceFontBody).TextColor(t.Success)
-					ui.Text(c, status.Address).Label("Gateway address").FontSize(workspaceFontCaption).TextColor(t.TextMuted)
-					if status.Stopping {
-						ui.Text(c, "已停止接收新请求，正在等待进行中的请求结束；可以再次点击停止。").FontSize(workspaceFontCaption).TextColor(t.Warning).Wrap()
+	settingsPageTitle(c, "Gateway", "供其他程序在本机调用已配置的模型 API。")
+	if p.Service.Gateway == nil {
+		kit.Text(c, "Gateway 暂未开放。", kit.TextProps{Tone: kit.ToneSecondary, Key: "gateway-unavailable"}).Role(ui.RoleStatus)
+		return
+	}
+	status := p.gatewayStatus
+	settingsScroll(c, "gateway-settings-scroll", "Gateway controls").Children(func() {
+		ui.Column(c).FillWidth().Gap(theme.Space6).Children(func() {
+			settingsGroup(c, "gateway-listener", "本机模型 API", "每个调用方的请求都会计入模型账户的费用。", func() {
+				ui.Row(c.Key("gateway-status")).FillWidth().AlignItems(ui.Center).Gap(theme.Space3).Children(func() {
+					ui.Column(c.Key("gateway-state")).Grow(1).MinWidth(0).Gap(theme.Space1).Children(func() {
+						switch {
+						case status.Running:
+							label, tone := "运行中", kit.ToneSuccess
+							if status.Stopping {
+								label, tone = "正在关闭…", kit.ToneWarning
+							}
+							kit.Text(c, label, kit.TextProps{Tone: tone, Key: "gateway-running"}).Role(ui.RoleStatus)
+							kit.Text(c, status.Address, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, Key: "gateway-address"}).
+								Label("Gateway address").Selectable()
+						case status.Closed:
+							ui.Row(c.Key("gateway-closed")).Gap(theme.Space1).AlignItems(ui.Center).Children(func() {
+								kit.Text(c, "本机模型 API 已关闭", kit.TextProps{Tone: kit.ToneSecondary}).Role(ui.RoleStatus)
+								kit.Help(c, "再次启动", "重启应用后可再次启动本机模型 API。")
+							})
+						default:
+							kit.Text(c, "未运行", kit.TextProps{Tone: kit.ToneSecondary, Key: "gateway-stopped"}).Role(ui.RoleStatus)
+						}
+					})
+					switch {
+					case status.Running:
+						// A press belongs to this listener even if polling replaces the visible controls.
+						workspaceControlButton(c, "gateway-stop-"+strconv.FormatUint(status.Generation, 10), "停止并取消进行中的请求", "danger", p.gatewayBusy).
+							Label("Stop local model API and cancel active requests").OnClick(func() { p.gatewayAction(false, status.Generation) })
+					case !status.Closed:
+						workspaceControlButton(c, "gateway-start", "同意使用模型账户并启动", "primary", p.gatewayBusy).
+							Label("Approve model account usage and start local API").OnClick(func() { p.gatewayAction(true, 0) })
 					}
-				case status.Closed:
-					ui.Text(c, "本机模型 API 已关闭，需要重启应用才能再次启动。").FontSize(workspaceFontBody).TextColor(t.TextMuted)
-				default:
-					ui.Text(c, "未运行").FontSize(workspaceFontBody).TextColor(t.TextMuted)
-				}
+				})
 			})
-			switch {
-			case status.Running:
-				// A press belongs to this listener even if polling replaces the visible controls.
-				workspaceControlButton(c, "gateway-stop-"+strconv.FormatUint(status.Generation, 10), "停止并取消进行中的请求", "danger", p.gatewayBusy).
-					Label("Stop local model API and cancel active requests").OnClick(func() { p.gatewayAction(false, status.Generation) })
-			case !status.Closed:
-				workspaceControlButton(c, "gateway-start", "同意使用模型账户并启动", "primary", p.gatewayBusy).
-					Label("Approve model account usage and start local API").OnClick(func() { p.gatewayAction(true, 0) })
+			if p.gatewayCredentialsCurrent() {
+				settingsGroup(c, "gateway-secret", "访问凭据", "现在复制这些凭据：它们只在这个窗口显示，重启后会更换。", func() {
+					workspaceControlTextArea(c, "gateway-credentials", &p.gatewayCredentials).Label("Local API credentials").ReadOnly(true).Height(80).FillWidth()
+				})
 			}
 		})
-		if p.gatewayCredentialsCurrent() {
-			ui.Text(c, "现在复制这些凭据：它们只在这个窗口显示，重启后会更换。").FontSize(workspaceFontCaption).TextColor(t.Warning).Wrap()
-			workspaceControlTextArea(c, "gateway-credentials", &p.gatewayCredentials).Label("Local API credentials").ReadOnly(true).Height(80).FillWidth()
-		}
 	})
 }

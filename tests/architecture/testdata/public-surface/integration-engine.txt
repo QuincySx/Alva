@@ -1,4 +1,11 @@
 const (
+	ChildRunning   ChildState = "running"
+	ChildCompleted ChildState = "completed"
+	ChildFailed    ChildState = "failed"
+	ChildCancelled ChildState = "cancelled"
+)
+
+const (
 	ContextCompacted        ContextCompactionStatus = "compacted"
 	ContextCompactionFailed ContextCompactionStatus = "failed"
 
@@ -29,6 +36,14 @@ const (
 	InspectionUnsupported InspectionLevel = "unsupported"
 	InspectionSummary     InspectionLevel = "summary"
 	InspectionFull        InspectionLevel = "full"
+)
+
+const (
+	MaxChildRuns      = 32
+	childTaskBytes    = 512
+	childActivityByte = 128
+
+	MaxChildReplyBytes = 16 << 10
 )
 
 const (
@@ -81,6 +96,7 @@ const (
 	ToolSearch   ToolKind = "search"
 	ToolSubagent ToolKind = "subagent"
 	ToolTodo     ToolKind = "todo"
+	ToolSkill    ToolKind = "skill"
 	ToolOther    ToolKind = "other"
 )
 
@@ -110,6 +126,8 @@ func (f ForkPoint) Validate() error
 
 func (i Interjection) Validate() error
 
+func (r ChildRun) Validate() error
+
 func (r ContextReport) Validate() error
 
 func (r InteractionResolution) Validate(kind string) error
@@ -135,6 +153,8 @@ func (v GenerationOptions) Empty() bool
 func (v GenerationOptions) Validate() error
 
 func (w WaitCheckpoint) Validate() error
+
+func BoundChildRuns(runs []ChildRun) []ChildRun
 
 func BoundToolDisplay(display ToolDisplay) *ToolDisplay
 
@@ -179,6 +199,13 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"unicode/utf8"
+)
+
+import (
+	"context"
+	"errors"
+	"time"
 	"unicode/utf8"
 )
 
@@ -247,6 +274,55 @@ type Capabilities struct {
 	Interjection bool `json:"interjection"`
 
 	Fork bool `json:"fork"`
+
+	ChildControl bool `json:"child_control,omitempty"`
+}
+
+type ChildController interface {
+	Children(ctx context.Context, nativeSessionID string) ([]ChildRun, error)
+	StopChild(ctx context.Context, nativeSessionID, childSessionID string) error
+}
+
+type ChildFact struct {
+	Child     InspectionChild
+	CallID    string
+	Intent    uint64
+	Task      string
+	State     ChildState
+	StartedAt time.Time
+	EndedAt   time.Time
+
+	Settled bool
+}
+
+type ChildFactInspector interface {
+	ChildFacts(ctx context.Context, scope InspectionScope, after uint64, limit int) ([]ChildFact, error)
+}
+
+type ChildRun struct {
+	SessionID    string     `json:"session_id"`
+	CallID       string     `json:"call_id"`
+	LinkSequence uint64     `json:"link_sequence,omitempty"`
+	Task         string     `json:"task,omitempty"`
+	State        ChildState `json:"state"`
+
+	Activity     string    `json:"activity,omitempty"`
+	InputTokens  uint64    `json:"input_tokens"`
+	OutputTokens uint64    `json:"output_tokens"`
+	StartedAt    time.Time `json:"started_at"`
+	EndedAt      time.Time `json:"ended_at,omitzero"`
+
+	Stopped bool `json:"stopped,omitempty"`
+
+	Reply      string `json:"reply,omitempty"`
+	ReplyAfter uint64 `json:"reply_after,omitempty"`
+}
+
+type ChildState string
+
+type ChildStatusUpdate struct {
+	SessionID string     `json:"session_id"`
+	State     ChildState `json:"state"`
 }
 
 type ConfigSurface struct {
@@ -341,6 +417,10 @@ type Event struct {
 	NativeTurn string `json:"native_turn,omitempty"`
 }
 
+type EventInspector interface {
+	Events(ctx context.Context, scope InspectionScope, query InspectionQuery) (InspectionEvents, error)
+}
+
 type FailureKind string
 
 type ForkChecker interface {
@@ -402,6 +482,8 @@ type InspectionCapabilities struct {
 	ExportJSONL       bool            `json:"export_jsonl_bundle"`
 
 	BackwardPages bool `json:"backward_pages"`
+
+	Events bool `json:"events,omitempty"`
 }
 
 type InspectionChild struct {
@@ -428,6 +510,24 @@ type InspectionEntry struct {
 	Status    string    `json:"status,omitempty"`
 	StartedAt time.Time `json:"started_at,omitzero"`
 	EndedAt   time.Time `json:"ended_at,omitzero"`
+}
+
+type InspectionEvent struct {
+	Sequence uint64    `json:"sequence"`
+	Time     time.Time `json:"time"`
+	Input    string    `json:"input,omitempty"`
+	Event    Event     `json:"event"`
+}
+
+type InspectionEvents struct {
+	Events     []InspectionEvent `json:"events"`
+	Next       uint64            `json:"next"`
+	HighWater  uint64            `json:"high_water"`
+	HasMore    bool              `json:"has_more"`
+	Before     uint64            `json:"before,omitempty"`
+	HasEarlier bool              `json:"has_earlier,omitempty"`
+	First      uint64            `json:"first,omitempty"`
+	Last       uint64            `json:"last,omitempty"`
 }
 
 type InspectionLevel string
@@ -606,10 +706,17 @@ type ToolDisplay struct {
 	ChildSessionID string `json:"child_session_id,omitempty"`
 	Status         string `json:"status,omitempty"`
 
+	DetachedChild bool `json:"detached_child,omitempty"`
+
+	ChildUpdates []ChildStatusUpdate `json:"child_updates,omitempty"`
+
 	Todos []TodoItem `json:"todos,omitempty"`
 	Plan  string     `json:"plan,omitempty"`
 
 	Output string `json:"output,omitempty"`
+
+	Skill   string `json:"skill,omitempty"`
+	Listing bool   `json:"listing,omitempty"`
 }
 
 type ToolKind string

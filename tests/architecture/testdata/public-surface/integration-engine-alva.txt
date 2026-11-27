@@ -8,6 +8,8 @@ func (a *Adapter) Capabilities() engine.Capabilities
 
 func (a *Adapter) CheckFork(ctx context.Context, fork engine.ForkPoint) error
 
+func (a *Adapter) Children(_ context.Context, id string) ([]engine.ChildRun, error)
+
 func (a *Adapter) Descriptor() engine.Descriptor
 
 func (a *Adapter) Execute(parent context.Context, request engine.Request, sink func(engine.Event) error) error
@@ -16,7 +18,13 @@ func (a *Adapter) Interject(_ context.Context, id string, input engine.Interject
 
 func (a *Adapter) RespondPermission(ctx context.Context, id, requestID string, decision engine.PermissionDecision) error
 
+func (a *Adapter) StopChild(ctx context.Context, id, child string) error
+
 func (i *RepositoryInspector) Child(ctx context.Context, scope engine.InspectionScope, sequence uint64) (engine.InspectionChild, error)
+
+func (i *RepositoryInspector) ChildFacts(ctx context.Context, scope engine.InspectionScope, after uint64, limit int) ([]engine.ChildFact, error)
+
+func (i *RepositoryInspector) Events(ctx context.Context, scope engine.InspectionScope, query engine.InspectionQuery) (engine.InspectionEvents, error)
 
 func (i *RepositoryInspector) Export(ctx context.Context, scope engine.InspectionScope, highWater uint64, children bool) (engine.InspectionBundle, error)
 
@@ -61,6 +69,29 @@ import (
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
+	"strconv"
+	"strings"
+
+	"github.com/QuincySx/Alva/integration/engine"
+	"github.com/QuincySx/Alva/platform/storage/redaction"
+	agentcontext "github.com/QuincySx/Alva/sdk/agent/context"
+	"github.com/QuincySx/Alva/sdk/kernel/abi"
+)
+
+import (
+	"context"
+	"encoding/json"
+
+	"github.com/QuincySx/Alva/integration/engine"
+	"github.com/QuincySx/Alva/platform/storage"
+	"github.com/QuincySx/Alva/platform/storage/redaction"
+	"github.com/QuincySx/Alva/sdk/kernel/abi"
+)
+
+import (
+	"context"
 	"errors"
 	"time"
 
@@ -87,6 +118,12 @@ import (
 )
 
 import (
+	"context"
+
+	"github.com/QuincySx/Alva/integration/engine"
+)
+
+import (
 	"encoding/json"
 	"strings"
 
@@ -98,6 +135,11 @@ import (
 type Adapter struct {
 }
 
+type ChildRunner interface {
+	Children() []engine.ChildRun
+	StopChild(ctx context.Context, childSessionID string) error
+}
+
 type FactoryOptions struct {
 	SystemPrompt, MaxTurns, Generation, DurableWaits, FileInputs, SkillInputs bool
 
@@ -106,6 +148,8 @@ type FactoryOptions struct {
 	Interjection, Fork bool
 
 	CheckFork func(context.Context, engine.ForkPoint) error
+
+	ChildControl bool
 }
 
 type OwnedRunner interface {

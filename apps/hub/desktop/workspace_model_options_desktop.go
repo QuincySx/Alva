@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/apps/ui/kit"
+	"github.com/QuincySx/Alva/apps/ui/kit/theme"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -35,11 +37,10 @@ func (p *NativePage) workspaceSessionModelOptionsProblem() string {
 	if v.ready && v.sessionID == p.selected && p.detail.Session.ID == p.selected && v.branchID == p.detail.Session.ActiveBranchID {
 		return ""
 	}
-	message := "会话模型参数尚未读取，请重新加载后再选择或发送。草稿已保留。"
 	if v.problem != "" {
-		message = "会话模型参数读取失败，请重新加载后再选择或发送。草稿已保留。 " + v.problem
+		return "会话参数读取失败：" + v.problem
 	}
-	return message
+	return "会话参数尚未就绪。"
 }
 
 func (p *NativePage) failWorkspaceSessionModelOptions(id string, generation, epoch uint64, problem string) {
@@ -121,17 +122,16 @@ func (p *NativePage) buildWorkspaceModelOptions(c *ui.Context, anchor ui.Element
 	width, height := c.Size()
 	panelWidth, left := workspaceModelOptionsWidth(width, picker.Bounds())
 	t := c.Theme()
-	ui.PopoverBase(c.Key("options"), anchor, &open, func(panel ui.Element) {
-		panel.Label("Model options").Width(panelWidth).MinWidth(0).MaxHeight(height - 8).
-			Padding(16).Gap(0).Radius(16).Background(t.Surface).
-			DrawOver(func(painter *ui.Painter, bounds ui.Rect) { painter.Stroke(bounds, t.Border, 16, 1) })
+	kit.Popover(c.Key("options"), anchor, &open, kit.PopoverProps{Label: "Model options", Width: panelWidth, Configure: func(panel ui.Element) {
+		panel.MinWidth(0).MaxHeight(height - theme.Space2).Padding(theme.Space4)
 		if left {
-			panel.AttachTo(picker, ui.AnchorTopLeft, ui.AnchorTopRight).Margin(0, 12, 0, 0)
+			panel.AttachTo(picker, ui.AnchorTopLeft, ui.AnchorTopRight).Margin(0, theme.Space3, 0, 0)
 		} else {
-			panel.AttachTo(picker, ui.AnchorTopRight, ui.AnchorTopLeft).Margin(0, 0, 0, 12)
+			panel.AttachTo(picker, ui.AnchorTopRight, ui.AnchorTopLeft).Margin(0, 0, 0, theme.Space3)
 		}
+	}}, func() {
 		ui.ScrollBoth(c.Key("contents")).Label("Model options contents").FillWidth().MinWidth(0).
-			MaxHeight(max(0, height-40)).Padding(0).Children(func() {
+			MaxHeight(max(0, height-theme.Space2-2*theme.Space4)).Padding(0).Children(func() {
 			ui.Column(c.Key("canonical-fields")).Width(268).Gap(16).Children(func() {
 				ui.Row(c.Key("header")).Label("Model options header").FillWidth().MinWidth(0).Height(32).Gap(8).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, row.name).Label("Model options name").Grow(1).MinWidth(0).FontSize(workspaceFontSubtitle).FontWeight(600).LineHeight(1.5).SingleLine()
@@ -153,13 +153,18 @@ func (p *NativePage) buildWorkspaceModelOptions(c *ui.Context, anchor ui.Element
 				if row.chosen >= 0 && row.chosen < len(row.routes) {
 					generation = p.workspaceModelConfig(row.routes[row.chosen].EngineID).SupportsGeneration
 				}
-				ui.Row(c.Key("effort")).Label("Model effort segments").Height(36).Padding(4).Gap(4).AlignSelf(ui.Start).
-					AlignItems(ui.Center).Radius(8).Background(workspacePalette(c).subtle).FocusGroup(ui.Horizontal).Children(func() {
+				optionsProblem := p.workspaceSessionModelOptionsProblem()
+				effort := ui.Row(c.Key("effort")).Label("Model effort segments").Height(36).Padding(4).Gap(4).AlignSelf(ui.Start).
+					AlignItems(ui.Center).Radius(8).Background(workspacePalette(c).subtle).FocusGroup(ui.Horizontal)
+				if generation && optionsProblem != "" {
+					effort.Focusable().Description(optionsProblem).Tooltip(optionsProblem)
+				}
+				effort.Children(func() {
 					for _, choice := range []struct{ value, label string }{{"", "默认"}, {"low", "低"}, {"medium", "中"}, {"high", "高"}} {
 						selected := v.effort == choice.value
 						button := ui.ButtonBase(c.Key(choice.label)).Label("Model effort: "+choice.label).Role(ui.RoleRadio).Checked(selected).
 							Height(workspaceIconControlSize).Padding(0, 8).Radius(8).AlignItems(ui.Center).Justify(ui.Center).FocusRing(false).
-							Disabled(!generation || s.saving || p.Service.Connections == nil || p.workspaceSessionModelOptionsProblem() != "").
+							Disabled(!generation || s.saving || p.Service.Connections == nil || optionsProblem != "").
 							OnClick(func() { v.effort, v.effortDirty = choice.value, true })
 						color := t.Text
 						if selected {
@@ -187,12 +192,14 @@ func (p *NativePage) buildWorkspaceModelOptions(c *ui.Context, anchor ui.Element
 					ui.Text(c, "视觉输入").FontSize(workspaceFontBody).LineHeight(1.5).Grow(1)
 					workspaceControlSwitch(c, "switch", &v.vision, true).Label("Model vision input")
 				})
-				workspaceControlIconButton(c, "model-settings", "模型设置", "sliders-horizontal", "ghost", s.saving || row.chosen < 0 || p.Service.Connections == nil).Label("Edit model defaults: " + row.model).
+				scope, description := "模型默认", "保存后下一轮生效。"
+				if p.selected != "" {
+					scope, description = "当前会话", "可在模型设置中切换至模型默认。"
+				}
+				settingsHint := scope + " · " + description
+				workspaceControlIconButton(c, "model-settings", "模型设置", "sliders-horizontal", "ghost", s.saving || row.chosen < 0 || p.Service.Connections == nil).
+					Label("Edit model defaults: " + row.model).Tooltip(settingsHint).
 					FillWidth().OnClick(func() {
-					scope := "模型默认"
-					if p.selected != "" {
-						scope = "当前会话"
-					}
 					p.openWorkspaceModelOptionScope(row.routes[row.chosen], scope)
 					if v.effortDirty {
 						if scope == "当前会话" {
@@ -203,15 +210,9 @@ func (p *NativePage) buildWorkspaceModelOptions(c *ui.Context, anchor ui.Element
 					}
 					s.config = ""
 				})
-				scope := "模型默认 · 保存后下一轮生效"
-				if p.selected != "" {
-					scope = "当前会话 · 模型默认可在设置中切换"
-				}
-				ui.Text(c, scope).Label("Model options scope").FillWidth().FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.TextMuted)
-				if problem := p.workspaceSessionModelOptionsProblem(); problem != "" {
-					ui.Text(c, problem).Label("Session model options observation error").FillWidth().FontSize(workspaceFontCaption).TextColor(t.Danger)
+				if p.sessionModelOptions.problem != "" && optionsProblem != "" {
 					workspaceControlButton(c, "retry-session-options", "重新加载会话参数", "secondary", p.polling || p.busy).Label("Reload observed session model options").
-						FillWidth().OnClick(p.loadTail)
+						FillWidth().Description(optionsProblem).Tooltip(optionsProblem).OnClick(p.loadTail)
 				}
 			})
 		})
@@ -223,44 +224,25 @@ func (p *NativePage) buildWorkspaceModelOptions(c *ui.Context, anchor ui.Element
 
 func (p *NativePage) buildWorkspaceModelAgentField(c *ui.Context, row *workspaceModelRow) {
 	s := &p.composer.modelPicker
-	t := c.Theme()
 	ui.Column(c.Key("agent-field")).Label("Model Agent field").FillWidth().Gap(8).Children(func() {
 		ui.Text(c, "Agent").FontSize(workspaceFontBody).LineHeight(1.5)
-		selected, value := "", "选择 Agent"
-		if row.chosen >= 0 {
-			selected, value = hub.RouteKey(row.routes[row.chosen]), strings.ToUpper(row.routes[row.chosen].EngineID)
+		options := make([]kit.Option[string], len(row.routes))
+		for i, route := range row.routes {
+			options[i] = kit.Option[string]{Value: hub.RouteKey(route), Label: strings.ToUpper(route.EngineID)}
 		}
-		parts := ui.SelectBase(c.Key("agent-select"), &selected)
-		trigger := parts.Trigger.Label("Model Agent").FillWidth().Height(workspaceControlHeight).Padding(0, 12).Gap(8).Radius(8).
-			AlignItems(ui.Center).Justify(ui.SpaceBetween).Background(t.Surface).TextColor(t.Text).FocusRing(false).
-			Disabled(s.saving).OnChange(func() {
-			for i, route := range row.routes {
-				if hub.RouteKey(route) == selected {
+		selected := ""
+		if row.chosen >= 0 {
+			selected = options[row.chosen].Value
+		}
+		kit.Select(c, &selected, options, kit.SelectProps{
+			Key: "agent-select", Label: "Model Agent", Placeholder: "选择 Agent", Disabled: s.saving, PopupMaxHeight: 216,
+		}).FillWidth().OnChange(func() {
+			for i, option := range options {
+				if option.Value == selected {
 					row.chosen = i
-					break
+					return
 				}
 			}
-		})
-		workspaceControlInputBorder(trigger, t, workspacePalette(c).controlBorder)
-		trigger.Children(func() {
-			ui.Text(c, value).Grow(1).MinWidth(0).FontSize(workspaceFontBody).LineHeight(1.5).SingleLine()
-			ui.Icon(c, workspaceIcon("chevron-down")).Size(16, 16).Shrink(0).TextColor(t.TextMuted)
-		})
-		parts.Popup(func(panel ui.Element) {
-			panel.Label("Compatible agents").Margin(4, 0, 0).Padding(4).Radius(8).Background(t.Surface).
-				DrawOver(func(painter *ui.Painter, bounds ui.Rect) { painter.Stroke(bounds, t.Border, 8, 1) })
-			ui.Scroll(c).FillWidth().MaxHeight(216).Children(func() {
-				for _, route := range row.routes {
-					item := parts.Item(hub.RouteKey(route)).Label("Agent option: "+route.EngineID+" · "+row.model).
-						FillWidth().Height(workspaceControlHeight).Padding(0, 12).Radius(8).AlignItems(ui.Center).TextColor(t.Text)
-					if item.Highlighted() {
-						item.Background(workspacePalette(c).selection)
-					}
-					item.Children(func() {
-						ui.Text(c, strings.ToUpper(route.EngineID)).FontSize(workspaceFontBody).LineHeight(1.5).SingleLine()
-					})
-				}
-			})
 		})
 	})
 }

@@ -22,8 +22,10 @@ import (
 type Mode string
 
 const (
-	Test     Mode = "test"
-	Evaluate Mode = "eval"
+	Test          Mode = "test"
+	Evaluate      Mode = "eval"
+	EvaluateTools Mode = "tools"
+	EvaluateAgent Mode = "agent"
 )
 
 // Dataset is an explicit single-response task benchmark, not a general Agent score.
@@ -159,11 +161,30 @@ func buildCases(mode Mode, names []string, maxTokens uint32, dataset *Dataset) (
 			return nil, errors.New("tool-name variants belong to test, not task evaluation")
 		}
 		return taskCases(dataset, maxTokens)
+	case EvaluateTools:
+		if len(names) != 0 || dataset != nil {
+			return nil, errors.New("tool evaluation uses the built-in versioned workspace dataset")
+		}
+		return toolCases(maxTokens), nil
+	case EvaluateAgent:
+		if len(names) != 0 || dataset != nil {
+			return nil, errors.New("agent evaluation uses the built-in release report task")
+		}
+		return []eval.Case{releaseCase(maxTokens)}, nil
 	default:
 		return nil, errors.New("unknown developer operation")
 	}
 }
 func finalizeOutput(mode Mode, dataset *Dataset, result Report) Report {
+	if mode == EvaluateAgent {
+		result.DatasetID, result.DatasetVersion = releaseDatasetID, releaseVersion
+		result.DatasetSHA256 = releaseFixtureSHA256()
+		return result
+	}
+	if mode == EvaluateTools {
+		result.DatasetID, result.DatasetVersion = toolDatasetID, toolDatasetVersion
+		return result
+	}
 	if mode != Evaluate {
 		return result
 	}

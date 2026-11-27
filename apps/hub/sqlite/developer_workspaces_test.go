@@ -13,7 +13,6 @@ import (
 	"testing"
 
 	"github.com/QuincySx/Alva/apps/hub"
-	"github.com/QuincySx/Alva/integration/engine"
 	private "github.com/QuincySx/Alva/platform/storage/sqlite"
 )
 
@@ -293,7 +292,8 @@ func TestConversationTabsCASOrderArchiveSelectionAndReopen(t *testing.T) {
 	if err = store.db.QueryRowContext(t.Context(), `SELECT count(*) FROM hub_attempts WHERE session=?`, session.ID).Scan(&attempts); err != nil {
 		t.Fatal(err)
 	}
-	if status != string(engine.Succeeded) || turns != 0 || attempts != 0 {
+	// The bound session never ran a Turn, so it has no outcome yet.
+	if status != string(hub.NotStarted) || turns != 0 || attempts != 0 {
 		t.Fatal("archive or save started/stopped execution", status, turns, attempts)
 	}
 	if err = store.Close(); err != nil {

@@ -1,5 +1,5 @@
-// INPUT: Explicit shared workspace/session indexes, current recent page and native navigation controls.
-// OUTPUT: Bounded project hierarchy and separate recent-session paging with truthful loading/empty/error states.
+// INPUT: Shared workspace/session indexes, current recent page, task attention and native navigation controls.
+// OUTPUT: Bounded project hierarchy and separate recent-session paging with truthful loading/empty/error states; a project's 「项目文件」 row opens its files tab directly (no task chooser).
 // POS: [L7 Hub UI] Cold projections only; browsing or expanding a project never creates sessions or reads file bodies.
 //go:build desktop
 
@@ -40,6 +40,7 @@ func (p *NativePage) acceptWorkspaceNavigationDetail(id string, generation uint6
 		return
 	}
 	p.navigation.detail = workspaceNavigationDetail{session: id, branch: p.detail.Session.ActiveBranchID, generation: generation}
+	p.openPendingWorkspaceProjectFiles(id, generation)
 }
 
 func (p *NativePage) workspaceNavigationDetailReady() bool {
@@ -337,8 +338,12 @@ func (p *NativePage) buildWorkspaceNavigation(c *ui.Context) {
 			case "worktree":
 				p.buildSidebarWorktree(c, r)
 			case "worktree-tab":
-				p.workspaceNavigationAction(c, r.key, r.label, "message-square", p.workspaces.scope == r.tabScope && p.workspaces.tabID == r.tab.ID).PaddingStart(24).
-					Tooltip(r.tab.Title).Disabled(p.busy || p.workspaces.loading).OnClick(func() { p.openWorkspaceDeveloper(r.tabScope, r.tab.ID, false) })
+				p.buildWorkspaceTaskRow(c, workspaceTaskRow{
+					key: r.key, title: r.tab.Title, label: r.label, symbol: "message-square", indent: theme.Space6,
+					selected: p.workspaces.scope == r.tabScope && p.workspaces.tabID == r.tab.ID,
+					disabled: p.busy || p.workspaces.loading, attention: p.worktreeTabAttention(r.tab),
+					open: func() { p.openWorkspaceDeveloper(r.tabScope, r.tab.ID, false) },
+				})
 			case "worktree-tab-status":
 				ui.Text(c, r.label).FontSize(workspaceFontCaption).TextColor(c.Theme().TextMuted).Padding(4, 24)
 
@@ -381,7 +386,7 @@ func (p *NativePage) buildWorkspaceNavigation(c *ui.Context) {
 			case "files":
 				p.workspaceNavigationAction(c, r.key, r.label, "folder", false).
 					PaddingStart(theme.Space2 + leadingInset).
-					Disabled(p.busy || p.Service.WorkspaceViews == nil).OnClick(func() { p.openWorkspaceSessionChooserForSession("resources", r.session.ID) })
+					Disabled(p.busy || p.Service.WorkspaceViews == nil).OnClick(func() { p.openWorkspaceProjectFiles(r.path, r.session.ID) })
 			case "projects-pager":
 				p.buildWorkspaceProjectPager(c)
 			case "child-pager":

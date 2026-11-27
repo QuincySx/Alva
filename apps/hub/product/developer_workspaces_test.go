@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/QuincySx/Alva/apps/hub"
-	"github.com/QuincySx/Alva/integration/engine"
 )
 
 type developerSourceFixture struct {
@@ -112,7 +111,8 @@ func TestDeveloperServicesPersistNavigationAndArchiveWithoutExecution(t *testing
 		t.Fatal("archive metadata save failed", archived, err)
 	}
 	detail, err := service.Store.Detail(t.Context(), admitted.Session.ID)
-	if err != nil || detail.Session.Status != engine.Succeeded || service.Runtime.HasActive() {
+	// A first-Send binding that never ran a Turn has no outcome yet.
+	if err != nil || detail.Session.Status != hub.NotStarted || service.Runtime.HasActive() {
 		t.Fatal("archive or first-Send metadata changed execution", detail.Session, err)
 	}
 	select {

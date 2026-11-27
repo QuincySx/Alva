@@ -1,5 +1,5 @@
 // INPUT: MyGo native UI, shared desktop controls, durable product.HubService and bounded product pages
-// OUTPUT: Run, NativePage and formal native workspace with shared history (approval/question cards in the stream) or execution trace, explicit input and advanced panes
+// OUTPUT: Run, NativePage and formal native workspace with shared history (approval/question cards in the stream), execution trace or a sub-agent view, the poll that also reads the owner's live sub-agents and follows a shown sub-agent conversation, explicit input, the 运行状态 view and its count on the same poll, and advanced panes
 // POS: [L7 Hub product] Separate native Hub product entry; no WebView or direct-harness entry rewrite
 //go:build desktop
 
@@ -18,6 +18,7 @@ import (
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/apps/hub/product"
 	view "github.com/QuincySx/Alva/apps/ui/chat"
+	"github.com/QuincySx/Alva/apps/ui/kit/theme"
 	"github.com/QuincySx/Alva/apps/ui/modules"
 	"github.com/QuincySx/Alva/extension/interaction"
 	"github.com/QuincySx/Alva/integration/engine"
@@ -25,16 +26,21 @@ import (
 	"github.com/QuincySx/Alva/sdk/agent/security"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/markdown"
+	"github.com/egoist/mygo/ui/markdown/parser"
 )
 
 type NativePage struct {
 	layout                         workspaceLayoutState
 	layoutPersistence              workspaceLayoutPersistence
 	navigation                     workspaceNavigationState
+	attention                      workspaceAttentionState
 	workspaces                     workspaceDeveloperState
 	workspacesHistoryList          ui.ListState
 	settingsScope                  workspaceSettingsScopeState
+	projectMemory                  *workspaceMemoryPane
 	workspaceAutomationIndex       workspaceAutomationIndexState
+	runtimeStatus                  workspaceRuntimeState
 	diagnosticLog                  *slog.Logger
 	diagnosticFrame                func()
 	diagnosticChanged              func()
@@ -49,6 +55,7 @@ type NativePage struct {
 	pendingAround                  uint64
 	companions                     workspaceCompanionState
 	resources                      workspaceResourcesState
+	resourcePanels                 workspacePanelDirectory
 	voice                          workspaceVoiceState
 	composer                       workspaceComposerState
 	durableDrafts                  workspaceDraftsState
@@ -81,12 +88,19 @@ type NativePage struct {
 	transcript                     *product.TranscriptWindow
 	transcriptRows                 []view.Message
 	transcriptBlocks               map[string]product.Block
+	transcriptHandoffs             map[string]product.Block
 	transcriptTools                map[string]transcriptTool
+	transcriptSkipped              map[string]bool // Turn IDs whose savepoint was skipped
 	process                        workspaceProcessState
 	toolBlocks                     workspaceToolBlocks
 	interactionCards               workspaceInteractionCards
 	charts                         *transcriptCharts
+	tables                         *transcriptTables
+	html                           *transcriptHTML
+	mermaid                        *transcriptMermaid
+	transcriptMarkdown             *markdown.Options // the Message Stream's, shared with sub-agent conversations
 	trace                          workspaceTraceState
+	subagents                      workspaceSubagentsState
 	sessions                       []hub.Session
 	sessionQuery                   string
 	sessionLoadedQuery             string
@@ -128,6 +142,7 @@ type NativePage struct {
 	questionID, questionText       string
 	questionSelected               map[int]bool
 	browserDraft                   string
+	webReader                      workspaceBrowserState
 	handoffText                    string
 	automation                     automationPane
 	media                          MediaPane
@@ -181,9 +196,12 @@ type NativePage struct {
 	worktreePatchID                string
 	worktreeList                   ui.ListState
 	turnChanges                    workspaceTurnChangesState
+	git                            workspaceGitState
 	features                       workspaceFeaturesPane
+	data                           workspaceDataState
 	shellJobs                      []product.ShellJob
 	shellJobList                   ui.ListState
+	location                       workspaceLocationState
 }
 
 func NewNativePage(service *product.HubService) *NativePage {
@@ -193,19 +211,31 @@ func NewNativePage(service *product.HubService) *NativePage {
 	markdownOptions := modules.NewRegistry().Options()
 	chat.SetMarkdownOptions(markdownOptions)
 	page := &NativePage{Service: service, model: model, chat: chat, title: "New conversation", drafts: make(map[string]string), ctx: context.Background(), targets: service.AvailableTargets(), updates: make(chan func(), 8), transcript: product.NewTranscriptWindow(0)}
+	page.resourcePanels = page.bindWorkspacePanels()
 	page.referenceOwner = &workspaceReferenceOwner{service: service}
 	page.trace.markdown = markdownOptions
-	if err := registerWorkspaceAssets(); err != nil {
+	if err := theme.RegisterFonts(); err != nil {
 		page.problem = err.Error()
 	}
 	chat.Send = page.send
 	chat.Stop = page.stop
-	// Only the Message Stream draws chart data blocks; the trace keeps its own
-	// options, so trace details (and exports) show the original text.
+	// Project Markdown shares these native chart, pipe-table and Mermaid renderers.
+	// The Message Stream also adds table data and HTML blocks.
 	page.charts = newTranscriptCharts()
+	page.tables = newTranscriptTables()
+	page.html = newTranscriptHTML(page.dispatch)
+	page.mermaid = newTranscriptMermaid()
 	transcriptOptions := modules.NewRegistry().Options()
 	transcriptOptions.Code["chart"] = page.charts.render
+	transcriptOptions.Code["table"] = page.tables.renderCode
+	transcriptOptions.Code["html"] = page.html.render
+	transcriptOptions.Code["mermaid"] = page.mermaid.render
+	transcriptOptions.Block = func(c *ui.Context, d *parser.Document, i int) bool {
+		page.mermaid.noteBlock(d, i)
+		return page.tables.renderBlock(c, d, i)
+	}
 	chat.RenderMessage = newWorkspaceTranscriptRenderer(page, transcriptOptions)
+	page.transcriptMarkdown = transcriptOptions
 	page.observeGateway()
 	return page
 }
@@ -219,6 +249,10 @@ func RunDiagnosed(service *product.HubService, diagnostics *debug.Server, output
 	return runNative(service, diagnostics, output)
 }
 func runNative(service *product.HubService, diagnostics *debug.Server, output io.Writer) error {
+	var attention *navigationAttentionReads
+	if baseline, err := service.Conversations.NavigationAttentionBaseline(context.Background()); err == nil {
+		attention = &navigationAttentionReads{baseline: baseline}
+	}
 	// Native startup is the explicit scheduler owner. Constructing Open/Service
 	// remains cold, and every stored automation is paused until separately approved.
 	if service.Automations != nil {
@@ -226,7 +260,7 @@ func runNative(service *product.HubService, diagnostics *debug.Server, output io
 			return err
 		}
 	}
-	windows := &nativeWindows{service: service, output: output, pages: make(map[*NativePage]struct{}), diagnostics: diagnostics}
+	windows := &nativeWindows{service: service, output: output, pages: make(map[*NativePage]struct{}), diagnostics: diagnostics, attention: attention}
 	if output != nil {
 		fmt.Fprintln(output, "native_qa: register WhenReady; no task/session auto-start")
 		time.AfterFunc(3*time.Second, func() { fmt.Fprintf(output, "native_qa: ready watchdog App.IsReady=%v\n", mygo.App.IsReady()) })
@@ -235,7 +269,20 @@ func runNative(service *product.HubService, diagnostics *debug.Server, output io
 	// announces finished replies and pending approvals/questions while no
 	// window is in the foreground, and a click selects that session.
 	observerCtx, stopObserver := context.WithCancel(context.Background())
-	defer stopObserver()
+	var receiptsDone chan struct{}
+	if attention != nil {
+		receiptsDone = make(chan struct{})
+		go func() {
+			defer close(receiptsDone)
+			attention.writeReceipts(observerCtx, service.Conversations)
+		}()
+	}
+	defer func() {
+		stopObserver()
+		if receiptsDone != nil {
+			<-receiptsDone
+		}
+	}()
 	mygo.App.OnNotificationClick(windows.openAttention)
 	mygo.App.WhenReady(func() {
 		go newAttentionObserver(service).run(observerCtx, 2*time.Second)
@@ -272,6 +319,7 @@ func (p *NativePage) setPane(name string) {
 	}
 	name = p.workspacePaneDestination(name)
 	if previousPane != name && name != "" {
+		p.cancelWorkspaceResourceOpen()
 		p.finishWorkspaceVoiceForNavigation()
 		p.observeWorkspaceResources()
 		p.closeWorkspaceResources()
@@ -279,6 +327,9 @@ func (p *NativePage) setPane(name string) {
 	}
 	if p.pane == "connections" && name != "connections" {
 		p.connections.revealAPIKey = false
+	}
+	if p.pane == "memory-settings" && name != "memory-settings" {
+		p.projectMemory = nil
 	}
 	if p.pane == "team" && name != "team" {
 		p.worktreePatch = product.WorktreePatchPage{}
@@ -357,6 +408,7 @@ func (p *NativePage) selectSessionNavigation(id string, change func()) {
 		p.leaveWorkspaceDeveloper()
 	}
 	p.selected = id
+	p.rememberWorkspaceLocation(id)
 	p.selectWorkspaceResources(id)
 	p.model.Draft = p.drafts[id]
 	if id == "" {
@@ -366,6 +418,7 @@ func (p *NativePage) selectSessionNavigation(id string, change func()) {
 	p.generation++
 	p.resetTranscript()
 	p.resetTrace()
+	p.resetSubagents()
 	p.workspaceThreadReset()
 	p.thread.aroundSequence, p.pendingAround = p.pendingAround, 0
 	p.pane = ""
@@ -490,6 +543,9 @@ func (p *NativePage) applyDetail() {
 		delete(p.stopRetry, p.selected)
 	}
 	p.model.Status = view.Status(p.detail.Session.Status)
+	if p.detail.Session.Status == hub.NotStarted {
+		p.model.Status = view.Idle // a session no Turn has run in yet
+	}
 	if p.detail.Session.Status == hub.Running {
 		p.model.ActiveRunID = p.detail.Session.ID
 		p.model.Status = view.Running
@@ -501,6 +557,7 @@ func (p *NativePage) applyDetail() {
 		delete(p.stopRequests, p.selected)
 		delete(p.stopRetry, p.selected)
 	}
+	p.observeWorkspaceGitTurn()
 	if p.detail.Session.Status == engine.Waiting {
 		p.model.Notice = "Task waiting; execution has exited. Open Waiting tasks to review requests, save results and explicitly continue the same Turn."
 	} else if p.transcript.MoreAfter() {
@@ -510,6 +567,7 @@ func (p *NativePage) applyDetail() {
 	}
 }
 func (p *NativePage) poll() {
+	p.pollNavigationAttention()
 	p.observeWorkspaceThread()
 	p.pollEngineInteractions()
 	p.observeWorkspaceDraft()
@@ -517,6 +575,8 @@ func (p *NativePage) poll() {
 	p.observePermissionDefault()
 	p.observeWorkspaceVoice()
 	p.observeWorkspaceResources()
+	p.tickWorkspacePanels()
+	p.pollWorkspaceFile(time.Now())
 	p.pollWorkspaceCompanions()
 	p.observePreferences()
 	p.flushWorkspaceLayoutPreferences(false)
@@ -524,6 +584,7 @@ func (p *NativePage) poll() {
 	p.pollDeveloper()
 	p.observeGateway()
 	p.pollTrace()
+	p.pollRuntimeStatus()
 	if p.selected == "" || p.polling || p.busy {
 		return
 	}
@@ -533,6 +594,8 @@ func (p *NativePage) poll() {
 	// A window whose newest end was trimmed stops following until reloaded.
 	readText := !p.transcript.MoreAfter()
 	readWait, waitEpoch := p.pane == "waits" && !p.paneBusy, p.wait.Epoch
+	// A shown sub-agent conversation follows its child at this same cadence.
+	follow, readChild := p.subagentFollow()
 	p.polling = true
 	go func() {
 		detail, err := p.Service.Conversations.Detail(p.ctx, id)
@@ -548,6 +611,8 @@ func (p *NativePage) poll() {
 		var approvalErr, questionErr error
 		var waiting product.WaitView
 		var waitErr error
+		var subagents product.LiveSubagents
+		var subagentsErr error
 		if err == nil && readText {
 			newer, err = p.Service.Transcripts.Newer(p.ctx, id, after)
 		}
@@ -558,8 +623,21 @@ func (p *NativePage) poll() {
 		if err == nil && readWait {
 			waiting, waitErr = p.Service.Waits(p.ctx, id)
 		}
+		if err == nil && p.Service.Turns != nil {
+			// The owner's in-memory child view: no history or record read.
+			subagents, subagentsErr = p.Service.Turns.Subagents(p.ctx, id)
+		}
+		// After the live view, so a reply committed in between replaces its draft.
+		var childNewer product.TranscriptChunk
+		var childErr error
+		if readChild {
+			childNewer, childErr = p.Service.SubagentTranscripts.Newer(p.ctx, follow.target, follow.after)
+		}
 		p.dispatch(func() {
 			p.polling = false
+			if readChild {
+				defer p.acceptSubagentNewer(follow, childNewer, childErr)
+			}
 			if p.selected != id || p.generation != generation {
 				p.loadTail()
 				return
@@ -617,6 +695,7 @@ func (p *NativePage) poll() {
 				// Pending requests may change without newer history.
 				p.projectInteractionsIfChanged()
 			}
+			p.acceptSubagents(id, subagents, subagentsErr)
 			p.applyDetail()
 			if p.pendingFirstSend == id {
 				prompt, preparations, references := p.pendingFirstPrompt, p.pendingFirstSelections, p.pendingFirstReferences
@@ -932,19 +1011,37 @@ func (p *NativePage) setFallback(target *hub.Target) {
 		})
 	}()
 }
-func (p *NativePage) sessionLabel(session hub.Session) string {
-	status := session.Status
+func (p *NativePage) sessionStatus(session hub.Session) engine.Outcome {
 	// The independently polled selected detail may be newer than this frozen
 	// session page, including a late list query captured while a run was active.
 	// Project only its status; keep the page's ordering, membership and cursors.
 	if session.ID == p.selected && p.detail.Session.ID == session.ID && p.detail.Session.UpdatedAt >= session.UpdatedAt {
-		status = p.detail.Session.Status
+		return p.detail.Session.Status
+	}
+	return session.Status
+}
+
+func (p *NativePage) sessionLabel(session hub.Session) string {
+	status := p.sessionStatus(session)
+	if status == hub.NotStarted {
+		return session.Title // no Turn has run yet: no outcome to show
 	}
 	return session.Title + " · " + string(status)
 }
 
 func (p *NativePage) Build(c *ui.Context) {
+	p.attention.frame = navigationAttentionFrame{}
 	c.OnShortcut(ui.Cmd, ui.KeyK, p.openWorkspaceSearch)
+	if p.Service.Preferences != nil {
+		c.OnShortcut(ui.Cmd, ui.KeyComma, func() {
+			if !p.isWorkspaceSettings() {
+				p.openPreferences()
+			}
+		})
+	}
+	if !p.isWorkspaceSettings() {
+		c.OnShortcut(ui.Cmd, ui.KeyN, p.startWorkspaceTask)
+	}
 	defer p.buildWorkspaceModelDefaults(c)
 	defer p.buildWorkspaceSearch(c)
 	defer p.buildWorkspaceDeveloperImport(c)
@@ -953,6 +1050,7 @@ func (p *NativePage) Build(c *ui.Context) {
 	defer p.buildSessionRenameDialog(c)
 	defer p.buildSessionDeleteDialog(c)
 	defer p.buildWorkspaceGoal(c)
+	defer p.buildRuntimeStopDialog(c)
 	if p.diagnosticFrame != nil {
 		defer p.diagnosticFrame()
 	}
@@ -964,6 +1062,7 @@ func (p *NativePage) Build(c *ui.Context) {
 			i = 8
 		}
 	}
+	p.html.follow(p.selected)
 	p.observeWorkspaceVoice()
 	p.restoreWorkspacePane()
 	p.observePreferences()
@@ -982,73 +1081,62 @@ func (p *NativePage) buildWorkspaceBody(c *ui.Context) {
 		return
 	}
 	workspaceShell(c).Children(func() {
-		width, _ := c.Size()
-		focused := p.workspaceResourcesFullWidth(width)
+		resourceWindow := p.workspaceResourcesFullWidth()
 		p.buildWorkspaceSidebar(c)
-		if focused {
-			p.buildWorkspaceResources(c, true)
-		} else {
+		if !resourceWindow {
 			ui.Column(c.Key("workspace-main-column")).Label("Workspace main column").Grow(1).MinWidth(0).FillHeight().
 				Gap(workspaceRegionGap).Transition(workspacePaneTransition()).Children(func() {
 				p.buildWorkspaceHeader(c)
 				workspaceMainSurface(c, "workspace-main", "Workspace main surface").Children(func() {
-					p.buildWorkspaceMainContent(c, false)
+					p.buildWorkspaceMainContent(c)
 				})
 			})
 		}
-		if !focused && p.workspaceResourcesVisible() {
-			p.buildWorkspaceResources(c, true)
-		}
+		p.buildWorkspaceResources(c, !resourceWindow)
 		p.buildWorkspacePaneControls(c)
 	})
 }
 
-func (p *NativePage) buildWorkspaceMainContent(c *ui.Context, resourceFocus bool) {
+func (p *NativePage) buildWorkspaceMainContent(c *ui.Context) {
 	if p.playerBusy {
 		ui.Button(c, "暂停本地播放").Label("Pause local video and wait for decoder cleanup").Disabled(p.playerStopping).OnClick(p.stopPlayback)
 	}
-	if !resourceFocus {
-		if p.pane == "companions" {
-			ui.Column(c).Grow(1).MinHeight(0).FillWidth().Padding(24).Gap(16).Children(func() { p.buildWorkspaceCompanions(c) })
-			return
-		}
-		if p.buildWorkspaceSessionScope(c) || p.buildWorkspaceAutomationIndex(c) {
-			return
-		}
-		if p.pane == "" && p.selected == "" {
-			p.buildWorkspaceWelcome(c)
-			return
-		}
+	if p.pane == runtimeStatusPane {
+		p.buildRuntimeStatus(c)
+		return
+	}
+	if p.pane == "companions" {
+		ui.Column(c).Grow(1).MinHeight(0).FillWidth().Padding(24).Gap(16).Children(func() { p.buildWorkspaceCompanions(c) })
+		return
+	}
+	if p.buildWorkspaceSessionScope(c) || p.buildWorkspaceAutomationIndex(c) {
+		return
+	}
+	if p.pane == "" && p.selected == "" {
+		p.buildWorkspaceWelcome(c)
+		return
 	}
 	body := ui.Column(c).Grow(1).MinHeight(0).FillWidth().Padding(24).Gap(16)
 	if p.pane == "" && p.selected != "" {
-		body.Padding(0, 16, 12, 16)
-	}
-	if resourceFocus {
-		body.Padding(0, 12, 12, 24)
+		body.Padding(0, theme.Space4, 12, theme.Space4)
 	}
 	body.Children(func() {
 		if p.problem != "" {
 			ui.Text(c, p.problem).Role(ui.RoleStatus).TextColor(c.Theme().Danger).FontSize(workspaceFontBody)
 		}
-		// In the conversation, requests are cards in the stream. The trace
-		// keeps a one-line entry back to them; panes and resource focus
-		// also keep the existing panels as their entry.
+		// The conversation hosts inline request cards. Trace keeps a one-line
+		// entry back to them, and other destinations use the request panels.
 		pane := p.workspacePaneBuilder()
-		if p.selected != "" && !resourceFocus && (pane != nil || p.trace.active) {
+		if p.selected != "" && (pane != nil || p.trace.active) {
 			p.buildInteractionEntry(c)
 		}
-		if p.selected != "" && !resourceFocus && pane == nil {
+		if p.selected != "" && pane == nil {
 			// The panels that show read failures are hidden here.
 			p.buildInteractionReadProblems(c)
 		}
-		if p.selected != "" && (resourceFocus || pane != nil) {
+		if p.selected != "" && pane != nil {
 			p.buildApprovals(c)
 			p.buildQuestions(c)
-		}
-		if resourceFocus {
-			p.buildWorkspaceResources(c, false)
-			return
 		}
 		if p.selected == "" {
 			p.buildWorkspaceWelcome(c)
@@ -1058,6 +1146,10 @@ func (p *NativePage) buildWorkspaceMainContent(c *ui.Context, resourceFocus bool
 			return
 		}
 		ui.Column(c).Grow(1).MinWidth(0).FillWidth().Gap(12).Children(func() {
+			if p.subagentViewing() {
+				p.buildSubagentView(c)
+				return
+			}
 			if p.trace.active {
 				p.buildWorkspaceTrace(c)
 				return
@@ -1066,9 +1158,6 @@ func (p *NativePage) buildWorkspaceMainContent(c *ui.Context, resourceFocus bool
 			p.buildWorkspaceTranscript(c)
 			p.chat.MessageMaxWidth, p.chat.AlignMessagesStart = 0, false
 			p.buildInteractionJump(c)
-			if len(p.model.Messages) > 0 && !p.chat.AtEnd() {
-				ui.Button(c, "Jump to latest").OnClick(p.chat.ScrollToEnd)
-			}
 			ui.Column(c).FillWidth().MinWidth(0).MaxWidth(960).AlignSelf(ui.Start).Children(func() {
 				p.buildWorkspaceComposer(c)
 			})

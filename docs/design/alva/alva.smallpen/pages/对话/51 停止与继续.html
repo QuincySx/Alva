@@ -1,0 +1,124 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>对话 / 51 停止与继续</title>
+  <link rel="stylesheet" href="../../tokens.css">
+</head>
+<body data-canvas="01 产品界面" class="w-viewport-width h-viewport-height flex flex-row items-start justify-start gap-2 p-2 bg-canvas">
+  <!-- 2026-11-16 按现有实现补稿，待用户整理；需求说明见 sp-chat/conversation-features.md（评审后并入 requirements/）-->
+  <sp-use component="Sidebar" data-name="Sidebar" props="Area: Work" class="w-sidebar h-full">
+    <div data-name="Brand">
+      <sp-use data-name="NewTask" data-click="工作台/21 新任务"></sp-use>
+    </div>
+    <div data-name="SidebarSurface">
+      <sp-use data-name="Partners" data-click="伙伴/27 智能体会话"></sp-use>
+      <div data-name="Navigation">
+        <div data-name="WorktreeList">
+          <div data-name="MainWorktreeRow">
+            <sp-use data-name="MainWorktree" data-click="工作台/22 对话与面板"></sp-use>
+          </div>
+          <div data-name="LoginWorktreeRow">
+            <sp-use data-name="LoginWorktree" data-click="工作台/22 对话与面板"></sp-use>
+          </div>
+        </div>
+        <div data-name="CurrentThread">
+          <sp-use data-name="Session" data-click="工作台/40 等待用户回答"></sp-use>
+        </div>
+      </div>
+      <div data-name="Footer">
+        <sp-use data-name="OpenSettings" data-click="设置/31 通用"></sp-use>
+      </div>
+    </div>
+  </sp-use>
+  <div data-name="Main" class="flex flex-col w-full h-full items-start justify-start gap-2">
+    <div data-name="WorkspaceTabs" class="flex flex-row w-full h-header items-center justify-start gap-1 py-1 px-2">
+      <sp-use component="Tab" data-name="CurrentSessionTab" props="State: Selected" class="w-fit h-control-row">
+        <sp-use data-name="Icon" props="Name: Code"></sp-use>
+        <p data-name="Label">实现登录表单</p>
+      </sp-use>
+      <sp-use component="Tab" data-name="BoundarySessionTab" props="State: Default" class="w-fit h-control-row">
+        <sp-use data-name="Icon" props="Name: Shield"></sp-use>
+        <p data-name="Label">验证登录边界</p>
+      </sp-use>
+      <sp-use component="IconButton" data-name="NewSessionTab" props="State: Default" data-click="工作台/21 新任务" class="w-control-icon h-control-icon">
+        <sp-use data-name="Icon" props="Name: Plus"></sp-use>
+      </sp-use>
+      <div data-name="TabBarSpacer" class="flex flex-col w-full h-[1px] items-start justify-start"></div>
+      <sp-use component="IconButton" data-name="SessionMenu" props="State: Default" class="w-control-icon h-control-icon">
+        <sp-use data-name="Icon" props="Name: ChevronDown"></sp-use>
+      </sp-use>
+      <sp-use component="IconButton" data-name="ResourcePanelToggle" props="State: Default" data-click="工作台/22 对话与面板" class="w-control-icon h-control-icon">
+        <sp-use data-name="Icon" props="Name: Panel"></sp-use>
+      </sp-use>
+    </div>
+    <div data-name="ConversationSurface" class="flex flex-col w-full h-full items-start justify-start rounded-card bg-surface">
+      <div data-name="Body" class="flex flex-row w-full h-full items-start justify-start pt-4 pb-3 px-4">
+        <div data-name="Conversation" class="flex flex-col w-full max-w-[960px] h-full items-start justify-start gap-3">
+          <div data-name="Transcript" class="flex flex-col w-full h-full min-h-[0px] items-start justify-start gap-4">
+            <div data-name="UserTurn" class="flex flex-row w-full h-fit items-start justify-end">
+              <div data-name="UserBubble" class="flex flex-col w-fit h-fit items-start justify-start px-3 py-2 rounded-card bg-subtle">
+                <p data-name="UserText" class="w-fit h-fit type-subtitle-reading text-text">写一份登录模块的完整测试计划。</p>
+              </div>
+            </div>
+            <div data-name="StoppedReply" class="flex flex-col w-full h-fit items-start justify-start gap-2">
+              <div data-name="WorkTrace" class="flex flex-col w-full h-fit items-start justify-start gap-1">
+                <sp-use component="Button" data-name="TraceSummary" props="Kind: Ghost; State: Default; Content: Text" class="w-fit h-control-row">
+                  <p data-name="Label">已停止</p>
+                  <sp-use data-name="Trailing" props="Name: ChevronRight" class="shown"></sp-use>
+                </sp-use>
+              </div>
+              <p data-name="AssistantBody" class="w-full h-fit type-subtitle-reading text-text">测试计划分四部分：表单校验、凭据错误、账户锁定与会话恢复。表单校验覆盖空用户名、空密码、超长输入</p>
+              <div data-name="StoppedReplyActions" class="flex flex-row w-full h-fit items-center justify-start gap-1">
+                <sp-use component="IconButton" data-name="CopyMessage" props="State: Default"><sp-use data-name="Icon" props="Name: Copy"></sp-use></sp-use>
+                <sp-use component="IconButton" data-name="MoreMessage" props="State: Default"><sp-use data-name="Icon" props="Name: More"></sp-use></sp-use>
+              </div>
+            </div>
+            <div data-name="MessageSpace" class="flex flex-col w-full h-full items-start justify-start"></div>
+
+            <div data-name="ContinueBar" class="flex flex-row w-full h-fit items-center justify-start gap-2 p-2">
+              <p data-name="StoppedNotice" class="w-fit h-fit type-caption text-secondary">上次回复已停止，已生成的内容已保留。</p>
+              <sp-use component="Button" data-name="ContinueStopped" props="Kind: Secondary; State: Default; Content: Text" class="w-fit h-control-height">
+                <p data-name="Label">继续</p>
+              </sp-use>
+            </div>
+          </div>
+          <div data-name="QueueBar" class="flex flex-col w-full h-fit items-start justify-start gap-1">
+            <div data-name="QueuedHead" class="flex flex-row w-full h-fit items-center justify-start gap-2 py-1 px-2 rounded-ctrl">
+              <sp-use component="Badge" data-name="QueueState" props="Tone: Neutral" class="w-fit h-fit"><p data-name="Label">排队中</p></sp-use>
+              <p data-name="QueueText" class="w-full h-fit type-body text-text">先只写表单校验部分。</p>
+              <sp-use component="IconButton" data-name="AmendQueued" props="State: Default"><sp-use data-name="Icon" props="Name: Edit"></sp-use></sp-use>
+              <sp-use component="IconButton" data-name="CancelQueued" props="State: Default"><sp-use data-name="Icon" props="Name: Close"></sp-use></sp-use>
+              <sp-use component="IconButton" data-name="SendQueuedNow" props="State: Default"><sp-use data-name="Icon" props="Name: ArrowUp"></sp-use></sp-use>
+            </div>
+            <div data-name="QueuedNext" class="flex flex-row w-full h-fit items-center justify-start gap-2 py-1 px-2 rounded-ctrl">
+              <sp-use component="Badge" data-name="QueueState" props="Tone: Neutral" class="w-fit h-fit"><p data-name="Label">排队中</p></sp-use>
+              <p data-name="QueueText" class="w-full h-fit type-body text-text">测试用例用表格列出。</p>
+              <sp-use component="IconButton" data-name="AmendQueued" props="State: Default"><sp-use data-name="Icon" props="Name: Edit"></sp-use></sp-use>
+              <sp-use component="IconButton" data-name="CancelQueued" props="State: Default"><sp-use data-name="Icon" props="Name: Close"></sp-use></sp-use>
+              <sp-use component="IconButton" data-name="SendQueuedNow" props="State: Default"><sp-use data-name="Icon" props="Name: ArrowUp"></sp-use></sp-use>
+            </div>
+            <div data-name="QueuePaused" class="flex flex-row w-full h-fit items-center justify-start gap-2 px-2">
+              <p data-name="QueuePausedText" class="w-fit h-fit type-caption text-secondary">队列已暂停（上一轮失败、被停止，或应用刚重新打开）。</p>
+              <sp-use component="Button" data-name="SendQueueHead" props="Kind: Primary; State: Default; Content: Text" class="w-fit h-control-height">
+                <p data-name="Label">发送队首</p>
+              </sp-use>
+            </div>
+          </div>
+          <sp-use component="Composer" data-name="Composer" props="State: Stopped" class="w-full h-fit">
+            <sp-use data-name="Status">
+              <p data-name="Label">已停止，已保留部分输出</p>
+            </sp-use>
+            <div data-name="Editor">
+              <div data-name="Controls">
+                <sp-use data-name="Model" data-click="overlay:交互/39 模型选择器; position: top-right; relative-to: self; close-outside"></sp-use>
+              </div>
+              <p data-name="Prompt">告诉我你要完成什么…</p>
+            </div>
+          </sp-use>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

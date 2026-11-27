@@ -1,5 +1,5 @@
 // INPUT: Saved managed identity, literal bounded Git tree/index entries and rooted regular files
-// OUTPUT: Deterministic SHA/Git-mode snapshots with internal unprivileged Perm, without repository filters
+// OUTPUT: Deterministic SHA/Git-mode snapshots with internal unprivileged Perm, without repository filters; outOfBounds marks content-caused refusals
 // POS: [L7 Hub product] Optimistic product evidence, not an OS filesystem transaction or grant to arbitrary host paths
 package worktree
 
@@ -46,6 +46,35 @@ func validPath(name string) bool {
 	}
 	return true
 }
+
+// outOfBounds marks a refusal caused by the workspace content itself (file
+// count or size, a symlink, a special file, an unsupported name), never by a
+// race or an I/O failure. Worktree callers fail on it exactly as before; Turn
+// savepoints turn it into hub.TurnChangesSkip (see TurnSnapshots.Capture).
+type outOfBounds struct {
+	kind, path string
+	err        error
+}
+
+func (e *outOfBounds) Error() string { return e.err.Error() }
+
+func boundsError(kind, path, message string) error {
+	return &outOfBounds{kind: kind, path: path, err: errors.New(message)}
+}
+
+// pathBoundsKind names why validPath refuses a name.
+func pathBoundsKind(name string) string {
+	for _, part := range strings.Split(filepath.ToSlash(name), "/") {
+		if strings.EqualFold(part, ".git") {
+			return "git"
+		}
+	}
+	if strings.Count(filepath.ToSlash(name), "/") >= 32 {
+		return "depth"
+	}
+	return "name"
+}
+
 func (m *Manager) checkedHandle(ctx context.Context, h hub.WorktreeBinding) ([]treeEntry, error) {
 	if h.Version != 1 || !validWorker(h.WorkerID) || h.Path != filepath.Join(m.config.Root, "trees", h.WorkerID) || h.Branch != "alva/"+h.WorkerID || !validOID(h.BaseCommit) {
 		return nil, errors.New("saved managed worktree identity is invalid")
@@ -95,7 +124,7 @@ func (m *Manager) baseSnapshot(ctx context.Context, workspace string, entries []
 }
 func readLiteral(root *os.Root, name string) (fileState, bool, error) {
 	if !validPath(name) {
-		return fileState{}, false, errors.New("snapshot path is not a bounded clean relative path")
+		return fileState{}, false, boundsError(pathBoundsKind(name), name, "snapshot path is not a bounded clean relative path")
 	}
 	parent, base, err := pinParent(root, name, false)
 	if os.IsNotExist(err) {
@@ -105,7 +134,11 @@ func readLiteral(root *os.Root, name string) (fileState, bool, error) {
 		return fileState{}, false, err
 	}
 	defer parent.Close()
-	return readPinned(parent, base)
+	state, exists, err := readPinned(parent, base)
+	if bounds, ok := err.(*outOfBounds); ok {
+		bounds.path = name // readPinned knows only the base name
+	}
+	return state, exists, err
 }
 
 // A root only prevents escaping; it does not reject an ancestor replaced with
@@ -171,7 +204,13 @@ func readPinned(parent *os.Root, name string) (fileState, bool, error) {
 		return fileState{}, false, err
 	}
 	if !info.Mode().IsRegular() || info.Mode()&(os.ModeSymlink|os.ModeSetuid|os.ModeSetgid|os.ModeSticky) != 0 || info.Size() > 20<<20 {
-		return fileState{}, false, errors.New("snapshot requires unprivileged regular files <=20MiB")
+		kind := "special"
+		if info.Mode()&os.ModeSymlink != 0 {
+			kind = "symlink"
+		} else if info.Mode().IsRegular() && info.Mode()&(os.ModeSetuid|os.ModeSetgid|os.ModeSticky) == 0 {
+			kind = "large"
+		}
+		return fileState{}, false, boundsError(kind, name, "snapshot requires unprivileged regular files <=20MiB")
 	}
 	file, err := parent.Open(name)
 	if err != nil {
@@ -197,6 +236,10 @@ func readPinned(parent *os.Root, name string) (fileState, bool, error) {
 }
 func (m *Manager) currentSnapshot(ctx context.Context, directory string, base []treeEntry) (fileSnapshot, error) {
 	data, err := m.run(ctx, directory, []string{"ls-files", "--cached", "--others", "--exclude-standard", "-z"}, nil, nil, 1<<20)
+	if errors.Is(err, errOutputBudget) {
+		// A file list over 1 MiB names far more than 4096 files.
+		return nil, boundsError("files", "", "current snapshot exceeds 4096 files")
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -209,12 +252,12 @@ func (m *Manager) currentSnapshot(ctx context.Context, directory string, base []
 			continue
 		}
 		if !validPath(string(name)) {
-			return nil, errors.New("current worktree contains unsupported file path")
+			return nil, boundsError(pathBoundsKind(string(name)), string(name), "current worktree contains unsupported file path")
 		}
 		names[string(name)] = true
 	}
 	if len(names) > 4096 {
-		return nil, errors.New("current snapshot exceeds 4096 files")
+		return nil, boundsError("files", "", "current snapshot exceeds 4096 files")
 	}
 	root, err := os.OpenRoot(directory)
 	if err != nil {
@@ -236,7 +279,7 @@ func (m *Manager) currentSnapshot(ctx context.Context, directory string, base []
 		}
 		total += len(state.Data)
 		if total > 128<<20 {
-			return nil, errors.New("current snapshot exceeds 128MiB")
+			return nil, boundsError("total", "", "current snapshot exceeds 128MiB")
 		}
 		out[name] = state
 	}

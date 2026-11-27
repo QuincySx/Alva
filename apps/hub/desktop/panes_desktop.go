@@ -138,15 +138,13 @@ func (p *NativePage) buildInspector(c *ui.Context) {
 		ui.Row(c).Gap(6).Children(func() {
 			for _, group := range []string{"All", "LLM", "Tools", "Middleware", "Other"} {
 				group := group
-				ui.Button(c, "Records: "+group).Disabled(p.paneBusy).OnClick(func() { p.inspectGroup = group; p.inspectList.ScrollTo(0, ui.Start) })
+				ui.Button(c, "Records: "+group).Tooltip("Filter the current record page.").Disabled(p.paneBusy).OnClick(func() { p.inspectGroup = group; p.inspectList.ScrollTo(0, ui.Start) })
 			}
 		})
-		ui.Text(c, "Categories filter this metadata page only; cursors and model context are unchanged.").FontSize(11)
 		ui.Row(c).Gap(6).Children(func() {
 			ui.Button(c, "Parent Agent page").Disabled(p.paneBusy || len(p.inspectFrames) == 0).OnClick(p.parentInspector)
 			ui.Text(c, fmt.Sprintf("Native target %s · typed depth %d", p.inspectPage.NativeID, len(p.inspectPath))).FontSize(11)
 		})
-		ui.Text(c, "Select a retained branch. Metadata/search and 2 KiB UTF-8 body reads are explicit; no Agent resume, blob-wide conversation projection, tool replay or MCP startup.").FontSize(11)
 		ui.Row(c).Gap(6).Wrap().Children(func() {
 			for _, branch := range p.detail.Branches {
 				branch := branch
@@ -206,16 +204,14 @@ func (p *NativePage) buildInspector(c *ui.Context) {
 				p.loadInspector(p.inspectPage.Next, p.inspectPage.HighWater)
 			})
 		})
-		ui.Text(c, p.inspectPage.Processing).FontSize(11)
 		ui.Text(c, fmt.Sprintf("Fixed high-water %d; next cursor %d", p.inspectPage.HighWater, p.inspectPage.Next)).FontSize(11)
 		ui.Checkbox(c, &p.inspectExportChildren, "Include verified linked children in export").Disabled(p.paneBusy)
-		ui.Button(c, "Export all records at this snapshot").Disabled(p.paneBusy || p.inspectPage.NativeID == "").OnClick(p.exportInspector)
-		ui.Text(c, "Export writes redacted JSONL to this app's private exports folder; current query/category filters are not export selection. Referenced files stay references. Limit:8MiB/2048 records.").FontSize(11)
+		ui.Button(c, "Export all records at this snapshot").Tooltip("Save every category to a private redacted JSONL file, up to 8 MiB or 2,048 records. Exported attachments are references.").
+			Disabled(p.paneBusy || p.inspectPage.NativeID == "").OnClick(p.exportInspector)
 		if p.inspectExportPath != "" {
 			ui.TextArea(c.Key("inspector-export-path"), &p.inspectExportPath).Label("Private Inspector export").ReadOnly(true).Height(64)
 		}
 		ui.TextArea(c.Key("native-record-body"), &p.inspectText.Text).Label("Explicit selected record text").ReadOnly(true).Height(180)
 		ui.Button(c, "Read next 2 KiB of selected reference").Disabled(p.paneBusy || !p.inspectText.Truncated).OnClick(func() { p.readInspector(p.inspectURI, p.inspectText.NextOffset) })
-		ui.Text(c, "Child navigation revalidates exact committed typed links from this branch root; parent page state is preserved. Categories and export grant no model log access, Agent restore or execution.").FontSize(11)
 	})
 }

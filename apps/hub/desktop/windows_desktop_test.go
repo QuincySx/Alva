@@ -382,7 +382,7 @@ func TestNewWindowActionSharesServiceAndKeepsViewDraftsIndependent(t *testing.T)
 	opened := ""
 	first.openWindow = func(id string) error { opened = id; return nil }
 	tester := ui.NewTester(workspaceStaticView(first), 1400, 1400)
-	if err = workspaceTestMenu(tester, "新窗口"); err != nil {
+	if err = workspaceTestWorkbenchMenu(tester, "新窗口"); err != nil {
 		t.Fatal(err)
 	}
 	if opened != session.ID || first.Service != second.Service || first.model.Draft == second.model.Draft || s.Runtime.HasActive() || len(requests) != 0 {

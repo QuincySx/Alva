@@ -32,11 +32,15 @@ func (r *durableRunner) Run(ctx context.Context, input []wire.Message, emit func
 
 func (r *durableRunner) WaitCheckpoint() *engine.WaitCheckpoint
 
+func (r *ownedRunner) Children() []engine.ChildRun
+
 func (r *ownedRunner) CleanupComplete() bool
 
 func (r *ownedRunner) Close(ctx context.Context) error
 
 func (r *ownedRunner) Run(ctx context.Context, messages []wire.Message, emit func(abi.Event) error) (err error)
+
+func (r *ownedRunner) StopChild(ctx context.Context, childSessionID string) error
 
 func (r *ownedRunner) WaitCheckpoint() *engine.WaitCheckpoint
 
@@ -144,18 +148,6 @@ import (
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
-	"errors"
-
-	"github.com/QuincySx/Alva/apps/developer"
-	"github.com/QuincySx/Alva/apps/hub"
-	"github.com/QuincySx/Alva/apps/hub/product"
-	"github.com/QuincySx/Alva/integration/llm/eval"
-)
-
-import (
-	"context"
 	"encoding/json"
 	"errors"
 	"os"
@@ -220,6 +212,7 @@ import (
 	skillextension "github.com/QuincySx/Alva/extension/skill"
 	"github.com/QuincySx/Alva/extension/subagent"
 	"github.com/QuincySx/Alva/harness"
+	"github.com/QuincySx/Alva/harness/durable"
 	"github.com/QuincySx/Alva/integration/engine"
 	"github.com/QuincySx/Alva/integration/engine/alva"
 	vendorengine "github.com/QuincySx/Alva/integration/engine/process"
@@ -271,6 +264,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/QuincySx/Alva/extension/subagent"
 	"github.com/QuincySx/Alva/harness"
 	"github.com/QuincySx/Alva/integration/engine"
 	"github.com/QuincySx/Alva/integration/protocol/skill"
@@ -282,8 +276,26 @@ import (
 	"context"
 	"errors"
 
+	"github.com/QuincySx/Alva/apps/developer"
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/apps/hub/product"
+	"github.com/QuincySx/Alva/integration/llm/eval"
+)
+
+import (
+	"context"
+	"errors"
+
+	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/apps/hub/product"
+)
+
+import (
+	"context"
+	"errors"
+
+	"github.com/QuincySx/Alva/extension/subagent"
+	"github.com/QuincySx/Alva/integration/engine"
 )
 
 import (

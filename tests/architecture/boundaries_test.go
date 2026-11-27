@@ -27,7 +27,7 @@ func TestSourceDependencyBoundaries(t *testing.T) {
 			return err
 		}
 		if entry.IsDir() {
-			if entry.Name() == "build" || entry.Name() == ".mygo" || entry.Name() == "vendor" {
+			if skipSourceDirectory(root, path) {
 				return filepath.SkipDir
 			}
 			return nil
@@ -162,6 +162,15 @@ func forbidden(root, dependency string, local bool) string {
 	if root == "harness/durable" {
 		if (local && dependency != "harness/durable" && dependency != "extension/interaction" && dependency != "platform/system/strictjson" && !under(dependency, "sdk")) || (!local && strings.Contains(dependency, ".")) {
 			return "durable wait orchestration must remain portable; native persistence is an outer adapter"
+		}
+	}
+	if under(root, "apps/webreader") && local && (under(dependency, "apps/hub") || under(dependency, "apps/ui")) {
+		return "web reading must remain usable without Hub or a desktop window"
+	}
+	if under(root, "apps/projectfiles") || under(root, "apps/internal/projectpath") {
+		if local && !under(dependency, "apps/projectfiles") && !under(dependency, "apps/internal/projectpath") &&
+			!under(dependency, "platform/host/workspace") && !under(dependency, "platform/system") && !under(dependency, "sdk") {
+			return "standalone project browsing may use the guarded filesystem, without a Hub, UI, Git runner or storage backend"
 		}
 	}
 	if under(root, "platform/host/workspace") && local && !under(dependency, "sdk") && !under(dependency, "platform/system") && !under(dependency, "platform/host/workspace") {
@@ -414,6 +423,10 @@ func TestFirewallRejectsContainerAndTransitiveBypasses(t *testing.T) {
 		"Hub bootstrap is not desktop":           {"apps/hub/bootstrap": {"github.com/egoist/mygo/ui"}},
 		"apps prefix is not desktop":             {"apps/other": {"github.com/egoist/mygo/ui"}},
 		"desktop prefix is exact":                {"apps/direct/desktop-extra": {"github.com/egoist/mygo/ui"}},
+		"project browser cannot own Hub":         {"apps/projectfiles": {"apps/hub/product"}},
+		"web reader cannot own a Hub session":    {"apps/webreader": {"apps/hub"}},
+		"web reader cannot inherit desktop UI":   {"apps/webreader": {"apps/internal/reader"}, "apps/internal/reader": {"apps/ui/kit"}},
+		"project browser cannot inherit UI":      {"apps/projectfiles": {"apps/internal/projectpath"}, "apps/internal/projectpath": {"apps/ui/kit"}},
 		"shared UI cannot own direct":            {"apps/ui/chat": {"apps/direct"}},
 		"workspace cannot own file tools":        {"platform/host/workspace": {"extension/files"}},
 		"workspace cannot own harness":           {"platform/host/workspace": {"harness"}},

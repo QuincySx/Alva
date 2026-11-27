@@ -42,22 +42,22 @@
         </div>
         <div data-name="WorktreeList" class="flex flex-col w-full h-fit items-start justify-start gap-1">
           <div data-name="MainWorktreeRow" class="flex flex-row w-full h-control-row items-center justify-start gap-[0px] bg-transparent rounded-ctrl">
-            <sp-use component="NavItem" data-name="MainWorktree" props="State: Default; Depth: Child" class="w-full h-control-row">
+            <sp-use component="NavItem" data-name="MainWorktree" props="State: Default; Depth: Child" class="w-full h-control-row bg-transparent">
               <p data-name="Label">main</p>
               <sp-use data-name="Icon" props="Name: Branch"></sp-use>
               <p data-name="Meta" class="hidden"></p>
             </sp-use>
-            <sp-use component="IconButton" data-name="MainWorktreeToggle" props="State: Default" class="w-control-icon h-control-icon">
+            <sp-use component="IconButton" data-name="MainWorktreeToggle" props="State: Default" class="w-control-icon h-control-icon bg-transparent">
               <sp-use data-name="Icon" props="Name: ChevronRight"></sp-use>
             </sp-use>
           </div>
-          <div data-name="LoginWorktreeRow" class="flex flex-row w-full h-control-row items-center justify-start gap-[0px] bg-surface rounded-ctrl">
-            <sp-use component="NavItem" data-name="LoginWorktree" props="State: Selected; Depth: Child" class="w-full h-control-row">
+          <div data-name="LoginWorktreeRow" class="flex flex-row w-full h-control-row items-center justify-start gap-[0px] bg-accent-soft rounded-ctrl">
+            <sp-use component="NavItem" data-name="LoginWorktree" props="State: Selected; Depth: Child" class="w-full h-control-row bg-transparent">
               <p data-name="Label">登录改造</p>
               <sp-use data-name="Icon" props="Name: Branch"></sp-use>
               <p data-name="Meta" class="hidden"></p>
             </sp-use>
-            <sp-use component="IconButton" data-name="LoginWorktreeToggle" props="State: Default" class="w-control-icon h-control-icon">
+            <sp-use component="IconButton" data-name="LoginWorktreeToggle" props="State: Default" class="w-control-icon h-control-icon bg-transparent">
               <sp-use data-name="Icon" props="Name: ChevronRight"></sp-use>
             </sp-use>
           </div>
@@ -82,23 +82,23 @@
           </sp-use>
         </div>
         <div data-name="ProjectSessions" class="flex flex-col w-full h-fit items-start justify-start gap-1">
-          <div data-name="ProjectDiscussion" class="flex flex-row w-full h-control-row items-center justify-start gap-[2px]">
-            <sp-use component="NavItem" data-name="Session" props="State: Default; Depth: Child" class="w-full h-control-row">
+          <div data-name="ProjectDiscussion" class="flex flex-row w-full h-control-row items-center justify-start gap-[0px] rounded-ctrl">
+            <sp-use component="NavItem" data-name="Session" props="State: Default; Depth: Child" class="w-full h-control-row bg-transparent">
               <p data-name="Label">整理需求文档</p>
               <sp-use data-name="Icon" props="Name: Chat"></sp-use>
               <p data-name="Meta" class="hidden"></p>
             </sp-use>
-            <sp-use component="IconButton" data-name="More" props="State: Default" class="w-control-icon h-control-icon">
+            <sp-use component="IconButton" data-name="More" props="State: Default" class="w-control-icon h-control-icon bg-transparent">
               <sp-use data-name="Icon" props="Name: More"></sp-use>
             </sp-use>
           </div>
-          <div data-name="ProjectReview" class="flex flex-row w-full h-control-row items-center justify-start gap-[2px]">
-            <sp-use component="NavItem" data-name="Session" props="State: Default; Depth: Child" class="w-full h-control-row">
+          <div data-name="ProjectReview" class="flex flex-row w-full h-control-row items-center justify-start gap-[0px] rounded-ctrl">
+            <sp-use component="NavItem" data-name="Session" props="State: Default; Depth: Child" class="w-full h-control-row bg-transparent">
               <p data-name="Label">审阅交互流程</p>
               <sp-use data-name="Icon" props="Name: Chat"></sp-use>
               <p data-name="Meta" class="hidden"></p>
             </sp-use>
-            <sp-use component="IconButton" data-name="More" props="State: Default" class="w-control-icon h-control-icon">
+            <sp-use component="IconButton" data-name="More" props="State: Default" class="w-control-icon h-control-icon bg-transparent">
               <sp-use data-name="Icon" props="Name: More"></sp-use>
             </sp-use>
           </div>
@@ -106,23 +106,23 @@
         <div data-name="RecentTitle" class="flex flex-col w-full h-fit items-start justify-start px-2 mt-1">
           <p data-name="Label" class="w-full h-fit text-secondary type-caption">最近对话</p>
         </div>
-        <div data-name="CurrentThread" class="flex flex-row w-full h-control-row items-center justify-start gap-[2px]">
-          <sp-use component="NavItem" data-name="Session" props="State: Default; Depth: Root" class="w-full h-control-row">
+        <div data-name="CurrentThread" class="flex flex-row w-full h-control-row items-center justify-start gap-[0px] rounded-ctrl">
+          <sp-use component="NavItem" data-name="Session" props="State: Default; Depth: Root" class="w-full h-control-row bg-transparent">
             <p data-name="Label">整理桌面工作台</p>
             <sp-use data-name="Icon" props="Name: Clock"></sp-use>
             <p data-name="Meta" class="hidden"></p>
           </sp-use>
-          <sp-use component="IconButton" data-name="More" props="State: Default" class="w-control-icon h-control-icon">
+          <sp-use component="IconButton" data-name="More" props="State: Default" class="w-control-icon h-control-icon bg-transparent">
             <sp-use data-name="Icon" props="Name: More"></sp-use>
           </sp-use>
         </div>
-        <div data-name="SecondThread" class="flex flex-row w-full h-control-row items-center justify-start gap-[2px]">
-          <sp-use component="NavItem" data-name="Session" props="State: Default; Depth: Root" class="w-full h-control-row">
+        <div data-name="SecondThread" class="flex flex-row w-full h-control-row items-center justify-start gap-[0px] rounded-ctrl">
+          <sp-use component="NavItem" data-name="Session" props="State: Default; Depth: Root" class="w-full h-control-row bg-transparent">
             <p data-name="Label">本周的工作安排</p>
             <sp-use data-name="Icon" props="Name: Clock"></sp-use>
             <p data-name="Meta" class="hidden"></p>
           </sp-use>
-          <sp-use component="IconButton" data-name="More" props="State: Default" class="w-control-icon h-control-icon">
+          <sp-use component="IconButton" data-name="More" props="State: Default" class="w-control-icon h-control-icon bg-transparent">
             <sp-use data-name="Icon" props="Name: More"></sp-use>
           </sp-use>
         </div>

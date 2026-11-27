@@ -1,5 +1,5 @@
 // INPUT: context, errors, sync, time, engine and the durable product Store
-// OUTPUT: Runtime registry, execution identity, serial attempts with coalesced stream deltas, cancellation/join, permission routing, optional leased Turn snapshots and authorized fallback
+// OUTPUT: Runtime registry, execution identity and the cross-session ExecutionView list, serial attempts with coalesced stream deltas, cancellation/join, permission routing, optional leased Turn snapshots and authorized fallback
 // POS: [L7 Hub product] Product supervisor without SDK, concrete adapters or native fact storage dependencies
 package hub
 
@@ -614,7 +614,7 @@ func (r *Runtime) attempt(ctx context.Context, active *activeRun, claim *Claim) 
 		}
 		if event.Kind == engine.Completed || (event.Kind == engine.Error && !event.Recoverable) {
 			for id, name := range open {
-				cleanup := engine.Event{Kind: engine.ToolEnd, ID: id, Name: name, IsError: true, Text: "Engine ended before a paired tool result; inspect its native journal."}
+				cleanup := engine.Event{Kind: engine.ToolEnd, ID: id, Name: name, IsError: true, Text: "运行结束时这个工具还没有返回结果。"}
 				next := contract.Clone()
 				if err := next.Accept(cleanup); err != nil {
 					return err
@@ -1016,6 +1016,27 @@ func (r *Runtime) ActiveExecution(sessionID string) (executionID string, active 
 		return "", false
 	}
 	return run.executionID, true
+}
+
+// ExecutionView is one physical execution owner as observed: the session it
+// holds, its immutable identity (empty while admission is uncommitted) and
+// the engine and native session serving the current attempt, when known.
+type ExecutionView struct {
+	SessionID, ExecutionID, EngineID, NativeSessionID string
+}
+
+// ActiveExecutions snapshots every physical execution owner across sessions,
+// including uncommitted admissions and final cleanup, sorted by session. It
+// is an in-memory copy: it reads no storage and starts, keeps or stops nothing.
+func (r *Runtime) ActiveExecutions() []ExecutionView {
+	r.mu.Lock()
+	views := make([]ExecutionView, 0, len(r.active))
+	for id, run := range r.active {
+		views = append(views, ExecutionView{SessionID: id, ExecutionID: run.executionID, EngineID: run.engineID, NativeSessionID: run.nativeID})
+	}
+	r.mu.Unlock()
+	sort.Slice(views, func(i, j int) bool { return views[i].SessionID < views[j].SessionID })
+	return views
 }
 
 // ErrInterjectUnsupported reports an engine that cannot take a message while
