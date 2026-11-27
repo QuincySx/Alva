@@ -18,6 +18,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/QuincySx/Alva/integration/protocol/internal/stdio"
 	"github.com/QuincySx/Alva/platform/system/process"
 	"github.com/QuincySx/Alva/sdk/llm/wire"
 )
@@ -149,7 +150,7 @@ func (c *Client) recordContext(ctx context.Context, direction string, frame []by
 	}
 	_, err := c.observer.Record(ctx, IOEvent{Server: c.config.ID, Direction: direction, Frame: append(json.RawMessage(nil), frame...), At: time.Now().UTC()})
 	if err != nil {
-		failure := &observerError{cause: err}
+		failure := &observerError{Message: "MCP I/O observer failed; interaction stopped", Err: err}
 		c.mu.Lock()
 		c.observerFailure = errors.Join(c.observerFailure, failure)
 		c.mu.Unlock()
@@ -158,10 +159,8 @@ func (c *Client) recordContext(ctx context.Context, direction string, frame []by
 	return nil
 }
 
-type observerError struct{ cause error }
+type observerError = stdio.ObserverError
 
-func (*observerError) Error() string   { return "MCP I/O observer failed; interaction stopped" }
-func (e *observerError) Unwrap() error { return e.cause }
 func (c *Client) send(ctx context.Context, value any) error {
 	data, err := json.Marshal(value)
 	if err != nil || len(data) > FrameLimit || !wire.ValidJSON(data) {
@@ -339,29 +338,11 @@ func (c *Client) stdout() {
 	}
 }
 func readFrame(reader *bufio.Reader) ([]byte, error) {
-	var frame []byte
-	for {
-		chunk, err := reader.ReadSlice('\n')
-		if len(frame)+len(chunk) > FrameLimit+1 {
-			remaining := FrameLimit - len(frame)
-			if remaining > 0 {
-				frame = append(frame, chunk[:remaining]...)
-			}
-			return frame, errors.New("MCP frame limit exceeded")
-		}
-		frame = append(frame, chunk...)
-		if err == nil {
-			return bytes.TrimSuffix(frame, []byte{'\n'}), nil
-		}
-		if errors.Is(err, bufio.ErrBufferFull) {
-			continue
-		}
-		return frame, err
-	}
+	return stdio.ReadFrame(reader, FrameLimit, true)
 }
 func (c *Client) stderr() {
 	defer c.wg.Done()
-	err := process.ReadLines(c.process.Stderr, 1<<20, func(line process.StreamLine) error {
+	err := stdio.ReadStderr(c.ctx, c.process.Stderr, 1<<20, "MCP stderr framing/observer failed", func(_ string, line process.StreamLine) error {
 		value := map[string]any{"complete": line.Complete, "truncated": line.Truncated}
 		if utf8.Valid(line.Data) {
 			value["text"] = string(line.Data)
@@ -377,7 +358,7 @@ func (c *Client) stderr() {
 		return c.record("stderr", data)
 	})
 	if err != nil && c.ctx.Err() == nil {
-		c.fail(errors.Join(errors.New("MCP stderr framing/observer failed"), err))
+		c.fail(err)
 	}
 }
 func (c *Client) request(ctx context.Context, method string, params any) (json.RawMessage, error) {

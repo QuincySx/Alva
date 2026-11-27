@@ -105,7 +105,7 @@ func Open(ctx context.Context, config Config, handler Handler, observer Observer
 		}
 		grants["host/"+name] = true
 	}
-	if config.Start != nil && !reflect.DeepEqual(config.Process, process.Config{}) {
+	if config.Start != nil && hasProcessConfig(config.Process) {
 		return nil, errors.New("AEP requires exactly one execution transport")
 	}
 	var p Peer
@@ -171,6 +171,10 @@ func Open(ctx context.Context, config Config, handler Handler, observer Observer
 		return nil, err
 	}
 	return c, nil
+}
+
+func hasProcessConfig(cfg process.Config) bool {
+	return cfg.Command != "" || len(cfg.Args) > 0 || cfg.Cwd != "" || len(cfg.Env) > 0 || cfg.StdinFile != nil || len(cfg.ReadFiles) > 0 || len(cfg.DirectoryFiles) > 0
 }
 
 func missingEndpoint(p any) bool {

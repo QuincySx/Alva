@@ -286,3 +286,51 @@ func TestStreamableHTTPRejectsInvalidEndpoints(t *testing.T) {
 		}
 	}
 }
+
+func TestStreamableHTTPSSEFailureClosesWithoutDrainBlock(t *testing.T) {
+	release := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var frame struct {
+			Method string `json:"method"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&frame)
+		if frame.Method == "initialize" {
+			w.Header().Set("Content-Type", "application/json")
+			w.Header().Set("Mcp-Session-Id", "session-1")
+			w.Write([]byte(`{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-06-18","capabilities":{"tools":{}},"serverInfo":{"name":"sse-fixture","version":"1"}}}`))
+			return
+		}
+		if frame.Method == "notifications/initialized" {
+			w.WriteHeader(http.StatusAccepted)
+			return
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.WriteHeader(http.StatusOK)
+		flusher, _ := w.(http.Flusher)
+		w.Write([]byte("data: {invalid-json\n\n"))
+		if flusher != nil {
+			flusher.Flush()
+		}
+		select {
+		case <-release:
+		case <-r.Context().Done():
+		}
+	}))
+	defer func() {
+		close(release)
+		server.Close()
+	}()
+	client, err := OpenHTTP(context.Background(), Config{ID: "sse-abort", HTTP: &HTTPConfig{URL: server.URL + "/mcp"}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close(context.Background())
+	started := time.Now()
+	_, err = client.CallTool(context.Background(), "echo", json.RawMessage(`{}`))
+	if err == nil {
+		t.Fatal("malformed SSE stream succeeded")
+	}
+	if elapsed := time.Since(started); elapsed > 2*time.Second {
+		t.Fatalf("SSE error blocked on body drain for %v", elapsed)
+	}
+}

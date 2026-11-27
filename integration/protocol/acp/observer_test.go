@@ -105,3 +105,34 @@ func TestACPCancelDoesNotManufactureObserverCancellation(t *testing.T) {
 		t.Fatal("observer received owner cancellation")
 	}
 }
+
+func TestACPWaitIdleWakesOnTurnDoneAndContextAndClientClose(t *testing.T) {
+	c := &Client{done: make(chan struct{})}
+	turn := &promptTurn{done: make(chan struct{})}
+	s := &Session{client: c, turn: turn}
+
+	if err := (&Session{client: c}).WaitIdle(context.Background()); err != nil {
+		t.Fatalf("idle session returned error: %v", err)
+	}
+
+	cancelCtx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := s.WaitIdle(cancelCtx); !errors.Is(err, context.Canceled) {
+		t.Fatalf("expected context.Canceled, got %v", err)
+	}
+
+	done := make(chan error, 1)
+	go func() { done <- s.WaitIdle(context.Background()) }()
+	s.mu.Lock()
+	s.turn = nil
+	s.mu.Unlock()
+	close(turn.done)
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("WaitIdle failed on turn completion: %v", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("WaitIdle did not wake immediately on turn completion")
+	}
+}

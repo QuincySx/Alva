@@ -166,6 +166,24 @@ func challengeParam(challenges []oauthex.Challenge, name string) string {
 	return ""
 }
 
+func secureDiscoveryEndpoint(endpoint, serverURL string) error {
+	if err := SecureEndpoint(endpoint); err != nil {
+		return err
+	}
+	epURL, err := url.Parse(endpoint)
+	if err != nil {
+		return errors.New("invalid authorization endpoint")
+	}
+	srvURL, err := url.Parse(serverURL)
+	if err != nil {
+		return errors.New("invalid MCP server address")
+	}
+	if !loopbackHost(srvURL.Hostname()) && loopbackHost(epURL.Hostname()) {
+		return errors.New("remote authorization cannot point to a loopback endpoint")
+	}
+	return nil
+}
+
 // Discover finds the protected-resource and authorization-server metadata.
 func Discover(ctx context.Context, client *http.Client, serverURL string) (Metadata, error) {
 	if client == nil {
@@ -192,6 +210,9 @@ func Discover(ctx context.Context, client *http.Client, serverURL string) (Metad
 	md := Metadata{Resource: serverURL, Issuer: root}
 	var scopes []string
 	for _, item := range candidates {
+		if err := secureDiscoveryEndpoint(item.metadata, serverURL); err != nil {
+			return Metadata{}, err
+		}
 		prm, prmErr := oauthex.GetProtectedResourceMetadata(ctx, item.metadata, item.resource, client)
 		if prmErr != nil || prm == nil {
 			continue
@@ -204,6 +225,9 @@ func Discover(ctx context.Context, client *http.Client, serverURL string) (Metad
 	}
 	if scope := challengeParam(challenges, "scope"); scope != "" {
 		scopes = strings.Fields(scope)
+	}
+	if err := secureDiscoveryEndpoint(md.Issuer, serverURL); err != nil {
+		return Metadata{}, err
 	}
 	server, err := auth.GetAuthServerMetadata(ctx, md.Issuer, client)
 	if err != nil {
@@ -220,13 +244,13 @@ func Discover(ctx context.Context, client *http.Client, serverURL string) (Metad
 	md.RegistrationEndpoint, md.RevocationEndpoint = server.RegistrationEndpoint, server.RevocationEndpoint
 	md.IssParameterSupported = server.AuthorizationResponseIssParameterSupported
 	for _, endpoint := range []string{md.AuthorizationEndpoint, md.TokenEndpoint} {
-		if err := SecureEndpoint(endpoint); err != nil {
+		if err := secureDiscoveryEndpoint(endpoint, serverURL); err != nil {
 			return Metadata{}, err
 		}
 	}
 	for _, endpoint := range []string{md.RegistrationEndpoint, md.RevocationEndpoint} {
 		if endpoint != "" {
-			if err := SecureEndpoint(endpoint); err != nil {
+			if err := secureDiscoveryEndpoint(endpoint, serverURL); err != nil {
 				return Metadata{}, err
 			}
 		}
@@ -249,6 +273,9 @@ func Register(ctx context.Context, client *http.Client, md Metadata, redirectURI
 	}
 	if md.RegistrationEndpoint == "" {
 		return Client{}, ErrRegistrationRequired
+	}
+	if err := SecureEndpoint(md.RegistrationEndpoint); err != nil {
+		return Client{}, err
 	}
 	if client == nil {
 		client = HTTPClient()

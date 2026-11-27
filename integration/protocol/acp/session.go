@@ -1,4 +1,4 @@
-// INPUT: context, encoding/json, errors, filepath, strings, sync, time, unicode/utf8, kernel/abi, llm/wire
+// INPUT: context, encoding/json, errors, filepath, strings, sync, unicode/utf8, kernel/abi, llm/wire
 // OUTPUT: Session, NewSession, LoadSession, Prompt, Cancel, NextUpdate and permission callback dispatch
 // POS: [integration / external protocol] Explicit turn ownership, late approval rejection and peer-confirmed cancellation.
 package acp
@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-	"time"
 	"unicode/utf8"
 
 	"github.com/QuincySx/Alva/sdk/kernel/abi"
@@ -21,6 +20,7 @@ type promptTurn struct {
 	ctx        context.Context
 	cancel     context.CancelFunc
 	cancelSent bool
+	done       chan struct{}
 }
 type Session struct {
 	client   *Client
@@ -106,7 +106,7 @@ func (s *Session) Prompt(ctx context.Context, content []ContentBlock) (PromptRes
 		return PromptResponse{}, errors.New("ACP session active")
 	}
 	turnContext, cancel := context.WithCancel(s.client.ctx)
-	turn := &promptTurn{ctx: turnContext, cancel: cancel}
+	turn := &promptTurn{ctx: turnContext, cancel: cancel, done: make(chan struct{})}
 	s.turn = turn
 	s.mu.Unlock()
 	defer func() {
@@ -115,6 +115,7 @@ func (s *Session) Prompt(ctx context.Context, content []ContentBlock) (PromptRes
 			s.turn = nil
 		}
 		s.mu.Unlock()
+		close(turn.done)
 		cancel()
 	}()
 	data, err := s.client.request(ctx, "session/prompt", PromptRequest{SessionID: s.id, Prompt: owned}, nil, s)
@@ -414,10 +415,11 @@ func (c *Client) callbackWorker() {
 // WaitIdle observes peer completion. A delivered cancellation notice alone is
 // not proof that remote model/tools have stopped.
 func (s *Session) WaitIdle(ctx context.Context) error {
-	ticker := time.NewTicker(5 * time.Millisecond)
-	defer ticker.Stop()
 	for {
-		if !s.Running() {
+		s.mu.Lock()
+		turn := s.turn
+		s.mu.Unlock()
+		if turn == nil {
 			return nil
 		}
 		select {
@@ -425,7 +427,7 @@ func (s *Session) WaitIdle(ctx context.Context) error {
 			return ctx.Err()
 		case <-s.client.done:
 			return s.client.failureError()
-		case <-ticker.C:
+		case <-turn.done:
 		}
 	}
 }

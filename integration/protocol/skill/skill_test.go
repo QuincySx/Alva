@@ -74,10 +74,22 @@ func TestSkillParserAndInvocation(t *testing.T) {
 	if err != nil || summary != "" {
 		t.Fatalf("explicit skill advertised: %q %v", summary, err)
 	}
-	for _, data := range [][]byte{[]byte("no frontmatter"), []byte("---\nname: ../escape\ndescription: bad\n---\nx"), []byte("---\nname: x\nname: y\ndescription: bad\n---\nx"), []byte("---\nname: x\ndescription: '<tag>'\n---\nx"), []byte("---\nname: x\ndescription: good\ninvocation: mystery\n---\nx")} {
+	for _, data := range [][]byte{
+		[]byte("no frontmatter"),
+		[]byte("---\nname: ../escape\ndescription: bad\n---\nx"),
+		[]byte("---\nname: x\nname: y\ndescription: bad\n---\nx"),
+		[]byte("---\nname: x\ndescription: '   '\n---\nx"),
+		[]byte("---\nname: x\ndescription: good\nunknown_field: nope\n---\nx"),
+		[]byte("---\nname: x\ndescription: '<tag>'\n---\nx"),
+		[]byte("---\nname: x\ndescription: good\ninvocation: mystery\n---\nx"),
+	} {
 		if _, err := Parse(data); err == nil {
 			t.Errorf("invalid manifest accepted: %s", data)
 		}
+	}
+	multibyte, err := Parse([]byte("---\nname: utf8-runes\ndescription: " + strings.Repeat("中", 1024) + "\n---\n中中中\n"))
+	if err != nil || multibyte.EstimatedTokens != 1 {
+		t.Fatalf("valid 1024-rune description rejected: %+v %v", multibyte, err)
 	}
 }
 func TestProgressiveLoadAndArchiveRestore(t *testing.T) {
@@ -98,6 +110,26 @@ func TestProgressiveLoadAndArchiveRestore(t *testing.T) {
 	listAgain, _ := r.List(ctx)
 	if listAgain[0].Meta.AllowedTools[0] != "read_file" {
 		t.Fatal("catalog ownership leaked")
+	}
+	nestedRepo := fixture(t)
+	if err := nestedRepo.Install(ctx, "nested", map[string][]byte{"SKILL.md": []byte("---\nname: nested\ndescription: nested meta\nmetadata:\n  count: 2\n  tags: [a, b]\n  extra:\n    k: v\n---\nbody\n")}); err != nil {
+		t.Fatal(err)
+	}
+	listNested, err := nestedRepo.List(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(listNested) != 1 {
+		t.Fatalf("expected 1 nested skill, got %d", len(listNested))
+	}
+	if _, isInt := listNested[0].Meta.Metadata["count"].(int); !isInt {
+		t.Fatalf("List altered numeric metadata type: %T", listNested[0].Meta.Metadata["count"])
+	}
+	listNested[0].Meta.Metadata["tags"].([]any)[0] = "mutated"
+	listNested[0].Meta.Metadata["extra"].(map[string]any)["k"] = "mutated"
+	listNestedAgain, _ := nestedRepo.List(ctx)
+	if listNestedAgain[0].Meta.Metadata["tags"].([]any)[0] != "a" || listNestedAgain[0].Meta.Metadata["extra"].(map[string]any)["k"] != "v" {
+		t.Fatal("List leaked mutable nested Metadata into catalog")
 	}
 	full, err := Injection(ctx, r, []Ref{{Name: "example", Policy: Strict}})
 	if err != nil || !strings.Contains(full, "Hidden body") || !strings.Contains(full, "does not grant") {

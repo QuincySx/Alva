@@ -22,3 +22,4 @@ Skill 渐进读取、MCP 受控子进程交互分别保持独立职责，原始�
 | AEP | `aep/` | 第三方 Plugin 双向 JSON-RPC、Python/JS作者SDK、native/嵌入式owned peer与有界回调；不等同安全bundle loader |
 | ACP | `acp/` | 新标准v1 JSON-RPC客户端/会话/权限/取消，官方schema回归；旧custom退役、无兼容解析 |
 | Browser | `browser/` | 显式owned CDP连接与七类真实操作，不发现/连接用户浏览器或持有产品授权 |
+| Stdio 内部原语 | `internal/stdio/` | `mcp` 与 `acp` 共享的有界换行读帧、`ObserverError` 与 stderr 行转发 |

@@ -78,30 +78,43 @@ func ValidName(name string) bool {
 	}
 	return true
 }
-func Parse(data []byte) (Document, error) {
+func splitFrontmatter(data []byte) (head, body string, err error) {
 	if len(data) > MaxDocumentBytes || !utf8.Valid(data) {
-		return Document{}, errors.New("skill exceeds 1 MiB or is not UTF-8")
+		return "", "", errors.New("skill exceeds 1 MiB or is not UTF-8")
 	}
 	text := strings.ReplaceAll(string(data), "\r\n", "\n")
 	if !strings.HasPrefix(text, "---\n") {
-		return Document{}, errors.New("skill requires YAML frontmatter")
+		return "", "", errors.New("skill requires YAML frontmatter")
 	}
-	lines := strings.Split(text, "\n")
-	end := -1
-	for i := 1; i < len(lines); i++ {
-		if lines[i] == "---" {
-			end = i
-			break
+	rest := text[4:]
+	if strings.HasPrefix(rest, "---\n") {
+		return "", rest[4:], nil
+	}
+	if rest == "---" {
+		return "", "", nil
+	}
+	var ok bool
+	head, body, ok = strings.Cut(rest, "\n---\n")
+	if !ok {
+		if !strings.HasSuffix(rest, "\n---") {
+			return "", "", errors.New("unterminated skill frontmatter")
 		}
+		head, body = strings.TrimSuffix(rest, "\n---"), ""
 	}
-	if end < 0 {
-		return Document{}, errors.New("unterminated skill frontmatter")
+	return head, body, nil
+}
+func Parse(data []byte) (Document, error) {
+	head, rawBody, err := splitFrontmatter(data)
+	if err != nil {
+		return Document{}, err
 	}
 	var meta Meta
-	if err := yaml.Unmarshal([]byte(strings.Join(lines[1:end], "\n")), &meta); err != nil {
+	decoder := yaml.NewDecoder(strings.NewReader(head))
+	decoder.KnownFields(true)
+	if err := decoder.Decode(&meta); err != nil {
 		return Document{}, fmt.Errorf("invalid skill frontmatter: %w", err)
 	}
-	if !ValidName(meta.Name) || len(meta.Description) == 0 || len(meta.Description) > 1024 || strings.ContainsAny(meta.Description, "<>") {
+	if !ValidName(meta.Name) || strings.TrimSpace(meta.Description) == "" || utf8.RuneCountInString(meta.Description) > 1024 || utf8.RuneCountInString(meta.Compatibility) > 500 || strings.ContainsAny(meta.Description, "<>") {
 		return Document{}, errors.New("invalid skill name or description")
 	}
 	if meta.Invocation == "" {
@@ -122,8 +135,8 @@ func Parse(data []byte) (Document, error) {
 	if _, err := json.Marshal(meta.Metadata); err != nil {
 		return Document{}, errors.New("skill metadata is not JSON-compatible")
 	}
-	body := strings.TrimSpace(strings.Join(lines[end+1:], "\n"))
-	return Document{Meta: meta, Body: body, EstimatedTokens: (len([]rune(body)) + 2) / 3}, nil
+	body := strings.TrimSpace(rawBody)
+	return Document{Meta: meta, Body: body, EstimatedTokens: (utf8.RuneCountInString(body) + 2) / 3}, nil
 }
 func Summary(skills []Skill) (string, error) {
 	var out strings.Builder

@@ -17,6 +17,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/QuincySx/Alva/integration/protocol/internal/stdio"
 	"github.com/QuincySx/Alva/platform/system/process"
 	"github.com/QuincySx/Alva/sdk/llm/wire"
 )
@@ -423,31 +424,23 @@ func (c *Client) stdout() {
 	defer c.wg.Done()
 	reader := bufio.NewReaderSize(c.p.Stdout, 4096)
 	for {
-		var frame []byte
-		for {
-			part, err := reader.ReadSlice('\n')
-			frame = append(frame, part...)
-			if len(frame) > c.config.MaxFrameBytes {
+		frame, err := stdio.ReadFrame(reader, c.config.MaxFrameBytes, false)
+		if err != nil {
+			if errors.Is(err, stdio.ErrFrameLimit) {
 				observed := c.observe("stdout", "received_prefix_limit", frame, 0)
 				c.fail(errors.Join(errors.New("ACP stdout frame exceeds limit; prefix only observed"), observed))
 				return
 			}
-			if errors.Is(err, bufio.ErrBufferFull) {
-				continue
+			var observed error
+			if len(frame) > 0 {
+				observed = c.observe("stdout", "received_incomplete", frame, 0)
 			}
-			if err != nil {
-				var observed error
-				if len(frame) > 0 {
-					observed = c.observe("stdout", "received_incomplete", frame, 0)
-				}
-				if c.ctx.Err() == nil {
-					c.fail(errors.Join(fmt.Errorf("ACP stdout ended: %w", err), observed))
-				} else if observed != nil {
-					c.fail(observed)
-				}
-				return
+			if c.ctx.Err() == nil {
+				c.fail(errors.Join(fmt.Errorf("ACP stdout ended: %w", err), observed))
+			} else if observed != nil {
+				c.fail(observed)
 			}
-			break
+			return
 		}
 		if err := c.observe("stdout", "received", frame, 0); err != nil {
 			c.fail(err)
@@ -466,26 +459,9 @@ func (c *Client) stderr() {
 	}
 }
 func (c *Client) readStderr(source io.Reader) error {
-	err := process.ReadLines(source, 1<<20, func(line process.StreamLine) error {
-		stage := "received"
-		if line.Truncated {
-			stage = "received_truncated"
-		} else if !line.Complete {
-			stage = "received_partial"
-		}
+	return stdio.ReadStderr(c.ctx, source, 1<<20, "ACP stderr failed", func(stage string, line process.StreamLine) error {
 		return c.observe("stderr", stage, line.Data, 0)
 	})
-	if err == nil {
-		return nil
-	}
-	var observer *ObserverError
-	if errors.As(err, &observer) || errors.Is(err, process.ErrLineLimit) {
-		return err
-	}
-	if c.ctx.Err() == nil {
-		return fmt.Errorf("ACP stderr failed: %w", err)
-	}
-	return nil
 }
 func rpcID(raw json.RawMessage) (string, error) {
 	var text string

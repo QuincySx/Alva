@@ -195,45 +195,46 @@ func blocksFromDTO(blocks []ContentDTO) ([]wire.ContentBlock, error) {
 }
 
 func validateContentFields(value ContentDTO) error {
-	allowed := map[string]bool{"type": true}
-	var fields []string
+	hasText := value.Text != ""
+	hasID := value.ID != ""
+	hasName := value.Name != ""
+	hasInput := len(value.Input) > 0
+	hasContent := len(value.Content) > 0
+	hasIsError := value.IsError
+	hasData := len(value.Data) > 0
+	hasImageMeta := value.MediaType != "" || value.URL != "" || value.Detail != "" || value.Width != 0 || value.Height != 0 || value.Provenance != nil
+	hasReasoning := value.Signature != "" || value.RedactedData != ""
+	hasProviderStateFields := value.Provider != "" || value.ToolCallID != ""
+	hasProviderStateList := len(value.ProviderState) > 0
+	hasReference := value.Reference != nil
+	hasAudio := value.Audio != nil
+	hasVideo := value.Video != nil
+
+	var mixed bool
 	switch value.Type {
 	case "text", "refusal":
-		fields = []string{"text"}
+		mixed = hasID || hasName || hasInput || hasContent || hasIsError || hasData || hasImageMeta || hasReasoning || hasProviderStateFields || hasProviderStateList || hasReference || hasAudio || hasVideo
 	case "tool_use":
-		fields = []string{"id", "name", "input", "provider_state"}
+		mixed = hasText || hasContent || hasIsError || hasData || hasImageMeta || hasReasoning || hasProviderStateFields || hasReference || hasAudio || hasVideo
 	case "tool_result":
-		fields = []string{"id", "content", "is_error"}
+		mixed = hasText || hasName || hasInput || hasData || hasImageMeta || hasReasoning || hasProviderStateFields || hasProviderStateList || hasReference || hasAudio || hasVideo
 	case "reasoning":
-		fields = []string{"text", "signature", "redacted_data"}
+		mixed = hasID || hasName || hasInput || hasContent || hasIsError || hasData || hasImageMeta || hasProviderStateFields || hasProviderStateList || hasReference || hasAudio || hasVideo
 	case "provider_state":
-		fields = []string{"provider", "tool_call_id", "data"}
+		mixed = hasText || hasID || hasName || hasInput || hasContent || hasIsError || hasImageMeta || hasReasoning || hasProviderStateList || hasReference || hasAudio || hasVideo
 	case "reference":
-		fields = []string{"reference"}
+		mixed = hasText || hasID || hasName || hasInput || hasContent || hasIsError || hasData || hasImageMeta || hasReasoning || hasProviderStateFields || hasProviderStateList || hasAudio || hasVideo
 	case "image":
-		fields = []string{"data", "media_type", "url", "detail", "width", "height", "provenance"}
+		mixed = hasText || hasID || hasName || hasInput || hasContent || hasIsError || hasReasoning || hasProviderStateFields || hasProviderStateList || hasReference || hasAudio || hasVideo
 	case "audio":
-		fields = []string{"audio"}
+		mixed = hasText || hasID || hasName || hasInput || hasContent || hasIsError || hasData || hasImageMeta || hasReasoning || hasProviderStateFields || hasProviderStateList || hasReference || hasVideo
 	case "video":
-		fields = []string{"video"}
+		mixed = hasText || hasID || hasName || hasInput || hasContent || hasIsError || hasData || hasImageMeta || hasReasoning || hasProviderStateFields || hasProviderStateList || hasReference || hasAudio
 	default:
 		return errors.New("unsupported AEP content discriminator")
 	}
-	for _, field := range fields {
-		allowed[field] = true
-	}
-	data, err := json.Marshal(value)
-	if err != nil {
-		return err
-	}
-	var actual map[string]json.RawMessage
-	if json.Unmarshal(data, &actual) != nil {
-		return errors.New("invalid AEP content")
-	}
-	for field := range actual {
-		if !allowed[field] {
-			return errors.New("AEP block mixed incompatible content payloads")
-		}
+	if mixed {
+		return errors.New("AEP block mixed incompatible content payloads")
 	}
 	return nil
 }

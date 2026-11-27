@@ -15,20 +15,9 @@ import (
 // ParseAgentSkills implements https://agentskills.io/specification. Vendor
 // execution extensions are rejected, rather than silently enabling their policy.
 func ParseAgentSkills(data []byte) (Document, error) {
-	if len(data) > MaxDocumentBytes || !utf8.Valid(data) {
-		return Document{}, errors.New("skill exceeds 1 MiB or is not UTF-8")
-	}
-	text := strings.ReplaceAll(string(data), "\r\n", "\n")
-	if !strings.HasPrefix(text, "---\n") {
-		return Document{}, errors.New("skill requires YAML frontmatter")
-	}
-	head, body, ok := strings.Cut(text[4:], "\n---\n")
-	if !ok {
-		// A closing delimiter at EOF is valid for an empty body.
-		if !strings.HasSuffix(text[4:], "\n---") {
-			return Document{}, errors.New("unterminated skill frontmatter")
-		}
-		head, body = strings.TrimSuffix(text[4:], "\n---"), ""
+	head, body, err := splitFrontmatter(data)
+	if err != nil {
+		return Document{}, err
 	}
 	var raw struct {
 		Name          string            `yaml:"name"`

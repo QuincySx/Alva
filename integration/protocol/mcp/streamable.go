@@ -214,7 +214,7 @@ func (c *HTTPClient) record(ctx context.Context, direction string, frame []byte)
 	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	if _, err := c.observer.Record(cleanup, IOEvent{Server: c.config.ID, Direction: direction, Frame: append(json.RawMessage(nil), frame...), At: time.Now().UTC()}); err != nil {
-		return &observerError{cause: err}
+		return &observerError{Message: "MCP I/O observer failed; interaction stopped", Err: err}
 	}
 	return nil
 }
@@ -282,7 +282,6 @@ func (c *HTTPClient) exchange(ctx context.Context, body []byte, id uint64, initi
 		return nil, err
 	}
 	defer response.Body.Close()
-	defer io.Copy(io.Discard, io.LimitReader(response.Body, 64<<10))
 	switch {
 	case response.StatusCode == http.StatusNotFound && !initialize && c.sessionID() != "":
 		return nil, errSessionExpired
@@ -306,6 +305,9 @@ func (c *HTTPClient) exchange(ctx context.Context, body []byte, id uint64, initi
 	if id == 0 {
 		if response.StatusCode != http.StatusAccepted && response.StatusCode != http.StatusOK {
 			return nil, fmt.Errorf("MCP notification answered with HTTP %d", response.StatusCode)
+		}
+		if ctx.Err() == nil {
+			_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, 64<<10))
 		}
 		return nil, nil
 	}

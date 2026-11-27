@@ -63,3 +63,24 @@ func TestRichContentRoundTripPreservesSelectedBytesAndOpaqueState(t *testing.T) 
 		t.Fatal("inbound DTO result borrowed caller bytes")
 	}
 }
+
+func TestContentDTOFieldValidationRejectsMixedPayloadsWithoutRoundTrip(t *testing.T) {
+	cases := []ContentDTO{
+		{Type: "unknown"},
+		{Type: "text", Text: "ok", Signature: "sig"},
+		{Type: "refusal", Text: "no", IsError: true},
+		{Type: "tool_use", ID: "1", Name: "t", Input: json.RawMessage(`{}`), Text: "mixed"},
+		{Type: "tool_result", ID: "1", Content: []ContentDTO{{Type: "text", Text: "ok"}}, Width: 10},
+		{Type: "reasoning", Text: "why", Data: json.RawMessage(`{}`)},
+		{Type: "provider_state", Provider: "p", Data: json.RawMessage(`{}`), MediaType: "image/png"},
+		{Type: "reference", Reference: &wire.Reference{URI: "alva-artifact://x"}, URL: "https://example.com"},
+		{Type: "image", MediaType: "image/png", URL: "https://example.com/a.png", Audio: &wire.Audio{}},
+		{Type: "audio", Audio: &wire.Audio{}, Video: &wire.Video{}},
+		{Type: "video", Video: &wire.Video{}, ProviderState: []wire.ProviderState{{Provider: "p"}}},
+	}
+	for i, tc := range cases {
+		if err := validateContentFields(tc); err == nil {
+			t.Fatalf("case %d accepted incompatible mixed payload: %+v", i, tc)
+		}
+	}
+}

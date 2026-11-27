@@ -304,3 +304,27 @@ func TestClosePreservesLateStderrObservationFailure(t *testing.T) {
 		t.Fatal("late observer cause hidden/leaked or child unreaped", err)
 	}
 }
+
+func TestOpenAcceptsStartWithNonNilEmptyProcessSlices(t *testing.T) {
+	cfg := fixtureConfig(t, "normal")
+	procCfg := cfg.Process
+	cfg.Process = process.Config{Args: []string{}, Env: map[string]string{}}
+	cfg.Start = func(context.Context) (Peer, error) {
+		p, err := process.Start(procCfg)
+		if err != nil {
+			return nil, err
+		}
+		return nativePeer{p}, nil
+	}
+	client, err := Open(context.Background(), cfg, HandlerFunc(func(context.Context, string, json.RawMessage) (json.RawMessage, error) {
+		return json.RawMessage(`{}`), nil
+	}), nil)
+	if err != nil {
+		t.Fatalf("Open rejected Start with non-nil empty Process slices: %v", err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	if err := client.Shutdown(ctx); err != nil {
+		t.Fatal(err)
+	}
+}

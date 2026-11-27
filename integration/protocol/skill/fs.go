@@ -7,7 +7,6 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -16,6 +15,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -268,6 +268,55 @@ func (r *FS) Refresh(ctx context.Context) error {
 	_, err := r.catalog(ctx)
 	return err
 }
+func cloneMeta(meta Meta) Meta {
+	meta.AllowedTools = slices.Clone(meta.AllowedTools)
+	meta.Metadata = cloneMetadataMap(meta.Metadata)
+	return meta
+}
+
+func cloneMetadataMap(src map[string]any) map[string]any {
+	if src == nil {
+		return nil
+	}
+	dst := make(map[string]any, len(src))
+	for k, v := range src {
+		dst[k] = cloneMetadataValue(v)
+	}
+	return dst
+}
+
+func cloneMetadataValue(v any) any {
+	switch x := v.(type) {
+	case map[string]any:
+		return cloneMetadataMap(x)
+	case map[any]any:
+		dst := make(map[any]any, len(x))
+		for k, val := range x {
+			dst[k] = cloneMetadataValue(val)
+		}
+		return dst
+	case []any:
+		if x == nil {
+			return []any(nil)
+		}
+		dst := make([]any, len(x))
+		for i, item := range x {
+			dst[i] = cloneMetadataValue(item)
+		}
+		return dst
+	case []string:
+		return slices.Clone(x)
+	case []int:
+		return slices.Clone(x)
+	case []float64:
+		return slices.Clone(x)
+	case []byte:
+		return slices.Clone(x)
+	default:
+		return v
+	}
+}
+
 func (r *FS) List(ctx context.Context) ([]Skill, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -278,11 +327,7 @@ func (r *FS) List(ctx context.Context) ([]Skill, error) {
 	out := make([]Skill, 0, len(index))
 	for _, s := range index {
 		detached := s.skill
-		data, _ := json.Marshal(detached.Meta)
-		detached.Meta = Meta{}
-		if err := json.Unmarshal(data, &detached.Meta); err != nil {
-			return nil, err
-		}
+		detached.Meta = cloneMeta(detached.Meta)
 		out = append(out, detached)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Meta.Name < out[j].Meta.Name })

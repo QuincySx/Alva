@@ -88,6 +88,8 @@ func TestACPHelper(t *testing.T) {
 				_, _ = os.Stdout.Write([]byte("{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"session-1\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"text\":\"\xff\"}}}}\n"))
 			case "bad-completion":
 				reply(promptID, map[string]any{})
+			case "oversize":
+				_, _ = os.Stdout.Write([]byte(`{"jsonrpc":"2.0","method":"session/update","params":{"text":"` + strings.Repeat("a", 5000) + `"}}` + "\n"))
 			case "unsupported":
 				_ = encoder.Encode(map[string]any{"jsonrpc": "2.0", "id": -5, "method": "fs/write_text_file", "params": map[string]any{"sessionId": session, "path": "/not-granted", "content": "never"}})
 			default:
@@ -528,5 +530,38 @@ func TestACPLateNativeApprovalFailureSurvivesCancellationAndClose(t *testing.T) 
 	}
 	if !errors.Is(c.Err(), disk) || abi.OnlyCancellation(c.Err()) {
 		t.Fatal("native failure downgraded", c.Err())
+	}
+}
+
+func TestACPStdoutFrameLimitNeverOverReadsObserverPrefix(t *testing.T) {
+	cfg := fixtureConfig(t, "oversize")
+	cfg.MaxFrameBytes = 1024
+	var prefixLen int
+	var mu sync.Mutex
+	observer := ObserverFunc(func(_ context.Context, event IOEvent) error {
+		if event.Direction == "stdout" && event.Stage == "received_prefix_limit" {
+			mu.Lock()
+			prefixLen = len(event.Data)
+			mu.Unlock()
+		}
+		return nil
+	})
+	c, err := Open(context.Background(), cfg, nil, observer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		_ = c.Close(ctx)
+	}()
+	s := newFixtureSession(t, c)
+	if _, err := s.Prompt(context.Background(), []ContentBlock{Text("go")}); err == nil {
+		t.Fatal("oversized stdout frame accepted")
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if prefixLen != cfg.MaxFrameBytes {
+		t.Fatalf("stdout prefix exceeded MaxFrameBytes: got %d, want %d", prefixLen, cfg.MaxFrameBytes)
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -299,5 +300,62 @@ func TestSecureEndpointRequiresTLSExceptLoopback(t *testing.T) {
 		if (SecureEndpoint(address) == nil) != ok {
 			t.Fatal("secure endpoint policy wrong", address)
 		}
+	}
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (fn roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return fn(r) }
+
+func TestDiscoverRejectsInsecureHintAndRemoteToLoopbackSSRF(t *testing.T) {
+	cases := []struct {
+		name      string
+		serverURL string
+		hint      string
+		asURL     string
+	}{
+		{
+			name:      "http-metadata-hint",
+			serverURL: "https://remote.example.test/mcp",
+			hint:      "http://169.254.169.254/latest/meta-data/",
+		},
+		{
+			name:      "remote-to-loopback-hint",
+			serverURL: "https://remote.example.test/mcp",
+			hint:      "http://127.0.0.1:8080/prm",
+		},
+		{
+			name:      "remote-to-loopback-issuer",
+			serverURL: "https://remote.example.test/mcp",
+			hint:      "https://remote.example.test/.well-known/oauth-protected-resource/mcp",
+			asURL:     "http://127.0.0.1:8080/auth",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			client := &http.Client{
+				Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+					switch r.URL.String() {
+					case tc.serverURL:
+						h := make(http.Header)
+						h.Set("WWW-Authenticate", `Bearer resource_metadata="`+tc.hint+`"`)
+						return &http.Response{StatusCode: http.StatusUnauthorized, Header: h, Body: io.NopCloser(strings.NewReader("")), Request: r}, nil
+					case "https://remote.example.test/.well-known/oauth-protected-resource/mcp":
+						body, _ := json.Marshal(map[string]any{"resource": tc.serverURL, "authorization_servers": []string{tc.asURL}})
+						h := make(http.Header)
+						h.Set("Content-Type", "application/json")
+						return &http.Response{StatusCode: http.StatusOK, Header: h, Body: io.NopCloser(strings.NewReader(string(body))), Request: r}, nil
+					case "https://remote.example.test/.well-known/oauth-protected-resource":
+						return &http.Response{StatusCode: http.StatusNotFound, Header: make(http.Header), Body: io.NopCloser(strings.NewReader("")), Request: r}, nil
+					default:
+						t.Fatalf("unexpected SSRF fetch attempted to %s", r.URL.String())
+						return nil, errors.New("unexpected fetch")
+					}
+				}),
+			}
+			if _, err := Discover(context.Background(), client, tc.serverURL); err == nil {
+				t.Fatalf("Discover succeeded for unsafe %s", tc.name)
+			}
+		})
 	}
 }
