@@ -53,6 +53,7 @@ ServiceStore组合hub.Store与必须的NativeOwnerResolver；审批直接消费�
 | preferences.go / preferences_test.go | application级偏好共享owner、取消感知的串行存储及非阻塞已提交快照；Close停准入/取消并等待实际I/O、超时保留owner可重试，失败/旧版本不覆盖缓存，不选择后端或启动会话 |
 | settings_forms.go | ApproveExact：按用户确认时的配置指纹批准，比较与写入同锁，配置已变则拒绝（ErrSettingsChanged）；MCP待批准行使用它 |
 | wait.go | Alva journal专属的共享UI/HTTP等待DTO、persistent（新会话默认开启）、陈旧/跨分支拒绝、结果保存/同Turn继续/审阅放弃；续跑资格按与执行装配一致的有效配方校验，包括继承配置与当前工作区批准 |
+| owner.go / owner_test.go | 产品服务共用的未导出生命周期：concurrentOwner（多调用并发准入，Close取消全部并等其真实返回，超时保留owner可重试）与serialOwner（单调用串行准入，排队者在Close开始后立即失败，Close取消并等待在途调用）；各服务只传入自己的关闭错误并保留自己的业务状态与锁，DeveloperWorkspaces/ConversationTabs/GitReview/TurnChanges/WorkspaceViews用前者，Preferences/Connections/LocalEngines/WorkspaceFeatures/ComposerDrafts用后者；不导出、不改变任何公开面 |
 | service.go | 产品session/Turn服务（Transcripts/Traces两个窄读取服务由bootstrap装配，SubagentTranscripts子智能体对话读取服务在构造时绑定本服务的typed child路由）、expected-branch原子准入、独立DraftID/版本显式选择与精确消费、20MiB UploadReader原文件引用与显式审批，持有独立Gateway/问答/会话外Developer及可选DeveloperWorkspaces/ConversationTabs/GitReview owner；Transcripts为窄消息流读取服务，由bootstrap用实际store装配；Search为全局消息搜索服务，同样由bootstrap装配 |
 | search.go / search_test.go | SearchService：FindMessages（先校验搜索词再读一页已提交消息）、Archived（标题结果的归档标记）、StartIndexing（只启动一次、立即返回的后台回填，每批2048个序号、批间让出写连接，出错即停并记录原因，下次打开从持久游标继续；同一个回填也为已有trigram索引的库补上CJK单字索引，进度一并显示）、Progress与Close（取消并等待当前批真正结束，超时保留owner）；不选择或打开会话、不执行；测试：启动不等待、Close等真实批次、进度到完成、长会话命中经TranscriptService.Around落在窗口里而Tail看不到 |
 | service_test.go | 真实双store/local harness、双观察者捕获/迟到发布/失败重试、上传/权限/历史/Inspector和其他engine等待不借Alva authority回归 |

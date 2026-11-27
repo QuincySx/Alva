@@ -139,7 +139,7 @@ func (s *HubService) WorkspaceResource(ctx context.Context, id string, tab hub.W
 	if s.WorkspaceViews == nil {
 		return result, errors.New("workspace view service is unavailable")
 	}
-	ctx, end, err := s.WorkspaceViews.begin(ctx)
+	ctx, end, err := s.WorkspaceViews.owner.begin(ctx)
 	if err != nil {
 		return result, err
 	}
@@ -298,7 +298,7 @@ func (s *HubService) ReadWorkspaceFileBytes(ctx context.Context, id string, sele
 	if s.WorkspaceViews == nil {
 		return WorkspaceResourceBody{}, errors.New("workspace view service is unavailable")
 	}
-	ctx, end, err := s.WorkspaceViews.begin(ctx)
+	ctx, end, err := s.WorkspaceViews.owner.begin(ctx)
 	if err != nil {
 		return WorkspaceResourceBody{}, err
 	}
@@ -312,7 +312,7 @@ func (s *HubService) ReadWorkspaceFileImage(ctx context.Context, id string, sele
 	if s.WorkspaceViews == nil {
 		return nil, errors.New("workspace view service is unavailable")
 	}
-	ctx, end, err := s.WorkspaceViews.begin(ctx)
+	ctx, end, err := s.WorkspaceViews.owner.begin(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -331,7 +331,7 @@ func (s *HubService) ReadWorkspaceMedia(ctx context.Context, id string, selectio
 	if s.WorkspaceViews == nil {
 		return nil, errors.New("workspace view service is unavailable")
 	}
-	ctx, end, err := s.WorkspaceViews.begin(ctx)
+	ctx, end, err := s.WorkspaceViews.owner.begin(ctx)
 	if err != nil {
 		return nil, err
 	}

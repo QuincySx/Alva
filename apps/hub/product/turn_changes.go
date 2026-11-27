@@ -21,7 +21,7 @@ import (
 type TurnChangesService struct {
 	store      hub.TurnChangesStore
 	files      *worktree.TurnSnapshots
-	owner      serviceOwner
+	owner      concurrentOwner
 	gate       chan struct{}
 	recordings map[string]*turnChangeRecording
 	// paused stops recording Turns that have no evidence yet. The zero value
@@ -47,7 +47,7 @@ func NewTurnChangesService(store hub.TurnChangesStore, files *worktree.TurnSnaps
 	if storage.Missing(store) || files == nil {
 		return nil, errors.New("Turn change store and snapshots required")
 	}
-	return &TurnChangesService{store: store, files: files, owner: newServiceOwner(), gate: make(chan struct{}, 1), recordings: map[string]*turnChangeRecording{}}, nil
+	return &TurnChangesService{store: store, files: files, owner: newConcurrentOwner(errTurnChangesClosed), gate: make(chan struct{}, 1), recordings: map[string]*turnChangeRecording{}}, nil
 }
 
 func (s *TurnChangesService) checked(ctx context.Context, session, turn string) (hub.TurnChanges, error) {

@@ -75,11 +75,7 @@ type LocalEnginesService struct {
 	problems   map[string]string
 	detected   bool
 	detecting  bool
-	closed     bool
-	cancel     context.CancelFunc
-	done       chan struct{}
-	access     chan struct{}
-	stopped    chan struct{}
+	owner      serialOwner
 }
 
 // NewLocalEnginesService reads the saved set once and registers each enabled
@@ -103,8 +99,7 @@ func NewLocalEnginesService(ctx context.Context, store hub.LocalEnginesStore, op
 		return nil, err
 	}
 	s := &LocalEnginesService{store: store, options: options, saved: saved.Clone(), candidates: map[string]hub.LocalEngineCandidate{},
-		active: map[string]hub.Target{}, pending: map[string]string{}, problems: map[string]string{}, access: make(chan struct{}, 1), stopped: make(chan struct{})}
-	s.access <- struct{}{}
+		active: map[string]hub.Target{}, pending: map[string]string{}, problems: map[string]string{}, owner: newSerialOwner(storage.ErrClosed)}
 	for _, engine := range saved.Engines {
 		if s.startup(engine.Vendor) {
 			continue
@@ -332,55 +327,11 @@ func (s *LocalEnginesService) Disable(ctx context.Context, expected uint64, vend
 }
 
 func (s *LocalEnginesService) acquire(ctx context.Context) (context.Context, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	select {
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	case <-s.stopped:
-		return nil, storage.ErrClosed
-	case <-s.access:
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.closed {
-		s.access <- struct{}{}
-		return nil, storage.ErrClosed
-	}
-	owned, cancel := context.WithCancel(ctx)
-	s.cancel, s.done = cancel, make(chan struct{})
-	return owned, nil
+	return s.owner.acquire(ctx)
 }
 
-func (s *LocalEnginesService) release() {
-	s.mu.Lock()
-	s.cancel()
-	s.cancel = nil
-	close(s.done)
-	s.done = nil
-	s.mu.Unlock()
-	s.access <- struct{}{}
-}
+func (s *LocalEnginesService) release() { s.owner.release() }
 
 // Close stops admission, cancels the in-flight detection or save and waits for
 // it; a deadline leaves the operation owned for a later Close retry.
-func (s *LocalEnginesService) Close(ctx context.Context) error {
-	s.mu.Lock()
-	if !s.closed {
-		s.closed = true
-		close(s.stopped)
-	}
-	cancel, done := s.cancel, s.done
-	s.mu.Unlock()
-	if cancel == nil {
-		return nil
-	}
-	cancel()
-	select {
-	case <-done:
-		return nil
-	case <-ctx.Done():
-		return ctx.Err()
-	}
-}
+func (s *LocalEnginesService) Close(ctx context.Context) error { return s.owner.close(ctx) }

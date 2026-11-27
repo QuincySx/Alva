@@ -51,7 +51,7 @@ func (s *HubService) ListWorkspaceDirectory(ctx context.Context, id, branch, dir
 	if dir != "." && !workspaceReferencePath(dir) {
 		return WorkspaceDirectoryListing{}, errors.New("canonical project-relative folder path required")
 	}
-	ctx, end, err := s.WorkspaceViews.begin(ctx)
+	ctx, end, err := s.WorkspaceViews.owner.begin(ctx)
 	if err != nil {
 		return WorkspaceDirectoryListing{}, err
 	}
@@ -74,7 +74,7 @@ func (s *HubService) WorkspaceFileIndex(ctx context.Context, id, branch string) 
 	if s.WorkspaceViews == nil {
 		return WorkspaceFileIndex{}, errors.New("workspace view service is unavailable")
 	}
-	ctx, end, err := s.WorkspaceViews.begin(ctx)
+	ctx, end, err := s.WorkspaceViews.owner.begin(ctx)
 	if err != nil {
 		return WorkspaceFileIndex{}, err
 	}

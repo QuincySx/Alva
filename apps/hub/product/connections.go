@@ -25,16 +25,12 @@ func DeveloperConnectionTargetID(target hub.Target) string {
 
 type ConnectionsService struct {
 	store      hub.ConnectionsStore
-	access     chan struct{}
+	owner      serialOwner
 	mu         sync.RWMutex
 	current    []hub.ModelConnection
 	generation uint64
 	modelPrefs hub.ModelPreferencesSnapshot
 	tests      map[string]connectionTestRecord
-	closed     bool
-	stopped    chan struct{}
-	cancel     context.CancelFunc
-	done       chan struct{}
 }
 
 type connectionTestRecord struct {
@@ -90,7 +86,7 @@ func NewConnectionsService(ctx context.Context, store hub.ConnectionsStore) (*Co
 	if err = prefs.Validate(); err != nil {
 		return nil, err
 	}
-	s := &ConnectionsService{store: store, access: make(chan struct{}, 1), stopped: make(chan struct{})}
+	s := &ConnectionsService{store: store, owner: newSerialOwner(storage.ErrClosed)}
 	s.modelPrefs = prefs.Clone()
 	s.tests = map[string]connectionTestRecord{}
 	if tests, ok := store.(hub.ConnectionTestStore); ok && !storage.Missing(tests) {
@@ -104,7 +100,6 @@ func NewConnectionsService(ctx context.Context, store hub.ConnectionsStore) (*Co
 			}
 		}
 	}
-	s.access <- struct{}{}
 	if err = s.publish(value); err != nil {
 		return nil, err
 	}
@@ -500,61 +495,7 @@ func IsConnectionTarget(target hub.Target) bool {
 }
 
 func (s *ConnectionsService) acquire(ctx context.Context) (context.Context, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	select {
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	case <-s.stopped:
-		return nil, storage.ErrClosed
-	case <-s.access:
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.closed {
-		s.access <- struct{}{}
-		return nil, storage.ErrClosed
-	}
-	if err := ctx.Err(); err != nil {
-		s.access <- struct{}{}
-		return nil, err
-	}
-	owned, cancel := context.WithCancel(ctx)
-	s.cancel = cancel
-	s.done = make(chan struct{})
-	return owned, nil
+	return s.owner.acquire(ctx)
 }
-func (s *ConnectionsService) release() {
-	s.mu.Lock()
-	s.cancel()
-	s.cancel = nil
-	close(s.done)
-	s.done = nil
-	s.mu.Unlock()
-	s.access <- struct{}{}
-}
-func (s *ConnectionsService) Close(ctx context.Context) error {
-	s.mu.Lock()
-	if !s.closed {
-		s.closed = true
-		close(s.stopped)
-	}
-	cancel, done := s.cancel, s.done
-	s.mu.Unlock()
-	if cancel == nil {
-		return nil
-	}
-	cancel()
-	select {
-	case <-done:
-		return nil
-	default:
-	}
-	select {
-	case <-done:
-		return nil
-	case <-ctx.Done():
-		return ctx.Err()
-	}
-}
+func (s *ConnectionsService) release()                        { s.owner.release() }
+func (s *ConnectionsService) Close(ctx context.Context) error { return s.owner.close(ctx) }

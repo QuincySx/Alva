@@ -6,7 +6,6 @@ package product
 import (
 	"context"
 	"errors"
-	"sync"
 	"sync/atomic"
 
 	"github.com/QuincySx/Alva/apps/hub"
@@ -14,14 +13,9 @@ import (
 )
 
 type PreferencesService struct {
-	access  chan struct{}
+	owner   serialOwner
 	store   hub.PreferencesStore
 	current atomic.Pointer[hub.Preferences]
-	mu      sync.Mutex
-	closed  bool
-	stopped chan struct{}
-	cancel  context.CancelFunc
-	done    chan struct{}
 }
 
 // NewPreferencesService loads the selected backend before exposing any snapshot.
@@ -39,8 +33,7 @@ func NewPreferencesService(ctx context.Context, store hub.PreferencesStore) (*Pr
 	if err = value.Validate(); err != nil {
 		return nil, errors.New("preference store returned an invalid snapshot")
 	}
-	s := &PreferencesService{store: store, access: make(chan struct{}, 1), stopped: make(chan struct{})}
-	s.access <- struct{}{}
+	s := &PreferencesService{store: store, owner: newSerialOwner(storage.ErrClosed)}
 	s.current.Store(&value)
 	return s, nil
 }
@@ -89,67 +82,13 @@ func (s *PreferencesService) Update(ctx context.Context, update hub.PreferenceUp
 // Close stops admission, cancels the admitted storage call and joins its actual
 // return. A timeout retains the call for a later Close; a late committed success
 // still publishes its actual result. Snapshot remains available after closing.
-func (s *PreferencesService) Close(ctx context.Context) error {
-	s.mu.Lock()
-	if !s.closed {
-		s.closed = true
-		close(s.stopped)
-	}
-	cancel, done := s.cancel, s.done
-	s.mu.Unlock()
-	if cancel == nil {
-		return nil
-	}
-	cancel()
-	select {
-	case <-done:
-		return nil
-	default:
-	}
-	select {
-	case <-done:
-		return nil
-	case <-ctx.Done():
-		return ctx.Err()
-	}
-}
+func (s *PreferencesService) Close(ctx context.Context) error { return s.owner.close(ctx) }
 
 func (s *PreferencesService) acquire(ctx context.Context) (context.Context, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	select {
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	case <-s.stopped:
-		return nil, storage.ErrClosed
-	case <-s.access:
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.closed {
-		s.access <- struct{}{}
-		return nil, storage.ErrClosed
-	}
-	if err := ctx.Err(); err != nil {
-		s.access <- struct{}{}
-		return nil, err
-	}
-	owned, cancel := context.WithCancel(ctx)
-	s.cancel = cancel
-	s.done = make(chan struct{})
-	return owned, nil
+	return s.owner.acquire(ctx)
 }
 
-func (s *PreferencesService) release() {
-	s.mu.Lock()
-	s.cancel()
-	s.cancel = nil
-	close(s.done)
-	s.done = nil
-	s.mu.Unlock()
-	s.access <- struct{}{}
-}
+func (s *PreferencesService) release() { s.owner.release() }
 
 func (s *PreferencesService) publish(value hub.Preferences) error {
 	if err := value.Validate(); err != nil {

@@ -25,12 +25,7 @@ import (
 
 type ComposerDraftsService struct {
 	store   hub.ComposerDraftStore
-	access  chan struct{}
-	stopped chan struct{}
-	mu      sync.Mutex
-	closed  bool
-	cancel  context.CancelFunc
-	done    chan struct{}
+	owner   serialOwner
 	cacheMu sync.RWMutex
 	cache   map[hub.ComposerDraftScope]hub.ComposerDraft
 }
@@ -39,8 +34,7 @@ func NewComposerDraftsService(store hub.ComposerDraftStore) (*ComposerDraftsServ
 	if storage.Missing(store) {
 		return nil, errors.New("composer draft storage is required")
 	}
-	s := &ComposerDraftsService{store: store, access: make(chan struct{}, 1), stopped: make(chan struct{}), cache: make(map[hub.ComposerDraftScope]hub.ComposerDraft)}
-	s.access <- struct{}{}
+	s := &ComposerDraftsService{store: store, owner: newSerialOwner(storage.ErrClosed), cache: make(map[hub.ComposerDraftScope]hub.ComposerDraft)}
 	return s, nil
 }
 
@@ -217,67 +211,14 @@ func (s *ComposerDraftsService) publish(value hub.ComposerDraft) error {
 }
 
 func (s *ComposerDraftsService) acquire(ctx context.Context) (context.Context, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	select {
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	case <-s.stopped:
-		return nil, storage.ErrClosed
-	case <-s.access:
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.closed {
-		s.access <- struct{}{}
-		return nil, storage.ErrClosed
-	}
-	if err := ctx.Err(); err != nil {
-		s.access <- struct{}{}
-		return nil, err
-	}
-	owned, cancel := context.WithCancel(ctx)
-	s.cancel, s.done = cancel, make(chan struct{})
-	return owned, nil
+	return s.owner.acquire(ctx)
 }
 
-func (s *ComposerDraftsService) release() {
-	s.mu.Lock()
-	s.cancel()
-	s.cancel = nil
-	close(s.done)
-	s.done = nil
-	s.mu.Unlock()
-	s.access <- struct{}{}
-}
+func (s *ComposerDraftsService) release() { s.owner.release() }
 
 // Close cancels admitted I/O and waits for its real return. A timeout retains
 // that owner; a late committed save is still published and never replayed.
-func (s *ComposerDraftsService) Close(ctx context.Context) error {
-	s.mu.Lock()
-	if !s.closed {
-		s.closed = true
-		close(s.stopped)
-	}
-	cancel, done := s.cancel, s.done
-	s.mu.Unlock()
-	if cancel == nil {
-		return nil
-	}
-	cancel()
-	select {
-	case <-done:
-		return nil
-	default:
-	}
-	select {
-	case <-done:
-		return nil
-	case <-ctx.Done():
-		return ctx.Err()
-	}
-}
+func (s *ComposerDraftsService) Close(ctx context.Context) error { return s.owner.close(ctx) }
 
 func EncodeComposerDraftPreparations(selections []ComposerPreparation) (json.RawMessage, error) {
 	if len(selections) == 0 {

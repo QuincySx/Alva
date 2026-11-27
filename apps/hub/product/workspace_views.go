@@ -7,58 +7,25 @@ import (
 	"context"
 	"errors"
 	"reflect"
-	"sync"
 
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/platform/storage"
 )
 
 type WorkspaceViewsService struct {
-	store  hub.WorkspaceViewStore
-	mu     sync.Mutex
-	closed bool
-	next   uint64
-	active map[uint64]context.CancelFunc
-	joined chan struct{}
+	store hub.WorkspaceViewStore
+	owner concurrentOwner
 }
 
 func NewWorkspaceViewsService(store hub.WorkspaceViewStore) (*WorkspaceViewsService, error) {
 	if storage.Missing(store) {
 		return nil, errors.New("workspace view store is required")
 	}
-	return &WorkspaceViewsService{store: store, active: make(map[uint64]context.CancelFunc), joined: make(chan struct{})}, nil
-}
-
-func (s *WorkspaceViewsService) begin(ctx context.Context) (context.Context, func(), error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.closed {
-		return nil, nil, errors.New("workspace view owner is closed")
-	}
-	if err := ctx.Err(); err != nil {
-		return nil, nil, err
-	}
-	ctx, cancel := context.WithCancel(ctx)
-	s.next++
-	id := s.next
-	s.active[id] = cancel
-	return ctx, func() {
-		cancel()
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		delete(s.active, id)
-		if s.closed && len(s.active) == 0 {
-			select {
-			case <-s.joined:
-			default:
-				close(s.joined)
-			}
-		}
-	}, nil
+	return &WorkspaceViewsService{store: store, owner: newConcurrentOwner(errWorkspaceViewsClosed)}, nil
 }
 
 func (s *WorkspaceViewsService) Read(ctx context.Context, id string) (hub.WorkspaceView, error) {
-	ctx, end, err := s.begin(ctx)
+	ctx, end, err := s.owner.begin(ctx)
 	if err != nil {
 		return hub.WorkspaceView{}, err
 	}
@@ -84,7 +51,7 @@ func (s *WorkspaceViewsService) Save(ctx context.Context, view hub.WorkspaceView
 	if err := view.Validate(); err != nil {
 		return hub.WorkspaceView{}, err
 	}
-	ctx, end, err := s.begin(ctx)
+	ctx, end, err := s.owner.begin(ctx)
 	if err != nil {
 		return hub.WorkspaceView{}, err
 	}
@@ -103,25 +70,4 @@ func (s *WorkspaceViewsService) Save(ctx context.Context, view hub.WorkspaceView
 	return hub.CloneWorkspaceView(value), nil
 }
 
-func (s *WorkspaceViewsService) Close(ctx context.Context) error {
-	s.mu.Lock()
-	s.closed = true
-	for _, cancel := range s.active {
-		cancel()
-	}
-	if len(s.active) == 0 {
-		select {
-		case <-s.joined:
-		default:
-			close(s.joined)
-		}
-	}
-	joined := s.joined
-	s.mu.Unlock()
-	select {
-	case <-joined:
-		return nil
-	case <-ctx.Done():
-		return ctx.Err()
-	}
-}
+func (s *WorkspaceViewsService) Close(ctx context.Context) error { return s.owner.close(ctx) }

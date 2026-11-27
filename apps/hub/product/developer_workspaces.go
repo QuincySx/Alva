@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
-	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -20,80 +19,19 @@ import (
 
 const maxDeveloperWorktrees = 1024
 
-type serviceOwner struct {
-	mu     sync.Mutex
-	closed bool
-	next   uint64
-	active map[uint64]context.CancelFunc
-	joined chan struct{}
-}
-
-func newServiceOwner() serviceOwner {
-	return serviceOwner{active: make(map[uint64]context.CancelFunc), joined: make(chan struct{})}
-}
-
-func (o *serviceOwner) begin(ctx context.Context) (context.Context, func(), error) {
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	if o.closed {
-		return nil, nil, errors.New("developer workspace owner is closed")
-	}
-	if err := ctx.Err(); err != nil {
-		return nil, nil, err
-	}
-	ctx, cancel := context.WithCancel(ctx)
-	o.next++
-	id := o.next
-	o.active[id] = cancel
-	return ctx, func() {
-		cancel()
-		o.mu.Lock()
-		defer o.mu.Unlock()
-		delete(o.active, id)
-		o.finishLocked()
-	}, nil
-}
-
-func (o *serviceOwner) finishLocked() {
-	if o.closed && len(o.active) == 0 {
-		select {
-		case <-o.joined:
-		default:
-			close(o.joined)
-		}
-	}
-}
-
-func (o *serviceOwner) close(ctx context.Context) error {
-	o.mu.Lock()
-	o.closed = true
-	for _, cancel := range o.active {
-		cancel()
-	}
-	o.finishLocked()
-	joined := o.joined
-	o.mu.Unlock()
-	select {
-	case <-joined:
-		return nil
-	case <-ctx.Done():
-		return ctx.Err()
-	}
-}
-
 // DeveloperWorkspacesService exposes only explicit imports and live approved-Git
 // worktree facts. It neither scans directories nor writes execution/product sessions.
 type DeveloperWorkspacesService struct {
 	store  hub.DeveloperRepositoryStore
 	source hub.DeveloperWorktreeSource
-	owner  serviceOwner
+	owner  concurrentOwner
 }
 
 func NewDeveloperWorkspacesService(store hub.DeveloperRepositoryStore, source hub.DeveloperWorktreeSource) (*DeveloperWorkspacesService, error) {
 	if storage.Missing(store) || storage.Missing(source) {
 		return nil, errors.New("developer repository store and approved Git worktree source are required")
 	}
-	return &DeveloperWorkspacesService{store: store, source: source, owner: newServiceOwner()}, nil
+	return &DeveloperWorkspacesService{store: store, source: source, owner: newConcurrentOwner(errDeveloperWorkspacesClosed)}, nil
 }
 
 func (s *DeveloperWorkspacesService) Repositories(ctx context.Context) ([]hub.DeveloperRepository, error) {
@@ -227,7 +165,7 @@ type ConversationTabsService struct {
 	target     hub.Target
 	drafts     *ComposerDraftsService
 	workspaces *DeveloperWorkspacesService
-	owner      serviceOwner
+	owner      concurrentOwner
 }
 
 // NewConversationTabsService takes the optional live developer-navigation owner
@@ -240,7 +178,7 @@ func NewConversationTabsService(store hub.ConversationTabStore, target hub.Targe
 	if err := target.Validate(); err != nil {
 		return nil, err
 	}
-	service := &ConversationTabsService{store: store, target: target, drafts: drafts, workspaces: workspaces, owner: newServiceOwner()}
+	service := &ConversationTabsService{store: store, target: target, drafts: drafts, workspaces: workspaces, owner: newConcurrentOwner(errConversationTabsClosed)}
 	service.admission, _ = store.(hub.ConversationTabAdmissionStore)
 	return service, nil
 }

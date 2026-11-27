@@ -17,14 +17,14 @@ import (
 type GitReviewService struct {
 	sessions hub.GitReviewSessions
 	source   hub.GitReviewSource
-	owner    serviceOwner
+	owner    concurrentOwner
 }
 
 func NewGitReviewService(sessions hub.GitReviewSessions, source hub.GitReviewSource) (*GitReviewService, error) {
 	if storage.Missing(sessions) || storage.Missing(source) {
 		return nil, errors.New("task sessions and an approved Git owner are required for Git review")
 	}
-	return &GitReviewService{sessions: sessions, source: source, owner: newServiceOwner()}, nil
+	return &GitReviewService{sessions: sessions, source: source, owner: newConcurrentOwner(errGitReviewClosed)}, nil
 }
 
 func (s *GitReviewService) workspace(ctx context.Context, session string) (context.Context, func(), string, error) {
