@@ -103,7 +103,11 @@ func applyModelConfig(kind Protocol, config Request, request wire.ModelConfig, b
 	if kind == Gemini {
 		sampling = body["generationConfig"].(map[string]any)
 	}
-	if !rejectSampling {
+	if rejectSampling {
+		if request.Temperature != nil || request.TopP != nil {
+			return errors.New("Anthropic model does not support temperature or top_p sampling controls")
+		}
+	} else {
 		if request.Temperature != nil {
 			sampling["temperature"] = *request.Temperature
 		}
@@ -132,23 +136,23 @@ func applyModelConfig(kind Protocol, config Request, request wire.ModelConfig, b
 		switch kind {
 		case OpenAIChat, OpenAIResponses:
 			value := openAIEffort(config.Model, effort)
-			if value != "" {
-				if kind == OpenAIChat {
-					body["reasoning_effort"] = value
-				} else {
-					body["reasoning"] = map[string]any{"effort": value}
-				}
+			if value == "" {
+				return errors.New("model does not support the requested reasoning_effort")
+			}
+			if kind == OpenAIChat {
+				body["reasoning_effort"] = value
+			} else {
+				body["reasoning"] = map[string]any{"effort": value}
 			}
 		case Anthropic:
 			lower := strings.ToLower(config.Model)
 			required := strings.Contains(lower, "fable") || strings.Contains(lower, "mythos")
 			adaptive := required || anthropicVersion(config.Model, "opus", 4, 6) || anthropicVersion(config.Model, "sonnet", 4, 6)
 			if effort == wire.ReasoningNone {
-				typ := "disabled"
 				if required {
-					typ = "adaptive"
+					return errors.New("Anthropic model does not support disabling reasoning")
 				}
-				body["thinking"] = map[string]any{"type": typ}
+				body["thinking"] = map[string]any{"type": "disabled"}
 			} else if adaptive {
 				body["thinking"] = map[string]any{"type": "adaptive"}
 				value := string(effort)
@@ -159,6 +163,8 @@ func applyModelConfig(kind Protocol, config Request, request wire.ModelConfig, b
 			} else if maxTokens > 1024 {
 				budget, _ := effort.SuggestedTokenBudget()
 				body["thinking"] = map[string]any{"type": "enabled", "budget_tokens": max(1024, min(int(budget), maxTokens-1))}
+			} else {
+				return errors.New("Anthropic enabled thinking requires max_tokens greater than 1024")
 			}
 		case Gemini:
 			model := config.Model
@@ -178,6 +184,8 @@ func applyModelConfig(kind Protocol, config Request, request wire.ModelConfig, b
 					count = 128
 				}
 				sampling["thinkingConfig"] = map[string]any{"thinkingBudget": count}
+			} else {
+				return errors.New("Gemini model does not support reasoning_effort")
 			}
 		}
 	}

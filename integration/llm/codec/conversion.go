@@ -47,6 +47,9 @@ func rawObject(raw []byte, maximum int) (map[string]json.RawMessage, error) {
 	if err := validateNativeJSON(raw, maximum); err != nil {
 		return nil, err
 	}
+	return rawObjectValidated(raw)
+}
+func rawObjectValidated(raw []byte) (map[string]json.RawMessage, error) {
 	var object map[string]json.RawMessage
 	if json.Unmarshal(raw, &object) != nil || object == nil {
 		return nil, errors.New("native JSON object required")
@@ -64,7 +67,35 @@ func patchModel(raw json.RawMessage, protocol Protocol, model string, response b
 	if protocol == Gemini {
 		return append(json.RawMessage(nil), raw...), nil
 	} // modelVersion is provenance, not an echo alias.
-	object, err := rawObject(raw, responseLimit)
+	if err := validateNativeJSON(raw, responseLimit); err != nil {
+		return nil, err
+	}
+	return patchValidatedModel(raw, protocol, model, response)
+}
+func patchValidatedModel(raw json.RawMessage, protocol Protocol, model string, response bool) (json.RawMessage, error) {
+	if protocol == Gemini {
+		return append(json.RawMessage(nil), raw...), nil
+	} // modelVersion is provenance, not an echo alias.
+	if response {
+		switch protocol {
+		case Anthropic:
+			var head struct {
+				Type string
+			}
+			if json.Unmarshal(raw, &head) == nil && head.Type != "" && head.Type != "message" && head.Type != "message_start" {
+				return append(json.RawMessage(nil), raw...), nil
+			}
+		case OpenAIResponses:
+			var head struct {
+				Type     string
+				Response json.RawMessage
+			}
+			if json.Unmarshal(raw, &head) == nil && strings.HasPrefix(head.Type, "response.") && len(head.Response) == 0 {
+				return append(json.RawMessage(nil), raw...), nil
+			}
+		}
+	}
+	object, err := rawObjectValidated(raw)
 	if err != nil {
 		return nil, err
 	}
@@ -89,7 +120,7 @@ func patchModel(raw json.RawMessage, protocol Protocol, model string, response b
 	return marshalBounded(object, responseLimit)
 }
 func patchNestedModel(object map[string]json.RawMessage, key string, model json.RawMessage) (json.RawMessage, error) {
-	nested, err := rawObject(object[key], responseLimit)
+	nested, err := rawObjectValidated(object[key])
 	if err != nil {
 		return nil, err
 	}

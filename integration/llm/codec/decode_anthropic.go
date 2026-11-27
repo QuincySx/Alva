@@ -116,6 +116,8 @@ func newAnthropicDecoder(limits Limits) eventConsumer {
 					return false, errors.New("empty redacted Anthropic thinking")
 				}
 				block.reason = wire.Reasoning{RedactedData: event.Block.Data}
+			case "server_tool_use", "mcp_tool_use":
+				return false, errors.New("unsupported Anthropic server or MCP tool block; refusing to silently discard it")
 			default:
 				return false, errors.New("unsupported Anthropic content block; refusing to silently discard it")
 			}
@@ -150,6 +152,8 @@ func newAnthropicDecoder(limits Limits) eventConsumer {
 					return false, errors.New("invalid thinking signature")
 				}
 				block.reason.Signature += event.Delta.Signature
+			case "citations_delta":
+				return false, errors.New("unsupported Anthropic citations delta; refusing to silently discard it")
 			default:
 				return false, errors.New("unsupported Anthropic block delta")
 			}

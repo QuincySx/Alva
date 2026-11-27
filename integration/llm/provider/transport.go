@@ -100,13 +100,15 @@ func BuildTransport(kind Kind, config Config) (*RawTransport, error) {
 		copyClient.Timeout = 10 * time.Minute
 	}
 	if copyClient.Transport == nil {
-		transport := &http.Transport{
-			DialContext:       (&net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
-			ForceAttemptHTTP2: true, MaxIdleConns: 100, IdleConnTimeout: 90 * time.Second,
-			TLSHandshakeTimeout: 10 * time.Second, ExpectContinueTimeout: time.Second,
-		}
+		var transport *http.Transport
 		if defaults, ok := http.DefaultTransport.(*http.Transport); ok {
 			transport = defaults.Clone()
+		} else {
+			transport = &http.Transport{
+				DialContext:       (&net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
+				ForceAttemptHTTP2: true, MaxIdleConns: 100, IdleConnTimeout: 90 * time.Second,
+				TLSHandshakeTimeout: 10 * time.Second, ExpectContinueTimeout: time.Second,
+			}
 		}
 		// A client that only sets a timeout still uses our proxy-free default.
 		// Proxies require an explicitly supplied Config.HTTPClient.Transport.
@@ -247,30 +249,48 @@ func readSSE(ctx context.Context, reader io.Reader, limit int, consume func(code
 	readLine := func() (string, error) {
 		var line strings.Builder
 		for {
-			value, err := buffered.ReadByte()
-			if err != nil {
-				if errors.Is(err, io.EOF) && line.Len() > 0 {
-					return line.String(), nil
+			if buffered.Buffered() == 0 {
+				if _, err := buffered.Peek(1); err != nil {
+					if errors.Is(err, io.EOF) && line.Len() > 0 {
+						return line.String(), nil
+					}
+					return "", err
 				}
-				return "", err
 			}
+			avail, _ := buffered.Peek(buffered.Buffered())
 			if skipLF {
 				skipLF = false
-				if value == '\n' {
-					continue
+				if avail[0] == '\n' {
+					_, _ = buffered.Discard(1)
+					if len(avail) == 1 {
+						continue
+					}
+					avail = avail[1:]
 				}
 			}
-			if value == '\r' {
-				skipLF = true
-				return line.String(), nil
+			if idx := bytes.IndexAny(avail, "\r\n"); idx >= 0 {
+				if line.Len()+idx > limit {
+					return "", errors.New("model SSE line exceeds limit")
+				}
+				term := avail[idx]
+				var out string
+				if line.Len() == 0 {
+					out = string(avail[:idx])
+				} else {
+					line.Write(avail[:idx])
+					out = line.String()
+				}
+				_, _ = buffered.Discard(idx + 1)
+				if term == '\r' {
+					skipLF = true
+				}
+				return out, nil
 			}
-			if value == '\n' {
-				return line.String(), nil
-			}
-			if line.Len() >= limit {
+			if line.Len()+len(avail) > limit {
 				return "", errors.New("model SSE line exceeds limit")
 			}
-			line.WriteByte(value)
+			line.Write(avail)
+			_, _ = buffered.Discard(len(avail))
 		}
 	}
 	var data []string

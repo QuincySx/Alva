@@ -101,7 +101,7 @@ func (e *Exchange) Request(ctx context.Context, raw json.RawMessage) (result Res
 		}
 	}
 	if e.inbound == e.upstream {
-		body, err := patchModel(raw, e.upstream, e.options.Model, false)
+		body, err := patchValidatedModel(raw, e.upstream, e.options.Model, false)
 		return Result{Body: body, From: e.inbound, To: e.upstream, Converter: "native_identity", Quality: "identity"}, err
 	}
 	if err = validateRequestTools(e.inbound, e.upstream, raw, e.options.Limits); err != nil {
@@ -161,7 +161,7 @@ func (e *Exchange) Response(ctx context.Context, raw json.RawMessage) (Result, e
 		return Result{}, err
 	}
 	if e.inbound == e.upstream {
-		body, err := patchModel(raw, e.inbound, e.options.ResponseModel, true)
+		body, err := patchValidatedModel(raw, e.inbound, e.options.ResponseModel, true)
 		return Result{Body: body, From: e.upstream, To: e.inbound, Converter: "native_identity", Quality: "identity"}, err
 	}
 	if err := checkDynamicNativeKeys(raw); err != nil {
@@ -254,9 +254,9 @@ func (e *Exchange) NewResponseStream() (*ResponseStream, error) {
 	if err != nil {
 		return nil, err
 	}
-	stream := &ResponseStream{exchange: e, decoder: decoder, accumulator: wire.NewStreamAccumulator(e.options.Limits.MaxResponseBytes)}
+	stream := &ResponseStream{exchange: e, decoder: decoder}
 	if e.inbound != e.upstream {
-
+		stream.accumulator = wire.NewStreamAccumulator(e.options.Limits.MaxResponseBytes)
 		stream.state, err = magpie.NewEncoder(string(e.inbound), e.options.ResponseModel, e.request, func(frame magpie.Frame) error { return stream.deliverConverted(frame) })
 		if err != nil {
 			return nil, conversionError(err)

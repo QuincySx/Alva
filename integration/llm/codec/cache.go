@@ -18,14 +18,14 @@ func usageObject(protocol Protocol, object map[string]json.RawMessage) (map[stri
 	}
 	if protocol == Anthropic && object["message"] != nil {
 		var err error
-		parent, err = rawObject(object["message"], responseLimit)
+		parent, err = rawObjectValidated(object["message"])
 		if err != nil {
 			return nil, nil, "", err
 		}
 	}
 	if protocol == OpenAIResponses && object["response"] != nil {
 		var err error
-		parent, err = rawObject(object["response"], responseLimit)
+		parent, err = rawObjectValidated(object["response"])
 		if err != nil {
 			return nil, nil, "", err
 		}
@@ -33,7 +33,7 @@ func usageObject(protocol Protocol, object map[string]json.RawMessage) (map[stri
 	if parent[key] == nil || string(parent[key]) == "null" {
 		return nil, parent, key, nil
 	}
-	usage, err := rawObject(parent[key], responseLimit)
+	usage, err := rawObjectValidated(parent[key])
 	return usage, parent, key, err
 }
 func (p *cachePresence) observe(protocol Protocol, raw []byte) error {
@@ -41,6 +41,16 @@ func (p *cachePresence) observe(protocol Protocol, raw []byte) error {
 	if err != nil {
 		return err
 	}
+	return p.observeObject(protocol, object)
+}
+func (p *cachePresence) observeValidated(protocol Protocol, raw []byte) error {
+	object, err := rawObjectValidated(raw)
+	if err != nil {
+		return err
+	}
+	return p.observeObject(protocol, object)
+}
+func (p *cachePresence) observeObject(protocol Protocol, object map[string]json.RawMessage) error {
 	usage, _, _, err := usageObject(protocol, object)
 	if err != nil || usage == nil {
 		return err

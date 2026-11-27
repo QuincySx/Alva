@@ -194,3 +194,63 @@ func TestCrossSignedStateFailsBeforePrivateBodyOrTerminalDelivery(t *testing.T) 
 		}
 	}
 }
+
+func TestAnthropicWholeEventsAndStreamAlignUnsupportedBlockPolicy(t *testing.T) {
+	bodies := []struct {
+		name string
+		raw  string
+	}{
+		{"citations", `{"id":"r","model":"actual","type":"message","role":"assistant","content":[{"type":"text","text":"reply","citations":[{"type":"char_location","cited_text":"a"}]}],"stop_reason":"end_turn","usage":{"input_tokens":3,"output_tokens":2}}`},
+		{"server_tool_use", `{"id":"r","model":"actual","type":"message","role":"assistant","content":[{"type":"server_tool_use","id":"srvtoolu_1","name":"web_search","input":{"query":"go"}}],"stop_reason":"end_turn","usage":{"input_tokens":3,"output_tokens":2}}`},
+		{"mcp_tool_use", `{"id":"r","model":"actual","type":"message","role":"assistant","content":[{"type":"mcp_tool_use","id":"mcptoolu_1","name":"lookup","server_name":"docs","input":{}}],"stop_reason":"end_turn","usage":{"input_tokens":3,"output_tokens":2}}`},
+	}
+	for _, tc := range bodies {
+		t.Run(tc.name, func(t *testing.T) {
+			identity, err := NewExchange(Anthropic, Anthropic, Options{Model: "actual", ResponseModel: "alias", DefaultMaxOutputTokens: 1024})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err = identity.Request(context.Background(), []byte(requestFixtures[Anthropic])); err != nil {
+				t.Fatal(err)
+			}
+			res, err := identity.Response(context.Background(), []byte(tc.raw))
+			if err != nil {
+				t.Fatalf("identity route dropped native block: %v", err)
+			}
+			if !strings.Contains(string(res.Body), `"model":"alias"`) {
+				t.Fatalf("identity route failed to patch model: %s", res.Body)
+			}
+
+			cross, err := NewExchange(OpenAIChat, Anthropic, Options{Model: "actual", DefaultMaxOutputTokens: 1024})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err = cross.Request(context.Background(), []byte(requestFixtures[OpenAIChat])); err != nil {
+				t.Fatal(err)
+			}
+			_, err = cross.Response(context.Background(), []byte(tc.raw))
+			var loss *LossError
+			if !errors.As(err, &loss) {
+				t.Fatalf("cross conversion did not reject %s with LossError: %v", tc.name, err)
+			}
+		})
+	}
+
+	for _, event := range []string{
+		`{"type":"content_block_start","index":0,"content_block":{"type":"mcp_tool_use","id":"m1","name":"lookup"}}`,
+		`{"type":"content_block_delta","index":0,"delta":{"type":"citations_delta","citation":{"type":"char_location"}}}`,
+	} {
+		stream := newStreamFixture(t, Anthropic, Anthropic)
+		if err := stream.Push(context.Background(), Event{Data: []byte(streamFixtures[Anthropic][0])}, func(Event) error { return nil }); err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(event, "citations_delta") {
+			if err := stream.Push(context.Background(), Event{Data: []byte(`{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}`)}, func(Event) error { return nil }); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := stream.Push(context.Background(), Event{Data: []byte(event)}, func(Event) error { return nil }); err == nil {
+			t.Fatalf("stream accepted unsupported Anthropic event: %s", event)
+		}
+	}
+}

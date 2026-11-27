@@ -76,3 +76,38 @@ func TestUnsupportedResponsesStopSequencesAreNotIgnored(t *testing.T) {
 		t.Fatal("unsupported stop silently ignored")
 	}
 }
+
+func TestUnsupportedSamplingAndReasoningAreRejectedExplicitly(t *testing.T) {
+	temp, topP := 0.5, 0.8
+	high, none := wire.ReasoningHigh, wire.ReasoningNone
+	smallTokens := uint32(1024)
+	cases := []struct {
+		name   string
+		kind   Protocol
+		model  string
+		config wire.ModelConfig
+	}{
+		{"anthropic_opus47_temperature", Anthropic, "claude-opus-4-7", wire.ModelConfig{Temperature: &temp}},
+		{"anthropic_sonnet50_topp", Anthropic, "claude-sonnet-5-0", wire.ModelConfig{TopP: &topP}},
+		{"anthropic_fable_temperature", Anthropic, "claude-fable-5-1", wire.ModelConfig{Temperature: &temp}},
+		{"anthropic_fable_reasoning_none", Anthropic, "claude-fable-5-1", wire.ModelConfig{ReasoningEffort: &none}},
+		{"anthropic_legacy_budget_too_small", Anthropic, "claude-sonnet-4-5", wire.ModelConfig{MaxTokens: &smallTokens, ReasoningEffort: &high}},
+		{"openai_chat_gpt4o_reasoning", OpenAIChat, "gpt-4o", wire.ModelConfig{ReasoningEffort: &high}},
+		{"openai_responses_o1mini_reasoning", OpenAIResponses, "o1-mini", wire.ModelConfig{ReasoningEffort: &high}},
+		{"openai_chat_o3_reasoning_none", OpenAIChat, "o3", wire.ModelConfig{ReasoningEffort: &none}},
+		{"gemini_20_reasoning", Gemini, "gemini-2.0-flash", wire.ModelConfig{ReasoningEffort: &high}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var err error
+			if tc.kind == OpenAIChat {
+				_, err = encodeChatFixture(Request{Model: tc.model, MaxOutputTokens: 1024}, Request{Config: tc.config})
+			} else {
+				_, err = encodeNativeFixture(tc.kind, Request{Model: tc.model, MaxOutputTokens: 1024}, Request{Config: tc.config})
+			}
+			if err == nil {
+				t.Fatalf("unsupported parameter silently discarded for %s/%s", tc.kind, tc.model)
+			}
+		})
+	}
+}

@@ -44,8 +44,8 @@ func (s *ResponseStream) Push(ctx context.Context, event Event, emit func(Event)
 		return errors.New("stream callback required and stream must remain open")
 	}
 	if string(event.Data) != "[DONE]" {
-		if err = validateNativeJSON(event.Data, s.exchange.options.Limits.MaxEventBytes); err != nil {
-			return err
+		if len(event.Data) > s.exchange.options.Limits.MaxEventBytes {
+			return errors.New("native model event exceeds bounds")
 		}
 		if s.exchange.upstream != s.exchange.inbound {
 			if err = checkDynamicNativeKeys(event.Data); err != nil {
@@ -77,19 +77,19 @@ func (s *ResponseStream) Push(ctx context.Context, event Event, emit func(Event)
 	}); err != nil {
 		return err
 	}
-	if string(event.Data) != "[DONE]" {
-		if err = s.presence.observe(s.exchange.upstream, event.Data); err != nil {
-			return err
-		}
-	}
 	if s.state == nil {
 		if string(event.Data) != "[DONE]" {
-			event.Data, err = patchModel(event.Data, s.exchange.inbound, s.exchange.options.ResponseModel, true)
+			event.Data, err = patchValidatedModel(event.Data, s.exchange.inbound, s.exchange.options.ResponseModel, true)
 			if err != nil {
 				return err
 			}
 		}
 		return s.deliver(ctx, event, emit)
+	}
+	if string(event.Data) != "[DONE]" {
+		if err = s.presence.observeValidated(s.exchange.upstream, event.Data); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -202,37 +202,58 @@ func terminalEvent(protocol Protocol, event Event) bool {
 	if string(event.Data) == "[DONE]" {
 		return true
 	}
-	var value struct {
-		Type    string
-		Choices []struct {
-			Finish *string `json:"finish_reason"`
-		}
-		Delta      json.RawMessage
-		Candidates []struct {
-			Finish string `json:"finishReason"`
-		}
-	}
-	if json.Unmarshal(event.Data, &value) != nil {
-		return true
-	}
 	switch protocol {
 	case OpenAIChat:
+		var value struct {
+			Choices []struct {
+				Finish *string `json:"finish_reason"`
+			}
+		}
+		if json.Unmarshal(event.Data, &value) != nil {
+			return true
+		}
 		for _, choice := range value.Choices {
 			if choice.Finish != nil {
 				return true
 			}
 		}
 	case OpenAIResponses:
-		return value.Type == "response.completed" || value.Type == "response.failed" || value.Type == "response.incomplete"
-	case Anthropic:
-		var delta struct {
-			Stop *string `json:"stop_reason"`
+		var value struct {
+			Type string
 		}
-		if len(value.Delta) > 0 && json.Unmarshal(value.Delta, &delta) != nil {
+		if json.Unmarshal(event.Data, &value) != nil {
 			return true
 		}
-		return value.Type == "message_stop" || value.Type == "message_delta" && delta.Stop != nil
+		return value.Type == "response.completed" || value.Type == "response.failed" || value.Type == "response.incomplete"
+	case Anthropic:
+		var value struct {
+			Type  string
+			Delta json.RawMessage
+		}
+		if json.Unmarshal(event.Data, &value) != nil {
+			return true
+		}
+		if value.Type == "message_stop" {
+			return true
+		}
+		if value.Type == "message_delta" && len(value.Delta) > 0 {
+			var delta struct {
+				Stop *string `json:"stop_reason"`
+			}
+			if json.Unmarshal(value.Delta, &delta) != nil {
+				return true
+			}
+			return delta.Stop != nil
+		}
 	case Gemini:
+		var value struct {
+			Candidates []struct {
+				Finish string `json:"finishReason"`
+			}
+		}
+		if json.Unmarshal(event.Data, &value) != nil {
+			return true
+		}
 		for _, candidate := range value.Candidates {
 			if candidate.Finish != "" {
 				return true

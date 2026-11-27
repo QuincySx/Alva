@@ -201,3 +201,48 @@ func TestTransportAcceptsRemoteHTTPButKeepsEndpointRules(t *testing.T) {
 		}
 	}
 }
+
+type chunkedReader struct {
+	chunks []string
+}
+
+func (r *chunkedReader) Read(p []byte) (int, error) {
+	if len(r.chunks) == 0 {
+		return 0, io.EOF
+	}
+	n := copy(p, r.chunks[0])
+	if n < len(r.chunks[0]) {
+		r.chunks[0] = r.chunks[0][n:]
+	} else {
+		r.chunks = r.chunks[1:]
+	}
+	return n, nil
+}
+
+func TestSSEReadSliceSplitCRLFLongLinesAndExactLimit(t *testing.T) {
+	// Split CRLF across reads and lines exceeding bufio's 4096 buffer.
+	longText := strings.Repeat("a", 5000)
+	reader := &chunkedReader{chunks: []string{
+		"data: " + longText + "\r",
+		"\n\r",
+		"\ndata: tail\r",
+		"data: more\r\r",
+	}}
+	var events []string
+	if err := readSSE(context.Background(), reader, 8192, func(e codec.Event) (bool, error) {
+		events = append(events, string(e.Data))
+		return false, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != 2 || events[0] != longText || events[1] != "tail\nmore" {
+		t.Fatalf("split CRLF/long SSE framing mismatch: %#v", events)
+	}
+	exact := strings.Repeat("x", 16)
+	if err := readSSE(context.Background(), strings.NewReader("data: "+exact[6:]+"\n\n"), 16, func(codec.Event) (bool, error) { return false, nil }); err != nil {
+		t.Fatalf("exact limit line rejected: %v", err)
+	}
+	if err := readSSE(context.Background(), strings.NewReader(strings.Repeat("x", 17)+"\n\n"), 16, func(codec.Event) (bool, error) { return false, nil }); err == nil {
+		t.Fatal("over-limit line accepted")
+	}
+}

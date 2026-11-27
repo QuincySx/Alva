@@ -99,6 +99,7 @@ func validateComplete(protocol, target Protocol, raw []byte, limits Limits) erro
 			Content    []struct {
 				Type, ID, Name string
 				Input          json.RawMessage
+				Citations      json.RawMessage
 			}
 		}
 		if json.Unmarshal(raw, &response) != nil || response.Type != "message" || response.Role != "assistant" || response.Content == nil {
@@ -114,6 +115,20 @@ func validateComplete(protocol, target Protocol, raw []byte, limits Limits) erro
 			if block.Type == "tool_use" {
 				if err := tool(block.ID, block.Name, block.Input); err != nil {
 					return err
+				}
+			}
+			if protocol != target {
+				switch block.Type {
+				case "text":
+					if len(block.Citations) > 0 && string(block.Citations) != "null" {
+						var citations []json.RawMessage
+						if json.Unmarshal(block.Citations, &citations) != nil || len(citations) > 0 {
+							return &LossError{Diagnostics: []Diagnostic{{Code: "anthropic_citations_unsupported", Path: "content.citations", Message: "Anthropic citations cannot be preserved across protocol conversion", Severity: Error, From: protocol, To: target}}}
+						}
+					}
+				case "tool_use", "thinking", "redacted_thinking":
+				default:
+					return &LossError{Diagnostics: []Diagnostic{{Code: "unsupported_anthropic_block", Path: "content.type", Message: "Anthropic content block type cannot be preserved across protocol conversion", Severity: Error, From: protocol, To: target}}}
 				}
 			}
 		}
