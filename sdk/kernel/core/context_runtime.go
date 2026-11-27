@@ -15,9 +15,10 @@ import (
 )
 
 type ContextRuntime struct {
-	agentID string
-	system  *abi.ContextSystem
-	pending []abi.Injection
+	agentID    string
+	system     *abi.ContextSystem
+	pending    []abi.Injection
+	messageSeq int
 }
 
 func NewContextRuntime(agentID string, system *abi.ContextSystem) *ContextRuntime {
@@ -114,7 +115,11 @@ func (runtime *ContextRuntime) OnMessage(ctx context.Context, message wire.Messa
 	if runtime.system == nil {
 		return nil
 	}
-	message = wire.CloneMessages([]wire.Message{message})[0]
+	message = wire.CloneMessage(message)
+	if message.ID == "" {
+		message.ID = fmt.Sprintf("%s/message/%d", runtime.agentID, runtime.messageSeq)
+		runtime.messageSeq++
+	}
 	entry := abi.ContextEntry{ID: message.ID, Message: message, Metadata: abi.ContextMetadata{Layer: abi.RuntimeInject, Priority: abi.Normal, EstimatedTokens: estimateMessages([]wire.Message{message}, runtime.system.Counter)}}
 	if hook, ok := runtime.system.Hooks.(abi.ContextIngestHook); ok {
 		action, err := hook.Ingest(ctx, runtime.system.Handle, runtime.agentID, entry)
@@ -132,8 +137,12 @@ func (runtime *ContextRuntime) OnMessage(ctx context.Context, message wire.Messa
 			if action.Message == nil {
 				return errors.New("context ingest modify missing message")
 			}
-			entry.Message = wire.CloneMessages([]wire.Message{*action.Message})[0]
+			entry.Message = wire.CloneMessage(*action.Message)
 			entry.Message.ID = entry.ID
+			if err := entry.Message.Validate(); err != nil {
+				return fmt.Errorf("invalid context ingest message: %w", err)
+			}
+			entry.Metadata.EstimatedTokens = estimateMessages([]wire.Message{entry.Message}, runtime.system.Counter)
 			if action.Priority != nil {
 				entry.Metadata.Priority = *action.Priority
 			}
@@ -157,6 +166,9 @@ func (runtime *ContextRuntime) OnMessage(ctx context.Context, message wire.Messa
 	return nil
 }
 func (runtime *ContextRuntime) Prepare(ctx context.Context, prompt []string, messages []wire.Message) ([]string, []wire.Message, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, nil, err
+	}
 	if err := validateContextSystem(runtime.system); err != nil {
 		return nil, nil, err
 	}
@@ -165,11 +177,6 @@ func (runtime *ContextRuntime) Prepare(ctx context.Context, prompt []string, mes
 	if runtime.system == nil {
 		return prompts, working, nil
 	}
-	for i := range working {
-		if working[i].ID == "" {
-			working[i].ID = fmt.Sprintf("%s/message/%d", runtime.agentID, i)
-		}
-	}
 	if len(runtime.pending) > 0 {
 		pending := runtime.pending
 		runtime.pending = nil
@@ -177,6 +184,11 @@ func (runtime *ContextRuntime) Prepare(ctx context.Context, prompt []string, mes
 			if err := runtime.system.Apply.ApplyInjections(ctx, pending, &prompts, &working); err != nil {
 				return nil, nil, err
 			}
+		}
+	}
+	for i := range working {
+		if working[i].ID == "" {
+			working[i].ID = fmt.Sprintf("%s/message/%d", runtime.agentID, i)
 		}
 	}
 	budget := runtime.system.BudgetTokens
@@ -236,6 +248,9 @@ func (runtime *ContextRuntime) Prepare(ctx context.Context, prompt []string, mes
 	return prompts, working, nil
 }
 func (runtime *ContextRuntime) AfterTurn(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if err := validateContextSystem(runtime.system); err != nil {
 		return err
 	}

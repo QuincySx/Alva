@@ -41,11 +41,10 @@ func (middleware *LoopDetectionMiddleware) AfterModel(_ context.Context, runtime
 	var calls []string
 	for _, block := range message.Content {
 		if block.ToolCall != nil {
-			var canonical any
-			if err := json.Unmarshal(block.ToolCall.Arguments, &canonical); err != nil {
+			encoded, err := canonicalizeJSON(block.ToolCall.Arguments)
+			if err != nil {
 				return err
 			}
-			encoded, _ := json.Marshal(canonical)
 			calls = append(calls, block.ToolCall.Name+"\x00"+string(encoded))
 		}
 	}
@@ -80,4 +79,89 @@ func (middleware *LoopDetectionMiddleware) AfterModel(_ context.Context, runtime
 		middleware.OnWarning(runtime, count)
 	}
 	return nil
+}
+
+func canonicalizeJSON(raw json.RawMessage) ([]byte, error) {
+	start := 0
+	for start < len(raw) {
+		switch raw[start] {
+		case ' ', '\t', '\r', '\n':
+			start++
+		default:
+			goto parsed
+		}
+	}
+parsed:
+	if start >= len(raw) {
+		return nil, errors.New("unexpected end of JSON input")
+	}
+	switch raw[start] {
+	case '{':
+		var obj map[string]json.RawMessage
+		if err := json.Unmarshal(raw, &obj); err != nil {
+			return nil, err
+		}
+		keys := make([]string, 0, len(obj))
+		for key := range obj {
+			keys = append(keys, key)
+		}
+		sort.Strings(keys)
+		out := make([]byte, 0, len(raw))
+		out = append(out, '{')
+		for i, key := range keys {
+			if i > 0 {
+				out = append(out, ',')
+			}
+			keyBytes, err := json.Marshal(key)
+			if err != nil {
+				return nil, err
+			}
+			valBytes, err := canonicalizeJSON(obj[key])
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, keyBytes...)
+			out = append(out, ':')
+			out = append(out, valBytes...)
+		}
+		out = append(out, '}')
+		return out, nil
+	case '[':
+		var arr []json.RawMessage
+		if err := json.Unmarshal(raw, &arr); err != nil {
+			return nil, err
+		}
+		out := make([]byte, 0, len(raw))
+		out = append(out, '[')
+		for i, elem := range arr {
+			if i > 0 {
+				out = append(out, ',')
+			}
+			valBytes, err := canonicalizeJSON(elem)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, valBytes...)
+		}
+		out = append(out, ']')
+		return out, nil
+	case '"':
+		var s string
+		if err := json.Unmarshal(raw, &s); err != nil {
+			return nil, err
+		}
+		return json.Marshal(s)
+	case 't', 'f', 'n':
+		var v any
+		if err := json.Unmarshal(raw, &v); err != nil {
+			return nil, err
+		}
+		return json.Marshal(v)
+	default:
+		var num json.Number
+		if err := json.Unmarshal(raw, &num); err != nil {
+			return nil, err
+		}
+		return json.Marshal(num)
+	}
 }

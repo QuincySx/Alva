@@ -38,7 +38,7 @@ func executeTool(ctx context.Context, execution abi.ToolExecutionContext, tool a
 			}
 			audit.before.observe(layer, i, started, err)
 			if err != nil {
-				if onlyToolBlocked(err) {
+				if ctx.Err() == nil && onlyToolBlocked(err) {
 					result := wire.ToolResult{CallID: frozen.ID, IsError: true, Content: []wire.ContentBlock{{Kind: wire.ContentText, Text: err.Error()}}}
 					return afterTool(ctx, execution, frozen, result, middleware, audit)
 				}

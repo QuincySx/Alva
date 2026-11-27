@@ -192,7 +192,10 @@ func (model wrappedModel) Stream(ctx context.Context, request abi.ModelRequest, 
 				}
 				leaseMu.Unlock()
 				invocation.retainPublishedFailure(err)
-				model.audit.observe(layer, index, started, err)
+				invocation.mu.Lock()
+				observedErr := mergeInvocationErrors(err, invocation.failure)
+				invocation.mu.Unlock()
+				model.audit.observe(layer, index, started, observedErr)
 				return err
 			}
 		}

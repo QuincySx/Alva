@@ -82,12 +82,10 @@ func (DefaultAgentLoop) Run(ctx context.Context, config RunConfig, input []wire.
 	var touchedLogs []abi.ConversationLog
 	touch := func(log abi.ConversationLog) {
 		// Logical IDs can legitimately be backed by distinct pending writers.
-		// Deduplicate only comparable actual handles, never by session ID.
-		if reflect.ValueOf(log).Comparable() {
-			for _, existing := range touchedLogs {
-				if reflect.TypeOf(existing) == reflect.TypeOf(log) && reflect.ValueOf(existing).Comparable() && existing == log {
-					return
-				}
+		// Deduplicate only identical handles/value copies, never by session ID.
+		for _, existing := range touchedLogs {
+			if sameLogIdentity(existing, log) {
+				return
 			}
 		}
 		touchedLogs = append(touchedLogs, log)
@@ -176,7 +174,7 @@ func (DefaultAgentLoop) Run(ctx context.Context, config RunConfig, input []wire.
 				message := *record.Message
 				if err := invokeHookPhase(ctx, session, diagnostics, runID, "input_committed", config.Middleware, false, func(layer abi.Middleware) (bool, error) {
 					if hook, ok := layer.(abi.InputCommittedHook); ok {
-						return true, hook.InputCommitted(ctx, runtime, wire.CloneMessages([]wire.Message{message})[0])
+						return true, hook.InputCommitted(ctx, runtime, wire.CloneMessage(message))
 					}
 					return false, nil
 				}); err != nil {
@@ -380,7 +378,7 @@ func (DefaultAgentLoop) Run(ctx context.Context, config RunConfig, input []wire.
 		}
 		// The committed store value is authoritative, including AfterModel
 		// changes and store-owned identity. Never expose a mutable record alias.
-		committedMessage := wire.CloneMessages([]wire.Message{*committed[0].Message})[0]
+		committedMessage := wire.CloneMessage(*committed[0].Message)
 		messageReference := reference(session.ID(), committed[0])
 		emitErr := emit(abi.Event{Kind: abi.EventMessageCommitted, Message: &committedMessage, Record: &messageReference})
 		commitHookBatches(ctx, session, diagnostics, prepareAudit...)
@@ -448,7 +446,7 @@ func collectObserved(ctx context.Context, model abi.LanguageModel, request abi.M
 		case wire.ChunkReasoning:
 			return emit(abi.Event{Kind: abi.EventReasoningDelta, Text: chunk.Text})
 		case wire.ChunkContentBlock:
-			block := wire.CloneContent([]wire.ContentBlock{*chunk.ContentBlock})[0]
+			block := wire.CloneContentBlock(*chunk.ContentBlock)
 			return emit(abi.Event{Kind: abi.EventContentBlock, ContentBlock: &block})
 		case wire.ChunkUsage:
 			eventUsage := wire.CloneUsage(*chunk.Usage)
@@ -459,12 +457,14 @@ func collectObserved(ctx context.Context, model abi.LanguageModel, request abi.M
 	callbackMu.Lock()
 	defer callbackMu.Unlock()
 	callbackOpen = false
-	message := accumulator.Snapshot()
+	var message wire.Message
 	var finishErr error
 	// A transport/cancellation failure already explains an interrupted stream;
 	// missing finish is a protocol error only on otherwise successful EOF.
 	if err == nil && callbackErr == nil && ctx.Err() == nil {
 		message, finishErr = accumulator.Finish()
+	} else {
+		message = accumulator.Snapshot()
 	}
 	err = errors.Join(err, callbackErr, finishErr)
 	calls, callErr := responseCalls(message)
@@ -554,4 +554,66 @@ func newID() (string, error) {
 		return "", err
 	}
 	return hex.EncodeToString(bytes[:]), nil
+}
+func sameLogIdentity(left, right abi.ConversationLog) bool {
+	if left == nil || right == nil {
+		return left == right
+	}
+	if reflect.TypeOf(left) != reflect.TypeOf(right) {
+		return false
+	}
+	vl, vr := reflect.ValueOf(left), reflect.ValueOf(right)
+	if vl.Comparable() {
+		return left == right
+	}
+	return sameShallowValue(vl, vr)
+}
+func sameShallowValue(a, b reflect.Value) bool {
+	if !a.IsValid() || !b.IsValid() {
+		return a.IsValid() == b.IsValid()
+	}
+	if a.Type() != b.Type() {
+		return false
+	}
+	switch a.Kind() {
+	case reflect.Bool:
+		return a.Bool() == b.Bool()
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		return a.Int() == b.Int()
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
+		return a.Uint() == b.Uint()
+	case reflect.Float32, reflect.Float64:
+		return a.Float() == b.Float()
+	case reflect.Complex64, reflect.Complex128:
+		return a.Complex() == b.Complex()
+	case reflect.String:
+		return a.String() == b.String()
+	case reflect.Chan, reflect.Map, reflect.Pointer, reflect.UnsafePointer:
+		return a.Pointer() == b.Pointer()
+	case reflect.Func:
+		return a.IsNil() && b.IsNil()
+	case reflect.Slice:
+		return a.IsNil() == b.IsNil() && a.Pointer() == b.Pointer() && a.Len() == b.Len() && a.Cap() == b.Cap()
+	case reflect.Interface:
+		if a.IsNil() || b.IsNil() {
+			return a.IsNil() == b.IsNil()
+		}
+		return sameShallowValue(a.Elem(), b.Elem())
+	case reflect.Array:
+		for i := 0; i < a.Len(); i++ {
+			if !sameShallowValue(a.Index(i), b.Index(i)) {
+				return false
+			}
+		}
+		return true
+	case reflect.Struct:
+		for i := 0; i < a.NumField(); i++ {
+			if !sameShallowValue(a.Field(i), b.Field(i)) {
+				return false
+			}
+		}
+		return true
+	default:
+		return false
+	}
 }

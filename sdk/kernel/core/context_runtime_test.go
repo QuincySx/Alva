@@ -255,3 +255,88 @@ func TestSuccessfulRunIsNotFailedByCancellationDuringSettlement(t *testing.T) {
 		t.Fatal("settled success changed after late cancellation", err, hook.observed, hook.context, log.flushes)
 	}
 }
+
+type probeContextHooks struct {
+	ingestedIDs []string
+	assembled   []abi.ContextEntry
+	afterTurns  int
+	modifyTo    *wire.Message
+}
+
+func (probeContextHooks) Name() string { return "probe-context" }
+func (h *probeContextHooks) Ingest(_ context.Context, _ abi.ContextHandle, _ string, entry abi.ContextEntry) (abi.IngestAction, error) {
+	h.ingestedIDs = append(h.ingestedIDs, entry.ID)
+	if h.modifyTo != nil {
+		return abi.IngestAction{Kind: abi.IngestModify, Message: h.modifyTo}, nil
+	}
+	return abi.IngestAction{Kind: abi.IngestKeep}, nil
+}
+func (h *probeContextHooks) OnMessage(_ context.Context, _ abi.ContextHandle, _ string, message wire.Message) ([]abi.Injection, error) {
+	return []abi.Injection{{Kind: abi.InjectMessage, Message: &wire.Message{Role: wire.RoleUser, Content: []wire.ContentBlock{{Kind: wire.ContentText, Text: "injected-" + message.ID}}}}}, nil
+}
+func (h *probeContextHooks) Assemble(_ context.Context, _ abi.ContextHandle, _ string, entries []abi.ContextEntry, _ int) ([]abi.ContextEntry, error) {
+	h.assembled = append([]abi.ContextEntry(nil), entries...)
+	return entries, nil
+}
+func (h *probeContextHooks) AfterTurn(context.Context, abi.ContextHandle, string) error {
+	h.afterTurns++
+	return nil
+}
+
+type probeContextHandle struct{ abi.ContextHandle }
+
+func (probeContextHandle) InjectMessage(string, abi.ContextLayer, wire.Message) error { return nil }
+func (probeContextHandle) TagPriority(string, string, abi.Priority) error             { return nil }
+func (probeContextHandle) ReadMessage(string, string) (abi.ContextEntry, bool) {
+	return abi.ContextEntry{}, false
+}
+func (probeContextHandle) Budget(string) abi.BudgetInfo { return abi.BudgetInfo{BudgetTokens: 10000} }
+
+type probeContextApply struct{}
+
+func (probeContextApply) ApplyInjections(_ context.Context, injections []abi.Injection, _ *[]string, messages *[]wire.Message) error {
+	for _, inj := range injections {
+		if inj.Kind == abi.InjectMessage && inj.Message != nil {
+			*messages = append(*messages, *inj.Message)
+		}
+	}
+	return nil
+}
+func (probeContextApply) ApplyCompressions(context.Context, []abi.CompressAction, *[]wire.Message, abi.ContextHandle, string) error {
+	return nil
+}
+
+func TestContextRuntimeAssignsIDsAndChecksCancellationAndIngestModify(t *testing.T) {
+	hooks := &probeContextHooks{}
+	system := &abi.ContextSystem{Hooks: hooks, Handle: probeContextHandle{}, Apply: probeContextApply{}}
+	rt := NewContextRuntime("agent", system)
+
+	if err := rt.OnMessage(t.Context(), wire.TextMessage(wire.RoleUser, "hello")); err != nil {
+		t.Fatal(err)
+	}
+	if len(hooks.ingestedIDs) != 1 || hooks.ingestedIDs[0] == "" {
+		t.Fatalf("expected OnMessage to assign non-empty ID, got %v", hooks.ingestedIDs)
+	}
+	_, working, err := rt.Prepare(t.Context(), []string{"sys"}, []wire.Message{wire.TextMessage(wire.RoleUser, "hello")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(working) != 2 || len(hooks.assembled) != 2 || hooks.assembled[1].ID == "" {
+		t.Fatalf("expected post-ApplyInjections ID assignment, assembled=%+v", hooks.assembled)
+	}
+
+	canceled, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, _, err := rt.Prepare(canceled, nil, nil); !errors.Is(err, context.Canceled) {
+		t.Fatalf("expected Prepare to reject canceled ctx, got %v", err)
+	}
+	if err := rt.AfterTurn(canceled); !errors.Is(err, context.Canceled) || hooks.afterTurns != 0 {
+		t.Fatalf("expected AfterTurn to reject canceled ctx before hook, got err=%v calls=%d", err, hooks.afterTurns)
+	}
+
+	invalidMsg := wire.Message{Role: wire.Role("bogus")}
+	hooks.modifyTo = &invalidMsg
+	if err := rt.OnMessage(t.Context(), wire.TextMessage(wire.RoleUser, "bad")); err == nil {
+		t.Fatal("expected IngestModify with invalid message to fail")
+	}
+}

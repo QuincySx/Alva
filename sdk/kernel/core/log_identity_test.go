@@ -57,3 +57,44 @@ func TestLoopSettlesValueLogWithDynamicConfiguration(t *testing.T) {
 		})
 	}
 }
+
+type multiTurnProbeModel struct {
+	turns int
+}
+
+func (m *multiTurnProbeModel) Stream(_ context.Context, _ abi.ModelRequest, emit func(wire.StreamChunk) error) error {
+	m.turns++
+	if m.turns < 5 {
+		call := wire.ToolCall{ID: "call", Name: "unknown_tool", Arguments: []byte(`{}`)}
+		if err := emit(wire.StreamChunk{Kind: wire.ChunkToolCall, ToolCall: &call}); err != nil {
+			return err
+		}
+	} else {
+		if err := emit(wire.StreamChunk{Kind: wire.ChunkText, Text: "done"}); err != nil {
+			return err
+		}
+	}
+	return emit(wire.StreamChunk{Kind: wire.ChunkFinish})
+}
+
+func TestLoopFlushesNonComparableValueLogOnceAcrossTurns(t *testing.T) {
+	flushes := 0
+	log := configuredValueLog{config: map[string]string{"backend": "custom"}, flushes: &flushes}
+	state, err := abi.NewAgentState(&multiTurnProbeModel{}, log, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := (DefaultAgentLoop{}).Run(t.Context(), RunConfig{State: state}, nil, func(abi.Event) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if flushes != 1 {
+		t.Fatalf("expected 1 flush for unchanged non-comparable value log across 5 turns, got %d", flushes)
+	}
+}
+
+func TestSameLogIdentityHandlesNilLogs(t *testing.T) {
+	var empty *configuredValueLog
+	if !sameLogIdentity(nil, nil) || sameLogIdentity(nil, empty) || sameLogIdentity(empty, nil) {
+		t.Fatal("nil log identity mismatch")
+	}
+}

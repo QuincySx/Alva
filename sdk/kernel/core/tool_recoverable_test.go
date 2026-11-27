@@ -72,6 +72,24 @@ func TestUntypedMixedAndCanceledErrorsStillAbort(t *testing.T) {
 			}
 		}
 	}
+	// BeforeTool veto on an already-canceled context must also abort, never invoke AfterTool.
+	afterCalled := false
+	afterProbe := &afterToolProbe{called: &afterCalled}
+	_, got := executeTool(canceled, abi.ToolExecutionContext{}, recoverableTool{}, call, []abi.Middleware{beforeToolFixture{&abi.ToolBlockedError{Reason: "veto"}}, afterProbe}, nil)
+	if !errors.Is(got, context.Canceled) && got == nil {
+		t.Fatal("canceled BeforeTool veto was converted to tool result")
+	}
+	if got == nil || afterCalled {
+		t.Fatalf("canceled BeforeTool veto did not abort cleanly: err=%v afterCalled=%v", got, afterCalled)
+	}
+}
+
+type afterToolProbe struct{ called *bool }
+
+func (afterToolProbe) Name() string { return "after-probe" }
+func (p afterToolProbe) AfterTool(context.Context, abi.ToolExecutionContext, wire.ToolCall, *wire.ToolResult) error {
+	*p.called = true
+	return nil
 }
 
 func TestAuditSeparatesToolFailureFromPolicyVeto(t *testing.T) {

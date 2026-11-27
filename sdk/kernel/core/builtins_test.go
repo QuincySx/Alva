@@ -139,3 +139,80 @@ func TestOnlyExplicitBeforeToolVetoAndUnknownToolAreRecoverable(t *testing.T) {
 		t.Fatal("unknown tool did not give safe model feedback", result, err)
 	}
 }
+
+func TestParentDeadlineDoesNotReportErrToolTimeout(t *testing.T) {
+	middleware := ToolTimeoutMiddleware{Timeout: time.Second}
+	parentCtx, cancel := context.WithTimeout(context.Background(), 5*time.Millisecond)
+	defer cancel()
+	_, err := middleware.WrapTool(parentCtx, abi.ToolExecutionContext{}, wire.ToolCall{}, func(ctx context.Context, _ abi.ToolExecutionContext, _ wire.ToolCall) (wire.ToolResult, error) {
+		<-ctx.Done()
+		return wire.ToolResult{}, ctx.Err()
+	})
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("expected context.DeadlineExceeded, got %v", err)
+	}
+	if errors.Is(err, ErrToolTimeout) {
+		t.Fatalf("parent deadline misclassified as ErrToolTimeout: %v", err)
+	}
+}
+
+func TestLoopDetectionPreserves64BitIntegerPrecision(t *testing.T) {
+	middleware, err := NewLoopDetectionMiddleware(1, 2, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runtime := abi.RuntimeContext{State: testState(t, "int64-precision")}
+	if err := middleware.OnRunStart(context.Background(), runtime); err != nil {
+		t.Fatal(err)
+	}
+	msg1 := wire.Message{Role: wire.RoleAssistant, Content: []wire.ContentBlock{{Kind: wire.ContentToolCall, ToolCall: &wire.ToolCall{ID: "c1", Name: "t", Arguments: json.RawMessage(`{"id":9223372036854775807}`)}}}}
+	msg2 := wire.Message{Role: wire.RoleAssistant, Content: []wire.ContentBlock{{Kind: wire.ContentToolCall, ToolCall: &wire.ToolCall{ID: "c2", Name: "t", Arguments: json.RawMessage(`{"id":9223372036854775806}`)}}}}
+	if err := middleware.AfterModel(context.Background(), runtime, &msg1); err != nil {
+		t.Fatal(err)
+	}
+	if err := middleware.AfterModel(context.Background(), runtime, &msg2); err != nil {
+		t.Fatal(err)
+	}
+	if msg2.Content[0].ToolCall == nil {
+		t.Fatal("distinct 64-bit integers collided in loop detection")
+	}
+}
+
+type swallowingModelWrapper struct{}
+
+func (swallowingModelWrapper) Name() string { return "swallowing-wrapper" }
+func (swallowingModelWrapper) WrapModel(ctx context.Context, r abi.RuntimeContext, q abi.ModelRequest, emit func(wire.StreamChunk) error, next abi.ModelFunc) error {
+	_ = next(ctx, r, q, emit)
+	return nil
+}
+
+func TestWrappedModelAuditRetainsPublishedFailureWhenSwallowed(t *testing.T) {
+	modelErr := errors.New("stream broke after first chunk")
+	model := modelFuncForCoreTest(func(_ context.Context, _ abi.ModelRequest, emit func(wire.StreamChunk) error) error {
+		if err := emit(wire.StreamChunk{Kind: wire.ChunkText, Text: "partial"}); err != nil {
+			return err
+		}
+		return modelErr
+	})
+	audit := newHookBatch("run", "wrap_model", "")
+	state := testState(t, "audit-swallow")
+	err := wrappedModel{
+		actual:     model,
+		runtime:    abi.RuntimeContext{RunID: "run", State: state},
+		middleware: []abi.Middleware{swallowingModelWrapper{}},
+		audit:      audit,
+	}.Stream(context.Background(), abi.ModelRequest{}, func(wire.StreamChunk) error { return nil })
+	if !errors.Is(err, modelErr) {
+		t.Fatalf("expected published failure, got %v", err)
+	}
+	trace, ok := audit.trace()
+	if !ok || len(trace.Calls) != 1 || trace.Calls[0].Outcome != "error" {
+		t.Fatalf("audit recorded ok despite published failure: %+v", trace)
+	}
+}
+
+type modelFuncForCoreTest func(context.Context, abi.ModelRequest, func(wire.StreamChunk) error) error
+
+func (fn modelFuncForCoreTest) Stream(ctx context.Context, request abi.ModelRequest, emit func(wire.StreamChunk) error) error {
+	return fn(ctx, request, emit)
+}

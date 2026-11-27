@@ -27,7 +27,7 @@ func (middleware ToolTimeoutMiddleware) WrapTool(ctx context.Context, execution 
 	deadline, cancel := context.WithTimeout(ctx, middleware.Timeout)
 	defer cancel()
 	result, err := next(deadline, execution, call)
-	if errors.Is(deadline.Err(), context.DeadlineExceeded) {
+	if ctx.Err() == nil && errors.Is(deadline.Err(), context.DeadlineExceeded) {
 		return result, errors.Join(ErrToolTimeout, deadline.Err(), err)
 	}
 	return result, err
