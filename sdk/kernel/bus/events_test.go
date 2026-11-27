@@ -81,3 +81,40 @@ func TestTopicConcurrentCloseAndPublish(t *testing.T) {
 	go func() { defer wait.Done(); sub.Close() }()
 	wait.Wait()
 }
+
+func TestTopicConcurrentPublishMatchesCloneOrder(t *testing.T) {
+	var cloneOrder []int
+	topic, err := NewTopic[int](64, func(value int) int {
+		cloneOrder = append(cloneOrder, value)
+		return value
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sub := topic.Subscribe()
+	defer sub.Close()
+
+	const publishers = 4
+	const perPublisher = 10
+	var wg sync.WaitGroup
+	wg.Add(publishers)
+	for p := 0; p < publishers; p++ {
+		go func(base int) {
+			defer wg.Done()
+			for i := 0; i < perPublisher; i++ {
+				topic.Publish(base*100 + i)
+			}
+		}(p)
+	}
+	wg.Wait()
+
+	for idx, want := range cloneOrder {
+		got, err := sub.Recv(context.Background())
+		if err != nil {
+			t.Fatalf("recv %d failed: %v", idx, err)
+		}
+		if got != want {
+			t.Fatalf("event %d order mismatch: got %d, clone order had %d", idx, got, want)
+		}
+	}
+}

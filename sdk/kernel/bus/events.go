@@ -47,7 +47,11 @@ func (t *Topic[T]) Publish(value T) {
 		return
 	}
 	t.mu.Unlock()
-	value = t.copy(value)
+	// Serialize clone + commit on cloneMu so concurrent publishers cannot invert
+	// ring-buffer order after cloning, while keeping t.mu unlocked during clone.
+	t.cloneMu.Lock()
+	defer t.cloneMu.Unlock()
+	value = t.clone(value)
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.subscribers == 0 {
