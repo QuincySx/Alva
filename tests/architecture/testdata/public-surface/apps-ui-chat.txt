@@ -43,10 +43,6 @@ func (v *NativeView) SetMarkdownOptions(options *markdown.Options)
 
 func (v *NativeView) VisibleRows() (first, last int)
 
-func InspectionGroup(entry storage.RecordEntry) string
-
-func InspectionGroupVisible(entry storage.RecordEntry, group string) bool
-
 func NewModel(demo bool) *Model
 
 func NewModelWithRetention(demo bool, rows int) *Model
@@ -67,13 +63,6 @@ import (
 	"github.com/QuincySx/Alva/apps/ui/kit/theme"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
-)
-
-import (
-	"strings"
-
-	"github.com/QuincySx/Alva/platform/storage"
-	"github.com/QuincySx/Alva/sdk/kernel/abi"
 )
 
 type Message struct {

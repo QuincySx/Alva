@@ -198,11 +198,7 @@ func (v *NativeView) buildMessageList(c *ui.Context, conversation bool) {
 				ui.Text(c, "Run error: "+row.Error).FontSize(12)
 			}
 		})
-	}).Label("Message history").Grow(1).Gap(gap).Justify(justify).Children(func() {
-		if len(m.Messages) == 0 && !conversation {
-			ui.Text(c, "Type a message below. Nothing has been sent.").TextColor(c.Theme().TextMuted).Padding(12)
-		}
-	})
+	}).Label("Message history").Grow(1).Gap(gap).Justify(justify)
 }
 
 func (v *NativeView) AtEnd() bool  { return v.list.AtEnd() }

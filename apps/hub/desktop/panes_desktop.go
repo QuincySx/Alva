@@ -11,7 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/QuincySx/Alva/apps/hub/product"
-	view "github.com/QuincySx/Alva/apps/ui/chat"
+	"github.com/QuincySx/Alva/apps/internal/inspection"
 	"github.com/QuincySx/Alva/platform/storage"
 	agentcontext "github.com/QuincySx/Alva/sdk/agent/context"
 	"github.com/QuincySx/Alva/sdk/kernel/abi"
@@ -175,7 +175,7 @@ func (p *NativePage) buildInspector(c *ui.Context) {
 		}
 		visible := make([]storage.RecordEntry, 0, len(p.inspectPage.Entries))
 		for _, entry := range p.inspectPage.Entries {
-			if view.InspectionGroupVisible(entry, p.inspectGroup) {
+			if inspection.Visible(entry, p.inspectGroup) {
 				visible = append(visible, entry)
 			}
 		}

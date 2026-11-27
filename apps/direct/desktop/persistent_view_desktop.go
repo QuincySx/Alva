@@ -8,6 +8,7 @@ package desktop
 import (
 	"fmt"
 
+	"github.com/QuincySx/Alva/apps/internal/inspection"
 	chat "github.com/QuincySx/Alva/apps/ui/chat"
 	"github.com/QuincySx/Alva/apps/ui/kit"
 	"github.com/QuincySx/Alva/apps/ui/kit/icon"
@@ -144,7 +145,7 @@ func (p *PersistentPage) buildDirectInspector(c *ui.Context) {
 		ui.Button(c, "Search / reset Inspector").Disabled(p.inspectorBusy).OnClick(func() { p.inspectAfter = nil; p.loadInspector(0, 0) })
 		ui.Scroll(c).Label("Record metadata page").Height(220).Gap(6).Children(func() {
 			for _, entry := range p.inspector.Entries {
-				if !chat.InspectionGroupVisible(entry, p.inspectGroup) {
+				if !inspection.Visible(entry, p.inspectGroup) {
 					continue
 				}
 				entry := entry
