@@ -135,7 +135,7 @@ func (a *Adapter) executeCodexAppServer(parent context.Context, request engine.R
 	args := append(append([]string(nil), a.config.PrefixArgs...), "app-server", "--listen", "stdio://")
 	proc, err := owned.Start(owned.Config{Command: a.config.Command, Args: args, Cwd: request.Workspace, Env: env})
 	if err != nil {
-		if err := emit(engine.Event{Kind: engine.Error, Text: "Approved Codex app-server could not start", Failure: engine.FailureStartup}); err != nil {
+		if err := emit(engine.Event{Kind: engine.Error, Text: "Codex 没能启动", Failure: engine.FailureStartup}); err != nil {
 			return err
 		}
 		return emit(engine.Event{Kind: engine.Completed, Outcome: engine.Failed})
@@ -263,17 +263,18 @@ func (a *Adapter) executeCodexAppServer(parent context.Context, request engine.R
 		run.mu.Lock()
 		run.session = thread.Thread.ID
 		run.mu.Unlock()
+		session := thread.Thread.ID
 		a.mu.Lock()
-		if _, exists := a.active[run.session]; exists {
+		if _, exists := a.active[session]; exists {
 			runErr = errors.New("external native session already running")
 		} else {
-			a.active[run.session] = cancel
-			a.codexRuns[run.session] = run
+			a.active[session] = &activeRun{cancel: cancel, done: run.done}
+			a.codexRuns[session] = run
 		}
 		a.mu.Unlock()
 		if runErr == nil {
-			defer func() { a.mu.Lock(); delete(a.active, run.session); delete(a.codexRuns, run.session); a.mu.Unlock() }()
-			runErr = emit(engine.Event{Kind: engine.SessionStarted, SessionID: run.session})
+			defer func() { a.mu.Lock(); delete(a.active, session); delete(a.codexRuns, session); a.mu.Unlock() }()
+			runErr = emit(engine.Event{Kind: engine.SessionStarted, SessionID: session})
 		}
 	}
 	sandbox := map[string]any{"type": a.config.CodexSandbox, "networkAccess": false}
@@ -295,7 +296,7 @@ func (a *Adapter) executeCodexAppServer(parent context.Context, request engine.R
 	for _, selected := range request.InputSkills {
 		input = append(input, map[string]string{"type": "skill", "name": selected.Name, "path": selected.Path})
 	}
-	turnParams := map[string]any{"threadId": run.session, "input": input, "cwd": request.Workspace, "sandboxPolicy": sandbox, "approvalPolicy": approvalPolicy}
+	turnParams := map[string]any{"threadId": run.sessionID(), "input": input, "cwd": request.Workspace, "sandboxPolicy": sandbox, "approvalPolicy": approvalPolicy}
 	var turn struct {
 		Turn struct {
 			ID     string `json:"id"`
@@ -371,20 +372,20 @@ func (a *Adapter) executeCodexAppServer(parent context.Context, request engine.R
 		if waitErr != nil && !pureCancellation(waitErr) {
 			runErr = errors.Join(runErr, waitErr)
 		}
-	} else {
-		runErr = errors.Join(runErr, proc.Close(cleanup))
+	}
+	if !proc.CleanupComplete() {
+		run.cleanupErr = proc.Close(cleanup)
+		runErr = errors.Join(runErr, run.cleanupErr)
 	}
 	stop()
 	if !proc.CleanupComplete() {
 		// Physical cleanup is still owned here; do not emit Completed or release
 		// the workspace/store merely because a bounded observer timed out.
-		run.cleanupErr = proc.Close(context.Background())
-		if run.cleanupErr != nil {
-			a.mu.Lock()
-			a.cleanup[proc] = run.cleanupErr
-			a.mu.Unlock()
-			return errors.Join(runErr, run.cleanupErr)
-		}
+		joined = true
+		a.mu.Lock()
+		a.cleanup[proc] = run.cleanupErr
+		a.mu.Unlock()
+		return errors.Join(runErr, errors.New("Codex app-server physical cleanup remains incomplete"))
 	}
 	joined = true
 	<-rpc.readDone
@@ -414,7 +415,7 @@ func (a *Adapter) executeCodexAppServer(parent context.Context, request engine.R
 	run.pending = make(map[string]codexPending)
 	run.mu.Unlock()
 	for id, name := range run.tools {
-		if err := run.event(engine.Event{Kind: engine.ToolEnd, ID: id, Name: name, IsError: true, Text: "Codex process ended before tool result", Reference: run.reference(id)}); err != nil {
+		if err := run.event(engine.Event{Kind: engine.ToolEnd, ID: id, Name: name, IsError: true, Text: toolEndedText, Reference: run.reference(id), Display: engine.CloneToolDisplay(run.displays[id])}); err != nil {
 			return errors.Join(runErr, err)
 		}
 	}
@@ -427,21 +428,19 @@ func (a *Adapter) executeCodexAppServer(parent context.Context, request engine.R
 		// continuation and run the Turn again on a fresh execution.
 		return runErr
 	}
+	session := run.sessionID()
 	if runErr != nil {
-		outcome, failure := engine.Failed, engine.FailureExecution
-		if ctx.Err() != nil && pureCancellation(runErr) {
-			outcome, failure = engine.Cancelled, engine.FailureCancelled
-		}
-		text := "Codex app-server failed or was stopped; inspect its private journal reference"
+		code, exited := proc.ExitCode()
+		outcome, failure, text := a.endedRun(parent, ctx, runErr, code, exited && !forcedShutdown, run.nativeErr)
 		if errors.Is(runErr, errTransportUnsupported) {
 			failure, text = engine.FailureStartup, unsupportedTransportText("Codex app-server", "--codex-transport exec")
 		}
-		if err := emit(engine.Event{Kind: engine.Error, SessionID: run.session, Text: text, Failure: failure, Reference: run.reference("")}); err != nil {
+		if err := emit(engine.Event{Kind: engine.Error, SessionID: session, Text: text, Failure: failure, Reference: run.reference("")}); err != nil {
 			return errors.Join(runErr, err)
 		}
-		return emit(engine.Event{Kind: engine.Completed, SessionID: run.session, Outcome: outcome, Usage: &run.usage, Reference: run.reference(""), NativeTurn: run.nativeTurn()})
+		return emit(engine.Event{Kind: engine.Completed, SessionID: session, Outcome: outcome, Usage: &run.usage, Reference: run.reference(""), NativeTurn: run.nativeTurn()})
 	}
-	return emit(engine.Event{Kind: engine.Completed, SessionID: run.session, Outcome: outcome, Usage: &run.usage, Reference: run.reference(""), NativeTurn: run.nativeTurn()})
+	return emit(engine.Event{Kind: engine.Completed, SessionID: session, Outcome: outcome, Usage: &run.usage, Reference: run.reference(""), NativeTurn: run.nativeTurn()})
 }
 
 func verifyCodexInputSkills(ctx context.Context, skills []engine.InputSkill) error {

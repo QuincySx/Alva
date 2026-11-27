@@ -156,7 +156,7 @@ func (a *Adapter) executePiRPC(parent context.Context, request engine.Request, s
 	}
 	proc, err := owned.Start(owned.Config{Command: a.config.Command, Args: args, Cwd: request.Workspace, Env: env})
 	if err != nil {
-		if err := emit(engine.Event{Kind: engine.Error, Text: "Approved Pi RPC process could not start", Failure: engine.FailureStartup}); err != nil {
+		if err := emit(engine.Event{Kind: engine.Error, Text: "Pi 没能启动", Failure: engine.FailureStartup}); err != nil {
 			return err
 		}
 		return emit(engine.Event{Kind: engine.Completed, Outcome: engine.Failed})
@@ -257,7 +257,7 @@ func (a *Adapter) executePiRPC(parent context.Context, request engine.Request, s
 		if _, exists := a.active[run.session]; exists {
 			runErr = errors.New("Pi native session already running")
 		} else {
-			a.active[run.session] = cancel
+			a.active[run.session] = &activeRun{cancel: cancel, done: run.done}
 			a.piRuns[run.session] = run
 		}
 		a.mu.Unlock()
@@ -381,6 +381,7 @@ drained:
 	stop()
 	run.cleanupErr = cleanupErr
 	if !proc.CleanupComplete() {
+		joined = true
 		a.mu.Lock()
 		a.cleanup[proc] = cleanupErr
 		a.mu.Unlock()
@@ -411,18 +412,16 @@ drained:
 		runErr = errors.Join(runErr, ctx.Err())
 	}
 	for id, name := range run.mapper.tools {
-		if err := run.event(engine.Event{Kind: engine.ToolEnd, ID: id, Name: name, IsError: true, Text: "Pi process ended before tool result", Reference: run.reference()}); err != nil {
+		if err := run.event(engine.Event{Kind: engine.ToolEnd, ID: id, Name: name, IsError: true, Text: toolEndedText, Reference: run.reference(), Display: engine.CloneToolDisplay(run.mapper.displays[id])}); err != nil {
 			return errors.Join(runErr, err)
 		}
 	}
 	outcome := engine.Succeeded
 	if runErr != nil {
-		outcome = engine.Failed
-		failure := engine.FailureExecution
-		if ctx.Err() != nil && pureCancellation(runErr) {
-			outcome, failure = engine.Cancelled, engine.FailureCancelled
-		}
-		text := "Pi RPC failed or was stopped: " + boundedText(runErr.Error(), 4096) + "; inspect the owned native journal"
+		code, exited := proc.ExitCode()
+		var failure engine.FailureKind
+		var text string
+		outcome, failure, text = a.endedRun(parent, ctx, runErr, code, exited && !forced, run.mapper.failure != "")
 		if errors.Is(runErr, errTransportUnsupported) {
 			failure, text = engine.FailureStartup, unsupportedTransportText("Pi rpc", "--pi-transport exec")
 		}

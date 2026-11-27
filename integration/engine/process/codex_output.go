@@ -165,7 +165,11 @@ func (r *codexRun) flushStreams(itemID string, completedMessage bool) error {
 		if err != nil {
 			return err
 		}
-		if err := r.publish(engine.Event{Kind: key.kind, SessionID: r.session, ID: key.id, Text: clean}); err != nil {
+		event := engine.Event{Kind: key.kind, SessionID: r.sessionID(), ID: key.id, Text: clean}
+		if event.Kind == engine.MessageDelta {
+			event.Phase = r.messagePhases[event.ID]
+		}
+		if err := r.publish(event); err != nil {
 			return err
 		}
 	}

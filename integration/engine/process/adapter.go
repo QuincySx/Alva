@@ -1,5 +1,5 @@
 // INPUT: context, encoding/json, owned native/process, system/privatefs and engine
-// OUTPUT: Adapter for explicit Claude/Codex/Pi JSONL processes with bounded journals, optional approved CLI configuration or native Claude profile, append-only product instructions and declared Interjection/Fork capabilities
+// OUTPUT: Adapter for explicit Claude/Codex/Pi JSONL processes with bounded journals, optional approved CLI configuration or native Claude profile, append-only product instructions, declared Interjection/Fork capabilities and short Chinese terminal lines (a Stop says only 已停止; a real failure names its exit code)
 // POS: [integration / native external-engine adapter] Explicit configuration ownership; only Codex app-server and the approved native Claude profile compose a native environment
 package process
 
@@ -62,7 +62,7 @@ type Config struct {
 	Timeout            time.Duration
 	MaxJournalBytes    int64
 	// ProductInstructions is fixed assembly-owned presentation guidance (the
-	// chart data block format). It is delivered only through a native channel
+	// chart, table and HTML block formats). It is delivered only through a native channel
 	// verified to append to, never replace, the user's own CLI configuration:
 	// Claude --append-system-prompt, after any request SystemPrompt. Codex
 	// developer instructions (-c or thread params) replace config.toml's
@@ -71,10 +71,16 @@ type Config struct {
 	// request option and never counts against the request SystemPrompt budget.
 	ProductInstructions string
 }
+type activeRun struct {
+	cancel     context.CancelFunc
+	done       chan struct{}
+	cleanupErr error
+}
+
 type Adapter struct {
 	config      Config
 	mu          sync.Mutex
-	active      map[string]context.CancelFunc
+	active      map[string]*activeRun
 	codexRuns   map[string]*codexRun
 	piRuns      map[string]*piRun
 	claudeRuns  map[string]*claudeRun
@@ -162,7 +168,7 @@ func New(config Config) (*Adapter, error) {
 	}
 	config.StateDirectory = dir
 	lifetime, stop := context.WithCancel(context.Background())
-	return &Adapter{config: config, active: make(map[string]context.CancelFunc), codexRuns: make(map[string]*codexRun), piRuns: make(map[string]*piRun), claudeRuns: make(map[string]*claudeRun), cleanup: make(map[*owned.Process]error), lifetime: lifetime, stop: stop, closedDone: make(chan struct{}), nativeEnvironment: os.Environ}, nil
+	return &Adapter{config: config, active: make(map[string]*activeRun), codexRuns: make(map[string]*codexRun), piRuns: make(map[string]*piRun), claudeRuns: make(map[string]*claudeRun), cleanup: make(map[*owned.Process]error), lifetime: lifetime, stop: stop, closedDone: make(chan struct{}), nativeEnvironment: os.Environ}, nil
 }
 
 func reservedProfileEnvironment(key string) bool {
@@ -211,6 +217,9 @@ func (a *Adapter) RespondPermission(ctx context.Context, session, id string, dec
 	return a.respondCodexPermission(ctx, session, id, decision)
 }
 func (a *Adapter) Cancel(ctx context.Context, id string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	a.mu.Lock()
 	if run := a.piRuns[id]; run != nil {
 		a.mu.Unlock()
@@ -232,13 +241,18 @@ func (a *Adapter) Cancel(ctx context.Context, id string) error {
 			return ctx.Err()
 		}
 	}
-	defer a.mu.Unlock()
-	cancel, ok := a.active[id]
-	if !ok {
+	run := a.active[id]
+	a.mu.Unlock()
+	if run == nil {
 		return engine.ErrSessionNotFound
 	}
-	cancel()
-	return nil
+	run.cancel()
+	select {
+	case <-run.done:
+		return run.cleanupErr
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 // appendedSystemPrompt keeps the request's own SystemPrompt first and intact.
@@ -577,19 +591,25 @@ func (a *Adapter) Execute(parent context.Context, request engine.Request, sink f
 	}
 	proc, err := owned.Start(owned.Config{Command: a.config.Command, Args: args, Cwd: request.Workspace, Env: env})
 	if err != nil {
-		if emitErr := emit(engine.Event{Kind: engine.Error, Text: "Approved external engine could not start", Failure: engine.FailureStartup}); emitErr != nil {
+		if emitErr := emit(engine.Event{Kind: engine.Error, Text: vendorName(a.config.Vendor) + " 没能启动", Failure: engine.FailureStartup}); emitErr != nil {
 			return emitErr
 		}
 		return emit(engine.Event{Kind: engine.Completed, Outcome: engine.Failed})
 	}
+	active := &activeRun{cancel: cancel, done: make(chan struct{})}
+	defer close(active.done)
+	joined := false
 	defer func() {
-		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
-		defer stop()
-		cleanupErr := proc.Close(cleanup)
-		if !proc.CleanupComplete() {
-			a.mu.Lock()
-			a.cleanup[proc] = cleanupErr
-			a.mu.Unlock()
+		if !joined {
+			cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
+			defer stop()
+			cleanupErr := proc.Close(cleanup)
+			active.cleanupErr = cleanupErr
+			if !proc.CleanupComplete() {
+				a.mu.Lock()
+				a.cleanup[proc] = cleanupErr
+				a.mu.Unlock()
+			}
 		}
 	}()
 	var claude *claudeRun
@@ -691,7 +711,7 @@ func (a *Adapter) Execute(parent context.Context, request engine.Request, sink f
 					runErr = errors.New("external native session already running")
 					break
 				}
-				a.active[event.SessionID] = cancel
+				a.active[event.SessionID] = active
 				if claude != nil {
 					a.claudeRuns[event.SessionID] = claude
 				}
@@ -734,14 +754,17 @@ func (a *Adapter) Execute(parent context.Context, request engine.Request, sink f
 		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
 		cleanupErr := proc.Close(cleanup)
 		stop()
+		active.cleanupErr = cleanupErr
 		runErr = errors.Join(runErr, cleanupErr)
 		if !proc.CleanupComplete() {
+			joined = true
 			a.mu.Lock()
 			a.cleanup[proc] = cleanupErr
 			a.mu.Unlock()
 			return errors.Join(runErr, errors.New("external process physical cleanup remains incomplete"))
 		}
 	}
+	joined = true
 	if code, available := proc.ExitCode(); !available || code != 0 {
 		if ctx.Err() == nil {
 			runErr = errors.Join(runErr, errors.New("external engine did not exit successfully"))
@@ -771,19 +794,16 @@ func (a *Adapter) Execute(parent context.Context, request engine.Request, sink f
 		}
 	}
 	for id, name := range mapper.tools {
-		if err = emit(engine.Event{Kind: engine.ToolEnd, ID: id, Name: name, IsError: true, Text: "External process ended before tool result", Reference: mapper.reference()}); err != nil {
+		if err = emit(engine.Event{Kind: engine.ToolEnd, ID: id, Name: name, IsError: true, Text: toolEndedText, Reference: mapper.reference(), Display: engine.CloneToolDisplay(mapper.displays[id])}); err != nil {
 			return errors.Join(runErr, err)
 		}
 	}
 	outcome := engine.Succeeded
 	if runErr != nil {
-		outcome = engine.Failed
-		kind := engine.FailureExecution
-		if ctx.Err() != nil && pureCancellation(runErr) {
-			outcome = engine.Cancelled
-			kind = engine.FailureCancelled
-		}
-		text := "External engine failed or was stopped; inspect its private journal reference"
+		code, exited := proc.ExitCode()
+		var kind engine.FailureKind
+		var text string
+		outcome, kind, text = a.endedRun(parent, ctx, runErr, code, exited, mapper.failure != "")
 		stderrMu.Lock()
 		unsupported := claudeUnknownOption.MatchString(stderrHead.String())
 		stderrMu.Unlock()
@@ -797,6 +817,56 @@ func (a *Adapter) Execute(parent context.Context, request engine.Request, sink f
 		}
 	}
 	return emit(engine.Event{Kind: engine.Completed, SessionID: mapper.session, Outcome: outcome, Usage: &mapper.usage, Reference: mapper.reference()})
+}
+
+// stoppedText is the whole line of a Stop: the run was cancelled, not broken.
+const stoppedText = "已停止"
+
+// toolEndedText closes a tool the run left open; the product only shows it.
+const toolEndedText = "运行结束时这个工具还没有返回结果。"
+
+// vendorName is the engine's name in the short lines a person reads.
+func vendorName(vendor string) string {
+	switch vendor {
+	case "codex":
+		return "Codex"
+	case "claude":
+		return "Claude Code"
+	case "pi":
+		return "Pi"
+	}
+	return "外部引擎"
+}
+
+// endedRun classifies a run that ended with runErr. A Stop (the caller's or
+// this adapter's own cancellation) is a cancelled outcome whose line is only
+// 已停止. The adapter's time limit also stops the run, but as an execution
+// failure that says why. Anything else is a real failure in one short line:
+// the exit code when the process exited non-zero, otherwise whether the engine
+// itself reported the failure. Native details stay behind the Error event's
+// private journal reference, never in the line.
+func (a *Adapter) endedRun(parent, ctx context.Context, runErr error, exitCode int, exited, nativeFailed bool) (engine.Outcome, engine.FailureKind, string) {
+	name := vendorName(a.config.Vendor)
+	if ctx.Err() != nil && pureCancellation(runErr) {
+		if parent.Err() == nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return engine.Cancelled, engine.FailureExecution, name + " 运行超过 " + durationText(a.config.Timeout) + "，已自动停止"
+		}
+		return engine.Cancelled, engine.FailureCancelled, stoppedText
+	}
+	switch {
+	case exited && exitCode > 0:
+		return engine.Failed, engine.FailureExecution, fmt.Sprintf("%s 异常退出（退出码 %d）", name, exitCode)
+	case nativeFailed:
+		return engine.Failed, engine.FailureExecution, name + " 报告这一轮执行失败"
+	}
+	return engine.Failed, engine.FailureExecution, name + " 运行失败"
+}
+
+func durationText(d time.Duration) string {
+	if d >= time.Minute && d%time.Minute == 0 {
+		return strconv.Itoa(int(d/time.Minute)) + " 分钟"
+	}
+	return strconv.Itoa(int(d.Round(time.Second)/time.Second)) + " 秒"
 }
 
 func pureCancellation(err error) bool {

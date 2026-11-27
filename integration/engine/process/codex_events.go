@@ -61,12 +61,18 @@ type codexRun struct {
 	nativeStream
 }
 
+func (r *codexRun) sessionID() string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.session
+}
+
 func (r *codexRun) reference(id string) *engine.Reference {
-	return &engine.Reference{SessionID: r.session, RecordID: id, URI: r.journalURI}
+	return &engine.Reference{SessionID: r.sessionID(), RecordID: id, URI: r.journalURI}
 }
 
 func (r *codexRun) event(event engine.Event) error {
-	event.SessionID = r.session
+	event.SessionID = r.sessionID()
 	if event.Kind == engine.Message || event.Kind == engine.MessageDelta {
 		event.Phase = r.messagePhases[event.ID]
 	}
@@ -114,13 +120,35 @@ func (r *codexRun) event(event engine.Event) error {
 			}
 		}
 		data, err := json.Marshal(payload)
+		if err != nil && len(payload.Input) != 0 {
+			// Drop unencodable Input (e.g. malformed or overly nested tool JSON)
+			// while retaining the native journal reference instead of aborting the run.
+			payload.Input = nil
+			event.Reference = r.reference(event.ID)
+			data, err = json.Marshal(payload)
+		}
 		if err != nil {
 			return errors.New("could not encode private native event")
 		}
-		data, err = redaction.RedactJSON(data, secrets...)
+		redacted, err := redaction.RedactJSON(data, secrets...)
 		if err != nil {
-			return errors.New("could not redact private native event")
+			if len(payload.Input) == 0 {
+				return errors.New("could not redact private native event")
+			}
+			// Drop unredactable Input (e.g. overly deep or complex tool payloads)
+			// while retaining the native journal reference instead of aborting the run.
+			payload.Input = nil
+			event.Reference = r.reference(event.ID)
+			data, err = json.Marshal(payload)
+			if err != nil {
+				return errors.New("could not encode private native event")
+			}
+			redacted, err = redaction.RedactJSON(data, secrets...)
+			if err != nil {
+				return errors.New("could not redact private native event")
+			}
 		}
+		data = redacted
 		// Decode into fresh storage: question options and RawMessage buffers
 		// still belong to the native pending request, not this projection.
 		payload.Questions, payload.Input = nil, nil
@@ -161,8 +189,12 @@ func (r *codexRun) publish(event engine.Event) error {
 		event.Truncated = true
 		event.Reference = r.reference(event.ID)
 	}
-	if len(event.Text) > 64<<10 || len(event.Input) > 16<<10 {
-		event.Text, event.Input = "", nil
+	if len(event.Text) > 64<<10 {
+		event.Text = ""
+		event.Reference = r.reference(event.ID)
+	}
+	if len(event.Input) > 16<<10 {
+		event.Input = nil
 		event.Reference = r.reference(event.ID)
 	}
 	return r.emit(event)
@@ -363,7 +395,11 @@ func (r *codexRun) handle(ctx context.Context, frame codexFrame) error {
 		Item       json.RawMessage `json:"item"`
 		WillRetry  bool            `json:"willRetry"`
 		TokenUsage struct {
-			Last engine.Usage `json:"last"`
+			Last struct {
+				InputTokens       uint64  `json:"inputTokens"`
+				CachedInputTokens *uint64 `json:"cachedInputTokens"`
+				OutputTokens      uint64  `json:"outputTokens"`
+			} `json:"last"`
 		} `json:"tokenUsage"`
 	}
 	paramsJSON := frame.Params
@@ -373,7 +409,8 @@ func (r *codexRun) handle(ctx context.Context, frame codexFrame) error {
 	if json.Unmarshal(paramsJSON, &params) != nil {
 		return errors.New("invalid Codex notification parameters")
 	}
-	if params.Thread.ID != "" && params.Thread.ID != r.session || params.ThreadID != "" && params.ThreadID != r.session {
+	session := r.sessionID()
+	if params.Thread.ID != "" && params.Thread.ID != session || params.ThreadID != "" && params.ThreadID != session {
 		if len(frame.ID) != 0 {
 			return r.rpc.reject(ctx, frame.ID, -32602, "Request does not belong to the bound thread")
 		}
@@ -389,13 +426,13 @@ func (r *codexRun) handle(ctx context.Context, frame codexFrame) error {
 		// Resume can publish the bound thread's previous-turn usage snapshot
 		// before turn/start replies. Retain that native fact only in the journal;
 		// it must neither fail this turn nor replace its measured usage.
-		if len(frame.ID) == 0 && frame.Method == "thread/tokenUsage/updated" && params.ThreadID == r.session && params.TurnID != "" && params.TurnID != turnID && params.Turn.ID == "" {
+		if len(frame.ID) == 0 && frame.Method == "thread/tokenUsage/updated" && params.ThreadID == session && params.TurnID != "" && params.TurnID != turnID && params.Turn.ID == "" {
 			return nil
 		}
 		return errors.New("Codex frame changed the active turn identity")
 	}
 	if len(frame.ID) != 0 {
-		if params.ThreadID != r.session || params.TurnID != turnID || r.finished {
+		if params.ThreadID != session || params.TurnID != turnID || r.finished {
 			return r.rpc.reject(ctx, frame.ID, -32602, "Request does not belong to the active turn")
 		}
 		return r.serverRequest(ctx, frame)
@@ -454,7 +491,7 @@ func (r *codexRun) handle(ctx context.Context, frame codexFrame) error {
 		}
 		return nil
 	case "turn/completed":
-		if r.finished || params.ThreadID != r.session || params.Turn.ID != turnID {
+		if r.finished || params.ThreadID != session || params.Turn.ID != turnID {
 			return errors.New("invalid or repeated Codex turn completion")
 		}
 		if err := r.flushStreams("", false); err != nil {
@@ -483,7 +520,7 @@ func (r *codexRun) handle(ctx context.Context, frame codexFrame) error {
 			return errors.New("Codex error arrived after completion")
 		}
 		if params.WillRetry {
-			return r.event(engine.Event{Kind: engine.Error, Text: "Codex reported a recoverable error", Recoverable: true, Reference: r.reference("")})
+			return r.event(engine.Event{Kind: engine.Error, Text: "Codex 遇到临时问题，正在重试…", Recoverable: true, Reference: r.reference("")})
 		}
 		r.nativeErr = true
 		return nil
@@ -497,7 +534,7 @@ func (r *codexRun) handle(ctx context.Context, frame codexFrame) error {
 		}
 		return r.event(engine.Event{Kind: kind, ID: params.ItemID, Text: params.Delta})
 	case "item/started", "item/completed":
-		if r.finished || params.ThreadID != r.session || params.TurnID != turnID {
+		if r.finished || params.ThreadID != session || params.TurnID != turnID {
 			return errors.New("Codex item is outside the active turn")
 		}
 		return r.item(frame.Method == "item/completed", params.Item)
@@ -565,7 +602,7 @@ func (r *codexRun) item(completed bool, raw json.RawMessage) error {
 		if completed {
 			return r.event(engine.Event{Kind: engine.Message, ID: item.ID, Text: item.Text})
 		}
-	case "commandExecution", "fileChange", "mcpToolCall", "dynamicToolCall", "collabToolCall", "webSearch", "imageView":
+	case "commandExecution", "fileChange", "mcpToolCall", "dynamicToolCall", "collabToolCall", "collabAgentToolCall", "webSearch", "imageView":
 		if !completed {
 			r.tools[item.ID] = item.Type
 			display := codexItemDisplay(item.Type, raw)

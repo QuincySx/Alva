@@ -4,6 +4,7 @@
 package process
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -95,5 +96,30 @@ func TestPiZeroExitCannotHideIncompleteOrUnsettledNativeResult(t *testing.T) {
 				t.Fatal("zero process exit hid an incomplete Pi result", terminal, failure, err)
 			}
 		})
+	}
+}
+
+func TestPiEventOversizedAndUnredactableInputDegrades(t *testing.T) {
+	var events []engine.Event
+	run := &piRun{
+		session:    "pi-session",
+		connection: &piConnection{journal: &journal{}},
+		mapper:     newMapper("pi", "engine-journal://pi-test"),
+		emit:       func(event engine.Event) error { events = append(events, event); return nil },
+	}
+	largeInput := json.RawMessage(`{"payload":"` + strings.Repeat("y", 17<<10) + `"}`)
+	if err := run.event(engine.Event{Kind: engine.PermissionRequest, ID: "perm-pi", Name: "bash", Text: "Approve command", Input: largeInput}); err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != 1 || events[0].Text != "Approve command" || events[0].Input != nil || events[0].Reference == nil {
+		t.Fatalf("oversized Pi Input wiped approval text: %+v", events)
+	}
+
+	events = nil
+	if err := run.event(engine.Event{Kind: engine.ToolStart, ID: "tool-pi", Name: "bash", Text: "running", Input: json.RawMessage(`{invalid`)}); err != nil {
+		t.Fatalf("unredactable Pi input aborted run: %v", err)
+	}
+	if len(events) != 1 || events[0].Input != nil || events[0].Text != "running" || events[0].Reference == nil {
+		t.Fatalf("unexpected degraded Pi tool event: %+v", events)
 	}
 }

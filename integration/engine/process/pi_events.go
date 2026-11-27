@@ -90,9 +90,12 @@ func (r *piRun) event(event engine.Event) error {
 		}
 		event.Text = text
 		if len(event.Input) != 0 {
-			event.Input, err = redaction.RedactJSON(event.Input, secrets...)
+			redacted, err := redaction.RedactJSON(event.Input, secrets...)
 			if err != nil {
-				return err
+				event.Input = nil
+				event.Reference = r.reference()
+			} else {
+				event.Input = redacted
 			}
 		}
 		event.Display = finishDisplay(event.Display, secrets)
@@ -137,8 +140,12 @@ func (r *piRun) event(event engine.Event) error {
 			return nil
 		}
 	}
-	if len(event.Text) > 64<<10 || len(event.Input) > 16<<10 {
-		event.Text, event.Input = "", nil
+	if len(event.Text) > 64<<10 {
+		event.Text = ""
+		event.Reference = r.reference()
+	}
+	if len(event.Input) > 16<<10 {
+		event.Input = nil
 		event.Reference = r.reference()
 	}
 	if err := r.emit(event); err != nil {

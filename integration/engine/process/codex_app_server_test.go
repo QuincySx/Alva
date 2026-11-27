@@ -234,6 +234,17 @@ func TestCodexAppServerFixtureProcess(t *testing.T) {
 				write(map[string]any{"id": 99, "method": "item/commandExecution/requestApproval", "params": map[string]string{"threadId": "child-thread", "turnId": "child-turn", "itemId": "cmd"}})
 				continue
 			}
+			if mode == "collaboration" {
+				collab := func(id, name string, children []string, states map[string]map[string]string) {
+					start := map[string]any{"tool": name, "senderThreadId": "rpc-native", "status": "inProgress"}
+					item("item/started", "collabAgentToolCall", id, start)
+					start["status"], start["receiverThreadIds"], start["agentsStates"] = "completed", children, states
+					item("item/completed", "collabAgentToolCall", id, start)
+				}
+				collab("spawn", "spawnAgent", []string{"first"}, map[string]map[string]string{"first": {"status": "running"}})
+				collab("wait", "wait", []string{"first", "second"}, map[string]map[string]string{"first": {"status": "completed"}, "second": {"status": "errored"}})
+				collab("close", "closeAgent", []string{"first"}, map[string]map[string]string{"first": {"status": "shutdown"}})
+			}
 			if mode == "resume-usage" {
 				data, err := os.ReadFile("native-fixture.txt")
 				if err != nil {
@@ -391,6 +402,26 @@ func codexAppServerFixture(t *testing.T, mode string) (*Adapter, string) {
 		}
 	})
 	return a, dir
+}
+
+func TestCodexAppServerPublishesScopedCollaborationReceipts(t *testing.T) {
+	a, _ := codexAppServerFixture(t, "collaboration")
+	ends := map[string]engine.Event{}
+	err := a.Execute(t.Context(), engine.Request{OwnerID: "owner", Workspace: t.TempDir(), Prompt: "fixture"}, func(event engine.Event) error {
+		if event.Kind == engine.ToolEnd {
+			ends[event.ID] = event
+		}
+		return nil
+	})
+	if err != nil || len(ends) != 3 {
+		t.Fatalf("collaboration events: %+v (%v)", ends, err)
+	}
+	spawn, wait, close := ends["spawn"].Display, ends["wait"].Display, ends["close"].Display
+	if spawn == nil || !spawn.DetachedChild || spawn.ChildSessionID != "first" || spawn.Status != "running" || ends["spawn"].SessionID != "rpc-native" ||
+		wait == nil || wait.Kind != engine.ToolOther || len(wait.ChildUpdates) != 2 || wait.ChildUpdates[0].State != engine.ChildCompleted ||
+		close == nil || close.Kind != engine.ToolOther || len(close.ChildUpdates) != 1 || close.ChildUpdates[0].State != engine.ChildCancelled {
+		t.Fatalf("collaboration end receipts: %+v %+v %+v", spawn, wait, close)
+	}
 }
 
 func TestCodexAppServerBidirectionalCallbacksAndJournal(t *testing.T) {
@@ -1129,5 +1160,41 @@ func TestCodexAppServerUsesOnlyOfferedOneShotApprovalDecisions(t *testing.T) {
 				t.Fatal("offered native decision did not settle exactly once", terminal, requested, resolved, err)
 			}
 		})
+	}
+}
+
+func TestCodexEventTruncationDegradeAndFlushPhase(t *testing.T) {
+	var events []engine.Event
+	run := codexRun{
+		session:       "bound-thread",
+		journalURI:    "engine-journal://test",
+		rpc:           &codexRPC{journal: &journal{}},
+		messagePhases: map[string]engine.MessagePhase{"msg-1": engine.MessageCommentary},
+		emit:          func(event engine.Event) error { events = append(events, event); return nil },
+	}
+	largeInput := json.RawMessage(`{"payload":"` + strings.Repeat("x", 17<<10) + `"}`)
+	if err := run.event(engine.Event{Kind: engine.PermissionRequest, ID: "perm-1", Name: "commandExecution", Text: "Need approval to run", Input: largeInput}); err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != 1 || events[0].Text != "Need approval to run" || events[0].Input != nil || events[0].Reference == nil {
+		t.Fatalf("oversized Input wiped approval text: %+v", events)
+	}
+
+	events = nil
+	if err := run.event(engine.Event{Kind: engine.ToolStart, ID: "tool-1", Name: "commandExecution", Text: "running", Input: json.RawMessage(`{invalid`)}); err != nil {
+		t.Fatalf("unredactable input aborted run: %v", err)
+	}
+	if len(events) != 1 || events[0].Input != nil || events[0].Text != "running" || events[0].Reference == nil {
+		t.Fatalf("unexpected degraded tool event: %+v", events)
+	}
+
+	events = nil
+	run.streamTails = map[codexStreamKey]string{{id: "msg-1", kind: engine.MessageDelta}: "tail"}
+	run.streamBytes = 4
+	if err := run.flushStreams("msg-1", false); err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != 1 || events[0].Phase != engine.MessageCommentary || events[0].Text != "tail" {
+		t.Fatalf("flushStreams lost MessagePhase: %+v", events)
 	}
 }
