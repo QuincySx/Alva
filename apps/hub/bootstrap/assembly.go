@@ -1,5 +1,5 @@
 // INPUT: Explicit product directory, chat/developer routes, approved external executable/CLI configuration snapshots and opt-in saved local CLI and Git/savepoint choices
-// OUTPUT: Shared Application assembly, explicit cold initial engine selection (launch flag over the app default model), the background message-index backfill owner and owned developer/chat shutdown for desktop/server
+// OUTPUT: Shared Application assembly (Open orchestrates validateConfig, core services, the per-attempt Alva runner factory and external/feature services into one HubService), explicit cold initial engine selection (launch flag over the app default model), the background message-index backfill owner and owned developer/chat shutdown for desktop/server
 // POS: [L7 Hub product] One Hub product recipe above engine adapters; no UI dependency or startup execution
 package bootstrap
 
@@ -156,6 +156,9 @@ type Application struct {
 	mcp                 *mcpConnector
 	git                 *worktree.Manager
 	changes             *product.TurnChangesService
+	// deps accumulates the HubService owners as Open builds them, so a failed
+	// Open closes exactly what exists and the final service is built once.
+	deps product.HubServiceDependencies
 }
 
 // Open uses only the factories selected by the program. It creates no session,
@@ -163,65 +166,9 @@ type Application struct {
 // A failed construction normally returns nil. If physical cleanup is incomplete,
 // it returns the retained Application with the error so Close can be retried.
 func Open(ctx context.Context, config Config) (application *Application, result error) {
-	if config.OpenStores == nil {
-		return nil, errors.New("Hub assembly requires an explicit storage factory")
-	}
-	if config.DataDirectory == "" {
-		return nil, errors.New("explicit data directory required")
-	}
-	if len(config.External) > 3 {
-		return nil, errors.New("at most three configured external engines")
-	}
-	if config.Demo && config.ImageCapable {
-		return nil, errors.New("demo model does not claim image capability; operator declaration requires an explicit live route")
-	}
-	if !config.Demo {
-		if config.ProviderKind == "" {
-			if config.Provider.Endpoint != "" || config.Provider.Model != "" || config.Provider.APIKey != "" || len(config.Provider.Headers) > 0 || config.ImageCapable {
-				return nil, errors.New("explicit provider protocol required for a startup model route")
-			}
-		} else if _, err := provider.Build(config.ProviderKind, config.Provider); err != nil {
-			return nil, err
-		}
-	} else if config.Provider.Endpoint != "" || config.Provider.Model != "" || config.Provider.APIKey != "" || len(config.Provider.Headers) > 0 {
-		return nil, errors.New("provider configuration cannot be silently ignored in demo mode")
-	}
-	connectionsOnly := !config.Demo && config.ProviderKind == ""
-	headers := make(map[string]string, len(config.Provider.Headers))
-	for k, v := range config.Provider.Headers {
-		headers[k] = v
-	}
-	config.Provider.Headers = headers
-	config.External = append([]ExternalEngine(nil), config.External...)
-	seen := make(map[string]bool)
-	for index, entry := range config.External {
-		if !entry.ApprovedHostAccess || entry.Command == "" {
-			return nil, errors.New("explicit external executable and host/account access approval required")
-		}
-		if (entry.Vendor != "claude" && entry.Vendor != "codex" && entry.Vendor != "pi") || seen[entry.Vendor] {
-			return nil, errors.New("unique supported external engine identity required")
-		}
-		if entry.NativeProfile && (entry.Vendor != "claude" || entry.Transport != "stream-json" || entry.CLIConfigDirectory == "") {
-			return nil, errors.New("native CLI profile requires Claude stream-json and its home .claude directory")
-		}
-		if entry.CLIConfigDirectory != "" {
-			if !filepath.IsAbs(entry.CLIConfigDirectory) {
-				return nil, errors.New("explicit CLI configuration requires an absolute existing directory")
-			}
-			canonical, err := filepath.EvalSymlinks(entry.CLIConfigDirectory)
-			if err != nil {
-				return nil, errors.New("explicit CLI configuration directory is unavailable")
-			}
-			info, err := os.Stat(canonical)
-			if err != nil || !info.IsDir() {
-				return nil, errors.New("explicit CLI configuration must be an existing directory")
-			}
-			config.External[index].CLIConfigDirectory = canonical
-		}
-		seen[entry.Vendor] = true
-	}
-	if config.DefaultEngine != "" && config.DefaultEngine != "alva" && !seen[config.DefaultEngine] {
-		return nil, errors.New("default engine must be an explicitly configured external engine")
+	config, flagged, connectionsOnly, err := validateConfig(config)
+	if err != nil {
+		return nil, err
 	}
 	dir, err := private.EnsureDir(config.DataDirectory)
 	if err != nil {
@@ -238,6 +185,125 @@ func Open(ctx context.Context, config Config) (application *Application, result 
 			}
 		}
 	}()
+	features, toolLocks, err := a.openCoreStoresAndServices(ctx, config, dir, connectionsOnly)
+	if err != nil {
+		return nil, err
+	}
+	store, repository := a.Store, a.Repository
+	adapter := alva.NewConfigured(a.buildAlvaRunnerFactory(config, dir, connectionsOnly, alvaRunnerServices{store: store, repository: repository, approvals: a.Approvals, connections: a.deps.Connections, toolLocks: toolLocks}), func(ctx context.Context, nativeID, requestID string, decision engine.PermissionDecision) error {
+		if a.Service == nil {
+			return errors.New("product permission service unavailable")
+		}
+		return a.Service.RespondNativeApproval(ctx, "alva", nativeID, requestID, decision.Allow)
+	}, alva.FactoryOptions{SystemPrompt: true, MaxTurns: true, Generation: true, DurableWaits: true, FileInputs: true, SkillInputs: true, ContextCompaction: true, Interjection: true, Fork: true, ChildControl: true, CheckFork: func(ctx context.Context, fork engine.ForkPoint) error {
+		return checkForkedConversation(ctx, repository, store, fork)
+	}})
+	inspector, err := alva.NewRepositoryInspector(repository)
+	if err != nil {
+		return nil, err
+	}
+	descriptor := adapter.Descriptor()
+	descriptor.Inspector = inspector
+	if !config.Demo && !connectionsOnly {
+		descriptor.Config.ProviderProtocol = string(config.ProviderKind)
+		descriptor.Config.SupportsCustomHTTPHeaders = true
+	}
+	if err = a.Runtime.RegisterDescriptor("alva", descriptor); err != nil {
+		return nil, err
+	}
+	target := hub.Target{EngineID: "alva", ModelID: "local-demo", ProviderID: "local", AccountSource: "local-fixture", BillingRoute: "no-billing"}
+	if connectionsOnly {
+		target = hub.UnconfiguredTarget()
+	} else if !config.Demo {
+		target.ModelID = config.Provider.Model
+		target.ProviderID = string(config.ProviderKind)
+		target.AccountSource = "explicit-stdin-or-unauthenticated"
+		target.BillingRoute = config.Provider.Endpoint
+	}
+	if err = a.openExternalAndFeatureServices(ctx, config, dir, features, flagged, target, connectionsOnly); err != nil {
+		return nil, err
+	}
+	service, err := product.NewHubServiceWithDependencies(a.deps)
+	if err != nil {
+		return nil, err
+	}
+	a.Targets = append([]hub.Target(nil), service.Targets...)
+	a.Service = service
+	return a, nil
+}
+
+// validateConfig checks the explicit recipe and returns a defensive copy with
+// canonical external CLI directories, the set of configured external vendors
+// and whether the application is connections-only (no startup model route).
+func validateConfig(config Config) (Config, map[string]bool, bool, error) {
+	if config.OpenStores == nil {
+		return config, nil, false, errors.New("Hub assembly requires an explicit storage factory")
+	}
+	if config.DataDirectory == "" {
+		return config, nil, false, errors.New("explicit data directory required")
+	}
+	if len(config.External) > 3 {
+		return config, nil, false, errors.New("at most three configured external engines")
+	}
+	if config.Demo && config.ImageCapable {
+		return config, nil, false, errors.New("demo model does not claim image capability; operator declaration requires an explicit live route")
+	}
+	if !config.Demo {
+		if config.ProviderKind == "" {
+			if config.Provider.Endpoint != "" || config.Provider.Model != "" || config.Provider.APIKey != "" || len(config.Provider.Headers) > 0 || config.ImageCapable {
+				return config, nil, false, errors.New("explicit provider protocol required for a startup model route")
+			}
+		} else if _, err := provider.Build(config.ProviderKind, config.Provider); err != nil {
+			return config, nil, false, err
+		}
+	} else if config.Provider.Endpoint != "" || config.Provider.Model != "" || config.Provider.APIKey != "" || len(config.Provider.Headers) > 0 {
+		return config, nil, false, errors.New("provider configuration cannot be silently ignored in demo mode")
+	}
+	connectionsOnly := !config.Demo && config.ProviderKind == ""
+	headers := make(map[string]string, len(config.Provider.Headers))
+	for k, v := range config.Provider.Headers {
+		headers[k] = v
+	}
+	config.Provider.Headers = headers
+	config.External = append([]ExternalEngine(nil), config.External...)
+	seen := make(map[string]bool)
+	for index, entry := range config.External {
+		if !entry.ApprovedHostAccess || entry.Command == "" {
+			return config, nil, false, errors.New("explicit external executable and host/account access approval required")
+		}
+		if (entry.Vendor != "claude" && entry.Vendor != "codex" && entry.Vendor != "pi") || seen[entry.Vendor] {
+			return config, nil, false, errors.New("unique supported external engine identity required")
+		}
+		if entry.NativeProfile && (entry.Vendor != "claude" || entry.Transport != "stream-json" || entry.CLIConfigDirectory == "") {
+			return config, nil, false, errors.New("native CLI profile requires Claude stream-json and its home .claude directory")
+		}
+		if entry.CLIConfigDirectory != "" {
+			if !filepath.IsAbs(entry.CLIConfigDirectory) {
+				return config, nil, false, errors.New("explicit CLI configuration requires an absolute existing directory")
+			}
+			canonical, err := filepath.EvalSymlinks(entry.CLIConfigDirectory)
+			if err != nil {
+				return config, nil, false, errors.New("explicit CLI configuration directory is unavailable")
+			}
+			info, err := os.Stat(canonical)
+			if err != nil || !info.IsDir() {
+				return config, nil, false, errors.New("explicit CLI configuration must be an existing directory")
+			}
+			config.External[index].CLIConfigDirectory = canonical
+		}
+		seen[entry.Vendor] = true
+	}
+	if config.DefaultEngine != "" && config.DefaultEngine != "alva" && !seen[config.DefaultEngine] {
+		return config, nil, false, errors.New("default engine must be an explicitly configured external engine")
+	}
+	return config, seen, connectionsOnly, nil
+}
+
+// openCoreStoresAndServices opens the selected stores and the owners that need
+// nothing beyond them (Runtime, brokers, Git/savepoint ownership, search,
+// connections, drafts and the other storage-backed services). Each service is
+// recorded in a.deps as soon as it exists so a failed Open can still close it.
+func (a *Application) openCoreStoresAndServices(ctx context.Context, config Config, dir string, connectionsOnly bool) (workspaceFeaturePlan, *core.ToolLockRegistry, error) {
 	selected, err := config.OpenStores(ctx, dir)
 	if !storage.Missing(selected.Product) {
 		a.Store = selected.Product
@@ -246,38 +312,38 @@ func Open(ctx context.Context, config Config) (application *Application, result 
 		a.Repository = selected.Sessions
 	}
 	if err != nil {
-		return nil, err
+		return workspaceFeaturePlan{}, nil, err
 	}
 	if a.Store == nil || a.Repository == nil {
-		return nil, errors.New("storage factory returned incomplete or typed-nil providers")
+		return workspaceFeaturePlan{}, nil, errors.New("storage factory returned incomplete or typed-nil providers")
 	}
 	store, repository := a.Store, a.Repository
 	a.Shells = shell.NewSessions()
 	features, err := planWorkspaceFeatures(ctx, config, store)
 	if err != nil {
-		return nil, err
+		return workspaceFeaturePlan{}, nil, err
 	}
 	if features.gitExecutable != "" || features.gitApproved {
 		// UserGit is only a captured home/signing snapshot; Git reads the user's
 		// global configuration for desktop review and backend Git operations.
 		a.git, err = worktree.New(worktree.Config{GitExecutable: features.gitExecutable, Root: filepath.Join(dir, "managed-workers"), ApprovedHostAccess: features.gitApproved, UserGit: worktree.CurrentUserGit()})
 		if err != nil {
-			return nil, err
+			return workspaceFeaturePlan{}, nil, err
 		}
 	}
 	var runtimeOptions []hub.RuntimeOption
 	if features.changes {
 		changeStore, ok := store.(hub.TurnChangesStore)
 		if !ok {
-			return nil, errors.New("selected product storage does not support Turn changes")
+			return workspaceFeaturePlan{}, nil, errors.New("selected product storage does not support Turn changes")
 		}
 		snapshots, err := worktree.NewTurnSnapshots(filepath.Join(dir, "turn-changes"), a.git)
 		if err != nil {
-			return nil, err
+			return workspaceFeaturePlan{}, nil, err
 		}
 		a.changes, err = product.NewTurnChangesService(changeStore, snapshots)
 		if err != nil {
-			return nil, err
+			return workspaceFeaturePlan{}, nil, err
 		}
 		a.changes.SetRecording(features.recording)
 		runtimeOptions = append(runtimeOptions, hub.WithTurnChangeRecorder(a.changes))
@@ -288,13 +354,112 @@ func Open(ctx context.Context, config Config) (application *Application, result 
 	a.Approvals = approvals
 	a.Questions, err = host.NewQuestionBroker(32)
 	if err != nil {
-		return nil, err
+		return workspaceFeaturePlan{}, nil, err
 	}
 	toolLocks, err := core.NewToolLockRegistry(128)
 	if err != nil {
-		return nil, err
+		return workspaceFeaturePlan{}, nil, err
 	}
-	adapter := alva.NewConfigured(func(ctx context.Context, nativeID string, request engine.Request, resume bool) (_ harness.Runner, factoryErr error) {
+	a.deps.Store, a.deps.Runtime, a.deps.Repository, a.deps.DataDirectory, a.deps.Demo = store, runtime, repository, dir, config.Demo
+	a.deps.Approvals, a.deps.Questions, a.deps.Shells = a.Approvals, a.Questions, a.Shells
+	a.deps.Changes, a.deps.Worktrees, a.deps.MCPConnector = a.changes, a.git, a.mcp
+	if config.OpenMemory != nil {
+		a.deps.WorkspaceMemory = a.workspaceMemory
+	}
+	a.deps.Transcripts = &product.TranscriptService{Store: store}
+	// Message search indexes new commits in their own transaction; history
+	// from before the index is backfilled in bounded background batches that
+	// never hold up opening the application.
+	if a.deps.Search, err = product.NewSearchService(store); err != nil {
+		return workspaceFeaturePlan{}, nil, err
+	}
+	if err = a.deps.Search.StartIndexing(); err != nil {
+		return workspaceFeaturePlan{}, nil, err
+	}
+	a.deps.Documents = document.NewProcessor()
+	if a.deps.Goals, err = product.NewGoalsService(store, store, repository); err != nil {
+		return workspaceFeaturePlan{}, nil, err
+	}
+	if a.deps.Companions, err = product.NewCompanionService(store); err != nil {
+		return workspaceFeaturePlan{}, nil, err
+	}
+	if a.deps.WorkspaceViews, err = product.NewWorkspaceViewsService(store); err != nil {
+		return workspaceFeaturePlan{}, nil, err
+	}
+	if a.deps.ComposerDrafts, err = product.NewComposerDraftsService(store); err != nil {
+		return workspaceFeaturePlan{}, nil, err
+	}
+	if a.deps.Preferences, err = product.NewPreferencesService(ctx, store); err != nil {
+		return workspaceFeaturePlan{}, nil, err
+	}
+	if a.deps.Connections, err = product.NewConnectionsService(ctx, store); err != nil {
+		return workspaceFeaturePlan{}, nil, err
+	}
+	connections := a.deps.Connections
+	// Saved routes execute against their newest connection facts.
+	runtime.SetRouteResolver(connections)
+	a.deps.ValidateWaitRecipe = func(ctx context.Context, branch hub.Branch, settings hub.Settings) error {
+		detail, err := store.Detail(ctx, branch.SessionID)
+		if err != nil {
+			return err
+		}
+		log, err := repository.OpenSession(ctx, branch.SessionID, branch.NativeSessionID)
+		if err != nil {
+			return err
+		}
+		compatibilitySHA, err := compatibilityFingerprint(ctx, detail.Session.Workspace, settings.CompatibilityFile)
+		if err != nil {
+			return err
+		}
+		runConfig, err := resolveConnectionConfig(ctx, config, connections, branch.Target)
+		if err != nil {
+			return err
+		}
+		hash, err := hubWaitRecipe(runConfig, detail.Session.Workspace, branch.Target, settings, compatibilitySHA)
+		if err != nil {
+			return err
+		}
+		return checkHubWaitRecipe(ctx, repository, branch.SessionID, log, hash, true)
+	}
+	var secrets []string
+	if config.Provider.APIKey != "" {
+		secrets = append(secrets, config.Provider.APIKey)
+	}
+	if redactor, redactErr := redaction.NewRedactor(secrets...); redactErr == nil {
+		runtime.SetErrorRedactor(redactor.Text)
+	}
+	developerRoutes := append([]developer.Route(nil), config.DeveloperRoutes...)
+	if !config.Demo && !connectionsOnly {
+		developerRoutes = append(developerRoutes, developer.Route{ID: "configured", Protocol: config.ProviderKind, Provider: config.Provider})
+	}
+	if a.deps.Developer, err = developer.NewServiceWithSource(developerRoutes, connectionDeveloperSource{connections: connections}); err != nil {
+		return workspaceFeaturePlan{}, nil, err
+	}
+	if !config.Demo && !connectionsOnly {
+		if a.deps.Gateway, err = gateway.NewLocal(map[string]gateway.Route{"alva": {Kind: config.ProviderKind, Provider: config.Provider}}); err != nil {
+			return workspaceFeaturePlan{}, nil, err
+		}
+	}
+	return features, toolLocks, nil
+}
+
+// alvaRunnerServices are the owners one Alva attempt consumes. The product
+// HubService itself is built after the runner factory exists, so the factory
+// reads it from a.Service when an attempt actually starts.
+type alvaRunnerServices struct {
+	store       ProductStorage
+	repository  storage.Repository
+	approvals   *host.ApprovalBroker
+	connections *product.ConnectionsService
+	toolLocks   *core.ToolLockRegistry
+}
+
+// buildAlvaRunnerFactory returns the per-attempt native Alva assembly: it
+// re-resolves the saved route, settings, tools and plugins for exactly one
+// attempt and hands the adapter an owned runner whose resources close with it.
+func (a *Application) buildAlvaRunnerFactory(config Config, dir string, connectionsOnly bool, svc alvaRunnerServices) func(context.Context, string, engine.Request, bool) (harness.Runner, error) {
+	store, repository, approvals, toolLocks := svc.store, svc.repository, svc.approvals, svc.toolLocks
+	return func(ctx context.Context, nativeID string, request engine.Request, resume bool) (_ harness.Runner, factoryErr error) {
 		a.pendingMu.Lock()
 		var previous []*ownedRunner
 		for resource := range a.pending {
@@ -336,7 +501,7 @@ func Open(ctx context.Context, config Config) (application *Application, result 
 		requestTarget := hub.Target{EngineID: "alva", ModelID: request.Model, ProviderID: request.Provider, AccountSource: request.AccountSource, BillingRoute: request.BillingRoute}
 		if product.IsConnectionTarget(requestTarget) {
 			var err error
-			runConfig, err = resolveConnectionConfig(ctx, config, a.Service, requestTarget)
+			runConfig, err = resolveConnectionConfig(ctx, config, svc.connections, requestTarget)
 			if err != nil {
 				return nil, err
 			}
@@ -739,187 +904,61 @@ func Open(ctx context.Context, config Config) (application *Application, result 
 			a.Service.Context.Clear(request.OwnerID)
 		}
 		return owned, nil
-	}, func(ctx context.Context, nativeID, requestID string, decision engine.PermissionDecision) error {
-		if a.Service == nil {
-			return errors.New("product permission service unavailable")
-		}
-		return a.Service.RespondNativeApproval(ctx, "alva", nativeID, requestID, decision.Allow)
-	}, alva.FactoryOptions{SystemPrompt: true, MaxTurns: true, Generation: true, DurableWaits: true, FileInputs: true, SkillInputs: true, ContextCompaction: true, Interjection: true, Fork: true, ChildControl: true, CheckFork: func(ctx context.Context, fork engine.ForkPoint) error {
-		return checkForkedConversation(ctx, repository, store, fork)
-	}})
-	inspector, err := alva.NewRepositoryInspector(repository)
-	if err != nil {
-		return nil, err
 	}
-	descriptor := adapter.Descriptor()
-	descriptor.Inspector = inspector
-	if !config.Demo && !connectionsOnly {
-		descriptor.Config.ProviderProtocol = string(config.ProviderKind)
-		descriptor.Config.SupportsCustomHTTPHeaders = true
-	}
-	if err = runtime.RegisterDescriptor("alva", descriptor); err != nil {
-		return nil, err
-	}
-	target := hub.Target{EngineID: "alva", ModelID: "local-demo", ProviderID: "local", AccountSource: "local-fixture", BillingRoute: "no-billing"}
-	if connectionsOnly {
-		target = hub.UnconfiguredTarget()
-	} else if !config.Demo {
-		target.ModelID = config.Provider.Model
-		target.ProviderID = string(config.ProviderKind)
-		target.AccountSource = "explicit-stdin-or-unauthenticated"
-		target.BillingRoute = config.Provider.Endpoint
-	}
-	service, err := product.NewHubService(store, runtime, repository, target, dir, config.Demo)
-	if err != nil {
-		return nil, err
-	}
-	if connectionsOnly {
+}
+
+// openExternalAndFeatureServices installs the configured external engines and
+// the saved local-engine, Git and savepoint choices, then records the
+// route list and the owners that depend on the launch route.
+func (a *Application) openExternalAndFeatureServices(ctx context.Context, config Config, dir string, features workspaceFeaturePlan, flagged map[string]bool, target hub.Target, connectionsOnly bool) error {
+	store := a.Store
+	var targets []hub.Target
+	if !connectionsOnly {
 		// The placeholder only types new sessions; it is never a selectable route.
-		service.Targets = nil
-	}
-	a.Service = service
-	if config.OpenMemory != nil {
-		service.Memory = product.NewWorkspaceMemoryService(service.Conversations, a.workspaceMemory)
-	}
-	if service.Settings != nil {
-		service.Settings.InstallMCPConnector(a.mcp)
-	}
-	service.Transcripts = &product.TranscriptService{Store: store}
-	service.Traces = product.NewTraceService(store, service)
-	// Message search indexes new commits in their own transaction; history
-	// from before the index is backfilled in bounded background batches that
-	// never hold up opening the application.
-	if service.Search, err = product.NewSearchService(store); err != nil {
-		return nil, err
-	}
-	if err = service.Search.StartIndexing(); err != nil {
-		return nil, err
-	}
-	service.Documents = document.NewProcessor()
-	service.Goals, err = product.NewGoalsService(store, store, repository)
-	if err != nil {
-		return nil, err
-	}
-	service.Companions, err = product.NewCompanionService(store)
-	if err != nil {
-		return nil, err
-	}
-	service.WorkspaceViews, err = product.NewWorkspaceViewsService(store)
-	if err != nil {
-		return nil, err
-	}
-	service.ValidateWaitRecipe = func(ctx context.Context, branch hub.Branch, settings hub.Settings) error {
-		detail, err := store.Detail(ctx, branch.SessionID)
-		if err != nil {
-			return err
-		}
-		log, err := repository.OpenSession(ctx, branch.SessionID, branch.NativeSessionID)
-		if err != nil {
-			return err
-		}
-		compatibilitySHA, err := compatibilityFingerprint(ctx, detail.Session.Workspace, settings.CompatibilityFile)
-		if err != nil {
-			return err
-		}
-		runConfig, err := resolveConnectionConfig(ctx, config, service, branch.Target)
-		if err != nil {
-			return err
-		}
-		hash, err := hubWaitRecipe(runConfig, detail.Session.Workspace, branch.Target, settings, compatibilitySHA)
-		if err != nil {
-			return err
-		}
-		return checkHubWaitRecipe(ctx, repository, branch.SessionID, log, hash, true)
-	}
-	service.Approvals = approvals
-	service.Questions = a.Questions
-	service.ComposerDrafts, err = product.NewComposerDraftsService(store)
-	if err != nil {
-		return nil, err
-	}
-	service.Preferences, err = product.NewPreferencesService(ctx, store)
-	if err != nil {
-		return nil, err
-	}
-	service.Connections, err = product.NewConnectionsService(ctx, store)
-	if err != nil {
-		return nil, err
-	}
-	// Saved routes execute against their newest connection facts.
-	runtime.SetRouteResolver(service.Connections)
-	var secrets []string
-	if config.Provider.APIKey != "" {
-		secrets = append(secrets, config.Provider.APIKey)
-	}
-	if redactor, redactErr := redaction.NewRedactor(secrets...); redactErr == nil {
-		runtime.SetErrorRedactor(redactor.Text)
-	}
-	developerRoutes := append([]developer.Route(nil), config.DeveloperRoutes...)
-	if !config.Demo && !connectionsOnly {
-		developerRoutes = append(developerRoutes, developer.Route{ID: "configured", Protocol: config.ProviderKind, Provider: config.Provider})
-	}
-	service.Developer, err = developer.NewServiceWithSource(developerRoutes, connectionDeveloperSource{connections: service.Connections})
-	if err != nil {
-		return nil, err
-	}
-	a.Service = service
-	if !config.Demo && !connectionsOnly {
-		service.Gateway, err = gateway.NewLocal(map[string]gateway.Route{"alva": {Kind: config.ProviderKind, Provider: config.Provider}})
-		if err != nil {
-			return nil, err
-		}
+		targets = append(targets, target)
 	}
 	for _, entry := range config.External {
-		target, err := a.installExternal(ctx, config.OpenBindings, dir, entry)
+		external, err := a.installExternal(ctx, config.OpenBindings, dir, entry)
 		if err != nil {
-			return nil, err
+			return err
 		}
-		service.Targets = append(service.Targets, target)
+		targets = append(targets, external)
 	}
+	var err error
 	if config.LocalEngines {
 		// Saved local CLI choices register like the flags above; a flag for the
 		// same vendor wins and the saved choice is shown as startup-configured.
-		if service.LocalEngines, err = a.openLocalEngines(ctx, config.OpenBindings, dir, store, seen, config.DetectLocalEngines); err != nil {
-			return nil, err
+		if a.deps.LocalEngines, err = a.openLocalEngines(ctx, config.OpenBindings, dir, store, flagged, config.DetectLocalEngines); err != nil {
+			return err
 		}
 	}
 	if config.WorkspaceFeatures {
-		if service.WorkspaceFeatures, err = a.openWorkspaceFeatures(store, features, config.DetectGit); err != nil {
-			return nil, err
+		if a.deps.WorkspaceFeatures, err = a.openWorkspaceFeatures(store, features, config.DetectGit); err != nil {
+			return err
 		}
 	}
 	// The launch flag wins over the application default model: a named external
 	// engine becomes the launch route, and any named engine (alva too) limits
 	// the default/automatic new-task rules to itself (product.NewTaskRoute).
-	service.LaunchEngine = config.DefaultEngine
+	a.deps.Targets, a.deps.TargetsConfigured, a.deps.DefaultTarget, a.deps.LaunchEngine = targets, true, target, config.DefaultEngine
 	if config.DefaultEngine != "" && config.DefaultEngine != "alva" {
-		for _, target := range service.Targets {
-			if target.EngineID == config.DefaultEngine {
-				service.DefaultTarget = target
+		for _, candidate := range targets {
+			if candidate.EngineID == config.DefaultEngine {
+				a.deps.DefaultTarget = candidate
 				break
 			}
 		}
 	}
-	service.Changes = a.changes
-	service.Worktrees = a.git
-	if service.Worktrees != nil {
-		service.DeveloperWorkspaces, err = product.NewDeveloperWorkspacesService(store, service.Worktrees)
-		if err != nil {
-			return nil, err
+	if a.git != nil {
+		if a.deps.DeveloperWorkspaces, err = product.NewDeveloperWorkspacesService(store, a.git); err != nil {
+			return err
 		}
-		service.GitReview, err = product.NewGitReviewService(store, service.Worktrees)
-		if err != nil {
-			return nil, err
+		if a.deps.GitReview, err = product.NewGitReviewService(store, a.git); err != nil {
+			return err
 		}
 	}
-	service.ConversationTabs, err = product.NewConversationTabsService(store, service.DefaultTarget, service.ComposerDrafts, service.DeveloperWorkspaces)
-	if err != nil {
-		return nil, err
-	}
-	a.Targets = append([]hub.Target(nil), service.Targets...)
-	a.Service = service
-	service.Shells = a.Shells
-	return a, nil
+	a.deps.ConversationTabs, err = product.NewConversationTabsService(store, a.deps.DefaultTarget, a.deps.ComposerDrafts, a.deps.DeveloperWorkspaces)
+	return err
 }
 
 // Close never closes a fact store underneath still-running owned execution. A
@@ -960,52 +999,52 @@ func (a *Application) Close(ctx context.Context) error {
 			fn()
 		}()
 	}
+	if a.deps.Search != nil {
+		launch(func() { addPhase1(a.deps.Search.Close(ctx)) })
+	}
+	if a.deps.Companions != nil {
+		launch(func() { addPhase1(a.deps.Companions.Close(ctx)) })
+	}
+	if a.deps.WorkspaceViews != nil {
+		launch(func() { addPhase1(a.deps.WorkspaceViews.Close(ctx)) })
+	}
+	// ConversationTabs depends on DeveloperWorkspaces for first-Send live
+	// worktree proof, so ConversationTabs closes before DeveloperWorkspaces.
+	if a.deps.ConversationTabs != nil || a.deps.DeveloperWorkspaces != nil {
+		launch(func() {
+			if a.deps.ConversationTabs != nil {
+				addPhase1(a.deps.ConversationTabs.Close(ctx))
+			}
+			if a.deps.DeveloperWorkspaces != nil {
+				addPhase1(a.deps.DeveloperWorkspaces.Close(ctx))
+			}
+		})
+	}
+	if a.deps.ComposerDrafts != nil {
+		launch(func() { addPhase1(a.deps.ComposerDrafts.Close(ctx)) })
+	}
+	if a.deps.Documents != nil {
+		launch(func() {
+			err := a.deps.Documents.Close(ctx)
+			addPhase1(err)
+			if err == nil && !a.deps.Documents.CleanupComplete() {
+				addPhase1(errors.New("document processing physical cleanup incomplete; stores retained"))
+			}
+		})
+	}
+	if a.deps.Preferences != nil {
+		launch(func() { addPhase1(a.deps.Preferences.Close(ctx)) })
+	}
+	if a.deps.Connections != nil {
+		launch(func() { addPhase1(a.deps.Connections.Close(ctx)) })
+	}
+	if a.deps.Developer != nil {
+		launch(func() { addPhase1(a.deps.Developer.Close(ctx)) })
+	}
+	if a.deps.Gateway != nil {
+		launch(func() { addPhase1(a.deps.Gateway.Close(ctx)) })
+	}
 	if a.Service != nil {
-		if a.Service.Search != nil {
-			launch(func() { addPhase1(a.Service.Search.Close(ctx)) })
-		}
-		if a.Service.Companions != nil {
-			launch(func() { addPhase1(a.Service.Companions.Close(ctx)) })
-		}
-		if a.Service.WorkspaceViews != nil {
-			launch(func() { addPhase1(a.Service.WorkspaceViews.Close(ctx)) })
-		}
-		// ConversationTabs depends on DeveloperWorkspaces for first-Send live
-		// worktree proof, so ConversationTabs closes before DeveloperWorkspaces.
-		if a.Service.ConversationTabs != nil || a.Service.DeveloperWorkspaces != nil {
-			launch(func() {
-				if a.Service.ConversationTabs != nil {
-					addPhase1(a.Service.ConversationTabs.Close(ctx))
-				}
-				if a.Service.DeveloperWorkspaces != nil {
-					addPhase1(a.Service.DeveloperWorkspaces.Close(ctx))
-				}
-			})
-		}
-		if a.Service.ComposerDrafts != nil {
-			launch(func() { addPhase1(a.Service.ComposerDrafts.Close(ctx)) })
-		}
-		if a.Service.Documents != nil {
-			launch(func() {
-				err := a.Service.Documents.Close(ctx)
-				addPhase1(err)
-				if err == nil && !a.Service.Documents.CleanupComplete() {
-					addPhase1(errors.New("document processing physical cleanup incomplete; stores retained"))
-				}
-			})
-		}
-		if a.Service.Preferences != nil {
-			launch(func() { addPhase1(a.Service.Preferences.Close(ctx)) })
-		}
-		if a.Service.Connections != nil {
-			launch(func() { addPhase1(a.Service.Connections.Close(ctx)) })
-		}
-		if a.Service.Developer != nil {
-			launch(func() { addPhase1(a.Service.Developer.Close(ctx)) })
-		}
-		if a.Service.Gateway != nil {
-			launch(func() { addPhase1(a.Service.Gateway.Close(ctx)) })
-		}
 		if a.Service.Automations != nil {
 			launch(func() { addPhase1(a.Service.Automations.Close(ctx)) })
 		}
@@ -1014,13 +1053,13 @@ func (a *Application) Close(ctx context.Context) error {
 		}
 	}
 	// GitReview and WorkspaceFeatures close before the managed Git owner.
-	if (a.Service != nil && (a.Service.GitReview != nil || a.Service.WorkspaceFeatures != nil)) || a.git != nil {
+	if a.deps.GitReview != nil || a.deps.WorkspaceFeatures != nil || a.git != nil {
 		launch(func() {
-			if a.Service != nil && a.Service.GitReview != nil {
-				addPhase1(a.Service.GitReview.Close(ctx))
+			if a.deps.GitReview != nil {
+				addPhase1(a.deps.GitReview.Close(ctx))
 			}
-			if a.Service != nil && a.Service.WorkspaceFeatures != nil {
-				addPhase1(a.Service.WorkspaceFeatures.Close(ctx))
+			if a.deps.WorkspaceFeatures != nil {
+				addPhase1(a.deps.WorkspaceFeatures.Close(ctx))
 			}
 			if a.git != nil {
 				gitErr := a.git.Close(ctx)
@@ -1033,8 +1072,8 @@ func (a *Application) Close(ctx context.Context) error {
 	}
 	// LocalEngines stops live registration before closing external adapters and uninstalled bindings.
 	launch(func() {
-		if a.Service != nil && a.Service.LocalEngines != nil {
-			addPhase1(a.Service.LocalEngines.Close(ctx))
+		if a.deps.LocalEngines != nil {
+			addPhase1(a.deps.LocalEngines.Close(ctx))
 		}
 		a.externalMu.Lock()
 		a.externalClosed = true

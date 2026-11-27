@@ -1,4 +1,4 @@
-// INPUT: An explicit bootstrap recipe, committed connection service and exact saved target.
+// INPUT: An explicit bootstrap recipe, the committed connections service and exact saved target.
 // OUTPUT: An immutable per-attempt provider recipe, including declared image capability and the remaining saved keys for relay.
 // POS: [L7 composition] Resolves current connection credentials without changing a process default or discovering accounts.
 package bootstrap
@@ -11,14 +11,14 @@ import (
 	"github.com/QuincySx/Alva/apps/hub/product"
 )
 
-func resolveConnectionConfig(ctx context.Context, base Config, service *product.HubService, target hub.Target) (Config, error) {
+func resolveConnectionConfig(ctx context.Context, base Config, connections *product.ConnectionsService, target hub.Target) (Config, error) {
 	if !product.IsConnectionTarget(target) {
 		return base, nil
 	}
-	if service == nil || service.Connections == nil {
+	if connections == nil {
 		return Config{}, errors.New("model connection service is unavailable")
 	}
-	resolved, err := service.Connections.ResolveTargetKeys(ctx, target)
+	resolved, err := connections.ResolveTargetKeys(ctx, target)
 	if err != nil {
 		return Config{}, err
 	}
