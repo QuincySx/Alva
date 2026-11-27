@@ -40,8 +40,9 @@ type Node[S any] func(context.Context, S) (NodeResult[S], error)
 type Router[S any] func(context.Context, S) (string, error)
 type Merge[S any] func(S, []S) (S, error)
 type edge[S any] struct {
-	from, to string
-	router   Router[S]
+	from, to    string
+	router      Router[S]
+	conditional bool
 }
 type StateGraph[S any] struct {
 	nodes map[string]Node[S]
@@ -68,7 +69,7 @@ func (builder *StateGraph[S]) AddEdge(from, to string) {
 	builder.edges = append(builder.edges, edge[S]{from: from, to: to})
 }
 func (builder *StateGraph[S]) AddConditionalEdge(from string, router Router[S]) {
-	builder.edges = append(builder.edges, edge[S]{from: from, router: router})
+	builder.edges = append(builder.edges, edge[S]{from: from, router: router, conditional: true})
 }
 func (builder *StateGraph[S]) SetEntryPoint(name string) { builder.entry = name }
 func (builder *StateGraph[S]) SetMerge(merge Merge[S])   { builder.merge = merge }
@@ -76,16 +77,36 @@ func (builder *StateGraph[S]) Compile() (*CompiledGraph[S], error) {
 	if builder.clone == nil {
 		return nil, errors.New("graph requires explicit state ownership clone")
 	}
-	if builder.entry == "" || builder.nodes[builder.entry] == nil {
-		return nil, fmt.Errorf("graph entry point %q is not registered", builder.entry)
-	}
+	hasStartEdge := false
 	for _, edge := range builder.edges {
 		if edge.from != Start && builder.nodes[edge.from] == nil {
 			return nil, fmt.Errorf("graph edge source %q not registered", edge.from)
 		}
-		if edge.router == nil && edge.to != End && builder.nodes[edge.to] == nil {
+		if edge.from == Start {
+			hasStartEdge = true
+		}
+		if edge.conditional {
+			if edge.router == nil {
+				return nil, fmt.Errorf("graph conditional edge from %q requires router", edge.from)
+			}
+			continue
+		}
+		if edge.to == Start {
+			return nil, fmt.Errorf("graph edge target %q cannot be Start", edge.to)
+		}
+		if edge.to != End && builder.nodes[edge.to] == nil {
 			return nil, fmt.Errorf("graph edge target %q not registered", edge.to)
 		}
+	}
+	if builder.entry != "" {
+		if builder.nodes[builder.entry] == nil {
+			return nil, fmt.Errorf("graph entry point %q is not registered", builder.entry)
+		}
+		if hasStartEdge {
+			return nil, errors.New("graph cannot set both entry point and Start edges")
+		}
+	} else if !hasStartEdge {
+		return nil, fmt.Errorf("graph entry point %q is not registered", builder.entry)
 	}
 	nodes := make(map[string]Node[S], len(builder.nodes))
 	for name, node := range builder.nodes {

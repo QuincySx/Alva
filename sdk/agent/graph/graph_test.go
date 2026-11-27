@@ -161,3 +161,50 @@ func TestChannelOwnershipResetAndAggregate(t *testing.T) {
 		t.Fatal("nil reducer accepted")
 	}
 }
+
+func TestParallelUpdatesWithoutMergeReturnError(t *testing.T) {
+	b := NewStateGraph(intClone)
+	b.SetEntryPoint("start")
+	add(t, b, "start", func(_ context.Context, s int) (NodeResult[int], error) { return Update(s), nil })
+	add(t, b, "a", func(context.Context, int) (NodeResult[int], error) { return Update(1), nil })
+	add(t, b, "b", func(context.Context, int) (NodeResult[int], error) { return Update(2), nil })
+	b.AddEdge("start", "a")
+	b.AddEdge("start", "b")
+	if _, err := mustCompile(t, b).Invoke(context.Background(), 0); err == nil {
+		t.Fatal("expected error for parallel updates without merge function")
+	}
+}
+
+func TestCompileRejectsNilRouterAndSupportsStartEdges(t *testing.T) {
+	badRouter := NewStateGraph(intClone)
+	badRouter.SetEntryPoint("a")
+	add(t, badRouter, "a", func(_ context.Context, s int) (NodeResult[int], error) { return Update(s), nil })
+	badRouter.AddConditionalEdge("a", nil)
+	if _, err := badRouter.Compile(); err == nil {
+		t.Fatal("expected Compile error for nil conditional router")
+	}
+
+	badTarget := NewStateGraph(intClone)
+	badTarget.SetEntryPoint("a")
+	add(t, badTarget, "a", func(_ context.Context, s int) (NodeResult[int], error) { return Update(s), nil })
+	badTarget.AddEdge("a", Start)
+	if _, err := badTarget.Compile(); err == nil {
+		t.Fatal("expected Compile error for edge targeting Start")
+	}
+
+	bothStart := NewStateGraph(intClone)
+	bothStart.SetEntryPoint("a")
+	add(t, bothStart, "a", func(_ context.Context, s int) (NodeResult[int], error) { return Update(s), nil })
+	bothStart.AddEdge(Start, "a")
+	if _, err := bothStart.Compile(); err == nil {
+		t.Fatal("expected Compile error when both entry point and Start edge are set")
+	}
+
+	startEdge := NewStateGraph(intClone)
+	add(t, startEdge, "a", func(_ context.Context, s int) (NodeResult[int], error) { return Update(s + 5), nil })
+	startEdge.AddEdge(Start, "a")
+	got, err := mustCompile(t, startEdge).Invoke(context.Background(), 3)
+	if err != nil || got != 8 {
+		t.Fatalf("expected Start edge graph to return 8, got %d err=%v", got, err)
+	}
+}

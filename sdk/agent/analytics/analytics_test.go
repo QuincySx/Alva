@@ -225,3 +225,9 @@ func TestAnalyticsUsesCapturedInvocationIdentityNotNextState(t *testing.T) {
 		t.Fatal("missing actual model call")
 	}
 }
+
+func TestPluginRejectsTypedNilSink(t *testing.T) {
+	if _, err := core.NewBuilder(identityModel{"p", "m"}, core.NewMemorySession("typed-nil-sink")).Plugin(Plugin{Sink: (*Buffer)(nil)}).Build(t.Context()); err == nil {
+		t.Fatal("expected typed-nil analytics sink to be rejected")
+	}
+}

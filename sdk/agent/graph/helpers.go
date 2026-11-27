@@ -1,4 +1,4 @@
-// INPUT: context, encoding/json, errors, reflect, time, agent/context, kernel/abi, llm/wire
+// INPUT: context, encoding/json, errors, reflect, time, agent/abi, agent/context, kernel/abi, llm/wire
 // OUTPUT: RetryConfig, ContextTransform, TransformPipeline, CompactionConfig, GraphRun
 // POS: [L3 capability library] Explicit opt-in graph orchestration helpers without automatic retry or a second AgentLoop.
 package graph
@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"time"
 
+	agentabi "github.com/QuincySx/Alva/sdk/agent/abi"
 	agentcontext "github.com/QuincySx/Alva/sdk/agent/context"
 	"github.com/QuincySx/Alva/sdk/kernel/abi"
 	"github.com/QuincySx/Alva/sdk/llm/wire"
@@ -120,7 +121,7 @@ func (config CompactionConfig) ShouldCompact(messages []wire.Message) bool {
 		if config.Counter != nil {
 			tokens = config.Counter.CountTokens(string(data))
 		} else {
-			tokens = (len([]rune(string(data))) + 3) / 4
+			tokens = agentabi.SimpleTokenEstimator{}.EstimateText(string(data))
 		}
 		// Subtract from the finite budget so a negative or overflowing custom
 		// estimate cannot turn an oversized context into an apparent fit.

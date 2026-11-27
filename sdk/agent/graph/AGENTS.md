@@ -5,7 +5,7 @@
 SDK 能力；标准库加 context/wire，必须 wasm-clean。
 
 ## 逻辑
-StateGraph 编译验证节点与边；每个 superstep 从 detached state 执行有界并行节点，再按确定顺序 merge。
+StateGraph 编译验证节点与边（支持 `SetEntryPoint` 或 `Start` 出边，不可混用；拒绝 nil conditional router 及指向 `Start` 的边）；每个 superstep 从 detached state 执行有界并行节点，多条更新无 `Merge` 时明确失败而非静默覆盖。
 clone/node/merge/router/checkpoint回调前后检查取消，保留实际错误及取消原因；重试等待被取消也保留前次node错误，完成事件回调取消不能返回成功。已开始节点仍须全部退出，不把取消后的外部checkpoint调用当作收尾。Resume拒绝负step，步数先比较后递增，防外部checkpoint溢出执行预算。
 静态并行 routing 看 merge 后状态；动态 Send routing 看各自输出。动态嵌套 fan-out 真实递归执行，受深度/任务/并发预算约束，
 不沿袭旧实现丢弃嵌套 Send 的缺陷。Checkpoint 保存真实 state 与下一 frontier，Resume 是显式执行动作；保存失败不伪称成功。

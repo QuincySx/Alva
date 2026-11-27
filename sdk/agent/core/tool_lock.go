@@ -46,11 +46,22 @@ func (registry *ToolLockRegistry) Acquire(ctx context.Context, scheduling abi.Sc
 	if !owned.ConcurrentSafe {
 		owned.ExecutionMode = abi.SerialGlobal
 	}
-	owned.Resources = append([]abi.ResourceClaim(nil), scheduling.Resources...)
-	for i := range owned.Resources {
-		owned.Resources[i].Resource = abi.NormalizeResource(owned.Resources[i].Resource, workspace)
+	if len(scheduling.Resources) > 0 {
+		byResource := make(map[string]abi.Access, len(scheduling.Resources))
+		for _, claim := range scheduling.Resources {
+			norm := abi.NormalizeResource(claim.Resource, workspace)
+			if existing, ok := byResource[norm]; !ok || (existing != abi.AccessWrite && claim.Access == abi.AccessWrite) {
+				byResource[norm] = claim.Access
+			}
+		}
+		owned.Resources = make([]abi.ResourceClaim, 0, len(byResource))
+		for resource, access := range byResource {
+			owned.Resources = append(owned.Resources, abi.ResourceClaim{Resource: resource, Access: access})
+		}
+		sort.Slice(owned.Resources, func(i, j int) bool { return owned.Resources[i].Resource < owned.Resources[j].Resource })
+	} else {
+		owned.Resources = nil
 	}
-	sort.Slice(owned.Resources, func(i, j int) bool { return owned.Resources[i].Resource < owned.Resources[j].Resource })
 	registry.mu.Lock()
 	if len(registry.waiting) >= registry.maxWaiters {
 		registry.mu.Unlock()
@@ -96,7 +107,7 @@ func (registry *ToolLockRegistry) Acquire(ctx context.Context, scheduling abi.Sc
 }
 func (registry *ToolLockRegistry) canAcquire(request lockRequest) bool {
 	for _, active := range registry.active {
-		if abi.SchedulingConflicts(active.scheduling, request.scheduling, "") {
+		if normalizedConflicts(active.scheduling, request.scheduling) {
 			return false
 		}
 	}
@@ -104,11 +115,33 @@ func (registry *ToolLockRegistry) canAcquire(request lockRequest) bool {
 		if prior.id == request.id {
 			break
 		}
-		if abi.SchedulingConflicts(prior.scheduling, request.scheduling, "") {
+		if normalizedConflicts(prior.scheduling, request.scheduling) {
 			return false
 		}
 	}
 	return true
+}
+func normalizedConflicts(left, right abi.Scheduling) bool {
+	if left.ExecutionMode == abi.SerialGlobal || right.ExecutionMode == abi.SerialGlobal {
+		return true
+	}
+	i, j := 0, 0
+	for i < len(left.Resources) && j < len(right.Resources) {
+		a, b := left.Resources[i], right.Resources[j]
+		switch {
+		case a.Resource < b.Resource:
+			i++
+		case b.Resource < a.Resource:
+			j++
+		default:
+			if a.Access == abi.AccessWrite || b.Access == abi.AccessWrite {
+				return true
+			}
+			i++
+			j++
+		}
+	}
+	return false
 }
 func (registry *ToolLockRegistry) removeWaiting(id uint64) {
 	for i, request := range registry.waiting {

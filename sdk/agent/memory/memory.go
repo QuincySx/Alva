@@ -1,4 +1,4 @@
-// INPUT: context, crypto/sha256, encoding/hex, errors, math, sort, strings, sync, time
+// INPUT: context, crypto/sha256, encoding/hex, errors, math, reflect, sort, strings, sync, time
 // OUTPUT: Backend, EmbeddingProvider, InMemoryBackend, Service, File, Chunk, Entry
 // POS: [L3 capability library] Pluggable process-lifetime memory with literal full-text/vector search and weighted hybrid retrieval.
 package memory
@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"math"
+	"reflect"
 	"sort"
 	"strings"
 	"sync"
@@ -63,15 +64,14 @@ func (NoopEmbeddingProvider) Embed(ctx context.Context, texts []string) ([][]flo
 }
 
 type InMemoryBackend struct {
-	mu         sync.RWMutex
-	next       int64
-	files      map[string]File
-	chunks     map[int64]Chunk
-	embeddings map[string][]float32
+	mu     sync.RWMutex
+	next   int64
+	files  map[string]File
+	chunks map[int64]Chunk
 }
 
 func NewInMemoryBackend() *InMemoryBackend {
-	return &InMemoryBackend{files: make(map[string]File), chunks: make(map[int64]Chunk), embeddings: make(map[string][]float32)}
+	return &InMemoryBackend{files: make(map[string]File), chunks: make(map[int64]Chunk)}
 }
 func (backend *InMemoryBackend) UpsertFile(ctx context.Context, file File) error {
 	if err := ctx.Err(); err != nil {
@@ -165,9 +165,6 @@ func (backend *InMemoryBackend) CacheEmbedding(ctx context.Context, model, hash 
 	if model == "" || hash == "" || !validVector(embedding) {
 		return errors.New("invalid embedding cache entry")
 	}
-	backend.mu.Lock()
-	defer backend.mu.Unlock()
-	backend.embeddings[model+"\x00"+hash] = append([]float32(nil), embedding...)
 	return nil
 }
 func (backend *InMemoryBackend) FTSSearch(ctx context.Context, query string, limit int) ([]Entry, error) {
@@ -268,11 +265,23 @@ type Service struct {
 	writeMu                 sync.Mutex
 }
 
+func nilImplementation(value any) bool {
+	if value == nil {
+		return true
+	}
+	v := reflect.ValueOf(value)
+	switch v.Kind() {
+	case reflect.Pointer, reflect.Map, reflect.Func, reflect.Chan, reflect.Interface, reflect.Slice:
+		return v.IsNil()
+	}
+	return false
+}
+
 func NewService(store Backend, embedder EmbeddingProvider) *Service {
-	if store == nil {
+	if nilImplementation(store) {
 		store = NewInMemoryBackend()
 	}
-	if embedder == nil {
+	if nilImplementation(embedder) {
 		embedder = NoopEmbeddingProvider{}
 	}
 	return &Service{store: store, embedder: embedder, ftsWeight: 0.4, vectorWeight: 0.6}

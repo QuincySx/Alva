@@ -81,3 +81,14 @@ func TestHybridSearchRanksActualSemanticMatch(t *testing.T) {
 		t.Fatal(result, err)
 	}
 }
+
+func TestNewServiceFallsBackOnTypedNilDependencies(t *testing.T) {
+	service := NewService((*InMemoryBackend)(nil), (*embedder)(nil))
+	if err := service.StoreEntry(context.Background(), "k", "alpha fact", "fact"); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := service.Search(context.Background(), "alpha", 5)
+	if err != nil || len(entries) != 1 || entries[0].Path != "k" {
+		t.Fatalf("typed-nil fallback search failed: entries=%v err=%v", entries, err)
+	}
+}

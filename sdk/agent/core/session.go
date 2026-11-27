@@ -150,7 +150,7 @@ func (session *MemorySession) AppendRecords(ctx context.Context, records []abi.S
 	}
 	for _, record := range owned {
 		if record.Kind == abi.RecordConversation {
-			session.messages = append(session.messages, wire.CloneMessages([]wire.Message{*record.Message})[0])
+			session.messages = append(session.messages, wire.CloneMessage(*record.Message))
 		}
 	}
 	session.records = append(session.records, owned...)

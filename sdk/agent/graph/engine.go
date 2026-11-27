@@ -37,7 +37,14 @@ func (graph *CompiledGraph[S]) InvokeWithConfig(ctx context.Context, input S, co
 	if err != nil {
 		return input, err
 	}
-	return graph.drive(ctx, owned, []string{graph.entry}, 0, config)
+	initial := []string{graph.entry}
+	if graph.entry == "" {
+		initial, err = graph.resolve(ctx, Start, owned)
+		if err != nil {
+			return owned, err
+		}
+	}
+	return graph.drive(ctx, owned, initial, 0, config)
 }
 func (graph *CompiledGraph[S]) Resume(ctx context.Context, checkpointID string, config InvokeConfig[S]) (S, error) {
 	var zero S
@@ -121,11 +128,7 @@ func (graph *CompiledGraph[S]) drive(ctx context.Context, state S, current []str
 		config.emit(GraphEvent{Kind: "superstep_start", Step: step})
 		tasks := make([]SendTo[S], len(current))
 		for i, name := range current {
-			owned, err := graph.cloneState(ctx, state)
-			if err != nil {
-				return state, err
-			}
-			tasks[i] = SendTo[S]{Node: name, State: owned}
+			tasks[i] = SendTo[S]{Node: name, State: state}
 		}
 		nextState, next, err := graph.executeTasks(ctx, state, tasks, config, step, 0, false, &budget)
 		if err = joinCancellation(ctx, err); err != nil {
@@ -226,26 +229,28 @@ func (graph *CompiledGraph[S]) executeTasks(ctx context.Context, base S, tasks [
 			return base, nil, errors.New("invalid graph node result kind")
 		}
 	}
-	state, err := graph.cloneState(ctx, base)
-	if err != nil {
-		return base, nil, err
-	}
-	if len(updates) > 0 {
-		if len(tasks) == 1 {
-			state = updates[0]
-		} else if graph.merge != nil {
-			owned, err := graph.cloneState(ctx, base)
-			if err != nil {
-				return base, nil, err
-			}
-			next, err := graph.merge(owned, updates)
-			if err = joinCancellation(ctx, err); err != nil {
-				return base, nil, err
-			}
-			state = next
-		} else {
-			state = updates[len(updates)-1]
+	var state S
+	switch {
+	case len(updates) == 0:
+		var err error
+		state, err = graph.cloneState(ctx, base)
+		if err != nil {
+			return base, nil, err
 		}
+	case len(updates) == 1:
+		state = updates[0]
+	case graph.merge != nil:
+		owned, err := graph.cloneState(ctx, base)
+		if err != nil {
+			return base, nil, err
+		}
+		next, err := graph.merge(owned, updates)
+		if err = joinCancellation(ctx, err); err != nil {
+			return base, nil, err
+		}
+		state = next
+	default:
+		return base, nil, errors.New("parallel graph updates require a merge function")
 	}
 	var next []string
 	for i, result := range results {

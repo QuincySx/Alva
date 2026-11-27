@@ -127,6 +127,9 @@ func (r *Registrar) SystemPrompt(prompt string) error {
 	if r.registration.sealed {
 		return errors.New("registration sealed")
 	}
+	if !utf8.ValidString(prompt) {
+		return errors.New("system prompt must be valid UTF-8")
+	}
 	if prompt != "" {
 		r.registration.prompts = append(r.registration.prompts, prompt)
 		if r.contribution != nil {

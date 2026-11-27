@@ -93,3 +93,29 @@ func TestUndeclaredToolCannotOverlapOtherAgentResourceWrite(t *testing.T) {
 	}
 	unknown()
 }
+
+func TestToolLockDeduplicatesAndUpgradesSameResourceToWrite(t *testing.T) {
+	registry, _ := core.NewToolLockRegistry(4)
+	mixed := abi.Scheduling{
+		ConcurrentSafe: true,
+		Resources: []abi.ResourceClaim{
+			{Resource: "./file", Access: abi.AccessRead},
+			{Resource: "file", Access: abi.AccessWrite},
+			{Resource: "./file", Access: abi.AccessRead},
+		},
+	}
+	release, err := registry.Acquire(context.Background(), mixed, "/workspace")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Millisecond)
+	defer cancel()
+	reader := abi.Scheduling{
+		ConcurrentSafe: true,
+		Resources:      []abi.ResourceClaim{{Resource: "/workspace/file", Access: abi.AccessRead}},
+	}
+	if _, err := registry.Acquire(ctx, reader, ""); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("expected upgraded write claim to block reader, got %v", err)
+	}
+}

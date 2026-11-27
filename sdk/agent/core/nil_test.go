@@ -60,3 +60,10 @@ func TestSDKTypedNilContributionsReturnErrorsWithoutCallingMethods(t *testing.T)
 		}
 	}
 }
+
+func TestBuilderRejectsInvalidUTF8SystemPrompt(t *testing.T) {
+	model := modelFunc(func(context.Context, abi.ModelRequest, func(wire.StreamChunk) error) error { return nil })
+	if _, err := core.NewBuilder(model, core.NewMemorySession("utf8-prompt")).SystemPrompt(string([]byte{0xff})).Build(t.Context()); err == nil {
+		t.Fatal("expected invalid UTF-8 system prompt to be rejected")
+	}
+}

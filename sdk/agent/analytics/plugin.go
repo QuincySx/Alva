@@ -1,4 +1,4 @@
-// INPUT: context, errors, strings, sync, time, unicode/utf8, agent/abi, agent/core, kernel/abi, kernel/bus, llm/wire
+// INPUT: context, errors, reflect, strings, sync, time, unicode/utf8, agent/abi, agent/core, kernel/abi, kernel/bus, llm/wire
 // OUTPUT: Plugin, Middleware
 // POS: [L3 capability library] Opt-in lifecycle observations above generic kernel, preserving real results and unknown model metadata.
 package analytics
@@ -6,6 +6,7 @@ package analytics
 import (
 	"context"
 	"errors"
+	"reflect"
 	"strings"
 	"sync"
 	"time"
@@ -22,7 +23,7 @@ type Plugin struct{ Sink agentabi.AnalyticsSink }
 
 func (Plugin) Name() string { return "analytics" }
 func (plugin Plugin) Register(_ context.Context, registrar *core.Registrar) error {
-	if plugin.Sink == nil {
+	if nilSink(plugin.Sink) {
 		return errors.New("analytics sink required")
 	}
 	if err := bus.Provide[agentabi.AnalyticsSink](registrar.BusWriter(), plugin.Sink); err != nil {
@@ -30,6 +31,18 @@ func (plugin Plugin) Register(_ context.Context, registrar *core.Registrar) erro
 	}
 	// Observe inside ordinary policy wrappers, preserving inclusive timing.
 	return registrar.Middleware(Middleware{}, 5000)
+}
+
+func nilSink(sink agentabi.AnalyticsSink) bool {
+	if sink == nil {
+		return true
+	}
+	v := reflect.ValueOf(sink)
+	switch v.Kind() {
+	case reflect.Pointer, reflect.Map, reflect.Func, reflect.Chan, reflect.Interface, reflect.Slice:
+		return v.IsNil()
+	}
+	return false
 }
 
 type Middleware struct{}

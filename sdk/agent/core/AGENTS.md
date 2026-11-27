@@ -20,14 +20,14 @@ Registrar 仅同步装配期使用，不能保留后异步写入。Finalize 除�
 所有 finalizer 都观察同一份完整 Register 贡献，而不是依赖之前 finalizer 的副作用。
 Builder与Registrar仅同步使用，不保证与setter并发。Register/Finalize前后检查取消，取消后不再开始下一回调或返回Agent；不强制终止不合作的回调。任何退出路径（含panic展开）都封闭已交出的Registrar/bus，原panic仍向上传播。
 ContextSystem在setter/Registrar注册时复制描述符；Run另复制context描述符和middleware切片，隔离替换loop对后续Run的配置修改。Hooks/Handle/Apply/Counter及middleware实现保持显式共享身份，内部可变状态与生命周期由实现负责，不冒充深克隆服务。
-Plugin/Middleware/Command身份和Command说明须为合法UTF-8；无效贡献在后续消费者IO前失败。
+Plugin/Middleware/Command身份、Command说明及 SystemPrompt 须为合法UTF-8；无效贡献在后续消费者IO前失败。
 MemorySession 批量预校验并增量更新 facts/messages/indexes，不在每次 append 重新投影全部历史。
 任意未知合法 extension 原样存储且不进 prompt；存储归属和 causal parent 必须校验。
 运行行为统一由Middleware贡献，不再有PhaseHandler/Effect/Order执行注册表面，也不保留无生产注册或消费方的Phase metadata注册；agent ABI的Phase词汇独立保留，command仍仅metadata。
 Builder.Middleware和Registrar.Middleware只接受一个可选装配order，默认3000，同值保持注册顺序；较小order先进入，after/返回反序。实现自身不携带Priority；直接kernel调用方提交的slice顺序就是执行顺序。
 依赖在构造、Register或确有晚期需求的Finalize中接线，不再执行Middleware.Configure。
 RunWithConfig只覆盖一次模型设置，不污染装配默认prompt/config。Agent.State是真实mutable state；同Agent并发Run仍拒绝。
-ToolLockRegistry是可选跨Agent资源锁；Coordinator不重复加锁，全局屏障与冲突等待可取消，锁申请整体原子。
+ToolLockRegistry是可选跨Agent资源锁；Coordinator不重复加锁，规范化资源先去重合并（读写共存升为Write）再经排序扫描判定冲突，全局屏障与冲突等待可取消，锁申请整体原子。
 非ConcurrentSafe工具即使未声明资源，在跨Agent registry内也保守作为全局屏障；不把空claims当作可安全并发。
 单函数适配器覆盖已有11个typed hooks，每个只实现一个目标可选接口；nil函数、空/非法UTF-8名字在注册时失败，直接调用无效适配器也返回error。没有空hook或透传wrapper，审计只计真实调用。
 PrepareTool适配器原样转发Runtime与本轮ActualTool，和提交后的BeforeTool/WrapTool严格分离，不让AEP改参绕过本轮工具绑定与资源规划。
