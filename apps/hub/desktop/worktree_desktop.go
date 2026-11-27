@@ -15,7 +15,7 @@ import (
 )
 
 func (p *NativePage) worktreeAction(action string, w hub.Worker, offset int) {
-	if p.paneBusy || p.Service.Worktrees == nil {
+	if p.paneBusy || !p.Service.HasWorktrees() {
 		return
 	}
 	lead, team := p.teamLead, p.team.Team.ID
@@ -81,7 +81,7 @@ func (p *NativePage) worktreeAction(action string, w hub.Worker, offset int) {
 }
 func (p *NativePage) buildWorkerWorktree(c *ui.Context, w hub.Worker) {
 	ui.Text(c, "Worker workspace / adoption evidence").Bold()
-	if p.Service.Worktrees == nil {
+	if !p.Service.HasWorktrees() {
 		ui.Text(c, "Managed isolation is off").Role(ui.RoleStatus).FontSize(11)
 		return
 	}

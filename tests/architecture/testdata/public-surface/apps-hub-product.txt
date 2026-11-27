@@ -668,6 +668,8 @@ func (s *HubService) ExportConversations(ctx context.Context, request Conversati
 
 func (s *HubService) FirstAvailableTarget(engine string) (hub.Target, bool)
 
+func (s *HubService) HasWorktrees() bool
+
 func (s *HubService) InitializeSkills(ctx context.Context, id string) error
 
 func (s *HubService) InspectCompatibility(ctx context.Context, id, file string) (receipt compatibility.Receipt, err error)
@@ -1242,6 +1244,8 @@ func NewGoalsService(store hub.GoalStore, sessions GoalSessions, repository Goal
 
 func NewHubService(store ServiceStore, runtime *hub.Runtime, repository storage.Repository, target hub.Target, directory string, demo bool) (*HubService, error)
 
+func NewHubServiceWithDependencies(deps HubServiceDependencies) (*HubService, error)
+
 func NewLocalEnginesService(ctx context.Context, store hub.LocalEnginesStore, options LocalEnginesOptions) (*LocalEnginesService, error)
 
 func NewPreferencesService(ctx context.Context, store hub.PreferencesStore) (*PreferencesService, error)
@@ -1661,6 +1665,7 @@ import (
 	"github.com/QuincySx/Alva/platform/storage"
 	"github.com/QuincySx/Alva/platform/system/document"
 	private "github.com/QuincySx/Alva/platform/system/privatefs"
+	"github.com/QuincySx/Alva/sdk/agent/memory"
 	"github.com/QuincySx/Alva/sdk/agent/security"
 	"github.com/QuincySx/Alva/sdk/llm/wire"
 )
@@ -2592,6 +2597,44 @@ type HubService struct {
 	Conversations *ConversationService
 	Turns         *TurnService
 	Changes       *TurnChangesService
+}
+
+type HubServiceDependencies struct {
+	Store             ServiceStore
+	Runtime           *hub.Runtime
+	Repository        storage.Repository
+	DefaultTarget     hub.Target
+	LaunchEngine      string
+	Targets           []hub.Target
+	TargetsConfigured bool
+	DataDirectory     string
+	Demo              bool
+
+	MCPConnector    MCPConnector
+	WorkspaceMemory func(context.Context, string) (memory.Backend, error)
+
+	Transcripts         *TranscriptService
+	Search              *SearchService
+	Documents           *document.Processor
+	Goals               *GoalsService
+	Companions          *CompanionService
+	WorkspaceViews      *WorkspaceViewsService
+	ValidateWaitRecipe  func(context.Context, hub.Branch, hub.Settings) error
+	Approvals           *host.ApprovalBroker
+	Questions           *host.QuestionBroker
+	ComposerDrafts      *ComposerDraftsService
+	Preferences         *PreferencesService
+	Connections         *ConnectionsService
+	Developer           *developer.Service
+	Gateway             *gateway.Local
+	LocalEngines        *LocalEnginesService
+	WorkspaceFeatures   *WorkspaceFeaturesService
+	Changes             *TurnChangesService
+	Worktrees           *worktree.Manager
+	DeveloperWorkspaces *DeveloperWorkspacesService
+	GitReview           *GitReviewService
+	ConversationTabs    *ConversationTabsService
+	Shells              *shell.Sessions
 }
 
 type InspectorExport struct {

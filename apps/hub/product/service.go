@@ -1,5 +1,5 @@
 // INPUT: context, private files, hub supervisor/store and owner-scoped native artifact repository
-// OUTPUT: HubService with durable admission (new sessions start on NewTaskRoute), explicit immutable draft selections, the optional Search/LocalEngines/WorkspaceFeatures/GitReview services, the sub-agent conversation reader and shared developer job owner
+// OUTPUT: HubService and its dependency-driven constructor HubServiceDependencies/NewHubServiceWithDependencies, with durable admission (new sessions start on NewTaskRoute), explicit immutable draft selections, the optional Search/LocalEngines/WorkspaceFeatures/GitReview services, the sub-agent conversation reader and shared developer job owner
 // POS: [L7 Hub product] UI-independent shared Hub product service, not an alternate native fact authority
 package product
 
@@ -25,6 +25,7 @@ import (
 	"github.com/QuincySx/Alva/platform/storage"
 	"github.com/QuincySx/Alva/platform/system/document"
 	private "github.com/QuincySx/Alva/platform/system/privatefs"
+	"github.com/QuincySx/Alva/sdk/agent/memory"
 	"github.com/QuincySx/Alva/sdk/agent/security"
 	"github.com/QuincySx/Alva/sdk/llm/wire"
 )
@@ -195,21 +196,85 @@ func (s *HubService) RespondApproval(ctx context.Context, id, requestID string, 
 	return err
 }
 
+// HubServiceDependencies is the construction input of a HubService: every
+// optional owner a program has already built is handed over once instead of
+// being assigned field by field after construction. Zero optional fields stay
+// absent. Targets lists the selectable routes only when TargetsConfigured is
+// set; otherwise DefaultTarget is the only route.
+type HubServiceDependencies struct {
+	Store             ServiceStore
+	Runtime           *hub.Runtime
+	Repository        storage.Repository
+	DefaultTarget     hub.Target
+	LaunchEngine      string
+	Targets           []hub.Target
+	TargetsConfigured bool
+	DataDirectory     string
+	Demo              bool
+
+	// MCPConnector is installed on Settings when both exist; WorkspaceMemory
+	// binds a memory backend per workspace and yields the Memory service.
+	MCPConnector    MCPConnector
+	WorkspaceMemory func(context.Context, string) (memory.Backend, error)
+
+	Transcripts         *TranscriptService
+	Search              *SearchService
+	Documents           *document.Processor
+	Goals               *GoalsService
+	Companions          *CompanionService
+	WorkspaceViews      *WorkspaceViewsService
+	ValidateWaitRecipe  func(context.Context, hub.Branch, hub.Settings) error
+	Approvals           *host.ApprovalBroker
+	Questions           *host.QuestionBroker
+	ComposerDrafts      *ComposerDraftsService
+	Preferences         *PreferencesService
+	Connections         *ConnectionsService
+	Developer           *developer.Service
+	Gateway             *gateway.Local
+	LocalEngines        *LocalEnginesService
+	WorkspaceFeatures   *WorkspaceFeaturesService
+	Changes             *TurnChangesService
+	Worktrees           *worktree.Manager
+	DeveloperWorkspaces *DeveloperWorkspacesService
+	GitReview           *GitReviewService
+	ConversationTabs    *ConversationTabsService
+	Shells              *shell.Sessions
+}
+
+// HasWorktrees reports whether managed Git worktree isolation is installed.
+func (s *HubService) HasWorktrees() bool { return s != nil && s.Worktrees != nil }
+
 func NewHubService(store ServiceStore, runtime *hub.Runtime, repository storage.Repository, target hub.Target, directory string, demo bool) (*HubService, error) {
-	if storage.Missing(store) || runtime == nil || storage.Missing(repository) {
+	return NewHubServiceWithDependencies(HubServiceDependencies{Store: store, Runtime: runtime, Repository: repository, DefaultTarget: target, DataDirectory: directory, Demo: demo})
+}
+
+func NewHubServiceWithDependencies(deps HubServiceDependencies) (*HubService, error) {
+	if storage.Missing(deps.Store) || deps.Runtime == nil || storage.Missing(deps.Repository) {
 		return nil, errors.New("product store, runtime and native repository required")
 	}
-	if err := target.Validate(); err != nil {
+	if err := deps.DefaultTarget.Validate(); err != nil {
 		return nil, err
 	}
-	dir, err := private.EnsureDir(directory)
+	dir, err := private.EnsureDir(deps.DataDirectory)
 	if err != nil {
 		return nil, err
 	}
-	service := &HubService{Store: store, Runtime: runtime, Repository: repository, DefaultTarget: target, Targets: []hub.Target{target}, DataDirectory: dir, Demo: demo, Context: NewContextService(), attachments: make(map[string][]DraftAttachment)}
+	targets := append([]hub.Target(nil), deps.Targets...)
+	if !deps.TargetsConfigured {
+		targets = []hub.Target{deps.DefaultTarget}
+	}
+	store, runtime := deps.Store, deps.Runtime
+	service := &HubService{Store: store, Runtime: runtime, Repository: deps.Repository, DefaultTarget: deps.DefaultTarget, LaunchEngine: deps.LaunchEngine, Targets: targets, DataDirectory: dir, Demo: deps.Demo, Context: NewContextService(), attachments: make(map[string][]DraftAttachment),
+		ValidateWaitRecipe: deps.ValidateWaitRecipe, Approvals: deps.Approvals, Questions: deps.Questions, Gateway: deps.Gateway, Developer: deps.Developer, Preferences: deps.Preferences, ComposerDrafts: deps.ComposerDrafts,
+		Documents: deps.Documents, Connections: deps.Connections, LocalEngines: deps.LocalEngines, WorkspaceFeatures: deps.WorkspaceFeatures, Goals: deps.Goals, Companions: deps.Companions, WorkspaceViews: deps.WorkspaceViews,
+		DeveloperWorkspaces: deps.DeveloperWorkspaces, ConversationTabs: deps.ConversationTabs, Worktrees: deps.Worktrees, Shells: deps.Shells, GitReview: deps.GitReview, Transcripts: deps.Transcripts, Search: deps.Search, Changes: deps.Changes}
 	service.Conversations = &ConversationService{service: service}
 	service.Turns = &TurnService{service: service}
 	service.SubagentTranscripts = NewSubagentTranscriptService(service)
+	service.Traces = NewTraceService(store, service)
+	if deps.WorkspaceMemory != nil {
+		service.Memory = NewWorkspaceMemoryService(service.Conversations, deps.WorkspaceMemory)
+	}
 	// A finished Turn releases its session to the next queued input.
 	runtime.SetExitObserver(service.dispatchAfterExit)
 	if teams, ok := store.(hub.TeamStore); ok {
@@ -224,9 +289,13 @@ func NewHubService(store ServiceStore, runtime *hub.Runtime, repository storage.
 			return nil, err
 		}
 		service.Settings = settings
+		if !storage.Missing(deps.MCPConnector) {
+			settings.InstallMCPConnector(deps.MCPConnector)
+		}
 	}
 	return service, nil
 }
+
 func (s *HubService) Create(ctx context.Context, title, workspace string) (hub.Session, error) {
 	canonical, err := s.prepareSessionWorkspace(workspace)
 	if err != nil {
