@@ -149,7 +149,6 @@ func TestClassifierMustPermitFailureAndCannotOverrideTerminalErrors(t *testing.T
 		{"not permitted", transient, false, 1, 1},
 		{"explicitly permitted", transient, true, 2, 1},
 		{"cancelled", context.Canceled, true, 1, 0},
-		{"deadline", context.DeadlineExceeded, true, 1, 0},
 		{"mixed cancellation", errors.Join(transient, context.Canceled), true, 1, 0},
 		{"session", &abi.SessionError{Operation: "append_records", SessionID: "fixture", Err: transient}, true, 1, 0},
 	} {
@@ -170,6 +169,49 @@ func TestClassifierMustPermitFailureAndCannotOverrideTerminalErrors(t *testing.T
 				t.Fatal("classifier overrode explicit retry boundaries", attempts, classified, err)
 			}
 		})
+	}
+	t.Run("outer deadline", func(t *testing.T) {
+		attempts, classified := 0, 0
+		model := modelFunc(func(ctx context.Context, _ abi.ModelRequest, _ func(wire.StreamChunk) error) error {
+			attempts++
+			<-ctx.Done()
+			return ctx.Err()
+		})
+		settings := config()
+		settings.Timeout = 15 * time.Millisecond
+		settings.Retryable = func(error) bool { classified++; return true }
+		agent, _ := build(t, model, settings)
+		err := agent.Run(t.Context(), nil, discard)
+		if !errors.Is(err, context.DeadlineExceeded) || attempts != 1 || classified != 0 {
+			t.Fatal("outer deadline was retried or classified", attempts, classified, err)
+		}
+	})
+}
+
+func TestPerAttemptTimeoutRetriedWhenRetryBudgetRemains(t *testing.T) {
+	attempts, classified := 0, 0
+	model := modelFunc(func(ctx context.Context, _ abi.ModelRequest, emit func(wire.StreamChunk) error) error {
+		attempts++
+		if attempts == 1 {
+			reqCtx, cancel := context.WithTimeout(ctx, 5*time.Millisecond)
+			defer cancel()
+			<-reqCtx.Done()
+			return reqCtx.Err()
+		}
+		return emit(wire.StreamChunk{Kind: wire.ChunkFinish})
+	})
+	settings := config()
+	settings.Timeout = time.Second
+	settings.Retryable = func(err error) bool {
+		classified++
+		return errors.Is(err, context.DeadlineExceeded)
+	}
+	agent, _ := build(t, model, settings)
+	if err := agent.Run(t.Context(), nil, discard); err != nil {
+		t.Fatalf("inner request timeout should retry when outer budget remains: %v", err)
+	}
+	if attempts != 2 || classified != 1 {
+		t.Fatalf("expected 2 attempts and 1 classification, got attempts=%d classified=%d", attempts, classified)
 	}
 }
 

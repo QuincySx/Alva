@@ -4,17 +4,16 @@
 package skillextension
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"io/fs"
 	"reflect"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/QuincySx/Alva/integration/protocol/skill"
+	strictjson "github.com/QuincySx/Alva/platform/system/strictjson"
 	agentcontext "github.com/QuincySx/Alva/sdk/agent/context"
 	"github.com/QuincySx/Alva/sdk/agent/core"
 	"github.com/QuincySx/Alva/sdk/kernel/abi"
@@ -80,26 +79,17 @@ func (t *skillTool) Execute(ctx context.Context, execution abi.ToolExecutionCont
 	if err := ctx.Err(); err != nil {
 		return wire.ToolResult{}, err
 	}
-	if len(call.Arguments) > 4096 || !wire.ValidJSON(call.Arguments) {
-		return problem(call, "Skill arguments must be one UTF-8 JSON object within 4 KiB"), nil
-	}
-	var fields map[string]json.RawMessage
-	if json.Unmarshal(call.Arguments, &fields) != nil || fields == nil {
-		return problem(call, "Skill arguments must be an object"), nil
-	}
-	for key, value := range fields {
-		if (key != "name" && key != "operation" && key != "path") || bytes.Equal(bytes.TrimSpace(value), []byte("null")) {
-			return problem(call, "Unknown or null skill argument"), nil
-		}
-	}
-	var args struct {
+	type skillArgs struct {
 		Name      string `json:"name"`
 		Operation string `json:"operation"`
 		Path      string `json:"path"`
 	}
-	decoder := json.NewDecoder(bytes.NewReader(call.Arguments))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&args); err != nil || !skill.ValidName(args.Name) || decoder.Decode(new(any)) != io.EOF {
+	args, err := strictjson.DecodeObject[skillArgs](call.Arguments, strictjson.DecodeOptions{
+		MaxBytes:   4096,
+		Required:   []string{"name"},
+		RejectNull: true,
+	})
+	if err != nil || !skill.ValidName(args.Name) {
 		return problem(call, "Invalid skill arguments"), nil
 	}
 	if args.Operation == "" {
@@ -112,6 +102,9 @@ func (t *skillTool) Execute(ctx context.Context, execution abi.ToolExecutionCont
 			return problem(call, "path is only valid for resource operation"), nil
 		}
 		document, err := t.plugin.repository.Load(ctx, args.Name)
+		if ctx.Err() == nil && errors.Is(err, fs.ErrNotExist) {
+			return problem(call, "Selected skill was not found"), nil
+		}
 		if err = errors.Join(err, ctx.Err()); err != nil {
 			return wire.ToolResult{}, err
 		}
@@ -132,6 +125,9 @@ func (t *skillTool) Execute(ctx context.Context, execution abi.ToolExecutionCont
 			return problem(call, "path is only valid for resource operation"), nil
 		}
 		paths, err := t.plugin.repository.Resources(ctx, args.Name)
+		if ctx.Err() == nil && errors.Is(err, fs.ErrNotExist) {
+			return problem(call, "Selected skill was not found"), nil
+		}
 		if err = errors.Join(err, ctx.Err()); err != nil {
 			return wire.ToolResult{}, err
 		}
@@ -149,6 +145,9 @@ func (t *skillTool) Execute(ctx context.Context, execution abi.ToolExecutionCont
 			return problem(call, "resource requires one selected relative path within the skill"), nil
 		}
 		resource, err := t.plugin.repository.Resource(ctx, args.Name, args.Path)
+		if ctx.Err() == nil && errors.Is(err, fs.ErrNotExist) {
+			return problem(call, "Selected skill or resource was not found"), nil
+		}
 		if err = errors.Join(err, ctx.Err()); err != nil {
 			return wire.ToolResult{}, err
 		}

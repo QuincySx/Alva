@@ -55,4 +55,9 @@ func TestSkillPluginIsLazyReferenceFirstAndSessionBound(t *testing.T) {
 	if _, err = plugin.tool.Execute(ctx, abi.ToolExecutionContext{SessionID: "child"}, call); err == nil {
 		t.Fatal("child borrowed parent skill capability")
 	}
+	missingCall := wire.ToolCall{ID: "c-missing", Name: "skill", Arguments: json.RawMessage(`{"name":"does-not-exist"}`)}
+	missingRes, err := plugin.tool.Execute(ctx, abi.ToolExecutionContext{SessionID: "native", ActualTool: plugin.tool, CallID: missingCall.ID}, missingCall)
+	if err != nil || !missingRes.IsError {
+		t.Fatalf("expected IsError tool result for missing skill, got res=%+v err=%v", missingRes, err)
+	}
 }

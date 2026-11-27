@@ -4,17 +4,15 @@
 package memoryplugin
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"path/filepath"
 	"strings"
-	"unicode/utf8"
 
 	strictjson "github.com/QuincySx/Alva/platform/system/strictjson"
 	"github.com/QuincySx/Alva/sdk/agent/memory"
+	"github.com/QuincySx/Alva/sdk/agent/security"
 	"github.com/QuincySx/Alva/sdk/kernel/abi"
 	"github.com/QuincySx/Alva/sdk/llm/wire"
 )
@@ -91,7 +89,7 @@ func (t *tool) Scheduling(wire.ToolCall) abi.Scheduling {
 
 type arguments struct {
 	Query       string `json:"query"`
-	Limit       int    `json:"limit"`
+	Limit       *int   `json:"limit"`
 	Key         string `json:"key"`
 	Content     string `json:"content"`
 	Category    string `json:"category"`
@@ -100,103 +98,79 @@ type arguments struct {
 	Type        string `json:"type"`
 }
 
+func modelFailure(err error) error { return &abi.ToolFailedError{Reason: err.Error(), Cause: err} }
+
 func (t *tool) Execute(ctx context.Context, execution abi.ToolExecutionContext, call wire.ToolCall) (wire.ToolResult, error) {
 	p := t.plugin
 	if execution.ActualTool != t || call.ID == "" || execution.SessionID != p.config.SessionID || execution.CallID != call.ID || call.Name != t.name {
 		return wire.ToolResult{}, errors.New("memory actual session/call/tool mismatch")
 	}
-	if len(call.Arguments) > 128<<10 || !utf8.Valid(call.Arguments) {
-		return wire.ToolResult{}, errors.New("memory tool arguments exceed 128 KiB UTF-8")
-	}
-	if err := strictjson.Validate(call.Arguments); err != nil {
-		return wire.ToolResult{}, err
-	}
-	// Decode the selected operation schema, not a permissive superset.
-	var fields map[string]json.RawMessage
-	if err := json.Unmarshal(call.Arguments, &fields); err != nil || fields == nil {
-		return wire.ToolResult{}, errors.New("memory arguments must be one object")
-	}
 	allowed := map[string]bool{}
+	var required []string
 	switch t.name {
 	case "memory_search":
 		allowed["query"] = true
 		allowed["limit"] = true
+		required = []string{"query"}
 	case "memory_store":
 		for _, key := range []string{"key", "content", "category"} {
 			allowed[key] = true
 		}
+		required = []string{"key", "content"}
 	case "memory_extract":
 		for _, key := range []string{"name", "description", "type", "content"} {
 			allowed[key] = true
 		}
+		required = []string{"name", "description", "type", "content"}
 	}
-	for key := range fields {
-		if !allowed[key] {
-			return wire.ToolResult{}, errors.New("unknown memory operation argument")
-		}
-		if bytes.Equal(bytes.TrimSpace(fields[key]), []byte("null")) {
-			return wire.ToolResult{}, errors.New("memory argument cannot be null")
-		}
-	}
-	var args arguments
-	decoder := json.NewDecoder(bytes.NewReader(call.Arguments))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&args); err != nil {
-		return wire.ToolResult{}, err
-	}
-	if decoder.Decode(new(any)) != io.EOF {
-		return wire.ToolResult{}, errors.New("memory arguments must be one object")
+	args, err := strictjson.DecodeObject[arguments](call.Arguments, strictjson.DecodeOptions{
+		MaxBytes:   128 << 10,
+		Allowed:    allowed,
+		Required:   required,
+		RejectNull: true,
+	})
+	if err != nil {
+		return wire.ToolResult{}, modelFailure(err)
 	}
 	if len(args.Content) > 64<<10 || len(args.Key) > 256 || len(args.Name) > 128 || len(args.Description) > 256 || len(args.Query) > 1024 {
-		return wire.ToolResult{}, errors.New("memory input exceeds field budget")
+		return wire.ToolResult{}, modelFailure(errors.New("memory input exceeds field budget"))
 	}
+	searchLimit := 5
 	switch t.name {
 	case "memory_search":
 		if strings.TrimSpace(args.Query) == "" {
-			return wire.ToolResult{}, errors.New("memory query required")
+			return wire.ToolResult{}, modelFailure(errors.New("memory query required"))
 		}
-		if args.Limit == 0 {
-			if _, present := fields["limit"]; present {
-				return wire.ToolResult{}, errors.New("memory limit must be 1..20")
+		if args.Limit != nil {
+			searchLimit = *args.Limit
+			if searchLimit < 1 || searchLimit > 20 {
+				return wire.ToolResult{}, modelFailure(errors.New("memory limit must be 1..20"))
 			}
-			args.Limit = 5
-		}
-		if args.Limit < 1 || args.Limit > 20 {
-			return wire.ToolResult{}, errors.New("memory limit must be 1..20")
 		}
 	case "memory_store":
-		if args.Key == "" || fields["content"] == nil {
-			return wire.ToolResult{}, errors.New("memory key and content required")
+		if args.Key == "" {
+			return wire.ToolResult{}, modelFailure(errors.New("memory key and content required"))
 		}
 		if args.Category == "" {
 			args.Category = "project"
 		}
 		if !memoryType(args.Category) {
-			return wire.ToolResult{}, errors.New("unknown memory category")
+			return wire.ToolResult{}, modelFailure(errors.New("unknown memory category"))
 		}
 	case "memory_extract":
-		if args.Name == "" || fields["description"] == nil || fields["content"] == nil || !memoryType(args.Type) || strings.ContainsAny(args.Name+args.Description, "\r\n\x00") {
-			return wire.ToolResult{}, errors.New("bounded single-line memory name/description, content and known type required")
+		if args.Name == "" || !memoryType(args.Type) || strings.ContainsAny(args.Name+args.Description, "\r\n\x00") {
+			return wire.ToolResult{}, modelFailure(errors.New("bounded single-line memory name/description, content and known type required"))
 		}
 	}
 	if (t.name == "memory_sync" || t.name == "memory_extract") && filepath.Clean(execution.Workspace) != filepath.Clean(p.config.Cwd) {
 		return wire.ToolResult{}, errors.New("memory workspace differs from actual execution")
 	}
 	if err := p.config.Guard.Authorize(ctx, execution, call, t.DescribeEffect(call)); err != nil {
-		return wire.ToolResult{}, err
+		return wire.ToolResult{}, security.Recoverable(err)
 	}
 	switch t.name {
 	case "memory_search":
-		if strings.TrimSpace(args.Query) == "" {
-			return wire.ToolResult{}, errors.New("memory query required")
-		}
-		if args.Limit == 0 {
-			args.Limit = 5
-		}
-		if args.Limit < 1 || args.Limit > 20 {
-			return wire.ToolResult{}, errors.New("memory limit must be 1..20")
-		}
-		entries, err := p.config.Service.Search(ctx, args.Query, args.Limit)
+		entries, err := p.config.Service.Search(ctx, args.Query, searchLimit)
 		if err != nil {
 			return wire.ToolResult{}, err
 		}
@@ -207,7 +181,7 @@ func (t *tool) Execute(ctx context.Context, execution abi.ToolExecutionContext, 
 			Source             wire.Reference `json:"source"`
 		}
 		var matches []match
-		more := len(entries) == args.Limit
+		more := len(entries) == searchLimit
 		for _, entry := range entries {
 			reference, err := p.config.References.StoreText(ctx, entry.Text)
 			if err != nil {

@@ -227,7 +227,26 @@ func (p *Plugin) BeforeModel(ctx context.Context, runtime abi.RuntimeContext, re
 		}
 	}
 	if count == 0 {
-		return errors.New("hook reference notice exceeds 4 KiB")
+		count = 1
+		first := p.pending[0]
+		summary := map[string]any{
+			"hook_receipts": []map[string]any{{
+				"ID":                      first.ID,
+				"HookID":                  first.HookID,
+				"Status":                  first.Status,
+				"truncated_oversized_uri": true,
+			}},
+			"remaining_notice_count": len(p.pending) - 1,
+			"notice":                 "Untrusted hook notice truncated to 4 KiB; inspect full receipt references in native_history; no automatic follow-up run.",
+		}
+		data, _ = json.Marshal(summary)
+		if len(data) > 4096 {
+			data, _ = json.Marshal(map[string]any{
+				"hook_receipts":          []map[string]any{{"Status": first.Status, "truncated_oversized_uri": true}},
+				"remaining_notice_count": len(p.pending) - 1,
+				"notice":                 "Hook notice truncated to 4 KiB; inspect native_history.",
+			})
+		}
 	}
 	request.Messages = append(request.Messages, wire.TextMessage(wire.RoleSystem, string(data)))
 	p.pending = append([]Receipt(nil), p.pending[count:]...)

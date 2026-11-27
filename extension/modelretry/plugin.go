@@ -82,16 +82,16 @@ func (p *Plugin) WrapModel(ctx context.Context, runtime abi.RuntimeContext, requ
 			}
 			return deadline.Err()
 		}
-		if attempt+1 == p.config.MaxAttempts || terminal(err) || !p.config.Retryable(err) {
+		if attempt+1 == p.config.MaxAttempts || terminal(err, deadline) || !p.config.Retryable(err) {
 			return err
 		}
 	}
 	return errors.New("model retry exhausted")
 }
 
-func terminal(err error) bool {
+func terminal(err error, deadline context.Context) bool {
 	var session *abi.SessionError
-	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || errors.As(err, &session) || errors.Is(err, ErrBufferLimit) || errors.Is(err, ErrProtocol)
+	return errors.Is(err, context.Canceled) || deadline.Err() != nil || errors.As(err, &session) || errors.Is(err, ErrBufferLimit) || errors.Is(err, ErrProtocol)
 }
 func cloneRequest(request abi.ModelRequest) abi.ModelRequest {
 	request.Messages = wire.CloneMessages(request.Messages)

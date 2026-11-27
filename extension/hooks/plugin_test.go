@@ -487,3 +487,36 @@ func TestFailedActivityAdmissionStartsNoHookAndRejectsForeignBinding(t *testing.
 		t.Fatal("same-ID foreign authority accepted")
 	}
 }
+
+func TestHooksBeforeModelTruncatesOversizedReceiptWithoutWedging(t *testing.T) {
+	f := newFixture(t)
+	p := f.plugin(t, nil, nil)
+	state, _ := abi.NewAgentState(toolModel(nil), f.log, nil)
+	rt := abi.RuntimeContext{RunID: "run-1", Workspace: f.cwd, State: state}
+	if err := p.OnRunStart(context.Background(), rt); err != nil {
+		t.Fatal(err)
+	}
+	defer p.OnRunEnd(context.Background(), rt, nil)
+
+	p.mu.Lock()
+	p.pending = []Receipt{
+		{ID: "r1", HookID: "h1", Status: "succeeded", Stdout: wire.Reference{URI: "artifact://" + strings.Repeat("x", 5000)}},
+		{ID: "r2", HookID: "h2", Status: "succeeded", Stdout: wire.Reference{URI: "artifact://small"}},
+	}
+	p.mu.Unlock()
+
+	var req1 abi.ModelRequest
+	if err := p.BeforeModel(context.Background(), rt, &req1); err != nil {
+		t.Fatalf("expected oversized receipt to truncate safely, got %v", err)
+	}
+	if len(req1.Messages) != 1 || len(req1.Messages[0].Text()) > 4096 || !strings.Contains(req1.Messages[0].Text(), "truncated_oversized_uri") {
+		t.Fatalf("unexpected truncated notice: %+v", req1.Messages)
+	}
+	var req2 abi.ModelRequest
+	if err := p.BeforeModel(context.Background(), rt, &req2); err != nil {
+		t.Fatalf("expected second turn to advance cleanly, got %v", err)
+	}
+	if len(req2.Messages) != 1 || !strings.Contains(req2.Messages[0].Text(), "artifact://small") {
+		t.Fatalf("expected remaining receipt on next turn, got %+v", req2.Messages)
+	}
+}

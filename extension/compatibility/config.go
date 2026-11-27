@@ -4,8 +4,6 @@
 package compatibility
 
 import (
-	"bytes"
-	"encoding/json"
 	"errors"
 	"io/fs"
 	"strings"
@@ -33,14 +31,11 @@ func ValidPath(value string) bool {
 }
 
 func ParseConfig(data []byte) (Config, error) {
-	var c Config
-	if len(data) > MaxConfigBytes || strictjson.ValidateObject(data, &c) != nil {
+	c, err := strictjson.DecodeObject[Config](data, strictjson.DecodeOptions{
+		MaxBytes: MaxConfigBytes,
+	})
+	if err != nil {
 		return c, errors.New("compatibility configuration must be one JSON object within 32 KiB")
-	}
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&c); err != nil {
-		return c, errors.New("invalid compatibility configuration fields")
 	}
 	return c, c.Validate()
 }

@@ -8,8 +8,8 @@ import (
 	"errors"
 	filetools "github.com/QuincySx/Alva/extension/files"
 	workspacefs "github.com/QuincySx/Alva/platform/host/workspace"
+	"github.com/QuincySx/Alva/platform/storage"
 	"path/filepath"
-	"reflect"
 	"strings"
 	"sync"
 
@@ -37,15 +37,8 @@ type Plugin struct {
 }
 
 func New(config Config) (*Plugin, error) {
-	if config.SessionID == "" || config.Service == nil || config.References == nil || config.Guard == nil {
+	if config.SessionID == "" || config.Service == nil || storage.Missing(config.References) || config.Guard == nil {
 		return nil, errors.New("memory Plugin requires actual session, service, reference backend and guard")
-	}
-	value := reflect.ValueOf(config.References)
-	switch value.Kind() {
-	case reflect.Pointer, reflect.Map, reflect.Func, reflect.Slice, reflect.Chan, reflect.Interface:
-		if value.IsNil() {
-			return nil, errors.New("typed nil memory reference backend")
-		}
 	}
 	p := &Plugin{config: config, files: map[string]abi.Tool{}}
 	for _, name := range []string{"memory_search", "memory_store"} {

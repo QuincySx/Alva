@@ -8,13 +8,13 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
-	"reflect"
 	"sort"
 	"strings"
 	"sync"
 
 	skillext "github.com/QuincySx/Alva/extension/skill"
 	"github.com/QuincySx/Alva/integration/protocol/skill"
+	"github.com/QuincySx/Alva/platform/storage"
 	agentcontext "github.com/QuincySx/Alva/sdk/agent/context"
 	"github.com/QuincySx/Alva/sdk/agent/core"
 	"github.com/QuincySx/Alva/sdk/kernel/abi"
@@ -194,12 +194,8 @@ func (r *mergedRepository) initialize(ctx context.Context) error {
 		owners[entry.Meta.Name] = r.snapshot
 	}
 	if r.base != nil {
-		value := reflect.ValueOf(r.base)
-		switch value.Kind() {
-		case reflect.Pointer, reflect.Map, reflect.Slice, reflect.Interface, reflect.Func, reflect.Chan:
-			if value.IsNil() {
-				return errors.New("native skill repository is typed-nil")
-			}
+		if storage.Missing(r.base) {
+			return errors.New("native skill repository is typed-nil")
 		}
 		base, err := r.base.List(ctx)
 		if err = errors.Join(err, ctx.Err()); err != nil {

@@ -331,4 +331,11 @@ func TestMemoryReplacementRecipeAndPermissionDenial(t *testing.T) {
 	if count != 1 {
 		t.Fatal("default memory role duplicated")
 	}
+
+	if _, err := f.invoke(context.Background(), "memory_search", map[string]any{"query": "   "}); !errors.As(err, new(*abi.ToolFailedError)) {
+		t.Fatalf("expected ToolFailedError on blank query, got %v", err)
+	}
+	if _, err := f.invoke(context.Background(), "memory_store", map[string]any{"key": "denied", "content": "must not save"}); !errors.As(err, new(*abi.ToolBlockedError)) {
+		t.Fatalf("expected ToolBlockedError on guard denial, got %v", err)
+	}
 }

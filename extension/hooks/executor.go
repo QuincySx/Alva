@@ -136,21 +136,11 @@ func (p *Plugin) execute(ctx context.Context, entry Entry, input Input) (out hoo
 	out.receipt.Stderr, err = p.retain(cleanup, entry.ID, "stderr", result.Stderr, result.Complete)
 	runErr = errors.Join(runErr, err)
 	if execErr == nil && result.ExitCode == 0 && len(bytes.TrimSpace(result.Stdout)) > 0 {
-		decoder := json.NewDecoder(bytes.NewReader(result.Stdout))
-		decoder.DisallowUnknownFields()
-		var fields map[string]json.RawMessage
-		if err = strictjson.ValidateObject(result.Stdout, &out.output); err != nil {
-			runErr = errors.Join(runErr, err)
-		} else if err = json.Unmarshal(result.Stdout, &fields); err != nil || fields == nil {
-			runErr = errors.Join(runErr, errors.New("hook stdout must be one explicit JSON output object"))
-		} else if err = decoder.Decode(&out.output); err != nil {
-			runErr = errors.Join(runErr, err)
-		}
-		for _, value := range fields {
-			if bytes.Equal(bytes.TrimSpace(value), []byte("null")) {
-				runErr = errors.Join(runErr, errors.New("hook output control fields cannot be null"))
-				break
-			}
+		parsed, parseErr := strictjson.DecodeObject[Output](result.Stdout, strictjson.DecodeOptions{RejectNull: true})
+		if parseErr != nil {
+			runErr = errors.Join(runErr, parseErr)
+		} else {
+			out.output = parsed
 		}
 		if len(out.output.AdditionalContext) > 256<<10 || len(out.output.StopReason) > 2048 || (out.output.PermissionDecision != "" && out.output.PermissionDecision != "allow" && out.output.PermissionDecision != "deny" && out.output.PermissionDecision != "ask") || (out.output.UpdatedInput != nil && (!wire.ValidJSON(out.output.UpdatedInput) || len(out.output.UpdatedInput) > 128<<10 || entry.Event != PreToolUse)) {
 			runErr = errors.Join(runErr, errors.New("hook output exceeds typed control/context limits"))
