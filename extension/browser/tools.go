@@ -4,13 +4,11 @@
 package browser
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"io"
 	"time"
 	"unicode/utf8"
 
@@ -18,6 +16,7 @@ import (
 	host "github.com/QuincySx/Alva/platform/host/browser"
 	"github.com/QuincySx/Alva/platform/storage"
 	strictjson "github.com/QuincySx/Alva/platform/system/strictjson"
+	"github.com/QuincySx/Alva/sdk/agent/security"
 	"github.com/QuincySx/Alva/sdk/kernel/abi"
 	"github.com/QuincySx/Alva/sdk/llm/wire"
 )
@@ -77,42 +76,55 @@ func (t *browserTool) ParametersSchema() json.RawMessage {
 }
 
 type arguments struct {
-	ID, URL, Action, Selector, Key, Direction, Mode, Format string
-	Text                                                    *string
-	X, Y                                                    *float64
-	Amount                                                  int64
-	FullPage                                                bool `json:"full_page"`
-	Quality                                                 *int64
+	ID        string   `json:"id"`
+	URL       string   `json:"url"`
+	Action    string   `json:"action"`
+	Selector  string   `json:"selector"`
+	Key       string   `json:"key"`
+	Direction string   `json:"direction"`
+	Mode      string   `json:"mode"`
+	Format    string   `json:"format"`
+	Text      *string  `json:"text"`
+	X         *float64 `json:"x"`
+	Y         *float64 `json:"y"`
+	Amount    int64    `json:"amount"`
+	FullPage  bool     `json:"full_page"`
+	Quality   *int64   `json:"quality"`
+}
+
+var browserToolDecodeSpecs = map[string]struct {
+	allowed  map[string]bool
+	required []string
+}{
+	"browser_start":  {allowed: map[string]bool{"id": true}},
+	"browser_stop":   {allowed: map[string]bool{"id": true}},
+	"browser_status": {allowed: map[string]bool{"id": true}},
+	"browser_navigate": {
+		allowed:  map[string]bool{"id": true, "url": true},
+		required: []string{"url"},
+	},
+	"browser_action": {
+		allowed:  map[string]bool{"id": true, "action": true, "selector": true, "text": true, "key": true, "direction": true, "x": true, "y": true, "amount": true},
+		required: []string{"action"},
+	},
+	"browser_snapshot": {
+		allowed: map[string]bool{"id": true, "mode": true, "selector": true},
+	},
+	"browser_screenshot": {
+		allowed: map[string]bool{"id": true, "format": true, "selector": true, "quality": true, "full_page": true},
+	},
 }
 
 func (t *browserTool) decode(raw json.RawMessage) (arguments, error) {
-	var a arguments
-	if len(raw) > 128<<10 || !utf8.Valid(raw) {
-		return a, errors.New("browser input exceeds valid UTF-8 128 KiB budget")
-	}
-	if err := strictjson.Validate(raw); err != nil {
+	spec := browserToolDecodeSpecs[t.name]
+	a, err := strictjson.DecodeObject[arguments](raw, strictjson.DecodeOptions{
+		MaxBytes:   128 << 10,
+		Allowed:    spec.allowed,
+		Required:   spec.required,
+		RejectNull: true,
+	})
+	if err != nil {
 		return a, err
-	}
-	var fields map[string]json.RawMessage
-	if json.Unmarshal(raw, &fields) != nil || fields == nil {
-		return a, errors.New("browser input must be an explicit object")
-	}
-	var schema struct {
-		Properties map[string]any `json:"properties"`
-	}
-	json.Unmarshal(t.ParametersSchema(), &schema)
-	for key, value := range fields {
-		if _, ok := schema.Properties[key]; !ok || bytes.Equal(bytes.TrimSpace(value), []byte("null")) {
-			return a, errors.New("unknown/null browser argument")
-		}
-	}
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&a); err != nil {
-		return a, err
-	}
-	if decoder.Decode(new(any)) != io.EOF {
-		return a, errors.New("browser requires one input object")
 	}
 	if a.ID == "" {
 		a.ID = "default"
@@ -163,7 +175,7 @@ func (t *browserTool) Execute(ctx context.Context, e abi.ToolExecutionContext, c
 	}
 	a, err := t.decode(call.Arguments)
 	if err != nil {
-		return result, err
+		return result, &abi.ToolFailedError{Reason: err.Error(), Cause: err}
 	}
 	p := t.plugin
 	select {
@@ -191,12 +203,12 @@ func (t *browserTool) Execute(ctx context.Context, e abi.ToolExecutionContext, c
 		return result, err
 	}
 	if err = p.config.Guard.Authorize(ctx, e, call, t.DescribeEffect(call)); err != nil {
-		return result, err
+		return result, security.Recoverable(err)
 	}
 	p.mu.Lock()
 	if p.operations >= 64 {
 		p.mu.Unlock()
-		return result, errors.New("browser operation budget exceeds 64 per run")
+		return result, &abi.ToolFailedError{Reason: "browser operation budget exceeds 64 per run", Cause: errors.New("browser operation budget exceeds 64 per run")}
 	}
 	p.operations++
 	p.mu.Unlock()

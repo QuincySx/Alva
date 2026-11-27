@@ -1,4 +1,4 @@
-// INPUT: Explicit native shell owner, blocked approval/activity callbacks and real background cat job.
+// INPUT: context, errors, strings, testing, time, agent/security, kernel/abi, llm/wire.
 // OUTPUT: Owner Close joins every admitted Tool callback and propagates cancellation before fact-store release.
 // POS: [L4 extension] Approval and job management retain cleanup ownership independently of process reap.
 package shell
@@ -6,6 +6,7 @@ package shell
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -97,5 +98,73 @@ func TestShellRejectsAmbiguousInvocation(t *testing.T) {
 	}
 	if len(f.p.jobs) != 0 {
 		t.Fatal("invalid invocation started a process")
+	}
+}
+
+func TestFastExitForegroundStdinEPIPEWaitsForReapAndLease(t *testing.T) {
+	f := newFixture(t)
+	// Close stdin immediately and exit before 120 KiB write drains pipe buffer -> EPIPE on p.write.
+	bigStdin := strings.Repeat("x", 120<<10)
+	_, err := f.call(t, "execute_shell", map[string]any{"command": "exec <&-; exit 0", "stdin": bigStdin})
+	if err == nil {
+		t.Fatal("expected EPIPE failure from fast-exiting command with large stdin")
+	}
+	if !f.p.CleanupComplete() {
+		t.Fatal("foreground execute_shell returned before reap/lease cleanup completed")
+	}
+	release, lockErr := f.p.config.Locks.Acquire(context.Background(), abi.Scheduling{ExecutionMode: abi.SerialGlobal}, f.cwd)
+	if lockErr != nil {
+		t.Fatalf("global lock remained held after foreground EPIPE return: %v", lockErr)
+	}
+	release()
+}
+
+func TestKillShellWaitsForLeaseRelease(t *testing.T) {
+	f := newFixture(t)
+	res, err := f.call(t, "execute_shell", map[string]any{"command": "sleep 20", "run_in_background": true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := jobID(t, res)
+	if _, err := f.call(t, "kill_shell", map[string]any{"job_id": id}); err != nil {
+		t.Fatal(err)
+	}
+	if !f.p.CleanupComplete() {
+		t.Fatal("CleanupComplete false immediately after kill_shell returned")
+	}
+	release, lockErr := f.p.config.Locks.Acquire(context.Background(), abi.Scheduling{ExecutionMode: abi.SerialGlobal}, f.cwd)
+	if lockErr != nil {
+		t.Fatalf("global lock still held immediately after kill_shell: %v", lockErr)
+	}
+	release()
+}
+
+func TestWriteShellStdinAfterEOFAndOverflowReturnModelFailure(t *testing.T) {
+	f := newFixture(t)
+	res, err := f.call(t, "execute_shell", map[string]any{"command": "cat", "run_in_background": true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := jobID(t, res)
+	// Write > 256 KiB cumulatively across 3 chunks.
+	chunk := strings.Repeat("a", 120<<10)
+	if _, err := f.call(t, "write_shell_stdin", map[string]any{"job_id": id, "stdin": chunk}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.call(t, "write_shell_stdin", map[string]any{"job_id": id, "stdin": chunk}); err != nil {
+		t.Fatal(err)
+	}
+	_, err = f.call(t, "write_shell_stdin", map[string]any{"job_id": id, "stdin": chunk})
+	var failed *abi.ToolFailedError
+	if !errors.As(err, &failed) {
+		t.Fatalf("stdin >256 KiB returned %v instead of *abi.ToolFailedError", err)
+	}
+	// Close stdin, then attempt another write -> *abi.ToolFailedError.
+	if _, err := f.call(t, "write_shell_stdin", map[string]any{"job_id": id, "close": true}); err != nil {
+		t.Fatal(err)
+	}
+	_, err = f.call(t, "write_shell_stdin", map[string]any{"job_id": id, "stdin": "late"})
+	if !errors.As(err, &failed) {
+		t.Fatalf("stdin write after EOF returned %v instead of *abi.ToolFailedError", err)
 	}
 }

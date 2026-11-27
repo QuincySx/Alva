@@ -127,13 +127,13 @@ func (t *notebookTool) Execute(ctx context.Context, e abi.ToolExecutionContext, 
 	}
 	a, err := decode(call.Arguments)
 	if err != nil {
-		return zero, err
+		return zero, &abi.ToolFailedError{Reason: err.Error(), Cause: err}
 	}
 	if err = p.check(e); err != nil {
 		return zero, err
 	}
 	if err = p.config.Guard.Authorize(ctx, e, call, t.DescribeEffect(call)); err != nil {
-		return zero, err
+		return zero, security.Recoverable(err)
 	}
 	release, err := p.config.Locks.Acquire(ctx, abi.Scheduling{ExecutionMode: abi.SerialGlobal}, p.config.Cwd)
 	if err != nil {
@@ -149,7 +149,7 @@ func (t *notebookTool) Execute(ctx context.Context, e abi.ToolExecutionContext, 
 	}
 	result, err := transform(before.Data, a)
 	if err != nil {
-		return zero, err
+		return zero, &abi.ToolFailedError{Reason: err.Error(), Cause: err}
 	}
 	hash := sha256.Sum256([]byte(e.RunID + "\x00" + call.ID))
 	id := "notebook-" + hex.EncodeToString(hash[:16])
@@ -174,9 +174,12 @@ func (t *notebookTool) Execute(ctx context.Context, e abi.ToolExecutionContext, 
 	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	receipt := map[string]any{"run_id": e.RunID, "call_id": call.ID, "path": a.Path, "cell_id": a.ID, "edit_mode": a.Mode, "cell_index": result.Index, "original": original, "prepared": prepared, "written": writeErr == nil, "new_sha256": after.SHA256, "cleared_code_outputs": result.ClearedOutputs, "executed": false, "notice": "Pinned-parent atomic rename with optimistic snapshot checks; not OS hash-CAS against noncooperating writers; originals/prepared bytes are references only"}
-	writeErr = errors.Join(writeErr, p.append(cleanup, "edit_outcome", receipt))
-	if writeErr != nil {
-		return zero, writeErr
+	outcomeErr := p.append(cleanup, "edit_outcome", receipt)
+	if outcomeErr == nil && errors.Is(writeErr, workspacefs.ErrSnapshotChanged) {
+		return zero, &abi.ToolFailedError{Reason: "notebook changed concurrently on disk; re-read before retrying edit", Cause: writeErr}
+	}
+	if err := errors.Join(writeErr, outcomeErr); err != nil {
+		return zero, err
 	}
 	raw, _ := json.Marshal(receipt)
 	return wire.ToolResult{CallID: call.ID, Content: []wire.ContentBlock{{Kind: wire.ContentText, Text: string(raw)}}}, nil

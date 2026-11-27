@@ -204,13 +204,13 @@ func (p *Plugin) write(ctx context.Context, j *job, text string, eof bool) error
 	j.input.Lock()
 	defer j.input.Unlock()
 	if j.stdinClosed {
-		return errors.New("owned shell stdin already closed")
+		return modelFailure(errors.New("owned shell stdin already closed"))
 	}
 	j.mu.Lock()
 	over := j.inputBytes+len(text) > 256<<10
 	j.mu.Unlock()
 	if over {
-		return errors.New("shell cumulative stdin exceeds 256 KiB")
+		return modelFailure(errors.New("shell cumulative stdin exceeds 256 KiB"))
 	}
 	ref, err := p.retain(ctx, "shell-stdin", j.task.ID, []byte(text))
 	if err != nil {

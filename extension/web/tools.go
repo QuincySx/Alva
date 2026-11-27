@@ -4,14 +4,12 @@
 package web
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"mime"
 	"net/url"
 	"strings"
@@ -65,36 +63,27 @@ func (t *webTool) Execute(ctx context.Context, e abi.ToolExecutionContext, call 
 	if e.ActualTool != t || call.Name != t.name || call.ID == "" || e.CallID != call.ID {
 		return result, errors.New("web requires actual dispatched tool/call authority")
 	}
-	if len(call.Arguments) > 16<<10 || !utf8.Valid(call.Arguments) {
-		return result, modelFailure(errors.New("web input exceeds 16 KiB UTF-8"))
-	}
-	if err := strictjson.Validate(call.Arguments); err != nil {
-		return result, modelFailure(err)
-	}
-	var fields map[string]json.RawMessage
-	if json.Unmarshal(call.Arguments, &fields) != nil || fields == nil {
-		return result, modelFailure(errors.New("web input must be an object"))
-	}
-	var schema struct{ Properties map[string]any }
-	json.Unmarshal(t.ParametersSchema(), &schema)
-	for key, value := range fields {
-		if _, ok := schema.Properties[key]; !ok || bytes.Equal(bytes.TrimSpace(value), []byte("null")) {
-			return result, modelFailure(errors.New("unknown/null web field"))
-		}
-	}
-	var args struct {
-		URL, Query string
+	type webArgs struct {
+		URL        string   `json:"url"`
+		Query      string   `json:"query"`
 		MaxResults int      `json:"max_results"`
 		Allowed    []string `json:"allowed_domains"`
 		Blocked    []string `json:"blocked_domains"`
 	}
-	d := json.NewDecoder(bytes.NewReader(call.Arguments))
-	d.DisallowUnknownFields()
-	if err := d.Decode(&args); err != nil {
-		return result, modelFailure(err)
+	allowed := map[string]bool{"url": true}
+	required := []string{"url"}
+	if t.name == "internet_search" {
+		allowed = map[string]bool{"query": true, "max_results": true, "allowed_domains": true, "blocked_domains": true}
+		required = []string{"query"}
 	}
-	if d.Decode(new(any)) != io.EOF {
-		return result, modelFailure(errors.New("one web input object required"))
+	args, err := strictjson.DecodeObject[webArgs](call.Arguments, strictjson.DecodeOptions{
+		MaxBytes:   16 << 10,
+		Allowed:    allowed,
+		Required:   required,
+		RejectNull: true,
+	})
+	if err != nil {
+		return result, modelFailure(err)
 	}
 	raw := args.URL
 	if t.name == "internet_search" {

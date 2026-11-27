@@ -1,4 +1,4 @@
-// INPUT: testing, isolated workspace, actual Guard and bounded reference backend
+// INPUT: testing, isolated workspace, toolvalidation, actual Guard and bounded reference backend
 // OUTPUT: Reference-first file, backup, authorization, path and search regressions
 // POS: [L4 extension] Native file tool acceptance without modifying user workspaces
 package files
@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/QuincySx/Alva/extension/toolvalidation"
 	workspacefs "github.com/QuincySx/Alva/platform/host/workspace"
 	agentcontext "github.com/QuincySx/Alva/sdk/agent/context"
 	"github.com/QuincySx/Alva/sdk/agent/security"
@@ -173,6 +174,30 @@ func TestOrdinaryFileFailuresAreModelVisibleResults(t *testing.T) {
 		result, err := executeFile(t, w, tools, call[0], call[1])
 		if err != nil || !result.IsError || len(result.Content) != 1 || result.Content[0].Text == "" {
 			t.Errorf("%s: want error result, got %+v err=%v", name, result, err)
+		}
+	}
+}
+
+func TestEmptyPathRejectedBySchemaValidationBeforeApproval(t *testing.T) {
+	_, _, _, tools := fileFixture(t)
+	validator := toolvalidation.New()
+	for _, name := range []string{"read_file", "list_directory", "write_file", "edit_file", "search_files"} {
+		args := `{"path":""}`
+		switch name {
+		case "write_file":
+			args = `{"path":"","content":"x"}`
+		case "edit_file":
+			args = `{"path":"","old":"a","new":"b"}`
+		case "search_files":
+			args = `{"path":"","query":"q"}`
+		}
+		prep, err := validator.PrepareTool(context.Background(), abi.ToolPreparationContext{ActualTool: tools[name]}, wire.ToolCall{
+			ID:        "c1",
+			Name:      name,
+			Arguments: json.RawMessage(args),
+		})
+		if err != nil || prep.Result == nil || !prep.Result.IsError {
+			t.Fatalf("%s empty path escaped schema validation: prep=%+v err=%v", name, prep, err)
 		}
 	}
 }

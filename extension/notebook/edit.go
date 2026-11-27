@@ -9,7 +9,6 @@ import (
 	"errors"
 	strictjson "github.com/QuincySx/Alva/platform/system/strictjson"
 	"github.com/QuincySx/Alva/sdk/llm/wire"
-	"io"
 	"strings"
 	"unicode/utf8"
 )
@@ -41,34 +40,13 @@ func validID(id string) bool {
 	return true
 }
 func decode(raw json.RawMessage) (editArguments, error) {
-	var a editArguments
-	if len(raw) > 256<<10 || !wire.ValidJSON(raw) {
-		return a, errors.New("notebook arguments exceed 256 KiB UTF-8")
-	}
-	if err := strictjson.ValidateObject(raw, &a); err != nil {
+	a, err := strictjson.DecodeObject[editArguments](raw, strictjson.DecodeOptions{
+		MaxBytes:   256 << 10,
+		Required:   []string{"notebook_path", "cell_id", "edit_mode"},
+		RejectNull: true,
+	})
+	if err != nil {
 		return a, err
-	}
-	var fields map[string]json.RawMessage
-	if json.Unmarshal(raw, &fields) != nil || fields == nil {
-		return a, errors.New("notebook input must be an object")
-	}
-	for _, key := range []string{"notebook_path", "cell_id", "edit_mode"} {
-		if fields[key] == nil {
-			return a, errors.New("notebook input missing required field")
-		}
-	}
-	for _, value := range fields {
-		if bytes.Equal(bytes.TrimSpace(value), []byte("null")) {
-			return a, errors.New("notebook fields cannot be null")
-		}
-	}
-	d := json.NewDecoder(bytes.NewReader(raw))
-	d.DisallowUnknownFields()
-	if err := d.Decode(&a); err != nil {
-		return a, err
-	}
-	if d.Decode(new(any)) != io.EOF {
-		return a, errors.New("notebook requires one input object")
 	}
 	if a.Path == "" || len(a.Path) > 4096 || strings.ContainsRune(a.Path, 0) || !strings.HasSuffix(strings.ToLower(a.Path), ".ipynb") || !validID(a.ID) {
 		return a, errors.New("explicit .ipynb path and nbformat cell ID required")

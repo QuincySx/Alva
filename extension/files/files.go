@@ -4,7 +4,6 @@
 package files
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -28,7 +27,7 @@ type fileTool struct {
 func FileTools(workspace *workspacefs.Workspace, guard *security.Guard, backend agentcontext.ReferenceBackend, sessionID string) []abi.Tool {
 	var out []abi.Tool
 	for _, name := range []string{"read_file", "write_file", "edit_file", "list_directory", "search_files"} {
-		out = append(out, fileTool{name, workspace, guard, backend, sessionID})
+		out = append(out, &fileTool{name, workspace, guard, backend, sessionID})
 	}
 	return out
 }
@@ -50,13 +49,13 @@ func (t fileTool) Description() string {
 func (t fileTool) ParametersSchema() json.RawMessage {
 	switch t.kind {
 	case "read_file", "list_directory":
-		return json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"}},"required":["path"],"additionalProperties":false}`)
+		return json.RawMessage(`{"type":"object","properties":{"path":{"type":"string","minLength":1,"maxLength":4096}},"required":["path"],"additionalProperties":false}`)
 	case "write_file":
-		return json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"},"content":{"type":"string"}},"required":["path","content"],"additionalProperties":false}`)
+		return json.RawMessage(`{"type":"object","properties":{"path":{"type":"string","minLength":1,"maxLength":4096},"content":{"type":"string"}},"required":["path","content"],"additionalProperties":false}`)
 	case "edit_file":
-		return json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"},"old":{"type":"string"},"new":{"type":"string"},"all":{"type":"boolean"}},"required":["path","old","new"],"additionalProperties":false}`)
+		return json.RawMessage(`{"type":"object","properties":{"path":{"type":"string","minLength":1,"maxLength":4096},"old":{"type":"string"},"new":{"type":"string"},"all":{"type":"boolean"}},"required":["path","old","new"],"additionalProperties":false}`)
 	default:
-		return json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"},"query":{"type":"string"}},"required":["path","query"],"additionalProperties":false}`)
+		return json.RawMessage(`{"type":"object","properties":{"path":{"type":"string","minLength":1,"maxLength":4096},"query":{"type":"string"}},"required":["path","query"],"additionalProperties":false}`)
 	}
 }
 
@@ -74,21 +73,6 @@ func decodeFile(call wire.ToolCall, kind string) (fileArgs, error) {
 	if call.Name != kind {
 		return args, errors.New("file tool identity mismatch")
 	}
-	if len(call.Arguments) > 2<<20 {
-		return args, errors.New("file arguments exceed 2 MiB")
-	}
-	if err := strictjson.ValidateObject(call.Arguments, &args); err != nil {
-		return args, err
-	}
-	decoder := json.NewDecoder(bytes.NewReader(call.Arguments))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&args); err != nil {
-		return args, err
-	}
-	var fields map[string]json.RawMessage
-	if err := json.Unmarshal(call.Arguments, &fields); err != nil {
-		return args, err
-	}
 	allowed := map[string]bool{"path": true}
 	required := []string{"path"}
 	switch kind {
@@ -104,18 +88,14 @@ func decodeFile(call wire.ToolCall, kind string) (fileArgs, error) {
 		allowed["query"] = true
 		required = append(required, "query")
 	}
-	for field := range fields {
-		if !allowed[field] {
-			return args, errors.New("unexpected file argument")
-		}
-		if bytes.Equal(bytes.TrimSpace(fields[field]), []byte("null")) {
-			return args, errors.New("file arguments cannot be null")
-		}
-	}
-	for _, field := range required {
-		if _, exists := fields[field]; !exists {
-			return args, errors.New("missing file argument")
-		}
+	args, err := strictjson.DecodeObject[fileArgs](call.Arguments, strictjson.DecodeOptions{
+		MaxBytes:   2 << 20,
+		Allowed:    allowed,
+		Required:   required,
+		RejectNull: true,
+	})
+	if err != nil {
+		return args, err
 	}
 	if args.Path == "" || len(args.Path) > 4096 || strings.ContainsRune(args.Path, 0) {
 		return args, errors.New("invalid path")

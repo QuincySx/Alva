@@ -208,3 +208,11 @@ func TestMalformedNullSourceRejectsWithoutAnyFileMutation(t *testing.T) {
 		})
 	}
 }
+
+func TestNotebookSnapshotConflictReturnsToolFailedError(t *testing.T) {
+	f := newFixture(t)
+	_, err := f.call(map[string]any{"notebook_path": "notes.ipynb", "cell_id": "missing-cell", "edit_mode": "delete"})
+	if !errors.As(err, new(*abi.ToolFailedError)) {
+		t.Fatalf("expected ToolFailedError on missing cell, got %v", err)
+	}
+}

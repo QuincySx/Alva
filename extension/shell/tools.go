@@ -4,16 +4,13 @@
 package shell
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"io"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/QuincySx/Alva/platform/system/process"
 	strictjson "github.com/QuincySx/Alva/platform/system/strictjson"
@@ -59,41 +56,48 @@ func (t *shellTool) ParametersSchema() json.RawMessage {
 }
 
 type args struct {
-	Command      string
-	TimeoutMS    int64 `json:"timeout_ms"`
-	Background   bool  `json:"run_in_background"`
-	Stdin        *string
-	JobID        string `json:"job_id"`
-	After, Limit int
-	Close        bool
+	Command    string  `json:"command"`
+	TimeoutMS  int64   `json:"timeout_ms"`
+	Background bool    `json:"run_in_background"`
+	Stdin      *string `json:"stdin"`
+	JobID      string  `json:"job_id"`
+	After      int     `json:"after"`
+	Limit      int     `json:"limit"`
+	Close      bool    `json:"close"`
+}
+
+var shellToolDecodeSpecs = map[string]struct {
+	allowed  map[string]bool
+	required []string
+}{
+	"execute_shell": {
+		allowed:  map[string]bool{"command": true, "timeout_ms": true, "run_in_background": true, "stdin": true},
+		required: []string{"command"},
+	},
+	"write_shell_stdin": {
+		allowed:  map[string]bool{"job_id": true, "stdin": true, "close": true},
+		required: []string{"job_id"},
+	},
+	"read_shell_output": {
+		allowed:  map[string]bool{"job_id": true, "after": true, "limit": true},
+		required: []string{"job_id"},
+	},
+	"kill_shell": {
+		allowed:  map[string]bool{"job_id": true},
+		required: []string{"job_id"},
+	},
 }
 
 func (t *shellTool) decode(raw json.RawMessage) (args, error) {
-	var a args
-	if len(raw) > 256<<10 || !utf8.Valid(raw) {
-		return a, errors.New("shell input exceeds 256 KiB UTF-8")
-	}
-	if err := strictjson.Validate(raw); err != nil {
+	spec := shellToolDecodeSpecs[t.name]
+	a, err := strictjson.DecodeObject[args](raw, strictjson.DecodeOptions{
+		MaxBytes:   256 << 10,
+		Allowed:    spec.allowed,
+		Required:   spec.required,
+		RejectNull: true,
+	})
+	if err != nil {
 		return a, err
-	}
-	var fields map[string]json.RawMessage
-	if json.Unmarshal(raw, &fields) != nil || fields == nil {
-		return a, errors.New("shell input requires an object")
-	}
-	var schema struct{ Properties map[string]any }
-	json.Unmarshal(t.ParametersSchema(), &schema)
-	for key, value := range fields {
-		if _, ok := schema.Properties[key]; !ok || bytes.Equal(bytes.TrimSpace(value), []byte("null")) {
-			return a, errors.New("unknown/null shell field")
-		}
-	}
-	d := json.NewDecoder(bytes.NewReader(raw))
-	d.DisallowUnknownFields()
-	if err := d.Decode(&a); err != nil {
-		return a, err
-	}
-	if d.Decode(new(any)) != io.EOF {
-		return a, errors.New("shell requires one object")
 	}
 	if a.Stdin != nil && (len(*a.Stdin) > 128<<10 || strings.ContainsRune(*a.Stdin, 0)) {
 		return a, errors.New("bounded UTF-8 stdin without NUL required")
@@ -199,10 +203,8 @@ func (t *shellTool) Execute(ctx context.Context, e abi.ToolExecutionContext, cal
 		}
 		j.cancel()
 		j.process.BeginClose()
-		select {
-		case <-j.done:
-		case <-ctx.Done():
-			return zero, ctx.Err()
+		if err = waitJobReap(ctx, j); err != nil {
+			return zero, err
 		}
 		j.mu.Lock()
 		err = j.err
@@ -320,7 +322,7 @@ func (t *shellTool) launch(ctx context.Context, e abi.ToolExecutionContext, call
 			releaseWorkspace()
 		}
 	}
-	j := &job{task: task, process: proc, cancel: cancel, done: make(chan struct{}), leaseDone: make(chan struct{}), release: releaseOwned, runID: e.RunID, callID: call.ID, status: Status{Task: task, SourceNotice: notice}}
+	j := &job{task: task, process: proc, cancel: cancel, done: make(chan struct{}), leaseDone: make(chan struct{}), release: releaseOwned, runID: e.RunID, callID: call.ID, background: a.Background, status: Status{Task: task, SourceNotice: notice}}
 	p.mu.Lock()
 	p.jobs[task.ID] = j
 	p.started++
@@ -336,7 +338,16 @@ func (t *shellTool) launch(ctx context.Context, e abi.ToolExecutionContext, call
 		if err = p.write(ctx, j, text, !a.Background); err != nil {
 			cancel()
 			proc.BeginClose()
-			return zero, err
+			cleanup, end := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+			defer end()
+			waitErr := waitJobReap(cleanup, j)
+			j.mu.Lock()
+			runErr := j.err
+			j.mu.Unlock()
+			if ctx.Err() == nil && abi.OnlyCancellation(err) {
+				err = errors.Join(ErrExecution, err)
+			}
+			return zero, errors.Join(err, waitErr, runErr)
 		}
 	}
 	if a.Background {
@@ -348,15 +359,18 @@ func (t *shellTool) launch(ctx context.Context, e abi.ToolExecutionContext, call
 	}
 	select {
 	case <-j.done:
+		cleanup, end := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer end()
+		if err := waitJobReap(cleanup, j); err != nil {
+			return zero, err
+		}
 	case <-ctx.Done():
 		cancel()
 		proc.BeginClose()
 		cleanup, end := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer end()
-		select {
-		case <-j.done:
-		case <-cleanup.Done():
-			return zero, errors.Join(ctx.Err(), cleanup.Err())
+		if err := waitJobReap(cleanup, j); err != nil {
+			return zero, errors.Join(ctx.Err(), err)
 		}
 	}
 	j.mu.Lock()
@@ -369,6 +383,20 @@ func (t *shellTool) launch(ctx context.Context, e abi.ToolExecutionContext, call
 		return zero, runErr
 	}
 	return output(call.ID, map[string]any{"job_id": task.ID, "status": j.snapshot(), "input": inputRef, "output": "Use read_shell_output with this job_id for complete captured frame references"}, j.snapshot().Task.Status == agentabi.TaskFailed)
+}
+
+func waitJobReap(ctx context.Context, j *job) error {
+	select {
+	case <-j.done:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	select {
+	case <-j.leaseDone:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 // modelFailure marks a failure the model can correct (bad arguments, a job it
