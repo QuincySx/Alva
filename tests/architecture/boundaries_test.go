@@ -176,11 +176,17 @@ func forbidden(root, dependency string, local bool) string {
 	if under(root, "platform/host/workspace") && local && !under(dependency, "sdk") && !under(dependency, "platform/system") && !under(dependency, "platform/host/workspace") {
 		return "workspace filesystem cannot depend on extensions, harness, storage or the host execution parent"
 	}
+	if under(root, "platform/host") && local && under(dependency, "harness") {
+		return "native execution host consumes only its Runner port; harness services are resolved by applications"
+	}
 	if (under(dependency, "tests") || under(dependency, "tools")) && !under(root, "tests") && !under(root, "tools") {
 		return "production packages cannot depend on repository validation or maintenance tools"
 	}
 	if under(root, "apps/ui") && (under(dependency, "apps/direct") || under(dependency, "apps/hub") || under(dependency, "harness") || under(dependency, "platform/host") || under(dependency, "integration/engine")) {
 		return "shared presentation cannot acquire product or execution ownership"
+	}
+	if under(root, "apps/ui") && (under(dependency, "sdk") || under(dependency, "platform/storage")) {
+		return "shared presentation receives application-classified views, never SDK records or storage types"
 	}
 	if under(root, sharedKitRoot) {
 		// Alva Kit (ADR 0014) is a skin over MyGo: standard library, MyGo and itself only. chat, modules,
@@ -389,7 +395,7 @@ func TestFirewallAcceptsSeparateSDKHarnessAndNativeUI(t *testing.T) {
 		"sdk/kernel/abi": {"sdk/llm/wire", "context"}, "sdk/kernel/core": {"sdk/kernel/abi", "sdk/llm/wire"},
 		"sdk/agent/core": {"sdk/kernel/core", "sdk/kernel/abi"}, "harness": {"sdk/agent/core"},
 		"sdk/sandbox/abi": {"sdk/llm/wire", "encoding/json"},
-		"platform/host":   {"harness"}, "apps/direct/desktop": {"platform/host", "github.com/egoist/mygo/ui"},
+		"platform/host":   {"sdk/kernel/abi", "sdk/kernel/bus", "sdk/llm/wire"}, "apps/direct/desktop": {"platform/host", "github.com/egoist/mygo/ui"},
 		"cmd/alva": {"platform/host"}, "cmd/alva-desktop": {"apps/direct/desktop"},
 		"apps/gateway": {"integration/llm/codec"}, "integration/llm/provider": {"integration/llm/codec"},
 		"integration/llm/codec":                 {"sdk/llm/wire", "integration/llm/codec/internal/magpie"},
@@ -431,6 +437,10 @@ func TestFirewallRejectsContainerAndTransitiveBypasses(t *testing.T) {
 		"workspace cannot own file tools":        {"platform/host/workspace": {"extension/files"}},
 		"workspace cannot own harness":           {"platform/host/workspace": {"harness"}},
 		"workspace cannot own controller":        {"platform/host/workspace": {"platform/host"}},
+		"host cannot own harness":                {"platform/host": {"harness"}},
+		"host cannot own harness via workspace":  {"platform/host/workspace": {"harness"}},
+		"shared UI cannot own SDK records":       {"apps/ui/chat": {"sdk/kernel/abi"}},
+		"shared UI cannot own storage":           {"apps/ui/chat": {"platform/storage"}},
 		"WASM peer cannot own protocol":          {"platform/sandbox/plugin": {"integration/protocol/aep"}},
 		"WASM peer cannot own SDK":               {"platform/sandbox/plugin": {"sdk/kernel/abi"}},
 		"WASM peer cannot own storage":           {"platform/sandbox/plugin": {"platform/storage"}},
