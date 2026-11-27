@@ -2,7 +2,7 @@
 > UI-independent native root-run ownership and bounded observation.
 
 ## 地位
-Native capability consumes the harness Runner; no UI, provider discovery or product-state authority.
+Native capability consumes a host-local Runner port (Run method only); it never names harness types. No UI, provider discovery or product-state authority.
 ## 逻辑
 Controller retains one Runner across sequential input batches. Start creates controller-owned cancellation; Subscribe only observes; Stop/Close explicitly cancel. Snapshot Text is the current streamed draft or latest actual no-tool-call committed plain response after AfterModel edits; reasoning/tool prefaces are not final answers. All replay events use abi.CloneEvent, including ToolCall ProviderState bytes; observer mutation cannot alter retained replay. Snapshot/replay are bounded ephemeral presentation, not durable native or Hub records.
 ApprovalBroker.PendingSnapshot is a bounded trusted-host-only metadata snapshot for recursive child approvals. Products must filter using their actual active root and verified typed ancestry; display/respond must retain actual child session IDs, never relabel or reuse parent grants. Snapshot callbacks never run under broker locks.
@@ -14,8 +14,7 @@ Admission rejects nil/typed-nil Runner before any goroutine starts. Single activ
 |---|---|---|
 | Controller | controller.go | Root execution, explicit cancellation, bounded replay and immutable snapshots |
 | Approval broker | approval.go | Bounded session/run/call-bound HITL rendezvous; no automatic approval |
-| Pending admission | pending.go | Active root run checks for opt-in PendingService interjections |
-| Pending regressions | pending_test.go | Real model/tool/model injection, exactly-once facts and late/foreign admission denial |
+| Run admission | controller.go (ActiveRunBus) | Returns the runner bus only for the current running root run; applications resolve optional services (steering lives in apps/internal/steering) |
 | Approval regressions | approval_test.go | Explicit decisions, foreign scope, expiry, Close and pending limits |
 | Human questions | questions.go / questions_test.go | Bounded real clarification/selection wait, ownership/late-answer rejection and Close, strictly independent from approvals |
 | Lifecycle regressions | controller_test.go | Detached/slow observers, nil/typed-nil Runner and cancelled admission, actual Stop/Close and state isolation |

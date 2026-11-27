@@ -1,5 +1,5 @@
-// INPUT: context, errors, sync, extension/interaction.
-// OUTPUT: QuestionBroker, NewQuestionBroker and bounded PendingQuestionsSnapshot/RespondQuestion/Close independent of approval.
+// INPUT: context, errors, sort, sync, extension/interaction.
+// OUTPUT: QuestionBroker, NewQuestionBroker and bounded ID-ordered PendingQuestionsSnapshot/RespondQuestion/Close independent of approval.
 // POS: [platform / native execution host] Host-owned human-question lifecycle exposes actual session IDs and rejects canceled or stale responses.
 package host
 
@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"github.com/QuincySx/Alva/extension/interaction"
+	"sort"
 	"sync"
 )
 
@@ -80,6 +81,7 @@ func (b *QuestionBroker) PendingQuestionsSnapshot() []interaction.Question {
 			out = append(out, interaction.CloneQuestion(p.question))
 		}
 	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 	return out
 }
 func (b *QuestionBroker) RespondQuestion(sessionID, questionID string, answer interaction.Answer) error {

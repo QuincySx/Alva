@@ -32,6 +32,32 @@ func awaitQuestion(t *testing.T, b *QuestionBroker) interaction.Question {
 		}
 	}
 }
+func TestQuestionBrokerSnapshotIsOrderedByID(t *testing.T) {
+	b, _ := NewQuestionBroker(8)
+	defer b.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	ids := []string{"q-delta", "q-alpha", "q-charlie", "q-bravo"}
+	for _, id := range ids {
+		go func() { _, _ = b.Ask(ctx, questionFixture(id)) }()
+	}
+	deadline := time.Now().Add(time.Second)
+	for len(b.PendingQuestionsSnapshot()) != len(ids) {
+		if time.Now().After(deadline) {
+			t.Fatal("questions not queued")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	for range 3 {
+		pending := b.PendingQuestionsSnapshot()
+		for i, want := range []string{"q-alpha", "q-bravo", "q-charlie", "q-delta"} {
+			if pending[i].ID != want {
+				t.Fatalf("snapshot order depends on map iteration: %v", pending)
+			}
+		}
+	}
+}
+
 func TestQuestionBrokerRealResponseIdentityAndDetachedSnapshots(t *testing.T) {
 	b, _ := NewQuestionBroker(2)
 	defer b.Close()

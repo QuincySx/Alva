@@ -320,3 +320,40 @@ func TestControllerRejectsTypedNilRunner(t *testing.T) {
 		t.Fatalf("typed-nil runner admitted: id=%q err=%v", id, err)
 	}
 }
+
+func TestConcurrentSnapshotWhileStreamingTextDeltas(t *testing.T) {
+	started := make(chan struct{})
+	done := make(chan struct{})
+	c := NewController(runnerFunc(func(ctx context.Context, _ []wire.Message, emit func(abi.Event) error) error {
+		close(started)
+		for i := 0; i < 100; i++ {
+			if err := emit(abi.Event{Kind: abi.EventTextDelta, Text: "a"}); err != nil {
+				return err
+			}
+		}
+		return emit(abi.Event{Kind: abi.EventMessageCommitted, Message: &wire.Message{
+			Role:    wire.RoleAssistant,
+			Content: []wire.ContentBlock{{Kind: wire.ContentText, Text: strings.Repeat("a", 100)}},
+		}})
+	}), 64)
+	defer c.Close(context.Background())
+	id, err := c.StartPrompt(context.Background(), "stream")
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		defer close(done)
+		<-started
+		for i := 0; i < 50; i++ {
+			if _, err := c.Snapshot(id); err != nil {
+				t.Error(err)
+				return
+			}
+		}
+	}()
+	snap := waitRun(t, c, id)
+	<-done
+	if snap.Status != RunCompleted || len(snap.Text) != 100 {
+		t.Fatalf("unexpected run snapshot: %+v", snap)
+	}
+}

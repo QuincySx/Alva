@@ -1,5 +1,5 @@
-// INPUT: context, reflect, sync, agent-independent harness.Runner, kernel/abi, llm/wire.
-// OUTPUT: Controller, RunSnapshot, RecordedEvent and explicit run/subscription lifecycles.
+// INPUT: context, reflect, sync, host-local Runner port, kernel/abi, kernel/bus, llm/wire.
+// OUTPUT: Controller, Runner, RunSnapshot, RecordedEvent, ActiveRunBus and explicit run/subscription lifecycles.
 // POS: [platform / native execution host] Native root-run owner whose observers cannot cancel execution by detaching.
 package host
 
@@ -10,11 +10,18 @@ import (
 	"fmt"
 	"reflect"
 	"sync"
+	"sync/atomic"
 
-	"github.com/QuincySx/Alva/harness"
 	"github.com/QuincySx/Alva/sdk/kernel/abi"
+	"github.com/QuincySx/Alva/sdk/kernel/bus"
 	"github.com/QuincySx/Alva/sdk/llm/wire"
 )
+
+// Runner is the single execution capability the host drives. Any agent whose
+// Run method matches satisfies it, so the host never names a concrete harness.
+type Runner interface {
+	Run(context.Context, []wire.Message, func(abi.Event) error) error
+}
 
 type RunStatus string
 
@@ -30,6 +37,8 @@ var (
 	ErrRunActive        = errors.New("a root run is already active")
 	ErrHistoryExpired   = errors.New("requested replay history expired; refresh snapshot")
 	ErrControllerClosed = errors.New("controller is closed")
+	ErrRunNotActive     = errors.New("run is not the active running root run")
+	ErrBusUnavailable   = errors.New("runner does not expose a bus")
 )
 
 const maxTextBytes = 1 << 20
@@ -67,7 +76,7 @@ type runState struct {
 
 type Controller struct {
 	mu             sync.Mutex
-	runner         harness.Runner
+	runner         Runner
 	maxEvents      int
 	nextRun        uint64
 	nextSubscriber uint64
@@ -77,7 +86,7 @@ type Controller struct {
 	closed         bool
 }
 
-func NewController(runner harness.Runner, maxEvents int) *Controller {
+func NewController(runner Runner, maxEvents int) *Controller {
 	if maxEvents < 1 {
 		maxEvents = 256
 	}
@@ -135,7 +144,30 @@ func (c *Controller) Start(ctx context.Context, input []wire.Message) (string, e
 	return id, nil
 }
 
-func nilRunner(runner harness.Runner) bool {
+// ActiveRunBus admits a caller only for the current running root run and returns
+// the runner's bus so an application-owned adapter can resolve optional services.
+// The returned handle is not a lock: services must enforce their own run ownership.
+func (c *Controller) ActiveRunBus(id string) (bus.Handle, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.closed {
+		return bus.Handle{}, ErrControllerClosed
+	}
+	state := c.runs[id]
+	if state == nil {
+		return bus.Handle{}, ErrRunNotFound
+	}
+	if c.active != id || state.snapshot.Status != RunRunning {
+		return bus.Handle{}, ErrRunNotActive
+	}
+	provider, ok := c.runner.(interface{ Bus() bus.Handle })
+	if !ok {
+		return bus.Handle{}, ErrBusUnavailable
+	}
+	return provider.Bus(), nil
+}
+
+func nilRunner(runner Runner) bool {
 	if runner == nil {
 		return true
 	}
@@ -149,7 +181,41 @@ func nilRunner(runner harness.Runner) bool {
 
 func (c *Controller) execute(ctx context.Context, id string, state *runState, input []wire.Message) {
 	var callbackErr error
+	var callbackFailed atomic.Bool
 	err := c.runner.Run(ctx, input, func(event abi.Event) error {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if callbackFailed.Load() {
+			c.mu.Lock()
+			err := callbackErr
+			c.mu.Unlock()
+			return err
+		}
+		encoded, encodeErr := json.Marshal(event)
+		var badErr error
+		if encodeErr != nil {
+			badErr = errors.New("run event is not valid JSON")
+		} else if len(encoded) > maxEventBytes {
+			badErr = errors.New("run event exceeds 512 KiB presentation limit")
+		}
+		var cloned abi.Event
+		var committedText string
+		if badErr == nil {
+			cloned = abi.CloneEvent(event)
+			if cloned.Kind == abi.EventMessageCommitted && cloned.Message != nil && cloned.Message.Role == wire.RoleAssistant {
+				committedText = cloned.Message.Text()
+				for _, block := range cloned.Message.Content {
+					if block.Kind == wire.ContentToolCall {
+						committedText = ""
+						break
+					}
+				}
+				if len(committedText) > maxTextBytes {
+					badErr = errors.New("committed run presentation output exceeds 1 MiB limit")
+				}
+			}
+		}
 		c.mu.Lock()
 		defer c.mu.Unlock()
 		if callbackErr != nil {
@@ -158,39 +224,25 @@ func (c *Controller) execute(ctx context.Context, id string, state *runState, in
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		encoded, encodeErr := json.Marshal(event)
-		if encodeErr != nil {
-			callbackErr = errors.New("run event is not valid JSON")
+		if badErr != nil {
+			callbackErr = badErr
+			callbackFailed.Store(true)
 			return callbackErr
 		}
-		if len(encoded) > maxEventBytes {
-			callbackErr = errors.New("run event exceeds 512 KiB presentation limit")
-			return callbackErr
-		}
-		if event.Kind == abi.EventTextDelta {
-			if len(state.snapshot.Text)+len(event.Text) > maxTextBytes {
+		if cloned.Kind == abi.EventTextDelta {
+			if len(state.snapshot.Text)+len(cloned.Text) > maxTextBytes {
 				callbackErr = errors.New("run presentation output exceeds 1 MiB limit")
+				callbackFailed.Store(true)
 				return callbackErr
 			}
-			state.snapshot.Text += event.Text
+			state.snapshot.Text += cloned.Text
 		}
-		if event.Kind == abi.EventMessageCommitted && event.Message != nil && event.Message.Role == wire.RoleAssistant {
-			text := event.Message.Text()
-			for _, block := range event.Message.Content {
-				if block.Kind == wire.ContentToolCall {
-					text = ""
-					break
-				}
-			}
-			if len(text) > maxTextBytes {
-				callbackErr = errors.New("committed run presentation output exceeds 1 MiB limit")
-				return callbackErr
-			}
+		if cloned.Kind == abi.EventMessageCommitted && cloned.Message != nil && cloned.Message.Role == wire.RoleAssistant {
 			// A committed response is authoritative after AfterModel changes.
 			// Tool-call prefaces and reasoning are not a final plain answer.
-			state.snapshot.Text = text
+			state.snapshot.Text = committedText
 		}
-		c.recordLocked(state, RecordedEvent{Event: event}, len(encoded))
+		c.recordOwnedLocked(state, RecordedEvent{Event: cloned}, len(encoded))
 		return nil
 	})
 	c.mu.Lock()
@@ -211,7 +263,7 @@ func (c *Controller) execute(ctx context.Context, id string, state *runState, in
 			state.snapshot.Error = "run failed; error exceeds presentation limit"
 		}
 	}
-	c.recordLocked(state, RecordedEvent{Status: status, Error: state.snapshot.Error}, len(state.snapshot.Error)+128)
+	c.recordOwnedLocked(state, RecordedEvent{Status: status, Error: state.snapshot.Error}, len(state.snapshot.Error)+128)
 	for subscriberID, subscriber := range state.subscribers {
 		close(subscriber)
 		delete(state.subscribers, subscriberID)
@@ -223,10 +275,9 @@ func (c *Controller) execute(ctx context.Context, id string, state *runState, in
 	}
 }
 
-func (c *Controller) recordLocked(state *runState, event RecordedEvent, size int) {
+func (c *Controller) recordOwnedLocked(state *runState, event RecordedEvent, size int) {
 	state.snapshot.HighWater++
 	event.Seq = state.snapshot.HighWater
-	event = cloneEvent(event)
 	state.events = append(state.events, event)
 	state.eventSizes = append(state.eventSizes, size)
 	state.replayBytes += size
