@@ -20,6 +20,7 @@ import (
 	"github.com/QuincySx/Alva/platform/storage"
 	"github.com/QuincySx/Alva/platform/storage/session"
 	nativemedia "github.com/QuincySx/Alva/platform/system/media"
+	agentcontext "github.com/QuincySx/Alva/sdk/agent/context"
 	"github.com/QuincySx/Alva/sdk/agent/core"
 	"github.com/QuincySx/Alva/sdk/agent/security"
 	"github.com/QuincySx/Alva/sdk/kernel/abi"
@@ -225,9 +226,12 @@ func TestActualSDKSelectedImageOnlyOneRequestAndReceipt(t *testing.T) {
 	if err != nil || len(page.Entries) != 1 {
 		t.Fatal("missing durable selection", err)
 	}
-	var selected Selection
 	_, data, err := f.repo.ReadArtifactFull(t.Context(), "owner", "actual", page.Entries[0].Info.Reference().URI, 16<<10)
-	if err != nil || decodeJSON(data, &selected) != nil {
+	if err != nil {
+		t.Fatal(err)
+	}
+	selected, err := decodeStrict[Selection](data, 16<<10)
+	if err != nil {
 		t.Fatal(err)
 	}
 	receipts, err := f.plugin.library.Receipts(t.Context(), selected.ID, 0, 0)
@@ -237,9 +241,12 @@ func TestActualSDKSelectedImageOnlyOneRequestAndReceipt(t *testing.T) {
 	states := []string{"prepared", "model_chain_invocation_intent", "response_observed_not_proof_of_understanding"}
 	for i, entry := range receipts.Entries {
 		_, raw, e := f.repo.ReadArtifactFull(t.Context(), "owner", "actual", entry.Info.Reference().URI, 16<<10)
-		var receipt Receipt
-		if e != nil || decodeJSON(raw, &receipt) != nil || receipt.State != states[i] || (i > 0 && (receipt.ProviderID != "fixture-provider" || receipt.ModelID != "fixture-image-model")) {
-			t.Fatal("false/unknown receipt", receipt, e)
+		if e != nil {
+			t.Fatal(e)
+		}
+		receipt, decodeErr := decodeStrict[Receipt](raw, 16<<10)
+		if decodeErr != nil || receipt.State != states[i] || (i > 0 && (receipt.ProviderID != "fixture-provider" || receipt.ModelID != "fixture-image-model")) {
+			t.Fatal("false/unknown receipt", receipt, decodeErr)
 		}
 	}
 }
@@ -472,5 +479,47 @@ func TestManifestAndSelectionRejectOriginalMediaAndReadCorruption(t *testing.T) 
 	}
 	if _, err = f.invoke(t, e, "double-select", map[string]any{"action": "select", "manifest_uris": []string{refs[0].URI, refs[0].URI}, "reason": "duplicate"}); err == nil {
 		t.Fatal("duplicate image selection accepted")
+	}
+}
+
+type countingMediaRepo struct {
+	storage.Repository
+	boundCalls int
+}
+
+func (r *countingMediaRepo) BoundReferences(ctx context.Context, owner, id string) (agentcontext.ReferenceBackend, error) {
+	r.boundCalls++
+	return r.Repository.BoundReferences(ctx, owner, id)
+}
+
+func TestMediaCachesReferencesAndReturnsRecoverableErrors(t *testing.T) {
+	f := newFixture(t, true, true)
+	repo := &countingMediaRepo{Repository: f.repo}
+	p, err := New(t.Context(), Config{Repository: repo, Owner: "owner", SessionID: f.log.ID(), Cwd: f.cwd, Route: "configured fixture route", ProviderID: "fixture-provider", ModelID: "fixture-image-model", Guard: f.plugin.config.Guard, ImageCapable: false})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if repo.boundCalls != 1 {
+		t.Fatalf("expected BoundReferences once at construction, got %d", repo.boundCalls)
+	}
+	f.plugin = p
+	_, e := f.direct(t)
+	if _, err := f.invoke(t, e, "bad-cancel", map[string]any{"action": "cancel_selection", "selection_id": "missing"}); !errors.As(err, new(*abi.ToolFailedError)) {
+		t.Fatalf("expected ToolFailedError for unpending cancel, got %v", err)
+	}
+	if _, err := f.invoke(t, e, "bad-action", map[string]any{"action": "unknown"}); !errors.As(err, new(*abi.ToolFailedError)) {
+		t.Fatalf("expected ToolFailedError for unknown action, got %v", err)
+	}
+	if _, err := f.invoke(t, e, "bad-field", map[string]any{"action": "select", "bogus": true}); !errors.As(err, new(*abi.ToolFailedError)) || !strings.Contains(err.Error(), "unknown or incorrectly cased JSON key") {
+		t.Fatalf("expected specific ToolFailedError for unknown argument, got %v", err)
+	}
+	if _, err := f.invoke(t, e, "no-image-cap", map[string]any{"action": "select", "manifest_uris": []string{"artifact://x"}, "reason": "r"}); err == nil || errors.As(err, new(*abi.ToolFailedError)) {
+		t.Fatalf("expected fail-closed non-recoverable error for non-image route, got %v", err)
+	}
+
+	denied := newFixture(t, false, true)
+	_, deniedExec := denied.direct(t)
+	if _, err := denied.invoke(t, deniedExec, "denied", map[string]any{"action": "process_image", "source_uri": denied.source.Reference().URI}); !errors.As(err, new(*abi.ToolBlockedError)) {
+		t.Fatalf("expected ToolBlockedError for guard denial, got %v", err)
 	}
 }

@@ -113,8 +113,8 @@ func (l *Library) ReadSelection(ctx context.Context, uri string) (Selection, err
 	if info.Kind != "media-selection" {
 		return Selection{}, errors.New("reference is not a media selection")
 	}
-	var value Selection
-	if err = decodeJSON(data, &value); err != nil {
+	value, err := decodeStrict[Selection](data, 16<<10)
+	if err != nil {
 		return Selection{}, err
 	}
 	decoded, err := hex.DecodeString(value.ID)
@@ -150,8 +150,8 @@ func (l *Library) ReadReceipt(ctx context.Context, uri string) (Receipt, error) 
 	if info.Kind != "media-receipt" {
 		return Receipt{}, errors.New("reference is not a media receipt")
 	}
-	var value Receipt
-	if err = decodeJSON(data, &value); err != nil {
+	value, err := decodeStrict[Receipt](data, 16<<10)
+	if err != nil {
 		return Receipt{}, err
 	}
 	if value.Version != 1 || value.SelectionID != info.Name || value.Time.IsZero() {
@@ -178,19 +178,12 @@ func (l *Library) ReadReceipt(ctx context.Context, uri string) (Receipt, error) 
 	return value, nil
 }
 
-func decodeJSON(data []byte, out any) error {
-	if strictjson.ValidateObject(data, out) != nil {
-		return errors.New("invalid media evidence JSON")
+func decodeStrict[T any](data []byte, maxBytes int) (T, error) {
+	value, err := strictjson.DecodeObject[T](data, strictjson.DecodeOptions{MaxBytes: maxBytes})
+	if err != nil {
+		return value, errors.New("invalid media evidence JSON")
 	}
-	d := json.NewDecoder(bytes.NewReader(data))
-	d.DisallowUnknownFields()
-	if err := d.Decode(out); err != nil {
-		return errors.New("invalid media evidence shape")
-	}
-	if d.Decode(new(any)) != io.EOF {
-		return errors.New("trailing media evidence")
-	}
-	return nil
+	return value, nil
 }
 
 func (l *Library) ReadManifest(ctx context.Context, uri string) (Manifest, error) {
@@ -201,8 +194,8 @@ func (l *Library) ReadManifest(ctx context.Context, uri string) (Manifest, error
 	if info.Kind != "media-manifest" {
 		return Manifest{}, errors.New("selected reference is not a media manifest")
 	}
-	var value Manifest
-	if err = decodeJSON(data, &value); err != nil {
+	value, err := decodeStrict[Manifest](data, 16<<10)
+	if err != nil {
 		return Manifest{}, err
 	}
 	if value.Version != 1 || value.Source.Validate() != nil || value.Artifact.Validate() != nil || value.Output.Operation.InputSHA256 != value.Source.SHA256 || value.Output.Operation.OutputSHA256 != value.Artifact.SHA256 {
@@ -238,6 +231,9 @@ func (l *Library) ReadDerivative(ctx context.Context, manifestURI string) (Manif
 	_, data, err := l.repository.ReadArtifactFull(ctx, l.owner, l.id, manifest.Artifact.URI, maximum)
 	if err == nil && manifest.Artifact.MediaType == "image/jpeg" {
 		config, e := jpeg.DecodeConfig(bytes.NewReader(data))
+		if errors.Is(e, io.EOF) || errors.Is(e, io.ErrUnexpectedEOF) {
+			return Manifest{}, nil, errors.New("truncated derived JPEG")
+		}
 		if e != nil || config.Width < 1 || config.Height < 1 || config.Width > 512 || config.Height > 512 || config.Width != manifest.Output.Width || config.Height != manifest.Output.Height {
 			return Manifest{}, nil, errors.New("stored JPEG did not match verified derivative dimensions")
 		}

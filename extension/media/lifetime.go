@@ -58,7 +58,7 @@ func (p *Plugin) stop(ctx context.Context, expectedRun string, permanent bool) e
 		p.mu.Unlock()
 		return nil
 	}
-	if permanent {
+	if permanent || p.config.Processor != nil {
 		p.closed = true
 	}
 	p.ending = true

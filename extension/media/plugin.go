@@ -1,4 +1,4 @@
-// INPUT: Actual native run/session, explicit image-capable route, Guard and reference-only media library
+// INPUT: Actual native run/session, explicit image-capable route, Guard, strictjson argument decoding and reference-only media library
 // OUTPUT: hub_media Plugin/Tool and one-request-only selected-image middleware; lifecycle ownership is in lifetime.go
 // POS: [L4 extension] Optional media policy after ordinary context projection, never automatic raw-upload or history replay
 package media
@@ -18,6 +18,7 @@ import (
 	"github.com/QuincySx/Alva/platform/storage"
 	"github.com/QuincySx/Alva/platform/storage/redaction"
 	nativemedia "github.com/QuincySx/Alva/platform/system/media"
+	strictjson "github.com/QuincySx/Alva/platform/system/strictjson"
 	"github.com/QuincySx/Alva/sdk/agent/core"
 	"github.com/QuincySx/Alva/sdk/agent/security"
 	"github.com/QuincySx/Alva/sdk/kernel/abi"
@@ -36,9 +37,14 @@ type Config struct {
 	SelectedInputURIs []string
 	InputsOnly        bool
 }
+type textStore interface {
+	StoreText(context.Context, string) (wire.Reference, error)
+}
+
 type Plugin struct {
 	config         Config
 	library        *Library
+	refs           textStore
 	tool           *mediaTool
 	mu             sync.Mutex
 	runID          string
@@ -71,7 +77,11 @@ func New(ctx context.Context, config Config) (*Plugin, error) {
 	if err != nil {
 		return nil, err
 	}
-	p := &Plugin{config: config, library: library, gate: make(chan struct{}, 1)}
+	refs, err := config.Repository.BoundReferences(ctx, config.Owner, config.SessionID)
+	if err != nil {
+		return nil, err
+	}
+	p := &Plugin{config: config, library: library, refs: refs, gate: make(chan struct{}, 1)}
 	p.tool = &mediaTool{plugin: p}
 	return p, nil
 }
@@ -143,6 +153,8 @@ type arguments struct {
 	HighWater    uint64   `json:"high_water"`
 }
 
+func modelFailure(err error) error { return &abi.ToolFailedError{Reason: err.Error(), Cause: err} }
+
 func (t *mediaTool) Execute(ctx context.Context, e abi.ToolExecutionContext, call wire.ToolCall) (wire.ToolResult, error) {
 	p := t.plugin
 	actual, ok := e.ActualTool.(*mediaTool)
@@ -150,14 +162,15 @@ func (t *mediaTool) Execute(ctx context.Context, e abi.ToolExecutionContext, cal
 		return wire.ToolResult{}, errors.New("media actual tool instance mismatch")
 	}
 	if call.Name != t.Name() || e.CallID != call.ID || e.CallID == "" || len(call.Arguments) > 16<<10 {
-		return wire.ToolResult{}, errors.New("media call identity/input budget mismatch")
+		return wire.ToolResult{}, modelFailure(errors.New("media call identity/input budget mismatch"))
 	}
 	if err := p.check(e); err != nil {
 		return wire.ToolResult{}, err
 	}
-	var a arguments
-	if err := decodeJSON(call.Arguments, &a); err != nil {
-		return wire.ToolResult{}, err
+	// Model arguments keep the precise decode error; decodeStrict hides it for stored evidence.
+	a, err := strictjson.DecodeObject[arguments](call.Arguments, strictjson.DecodeOptions{MaxBytes: 16 << 10})
+	if err != nil {
+		return wire.ToolResult{}, modelFailure(err)
 	}
 	ctx, finish, err := p.begin(ctx, e.RunID)
 	if err != nil {
@@ -165,7 +178,7 @@ func (t *mediaTool) Execute(ctx context.Context, e abi.ToolExecutionContext, cal
 	}
 	defer finish()
 	if err := p.config.Guard.Authorize(ctx, e, call, t.DescribeEffect(call)); err != nil {
-		return wire.ToolResult{}, err
+		return wire.ToolResult{}, security.Recoverable(err)
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
@@ -196,7 +209,7 @@ func (t *mediaTool) Execute(ctx context.Context, e abi.ToolExecutionContext, cal
 		pending := p.pending
 		if pending == nil || pending.ID != a.SelectionID {
 			p.mu.Unlock()
-			return wire.ToolResult{}, errors.New("selection is not pending in this active run; submitted/old selections cannot be cancelled or replayed")
+			return wire.ToolResult{}, modelFailure(errors.New("selection is not pending in this active run; submitted/old selections cannot be cancelled or replayed"))
 		}
 		p.pending = nil
 		p.mu.Unlock()
@@ -209,7 +222,7 @@ func (t *mediaTool) Execute(ctx context.Context, e abi.ToolExecutionContext, cal
 		busy := p.pending != nil
 		p.mu.Unlock()
 		if busy {
-			return wire.ToolResult{}, errors.New("cancel pending selection before preparing another")
+			return wire.ToolResult{}, modelFailure(errors.New("cancel pending selection before preparing another"))
 		}
 		var selection Selection
 		selection, valueRef, prepareErr := p.library.prepare(ctx, e.RunID, call.ID, p.config.Route, a.Reason, a.ManifestURIs)
@@ -234,7 +247,7 @@ func (t *mediaTool) Execute(ctx context.Context, e abi.ToolExecutionContext, cal
 			} else if p.config.Processor != nil {
 				value, err = p.config.Processor.Probe(ctx, input, source.MediaType)
 			} else {
-				err = errors.New("explicit approved native decoder is not configured; no processing performed")
+				err = modelFailure(errors.New("explicit approved native decoder is not configured; no processing performed"))
 			}
 		case "process_image":
 			var output nativemedia.Output
@@ -248,7 +261,7 @@ func (t *mediaTool) Execute(ctx context.Context, e abi.ToolExecutionContext, cal
 			}
 		case "extract_frames":
 			if p.config.Processor == nil {
-				err = errors.New("explicit approved video decoder is not configured")
+				err = modelFailure(errors.New("explicit approved video decoder is not configured"))
 				break
 			}
 			var outputs []nativemedia.Output
@@ -258,7 +271,7 @@ func (t *mediaTool) Execute(ctx context.Context, e abi.ToolExecutionContext, cal
 			}
 		case "transcode_video", "transcode_audio":
 			if p.config.Processor == nil {
-				err = errors.New("explicit approved video decoder is not configured")
+				err = modelFailure(errors.New("explicit approved video decoder is not configured"))
 				break
 			}
 			var output nativemedia.Output
@@ -272,7 +285,7 @@ func (t *mediaTool) Execute(ctx context.Context, e abi.ToolExecutionContext, cal
 			}
 		}
 	default:
-		err = errors.New("unknown media action")
+		err = modelFailure(errors.New("unknown media action"))
 	}
 	if err != nil {
 		var decoder *nativemedia.DecoderError
@@ -291,11 +304,7 @@ func (t *mediaTool) Execute(ctx context.Context, e abi.ToolExecutionContext, cal
 	if len(data) <= 4<<10 {
 		return wire.ToolResult{CallID: call.ID, Content: []wire.ContentBlock{{Kind: wire.ContentText, Text: string(data)}}}, nil
 	}
-	refs, err := p.config.Repository.BoundReferences(ctx, p.config.Owner, p.config.SessionID)
-	if err != nil {
-		return wire.ToolResult{}, err
-	}
-	reference, err := refs.StoreText(ctx, string(data))
+	reference, err := p.refs.StoreText(ctx, string(data))
 	if err != nil {
 		return wire.ToolResult{}, err
 	}
