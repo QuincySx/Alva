@@ -70,6 +70,13 @@ func (r *Repository) bindBlobs(ctx context.Context) error {
 	return nil
 }
 
+type chunkMeta struct {
+	index     int64
+	data      []byte
+	sha       string
+	objectKey string
+}
+
 // A full read/search amortizes remote IO over bounded windows without retaining
 // a cross-request cache or skipping any chunk's catalog hash. A page read does
 // not prefetch a full window beyond its normal chunk boundaries.

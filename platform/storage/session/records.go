@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -90,15 +91,73 @@ func appendTx(ctx context.Context, tx *sql.Tx, id string, input []abi.SessionRec
 	if err := tx.QueryRowContext(ctx, "SELECT next_seq FROM sessions WHERE id=?", id).Scan(&next); err != nil {
 		return nil, err
 	}
+	if len(owned) == 0 {
+		return nil, nil
+	}
+	initialNext := next
+	needSeqs := make(map[uint64]struct{})
+	if initialNext > 1 && owned[0].Parent == nil {
+		needSeqs[initialNext-1] = struct{}{}
+	}
+	seenModelIntents := make(map[string]struct{})
+	needModelIntents := make(map[string]struct{})
+	seenToolIntents := make(map[[2]string]struct{})
+	needToolIntents := make(map[[2]string]struct{})
+	for index := range owned {
+		record := &owned[index]
+		seq := initialNext + uint64(index)
+		if record.Parent != nil {
+			if record.Parent.SessionID != id || record.Parent.Sequence == 0 || record.Parent.Sequence >= seq {
+				return nil, errors.New("causal parent is outside committed/staged session")
+			}
+			if record.Parent.Sequence < initialNext {
+				needSeqs[record.Parent.Sequence] = struct{}{}
+			}
+		}
+		switch record.Kind {
+		case abi.RecordModelIntent:
+			seenModelIntents[record.ModelIntent.RequestID] = struct{}{}
+		case abi.RecordModelOutcome:
+			if _, ok := seenModelIntents[record.ModelOutcome.RequestID]; !ok {
+				needModelIntents[record.ModelOutcome.RequestID] = struct{}{}
+			}
+		case abi.RecordToolIntent:
+			seenToolIntents[[2]string{record.ToolIntent.RunID, record.ToolIntent.Call.ID}] = struct{}{}
+		case abi.RecordToolOutcome:
+			key := [2]string{record.ToolOutcome.RunID, record.ToolOutcome.CallID}
+			if _, ok := seenToolIntents[key]; !ok {
+				needToolIntents[key] = struct{}{}
+			}
+		}
+	}
+	dbParentIDs, err := fetchRecordIDsTx(ctx, tx, id, needSeqs)
+	if err != nil {
+		return nil, err
+	}
+	dbModelIntents, err := fetchModelIntentsTx(ctx, tx, id, needModelIntents)
+	if err != nil {
+		return nil, err
+	}
+	dbToolIntents, err := fetchToolIntentsTx(ctx, tx, id, needToolIntents)
+	if err != nil {
+		return nil, err
+	}
+	batchIDs := make(map[uint64]string, len(owned))
+	loopModelIntents := make(map[string]struct{}, len(seenModelIntents))
+	loopToolIntents := make(map[[2]string]struct{}, len(seenToolIntents))
+	prevID := dbParentIDs[initialNext-1]
 	for index := range owned {
 		record := &owned[index]
 		if record.Parent != nil {
-			if record.Parent.SessionID != id || record.Parent.Sequence == 0 || record.Parent.Sequence >= next {
-				return nil, errors.New("causal parent is outside committed/staged session")
-			}
 			var parentID string
-			if err := tx.QueryRowContext(ctx, "SELECT id FROM records WHERE session_id=? AND seq=?", id, record.Parent.Sequence).Scan(&parentID); err != nil {
-				return nil, err
+			var ok bool
+			if record.Parent.Sequence < initialNext {
+				parentID, ok = dbParentIDs[record.Parent.Sequence]
+			} else {
+				parentID, ok = batchIDs[record.Parent.Sequence]
+			}
+			if !ok {
+				return nil, sql.ErrNoRows
 			}
 			if parentID != record.Parent.RecordID {
 				return nil, errors.New("causal parent identity mismatch")
@@ -108,19 +167,19 @@ func appendTx(ctx context.Context, tx *sql.Tx, id string, input []abi.SessionRec
 		switch record.Kind {
 		case abi.RecordModelIntent:
 			requestID = record.ModelIntent.RequestID
+			loopModelIntents[record.ModelIntent.RequestID] = struct{}{}
 		case abi.RecordModelOutcome:
 			requestID = record.ModelOutcome.RequestID
 			status = record.ModelOutcome.Status
-			var found int
-			if err := tx.QueryRowContext(ctx, "SELECT 1 FROM records WHERE session_id=? AND kind='model_intent' AND request_id=?", id, requestID).Scan(&found); err != nil {
-				if !errors.Is(err, sql.ErrNoRows) {
-					return nil, err
+			if _, ok := loopModelIntents[record.ModelOutcome.RequestID]; !ok {
+				if _, found := dbModelIntents[record.ModelOutcome.RequestID]; !found {
+					return nil, errors.New("model outcome has no matching intent")
 				}
-				return nil, errors.New("model outcome has no matching intent")
 			}
 		case abi.RecordToolIntent:
 			runID = record.ToolIntent.RunID
 			callID = record.ToolIntent.Call.ID
+			loopToolIntents[[2]string{record.ToolIntent.RunID, record.ToolIntent.Call.ID}] = struct{}{}
 		case abi.RecordToolOutcome:
 			runID = record.ToolOutcome.RunID
 			callID = record.ToolOutcome.CallID
@@ -131,12 +190,11 @@ func appendTx(ctx context.Context, tx *sql.Tx, id string, input []abi.SessionRec
 			if ended := record.ToolOutcome.EndedAt; !ended.IsZero() {
 				endedNS = ended.UnixNano()
 			}
-			var found int
-			if err := tx.QueryRowContext(ctx, "SELECT 1 FROM records WHERE session_id=? AND kind='tool_intent' AND run_id=? AND call_id=?", id, runID, callID).Scan(&found); err != nil {
-				if !errors.Is(err, sql.ErrNoRows) {
-					return nil, err
+			key := [2]string{record.ToolOutcome.RunID, record.ToolOutcome.CallID}
+			if _, ok := loopToolIntents[key]; !ok {
+				if _, found := dbToolIntents[key]; !found {
+					return nil, errors.New("tool outcome has no matching intent")
 				}
-				return nil, errors.New("tool outcome has no matching intent")
 			}
 		}
 		record.Sequence = next
@@ -146,17 +204,21 @@ func appendTx(ctx context.Context, tx *sql.Tx, id string, input []abi.SessionRec
 			record.Message.ID = record.ID
 		}
 		if record.Parent == nil && next > 1 {
-			var previous string
-			if err := tx.QueryRowContext(ctx, "SELECT id FROM records WHERE session_id=? AND seq=?", id, next-1).Scan(&previous); err != nil {
-				return nil, err
+			if prevID == "" {
+				return nil, sql.ErrNoRows
 			}
-			record.Parent = &abi.RecordReference{SessionID: id, RecordID: previous, Sequence: next - 1}
+			record.Parent = &abi.RecordReference{SessionID: id, RecordID: prevID, Sequence: next - 1}
 		}
 		encoded, err := json.Marshal(record)
 		if err != nil {
 			return nil, err
 		}
-		info, err := putArtifactTx(ctx, tx, id, storage.ArtifactInput{Kind: "typed-record-json", Name: record.ID, MediaType: "application/json", Processing: "Complete committed typed record JSON; inspection only reads requested byte ranges, never resumes execution", Data: encoded, Text: true}, maxRecordBytes, nil)
+		artInput := storage.ArtifactInput{Kind: "typed-record-json", Name: record.ID, MediaType: "application/json", Processing: "Complete committed typed record JSON; inspection only reads requested byte ranges, never resumes execution", Data: encoded, Text: true}
+		sha, err := validateArtifactInput(artInput, maxRecordBytes)
+		if err != nil {
+			return nil, err
+		}
+		info, err := insertArtifactTx(ctx, tx, id, artInput, sha, "")
 		if err != nil {
 			return nil, err
 		}
@@ -169,12 +231,135 @@ func appendTx(ctx context.Context, tx *sql.Tx, id string, input []abi.SessionRec
 		if err != nil {
 			return nil, fmt.Errorf("append typed record: %w", err)
 		}
+		batchIDs[next] = record.ID
+		prevID = record.ID
 		next++
 	}
 	if _, err := tx.ExecContext(ctx, "UPDATE sessions SET next_seq=? WHERE id=?", next, id); err != nil {
 		return nil, err
 	}
 	return abi.CloneRecords(owned), nil
+}
+
+func fetchRecordIDsTx(ctx context.Context, tx *sql.Tx, sessionID string, seqs map[uint64]struct{}) (map[uint64]string, error) {
+	out := make(map[uint64]string, len(seqs))
+	if len(seqs) == 0 {
+		return out, nil
+	}
+	all := make([]uint64, 0, len(seqs))
+	for seq := range seqs {
+		all = append(all, seq)
+	}
+	for start := 0; start < len(all); start += 256 {
+		end := min(start+256, len(all))
+		batch := all[start:end]
+		args := make([]any, 0, len(batch)+1)
+		args = append(args, sessionID)
+		placeholders := make([]string, len(batch))
+		for i, seq := range batch {
+			placeholders[i] = "?"
+			args = append(args, seq)
+		}
+		rows, err := tx.QueryContext(ctx, "SELECT seq,id FROM records WHERE session_id=? AND seq IN ("+strings.Join(placeholders, ",")+")", args...)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var seq uint64
+			var recID string
+			if err := rows.Scan(&seq, &recID); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			out[seq] = recID
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		rows.Close()
+	}
+	return out, nil
+}
+
+func fetchModelIntentsTx(ctx context.Context, tx *sql.Tx, sessionID string, reqIDs map[string]struct{}) (map[string]struct{}, error) {
+	out := make(map[string]struct{}, len(reqIDs))
+	if len(reqIDs) == 0 {
+		return out, nil
+	}
+	all := make([]string, 0, len(reqIDs))
+	for reqID := range reqIDs {
+		all = append(all, reqID)
+	}
+	for start := 0; start < len(all); start += 256 {
+		end := min(start+256, len(all))
+		batch := all[start:end]
+		args := make([]any, 0, len(batch)+1)
+		args = append(args, sessionID)
+		placeholders := make([]string, len(batch))
+		for i, reqID := range batch {
+			placeholders[i] = "?"
+			args = append(args, reqID)
+		}
+		rows, err := tx.QueryContext(ctx, "SELECT request_id FROM records WHERE session_id=? AND kind='model_intent' AND request_id IN ("+strings.Join(placeholders, ",")+")", args...)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var reqID string
+			if err := rows.Scan(&reqID); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			out[reqID] = struct{}{}
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		rows.Close()
+	}
+	return out, nil
+}
+
+func fetchToolIntentsTx(ctx context.Context, tx *sql.Tx, sessionID string, keys map[[2]string]struct{}) (map[[2]string]struct{}, error) {
+	out := make(map[[2]string]struct{}, len(keys))
+	if len(keys) == 0 {
+		return out, nil
+	}
+	all := make([][2]string, 0, len(keys))
+	for key := range keys {
+		all = append(all, key)
+	}
+	for start := 0; start < len(all); start += 64 {
+		end := min(start+64, len(all))
+		batch := all[start:end]
+		args := make([]any, 0, len(batch)*2+1)
+		args = append(args, sessionID)
+		clauses := make([]string, len(batch))
+		for i, key := range batch {
+			clauses[i] = "(run_id=? AND call_id=?)"
+			args = append(args, key[0], key[1])
+		}
+		rows, err := tx.QueryContext(ctx, "SELECT run_id,call_id FROM records WHERE session_id=? AND kind='tool_intent' AND ("+strings.Join(clauses, " OR ")+")", args...)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var runID, callID string
+			if err := rows.Scan(&runID, &callID); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			out[[2]string{runID, callID}] = struct{}{}
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		rows.Close()
+	}
+	return out, nil
 }
 
 func summary(record abi.SessionRecord) string {
@@ -200,7 +385,7 @@ func summary(record abi.SessionRecord) string {
 	return text
 }
 
-func (r *Repository) runtimeRecordsLocked(ctx context.Context, owner, id string, after uint64, conversationOnly bool) ([]abi.SessionRecord, error) {
+func (r *Repository) runtimeRecordBlobsLocked(ctx context.Context, owner, id string, after uint64, conversationOnly bool) ([][]byte, error) {
 	if err := authorize(ctx, r.db, owner, id); err != nil {
 		return nil, err
 	}
@@ -247,7 +432,7 @@ func (r *Repository) runtimeRecordsLocked(ctx context.Context, owner, id string,
 	if len(keys) > limit {
 		return nil, errors.New("runtime history exceeds 4096-record restore budget; use bounded retrieval")
 	}
-	var records []abi.SessionRecord
+	blobs := make([][]byte, 0, len(keys))
 	remaining := maxRuntimeBytes
 	for _, key := range keys {
 		data, err := r.readFullLocked(ctx, key, remaining)
@@ -255,11 +440,19 @@ func (r *Repository) runtimeRecordsLocked(ctx context.Context, owner, id string,
 			return nil, err
 		}
 		remaining -= len(data) + runtimeRecordOverhead
+		blobs = append(blobs, data)
+	}
+	return blobs, nil
+}
+
+func decodeRuntimeRecords(blobs [][]byte) ([]abi.SessionRecord, error) {
+	records := make([]abi.SessionRecord, 0, len(blobs))
+	for _, data := range blobs {
 		var record abi.SessionRecord
-		if err = json.Unmarshal(data, &record); err != nil {
+		if err := json.Unmarshal(data, &record); err != nil {
 			return nil, errors.New("stored typed record decoding failed")
 		}
-		if err = record.Validate(); err != nil {
+		if err := record.Validate(); err != nil {
 			return nil, err
 		}
 		records = append(records, record)
@@ -270,20 +463,30 @@ func (r *Repository) runtimeRecordsLocked(ctx context.Context, owner, id string,
 func (s *Session) Records(ctx context.Context, after uint64) ([]abi.SessionRecord, error) {
 	r := s.repository
 	r.mu.Lock()
-	defer r.mu.Unlock()
 	if r.closed {
+		r.mu.Unlock()
 		return nil, storage.ErrClosed
 	}
-	return r.runtimeRecordsLocked(ctx, s.owner, s.id, after, false)
+	blobs, err := r.runtimeRecordBlobsLocked(ctx, s.owner, s.id, after, false)
+	r.mu.Unlock()
+	if err != nil {
+		return nil, err
+	}
+	return decodeRuntimeRecords(blobs)
 }
 func (s *Session) Messages(ctx context.Context) ([]wire.Message, error) {
 	r := s.repository
 	r.mu.Lock()
-	defer r.mu.Unlock()
 	if r.closed {
+		r.mu.Unlock()
 		return nil, storage.ErrClosed
 	}
-	records, err := r.runtimeRecordsLocked(ctx, s.owner, s.id, 0, true)
+	blobs, err := r.runtimeRecordBlobsLocked(ctx, s.owner, s.id, 0, true)
+	r.mu.Unlock()
+	if err != nil {
+		return nil, err
+	}
+	records, err := decodeRuntimeRecords(blobs)
 	if err != nil {
 		return nil, err
 	}
@@ -354,7 +557,7 @@ func (r *Repository) pageLocked(ctx context.Context, owner, id string, after uin
 	if after > highWater {
 		return storage.RecordPage{}, errors.New("record cursor is ahead of committed high-water")
 	}
-	rows, err := r.db.QueryContext(ctx, `SELECT `+recordColumns+` FROM records r JOIN artifacts a ON a.id=r.artifact_id WHERE r.session_id=? AND r.seq>? AND r.seq<=? ORDER BY r.seq LIMIT ?`, id, after, highWater, limit+1)
+	rows, err := r.db.QueryContext(ctx, `SELECT `+recordColumns+` FROM records r LEFT JOIN artifacts a ON a.id=r.artifact_id AND a.session_id=r.session_id WHERE r.session_id=? AND r.seq>? AND r.seq<=? ORDER BY r.seq LIMIT ?`, id, after, highWater, limit+1)
 	if err != nil {
 		return storage.RecordPage{}, err
 	}
@@ -393,7 +596,7 @@ func (r *Repository) PageBefore(ctx context.Context, owner, id string, before ui
 	if before > highWater+1 {
 		return storage.RecordPage{}, errors.New("record cursor is ahead of committed high-water")
 	}
-	rows, err := r.db.QueryContext(ctx, `SELECT `+recordColumns+` FROM records r JOIN artifacts a ON a.id=r.artifact_id WHERE r.session_id=? AND r.seq<? AND r.seq<=? ORDER BY r.seq DESC LIMIT ?`, id, before, highWater, limit+1)
+	rows, err := r.db.QueryContext(ctx, `SELECT `+recordColumns+` FROM records r LEFT JOIN artifacts a ON a.id=r.artifact_id AND a.session_id=r.session_id WHERE r.session_id=? AND r.seq<? AND r.seq<=? ORDER BY r.seq DESC LIMIT ?`, id, before, highWater, limit+1)
 	if err != nil {
 		return storage.RecordPage{}, err
 	}
@@ -438,16 +641,22 @@ func (r *Repository) Search(ctx context.Context, owner, id, query string, after 
 	if query == "" || len(query) > 256 || !utf8.ValidString(query) || limit < 1 || limit > 20 {
 		return storage.SearchPage{}, errors.New("literal record search requires 1..256 UTF-8 bytes and 1..20 matches")
 	}
+	type searchItem struct {
+		entry  storage.RecordEntry
+		info   storage.ArtifactInfo
+		chunks []chunkMeta
+	}
 	r.mu.Lock()
-	defer r.mu.Unlock()
 	if r.closed {
+		r.mu.Unlock()
 		return storage.SearchPage{}, storage.ErrClosed
 	}
 	page, err := r.pageLocked(ctx, owner, id, after, 100, highWater)
 	if err != nil {
+		r.mu.Unlock()
 		return storage.SearchPage{}, err
 	}
-	result := storage.SearchPage{Next: after, HighWater: page.HighWater}
+	items := make([]searchItem, 0, len(page.Entries))
 	scanned := int64(0)
 	for _, entry := range page.Entries {
 		if scanned > 0 && scanned+entry.Value.Bytes > 1<<20 {
@@ -455,16 +664,28 @@ func (r *Repository) Search(ctx context.Context, owner, id, query string, after 
 		}
 		info, err := r.artifactInfoLocked(ctx, owner, id, entry.Value.URI)
 		if err != nil {
+			r.mu.Unlock()
 			return storage.SearchPage{}, err
 		}
-		matches, err := r.searchArtifactLocked(ctx, info, query, 1)
+		chunks, err := r.searchArtifactMetaLocked(ctx, info)
+		if err != nil {
+			r.mu.Unlock()
+			return storage.SearchPage{}, err
+		}
+		items = append(items, searchItem{entry: entry, info: info, chunks: chunks})
+		scanned += entry.Value.Bytes
+	}
+	r.mu.Unlock()
+
+	result := storage.SearchPage{Next: after, HighWater: page.HighWater}
+	for _, item := range items {
+		matches, err := r.searchArtifactChunks(ctx, item.info, item.chunks, query, 1)
 		if err != nil {
 			return storage.SearchPage{}, err
 		}
-		scanned += entry.Value.Bytes
-		result.Next = entry.Sequence
+		result.Next = item.entry.Sequence
 		if len(matches) > 0 {
-			result.Matches = append(result.Matches, storage.RecordMatch{Entry: entry, Offset: matches[0].Offset, Snippet: matches[0].Text})
+			result.Matches = append(result.Matches, storage.RecordMatch{Entry: item.entry, Offset: matches[0].Offset, Snippet: matches[0].Text})
 			if len(result.Matches) == limit {
 				break
 			}

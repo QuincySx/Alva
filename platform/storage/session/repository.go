@@ -70,6 +70,20 @@ func open(ctx context.Context, directory string, blobs *BlobConfig) (*Repository
 	return r, nil
 }
 
+func execStatementsTx(ctx context.Context, db *sql.DB, stmts ...string) error {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, stmt := range stmts {
+		if _, err = tx.ExecContext(ctx, stmt); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
 func (r *Repository) initialize(ctx context.Context) error {
 	var version int
 	if err := r.db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
@@ -79,25 +93,27 @@ func (r *Repository) initialize(ctx context.Context) error {
 		return errors.New("unsupported native database schema; no legacy import is performed")
 	}
 	if version == 4 {
-		return nil
+		_, err := r.db.ExecContext(ctx, "CREATE INDEX IF NOT EXISTS child_links_parent ON child_links(parent_id,link_seq)")
+		return err
 	}
 	if version == 3 {
 		// Nullable observation columns for tool_outcome execution instants.
 		// Existing rows keep NULL (read as zero); nothing is backfilled.
-		_, err := r.db.ExecContext(ctx, `BEGIN IMMEDIATE;
-ALTER TABLE records ADD COLUMN started_ns INTEGER;
-ALTER TABLE records ADD COLUMN ended_ns INTEGER;
-PRAGMA user_version=4;
-COMMIT;`)
-		return err
+		if err := execStatementsTx(ctx, r.db,
+			`ALTER TABLE records ADD COLUMN started_ns INTEGER`,
+			`ALTER TABLE records ADD COLUMN ended_ns INTEGER`,
+			`PRAGMA user_version=4`,
+		); err != nil {
+			return err
+		}
+		return r.initialize(ctx)
 	}
 	if version == 2 {
-		_, err := r.db.ExecContext(ctx, `BEGIN IMMEDIATE;
-CREATE TABLE blob_binding(singleton INTEGER PRIMARY KEY CHECK(singleton=1),id TEXT NOT NULL,retention TEXT NOT NULL);
-CREATE TABLE artifact_blobs(artifact_id TEXT PRIMARY KEY REFERENCES artifacts(id),object_key TEXT NOT NULL UNIQUE);
-PRAGMA user_version=3;
-COMMIT;`)
-		if err != nil {
+		if err := execStatementsTx(ctx, r.db,
+			`CREATE TABLE blob_binding(singleton INTEGER PRIMARY KEY CHECK(singleton=1),id TEXT NOT NULL,retention TEXT NOT NULL)`,
+			`CREATE TABLE artifact_blobs(artifact_id TEXT PRIMARY KEY REFERENCES artifacts(id),object_key TEXT NOT NULL UNIQUE)`,
+			`PRAGMA user_version=3`,
+		); err != nil {
 			return err
 		}
 		return r.initialize(ctx)
@@ -105,11 +121,10 @@ COMMIT;`)
 	if version == 1 {
 		// New-Go schema evolution only: this is an auxiliary causal index,
 		// never an import/backfill of historical Rust facts or invented links.
-		_, err := r.db.ExecContext(ctx, `BEGIN IMMEDIATE;
-CREATE TABLE child_links(child_id TEXT PRIMARY KEY REFERENCES sessions(id),parent_id TEXT NOT NULL REFERENCES sessions(id),link_seq INTEGER NOT NULL,link_id TEXT NOT NULL,FOREIGN KEY(parent_id,link_seq) REFERENCES records(session_id,seq));
-PRAGMA user_version=2;
-COMMIT;`)
-		if err != nil {
+		if err := execStatementsTx(ctx, r.db,
+			`CREATE TABLE child_links(child_id TEXT PRIMARY KEY REFERENCES sessions(id),parent_id TEXT NOT NULL REFERENCES sessions(id),link_seq INTEGER NOT NULL,link_id TEXT NOT NULL,FOREIGN KEY(parent_id,link_seq) REFERENCES records(session_id,seq))`,
+			`PRAGMA user_version=2`,
+		); err != nil {
 			return err
 		}
 		return r.initialize(ctx)
@@ -121,23 +136,22 @@ COMMIT;`)
 	if tables != 0 {
 		return errors.New("unrecognized native database; refusing implicit conversion")
 	}
-	_, err := r.db.ExecContext(ctx, `BEGIN IMMEDIATE;
-CREATE TABLE sessions(id TEXT PRIMARY KEY,owner TEXT NOT NULL,parent_id TEXT,created_ns INTEGER NOT NULL,next_seq INTEGER NOT NULL DEFAULT 1,CHECK(next_seq>0));
-CREATE INDEX sessions_owner ON sessions(owner,id);
-CREATE TABLE artifacts(id TEXT PRIMARY KEY,session_id TEXT NOT NULL REFERENCES sessions(id),kind TEXT NOT NULL,name TEXT NOT NULL,media_type TEXT NOT NULL,processing TEXT NOT NULL,sha256 TEXT NOT NULL,bytes INTEGER NOT NULL,is_text INTEGER NOT NULL,created_ns INTEGER NOT NULL,UNIQUE(session_id,kind,sha256,name,media_type,processing,is_text));
-CREATE TABLE artifact_chunks(artifact_id TEXT NOT NULL REFERENCES artifacts(id),chunk_index INTEGER NOT NULL,data BLOB NOT NULL,sha256 TEXT NOT NULL,PRIMARY KEY(artifact_id,chunk_index));
-CREATE TABLE records(session_id TEXT NOT NULL REFERENCES sessions(id),seq INTEGER NOT NULL,id TEXT NOT NULL,time_ns INTEGER NOT NULL,kind TEXT NOT NULL,namespace TEXT NOT NULL,type TEXT NOT NULL,schema_version INTEGER NOT NULL,parent_json TEXT,summary TEXT NOT NULL,artifact_id TEXT NOT NULL REFERENCES artifacts(id),request_id TEXT,run_id TEXT,call_id TEXT,status TEXT,PRIMARY KEY(session_id,seq),UNIQUE(session_id,id));
-CREATE UNIQUE INDEX model_intent_identity ON records(session_id,request_id) WHERE kind='model_intent';
-CREATE UNIQUE INDEX model_outcome_identity ON records(session_id,request_id) WHERE kind='model_outcome';
-CREATE UNIQUE INDEX tool_intent_identity ON records(session_id,run_id,call_id) WHERE kind='tool_intent';
-CREATE UNIQUE INDEX tool_outcome_identity ON records(session_id,run_id,call_id) WHERE kind='tool_outcome';
-CREATE TABLE child_links(child_id TEXT PRIMARY KEY REFERENCES sessions(id),parent_id TEXT NOT NULL REFERENCES sessions(id),link_seq INTEGER NOT NULL,link_id TEXT NOT NULL,FOREIGN KEY(parent_id,link_seq) REFERENCES records(session_id,seq));
-PRAGMA user_version=2;
-COMMIT;`)
-	if err != nil {
-		return err
-	}
-	return r.initialize(ctx)
+	return execStatementsTx(ctx, r.db,
+		`CREATE TABLE sessions(id TEXT PRIMARY KEY,owner TEXT NOT NULL,parent_id TEXT,created_ns INTEGER NOT NULL,next_seq INTEGER NOT NULL DEFAULT 1,CHECK(next_seq>0))`,
+		`CREATE INDEX sessions_owner ON sessions(owner,id)`,
+		`CREATE TABLE artifacts(id TEXT PRIMARY KEY,session_id TEXT NOT NULL REFERENCES sessions(id),kind TEXT NOT NULL,name TEXT NOT NULL,media_type TEXT NOT NULL,processing TEXT NOT NULL,sha256 TEXT NOT NULL,bytes INTEGER NOT NULL,is_text INTEGER NOT NULL,created_ns INTEGER NOT NULL,UNIQUE(session_id,kind,sha256,name,media_type,processing,is_text))`,
+		`CREATE TABLE artifact_chunks(artifact_id TEXT NOT NULL REFERENCES artifacts(id),chunk_index INTEGER NOT NULL,data BLOB NOT NULL,sha256 TEXT NOT NULL,PRIMARY KEY(artifact_id,chunk_index))`,
+		`CREATE TABLE records(session_id TEXT NOT NULL REFERENCES sessions(id),seq INTEGER NOT NULL,id TEXT NOT NULL,time_ns INTEGER NOT NULL,kind TEXT NOT NULL,namespace TEXT NOT NULL,type TEXT NOT NULL,schema_version INTEGER NOT NULL,parent_json TEXT,summary TEXT NOT NULL,artifact_id TEXT NOT NULL REFERENCES artifacts(id),request_id TEXT,run_id TEXT,call_id TEXT,status TEXT,started_ns INTEGER,ended_ns INTEGER,PRIMARY KEY(session_id,seq),UNIQUE(session_id,id))`,
+		`CREATE UNIQUE INDEX model_intent_identity ON records(session_id,request_id) WHERE kind='model_intent'`,
+		`CREATE UNIQUE INDEX model_outcome_identity ON records(session_id,request_id) WHERE kind='model_outcome'`,
+		`CREATE UNIQUE INDEX tool_intent_identity ON records(session_id,run_id,call_id) WHERE kind='tool_intent'`,
+		`CREATE UNIQUE INDEX tool_outcome_identity ON records(session_id,run_id,call_id) WHERE kind='tool_outcome'`,
+		`CREATE TABLE child_links(child_id TEXT PRIMARY KEY REFERENCES sessions(id),parent_id TEXT NOT NULL REFERENCES sessions(id),link_seq INTEGER NOT NULL,link_id TEXT NOT NULL,FOREIGN KEY(parent_id,link_seq) REFERENCES records(session_id,seq))`,
+		`CREATE INDEX IF NOT EXISTS child_links_parent ON child_links(parent_id,link_seq)`,
+		`CREATE TABLE blob_binding(singleton INTEGER PRIMARY KEY CHECK(singleton=1),id TEXT NOT NULL,retention TEXT NOT NULL)`,
+		`CREATE TABLE artifact_blobs(artifact_id TEXT PRIMARY KEY REFERENCES artifacts(id),object_key TEXT NOT NULL UNIQUE)`,
+		`PRAGMA user_version=4`,
+	)
 }
 
 func (r *Repository) Close() error {

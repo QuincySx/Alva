@@ -39,28 +39,73 @@ func artifactID(uri string) (string, error) {
 }
 func digest(data []byte) string { sum := sha256.Sum256(data); return hex.EncodeToString(sum[:]) }
 
-func putArtifactTx(ctx context.Context, tx *sql.Tx, id string, input storage.ArtifactInput, maxBytes int, external *BlobConfig) (storage.ArtifactInfo, error) {
+func validateArtifactInput(input storage.ArtifactInput, maxBytes int) (string, error) {
 	if len(input.Data) > maxBytes {
-		return storage.ArtifactInfo{}, errors.New("artifact byte budget exceeded")
+		return "", errors.New("artifact byte budget exceeded")
 	}
 	if input.Kind == "" || len(input.Kind) > 64 || len(input.Name) > 256 || input.MediaType == "" || len(input.MediaType) > 256 || input.Processing == "" || len(input.Processing) > 2048 {
-		return storage.ArtifactInfo{}, errors.New("bounded artifact metadata and explicit processing description required")
+		return "", errors.New("bounded artifact metadata and explicit processing description required")
 	}
 	if input.Text && !utf8.Valid(input.Data) {
-		return storage.ArtifactInfo{}, errors.New("text artifact must be valid UTF-8")
+		return "", errors.New("text artifact must be valid UTF-8")
 	}
-	sha := digest(input.Data)
+	return digest(input.Data), nil
+}
+
+func findArtifact(ctx context.Context, q queryer, id string, input storage.ArtifactInput, sha string) (storage.ArtifactInfo, bool, error) {
 	var existing storage.ArtifactInfo
-	err := tx.QueryRowContext(ctx, "SELECT id,session_id,kind,name,media_type,processing,sha256,bytes,is_text FROM artifacts WHERE session_id=? AND kind=? AND sha256=? AND name=? AND media_type=? AND processing=? AND is_text=?", id, input.Kind, sha, input.Name, input.MediaType, input.Processing, input.Text).Scan(&existing.ID, &existing.SessionID, &existing.Kind, &existing.Name, &existing.MediaType, &existing.Processing, &existing.SHA256, &existing.Bytes, &existing.Text)
+	err := q.QueryRowContext(ctx, "SELECT id,session_id,kind,name,media_type,processing,sha256,bytes,is_text FROM artifacts WHERE session_id=? AND kind=? AND sha256=? AND name=? AND media_type=? AND processing=? AND is_text=?", id, input.Kind, sha, input.Name, input.MediaType, input.Processing, input.Text).Scan(&existing.ID, &existing.SessionID, &existing.Kind, &existing.Name, &existing.MediaType, &existing.Processing, &existing.SHA256, &existing.Bytes, &existing.Text)
 	if err == nil {
-		return existing, nil
+		return existing, true, nil
 	}
-	if !errors.Is(err, sql.ErrNoRows) {
-		return storage.ArtifactInfo{}, err
+	if errors.Is(err, sql.ErrNoRows) {
+		return storage.ArtifactInfo{}, false, nil
 	}
+	return storage.ArtifactInfo{}, false, err
+}
+
+func insertArtifactTx(ctx context.Context, tx *sql.Tx, id string, input storage.ArtifactInput, sha, objectKey string) (storage.ArtifactInfo, error) {
 	key, err := newID()
 	if err != nil {
 		return storage.ArtifactInfo{}, err
+	}
+	info := storage.ArtifactInfo{ID: key, SessionID: id, Kind: input.Kind, Name: input.Name, MediaType: input.MediaType, Processing: input.Processing, SHA256: sha, Bytes: int64(len(input.Data)), Text: input.Text}
+	if _, err = tx.ExecContext(ctx, "INSERT INTO artifacts(id,session_id,kind,name,media_type,processing,sha256,bytes,is_text,created_ns) VALUES(?,?,?,?,?,?,?,?,?,?)", info.ID, id, input.Kind, input.Name, input.MediaType, input.Processing, sha, len(input.Data), input.Text, time.Now().UTC().UnixNano()); err != nil {
+		return storage.ArtifactInfo{}, err
+	}
+	if objectKey != "" {
+		if _, err = tx.ExecContext(ctx, "INSERT INTO artifact_blobs(artifact_id,object_key) VALUES(?,?)", key, objectKey); err != nil {
+			return storage.ArtifactInfo{}, err
+		}
+	}
+	for offset := 0; offset < len(input.Data); offset += ChunkBytes {
+		end := offset + ChunkBytes
+		if end > len(input.Data) {
+			end = len(input.Data)
+		}
+		chunk := input.Data[offset:end]
+		stored := chunk
+		if objectKey != "" {
+			stored = []byte{}
+		}
+		if _, err = tx.ExecContext(ctx, "INSERT INTO artifact_chunks(artifact_id,chunk_index,data,sha256) VALUES(?,?,?,?)", key, offset/ChunkBytes, stored, digest(chunk)); err != nil {
+			return storage.ArtifactInfo{}, err
+		}
+	}
+	return info, nil
+}
+
+func putArtifactTx(ctx context.Context, tx *sql.Tx, id string, input storage.ArtifactInput, maxBytes int, external *BlobConfig) (storage.ArtifactInfo, error) {
+	sha, err := validateArtifactInput(input, maxBytes)
+	if err != nil {
+		return storage.ArtifactInfo{}, err
+	}
+	existing, found, err := findArtifact(ctx, tx, id, input, sha)
+	if err != nil {
+		return storage.ArtifactInfo{}, err
+	}
+	if found {
+		return existing, nil
 	}
 	var objectKey string
 	if external != nil {
@@ -75,30 +120,7 @@ func putArtifactTx(ctx context.Context, tx *sql.Tx, id string, input storage.Art
 			return storage.ArtifactInfo{}, err
 		}
 	}
-	info := storage.ArtifactInfo{ID: key, SessionID: id, Kind: input.Kind, Name: input.Name, MediaType: input.MediaType, Processing: input.Processing, SHA256: sha, Bytes: int64(len(input.Data)), Text: input.Text}
-	if _, err = tx.ExecContext(ctx, "INSERT INTO artifacts(id,session_id,kind,name,media_type,processing,sha256,bytes,is_text,created_ns) VALUES(?,?,?,?,?,?,?,?,?,?)", info.ID, id, input.Kind, input.Name, input.MediaType, input.Processing, sha, len(input.Data), input.Text, time.Now().UTC().UnixNano()); err != nil {
-		return storage.ArtifactInfo{}, err
-	}
-	if external != nil {
-		if _, err = tx.ExecContext(ctx, "INSERT INTO artifact_blobs(artifact_id,object_key) VALUES(?,?)", key, objectKey); err != nil {
-			return storage.ArtifactInfo{}, err
-		}
-	}
-	for offset := 0; offset < len(input.Data); offset += ChunkBytes {
-		end := offset + ChunkBytes
-		if end > len(input.Data) {
-			end = len(input.Data)
-		}
-		chunk := input.Data[offset:end]
-		stored := chunk
-		if external != nil {
-			stored = []byte{}
-		}
-		if _, err = tx.ExecContext(ctx, "INSERT INTO artifact_chunks(artifact_id,chunk_index,data,sha256) VALUES(?,?,?,?)", key, offset/ChunkBytes, stored, digest(chunk)); err != nil {
-			return storage.ArtifactInfo{}, err
-		}
-	}
-	return info, nil
+	return insertArtifactTx(ctx, tx, id, input, sha, objectKey)
 }
 
 func (r *Repository) PutArtifact(ctx context.Context, owner, id string, input storage.ArtifactInput) (storage.ArtifactInfo, error) {
@@ -106,12 +128,60 @@ func (r *Repository) PutArtifact(ctx context.Context, owner, id string, input st
 	return info, ownCancellation(ctx, err)
 }
 
+func truncateUTF8Bytes(s string, maxBytes int) string {
+	if maxBytes <= 0 {
+		return ""
+	}
+	if len(s) <= maxBytes {
+		return s
+	}
+	end := maxBytes
+	for end > 0 && !utf8.RuneStart(s[end]) {
+		end--
+	}
+	return s[:end]
+}
+
 func (r *Repository) putArtifact(ctx context.Context, owner, id string, input storage.ArtifactInput) (storage.ArtifactInfo, error) {
 	if input.Kind == "typed-record-json" {
 		return storage.ArtifactInfo{}, errors.New("typed record artifacts are owned by AppendRecords")
 	}
-	if r.blobs != nil && r.blobs.Retention == blob.Volatile {
-		input.Processing += "; artifact bytes are process-lifetime only, not restart-durable"
+	if input.Processing != "" && r.blobs != nil && r.blobs.Retention == blob.Volatile {
+		const volatileNote = "; artifact bytes are process-lifetime only, not restart-durable"
+		input.Processing = truncateUTF8Bytes(input.Processing, 2048-len(volatileNote)) + volatileNote
+	}
+	sha, err := validateArtifactInput(input, storage.MaxArtifactBytes)
+	if err != nil {
+		return storage.ArtifactInfo{}, err
+	}
+	// Check authorization and deduplication first without blocking on remote IO.
+	r.mu.Lock()
+	if r.closed {
+		r.mu.Unlock()
+		return storage.ArtifactInfo{}, storage.ErrClosed
+	}
+	if err = authorize(ctx, r.db, owner, id); err != nil {
+		r.mu.Unlock()
+		return storage.ArtifactInfo{}, err
+	}
+	existing, found, err := findArtifact(ctx, r.db, id, input, sha)
+	r.mu.Unlock()
+	if err != nil {
+		return storage.ArtifactInfo{}, err
+	}
+	if found {
+		return existing, nil
+	}
+	// Perform external immutable blob upload outside r.mu and outside any SQLite transaction.
+	var objectKey string
+	if r.blobs != nil {
+		objectKey, err = blob.NewKey()
+		if err != nil {
+			return storage.ArtifactInfo{}, err
+		}
+		if err = r.blobs.Store.Put(ctx, objectKey, input.Data); err != nil {
+			return storage.ArtifactInfo{}, err
+		}
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -126,7 +196,14 @@ func (r *Repository) putArtifact(ctx context.Context, owner, id string, input st
 	if err = authorize(ctx, tx, owner, id); err != nil {
 		return storage.ArtifactInfo{}, err
 	}
-	info, err := putArtifactTx(ctx, tx, id, input, storage.MaxArtifactBytes, r.blobs)
+	existing, found, err = findArtifact(ctx, tx, id, input, sha)
+	if err != nil {
+		return storage.ArtifactInfo{}, err
+	}
+	if found {
+		return existing, nil
+	}
+	info, err := insertArtifactTx(ctx, tx, id, input, sha, objectKey)
 	if err != nil {
 		return storage.ArtifactInfo{}, err
 	}
@@ -149,54 +226,63 @@ func (r *Repository) artifactInfoLocked(ctx context.Context, owner, id, uri stri
 	return info, err
 }
 
-func (r *Repository) readRangeLocked(ctx context.Context, info storage.ArtifactInfo, offset int64, limit int) ([]byte, error) {
+func (r *Repository) readRangeMetaLocked(ctx context.Context, info storage.ArtifactInfo, offset int64, limit int) ([]chunkMeta, int64, error) {
 	if offset < 0 || offset > info.Bytes || limit < 1 || limit > ChunkBytes+4 {
-		return nil, errors.New("artifact range outside bounded byte limits")
+		return nil, 0, errors.New("artifact range outside bounded byte limits")
 	}
 	end := offset + int64(limit)
 	if end > info.Bytes {
 		end = info.Bytes
 	}
 	if end == offset {
-		return []byte{}, nil
+		return nil, end, nil
 	}
 	rows, err := r.db.QueryContext(ctx, "SELECT c.chunk_index,c.data,c.sha256,coalesce(b.object_key,'') FROM artifact_chunks c LEFT JOIN artifact_blobs b ON b.artifact_id=c.artifact_id WHERE c.artifact_id=? AND c.chunk_index>=? AND c.chunk_index<=? ORDER BY c.chunk_index", info.ID, offset/ChunkBytes, (end-1)/ChunkBytes)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	defer rows.Close()
-	data := make([]byte, 0, end-offset)
+	chunks := make([]chunkMeta, 0, int((end-1)/ChunkBytes-offset/ChunkBytes+1))
 	expected := offset / ChunkBytes
 	for rows.Next() {
-		var index int64
-		var chunk []byte
-		var sha, objectKey string
-		if err = rows.Scan(&index, &chunk, &sha, &objectKey); err != nil {
-			return nil, err
+		var chunk chunkMeta
+		if err = rows.Scan(&chunk.index, &chunk.data, &chunk.sha, &chunk.objectKey); err != nil {
+			return nil, 0, err
 		}
-		if index != expected {
-			return nil, errors.New("artifact chunk integrity verification failed")
+		if chunk.index != expected {
+			return nil, 0, errors.New("artifact chunk integrity verification failed")
 		}
-		chunk, err = r.chunkData(ctx, index, info.Bytes, chunk, sha, objectKey, nil)
+		expected++
+		chunks = append(chunks, chunk)
+	}
+	if err = rows.Err(); err != nil {
+		return nil, 0, err
+	}
+	return chunks, end, nil
+}
+
+func (r *Repository) readRangeChunks(ctx context.Context, info storage.ArtifactInfo, offset, end int64, chunks []chunkMeta) ([]byte, error) {
+	if end == offset {
+		return []byte{}, nil
+	}
+	data := make([]byte, 0, end-offset)
+	for _, meta := range chunks {
+		chunk, err := r.chunkData(ctx, meta.index, info.Bytes, meta.data, meta.sha, meta.objectKey, nil)
 		if err != nil {
 			return nil, err
 		}
-		expected++
 		start := int64(0)
-		if offset > index*ChunkBytes {
-			start = offset - index*ChunkBytes
+		if offset > meta.index*ChunkBytes {
+			start = offset - meta.index*ChunkBytes
 		}
 		finish := int64(len(chunk))
-		if end < index*ChunkBytes+finish {
-			finish = end - index*ChunkBytes
+		if end < meta.index*ChunkBytes+finish {
+			finish = end - meta.index*ChunkBytes
 		}
 		if start > finish {
 			return nil, errors.New("artifact chunk length mismatch")
 		}
 		data = append(data, chunk[start:finish]...)
-	}
-	if err = rows.Err(); err != nil {
-		return nil, err
 	}
 	if int64(len(data)) != end-offset {
 		return nil, errors.New("artifact chunk is missing")
@@ -209,15 +295,21 @@ func (r *Repository) ReadArtifact(ctx context.Context, owner, id, uri string, of
 		return storage.ArtifactPage{}, errors.New("artifact page must be 1..4096 bytes")
 	}
 	r.mu.Lock()
-	defer r.mu.Unlock()
 	if r.closed {
+		r.mu.Unlock()
 		return storage.ArtifactPage{}, storage.ErrClosed
 	}
 	info, err := r.artifactInfoLocked(ctx, owner, id, uri)
 	if err != nil {
+		r.mu.Unlock()
 		return storage.ArtifactPage{}, err
 	}
-	data, err := r.readRangeLocked(ctx, info, offset, limit)
+	chunks, end, err := r.readRangeMetaLocked(ctx, info, offset, limit)
+	r.mu.Unlock()
+	if err != nil {
+		return storage.ArtifactPage{}, err
+	}
+	data, err := r.readRangeChunks(ctx, info, offset, end, chunks)
 	if err != nil {
 		return storage.ArtifactPage{}, err
 	}
@@ -295,18 +387,25 @@ func (b *References) ReadText(ctx context.Context, uri string, offset int64, lim
 	}
 	r := b.repository
 	r.mu.Lock()
-	defer r.mu.Unlock()
 	if r.closed {
+		r.mu.Unlock()
 		return agentcontext.TextPage{}, storage.ErrClosed
 	}
 	info, err := r.artifactInfoLocked(ctx, b.owner, b.id, uri)
 	if err != nil {
+		r.mu.Unlock()
 		return agentcontext.TextPage{}, err
 	}
 	if !info.Text {
+		r.mu.Unlock()
 		return agentcontext.TextPage{}, errors.New("artifact is not declared UTF-8 text; raw media was not interpreted")
 	}
-	data, err := r.readRangeLocked(ctx, info, offset, limit+3)
+	chunks, endOffset, err := r.readRangeMetaLocked(ctx, info, offset, limit+3)
+	r.mu.Unlock()
+	if err != nil {
+		return agentcontext.TextPage{}, err
+	}
+	data, err := r.readRangeChunks(ctx, info, offset, endOffset, chunks)
 	if err != nil {
 		return agentcontext.TextPage{}, err
 	}
@@ -337,48 +436,67 @@ func (b *References) SearchText(ctx context.Context, uri, query string, limit in
 	}
 	r := b.repository
 	r.mu.Lock()
-	defer r.mu.Unlock()
 	if r.closed {
+		r.mu.Unlock()
 		return nil, storage.ErrClosed
 	}
 	info, err := r.artifactInfoLocked(ctx, b.owner, b.id, uri)
 	if err != nil {
+		r.mu.Unlock()
 		return nil, err
 	}
 	if !info.Text {
+		r.mu.Unlock()
 		return nil, errors.New("artifact is not text")
 	}
-	return r.searchArtifactLocked(ctx, info, query, limit)
+	chunks, err := r.searchArtifactMetaLocked(ctx, info)
+	r.mu.Unlock()
+	if err != nil {
+		return nil, err
+	}
+	return r.searchArtifactChunks(ctx, info, chunks, query, limit)
 }
 
-func (r *Repository) searchArtifactLocked(ctx context.Context, info storage.ArtifactInfo, query string, limit int) ([]agentcontext.TextMatch, error) {
+func (r *Repository) searchArtifactMetaLocked(ctx context.Context, info storage.ArtifactInfo) ([]chunkMeta, error) {
 	rows, err := r.db.QueryContext(ctx, "SELECT c.chunk_index,c.data,c.sha256,coalesce(b.object_key,'') FROM artifact_chunks c LEFT JOIN artifact_blobs b ON b.artifact_id=c.artifact_id WHERE c.artifact_id=? ORDER BY c.chunk_index", info.ID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var matches []agentcontext.TextMatch
-	var carry string
+	chunks := make([]chunkMeta, 0, int((info.Bytes+ChunkBytes-1)/ChunkBytes))
 	var expected int64
-	var nextMatch int64
-	var readWindow blobWindow
 	for rows.Next() {
-		var index int64
-		var data []byte
-		var sha, objectKey string
-		if err = rows.Scan(&index, &data, &sha, &objectKey); err != nil {
+		var chunk chunkMeta
+		if err = rows.Scan(&chunk.index, &chunk.data, &chunk.sha, &chunk.objectKey); err != nil {
 			return nil, err
 		}
-		if index != expected {
+		if chunk.index != expected {
 			return nil, errors.New("search artifact chunk integrity verification failed")
 		}
-		data, err = r.chunkData(ctx, index, info.Bytes, data, sha, objectKey, &readWindow)
+		expected++
+		chunks = append(chunks, chunk)
+	}
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+	if expected != (info.Bytes+ChunkBytes-1)/ChunkBytes {
+		return nil, errors.New("artifact search has missing chunks")
+	}
+	return chunks, nil
+}
+
+func (r *Repository) searchArtifactChunks(ctx context.Context, info storage.ArtifactInfo, chunks []chunkMeta, query string, limit int) ([]agentcontext.TextMatch, error) {
+	var matches []agentcontext.TextMatch
+	var carry string
+	var nextMatch int64
+	var readWindow blobWindow
+	for _, meta := range chunks {
+		data, err := r.chunkData(ctx, meta.index, info.Bytes, meta.data, meta.sha, meta.objectKey, &readWindow)
 		if err != nil {
 			return nil, err
 		}
-		expected++
 		window := carry + string(data)
-		base := index*ChunkBytes - int64(len(carry))
+		base := meta.index*ChunkBytes - int64(len(carry))
 		position := 0
 		for position <= len(window) {
 			found := strings.Index(window[position:], query)
@@ -416,12 +534,6 @@ func (r *Repository) searchArtifactLocked(ctx context.Context, info storage.Arti
 			keep = len(window)
 		}
 		carry = window[len(window)-keep:]
-	}
-	if err = rows.Err(); err != nil {
-		return nil, err
-	}
-	if expected != (info.Bytes+ChunkBytes-1)/ChunkBytes {
-		return nil, errors.New("artifact search has missing chunks")
 	}
 	return matches, nil
 }

@@ -18,7 +18,7 @@ import (
 	"github.com/QuincySx/Alva/sdk/agent/memory"
 )
 
-var ErrClosed = errors.New("memory store is closed")
+var ErrClosed = storage.ErrClosed
 var ErrBudget = errors.New("persistent memory query exceeds explicit budget")
 var namespacePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$`)
 
@@ -74,16 +74,27 @@ func (s *Store) initialize(ctx context.Context) error {
 	if tables != 0 {
 		return errors.New("unrecognized memory database; refusing implicit import")
 	}
-	_, err := s.db.ExecContext(ctx, `BEGIN IMMEDIATE;
- CREATE TABLE memory_files(namespace TEXT NOT NULL,path TEXT NOT NULL,source TEXT NOT NULL,hash TEXT NOT NULL,mtime TEXT NOT NULL,size INTEGER NOT NULL,PRIMARY KEY(namespace,path));
- CREATE TABLE memory_chunks(id INTEGER PRIMARY KEY AUTOINCREMENT,namespace TEXT NOT NULL,path TEXT NOT NULL,source TEXT NOT NULL,start_line INTEGER NOT NULL,end_line INTEGER NOT NULL,hash TEXT NOT NULL,text TEXT NOT NULL,embedding BLOB NOT NULL,FOREIGN KEY(namespace,path) REFERENCES memory_files(namespace,path) ON DELETE CASCADE);
- CREATE INDEX memory_chunks_path ON memory_chunks(namespace,path);
- CREATE VIRTUAL TABLE chunks_fts USING fts5(text,content='memory_chunks',content_rowid='id');
- CREATE TRIGGER chunks_fts_ai AFTER INSERT ON memory_chunks BEGIN INSERT INTO chunks_fts(rowid,text) VALUES(new.id,new.text);END;
- CREATE TRIGGER chunks_fts_ad AFTER DELETE ON memory_chunks BEGIN INSERT INTO chunks_fts(chunks_fts,rowid,text) VALUES('delete',old.id,old.text);END;
- CREATE TABLE embedding_cache(namespace TEXT NOT NULL,model TEXT NOT NULL,hash TEXT NOT NULL,embedding BLOB NOT NULL,PRIMARY KEY(namespace,model,hash));
- PRAGMA user_version=1;COMMIT;`)
-	return err
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	stmts := []string{
+		`CREATE TABLE memory_files(namespace TEXT NOT NULL,path TEXT NOT NULL,source TEXT NOT NULL,hash TEXT NOT NULL,mtime TEXT NOT NULL,size INTEGER NOT NULL,PRIMARY KEY(namespace,path))`,
+		`CREATE TABLE memory_chunks(id INTEGER PRIMARY KEY AUTOINCREMENT,namespace TEXT NOT NULL,path TEXT NOT NULL,source TEXT NOT NULL,start_line INTEGER NOT NULL,end_line INTEGER NOT NULL,hash TEXT NOT NULL,text TEXT NOT NULL,embedding BLOB NOT NULL,FOREIGN KEY(namespace,path) REFERENCES memory_files(namespace,path) ON DELETE CASCADE)`,
+		`CREATE INDEX memory_chunks_path ON memory_chunks(namespace,path)`,
+		`CREATE VIRTUAL TABLE chunks_fts USING fts5(text,content='memory_chunks',content_rowid='id')`,
+		`CREATE TRIGGER chunks_fts_ai AFTER INSERT ON memory_chunks BEGIN INSERT INTO chunks_fts(rowid,text) VALUES(new.id,new.text);END`,
+		`CREATE TRIGGER chunks_fts_ad AFTER DELETE ON memory_chunks BEGIN INSERT INTO chunks_fts(chunks_fts,rowid,text) VALUES('delete',old.id,old.text);END`,
+		`CREATE TABLE embedding_cache(namespace TEXT NOT NULL,model TEXT NOT NULL,hash TEXT NOT NULL,embedding BLOB NOT NULL,PRIMARY KEY(namespace,model,hash))`,
+		`PRAGMA user_version=1`,
+	}
+	for _, stmt := range stmts {
+		if _, err = tx.ExecContext(ctx, stmt); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 // namespace is supplied by trusted product/workspace assembly, never accepted

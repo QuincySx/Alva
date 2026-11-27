@@ -391,3 +391,85 @@ func TestSchemaV3RowsReadZeroToolInstantsAfterUpgrade(t *testing.T) {
 		t.Fatal("post-upgrade tool outcome lost its instants", page, err)
 	}
 }
+
+func TestFreshRepositoryV4AndLeftJoinCorruptArtifactMismatch(t *testing.T) {
+	ctx := context.Background()
+	dir := filepath.Join(t.TempDir(), "private")
+	r, err := Open(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	var version int
+	if err := r.db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil || version != 4 {
+		t.Fatalf("fresh user_version = %d, %v (want 4)", version, err)
+	}
+	s1, err := r.Create(ctx, "owner", "s1", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s2, err := r.Create(ctx, "owner", "s2", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s1.AppendRecords(ctx, []abi.SessionRecord{conversation("one")}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s2.AppendRecords(ctx, []abi.SessionRecord{conversation("two")}); err != nil {
+		t.Fatal(err)
+	}
+	var otherArtID string
+	if err := r.db.QueryRowContext(ctx, "SELECT artifact_id FROM records WHERE session_id='s2'").Scan(&otherArtID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.db.ExecContext(ctx, "UPDATE records SET artifact_id=? WHERE session_id='s1'", otherArtID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Page(ctx, "owner", "s1", 0, 10, 0); err == nil {
+		t.Fatal("Page silently dropped record with cross-session artifact")
+	}
+	if _, err := r.PageBefore(ctx, "owner", "s1", 0, 10, 0); err == nil {
+		t.Fatal("PageBefore silently dropped record with cross-session artifact")
+	}
+}
+
+func TestAppendRecordsSameBatchParentAndIntentOutcomeLinksAndPageChildLinks(t *testing.T) {
+	r, s := repoSession(t)
+	ctx := context.Background()
+	call := wire.ToolCall{ID: "c1", Name: "agent", Arguments: json.RawMessage(`{"task":"run"}`)}
+	res := wire.ToolResult{CallID: "c1", Content: []wire.ContentBlock{{Kind: wire.ContentText, Text: "done"}}}
+	batch := []abi.SessionRecord{
+		abi.BuiltinRecord(abi.SessionRecord{Kind: abi.RecordModelIntent, ModelIntent: &abi.ModelIntent{RequestID: "req-1"}}),
+		abi.BuiltinRecord(abi.SessionRecord{Kind: abi.RecordModelOutcome, ModelOutcome: &abi.ModelOutcome{RequestID: "req-1", Status: abi.OutcomeSucceeded}}),
+		abi.BuiltinRecord(abi.SessionRecord{Kind: abi.RecordToolIntent, ToolIntent: &abi.ToolIntent{RunID: "run-1", Call: call}}),
+		abi.BuiltinRecord(abi.SessionRecord{Kind: abi.RecordToolOutcome, ToolOutcome: &abi.ToolOutcome{RunID: "run-1", CallID: "c1", Status: abi.OutcomeSucceeded, Result: res}}),
+	}
+	committed, err := s.AppendRecords(ctx, batch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(committed) != 4 || committed[1].Parent.RecordID != committed[0].ID || committed[2].Parent.RecordID != committed[1].ID || committed[3].Parent.RecordID != committed[2].ID {
+		t.Fatalf("unexpected same-batch causal chain: %+v", committed)
+	}
+	// Verify second batch picks up committed previous record ID and PageChildLinks verifies children.
+	call2 := wire.ToolCall{ID: "c2", Name: "agent", Arguments: json.RawMessage(`{"task":"sub"}`)}
+	committed2, err := s.AppendRecords(ctx, []abi.SessionRecord{
+		abi.BuiltinRecord(abi.SessionRecord{Kind: abi.RecordToolIntent, ToolIntent: &abi.ToolIntent{RunID: "run-2", Call: call2}}),
+	})
+	if err != nil || committed2[0].Parent.RecordID != committed[3].ID {
+		t.Fatalf("second batch parent mismatch: %+v %v", committed2, err)
+	}
+	if _, err := r.CreateChild(ctx, "owner", s.ID(), "child-1", "run-1", "c1", "scope-1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.CreateChild(ctx, "owner", s.ID(), "child-2", "run-2", "c2", "scope-2"); err != nil {
+		t.Fatal(err)
+	}
+	links, err := r.PageChildLinks(ctx, "owner", s.ID(), 0, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(links) != 2 || links[0].ChildID != "child-1" || links[0].OutcomeSequence != 4 || links[1].ChildID != "child-2" || links[1].OutcomeSequence != 0 {
+		t.Fatalf("PageChildLinks mismatch: %+v", links)
+	}
+}

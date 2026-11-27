@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/QuincySx/Alva/platform/storage"
 	"github.com/QuincySx/Alva/platform/storage/blob"
@@ -328,5 +329,121 @@ func TestBlobBindingRejectsMissingSubstitutionAndPreservesExistingInlineBytes(t 
 	key, _ := blob.NewKey()
 	if err = store.Put(t.Context(), key, []byte("host still owns adapter")); err != nil {
 		t.Fatal("repository closed shared adapter", err)
+	}
+}
+
+func TestVolatileArtifactProcessingTruncatedTo2048Bytes(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "native")
+	repo, err := OpenWithBlobs(t.Context(), dir, BlobConfig{ID: "remote", Retention: blob.Volatile, Store: blobMemory(t)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer repo.Close()
+	if _, err := repo.Create(t.Context(), "owner", "session", ""); err != nil {
+		t.Fatal(err)
+	}
+	longProcessing := strings.Repeat("字", 682) // 2046 UTF-8 bytes
+	info, err := repo.PutArtifact(t.Context(), "owner", "session", storage.ArtifactInput{
+		Kind:       "volatile-note",
+		MediaType:  "text/plain",
+		Processing: longProcessing,
+		Data:       []byte("hello"),
+		Text:       true,
+	})
+	if err != nil {
+		t.Fatalf("volatile PutArtifact failed: %v", err)
+	}
+	if len(info.Processing) > 2048 || !utf8.ValidString(info.Processing) {
+		t.Fatalf("invalid bounded processing: len=%d valid=%v", len(info.Processing), utf8.ValidString(info.Processing))
+	}
+}
+
+type blockingBlobs struct {
+	blob.Store
+	inPut    chan struct{}
+	unblock  chan struct{}
+	inRead   chan struct{}
+	readGate chan struct{}
+}
+
+func (b *blockingBlobs) Put(ctx context.Context, key string, data []byte) error {
+	if b.inPut != nil {
+		close(b.inPut)
+		<-b.unblock
+	}
+	return b.Store.Put(ctx, key, data)
+}
+
+func (b *blockingBlobs) Read(ctx context.Context, key string, offset int64, limit int) ([]byte, error) {
+	if b.inRead != nil {
+		close(b.inRead)
+		<-b.readGate
+	}
+	return b.Store.Read(ctx, key, offset, limit)
+}
+
+func TestExternalBlobPutAndReadDoNotHoldRepositoryMutex(t *testing.T) {
+	base := blobMemory(t)
+	blobs := &blockingBlobs{
+		Store:    base,
+		inPut:    make(chan struct{}),
+		unblock:  make(chan struct{}),
+		inRead:   make(chan struct{}),
+		readGate: make(chan struct{}),
+	}
+	repo, err := OpenWithBlobs(t.Context(), filepath.Join(t.TempDir(), "native"), BlobConfig{
+		ID:        "nonblocking",
+		Retention: blob.Volatile,
+		Store:     blobs,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer repo.Close()
+	if _, err := repo.Create(t.Context(), "owner", "session", ""); err != nil {
+		t.Fatal(err)
+	}
+
+	type putResult struct {
+		info storage.ArtifactInfo
+		err  error
+	}
+	putDone := make(chan putResult, 1)
+	go func() {
+		info, err := repo.PutArtifact(t.Context(), "owner", "session", storage.ArtifactInput{
+			Kind:       "output",
+			MediaType:  "text/plain",
+			Processing: "external",
+			Data:       []byte("hello external blob"),
+			Text:       true,
+		})
+		putDone <- putResult{info, err}
+	}()
+
+	<-blobs.inPut
+	// If Put held repo.mu, List would deadlock waiting for Put to finish.
+	if _, err := repo.List(t.Context(), "owner", "", 10); err != nil {
+		close(blobs.unblock)
+		t.Fatal(err)
+	}
+	close(blobs.unblock)
+	pr := <-putDone
+	if pr.err != nil {
+		t.Fatal(pr.err)
+	}
+
+	readDone := make(chan error, 1)
+	go func() {
+		_, err := repo.ReadArtifact(t.Context(), "owner", "session", pr.info.Reference().URI, 0, 64)
+		readDone <- err
+	}()
+	<-blobs.inRead
+	if _, err := repo.List(t.Context(), "owner", "", 10); err != nil {
+		close(blobs.readGate)
+		t.Fatal(err)
+	}
+	close(blobs.readGate)
+	if err := <-readDone; err != nil {
+		t.Fatal(err)
 	}
 }
