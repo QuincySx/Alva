@@ -47,20 +47,19 @@ func (t *planTool) Execute(ctx context.Context, e abi.ToolExecutionContext, call
 	if e.ActualTool != t || call.ID == "" || e.CallID != call.ID || call.Name != t.Name() {
 		return wire.ToolResult{}, errors.New("plan requires actual dispatched tool/call identity")
 	}
-	var args struct {
+	type planArgs struct {
 		Content *string `json:"content"`
 	}
-	if len(call.Arguments) > 512<<10 {
-		return wire.ToolResult{}, errors.New("plan arguments exceed 512 KiB")
-	}
-	if err := strictjson.ValidateObject(call.Arguments, &args); err != nil {
-		return wire.ToolResult{}, err
-	}
-	if err := json.Unmarshal(call.Arguments, &args); err != nil {
-		return wire.ToolResult{}, err
+	args, err := strictjson.DecodeObject[planArgs](call.Arguments, strictjson.DecodeOptions{
+		MaxBytes:   512 << 10,
+		Required:   []string{"content"},
+		RejectNull: true,
+	})
+	if err != nil {
+		return wire.ToolResult{}, modelFailure(err)
 	}
 	if args.Content == nil || !smallPlan(*args.Content) {
-		return wire.ToolResult{}, errors.New("bounded UTF-8 plan content required")
+		return wire.ToolResult{}, modelFailure(errors.New("bounded UTF-8 plan content required"))
 	}
 	if err := ctx.Err(); err != nil {
 		return wire.ToolResult{}, err

@@ -10,6 +10,7 @@ import (
 
 	"github.com/QuincySx/Alva/platform/storage"
 	"github.com/QuincySx/Alva/platform/storage/redaction"
+	"github.com/QuincySx/Alva/sdk/agent/security"
 	"github.com/QuincySx/Alva/sdk/kernel/abi"
 	"github.com/QuincySx/Alva/sdk/llm/wire"
 )
@@ -29,7 +30,7 @@ func (t *utilityTool) Execute(ctx context.Context, e abi.ToolExecutionContext, c
 		return wire.ToolResult{}, err
 	}
 	if err := p.config.Guard.Authorize(ctx, e, call, t.DescribeEffect(call)); err != nil {
-		return wire.ToolResult{}, err
+		return wire.ToolResult{}, security.Recoverable(err)
 	}
 	if _, err := p.check(e); err != nil {
 		return wire.ToolResult{}, err

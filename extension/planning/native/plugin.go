@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
-	"reflect"
 	"sync"
 
 	planning "github.com/QuincySx/Alva/extension/planning"
@@ -41,7 +40,7 @@ func New(ctx context.Context, c Config) (*Plugin, error) {
 	if storage.Missing(c.Repository) || c.Guard == nil || !filepath.IsAbs(c.Cwd) {
 		return nil, errors.New("actual native planning authority/cwd/guard required")
 	}
-	if c.Service != nil && missingService(c.Service) {
+	if c.Service != nil && storage.Missing(c.Service) {
 		return nil, errors.New("typed-nil planning service")
 	}
 	log, err := c.Repository.OpenSession(ctx, c.Owner, c.SessionID)
@@ -120,16 +119,4 @@ func (p *Plugin) check(e abi.ToolExecutionContext) error {
 		return errors.New("planning is not bound to actual active native run")
 	}
 	return nil
-}
-
-func missingService(value planning.Service) bool {
-	if value == nil {
-		return true
-	}
-	v := reflect.ValueOf(value)
-	switch v.Kind() {
-	case reflect.Pointer, reflect.Func, reflect.Map, reflect.Slice, reflect.Interface, reflect.Chan:
-		return v.IsNil()
-	}
-	return false
 }

@@ -4,13 +4,11 @@
 package interaction
 
 import (
-	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"io"
 	"reflect"
 	"time"
 	"unicode/utf8"
@@ -111,28 +109,15 @@ func ParseQuestion(e abi.ToolExecutionContext, call wire.ToolCall) (Question, er
 	if !small(string(call.Arguments), 32<<10) {
 		return Question{}, errors.New("question arguments exceed 32 KiB UTF-8")
 	}
-	var q Question
-	if err := strictjson.ValidateObject(call.Arguments, &q); err != nil {
-		return Question{}, err
-	}
-	d := json.NewDecoder(bytes.NewReader(call.Arguments))
-	d.DisallowUnknownFields()
-	if err := d.Decode(&q); err != nil {
-		return Question{}, err
-	}
-	if d.Decode(new(any)) != io.EOF {
-		return Question{}, errors.New("one question object required")
-	}
 	// Input identity fields are forbidden even though host DTOs have them.
-	var fields map[string]json.RawMessage
-	json.Unmarshal(call.Arguments, &fields)
-	for key, value := range fields {
-		if bytes.Equal(bytes.TrimSpace(value), []byte("null")) {
-			return Question{}, errors.New("question fields cannot be null")
-		}
-		if key != "question" && key != "header" && key != "options" && key != "multi_select" && key != "metadata" {
-			return Question{}, errors.New("host question identity is not model input")
-		}
+	q, err := strictjson.DecodeObject[Question](call.Arguments, strictjson.DecodeOptions{
+		MaxBytes:   32 << 10,
+		Allowed:    map[string]bool{"question": true, "header": true, "options": true, "multi_select": true, "metadata": true},
+		Required:   []string{"question"},
+		RejectNull: true,
+	})
+	if err != nil {
+		return Question{}, err
 	}
 	var random [16]byte
 	if _, err := rand.Read(random[:]); err != nil {
@@ -232,7 +217,7 @@ func (t *questionTool) Execute(ctx context.Context, e abi.ToolExecutionContext, 
 	}
 	q, err := ParseQuestion(e, call)
 	if err != nil {
-		return wire.ToolResult{}, err
+		return wire.ToolResult{}, &abi.ToolFailedError{Reason: err.Error(), Cause: err}
 	}
 	var retain func(context.Context, string, string, any) (wire.Reference, error)
 	if t.references != nil {

@@ -46,23 +46,23 @@ func (t *configTool) Execute(ctx context.Context, e abi.ToolExecutionContext, ca
 	if err := actual(t, e, call); err != nil {
 		return zero, err
 	}
-	var a struct {
+	type configArgs struct {
 		Action string `json:"action"`
 		Key    string `json:"key"`
 		Value  string `json:"value"`
 	}
-	if err := decode(call.Arguments, &a); err != nil {
-		return zero, err
+	a, err := decodeArgs[configArgs](call.Arguments)
+	if err != nil {
+		return zero, modelFailure(err)
 	}
 	if err := ctx.Err(); err != nil {
 		return zero, err
 	}
 	var body any
-	var err error
 	switch a.Action {
 	case "set":
 		if err = ValidatePreference(a.Key, a.Value); err != nil {
-			return zero, err
+			return zero, modelFailure(err)
 		}
 		if err = t.preferences.SetPreference(ctx, a.Key, a.Value); err != nil {
 			return zero, err
@@ -70,7 +70,7 @@ func (t *configTool) Execute(ctx context.Context, e abi.ToolExecutionContext, ca
 		body = map[string]any{"key": a.Key, "value": a.Value, "applies": "next model request presentation only"}
 	case "get":
 		if err = ValidatePreference(a.Key, map[string]string{"response.language": "en", "response.verbosity": "normal", "response.format": "text"}[a.Key]); err != nil {
-			return zero, err
+			return zero, modelFailure(err)
 		}
 		snapshot, err := preferences(ctx, t.preferences)
 		if err != nil {
@@ -86,7 +86,7 @@ func (t *configTool) Execute(ctx context.Context, e abi.ToolExecutionContext, ca
 		preferences, revision := snapshot.Values, snapshot.Revision
 		body = map[string]any{"values": preferences, "revision": revision, "allowed_keys": []string{"response.language", "response.verbosity", "response.format"}}
 	default:
-		return zero, errors.New("actual config action get/set/list required")
+		return zero, modelFailure(errors.New("actual config action get/set/list required"))
 	}
 	if err := ctx.Err(); err != nil {
 		return zero, err

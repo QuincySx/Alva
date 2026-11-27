@@ -159,3 +159,27 @@ func TestPlanningDefaultServiceRejectsCancelledReads(t *testing.T) {
 		t.Fatal("cancelled notes read succeeded", err)
 	}
 }
+
+func TestPlanningFailedUpdateAppendOutputLeavesNoOrphanArtifact(t *testing.T) {
+	f := newFixture(t)
+	created, err := f.p.Service().Create(t.Context(), planning.CreateRequest{Title: "blocker"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dep, err := f.p.Service().Create(t.Context(), planning.CreateRequest{Title: "dependent", BlockedBy: []string{created.Task.ID}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	running := agentabi.TaskRunning
+	note := "must not leave orphan artifact"
+	if _, err := f.p.Service().Update(t.Context(), planning.UpdateRequest{ID: dep.Task.ID, Status: running, AppendOutput: &note}); err == nil {
+		t.Fatal("expected unsatisfied dependency error")
+	}
+	page, err := f.repo.PageArtifacts(t.Context(), f.c.Owner, f.c.SessionID, "planning-output-note", dep.Task.ID, 0, 0, 8)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Entries) != 0 {
+		t.Fatalf("expected no orphan planning-output-note artifacts, got %d", len(page.Entries))
+	}
+}

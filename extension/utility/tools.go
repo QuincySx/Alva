@@ -4,12 +4,9 @@
 package utility
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
-	"io"
 	"reflect"
-	"unicode/utf8"
 
 	"github.com/QuincySx/Alva/platform/system/strictjson"
 	"github.com/QuincySx/Alva/sdk/kernel/abi"
@@ -34,32 +31,13 @@ func actual(tool abi.Tool, e abi.ToolExecutionContext, call wire.ToolCall) error
 	}
 	return nil
 }
-func decode(raw json.RawMessage, out any) error {
-	if len(raw) > 4096 || !utf8.Valid(raw) {
-		return errors.New("utility input exceeds 4 KiB UTF-8")
-	}
-	if err := strictjson.ValidateObject(raw, out); err != nil {
-		return err
-	}
-	var fields map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &fields); err != nil {
-		return err
-	}
-	for _, value := range fields {
-		if bytes.Equal(bytes.TrimSpace(value), []byte("null")) {
-			return errors.New("null utility field")
-		}
-	}
-	d := json.NewDecoder(bytes.NewReader(raw))
-	d.DisallowUnknownFields()
-	if err := d.Decode(out); err != nil {
-		return err
-	}
-	if d.Decode(new(any)) != io.EOF {
-		return errors.New("one utility input object required")
-	}
-	return nil
+func decodeArgs[T any](raw json.RawMessage) (T, error) {
+	return strictjson.DecodeObject[T](raw, strictjson.DecodeOptions{
+		MaxBytes:   4096,
+		RejectNull: true,
+	})
 }
+func modelFailure(err error) error { return &abi.ToolFailedError{Reason: err.Error(), Cause: err} }
 func respond(id string, body any, isError bool) (wire.ToolResult, error) {
 	data, err := json.Marshal(body)
 	if err != nil {

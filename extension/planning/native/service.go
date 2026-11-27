@@ -294,14 +294,20 @@ func (s *nativeService) Update(ctx context.Context, a planning.UpdateRequest) (p
 		if !bounded(*a.AppendOutput, 64<<10) {
 			return planning.TaskRecord{}, errors.New("planning output note exceeds 64 KiB UTF-8")
 		}
+		if len(r.Output) >= 32 {
+			return planning.TaskRecord{}, errors.New("invalid bounded planning task")
+		}
+		if err := r.Task.AdvanceOutput(r.Task.OutputOffset + int64(len(*a.AppendOutput))); err != nil {
+			return planning.TaskRecord{}, err
+		}
+		if err := s.validate(ctx, next); err != nil {
+			return planning.TaskRecord{}, err
+		}
 		ref, err := s.text(ctx, "planning-output-note", a.ID, *a.AppendOutput)
 		if err != nil {
 			return planning.TaskRecord{}, err
 		}
 		r.Output = append(r.Output, ref)
-		if err = r.Task.AdvanceOutput(r.Task.OutputOffset + int64(len(*a.AppendOutput))); err != nil {
-			return planning.TaskRecord{}, err
-		}
 	}
 	if err := s.save(ctx, next); err != nil {
 		var committed *planning.CommittedError
@@ -332,6 +338,9 @@ func (s *nativeService) SetNotes(ctx context.Context, text string) (wire.Referen
 	defer s.mu.Unlock()
 	if !bounded(text, 64<<10) {
 		return wire.Reference{}, errors.New("plan notes exceed 64 KiB UTF-8")
+	}
+	if err := s.validate(ctx, s.state); err != nil {
+		return wire.Reference{}, err
 	}
 	ref, err := s.text(ctx, "planning-notes", "plan", text)
 	if err != nil {

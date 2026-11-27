@@ -4,13 +4,10 @@
 package planning
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"reflect"
-	"unicode/utf8"
 
 	"github.com/QuincySx/Alva/platform/system/strictjson"
 	agentabi "github.com/QuincySx/Alva/sdk/agent/abi"
@@ -127,40 +124,47 @@ type arguments struct {
 	Limit        int                 `json:"limit"`
 }
 
+var planningToolDecodeSpecs = map[string]struct {
+	allowed  map[string]bool
+	required []string
+}{
+	"task_create": {
+		allowed:  map[string]bool{"subject": true, "description": true, "owner": true, "metadata": true, "blocked_by": true},
+		required: []string{"subject"},
+	},
+	"task_get": {
+		allowed:  map[string]bool{"task_id": true},
+		required: []string{"task_id"},
+	},
+	"task_stop": {
+		allowed:  map[string]bool{"task_id": true},
+		required: []string{"task_id"},
+	},
+	"task_output": {
+		allowed:  map[string]bool{"task_id": true, "after": true, "limit": true},
+		required: []string{"task_id"},
+	},
+	"task_list": {
+		allowed: map[string]bool{"status": true, "after": true, "limit": true},
+	},
+	"task_update": {
+		allowed:  map[string]bool{"task_id": true, "subject": true, "description": true, "owner": true, "status": true, "append_output": true, "metadata": true, "blocked_by": true},
+		required: []string{"task_id"},
+	},
+}
+
+func modelFailure(err error) error { return &abi.ToolFailedError{Reason: err.Error(), Cause: err} }
+
 func (t *planningTool) decode(raw json.RawMessage) (arguments, error) {
-	var a arguments
-	if !utf8.Valid(raw) || len(raw) > 128<<10 {
-		return a, errors.New("planning input exceeds 128 KiB UTF-8")
-	}
-	if err := strictjson.ValidateObject(raw, &a); err != nil {
+	spec := planningToolDecodeSpecs[t.name]
+	a, err := strictjson.DecodeObject[arguments](raw, strictjson.DecodeOptions{
+		MaxBytes:   128 << 10,
+		Allowed:    spec.allowed,
+		Required:   spec.required,
+		RejectNull: true,
+	})
+	if err != nil {
 		return a, err
-	}
-	var fields map[string]json.RawMessage
-	if json.Unmarshal(raw, &fields) != nil || fields == nil {
-		return a, errors.New("planning input must be an object")
-	}
-	var schema struct {
-		Properties map[string]any
-		Required   []string
-	}
-	json.Unmarshal(t.ParametersSchema(), &schema)
-	for key, value := range fields {
-		if _, ok := schema.Properties[key]; !ok || bytes.Equal(bytes.TrimSpace(value), []byte("null")) {
-			return a, errors.New("unknown/null planning field")
-		}
-	}
-	for _, key := range schema.Required {
-		if _, ok := fields[key]; !ok {
-			return a, errors.New("required planning field missing")
-		}
-	}
-	d := json.NewDecoder(bytes.NewReader(raw))
-	d.DisallowUnknownFields()
-	if err := d.Decode(&a); err != nil {
-		return a, err
-	}
-	if d.Decode(new(any)) != io.EOF {
-		return a, errors.New("one planning input object required")
 	}
 	if a.Status != "" && a.Status != agentabi.TaskPending && a.Status != agentabi.TaskRunning && !a.Status.Terminal() {
 		return a, errors.New("unknown actual task status")
@@ -171,10 +175,41 @@ func (t *planningTool) decode(raw json.RawMessage) (arguments, error) {
 			return a, errors.New("task metadata must be object")
 		}
 	}
-	if a.Limit == 0 {
-		a.Limit = 10
-		if t.name == "task_output" {
+	switch t.name {
+	case "task_create":
+		if a.Subject == nil || *a.Subject == "" || len(*a.Subject) > 512 {
+			return a, errors.New("bounded planning task subject required")
+		}
+		if a.Description != nil && len(*a.Description) > 4096 || a.Owner != nil && len(*a.Owner) > 128 || len(a.BlockedBy) > 20 || len(a.Metadata) > 4096 {
+			return a, errors.New("planning task field exceeds limit")
+		}
+	case "task_get", "task_stop":
+		if a.ID == "" || len(a.ID) > 64 {
+			return a, errors.New("bounded task_id required")
+		}
+	case "task_update":
+		if a.ID == "" || len(a.ID) > 64 {
+			return a, errors.New("bounded task_id required")
+		}
+		if a.Subject != nil && (*a.Subject == "" || len(*a.Subject) > 512) || a.Description != nil && len(*a.Description) > 4096 || a.Owner != nil && len(*a.Owner) > 128 || a.AppendOutput != nil && len(*a.AppendOutput) > 64<<10 || len(a.BlockedBy) > 20 || len(a.Metadata) > 4096 {
+			return a, errors.New("planning task field exceeds limit")
+		}
+	case "task_output":
+		if a.ID == "" || len(a.ID) > 64 {
+			return a, errors.New("bounded task_id required")
+		}
+		if a.Limit == 0 {
 			a.Limit = 4
+		}
+		if a.After < 0 || a.Limit < 1 || a.Limit > 8 {
+			return a, errors.New("bounded task output cursor/limit required")
+		}
+	case "task_list":
+		if a.Limit == 0 {
+			a.Limit = 10
+		}
+		if a.After < 0 || a.Limit < 1 || a.Limit > 20 {
+			return a, errors.New("bounded task cursor/limit required")
 		}
 	}
 	return a, nil
@@ -186,7 +221,7 @@ func (t *planningTool) Execute(ctx context.Context, e abi.ToolExecutionContext, 
 	}
 	a, err := t.decode(call.Arguments)
 	if err != nil {
-		return zero, err
+		return zero, modelFailure(err)
 	}
 	if err := ctx.Err(); err != nil {
 		return zero, err
@@ -245,7 +280,7 @@ func (t *planningTool) Execute(ctx context.Context, e abi.ToolExecutionContext, 
 			}
 		} else {
 			if a.After < 0 || a.After > len(task.Output) || a.Limit < 1 || a.Limit > 8 {
-				return zero, errors.New("bounded task output cursor/limit required")
+				return zero, modelFailure(errors.New("bounded task output cursor/limit required"))
 			}
 			end := min(len(task.Output), a.After+a.Limit)
 			body = map[string]any{"task_id": a.ID, "references": task.Output[a.After:end], "next": end, "has_more": end < len(task.Output), "notice": "Only explicitly appended manual workflow notes, not process execution logs"}

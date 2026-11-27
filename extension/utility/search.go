@@ -45,14 +45,15 @@ func (t *searchTool) Execute(ctx context.Context, e abi.ToolExecutionContext, ca
 	if err := actual(t, e, call); err != nil {
 		return zero, err
 	}
-	var a struct {
+	type searchArgs struct {
 		Action  string `json:"action"`
 		Query   string `json:"query"`
 		Name    string `json:"name"`
 		Maximum int    `json:"max_results"`
 	}
-	if err := decode(call.Arguments, &a); err != nil {
-		return zero, err
+	a, err := decodeArgs[searchArgs](call.Arguments)
+	if err != nil {
+		return zero, modelFailure(err)
 	}
 	if err := ctx.Err(); err != nil {
 		return zero, err
@@ -68,7 +69,7 @@ func (t *searchTool) Execute(ctx context.Context, e abi.ToolExecutionContext, ca
 	}
 	if a.Action == "schema" {
 		if a.Name == "" || len(a.Name) > 128 || a.Query != "" {
-			return zero, errors.New("schema requires one bounded actual tool name")
+			return zero, modelFailure(errors.New("schema requires one bounded actual tool name"))
 		}
 		var selected abi.Tool
 		for _, tool := range snapshot.Tools {
@@ -98,13 +99,13 @@ func (t *searchTool) Execute(ctx context.Context, e abi.ToolExecutionContext, ca
 		}
 	} else if a.Action == "search" {
 		if a.Query == "" || len(a.Query) > 256 || a.Name != "" {
-			return zero, errors.New("bounded actual tool query required")
+			return zero, modelFailure(errors.New("bounded actual tool query required"))
 		}
 		if a.Maximum == 0 {
 			a.Maximum = 5
 		}
 		if a.Maximum < 1 || a.Maximum > 20 {
-			return zero, errors.New("tool search max_results 1..20 required")
+			return zero, modelFailure(errors.New("tool search max_results 1..20 required"))
 		}
 		query := strings.ToLower(a.Query)
 		items := []any{}
@@ -127,7 +128,7 @@ func (t *searchTool) Execute(ctx context.Context, e abi.ToolExecutionContext, ca
 		}
 		body = map[string]any{"tools": items, "matches": matches, "has_more": matches > len(items), "registry_version": snapshot.Version, "scope": "actual tool names and first 4KiB of each description only; selected full schema via action=schema under host output policy; no external catalog discovery"}
 	} else {
-		return zero, errors.New("tool search action search/schema required")
+		return zero, modelFailure(errors.New("tool search action search/schema required"))
 	}
 	if err := ctx.Err(); err != nil {
 		return zero, err

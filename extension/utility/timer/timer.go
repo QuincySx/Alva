@@ -1,12 +1,14 @@
-// INPUT: context, encoding/json, errors, time, kernel/abi and llm/wire
+// INPUT: bytes, context, encoding/json, errors, io, time, kernel/abi and llm/wire
 // OUTPUT: NewTool returning a portable cancellable sleep Tool
 // POS: [L4 extension] Stateless waiting uses only the caller's context, without native storage, permissions, services or a new Plugin lifecycle.
 package timer
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"time"
 
 	"github.com/QuincySx/Alva/sdk/kernel/abi"
@@ -39,13 +41,14 @@ func (t *tool) Execute(ctx context.Context, execution abi.ToolExecutionContext, 
 	if err := ctx.Err(); err != nil {
 		return wire.ToolResult{}, err
 	}
-	var fields map[string]json.RawMessage
-	if len(call.Arguments) > 4096 || !wire.ValidJSON(call.Arguments) || json.Unmarshal(call.Arguments, &fields) != nil || len(fields) != 1 {
-		return wire.ToolResult{}, errors.New("sleep requires one bounded UTF-8 object with duration_ms")
+	raw, err := durationArgument(call.Arguments)
+	if err != nil {
+		return wire.ToolResult{}, &abi.ToolFailedError{Reason: err.Error(), Cause: err}
 	}
 	var duration *int64
-	if json.Unmarshal(fields["duration_ms"], &duration) != nil || duration == nil || *duration < 0 || *duration > 300000 {
-		return wire.ToolResult{}, errors.New("explicit sleep duration 0..300000ms required")
+	if json.Unmarshal(raw, &duration) != nil || duration == nil || *duration < 0 || *duration > 300000 {
+		err := errors.New("explicit sleep duration 0..300000ms required")
+		return wire.ToolResult{}, &abi.ToolFailedError{Reason: err.Error(), Cause: err}
 	}
 	started := time.Now()
 	timer := time.NewTimer(time.Duration(*duration) * time.Millisecond)
@@ -67,4 +70,36 @@ func (t *tool) Execute(ctx context.Context, execution abi.ToolExecutionContext, 
 		return wire.ToolResult{}, err
 	}
 	return wire.ToolResult{CallID: call.ID, Content: []wire.ContentBlock{{Kind: wire.ContentText, Text: string(data)}}}, nil
+}
+
+var errArguments = errors.New("sleep requires one bounded UTF-8 object with only duration_ms")
+
+// durationArgument scans tokens with the standard library because this
+// portable Tool may not import platform/system/strictjson. A map decode would
+// silently keep the last of duplicate keys.
+func durationArgument(arguments []byte) (json.RawMessage, error) {
+	if len(arguments) > 4096 || !wire.ValidJSON(arguments) {
+		return nil, errArguments
+	}
+	decoder := json.NewDecoder(bytes.NewReader(arguments))
+	if token, err := decoder.Token(); err != nil || token != json.Delim('{') {
+		return nil, errArguments
+	}
+	var raw json.RawMessage
+	for decoder.More() {
+		token, err := decoder.Token()
+		if key, ok := token.(string); err != nil || !ok || key != "duration_ms" || raw != nil {
+			return nil, errArguments
+		}
+		if err := decoder.Decode(&raw); err != nil {
+			return nil, errArguments
+		}
+	}
+	if token, err := decoder.Token(); err != nil || token != json.Delim('}') {
+		return nil, errArguments
+	}
+	if _, err := decoder.Token(); err != io.EOF || raw == nil {
+		return nil, errArguments
+	}
+	return raw, nil
 }

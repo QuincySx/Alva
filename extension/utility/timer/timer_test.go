@@ -71,7 +71,7 @@ func TestTimerCancellationDoesNotClaimCompletion(t *testing.T) {
 
 func TestTimerValidatesWithoutHarnessMiddleware(t *testing.T) {
 	tool := timer.NewTool()
-	for _, raw := range []string{`{}`, `{"duration_ms":null}`, `{"duration_ms":-1}`, `{"duration_ms":300001}`, `{"duration_ms":0.5}`, `{"duration_ms":0,"unknown":true}`, `{"duration_ms":0} {}`} {
+	for _, raw := range []string{`{}`, `{"duration_ms":null}`, `{"duration_ms":-1}`, `{"duration_ms":300001}`, `{"duration_ms":0.5}`, `{"duration_ms":0,"unknown":true}`, `{"duration_ms":0} {}`, `{"duration_ms":300001,"duration_ms":1}`, `{"duration_ms":1,"duration_ms":1}`, `{"duration_ms":null,"duration_ms":1}`, `{"unknown":1}`, `[{"duration_ms":1}]`, `{"duration_ms":1}x`} {
 		if result, err := tool.Execute(t.Context(), abi.ToolExecutionContext{ActualTool: tool, CallID: "wait"}, wire.ToolCall{ID: "wait", Name: "sleep", Arguments: json.RawMessage(raw)}); err == nil || len(result.Content) != 0 {
 			t.Fatal("invalid wait accepted", raw, result, err)
 		}

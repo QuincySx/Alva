@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"path/filepath"
-	"reflect"
 	"sync"
 	"time"
 
@@ -46,15 +45,8 @@ type Plugin struct {
 }
 
 func New(ctx context.Context, c Config) (*Plugin, error) {
-	if storage.Missing(c.Repository) || c.Guard == nil || c.Handler == nil || !filepath.IsAbs(c.Cwd) {
+	if storage.Missing(c.Repository) || c.Guard == nil || storage.Missing(c.Handler) || !filepath.IsAbs(c.Cwd) {
 		return nil, errors.New("explicit native question authority/guard/cwd and real human handler required")
-	}
-	v := reflect.ValueOf(c.Handler)
-	switch v.Kind() {
-	case reflect.Pointer, reflect.Func, reflect.Interface, reflect.Map, reflect.Slice, reflect.Chan:
-		if v.IsNil() {
-			return nil, errors.New("typed nil human handler")
-		}
 	}
 	if c.Timeout == 0 {
 		c.Timeout = 5 * time.Minute
@@ -129,10 +121,10 @@ func (t *questionTool) Execute(ctx context.Context, e abi.ToolExecutionContext, 
 	}
 	q, err := interaction.ParseQuestion(e, call)
 	if err != nil {
-		return zero, err
+		return zero, &abi.ToolFailedError{Reason: err.Error(), Cause: err}
 	}
 	if err := p.config.Guard.Authorize(ctx, e, call, t.DescribeEffect(call)); err != nil {
-		return zero, err
+		return zero, security.Recoverable(err)
 	}
 	p.mu.Lock()
 	if p.runID == "" || p.runID != e.RunID || e.SessionID != p.config.SessionID || !p.log.SameAuthority(e.Session) || e.Workspace != p.config.Cwd || p.life.Err() != nil || p.pending >= 4 {
