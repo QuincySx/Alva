@@ -20,6 +20,7 @@ import (
 type approvalBinding struct {
 	SessionID, ToolName, ArgumentsSHA256, InputSummary string
 	Effect                                             abi.Effect
+	CanonicalArgumentsSHA256                           string `json:",omitempty"`
 }
 type approvalResult struct {
 	Allow *bool `json:"allow"`
@@ -86,10 +87,13 @@ func validateRequestSource(r Request) error {
 		}
 	case "approval":
 		var binding approvalBinding
+		if err := strictjson.ValidateObject(r.Payload, &binding); err != nil {
+			return err
+		}
 		if err := json.Unmarshal(r.Payload, &binding); err != nil {
 			return err
 		}
-		if binding.SessionID == "" || binding.ToolName == "" || len(binding.ArgumentsSHA256) != 64 {
+		if binding.SessionID == "" || binding.ToolName == "" || len(binding.ArgumentsSHA256) != 64 || binding.CanonicalArgumentsSHA256 != "" && len(binding.CanonicalArgumentsSHA256) != 64 {
 			return errors.New("approval source binding missing")
 		}
 	case "external":
@@ -113,7 +117,7 @@ func (c *Controller) enqueue(ctx context.Context, kind, callID string, payload j
 	if s.State.Status != Running {
 		return Request{}, errors.New("durable session is not executing")
 	}
-	if len(s.State.Requests) >= 16 {
+	if len(s.State.Grants)+len(s.State.Requests) >= 16 {
 		return Request{}, errors.New("durable request admission exceeds 16")
 	}
 	r, err := newRequest(kind, c.runID, callID, payload, c.config.Now().Add(c.config.TTL))
@@ -136,7 +140,7 @@ func (c *Controller) consume(ctx context.Context, kind string, payload json.RawM
 	}
 	key := fingerprint(kind, payload)
 	for i, r := range s.State.Grants {
-		if r.Kind == kind && r.Binding == key {
+		if r.Kind == kind && (r.Binding == key || kind == "approval" && equivalentApproval(r.Payload, payload)) {
 			if !c.config.Now().Before(r.ExpiresAt) {
 				return nil, false, ErrExpired
 			}
@@ -148,8 +152,36 @@ func (c *Controller) consume(ctx context.Context, kind string, payload json.RawM
 	return nil, false, nil
 }
 
+// The operator's resolution still binds to the full stored payload. Only
+// matching a later invocation may ignore the raw hash when both have a
+// trusted canonical hash. A grant recorded with only a raw hash still
+// requires byte equality.
+func equivalentApproval(saved, candidate json.RawMessage) bool {
+	var reviewed, actual approvalBinding
+	if json.Unmarshal(saved, &reviewed) != nil || json.Unmarshal(candidate, &actual) != nil {
+		return false
+	}
+	if reviewed.CanonicalArgumentsSHA256 != "" {
+		if actual.CanonicalArgumentsSHA256 == "" {
+			return false
+		}
+		reviewed.ArgumentsSHA256, actual.ArgumentsSHA256 = "", ""
+		if reviewed.CanonicalArgumentsSHA256 == actual.CanonicalArgumentsSHA256 {
+			reviewed.InputSummary, actual.InputSummary = "", ""
+		}
+	} else {
+		actual.CanonicalArgumentsSHA256 = ""
+	}
+	reviewedJSON, err := json.Marshal(reviewed)
+	if err != nil {
+		return false
+	}
+	actualJSON, err := json.Marshal(actual)
+	return err == nil && bytes.Equal(reviewedJSON, actualJSON)
+}
+
 // Approve is the normal security.ApprovalHandler port. A restored decision is
-// consumed durably BEFORE execution and matches session/tool/effect/raw arguments.
+// consumed durably BEFORE execution and matches session/tool/effect/arguments.
 // Reissuing a tool is an explicit new model decision, never host-side replay.
 func (c *Controller) Approve(ctx context.Context, r security.ApprovalRequest) (security.ApprovalDecision, error) {
 	c.mu.Lock()
@@ -158,7 +190,10 @@ func (c *Controller) Approve(ctx context.Context, r security.ApprovalRequest) (s
 	if !valid || r.CallID == "" || len(r.ArgumentsSHA256) != 64 {
 		return security.ApprovalDecision{}, errors.New("approval lacks actual session/run/call/argument binding")
 	}
-	payload, err := json.Marshal(approvalBinding{r.SessionID, r.ToolName, r.ArgumentsSHA256, r.InputSummary, r.Effect})
+	payload, err := json.Marshal(approvalBinding{
+		SessionID: r.SessionID, ToolName: r.ToolName, ArgumentsSHA256: r.ArgumentsSHA256,
+		InputSummary: r.InputSummary, Effect: r.Effect, CanonicalArgumentsSHA256: boundCanonicalApprovalHash(ctx, r),
+	})
 	if err != nil {
 		return security.ApprovalDecision{}, err
 	}

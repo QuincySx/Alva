@@ -6,6 +6,8 @@ func (a *mcpAuthorizer) Unauthorized(ctx context.Context, status int, _ []string
 
 func (b claimedWaitBackend) Claim(ctx context.Context) (func(), error)
 
+func (b claimedWaitBackend) References() agentcontext.ReferenceBackend
+
 func (m *keyRelayModel) ModelID() string
 
 func (m *keyRelayModel) ProviderID() string
@@ -95,6 +97,7 @@ import (
 	"github.com/QuincySx/Alva/harness/durable/journal"
 	"github.com/QuincySx/Alva/integration/engine"
 	"github.com/QuincySx/Alva/platform/storage"
+	agentcontext "github.com/QuincySx/Alva/sdk/agent/context"
 	"github.com/QuincySx/Alva/sdk/agent/core"
 	"github.com/QuincySx/Alva/sdk/kernel/abi"
 	"github.com/QuincySx/Alva/sdk/llm/wire"

@@ -123,6 +123,7 @@ import (
 	"sync"
 	"time"
 
+	agentcontext "github.com/QuincySx/Alva/sdk/agent/context"
 	"github.com/QuincySx/Alva/sdk/agent/core"
 	"github.com/QuincySx/Alva/sdk/kernel/abi"
 	"github.com/QuincySx/Alva/sdk/kernel/bus"
@@ -157,9 +158,10 @@ type Backend interface {
 }
 
 type Config struct {
-	Backend Backend
-	TTL     time.Duration
-	Now     func() time.Time
+	Backend    Backend
+	TTL        time.Duration
+	Now        func() time.Time
+	References agentcontext.ReferenceBackend
 }
 
 type Controller struct {

@@ -15,6 +15,7 @@ import (
 	"github.com/QuincySx/Alva/harness/durable/journal"
 	"github.com/QuincySx/Alva/integration/engine"
 	"github.com/QuincySx/Alva/platform/storage"
+	agentcontext "github.com/QuincySx/Alva/sdk/agent/context"
 	"github.com/QuincySx/Alva/sdk/agent/core"
 	"github.com/QuincySx/Alva/sdk/kernel/abi"
 	"github.com/QuincySx/Alva/sdk/llm/wire"
@@ -111,9 +112,22 @@ func checkHubWaitRecipe(ctx context.Context, repository storage.Repository, owne
 	return err
 }
 
+// claimedWaitBackend embeds the Backend interface, which hides the journal's
+// References method; forward it so durable projection still sees the store.
 type claimedWaitBackend struct {
 	durable.Backend
 	owner *ownedRunner
+}
+
+type referenceProvider interface {
+	References() agentcontext.ReferenceBackend
+}
+
+func (b claimedWaitBackend) References() agentcontext.ReferenceBackend {
+	if provider, ok := b.Backend.(referenceProvider); ok {
+		return provider.References()
+	}
+	return nil
 }
 
 func (b claimedWaitBackend) Claim(ctx context.Context) (func(), error) {
@@ -256,6 +270,6 @@ func openHubWaits(ctx context.Context, repo storage.Repository, owner string, lo
 	if err = checkHubWaitRecipe(ctx, repo, owner, log, hash, request.WaitRevision != 0); err != nil {
 		return nil, nil, err
 	}
-	controller, err := durable.New(durable.Config{Backend: claimedWaitBackend{backend, owned}, TTL: 24 * time.Hour})
+	controller, err := durable.New(durable.Config{Backend: claimedWaitBackend{backend, owned}, TTL: 24 * time.Hour, References: backend.References()})
 	return backend, controller, err
 }

@@ -86,6 +86,7 @@ func (t *fixtureTool) Execute(ctx context.Context, e abi.ToolExecutionContext, c
 
 func TestDurableProcessHelper(t *testing.T) {
 	stage, dir, kind := os.Getenv("ALVA_DURABLE_STAGE"), os.Getenv("ALVA_DURABLE_DIR"), os.Getenv("ALVA_DURABLE_KIND")
+	approval := kind == "approval" || kind == "json-approval"
 	if stage == "" {
 		t.Skip("explicit subprocess fixture")
 	}
@@ -113,7 +114,7 @@ func TestDurableProcessHelper(t *testing.T) {
 			t.Fatal(s, err)
 		}
 		value := json.RawMessage(`{"answer":42}`)
-		if kind == "approval" {
+		if approval {
 			value = json.RawMessage(`{"allow":true}`)
 		}
 		if err := c.Resolve(t.Context(), durable.Resolution{RequestID: s.State.Requests[0].ID, Binding: s.State.Requests[0].Binding, Result: value}); err != nil {
@@ -130,11 +131,17 @@ func TestDurableProcessHelper(t *testing.T) {
 		if stage == "after-crash" {
 			t.Fatal("interrupted mutation was replayed")
 		}
-		if !called && (stage == "start" || kind == "approval") {
+		if !called && (stage == "start" || approval) {
 			called = true
 			name, args := "await_external", `{"request":{"job":"fixture"}}`
-			if kind == "approval" {
+			if approval {
 				name, args = tool.Name(), `{"value":1}`
+			}
+			if kind == "json-approval" {
+				args = `{"command":"fixture","data":{"b":2,"a":1}}`
+				if stage == "resume" {
+					args = `{ "data" : { "a":1, "b":2 }, "command":"fixture" }`
+				}
 			}
 			if err := emit(wire.StreamChunk{Kind: wire.ChunkToolCall, ToolCall: &wire.ToolCall{ID: "c-" + stage, Name: name, Arguments: json.RawMessage(args)}}); err != nil {
 				return err
@@ -153,6 +160,9 @@ func TestDurableProcessHelper(t *testing.T) {
 		t.Fatal(err)
 	}
 	builder := harness.NewBuilder(model, backend.Log()).Workspace(dir).Plugin(c).Tool(tool)
+	if kind == "json-approval" {
+		builder.Middleware(durable.JSONApprovalMiddleware([]abi.Tool{tool}), -9501)
+	}
 	for _, view := range views {
 		builder.Plugin(view)
 	}
@@ -210,7 +220,7 @@ func process(t *testing.T, dir, kind, stage string, wantExit int) {
 	}
 }
 func TestCrossProcessExternalAndApprovalResume(t *testing.T) {
-	for _, kind := range []string{"external", "approval"} {
+	for _, kind := range []string{"external", "approval", "json-approval"} {
 		t.Run(kind, func(t *testing.T) {
 			dir := t.TempDir()
 			process(t, dir, kind, "start", 0)
@@ -218,7 +228,7 @@ func TestCrossProcessExternalAndApprovalResume(t *testing.T) {
 				t.Fatal("approval executed before decision", err)
 			}
 			process(t, dir, kind, "resume", 0)
-			if kind == "approval" {
+			if kind != "external" {
 				data, err := os.ReadFile(filepath.Join(dir, "effects"))
 				if err != nil || string(data) != "executed\n" {
 					t.Fatal("effect count", string(data), err)
@@ -255,33 +265,68 @@ func TestLargeDeliveryIsReferencedWithoutDroppingOtherContent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Direct journal.Backend.Commit stores raw messages without model-prompt
+	// projection (controller owns reference projection).
 	other, err := refs.StoreText(t.Context(), "other explicit evidence")
 	if err != nil {
 		t.Fatal(err)
 	}
-	large := strings.Repeat("delivery-data", 600)
-	message := wire.Message{Role: wire.RoleUser, Content: []wire.ContentBlock{{Kind: wire.ContentText, Text: large}, {Kind: wire.ContentReference, Reference: &other}}}
-	if _, err := b.Commit(t.Context(), 0, durable.State{Version: 1, Status: durable.Running}, []wire.Message{message}); err != nil {
+	small := wire.Message{Role: wire.RoleUser, Content: []wire.ContentBlock{{Kind: wire.ContentText, Text: "small"}, {Kind: wire.ContentReference, Reference: &other}}}
+	if _, err := b.Commit(t.Context(), 0, durable.State{Version: 1, Status: durable.Idle}, []wire.Message{small}); err != nil {
 		t.Fatal(err)
 	}
+
+	c, err := durable.New(durable.Config{Backend: b, TTL: time.Hour})
+	if err != nil {
+		t.Fatal(err)
+	}
+	large := strings.Repeat("delivery-data", 600)
+	models := 0
+	m := modelFunc(func(_ context.Context, r abi.ModelRequest, emit func(wire.StreamChunk) error) error {
+		models++
+		if models == 1 {
+			if err := emit(wire.StreamChunk{Kind: wire.ChunkToolCall, ToolCall: &wire.ToolCall{ID: "ext", Name: "await_external", Arguments: json.RawMessage(`{"request":{"job":"large"}}`)}}); err != nil {
+				return err
+			}
+		}
+		return emit(wire.StreamChunk{Kind: wire.ChunkFinish})
+	})
+	a, err := core.NewBuilder(m, b.Log()).Plugin(c).Build(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := c.Start(t.Context(), a, nil, discard)
+	if err != nil || !out.Suspended || len(out.Requests) != 1 {
+		t.Fatal(out, err)
+	}
+	resBytes, _ := json.Marshal(map[string]string{"data": large})
+	if err := c.Resolve(t.Context(), durable.Resolution{RequestID: out.Requests[0].ID, Binding: out.Requests[0].Binding, Result: resBytes}); err != nil {
+		t.Fatal(err)
+	}
+	out, err = c.Resume(t.Context(), a, discard)
+	if err != nil || out.Suspended || models != 2 {
+		t.Fatal(out, err, models)
+	}
 	messages, err := b.Log().Messages(t.Context())
-	if err != nil || len(messages) != 1 || strings.Contains(messages[0].Text(), large) {
-		t.Fatal("large body delivered inline", messages, err)
+	if err != nil || len(messages) < 2 {
+		t.Fatal("missing delivered message", messages, err)
+	}
+	if messages[0].Content[1].Reference == nil || messages[0].Content[1].Reference.URI != other.URI {
+		t.Fatal("unrelated reference lost", messages[0])
 	}
 	var retained *wire.Reference
-	keptOther := false
-	for _, block := range messages[0].Content {
-		if block.Reference == nil {
-			continue
+	for _, msg := range messages[1:] {
+		if strings.Contains(msg.Text(), large) {
+			t.Fatal("large body delivered inline", msg)
 		}
-		if block.Reference.URI == other.URI {
-			keptOther = true
-		} else {
-			retained = block.Reference
+		for _, block := range msg.Content {
+			if block.Reference != nil {
+				retained = block.Reference
+			}
 		}
 	}
-	if !keptOther || retained == nil {
-		t.Fatal("projection dropped unrelated evidence", messages)
+	if retained == nil {
+		t.Fatal("projection reference missing", messages)
 	}
 	var restored strings.Builder
 	for offset := int64(0); ; {
@@ -298,7 +343,7 @@ func TestLargeDeliveryIsReferencedWithoutDroppingOtherContent(t *testing.T) {
 		}
 		offset = page.NextOffset
 	}
-	if restored.String() != large {
+	if !strings.Contains(restored.String(), large) {
 		t.Fatal("referenced delivery lost data")
 	}
 }

@@ -199,7 +199,7 @@ func (r *cliNativeRuntime) build(ctx context.Context) (*core.Agent, *durable.Con
 		}
 		// This runner already owns the actual native lease before plugin startup.
 		// Controller borrows it; the outer owner releases only after real cleanup.
-		waits, err = durable.New(durable.Config{Backend: cliClaimedBackend{Backend: backend, runtime: r}, TTL: 24 * time.Hour})
+		waits, err = durable.New(durable.Config{Backend: cliClaimedBackend{Backend: backend, runtime: r}, TTL: 24 * time.Hour, References: backend.References()})
 		if err != nil {
 			return nil, nil, err
 		}
@@ -433,9 +433,22 @@ func (r *cliNativeRuntime) Close(ctx context.Context) error {
 }
 func (r *cliNativeRuntime) CleanupComplete() bool { r.mu.Lock(); defer r.mu.Unlock(); return r.cleaned }
 
+// cliClaimedBackend embeds the Backend interface, which hides the journal's
+// References method; forward it so durable projection still sees the store.
 type cliClaimedBackend struct {
 	durable.Backend
 	runtime *cliNativeRuntime
+}
+
+type referenceProvider interface {
+	References() agentcontext.ReferenceBackend
+}
+
+func (b cliClaimedBackend) References() agentcontext.ReferenceBackend {
+	if provider, ok := b.Backend.(referenceProvider); ok {
+		return provider.References()
+	}
+	return nil
 }
 
 func (b cliClaimedBackend) Claim(ctx context.Context) (func(), error) {
