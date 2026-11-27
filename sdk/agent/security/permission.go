@@ -146,11 +146,12 @@ type PermissionManager struct {
 	rulesErr     error
 }
 type approvalFlight struct {
-	done      chan struct{}
-	err       error
-	sessionID string
-	serial    uint64
-	complete  bool
+	done        chan struct{}
+	err         error
+	sessionID   string
+	serial      uint64
+	complete    bool
+	invalidated bool
 }
 
 func NewPermissionManager(mode PermissionMode, handler ApprovalHandler, rules ...PermissionRules) *PermissionManager {
@@ -214,6 +215,9 @@ func (manager *PermissionManager) SetMode(mode PermissionMode) error {
 	manager.mu.Lock()
 	manager.mode = mode
 	manager.revision++
+	for _, flight := range manager.flights {
+		flight.invalidated = true
+	}
 	manager.flights = make(map[string]*approvalFlight)
 	manager.cache = make(map[string]bool)
 	manager.sessionModes = make(map[string]PermissionMode)
@@ -228,7 +232,7 @@ func (manager *PermissionManager) ClearSession(sessionID string) {
 func (manager *PermissionManager) clearSession(sessionID string) {
 	delete(manager.sessionModes, sessionID)
 	manager.generation[sessionID]++
-	prefix := fmt.Sprintf("%d:%s", len(sessionID), sessionID)
+	prefix := fmt.Sprintf("%d:%s:", len(sessionID), sessionID)
 	for key := range manager.cache {
 		if len(key) >= len(prefix) && key[:len(prefix)] == prefix {
 			delete(manager.cache, key)
@@ -236,6 +240,7 @@ func (manager *PermissionManager) clearSession(sessionID string) {
 	}
 	for key, flight := range manager.flights {
 		if flight.sessionID == sessionID {
+			flight.invalidated = true
 			delete(manager.flights, key)
 		}
 	}
@@ -272,7 +277,7 @@ func (manager *PermissionManager) Authorize(ctx context.Context, request Approva
 	manager.mu.RLock()
 	mode, handler, revision := manager.modeForSession(request.SessionID), manager.handler, manager.revision
 	generation := manager.generation[request.SessionID]
-	key := fmt.Sprintf("%d:%s%s", len(request.SessionID), request.SessionID, request.ToolName)
+	key := fmt.Sprintf("%d:%s:%s:%s", len(request.SessionID), request.SessionID, request.Effect.Kind, request.ToolName)
 	cached, exists := manager.cache[key]
 	manager.mu.RUnlock()
 	if mode != Ask && mode != AcceptEdits && mode != Plan {
@@ -281,7 +286,7 @@ func (manager *PermissionManager) Authorize(ctx context.Context, request Approva
 	if mode == Plan && request.Effect.Kind != abi.EffectRead {
 		return denied(ReasonPlanMode)
 	}
-	explicitAsk := false
+	explicitAsk := request.Effect.Billable
 	if manager.rules != nil {
 		decision, matched := manager.rules.Match(request.ToolName, request.InputSummary)
 		if matched {
@@ -289,7 +294,9 @@ func (manager *PermissionManager) Authorize(ctx context.Context, request Approva
 			case RulesDeny:
 				return denied(ReasonRuleDenied)
 			case RulesAllow:
-				return nil
+				if !request.Effect.Billable {
+					return nil
+				}
 			case RulesAsk:
 				explicitAsk = true
 			}
@@ -329,7 +336,7 @@ func (manager *PermissionManager) Authorize(ctx context.Context, request Approva
 					return err
 				}
 				manager.mu.RLock()
-				valid := manager.revision == revision && manager.generation[request.SessionID] == generation && manager.flights[flightKey] == existing
+				valid := !existing.invalidated && manager.revision == revision && manager.generation[request.SessionID] == generation
 				manager.mu.RUnlock()
 				if !valid {
 					return ErrPermissionDenied
@@ -356,17 +363,33 @@ func (manager *PermissionManager) Authorize(ctx context.Context, request Approva
 		manager.flights[flightKey] = flight
 		manager.mu.Unlock()
 	}
+	flightSettled := false
+	if flight != nil {
+		defer func() {
+			if flightSettled {
+				return
+			}
+			manager.mu.Lock()
+			flight.err = errors.New("approval handler panicked")
+			flight.complete = true
+			if manager.flights[flightKey] == flight {
+				delete(manager.flights, flightKey)
+			}
+			close(flight.done)
+			manager.mu.Unlock()
+		}()
+	}
 	decision, approvalErr := handler.Approve(ctx, request)
 	approvalErr = errors.Join(approvalErr, ctx.Err())
 	if approvalErr == nil && decision.Scope != Once && decision.Scope != Session {
 		approvalErr = errors.New("invalid approval decision scope")
 	}
 	manager.mu.Lock()
-	invalidated := manager.revision != revision || manager.generation[request.SessionID] != generation || (flight != nil && manager.flights[flightKey] != flight)
+	invalidated := manager.revision != revision || manager.generation[request.SessionID] != generation || (flight != nil && (flight.invalidated || manager.flights[flightKey] != flight))
 	if invalidated {
 		approvalErr = errors.Join(approvalErr, ErrPermissionDenied)
 	}
-	if approvalErr == nil && decision.Scope == Session {
+	if approvalErr == nil && decision.Scope == Session && !request.Effect.Billable {
 		manager.cache[key] = decision.Allowed
 	}
 	if approvalErr == nil && !decision.Allowed {
@@ -375,12 +398,13 @@ func (manager *PermissionManager) Authorize(ctx context.Context, request Approva
 	if flight != nil {
 		flight.err = approvalErr
 		flight.complete = true
-		close(flight.done)
 		if approvalErr != nil && !errors.Is(approvalErr, ErrPermissionDenied) {
 			if manager.flights[flightKey] == flight {
 				delete(manager.flights, flightKey)
 			}
 		}
+		close(flight.done)
+		flightSettled = true
 	}
 	manager.mu.Unlock()
 	return approvalErr

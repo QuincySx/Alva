@@ -1,4 +1,4 @@
-// INPUT: context, errors, sync, sync/atomic, testing, kernel/abi
+// INPUT: context, errors, sync, sync/atomic, testing, time, kernel/abi
 // OUTPUT: Invocation-scoped approval single-flight, effect isolation and invalidation regressions
 // POS: [L3 capability library] Coalesces duplicate trusted authorization layers without turning Once into a cross-call grant.
 package security
@@ -10,6 +10,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func approvalFixture() ApprovalRequest {
@@ -148,4 +149,65 @@ func TestClearSessionInvalidatesStandaloneLateGrantOnlyForThatSession(t *testing
 	if len(manager.cache) != 1 {
 		t.Fatal("late standalone cache repopulated", manager.cache)
 	}
+}
+
+func TestSingleFlightWaitersReceiveLeaderTransientErrorAndPanic(t *testing.T) {
+	t.Run("canceled leader", func(t *testing.T) {
+		started, release := make(chan struct{}), make(chan struct{})
+		leaderCtx, cancelLeader := context.WithCancel(context.Background())
+		var calls atomic.Int32
+		manager := NewPermissionManager(Ask, ApprovalFunc(func(ctx context.Context, _ ApprovalRequest) (ApprovalDecision, error) {
+			if calls.Add(1) == 1 {
+				close(started)
+				<-release
+			}
+			return ApprovalDecision{Allowed: true, Scope: Once}, ctx.Err()
+		}))
+		req := approvalFixture()
+		leaderErr := make(chan error, 1)
+		waiterErr := make(chan error, 1)
+		go func() { leaderErr <- manager.Authorize(leaderCtx, req) }()
+		<-started
+		go func() { waiterErr <- manager.Authorize(context.Background(), req) }()
+		time.Sleep(15 * time.Millisecond)
+		cancelLeader()
+		close(release)
+		if err := <-leaderErr; !errors.Is(err, context.Canceled) {
+			t.Fatalf("expected leader canceled, got %v", err)
+		}
+		gotWaiter := <-waiterErr
+		if !errors.Is(gotWaiter, context.Canceled) || errors.Is(gotWaiter, ErrPermissionDenied) || calls.Load() != 1 {
+			t.Fatalf("waiter got wrong error %v calls=%d (must coalesce and receive leader's context.Canceled)", gotWaiter, calls.Load())
+		}
+	})
+
+	t.Run("leader panic unblocks waiters", func(t *testing.T) {
+		started, release := make(chan struct{}), make(chan struct{})
+		var calls atomic.Int32
+		manager := NewPermissionManager(Ask, ApprovalFunc(func(context.Context, ApprovalRequest) (ApprovalDecision, error) {
+			if calls.Add(1) == 1 {
+				close(started)
+				<-release
+				panic("boom")
+			}
+			return ApprovalDecision{Allowed: true, Scope: Once}, nil
+		}))
+		req := approvalFixture()
+		leaderDone := make(chan any, 1)
+		waiterDone := make(chan error, 1)
+		go func() {
+			defer func() { leaderDone <- recover() }()
+			_ = manager.Authorize(context.Background(), req)
+		}()
+		<-started
+		go func() { waiterDone <- manager.Authorize(context.Background(), req) }()
+		time.Sleep(15 * time.Millisecond)
+		close(release)
+		if rec := <-leaderDone; rec == nil {
+			t.Fatal("expected leader panic to propagate")
+		}
+		if err := <-waiterDone; err == nil || calls.Load() != 1 {
+			t.Fatalf("expected waiter error after leader panic, err=%v calls=%d", err, calls.Load())
+		}
+	})
 }
