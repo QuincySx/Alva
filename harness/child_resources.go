@@ -20,6 +20,8 @@ type childResources struct {
 }
 
 func (r *childResources) add(close func(context.Context) error, complete func() bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	r.items = append(r.items, childResource{close: close, complete: complete})
 }
 func (r *childResources) Close(ctx context.Context) error {

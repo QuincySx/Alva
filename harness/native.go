@@ -78,7 +78,7 @@ func sessionPlugins(ctx context.Context, repository SessionStorage, owner, nativ
 // hooks and explicit user context policies retain their own ContextSystem.
 type nativeContextPlugin struct{ source abi.ContextSource }
 
-func (*nativeContextPlugin) Name() string { return "native-context-source" }
+func (*nativeContextPlugin) Name() string { return PluginNativeContextSource }
 func (p *nativeContextPlugin) Register(_ context.Context, r *core.Registrar) error {
 	return r.ContextSource(p.source)
 }
@@ -91,7 +91,8 @@ type nativeSessionPlugin struct {
 	compaction bool
 }
 
-func (*nativeSessionPlugin) Name() string { return "native-session" }
+func (*nativeSessionPlugin) Name() string             { return PluginNativeSession }
+func (p *nativeSessionPlugin) ownedTools() []abi.Tool { return []abi.Tool{p.history} }
 func (p *nativeSessionPlugin) Register(_ context.Context, r *core.Registrar) error {
 	// Claim the actual native log before any other run-start side effects.
 	if p.claim {

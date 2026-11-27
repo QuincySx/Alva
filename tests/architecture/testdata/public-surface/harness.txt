@@ -15,6 +15,20 @@ const (
 )
 
 const (
+	PluginMemory              = "memory"
+	PluginSecurity            = "security"
+	PluginSystemContext       = "system-context"
+	PluginContextRetrieval    = "context-retrieval"
+	PluginContextBudget       = "context-budget"
+	PluginContextCompaction   = "context-compaction"
+	PluginNativeContextSource = "native-context-source"
+	PluginNativeSession       = "native-session"
+	PluginPendingMessages     = "pending_messages"
+	PluginToolValidation      = "tool-validation"
+	PluginTelemetry           = "telemetry"
+)
+
+const (
 	TriggerAutomatic CompactionTrigger = "auto"
 	TriggerManual    CompactionTrigger = "manual"
 	TriggerOverflow  CompactionTrigger = "overflow"

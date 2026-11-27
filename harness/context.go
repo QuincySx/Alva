@@ -20,7 +20,7 @@ const referenceStoreLimit = 8 << 20
 // opts in through Middleware(BudgetAdmission), independently of soft preparation.
 type contextBudgetPlugin struct{ system *abi.ContextSystem }
 
-func (contextBudgetPlugin) Name() string { return "context-budget" }
+func (contextBudgetPlugin) Name() string { return PluginContextBudget }
 func (p contextBudgetPlugin) Register(_ context.Context, r *core.Registrar) error {
 	return r.Middleware(agentcontext.BudgetAdmission{System: p.system})
 }
@@ -33,7 +33,10 @@ type ContextRetrievalPlugin struct {
 func NewContextRetrievalPlugin(sessionID string, backend agentcontext.ReferenceBackend) *ContextRetrievalPlugin {
 	return &ContextRetrievalPlugin{sessionID: sessionID, backend: backend}
 }
-func (*ContextRetrievalPlugin) Name() string { return "context-retrieval" }
+func (*ContextRetrievalPlugin) Name() string { return PluginContextRetrieval }
+func (p *ContextRetrievalPlugin) ownedTools() []abi.Tool {
+	return []abi.Tool{agentcontext.NewReferenceReadTool(p.backend, p.sessionID), agentcontext.NewReferenceSearchTool(p.backend, p.sessionID)}
+}
 func (p *ContextRetrievalPlugin) Register(_ context.Context, r *core.Registrar) error {
 	if p.sessionID == "" || p.backend == nil {
 		return errors.New("explicit actual-session reference backend required")
@@ -41,10 +44,12 @@ func (p *ContextRetrievalPlugin) Register(_ context.Context, r *core.Registrar) 
 	if err := r.Middleware(referenceProjection{sessionID: p.sessionID, backend: p.backend}); err != nil {
 		return err
 	}
-	if err := r.Tool(agentcontext.NewReferenceReadTool(p.backend, p.sessionID)); err != nil {
-		return err
+	for _, tool := range p.ownedTools() {
+		if err := r.Tool(tool); err != nil {
+			return err
+		}
 	}
-	return r.Tool(agentcontext.NewReferenceSearchTool(p.backend, p.sessionID))
+	return nil
 }
 
 type referenceProjection struct {
@@ -52,20 +57,33 @@ type referenceProjection struct {
 	backend   agentcontext.ReferenceBackend
 }
 
-func (referenceProjection) Name() string { return "reference-first-context" }
-func (p referenceProjection) BeforeModel(ctx context.Context, runtime abi.RuntimeContext, request *abi.ModelRequest) error {
-	if runtime.State == nil || runtime.State.Session().ID() != p.sessionID {
-		return errors.New("reference projection does not belong to this runtime session")
+type callPosition struct{ message, block int }
+
+const historicalArgumentsNotice = "Already executed historical call; original arguments retained verbatim. This reference is not new executable arguments. Use context_read/context_search for relevant text only."
+
+var (
+	estimatedReferenceStub = wire.Reference{
+		URI:        "memory-ref://00000000000000000000000000000000/0000000000000000000000000000000000000000000000000000000000000000",
+		MediaType:  "text/plain; charset=utf-8",
+		SHA256:     "0000000000000000000000000000000000000000000000000000000000000000",
+		Processing: "Complete UTF-8 text stored in bounded volatile session memory; lost at restart; reference only, no media processing",
 	}
-	// A historical assistant call is eligible only when its following result is
-	// present. Never rewrite an unresolved/current invocation's arguments.
-	type position struct{ message, block int }
-	pending := map[string][]position{}
-	var executed []position
-	for messageIndex, message := range request.Messages {
+	estimatedRetainedArgsStub = func() json.RawMessage {
+		data, _ := json.Marshal(struct {
+			Reference wire.Reference `json:"alva_retained_arguments"`
+			Notice    string         `json:"source_notice"`
+		}{estimatedReferenceStub, historicalArgumentsNotice})
+		return data
+	}()
+)
+
+func executedToolCalls(messages []wire.Message) []callPosition {
+	pending := map[string][]callPosition{}
+	var executed []callPosition
+	for messageIndex, message := range messages {
 		for blockIndex, block := range message.Content {
 			if message.Role == wire.RoleAssistant && block.ToolCall != nil {
-				pending[block.ToolCall.ID] = append(pending[block.ToolCall.ID], position{messageIndex, blockIndex})
+				pending[block.ToolCall.ID] = append(pending[block.ToolCall.ID], callPosition{messageIndex, blockIndex})
 			}
 			if message.Role == wire.RoleTool && block.ToolResult != nil {
 				matches := pending[block.ToolResult.CallID]
@@ -76,7 +94,100 @@ func (p referenceProjection) BeforeModel(ctx context.Context, runtime abi.Runtim
 			}
 		}
 	}
-	for _, location := range executed {
+	return executed
+}
+
+// projectedForEstimate returns a shallow copy of messages with blocks that
+// referenceProjection will replace substituted by representative reference
+// stubs, without storing bytes or mutating the caller's slice.
+func projectedForEstimate(messages []wire.Message) []wire.Message {
+	executed := make(map[callPosition]bool)
+	for _, pos := range executedToolCalls(messages) {
+		if len(messages[pos.message].Content[pos.block].ToolCall.Arguments) > resultInlineLimit {
+			executed[pos] = true
+		}
+	}
+	var out []wire.Message
+	ensureOut := func() {
+		if out == nil {
+			out = append([]wire.Message(nil), messages...)
+		}
+	}
+	for messageIndex, message := range messages {
+		var content []wire.ContentBlock
+		ensureContent := func() {
+			if content == nil {
+				ensureOut()
+				content = append([]wire.ContentBlock(nil), message.Content...)
+				out[messageIndex].Content = content
+			}
+		}
+		for blockIndex, block := range message.Content {
+			if message.Role == wire.RoleAssistant && block.ToolCall != nil && executed[callPosition{messageIndex, blockIndex}] {
+				ensureContent()
+				callCopy := *block.ToolCall
+				callCopy.Arguments = estimatedRetainedArgsStub
+				content[blockIndex].ToolCall = &callCopy
+				continue
+			}
+			if message.Role != wire.RoleTool || block.ToolResult == nil {
+				continue
+			}
+			textBytes := 0
+			hasMedia := false
+			for _, result := range block.ToolResult.Content {
+				switch result.Kind {
+				case wire.ContentText:
+					textBytes += len(result.Text)
+				case wire.ContentImage, wire.ContentAudio, wire.ContentVideo:
+					hasMedia = true
+				}
+			}
+			if !hasMedia && textBytes <= resultInlineLimit {
+				continue
+			}
+			var resultContent []wire.ContentBlock
+			for resultIndex, result := range block.ToolResult.Content {
+				var stub *wire.Reference
+				switch result.Kind {
+				case wire.ContentImage, wire.ContentAudio, wire.ContentVideo:
+					ref := estimatedReferenceStub
+					ref.Processing = "Complete tool " + string(result.Kind) + " DTO retained as JSON, including original bytes/URL and supplied provenance. Not decoded, compressed, fetched, selected or delivered as media. Use bounded text retrieval for metadata; explicit media selection is separate."
+					stub = &ref
+				case wire.ContentText:
+					if textBytes > resultInlineLimit && result.Text != "" {
+						ref := estimatedReferenceStub
+						ref.Bytes = int64(len(result.Text))
+						stub = &ref
+					}
+				}
+				if stub != nil {
+					if resultContent == nil {
+						ensureContent()
+						resCopy := *block.ToolResult
+						resultContent = append([]wire.ContentBlock(nil), block.ToolResult.Content...)
+						resCopy.Content = resultContent
+						content[blockIndex].ToolResult = &resCopy
+					}
+					resultContent[resultIndex] = wire.ContentBlock{Kind: wire.ContentReference, Reference: stub}
+				}
+			}
+		}
+	}
+	if out == nil {
+		return messages
+	}
+	return out
+}
+
+func (referenceProjection) Name() string { return "reference-first-context" }
+func (p referenceProjection) BeforeModel(ctx context.Context, runtime abi.RuntimeContext, request *abi.ModelRequest) error {
+	if runtime.State == nil || runtime.State.Session().ID() != p.sessionID {
+		return errors.New("reference projection does not belong to this runtime session")
+	}
+	// A historical assistant call is eligible only when its following result is
+	// present. Never rewrite an unresolved/current invocation's arguments.
+	for _, location := range executedToolCalls(request.Messages) {
 		call := request.Messages[location.message].Content[location.block].ToolCall
 		if len(call.Arguments) <= resultInlineLimit {
 			continue
@@ -91,7 +202,7 @@ func (p referenceProjection) BeforeModel(ctx context.Context, runtime abi.Runtim
 		data, err := json.Marshal(struct {
 			Reference wire.Reference `json:"alva_retained_arguments"`
 			Notice    string         `json:"source_notice"`
-		}{reference, "Already executed historical call; original arguments retained verbatim. This reference is not new executable arguments. Use context_read/context_search for relevant text only."})
+		}{reference, historicalArgumentsNotice})
 		if err != nil {
 			return err
 		}

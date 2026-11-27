@@ -51,7 +51,7 @@ type PendingPlugin struct{ service *PendingService }
 func NewPendingPlugin(actualSessionID string) *PendingPlugin {
 	return &PendingPlugin{service: &PendingService{sessionID: actualSessionID}}
 }
-func (*PendingPlugin) Name() string               { return "pending_messages" }
+func (*PendingPlugin) Name() string               { return PluginPendingMessages }
 func (p *PendingPlugin) Service() *PendingService { return p.service }
 func (p *PendingPlugin) Register(_ context.Context, r *core.Registrar) error {
 	if p.service.sessionID == "" {
@@ -145,6 +145,18 @@ func (p *PendingPlugin) OnRunEnd(_ context.Context, runtime abi.RuntimeContext, 
 	defer p.service.mu.Unlock()
 	if p.service.activeRun == runtime.RunID {
 		p.service.activeRun = ""
+		kept := p.service.messages[:0]
+		bytes := 0
+		for _, message := range p.service.messages {
+			if message.Status == PendingCommitted {
+				continue
+			}
+			kept = append(kept, message)
+			bytes += len(message.Text)
+		}
+		clear(p.service.messages[len(kept):])
+		p.service.messages = kept
+		p.service.bytes = bytes
 	}
 	return nil
 }

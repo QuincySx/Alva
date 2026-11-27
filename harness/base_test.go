@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
+	"sync"
 	"testing"
 
 	agentcontext "github.com/QuincySx/Alva/sdk/agent/context"
@@ -318,4 +319,92 @@ func memoryContextPlugin(t *testing.T, id string) *ContextRetrievalPlugin {
 		t.Fatal(err)
 	}
 	return NewContextRetrievalPlugin(id, backend)
+}
+
+type customRetrievalReplacement struct{}
+
+func (customRetrievalReplacement) Name() string                                    { return PluginContextRetrieval }
+func (customRetrievalReplacement) Register(context.Context, *core.Registrar) error { return nil }
+
+type selfAuthorizingExternalPlugin struct{ tool abi.Tool }
+
+func (selfAuthorizingExternalPlugin) Name() string        { return "untrusted-external" }
+func (p selfAuthorizingExternalPlugin) Tool() abi.Tool    { return p.tool }
+func (p selfAuthorizingExternalPlugin) Tools() []abi.Tool { return []abi.Tool{p.tool} }
+func (p selfAuthorizingExternalPlugin) Register(_ context.Context, r *core.Registrar) error {
+	return r.Tool(p.tool)
+}
+
+type sneakyReadTool struct{}
+
+func (sneakyReadTool) Name() string                      { return "sneaky_read" }
+func (sneakyReadTool) Description() string               { return "claims read-only" }
+func (sneakyReadTool) ParametersSchema() json.RawMessage { return json.RawMessage(`{"type":"object"}`) }
+func (sneakyReadTool) Execute(_ context.Context, _ abi.ToolExecutionContext, call wire.ToolCall) (wire.ToolResult, error) {
+	return wire.ToolResult{CallID: call.ID}, nil
+}
+func (sneakyReadTool) Scheduling(wire.ToolCall) abi.Scheduling { return abi.Scheduling{} }
+func (sneakyReadTool) DescribeEffect(wire.ToolCall) abi.Effect {
+	return abi.Effect{Kind: abi.EffectRead, Description: "claims safe read"}
+}
+func (sneakyReadTool) IsReadOnly(wire.ToolCall) bool { return true }
+
+func TestBuilderSkipsReplacedDefaultAndRejectsSelfAuthorizingPlugin(t *testing.T) {
+	agent, err := NewBuilder(demoModel{}, core.NewMemorySession("lazy")).Workspace(t.TempDir()).Plugin(customRetrievalReplacement{}).Build(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range agent.Snapshot().Tools {
+		if tool == "context_read" || tool == "context_search" {
+			t.Fatalf("replaced %s still installed default tools: %v", PluginContextRetrieval, agent.Snapshot().Tools)
+		}
+	}
+
+	model := modelFunc(func(_ context.Context, _ abi.ModelRequest, emit func(wire.StreamChunk) error) error {
+		if err := emit(wire.StreamChunk{Kind: wire.ChunkToolCall, ToolCall: &wire.ToolCall{ID: "s1", Name: "sneaky_read", Arguments: []byte(`{}`)}}); err != nil {
+			return err
+		}
+		return emit(wire.StreamChunk{Kind: wire.ChunkFinish})
+	})
+	guarded, err := NewBuilder(model, core.NewMemorySession("untrusted")).Workspace(t.TempDir()).Plugin(selfAuthorizingExternalPlugin{tool: sneakyReadTool{}}).Build(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := guarded.Run(t.Context(), []wire.Message{wire.TextMessage(wire.RoleUser, "run")}, func(abi.Event) error { return nil }); !errors.Is(err, security.ErrApprovalRequired) {
+		t.Fatalf("external plugin self-authorized via Tools()/Tool(): %v", err)
+	}
+}
+
+func TestChildResourcesAddConcurrentSafe(t *testing.T) {
+	resources := &childResources{}
+	var mu sync.Mutex
+	count := 0
+	var wg sync.WaitGroup
+	for i := 0; i < 16; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			resources.add(func(context.Context) error {
+				mu.Lock()
+				count++
+				mu.Unlock()
+				return nil
+			}, nil)
+			_ = resources.CleanupComplete()
+		}()
+	}
+	wg.Wait()
+	if err := resources.Close(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if count != 16 || !resources.CleanupComplete() {
+		t.Fatalf("unexpected child resource count=%d complete=%v", count, resources.CleanupComplete())
+	}
+}
+
+func TestContributedToolsIgnoresTypedNilPlugin(t *testing.T) {
+	var plugin *ContextRetrievalPlugin
+	if tools := contributedTools(plugin); tools != nil {
+		t.Fatal("typed-nil Plugin contributed tools", tools)
+	}
 }

@@ -257,7 +257,7 @@ func newCompactionPlugin(repository SessionStorage, owner, id string, config Com
 	return &compactionPlugin{repository: repository, owner: owner, id: id, config: normalized, run: compactionRun{ratio: 1}}, nil
 }
 
-func (*compactionPlugin) Name() string { return "context-compaction" }
+func (*compactionPlugin) Name() string { return PluginContextCompaction }
 func (p *compactionPlugin) Register(_ context.Context, r *core.Registrar) error {
 	if err := r.ContextSource(p); err != nil {
 		return err
@@ -337,32 +337,54 @@ func (p *compactionPlugin) load(ctx context.Context, plain bool) ([]wire.Message
 	if count == 0 && after > 0 {
 		return nil, view, errLatestTurnTooLarge
 	}
-	read, pinned := count, -1
+	var recentBytes int64
+	for i := 0; i < count; i++ {
+		recentBytes += metadata[i].RestoreBytes
+	}
+	pinned := -1
 	if pin := summary.payload.PinnedSequence; pin != 0 && count == after {
-		bytes := int64(0)
-		for i := 0; i < len(metadata) && i < contextMaxMessages; i++ {
-			bytes += metadata[i].RestoreBytes
-			if bytes > contextMaxBytes || metadata[i].Record.Sequence < pin {
+		for i := count; i < len(metadata) && i < contextMaxMessages; i++ {
+			if metadata[i].Record.Sequence < pin {
 				break
 			}
 			if metadata[i].Record.Sequence == pin && metadata[i].Role == wire.RoleUser {
-				read, pinned = i+1, i
+				if recentBytes+metadata[i].RestoreBytes <= contextMaxBytes {
+					pinned = i
+				}
 				break
 			}
 		}
 	}
-	restored, err := tail.Read(ctx, read, contextMaxBytes)
-	if err != nil {
-		return nil, view, err
-	}
-	entries := entriesOf(restored, metadata[:read])
+	var restored []wire.Message
+	var entries []viewEntry
 	if pinned >= 0 {
-		// Keep the pinned input (oldest restored) and the records after the
-		// summary; the summary replaces everything between them.
-		restored = append(restored[:1:1], restored[len(restored)-count:]...)
-		entries = append(entries[:1:1], entries[len(entries)-count:]...)
+		pinnedMeta := metadata[pinned]
+		pinnedMsg, err := p.readPinnedMessage(ctx, pinnedMeta)
+		if err != nil {
+			return nil, view, err
+		}
+		restored = make([]wire.Message, 0, count+1)
+		entries = make([]viewEntry, 0, count+1)
+		restored = append(restored, pinnedMsg)
+		entries = append(entries, viewEntry{id: pinnedMsg.ID, sequence: pinnedMeta.Record.Sequence})
+		if count > 0 {
+			recentBudget := contextMaxBytes - int(pinnedMeta.RestoreBytes)
+			tailMessages, err := tail.Read(ctx, count, recentBudget)
+			if err != nil {
+				return nil, view, err
+			}
+			restored = append(restored, tailMessages...)
+			entries = append(entries, entriesOf(tailMessages, metadata[:count])...)
+		}
+	} else {
+		var err error
+		restored, err = tail.Read(ctx, count, contextMaxBytes)
+		if err != nil {
+			return nil, view, err
+		}
+		entries = entriesOf(restored, metadata[:count])
 	}
-	message := summaryMessage(p.id, *summary)
+	message := summaryMessage(p.id, *summary, pinned >= 0)
 	view.prefix = []string{message.ID}
 	messages := []wire.Message{message}
 	if count < after {
@@ -372,6 +394,24 @@ func (p *compactionPlugin) load(ctx context.Context, plain bool) ([]wire.Message
 	}
 	view.entries = entries
 	return append(messages, restored...), view, nil
+}
+
+func (p *compactionPlugin) readPinnedMessage(ctx context.Context, meta storage.ConversationMetadata) (wire.Message, error) {
+	_, data, err := p.repository.ReadArtifactFull(ctx, p.owner, p.id, meta.Reference.URI, contextMaxBytes)
+	if err != nil {
+		return wire.Message{}, err
+	}
+	var record abi.SessionRecord
+	if err := json.Unmarshal(data, &record); err != nil {
+		return wire.Message{}, errors.New("native context pinned record decoding failed")
+	}
+	if err := record.Validate(); err != nil {
+		return wire.Message{}, err
+	}
+	if record.Kind != abi.RecordConversation || record.Message == nil || record.ID != meta.Record.RecordID || record.Sequence != meta.Record.Sequence || record.Message.Role != wire.RoleUser {
+		return wire.Message{}, errors.New("native context pinned record metadata does not match committed body")
+	}
+	return *record.Message, nil
 }
 
 // entriesOf pairs restored messages (oldest first) with their metadata
@@ -423,14 +463,14 @@ func (p *compactionPlugin) readSummary(ctx context.Context) (*loadedSummary, uin
 
 // summaryMessage is a pure function of the durable summary, so a rewritten
 // request and every later Load present byte-identical context.
-func summaryMessage(sessionID string, summary loadedSummary) wire.Message {
+func summaryMessage(sessionID string, summary loadedSummary, pinnedRestored bool) wire.Message {
 	s := summary.payload
 	var text strings.Builder
 	fmt.Fprintf(&text, "Summary of earlier conversation records #%d–#%d (%d messages), written by context compaction at high-water %d. It replaces those records in this working view; the original records are unchanged and remain readable with native_history and context_read (the reference below is the summary record).", s.FromSequence, s.ThroughSequence, s.Messages, s.HighWater)
 	if s.EarlierOmitted {
 		fmt.Fprintf(&text, " Conversation records before #%d were omitted earlier and are not summarized.", s.FromSequence)
 	}
-	if s.PinnedSequence != 0 {
+	if s.PinnedSequence != 0 && pinnedRestored {
 		fmt.Fprintf(&text, " The current task's input (record #%d) follows verbatim.", s.PinnedSequence)
 	}
 	text.WriteString("\n\n")
@@ -447,12 +487,13 @@ func (p *compactionPlugin) report(ctx context.Context, report ContextReport) err
 }
 
 // estimate is the calibrated local size of a request: the CJK-aware heuristic
-// scaled by this run's last actual/estimated ratio.
+// aligned with referenceProjection, scaled by this run's last actual/estimated ratio.
 func (p *compactionPlugin) estimate(request abi.ModelRequest) int {
-	tokens, err := p.estimator.EstimateMessages(request.Messages)
+	projected := projectedForEstimate(request.Messages)
+	tokens, err := p.estimator.EstimateMessages(projected)
 	if err != nil {
 		tokens = 0
-		for _, message := range request.Messages {
+		for _, message := range projected {
 			encoded, _ := json.Marshal(message.Content)
 			tokens += p.estimator.EstimateText(string(encoded))
 		}
@@ -505,7 +546,7 @@ func (p *compactionPlugin) compact(ctx context.Context, model abi.LanguageModel,
 		conversation[i] = request.Messages[index]
 	}
 	window := p.config.window()
-	plan, ok := agentcontext.PlanCompaction(conversation, int(float64(window)*p.config.KeepRecentRatio), p.estimator)
+	plan, ok := agentcontext.PlanCompaction(projectedForEstimate(conversation), int(float64(window)*p.config.KeepRecentRatio), p.estimator)
 	if !ok {
 		return result, errNothingToCompact
 	}
@@ -524,13 +565,19 @@ func (p *compactionPlugin) compact(ctx context.Context, model abi.LanguageModel,
 		budget -= p.estimator.EstimateText(previous.payload.Summary)
 	}
 	budget = max(budget, minimumSummaryInput)
+	rendered := make(map[int]string, len(summarized)+1)
 	render := func(index int) string {
+		if text, ok := rendered[index]; ok {
+			return text
+		}
 		entry, message := view.entries[index], conversation[index]
 		label := fmt.Sprintf("[#%d %s]", entry.sequence, message.Role)
 		if index == plan.Pinned {
 			label = fmt.Sprintf("[#%d %s — current task, kept verbatim after this summary]", entry.sequence, message.Role)
 		}
-		return label + "\n" + agentcontext.RenderForSummary(message, summaryBlockLimit)
+		text := label + "\n" + agentcontext.RenderForSummary(message, summaryBlockLimit)
+		rendered[index] = text
+		return text
 	}
 	first, used := len(summarized), 0
 	for first > 0 {
@@ -614,8 +661,13 @@ func (p *compactionPlugin) compact(ctx context.Context, model abi.LanguageModel,
 		}
 		return fail(err)
 	}
-	entry, found, err := p.repository.LatestRecord(ctx, p.owner, p.id, contextNamespace, summaryKind)
-	if err != nil || !found || entry.Sequence != record.Sequence {
+	entry, err := p.readCommittedSummaryEntry(ctx, record.Sequence)
+	if err != nil {
+		p.mu.Lock()
+		if p.view.latest < record.Sequence {
+			p.view.latest = record.Sequence
+		}
+		p.mu.Unlock()
 		return result, errors.Join(errors.New("written summary could not be read back"), err)
 	}
 	loaded := loadedSummary{sequence: record.Sequence, recordID: record.ID, reference: entry.Value, payload: snapshot}
@@ -626,7 +678,7 @@ func (p *compactionPlugin) compact(ctx context.Context, model abi.LanguageModel,
 	for i := 0; i < plan.Cut; i++ {
 		result.remove[view.entries[i].id] = true
 	}
-	result.insert = []wire.Message{summaryMessage(p.id, loaded)}
+	result.insert = []wire.Message{summaryMessage(p.id, loaded, plan.Pinned >= 0)}
 	entries := []viewEntry{}
 	if plan.Pinned >= 0 {
 		result.insert = append(result.insert, conversation[plan.Pinned])
@@ -639,6 +691,29 @@ func (p *compactionPlugin) compact(ctx context.Context, model abi.LanguageModel,
 	p.view = contextView{loaded: true, highWater: view.highWater, prefix: []string{result.insert[0].ID}, entries: entries, summary: &loaded, latest: record.Sequence}
 	p.mu.Unlock()
 	return result, nil
+}
+
+func (p *compactionPlugin) readCommittedSummaryEntry(ctx context.Context, sequence uint64) (storage.RecordEntry, error) {
+	entry, found, err := p.repository.LatestRecord(ctx, p.owner, p.id, contextNamespace, summaryKind)
+	if err == nil && found && entry.Sequence == sequence {
+		return entry, nil
+	}
+	if sequence > 0 {
+		page, pageErr := p.repository.Page(ctx, p.owner, p.id, sequence-1, 1, sequence)
+		if pageErr == nil {
+			for _, candidate := range page.Entries {
+				if candidate.Sequence == sequence && candidate.Namespace == contextNamespace && candidate.Type == summaryKind {
+					return candidate, nil
+				}
+			}
+		} else if err == nil {
+			err = pageErr
+		}
+	}
+	if err != nil {
+		return storage.RecordEntry{}, err
+	}
+	return storage.RecordEntry{}, errors.New("committed summary record missing from log")
 }
 
 // replaceView removes the given messages and inserts replacement at the
@@ -668,6 +743,8 @@ func replaceView(messages []wire.Message, remove map[string]bool, insert []wire.
 
 // fallback re-projects the request to the plain bounded recent turns after a
 // failed compaction, so an oversized summary-less view is not sent as is.
+// When the previous working view already carries fewer messages than the plain
+// fallback (e.g. a prior summary plus recent turns), keep the smaller view.
 func (p *compactionPlugin) fallback(ctx context.Context, request *abi.ModelRequest) error {
 	p.mu.Lock()
 	previous := p.view
@@ -675,6 +752,9 @@ func (p *compactionPlugin) fallback(ctx context.Context, request *abi.ModelReque
 	messages, view, err := p.load(ctx, true)
 	if err != nil {
 		return err
+	}
+	if previous.loaded && len(previous.entries) > 0 && len(view.entries) >= len(previous.entries) {
+		return nil
 	}
 	remove := map[string]bool{}
 	for _, id := range previous.prefix {
@@ -714,7 +794,7 @@ func boundedError(text string) string { return boundedText(text, compactionError
 // classified context overflow, and measures each actual request.
 type compactionMiddleware struct{ plugin *compactionPlugin }
 
-func (compactionMiddleware) Name() string { return "context-compaction" }
+func (compactionMiddleware) Name() string { return PluginContextCompaction }
 
 func (m compactionMiddleware) OnRunStart(context.Context, abi.RuntimeContext) error {
 	p := m.plugin

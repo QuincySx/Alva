@@ -618,3 +618,187 @@ func TestCompactionStartsAFreshChainWhenItCannotSeeEverythingSinceTheLastSummary
 		t.Fatal("broken chain not stated to the model")
 	}
 }
+
+func TestCompactionEstimateAlignsWithReferenceProjection(t *testing.T) {
+	f := newCompactionFixture(t)
+	largeOutput := strings.Repeat("log-line-", 5000) // ~45 KiB (>4 KiB -> projected to reference)
+	f.tools = []abi.Tool{probeTool{result: largeOutput}}
+	step := 0
+	f.reply = func(request abi.ModelRequest) []wire.StreamChunk {
+		step++
+		estimate, _ := agentabi.SimpleTokenEstimator{}.EstimateMessages(request.Messages)
+		if step == 1 {
+			call := wire.ToolCall{ID: "big-1", Name: "probe", Arguments: json.RawMessage(`{}`)}
+			return []wire.StreamChunk{{Kind: wire.ChunkToolCall, ToolCall: &call}, {Kind: wire.ChunkUsage, Usage: &wire.Usage{InputTokens: uint64(estimate), OutputTokens: 5}}, {Kind: wire.ChunkFinish, FinishReason: "tool_calls"}}
+		}
+		return textReply("done", uint64(estimate))
+	}
+	if err := f.run(CompactionConfig{WindowTokens: 10_000}, "inspect big output"); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.compactions(CompactionSucceeded)) != 0 || len(f.summaries) != 0 {
+		t.Fatalf("large projected tool output falsely triggered compaction: %+v", f.reports)
+	}
+}
+
+type readCountRepo struct {
+	SessionStorage
+	reads []string
+}
+
+func (r *readCountRepo) ReadArtifactFull(ctx context.Context, owner, id, uri string, limit int) (storage.ArtifactInfo, []byte, error) {
+	r.reads = append(r.reads, uri)
+	return r.SessionStorage.ReadArtifactFull(ctx, owner, id, uri, limit)
+}
+
+func TestCompactionLoadUnreachablePinnedOmitsVerbatimAndSkipsMiddleDecode(t *testing.T) {
+	// 1. When PinnedSequence falls beyond the 512-message tail window, Load must
+	// not falsely claim "follows verbatim".
+	f := newCompactionFixture(t)
+	pinMsg := wire.TextMessage(wire.RoleUser, "pinned task input")
+	pinCommitted, err := f.log.AppendRecords(t.Context(), []abi.SessionRecord{abi.BuiltinRecord(abi.SessionRecord{Kind: abi.RecordConversation, Message: &pinMsg})})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.seed(1, 260, 20) // 520 messages after pinCommitted
+	lastPage, err := f.repo.PageBefore(t.Context(), "owner", f.log.ID(), 0, 1, 0)
+	if err != nil || len(lastPage.Entries) != 1 {
+		t.Fatal(err)
+	}
+	throughSeq := lastPage.Entries[0].Sequence
+	snapPayload, _ := json.Marshal(summarySnapshot{
+		Summary:         "Summary facts: pinned long ago",
+		FromSequence:    pinCommitted[0].Sequence,
+		ThroughSequence: throughSeq,
+		PinnedSequence:  pinCommitted[0].Sequence,
+		HighWater:       throughSeq,
+		Messages:        521,
+		Trigger:         string(TriggerAutomatic),
+		PromptVersion:   "alva.context.summary/v1",
+	})
+	if _, err := f.log.AppendExtensionSnapshot(t.Context(), contextNamespace, summaryKind, 0, snapPayload); err != nil {
+		t.Fatal(err)
+	}
+	afterUser := wire.TextMessage(wire.RoleUser, "recent question")
+	if _, err := f.log.AppendRecords(t.Context(), []abi.SessionRecord{abi.BuiltinRecord(abi.SessionRecord{Kind: abi.RecordConversation, Message: &afterUser})}); err != nil {
+		t.Fatal(err)
+	}
+	view, err := f.plugin().Load(t.Context(), sourceOnlyReader(f.log.ID()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(view[0].Text(), "follows verbatim") {
+		t.Fatalf("unreachable pinned input falsely claimed verbatim: %s", view[0].Text())
+	}
+
+	// 2. When PinnedSequence IS reachable (e.g. 20 middle records between pin and
+	// summary), Load restores it verbatim while skipping decoding middle records.
+	f2 := newCompactionFixture(t)
+	pin2 := wire.TextMessage(wire.RoleUser, "pinned task input 2")
+	pin2Committed, err := f2.log.AppendRecords(t.Context(), []abi.SessionRecord{abi.BuiltinRecord(abi.SessionRecord{Kind: abi.RecordConversation, Message: &pin2})})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f2.seed(1, 10, 20) // 20 middle summarized records
+	last2, err := f2.repo.PageBefore(t.Context(), "owner", f2.log.ID(), 0, 1, 0)
+	if err != nil || len(last2.Entries) != 1 {
+		t.Fatal(err)
+	}
+	through2 := last2.Entries[0].Sequence
+	snap2, _ := json.Marshal(summarySnapshot{
+		Summary:         "Summary facts: mid-turn",
+		FromSequence:    pin2Committed[0].Sequence + 1,
+		ThroughSequence: through2,
+		PinnedSequence:  pin2Committed[0].Sequence,
+		HighWater:       through2,
+		Messages:        20,
+		Trigger:         string(TriggerAutomatic),
+		PromptVersion:   "alva.context.summary/v1",
+	})
+	if _, err := f2.log.AppendExtensionSnapshot(t.Context(), contextNamespace, summaryKind, 0, snap2); err != nil {
+		t.Fatal(err)
+	}
+	after2 := wire.TextMessage(wire.RoleUser, "follow up")
+	if _, err := f2.log.AppendRecords(t.Context(), []abi.SessionRecord{abi.BuiltinRecord(abi.SessionRecord{Kind: abi.RecordConversation, Message: &after2})}); err != nil {
+		t.Fatal(err)
+	}
+	countingRepo := &readCountRepo{SessionStorage: f2.repo}
+	plugin2, err := newCompactionPlugin(countingRepo, "owner", f2.log.ID(), CompactionConfig{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	view2, err := plugin2.Load(t.Context(), sourceOnlyReader(f2.log.ID()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(view2[0].Text(), "follows verbatim") || len(view2) != 3 || view2[1].Text() != "pinned task input 2" || view2[2].Text() != "follow up" {
+		t.Fatalf("unexpected reachable pinned view: %+v", view2)
+	}
+	// ReadArtifactFull is called once for the summary record and once for the pinned
+	// user input — never for the 20 middle summarized records.
+	if len(countingRepo.reads) != 2 {
+		t.Fatalf("expected 2 artifact reads (summary + pinned), got %d: %v", len(countingRepo.reads), countingRepo.reads)
+	}
+}
+
+func TestCompactionFallbackDoesNotExpandSmallerView(t *testing.T) {
+	f := newCompactionFixture(t)
+	f.seed(1, 50, 200) // 100 messages total in storage (> contextTargetMessages=64)
+	if err := f.run(CompactionConfig{WindowTokens: 2_000, Force: true}, "initial compact"); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.compactions(CompactionSucceeded)) != 1 {
+		t.Fatalf("expected initial compaction to create a summary, got %+v", f.reports)
+	}
+	f.mains = nil
+	f.summarize = func(abi.ModelRequest) (string, error) {
+		return "", errors.New("summary model failed")
+	}
+	// Run with a tight trigger window so over==true triggers compact + fallback.
+	if err := f.run(CompactionConfig{WindowTokens: 1_000}, "next turn"); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.mains) != 1 {
+		t.Fatalf("expected 1 main model call, got %d", len(f.mains))
+	}
+	// Previous view had summary + recent turns (< 64); fallback must NOT expand to 64 plain messages.
+	if _, ok := summaryOf(f.mains[0]); !ok || len(f.mains[0].Messages) >= contextTargetMessages {
+		t.Fatalf("fallback expanded smaller summary view to %d messages", len(f.mains[0].Messages))
+	}
+}
+
+func TestCompactionReadBackFindsCommittedSummaryEvenWhenNewerSummaryExists(t *testing.T) {
+	f := newCompactionFixture(t)
+	f.seed(1, 10, 200)
+	payload1, _ := json.Marshal(summarySnapshot{
+		Summary:         "Summary 1",
+		FromSequence:    1,
+		ThroughSequence: 10,
+		HighWater:       10,
+		Messages:        10,
+		Trigger:         string(TriggerManual),
+		PromptVersion:   "alva.context.summary/v1",
+	})
+	rec1, err := f.log.AppendExtensionSnapshot(t.Context(), contextNamespace, summaryKind, 0, payload1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload2, _ := json.Marshal(summarySnapshot{
+		Summary:          "Summary 2",
+		FromSequence:     1,
+		ThroughSequence:  12,
+		PreviousSequence: rec1.Sequence,
+		HighWater:        12,
+		Messages:         12,
+		Trigger:          string(TriggerManual),
+		PromptVersion:    "alva.context.summary/v1",
+	})
+	rec2, err := f.log.AppendExtensionSnapshot(t.Context(), contextNamespace, summaryKind, rec1.Sequence, payload2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry, err := f.plugin().readCommittedSummaryEntry(t.Context(), rec1.Sequence)
+	if err != nil || entry.Sequence != rec1.Sequence || entry.Sequence == rec2.Sequence {
+		t.Fatalf("failed to read back committed record %d via Page fallback: %+v err=%v", rec1.Sequence, entry, err)
+	}
+}

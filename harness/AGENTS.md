@@ -20,7 +20,7 @@ Default demo/live factories remain explicitly volatile unless supplied an actual
 ## 业务域清单
 | 名称 | 文件/子目录 | 职责 |
 |---|---|---|
-| BaseAgent recipe | base.go | Default-by-name Plugin assembly and retained Runner factories |
+| BaseAgent recipe | base.go | Default-by-name Plugin assembly (exported `Plugin*` standard constants, lazy default construction, unexported `ownedToolContributor` discovery) and retained Runner factories |
 | Model request recipe | model_config_test.go | 通用ModelConfig复制后透传SDK，setter/Build回调修改不改变当前冻结请求 |
 | Default roles | defaults.go | Distinct memory capability wrapper and honest system context |
 | Reference policy | context.go | Product large-text/unselected-media DTO projection against explicitly bound SDK backends/tools |
@@ -31,7 +31,7 @@ Default demo/live factories remain explicitly volatile unless supplied an actual
 | Compaction regressions | compaction_test.go | 真实 SQLite+假模型：链式摘要保留最早事实、重载/重启视图逐字节一致、失败不写快照并可见退回截断、长单轮固定输入、CAS 冲突不覆盖、损坏记录可见退回/新链/保留原记录、仅结构化超窗重试一次且每 run 一次、手动/无可压缩、无 usage 不报告、关闭后不读摘要 |
 | Long-session context gate | compaction_long_session_test.go | CI 4 MiB、`ALVA_LONG_SESSION_GIB` 全量：原生会话里模型实际请求含最早内容的摘要与记录引用、只走有界读取；未压缩过的旧会话首次只摘要有界近段并如实说明 |
 | Typed recovery evidence | recovery.go / recovery_test.go | Persist post-operation recovery facts independently of errors.Join text; failure stays fatal |
-| Optional durable waits | durable/ | Pluggable CAS/claim storage, persisted waits/approvals/questions, explicit continuation and native cross-process no replay |
+| Optional durable waits | durable/ | Pluggable CAS/claim storage, persisted waits/approvals/questions, explicit tool-instance opt-in for equivalent JSON approvals, and native cross-process continuation without replay |
 | Child resources | child_resources.go | Setup/recursive child resource ownership and physical cleanup retry |
 | Native child recipe | child.go | Actual durable child lifecycle, exact-instance capability rebinding and fresh recursive assembly |
 | Child regressions | child_test.go | Real three-generation SDK/SQLite loops, reduced grants, HITL, actual source identities and reference isolation |

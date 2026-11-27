@@ -125,3 +125,28 @@ func TestPendingBindingAndHardLimits(t *testing.T) {
 		t.Fatal("byte limit bypassed", err)
 	}
 }
+
+func TestPendingReclaimsCommittedEntriesAcrossRuns(t *testing.T) {
+	ctx := context.Background()
+	plugin := NewPendingPlugin("actual")
+	payload := strings.Repeat("p", 16<<10)
+	for run := 0; run < 150; run++ {
+		runtime := pendingRuntime(t, "actual")
+		if err := plugin.OnRunStart(ctx, runtime); err != nil {
+			t.Fatalf("run %d start: %v", run, err)
+		}
+		if _, err := plugin.Service().Enqueue(ctx, payload); err != nil {
+			t.Fatalf("run %d enqueue leaked committed budget: %v", run, err)
+		}
+		request := abi.ModelRequest{}
+		if err := plugin.BeforeModel(ctx, runtime, &request); err != nil {
+			t.Fatalf("run %d commit: %v", run, err)
+		}
+		if err := plugin.OnRunEnd(ctx, runtime, nil); err != nil {
+			t.Fatalf("run %d end: %v", run, err)
+		}
+	}
+	if state := plugin.Service().Snapshot(false); len(state) != 0 {
+		t.Fatalf("committed entries were not reclaimed on run end: %d", len(state))
+	}
+}

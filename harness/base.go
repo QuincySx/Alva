@@ -21,6 +21,21 @@ import (
 	"github.com/QuincySx/Alva/sdk/llm/wire"
 )
 
+// Standard default plugin names recognized and replaced by name in Builder.
+const (
+	PluginMemory              = "memory"
+	PluginSecurity            = "security"
+	PluginSystemContext       = "system-context"
+	PluginContextRetrieval    = "context-retrieval"
+	PluginContextBudget       = "context-budget"
+	PluginContextCompaction   = "context-compaction"
+	PluginNativeContextSource = "native-context-source"
+	PluginNativeSession       = "native-session"
+	PluginPendingMessages     = "pending_messages"
+	PluginToolValidation      = "tool-validation"
+	PluginTelemetry           = "telemetry"
+)
+
 type Runner interface {
 	Run(context.Context, []wire.Message, func(abi.Event) error) error
 }
@@ -135,34 +150,43 @@ func (b *Builder) Build(ctx context.Context) (*core.Agent, error) {
 			return nil, errors.New("nil harness plugin")
 		}
 		names[plugin.Name()] = true
-		switch typed := plugin.(type) {
-		case *ContextRetrievalPlugin:
-			knownTools = append(knownTools, contributedTools(typed)...)
-		case *nativeSessionPlugin:
-			knownTools = append(knownTools, contributedTools(typed)...)
-		}
+		knownTools = append(knownTools, contributedTools(plugin)...)
 		builder.Plugin(plugin)
 	}
-	backend, err := agentcontext.NewMemoryReferences(b.session.ID(), referenceStoreLimit)
-	if err != nil {
-		return nil, err
-	}
-	retrieval := NewContextRetrievalPlugin(b.session.ID(), backend)
-	if !names[retrieval.Name()] {
-		knownTools = append(knownTools, agentcontext.NewReferenceReadTool(backend, b.session.ID()), agentcontext.NewReferenceSearchTool(backend, b.session.ID()))
-	}
-	guard, err := security.NewGuard(workspace, nil, nil, security.NewPermissionManager(security.Ask, nil))
-	if err != nil {
-		return nil, err
-	}
-	defaults := []core.Plugin{NewMemoryPlugin(), securityplugin.NewSecurityPlugin(guard, knownTools), SystemContextPlugin{}, retrieval, toolvalidation.New(), telemetry.New(nil)}
-	if b.contextSystem != nil {
-		defaults = append(defaults, contextBudgetPlugin{system: b.contextSystem})
-	}
-	for _, plugin := range defaults {
-		if !names[plugin.Name()] {
-			builder.Plugin(plugin)
+	var retrieval core.Plugin
+	if !names[PluginContextRetrieval] {
+		backend, err := agentcontext.NewMemoryReferences(b.session.ID(), referenceStoreLimit)
+		if err != nil {
+			return nil, err
 		}
+		cr := NewContextRetrievalPlugin(b.session.ID(), backend)
+		knownTools = append(knownTools, cr.ownedTools()...)
+		retrieval = cr
+	}
+	if !names[PluginMemory] {
+		builder.Plugin(NewMemoryPlugin())
+	}
+	if !names[PluginSecurity] {
+		guard, err := security.NewGuard(workspace, nil, nil, security.NewPermissionManager(security.Ask, nil))
+		if err != nil {
+			return nil, err
+		}
+		builder.Plugin(securityplugin.NewSecurityPlugin(guard, knownTools))
+	}
+	if !names[PluginSystemContext] {
+		builder.Plugin(SystemContextPlugin{})
+	}
+	if retrieval != nil {
+		builder.Plugin(retrieval)
+	}
+	if !names[PluginToolValidation] {
+		builder.Plugin(toolvalidation.New())
+	}
+	if !names[PluginTelemetry] {
+		builder.Plugin(telemetry.New(nil))
+	}
+	if b.contextSystem != nil && !names[PluginContextBudget] {
+		builder.Plugin(contextBudgetPlugin{system: b.contextSystem})
 	}
 	for _, tool := range b.tools {
 		builder.Tool(tool)
@@ -183,15 +207,18 @@ func nilImplementation(value any) bool {
 	}
 }
 
+type ownedToolContributor interface {
+	ownedTools() []abi.Tool
+}
+
 func contributedTools(plugin core.Plugin) []abi.Tool {
-	switch typed := plugin.(type) {
-	case *ContextRetrievalPlugin:
-		return []abi.Tool{agentcontext.NewReferenceReadTool(typed.backend, typed.sessionID), agentcontext.NewReferenceSearchTool(typed.backend, typed.sessionID)}
-	case *nativeSessionPlugin:
-		return []abi.Tool{typed.history}
-	default:
+	if nilImplementation(plugin) {
 		return nil
 	}
+	if contributor, ok := plugin.(ownedToolContributor); ok {
+		return contributor.ownedTools()
+	}
+	return nil
 }
 
 // NewSecurityPlugin is the product recipe over the extension security wrapper. Only
