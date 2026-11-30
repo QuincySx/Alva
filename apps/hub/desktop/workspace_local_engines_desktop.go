@@ -321,7 +321,7 @@ func (p *NativePage) buildLocalEngineConfirmationContent(c *ui.Context, row prod
 	v := &p.connections.local
 	t := c.Theme()
 	ui.Text(c, row.Name+"（"+row.Candidate.Version+"）将在你选择的工作区中以你的系统权限读写文件、运行命令。").FontSize(workspaceFontBody).LineHeight(1.5).Wrap()
-	for _, line := range hub.LocalEngineDisclosure(row.Candidate) {
+	for _, line := range product.LocalEngineDisclosure(row.Candidate) {
 		ui.Text(c, line).FontSize(workspaceFontBody).LineHeight(1.5).Wrap()
 	}
 	ui.Text(c, "可执行文件："+row.Candidate.Command).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.TextMuted).Wrap()

@@ -39,11 +39,12 @@ var toolNameLiterals = map[string]bool{
 // added. They are capability checks spelled as engine IDs; ADR 0013 §6
 // replaces them with Engine Descriptor capability queries.
 const (
-	alvaOnlyGate    = "pre-existing Alva-only capability gate by engine ID (native store/approvals/waits); ADR 0013 §6 moves it to a capability query"
-	engineLabel     = "pre-existing engine-ID to display-name/default mapping for author and engine picker labels, not tool presentation"
-	connectionError = "connection storage operation word in an error, not a tool name"
-	agentWord       = "UI copy/control key for the product's Agent picker, not the agent tool"
-	productAction   = "action argument of the product-owned hub_history/hub_team tool it implements, not another tool's name"
+	alvaOnlyGate          = "pre-existing Alva-only capability gate by engine ID (native store/approvals/waits); ADR 0013 §6 moves it to a capability query"
+	engineLabel           = "pre-existing engine-ID to display-name/default mapping for author and engine picker labels, not tool presentation"
+	connectionError       = "connection storage operation word in an error, not a tool name"
+	agentWord             = "UI copy/control key for the product's Agent picker, not the agent tool"
+	localEngineDisclosure = "vendor-specific account and approval disclosure for enabling the detected CLI, moved from hub.LocalEngineDisclosure"
+	productAction         = "action argument of the product-owned hub_history/hub_team tool it implements, not another tool's name"
 )
 
 // toolNameAllowlist holds reviewed literals, keyed path#literal#count, each
@@ -78,6 +79,8 @@ var toolNameAllowlist = map[string]string{
 	"apps/hub/product/engine_interactions.go#alva#2":                   alvaOnlyGate,
 	"apps/hub/product/goals.go#alva#1":                                 alvaOnlyGate,
 	"apps/hub/product/history.go#read#1":                               productAction,
+	"apps/hub/product/local_engines.go#claude#1":                       localEngineDisclosure,
+	"apps/hub/product/local_engines.go#pi#1":                           localEngineDisclosure,
 	"apps/hub/product/plan_mode.go#alva#1":                             alvaOnlyGate,
 	"apps/hub/product/questions.go#alva#1":                             alvaOnlyGate,
 	"apps/hub/product/service.go#alva#4":                               alvaOnlyGate,

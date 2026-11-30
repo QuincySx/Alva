@@ -1,11 +1,12 @@
 // INPUT: Application WorkspaceFeaturesStore, the committed snapshot bootstrap opened with, an injected Git detector and the live savepoint switch
-// OUTPUT: WorkspaceFeaturesService (cold snapshot, Git detection, explicit Git enable/disable and savepoint switch with CAS) and the Git/savepoint row states
+// OUTPUT: WorkspaceFeaturesService (cold snapshot, Git detection, explicit Git enable/disable and savepoint switch with CAS) and the Git/savepoint row states and GitAccessDisclosure/TurnChangesDisclosure confirmation text
 // POS: [L7 Hub product] Owns the settings counterpart of --git-executable/--git-host-approved and --turn-changes; wiring stays in bootstrap, detection in localcli
 package product
 
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -241,3 +242,31 @@ func (s *WorkspaceFeaturesService) release() { s.owner.release() }
 // Close stops admission, cancels the in-flight detection or save and waits for
 // it; a deadline leaves the operation owned for a later Close retry.
 func (s *WorkspaceFeaturesService) Close(ctx context.Context) error { return s.owner.close(ctx) }
+
+// GitAccessDisclosure is the truthful body of the "启用 Git 访问" confirmation:
+// it describes the Git access used by the desktop.
+func GitAccessDisclosure(candidate hub.GitCandidate) []string {
+	return []string{
+		"可执行文件：" + candidate.Command + "（" + candidate.Version + "）",
+		"用途：读取 Git 仓库与已有工作树的信息；在你选择隔离时为 Worker 新建 Alva 私有工作树和对应分支；比较改动，并在你确认采纳后把改动按原字节写回项目。",
+		"每一次隔离、采纳和移除都需要你单独操作并确认；启用本身不会对任何仓库执行操作。",
+		"Alva 不会自动提交、合并、推送或重置；不运行仓库的 hooks 和 clean/smudge 过滤器，不读取凭据，也不联网。",
+		"「项目文件」、文件标签和「Git 改动」通过 Git 只读查看文件状态与差异。查询读取你的全局 Git 配置以应用忽略规则。",
+		"开启改动保存点时，Git 仓库里的快照会写入 Alva 私有引用 refs/alva/turns 与对象，不改动分支、暂存区和 HEAD。",
+	}
+}
+
+// TurnChangesDisclosure explains what a savepoint is, its bounds and where it
+// lives (apps/hub/worktree TurnSnapshots and product.TurnChangesService).
+func TurnChangesDisclosure(dataDirectory string) []string {
+	location := "Alva 数据目录下的 turn-changes"
+	if dataDirectory != "" {
+		location = filepath.Join(dataDirectory, "turn-changes")
+	}
+	return []string{
+		"发送被接受后、这一轮开始前记录工作区文件快照，结束后记录改动；可在消息上「查看改动」并撤销。",
+		"有上限：每轮最多 4096 个文件、单个文件 20 MiB、合计 128 MiB，不支持符号链接；Git 仓库只记录未被忽略的文件，且需要 Git 访问。超出上限时这一轮照常运行，只是不记录保存点，并在这一轮上提示原因。",
+		"保存位置：" + location + "（Git 仓库另写入私有引用）。保存点不会自动删除；累计达到 1024 个快照或 1 GiB 后不再记录新的保存点，发送不受影响。",
+		"撤销前会核对文件：自那以后被改过就拒绝撤销。不会撤销对话记录、Git 提交或工作区之外的操作。",
+	}
+}

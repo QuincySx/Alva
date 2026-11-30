@@ -185,7 +185,7 @@ func (p *NativePage) buildWorkspaceSavepointsRow(c *ui.Context, view product.Wor
 	t := c.Theme()
 	on := view.TurnChanges == product.TurnChangesOn || view.TurnChanges == product.TurnChangesStartup
 	locked := view.TurnChanges == product.TurnChangesStartup || view.TurnChanges == product.TurnChangesUnsupported
-	disclosure := hub.TurnChangesDisclosure(p.Service.DataDirectory)
+	disclosure := product.TurnChangesDisclosure(p.Service.DataDirectory)
 	ui.Column(c.Key("savepoints")).Label("Turn savepoint settings").FillWidth().Gap(6).Children(func() {
 		ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, "改动保存点").FontSize(workspaceFontBody).FontWeight(600).LineHeight(1.5).MinWidth(0)
@@ -243,7 +243,7 @@ func (p *NativePage) buildWorkspaceGitConfirm(c *ui.Context) {
 		})
 	}
 	kit.Dialog(c.Key("git-access-confirm"), &v.confirm, props, func() {
-		lines := append(hub.GitAccessDisclosure(candidate), "保存后需重启 Alva 生效：Git 访问在启动时建立，由工作树、仓库导航、会话 Tab 和 Git 保存点共用，运行中不能替换。")
+		lines := append(product.GitAccessDisclosure(candidate), "保存后需重启 Alva 生效：Git 访问在启动时建立，由工作树、仓库导航、会话 Tab 和 Git 保存点共用，运行中不能替换。")
 		for i, line := range lines {
 			kit.Text(c, line, kit.TextProps{Key: "git-disclosure-" + string(rune('a'+i))})
 		}

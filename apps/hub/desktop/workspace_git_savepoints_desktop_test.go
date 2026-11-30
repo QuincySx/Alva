@@ -85,11 +85,11 @@ func TestGitAndSavepointSettingsConfirmGitAndSwitchSavepointsLive(t *testing.T) 
 	tester := openDataSettings(t, p)
 	requireTexts(t, tester, "Git 与改动保存点", "Git 访问", "git version 2.47.0", "/opt/homebrew/bin/git", "启用 Git 访问…", "改动保存点")
 	scrollDataSettingsTo(t, tester, "改动保存点开关的说明")
-	requireSettingsHelp(t, tester, "改动保存点开关的说明", hub.TurnChangesDisclosure(p.Service.DataDirectory)[0])
+	requireSettingsHelp(t, tester, "改动保存点开关的说明", product.TurnChangesDisclosure(p.Service.DataDirectory)[0])
 	if p.workspaceTurnChangesVisible() {
 		t.Fatal("查看改动 offered while savepoints are off")
 	}
-	limits := hub.TurnChangesDisclosure(p.Service.DataDirectory)[1]
+	limits := product.TurnChangesDisclosure(p.Service.DataDirectory)[1]
 	if tester.HasText(limits) {
 		t.Fatal("savepoint limits are expanded by default")
 	}

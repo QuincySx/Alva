@@ -1,5 +1,5 @@
 // INPUT: Application LocalEnginesStore, an injected detector/prober and the assembly's live engine registrar
-// OUTPUT: LocalEnginesService (cold snapshot, detection, explicit enable/disable with CAS, live Targets) and LocalEngineRow states
+// OUTPUT: LocalEnginesService (cold snapshot, detection, explicit enable/disable with CAS, live Targets) and LocalEngineRow states and LocalEngineDisclosure confirmation text
 // POS: [L7 Hub product] Owns the user's explicit choice to use a locally installed Agent CLI; registration stays in bootstrap, detection in localcli
 package product
 
@@ -335,3 +335,32 @@ func (s *LocalEnginesService) release() { s.owner.release() }
 // Close stops admission, cancels the in-flight detection or save and waits for
 // it; a deadline leaves the operation owned for a later Close retry.
 func (s *LocalEnginesService) Close(ctx context.Context) error { return s.owner.close(ctx) }
+
+// LocalEngineDisclosure is the truthful part of the "使用本机账号" confirmation:
+// which account the CLI uses and how its actions reach approval.
+func LocalEngineDisclosure(candidate hub.LocalEngineCandidate) []string {
+	name, directory := hub.LocalEngineName(candidate.Vendor), candidate.ConfigDirectory
+	switch candidate.Vendor {
+	case "claude":
+		// Native HOME without CLAUDE_CONFIG_DIR; stream-json with
+		// --permission-mode manual --permission-prompt-tool stdio --safe-mode.
+		return []string{
+			"账号：" + name + " 以你的用户目录运行，使用与终端里相同的登录和设置（含 " + directory + "），会话记录也由它保存在那里。这些只由 " + name + " 自己读写，Alva 不读取、不保存其中的登录信息。",
+			"审批：你在 " + name + " 设置里的允许/拒绝规则先生效，其余需要确认的操作会在 Alva 弹出审批卡。",
+			"以安全模式启动：不加载你的 CLAUDE.md、Skills、已安装的插件、hooks、MCP 服务器和自定义命令；组织管理的策略仍然生效。",
+		}
+	case "pi":
+		// PI_CODING_AGENT_DIR with the private HOME and explicit PATH only; rpc
+		// with the bundled approval extension and every other discovery off.
+		return []string{
+			"账号：使用本机 " + name + " 的登录与模型设置（" + directory + "）。该目录只由 " + name + " 自己读取，Alva 不读取、不保存其中的登录信息；终端里设置的 API Key 环境变量不会带入。",
+			"审批：" + name + " 每次运行 bash、编辑或写文件都会在 Alva 弹出审批卡；读取和搜索直接执行。",
+			"不加载 " + name + " 的扩展、MCP、Skills、提示模板和项目上下文文件。",
+		}
+	}
+	lines := []string{"账号：使用本机 " + name + " 的登录（" + directory + "）。该目录只由 " + name + " 自己读取，Alva 不读取、不保存其中的登录信息。"}
+	if engine, err := hub.DefaultLocalEngine(candidate, 0); err == nil && engine.CodexSandbox == "workspaceWrite" && engine.CodexApprovalPolicy == "onRequest" {
+		lines = append(lines, "默认策略：只有工作区可写、网络关闭；需要更多权限时 "+name+" 会先请你批准。")
+	}
+	return lines
+}

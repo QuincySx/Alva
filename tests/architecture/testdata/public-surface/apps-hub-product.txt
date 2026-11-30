@@ -1214,6 +1214,8 @@ func DeveloperConnectionTargetID(target hub.Target) string
 
 func EncodeComposerDraftPreparations(selections []ComposerPreparation) (json.RawMessage, error)
 
+func GitAccessDisclosure(candidate hub.GitCandidate) []string
+
 func HTMLPreviewDocument(source string) string
 
 func IsConnectionTarget(target hub.Target) bool
@@ -1221,6 +1223,8 @@ func IsConnectionTarget(target hub.Target) bool
 func LaneOf(kind TraceStepKind) TraceLane
 
 func LayoutTrace(steps []TraceStep, scale TraceScale) TraceLayout
+
+func LocalEngineDisclosure(candidate hub.LocalEngineCandidate) []string
 
 func MatchWorkspaceFiles(index WorkspaceFileIndex, query string) []WorkspaceFileMatch
 
@@ -1301,6 +1305,8 @@ func TableOrder(t Table, column int, descending bool) []int
 func ToolLineSummary(v ToolView) string
 
 func ToolTail(text string, lines, bytes int) string
+
+func TurnChangesDisclosure(dataDirectory string) []string
 
 func TurnChangesSkippedNotice(reason string) string
 
@@ -1853,6 +1859,17 @@ import (
 	"github.com/QuincySx/Alva/platform/storage"
 	agentcontext "github.com/QuincySx/Alva/sdk/agent/context"
 	"github.com/QuincySx/Alva/sdk/llm/wire"
+)
+
+import (
+	"context"
+	"errors"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/platform/storage"
 )
 
 import (

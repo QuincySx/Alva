@@ -433,8 +433,6 @@ func DefaultPreferences() Preferences
 
 func EncodeHandoff(h *Handoff) (string, error)
 
-func GitAccessDisclosure(candidate GitCandidate) []string
-
 func GitAccessFromCandidate(candidate GitCandidate, approvedAt int64) (GitAccess, error)
 
 func GitCommitMessage(message string) (string, error)
@@ -446,8 +444,6 @@ func IsDemoTarget(target Target) bool
 func IsUnconfiguredTarget(target Target) bool
 
 func KeyHint(key string) string
-
-func LocalEngineDisclosure(candidate LocalEngineCandidate) []string
 
 func LocalEngineName(vendor string) string
 
@@ -479,8 +475,6 @@ func RouteKey(target Target) string
 func RouteOf(target Target) ModelRoute
 
 func TitleHasControl(title string) bool
-
-func TurnChangesDisclosure(dataDirectory string) []string
 
 func UnconfiguredTarget() Target
 
