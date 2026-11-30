@@ -27,7 +27,7 @@ DurableWaits能力必须由实际factory声明；Completed(waiting)只在Session
 | tool_display.go（协作状态） | DetachedChild由适配器声明启动工具与其子线程的生命周期独立；ChildStatusUpdate有界列表记录后续工具事件报告的已知线程状态，由消费者按先前已证实的父子作用域合并 |
 | contract_test.go | stream终态/配对、字段身份、typed event与Truncated归属边界回归；工具参数16KiB/文本64KiB事件上限；用量缓存未报告/报告0/累加/混合视为未报告/超过输入被拒；Resolution归属与按kind/上限校验；Wait.Calls边界 |
 | alva | 消费完整 L5 harness/SDK 的 Alva 产品桥接，不是轻契约或 SDK 包 |
-| process | 按 Vendor 分派 Claude/Codex/Pi 的共享原生 JSONL adapter；装配期ProductInstructions只走经源码确认为追加的原生通道（目前仅Claude），Codex/Pi不注入，不经Request；显式CLI配置与私有HOME分别保留，用户确认的Claude本机账号走不设CLAUDE_CONFIG_DIR的本机HOME profile；Claude结果失败/身份/尾随帧仅fixture验证，不调用真实账号；不冒充三个独立 package |
+| process | 按 Vendor 分派 Claude/Codex/Pi 的共享原生 JSONL adapter；装配期ProductInstructions只走经源码确认为追加的原生通道（目前仅Claude），Codex/Pi不注入，不经Request；显式CLI配置与私有HOME分别保留，用户确认的Claude本机账号走不设CLAUDE_CONFIG_DIR的本机HOME profile；Claude结果失败/身份/尾随帧仅fixture验证，不调用真实账号；不冒充三个独立 package；run_host.go 共用三种原生传输的执行准入、日志与物理收尾 |
 | input_files.go / input_skills.go | 显式已捕获文件及所选Skill的stdlib DTO/校验/复制；不读文件、不发现配置或授予目录权限 |
 | children.go / children_test.go | 可选ChildController（Capabilities.ChildControl声明）：运行中执行的原生子Agent内存快照ChildRun（子会话/父调用/父链接记录序号、任务、当前工具、用量、起止、状态、是否被停止、尚未提交的回复草稿Reply≤16KiB及其之前最后一条已提交assistant消息序号ReplyAfter；Validate与BoundChildRuns截断/丢无效/只留最新32条）与StopChild（只取消该子Agent并等它的运行与清理结束，父执行继续并收到取消结果）；观察不授权读取子记录（仍走Inspector typed child） |
 

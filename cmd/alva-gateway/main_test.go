@@ -140,3 +140,10 @@ func TestActualProcessStartupListsExplicitModelsAndShutsDown(t *testing.T) {
 		t.Fatalf("unexpected process diagnostic: %s", &diagnostic)
 	}
 }
+
+func TestHelpExitsBeforeStartup(t *testing.T) {
+	var usage bytes.Buffer
+	if err := run(t.Context(), []string{"--help"}, nil, io.Discard, &usage); err != nil || usage.Len() == 0 {
+		t.Fatalf("help returned err=%v, usage bytes=%d", err, usage.Len())
+	}
+}

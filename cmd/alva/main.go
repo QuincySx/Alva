@@ -12,19 +12,18 @@ import (
 	"io"
 	"os"
 	"os/signal"
-	"runtime"
 	"strings"
 	"syscall"
 	"time"
 
 	"github.com/QuincySx/Alva/apps/developer"
+	"github.com/QuincySx/Alva/cmd/internal/cliutil"
 	"github.com/QuincySx/Alva/harness"
 	"github.com/QuincySx/Alva/integration/llm/provider"
 	"github.com/QuincySx/Alva/platform/host"
 	"github.com/QuincySx/Alva/platform/storage"
 	memorysqlite "github.com/QuincySx/Alva/platform/storage/memory"
 	"github.com/QuincySx/Alva/platform/storage/session"
-	"github.com/QuincySx/Alva/platform/system/secretinput"
 	"github.com/QuincySx/Alva/platform/system/terminaltext"
 	"github.com/QuincySx/Alva/sdk/agent/security"
 	"github.com/QuincySx/Alva/sdk/kernel/abi"
@@ -88,10 +87,7 @@ func run(ctx context.Context, args []string, input io.Reader, output, diagnostic
 	waits.flags(flags)
 	flags.Var(&attachments, "attach", "explicit original file saved as a session reference; requires --data-dir; repeat at most eight times")
 	if err := flags.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return nil
-		}
-		return err
+		return cliutil.FlagError(err)
 	}
 	if flags.NArg() != 0 {
 		return errors.New("positional arguments are not supported; use --prompt")
@@ -114,13 +110,11 @@ func run(ctx context.Context, args []string, input io.Reader, output, diagnostic
 	if *demo && *live {
 		return errors.New("choose either --demo or --live")
 	}
-	if *keyFile != "" && (*keyStdin || *keyFD != 0) {
-		return errors.New("choose one explicit API key source")
+	keySource := cliutil.APIKeySource{Stdin: *keyStdin, FD: *keyFD, File: *keyFile}
+	if err := keySource.Validate(); err != nil {
+		return err
 	}
-	if runtime.GOOS == "windows" && *keyFD != 0 {
-		return errors.New("Unix api-key-fd is unsupported on Windows; use explicit --api-key-file or --api-key-stdin")
-	}
-	if *keyFD != 0 && (*keyFD < 3 || *keyFD > 10) || *keyStdin && *keyFD != 0 || *repl && (*keyStdin || sandbox.kind != "") || *repl && len(attachments) > 0 && strings.TrimSpace(*prompt) == "" {
+	if *repl && (*keyStdin || sandbox.kind != "") || *repl && len(attachments) > 0 && strings.TrimSpace(*prompt) == "" {
 		return errors.New("REPL uses native harness input and a separate key fd; WASM cannot share it, initial attachments require an explicit prompt")
 	}
 	var interactive *directREPL
@@ -182,44 +176,12 @@ func run(ctx context.Context, args []string, input io.Reader, output, diagnostic
 		if *endpoint == "" || *model == "" || *prompt == "" && !*repl && !waits.resume {
 			return errors.New("--live requires explicit --endpoint, --model and --prompt, --repl or --resume-wait")
 		}
-		key := ""
-		if *keyStdin || *keyFD != 0 || *keyFile != "" {
-			keyInput := input
-			if *keyFD != 0 || *keyFile != "" {
-				var file *os.File
-				if *keyFile != "" {
-					var err error
-					file, err = secretinput.OpenPrivateFile(*keyFile)
-					if err != nil {
-						return errors.New("explicit private API key file unavailable")
-					}
-				} else {
-					file = os.NewFile(uintptr(*keyFD), "explicit-direct-cli-key")
-				}
-				if file == nil {
-					return errors.New("key descriptor unavailable")
-				}
-				defer file.Close()
-				info, err := file.Stat()
-				if err != nil || !info.Mode().IsRegular() && info.Mode()&os.ModeNamedPipe == 0 {
-					return errors.New("key descriptor must be an explicit regular file or pipe")
-				}
-				keyInput = file
-			}
-			data, err := secretinput.Read(ctx, keyInput, 8192)
-			if err != nil {
-				if ctx.Err() != nil {
-					return ctx.Err()
-				}
-				return errors.New("could not read explicit stdin API key")
-			}
-			if len(data) > 8192 {
-				return errors.New("stdin API key exceeds 8 KiB")
-			}
-			key = strings.TrimSuffix(strings.TrimSuffix(string(data), "\n"), "\r")
+		rawKey, err := keySource.Read(ctx, input, 8192)
+		if err != nil {
+			return err
 		}
+		key := strings.TrimSuffix(strings.TrimSuffix(rawKey, "\n"), "\r")
 		liveConfig = provider.Config{Endpoint: *endpoint, Model: *model, APIKey: key}
-		var err error
 		liveModel, err = provider.Build(provider.Kind(*providerKind), liveConfig)
 		if err != nil {
 			return err

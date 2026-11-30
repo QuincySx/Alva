@@ -13,6 +13,7 @@ import (
 
 	"github.com/QuincySx/Alva/apps/ui/kit/gallery"
 	"github.com/QuincySx/Alva/apps/ui/kit/theme"
+	"github.com/QuincySx/Alva/cmd/internal/cliutil"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
@@ -25,7 +26,7 @@ func prepare(args []string, stderr io.Writer) (*gallery.App, error) {
 	dark := flags.Bool("dark", false, "start in the dark appearance")
 	narrow := flags.Bool("narrow", false, "start with the Narrow viewport")
 	if err := flags.Parse(args); err != nil {
-		return nil, err
+		return nil, cliutil.FlagError(err)
 	}
 	if flags.NArg() != 0 {
 		return nil, fmt.Errorf("unexpected arguments: %v", flags.Args())
@@ -42,6 +43,9 @@ func main() {
 	app, err := prepare(os.Args[1:], os.Stderr)
 	if err != nil {
 		os.Exit(2)
+	}
+	if app == nil {
+		return // --help
 	}
 	if err = theme.RegisterFonts(); err != nil {
 		fmt.Fprintln(os.Stderr, err)

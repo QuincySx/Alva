@@ -12,7 +12,6 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -22,9 +21,10 @@ import (
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/apps/hub/bootstrap"
 	"github.com/QuincySx/Alva/apps/hub/product"
+	"github.com/QuincySx/Alva/cmd/internal/cliutil"
+	"github.com/QuincySx/Alva/cmd/internal/hubcli"
 	"github.com/QuincySx/Alva/integration/engine"
 	"github.com/QuincySx/Alva/integration/llm/provider"
-	"github.com/QuincySx/Alva/platform/system/secretinput"
 	"github.com/QuincySx/Alva/platform/system/terminaltext"
 )
 
@@ -79,22 +79,10 @@ func run(ctx context.Context, args []string, input io.ReadCloser, output, diagno
 	keyFile := flags.String("api-key-file", "", "explicit existing owner-only regular API key file; portable alternative to Unix fd3")
 	permission := flags.String("permission", "deny", "deny (default), or ask with --repl; no automatic allow/bypass")
 	timeout := flags.Duration("timeout", 30*time.Minute, "per-Turn deadline1s..30m; cancellation joins actual execution")
-	claude := flags.String("claude-command", "", "explicit Claude executable")
-	codex := flags.String("codex-command", "", "explicit Codex executable")
-	codexTransport := flags.String("codex-transport", "app-server", "Codex app-server (default) or explicit exec transport; no protocol fallback")
-	codexSandbox := flags.String("codex-sandbox", "workspace-write", "Codex app-server read-only or workspace-write in the saved cwd; network disabled")
-	codexApproval := flags.String("codex-approval-policy", "on-request", "Codex app-server on-request, untrusted or explicit never; independent of Alva permissions")
-	claudeConfig := flags.String("claude-config-dir", "", "optional absolute existing Claude configuration directory; reuses the complete CLI configuration")
-	codexConfig := flags.String("codex-config-dir", "", "optional absolute existing Codex configuration directory; reuses the complete CLI configuration")
-	pi := flags.String("pi-command", "", "explicit Pi executable")
-	piConfig := flags.String("pi-config-dir", "", "optional absolute existing Pi agent configuration directory; reuses the complete CLI configuration")
-	piTransport := flags.String("pi-transport", "rpc", "Pi rpc with product tool approvals (default), or explicit read-only exec transport")
-	approved := flags.Bool("external-host-approved", false, "approve explicitly selected native executable/account access; not fallback or bypass")
+	var engines hubcli.ExternalFlags
+	engines.Register(flags)
 	if err := flags.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return nil
-		}
-		return err
+		return cliutil.FlagError(err)
 	}
 	cold := 0
 	for _, v := range []bool{*list, *history, *handoff != ""} {
@@ -117,96 +105,26 @@ func run(ctx context.Context, args []string, input io.ReadCloser, output, diagno
 	if !*live && (*endpoint != "" || *model != "" || *keyFD != 0 || *keyFile != "") || *live && (*endpoint == "" || *model == "") {
 		return errors.New("provider endpoint/model/key require explicit --live")
 	}
-	if *keyFile != "" && *keyFD != 0 {
-		return errors.New("choose one explicit API key source")
-	}
-	if runtime.GOOS == "windows" && *keyFD != 0 {
-		return errors.New("Unix api-key-fd is unsupported on Windows; use explicit --api-key-file")
+	keySource := cliutil.APIKeySource{FD: *keyFD, File: *keyFile}
+	if err := keySource.Validate(); err != nil {
+		return err
 	}
 	if *engineID != "" && *engineID != "alva" && *engineID != "claude" && *engineID != "codex" && *engineID != "pi" {
 		return errors.New("unknown configured engine")
 	}
-	if *claudeConfig != "" && *claude == "" || *codexConfig != "" && *codex == "" || *piConfig != "" && *pi == "" {
-		return errors.New("--claude-config-dir/--codex-config-dir/--pi-config-dir require their corresponding --claude-command/--codex-command/--pi-command")
-	}
-	var codexFlags, codexPolicyFlags, piFlags bool
-	flags.Visit(func(f *flag.Flag) {
-		switch f.Name {
-		case "pi-transport":
-			piFlags = true
-		case "codex-transport":
-			codexFlags = true
-		case "codex-sandbox", "codex-approval-policy":
-			codexFlags, codexPolicyFlags = true, true
-		}
-	})
-	if piFlags && *pi == "" || *piTransport != "rpc" && *piTransport != "exec" {
-		return errors.New("Pi transport must be rpc or exec and requires its corresponding --pi-command")
-	}
-	if codexFlags && *codex == "" {
-		return errors.New("Codex transport/policy flags require their corresponding --codex-command")
-	}
-	if *codexTransport != "app-server" && *codexTransport != "exec" || *codexSandbox != "read-only" && *codexSandbox != "workspace-write" || *codexApproval != "on-request" && *codexApproval != "untrusted" && *codexApproval != "never" {
-		return errors.New("invalid explicit Codex transport or native policy")
-	}
-	if *codexTransport == "exec" && codexPolicyFlags {
-		return errors.New("Codex native policy flags require app-server transport")
+	external, err := engines.ExternalSnapshots(flags)
+	if err != nil {
+		return err
 	}
 	if len(*prompt) > 32<<10 || !utf8.ValidString(*prompt) {
 		return errors.New("prompt exceeds32KiB or is not UTF-8")
 	}
-	config := bootstrap.Config{OpenStores: bootstrap.LocalStores, OpenMemory: bootstrap.LocalMemory, OpenBindings: bootstrap.LocalBindings, DataDirectory: *directory, Demo: !*live, ProviderKind: provider.Kind(*kind), Provider: provider.Config{Endpoint: *endpoint, Model: *model}}
-	if *keyFD != 0 || *keyFile != "" {
-		if *keyFD != 0 && (*keyFD < 3 || *keyFD > 10) {
-			return errors.New("explicit API key fd must be3..10")
-		}
-		var file *os.File
-		if *keyFile != "" {
-			var err error
-			file, err = secretinput.OpenPrivateFile(*keyFile)
-			if err != nil {
-				return errors.New("explicit private API key file unavailable")
-			}
-		} else {
-			file = os.NewFile(uintptr(*keyFD), "explicit-hub-cli-api-key")
-		}
-		if file == nil {
-			return errors.New("key descriptor unavailable")
-		}
-		defer file.Close()
-		info, err := file.Stat()
-		if err != nil || !info.Mode().IsRegular() && info.Mode()&os.ModeNamedPipe == 0 {
-			return errors.New("key descriptor must be an explicit regular file or pipe")
-		}
-		key, err := secretinput.Read(ctx, file, 4096)
-		if err != nil {
-			if ctx.Err() != nil {
-				return ctx.Err()
-			}
-			return errors.New("explicit key descriptor read failed")
-		}
-		config.Provider.APIKey = strings.TrimSpace(string(key))
+	config := bootstrap.Config{OpenStores: bootstrap.LocalStores, OpenMemory: bootstrap.LocalMemory, OpenBindings: bootstrap.LocalBindings, DataDirectory: *directory, External: external, Demo: !*live, ProviderKind: provider.Kind(*kind), Provider: provider.Config{Endpoint: *endpoint, Model: *model}}
+	rawKey, err := keySource.Read(ctx, nil, 4096)
+	if err != nil {
+		return err
 	}
-	for _, v := range []struct{ vendor, command, configuration string }{{"claude", *claude, *claudeConfig}, {"codex", *codex, *codexConfig}, {"pi", *pi, *piConfig}} {
-		if v.command != "" {
-			external := bootstrap.ExternalEngine{Vendor: v.vendor, Command: v.command, CLIConfigDirectory: v.configuration, ApprovedHostAccess: *approved}
-			if v.vendor == "claude" {
-				// Permission prompts reach the approval card over stream-json.
-				external.Transport = "stream-json"
-			}
-			if v.vendor == "pi" {
-				external.Transport = *piTransport
-			}
-			if v.vendor == "codex" {
-				external.Transport = *codexTransport
-				if *codexTransport == "app-server" {
-					external.CodexSandbox = map[string]string{"read-only": "readOnly", "workspace-write": "workspaceWrite"}[*codexSandbox]
-					external.CodexApprovalPolicy = map[string]string{"on-request": "onRequest", "untrusted": "unlessTrusted", "never": "never"}[*codexApproval]
-				}
-			}
-			config.External = append(config.External, external)
-		}
-	}
+	config.Provider.APIKey = strings.TrimSpace(rawKey)
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}

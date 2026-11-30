@@ -13,15 +13,15 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"net/netip"
 	"os"
 	"os/signal"
-	"strconv"
 	"syscall"
 	"time"
 
 	bootstrap "github.com/QuincySx/Alva/apps/hub/bootstrap"
 	"github.com/QuincySx/Alva/apps/hub/server"
+	"github.com/QuincySx/Alva/cmd/internal/cliutil"
+	"github.com/QuincySx/Alva/cmd/internal/hubcli"
 	"github.com/QuincySx/Alva/integration/llm/provider"
 	"github.com/QuincySx/Alva/platform/system/loopback"
 	"github.com/QuincySx/Alva/platform/system/secretinput"
@@ -50,16 +50,14 @@ func run(ctx context.Context, args []string, input io.Reader, output, diagnostic
 	model := flags.String("model", "", "model ID required with --live")
 	kind := flags.String("provider-kind", string(provider.OpenAIChatKind), "openai_chat, openai_responses, anthropic or gemini")
 	imageCapable := flags.Bool("image-capable", false, "operator declaration: exactly this configured live provider/model supports images; never inferred")
-	claude := flags.String("claude-command", "", "explicit native Claude executable, started only on Send")
-	codex := flags.String("codex-command", "", "explicit native Codex executable, started only on Send")
-	pi := flags.String("pi-command", "", "explicit native Pi executable, started only on Send")
-	piConfig := flags.String("pi-config-dir", "", "optional absolute existing Pi agent configuration directory; reuses the complete CLI configuration")
-	piTransport := flags.String("pi-transport", "rpc", "Pi rpc with product tool approvals (default), or explicit read-only exec transport")
-	approved := flags.Bool("external-host-approved", false, "acknowledge selected executables' host/account access, not automatic fallback")
+	var engines hubcli.ExternalFlags
+	engines.Register(flags)
+	defaultEngine := flags.String("default-engine", "", "initial engine for new sessions; requires an explicitly configured external engine, or alva")
+	turnChanges := flags.Bool("turn-changes", false, "capture bounded workspace changes before each Turn for reviewed undo")
 	gitExecutable := flags.String("git-executable", "", "optional explicit absolute Git executable for managed Worker worktrees")
 	gitApproved := flags.Bool("git-host-approved", false, "approve the explicit Git host snapshot; provision/adopt still need independent consent")
 	if err := flags.Parse(args); err != nil {
-		return err
+		return cliutil.FlagError(err)
 	}
 	if flags.NArg() != 0 {
 		return errors.New("positional arguments are not accepted")
@@ -87,22 +85,12 @@ func run(ctx context.Context, args []string, input io.Reader, output, diagnostic
 	if *live && (*endpoint == "" || *model == "") {
 		return errors.New("--live requires --endpoint and --model")
 	}
-	if *piConfig != "" && *pi == "" {
-		return errors.New("--pi-config-dir requires its corresponding --pi-command")
-	}
-	var piFlags bool
-	flags.Visit(func(f *flag.Flag) { piFlags = piFlags || f.Name == "pi-transport" })
-	if piFlags && *pi == "" || *piTransport != "rpc" && *piTransport != "exec" {
-		return errors.New("Pi transport must be rpc or exec and requires its corresponding --pi-command")
-	}
-	host, port, err := net.SplitHostPort(*listen)
+	external, err := engines.ExternalSnapshots(flags)
 	if err != nil {
-		return errors.New("numeric loopback IP:port required")
+		return err
 	}
-	ip, err := netip.ParseAddr(host)
-	n, portErr := strconv.Atoi(port)
-	if err != nil || !ip.IsLoopback() || ip.Zone() != "" || portErr != nil || n < 0 || n > 65535 || net.JoinHostPort(ip.String(), strconv.Itoa(n)) != *listen {
-		return errors.New("canonical numeric loopback IP:port required")
+	if err := cliutil.ParseLoopbackListen(*listen); err != nil {
+		return err
 	}
 	data, err := secretinput.Read(ctx, input, 16<<10)
 	if err != nil {
@@ -130,23 +118,7 @@ func run(ctx context.Context, args []string, input io.Reader, output, diagnostic
 	if err = transportConfig.Validate(); err != nil {
 		return err
 	}
-	config := bootstrap.Config{OpenStores: bootstrap.LocalStores, OpenMemory: bootstrap.LocalMemory, OpenBindings: bootstrap.LocalBindings, DataDirectory: *directory, Demo: !*live, ProviderKind: provider.Kind(*kind), Provider: provider.Config{Endpoint: *endpoint, Model: *model, APIKey: secrets.APIKey}, ImageCapable: *imageCapable, GitExecutable: *gitExecutable, GitHostAccessApproved: *gitApproved}
-	for _, entry := range []struct{ vendor, command string }{{"claude", *claude}, {"codex", *codex}, {"pi", *pi}} {
-		if entry.command != "" {
-			external := bootstrap.ExternalEngine{Vendor: entry.vendor, Command: entry.command, ApprovedHostAccess: *approved}
-			switch entry.vendor {
-			case "claude":
-				// Permission prompts reach the approval card over stream-json.
-				external.Transport = "stream-json"
-			case "codex":
-				// app-server carries approvals; exec would never ask.
-				external.Transport = "app-server"
-			case "pi":
-				external.CLIConfigDirectory, external.Transport = *piConfig, *piTransport
-			}
-			config.External = append(config.External, external)
-		}
-	}
+	config := bootstrap.Config{OpenStores: bootstrap.LocalStores, OpenMemory: bootstrap.LocalMemory, OpenBindings: bootstrap.LocalBindings, DataDirectory: *directory, External: external, DefaultEngine: *defaultEngine, TurnChanges: *turnChanges, Demo: !*live, ProviderKind: provider.Kind(*kind), Provider: provider.Config{Endpoint: *endpoint, Model: *model, APIKey: secrets.APIKey}, ImageCapable: *imageCapable, GitExecutable: *gitExecutable, GitHostAccessApproved: *gitApproved}
 	application, err := bootstrap.Open(ctx, config)
 	if application != nil {
 		defer func() {
@@ -169,39 +141,10 @@ func run(ctx context.Context, args []string, input io.Reader, output, diagnostic
 		}
 	}
 	httpServer := &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 32 << 10}
-	done := make(chan error, 1)
-	go func() { done <- httpServer.Serve(listener) }()
-	// Report only the non-secret route; caller already owns the stdin token.
-	_, reportErr := fmt.Fprintf(output, "ALVA Hub server http://%s (bearer authentication required; demo=%t)\n", listener.Addr(), !*live)
-	serveExited := false
-	if reportErr == nil {
-		select {
-		case err = <-done:
-			serveExited = true
-			if !errors.Is(err, http.ErrServerClosed) {
-				result = err
-			}
-		case <-ctx.Done():
-		}
-	}
-	_ = handler.Close() // End SSE observers before graceful HTTP drain; no Turn Stop here.
-	shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	shutdownErr := httpServer.Shutdown(shutdown)
-	if shutdownErr != nil {
-		shutdownErr = errors.Join(shutdownErr, httpServer.Close())
-	}
-	if !serveExited {
-		select {
-		case serveErr := <-done:
-			if !errors.Is(serveErr, http.ErrServerClosed) {
-				shutdownErr = errors.Join(shutdownErr, serveErr)
-			}
-		case <-shutdown.Done():
-			shutdownErr = errors.Join(shutdownErr, shutdown.Err())
-		}
-	}
-	return errors.Join(result, reportErr, shutdownErr)
+	return cliutil.ServeHTTPGraceful(ctx, httpServer, listener, func() error {
+		_, err := fmt.Fprintf(output, "ALVA Hub server http://%s (bearer authentication required; demo=%t)\n", listener.Addr(), !*live)
+		return err
+	}, func(context.Context) error { return handler.Close() })
 }
 
 type secretValues struct{ Token, APIKey string }

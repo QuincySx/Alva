@@ -3,6 +3,10 @@
 ## 地位
 位于 Hub 产品层；不是直接 alva-desktop 的替代桥或历史兼容层。
 ## 逻辑
+外部引擎参数由 cmd/internal/hubcli 注册并校验，初始快照交给 bootstrap。
+
+`--help` 输出启动参数并以状态码 0 退出。
+
 普通CLI显式选择 `--data-dir` 或 `--use-app-data`，两者互斥。默认无内建模型，模型来自已存Connections与已配置外部引擎。`--demo` 仅在smoke构建与包测试可用。`--live` 是可选的额外显式开发route，必须显式 endpoint/model，可从可取消pipe/regular文件stdin提供≤8KiB key。flags之后委托apps/hub/bootstrap.Open唯一配方，入口不复制引擎/插件装配。
 可选 --codex-config-dir/--claude-config-dir/--pi-config-dir必须配对应--*-command及外部host批准，指定absolute已存在的完整CLI配置目录；仅CLI读取其内容。已批准Codex app-server按Cindy继承本机环境/HOME、单独设置CODEX_HOME；Claude及显式Codex exec仍保留私有HOME。canonical目录SHA256绑定实际产品账户route，换目录后须明确选择新route；不宣称只复用登录，不编辑CLI配置文件，rules/hooks仍由CLI负责；app-server本次sandbox/approval由下述显式参数决定。
 显式--codex-command默认app-server双向stdio；--codex-transport exec明确选择旧打印协议，不按失败回退/重放。app-server默认--codex-sandbox workspace-write与--codex-approval-policy on-request，可明确选read-only、untrusted/never；这些原生策略不冒充Alva Ask/Auto/Full。写根仅saved canonical cwd，关闭network与默认tmp写根；策略flag只接受对应显式Codex/app-server，非法组合在storage I/O前拒绝。不增加登录、凭据读取或账户发现。

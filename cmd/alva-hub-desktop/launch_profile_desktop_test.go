@@ -78,7 +78,7 @@ func TestInstalledNoArgumentDesktopRegistersThreeColdEngines(t *testing.T) {
 	if err != nil || len(sessions) != 0 {
 		t.Fatal("installed launch created sessions", sessions, err)
 	}
-	snapshots := externalSnapshots("", "", "/explicit/not-started-pi", "", "", piConfig, "app-server", "workspace-write", "on-request", "rpc", true)
+	snapshots := parseExternalSnapshots(t, "--pi-command", "/explicit/not-started-pi", "--pi-config-dir", piConfig, "--external-host-approved")
 	if err = applyDesktopLaunchEnvironment(snapshots, launch.ExternalEnvironment); err != nil || snapshots[0].Env["PATH"] != path || snapshots[0].CLIConfigDirectory != piConfig || snapshots[0].Transport != "rpc" {
 		t.Fatal("explicit Pi runtime/configuration source was lost", err)
 	}

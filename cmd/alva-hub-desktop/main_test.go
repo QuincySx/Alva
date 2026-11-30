@@ -10,7 +10,10 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"flag"
 	"fmt"
+	"github.com/QuincySx/Alva/apps/hub/bootstrap"
+	"github.com/QuincySx/Alva/cmd/internal/hubcli"
 	"github.com/QuincySx/Alva/platform/system/loopback"
 	"io"
 	"net/http"
@@ -213,7 +216,7 @@ func TestDesktopCodexNativeFlagsAndExplicitExecRemainCold(t *testing.T) {
 		}
 	}
 	for _, choice := range []struct{ sandbox, approval, wantSandbox, wantApproval string }{{"read-only", "untrusted", "readOnly", "unlessTrusted"}, {"workspace-write", "never", "workspaceWrite", "never"}} {
-		snapshot := externalSnapshots("", "not-started", "", "", "", "", "app-server", choice.sandbox, choice.approval, "rpc", true)
+		snapshot := parseExternalSnapshots(t, "--codex-command", "not-started", "--codex-sandbox", choice.sandbox, "--codex-approval-policy", choice.approval, "--external-host-approved")
 		if len(snapshot) != 1 || snapshot[0].CodexSandbox != choice.wantSandbox || snapshot[0].CodexApprovalPolicy != choice.wantApproval {
 			t.Fatal("native policy mapping changed", snapshot)
 		}
@@ -266,5 +269,28 @@ func TestStartupSignalScopeDoesNotCancelLaterExplicitSend(t *testing.T) {
 
 	if calls.Load() != 1 {
 		t.Fatalf("expected exactly one explicit model request, got %d", calls.Load())
+	}
+}
+
+func parseExternalSnapshots(t *testing.T, args ...string) []bootstrap.ExternalEngine {
+	t.Helper()
+	flags := flag.NewFlagSet("external", flag.ContinueOnError)
+	var engines hubcli.ExternalFlags
+	engines.Register(flags)
+	if err := flags.Parse(args); err != nil {
+		t.Fatal(err)
+	}
+	snapshots, err := engines.ExternalSnapshots(flags)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return snapshots
+}
+
+func TestHelpExitsBeforeStartup(t *testing.T) {
+	var usage strings.Builder
+	startup, err := prepareDesktop(t.Context(), []string{"--help"}, nil, &usage)
+	if err != nil || startup != nil || usage.Len() == 0 {
+		t.Fatalf("help returned startup=%v, err=%v, usage bytes=%d", startup != nil, err, usage.Len())
 	}
 }

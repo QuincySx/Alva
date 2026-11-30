@@ -1,5 +1,5 @@
 // INPUT: Approved native environment snapshot, explicit overrides and CLI configuration directory
-// OUTPUT: Codex app-server composed environment and the bounded known credential snapshot shared with the Claude native profile
+// OUTPUT: Isolated print environment, Codex app-server composed environment and the bounded known credential snapshot shared with the Claude native profile
 // POS: [integration / native external-engine adapter] Native toolchain context is inherited without reading configuration, trust or credential files
 package process
 
@@ -18,13 +18,9 @@ import (
 // Its desktop runtime-configs.ts supplies no HOME override. Alva has no bundled
 // PATH prepend or optional toolchain-cap setting to contribute here.
 func (a *Adapter) codexEnvironment() (map[string]string, error) {
-	codexHome := a.config.CLIConfigDirectory
-	if codexHome == "" {
-		var err error
-		codexHome, err = private.EnsureDir(filepath.Join(a.config.StateDirectory, "home", "codex"))
-		if err != nil {
-			return nil, err
-		}
+	codexHome, err := a.codexHome()
+	if err != nil {
+		return nil, err
 	}
 	return composeCodexEnvironment(a.nativeEnvironment(), a.config.Env, codexHome, runtime.GOOS == "windows"), nil
 }
@@ -122,4 +118,40 @@ func nativeEnvironmentSecrets(effective, overrides map[string]string) []string {
 		return values[i] < values[j]
 	})
 	return values
+}
+
+// printEnvironment isolates HOME and supplies only the selected vendor profile.
+func (a *Adapter) printEnvironment() (map[string]string, error) {
+	env := make(map[string]string)
+	for key, value := range a.config.Env {
+		env[key] = value
+	}
+	// Only the selected CLI may read an explicitly approved configuration directory.
+	// HOME and every other vendor profile remain inside the private engine state.
+	home, err := private.EnsureDir(filepath.Join(a.config.StateDirectory, "home"))
+	if err != nil {
+		return nil, err
+	}
+	env["HOME"] = home
+	env["CODEX_HOME"] = filepath.Join(home, "codex")
+	env["CLAUDE_CONFIG_DIR"] = filepath.Join(home, "claude")
+	env["PI_CODING_AGENT_DIR"] = filepath.Join(home, "pi")
+	if a.config.CLIConfigDirectory != "" {
+		switch a.config.Vendor {
+		case "codex":
+			env["CODEX_HOME"] = a.config.CLIConfigDirectory
+		case "claude":
+			env["CLAUDE_CONFIG_DIR"] = a.config.CLIConfigDirectory
+		case "pi":
+			env["PI_CODING_AGENT_DIR"] = a.config.CLIConfigDirectory
+		}
+	}
+	platformEnv, err := platformHome(home)
+	if err != nil {
+		return nil, err
+	}
+	for key, value := range platformEnv {
+		env[key] = value
+	}
+	return env, nil
 }

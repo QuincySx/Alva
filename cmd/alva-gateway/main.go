@@ -13,14 +13,13 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"net/netip"
 	"os"
 	"os/signal"
-	"strconv"
 	"syscall"
 	"time"
 
 	"github.com/QuincySx/Alva/apps/gateway"
+	"github.com/QuincySx/Alva/cmd/internal/cliutil"
 	"github.com/QuincySx/Alva/integration/llm/provider"
 	"github.com/QuincySx/Alva/platform/system/loopback"
 	"github.com/QuincySx/Alva/platform/system/secretinput"
@@ -55,7 +54,7 @@ func run(ctx context.Context, args []string, input io.Reader, output, diagnostic
 	secrets := flags.Bool("secrets-stdin", false, "required strict JSON {token,routes}; keys/token never enter argv or persistent configuration")
 	newToken := flags.Bool("new-token", false, "print a random 256-bit bearer token and exit without networking")
 	if err := flags.Parse(args); err != nil {
-		return err
+		return cliutil.FlagError(err)
 	}
 	if flags.NArg() != 0 {
 		return errors.New("positional arguments are not accepted")
@@ -74,14 +73,8 @@ func run(ctx context.Context, args []string, input io.Reader, output, diagnostic
 	if !*secrets {
 		return errors.New("--secrets-stdin required; no credential or routing configuration is discovered")
 	}
-	host, port, err := net.SplitHostPort(*listen)
-	if err != nil {
-		return errors.New("numeric loopback IP:port required")
-	}
-	ip, ipErr := netip.ParseAddr(host)
-	n, portErr := strconv.Atoi(port)
-	if ipErr != nil || !ip.IsLoopback() || ip.Zone() != "" || portErr != nil || n < 0 || n > 65535 || net.JoinHostPort(ip.String(), strconv.Itoa(n)) != *listen {
-		return errors.New("canonical numeric loopback listener required")
+	if err := cliutil.ParseLoopbackListen(*listen); err != nil {
+		return err
 	}
 	data, err := secretinput.Read(ctx, input, 64<<10)
 	if err != nil {
@@ -121,38 +114,8 @@ func run(ctx context.Context, args []string, input io.Reader, output, diagnostic
 		result = errors.Join(result, handler.Close(cleanup))
 	}()
 	httpServer := &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 32 << 10}
-	done := make(chan error, 1)
-	go func() { done <- httpServer.Serve(listener) }()
-	_, reportErr := fmt.Fprintf(output, "ALVA Gateway http://%s (bearer authentication required; %d explicit routes)\n", listener.Addr(), len(routes))
-	serveExited := false
-	if reportErr == nil {
-		select {
-		case err = <-done:
-			serveExited = true
-			if !errors.Is(err, http.ErrServerClosed) {
-				result = err
-			}
-		case <-ctx.Done():
-		}
-	} else {
-		result = reportErr
-	}
-	cleanup, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	ownerErr := handler.Close(cleanup)
-	shutdownErr := httpServer.Shutdown(cleanup)
-	if shutdownErr != nil {
-		shutdownErr = errors.Join(shutdownErr, httpServer.Close())
-	}
-	if !serveExited {
-		select {
-		case err = <-done:
-			if !errors.Is(err, http.ErrServerClosed) {
-				shutdownErr = errors.Join(shutdownErr, err)
-			}
-		case <-cleanup.Done():
-			shutdownErr = errors.Join(shutdownErr, cleanup.Err())
-		}
-	}
-	return errors.Join(result, ownerErr, shutdownErr)
+	return cliutil.ServeHTTPGraceful(ctx, httpServer, listener, func() error {
+		_, err := fmt.Fprintf(output, "ALVA Gateway http://%s (bearer authentication required; %d explicit routes)\n", listener.Addr(), len(routes))
+		return err
+	}, handler.Close)
 }

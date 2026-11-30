@@ -5,8 +5,11 @@
 与 Hub desktop 并列的进程资源所有者，不是 SDK 或第二套产品逻辑。
 
 ## 逻辑
+
+`--help` 输出启动参数并以状态码 0 退出。
+
 显式 data-dir/listen/模型/外部执行授权；stdin 只接 token/api_key JSON。
-可选--pi-config-dir必须配明确--pi-command与--external-host-approved，只验证absolute既存agent配置目录，由CLI独占读取。--pi-transport默认rpc带产品审批，显式exec保留只读print；非法值或无对应command在存储I/O前拒绝，不按失败fallback。
+外部引擎参数由 cmd/internal/hubcli 注册；三个厂商的 --*-config-dir 要求对应命令和 host 批准。Claude 固定 stream-json，Codex 默认 app-server，支持 --codex-sandbox、--codex-approval-policy；显式 exec 不接受这些策略。Pi 默认 rpc，也可显式选 exec。--default-engine 指定冷启动的新会话路由；--turn-changes 启用有界工作区保存点。
 共享secretinput在open pipe收到取消时真实结束读取；不支持不可取消交互终端。
 实际 listener authority 通过安全校验后装配，冷启动不请求模型/启动 MCP。
 退出先关闭 transport 观察者、drain HTTP，再取消等待应用拥有的执行并关闭 stores。
@@ -23,4 +26,4 @@
 | 文件 | 职责 |
 |---|---|
 | main.go | 显式配置、loopback listener、stdin secrets、安全资源关闭 |
-| main_test.go | token 单独生成、坏输入/Pi参数不创建DB、真实server可选Pi来源目标/退出锁释放与无泄密 |
+| main_test.go | token 单独生成、坏输入和非法引擎参数不创建DB、真实server三种CLI配置来源、默认路由、保存点/退出锁释放与无泄密 |

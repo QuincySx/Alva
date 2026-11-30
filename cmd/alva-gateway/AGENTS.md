@@ -4,6 +4,9 @@
 ## 地位
 L6 process owner；不依赖Hub/native session或desktop，不保留Rust/YAML-env兼容入口。
 ## 逻辑
+
+`--help` 输出启动参数并以状态码 0 退出。
+
 --new-token单独无网络；--secrets-stdin读取≤64KiB {token,routes}，每route明确kind/endpoint/model/api_key。
 stdin借用共享secretinput，open pipe取消会真实结束读取；不支持不可取消交互终端。
 实际listen后以真实authority装配Gate；退出先关闭请求准入/取消上游，再drain HTTP，超时明确失败。

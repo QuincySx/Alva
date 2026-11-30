@@ -24,3 +24,11 @@ func TestPrepareRejectsUnknownPageAndExtraArguments(t *testing.T) {
 		}
 	}
 }
+
+func TestHelpExitsBeforeStartup(t *testing.T) {
+	var usage bytes.Buffer
+	app, err := prepare([]string{"--help"}, &usage)
+	if err != nil || app != nil || usage.Len() == 0 {
+		t.Fatalf("help returned app=%v, err=%v, usage bytes=%d", app != nil, err, usage.Len())
+	}
+}

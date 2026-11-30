@@ -1,5 +1,5 @@
 // INPUT: Isolated stdin secrets, local listener and empty private Go product directories
-// OUTPUT: Token-only/no-start validation and real server shutdown ownership regressions
+// OUTPUT: Cold engine and savepoint flag wiring, token-only validation and real server shutdown ownership regressions
 // POS: [L7 Hub product] Entry acceptance without user credentials, external engines, model requests or browser UI
 package main
 
@@ -49,6 +49,12 @@ func TestBadInputDoesNotCreateStores(t *testing.T) {
 		secret string
 	}{
 		{nil, `{}`},
+		{[]string{"--secrets-stdin", "--claude-config-dir", t.TempDir()}, `{"token":"` + token + `"}`},
+		{[]string{"--secrets-stdin", "--codex-config-dir", t.TempDir()}, `{"token":"` + token + `"}`},
+		{[]string{"--secrets-stdin", "--codex-transport", "exec"}, `{"token":"` + token + `"}`},
+		{[]string{"--secrets-stdin", "--external-host-approved", "--codex-command", "not-started", "--codex-transport", "exec", "--codex-sandbox", "read-only"}, `{"token":"` + token + `"}`},
+		{[]string{"--secrets-stdin", "--external-host-approved", "--codex-command", "not-started", "--codex-approval-policy", "unknown"}, `{"token":"` + token + `"}`},
+		{[]string{"--secrets-stdin", "--default-engine", "unknown"}, `{"token":"` + token + `"}`},
 		{[]string{"--secrets-stdin"}, `{"token":"weak"}`},
 		{[]string{"--secrets-stdin", "--listen", "0.0.0.0:0"}, `{"token":"` + token + `"}`},
 		{[]string{"--secrets-stdin", "--listen", "localhost:0"}, `{"token":"` + token + `"}`},
@@ -107,12 +113,25 @@ func TestRealServerStopsAndReleasesApplicationLocks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	claudeConfig, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	codexConfig, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	output := &startupWriter{ready: make(chan string, 1)}
 	done := make(chan error, 1)
 	go func() {
-		done <- run(ctx, []string{"--data-dir", dir, "--secrets-stdin", "--pi-command", "not-started", "--pi-config-dir", piConfig, "--external-host-approved"}, bytes.NewReader(secrets), output, io.Discard)
+		done <- run(ctx, []string{"--data-dir", dir, "--secrets-stdin",
+			"--pi-command", "not-started", "--pi-config-dir", piConfig,
+			"--claude-command", "not-started", "--claude-config-dir", claudeConfig,
+			"--codex-command", "not-started", "--codex-config-dir", codexConfig, "--codex-transport", "app-server",
+			"--codex-sandbox", "read-only", "--codex-approval-policy", "untrusted",
+			"--external-host-approved", "--default-engine", "codex", "--turn-changes"}, bytes.NewReader(secrets), output, io.Discard)
 	}()
 	var line string
 	select {
@@ -157,13 +176,35 @@ func TestRealServerStopsAndReleasesApplicationLocks(t *testing.T) {
 	if err != nil || response.StatusCode != 200 {
 		t.Fatal("configured targets unavailable", err)
 	}
-	digest := sha256.Sum256([]byte(piConfig))
-	want, found := "explicit CLI configuration sha256:"+hex.EncodeToString(digest[:]), false
-	for _, target := range targets {
-		found = found || target.EngineID == "pi" && target.AccountSource == want
+	for engineID, directory := range map[string]string{"pi": piConfig, "claude": claudeConfig, "codex": codexConfig} {
+		digest := sha256.Sum256([]byte(directory))
+		want := "explicit CLI configuration sha256:" + hex.EncodeToString(digest[:])
+		found := false
+		for _, target := range targets {
+			found = found || target.EngineID == engineID && target.AccountSource == want
+		}
+		if !found {
+			t.Fatal("configured target lost its CLI account source", engineID)
+		}
 	}
-	if !found {
-		t.Fatal("server Pi configuration flag did not reach its actual selectable target")
+	if info, err := os.Stat(filepath.Join(dir, "turn-changes", "snapshots")); err != nil || !info.IsDir() {
+		t.Fatal("--turn-changes did not initialize snapshot storage", err)
+	}
+	request, err = http.NewRequest(http.MethodPost, url+"/v1/sessions", strings.NewReader(`{"title":"default route"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Header.Set("Authorization", "Bearer "+token)
+	request.Header.Set("Content-Type", "application/json")
+	response, err = client.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var created hub.Session
+	err = json.NewDecoder(response.Body).Decode(&created)
+	response.Body.Close()
+	if err != nil || response.StatusCode != http.StatusCreated {
+		t.Fatal("create session using default engine", response.StatusCode, err)
 	}
 	cancel()
 	select {
@@ -183,7 +224,18 @@ func TestRealServerStopsAndReleasesApplicationLocks(t *testing.T) {
 	}
 	closeCtx, closeCancel := context.WithTimeout(context.Background(), time.Second)
 	defer closeCancel()
+	detail, err := a.Store.Detail(closeCtx, created.ID)
+	if err != nil || len(detail.Branches) != 1 || detail.Branches[0].Target.EngineID != "codex" {
+		t.Fatal("new session did not use --default-engine", detail.Branches, err)
+	}
 	if err = a.Close(closeCtx); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestHelpExitsBeforeStartup(t *testing.T) {
+	var usage bytes.Buffer
+	if err := run(t.Context(), []string{"--help"}, nil, io.Discard, &usage); err != nil || usage.Len() == 0 {
+		t.Fatalf("help returned err=%v, usage bytes=%d", err, usage.Len())
 	}
 }

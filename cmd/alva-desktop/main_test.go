@@ -267,3 +267,11 @@ func TestStartupSignalScopeDoesNotCancelLaterExplicitSend(t *testing.T) {
 		t.Fatalf("expected exactly one explicit model request, got %d", calls.Load())
 	}
 }
+
+func TestHelpExitsBeforeStartup(t *testing.T) {
+	var usage strings.Builder
+	startup, err := prepareDesktop(t.Context(), []string{"--help"}, nil, &usage)
+	if err != nil || startup != nil || usage.Len() == 0 {
+		t.Fatalf("help returned startup=%v, err=%v, usage bytes=%d", startup != nil, err, usage.Len())
+	}
+}

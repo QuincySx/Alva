@@ -22,11 +22,11 @@ import (
 	"github.com/QuincySx/Alva/apps/debug"
 	"github.com/QuincySx/Alva/apps/direct"
 	"github.com/QuincySx/Alva/apps/direct/desktop"
+	"github.com/QuincySx/Alva/cmd/internal/cliutil"
 	"github.com/QuincySx/Alva/harness"
 	"github.com/QuincySx/Alva/integration/llm/provider"
 	"github.com/QuincySx/Alva/platform/host"
 	"github.com/QuincySx/Alva/platform/storage/session"
-	"github.com/QuincySx/Alva/platform/system/secretinput"
 	"github.com/QuincySx/Alva/sdk/agent/core"
 )
 
@@ -46,6 +46,9 @@ func run() (result error) {
 	stop()
 	if err != nil {
 		return err
+	}
+	if startup == nil {
+		return nil // --help
 	}
 	defer func() {
 		shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -109,7 +112,7 @@ func prepareDesktop(ctx context.Context, args []string, input io.Reader, diagnos
 	workspace := flags.String("workspace", "", "explicit absolute project for newly created durable sessions; live file writes require actual once approvals")
 	keyStdin := flags.Bool("api-key-stdin", false, "read an explicit API key from a cancellable pipe or regular file; never environment or saved config")
 	if err := flags.Parse(args); err != nil {
-		return nil, err
+		return nil, cliutil.FlagError(err)
 	}
 	if flags.NArg() != 0 {
 		return nil, fmt.Errorf("unexpected positional arguments")
@@ -152,11 +155,11 @@ func prepareDesktop(ctx context.Context, args []string, input io.Reader, diagnos
 	apiKey := startupSecrets.APIKey
 	if *live {
 		if *keyStdin {
-			data, readErr := secretinput.Read(ctx, input, 8192)
+			data, readErr := (cliutil.APIKeySource{Stdin: true}).Read(ctx, input, 8192)
 			if readErr != nil {
 				return nil, readErr
 			}
-			apiKey = strings.TrimRight(string(data), "\r\n")
+			apiKey = strings.TrimRight(data, "\r\n")
 		}
 	}
 	diagnostics, err := debugOptions.New(startupSecrets, apiKey)

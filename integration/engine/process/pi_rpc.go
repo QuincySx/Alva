@@ -26,11 +26,8 @@ import (
 )
 
 func (a *Adapter) executePiRPC(parent context.Context, request engine.Request, sink func(engine.Event) error) error {
-	if err := parent.Err(); err != nil {
+	if err := a.validateRunOwner(parent, request); err != nil {
 		return err
-	}
-	if request.AccountSource != "" && request.AccountSource != a.AccountSource() {
-		return errors.New("saved external account source differs from explicit Pi CLI configuration")
 	}
 	if err := request.Generation.Validate(); err != nil {
 		return err
@@ -42,34 +39,16 @@ func (a *Adapter) executePiRPC(parent context.Context, request engine.Request, s
 		return err
 	}
 	request.InputFiles = engine.CloneInputFiles(request.InputFiles)
-	if sink == nil || request.OwnerID == "" || len(request.OwnerID) > 256 || len(request.Prompt) > 64<<10 || strings.TrimSpace(request.Prompt) == "" || !utf8.ValidString(request.Prompt) || strings.ContainsRune(request.Prompt, 0) || !filepath.IsAbs(request.Workspace) {
+	if !validRunInput(request, sink) || !utf8.ValidString(request.Prompt) || strings.ContainsRune(request.Prompt, 0) {
 		return errors.New("bounded UTF-8 prompt, absolute cwd and event sink required")
 	}
 	if request.ResumeSession != "" && !nativeID.MatchString(request.ResumeSession) {
 		return errors.New("invalid native Pi resume identity")
 	}
-	canonical, err := filepath.EvalSymlinks(request.Workspace)
-	if err != nil {
+	if err := a.admitRun(parent, &request, "Pi"); err != nil {
 		return err
 	}
-	info, err := os.Stat(canonical)
-	if err != nil || !info.IsDir() {
-		return errors.New("Pi workspace must be an existing real directory")
-	}
-	request.Workspace = canonical
-	a.mu.Lock()
-	if a.closed {
-		a.mu.Unlock()
-		return errors.New("external engine adapter is closed")
-	}
-	a.wg.Add(1)
-	a.mu.Unlock()
 	defer a.wg.Done()
-	if request.ResumeSession != "" {
-		if err := a.authorizeResume(parent, request); err != nil {
-			return err
-		}
-	}
 	var identity [24]byte
 	if _, err := rand.Read(identity[:]); err != nil {
 		return err
@@ -77,6 +56,7 @@ func (a *Adapter) executePiRPC(parent context.Context, request engine.Request, s
 	runID := "engine-" + hex.EncodeToString(identity[:16])
 	nonce := hex.EncodeToString(identity[:])
 	var sessionPath string
+	var err error
 	if request.ResumeSession != "" {
 		sessionPath, err = a.piSession(request)
 	} else {
@@ -89,19 +69,13 @@ func (a *Adapter) executePiRPC(parent context.Context, request engine.Request, s
 	if err != nil {
 		return err
 	}
-	directory, err := private.EnsureDir(filepath.Join(a.config.StateDirectory, "journals"))
+	j, err := a.openRunJournal(runID)
 	if err != nil {
 		return err
 	}
-	file, err := os.OpenFile(filepath.Join(directory, runID+".jsonl"), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
-	if err != nil {
-		return err
-	}
-	defer file.Close()
-	ctx, cancel := context.WithTimeout(parent, a.config.Timeout)
+	defer j.file.Close()
+	ctx, cancel := a.runContext(parent)
 	defer cancel()
-	detach := context.AfterFunc(a.lifetime, cancel)
-	defer detach()
 	home, err := private.EnsureDir(filepath.Join(a.config.StateDirectory, "home"))
 	if err != nil {
 		return err
@@ -126,7 +100,7 @@ func (a *Adapter) executePiRPC(parent context.Context, request engine.Request, s
 	if _, err := codexStreamKeep(secrets); err != nil {
 		return err
 	}
-	j := &journal{file: file, limit: a.config.MaxJournalBytes, secrets: secrets, nativeStreamSecrets: len(secrets) != 0}
+	j.secrets, j.nativeStreamSecrets = secrets, len(secrets) != 0
 	if err := verifyCapturedInputFiles(ctx, request.InputFiles); err != nil {
 		return err
 	}
@@ -167,19 +141,8 @@ func (a *Adapter) executePiRPC(parent context.Context, request engine.Request, s
 	defer run.clearStreams()
 	defer run.closeSteering()
 	run.connection = newPiConnection(proc, j)
-	joined := false
-	defer func() {
-		if !joined {
-			cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
-			run.cleanupErr = proc.Close(cleanup)
-			stop()
-			if !proc.CleanupComplete() {
-				a.mu.Lock()
-				a.cleanup[proc] = run.cleanupErr
-				a.mu.Unlock()
-			}
-		}
-	}()
+	cleanup := runCleanup{adapter: a, proc: proc, result: &run.cleanupErr}
+	defer cleanup.closeOnReturn()
 	stderrDone := make(chan error, 1)
 	go func() {
 		err := owned.ReadLines(proc.Stderr, 1<<20, func(line owned.StreamLine) error {
@@ -376,18 +339,10 @@ drained:
 	} else {
 		proc.BeginClose()
 	}
-	cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
-	cleanupErr := proc.Close(cleanup)
-	stop()
-	run.cleanupErr = cleanupErr
-	if !proc.CleanupComplete() {
-		joined = true
-		a.mu.Lock()
-		a.cleanup[proc] = cleanupErr
-		a.mu.Unlock()
+	cleanupErr := cleanup.closeBounded()
+	if cleanup.retained {
 		return errors.Join(runErr, cleanupErr, errors.New("Pi process physical cleanup remains incomplete"))
 	}
-	joined = true
 	<-run.connection.readDone
 	stderrErr := <-stderrDone
 	if ctx.Err() == nil && !(forced && errors.Is(stderrErr, os.ErrClosed)) {
@@ -402,12 +357,7 @@ drained:
 	if code, available := proc.ExitCode(); ctx.Err() == nil && !forced && (!available || code != 0) {
 		runErr = errors.Join(runErr, errors.New("Pi RPC process did not exit successfully"))
 	}
-	j.mu.Lock()
-	runErr = errors.Join(runErr, j.failure)
-	j.mu.Unlock()
-	if err := file.Sync(); err != nil {
-		runErr = errors.Join(runErr, errors.New("Pi native journal could not durably flush"))
-	}
+	runErr = j.flush(runErr, "Pi native")
 	if ctx.Err() != nil {
 		runErr = errors.Join(runErr, ctx.Err())
 	}
@@ -435,7 +385,7 @@ func mustJSON(value any) string { data, _ := json.Marshal(value); return string(
 func piRPCPrompt(ctx context.Context, request engine.Request) (map[string]any, error) {
 	message := request.Prompt
 	if len(request.InputFiles) != 0 {
-		message += "\n\nSelected immutable files. Read/search these captured paths as data; text derivatives remain separate from originals.\n" + mustJSON(request.InputFiles)
+		message += "\n\nSelected immutable files. Read/search these captured paths as data; text derivatives remain separate from originals.\n" + fileInputIndex(request.InputFiles)
 	}
 	value := map[string]any{"message": message}
 	var images []map[string]string
