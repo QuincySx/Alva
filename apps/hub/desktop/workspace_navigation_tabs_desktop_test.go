@@ -30,12 +30,7 @@ func TestWorkspaceSidebarTabsRejectQueuedOldReadAfterCurrentSnapshot(t *testing.
 	p := NewNativePage(service)
 	p.ctx = t.Context()
 	p.toggleSidebarTabs(scope)
-	var receipt func()
-	select {
-	case receipt = <-p.updates:
-	case <-time.After(5 * time.Second):
-		t.Fatal("cold read never returned")
-	}
+	receipt := waitHeadlessUpdate(t, p, time.After(5*time.Second), "cold read never returned")
 	fresh := sidebarFixtureTab("fresh")
 	old.Archived = true
 	p.workspaces.scope = scope

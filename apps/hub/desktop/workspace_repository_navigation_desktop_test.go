@@ -81,12 +81,7 @@ func finishRepositoryRead(t *testing.T, p *NativePage, tester *ui.Tester, reply 
 	timer := time.NewTimer(5 * time.Second)
 	defer timer.Stop()
 	for p.workspaces.navLoading {
-		select {
-		case apply := <-p.updates:
-			apply()
-		case <-timer.C:
-			t.Fatal("Git read receipt did not settle")
-		}
+		waitHeadlessUpdate(t, p, timer.C, "Git read receipt did not settle")()
 	}
 	tester.Frame()
 }
@@ -287,12 +282,7 @@ func TestWorkspaceRepositoryIndexRefreshCannotSupersedeColdWorktreeRead(t *testi
 	timer := time.NewTimer(5 * time.Second)
 	defer timer.Stop()
 	for p.workspaces.repositoriesLoading {
-		select {
-		case apply := <-p.updates:
-			apply()
-		case <-timer.C:
-			t.Fatal("repository index did not settle")
-		}
+		waitHeadlessUpdate(t, p, timer.C, "repository index did not settle")()
 	}
 	if !p.workspaces.navLoading {
 		t.Fatal("repository index consumed independent worktree loading")

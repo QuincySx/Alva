@@ -198,13 +198,8 @@ func settleDeveloperAuditFile(t *testing.T, p *NativePage, tester *ui.Tester, bu
 	t.Helper()
 	deadline := time.After(3 * time.Second)
 	for busy() {
-		select {
-		case apply := <-p.updates:
-			apply()
-			tester.Frame()
-		case <-deadline:
-			t.Fatal("audit file operation did not finish")
-		}
+		waitHeadlessUpdate(t, p, deadline, "audit file operation did not finish")()
+		tester.Frame()
 	}
 }
 

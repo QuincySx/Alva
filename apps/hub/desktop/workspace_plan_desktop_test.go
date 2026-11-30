@@ -16,15 +16,8 @@ import (
 
 func planMenuTester(p *NativePage) *ui.Tester {
 	return ui.NewTester(func(c *ui.Context) {
-		for {
-			select {
-			case update := <-p.updates:
-				update()
-			default:
-				ui.Column(c).FillWidth().Children(func() { p.buildWorkspacePlanMenuItem(c) })
-				return
-			}
-		}
+		p.drainUpdates()
+		ui.Column(c).FillWidth().Children(func() { p.buildWorkspacePlanMenuItem(c) })
 	}, 400, 180)
 }
 

@@ -164,12 +164,7 @@ func TestWorkspaceContextMeterWarnsAndRequestsCompaction(t *testing.T) {
 	if err := tester.Click("Compact context before the next request"); err != nil {
 		t.Fatal(err)
 	}
-	select {
-	case update := <-p.updates:
-		update()
-	case <-time.After(3 * time.Second):
-		t.Fatal("compaction request did not settle")
-	}
+	waitHeadlessUpdate(t, p, time.After(3*time.Second), "compaction request did not settle")()
 	tester.Frame()
 	if !p.Service.ContextCompactionPending(p.selected) || !tester.HasText("下次发送前压缩") || !tester.HasText("取消压缩") {
 		t.Fatal("manual compaction intent not shown", tester.Texts())

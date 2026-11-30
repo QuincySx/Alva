@@ -168,7 +168,7 @@ func TestWorkspaceFilesCanceledListingCannotReplaceReopenedTree(t *testing.T) {
 	current := p.workspaceActiveFileTree().folders["."]
 	close(store.release)
 	<-store.returned
-	settleResource(t, p, tester, func() bool { return len(p.updates) == 0 })
+	settleResource(t, p, tester, func() bool { return !hasHeadlessUpdates(p) })
 	if current == old || p.workspaceActiveFileTree().folders["."] != current || current.problem != "" || !current.loaded {
 		t.Fatal("late canceled read replaced the new listing")
 	}

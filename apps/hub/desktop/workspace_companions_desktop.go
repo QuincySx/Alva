@@ -1039,7 +1039,7 @@ func (p *NativePage) buildWorkspaceCompanionGroupChat(c *ui.Context) {
 // pollWorkspaceCompanions uses the existing observer clock; Build remains a
 // cold projection and this page does not own a timer or execution cancellation.
 func (p *NativePage) pollWorkspaceCompanions() {
-	if p.pane == "companions" && p.companions.kind == "group" && !p.companions.busy && p.workspaceCompanionGroupRunning() {
+	if p.companions.kind == "group" && !p.companions.busy && p.workspaceCompanionGroupRunning() {
 		p.loadWorkspaceCompanionGroup()
 	}
 }

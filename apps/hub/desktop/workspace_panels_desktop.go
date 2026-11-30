@@ -111,9 +111,6 @@ func (p *NativePage) workspacePanelTab(tab *hub.WorkspaceTab) workspacePanelTab 
 }
 
 func (p *NativePage) tickWorkspacePanels() {
-	if !p.workspaceResourcesVisible() || p.isWorkspaceSettings() {
-		return
-	}
 	if tab := p.workspaceActiveResource(); tab != nil {
 		if tick := p.resourcePanels.view(tab.Kind).tick; tick != nil {
 			tick(tab)

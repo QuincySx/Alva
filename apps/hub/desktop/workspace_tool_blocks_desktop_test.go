@@ -367,12 +367,7 @@ func TestWorkspaceToolFileJumpYieldsToLaterResourceNavigation(t *testing.T) {
 			case <-time.After(time.Second):
 				t.Fatal("the canceled store read did not finish")
 			}
-			select {
-			case update := <-p.updates:
-				update()
-			case <-time.After(time.Second):
-				t.Fatal("the older read did not report completion")
-			}
+			waitHeadlessUpdate(t, p, time.After(time.Second), "the older read did not report completion")()
 			tester.Frame()
 			active := p.workspaceActiveResource()
 			switch action {
@@ -425,7 +420,7 @@ func TestWorkspaceToolBlocksLateBodyReadIsDropped(t *testing.T) {
 	f.inspector.readEntered = nil
 	close(release)
 	deadline := time.Now().Add(time.Second)
-	for time.Now().Before(deadline) && len(f.p.updates) == 0 {
+	for time.Now().Before(deadline) && !hasHeadlessUpdates(f.p) {
 		time.Sleep(time.Millisecond)
 	}
 	tester.Frame()

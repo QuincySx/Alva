@@ -83,17 +83,15 @@ func TestNativeGatewayCredentialsExpireAcrossObserversAndClosedOwnerCannotRestar
 	defer local.Close(context.Background())
 	s.Gateway = local
 	first, other := NewNativePage(s), NewNativePage(s)
+	first.setPane("gateway")
+	other.setPane("gateway")
 	firstTester := ui.NewTester(first.buildGateway, 1000, 500)
 	otherTester := ui.NewTester(other.buildGateway, 1000, 500)
 	settle := func(p *NativePage, tester *ui.Tester) {
 		t.Helper()
 		deadline := time.Now().Add(3 * time.Second)
 		for time.Now().Before(deadline) {
-			select {
-			case update := <-p.updates:
-				update()
-			default:
-			}
+			p.drainUpdates()
 			tester.Frame()
 			if !p.gatewayBusy {
 				return
@@ -150,12 +148,7 @@ func TestNativeGatewayLateStartCallbackCannotPublishPreviousListenerCredentials(
 	s.Gateway = local
 	p := NewNativePage(s)
 	p.gatewayAction(true, 0)
-	var admitted func()
-	select {
-	case admitted = <-p.updates:
-	case <-time.After(3 * time.Second):
-		t.Fatal("Start did not return to its observer")
-	}
+	admitted := waitHeadlessUpdate(t, p, time.After(3*time.Second), "Start did not return to its observer")
 	previous := local.Snapshot().Generation
 	if err = local.Stop(t.Context()); err != nil {
 		t.Fatal(err)
@@ -179,12 +172,7 @@ func settleGatewayAction(t *testing.T, p *NativePage, action string) {
 	t.Helper()
 	timeout := time.After(3 * time.Second)
 	for p.gatewayBusy {
-		select {
-		case update := <-p.updates:
-			update()
-		case <-timeout:
-			t.Fatal(action + " did not settle")
-		}
+		waitHeadlessUpdate(t, p, timeout, action+" did not settle")()
 	}
 }
 

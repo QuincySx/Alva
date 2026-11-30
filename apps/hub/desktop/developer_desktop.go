@@ -90,10 +90,12 @@ func (p *NativePage) developerConnectionNames() map[string]string {
 	return names
 }
 func (p *NativePage) pollDeveloper() {
-	if p.pane != "developer" || p.Service.Developer == nil {
+	if p.Service.Developer == nil {
 		return
 	}
-	p.refreshDeveloperTargets()
+	if p.pane == "developer" {
+		p.refreshDeveloperTargets()
+	}
 	snapshot := p.Service.Developer.Snapshot()
 	if snapshot.ID != p.developer.snapshot.ID {
 		p.developer.reportExpanded = false

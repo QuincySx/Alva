@@ -59,14 +59,7 @@ func resourceTester(p *NativePage, width, height int) *ui.Tester {
 	return ui.NewTester(func(c *ui.Context) {
 		c.DisableAnimations() // This harness checks settled resource geometry and data.
 		p.applyPreferences(c)
-		for i := 0; i < 8; i++ {
-			select {
-			case update := <-p.updates:
-				update()
-			default:
-				i = 8
-			}
-		}
+		p.drainUpdates()
 		ui.Row(c).Fill().Children(func() {
 			viewport, _ := c.Size()
 			split := viewport >= 960 && !p.workspaceResourcesFullWidth()
@@ -520,14 +513,7 @@ func TestWorkspaceResourcesDropTargetKeepsVisibleCue(t *testing.T) {
 		c.DisableAnimations() // This fixture asserts a settled tab drop cue.
 		p.applyPreferences(c)
 		accent = c.Theme().Accent
-		for i := 0; i < 8; i++ {
-			select {
-			case update := <-p.updates:
-				update()
-			default:
-				i = 8
-			}
-		}
+		p.drainUpdates()
 		ui.Row(c).Fill().Children(func() {
 			ui.Box(c).Grow(1).FillHeight()
 			p.buildWorkspaceResources(c, true)
@@ -709,7 +695,7 @@ func TestWorkspaceResourcesMetadataReadCancelsAndIsolatesSessionABA(t *testing.T
 	settleResource(t, p, tester, func() bool { return p.workspaceResourceSession().loaded })
 	current := p.workspaceResourceSession()
 	close(store.release)
-	settleResource(t, p, tester, func() bool { return len(p.updates) == 0 })
+	settleResource(t, p, tester, func() bool { return !hasHeadlessUpdates(p) })
 	if p.workspaceResourceSession() != current || current.problem != "" || current.loading || p.resources.session != a.ID {
 		t.Fatal("old A read contaminated the replacement A observation", current)
 	}

@@ -302,7 +302,7 @@ func TestCanceledPickerRetainsUnadoptedCommittedCapturedFile(t *testing.T) {
 			if !beforeReceipt {
 				// The released capture returns, drops its claim and queues its
 				// adoption receipt as the very next step.
-				for !workspaceReferenceOwnerIdle(p) || len(p.updates) == 0 {
+				for !workspaceReferenceOwnerIdle(p) || !hasHeadlessUpdates(p) {
 					time.Sleep(time.Millisecond)
 				}
 				p.closeWorkspacePicker()

@@ -322,12 +322,7 @@ func TestWorkspacePickerFallsBelowWholeCardWhenTopHasNoRoom(t *testing.T) {
 	// This isolated composer host has no NativePage.Build queue drain.
 	deadline := time.After(5 * time.Second)
 	for p.picker.loading {
-		select {
-		case apply := <-p.updates:
-			apply()
-		case <-deadline:
-			t.Fatal("composer query did not return")
-		}
+		waitHeadlessUpdate(t, p, deadline, "composer query did not return")()
 	}
 	tester.Frame()
 	panel, present := tester.Find("Workspace picker")

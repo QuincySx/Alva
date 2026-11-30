@@ -1,5 +1,5 @@
 // INPUT: testing, reflect, MyGo headless Tester and durable Hub service fixtures
-// OUTPUT: Native Hub startup, terminal ownership, sidebar freshness without changing page/cursor and no-outcome-before-first-Turn regressions
+// OUTPUT: Native Hub startup, batched FIFO dispatch, terminal ownership, sidebar freshness without changing page/cursor and no-outcome-before-first-Turn regressions
 // POS: [L7 Hub product] No window launch, external model or subprocess execution
 //go:build desktop
 
@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/apps/hub/product"
@@ -212,5 +213,69 @@ func TestNewTaskWithoutTurnShowsNoStatus(t *testing.T) {
 	}
 	if len(requests) != 0 {
 		t.Fatal("status observation executed an engine")
+	}
+}
+
+func hasHeadlessUpdates(p *NativePage) bool {
+	p.updatesMu.Lock()
+	defer p.updatesMu.Unlock()
+	return len(p.updates) > 0
+}
+
+// Take a single receipt so tests can delay it across a navigation or cancel.
+func waitHeadlessUpdate(t *testing.T, p *NativePage, deadline <-chan time.Time, problem string) func() {
+	t.Helper()
+	for {
+		p.updatesMu.Lock()
+		if len(p.updates) > 0 {
+			next := p.updates[0]
+			p.updates[0] = nil
+			p.updates = p.updates[1:]
+			p.updatesMu.Unlock()
+			return next
+		}
+		p.updatesMu.Unlock()
+		select {
+		case <-deadline:
+			t.Fatal(problem)
+		case <-time.After(time.Millisecond):
+		}
+	}
+}
+
+func TestHeadlessDispatchDrainsBatchInOrder(t *testing.T) {
+	service, _ := fixture(t)
+	p := NewNativePage(service)
+	tester := ui.NewTester(workspaceStaticView(p), 1240, 850)
+	var applied []int
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for i := 0; i < 32; i++ {
+			p.dispatch(func() {
+				applied = append(applied, i)
+				if i == 0 {
+					p.dispatch(func() { applied = append(applied, 32) })
+				}
+			})
+		}
+	}()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("headless dispatch blocked before the next frame")
+	}
+	tester.Frame()
+	if len(applied) != 32 {
+		t.Fatalf("first frame applied %d updates", len(applied))
+	}
+	tester.Frame()
+	if len(applied) != 33 {
+		t.Fatalf("next frame left %d applied updates", len(applied))
+	}
+	for i, value := range applied {
+		if i != value {
+			t.Fatalf("update %d ran at position %d", value, i)
+		}
 	}
 }

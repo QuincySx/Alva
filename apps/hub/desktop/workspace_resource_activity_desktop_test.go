@@ -144,12 +144,7 @@ func TestWorkspaceActivityReadCannotReplaceReopenedSessionTab(t *testing.T) {
 	})
 	newRead := p.resources.activity.readAt
 	close(held.resume)
-	select {
-	case apply := <-p.updates:
-		apply()
-	case <-time.After(5 * time.Second):
-		t.Fatal("late activity read did not return")
-	}
+	waitHeadlessUpdate(t, p, time.After(5*time.Second), "late activity read did not return")()
 	if p.resources.activity.readAt != newRead || p.resources.activity.problem != "" {
 		t.Fatal("the previous observation changed the reopened tab", p.resources.activity)
 	}

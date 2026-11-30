@@ -81,9 +81,10 @@ func TestDiagnosticHubUsesActualSessionOwnerAndProtectsCredentialPanes(t *testin
 			case fn := <-queue:
 				fn()
 				tester.Frame()
-			case fn := <-page.updates:
-				fn()
-				tester.Frame()
+			case <-time.After(time.Millisecond):
+				if hasHeadlessUpdates(page) {
+					tester.Frame()
+				}
 			case err := <-done:
 				if err != nil {
 					t.Fatal(err)
@@ -122,11 +123,12 @@ func TestDiagnosticHubUsesActualSessionOwnerAndProtectsCredentialPanes(t *testin
 	action("create", "create_session", map[string]string{"title": "Diagnostic local fixture"})
 	for page.selected == "" || page.busy || page.sessionLoading || page.polling || page.chat.Busy {
 		select {
-		case fn := <-page.updates:
-			fn()
-			tester.Frame()
 		case <-ctx.Done():
 			t.Fatal("actual product create did not finish")
+		case <-time.After(time.Millisecond):
+			if hasHeadlessUpdates(page) {
+				tester.Frame()
+			}
 		}
 	}
 	if page.problem != "" {
@@ -275,9 +277,10 @@ func (h *hubDiagnosticTest) pump(t *testing.T, call func() error) {
 		case fn := <-h.queue:
 			fn()
 			h.tester.Frame()
-		case fn := <-h.page.updates:
-			fn()
-			h.tester.Frame()
+		case <-time.After(time.Millisecond):
+			if hasHeadlessUpdates(h.page) {
+				h.tester.Frame()
+			}
 		case err := <-done:
 			if err != nil {
 				t.Fatal(err)

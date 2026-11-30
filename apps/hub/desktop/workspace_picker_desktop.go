@@ -656,18 +656,9 @@ func (p *NativePage) chooseWorkspacePicker() {
 	}()
 }
 
-// A superseded query must not occupy the bounded headless UI queue while a
-// newer query is waiting. Native windows keep their normal dispatch owner.
+// Superseded query results need no UI update.
 func (p *NativePage) dispatchWorkspacePicker(ctx context.Context, apply func()) {
-	if ctx.Err() != nil {
-		return
-	}
-	if p.window != nil {
+	if ctx.Err() == nil {
 		p.dispatch(apply)
-		return
-	}
-	select {
-	case p.updates <- apply:
-	case <-ctx.Done():
 	}
 }

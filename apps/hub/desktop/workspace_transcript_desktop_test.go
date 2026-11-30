@@ -472,6 +472,17 @@ func TestWorkspaceTranscriptLateDetailReadCannotRefillClearedSelection(t *testin
 	}
 }
 
+func TestWorkspaceTranscriptCompanionReadingWidth(t *testing.T) {
+	p, _, _ := transcriptPageFixture(t, false, false)
+	p.pane = "companions"
+	tester := ui.NewTester(p.chat.BuildMessages, 1400, 960)
+	history, visible := tester.Find("Message history")
+	content, found := tester.Find("Message content attempt/reply")
+	if !visible || !found || content.W != 760 || content.X != history.X+(history.W-content.W)/2 {
+		t.Fatal("companion reply lost its centered reading column", history, content)
+	}
+}
+
 func TestWorkspaceTranscriptCanonicalMessagesInBothAppearances(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		for _, width := range []int{960, 1440} {

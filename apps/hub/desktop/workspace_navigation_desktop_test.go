@@ -158,7 +158,7 @@ func TestWorkspaceNavigationRejectsChildReceiptAfterProjectReload(t *testing.T) 
 	current := p.navigation.projects[path]
 	close(probe.release)
 	deadline := time.Now().Add(3 * time.Second)
-	for len(p.updates) == 0 && time.Now().Before(deadline) {
+	for !hasHeadlessUpdates(p) && time.Now().Before(deadline) {
 		time.Sleep(time.Millisecond)
 	}
 	tester.Frame()

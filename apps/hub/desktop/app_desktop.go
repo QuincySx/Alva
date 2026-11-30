@@ -12,7 +12,9 @@ import (
 	"github.com/QuincySx/Alva/apps/gateway"
 	"io"
 	"log/slog"
+	"math"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/QuincySx/Alva/apps/hub"
@@ -31,6 +33,7 @@ import (
 )
 
 type NativePage struct {
+	sessionViewState
 	layout                         workspaceLayoutState
 	layoutPersistence              workspaceLayoutPersistence
 	navigation                     workspaceNavigationState
@@ -121,32 +124,15 @@ type NativePage struct {
 	ctx                            context.Context
 	list                           ui.ListState
 	targets                        []hub.Target
-	approvals                      []security.ApprovalRequest
 	approvalSubmitting             map[string]bool
 	approvalEpoch                  uint64
-	approvalReadProblem            string
-	approvalsCurrent               bool
-	pane, configDraft              string
-	aepDraft                       string
-	commandDraft                   string
-	toolsDraft                     string
 	gatewayCredentials             string
 	gatewayGeneration              uint64
 	gatewayStatus                  gateway.LocalSnapshot
 	gatewayBusy                    bool
-	questions                      []interaction.Question
 	questionSubmitting             map[string]bool
 	questionEpoch                  uint64
-	questionReadProblem            string
-	questionsCurrent               bool
-	questionID, questionText       string
-	questionSelected               map[int]bool
-	browserDraft                   string
 	webReader                      workspaceBrowserState
-	handoffText                    string
-	automation                     automationPane
-	media                          MediaPane
-	decoderFFmpeg, decoderProbe    string
 	player                         localPlayback
 	audioVoice                     func([]float32) audioVoice
 	audioOutputError               func() error
@@ -156,28 +142,18 @@ type NativePage struct {
 	playerFrames                   int
 	playerPosition, playerDuration int64
 	playerSeek                     string
-	settings                       hub.Settings
 	settingsForm                   settingsFormState
 	mcpNotice                      mcpApprovalNotice
 	rules                          rulesPageState
-	sessionModelOptions            workspaceSessionModelOptionsState
-	wait                           waitPane
 	paneBusy                       bool
-	inspectBranch, inspectQuery    string
-	inspectLoadedQuery             string
-	inspectGroup                   string
+	inspectQuery                   string
 	inspectExportChildren          bool
 	inspectExportBusy              bool
-	inspectExportPath              string
-	inspectPage                    product.InspectorPage
 	inspectURI                     string
-	inspectText                    agentcontext.TextPage
-	inspectAfter                   []uint64
 	inspectCursor                  uint64
-	inspectPath                    []product.ChildHop
-	inspectFrames                  []InspectorFrame
 	inspectList                    ui.ListState
-	updates                        chan func()
+	updatesMu                      sync.Mutex
+	updates                        []func()
 	team                           hub.TeamDetail
 	teamLead, teamWorker           string
 	workerName, workerDraft        string
@@ -190,27 +166,61 @@ type NativePage struct {
 	teamList                       ui.ListState
 	workerList                     ui.ListState
 	editClaims                     []hub.ResourceClaim
-	worktreePatch                  product.WorktreePatchPage
-	worktreeOffset                 int
-	worktreeConfirm                string
-	worktreePatchID                string
 	worktreeList                   ui.ListState
 	turnChanges                    workspaceTurnChangesState
 	git                            workspaceGitState
 	features                       workspaceFeaturesPane
 	data                           workspaceDataState
-	shellJobs                      []product.ShellJob
 	shellJobList                   ui.ListState
 	location                       workspaceLocationState
+}
+
+type sessionViewState struct {
+	approvals                   []security.ApprovalRequest
+	approvalReadProblem         string
+	approvalsCurrent            bool
+	pane, configDraft           string
+	aepDraft                    string
+	commandDraft                string
+	toolsDraft                  string
+	questions                   []interaction.Question
+	questionReadProblem         string
+	questionsCurrent            bool
+	questionID, questionText    string
+	questionSelected            map[int]bool
+	browserDraft                string
+	handoffText                 string
+	automation                  automationPane
+	media                       MediaPane
+	decoderFFmpeg, decoderProbe string
+	settings                    hub.Settings
+	sessionModelOptions         workspaceSessionModelOptionsState
+	wait                        waitPane
+	inspectBranch               string
+	inspectLoadedQuery          string
+	inspectGroup                string
+	inspectExportPath           string
+	inspectPage                 product.InspectorPage
+	inspectText                 agentcontext.TextPage
+	inspectAfter                []uint64
+	inspectPath                 []product.ChildHop
+	inspectFrames               []InspectorFrame
+	worktreePatch               product.WorktreePatchPage
+	worktreeOffset              int
+	worktreeConfirm             string
+	worktreePatchID             string
+	shellJobs                   []product.ShellJob
 }
 
 func NewNativePage(service *product.HubService) *NativePage {
 	model := view.NewModel(service.Demo)
 	chat := view.NewNativeView(model)
+	// The Hub row renderer sets the reading width for workspace and companion conversations.
+	chat.MessageMaxWidth = math.MaxFloat32
 	chat.LargePasteHint = "Pasted text exceeds 32 KiB. Use Attach file: raw bytes are stored and only an explicit reference is sent."
 	markdownOptions := modules.NewRegistry().Options()
 	chat.SetMarkdownOptions(markdownOptions)
-	page := &NativePage{Service: service, model: model, chat: chat, title: "New conversation", drafts: make(map[string]string), ctx: context.Background(), targets: service.AvailableTargets(), updates: make(chan func(), 8), transcript: product.NewTranscriptWindow(0)}
+	page := &NativePage{Service: service, model: model, chat: chat, title: "New conversation", drafts: make(map[string]string), ctx: context.Background(), targets: service.AvailableTargets(), transcript: product.NewTranscriptWindow(0)}
 	page.resourcePanels = page.bindWorkspacePanels()
 	page.referenceOwner = &workspaceReferenceOwner{service: service}
 	page.trace.markdown = markdownOptions
@@ -304,13 +314,24 @@ func (p *NativePage) dispatch(fn func()) {
 	}
 	if p.window != nil {
 		p.window.Update(apply)
-	} else {
-		select {
-		case p.updates <- apply:
-		case <-p.ctx.Done():
-		}
+	} else if p.ctx.Err() == nil {
+		p.updatesMu.Lock()
+		p.updates = append(p.updates, apply)
+		p.updatesMu.Unlock()
 	}
 }
+
+// Callbacks can enqueue further work. Leave it for the next frame.
+func (p *NativePage) drainUpdates() {
+	p.updatesMu.Lock()
+	batch := p.updates
+	p.updates = nil
+	p.updatesMu.Unlock()
+	for _, apply := range batch {
+		apply()
+	}
+}
+
 func (p *NativePage) setPane(name string) {
 	p.traceUI("open_pane")
 	previousPane := p.pane
@@ -342,6 +363,9 @@ func (p *NativePage) setPane(name string) {
 		p.media = MediaPane{}
 	}
 	p.pane = name
+	if name == "gateway" {
+		p.observeGateway()
+	}
 	if name == "" {
 		p.resources.suppressed = false
 	}
@@ -421,40 +445,7 @@ func (p *NativePage) selectSessionNavigation(id string, change func()) {
 	p.resetSubagents()
 	p.workspaceThreadReset()
 	p.thread.aroundSequence, p.pendingAround = p.pendingAround, 0
-	p.pane = ""
-	p.configDraft = ""
-	p.aepDraft = ""
-	p.commandDraft = ""
-	p.toolsDraft = ""
-	p.shellJobs = nil
-	p.approvals = nil
-	p.approvalReadProblem = ""
-	p.questions = nil
-	p.questionReadProblem = ""
-	p.approvalsCurrent, p.questionsCurrent = false, false
-	p.questionID, p.questionText = "", ""
-	p.questionSelected = nil
-	p.browserDraft = ""
-	p.handoffText = ""
-	p.automation = automationPane{}
-	p.worktreePatch = product.WorktreePatchPage{}
-	p.worktreeOffset = 0
-	p.worktreeConfirm = ""
-	p.worktreePatchID = ""
-	p.media = MediaPane{}
-	p.decoderFFmpeg, p.decoderProbe = "", ""
-	p.settings = hub.Settings{}
-	p.sessionModelOptions = workspaceSessionModelOptionsState{}
-	p.wait = waitPane{}
-	p.inspectPage = product.InspectorPage{}
-	p.inspectGroup = ""
-	p.inspectExportPath = ""
-	p.inspectLoadedQuery = ""
-	p.inspectText = agentcontext.TextPage{}
-	p.inspectBranch = ""
-	p.inspectPath = nil
-	p.inspectFrames = nil
-	p.inspectAfter = nil
+	p.sessionViewState = sessionViewState{}
 	p.model.Messages = nil
 	p.model.ActiveRunID = ""
 	p.model.Status = view.Idle
@@ -575,15 +566,28 @@ func (p *NativePage) poll() {
 	p.observePermissionDefault()
 	p.observeWorkspaceVoice()
 	p.observeWorkspaceResources()
-	p.tickWorkspacePanels()
-	p.pollWorkspaceFile(time.Now())
-	p.pollWorkspaceCompanions()
+	if p.workspaceResourcesVisible() && !p.isWorkspaceSettings() {
+		p.tickWorkspacePanels()
+		p.pollWorkspaceFile(time.Now())
+	} else if media := &p.resources.fileMedia; media.load != nil || media.key.kind != workspaceFileMediaNone {
+		// Release hidden players and reap outstanding decoder loads.
+		p.syncWorkspaceFileMedia()
+	}
+	if p.pane == "companions" {
+		p.pollWorkspaceCompanions()
+	}
 	p.observePreferences()
 	p.flushWorkspaceLayoutPreferences(false)
 	p.observeConnections()
-	p.pollDeveloper()
-	p.observeGateway()
-	p.pollTrace()
+	if p.pane == "developer" || p.developer.snapshot.State == "running" {
+		p.pollDeveloper()
+	}
+	if p.pane == "gateway" || p.gatewayStatus.Running || p.gatewayBusy {
+		p.observeGateway()
+	}
+	if p.trace.active {
+		p.pollTrace()
+	}
 	p.pollRuntimeStatus()
 	if p.selected == "" || p.polling || p.busy {
 		return
@@ -1054,14 +1058,7 @@ func (p *NativePage) Build(c *ui.Context) {
 	if p.diagnosticFrame != nil {
 		defer p.diagnosticFrame()
 	}
-	for i := 0; i < 8; i++ {
-		select {
-		case update := <-p.updates:
-			update()
-		default:
-			i = 8
-		}
-	}
+	p.drainUpdates()
 	p.html.follow(p.selected)
 	p.observeWorkspaceVoice()
 	p.restoreWorkspacePane()
@@ -1154,9 +1151,7 @@ func (p *NativePage) buildWorkspaceMainContent(c *ui.Context) {
 				p.buildWorkspaceTrace(c)
 				return
 			}
-			p.chat.MessageMaxWidth, p.chat.AlignMessagesStart = 960, true
 			p.buildWorkspaceTranscript(c)
-			p.chat.MessageMaxWidth, p.chat.AlignMessagesStart = 0, false
 			p.buildInteractionJump(c)
 			ui.Column(c).FillWidth().MinWidth(0).MaxWidth(960).AlignSelf(ui.Start).Children(func() {
 				p.buildWorkspaceComposer(c)

@@ -254,36 +254,46 @@ func (p *NativePage) bindingTool(binding workspaceTranscriptBinding, id string) 
 // anchors remain owned by the shared NativeView.
 func newWorkspaceTranscriptRenderer(p *NativePage, options *markdown.Options) func(*ui.Context, view.Message) bool {
 	return func(c *ui.Context, row view.Message) bool {
-		current := p.transcriptBinding()
-		if row.Role == "Work trace" {
-			p.buildWorkspaceProcess(c, row.ID, options)
-			return true
+		width, alignment := float32(960), ui.Start
+		if p.pane == "companions" {
+			width, alignment = 760, ui.Center
 		}
-		if row.Role == "You" {
-			p.buildWorkspaceUserTurn(c, row)
-			return true
-		}
-		if block, shown := p.transcriptBlocks[row.ID]; shown {
-			switch {
-			case block.Kind == product.BlockKindInteraction:
-				p.buildWorkspaceInteractionCard(c, row, block)
-				return true
-			case block.Usage != nil:
-				buildWorkspaceUsageLine(c, row.ID, *block.Usage)
-				return true
-			case block.Context != nil:
-				p.buildWorkspaceContextStatus(c, row.ID, block)
-				return true
-			}
-		}
-		tool, exists := p.transcriptTools[row.ID]
-		if !exists {
-			p.buildWorkspaceTranscriptMessage(c, row, current, options)
-			return true
-		}
-		p.buildWorkspaceToolBlock(c, row, tool, current)
+		ui.Column(c).FillWidth().MinWidth(0).MaxWidth(width).AlignSelf(alignment).Children(func() {
+			p.buildWorkspaceTranscriptRow(c, row, options)
+		})
 		return true
 	}
+}
+
+func (p *NativePage) buildWorkspaceTranscriptRow(c *ui.Context, row view.Message, options *markdown.Options) {
+	current := p.transcriptBinding()
+	if row.Role == "Work trace" {
+		p.buildWorkspaceProcess(c, row.ID, options)
+		return
+	}
+	if row.Role == "You" {
+		p.buildWorkspaceUserTurn(c, row)
+		return
+	}
+	if block, shown := p.transcriptBlocks[row.ID]; shown {
+		switch {
+		case block.Kind == product.BlockKindInteraction:
+			p.buildWorkspaceInteractionCard(c, row, block)
+			return
+		case block.Usage != nil:
+			buildWorkspaceUsageLine(c, row.ID, *block.Usage)
+			return
+		case block.Context != nil:
+			p.buildWorkspaceContextStatus(c, row.ID, block)
+			return
+		}
+	}
+	tool, exists := p.transcriptTools[row.ID]
+	if !exists {
+		p.buildWorkspaceTranscriptMessage(c, row, current, options)
+		return
+	}
+	p.buildWorkspaceToolBlock(c, row, tool, current)
 }
 
 func (p *NativePage) transcriptAuthor(row view.Message) (string, string) {

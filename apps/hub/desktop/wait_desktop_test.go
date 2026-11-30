@@ -191,12 +191,7 @@ func TestNativeWaitWidgetsSaveWithoutExecutingAndExplicitlyContinue(t *testing.T
 	// Hold one already-completed background read across another window's
 	// continuation and a newer explicit Refresh, then deliver it last.
 	observer.poll()
-	var stale func()
-	select {
-	case stale = <-observer.updates:
-	case <-time.After(3 * time.Second):
-		t.Fatal("observer read did not finish")
-	}
+	stale := waitHeadlessUpdate(t, observer, time.After(3*time.Second), "observer read did not finish")
 	click("Continue this waiting Turn")
 	waitNativePage(t, tester, page, func() bool { return page.detail.Session.Status == engine.Succeeded && !app.Runtime.SessionActive(s.ID) })
 	actual, err := app.Store.BranchTurn(t.Context(), s.ID, page.wait.View.BranchID)
