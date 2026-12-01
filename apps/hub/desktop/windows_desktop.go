@@ -57,7 +57,11 @@ func (m *nativeWindows) open(sessionID string) error {
 	p.window.OnMinimize(p.resources.fileMedia.reset)
 	p.window.OnRestore(p.syncWorkspaceFileMedia)
 	p.window.OnClosed(func() {
-		p.html.close()
+		for _, v := range p.middlePluginRegistry.plugins {
+			if v.Close != nil {
+				v.Close()
+			}
+		}
 		p.referenceOwner.close()
 		p.closeWorkspaceResources()
 		p.resources.fileMedia.close()

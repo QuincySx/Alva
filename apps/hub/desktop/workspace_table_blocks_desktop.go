@@ -125,12 +125,18 @@ func (t *transcriptTables) scope(session, row, text string, streaming bool, buil
 		build()
 		return
 	}
+	restore := t.bindScope(MiddleDocumentScope{SessionID: session, RowID: row, Text: text, Streaming: streaming})
+	defer restore()
+	build()
+}
+
+func (t *transcriptTables) bindScope(scope MiddleDocumentScope) func() {
+	session, row, text, streaming := scope.SessionID, scope.RowID, scope.Text, scope.Streaming
 	previousSession, previousRow, previousText, previousStreaming := t.session, t.row, t.text, t.streaming
 	t.session, t.row, t.text, t.streaming = session, row, text, streaming
-	defer func() {
+	return func() {
 		t.session, t.row, t.text, t.streaming = previousSession, previousRow, previousText, previousStreaming
-	}()
-	build()
+	}
 }
 
 // entry builds a table once per source text and keeps it, bounded by count

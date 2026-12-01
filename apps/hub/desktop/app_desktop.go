@@ -29,78 +29,74 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
-	"github.com/egoist/mygo/ui/markdown/parser"
 )
 
 type NativePage struct {
 	sessionViewState
-	layout                         workspaceLayoutState
-	layoutPersistence              workspaceLayoutPersistence
-	navigation                     workspaceNavigationState
-	attention                      workspaceAttentionState
-	workspaces                     workspaceDeveloperState
-	workspacesHistoryList          ui.ListState
-	settingsScope                  workspaceSettingsScopeState
-	projectMemory                  *workspaceMemoryPane
-	workspaceAutomationIndex       workspaceAutomationIndexState
-	runtimeStatus                  workspaceRuntimeState
-	diagnosticLog                  *slog.Logger
-	diagnosticFrame                func()
-	diagnosticChanged              func()
-	Service                        *product.HubService
-	developer                      developerPane
-	preferences                    preferencesPane
-	connections                    modelConnectionsPane
-	goal                           workspaceGoalState
-	search                         workspaceSearchState
-	sessionOps                     sessionOpsState
-	thread                         workspaceThreadState
-	pendingAround                  uint64
-	companions                     workspaceCompanionState
-	resources                      workspaceResourcesState
-	resourcePanels                 workspacePanelDirectory
-	voice                          workspaceVoiceState
-	composer                       workspaceComposerState
-	durableDrafts                  workspaceDraftsState
-	engineInteractions             workspaceEngineInteractionsState
-	picker                         workspacePickerState
-	composerSelections             map[string][]product.ComposerPreparation
-	planModes                      map[string]bool
-	planLoaded                     map[string]bool
-	permissionPolicies             map[string]hub.PermissionPolicy
-	homePermissionScope            string
-	permissionDefault              permissionDefaultState
-	security                       workspaceSecurityState
-	pendingFirstSend               string
-	pendingFirstPrompt             string
-	pendingFirstSelections         []product.ComposerPreparation
-	pendingFirstReferences         []product.DraftReferenceSelection
-	pendingFirstFiles              []product.ComposerFileSelection
-	pendingFirstDraft              workspaceDraftSubmission
-	composerFiles                  map[string][]product.ComposerFileSelection
-	composerFileRecords            map[string]hub.ComposerFile
-	composerFilePending            map[string][]workspaceComposerPendingFile
-	workspaceFiles                 map[string][]workspaceSelectedFile
-	workspaceReferences            map[string][]product.DraftReferenceSelection
-	referenceOwner                 *workspaceReferenceOwner
-	workspaceReturn                workspaceReturnState
-	stopRequests                   map[string]string
-	stopRetry                      map[string]bool
-	model                          *view.Model
-	chat                           *view.NativeView
-	transcript                     *product.TranscriptWindow
-	transcriptRows                 []view.Message
-	transcriptBlocks               map[string]product.Block
-	transcriptHandoffs             map[string]product.Block
-	transcriptTools                map[string]transcriptTool
-	transcriptSkipped              map[string]bool // Turn IDs whose savepoint was skipped
-	process                        workspaceProcessState
-	toolBlocks                     workspaceToolBlocks
-	interactionCards               workspaceInteractionCards
-	charts                         *transcriptCharts
-	tables                         *transcriptTables
-	html                           *transcriptHTML
-	mermaid                        *transcriptMermaid
+	layout                   workspaceLayoutState
+	layoutPersistence        workspaceLayoutPersistence
+	navigation               workspaceNavigationState
+	attention                workspaceAttentionState
+	workspaces               workspaceDeveloperState
+	workspacesHistoryList    ui.ListState
+	settingsScope            workspaceSettingsScopeState
+	projectMemory            *workspaceMemoryPane
+	workspaceAutomationIndex workspaceAutomationIndexState
+	runtimeStatus            workspaceRuntimeState
+	diagnosticLog            *slog.Logger
+	diagnosticFrame          func()
+	diagnosticChanged        func()
+	Service                  *product.HubService
+	developer                developerPane
+	preferences              preferencesPane
+	connections              modelConnectionsPane
+	goal                     workspaceGoalState
+	search                   workspaceSearchState
+	sessionOps               sessionOpsState
+	thread                   workspaceThreadState
+	pendingAround            uint64
+	companions               workspaceCompanionState
+	resources                workspaceResourcesState
+	resourcePanels           workspacePanelDirectory
+	voice                    workspaceVoiceState
+	composer                 workspaceComposerState
+	durableDrafts            workspaceDraftsState
+	engineInteractions       workspaceEngineInteractionsState
+	picker                   workspacePickerState
+	composerSelections       map[string][]product.ComposerPreparation
+	planModes                map[string]bool
+	planLoaded               map[string]bool
+	permissionPolicies       map[string]hub.PermissionPolicy
+	homePermissionScope      string
+	permissionDefault        permissionDefaultState
+	security                 workspaceSecurityState
+	pendingFirstSend         string
+	pendingFirstPrompt       string
+	pendingFirstSelections   []product.ComposerPreparation
+	pendingFirstReferences   []product.DraftReferenceSelection
+	pendingFirstFiles        []product.ComposerFileSelection
+	pendingFirstDraft        workspaceDraftSubmission
+	composerFiles            map[string][]product.ComposerFileSelection
+	composerFileRecords      map[string]hub.ComposerFile
+	composerFilePending      map[string][]workspaceComposerPendingFile
+	workspaceFiles           map[string][]workspaceSelectedFile
+	workspaceReferences      map[string][]product.DraftReferenceSelection
+	referenceOwner           *workspaceReferenceOwner
+	workspaceReturn          workspaceReturnState
+	stopRequests             map[string]string
+	stopRetry                map[string]bool
+	model                    *view.Model
+	chat                     *view.NativeView
+	transcript               *product.TranscriptWindow
+	transcriptRows           []view.Message
+	transcriptBlocks         map[string]product.Block
+	transcriptHandoffs       map[string]product.Block
+	transcriptTools          map[string]transcriptTool
+	transcriptSkipped        map[string]bool // Turn IDs whose savepoint was skipped
+	process                  workspaceProcessState
+	toolBlocks               workspaceToolBlocks
+	interactionCards         workspaceInteractionCards
+	middlePluginRegistry
 	transcriptMarkdown             *markdown.Options // the Message Stream's, shared with sub-agent conversations
 	trace                          workspaceTraceState
 	subagents                      workspaceSubagentsState
@@ -229,23 +225,8 @@ func NewNativePage(service *product.HubService) *NativePage {
 	}
 	chat.Send = page.send
 	chat.Stop = page.stop
-	// Project Markdown shares these native chart, pipe-table and Mermaid renderers.
-	// The Message Stream also adds table data and HTML blocks.
-	page.charts = newTranscriptCharts()
-	page.tables = newTranscriptTables()
-	page.html = newTranscriptHTML(page.dispatch)
-	page.mermaid = newTranscriptMermaid()
-	transcriptOptions := modules.NewRegistry().Options()
-	transcriptOptions.Code["chart"] = page.charts.render
-	transcriptOptions.Code["table"] = page.tables.renderCode
-	transcriptOptions.Code["html"] = page.html.render
-	transcriptOptions.Code["mermaid"] = page.mermaid.render
-	transcriptOptions.Block = func(c *ui.Context, d *parser.Document, i int) bool {
-		page.mermaid.noteBlock(d, i)
-		return page.tables.renderBlock(c, d, i)
-	}
-	chat.RenderMessage = newWorkspaceTranscriptRenderer(page, transcriptOptions)
-	page.transcriptMarkdown = transcriptOptions
+	page.bindMiddlePlugins()
+	chat.RenderMessage = newWorkspaceTranscriptRenderer(page, page.transcriptMarkdown)
 	page.observeGateway()
 	return page
 }
@@ -1059,7 +1040,11 @@ func (p *NativePage) Build(c *ui.Context) {
 		defer p.diagnosticFrame()
 	}
 	p.drainUpdates()
-	p.html.follow(p.selected)
+	for _, v := range p.middlePluginRegistry.plugins {
+		if v.Follow != nil && !p.disabled[v.ID] {
+			v.Follow(p.selected)
+		}
+	}
 	p.observeWorkspaceVoice()
 	p.restoreWorkspacePane()
 	p.observePreferences()

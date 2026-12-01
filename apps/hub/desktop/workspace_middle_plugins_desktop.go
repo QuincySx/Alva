@@ -1,0 +1,208 @@
+// INPUT: Trusted compiled MyGo renderers and document-local product blocks
+// OUTPUT: Per-window MiddlePlugin registration, render scopes and enabled descriptors
+// POS: [L7 Hub UI] Composes native transcript and project Markdown renderers and owns their view lifecycle.
+//go:build desktop
+
+package hubdesktop
+
+import (
+	"errors"
+	"maps"
+	"regexp"
+	"strings"
+
+	"github.com/QuincySx/Alva/apps/hub/product"
+	"github.com/QuincySx/Alva/apps/ui/modules"
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/markdown"
+	"github.com/egoist/mygo/ui/markdown/parser"
+)
+
+type UIPluginCategory string
+
+const (
+	UIPluginDynamic UIPluginCategory = "dynamic"
+	UIPluginMedia   UIPluginCategory = "media"
+	UIPluginBlock   UIPluginCategory = "block"
+)
+
+type UIPluginDescriptor struct {
+	ID, Name string
+	Category UIPluginCategory
+	Enabled  bool
+}
+type MiddleSurface uint8
+
+const (
+	MiddleSurfaceTranscript MiddleSurface = 1 << iota
+	MiddleSurfaceResourceMarkdown
+)
+
+type MiddleDocumentScope struct {
+	Surface                                   MiddleSurface
+	SessionID, BranchID, ChildID, RowID, Text string
+	Generation                                uint64
+	Streaming                                 bool
+}
+
+func documentScope(surface MiddleSurface, b workspaceTranscriptBinding, row, text string, streaming bool) MiddleDocumentScope {
+	return MiddleDocumentScope{surface, b.session, b.branch, b.child, row, text, b.generation, streaming}
+}
+
+type MiddlePlugin struct {
+	ID, Name     string
+	Category     UIPluginCategory
+	Surfaces     MiddleSurface
+	Code         map[string]func(*ui.Context, *markdown.CodeBlockView)
+	NoteBlock    func(*parser.Document, int)
+	RenderBlock  func(*ui.Context, *parser.Document, int) bool
+	RenderRow    func(*ui.Context, product.Block, MiddleDocumentScope) bool
+	Scope        func(MiddleDocumentScope) func()
+	Follow       func(string)
+	Reset, Close func()
+}
+
+var uiPluginID = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
+
+type middlePluginRegistry struct {
+	plugins         []MiddlePlugin
+	disabled        map[string]bool
+	modules         *modules.Registry
+	resourceOptions markdown.Options
+	charts          *transcriptCharts
+	tables          *transcriptTables
+	html            *transcriptHTML
+	mermaid         *transcriptMermaid
+}
+
+func (p *NativePage) RegisterMiddlePlugin(plugin MiddlePlugin) error {
+	if !uiPluginID.MatchString(plugin.ID) || !strings.HasPrefix(plugin.ID, "middle.") || strings.TrimSpace(plugin.Name) == "" || plugin.Surfaces == 0 || plugin.Surfaces & ^(MiddleSurfaceTranscript|MiddleSurfaceResourceMarkdown) != 0 {
+		return errors.New("invalid middle plugin identity or surface")
+	}
+	if plugin.Category != UIPluginDynamic && plugin.Category != UIPluginMedia && plugin.Category != UIPluginBlock {
+		return errors.New("invalid middle plugin category")
+	}
+	for k, v := range plugin.Code {
+		if k == "" || v == nil {
+			return errors.New("invalid code renderer")
+		}
+	}
+	for _, other := range p.middlePluginRegistry.plugins {
+		if other.ID == plugin.ID {
+			return errors.New("duplicate middle plugin ID")
+		}
+		if other.Surfaces&plugin.Surfaces != 0 {
+			for k := range plugin.Code {
+				if other.Code[k] != nil {
+					return errors.New("duplicate fenced code renderer")
+				}
+			}
+		}
+	}
+	plugin.Code = maps.Clone(plugin.Code)
+	p.middlePluginRegistry.plugins = append(p.middlePluginRegistry.plugins, plugin)
+	p.refreshMiddleOptions()
+	return nil
+}
+
+func (p *NativePage) refreshMiddleOptions() {
+	for _, surface := range []MiddleSurface{MiddleSurfaceTranscript, MiddleSurfaceResourceMarkdown} {
+		opts := p.transcriptMarkdown
+		if surface == MiddleSurfaceResourceMarkdown {
+			opts = &p.resourceOptions
+		}
+		if opts == nil {
+			continue
+		}
+		opts.Code = map[string]func(*ui.Context, *markdown.CodeBlockView){}
+		var notes []func(*parser.Document, int)
+		var blocks []func(*ui.Context, *parser.Document, int) bool
+		for _, plugin := range p.middlePluginRegistry.plugins {
+			if plugin.Surfaces&surface == 0 || p.disabled[plugin.ID] {
+				continue
+			}
+			maps.Copy(opts.Code, plugin.Code)
+			if plugin.NoteBlock != nil {
+				notes = append(notes, plugin.NoteBlock)
+			}
+			if plugin.RenderBlock != nil {
+				blocks = append(blocks, plugin.RenderBlock)
+			}
+		}
+		opts.Block = func(c *ui.Context, d *parser.Document, i int) bool {
+			for _, note := range notes {
+				note(d, i)
+			}
+			for _, build := range blocks {
+				if build(c, d, i) {
+					return true
+				}
+			}
+			return false
+		}
+	}
+}
+
+func (p *NativePage) withMiddleScope(scope MiddleDocumentScope, build func()) {
+	for _, plugin := range p.middlePluginRegistry.plugins {
+		if plugin.Scope != nil && plugin.Surfaces&scope.Surface != 0 && !p.disabled[plugin.ID] {
+			if restore := plugin.Scope(scope); restore != nil {
+				defer restore()
+			}
+		}
+	}
+	build()
+}
+func (p *NativePage) SetMiddlePluginEnabled(id string, enabled bool) bool {
+	for _, plugin := range p.middlePluginRegistry.plugins {
+		if plugin.ID == id {
+			if enabled == !p.disabled[id] {
+				return true
+			}
+			p.disabled[id] = !enabled
+			if !enabled && plugin.Reset != nil {
+				plugin.Reset()
+			}
+			p.refreshMiddleOptions()
+			if p.window != nil {
+				p.window.Invalidate()
+			}
+			return true
+		}
+	}
+	return false
+}
+func (p *NativePage) MiddlePlugins() []UIPluginDescriptor {
+	var out []UIPluginDescriptor
+	for _, v := range p.middlePluginRegistry.plugins {
+		out = append(out, UIPluginDescriptor{v.ID, v.Name, v.Category, !p.disabled[v.ID]})
+	}
+	return out
+}
+func (p *NativePage) RegisterModuleRenderer(kind string, version int, renderer modules.Renderer) error {
+	return p.modules.Register(kind, version, renderer)
+}
+func (p *NativePage) bindMiddlePlugins() {
+	p.disabled = map[string]bool{}
+	p.modules = modules.NewRegistry()
+	p.charts = newTranscriptCharts()
+	p.tables = newTranscriptTables()
+	p.html = newTranscriptHTML(p.dispatch)
+	p.mermaid = newTranscriptMermaid()
+	p.transcriptMarkdown = &markdown.Options{}
+	both := MiddleSurfaceTranscript | MiddleSurfaceResourceMarkdown
+	plugins := []MiddlePlugin{
+		{ID: "middle.alva-module", Name: "Alva 消息模块", Category: UIPluginDynamic, Surfaces: MiddleSurfaceTranscript, Code: p.modules.Options().Code},
+		{ID: "middle.chart", Name: "图表", Category: UIPluginDynamic, Surfaces: both, Code: map[string]func(*ui.Context, *markdown.CodeBlockView){"chart": p.charts.render}, Scope: p.charts.bindScope},
+		{ID: "middle.table", Name: "表格", Category: UIPluginDynamic, Surfaces: both, Code: map[string]func(*ui.Context, *markdown.CodeBlockView){"table": p.tables.renderCode}, Scope: p.tables.bindScope, RenderBlock: p.tables.renderBlock},
+		{ID: "middle.mermaid", Name: "Mermaid 图", Category: UIPluginDynamic, Surfaces: both, Code: map[string]func(*ui.Context, *markdown.CodeBlockView){"mermaid": p.mermaid.render}, NoteBlock: p.mermaid.noteBlock, Scope: func(s MiddleDocumentScope) func() {
+			return p.mermaid.bind(workspaceTranscriptBinding{s.SessionID, s.BranchID, s.Generation, s.ChildID}, s.RowID, s.Text, s.Streaming)
+		}},
+		{ID: "middle.html", Name: "HTML 预览", Category: UIPluginDynamic, Surfaces: MiddleSurfaceTranscript, Code: map[string]func(*ui.Context, *markdown.CodeBlockView){"html": p.html.render}, Scope: p.html.bindScope, Follow: p.html.follow, Reset: p.html.stop, Close: p.html.close},
+	}
+	for _, v := range plugins {
+		if err := p.RegisterMiddlePlugin(v); err != nil {
+			panic(err)
+		}
+	}
+}

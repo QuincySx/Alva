@@ -97,12 +97,18 @@ func (t *transcriptCharts) scope(session, row, text string, streaming bool, buil
 		build()
 		return
 	}
+	restore := t.bindScope(MiddleDocumentScope{SessionID: session, RowID: row, Text: text, Streaming: streaming})
+	defer restore()
+	build()
+}
+
+func (t *transcriptCharts) bindScope(scope MiddleDocumentScope) func() {
+	session, row, text, streaming := scope.SessionID, scope.RowID, scope.Text, scope.Streaming
 	previousSession, previousRow, previousText, previousStreaming := t.session, t.row, t.text, t.streaming
 	t.session, t.row, t.text, t.streaming = session, row, text, streaming
-	defer func() {
+	return func() {
 		t.session, t.row, t.text, t.streaming = previousSession, previousRow, previousText, previousStreaming
-	}()
-	build()
+	}
 }
 
 // fencedBlockUnclosedAtEnd reports whether an open data block's code (chart or

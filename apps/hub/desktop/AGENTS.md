@@ -205,3 +205,5 @@ WebView只用于消息流HTML块（html_preview_host_desktop.go是唯一创建�
 仓库后台读取不在已有树之前插入loading行，也不对全部缓存仓库行切换disabled外观；读取中的仓库在同一行尾显示有界loader，节点位置保持。workspace_navigation_motion_desktop_test.go使用真实动画／静止指针验证刷新几何与展开稳定性。演示标记只属于已注册的内建本地demo route（发行版无此route）。无可用模型时在输入工具栏提供「添加模型连接」入口；发送禁用原因见焦点/悬停提示与无障碍描述。引导新建连接保存成功或明确恢复回执后，只有此次引导仍打开、该连接有启用模型且原输入区路由可用时，才自动返回原项目、文字与附件；从设置管理的保存成功后留在管理页。`workspace_default_model_desktop_test.go` 覆盖首次保存、取消、失败、无可用模型、回执恢复与保存中离开。指向已移除demo route的旧会话提示重选模型、不静默改选；Gateway无route显示“Gateway 暂未开放”，与外部默认引擎选择独立。
 
 `workspace_powershell_desktop.go` 为 PowerShell 脚本、模块和清单提供只读词法高亮。语言覆盖按 [RedMonk 2026 年 1 月前 20 名](https://redmonk.com/sogrady/2026/04/14/language-rankings-1-26/)及 SQL 核对，Objective-C 和 Objective-C++ 沿用 MyGo 的 C++ 词法扩展。
+
+| workspace_middle_plugins_desktop.go / workspace_middle_plugins_desktop_test.go | 窗口内注册中栏动态、媒体和消息块插件，按文档进入与退出作用域，支持禁用后回退 Markdown。 |

@@ -267,6 +267,14 @@ func newWorkspaceTranscriptRenderer(p *NativePage, options *markdown.Options) fu
 
 func (p *NativePage) buildWorkspaceTranscriptRow(c *ui.Context, row view.Message, options *markdown.Options) {
 	current := p.transcriptBinding()
+	if b, ok := p.bindingBlock(current, row.ID); ok {
+		scope := documentScope(MiddleSurfaceTranscript, current, row.ID, row.Text, row.Status == view.Running || row.Status == view.Stopping)
+		for _, v := range p.middlePluginRegistry.plugins {
+			if !p.disabled[v.ID] && v.Surfaces&scope.Surface != 0 && v.RenderRow != nil && v.RenderRow(c, b, scope) {
+				return
+			}
+		}
+	}
 	if row.Role == "Work trace" {
 		p.buildWorkspaceProcess(c, row.ID, options)
 		return
@@ -348,15 +356,8 @@ func (p *NativePage) buildWorkspaceTranscriptMessage(c *ui.Context, row view.Mes
 	ui.Column(c).Label("Message turn " + row.ID).FillWidth().MinWidth(0).Gap(8).Children(func() {
 		ui.Column(c).Label("Message content " + row.ID).FillWidth().MinWidth(0).Gap(8).Children(func() {
 			streaming := row.Status == view.Running || row.Status == view.Stopping
-			restoreMermaid := p.mermaid.bind(binding, row.ID, row.Text, streaming)
-			p.charts.scope(binding.session, row.ID, row.Text, streaming, func() {
-				p.tables.scope(binding.session, row.ID, row.Text, streaming, func() {
-					p.html.scope(binding.session, row.ID, row.Text, streaming, func() {
-						p.buildWorkspaceTranscriptMarkdown(c, row, options)
-					})
-				})
-			})
-			restoreMermaid()
+			scope := documentScope(MiddleSurfaceTranscript, binding, row.ID, row.Text, streaming)
+			p.withMiddleScope(scope, func() { p.buildWorkspaceTranscriptMarkdown(c, row, options) })
 			if block.Truncated {
 				ui.Text(c, "内容较长，这里只显示开头部分；完整内容保存在原始记录中。").Label("Message truncated " + row.ID).
 					FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(c.Theme().TextMuted)

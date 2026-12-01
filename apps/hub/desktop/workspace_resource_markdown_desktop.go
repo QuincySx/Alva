@@ -46,22 +46,9 @@ func (p *NativePage) buildWorkspaceResourceMarkdown(c *ui.Context, tab *hub.Work
 			markdown.View(c, text, options)
 			return
 		}
-		if options.Code == nil {
-			options.Code = map[string]func(*ui.Context, *markdown.CodeBlockView){
-				"chart":   p.charts.render,
-				"mermaid": p.mermaid.render,
-			}
-			options.Block = func(c *ui.Context, d *parser.Document, i int) bool {
-				p.mermaid.noteBlock(d, i)
-				return p.tables.renderBlock(c, d, i)
-			}
-		}
+		options.Code, options.Block = p.resourceOptions.Code, p.resourceOptions.Block
 		binding := workspaceTranscriptBinding{session: p.selected, branch: tab.BranchID}
-		row := "file:" + tab.ID + ":" + name
-		restore := p.mermaid.bind(binding, row, text, false)
-		defer restore()
-		p.charts.scope(binding.session, row, text, false, func() {
-			p.tables.scope(binding.session, row, text, false, func() { markdown.View(c, text, options) })
-		})
+		scope := documentScope(MiddleSurfaceResourceMarkdown, binding, "file:"+tab.ID+":"+name, text, false)
+		p.withMiddleScope(scope, func() { markdown.View(c, text, options) })
 	})
 }
