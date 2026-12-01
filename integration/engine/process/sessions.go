@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/QuincySx/Alva/integration/engine"
+	"github.com/QuincySx/Alva/integration/protocol/acp"
 	"github.com/QuincySx/Alva/platform/storage"
 	private "github.com/QuincySx/Alva/platform/system/privatefs"
 	owned "github.com/QuincySx/Alva/platform/system/process"
@@ -159,6 +160,10 @@ func (a *Adapter) Close(ctx context.Context) error {
 		for proc, err := range a.cleanup {
 			pending[proc] = err
 		}
+		pendingACP := make(map[*acp.Client]error, len(a.acpCleanup))
+		for client, err := range a.acpCleanup {
+			pendingACP[client] = err
+		}
 		a.mu.Unlock()
 		var cleanupErr error
 		for proc, previous := range pending {
@@ -168,6 +173,15 @@ func (a *Adapter) Close(ctx context.Context) error {
 			}
 			a.mu.Lock()
 			delete(a.cleanup, proc)
+			a.mu.Unlock()
+		}
+		for client, previous := range pendingACP {
+			if err := client.Close(ctx); err != nil || !client.CleanupComplete() {
+				cleanupErr = errors.Join(cleanupErr, previous, err, errors.New("external process physical cleanup remains incomplete"))
+				continue
+			}
+			a.mu.Lock()
+			delete(a.acpCleanup, client)
 			a.mu.Unlock()
 		}
 		if cleanupErr != nil {

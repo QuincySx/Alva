@@ -267,6 +267,94 @@ func piDisplay(name string, raw json.RawMessage) *engine.ToolDisplay {
 	return other()
 }
 
+// agyToolDisplay maps an Antigravity ACP tool_call/tool_call_update, normalizing
+// the server's command/cwd/exitCode field variants (following stablyai/orca@d9f911ad).
+func agyToolDisplay(kind, name, title string, rawInput, rawOutput, locations json.RawMessage) *engine.ToolDisplay {
+	input := displayFieldsOf(rawInput)
+	output := displayFieldsOf(rawOutput)
+	firstLocation := func() string {
+		var locs []struct {
+			Path string `json:"path"`
+		}
+		if json.Unmarshal(locations, &locs) == nil && len(locs) > 0 {
+			return locs[0].Path
+		}
+		return ""
+	}
+	path := input.text("Path", "path", "file_path", "TargetFile", "AbsolutePath", "FilePath")
+	if path == "" {
+		path = firstLocation()
+	}
+	switch kind {
+	case "execute":
+		cmd := input.text("CommandLine", "command_line", "commandLine", "command")
+		if cmd == "" {
+			cmd = title
+		}
+		return &engine.ToolDisplay{Kind: engine.ToolCommand, Command: cmd, ExitCode: output.integer("exitCode", "exit_code")}
+	case "read":
+		return &engine.ToolDisplay{Kind: engine.ToolRead, Path: path}
+	case "edit", "delete", "move":
+		if oldText, newText := input.text("TargetContent", "old_string", "oldText"), input.text("ReplacementContent", "new_string", "newText"); oldText != "" || newText != "" {
+			return replaceDisplay(path, oldText, newText)
+		}
+		if content := input.text("CodeContent", "Content", "content"); content != "" {
+			return writeDisplay(path, content)
+		}
+		display := &engine.ToolDisplay{Kind: engine.ToolEdit, Path: path}
+		if path != "" {
+			display.Files = 1
+		}
+		return display
+	case "search", "fetch":
+		return &engine.ToolDisplay{Kind: engine.ToolSearch, Query: input.text("Query", "query", "Pattern", "pattern", "Url", "url"), Path: input.text("SearchPath", "Path", "path")}
+	}
+	if name == "invoke_subagent" || name == "subagent" {
+		return &engine.ToolDisplay{Kind: engine.ToolSubagent, Task: input.text("Prompt", "prompt", "Role", "role")}
+	}
+	return other()
+}
+
+// agyHeadlessToolDisplay maps an Antigravity headless stream-json tool step
+// (official `tool_info.parameters` / `subagent_info` per antigravity.google/docs/cli/headless).
+func agyHeadlessToolDisplay(name string, params, subagentInfo json.RawMessage) *engine.ToolDisplay {
+	input := displayFieldsOf(params)
+	switch name {
+	case "run_command", "execute", "execute_shell":
+		return &engine.ToolDisplay{Kind: engine.ToolCommand, Command: input.text("CommandLine", "command_line", "commandLine", "command")}
+	case "read_file", "view_file", "view_file_outline", "view_code_item":
+		return &engine.ToolDisplay{Kind: engine.ToolRead, Path: input.text("Path", "AbsolutePath", "path", "file_path")}
+	case "write_file", "write_to_file":
+		return writeDisplay(input.text("Path", "TargetFile", "path", "file_path"), input.text("Content", "CodeContent", "content"))
+	case "edit_file", "replace_file_content", "multi_replace_file_content":
+		path := input.text("Path", "TargetFile", "path", "file_path")
+		if oldText, newText := input.text("TargetContent", "Target", "old_string"), input.text("ReplacementContent", "Replacement", "new_string"); oldText != "" || newText != "" {
+			return replaceDisplay(path, oldText, newText)
+		}
+		display := &engine.ToolDisplay{Kind: engine.ToolEdit, Path: path}
+		if path != "" {
+			display.Files = 1
+		}
+		return display
+	case "grep_search", "find_by_name", "search_web", "list_dir":
+		return &engine.ToolDisplay{Kind: engine.ToolSearch, Query: input.text("Query", "Pattern", "query", "pattern"), Path: input.text("SearchPath", "SearchDirectory", "DirectoryPath", "Path", "path")}
+	case "invoke_subagent", "subagent":
+		display := &engine.ToolDisplay{Kind: engine.ToolSubagent, Task: input.text("Prompt", "prompt", "Role", "role")}
+		if sub := displayFieldsOf(subagentInfo); sub != nil {
+			if subs := sub.objects("subagents"); len(subs) > 0 {
+				if cid := subs[0].text("conversation_id"); cid != "" {
+					display.ChildSessionID = cid
+				}
+				if display.Task == "" {
+					display.Task = subs[0].text("role", "type_name")
+				}
+			}
+		}
+		return display
+	}
+	return other()
+}
+
 // settledDisplay is the end display of a call whose result body is not
 // stored: the start display, with an agent call's outcome from its error flag.
 func settledDisplay(start *engine.ToolDisplay, isError bool) *engine.ToolDisplay {

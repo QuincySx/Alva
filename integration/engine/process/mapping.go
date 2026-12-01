@@ -209,6 +209,131 @@ func (m *mapper) mapLine(data []byte) ([]engine.Event, error) {
 		return m.claude(kind, frame)
 	case "pi":
 		return m.pi(kind, frame)
+	case "antigravity-cli":
+		return m.antigravityCLI(frame)
+	}
+	return nil, nil
+}
+
+// antigravityCLI maps official `agy --output-format stream-json` NDJSON lines
+// (init / step_update / result per antigravity.google/docs/cli/headless).
+func (m *mapper) antigravityCLI(frame map[string]json.RawMessage) ([]engine.Event, error) {
+	eventKind := str(frame, "event")
+	switch eventKind {
+	case "init":
+		if m.done {
+			return nil, errors.New("Antigravity CLI emitted init after result")
+		}
+		if cid := str(frame, "conversation_id"); cid != "" {
+			return m.start(cid)
+		}
+		return nil, nil
+
+	case "step_update":
+		if m.done {
+			return nil, errors.New("Antigravity CLI emitted step_update after result")
+		}
+		step := decode(frame["step_update"])
+		if step == nil {
+			return nil, errors.New("Antigravity CLI malformed step_update")
+		}
+		var out []engine.Event
+		if cid := str(step, "conversation_id"); cid != "" {
+			started, err := m.start(cid)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, started...)
+		}
+		stepType := str(step, "step_type")
+		stepIndex := number(step, "step_index")
+		state := str(step, "state")
+		switch stepType {
+		case "agent_response":
+			if delta := str(step, "text_delta"); delta != "" {
+				id := fmt.Sprintf("step-%d", stepIndex)
+				m.texts[id] += delta
+				out = append(out, chunkText(engine.MessageDelta, id, delta)...)
+			}
+		case "tool":
+			id := fmt.Sprintf("step-%d", stepIndex)
+			toolInfo := decode(step["tool_info"])
+			name := str(step, "tool_name")
+			if name == "" && toolInfo != nil {
+				name = str(toolInfo, "name")
+			}
+			if name == "" {
+				name = "tool"
+			}
+			var params json.RawMessage
+			if toolInfo != nil {
+				params = toolInfo["parameters"]
+			}
+			display := agyHeadlessToolDisplay(name, params, step["subagent_info"])
+			if _, exists := m.tools[id]; !exists {
+				started, err := m.toolStart(id, name, params, display)
+				if err != nil {
+					return nil, err
+				}
+				out = append(out, started...)
+			}
+			if state == "DONE" {
+				isErr := toolInfo != nil && len(toolInfo["error"]) > 0 && strings.TrimSpace(string(toolInfo["error"])) != "null"
+				ended, err := m.toolEnd(id, name, isErr, nil)
+				if err != nil {
+					return nil, err
+				}
+				out = append(out, ended...)
+			}
+		}
+		return out, nil
+
+	case "result":
+		if m.done {
+			return nil, errors.New("Antigravity CLI emitted duplicate result")
+		}
+		res := decode(frame["result"])
+		if res == nil {
+			return nil, errors.New("Antigravity CLI malformed result")
+		}
+		var out []engine.Event
+		if cid := str(res, "conversation_id"); cid != "" {
+			started, err := m.start(cid)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, started...)
+		}
+		m.done = true
+		if usage := decode(res["usage"]); usage != nil {
+			m.usage = engine.Usage{
+				InputTokens:       number(usage, "input_tokens"),
+				OutputTokens:      number(usage, "output_tokens"),
+				CachedInputTokens: optionalNumber(usage, "cache_read_tokens"),
+			}
+			if m.usage.Validate() != nil {
+				m.usage.CachedInputTokens = nil
+			}
+		}
+		status := str(res, "status")
+		if status != "SUCCESS" {
+			msg := strings.TrimSpace(str(res, "error"))
+			if msg == "" {
+				msg = "Antigravity CLI ended with status " + status
+			}
+			m.failure = boundedText(msg, 4096)
+			return out, nil
+		}
+		if len(m.texts) == 0 {
+			if response := str(res, "response"); response != "" {
+				msg, err := m.text("", response, true)
+				if err != nil {
+					return nil, err
+				}
+				out = append(out, msg...)
+			}
+		}
+		return out, nil
 	}
 	return nil, nil
 }

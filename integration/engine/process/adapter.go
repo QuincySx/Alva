@@ -24,6 +24,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/QuincySx/Alva/integration/engine"
+	"github.com/QuincySx/Alva/integration/protocol/acp"
 	"github.com/QuincySx/Alva/platform/storage"
 	"github.com/QuincySx/Alva/platform/storage/redaction"
 	private "github.com/QuincySx/Alva/platform/system/privatefs"
@@ -94,7 +95,9 @@ type Adapter struct {
 	codexRuns   map[string]*codexRun
 	piRuns      map[string]*piRun
 	claudeRuns  map[string]*claudeRun
+	agyRuns     map[string]*agyRun
 	cleanup     map[*owned.Process]error
+	acpCleanup  map[*acp.Client]error
 	closeMu     sync.Mutex
 	storeClosed bool
 	lifetime    context.Context
@@ -113,7 +116,7 @@ var nativeID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$`)
 // New takes ownership of Bindings only on success. The supplying assembly
 // retains it on error; the adapter never selects or substitutes a store.
 func New(config Config) (*Adapter, error) {
-	if config.Vendor != "codex" && config.Vendor != "claude" && config.Vendor != "pi" {
+	if config.Vendor != "codex" && config.Vendor != "claude" && config.Vendor != "pi" && config.Vendor != "antigravity" && config.Vendor != "antigravity-cli" {
 		return nil, errors.New("unknown JSONL engine vendor")
 	}
 	if err := validateCodexTransport(&config); err != nil {
@@ -140,12 +143,22 @@ func New(config Config) (*Adapter, error) {
 		config.CLIConfigDirectory = canonical
 	}
 	if config.NativeProfile {
-		if config.Vendor != "claude" || config.Transport != "stream-json" || config.CLIConfigDirectory == "" {
-			return nil, errors.New("native profile requires Claude stream-json and its approved home .claude directory")
-		}
 		windows := runtime.GOOS == "windows"
-		if err := claudeNativeProfile(composeClaudeNativeEnvironment(os.Environ(), config.Env, windows), config.CLIConfigDirectory, windows); err != nil {
-			return nil, err
+		switch {
+		case config.Vendor == "claude" && config.Transport == "stream-json" && config.CLIConfigDirectory != "":
+			if err := claudeNativeProfile(composeClaudeNativeEnvironment(os.Environ(), config.Env, windows), config.CLIConfigDirectory, windows); err != nil {
+				return nil, err
+			}
+		case config.Vendor == "antigravity" && config.Transport == "acp" && config.CLIConfigDirectory != "":
+			if err := agyNativeProfile(composeAgyNativeEnvironment(os.Environ(), config.Env, windows), config.CLIConfigDirectory, windows); err != nil {
+				return nil, err
+			}
+		case config.Vendor == "antigravity-cli" && (config.Transport == "" || config.Transport == "exec") && config.CLIConfigDirectory != "":
+			if err := agyNativeProfile(composeAgyNativeEnvironment(os.Environ(), config.Env, windows), config.CLIConfigDirectory, windows); err != nil {
+				return nil, err
+			}
+		default:
+			return nil, errors.New("native profile requires Claude stream-json or Antigravity acp/cli and its approved home profile directory")
 		}
 	}
 	if config.Timeout == 0 {
@@ -178,7 +191,7 @@ func New(config Config) (*Adapter, error) {
 	}
 	config.StateDirectory = dir
 	lifetime, stop := context.WithCancel(context.Background())
-	return &Adapter{config: config, active: make(map[string]*activeRun), codexRuns: make(map[string]*codexRun), piRuns: make(map[string]*piRun), claudeRuns: make(map[string]*claudeRun), cleanup: make(map[*owned.Process]error), lifetime: lifetime, stop: stop, closedDone: make(chan struct{}), nativeEnvironment: os.Environ}, nil
+	return &Adapter{config: config, active: make(map[string]*activeRun), codexRuns: make(map[string]*codexRun), piRuns: make(map[string]*piRun), claudeRuns: make(map[string]*claudeRun), agyRuns: make(map[string]*agyRun), cleanup: make(map[*owned.Process]error), acpCleanup: make(map[*acp.Client]error), lifetime: lifetime, stop: stop, closedDone: make(chan struct{}), nativeEnvironment: os.Environ}, nil
 }
 
 func reservedProfileEnvironment(key string) bool {
@@ -200,6 +213,12 @@ func (a *Adapter) AccountSource() string {
 	}
 	digest := sha256.Sum256([]byte(a.config.CLIConfigDirectory))
 	if a.config.NativeProfile {
+		if a.config.Vendor == "antigravity" {
+			return "native HOME Antigravity profile sha256:" + hex.EncodeToString(digest[:])
+		}
+		if a.config.Vendor == "antigravity-cli" {
+			return "native HOME Antigravity CLI profile sha256:" + hex.EncodeToString(digest[:])
+		}
 		// Distinct from an explicit CLAUDE_CONFIG_DIR route over the same
 		// directory: Claude resolves a different login item and global config.
 		return "native HOME Claude profile sha256:" + hex.EncodeToString(digest[:])
@@ -208,6 +227,9 @@ func (a *Adapter) AccountSource() string {
 }
 
 func (a *Adapter) Capabilities() engine.Capabilities {
+	if a.agyACP() {
+		return engine.Capabilities{Streaming: true, Resume: true, Cancel: true, PermissionCallback: true, UserInputCallback: true}
+	}
 	interactive := a.config.Transport == "app-server" || a.config.Transport == "rpc"
 	if a.claudeStream() {
 		// Permission prompts only: no human-question card, steering or fork.
@@ -218,6 +240,9 @@ func (a *Adapter) Capabilities() engine.Capabilities {
 	return engine.Capabilities{Streaming: true, Resume: true, Cancel: true, PermissionCallback: interactive, UserInputCallback: interactive, FileInputs: a.config.Transport == "app-server" || a.config.Vendor == "pi", SkillInputs: a.config.Transport == "app-server", Interjection: interactive, Fork: a.config.Transport == "app-server"}
 }
 func (a *Adapter) RespondPermission(ctx context.Context, session, id string, decision engine.PermissionDecision) error {
+	if a.agyACP() {
+		return a.respondAgyPermission(ctx, session, id, decision)
+	}
 	if a.config.Transport == "rpc" {
 		return a.respondPiPermission(ctx, session, id, decision)
 	}
@@ -231,6 +256,16 @@ func (a *Adapter) Cancel(ctx context.Context, id string) error {
 		return err
 	}
 	a.mu.Lock()
+	if run := a.agyRuns[id]; run != nil {
+		a.mu.Unlock()
+		run.cancel()
+		select {
+		case <-run.done:
+			return run.cleanupErr
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
 	if run := a.piRuns[id]; run != nil {
 		a.mu.Unlock()
 		run.cancel()
@@ -357,6 +392,17 @@ func (a *Adapter) args(request engine.Request, runID string) ([]string, error) {
 				args = append(args, "@"+selected.Path)
 			}
 		}
+	case "antigravity-cli":
+		// Official headless streaming mode per antigravity.google/docs/cli/headless:
+		// session-only no-paid-credits, stdin NDJSON user prompt, sandbox enabled,
+		// no --dangerously-skip-permissions.
+		args = append(args, "--settings", agySessionSettings, "--input-format", "stream-json", "--output-format", "stream-json", "--sandbox")
+		if request.ResumeSession != "" {
+			args = append(args, "--conversation", request.ResumeSession)
+		}
+		if request.Model != "" && request.Model != "engine-default" {
+			args = append(args, "--model", request.Model)
+		}
 	}
 	return args, nil
 }
@@ -462,6 +508,9 @@ func (a *Adapter) Execute(parent context.Context, request engine.Request, sink f
 	if err := a.validateFork(request); err != nil {
 		return err
 	}
+	if a.agyACP() {
+		return a.executeAgyACP(parent, request, sink)
+	}
 	if a.config.Transport == "rpc" {
 		return a.executePiRPC(parent, request, sink)
 	}
@@ -486,14 +535,21 @@ func (a *Adapter) Execute(parent context.Context, request engine.Request, sink f
 	if err := a.validateRunOwner(parent, request); err != nil {
 		return err
 	}
-	// The native Claude profile is composed and re-checked before any journal
+	// The native profile is composed and re-checked before any journal
 	// or process I/O: a changed HOME must not run under another account.
 	var native map[string]string
 	if a.config.NativeProfile {
 		windows := runtime.GOOS == "windows"
-		native = composeClaudeNativeEnvironment(a.nativeEnvironment(), a.config.Env, windows)
-		if err := claudeNativeProfile(native, a.config.CLIConfigDirectory, windows); err != nil {
-			return err
+		if a.config.Vendor == "antigravity-cli" {
+			native = composeAgyNativeEnvironment(a.nativeEnvironment(), a.config.Env, windows)
+			if err := agyNativeProfile(native, a.config.CLIConfigDirectory, windows); err != nil {
+				return err
+			}
+		} else {
+			native = composeClaudeNativeEnvironment(a.nativeEnvironment(), a.config.Env, windows)
+			if err := claudeNativeProfile(native, a.config.CLIConfigDirectory, windows); err != nil {
+				return err
+			}
 		}
 	}
 	if err := request.Generation.Validate(); err != nil {
@@ -556,7 +612,15 @@ func (a *Adapter) Execute(parent context.Context, request engine.Request, sink f
 	}
 	env := native
 	if env == nil {
-		env, err = a.printEnvironment()
+		if a.config.Vendor == "antigravity-cli" {
+			home, hErr := private.EnsureDir(filepath.Join(a.config.StateDirectory, "home"))
+			if hErr != nil {
+				return hErr
+			}
+			env, err = composeAgyPrivateEnvironment(home, a.config.Env, runtime.GOOS == "windows")
+		} else {
+			env, err = a.printEnvironment()
+		}
 		if err != nil {
 			return err
 		}
@@ -608,6 +672,18 @@ func (a *Adapter) Execute(parent context.Context, request engine.Request, sink f
 		if claude != nil {
 			// stdin stays open for permission decisions; closeInput ends it.
 			ioErrors <- claude.sendPrompt(input)
+			return
+		}
+		if a.config.Vendor == "antigravity-cli" {
+			frame, mErr := json.Marshal(map[string]any{"event": "user", "message": map[string]any{"content": input}})
+			if mErr != nil {
+				proc.Stdin.Close()
+				ioErrors <- mErr
+				return
+			}
+			_, err := proc.Stdin.Write(append(frame, '\n'))
+			proc.Stdin.Close()
+			ioErrors <- err
 			return
 		}
 		_, err := io.WriteString(proc.Stdin, input+"\n")
@@ -791,6 +867,10 @@ func vendorName(vendor string) string {
 		return "Claude Code"
 	case "pi":
 		return "Pi"
+	case "antigravity":
+		return "Antigravity ACP"
+	case "antigravity-cli":
+		return "Antigravity CLI"
 	}
 	return "外部引擎"
 }

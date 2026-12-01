@@ -268,6 +268,9 @@ func (a *Adapter) respondCodexPermission(ctx context.Context, session, id string
 }
 
 func (a *Adapter) RespondUserInput(ctx context.Context, session, id string, response engine.UserInputResponse) (dispatchErr error) {
+	if a.agyACP() {
+		return a.respondAgyUserInput(ctx, session, id, response)
+	}
 	if a.config.Transport == "rpc" {
 		return a.respondPiInput(ctx, session, id, response)
 	}
@@ -715,8 +718,17 @@ func (r *codexRun) serverRequest(ctx context.Context, frame codexFrame) error {
 }
 
 func validateCodexTransport(config *Config) error {
-	if config.Transport != "" && config.Transport != "exec" && config.Transport != "app-server" && config.Transport != "rpc" && config.Transport != "stream-json" {
+	if config.Transport != "" && config.Transport != "exec" && config.Transport != "app-server" && config.Transport != "rpc" && config.Transport != "stream-json" && config.Transport != "acp" {
 		return errors.New("unknown external engine transport")
+	}
+	if config.Vendor == "antigravity" && config.Transport != "acp" {
+		return errors.New("Antigravity requires explicit acp transport")
+	}
+	if config.Vendor == "antigravity-cli" && config.Transport != "" && config.Transport != "exec" {
+		return errors.New("Antigravity CLI requires exec transport")
+	}
+	if config.Transport == "acp" && config.Vendor != "antigravity" {
+		return errors.New("ACP transport requires Antigravity")
 	}
 	if config.Transport == "stream-json" && config.Vendor != "claude" {
 		return errors.New("stream-json transport requires Claude")
