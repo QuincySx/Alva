@@ -190,7 +190,10 @@ func TestDialogScrollTrackClearsBodyControlsAndKeepsShortBodyAligned(t *testing.
 func TestDialogActionsAndSheetDocking(t *testing.T) {
 	h, tester := openDialog(t, false)
 	panel, _ := tester.Find("删除会话")
-	_ = panel
+	if closeBtn, ok := tester.Find("关闭"); !ok || closeBtn.W != theme.ControlIcon || closeBtn.H != theme.ControlIcon ||
+		closeBtn.X+closeBtn.W != panel.X+panel.W-(1+theme.Space6-dialogIconBleed) {
+		t.Fatalf("close icon button should bleed into dialog right padding without clipping: panel=%v close=%v", panel, closeBtn)
+	}
 	if err := tester.Click("确认删除"); err != nil || h.confirmed != 1 || h.open {
 		t.Fatal("the dialog action did not run and close", err, h.confirmed)
 	}

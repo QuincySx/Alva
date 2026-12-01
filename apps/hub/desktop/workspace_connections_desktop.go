@@ -656,7 +656,7 @@ func (p *NativePage) buildConnectionSources(c *ui.Context) {
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(theme.Space2).Children(func() {
 				ui.Text(c, title).Role(ui.RoleHeading).Level(1).FontSize(workspaceFontHeading).FontWeight(theme.FontWeightStrong).
 					LineHeight(theme.LineNormal).Grow(1).MinWidth(0).Wrap()
-				kit.IconButton(c, icon.Close, closeLabel, kit.IconButtonProps{Key: "connection-sources-close", Tooltip: "关闭", Disabled: locked, OnClick: cancel}).Shrink(0)
+				kit.IconButton(c, icon.Close, closeLabel, kit.IconButtonProps{Key: "connection-sources-close", Tooltip: "关闭", Disabled: locked, OnClick: cancel}).Shrink(0).MarginEnd(-theme.Space2)
 			})
 			if !confirming {
 				kit.Input(c, &v.query, kit.InputProps{Key: "connections-source-search", Label: "Search connection sources", Placeholder: "搜索来源", Leading: icon.Search})
@@ -823,7 +823,7 @@ func (p *NativePage) buildConnectionForm(c *ui.Context) {
 	}
 	props := kit.DialogProps{Label: "Connection form dialog", BodyLabel: "Connection form details", BodyKey: "form-" + v.source}
 	props.Header = func() {
-		ui.Row(c.Key("connection-form-header")).Label("Connection form header").FillWidth().Shrink(0).AlignItems(ui.Center).Gap(theme.Space2).Children(func() {
+		ui.Row(c.Key("connection-form-header")).Label("Connection form header").MarginX(-theme.Space2).Shrink(0).AlignItems(ui.Center).Gap(theme.Space2).Children(func() {
 			kit.IconButton(c, icon.ChevronLeft, "Back from connection form", kit.IconButtonProps{Key: "connection-form-back", Tooltip: back, Disabled: busy, OnClick: p.backConnectionForm}).Shrink(0)
 			ui.Column(c).Grow(1).MinWidth(0).Gap(theme.Space1).Children(func() {
 				ui.Row(c.Key("title")).Gap(theme.Space1).AlignItems(ui.Center).Children(func() {

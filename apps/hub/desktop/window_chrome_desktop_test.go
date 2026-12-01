@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/QuincySx/Alva/apps/ui/kit/theme"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
@@ -175,10 +176,15 @@ func TestWorkspaceNativeConnectionFormUsesOneSafeReturn(t *testing.T) {
 			header, headerOK := tester.Find("Connection form header")
 			body, bodyOK := tester.Find("Connection form details")
 			back, backOK := tester.Find(label)
+			closeBtn, closeOK := tester.Find("Close connection draft")
 			dialog, dialogOK := tester.Find("Connection form dialog")
-			if !headerOK || !bodyOK || !backOK || !dialogOK || back.W != 28 || back.H != 28 ||
-				back.X != header.X || back.Y < header.Y || back.Y+back.H > header.Y+header.H || header.Y+header.H > body.Y || dialog.Y < bar.Height {
-				t.Fatal("connection return is outside its fixed header or overlaps native controls", header, body, back, dialog)
+			if !headerOK || !bodyOK || !backOK || !closeOK || !dialogOK || back.W != 28 || back.H != 28 ||
+				back.X != header.X || back.X != dialog.X+1+theme.Space4 || closeBtn.X+closeBtn.W != dialog.X+dialog.W-(1+theme.Space4) ||
+				back.Y < header.Y || back.Y+back.H > header.Y+header.H || header.Y+header.H > body.Y || dialog.Y < bar.Height {
+				t.Fatal("connection return/close controls are misaligned or overlap native chrome", header, body, back, closeBtn, dialog)
+			}
+			if bar == (ui.TitleBar{}) {
+				saveChatScreenshot(t, tester, "connection-form-modal.png")
 			}
 			p.connections.saving = true
 			tester.Frame()

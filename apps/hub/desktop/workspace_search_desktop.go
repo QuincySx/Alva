@@ -319,7 +319,7 @@ func (p *NativePage) buildWorkspaceSearch(c *ui.Context) {
 			}
 			workspaceControlIconButton(c, "session-search-submit", "搜索", "search", "secondary").
 				Label("Submit saved session search").OnClick(p.submitWorkspaceSearch)
-			kit.IconButton(c, icon.Close, "Close session search", kit.IconButtonProps{Key: "workspace-search-close", Tooltip: "关闭搜索", OnClick: p.closeWorkspaceSearch})
+			kit.IconButton(c, icon.Close, "Close session search", kit.IconButtonProps{Key: "workspace-search-close", Tooltip: "关闭搜索", OnClick: p.closeWorkspaceSearch}).MarginEnd(-theme.Space2)
 		})
 	}
 	kit.Dialog(c.Key("workspace-search-dialog"), &v.open, props, func() {

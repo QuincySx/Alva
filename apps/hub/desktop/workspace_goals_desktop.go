@@ -247,7 +247,7 @@ func (p *NativePage) buildWorkspaceGoal(c *ui.Context) {
 			ui.Row(c).FillWidth().Gap(theme.Space2).AlignItems(ui.Center).Children(func() {
 				kit.Icon(c, icon.Target, kit.IconProps{Tone: kit.ToneAccent})
 				ui.Text(c, title).Role(ui.RoleHeading).FontSize(workspaceFontHeading).FontWeight(theme.FontWeightStrong).LineHeight(theme.LineNormal).Grow(1)
-				kit.IconButton(c, icon.Close, "Close new goal", kit.IconButtonProps{Key: "goal-close", Tooltip: "关闭", Disabled: v.saving, OnClick: p.cancelWorkspaceGoal})
+				kit.IconButton(c, icon.Close, "Close new goal", kit.IconButtonProps{Key: "goal-close", Tooltip: "关闭", Disabled: v.saving, OnClick: p.cancelWorkspaceGoal}).MarginEnd(-theme.Space2)
 			})
 			ui.Row(c).FillWidth().Gap(theme.Space2).Children(func() {
 				workspaceControlButton(c, "goal-show-saved", "已保存目标", "secondary", v.saving || v.browsing || v.workspace == "").Label("Saved goals").OnClick(p.openSavedWorkspaceGoals)

@@ -17,6 +17,8 @@ const (
 	scrimAlpha  = .35
 	// dialogMargins is the margin on both sides of a dialog together.
 	dialogMargins = 2 * theme.Space6
+	// dialogIconBleed pulls 28x28 header icon buttons outward so their 14px glyph aligns with the 24px content grid.
+	dialogIconBleed = theme.Space2
 )
 
 // PopoverProps configure Popover.
@@ -159,7 +161,7 @@ func DialogHeader(c *ui.Context, title, description string, onClose func()) ui.E
 			}
 		})
 		if onClose != nil {
-			IconButton(c, icon.Close, "关闭", IconButtonProps{OnClick: onClose, Key: "close"})
+			IconButton(c, icon.Close, "关闭", IconButtonProps{OnClick: onClose, Key: "close"}).MarginEnd(-dialogIconBleed)
 		}
 	})
 }
