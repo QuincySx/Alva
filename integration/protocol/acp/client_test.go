@@ -56,7 +56,11 @@ func TestACPHelper(t *testing.T) {
 			if mode == "version" {
 				version = 99
 			}
-			reply(frame.ID, map[string]any{"protocolVersion": version, "agentCapabilities": map[string]any{"loadSession": true}, "agentInfo": map[string]any{"name": "helper", "version": "1"}, "authMethods": []any{map[string]any{"id": "local", "name": "Local"}}})
+			caps := map[string]any{"loadSession": true}
+			if mode == "resume" {
+				caps["sessionCapabilities"] = map[string]any{"resume": map[string]any{}, "list": map[string]any{}}
+			}
+			reply(frame.ID, map[string]any{"protocolVersion": version, "agentCapabilities": caps, "agentInfo": map[string]any{"name": "helper", "version": "1"}, "authMethods": []any{map[string]any{"id": "local", "name": "Local"}}})
 			fmt.Fprintln(os.Stderr, "helper stderr observed")
 			if mode == "tail-stderr" {
 				_, _ = os.Stderr.Write([]byte("private tail 尾"))
@@ -74,6 +78,17 @@ func TestACPHelper(t *testing.T) {
 			session = params.SessionID
 			update(session, "replayed")
 			reply(frame.ID, map[string]any{})
+		case "session/resume":
+			var params ResumeSessionRequest
+			_ = json.Unmarshal(frame.Params, &params)
+			if params.SessionID == "missing-session" {
+				_ = encoder.Encode(map[string]any{"jsonrpc": "2.0", "id": frame.ID, "error": map[string]any{"code": -32002, "message": "Session not found: " + params.SessionID}})
+				continue
+			}
+			session = params.SessionID
+			reply(frame.ID, map[string]any{})
+		case "session/list":
+			reply(frame.ID, map[string]any{"sessions": []any{map[string]any{"sessionId": "session-existing"}}})
 		case "session/prompt":
 			promptID = frame.ID
 			switch mode {
@@ -563,5 +578,57 @@ func TestACPStdoutFrameLimitNeverOverReadsObserverPrefix(t *testing.T) {
 	defer mu.Unlock()
 	if prefixLen != cfg.MaxFrameBytes {
 		t.Fatalf("stdout prefix exceeded MaxFrameBytes: got %d, want %d", prefixLen, cfg.MaxFrameBytes)
+	}
+}
+
+func TestACPResumeAndListSessions(t *testing.T) {
+	// Without advertised resume/list capabilities, both methods fail before RPC.
+	plain := openFixture(t, "ok", nil, nil)
+	if plain.Initialize().AgentCapabilities.HasSessionCapability("resume") {
+		t.Fatal("unexpected resume capability")
+	}
+	if _, err := plain.ResumeSession(context.Background(), "s1", t.TempDir()); err == nil {
+		t.Fatal("ResumeSession succeeded without capability")
+	}
+	if _, err := plain.ListSessions(context.Background(), t.TempDir()); err == nil {
+		t.Fatal("ListSessions succeeded without capability")
+	}
+
+	c := openFixture(t, "resume", nil, nil)
+	caps := c.Initialize().AgentCapabilities
+	if !caps.HasSessionCapability("resume") || !caps.HasSessionCapability("list") || caps.HasSessionCapability("close") {
+		t.Fatalf("unexpected session capabilities: %s", string(caps.Session))
+	}
+	cwd := t.TempDir()
+	listed, err := c.ListSessions(context.Background(), cwd)
+	if err != nil || !strings.Contains(string(listed.Sessions), "session-existing") {
+		t.Fatalf("ListSessions failed: %v %s", err, string(listed.Sessions))
+	}
+	if _, err := c.ResumeSession(context.Background(), "missing-session", cwd); err == nil {
+		t.Fatal("missing session resume unexpectedly succeeded")
+	}
+	s, err := c.ResumeSession(context.Background(), "session-existing", cwd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.ID() != "session-existing" {
+		t.Fatalf("resumed session id = %q", s.ID())
+	}
+	resp, err := s.Prompt(context.Background(), []ContentBlock{Text("hello")})
+	if err != nil || resp.StopReason != "end_turn" {
+		t.Fatalf("resumed prompt failed: %v %+v", err, resp)
+	}
+	update, err := s.NextUpdate(context.Background())
+	if err != nil || update.Content == nil || update.Content.Text == nil || *update.Content.Text != "answer" {
+		t.Fatalf("expected direct answer without history replay, got %+v %v", update, err)
+	}
+	if err := c.Close(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if !c.CleanupComplete() {
+		t.Fatal("expected CleanupComplete after Close")
+	}
+	if _, ok := c.ExitCode(); !ok {
+		t.Fatal("expected ExitCode available after Close")
 	}
 }

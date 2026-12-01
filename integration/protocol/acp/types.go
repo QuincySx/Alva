@@ -92,6 +92,24 @@ type AgentCapabilities struct {
 	Auth               json.RawMessage    `json:"auth,omitempty"`
 	Meta               json.RawMessage    `json:"_meta,omitempty"`
 }
+
+// HasSessionCapability reports whether sessionCapabilities advertises a non-null
+// capability object for name (for example "resume" or "list").
+func (c AgentCapabilities) HasSessionCapability(name string) bool {
+	if len(c.Session) == 0 || name == "" {
+		return false
+	}
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(c.Session, &fields) != nil {
+		return false
+	}
+	raw, exists := fields[name]
+	if !exists {
+		return false
+	}
+	trimmed := strings.TrimSpace(string(raw))
+	return trimmed != "" && trimmed != "null"
+}
 type InitializeResponse struct {
 	ProtocolVersion   int               `json:"protocolVersion"`
 	AgentCapabilities AgentCapabilities `json:"agentCapabilities,omitempty"`
@@ -116,6 +134,19 @@ type LoadSessionRequest struct {
 	SessionID  string     `json:"sessionId"`
 	Cwd        string     `json:"cwd"`
 	MCPServers []struct{} `json:"mcpServers"`
+}
+type ResumeSessionRequest struct {
+	SessionID  string     `json:"sessionId"`
+	Cwd        string     `json:"cwd"`
+	MCPServers []struct{} `json:"mcpServers"`
+}
+type ListSessionsRequest struct {
+	Cwd string `json:"cwd,omitempty"`
+}
+type ListSessionsResponse struct {
+	Sessions   json.RawMessage `json:"sessions,omitempty"`
+	NextCursor string          `json:"nextCursor,omitempty"`
+	Meta       json.RawMessage `json:"_meta,omitempty"`
 }
 type PromptRequest struct {
 	SessionID string         `json:"sessionId"`

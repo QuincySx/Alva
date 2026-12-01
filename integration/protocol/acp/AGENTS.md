@@ -30,7 +30,7 @@ platform/system/process只提供owned生命周期，不是外部Agent自身OS行
 ## 业务域清单
 | 名称 | 文件 | 职责 |
 |---|---|---|
-| Wire DTO | `types.go` | 官方camelCase请求/响应、内容、更新与权限 |
-| Connection | `client.go` | 有界双向JSON-RPC、owned进程和完整观察 |
-| Session | `session.go` | 会话/prompt/update/取消与权限绑定 |
+| Wire DTO | `types.go` | 官方camelCase请求/响应、能力查询、内容、更新与权限 |
+| Connection | `client.go` | 有界双向JSON-RPC、owned进程（含ExitCode/CleanupComplete）和完整观察 |
+| Session | `session.go` | 会话创建/加载/静默恢复（session/resume）/列举（session/list）、prompt/update/取消与权限绑定 |
 | Verification | `client_test.go`, `schema_test.go`, `testdata/` | 本地真实helper及固定官方schema验证 |

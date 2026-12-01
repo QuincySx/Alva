@@ -215,8 +215,10 @@ func (c *Client) cleanup() error {
 
 // Done closes only after owned workers and the native process really exit.
 // Err is final then; an earlier snapshot may gain cleanup/observer failures.
-func (c *Client) Done() <-chan struct{} { return c.closed }
-func (c *Client) Err() error            { c.mu.Lock(); defer c.mu.Unlock(); return c.failure }
+func (c *Client) Done() <-chan struct{}     { return c.closed }
+func (c *Client) Err() error                { c.mu.Lock(); defer c.mu.Unlock(); return c.failure }
+func (c *Client) ExitCode() (int, bool)     { return c.p.ExitCode() }
+func (c *Client) CleanupComplete() bool     { return c.p.CleanupComplete() }
 func (c *Client) reserve(bytes int) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()

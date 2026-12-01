@@ -1,5 +1,5 @@
 // INPUT: context, encoding/json, errors, filepath, strings, sync, unicode/utf8, kernel/abi, llm/wire
-// OUTPUT: Session, NewSession, LoadSession, Prompt, Cancel, NextUpdate and permission callback dispatch
+// OUTPUT: Session, NewSession, LoadSession, ResumeSession, ListSessions, Prompt, Cancel, NextUpdate and permission callback dispatch
 // POS: [integration / external protocol] Explicit turn ownership, late approval rejection and peer-confirmed cancellation.
 package acp
 
@@ -80,6 +80,57 @@ func (c *Client) LoadSession(ctx context.Context, id, cwd string) (*Session, err
 	s.usable = err == nil
 	s.mu.Unlock()
 	return s, err
+}
+
+// ResumeSession reattaches to an existing native session without replaying
+// prior history notifications, when the agent advertises sessionCapabilities.resume.
+func (c *Client) ResumeSession(ctx context.Context, id, cwd string) (*Session, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if !identity(id) || !validCwd(cwd) || !c.Initialize().AgentCapabilities.HasSessionCapability("resume") {
+		return nil, errors.New("ACP resume identity/cwd or capability missing")
+	}
+	s := &Session{client: c, id: id, cwd: cwd, updates: make(chan Update, 64)}
+	c.mu.Lock()
+	if len(c.sessions) >= 64 || c.sessions[id] != nil {
+		c.mu.Unlock()
+		return nil, errors.New("ACP session duplicate or limit exceeded")
+	}
+	c.sessions[id] = s
+	c.mu.Unlock()
+	_, err := c.request(ctx, "session/resume", ResumeSessionRequest{SessionID: id, Cwd: cwd, MCPServers: []struct{}{}}, objectResult, nil)
+	if err != nil {
+		c.mu.Lock()
+		if c.sessions[id] == s {
+			delete(c.sessions, id)
+		}
+		c.mu.Unlock()
+		return nil, err
+	}
+	s.mu.Lock()
+	s.usable = true
+	s.mu.Unlock()
+	return s, nil
+}
+
+// ListSessions queries existing sessions for cwd without creating one when the
+// agent advertises sessionCapabilities.list.
+func (c *Client) ListSessions(ctx context.Context, cwd string) (ListSessionsResponse, error) {
+	if err := ctx.Err(); err != nil {
+		return ListSessionsResponse{}, err
+	}
+	if !validCwd(cwd) || !c.Initialize().AgentCapabilities.HasSessionCapability("list") {
+		return ListSessionsResponse{}, errors.New("ACP list cwd or capability missing")
+	}
+	var response ListSessionsResponse
+	_, err := c.request(ctx, "session/list", ListSessionsRequest{Cwd: cwd}, func(data json.RawMessage) error {
+		if len(data) > 64<<10 || json.Unmarshal(data, &response) != nil {
+			return errors.New("invalid ACP session/list response")
+		}
+		return nil
+	}, nil)
+	return response, err
 }
 func (s *Session) Prompt(ctx context.Context, content []ContentBlock) (PromptResponse, error) {
 	if err := ctx.Err(); err != nil {
