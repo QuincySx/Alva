@@ -118,3 +118,5 @@ ServiceStore组合hub.Store与必须的NativeOwnerResolver；审批直接消费�
 | workspace_memory.go | 通过所选任务的实际保存工作区绑定可选 MemoryCatalog，提供有界浏览、原文/来源、版本核对编辑和显式删除。 |
 
 local_engines.go 按宿主提供的引擎规格探测、确认和启停。
+
+| media_blocks.go / media_blocks_test.go | 内联媒体严格 JSON、会话分支产物完整性检查与模型提示 |

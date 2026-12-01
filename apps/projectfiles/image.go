@@ -109,6 +109,21 @@ var rasterImageDecoders = map[string]rasterImageDecoder{
 	"image/tiff": {tiff.DecodeConfig, tiff.Decode},
 }
 
+// DecodeImagePreview decodes an already committed image with the same input,
+// dimension and preview budgets as a pinned project file.
+func DecodeImagePreview(ctx context.Context, data []byte) (image.Image, error) {
+	if len(data) > maxImageSourceBytes {
+		return nil, ErrImagePreviewLimit
+	}
+	select {
+	case imagePreviewSlot <- struct{}{}:
+		defer func() { <-imagePreviewSlot }()
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	return decodeImagePreview(ctx, data)
+}
+
 func decodeImagePreview(ctx context.Context, data []byte) (image.Image, error) {
 	mediaType := detectFileMediaType(data)
 	decoder, ok := rasterImageDecoders[mediaType]

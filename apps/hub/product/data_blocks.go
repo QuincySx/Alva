@@ -14,7 +14,7 @@ import (
 // preview). Alva receives it through DataBlocksPlugin; external engines only
 // through a channel verified to append to the user's own configuration (today
 // Claude; see integration/engine/process Config.ProductInstructions).
-const DataBlockInstructions = ChartInstructions + "\n\n" + TableInstructions + "\n\n" + HTMLInstructions
+const DataBlockInstructions = ChartInstructions + "\n\n" + TableInstructions + "\n\n" + MediaInstructions + "\n\n" + HTMLInstructions
 
 // DataBlocksPlugin contributes DataBlockInstructions as a separate system
 // prompt part. It never touches the session's own SystemPrompt or its budget.

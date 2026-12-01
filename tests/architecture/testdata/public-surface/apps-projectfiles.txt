@@ -31,6 +31,8 @@ func (r previewReader) ReadAt(p []byte, off int64) (int, error)
 
 func ClassifyPage(name string, body Page) Page
 
+func DecodeImagePreview(ctx context.Context, data []byte) (image.Image, error)
+
 func InspectBinary(data []byte) BinaryInspection
 
 func IsBinary(name, mediaType string, data []byte) bool

@@ -28,3 +28,5 @@
 | snapshot.go | 图片与媒体共用的受保护单句柄读取、取消与版本复核 |
 | compiled.go / compiled_test.go | 按名称或魔数选择编译产物阅读，解释 ELF、Mach-O、PE、Java 类、WebAssembly 和 ISO 等已验证的头字段 |
 | changes.go / changes_test.go | 叠加外部改动路径、还原删除项的目录层级、按改动范围筛选 |
+
+| image.go | DecodeImagePreview 也可有界解码调用方已验证的产物快照 |

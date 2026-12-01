@@ -52,9 +52,10 @@ func (m *nativeWindows) open(sessionID string) error {
 	p.window = mygo.NewWindow(options)
 	p.html.open = newMyGoHTMLPreviewOpener(p.window)
 	m.pages[p] = struct{}{}
-	p.window.OnHide(p.resources.fileMedia.reset)
+	hideMedia := func() { p.inlineMedia.stop(); p.resources.fileMedia.reset() }
+	p.window.OnHide(hideMedia)
 	p.window.OnShow(p.syncWorkspaceFileMedia)
-	p.window.OnMinimize(p.resources.fileMedia.reset)
+	p.window.OnMinimize(hideMedia)
 	p.window.OnRestore(p.syncWorkspaceFileMedia)
 	p.window.OnClosed(func() {
 		for _, v := range p.middlePluginRegistry.plugins {

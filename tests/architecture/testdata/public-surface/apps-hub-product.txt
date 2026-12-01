@@ -268,7 +268,7 @@ const ComposerIntentPlan ComposerIntent = "plan"
 
 const ContinuePrompt = "请从上次被中断的位置继续完成刚才的回复，不要重复已经给出的内容。"
 
-const DataBlockInstructions = ChartInstructions + "\n\n" + TableInstructions + "\n\n" + HTMLInstructions
+const DataBlockInstructions = ChartInstructions + "\n\n" + TableInstructions + "\n\n" + MediaInstructions + "\n\n" + HTMLInstructions
 
 const HTMLInstructions = "HTML pages: only when the user wants an interactive demo or a page to see running, put one self-contained HTML document in a fenced code block tagged html, with a <title>. " +
 	"The user starts it in an isolated offline preview: no network, so no external scripts, styles, fonts or images (inline everything; data: URLs are fine); " +
@@ -293,6 +293,8 @@ const HTMLPreviewSandbox = "sandbox allow-scripts allow-same-origin"
 const MCPProbeToolLimit = 256
 
 const ManagedSkillDirectory = ".alva/skills"
+
+const MediaInstructions = "For inline local media use a fenced media block containing JSON: kind (image, gif, audio or video), one workspace-relative path or committed artifact uri, and optional title, caption, alt, media_type. Never use a URL to remote media."
 
 const SecretKept = "\x00saved-secret\x00"
 
@@ -745,6 +747,8 @@ func (s *HubService) ProjectSkills(ctx context.Context, workspace string) (Proje
 func (s *HubService) ProvisionWorkerWorktree(ctx context.Context, lead, team, worker string, approved bool) (result hub.Worker, err error)
 
 func (s *HubService) ReadComposerFile(ctx context.Context, selection ComposerFileSelection, derivative bool, offset int64, limit int) (storage.ArtifactPage, error)
+
+func (s *HubService) ReadMediaArtifact(ctx context.Context, session, branchID, uri string) ([]byte, error)
 
 func (s *HubService) ReadWorkspaceArtifact(ctx context.Context, id, branchID, uri string, offset int64) (WorkspaceResourceBody, error)
 
@@ -1280,6 +1284,8 @@ func ParseChart(source string) (Chart, error)
 
 func ParseHTMLBlock(code string) (HTMLBlock, error)
 
+func ParseMediaBlock(source string) (MediaBlock, error)
+
 func ParseTable(source string) (Table, error)
 
 func ProjectSubagentConversation(blocks []Block, row Subagent, pending []Interaction) ([]Block, map[string]Interaction)
@@ -1522,6 +1528,21 @@ import (
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/harness/durable"
 	"github.com/QuincySx/Alva/integration/engine"
+)
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"io/fs"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"unicode"
+
+	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/platform/system/strictjson"
 )
 
 import (
@@ -2800,6 +2821,16 @@ type MCPProbe struct {
 type MCPToolSummary struct {
 	Name        string `json:"name"`
 	Description string `json:"description,omitempty"`
+}
+
+type MediaBlock struct {
+	Kind      string `json:"kind"`
+	Path      string `json:"path,omitempty"`
+	URI       string `json:"uri,omitempty"`
+	Title     string `json:"title,omitempty"`
+	Caption   string `json:"caption,omitempty"`
+	Alt       string `json:"alt,omitempty"`
+	MediaType string `json:"media_type,omitempty"`
 }
 
 type NewTaskRoute struct {

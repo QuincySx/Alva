@@ -207,3 +207,5 @@ WebView只用于消息流HTML块（html_preview_host_desktop.go是唯一创建�
 `workspace_powershell_desktop.go` 为 PowerShell 脚本、模块和清单提供只读词法高亮。语言覆盖按 [RedMonk 2026 年 1 月前 20 名](https://redmonk.com/sogrady/2026/04/14/language-rankings-1-26/)及 SQL 核对，Objective-C 和 Objective-C++ 沿用 MyGo 的 C++ 词法扩展。
 
 | workspace_middle_plugins_desktop.go / workspace_middle_plugins_desktop_test.go | 窗口内注册中栏动态、媒体和消息块插件，按文档进入与退出作用域，支持禁用后回退 Markdown。 |
+
+| workspace_media_blocks_desktop.go / workspace_media_blocks_desktop_test.go | 内联图片缓存、显式播放与窗口生命周期清理 |

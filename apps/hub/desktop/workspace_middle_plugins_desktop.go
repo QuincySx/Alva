@@ -65,6 +65,7 @@ type MiddlePlugin struct {
 var uiPluginID = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
 
 type middlePluginRegistry struct {
+	inlineMedia     inlineMedia
 	plugins         []MiddlePlugin
 	disabled        map[string]bool
 	modules         *modules.Registry
@@ -192,6 +193,7 @@ func (p *NativePage) bindMiddlePlugins() {
 	p.transcriptMarkdown = &markdown.Options{}
 	both := MiddleSurfaceTranscript | MiddleSurfaceResourceMarkdown
 	plugins := []MiddlePlugin{
+		p.inlineMedia.plugin(p),
 		{ID: "middle.alva-module", Name: "Alva 消息模块", Category: UIPluginDynamic, Surfaces: MiddleSurfaceTranscript, Code: p.modules.Options().Code},
 		{ID: "middle.chart", Name: "图表", Category: UIPluginDynamic, Surfaces: both, Code: map[string]func(*ui.Context, *markdown.CodeBlockView){"chart": p.charts.render}, Scope: p.charts.bindScope},
 		{ID: "middle.table", Name: "表格", Category: UIPluginDynamic, Surfaces: both, Code: map[string]func(*ui.Context, *markdown.CodeBlockView){"table": p.tables.renderCode}, Scope: p.tables.bindScope, RenderBlock: p.tables.renderBlock},
