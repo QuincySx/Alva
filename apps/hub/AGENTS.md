@@ -66,7 +66,7 @@ NativeOwnerResolver是产品存储的显式只读路由契约；ErrNotFound统�
 | worktree.go | Worker私有工作树binding、固定SHA/path evidence、revision/adoption/明确删除审阅及removed/unknown纯产品事实合约 |
 | team_runtime.go | FIFO任务同事务认领并复用唯一Hub Runtime执行owner |
 | automation.go | 默认暂停、固定branch/route的本地计划事实与独立AutomationStore，同普通Turn原子准入而非第二runtime |
-| local_engines.go / local_engines_test.go | 用户明确「使用本机账号」启用的本机Agent CLI纯值：LocalEngine（vendor、绝对command、运行所需PATH、CLI自己的配置目录——Codex的CODEX_HOME、Pi的PI_CODING_AGENT_DIR、Claude在本机HOME下自行解析的~/.claude——、transport与Codex原生默认策略，不含凭据）、LocalEngines（revision CAS）、LocalEngineCandidate检测结果与独立LocalEnginesStore插口；DefaultLocalEngine给出与--codex-*旗标相同的默认值；不扩大ExecutionStore |
+| local_engines.go / local_engines_test.go | 用户明确「使用本机账号」启用的本机Agent CLI纯值：LocalEngine（vendor、绝对command、运行所需PATH、CLI自己的配置目录——Codex的CODEX_HOME、Pi的PI_CODING_AGENT_DIR、Claude在本机HOME下自行解析的~/.claude、Antigravity在本机HOME下自行解析的~/.gemini/antigravity-cli——、transport与Codex原生默认策略，不含凭据）、LocalEngines（revision CAS）、LocalEngineCandidate检测结果与独立LocalEnginesStore插口；DefaultLocalEngine给出与--codex-*旗标相同的默认值；不扩大ExecutionStore |
 | workspace_features.go / workspace_features_test.go | 「Git 与改动保存点」应用级纯值：WorkspaceFeatures（revision CAS；GitAccess=用户确认批准的绝对Git可执行文件+显示版本+批准时间，空即关闭；TurnChanges保存点开关），即--git-executable+--git-host-approved与--turn-changes的设置版；GitCandidate检测结果（NeedsCommandLineTools表示只有macOS /usr/bin/git占位程序）；独立WorkspaceFeaturesStore插口（不放进AppSettings：后者静止时永不保存主机批准且会复制进会话覆盖）；不存凭据 |
 | localcli | 本机CLI与Git可执行文件定位与GUI PATH解析（登录shell的PATH变量+常见安装目录），在该PATH下`--version`跑通才算检测成功；Git优先真实安装、从不运行macOS /usr/bin/git占位程序；不读CLI/Git配置/登录/会话 |
 | sqlite | migrations.go 在恢复前完成事务迁移与校验；私有耐久产品store、事务认领、历史、外观singleton原子迁移/CAS与崩溃修复；消息全文索引（FTS5 trigram 管≥3字的子串，另一张单字 CJK 索引管任意长度的中日韩词，都随消息同事务写入、后台有界回填）；保存点skipped记录与其消息流提示同事务写入 |

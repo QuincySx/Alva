@@ -109,7 +109,7 @@ func run(ctx context.Context, args []string, input io.ReadCloser, output, diagno
 	if err := keySource.Validate(); err != nil {
 		return err
 	}
-	if *engineID != "" && *engineID != "alva" && *engineID != "claude" && *engineID != "codex" && *engineID != "pi" {
+	if *engineID != "" && *engineID != "alva" && *engineID != "claude" && *engineID != "codex" && *engineID != "pi" && *engineID != "antigravity" && *engineID != "antigravity-cli" {
 		return errors.New("unknown configured engine")
 	}
 	external, err := engines.ExternalSnapshots(flags)

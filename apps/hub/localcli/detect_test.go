@@ -51,7 +51,7 @@ func fixedEnvironment(home, login string, known ...string) Environment {
 func TestDetectRunsNodeScriptCLIUnderLoginPathAndRecordsThatPath(t *testing.T) {
 	home, cliDir, nodeDir := nodeScriptFixture(t)
 	found := Detect(t.Context(), fixedEnvironment(home, nodeDir, cliDir))
-	if len(found) != 3 || found[0].Vendor != "codex" || found[1].Vendor != "claude" || found[2].Vendor != "pi" {
+	if len(found) != 5 || found[0].Vendor != "codex" || found[1].Vendor != "claude" || found[2].Vendor != "pi" || found[3].Vendor != "antigravity" || found[4].Vendor != "antigravity-cli" {
 		t.Fatalf("one candidate per vendor in order: %+v", found)
 	}
 	codex := found[0]
@@ -109,7 +109,8 @@ func TestDetectReportsClaudeAndPiAccountDirectoriesWithoutOpeningThem(t *testing
 	home, bin := filepath.Join(root, "home"), filepath.Join(root, "bin")
 	writeExecutable(t, filepath.Join(bin, "claude"), "#!/bin/sh\necho '2.1.325 (Claude Code)'\n")
 	writeExecutable(t, filepath.Join(bin, "pi"), "#!/bin/sh\necho '1.5.2'\n")
-	for _, dir := range []string{filepath.Join(home, ".claude"), filepath.Join(home, ".pi", "agent")} {
+	writeExecutable(t, filepath.Join(bin, "agy"), "#!/bin/sh\necho '1.5.20'\n")
+	for _, dir := range []string{filepath.Join(home, ".claude"), filepath.Join(home, ".pi", "agent"), filepath.Join(home, ".gemini", "antigravity-cli")} {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			t.Fatal(err)
 		}
@@ -120,12 +121,18 @@ func TestDetectReportsClaudeAndPiAccountDirectoriesWithoutOpeningThem(t *testing
 		t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
 	}
 	found := Detect(t.Context(), fixedEnvironment(home, "", bin))
-	claude, pi := found[1], found[2]
+	claude, pi, agyACP, agyCLI := found[1], found[2], found[3], found[4]
 	if !claude.Usable() || claude.Version != "2.1.325 (Claude Code)" || claude.ConfigDirectory != filepath.Join(home, ".claude") {
 		t.Fatalf("Claude Code account location: %+v", claude)
 	}
 	if !pi.Usable() || pi.Version != "1.5.2" || pi.ConfigDirectory != filepath.Join(home, ".pi", "agent") {
 		t.Fatalf("Pi account location: %+v", pi)
+	}
+	if !agyACP.Usable() || agyACP.Version != "1.5.20" || agyACP.ConfigDirectory != filepath.Join(home, ".gemini", "antigravity-cli") {
+		t.Fatalf("Antigravity ACP account location: %+v", agyACP)
+	}
+	if !agyCLI.Usable() || agyCLI.Version != "1.5.20" || agyCLI.ConfigDirectory != filepath.Join(home, ".gemini", "antigravity-cli") {
+		t.Fatalf("Antigravity CLI account location: %+v", agyCLI)
 	}
 }
 

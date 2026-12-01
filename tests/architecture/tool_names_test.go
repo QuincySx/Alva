@@ -32,7 +32,7 @@ var toolNameLiterals = map[string]bool{
 	// Pi tools
 	"bash": true, "read": true, "write": true, "edit": true, "grep": true, "find": true,
 	// engine IDs
-	"alva": true, "codex": true, "claude": true, "pi": true,
+	"alva": true, "codex": true, "claude": true, "pi": true, "antigravity": true, "antigravity-cli": true,
 }
 
 // Reasons shared by the pre-existing engine-ID gates found when this test was
@@ -70,6 +70,8 @@ var toolNameAllowlist = map[string]string{
 	"apps/hub/desktop/workspace_transcript_desktop.go#codex#1":         engineLabel,
 	"apps/hub/desktop/workspace_transcript_desktop.go#claude#1":        engineLabel,
 	"apps/hub/desktop/workspace_transcript_desktop.go#pi#1":            engineLabel,
+	"apps/hub/desktop/workspace_transcript_desktop.go#antigravity#1":     engineLabel,
+	"apps/hub/desktop/workspace_transcript_desktop.go#antigravity-cli#1": engineLabel,
 	"apps/hub/product/approvals.go#alva#1":                             alvaOnlyGate,
 	"apps/hub/product/companions.go#alva#2":                            alvaOnlyGate,
 	"apps/hub/product/composer_commands.go#alva#3":                     alvaOnlyGate,
@@ -81,6 +83,8 @@ var toolNameAllowlist = map[string]string{
 	"apps/hub/product/history.go#read#1":                               productAction,
 	"apps/hub/product/local_engines.go#claude#1":                       localEngineDisclosure,
 	"apps/hub/product/local_engines.go#pi#1":                           localEngineDisclosure,
+	"apps/hub/product/local_engines.go#antigravity#1":                  localEngineDisclosure,
+	"apps/hub/product/local_engines.go#antigravity-cli#1":              localEngineDisclosure,
 	"apps/hub/product/plan_mode.go#alva#1":                             alvaOnlyGate,
 	"apps/hub/product/questions.go#alva#1":                             alvaOnlyGate,
 	"apps/hub/product/service.go#alva#4":                               alvaOnlyGate,

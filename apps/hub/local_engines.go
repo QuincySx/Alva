@@ -14,8 +14,8 @@ import (
 
 var ErrLocalEnginesConflict = errors.New("local engine settings changed; reload before saving")
 
-// MaxLocalEngines bounds the enabled set to the three supported vendors.
-const MaxLocalEngines = 3
+// MaxLocalEngines bounds the enabled set to the five supported vendors.
+const MaxLocalEngines = 5
 
 // LocalEngine is one locally installed Agent CLI the user explicitly chose to
 // use with its own local account. It records where the executable is and the
@@ -70,7 +70,7 @@ type LocalEnginesStore interface {
 }
 
 // LocalEngineVendors is the display order of supported local Agent CLIs.
-var LocalEngineVendors = []string{"codex", "claude", "pi"}
+var LocalEngineVendors = []string{"codex", "claude", "pi", "antigravity", "antigravity-cli"}
 
 // LocalEngineName is the product display name of a supported vendor.
 func LocalEngineName(vendor string) string {
@@ -81,8 +81,40 @@ func LocalEngineName(vendor string) string {
 		return "Claude Code"
 	case "pi":
 		return "Pi"
+	case "antigravity":
+		return "Antigravity ACP"
+	case "antigravity-cli":
+		return "Antigravity CLI"
 	}
 	return vendor
+}
+
+// LocalEngineBrand returns the brand logo key for a supported local CLI vendor.
+func LocalEngineBrand(vendor string) string {
+	switch vendor {
+	case "codex":
+		return "codex"
+	case "claude":
+		return "claude"
+	case "pi":
+		return "pi"
+	case "antigravity", "antigravity-cli":
+		return "antigravity"
+	}
+	return ""
+}
+
+// ProtocolBrand returns the brand logo key for a known model connection protocol.
+func ProtocolBrand(protocol string) string {
+	switch protocol {
+	case "anthropic":
+		return "claude"
+	case "gemini":
+		return "gemini"
+	case "openai_chat", "openai_responses":
+		return "openai"
+	}
+	return ""
 }
 
 func localText(value string, max int, required bool) bool {
@@ -110,7 +142,7 @@ func ValidLocalPath(path string) bool {
 }
 
 func (e LocalEngine) Validate() error {
-	if e.Vendor != "codex" && e.Vendor != "claude" && e.Vendor != "pi" {
+	if e.Vendor != "codex" && e.Vendor != "claude" && e.Vendor != "pi" && e.Vendor != "antigravity" && e.Vendor != "antigravity-cli" {
 		return errors.New("unsupported local engine vendor")
 	}
 	if !localAbsolute(e.Command) {
@@ -145,6 +177,14 @@ func (e LocalEngine) Validate() error {
 		if e.Transport != "rpc" && e.Transport != "exec" || e.CodexSandbox != "" || e.CodexApprovalPolicy != "" {
 			return errors.New("Pi transport must be rpc or exec")
 		}
+	case "antigravity":
+		if e.Transport != "acp" || e.CodexSandbox != "" || e.CodexApprovalPolicy != "" {
+			return errors.New("Antigravity ACP transport must be acp")
+		}
+	case "antigravity-cli":
+		if e.Transport != "exec" || e.CodexSandbox != "" || e.CodexApprovalPolicy != "" {
+			return errors.New("Antigravity CLI transport must be exec")
+		}
 	}
 	return nil
 }
@@ -154,7 +194,7 @@ func (l LocalEngines) Validate() error {
 		return errors.New("local engine settings revision required")
 	}
 	if len(l.Engines) > MaxLocalEngines {
-		return errors.New("at most three local engines")
+		return errors.New("at most five local engines")
 	}
 	seen := make(map[string]bool, len(l.Engines))
 	for _, engine := range l.Engines {
@@ -199,6 +239,10 @@ func DefaultLocalEngine(candidate LocalEngineCandidate, enabledAt int64) (LocalE
 		engine.Transport = "stream-json"
 	case "pi":
 		engine.Transport = "rpc"
+	case "antigravity":
+		engine.Transport = "acp"
+	case "antigravity-cli":
+		engine.Transport = "exec"
 	}
 	if utf8.RuneCountInString(engine.Version) > 120 {
 		engine.Version = string([]rune(engine.Version)[:120])

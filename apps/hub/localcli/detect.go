@@ -25,7 +25,13 @@ import (
 // the user can see which local account the CLI itself will use.
 type vendor struct{ id, binary, configDir string }
 
-var vendors = []vendor{{"codex", "codex", ".codex"}, {"claude", "claude", ".claude"}, {"pi", "pi", filepath.Join(".pi", "agent")}}
+var vendors = []vendor{
+	{"codex", "codex", ".codex"},
+	{"claude", "claude", ".claude"},
+	{"pi", "pi", filepath.Join(".pi", "agent")},
+	{"antigravity", "agy", filepath.Join(".gemini", "antigravity-cli")},
+	{"antigravity-cli", "agy", filepath.Join(".gemini", "antigravity-cli")},
+}
 
 // Environment is everything detection consults. Tests replace each field;
 // CurrentEnvironment reads the running process.
@@ -62,7 +68,12 @@ func CurrentEnvironment() Environment {
 // defaultKnownDirectories are common install locations of npm/mise/asdf/nvm
 // /Homebrew CLIs and the node they need, after the user's own login PATH.
 func defaultKnownDirectories(home string) []string {
-	dirs := []string{filepath.Join(home, ".local", "bin")}
+	dirs := []string{filepath.Join(home, ".local", "bin"), filepath.Join(home, ".agy", "bin")}
+	if runtime.GOOS == "windows" {
+		if localAppData := os.Getenv("LOCALAPPDATA"); localAppData != "" {
+			dirs = append(dirs, filepath.Join(localAppData, "agy", "bin"))
+		}
+	}
 	for _, pattern := range []string{
 		filepath.Join(home, ".local", "share", "mise", "installs", "*", "latest", "node_modules", ".bin"),
 		filepath.Join(home, ".local", "share", "mise", "installs", "*", "latest", "bin"),

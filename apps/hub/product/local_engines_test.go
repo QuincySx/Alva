@@ -80,7 +80,7 @@ func localRow(t *testing.T, s *LocalEnginesService, vendor string) LocalEngineRo
 func TestLocalEnginesDetectEnableDisableAndReopen(t *testing.T) {
 	registrar := &localRegistrar{}
 	service, store := localEnginesFixture(t, registrar)
-	if view := service.Snapshot(); view.Detected || view.Revision != 1 || len(view.Rows) != 3 || len(service.Targets()) != 0 {
+	if view := service.Snapshot(); view.Detected || view.Revision != 1 || len(view.Rows) != 5 || len(service.Targets()) != 0 {
 		t.Fatalf("cold snapshot: %+v", view)
 	}
 	if err := service.Enable(t.Context(), 1, "codex"); err == nil {

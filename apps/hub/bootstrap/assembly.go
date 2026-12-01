@@ -271,11 +271,13 @@ func validateConfig(config Config) (Config, map[string]bool, bool, error) {
 		if !entry.ApprovedHostAccess || entry.Command == "" {
 			return config, nil, false, errors.New("explicit external executable and host/account access approval required")
 		}
-		if (entry.Vendor != "claude" && entry.Vendor != "codex" && entry.Vendor != "pi") || seen[entry.Vendor] {
+		if (entry.Vendor != "claude" && entry.Vendor != "codex" && entry.Vendor != "pi" && entry.Vendor != "antigravity" && entry.Vendor != "antigravity-cli") || seen[entry.Vendor] {
 			return config, nil, false, errors.New("unique supported external engine identity required")
 		}
-		if entry.NativeProfile && (entry.Vendor != "claude" || entry.Transport != "stream-json" || entry.CLIConfigDirectory == "") {
-			return config, nil, false, errors.New("native CLI profile requires Claude stream-json and its home .claude directory")
+		if entry.NativeProfile && !((entry.Vendor == "claude" && entry.Transport == "stream-json" && entry.CLIConfigDirectory != "") ||
+			(entry.Vendor == "antigravity" && entry.Transport == "acp" && entry.CLIConfigDirectory != "") ||
+			(entry.Vendor == "antigravity-cli" && (entry.Transport == "" || entry.Transport == "exec") && entry.CLIConfigDirectory != "")) {
+			return config, nil, false, errors.New("native CLI profile requires Claude stream-json or Antigravity acp/cli and its home profile directory")
 		}
 		if entry.CLIConfigDirectory != "" {
 			if !filepath.IsAbs(entry.CLIConfigDirectory) {

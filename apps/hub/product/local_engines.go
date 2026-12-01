@@ -357,6 +357,21 @@ func LocalEngineDisclosure(candidate hub.LocalEngineCandidate) []string {
 			"审批：" + name + " 每次运行 bash、编辑或写文件都会在 Alva 弹出审批卡；读取和搜索直接执行。",
 			"不加载 " + name + " 的扩展、MCP、Skills、提示模板和项目上下文文件。",
 		}
+	case "antigravity":
+		// Native HOME with official `agy acp`, session-only useG1Credits=false
+		// and telemetry disabled; env sanitizer strips conflicting Google/AGY overrides.
+		return []string{
+			"账号：" + name + " 以你的用户目录运行官方 agy acp（双向协议），使用与终端里相同的 Google 登录（含 " + directory + "），会话记录由它自己保存。Alva 不读取、不复制其中的登录信息。",
+			"计费与数据：每次会话自动禁用付费 Google AI Credits（仅本次生效，不修改你的设置）并传参关闭遥测，交互数据使用仍遵循 Google Antigravity 条款与你的账号设置。",
+			"审批与问答：需要确认的操作与提问都会在 Alva 弹出一次性审批或问答卡，不自动持久化永久授权。",
+		}
+	case "antigravity-cli":
+		// Native HOME with official `agy --input-format stream-json --output-format stream-json --sandbox`.
+		return []string{
+			"账号：" + name + " 以你的用户目录运行官方 agy 无头命令行模式（stream-json + --sandbox），使用与终端里相同的 Google 登录（含 " + directory + "）。Alva 不读取、不复制其中的登录信息。",
+			"计费与数据：每次会话自动禁用付费 Google AI Credits（仅本次生效，不修改你的设置），交互数据使用遵循 Google Antigravity 条款与你的账号设置。",
+			"无审批/问答卡：单轮非交互执行，不会在 Alva 弹出审批或问答卡；需要确认的操作由 agy 按本机权限规则处理或直接拒绝（不开启自动放行）。",
+		}
 	}
 	lines := []string{"账号：使用本机 " + name + " 的登录（" + directory + "）。该目录只由 " + name + " 自己读取，Alva 不读取、不保存其中的登录信息。"}
 	if engine, err := hub.DefaultLocalEngine(candidate, 0); err == nil && engine.CodexSandbox == "workspaceWrite" && engine.CodexApprovalPolicy == "onRequest" {

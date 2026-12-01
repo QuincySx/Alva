@@ -326,6 +326,10 @@ func (p *NativePage) transcriptAuthor(row view.Message) (string, string) {
 		author = "Claude"
 	case "pi":
 		author = "Pi"
+	case "antigravity":
+		author = "Antigravity ACP"
+	case "antigravity-cli":
+		author = "Antigravity CLI"
 	}
 	if author == "" {
 		author = "Alva"

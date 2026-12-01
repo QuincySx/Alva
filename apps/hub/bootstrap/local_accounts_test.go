@@ -70,12 +70,23 @@ func lockedAccountHome(t *testing.T, root string) (home, claude, pi string) {
 
 func adapterFor(t *testing.T, a *Application, vendor string) *vendorengine.Adapter {
 	t.Helper()
+	wantBinary := vendor
+	if vendor == "antigravity" || vendor == "antigravity-cli" {
+		wantBinary = "agy"
+	}
 	a.externalMu.Lock()
 	defer a.externalMu.Unlock()
 	for _, adapter := range a.external {
-		if adapter.Descriptor().Install.RequiredBinary == vendor {
-			return adapter
+		if adapter.Descriptor().Install.RequiredBinary != wantBinary {
+			continue
 		}
+		if vendor == "antigravity" && !adapter.Capabilities().PermissionCallback {
+			continue
+		}
+		if vendor == "antigravity-cli" && adapter.Capabilities().PermissionCallback {
+			continue
+		}
+		return adapter
 	}
 	t.Fatalf("no registered %s adapter", vendor)
 	return nil
@@ -264,4 +275,121 @@ func flagAfter(argv []string, flag string) (string, int) {
 		}
 	}
 	return value, count
+}
+
+func TestLocalAntigravityUsesNativeProfileWithSanitizedEnvAndNeverReadsIt(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	home := filepath.Join(root, "home")
+	agyProfile := filepath.Join(home, ".gemini", "antigravity-cli")
+	if err := os.MkdirAll(agyProfile, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	settingsFile := filepath.Join(agyProfile, "settings.json")
+	if err := os.WriteFile(settingsFile, []byte(`{"never":"read"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(settingsFile, 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(agyProfile, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = os.Chmod(agyProfile, 0o700)
+		_ = os.Chmod(settingsFile, 0o600)
+	})
+
+	t.Setenv("HOME", home)
+	t.Setenv("AGY_ACP_STORAGE", "file")
+	t.Setenv("GOOGLE_APPLICATION_CREDENTIALS", "/ambient/adc.json")
+	t.Setenv("GEMINI_API_KEY", "ambient-key-must-not-reach-agy")
+	bin := filepath.Join(root, "bin")
+	agy := recordingCLI(t, bin, "agy", "1.5.20")
+	detection := &localcli.Environment{
+		Home: home, ProcessPath: "/usr/bin:/bin",
+		LoginPath:        func(context.Context) (string, error) { return "", errors.New("none") },
+		KnownDirectories: func(string) []string { return []string{bin} },
+	}
+	data := filepath.Join(root, "data")
+	config := Config{OpenStores: testStores, OpenBindings: LocalBindings, DataDirectory: data, LocalEngines: true, DetectLocalEngines: detection}
+	a, err := Open(t.Context(), config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeApp(t, a)
+	engines := a.Service.LocalEngines
+	if err = engines.Detect(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if row := localRowState(t, a.Service, "antigravity"); row.State != product.LocalEngineAvailable || row.Candidate.ConfigDirectory != agyProfile {
+		t.Fatalf("antigravity detection: %+v", row)
+	}
+	if row := localRowState(t, a.Service, "antigravity-cli"); row.State != product.LocalEngineAvailable || row.Candidate.ConfigDirectory != agyProfile {
+		t.Fatalf("antigravity-cli detection: %+v", row)
+	}
+	if err = engines.Enable(t.Context(), 1, "antigravity"); err != nil {
+		t.Fatal(err)
+	}
+	if err = engines.Enable(t.Context(), 2, "antigravity-cli"); err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256([]byte(agyProfile))
+	wantACPSource := "native HOME Antigravity profile sha256:" + hex.EncodeToString(sum[:])
+	wantCLISource := "native HOME Antigravity CLI profile sha256:" + hex.EncodeToString(sum[:])
+	targetACP, countACP := localTarget(a.Service, "antigravity")
+	if countACP != 1 || targetACP.AccountSource != wantACPSource || targetACP.ModelID != "engine-default" {
+		t.Fatalf("antigravity ACP target: %+v (%d)", targetACP, countACP)
+	}
+	targetCLI, countCLI := localTarget(a.Service, "antigravity-cli")
+	if countCLI != 1 || targetCLI.AccountSource != wantCLISource || targetCLI.ModelID != "engine-default" {
+		t.Fatalf("antigravity CLI target: %+v (%d)", targetCLI, countCLI)
+	}
+	if _, err = os.Stat(agy + ".argv"); !os.IsNotExist(err) {
+		t.Fatal("detection or enablement ran more than --version", err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	_ = adapterFor(t, a, "antigravity").Execute(ctx, engine.Request{OwnerID: "owner-agy", Prompt: "hello", Workspace: t.TempDir(), AccountSource: targetACP.AccountSource}, func(engine.Event) error { return nil })
+	cancel()
+
+	argv, env := recorded(t, agy)
+	if env["HOME"] != home || env["AGY_CLI_DISABLE_AUTO_UPDATE"] != "true" {
+		t.Fatalf("Antigravity ACP env missing HOME/auto-update disable: HOME=%q auto=%q", env["HOME"], env["AGY_CLI_DISABLE_AUTO_UPDATE"])
+	}
+	for _, scrubbed := range []string{"AGY_ACP_STORAGE", "GOOGLE_APPLICATION_CREDENTIALS", "GEMINI_API_KEY"} {
+		if _, exists := env[scrubbed]; exists {
+			t.Fatalf("%s leaked into Antigravity ACP child env", scrubbed)
+		}
+	}
+	if !hasFlags(argv, "--settings", `{"useG1Credits":false}`, "acp", "--disable-telemetry") {
+		t.Fatalf("Antigravity ACP did not receive safe ACP argv: %q", argv)
+	}
+	if lines := product.LocalEngineDisclosure(localRowState(t, a.Service, "antigravity").Candidate); len(lines) < 3 || !strings.Contains(strings.Join(lines, "\n"), "agy acp") {
+		t.Fatalf("unexpected Antigravity ACP disclosure: %v", lines)
+	}
+
+	// Now start the simultaneously-enabled Antigravity CLI headless adapter.
+	_ = os.Remove(agy + ".argv")
+	_ = os.Remove(agy + ".env")
+	ctx, cancel = context.WithTimeout(t.Context(), 20*time.Second)
+	_ = adapterFor(t, a, "antigravity-cli").Execute(ctx, engine.Request{OwnerID: "owner-agy-cli", Prompt: "hello", Workspace: t.TempDir(), AccountSource: targetCLI.AccountSource}, func(engine.Event) error { return nil })
+	cancel()
+
+	argv, env = recorded(t, agy)
+	if env["HOME"] != home || env["AGY_CLI_DISABLE_AUTO_UPDATE"] != "true" {
+		t.Fatalf("Antigravity CLI env missing HOME/auto-update disable: HOME=%q auto=%q", env["HOME"], env["AGY_CLI_DISABLE_AUTO_UPDATE"])
+	}
+	for _, scrubbed := range []string{"AGY_ACP_STORAGE", "GOOGLE_APPLICATION_CREDENTIALS", "GEMINI_API_KEY"} {
+		if _, exists := env[scrubbed]; exists {
+			t.Fatalf("%s leaked into Antigravity CLI child env", scrubbed)
+		}
+	}
+	if !hasFlags(argv, "--settings", `{"useG1Credits":false}`, "--input-format", "stream-json", "--output-format", "stream-json", "--sandbox") {
+		t.Fatalf("Antigravity CLI did not receive headless argv: %q", argv)
+	}
+	if lines := product.LocalEngineDisclosure(localRowState(t, a.Service, "antigravity-cli").Candidate); len(lines) < 3 || !strings.Contains(strings.Join(lines, "\n"), "stream-json") {
+		t.Fatalf("unexpected Antigravity CLI disclosure: %v", lines)
+	}
 }

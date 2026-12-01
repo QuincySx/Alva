@@ -40,10 +40,10 @@ func (v ModelOptions) ValidateTarget(target Target) error {
 	if err := v.Validate(); err != nil {
 		return err
 	}
-	if (target.EngineID == "claude" || target.EngineID == "codex" || target.EngineID == "pi") && !v.Generation.Empty() {
+	if (target.EngineID == "claude" || target.EngineID == "codex" || target.EngineID == "pi" || target.EngineID == "antigravity" || target.EngineID == "antigravity-cli") && !v.Generation.Empty() {
 		return engine.ErrUnsupported
 	}
-	if (target.EngineID == "codex" || target.EngineID == "pi") && (v.SystemPrompt != "" || v.MaxTurns != 0) {
+	if (target.EngineID == "codex" || target.EngineID == "pi" || target.EngineID == "antigravity" || target.EngineID == "antigravity-cli") && (v.SystemPrompt != "" || v.MaxTurns != 0) {
 		return engine.ErrUnsupported
 	}
 	return nil

@@ -443,4 +443,4 @@ type Stores struct {
 
 type StoresFactory func(context.Context, string) (Stores, error)
 
-var LocalEngineSupported = []string{"codex", "claude", "pi"}
+var LocalEngineSupported = []string{"codex", "claude", "pi", "antigravity", "antigravity-cli"}

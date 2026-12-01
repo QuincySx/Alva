@@ -14,7 +14,7 @@ func TestDefaultLocalEngineUsesFlagDefaultsAndRejectsUnusableCandidates(t *testi
 	if err != nil || engine.Transport != "app-server" || engine.CodexSandbox != "workspaceWrite" || engine.CodexApprovalPolicy != "onRequest" || len([]rune(engine.Version)) != 120 || engine.EnabledAt != 7 {
 		t.Fatalf("codex defaults: %+v %v", engine, err)
 	}
-	for vendor, transport := range map[string]string{"claude": "stream-json", "pi": "rpc"} {
+	for vendor, transport := range map[string]string{"claude": "stream-json", "pi": "rpc", "antigravity": "acp", "antigravity-cli": "exec"} {
 		candidate.Vendor = vendor
 		if engine, err = DefaultLocalEngine(candidate, 1); err != nil || engine.Transport != transport || engine.CodexSandbox != "" {
 			t.Fatalf("%s defaults: %+v %v", vendor, engine, err)

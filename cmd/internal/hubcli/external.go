@@ -12,15 +12,17 @@ import (
 )
 
 type ExternalFlags struct {
-	claude, codex, pi bootstrap.ExternalEngine
-	sandbox, policy   string
-	approved          bool
+	claude, codex, pi, antigravity, antigravityCLI bootstrap.ExternalEngine
+	sandbox, policy                                string
+	approved                                       bool
 }
 
 func (e *ExternalFlags) Register(flags *flag.FlagSet) {
 	e.claude = bootstrap.ExternalEngine{Vendor: "claude", Transport: "stream-json"}
+	e.antigravity = bootstrap.ExternalEngine{Vendor: "antigravity", Transport: "acp"}
+	e.antigravityCLI = bootstrap.ExternalEngine{Vendor: "antigravity-cli", Transport: "exec"}
 	e.codex.Vendor, e.pi.Vendor = "codex", "pi"
-	for _, engine := range []*bootstrap.ExternalEngine{&e.claude, &e.codex, &e.pi} {
+	for _, engine := range []*bootstrap.ExternalEngine{&e.claude, &e.codex, &e.pi, &e.antigravity, &e.antigravityCLI} {
 		flags.StringVar(&engine.Command, engine.Vendor+"-command", "", "explicit "+engine.Vendor+" executable; started only on Send")
 		flags.StringVar(&engine.CLIConfigDirectory, engine.Vendor+"-config-dir", "", "absolute existing "+engine.Vendor+" configuration directory; reuses the complete CLI configuration")
 	}
@@ -67,7 +69,7 @@ func (e ExternalFlags) ExternalSnapshots(flags *flag.FlagSet) ([]bootstrap.Exter
 		return nil, errors.New("Pi transport must be rpc or exec")
 	}
 	var out []bootstrap.ExternalEngine
-	for _, engine := range []bootstrap.ExternalEngine{e.claude, e.codex, e.pi} {
+	for _, engine := range []bootstrap.ExternalEngine{e.claude, e.codex, e.pi, e.antigravity, e.antigravityCLI} {
 		if engine.Command == "" {
 			if engine.CLIConfigDirectory != "" {
 				return nil, fmt.Errorf("--%s-config-dir requires its corresponding --%s-command", engine.Vendor, engine.Vendor)

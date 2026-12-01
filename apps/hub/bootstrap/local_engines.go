@@ -30,8 +30,12 @@ type localRegistration struct {
 // the native HOME and CODEX_HOME=~/.codex; Claude stream-json with the native
 // HOME and no CLAUDE_CONFIG_DIR (any value, even ~/.claude, selects another
 // login item and global config); Pi rpc with PI_CODING_AGENT_DIR=~/.pi/agent
-// and the private HOME, where its auth.json/settings.json/models.json live.
-var LocalEngineSupported = []string{"codex", "claude", "pi"}
+// and the private HOME, where its auth.json/settings.json/models.json live;
+// Antigravity ACP (`antigravity`, transport acp) and Antigravity CLI
+// (`antigravity-cli`, headless stream-json) both use the native HOME and
+// sanitized environment so agy uses its own OS keyring login and
+// ~/.gemini/antigravity-cli without Alva reading it.
+var LocalEngineSupported = []string{"codex", "claude", "pi", "antigravity", "antigravity-cli"}
 
 // installExternal is the only external engine registration: it opens the
 // engine's identity store, constructs the adapter (no process starts) and
@@ -102,6 +106,26 @@ func localExternal(saved hub.LocalEngine) (ExternalEngine, error) {
 		}
 		if err != nil || current != entry.CLIConfigDirectory {
 			return ExternalEngine{}, errors.New("Claude Code 的本机配置目录已不是当前用户的 ~/.claude，请重新启用：" + saved.ConfigDirectory)
+		}
+		entry.NativeProfile = true
+	}
+	if saved.Vendor == "antigravity" || saved.Vendor == "antigravity-cli" {
+		// The user's own Antigravity login lives under the native HOME's OS
+		// keyring and ~/.gemini/antigravity-cli; re-checked by metadata only.
+		wantTransport := "acp"
+		if saved.Vendor == "antigravity-cli" {
+			wantTransport = "exec"
+		}
+		if entry.CLIConfigDirectory == "" || entry.Transport != wantTransport {
+			return ExternalEngine{}, errors.New(hub.LocalEngineName(saved.Vendor) + " 本机账号需要 ~/.gemini/antigravity-cli 与对应的官方通道")
+		}
+		home, err := os.UserHomeDir()
+		current := ""
+		if err == nil {
+			current, err = filepath.EvalSymlinks(filepath.Join(home, ".gemini", "antigravity-cli"))
+		}
+		if err != nil || current != entry.CLIConfigDirectory {
+			return ExternalEngine{}, errors.New(hub.LocalEngineName(saved.Vendor) + " 的本机配置目录已不是当前用户的 ~/.gemini/antigravity-cli，请重新启用：" + saved.ConfigDirectory)
 		}
 		entry.NativeProfile = true
 	}
