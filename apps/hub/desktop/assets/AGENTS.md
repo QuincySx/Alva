@@ -12,6 +12,7 @@
 |---|---|
 | fonts/ | Alva UI Sans SC400/600、完整OFL及原设计度量来源 |
 | lucide/ | 固定Lucide1.61.0原始SVG与完整ISC/Feather MIT许可 |
+| brands/ | 固定单色矢量品牌标识（Alva原创极简几何星核光环标识AGPL-3.0-only；Codex/Claude/Antigravity/OpenAI/Gemini取自lobehub/lobe-icons MIT，Pi取自makecindy/cindy PiMark Apache-2.0），含完整LICENSE与provenance SHA |
 | provenance.json | 上游、版本、来源路径、许可与实际嵌入文件SHA |
 
 导航与消息增量的 puzzle/database/shield/circle-user-round/clock/copy 均来自同一 lucide-static 1.61.0 固定来源；SVG不改笔画/画布，SHA记录于provenance.json，额外归档先验证既存sha512。

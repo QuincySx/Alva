@@ -488,9 +488,11 @@ func (p *NativePage) buildWorkspaceWelcome(c *ui.Context) {
 }
 
 func workspaceBrandMark(c *ui.Context, label string, size, fontSize float32) ui.Element {
+	_ = fontSize
 	t := c.Theme()
+	glyph := size * 0.75
 	return ui.Box(c).Label(label).Size(size, size).Shrink(0).Radius(theme.RadiusCtrl).Background(t.Accent).
 		AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-		ui.Text(c, "a").FontSize(fontSize).FontWeight(theme.FontWeightStrong).TextColor(t.AccentText).LineHeight(theme.LineNormal)
+		ui.Icon(c, workspaceIcon("brand:alva")).Size(glyph, glyph).TextColor(t.AccentText)
 	})
 }

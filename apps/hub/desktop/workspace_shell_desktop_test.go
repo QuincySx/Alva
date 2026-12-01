@@ -218,6 +218,7 @@ func TestWorkspaceFormalShellAndWelcomeBrandMatchSavedNativeLayout(t *testing.T)
 		if surface == canvas || pixels.RGBAAt(238, 54) != canvas || pixels.RGBAAt(246, 80) != surface || pixels.RGBAAt(600, 53) != surface {
 			t.Fatal("main surface lost its rounded corner or gained an outline", dark, canvas, surface)
 		}
+		saveChatScreenshot(t, tester, fmt.Sprintf("welcome-dark=%v.png", dark))
 	}
 }
 

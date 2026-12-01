@@ -377,7 +377,7 @@ func (p *NativePage) buildWorkspaceComposerModel(c *ui.Context, target hub.Targe
 	}
 	leading := "cpu"
 	if target.ModelID == "engine-default" {
-		leading = "terminal"
+		leading = workspaceBrandIconName(hub.LocalEngineBrand(target.EngineID), "terminal")
 	}
 	model := workspaceComposerTargetChip(c.Key("target"), leading, targetLabel, targetSource).
 		Disabled(p.busy || loading).

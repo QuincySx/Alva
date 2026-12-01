@@ -30,6 +30,6 @@ Debug 保留 Go 符号和本地源码路径，仅产出 ad-hoc 签名的应用�
 |---|---|
 | build.sh | 按渠道构建、组装及签名，声明局域网模型连接用途，在 `Contents/Resources/Licenses` 收录根 LICENSE/NOTICE 与 Mermaid 上游许可。Release 额外打包 zip/dmg，可选公证 |
 | install.sh | 构建并验证 Debug，原位更新 `~/Applications/Alva Debug.app` |
-| make_icon_source.py | 确定性生成占位图标源图 |
-| icon-1024.png | 图标源图（1024 透明底圆角方块 + A） |
+| make_icon_source.py | 绘制 Alva 极简几何星核与分段光环标识及紫靛色 macOS 底板 |
+| icon-1024.png | 带透明留白的 1024 像素应用图标，供打包脚本生成各尺寸图标 |
 | LICENSE.x-image / LICENSE.go-mp3 | 随应用包附带的图片与 MP3 解码器许可 |

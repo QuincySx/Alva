@@ -19,8 +19,8 @@ import (
 )
 
 type workspaceModelRow struct {
-	key, connection, source, name, model, capabilities, search string
-	routes                                                     []hub.Target
+	key, connection, source, name, model, capabilities, search, icon string
+	routes                                                           []hub.Target
 	chosen                                                     int
 	favorite                                                   bool
 	local                                                      bool
@@ -176,8 +176,12 @@ func workspaceModelRows(targets []hub.Target, connections []hub.ModelConnection,
 		key, connection := workspaceModelIdentity(target), workspaceModelConnection(target)
 		index, exists := indices[key]
 		if !exists {
+			rowIcon := "cpu"
+			if target.ModelID == "engine-default" {
+				rowIcon = workspaceBrandIconName(hub.LocalEngineBrand(target.EngineID), "terminal")
+			}
 			row := workspaceModelRow{key: key, connection: connection, name: workspaceTargetLabel(target), model: target.ModelID,
-				source: workspaceTargetSource(target), capabilities: "能力未声明", chosen: -1, local: target.ModelID == "engine-default"}
+				source: workspaceTargetSource(target), capabilities: "能力未声明", icon: rowIcon, chosen: -1, local: target.ModelID == "engine-default"}
 			if entry, ok := metadata[connection]; ok {
 				row.source = names[entry.ID]
 				if model, exists := models[key]; exists {
@@ -193,16 +197,10 @@ func workspaceModelRows(targets []hub.Target, connections []hub.ModelConnection,
 			rows = append(rows, row)
 			modelCounts[row.model]++
 			if !seenSources[connection] {
-				icon := "globe"
-				if metadata[connection].Protocol == "anthropic" {
-					icon = "cpu"
-				}
-				if metadata[connection].Protocol == "gemini" {
-					icon = "sparkles"
-				}
+				icon := workspaceBrandIconName(hub.ProtocolBrand(metadata[connection].Protocol), "globe")
 				name := row.source
 				if row.local {
-					name, icon = row.name, "terminal"
+					name, icon = row.name, row.icon
 				}
 				sources = append(sources, workspaceModelSource{key: connection, name: name, icon: icon})
 				seenSources[connection] = true
@@ -582,10 +580,11 @@ func (p *NativePage) buildWorkspaceModelRow(c *ui.Context, h workspaceModelPicke
 		OnShortcut(0, ui.KeyUp, func() { p.moveWorkspaceModel(h, visible-1, true) }).
 		OnShortcut(0, ui.KeyDown, func() { p.moveWorkspaceModel(h, visible+1, true) })
 	button.Children(func() {
-		indicator, color := "cpu", c.Theme().TextMuted
-		if row.local {
-			indicator = "terminal"
-		} else if row.automatic {
+		indicator, color := row.icon, c.Theme().TextMuted
+		if indicator == "" {
+			indicator = "cpu"
+		}
+		if row.automatic {
 			indicator = "settings"
 		}
 		if selected {

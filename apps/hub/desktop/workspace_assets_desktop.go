@@ -16,21 +16,26 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-//go:embed assets/lucide/*.svg assets/lucide/LICENSE assets/provenance.json
+//go:embed assets/lucide/*.svg assets/lucide/LICENSE assets/brands/*.svg assets/brands/LICENSE assets/provenance.json
 var workspaceAssets embed.FS
 
 var workspaceIcons = sync.OnceValue(func() map[string]*ui.SVG {
-	files, err := fs.Glob(workspaceAssets, "assets/lucide/*.svg")
-	if err != nil {
-		panic(err)
-	}
-	icons := make(map[string]*ui.SVG, len(files))
-	for _, file := range files {
-		data, err := workspaceAssets.ReadFile(file)
+	icons := make(map[string]*ui.SVG)
+	for _, spec := range []struct{ glob, prefix string }{
+		{"assets/lucide/*.svg", ""},
+		{"assets/brands/*.svg", "brand:"},
+	} {
+		files, err := fs.Glob(workspaceAssets, spec.glob)
 		if err != nil {
 			panic(err)
 		}
-		icons[strings.TrimSuffix(path.Base(file), ".svg")] = ui.MustParseSVG(data)
+		for _, file := range files {
+			data, err := workspaceAssets.ReadFile(file)
+			if err != nil {
+				panic(err)
+			}
+			icons[spec.prefix+strings.TrimSuffix(path.Base(file), ".svg")] = ui.MustParseSVG(data)
+		}
 	}
 	return icons
 })
@@ -41,6 +46,29 @@ func workspaceIcon(name string) *ui.SVG {
 		panic("unknown workspace icon: " + name)
 	}
 	return icon
+}
+
+func workspaceBrandIconName(brand, fallback string) string {
+	if brand != "" {
+		if _, ok := workspaceIcons()["brand:"+brand]; ok {
+			return "brand:" + brand
+		}
+	}
+	return fallback
+}
+
+func brandAvatar(c *ui.Context, brand, fallbackName string, size float32) {
+	iconName := workspaceBrandIconName(brand, "")
+	if iconName == "" {
+		connectionAvatar(c, fallbackName, size)
+		return
+	}
+	t := c.Theme()
+	glyph := size * 0.58
+	ui.Box(c).Size(size, size).Shrink(0).Radius(8).Background(workspacePalette(c).subtle).AlignItems(ui.Center).Justify(ui.Center).
+		DrawOver(func(painter *ui.Painter, r ui.Rect) { painter.Stroke(r, t.Border, 8, 1) }).Children(func() {
+		ui.Icon(c, workspaceIcon(iconName)).Size(glyph, glyph).TextColor(t.Text)
+	})
 }
 
 type workspaceColors struct{ subtle, hover, selection, controlBorder, dangerBg, scrim ui.Color }

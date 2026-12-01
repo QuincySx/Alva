@@ -202,9 +202,15 @@ func (p *NativePage) buildLocalEngineRow(c *ui.Context, revision uint64, row pro
 		}
 	}
 	ui.Column(c.Key("local-" + row.Vendor)).Label("Local CLI " + row.Name).FillWidth().Gap(theme.Space1).Children(func() {
-		ui.Row(c).FillWidth().MinHeight(44).Gap(theme.Space3).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, row.Name).FontSize(workspaceFontBody).FontWeight(theme.FontWeightStrong).LineHeight(theme.LineNormal).
-				Grow(1).MinWidth(0).SingleLine().Tooltip(version)
+		ui.Row(c).FillWidth().MinHeight(48).Gap(theme.Space3).AlignItems(ui.Center).Children(func() {
+			brandAvatar(c, hub.LocalEngineBrand(row.Vendor), row.Name, 28)
+			ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
+				ui.Text(c, row.Name).FontSize(workspaceFontBody).FontWeight(theme.FontWeightStrong).LineHeight(theme.LineNormal).
+					SingleLine().Tooltip(version)
+				if version != "" {
+					ui.Text(c, version).FontSize(workspaceFontCaption).LineHeight(theme.LineNormal).TextColor(t.TextMuted).SingleLine()
+				}
+			})
 			ui.Text(c, status).FontSize(workspaceFontBody).LineHeight(theme.LineNormal).TextColor(color).Width(112).Shrink(0).Tooltip(reason)
 			ui.Row(c).Width(80).Shrink(0).Justify(ui.End).Children(func() {
 				switch {
@@ -250,7 +256,7 @@ func (p *NativePage) buildLocalAccountSources(c *ui.Context) {
 		}
 		for _, row := range view.Rows {
 			ui.Row(c.Key("account-" + row.Vendor)).Label("Local account " + row.Name).FillWidth().MinHeight(44).Gap(8).AlignItems(ui.Center).Children(func() {
-				connectionAvatar(c, row.Name, 28)
+				brandAvatar(c, hub.LocalEngineBrand(row.Vendor), row.Name, 28)
 				ui.Column(c).Grow(1).MinWidth(0).Children(func() {
 					ui.Text(c, row.Name).FontSize(workspaceFontBody).FontWeight(600).LineHeight(1.5).SingleLine()
 					detail := row.Candidate.Version

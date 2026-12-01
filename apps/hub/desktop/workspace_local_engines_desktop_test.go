@@ -390,11 +390,11 @@ func TestLocalClaudeAndPiConfirmTheirOwnAccountAndApprovalsBeforeModelSelection(
 			found[row.name] = len(row.routes) == 1
 		}
 	}
-	filters := map[string]bool{}
+	filters := map[string]string{}
 	for _, source := range sources {
-		filters[source.name] = source.icon == "terminal"
+		filters[source.name] = source.icon
 	}
-	if !found["Claude Code"] || !found["Pi"] || !filters["Claude Code"] || !filters["Pi"] {
+	if !found["Claude Code"] || !found["Pi"] || filters["Claude Code"] != "brand:claude" || filters["Pi"] != "brand:pi" {
 		t.Fatalf("model selection labels: rows %+v filters %+v", found, filters)
 	}
 	picker := NewNativePage(s)

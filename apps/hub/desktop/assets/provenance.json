@@ -28,6 +28,38 @@
       "integrity": "sha512-yLAiQB3MWUJEstsEDAwenSA3m7vr1tdLvgnC16Q/XMxRRma0DWwMs8M2bWlvgShrIs1m2mWMJ+0AiahqQO4GrA=="
     }
   },
+  "brands": {
+    "lobeIcons": {
+      "repository": "https://github.com/lobehub/lobe-icons",
+      "commit": "5034719d101444e1e5931831bdc1a858c9111f8a",
+      "license": "MIT",
+      "notice": "brands/LICENSE",
+      "files": [
+        "brands/codex.svg",
+        "brands/claude.svg",
+        "brands/antigravity.svg",
+        "brands/openai.svg",
+        "brands/gemini.svg"
+      ]
+    },
+    "piMark": {
+      "repository": "https://github.com/makecindy/cindy",
+      "commit": "942d562edcda5b674b6e8bdf2d8b44973161eacc",
+      "sourcePath": "apps/desktop/src/renderer/components/icons/PiMark.tsx",
+      "license": "Apache-2.0",
+      "notice": "brands/LICENSE",
+      "files": [
+        "brands/pi.svg"
+      ]
+    },
+    "alvaMark": {
+      "source": "Original Alva geometric AI star-core and segmented orbital ring mark matching tools/package/macos/make_icon_source.py",
+      "license": "AGPL-3.0-only",
+      "files": [
+        "brands/alva.svg"
+      ]
+    }
+  },
   "files": {
     "lucide/plus.svg": "dfcf07b39b0f4c0b422595ae488fb08c468ef4782f6ef37d0deceaadfb2a5693",
     "lucide/search.svg": "e0d89f53155655032f5c07fd8da930800b62b69a778d1dd76b388b9b78bf1d3f",
@@ -81,6 +113,13 @@
     "lucide/clock.svg": "2a50ff1030ae5591447dd5b278bdbd24e7dda3c24e2133348e7a66231fd6e787",
     "lucide/copy.svg": "0e68d3e49db956dfe42e8dfac1d8596081ee0a6fc5480fc6318d231bb07616d9",
     "lucide/panel-left.svg": "7e3e798c9423b2ed2727768b5494a8d349331d4866f04048041acd1aec2c220b",
-    "lucide/panel-right.svg": "afa65357b1d7279d5ab08bec745eb411e23cb031c90f8df280a9b5da8f1d6c92"
+    "lucide/panel-right.svg": "afa65357b1d7279d5ab08bec745eb411e23cb031c90f8df280a9b5da8f1d6c92",
+    "brands/alva.svg": "e3fc0843aa9a94a589d8cc654c937acb3b33ba2566c77f8d1fb86b4be4f16f35",
+    "brands/antigravity.svg": "43f551fd125c17fb54c8c74eb461924fb97f32bb64ac89f73bb73852753a6461",
+    "brands/claude.svg": "365a70a7eb3956d9b9a96086058ebe04e1dbd8e291a756ad964e8a283fbd6d38",
+    "brands/codex.svg": "d08b4e824cd6727e89617f59e4737273ff53e44c1da849d016dd64dfd08b33e1",
+    "brands/gemini.svg": "87d5b3c4be75a66f54c1936482a263df68185545b741129badd1b7c2449c18d3",
+    "brands/openai.svg": "a595df6b423920c67a7f8f73c063e4bfb72d415948097b6cac063a2366bb5186",
+    "brands/pi.svg": "85d51f1c16b6d859829221c0f885a6b6cf1a4287689d8b907ce6f36a776f9ab4"
   }
 }
