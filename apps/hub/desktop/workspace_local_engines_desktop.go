@@ -182,7 +182,7 @@ func (p *NativePage) buildLocalEngineRow(c *ui.Context, revision uint64, row pro
 	switch row.State {
 	case product.LocalEngineAvailable:
 		status = "未接入"
-		if row.Candidate.ConfigDirectory == "" {
+		if row.RequiresProfile && row.Candidate.ConfigDirectory == "" {
 			status = "需在终端登录"
 			reason = "请先在终端登录 " + row.Name + "。"
 		}
@@ -203,7 +203,7 @@ func (p *NativePage) buildLocalEngineRow(c *ui.Context, revision uint64, row pro
 	}
 	ui.Column(c.Key("local-" + row.Vendor)).Label("Local CLI " + row.Name).FillWidth().Gap(theme.Space1).Children(func() {
 		ui.Row(c).FillWidth().MinHeight(48).Gap(theme.Space3).AlignItems(ui.Center).Children(func() {
-			brandAvatar(c, hub.LocalEngineBrand(row.Vendor), row.Name, 28)
+			brandAvatar(c, row.Brand, row.Name, 28)
 			ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
 				ui.Text(c, row.Name).FontSize(workspaceFontBody).FontWeight(theme.FontWeightStrong).LineHeight(theme.LineNormal).
 					SingleLine().Tooltip(version)
@@ -214,7 +214,7 @@ func (p *NativePage) buildLocalEngineRow(c *ui.Context, revision uint64, row pro
 			ui.Text(c, status).FontSize(workspaceFontBody).LineHeight(theme.LineNormal).TextColor(color).Width(112).Shrink(0).Tooltip(reason)
 			ui.Row(c).Width(80).Shrink(0).Justify(ui.End).Children(func() {
 				switch {
-				case row.State == product.LocalEngineAvailable && row.Candidate.ConfigDirectory != "":
+				case row.State == product.LocalEngineAvailable && (!row.RequiresProfile || row.Candidate.ConfigDirectory != ""):
 					workspaceControlButton(c, "local-use-"+row.Vendor, "接入", "secondary", v.busy).Label("Use local " + row.Name + " account").
 						OnClick(func() { v.confirm, v.revision, v.problem = row.Vendor, revision, "" })
 				case row.State == product.LocalEngineEnabled || row.State == product.LocalEngineRestart || row.State == product.LocalEngineFailed:
@@ -256,7 +256,7 @@ func (p *NativePage) buildLocalAccountSources(c *ui.Context) {
 		}
 		for _, row := range view.Rows {
 			ui.Row(c.Key("account-" + row.Vendor)).Label("Local account " + row.Name).FillWidth().MinHeight(44).Gap(8).AlignItems(ui.Center).Children(func() {
-				brandAvatar(c, hub.LocalEngineBrand(row.Vendor), row.Name, 28)
+				brandAvatar(c, row.Brand, row.Name, 28)
 				ui.Column(c).Grow(1).MinWidth(0).Children(func() {
 					ui.Text(c, row.Name).FontSize(workspaceFontBody).FontWeight(600).LineHeight(1.5).SingleLine()
 					detail := row.Candidate.Version
@@ -270,7 +270,7 @@ func (p *NativePage) buildLocalAccountSources(c *ui.Context) {
 					switch {
 					case row.State == product.LocalEngineUnavailable && view.Detected:
 						detail = "未检测到"
-					case row.State == product.LocalEngineAvailable && row.Candidate.ConfigDirectory == "":
+					case row.State == product.LocalEngineAvailable && row.RequiresProfile && row.Candidate.ConfigDirectory == "":
 						detail = "需在终端登录"
 					case row.State == product.LocalEngineFailed && row.Problem != "":
 						detail = row.Problem
@@ -281,7 +281,7 @@ func (p *NativePage) buildLocalAccountSources(c *ui.Context) {
 				})
 				switch row.State {
 				case product.LocalEngineAvailable:
-					if row.Candidate.ConfigDirectory != "" {
+					if !row.RequiresProfile || row.Candidate.ConfigDirectory != "" {
 						workspaceControlButton(c, "use", "接入 "+row.Name, "secondary", v.busy).Label("Use local " + row.Name + " account").
 							OnClick(func() { v.confirm, v.revision, v.problem = row.Vendor, view.Revision, "" })
 					}

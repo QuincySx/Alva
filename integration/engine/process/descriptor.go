@@ -7,10 +7,7 @@ import "github.com/QuincySx/Alva/integration/engine"
 
 func (a *Adapter) Descriptor() engine.Descriptor {
 	descriptor := engine.DescribeRuntime(a)
-	binary := a.config.Vendor
-	if binary == "antigravity" || binary == "antigravity-cli" {
-		binary = "agy"
-	}
+	binary := processDrivers[a.config.Vendor].binary
 	descriptor.Install = engine.InstallMetadata{RequiredBinary: binary, InstallHint: "Supply an explicit executable and separately approve host/account access; Alva does not install or discover it."}
 	if a.config.Vendor == "claude" {
 		descriptor.Config.SupportsSystemPrompt = true

@@ -34,12 +34,14 @@ const (
 type LocalEngineRow struct {
 	Vendor    string
 	Name      string
+	Brand     string
 	Candidate hub.LocalEngineCandidate
 	Saved     *hub.LocalEngine
 	State     string
 	Problem   string
 	// Supported reports whether this vendor may be enabled here at all.
-	Supported bool
+	Supported       bool
+	RequiresProfile bool
 }
 
 type LocalEnginesView struct {
@@ -59,8 +61,10 @@ type LocalEnginesOptions struct {
 	// Startup lists vendors configured by explicit startup flags; they win.
 	Startup []string
 	// Supported lists vendors that may be enabled here; others show "soon".
-	Supported []string
-	Now       func() time.Time
+	Supported     []string
+	Now           func() time.Time
+	Specs         []hub.EngineSpec
+	ValidateLocal func(hub.LocalEngine) error
 }
 
 type LocalEnginesService struct {
@@ -87,6 +91,9 @@ func NewLocalEnginesService(ctx context.Context, store hub.LocalEnginesStore, op
 	}
 	if options.Register == nil || options.Detect == nil || options.Probe == nil {
 		return nil, errors.New("local engines require explicit detection and registration")
+	}
+	if options.Specs == nil {
+		options.Specs = hub.BuiltinEngineSpecs()
 	}
 	if options.Now == nil {
 		options.Now = time.Now
@@ -156,7 +163,8 @@ func (s *LocalEnginesService) Targets() []hub.Target {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var out []hub.Target
-	for _, vendor := range hub.LocalEngineVendors {
+	for _, spec := range s.options.Specs {
+		vendor := spec.ID
 		if target, ok := s.active[vendor]; ok {
 			out = append(out, target)
 		}
@@ -164,13 +172,23 @@ func (s *LocalEnginesService) Targets() []hub.Target {
 	return out
 }
 
+func (s *LocalEnginesService) EngineName(id string) string {
+	for _, spec := range s.options.Specs {
+		if spec.ID == id {
+			return spec.Name
+		}
+	}
+	return hub.LocalEngineName(id)
+}
+
 // Snapshot is a cold read for the UI; it never detects or executes anything.
 func (s *LocalEnginesService) Snapshot() LocalEnginesView {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	view := LocalEnginesView{Revision: s.saved.Revision, Detected: s.detected, Detecting: s.detecting}
-	for _, vendor := range hub.LocalEngineVendors {
-		row := LocalEngineRow{Vendor: vendor, Name: hub.LocalEngineName(vendor), Candidate: s.candidates[vendor], Supported: s.supported(vendor)}
+	for _, spec := range s.options.Specs {
+		vendor := spec.ID
+		row := LocalEngineRow{Vendor: vendor, Name: spec.Name, Brand: spec.Brand, RequiresProfile: spec.ProfileDirectory != "", Candidate: s.candidates[vendor], Supported: s.supported(vendor)}
 		if saved, ok := s.saved.Find(vendor); ok {
 			entry := saved
 			row.Saved = &entry
@@ -268,12 +286,24 @@ func (s *LocalEnginesService) Enable(ctx context.Context, expected uint64, vendo
 	}
 	// "使用本机账号" means the CLI's own configuration directory; without it
 	// the CLI would run unauthenticated in a private profile.
-	if candidate.ConfigDirectory == "" {
+	var spec hub.EngineSpec
+	for _, p := range s.options.Specs {
+		if p.ID == vendor {
+			spec = p
+			break
+		}
+	}
+	if spec.ProfileDirectory != "" && candidate.ConfigDirectory == "" {
 		return errors.New(hub.LocalEngineName(vendor) + " 的本机登录目录不存在：请先在终端登录")
 	}
-	engine, err := hub.DefaultLocalEngine(candidate, s.options.Now().UnixMilli())
+	engine, err := spec.DefaultLocalEngine(candidate, s.options.Now().UnixMilli())
 	if err != nil {
 		return err
+	}
+	if s.options.ValidateLocal != nil {
+		if err := s.options.ValidateLocal(engine); err != nil {
+			return err
+		}
 	}
 	var next []hub.LocalEngine
 	for _, existing := range saved.Engines {

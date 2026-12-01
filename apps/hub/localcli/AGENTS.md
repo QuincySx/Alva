@@ -13,3 +13,5 @@ Git（F7a，2026-11-15 由用户要求，沿用同一「只看路径与 --versio
 | detect.go | Environment/CurrentEnvironment（含测试用 GitShims 与 DeveloperDirectory 替身）、Detect（每个 vendor 一个候选）、Probe（手动选择的绝对可执行文件）、LoginShellPath 与有界 `--version` 运行 |
 | git.go / git_test.go | DetectGit：真实Git优先、占位程序（含链接）从不执行、只有占位程序时用已安装开发者目录里的git本体、缺命令行工具零执行报告、未找到/--version失败；测试全用假git与会留标记的假占位程序 |
 | detect_test.go | node 脚本 CLI 需要 PATH 里的 node、GUI PATH 无 node 不算检测成功、shim 路径保留、缺配置目录、Claude/Pi 配置目录为 000 不可读时仍只凭存在性报告、手动路径校验、登录 shell 标记解析与 PATH 去重回归 |
+
+detect.go 的 DetectSpecs 和 ProbeSpecs 按调用方选择的可执行文件规格探测。

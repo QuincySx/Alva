@@ -116,3 +116,5 @@ ServiceStore组合hub.Store与必须的NativeOwnerResolver；审批直接消费�
 | versions.go / versions_test.go | Edit/Regenerate/SelectVersion（空闲才可，由准入事务切线）、Versions/VersionsOf（按分叉位置去重得到各版本与代表线，「‹2/3›」切换器）、VersionPolicy/VersionsDisabled（禁用原因）、Fork（新会话，原生分叉或降级为索引并标Degraded） |
 | transcript.go（M2） | InputDelivered投影为「插话」用户块；Block.Rich标记带附件/技能的用户块；TranscriptService.Around按提交序读两侧，TranscriptChunk.MoreAfter，供分叉来源链接 |
 | workspace_memory.go | 通过所选任务的实际保存工作区绑定可选 MemoryCatalog，提供有界浏览、原文/来源、版本核对编辑和显式删除。 |
+
+local_engines.go 按宿主提供的引擎规格探测、确认和启停。

@@ -8,6 +8,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"github.com/QuincySx/Alva/integration/engine"
+	"github.com/QuincySx/Alva/platform/storage"
 	"os"
 	"path/filepath"
 	"testing"
@@ -214,5 +216,68 @@ func TestLocalEngineFlagsWinAndMissingExecutableDoesNotBlockOpen(t *testing.T) {
 	}
 	if _, err = os.Stat(marker); !os.IsNotExist(err) {
 		t.Fatal("assembly started the CLI", err)
+	}
+}
+
+func TestInjectedEnginePluginLifecycle(t *testing.T) {
+	root := t.TempDir()
+	binary := filepath.Join(root, "fixture-engine")
+	if err := os.WriteFile(binary, []byte(`#!/bin/sh
+if [ "$1" = --version ]; then echo fixture-1; exit 0; fi
+cat >/dev/null
+echo '{"type":"thread.started","thread_id":"fixture-thread"}'
+echo '{"type":"item.completed","item":{"id":"answer","type":"agent_message","text":"fixture reply"}}'
+echo '{"type":"turn.completed"}'
+`), 0755); err != nil {
+		t.Fatal(err)
+	}
+	checked := false
+	plugin := EnginePlugin{EngineSpec: hub.EngineSpec{ID: "fixture", Name: "Fixture Engine", Binary: "fixture-engine", Transports: []string{"exec"}},
+		ValidateLocal: func(saved hub.LocalEngine) error { checked = true; return nil },
+		BuildExternal: func(ctx context.Context, cfg ExternalEngine, dir string, b storage.BindingStore) (ExternalAdapter, error) {
+			// The fixture speaks the Codex JSONL wire protocol under its own product ID.
+			cfg.Vendor = "codex"
+			return buildProcessEngine(ctx, cfg, dir, b)
+		}}
+	detection := &localcli.Environment{Home: root, ProcessPath: root + ":/usr/bin:/bin", LoginPath: func(context.Context) (string, error) { return "", nil }, KnownDirectories: func(string) []string { return nil }}
+	a, err := Open(t.Context(), Config{OpenStores: testStores, OpenBindings: LocalBindings, DataDirectory: filepath.Join(root, "data"), LocalEngines: true, DetectLocalEngines: detection, EnginePlugins: []EnginePlugin{plugin}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeApp(t, a)
+	service := a.Service.LocalEngines
+	if err = service.Detect(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	view := service.Snapshot()
+	if len(view.Rows) != 1 || view.Rows[0].Candidate.Command != binary {
+		t.Fatal(view)
+	}
+	if err = service.Enable(t.Context(), view.Revision, "fixture"); err != nil {
+		t.Fatal(err)
+	}
+	target, count := localTarget(a.Service, "fixture")
+	if count != 1 || !checked || a.Service.ValidateTarget(target) != nil {
+		t.Fatal(target)
+	}
+	desc, ok := a.Runtime.Descriptor("fixture")
+	if !ok {
+		t.Fatal("missing runtime")
+	}
+	var text string
+	err = desc.Runtime.Execute(t.Context(), engine.Request{OwnerID: "test-owner", Workspace: root, Prompt: "hello", AccountSource: target.AccountSource}, func(e engine.Event) error {
+		if e.Kind == engine.Message {
+			text = e.Text
+		}
+		return nil
+	})
+	if err != nil || text != "fixture reply" {
+		t.Fatal(text, err)
+	}
+	if err = service.Disable(t.Context(), service.Snapshot().Revision, "fixture"); err != nil {
+		t.Fatal(err)
+	}
+	if a.Service.ValidateTarget(target) == nil {
+		t.Fatal("disabled route accepted")
 	}
 }

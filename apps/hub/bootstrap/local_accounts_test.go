@@ -19,7 +19,6 @@ import (
 	"github.com/QuincySx/Alva/apps/hub/localcli"
 	"github.com/QuincySx/Alva/apps/hub/product"
 	"github.com/QuincySx/Alva/integration/engine"
-	vendorengine "github.com/QuincySx/Alva/integration/engine/process"
 )
 
 // recordingCLI answers `--version`; any other run records its argv (one per
@@ -68,7 +67,7 @@ func lockedAccountHome(t *testing.T, root string) (home, claude, pi string) {
 	return home, claude, pi
 }
 
-func adapterFor(t *testing.T, a *Application, vendor string) *vendorengine.Adapter {
+func adapterFor(t *testing.T, a *Application, vendor string) engine.Runtime {
 	t.Helper()
 	wantBinary := vendor
 	if vendor == "antigravity" || vendor == "antigravity-cli" {
@@ -80,13 +79,13 @@ func adapterFor(t *testing.T, a *Application, vendor string) *vendorengine.Adapt
 		if adapter.Descriptor().Install.RequiredBinary != wantBinary {
 			continue
 		}
-		if vendor == "antigravity" && !adapter.Capabilities().PermissionCallback {
+		if vendor == "antigravity" && !adapter.Descriptor().Runtime.Capabilities().PermissionCallback {
 			continue
 		}
-		if vendor == "antigravity-cli" && adapter.Capabilities().PermissionCallback {
+		if vendor == "antigravity-cli" && adapter.Descriptor().Runtime.Capabilities().PermissionCallback {
 			continue
 		}
-		return adapter
+		return adapter.Descriptor().Runtime
 	}
 	t.Fatalf("no registered %s adapter", vendor)
 	return nil

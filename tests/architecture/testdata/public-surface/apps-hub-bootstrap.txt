@@ -52,6 +52,8 @@ func (s connectionDeveloperSource) Resolve(ctx context.Context, selected []eval.
 
 func (s connectionDeveloperSource) Targets() []eval.Target
 
+func BuiltinEnginePlugins() []EnginePlugin
+
 func LocalBindings(ctx context.Context, directory string) (storage.BindingStore, error)
 
 func LocalMemory(ctx context.Context, directory string) (storage.MemoryStore, error)
@@ -159,8 +161,8 @@ import (
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/apps/hub/localcli"
 	"github.com/QuincySx/Alva/apps/hub/product"
-	vendorengine "github.com/QuincySx/Alva/integration/engine/process"
 	"github.com/QuincySx/Alva/platform/storage"
+	"slices"
 )
 
 import (
@@ -218,7 +220,7 @@ import (
 	"github.com/QuincySx/Alva/harness/durable"
 	"github.com/QuincySx/Alva/integration/engine"
 	"github.com/QuincySx/Alva/integration/engine/alva"
-	vendorengine "github.com/QuincySx/Alva/integration/engine/process"
+
 	"github.com/QuincySx/Alva/integration/llm/provider"
 	mcpprotocol "github.com/QuincySx/Alva/integration/protocol/mcp"
 	"github.com/QuincySx/Alva/integration/protocol/skill"
@@ -238,6 +240,18 @@ import (
 	"github.com/QuincySx/Alva/sdk/agent/security"
 	"github.com/QuincySx/Alva/sdk/kernel/abi"
 	"github.com/QuincySx/Alva/sdk/llm/wire"
+)
+
+import (
+	"context"
+	"errors"
+	"slices"
+
+	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/apps/hub/product"
+	"github.com/QuincySx/Alva/integration/engine"
+	vendorengine "github.com/QuincySx/Alva/integration/engine/process"
+	"github.com/QuincySx/Alva/platform/storage"
 )
 
 import (
@@ -369,8 +383,10 @@ type Config struct {
 
 	FallbackKeys []string
 
-	DeveloperRoutes       []developer.Route
-	External              []ExternalEngine
+	DeveloperRoutes []developer.Route
+	External        []ExternalEngine
+
+	EnginePlugins         []EnginePlugin
 	GitExecutable         string
 	GitHostAccessApproved bool
 
@@ -385,6 +401,19 @@ type Config struct {
 	DetectLocalEngines *localcli.Environment
 
 	MCPVault keychain.Vault
+}
+
+type EnginePlugin struct {
+	hub.EngineSpec
+	ValidateExternal func(ExternalEngine) error
+	ValidateLocal    func(hub.LocalEngine) error
+	BuildExternal    func(context.Context, ExternalEngine, string, storage.BindingStore) (ExternalAdapter, error)
+}
+
+type ExternalAdapter interface {
+	Descriptor() engine.Descriptor
+	AccountSource() string
+	Close(context.Context) error
 }
 
 type ExternalEngine struct {
@@ -443,4 +472,4 @@ type Stores struct {
 
 type StoresFactory func(context.Context, string) (Stores, error)
 
-var LocalEngineSupported = []string{"codex", "claude", "pi", "antigravity", "antigravity-cli"}
+var LocalEngineSupported = slices.Clone(hub.LocalEngineVendors)

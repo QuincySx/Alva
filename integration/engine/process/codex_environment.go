@@ -137,13 +137,8 @@ func (a *Adapter) printEnvironment() (map[string]string, error) {
 	env["CLAUDE_CONFIG_DIR"] = filepath.Join(home, "claude")
 	env["PI_CODING_AGENT_DIR"] = filepath.Join(home, "pi")
 	if a.config.CLIConfigDirectory != "" {
-		switch a.config.Vendor {
-		case "codex":
-			env["CODEX_HOME"] = a.config.CLIConfigDirectory
-		case "claude":
-			env["CLAUDE_CONFIG_DIR"] = a.config.CLIConfigDirectory
-		case "pi":
-			env["PI_CODING_AGENT_DIR"] = a.config.CLIConfigDirectory
+		if key := processDrivers[a.config.Vendor].profileEnv; key != "" {
+			env[key] = a.config.CLIConfigDirectory
 		}
 	}
 	platformEnv, err := platformHome(home)

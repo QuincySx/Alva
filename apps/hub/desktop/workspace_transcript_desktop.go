@@ -316,22 +316,11 @@ func (p *NativePage) transcriptAuthor(row view.Message) (string, string) {
 	if !found {
 		return "", ""
 	}
-	author := target.EngineID
-	switch author {
-	case "alva":
-		author = "Alva"
-	case "codex":
-		author = "Codex"
-	case "claude":
-		author = "Claude"
-	case "pi":
-		author = "Pi"
-	case "antigravity":
-		author = "Antigravity ACP"
-	case "antigravity-cli":
-		author = "Antigravity CLI"
+	author := hub.LocalEngineName(target.EngineID)
+	if p.Service != nil && p.Service.LocalEngines != nil {
+		author = p.Service.LocalEngines.EngineName(target.EngineID)
 	}
-	if author == "" {
+	if author == "" || author == "alva" {
 		author = "Alva"
 	}
 	model := target.ModelID

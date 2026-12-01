@@ -88,3 +88,5 @@ NativeOwnerResolver是产品存储的显式只读路由契约；ErrNotFound统�
 bootstrap的显式DefaultEngine只选择新会话与空Tab初始目标，未配置拒绝且不暗回退；既有route／草稿不因安装默认变化而重写。桌面演示标记只对应真实内建demo route。
 
 2026-11-16：资料栏项目文件按59系列落地：product提供逐层有界列出/名称优先搜索与64KiB文件读取，desktop持有逐标签目录展开、缓存及最多1MiB预览；不改变执行owner、SDK或WorkspaceView存储结构。
+
+插件可声明探测参数、传输和本机账号策略；内置五项分别位于 engine_codex.go、engine_claude.go、engine_pi.go、engine_agy_acp.go、engine_agy_cli.go。

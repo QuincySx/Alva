@@ -6,16 +6,19 @@ package hub
 import (
 	"context"
 	"errors"
+	"fmt"
 	"math"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 )
 
 var ErrLocalEnginesConflict = errors.New("local engine settings changed; reload before saving")
 
-// MaxLocalEngines bounds the enabled set to the five supported vendors.
-const MaxLocalEngines = 5
+// MaxLocalEngines bounds the size of the persisted application record.
+const MaxLocalEngines = 64
 
 // LocalEngine is one locally installed Agent CLI the user explicitly chose to
 // use with its own local account. It records where the executable is and the
@@ -69,39 +72,64 @@ type LocalEnginesStore interface {
 	SaveLocalEngines(context.Context, uint64, []LocalEngine) (LocalEngines, error)
 }
 
-// LocalEngineVendors is the display order of supported local Agent CLIs.
-var LocalEngineVendors = []string{"codex", "claude", "pi", "antigravity", "antigravity-cli"}
+// EngineSpec describes one engine at the product boundary. Executable adapters
+// and probing are installed by the host. The first transport is the local default.
+type EngineSpec struct {
+	ID, Name, Brand          string
+	Binary, ProfileDirectory string
+	Transports               []string
+	NativeHome               bool
+	CodexPolicy              bool
+}
 
-// LocalEngineName is the product display name of a supported vendor.
+var engineIDPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
+
+func (s EngineSpec) Validate() error {
+	if !engineIDPattern.MatchString(s.ID) || s.ID == "alva" || !localText(s.Name, 128, true) || len(s.Transports) == 0 {
+		return errors.New("invalid engine specification")
+	}
+	if s.Binary != "" && (!engineIDPattern.MatchString(s.Binary) || s.ProfileDirectory != "" && !filepath.IsLocal(s.ProfileDirectory)) {
+		return errors.New("invalid local engine probe")
+	}
+	for _, t := range s.Transports {
+		if !engineIDPattern.MatchString(t) {
+			return errors.New("invalid engine transport")
+		}
+	}
+	return nil
+}
+
+func BuiltinEngineSpecs() []EngineSpec {
+	return []EngineSpec{codexSpec(), claudeSpec(), piSpec(), agyACPSpec(), agyCLISpec()}
+}
+
+func engineSpec(id string) (EngineSpec, bool) {
+	for _, spec := range BuiltinEngineSpecs() {
+		if spec.ID == id {
+			return spec, true
+		}
+	}
+	return EngineSpec{}, false
+}
+
+var LocalEngineVendors = func() []string {
+	var ids []string
+	for _, spec := range BuiltinEngineSpecs() {
+		ids = append(ids, spec.ID)
+	}
+	return ids
+}()
+
 func LocalEngineName(vendor string) string {
-	switch vendor {
-	case "codex":
-		return "Codex"
-	case "claude":
-		return "Claude Code"
-	case "pi":
-		return "Pi"
-	case "antigravity":
-		return "Antigravity ACP"
-	case "antigravity-cli":
-		return "Antigravity CLI"
+	if s, ok := engineSpec(vendor); ok {
+		return s.Name
 	}
 	return vendor
 }
 
-// LocalEngineBrand returns the brand logo key for a supported local CLI vendor.
 func LocalEngineBrand(vendor string) string {
-	switch vendor {
-	case "codex":
-		return "codex"
-	case "claude":
-		return "claude"
-	case "pi":
-		return "pi"
-	case "antigravity", "antigravity-cli":
-		return "antigravity"
-	}
-	return ""
+	s, _ := engineSpec(vendor)
+	return s.Brand
 }
 
 // ProtocolBrand returns the brand logo key for a known model connection protocol.
@@ -142,8 +170,8 @@ func ValidLocalPath(path string) bool {
 }
 
 func (e LocalEngine) Validate() error {
-	if e.Vendor != "codex" && e.Vendor != "claude" && e.Vendor != "pi" && e.Vendor != "antigravity" && e.Vendor != "antigravity-cli" {
-		return errors.New("unsupported local engine vendor")
+	if !engineIDPattern.MatchString(e.Vendor) || e.Vendor == "alva" || !engineIDPattern.MatchString(e.Transport) {
+		return errors.New("invalid local engine identity or transport")
 	}
 	if !localAbsolute(e.Command) {
 		return errors.New("local engine requires an absolute executable")
@@ -157,11 +185,22 @@ func (e LocalEngine) Validate() error {
 	if !localText(e.Version, 512, false) || e.EnabledAt < 0 {
 		return errors.New("invalid local engine display facts")
 	}
-	switch e.Vendor {
-	case "codex":
-		if e.Transport != "app-server" && e.Transport != "exec" {
-			return errors.New("Codex transport must be app-server or exec")
-		}
+	if spec, ok := engineSpec(e.Vendor); ok {
+		return spec.ValidateLocal(e)
+	}
+	// Uninstalled plugins can retain their persisted settings. Admission is
+	// checked against the installed specification before activation.
+	if e.CodexSandbox != "" || e.CodexApprovalPolicy != "" {
+		return errors.New("unsupported engine policy")
+	}
+	return nil
+}
+
+func (s EngineSpec) ValidateLocal(e LocalEngine) error {
+	if e.Vendor != s.ID || !slices.Contains(s.Transports, e.Transport) {
+		return fmt.Errorf("unsupported %s transport %q", s.Name, e.Transport)
+	}
+	if s.CodexPolicy {
 		if e.Transport == "exec" {
 			if e.CodexSandbox != "" || e.CodexApprovalPolicy != "" {
 				return errors.New("Codex native policy requires app-server transport")
@@ -169,22 +208,8 @@ func (e LocalEngine) Validate() error {
 		} else if (e.CodexSandbox != "readOnly" && e.CodexSandbox != "workspaceWrite") || (e.CodexApprovalPolicy != "onRequest" && e.CodexApprovalPolicy != "unlessTrusted" && e.CodexApprovalPolicy != "never") {
 			return errors.New("invalid Codex native policy")
 		}
-	case "claude":
-		if e.Transport != "stream-json" && e.Transport != "exec" || e.CodexSandbox != "" || e.CodexApprovalPolicy != "" {
-			return errors.New("Claude transport must be stream-json or exec")
-		}
-	case "pi":
-		if e.Transport != "rpc" && e.Transport != "exec" || e.CodexSandbox != "" || e.CodexApprovalPolicy != "" {
-			return errors.New("Pi transport must be rpc or exec")
-		}
-	case "antigravity":
-		if e.Transport != "acp" || e.CodexSandbox != "" || e.CodexApprovalPolicy != "" {
-			return errors.New("Antigravity ACP transport must be acp")
-		}
-	case "antigravity-cli":
-		if e.Transport != "exec" || e.CodexSandbox != "" || e.CodexApprovalPolicy != "" {
-			return errors.New("Antigravity CLI transport must be exec")
-		}
+	} else if e.CodexSandbox != "" || e.CodexApprovalPolicy != "" {
+		return errors.New("unsupported engine policy")
 	}
 	return nil
 }
@@ -194,7 +219,7 @@ func (l LocalEngines) Validate() error {
 		return errors.New("local engine settings revision required")
 	}
 	if len(l.Engines) > MaxLocalEngines {
-		return errors.New("at most five local engines")
+		return errors.New("local engine limit exceeded")
 	}
 	seen := make(map[string]bool, len(l.Engines))
 	for _, engine := range l.Engines {
@@ -228,21 +253,27 @@ func (l LocalEngines) Clone() LocalEngines {
 // each vendor's default transport and, for Codex, the same native defaults as
 // the --codex-sandbox/--codex-approval-policy flags.
 func DefaultLocalEngine(candidate LocalEngineCandidate, enabledAt int64) (LocalEngine, error) {
+	spec, ok := engineSpec(candidate.Vendor)
+	if !ok {
+		return LocalEngine{}, errors.New("unsupported local engine vendor")
+	}
+	return spec.DefaultLocalEngine(candidate, enabledAt)
+}
+
+func (s EngineSpec) DefaultLocalEngine(candidate LocalEngineCandidate, enabledAt int64) (LocalEngine, error) {
+	if err := s.Validate(); err != nil {
+		return LocalEngine{}, err
+	}
 	if !candidate.Usable() {
 		return LocalEngine{}, errors.New("local engine was not detected as runnable")
 	}
 	engine := LocalEngine{Vendor: candidate.Vendor, Command: candidate.Command, Version: candidate.Version, Path: candidate.Path, ConfigDirectory: candidate.ConfigDirectory, EnabledAt: enabledAt}
-	switch candidate.Vendor {
-	case "codex":
-		engine.Transport, engine.CodexSandbox, engine.CodexApprovalPolicy = "app-server", "workspaceWrite", "onRequest"
-	case "claude":
-		engine.Transport = "stream-json"
-	case "pi":
-		engine.Transport = "rpc"
-	case "antigravity":
-		engine.Transport = "acp"
-	case "antigravity-cli":
-		engine.Transport = "exec"
+	engine.Transport = s.Transports[0]
+	if s.CodexPolicy {
+		engine.CodexSandbox, engine.CodexApprovalPolicy = "workspaceWrite", "onRequest"
+	}
+	if err := s.ValidateLocal(engine); err != nil {
+		return LocalEngine{}, err
 	}
 	if utf8.RuneCountInString(engine.Version) > 120 {
 		engine.Version = string([]rune(engine.Version)[:120])

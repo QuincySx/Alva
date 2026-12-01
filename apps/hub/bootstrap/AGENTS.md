@@ -76,3 +76,5 @@ ProductStorage另显式组合应用级PreferencesStore、ConnectionsStore、Loca
 | fork_native.go / fork_native_test.go | Alva原生分叉：切点是记录意图时固定的绝对原生记录序号（BeforeSequence/ThroughSequence），在来源最新至多512条/8 MiB对话尾部里截断后写入新原生会话；插话消息不算提示；CheckFork预检切点可达，不可达返回engine.ErrForkUnreachable（不报任何事件），由Runtime就地降级为交接索引，绝不给空上下文；工厂另装InterjectionPlugin |
 
 Config.DefaultEngine只在显式已注册引擎中选择新会话／空Tab的初始route；空／alva保留内建配方，未知或未配置引擎在storage I/O前拒绝，不暗回退、不触发CLI。已有branch与耐久草稿选择不迁移。
+
+engine_plugins.go 定义每个 Application 的 EnginePlugin 装配；nil 选择内置插件，显式列表选择全部可用插件。

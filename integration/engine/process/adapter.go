@@ -116,7 +116,7 @@ var nativeID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$`)
 // New takes ownership of Bindings only on success. The supplying assembly
 // retains it on error; the adapter never selects or substitutes a store.
 func New(config Config) (*Adapter, error) {
-	if config.Vendor != "codex" && config.Vendor != "claude" && config.Vendor != "pi" && config.Vendor != "antigravity" && config.Vendor != "antigravity-cli" {
+	if _, ok := processDrivers[config.Vendor]; !ok {
 		return nil, errors.New("unknown JSONL engine vendor")
 	}
 	if err := validateCodexTransport(&config); err != nil {
@@ -330,81 +330,11 @@ func (a *Adapter) args(request engine.Request, runID string) ([]string, error) {
 		return nil, fmt.Errorf("%w: vendor system/turn settings not configured", engine.ErrUnsupported)
 	}
 	args := append([]string(nil), a.config.PrefixArgs...)
-	switch a.config.Vendor {
-	case "codex":
-		args = append(args, "exec", "--sandbox", "read-only")
-		if request.ResumeSession != "" {
-			args = append(args, "resume", request.ResumeSession)
-		}
-		args = append(args, "--json", "--skip-git-repo-check")
-		if request.ResumeSession == "" {
-			args = append(args, "-C", request.Workspace)
-		}
-		if request.Model != "" && request.Model != "engine-default" {
-			args = append(args, "-m", request.Model)
-		}
-		args = append(args, "-")
-	case "claude":
-		if a.claudeStream() {
-			// "manual" is explicit so a user defaultMode such as bypassPermissions
-			// cannot silently skip the prompts this transport exists to carry. User
-			// allow/deny rules still decide first; only the remaining "ask" outcomes
-			// reach the host. --safe-mode stays: it keeps hooks, plugins and MCP off.
-			args = append(args, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--permission-mode", "manual", "--permission-prompt-tool", "stdio", "--safe-mode", "--include-partial-messages")
-		} else {
-			args = append(args, "-p", "--output-format", "stream-json", "--verbose", "--permission-mode", "dontAsk", "--safe-mode", "--include-partial-messages")
-		}
-		if prompt := a.appendedSystemPrompt(request); prompt != "" {
-			args = append(args, "--append-system-prompt", prompt)
-		}
-		if request.MaxTurns != 0 {
-			args = append(args, "--max-turns", strconv.Itoa(request.MaxTurns))
-		}
-		if request.ResumeSession != "" {
-			args = append(args, "--resume", request.ResumeSession)
-		}
-		if request.Model != "" && request.Model != "engine-default" {
-			args = append(args, "--model", request.Model)
-		}
-	case "pi":
-		args = append(args, "--print", "--mode", "json", "--session-dir", filepath.Join(a.config.StateDirectory, "sessions"), "--tools", "read,grep,find,ls", "--no-extensions", "--no-mcp", "--no-skills", "--no-prompt-templates", "--no-themes", "--no-context-files", "--no-approve", "--offline")
-		if request.ResumeSession != "" {
-			path, err := a.piSession(request)
-			if err != nil {
-				return nil, err
-			}
-			args = append(args, "--session", path)
-		} else {
-			path, err := a.piFreshSession(runID)
-			if err != nil {
-				return nil, err
-			}
-			args = append(args, "--session", path)
-		}
-		if request.Model != "" && request.Model != "engine-default" {
-			args = append(args, "--model", request.Model)
-		}
-		if request.Provider != "" && request.Provider != "cli-account" && request.Provider != "engine-default" {
-			args = append(args, "--provider", request.Provider)
-		}
-		for _, selected := range request.InputFiles {
-			if strings.HasPrefix(strings.ToLower(selected.MediaType), "image/") {
-				args = append(args, "@"+selected.Path)
-			}
-		}
-	case "antigravity-cli":
-		// Official headless streaming mode per antigravity.google/docs/cli/headless:
-		// session-only no-paid-credits, stdin NDJSON user prompt, sandbox enabled,
-		// no --dangerously-skip-permissions.
-		args = append(args, "--settings", agySessionSettings, "--input-format", "stream-json", "--output-format", "stream-json", "--sandbox")
-		if request.ResumeSession != "" {
-			args = append(args, "--conversation", request.ResumeSession)
-		}
-		if request.Model != "" && request.Model != "engine-default" {
-			args = append(args, "--model", request.Model)
-		}
+	driver := processDrivers[a.config.Vendor]
+	if driver.args == nil {
+		return args, nil
 	}
-	return args, nil
+	return driver.args(a, request, runID, args)
 }
 
 type journal struct {
@@ -860,17 +790,8 @@ const toolEndedText = "运行结束时这个工具还没有返回结果。"
 
 // vendorName is the engine's name in the short lines a person reads.
 func vendorName(vendor string) string {
-	switch vendor {
-	case "codex":
-		return "Codex"
-	case "claude":
-		return "Claude Code"
-	case "pi":
-		return "Pi"
-	case "antigravity":
-		return "Antigravity ACP"
-	case "antigravity-cli":
-		return "Antigravity CLI"
+	if d, ok := processDrivers[vendor]; ok {
+		return d.name
 	}
 	return "外部引擎"
 }

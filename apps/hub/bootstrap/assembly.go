@@ -33,7 +33,7 @@ import (
 	"github.com/QuincySx/Alva/harness/durable"
 	"github.com/QuincySx/Alva/integration/engine"
 	"github.com/QuincySx/Alva/integration/engine/alva"
-	vendorengine "github.com/QuincySx/Alva/integration/engine/process"
+
 	"github.com/QuincySx/Alva/integration/llm/provider"
 	mcpprotocol "github.com/QuincySx/Alva/integration/protocol/mcp"
 	"github.com/QuincySx/Alva/integration/protocol/skill"
@@ -101,8 +101,10 @@ type Config struct {
 	FallbackKeys []string
 	// DeveloperRoutes are explicit extra model routes for developer tests/evals.
 	// They never change conversation routes or confer external CLI account access.
-	DeveloperRoutes       []developer.Route
-	External              []ExternalEngine
+	DeveloperRoutes []developer.Route
+	External        []ExternalEngine
+	// EnginePlugins selects the application registry. Nil supplies all built-ins; a non-nil slice is the exact selection.
+	EnginePlugins         []EnginePlugin
 	GitExecutable         string
 	GitHostAccessApproved bool
 	// TurnChanges explicitly enables bounded workspace snapshots before execution.
@@ -137,9 +139,10 @@ type Application struct {
 	Service    *product.HubService
 	// externalMu guards external/uninstalledBindings/local because a saved
 	// local engine can register after Open; Close sets externalClosed.
+	plugins        []EnginePlugin
 	externalMu     sync.Mutex
 	externalClosed bool
-	external       []*vendorengine.Adapter
+	external       []ExternalAdapter
 	local          map[string]localRegistration
 	// Factories may return a resource alongside an error. Until an adapter
 	// accepts ownership, the application retains that exact supplied store.
@@ -174,7 +177,7 @@ func Open(ctx context.Context, config Config) (application *Application, result 
 	if err != nil {
 		return nil, err
 	}
-	a := &Application{openMemory: config.OpenMemory, mcp: newMCPConnector(config.MCPVault)}
+	a := &Application{plugins: config.EnginePlugins, openMemory: config.OpenMemory, mcp: newMCPConnector(config.MCPVault)}
 	defer func() {
 		if result != nil {
 			cleanup, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -242,9 +245,11 @@ func validateConfig(config Config) (Config, map[string]bool, bool, error) {
 	if config.DataDirectory == "" {
 		return config, nil, false, errors.New("explicit data directory required")
 	}
-	if len(config.External) > 3 {
-		return config, nil, false, errors.New("at most three configured external engines")
+	plugins, err := enginePlugins(config.EnginePlugins)
+	if err != nil {
+		return config, nil, false, err
 	}
+	config.EnginePlugins = plugins
 	if config.Demo && config.ImageCapable {
 		return config, nil, false, errors.New("demo model does not claim image capability; operator declaration requires an explicit live route")
 	}
@@ -271,13 +276,12 @@ func validateConfig(config Config) (Config, map[string]bool, bool, error) {
 		if !entry.ApprovedHostAccess || entry.Command == "" {
 			return config, nil, false, errors.New("explicit external executable and host/account access approval required")
 		}
-		if (entry.Vendor != "claude" && entry.Vendor != "codex" && entry.Vendor != "pi" && entry.Vendor != "antigravity" && entry.Vendor != "antigravity-cli") || seen[entry.Vendor] {
+		plugin, ok := findPlugin(plugins, entry.Vendor)
+		if !ok || seen[entry.Vendor] {
 			return config, nil, false, errors.New("unique supported external engine identity required")
 		}
-		if entry.NativeProfile && !((entry.Vendor == "claude" && entry.Transport == "stream-json" && entry.CLIConfigDirectory != "") ||
-			(entry.Vendor == "antigravity" && entry.Transport == "acp" && entry.CLIConfigDirectory != "") ||
-			(entry.Vendor == "antigravity-cli" && (entry.Transport == "" || entry.Transport == "exec") && entry.CLIConfigDirectory != "")) {
-			return config, nil, false, errors.New("native CLI profile requires Claude stream-json or Antigravity acp/cli and its home profile directory")
+		if err := plugin.validateEntry(entry); err != nil {
+			return config, nil, false, err
 		}
 		if entry.CLIConfigDirectory != "" {
 			if !filepath.IsAbs(entry.CLIConfigDirectory) {
@@ -1079,7 +1083,7 @@ func (a *Application) Close(ctx context.Context) error {
 		}
 		a.externalMu.Lock()
 		a.externalClosed = true
-		externals := append([]*vendorengine.Adapter(nil), a.external...)
+		externals := append([]ExternalAdapter(nil), a.external...)
 		bindings := append([]storage.BindingStore(nil), a.uninstalledBindings...)
 		a.uninstalledBindings = nil
 		a.externalMu.Unlock()
@@ -1088,7 +1092,7 @@ func (a *Application) Close(ctx context.Context) error {
 		var extWG sync.WaitGroup
 		for _, adapter := range externals {
 			extWG.Add(1)
-			go func(ad *vendorengine.Adapter) {
+			go func(ad ExternalAdapter) {
 				defer extWG.Done()
 				addPhase1(ad.Close(ctx))
 			}(adapter)

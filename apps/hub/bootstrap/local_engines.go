@@ -13,8 +13,8 @@ import (
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/apps/hub/localcli"
 	"github.com/QuincySx/Alva/apps/hub/product"
-	vendorengine "github.com/QuincySx/Alva/integration/engine/process"
 	"github.com/QuincySx/Alva/platform/storage"
+	"slices"
 )
 
 // localRegistration remembers the exact snapshot registered for a vendor; the
@@ -35,7 +35,7 @@ type localRegistration struct {
 // (`antigravity-cli`, headless stream-json) both use the native HOME and
 // sanitized environment so agy uses its own OS keyring login and
 // ~/.gemini/antigravity-cli without Alva reading it.
-var LocalEngineSupported = []string{"codex", "claude", "pi", "antigravity", "antigravity-cli"}
+var LocalEngineSupported = slices.Clone(hub.LocalEngineVendors)
 
 // installExternal is the only external engine registration: it opens the
 // engine's identity store, constructs the adapter (no process starts) and
@@ -49,6 +49,13 @@ func (a *Application) installExternal(ctx context.Context, openBindings Bindings
 	if a.externalClosed {
 		return hub.Target{}, storage.ErrClosed
 	}
+	plugin, ok := findPlugin(a.plugins, entry.Vendor)
+	if !ok {
+		return hub.Target{}, errors.New("engine plugin is not installed")
+	}
+	if err := plugin.validateEntry(entry); err != nil {
+		return hub.Target{}, err
+	}
 	stateDirectory := filepath.Join(dir, "engines", entry.Vendor)
 	bindings, err := openBindings(ctx, stateDirectory)
 	if !storage.Missing(bindings) {
@@ -60,12 +67,17 @@ func (a *Application) installExternal(ctx context.Context, openBindings Bindings
 	if storage.Missing(bindings) {
 		return hub.Target{}, errors.New("binding factory returned a missing or typed-nil provider")
 	}
-	adapter, err := vendorengine.New(vendorengine.Config{Bindings: bindings, Vendor: entry.Vendor, Command: entry.Command, PrefixArgs: entry.PrefixArgs, Env: entry.Env, StateDirectory: stateDirectory, CLIConfigDirectory: entry.CLIConfigDirectory, NativeProfile: entry.NativeProfile, ApprovedHostAccess: entry.ApprovedHostAccess, Transport: entry.Transport, CodexSandbox: entry.CodexSandbox, CodexApprovalPolicy: entry.CodexApprovalPolicy, ProductInstructions: product.DataBlockInstructions})
+	adapter, err := plugin.BuildExternal(ctx, entry, stateDirectory, bindings)
+	if !storage.Missing(adapter) {
+		a.external = append(a.external, adapter)
+		a.uninstalledBindings = a.uninstalledBindings[:len(a.uninstalledBindings)-1]
+	}
 	if err != nil {
 		return hub.Target{}, err
 	}
-	a.external = append(a.external, adapter)
-	a.uninstalledBindings = a.uninstalledBindings[:len(a.uninstalledBindings)-1]
+	if storage.Missing(adapter) {
+		return hub.Target{}, errors.New("engine plugin returned a missing adapter")
+	}
 	if err = a.Runtime.RegisterDescriptor(entry.Vendor, adapter.Descriptor()); err != nil {
 		return hub.Target{}, err
 	}
@@ -74,9 +86,17 @@ func (a *Application) installExternal(ctx context.Context, openBindings Bindings
 
 // localExternal maps a saved choice to the same snapshot the flags produce.
 // The saved record is the user's explicit, confirmed host/account approval.
-func localExternal(saved hub.LocalEngine) (ExternalEngine, error) {
+func (p EnginePlugin) localExternal(saved hub.LocalEngine) (ExternalEngine, error) {
 	if err := saved.Validate(); err != nil {
 		return ExternalEngine{}, err
+	}
+	if err := p.EngineSpec.ValidateLocal(saved); err != nil {
+		return ExternalEngine{}, err
+	}
+	if p.ValidateLocal != nil {
+		if err := p.ValidateLocal(saved); err != nil {
+			return ExternalEngine{}, err
+		}
 	}
 	if info, err := os.Stat(saved.Command); err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o111 == 0 {
 		return ExternalEngine{}, errors.New("可执行文件已不存在：" + saved.Command)
@@ -93,39 +113,14 @@ func localExternal(saved hub.LocalEngine) (ExternalEngine, error) {
 		}
 		entry.CLIConfigDirectory = canonical
 	}
-	if saved.Vendor == "claude" {
-		// The user's own Claude login lives under the native HOME's default
-		// profile; the adapter re-checks HOME/.claude before every start.
-		if entry.CLIConfigDirectory == "" || entry.Transport != "stream-json" {
-			return ExternalEngine{}, errors.New("Claude Code 本机账号需要 ~/.claude 与审批通道")
-		}
+	if p.NativeHome {
 		home, err := os.UserHomeDir()
-		current := ""
-		if err == nil {
-			current, err = filepath.EvalSymlinks(filepath.Join(home, ".claude"))
+		if err != nil {
+			return ExternalEngine{}, err
 		}
-		if err != nil || current != entry.CLIConfigDirectory {
-			return ExternalEngine{}, errors.New("Claude Code 的本机配置目录已不是当前用户的 ~/.claude，请重新启用：" + saved.ConfigDirectory)
-		}
-		entry.NativeProfile = true
-	}
-	if saved.Vendor == "antigravity" || saved.Vendor == "antigravity-cli" {
-		// The user's own Antigravity login lives under the native HOME's OS
-		// keyring and ~/.gemini/antigravity-cli; re-checked by metadata only.
-		wantTransport := "acp"
-		if saved.Vendor == "antigravity-cli" {
-			wantTransport = "exec"
-		}
-		if entry.CLIConfigDirectory == "" || entry.Transport != wantTransport {
-			return ExternalEngine{}, errors.New(hub.LocalEngineName(saved.Vendor) + " 本机账号需要 ~/.gemini/antigravity-cli 与对应的官方通道")
-		}
-		home, err := os.UserHomeDir()
-		current := ""
-		if err == nil {
-			current, err = filepath.EvalSymlinks(filepath.Join(home, ".gemini", "antigravity-cli"))
-		}
-		if err != nil || current != entry.CLIConfigDirectory {
-			return ExternalEngine{}, errors.New(hub.LocalEngineName(saved.Vendor) + " 的本机配置目录已不是当前用户的 ~/.gemini/antigravity-cli，请重新启用：" + saved.ConfigDirectory)
+		expected, err := filepath.EvalSymlinks(filepath.Join(home, p.ProfileDirectory))
+		if err != nil || entry.CLIConfigDirectory == "" || expected != entry.CLIConfigDirectory || entry.Transport != p.Transports[0] {
+			return ExternalEngine{}, errors.New(p.Name + " 本机账号需要 ~/" + p.ProfileDirectory + " 与对应的官方通道，请重新启用")
 		}
 		entry.NativeProfile = true
 	}
@@ -133,7 +128,11 @@ func localExternal(saved hub.LocalEngine) (ExternalEngine, error) {
 }
 
 func (a *Application) registerLocalEngine(ctx context.Context, openBindings BindingsFactory, dir string, saved hub.LocalEngine) (hub.Target, error) {
-	entry, err := localExternal(saved)
+	plugin, ok := findPlugin(a.plugins, saved.Vendor)
+	if !ok {
+		return hub.Target{}, errors.New("engine plugin is not installed")
+	}
+	entry, err := plugin.localExternal(saved)
 	if err != nil {
 		return hub.Target{}, err
 	}
@@ -171,19 +170,40 @@ func (a *Application) openLocalEngines(ctx context.Context, openBindings Binding
 		}
 		return localcli.CurrentEnvironment()
 	}
+	specs := make([]hub.EngineSpec, 0, len(a.plugins))
+	var supported []string
+	for _, p := range a.plugins {
+		if p.Binary != "" {
+			specs = append(specs, p.EngineSpec)
+			supported = append(supported, p.ID)
+		}
+	}
 	var startup []string
 	for vendor := range flagged {
 		startup = append(startup, vendor)
 	}
 	return product.NewLocalEnginesService(ctx, store, product.LocalEnginesOptions{
-		Detect: func(ctx context.Context) []hub.LocalEngineCandidate { return localcli.Detect(ctx, environment()) },
+		Specs: specs,
+		Detect: func(ctx context.Context) []hub.LocalEngineCandidate {
+			return localcli.DetectSpecs(ctx, environment(), specs)
+		},
 		Probe: func(ctx context.Context, vendor, command string) hub.LocalEngineCandidate {
-			return localcli.Probe(ctx, environment(), vendor, command)
+			return localcli.ProbeSpecs(ctx, environment(), specs, vendor, command)
 		},
 		Register: func(ctx context.Context, saved hub.LocalEngine) (hub.Target, error) {
 			return a.registerLocalEngine(ctx, openBindings, dir, saved)
 		},
 		Startup:   startup,
-		Supported: LocalEngineSupported,
+		Supported: supported,
+		ValidateLocal: func(e hub.LocalEngine) error {
+			p, ok := findPlugin(a.plugins, e.Vendor)
+			if !ok {
+				return errors.New("engine plugin is not installed")
+			}
+			if p.ValidateLocal != nil {
+				return p.ValidateLocal(e)
+			}
+			return nil
+		},
 	})
 }

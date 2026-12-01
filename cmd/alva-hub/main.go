@@ -65,7 +65,7 @@ func run(ctx context.Context, args []string, input io.ReadCloser, output, diagno
 	title := flags.String("title", "", "title for an explicitly created session (default: first line of the first prompt)")
 	prompt := flags.String("prompt", "", "new prompt; one-shot or initial REPL turn")
 	repl := flags.Bool("repl", false, "explicit multi-turn REPL; commands /session /sessions /engine /history /quit")
-	engineID := flags.String("engine", "", "explicit configured alva/claude/codex/pi route; resume keeps its branch unless provided")
+	engineID := flags.String("engine", "", "explicit configured engine route; resume keeps its branch unless provided")
 	list := flags.Bool("sessions", false, "cold list of at most64 durable product sessions; no creation/execution")
 	history := flags.Bool("history", false, "cold bounded history page for --session")
 	after := flags.Uint64("after", 0, "exclusive history sequence cursor")
@@ -109,7 +109,7 @@ func run(ctx context.Context, args []string, input io.ReadCloser, output, diagno
 	if err := keySource.Validate(); err != nil {
 		return err
 	}
-	if *engineID != "" && *engineID != "alva" && *engineID != "claude" && *engineID != "codex" && *engineID != "pi" && *engineID != "antigravity" && *engineID != "antigravity-cli" {
+	if *engineID != "" && *engineID != "alva" && !engines.Supports(*engineID) {
 		return errors.New("unknown configured engine")
 	}
 	external, err := engines.ExternalSnapshots(flags)
@@ -273,7 +273,7 @@ func (c *cli) command(ctx context.Context, line string) error {
 		if len(parts) != 1 {
 			return errors.New("/help takes no arguments")
 		}
-		_, err := fmt.Fprintln(c.diagnostic, "/session /sessions /engine alva|claude|codex|pi /history [after] /rename <title> /pin /unpin /delete <session-id> /fork <turn-id> /quit; prompts execute only on explicit input")
+		_, err := fmt.Fprintln(c.diagnostic, "/session /sessions /engine <engine-id> /history [after] /rename <title> /pin /unpin /delete <session-id> /fork <turn-id> /quit; prompts execute only on explicit input")
 		return err
 	case "/session":
 		if len(parts) != 1 {

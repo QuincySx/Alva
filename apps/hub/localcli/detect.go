@@ -20,19 +20,6 @@ import (
 	"github.com/QuincySx/Alva/apps/hub"
 )
 
-// vendor is one supported Agent CLI. ConfigDir is the CLI's own default
-// configuration directory relative to home; only its existence is checked so
-// the user can see which local account the CLI itself will use.
-type vendor struct{ id, binary, configDir string }
-
-var vendors = []vendor{
-	{"codex", "codex", ".codex"},
-	{"claude", "claude", ".claude"},
-	{"pi", "pi", filepath.Join(".pi", "agent")},
-	{"antigravity", "agy", filepath.Join(".gemini", "antigravity-cli")},
-	{"antigravity-cli", "agy", filepath.Join(".gemini", "antigravity-cli")},
-}
-
 // Environment is everything detection consults. Tests replace each field;
 // CurrentEnvironment reads the running process.
 type Environment struct {
@@ -124,13 +111,20 @@ func LoginShellPath(ctx context.Context, shell, home string) (string, error) {
 // Detect locates each supported CLI and runs `<cli> --version` under the PATH
 // it would be started with. One candidate per vendor, in vendor order.
 func Detect(ctx context.Context, env Environment) []hub.LocalEngineCandidate {
+	return DetectSpecs(ctx, env, hub.BuiltinEngineSpecs())
+}
+
+func DetectSpecs(ctx context.Context, env Environment, specs []hub.EngineSpec) []hub.LocalEngineCandidate {
 	dirs := searchDirectories(ctx, env)
-	out := make([]hub.LocalEngineCandidate, len(vendors))
+	out := make([]hub.LocalEngineCandidate, len(specs))
 	var wg sync.WaitGroup
-	for i, v := range vendors {
-		command := lookPath(dirs, v.binary)
+	for i, v := range specs {
+		if v.Validate() != nil || v.Binary == "" {
+			continue
+		}
+		command := lookPath(dirs, v.Binary)
 		if command == "" {
-			out[i] = hub.LocalEngineCandidate{Vendor: v.id, Name: hub.LocalEngineName(v.id), Problem: "未找到"}
+			out[i] = hub.LocalEngineCandidate{Vendor: v.ID, Name: v.Name, Problem: "未找到"}
 			continue
 		}
 		wg.Add(1)
@@ -145,11 +139,15 @@ func Detect(ctx context.Context, env Environment) []hub.LocalEngineCandidate {
 
 // Probe checks one executable the user chose by hand.
 func Probe(ctx context.Context, env Environment, vendorID, command string) hub.LocalEngineCandidate {
-	for _, v := range vendors {
-		if v.id == vendorID {
+	return ProbeSpecs(ctx, env, hub.BuiltinEngineSpecs(), vendorID, command)
+}
+
+func ProbeSpecs(ctx context.Context, env Environment, specs []hub.EngineSpec, vendorID, command string) hub.LocalEngineCandidate {
+	for _, v := range specs {
+		if v.ID == vendorID && v.Binary != "" && v.Validate() == nil {
 			command = filepath.Clean(command)
 			if !filepath.IsAbs(command) || !executable(command) {
-				return hub.LocalEngineCandidate{Vendor: v.id, Name: hub.LocalEngineName(v.id), Command: command, Problem: "不是可执行文件的绝对路径"}
+				return hub.LocalEngineCandidate{Vendor: v.ID, Name: v.Name, Command: command, Problem: "不是可执行文件的绝对路径"}
 			}
 			return probe(ctx, env, searchDirectories(ctx, env), v, command)
 		}
@@ -157,8 +155,8 @@ func Probe(ctx context.Context, env Environment, vendorID, command string) hub.L
 	return hub.LocalEngineCandidate{Vendor: vendorID, Name: vendorID, Problem: "不支持的 CLI"}
 }
 
-func probe(ctx context.Context, env Environment, dirs []string, v vendor, command string) hub.LocalEngineCandidate {
-	result := hub.LocalEngineCandidate{Vendor: v.id, Name: hub.LocalEngineName(v.id), Command: command}
+func probe(ctx context.Context, env Environment, dirs []string, v hub.EngineSpec, command string) hub.LocalEngineCandidate {
+	result := hub.LocalEngineCandidate{Vendor: v.ID, Name: v.Name, Command: command}
 	// The CLI's own directory comes first (its bundled node, if any), then the
 	// same search directories, so a node script finds node like in a terminal.
 	path := strings.Join(unique(append([]string{filepath.Dir(command)}, dirs...)), string(os.PathListSeparator))
@@ -178,8 +176,8 @@ func probe(ctx context.Context, env Environment, dirs []string, v vendor, comman
 		return result
 	}
 	result.Version, result.Path = version, path
-	if info, err := os.Stat(filepath.Join(env.Home, v.configDir)); err == nil && info.IsDir() && filepath.IsAbs(env.Home) {
-		result.ConfigDirectory = filepath.Join(env.Home, v.configDir)
+	if info, err := os.Stat(filepath.Join(env.Home, v.ProfileDirectory)); v.ProfileDirectory != "" && err == nil && info.IsDir() && filepath.IsAbs(env.Home) {
+		result.ConfigDirectory = filepath.Join(env.Home, v.ProfileDirectory)
 	}
 	return result
 }

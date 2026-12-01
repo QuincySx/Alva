@@ -916,6 +916,8 @@ func (s *LocalEnginesService) Disable(ctx context.Context, expected uint64, vend
 
 func (s *LocalEnginesService) Enable(ctx context.Context, expected uint64, vendor string) error
 
+func (s *LocalEnginesService) EngineName(id string) string
+
 func (s *LocalEnginesService) ProbeExecutable(ctx context.Context, vendor, command string) (hub.LocalEngineCandidate, error)
 
 func (s *LocalEnginesService) Snapshot() LocalEnginesView
@@ -2736,12 +2738,14 @@ type LiveSubagents struct {
 type LocalEngineRow struct {
 	Vendor    string
 	Name      string
+	Brand     string
 	Candidate hub.LocalEngineCandidate
 	Saved     *hub.LocalEngine
 	State     string
 	Problem   string
 
-	Supported bool
+	Supported       bool
+	RequiresProfile bool
 }
 
 type LocalEnginesOptions struct {
@@ -2752,8 +2756,10 @@ type LocalEnginesOptions struct {
 
 	Startup []string
 
-	Supported []string
-	Now       func() time.Time
+	Supported     []string
+	Now           func() time.Time
+	Specs         []hub.EngineSpec
+	ValidateLocal func(hub.LocalEngine) error
 }
 
 type LocalEnginesService struct {

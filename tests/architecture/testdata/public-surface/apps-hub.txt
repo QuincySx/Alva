@@ -143,7 +143,7 @@ const MaxComposerFileBytes int64 = 256 << 20
 
 const MaxConnectionKeys = 8
 
-const MaxLocalEngines = 5
+const MaxLocalEngines = 64
 
 const MaxPinnedSessions = 32
 
@@ -353,6 +353,12 @@ func (s ConnectionSecrets) Keys() []string
 
 func (s ConversationTabSet) Validate() error
 
+func (s EngineSpec) DefaultLocalEngine(candidate LocalEngineCandidate, enabledAt int64) (LocalEngine, error)
+
+func (s EngineSpec) Validate() error
+
+func (s EngineSpec) ValidateLocal(e LocalEngine) error
+
 func (s GitReviewStatus) Hidden() int
 
 func (s GoalScope) Validate() error
@@ -408,6 +414,8 @@ func (w WorkspaceApproval) Validate() error
 func (w WorkspaceFeatures) Validate() error
 
 func BlocksInput(status engine.Outcome) bool
+
+func BuiltinEngineSpecs() []EngineSpec
 
 func CarryEnablement(current, next Capabilities, revokeChanged bool) Capabilities
 
@@ -569,6 +577,18 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"unicode/utf8"
+)
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"math"
 	"slices"
 )
 
@@ -616,15 +636,6 @@ import (
 	"context"
 	"errors"
 	"io/fs"
-	"math"
-	"path/filepath"
-	"strings"
-	"unicode/utf8"
-)
-
-import (
-	"context"
-	"errors"
 	"math"
 	"path/filepath"
 	"strings"
@@ -1357,6 +1368,14 @@ type DiagnosticSpec struct {
 type EngineInteraction struct {
 	Binding PermissionBinding
 	Event   engine.Event
+}
+
+type EngineSpec struct {
+	ID, Name, Brand          string
+	Binary, ProfileDirectory string
+	Transports               []string
+	NativeHome               bool
+	CodexPolicy              bool
 }
 
 type ExecutionExit struct {
@@ -2562,4 +2581,10 @@ var ErrWorkspaceFeaturesConflict = errors.New("Git and savepoint settings change
 
 var ErrWorkspaceViewConflict = errors.New("workspace view changed in another window; reload before saving")
 
-var LocalEngineVendors = []string{"codex", "claude", "pi", "antigravity", "antigravity-cli"}
+var LocalEngineVendors = func() []string {
+	var ids []string
+	for _, spec := range BuiltinEngineSpecs() {
+		ids = append(ids, spec.ID)
+	}
+	return ids
+}()
