@@ -193,7 +193,7 @@ type sessionViewState struct {
 	questionID, questionText    string
 	questionSelected            map[int]bool
 	browserDraft                string
-	handoffText                 string
+	handoffs                    *handoffDialog
 	automation                  automationPane
 	media                       MediaPane
 	decoderFFmpeg, decoderProbe string
@@ -1053,6 +1053,7 @@ func (p *NativePage) Build(c *ui.Context) {
 	defer p.buildWorkspaceSearch(c)
 	defer p.buildWorkspaceDeveloperImport(c)
 	defer p.buildTurnChanges(c)
+	defer p.buildHandoffs(c)
 	defer p.buildWorkspaceGitConfirm(c)
 	defer p.buildSessionRenameDialog(c)
 	defer p.buildSessionDeleteDialog(c)

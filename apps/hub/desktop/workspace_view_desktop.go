@@ -31,8 +31,6 @@ func (p *NativePage) workspacePaneBuilder() func(*ui.Context) {
 		return p.buildBrowserSettings
 	case "media":
 		return p.buildMedia
-	case "handoffs":
-		return p.buildHandoffs
 	case "automations":
 		return p.buildAutomations
 	case "inspector":

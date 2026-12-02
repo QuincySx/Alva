@@ -255,11 +255,14 @@ func TestWorkspaceHeaderMenuUsesSupportedDestinations(t *testing.T) {
 	if err := tester.ChooseMenuItem("交接记录"); err != nil {
 		t.Fatal(err)
 	}
-	if page.pane != "handoffs" || service.Runtime.HasActive() || len(requests) != 0 {
-		t.Fatal("opening the existing handoff pane executed or navigated to another destination")
+	if page.handoffs == nil || page.pane != "" || service.Runtime.HasActive() || len(requests) != 0 {
+		t.Fatal("opening the handoff dialog executed or navigated to another destination")
 	}
 	if page.workspaceResourcesVisible() {
 		t.Fatal("session actions opened the resource pane")
+	}
+	if err := tester.Click("关闭"); err != nil {
+		t.Fatal(err)
 	}
 	page.model.Draft = "retain the conversation draft"
 	if err := workspaceTestSettingsCategory(tester, "Plugins and tools"); err != nil {
@@ -282,7 +285,7 @@ func TestWorkspaceHeaderMenuUsesSupportedDestinations(t *testing.T) {
 	if err := tester.Click("Back to workspace"); err != nil {
 		t.Fatal(err)
 	}
-	if page.selected != session.ID || page.pane != "handoffs" || page.model.Draft != "retain the conversation draft" || service.Runtime.HasActive() {
+	if page.selected != session.ID || page.handoffs != nil || page.pane != "" || page.model.Draft != "retain the conversation draft" || service.Runtime.HasActive() {
 		t.Fatal("returning from application settings changed the originating conversation", page.selected, page.pane, page.model.Draft)
 	}
 }
@@ -307,11 +310,11 @@ func TestWorkspaceHeaderMenuRejectsChoiceAfterConversationReselection(t *testing
 	if err := tester.ChooseMenuItem("交接记录"); err != nil {
 		t.Fatal(err)
 	}
-	if page.pane != "" || page.selected != session.ID {
+	if page.handoffs != nil || page.pane != "" || page.selected != session.ID {
 		t.Fatal("menu choice from the previous selection changed the new view", page.pane, page.selected)
 	}
 	waitWorkspace(t, page, tester, func() bool { return !page.polling })
-	if err := workspaceTestMenu(tester, "交接记录"); err != nil || page.pane != "handoffs" {
+	if err := workspaceTestMenu(tester, "交接记录"); err != nil || page.handoffs == nil || page.pane != "" {
 		t.Fatal("current selection could not open its own handoff pane", page.pane, err)
 	}
 }

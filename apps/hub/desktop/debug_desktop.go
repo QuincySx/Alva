@@ -232,7 +232,7 @@ func (p *NativePage) Diagnostic(owner context.Context, enqueue func(func()), cap
 				}
 				p.openAutomations()
 			case "handoffs":
-				p.setPane("handoffs")
+				p.openHandoffs("")
 			default:
 				return errors.New("undeclared product pane")
 			}

@@ -166,20 +166,14 @@ func TestWorkspaceExternalStopAndHandoffStayOutOfTheConversation(t *testing.T) {
 	if err = tester.Click("View context handoff"); err != nil {
 		t.Fatal(err)
 	}
-	waitWorkspace(t, reopened, tester, func() bool { return !reopened.paneBusy && reopened.handoffText != "" })
+	waitWorkspace(t, reopened, tester, func() bool { return reopened.handoffs != nil && reopened.handoffs.value != nil })
 	if !tester.HasText("已选入的历史") {
 		t.Fatal("handoff details did not show the selected history")
 	}
-	listed := false
-	for _, block := range reopened.transcript.Blocks() {
-		if block.HandoffID != "" {
-			if _, ok := tester.Find("Read handoff " + block.HandoffID); ok {
-				listed = true
-			}
-		}
-	}
-	if !listed {
-		t.Fatal("hidden handoff disappeared from its own pane", tester.Texts())
+	tester.Key(0, ui.KeyEscape)
+	tester.Frame()
+	if reopened.handoffs != nil || reopened.pane != "" || !tester.HasText("hello from codex") {
+		t.Fatal("dismissing the handoff did not return to the reply")
 	}
 }
 

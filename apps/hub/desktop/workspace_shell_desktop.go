@@ -438,7 +438,7 @@ func (p *NativePage) buildWorkspaceConversationActions(m *ui.Menu) {
 		{"waits", "等待中的任务", p.paneBusy, p.openWaits},
 		{"inspector", "Inspector", p.paneBusy, p.openInspector},
 		{"routing", "路由与故障切换", p.paneBusy, func() { p.setPane("routing") }},
-		{"handoffs", "交接记录", p.paneBusy, func() { p.setPane("handoffs"); p.handoffText = "" }},
+		{"handoffs", "交接记录", p.paneBusy, func() { p.openHandoffs("") }},
 		{"media", "媒体资料", p.paneBusy, p.openMedia},
 	} {
 		if m.Item(action.label).ID(key + action.id).Disabled(action.disabled).Chosen() {

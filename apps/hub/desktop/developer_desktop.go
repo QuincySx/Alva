@@ -589,7 +589,7 @@ func (p *NativePage) buildDeveloperDebug(c *ui.Context) {
 			workspaceControlIconButton(c, "developer-debug-records", "会话记录与导出", "file-text", "secondary", p.paneBusy).Label("View and export session records").OnClick(p.openInspector)
 			workspaceControlIconButton(c, "developer-debug-waits", "等待中的任务", "clock", "secondary", p.paneBusy).Label("Open waiting tasks").OnClick(p.openWaits)
 			workspaceControlIconButton(c, "developer-debug-routing", "路由与故障切换", "git-branch", "secondary", p.paneBusy).Label("Open routing and fallback").OnClick(func() { p.setPane("routing") })
-			workspaceControlIconButton(c, "developer-debug-handoffs", "交接记录", "list", "secondary", p.paneBusy).Label("Open handoff records").OnClick(func() { p.setPane("handoffs"); p.handoffText = "" })
+			workspaceControlIconButton(c, "developer-debug-handoffs", "交接记录", "list", "secondary", p.paneBusy).Label("Open handoff records").OnClick(func() { p.openHandoffs("") })
 		})
 	})
 }

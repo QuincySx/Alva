@@ -1133,7 +1133,7 @@ func TestWorkspaceResourceAddOpensOnlyRightSideContent(t *testing.T) {
 		t.Fatal(err)
 	}
 	p.model.Draft = "保留中间草稿"
-	p.setPane("handoffs")
+	p.setPane("routing")
 	tester := resourceTester(p, 1240, 680)
 	settleResource(t, p, tester, func() bool { return p.workspaceResourceSession().loaded })
 	connectionClick(t, tester, "Open resource workspace")
@@ -1148,7 +1148,7 @@ func TestWorkspaceResourceAddOpensOnlyRightSideContent(t *testing.T) {
 		if err := tester.ChooseMenuItem(entry.label); err != nil {
 			t.Fatal(err)
 		}
-		if tab := p.workspaceActiveResource(); tab == nil || tab.Kind != entry.kind || p.pane != "handoffs" || p.selected != session.ID || p.model.Draft != "保留中间草稿" {
+		if tab := p.workspaceActiveResource(); tab == nil || tab.Kind != entry.kind || p.pane != "routing" || p.selected != session.ID || p.model.Draft != "保留中间草稿" {
 			t.Fatalf("opening %s changed another view or lost the tab: %+v (%s)", entry.label, tab, p.pane)
 		}
 		if entry.kind == "tasks" {
@@ -1157,7 +1157,7 @@ func TestWorkspaceResourceAddOpensOnlyRightSideContent(t *testing.T) {
 			settleResource(t, p, tester, func() bool { return !p.resources.loading })
 			connectionClick(t, tester, "Open resource "+taskScope)
 			settleResource(t, p, tester, func() bool { return !p.resources.loading })
-			if p.workspaceActiveResource().Kind != "task" || p.pane != "handoffs" || len(p.resources.page.Body.Data) == 0 {
+			if p.workspaceActiveResource().Kind != "task" || p.pane != "routing" || len(p.resources.page.Body.Data) == 0 {
 				t.Fatal("collaboration task details left the right pane or failed to read the owned task", p.resources.problem)
 			}
 		}

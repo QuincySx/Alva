@@ -151,7 +151,7 @@ WebView只用于消息流HTML块（html_preview_host_desktop.go是唯一创建�
 | tools_desktop_test.go | 七个设置页冷读与开关/保存回执的原pane/task/generation/epoch隔离、真实提交保留与零执行；问答独立读错、防重、实际答案格式/纠错和重开后旧回执回归 |
 | gateway_desktop.go / gateway_desktop_test.go | 显式Gateway Start/绑定generation停止与一次Bearer可见性；跨窗停启/晚回执清过期凭据，冷观察和Closed/Stopping守卫，旧按下控件不能停止替换owner |
 | media_desktop.go / media_desktop_test.go | cold来源/产物/selection/receipt分页、显式实际JPEG预览/释放及MyGo无窗口回归 |
-| handoff_desktop.go / handoff_desktop_test.go | 输入框在原生续接时提示状态，通过最近交接记录打开已保存的脱敏快照，逐条查看选入的历史。列表按当前消息窗口的记录读取。 |
+| handoff_desktop.go / handoff_desktop_test.go | 会话菜单、开发者入口和单条记录共用可关闭的交接 Dialog。列表取自当前消息范围，按需显示选入的历史、协作索引与原始记录。Esc 或关闭按钮返回原视图，迟到读取由弹窗、会话和导航代次共同隔离。 |
 | workspace_memory_desktop.go / settings_pages_desktop_test.go | 从插件与工具进入所选任务的项目记忆，分页查看来源、编辑保存条目、确认移除索引。异步结果绑定当前设置页和任务。 |
 | playback_desktop.go / playback_desktop_test.go | actual ffmpeg+MyGo Play/Pause/seek、单Bitmap.Update或audio mixer position、one-closure背压、导航回收；fixture双流排空后回收，失败也清理；真实OS窗口另验 |
 | audio_desktop.go / audio_desktop_test.go | canonical WAV→有界in-memory MyGo voice、显式Play/seek/Close，设备错误不冒充可听成功；冷构造/非发声fake voice测试，不声称真实声学验收 |

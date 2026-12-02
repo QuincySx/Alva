@@ -44,7 +44,7 @@ func TestWorkspaceBrowserResourceNavigationAndCancellation(t *testing.T) {
 	})
 	tester := resourceTester(p, 1240, 680)
 	settleResource(t, p, tester, func() bool { return p.workspaceResourceSession().loaded })
-	p.setPane("handoffs")
+	p.setPane("routing")
 	connectionClick(t, tester, "Open resource workspace")
 	connectionClick(t, tester, "Open resource tab")
 	if err := tester.ChooseMenuItem("浏览器"); err != nil {
@@ -59,7 +59,7 @@ func TestWorkspaceBrowserResourceNavigationAndCancellation(t *testing.T) {
 	connectionType(t, tester, "Website address", server.URL+initialPath)
 	connectionClick(t, tester, "打开网址")
 	settleResource(t, p, tester, func() bool { return tester.HasText("你好世界！") })
-	if !tester.HasText("资料页") || tester.HasText("内部脚本") || p.pane != "handoffs" || p.selected != session.ID {
+	if !tester.HasText("资料页") || tester.HasText("内部脚本") || p.pane != "routing" || p.selected != session.ID {
 		t.Fatal("resource read did not preserve the main pane or returned the wrong visible text", tester.Texts())
 	}
 	connectionClick(t, tester, "下一页")

@@ -184,14 +184,14 @@ func TestWorkspaceIndependentPaneControlsKeepPlacementAndDraft(t *testing.T) {
 	if !shown || composer.W < workspaceConversationMinWidth {
 		t.Fatal("hiding the left navigation did not restore a usable split", composer)
 	}
-	p.setPane("handoffs")
+	p.setPane("routing")
 	tester.Frame()
 	if p.workspaceResourcesVisible() {
 		t.Fatal("explicit advanced navigation did not expose its destination")
 	}
 	p.openWorkspacePanel()
 	tester.Frame()
-	if p.pane != "handoffs" || !p.workspaceResourcesVisible() || p.model.Draft != "保留这个草稿" {
+	if p.pane != "routing" || !p.workspaceResourcesVisible() || p.model.Draft != "保留这个草稿" {
 		t.Fatal("opening only the right pane changed advanced navigation or draft")
 	}
 }
