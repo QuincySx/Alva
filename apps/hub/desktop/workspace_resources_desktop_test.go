@@ -1089,7 +1089,7 @@ func TestWorkspaceResourceContextMenuOnlyActsOnItsTab(t *testing.T) {
 	if err := tester.RightClick("Select resource Files"); err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Join(tester.Menu(), "|"); got != "在新窗口打开资料|-|左移标签|右移标签|关闭标签|关闭其他标签" {
+	if got := strings.Join(tester.Menu(), "|"); got != "在新窗口打开资料|-|左移标签|右移标签|关闭标签|关闭其他标签|关闭全部标签" {
 		t.Fatal("right pane menu crossed its tab scope", got)
 	}
 	if err := tester.ChooseMenuItem("在新窗口打开资料"); err == nil || ordinaryWindows != 0 {
@@ -1619,5 +1619,47 @@ func TestWorkspaceCloseOtherTabsKeepsMenuTargetAcrossReopen(t *testing.T) {
 	}
 	if err := tester.ChooseMenuItem("关闭其他标签"); err == nil {
 		t.Fatal("single tab offered close others")
+	}
+}
+
+func TestWorkspaceCloseAllTabsReleasesViewsAndKeepsDraft(t *testing.T) {
+	p, session := resourcePageFixture(t)
+	p.model.Draft = "未发送的工作说明"
+	tester := resourceTester(p, 960, 680)
+	s := p.workspaceResourceSession()
+	settleResource(t, p, tester, func() bool { return s.loaded })
+	p.openWorkspacePanel()
+	p.openWorkspaceResource(hub.WorkspaceTab{Kind: "files", Title: "Files", BranchID: session.ActiveBranchID})
+	p.openWorkspaceResource(hub.WorkspaceTab{Kind: "artifacts", Title: "Originals", BranchID: session.ActiveBranchID})
+	settleResource(t, p, tester, func() bool { return !p.resources.loading && !s.saving && s.changed == s.saved })
+	before := s.view.Revision
+	forgotten := map[string]int{}
+	for _, tab := range s.view.Tabs {
+		s.scroll[tab.ID] = &ui.ScrollState{}
+		forgotten[tab.ID] = 0
+	}
+	p.resourcePanels = append(p.resourcePanels, workspacePanel{forget: func(id string) { forgotten[id]++ }})
+	if err := tester.RightClick("Select resource Files"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tester.ChooseMenuItem("关闭全部标签"); err != nil {
+		t.Fatal(err)
+	}
+	settleResource(t, p, tester, func() bool { return !s.saving && s.changed == s.saved })
+	for id, count := range forgotten {
+		if count != 1 || s.scroll[id] != nil {
+			t.Fatal("retained closed view", id, count)
+		}
+	}
+	saved, err := p.Service.WorkspaceViews.Read(t.Context(), session.ID)
+	if err != nil || saved.Active != "" || len(saved.Tabs) != 0 || saved.Focused || saved.Collapsed || saved.Revision != before+1 {
+		t.Fatal("unexpected persisted tabs", saved, err)
+	}
+	if _, ok := tester.Find("Resource empty state"); !ok || p.model.Draft != "未发送的工作说明" || p.selected != session.ID {
+		t.Fatal("close all changed the conversation or hid the launcher")
+	}
+	connectionClick(t, tester, "项目文件")
+	if active := p.workspaceActiveResource(); active == nil || active.Kind != "files" {
+		t.Fatal("pane cannot reopen after closing tabs")
 	}
 }

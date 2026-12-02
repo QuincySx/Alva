@@ -808,6 +808,9 @@ func (p *NativePage) buildWorkspaceResourceTabMenu(m *ui.Menu, s *workspaceResou
 	if m.Item("关闭其他标签").ID(key + "close-others").Disabled(len(s.view.Tabs) < 2).Chosen() {
 		p.closeWorkspaceResourceTabs(func(open hub.WorkspaceTab) bool { return open.ID != tab.ID })
 	}
+	if m.Item("关闭全部标签").ID(key + "close-all").Chosen() {
+		p.closeWorkspaceResourceTabs(func(hub.WorkspaceTab) bool { return true })
+	}
 }
 
 func (p *NativePage) buildWorkspaceResourceTabs(c *ui.Context, s *workspaceResourceSession) {
