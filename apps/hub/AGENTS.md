@@ -36,7 +36,7 @@ NativeOwnerResolver是产品存储的显式只读路由契约；ErrNotFound统�
 | session_model_options.go | 当前会话按账户/模型的独立CAS覆盖、显式清除与深拷贝；下一新Turn生效，挂起续轮沿用原Attempt |
 | companions.go | 稳定伙伴Profile、固定Skill来源、群成员/范围快照与隔离会话；独立mutation及可选删除历史/keyset浏览插口，不扩大ExecutionStore |
 | companion_skill_scope.go | 实际伙伴Skill装配的有界固定来源/SHA允许列表；nil普通会话与明确空限制区分，普通配置导入不得扩大 |
-| workspace_views.go | 逐会话资源标签/顺序、来源身份、查询/分页/滚动及有界宽度偏好CAS；记录 Git、浏览器、后台进程、后台 Agent、仅凭分支及相对路径定位的 git-file 删除项、记录仓库相对路径及比较侧的 git-diff、按工具块ID+历史序号定位的tool-diff等标签位置，纯观察位置不授予执行权 |
+| workspace_views.go | 逐会话资源标签/顺序及左、上、下分组选择、来源身份、查询/分页/滚动及有界宽度偏好CAS；记录 Git、浏览器、后台进程、后台 Agent、仅凭分支及相对路径定位的 git-file 删除项、记录仓库相对路径及比较侧的 git-diff、按工具块ID+历史序号定位的tool-diff等标签位置，纯观察位置不授予执行权 |
 | git_review.go | 桌面只读审阅与独立后端写入的 Git 纯值合约：GitReviewStatus（分支/HEAD/上游ahead-behind、进行中的合并/变基、≤500条GitChangedFile及全量计数、暂存集+HEAD指纹），列表可选返回各侧实际文本行统计GitLineStats、GitFileDiff（有界两侧，二进制/超大/符号链接/子模块只给摘要）、GitCommitReceipt；GitReviewSource/GitReviewSessions端口、路径/说明/指纹校验与ErrGitReviewNotRepository；资料栏使用只读状态与差异。后端保留暂存、取消暂存与显式提交，无 push/pull/merge/rebase/reset/丢弃/切分支 |
 | navigation.go | 独立可选只读workspace目录/精确子会话分页与全库有界自动化索引；已存路径位置过滤不冒充项目来源事实，不扩大ExecutionStore或创建会话；普通侧栏另有OrdinaryNavigationStore，按归属排除开发会话；全局PageSessions仍可检索，ExecutionStore不增加读取职责；可选LastSessionStore只存一个「上次显示的会话」视图位置（空=新任务页，ValidLastSession限长），读取不选中/恢复/执行任何东西 |
 | navigation_attention.go | 可选有界侧栏活动读取与已读回执：返回会话状态、活动 Attempt 身份、首次使用基线后可见版本的最新未读助手回复序号与未归档标签归属；写入只保存实际查看的回复身份，不变更历史或执行 |

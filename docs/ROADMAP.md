@@ -16,7 +16,7 @@
 | 按焦点关闭标签 | 已接入原生菜单与资料栏键盘焦点分派。 | 焦点在右栏时只关闭当前资料标签，焦点回到聊天区后核对 macOS 原有关窗行为。 |
 | 将标签移入指定的已有资料窗 | 已支持在标签菜单中选择已有资料窗。目标窗保留已有标签，收回时按会话归还。 | 两个资料窗打开不同文件，选中目标窗移动一项，核对来源窗和目标窗的标签、焦点及收回行为。 |
 | 跨会话固定面板 | 面板固定状态已写入应用偏好。其他会话从固定入口打开各自分支的面板。 | 切换会话后仍可见固定面板，面板内的项目文件和观察状态绑定到正确的会话。 |
-| 将标签移到聊天区左侧、上方或下方 | 待对齐。当前宿主提供右栏与独立窗口。 | 移动后保留标签身份和内容，并验证窄窗、键盘焦点及恢复。 |
+| 将标签移到聊天区左侧、上方或下方 | 标签菜单可将单项移入聊天区左、上、下方，或送回右栏。各组独立选择，随会话保存。 | 移动后保留标签身份和内容，并验证窄窗、键盘焦点及恢复。 |
 
 前三项逐项使用 MyGo 控件验证。Cindy 行为按固定版本源码核对。[Cindy 关闭快捷键的焦点规则](https://github.com/makecindy/cindy/blob/73c2404c95b4b8b59e14190d430610134d955c95/apps/desktop/src/renderer/components/layout/MainLayout.tsx#L2107-L2158) · [Alva 标签回归](../apps/hub/desktop/workspace_resources_desktop_test.go) · [Cindy 中键回归](https://github.com/makecindy/cindy/blob/73c2404c95b4b8b59e14190d430610134d955c95/apps/desktop/src/renderer/features/right-sidebar/__tests__/TabBar.test.tsx#L210-L232) · [Cindy 全局标签与分组菜单](https://github.com/makecindy/cindy/blob/73c2404c95b4b8b59e14190d430610134d955c95/apps/desktop/src/renderer/features/right-sidebar/TabBar.tsx#L450-L474)
 

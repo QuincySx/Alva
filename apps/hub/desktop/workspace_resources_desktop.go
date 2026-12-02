@@ -26,6 +26,8 @@ import (
 )
 
 type workspaceResourceSession struct {
+	groups                  map[string]*workspaceResourceSession
+	batching                bool
 	parked                  []hub.WorkspaceTab // Included in the durable view while another window displays them.
 	detached                bool
 	view                    hub.WorkspaceView
@@ -45,6 +47,7 @@ type workspaceProjectFilesRequest struct {
 }
 
 type workspaceResourcesState struct {
+	focusTab string
 	// Keyboard focus wins over the last pointer hit on a non-focusable surface.
 	shellFocus, panelFocus, panelPointer bool
 	mediaPreviewTab                      string
@@ -117,6 +120,7 @@ func (p *NativePage) selectWorkspaceResources(id string) {
 	p.observeWorkspaceResources()
 	p.closeWorkspaceResources()
 	if p.resources.session != id {
+		p.releaseDockReaders()
 		p.cancelWorkspaceResourceOpen()
 		p.resetWorkspacePanels(true)
 		if s := p.resources.sessions[p.resources.session]; s != nil && s.cancel != nil {
@@ -155,6 +159,7 @@ func (p *NativePage) reloadWorkspaceResources() {
 	if old != nil && (old.saving || old.loading) {
 		return
 	}
+	p.releaseDockReaders()
 	p.closeWorkspaceResources()
 	p.resources.session = id
 	p.resetWorkspacePanels(false)
@@ -179,10 +184,11 @@ func (p *NativePage) reloadWorkspaceResources() {
 				return
 			}
 			s.view, s.loaded = value, true
+			s.restoreGroups()
 			if p.selected == id && p.resources.session == id {
-				p.resources.reveal = value.Active
+				p.resources.reveal = s.view.Active
 			}
-			for _, tab := range value.Tabs {
+			for _, tab := range s.view.Tabs {
 				s.scroll[tab.ID] = &ui.ScrollState{X: tab.ScrollX, Y: tab.ScrollY}
 			}
 			if p.selected == id && p.resources.session == id && p.resources.openRequested {
@@ -202,6 +208,19 @@ func (p *NativePage) saveWorkspaceResources(s *workspaceResourceSession) {
 	if s == nil || !s.loaded || s.saving || s.problem != "" || s.changed == s.saved || p.Service.WorkspaceViews == nil {
 		return
 	}
+	if s.batching {
+		return
+	}
+	if p.dockParent != nil {
+		parent := p.dockParent
+		home := parent.resources.sessions[s.view.SessionID]
+		if home != nil && home.groups[p.dockSide] == s {
+			s.saved = s.changed
+			home.changed++
+			parent.saveWorkspaceResources(home)
+		}
+		return
+	}
 	if s.detached {
 		s.saved = s.changed
 		if p.resourceWindows != nil {
@@ -211,11 +230,7 @@ func (p *NativePage) saveWorkspaceResources(s *workspaceResourceSession) {
 	}
 	s.saving = true
 	version := s.changed
-	view := hub.CloneWorkspaceView(s.view)
-	view.Tabs = append(view.Tabs, s.parked...)
-	if view.Active == "" && len(view.Tabs) > 0 {
-		view.Active = view.Tabs[0].ID
-	}
+	view := s.durableView()
 	go func() {
 		// The service owns this accepted save through completion, even if its
 		// initiating observer leaves. Application Close cancels and joins it.
@@ -268,6 +283,9 @@ func (p *NativePage) observeWorkspaceResources() {
 }
 
 func (p *NativePage) prepareWorkspaceResourcesClose() bool {
+	for _, g := range p.dockReaders {
+		g.observeWorkspaceResources()
+	}
 	p.observeWorkspaceResources()
 	for _, s := range p.resources.sessions {
 		if s.saving {
@@ -397,6 +415,31 @@ func (p *NativePage) openWorkspaceResourceTab(tab hub.WorkspaceTab, activate boo
 		p.cancelWorkspaceResourceOpen()
 	}
 	p.resources.suppressed = false
+	if p.dockParent == nil && !s.detached {
+		for side, group := range s.groups {
+			for i, open := range group.view.Tabs {
+				if p.workspaceResourceSame(open, tab) {
+					g := p.dockReader(side)
+					if g == nil {
+						return nil
+					}
+					if activate {
+						g.activateWorkspaceResource(open.ID)
+						g.resources.focusTab = open.ID
+					}
+					return &group.view.Tabs[i]
+				}
+			}
+		}
+		for _, parked := range s.parked {
+			if p.workspaceResourceSame(parked, tab) && p.openResourceWindow != nil {
+				if activate {
+					_ = p.openResourceWindow(p.selected, parked)
+				}
+				return nil
+			}
+		}
+	}
 	p.observeWorkspaceResources()
 	for i, open := range s.view.Tabs {
 		if p.workspaceResourceSame(open, tab) {
@@ -418,7 +461,7 @@ func (p *NativePage) openWorkspaceResourceTab(tab hub.WorkspaceTab, activate boo
 			return &s.view.Tabs[i]
 		}
 	}
-	if len(s.view.Tabs)+len(s.parked) >= 12 {
+	if p.workspaceOpenTabCount(s) >= 12 {
 		message := "最多打开 12 个资料标签，请先关闭一个。"
 		if tree := p.workspaceActiveFileTree(); tree != nil && (tab.Kind == "file" || tab.Kind == "git-file") {
 			tree.notice = message
@@ -623,7 +666,7 @@ func (p *NativePage) loadWorkspaceResource() {
 }
 
 func (p *NativePage) pinnedPanels() hub.PinnedPanels {
-	if p.Service.Preferences == nil || p.resources.popout != "" {
+	if p.Service.Preferences == nil || p.resources.popout != "" || p.dockParent != nil {
 		return ""
 	}
 	return p.Service.Preferences.Snapshot().PinnedPanels
@@ -855,6 +898,9 @@ func (p *NativePage) buildWorkspaceResourceTabMenu(m *ui.Menu, s *workspaceResou
 		}
 		m.Separator()
 	}
+	if !s.detached {
+		p.buildGroupMenu(m, key, tab)
+	}
 	if p.Service.Preferences != nil && !s.detached {
 		for _, entry := range p.resourcePanels.entries() {
 			if entry.kind == tab.Kind {
@@ -917,6 +963,9 @@ func (p *NativePage) bindResourceTabMiddleClick(c *ui.Context, row ui.Element, s
 }
 
 func (p *NativePage) buildPanelPinMenu(m *ui.Menu, key, kind string) {
+	if p.dockParent != nil {
+		p = p.dockParent
+	}
 	pinned := p.pinnedPanels().Contains(kind)
 	label := "跨会话固定面板"
 	if pinned {
@@ -966,6 +1015,10 @@ func (p *NativePage) buildWorkspaceResourceTabs(c *ui.Context, s *workspaceResou
 						AlignItems(ui.Center).Radius(8).Selected(s.view.Active == tab.ID).Background(fill).TextColor(c.Theme().Text).Drag(workspaceResourceDrag{p.selected, tab.ID}).OnClick(func() { p.activateWorkspaceResource(tab.ID) }).
 						OnShortcut(ui.Alt|ui.Shift, ui.KeyLeft, func() { p.moveWorkspaceResourceTab(tab.ID, -1) }).
 						OnShortcut(ui.Alt|ui.Shift, ui.KeyRight, func() { p.moveWorkspaceResourceTab(tab.ID, 1) })
+					if p.resources.focusTab == tab.ID {
+						button.Focus()
+						p.resources.focusTab = ""
+					}
 					button.Children(func() {
 						if pins.Contains(tab.Kind) {
 							ui.Icon(c, workspaceIcon("star")).Size(12, 12)

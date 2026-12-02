@@ -2457,6 +2457,8 @@ type WorkspacePage struct {
 }
 
 type WorkspaceTab struct {
+	Dock                           string `json:",omitempty"`
+	DockActive                     bool   `json:",omitempty"`
 	ID, Kind, Title, BranchID, URI string
 	File                           *WorkspaceFileSource `json:",omitempty"`
 	GitDiff                        *GitDiffRequest      `json:",omitempty"`

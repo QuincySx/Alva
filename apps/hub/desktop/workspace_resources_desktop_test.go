@@ -1089,7 +1089,7 @@ func TestWorkspaceResourceContextMenuOnlyActsOnItsTab(t *testing.T) {
 	if err := tester.RightClick("Select resource Files"); err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Join(tester.Menu(), "|"); got != "在新窗口打开资料|-|左移标签|右移标签|关闭标签|关闭其他标签|关闭全部标签" {
+	if got := strings.Join(tester.Menu(), "|"); got != "在新窗口打开资料|-|移到聊天区左侧|移到聊天区上方|移到聊天区下方|左移标签|右移标签|关闭标签|关闭其他标签|关闭全部标签" {
 		t.Fatal("right pane menu crossed its tab scope", got)
 	}
 	if err := tester.ChooseMenuItem("在新窗口打开资料"); err == nil || ordinaryWindows != 0 {
@@ -1820,4 +1820,105 @@ func TestPinnedPanelFollowsCurrentSessionAndSurvivesRestart(t *testing.T) {
 	if reopened.Snapshot().PinnedPanels.Contains("files") {
 		t.Fatal("unpin did not persist")
 	}
+}
+
+func TestResourceGroupsMoveFocusGeometryAndRestore(t *testing.T) {
+	p, session := resourcePageFixture(t)
+	tester := ui.NewTester(workspaceStaticView(p), 1440, 880)
+	s := p.workspaceResourceSession()
+	settleResource(t, p, tester, func() bool { return s.loaded })
+	p.openWorkspacePanel()
+	for _, x := range []struct{ k, title string }{{"artifacts", "A"}, {"processes", "P"}, {"agents", "B"}, {"files", "F"}} {
+		p.openWorkspaceResource(hub.WorkspaceTab{Kind: x.k, Title: x.title, BranchID: session.ActiveBranchID})
+	}
+	settleResource(t, p, tester, func() bool { return !s.saving && !p.resources.loading })
+	ids := hub.CloneWorkspaceView(s.view).Tabs
+	for i, side := range []string{"left", "top", "bottom"} {
+		// Selecting first scrolls it into view if the strip overflowed.
+		p.activateWorkspaceResource(ids[i].ID)
+		tester.Frame()
+		label := "Select resource " + p.workspacePanelTab(&ids[i]).label
+		if err := tester.RightClick(label); err != nil {
+			t.Fatal(err)
+		}
+		if err := tester.ChooseMenuItem("移到聊天区" + resourceDocks[i+1].label); err != nil {
+			t.Fatal(err)
+		}
+		settleResource(t, p, tester, func() bool { return !s.saving })
+		g := p.dockReaders[side]
+		if g == nil || g.workspaceActiveResource().ID != ids[i].ID || !tester.Focused(label) {
+			t.Fatalf("lost %s identity or keyboard focus", side)
+		}
+	}
+	check := func(view *ui.Tester, stacked bool) {
+		chat, ok := view.Find("Workspace main surface")
+		if !ok {
+			t.Fatal("chat missing")
+		}
+		for _, side := range []string{"left", "top", "bottom"} {
+			group, ok := view.Find("Resource group " + side)
+			if !ok || group.W <= 0 || group.H <= 0 {
+				t.Fatal("group missing", side)
+			}
+			b, c := group, chat
+			if side == "left" && !stacked && b.X+b.W > c.X+1 || (side == "top" || side == "left" && stacked) && b.Y+b.H > c.Y+1 || side == "bottom" && b.Y < c.Y+c.H-1 {
+				t.Fatalf("%s overlaps chat: group %+v chat %+v", side, b, c)
+			}
+		}
+	}
+	check(tester, false)
+	narrow := ui.NewTester(workspaceStaticView(p), 900, 680)
+	check(narrow, true)
+	v, err := p.Service.WorkspaceViews.Read(t.Context(), session.ID)
+	if err != nil || len(v.Tabs) != 4 {
+		t.Fatal(v, err)
+	}
+	p.releaseDockReaders()
+	p.reloadWorkspaceResources()
+	settleResource(t, p, tester, func() bool { return p.workspaceResourceSession().loaded })
+	tester.Frame()
+	check(tester, false)
+	for i, side := range []string{"left", "top", "bottom"} {
+		if q := p.dockReaders[side].workspaceActiveResource(); q == nil || q.ID != ids[i].ID || q.BranchID != session.ActiveBranchID {
+			t.Fatal("wrong restored group", side, q)
+		}
+	}
+	p.dockReaders["top"].moveResourceToGroup(ids[1].ID, "")
+	settleResource(t, p, tester, func() bool { return !p.workspaceResourceSession().saving })
+	if p.workspaceActiveResource().ID != ids[1].ID {
+		t.Fatal("return to right failed")
+	}
+	p.releaseDockReaders()
+}
+
+func TestResourceGroupsKeepIndependentEvidenceReaders(t *testing.T) {
+	p, session := resourcePageFixture(t)
+	tester := ui.NewTester(workspaceStaticView(p), 1440, 900)
+	s := p.workspaceResourceSession()
+	settleResource(t, p, tester, func() bool { return s.loaded })
+	p.openWorkspacePanel()
+	for _, side := range []string{"left", "bottom"} {
+		art, err := p.Service.UploadReader(t.Context(), session.ID, side+".txt", strings.NewReader("contents of "+side))
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.openWorkspaceResource(hub.WorkspaceTab{Kind: "artifact", Title: side, URI: art.Reference.URI, BranchID: session.ActiveBranchID})
+		p.moveResourceToGroup(p.workspaceActiveResource().ID, side)
+	}
+	settleResource(t, p, tester, func() bool {
+		for _, side := range []string{"left", "bottom"} {
+			if got := p.dockReaders[side].resources.page.Body.Data; string(got) != "contents of "+side {
+				return false
+			}
+		}
+		return !s.saving
+	})
+	g := p.dockReaders["left"]
+	// Closing one reader must leave the other reader and its original bytes alone.
+	g.closeWorkspaceResource(g.workspaceActiveResource().ID)
+	settleResource(t, p, tester, func() bool { return !s.saving })
+	if got := p.dockReaders["bottom"].resources.page.Body.Data; string(got) != "contents of bottom" {
+		t.Fatalf("closing left released the bottom reader: %q", got)
+	}
+	p.releaseDockReaders()
 }

@@ -119,6 +119,10 @@ type NativePage struct {
 	openWindow                     func(string) error
 	openResourceWindow             func(string, hub.WorkspaceTab) error
 	resourceWindows                *nativeWindows
+	dockParent                     *NativePage
+	dockSide                       string
+	dockReaders                    map[string]*NativePage
+	dockCancel                     context.CancelFunc
 	resourceWindowNumber           uint64
 	returnResourceWindow           func()
 	ctx                            context.Context
@@ -551,6 +555,7 @@ func (p *NativePage) applyDetail() {
 	}
 }
 func (p *NativePage) poll() {
+	p.pollDockReaders()
 	p.pollNavigationAttention()
 	p.observeWorkspaceThread()
 	p.pollEngineInteractions()
@@ -1028,6 +1033,9 @@ func (p *NativePage) sessionLabel(session hub.Session) string {
 
 func (p *NativePage) Build(c *ui.Context) {
 	p.resources.panelFocus, p.resources.shellFocus = false, false
+	for _, g := range p.dockReaders {
+		g.resources.panelFocus = false
+	}
 	c.OnShortcut(ui.Cmd, ui.KeyW, func() { p.closeFocusedResourceOrWindow() })
 	p.attention.frame = navigationAttentionFrame{}
 	c.OnShortcut(ui.Cmd, ui.KeyK, p.openWorkspaceSearch)
@@ -1082,17 +1090,29 @@ func (p *NativePage) buildWorkspaceBody(c *ui.Context) {
 	shell.ObserveInput(func(ev ui.InputEvent) {
 		if ev.Kind == ui.InputPointerDown {
 			p.resources.panelPointer = false
+			for _, group := range p.dockReaders {
+				group.resources.panelPointer = false
+			}
 		}
 	}).Children(func() {
 		resourceWindow := p.workspaceResourcesFullWidth()
 		p.buildWorkspaceSidebar(c)
+		width, _ := c.Size()
+		if !resourceWindow && width >= 1000 {
+			p.buildDock(c, "left", false)
+		}
 		if !resourceWindow {
 			ui.Column(c.Key("workspace-main-column")).Label("Workspace main column").Grow(1).MinWidth(0).FillHeight().
 				Gap(workspaceRegionGap).Transition(workspacePaneTransition()).Children(func() {
 				p.buildWorkspaceHeader(c)
+				if width < 1000 {
+					p.buildDock(c, "left", true)
+				}
+				p.buildDock(c, "top", true)
 				workspaceMainSurface(c, "workspace-main", "Workspace main surface").Children(func() {
 					p.buildWorkspaceMainContent(c)
 				})
+				p.buildDock(c, "bottom", true)
 			})
 		}
 		p.buildWorkspaceResources(c, !resourceWindow)

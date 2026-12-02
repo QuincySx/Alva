@@ -36,6 +36,8 @@ type WorkspaceFileSource struct {
 // A git-file tab stores the workspace-relative path of a removed file in URI.
 // A git-diff tab stores a repository-relative comparison in GitDiff.
 type WorkspaceTab struct {
+	Dock                           string `json:",omitempty"` // Empty is the original right pane.
+	DockActive                     bool   `json:",omitempty"`
 	ID, Kind, Title, BranchID, URI string
 	File                           *WorkspaceFileSource `json:",omitempty"`
 	GitDiff                        *GitDiffRequest      `json:",omitempty"`
@@ -74,7 +76,19 @@ func (v WorkspaceView) Validate() error {
 		return errors.New("workspace width must be zero or between 320 and 960 logical display units")
 	}
 	seen, active := map[string]bool{}, v.Active == ""
+	selectedDock := map[string]bool{}
 	for _, tab := range v.Tabs {
+		switch tab.Dock {
+		case "", "left", "top", "bottom":
+		default:
+			return errors.New("unknown resource tab group")
+		}
+		if tab.DockActive {
+			if tab.Dock == "" || selectedDock[tab.Dock] {
+				return errors.New("invalid resource group selection")
+			}
+			selectedDock[tab.Dock] = true
+		}
 		if tab.ID == "" || seen[tab.ID] || !valid(tab.ID, 256) || tab.BranchID == "" || !valid(tab.BranchID, 256) || !valid(tab.Title, 512) || !valid(tab.URI, 4096) || !valid(tab.Query, 256) || !valid(tab.After, 8<<10) || tab.Offset < 0 || tab.ScrollX < 0 || tab.ScrollY < 0 || tab.ScrollX > 1e7 || tab.ScrollY > 1e7 || math.IsNaN(float64(tab.ScrollX)) || math.IsNaN(float64(tab.ScrollY)) {
 			return errors.New("invalid or duplicate workspace resource location")
 		}

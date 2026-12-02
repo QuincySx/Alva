@@ -60,6 +60,17 @@ func (m *nativeWindows) installCloseMenu() {
 
 func (p *NativePage) closeFocusedResourceOrWindow() {
 	r := &p.resources
+	if !p.isWorkspaceSettings() {
+		for _, g := range p.dockReaders {
+			if (g.resources.panelFocus || !r.shellFocus && g.resources.panelPointer) && g.workspaceActiveResource() != nil {
+				g.closeWorkspaceResource(g.workspaceActiveResource().ID)
+				if p.window != nil {
+					p.window.Invalidate()
+				}
+				return
+			}
+		}
+	}
 	if !p.isWorkspaceSettings() && p.workspaceResourcesVisible() && (r.panelFocus || !r.shellFocus && r.panelPointer) {
 		if tab := p.workspaceActiveResource(); tab != nil {
 			p.closeWorkspaceResource(tab.ID)
@@ -105,12 +116,19 @@ func (m *nativeWindows) open(sessionID string) error {
 	p.window = mygo.NewWindow(options)
 	p.html.open = newMyGoHTMLPreviewOpener(p.window)
 	m.pages[p] = struct{}{}
-	hideMedia := func() { p.inlineMedia.stop(); p.resources.fileMedia.reset() }
+	hideMedia := func() {
+		p.inlineMedia.stop()
+		p.resources.fileMedia.reset()
+		for _, g := range p.dockReaders {
+			g.resources.fileMedia.reset()
+		}
+	}
 	p.window.OnHide(hideMedia)
 	p.window.OnShow(p.syncWorkspaceFileMedia)
 	p.window.OnMinimize(hideMedia)
 	p.window.OnRestore(p.syncWorkspaceFileMedia)
 	p.window.OnClosed(func() {
+		p.releaseDockReaders()
 		for _, v := range p.middlePluginRegistry.plugins {
 			if v.Close != nil {
 				v.Close()
@@ -277,6 +295,9 @@ func (m *nativeWindows) prepareResourceWindow(page, origin *NativePage, sessionI
 		m.resourceOrigins = make(map[*NativePage]*NativePage)
 	}
 	m.resourceKeys[page], m.resourceOrigins[page] = key, origin
+	if origin != nil && origin.dockParent != nil {
+		m.resourceOrigins[page] = origin.dockParent
+	}
 	page.returnResourceWindow = func() {
 		if m.prepareResourceReturn(page) {
 			page.window.Close()
@@ -505,7 +526,13 @@ func (m *nativeWindows) transferResource(from, to *NativePage, session, id strin
 	for _, tab := range s.view.Tabs {
 		if tab.ID == id {
 			if !s.detached {
-				s.parked = append(s.parked, tab)
+				home := s
+				parked := tab
+				if from.dockParent != nil {
+					home = from.dockParent.workspaceResourceSession()
+					parked.Dock = from.dockSide
+				}
+				home.parked = append(home.parked, parked)
 			}
 			// Scope and identity travel together. Each window starts its own reader.
 			m.addDetachedTab(to, session, tab)
@@ -528,6 +555,7 @@ func (m *nativeWindows) updateParkedTabs(detached *workspaceResourceSession) {
 		}
 		for i, old := range s.parked {
 			for _, tab := range detached.view.Tabs {
+				tab.Dock = old.Dock
 				if tab.ID == old.ID && tab != old {
 					s.parked[i] = tab
 					s.changed++
@@ -554,10 +582,12 @@ func (m *nativeWindows) restoreDetachedTabs(page *NativePage) {
 					kept = append(kept, parked)
 					continue
 				}
-				s.view.Tabs = append(s.view.Tabs, parked)
-				s.scroll[parked.ID] = &ui.ScrollState{X: parked.ScrollX, Y: parked.ScrollY}
-				if s.view.Active == "" || parked.ID == local.view.Active {
-					s.view.Active = parked.ID
+				dest := s.group(parked.Dock)
+				parked.Dock = ""
+				dest.view.Tabs = append(dest.view.Tabs, parked)
+				dest.scroll[parked.ID] = &ui.ScrollState{X: parked.ScrollX, Y: parked.ScrollY}
+				if dest.view.Active == "" || parked.ID == local.view.Active {
+					dest.view.Active = parked.ID
 				}
 			}
 			if len(kept) == len(s.parked) {
@@ -568,6 +598,9 @@ func (m *nativeWindows) restoreDetachedTabs(page *NativePage) {
 			p.saveWorkspaceResources(s)
 			if p.selected == session {
 				p.loadWorkspaceResource()
+				for _, g := range p.dockReaders {
+					g.loadWorkspaceResource()
+				}
 				if p.window != nil {
 					p.window.Invalidate()
 				}
