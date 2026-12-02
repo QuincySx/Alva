@@ -813,6 +813,29 @@ func (p *NativePage) buildWorkspaceResourceTabMenu(m *ui.Menu, s *workspaceResou
 	}
 }
 
+// Take only a middle-button gesture. Primary selection, dragging and the
+// secondary-button menu stay with their normal MyGo controls.
+func (p *NativePage) bindResourceTabMiddleClick(c *ui.Context, row ui.Element, s *workspaceResourceSession, id string) {
+	handle := ui.Local(row, "tab-hit-box", func() ui.Handle { return ui.Handle{} })
+	row.Bind(handle).HandleInput(func(ev ui.InputEvent) bool {
+		const middleButton = 2
+		if ev.Button != middleButton {
+			return false
+		}
+		switch ev.Kind {
+		case ui.InputPointerDown:
+			return true
+		case ui.InputPointerUp:
+			bounds := handle.Bounds(c)
+			if !ev.Canceled && ev.X >= 0 && ev.X < bounds.W && ev.Y >= 0 && ev.Y < bounds.H && p.workspaceResourceSession() == s {
+				p.closeWorkspaceResource(id)
+			}
+			return true
+		}
+		return false
+	})
+}
+
 func (p *NativePage) buildWorkspaceResourceTabs(c *ui.Context, s *workspaceResourceSession) {
 	ui.ScrollHorizontal(c.Key("resource-tabs")).Label("Resource tabs").Height(workspaceNavigationRowHeight).Shrink(1).MinWidth(0).Children(func() {
 		ui.Row(c).Height(workspaceNavigationRowHeight).Gap(4).Children(func() {
@@ -828,6 +851,7 @@ func (p *NativePage) buildWorkspaceResourceTabs(c *ui.Context, s *workspaceResou
 				}
 				row := ui.Row(c.Key(tab.ID)).MaxWidth(180).Shrink(0).Height(workspaceNavigationRowHeight).Padding(0, 8).Gap(8).Radius(8).
 					Background(fill).AlignItems(ui.Center).ContextMenu(func(m *ui.Menu) { p.buildWorkspaceResourceTabMenu(m, s, tab) })
+				p.bindResourceTabMiddleClick(c, row, s, tab.ID)
 				if source, ok := ui.Drop[workspaceResourceDrag](row); ok {
 					p.reorderWorkspaceResource(source, tab.ID)
 				}

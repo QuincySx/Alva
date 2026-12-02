@@ -1663,3 +1663,38 @@ func TestWorkspaceCloseAllTabsReleasesViewsAndKeepsDraft(t *testing.T) {
 		t.Fatal("pane cannot reopen after closing tabs")
 	}
 }
+
+func TestWorkspaceMiddleClickClosesOnlyPressedTab(t *testing.T) {
+	p, session := resourcePageFixture(t)
+	tester := resourceTester(p, 1240, 680)
+	s := p.workspaceResourceSession()
+	settleResource(t, p, tester, func() bool { return s.loaded })
+	p.openWorkspacePanel()
+	p.openWorkspaceResource(hub.WorkspaceTab{Kind: "files", Title: "Files", BranchID: session.ActiveBranchID})
+	p.openWorkspaceResource(hub.WorkspaceTab{Kind: "artifacts", Title: "Originals", BranchID: session.ActiveBranchID})
+	activeID := s.view.Active
+	settleResource(t, p, tester, func() bool { return !s.saving && s.changed == s.saved })
+	target, ok := tester.Find("Select resource Files")
+	if !ok {
+		t.Fatal("missing background tab")
+	}
+	x, y := target.X+target.W/2, target.Y+target.H/2
+	const middle = 2
+	tester.PressButton(middle, x, y)
+	tester.ReleaseButton(middle, x, y+100)
+	tester.PressButton(middle, x, y)
+	tester.CancelPress()
+	if len(s.view.Tabs) != 2 || s.view.Active != activeID {
+		t.Fatal("canceled gesture changed tabs", s.view)
+	}
+	tester.PressButton(middle, x, y)
+	if len(s.view.Tabs) != 2 || s.view.Active != activeID {
+		t.Fatal("middle press activated or closed a tab", s.view)
+	}
+	tester.ReleaseButton(middle, x, y)
+	settleResource(t, p, tester, func() bool { return !s.saving && s.changed == s.saved })
+	saved, err := p.Service.WorkspaceViews.Read(t.Context(), session.ID)
+	if err != nil || len(saved.Tabs) != 1 || saved.Tabs[0].ID != activeID || saved.Active != activeID {
+		t.Fatal("middle release did not close just the background tab", saved, err)
+	}
+}
