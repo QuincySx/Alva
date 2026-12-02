@@ -390,7 +390,7 @@ func (p *NativePage) buildWorkspaceComposerModel(c *ui.Context, target hub.Targe
 			p.composer.targetFocus.RequestFocus(c)
 		}
 	})
-	model.Tooltip(strings.Join([]string{"选择下一次提交使用的模型或本机 Agent。", targetLabel, targetSource, workspaceTargetDetails(target)}, "\n"))
+	model.Value(strings.TrimSpace(targetLabel + " " + targetSource)).Tooltip("选择模型或本机 Agent")
 	p.buildWorkspaceTargetMenu(c, model, target)
 }
 

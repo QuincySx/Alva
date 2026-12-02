@@ -61,10 +61,6 @@ func workspaceTargetLabel(target hub.Target) string {
 	return target.ModelID
 }
 
-func workspaceTargetDetails(target hub.Target) string {
-	return fmt.Sprintf("%s · %s\n%s · %s", strings.ToUpper(target.EngineID), target.ProviderID, target.AccountSource, target.BillingRoute)
-}
-
 // Connections may share a user-entered name. Show the same distinguishable
 // label across views. Rank duplicates by creation time and ID so publishing
 // an edit and reloading the connection list use the same labels.
@@ -106,6 +102,9 @@ type workspaceModelTargetCopy struct {
 }
 
 func (p *NativePage) workspaceComposerTargetCopy(target hub.Target) (name, source string) {
+	if hub.IsDemoTarget(target) {
+		return "本地演示", ""
+	}
 	name = workspaceTargetLabel(target)
 	if target.ModelID == "" || hub.IsUnconfiguredTarget(target) {
 		return name, ""

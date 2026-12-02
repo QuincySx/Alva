@@ -8,6 +8,7 @@ package hubdesktop
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/apps/hub/product"
@@ -64,6 +65,21 @@ func TestOldDemoSessionAsksForAModelWithoutRetargeting(t *testing.T) {
 	tester := ui.NewTester(workspaceStaticView(p), 1240, 850)
 	tester.Frame()
 	waitWorkspace(t, p, tester, func() bool { return p.sessionModelOptions.ready })
+	const hint = "选择模型或本机 Agent"
+	model, ok := tester.Find("Agent and model")
+	if !ok || !tester.HasText("本地演示") || tester.HasText("local-fixture") {
+		t.Fatal("expected a compact demo model selector", tester.Texts())
+	}
+	if button, found := tester.Access("Agent and model"); !found || button.Value != "本地演示" || button.Description != hint {
+		t.Fatal("model selector should announce its selection and action", button)
+	}
+	tester.Move(model.X+model.W/2, model.Y+model.H/2)
+	tester.Advance(time.Second)
+	if !tester.HasText(hint) {
+		t.Fatal("model selector should show a one-line action on hover", tester.Texts())
+	}
+	tester.Move(0, 0)
+	tester.Advance(time.Second)
 	const notice = "该会话使用的演示模型已移除，请选择一个模型。"
 	if problem := p.workspaceComposerSendProblem(); problem != notice {
 		t.Fatal("removed demo lost its send gate:", problem, tester.Texts())
