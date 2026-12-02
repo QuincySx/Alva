@@ -1089,7 +1089,7 @@ func TestWorkspaceResourceContextMenuOnlyActsOnItsTab(t *testing.T) {
 	if err := tester.RightClick("Select resource Files"); err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Join(tester.Menu(), "|"); got != "在新窗口打开资料|-|左移标签|右移标签|关闭标签" {
+	if got := strings.Join(tester.Menu(), "|"); got != "在新窗口打开资料|-|左移标签|右移标签|关闭标签|关闭其他标签" {
 		t.Fatal("right pane menu crossed its tab scope", got)
 	}
 	if err := tester.ChooseMenuItem("在新窗口打开资料"); err == nil || ordinaryWindows != 0 {
@@ -1588,5 +1588,36 @@ func TestWorkspaceResourceChineseRangesStayTextAndImageOpens(t *testing.T) {
 	first, last := view.hex.Visible()
 	if view.selectedOffset != 28 || view.selectedHexRow != selected || selected < first || selected > last {
 		t.Fatal("zoom lost the selected byte offset", view.hexRowBytes, view.selectedOffset, view.selectedHexRow, first, last)
+	}
+}
+
+func TestWorkspaceCloseOtherTabsKeepsMenuTargetAcrossReopen(t *testing.T) {
+	p, session := resourcePageFixture(t)
+	tester := resourceTester(p, 960, 680)
+	s := p.workspaceResourceSession()
+	settleResource(t, p, tester, func() bool { return s.loaded })
+	p.openWorkspacePanel()
+	for _, item := range []struct{ kind, title string }{{"files", "Files"}, {"artifacts", "Originals"}, {"processes", "Processes"}} {
+		p.openWorkspaceResource(hub.WorkspaceTab{Kind: item.kind, Title: item.title, BranchID: session.ActiveBranchID})
+	}
+	keep := s.view.Tabs[1].ID
+	settleResource(t, p, tester, func() bool { return !s.saving && s.changed == s.saved && !p.resources.loading })
+	before := s.view.Revision
+	if err := tester.RightClick("Select resource Originals"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tester.ChooseMenuItem("关闭其他标签"); err != nil {
+		t.Fatal(err)
+	}
+	settleResource(t, p, tester, func() bool { return !s.saving && s.changed == s.saved })
+	saved, err := p.Service.WorkspaceViews.Read(t.Context(), session.ID)
+	if err != nil || len(saved.Tabs) != 1 || saved.Tabs[0].ID != keep || saved.Active != keep || saved.Revision != before+1 {
+		t.Fatal("unexpected persisted tabs", saved, err)
+	}
+	if err := tester.RightClick("Select resource Originals"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tester.ChooseMenuItem("关闭其他标签"); err == nil {
+		t.Fatal("single tab offered close others")
 	}
 }

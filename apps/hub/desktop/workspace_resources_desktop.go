@@ -453,41 +453,55 @@ func (p *NativePage) activateWorkspaceResource(id string) {
 }
 
 func (p *NativePage) closeWorkspaceResource(id string) {
+	p.closeWorkspaceResourceTabs(func(tab hub.WorkspaceTab) bool { return tab.ID == id })
+}
+
+// Commit one tab selection after every removed tab has released its view state.
+func (p *NativePage) closeWorkspaceResourceTabs(remove func(hub.WorkspaceTab) bool) {
 	s := p.workspaceResourceSession()
 	if s == nil {
 		return
 	}
 	p.observeWorkspaceResources()
-	for i, tab := range s.view.Tabs {
-		if tab.ID != id {
+	kept := make([]hub.WorkspaceTab, 0, len(s.view.Tabs))
+	var removed []string
+	nextActive := -1
+	for _, tab := range s.view.Tabs {
+		if !remove(tab) {
+			kept = append(kept, tab)
 			continue
 		}
-		wasActive := s.view.Active == id
-		s.view.Tabs = append(s.view.Tabs[:i], s.view.Tabs[i+1:]...)
+		if tab.ID == s.view.Active {
+			nextActive = len(kept)
+		}
+		removed = append(removed, tab.ID)
+	}
+	if len(removed) == 0 {
+		return
+	}
+	s.view.Tabs = kept
+	p.resources.tabNotice = ""
+	for _, id := range removed {
 		delete(s.scroll, id)
-		p.resources.tabNotice = ""
 		for _, panel := range p.resourcePanels {
 			if panel.forget != nil {
 				panel.forget(id)
 			}
 		}
-		if wasActive {
-			p.cancelWorkspaceResourceOpen()
-			p.closeWorkspaceResources()
+	}
+	if nextActive >= 0 {
+		p.cancelWorkspaceResourceOpen()
+		if len(kept) == 0 {
 			s.view.Active = ""
-			if len(s.view.Tabs) > 0 {
-				s.view.Active = s.view.Tabs[min(i, len(s.view.Tabs)-1)].ID
-			}
-		}
-		if len(s.view.Tabs) == 0 {
 			s.view.Focused = false
-		}
-		p.changedWorkspaceResources()
-		if wasActive && len(s.view.Tabs) > 0 {
+			p.closeWorkspaceResources()
+		} else {
+			s.view.Active = kept[min(nextActive, len(kept)-1)].ID
+			p.resources.reveal = s.view.Active
 			p.loadWorkspaceResource()
 		}
-		return
 	}
+	p.changedWorkspaceResources()
 }
 
 func (p *NativePage) moveWorkspaceResourceTab(id string, delta int) {
@@ -790,6 +804,9 @@ func (p *NativePage) buildWorkspaceResourceTabMenu(m *ui.Menu, s *workspaceResou
 	}
 	if m.Item("关闭标签").ID(key + "close").Chosen() {
 		p.closeWorkspaceResource(tab.ID)
+	}
+	if m.Item("关闭其他标签").ID(key + "close-others").Disabled(len(s.view.Tabs) < 2).Chosen() {
+		p.closeWorkspaceResourceTabs(func(open hub.WorkspaceTab) bool { return open.ID != tab.ID })
 	}
 }
 
