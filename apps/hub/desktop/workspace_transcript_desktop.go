@@ -199,7 +199,7 @@ func (p *NativePage) followTranscriptScroll() {
 func (p *NativePage) buildWorkspaceTranscript(c *ui.Context) {
 	p.syncToolBlocks() // Scope cleanup also runs while process parents are collapsed.
 	p.followTranscriptScroll()
-	_, _, p.chat.MessageGap = p.readingPreferences().ReadingMetrics()
+	_, p.chat.MessageGap, _ = p.readingPreferences().ReadingMetrics()
 	ui.Column(c).Label("Conversation transcript").Grow(1).MinHeight(0).FillWidth().Padding(16, 0, 0, 0).Children(func() {
 		p.buildWorkspaceForkBanner(c)
 		if p.transcript.MoreBefore() && p.workspacePartialProcessHead() {
@@ -287,7 +287,12 @@ func (p *NativePage) buildWorkspaceTranscriptRow(c *ui.Context, row view.Message
 		return
 	}
 	if row.Role == "You" {
-		p.buildWorkspaceUserTurn(c, row)
+		user := ui.Column(c).FillWidth()
+		if len(p.model.Messages) > 0 && row.ID != p.model.Messages[0].ID && p.transcriptBlocks[row.ID].Name != "interjection" {
+			_, within, between := p.readingPreferences().ReadingMetrics()
+			user.Padding(between-within, 0, 0, 0)
+		}
+		user.Children(func() { p.buildWorkspaceUserTurn(c, row) })
 		return
 	}
 	if block, shown := p.transcriptBlocks[row.ID]; shown {
@@ -361,7 +366,7 @@ func (p *NativePage) buildWorkspaceTranscriptMessage(c *ui.Context, row view.Mes
 	assistant := row.Role == "Alva" && own
 	block, _ := p.bindingBlock(binding, row.ID)
 	ui.Column(c).Label("Message turn " + row.ID).FillWidth().MinWidth(0).Gap(8).Children(func() {
-		ui.Column(c).Label("Message content " + row.ID).FillWidth().MinWidth(0).Gap(8).Children(func() {
+		ui.Column(c).Label("Message content " + row.ID).FillWidth().MinWidth(0).Gap(4).Children(func() {
 			streaming := row.Status == view.Running || row.Status == view.Stopping
 			scope := documentScope(MiddleSurfaceTranscript, binding, row.ID, row.Text, streaming)
 			p.withMiddleScope(scope, func() { p.buildWorkspaceTranscriptMarkdown(c, row, options) })
@@ -370,7 +375,7 @@ func (p *NativePage) buildWorkspaceTranscriptMessage(c *ui.Context, row view.Mes
 					FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(c.Theme().TextMuted)
 			}
 			if row.Text != "" {
-				ui.Row(c).Label("Message content actions " + row.ID).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Row(c).Label("Message content actions " + row.ID).FillWidth().Gap(4).AlignItems(ui.Center).Children(func() {
 					workspaceIconAction(c, "message-copy", "Copy message "+row.ID, "copy").Tooltip("复制消息").OnClick(func() {
 						p.copyTranscriptMessage(c, binding, row.ID)
 					})
@@ -504,33 +509,30 @@ func (p *NativePage) buildWorkspaceUserTurn(c *ui.Context, row view.Message) {
 		})
 		return
 	}
-	caption := ""
 	if interjected {
-		caption = "插话"
+		p.buildWorkspaceUserBubble(c, row, "插话", nil)
+		return
 	}
-	p.buildWorkspaceUserBubble(c, row, caption, func(hovered bool) {
-		if !interjected {
-			p.buildWorkspaceUserActions(c, block, hovered)
-		}
+	p.buildWorkspaceUserBubble(c, row, "", func(visible bool) {
+		p.buildWorkspaceUserActions(c, block, visible)
 	})
 }
 
-// buildWorkspaceUserBubble draws a user message bubble on the right with an
-// optional caption above it and the caller's actions below it (nil: none).
-func (p *NativePage) buildWorkspaceUserBubble(c *ui.Context, row view.Message, caption string, actions func(hovered bool)) {
-	turn := ui.Row(c).Label("User turn " + row.ID).FillWidth().Justify(ui.End)
-	hovered := turn.Hovered()
+// The bubble leads from the right. Its actions share the line when they fit,
+// and wrap below a wide bubble without changing geometry on hover or focus.
+func (p *NativePage) buildWorkspaceUserBubble(c *ui.Context, row view.Message, caption string, actions func(visible bool)) {
+	turn := ui.Column(c).Label("User turn " + row.ID).FillWidth().Gap(4).AlignItems(ui.End)
 	turn.Children(func() {
-		ui.Column(c).Label("User message column " + row.ID).FillWidth().MaxWidth(560).Gap(4).Children(func() {
-			if caption != "" {
-				kit.Text(c, caption, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, Key: "interjection-label"}).AlignSelf(ui.End)
-			}
+		if caption != "" {
+			kit.Text(c, caption, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, Key: "interjection-label"})
+		}
+		ui.Row(c).Label("User message column " + row.ID).FillWidth().Reverse().Wrap().Gap(4).AlignItems(ui.Center).Children(func() {
 			textWidth, _ := c.MeasureText(0, ui.Span{Text: row.Text, Font: c.Theme().Font, Size: c.Theme().FontSize, Weight: 400})
-			ui.Column(c).Label("User message "+row.ID).Width(min(textWidth+24, 560)).MaxWidthPercent(100).MinWidth(0).AlignSelf(ui.End).Padding(8, 12).Radius(16).Background(workspacePalette(c).subtle).Children(func() {
+			ui.Column(c).Label("User message "+row.ID).Width(min(textWidth+24, 560)).MaxWidthPercent(100).MinWidth(0).Padding(8, 12).Radius(16).Background(workspacePalette(c).subtle).Children(func() {
 				ui.Text(c, row.Text).FontSize(c.Theme().FontSize).FontWeight(400).LineHeight(p.readingLineHeight())
 			})
 			if actions != nil {
-				actions(hovered)
+				actions(turn.Hovered() || turn.FocusWithin())
 			}
 		})
 	})

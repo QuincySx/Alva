@@ -274,8 +274,10 @@ func (p *NativePage) buildWorkspaceComposer(c *ui.Context) {
 		})
 		editor.Children(func() {
 			p.buildWorkspaceAttachments(c)
+			minLines := 2
 			placeholder := "描述目标，或用 @ 引用文件…"
 			if p.selected != "" {
+				minLines = 1
 				placeholder = "补充问题或下一步…"
 			}
 			if running {
@@ -283,7 +285,7 @@ func (p *NativePage) buildWorkspaceComposer(c *ui.Context) {
 			}
 			messageEditor := ui.TextAreaBase(c.Key("workspace-message"), &p.model.Draft).Label("Message").
 				Placeholder(placeholder).FillWidth().MinWidth(0).FontSize(workspaceFontSubtitle).LineHeight(workspaceReadingLineHeight).
-				Lines(2, 5).Padding(0).Border(0, ui.Transparent).FocusRing(false).
+				Lines(minLines, 5).Padding(0).Border(0, ui.Transparent).FocusRing(false).
 				Disabled(waiting || loading).OnChange(p.markWorkspaceDraftEdited)
 			if p.workspaceRunningInput() {
 				hint := "Enter 排队。"

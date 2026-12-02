@@ -535,8 +535,9 @@ func TestWorkspaceTranscriptCanonicalMessagesInBothAppearances(t *testing.T) {
 				near(transcript.Y, header.Y+header.H+workspaceRegionGap)
 				near(history.Y, transcript.Y+16)
 				near(turn.Y, history.Y)
-				near(tool.Y, turn.Y+turn.H+16)
-				near(content.Y, tool.Y+tool.H+16)
+				near(turn.H, bubble.H)
+				near(tool.Y, turn.Y+turn.H+8)
+				near(content.Y, tool.Y+tool.H+8)
 				region := find("Workspace composer region")
 				near(region.Y, transcript.Y+transcript.H+12)
 				near(composer.Y, region.Y)
@@ -797,8 +798,8 @@ func TestWorkspaceCommittedReadingPreferencesReachPeerChat(t *testing.T) {
 	connectionClick(t, a, "Save preferences")
 	settlePreferences(t, p, a)
 	assertReading(b, 16, 1.8, 12, 24)
-	if peer.chat.MessageGap != 24 {
-		t.Fatal("peer turn gap did not update", peer.chat.MessageGap)
+	if peer.chat.MessageGap != 12 {
+		t.Fatal("peer within-turn gap did not update", peer.chat.MessageGap)
 	}
 	b.SetPreferences(ui.Preferences{TextScale: 1.5})
 	assertReading(b, 24, 1.8, 12, 24)

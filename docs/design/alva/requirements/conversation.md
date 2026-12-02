@@ -22,7 +22,7 @@
 ## req_alva_conversation_edit_versions — 48 编辑与版本
 
 - 页面：`pages/对话/48 编辑与版本.html`。
-- 行为：用户气泡下一行，右对齐：有多个版本时常显版本切换「‹ 2/3 ›」（上一个版本／下一个版本；运行中禁用并提示「任务进行中，结束后可切换版本」）；**悬停**才出现「编辑并重新发送」（铅笔，提示「编辑并重新发送：旧版本会保留」）、「从这里分叉」（分支，提示「从这条消息分出一个新任务，不复制历史」）、有改动时「查看改动」。插话消息与带附件／技能等不可编辑时给出原因。编辑态以最宽 560 的编辑器替换气泡：TextArea、「取消」「重新发送」。在重新发送按钮上悬停或聚焦可查看对版本的影响。
+- 短消息的操作贴在气泡左边；一行放不下时，操作在气泡下方靠右排列。鼠标移入消息或键盘焦点进入操作时显示「编辑并重新发送」「从这里分叉」及有改动时的「查看改动」。两种输入方式都保持正文位置。有多个版本时，气泡下一行常显版本切换「‹ 2/3 ›」，运行中禁用并提示「任务进行中，结束后可切换版本」。插话消息与带附件／技能等不可编辑时给出原因。编辑态以最宽 560 的编辑器替换气泡，提供「取消」和「重新发送」。相应控件的提示说明编辑保留旧版本、分叉保留历史的位置。
 - 绑定：`Transcript › HoveredUserTurn › UserColumn › UserActions › {VersionSwitch › {PreviousVersion, VersionCount, NextVersion}, EditResend, ForkHere, ViewChanges}`；`Transcript › EditingUserTurn › VersionEditor › {EditedMessage, EditActions › {CancelEdit, Resend}}`。
 - 原型：`ForkHere` → 49；`ViewChanges` → overlay 52b。
 - 代码：`workspace_thread_desktop.go:543-568`（`buildWorkspaceUserActions`）、`:578-591`（版本切换）、`:593-609`（编辑器）、`:371`（`workspaceVersionReason`）；`workspace_transcript_desktop.go:427-465`。

@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"image/png"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -17,6 +18,7 @@ import (
 	"time"
 
 	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/apps/hub/product"
 	view "github.com/QuincySx/Alva/apps/ui/chat"
 	"github.com/QuincySx/Alva/integration/engine"
 	"github.com/egoist/mygo/ui"
@@ -338,6 +340,42 @@ func versionsApp(t *testing.T) (*NativePage, *ui.Tester, hub.Session, []string) 
 func p2(page *NativePage, turn string) bool {
 	_, ok := page.workspaceUserBlockOf(turn)
 	return ok
+}
+
+func TestWorkspaceTurnSpacingAndKeyboardActions(t *testing.T) {
+	page, _, _ := transcriptPageFixture(t, false, false)
+	projectProcessFixture(page, []product.Block{
+		{ID: "u1", TurnID: "one", Kind: product.BlockKindUser, Text: "你好"},
+		{ID: "a1", TurnID: "one", Kind: product.BlockKindReply, Text: "你好！"},
+		{ID: "u2", TurnID: "two", Kind: product.BlockKindUser, Text: "继续"},
+	})
+	tester := ui.NewTester(page.buildWorkspaceTranscript, 600, 420)
+	rect := func(label string) ui.Rect {
+		t.Helper()
+		r, ok := tester.Find(label)
+		if !ok {
+			t.Fatal("missing", label)
+		}
+		return r
+	}
+	bubble, reply, next := rect("User message u1"), rect("Message turn a1"), rect("User message u2")
+	if math.Abs(float64(reply.Y-bubble.Y-bubble.H-8)) > .02 || math.Abs(float64(next.Y-reply.Y-reply.H-16)) > .02 {
+		t.Fatal("expected one message group and a larger break before the next question", bubble, reply, next)
+	}
+	tester.Move(bubble.X+bubble.W/2, bubble.Y+bubble.H/2)
+	edit := rect("编辑并重新发送")
+	if edit.X+edit.W > bubble.X || rect("Message turn a1") != reply {
+		t.Fatal("hover actions displaced the short question or its reply", edit, bubble)
+	}
+	tester.Move(0, 0)
+	tester.Key(0, ui.KeyTab)
+	if !tester.Focused("编辑并重新发送") || rect("Message turn a1") != reply {
+		t.Fatal("keyboard access must keep the reply in place")
+	}
+	tester.Key(0, ui.KeyEnter)
+	if page.thread.editTurn != "one" || page.thread.editText != "你好" {
+		t.Fatal("keyboard editing did not open the focused message", page.thread.editTurn)
+	}
 }
 
 func TestEditResendShowsTheSwitcherAndSwitchesBack(t *testing.T) {

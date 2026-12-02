@@ -292,7 +292,7 @@ func (p *NativePage) buildWorkspaceProcess(c *ui.Context, id string, options *ma
 			}
 			p.process.remember(id)
 			p.process.expanded[id] = !p.process.expanded[id]
-		}}).Label("Toggle execution process " + id).Height(workspaceNavigationRowHeight).Expanded(open).AlignSelf(ui.Start)
+		}}).Label("Toggle execution process "+id).Height(workspaceNavigationRowHeight).Padding(0, 8, 0, 0).Expanded(open).AlignSelf(ui.Start)
 		if !open {
 			return
 		}

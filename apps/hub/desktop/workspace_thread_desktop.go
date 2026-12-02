@@ -532,20 +532,21 @@ func (p *NativePage) buildWorkspaceForkBanner(c *ui.Context) {
 	})
 }
 
-// buildWorkspaceUserActions is the line under a user message: the version
-// switcher (always shown when versions exist) and the hover actions.
-func (p *NativePage) buildWorkspaceUserActions(c *ui.Context, block product.Block, hovered bool) {
+// The version switcher stays visible. Editing actions appear on hover or keyboard focus.
+func (p *NativePage) buildWorkspaceUserActions(c *ui.Context, block product.Block, visible bool) {
 	t := &p.thread
 	switcher, versioned := t.switches[block.TurnID]
 	reason := p.workspaceVersionReason(block)
 	idle := !p.workspaceComposerRunning() && !p.busy && !t.working
-	ui.Row(c.Key("user-actions-" + block.ID)).Label("User message actions").Gap(4).AlignItems(ui.Center).Justify(ui.End).Children(func() {
+	actions := ui.Row(c.Key("user-actions-" + block.ID)).Label("User message actions").Gap(4).AlignItems(ui.Center).Justify(ui.End)
+	if versioned {
+		actions.FillWidth()
+	}
+	actions.Children(func() {
 		if versioned {
 			p.buildWorkspaceVersionSwitch(c, switcher, idle)
 		}
-		visible := hovered || reason != "" && hovered
 		show := func(button ui.Element) {
-			button.IgnoreInput(!visible)
 			if !visible {
 				button.Opacity(0)
 			}
