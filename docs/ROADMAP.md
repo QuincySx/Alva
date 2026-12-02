@@ -4,6 +4,24 @@
 架构决定与原因见 [ADR 0013](./adr/0013-module-freeze-and-v1-scope.md)，实际进度与验收证据仍以根
 [MIGRATION](../MIGRATION.md) 为准。顺序可以调整，调整时更新本页。
 
+## Cindy 桌面功能对照 · 资料标签（2026-12-02）
+
+本批从整理一个会话的右栏资料入手。Cindy 的对照版本固定为 `73c2404c`。Alva 已支持切换、左右移动、单项关闭、在独立窗口打开及收回。[Cindy 标签菜单与中键事件](https://github.com/makecindy/cindy/blob/73c2404c95b4b8b59e14190d430610134d955c95/apps/desktop/src/renderer/features/right-sidebar/TabBar.tsx#L575-L660) · [Alva 资料窗口归属](../apps/hub/desktop/windows_desktop.go)
+
+| 小功能 | Alva 当前进度 | 验收动作 |
+|---|---|---|
+| 关闭其他标签 | 已接入右键菜单 | 在后台标签上操作，重读保存的会话视图，仅保留该标签且它为当前页。只剩一个标签时菜单项禁用。 |
+| 关闭全部标签 | 已接入右键菜单 | 一次保存空标签列表，每个已关视图释放状态。当前草稿保留，可在空态重新打开项目文件。 |
+| 中键关闭标签 | 已接入原生标签 | 中键按下并在同一标签内释放时关闭。移出或取消后释放，原标签和选中项都保留。 |
+| 按焦点关闭标签 | 待对齐。Alva 资料栏已有鼠标关闭入口，尚无针对活动资料标签的 ⌘W / Ctrl+W 分派。 | 焦点在右栏时只关闭当前资料标签，焦点回到聊天区后核对 macOS 原有关窗行为。 |
+| 将标签移入指定的已有资料窗 | 待对齐。现有入口打开新窗口，或聚焦已经显示该标签的窗口。 | 两个资料窗打开不同文件，选中目标窗移动一项，核对来源窗和目标窗的标签、焦点及收回行为。 |
+| 跨会话固定面板 | 待对齐。当前标签随会话保存。 | 切换会话后仍可见固定面板，面板内的项目文件和观察状态绑定到正确的会话。 |
+| 将标签移到聊天区左侧、上方或下方 | 待对齐。当前宿主提供右栏与独立窗口。 | 移动后保留标签身份和内容，并验证窄窗、键盘焦点及恢复。 |
+
+前三项逐项使用 MyGo 控件验证。Cindy 行为按固定版本源码核对。[Cindy 关闭快捷键的焦点规则](https://github.com/makecindy/cindy/blob/73c2404c95b4b8b59e14190d430610134d955c95/apps/desktop/src/renderer/components/layout/MainLayout.tsx#L2107-L2158) · [Alva 标签回归](../apps/hub/desktop/workspace_resources_desktop_test.go) · [Cindy 中键回归](https://github.com/makecindy/cindy/blob/73c2404c95b4b8b59e14190d430610134d955c95/apps/desktop/src/renderer/features/right-sidebar/__tests__/TabBar.test.tsx#L210-L232) · [Cindy 全局标签与分组菜单](https://github.com/makecindy/cindy/blob/73c2404c95b4b8b59e14190d430610134d955c95/apps/desktop/src/renderer/features/right-sidebar/TabBar.tsx#L450-L474)
+
+资料栏以外还有更大的差距。Cindy 提供应用内文件编辑器和交互终端，Alva 的项目文件浏览器当前只读，资料栏可观察已有进程。两者的文件写入与进程所有权需要分别设计。手机续聊、远程桌面和跨机器 Worker 按 Alva 既有路线排在首轮之外。[Cindy 产品功能](https://github.com/makecindy/cindy/blob/73c2404c95b4b8b59e14190d430610134d955c95/README.md#at-a-glance) · [Alva 项目文件边界](../apps/projectfiles/AGENTS.md)
+
 ## 本轮交付顺序 · 2026-11-15
 
 用户本轮要求先完成原生 UI 对齐，再收口标准 Agent 日用链路。自动化、伙伴／群聊暂缓，已有实现与数据保留；它们不阻塞本轮基础 Agent 验收。
