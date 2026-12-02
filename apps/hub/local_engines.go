@@ -80,6 +80,7 @@ type EngineSpec struct {
 	Transports               []string
 	NativeHome               bool
 	CodexPolicy              bool
+	ValidateVersion          func(string) error
 }
 
 var engineIDPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
@@ -88,7 +89,7 @@ func (s EngineSpec) Validate() error {
 	if !engineIDPattern.MatchString(s.ID) || s.ID == "alva" || !localText(s.Name, 128, true) || len(s.Transports) == 0 {
 		return errors.New("invalid engine specification")
 	}
-	if s.Binary != "" && (!engineIDPattern.MatchString(s.Binary) || s.ProfileDirectory != "" && !filepath.IsLocal(s.ProfileDirectory)) {
+	if (s.Binary != "" && !engineIDPattern.MatchString(s.Binary)) || (s.ProfileDirectory != "" && (s.Binary == "" || !filepath.IsLocal(s.ProfileDirectory))) || s.NativeHome && s.ProfileDirectory == "" {
 		return errors.New("invalid local engine probe")
 	}
 	for _, t := range s.Transports {

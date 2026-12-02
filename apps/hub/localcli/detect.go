@@ -175,6 +175,12 @@ func probe(ctx context.Context, env Environment, dirs []string, v hub.EngineSpec
 		result.Problem = "无法运行 --version"
 		return result
 	}
+	if v.ValidateVersion != nil {
+		if err := v.ValidateVersion(version); err != nil {
+			result.Problem = err.Error()
+			return result
+		}
+	}
 	result.Version, result.Path = version, path
 	if info, err := os.Stat(filepath.Join(env.Home, v.ProfileDirectory)); v.ProfileDirectory != "" && err == nil && info.IsDir() && filepath.IsAbs(env.Home) {
 		result.ConfigDirectory = filepath.Join(env.Home, v.ProfileDirectory)

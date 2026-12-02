@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"unicode/utf8"
@@ -718,23 +719,8 @@ func (r *codexRun) serverRequest(ctx context.Context, frame codexFrame) error {
 }
 
 func validateCodexTransport(config *Config) error {
-	if config.Transport != "" && config.Transport != "exec" && config.Transport != "app-server" && config.Transport != "rpc" && config.Transport != "stream-json" && config.Transport != "acp" {
-		return errors.New("unknown external engine transport")
-	}
-	if config.Vendor == "antigravity" && config.Transport != "acp" {
-		return errors.New("Antigravity requires explicit acp transport")
-	}
-	if config.Vendor == "antigravity-cli" && config.Transport != "" && config.Transport != "exec" {
-		return errors.New("Antigravity CLI requires exec transport")
-	}
-	if config.Transport == "acp" && config.Vendor != "antigravity" {
-		return errors.New("ACP transport requires Antigravity")
-	}
-	if config.Transport == "stream-json" && config.Vendor != "claude" {
-		return errors.New("stream-json transport requires Claude")
-	}
-	if config.Transport == "rpc" && config.Vendor != "pi" {
-		return errors.New("RPC transport requires Pi")
+	if !slices.Contains(processDrivers[config.Vendor].transports, config.Transport) {
+		return errors.New("unsupported engine transport")
 	}
 	if config.Transport != "app-server" {
 		if config.CodexSandbox != "" || config.CodexApprovalPolicy != "" {

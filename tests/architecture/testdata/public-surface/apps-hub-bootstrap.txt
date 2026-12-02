@@ -182,19 +182,10 @@ import (
 import (
 	"context"
 	"errors"
-	"net/http"
-
-	"github.com/QuincySx/Alva/integration/llm/provider"
-	agentabi "github.com/QuincySx/Alva/sdk/agent/abi"
-	"github.com/QuincySx/Alva/sdk/kernel/abi"
-	"github.com/QuincySx/Alva/sdk/llm/wire"
-)
-
-import (
-	"context"
-	"errors"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 
@@ -238,6 +229,17 @@ import (
 	"github.com/QuincySx/Alva/sdk/agent/core"
 	"github.com/QuincySx/Alva/sdk/agent/memory"
 	"github.com/QuincySx/Alva/sdk/agent/security"
+	"github.com/QuincySx/Alva/sdk/kernel/abi"
+	"github.com/QuincySx/Alva/sdk/llm/wire"
+)
+
+import (
+	"context"
+	"errors"
+	"net/http"
+
+	"github.com/QuincySx/Alva/integration/llm/provider"
+	agentabi "github.com/QuincySx/Alva/sdk/agent/abi"
 	"github.com/QuincySx/Alva/sdk/kernel/abi"
 	"github.com/QuincySx/Alva/sdk/llm/wire"
 )
@@ -407,7 +409,9 @@ type EnginePlugin struct {
 	hub.EngineSpec
 	ValidateExternal func(ExternalEngine) error
 	ValidateLocal    func(hub.LocalEngine) error
-	BuildExternal    func(context.Context, ExternalEngine, string, storage.BindingStore) (ExternalAdapter, error)
+
+	ResolveLocal  func(hub.LocalEngine, ExternalEngine) (ExternalEngine, error)
+	BuildExternal func(context.Context, ExternalEngine, string, storage.BindingStore) (ExternalAdapter, error)
 }
 
 type ExternalAdapter interface {

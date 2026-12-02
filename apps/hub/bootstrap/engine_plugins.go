@@ -26,7 +26,9 @@ type EnginePlugin struct {
 	hub.EngineSpec
 	ValidateExternal func(ExternalEngine) error
 	ValidateLocal    func(hub.LocalEngine) error
-	BuildExternal    func(context.Context, ExternalEngine, string, storage.BindingStore) (ExternalAdapter, error)
+	// ResolveLocal can refine a checked snapshot after explicit local-account approval.
+	ResolveLocal  func(hub.LocalEngine, ExternalEngine) (ExternalEngine, error)
+	BuildExternal func(context.Context, ExternalEngine, string, storage.BindingStore) (ExternalAdapter, error)
 }
 
 func BuiltinEnginePlugins() []EnginePlugin {

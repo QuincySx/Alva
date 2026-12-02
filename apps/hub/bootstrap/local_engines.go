@@ -124,6 +124,16 @@ func (p EnginePlugin) localExternal(saved hub.LocalEngine) (ExternalEngine, erro
 		}
 		entry.NativeProfile = true
 	}
+	if p.ResolveLocal != nil {
+		resolved, err := p.ResolveLocal(saved, entry)
+		if err != nil {
+			return ExternalEngine{}, err
+		}
+		if resolved.Vendor != saved.Vendor || resolved.Command != saved.Command || !resolved.ApprovedHostAccess {
+			return ExternalEngine{}, errors.New("local engine identity or confirmed executable changed")
+		}
+		return resolved, nil
+	}
 	return entry, nil
 }
 
@@ -171,8 +181,10 @@ func (a *Application) openLocalEngines(ctx context.Context, openBindings Binding
 		return localcli.CurrentEnvironment()
 	}
 	specs := make([]hub.EngineSpec, 0, len(a.plugins))
+	allSpecs := make([]hub.EngineSpec, 0, len(a.plugins))
 	var supported []string
 	for _, p := range a.plugins {
+		allSpecs = append(allSpecs, p.EngineSpec)
 		if p.Binary != "" {
 			specs = append(specs, p.EngineSpec)
 			supported = append(supported, p.ID)
@@ -183,7 +195,7 @@ func (a *Application) openLocalEngines(ctx context.Context, openBindings Binding
 		startup = append(startup, vendor)
 	}
 	return product.NewLocalEnginesService(ctx, store, product.LocalEnginesOptions{
-		Specs: specs,
+		Specs: allSpecs,
 		Detect: func(ctx context.Context) []hub.LocalEngineCandidate {
 			return localcli.DetectSpecs(ctx, environment(), specs)
 		},

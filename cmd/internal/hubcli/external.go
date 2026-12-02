@@ -1,94 +1,116 @@
-// INPUT: flag.FlagSet, explicit native engine options and Hub bootstrap contracts
-// OUTPUT: ExternalFlags.Register and ExternalSnapshots for the three Hub commands
-// POS: [L7 Hub entry] Translate operator-selected CLI flags to cold engine snapshots.
+// INPUT: flag.FlagSet and the host's selected Hub engine plugins
+// OUTPUT: ExternalFlags registering explicit native engine options and producing cold snapshots
+// POS: [L7 Hub entry] Binds operator-selected CLI flags without starting or probing engines.
 package hubcli
 
 import (
 	"errors"
 	"flag"
 	"fmt"
+	"slices"
 
 	"github.com/QuincySx/Alva/apps/hub/bootstrap"
 )
 
-type ExternalFlags struct {
-	entries         []*bootstrap.ExternalEngine
-	byID            map[string]*bootstrap.ExternalEngine
+type engineFlags struct {
+	plugin          bootstrap.EnginePlugin
+	entry           bootstrap.ExternalEngine
 	sandbox, policy string
-	approved        bool
+}
+type ExternalFlags struct {
+	entries  []*engineFlags
+	approved bool
 }
 
 func (e *ExternalFlags) Register(flags *flag.FlagSet) {
-	e.byID = map[string]*bootstrap.ExternalEngine{}
-	for _, plugin := range bootstrap.BuiltinEnginePlugins() {
-		engine := &bootstrap.ExternalEngine{Vendor: plugin.ID, Transport: plugin.Transports[0]}
-		e.entries = append(e.entries, engine)
-		e.byID[plugin.ID] = engine
-		flags.StringVar(&engine.Command, engine.Vendor+"-command", "", "explicit "+engine.Vendor+" executable; started only on Send")
-		flags.StringVar(&engine.CLIConfigDirectory, engine.Vendor+"-config-dir", "", "absolute existing CLI configuration directory")
-		if len(plugin.Transports) > 1 && !plugin.NativeHome {
-			flags.StringVar(&engine.Transport, engine.Vendor+"-transport", engine.Transport, plugin.Name+" transport")
+	if err := e.RegisterPlugins(flags, bootstrap.BuiltinEnginePlugins()); err != nil {
+		panic(err)
+	}
+}
+func (e *ExternalFlags) RegisterPlugins(flags *flag.FlagSet, plugins []bootstrap.EnginePlugin) error {
+	if flags == nil {
+		return errors.New("external engine flags require a flag set")
+	}
+	seen := make(map[string]bool)
+	pending := flag.NewFlagSet(flags.Name(), flag.ContinueOnError)
+	var entries []*engineFlags
+	for _, p := range plugins {
+		if err := p.EngineSpec.Validate(); err != nil {
+			return err
 		}
-		if plugin.CodexPolicy {
-			flags.StringVar(&e.sandbox, "codex-sandbox", "workspace-write", "Codex app-server sandbox")
-			flags.StringVar(&e.policy, "codex-approval-policy", "on-request", "Codex app-server approval policy")
+		if seen[p.ID] {
+			return fmt.Errorf("duplicate engine flags for %s", p.ID)
+		}
+		seen[p.ID] = true
+		p.Transports = slices.Clone(p.Transports)
+		v := &engineFlags{plugin: p, entry: bootstrap.ExternalEngine{Vendor: p.ID, Transport: p.Transports[0]}}
+		entries = append(entries, v)
+		pending.StringVar(&v.entry.Command, p.ID+"-command", "", "explicit "+p.Name+" executable; started only on Send")
+		pending.StringVar(&v.entry.CLIConfigDirectory, p.ID+"-config-dir", "", "absolute existing "+p.Name+" CLI configuration directory")
+		if len(p.Transports) > 1 && !p.NativeHome {
+			pending.StringVar(&v.entry.Transport, p.ID+"-transport", v.entry.Transport, p.Name+" transport")
+		}
+		if p.CodexPolicy {
+			pending.StringVar(&v.sandbox, p.ID+"-sandbox", "workspace-write", "app-server sandbox: read-only or workspace-write")
+			pending.StringVar(&v.policy, p.ID+"-approval-policy", "on-request", "app-server approval: on-request, untrusted or never")
 		}
 	}
-	flags.BoolVar(&e.approved, "external-host-approved", false, "approve selected native executables' host/account access")
-}
-
-func (e ExternalFlags) Supports(id string) bool { return e.byID[id] != nil }
-
-func (e ExternalFlags) ExternalSnapshots(flags *flag.FlagSet) ([]bootstrap.ExternalEngine, error) {
-	codex, pi := e.byID["codex"], e.byID["pi"]
-	var flagErr error
-	flags.Visit(func(f *flag.Flag) {
-		switch f.Name {
-		case "pi-transport":
-			if pi.Command == "" {
-				flagErr = errors.New("Pi transport requires its corresponding --pi-command")
-			}
-		case "codex-transport", "codex-sandbox", "codex-approval-policy":
-			if codex.Command == "" {
-				flagErr = errors.New("Codex transport/policy flags require their corresponding --codex-command")
-			} else if f.Name != "codex-transport" && codex.Transport == "exec" {
-				flagErr = errors.New("Codex native policy flags require app-server transport")
-			}
+	pending.BoolVar(&e.approved, "external-host-approved", false, "approve selected native executables' host/account access")
+	var conflict string
+	pending.VisitAll(func(f *flag.Flag) {
+		if flags.Lookup(f.Name) != nil {
+			conflict = f.Name
 		}
 	})
-	if flagErr != nil {
-		return nil, flagErr
+	if conflict != "" {
+		return fmt.Errorf("engine flag already registered: %s", conflict)
 	}
-	if codex.Command != "" {
-		switch codex.Transport {
-		case "app-server":
-			codex.CodexSandbox = map[string]string{"read-only": "readOnly", "workspace-write": "workspaceWrite"}[e.sandbox]
-			codex.CodexApprovalPolicy = map[string]string{"on-request": "onRequest", "untrusted": "unlessTrusted", "never": "never"}[e.policy]
-			if codex.CodexSandbox == "" || codex.CodexApprovalPolicy == "" {
-				return nil, errors.New("invalid explicit Codex native policy")
-			}
-		case "exec":
-		default:
-			return nil, errors.New("invalid explicit Codex transport")
+	pending.VisitAll(func(f *flag.Flag) { flags.Var(f.Value, f.Name, f.Usage) })
+	e.entries = append(e.entries, entries...)
+	return nil
+}
+func (e ExternalFlags) Supports(id string) bool {
+	for _, v := range e.entries {
+		if v.plugin.ID == id {
+			return true
 		}
 	}
-	if pi.Command != "" && pi.Transport != "rpc" && pi.Transport != "exec" {
-		return nil, errors.New("Pi transport must be rpc or exec")
-	}
+	return false
+}
+func (e ExternalFlags) ExternalSnapshots(flags *flag.FlagSet) ([]bootstrap.ExternalEngine, error) {
+	selected := map[string]bool{}
+	flags.Visit(func(f *flag.Flag) { selected[f.Name] = true })
 	var out []bootstrap.ExternalEngine
-	for _, selected := range e.entries {
-		engine := *selected
-		if engine.Command == "" {
-			if engine.CLIConfigDirectory != "" {
-				return nil, fmt.Errorf("--%s-config-dir requires its corresponding --%s-command", engine.Vendor, engine.Vendor)
+	for _, v := range e.entries {
+		entry := v.entry
+		id := entry.Vendor
+		policy := selected[id+"-sandbox"] || selected[id+"-approval-policy"]
+		if entry.Command == "" {
+			if entry.CLIConfigDirectory != "" || selected[id+"-transport"] || policy {
+				return nil, fmt.Errorf("%s options require their corresponding --%s-command", id, id)
 			}
 			continue
 		}
 		if !e.approved {
 			return nil, errors.New("explicit external executable and host/account access approval required")
 		}
-		engine.ApprovedHostAccess = true
-		out = append(out, engine)
+		if !slices.Contains(v.plugin.Transports, entry.Transport) {
+			return nil, fmt.Errorf("invalid explicit %s transport", v.plugin.Name)
+		}
+		if v.plugin.CodexPolicy {
+			if policy && entry.Transport != "app-server" {
+				return nil, errors.New("Codex native policy flags require app-server transport")
+			}
+			if entry.Transport == "app-server" {
+				entry.CodexSandbox = map[string]string{"read-only": "readOnly", "workspace-write": "workspaceWrite"}[v.sandbox]
+				entry.CodexApprovalPolicy = map[string]string{"on-request": "onRequest", "untrusted": "unlessTrusted", "never": "never"}[v.policy]
+				if entry.CodexSandbox == "" || entry.CodexApprovalPolicy == "" {
+					return nil, errors.New("invalid explicit Codex native policy")
+				}
+			}
+		}
+		entry.ApprovedHostAccess = true
+		out = append(out, entry)
 	}
 	return out, nil
 }

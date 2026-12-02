@@ -5,10 +5,19 @@ package process
 
 import (
 	"encoding/json"
+
 	"github.com/QuincySx/Alva/integration/engine"
 )
 
-var agyACPDriver = processDriver{name: "Antigravity ACP", binary: "agy", profileEnv: ""}
+var agyACPDriver = processDriver{
+	transports:       []string{"acp"},
+	nativeTransports: []string{"acp"},
+	accountLabel:     "Antigravity",
+	composeNative:    composeAgyNativeEnvironment,
+	verifyNative:     agyNativeProfile,
+	name:             "Antigravity ACP",
+	binary:           "agy",
+}
 
 // agyToolDisplay maps an Antigravity ACP tool_call/tool_call_update, normalizing
 // the server's command/cwd/exitCode field variants (following stablyai/orca@d9f911ad).

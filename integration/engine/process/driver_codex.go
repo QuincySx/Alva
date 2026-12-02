@@ -5,14 +5,21 @@ package process
 
 import (
 	"encoding/json"
-	"github.com/QuincySx/Alva/integration/engine"
 	"strings"
+
+	"github.com/QuincySx/Alva/integration/engine"
 )
 
-var codexDriver = processDriver{name: "Codex", binary: "codex", profileEnv: "CODEX_HOME", args: codexArgs, mapFrame: (*mapper).codex}
+var codexDriver = processDriver{
+	transports: []string{"", "exec", "app-server"},
+	name:       "Codex",
+	binary:     "codex",
+	profileEnv: "CODEX_HOME",
+	args:       codexArgs,
+	mapFrame:   (*mapper).codex,
+}
 
 func codexArgs(a *Adapter, request engine.Request, runID string, args []string) ([]string, error) {
-
 	args = append(args, "exec", "--sandbox", "read-only")
 	if request.ResumeSession != "" {
 		args = append(args, "resume", request.ResumeSession)

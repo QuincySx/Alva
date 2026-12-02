@@ -231,9 +231,23 @@ echo '{"type":"turn.completed"}'
 `), 0755); err != nil {
 		t.Fatal(err)
 	}
-	checked := false
-	plugin := EnginePlugin{EngineSpec: hub.EngineSpec{ID: "fixture", Name: "Fixture Engine", Binary: "fixture-engine", Transports: []string{"exec"}},
+	checked, versionChecked, resolved := false, false, false
+	plugin := EnginePlugin{EngineSpec: hub.EngineSpec{ID: "fixture", Name: "Fixture Engine", Binary: "fixture-engine", Transports: []string{"exec"},
+		ValidateVersion: func(version string) error {
+			if version != "fixture-1" {
+				return errors.New("unexpected fixture version")
+			}
+			versionChecked = true
+			return nil
+		}},
 		ValidateLocal: func(saved hub.LocalEngine) error { checked = true; return nil },
+		ResolveLocal: func(saved hub.LocalEngine, entry ExternalEngine) (ExternalEngine, error) {
+			if entry.Command != binary || !entry.ApprovedHostAccess {
+				return ExternalEngine{}, errors.New("unconfirmed fixture")
+			}
+			resolved = true
+			return entry, nil
+		},
 		BuildExternal: func(ctx context.Context, cfg ExternalEngine, dir string, b storage.BindingStore) (ExternalAdapter, error) {
 			// The fixture speaks the Codex JSONL wire protocol under its own product ID.
 			cfg.Vendor = "codex"
@@ -257,7 +271,7 @@ echo '{"type":"turn.completed"}'
 		t.Fatal(err)
 	}
 	target, count := localTarget(a.Service, "fixture")
-	if count != 1 || !checked || a.Service.ValidateTarget(target) != nil {
+	if count != 1 || !checked || !resolved || !versionChecked || a.Service.ValidateTarget(target) != nil {
 		t.Fatal(target)
 	}
 	desc, ok := a.Runtime.Descriptor("fixture")

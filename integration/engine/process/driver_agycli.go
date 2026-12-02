@@ -7,14 +7,29 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/QuincySx/Alva/integration/engine"
+	"path/filepath"
+	"runtime"
 	"strings"
+
+	"github.com/QuincySx/Alva/integration/engine"
+	private "github.com/QuincySx/Alva/platform/system/privatefs"
 )
 
-var agyCLIDriver = processDriver{name: "Antigravity CLI", binary: "agy", profileEnv: "", args: agyCLIArgs, mapFrame: (*mapper).antigravityCLI}
+var agyCLIDriver = processDriver{
+	transports:       []string{"", "exec"},
+	nativeTransports: []string{"", "exec"},
+	accountLabel:     "Antigravity CLI",
+	composeNative:    composeAgyNativeEnvironment,
+	verifyNative:     agyNativeProfile,
+	privateEnv:       agyCLIPrivateEnv,
+	encodePrompt:     agyEncodePrompt,
+	name:             "Antigravity CLI",
+	binary:           "agy",
+	args:             agyCLIArgs,
+	mapFrame:         (*mapper).antigravityCLI,
+}
 
 func agyCLIArgs(a *Adapter, request engine.Request, runID string, args []string) ([]string, error) {
-
 	// Official headless streaming mode per antigravity.google/docs/cli/headless:
 	// session-only no-paid-credits, stdin NDJSON user prompt, sandbox enabled,
 	// no --dangerously-skip-permissions.
@@ -189,4 +204,15 @@ func agyHeadlessToolDisplay(name string, params, subagentInfo json.RawMessage) *
 		return display
 	}
 	return other()
+}
+
+func agyEncodePrompt(input string) ([]byte, error) {
+	return json.Marshal(map[string]any{"event": "user", "message": map[string]any{"content": input}})
+}
+func agyCLIPrivateEnv(a *Adapter) (map[string]string, error) {
+	home, err := private.EnsureDir(filepath.Join(a.config.StateDirectory, "home"))
+	if err != nil {
+		return nil, err
+	}
+	return composeAgyPrivateEnvironment(home, a.config.Env, runtime.GOOS == "windows")
 }

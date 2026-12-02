@@ -6,8 +6,10 @@ package bootstrap
 import (
 	"context"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 
@@ -297,6 +299,8 @@ func validateConfig(config Config) (Config, map[string]bool, bool, error) {
 			}
 			config.External[index].CLIConfigDirectory = canonical
 		}
+		config.External[index].PrefixArgs = slices.Clone(entry.PrefixArgs)
+		config.External[index].Env = maps.Clone(entry.Env)
 		seen[entry.Vendor] = true
 	}
 	if config.DefaultEngine != "" && config.DefaultEngine != "alva" && !seen[config.DefaultEngine] {

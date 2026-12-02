@@ -16,7 +16,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -143,22 +142,8 @@ func New(config Config) (*Adapter, error) {
 		config.CLIConfigDirectory = canonical
 	}
 	if config.NativeProfile {
-		windows := runtime.GOOS == "windows"
-		switch {
-		case config.Vendor == "claude" && config.Transport == "stream-json" && config.CLIConfigDirectory != "":
-			if err := claudeNativeProfile(composeClaudeNativeEnvironment(os.Environ(), config.Env, windows), config.CLIConfigDirectory, windows); err != nil {
-				return nil, err
-			}
-		case config.Vendor == "antigravity" && config.Transport == "acp" && config.CLIConfigDirectory != "":
-			if err := agyNativeProfile(composeAgyNativeEnvironment(os.Environ(), config.Env, windows), config.CLIConfigDirectory, windows); err != nil {
-				return nil, err
-			}
-		case config.Vendor == "antigravity-cli" && (config.Transport == "" || config.Transport == "exec") && config.CLIConfigDirectory != "":
-			if err := agyNativeProfile(composeAgyNativeEnvironment(os.Environ(), config.Env, windows), config.CLIConfigDirectory, windows); err != nil {
-				return nil, err
-			}
-		default:
-			return nil, errors.New("native profile requires Claude stream-json or Antigravity acp/cli and its approved home profile directory")
+		if _, err := processDrivers[config.Vendor].native(config, os.Environ()); err != nil {
+			return nil, err
 		}
 	}
 	if config.Timeout == 0 {
@@ -213,15 +198,7 @@ func (a *Adapter) AccountSource() string {
 	}
 	digest := sha256.Sum256([]byte(a.config.CLIConfigDirectory))
 	if a.config.NativeProfile {
-		if a.config.Vendor == "antigravity" {
-			return "native HOME Antigravity profile sha256:" + hex.EncodeToString(digest[:])
-		}
-		if a.config.Vendor == "antigravity-cli" {
-			return "native HOME Antigravity CLI profile sha256:" + hex.EncodeToString(digest[:])
-		}
-		// Distinct from an explicit CLAUDE_CONFIG_DIR route over the same
-		// directory: Claude resolves a different login item and global config.
-		return "native HOME Claude profile sha256:" + hex.EncodeToString(digest[:])
+		return "native HOME " + processDrivers[a.config.Vendor].accountLabel + " profile sha256:" + hex.EncodeToString(digest[:])
 	}
 	return "explicit CLI configuration sha256:" + hex.EncodeToString(digest[:])
 }
@@ -237,7 +214,7 @@ func (a *Adapter) Capabilities() engine.Capabilities {
 	}
 	// Steering exists on both bidirectional transports; only Codex app-server
 	// has a verified native fork (thread/fork) that leaves the source unchanged.
-	return engine.Capabilities{Streaming: true, Resume: true, Cancel: true, PermissionCallback: interactive, UserInputCallback: interactive, FileInputs: a.config.Transport == "app-server" || a.config.Vendor == "pi", SkillInputs: a.config.Transport == "app-server", Interjection: interactive, Fork: a.config.Transport == "app-server"}
+	return engine.Capabilities{Streaming: true, Resume: true, Cancel: true, PermissionCallback: interactive, UserInputCallback: interactive, FileInputs: a.config.Transport == "app-server" || processDrivers[a.config.Vendor].acceptsFiles, SkillInputs: a.config.Transport == "app-server", Interjection: interactive, Fork: a.config.Transport == "app-server"}
 }
 func (a *Adapter) RespondPermission(ctx context.Context, session, id string, decision engine.PermissionDecision) error {
 	if a.agyACP() {
@@ -326,7 +303,7 @@ func (a *Adapter) args(request engine.Request, runID string) ([]string, error) {
 	if request.MaxTurns < 0 || request.MaxTurns > 1024 || len(request.SystemPrompt) > 8<<10 || !utf8.ValidString(request.SystemPrompt) || strings.ContainsRune(request.SystemPrompt, '\x00') {
 		return nil, errors.New("engine request requires0..1024 turns and at most8KiB UTF-8 system prompt")
 	}
-	if a.config.Vendor != "claude" && (request.SystemPrompt != "" || request.MaxTurns != 0) {
+	if !processDrivers[a.config.Vendor].supportsPrompt && (request.SystemPrompt != "" || request.MaxTurns != 0) {
 		return nil, fmt.Errorf("%w: vendor system/turn settings not configured", engine.ErrUnsupported)
 	}
 	args := append([]string(nil), a.config.PrefixArgs...)
@@ -447,7 +424,7 @@ func (a *Adapter) Execute(parent context.Context, request engine.Request, sink f
 	if a.config.Transport == "app-server" {
 		return a.executeCodexAppServer(parent, request, sink)
 	}
-	if len(request.InputFiles) != 0 && a.config.Vendor != "pi" {
+	if len(request.InputFiles) != 0 && !processDrivers[a.config.Vendor].acceptsFiles {
 		return fmt.Errorf("%w: print/exec transport has no typed file input channel", engine.ErrUnsupported)
 	}
 	if err := engine.ValidateInputFiles(request.InputFiles); err != nil {
@@ -469,17 +446,10 @@ func (a *Adapter) Execute(parent context.Context, request engine.Request, sink f
 	// or process I/O: a changed HOME must not run under another account.
 	var native map[string]string
 	if a.config.NativeProfile {
-		windows := runtime.GOOS == "windows"
-		if a.config.Vendor == "antigravity-cli" {
-			native = composeAgyNativeEnvironment(a.nativeEnvironment(), a.config.Env, windows)
-			if err := agyNativeProfile(native, a.config.CLIConfigDirectory, windows); err != nil {
-				return err
-			}
-		} else {
-			native = composeClaudeNativeEnvironment(a.nativeEnvironment(), a.config.Env, windows)
-			if err := claudeNativeProfile(native, a.config.CLIConfigDirectory, windows); err != nil {
-				return err
-			}
+		var err error
+		native, err = processDrivers[a.config.Vendor].native(a.config, a.nativeEnvironment())
+		if err != nil {
+			return err
 		}
 	}
 	if err := request.Generation.Validate(); err != nil {
@@ -542,12 +512,8 @@ func (a *Adapter) Execute(parent context.Context, request engine.Request, sink f
 	}
 	env := native
 	if env == nil {
-		if a.config.Vendor == "antigravity-cli" {
-			home, hErr := private.EnsureDir(filepath.Join(a.config.StateDirectory, "home"))
-			if hErr != nil {
-				return hErr
-			}
-			env, err = composeAgyPrivateEnvironment(home, a.config.Env, runtime.GOOS == "windows")
+		if build := processDrivers[a.config.Vendor].privateEnv; build != nil {
+			env, err = build(a)
 		} else {
 			env, err = a.printEnvironment()
 		}
@@ -604,8 +570,8 @@ func (a *Adapter) Execute(parent context.Context, request engine.Request, sink f
 			ioErrors <- claude.sendPrompt(input)
 			return
 		}
-		if a.config.Vendor == "antigravity-cli" {
-			frame, mErr := json.Marshal(map[string]any{"event": "user", "message": map[string]any{"content": input}})
+		if encode := processDrivers[a.config.Vendor].encodePrompt; encode != nil {
+			frame, mErr := encode(input)
 			if mErr != nil {
 				proc.Stdin.Close()
 				ioErrors <- mErr

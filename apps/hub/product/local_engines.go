@@ -6,6 +6,7 @@ package product
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"time"
 
@@ -94,6 +95,12 @@ func NewLocalEnginesService(ctx context.Context, store hub.LocalEnginesStore, op
 	}
 	if options.Specs == nil {
 		options.Specs = hub.BuiltinEngineSpecs()
+	}
+	options.Startup = slices.Clone(options.Startup)
+	options.Supported = slices.Clone(options.Supported)
+	options.Specs = slices.Clone(options.Specs)
+	for i, spec := range options.Specs {
+		options.Specs[i].Transports = slices.Clone(spec.Transports)
 	}
 	if options.Now == nil {
 		options.Now = time.Now
@@ -369,7 +376,10 @@ func (s *LocalEnginesService) Close(ctx context.Context) error { return s.owner.
 // LocalEngineDisclosure is the truthful part of the "使用本机账号" confirmation:
 // which account the CLI uses and how its actions reach approval.
 func LocalEngineDisclosure(candidate hub.LocalEngineCandidate) []string {
-	name, directory := hub.LocalEngineName(candidate.Vendor), candidate.ConfigDirectory
+	name, directory := candidate.Name, candidate.ConfigDirectory
+	if name == "" {
+		name = hub.LocalEngineName(candidate.Vendor)
+	}
 	switch candidate.Vendor {
 	case "claude":
 		// Native HOME without CLAUDE_CONFIG_DIR; stream-json with

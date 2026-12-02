@@ -9,7 +9,7 @@ func (a *Adapter) Descriptor() engine.Descriptor {
 	descriptor := engine.DescribeRuntime(a)
 	binary := processDrivers[a.config.Vendor].binary
 	descriptor.Install = engine.InstallMetadata{RequiredBinary: binary, InstallHint: "Supply an explicit executable and separately approve host/account access; Alva does not install or discover it."}
-	if a.config.Vendor == "claude" {
+	if processDrivers[a.config.Vendor].supportsPrompt {
 		descriptor.Config.SupportsSystemPrompt = true
 		descriptor.Config.SupportsMaxTurns = true
 	}

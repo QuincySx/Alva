@@ -6,15 +6,23 @@ package process
 import (
 	"encoding/json"
 	"errors"
-	"github.com/QuincySx/Alva/integration/engine"
 	"path/filepath"
 	"strings"
+
+	"github.com/QuincySx/Alva/integration/engine"
 )
 
-var piDriver = processDriver{name: "Pi", binary: "pi", profileEnv: "PI_CODING_AGENT_DIR", args: piArgs, mapFrame: (*mapper).pi}
+var piDriver = processDriver{
+	transports:   []string{"", "exec", "rpc"},
+	acceptsFiles: true,
+	name:         "Pi",
+	binary:       "pi",
+	profileEnv:   "PI_CODING_AGENT_DIR",
+	args:         piArgs,
+	mapFrame:     (*mapper).pi,
+}
 
 func piArgs(a *Adapter, request engine.Request, runID string, args []string) ([]string, error) {
-
 	args = append(args, "--print", "--mode", "json", "--session-dir", filepath.Join(a.config.StateDirectory, "sessions"), "--tools", "read,grep,find,ls", "--no-extensions", "--no-mcp", "--no-skills", "--no-prompt-templates", "--no-themes", "--no-context-files", "--no-approve", "--offline")
 	if request.ResumeSession != "" {
 		path, err := a.piSession(request)

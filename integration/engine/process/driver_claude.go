@@ -6,15 +6,27 @@ package process
 import (
 	"encoding/json"
 	"errors"
-	"github.com/QuincySx/Alva/integration/engine"
 	"strconv"
 	"strings"
+
+	"github.com/QuincySx/Alva/integration/engine"
 )
 
-var claudeDriver = processDriver{name: "Claude Code", binary: "claude", profileEnv: "CLAUDE_CONFIG_DIR", args: claudeArgs, mapFrame: (*mapper).claude}
+var claudeDriver = processDriver{
+	transports:       []string{"", "exec", "stream-json"},
+	nativeTransports: []string{"stream-json"},
+	accountLabel:     "Claude",
+	composeNative:    composeClaudeNativeEnvironment,
+	verifyNative:     claudeNativeProfile,
+	supportsPrompt:   true,
+	name:             "Claude Code",
+	binary:           "claude",
+	profileEnv:       "CLAUDE_CONFIG_DIR",
+	args:             claudeArgs,
+	mapFrame:         (*mapper).claude,
+}
 
 func claudeArgs(a *Adapter, request engine.Request, runID string, args []string) ([]string, error) {
-
 	if a.claudeStream() {
 		// "manual" is explicit so a user defaultMode such as bypassPermissions
 		// cannot silently skip the prompts this transport exists to carry. User
