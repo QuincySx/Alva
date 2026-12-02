@@ -181,7 +181,7 @@ WebView只用于消息流HTML块（html_preview_host_desktop.go是唯一创建�
 | workspace_repository_navigation_desktop_test.go | 计数／阻塞式假Git源和真实SQLite／Kit行：已读展开零I/O、首读／刷新不强开、错误保快照、+N明确采纳与旧批次隔离；不调用账户或用户Git |
 | workspace_navigation_tabs_desktop.go / workspace_navigation_tabs_desktop_test.go | 单一项目分组、8px层级与独立Worktree行尾会话披露；默认两层、当前Header顺序、非当前冷读，最多16个范围索引并取消/隔离迟到回执，关闭披露不归档/Stop |
 | workspace_transcript_scroll_desktop_test.go | 真实 SQLite 历史下验证浮动跳转的几何和输入、滚到顶部自动加载且首个可见行不变、往上翻时新内容不拉回底部、裁剪窗口滚到底部重新加载最新；ALVA_CHAT_SCREENSHOT_DIR 可导出亮暗胶囊，ALVA_UI_BENCH=1 时校验 2 万行滚动帧 CPU p95≤8ms |
-| team_desktop.go | 原生collaboration、真实Worker会话focus；捕获该Worker文件/Skill与手动正文入原branch的typed FIFO，提交才消费匹配回执；队列编辑/取消/分页、显式resume/stop和持久生命周期 |
+| team_desktop.go | 结束团队前确认团队与未归档成员数，取消保留原状态；原生collaboration、真实Worker会话focus；捕获该Worker文件/Skill与手动正文入原branch的typed FIFO，提交才消费匹配回执；队列编辑/取消/分页、显式resume/stop和持久生命周期 |
 | team_desktop_test.go | MyGo建Team/Worker零执行、typed文件/Skill入队重开/防重/显式FIFO与同Turn等待继续、原件/派生损坏在HTTP前失败且保留新稿；跨pane审批及真实Stop等待owner清理并保留后续队列 |
 | workspace_tool_diff_desktop.go / workspace_tool_diff_desktop_test.go | 右栏tool-diff标签：openToolDiff按块ID+历史序号开「<文件名> 改动」（每次调用一个，再点聚焦），内容经WorkspaceResource重读该调用的ToolDiff，Kit路径行+「打开当前文件」/「重新读取差异」、Partial 和多文件范围通过标题栏小叹号按需查看，打开当前文件使用同一栏的文件图标、与Git标签同配置的editor.DiffView（片段无行号；片段两侧补末尾换行，内联编辑块同用，免得MyGo只读差异把片段末行标成「No newline at end of file」）；无diff/记录不在/未读各有空态，Build不读历史；测试覆盖打开内容、聚焦复用、片段提示开文件、SQLite保存后新窗口恢复与记录消失，ALVA_CHAT_SCREENSHOT_DIR可选截图 |
 | workspace_turn_changes_desktop.go / workspace_turn_changes_desktop_test.go | 消息动作的Kit改动Dialog，按Turn/revision读取最多128文件及8KiB原件/后态页；先审阅再显式撤销，过期拒绝保稿，独立epoch隔离与实际动作收尾；skipped记录显示「本轮未记录保存点 · 不可查看或撤销」与原因，撤销不可用；不在Build查询或启动模型，不新建Token/浮层壳 |

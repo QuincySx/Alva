@@ -180,6 +180,7 @@ type NativePage struct {
 }
 
 type sessionViewState struct {
+	endTeamReview               string
 	approvals                   []security.ApprovalRequest
 	approvalReadProblem         string
 	approvalsCurrent            bool
@@ -350,6 +351,7 @@ func (p *NativePage) setPane(name string) {
 		p.projectMemory = nil
 	}
 	if p.pane == "team" && name != "team" {
+		p.endTeamReview = ""
 		p.worktreePatch = product.WorktreePatchPage{}
 		p.worktreeOffset = 0
 		p.worktreeConfirm = ""

@@ -1,5 +1,5 @@
 // INPUT: Shared durable Team service, explicit user actions and MyGo native controls
-// OUTPUT: Collaboration Workers, typed file/Skill FIFO admission, editing/paging and real lifecycle controls
+// OUTPUT: Collaboration Workers, typed file/Skill FIFO admission, editing/paging and reviewed team archival
 // POS: [L7 Hub product] Native Team surface does not invent SDK children, auto-dispatch on observation or duplicate runtime facts
 //go:build desktop
 
@@ -18,6 +18,7 @@ import (
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/apps/hub/product"
 	view "github.com/QuincySx/Alva/apps/ui/chat"
+	"github.com/QuincySx/Alva/apps/ui/kit"
 	"github.com/QuincySx/Alva/apps/ui/kit/icon"
 )
 
@@ -129,6 +130,12 @@ func (p *NativePage) teamAction(action, id string) {
 		return
 	}
 	lead, team, worker := p.teamLead, p.team.Team.ID, p.teamWorker
+	if action == "end" {
+		if id == "" || id != p.endTeamReview || team != id || lead != p.selected || p.team.Team.LeadSessionID != lead || p.team.Team.Status != "active" || p.pane != "team" {
+			return
+		}
+		p.endTeamReview = ""
+	}
 	name, draft, path, edit := p.workerName, p.workerDraft, p.workerPath, p.editTaskID
 	if path == "" {
 		path = "."
@@ -279,6 +286,7 @@ func excerpt(text string, limit int) string {
 	return text + "…"
 }
 func (p *NativePage) buildTeam(c *ui.Context) {
+	defer p.buildEndTeamDialog(c)
 	ui.Scroll(c).Grow(1).MinHeight(0).Gap(6).Children(func() {
 		ui.Text(c, "Collaboration · durable Lead / Workers").Bold()
 		foreignTeam := p.team.Team.ID != "" && p.team.Team.LeadSessionID != p.teamLead
@@ -292,6 +300,12 @@ func (p *NativePage) buildTeam(c *ui.Context) {
 			}
 			if p.team.Team.ID != "" {
 				ui.Button(c, "Focus Lead").OnClick(func() { p.selectSession(p.teamLead) })
+				if p.team.Team.Status == "active" && p.selected == p.teamLead {
+					ui.Spacer(c)
+					kit.Button(c, "结束团队…", kit.ButtonProps{Key: "review-end-team", Kind: kit.Ghost, Disabled: p.paneBusy, OnClick: func() {
+						p.endTeamReview = p.team.Team.ID
+					}})
+				}
 			}
 		})
 		if foreignTeam || p.team.Team.ID == "" {
@@ -315,7 +329,6 @@ func (p *NativePage) buildTeam(c *ui.Context) {
 		}
 		ui.Row(c).Gap(6).Children(func() {
 			ui.Button(c, "Approve route and add Worker").Disabled(p.paneBusy || strings.TrimSpace(p.workerName) == "" || p.team.Team.Status != "active").OnClick(func() { p.teamAction("add", "") })
-			ui.Button(c, "End Team and archive idle Workers").Disabled(p.paneBusy || p.team.Team.Status != "active").OnClick(func() { p.teamAction("end", "") })
 		})
 		p.workerList.Key = func(i int) any { return p.team.Workers[i].ID }
 		ui.List(c, &p.workerList, len(p.team.Workers), func(i int) {
@@ -406,5 +419,35 @@ func (p *NativePage) buildTeam(c *ui.Context) {
 			})
 			ui.Button(c, "Refresh task page").Disabled(p.paneBusy).OnClick(func() { p.loadWorkerTasks(p.teamWorker, p.taskCursor) })
 		})
+	})
+}
+
+func (p *NativePage) buildEndTeamDialog(c *ui.Context) {
+	id := p.endTeamReview
+	if id == "" {
+		return
+	}
+	if p.team.Team.ID != id || p.team.Team.Status != "active" || p.selected != p.team.Team.LeadSessionID {
+		p.endTeamReview = ""
+		return
+	}
+	n := 0
+	for _, worker := range p.team.Workers {
+		if worker.Lifecycle != hub.WorkerArchived {
+			n++
+		}
+	}
+	closeDialog := func() { p.endTeamReview = "" }
+	open := true
+	props := kit.DialogProps{Label: "结束团队确认", OnDismiss: closeDialog}
+	props.Header = func() { kit.DialogHeader(c, "结束团队？", "", closeDialog) }
+	props.Footer = func() {
+		kit.DialogFooter(c, func() {
+			kit.Button(c, "取消", kit.ButtonProps{Key: "team-end-cancel", OnClick: closeDialog}).AutoFocus()
+			kit.Button(c, "结束团队", kit.ButtonProps{Key: "team-end-confirm", Kind: kit.Danger, Disabled: p.paneBusy, OnClick: func() { p.teamAction("end", id) }})
+		})
+	}
+	kit.Dialog(c.Key("team-end-"+id), &open, props, func() {
+		kit.Text(c, fmt.Sprintf("「%s」的团队将结束，所有未归档成员（当前 %d 名）将归档。成员的会话和历史记录会保留。", p.workspaceTitle(), n), kit.TextProps{})
 	})
 }

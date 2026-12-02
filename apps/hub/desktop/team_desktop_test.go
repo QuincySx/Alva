@@ -613,3 +613,81 @@ func TestPendingPermissionVisibleInCollaborationPane(t *testing.T) {
 		t.Fatal("permission hidden behind collaboration pane")
 	}
 }
+
+func TestEndTeamRequiresConfirmationForDisplayedTeam(t *testing.T) {
+	s, _ := fixture(t)
+	ctx := t.Context()
+	lead, err := s.Create(ctx, "协作任务", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	team, err := s.Teams.CreateTeam(ctx, lead.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"成员甲", "成员乙"} {
+		w, err := s.AddWorker(ctx, lead.ID, team.Team.ID, name, s.DefaultTarget, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if name == "成员乙" {
+			if err := s.Teams.SetWorkerLifecycle(ctx, lead.ID, team.Team.ID, w.ID, hub.WorkerArchived); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	p := NewNativePage(s)
+	p.selected = lead.ID
+	p.detail, err = s.Store.Detail(ctx, lead.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.applyDetail()
+	tester := workspaceShellTester(p, 960, 680)
+	if err := workspaceTestMenu(tester, "协作"); err != nil {
+		t.Fatal(err)
+	}
+	settlePage(t, tester, p)
+	check := func(status string, archived int) {
+		t.Helper()
+		d, err := s.Teams.Team(ctx, lead.ID, team.Team.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		n := 0
+		for _, w := range d.Workers {
+			if w.Lifecycle == hub.WorkerArchived {
+				n++
+			}
+		}
+		if d.Team.Status != status || n != archived {
+			t.Fatal("unexpected persisted team", d)
+		}
+	}
+	for _, cancel := range []string{"button", "escape"} {
+		connectionClick(t, tester, "结束团队…")
+		if !tester.HasText("当前 1 名") || !tester.Focused("取消") {
+			t.Fatal("missing impact or safe initial focus", tester.Texts())
+		}
+		check("active", 1)
+		saveChatScreenshot(t, tester, "team-end-review.png")
+		if cancel == "button" {
+			connectionClick(t, tester, "取消")
+		} else {
+			tester.Key(0, ui.KeyEscape)
+			tester.Frame()
+		}
+		if p.endTeamReview != "" || p.pane != "team" {
+			t.Fatal("cancel left the wrong destination")
+		}
+		check("active", 1)
+	}
+	connectionClick(t, tester, "结束团队…")
+	p.teamAction("end", "different-team")
+	if p.paneBusy || p.endTeamReview != team.Team.ID {
+		t.Fatal("stale confirmation admitted")
+	}
+	connectionClick(t, tester, "结束团队")
+	settlePage(t, tester, p)
+	check("ended", 2)
+}
