@@ -1767,3 +1767,57 @@ func TestResourceMoveToChosenWindowAndReturn(t *testing.T) {
 	}
 	settleResource(t, p, tester, func() bool { return !s.saving })
 }
+
+func TestPinnedPanelFollowsCurrentSessionAndSurvivesRestart(t *testing.T) {
+	p, first := resourcePageFixture(t)
+	store := p.Service.Store.(hub.PreferencesStore)
+	prefs, err := product.NewPreferencesService(t.Context(), store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Service.Preferences = prefs
+	t.Cleanup(func() { _ = prefs.Close(context.Background()) })
+	tester := resourceTester(p, 1240, 740)
+	settleResource(t, p, tester, func() bool { return p.workspaceResourceSession().loaded })
+	p.openWorkspacePanel()
+	p.openWorkspaceResource(hub.WorkspaceTab{Kind: "files", Title: "Files", BranchID: first.ActiveBranchID})
+	settleResource(t, p, tester, func() bool { return !p.workspaceResourceSession().saving })
+	if err := tester.RightClick("Select resource Files"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tester.ChooseMenuItem("跨会话固定面板"); err != nil {
+		t.Fatal(err)
+	}
+	settleResource(t, p, tester, func() bool { return !p.uiPluginSettings.saving })
+	second, err := p.Service.Create(t.Context(), "second", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := product.NewPreferencesService(t.Context(), store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close(context.Background())
+	p.Service.Preferences = reopened
+	p.selected = second.ID
+	p.detail, err = p.Service.Store.Detail(t.Context(), second.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.selectWorkspaceResources(second.ID)
+	settleResource(t, p, tester, func() bool { return p.workspaceResourceSession().loaded })
+	connectionClick(t, tester, "Pinned panel 项目文件")
+	if tab := p.workspaceActiveResource(); tab == nil || tab.BranchID != second.ActiveBranchID || p.workspaceResourceSession().view.SessionID != second.ID || tab.File != nil {
+		t.Fatal("pinned panel carried a foreign source", tab)
+	}
+	if err := tester.RightClick("Select resource 项目文件"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tester.ChooseMenuItem("取消跨会话固定"); err != nil {
+		t.Fatal(err)
+	}
+	settleResource(t, p, tester, func() bool { return !p.uiPluginSettings.saving && !p.workspaceResourceSession().saving })
+	if reopened.Snapshot().PinnedPanels.Contains("files") {
+		t.Fatal("unpin did not persist")
+	}
+}

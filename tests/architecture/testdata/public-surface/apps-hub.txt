@@ -257,6 +257,8 @@ func (p Preferences) ReadingMetrics() (lineHeight, paragraphGap, turnGap float32
 
 func (p Preferences) Validate() error
 
+func (pins PinnedPanels) Contains(kind string) bool
+
 func (q NavigationAttentionQuery) Validate() error
 
 func (r *Runtime) ActiveExecution(sessionID string) (executionID string, active bool)
@@ -602,6 +604,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"strings"
 )
 
 import (
@@ -1864,6 +1867,11 @@ type OrdinaryNavigationStore interface {
 	PinnedOrdinarySessions(context.Context) ([]Session, error)
 }
 
+type PanelPin struct {
+	Kind   string
+	Pinned bool
+}
+
 type PendingInput struct {
 	ID        string       `json:"id"`
 	SessionID string       `json:"session_id"`
@@ -1901,6 +1909,8 @@ type PermissionBinding struct {
 
 type PermissionPolicy string
 
+type PinnedPanels string
+
 type PreferenceOptions struct {
 	Themes          []string
 	Densities       []string
@@ -1909,6 +1919,7 @@ type PreferenceOptions struct {
 }
 
 type PreferenceUpdate struct {
+	PanelPin         *PanelPin           `json:"panel_pin,omitempty"`
 	UIPlugin         *UIPluginPreference `json:"ui_plugin,omitempty"`
 	ExpectedRevision uint64              `json:"expected_revision"`
 	Theme            *string             `json:"theme,omitempty"`
@@ -1923,6 +1934,7 @@ type PreferenceUpdate struct {
 }
 
 type Preferences struct {
+	PinnedPanels      PinnedPanels      `json:"pinned_panels,omitempty"`
 	DisabledUIPlugins DisabledUIPlugins `json:"disabled_ui_plugins,omitempty"`
 	Revision          uint64            `json:"revision"`
 	Theme             string            `json:"theme"`

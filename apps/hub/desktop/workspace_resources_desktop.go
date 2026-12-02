@@ -622,6 +622,25 @@ func (p *NativePage) loadWorkspaceResource() {
 	}()
 }
 
+func (p *NativePage) pinnedPanels() hub.PinnedPanels {
+	if p.Service.Preferences == nil || p.resources.popout != "" {
+		return ""
+	}
+	return p.Service.Preferences.Snapshot().PinnedPanels
+}
+func (p *NativePage) hasPinnedPanel() bool {
+	pins := p.pinnedPanels()
+	if pins == "" {
+		return false
+	}
+	for _, entry := range p.resourcePanels.entries() {
+		if pins.Contains(entry.kind) {
+			return true
+		}
+	}
+	return false
+}
+
 func (p *NativePage) workspaceResourcesVisible() bool {
 	if p.resources.suppressed {
 		return false
@@ -630,7 +649,7 @@ func (p *NativePage) workspaceResourcesVisible() bool {
 		return p.resources.emptyOpen
 	}
 	s := p.workspaceResourceSession()
-	return s != nil && (s.loaded && !s.view.Collapsed && (len(s.view.Tabs) > 0 || s.view.Revision > 0 || s.changed > 0) || p.resources.openRequested && !s.loaded)
+	return s != nil && (s.loaded && !s.view.Collapsed && (len(s.view.Tabs) > 0 || s.view.Revision > 0 || s.changed > 0 || p.hasPinnedPanel()) || p.resources.openRequested && !s.loaded)
 }
 
 func (p *NativePage) workspaceResourcesFullWidth() bool {
@@ -770,7 +789,7 @@ func (p *NativePage) buildWorkspaceResources(c *ui.Context, split bool) {
 				if p.resources.popout != "" && p.resourceWindows != nil {
 					p.buildOtherDetachedTabs(c)
 				}
-				if s != nil && len(s.view.Tabs) > 0 {
+				if s != nil && (len(s.view.Tabs) > 0 || p.hasPinnedPanel()) {
 					p.buildWorkspaceResourceTabs(c, s)
 				}
 				workspaceIconAction(c, "resource-add", "Open resource tab", "plus").Tooltip("打开资料").
@@ -836,6 +855,14 @@ func (p *NativePage) buildWorkspaceResourceTabMenu(m *ui.Menu, s *workspaceResou
 		}
 		m.Separator()
 	}
+	if p.Service.Preferences != nil && !s.detached {
+		for _, entry := range p.resourcePanels.entries() {
+			if entry.kind == tab.Kind {
+				p.buildPanelPinMenu(m, key, entry.kind)
+				break
+			}
+		}
+	}
 	if p.resourceWindows != nil {
 		for _, target := range p.resourceWindows.destinations(p) {
 			label := fmt.Sprintf("移入资料窗 %d", target.resourceWindowNumber)
@@ -889,9 +916,30 @@ func (p *NativePage) bindResourceTabMiddleClick(c *ui.Context, row ui.Element, s
 	})
 }
 
+func (p *NativePage) buildPanelPinMenu(m *ui.Menu, key, kind string) {
+	pinned := p.pinnedPanels().Contains(kind)
+	label := "跨会话固定面板"
+	if pinned {
+		label = "取消跨会话固定"
+	}
+	if m.Item(label).ID(key + "pin-" + kind).Disabled(p.uiPluginSettings.saving).Chosen() {
+		p.savePanelPreference(hub.PreferenceUpdate{PanelPin: &hub.PanelPin{Kind: kind, Pinned: !pinned}})
+	}
+}
+
 func (p *NativePage) buildWorkspaceResourceTabs(c *ui.Context, s *workspaceResourceSession) {
 	ui.ScrollHorizontal(c.Key("resource-tabs")).Label("Resource tabs").Height(workspaceNavigationRowHeight).Shrink(1).MinWidth(0).Children(func() {
 		ui.Row(c).Height(workspaceNavigationRowHeight).Gap(4).Children(func() {
+			pins := p.pinnedPanels()
+			if pins != "" {
+				scope := p.workspaceResourceEntryScope()
+				for _, entry := range p.resourcePanels.entries() {
+					if !pins.Contains(entry.kind) || slices.ContainsFunc(s.view.Tabs, func(t hub.WorkspaceTab) bool { return t.Kind == entry.kind }) {
+						continue
+					}
+					kit.Button(c, entry.title, kit.ButtonProps{Kind: kit.Ghost, Key: "pin-" + entry.kind, Tooltip: "跨会话固定", Disabled: scope.branch == "", OnClick: func() { p.openWorkspaceResourceEntry(scope, entry) }}).Label("Pinned panel " + entry.title).ContextMenu(func(m *ui.Menu) { p.buildPanelPinMenu(m, "pin-"+entry.kind, entry.kind) })
+				}
+			}
 			// A drop can reorder the slice during this frame. Capture its order
 			// so every stable identity is still built exactly once.
 			for _, tab := range append([]hub.WorkspaceTab(nil), s.view.Tabs...) {
@@ -919,6 +967,9 @@ func (p *NativePage) buildWorkspaceResourceTabs(c *ui.Context, s *workspaceResou
 						OnShortcut(ui.Alt|ui.Shift, ui.KeyLeft, func() { p.moveWorkspaceResourceTab(tab.ID, -1) }).
 						OnShortcut(ui.Alt|ui.Shift, ui.KeyRight, func() { p.moveWorkspaceResourceTab(tab.ID, 1) })
 					button.Children(func() {
+						if pins.Contains(tab.Kind) {
+							ui.Icon(c, workspaceIcon("star")).Size(12, 12)
+						}
 						if appearance.kitIcon != "" {
 							kit.Icon(c, appearance.kitIcon, kit.IconProps{Key: "tab-icon"}).Shrink(0)
 						} else {

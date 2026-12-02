@@ -45,14 +45,17 @@ func (p *NativePage) observeUIPlugins() {
 	}
 }
 func (p *NativePage) saveUIPlugin(id string, enabled bool) {
+	p.savePanelPreference(hub.PreferenceUpdate{UIPlugin: &hub.UIPluginPreference{ID: id, Enabled: enabled}})
+}
+func (p *NativePage) savePanelPreference(update hub.PreferenceUpdate) {
 	v := &p.uiPluginSettings
 	if v.saving || p.Service.Preferences == nil {
 		return
 	}
 	v.saving, v.problem = true, ""
-	expected := p.Service.Preferences.Snapshot().Revision
+	update.ExpectedRevision = p.Service.Preferences.Snapshot().Revision
 	go func() {
-		update := hub.PreferenceUpdate{ExpectedRevision: expected, UIPlugin: &hub.UIPluginPreference{ID: id, Enabled: enabled}}
+
 		_, err := p.Service.Preferences.Update(p.ctx, update)
 		if errors.Is(err, hub.ErrPreferenceConflict) {
 			fresh, readErr := p.Service.Preferences.Read(p.ctx)
@@ -66,7 +69,11 @@ func (p *NativePage) saveUIPlugin(id string, enabled bool) {
 		p.dispatch(func() {
 			v.saving = false
 			if err != nil {
-				v.problem = "保存插件设置失败：" + err.Error()
+				if update.PanelPin != nil {
+					p.resources.tabNotice = workspaceResourceProblem(err, "保存固定面板失败：")
+				} else {
+					v.problem = "保存插件设置失败：" + err.Error()
+				}
 			}
 			p.observeUIPlugins()
 		})

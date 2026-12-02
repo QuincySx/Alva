@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"strings"
 )
 
 var ErrPreferenceConflict = errors.New("preferences changed; reload before saving")
@@ -24,6 +25,7 @@ const (
 // Preferences is the committed application appearance, independent of sessions.
 // Revision is a positive SQLite-compatible optimistic concurrency token.
 type Preferences struct {
+	PinnedPanels      PinnedPanels      `json:"pinned_panels,omitempty"`
 	DisabledUIPlugins DisabledUIPlugins `json:"disabled_ui_plugins,omitempty"`
 	Revision          uint64            `json:"revision"`
 	Theme             string            `json:"theme"`
@@ -68,6 +70,7 @@ func (r ModelRoute) IsZero() bool { return r == ModelRoute{} }
 // PreferenceUpdate changes only supplied fields at the expected revision.
 // Nil fields are unchanged; an update must supply at least one field.
 type PreferenceUpdate struct {
+	PanelPin         *PanelPin           `json:"panel_pin,omitempty"`
 	UIPlugin         *UIPluginPreference `json:"ui_plugin,omitempty"`
 	ExpectedRevision uint64              `json:"expected_revision"`
 	Theme            *string             `json:"theme,omitempty"`
@@ -99,7 +102,60 @@ func DefaultPreferences() Preferences {
 	return Preferences{Revision: 1, Theme: "system", Density: "comfortable", FontSize: 14}
 }
 
+// PinnedPanels stores only sorted panel kinds. File paths, branches and reader
+// state belong to the session's WorkspaceView.
+type PinnedPanels string
+type PanelPin struct {
+	Kind   string
+	Pinned bool
+}
+
+func validPanelKind(kind string) bool {
+	switch kind {
+	case "files", "git", "browser", "tasks", "processes", "agents":
+		return true
+	}
+	return ValidWorkspacePluginKind(kind)
+}
+func (pins PinnedPanels) Contains(kind string) bool {
+	return kind != "" && strings.Contains(","+string(pins)+",", ","+kind+",")
+}
+func (pins PinnedPanels) validate() error {
+	if pins == "" {
+		return nil
+	}
+	last := ""
+	for _, kind := range strings.Split(string(pins), ",") {
+		if !validPanelKind(kind) || kind <= last {
+			return ErrInvalidPreferences
+		}
+		last = kind
+	}
+	return nil
+}
+func (pins PinnedPanels) change(pin PanelPin) (PinnedPanels, error) {
+	if !validPanelKind(pin.Kind) {
+		return pins, ErrInvalidPreferences
+	}
+	if pins.Contains(pin.Kind) == pin.Pinned {
+		return pins, nil
+	}
+	var kinds []string
+	if pins != "" {
+		kinds = strings.Split(string(pins), ",")
+	}
+	i, _ := slices.BinarySearch(kinds, pin.Kind)
+	if pin.Pinned {
+		kinds = slices.Insert(kinds, i, pin.Kind)
+	} else {
+		kinds = slices.Delete(kinds, i, i+1)
+	}
+	return PinnedPanels(strings.Join(kinds, ",")), nil
+}
 func (p Preferences) Validate() error {
+	if err := p.PinnedPanels.validate(); err != nil {
+		return err
+	}
 	if err := p.DisabledUIPlugins.validate(); err != nil {
 		return fmt.Errorf("%w: %v", ErrInvalidPreferences, err)
 	}
@@ -139,7 +195,7 @@ func (p Preferences) Apply(update PreferenceUpdate) (Preferences, error) {
 	if err := p.Validate(); err != nil {
 		return Preferences{}, err
 	}
-	if update.ExpectedRevision == 0 || update.Theme == nil && update.Density == nil && update.FontSize == nil && update.ReadingSpacing == nil && update.ReducedMotion == nil && update.SidebarWidth == nil && update.SidebarCollapsed == nil && update.DefaultModel == nil && update.UIPlugin == nil {
+	if update.ExpectedRevision == 0 || update.Theme == nil && update.Density == nil && update.FontSize == nil && update.ReadingSpacing == nil && update.ReducedMotion == nil && update.SidebarWidth == nil && update.SidebarCollapsed == nil && update.DefaultModel == nil && update.UIPlugin == nil && update.PanelPin == nil {
 		return Preferences{}, fmt.Errorf("%w: expected revision and at least one change required", ErrInvalidPreferences)
 	}
 	if update.ExpectedRevision != p.Revision {
@@ -171,6 +227,13 @@ func (p Preferences) Apply(update PreferenceUpdate) (Preferences, error) {
 	}
 	if update.DefaultModel != nil {
 		p.DefaultModel = *update.DefaultModel
+	}
+	if update.PanelPin != nil {
+		pins, err := p.PinnedPanels.change(*update.PanelPin)
+		if err != nil {
+			return Preferences{}, err
+		}
+		p.PinnedPanels = pins
 	}
 	if update.UIPlugin != nil {
 		v, err := p.DisabledUIPlugins.change(*update.UIPlugin)
