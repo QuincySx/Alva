@@ -100,7 +100,9 @@ func (p *NativePage) waitAction(action func(string) error) {
 				p.problem = ""
 				p.wait.Confirm = ""
 			}
-			p.openWaits()
+			if p.pane == "waits" {
+				p.openWaits()
+			}
 			p.poll()
 		})
 	}()

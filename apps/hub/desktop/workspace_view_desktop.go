@@ -1,11 +1,31 @@
 // INPUT: Existing NativePage advanced pane state and shared product actions.
-// OUTPUT: Existing tools and evidence destinations behind the quiet workspace header menu, and whether one replaces the conversation.
+// OUTPUT: Session pane dispatch and header navigation back to the conversation, trace or task chooser.
 // POS: [L7 Hub UI] Retains existing workflows without exposing implementation instructions on the home screen.
 //go:build desktop
 
 package hubdesktop
 
 import "github.com/egoist/mygo/ui"
+
+func (p *NativePage) buildSessionPaneBack(c *ui.Context) {
+	switch p.pane {
+	case "waits", "inspector", "routing", "media", "team", "automations":
+	default:
+		return
+	}
+	label, destination := "返回对话", ""
+	if p.pane == "automations" && p.automation.fromScope {
+		label, destination = "返回任务选择", "workspace-scope"
+	} else if p.trace.active {
+		label = "返回轨迹"
+	}
+	back := func() {
+		p.setPane(destination)
+		p.layout.sessionPaneOpener.Focus(c)
+	}
+	workspaceControlIconButton(c, "session-pane-back", label, "chevron-left", "ghost").OnClick(back)
+	c.OnWindowShortcut(0, ui.KeyEscape, back)
+}
 
 // workspacePaneBuilder is the advanced pane the current selection shows in
 // place of the conversation, or nil when the conversation is shown.

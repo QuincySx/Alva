@@ -309,6 +309,7 @@ func (p *NativePage) buildWorkspaceHeader(c *ui.Context) {
 		if p.pane == "workspace-scope" {
 			workspaceIconAction(c, "scope-cancel", "Cancel scope selection", "chevron-left").Tooltip("返回").Disabled(p.busy).OnClick(p.cancelWorkspaceScopeSelection)
 		}
+		p.buildSessionPaneBack(c)
 		if p.workspaces.scope.RepositoryID != "" && p.pane == "" {
 			p.buildWorkspaceConversationTabs(c)
 		} else {
@@ -342,7 +343,7 @@ func (p *NativePage) buildWorkspaceHeader(c *ui.Context) {
 		p.buildWorkspaceViewSwitch(c)
 		if p.selected != "" && !p.subagentViewing() && p.pane != "workspace-scope" && p.pane != "companions" && p.pane != "automation-index" {
 			workspaceIconAction(c, "conversation-actions:"+p.selected, "Current conversation actions", "ellipsis").
-				Tooltip("会话操作").Shrink(0).Menu(p.buildWorkspaceConversationActions)
+				Bind(&p.layout.sessionPaneOpener).Tooltip("会话操作").Shrink(0).Menu(p.buildWorkspaceConversationActions)
 		}
 		if reserveRight {
 			ui.Box(c).Size(workspaceIconControlSize, workspaceIconControlSize).Shrink(0)

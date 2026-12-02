@@ -292,7 +292,8 @@ func (p *NativePage) buildWorkspaceScopeChooser(c *ui.Context) {
 		workspaceIconAction(c, "scope-next", "More scope sessions", "chevron-right").Disabled(s.loading || !s.page.HasMore || s.query != s.loadedQuery).
 			OnClick(p.nextWorkspaceScopeSessions)
 		ui.Spacer(c)
-		workspaceControlButton(c, "scope-open", "打开", "primary", !p.workspaceScopeReady() || p.paneBusy).Label("Open selected scope").OnClick(p.openSelectedWorkspaceScope)
+		workspaceControlButton(c, "scope-open", "打开", "primary", !p.workspaceScopeReady() || p.paneBusy).
+			Bind(&p.layout.sessionPaneOpener).Label("Open selected scope").OnClick(p.openSelectedWorkspaceScope)
 	})
 }
 

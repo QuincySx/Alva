@@ -48,6 +48,7 @@ type workspaceLayoutState struct {
 	sidebarCollapsed                        bool
 	changed, widthChanged, collapsedChanged uint64
 	sidebarResize                           workspaceSplitterState
+	sessionPaneOpener                       ui.Handle
 }
 
 type workspaceSplitterState struct {

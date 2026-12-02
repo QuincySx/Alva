@@ -17,11 +17,15 @@ type automationPane struct {
 	Entries                                   []hub.Automation
 	Title, Prompt, Interval, EditID, DeleteID string
 	Revision, DeleteRevision                  uint64
+	fromScope                                 bool
 }
 
 func (p *NativePage) openAutomations() {
 	if p.selected == "" || p.paneBusy || p.Service.Automations == nil {
 		return
+	}
+	if p.pane != "automations" {
+		p.automation.fromScope = p.pane == "workspace-scope" && p.settingsScope.destination == "automation"
 	}
 	p.setPane("automations")
 	if p.automation.Interval == "" {

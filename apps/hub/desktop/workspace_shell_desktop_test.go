@@ -318,3 +318,113 @@ func TestWorkspaceHeaderMenuRejectsChoiceAfterConversationReselection(t *testing
 		t.Fatal("current selection could not open its own handoff pane", page.pane, err)
 	}
 }
+
+func TestSessionPaneBackReturnsToItsConversationOrTrace(t *testing.T) {
+	for _, pane := range []struct{ menu, id string }{
+		{"等待中的任务", "waits"}, {"Inspector", "inspector"}, {"路由与故障切换", "routing"},
+		{"媒体资料", "media"}, {"协作", "team"}, {"自动化", "automations"},
+	} {
+		t.Run(pane.id, func(t *testing.T) {
+			p, _, _ := transcriptPageFixture(t, false, false)
+			session := p.selected
+			p.model.Draft = "未发送的消息"
+			tester := workspaceShellTester(p, 960, 680)
+			for _, trace := range []bool{false, true} {
+				back := "返回对话"
+				if trace {
+					connectionClick(t, tester, "Show execution trace")
+					settleTrace(t, tester, p)
+					back = "返回轨迹"
+				}
+				window, selectedStep := p.trace.window, p.trace.selected
+				if err := workspaceTestMenu(tester, pane.menu); err != nil {
+					t.Fatal(err)
+				}
+				settlePage(t, tester, p)
+				if _, found := tester.Find(back); !found || p.pane != pane.id {
+					t.Fatal("missing return control in", p.pane, back)
+				}
+				if trace {
+					tester.Key(0, ui.KeyEscape)
+				} else {
+					connectionClick(t, tester, back)
+				}
+				tester.Frame()
+				if p.pane != "" || p.trace.active != trace || p.selected != session || p.model.Draft != "未发送的消息" {
+					t.Fatal("return changed the view, session or draft", p.pane, p.trace.active)
+				}
+				if trace {
+					if _, ok := tester.Find("Execution trace"); !ok || p.trace.window != window || p.trace.selected != selectedStep {
+						t.Fatal("lost the original trace or its selected step")
+					}
+				} else if !tester.HasText("User paragraph") {
+					t.Fatal("missing original conversation")
+				}
+				if !tester.Focused("Current conversation actions") {
+					t.Fatal("focus did not return to the menu that opened the pane")
+				}
+			}
+		})
+	}
+}
+
+func TestSessionPaneEscapeClosesDialogFirstAndKeepsReadingPosition(t *testing.T) {
+	p, tester, _ := transcriptScrollPage(t, 40)
+	wheelTranscript(t, tester, -240, func() bool {
+		first, last := p.chat.VisibleRows()
+		return last >= first && first > 0 && first < len(p.model.Messages)-20 && !p.chat.AtEnd()
+	})
+	first, last := p.chat.VisibleRows()
+	var anchor string
+	var before ui.Rect
+	for _, row := range p.model.Messages[first : last+1] {
+		if rect, ok := tester.Find(row.Text); ok && rect.H > 10 {
+			anchor, before = row.Text, rect
+			break
+		}
+	}
+	if anchor == "" {
+		t.Fatal("missing visible reading anchor")
+	}
+	if err := workspaceTestMenu(tester, "路由与故障切换"); err != nil {
+		t.Fatal(err)
+	}
+	if err := workspaceTestMenu(tester, "交接记录"); err != nil || p.handoffs == nil {
+		t.Fatal("handoff dialog did not open", err)
+	}
+	tester.Key(0, ui.KeyEscape)
+	tester.Frame()
+	if p.handoffs != nil || p.pane != "routing" {
+		t.Fatal("Escape closed the pane behind its dialog")
+	}
+	tester.Key(0, ui.KeyEscape)
+	tester.Frame()
+	after, found := tester.Find(anchor)
+	if p.pane != "" || !found || before.Y != after.Y || p.chat.AtEnd() {
+		t.Fatal("return lost the original reading position", anchor, before, after)
+	}
+}
+
+func TestSessionPaneBackWhileWaitActionFinishes(t *testing.T) {
+	p, _, _ := transcriptPageFixture(t, false, false)
+	tester := workspaceShellTester(p, 960, 680)
+	if err := workspaceTestMenu(tester, "等待中的任务"); err != nil {
+		t.Fatal(err)
+	}
+	settlePage(t, tester, p)
+	release := make(chan struct{})
+	p.waitAction(func(string) error {
+		select {
+		case <-release:
+			return nil
+		case <-t.Context().Done():
+			return t.Context().Err()
+		}
+	})
+	connectionClick(t, tester, "返回对话")
+	close(release)
+	settlePage(t, tester, p)
+	if p.pane != "" || !tester.HasText("User paragraph") {
+		t.Fatal("completed action reopened the dismissed wait pane")
+	}
+}

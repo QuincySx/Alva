@@ -131,7 +131,7 @@ WebView只用于消息流HTML块（html_preview_host_desktop.go是唯一创建�
 | workspace_settings_scope_desktop.go | 设置/资源/自动化共用有界已存任务选择器及exact owner冷验证（侧栏「项目文件」不再经过它，见workspace_resources_desktop的openWorkspaceProjectFiles）；选择统一校验当前结果成员/加载owner，显式select经原导航保存草稿并等匹配Detail回执再Open；隐藏读取按epoch结算和缓存、不抢导航，普通后台poll不撤销已验范围；不Create/Send或扩大权限 |
 | workspace_lifecycle_desktop_test.go | 真实取消收尾期间跨会话保持Stopping与防重Stop、延迟准入期间新输入不被旧回执擦除 |
 | workspace_actions_desktop.go / workspace_actions_desktop_test.go | 明确首发的真实Create/Detail/Submit、部分失败身份保留、草稿导航、同会话重载禁发与持久fallback可取消回归 |
-| workspace_view_desktop.go / workspace_routing_desktop.go / workspace_project_desktop.go | 高级面板分派（workspacePaneBuilder同时回答当前是否显示对话）、保存分支与账户/计费归属的fallback批准/禁用、原生项目目录选择 |
+| workspace_view_desktop.go / workspace_routing_desktop.go / workspace_project_desktop.go | 等待、Inspector、路由、媒体、协作、自动化六页共享页头返回和 Esc，保留对话或轨迹的阅读位置并把焦点还给会话菜单；从任务选择进入自动化时返回原选择器。高级面板分派、保存分支与账户/计费归属的fallback批准/禁用、原生项目目录选择 |
 | workspace_assets_desktop.go / assets/ | 固定 Lucide 原始 SVG，带来源哈希和许可。工作台表面角色读取 Alva Kit 的明暗 Palette。`app_desktop.go` 统一通过 Kit 注册正文和代码字体 |
 | preferences_desktop.go / preferences_desktop_test.go | 无会话 General 页用原生 Select 和明确的保存、重新加载动作，保留冲突或失败时的草稿。用 Alva Kit 应用明暗主题与减少动效，叠加阅读字号、系统缩放与高对比。测试覆盖跨窗观察、SQLite 重开、冷 Build 和保存期间关窗守卫 |
 | developer_desktop.go / developer_desktop_test.go | 无聊天会话的开发者测试/评估入口、动态Connections目标刷新/旧预览失效、明确模型选择/预算/任务集、冷预览绑定与运行/停止/分开报告；1240×850实际保存连接至推理、跨窗禁用及阻塞解析时Stop可达/实际join的无窗口控件回归 |

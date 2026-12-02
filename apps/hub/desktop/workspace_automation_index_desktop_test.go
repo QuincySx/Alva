@@ -83,6 +83,16 @@ func TestWorkspaceAutomationIndexUsesRealPausedPlansFromHome(t *testing.T) {
 	if p.pane != "workspace-scope" || p.settingsScope.destination != "automation" || p.settingsScope.candidate.ID != owner.ID || p.selected != "" {
 		t.Fatal("index did not cold verify its exact owner for explicit selection", p.settingsScope)
 	}
+	connectionClick(t, tester, "Select scope session "+owner.ID)
+	settleWorkspaceNavigation(t, p, tester)
+	connectionClick(t, tester, "Open selected scope")
+	settlePage(t, tester, p)
+	connectionClick(t, tester, "返回任务选择")
+	tester.Frame()
+	if p.pane != "workspace-scope" || !p.workspaceScopeReady() || !tester.Focused("Open selected scope") {
+		t.Fatal("return did not restore the task chooser and its selected owner", p.pane, p.settingsScope)
+	}
+
 	if s.Runtime.HasActive() || len(requests) != 0 {
 		t.Fatal("browsing automation started an engine")
 	}
