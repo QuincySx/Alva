@@ -434,7 +434,7 @@ func (p *NativePage) buildWorkspaceConversationActions(m *ui.Menu) {
 		disabled  bool
 		open      func()
 	}{
-		{"chat", "对话", false, func() { p.setPane("") }},
+		{"chat", "对话", false, p.showConversation},
 		{"waits", "等待中的任务", p.paneBusy, p.openWaits},
 		{"inspector", "Inspector", p.paneBusy, p.openInspector},
 		{"routing", "路由与故障切换", p.paneBusy, func() { p.setPane("routing") }},

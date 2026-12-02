@@ -60,3 +60,33 @@ func TestWorkspaceAdvancedRoutingRejectsStaleFallbackAndRetainsHistory(t *testin
 		t.Fatal("history selection granted execution on a disabled connection")
 	}
 }
+
+func TestConversationMenuReturnsToMessagesFromRouting(t *testing.T) {
+	for _, origin := range []string{"conversation", "trace"} {
+		t.Run(origin, func(t *testing.T) {
+			p, _, _ := transcriptPageFixture(t, false, false)
+			session := p.selected
+			p.model.Draft = "继续这条草稿"
+			tester := ui.NewTester(workspaceStaticView(p), 960, 680)
+			if origin == "trace" {
+				connectionClick(t, tester, "Show execution trace")
+				settleTrace(t, tester, p)
+			}
+			if err := workspaceTestMenu(tester, "路由与故障切换"); err != nil {
+				t.Fatal(err)
+			}
+			if !tester.HasText("执行路由") {
+				t.Fatal("routing page did not open")
+			}
+			if err := workspaceTestMenu(tester, "对话"); err != nil {
+				t.Fatal(err)
+			}
+			if _, ok := tester.Find("Conversation transcript"); !ok || !tester.HasText("User paragraph") {
+				t.Fatal("conversation menu did not return to the messages", p.pane, p.trace.active)
+			}
+			if p.selected != session || p.model.Draft != "继续这条草稿" {
+				t.Fatal("return changed the task or its unsent draft")
+			}
+		})
+	}
+}

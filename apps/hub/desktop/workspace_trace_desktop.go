@@ -109,6 +109,9 @@ func (p *NativePage) showTrace() {
 }
 
 func (p *NativePage) showConversation() {
+	if p.pane != "" {
+		p.setPane("")
+	}
 	p.leaveSubagent()
 	p.trace.active = false
 }

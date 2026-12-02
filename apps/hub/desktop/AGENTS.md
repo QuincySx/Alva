@@ -60,7 +60,7 @@ WebView只用于消息流HTML块（html_preview_host_desktop.go是唯一创建�
 
 `internal/mermaid` 提供有界的纯 Go Mermaid 解析、布局、静态 SVG 校验及 MyGo 位图渲染，详见 [内部模块](internal/AGENTS.md)。
 
-路由选择/故障切换消费product/routing同一政策；既存branch按产品ID导航历史，过期账户不能因此新建执行。`workspace_routing_desktop_test.go`覆盖高级入口的动态停用与历史可访问，原普通模型菜单共用同一准入。
+路由选择/故障切换消费product/routing同一政策；既存branch按产品ID导航历史，过期账户不能因此新建执行。`workspace_routing_desktop_test.go`覆盖高级入口的动态停用与历史可访问，原普通模型菜单共用同一准入。会话菜单「对话」与页头分段使用同一动作，从路由等面板返回当前任务的消息和草稿。
 | 文件 | 职责 |
 |---|---|
 | workspace_composer_transfer_desktop.go / workspace_composer_transfer_desktop_test.go | 明确粘贴优先系统FileList、其次PNG、再原文字路径；只读选中格式、20MiB图片总量/64KiB列表/8项、加载忙碌拒绝；Composer原生Copy与legacy文件drop共用既有捕获owner，hover不读原件、无重复帧捕获，不新增Token或卡片样式 |
