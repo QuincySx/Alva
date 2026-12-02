@@ -1724,3 +1724,46 @@ func TestResourceCloseShortcutUsesCurrentFocus(t *testing.T) {
 	}
 	settleResource(t, p, tester, func() bool { return !s.saving })
 }
+
+func TestResourceMoveToChosenWindowAndReturn(t *testing.T) {
+	p, session := resourcePageFixture(t)
+	tester := resourceTester(p, 1240, 740)
+	s := p.workspaceResourceSession()
+	settleResource(t, p, tester, func() bool { return s.loaded })
+	p.openWorkspacePanel()
+	for _, item := range []struct{ kind, title string }{{"files", "Files"}, {"artifacts", "Originals"}, {"tasks", "Tasks"}} {
+		p.openWorkspaceResource(hub.WorkspaceTab{Kind: item.kind, Title: item.title, BranchID: session.ActiveBranchID})
+	}
+	settleResource(t, p, tester, func() bool { return !s.saving })
+	a, b := NewNativePage(p.Service), NewNativePage(p.Service)
+	m := &nativeWindows{pages: map[*NativePage]struct{}{p: {}, a: {}, b: {}}, resourceOrigins: map[*NativePage]*NativePage{a: p, b: p}}
+	p.resourceWindows = m
+	tabs := hub.CloneWorkspaceView(s.view).Tabs
+	for i, target := range []*NativePage{a, b} {
+		target.selected, target.resources.session = session.ID, session.ID
+		target.resources.popout = session.ID + "\x00" + tabs[i].ID
+		target.resourceWindows = m
+		target.resourceWindowNumber = uint64(i + 2)
+		if err := m.transferResource(p, target, session.ID, tabs[i].ID); err != nil {
+			t.Fatal(err)
+		}
+		settleResource(t, p, tester, func() bool { return !s.saving })
+	}
+	if err := tester.RightClick("Select resource Tasks"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tester.ChooseMenuItem("移入资料窗 3 · Originals"); err != nil {
+		t.Fatal(err)
+	}
+	settleResource(t, p, tester, func() bool { return !s.saving })
+	if len(s.view.Tabs) != 0 || len(a.workspaceResourceSession().view.Tabs) != 1 || len(b.workspaceResourceSession().view.Tabs) != 2 || b.workspaceActiveResource().ID != tabs[2].ID {
+		t.Fatal("move changed the wrong window or tab")
+	}
+	if v, err := p.Service.WorkspaceViews.Read(t.Context(), session.ID); err != nil || len(v.Tabs) != 3 {
+		t.Fatal("restart would discard detached locations", v, err)
+	}
+	if !m.prepareResourceReturn(b) || m.forgetPage(b) != p || len(s.view.Tabs) != 2 || s.view.Active != tabs[2].ID || len(s.parked) != 1 {
+		t.Fatal("return lost the selected tab or stole the other window's tab", s.view, s.parked)
+	}
+	settleResource(t, p, tester, func() bool { return !s.saving })
+}

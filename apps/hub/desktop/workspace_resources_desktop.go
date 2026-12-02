@@ -26,6 +26,8 @@ import (
 )
 
 type workspaceResourceSession struct {
+	parked                  []hub.WorkspaceTab // Included in the durable view while another window displays them.
+	detached                bool
 	view                    hub.WorkspaceView
 	loaded, loading, saving bool
 	changed, saved          uint64
@@ -200,9 +202,20 @@ func (p *NativePage) saveWorkspaceResources(s *workspaceResourceSession) {
 	if s == nil || !s.loaded || s.saving || s.problem != "" || s.changed == s.saved || p.Service.WorkspaceViews == nil {
 		return
 	}
+	if s.detached {
+		s.saved = s.changed
+		if p.resourceWindows != nil {
+			p.resourceWindows.updateParkedTabs(s)
+		}
+		return
+	}
 	s.saving = true
 	version := s.changed
 	view := hub.CloneWorkspaceView(s.view)
+	view.Tabs = append(view.Tabs, s.parked...)
+	if view.Active == "" && len(view.Tabs) > 0 {
+		view.Active = view.Tabs[0].ID
+	}
 	go func() {
 		// The service owns this accepted save through completion, even if its
 		// initiating observer leaves. Application Close cancels and joins it.
@@ -405,7 +418,7 @@ func (p *NativePage) openWorkspaceResourceTab(tab hub.WorkspaceTab, activate boo
 			return &s.view.Tabs[i]
 		}
 	}
-	if len(s.view.Tabs) >= 12 {
+	if len(s.view.Tabs)+len(s.parked) >= 12 {
 		message := "最多打开 12 个资料标签，请先关闭一个。"
 		if tree := p.workspaceActiveFileTree(); tree != nil && (tab.Kind == "file" || tab.Kind == "git-file") {
 			tree.notice = message
@@ -420,6 +433,19 @@ func (p *NativePage) openWorkspaceResourceTab(tab hub.WorkspaceTab, activate boo
 		return nil
 	}
 	tab.ID = id
+	if s.detached && p.resourceWindows != nil {
+		if owner := p.resourceWindows.resourceReturnTarget(p); owner != nil {
+			if home := owner.resources.sessions[s.view.SessionID]; home != nil && home.loaded {
+				if len(home.view.Tabs)+len(home.parked) >= 12 {
+					p.resources.tabNotice = "最多打开 12 个资料标签，请先关闭一个。"
+					return nil
+				}
+				home.parked = append(home.parked, tab)
+				home.changed++
+				owner.saveWorkspaceResources(home)
+			}
+		}
+	}
 	s.view.Tabs = append(s.view.Tabs, tab)
 	s.scroll[id] = &ui.ScrollState{X: tab.ScrollX, Y: tab.ScrollY}
 	s.view.Collapsed = false
@@ -484,6 +510,9 @@ func (p *NativePage) closeWorkspaceResourceTabs(remove func(hub.WorkspaceTab) bo
 	s.view.Tabs = kept
 	p.resources.tabNotice = ""
 	for _, id := range removed {
+		if s.detached && p.resourceWindows != nil {
+			p.resourceWindows.releaseClosedTab(p, s.view.SessionID, id)
+		}
 		delete(s.scroll, id)
 		for _, panel := range p.resourcePanels {
 			if panel.forget != nil {
@@ -738,6 +767,9 @@ func (p *NativePage) buildWorkspaceResources(c *ui.Context, split bool) {
 		}
 		workspaceColumnToolbar(c, "resource-header", "Resource header", workspaceWindowInset, workspaceRightSafeInset(c), func() {
 			ui.Row(c.Key("resource-tab-group")).Label("Resource tab group").MinWidth(0).Shrink(1).Gap(theme.Space1).AlignItems(ui.Center).Children(func() {
+				if p.resources.popout != "" && p.resourceWindows != nil {
+					p.buildOtherDetachedTabs(c)
+				}
 				if s != nil && len(s.view.Tabs) > 0 {
 					p.buildWorkspaceResourceTabs(c, s)
 				}
@@ -803,6 +835,19 @@ func (p *NativePage) buildWorkspaceResourceTabMenu(m *ui.Menu, s *workspaceResou
 			}
 		}
 		m.Separator()
+	}
+	if p.resourceWindows != nil {
+		for _, target := range p.resourceWindows.destinations(p) {
+			label := fmt.Sprintf("移入资料窗 %d", target.resourceWindowNumber)
+			if current := target.workspaceActiveResource(); current != nil {
+				label += " · " + current.Title
+			}
+			if m.Item(label).ID(fmt.Sprintf("%swindow-%d", key, target.resourceWindowNumber)).Disabled(s.saving || s.changed != s.saved || s.problem != "" || target.workspaces.loading).Chosen() {
+				if err := p.resourceWindows.transferResource(p, target, s.view.SessionID, tab.ID); err != nil {
+					p.resources.problem = workspaceResourceProblem(err, "无法移动资料：")
+				}
+			}
+		}
 	}
 	if m.Item("左移标签").ID(key + "move-left").Disabled(index == 0).Chosen() {
 		p.moveWorkspaceResourceTab(tab.ID, -1)

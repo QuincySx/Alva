@@ -118,6 +118,8 @@ type NativePage struct {
 	window                         *mygo.Window
 	openWindow                     func(string) error
 	openResourceWindow             func(string, hub.WorkspaceTab) error
+	resourceWindows                *nativeWindows
+	resourceWindowNumber           uint64
 	returnResourceWindow           func()
 	ctx                            context.Context
 	list                           ui.ListState

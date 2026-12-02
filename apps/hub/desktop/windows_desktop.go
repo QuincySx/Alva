@@ -12,10 +12,12 @@ import (
 	"github.com/QuincySx/Alva/apps/debug"
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/apps/hub/product"
+	"github.com/QuincySx/Alva/apps/ui/kit"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"io"
 	"runtime"
+	"sort"
 	"time"
 )
 
@@ -29,6 +31,7 @@ type nativeWindows struct {
 	resourceKeys    map[*NativePage]string
 	resourceReturns map[*NativePage]string
 	diagnostics     *debug.Server
+	nextWindow      uint64
 	diagnosticNext  uint64
 	attention       *navigationAttentionReads
 	// restored is set once the first window has had its launch location.
@@ -91,6 +94,8 @@ func (m *nativeWindows) open(sessionID string) error {
 	if m.diagnostics != nil && !m.diagnostics.Closed() {
 		p.diagnosticLog = m.diagnostics.Logger()
 	}
+	m.nextWindow++
+	p.resourceWindowNumber, p.resourceWindows = m.nextWindow, m
 	p.openWindow = m.open
 	p.openResourceWindow = func(id string, tab hub.WorkspaceTab) error { return m.openResourceFrom(p, id, tab) }
 	ctx, detach := context.WithCancel(context.Background())
@@ -225,12 +230,18 @@ func (m *nativeWindows) openResourceFrom(origin *NativePage, sessionID string, t
 	}
 	before := make(map[*NativePage]bool, len(m.pages))
 	for page := range m.pages {
-		if page.resources.popout == key || m.pendingResourceKey(page) == key {
+		if m.ownsResource(page, sessionID, tab.ID) || m.pendingResourceKey(page) == key {
 			if origin != nil && origin != page {
 				m.resourceOrigins[page] = origin
 			}
-			page.openWorkspaceResource(tab)
-			page.window.Focus()
+			if page.selected == sessionID {
+				page.activateWorkspaceResource(tab.ID)
+			} else {
+				m.showDetachedSession(page, sessionID, tab.ID)
+			}
+			if page.window != nil {
+				page.window.Focus()
+			}
 			return nil
 		}
 		before[page] = true
@@ -275,8 +286,17 @@ func (m *nativeWindows) prepareResourceWindow(page, origin *NativePage, sessionI
 	}
 	page.navigateWorkspaceConversationAfter(sessionID, func() {
 		delete(m.resourceKeys, page)
-		page.resources.popout, page.resources.openRequested = key, true
-		page.openWorkspaceResource(tab)
+		page.resources.popout = key
+		if origin != nil {
+			if err := m.transferResource(origin, page, sessionID, tab.ID); err != nil {
+				page.problem = err.Error()
+				page.resources.popout = ""
+				return
+			}
+		} else {
+			m.addDetachedTab(page, sessionID, tab)
+		}
+		page.resources.openRequested = false
 	})
 }
 
@@ -310,12 +330,16 @@ func (m *nativeWindows) prepareResourceReturn(popup *NativePage) bool {
 	if m.resourceReturnTarget(popup) == nil {
 		// Its workbench was closed. Keep the final observer in this window
 		// instead of closing the application or creating a duplicate client.
+		m.restoreDetachedTabs(popup)
 		popup.resources.popout = ""
 		popup.returnResourceWindow = nil
 		delete(m.resourceOrigins, popup)
 		delete(m.resourceReturns, popup)
 		delete(m.resourceKeys, popup)
-		if state := popup.workspaceResourceSession(); state != nil && state.view.Focused {
+		if state := popup.workspaceResourceSession(); state != nil && state.detached {
+			// Reopen the durable workbench, including the other tabs in this session.
+			popup.reloadWorkspaceResources()
+		} else if state := popup.workspaceResourceSession(); state != nil && state.view.Focused {
 			state.view.Focused = false
 			popup.changedWorkspaceResources()
 		}
@@ -335,6 +359,7 @@ func (m *nativeWindows) forgetPage(page *NativePage) *NativePage {
 	if key := m.resourceReturns[page]; key != "" && key == page.resources.popout {
 		target = m.resourceReturnTarget(page)
 	}
+	m.restoreDetachedTabs(page)
 	delete(m.pages, page)
 	delete(m.resourceOrigins, page)
 	delete(m.resourceKeys, page)
@@ -379,4 +404,196 @@ func (m *nativeWindows) openAttention(id string) {
 			mygo.App.Focus()
 		})
 	}()
+}
+
+func (m *nativeWindows) destinations(source *NativePage) []*NativePage {
+	var out []*NativePage
+	for page := range m.pages {
+		if page != source && page.resources.popout != "" {
+			out = append(out, page)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].resourceWindowNumber < out[j].resourceWindowNumber })
+	return out
+}
+
+func (m *nativeWindows) ownsResource(page *NativePage, session, id string) bool {
+	s := page.resources.sessions[session]
+	if page.resources.popout == "" || s == nil || !s.detached {
+		return false
+	}
+	for _, t := range s.view.Tabs {
+		if t.ID == id {
+			return true
+		}
+	}
+	return false
+}
+
+func (m *nativeWindows) showDetachedSession(page *NativePage, session, id string) {
+	key := session + "\x00" + id
+	show := func() {
+		page.resources.popout = key
+		page.resources.suppressed = false
+		page.activateWorkspaceResource(id)
+		if page.window != nil {
+			page.window.Focus()
+			page.window.Invalidate()
+		}
+	}
+	if page.selected == session {
+		show()
+		return
+	}
+	page.navigateWorkspaceConversationAfter(session, show)
+}
+
+func (p *NativePage) buildOtherDetachedTabs(c *ui.Context) {
+	var sessions []string
+	for id, s := range p.resources.sessions {
+		if id != p.selected && s.detached {
+			sessions = append(sessions, id)
+		}
+	}
+	sort.Strings(sessions)
+	for _, id := range sessions {
+		for _, tab := range p.resources.sessions[id].view.Tabs {
+			kit.Button(c, tab.Title, kit.ButtonProps{Kind: kit.Ghost, Key: id + "-" + tab.ID, OnClick: func() { p.resourceWindows.showDetachedSession(p, id, tab.ID) }}).Label("Select resource " + tab.Title)
+		}
+	}
+}
+
+func (m *nativeWindows) addDetachedTab(page *NativePage, session string, tab hub.WorkspaceTab) {
+	if page.resources.sessions == nil {
+		page.resources.sessions = make(map[string]*workspaceResourceSession)
+	}
+	s := page.resources.sessions[session]
+	if s == nil || !s.detached {
+		if s != nil && s.cancel != nil {
+			s.cancel()
+		}
+		s = &workspaceResourceSession{view: hub.WorkspaceView{SessionID: session}, loaded: true, detached: true, scroll: make(map[string]*ui.ScrollState)}
+		page.resources.sessions[session] = s
+	}
+	s.view.Tabs = append(s.view.Tabs, tab)
+	s.scroll[tab.ID] = &ui.ScrollState{X: tab.ScrollX, Y: tab.ScrollY}
+	s.view.Collapsed = false
+	m.showDetachedSession(page, session, tab.ID)
+}
+
+func (m *nativeWindows) transferResource(from, to *NativePage, session, id string) error {
+	_, alive := m.pages[to]
+	s := from.workspaceResourceSession()
+	if !alive || from == to || to.resources.popout == "" || to.workspaces.loading || to.busy || s == nil || !s.loaded || s.saving || s.problem != "" || s.view.SessionID != session {
+		return errors.New("资料窗或标签已改变")
+	}
+	if dst := to.resources.sessions[session]; dst != nil && dst.detached && len(dst.view.Tabs) >= 12 {
+		return errors.New("目标资料窗已满")
+	}
+	if to.selected != session {
+		// Do not remove the source tab until owner navigation actually succeeds.
+		oldKey := to.resources.popout
+		to.navigateWorkspaceConversationAfter(session, func() {
+			to.resources.popout = oldKey
+			if err := m.transferResource(from, to, session, id); err != nil {
+				to.problem = err.Error()
+			}
+		})
+		return nil
+	}
+	from.observeWorkspaceResources()
+	for _, tab := range s.view.Tabs {
+		if tab.ID == id {
+			if !s.detached {
+				s.parked = append(s.parked, tab)
+			}
+			// Scope and identity travel together. Each window starts its own reader.
+			m.addDetachedTab(to, session, tab)
+			from.closeWorkspaceResource(id)
+			if from.window != nil {
+				from.window.Invalidate()
+			}
+			return nil
+		}
+	}
+	return errors.New("资料标签已关闭")
+}
+
+// The workbench remains the single writer of its durable session view.
+func (m *nativeWindows) updateParkedTabs(detached *workspaceResourceSession) {
+	for p := range m.pages {
+		s := p.resources.sessions[detached.view.SessionID]
+		if s == nil || s.detached {
+			continue
+		}
+		for i, old := range s.parked {
+			for _, tab := range detached.view.Tabs {
+				if tab.ID == old.ID && tab != old {
+					s.parked[i] = tab
+					s.changed++
+					p.saveWorkspaceResources(s)
+				}
+			}
+		}
+	}
+}
+
+func (m *nativeWindows) restoreDetachedTabs(page *NativePage) {
+	for session, local := range page.resources.sessions {
+		if !local.detached {
+			continue
+		}
+		for p := range m.pages {
+			s := p.resources.sessions[session]
+			if s == nil || s.detached {
+				continue
+			}
+			kept := s.parked[:0]
+			for _, parked := range s.parked {
+				if !m.ownsResource(page, session, parked.ID) {
+					kept = append(kept, parked)
+					continue
+				}
+				s.view.Tabs = append(s.view.Tabs, parked)
+				s.scroll[parked.ID] = &ui.ScrollState{X: parked.ScrollX, Y: parked.ScrollY}
+				if s.view.Active == "" || parked.ID == local.view.Active {
+					s.view.Active = parked.ID
+				}
+			}
+			if len(kept) == len(s.parked) {
+				continue
+			}
+			s.parked = kept
+			s.changed++
+			p.saveWorkspaceResources(s)
+			if p.selected == session {
+				p.loadWorkspaceResource()
+				if p.window != nil {
+					p.window.Invalidate()
+				}
+			}
+		}
+	}
+}
+
+func (m *nativeWindows) releaseClosedTab(source *NativePage, session, id string) {
+	for page := range m.pages {
+		if page != source && m.ownsResource(page, session, id) {
+			return
+		}
+	}
+	for page := range m.pages {
+		s := page.resources.sessions[session]
+		if s == nil {
+			continue
+		}
+		for i, t := range s.parked {
+			if t.ID == id {
+				s.parked = append(s.parked[:i], s.parked[i+1:]...)
+				s.changed++
+				page.saveWorkspaceResources(s)
+				break
+			}
+		}
+	}
 }
