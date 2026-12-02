@@ -1,15 +1,19 @@
-// INPUT: html (entity decoding of the title), strings, unicode and unicode/utf8
-// OUTPUT: HTMLBlock, ParseHTMLBlock, HTMLPreviewDocument, HTMLPreviewCSP, HTMLPreviewSandbox, HTMLPreviewContentRules, HTMLInstructions and the size limits
+// INPUT: UTF-8 HTML, a session branch and pinned, bounded project-file reads.
+// OUTPUT: HTMLBlock, ParseHTMLBlock, ReadWorkspaceHTML, HTMLPreviewDocument, HTMLPreviewCSP, HTMLPreviewSandbox, HTMLPreviewContentRules, HTMLInstructions and the size limits
 // POS: [L7 Hub product] The one HTML block contract: what a model may emit, how it is checked, and the offline document and rules wrapped around it before any WebView sees it
 package product
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"html"
+	"path"
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/QuincySx/Alva/apps/projectfiles"
 )
 
 // HTMLInstructions is the only description of the HTML block given to models.
@@ -17,10 +21,9 @@ import (
 // limits and what the preview allows change together. The model-side size
 // asks for far less than HTMLMaxBytes because a reply's text is itself cut at
 // about 60 KiB before it reaches the transcript.
-const HTMLInstructions = "HTML pages: only when the user wants an interactive demo or a page to see running, put one self-contained HTML document in a fenced code block tagged html, with a <title>. " +
-	"The user starts it in an isolated offline preview: no network, so no external scripts, styles, fonts or images (inline everything; data: URLs are fine); " +
-	"no access to files or to Alva; no alert, confirm, prompt, pop-ups, downloads or form submission; storage does not last. " +
-	"Keep the whole page under 40 KiB. Use chart or table blocks for plain data."
+const HTMLInstructions = "Interactive visuals: when the user wants to see and interact with a page in chat, use a fenced code block tagged alva-visual. Inside put one self-contained HTML document with a <title> (under 40 KiB inline), or just the project-relative path of an existing .html file (up to 256 KiB). The completed reply displays it inline. " +
+	"For an HTML code example use a fenced code block tagged html; the user can run it manually. " +
+	"Both previews are offline: no network, host files, Alva APIs, dialogs, form submission or downloads. Inline CSS, scripts and assets; data: URLs work."
 
 // Format limits. A source over HTMLMaxBytes is shown as text, never run.
 const (
@@ -54,6 +57,46 @@ func ParseHTMLBlock(code string) (HTMLBlock, error) {
 		return HTMLBlock{}, errors.New("页面包含空字符")
 	}
 	return HTMLBlock{Title: htmlTitle(code), Source: code, Bytes: len(code)}, nil
+}
+
+// ReadWorkspaceHTML resolves an explicit project-relative HTML visual. The
+// browser rechecks the pinned file identity on every bounded read.
+func (s *HubService) ReadWorkspaceHTML(ctx context.Context, session, branch, name string) (HTMLBlock, error) {
+	name = strings.TrimPrefix(name, "./")
+	if !workspaceReferencePath(name) || !strings.EqualFold(path.Ext(name), ".html") || strings.ContainsAny(name, ":\r\n") {
+		return HTMLBlock{}, errors.New("请使用项目内的 .html 相对路径")
+	}
+	detail, err := s.Store.Detail(ctx, session)
+	if err != nil {
+		return HTMLBlock{}, err
+	}
+	if branch == "" || detail.Session.ActiveBranchID != branch {
+		return HTMLBlock{}, errors.New("项目分支已切换")
+	}
+	browser, err := projectfiles.Open(detail.Session.Workspace)
+	if err != nil {
+		return HTMLBlock{}, err
+	}
+	defer browser.Close()
+	file, err := browser.Pin(ctx, name)
+	if err != nil {
+		return HTMLBlock{}, err
+	}
+	if file.Bytes > HTMLMaxBytes {
+		return HTMLBlock{}, fmt.Errorf("页面超过 %d KiB", HTMLMaxBytes>>10)
+	}
+	var body strings.Builder
+	for int64(body.Len()) < file.Bytes {
+		page, err := browser.ReadBytes(ctx, file, int64(body.Len()))
+		if err != nil {
+			return HTMLBlock{}, err
+		}
+		if len(page.Data) == 0 || int64(body.Len()+len(page.Data)) > file.Bytes {
+			return HTMLBlock{}, projectfiles.ErrChanged
+		}
+		body.Write(page.Data)
+	}
+	return ParseHTMLBlock(body.String())
 }
 
 // htmlTitle reads the first <title> as plain display text: entities decoded,

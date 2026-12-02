@@ -270,10 +270,9 @@ const ContinuePrompt = "请从上次被中断的位置继续完成刚才的回�
 
 const DataBlockInstructions = ChartInstructions + "\n\n" + TableInstructions + "\n\n" + MediaInstructions + "\n\n" + HTMLInstructions
 
-const HTMLInstructions = "HTML pages: only when the user wants an interactive demo or a page to see running, put one self-contained HTML document in a fenced code block tagged html, with a <title>. " +
-	"The user starts it in an isolated offline preview: no network, so no external scripts, styles, fonts or images (inline everything; data: URLs are fine); " +
-	"no access to files or to Alva; no alert, confirm, prompt, pop-ups, downloads or form submission; storage does not last. " +
-	"Keep the whole page under 40 KiB. Use chart or table blocks for plain data."
+const HTMLInstructions = "Interactive visuals: when the user wants to see and interact with a page in chat, use a fenced code block tagged alva-visual. Inside put one self-contained HTML document with a <title> (under 40 KiB inline), or just the project-relative path of an existing .html file (up to 256 KiB). The completed reply displays it inline. " +
+	"For an HTML code example use a fenced code block tagged html; the user can run it manually. " +
+	"Both previews are offline: no network, host files, Alva APIs, dialogs, form submission or downloads. Inline CSS, scripts and assets; data: URLs work."
 
 const HTMLPreviewCSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; " +
 	"img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; " +
@@ -757,6 +756,8 @@ func (s *HubService) ReadWorkspaceFile(ctx context.Context, id string, selection
 func (s *HubService) ReadWorkspaceFileBytes(ctx context.Context, id string, selection WorkspaceReferenceSelection, offset int64) (WorkspaceResourceBody, error)
 
 func (s *HubService) ReadWorkspaceFileImage(ctx context.Context, id string, selection WorkspaceReferenceSelection) (image.Image, error)
+
+func (s *HubService) ReadWorkspaceHTML(ctx context.Context, session, branch, name string) (HTMLBlock, error)
 
 func (s *HubService) ReadWorkspaceMedia(ctx context.Context, id string, selection WorkspaceReferenceSelection) ([]byte, error)
 
@@ -1752,6 +1753,19 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"html"
+	"path"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/QuincySx/Alva/apps/projectfiles"
+)
+
+import (
+	"context"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -2220,15 +2234,6 @@ import (
 	"math"
 	"strconv"
 	"strings"
-	"unicode/utf8"
-)
-
-import (
-	"errors"
-	"fmt"
-	"html"
-	"strings"
-	"unicode"
 	"unicode/utf8"
 )
 

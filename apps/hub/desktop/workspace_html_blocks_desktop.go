@@ -1,6 +1,6 @@
 // INPUT: product.ParseHTMLBlock/HTMLPreviewDocument, the MyGo ui/markdown "html" code-block hook, ui.WebView and ui.DecodeBitmap, an htmlPreviewOpener and Alva Kit buttons and tokens
 // OUTPUT: transcriptHTML: static HTML cards, per-block view state, bounded snapshots and the single live preview of a window with its serial open/close worker and height polling
-// POS: [L7 Hub UI] HTML blocks in the Message Stream: a card until the user runs it, then the window's only live WebView; every other run shows its last snapshot
+// POS: [L7 Hub UI] Inline visuals and user-run HTML examples share one offline WebView per window.
 //go:build desktop
 
 package hubdesktop
@@ -13,6 +13,7 @@ import (
 	"image/draw"
 	"image/png"
 	"math"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -42,12 +43,13 @@ const (
 
 // htmlBlockKey names one HTML block within one message of one session.
 type htmlBlockKey struct {
-	session, row string
-	block        int
+	session, branch, child, row string
+	block                       int
 }
 
 // htmlBlockView survives virtual-list recycling.
 type htmlBlockView struct {
+	offered  bool // An automatic presentation is offered only once per mounted message identity.
 	source   bool
 	copiedAt time.Time
 }
@@ -93,13 +95,19 @@ type htmlPreviewRequest struct {
 	epoch    uint64
 	key      htmlBlockKey
 	document string
+	ctx      context.Context
+	read     func(context.Context) (product.HTMLBlock, error)
 }
 
 // transcriptHTML belongs to one window. Everything but the worker's own
 // fields runs on the UI thread.
 type transcriptHTML struct {
-	open     htmlPreviewOpener // nil: this window cannot run previews
-	dispatch func(func())      // to the UI thread
+	readFile      func(context.Context, string, string, string) (product.HTMLBlock, error)
+	latestReply   func(htmlBlockKey) bool
+	cancelRead    context.CancelFunc
+	branch, child string
+	open          htmlPreviewOpener // nil: this window cannot run previews
+	dispatch      func(func())      // to the UI thread
 
 	parsed    map[string]*htmlParsed
 	views     map[htmlBlockKey]*htmlBlockView
@@ -151,17 +159,40 @@ func (t *transcriptHTML) scope(session, row, text string, streaming bool, build 
 
 func (t *transcriptHTML) bindScope(scope MiddleDocumentScope) func() {
 	session, row, text, streaming := scope.SessionID, scope.RowID, scope.Text, scope.Streaming
+	previousBranch, previousChild := t.branch, t.child
+	t.branch, t.child = scope.BranchID, scope.ChildID
 	previousSession, previousRow, previousText, previousStreaming := t.session, t.row, t.text, t.streaming
 	t.session, t.row, t.text, t.streaming = session, row, text, streaming
 	return func() {
+		t.branch, t.child = previousBranch, previousChild
 		t.session, t.row, t.text, t.streaming = previousSession, previousRow, previousText, previousStreaming
 	}
 }
 
+func (p *NativePage) isLatestVisualReply(key htmlBlockKey) bool {
+	binding := p.transcriptBinding()
+	if p.transcript.MoreAfter() || binding.session != key.session || binding.branch != key.branch || key.child != "" {
+		return false
+	}
+	b, ok := p.transcriptBlocks[key.row]
+	if !ok || b.Kind != product.BlockKindReply || b.Status != product.BlockStatusCompleted || b.Truncated {
+		return false
+	}
+	// Reading older history must not steal a running preview from the current turn.
+	for i := len(p.model.Messages) - 1; i >= 0; i-- {
+		row := p.model.Messages[i]
+		block := p.transcriptBlocks[row.ID]
+		if block.Kind == product.BlockKindUser || block.Kind == product.BlockKindReply {
+			return row.ID == key.row
+		}
+	}
+	return false
+}
+
 // follow stops the live preview once the window shows another session, so a
 // page nobody can see does not keep running.
-func (t *transcriptHTML) follow(session string) {
-	if t != nil && (t.state == htmlStarting || t.state == htmlLive) && t.liveKey.session != session {
+func (t *transcriptHTML) follow(session, branch string) {
+	if t != nil && (t.state == htmlStarting || t.state == htmlLive) && (t.liveKey.session != session || t.liveKey.branch != branch) {
 		t.stop()
 	}
 }
@@ -207,27 +238,59 @@ func (t *transcriptHTML) view(key htmlBlockKey) *htmlBlockView {
 func (t *transcriptHTML) render(c *ui.Context, block *markdown.CodeBlockView) {
 	label := fmt.Sprintf("%s#%d", t.row, block.Index)
 	if block.Open {
-		if t.streaming || !fencedBlockUnclosedAtEnd(block.Code(), t.text, "html") {
+		if t.streaming || !fencedBlockUnclosedAtEnd(block.Code(), t.text, block.Language) {
 			htmlPlaceholder(c, label)
 			return
 		}
 		htmlInvalid(c, block, label, "代码块未闭合")
 		return
 	}
-	e := t.parse(block.Code())
-	if e.err != nil {
-		if t.streaming {
-			htmlPlaceholder(c, label)
-			return
-		}
-		htmlInvalid(c, block, label, e.err.Error())
+	visual := block.Language == "alva-visual"
+	if visual && t.streaming {
+		htmlPlaceholder(c, label)
 		return
 	}
-	key := htmlBlockKey{t.session, t.row, block.Index}
-	t.card(c, block, e.block, key, t.view(key), label)
+	if visual && t.child != "" {
+		markdown.DefaultCodeBlock(c, block)
+		return
+	}
+	key := htmlBlockKey{session: t.session, branch: t.branch, child: t.child, row: t.row, block: block.Index}
+	source := block.Code()
+	file := ""
+	var value product.HTMLBlock
+	if trimmed := strings.TrimSpace(source); visual && trimmed != "" && !strings.HasPrefix(trimmed, "<") {
+		file = trimmed
+		value.Title = file
+	} else {
+		e := t.parse(source)
+		if e.err != nil {
+			if t.streaming {
+				htmlPlaceholder(c, label)
+				return
+			}
+			htmlInvalid(c, block, label, e.err.Error())
+			return
+		}
+		value = e.block
+	}
+	v := t.view(key)
+	run := func() {
+		if file == "" {
+			t.activate(key, value.Source)
+		} else {
+			t.activateFile(key, file)
+		}
+	}
+	if visual && !v.offered && t.open != nil && t.latestReply != nil && t.latestReply(key) {
+		v.offered = true
+		if t.state == htmlIdle || t.liveKey.row != key.row || t.liveKey.session != key.session {
+			run()
+		}
+	}
+	t.card(c, block, value, key, v, label, file, run)
 }
 
-func (t *transcriptHTML) card(c *ui.Context, block *markdown.CodeBlockView, value product.HTMLBlock, key htmlBlockKey, v *htmlBlockView, label string) {
+func (t *transcriptHTML) card(c *ui.Context, block *markdown.CodeBlockView, value product.HTMLBlock, key htmlBlockKey, v *htmlBlockView, label, file string, run func()) {
 	th := c.Theme()
 	live := t.liveKey == key && t.state != htmlIdle
 	ui.Column(c).Label("HTML block "+label).AlignSelf(ui.Stretch).FillWidth().MinWidth(0).Gap(theme.Space2).Padding(theme.Space3).
@@ -239,7 +302,9 @@ func (t *transcriptHTML) card(c *ui.Context, block *markdown.CodeBlockView, valu
 		ui.Row(c).Gap(theme.Space2).AlignItems(ui.Center).Children(func() {
 			kit.Icon(c, icon.Globe, kit.IconProps{})
 			ui.Text(c, title).FontSize(workspaceFontBody).FontWeight(theme.FontWeightStrong).TextColor(th.Text).SingleLine().MinWidth(0).Shrink(1)
-			ui.Text(c, htmlSize(value.Bytes)).FontSize(workspaceFontCaption).TextColor(th.TextMuted).SingleLine().Shrink(0)
+			if file == "" {
+				ui.Text(c, htmlSize(value.Bytes)).FontSize(workspaceFontCaption).TextColor(th.TextMuted).SingleLine().Shrink(0)
+			}
 		})
 		switch {
 		case live && t.state == htmlLive && t.page != nil:
@@ -276,26 +341,32 @@ func (t *transcriptHTML) card(c *ui.Context, block *markdown.CodeBlockView, valu
 			} else {
 				kit.Button(c, "运行预览", kit.ButtonProps{Kind: kit.Ghost, Icon: icon.Play, Key: "html-run", Disabled: t.open == nil,
 					Tooltip: map[bool]string{true: "此窗口不能运行预览", false: htmlPreviewNotice}[t.open == nil],
-					OnClick: func() { t.activate(key, value.Source) }}).Label("Run HTML preview " + label)
+					OnClick: run}).Label("Run HTML preview " + label)
 			}
-			toggle := "查看源码"
-			if v.source {
-				toggle = "隐藏源码"
+			if file == "" {
+				toggle := "查看源码"
+				if v.source {
+					toggle = "隐藏源码"
+				}
+				kit.Button(c, toggle, kit.ButtonProps{Kind: kit.Ghost, Icon: icon.Code, Key: "html-source", OnClick: func() { v.source = !v.source }}).
+					Label("HTML source toggle " + label)
 			}
-			kit.Button(c, toggle, kit.ButtonProps{Kind: kit.Ghost, Icon: icon.Code, Key: "html-source", OnClick: func() { v.source = !v.source }}).
-				Label("HTML source toggle " + label)
 			copyText, copyIcon := "复制源码", icon.Copy
+			copyValue := value.Source
+			if file != "" {
+				copyText, copyValue = "复制路径", file
+			}
 			if left := htmlCopiedFor - c.Now().Sub(v.copiedAt); !v.copiedAt.IsZero() && left > 0 {
 				copyText, copyIcon = "已复制", icon.Check
 				c.After(left)
 			}
 			kit.Button(c, copyText, kit.ButtonProps{Kind: kit.Ghost, Icon: copyIcon, Key: "html-copy", OnClick: func() {
-				c.WriteClipboard(value.Source)
-				c.Announce("已复制 HTML 源码")
+				c.WriteClipboard(copyValue)
+				c.Announce("已复制")
 				v.copiedAt = c.Now()
 			}}).Label("Copy HTML source " + label)
 		})
-		if v.source {
+		if file == "" && v.source {
 			markdown.DefaultCodeBlock(c, block)
 		}
 	})
@@ -311,17 +382,43 @@ func (t *transcriptHTML) startingHeight(key htmlBlockKey) float32 {
 // activate makes key the window's only live preview. The current one, if
 // any, is captured and closed by the worker before the new one opens.
 func (t *transcriptHTML) activate(key htmlBlockKey, source string) {
+	t.startPreview(key, htmlPreviewRequest{document: product.HTMLPreviewDocument(source)})
+}
+
+func (t *transcriptHTML) activateFile(key htmlBlockKey, name string) {
+	if t.readFile == nil || t.open == nil {
+		return
+	}
+	t.startPreview(key, htmlPreviewRequest{read: func(ctx context.Context) (product.HTMLBlock, error) {
+		return t.readFile(ctx, key.session, key.branch, name)
+	}})
+}
+
+func (t *transcriptHTML) startPreview(key htmlBlockKey, req htmlPreviewRequest) {
 	if t.open == nil {
 		return
+	}
+	t.cancelFileRead()
+	if req.read != nil {
+		req.ctx, t.cancelRead = context.WithCancel(context.Background())
 	}
 	t.epoch++
 	t.liveKey, t.state, t.problem, t.page = key, htmlStarting, "", nil
 	t.height = t.startingHeight(key)
-	t.request(htmlPreviewRequest{epoch: t.epoch, key: key, document: product.HTMLPreviewDocument(source)})
+	req.epoch, req.key = t.epoch, key
+	t.request(req)
+}
+
+func (t *transcriptHTML) cancelFileRead() {
+	if t.cancelRead != nil {
+		t.cancelRead()
+		t.cancelRead = nil
+	}
 }
 
 // stop leaves no live preview; the last one keeps its snapshot.
 func (t *transcriptHTML) stop() {
+	t.cancelFileRead()
 	if t.state == htmlIdle {
 		return
 	}
@@ -337,6 +434,7 @@ func (t *transcriptHTML) close() {
 	if t == nil {
 		return
 	}
+	t.cancelFileRead()
 	t.mu.Lock()
 	t.shutdown = true
 	t.mu.Unlock()
@@ -425,6 +523,17 @@ func (t *transcriptHTML) work(open htmlPreviewOpener, done chan struct{}) {
 			continue
 		}
 		retire(true)
+		if req.read != nil {
+			value, err := req.read(req.ctx)
+			if req.ctx.Err() != nil {
+				continue
+			}
+			if err != nil {
+				t.send(func() { t.failed(req.epoch, err) })
+				continue
+			}
+			req.document = product.HTMLPreviewDocument(value.Source)
+		}
 		if req.document == "" {
 			continue
 		}

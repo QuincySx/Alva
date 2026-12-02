@@ -6,6 +6,7 @@
 package hubdesktop
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net"
@@ -697,4 +698,59 @@ func uniqueInts(v []int) map[int]bool {
 		m[x] = true
 	}
 	return m
+}
+
+func TestInlineVisualInNativeTranscript(t *testing.T) {
+	if os.Getenv("ALVA_HTML_SPIKE") != "1" {
+		t.Skip("opt-in native HTML preview")
+	}
+	p, _ := tablePage(t, "页面如下：\n\n```alva-visual\ncomparison.html\n```", false, 1200, 850)
+	source := []byte(`<!doctype html><title>布局对照</title><button data-view="old" onclick="document.getElementById('old').hidden=false;document.getElementById('new').hidden=true">现有布局</button><button data-view="new" onclick="document.getElementById('old').hidden=true;document.getElementById('new').hidden=false">调整后</button><section id="old" hidden>现有布局</section><section id="new">调整后</section>`)
+	if err := os.WriteFile(filepath.Join(p.detail.Session.Workspace, "comparison.html"), source, 0600); err != nil {
+		t.Fatal(err)
+	}
+	win := mygo.NewWindow(mygo.WindowOptions{Title: "Alva inline HTML QA", Width: 1200, Height: 850, Hidden: true, Opacity: .05, Content: ui.View(workspaceStaticView(p))})
+	t.Cleanup(win.Destroy)
+	mygo.RunOnMain(func() {
+		p.window = win
+		p.html.open = newMyGoHTMLPreviewOpener(win)
+		win.SetIgnoreMouseEvents(true)
+		win.ShowInactive()
+		win.Invalidate()
+	})
+	t.Cleanup(func() {
+		var done chan struct{}
+		mygo.RunOnMain(func() { p.html.close(); done = p.html.done })
+		if done != nil {
+			select {
+			case <-done:
+			case <-time.After(10 * time.Second):
+				t.Error("HTML worker did not stop")
+			}
+		}
+	})
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	var page *mygoHTMLPreview
+	var problem string
+	for ctx.Err() == nil {
+		mygo.RunOnMain(func() { page, _ = p.html.page.(*mygoHTMLPreview); problem = p.html.problem })
+		if problem != "" {
+			t.Fatal(problem)
+		}
+		if page != nil {
+			ready, _ := page.page.EvalContext(ctx, `!!document.querySelector('[data-view="old"]')`)
+			if ready == true {
+				break
+			}
+		}
+		time.Sleep(30 * time.Millisecond)
+	}
+	if page == nil || ctx.Err() != nil {
+		t.Fatal("completed reply did not present its file")
+	}
+	result, err := page.page.EvalContext(ctx, `(()=>{const old=document.getElementById("old"),fresh=document.getElementById("new");const initial=old.hidden&&!fresh.hidden;document.querySelector('[data-view="old"]').click();const changed=!old.hidden&&fresh.hidden;document.querySelector('[data-view="new"]').click();return initial&&changed&&old.hidden&&!fresh.hidden})()`)
+	if err != nil || result != true {
+		t.Fatal("comparison did not switch in the transcript", result, err)
+	}
 }

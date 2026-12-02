@@ -1,6 +1,9 @@
 # Alva
 
 Alva 唯一受维护的 Go 实现，桌面外壳与原生 UI 使用 MyGo 自绘，不使用 React 或 npm；WebView 只用于中间窗口的 HTML 内容块（见 [ADR 0013](./docs/adr/0013-module-freeze-and-v1-scope.md)）。
+
+在 Hub 桌面聊天里，可以让助手「做一个能切换前后的对照稿，直接显示在回复里」。助手用 `alva-visual` 围栏返回一份自包含 HTML，或在围栏里单独写当前项目的相对路径（例如 `design/comparison.html`）。最新回复完成后，页面在消息内离线运行。普通 `html` 代码块可手动预览。
+
 SDK、direct harness 与 Hub 保留独立职责。技术栈已正式切换；能力与平台的独立验收边界见
 [MIGRATION.md](./MIGRATION.md)，决策见 [ADR 0012](./docs/adr/0012-go-native-stack.md)。
 

@@ -434,3 +434,77 @@ func TestHubDesktopBindsNothingForPages(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestInlineVisualPresentsOnceAndCanStop(t *testing.T) {
+	reply := strings.Replace(htmlReply(htmlFixture), "```html", "```alva-visual", 1)
+	p, tester, fake := htmlPage(t, reply, false, 1240, 900)
+	settleHTML(t, tester, "automatic HTML visual", func() bool { return p.html.state == htmlLive && len(fake.log()) == 1 })
+	if err := tester.Click("Stop HTML preview " + htmlLabel); err != nil {
+		t.Fatal(err)
+	}
+	settleHTML(t, tester, "stopped", func() bool { return p.html.alive.Load() == 0 })
+	for range 5 {
+		tester.Frame()
+	}
+	if p.html.state != htmlIdle || len(fake.log()) != 2 {
+		t.Fatal("stopped visual restarted", fake.log())
+	}
+	if err := tester.Click("Run HTML preview " + htmlLabel); err != nil {
+		t.Fatal(err)
+	}
+	settleHTML(t, tester, "explicit restart", func() bool { return p.html.state == htmlLive })
+}
+
+func TestInlineVisualFileRetryAndStreaming(t *testing.T) {
+	reply := strings.Replace(htmlReply("design.html"), "```html", "```alva-visual", 1)
+	p, tester, fake := htmlPage(t, reply, false, 1240, 900)
+	settleHTML(t, tester, "missing file", func() bool { return p.html.state == htmlFailed })
+	if len(fake.log()) != 0 {
+		t.Fatal("missing file opened a page")
+	}
+	if err := os.WriteFile(filepath.Join(p.detail.Session.Workspace, "design.html"), []byte(htmlFixture), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := tester.Click("Run HTML preview " + htmlLabel); err != nil {
+		t.Fatal(err)
+	}
+	settleHTML(t, tester, "retried file", func() bool { return p.html.state == htmlLive })
+	if !strings.Contains(fake.documents[0], htmlFixture) {
+		t.Fatal("wrong HTML bytes")
+	}
+	q, stream, unopened := htmlPage(t, reply, true, 1240, 900)
+	stream.Frame()
+	if q.html.state != htmlIdle || len(unopened.log()) != 0 {
+		t.Fatal("streaming page ran")
+	}
+}
+
+func TestInlineVisualDisableCancelsPendingFile(t *testing.T) {
+	p, tester := tablePage(t, "页面如下：\n\n```alva-visual\ncomparison.html\n```", false, 1240, 900)
+	fake := &fakeHTMLPreviews{height: 180}
+	p.html.open = fake.open
+	t.Cleanup(p.html.close)
+	entered, exited := make(chan struct{}), make(chan struct{})
+	p.html.readFile = func(ctx context.Context, session, branch, path string) (product.HTMLBlock, error) {
+		close(entered)
+		<-ctx.Done()
+		close(exited)
+		return product.HTMLBlock{}, ctx.Err()
+	}
+	tester.Frame()
+	select {
+	case <-entered:
+	case <-time.After(3 * time.Second):
+		t.Fatal("read did not start")
+	}
+	p.SetMiddlePluginEnabled("middle.html", false)
+	tester.Frame()
+	select {
+	case <-exited:
+	case <-time.After(3 * time.Second):
+		t.Fatal("disabled visual kept reading")
+	}
+	if len(fake.log()) != 0 || p.html.state != htmlIdle {
+		t.Fatal("disabled preview opened", fake.log())
+	}
+}

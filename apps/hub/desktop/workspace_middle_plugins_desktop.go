@@ -190,6 +190,8 @@ func (p *NativePage) bindMiddlePlugins() {
 	p.charts = newTranscriptCharts()
 	p.tables = newTranscriptTables()
 	p.html = newTranscriptHTML(p.dispatch)
+	p.html.readFile = p.Service.ReadWorkspaceHTML
+	p.html.latestReply = p.isLatestVisualReply
 	p.mermaid = newTranscriptMermaid()
 	p.transcriptMarkdown = &markdown.Options{}
 	both := MiddleSurfaceTranscript | MiddleSurfaceResourceMarkdown
@@ -201,7 +203,9 @@ func (p *NativePage) bindMiddlePlugins() {
 		{ID: "middle.mermaid", Name: "Mermaid 图", Category: UIPluginDynamic, Surfaces: both, Code: map[string]func(*ui.Context, *markdown.CodeBlockView){"mermaid": p.mermaid.render}, NoteBlock: p.mermaid.noteBlock, Scope: func(s MiddleDocumentScope) func() {
 			return p.mermaid.bind(workspaceTranscriptBinding{s.SessionID, s.BranchID, s.Generation, s.ChildID}, s.RowID, s.Text, s.Streaming)
 		}},
-		{ID: "middle.html", Name: "HTML 预览", Category: UIPluginDynamic, Surfaces: MiddleSurfaceTranscript, Code: map[string]func(*ui.Context, *markdown.CodeBlockView){"html": p.html.render}, Scope: p.html.bindScope, Follow: p.html.follow, Reset: p.html.stop, Close: p.html.close},
+		{ID: "middle.html", Name: "HTML 预览", Category: UIPluginDynamic, Surfaces: MiddleSurfaceTranscript, Code: map[string]func(*ui.Context, *markdown.CodeBlockView){"html": p.html.render, "alva-visual": p.html.render}, Scope: p.html.bindScope, Follow: func(session string) {
+			p.html.follow(session, p.transcriptBinding().branch)
+		}, Reset: p.html.stop, Close: p.html.close},
 	}
 	for _, v := range plugins {
 		if err := p.RegisterMiddlePlugin(v); err != nil {

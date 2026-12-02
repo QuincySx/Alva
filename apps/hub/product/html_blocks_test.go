@@ -5,6 +5,8 @@ package product
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -104,7 +106,7 @@ func TestHTMLInstructionsFitBesideTheDataBlocks(t *testing.T) {
 	if n := len(HTMLInstructions); n < 300 || n > 900 {
 		t.Fatalf("HTML instructions are %d bytes", n)
 	}
-	for _, word := range []string{"fenced code block tagged html", "offline", "no network", "<title>", "40 KiB"} {
+	for _, word := range []string{"alva-visual", "project-relative", "fenced code block tagged html", "offline", "no network", "<title>", "40 KiB"} {
 		if !strings.Contains(HTMLInstructions, word) {
 			t.Errorf("instructions do not mention %q", word)
 		}
@@ -113,5 +115,29 @@ func TestHTMLInstructionsFitBesideTheDataBlocks(t *testing.T) {
 	// (integration/engine/process Config.ProductInstructions).
 	if n := len(DataBlockInstructions); n > 4<<10 {
 		t.Fatalf("combined content-block instructions are %d bytes, over the 4 KiB external channel", n)
+	}
+}
+
+func TestWorkspaceHTMLVisualFileScopeAndLimit(t *testing.T) {
+	s, session := resourceService(t)
+	name := "对照.html"
+	page := "<html><title>对照</title>" + strings.Repeat("界", 18000) + "</html>"
+	if err := os.WriteFile(filepath.Join(session.Workspace, name), []byte(page), 0600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.ReadWorkspaceHTML(t.Context(), session.ID, session.ActiveBranchID, "./"+name)
+	if err != nil || got.Source != page || got.Title != "对照" {
+		t.Fatalf("file preview bytes=%d err=%v", got.Bytes, err)
+	}
+	if err := os.WriteFile(filepath.Join(session.Workspace, "large.html"), make([]byte, HTMLMaxBytes+1), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, loc := range []string{"../" + name, filepath.Join(session.Workspace, name), "large.html", "main.go", "https://example.org/page.html"} {
+		if _, err := s.ReadWorkspaceHTML(t.Context(), session.ID, session.ActiveBranchID, loc); err == nil {
+			t.Fatalf("accepted %q", loc)
+		}
+	}
+	if _, err := s.ReadWorkspaceHTML(t.Context(), session.ID, "other-branch", name); err == nil {
+		t.Fatal("foreign branch accepted")
 	}
 }
