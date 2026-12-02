@@ -24,6 +24,8 @@ import (
 	chat "github.com/QuincySx/Alva/apps/ui/chat"
 	"github.com/QuincySx/Alva/integration/llm/provider"
 	"github.com/QuincySx/Alva/platform/storage/session"
+	"github.com/QuincySx/Alva/sdk/agent/security"
+	"github.com/QuincySx/Alva/sdk/kernel/abi"
 )
 
 func persistentFixture(t *testing.T, config direct.Config) (*PersistentPage, *ui.Tester) {
@@ -226,5 +228,67 @@ func TestPersistentNativeApprovalRemainsVisibleInInspectorAndUsesExactRequest(t 
 	raw, err := os.ReadFile(filepath.Join(workspace, "approved.txt"))
 	if err != nil || string(raw) != "native actual approval" || calls.Load() != 2 {
 		t.Fatal("actual UI approval did not settle normal file tool", err)
+	}
+}
+
+func TestDirectLongApprovalKeepsDecisionsVisible(t *testing.T) {
+	p, tester := persistentFixture(t, direct.Config{Demo: true})
+	if err := tester.Click("New session"); err != nil {
+		t.Fatal(err)
+	}
+	pumpPersistent(t, p, tester, func() bool { return p.selected != "" && !p.busy })
+	request := security.ApprovalRequest{ID: "batch", SessionID: p.selected, CallID: "read-files", ToolName: "read-files", InputSummary: "Inspect the selected project files", Effect: abi.Effect{Kind: abi.EffectRead}}
+	for i := 1; i <= 32; i++ {
+		request.Effect.Resources = append(request.Effect.Resources, abi.ResourceClaim{Access: abi.AccessRead, Resource: fmt.Sprintf("reports/file-%02d.txt", i)})
+	}
+	p.approvals = []security.ApprovalRequest{request}
+	for _, height := range []int{680, 480} {
+		tester.SetSize(960, height)
+		for _, pane := range []string{"", "inspector"} {
+			p.pane = pane
+			tester.Frame()
+			body, ok := tester.Find("Permission request details")
+			if !ok || body.H <= 0 {
+				t.Fatal("missing approval viewport", body)
+			}
+			allow, a := tester.Find("Allow once")
+			deny, d := tester.Find("Deny once")
+			if !a || !d || allow.Y < body.Y+body.H || allow.H < 24 || deny.H < 24 || max(allow.Y+allow.H, deny.Y+deny.H) > float32(height) {
+				t.Fatal("decision outside window", pane, height, body, allow, deny)
+			}
+			seen := false
+			for range 40 {
+				last, found := tester.Find("read: reports/file-32.txt")
+				if found && last.H > 0 && last.Y >= body.Y && last.Y+last.H <= body.Y+body.H {
+					seen = true
+					break
+				}
+				tester.Scroll(body.X+20, body.Y+20, 0, 40)
+				tester.Frame()
+			}
+			if !seen {
+				t.Fatal("last resource cannot be reviewed", pane, height)
+			}
+			if after, ok := tester.Find("Allow once"); !ok || after != allow {
+				t.Fatal("scroll moved decision", allow, after)
+			}
+			visited := map[string]bool{}
+			for range 100 {
+				tester.Key(0, ui.KeyTab)
+				for _, label := range []string{"Allow once", "Deny once"} {
+					if tester.Focused(label) {
+						visited[label] = true
+					}
+				}
+				if len(visited) == 2 {
+					break
+				}
+			}
+			if len(visited) != 2 {
+				t.Fatal("decisions not both keyboard reachable", pane, height, visited)
+			}
+			tester.Scroll(body.X+20, body.Y+20, 0, -3000)
+			tester.Frame()
+		}
 	}
 }

@@ -24,7 +24,7 @@
 | Native app | `app_desktop.go` | Window 生命周期、UI-thread 更新与可刷新但不重放执行的订阅 |
 | UI diagnostics | `debug_desktop.go` / `debug_desktop_test.go` | 注册实际model/composer/Send/Stop与own-window PNG，控件禁用状态一致；真实HTTP+MyGo Tester验证中文草稿/不重复执行/Stop等待，不冒充OS窗口验收 |
 | Persistent direct owner view | `persistent_desktop.go` | apps/direct实际会话/历史/附件/Controller订阅与独立权限观察，不用绘制当执行时钟 |
-| Persistent controls | `persistent_view_desktop.go` | MyGo 会话列表与图标分页操作、跨 pane 审批、固定高水位 metadata 与显式 2KiB 原文 Inspector，筛选与导出范围见控件提示 |
+| Persistent controls | `persistent_view_desktop.go` | MyGo 会话列表与图标分页操作、跨 pane 审批的全部资源与原始输入可滚动查阅，允许及拒绝保留在滚动区外；固定高水位 metadata 与显式 2KiB 原文 Inspector，筛选与导出范围见控件提示 |
 | Persistent diagnostics | `persistent_debug_desktop.go` | 实际native语义树与正常创建/选择/草稿/Send/Stop，current Build前拒绝旧scene |
 | Persistent export | `persistent_export_desktop.go` | 实际snapshot的私有JSONL保存，Close等待实际写入owner；不是按UI过滤器删改原事实 |
 | Persistent regressions | `persistent_desktop_test.go` | 实际控件创建/SDK demo/冷Inspector/附件移除、跨Inspector可见actual input和真实once批准写入 |

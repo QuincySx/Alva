@@ -122,7 +122,7 @@ func kitAdoptionCounts(t *testing.T, roots []string) map[string]int {
 // only decrease: a lower real count fails as stale (lower the number or delete the entry), a higher one
 // is a new control outside the kit. K4 migrates these call sites and deletes every entry.
 var kitAdoptionAllowance = map[string]int{
-	"apps/direct/desktop/persistent_view_desktop.go#ui.ButtonBase|ui.Button":                       13,
+	"apps/direct/desktop/persistent_view_desktop.go#ui.ButtonBase|ui.Button":                       11,
 	"apps/direct/desktop/persistent_view_desktop.go#ui.TextInput*|ui.TextArea*":                    5,
 	"apps/hub/desktop/app_desktop.go#ui.ButtonBase|ui.Button":                                      1,
 	"apps/hub/desktop/automation_desktop.go#ui.ButtonBase|ui.Button":                               7,

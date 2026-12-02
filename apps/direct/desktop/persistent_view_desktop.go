@@ -1,5 +1,5 @@
 // INPUT: Actual direct native session/page/composer/approval/Inspector state and MyGo controls; shared chat presentation
-// OUTPUT: PersistentPage.Build with bounded session/history/typed-record views and explicit user actions
+// OUTPUT: PersistentPage.Build with scrollable approval details, pinned decisions and bounded history/typed-record views and explicit user actions
 // POS: [L6 application] Native persistent direct presentation never becomes the conversation fact authority.
 //go:build desktop
 
@@ -106,28 +106,34 @@ ready:
 	})
 }
 func (p *PersistentPage) buildDirectApprovals(c *ui.Context) {
-	shown := p.approvals
-	if len(shown) > 1 {
-		ui.Text(c, fmt.Sprintf("%d permissions pending", len(shown))).Role(ui.RoleStatus).FontSize(11)
-		shown = shown[:1]
+	if len(p.approvals) == 0 {
+		return
 	}
-	for _, request := range shown {
-		request := request
-		ui.Column(c).Gap(4).Children(func() {
-			ui.Text(c, "Permission required: "+request.ToolName+" · "+string(request.Effect.Kind)).Bold()
+	request := p.approvals[0]
+	_, height := c.Size()
+	ui.Column(c.Key("direct-approval-" + request.ID)).FillWidth().Shrink(0).Gap(8).Children(func() {
+		title := "Permission required: " + request.ToolName + " · " + string(request.Effect.Kind)
+		if n := len(request.Effect.Resources); n > 1 {
+			title += fmt.Sprintf(" · %d resources", n)
+		}
+		ui.Text(c, title).Bold()
+		ui.Scroll(c.Key("details")).Label("Permission request details").FillWidth().MaxHeight(min(200, height/3)).KeepScrollbars(true).Shrink(0).Gap(4).Children(func() {
 			ui.Text(c, request.Effect.Description).FontSize(12)
 			for _, resource := range request.Effect.Resources {
-				ui.Text(c, string(resource.Access)+": "+resource.Resource).FontSize(11)
+				ui.Text(c, string(resource.Access)+": "+resource.Resource).FontSize(12)
 			}
 			summary := request.InputSummary
-			ui.TextArea(c.Key("direct-request-"+request.ID), &summary).Label("Requested input — review before allowing").ReadOnly(true).Height(90)
-			ui.Text(c, "Session "+request.SessionID+" · Call "+request.CallID).FontSize(11)
-			ui.Row(c).Gap(8).Children(func() {
-				ui.Button(c.Key("direct-allow-"+request.ID), "Allow once").Disabled(p.approvalBusy).OnClick(func() { p.respond(request.ID, true) })
-				ui.Button(c.Key("direct-deny-"+request.ID), "Deny once").Disabled(p.approvalBusy).OnClick(func() { p.respond(request.ID, false) })
-			})
+			ui.TextArea(c.Key("input"), &summary).Label("Requested input — review before allowing").ReadOnly(true).Height(90).Shrink(0)
+			ui.Text(c, "Session "+request.SessionID+" · Call "+request.CallID).FontSize(11).TextColor(c.Theme().TextMuted)
 		})
-	}
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
+			kit.Button(c, "Allow once", kit.ButtonProps{Key: "allow", Kind: kit.Primary, Disabled: p.approvalBusy, OnClick: func() { p.respond(request.ID, true) }})
+			kit.Button(c, "Deny once", kit.ButtonProps{Key: "deny", Kind: kit.Secondary, Disabled: p.approvalBusy, OnClick: func() { p.respond(request.ID, false) }})
+			if len(p.approvals) > 1 {
+				ui.Text(c, fmt.Sprintf("%d permissions pending", len(p.approvals))).Role(ui.RoleStatus).FontSize(12)
+			}
+		})
+	})
 }
 func (p *PersistentPage) buildDirectInspector(c *ui.Context) {
 	ui.Scroll(c).Label("Inspector workspace").Grow(1).MinHeight(0).Gap(8).Children(func() {
