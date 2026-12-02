@@ -1,5 +1,5 @@
 // INPUT: MyGo ui/markdown, the Alva Kit floating action and the UI-thread-confined presentation model
-// OUTPUT: NativeView, Build and independently composed BuildMessages with optional row rendering/spacing/alignment, visible-row observation and a shared jump to latest
+// OUTPUT: NativeView, Build and independently composed BuildMessages with optional row rendering/spacing/alignment, reading-position control, visible-row observation and a shared jump to latest
 // POS: [L6 shared UI] Native self-drawn chat surface with virtualized keyed rows and explicit actions
 //go:build desktop
 
@@ -203,6 +203,9 @@ func (v *NativeView) buildMessageList(c *ui.Context, conversation bool) {
 
 func (v *NativeView) AtEnd() bool  { return v.list.AtEnd() }
 func (v *NativeView) ScrollToEnd() { v.list.ScrollToEnd() }
+
+// HoldPlace keeps the current reading position as interactive content changes height.
+func (v *NativeView) HoldPlace() { v.list.HoldPlace() }
 
 // ScrollToRow scrolls as little as shows message row i whole, for a product
 // jump to one row; the list applies it as the next frame lays out.

@@ -1,5 +1,5 @@
 // INPUT: product.ParseHTMLBlock/HTMLPreviewDocument, the MyGo ui/markdown "html" code-block hook, ui.WebView and ui.DecodeBitmap, an htmlPreviewOpener and Alva Kit buttons and tokens
-// OUTPUT: transcriptHTML: static HTML cards, per-block view state, bounded snapshots and the single live preview of a window with its serial open/close worker and height polling
+// OUTPUT: transcriptHTML: unframed reply visuals, manual HTML cards, per-block view state, bounded snapshots and the single live preview of a window with its serial open/close worker and height polling
 // POS: [L7 Hub UI] Inline visuals and user-run HTML examples share one offline WebView per window.
 //go:build desktop
 
@@ -104,6 +104,7 @@ type htmlPreviewRequest struct {
 type transcriptHTML struct {
 	readFile      func(context.Context, string, string, string) (product.HTMLBlock, error)
 	latestReply   func(htmlBlockKey) bool
+	holdPlace     func()
 	cancelRead    context.CancelFunc
 	branch, child string
 	open          htmlPreviewOpener // nil: this window cannot run previews
@@ -121,6 +122,7 @@ type transcriptHTML struct {
 	state   htmlLiveState
 	liveKey htmlBlockKey
 	page    htmlPreviewPage
+	visual  *product.HTMLBlock // Source for inline visuals, Title for workspace file references.
 	height  float32
 	problem string
 	epoch   uint64
@@ -237,17 +239,17 @@ func (t *transcriptHTML) view(key htmlBlockKey) *htmlBlockView {
 // render is the Markdown "html" code-block hook.
 func (t *transcriptHTML) render(c *ui.Context, block *markdown.CodeBlockView) {
 	label := fmt.Sprintf("%s#%d", t.row, block.Index)
+	visual := block.Language == "alva-visual"
 	if block.Open {
 		if t.streaming || !fencedBlockUnclosedAtEnd(block.Code(), t.text, block.Language) {
-			htmlPlaceholder(c, label)
+			htmlPlaceholder(c, label, visual)
 			return
 		}
 		htmlInvalid(c, block, label, "代码块未闭合")
 		return
 	}
-	visual := block.Language == "alva-visual"
 	if visual && t.streaming {
-		htmlPlaceholder(c, label)
+		htmlPlaceholder(c, label, visual)
 		return
 	}
 	if visual && t.child != "" {
@@ -265,7 +267,7 @@ func (t *transcriptHTML) render(c *ui.Context, block *markdown.CodeBlockView) {
 		e := t.parse(source)
 		if e.err != nil {
 			if t.streaming {
-				htmlPlaceholder(c, label)
+				htmlPlaceholder(c, label, visual)
 				return
 			}
 			htmlInvalid(c, block, label, e.err.Error())
@@ -280,6 +282,9 @@ func (t *transcriptHTML) render(c *ui.Context, block *markdown.CodeBlockView) {
 		} else {
 			t.activateFile(key, file)
 		}
+		if visual && t.liveKey == key && t.state == htmlStarting {
+			t.visual = &value
+		}
 	}
 	if visual && !v.offered && t.open != nil && t.latestReply != nil && t.latestReply(key) {
 		v.offered = true
@@ -293,29 +298,41 @@ func (t *transcriptHTML) render(c *ui.Context, block *markdown.CodeBlockView) {
 func (t *transcriptHTML) card(c *ui.Context, block *markdown.CodeBlockView, value product.HTMLBlock, key htmlBlockKey, v *htmlBlockView, label, file string, run func()) {
 	th := c.Theme()
 	live := t.liveKey == key && t.state != htmlIdle
-	ui.Column(c).Label("HTML block "+label).AlignSelf(ui.Stretch).FillWidth().MinWidth(0).Gap(theme.Space2).Padding(theme.Space3).
-		Radius(12).Border(1, th.Border).Children(func() {
-		title := value.Title
-		if title == "" {
-			title = "HTML 页面"
-		}
-		ui.Row(c).Gap(theme.Space2).AlignItems(ui.Center).Children(func() {
-			kit.Icon(c, icon.Globe, kit.IconProps{})
-			ui.Text(c, title).FontSize(workspaceFontBody).FontWeight(theme.FontWeightStrong).TextColor(th.Text).SingleLine().MinWidth(0).Shrink(1)
-			if file == "" {
-				ui.Text(c, htmlSize(value.Bytes)).FontSize(workspaceFontCaption).TextColor(th.TextMuted).SingleLine().Shrink(0)
+	visual := block.Language == "alva-visual"
+	running := live && (t.state == htmlStarting || t.state == htmlLive)
+	container := ui.Column(c).Label("HTML block " + label).AlignSelf(ui.Stretch).FillWidth().MinWidth(0).Gap(theme.Space2)
+	if !visual {
+		container.Padding(theme.Space3).Radius(12).Border(1, th.Border)
+	}
+	container.Children(func() {
+		if !visual || (!running && t.snapshots[key] == nil) {
+			title := value.Title
+			if title == "" {
+				title = "HTML 页面"
 			}
-		})
+			ui.Row(c).Gap(theme.Space2).AlignItems(ui.Center).Children(func() {
+				kit.Icon(c, icon.Globe, kit.IconProps{})
+				ui.Text(c, title).FontSize(workspaceFontBody).FontWeight(theme.FontWeightStrong).TextColor(th.Text).SingleLine().MinWidth(0).Shrink(1)
+				if file == "" {
+					ui.Text(c, htmlSize(value.Bytes)).FontSize(workspaceFontCaption).TextColor(th.TextMuted).SingleLine().Shrink(0)
+				}
+			})
+		}
 		switch {
 		case live && t.state == htmlLive && t.page != nil:
-			ui.WebView(c.Key("html-live"), t.page.view()).Label("HTML live "+label).AlignSelf(ui.Stretch).FillWidth().
-				Height(t.height).Radius(theme.RadiusCtrl).Border(1, th.Border)
+			page := ui.WebView(c.Key("html-live"), t.page.view()).Label("HTML live " + label).AlignSelf(ui.Stretch).FillWidth().Height(t.height)
+			if !visual {
+				page.Radius(theme.RadiusCtrl).Border(1, th.Border)
+			}
 			if t.height >= htmlPreviewMaxHeight {
 				htmlCaption(c, "HTML clipped "+label, fmt.Sprintf("页面高于 %d 像素，只显示上部。", htmlPreviewMaxHeight))
 			}
 		case live && t.state == htmlStarting:
-			ui.Column(c).Label("HTML starting " + label).AlignSelf(ui.Stretch).FillWidth().Height(t.startingHeight(key)).
-				Radius(theme.RadiusCtrl).Background(workspacePalette(c).subtle).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
+			placeholder := ui.Column(c).Label("HTML starting " + label).AlignSelf(ui.Stretch).FillWidth().Height(t.startingHeight(key))
+			if visual {
+				break
+			}
+			placeholder.Radius(theme.RadiusCtrl).Background(workspacePalette(c).subtle).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, "正在启动预览…").FontSize(workspaceFontCaption).TextColor(th.TextMuted)
 			})
 		default:
@@ -325,8 +342,10 @@ func (t *transcriptHTML) card(c *ui.Context, block *markdown.CodeBlockView, valu
 				ui.Column(c).Label("HTML snapshot " + label).AlignSelf(ui.Stretch).FillWidth().Gap(theme.Space1).Children(func() {
 					// One pixel per DIP: the page as wide as it ran, from the left.
 					width, _ := snap.bitmap.Size()
-					ui.Image(c.Key("html-snapshot"), snap.bitmap).AlignSelf(ui.Start).Width(float32(width)).MaxWidthPercent(100).Height(snap.height).
-						Fit(ui.Contain).Radius(theme.RadiusCtrl).Border(1, th.Border)
+					image := ui.Image(c.Key("html-snapshot"), snap.bitmap).AlignSelf(ui.Start).Width(float32(width)).MaxWidthPercent(100).Height(snap.height).Fit(ui.Contain)
+					if !visual {
+						image.Radius(theme.RadiusCtrl).Border(1, th.Border)
+					}
 					htmlCaption(c, "HTML snapshot note "+label, "已停止 · 截图")
 				})
 			}
@@ -334,42 +353,78 @@ func (t *transcriptHTML) card(c *ui.Context, block *markdown.CodeBlockView, valu
 		if live && t.state == htmlFailed {
 			htmlCaption(c, "HTML problem "+label, "HTML 预览暂不可用："+t.problem)
 		}
-		ui.Row(c).Label("HTML actions " + label).Gap(theme.Space1).AlignItems(ui.Center).Children(func() {
-			running := live && (t.state == htmlStarting || t.state == htmlLive)
-			if running {
-				kit.Button(c, "停止预览", kit.ButtonProps{Kind: kit.Ghost, Icon: icon.Pause, Key: "html-stop", OnClick: t.stop}).Label("Stop HTML preview " + label)
-			} else {
-				kit.Button(c, "运行预览", kit.ButtonProps{Kind: kit.Ghost, Icon: icon.Play, Key: "html-run", Disabled: t.open == nil,
-					Tooltip: map[bool]string{true: "此窗口不能运行预览", false: htmlPreviewNotice}[t.open == nil],
-					OnClick: run}).Label("Run HTML preview " + label)
-			}
-			if file == "" {
-				toggle := "查看源码"
-				if v.source {
-					toggle = "隐藏源码"
+		if !visual || !running {
+			ui.Row(c).Label("HTML actions " + label).Gap(theme.Space1).AlignItems(ui.Center).Children(func() {
+				if running {
+					kit.Button(c, "停止预览", kit.ButtonProps{Kind: kit.Ghost, Icon: icon.Pause, Key: "html-stop", OnClick: t.stop}).Label("Stop HTML preview " + label)
+				} else {
+					kit.Button(c, "运行预览", kit.ButtonProps{Kind: kit.Ghost, Icon: icon.Play, Key: "html-run", Disabled: t.open == nil,
+						Tooltip: map[bool]string{true: "此窗口不能运行预览", false: htmlPreviewNotice}[t.open == nil],
+						OnClick: run}).Label("Run HTML preview " + label)
 				}
-				kit.Button(c, toggle, kit.ButtonProps{Kind: kit.Ghost, Icon: icon.Code, Key: "html-source", OnClick: func() { v.source = !v.source }}).
-					Label("HTML source toggle " + label)
-			}
-			copyText, copyIcon := "复制源码", icon.Copy
-			copyValue := value.Source
-			if file != "" {
-				copyText, copyValue = "复制路径", file
-			}
-			if left := htmlCopiedFor - c.Now().Sub(v.copiedAt); !v.copiedAt.IsZero() && left > 0 {
-				copyText, copyIcon = "已复制", icon.Check
-				c.After(left)
-			}
-			kit.Button(c, copyText, kit.ButtonProps{Kind: kit.Ghost, Icon: copyIcon, Key: "html-copy", OnClick: func() {
-				c.WriteClipboard(copyValue)
-				c.Announce("已复制")
-				v.copiedAt = c.Now()
-			}}).Label("Copy HTML source " + label)
-		})
+				if file == "" {
+					toggle := "查看源码"
+					if v.source {
+						toggle = "隐藏源码"
+					}
+					kit.Button(c, toggle, kit.ButtonProps{Kind: kit.Ghost, Icon: icon.Code, Key: "html-source", OnClick: func() { v.source = !v.source }}).
+						Label("HTML source toggle " + label)
+				}
+				copyText, copyIcon := "复制源码", icon.Copy
+				copyValue := value.Source
+				if file != "" {
+					copyText, copyValue = "复制路径", file
+				}
+				if left := htmlCopiedFor - c.Now().Sub(v.copiedAt); !v.copiedAt.IsZero() && left > 0 {
+					copyText, copyIcon = "已复制", icon.Check
+					c.After(left)
+				}
+				kit.Button(c, copyText, kit.ButtonProps{Kind: kit.Ghost, Icon: copyIcon, Key: "html-copy", OnClick: func() {
+					c.WriteClipboard(copyValue)
+					c.Announce("已复制")
+					v.copiedAt = c.Now()
+				}}).Label("Copy HTML source " + label)
+			})
+		}
 		if file == "" && v.source {
 			markdown.DefaultCodeBlock(c, block)
 		}
 	})
+}
+
+// replyMenu puts the live visual's controls in its own reply's existing overflow menu.
+func (t *transcriptHTML) replyMenu(c *ui.Context, m *ui.Menu, binding workspaceTranscriptBinding, row string) {
+	if t == nil || t.visual == nil || (t.state != htmlStarting && t.state != htmlLive) {
+		return
+	}
+	key := t.liveKey
+	if key.session != binding.session || key.branch != binding.branch || key.child != binding.child || key.row != row {
+		return
+	}
+	value := t.visual
+	// A delayed menu choice belongs to the preview that opened the menu.
+	id := fmt.Sprintf("html-preview-%d/", t.epoch)
+	m.Separator()
+	if m.Item("停止预览").ID(id + "stop").Chosen() {
+		t.stop()
+		return
+	}
+	label, content := "复制路径", value.Title
+	if value.Source != "" {
+		label, content = "复制源码", value.Source
+		v := t.view(key)
+		toggle := "查看源码"
+		if v.source {
+			toggle = "隐藏源码"
+		}
+		if m.Item(toggle).ID(id + toggle).Chosen() {
+			v.source = !v.source
+		}
+	}
+	if m.Item(label).ID(id + "copy").Chosen() {
+		c.WriteClipboard(content)
+		c.Announce("已复制")
+	}
 }
 
 func (t *transcriptHTML) startingHeight(key htmlBlockKey) float32 {
@@ -404,6 +459,7 @@ func (t *transcriptHTML) startPreview(key htmlBlockKey, req htmlPreviewRequest) 
 	}
 	t.epoch++
 	t.liveKey, t.state, t.problem, t.page = key, htmlStarting, "", nil
+	t.visual = nil
 	t.height = t.startingHeight(key)
 	req.epoch, req.key = t.epoch, key
 	t.request(req)
@@ -423,7 +479,7 @@ func (t *transcriptHTML) stop() {
 		return
 	}
 	t.epoch++
-	t.state, t.page, t.problem = htmlIdle, nil, ""
+	t.state, t.page, t.problem, t.visual = htmlIdle, nil, "", nil
 	t.request(htmlPreviewRequest{epoch: t.epoch})
 }
 
@@ -442,7 +498,7 @@ func (t *transcriptHTML) close() {
 	case t.wake <- struct{}{}:
 	default:
 	}
-	t.state, t.page = htmlIdle, nil
+	t.state, t.page, t.visual = htmlIdle, nil, nil
 }
 
 func (t *transcriptHTML) request(req htmlPreviewRequest) {
@@ -597,7 +653,7 @@ func (t *transcriptHTML) opened(epoch uint64, page htmlPreviewPage, took time.Du
 
 func (t *transcriptHTML) failed(epoch uint64, err error) {
 	if epoch == t.epoch {
-		t.state, t.page, t.problem = htmlFailed, nil, err.Error()
+		t.state, t.page, t.problem, t.visual = htmlFailed, nil, err.Error(), nil
 	}
 }
 
@@ -606,7 +662,11 @@ func (t *transcriptHTML) resized(epoch uint64, height float64, first bool, elaps
 		t.stats.lastFirstHeight, t.stats.lastFirstValue = elapsed, height
 	}
 	if epoch == t.epoch && t.state == htmlLive {
-		t.height = htmlClampHeight(height)
+		next := htmlClampHeight(height)
+		if !first && t.visual != nil && t.height != next && t.holdPlace != nil {
+			t.holdPlace()
+		}
+		t.height = next
 	}
 }
 
@@ -669,7 +729,11 @@ func htmlInvalid(c *ui.Context, block *markdown.CodeBlockView, label, reason str
 	htmlCaption(c, "HTML invalid "+label, "HTML 页面无效："+reason)
 }
 
-func htmlPlaceholder(c *ui.Context, label string) {
+func htmlPlaceholder(c *ui.Context, label string, visual bool) {
+	if visual {
+		htmlCaption(c, "HTML pending "+label, "正在生成 HTML 页面…")
+		return
+	}
 	th := c.Theme()
 	ui.Column(c).Label("HTML pending "+label).AlignSelf(ui.Stretch).FillWidth().Gap(theme.Space2).Padding(theme.Space3).Radius(12).
 		Border(1, th.Border).Children(func() {

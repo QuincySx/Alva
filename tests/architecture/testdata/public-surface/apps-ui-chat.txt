@@ -35,6 +35,8 @@ func (v *NativeView) BuildChat(c *ui.Context)
 
 func (v *NativeView) BuildMessages(c *ui.Context)
 
+func (v *NativeView) HoldPlace()
+
 func (v *NativeView) ScrollToEnd()
 
 func (v *NativeView) ScrollToRow(i int)

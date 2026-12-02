@@ -11,4 +11,4 @@ Model 按实际准入、观察与终态更新；默认保留 64 行，direct 耐
 | 文件 | 职责 |
 |---|---|
 | model.go / model_test.go | 草稿、稳定消息、有界保留、观察重绑与迟到结果拒绝 |
-| view_desktop.go / view_desktop_test.go | MyGo 输入/IME、带可访问名称的 Send/Stop 图标、共享虚拟列表/阅读锚点与Markdown；视口底部的浮动跳转恢复跟随；独立BuildMessages默认居中760、支持产品最大宽度与起始对齐、随主题及系统缩放的正文与可选产品行renderer，VisibleRows只读可见行、ScrollToRow跳到某一行 |
+| view_desktop.go / view_desktop_test.go | MyGo 输入/IME、带可访问名称的 Send/Stop 图标、共享虚拟列表/阅读锚点与Markdown；视口底部的浮动跳转恢复跟随；独立BuildMessages默认居中760、支持产品最大宽度与起始对齐、随主题及系统缩放的正文与可选产品行renderer，VisibleRows只读可见行、ScrollToRow跳到某一行，HoldPlace在交互内容改变行高时保持阅读位置 |

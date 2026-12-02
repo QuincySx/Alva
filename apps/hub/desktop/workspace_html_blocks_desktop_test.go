@@ -439,9 +439,27 @@ func TestInlineVisualPresentsOnceAndCanStop(t *testing.T) {
 	reply := strings.Replace(htmlReply(htmlFixture), "```html", "```alva-visual", 1)
 	p, tester, fake := htmlPage(t, reply, false, 1240, 900)
 	settleHTML(t, tester, "automatic HTML visual", func() bool { return p.html.state == htmlLive && len(fake.log()) == 1 })
-	if err := tester.Click("Stop HTML preview " + htmlLabel); err != nil {
-		t.Fatal(err)
+	block, ok := tester.Find("HTML block " + htmlLabel)
+	page, visible := tester.Find("HTML live " + htmlLabel)
+	if !ok || !visible || block != page || tester.HasText("HTML actions "+htmlLabel) || tester.HasText("计数器演示") {
+		t.Fatalf("visual must fill the reply block without a file header, inset or toolbar: block=%+v page=%+v", block, page)
 	}
+	choose := func(action string) {
+		t.Helper()
+		if err := tester.Click("Message actions " + p.html.liveKey.row); err != nil {
+			t.Fatal(err)
+		}
+		if err := tester.ChooseMenuItem(action); err != nil {
+			t.Fatal(err)
+		}
+	}
+	choose("复制源码")
+	if tester.Clipboard() != htmlFixture+"\n" {
+		t.Fatal("visual menu did not copy the source")
+	}
+	choose("查看源码")
+	choose("隐藏源码")
+	choose("停止预览")
 	settleHTML(t, tester, "stopped", func() bool { return p.html.alive.Load() == 0 })
 	for range 5 {
 		tester.Frame()
@@ -471,6 +489,15 @@ func TestInlineVisualFileRetryAndStreaming(t *testing.T) {
 	settleHTML(t, tester, "retried file", func() bool { return p.html.state == htmlLive })
 	if !strings.Contains(fake.documents[0], htmlFixture) {
 		t.Fatal("wrong HTML bytes")
+	}
+	if err := tester.Click("Message actions " + p.html.liveKey.row); err != nil {
+		t.Fatal(err)
+	}
+	if err := tester.ChooseMenuItem("复制路径"); err != nil {
+		t.Fatal(err)
+	}
+	if tester.Clipboard() != "design.html" {
+		t.Fatalf("copied %q", tester.Clipboard())
 	}
 	q, stream, unopened := htmlPage(t, reply, true, 1240, 900)
 	stream.Frame()
@@ -506,5 +533,36 @@ func TestInlineVisualDisableCancelsPendingFile(t *testing.T) {
 	}
 	if len(fake.log()) != 0 || p.html.state != htmlIdle {
 		t.Fatal("disabled preview opened", fake.log())
+	}
+}
+
+func TestInlineVisualSwitchKeepsReadingPosition(t *testing.T) {
+	// The preceding text makes both layouts scrollable, even with a short page.
+	reply := strings.Repeat("上一段。\n\n", 12) + strings.Replace(htmlReply(htmlFixture), "```html", "```alva-visual", 1)
+	p, tester, fake := htmlPage(t, reply, false, 1000, 720)
+	settleHTML(t, tester, "measured visual", func() bool { return p.html.height == 180 })
+	p.chat.ScrollToEnd()
+	tester.Frame()
+	var label string
+	for _, candidate := range tester.Texts() {
+		if strings.HasPrefix(candidate, "HTML live ") {
+			label = candidate
+			break
+		}
+	}
+	start, ok := tester.Find(label)
+	if !ok || label == "" {
+		t.Fatal("missing live page")
+	}
+	for _, height := range []float64{280, 180, 280, 180} {
+		fake.mu.Lock()
+		fake.height = height
+		fake.mu.Unlock()
+		settleHTML(t, tester, "changed content height", func() bool { return p.html.height == float32(height) })
+		tester.Frame()
+		live, ok := tester.Find(label)
+		if !ok || live.Y != start.Y || live.W != start.W || len(fake.log()) != 1 {
+			t.Fatalf("switch moved or reopened the page: before=%+v after=%+v opens=%v", start, live, fake.log())
+		}
 	}
 }

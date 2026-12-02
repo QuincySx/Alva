@@ -192,6 +192,7 @@ func (p *NativePage) bindMiddlePlugins() {
 	p.html = newTranscriptHTML(p.dispatch)
 	p.html.readFile = p.Service.ReadWorkspaceHTML
 	p.html.latestReply = p.isLatestVisualReply
+	p.html.holdPlace = p.chat.HoldPlace
 	p.mermaid = newTranscriptMermaid()
 	p.transcriptMarkdown = &markdown.Options{}
 	both := MiddleSurfaceTranscript | MiddleSurfaceResourceMarkdown

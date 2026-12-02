@@ -392,6 +392,7 @@ func (p *NativePage) buildWorkspaceTranscriptMessage(c *ui.Context, row view.Mes
 						if model != "" {
 							m.Item("模型：" + model).Disabled(true)
 						}
+						p.html.replyMenu(c, m, binding, row.ID)
 					})
 				})
 			}
