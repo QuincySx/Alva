@@ -259,7 +259,7 @@ func TestWorkspaceTranscriptToolOpensItsTraceStep(t *testing.T) {
 			}
 			for _, label := range []string{"Tool activity icon attempt/tool", "Tool disclosure icon attempt/tool"} {
 				icon, ok := tester.Find(label)
-				if !ok || icon.W != 16 || icon.H != 16 {
+				if !ok || math.Abs(float64(icon.W-16)) > .001 || math.Abs(float64(icon.H-16)) > .001 {
 					t.Fatal("tool icon does not use canonical sixteen pixel geometry", label, icon)
 				}
 			}
