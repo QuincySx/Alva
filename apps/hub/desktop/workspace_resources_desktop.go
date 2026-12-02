@@ -43,6 +43,7 @@ type workspaceProjectFilesRequest struct {
 }
 
 type workspaceResourcesState struct {
+	mediaPreviewTab string
 	session         string
 	sessions        map[string]*workspaceResourceSession
 	page            product.WorkspaceResourcePage
@@ -228,7 +229,7 @@ func (p *NativePage) changedWorkspaceResources() {
 
 func (p *NativePage) observeWorkspaceResources() {
 	for _, panel := range p.resourcePanels {
-		if panel.observe != nil {
+		if !panel.disabled && panel.observe != nil {
 			panel.observe()
 		}
 	}
@@ -536,6 +537,9 @@ func (p *NativePage) loadWorkspaceResource() {
 		return
 	}
 	p.closeWorkspaceResources()
+	if p.resourcePanels.unavailable(tab.Kind) {
+		return
+	}
 	if load := p.resourcePanels.view(tab.Kind).load; load != nil {
 		load(tab)
 		return
@@ -868,6 +872,11 @@ func (p *NativePage) buildWorkspaceResourceContents(c *ui.Context, s *workspaceR
 		}
 		if tab == nil {
 			p.buildWorkspaceResourceLauncher(c)
+			return
+		}
+		if p.resourcePanels.unavailable(tab.Kind) {
+			ui.Text(c, "面板插件未启用或未安装")
+			workspaceIconAction(c, "close-plugin-tab", "关闭标签页", "x").OnClick(func() { p.closeWorkspaceResource(tab.ID) })
 			return
 		}
 		if build := p.resourcePanels.view(tab.Kind).build; build != nil {

@@ -389,6 +389,9 @@ func (p *NativePage) buildSubagentConversationRow(c *ui.Context, key string, row
 	}
 	binding := p.subagentBinding(key)
 	block, shown := conversation.blocks[row.ID]
+	if shown && p.renderPluginRow(c, block, row, binding) {
+		return true
+	}
 	switch {
 	case shown && block.Kind == product.BlockKindUser:
 		p.buildWorkspaceUserBubble(c, row, "任务", nil)

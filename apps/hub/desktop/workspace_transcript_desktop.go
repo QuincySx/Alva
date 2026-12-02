@@ -265,14 +265,21 @@ func newWorkspaceTranscriptRenderer(p *NativePage, options *markdown.Options) fu
 	}
 }
 
+func (p *NativePage) renderPluginRow(c *ui.Context, b product.Block, row view.Message, current workspaceTranscriptBinding) bool {
+	scope := documentScope(MiddleSurfaceTranscript, current, row.ID, row.Text, row.Status == view.Running || row.Status == view.Stopping)
+	for _, v := range p.middlePluginRegistry.plugins {
+		if !p.disabled[v.ID] && v.Surfaces&scope.Surface != 0 && v.RenderRow != nil && v.RenderRow(c, b, scope) {
+			return true
+		}
+	}
+	return false
+}
+
 func (p *NativePage) buildWorkspaceTranscriptRow(c *ui.Context, row view.Message, options *markdown.Options) {
 	current := p.transcriptBinding()
 	if b, ok := p.bindingBlock(current, row.ID); ok {
-		scope := documentScope(MiddleSurfaceTranscript, current, row.ID, row.Text, row.Status == view.Running || row.Status == view.Stopping)
-		for _, v := range p.middlePluginRegistry.plugins {
-			if !p.disabled[v.ID] && v.Surfaces&scope.Surface != 0 && v.RenderRow != nil && v.RenderRow(c, b, scope) {
-				return
-			}
+		if p.renderPluginRow(c, b, row, current) {
+			return
 		}
 	}
 	if row.Role == "Work trace" {

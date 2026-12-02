@@ -120,3 +120,5 @@ ServiceStore组合hub.Store与必须的NativeOwnerResolver；审批直接消费�
 local_engines.go 按宿主提供的引擎规格探测、确认和启停。
 
 | media_blocks.go / media_blocks_test.go | 内联媒体严格 JSON、会话分支产物完整性检查与模型提示 |
+
+workspace_views_resources.go 核对会话分支归属，plugin: 资料标签由桌面插件提供正文。

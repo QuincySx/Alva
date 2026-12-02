@@ -159,6 +159,8 @@ const TimelineTurnChangesSkipped = "turn_changes_skipped"
 
 const TurnOriginContinue = "continue"
 
+const WorkspacePluginKindPrefix = "plugin:"
+
 func (ConnectionKeyEdit) GoString() string
 
 func (ConnectionKeyEdit) String() string
@@ -347,11 +349,17 @@ func (s *CompanionSkillScope) Clone() *CompanionSkillScope
 
 func (s *CompanionSkillScope) Validate() error
 
+func (s *DisabledUIPlugins) UnmarshalJSON(raw []byte) error
+
 func (s ComposerDraftScope) Validate() error
 
 func (s ConnectionSecrets) Keys() []string
 
 func (s ConversationTabSet) Validate() error
+
+func (s DisabledUIPlugins) Enabled(id string) bool
+
+func (s DisabledUIPlugins) MarshalJSON() ([]byte, error)
 
 func (s EngineSpec) DefaultLocalEngine(candidate LocalEngineCandidate, enabledAt int64) (LocalEngine, error)
 
@@ -501,6 +509,10 @@ func ValidLocalPath(path string) bool
 func ValidPendingText(text string) error
 
 func ValidTurnText(text string) error
+
+func ValidUIPluginID(id string) bool
+
+func ValidWorkspacePluginKind(kind string) bool
 
 func ValidateAEP(entries []AEPBundle) error
 
@@ -757,6 +769,13 @@ import (
 import (
 	"encoding/hex"
 	"errors"
+)
+
+import (
+	"encoding/json"
+	"errors"
+	"slices"
+	"strings"
 )
 
 import (
@@ -1365,6 +1384,8 @@ type DiagnosticSpec struct {
 	NativeCommand
 }
 
+type DisabledUIPlugins string
+
 type EngineInteraction struct {
 	Binding PermissionBinding
 	Event   engine.Event
@@ -1887,27 +1908,29 @@ type PreferenceOptions struct {
 }
 
 type PreferenceUpdate struct {
-	ExpectedRevision uint64  `json:"expected_revision"`
-	Theme            *string `json:"theme,omitempty"`
-	Density          *string `json:"density,omitempty"`
-	FontSize         *int    `json:"font_size,omitempty"`
-	ReadingSpacing   *string `json:"reading_spacing,omitempty"`
-	ReducedMotion    *bool   `json:"reduced_motion,omitempty"`
-	SidebarWidth     *int    `json:"sidebar_width,omitempty"`
-	SidebarCollapsed *bool   `json:"sidebar_collapsed,omitempty"`
+	UIPlugin         *UIPluginPreference `json:"ui_plugin,omitempty"`
+	ExpectedRevision uint64              `json:"expected_revision"`
+	Theme            *string             `json:"theme,omitempty"`
+	Density          *string             `json:"density,omitempty"`
+	FontSize         *int                `json:"font_size,omitempty"`
+	ReadingSpacing   *string             `json:"reading_spacing,omitempty"`
+	ReducedMotion    *bool               `json:"reduced_motion,omitempty"`
+	SidebarWidth     *int                `json:"sidebar_width,omitempty"`
+	SidebarCollapsed *bool               `json:"sidebar_collapsed,omitempty"`
 
 	DefaultModel *ModelRoute `json:"default_model,omitempty"`
 }
 
 type Preferences struct {
-	Revision         uint64 `json:"revision"`
-	Theme            string `json:"theme"`
-	Density          string `json:"density"`
-	FontSize         int    `json:"font_size"`
-	ReadingSpacing   string `json:"reading_spacing,omitempty"`
-	ReducedMotion    bool   `json:"reduced_motion"`
-	SidebarWidth     int    `json:"sidebar_width"`
-	SidebarCollapsed bool   `json:"sidebar_collapsed"`
+	DisabledUIPlugins DisabledUIPlugins `json:"disabled_ui_plugins,omitempty"`
+	Revision          uint64            `json:"revision"`
+	Theme             string            `json:"theme"`
+	Density           string            `json:"density"`
+	FontSize          int               `json:"font_size"`
+	ReadingSpacing    string            `json:"reading_spacing,omitempty"`
+	ReducedMotion     bool              `json:"reduced_motion"`
+	SidebarWidth      int               `json:"sidebar_width"`
+	SidebarCollapsed  bool              `json:"sidebar_collapsed"`
 
 	DefaultModel ModelRoute `json:"default_model,omitzero"`
 }
@@ -2258,6 +2281,11 @@ type TurnFileChange struct {
 
 type TurnRecoverer interface {
 	RecoverSession(ctx context.Context, sessionID string) error
+}
+
+type UIPluginPreference struct {
+	ID      string `json:"id"`
+	Enabled bool   `json:"enabled"`
 }
 
 type VersionStore interface {

@@ -148,6 +148,12 @@ func (p *NativePage) currentWorkspaceFileMedia() workspaceFileMediaKey {
 	if tab == nil {
 		return workspaceFileMediaKey{}
 	}
+	if p.resourcePanels.unavailable(tab.Kind) {
+		return workspaceFileMediaKey{}
+	}
+	if r.mediaPreviewTab != tab.ID {
+		return workspaceFileMediaKey{}
+	}
 	source := r.filePages[tab.ID].source
 	if source == nil || source.Path != workspacePreviewPath(tab) || source.BranchID != tab.BranchID {
 		return workspaceFileMediaKey{}

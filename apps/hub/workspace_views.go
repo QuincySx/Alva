@@ -15,6 +15,13 @@ import (
 
 var ErrWorkspaceViewConflict = errors.New("workspace view changed in another window; reload before saving")
 
+const WorkspacePluginKindPrefix = "plugin:"
+
+func ValidWorkspacePluginKind(kind string) bool {
+	slug, ok := strings.CutPrefix(kind, WorkspacePluginKindPrefix)
+	return ok && engineIDPattern.MatchString(slug)
+}
+
 // WorkspaceFileSource pins a metadata search result. It grants no filesystem
 // access; the product reader revalidates its workspace and source identity.
 type WorkspaceFileSource struct {
@@ -106,7 +113,9 @@ func (v WorkspaceView) Validate() error {
 				return errors.New("task tab needs owned team/worker/task IDs")
 			}
 		default:
-			return errors.New("unsupported workspace resource kind")
+			if !ValidWorkspacePluginKind(tab.Kind) || tab.File != nil {
+				return errors.New("unsupported workspace resource kind")
+			}
 		}
 		for _, id := range []string{tab.TeamID, tab.WorkerID, tab.TaskID} {
 			if !valid(id, 256) {

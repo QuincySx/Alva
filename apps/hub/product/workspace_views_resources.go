@@ -158,6 +158,9 @@ func (s *HubService) WorkspaceResource(ctx context.Context, id string, tab hub.W
 	if !owned {
 		return result, hub.ErrNotFound
 	}
+	if hub.ValidWorkspacePluginKind(tab.Kind) {
+		return result, nil
+	}
 	switch tab.Kind {
 	case "file":
 		f := tab.File

@@ -21,6 +21,7 @@ import (
 
 // All fields are confined to the MyGo UI thread, just like NativePage.
 type nativeWindows struct {
+	bind            func(*NativePage) error
 	service         *product.HubService
 	output          io.Writer
 	pages           map[*NativePage]struct{}
@@ -39,6 +40,17 @@ func (m *nativeWindows) open(sessionID string) error {
 		return errors.New("at most eight Hub windows; close another observer before opening one")
 	}
 	p := NewNativePage(m.service)
+	if m.bind != nil {
+		if err := m.bind(p); err != nil {
+			for _, v := range p.middlePluginRegistry.plugins {
+				if v.Close != nil {
+					v.Close()
+				}
+			}
+			p.closeWorkspaceResources()
+			return err
+		}
+	}
 	p.attention.reads = m.attention
 	if m.diagnostics != nil && !m.diagnostics.Closed() {
 		p.diagnosticLog = m.diagnostics.Logger()

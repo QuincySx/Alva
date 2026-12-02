@@ -7,21 +7,23 @@ package hubdesktop
 
 import (
 	"fmt"
-	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/markdown"
 	"testing"
 	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/markdown"
 )
 
 func TestInlineMediaOwnedPlayback(t *testing.T) {
 	p, session := resourcePageFixture(t)
 	data := workspaceGIFTestData(t, 2)
-	writeResourceFiles(t, session.Workspace, map[string]string{"a.gif": string(data), "a.wav": string(workspaceWAVTestData()), "clip.mp4": "movie"})
+	writeResourceFiles(t, session.Workspace, map[string]string{"a.gif": string(data), "b.gif": string(data), "a.wav": string(workspaceWAVTestData()), "clip.mp4": "movie"})
 	m := &p.inlineMedia
 	t.Cleanup(m.reset)
-	for _, item := range []struct{ kind, path string }{{"image", "a.gif"}, {"audio", "a.wav"}, {"video", "clip.mp4"}, {"gif", "a.gif"}} {
+	var firstDecoder <-chan struct{}
+	for _, item := range []struct{ kind, path string }{{"image", "a.gif"}, {"audio", "a.wav"}, {"video", "clip.mp4"}, {"gif", "a.gif"}, {"gif", "b.gif"}} {
 		source := fmt.Sprintf("```media\n{\"kind\":%q,\"path\":%q}\n```", item.kind, item.path)
-		scope := documentScope(MiddleSurfaceTranscript, p.transcriptBinding(), item.kind, source, false)
+		scope := documentScope(MiddleSurfaceTranscript, p.transcriptBinding(), item.path+item.kind, source, false)
 		frame := ui.NewTester(func(c *ui.Context) {
 			p.drainUpdates()
 			p.withMiddleScope(scope, func() { markdown.View(c, source, p.transcriptMarkdown) })
@@ -31,7 +33,7 @@ func TestInlineMediaOwnedPlayback(t *testing.T) {
 		for time.Now().Before(deadline) {
 			frame.Frame()
 			for _, entry := range m.cache {
-				if entry.key.row == item.kind {
+				if entry.key.row == scope.RowID {
 					e = entry
 				}
 			}
@@ -46,11 +48,18 @@ func TestInlineMediaOwnedPlayback(t *testing.T) {
 		if item.kind == "image" && e.bitmap == nil {
 			t.Fatal("no image")
 		}
-		if m.player.player != nil {
+		if firstDecoder == nil && m.player.player != nil || firstDecoder != nil && m.player.decoderClosed != firstDecoder {
 			t.Fatal("autoplay")
 		}
 		if item.kind == "gif" {
 			connectionClick(t, frame, "播放")
+			if firstDecoder != nil {
+				select {
+				case <-firstDecoder:
+				default:
+					t.Fatal("second playback started before first decoder exited")
+				}
+			}
 			for limit := time.Now().Add(4 * time.Second); m.player.player == nil && time.Now().Before(limit); {
 				frame.Frame()
 				time.Sleep(time.Millisecond)
@@ -59,6 +68,13 @@ func TestInlineMediaOwnedPlayback(t *testing.T) {
 				t.Fatal("explicit GIF playback failed", m.player.problem)
 			}
 			done := m.player.decoderClosed
+			if firstDecoder == nil {
+				firstDecoder = done
+				continue
+			}
+			if done == nil || done == firstDecoder || m.playKey.row != scope.RowID {
+				t.Fatal("second decoder did not take ownership")
+			}
 			p.SetMiddlePluginEnabled("middle.media", false)
 			select {
 			case <-done:

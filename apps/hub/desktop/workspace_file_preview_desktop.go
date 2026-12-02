@@ -183,11 +183,12 @@ func (p *NativePage) loadWorkspaceFile(reread, appendRange, raw bool) {
 	previous := read.page
 	binaryAccess := raw && previous.Body.Binary
 	reusePage := !reread && !appendRange && !raw && cached
+	imageEnabled := !p.disabled["preview.image"]
 	pictureCache := r.fileImage
 	if reusePage {
 		r.page = previous
 		r.raw = read.directBinary
-		if !workspaceFileIsImage(previous.Body) || pictureCache.matches(read.source) || read.imageProblem != "" {
+		if !imageEnabled || !workspaceFileIsImage(previous.Body) || pictureCache.matches(read.source) || read.imageProblem != "" {
 			p.syncWorkspaceFileMedia()
 			return
 		}
@@ -258,7 +259,7 @@ func (p *NativePage) loadWorkspaceFile(reread, appendRange, raw bool) {
 			inspection = projectfiles.InspectBinary(next.page.Body.Data)
 		}
 		var picture workspaceFileImage
-		if err == nil && !binaryAccess && workspaceFileIsImage(next.page.Body) {
+		if err == nil && imageEnabled && !binaryAccess && workspaceFileIsImage(next.page.Body) {
 			picture, next.imageProblem, err = p.readWorkspaceFilePicture(ctx, session, location, pictureCache)
 		}
 		p.dispatch(func() {
@@ -409,7 +410,10 @@ func (p *NativePage) buildWorkspaceFilePreview(c *ui.Context, s *workspaceResour
 			change = p.workspaceFileChange(name, false)
 			diffOpen = p.workspaceFileDiffOpen()
 		}
-		markdownFile = workspaceFileMarkdown(name, r.page.Body)
+		x := p.previewContext(tab)
+		x.Raw = false
+		first := p.firstPreview(x)
+		markdownFile = !r.page.Body.Binary && (workspaceFileMarkdown(name, r.page.Body) || first != "" && first != "preview.code")
 		if !diffOpen && r.raw && r.page.Body.Binary && r.problem == "" {
 			binary = r.filePages[tab.ID].binary
 			if binary != nil {
@@ -538,33 +542,8 @@ func (p *NativePage) buildWorkspaceFilePreviewContent(c *ui.Context, s *workspac
 		ui.Spacer(c).Grow(1)
 		return
 	}
-	if !r.raw {
-		if kind := workspaceFileMediaFormat(r.page.Body); kind == workspaceFileMediaAudio || kind == workspaceFileMediaVideo {
-			p.buildWorkspaceFileMedia(c, tab)
-			return
-		}
-		if workspaceFileIsImage(r.page.Body) {
-			p.buildWorkspaceFileImage(c, tab)
-			return
-		}
-	}
-	if r.page.Body.Binary {
-		if !p.buildWorkspaceFileBinary(c, tab) {
-			return
-		}
-	} else {
-		markdown := !r.raw && workspaceFileMarkdown(name, r.page.Body) && (!r.find || r.findQuery == "")
-		if markdown {
-			r.code = nil // Only the visible reader supplies scroll position.
-		}
-		ui.Column(c.Key("file-body")).Label("Resource contents").FillWidth().Grow(1).MinHeight(0).Children(func() {
-			if markdown {
-				scroll := s.scroll[tab.ID]
-				ui.Scroll(c.Key("document")).TrackScroll(scroll).FillWidth().Grow(1).MinHeight(0).Padding(16).Children(func() { p.buildWorkspaceResourceBody(c, s, tab, r.page) })
-			} else {
-				p.buildWorkspaceResourceBody(c, s, tab, r.page)
-			}
-		})
+	if !p.renderFilePreview(c, p.previewContext(tab)) {
+		return
 	}
 	if r.page.Body.HasMore {
 		body := r.page.Body

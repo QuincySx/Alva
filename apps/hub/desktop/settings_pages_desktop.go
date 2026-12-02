@@ -111,6 +111,7 @@ func (p *NativePage) buildPluginsCategory(c *ui.Context) {
 						open                      func()
 					}{
 						{"mcp", "MCP 服务器", "plug", count(hub.CapabilityMCP), p.openMCPSettings},
+						{"ui-plugins", "界面插件", "puzzle", "", func() { p.setPane("ui-plugins") }},
 						{"aep", "扩展插件", "puzzle", count(hub.CapabilityAEP), p.openAEP},
 						{"tools", "工具", "sliders-horizontal", fmt.Sprintf("%d 项已启用", toolsOn), p.openTools},
 						{"commands", "Hooks 与诊断", "terminal", fmt.Sprintf("Hooks %d/%d，诊断 %d/%d", hooksOn, hooks, diagOn, diags), p.openCommands},

@@ -133,6 +133,10 @@ func (p *NativePage) savePreferences() {
 
 // Keep the window's context and save owner alive until storage actually returns.
 func (p *NativePage) guardPreferencesClose(event *mygo.CloseEvent) bool {
+	if p.uiPluginSettings.saving {
+		event.PreventDefault()
+		return true
+	}
 	if !p.preferences.saving {
 		return false
 	}

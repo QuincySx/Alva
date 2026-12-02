@@ -90,3 +90,6 @@ bootstrap的显式DefaultEngine只选择新会话与空Tab初始目标，未配�
 2026-11-16：资料栏项目文件按59系列落地：product提供逐层有界列出/名称优先搜索与64KiB文件读取，desktop持有逐标签目录展开、缓存及最多1MiB预览；不改变执行owner、SDK或WorkspaceView存储结构。
 
 插件可声明探测参数、传输和本机账号策略；内置五项分别位于 engine_codex.go、engine_claude.go、engine_pi.go、engine_agy_acp.go、engine_agy_cli.go。
+
+| ui_plugin_preferences.go / preferences.go | 以单项修订写入保存界面插件选择，旧偏好默认启用，未安装插件的选择随本机应用偏好保留。 |
+| workspace_views.go / workspace_views_test.go | plugin: 标签保存窗口位置，限定 ASCII 标识并拒绝文件与 Git 比较载荷。 |

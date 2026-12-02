@@ -209,3 +209,6 @@ WebView只用于消息流HTML块（html_preview_host_desktop.go是唯一创建�
 | workspace_middle_plugins_desktop.go / workspace_middle_plugins_desktop_test.go | 窗口内注册中栏动态、媒体和消息块插件，按文档进入与退出作用域，支持禁用后回退 Markdown。 |
 
 | workspace_media_blocks_desktop.go / workspace_media_blocks_desktop_test.go | 内联图片缓存、显式播放与窗口生命周期清理 |
+
+| workspace_panels_desktop.go / workspace_preview_plugins_desktop.go | 窗口独立注册右侧面板与按优先级分派的文件预览。弹出窗口通过 RunWithUIPlugins 创建自己的观察者。 |
+| settings_ui_plugins_desktop.go / workspace_right_plugins_desktop_test.go | 设置页提交单个界面插件启停选择，所有窗口观察共享 Preferences。通过 ALVA_UI_PLUGIN_SCREENSHOT_DIR 导出明暗验收图。 |

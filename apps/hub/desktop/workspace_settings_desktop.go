@@ -37,7 +37,7 @@ func workspaceSettingsPane(name string) bool {
 	switch name {
 	case "preferences", "developer", "connections", "gateway", "settings-scope",
 		"settings-plugins", "settings-rules", "settings-data", "settings-security",
-		"settings", "plugins", "tools", "commands", "media-settings", "browser-settings", "memory-settings":
+		"settings", "plugins", "tools", "commands", "media-settings", "browser-settings", "memory-settings", "ui-plugins":
 		return true
 	}
 	return false
@@ -55,7 +55,7 @@ func (p *NativePage) workspaceSettingsCategory() string {
 		return "gateway"
 	case "settings-scope":
 		return p.settingsScope.destination
-	case "settings-plugins", "settings", "plugins", "tools", "commands", "media-settings", "browser-settings", "memory-settings":
+	case "settings-plugins", "settings", "plugins", "tools", "commands", "media-settings", "browser-settings", "memory-settings", "ui-plugins":
 		return "plugins"
 	case "settings-rules":
 		return "rules"

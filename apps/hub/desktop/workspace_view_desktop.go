@@ -15,6 +15,8 @@ func (p *NativePage) workspacePaneBuilder() func(*ui.Context) {
 		return p.buildWaits
 	case "settings":
 		return p.buildSettings
+	case "ui-plugins":
+		return p.buildUIPluginSettings
 	case "plugins":
 		return p.buildAEP
 	case "commands":

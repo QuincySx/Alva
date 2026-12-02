@@ -6,9 +6,11 @@
 package hubdesktop
 
 import (
+	"errors"
 	"github.com/QuincySx/Alva/apps/hub"
 	kiticon "github.com/QuincySx/Alva/apps/ui/kit/icon"
 	"github.com/egoist/mygo/ui"
+	"strings"
 )
 
 type workspacePanelEntry struct {
@@ -45,6 +47,8 @@ type workspacePanelView struct {
 // A panel can contribute related views that share observation and caches.
 // stop is repeatable and only cancels observations owned by this window.
 type workspacePanel struct {
+	id, name      string
+	disabled      bool
 	entries       []workspacePanelEntry
 	views         []workspacePanelView
 	observe, stop func()
@@ -56,17 +60,20 @@ type workspacePanelDirectory []workspacePanel
 
 func (p *NativePage) bindWorkspacePanels() workspacePanelDirectory {
 	return workspacePanelDirectory{
-		p.bindWorkspaceFilesPanel(),
-		p.bindWorkspaceGitPanel(),
-		p.bindWorkspaceGitPinnedPanel(),
-		p.bindWorkspaceBrowserPanel(),
-		p.bindWorkspaceTeamPanel(),
-		p.bindWorkspaceActivityPanel(),
+		identifyPanel("right.files", "项目文件", p.bindWorkspaceFilesPanel()),
+		identifyPanel("right.git", "Git 改动", p.bindWorkspaceGitPanel()),
+		identifyPanel("right.git-pinned", "Git 对比", p.bindWorkspaceGitPinnedPanel()),
+		identifyPanel("right.browser", "浏览器", p.bindWorkspaceBrowserPanel()),
+		identifyPanel("right.team", "协作", p.bindWorkspaceTeamPanel()),
+		identifyPanel("right.activity", "活动", p.bindWorkspaceActivityPanel()),
 	}
 }
 
 func (d workspacePanelDirectory) view(kind string) workspacePanelView {
 	for _, panel := range d {
+		if panel.disabled {
+			continue
+		}
 		for _, view := range panel.views {
 			if view.kind == kind {
 				return view
@@ -79,6 +86,9 @@ func (d workspacePanelDirectory) view(kind string) workspacePanelView {
 func (d workspacePanelDirectory) entries() []workspacePanelEntry {
 	var entries []workspacePanelEntry
 	for _, panel := range d {
+		if panel.disabled {
+			continue
+		}
 		for _, entry := range panel.entries {
 			if entry.isAvailable() {
 				entries = append(entries, entry)
@@ -124,4 +134,123 @@ func (p *NativePage) resetWorkspacePanels(sessionChanged bool) {
 			panel.reset(sessionChanged)
 		}
 	}
+}
+
+func identifyPanel(id, name string, panel workspacePanel) workspacePanel {
+	panel.id, panel.name = id, name
+	return panel
+}
+
+type RightPanelEntry struct {
+	Kind, Title string
+	Icon        kiticon.Name
+	Available   func() bool
+}
+type RightPanelTabAppearance struct {
+	Label, Icon string
+	KitIcon     kiticon.Name
+	Suffix      func(*ui.Context)
+}
+type RightPanelView struct {
+	Kind, Icon string
+	Reader     bool
+	Load, Tick func(*hub.WorkspaceTab)
+	Build      func(*ui.Context, *hub.WorkspaceTab)
+	Describe   func(*hub.WorkspaceTab) RightPanelTabAppearance
+	Match      func(hub.WorkspaceTab, hub.WorkspaceTab) bool
+	Reopen     func(*hub.WorkspaceTab, hub.WorkspaceTab) bool
+}
+type RightPanelPlugin struct {
+	ID, Name      string
+	Entries       []RightPanelEntry
+	Views         []RightPanelView
+	Observe, Stop func()
+	Reset         func(bool)
+	Forget        func(string)
+}
+
+func (p *NativePage) RegisterRightPanelPlugin(v RightPanelPlugin) error {
+	if !hub.ValidUIPluginID(v.ID) || !strings.HasPrefix(v.ID, "right.") || v.Name == "" || len(v.Views) == 0 {
+		return errors.New("invalid right panel plugin")
+	}
+	used := map[string]bool{}
+	for _, old := range p.resourcePanels {
+		if old.id == v.ID {
+			return errors.New("duplicate right panel ID")
+		}
+		for _, view := range old.views {
+			used[view.kind] = true
+		}
+	}
+	panel := workspacePanel{id: v.ID, name: v.Name, observe: v.Observe, stop: v.Stop, reset: v.Reset, forget: v.Forget}
+	own := map[string]bool{}
+	for _, view := range v.Views {
+		if !hub.ValidWorkspacePluginKind(view.Kind) || used[view.Kind] || own[view.Kind] || view.Build == nil {
+			return errors.New("invalid or duplicate right panel view")
+		}
+		own[view.Kind] = true
+		bound := workspacePanelView{kind: view.Kind, icon: view.Icon, reader: view.Reader, load: view.Load, tick: view.Tick, build: view.Build, match: view.Match, reopen: view.Reopen}
+		if view.Describe != nil {
+			bound.describe = func(tab *hub.WorkspaceTab) workspacePanelTab {
+				a := view.Describe(tab)
+				return workspacePanelTab{a.Label, a.Icon, a.KitIcon, a.Suffix}
+			}
+		}
+		panel.views = append(panel.views, bound)
+	}
+	for _, e := range v.Entries {
+		if !own[e.Kind] || e.Title == "" {
+			return errors.New("panel entry requires a matching view")
+		}
+		delete(own, e.Kind)
+		panel.entries = append(panel.entries, workspacePanelEntry{e.Kind, e.Title, e.Icon, e.Available})
+	}
+	panel.disabled = !p.uiPluginSettings.disabled.Enabled(panel.id)
+	p.resourcePanels = append(p.resourcePanels, panel)
+	return nil
+}
+func (p *NativePage) RightPanelPlugins() []UIPluginDescriptor {
+	var out []UIPluginDescriptor
+	for _, v := range p.resourcePanels {
+		out = append(out, UIPluginDescriptor{v.id, v.name, "panel", !v.disabled})
+	}
+	return out
+}
+func (p *NativePage) SetRightPanelPluginEnabled(id string, enabled bool) bool {
+	for i := range p.resourcePanels {
+		v := &p.resourcePanels[i]
+		if v.id != id {
+			continue
+		}
+		if enabled == !v.disabled {
+			return true
+		}
+		v.disabled = !enabled
+		if !enabled && v.stop != nil {
+			v.stop()
+		}
+		if tab := p.workspaceActiveResource(); tab != nil {
+			for _, view := range v.views {
+				if view.kind == tab.Kind {
+					p.loadWorkspaceResource()
+					break
+				}
+			}
+		}
+		if p.window != nil {
+			p.window.Invalidate()
+		}
+		return true
+	}
+	return false
+}
+func (d workspacePanelDirectory) unavailable(kind string) bool {
+	for _, p := range d {
+		for _, v := range p.views {
+			if v.kind == kind {
+				return p.disabled
+			}
+		}
+	}
+	return hub.ValidWorkspacePluginKind(kind)
 }

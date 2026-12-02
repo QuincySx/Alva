@@ -24,14 +24,15 @@ const (
 // Preferences is the committed application appearance, independent of sessions.
 // Revision is a positive SQLite-compatible optimistic concurrency token.
 type Preferences struct {
-	Revision         uint64 `json:"revision"`
-	Theme            string `json:"theme"`
-	Density          string `json:"density"`
-	FontSize         int    `json:"font_size"`
-	ReadingSpacing   string `json:"reading_spacing,omitempty"`
-	ReducedMotion    bool   `json:"reduced_motion"`
-	SidebarWidth     int    `json:"sidebar_width"`
-	SidebarCollapsed bool   `json:"sidebar_collapsed"`
+	DisabledUIPlugins DisabledUIPlugins `json:"disabled_ui_plugins,omitempty"`
+	Revision          uint64            `json:"revision"`
+	Theme             string            `json:"theme"`
+	Density           string            `json:"density"`
+	FontSize          int               `json:"font_size"`
+	ReadingSpacing    string            `json:"reading_spacing,omitempty"`
+	ReducedMotion     bool              `json:"reduced_motion"`
+	SidebarWidth      int               `json:"sidebar_width"`
+	SidebarCollapsed  bool              `json:"sidebar_collapsed"`
 	// DefaultModel is the explicit application default route for new tasks
 	// (Settings › 模型与连接 › 默认模型). Zero means automatic: the first
 	// available route. It only seeds a new task, tab or draft without a route
@@ -67,14 +68,15 @@ func (r ModelRoute) IsZero() bool { return r == ModelRoute{} }
 // PreferenceUpdate changes only supplied fields at the expected revision.
 // Nil fields are unchanged; an update must supply at least one field.
 type PreferenceUpdate struct {
-	ExpectedRevision uint64  `json:"expected_revision"`
-	Theme            *string `json:"theme,omitempty"`
-	Density          *string `json:"density,omitempty"`
-	FontSize         *int    `json:"font_size,omitempty"`
-	ReadingSpacing   *string `json:"reading_spacing,omitempty"`
-	ReducedMotion    *bool   `json:"reduced_motion,omitempty"`
-	SidebarWidth     *int    `json:"sidebar_width,omitempty"`
-	SidebarCollapsed *bool   `json:"sidebar_collapsed,omitempty"`
+	UIPlugin         *UIPluginPreference `json:"ui_plugin,omitempty"`
+	ExpectedRevision uint64              `json:"expected_revision"`
+	Theme            *string             `json:"theme,omitempty"`
+	Density          *string             `json:"density,omitempty"`
+	FontSize         *int                `json:"font_size,omitempty"`
+	ReadingSpacing   *string             `json:"reading_spacing,omitempty"`
+	ReducedMotion    *bool               `json:"reduced_motion,omitempty"`
+	SidebarWidth     *int                `json:"sidebar_width,omitempty"`
+	SidebarCollapsed *bool               `json:"sidebar_collapsed,omitempty"`
 	// DefaultModel replaces the default route; a pointer to the zero route
 	// clears it back to automatic.
 	DefaultModel *ModelRoute `json:"default_model,omitempty"`
@@ -98,6 +100,9 @@ func DefaultPreferences() Preferences {
 }
 
 func (p Preferences) Validate() error {
+	if err := p.DisabledUIPlugins.validate(); err != nil {
+		return fmt.Errorf("%w: %v", ErrInvalidPreferences, err)
+	}
 	options := PreferenceChoices()
 	if p.Revision == 0 || p.Revision > math.MaxInt64 {
 		return fmt.Errorf("%w: revision", ErrInvalidPreferences)
@@ -134,7 +139,7 @@ func (p Preferences) Apply(update PreferenceUpdate) (Preferences, error) {
 	if err := p.Validate(); err != nil {
 		return Preferences{}, err
 	}
-	if update.ExpectedRevision == 0 || update.Theme == nil && update.Density == nil && update.FontSize == nil && update.ReadingSpacing == nil && update.ReducedMotion == nil && update.SidebarWidth == nil && update.SidebarCollapsed == nil && update.DefaultModel == nil {
+	if update.ExpectedRevision == 0 || update.Theme == nil && update.Density == nil && update.FontSize == nil && update.ReadingSpacing == nil && update.ReducedMotion == nil && update.SidebarWidth == nil && update.SidebarCollapsed == nil && update.DefaultModel == nil && update.UIPlugin == nil {
 		return Preferences{}, fmt.Errorf("%w: expected revision and at least one change required", ErrInvalidPreferences)
 	}
 	if update.ExpectedRevision != p.Revision {
@@ -166,6 +171,13 @@ func (p Preferences) Apply(update PreferenceUpdate) (Preferences, error) {
 	}
 	if update.DefaultModel != nil {
 		p.DefaultModel = *update.DefaultModel
+	}
+	if update.UIPlugin != nil {
+		v, err := p.DisabledUIPlugins.change(*update.UIPlugin)
+		if err != nil {
+			return Preferences{}, fmt.Errorf("%w: %v", ErrInvalidPreferences, err)
+		}
+		p.DisabledUIPlugins = v
 	}
 	p.Revision++
 	if err := p.Validate(); err != nil {

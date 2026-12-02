@@ -7,8 +7,8 @@ package hubdesktop
 
 import (
 	"errors"
+	"github.com/QuincySx/Alva/apps/hub"
 	"maps"
-	"regexp"
 	"strings"
 
 	"github.com/QuincySx/Alva/apps/hub/product"
@@ -62,8 +62,6 @@ type MiddlePlugin struct {
 	Reset, Close func()
 }
 
-var uiPluginID = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
-
 type middlePluginRegistry struct {
 	inlineMedia     inlineMedia
 	plugins         []MiddlePlugin
@@ -77,7 +75,7 @@ type middlePluginRegistry struct {
 }
 
 func (p *NativePage) RegisterMiddlePlugin(plugin MiddlePlugin) error {
-	if !uiPluginID.MatchString(plugin.ID) || !strings.HasPrefix(plugin.ID, "middle.") || strings.TrimSpace(plugin.Name) == "" || plugin.Surfaces == 0 || plugin.Surfaces & ^(MiddleSurfaceTranscript|MiddleSurfaceResourceMarkdown) != 0 {
+	if !hub.ValidUIPluginID(plugin.ID) || !strings.HasPrefix(plugin.ID, "middle.") || strings.TrimSpace(plugin.Name) == "" || plugin.Surfaces == 0 || plugin.Surfaces & ^(MiddleSurfaceTranscript|MiddleSurfaceResourceMarkdown) != 0 {
 		return errors.New("invalid middle plugin identity or surface")
 	}
 	if plugin.Category != UIPluginDynamic && plugin.Category != UIPluginMedia && plugin.Category != UIPluginBlock {
@@ -101,6 +99,9 @@ func (p *NativePage) RegisterMiddlePlugin(plugin MiddlePlugin) error {
 		}
 	}
 	plugin.Code = maps.Clone(plugin.Code)
+	if p.uiPluginSettings.revision != 0 {
+		p.disabled[plugin.ID] = !p.uiPluginSettings.disabled.Enabled(plugin.ID)
+	}
 	p.middlePluginRegistry.plugins = append(p.middlePluginRegistry.plugins, plugin)
 	p.refreshMiddleOptions()
 	return nil

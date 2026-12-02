@@ -97,6 +97,8 @@ type NativePage struct {
 	toolBlocks               workspaceToolBlocks
 	interactionCards         workspaceInteractionCards
 	middlePluginRegistry
+	uiPluginSettings               uiPluginSettings
+	previewPlugins                 []RightPreviewPlugin
 	transcriptMarkdown             *markdown.Options // the Message Stream's, shared with sub-agent conversations
 	trace                          workspaceTraceState
 	subagents                      workspaceSubagentsState
@@ -226,20 +228,27 @@ func NewNativePage(service *product.HubService) *NativePage {
 	chat.Send = page.send
 	chat.Stop = page.stop
 	page.bindMiddlePlugins()
+	page.bindPreviewPlugins()
+	page.observeUIPlugins()
 	chat.RenderMessage = newWorkspaceTranscriptRenderer(page, page.transcriptMarkdown)
 	page.observeGateway()
 	return page
 }
 func Run(service *product.HubService) error {
-	return runNative(service, nil, nil)
+	return runNative(service, nil, nil, nil)
 }
 
 // RunDiagnosed is opt-in own-window QA instrumentation, not a production default
 // or a substitute for observing real native controls through accessibility.
 func RunDiagnosed(service *product.HubService, diagnostics *debug.Server, output io.Writer) error {
-	return runNative(service, diagnostics, output)
+	return runNative(service, diagnostics, output, nil)
 }
-func runNative(service *product.HubService, diagnostics *debug.Server, output io.Writer) error {
+
+// RunWithUIPlugins binds fresh plugin state for every native or detached window.
+func RunWithUIPlugins(service *product.HubService, bind func(*NativePage) error) error {
+	return runNative(service, nil, nil, bind)
+}
+func runNative(service *product.HubService, diagnostics *debug.Server, output io.Writer, bind func(*NativePage) error) error {
 	var attention *navigationAttentionReads
 	if baseline, err := service.Conversations.NavigationAttentionBaseline(context.Background()); err == nil {
 		attention = &navigationAttentionReads{baseline: baseline}
@@ -251,7 +260,7 @@ func runNative(service *product.HubService, diagnostics *debug.Server, output io
 			return err
 		}
 	}
-	windows := &nativeWindows{service: service, output: output, pages: make(map[*NativePage]struct{}), diagnostics: diagnostics, attention: attention}
+	windows := &nativeWindows{bind: bind, service: service, output: output, pages: make(map[*NativePage]struct{}), diagnostics: diagnostics, attention: attention}
 	if output != nil {
 		fmt.Fprintln(output, "native_qa: register WhenReady; no task/session auto-start")
 		time.AfterFunc(3*time.Second, func() { fmt.Fprintf(output, "native_qa: ready watchdog App.IsReady=%v\n", mygo.App.IsReady()) })
@@ -1040,6 +1049,7 @@ func (p *NativePage) Build(c *ui.Context) {
 		defer p.diagnosticFrame()
 	}
 	p.drainUpdates()
+	p.observeUIPlugins()
 	for _, v := range p.middlePluginRegistry.plugins {
 		if v.Follow != nil && !p.disabled[v.ID] {
 			v.Follow(p.selected)
