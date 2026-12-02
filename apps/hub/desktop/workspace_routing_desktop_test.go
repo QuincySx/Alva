@@ -6,6 +6,7 @@
 package hubdesktop
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/QuincySx/Alva/apps/hub"
@@ -88,5 +89,52 @@ func TestConversationMenuReturnsToMessagesFromRouting(t *testing.T) {
 				t.Fatal("return changed the task or its unsent draft")
 			}
 		})
+	}
+}
+
+func TestInspectorRecordsOwnThePageUntilDetailsAreRequested(t *testing.T) {
+	p, _, _ := transcriptPageFixture(t, false, false)
+	tester := ui.NewTester(workspaceStaticView(p), 960, 680)
+	if err := workspaceTestMenu(tester, "Inspector"); err != nil {
+		t.Fatal(err)
+	}
+	settlePage(t, tester, p)
+	list, ok := tester.Find("执行记录列表")
+	if !ok || list.H <= 180 || len(p.inspectPage.Entries) < 5 {
+		t.Fatal("records did not get the main reading area", list, p.problem)
+	}
+	for _, name := range []string{"记录原文内容", "导出快照全部记录", "原生会话 · " + p.inspectPage.NativeID} {
+		if _, ok := tester.Find(name); ok {
+			t.Fatalf("unsolicited inspector detail %q", name)
+		}
+	}
+	connectionClick(t, tester, "来源")
+	if !tester.HasText("原生会话 · " + p.inspectPage.NativeID) {
+		t.Fatal("source did not disclose the current native session")
+	}
+	connectionClick(t, tester, "导出")
+	if tester.HasText("原生会话 · " + p.inspectPage.NativeID) {
+		t.Fatal("source stayed open under export")
+	}
+	connectionClick(t, tester, "导出快照全部记录")
+	settlePage(t, tester, p)
+	if _, ok := tester.Find("导出回执"); !ok || p.inspectExportPath == "" {
+		t.Fatal("the actual export receipt is missing", p.problem)
+	}
+	connectionClick(t, tester, "导出")
+	connectionClick(t, tester, "工具")
+	if p.inspectGroup != "Tools" || tester.HasText("model_intent") {
+		t.Fatal("tool filter did not take effect")
+	}
+	connectionClick(t, tester, "全部")
+	entry := p.inspectPage.Entries[0]
+	connectionClick(t, tester, fmt.Sprintf("记录 %d · %s", entry.Sequence, entry.Summary))
+	settlePage(t, tester, p)
+	if _, ok := tester.Find("记录原文内容"); !ok || p.inspectURI != entry.Value.URI || p.inspectText.Text == "" {
+		t.Fatal("selected record did not open its bounded original", p.problem)
+	}
+	connectionClick(t, tester, "关闭原文")
+	if _, ok := tester.Find("记录原文内容"); ok {
+		t.Fatal("closing the original did not restore the list")
 	}
 }

@@ -204,6 +204,7 @@ type sessionViewState struct {
 	inspectBranch               string
 	inspectLoadedQuery          string
 	inspectGroup                string
+	inspectOptions              string
 	inspectExportPath           string
 	inspectPage                 product.InspectorPage
 	inspectText                 agentcontext.TextPage
