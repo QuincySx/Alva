@@ -1698,3 +1698,29 @@ func TestWorkspaceMiddleClickClosesOnlyPressedTab(t *testing.T) {
 		t.Fatal("middle release did not close just the background tab", saved, err)
 	}
 }
+
+func TestResourceCloseShortcutUsesCurrentFocus(t *testing.T) {
+	p, session := resourcePageFixture(t)
+	tester := ui.NewTester(func(c *ui.Context) { c.DisableAnimations(); p.Build(c) }, 1280, 740)
+	s := p.workspaceResourceSession()
+	settleResource(t, p, tester, func() bool { return s.loaded })
+	p.openWorkspacePanel()
+	for _, kind := range []string{"artifacts", "files"} {
+		p.openWorkspaceResource(hub.WorkspaceTab{Kind: kind, Title: kind, BranchID: session.ActiveBranchID})
+	}
+	settleResource(t, p, tester, func() bool { return !s.saving && !p.resources.loading })
+	connectionClick(t, tester, "Select resource artifacts")
+	tester.Key(ui.Cmd, ui.KeyW)
+	if len(s.view.Tabs) != 1 || s.view.Tabs[0].Kind != "files" {
+		t.Fatalf("resource shortcut left %+v", s.view.Tabs)
+	}
+	// An explicit chat focus must override a previous hit in the resource pane.
+	p.resources.panelFocus = false
+	p.resources.shellFocus = true
+	p.resources.panelPointer = true
+	p.closeFocusedResourceOrWindow()
+	if len(s.view.Tabs) != 1 {
+		t.Fatal("chat shortcut removed a resource")
+	}
+	settleResource(t, p, tester, func() bool { return !s.saving })
+}

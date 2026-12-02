@@ -43,25 +43,27 @@ type workspaceProjectFilesRequest struct {
 }
 
 type workspaceResourcesState struct {
-	mediaPreviewTab string
-	session         string
-	sessions        map[string]*workspaceResourceSession
-	page            product.WorkspaceResourcePage
-	loading         bool
-	openRequested   bool
-	emptyOpen       bool
-	suppressed      bool // Explicit advanced navigation hides, but does not close, saved tabs.
-	problem, query  string
-	tabNotice       string
-	reveal          string
-	popout          string
-	epoch           uint64
-	cancel          context.CancelFunc
-	resize          workspaceSplitterState
-	raw, metadata   bool
-	find, findFocus bool
-	findQuery       string
-	markdown        markdown.Options
+	// Keyboard focus wins over the last pointer hit on a non-focusable surface.
+	shellFocus, panelFocus, panelPointer bool
+	mediaPreviewTab                      string
+	session                              string
+	sessions                             map[string]*workspaceResourceSession
+	page                                 product.WorkspaceResourcePage
+	loading                              bool
+	openRequested                        bool
+	emptyOpen                            bool
+	suppressed                           bool // Explicit advanced navigation hides, but does not close, saved tabs.
+	problem, query                       string
+	tabNotice                            string
+	reveal                               string
+	popout                               string
+	epoch                                uint64
+	cancel                               context.CancelFunc
+	resize                               workspaceSplitterState
+	raw, metadata                        bool
+	find, findFocus                      bool
+	findQuery                            string
+	markdown                             markdown.Options
 	// A path jump first resolves the file, then waits for the tab view if needed.
 	pathOpen *workspacePathOpen
 	pending  *workspacePendingResource
@@ -710,6 +712,12 @@ func (p *NativePage) buildWorkspaceResources(c *ui.Context, split bool) {
 	s := p.workspaceResourceSession()
 	width, _ := c.Size()
 	panel := ui.Column(c.Key("resource-workspace")).Label("Resource workspace").FillHeight().MinWidth(0).Gap(workspaceRegionGap)
+	p.resources.panelFocus = panel.FocusWithin()
+	panel.ObserveInput(func(ev ui.InputEvent) {
+		if ev.Kind == ui.InputPointerDown {
+			p.resources.panelPointer = true
+		}
+	})
 	if !split {
 		panel.Grow(1).FillWidth().Transition(workspacePaneTransition())
 	} else {

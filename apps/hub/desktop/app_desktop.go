@@ -285,6 +285,7 @@ func runNative(service *product.HubService, diagnostics *debug.Server, output io
 	}()
 	mygo.App.OnNotificationClick(windows.openAttention)
 	mygo.App.WhenReady(func() {
+		windows.installCloseMenu()
 		go newAttentionObserver(service).run(observerCtx, 2*time.Second)
 		if output != nil {
 			fmt.Fprintln(output, "native_qa: App ready; creating actual self-drawn window")
@@ -1024,6 +1025,8 @@ func (p *NativePage) sessionLabel(session hub.Session) string {
 }
 
 func (p *NativePage) Build(c *ui.Context) {
+	p.resources.panelFocus, p.resources.shellFocus = false, false
+	c.OnShortcut(ui.Cmd, ui.KeyW, func() { p.closeFocusedResourceOrWindow() })
 	p.attention.frame = navigationAttentionFrame{}
 	c.OnShortcut(ui.Cmd, ui.KeyK, p.openWorkspaceSearch)
 	if p.Service.Preferences != nil {
@@ -1072,7 +1075,13 @@ func (p *NativePage) buildWorkspaceBody(c *ui.Context) {
 		p.buildWorkspaceSettings(c)
 		return
 	}
-	workspaceShell(c).Children(func() {
+	shell := workspaceShell(c)
+	p.resources.shellFocus = shell.FocusWithin()
+	shell.ObserveInput(func(ev ui.InputEvent) {
+		if ev.Kind == ui.InputPointerDown {
+			p.resources.panelPointer = false
+		}
+	}).Children(func() {
 		resourceWindow := p.workspaceResourcesFullWidth()
 		p.buildWorkspaceSidebar(c)
 		if !resourceWindow {

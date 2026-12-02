@@ -35,6 +35,42 @@ type nativeWindows struct {
 	restored bool
 }
 
+// AppKit handles menu key equivalents before the MyGo view receives them.
+func (m *nativeWindows) installCloseMenu() {
+	if runtime.GOOS != "darwin" {
+		return
+	}
+	closeItem := &mygo.MenuItem{Label: "关闭", Accelerator: "Cmd+W", Click: func(_ *mygo.MenuItem, win *mygo.Window) {
+		if win == nil {
+			return
+		}
+		for page := range m.pages {
+			if page.window == win {
+				page.closeFocusedResourceOrWindow()
+				return
+			}
+		}
+		win.Close()
+	}}
+	mygo.App.SetMenu(mygo.NewMenu([]*mygo.MenuItem{{Role: mygo.RoleAppMenu}, {Role: mygo.RoleFileMenu, Submenu: []*mygo.MenuItem{closeItem}}, {Role: mygo.RoleEditMenu}, {Role: mygo.RoleViewMenu}, {Role: mygo.RoleWindowMenu}}))
+}
+
+func (p *NativePage) closeFocusedResourceOrWindow() {
+	r := &p.resources
+	if !p.isWorkspaceSettings() && p.workspaceResourcesVisible() && (r.panelFocus || !r.shellFocus && r.panelPointer) {
+		if tab := p.workspaceActiveResource(); tab != nil {
+			p.closeWorkspaceResource(tab.ID)
+			if p.window != nil {
+				p.window.Invalidate()
+			}
+			return
+		}
+	}
+	if runtime.GOOS == "darwin" && p.window != nil {
+		p.window.Close()
+	}
+}
+
 func (m *nativeWindows) open(sessionID string) error {
 	if len(m.pages) >= 8 {
 		return errors.New("at most eight Hub windows; close another observer before opening one")
