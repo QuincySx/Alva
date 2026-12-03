@@ -58,6 +58,6 @@ Middleware 注入。确有缺陷可审计修复；抽象合并须先说明独立
 | `tests/` | architecture 静态闸/公开快照/分形检查与独立 extensibility 消费者实验 |
 | `examples/` | 独立go.mod的SDK消费者与standalone WASIp1 AEP插件；不进入生产依赖 |
 | `tools/` | 显式维护与窗口验收；产品开发者测试/评估位于apps/developer，由CLI/Hub调用 |
-| `docs/` | 当前架构、使用说明、治理/ADR、MyGo候选混合界面验证、SmallPen桌面原型与完整 history；实现状态以根 MIGRATION.md 为准，设计原型不改变生产栈 |
+| `docs/` | 当前架构、使用说明、桌面产品逐项对照、治理/ADR、MyGo候选混合界面验证、SmallPen桌面原型与完整 history；实现状态以根 MIGRATION.md 为准，设计原型不改变生产栈 |
 | `.github/` | 唯一维护的 Go CI，无 Rust 构建/测试工作流 |
 | `CONTEXT.md` | 领域词汇，不替代实际接口或验收记录 |

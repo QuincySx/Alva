@@ -4,6 +4,8 @@
 架构决定与原因见 [ADR 0013](./adr/0013-module-freeze-and-v1-scope.md)，实际进度与验收证据仍以根
 [MIGRATION](../MIGRATION.md) 为准。顺序可以调整，调整时更新本页。
 
+12 月 4 日的桌面日用对照记录了多附件混发、设置查找和各旅程待复演的动作。[Cindy、ORCA 与 Alma 逐项对照](PRODUCT-PARITY.md)
+
 ## Cindy 桌面功能对照 · 资料标签（2026-12-02）
 
 本批从整理一个会话的右栏资料入手。Cindy 的对照版本固定为 `73c2404c`。Alva 已支持切换、左右移动、单项关闭、在独立窗口打开及收回。[Cindy 标签菜单与中键事件](https://github.com/makecindy/cindy/blob/73c2404c95b4b8b59e14190d430610134d955c95/apps/desktop/src/renderer/features/right-sidebar/TabBar.tsx#L575-L660) · [Alva 资料窗口归属](../apps/hub/desktop/windows_desktop.go)

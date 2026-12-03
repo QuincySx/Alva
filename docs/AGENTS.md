@@ -13,6 +13,7 @@ Do not treat archived Rust paths or competitor examples as active implementation
 | ARCHITECTURE.md | Current Go architecture、owners、Hub页面/服务/存储映射、typed输入草稿与只读计划准入及交互行为验收、UI/问答/权限分工、模型工具名称及独立开发者测试/评估、same-Turn等待和共享存储插口 |
 | USAGE.md | Root-run commands、live/demo/HTTP、Hub开发实测复用正式数据与隔离测试、正式Hub工作台/首发附件/命令Skills与项目引用/只读计划/设置返回/项目选择、外观设置与revision API、SDK/WASM作者插件、compatibility、CLI选项/Other/审批/等待、显式本机CLI配置复用及原生UI诊断、独立test/eval及storage conformance |
 | HUB-FLOWS.md | 业务owner与各层职责、逐模块UI/SPEC/服务/存储对齐顺序与关闭条件、用户动作到服务/SQLite事实的可重复验收入口、真实Codex与fixture边界、带稳定编号/关闭条件的已知未闭环账；非完整需求总表，不据测试数计算产品完成率 |
+| PRODUCT-PARITY.md | Cindy、ORCA 与 Alma 版本依据，混合附件实测及九条桌面主旅程的逐动作差异和复演条件 |
 | MODEL-EVALUATION.md | 公开原题基线、现有诊断与备选设计、人工指导记录及逐项评分 |
 | benchmarks/swe-atlas/ | 固定上游版本的一道 kitty 仓库架构原题，含原版环境、评分器、参考答案与许可 |
 | SOFTWARE-ARCHITECTURE-EVALS.md | 软件架构公开题库、可检查的样题、评分依据与适用范围 |
