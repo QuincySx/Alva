@@ -117,6 +117,9 @@ func (m *nativeWindows) open(sessionID string) error {
 	p.html.open = newMyGoHTMLPreviewOpener(p.window)
 	m.pages[p] = struct{}{}
 	hideMedia := func() {
+		if v := p.draftPreviews.open; v != nil && v.movie {
+			p.draftPreviews.close()
+		}
 		p.inlineMedia.stop()
 		p.resources.fileMedia.reset()
 		for _, g := range p.dockReaders {
@@ -134,6 +137,7 @@ func (m *nativeWindows) open(sessionID string) error {
 				v.Close()
 			}
 		}
+		p.draftPreviews.clear()
 		p.referenceOwner.close()
 		p.closeWorkspaceResources()
 		p.resources.fileMedia.close()

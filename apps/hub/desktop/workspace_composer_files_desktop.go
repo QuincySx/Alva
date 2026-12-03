@@ -255,7 +255,7 @@ func (p *NativePage) buildWorkspaceCapturedFileCards(c *ui.Context) {
 				p.buildComposerPicture(c, selection, f)
 				continue
 			}
-			if f.Text {
+			if f.Text || workspaceFileMediaFormat(product.WorkspaceResourceBody{Title: f.Name, MediaType: f.MediaType, Binary: !f.Text}) == workspaceFileMediaVideo {
 				title, subtitle := f.Name, formatBytes(f.Bytes)
 				if isPastedDraftText(f) {
 					pasteNumber++

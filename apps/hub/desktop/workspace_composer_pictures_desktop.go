@@ -152,17 +152,9 @@ func readComposerPicture(ctx context.Context, svc *product.HubService, sel produ
 	if file.Bytes < 1 || file.Bytes > media.MaxInput {
 		return out, errors.New("image exceeds preview budget")
 	}
-	data := make([]byte, 0, int(file.Bytes))
-	for int64(len(data)) < file.Bytes {
-		offset := int64(len(data))
-		page, err := svc.ReadComposerFile(ctx, sel, false, offset, hub.ComposerFileReadBytes)
-		if err != nil {
-			return out, err
-		}
-		if page.NextOffset <= offset || page.NextOffset > file.Bytes || page.NextOffset-offset != int64(len(page.Data)) {
-			return out, hub.ErrComposerFileChanged
-		}
-		data = append(data, page.Data...)
+	data, err := readComposerPreviewBytes(ctx, svc, sel, file.Bytes)
+	if err != nil {
+		return out, err
 	}
 	probe, err := media.ProbeImage(ctx, data, file.MediaType)
 	if err != nil {

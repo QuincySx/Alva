@@ -11,7 +11,72 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/egoist/mygo/ui"
 )
+
+func TestDraftVideosOpenSelectedOriginalPausedAndClose(t *testing.T) {
+	if os.Getenv("ALVA_FILE_VIDEO_TEST") != "1" {
+		t.Skip("requires macOS media loop")
+	}
+	p := NewNativePage(durableWorkspaceService(t))
+	tester := ui.NewTester(workspaceStaticView(p), 1240, 850)
+	t.Cleanup(func() { p.draftPreviews.clear() })
+	p.loadWorkspaceDraft()
+	waitWorkspace(t, p, tester, func() bool { return p.workspaceDraftEntry(p.workspaceComposerDraftScope()).known })
+	dir := t.TempDir()
+	var paths []string
+	for _, name := range []string{"preview.mp4", "preview.mov"} {
+		raw, err := os.ReadFile(filepath.Join("testdata", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, raw, 0600); err != nil {
+			t.Fatal(err)
+		}
+		paths = append(paths, path)
+	}
+	p.captureWorkspaceFilePaths(paths)
+	waitWorkspace(t, p, tester, func() bool { return !p.busy && len(p.composerFiles[""]) == 2 })
+	for i, path := range paths {
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+		if err := tester.Click("预览" + filepath.Base(path)); err != nil {
+			t.Fatal(err)
+		}
+		preview := p.draftPreviews.open
+		settleResource(t, p, tester, func() bool {
+			if preview.problem != "" {
+				t.Fatal(preview.problem)
+			}
+			return preview.player != nil && preview.player.Ready()
+		})
+		v := preview.player
+		if v.Playing() || preview.selection != p.composerFiles[""][i] {
+			t.Fatal("wrong video or autoplay")
+		}
+		if err := tester.Click("播放"); err != nil {
+			t.Fatal(err)
+		}
+		settleResource(t, p, tester, func() bool { return v.Position() > 75*time.Millisecond })
+		if err := tester.Click("暂停"); err != nil {
+			t.Fatal(err)
+		}
+		slider, ok := tester.Find("播放进度")
+		if !ok {
+			t.Fatal("no seek control")
+		}
+		tester.ClickAt(slider.X+slider.W*0.8, slider.Y+slider.H/2)
+		settleResource(t, p, tester, func() bool { return v.Position() > 600*time.Millisecond })
+		tester.Key(0, ui.KeyEscape)
+		tester.Frame()
+		if p.draftPreviews.open != nil || v.Playing() {
+			t.Fatal("dismiss did not release the player")
+		}
+	}
+}
 
 func TestWorkspaceFileMediaNativeVideo(t *testing.T) {
 	if os.Getenv("ALVA_FILE_VIDEO_TEST") != "1" {

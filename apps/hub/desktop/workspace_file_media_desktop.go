@@ -360,8 +360,12 @@ func (p *NativePage) buildWorkspaceFileMedia(c *ui.Context, tab *hub.WorkspaceTa
 }
 
 func (m *workspaceFileMediaState) buildControls(c *ui.Context) {
-	player := m.player
-	ready := m.video == nil || m.video.Ready()
+	buildWorkspacePlaybackControls(c, m.player, m.video == nil || m.video.Ready())
+	if m.player.Playing() && m.key.kind == workspaceFileMediaAudio {
+		c.After(100 * time.Millisecond)
+	}
+}
+func buildWorkspacePlaybackControls(c *ui.Context, player workspaceFileMediaPlayer, ready bool) {
 	playing := player.Playing()
 	position, duration := player.Position(), player.Duration()
 	ui.Row(c.Key("media-controls")).FillWidth().Shrink(0).AlignItems(ui.Center).Gap(theme.Space2).Children(func() {
@@ -383,9 +387,6 @@ func (m *workspaceFileMediaState) buildControls(c *ui.Context) {
 			kit.Text(c, "正在准备视频…", kit.TextProps{Key: "loading", Role: kit.RoleCaption, Tone: kit.ToneSecondary})
 		}
 	})
-	if playing && m.key.kind == workspaceFileMediaAudio {
-		c.After(100 * time.Millisecond)
-	}
 }
 
 func workspaceMediaTime(value time.Duration, subsecond bool) string {

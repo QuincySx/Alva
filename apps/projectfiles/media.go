@@ -15,7 +15,8 @@ import (
 	"strings"
 )
 
-const maxMediaPreviewBytes = 128 << 20
+// MaxMediaPreviewBytes bounds one local playback snapshot.
+const MaxMediaPreviewBytes = 128 << 20
 
 // ErrMediaPreviewLimit reports that the complete file exceeds its playback budget.
 var ErrMediaPreviewLimit = errors.New("media exceeds playback preview budget")
@@ -62,7 +63,7 @@ func IsPreviewMedia(name, mediaType string) bool {
 func (b *Browser) ReadMedia(ctx context.Context, file File) ([]byte, error) {
 	var snapshot []byte
 	err := b.withPinnedSource(ctx, file, func(source io.Reader, size int64) error {
-		if size > maxMediaPreviewBytes {
+		if size > MaxMediaPreviewBytes {
 			return fmt.Errorf("%w: encoded media exceeds 128 MiB", ErrMediaPreviewLimit)
 		}
 		head := make([]byte, min(size, FilePageBytes))
@@ -82,8 +83,8 @@ func (b *Browser) ReadMedia(ctx context.Context, file File) ([]byte, error) {
 		}
 		switch kind {
 		case mediaMP4, mediaMOV, mediaM4A:
-			if !isLocalMovie(ctx, data) {
-				return errors.New("movie requires local sample data and self-contained data references")
+			if err := verifyLocalMovie(ctx, data); err != nil {
+				return err
 			}
 		case mediaMP3:
 			at := mpegAudioOffset(data)
@@ -98,6 +99,32 @@ func (b *Browser) ReadMedia(ctx context.Context, file File) ([]byte, error) {
 		return nil, err
 	}
 	return snapshot, nil
+}
+
+// ValidateVideoPreview admits only bounded, self-contained local videos before
+// a captured attachment is handed to a native player.
+func ValidateVideoPreview(ctx context.Context, data []byte) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if len(data) > MaxMediaPreviewBytes {
+		return ErrMediaPreviewLimit
+	}
+	switch detectMediaHeader(data[:min(len(data), FilePageBytes)], int64(len(data))) {
+	case mediaMP4, mediaMOV:
+		return verifyLocalMovie(ctx, data)
+	case mediaAVI, mediaWebM, mediaOgg:
+		return nil
+	default:
+		return errors.New("unsupported local video container")
+	}
+}
+
+func verifyLocalMovie(ctx context.Context, data []byte) error {
+	if !isLocalMovie(ctx, data) {
+		return errors.New("movie requires local sample data and self-contained data references")
+	}
+	return nil
 }
 
 // detectMediaHeader recognizes an admitted container from a bounded prefix.
