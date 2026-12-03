@@ -32,6 +32,7 @@ type Preferences struct {
 	Density           string            `json:"density"`
 	FontSize          int               `json:"font_size"`
 	ReadingSpacing    string            `json:"reading_spacing,omitempty"`
+	ReadingWidth      string            `json:"reading_width,omitempty"`
 	ReducedMotion     bool              `json:"reduced_motion"`
 	SidebarWidth      int               `json:"sidebar_width"`
 	SidebarCollapsed  bool              `json:"sidebar_collapsed"`
@@ -77,6 +78,7 @@ type PreferenceUpdate struct {
 	Density          *string             `json:"density,omitempty"`
 	FontSize         *int                `json:"font_size,omitempty"`
 	ReadingSpacing   *string             `json:"reading_spacing,omitempty"`
+	ReadingWidth     *string             `json:"reading_width,omitempty"`
 	ReducedMotion    *bool               `json:"reduced_motion,omitempty"`
 	SidebarWidth     *int                `json:"sidebar_width,omitempty"`
 	SidebarCollapsed *bool               `json:"sidebar_collapsed,omitempty"`
@@ -90,11 +92,18 @@ type PreferenceOptions struct {
 	Densities       []string
 	FontSizes       []int
 	ReadingSpacings []string
+	ReadingWidths   []string
 }
 
 // PreferenceChoices returns fresh option slices for all consumers.
 func PreferenceChoices() PreferenceOptions {
-	return PreferenceOptions{Themes: []string{"system", "light", "dark"}, Densities: []string{"comfortable", "compact"}, FontSizes: []int{12, 13, 14, 16, 18}, ReadingSpacings: []string{"compact", "", "relaxed"}}
+	return PreferenceOptions{
+		Themes:          []string{"system", "light", "dark"},
+		Densities:       []string{"comfortable", "compact"},
+		FontSizes:       []int{12, 13, 14, 16, 18},
+		ReadingSpacings: []string{"compact", "", "relaxed"},
+		ReadingWidths:   []string{"narrow", "", "full"},
+	}
 }
 
 // DefaultPreferences is used only when initializing a new preference singleton.
@@ -175,6 +184,9 @@ func (p Preferences) Validate() error {
 	if !slices.Contains(options.ReadingSpacings, p.ReadingSpacing) {
 		return fmt.Errorf("%w: reading spacing", ErrInvalidPreferences)
 	}
+	if !slices.Contains(options.ReadingWidths, p.ReadingWidth) {
+		return fmt.Errorf("%w: reading width", ErrInvalidPreferences)
+	}
 	if p.SidebarWidth != 0 && (p.SidebarWidth < MinSidebarWidth || p.SidebarWidth > MaxSidebarWidth) {
 		return fmt.Errorf("%w: sidebar width", ErrInvalidPreferences)
 	}
@@ -195,7 +207,7 @@ func (p Preferences) Apply(update PreferenceUpdate) (Preferences, error) {
 	if err := p.Validate(); err != nil {
 		return Preferences{}, err
 	}
-	if update.ExpectedRevision == 0 || update.Theme == nil && update.Density == nil && update.FontSize == nil && update.ReadingSpacing == nil && update.ReducedMotion == nil && update.SidebarWidth == nil && update.SidebarCollapsed == nil && update.DefaultModel == nil && update.UIPlugin == nil && update.PanelPin == nil {
+	if update.ExpectedRevision == 0 || update.Theme == nil && update.Density == nil && update.FontSize == nil && update.ReadingSpacing == nil && update.ReadingWidth == nil && update.ReducedMotion == nil && update.SidebarWidth == nil && update.SidebarCollapsed == nil && update.DefaultModel == nil && update.UIPlugin == nil && update.PanelPin == nil {
 		return Preferences{}, fmt.Errorf("%w: expected revision and at least one change required", ErrInvalidPreferences)
 	}
 	if update.ExpectedRevision != p.Revision {
@@ -215,6 +227,9 @@ func (p Preferences) Apply(update PreferenceUpdate) (Preferences, error) {
 	}
 	if update.ReadingSpacing != nil {
 		p.ReadingSpacing = *update.ReadingSpacing
+	}
+	if update.ReadingWidth != nil {
+		p.ReadingWidth = *update.ReadingWidth
 	}
 	if update.ReducedMotion != nil {
 		p.ReducedMotion = *update.ReducedMotion
@@ -268,5 +283,18 @@ func (p Preferences) ReadingMetrics() (lineHeight, paragraphGap, turnGap float32
 		return 1.8, 12, 24
 	default:
 		return 1.6, 8, 16
+	}
+}
+
+// ReadingMaxWidth returns the maximum conversation column width in logical
+// pixels, or 0 for full width. Empty is the canonical wide (960px) column.
+func (p Preferences) ReadingMaxWidth() float32 {
+	switch p.ReadingWidth {
+	case "narrow":
+		return 760
+	case "full":
+		return 0
+	default:
+		return 960
 	}
 }

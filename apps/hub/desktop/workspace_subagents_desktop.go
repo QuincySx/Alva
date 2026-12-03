@@ -454,10 +454,10 @@ func (p *NativePage) buildSubagentView(c *ui.Context) {
 		p.buildSubagentConversation(c, conversation)
 	}
 	if !p.subagents.trace || unsupported {
-		ui.Row(c.Key("subagent-view-readonly")).Label("Sub-agent read-only note").FillWidth().MinWidth(0).MaxWidth(960).AlignSelf(ui.Start).Padding(6, 12).Gap(8).AlignItems(ui.Center).Children(func() {
+		p.applyWorkspaceConversationColumn(ui.Row(c.Key("subagent-view-readonly")).Label("Sub-agent read-only note")).Padding(6, 12).Gap(8).AlignItems(ui.Center).Children(func() {
 			kit.Icon(c, icon.Agent, kit.IconProps{Small: true, Tone: kit.ToneSecondary, Key: "readonly-icon"})
 			kit.Text(c, "子智能体由主会话驱动，不能直接发送消息", kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, Key: "readonly"})
 		})
 	}
-	ui.Column(c.Key("subagent-view-switch")).FillWidth().MinWidth(0).MaxWidth(960).AlignSelf(ui.Start).Children(func() { p.buildSubagentBar(c) })
+	p.applyWorkspaceConversationColumn(ui.Column(c.Key("subagent-view-switch"))).Children(func() { p.buildSubagentBar(c) })
 }

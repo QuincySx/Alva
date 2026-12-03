@@ -105,6 +105,7 @@ func (p *NativePage) buildWorkspaceChangedFilesTree(c *ui.Context, tab *hub.Work
 			} else {
 				t.outline.Open.Add(key)
 			}
+			c.AnimationFrame()
 			return
 		}
 		p.selectWorkspaceTreeFile(tab, tree, key, pin)
@@ -130,12 +131,27 @@ func (p *NativePage) buildWorkspaceChangedFilesTree(c *ui.Context, tab *hub.Work
 				props.Trailing = func() { workspaceFileChangeMark(c, change, dir, selected) }
 			}
 			row := kit.TreeRow(c, path.Base(relative), props).Label("Open resource " + relative).Tooltip(relative)
-			if row.RowClicked() {
-				activate(key, false)
-			}
-			if row.RowDoubleClicked() && !dir {
-				double = true
-				activate(key, true)
+			if dir {
+				if clicks := row.Clicks(); clicks > 0 {
+					for range clicks {
+						activate(key, false)
+					}
+					for i := range t.outline.Rows() {
+						if t.outline.Item(i) == key {
+							t.outline.List.Choose(i)
+							t.outline.List.Focus(c)
+							break
+						}
+					}
+				}
+			} else {
+				if row.RowClicked() {
+					activate(key, false)
+				}
+				if row.RowDoubleClicked() {
+					double = true
+					activate(key, true)
+				}
 			}
 			row.ContextMenu(func(m *ui.Menu) { p.buildWorkspaceFileMenu(c, m, relative) })
 		}).Label("Changed project files tree").FillWidth().Grow(1).MinHeight(0).Padding(0, theme.Space1).FocusRing(false)

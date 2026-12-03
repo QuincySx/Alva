@@ -512,7 +512,8 @@ func TestWorkspaceTranscriptCanonicalMessagesInBothAppearances(t *testing.T) {
 				paper, composer := find("Workspace main surface"), find("Task composer")
 				turn, bubble, user := find("User turn turn/input"), find("User message turn/input"), find("User paragraph")
 				assistant, content, tool := find("Assistant paragraph"), find("Message content attempt/reply"), find("Tool activity attempt/tool")
-				left, w := paper.X+16, min(paper.W-32, float32(960))
+				w := min(paper.W-32, float32(960))
+				left := paper.X + (paper.W-w)/2
 				for _, r := range []ui.Rect{turn, content, tool, composer} {
 					near(r.X, left)
 					near(r.W, w)
@@ -532,7 +533,7 @@ func TestWorkspaceTranscriptCanonicalMessagesInBothAppearances(t *testing.T) {
 					}
 				}
 				header, transcript, history := find("Workspace header"), find("Conversation transcript"), find("Message history")
-				near(transcript.Y, header.Y+header.H+workspaceRegionGap)
+				near(transcript.Y, header.Y+header.H+workspaceHeaderGap)
 				near(history.Y, transcript.Y+16)
 				near(turn.Y, history.Y)
 				near(turn.H, bubble.H)
@@ -814,5 +815,47 @@ func TestWorkspaceCommittedReadingPreferencesReachPeerChat(t *testing.T) {
 	assertReading(b, 14, 1.6, 8, 16)
 	if p.Service.Runtime.HasActive() {
 		t.Fatal("appearance started execution")
+	}
+}
+
+func TestWorkspaceReadingWidthModesCenterConversationAndComposer(t *testing.T) {
+	p, _, _ := transcriptPageFixture(t, false, false)
+	preferences := transcriptPreferences(t, p)
+	tester := ui.NewTester(workspaceStaticView(p), 1440, 960)
+	near := func(a, b float32) {
+		t.Helper()
+		if math.Abs(float64(a-b)) > .02 {
+			t.Fatalf("geometry differs: got %v, want %v", a, b)
+		}
+	}
+	for _, tc := range []struct {
+		mode string
+		want float32
+	}{
+		{"narrow", 760},
+		{"", 960},
+		{"full", 0},
+	} {
+		mode := tc.mode
+		if _, err := preferences.Update(t.Context(), hub.PreferenceUpdate{ExpectedRevision: preferences.Snapshot().Revision, ReadingWidth: &mode}); err != nil {
+			t.Fatal(tc.mode, err)
+		}
+		tester.Frame()
+		paper, okPaper := tester.Find("Workspace main surface")
+		composer, okComp := tester.Find("Task composer")
+		content, okContent := tester.Find("Message content attempt/reply")
+		turn, okTurn := tester.Find("User turn turn/input")
+		if !okPaper || !okComp || !okContent || !okTurn {
+			t.Fatal("missing conversation elements", okPaper, okComp, okContent, okTurn)
+		}
+		wantW := paper.W - 32
+		if tc.want > 0 && tc.want < wantW {
+			wantW = tc.want
+		}
+		wantX := paper.X + (paper.W-wantW)/2
+		for _, r := range []ui.Rect{turn, content, composer} {
+			near(r.W, wantW)
+			near(r.X, wantX)
+		}
 	}
 }

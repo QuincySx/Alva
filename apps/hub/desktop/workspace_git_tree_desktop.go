@@ -155,6 +155,7 @@ func (p *NativePage) buildWorkspaceGitTree(c *ui.Context) {
 		} else {
 			outline.outline.Open.Add(key)
 		}
+		c.AnimationFrame()
 	}
 	var list ui.Element
 	doubleClicked := false
@@ -168,10 +169,18 @@ func (p *NativePage) buildWorkspaceGitTree(c *ui.Context) {
 					folder := strings.TrimSuffix(key, "/")
 					row := kit.TreeRow(c, path.Base(folder), kit.TreeRowProps{Kind: kit.TreeFolder, Compact: true, Key: "folder", Level: workspaceFileDepth(folder),
 						Expanded: outline.outline.Open.Has(key), Focused: focused}).Label("Git change folder " + folder).Tooltip(folder)
-					if row.RowClicked() {
-						toggleFolder(key)
+					if clicks := row.Clicks(); clicks > 0 {
+						for range clicks {
+							toggleFolder(key)
+						}
+						for i := range outline.outline.Rows() {
+							if outline.outline.Item(i) == key {
+								outline.outline.List.Choose(i)
+								outline.outline.List.Focus(c)
+								break
+							}
+						}
 					}
-					doubleClicked = row.RowDoubleClicked() || doubleClicked
 					return
 				}
 				file := t.files[key]

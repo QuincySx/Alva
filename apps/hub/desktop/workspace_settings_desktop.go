@@ -332,7 +332,7 @@ func (p *NativePage) buildWorkspaceSettings(c *ui.Context) {
 	}
 	workspaceShell(c).Children(func() {
 		ui.Column(c.Key("settings-navigation-column")).Label("Settings navigation column").Width(navWidth).Shrink(0).
-			FillHeight().Gap(workspaceRegionGap).Children(func() {
+			FillHeight().Gap(workspaceHeaderGap).Children(func() {
 			workspaceColumnToolbar(c, "settings-navigation-header", "Settings navigation header", workspaceLeftSafeInset(c, workspaceWindowInset), workspaceWindowInset, func() {
 				p.buildSettingsFind(c)
 			})
@@ -346,7 +346,7 @@ func (p *NativePage) buildWorkspaceSettings(c *ui.Context) {
 			alignment = ui.Start
 			maxWidth, gap = workspaceSettingsGeneralMax, theme.Space4
 		}
-		ui.Column(c.Key("settings-main-column")).Label("Settings main column").Grow(1).MinWidth(0).FillHeight().Gap(workspaceRegionGap).Children(func() {
+		ui.Column(c.Key("settings-main-column")).Label("Settings main column").Grow(1).MinWidth(0).FillHeight().Gap(workspaceHeaderGap).Children(func() {
 			mainLeft := workspaceWindowInset + navWidth + workspaceRegionGap
 			workspaceColumnToolbar(c, "settings-header", "Settings header", workspaceLeftSafeInset(c, mainLeft), workspaceRightSafeInset(c), func() {
 				workspaceControlIconButton(c, "settings-back-workspace", "返回工作台", "chevron-left", "ghost").

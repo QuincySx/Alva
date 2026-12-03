@@ -259,7 +259,6 @@ func (p *NativePage) buildWorkspaceComposer(c *ui.Context) {
 			})
 		}
 		p.buildSubagentBar(c)
-		p.buildWorkspaceHandoff(c)
 		editor := ui.Column(c.Key("editor")).Label("Task composer").FillWidth().Padding(8).Gap(8).
 			Radius(16).Background(workspacePalette(c).subtle)
 		dropOver := p.buildWorkspaceComposerDrop(editor)

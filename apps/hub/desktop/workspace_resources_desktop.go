@@ -802,7 +802,7 @@ func (p *NativePage) buildWorkspaceResources(c *ui.Context, split bool) {
 	}
 	s := p.workspaceResourceSession()
 	width, _ := c.Size()
-	panel := ui.Column(c.Key("resource-workspace")).Label("Resource workspace").FillHeight().MinWidth(0).Gap(workspaceRegionGap)
+	panel := ui.Column(c.Key("resource-workspace")).Label("Resource workspace").FillHeight().MinWidth(0).Gap(workspaceHeaderGap)
 	p.resources.panelFocus = panel.FocusWithin()
 	panel.ObserveInput(func(ev ui.InputEvent) {
 		if ev.Kind == ui.InputPointerDown {

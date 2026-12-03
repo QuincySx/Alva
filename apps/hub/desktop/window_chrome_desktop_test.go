@@ -18,16 +18,12 @@ import (
 func TestWorkspaceWindowOptionsKeepNativeControlsAndWindowEdges(t *testing.T) {
 	for _, platform := range []string{"darwin", "windows", "linux"} {
 		options := workspaceWindowOptions(platform)
-		style := mygo.TitleBarHidden
-		if platform == "darwin" {
-			style = mygo.TitleBarHiddenInset
-		}
-		if options.TitleBarStyle != style || options.HideWindowButtons || options.Frameless || options.TitleBarHeight != 52 ||
+		if options.TitleBarStyle != mygo.TitleBarHidden || options.HideWindowButtons || options.Frameless || options.TitleBarHeight != 44 ||
 			options.MinWidth != 960 || options.MinHeight != 680 || options.Width != 1240 || options.Height != 850 {
 			t.Fatal("window no longer keeps system controls, resize edges or existing minimum size", platform, options)
 		}
 		if platform == "darwin" {
-			if options.TrafficLightPosition == nil || *options.TrafficLightPosition != (mygo.Point{X: 16, Y: 19}) {
+			if options.TrafficLightPosition == nil || *options.TrafficLightPosition != (mygo.Point{X: 16, Y: 15}) {
 				t.Fatal("native traffic lights have no explicit symmetric toolbar position", options.TrafficLightPosition)
 			}
 		} else if options.TrafficLightPosition != nil {
@@ -37,7 +33,7 @@ func TestWorkspaceWindowOptionsKeepNativeControlsAndWindowEdges(t *testing.T) {
 }
 
 func TestWorkspaceNativeTitleBarFactsKeepOneAlignedShell(t *testing.T) {
-	for _, bar := range []ui.TitleBar{{}, {Height: 52, Left: 86}, {Height: 52, Right: 138}, {Height: 60, Right: 138}, {Height: 80, Right: 138}} {
+	for _, bar := range []ui.TitleBar{{}, {Height: 44, Left: 88}, {Height: 52, Left: 86}, {Height: 52, Right: 138}, {Height: 60, Right: 138}, {Height: 80, Right: 138}} {
 		for _, dark := range []bool{false, true} {
 			for _, width := range []int{960, 1240, 1440} {
 				for _, collapsed := range []bool{false, true} {

@@ -152,7 +152,7 @@ func TestPreferencesFlatFoundationLayout(t *testing.T) {
 				height, navWidth, padding = 680, 176, 16
 			}
 			tester := ui.NewTester(workspaceStaticView(p), width, height)
-			tester.SetTitleBar(ui.TitleBar{Height: 52, Left: 86})
+			tester.SetTitleBar(ui.TitleBar{Height: 44, Left: 88})
 			openPreferencePage(t, p, tester)
 			pageTitle, titleOK := tester.AccessByRole(ui.RoleHeading, "通用")
 			title := pageTitle.Bounds
@@ -167,8 +167,8 @@ func TestPreferencesFlatFoundationLayout(t *testing.T) {
 			wantWidth := min(float32(704), float32(width)-mainX-8) - padding*2
 			main, _ := tester.Find("Settings main surface")
 			back, backOK := tester.Find("Back to workspace")
-			if main != (ui.Rect{X: mainX, Y: 52, W: float32(width) - mainX - 8, H: float32(height - 60)}) ||
-				!backOK || back.X != main.X+8 || back.Y != 10 || back.H != 32 ||
+			if main != (ui.Rect{X: mainX, Y: 44, W: float32(width) - mainX - 8, H: float32(height - 52)}) ||
+				!backOK || back.X != main.X+8 || back.Y != 6 || back.H != 32 ||
 				!titleOK || title.X != main.X+padding || title.Y != main.Y+padding ||
 				appearance.X != title.X || appearance.Y != title.Y+title.H+theme.Space4 || appearance.W != wantWidth ||
 				reading.X != appearance.X || reading.Y != appearance.Y+appearance.H+theme.Space4 || reading.W != appearance.W ||

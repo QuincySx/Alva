@@ -80,7 +80,7 @@ func (p *NativePage) buildWorkspaceSidebar(c *ui.Context) {
 	viewport, _ := c.Size()
 	width := p.workspaceSidebarDisplayedWidth(viewport)
 	ui.Column(c.Key("workspace-sidebar")).Label("Session sidebar").Width(width).Shrink(0).
-		FillHeight().Gap(workspaceRegionGap).
+		FillHeight().Gap(workspaceHeaderGap).
 		Transition(ui.ElementTransition{Duration: workspacePaneMotionDuration, Position: true, Size: true,
 			Enter: &ui.Motion{X: -width, Opacity: 1},
 			Exit:  &ui.Motion{X: -width, Opacity: 0}}).Children(func() {

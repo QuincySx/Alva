@@ -16,24 +16,6 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-func (p *NativePage) buildWorkspaceHandoff(c *ui.Context) {
-	if p.selected == "" || p.detail.Session.ID != p.selected || p.transcript == nil {
-		return
-	}
-	branch, err := product.ActiveBranch(p.detail)
-	if err != nil {
-		return
-	}
-	block := p.transcriptHandoffs[branch.ID]
-	if block.HandoffID != "" {
-		workspaceControlAction(c, "handoff-current", "查看历史交接", "list", "secondary", p.paneBusy, func() {
-			p.openHandoffs(block.HandoffID)
-		}).Label("View context handoff")
-	} else if block.Name == "branch_switch" && branch.NativeSessionID != "" {
-		ui.Text(c, "将续接原会话").FontSize(workspaceFontCaption).TextColor(c.Theme().TextMuted)
-	}
-}
-
 type handoffDialog struct {
 	open              bool
 	session, pane, id string

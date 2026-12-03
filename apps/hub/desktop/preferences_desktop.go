@@ -20,7 +20,7 @@ import (
 type preferencesPane struct {
 	base                 hub.Preferences
 	theme, density, size string
-	spacing              string
+	spacing, width       string
 	reducedMotion        bool
 	loading, saving      bool
 	readFailed           bool
@@ -30,7 +30,7 @@ type preferencesPane struct {
 }
 
 func (p *preferencesPane) dirty() bool {
-	return p.theme != p.base.Theme || p.density != p.base.Density || p.size != strconv.Itoa(p.base.FontSize) || p.spacing != p.base.ReadingSpacing || p.reducedMotion != p.base.ReducedMotion
+	return p.theme != p.base.Theme || p.density != p.base.Density || p.size != strconv.Itoa(p.base.FontSize) || p.spacing != p.base.ReadingSpacing || p.width != p.base.ReadingWidth || p.reducedMotion != p.base.ReducedMotion
 }
 func (p *preferencesPane) accept(value hub.Preferences) {
 	if value.Revision != p.base.Revision {
@@ -41,6 +41,7 @@ func (p *preferencesPane) accept(value hub.Preferences) {
 	p.density = value.Density
 	p.size = strconv.Itoa(value.FontSize)
 	p.spacing = value.ReadingSpacing
+	p.width = value.ReadingWidth
 	p.reducedMotion = value.ReducedMotion
 }
 
@@ -51,6 +52,7 @@ func (p *preferencesPane) restoreDefaults() {
 	p.theme = defaults.Theme
 	p.size = strconv.Itoa(defaults.FontSize)
 	p.spacing = defaults.ReadingSpacing
+	p.width = defaults.ReadingWidth
 	p.reducedMotion = defaults.ReducedMotion
 	p.problem = ""
 	p.saved = false
@@ -97,8 +99,8 @@ func (p *NativePage) savePreferences() {
 		v.problem = "Choose a supported body size."
 		return
 	}
-	theme, spacing := v.theme, v.spacing
-	update := hub.PreferenceUpdate{ExpectedRevision: v.base.Revision, Theme: &theme, ReadingSpacing: &spacing, FontSize: &size}
+	theme, spacing, width := v.theme, v.spacing, v.width
+	update := hub.PreferenceUpdate{ExpectedRevision: v.base.Revision, Theme: &theme, ReadingSpacing: &spacing, ReadingWidth: &width, FontSize: &size}
 	reducedMotion := v.reducedMotion
 	update.ReducedMotion = &reducedMotion
 	v.saving = true
@@ -169,6 +171,17 @@ func preferenceValueLabel(value string) string {
 	}
 }
 
+func preferenceReadingWidthLabel(value string) string {
+	switch value {
+	case "narrow":
+		return "窄"
+	case "full":
+		return "全宽"
+	default:
+		return "宽"
+	}
+}
+
 func preferenceSettingRow(c *ui.Context, key, label, accessibleLabel, description string, divided bool, control func()) {
 	row := ui.Row(c.Key(key)).FillWidth().AlignItems(ui.Center).Padding(theme.Space2, 0).Gap(theme.Space3)
 	if divided {
@@ -187,10 +200,14 @@ func preferenceSettingRow(c *ui.Context, key, label, accessibleLabel, descriptio
 }
 
 func preferenceChoice(c *ui.Context, key, label, accessibleLabel string, value *string, options []string, disabled, divided bool, edited func()) {
-	display := preferenceValueLabel(*value)
+	preferenceChoiceWithLabels(c, key, label, accessibleLabel, value, options, preferenceValueLabel, disabled, divided, edited)
+}
+
+func preferenceChoiceWithLabels(c *ui.Context, key, label, accessibleLabel string, value *string, options []string, labelOf func(string) string, disabled, divided bool, edited func()) {
+	display := labelOf(*value)
 	choices := make([]string, len(options))
 	for i, option := range options {
-		choices[i] = preferenceValueLabel(option)
+		choices[i] = labelOf(option)
 	}
 	preferenceSettingRow(c, key, label, accessibleLabel, "", divided, func() {
 		palette := workspacePalette(c)
@@ -255,7 +272,8 @@ func (p *NativePage) buildPreferences(c *ui.Context) {
 			ui.Column(c.Key("preferences-reading")).Label("Preferences reading").FillWidth().Gap(theme.Space1).Children(func() {
 				ui.Text(c, "聊天阅读").Role(ui.RoleHeading).Level(2).FontSize(workspaceFontSubtitle).FontWeight(theme.FontWeightStrong).LineHeight(theme.LineNormal)
 				preferenceChoice(c, "size", "聊天字号", "Body size", &v.size, sizes, disabled, true, edited)
-				preferenceChoice(c, "reading", "阅读间距", "Reading spacing", &v.spacing, options.ReadingSpacings, disabled, false, edited)
+				preferenceChoice(c, "reading", "阅读间距", "Reading spacing", &v.spacing, options.ReadingSpacings, disabled, true, edited)
+				preferenceChoiceWithLabels(c, "width", "对话宽度", "Conversation width", &v.width, options.ReadingWidths, preferenceReadingWidthLabel, disabled, false, edited)
 				p.buildPreferenceReadingPreview(c)
 			})
 			p.buildPreferenceActions(c, disabled)

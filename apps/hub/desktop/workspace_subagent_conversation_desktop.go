@@ -7,6 +7,7 @@ package hubdesktop
 
 import (
 	"errors"
+	"math"
 
 	"github.com/QuincySx/Alva/apps/hub/product"
 	view "github.com/QuincySx/Alva/apps/ui/chat"
@@ -354,7 +355,10 @@ func (p *NativePage) buildSubagentConversation(c *ui.Context, conversation *work
 	p.followSubagentConversationScroll(conversation)
 	chat := conversation.chat
 	_, _, chat.MessageGap = p.readingPreferences().ReadingMetrics()
-	chat.MessageMaxWidth, chat.AlignMessagesStart = 960, true
+	chat.MessageMaxWidth, chat.AlignMessagesStart = p.workspaceConversationWidth(), false
+	if chat.MessageMaxWidth == 0 {
+		chat.MessageMaxWidth = math.MaxFloat32
+	}
 	t := c.Theme()
 	ui.Column(c.Key("subagent-conversation")).Label("Sub-agent conversation").Grow(1).MinHeight(0).FillWidth().Padding(16, 0, 0, 0).Gap(8).Children(func() {
 		if conversation.problem != "" {

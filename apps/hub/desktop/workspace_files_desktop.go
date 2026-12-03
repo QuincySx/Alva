@@ -837,6 +837,7 @@ func (p *NativePage) buildWorkspaceFileTree(c *ui.Context, tab *hub.WorkspaceTab
 	}
 	if outline.Submitted() && !doubleClicked && t.selected >= 0 && t.selected < t.outline.Rows() {
 		p.activateWorkspaceFileRow(tab, t, t.outline.Item(t.selected), true)
+		c.AnimationFrame()
 	}
 	// A folder the outline opened (Right, a click) is listed now; one it
 	// closed while listing drops that listing's late result.
@@ -977,12 +978,24 @@ func (p *NativePage) buildWorkspaceFileRow(c *ui.Context, tab *hub.WorkspaceTab,
 	} else if !props.Unavailable && change.Label != "" {
 		row.Tooltip(entry.Path + " · " + change.Label)
 	}
-	if row.RowClicked() {
-		p.activateWorkspaceFileRow(tab, t, key, false)
-	}
-	doubleClicked = row.RowDoubleClicked()
-	if doubleClicked && !entry.Directory {
-		p.activateWorkspaceFileRow(tab, t, key, true)
+	if entry.Directory {
+		if clicks := row.Clicks(); clicks > 0 {
+			for range clicks {
+				p.activateWorkspaceFileRow(tab, t, key, false)
+			}
+			if idx := t.rowOf(key); idx >= 0 {
+				t.outline.List.Choose(idx)
+				t.outline.List.Focus(c)
+			}
+		}
+	} else {
+		if row.RowClicked() {
+			p.activateWorkspaceFileRow(tab, t, key, false)
+		}
+		doubleClicked = row.RowDoubleClicked()
+		if doubleClicked {
+			p.activateWorkspaceFileRow(tab, t, key, true)
+		}
 	}
 	row.ContextMenu(func(m *ui.Menu) { p.buildWorkspaceFileMenu(c, m, entry.Path) })
 	return doubleClicked

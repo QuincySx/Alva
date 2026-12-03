@@ -1361,3 +1361,42 @@ func TestWorkspaceFilesReloadUsesChangedSavedSource(t *testing.T) {
 		t.Fatal("saved source reload reused a stale per-tab preview", p.resources.problem)
 	}
 }
+
+func TestWorkspaceFilesRapidFolderToggleDoesNotDropClicks(t *testing.T) {
+	p, session := resourcePageFixture(t)
+	writeResourceFiles(t, session.Workspace, map[string]string{"src/a.go": "package a\n"})
+	tester := resourceTester(p, 432, 700)
+	settleResource(t, p, tester, func() bool { return p.workspaceResourceSession().loaded })
+	openWorkspaceFilesForTest(t, p, tester)
+	settleResource(t, p, tester, func() bool { return resourceFilesCount(p) == 1 })
+	tree := p.workspaceActiveFileTree()
+
+	folder, ok := tester.Find("Open resource src")
+	if !ok {
+		t.Fatal("missing src folder row")
+	}
+	cx, cy := folder.X+folder.W/2, folder.Y+folder.H/2
+
+	// Click 1: expand src and let its listing settle.
+	tester.ClickAt(cx, cy)
+	settleResource(t, p, tester, func() bool {
+		_, shown := tester.Find("Open resource src/a.go")
+		return tree.outline.Open.Has("src") && shown
+	})
+
+	// Click 2 immediately (within double-click interval, without moving mouse): must collapse.
+	tester.Advance(100 * time.Millisecond)
+	tester.ClickAt(cx, cy)
+	tester.Frame()
+	if _, shown := tester.Find("Open resource src/a.go"); shown || tree.outline.Open.Has("src") {
+		t.Fatal("rapid second click on an expanded folder was swallowed or did not repaint")
+	}
+
+	// Click 3 immediately (still already selected): must re-expand right away from cache.
+	tester.Advance(100 * time.Millisecond)
+	tester.ClickAt(cx, cy)
+	tester.Frame()
+	if _, shown := tester.Find("Open resource src/a.go"); !shown || !tree.outline.Open.Has("src") {
+		t.Fatal("rapid third click on a collapsed folder did not re-expand immediately")
+	}
+}

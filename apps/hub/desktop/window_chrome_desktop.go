@@ -11,26 +11,31 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-const workspaceHeaderHeight float32 = theme.SizeHeader
+const (
+	workspaceHeaderHeight   float32 = theme.SizeHeader
+	workspaceHeaderInset    float32 = theme.Space1
+	workspaceHeaderGap      float32 = theme.Space1
+	workspaceTitleBarHeight         = 44
+)
 
 func workspaceWindowOptions(platform string) mygo.WindowOptions {
-	style := mygo.TitleBarHidden
 	var lights *mygo.Point
 	if platform == "darwin" {
-		style = mygo.TitleBarHiddenInset
-		// AppKit's default toolbar band need not share the controls' center.
-		// An explicit native position makes TitleBar report their symmetric band.
-		lights = &mygo.Point{X: 16, Y: 19}
+		// Use TitleBarHidden (without an empty NSToolbar) so macOS fullscreen
+		// reveals only the slim native title strip instead of a tall dark
+		// toolbar slab, while keeping 16pt window corners concentric with
+		// the 14px traffic lights at (16, 15) inside the 44px top band.
+		lights = &mygo.Point{X: 16, Y: 15}
 	}
 	return mygo.WindowOptions{Title: "Alva", Width: 1240, Height: 850, MinWidth: 960, MinHeight: 680,
-		TitleBarStyle: style, TitleBarHeight: 52, TrafficLightPosition: lights}
+		TitleBarStyle: mygo.TitleBarHidden, TitleBarHeight: workspaceTitleBarHeight, TrafficLightPosition: lights}
 }
 
 func workspaceTopInset(c *ui.Context) float32 {
 	if height := c.TitleBar().Height; height > 0 {
 		return max(0, (max(height, workspaceHeaderHeight)-workspaceHeaderHeight)/2)
 	}
-	return workspaceWindowInset
+	return workspaceHeaderInset
 }
 
 // Windows/Linux controls can cover the entire native band on the right. The
@@ -67,7 +72,7 @@ func workspaceColumnToolbar(c *ui.Context, key, label string, left, right float3
 // the shell inset and gap. Reserve only that remainder in every column so the
 // first content surface never starts under the system controls twice.
 func workspaceNativeRightBandGuard(c *ui.Context) float32 {
-	return max(0, c.TitleBar().Height-(workspaceTopInset(c)+workspaceHeaderHeight+workspaceRegionGap))
+	return max(0, c.TitleBar().Height-(workspaceTopInset(c)+workspaceHeaderHeight+workspaceHeaderGap))
 }
 
 func workspaceLeftSafeInset(c *ui.Context, windowX float32) float32 {

@@ -162,18 +162,32 @@ func TestWorkspaceExternalStopAndHandoffStayOutOfTheConversation(t *testing.T) {
 		}
 	}
 	saveChatScreenshot(t, tester, "fx3-2-reopened-continued.png")
-	// The composer links to the same durable selection shown in the handoff pane.
-	if err = tester.Click("View context handoff"); err != nil {
+	// The composer does not clutter the input with a permanent handoff button;
+	// saved handoffs remain reachable through the conversation menu.
+	if _, shown := tester.Find("View context handoff"); shown {
+		t.Fatal("permanent handoff button returned above the composer")
+	}
+	if err = workspaceTestMenu(tester, "交接记录"); err != nil {
+		t.Fatal(err)
+	}
+	var handoffID string
+	for _, block := range reopened.transcript.Blocks() {
+		if block.HandoffID != "" {
+			if _, ok := tester.Find("Read handoff " + block.HandoffID); ok {
+				handoffID = block.HandoffID
+				break
+			}
+		}
+	}
+	if handoffID == "" {
+		t.Fatal("hidden handoff disappeared from its own pane", tester.Texts())
+	}
+	if err = tester.Click("Read handoff " + handoffID); err != nil {
 		t.Fatal(err)
 	}
 	waitWorkspace(t, reopened, tester, func() bool { return reopened.handoffs != nil && reopened.handoffs.value != nil })
 	if !tester.HasText("已选入的历史") {
 		t.Fatal("handoff details did not show the selected history")
-	}
-	tester.Key(0, ui.KeyEscape)
-	tester.Frame()
-	if reopened.handoffs != nil || reopened.pane != "" || !tester.HasText("hello from codex") {
-		t.Fatal("dismissing the handoff did not return to the reply")
 	}
 }
 

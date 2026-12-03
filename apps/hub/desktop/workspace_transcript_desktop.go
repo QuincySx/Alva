@@ -136,16 +136,7 @@ func (p *NativePage) projectTranscript() {
 	p.transcriptBlocks = make(map[string]product.Block, len(blocks))
 	p.transcriptTools = make(map[string]transcriptTool)
 	p.transcriptSkipped = nil
-	p.transcriptHandoffs = nil
 	for _, block := range blocks {
-		if block.Kind == product.BlockKindTimeline && block.TargetBranchID != "" && (block.HandoffID != "" || block.Name == "branch_switch") {
-			if p.transcriptHandoffs == nil {
-				p.transcriptHandoffs = make(map[string]product.Block)
-			}
-			if p.transcriptHandoffs[block.TargetBranchID].History < block.History {
-				p.transcriptHandoffs[block.TargetBranchID] = block
-			}
-		}
 		text, shown := workspaceConversationText(block)
 		if !shown {
 			continue
@@ -249,16 +240,34 @@ func (p *NativePage) bindingTool(binding workspaceTranscriptBinding, id string) 
 	return transcriptTool{}, false
 }
 
+// workspaceConversationWidth returns the active conversation column's maximum
+// width from preferences (760 narrow, 960 wide, or 0 for full width).
+func (p *NativePage) workspaceConversationWidth() float32 {
+	return p.readingPreferences().ReadingMaxWidth()
+}
+
+func (p *NativePage) applyWorkspaceConversationColumn(el ui.Element) ui.Element {
+	el.FillWidth().MinWidth(0).AlignSelf(ui.Center)
+	if width := p.workspaceConversationWidth(); width > 0 {
+		el.MaxWidth(width)
+	}
+	return el
+}
+
 // Tool blocks keep per-block expansion within the currently observed
 // session/branch/generation (workspaceToolBlocks). All actual rows and reading
 // anchors remain owned by the shared NativeView.
 func newWorkspaceTranscriptRenderer(p *NativePage, options *markdown.Options) func(*ui.Context, view.Message) bool {
 	return func(c *ui.Context, row view.Message) bool {
-		width, alignment := float32(960), ui.Start
+		width := p.workspaceConversationWidth()
 		if p.pane == "companions" {
-			width, alignment = 760, ui.Center
+			width = 760
 		}
-		ui.Column(c).FillWidth().MinWidth(0).MaxWidth(width).AlignSelf(alignment).Children(func() {
+		col := ui.Column(c).FillWidth().MinWidth(0).AlignSelf(ui.Center)
+		if width > 0 {
+			col.MaxWidth(width)
+		}
+		col.Children(func() {
 			p.buildWorkspaceTranscriptRow(c, row, options)
 		})
 		return true

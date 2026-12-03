@@ -143,15 +143,16 @@ func TestWorkspaceConversationKeepsCanonicalReadingWidth(t *testing.T) {
 		page.detail.Session = hub.Session{ID: "session", Title: "真实任务"}
 		tester := ui.NewTester(workspaceStaticView(page), width, 850)
 		composer, ok := tester.Find("Task composer")
-		// B3 uses left8 + sidebar220 + gap8; existing chats share a left-aligned 960px column with 16px gutters.
+		// The saved default centers a 960px column within the 16px reading gutters.
 		available := float32(width) - 244 - 32
 		reading := min(float32(960), available)
-		left := float32(236 + 16)
-		if !ok || math.Abs(float64(composer.W-reading)) > .1 || math.Abs(float64(composer.X-left)) > .1 {
+		viewportLeft := float32(236 + 16)
+		composerLeft := viewportLeft + (available-reading)/2
+		if !ok || math.Abs(float64(composer.W-reading)) > .1 || math.Abs(float64(composer.X-composerLeft)) > .1 {
 			t.Fatal("conversation composer escaped the shared 960px reading column", width, composer)
 		}
 		history, historyOK := tester.Find("Message history")
-		if !historyOK || math.Abs(float64(history.W-available)) > .1 || math.Abs(float64(history.X-left)) > .1 || width == 1440 && history.W <= composer.W {
+		if !historyOK || math.Abs(float64(history.W-available)) > .1 || math.Abs(float64(history.X-viewportLeft)) > .1 || width == 1440 && history.W <= composer.W {
 			t.Fatal("reading width must not shrink the transcript scroll viewport", width, history, composer)
 		}
 	}
@@ -166,11 +167,11 @@ func TestWorkspaceSidebarKeepsGeometryAndFooter(t *testing.T) {
 		}
 		tester := workspaceShellTester(page, size.width, size.height)
 		sidebar, ok := tester.Find("Session navigation")
-		if !ok || sidebar.X != 8 || sidebar.Y != 52 || sidebar.W != workspaceSidebarWidth || sidebar.H != float32(size.height-60) {
+		if !ok || sidebar.X != 8 || sidebar.Y != 44 || sidebar.W != workspaceSidebarWidth || sidebar.H != float32(size.height-52) {
 			t.Fatalf("sidebar geometry = %+v, present=%v", sidebar, ok)
 		}
 		newTask, ok := tester.Find("New session")
-		if !ok || newTask.W != 28 || newTask.H != 28 || newTask.X != 160 || newTask.Y != 12 {
+		if !ok || newTask.W != 28 || newTask.H != 28 || newTask.X != 160 || newTask.Y != 8 {
 			t.Fatalf("new task should remain the 28px sidebar tool: %+v", newTask)
 		}
 		settings, ok := tester.Find("Open settings")
@@ -185,7 +186,7 @@ func TestWorkspaceSidebarKeepsGeometryAndFooter(t *testing.T) {
 		}
 		header, headerOK := tester.Find("Workspace header")
 		composer, composerOK := tester.Find("Task composer")
-		if !headerOK || header.X != 236 || header.Y != 8 || header.H != 36 || !composerOK || composer.H > 128 || composer.W > 760 || composer.X < sidebar.X+sidebar.W+workspaceRegionGap+24 || composer.X+composer.W > float32(size.width)-workspaceWindowInset {
+		if !headerOK || header.X != 236 || header.Y != 4 || header.H != 36 || !composerOK || composer.H > 128 || composer.W > 760 || composer.X < sidebar.X+sidebar.W+workspaceRegionGap+24 || composer.X+composer.W > float32(size.width)-workspaceWindowInset {
 			t.Fatalf("compact welcome escaped its content area: header=%+v composer=%+v", header, composer)
 		}
 		t.Logf("%dx%d: header=%+v composer=%+v", size.width, size.height, header, composer)
@@ -212,7 +213,7 @@ func TestWorkspaceFormalShellAndWelcomeBrandMatchSavedNativeLayout(t *testing.T)
 		brand, brandOK := tester.Find("Welcome brand")
 		heading, _ := tester.Find("今天，想完成什么？")
 		composer, _ := tester.Find("Task composer")
-		if !mainOK || !sidebarOK || main != (ui.Rect{X: 236, Y: 52, W: 1196, H: 900}) || sidebar != (ui.Rect{X: 8, Y: 52, W: 220, H: 900}) {
+		if !mainOK || !sidebarOK || main != (ui.Rect{X: 236, Y: 44, W: 1196, H: 908}) || sidebar != (ui.Rect{X: 8, Y: 44, W: 220, H: 908}) {
 			t.Fatal("formal outer padding/gap and fill surface changed", main, sidebar)
 		}
 		if !brandOK || brand.X != composer.X || brand.W != 32 || brand.H != 32 || heading.X-brand.X-brand.W != 12 ||
@@ -222,7 +223,7 @@ func TestWorkspaceFormalShellAndWelcomeBrandMatchSavedNativeLayout(t *testing.T)
 		pixels := tester.Image()
 		canvas := pixels.RGBAAt(0, 0)
 		surface := pixels.RGBAAt(600, 100)
-		if surface == canvas || pixels.RGBAAt(238, 54) != canvas || pixels.RGBAAt(246, 80) != surface || pixels.RGBAAt(600, 53) != surface {
+		if surface == canvas || pixels.RGBAAt(238, 46) != canvas || pixels.RGBAAt(246, 80) != surface || pixels.RGBAAt(600, 45) != surface {
 			t.Fatal("main surface lost its rounded corner or gained an outline", dark, canvas, surface)
 		}
 		saveChatScreenshot(t, tester, fmt.Sprintf("welcome-dark=%v.png", dark))

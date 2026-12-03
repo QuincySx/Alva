@@ -253,6 +253,8 @@ func (p PermissionPolicy) Validate() error
 
 func (p Preferences) Apply(update PreferenceUpdate) (Preferences, error)
 
+func (p Preferences) ReadingMaxWidth() float32
+
 func (p Preferences) ReadingMetrics() (lineHeight, paragraphGap, turnGap float32)
 
 func (p Preferences) Validate() error
@@ -1916,6 +1918,7 @@ type PreferenceOptions struct {
 	Densities       []string
 	FontSizes       []int
 	ReadingSpacings []string
+	ReadingWidths   []string
 }
 
 type PreferenceUpdate struct {
@@ -1926,6 +1929,7 @@ type PreferenceUpdate struct {
 	Density          *string             `json:"density,omitempty"`
 	FontSize         *int                `json:"font_size,omitempty"`
 	ReadingSpacing   *string             `json:"reading_spacing,omitempty"`
+	ReadingWidth     *string             `json:"reading_width,omitempty"`
 	ReducedMotion    *bool               `json:"reduced_motion,omitempty"`
 	SidebarWidth     *int                `json:"sidebar_width,omitempty"`
 	SidebarCollapsed *bool               `json:"sidebar_collapsed,omitempty"`
@@ -1941,6 +1945,7 @@ type Preferences struct {
 	Density           string            `json:"density"`
 	FontSize          int               `json:"font_size"`
 	ReadingSpacing    string            `json:"reading_spacing,omitempty"`
+	ReadingWidth      string            `json:"reading_width,omitempty"`
 	ReducedMotion     bool              `json:"reduced_motion"`
 	SidebarWidth      int               `json:"sidebar_width"`
 	SidebarCollapsed  bool              `json:"sidebar_collapsed"`

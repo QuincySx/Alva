@@ -93,7 +93,6 @@ type NativePage struct {
 	transcript               *product.TranscriptWindow
 	transcriptRows           []view.Message
 	transcriptBlocks         map[string]product.Block
-	transcriptHandoffs       map[string]product.Block
 	transcriptTools          map[string]transcriptTool
 	transcriptSkipped        map[string]bool // Turn IDs whose savepoint was skipped
 	process                  workspaceProcessState
@@ -1119,7 +1118,7 @@ func (p *NativePage) buildWorkspaceBody(c *ui.Context) {
 		}
 		if !resourceWindow {
 			ui.Column(c.Key("workspace-main-column")).Label("Workspace main column").Grow(1).MinWidth(0).FillHeight().
-				Gap(workspaceRegionGap).Transition(workspacePaneTransition()).Children(func() {
+				Gap(workspaceHeaderGap).Transition(workspacePaneTransition()).Children(func() {
 				p.buildWorkspaceHeader(c)
 				if width < 1000 {
 					p.buildDock(c, "left", true)
@@ -1195,7 +1194,7 @@ func (p *NativePage) buildWorkspaceMainContent(c *ui.Context) {
 			}
 			p.buildWorkspaceTranscript(c)
 			p.buildInteractionJump(c)
-			ui.Column(c).FillWidth().MinWidth(0).MaxWidth(960).AlignSelf(ui.Start).Children(func() {
+			p.applyWorkspaceConversationColumn(ui.Column(c)).Children(func() {
 				p.buildWorkspaceComposer(c)
 			})
 		})

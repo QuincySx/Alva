@@ -11,15 +11,15 @@ func b3Top(bar ui.TitleBar) float32 {
 	if bar.Height > 0 {
 		return max(0, (max(bar.Height, workspaceHeaderHeight)-workspaceHeaderHeight)/2)
 	}
-	return workspaceWindowInset
+	return workspaceHeaderInset
 }
 
 func b3RightBandGuard(bar ui.TitleBar) float32 {
-	return max(0, bar.Height-(b3Top(bar)+workspaceHeaderHeight+workspaceRegionGap))
+	return max(0, bar.Height-(b3Top(bar)+workspaceHeaderHeight+workspaceHeaderGap))
 }
 
 func b3PaperY(bar ui.TitleBar) float32 {
-	return b3Top(bar) + workspaceHeaderHeight + b3RightBandGuard(bar) + workspaceRegionGap
+	return b3Top(bar) + workspaceHeaderHeight + b3RightBandGuard(bar) + workspaceHeaderGap
 }
 
 func b3RightSafe(bar ui.TitleBar) float32 {
