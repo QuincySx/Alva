@@ -92,6 +92,8 @@ func (p *NativePage) workspaceAttachmentProblem() string {
 }
 
 func (p *NativePage) buildWorkspaceAttachments(c *ui.Context) {
+	p.syncDraftPreviews()
+	p.buildDraftPreviewDialog(c)
 	p.syncComposerPictures()
 	p.buildComposerPictureDialog(c)
 	pending, saved := p.workspaceFiles[p.selected], p.workspaceDraftAttachments(p.selected)

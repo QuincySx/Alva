@@ -79,6 +79,7 @@ type NativePage struct {
 	composerFiles            map[string][]product.ComposerFileSelection
 	composerFileRecords      map[string]hub.ComposerFile
 	composerPictures         composerPictureState
+	draftPreviews            draftPreviewState
 	composerFilePending      map[string][]workspaceComposerPendingFile
 	workspaceFiles           map[string][]workspaceSelectedFile
 	workspaceReferences      map[string][]product.DraftReferenceSelection
@@ -1067,6 +1068,12 @@ func (p *NativePage) Build(c *ui.Context) {
 		defer p.diagnosticFrame()
 	}
 	p.drainUpdates()
+	p.draftPreviews.visible = false
+	defer func() {
+		if !p.draftPreviews.visible {
+			p.draftPreviews.clear()
+		}
+	}()
 	p.observeUIPlugins()
 	for _, v := range p.middlePluginRegistry.plugins {
 		if v.Follow != nil && !p.disabled[v.ID] {

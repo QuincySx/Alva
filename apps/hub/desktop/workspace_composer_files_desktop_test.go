@@ -20,6 +20,53 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+func TestDraftPastedSnippetsHaveIndependentLabelsPagesAndRemoval(t *testing.T) {
+	p := NewNativePage(durableWorkspaceService(t))
+	tester := ui.NewTester(workspaceStaticView(p), 1240, 850)
+	p.loadWorkspaceDraft()
+	waitWorkspace(t, p, tester, func() bool { return p.workspaceDraftEntry(p.workspaceComposerDraftScope()).known })
+	if err := tester.Click("Message"); err != nil {
+		t.Fatal(err)
+	}
+	inputs := []string{"服务日志\n" + strings.Repeat("资", 12000), "发布记录\n" + strings.Repeat("版", 14000)}
+	for i, input := range inputs {
+		tester.SetClipboard(input)
+		tester.Command("paste")
+		waitWorkspace(t, p, tester, func() bool {
+			return !p.busy && len(p.composerFiles[""]) == i+1 && tester.HasText(strings.SplitN(input, "\n", 2)[0])
+		})
+	}
+	if err := tester.Click("预览文本片段 2"); err != nil {
+		t.Fatal(err)
+	}
+	v := p.draftPreviews.open
+	waitWorkspace(t, p, tester, func() bool { return v != nil && !v.loading })
+	first := v.body
+	if !strings.HasPrefix(first, "发布记录") {
+		t.Fatal("wrong source")
+	}
+	if err := tester.Click("下一段"); err != nil {
+		t.Fatal(err)
+	}
+	waitWorkspace(t, p, tester, func() bool { return !v.loading && len(v.offsets) == 2 })
+	if !strings.HasPrefix(inputs[1], first+v.body) {
+		t.Fatal("page boundary changed UTF-8")
+	}
+	if err := tester.Click("上一段"); err != nil {
+		t.Fatal(err)
+	}
+	waitWorkspace(t, p, tester, func() bool { return !v.loading && v.body == first })
+	tester.Key(0, ui.KeyEscape)
+	tester.Type("继续")
+	if p.model.Draft != "继续" {
+		t.Fatal("focus lost after preview")
+	}
+	if err := tester.Click("移除文本片段 2"); err != nil {
+		t.Fatal(err)
+	}
+	waitWorkspace(t, p, tester, func() bool { return len(p.composerFiles[""]) == 1 && !tester.HasText("发布记录") })
+}
+
 func TestWorkspaceLongPasteBecomesDurableSearchableAttachment(t *testing.T) {
 	service := durableWorkspaceService(t)
 	p := NewNativePage(service)

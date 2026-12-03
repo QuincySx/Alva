@@ -246,12 +246,25 @@ func (p *NativePage) buildWorkspaceCapturedFileCards(c *ui.Context) {
 		})
 	}
 
+	pasteNumber := 0
 	for _, selection := range p.composerFiles[p.selected] {
 		f, ok := p.composerFileRecords[selection.ID]
 		name, meta, hint := selection.ID, "引用恢复中", "已保存原件保留"
 		if ok {
 			if p.composerPictures.entries[selection] != nil {
 				p.buildComposerPicture(c, selection, f)
+				continue
+			}
+			if f.Text {
+				title, subtitle := f.Name, formatBytes(f.Bytes)
+				if isPastedDraftText(f) {
+					pasteNumber++
+					title = fmt.Sprintf("文本片段 %d", pasteNumber)
+					if hint := p.draftPreviews.hints[selection]; hint != nil && *hint != "" {
+						subtitle = *hint
+					}
+				}
+				p.buildDraftPreviewCard(c, selection, f, title, subtitle)
 				continue
 			}
 			name = f.Name
