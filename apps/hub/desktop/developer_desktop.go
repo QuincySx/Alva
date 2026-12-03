@@ -277,6 +277,7 @@ func (p *NativePage) buildDeveloper(c *ui.Context) {
 						p.invalidateDeveloperPlan()
 					}
 				})
+				p.locateSetting("developer-"+item.key, mode)
 				kit.Tooltip(c, mode, item.help)
 			}
 		})

@@ -142,8 +142,9 @@ func (p *NativePage) buildConnectionManager(c *ui.Context) {
 				ui.Row(c).Label("My connections").FillWidth().AlignItems(ui.Center).Shrink(0).Gap(theme.Space2).Children(func() {
 					ui.Text(c, "API 连接").Role(ui.RoleHeading).Level(2).FontSize(workspaceFontCaption).FontWeight(theme.FontWeightStrong).
 						LineHeight(theme.LineNormal).TextColor(t.TextMuted).Grow(1).MinWidth(0).SingleLine()
-					workspaceControlIconButton(c, "connection-list-add", "添加连接", "plus", "ghost", v.connectionWriteBlocked()).
+					control := workspaceControlIconButton(c, "connection-list-add", "添加连接", "plus", "ghost", v.connectionWriteBlocked()).
 						AlignSelf(ui.Center).OnClick(p.startConnectionCreate)
+					p.locateSetting("models-add-connection", control)
 				})
 				if len(v.entries) != 0 {
 					ui.Scroll(c.Key("connections-list")).Label("Connections list viewport").Shrink(1).MinHeight(0).FillWidth().Children(func() {
@@ -206,8 +207,9 @@ func (p *NativePage) buildConnectionEmpty(c *ui.Context) {
 	}
 	ui.Column(c).Label("No connections").FillWidth().MaxWidth(600).Gap(theme.Space2).Padding(theme.Space1, 0, 0).Children(func() {
 		ui.Text(c, "还没有模型连接").Role(ui.RoleHeading).Level(2).FontSize(workspaceFontSubtitle).FontWeight(600).LineHeight(1.5).Wrap()
-		workspaceControlIconButton(c, "connection-empty-add", "添加连接", "plus", "primary", v.saving).
+		control := workspaceControlIconButton(c, "connection-empty-add", "添加连接", "plus", "primary", v.saving).
 			OnClick(p.startConnectionCreate)
+		p.locateSetting("models-add-connection", control)
 	})
 }
 

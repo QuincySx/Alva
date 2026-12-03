@@ -610,8 +610,9 @@ func (p *NativePage) buildRulesSettings(c *ui.Context) {
 	r := &p.rules
 	ui.Row(c.Key("rules-title")).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
 		ui.Column(c).Grow(1).MinWidth(0).Children(func() { settingsPageTitle(c, "规则与 Skills", "") })
-		kit.Button(c, "添加 Skill", kit.ButtonProps{Kind: kit.Primary, Icon: icon.Plus, Key: "rules-add-skill",
+		control := kit.Button(c, "添加 Skill", kit.ButtonProps{Kind: kit.Primary, Icon: icon.Plus, Key: "rules-add-skill",
 			Disabled: r.project == "" || !r.loaded || r.busy != "" || r.form.open, OnClick: p.newRulesSkill}).Label("Add skill")
+		p.locateSetting("rules-add-skill", control)
 	})
 	ui.Scroll(c).Grow(1).FillWidth().MinHeight(0).Children(func() {
 		ui.Column(c).FillWidth().Gap(24).Children(func() {

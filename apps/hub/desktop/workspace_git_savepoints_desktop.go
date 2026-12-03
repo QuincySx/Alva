@@ -145,6 +145,9 @@ func (p *NativePage) buildWorkspaceGitRow(c *ui.Context, view product.WorkspaceF
 				connectionStatusText(c, "由启动参数配置", true)
 			}
 			detect := workspaceIconAction(c, "git-detect", "Detect Git", "refresh-cw").Disabled(v.busy || view.Detecting)
+			if !v.busy && !view.Detecting {
+				p.locateSetting("data-git", detect)
+			}
 			detect.OnClick(func() { p.detectWorkspaceGit(true) })
 		})
 		switch view.GitState {
@@ -195,9 +198,12 @@ func (p *NativePage) buildWorkspaceSavepointsRow(c *ui.Context, view product.Wor
 				connectionStatusText(c, "由启动参数配置", true)
 			}
 			value := on
-			workspaceControlSwitch(c, "savepoints-switch", &value, v.busy || locked).Label("Turn savepoints").OnChange(func() {
+			control := workspaceControlSwitch(c, "savepoints-switch", &value, v.busy || locked).Label("Turn savepoints").OnChange(func() {
 				p.setWorkspaceSavepoints(view.Revision, value)
 			})
+			if !v.busy {
+				p.locateSetting("data-savepoint", control)
+			}
 		})
 		if view.TurnChanges == product.TurnChangesUnsupported {
 			workspaceFeatureCaption(c, "Savepoints unsupported", "当前存储不支持保存点。", t.TextMuted)

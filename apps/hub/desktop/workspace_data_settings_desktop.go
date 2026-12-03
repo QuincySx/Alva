@@ -150,7 +150,8 @@ func (p *NativePage) buildDataDirectoryGroup(c *ui.Context) {
 		}
 		ui.Row(c.Key("directory-row")).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
 			kit.Text(c, directory, kit.TextProps{Key: "directory"}).Label("Application data directory " + directory).Grow(1).MinWidth(0).Selectable()
-			kit.Button(c, revealLabel(), kit.ButtonProps{Key: "reveal-data", Kind: kit.Secondary, Icon: icon.Folder, OnClick: p.revealDataDirectory}).Label("Show data directory in Finder")
+			control := kit.Button(c, revealLabel(), kit.ButtonProps{Key: "reveal-data", Kind: kit.Secondary, Icon: icon.Folder, OnClick: p.revealDataDirectory}).Label("Show data directory in Finder")
+			p.locateSetting("data-directory", control)
 		})
 		if p.data.revealProblem != "" {
 			kit.Text(c, p.data.revealProblem, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneDanger, Key: "reveal-problem"}).Role(ui.RoleStatus)
@@ -176,7 +177,8 @@ func (p *NativePage) buildStorageUsageGroup(c *ui.Context) {
 				}
 			}
 			kit.Text(c, status, kit.TextProps{Strong: true, Key: "usage-total"}).Label("Storage total " + status).Role(ui.RoleStatus).Grow(1).MinWidth(0)
-			kit.IconButton(c, icon.Refresh, "重新统计", kit.IconButtonProps{Key: "usage-refresh", Disabled: d.usageBusy, OnClick: func() { p.measureStorage(true) }})
+			control := kit.IconButton(c, icon.Refresh, "重新统计", kit.IconButtonProps{Key: "usage-refresh", Disabled: d.usageBusy, OnClick: func() { p.measureStorage(true) }})
+			p.locateSetting("data-usage", control)
 		})
 		if d.usageProblem != "" {
 			kit.Text(c, d.usageProblem, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneDanger, Key: "usage-problem"}).Role(ui.RoleStatus)
@@ -293,7 +295,8 @@ func (p *NativePage) buildConversationExportGroup(c *ui.Context) {
 					label = "当前任务 · " + title
 				}
 				kit.Text(c, label, kit.TextProps{Tone: kit.ToneSecondary, Key: "label"}).Label("Export session " + label).Grow(1).MinWidth(0)
-				kit.Button(c, "选择任务", kit.ButtonProps{Key: "export-choose", Kind: kit.Ghost, Disabled: d.exporting || p.busy || p.paneBusy, OnClick: func() { p.openWorkspaceSessionChooser("data") }}).Label("Choose export session")
+				control := kit.Button(c, "选择任务", kit.ButtonProps{Key: "export-choose", Kind: kit.Ghost, Disabled: d.exporting || p.busy || p.paneBusy, OnClick: func() { p.openWorkspaceSessionChooser("data") }}).Label("Choose export session")
+				p.locateSetting("data-export", control)
 			})
 		}
 		kit.SettingRow(c, kit.SettingRowProps{Title: "格式", Description: "Markdown 适合阅读；JSON 适合程序处理。", Key: "export-format"}, func() {

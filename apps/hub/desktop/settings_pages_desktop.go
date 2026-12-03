@@ -118,7 +118,7 @@ func (p *NativePage) buildPluginsCategory(c *ui.Context) {
 						{"browser", "浏览器工具", "globe", state(hub.CapabilityBrowser), p.openBrowserSettings},
 						{"media", "媒体工具", "folder", state(hub.CapabilityMedia), p.openMediaSettings},
 					} {
-						kit.ListRow(c, entry.title, kit.ListRowProps{
+						control := kit.ListRow(c, entry.title, kit.ListRowProps{
 							Key: "settings-open-" + entry.key, Description: entry.summary, OnClick: entry.open, Disabled: p.paneBusy,
 							Leading: func() {
 								ui.Icon(c, workspaceIcon(entry.icon)).Size(workspaceIconSmall, workspaceIconSmall).Shrink(0).TextColor(c.Theme().TextMuted)
@@ -127,6 +127,7 @@ func (p *NativePage) buildPluginsCategory(c *ui.Context) {
 								ui.Icon(c, workspaceIcon("chevron-right")).Size(workspaceIconSmall, workspaceIconSmall).Shrink(0).TextColor(c.Theme().TextMuted)
 							},
 						}).Role(ui.RoleButton).Label("Open " + entry.title)
+						p.locateSetting("plugins-"+entry.key, control)
 					}
 				})
 			})

@@ -199,11 +199,11 @@ func preferenceSettingRow(c *ui.Context, key, label, accessibleLabel, descriptio
 	})
 }
 
-func preferenceChoice(c *ui.Context, key, label, accessibleLabel string, value *string, options []string, disabled, divided bool, edited func()) {
-	preferenceChoiceWithLabels(c, key, label, accessibleLabel, value, options, preferenceValueLabel, disabled, divided, edited)
+func (p *NativePage) preferenceChoice(c *ui.Context, key, label, accessibleLabel string, value *string, options []string, disabled, divided bool, edited func()) {
+	p.preferenceChoiceWithLabels(c, key, label, accessibleLabel, value, options, preferenceValueLabel, disabled, divided, edited)
 }
 
-func preferenceChoiceWithLabels(c *ui.Context, key, label, accessibleLabel string, value *string, options []string, labelOf func(string) string, disabled, divided bool, edited func()) {
+func (p *NativePage) preferenceChoiceWithLabels(c *ui.Context, key, label, accessibleLabel string, value *string, options []string, labelOf func(string) string, disabled, divided bool, edited func()) {
 	display := labelOf(*value)
 	choices := make([]string, len(options))
 	for i, option := range options {
@@ -223,6 +223,9 @@ func preferenceChoiceWithLabels(c *ui.Context, key, label, accessibleLabel strin
 					}
 				}
 			})
+		if !disabled {
+			p.locateSetting("general-"+key, choice)
+		}
 		if !disabled && choice.Hovered() {
 			choice.Background(palette.hover)
 		}
@@ -263,17 +266,20 @@ func (p *NativePage) buildPreferences(c *ui.Context) {
 		ui.Column(c).FillWidth().Gap(theme.Space4).Children(func() {
 			ui.Column(c.Key("preferences-appearance")).Label("Preferences appearance").FillWidth().Gap(theme.Space1).Children(func() {
 				ui.Text(c, "外观").Role(ui.RoleHeading).Level(2).FontSize(workspaceFontSubtitle).FontWeight(theme.FontWeightStrong).LineHeight(theme.LineNormal)
-				preferenceChoice(c, "theme", "颜色主题", "Color theme", &v.theme, options.Themes, disabled, true, edited)
+				p.preferenceChoice(c, "theme", "颜色主题", "Color theme", &v.theme, options.Themes, disabled, true, edited)
 				preferenceSettingRow(c, "motion", "减弱动效", "Reduce motion setting", "系统要求减弱动效时始终遵循系统。", false, func() {
-					workspaceControlSwitch(c, "preference-reduced-motion", &v.reducedMotion, disabled).
+					control := workspaceControlSwitch(c, "preference-reduced-motion", &v.reducedMotion, disabled).
 						Label("Reduce application motion").OnChange(edited)
+					if !disabled {
+						p.locateSetting("general-motion", control)
+					}
 				})
 			})
 			ui.Column(c.Key("preferences-reading")).Label("Preferences reading").FillWidth().Gap(theme.Space1).Children(func() {
 				ui.Text(c, "聊天阅读").Role(ui.RoleHeading).Level(2).FontSize(workspaceFontSubtitle).FontWeight(theme.FontWeightStrong).LineHeight(theme.LineNormal)
-				preferenceChoice(c, "size", "聊天字号", "Body size", &v.size, sizes, disabled, true, edited)
-				preferenceChoice(c, "reading", "阅读间距", "Reading spacing", &v.spacing, options.ReadingSpacings, disabled, true, edited)
-				preferenceChoiceWithLabels(c, "width", "对话宽度", "Conversation width", &v.width, options.ReadingWidths, preferenceReadingWidthLabel, disabled, false, edited)
+				p.preferenceChoice(c, "size", "聊天字号", "Body size", &v.size, sizes, disabled, true, edited)
+				p.preferenceChoice(c, "reading", "阅读间距", "Reading spacing", &v.spacing, options.ReadingSpacings, disabled, true, edited)
+				p.preferenceChoiceWithLabels(c, "width", "对话宽度", "Conversation width", &v.width, options.ReadingWidths, preferenceReadingWidthLabel, disabled, false, edited)
 				p.buildPreferenceReadingPreview(c)
 			})
 			p.buildPreferenceActions(c, disabled)

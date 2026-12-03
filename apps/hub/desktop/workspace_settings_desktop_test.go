@@ -735,3 +735,25 @@ func TestSettingsSearchFindsSavepointsAndRestoresNavigation(t *testing.T) {
 		t.Fatal("filter survived leaving settings")
 	}
 }
+
+func TestSettingsControlSearchFocusesExactSwitchWithoutChangingIt(t *testing.T) {
+	s := preferenceFixture(t)
+	installWorkspaceFeatures(t, s, brewGit, product.WorkspaceFeaturesOptions{})
+	p := NewNativePage(s)
+	tester, _ := preferenceTester(p)
+	openPreferencePage(t, p, tester)
+	connectionClick(t, tester, "搜索设置")
+	tester.Type("Git 保存点")
+	tester.Frame()
+	connectionClick(t, tester, "定位改动保存点")
+	waitWorkspace(t, p, tester, func() bool { return tester.Focused("Turn savepoints") })
+	if p.workspaceTurnChangesVisible() {
+		t.Fatal("jump enabled savepoints")
+	}
+	connectionClick(t, tester, "搜索设置分类")
+	tester.Key(ui.Cmd, ui.KeyA)
+	tester.Type("字号")
+	tester.Frame()
+	tester.Key(0, ui.KeyEnter)
+	waitWorkspace(t, p, tester, func() bool { return tester.Focused("Select Body size") })
+}

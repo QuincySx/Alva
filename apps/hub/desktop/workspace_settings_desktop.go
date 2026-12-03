@@ -80,6 +80,7 @@ func (p *NativePage) openApplicationSettings() {
 }
 
 func (p *NativePage) openWorkspaceSettingsCategory(category string) {
+	p.settingsFind.target = ""
 	switch category {
 	case "general":
 		p.openPreferences()
@@ -221,7 +222,84 @@ func (p *NativePage) restoreWorkspacePane() {
 
 type workspaceSettingsFind struct {
 	open, focus, restoreFocus bool
-	query                     string
+	query, target             string
+}
+
+type settingsControlTarget struct{ category, id, title, terms string }
+
+var settingsControls = [...]settingsControlTarget{
+	{"general", "general-theme", "颜色主题", "外观 dark light theme"},
+	{"general", "general-motion", "减弱动效", "动画 motion"},
+	{"general", "general-size", "聊天字号", "字体大小 font"},
+	{"general", "general-reading", "阅读间距", "spacing"},
+	{"general", "general-width", "对话宽度", "阅读列宽 width"},
+	{"data", "data-git", "检测 Git 安装", "工作树 worktree git access"},
+	{"data", "data-savepoint", "改动保存点", "Git 保存点 快照 checkpoint"},
+	{"data", "data-directory", "显示数据目录", "文件夹 Finder"},
+	{"data", "data-usage", "重新统计存储用量", "存储空间 磁盘 usage"},
+	{"data", "data-export", "选择要导出的会话", "会话导出 export"},
+	{"models", "models-add-connection", "添加模型连接", "供应商 API Key provider"},
+	{"plugins", "plugins-mcp", "MCP 服务器", "工具"},
+	{"plugins", "plugins-ui-plugins", "界面插件", "渲染 预览"},
+	{"plugins", "plugins-aep", "扩展插件", "AEP"},
+	{"plugins", "plugins-tools", "工具", "shell web"},
+	{"plugins", "plugins-commands", "Hooks 与诊断", "hooks"},
+	{"plugins", "plugins-browser", "浏览器工具", "browser"},
+	{"plugins", "plugins-media", "媒体工具", "media"},
+	{"rules", "rules-add-skill", "添加 Skill", "项目技能 skills"},
+	{"security", "security-permission", "新任务的默认权限", "审批 授权 默认策略"},
+	{"developer", "developer-test", "接入测试", "test"},
+	{"developer", "developer-evaluate", "模型评估", "evaluation"},
+	{"developer", "developer-tools", "工具评估", "evaluation"},
+	{"developer", "developer-agent", "Agent 评估", "evaluation"},
+	{"gateway", "gateway-listener", "本机模型 API", "监听 启停 本地服务"},
+}
+
+func (p *NativePage) matchingSettingsControls() []settingsControlTarget {
+	terms := strings.Fields(strings.ToLower(p.settingsFind.query))
+	if len(terms) == 0 {
+		return nil
+	}
+	var hits []settingsControlTarget
+	for _, target := range settingsControls {
+		if !p.hasSettingsControl(target) {
+			continue
+		}
+		if settingsTermsMatch(strings.ToLower(target.title+" "+target.terms+" "+target.category), terms) {
+			hits = append(hits, target)
+		}
+	}
+	return hits
+}
+func (p *NativePage) hasSettingsControl(t settingsControlTarget) bool {
+	switch t.id {
+	case "data-savepoint", "data-git":
+		return p.Service.WorkspaceFeatures != nil
+	case "data-directory", "data-usage":
+		return p.Service.DataDirectory != ""
+	case "data-export":
+		return p.data.scope == dataExportCurrent
+	case "gateway-listener":
+		return p.Service.Gateway != nil && !p.gatewayStatus.Closed
+	case "models-add-connection":
+		return p.Service.Connections != nil
+	}
+	return t.category != "general" || p.Service.Preferences != nil
+}
+
+func (p *NativePage) jumpToSettingsControl(target settingsControlTarget) {
+	p.openWorkspaceSettingsCategory(target.category)
+	p.settingsFind.target = target.id
+}
+func (p *NativePage) locateSetting(id string, control ui.Element) {
+	if id != p.settingsFind.target {
+		return
+	}
+	control.ScrollIntoView(ui.ScrollIntoViewOptions{Block: ui.ScrollCenter})
+	if !control.IsDisabled() {
+		control.Focus()
+	}
+	p.settingsFind.target = ""
 }
 
 func (p *NativePage) buildSettingsFind(c *ui.Context) {
@@ -229,7 +307,11 @@ func (p *NativePage) buildSettingsFind(c *ui.Context) {
 	closeFind := func() { *find = workspaceSettingsFind{restoreFocus: true} }
 	if find.open {
 		input := kit.Input(c, &find.query, kit.InputProps{Key: "settings-find", Label: "搜索设置分类", Placeholder: "搜索设置", Leading: icon.Search}).
-			Grow(1).MinWidth(0).OnShortcut(0, ui.KeyEscape, closeFind)
+			Grow(1).MinWidth(0).OnShortcut(0, ui.KeyEscape, closeFind).OnChange(func() { find.target = "" }).OnSubmit(func() {
+			if hits := p.matchingSettingsControls(); len(hits) > 0 {
+				p.jumpToSettingsControl(hits[0])
+			}
+		})
 		if find.focus {
 			input.Focus()
 			find.focus = false
@@ -272,7 +354,15 @@ func (p *NativePage) buildWorkspaceSettingsNavigation(c *ui.Context) {
 		Children(func() {
 			ui.Column(c).FillWidth().Padding(theme.Space4+theme.Space1, theme.Space2, theme.Space3, theme.Space2).Gap(theme.Space6).Children(func() {
 				query := strings.Fields(strings.ToLower(p.settingsFind.query))
-				matches := 0
+				hits := p.matchingSettingsControls()
+				matches := len(hits)
+				if len(hits) > 0 {
+					ui.Column(c.Key("control-results")).FillWidth().Gap(theme.Space1).Children(func() {
+						for _, hit := range hits {
+							kit.ListRow(c, hit.title, kit.ListRowProps{Key: hit.id, OnClick: func() { p.jumpToSettingsControl(hit) }}).Role(ui.RoleButton).Label("定位" + hit.title)
+						}
+					})
+				}
 				for _, group := range groups {
 					var shown []category
 					for _, item := range group.items {

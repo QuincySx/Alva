@@ -104,11 +104,13 @@ func (p *NativePage) buildGateway(c *ui.Context) {
 					switch {
 					case status.Running:
 						// A press belongs to this listener even if polling replaces the visible controls.
-						workspaceControlButton(c, "gateway-stop-"+strconv.FormatUint(status.Generation, 10), "停止并取消进行中的请求", "danger", p.gatewayBusy).
+						control := workspaceControlButton(c, "gateway-stop-"+strconv.FormatUint(status.Generation, 10), "停止并取消进行中的请求", "danger", p.gatewayBusy).
 							Label("Stop local model API and cancel active requests").OnClick(func() { p.gatewayAction(false, status.Generation) })
+						p.locateSetting("gateway-listener", control)
 					case !status.Closed:
-						workspaceControlButton(c, "gateway-start", "同意使用模型账户并启动", "primary", p.gatewayBusy).
+						control := workspaceControlButton(c, "gateway-start", "同意使用模型账户并启动", "primary", p.gatewayBusy).
 							Label("Approve model account usage and start local API").OnClick(func() { p.gatewayAction(true, 0) })
+						p.locateSetting("gateway-listener", control)
 					}
 				})
 			})

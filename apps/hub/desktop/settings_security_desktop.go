@@ -127,6 +127,9 @@ func (p *NativePage) buildSecuritySettings(c *ui.Context) {
 						option := blocks.QuestionOption(c, blocks.OptionView{Label: tier.title, Selected: selected, Disabled: !ready || f.saving}, func() {
 							*f.editor.str("permission"), f.notice, f.confirm = string(tier.policy), "", nil
 						}, "security-default-"+string(tier.policy)).Role(ui.RoleRadio).Checked(selected)
+						if ready && selected {
+							p.locateSetting("security-permission", option)
+						}
 						kit.Tooltip(c, option, tier.hint)
 					}
 				})
