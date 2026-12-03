@@ -81,16 +81,8 @@ func (b *Browser) ReadMedia(ctx context.Context, file File) ([]byte, error) {
 		if err != nil {
 			return err
 		}
-		switch kind {
-		case mediaMP4, mediaMOV, mediaM4A:
-			if err := verifyLocalMovie(ctx, data); err != nil {
-				return err
-			}
-		case mediaMP3:
-			at := mpegAudioOffset(data)
-			if at < 0 || !isMPEGFrame(data[at:]) {
-				return errors.New("media has no MPEG audio frame")
-			}
+		if err := verifyLocalMedia(ctx, kind, data); err != nil {
+			return err
 		}
 		snapshot = data
 		return nil
@@ -118,6 +110,36 @@ func ValidateVideoPreview(ctx context.Context, data []byte) error {
 	default:
 		return errors.New("unsupported local video container")
 	}
+}
+
+// ValidateAudioPreview checks a complete captured audio file before local playback.
+func ValidateAudioPreview(ctx context.Context, data []byte) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if len(data) > MaxMediaPreviewBytes {
+		return ErrMediaPreviewLimit
+	}
+	kind := detectMediaHeader(data[:min(len(data), FilePageBytes)], int64(len(data)))
+	switch kind {
+	case mediaM4A, mediaWAV, mediaMP3, mediaAAC, mediaFLAC, mediaOgg, mediaWebM:
+		return verifyLocalMedia(ctx, kind, data)
+	default:
+		return errors.New("unsupported local audio container")
+	}
+}
+
+func verifyLocalMedia(ctx context.Context, kind mediaKind, data []byte) error {
+	switch kind {
+	case mediaMP4, mediaMOV, mediaM4A:
+		return verifyLocalMovie(ctx, data)
+	case mediaMP3:
+		at := mpegAudioOffset(data)
+		if at < 0 || !isMPEGFrame(data[at:]) {
+			return errors.New("media has no MPEG audio frame")
+		}
+	}
+	return nil
 }
 
 func verifyLocalMovie(ctx context.Context, data []byte) error {

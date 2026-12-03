@@ -51,9 +51,12 @@ func TestDraftVideosOpenSelectedOriginalPausedAndClose(t *testing.T) {
 			if preview.problem != "" {
 				t.Fatal(preview.problem)
 			}
-			return preview.player != nil && preview.player.Ready()
+			if preview.media.problem != "" {
+				t.Fatal(preview.media.problem)
+			}
+			return preview.media.video != nil && preview.media.video.Ready()
 		})
-		v := preview.player
+		v := preview.media.video
 		if v.Playing() || preview.selection != p.composerFiles[""][i] {
 			t.Fatal("wrong video or autoplay")
 		}

@@ -117,7 +117,7 @@ func (m *nativeWindows) open(sessionID string) error {
 	p.html.open = newMyGoHTMLPreviewOpener(p.window)
 	m.pages[p] = struct{}{}
 	hideMedia := func() {
-		if v := p.draftPreviews.open; v != nil && v.movie {
+		if v := p.draftPreviews.open; v != nil && v.media.key.kind != workspaceFileMediaNone {
 			p.draftPreviews.close()
 		}
 		p.inlineMedia.stop()

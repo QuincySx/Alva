@@ -255,7 +255,8 @@ func (p *NativePage) buildWorkspaceCapturedFileCards(c *ui.Context) {
 				p.buildComposerPicture(c, selection, f)
 				continue
 			}
-			if f.Text || workspaceFileMediaFormat(product.WorkspaceResourceBody{Title: f.Name, MediaType: f.MediaType, Binary: !f.Text}) == workspaceFileMediaVideo {
+			kind := workspaceFileMediaFormat(product.WorkspaceResourceBody{Title: f.Name, MediaType: f.MediaType, Binary: !f.Text})
+			if f.Text || kind == workspaceFileMediaVideo || kind == workspaceFileMediaAudio {
 				title, subtitle := f.Name, formatBytes(f.Bytes)
 				if isPastedDraftText(f) {
 					pasteNumber++
@@ -264,7 +265,7 @@ func (p *NativePage) buildWorkspaceCapturedFileCards(c *ui.Context) {
 						subtitle = *hint
 					}
 				}
-				p.buildDraftPreviewCard(c, selection, f, title, subtitle)
+				p.buildDraftPreviewCard(c, selection, f, kind, title, subtitle)
 				continue
 			}
 			name = f.Name

@@ -61,6 +61,8 @@ func RemovedChildren(removed []string) map[string]map[string]DirectoryEntry
 
 func Revision(path string, info os.FileInfo) string
 
+func ValidateAudioPreview(ctx context.Context, data []byte) error
+
 func ValidateVideoPreview(ctx context.Context, data []byte) error
 
 func WithRemoved(index Index, removed []string, listed map[string]DirectoryEntry) Index

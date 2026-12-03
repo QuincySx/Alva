@@ -12,6 +12,7 @@ import (
 	"image/color"
 	"image/gif"
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -218,5 +219,59 @@ func TestWorkspaceFileMediaGIFChecksDimensionsAndFrameBudget(t *testing.T) {
 	}
 	if _, err := checkWorkspaceGIF(t.Context(), workspaceGIFTestData(t, workspaceGIFFrames+1)); err == nil {
 		t.Fatal("GIF frame count exceeded the preview budget")
+	}
+}
+
+func TestDraftAudioClipsOpenIndependentlyAndReleaseOnDismiss(t *testing.T) {
+	p := NewNativePage(durableWorkspaceService(t))
+	tester := ui.NewTester(workspaceStaticView(p), 1240, 850)
+	t.Cleanup(p.draftPreviews.clear)
+	p.loadWorkspaceDraft()
+	waitWorkspace(t, p, tester, func() bool { return p.workspaceDraftEntry(p.workspaceComposerDraftScope()).known })
+	mp3, err := os.ReadFile("testdata/preview.mp3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	paths := []string{filepath.Join(dir, "one.wav"), filepath.Join(dir, "two.mp3")}
+	for i, raw := range [][]byte{workspaceWAVTestData(), mp3} {
+		if err := os.WriteFile(paths[i], raw, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p.captureWorkspaceFilePaths(paths)
+	waitWorkspace(t, p, tester, func() bool { return !p.busy && len(p.composerFiles[""]) == 2 })
+	for i, path := range paths {
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+		connectionClick(t, tester, "预览"+filepath.Base(path))
+		v := p.draftPreviews.open
+		waitWorkspace(t, p, tester, func() bool {
+			if v.problem != "" || v.media.problem != "" {
+				t.Fatal(v.problem, v.media.problem)
+			}
+			return v.media.player != nil
+		})
+		handle, done := v.media.player, v.media.decoderClosed
+		if handle.Playing() || handle.Duration() < time.Second || v.selection != p.composerFiles[""][i] || !tester.HasText("播放") {
+			t.Fatal("incorrect audio source or transport")
+		}
+		slider, ok := tester.Find("播放进度")
+		if !ok {
+			t.Fatal("no audio scrubber")
+		}
+		tester.ClickAt(slider.X+slider.W/2, slider.Y+slider.H/2)
+		waitWorkspace(t, p, tester, func() bool { return handle.Position() > 0 })
+		tester.Key(0, ui.KeyEscape)
+		tester.Frame()
+		select {
+		case <-done:
+		default:
+			t.Fatal("decoder survived dismissal")
+		}
+		if p.draftPreviews.open != nil || len(p.composerFiles[""]) != 2 {
+			t.Fatal("dismiss disturbed attachments")
+		}
 	}
 }

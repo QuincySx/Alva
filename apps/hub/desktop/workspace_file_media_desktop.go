@@ -181,17 +181,7 @@ func (p *NativePage) syncWorkspaceFileMedia() {
 			return
 		}
 	}
-	if key.kind == workspaceFileMediaVideo && m.video != nil && !m.video.Ready() && time.Now().After(m.readyBy) {
-		m.failPlayer("系统无法载入视频画面，可查看原始内容。")
-	}
-	if player, ok := m.player.(interface{ Err() error }); ok {
-		if err := player.Err(); err != nil {
-			m.failPlayer("无法播放媒体：" + err.Error())
-		}
-	}
-	if player, ok := m.player.(*audio.Player); ok && player.Playing() && audio.Err() != nil {
-		m.failPlayer("本机音频输出不可用。")
-	}
+	m.checkPlayback()
 	if key.kind == workspaceFileMediaNone || m.loaded {
 		return
 	}
@@ -210,6 +200,20 @@ func (p *NativePage) syncWorkspaceFileMedia() {
 			p.dispatch(p.syncWorkspaceFileMedia)
 		}
 	}()
+}
+
+func (m *workspaceFileMediaState) checkPlayback() {
+	if m.key.kind == workspaceFileMediaVideo && m.video != nil && !m.video.Ready() && time.Now().After(m.readyBy) {
+		m.failPlayer("系统无法载入视频画面，可查看原始内容。")
+	}
+	if player, ok := m.player.(interface{ Err() error }); ok {
+		if err := player.Err(); err != nil {
+			m.failPlayer("无法播放媒体：" + err.Error())
+		}
+	}
+	if player, ok := m.player.(*audio.Player); ok && player.Playing() && audio.Err() != nil {
+		m.failPlayer("本机音频输出不可用。")
+	}
 }
 
 func (m *workspaceFileMediaState) failPlayer(problem string) {

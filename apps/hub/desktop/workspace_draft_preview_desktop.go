@@ -1,5 +1,5 @@
 // INPUT: Active draft selections, authenticated file pages and native dialog controls.
-// OUTPUT: Distinct pasted snippets, bounded UTF-8 pages and local video playback from the selected original.
+// OUTPUT: Distinct pasted snippets, bounded UTF-8 pages and local media playback from the selected original.
 // POS: [L7 Hub UI] Local draft inspection has its own lifetime and never changes model input.
 //go:build desktop
 
@@ -7,7 +7,6 @@ package hubdesktop
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"path/filepath"
 	"slices"
@@ -21,7 +20,6 @@ import (
 	"github.com/QuincySx/Alva/apps/ui/kit"
 	"github.com/QuincySx/Alva/apps/ui/kit/icon"
 	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/video"
 )
 
 type draftPreviewState struct {
@@ -43,17 +41,13 @@ type draftFilePreview struct {
 	next          int64
 	body, problem string
 	loading       bool
-	movie         bool
-	player        *ui.VideoPlayer
-	readyBy       time.Time
+	media         workspaceFileMediaState
 }
 
 func (s *draftPreviewState) close() {
 	if s.open != nil {
 		s.open.cancel()
-		if s.open.player != nil {
-			s.open.player.Close()
-		}
+		s.open.media.close()
 		s.open = nil
 	}
 }
@@ -122,12 +116,15 @@ func (p *NativePage) syncDraftPreviews() {
 	}
 }
 
-func (p *NativePage) buildDraftPreviewCard(c *ui.Context, sel product.ComposerFileSelection, f hub.ComposerFile, title, subtitle string) {
+func (p *NativePage) buildDraftPreviewCard(c *ui.Context, sel product.ComposerFileSelection, f hub.ComposerFile, kind workspaceFileMediaKind, title, subtitle string) {
 	card := c.Key("draft-file-" + f.ID)
 	ui.Row(card).Label("Attachment " + f.Name).Width(236).MaxWidthPercent(100).MinWidth(0).AlignItems(ui.Center).Children(func() {
 		kit.ListRow(card, "预览"+title, kit.ListRowProps{Key: "open", Description: subtitle, Content: func() {
 			glyph := icon.File
-			if !f.Text {
+			switch kind {
+			case workspaceFileMediaAudio:
+				glyph = icon.Volume
+			case workspaceFileMediaVideo:
 				glyph = icon.Play
 			}
 			kit.Icon(card, glyph, kit.IconProps{Small: true})
@@ -141,9 +138,9 @@ func (p *NativePage) buildDraftPreviewCard(c *ui.Context, sel product.ComposerFi
 			ctx, cancel := context.WithCancel(p.ctx)
 			v := &draftFilePreview{selection: sel, title: title, size: f.Bytes, ctx: ctx, cancel: cancel, offsets: []int64{0}}
 			s.open = v
-			v.movie = !f.Text
-			if v.movie {
-				p.openDraftMovie(v)
+			v.media.key.kind = kind
+			if kind != workspaceFileMediaNone {
+				p.openDraftMedia(v)
 			} else {
 				p.readDraftTextPage(v)
 			}
@@ -202,20 +199,19 @@ func (p *NativePage) buildDraftPreviewDialog(c *ui.Context) {
 	}
 	open := true
 	segment := len(v.offsets)
-	if v.player != nil {
-		if v.player.Err() != nil || (!v.player.Ready() && time.Now().After(v.readyBy)) {
-			v.player.Close()
-			v.player = nil
-			v.problem = "系统无法播放这段视频"
-		} else if !v.player.Ready() {
-			c.After(100 * time.Millisecond)
-		}
+	m := &v.media
+	m.checkPlayback()
+	if m.video != nil && !m.video.Ready() {
+		c.After(100 * time.Millisecond)
 	}
 	props := kit.DialogProps{Label: "附件预览", Width: 760, Height: 520, BodyKey: fmt.Sprintf("%s-%d", v.selection.ID, segment), OnDismiss: closeDialog}
 	props.Header = func() { kit.DialogHeader(c, v.title, formatBytes(v.size), closeDialog) }
-	if v.movie && v.player != nil {
-		props.Footer = func() { buildWorkspacePlaybackControls(c, v.player, v.player.Ready()) }
-	} else if !v.movie && (segment > 1 || (!v.loading && v.next < v.size && v.problem == "")) {
+	if m.key.kind == workspaceFileMediaAudio {
+		props.Height = 156
+	}
+	if m.player != nil {
+		props.Footer = func() { m.buildControls(c) }
+	} else if m.key.kind == workspaceFileMediaNone && (segment > 1 || (!v.loading && v.next < v.size && v.problem == "")) {
 		props.Footer = func() {
 			kit.DialogFooter(c, func() {
 				kit.Button(c, "上一段", kit.ButtonProps{Kind: kit.Ghost, Disabled: v.loading || segment == 1, OnClick: func() { v.offsets = v.offsets[:segment-1]; p.readDraftTextPage(v) }})
@@ -228,11 +224,13 @@ func (p *NativePage) buildDraftPreviewDialog(c *ui.Context) {
 		switch {
 		case v.loading:
 			ui.Text(c, "正在打开…")
-		case v.movie && v.player != nil:
-			ui.Video(c.Key("draft-video"), v.player).Label("草稿视频画面").FillWidth().Height(max(80, min(float32(365), availableHeight-196))).Fit(ui.Contain)
+		case m.problem != "":
+			ui.Text(c, m.problem)
+		case m.video != nil:
+			ui.Video(c.Key("draft-video"), m.video).Label("草稿视频画面").FillWidth().Height(max(80, min(float32(365), availableHeight-196))).Fit(ui.Contain)
 		case v.problem != "":
 			ui.Text(c, v.problem)
-		default:
+		case m.key.kind == workspaceFileMediaNone:
 			ui.Text(c, v.body).Selectable().FillWidth().Wrap()
 		}
 	})
@@ -255,41 +253,40 @@ func readComposerPreviewBytes(ctx context.Context, svc *product.HubService, sel 
 	return data, nil
 }
 
-func (p *NativePage) openDraftMovie(v *draftFilePreview) {
+func (p *NativePage) openDraftMedia(v *draftFilePreview) {
 	if v.size > projectfiles.MaxMediaPreviewBytes {
-		v.problem = "超过 128 MiB 的视频可作为附件发送"
+		v.problem = "超过 128 MiB 的媒体可作为附件发送"
 		return
 	}
 	finish := p.referenceOwner.begin()
 	if finish == nil {
 		return
 	}
-	v.loading = true
+	m := &v.media
+	load := &workspaceFileMediaLoad{key: m.key, ctx: v.ctx, cancel: v.cancel, done: make(chan struct{})}
+	m.load, v.loading = load, true
 	go func() {
 		defer finish()
 		data, err := readComposerPreviewBytes(v.ctx, p.Service, v.selection, v.size)
 		if err == nil {
-			err = projectfiles.ValidateVideoPreview(v.ctx, data)
+			if load.key.kind == workspaceFileMediaAudio {
+				err = projectfiles.ValidateAudioPreview(v.ctx, data)
+			} else {
+				err = projectfiles.ValidateVideoPreview(v.ctx, data)
+			}
 		}
+		if err != nil {
+			load.ready.err = err
+		} else {
+			load.ready = prepareWorkspaceFileMedia(v.ctx, load.key.kind, data)
+		}
+		close(load.done)
 		p.dispatch(func() {
 			if p.draftPreviews.open != v || v.ctx.Err() != nil {
 				return
 			}
-			v.loading = false
-			if err != nil {
-				v.problem = "无法预览这份视频文件"
-				return
-			}
-			player, err := video.OpenData(data)
-			if err != nil {
-				v.problem = "系统无法打开这段视频"
-				if errors.Is(err, video.ErrUnsupported) {
-					v.problem = "此系统不支持视频预览"
-				}
-				return
-			}
-			player.Pause()
-			v.player, v.readyBy = player, time.Now().Add(15*time.Second)
+			m.load, v.loading = nil, false
+			m.accept(load)
 		})
 	}()
 }
