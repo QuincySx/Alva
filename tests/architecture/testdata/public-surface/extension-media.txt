@@ -1,11 +1,5 @@
 func (*Plugin) Name() string
 
-func (*mediaTool) Description() string
-
-func (*mediaTool) Name() string
-
-func (*mediaTool) ParametersSchema() json.RawMessage
-
 func (*mediaTool) Scheduling(wire.ToolCall) abi.Scheduling
 
 func (l *Library) ListArtifacts(ctx context.Context, sourceURI string, after, highWater uint64) (storage.ArtifactIndexPage, error)
@@ -44,9 +38,15 @@ func (p *Plugin) WrapModel(ctx context.Context, r abi.RuntimeContext, request ab
 
 func (t *mediaTool) DescribeEffect(call wire.ToolCall) abi.Effect
 
+func (t *mediaTool) Description() string
+
 func (t *mediaTool) Execute(ctx context.Context, e abi.ToolExecutionContext, call wire.ToolCall) (wire.ToolResult, error)
 
 func (t *mediaTool) IsReadOnly(call wire.ToolCall) bool
+
+func (t *mediaTool) Name() string
+
+func (t *mediaTool) ParametersSchema() json.RawMessage
 
 func New(ctx context.Context, config Config) (*Plugin, error)
 
@@ -59,7 +59,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"image/jpeg"
+	"image"
 	"io"
 	"time"
 	"unicode/utf8"
@@ -76,8 +76,10 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"image"
 	"math"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -117,6 +119,8 @@ type Config struct {
 	Processor                    *nativemedia.Processor
 
 	SelectedInputURIs []string
+
+	ResolveAttachment func(context.Context, string) (string, error)
 	InputsOnly        bool
 }
 

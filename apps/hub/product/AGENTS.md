@@ -18,7 +18,7 @@ ServiceStore组合hub.Store与必须的NativeOwnerResolver；审批直接消费�
 ## 业务域清单
 | 文件 | 职责 |
 |---|---|
-| composer_images.go / composer_images_test.go | 显式粘贴PNG复用私有原件捕获；20MiB/8192边/16MP先探测再完整解码验证，保留原字节/SHA，无派生、会话创建或模型投递；坏图/尺寸/取消/scope及冷重开回归 |
+| composer_images.go / composer_images_test.go | 显式粘贴PNG复用私有原件捕获；20MiB/65535边/16MP先探测再完整解码验证，保留原字节/SHA，无派生、会话创建或模型投递；坏图/尺寸/取消/scope及冷重开回归 |
 | turn_changes.go / turn_changes_test.go / turn_changes_skip_test.go | 普通Turn快照记录、精确live owner/写回执校验、有界文件页与显式审阅撤销；G1-09跳过并提示：起始快照报TurnChangesSkip（超出4096文件/20MiB/128MiB、符号链接、Git仓库未启用Git、证据存储满）时保存终态skipped记录（Problem=TurnChangesSkippedNotice「本轮未记录改动保存点：原因」，消息流同时出现提示块），这一轮照常运行、续轮也不记录、不可查看或撤销；等待期间或本轮结束时才超出上限则记为unknown（仅供检查、不可撤销）而不让这一轮失败；其他捕获失败（证据目录被替换等）仍拒绝且不执行；暂停间隔重验、真实共享lease重叠永久unknown；复用Runtime独占文件动作，undoing→undone/unknown，未知不重放、不改会话历史；SetRecording/Recording为设置开关的实时闸（零值=记录即--turn-changes）：只有开着时被接纳且从头记录的Turn才有记录，等待中途打开的Turn不补半截快照，已开始记录的Turn在关闭后仍记完 |
 | workspace_features.go / workspace_features_test.go | Git 访问与保存点确认文案；WorkspaceFeaturesService：「Git 与改动保存点」冷快照（Git行：未检测/可启用/需要命令行工具/未找到/已启用/重启后生效/重启后停用/无法启用/由启动参数配置；保存点：开/关/由启动参数配置/存储不支持）；DetectGit经注入检测器（只看路径与`git --version`）；EnableGit（须可运行的检测结果）/DisableGit/SetTurnChanges走revision CAS，启动参数配置的一项拒绝修改；Git的批准只保存、下次启动生效（Git owner由多方共享且在Runtime之后关闭，运行中不替换），保存点保存后经bootstrap注入的开关立即生效；Close停准入、取消并等待在途操作 |
 | navigation.go / navigation_test.go | 真实保存workspace与精确子会话冷分页、managed路径显示政策、可选port回执/游标校验与100计划索引；不退回最近页、不扫描目录、不Tick执行；NavigationPage/NavigationPinned经独立插口读取普通侧栏，保留独立全局Page搜索，校验范围/游标/预算回执；NavigationAttention经可选独立插口读取启动基线、实际回复序号和未归档标签归属；ConversationService.LastSession/RememberSession经可选LastSessionStore读写上次显示的会话，读取是一次有界冷读，会话已删除/不存在时报告无位置，没有该插口时为空操作 |

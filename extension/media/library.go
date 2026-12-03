@@ -10,7 +10,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"image/jpeg"
+	"image"
 	"io"
 	"time"
 	"unicode/utf8"
@@ -41,6 +41,19 @@ type Manifest struct {
 	Output     nativemedia.Output `json:"output"`
 	Processing string             `json:"processing"`
 }
+
+// Detailed views may retain the original PNG/JPEG. All other image
+// derivatives keep the smaller preview budget.
+func (m Manifest) imageByteLimit() int {
+	if m.Output.Operation.Kind == "view_image" && (m.Artifact.MediaType == "image/png" || m.Artifact.MediaType == "image/jpeg") {
+		return nativemedia.MaxInput
+	}
+	if m.Artifact.MediaType == "image/jpeg" {
+		return nativemedia.MaxImageOutput
+	}
+	return 0
+}
+
 type Selection struct {
 	ID         string     `json:"id"`
 	RunID      string     `json:"run_id"`
@@ -123,7 +136,7 @@ func (l *Library) ReadSelection(ctx context.Context, uri string) (Selection, err
 	}
 	seen := map[string]bool{}
 	for _, manifest := range value.Manifests {
-		if manifest.Version != 1 || manifest.Source.Validate() != nil || manifest.Artifact.Validate() != nil || manifest.Artifact.MediaType != "image/jpeg" || manifest.Artifact.Bytes > nativemedia.MaxImageOutput || manifest.Output.Operation.InputSHA256 != manifest.Source.SHA256 || manifest.Output.Operation.OutputSHA256 != manifest.Artifact.SHA256 || seen[manifest.Artifact.URI] {
+		if manifest.Version != 1 || manifest.Source.Validate() != nil || manifest.Artifact.Validate() != nil || manifest.imageByteLimit() == 0 || manifest.Artifact.Bytes > int64(manifest.imageByteLimit()) || manifest.Output.Operation.InputSHA256 != manifest.Source.SHA256 || manifest.Output.Operation.OutputSHA256 != manifest.Artifact.SHA256 || seen[manifest.Artifact.URI] {
 			return Selection{}, errors.New("invalid selected derivative snapshot")
 		}
 		seen[manifest.Artifact.URI] = true
@@ -220,22 +233,26 @@ func (l *Library) ReadDerivative(ctx context.Context, manifestURI string) (Manif
 	if err != nil {
 		return Manifest{}, nil, err
 	}
-	maximum := nativemedia.MaxImageOutput
+	maximum := manifest.imageByteLimit()
 	if manifest.Artifact.MediaType == "video/mp4" {
 		maximum = 8 << 20
 	} else if manifest.Artifact.MediaType == "audio/wav" {
 		maximum = nativemedia.MaxAudioOutput
-	} else if manifest.Artifact.MediaType != "image/jpeg" {
+	} else if maximum == 0 {
 		return Manifest{}, nil, errors.New("unsupported derivative preview type")
 	}
 	_, data, err := l.repository.ReadArtifactFull(ctx, l.owner, l.id, manifest.Artifact.URI, maximum)
-	if err == nil && manifest.Artifact.MediaType == "image/jpeg" {
-		config, e := jpeg.DecodeConfig(bytes.NewReader(data))
+	if err == nil && manifest.imageByteLimit() > 0 {
+		config, format, e := image.DecodeConfig(bytes.NewReader(data))
 		if errors.Is(e, io.EOF) || errors.Is(e, io.ErrUnexpectedEOF) {
-			return Manifest{}, nil, errors.New("truncated derived JPEG")
+			return Manifest{}, nil, errors.New("truncated image view")
 		}
-		if e != nil || config.Width < 1 || config.Height < 1 || config.Width > 512 || config.Height > 512 || config.Width != manifest.Output.Width || config.Height != manifest.Output.Height {
-			return Manifest{}, nil, errors.New("stored JPEG did not match verified derivative dimensions")
+		edge := 512
+		if manifest.Output.Operation.Kind == "view_image" {
+			edge = nativemedia.MaxEdge
+		}
+		if e != nil || manifest.Artifact.MediaType != "image/"+format || config.Width < 1 || config.Height < 1 || config.Width > edge || config.Height > edge || int64(config.Width)*int64(config.Height) > nativemedia.MaxPixels || config.Width != manifest.Output.Width || config.Height != manifest.Output.Height {
+			return Manifest{}, nil, errors.New("stored image did not match verified format or dimensions")
 		}
 	}
 	if err == nil && manifest.Artifact.MediaType == "audio/wav" {
@@ -286,7 +303,7 @@ func (l *Library) saveOutputs(ctx context.Context, source storage.ArtifactInfo, 
 
 func (l *Library) prepare(ctx context.Context, runID, callID, route, reason string, manifests []string) (Selection, wire.Reference, error) {
 	if runID == "" || callID == "" || route == "" || len(route) > 1024 || len(reason) == 0 || len(reason) > 200 || !utf8.ValidString(reason+route) || len(manifests) < 1 || len(manifests) > 2 {
-		return Selection{}, wire.Reference{}, errors.New("selection requires actual run/call/route, reason and 1..2 explicit derived JPEG manifests")
+		return Selection{}, wire.Reference{}, errors.New("selection requires actual run/call/route, reason and 1..2 explicit image manifests")
 	}
 	page, err := l.repository.PageArtifacts(ctx, l.owner, l.id, "media-selection", "", 0, 0, 64)
 	if err != nil {
@@ -305,15 +322,15 @@ func (l *Library) prepare(ctx context.Context, runID, callID, route, reason stri
 	if _, err = rand.Read(random[:]); err != nil {
 		return Selection{}, wire.Reference{}, err
 	}
-	value := Selection{ID: hex.EncodeToString(random[:]), RunID: runID, CallID: callID, Route: route, Reason: reason, Processing: "Prepared selection only. Not yet submitted. Only listed derived JPEGs may enter one request copy; original media, audio, video and other frames are excluded. Network acceptance and visual understanding remain unknown."}
+	value := Selection{ID: hex.EncodeToString(random[:]), RunID: runID, CallID: callID, Route: route, Reason: reason, Processing: "Prepared selection only. Not yet submitted. Only the listed image views may enter one request copy. Network acceptance and visual understanding remain unknown."}
 	seen := map[string]bool{}
 	for _, uri := range manifests {
 		manifest, data, e := l.ReadDerivative(ctx, uri)
 		if e != nil {
 			return Selection{}, wire.Reference{}, e
 		}
-		if manifest.Artifact.MediaType != "image/jpeg" || len(data) > nativemedia.MaxImageOutput || seen[manifest.Artifact.URI] {
-			return Selection{}, wire.Reference{}, errors.New("select unique <=256 KiB derived JPEGs only")
+		if manifest.imageByteLimit() == 0 || len(data) > manifest.imageByteLimit() || seen[manifest.Artifact.URI] {
+			return Selection{}, wire.Reference{}, errors.New("select unique, bounded image views only")
 		}
 		seen[manifest.Artifact.URI] = true
 		value.Manifests = append(value.Manifests, manifest)

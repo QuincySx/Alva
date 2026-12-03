@@ -8,8 +8,10 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"image"
 	"math"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -33,8 +35,11 @@ type Config struct {
 	ProviderID, ModelID          string
 	Processor                    *nativemedia.Processor
 	// SelectedInputURIs are explicit originals owned by this native session.
-	// InputsOnly contributes only the existing one-request image middleware.
+	// InputsOnly excludes the broad media tool and any external decoder.
 	SelectedInputURIs []string
+	// ResolveAttachment maps a user-submitted attachment to an original owned by
+	// this native session. InputsOnly exposes just its built-in image reader.
+	ResolveAttachment func(context.Context, string) (string, error)
 	InputsOnly        bool
 }
 type textStore interface {
@@ -93,14 +98,14 @@ func (p *Plugin) Finalize(_ context.Context, late core.LateContext) ([]abi.Tool,
 	return nil, nil
 }
 func (p *Plugin) Tool() abi.Tool {
-	if p.config.InputsOnly {
+	if p.config.InputsOnly && p.config.ResolveAttachment == nil {
 		return nil
 	}
 	return p.tool
 }
 func (p *Plugin) Register(_ context.Context, r *core.Registrar) error {
-	if !p.config.InputsOnly {
-		if err := r.Tool(p.tool); err != nil {
+	if tool := p.Tool(); tool != nil {
+		if err := r.Tool(tool); err != nil {
 			return err
 		}
 	}
@@ -111,17 +116,29 @@ func (p *Plugin) Register(_ context.Context, r *core.Registrar) error {
 	if p.config.InputsOnly {
 		return nil
 	}
-	return r.SystemPrompt("hub_media explicitly probes or derives only this native session's uploaded artifact references. Originals are not model inputs. Read processing manifests and losses before choosing <=2 derived JPEGs for one request only; a route must explicitly permit images. Selection is not network acceptance or visual understanding. All large data, manifests and receipts stay in native references; context_read/search retrieve selected text. No automatic decoder discovery, model delivery, startup replay, hidden audio or full-video understanding.")
+	return r.SystemPrompt("hub_media opens media references from this session on demand. Probe for dimensions or duration. For images choose overview, view_image at full resolution or a region in original coordinates. For video choose frame timestamps. Image selections apply to the next model request only.")
 }
 
 type mediaTool struct{ plugin *Plugin }
 
-func (*mediaTool) Name() string { return "hub_media" }
-func (*mediaTool) Description() string {
-	return "Explicit uploaded media reference operations: probe, process_image, extract_frames, transcode_video, transcode_audio, list_artifacts, read_manifest, select, receipt, cancel_selection. Never host paths or URLs. Process creates <=512px lossy JPEG, silent <=60s/720px/5fps video or <=60s mono 16kHz PCM WAV. Audio processing does not play sound or transcribe. Select 1..2 derived JPEG manifests for ONE request only on an explicitly image-capable route. Receipts distinguish preparation/chain invocation/response and unknown acceptance; not proof of understanding."
+func (t *mediaTool) Name() string {
+	if t.plugin.config.InputsOnly {
+		return "view_attachment"
+	}
+	return "hub_media"
 }
-func (*mediaTool) ParametersSchema() json.RawMessage {
-	return json.RawMessage(`{"type":"object","additionalProperties":false,"required":["action"],"properties":{"action":{"enum":["probe","process_image","extract_frames","transcode_video","transcode_audio","list_artifacts","read_manifest","select","receipt","cancel_selection"]},"source_uri":{"type":"string","maxLength":2048},"manifest_uri":{"type":"string","maxLength":2048},"selection_id":{"type":"string","maxLength":32},"manifest_uris":{"type":"array","minItems":1,"maxItems":2,"items":{"type":"string","maxLength":2048}},"timestamps_millis":{"type":"array","minItems":1,"maxItems":4,"items":{"type":"integer","minimum":0}},"frame_count":{"type":"integer","minimum":1,"maximum":4},"reason":{"type":"string","maxLength":200},"after":{"type":"integer","minimum":0},"high_water":{"type":"integer","minimum":0}}}`)
+func (t *mediaTool) Description() string {
+	if t.plugin.config.InputsOnly {
+		return "Inspect an attached image by its composer:// URI. Choose probe for original dimensions, overview for a thumbnail, or view_image for all pixels or a region [x,y,width,height] from the top left. A chosen view appears in the next model request."
+	}
+
+	return "Explicit uploaded media reference operations: probe, overview, view_image (whole image or region [x,y,width,height] in original pixels on the next request), process_image, extract_frames, transcode_video, transcode_audio, list_artifacts, read_manifest, select, receipt, cancel_selection. Never host paths or URLs. Process creates <=512px lossy JPEG, silent <=60s/720px/5fps video or <=60s mono 16kHz PCM WAV. Audio processing does not play sound or transcribe. Select 1..2 image manifests for ONE request only on an explicitly image-capable route. Receipts distinguish preparation/chain invocation/response and unknown acceptance; not proof of understanding."
+}
+func (t *mediaTool) ParametersSchema() json.RawMessage {
+	if t.plugin.config.InputsOnly {
+		return json.RawMessage(`{"type":"object","additionalProperties":false,"required":["action","source_uri"],"properties":{"action":{"enum":["probe","overview","view_image"]},"source_uri":{"type":"string","maxLength":2048},"region":{"type":"array","minItems":4,"maxItems":4,"items":{"type":"integer","minimum":0}}}}`)
+	}
+	return json.RawMessage(`{"type":"object","additionalProperties":false,"required":["action"],"properties":{"action":{"enum":["probe","overview","view_image","process_image","extract_frames","transcode_video","transcode_audio","list_artifacts","read_manifest","select","receipt","cancel_selection"]},"source_uri":{"type":"string","maxLength":2048},"region":{"type":"array","minItems":4,"maxItems":4,"items":{"type":"integer","minimum":0}},"manifest_uri":{"type":"string","maxLength":2048},"selection_id":{"type":"string","maxLength":32},"manifest_uris":{"type":"array","minItems":1,"maxItems":2,"items":{"type":"string","maxLength":2048}},"timestamps_millis":{"type":"array","minItems":1,"maxItems":4,"items":{"type":"integer","minimum":0}},"frame_count":{"type":"integer","minimum":1,"maximum":4},"reason":{"type":"string","maxLength":200},"after":{"type":"integer","minimum":0},"high_water":{"type":"integer","minimum":0}}}`)
 }
 func (*mediaTool) Scheduling(wire.ToolCall) abi.Scheduling {
 	return abi.Scheduling{ExecutionMode: abi.SerialGlobal, ManagesOwnTimeout: true}
@@ -131,9 +148,15 @@ func (t *mediaTool) IsReadOnly(call wire.ToolCall) bool {
 	if json.Unmarshal(call.Arguments, &a) != nil {
 		return false
 	}
+	if t.plugin.config.InputsOnly {
+		return a.Action == "probe" || a.Action == "overview" || a.Action == "view_image"
+	}
 	return a.Action == "list_artifacts" || a.Action == "read_manifest" || a.Action == "receipt"
 }
 func (t *mediaTool) DescribeEffect(call wire.ToolCall) abi.Effect {
+	if t.plugin.config.InputsOnly && t.IsReadOnly(call) {
+		return abi.Effect{Kind: abi.EffectRead, Description: "Inspect the selected image or pixel region in this session"}
+	}
 	if t.IsReadOnly(call) {
 		return abi.Effect{Kind: abi.EffectRead, Description: "Read only the actual native session's bounded media metadata, manifest or receipt; no decoding or submission"}
 	}
@@ -142,6 +165,7 @@ func (t *mediaTool) DescribeEffect(call wire.ToolCall) abi.Effect {
 
 type arguments struct {
 	Action       string   `json:"action"`
+	Region       []int    `json:"region,omitempty"`
 	SourceURI    string   `json:"source_uri"`
 	ManifestURI  string   `json:"manifest_uri"`
 	SelectionID  string   `json:"selection_id"`
@@ -191,6 +215,18 @@ func (t *mediaTool) Execute(ctx context.Context, e abi.ToolExecutionContext, cal
 	if err := p.check(e); err != nil {
 		return wire.ToolResult{}, err
 	}
+	if p.config.InputsOnly && (p.config.ResolveAttachment == nil || !strings.HasPrefix(a.SourceURI, "composer://") || !t.IsReadOnly(call)) {
+		return wire.ToolResult{}, modelFailure(errors.New("only submitted image references can be inspected"))
+	}
+	if a.Region != nil && a.Action != "view_image" {
+		return wire.ToolResult{}, modelFailure(errors.New("region applies only to view_image"))
+	}
+	if strings.HasPrefix(a.SourceURI, "composer://") && p.config.ResolveAttachment != nil {
+		a.SourceURI, err = p.config.ResolveAttachment(ctx, a.SourceURI)
+		if err != nil {
+			return wire.ToolResult{}, modelFailure(err)
+		}
+	}
 	var value any
 	switch a.Action {
 	case "list_artifacts":
@@ -233,7 +269,7 @@ func (t *mediaTool) Execute(ctx context.Context, e abi.ToolExecutionContext, cal
 			p.mu.Unlock()
 			value = map[string]any{"selection_id": selection.ID, "status": "prepared_not_submitted", "selection": valueRef}
 		}
-	case "probe", "process_image", "extract_frames", "transcode_video", "transcode_audio":
+	case "probe", "overview", "view_image", "process_image", "extract_frames", "transcode_video", "transcode_audio":
 		var source storage.ArtifactInfo
 		var input []byte
 		source, input, err = p.library.Original(ctx, a.SourceURI)
@@ -241,10 +277,12 @@ func (t *mediaTool) Execute(ctx context.Context, e abi.ToolExecutionContext, cal
 			break
 		}
 		switch a.Action {
+		case "overview", "view_image":
+			value, err = p.viewImage(ctx, e.RunID, call.ID, source, input, a)
 		case "probe":
 			if source.MediaType == "image/png" || source.MediaType == "image/jpeg" || source.MediaType == "image/gif" {
 				value, err = nativemedia.ProbeImage(ctx, input, source.MediaType)
-			} else if p.config.Processor != nil {
+			} else if p.config.Processor != nil && !p.config.InputsOnly {
 				value, err = p.config.Processor.Probe(ctx, input, source.MediaType)
 			} else {
 				err = modelFailure(errors.New("explicit approved native decoder is not configured; no processing performed"))
@@ -311,6 +349,54 @@ func (t *mediaTool) Execute(ctx context.Context, e abi.ToolExecutionContext, cal
 	return wire.ToolResult{CallID: call.ID, Content: []wire.ContentBlock{{Kind: wire.ContentReference, Reference: &reference}}}, nil
 }
 
+// The internal gate serializes selections. Only the following model invocation
+// consumes the selected view; neither the tool result nor history contains pixels.
+func (p *Plugin) viewImage(ctx context.Context, runID, callID string, source storage.ArtifactInfo, input []byte, a arguments) (any, error) {
+	if !p.config.ImageCapable {
+		return nil, modelFailure(errors.New("this route does not support image input"))
+	}
+	p.mu.Lock()
+	busy := p.pending != nil
+	p.mu.Unlock()
+	if busy {
+		return nil, modelFailure(errors.New("an image is already selected for the next request"))
+	}
+	var output nativemedia.Output
+	var err error
+	if a.Action == "overview" {
+		output, err = nativemedia.ProcessImage(ctx, input, source.MediaType)
+	} else {
+		var region *image.Rectangle
+		if a.Region != nil {
+			if len(a.Region) != 4 {
+				return nil, modelFailure(errors.New("region requires x, y, width and height"))
+			}
+			x, y, w, h := a.Region[0], a.Region[1], a.Region[2], a.Region[3]
+			if x < 0 || x > nativemedia.MaxEdge || y < 0 || y > nativemedia.MaxEdge || w <= 0 || w > nativemedia.MaxEdge-x || h <= 0 || h > nativemedia.MaxEdge-y {
+				return nil, modelFailure(errors.New("invalid original-pixel region"))
+			}
+			rect := image.Rect(x, y, x+w, y+h)
+			region = &rect
+		}
+		output, err = nativemedia.ViewImage(ctx, input, source.MediaType, region)
+	}
+	if err != nil {
+		return nil, modelFailure(err)
+	}
+	refs, err := p.library.saveOutputs(ctx, source, []nativemedia.Output{output})
+	if err != nil {
+		return nil, err
+	}
+	selected, _, err := p.library.prepare(ctx, runID, callID, p.config.Route, "Agent requested "+a.Action, []string{refs[0].URI})
+	if err != nil {
+		return nil, err
+	}
+	p.mu.Lock()
+	p.pending = &selected
+	p.mu.Unlock()
+	return map[string]any{"width": output.Width, "height": output.Height, "selection_id": selected.ID}, nil
+}
+
 func (p *Plugin) recordDecoderFailure(ctx context.Context, call wire.ToolCall, sourceURI string, decoder *nativemedia.DecoderError) error {
 	frame := map[string]any{"base64": base64.StdEncoding.EncodeToString(decoder.Log), "complete": false}
 	raw, err := json.Marshal(frame)
@@ -370,13 +456,17 @@ func (p *Plugin) WrapModel(ctx context.Context, r abi.RuntimeContext, request ab
 	if err != nil || len(provenance) > 16<<10 {
 		return errors.Join(errors.New("selected media provenance exceeds request budget"), settle("request_preparation_failed_not_submitted"))
 	}
-	blocks := []wire.ContentBlock{{Kind: wire.ContentText, Text: "[Explicit selected derived images only; original media/video/audio and all unselected frames excluded. Processing/source/actual frame times follow. This synthetic input is one request copy only, not saved conversation.]\n" + string(provenance)}}
+	blocks := []wire.ContentBlock{{Kind: wire.ContentText, Text: "[Selected image views for this request only. Processing and source references follow.]\n" + string(provenance)}}
 	for _, manifest := range pending.Manifests {
-		_, data, e := p.config.Repository.ReadArtifactFull(ctx, p.config.Owner, p.config.SessionID, manifest.Artifact.URI, nativemedia.MaxImageOutput)
+		_, data, e := p.config.Repository.ReadArtifactFull(ctx, p.config.Owner, p.config.SessionID, manifest.Artifact.URI, manifest.imageByteLimit())
 		if e != nil {
 			return errors.Join(e, settle("request_preparation_failed_not_submitted"))
 		}
-		image := wire.Image{Payload: wire.MediaPayload{MediaType: "image/jpeg", Data: data, Provenance: &wire.MediaProvenance{Original: manifest.Source, Operations: []wire.MediaOperation{manifest.Output.Operation}, Description: manifest.Processing}}, Width: manifest.Output.Width, Height: manifest.Output.Height, Detail: "low"}
+		detail := "low"
+		if manifest.Output.Operation.Kind == "view_image" {
+			detail = "high"
+		}
+		image := wire.Image{Payload: wire.MediaPayload{MediaType: manifest.Artifact.MediaType, Data: data, Provenance: &wire.MediaProvenance{Original: manifest.Source, Operations: []wire.MediaOperation{manifest.Output.Operation}, Description: manifest.Processing}}, Width: manifest.Output.Width, Height: manifest.Output.Height, Detail: detail}
 		blocks = append(blocks, wire.ContentBlock{Kind: wire.ContentImage, Image: &image})
 	}
 	request.Messages = wire.CloneMessages(request.Messages)

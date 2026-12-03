@@ -1,5 +1,5 @@
 // INPUT: Explicit bounded uploaded bytes, context and standard-library image codecs
-// OUTPUT: ProbeImage and ProcessImage with truthful format/dimension/hash/quality provenance
+// OUTPUT: ProbeImage, ProcessImage and ViewImage with truthful format/dimension/hash/quality provenance
 // POS: [platform / OS primitive] Native deterministic image derivative without filesystem discovery, model delivery or original mutation
 package media
 
@@ -8,12 +8,13 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"image"
 	"image/color"
 	_ "image/gif"
 	"image/jpeg"
-	_ "image/png"
+	"image/png"
 	"runtime"
 
 	"github.com/QuincySx/Alva/sdk/llm/wire"
@@ -21,7 +22,7 @@ import (
 
 const MaxInput = 20 << 20
 const MaxPixels = 16_000_000
-const MaxEdge = 8192
+const MaxEdge = 65535
 const MaxImageOutput = 256 << 10
 
 var processingJobs = make(chan struct{}, 2)
@@ -72,7 +73,7 @@ func hash(data []byte) string { v := sha256.Sum256(data); return hex.EncodeToStr
 
 func checkDimensions(w, h int) error {
 	if w < 1 || h < 1 || w > MaxEdge || h > MaxEdge || int64(w)*int64(h) > MaxPixels {
-		return errors.New("media source exceeds 8192px edge or 16 megapixel decode budget")
+		return errors.New("media source exceeds 65535px edge or 16 megapixel decode budget")
 	}
 	return nil
 }
@@ -98,11 +99,14 @@ func ProbeImage(ctx context.Context, data []byte, mediaType string) (Probe, erro
 	return Probe{MediaType: actual, Width: config.Width, Height: config.Height, Processing: "Decoded image header only. No semantic understanding, animation detection, compression or model delivery."}, nil
 }
 
-type boundedImageWriter struct{ data []byte }
+type boundedImageWriter struct {
+	data  []byte
+	limit int
+}
 
 func (w *boundedImageWriter) Write(data []byte) (int, error) {
-	if len(w.data)+len(data) > MaxImageOutput {
-		return 0, errors.New("JPEG derivative exceeds 256 KiB output limit")
+	if len(w.data)+len(data) > w.limit {
+		return 0, errors.New("image output exceeds byte budget; request a smaller region")
 	}
 	w.data = append(w.data, data...)
 	return len(data), nil
@@ -154,7 +158,7 @@ func ProcessImage(ctx context.Context, data []byte, mediaType string) (Output, e
 			result.SetRGBA(x, y, color.RGBA{R: uint8((r + 65535 - a) >> 8), G: uint8((g + 65535 - a) >> 8), B: uint8((b + 65535 - a) >> 8), A: 255})
 		}
 	}
-	var writer boundedImageWriter
+	writer := boundedImageWriter{limit: MaxImageOutput}
 	if err = jpeg.Encode(&writer, result, &jpeg.Options{Quality: 75}); err != nil {
 		return Output{}, err
 	}
@@ -163,4 +167,57 @@ func ProcessImage(ctx context.Context, data []byte, mediaType string) (Output, e
 	}
 	operation := wire.MediaOperation{Kind: "process_image", Description: "First decoded " + format + " image only, nearest-neighbour fit within 512px without cropping/upscaling, transparent pixels composited on white, lossy JPEG quality 75; not delivered to a model.", InputSHA256: hash(data), OutputSHA256: hash(writer.data), Parameters: []byte(`{"maximum_edge":512,"jpeg_quality":75,"resampler":"nearest","alpha_background":"white","crop":false,"first_decoded_image_only":true}`)}
 	return Output{Data: writer.data, MediaType: "image/jpeg", Width: w, Height: h, Version: runtime.Version() + " standard-library image/jpeg", Operation: operation, Losses: []string{"Lossy JPEG re-encoding; output bytes are not guaranteed smaller than the original.", "Only the first decoded image is retained; animation has not been detected or preserved.", "Nearest-neighbour resize may lose fine detail; transparency becomes white. No colour/EXIF/ICC metadata fidelity or privacy-scrub guarantee."}}, nil
+}
+
+// ViewImage reads the complete image at source resolution, or a rectangle in
+// original pixel coordinates. Crops preserve decoded pixel detail as PNG.
+func ViewImage(ctx context.Context, data []byte, mediaType string, region *image.Rectangle) (Output, error) {
+	end, err := beginProcessing(ctx)
+	if err != nil {
+		return Output{}, err
+	}
+	defer end()
+	probe, err := ProbeImage(ctx, data, mediaType)
+	if err != nil {
+		return Output{}, err
+	}
+	bounds := image.Rect(0, 0, probe.Width, probe.Height)
+	area := bounds
+	if region != nil {
+		area = *region
+		if area.Empty() || !area.In(bounds) {
+			return Output{}, errors.New("requested region lies outside the original image")
+		}
+	}
+	pixels, _, err := image.Decode(bytes.NewReader(data))
+	if err != nil || pixels.Bounds() != bounds {
+		return Output{}, errors.New("original pixels could not be decoded")
+	}
+	if err = ctx.Err(); err != nil {
+		return Output{}, err
+	}
+	body, kind := data, mediaType
+	description := "Full original image at source resolution, original encoding and metadata retained."
+	if area != bounds || mediaType == "image/gif" {
+		crop, ok := pixels.(interface {
+			SubImage(image.Rectangle) image.Image
+		})
+		if !ok {
+			return Output{}, errors.New("decoded image does not support a pixel region")
+		}
+		writer := boundedImageWriter{limit: MaxInput}
+		if err = png.Encode(&writer, crop.SubImage(area)); err != nil {
+			return Output{}, err
+		}
+		body, kind = writer.data, "image/png"
+		description = "Original pixel region encoded as PNG, first decoded frame only; metadata omitted."
+	}
+	if err = ctx.Err(); err != nil {
+		return Output{}, err
+	}
+	parameters, err := json.Marshal(map[string]int{"x": area.Min.X, "y": area.Min.Y, "width": area.Dx(), "height": area.Dy(), "source_width": probe.Width, "source_height": probe.Height})
+	if err != nil {
+		return Output{}, err
+	}
+	return Output{Data: body, MediaType: kind, Width: area.Dx(), Height: area.Dy(), Version: runtime.Version() + " standard-library image", Operation: wire.MediaOperation{Kind: "view_image", Description: description, InputSHA256: hash(data), OutputSHA256: hash(body), Parameters: parameters}}, nil
 }

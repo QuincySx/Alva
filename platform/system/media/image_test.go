@@ -80,7 +80,7 @@ func TestImageBudgetsAndCancellationAreFailuresNotEmptySuccess(t *testing.T) {
 			t.Fatal("bad input accepted")
 		}
 	}
-	for _, dims := range [][2]int{{0, 2}, {8193, 1}, {8000, 8000}} {
+	for _, dims := range [][2]int{{0, 2}, {MaxEdge + 1, 1}, {8000, 8000}} {
 		if checkDimensions(dims[0], dims[1]) == nil {
 			t.Fatal("pixel/edge budget bypass")
 		}
@@ -89,5 +89,36 @@ func TestImageBudgetsAndCancellationAreFailuresNotEmptySuccess(t *testing.T) {
 	_ = png.Encode(&raw, image.NewGray(image.Rect(0, 0, 1, 1)))
 	if _, err := ProcessImage(t.Context(), raw.Bytes(), "image/jpeg"); err == nil {
 		t.Fatal("false media type")
+	}
+}
+
+func TestViewImageUsesOriginalPixelsForFullAndPartialReads(t *testing.T) {
+	for _, bounds := range []image.Rectangle{image.Rect(0, 0, 100, 12000), image.Rect(0, 0, 12000, 100)} {
+		picture := image.NewGray(bounds)
+		last := bounds.Max.Sub(image.Pt(1, 1))
+		picture.SetGray(last.X, last.Y, color.Gray{Y: 187})
+		var encoded bytes.Buffer
+		if err := png.Encode(&encoded, picture); err != nil {
+			t.Fatal(err)
+		}
+		body := encoded.Bytes()
+		full, err := ViewImage(t.Context(), body, "image/png", nil)
+		if err != nil || full.Width != bounds.Dx() || full.Height != bounds.Dy() || !bytes.Equal(full.Data, body) {
+			t.Fatal("full view changed original", err)
+		}
+		region := image.Rectangle{Min: bounds.Max.Sub(image.Pt(60, 30)), Max: bounds.Max}
+		output, err := ViewImage(t.Context(), body, "image/png", &region)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pixels, err := png.Decode(bytes.NewReader(output.Data))
+		if err != nil || output.Width != 60 || output.Height != 30 || color.GrayModel.Convert(pixels.At(59, 29)).(color.Gray).Y != 187 || output.Operation.InputSHA256 != hash(body) {
+			t.Fatal("wrong original-pixel region", err)
+		}
+		for _, bad := range []image.Rectangle{{}, region.Add(image.Pt(1, 0))} {
+			if _, err := ViewImage(t.Context(), body, "image/png", &bad); err == nil {
+				t.Fatal("accepted invalid region", bad)
+			}
+		}
 	}
 }

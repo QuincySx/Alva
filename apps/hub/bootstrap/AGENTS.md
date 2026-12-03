@@ -8,7 +8,7 @@ Open仅接显式存储工厂/目录/provider/approved executable snapshots，验
 Native SubAgent必须显式opt-in，其Plugin也进入exact attempt资源registry；递归child的setup失败owner和physical cleanup持续保留，绑定actual parent identity ceiling及子会话独立facts/审批，不冒充Hub Worker。AEP仅已检查pin+独立host批准后下一TurnStage/Open；未知native风险先耐久commit，失败构建仍绑定已知native日志供Inspector；factory/SDK终态均owned Close，cleanup强失败不降为取消。
 持久memory默认关闭，仅显式opt-in后lazy调用程序选择的MemoryFactory；opaque namespace由saved canonical workspace path派生，模型不能选择其他project namespace；无远程embedding/自动scan/extract，不自动委派给child。Hooks/diagnostics同样显式disabled edits+独立host批准，下一Turn装配实际Plugin；Hook pre-input仍重新HITL，diagnostic exit0不冒充零问题。
 媒体默认off，启用仅下一Alva Turn注册actual media Tool；可选decoder只消费明确两exe+独立host批准的snapshot，不发现程序。模型视觉支持仅由operator Config.ImageCapable声明并绑定exact provider/model，未知拒绝select，demo不能自称支持；原始上传不自动投递，实际JPEG选择只进入一个请求副本。
-明确Send的typed captured images可在MediaEnabled=false时装配inputs-only同一media middleware：最多2个PNG/JPEG/GIF/每个20MiB，只从已存catalog和认证bounded chunks完整重验SHA/path/route。product原件保持不变，额外native input-attachment副本用于Library要求的实际session原件authority与派生provenance；既有ProcessImage/JPEG/selection/receipt一次投递，不启用media Tool/decoder、不读取未选历史上传、不伪称原件直接进入模型或视觉理解。
+明确 Send 只给 Agent 附件清单。已提交媒体由当前 native 会话按文件 ID 保存授权摘要，后续轮次可按引用打开；读取时复验归属和原件内容。视觉路由可通过 view_attachment 读取尺寸、概览、整图或像素区域。显式启用媒体工具后，由同一媒体库提供帧提取等操作。
 Browser只消费显式批准snapshot并注册actual7个Tools，同Guard/先耐久risk；每run fresh private profile，不读用户浏览器、登录、keychain或已有配置。构造/保存不启动，正常结束/取消/early失败都由exact attempt资源registry收尾，清理未完成不关facts。未委派给native child。
 Alva持久等待使用同一个native journal、Guard/问题Handler和实际Controller；factory在插件启动前获得native claim，直到真实资源收尾才释放。恢复绑定route/canonical workspace/设置与process配方hash；只有实际装配的内建文件和 execute_shell 实例支持同一 JSON 参数对象重新编码后的审批匹配。冷读/Resolve不启动Agent，UI/HTTP只调用共享Service。
 ## 约束
@@ -66,7 +66,7 @@ ProductStorage另显式组合应用级PreferencesStore、ConnectionsStore、Loca
 | commands_test.go | 实际本地命令/SDK/HITL、pre-input新权限、诊断来源/exit/reap证据和prior Activity |
 | resources.go / resources_test.go | exact per-attempt资源注册、early-observer失败/physical cleanup重试、strong错误、实际native claim与facts关闭顺序，以及actual Hooks.Notify取消/Close超时重试 |
 | media_test.go | 真实HTTP/SDK/SQLite原件保留、JPEG派生、未知route拒绝、单请求图、重启预览和无历史重放 |
-| composer_images.go / composer_images_test.go | 显式typed捕获图的route/2张/20MiB/原文SHA与path核验、native provenance副本及inputs-only现有media装配；真实local HTTP验证图像实际一次投递、默认Tool off、receipt链、未知route/原件变化零模型调用 |
+| composer_images.go / composer_images_test.go | 已发送媒体的会话授权与按需打开；本地 HTTP 验证长截图局部像素、原图哈希、单次回执、未提交文件拒绝及纯文本路由 |
 | browser_test.go | 显式真实Chrome/local HTTP、actual SDK/HITL、prior risk、文本/截图refs与实际reap/profile removal |
 | worktree_test.go | 显式真实Git+HTTP/SDK write_file/HITL Worker隔离、显式原字节采纳、持久冷证据与重开不重放 |
 | storage.go | 共享产品profile（含独立应用外观、应用级设置与工作区批准、消息搜索及可选repository/tab/admission端口）与显式Stores/Memory/Bindings工厂；仅Local配方选择具体provider |

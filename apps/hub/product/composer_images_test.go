@@ -144,7 +144,7 @@ func TestCaptureComposerImageRejectsInvalidBudgetedAndCancelledInput(t *testing.
 		{"wrong-format", encodedJPEG(t), "does not match decoded image format"},
 		{"truncated", truncated, "incomplete or invalid"},
 		{"oversize", make([]byte, media.MaxInput+1), "1..20 MiB"},
-		{"huge-edge", pngHeader(t, media.MaxEdge+1, 1), "exceeds 8192px edge"},
+		{"huge-edge", pngHeader(t, media.MaxEdge+1, 1), "exceeds 65535px edge"},
 		{"huge-pixels", pngHeader(t, 8000, 8000), "16 megapixel"},
 		{"zero-dimension", pngHeader(t, 0, 4), "invalid PNG/JPEG/GIF image header"},
 	}

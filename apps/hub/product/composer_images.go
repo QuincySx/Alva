@@ -15,7 +15,7 @@ import (
 
 // CaptureComposerImage retains PNG bytes the user explicitly pasted. Header
 // probing bounds the declared dimensions first, so the strict full decode
-// allocates inside the same 8192px edge and 16 megapixel budget. The shared
+// allocates inside the same 65535px edge and 16 megapixel budget. The shared
 // capture path keeps the original bytes and chunk hashes unchanged; nothing is
 // compressed, delivered to a model or granted any authority beyond the private
 // original. Decode itself is not OS-cancellable, so cancellation is checked

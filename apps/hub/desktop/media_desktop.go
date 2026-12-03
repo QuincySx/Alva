@@ -1,5 +1,5 @@
 // INPUT: Product-bound cold media pages, verified manifests/previews and native self-drawn controls
-// OUTPUT: Explicit source/derivative/selection/receipt navigation with one bounded JPEG preview
+// OUTPUT: Explicit source/derivative/selection/receipt navigation with one bounded image preview
 // POS: [L7 Hub product] Cold evidence reads; only explicit local Play decodes selected derivatives without model or tool replay
 //go:build desktop
 
@@ -119,7 +119,7 @@ func (p *NativePage) readMedia(uri string, preview bool) {
 			if preview {
 				manifest, content, e := p.Service.MediaPreview(p.ctx, id, branch, uri)
 				value, data, err = manifest, content, e
-				if err == nil && manifest.Artifact.MediaType == "image/jpeg" {
+				if err == nil && (manifest.Artifact.MediaType == "image/jpeg" || manifest.Artifact.MediaType == "image/png") {
 					bitmap, err = ui.DecodeBitmap(data)
 				}
 			} else {

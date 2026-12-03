@@ -1,97 +1,94 @@
-// INPUT: Trusted typed captured image selections, product file reader and actual native artifact authority
-// OUTPUT: Verified selected-original native artifact references for the existing media input middleware
-// POS: [L7 Hub assembly] Copies preserve native provenance; broad media tools and historical uploads stay disabled
+// INPUT: Admitted composer media selections, session-scoped references and authenticated captured originals
+// OUTPUT: A native media source resolver for attachments explicitly submitted in this native session
+// POS: [L7 Hub assembly] Retains only the selection on send and materializes native provenance on demand
 package bootstrap
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
-	"fmt"
 	"strings"
 
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/apps/hub/product"
 	"github.com/QuincySx/Alva/integration/engine"
 	"github.com/QuincySx/Alva/platform/storage"
-	nativemedia "github.com/QuincySx/Alva/platform/system/media"
 )
 
-func (a *Application) stageComposerImages(ctx context.Context, request engine.Request, nativeID string, capable bool) ([]string, error) {
-	var selected []engine.InputFile
+const composerMediaReferenceKind = "composer-media-reference"
+
+// ComposerFileReferences already verified each typed input against the product
+// catalog and the actual owner. Retain the exact grants on the native session so
+// a later turn can open the same attachment without resending it.
+func (a *Application) composerMediaResolver(ctx context.Context, request engine.Request, nativeID string) (func(context.Context, string) (string, error), error) {
 	for _, file := range request.InputFiles {
-		if !strings.HasPrefix(strings.ToLower(file.MediaType), "image/") {
+		kind, _, _ := strings.Cut(file.MediaType, "/")
+		if kind != "image" && kind != "audio" && kind != "video" {
 			continue
 		}
-		if !capable {
-			return nil, fmt.Errorf("%w: selected images require an explicitly image-capable provider/model route", engine.ErrUnsupported)
+		_, err := a.Repository.PutArtifact(ctx, request.OwnerID, nativeID, storage.ArtifactInput{Kind: composerMediaReferenceKind, Name: file.ID, MediaType: "text/plain", Processing: "Explicitly submitted composer file digest; no content delivered", Data: []byte(file.SHA256), Text: true})
+		if err != nil {
+			return nil, err
 		}
-		if file.MediaType != "image/png" && file.MediaType != "image/jpeg" && file.MediaType != "image/gif" || file.Bytes > nativemedia.MaxInput {
-			return nil, errors.New("selected native images support PNG, JPEG or GIF within 20 MiB each")
-		}
-		selected = append(selected, file)
 	}
-	if len(selected) == 0 {
-		return nil, nil
+	references, err := a.Repository.PageArtifacts(ctx, request.OwnerID, nativeID, composerMediaReferenceKind, "", 0, 0, 1)
+	if err != nil || len(references.Entries) == 0 {
+		return nil, err
 	}
-	if len(selected) > 2 {
-		return nil, errors.New("at most two selected images may enter one model request")
+	owner := request.OwnerID
+	return func(ctx context.Context, uri string) (string, error) {
+		return a.resolveComposerMedia(ctx, owner, nativeID, uri)
+	}, nil
+}
+
+func (a *Application) resolveComposerMedia(ctx context.Context, owner, nativeID, uri string) (string, error) {
+	id, ok := strings.CutPrefix(uri, "composer://")
+	if !ok || !strings.HasPrefix(id, "file-") || strings.ContainsAny(id, "/\\\x00") {
+		return "", storage.ErrNotFound
 	}
-	if a.Service == nil {
-		return nil, errors.New("captured image service is unavailable")
+	page, err := a.Repository.PageArtifacts(ctx, owner, nativeID, composerMediaReferenceKind, id, 0, 0, 1)
+	if err != nil {
+		return "", err
+	}
+	if len(page.Entries) != 1 {
+		return "", storage.ErrNotFound
+	}
+	_, data, err := a.Repository.ReadArtifactFull(ctx, owner, nativeID, page.Entries[0].Info.Reference().URI, 1024)
+	if err != nil {
+		return "", err
 	}
 	catalog, ok := a.Service.Store.(hub.ComposerFileStore)
 	if !ok {
-		return nil, errors.New("captured image catalog is unavailable")
+		return "", errors.New("captured media catalog is unavailable")
 	}
-	var uris []string
-	for _, input := range selected {
-		file, err := catalog.ComposerFile(ctx, input.ID)
-		if err != nil {
-			return nil, err
-		}
-		if err := file.Validate(); err != nil {
-			return nil, err
-		}
-		if file.SHA256 != input.SHA256 || file.Bytes != input.Bytes || file.MediaType != input.MediaType || file.Name != input.Name {
-			return nil, hub.ErrComposerFileChanged
-		}
-		selection := product.SelectedComposerFile(file)
-		path, err := a.Service.ComposerFilePrivatePath(ctx, selection, false)
-		if err != nil {
-			return nil, err
-		}
-		if path != input.Path {
-			return nil, hub.ErrComposerFileChanged
-		}
-		data := make([]byte, 0, int(input.Bytes))
-		for offset := int64(0); offset < input.Bytes; {
-			page, err := a.Service.ReadComposerFile(ctx, selection, false, offset, hub.ComposerFileReadBytes)
-			if err != nil {
-				return nil, err
-			}
-			if page.NextOffset <= offset || page.NextOffset > input.Bytes || int64(len(data)+len(page.Data)) > input.Bytes {
-				return nil, hub.ErrComposerFileChanged
-			}
-			data = append(data, page.Data...)
-			offset = page.NextOffset
-		}
-		sum := sha256.Sum256(data)
-		if hex.EncodeToString(sum[:]) != input.SHA256 || int64(len(data)) != input.Bytes {
-			return nil, hub.ErrComposerFileChanged
-		}
-		// Media Library validates native ownership on every manifest/read. The
-		// captured product original remains untouched; this native copy supplies
-		// that separate session provenance rather than borrowing a product URI.
-		info, err := a.Repository.PutArtifact(ctx, request.OwnerID, nativeID, storage.ArtifactInput{Kind: "input-attachment", Name: input.Name, MediaType: input.MediaType, Processing: "Explicitly selected immutable composer original " + input.URI + "; original retained separately, no model delivery implied", Data: data})
-		if err != nil {
-			return nil, err
-		}
-		if info.SHA256 != input.SHA256 || info.Bytes != input.Bytes {
-			return nil, hub.ErrComposerFileChanged
-		}
-		uris = append(uris, info.Reference().URI)
+	file, err := catalog.ComposerFile(ctx, id)
+	if err != nil {
+		return "", err
 	}
-	return uris, nil
+	if file.SHA256 != string(data) {
+		return "", hub.ErrComposerFileChanged
+	}
+	if err = a.Service.ValidateComposerFileOwner(ctx, owner, file); err != nil {
+		return "", err
+	}
+	selection := product.SelectedComposerFile(file)
+	original := make([]byte, 0, file.Bytes)
+	for offset := int64(0); offset < file.Bytes; {
+		part, err := a.Service.ReadComposerFile(ctx, selection, false, offset, hub.ComposerFileReadBytes)
+		if err != nil {
+			return "", err
+		}
+		if part.NextOffset <= offset || part.NextOffset > file.Bytes || int64(len(part.Data)) != part.NextOffset-offset {
+			return "", hub.ErrComposerFileChanged
+		}
+		original = append(original, part.Data...)
+		offset = part.NextOffset
+	}
+	source, err := a.Repository.PutArtifact(ctx, owner, nativeID, storage.ArtifactInput{Kind: "input-attachment", Name: file.Name, MediaType: file.MediaType, Processing: "Composer original " + uri, Data: original})
+	if err != nil {
+		return "", err
+	}
+	if source.Bytes != file.Bytes || source.SHA256 != string(data) {
+		return "", hub.ErrComposerFileChanged
+	}
+	return source.Reference().URI, nil
 }

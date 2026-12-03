@@ -691,11 +691,11 @@ func (a *Application) buildAlvaRunnerFactory(config Config, dir string, connecti
 			plugins = append(plugins, waits)
 			trustedTools = append(trustedTools, waits.Tool())
 		}
-		selectedImages, err := a.stageComposerImages(ctx, request, nativeID, runConfig.ImageCapable)
+		resolveMedia, err := a.composerMediaResolver(ctx, request, nativeID)
 		if err != nil {
 			return nil, err
 		}
-		if settings.MediaEnabled || len(selectedImages) > 0 {
+		if settings.MediaEnabled || (resolveMedia != nil && runConfig.ImageCapable) {
 			var processor *nativemedia.Processor
 			if settings.MediaEnabled && settings.MediaDecoder.Enabled {
 				if !settings.MediaDecoder.HostAccessApproved {
@@ -710,7 +710,7 @@ func (a *Application) buildAlvaRunnerFactory(config Config, dir string, connecti
 					return nil, err
 				}
 			}
-			plugin, err := mediaextension.New(ctx, mediaextension.Config{Repository: repository, Owner: request.OwnerID, SessionID: nativeID, Cwd: request.Workspace, Route: hub.RouteKey(hub.Target{EngineID: "alva", ModelID: request.Model, ProviderID: request.Provider, AccountSource: request.AccountSource, BillingRoute: request.BillingRoute}), Guard: guard, ImageCapable: runConfig.ImageCapable, ProviderID: request.Provider, ModelID: request.Model, Processor: processor, SelectedInputURIs: selectedImages, InputsOnly: !settings.MediaEnabled})
+			plugin, err := mediaextension.New(ctx, mediaextension.Config{Repository: repository, Owner: request.OwnerID, SessionID: nativeID, Cwd: request.Workspace, Route: hub.RouteKey(hub.Target{EngineID: "alva", ModelID: request.Model, ProviderID: request.Provider, AccountSource: request.AccountSource, BillingRoute: request.BillingRoute}), Guard: guard, ImageCapable: runConfig.ImageCapable, ProviderID: request.Provider, ModelID: request.Model, Processor: processor, ResolveAttachment: resolveMedia, InputsOnly: !settings.MediaEnabled})
 			if err != nil {
 				return nil, err
 			}
