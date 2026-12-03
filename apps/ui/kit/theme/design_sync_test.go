@@ -1,6 +1,6 @@
-// INPUT: tokens.json, docs/design/alva/alva.smallpen/tokens.css, source/token_names.json and (when python3 exists) source/build_next.py --check.
-// OUTPUT: Proof, with no smallpen CLI, that every page has a canvas, prototype canvases each have one start, the static reference canvas has none, links stay within a canvas, requirement references exist, and tokens.json and the generated design package match their sources.
-// POS: [L7 Kit tests] CI guard for Token drift: editing only design_system.py, only tokens.css or only tokens.json fails here; the CLI-based exporter tests are skipped where smallpen is not installed.
+// INPUT: Kit tokens, the Alva design package and its Python generator with the generated file hashes.
+// OUTPUT: Proof, with no smallpen CLI, that every page has a canvas, prototype canvases each have one start, the static reference canvas has none, links stay within a canvas, requirement references exist, and design.json and the generated design package match their sources.
+// POS: [L7 Kit tests] CI guard for Token drift: editing only design_system.py, only tokens.css or only design.json fails here; the CLI-based exporter tests are skipped where smallpen is not installed.
 package theme
 
 import (
@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 const designDir = "../../../../docs/design/alva"
@@ -61,7 +62,7 @@ func cssBlocks(t *testing.T) map[string]map[string]string {
 	return blocks
 }
 
-// kitValue converts a CSS value to the form tokens.json decodes to.
+// kitValue converts a CSS value to the form design.json decodes to.
 func kitValue(t *testing.T, kind, css string) any {
 	t.Helper()
 	num := func(s string) float64 {
@@ -114,14 +115,14 @@ func TestTokensJSONMatchesTokensCSS(t *testing.T) {
 	}
 	tokens := readTokens(t)
 	if len(tokens) != len(rows) {
-		t.Fatalf("tokens.json has %d tokens, token_names.json %d", len(tokens), len(rows))
+		t.Fatalf("design.json has %d tokens, token_names.json %d", len(tokens), len(rows))
 	}
 	inTable := map[string]bool{}
 	for i, row := range rows {
 		inTable[row.CSS] = true
 		tok := tokens[i]
 		if tok.Name != row.Kit || tok.Type != row.Type {
-			t.Fatalf("token %d is %s/%s in tokens.json, %s/%s in token_names.json", i, tok.Name, tok.Type, row.Kit, row.Type)
+			t.Fatalf("token %d is %s/%s in design.json, %s/%s in token_names.json", i, tok.Name, tok.Type, row.Kit, row.Type)
 		}
 		css, ok := root[row.CSS]
 		if !ok {
@@ -129,7 +130,7 @@ func TestTokensJSONMatchesTokensCSS(t *testing.T) {
 			continue
 		}
 		if got, want := kitValue(t, row.Type, css), decode(t, tok.Value); !reflect.DeepEqual(got, want) {
-			t.Errorf("%s: tokens.css gives %v, tokens.json %v", row.Kit, got, want)
+			t.Errorf("%s: tokens.css gives %v, design.json %v", row.Kit, got, want)
 		}
 		for mode, set := range map[string]struct {
 			block map[string]string
@@ -138,10 +139,10 @@ func TestTokensJSONMatchesTokensCSS(t *testing.T) {
 			css, has := set.block[row.CSS]
 			switch {
 			case has != (set.raw != nil):
-				t.Errorf("%s: %s override is %v in tokens.css and %v in tokens.json", row.Kit, mode, has, set.raw != nil)
+				t.Errorf("%s: %s override is %v in tokens.css and %v in design.json", row.Kit, mode, has, set.raw != nil)
 			case has:
 				if got, want := kitValue(t, row.Type, css), decode(t, set.raw); !reflect.DeepEqual(got, want) {
-					t.Errorf("%s %s: tokens.css gives %v, tokens.json %v", row.Kit, mode, got, want)
+					t.Errorf("%s %s: tokens.css gives %v, design.json %v", row.Kit, mode, got, want)
 				}
 			}
 		}
@@ -176,6 +177,80 @@ func TestDesignPackageMatchesItsGenerator(t *testing.T) {
 	}
 	if out, err := exec.Command(python, "-I", script, "--check").CombinedOutput(); err != nil {
 		t.Fatalf("alva.smallpen is not what build_next.py generates from design_system.py:\n%s", out)
+	}
+}
+
+func TestGeneratorPreservesUnchangedAndEditedOutputs(t *testing.T) {
+	python, err := exec.LookPath("python3")
+	if err != nil {
+		t.Skip("generator requires python3")
+	}
+	root := t.TempDir()
+	for _, dir := range []string{"source", "fonts", "alva.smallpen"} {
+		if err := os.CopyFS(filepath.Join(root, dir), os.DirFS(filepath.Join(designDir, dir))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	generate := func() ([]byte, error) {
+		return exec.Command(python, "-I", filepath.Join(root, "source", "build_next.py")).CombinedOutput()
+	}
+	component := filepath.Join(root, "alva.smallpen", "components", "Button.html")
+	stamp := time.Unix(1234567890, 0)
+	fontName := "JetBrainsMono-Regular.ttf"
+	font := filepath.Join(root, "alva.smallpen", "assets", "fonts", fontName)
+	record := filepath.Join(root, "source", "generated-files.json")
+	for _, path := range []string{component, font, record} {
+		if err := os.Chtimes(path, stamp, stamp); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if out, err := generate(); err != nil {
+		t.Fatalf("generate: %s: %v", out, err)
+	}
+	for _, path := range []string{component, font, record} {
+		if info, err := os.Stat(path); err != nil || !info.ModTime().Equal(stamp) {
+			t.Fatalf("unchanged output was rewritten: %s (%v)", path, err)
+		}
+	}
+	original, err := os.ReadFile(component)
+	if err != nil {
+		t.Fatal(err)
+	}
+	originalFont, err := os.ReadFile(font)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "fonts", fontName), []byte("updated font"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	edited := []byte("<!-- edited in the App -->")
+	if err := os.WriteFile(component, edited, 0644); err != nil {
+		t.Fatal(err)
+	}
+	out, err := generate()
+	if err == nil || !strings.Contains(string(out), "Button.html") {
+		t.Fatalf("expected a named conflict: %s: %v", out, err)
+	}
+	if got, err := os.ReadFile(component); err != nil || string(got) != string(edited) {
+		t.Fatal("an edited component was replaced", err)
+	}
+	if got, err := os.ReadFile(font); err != nil || string(got) != string(originalFont) {
+		t.Fatal("another output changed despite the conflict", err)
+	}
+	if err := os.Remove(component); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := generate(); err == nil || !strings.Contains(string(out), "Button.html") {
+		t.Fatalf("expected a conflict for the deleted component: %s: %v", out, err)
+	}
+	if err := os.WriteFile(component, original, 0644); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := generate(); err != nil {
+		t.Fatalf("reconciled generation: %s: %v", out, err)
+	}
+	if got, err := os.ReadFile(font); err != nil || string(got) != "updated font" {
+		t.Fatal("the changed font was not updated", err)
 	}
 }
 

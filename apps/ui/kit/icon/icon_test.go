@@ -72,7 +72,7 @@ func TestNamesCoverDesignIconAxis(t *testing.T) {
 			}
 		}
 	}
-	data, err := os.ReadFile("../testdata/design-components.json")
+	data, err := os.ReadFile("../design.json")
 	if err != nil {
 		t.Fatal(err)
 	}

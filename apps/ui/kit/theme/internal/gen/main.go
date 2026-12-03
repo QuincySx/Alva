@@ -1,5 +1,5 @@
-// INPUT: tokens.json in the working directory (go generate runs inside apps/ui/kit/theme).
-// OUTPUT: tokens_gen.go next to it: Light/Dark Palette, untyped scale constants and narrow-viewport functions.
+// INPUT: ../design.json (go generate runs inside apps/ui/kit/theme).
+// OUTPUT: tokens_gen.go in the working directory: Light/Dark Palette, untyped scale constants and narrow-viewport functions.
 // POS: [L7 Kit] Deterministic token generator; the Go build never needs Python, tests keep JSON and generated Go in step.
 package main
 
@@ -27,7 +27,7 @@ type document struct {
 }
 
 func main() {
-	data, err := os.ReadFile("tokens.json")
+	data, err := os.ReadFile("../design.json")
 	if err != nil {
 		fail(err)
 	}
@@ -130,7 +130,7 @@ func generate(data []byte) ([]byte, error) {
 		}
 	}
 	var out bytes.Buffer
-	out.WriteString("// INPUT: tokens.json exported from the design source (token_definitions()).\n")
+	out.WriteString("// INPUT: Kit design.json exported from alva.smallpen.\n")
 	out.WriteString("// OUTPUT: Light and Dark palettes, scale constants and narrow-viewport functions. Generated: do not edit.\n")
 	out.WriteString("// POS: [L7 Kit] Single Go source of design values; regenerate with go generate ./apps/ui/kit/theme.\n\n")
 	out.WriteString("package theme\n\nimport \"time\"\n\n")

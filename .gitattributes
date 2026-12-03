@@ -5,3 +5,6 @@ integration/llm/codec/internal/magpie/** text eol=lf
 # Public-surface goldens are compared byte for byte with generated output;
 # a Windows checkout must keep them LF as well.
 tests/architecture/testdata/** text eol=lf
+
+# Kit tests compare the design export byte for byte.
+apps/ui/kit/design.json text eol=lf

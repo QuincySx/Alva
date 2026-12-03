@@ -1,6 +1,6 @@
-// INPUT: tokens.json, the generated Palette, the design source exporter (when python3 exists) and testdata/design-components.json.
-// OUTPUT: Proof JSON equals the design source, Palette covers every design color in both appearances, and narrow values resolve.
-// POS: [L7 Kit tests] Pure Go except the optional exporter comparison; no MyGo or build tag.
+// INPUT: Kit design.json, the generated Palette and the design source exporter.
+// OUTPUT: Export consistency checks, Palette coverage in both appearances, and narrow values.
+// POS: [L7 Kit tests] Runs the Python export tests when available, without MyGo or a build tag.
 package theme
 
 import (
@@ -25,7 +25,7 @@ type tokenJSON struct {
 
 func readTokens(t *testing.T) []tokenJSON {
 	t.Helper()
-	data, err := os.ReadFile("tokens.json")
+	data, err := os.ReadFile("../design.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,26 +116,32 @@ func exporter(t *testing.T, out string, env ...string) ([]byte, error) {
 	return cmd.CombinedOutput()
 }
 
-func TestTokensJSONMatchesDesignSource(t *testing.T) {
+func TestKitExport(t *testing.T) {
+	python, err := exec.LookPath("python3")
+	if err != nil {
+		t.Skip("python3 not found; Kit export tests require Python")
+	}
+	cmd := exec.Command(python, "-BI", "../../../../docs/design/alva/source/test_export_tokens.py")
+	if output, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("Kit exporter regression tests failed: %v\n%s", err, output)
+	}
+}
+
+func TestKitJSONMatchesDesignSource(t *testing.T) {
 	out := t.TempDir()
 	if combined, err := exporter(t, out); err != nil {
 		t.Fatalf("exporter failed: %v\n%s", err, combined)
 	}
-	for exported, committed := range map[string]string{
-		filepath.Join(out, "theme", "tokens.json"):               "tokens.json",
-		filepath.Join(out, "testdata", "design-components.json"): "../testdata/design-components.json",
-	} {
-		got, err := os.ReadFile(exported)
-		if err != nil {
-			t.Fatal(err)
-		}
-		want, err := os.ReadFile(committed)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !bytes.Equal(got, want) {
-			t.Errorf("%s differs from alva.smallpen: run python3 -I docs/design/alva/source/export_tokens.py, go generate ./apps/ui/kit/theme and commit both", committed)
-		}
+	got, err := os.ReadFile(filepath.Join(out, "design.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := os.ReadFile("../design.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, want) {
+		t.Fatal("design.json differs from alva.smallpen: run the design exporter and go generate ./apps/ui/kit/theme")
 	}
 }
 

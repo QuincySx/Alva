@@ -14,13 +14,15 @@ ToolActivity and CodeBlock now follow the compact process-density rule in ../req
 Composer owns shared editor paint, font, initial reserve and circular Send paint derived from its existing state map; chat pages retain content/state/visibility instead of freezing style. Question/Approval call block(interaction) explicitly and are not overwritten by a later generic card recipe. build_next COPY_KEYS preserves supported copy paint in both base and variant emission; parent composition/layout is still page-owned. See the single density/ownership rule in home-composer and CLI-GUIDE.
 2026-11-18 工作台复核：NavItem选中使用accentSoft/accent；Sidebar复合行背景覆盖正文与右侧独立按钮，子控件不重复铺底；Tab非选中使用secondary；Composer.Complete不重复RunStatus，Focus复用2px焦点描边。规则与文件身份层级见 ../requirements/home-composer.md 和 resources.md；56组件、495组合和Token表不增加新轴。
 ## 约束
-build_next.py writes only tokens.css, components/, assets/fonts, index.html (when missing) and token_names.json; it never touches pages/ (pages are edited directly) or requirements/. After every run: `smallpen check docs/design/alva/alva.smallpen --render`. Export PNGs are local review files, never committed. fonttools is an authoring-only dependency of the font/icon tools.
+build_next.py updates changed components, tokens.css, fonts and token_names.json and creates index.html when missing. It records generated hashes in source/generated-files.json. Keep this record with the generated outputs in Git. Pages are edited directly. After every run: `smallpen check docs/design/alva/alva.smallpen --render`. Export PNGs are local review files, never committed. fonttools is an authoring-only dependency of the font/icon tools.
 ## 业务域清单
 | 文件 | 职责 |
 |---|---|
 | design_system.py / composer_states.py | Python model of the tokens and the 57 components (composer_states.py holds the editor, voice, run-status and menu components) |
-| build_next.py | Generator: tokens.css, components/*.html (removes stale ones), fonts, index.html and token_names.json; `--check` compares the package with what it would write |
+| build_next.py | Updates changed outputs under the SmallPen package lock. Reports local edits before replacing or removing generated components. `--check` only reads files. |
+| generated-files.json | Hashes from the last successful generation. Used to detect edits before writing. |
 | token_names.json | Kit token name, CSS variable and type table plus the exact list of derived Tokens (type-*, opacity-*); read by export_tokens.py and by the theme tests |
-| export_tokens.py | Offline, read-only export through the smallpen CLI (`token list`, `view --components`) of alva.smallpen to apps/ui/kit (tokens.json, design-components.json); optional output-root argument and ALVA_DESIGN_PACKAGE for tests; unknown, missing or mistyped Tokens fail; never writes the design package |
+| export_tokens.py | Exports Kit tokens and components from matching SmallPen CLI revisions to `apps/ui/kit/design.json` in a single file replacement. |
+| test_export_tokens.py | Checks export failures and repeat exports in a temporary Kit directory. Runs from the Go theme tests with Python alone. |
 | export_design.py | `smallpen export --component X --format png` for all or named components into a directory (ALVA_KIT_DESIGN_DIR) |
 | icons.py / fonts.py / extend_fonts.py | Offline font and icon asset preparation (pinned Lucide subset, OFL text fonts) with provenance; independent of the package |

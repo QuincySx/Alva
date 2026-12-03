@@ -1,11 +1,18 @@
 # INPUT: design_system.token_definitions() and design_system.definitions() (the Python component model the Alva Kit follows) plus the font files in docs/design/alva/fonts.
-# OUTPUT: docs/design/alva/alva.smallpen/ in the SmallPen HTML format: tokens.css, components/<Name>.html, assets/fonts, index.html, and source/token_names.json (CSS variable <-> Kit token table).
-# POS: Authoring entry for the new-format design package; run it, then `smallpen check docs/design/alva/alva.smallpen --render`. It only writes inside alva.smallpen and token_names.json; it never touches pages/ or requirements/.
+# OUTPUT: SmallPen components, tokens.css, fonts, index.html, source/token_names.json and the generated-files.json hash record.
+# POS: Generate changed shared files and record their hashes beside the model. Preserve independently edited package files.
+import errno
+import hashlib
 import json
+import os
 import re
-import shutil
+import stat
 import sys
+import tempfile
+import threading
+import time
 from collections import OrderedDict
+from contextlib import contextmanager
 from copy import deepcopy
 from itertools import product
 from pathlib import Path
@@ -21,6 +28,7 @@ ALVA = HERE.parent
 PKG = ALVA / "alva.smallpen"
 FONTS = ALVA / "fonts"
 NAMES = HERE / "token_names.json"
+BASELINE = HERE / "generated-files.json"
 
 # ---------------------------------------------------------------- token names
 
@@ -823,46 +831,127 @@ def generate():
     return files, total
 
 
-def check():
-    """Exit non-zero when the package differs from what the generator would write (no CLI needed)."""
-    files, _ = generate()
-    problems = []
-    for rel, text in files.items():
-        path = PKG / rel
-        if not path.exists():
-            problems.append("missing " + rel)
-        elif path.read_text(encoding="utf-8") != text:
-            problems.append("differs " + rel)
-    existing = {f"components/{p.name}" for p in (PKG / "components").glob("*.html")}
-    problems += ["stale " + rel for rel in sorted(existing - set(files))]
-    for file in FONT_FILES:
-        font = PKG / "assets" / "fonts" / file
-        if not font.exists() or font.read_bytes() != (FONTS / file).read_bytes():
-            problems.append("font " + file)
+def content(path):
+    try:
+        if path.is_symlink():
+            raise ValueError(f"Unexpected symbolic link: {path}")
+        data = path.read_bytes()
+    except FileNotFoundError:
+        return None
+    return data if path.suffix == ".ttf" else data.replace(b"\r\n", b"\n")
+
+
+def replace_file(path, data, staging):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = staging / "output"
+    temporary.write_bytes(data)
+    if path.exists():
+        temporary.chmod(stat.S_IMODE(path.stat().st_mode))
+    temporary.replace(path)
+
+
+@contextmanager
+def package_writer():
+    # SmallPen honors owner.json before queued write claims. Publish the entire
+    # claim directory at once, so an App writer can never observe a partial claim.
+    lock = ALVA / f".{PKG.name}.write-lock"
+    with tempfile.TemporaryDirectory(dir=ALVA) as stage:
+        claim = Path(stage) / "claim"
+        claim.mkdir()
+        (claim / "owner.json").write_text(json.dumps({"pid": os.getpid()}), encoding="utf-8")
+        deadline = time.monotonic() + 5
+        while True:
+            try:
+                claim.rename(lock)
+                break
+            except OSError as error:
+                if error.errno not in (errno.ENOTEMPTY, errno.EEXIST, errno.EACCES) or not lock.is_dir() or lock.is_symlink():
+                    raise
+                # Windows won't rename over even an empty directory.
+                remove_empty(lock)
+                if time.monotonic() >= deadline:
+                    sys.exit(f"Package locked: {lock}. If a save was interrupted, open the package in SmallPen and retry.")
+                time.sleep(0.05)
+        # A live Python owner refreshes its claim like an App writer.
+        stopped = threading.Event()
+
+        def heartbeat():
+            while not stopped.wait(2):
+                os.utime(lock / "owner.json")
+
+        worker = threading.Thread(target=heartbeat, daemon=True)
+        worker.start()
+        try:
+            if (ALVA / f".{PKG.name}.commit.json").exists():
+                sys.exit(f"Open {PKG.name} in SmallPen to finish its interrupted save before generation.")
+            yield Path(stage)
+        finally:
+            stopped.set()
+            worker.join()
+            (lock / "owner.json").unlink()
+            remove_empty(lock)
+
+
+def remove_empty(directory):
+    try:
+        directory.rmdir()
+    except OSError as error:
+        if error.errno not in (errno.ENOENT, errno.ENOTEMPTY, errno.EEXIST):
+            raise
+
+
+def planned_changes(outputs, record):
+    for directory in [PKG, PKG / "components", PKG / "assets", PKG / "assets/fonts"]:
+        if directory.is_symlink():
+            sys.exit(f"Unexpected symbolic link: {directory}")
+    saved = content(BASELINE)
+    previous = json.loads(saved) if saved is not None else {}
+    changes = {}
+    conflicts = []
+    components = {f"components/{p.name}" for p in (PKG / "components").glob("*.html")}
+    existing_package = (PKG / "index.html").is_file()
+    for name in sorted(outputs.keys() | components):
+        disk = content(PKG / name)
+        desired = outputs.get(name)
+        if disk == desired:
+            continue
+        if disk is None:
+            conflict = existing_package and name.startswith("components/") and name in previous
+        else:
+            conflict = hashlib.sha256(disk).hexdigest() != previous.get(name)
+        if conflict:
+            conflicts.append(name)
+        else:
+            changes[PKG / name] = desired
+    if conflicts:
+        sys.exit("Edited or unowned files. Reconcile them with the Python source before generating:\n  " +
+                 "\n  ".join(conflicts))
     if not (PKG / "index.html").exists():
-        problems.append("missing index.html")
-    if problems:
-        print("alva.smallpen is out of date with design_system.py / build_next.py; run python3 -I docs/design/alva/source/build_next.py\n  " + "\n  ".join(problems), file=sys.stderr)
-        sys.exit(1)
-    print("alva.smallpen matches the generator")
+        changes[PKG / "index.html"] = INDEX.encode("utf-8")
+    if saved != record:
+        changes[BASELINE] = record
+    return changes
 
 
 def main():
-    if sys.argv[1:] == ["--check"]:
-        return check()
     files, total = generate()
-    PKG.mkdir(exist_ok=True)
-    if not (PKG / "index.html").exists():
-        (PKG / "index.html").write_text(INDEX, encoding="utf-8")
-    (PKG / "components").mkdir(exist_ok=True)
-    (PKG / "assets" / "fonts").mkdir(parents=True, exist_ok=True)
-    for stale in (PKG / "components").glob("*.html"):  # a component removed from the model must not linger in the package
-        if f"components/{stale.name}" not in files:
-            stale.unlink()
-    for file in FONT_FILES:
-        shutil.copyfile(FONTS / file, PKG / "assets" / "fonts" / file)
-    for rel, text in files.items():
-        (PKG / rel).write_text(text, encoding="utf-8")
+    outputs = {name: text.encode("utf-8") for name, text in files.items()}
+    outputs.update({f"assets/fonts/{name}": (FONTS / name).read_bytes() for name in FONT_FILES})
+    hashes = {name: hashlib.sha256(data).hexdigest() for name, data in outputs.items()}
+    record = (json.dumps(hashes, indent=2, sort_keys=True) + "\n").encode("utf-8")
+    changes = planned_changes(outputs, record)
+    if sys.argv[1:] == ["--check"]:
+        if changes:
+            sys.exit("Run build_next.py to update:\n  " + "\n  ".join(str(path) for path in changes))
+        print("alva.smallpen matches the generator")
+        return
+    if changes:
+        with package_writer() as staging:
+            for path, data in planned_changes(outputs, record).items():
+                if data is None:
+                    path.unlink()
+                else:
+                    replace_file(path, data, staging)
     print(f"{len(files) - 2} components, {total} combinations, {len(TYPES)} type tokens")
 
 

@@ -48,7 +48,7 @@ alva.smallpen/
 `alva.smallpen` 的 Token 与 56 个组件由 `source/build_next.py` 从 `design_system.py` 的 Python 定义生成（并叠加 `shell_deltas()` 里的原生外壳结构）。改设计 = 改 Python 源，再运行：
 
 ```sh
-python3 -I docs/design/alva/source/build_next.py     # 重写 tokens.css、components/（删掉不再生成的组件文件）、token_names.json
+python3 -I docs/design/alva/source/build_next.py     # 更新有变化的组件、Token 和字体，并记录生成哈希
 python3 -I docs/design/alva/source/build_next.py --check   # 只比对：包与生成器不一致就失败（Go 测试在 CI 上也跑它）
 smallpen check docs/design/alva/alva.smallpen --render
 ```
@@ -136,7 +136,7 @@ smallpen token list PKG --limit 100 --stdout          # 类型、值、每个主
 smallpen token export PKG --format json --by appearance --output DIR   # 每个选项一份完整文件
 ```
 
-Alva Kit 的管线是 `source/export_tokens.py`：调用 `token list`，用 `source/token_names.json` 把 CSS 名映射回 Kit 名（`color-on-accent` → `color.onAccent`），写出 `apps/ui/kit/theme/tokens.json` 和 `apps/ui/kit/testdata/design-components.json`。包里出现表外的 Token、类型不符或缺 Token 都直接失败，不静默跳过。派生 Token（`type-*` 字体组合、`opacity-*`）不进 Kit。
+Alva Kit 的管线是 `source/export_tokens.py`：调用 `token list`，用 `source/token_names.json` 把 CSS 名映射回 Kit 名（`color-on-accent` → `color.onAccent`）。Token 和组件清单都通过校验、两次 CLI 回执的 revision 一致后，一次替换 `apps/ui/kit/design.json`。重复导出相同内容会保留文件修改时间。包里出现表外的 Token、类型不符或缺 Token 都直接失败，不静默跳过。派生 Token（`type-*` 字体组合、`opacity-*`）不进 Kit。
 
 页面实例继承组件自己的尺寸，例如 `IconButton` 的 `control.icon` 和 `Tab` 的 `control.row`。页面拥有的布局引用同角色的 Token，例如 `h-header` 和 `w-panel`。有意改变共享约束的实例在对应需求或页面注释里写明原因。Hub 从 `theme.Apply`、`theme.Of`、`theme.RegisterFonts` 和生成的尺寸常量读取这套值，窗口偏好在应用主题后叠加。
 
@@ -164,7 +164,7 @@ PNG 只留在本地，不提交。
 1. `smallpen help skills --json`，读 Skill；读 `DESIGN.md` 对应章节。
 2. 改 Python 源 → `build_next.py` → `check --render` → 需要时 `export_design.py` 看 PNG。
 3. 改了 Token 或组件目录：`python3 -I docs/design/alva/source/export_tokens.py` → `go generate ./apps/ui/kit/theme ./apps/ui/kit/icon` → `go test ./apps/ui/kit/...`，JSON 与生成文件同一次提交。
-4. App 里保存过的改动是设计事实：先 `smallpen changes PKG --since REVISION`（每次读取都会报告 revision）再改，不要用生成器覆盖。生成器重写的是整个 `components/` 与 `tokens.css`，所以在 App 里直接改过组件的话，先把改动回写到 Python 源。
+4. App 里保存过的改动是设计事实：先 `smallpen changes PKG --since REVISION`（每次读取都会报告 revision）再改，不要用生成器覆盖。生成器用 `source/generated-files.json` 检查上次生成的内容。遇到组件冲突时，先将要保留的 App 改动同步到 Python 源，再运行生成器。提交生成物时一并提交哈希文件。
 
 ## 设计原则（沿用）
 

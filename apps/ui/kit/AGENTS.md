@@ -31,9 +31,9 @@ K2 说明：MyGo 的 `TooltipBase` 在提示显示时会吞掉 Esc，所以 Dial
 | select / toggle / tooltip / menu _desktop.go | 泛型 Select、Checkbox（含 Mixed）与 Switch、支持悬停及键盘焦点的限宽 Tooltip 和小型 Help 图标、Menu（roving focus）。SettingRow 将可选说明放到 Help 内 |
 | examples_desktop.go 与 *_examples_desktop.go | `Page`/`Axis` 与各组件按设计轴展开的示例页，画廊与覆盖闸共用 |
 | *_desktop_test.go | 交互、几何/像素、强制态与名称审计测试 |
-| theme/ | token 数据（tokens.json → 生成的 Palette 与常量）、`Apply`/`Of`/`ReducedMotion`、内嵌字体 |
+| theme/ | token 数据（design.json → 生成的 Palette 与常量）、`Apply`/`Of`/`ReducedMotion`、内嵌字体 |
 | icon/ | 设计图标清单、嵌入的 Lucide 1.61.0 SVG 与名称表 |
 | internal/force/ · internal/audit/ | 强制 Hover/Pressed/Focus 的作用域；可访问名称审计出口（仅 kit 内可导入） |
 | kittest/ | 像素读取、居中 harness、截图与名称审计测试辅助 |
 | gallery/ | 画廊 App：组件列表、亮暗与 Narrow 开关、变体矩阵、覆盖闸与全页渲染测试 |
-| testdata/design-components.json | 设计组件目录（名称、轴、变体数），由导出脚本生成 |
+| design.json | 导出脚本生成的 Kit 设计清单，包含 Token 和组件（名称、轴、变体数） |

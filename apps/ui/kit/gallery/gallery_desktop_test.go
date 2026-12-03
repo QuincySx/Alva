@@ -1,4 +1,4 @@
-// INPUT: The gallery App, Pages(), testdata/design-components.json and ui.Tester.
+// INPUT: The gallery App, Pages(), design.json and ui.Tester.
 // OUTPUT: Coverage gate against the design catalog, render-everything sweeps in light/dark/Narrow, accessible-name audit, toolbar and navigation interaction, and optional screenshots.
 // POS: [L7 Kit tests] ALVA_KIT_SHOTS=<dir> saves one PNG per page and appearance for human review; no PNG baseline is committed.
 //go:build desktop
@@ -44,7 +44,7 @@ type designComponent struct {
 
 func catalog(t *testing.T) []designComponent {
 	t.Helper()
-	data, err := os.ReadFile("../testdata/design-components.json")
+	data, err := os.ReadFile("../design.json")
 	if err != nil {
 		t.Fatal(err)
 	}

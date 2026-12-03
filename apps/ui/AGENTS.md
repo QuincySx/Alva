@@ -12,6 +12,6 @@ chat 提供状态/消息行/原生控件；modules 提供版本化纯数据 rend
 |---|---|
 | chat/ | 有界聊天呈现、独立原生输入/消息列表及可选行距/阅读列宽度与对齐、Hub阅读布局与direct输入共用列表锚点和底部浮动跳转 |
 | modules/ | 版本化 table/chart renderer 与原文 fallback |
-| kit/ | Alva Kit（ADR 0014）：设计 token、图标与 Text/Icon/Button/IconButton/JumpToLatest/Input/TextArea/Field/Select/Checkbox/Switch/Tooltip/Menu，及按设计轴展开变体的画廊；K1 基础、K2 浮层/反馈/布局/数据展示、K3 业务组合块（kit/blocks）；桌面迁移属 K4 |
+| kit/ | Alva Kit（ADR 0014）：`kit/design.json` 收录设计 Token 和组件清单；图标与 Text/Icon/Button/IconButton/JumpToLatest/Input/TextArea/Field/Select/Checkbox/Switch/Tooltip/Menu，及按设计轴展开变体的画廊；K1 基础、K2 浮层/反馈/布局/数据展示、K3 业务组合块（kit/blocks）；桌面迁移属 K4 |
 
 Kit TreeRow按59系列统一32高、16层级缩进、文件箭头占位、选中强调色与Meta；Input的可选清空动作和EmptyState的图标覆盖仍为产品无关呈现能力。

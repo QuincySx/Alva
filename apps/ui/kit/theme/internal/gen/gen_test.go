@@ -1,4 +1,4 @@
-// INPUT: tokens.json and the committed tokens_gen.go two directories up.
+// INPUT: The Kit design.json and the committed theme/tokens_gen.go.
 // OUTPUT: Proof the committed Go is exactly what the generator produces from the committed JSON, plus generator error cases.
 // POS: [L7 Kit tests] TestTokensGoMatchesJSON runs on every platform without Python or MyGo.
 package main
@@ -10,7 +10,7 @@ import (
 )
 
 func TestTokensGoMatchesJSON(t *testing.T) {
-	data, err := os.ReadFile("../../tokens.json")
+	data, err := os.ReadFile("../../../design.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -23,7 +23,7 @@ func TestTokensGoMatchesJSON(t *testing.T) {
 		t.Fatal(err)
 	}
 	if string(got) != string(want) {
-		t.Fatal("tokens_gen.go is stale: run go generate ./apps/ui/kit/theme and commit it with tokens.json")
+		t.Fatal("tokens_gen.go is stale: run go generate ./apps/ui/kit/theme and commit it with design.json")
 	}
 }
 
