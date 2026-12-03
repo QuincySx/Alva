@@ -11,7 +11,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -19,6 +18,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/apps/projectfiles"
 	"github.com/QuincySx/Alva/platform/storage"
 	private "github.com/QuincySx/Alva/platform/system/privatefs"
 	"github.com/QuincySx/Alva/sdk/llm/wire"
@@ -212,7 +212,7 @@ func (s *HubService) captureComposerInput(ctx context.Context, store hub.Compose
 	}
 	result.SHA256 = hex.EncodeToString(hash.Sum(nil))
 	result.Text = text && len(tail) == 0
-	result.MediaType = http.DetectContentType(sample)
+	result.MediaType = projectfiles.DetectFileMediaType(sample)
 	if plainText {
 		// Explicit clipboard text stays text even if it resembles PDF or HTML.
 		result.Text, result.MediaType = true, "text/plain; charset=utf-8"

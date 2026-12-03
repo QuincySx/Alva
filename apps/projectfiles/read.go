@@ -337,7 +337,7 @@ func identifyPage(name string, body Page) Page {
 	if body.MediaType == "" {
 		switch {
 		case body.Binary:
-			body.MediaType = detectFileMediaType(body.Data)
+			body.MediaType = DetectFileMediaType(body.Data)
 		case IsMarkdown(name, ""):
 			body.MediaType = "text/markdown"
 		default:

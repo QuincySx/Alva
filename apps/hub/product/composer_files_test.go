@@ -26,6 +26,25 @@ func composerFixtureFile(t *testing.T, name string, data []byte) string {
 	return path
 }
 
+func TestComposerQuickTimeTypeFollowsCaptureHeader(t *testing.T) {
+	s, _ := fixture(t)
+	header := []byte("\x00\x00\x00\x14ftypqt  \x00\x00\x00\x00qt  ")
+	scope := hub.ComposerDraftScope{Kind: "home", ID: "media-types"}
+	for _, tc := range []struct {
+		name string
+		data []byte
+		typ  string
+	}{
+		{"original.bin", header, "video/quicktime"},
+		{"namesake.mov", []byte("notes"), "text/plain; charset=utf-8"},
+	} {
+		f, err := s.CaptureComposerFile(t.Context(), scope, composerFixtureFile(t, tc.name, tc.data))
+		if err != nil || f.MediaType != tc.typ {
+			t.Fatalf("%s: %s, %v", tc.name, f.MediaType, err)
+		}
+	}
+}
+
 func TestComposerPastedTextReopensWithScopedReadsAndSearch(t *testing.T) {
 	s, requests := fixture(t)
 	scope := hub.ComposerDraftScope{Kind: "home", ID: "pasted-source"}

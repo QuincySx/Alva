@@ -36,7 +36,7 @@ func TestBrowserReadMediaVerifiesSourceAndPreservesBytes(t *testing.T) {
 			if err != nil || !bytes.Equal(got, test.data) {
 				t.Fatalf("read media = %x, err = %v", got, err)
 			}
-			if media := detectFileMediaType(test.data); media != string(test.kind) || !IsPreviewMedia(file.Name, media) {
+			if media := DetectFileMediaType(test.data); media != string(test.kind) || !IsPreviewMedia(file.Name, media) {
 				t.Fatalf("media type = %q, want %q", media, test.kind)
 			}
 		})

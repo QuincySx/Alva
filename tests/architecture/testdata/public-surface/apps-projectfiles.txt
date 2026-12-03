@@ -33,6 +33,8 @@ func ClassifyPage(name string, body Page) Page
 
 func DecodeImagePreview(ctx context.Context, data []byte) (image.Image, error)
 
+func DetectFileMediaType(data []byte) string
+
 func InspectBinary(data []byte) BinaryInspection
 
 func IsBinary(name, mediaType string, data []byte) bool

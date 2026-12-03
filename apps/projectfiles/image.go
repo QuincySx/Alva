@@ -85,7 +85,8 @@ func (b *Browser) ReadImage(ctx context.Context, file File) (image.Image, error)
 	return preview, nil
 }
 
-func detectFileMediaType(data []byte) string {
+// DetectFileMediaType identifies a local file from its bounded prefix, including media containers.
+func DetectFileMediaType(data []byte) string {
 	if bytes.HasPrefix(data, []byte("II\x2a\x00")) || bytes.HasPrefix(data, []byte("MM\x00\x2a")) {
 		return "image/tiff"
 	}
@@ -125,7 +126,7 @@ func DecodeImagePreview(ctx context.Context, data []byte) (image.Image, error) {
 }
 
 func decodeImagePreview(ctx context.Context, data []byte) (image.Image, error) {
-	mediaType := detectFileMediaType(data)
+	mediaType := DetectFileMediaType(data)
 	decoder, ok := rasterImageDecoders[mediaType]
 	if !ok {
 		return nil, errors.New("unsupported image preview format")
