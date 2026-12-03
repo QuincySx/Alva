@@ -348,7 +348,7 @@ func TestMixedAttachmentsRetainOriginalsInSendOrder(t *testing.T) {
 				}
 			})
 			page := NewNativePage(app.Service)
-			tester := ui.NewTester(workspaceStaticView(page), 1240, 850)
+			tester := ui.NewTester(workspaceStaticView(page), 960, 680)
 			session, err := app.Service.Create(t.Context(), "多附件", "")
 			if err != nil {
 				t.Fatal(err)
@@ -390,6 +390,25 @@ func TestMixedAttachmentsRetainOriginalsInSendOrder(t *testing.T) {
 			case "drop together":
 				drop(paths)
 				waitCount(6)
+			}
+			waitWorkspace(t, page, tester, func() bool {
+				for _, sel := range page.composerFiles[session.ID][:2] {
+					e := page.composerPictures.entries[sel]
+					if e == nil || e.thumb == nil {
+						return false
+					}
+				}
+				return true
+			})
+			tester.Frame()
+			removeLast := "移除文本片段 2"
+			if mode == "drop together" {
+				removeLast = "Remove captured file " + inputs[5].name
+			}
+			viewport, foundViewport := tester.Find("Composer attachments")
+			last, foundLast := tester.Find(removeLast)
+			if !foundViewport || !foundLast || last.H < workspaceIconControlSize || last.Y+last.H > viewport.Y+viewport.H || last.X+last.W > viewport.X+viewport.W {
+				t.Fatalf("sixth remove button outside attachment viewport: %v in %v", last, viewport)
 			}
 			for _, path := range paths {
 				if err := os.Remove(path); err != nil {

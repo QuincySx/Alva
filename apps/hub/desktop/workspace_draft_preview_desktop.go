@@ -19,6 +19,7 @@ import (
 	"github.com/QuincySx/Alva/apps/projectfiles"
 	"github.com/QuincySx/Alva/apps/ui/kit"
 	"github.com/QuincySx/Alva/apps/ui/kit/icon"
+	"github.com/QuincySx/Alva/apps/ui/kit/theme"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -118,7 +119,11 @@ func (p *NativePage) syncDraftPreviews() {
 
 func (p *NativePage) buildDraftPreviewCard(c *ui.Context, sel product.ComposerFileSelection, f hub.ComposerFile, kind workspaceFileMediaKind, title, subtitle string) {
 	card := c.Key("draft-file-" + f.ID)
-	ui.Row(card).Label("Attachment " + f.Name).Width(236).MaxWidthPercent(100).MinWidth(0).AlignItems(ui.Center).Children(func() {
+	// Size from the stable title so a late first-line hint never reflows the draft.
+	titleWidth, _ := c.MeasureText(0, ui.Span{Text: title, Font: c.Theme().Font, Size: workspaceFontBody})
+	controls := workspaceIconControlSize + workspaceIconSize + 4*theme.Space2
+	width := min(float32(236), max(float32(144), titleWidth+controls))
+	ui.Row(card).Label("Attachment " + f.Name).Width(width).MaxWidthPercent(100).MinWidth(0).AlignItems(ui.Center).Children(func() {
 		kit.ListRow(card, "预览"+title, kit.ListRowProps{Key: "open", Description: subtitle, Content: func() {
 			glyph := icon.File
 			switch kind {
