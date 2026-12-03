@@ -242,12 +242,12 @@ func TestWorkspaceHeaderMenuUsesSupportedDestinations(t *testing.T) {
 		t.Fatal(err)
 	}
 	items := tester.Menu()
-	for _, label := range []string{"对话", "等待中的任务", "Inspector", "路由与故障切换", "交接记录", "媒体资料", "协作", "自动化", "最新消息"} {
+	for _, label := range []string{"对话", "等待中的任务", "执行过程", "路由与故障切换", "交接记录", "媒体资料", "协作", "自动化", "最新消息"} {
 		if !slices.Contains(items, label) {
 			t.Fatalf("missing real destination %q in %q", label, items)
 		}
 	}
-	for _, label := range []string{"会话设置", "应用设置", "项目技能", "伙伴与群聊", "模型与连接", "新窗口", "开发者", "Git 改动", "关闭当前标签"} {
+	for _, label := range []string{"Inspector", "会话设置", "应用设置", "项目技能", "伙伴与群聊", "模型与连接", "新窗口", "开发者", "Git 改动", "关闭当前标签"} {
 		if slices.Contains(items, label) {
 			t.Fatalf("unsupported destination %q pretends to work", label)
 		}
@@ -321,7 +321,7 @@ func TestWorkspaceHeaderMenuRejectsChoiceAfterConversationReselection(t *testing
 
 func TestSessionPaneBackReturnsToItsConversationOrTrace(t *testing.T) {
 	for _, pane := range []struct{ menu, id string }{
-		{"等待中的任务", "waits"}, {"Inspector", "inspector"}, {"路由与故障切换", "routing"},
+		{"等待中的任务", "waits"}, {"路由与故障切换", "routing"},
 		{"媒体资料", "media"}, {"协作", "team"}, {"自动化", "automations"},
 	} {
 		t.Run(pane.id, func(t *testing.T) {

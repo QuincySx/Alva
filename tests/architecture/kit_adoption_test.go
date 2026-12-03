@@ -161,7 +161,7 @@ var kitAdoptionAllowance = map[string]int{
 	"apps/hub/desktop/workspace_settings_desktop.go#ui.ButtonBase|ui.Button":                       1,
 	"apps/hub/desktop/workspace_shell_desktop.go#ui.ButtonBase|ui.Button":                          4,
 	"apps/hub/desktop/workspace_tool_blocks_desktop.go#ui.ButtonBase|ui.Button":                    5,
-	"apps/hub/desktop/workspace_trace_desktop.go#ui.ButtonBase|ui.Button":                          5,
+	"apps/hub/desktop/workspace_trace_desktop.go#ui.ButtonBase|ui.Button":                          4,
 	"apps/hub/desktop/workspace_voice_desktop.go#ui.ButtonBase|ui.Button":                          1,
 	"apps/hub/desktop/worktree_desktop.go#ui.ButtonBase|ui.Button":                                 10,
 }

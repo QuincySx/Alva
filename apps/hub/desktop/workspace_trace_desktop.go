@@ -13,6 +13,8 @@ import (
 
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/apps/hub/product"
+	"github.com/QuincySx/Alva/apps/ui/kit"
+	"github.com/QuincySx/Alva/apps/ui/kit/icon"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/chart"
 	"github.com/egoist/mygo/ui/markdown"
@@ -27,20 +29,21 @@ type workspaceTraceFrame struct {
 }
 
 type workspaceTraceState struct {
-	active     bool
-	target     product.TraceTarget
-	generation uint64
-	window     *product.TraceWindow
-	steps      []product.TraceStep
-	layout     product.TraceLayout
-	scale      product.TraceScale
-	selected   string
-	list       ui.ListState
-	loading    bool
-	epoch      uint64
-	problem    string
-	frames     []workspaceTraceFrame
-	live       bool
+	timelineOpen bool
+	active       bool
+	target       product.TraceTarget
+	generation   uint64
+	window       *product.TraceWindow
+	steps        []product.TraceStep
+	layout       product.TraceLayout
+	scale        product.TraceScale
+	selected     string
+	list         ui.ListState
+	loading      bool
+	epoch        uint64
+	problem      string
+	frames       []workspaceTraceFrame
+	live         bool
 	// followPending asks for one more live Newer once the read in flight
 	// ends, so the refresh after a run stops is never skipped.
 	followPending bool
@@ -100,6 +103,9 @@ func (p *NativePage) resetTrace() {
 func (p *NativePage) showTrace() {
 	if p.selected == "" {
 		return
+	}
+	if p.pane != "" {
+		p.setPane("")
 	}
 	p.leaveSubagent()
 	p.trace.active = true
@@ -425,9 +431,7 @@ func (p *NativePage) selectTraceStep(id string) {
 	}
 	p.clearTraceSelection()
 	p.trace.selected = id
-	if p.trace.tab == "" {
-		p.trace.tab = "overview"
-	}
+	p.trace.tab = "overview"
 	p.loadTraceDetail(step)
 }
 
@@ -792,10 +796,18 @@ func (p *NativePage) buildWorkspaceTrace(c *ui.Context) {
 			return
 		}
 		p.buildTraceSearchResults(c)
-		p.buildTraceTimeline(c)
+		if p.trace.timelineOpen {
+			p.buildTraceScale(c)
+			p.buildTraceTimeline(c)
+		}
 		ui.Row(c).Grow(1).MinHeight(0).FillWidth().Gap(16).AlignItems(ui.Stretch).Children(func() {
-			ui.Column(c).Label("Trace steps").Basis(0).Grow(1).MinWidth(0).MinHeight(0).Gap(8).Children(func() { p.buildTraceSteps(c) })
-			ui.Column(c).Label("Trace step detail").Basis(0).Grow(1).MinWidth(0).MinHeight(0).Gap(8).Children(func() { p.buildTraceDetail(c) })
+			ui.Column(c).Label("Trace steps").Basis(0).Grow(1).MinWidth(0).MinHeight(0).Gap(8).Children(func() {
+				p.buildTraceSteps(c)
+			})
+			if p.trace.selected != "" {
+				kit.Divider(c, true)
+				ui.Column(c).Label("Trace step detail").Basis(0).Grow(1).MinWidth(0).MinHeight(0).Gap(8).Children(func() { p.buildTraceDetail(c) })
+			}
 		})
 	})
 }
@@ -803,6 +815,7 @@ func (p *NativePage) buildWorkspaceTrace(c *ui.Context) {
 func (p *NativePage) buildTraceToolbar(c *ui.Context) {
 	t := c.Theme()
 	ui.Row(c).Label("Trace toolbar").FillWidth().Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
+		kit.Text(c, "执行过程", kit.TextProps{Role: kit.RoleHeading, Strong: true})
 		if len(p.trace.frames) > 0 {
 			workspaceControlIconButton(c, "trace-parent", "返回父会话", "chevron-left", "").Label("Return to parent trace").OnClick(p.returnTraceParent)
 			ui.Text(c, fmt.Sprintf("子 Agent 会话 · 第 %d 层", len(p.trace.target.Path))).FontSize(workspaceFontBody).TextColor(t.TextMuted).SingleLine()
@@ -813,22 +826,27 @@ func (p *NativePage) buildTraceToolbar(c *ui.Context) {
 			p.buildTraceBranchMenu(c)
 		}
 		ui.Box(c).Grow(1)
-		ui.Row(c).Label("Trace scale").Gap(2).Padding(2).Radius(8).Background(workspacePalette(c).subtle).Children(func() {
-			for _, choice := range []struct {
-				scale product.TraceScale
-				text  string
-			}{{product.TraceScaleDuration, "时长"}, {product.TraceScaleTurn, "轮次"}, {product.TraceScaleCall, "调用"}, {product.TraceScaleStep, "子调用"}} {
-				selected := p.traceScale() == choice.scale
-				button := ui.ButtonBase(c.Key("trace-scale-"+string(choice.scale))).Label("Trace scale "+choice.text).Selected(selected).Height(24).Padding(0, 8).Radius(6).TextColor(t.TextMuted).FocusRing(false)
-				if selected {
-					button.Background(t.Surface).TextColor(t.Text)
-				}
-				scale := choice.scale
-				button.OnClick(func() { p.setTraceScale(scale) }).Children(func() { ui.Text(c, choice.text).FontSize(workspaceFontBody).LineHeight(1.5).SingleLine() })
-			}
-		})
-		workspaceControlInput(c, "trace-query", &p.trace.query).Label("Trace literal search").Width(200).OnSubmit(func() { p.searchTrace(false) })
+		kit.Button(c, "时间轴", kit.ButtonProps{Kind: kit.Ghost, Icon: icon.Activity, Key: "trace-show-timeline", OnClick: func() { p.trace.timelineOpen = !p.trace.timelineOpen }}).Expanded(p.trace.timelineOpen)
+		workspaceControlInput(c, "trace-query", &p.trace.query).Label("Trace literal search").Placeholder("搜索执行过程").Width(140).OnSubmit(func() { p.searchTrace(false) })
 		p.workspaceControlAction(c, "trace-search", "搜索", "search", "", p.trace.searchBusy, func() { p.searchTrace(false) }, strings.TrimSpace(p.trace.query) == "").Label("Search trace")
+	})
+}
+
+func (p *NativePage) buildTraceScale(c *ui.Context) {
+	t := c.Theme()
+	ui.Row(c).Label("Trace scale").Gap(2).Padding(2).Radius(8).Background(workspacePalette(c).subtle).Children(func() {
+		for _, choice := range []struct {
+			scale product.TraceScale
+			text  string
+		}{{product.TraceScaleDuration, "时长"}, {product.TraceScaleTurn, "轮次"}, {product.TraceScaleCall, "调用"}, {product.TraceScaleStep, "子调用"}} {
+			selected := p.traceScale() == choice.scale
+			button := ui.ButtonBase(c.Key("trace-scale-"+string(choice.scale))).Label("Trace scale "+choice.text).Selected(selected).Height(24).Padding(0, 8).Radius(6).TextColor(t.TextMuted).FocusRing(false)
+			if selected {
+				button.Background(t.Surface).TextColor(t.Text)
+			}
+			scale := choice.scale
+			button.OnClick(func() { p.setTraceScale(scale) }).Children(func() { ui.Text(c, choice.text).FontSize(workspaceFontBody).LineHeight(1.5).SingleLine() })
+		}
 	})
 }
 
@@ -844,7 +862,6 @@ func (p *NativePage) buildTraceBranchMenu(c *ui.Context) {
 		}
 	}
 	if len(choices) < 2 {
-		ui.Text(c, label).FontSize(workspaceFontBody).TextColor(c.Theme().TextMuted).SingleLine()
 		return
 	}
 	workspaceControlIconButton(c, "trace-branch", label, "git-branch", "").Label("Trace branch").Menu(func(m *ui.Menu) {
@@ -981,8 +998,25 @@ func traceBarAt(steps []product.TraceStep, bars []product.TraceBar, fx, fy float
 	return steps[bars[best].Step].ID, true
 }
 
+func traceStepPresentation(step product.TraceStep) (string, icon.Name) {
+	switch step.Kind {
+	case product.TraceStepInput:
+		return "用户消息", icon.User
+	case product.TraceStepTool:
+		return "调用 " + step.Name, icon.Terminal
+	case product.TraceStepChild:
+		return "子智能体任务", icon.Users
+	case product.TraceStepModel:
+		if _, ok := step.Record("message"); ok {
+			return "模型回复", icon.Agent
+		}
+		return "模型调用", icon.Agent
+	default:
+		return traceKindLabel(step.Kind), icon.Activity
+	}
+}
+
 func (p *NativePage) buildTraceSteps(c *ui.Context) {
-	t := c.Theme()
 	w := p.trace.window
 	if w.MoreBefore() {
 		p.workspaceControlAction(c, "trace-older", "点击加载更早的历史", "", "ghost", p.trace.loading, p.loadEarlierTrace).Label("Load earlier trace")
@@ -992,28 +1026,26 @@ func (p *NativePage) buildTraceSteps(c *ui.Context) {
 	p.trace.list.Key = func(i int) any { return steps[i].ID }
 	ui.List(c.Key("trace-step-list"), &p.trace.list, len(steps), func(i int) {
 		step := steps[i]
-		selected := step.ID == p.trace.selected
-		row := ui.ButtonBase(c.Key("trace-step-"+step.ID)).Label("Trace step "+step.ID).Selected(selected).FillWidth().Height(34).
-			Padding(0, 8).Gap(8).Radius(6).AlignItems(ui.Center).Justify(ui.Start).TextColor(t.Text).FocusRing(false)
-		if selected {
-			row.Background(workspacePalette(c).selection)
-		} else if row.Hovered() {
-			row.Background(workspacePalette(c).hover)
-		}
-		row.OnClick(func() { p.selectTraceStep(step.ID) }).Children(func() {
-			ui.Box(c).Width(56).Shrink(0).Height(20).Radius(4).Background(workspacePalette(c).subtle).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-				ui.Text(c, traceKindLabel(step.Kind)).FontSize(workspaceFontCaption).TextColor(traceLaneColor(c, step)).SingleLine()
-			})
-			summary := step.Summary
-			if step.Kind == product.TraceStepTool && step.Status != "running" && step.Status != "succeeded" {
-				summary += " · " + traceStatusLabel(step.Status)
+		ui.Column(c).FillWidth().Children(func() {
+			if step.Turn > 0 && (i == 0 || steps[i-1].Turn != step.Turn) {
+				kit.Text(c, fmt.Sprintf("第 %d 轮", step.Turn), kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, Strong: true}).Padding(8, 8, 4, 8)
 			}
-			ui.Text(c, summary).FontSize(workspaceFontBody).SingleLine().Grow(1).MinWidth(0)
-			duration := traceDuration(step.Duration())
-			if step.Open {
-				duration = "进行中"
+			title, glyph := traceStepPresentation(step)
+			description := step.Summary
+			if description == step.Name || description == title || description == "模型调用" {
+				description = ""
 			}
-			ui.Text(c, duration).FontSize(workspaceFontCaption).TextColor(t.TextMuted).SingleLine().Shrink(0)
+			kit.ListRow(c, title, kit.ListRowProps{Key: "trace-step-" + step.ID, Selected: step.ID == p.trace.selected, Description: description,
+				Leading: func() { kit.Icon(c, glyph, kit.IconProps{Small: true, Tone: kit.ToneSecondary}) },
+				Trailing: func() {
+					value := traceDuration(step.Duration())
+					if step.Open || step.Status == "failed" || step.Status == "cancelled" {
+						value = traceStatusLabel(step.Status)
+					}
+					if value != "" {
+						kit.Text(c, value, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary})
+					}
+				}, OnClick: func() { p.selectTraceStep(step.ID) }}).MinHeight(44).Label("Trace step " + step.ID)
 		})
 	}).Label("Trace step list").Grow(1).MinHeight(0).FillWidth()
 }
@@ -1023,7 +1055,9 @@ func (p *NativePage) buildTraceDetail(c *ui.Context) {
 	if !ok {
 		return
 	}
-	ui.Text(c, traceStepTitle(step)).FontSize(workspaceFontSubtitle).FontWeight(600).LineHeight(1.5)
+	kit.Text(c, traceStepTitle(step), kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, Strong: true})
+	title, _ := traceStepPresentation(step)
+	kit.Text(c, title, kit.TextProps{Role: kit.RoleHeading, Strong: true})
 	ui.Row(c).Label("Trace detail tabs").Gap(4).Children(func() {
 		for _, tab := range []struct{ key, text string }{{"overview", "概述"}, {"preview", "预览"}, {"raw", "原始内容"}} {
 			selected := p.trace.tab == tab.key
@@ -1064,19 +1098,25 @@ func (p *NativePage) buildTraceOverview(c *ui.Context, step product.TraceStep) {
 	if step.Approximate {
 		approximate = "（近似：记录提交时间）"
 	}
-	traceField(c, "类型", traceKindLabel(step.Kind))
-	traceField(c, "状态", traceStatusLabel(step.Status))
+	detail := p.trace.detail
+	busy := p.trace.detailBusy || detail.StepID != step.ID
+	if !busy && detail.Message != "" {
+		kit.Text(c, excerpt(detail.Message, 420), kit.TextProps{Reading: true}).Selectable()
+	}
+	if step.Status != "" {
+		traceField(c, "状态", traceStatusLabel(step.Status))
+	}
 	traceField(c, "开始", traceClock(step.Start)+approximate)
 	end := traceClock(step.End)
 	if step.Open {
 		end = "尚未结束"
 	}
-	traceField(c, "结束", end+approximate)
+	if step.Open || !step.Start.Equal(step.End) {
+		traceField(c, "结束", end+approximate)
+	}
 	if d := traceDuration(step.Duration()); d != "" {
 		traceField(c, "耗时", d+approximate)
 	}
-	detail := p.trace.detail
-	busy := p.trace.detailBusy || detail.StepID != step.ID
 	if step.Kind == product.TraceStepModel {
 		usage := "—"
 		if busy {
@@ -1090,24 +1130,18 @@ func (p *NativePage) buildTraceOverview(c *ui.Context, step product.TraceStep) {
 		traceField(c, "token 用量", usage)
 	}
 	if step.Kind == product.TraceStepTool {
-		traceField(c, "工具", step.Name)
+		if !busy && detail.Result != "" {
+			traceField(c, "结果", excerpt(detail.Result, 240))
+		}
 		arguments := detail.Arguments
 		if busy {
 			arguments = "读取中…"
 		}
-		if len(arguments) > 240 {
-			arguments = strings.ToValidUTF8(arguments[:240], "") + "…"
-		}
-		traceField(c, "参数摘要", arguments)
+		traceField(c, "参数摘要", excerpt(arguments, 240))
 	}
 	if detail.Error != "" && !busy {
 		traceField(c, "错误", detail.Error)
 	}
-	session := p.trace.window.NativeID()
-	if len(p.trace.target.Path) > 0 {
-		session += "（子会话）"
-	}
-	traceField(c, "所属会话", session)
 	if step.Kind == product.TraceStepChild {
 		child := detail.ChildID
 		if busy {

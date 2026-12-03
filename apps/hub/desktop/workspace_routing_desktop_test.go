@@ -95,9 +95,7 @@ func TestConversationMenuReturnsToMessagesFromRouting(t *testing.T) {
 func TestInspectorRecordsOwnThePageUntilDetailsAreRequested(t *testing.T) {
 	p, _, _ := transcriptPageFixture(t, false, false)
 	tester := ui.NewTester(workspaceStaticView(p), 960, 680)
-	if err := workspaceTestMenu(tester, "Inspector"); err != nil {
-		t.Fatal(err)
-	}
+	p.openInspector()
 	settlePage(t, tester, p)
 	list, ok := tester.Find("执行记录列表")
 	if !ok || list.H <= 180 || len(p.inspectPage.Entries) < 5 {

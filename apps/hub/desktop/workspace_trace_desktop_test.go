@@ -441,6 +441,10 @@ func TestWorkspaceTraceSearchJumpAndTimelineClick(t *testing.T) {
 	if !ok || step.Kind != product.TraceStepTool || step.Turn != 1 || step.Last != hit.Sequence {
 		t.Fatal("search hit did not jump to its step", step, ok, hit, p.trace.problem, p.trace.window.First(), p.trace.window.Last())
 	}
+	if _, ok := tester.Find("Trace timeline"); ok {
+		t.Fatal("timing controls crowded the default steps view")
+	}
+	connectionClick(t, tester, "时间轴")
 	// A click on a timeline bar selects that step.
 	area, ok := tester.Find("Trace timeline")
 	if !ok {
@@ -749,4 +753,35 @@ func TestWorkspaceTracePageErrorBacksOff(t *testing.T) {
 	if calls := gate.failed.Load(); calls != 2 {
 		t.Fatal("failing older page retried more than once per poll tick", calls)
 	}
+}
+
+func TestConversationExecutionProcessOpensSameTraceAsHeader(t *testing.T) {
+	seed := newTraceSeed(t)
+	seed.turn(t, 1, "", false)
+	p, tester := seed.page(t)
+	p.model.Draft = "保留草稿"
+	for _, origin := range []string{"", "routing"} {
+		p.setPane(origin)
+		tester.Frame()
+		if err := workspaceTestMenu(tester, "执行过程"); err != nil {
+			t.Fatal(err)
+		}
+		settleTrace(t, tester, p)
+		if _, ok := tester.Find("Execution trace"); !ok || p.pane != "" || !p.trace.active || p.model.Draft != "保留草稿" {
+			t.Fatal("menu did not show this session's trace", origin, p.pane)
+		}
+		if _, ok := tester.Find("Trace timeline"); ok || tester.HasText("记录原文") {
+			t.Fatal("diagnostics are open by default")
+		}
+		keep := p.trace.window
+		connectionClick(t, tester, "Show conversation")
+		connectionClick(t, tester, "Show execution trace")
+		if p.trace.window != keep {
+			t.Fatal("header and menu opened different traces")
+		}
+	}
+	saveChatScreenshot(t, tester, "execution-steps-light.png")
+	tester.SetDark(true)
+	tester.Frame()
+	saveChatScreenshot(t, tester, "execution-steps-dark.png")
 }
