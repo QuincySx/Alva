@@ -34,22 +34,22 @@ func TestWorkspaceComposerFocusFollowsTheControl(t *testing.T) {
 	frameX, frameY := int(card.X+card.W/2), int(card.Y)
 	lineX, lineY := int(editor.X+editor.W/2), int(editor.Y+editor.H-1)
 	idleBorder, idleLine := frame.RGBAAt(frameX, frameY), frame.RGBAAt(lineX, lineY)
-	check := func(target string, underline bool) {
+	check := func(target string) {
 		t.Helper()
 		frame := tester.Image()
-		if !tester.Focused(target) || frame.RGBAAt(frameX, frameY) != idleBorder || (frame.RGBAAt(lineX, lineY) != idleLine) != underline {
-			t.Fatalf("focus on %s: outer border %v, editor underline %v; expected neutral border and underline=%v", target, frame.RGBAAt(frameX, frameY), frame.RGBAAt(lineX, lineY), underline)
+		if !tester.Focused(target) || frame.RGBAAt(frameX, frameY) != idleBorder || frame.RGBAAt(lineX, lineY) != idleLine {
+			t.Fatalf("focus on %s: expected unchanged card and editor edges", target)
 		}
 	}
 	if err := tester.Click("Message"); err != nil {
 		t.Fatal(err)
 	}
 	tester.Type("草稿")
-	check("Message", false)
+	check("Message")
 	tester.Key(0, ui.KeyTab)
-	check("Add attachments", false)
+	check("Add attachments")
 	tester.Key(ui.Shift, ui.KeyTab)
-	check("Message", true)
+	check("Message")
 	if p.model.Draft != "草稿" {
 		t.Fatalf("draft after moving focus: %q", p.model.Draft)
 	}

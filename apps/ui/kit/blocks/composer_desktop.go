@@ -291,7 +291,8 @@ func Composer(c *ui.Context, v ComposerView, a ComposerActions, key string) ui.E
 		local := ""
 		v.Draft = &local
 	}
-	pl, fs := pal(c), force.Take()
+	pl := pal(c)
+	force.Take() // The editor shows its caret; a forced card state must not highlight the toolbar.
 	uploading := false
 	for _, at := range v.Attachments {
 		uploading = uploading || at.State == AttachmentUploading
@@ -330,11 +331,6 @@ func Composer(c *ui.Context, v ComposerView, a ComposerActions, key string) ui.E
 		editor := ui.TextAreaBase(c.Key("editor"), v.Draft).FillWidth().Padding(theme.Space2).FontSize(theme.FontSizeBody).LineHeight(theme.LineNormal).
 			TextColor(col(pl.Text)).FocusRing(false).Label("消息输入").Placeholder(placeholder).PlaceholderColor(col(pl.Secondary)).Lines(composerLines, composerMaxLines).
 			ReadOnly(v.Phase.locked()).Disabled(v.Phase == PhaseDisabled)
-		if fs.Focused(editor.FocusVisible()) {
-			editor.DrawOver(func(pt *ui.Painter, r ui.Rect) {
-				pt.Fill(ui.Rect{X: r.X, Y: r.Y + r.H - theme.BorderFocus, W: r.W, H: theme.BorderFocus}, col(pl.Accent), 0)
-			})
-		}
 		composing, draftText := editor.Composing(), v.Draft
 		editor.OnTextKey(func(k ui.TextKey) bool {
 			if k.Key != ui.KeyEnter || (k.Mods != 0 && k.Mods != ui.Cmd) {

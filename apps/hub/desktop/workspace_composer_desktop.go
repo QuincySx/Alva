@@ -287,11 +287,6 @@ func (p *NativePage) buildWorkspaceComposer(c *ui.Context) {
 				Placeholder(placeholder).FillWidth().MinWidth(0).FontSize(workspaceFontSubtitle).LineHeight(workspaceReadingLineHeight).
 				Lines(minLines, 5).Padding(0).Border(0, ui.Transparent).FocusRing(false).
 				Disabled(waiting || loading).OnChange(p.markWorkspaceDraftEdited)
-			if messageEditor.FocusVisible() {
-				messageEditor.DrawOver(func(pt *ui.Painter, r ui.Rect) {
-					pt.Fill(ui.Rect{X: r.X, Y: r.Y + r.H - theme.BorderFocus, W: r.W, H: theme.BorderFocus}, t.Accent, 0)
-				})
-			}
 			if p.workspaceRunningInput() {
 				hint := "Enter 排队。"
 				if p.thread.caps.Interject {

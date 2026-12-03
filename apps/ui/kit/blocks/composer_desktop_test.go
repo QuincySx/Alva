@@ -137,8 +137,12 @@ func TestComposerBordersFollowFocusAndFailure(t *testing.T) {
 		t.Fatal("editor focus highlighted the whole composer", px)
 	}
 	editor, _ := focus.Find("消息输入")
-	if px := kittest.PixelAt(focus, 640, editor.X+editor.W/2, editor.Y+editor.H-1); !kittest.Near(px, theme.UI(theme.Light.Accent)) {
-		t.Fatal("focused editor lost its underline", px)
+	focus.Key(0, ui.KeyTab)
+	if !focus.Focused("消息输入") {
+		t.Fatal("Tab did not focus the message editor")
+	}
+	if px := kittest.PixelAt(focus, 640, editor.X+editor.W/2, editor.Y+editor.H-1); !kittest.Near(px, theme.UI(theme.Light.Surface)) {
+		t.Fatal("focused editor drew an underline", px)
 	}
 	failed := composerTester(&draft, PhaseFailed, &composerCalls{}, func(v *ComposerView, _ *ComposerActions) { v.Notice = "发送失败" })
 	f, _ := failed.Find("输入框")
