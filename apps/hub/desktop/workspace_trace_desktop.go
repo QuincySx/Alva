@@ -431,7 +431,9 @@ func (p *NativePage) selectTraceStep(id string) {
 	}
 	p.clearTraceSelection()
 	p.trace.selected = id
-	p.trace.tab = "overview"
+	if p.trace.tab == "" || p.trace.tab == "raw" {
+		p.trace.tab = "overview"
+	}
 	p.loadTraceDetail(step)
 }
 
@@ -1049,7 +1051,7 @@ func (p *NativePage) buildTraceSteps(c *ui.Context) {
 					if value != "" {
 						kit.Text(c, value, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary})
 					}
-				}, OnClick: func() { p.selectTraceStep(step.ID) }}).MinHeight(44).Label("Trace step " + step.ID)
+				}, OnClick: func() { p.trace.tab = "overview"; p.selectTraceStep(step.ID) }}).MinHeight(44).Label("Trace step " + step.ID)
 		})
 	}).Label("Trace step list").Grow(1).MinHeight(0).FillWidth()
 }

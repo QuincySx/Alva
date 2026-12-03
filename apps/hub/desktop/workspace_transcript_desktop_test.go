@@ -280,7 +280,7 @@ func TestWorkspaceTranscriptToolOpensItsTraceStep(t *testing.T) {
 			if p.trace.target.BranchID != p.detail.Session.ActiveBranchID || p.trace.detail.Result != "exact retained original tool result" || inspector.pages.Load() == 0 || inspector.reads.Load() == 0 {
 				t.Fatal("trace step detail did not read the tool's own records", p.trace.target, p.trace.detail, inspector.pages.Load(), inspector.reads.Load())
 			}
-			if !tester.HasText("第 ? 轮 · 窗口内第 3 步") && !tester.HasText("第 ? 轮") || !tester.HasText("工具") {
+			if !tester.HasText("第 ? 轮 · 窗口内第 3 步") && !tester.HasText("第 ? 轮") || !tester.HasText("调用 demo_echo") {
 				t.Fatal("trace view did not render the selected step", tester.Texts())
 			}
 			// 「完整输出」 lands on the step's preview: the retained result itself.
