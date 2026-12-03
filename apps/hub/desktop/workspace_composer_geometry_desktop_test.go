@@ -32,7 +32,7 @@ func TestWorkspaceCombinedReferencesAndPendingDictationKeepControlsVisible(t *te
 	send, ok := tester.Find("Send")
 	message, messageOK := tester.Find("Message")
 	refs, refsOK := tester.Find("Composer attachments")
-	if !ok || !messageOK || !refsOK || send.H != 28 || send.Y+send.H > 680 || message.H != 112 || refs.H > 126 {
+	if !ok || !messageOK || !refsOK || send.H != 28 || send.Y+send.H > 680 || message.H != 120 || refs.H > 126 {
 		t.Fatal("combined auxiliary states displaced the message or Send", send, message, refs)
 	}
 	apply, found := tester.Find("Apply dictation text")

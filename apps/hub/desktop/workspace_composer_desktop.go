@@ -285,7 +285,7 @@ func (p *NativePage) buildWorkspaceComposer(c *ui.Context) {
 			}
 			messageEditor := ui.TextAreaBase(c.Key("workspace-message"), &p.model.Draft).Label("Message").
 				Placeholder(placeholder).FillWidth().MinWidth(0).FontSize(workspaceFontSubtitle).LineHeight(workspaceReadingLineHeight).
-				Lines(minLines, 5).Padding(0).Border(0, ui.Transparent).FocusRing(false).
+				Lines(minLines, 5).Padding(theme.Space1, theme.Space2).Border(0, ui.Transparent).FocusRing(false).
 				Disabled(waiting || loading).OnChange(p.markWorkspaceDraftEdited)
 			if p.workspaceRunningInput() {
 				hint := "Enter 排队。"

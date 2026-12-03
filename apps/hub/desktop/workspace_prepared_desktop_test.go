@@ -193,7 +193,8 @@ func TestWorkspaceMaximumPreparedAndFileReferencesShareScrollBudget(t *testing.T
 			send, sendPresent := tester.Find("Send")
 			message, messagePresent := tester.Find("Message")
 			badge, _ := tester.Find("Prepared reference badge goal:reference-0")
-			if viewport.H != 126 || !sendPresent || send.H != 28 || send.Y+send.H > 680 || !messagePresent || math.Abs(float64(message.H-float32(lines)*22.4)) > .05 || message.Y < viewport.Y+viewport.H || message.Y+message.H > send.Y || badge.H != 24.5 {
+			wantMessageHeight := float32(lines)*22.4 + 8 // 4px padding above and below the text.
+			if viewport.H != 126 || !sendPresent || send.H != 28 || send.Y+send.H > 680 || !messagePresent || math.Abs(float64(message.H-wantMessageHeight)) > .05 || message.Y < viewport.Y+viewport.H || message.Y+message.H > send.Y || badge.H != 24.5 {
 				t.Fatal("combined references displaced or clipped the message/toolbar or changed Badge geometry", viewport, message, send, badge)
 			}
 			// The final Goal remains reachable in the shared viewport before the
