@@ -173,7 +173,7 @@ func workspaceControlInput(c *ui.Context, key string, value *string) ui.Element 
 	e := ui.TextInputBase(c.Key(key), value).Height(workspaceControlHeight).Padding(0, 8).Radius(8).
 		FontSize(workspaceFontBody).FontWeight(400).LineHeight(1.5).Background(workspacePalette(c).subtle).
 		TextColor(t.Text).FocusRing(false)
-	if e.Focused() {
+	if e.FocusVisible() {
 		e.Background(t.Surface)
 	}
 	workspaceControlInputBorder(e, t, t.Border)
@@ -213,7 +213,7 @@ func workspaceControlPassword(c *ui.Context, key string, value *string, reveal *
 	container := ui.Row(c.Key(key+"-control")).Label("API Key password control").FillWidth().Height(workspaceControlHeight).Padding(0, 8).Gap(8).
 		AlignItems(ui.Center).Radius(8).Background(workspacePalette(c).subtle).Disabled(disabled).DrawOver(func(p *ui.Painter, r ui.Rect) {
 		color, width := t.Border, float32(1)
-		if input.Focused() {
+		if input.FocusVisible() {
 			color, width = t.Accent, 2
 		}
 		p.Stroke(r, color, 8, width)
@@ -230,7 +230,7 @@ func workspaceControlPassword(c *ui.Context, key string, value *string, reveal *
 			ui.Icon(c, workspaceIcon("eye")).Label("API Key reveal icon").Size(workspaceIconSmall, workspaceIconSmall).Shrink(0)
 		})
 	})
-	if input.Focused() {
+	if input.FocusVisible() {
 		container.Background(t.Surface)
 	}
 	return input
@@ -241,7 +241,7 @@ func workspaceControlTextArea(c *ui.Context, key string, value *string) ui.Eleme
 	e := ui.TextAreaBase(c.Key(key), value).Padding(12).Radius(8).
 		FontSize(workspaceFontBody).FontWeight(400).LineHeight(1.5).Background(workspacePalette(c).subtle).
 		TextColor(t.Text).FocusRing(false)
-	if e.Focused() {
+	if e.FocusVisible() {
 		e.Background(t.Surface)
 	}
 	workspaceControlInputBorder(e, t, t.Border)
@@ -250,11 +250,14 @@ func workspaceControlTextArea(c *ui.Context, key string, value *string) ui.Eleme
 
 func workspaceControlInputBorder(e ui.Element, t *ui.Theme, border ui.Color) {
 	e.DrawOver(func(p *ui.Painter, r ui.Rect) {
-		if e.Focused() {
-			p.Stroke(r, t.Accent, 8, 2)
-		} else {
-			p.Stroke(r, border, 8, 1)
+		color, width := border, float32(1)
+		if e.FocusVisible() {
+			width = 2
+			if border == t.Border {
+				color = t.Accent
+			}
 		}
+		p.Stroke(r, color, 8, width)
 	})
 }
 

@@ -452,7 +452,7 @@ func (p *NativePage) buildWorkspaceModelPicker(c *ui.Context, anchor ui.Element,
 				})
 			})
 			box.DrawOver(func(p *ui.Painter, r ui.Rect) {
-				if input.Focused() {
+				if input.FocusVisible() {
 					p.Stroke(r, c.Theme().Accent, 8, 2)
 				}
 			})

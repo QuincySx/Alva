@@ -133,8 +133,12 @@ func TestComposerBordersFollowFocusAndFailure(t *testing.T) {
 		force.With(force.Focus, func() { Composer(c, ComposerView{Draft: &draft}, ComposerActions{}, "c").Width(sampleWide) })
 	}), 640, 360)
 	r, _ := focus.Find("输入框")
-	if px := kittest.PixelAt(focus, 640, r.X+r.W/2, r.Y+.5); !kittest.Within(px, theme.UI(theme.Light.Accent), 14) {
-		t.Fatal("focused composer lost its accent border", px)
+	if px := kittest.PixelAt(focus, 640, r.X+r.W/2, r.Y+.5); !kittest.Within(px, theme.UI(theme.Light.Border), 14) {
+		t.Fatal("editor focus highlighted the whole composer", px)
+	}
+	editor, _ := focus.Find("消息输入")
+	if px := kittest.PixelAt(focus, 640, editor.X+editor.W/2, editor.Y+editor.H-1); !kittest.Near(px, theme.UI(theme.Light.Accent)) {
+		t.Fatal("focused editor lost its underline", px)
 	}
 	failed := composerTester(&draft, PhaseFailed, &composerCalls{}, func(v *ComposerView, _ *ComposerActions) { v.Notice = "发送失败" })
 	f, _ := failed.Find("输入框")

@@ -139,7 +139,7 @@ func inputBox(c *ui.Context, value *string, p InputProps, trailing slotBuilder, 
 			Icon(c, p.Trailing, IconProps{Small: true, Tone: ToneSecondary})
 		}
 	})
-	look := controlLook(pl, fs.Focused(input.Focused()), invalid, p.ReadOnly)
+	look := controlLook(pl, fs.Focused(input.FocusVisible()), invalid, p.ReadOnly)
 	box.Background(look.fill)
 	border, width := look.border, look.width
 	box.DrawOver(func(pt *ui.Painter, r ui.Rect) { pt.Stroke(r, border, theme.RadiusCtrl, width) })
@@ -203,7 +203,7 @@ func TextArea(c *ui.Context, value *string, p TextAreaProps) ui.Element {
 		e.Lines(max(p.MinLines, 1), max(p.MaxLines, p.MinLines, 1))
 	}
 	markInvalid(e, invalid, p.Problem)
-	look := controlLook(pl, fs.Focused(e.Focused()), invalid, p.ReadOnly)
+	look := controlLook(pl, fs.Focused(e.FocusVisible()), invalid, p.ReadOnly)
 	e.Background(look.fill)
 	border, width := look.border, look.width
 	e.DrawOver(func(pt *ui.Painter, r ui.Rect) { pt.Stroke(r, border, theme.RadiusCtrl, width) })

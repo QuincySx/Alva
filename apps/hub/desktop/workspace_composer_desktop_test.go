@@ -25,6 +25,36 @@ func composerTester(p *NativePage, width int) *ui.Tester {
 	}, width, 520)
 }
 
+func TestWorkspaceComposerFocusFollowsTheControl(t *testing.T) {
+	p, _, _ := transcriptPageFixture(t, false, false)
+	tester := composerTester(p, 760)
+	card, _ := tester.Find("Task composer")
+	editor, _ := tester.Find("Message")
+	frame := tester.Image()
+	frameX, frameY := int(card.X+card.W/2), int(card.Y)
+	lineX, lineY := int(editor.X+editor.W/2), int(editor.Y+editor.H-1)
+	idleBorder, idleLine := frame.RGBAAt(frameX, frameY), frame.RGBAAt(lineX, lineY)
+	check := func(target string, underline bool) {
+		t.Helper()
+		frame := tester.Image()
+		if !tester.Focused(target) || frame.RGBAAt(frameX, frameY) != idleBorder || (frame.RGBAAt(lineX, lineY) != idleLine) != underline {
+			t.Fatalf("focus on %s: outer border %v, editor underline %v; expected neutral border and underline=%v", target, frame.RGBAAt(frameX, frameY), frame.RGBAAt(lineX, lineY), underline)
+		}
+	}
+	if err := tester.Click("Message"); err != nil {
+		t.Fatal(err)
+	}
+	tester.Type("草稿")
+	check("Message", false)
+	tester.Key(0, ui.KeyTab)
+	check("Add attachments", false)
+	tester.Key(ui.Shift, ui.KeyTab)
+	check("Message", true)
+	if p.model.Draft != "草稿" {
+		t.Fatalf("draft after moving focus: %q", p.model.Draft)
+	}
+}
+
 func assertWorkspaceSendHint(t *testing.T, tester *ui.Tester, hint string) {
 	t.Helper()
 	if hint == "" || tester.HasText(hint) {

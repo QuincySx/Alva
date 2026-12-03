@@ -297,7 +297,6 @@ func Composer(c *ui.Context, v ComposerView, a ComposerActions, key string) ui.E
 		uploading = uploading || at.State == AttachmentUploading
 	}
 	card := ui.Column(keyed(c, key)).FillWidth().Padding(theme.Space2).Gap(theme.Space2).Radius(theme.RadiusCard).Background(col(pl.Surface)).Label("输入框")
-	var editor ui.Element
 	card.Children(func() {
 		if len(v.Attachments) > 0 {
 			ui.Row(c.Key("attachments")).FillWidth().Wrap().Gap(theme.Space2).Children(func() {
@@ -328,9 +327,14 @@ func Composer(c *ui.Context, v ComposerView, a ComposerActions, key string) ui.E
 		if v.Phase.running() {
 			placeholder = "输入后可插话或排队"
 		}
-		editor = ui.TextAreaBase(c.Key("editor"), v.Draft).FillWidth().Padding(theme.Space2).FontSize(theme.FontSizeBody).LineHeight(theme.LineNormal).
+		editor := ui.TextAreaBase(c.Key("editor"), v.Draft).FillWidth().Padding(theme.Space2).FontSize(theme.FontSizeBody).LineHeight(theme.LineNormal).
 			TextColor(col(pl.Text)).FocusRing(false).Label("消息输入").Placeholder(placeholder).PlaceholderColor(col(pl.Secondary)).Lines(composerLines, composerMaxLines).
 			ReadOnly(v.Phase.locked()).Disabled(v.Phase == PhaseDisabled)
+		if fs.Focused(editor.FocusVisible()) {
+			editor.DrawOver(func(pt *ui.Painter, r ui.Rect) {
+				pt.Fill(ui.Rect{X: r.X, Y: r.Y + r.H - theme.BorderFocus, W: r.W, H: theme.BorderFocus}, col(pl.Accent), 0)
+			})
+		}
 		composing, draftText := editor.Composing(), v.Draft
 		editor.OnTextKey(func(k ui.TextKey) bool {
 			if k.Key != ui.KeyEnter || (k.Mods != 0 && k.Mods != ui.Cmd) {
@@ -368,15 +372,11 @@ func Composer(c *ui.Context, v ComposerView, a ComposerActions, key string) ui.E
 			sendOrStop(c, v, a, uploading)
 		})
 	})
-	focused := fs.Focused(editor.Focused())
-	border, width := col(pl.Border), float32(1)
-	switch {
-	case v.Phase == PhaseFailed:
+	border := col(pl.Border)
+	if v.Phase == PhaseFailed {
 		border = col(pl.Danger)
-	case focused:
-		border, width = col(pl.Accent), theme.BorderFocus
 	}
-	card.DrawOver(func(pt *ui.Painter, r ui.Rect) { pt.Stroke(r, border, theme.RadiusCard, width) })
+	card.DrawOver(func(pt *ui.Painter, r ui.Rect) { pt.Stroke(r, border, theme.RadiusCard, 1) })
 	return card
 }
 

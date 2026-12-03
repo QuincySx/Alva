@@ -52,6 +52,36 @@ func TestInputGeometryTypingAndFillByAppearance(t *testing.T) {
 	}
 }
 
+func TestPointerEditingKeepsNeutralFieldEdges(t *testing.T) {
+	var name, notes, invalid string
+	tester := ui.NewTester(kittest.Centered(func(c *ui.Context) {
+		ui.Column(c).Gap(theme.Space2).Children(func() {
+			Input(c, &name, InputProps{Label: "名称", Key: "name"})
+			TextArea(c, &notes, TextAreaProps{Label: "备注", Key: "notes"})
+			Input(c, &invalid, InputProps{Label: "地址", Invalid: true, Key: "address"})
+		})
+	}), 360, 240)
+	for _, tc := range []struct {
+		label string
+		value *string
+		color ui.Color
+	}{
+		{"名称", &name, theme.UI(theme.Light.Border)},
+		{"备注", &notes, theme.UI(theme.Light.Border)},
+		{"地址", &invalid, theme.UI(theme.Light.Danger)},
+	} {
+		if err := tester.Click(tc.label); err != nil {
+			t.Fatal(err)
+		}
+		tester.Type("测试")
+		r, _ := tester.Find(tc.label)
+		border, _ := edge(tester, 360, r, theme.Space2)
+		if !tester.Focused(tc.label) || *tc.value != "测试" || !kittest.Near(border, tc.color) {
+			t.Fatalf("%s after click: value %q, border %v, want %v", tc.label, *tc.value, border, tc.color)
+		}
+	}
+}
+
 func TestInputInvalidReadOnlyDisabledAndBusy(t *testing.T) {
 	var invalid, readOnly, disabled, busy = "x", "只读内容", "停用", "加载"
 	view := func(c *ui.Context) {
