@@ -679,6 +679,10 @@ func traceDuration(d time.Duration) string {
 	switch {
 	case d <= 0:
 		return ""
+	case d < time.Microsecond:
+		return strconv.FormatInt(d.Nanoseconds(), 10) + " ns"
+	case d < time.Millisecond:
+		return strconv.FormatInt(d.Microseconds(), 10) + " µs"
 	case d < time.Second:
 		return strconv.FormatInt(d.Milliseconds(), 10) + " ms"
 	case d < time.Minute:
@@ -1007,7 +1011,7 @@ func traceStepPresentation(step product.TraceStep) (string, icon.Name) {
 	case product.TraceStepChild:
 		return "子智能体任务", icon.Users
 	case product.TraceStepModel:
-		if _, ok := step.Record("message"); ok {
+		if _, ok := step.Record("message"); ok && step.Summary != "模型调用" && step.Summary != "" {
 			return "模型回复", icon.Agent
 		}
 		return "模型调用", icon.Agent
@@ -1103,6 +1107,13 @@ func (p *NativePage) buildTraceOverview(c *ui.Context, step product.TraceStep) {
 	}
 	detail := p.trace.detail
 	busy := p.trace.detailBusy || detail.StepID != step.ID
+	if !busy && detail.Error != "" {
+		kit.Text(c, detail.Error, kit.TextProps{Tone: kit.ToneDanger, Reading: true}).Selectable()
+	}
+	if !busy && step.Kind == product.TraceStepTool && detail.Result != "" {
+		kit.Text(c, "工具返回", kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary})
+		kit.Text(c, excerpt(detail.Result, 420), kit.TextProps{Reading: true}).Selectable()
+	}
 	if !busy && detail.Message != "" {
 		kit.Text(c, excerpt(detail.Message, 420), kit.TextProps{Reading: true}).Selectable()
 	}
@@ -1114,7 +1125,7 @@ func (p *NativePage) buildTraceOverview(c *ui.Context, step product.TraceStep) {
 	if step.Open {
 		end = "尚未结束"
 	}
-	if step.Open || !step.Start.Equal(step.End) {
+	if step.Open || traceClock(step.Start) != end {
 		traceField(c, "结束", end+approximate)
 	}
 	if d := traceDuration(step.Duration()); d != "" {
@@ -1133,17 +1144,11 @@ func (p *NativePage) buildTraceOverview(c *ui.Context, step product.TraceStep) {
 		traceField(c, "token 用量", usage)
 	}
 	if step.Kind == product.TraceStepTool {
-		if !busy && detail.Result != "" {
-			traceField(c, "结果", excerpt(detail.Result, 240))
-		}
 		arguments := detail.Arguments
 		if busy {
 			arguments = "读取中…"
 		}
 		traceField(c, "参数摘要", excerpt(arguments, 240))
-	}
-	if detail.Error != "" && !busy {
-		traceField(c, "错误", detail.Error)
 	}
 	if step.Kind == product.TraceStepChild {
 		child := detail.ChildID

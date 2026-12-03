@@ -785,3 +785,17 @@ func TestConversationExecutionProcessOpensSameTraceAsHeader(t *testing.T) {
 	tester.Frame()
 	saveChatScreenshot(t, tester, "execution-steps-dark.png")
 }
+
+func TestTracePresentationDistinguishesToolOnlyModelCallAndSubmillisecondTool(t *testing.T) {
+	step := product.TraceStep{Kind: product.TraceStepModel, Summary: "模型调用", Records: []product.TraceRecord{{Role: "message"}}}
+	if label, _ := traceStepPresentation(step); label != "模型调用" {
+		t.Fatal("a model request without a text summary appeared as an answer", label)
+	}
+	step.Summary = "已完成"
+	if label, _ := traceStepPresentation(step); label != "模型回复" {
+		t.Fatal("lost model response", label)
+	}
+	if got := traceDuration(175 * time.Microsecond); got != "175 µs" {
+		t.Fatal("lost measured tool duration", got)
+	}
+}
