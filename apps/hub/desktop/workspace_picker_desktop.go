@@ -276,6 +276,7 @@ func (p *NativePage) buildWorkspacePicker(c *ui.Context, editor, composer ui.Ele
 		return p.captureWorkspaceClipboard(services, text)
 	})
 	changed, composing := editor.Changed(), editor.Composing()
+	p.syncWorkspaceDraftSelection(editor)
 	start, caret := editor.TextSelection()
 	scope := p.workspacePickerScope()
 	if s.open && (scope != s.scope || p.workspacePickerBlocked()) {

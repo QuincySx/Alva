@@ -250,6 +250,10 @@ func (p *NativePage) buildWorkspaceCapturedFileCards(c *ui.Context) {
 		f, ok := p.composerFileRecords[selection.ID]
 		name, meta, hint := selection.ID, "引用恢复中", "已保存原件保留"
 		if ok {
+			if p.composerPictures.entries[selection] != nil {
+				p.buildComposerPicture(c, selection, f)
+				continue
+			}
 			name = f.Name
 			meta = fmt.Sprintf("已保存 · %d bytes", f.Bytes)
 			hint = f.SourcePath + " · " + f.Processing

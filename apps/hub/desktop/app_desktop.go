@@ -78,6 +78,7 @@ type NativePage struct {
 	pendingFirstDraft        workspaceDraftSubmission
 	composerFiles            map[string][]product.ComposerFileSelection
 	composerFileRecords      map[string]hub.ComposerFile
+	composerPictures         composerPictureState
 	composerFilePending      map[string][]workspaceComposerPendingFile
 	workspaceFiles           map[string][]workspaceSelectedFile
 	workspaceReferences      map[string][]product.DraftReferenceSelection

@@ -41,10 +41,31 @@ type workspaceDraftEntry struct {
 	problem          string
 	edited           time.Time
 	queue            []workspaceDraftSave
+	selectionText    string
+	anchor, caret    int
 }
 
 type workspaceDraftsState struct {
-	entries map[hub.ComposerDraftScope]*workspaceDraftEntry
+	entries          map[hub.ComposerDraftScope]*workspaceDraftEntry
+	editorScope      hub.ComposerDraftScope
+	restoreSelection bool
+}
+
+// The editor host is shared by conversations. Restore a selection only into the
+// exact text where it was made, including when returning from a picture dialog.
+func (p *NativePage) syncWorkspaceDraftSelection(editor ui.Element) {
+	scope := p.workspaceComposerDraftScope()
+	entry := p.workspaceDraftEntry(scope)
+	state := &p.durableDrafts
+	if state.editorScope != scope || state.restoreSelection {
+		state.editorScope, state.restoreSelection = scope, false
+		if entry.selectionText != "" && entry.selectionText == p.model.Draft {
+			editor.SetTextSelection(entry.anchor, entry.caret)
+		}
+	} else if editor.Focused() && !editor.Composing() {
+		entry.selectionText = p.model.Draft
+		entry.anchor, entry.caret = editor.TextSelection()
+	}
 }
 
 func (p *NativePage) workspaceComposerDraftScope() hub.ComposerDraftScope {

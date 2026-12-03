@@ -7,6 +7,7 @@ package hubdesktop
 
 import (
 	"bytes"
+	"context"
 	"image"
 	"image/color"
 	"image/png"
@@ -16,6 +17,7 @@ import (
 	"testing"
 
 	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/apps/hub/bootstrap"
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
 )
@@ -74,6 +76,119 @@ func TestWorkspacePNGClipboardPreservesDraftAndColdReference(t *testing.T) {
 	if err != nil || len(sessions.Sessions) != 0 {
 		t.Fatal("paste created a session", err)
 	}
+}
+
+func TestComposerPicturesSurviveNavigationPreviewAndSelectiveSend(t *testing.T) {
+	app, err := bootstrap.Open(t.Context(), bootstrap.Config{Demo: true, DataDirectory: filepath.Join(t.TempDir(), "data"), OpenStores: bootstrap.LocalStores})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := app.Close(context.Background()); err != nil {
+			t.Error(err)
+		}
+	})
+	p := NewNativePage(app.Service)
+	tester := ui.NewTester(workspaceStaticView(p), 1240, 850)
+	first, err := app.Service.Create(t.Context(), "图像草稿", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := app.Service.Create(t.Context(), "另一个会话", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	selectSession := func(id string) {
+		p.selectSession(id)
+		waitWorkspace(t, p, tester, func() bool {
+			return p.detail.Session.ID == id && p.workspaceDraftEntry(p.workspaceComposerDraftScope()).known && !p.polling
+		})
+	}
+	selectSession(first.ID)
+	if err := tester.Click("Message"); err != nil {
+		t.Fatal(err)
+	}
+	tester.Type("看终端日志")
+	tester.Key(0, ui.KeyLeft)
+	tester.Key(0, ui.KeyLeft)
+	paste := func(raw []byte, n int) {
+		tester.SetClipboardData(transfer.New(transfer.NewItem(transfer.Bytes(transfer.PNG, raw))))
+		tester.Command("paste")
+		waitWorkspace(t, p, tester, func() bool {
+			return !p.busy && len(p.composerFiles[p.selected]) == n && p.composerPictures.entries[p.composerFiles[p.selected][n-1]] != nil && p.composerPictures.entries[p.composerFiles[p.selected][n-1]].thumb != nil
+		})
+	}
+	paste(workspaceTransferPNG(t), 1)
+	var long bytes.Buffer
+	if err := png.Encode(&long, image.NewGray(image.Rect(0, 0, 80, 9100))); err != nil {
+		t.Fatal(err)
+	}
+	paste(long.Bytes(), 2)
+	keep, remove := p.composerFiles[first.ID][0], p.composerFiles[first.ID][1]
+	selectSession(second.ID)
+	if len(p.composerFiles[second.ID]) != 0 || len(p.composerPictures.entries) != 0 {
+		t.Fatal("another session inherited image previews")
+	}
+	selectSession(first.ID)
+	waitWorkspace(t, p, tester, func() bool {
+		return p.composerPictures.entries[remove] != nil && p.composerPictures.entries[remove].thumb != nil
+	})
+	if err := tester.Click("预览截图 2"); err != nil {
+		t.Fatal(err)
+	}
+	waitWorkspace(t, p, tester, func() bool { return len(p.composerPictures.tiles) > 0 })
+	if p.composerPictures.open != remove || p.composerPictures.entries[remove].height != 9100 || len(p.composerPictures.tiles) < 2 {
+		t.Fatal("wrong or truncated original preview")
+	}
+	if err := tester.Click("原始大小"); err != nil {
+		t.Fatal(err)
+	}
+	tester.Frame()
+	if !p.composerPictures.actual {
+		t.Fatal("original pixels unavailable")
+	}
+	tester.Key(0, ui.KeyEscape)
+	tester.Frame()
+	if p.composerPictures.open.ID != "" || p.model.Draft != "看终端日志" {
+		t.Fatal("dismiss lost the draft")
+	}
+	tester.Type("报错")
+	tester.Frame()
+	if p.model.Draft != "看终端报错日志" {
+		t.Fatal("dismiss did not restore the draft caret", p.model.Draft)
+	}
+	if err := tester.Click("移除截图 2"); err != nil {
+		t.Fatal(err)
+	}
+	tester.Frame()
+	if len(p.composerFiles[first.ID]) != 1 || p.composerFiles[first.ID][0] != keep {
+		t.Fatal("removed the wrong screenshot")
+	}
+	if err := tester.Click("Send"); err != nil {
+		t.Fatal(err)
+	}
+	waitWorkspace(t, p, tester, func() bool {
+		requests, err := app.Service.PendingApprovals(t.Context(), first.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, request := range requests {
+			if err := app.Service.RespondApproval(t.Context(), first.ID, request.ID, true); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return !p.busy && !app.Runtime.HasActive() && len(p.composerFiles[first.ID]) == 0
+	})
+	history, err := app.Store.History(t.Context(), first.ID, 0, 128)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range history {
+		if entry.Input == "看终端报错日志" && len(entry.InputFiles) == 1 && entry.InputFiles[0].ID == keep.ID {
+			return
+		}
+	}
+	t.Fatal("sent message did not contain exactly the retained image")
 }
 
 func TestWorkspaceClipboardImageProviderStaysColdUntilAllowedPaste(t *testing.T) {

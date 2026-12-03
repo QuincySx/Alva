@@ -92,6 +92,8 @@ func (p *NativePage) workspaceAttachmentProblem() string {
 }
 
 func (p *NativePage) buildWorkspaceAttachments(c *ui.Context) {
+	p.syncComposerPictures()
+	p.buildComposerPictureDialog(c)
 	pending, saved := p.workspaceFiles[p.selected], p.workspaceDraftAttachments(p.selected)
 	refs := p.workspaceDraftReferences(p.selected)
 	known := make(map[product.DraftReferenceSelection]bool, len(saved)+len(refs))
