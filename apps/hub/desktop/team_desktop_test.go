@@ -146,16 +146,29 @@ func TestWorkerWaitingReopenPreservesTaskAndRequiresSameTurnContinuation(t *test
 
 func TestNativeWorkerCapturedFilesAndSkillReopenExplicitFIFO(t *testing.T) {
 	var calls atomic.Int32
+	var textURI, leadURI atomic.Value
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, err := io.ReadAll(io.LimitReader(r.Body, 2<<20))
 		if err != nil {
 			t.Error(err)
 		}
-		calls.Add(1)
-		if !bytes.Contains(body, []byte("worker document derivative")) || !bytes.Contains(body, []byte("Worker guide metadata")) || bytes.Contains(body, []byte("LEAD_PRIVATE_ORIGINAL")) {
-			t.Error("actual model input lost selected Worker sources or borrowed Lead content")
+		round := calls.Add(1)
+		uri := textURI.Load().(string)
+		if !bytes.Contains(body, []byte(uri)) || !bytes.Contains(body, []byte("Worker guide metadata")) || bytes.Contains(body, []byte(leadURI.Load().(string))) || bytes.Contains(body, []byte("LEAD_PRIVATE_ORIGINAL")) {
+			t.Error("Worker lost its references or borrowed Lead content")
+		}
+		hasText := bytes.Contains(body, []byte("worker document derivative"))
+		if hasText != (round == 2) {
+			t.Errorf("round %d: document content present=%v", round, hasText)
 		}
 		w.Header().Set("Content-Type", "text/event-stream")
+		if round == 1 {
+			args, _ := json.Marshal(map[string]any{"uri": uri, "offset": 0, "limit": 128})
+			delta := map[string]any{"tool_calls": []any{map[string]any{"index": 0, "id": "read-worker-doc", "type": "function", "function": map[string]string{"name": "context_read", "arguments": string(args)}}}}
+			data, _ := json.Marshal(map[string]any{"choices": []any{map[string]any{"index": 0, "delta": delta, "finish_reason": "tool_calls"}}})
+			fmt.Fprintf(w, "data: %s\n\ndata: [DONE]\n\n", data)
+			return
+		}
 		fmt.Fprint(w, "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"worker complete\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
 	}))
 	defer upstream.Close()
@@ -178,6 +191,11 @@ func TestNativeWorkerCapturedFilesAndSkillReopenExplicitFIFO(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	privateDoc, err := app.Service.CaptureComposerText(t.Context(), hub.ComposerDraftScope{Kind: "session", ID: lead.ID}, "LEAD_PRIVATE_ORIGINAL")
+	if err != nil {
+		t.Fatal(err)
+	}
+	leadURI.Store("composer://" + privateDoc.ID)
 	team, err := app.Service.Teams.Store.CreateTeam(t.Context(), lead.ID)
 	if err != nil {
 		t.Fatal(err)
@@ -209,6 +227,7 @@ func TestNativeWorkerCapturedFilesAndSkillReopenExplicitFIFO(t *testing.T) {
 	waitWorkspace(t, page, tester, func() bool { return !page.busy && len(page.composerFiles[worker.SessionID]) == 1 })
 	selection := page.composerFiles[worker.SessionID][0]
 	file := page.composerFileRecords[selection.ID]
+	textURI.Store("composer://" + file.ID + "/text")
 	if file.Scope.Kind != "session" || file.Scope.ID != worker.SessionID || file.TextKey == "" || len(page.composerFiles[lead.ID]) != 0 || page.model.Draft != "manual Worker task" {
 		t.Fatal("Worker capture borrowed Lead scope or discarded document/text", file, page.problem)
 	}
@@ -249,8 +268,8 @@ func TestNativeWorkerCapturedFilesAndSkillReopenExplicitFIFO(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitNativeWorkerTask(t, app, lead.ID, team.Team.ID, worker.ID, engine.Succeeded)
-	if calls.Load() != 1 {
-		t.Fatal("typed Worker queue did not execute exactly once", calls.Load())
+	if calls.Load() != 2 {
+		t.Fatal("expected a single Worker task with one document read", calls.Load())
 	}
 	history, err := app.Store.History(t.Context(), worker.SessionID, 0, 128)
 	if err != nil {
