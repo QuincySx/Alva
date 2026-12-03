@@ -33,16 +33,18 @@ type draftPreviewState struct {
 }
 
 type draftFilePreview struct {
-	selection     product.ComposerFileSelection
-	title         string
-	size          int64
-	ctx           context.Context
-	cancel        context.CancelFunc
-	offsets       []int64
-	next          int64
-	body, problem string
-	loading       bool
-	media         workspaceFileMediaState
+	selection                    product.ComposerFileSelection
+	title                        string
+	size                         int64
+	ctx                          context.Context
+	cancel                       context.CancelFunc
+	offsets                      []int64
+	next                         int64
+	body, problem                string
+	editing, saving, focusEditor bool
+	edited                       string
+	loading                      bool
+	media                        workspaceFileMediaState
 }
 
 func (s *draftPreviewState) close() {
@@ -192,6 +194,59 @@ func (p *NativePage) readDraftTextPage(v *draftFilePreview) {
 	}()
 }
 
+// Replace only the displayed range. Previously sent turns can still read their immutable original.
+func (p *NativePage) saveDraftTextPage(v *draftFilePreview) {
+	if v.saving || !v.editing || !isPastedDraftText(p.composerFileRecords[v.selection.ID]) {
+		return
+	}
+	size := v.size - int64(len(v.body)) + int64(len(v.edited))
+	if size <= 0 || size > maxWorkspacePastedTextBytes || !utf8.ValidString(v.edited) || strings.ContainsRune(v.edited, 0) {
+		v.problem = "请保留有效文本，整份片段上限为 8 MiB"
+		return
+	}
+	finish := p.referenceOwner.begin()
+	if finish == nil {
+		return
+	}
+	v.saving = true
+	start, end, replacement := v.offsets[len(v.offsets)-1], v.next, v.edited
+	scope := p.workspaceComposerDraftScope()
+	go func() {
+		defer finish()
+		data, err := readComposerPreviewBytes(v.ctx, p.Service, v.selection, v.size)
+		var file hub.ComposerFile
+		if err == nil {
+			var text strings.Builder
+			text.Grow(int(size))
+			text.Write(data[:start])
+			text.WriteString(replacement)
+			text.Write(data[end:])
+			file, err = p.Service.CaptureComposerText(v.ctx, scope, text.String())
+		}
+		p.dispatch(func() {
+			if p.draftPreviews.open != v || p.workspaceComposerDraftScope() != scope {
+				return
+			}
+			v.saving = false
+			if err != nil {
+				v.problem = "保存失败：" + err.Error()
+				return
+			}
+			files := p.composerFiles[p.selected]
+			index := slices.Index(files, v.selection)
+			if index < 0 {
+				return
+			}
+			files[index] = product.SelectedComposerFile(file)
+			p.composerFileRecords[file.ID] = file
+			p.markWorkspaceDraftEdited()
+			p.draftPreviews.close()
+			p.durableDrafts.restoreSelection = true
+			p.picker.editor.RequestFocus()
+		})
+	}()
+}
+
 func (p *NativePage) buildDraftPreviewDialog(c *ui.Context) {
 	v := p.draftPreviews.open
 	if v == nil {
@@ -214,11 +269,23 @@ func (p *NativePage) buildDraftPreviewDialog(c *ui.Context) {
 	if m.key.kind == workspaceFileMediaAudio {
 		props.Height = 156
 	}
+	editable := isPastedDraftText(p.composerFileRecords[v.selection.ID])
 	if m.player != nil {
 		props.Footer = func() { m.buildControls(c) }
-	} else if m.key.kind == workspaceFileMediaNone && (segment > 1 || (!v.loading && v.next < v.size && v.problem == "")) {
+	} else if m.key.kind == workspaceFileMediaNone && (editable || segment > 1 || (!v.loading && v.next < v.size && v.problem == "")) {
 		props.Footer = func() {
 			kit.DialogFooter(c, func() {
+				if v.editing {
+					kit.Button(c, "取消编辑", kit.ButtonProps{Kind: kit.Ghost, Disabled: v.saving, OnClick: func() { v.editing = false; v.edited = ""; v.problem = "" }})
+					kit.Button(c, "保存修改", kit.ButtonProps{Kind: kit.Primary, Disabled: v.saving || v.edited == v.body, OnClick: func() { p.saveDraftTextPage(v) }})
+					return
+				}
+				if editable {
+					kit.Button(c, "编辑本段", kit.ButtonProps{Kind: kit.Secondary, Disabled: v.loading || v.problem != "", OnClick: func() { v.edited = v.body; v.editing = true; v.focusEditor = true }})
+				}
+				if segment == 1 && v.next >= v.size {
+					return
+				}
 				kit.Button(c, "上一段", kit.ButtonProps{Kind: kit.Ghost, Disabled: v.loading || segment == 1, OnClick: func() { v.offsets = v.offsets[:segment-1]; p.readDraftTextPage(v) }})
 				kit.Button(c, "下一段", kit.ButtonProps{Kind: kit.Ghost, Disabled: v.loading || v.next >= v.size || v.problem != "", OnClick: func() { v.offsets = append(v.offsets, v.next); p.readDraftTextPage(v) }})
 			})
@@ -227,6 +294,15 @@ func (p *NativePage) buildDraftPreviewDialog(c *ui.Context) {
 	_, availableHeight := c.Size()
 	kit.Dialog(c.Key("draft-file-preview"), &open, props, func() {
 		switch {
+		case v.editing:
+			editor := workspaceControlTextArea(c, "edit-draft-snippet", &v.edited).Label("片段正文").FillWidth().Height(240).Disabled(v.saving)
+			if v.focusEditor {
+				editor.Focus()
+				v.focusEditor = false
+			}
+			if v.problem != "" {
+				ui.Text(c, v.problem)
+			}
 		case v.loading:
 			ui.Text(c, "正在打开…")
 		case m.problem != "":

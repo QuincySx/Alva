@@ -410,6 +410,19 @@ func TestMixedAttachmentsRetainOriginalsInSendOrder(t *testing.T) {
 			if !foundViewport || !foundLast || last.H < workspaceIconControlSize || last.Y+last.H > viewport.Y+viewport.H || last.X+last.W > viewport.X+viewport.W {
 				t.Fatalf("sixth remove button outside attachment viewport: %v in %v", last, viewport)
 			}
+			expected := append([]attachment(nil), inputs...)
+			if mode == "paste and drop" {
+				connectionClick(t, tester, "预览文本片段 2")
+				v := page.draftPreviews.open
+				waitWorkspace(t, page, tester, func() bool { return !v.loading })
+				end := v.next
+				connectionClick(t, tester, "编辑本段")
+				tester.Key(ui.Cmd, ui.KeyA)
+				tester.Type("修订日志")
+				connectionClick(t, tester, "保存修改")
+				waitWorkspace(t, page, tester, func() bool { return page.draftPreviews.open == nil })
+				expected[5].data = append([]byte("修订日志"), inputs[5].data[end:]...)
+			}
 			for _, path := range paths {
 				if err := os.Remove(path); err != nil {
 					t.Fatal(err)
@@ -446,7 +459,7 @@ func TestMixedAttachmentsRetainOriginalsInSendOrder(t *testing.T) {
 				}
 				seen := map[string]bool{}
 				for i, file := range entry.InputFiles {
-					want := inputs[i]
+					want := expected[i]
 					if file.ID == "" || seen[file.ID] || !strings.EqualFold(strings.Split(file.MediaType, ";")[0], want.mime) || file.SHA256 != fmt.Sprintf("%x", sha256.Sum256(want.data)) {
 						t.Fatalf("receipt %d (%s) does not match %s: %#v", i, file.Name, want.name, file)
 					}

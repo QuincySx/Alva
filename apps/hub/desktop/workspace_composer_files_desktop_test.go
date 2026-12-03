@@ -52,11 +52,32 @@ func TestDraftPastedSnippetsHaveIndependentLabelsPagesAndRemoval(t *testing.T) {
 	if !strings.HasPrefix(inputs[1], first+v.body) {
 		t.Fatal("page boundary changed UTF-8")
 	}
-	if err := tester.Click("上一段"); err != nil {
+	original := append([]product.ComposerFileSelection(nil), p.composerFiles[""]...)
+	pageEnd := v.next
+	if err := tester.Click("编辑本段"); err != nil {
 		t.Fatal(err)
 	}
-	waitWorkspace(t, p, tester, func() bool { return !v.loading && v.body == first })
-	tester.Key(0, ui.KeyEscape)
+	tester.Frame()
+	tester.Key(ui.Cmd, ui.KeyA)
+	tester.Type("新的发布说明")
+	tester.Frame()
+	if err := tester.Click("保存修改"); err != nil {
+		t.Fatal(err)
+	}
+	waitWorkspace(t, p, tester, func() bool { return p.draftPreviews.open == nil })
+	files := p.composerFiles[""]
+	if files[0] != original[0] || files[1] == original[1] {
+		t.Fatal("edit replaced the wrong reference")
+	}
+	expected := first + "新的发布说明" + inputs[1][pageEnd:]
+	raw, err := readComposerPreviewBytes(t.Context(), p.Service, files[1], int64(len(expected)))
+	if err != nil || string(raw) != expected {
+		t.Fatal("replacement damaged untouched UTF-8 pages", err)
+	}
+	raw, err = readComposerPreviewBytes(t.Context(), p.Service, original[1], int64(len(inputs[1])))
+	if err != nil || string(raw) != inputs[1] {
+		t.Fatal("old original changed", err)
+	}
 	tester.Type("继续")
 	if p.model.Draft != "继续" {
 		t.Fatal("focus lost after preview")
