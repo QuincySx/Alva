@@ -7,6 +7,7 @@ package hubdesktop
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/QuincySx/Alva/apps/hub"
@@ -127,12 +128,45 @@ func TestInspectorRecordsOwnThePageUntilDetailsAreRequested(t *testing.T) {
 	connectionClick(t, tester, "全部")
 	entry := p.inspectPage.Entries[0]
 	connectionClick(t, tester, fmt.Sprintf("记录 %d · %s", entry.Sequence, entry.Summary))
+	if _, ok := tester.Find("诊断记录详情"); !ok || p.inspectURI != entry.Value.URI || p.inspectText.Text != "" {
+		t.Fatal("selecting metadata should not fetch or display raw JSON")
+	}
+	connectionClick(t, tester, "查看原始内容")
 	settlePage(t, tester, p)
-	if _, ok := tester.Find("记录原文内容"); !ok || p.inspectURI != entry.Value.URI || p.inspectText.Text == "" {
+	if _, ok := tester.Find("记录原文内容"); !ok || p.inspectText.Text == "" || !strings.Contains(inspectorDisplayText(p.inspectText.Text, true), "\n  ") {
 		t.Fatal("selected record did not open its bounded original", p.problem)
 	}
-	connectionClick(t, tester, "关闭原文")
-	if _, ok := tester.Find("记录原文内容"); ok {
-		t.Fatal("closing the original did not restore the list")
+	saveChatScreenshot(t, tester, "diagnostic-record.png")
+	tester.Key(0, ui.KeyEscape)
+	tester.Frame()
+	if _, ok := tester.Find("记录原文内容"); ok || p.pane != "inspector" || p.inspectURI != "" {
+		t.Fatal("Escape did not return to the same list", p.pane)
+	}
+}
+func TestInspectorPageCannotRetainAnotherPagesOriginal(t *testing.T) {
+	seed := newTraceSeed(t)
+	for range 3 {
+		seed.turn(t, 2, "", false)
+	}
+	p, tester := seed.page(t)
+	p.openInspector()
+	settlePage(t, tester, p)
+	connectionClick(t, tester, "下一页")
+	settlePage(t, tester, p)
+	entry := p.inspectPage.Entries[0]
+	p.inspectURI = entry.Value.URI
+	p.readInspector(entry.Value.URI, 0)
+	settlePage(t, tester, p)
+	if p.inspectText.URI != entry.Value.URI {
+		t.Fatal("fixture did not read the later page", p.problem)
+	}
+	// Reopening diagnostics starts at the first page even when a detail was open.
+	p.openInspector()
+	settlePage(t, tester, p)
+	if p.inspectCursor != 0 || p.inspectURI != "" || p.inspectText.Text != "" || tester.HasText(fmt.Sprintf("记录 #%d", entry.Sequence)) {
+		t.Fatal("another page's original survived navigation")
+	}
+	if got := inspectorDisplayText(`{"a":3`, false); got != `{"a":3` {
+		t.Fatal("fragment was rewritten", got)
 	}
 }

@@ -128,7 +128,7 @@ var kitAdoptionAllowance = map[string]int{
 	"apps/hub/desktop/automation_desktop.go#ui.ButtonBase|ui.Button":                               7,
 	"apps/hub/desktop/automation_desktop.go#ui.TextInput*|ui.TextArea*":                            3,
 	"apps/hub/desktop/media_desktop.go#ui.ButtonBase|ui.Button":                                    12,
-	"apps/hub/desktop/panes_desktop.go#ui.TextInput*|ui.TextArea*":                                 2,
+	"apps/hub/desktop/panes_desktop.go#ui.TextInput*|ui.TextArea*":                                 1,
 	"apps/hub/desktop/playback_desktop.go#ui.ButtonBase|ui.Button":                                 4,
 	"apps/hub/desktop/playback_desktop.go#ui.TextInput*|ui.TextArea*":                              2,
 	"apps/hub/desktop/team_desktop.go#ui.ButtonBase|ui.Button":                                     16,

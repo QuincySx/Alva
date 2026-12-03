@@ -1084,6 +1084,9 @@ func (p *NativePage) buildTraceDetail(c *ui.Context) {
 			p.buildTraceOverview(c, step)
 		}
 	})
+	if p.trace.tab == "raw" && p.trace.rawText != "" {
+		p.buildTraceRawPaging(c)
+	}
 }
 
 func traceField(c *ui.Context, name, value string) {
@@ -1191,7 +1194,6 @@ func (p *NativePage) buildTracePreview(c *ui.Context, step product.TraceStep) {
 }
 
 func (p *NativePage) buildTraceRaw(c *ui.Context, step product.TraceStep) {
-	t := c.Theme()
 	ui.Row(c).Label("Trace raw records").Gap(4).Wrap().Children(func() {
 		// Several records can share a role (llm_* audit records), so each
 		// button names and reads its record by sequence.
@@ -1213,10 +1215,11 @@ func (p *NativePage) buildTraceRaw(c *ui.Context, step product.TraceStep) {
 	if text == "" && p.trace.rawBusy {
 		text = "读取中…"
 	}
-	ui.Text(c, text).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.Text).Selectable()
-	if p.trace.rawText == "" {
-		return
-	}
+	kit.Text(c, inspectorDisplayText(text, p.trace.rawStart == 0 && !p.trace.rawMore), kit.TextProps{Role: kit.RoleMono}).Selectable()
+}
+
+func (p *NativePage) buildTraceRawPaging(c *ui.Context) {
+	t := c.Theme()
 	ui.Row(c).Label("Trace raw paging").FillWidth().Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
 		sequence, busy := p.trace.rawSeq, p.trace.rawBusy
 		if len(p.trace.rawStarts) > 0 {
