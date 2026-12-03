@@ -8,6 +8,8 @@ package hubdesktop
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"fmt"
 	"image"
 	"image/color"
 	"image/png"
@@ -301,5 +303,139 @@ func TestWorkspacePlainURLPasteDoesNotGrantLocalFileCapture(t *testing.T) {
 	tester.Command("paste")
 	if p.model.Draft != "ordinary link text" || len(p.composerFiles[""]) != 0 || p.busy || len(requests) != 0 {
 		t.Fatal("ordinary text/URL paste was treated as selected files", p.model.Draft, p.problem)
+	}
+}
+
+func TestMixedAttachmentsRetainOriginalsInSendOrder(t *testing.T) {
+	var second bytes.Buffer
+	if err := png.Encode(&second, image.NewGray(image.Rect(0, 0, 24, 42))); err != nil {
+		t.Fatal(err)
+	}
+	type attachment struct {
+		name, mime string
+		data       []byte
+	}
+	inputs := []attachment{{"first.png", "image/png", workspaceTransferPNG(t)}, {"second.png", "image/png", second.Bytes()}}
+	for _, movie := range []attachment{{name: "preview.mp4", mime: "video/mp4"}, {name: "preview.mov", mime: "video/quicktime"}} {
+		raw, err := os.ReadFile(filepath.Join("testdata", movie.name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		movie.data = raw
+		inputs = append(inputs, movie)
+	}
+	for _, name := range []string{"日志甲", "日志乙"} {
+		inputs = append(inputs, attachment{name + ".txt", "text/plain", []byte(strings.Repeat(name+"\n", 4500))})
+	}
+	for _, mode := range []string{"paste and drop", "drop together"} {
+		t.Run(mode, func(t *testing.T) {
+			dir := t.TempDir()
+			var paths []string
+			for _, input := range inputs {
+				path := filepath.Join(dir, input.name)
+				if err := os.WriteFile(path, input.data, 0600); err != nil {
+					t.Fatal(err)
+				}
+				paths = append(paths, path)
+			}
+			app, err := bootstrap.Open(t.Context(), bootstrap.Config{Demo: true, DataDirectory: filepath.Join(dir, "store"), OpenStores: bootstrap.LocalStores})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() {
+				if err := app.Close(context.Background()); err != nil {
+					t.Error(err)
+				}
+			})
+			page := NewNativePage(app.Service)
+			tester := ui.NewTester(workspaceStaticView(page), 1240, 850)
+			session, err := app.Service.Create(t.Context(), "多附件", "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			page.selectSession(session.ID)
+			waitWorkspace(t, page, tester, func() bool {
+				return page.detail.Session.ID == session.ID && page.workspaceDraftEntry(page.workspaceComposerDraftScope()).known && !page.polling
+			})
+			if err := tester.Click("Message"); err != nil {
+				t.Fatal(err)
+			}
+			const prompt = "对照六份附件"
+			tester.Type(prompt)
+			waitCount := func(want int) {
+				t.Helper()
+				waitWorkspace(t, page, tester, func() bool { return !page.busy && len(page.composerFiles[session.ID]) == want })
+			}
+			drop := func(paths []string) {
+				t.Helper()
+				box, found := tester.Find("Message")
+				if !found || !tester.DropFiles(box.X+box.W/2, box.Y+box.H/2, paths...) {
+					t.Fatal("drop into composer failed")
+				}
+			}
+			switch mode {
+			case "paste and drop":
+				for i, input := range inputs[:2] {
+					tester.SetClipboardData(transfer.New(transfer.NewItem(transfer.Bytes(transfer.PNG, input.data))))
+					tester.Command("paste")
+					waitCount(i + 1)
+				}
+				drop(paths[2:4])
+				waitCount(4)
+				for i, input := range inputs[4:] {
+					tester.SetClipboard(string(input.data))
+					tester.Command("paste")
+					waitCount(5 + i)
+				}
+			case "drop together":
+				drop(paths)
+				waitCount(6)
+			}
+			for _, path := range paths {
+				if err := os.Remove(path); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if page.model.Draft != prompt {
+				t.Fatal("attachments changed the message body")
+			}
+			if err := tester.Click("Send"); err != nil {
+				t.Fatal(err)
+			}
+			waitWorkspace(t, page, tester, func() bool {
+				requests, err := app.Service.PendingApprovals(t.Context(), session.ID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, r := range requests {
+					if err := app.Service.RespondApproval(t.Context(), session.ID, r.ID, true); err != nil {
+						t.Fatal(err)
+					}
+				}
+				return !page.busy && !app.Runtime.HasActive() && len(page.composerFiles[session.ID]) == 0
+			})
+			history, err := app.Store.History(t.Context(), session.ID, 0, 128)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, entry := range history {
+				if entry.Input != prompt {
+					continue
+				}
+				if len(entry.InputFiles) != len(inputs) {
+					t.Fatalf("received %d of %d files", len(entry.InputFiles), len(inputs))
+				}
+				seen := map[string]bool{}
+				for i, file := range entry.InputFiles {
+					want := inputs[i]
+					if file.ID == "" || seen[file.ID] || !strings.EqualFold(strings.Split(file.MediaType, ";")[0], want.mime) || file.SHA256 != fmt.Sprintf("%x", sha256.Sum256(want.data)) {
+						t.Fatalf("receipt %d (%s) does not match %s: %#v", i, file.Name, want.name, file)
+					}
+					seen[file.ID] = true
+				}
+				return
+			}
+			t.Fatal("six-file submission missing from session history")
+		})
 	}
 }

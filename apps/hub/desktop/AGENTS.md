@@ -63,7 +63,7 @@ WebView只用于消息流HTML块（html_preview_host_desktop.go是唯一创建�
 路由选择/故障切换消费product/routing同一政策；既存branch按产品ID导航历史，过期账户不能因此新建执行。`workspace_routing_desktop_test.go`覆盖高级入口的动态停用与历史可访问，原普通模型菜单共用同一准入。会话菜单「对话」与页头分段使用同一动作，从路由等面板返回当前任务的消息和草稿。
 | 文件 | 职责 |
 |---|---|
-| workspace_composer_transfer_desktop.go / workspace_composer_transfer_desktop_test.go | 明确粘贴优先系统FileList、其次PNG、再原文字路径；只读选中格式、20MiB图片总量/64KiB列表/8项、加载忙碌拒绝；Composer原生Copy与legacy文件drop共用既有捕获owner，hover不读原件、无重复帧捕获，不新增Token或卡片样式 |
+| workspace_composer_transfer_desktop.go / workspace_composer_transfer_desktop_test.go | 明确粘贴优先系统FileList、其次PNG、再原文字路径；只读选中格式、20MiB图片总量/64KiB列表/8项、加载忙碌拒绝；Composer原生Copy与legacy文件drop共用既有捕获owner，两图两视频两文本混发逐件核对顺序/原件回执，hover不读原件、无重复帧捕获，不新增Token或卡片样式 |
 | workspace_automation_index_desktop.go / workspace_automation_index_desktop_test.go | 首页常驻自动化真实全库冷索引、稳定ID虚拟行与明确原owner选择；实际CRUD仍走原会话服务，不创建空会话/不启动调度 |
 | workspace_density_desktop_test.go | 同尺寸真实MyGo多任务容量/字号/按钮/限宽选择器验收与可选fixture PNG；不发模型、不读取用户目录 |
 | workspace_metrics_desktop.go | 单一正常密度下，工作台字号、控件尺寸、导航行高和阅读行高引用 Alva Kit 生成的 Token。聊天字号由阅读偏好控制 |
