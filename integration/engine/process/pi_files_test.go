@@ -1,5 +1,5 @@
 // INPUT: Explicit captured file DTOs and project-owned Pi JSON subprocesses
-// OUTPUT: Native image argv, separate document/text path indexes and pre-start capture rejection
+// OUTPUT: Reference-only image input, separate document/text path indexes and pre-start capture rejection
 // POS: [integration / native external-engine adapter] Only selected captured inputs reach Pi; original content stays out of the prompt
 package process
 
@@ -14,7 +14,7 @@ import (
 	"github.com/QuincySx/Alva/integration/engine"
 )
 
-func TestPiTypedFilesUseNativeImagesAndSelectedDocumentPaths(t *testing.T) {
+func TestPiTypedFilesUseOnlySelectedPaths(t *testing.T) {
 	a, _ := fixtureAdapter(t, "pi", "pi-files")
 	dir := t.TempDir()
 	capture := func(name, body string) (string, string) {

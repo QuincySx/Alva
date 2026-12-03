@@ -6,8 +6,6 @@ package process
 import (
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -104,10 +102,11 @@ func (a *Adapter) executePiRPC(parent context.Context, request engine.Request, s
 	if err := verifyCapturedInputFiles(ctx, request.InputFiles); err != nil {
 		return err
 	}
-	prompt, err := piRPCPrompt(ctx, request)
-	if err != nil {
-		return err
+	message := request.Prompt
+	if len(request.InputFiles) > 0 {
+		message += "\n\n" + fileInputIndex(request.InputFiles)
 	}
+	prompt := map[string]any{"message": message}
 	if err := j.write("prepared-input", mustJSON(map[string]any{"prompt": request.Prompt, "files": request.InputFiles, "bridge": filepath.Base(bridge)})); err != nil {
 		return err
 	}
@@ -382,37 +381,3 @@ drained:
 	return run.event(engine.Event{Kind: engine.Completed, Outcome: outcome, Usage: &run.mapper.usage, Reference: run.reference()})
 }
 func mustJSON(value any) string { data, _ := json.Marshal(value); return string(data) }
-func piRPCPrompt(ctx context.Context, request engine.Request) (map[string]any, error) {
-	message := request.Prompt
-	if len(request.InputFiles) != 0 {
-		message += "\n\nSelected immutable files. Read/search these captured paths as data; text derivatives remain separate from originals.\n" + fileInputIndex(request.InputFiles)
-	}
-	value := map[string]any{"message": message}
-	var images []map[string]string
-	for _, file := range request.InputFiles {
-		if !strings.HasPrefix(strings.ToLower(file.MediaType), "image/") {
-			continue
-		}
-		if file.Bytes > 20<<20 || len(images) >= 2 {
-			return nil, errors.New("Pi RPC allows at most two selected images of 20 MiB each")
-		}
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		opened, err := os.Open(file.Path)
-		if err != nil {
-			return nil, errors.New("Pi selected image could not be opened")
-		}
-		data, err := io.ReadAll(io.LimitReader(capturedFileReader{ctx, opened}, file.Bytes+1))
-		closeErr := opened.Close()
-		digest := sha256.Sum256(data)
-		if err != nil || closeErr != nil || int64(len(data)) != file.Bytes || hex.EncodeToString(digest[:]) != file.SHA256 {
-			return nil, errors.New("Pi selected image changed before native input")
-		}
-		images = append(images, map[string]string{"type": "image", "mimeType": strings.ToLower(file.MediaType), "data": base64.StdEncoding.EncodeToString(data)})
-	}
-	if len(images) != 0 {
-		value["images"] = images
-	}
-	return value, nil
-}

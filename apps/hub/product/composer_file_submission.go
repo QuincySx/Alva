@@ -5,6 +5,7 @@ package product
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 
 	"github.com/QuincySx/Alva/integration/engine"
@@ -49,20 +50,16 @@ func (s *HubService) prepareComposerFileDraft(ctx context.Context, id, prompt st
 	if !ok || descriptor.Runtime == nil || !descriptor.Runtime.Capabilities().FileInputs {
 		return "", nil, engine.ErrUnsupported
 	}
-	// This is the product's prompt byte capacity, not a claim that an unknown
-	// model context window has that much free space. Native context admission
-	// still applies its actual complete request budget at model execution.
-	budget := max(0, min(maxComposerInlineTotalBytes, (64<<10)-len(prompt)-(8<<10)))
-	_, manifest, err := s.PrepareComposerFileContext(ctx, captured, budget)
-	if err != nil {
-		return "", nil, err
+	// Keep capture/verification facts in the typed inputs. Only expose the
+	// identifiers the agent needs to decide which attachment to inspect.
+	type attachment struct {
+		Name    string `json:"name"`
+		Type    string `json:"media_type"`
+		Bytes   int64  `json:"bytes"`
+		URI     string `json:"uri"`
+		TextURI string `json:"text_uri,omitempty"`
 	}
-	if len(prompt)+len(manifest) > 56<<10 {
-		_, manifest, err = s.PrepareComposerFileContext(ctx, captured, 0)
-		if err != nil {
-			return "", nil, err
-		}
-	}
+	var index []attachment
 	var inputs []engine.InputFile
 	for _, selection := range captured {
 		f, err := s.selectedComposerFile(ctx, selection)
@@ -88,9 +85,18 @@ func (s *HubService) prepareComposerFileDraft(ctx context.Context, id, prompt st
 			input.TextBytes = f.TextBytes
 		}
 		inputs = append(inputs, input)
+		entry := attachment{Name: f.Name, Type: f.MediaType, Bytes: f.Bytes, URI: input.URI}
+		if input.TextURI != input.URI {
+			entry.TextURI = input.TextURI
+		}
+		index = append(index, entry)
 	}
 	if err = engine.ValidateInputFiles(inputs); err != nil {
 		return "", nil, err
 	}
-	return prompt + manifest, inputs, nil
+	manifest, err := json.Marshal(index)
+	if err != nil {
+		return "", nil, err
+	}
+	return prompt + "\n\n[Attached files. Read or search only as needed for the task.]\n" + string(manifest), inputs, nil
 }

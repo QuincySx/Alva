@@ -103,16 +103,12 @@ func TestVendorFixtureProcess(t *testing.T) {
 	case "pi":
 		if mode == "pi-files" {
 			image, original, text := os.Getenv("ALVA_PI_IMAGE"), os.Getenv("ALVA_PI_ORIGINAL"), os.Getenv("ALVA_PI_TEXT")
-			var images int
 			for _, arg := range os.Args {
 				if strings.HasPrefix(arg, "@") {
-					if arg != "@"+image {
-						os.Exit(81)
-					}
-					images++
+					os.Exit(81)
 				}
 			}
-			if images != 1 || !strings.Contains(string(input), original) || !strings.Contains(string(input), text) || !strings.Contains(string(input), "artifact://pi-original") || !strings.Contains(string(input), "artifact://pi-text") {
+			if !strings.Contains(string(input), image) || !strings.Contains(string(input), original) || !strings.Contains(string(input), text) || !strings.Contains(string(input), "artifact://pi-original") || !strings.Contains(string(input), "artifact://pi-text") {
 				os.Exit(82)
 			}
 			data, err := os.ReadFile(text)

@@ -163,12 +163,10 @@ func TestCodexAppServerFixtureProcess(t *testing.T) {
 				os.Exit(96)
 			}
 			if mode == "files" {
-				if len(params.Input) != 3 || string(params.Input[2]["type"]) != `"localImage"` {
+				if len(params.Input) != 2 || string(params.Input[1]["type"]) != `"text"` {
 					os.Exit(105)
 				}
-				var path string
-				json.Unmarshal(params.Input[2]["path"], &path)
-				if path != os.Getenv("ALVA_CODEX_INPUT_FILE") || !strings.Contains(string(params.Input[1]["text"]), "application/pdf") || !strings.Contains(string(params.Input[1]["text"]), "captured-text.txt") {
+				if !strings.Contains(string(params.Input[1]["text"]), os.Getenv("ALVA_CODEX_INPUT_FILE")) || !strings.Contains(string(params.Input[1]["text"]), "application/pdf") || !strings.Contains(string(params.Input[1]["text"]), "captured-text.txt") {
 					os.Exit(106)
 				}
 			}
@@ -793,7 +791,7 @@ func TestCodexAppServerPoliciesAreExplicitAndBounded(t *testing.T) {
 	}
 }
 
-func TestCodexAppServerTypedFilesUseNativeImageAndSeparateOriginalTextPaths(t *testing.T) {
+func TestCodexAppServerTypedFilesUseOnlyOriginalAndTextPaths(t *testing.T) {
 	a, _ := codexAppServerFixture(t, "files")
 	dir := t.TempDir()
 	imagePath := filepath.Join(dir, "captured-image.png")

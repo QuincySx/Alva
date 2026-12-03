@@ -43,11 +43,6 @@ func piArgs(a *Adapter, request engine.Request, runID string, args []string) ([]
 	if request.Provider != "" && request.Provider != "cli-account" && request.Provider != "engine-default" {
 		args = append(args, "--provider", request.Provider)
 	}
-	for _, selected := range request.InputFiles {
-		if strings.HasPrefix(strings.ToLower(selected.MediaType), "image/") {
-			args = append(args, "@"+selected.Path)
-		}
-	}
 	return args, nil
 }
 

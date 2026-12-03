@@ -119,10 +119,12 @@ func TestPiRPCFixtureProcess(t *testing.T) {
 				continue
 			}
 			if mode == "images" {
-				var images []map[string]any
-				if json.Unmarshal(frame["images"], &images) != nil || len(images) != 1 || len(images[0]["data"].(string)) <= 16<<20 {
+				if frame["images"] != nil || !strings.Contains(str(frame, "message"), os.Getenv("ALVA_PI_IMAGE")) || len(frame["message"]) > 4096 {
 					os.Exit(89)
 				}
+				// The agent can choose to read the file later. Exercise the large
+				// native frame/journal boundary independently of eager input.
+				images := []map[string]string{{"type": "image", "mimeType": "image/png", "data": strings.Repeat("eHh4", (16<<20)/4+1)}}
 				output(map[string]any{"type": "message_start", "message": map[string]any{"role": "user", "content": images}})
 				output(map[string]any{"type": "message_end", "message": map[string]any{"role": "user", "content": images}})
 				finish("image native record retained")
@@ -581,6 +583,7 @@ func TestPiOwnedBridgeRejectsChangedSourceBeforeProcess(t *testing.T) {
 func TestPiRPCLargeNativeImageRecordsDoNotDuplicateBase64InJournal(t *testing.T) {
 	a, directory, _ := piRPCFixture(t, "images")
 	path := filepath.Join(t.TempDir(), "selected.png")
+	a.config.Env["ALVA_PI_IMAGE"] = path
 	data := []byte(strings.Repeat("x", 13<<20))
 	if err := os.WriteFile(path, data, 0600); err != nil {
 		t.Fatal(err)

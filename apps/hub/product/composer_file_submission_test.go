@@ -76,7 +76,7 @@ func TestComposerFileSubmissionFreezesTypedFilesAndPreservesManualHistory(t *tes
 	}
 	request := <-calls
 	waitIdle(t, s, session.ID)
-	if len(request.InputFiles) != 1 || request.InputFiles[0].SHA256 != f.SHA256 || request.InputFiles[0].TextPath != request.InputFiles[0].Path || !strings.Contains(request.Prompt, "short selected file body") {
+	if len(request.InputFiles) != 1 || request.InputFiles[0].SHA256 != f.SHA256 || request.InputFiles[0].TextPath != request.InputFiles[0].Path || strings.Contains(request.Prompt, "short selected file body") || !strings.Contains(request.Prompt, request.InputFiles[0].URI) {
 		t.Fatal("captured file identity or bounded prompt was not delivered", request)
 	}
 	history, err := s.Store.History(t.Context(), session.ID, 0, 128)
