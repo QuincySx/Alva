@@ -17,9 +17,13 @@ import (
 
 func TestWorkspacePanelsBuiltinViewsHaveMatchingEntries(t *testing.T) {
 	p, _ := resourcePageFixture(t)
-	var kinds []string
+	var kinds, ids []string
 	seen := map[string]bool{}
 	for _, panel := range p.resourcePanels {
+		if panel.id == "" || panel.name == "" {
+			t.Fatalf("builtin panel missing plugin identity: %+v", panel)
+		}
+		ids = append(ids, panel.id)
 		for _, view := range panel.views {
 			if view.kind == "" || seen[view.kind] || view.icon == "" && view.describe == nil {
 				t.Fatalf("invalid or duplicate panel view %q", view.kind)
@@ -31,6 +35,18 @@ func TestWorkspacePanelsBuiltinViewsHaveMatchingEntries(t *testing.T) {
 				t.Fatalf("entry %q has no view in its panel", entry.kind)
 			}
 			kinds = append(kinds, entry.kind)
+		}
+	}
+	if want := []string{"right.files", "right.git", "right.git-pinned", "right.browser", "right.team", "right.activity"}; !slices.Equal(ids, want) {
+		t.Fatalf("plugin registration order is %v, want %v", ids, want)
+	}
+	descriptors := p.RightPanelPlugins()
+	if len(descriptors) != len(ids) {
+		t.Fatalf("RightPanelPlugins returned %d descriptors, want %d", len(descriptors), len(ids))
+	}
+	for i, descriptor := range descriptors {
+		if descriptor.ID != ids[i] || !descriptor.Enabled {
+			t.Fatalf("descriptor %d = %+v, want enabled %s", i, descriptor, ids[i])
 		}
 	}
 	if want := []string{"files", "git", "browser", "tasks", "processes", "agents"}; !slices.Equal(kinds, want) {

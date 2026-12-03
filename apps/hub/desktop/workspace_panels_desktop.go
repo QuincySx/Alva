@@ -1,6 +1,6 @@
 // INPUT: The native window's bound project files, Git, browser, collaboration and activity adapters.
-// OUTPUT: One ordered panel directory for launches, saved views and observation lifecycle.
-// POS: [L7 Hub UI] Explicit per-window composition of built-in resource panels.
+// OUTPUT: One ordered panel directory registered through RightPanelPlugin for launches, saved views and observation lifecycle.
+// POS: [L7 Hub UI] Explicit per-window composition of built-in and custom resource panels.
 //go:build desktop
 
 package hubdesktop
@@ -58,14 +58,50 @@ type workspacePanel struct {
 
 type workspacePanelDirectory []workspacePanel
 
-func (p *NativePage) bindWorkspacePanels() workspacePanelDirectory {
-	return workspacePanelDirectory{
-		identifyPanel("right.files", "项目文件", p.bindWorkspaceFilesPanel()),
-		identifyPanel("right.git", "Git 改动", p.bindWorkspaceGitPanel()),
-		identifyPanel("right.git-pinned", "Git 对比", p.bindWorkspaceGitPinnedPanel()),
-		identifyPanel("right.browser", "浏览器", p.bindWorkspaceBrowserPanel()),
-		identifyPanel("right.team", "协作", p.bindWorkspaceTeamPanel()),
-		identifyPanel("right.activity", "活动", p.bindWorkspaceActivityPanel()),
+func (p *NativePage) bindWorkspacePanels() {
+	p.resourcePanels = nil
+	for _, plugin := range []RightPanelPlugin{
+		p.bindWorkspaceFilesPanel().asRightPanelPlugin("right.files", "项目文件"),
+		p.bindWorkspaceGitPanel().asRightPanelPlugin("right.git", "Git 改动"),
+		p.bindWorkspaceGitPinnedPanel().asRightPanelPlugin("right.git-pinned", "Git 对比"),
+		p.bindWorkspaceBrowserPanel().asRightPanelPlugin("right.browser", "浏览器"),
+		p.bindWorkspaceTeamPanel().asRightPanelPlugin("right.team", "协作"),
+		p.bindWorkspaceActivityPanel().asRightPanelPlugin("right.activity", "活动"),
+	} {
+		if err := p.RegisterRightPanelPlugin(plugin); err != nil {
+			panic(err)
+		}
+	}
+}
+
+func (panel workspacePanel) asRightPanelPlugin(id, name string) RightPanelPlugin {
+	plugin := RightPanelPlugin{ID: id, Name: name, Observe: panel.observe, Stop: panel.stop, Reset: panel.reset, Forget: panel.forget}
+	for _, entry := range panel.entries {
+		plugin.Entries = append(plugin.Entries, RightPanelEntry{Kind: entry.kind, Title: entry.title, Icon: entry.icon, Available: entry.available})
+	}
+	for _, view := range panel.views {
+		bound := RightPanelView{Kind: view.kind, Icon: view.icon, Reader: view.reader, Load: view.load, Tick: view.tick, Build: view.build, Match: view.match, Reopen: view.reopen}
+		if view.describe != nil {
+			describe := view.describe
+			bound.Describe = func(tab *hub.WorkspaceTab) RightPanelTabAppearance {
+				appearance := describe(tab)
+				return RightPanelTabAppearance{Label: appearance.label, Icon: appearance.icon, KitIcon: appearance.kitIcon, Suffix: appearance.suffix}
+			}
+		}
+		plugin.Views = append(plugin.Views, bound)
+	}
+	return plugin
+}
+
+func validRightPanelViewKind(kind string) bool {
+	if hub.ValidWorkspacePluginKind(kind) {
+		return true
+	}
+	switch kind {
+	case "files", "file", "git", "git-file", "git-diff", "browser", "tasks", "task", "processes", "agents":
+		return true
+	default:
+		return false
 	}
 }
 
@@ -136,11 +172,6 @@ func (p *NativePage) resetWorkspacePanels(sessionChanged bool) {
 	}
 }
 
-func identifyPanel(id, name string, panel workspacePanel) workspacePanel {
-	panel.id, panel.name = id, name
-	return panel
-}
-
 type RightPanelEntry struct {
 	Kind, Title string
 	Icon        kiticon.Name
@@ -185,7 +216,7 @@ func (p *NativePage) RegisterRightPanelPlugin(v RightPanelPlugin) error {
 	panel := workspacePanel{id: v.ID, name: v.Name, observe: v.Observe, stop: v.Stop, reset: v.Reset, forget: v.Forget}
 	own := map[string]bool{}
 	for _, view := range v.Views {
-		if !hub.ValidWorkspacePluginKind(view.Kind) || used[view.Kind] || own[view.Kind] || view.Build == nil {
+		if !validRightPanelViewKind(view.Kind) || used[view.Kind] || own[view.Kind] {
 			return errors.New("invalid or duplicate right panel view")
 		}
 		own[view.Kind] = true

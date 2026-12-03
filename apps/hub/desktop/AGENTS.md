@@ -88,7 +88,7 @@ WebView只用于消息流HTML块（html_preview_host_desktop.go是唯一创建�
 | workspace_git_desktop.go / workspace_git_tree_desktop.go / workspace_git_desktop_test.go | Git 改动按项目相对路径在右侧浮动树卡中展开；每个文件一行，单击在左侧预览、双击固定比较侧。文件同时有两侧时默认未暂存，切换可查看已暂存。标题栏显示已暂存数，刷新、显隐树和比较侧使用图标与悬停／焦点提示。行尾显示可取得的增删行数，窄栏优先文件名。面板只读查询状态和差异，保留 Git 未启用、非仓库、干净、冲突、二进制与超限状态。GitReview 状态有界，视图构建不发起 I/O。测试用临时仓库，ALVA_F7_SCREENSHOT_DIR 可选截图 |
 | workspace_browser_tree_desktop.go | 文件浏览器和 Git 审阅共用浮动卡片、Outline 配色、按目录排序的改动路径树及展开状态。文件模式仅使用已通过项目索引过滤的路径，Git 审阅面板持有只读状态和差异的查询 |
 | workspace_git_pinned_desktop.go / workspace_git_pinned_desktop_test.go | 双击 Git 改动文件打开固定差异标签。同任务内按仓库路径和比较侧复用标签，两侧可分别打开；保存重命名来源，激活与手动刷新时读取原比较侧，复用 Git 差异正文、大小和二进制说明。只保留当前有界结果，迟到回执按任务、标签与比较侧隔离；测试覆盖恢复、重命名、删除、容量和取消 |
-| workspace_panels_desktop.go / workspace_panels_desktop_test.go | NewNativePage 为工作台与资料独立窗显式装配内置面板目录。项目文件和固定预览、Git 及固定差异、浏览器、协作与两种后台活动在各自功能旁绑定稳定标签 kind、启动条目、加载、渲染、标签外观和观察生命周期。测试从可滚动空态和「+」打开同一个绑定、关闭取消、同一存储的另一窗口按自身目录恢复 |
+| workspace_panels_desktop.go / workspace_panels_desktop_test.go | NewNativePage 经 RegisterRightPanelPlugin 装配六组内置面板（right.files/git/git-pinned/browser/team/activity）。项目文件和固定预览、Git 及固定差异、浏览器、协作与两种后台活动绑定稳定标签 kind、启动条目、加载、渲染、标签外观和观察生命周期；自定义插件共用同一注册面。测试从可滚动空态和「+」打开同一个绑定、关闭取消、同一存储的另一窗口按自身目录恢复 |
 | workspace_groups_desktop.go | 聊天区周围资料组的独立读取、焦点和逐会话位置恢复，共用工作台视图的一次版本保存。 |
 | workspace_resources_desktop.go / workspace_resources_desktop_test.go | 共享资料栏宿主维护来源标签/顺序/宽度 CAS、弹出/收回及 ABA 隔离。标签组内「+」与可滚动空态共用本窗口面板目录；菜单绑定会话、分支及选择代次，标签移动、关闭或弹出各归触发对象。「关闭其他标签」保留右键所指标签，「关闭全部标签」清空本会话资料栏；批量关闭逐项释放观察状态并一次保存。面板菜单可将面板类型固定到应用偏好，新会话的入口按当前分支打开。中键在同一标签内释放可直接关闭它。⌘W／Ctrl+W 按当前焦点关闭活动资料，macOS 在聊天区沿用系统关窗保护。关闭最后一项恢复空态，独立资料窗可按窗口编号和当前资料名接收指定标签，保留来源会话与标签身份，收回时归还。原件、任务和 Inspector 记录使用同一 4 KiB 读取与 Markdown/代码/原始内容/校验及当前载入内容查找，tool-diff 保持调用来源复验。MyGo 验证标签与「+」几何、短窗滚动、空态工具与会话隔离 |
 | workspace_resource_activity_desktop.go / workspace_resource_activity_desktop_test.go | 后台 Agent 与后台进程每秒只读所选会话的产品活动快照：根执行与跨轮次子 Agent 分列，行显示已报告状态和来源轮次，展开查看已知上级 Agent 与指标；真实后台 Shell 作业按本会话和关联子 Agent 分组，同名来源附子线程 ID，展开查看输出帧计数。未知覆盖和读取失败各有提示。同一次活动观察复用产品历史游标，会话、活动标签与观察版本共同约束回执，关闭即取消本窗读取并丢弃游标 |
@@ -213,5 +213,5 @@ WebView只用于消息流HTML块（html_preview_host_desktop.go是唯一创建�
 
 | workspace_media_blocks_desktop.go / workspace_media_blocks_desktop_test.go | 内联图片缓存、显式播放与窗口生命周期清理 |
 
-| workspace_panels_desktop.go / workspace_preview_plugins_desktop.go | 窗口独立注册右侧面板与按优先级分派的文件预览。弹出窗口通过 RunWithUIPlugins 创建自己的观察者。 |
+| workspace_panels_desktop.go / workspace_preview_plugins_desktop.go | 内置与自定义右侧面板共用 RegisterRightPanelPlugin；文件预览按优先级分派。弹出窗口通过 RunWithUIPlugins 创建自己的观察者。 |
 | settings_ui_plugins_desktop.go / workspace_right_plugins_desktop_test.go | 设置页提交单个界面插件启停选择，所有窗口观察共享 Preferences。通过 ALVA_UI_PLUGIN_SCREENSHOT_DIR 导出明暗验收图。 |

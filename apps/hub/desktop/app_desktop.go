@@ -229,7 +229,7 @@ func NewNativePage(service *product.HubService) *NativePage {
 	markdownOptions := modules.NewRegistry().Options()
 	chat.SetMarkdownOptions(markdownOptions)
 	page := &NativePage{Service: service, model: model, chat: chat, title: "New conversation", drafts: make(map[string]string), ctx: context.Background(), targets: service.AvailableTargets(), transcript: product.NewTranscriptWindow(0)}
-	page.resourcePanels = page.bindWorkspacePanels()
+	page.bindWorkspacePanels()
 	page.referenceOwner = &workspaceReferenceOwner{service: service}
 	page.trace.markdown = markdownOptions
 	if err := theme.RegisterFonts(); err != nil {
