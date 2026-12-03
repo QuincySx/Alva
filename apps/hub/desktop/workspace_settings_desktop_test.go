@@ -701,3 +701,37 @@ func TestWorkspaceSettingsSourcesOverlayPreservesManagerAndFixedClose(t *testing
 		})
 	}
 }
+
+func TestSettingsSearchFindsSavepointsAndRestoresNavigation(t *testing.T) {
+	p := NewNativePage(preferenceFixture(t))
+	tester, _ := preferenceTester(p)
+	openPreferencePage(t, p, tester)
+	connectionClick(t, tester, "搜索设置")
+	tester.Type("Git 保存点")
+	tester.Frame()
+	if !tester.HasText("Data and storage") || tester.HasText("Rules and Skills") {
+		t.Fatal("keywords did not narrow the navigation", tester.Texts())
+	}
+	connectionClick(t, tester, "Data and storage")
+	if p.pane != "settings-data" {
+		t.Fatal("search result did not open storage settings")
+	}
+	connectionClick(t, tester, "搜索设置分类")
+	tester.Key(ui.Cmd, ui.KeyA)
+	tester.Type("unmatched-zz")
+	tester.Frame()
+	if !tester.HasText("没有匹配的设置") {
+		t.Fatal("missing zero results feedback")
+	}
+	tester.Key(0, ui.KeyEscape)
+	tester.Frame()
+	if p.settingsFind.open || !tester.HasText("General settings") || p.pane != "settings-data" {
+		t.Fatal("escape changed the destination or left a filter")
+	}
+	connectionClick(t, tester, "搜索设置")
+	tester.Type("MCP")
+	connectionClick(t, tester, "Back to workspace")
+	if p.settingsFind.open || p.settingsFind.query != "" {
+		t.Fatal("filter survived leaving settings")
+	}
+}

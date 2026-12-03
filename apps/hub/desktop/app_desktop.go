@@ -85,6 +85,7 @@ type NativePage struct {
 	workspaceReferences      map[string][]product.DraftReferenceSelection
 	referenceOwner           *workspaceReferenceOwner
 	workspaceReturn          workspaceReturnState
+	settingsFind             workspaceSettingsFind
 	stopRequests             map[string]string
 	stopRetry                map[string]bool
 	model                    *view.Model
@@ -340,6 +341,9 @@ func (p *NativePage) setPane(name string) {
 		p.closeWorkspacePicker()
 	}
 	name = p.workspacePaneDestination(name)
+	if !workspaceSettingsPane(name) {
+		p.settingsFind = workspaceSettingsFind{}
+	}
 	if previousPane != name && name != "" {
 		p.cancelWorkspaceResourceOpen()
 		p.finishWorkspaceVoiceForNavigation()

@@ -6,6 +6,10 @@
 package hubdesktop
 
 import (
+	"strings"
+
+	"github.com/QuincySx/Alva/apps/ui/kit"
+	"github.com/QuincySx/Alva/apps/ui/kit/icon"
 	"github.com/QuincySx/Alva/apps/ui/kit/theme"
 	"github.com/QuincySx/Alva/platform/storage"
 	"github.com/egoist/mygo/ui"
@@ -215,37 +219,77 @@ func (p *NativePage) restoreWorkspacePane() {
 	p.loadMedia(origin.media.cursor, origin.media.highWater)
 }
 
+type workspaceSettingsFind struct {
+	open, focus, restoreFocus bool
+	query                     string
+}
+
+func (p *NativePage) buildSettingsFind(c *ui.Context) {
+	find := &p.settingsFind
+	closeFind := func() { *find = workspaceSettingsFind{restoreFocus: true} }
+	if find.open {
+		input := kit.Input(c, &find.query, kit.InputProps{Key: "settings-find", Label: "搜索设置分类", Placeholder: "搜索设置", Leading: icon.Search}).
+			Grow(1).MinWidth(0).OnShortcut(0, ui.KeyEscape, closeFind)
+		if find.focus {
+			input.Focus()
+			find.focus = false
+		}
+		kit.IconButton(c, icon.Close, "关闭设置搜索", kit.IconButtonProps{Key: "close-find", OnClick: closeFind})
+		return
+	}
+	ui.Text(c, "设置").FontSize(workspaceFontSubtitle).FontWeight(600).LineHeight(1.5).SingleLine()
+	ui.Spacer(c).Grow(1)
+	button := kit.IconButton(c, icon.Search, "搜索设置", kit.IconButtonProps{Key: "open-find", OnClick: func() { find.open, find.focus = true, true }})
+	if find.restoreFocus {
+		button.Focus()
+		find.restoreFocus = false
+	}
+}
+
 func (p *NativePage) buildWorkspaceSettingsNavigation(c *ui.Context) {
 	current := p.workspaceSettingsCategory()
-	type category struct{ key, title, icon, label string }
+	type category struct{ key, title, icon, label, terms string }
 	groups := []struct {
 		title string
 		items []category
 	}{
 		{"基本设置", []category{
-			{"general", "通用", "sliders-horizontal", "General settings"},
-			{"models", "模型与连接", "plug", "Models and connections"},
+			{"general", "通用", "sliders-horizontal", "General settings", "外观 主题 字号 阅读间距 减弱动效 theme font motion"},
+			{"models", "模型与连接", "plug", "Models and connections", "供应商 模型 API Key 密钥 本机账号 Codex Claude Pi Agy"},
 		}},
 		{"能力与数据", []category{
-			{"plugins", "插件与工具", "puzzle", "Plugins and tools"},
-			{"rules", "规则与 Skills", "book-open", "Rules and Skills"},
-			{"security", "权限与安全", "shield", "Permissions and security"},
-			{"data", "数据与存储", "database", "Data and storage"},
+			{"plugins", "插件与工具", "puzzle", "Plugins and tools", "工具 界面插件 MCP 中间件 渲染 预览"},
+			{"rules", "规则与 Skills", "book-open", "Rules and Skills", "指令 技能 项目规则"},
+			{"security", "权限与安全", "shield", "Permissions and security", "审批 授权 执行策略 approval"},
+			{"data", "数据与存储", "database", "Data and storage", "Git 保存点 工作树 数据目录 用量 导出 会话 export worktree"},
 		}},
 		{"开发与服务", []category{
-			{"gateway", "Gateway", "globe", "Gateway settings"},
-			{"developer", "开发者", "code-xml", "Developer options"},
+			{"gateway", "Gateway", "globe", "Gateway settings", "网关 服务地址"},
+			{"developer", "开发者", "code-xml", "Developer options", "测试 评估 审计 eval"},
 		}},
 	}
 	ui.Scroll(c.Key("settings-navigation")).Role(ui.RoleNavigation).Label("Settings categories").Fill().MinHeight(0).
 		Children(func() {
 			ui.Column(c).FillWidth().Padding(theme.Space4+theme.Space1, theme.Space2, theme.Space3, theme.Space2).Gap(theme.Space6).Children(func() {
+				query := strings.Fields(strings.ToLower(p.settingsFind.query))
+				matches := 0
 				for _, group := range groups {
+					var shown []category
+					for _, item := range group.items {
+						haystack := strings.ToLower(strings.Join([]string{group.title, item.title, item.label, item.terms}, " "))
+						if settingsTermsMatch(haystack, query) {
+							shown = append(shown, item)
+						}
+					}
+					if len(shown) == 0 {
+						continue
+					}
+					matches += len(shown)
 					ui.Column(c.Key(group.title)).FillWidth().MinWidth(0).Gap(theme.Space2).Children(func() {
 						ui.Text(c, group.title).Role(ui.RoleHeading).Level(2).Padding(0, theme.Space2).
 							FontSize(workspaceFontCaption).FontWeight(theme.FontWeightStrong).LineHeight(theme.LineNormal).TextColor(c.Theme().TextMuted)
 						ui.Column(c.Key("categories")).FillWidth().Gap(theme.Space1).Children(func() {
-							for _, item := range group.items {
+							for _, item := range shown {
 								disabled := item.key == "general" && p.Service.Preferences == nil || item.key == "models" && p.Service.Connections == nil
 								selected := current == item.key
 								row := workspaceAction(c, "settings-"+item.key, item.title, item.icon, selected).
@@ -263,8 +307,20 @@ func (p *NativePage) buildWorkspaceSettingsNavigation(c *ui.Context) {
 						})
 					})
 				}
+				if matches == 0 {
+					kit.Text(c, "没有匹配的设置", kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary})
+				}
 			})
 		})
+}
+
+func settingsTermsMatch(haystack string, terms []string) bool {
+	for _, term := range terms {
+		if !strings.Contains(haystack, term) {
+			return false
+		}
+	}
+	return true
 }
 
 func (p *NativePage) buildWorkspaceSettings(c *ui.Context) {
@@ -278,7 +334,7 @@ func (p *NativePage) buildWorkspaceSettings(c *ui.Context) {
 		ui.Column(c.Key("settings-navigation-column")).Label("Settings navigation column").Width(navWidth).Shrink(0).
 			FillHeight().Gap(workspaceRegionGap).Children(func() {
 			workspaceColumnToolbar(c, "settings-navigation-header", "Settings navigation header", workspaceLeftSafeInset(c, workspaceWindowInset), workspaceWindowInset, func() {
-				ui.Text(c, "设置").FontSize(workspaceFontSubtitle).FontWeight(600).LineHeight(1.5).SingleLine()
+				p.buildSettingsFind(c)
 			})
 			workspaceAuxiliarySurface(c, "settings-navigation-surface", "Settings navigation").FillWidth().Children(func() {
 				p.buildWorkspaceSettingsNavigation(c)
