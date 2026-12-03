@@ -63,6 +63,9 @@ func TestBrowserReadMediaRejectsPlaylistsAndRemoteMovies(t *testing.T) {
 		append(bytes.Clone(ftyp), testMovieBox("moov", testMovieBox("rmra", []byte{0}))...),
 		append(append(bytes.Clone(ftyp), mdat...), testMovieBox("moov", testMovieBox("trak", dref))...),
 	} {
+		if err := ValidateVideoPreview(t.Context(), data); err == nil {
+			t.Error("accepted an external or invalid video attachment")
+		}
 		file := pinImagePreviewFixture(t, b, "renamed.mp4", data)
 		if got, err := b.ReadMedia(t.Context(), file); got != nil || err == nil {
 			t.Errorf("unexpectedly accepted remote or invalid source %x with %v", got, err)
@@ -86,7 +89,7 @@ func TestBrowserReadMediaEnforcesFormatByteLimits(t *testing.T) {
 		header []byte
 		size   int64
 	}{
-		{"large.mp4", nil, maxMediaPreviewBytes + 1},
+		{"large.mp4", nil, MaxMediaPreviewBytes + 1},
 		{"large.gif", []byte("GIF89a\x02\x01\x10\x00\x80\x00\x00"), maxImageSourceBytes + 1},
 	} {
 		file := pinImagePreviewFixture(t, b, test.name, test.header)

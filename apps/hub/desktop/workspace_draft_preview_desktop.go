@@ -7,13 +7,14 @@ package hubdesktop
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
-	"errors"
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/apps/hub/product"
 	"github.com/QuincySx/Alva/apps/projectfiles"
@@ -21,7 +22,6 @@ import (
 	"github.com/QuincySx/Alva/apps/ui/kit/icon"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/video"
-	"time"
 )
 
 type draftPreviewState struct {
