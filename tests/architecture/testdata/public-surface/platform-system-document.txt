@@ -12,9 +12,27 @@ func (p *Processor) Close(ctx context.Context) error
 
 func (p *Processor) ExtractPDF(ctx context.Context, source *os.File) (Output, error)
 
+func (p *Processor) PreviewWorkbook(ctx context.Context, source *os.File, extension string) ([]Worksheet, error)
+
 func (p *Processor) RenderPDFPage(ctx context.Context, source *os.File, page int) ([]byte, int, error)
 
 func NewProcessor() *Processor
+
+import (
+	"archive/zip"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+
+	"github.com/QuincySx/Alva/platform/system/process"
+	"golang.org/x/net/html"
+)
 
 import (
 	"bytes"
@@ -43,6 +61,7 @@ import (
 
 import (
 	"context"
+	"errors"
 	"os"
 )
 
@@ -53,6 +72,13 @@ type Output struct {
 }
 
 type Processor struct {
+}
+
+type Worksheet struct {
+	Name    string
+	Rows    [][]string
+	Columns int
+	Limited bool
 }
 
 var ErrInvalidPDF = errors.New("PDF is invalid, locked, or has no extractable text")

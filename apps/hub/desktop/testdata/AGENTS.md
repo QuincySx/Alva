@@ -14,4 +14,5 @@ preview.mp4 和 preview.mov 各含 1.2 秒 64×48 红、蓝色块视频，使用
 | 文件 | 职责 |
 |---|---|
 | preview.mp4 / preview.mov | 验证等比视频画面、默认暂停与播放进度 |
+| quarters.xlsx | 两张含中文、空列与跨页行的合成工作表，用于切表及单元格地址测试 |
 | preview.mp3 | 验证 MP3 解码、默认暂停和播放控件 |

@@ -8,8 +8,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/QuincySx/Alva/platform/system/document"
 	"image"
 	"os"
+	"path/filepath"
 	"strings"
 	"unicode/utf8"
 
@@ -360,6 +362,18 @@ func (s *HubService) ReadWorkspacePDFPage(ctx context.Context, id string, select
 		return nil, 0, err
 	}
 	return data, pages, nil
+}
+
+func (s *HubService) ReadWorkspaceWorkbook(ctx context.Context, id string, selection WorkspaceReferenceSelection) ([]document.Worksheet, error) {
+	var sheets []document.Worksheet
+	err := s.withWorkspaceDocument(ctx, id, selection, func(ctx context.Context, source *os.File, _ int64) (err error) {
+		sheets, err = s.Documents.PreviewWorkbook(ctx, source, strings.ToLower(filepath.Ext(selection.Path)))
+		return
+	})
+	if err != nil {
+		return nil, err
+	}
+	return sheets, nil
 }
 
 func (s *HubService) withWorkspaceDocument(ctx context.Context, id string, selection WorkspaceReferenceSelection, read func(context.Context, *os.File, int64) error) error {

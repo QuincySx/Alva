@@ -763,6 +763,8 @@ func (s *HubService) ReadWorkspaceMedia(ctx context.Context, id string, selectio
 
 func (s *HubService) ReadWorkspacePDFPage(ctx context.Context, id string, selection WorkspaceReferenceSelection, page int) ([]byte, int, error)
 
+func (s *HubService) ReadWorkspaceWorkbook(ctx context.Context, id string, selection WorkspaceReferenceSelection) ([]document.Worksheet, error)
+
 func (s *HubService) RebindComposerGoals(ctx context.Context, id string, selections []ComposerPreparation) ([]ComposerPreparation, error)
 
 func (s *HubService) RemoveDraftAttachment(id, draftID string)
@@ -1601,8 +1603,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/QuincySx/Alva/platform/system/document"
 	"image"
 	"os"
+	"path/filepath"
 	"strings"
 	"unicode/utf8"
 

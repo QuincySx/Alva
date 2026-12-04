@@ -27,7 +27,7 @@ NativeOwnerResolver是产品存储的显式只读路由契约；ErrNotFound统�
 
 ## 业务域清单
 
-桌面项目文件的 PDF 预览与原始字节视图共用同一已固定版本。
+桌面项目文件的 PDF 与 Excel 预览与原始字节视图共用同一已固定版本。
 | 文件/目录 | 职责 |
 |---|---|
 | connections.go | 独立连接/模型DTO、秘值隔离、CAS编辑与revision路由；路由身份只含（引擎、连接ID、模型ID）：改名/换Key/加请求头/移端点不改路由，revision与端点在执行时由RouteResolver取最新并审计；可选RequestID创建/恢复端口和不可变脱敏回执，不扩大执行存储；DefaultCatalogURL按请求地址推出同源模型目录，认不出的形状返回空而不猜；API Key可选：编辑时没有Key（新建未填或明确清除）即无认证，原有Key在存储中缺失仍报错；ConnectionModel 的上下文窗口分目录明确声明（CatalogContextWindow，优先）与运营者手填（ContextWindow），0=未声明、1Ki–100Mi 外拒存，DeclaredContextWindow 按此取值；多Key：有序Keys（至多8，KeyHints只露末4位且短Key为空）由ReplaceKeys+ConnectionKeyEdit{Keep,Value}整体重排/增删（与APIKey/ClearAPIKey互斥，Apply为唯一编辑政策），旧单APIKey语义不变；ConnectionTest/ConnectionKeyTest与可选ConnectionTestStore保存最近一次目录测试及其revision |

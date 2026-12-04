@@ -18,7 +18,7 @@ process 提供自有进程组/真实回收，media 提供显式字节派生与�
 | 名称 | 文件/子目录 | 职责 |
 |---|---|---|
 | Owned process | `process/` | 明确argv、清洁环境、自有进程组/真实cleanup与有界原字节流framing |
-| Native document preview | `document/` | 显式只读PDF的系统PDFKit独立worker；512页/2MiB文本/30s与真实ownedPID内存watchdog，取消join，不执行文档脚本/OCR |
+| Native document preview | `document/` | 显式只读PDF的系统PDFKit独立worker 和 Quick Look 工作簿单元格读取；512页/2MiB文本/30s与真实ownedPID内存watchdog，取消join，不执行文档脚本/OCR |
 | Explicit media | `media/` | 原字节有界真实派生和完整来源，不自动向模型投递 |
 | Local dictation | `speech/` | 显式macOS设备许可、仅系统本地识别及独立Stop/Cancel真实回调收尾，不写录音或发送模型 |
 | Loopback HTTP gate | `loopback/` | 共享numeric Host/Origin/256-bit Bearer，不引入Hub/协议/执行政策 |

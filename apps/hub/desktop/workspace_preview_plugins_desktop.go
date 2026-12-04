@@ -11,6 +11,7 @@ import (
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/apps/hub/product"
 	"github.com/egoist/mygo/ui"
+	"path/filepath"
 	"slices"
 	"strings"
 )
@@ -114,7 +115,7 @@ func (p *NativePage) renderFilePreview(c *ui.Context, x RightPreviewContext) boo
 			continue
 		}
 		if handled, progress := v.Build(c, x); handled {
-			documentVisible = v.ID == "preview.pdf"
+			documentVisible = v.ID == "preview.pdf" || v.ID == "preview.excel"
 			if v.ID == "preview.media" || v.ID == "preview.image" {
 				mediaTab = x.Tab.ID
 			}
@@ -152,6 +153,10 @@ func (p *NativePage) buildFileReadingSurface(c *ui.Context, x RightPreviewContex
 }
 func (p *NativePage) bindPreviewPlugins() {
 	for _, v := range []RightPreviewPlugin{
+		{ID: "preview.excel", Name: "Excel", Priority: 45, Match: func(x RightPreviewContext) bool {
+			ext := strings.ToLower(filepath.Ext(x.Name))
+			return !x.Raw && (ext == ".xlsx" || ext == ".xls" || ext == ".xlsm")
+		}, Build: p.buildExcelPreview},
 		{ID: "preview.pdf", Name: "PDF", Priority: 45, Match: func(x RightPreviewContext) bool {
 			return !x.Raw && (strings.HasSuffix(strings.ToLower(x.Name), ".pdf") || x.Body.MediaType == "application/pdf")
 		}, Build: p.buildPDFPreview},

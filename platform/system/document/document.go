@@ -113,7 +113,7 @@ func (p *Processor) release(child *process.Process) {
 
 func (p *Processor) ExtractPDF(ctx context.Context, source *os.File) (Output, error) {
 	var out Output
-	err := p.withPDF(ctx, source, func(ctx context.Context) (err error) {
+	err := p.withDocument(ctx, source, func(ctx context.Context) (err error) {
 		out, err = p.extract(ctx, source)
 		return
 	})
@@ -127,23 +127,23 @@ func (p *Processor) RenderPDFPage(ctx context.Context, source *os.File, page int
 	}
 	var data []byte
 	var count int
-	err := p.withPDF(ctx, source, func(ctx context.Context) (err error) {
+	err := p.withDocument(ctx, source, func(ctx context.Context) (err error) {
 		data, count, err = p.render(ctx, source, page)
 		return
 	})
 	return data, count, err
 }
 
-func (p *Processor) withPDF(ctx context.Context, source *os.File, run func(context.Context) error) error {
+func (p *Processor) withDocument(ctx context.Context, source *os.File, run func(context.Context) error) error {
 	if source == nil {
-		return errors.New("an explicit read-only PDF file is required")
+		return errors.New("an explicit read-only document file is required")
 	}
 	info, err := source.Stat()
 	if err != nil {
 		return err
 	}
 	if !info.Mode().IsRegular() || info.Size() < 1 || info.Size() > MaxInputBytes {
-		return errors.New("PDF text processing requires a regular file of 1 byte..32 MiB")
+		return errors.New("document preview requires a regular file of 1 byte..32 MiB")
 	}
 	end, err := p.enter(ctx)
 	if end != nil {
@@ -202,4 +202,19 @@ func (p *Processor) CleanupComplete() bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.closed && p.active == 0 && len(p.children) == 0
+}
+
+// Worksheet holds a bounded grid of displayed cell values in their original coordinates.
+type Worksheet struct {
+	Name    string
+	Rows    [][]string
+	Columns int
+	Limited bool
+}
+
+// PreviewWorkbook reads a workbook without opening Excel or evaluating its macros.
+func (p *Processor) PreviewWorkbook(ctx context.Context, source *os.File, extension string) ([]Worksheet, error) {
+	var sheets []Worksheet
+	err := p.withDocument(ctx, source, func(ctx context.Context) (err error) { sheets, err = p.workbook(ctx, source, extension); return })
+	return sheets, err
 }

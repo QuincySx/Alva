@@ -16,11 +16,14 @@ Processor 保留未完成物理 cleanup 的子进程/名额，Close 超时不伪
 
 原生契约来源：[Apple PDFPage.string](https://developer.apple.com/documentation/pdfkit/pdfpage/string)、[PDFDocument.pageCount](https://developer.apple.com/documentation/pdfkit/pdfdocument/pagecount)、[JavaScriptObjC bridge](https://developer.apple.com/library/archive/documentation/LanguagesUtilities/Conceptual/MacAutomationScriptingGuide/HowMacScriptingWorks.html)。owned memory ABI 来自 macOS SDK libproc.h/sys/resource.h 的 proc_pid_rusage/RUSAGE_INFO_V0。
 
+工作簿通过系统 Office Quick Look 生成器读取已固定的只读描述符。仅解析私有临时目录中的工作表名称和表格值，绝不执行返回的 HTML 或脚本。单表最多 4096 行、128 列，整本最多 65536 个单元格。
+
 ## 业务域清单
 | 文件 | 职责 |
 |---|---|
 | document.go | 冷 Processor、输入/并发/输出预算、真实物理 owner 与 Close/cleanup |
 | pdf_darwin.go | 固定 PDFKit/JXA 只读 fd worker、原文提取、内存/时限/双流预算与真实 join |
 | pdf_other.go / pdf_other_test.go | 未验证平台明确 unsupported，不发现或获取替代工具 |
+| workbook_darwin.go | XLS、XLSX、XLSM 的只读系统预览、受限的本地表格解析与原始行列坐标 |
 | document_test.go | 冷构造、未启动的输入上限与幂等真实 Close |
 | pdf_darwin_test.go | 实际 OS PDFKit 文本/页上限、低阈值 watchdog kill/reap 与活跃 decoder 取消回归 |

@@ -7,6 +7,7 @@ package hubdesktop
 
 import (
 	"context"
+	"os"
 	"testing"
 
 	"github.com/QuincySx/Alva/platform/system/document"
@@ -31,5 +32,38 @@ func TestProjectPDFReaderAndBinaryView(t *testing.T) {
 	settleResource(t, p, tester, func() bool { return p.resources.raw && !p.resources.loading })
 	if !tester.HasText("Actual resource bytes") {
 		t.Fatal(tester.Texts())
+	}
+}
+
+func TestProjectExcelWorkbookSwitchesSheetAndKeepsCellAddresses(t *testing.T) {
+	data, err := os.ReadFile("testdata/quarters.xlsx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, session := resourcePageFixture(t)
+	p.Service.Documents = document.NewProcessor()
+	t.Cleanup(func() { _ = p.Service.Documents.Close(context.Background()) })
+	writeResourceFiles(t, session.Workspace, map[string]string{"quarters.xlsx": string(data)})
+	tester := resourceTester(p, 960, 680)
+	settleResource(t, p, tester, func() bool { return p.workspaceResourceSession().loaded })
+	openWorkspaceFilesForTest(t, p, tester)
+	settleResource(t, p, tester, func() bool { return resourceFilesCount(p) == 1 })
+	connectionClick(t, tester, "Open resource quarters.xlsx")
+	settleResource(t, p, tester, func() bool { d := p.resources.document; return d != nil && d.cancel == nil })
+	d := p.resources.document
+	if len(d.sheets) != 2 || d.sheets[0].Rows[0][2] != "10" {
+		t.Fatal(d.problem, d.sheets)
+	}
+	connectionClick(t, tester, "下一页")
+	if !tester.HasText("项目 1-25") {
+		t.Fatal(tester.Texts())
+	}
+	companionSelect(t, tester, "选择工作表", "第二季")
+	if !tester.HasText("项目 2-1") || d.rowPage != 0 {
+		t.Fatal(tester.Texts())
+	}
+	connectionClick(t, tester, "A1 项目 2-1")
+	if d.cellValue != "项目 2-1" {
+		t.Fatal(d.cellAddress, d.cellValue, tester.Texts())
 	}
 }

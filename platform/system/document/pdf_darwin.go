@@ -94,9 +94,39 @@ func (p *Processor) render(ctx context.Context, source *os.File, page int) ([]by
 }
 
 func (p *Processor) runPDF(ctx context.Context, source *os.File, args []string, limit, maxPages int) ([]byte, int, error) {
-	child, err := p.start(ctx, process.Config{Command: "/usr/bin/osascript", Args: args, Cwd: "/", ReadFiles: []*os.File{source}})
+	stdout, stderr, err := p.runDocumentWorker(ctx, process.Config{Command: "/usr/bin/osascript", Args: args, Cwd: "/", ReadFiles: []*os.File{source}}, limit+4096)
 	if err != nil {
+		switch {
+		case bytes.Contains(stderr, []byte("ALVA_PDF_PAGES")):
+			err = errors.Join(err, ErrPageLimit)
+		case bytes.Contains(stderr, []byte("ALVA_PDF_TEXT")):
+			err = errors.Join(err, ErrOutputLimit)
+		default:
+			err = errors.Join(err, ErrInvalidPDF)
+		}
 		return nil, 0, err
+	}
+	newline := bytes.IndexByte(stdout, '\n')
+	if newline < 0 || newline > 4096 {
+		return nil, 0, ErrInvalidPDF
+	}
+	var header struct {
+		Pages int `json:"pages"`
+	}
+	if json.Unmarshal(stdout[:newline], &header) != nil || header.Pages < 1 || header.Pages > maxPages {
+		return nil, 0, ErrInvalidPDF
+	}
+	body := stdout[newline+1:]
+	if len(body) > limit {
+		return nil, 0, ErrOutputLimit
+	}
+	return body, header.Pages, nil
+}
+
+func (p *Processor) runDocumentWorker(ctx context.Context, config process.Config, limit int) ([]byte, []byte, error) {
+	child, err := p.start(ctx, config)
+	if err != nil {
+		return nil, nil, err
 	}
 	_ = child.Stdin.Close()
 	captured := make(chan pdfCaptured, 2)
@@ -107,12 +137,12 @@ func (p *Processor) runPDF(ctx context.Context, source *os.File, args []string, 
 			if stdout {
 				err = errors.Join(err, ErrOutputLimit)
 			} else {
-				err = errors.Join(err, errors.New("PDF decoder diagnostics exceeded 16 KiB"))
+				err = errors.Join(err, errors.New("Document decoder diagnostics exceeded 16 KiB"))
 			}
 		}
 		captured <- pdfCaptured{data, err, stdout}
 	}
-	go read(child.Stdout, true, limit+4096)
+	go read(child.Stdout, true, limit)
 	go read(child.Stderr, false, 16<<10)
 	ticker := time.NewTicker(memoryInterval)
 	defer ticker.Stop()
@@ -152,7 +182,7 @@ func (p *Processor) runPDF(ctx context.Context, source *os.File, args []string, 
 		case <-ticker.C:
 			memory, err := child.MemoryBytes()
 			if err != nil && !errors.Is(err, os.ErrClosed) {
-				runErr = errors.Join(runErr, errors.New("PDF decoder memory inspection unavailable; processing stopped"))
+				runErr = errors.Join(runErr, errors.New("Document decoder memory inspection unavailable; processing stopped"))
 				closeChild()
 			} else if memory > p.memoryLimit {
 				runErr = errors.Join(runErr, ErrMemoryLimit)
@@ -170,31 +200,7 @@ func (p *Processor) runPDF(ctx context.Context, source *os.File, args []string, 
 	p.release(child)
 	code, ended := child.ExitCode()
 	if !ended || code != 0 || !child.CleanupComplete() {
-		switch {
-		case bytes.Contains(stderr, []byte("ALVA_PDF_PAGES")):
-			runErr = errors.Join(runErr, ErrPageLimit)
-		case bytes.Contains(stderr, []byte("ALVA_PDF_TEXT")):
-			runErr = errors.Join(runErr, ErrOutputLimit)
-		default:
-			runErr = errors.Join(runErr, ErrInvalidPDF)
-		}
+		runErr = errors.Join(runErr, errors.New("文档解码进程未正常结束"))
 	}
-	if runErr != nil {
-		return nil, 0, runErr
-	}
-	newline := bytes.IndexByte(stdout, '\n')
-	if newline < 0 || newline > 4096 {
-		return nil, 0, ErrInvalidPDF
-	}
-	var header struct {
-		Pages int `json:"pages"`
-	}
-	if json.Unmarshal(stdout[:newline], &header) != nil || header.Pages < 1 || header.Pages > maxPages {
-		return nil, 0, ErrInvalidPDF
-	}
-	body := stdout[newline+1:]
-	if len(body) > limit {
-		return nil, 0, ErrOutputLimit
-	}
-	return body, header.Pages, nil
+	return stdout, stderr, runErr
 }

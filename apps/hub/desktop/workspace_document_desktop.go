@@ -9,7 +9,9 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"github.com/QuincySx/Alva/platform/system/document"
 	"image/png"
+	"strings"
 
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/apps/ui/kit"
@@ -18,13 +20,16 @@ import (
 )
 
 type workspaceDocumentView struct {
-	source      hub.WorkspaceFileSource
-	session     string
-	cancel      context.CancelFunc
-	page, pages int
-	bitmap      *ui.Bitmap
-	problem     string
-	zoomed      bool
+	sheets                 []document.Worksheet
+	sheet, rowPage         int
+	cellAddress, cellValue string
+	source                 hub.WorkspaceFileSource
+	session                string
+	cancel                 context.CancelFunc
+	page, pages            int
+	bitmap                 *ui.Bitmap
+	problem                string
+	zoomed                 bool
 }
 
 func (p *NativePage) clearWorkspaceDocument() {
@@ -119,4 +124,100 @@ func (p *NativePage) buildPDFPreview(c *ui.Context, x RightPreviewContext) (bool
 		}
 	})
 	return true, false
+}
+
+func (p *NativePage) buildExcelPreview(c *ui.Context, x RightPreviewContext) (bool, bool) {
+	d, fresh := p.workspaceDocument(x)
+	if d == nil {
+		return true, false
+	}
+	if fresh {
+		ctx, cancel := context.WithCancel(p.ctx)
+		d.cancel = cancel
+		go func() {
+			defer cancel()
+			sheets, err := p.Service.ReadWorkspaceWorkbook(ctx, d.session, workspacePreviewSelection(&d.source))
+			p.dispatch(func() {
+				if p.resources.document != d {
+					return
+				}
+				d.cancel = nil
+				if err != nil {
+					d.problem = workspaceResourceProblem(err, "无法预览 Excel：")
+					return
+				}
+				d.sheets = sheets
+			})
+		}()
+	}
+	if p.resources.metadata {
+		buildWorkspaceResourceVerification(c, &x.Tab, x.Body)
+	}
+	if d.cancel != nil {
+		ui.Text(c, "正在读取工作簿…")
+		return true, false
+	}
+	if d.problem != "" {
+		ui.Text(c, d.problem).Wrap()
+		return true, false
+	}
+	if len(d.sheets) == 0 {
+		return true, false
+	}
+	sheet := d.sheets[d.sheet]
+	const rowsPerPage = 24
+	pages := max(1, (len(sheet.Rows)+rowsPerPage-1)/rowsPerPage)
+	ui.Row(c.Key("sheet-navigation")).FillWidth().AlignItems(ui.Center).Gap(theme.Space1).Children(func() {
+		opts := make([]kit.Option[int], len(d.sheets))
+		for i, s := range d.sheets {
+			opts[i] = kit.Option[int]{Value: i, Label: s.Name}
+		}
+		kit.Select(c, &d.sheet, opts, kit.SelectProps{Key: "sheet", Label: "选择工作表"}).Grow(1).MinWidth(0).OnChange(func() { d.rowPage = 0; d.cellAddress = ""; d.cellValue = "" })
+		kit.Button(c, "上一页", kit.ButtonProps{Kind: kit.Ghost, Disabled: d.rowPage == 0, OnClick: func() { d.rowPage-- }})
+		ui.Text(c, fmt.Sprintf("%d / %d", d.rowPage+1, pages))
+		kit.Button(c, "下一页", kit.ButtonProps{Kind: kit.Ghost, Disabled: d.rowPage+1 >= pages, OnClick: func() { d.rowPage++ }})
+	})
+	if d.cellAddress != "" {
+		ui.Text(c, d.cellAddress+"  "+d.cellValue).MaxHeight(64).Selectable().Wrap()
+	}
+	if sheet.Limited {
+		ui.Text(c, "仅显示部分单元格").TextColor(c.Theme().TextMuted)
+	}
+	if len(sheet.Rows) == 0 {
+		ui.Text(c, "空工作表")
+		return true, false
+	}
+	ui.ScrollBoth(c.Key(fmt.Sprintf("grid-%d-%d", d.sheet, d.rowPage))).Label("工作表内容").Grow(1).FillWidth().MinHeight(0).Children(func() {
+		ui.Column(c).Role(ui.RoleTable).Children(func() {
+			ui.Row(c).Role(ui.RoleRow).Background(c.Theme().Surface).Children(func() {
+				ui.Spacer(c).Width(44)
+				for i := 0; i < sheet.Columns; i++ {
+					ui.Text(c, excelColumn(i)).Width(112).Role(ui.RoleColumnHeader).Padding(4)
+				}
+			})
+			start := d.rowPage * rowsPerPage
+			for r := start; r < min(start+rowsPerPage, len(sheet.Rows)); r++ {
+				ui.Row(c.Key(r)).Role(ui.RoleRow).Children(func() {
+					ui.Text(c, fmt.Sprint(r+1)).Width(44).Padding(4).TextColor(c.Theme().TextMuted)
+					for col := 0; col < sheet.Columns; col++ {
+						val := ""
+						if col < len(sheet.Rows[r]) {
+							val = sheet.Rows[r][col]
+						}
+						addr := fmt.Sprintf("%s%d", excelColumn(col), r+1)
+						ui.Text(c.Key(col), val).Role(ui.RoleCell).Label(strings.TrimSpace(addr + " " + val)).Width(112).Height(26).Padding(4).SingleLine().Ellipsis("…").Tooltip(val).Focusable().OnClick(func() { d.cellAddress, d.cellValue = addr, val })
+					}
+				})
+			}
+		})
+	})
+	return true, false
+}
+
+func excelColumn(index int) string {
+	label := ""
+	for i := index + 1; i > 0; i = (i - 1) / 26 {
+		label = string(rune('A'+(i-1)%26)) + label
+	}
+	return label
 }
