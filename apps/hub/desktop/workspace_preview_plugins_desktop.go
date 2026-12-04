@@ -99,7 +99,11 @@ func (p *NativePage) renderFilePreview(c *ui.Context, x RightPreviewContext) boo
 	// Media work belongs to the renderer that handled the frame. A higher
 	// priority plugin can match a format and still decline this particular file.
 	var mediaTab string
+	var documentVisible bool
 	defer func() {
+		if !documentVisible {
+			p.clearWorkspaceDocument()
+		}
 		if p.resources.mediaPreviewTab != mediaTab {
 			p.resources.mediaPreviewTab = mediaTab
 			p.syncWorkspaceFileMedia()
@@ -110,6 +114,7 @@ func (p *NativePage) renderFilePreview(c *ui.Context, x RightPreviewContext) boo
 			continue
 		}
 		if handled, progress := v.Build(c, x); handled {
+			documentVisible = v.ID == "preview.pdf"
 			if v.ID == "preview.media" || v.ID == "preview.image" {
 				mediaTab = x.Tab.ID
 			}
@@ -147,6 +152,9 @@ func (p *NativePage) buildFileReadingSurface(c *ui.Context, x RightPreviewContex
 }
 func (p *NativePage) bindPreviewPlugins() {
 	for _, v := range []RightPreviewPlugin{
+		{ID: "preview.pdf", Name: "PDF", Priority: 45, Match: func(x RightPreviewContext) bool {
+			return !x.Raw && (strings.HasSuffix(strings.ToLower(x.Name), ".pdf") || x.Body.MediaType == "application/pdf")
+		}, Build: p.buildPDFPreview},
 		{ID: "preview.media", Name: "媒体", Priority: 50, Match: func(x RightPreviewContext) bool {
 			k := workspaceFileMediaFormat(x.Body)
 			return !x.Raw && (k == workspaceFileMediaAudio || k == workspaceFileMediaVideo)

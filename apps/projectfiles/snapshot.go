@@ -7,12 +7,21 @@ import (
 	"context"
 	"errors"
 	"io"
+	"os"
 	"path/filepath"
 
 	"github.com/QuincySx/Alva/apps/internal/projectpath"
 )
 
 func (b *Browser) withPinnedSource(ctx context.Context, file File, read func(io.Reader, int64) error) error {
+	return b.WithPinnedFile(ctx, file, func(handle *os.File, size int64) error {
+		return read(previewReader{ctx, handle}, size)
+	})
+}
+
+// WithPinnedFile lends a read-only descriptor to a synchronous document reader.
+// The caller must finish using it before returning. Identity is checked on both sides.
+func (b *Browser) WithPinnedFile(ctx context.Context, file File, read func(*os.File, int64) error) error {
 	if !projectpath.Valid(file.Path) || file.Directory != b.directory {
 		return ErrChanged
 	}
@@ -36,7 +45,7 @@ func (b *Browser) withPinnedSource(ctx context.Context, file File, read func(io.
 	if err != nil || !sameFile(before, opened) {
 		return ErrChanged
 	}
-	readErr := read(previewReader{ctx, handle}, opened.Size())
+	readErr := read(handle, opened.Size())
 	if err := ctx.Err(); err != nil {
 		return err
 	}

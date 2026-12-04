@@ -1,11 +1,13 @@
 # Native document text
-> Bounded text-only PDF extraction through an explicitly owned OS worker.
+> Bounded PDF page rendering and text extraction through an explicitly owned OS worker.
 
 ## 地位
 底层可选宿主原语；不依赖 Hub、SDK、数据库或外部账户。NewProcessor 冷构造，不启动进程或读取文件。
 
 ## 逻辑
 调用方显式传入只读 regular file，最多 32 MiB。macOS 仅通过固定 `/usr/bin/osascript` JavaScriptObjC 程序调用系统 PDFKit；原件通过继承只读 fd 3 传入，无路径或用户源码插值，不发送 AppleEvents、不调用文档动作/脚本、不发现用户库。pageCount/pageAtIndex/string 按页提取实际文本，最多 512 页、2 MiB UTF-8、30 秒；扫描图像、加密锁定或没有可提取文字时真实失败，无 OCR/渲染/网络 fallback。
+
+RenderPDFPage 按页码通过同一受控进程输出 PNG，保留扫描页和版式。
 
 原生解析位于独立 owned process，两个全局子进程名额；使用实际 owned PID 的 libproc RSS/physical footprint，每 20 ms 检查 256 MiB 阈值并 kill/reap。此为运行期 watchdog，**不是内核硬内存上限**，检查间可能超出阈值；macOS RLIMIT_RSS 是压力下的回收偏好，不能当作严格堆限制。输出/诊断都有独立字节预算，取消必须 join 真实 reader、watchdog 与子进程。
 

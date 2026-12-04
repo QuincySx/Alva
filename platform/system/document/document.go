@@ -112,28 +112,51 @@ func (p *Processor) release(child *process.Process) {
 }
 
 func (p *Processor) ExtractPDF(ctx context.Context, source *os.File) (Output, error) {
+	var out Output
+	err := p.withPDF(ctx, source, func(ctx context.Context) (err error) {
+		out, err = p.extract(ctx, source)
+		return
+	})
+	return out, err
+}
+
+// RenderPDFPage produces a PNG of the one-based page, including scanned pages.
+func (p *Processor) RenderPDFPage(ctx context.Context, source *os.File, page int) ([]byte, int, error) {
+	if page < 1 {
+		return nil, 0, ErrInvalidPDF
+	}
+	var data []byte
+	var count int
+	err := p.withPDF(ctx, source, func(ctx context.Context) (err error) {
+		data, count, err = p.render(ctx, source, page)
+		return
+	})
+	return data, count, err
+}
+
+func (p *Processor) withPDF(ctx context.Context, source *os.File, run func(context.Context) error) error {
 	if source == nil {
-		return Output{}, errors.New("an explicit read-only PDF file is required")
+		return errors.New("an explicit read-only PDF file is required")
 	}
 	info, err := source.Stat()
 	if err != nil {
-		return Output{}, err
+		return err
 	}
 	if !info.Mode().IsRegular() || info.Size() < 1 || info.Size() > MaxInputBytes {
-		return Output{}, errors.New("PDF text processing requires a regular file of 1 byte..32 MiB")
+		return errors.New("PDF text processing requires a regular file of 1 byte..32 MiB")
 	}
 	end, err := p.enter(ctx)
 	if end != nil {
 		defer end()
 	}
 	if err != nil {
-		return Output{}, err
+		return err
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	stop := context.AfterFunc(p.lifetime, cancel)
 	defer stop()
-	return p.extract(ctx, source)
+	return run(ctx)
 }
 
 // Close cancels admission and joins actual decoder/read/watchdog work. A

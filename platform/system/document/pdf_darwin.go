@@ -12,6 +12,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -62,9 +63,40 @@ type pdfCaptured struct {
 }
 
 func (p *Processor) extract(ctx context.Context, source *os.File) (Output, error) {
-	child, err := p.start(ctx, process.Config{Command: "/usr/bin/osascript", Args: []string{"-l", "JavaScript", "-e", pdfProgram}, Cwd: "/", ReadFiles: []*os.File{source}})
+	body, pages, err := p.runPDF(ctx, source, []string{"-l", "JavaScript", "-e", pdfProgram}, MaxTextBytes, MaxPages)
 	if err != nil {
 		return Output{}, err
+	}
+	if !utf8.Valid(body) || strings.TrimSpace(string(body)) == "" {
+		return Output{}, ErrInvalidPDF
+	}
+	return Output{Text: string(body), Pages: pages, Processor: "macOS PDFKit via isolated fixed JavaScriptObjC worker"}, nil
+}
+
+const rasterProgram = `ObjC.import('PDFKit'); ObjC.import('AppKit');
+function run(argv) {
+ const doc = $.PDFDocument.alloc.initWithURL($.NSURL.fileURLWithPath('/dev/fd/3'));
+ if (!doc || doc.isNil() || doc.isLocked) throw Error('invalid PDF');
+ const pages = Number(doc.pageCount), n = Number(argv[0]);
+ if (n < 1 || n > pages) throw Error('invalid page');
+ const page = doc.pageAtIndex(n-1);
+ const img = page.thumbnailOfSizeForBox($.NSMakeSize(1600,1600), 1);
+ const rep = $.NSBitmapImageRep.imageRepWithData(img.TIFFRepresentation);
+ const png = rep.representationUsingTypeProperties($.NSBitmapImageFileTypePNG, $({}));
+ if (!png || png.isNil()) throw Error('invalid page bitmap');
+ const out = $.NSFileHandle.fileHandleWithStandardOutput;
+ out.writeData($(JSON.stringify({pages:pages})+'\n').dataUsingEncoding($.NSUTF8StringEncoding));
+ out.writeData(png);
+}`
+
+func (p *Processor) render(ctx context.Context, source *os.File, page int) ([]byte, int, error) {
+	return p.runPDF(ctx, source, []string{"-l", "JavaScript", "-e", rasterProgram, strconv.Itoa(page)}, 16<<20, 1<<30)
+}
+
+func (p *Processor) runPDF(ctx context.Context, source *os.File, args []string, limit, maxPages int) ([]byte, int, error) {
+	child, err := p.start(ctx, process.Config{Command: "/usr/bin/osascript", Args: args, Cwd: "/", ReadFiles: []*os.File{source}})
+	if err != nil {
+		return nil, 0, err
 	}
 	_ = child.Stdin.Close()
 	captured := make(chan pdfCaptured, 2)
@@ -80,7 +112,7 @@ func (p *Processor) extract(ctx context.Context, source *os.File) (Output, error
 		}
 		captured <- pdfCaptured{data, err, stdout}
 	}
-	go read(child.Stdout, true, MaxTextBytes+4096)
+	go read(child.Stdout, true, limit+4096)
 	go read(child.Stderr, false, 16<<10)
 	ticker := time.NewTicker(memoryInterval)
 	defer ticker.Stop()
@@ -148,24 +180,21 @@ func (p *Processor) extract(ctx context.Context, source *os.File) (Output, error
 		}
 	}
 	if runErr != nil {
-		return Output{}, runErr
+		return nil, 0, runErr
 	}
 	newline := bytes.IndexByte(stdout, '\n')
 	if newline < 0 || newline > 4096 {
-		return Output{}, ErrInvalidPDF
+		return nil, 0, ErrInvalidPDF
 	}
 	var header struct {
 		Pages int `json:"pages"`
 	}
-	if json.Unmarshal(stdout[:newline], &header) != nil || header.Pages < 1 || header.Pages > MaxPages {
-		return Output{}, ErrInvalidPDF
+	if json.Unmarshal(stdout[:newline], &header) != nil || header.Pages < 1 || header.Pages > maxPages {
+		return nil, 0, ErrInvalidPDF
 	}
 	body := stdout[newline+1:]
-	if len(body) > MaxTextBytes {
-		return Output{}, ErrOutputLimit
+	if len(body) > limit {
+		return nil, 0, ErrOutputLimit
 	}
-	if !utf8.Valid(body) || strings.TrimSpace(string(body)) == "" {
-		return Output{}, ErrInvalidPDF
-	}
-	return Output{Text: string(body), Pages: header.Pages, Processor: "macOS PDFKit via isolated fixed JavaScriptObjC worker"}, nil
+	return body, header.Pages, nil
 }

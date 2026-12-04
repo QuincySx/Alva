@@ -12,6 +12,8 @@ func (p *Processor) Close(ctx context.Context) error
 
 func (p *Processor) ExtractPDF(ctx context.Context, source *os.File) (Output, error)
 
+func (p *Processor) RenderPDFPage(ctx context.Context, source *os.File, page int) ([]byte, int, error)
+
 func NewProcessor() *Processor
 
 import (
@@ -21,6 +23,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"

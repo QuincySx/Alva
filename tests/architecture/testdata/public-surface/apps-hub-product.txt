@@ -761,6 +761,8 @@ func (s *HubService) ReadWorkspaceHTML(ctx context.Context, session, branch, nam
 
 func (s *HubService) ReadWorkspaceMedia(ctx context.Context, id string, selection WorkspaceReferenceSelection) ([]byte, error)
 
+func (s *HubService) ReadWorkspacePDFPage(ctx context.Context, id string, selection WorkspaceReferenceSelection, page int) ([]byte, int, error)
+
 func (s *HubService) RebindComposerGoals(ctx context.Context, id string, selections []ComposerPreparation) ([]ComposerPreparation, error)
 
 func (s *HubService) RemoveDraftAttachment(id, draftID string)
@@ -1600,6 +1602,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"os"
 	"strings"
 	"unicode/utf8"
 

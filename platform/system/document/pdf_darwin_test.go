@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"image/png"
 	"os"
 	"path/filepath"
 	"strings"
@@ -121,5 +122,22 @@ func TestPDFKitCancellationJoinsActualDecoder(t *testing.T) {
 	p.mu.Unlock()
 	if remaining != 0 {
 		t.Fatal("canceled native decoder still had physical ownership")
+	}
+}
+
+func TestPDFKitRendersSelectedPage(t *testing.T) {
+	p := NewProcessor()
+	defer closePDF(t, p)
+	source := pdfFixture(t, 2)
+	data, count, err := p.RenderPDFPage(t.Context(), source, 2)
+	if err != nil || count != 2 {
+		t.Fatal(count, err)
+	}
+	cfg, err := png.DecodeConfig(bytes.NewReader(data))
+	if err != nil || cfg.Width < 1 || cfg.Height <= cfg.Width {
+		t.Fatal(cfg, err)
+	}
+	if _, _, err := p.RenderPDFPage(t.Context(), source, 3); err == nil {
+		t.Fatal("rendered nonexistent page")
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"os"
 	"strings"
 	"unicode/utf8"
 
@@ -345,6 +346,37 @@ func (s *HubService) ReadWorkspaceMedia(ctx context.Context, id string, selectio
 	}
 	defer browser.Close()
 	return browser.ReadMedia(ctx, file)
+}
+
+// ReadWorkspacePDFPage renders one page of the current session's pinned project file.
+func (s *HubService) ReadWorkspacePDFPage(ctx context.Context, id string, selection WorkspaceReferenceSelection, page int) ([]byte, int, error) {
+	var data []byte
+	var pages int
+	err := s.withWorkspaceDocument(ctx, id, selection, func(ctx context.Context, source *os.File, _ int64) (err error) {
+		data, pages, err = s.Documents.RenderPDFPage(ctx, source, page)
+		return
+	})
+	if err != nil {
+		return nil, 0, err
+	}
+	return data, pages, nil
+}
+
+func (s *HubService) withWorkspaceDocument(ctx context.Context, id string, selection WorkspaceReferenceSelection, read func(context.Context, *os.File, int64) error) error {
+	if s.WorkspaceViews == nil {
+		return errors.New("workspace view service is unavailable")
+	}
+	ctx, end, err := s.WorkspaceViews.owner.begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer end()
+	browser, file, err := s.openWorkspaceFile(ctx, id, selection)
+	if err != nil {
+		return err
+	}
+	defer browser.Close()
+	return browser.WithPinnedFile(ctx, file, func(source *os.File, size int64) error { return read(ctx, source, size) })
 }
 
 func (s *HubService) openWorkspaceFile(ctx context.Context, id string, selection WorkspaceReferenceSelection) (*projectfiles.Browser, projectfiles.File, error) {

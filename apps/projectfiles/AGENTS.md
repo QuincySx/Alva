@@ -25,7 +25,7 @@
 | binary.go / binary_test.go | 从有界字节前缀识别格式并报告头字段与偏移，覆盖截断与无效输入 |
 | image.go / image_test.go | 光栅格式识别、安全解码预算、静态画面缩放与真实图像验证 |
 | media.go / media_movie.go / media_test.go | 本地媒体容器检查、视频和音频附件快照的播放验证、共用大小限额与外部电影引用拒绝 |
-| snapshot.go | 图片与媒体共用的受保护单句柄读取、取消与版本复核 |
+| snapshot.go | WithPinnedFile 向同步文档预览借出已复核的只读描述符。 图片与媒体共用的受保护单句柄读取、取消与版本复核 |
 | compiled.go / compiled_test.go | 按名称或魔数选择编译产物阅读，解释 ELF、Mach-O、PE、Java 类、WebAssembly 和 ISO 等已验证的头字段 |
 | changes.go / changes_test.go | 叠加外部改动路径、还原删除项的目录层级、按改动范围筛选 |
 

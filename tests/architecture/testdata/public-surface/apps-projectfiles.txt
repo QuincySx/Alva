@@ -27,6 +27,8 @@ func (b *Browser) ReadImage(ctx context.Context, file File) (image.Image, error)
 
 func (b *Browser) ReadMedia(ctx context.Context, file File) ([]byte, error)
 
+func (b *Browser) WithPinnedFile(ctx context.Context, file File, read func(*os.File, int64) error) error
+
 func (r previewReader) Read(p []byte) (int, error)
 
 func (r previewReader) ReadAt(p []byte, off int64) (int, error)
@@ -161,6 +163,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"os"
 	"path/filepath"
 
 	"github.com/QuincySx/Alva/apps/internal/projectpath"

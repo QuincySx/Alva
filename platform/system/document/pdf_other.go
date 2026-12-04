@@ -13,3 +13,7 @@ import (
 func (p *Processor) extract(context.Context, *os.File) (Output, error) {
 	return Output{}, ErrUnsupported
 }
+
+func (p *Processor) render(context.Context, *os.File, int) ([]byte, int, error) {
+	return nil, 0, ErrUnsupported
+}

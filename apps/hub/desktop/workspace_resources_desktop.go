@@ -89,6 +89,7 @@ type workspaceResourcesState struct {
 	files              map[string]*workspaceFileTree
 	filePages          map[string]workspaceFileRead
 	fileImage          workspaceFileImage
+	document           *workspaceDocumentView
 	fileMode           int
 	fileRefresh        workspaceFileFreshness
 	fileMedia          workspaceFileMediaState
@@ -305,6 +306,7 @@ func (p *NativePage) closeWorkspaceResources() {
 }
 
 func (p *NativePage) closeWorkspaceResourcePage() {
+	p.clearWorkspaceDocument()
 	p.resources.fileMedia.reset()
 	p.resources.fileRefresh.stop()
 	p.resources.fileMode = 0
