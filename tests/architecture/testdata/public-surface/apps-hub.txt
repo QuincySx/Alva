@@ -64,7 +64,8 @@ const (
 
 	MaxGitReviewPaths = 4096
 
-	MaxGitDiffBytes = 256 << 10
+	MaxGitDiffBytes      = 256 << 10
+	MaxGitImageDiffBytes = 20 << 20
 
 	MaxGitCommitMessage = 64 << 10
 
@@ -1482,18 +1483,21 @@ type GitDiffRequest struct {
 }
 
 type GitFileDiff struct {
-	Path      string `json:"path"`
-	OrigPath  string `json:"orig_path,omitempty"`
-	Side      string `json:"side"`
-	Old       string `json:"old,omitempty"`
-	New       string `json:"new,omitempty"`
-	OldSize   int64  `json:"old_size"`
-	NewSize   int64  `json:"new_size"`
-	Binary    bool   `json:"binary,omitempty"`
-	TooLarge  bool   `json:"too_large,omitempty"`
-	Symlink   bool   `json:"symlink,omitempty"`
-	Submodule bool   `json:"submodule,omitempty"`
+	Images    *GitImageVersions `json:"-"`
+	Path      string            `json:"path"`
+	OrigPath  string            `json:"orig_path,omitempty"`
+	Side      string            `json:"side"`
+	Old       string            `json:"old,omitempty"`
+	New       string            `json:"new,omitempty"`
+	OldSize   int64             `json:"old_size"`
+	NewSize   int64             `json:"new_size"`
+	Binary    bool              `json:"binary,omitempty"`
+	TooLarge  bool              `json:"too_large,omitempty"`
+	Symlink   bool              `json:"symlink,omitempty"`
+	Submodule bool              `json:"submodule,omitempty"`
 }
+
+type GitImageVersions struct{ Before, After []byte }
 
 type GitLineStats struct {
 	Added   int `json:"added"`

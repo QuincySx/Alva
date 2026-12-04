@@ -35,6 +35,8 @@ func (r previewReader) ReadAt(p []byte, off int64) (int, error)
 
 func ClassifyPage(name string, body Page) Page
 
+func CompareRasters(ctx context.Context, before, after []byte) (RasterComparison, error)
+
 func DecodeImagePreview(ctx context.Context, data []byte) (image.Image, error)
 
 func DetectFileMediaType(data []byte) string
@@ -143,6 +145,14 @@ import (
 import (
 	"context"
 	"encoding/binary"
+)
+
+import (
+	"context"
+	"errors"
+	"image"
+	"image/color"
+	"image/draw"
 )
 
 import (
@@ -258,6 +268,12 @@ type Page struct {
 	Data                           []byte
 	Offset, NextOffset, TotalBytes int64
 	HasMore, Binary, Limited       bool
+}
+
+type RasterComparison struct {
+	Before, After, Mask   *image.RGBA
+	BeforeSize, AfterSize image.Point
+	Changed               int
 }
 
 var ErrChanged = errors.New("workspace selection changed; search and select it again")

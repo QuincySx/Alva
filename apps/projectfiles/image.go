@@ -126,35 +126,52 @@ func DecodeImagePreview(ctx context.Context, data []byte) (image.Image, error) {
 }
 
 func decodeImagePreview(ctx context.Context, data []byte) (image.Image, error) {
+	source, canvas, err := readRaster(ctx, data)
+	if err != nil {
+		return nil, err
+	}
+	return scaleRaster(source, canvas), nil
+}
+
+func readRaster(ctx context.Context, data []byte) (image.Image, image.Rectangle, error) {
+	if len(data) > maxImageSourceBytes {
+		return nil, image.Rectangle{}, ErrImagePreviewLimit
+	}
 	mediaType := DetectFileMediaType(data)
 	decoder, ok := rasterImageDecoders[mediaType]
 	if !ok {
-		return nil, errors.New("unsupported image preview format")
+		return nil, image.Rectangle{}, errors.New("unsupported image preview format")
 	}
 	config, err := decoder.config(previewReader{ctx, bytes.NewReader(data)})
 	if err != nil {
-		return nil, fmt.Errorf("read image header: %w", err)
+		return nil, image.Rectangle{}, fmt.Errorf("read image header: %w", err)
 	}
 	w, h := config.Width, config.Height
 	if w < 1 || h < 1 {
-		return nil, errors.New("invalid image dimensions")
+		return nil, image.Rectangle{}, errors.New("invalid image dimensions")
 	}
 	if w > maxImageSourceEdge || h > maxImageSourceEdge || w*h > maxImageSourcePixels {
-		return nil, fmt.Errorf("%w: source exceeds 8192 pixels per edge or 16 megapixels", ErrImagePreviewLimit)
+		return nil, image.Rectangle{}, fmt.Errorf("%w: source exceeds 8192 pixels per edge or 16 megapixels", ErrImagePreviewLimit)
 	}
 	source, err := decoder.decode(previewReader{ctx, bytes.NewReader(data)})
 	if err != nil {
-		return nil, fmt.Errorf("decode image preview: %w", err)
+		return nil, image.Rectangle{}, fmt.Errorf("decode image preview: %w", err)
 	}
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return nil, image.Rectangle{}, err
 	}
 	canvas := image.Rect(0, 0, w, h)
 	frame := source.Bounds()
 	// A GIF's first frame may occupy a subrectangle of the logical screen.
 	if frame.Empty() || !frame.In(canvas) || mediaType != "image/gif" && frame != canvas {
-		return nil, errors.New("decoded image dimensions differ from checked header")
+		return nil, image.Rectangle{}, errors.New("decoded image dimensions differ from checked header")
 	}
+	return source, canvas, nil
+}
+
+func scaleRaster(source image.Image, canvas image.Rectangle) *image.RGBA {
+	w, h := canvas.Dx(), canvas.Dy()
+	frame := source.Bounds()
 	edge := max(w, h)
 	if edge > maxImagePreviewEdge {
 		w = max(1, w*maxImagePreviewEdge/edge)
@@ -166,5 +183,5 @@ func decodeImagePreview(ctx context.Context, data []byte) (image.Image, error) {
 		(frame.Max.X*w+canvas.Dx()-1)/canvas.Dx(), (frame.Max.Y*h+canvas.Dy()-1)/canvas.Dy(),
 	)
 	draw.ApproxBiLinear.Scale(preview, frameRect, source, frame, draw.Src, nil)
-	return preview, nil
+	return preview
 }

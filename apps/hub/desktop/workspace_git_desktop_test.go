@@ -8,6 +8,8 @@ package hubdesktop
 import (
 	"bytes"
 	"context"
+	"image"
+	"image/color"
 	"image/png"
 	"os"
 	"os/exec"
@@ -467,4 +469,50 @@ func TestWorkspaceGitTabExplainsDisabledGitAndNonRepositories(t *testing.T) {
 	openGitTab(t, plain, tester)
 	settleGit(t, tester, func() bool { return plain.p.git.loaded && plain.p.git.notRepo })
 	requireTexts(t, tester, "不是 Git 仓库")
+}
+
+func TestGitImageDiffUsesSelectedRepositoryVersions(t *testing.T) {
+	f := newGitDesktopFixture(t, true, "")
+	const path = "review.png"
+	img := image.NewRGBA(image.Rect(0, 0, 400, 300))
+	// Uncompressed PNG exceeds the text limit, as many real screenshots do.
+	enc := png.Encoder{CompressionLevel: png.NoCompression}
+	write := func() {
+		var data bytes.Buffer
+		if err := enc.Encode(&data, img); err != nil {
+			t.Fatal(err)
+		}
+		if data.Len() <= hub.MaxGitDiffBytes {
+			t.Fatal("fixture does not exercise image budget")
+		}
+		f.write(t, path, data.String())
+	}
+	write()
+	f.git(t, "add", "--", path)
+	f.git(t, "commit", "-m", "original image")
+	img.SetRGBA(42, 11, color.RGBA{R: 220, A: 255})
+	write()
+	f.git(t, "add", "--", path)
+	img.SetRGBA(40, 10, color.RGBA{B: 140, A: 255})
+	img.SetRGBA(0, 1, color.RGBA{G: 150, A: 255})
+	write()
+	revision := f.revision(t)
+	tester := ui.NewTester(workspaceStaticView(f.p), 1240, 850)
+	openGitTab(t, f, tester)
+	settleGit(t, tester, func() bool { return f.p.git.loaded && !f.p.git.loading })
+	connectionClick(t, tester, "Open Git change "+path)
+	settleGit(t, tester, func() bool { return !f.p.git.diffLoading && f.p.git.images != nil })
+	requireTexts(t, tester, "修改前图片", "修改后图片", "2 个像素变化")
+	for _, label := range []string{"修改前图片", "修改后图片"} {
+		box, ok := tester.Find(label)
+		if !ok || box.W < 40 || box.H < 40 {
+			t.Fatal(label, box)
+		}
+	}
+	connectionClick(t, tester, "差异高亮")
+	requireTexts(t, tester, "变化区域")
+	connectionClick(t, tester, "已暂存")
+	settleGit(t, tester, func() bool { return f.p.git.selection.Side == hub.GitDiffStaged && !f.p.git.diffLoading })
+	requireTexts(t, tester, "1 个像素变化")
+	f.requireUnchangedRevision(t, revision)
 }

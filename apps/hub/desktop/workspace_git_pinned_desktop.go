@@ -27,6 +27,7 @@ type workspaceGitPinnedState struct {
 	loaded    bool
 	diff      hub.GitFileDiff
 	view      *editor.DiffState
+	images    *workspaceGitImages
 	problem   string
 }
 
@@ -96,7 +97,7 @@ func (p *NativePage) observeWorkspaceGitPinned() {
 	s.read = read
 	service := p.Service.GitReview
 	go func() {
-		diff, err := service.Diff(read.ctx, selection.session, selection.request)
+		diff, images, err := readWorkspaceGitComparison(read.ctx, service, selection.session, selection.request, nil)
 		if err == nil {
 			err = read.ctx.Err()
 		}
@@ -114,6 +115,7 @@ func (p *NativePage) observeWorkspaceGitPinned() {
 				s.problem = workspaceResourceProblem(err, "无法读取差异：")
 				return
 			}
+			s.images = images
 			s.diff, s.view = diff, newWorkspaceGitDiffState(diff)
 		})
 	}()
@@ -144,9 +146,9 @@ func (p *NativePage) buildWorkspaceGitPinned(c *ui.Context, tab *hub.WorkspaceTa
 		case p.detail.Session.ID == p.selected && !filepath.IsAbs(p.detail.Session.Workspace):
 			workspaceFileDiffNote(c, "任务没有项目目录", kit.ToneSecondary)
 		case !ready:
-			buildWorkspaceGitDiffContent(c, hub.GitFileDiff{}, nil, true, "")
+			buildWorkspaceGitDiffContent(c, hub.GitFileDiff{}, nil, nil, true, "")
 		default:
-			buildWorkspaceGitDiffContent(c, s.diff, s.view, false, s.problem)
+			buildWorkspaceGitDiffContent(c, s.diff, s.view, s.images, false, s.problem)
 		}
 	})
 }

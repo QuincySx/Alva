@@ -75,6 +75,7 @@ type workspaceFileGitDiff struct {
 	hunkCount        int
 	value            hub.GitFileDiff
 	view             *editor.DiffState
+	images           *workspaceGitImages
 	problem          string
 }
 
@@ -434,6 +435,7 @@ func (p *NativePage) pollWorkspaceFileDiff(s *workspaceFileChangesState, scope w
 	if s.diff.request != request {
 		s.diffRead.stop()
 		s.diff.request, s.diff.after = request, time.Time{}
+		s.diff.images = nil
 		s.diff.loaded, s.diff.value, s.diff.view, s.diff.problem, s.diff.hunkCount = false, hub.GitFileDiff{}, nil, "", 0
 	}
 	if request.Path == "" || s.diffRead != nil || now.Before(s.diff.after) {
@@ -442,8 +444,9 @@ func (p *NativePage) pollWorkspaceFileDiff(s *workspaceFileChangesState, scope w
 	read := newWorkspaceFileGitRead(p.ctx)
 	s.diffRead = read
 	service := p.Service.GitReview
+	cached := s.diff.images
 	go func() {
-		diff, err := service.Diff(read.ctx, scope.session, request)
+		diff, images, err := readWorkspaceGitComparison(read.ctx, service, scope.session, request, cached)
 		p.dispatch(func() {
 			readErr := read.ctx.Err()
 			read.cancel()
@@ -459,9 +462,10 @@ func (p *NativePage) pollWorkspaceFileDiff(s *workspaceFileChangesState, scope w
 				return
 			}
 			s.diff.problem = ""
-			if s.diff.loaded && s.diff.value == diff {
+			if s.diff.loaded && s.diff.value == diff && s.diff.images == images {
 				return
 			}
+			s.diff.images = images
 			s.diff.loaded, s.diff.value, s.diff.view, s.diff.hunkCount = true, diff, nil, 0
 			if !diff.TooLarge && !diff.Binary && diff.Old != diff.New {
 				s.diff.view = &editor.DiffState{Old: editor.NewBuffer(diff.Old), New: editor.NewBuffer(diff.New), Layout: editor.DiffUnified, Indicators: editor.DiffClassic, Wrap: true}
@@ -514,6 +518,8 @@ func (p *NativePage) buildWorkspaceFileDiff(c *ui.Context) {
 			workspaceFileDiffNote(c, "正在读取差异…", kit.ToneSecondary)
 		case value.TooLarge:
 			workspaceFileDiffNote(c, "文件差异超过预览上限。", kit.ToneSecondary)
+		case diff.images != nil:
+			diff.images.build(c)
 		case value.Binary:
 			workspaceFileDiffNote(c, "二进制文件无法显示文本差异。", kit.ToneSecondary)
 		case diff.view == nil:

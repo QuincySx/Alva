@@ -23,6 +23,7 @@
 | list.go / index.go / match.go / browser_test.go | 单层枚举与排序、索引预算、路径和文件名匹配、根目录变动与取消 |
 | read.go / read_test.go | 文件版本、按需分段读取、文本与二进制分类及预览上限 |
 | binary.go / binary_test.go | 从有界字节前缀识别格式并报告头字段与偏移，覆盖截断与无效输入 |
+| image_diff.go / image_diff_test.go | 比较原始分辨率的像素与存在区域，生成修改前后及变化区域；缩小显示仍标记单个变化的像素。 |
 | image.go / image_test.go | 光栅格式识别、安全解码预算、静态画面缩放与真实图像验证 |
 | media.go / media_movie.go / media_test.go | 本地媒体容器检查、视频和音频附件快照的播放验证、共用大小限额与外部电影引用拒绝 |
 | snapshot.go | WithPinnedFile 向同步文档预览借出已复核的只读描述符。 图片与媒体共用的受保护单句柄读取、取消与版本复核 |

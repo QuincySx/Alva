@@ -64,8 +64,8 @@
 | 56 · 查看本次会话剩余上下文 | CompactionSection 和 UsageHistorySection 分别面向压缩和用量 | NativeChatAccountUsageDialog 展示账户额度；单会话剩余上下文需另查 | Alva 有会话上下文面板。需用同一模型比较已知容量、未知容量和压缩后的显示。账户额度另计。 |
 | 44、55、55b · 找到一次工具或子 Agent 的完整输出 | SubagentsBody 按运行定位子任务，可停止或看结果 | 原生工具行、AgentsOrchestrationVisual、打开 Worker 各有入口 | Alva 支持从工具块定位完整结果、打开子会话、返回聊天。待比对两个同名并发调用时是否选中正确的一次。 |
 | 40、57 · 回答、跳过、批准或拒绝 | 权限响应与计划审阅有各自回调 | NativeChatStructuredQuestionCard 支持多选和跳过 | Alva 请求绑定具体执行，拒绝写入有实窗记录。多个同时等待时，仅回应一项后重开，另一个请求应仍可处理。 |
-| 52、52b、52c · 看拟议改动、实际改动、撤销本轮 | ReviewTabBody 区分暂存、未暂存，含文件、提交、分支差异 | DiffViewer、ImageDiffViewer、DiffCommentCard 分别承载文本、图片与评论 | Alva 有工具 diff、只读 Git 和保存点撤销。图片前后对比、逐行提交评论在此次核对的 Alva 入口里未找到。 |
-| 59、59b、59c、59d · 定位文件、查找、继续读取 | FileBrowserBody、useFileTree、PdfPreview | QuickOpen、file-preview 及 PDF 缩放偏好 | Alva 有按名/路径查找、分页读取、原文查找和二进制提示。内置右栏渲染器为文本、Markdown、图像、音视频及二进制。Alma 另有 PDF、Word、Excel、PPT、ZIP 专用查看器；Alva 尚无对应内置阅读器。 |
+| 52、52b、52c · 看拟议改动、实际改动、撤销本轮 | ReviewTabBody 区分暂存、未暂存，含文件、提交、分支差异 | DiffViewer、ImageDiffViewer、DiffCommentCard 分别承载文本、图片与评论 | Alva 有工具 diff、只读 Git 和保存点撤销。Alva 已在 Git 改动、固定差异与项目文件入口加入图片前后对比和差异高亮。逐行提交评论仍待补。 |
+| 59、59b、59c、59d · 定位文件、查找、继续读取 | FileBrowserBody、useFileTree、PdfPreview | QuickOpen、file-preview 及 PDF 缩放偏好 | Alva 有按名/路径查找、分页读取、原文查找和二进制提示。macOS 右栏现有文本、Markdown、图像、音视频、PDF 页和 Excel 工作表预览，并保留原始字节入口。Alma 还提供 Word、PPT 和 ZIP 专用查看器。 |
 | S3、31 · 设置搜索、外观和键盘操作 | 设置搜索指向控件，KeyboardShortcutsSection 单列快捷键 | 搜索按匹配程度排序，另有 editor-shortcuts | Alva 搜索可直达固定控件，本窗预览外观、保存后跨窗生效。快捷键自定义、冲突提示与恢复默认需单独核对。 |
 | 32 · 管理插件、工具、Hooks 与 MCP | PluginManagementLayout、BuiltinToolsSection、McpServersSection | PluginsPage、PluginPanel、McpServerSignInDialog | Alva 能配置 MCP、扩展和界面插件。关闭渲染插件后已有块的回退，以及 MCP 登录过期后恢复连接，待三端同题验证。 |
 | 33 · 安装 Skill、管理规则与项目记忆 | SkillhubMarketListView、MemorySection | SkillsPage、skill-share-link | Alva 有项目 Skill、可选规则兼容和按工作区管理记忆。市场发现、分享、导入及按项目禁用是不同步骤，目前仅能确认两款参照产品的相关入口。 |
@@ -77,7 +77,7 @@
 | 自动化、路由、Team · 从配置找到具体执行 | 有计划任务模块、群回合、按 ID 的子任务 | AutomationsPage、AutomationBotEventsField、编排视图 | Alva 有自动化、路由、Worker 队列和群聊。定时任务和手动任务同时到达时应能分别找到运行记录，并能单独停止。 |
 | 历史、交接、Inspector · 从聊天查看记录再返回 | 会话归档和 BotHistorySessionView | agent-session-history-modal、原生聊天工具行 | Alva 有历史交接弹窗和执行记录。工具完整输出、查看交接和找回旧会话分别核对来源消息、返回位置与键盘焦点。 |
 
-最影响日用的三个差异可以独立复验。其一，把同一份 PDF 或表格拖进项目，从右栏读到指定页或单元格，Alma 有专用查看器，Alva 当前显示通用预览。其二，同一张图片改一个区域后打开 Git，ORCA 有图片差异查看器，Alva 的现有审阅以文本差异为主。其三，在两棵同名工作树各发一条消息，从历史搜索返回其中一条时，要同时核对工作树、消息与焦点；Alva 有单项测试，三端实窗结果仍待取得。[右栏预览注册](../apps/hub/desktop/workspace_preview_plugins_desktop.go) · [Git 审阅](../apps/hub/desktop/workspace_git_desktop.go) · [导航验收](acceptance/PAGE-TESTS.md)
+12 月 4 日复核。Alva 已用实际 PDF 验证分页渲染，以工作表和单元格坐标核对 XLSX 和 XLS，并以 Git 的 HEAD、暂存区和工作区三个不同的图片版本核对显示与高亮。图片在原始分辨率逐像素比较，预览缩放后仍能标出单像素修改。两棵同名工作树之间从历史搜索返回的实际焦点仍待三端实窗复演。[右栏预览注册](../apps/hub/desktop/workspace_preview_plugins_desktop.go) · [Git 审阅](../apps/hub/desktop/workspace_git_desktop.go) · [导航验收](acceptance/PAGE-TESTS.md)
 
 ## 参考版本如何复核
 

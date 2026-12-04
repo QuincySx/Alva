@@ -22,6 +22,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/apps/projectfiles"
 )
 
 const (
@@ -434,7 +435,7 @@ type reviewSide struct {
 }
 
 // reviewObject reads one blob by its tree or index entry, only when it is small.
-func (m *Manager) reviewObject(ctx context.Context, repo reviewRepository, mode, oid string, size int64) (reviewSide, error) {
+func (m *Manager) reviewObject(ctx context.Context, repo reviewRepository, mode, oid string, size int64, limit int) (reviewSide, error) {
 	side := reviewSide{present: true, size: size, symlink: mode == "120000"}
 	if mode == "160000" {
 		side.submodule = true
@@ -451,14 +452,14 @@ func (m *Manager) reviewObject(ctx context.Context, repo reviewRepository, mode,
 			return side, errors.New("读取文件内容失败：Git 返回的大小无效")
 		}
 	}
-	if side.size > hub.MaxGitDiffBytes {
+	if side.size > int64(limit) {
 		side.large = true
 		return side, nil
 	}
 	if side.size == 0 {
 		return side, nil
 	}
-	data, err := m.reviewRun(ctx, repo, []string{"cat-file", "blob", oid}, nil, hub.MaxGitDiffBytes, false)
+	data, err := m.reviewRun(ctx, repo, []string{"cat-file", "blob", oid}, nil, limit, false)
 	if err != nil {
 		return side, reviewError("读取文件内容失败", err)
 	}
@@ -466,7 +467,7 @@ func (m *Manager) reviewObject(ctx context.Context, repo reviewRepository, mode,
 	return side, nil
 }
 
-func (m *Manager) reviewHeadSide(ctx context.Context, repo reviewRepository, path string) (reviewSide, error) {
+func (m *Manager) reviewHeadSide(ctx context.Context, repo reviewRepository, path string, limit int) (reviewSide, error) {
 	data, err := m.reviewRun(ctx, repo, []string{"ls-tree", "-l", "-z", "--full-tree", "HEAD", "--", path}, nil, 64<<10, false)
 	if err != nil {
 		var failure *commandFailure
@@ -490,12 +491,12 @@ func (m *Manager) reviewHeadSide(ctx context.Context, repo reviewRepository, pat
 				return reviewSide{}, errors.New("读取已提交版本失败：Git 返回的大小无效")
 			}
 		}
-		return m.reviewObject(ctx, repo, fields[0], fields[2], size)
+		return m.reviewObject(ctx, repo, fields[0], fields[2], size, limit)
 	}
 	return reviewSide{}, nil
 }
 
-func (m *Manager) reviewIndexSide(ctx context.Context, repo reviewRepository, path string) (reviewSide, error) {
+func (m *Manager) reviewIndexSide(ctx context.Context, repo reviewRepository, path string, limit int) (reviewSide, error) {
 	data, err := m.reviewRun(ctx, repo, []string{"ls-files", "-s", "-z", "--", path}, nil, 64<<10, false)
 	if err != nil {
 		return reviewSide{}, reviewError("读取暂存版本失败", err)
@@ -506,20 +507,20 @@ func (m *Manager) reviewIndexSide(ctx context.Context, repo reviewRepository, pa
 		if !ok || name != path || len(fields) != 3 || fields[2] != "0" || !validMode(fields[0]) || !validObject(fields[1]) {
 			continue
 		}
-		return m.reviewObject(ctx, repo, fields[0], fields[1], -1)
+		return m.reviewObject(ctx, repo, fields[0], fields[1], -1, limit)
 	}
 	return reviewSide{}, nil
 }
 
 // reviewWorktreeSide reads the literal work tree bytes through a root handle:
 // no filter, EOL conversion or textconv applies, and no path escapes the tree.
-func reviewWorktreeSide(top, path string) (reviewSide, error) {
+func reviewWorktreeSide(top, path string, limit int) (reviewSide, error) {
 	root, err := os.OpenRoot(top)
 	if err != nil {
 		return reviewSide{}, errors.New("读取工作区文件失败：仓库目录无法访问")
 	}
 	defer root.Close()
-	return reviewRootedWorktreeSide(root, path, hub.MaxGitDiffBytes)
+	return reviewRootedWorktreeSide(root, path, int64(limit))
 }
 
 func reviewRootedWorktreeSide(root *os.Root, path string, limit int64) (reviewSide, error) {
@@ -593,18 +594,22 @@ func (m *Manager) GitReviewDiff(ctx context.Context, workspace string, request h
 	if err != nil {
 		return hub.GitFileDiff{}, err
 	}
+	limit := hub.MaxGitDiffBytes
+	if projectfiles.IsPreviewImage(request.Path, "") || projectfiles.IsPreviewImage(request.OrigPath, "") {
+		limit = hub.MaxGitImageDiffBytes
+	}
 	var old, current reviewSide
 	if request.Side == hub.GitDiffStaged {
 		source := request.Path
 		if request.OrigPath != "" {
 			source = request.OrigPath
 		}
-		if old, err = m.reviewHeadSide(owned, repo, source); err == nil {
-			current, err = m.reviewIndexSide(owned, repo, request.Path)
+		if old, err = m.reviewHeadSide(owned, repo, source, limit); err == nil {
+			current, err = m.reviewIndexSide(owned, repo, request.Path, limit)
 		}
 	} else {
-		if old, err = m.reviewIndexSide(owned, repo, request.Path); err == nil {
-			current, err = reviewWorktreeSide(repo.top, request.Path)
+		if old, err = m.reviewIndexSide(owned, repo, request.Path, limit); err == nil {
+			current, err = reviewWorktreeSide(repo.top, request.Path, limit)
 		}
 	}
 	if err != nil {
@@ -615,12 +620,21 @@ func (m *Manager) GitReviewDiff(ctx context.Context, workspace string, request h
 	switch {
 	case old.large || current.large:
 		diff.TooLarge = true
+	case !diff.Symlink && !diff.Submodule && (old.present || current.present) && reviewRasterSide(old) && reviewRasterSide(current):
+		diff.Binary = true
+		diff.Images = &hub.GitImageVersions{Before: old.data, After: current.data}
+	case old.size > hub.MaxGitDiffBytes || current.size > hub.MaxGitDiffBytes:
+		diff.TooLarge = true
 	case binaryContent(old.data) || binaryContent(current.data):
 		diff.Binary = true
 	default:
 		diff.Old, diff.New = string(old.data), string(current.data)
 	}
 	return diff, nil
+}
+
+func reviewRasterSide(side reviewSide) bool {
+	return !side.present || len(side.data) > 0 && projectfiles.IsPreviewImage("", projectfiles.DetectFileMediaType(side.data))
 }
 
 func nulPaths(paths []string) []byte {

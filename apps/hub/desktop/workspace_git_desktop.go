@@ -40,6 +40,7 @@ type workspaceGitState struct {
 	selection                hub.GitDiffRequest
 	diff                     hub.GitFileDiff
 	diffView                 *editor.DiffState
+	images                   *workspaceGitImages
 	diffLoading              bool
 	diffProblem              string
 	diffEpoch                uint64
@@ -160,6 +161,7 @@ func (p *NativePage) closeWorkspaceGitDiff() {
 		s.diffCancel()
 	}
 	s.diffEpoch++
+	s.images = nil
 	s.selection, s.diff, s.diffView = hub.GitDiffRequest{}, hub.GitFileDiff{}, nil
 	s.diffLoading, s.diffProblem, s.diffCancel = false, "", nil
 }
@@ -177,11 +179,13 @@ func (p *NativePage) readWorkspaceGitDiff(request hub.GitDiffRequest) {
 	s.diffEpoch++
 	epoch, session := s.diffEpoch, s.session
 	if s.selection != request {
+		s.images = nil
 		s.diff, s.diffView = hub.GitFileDiff{}, nil
 	}
 	s.selection, s.diffLoading, s.diffProblem = request, true, ""
+	cached := s.images
 	go func() {
-		diff, err := p.Service.GitReview.Diff(ctx, session, request)
+		diff, images, err := readWorkspaceGitComparison(ctx, p.Service.GitReview, session, request, cached)
 		p.dispatch(func() {
 			cancel()
 			if s.session != session || s.diffEpoch != epoch {
@@ -192,6 +196,7 @@ func (p *NativePage) readWorkspaceGitDiff(request hub.GitDiffRequest) {
 				s.diffProblem = err.Error()
 				return
 			}
+			s.images = images
 			s.diff = diff
 			s.diffView = newWorkspaceGitDiffState(diff)
 		})
@@ -426,7 +431,7 @@ func (p *NativePage) buildWorkspaceGitDiff(c *ui.Context) {
 				}
 			})
 		}
-		buildWorkspaceGitDiffContent(c, s.diff, s.diffView, s.diffLoading, s.diffProblem)
+		buildWorkspaceGitDiffContent(c, s.diff, s.diffView, s.images, s.diffLoading, s.diffProblem)
 	})
 }
 
@@ -437,15 +442,17 @@ func newWorkspaceGitDiffState(diff hub.GitFileDiff) *editor.DiffState {
 	return &editor.DiffState{Old: editor.NewBuffer(diff.Old), New: editor.NewBuffer(diff.New), Layout: editor.DiffUnified, Indicators: editor.DiffClassic, Wrap: true}
 }
 
-func buildWorkspaceGitDiffContent(c *ui.Context, diff hub.GitFileDiff, view *editor.DiffState, loading bool, problem string) {
+func buildWorkspaceGitDiffContent(c *ui.Context, diff hub.GitFileDiff, view *editor.DiffState, images *workspaceGitImages, loading bool, problem string) {
 	switch {
 	case problem != "":
 		workspaceFileDiffNote(c, problem, kit.ToneDanger)
 	case loading && view == nil && !diff.Binary && !diff.TooLarge:
 		workspaceFileDiffNote(c, "正在读取差异…", kit.ToneSecondary)
 	case diff.TooLarge:
-		buildWorkspaceGitDiffSummary(c, "差异超过预览上限", fmt.Sprintf("%s → %s。单侧预览上限为 %s。",
-			workspaceGitSize(diff.OldSize), workspaceGitSize(diff.NewSize), workspaceGitSize(hub.MaxGitDiffBytes)), kit.ToneSecondary)
+		buildWorkspaceGitDiffSummary(c, "差异超过预览上限", fmt.Sprintf("%s → %s。",
+			workspaceGitSize(diff.OldSize), workspaceGitSize(diff.NewSize)), kit.ToneSecondary)
+	case images != nil:
+		images.build(c)
 	case diff.Binary:
 		buildWorkspaceGitDiffSummary(c, "二进制文件", fmt.Sprintf("修改前 %s，修改后 %s。", workspaceGitSize(diff.OldSize), workspaceGitSize(diff.NewSize)), kit.ToneSecondary)
 	default:

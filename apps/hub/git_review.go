@@ -17,9 +17,9 @@ const (
 	MaxGitReviewFiles = 500
 	// MaxGitReviewPaths bounds one explicit stage/unstage request.
 	MaxGitReviewPaths = 4096
-	// MaxGitDiffBytes is the largest side of a file diff that is shown; a
-	// larger file is summarized by its size.
-	MaxGitDiffBytes = 256 << 10
+	// MaxGitDiffBytes bounds the text comparison. Raster revisions have their own input budget.
+	MaxGitDiffBytes      = 256 << 10
+	MaxGitImageDiffBytes = 20 << 20
 	// MaxGitCommitMessage bounds the commit message the user typed.
 	MaxGitCommitMessage = 64 << 10
 	// GitCommitSubjectHint is the conventional first-line length the commit box hints at.
@@ -107,21 +107,25 @@ type GitDiffRequest struct {
 }
 
 // GitFileDiff carries both bounded sides of one file for the shared diff
-// view. Binary, oversized, symlink and submodule sides are summarized instead
-// of shown; Old/New are then empty.
+// view. Raster images use Images and leave Old/New empty. Other binary and oversized sides carry metadata.
 type GitFileDiff struct {
-	Path      string `json:"path"`
-	OrigPath  string `json:"orig_path,omitempty"`
-	Side      string `json:"side"`
-	Old       string `json:"old,omitempty"`
-	New       string `json:"new,omitempty"`
-	OldSize   int64  `json:"old_size"`
-	NewSize   int64  `json:"new_size"`
-	Binary    bool   `json:"binary,omitempty"`
-	TooLarge  bool   `json:"too_large,omitempty"`
-	Symlink   bool   `json:"symlink,omitempty"`
-	Submodule bool   `json:"submodule,omitempty"`
+	Images    *GitImageVersions `json:"-"`
+	Path      string            `json:"path"`
+	OrigPath  string            `json:"orig_path,omitempty"`
+	Side      string            `json:"side"`
+	Old       string            `json:"old,omitempty"`
+	New       string            `json:"new,omitempty"`
+	OldSize   int64             `json:"old_size"`
+	NewSize   int64             `json:"new_size"`
+	Binary    bool              `json:"binary,omitempty"`
+	TooLarge  bool              `json:"too_large,omitempty"`
+	Symlink   bool              `json:"symlink,omitempty"`
+	Submodule bool              `json:"submodule,omitempty"`
 }
+
+// GitImageVersions contains literal encoded rasters from the requested Git sides.
+// A nil side denotes a file absent in that version.
+type GitImageVersions struct{ Before, After []byte }
 
 // GitCommitReceipt is what an explicit commit actually created.
 type GitCommitReceipt struct {
