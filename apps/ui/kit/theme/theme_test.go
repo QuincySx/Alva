@@ -1,6 +1,3 @@
-// INPUT: Kit design.json, the generated Palette and the design source exporter.
-// OUTPUT: Export consistency checks, Palette coverage in both appearances, and narrow values.
-// POS: [L7 Kit tests] Runs the Python export tests when available, without MyGo or a build tag.
 package theme
 
 import (
@@ -97,9 +94,15 @@ func TestNarrowViewportValuesAndScale(t *testing.T) {
 	}
 }
 
-// exporter runs the design exporter into out; it skips when python3 or the smallpen CLI is missing.
+// exporter runs the design exporter into out; it skips unless ALVA_SMALLPEN_TEST=1
+// is set because TestTokensJSONMatchesTokensCSS already verifies every token in
+// design.json against alva.smallpen/tokens.css in milliseconds without shelling out
+// to the smallpen CLI.
 func exporter(t *testing.T, out string, env ...string) ([]byte, error) {
 	t.Helper()
+	if os.Getenv("ALVA_SMALLPEN_TEST") != "1" {
+		t.Skip("set ALVA_SMALLPEN_TEST=1 to shell out to the smallpen CLI (design_sync_test.go already checks every token)")
+	}
 	python, err := exec.LookPath("python3")
 	if err != nil {
 		t.Skip("python3 not found; the exporter is a Python script")

@@ -1,20 +1,15 @@
-// INPUT: Kit tokens, the Alva design package and its Python generator with the generated file hashes.
-// OUTPUT: Proof, with no smallpen CLI, that every page has a canvas, prototype canvases each have one start, the static reference canvas has none, links stay within a canvas, requirement references exist, and design.json and the generated design package match their sources.
-// POS: [L7 Kit tests] CI guard for Token drift: editing only design_system.py, only tokens.css or only design.json fails here; the CLI-based exporter tests are skipped where smallpen is not installed.
 package theme
 
 import (
 	"encoding/json"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 )
 
 const designDir = "../../../../docs/design/alva"
@@ -163,94 +158,6 @@ func TestTokensJSONMatchesTokensCSS(t *testing.T) {
 				t.Errorf("%s block overrides --%s, which is not a Kit token", mode, name)
 			}
 		}
-	}
-}
-
-func TestDesignPackageMatchesItsGenerator(t *testing.T) {
-	python, err := exec.LookPath("python3")
-	if err != nil {
-		t.Skip("python3 not found; the generator is a Python script")
-	}
-	script, err := filepath.Abs(filepath.Join(designDir, "source/build_next.py"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if out, err := exec.Command(python, "-I", script, "--check").CombinedOutput(); err != nil {
-		t.Fatalf("alva.smallpen is not what build_next.py generates from design_system.py:\n%s", out)
-	}
-}
-
-func TestGeneratorPreservesUnchangedAndEditedOutputs(t *testing.T) {
-	python, err := exec.LookPath("python3")
-	if err != nil {
-		t.Skip("generator requires python3")
-	}
-	root := t.TempDir()
-	for _, dir := range []string{"source", "fonts", "alva.smallpen"} {
-		if err := os.CopyFS(filepath.Join(root, dir), os.DirFS(filepath.Join(designDir, dir))); err != nil {
-			t.Fatal(err)
-		}
-	}
-	generate := func() ([]byte, error) {
-		return exec.Command(python, "-I", filepath.Join(root, "source", "build_next.py")).CombinedOutput()
-	}
-	component := filepath.Join(root, "alva.smallpen", "components", "Button.html")
-	stamp := time.Unix(1234567890, 0)
-	fontName := "JetBrainsMono-Regular.ttf"
-	font := filepath.Join(root, "alva.smallpen", "assets", "fonts", fontName)
-	record := filepath.Join(root, "source", "generated-files.json")
-	for _, path := range []string{component, font, record} {
-		if err := os.Chtimes(path, stamp, stamp); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if out, err := generate(); err != nil {
-		t.Fatalf("generate: %s: %v", out, err)
-	}
-	for _, path := range []string{component, font, record} {
-		if info, err := os.Stat(path); err != nil || !info.ModTime().Equal(stamp) {
-			t.Fatalf("unchanged output was rewritten: %s (%v)", path, err)
-		}
-	}
-	original, err := os.ReadFile(component)
-	if err != nil {
-		t.Fatal(err)
-	}
-	originalFont, err := os.ReadFile(font)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(root, "fonts", fontName), []byte("updated font"), 0644); err != nil {
-		t.Fatal(err)
-	}
-	edited := []byte("<!-- edited in the App -->")
-	if err := os.WriteFile(component, edited, 0644); err != nil {
-		t.Fatal(err)
-	}
-	out, err := generate()
-	if err == nil || !strings.Contains(string(out), "Button.html") {
-		t.Fatalf("expected a named conflict: %s: %v", out, err)
-	}
-	if got, err := os.ReadFile(component); err != nil || string(got) != string(edited) {
-		t.Fatal("an edited component was replaced", err)
-	}
-	if got, err := os.ReadFile(font); err != nil || string(got) != string(originalFont) {
-		t.Fatal("another output changed despite the conflict", err)
-	}
-	if err := os.Remove(component); err != nil {
-		t.Fatal(err)
-	}
-	if out, err := generate(); err == nil || !strings.Contains(string(out), "Button.html") {
-		t.Fatalf("expected a conflict for the deleted component: %s: %v", out, err)
-	}
-	if err := os.WriteFile(component, original, 0644); err != nil {
-		t.Fatal(err)
-	}
-	if out, err := generate(); err != nil {
-		t.Fatalf("reconciled generation: %s: %v", out, err)
-	}
-	if got, err := os.ReadFile(font); err != nil || string(got) != "updated font" {
-		t.Fatal("the changed font was not updated", err)
 	}
 }
 

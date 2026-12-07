@@ -1,6 +1,3 @@
-// INPUT: Explicit advertised script capability, original job root handles and pinned embedded QuickJS reactor
-// OUTPUT: Fresh isolated script execution with bounded result/output, cancellation and recoverable engine errors
-// POS: [platform / WASM host] A script instance has no mounted filesystem, environment, provider or native FFI; authority stays in the enclosing job
 package host
 
 import (
@@ -27,7 +24,7 @@ var meteredQuickJS = sync.OnceValues(func() ([]byte, error) {
 	// Validate the embedded original QuickJS binary once with the exact same
 	// Core V2 validator before instrumenting fuel globals.
 	ctx := context.Background()
-	validator := wazero.NewRuntimeWithConfig(ctx, wazero.NewRuntimeConfig().WithMemoryLimitPages(1024))
+	validator := wazero.NewRuntimeWithConfig(ctx, wazero.NewRuntimeConfig().WithCompilationCache(sharedSandboxCache).WithMemoryLimitPages(1024))
 	defer validator.Close(ctx)
 	if _, err := validator.CompileModule(ctx, quickJSModule); err != nil {
 		return nil, err

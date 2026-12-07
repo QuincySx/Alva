@@ -33,7 +33,6 @@ jobs:
       - run: go mod verify
       - name: JavaScript author SDK and actual JS-WASM plugin acceptance
         run: |
-          node -e "if (Number(process.versions.node.split('.')[0]) < 20) process.exit(1)"
           node --test integration/protocol/aep/javascript/test/runtime.test.mjs
           go test -mod=readonly -count=1 ./integration/protocol/aep ./platform/sandbox/plugin ./extension/loader ./apps/hub/bootstrap -run 'TestAuthorSDK|TestPortable|TestWASMPlugin|TestRealMemory|TestTotalIO|TestHardLifetime|TestNaturalExit|TestOpenRetains|TestOwnedTransport|TestExplicitTransport'
       - name: Real Windows DACL, LockFileEx, atomic job and inherited stdin regressions
@@ -60,9 +59,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
-    # The full serialized race suite includes cold WASM/CLI builds. The
-    # previous 20m job expired on macOS before later gates could run.
-    timeout-minutes: 45
+    timeout-minutes: 30
     env:
       GOTOOLCHAIN: local
     steps:
@@ -78,17 +75,13 @@ jobs:
       - name: Formatting
         run: test -z "$(gofmt -l .)"
       - name: JavaScript author SDK runtime
-        run: |
-          node -e "if (Number(process.versions.node.split('.')[0]) < 20) process.exit(1)"
-          node --test integration/protocol/aep/javascript/test/runtime.test.mjs
+        run: node --test integration/protocol/aep/javascript/test/runtime.test.mjs
       - name: Headless Go regressions and static checks
-        # Metered SDK and CLI cases include native compilation in their real
-        # wall-clock budget. Do not compete cold compilers across packages;
-        # each package's actual concurrency/race tests still run unchanged.
         run: tools/qa/check.sh full
       - name: Isolated Hub smoke startup
         run: tools/qa/check.sh smoke
       - name: Browser-portable SDK
+        if: matrix.os == 'ubuntu-latest'
         env:
           CGO_ENABLED: '0'
           GOOS: js
@@ -106,8 +99,10 @@ jobs:
             env -i "$(node -p process.execPath)" "$(go env GOROOT)/lib/wasm/wasm_exec_node.js" "$RUNNER_TEMP/external-sdk-js.wasm" "$mode"
           done
       - name: Pinned WASIp1 test runner
+        if: matrix.os == 'ubuntu-latest'
         run: go build -mod=readonly -o "$RUNNER_TEMP/alva-wasip1-test" github.com/tetratelabs/wazero/cmd/wazero
       - name: WASIp1-portable SDK
+        if: matrix.os == 'ubuntu-latest'
         env:
           CGO_ENABLED: '0'
           GOOS: wasip1

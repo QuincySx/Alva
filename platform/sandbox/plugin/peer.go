@@ -1,6 +1,3 @@
-// INPUT: Explicit WASIp1 bytes, contexts, wazero and bounded in-memory stdio.
-// OUTPUT: Config, Start and Peer execution ownership for a single isolated module.
-// POS: [platform / WASM extension] Provides an execution transport without protocol, storage or native filesystem authority.
 package plugin
 
 import (
@@ -18,6 +15,11 @@ import (
 )
 
 const MaxModuleBytes = 8 << 20
+
+// sharedPluginCompilationCache caches immutable compiled native machine code
+// keyed by WASM module bytes. Every Peer still owns a fresh Runtime, linear
+// memory, stdio pipes and deadline with zero shared mutable state.
+var sharedPluginCompilationCache = wazero.NewCompilationCache()
 
 type Config struct {
 	Module      []byte
@@ -67,7 +69,7 @@ func Start(ctx context.Context, config Config) (*Peer, error) {
 	deadline := time.Now().Add(config.WallClock)
 	compile, stopCompile := context.WithDeadline(ctx, deadline)
 	defer stopCompile()
-	runtime := wazero.NewRuntimeWithConfig(compile, wazero.NewRuntimeConfig().WithCoreFeatures(api.CoreFeaturesV2).WithMemoryLimitPages(uint32(config.MemoryBytes/65536)).WithCloseOnContextDone(true))
+	runtime := wazero.NewRuntimeWithConfig(compile, wazero.NewRuntimeConfig().WithCompilationCache(sharedPluginCompilationCache).WithCoreFeatures(api.CoreFeaturesV2).WithMemoryLimitPages(uint32(config.MemoryBytes/65536)).WithCloseOnContextDone(true))
 	module, err := runtime.CompileModule(compile, bytes.Clone(config.Module))
 	if err != nil {
 		_ = runtime.Close(context.Background())

@@ -1,6 +1,3 @@
-// INPUT: context, crypto/rand, errors, fmt, os, path/filepath, sort, strings, sync, time, wazero, kernel/abi, llm/wire, sandbox/abi
-// OUTPUT: NewRunner, Runner, Run, CallbackError
-// POS: [platform / WASM host or guest] Fresh per-job WASIp1 execution with actual cancellation, bounded memory and explicit host capability bridges.
 package host
 
 import (
@@ -68,10 +65,15 @@ func (m *runnerModule) meteredBytes(ctx context.Context, runtime wazero.Runtime,
 	return metered, nil
 }
 
+// sharedSandboxCache caches immutable compiled native machine code across
+// Runner instances; every job/script still creates an isolated wazero.Runtime
+// and linear memory.
+var sharedSandboxCache = wazero.NewCompilationCache()
+
 func NewRunner() *Runner {
 	idle := make(chan struct{})
 	close(idle)
-	return &Runner{cache: wazero.NewCompilationCache(), modules: make(map[[32]byte]*runnerModule), idle: idle}
+	return &Runner{cache: sharedSandboxCache, modules: make(map[[32]byte]*runnerModule), idle: idle}
 }
 func (runner *Runner) Run(ctx context.Context, request Request, caps Capabilities) (Outcome, error) {
 	if len(request.Module) > MaxModuleBytes {
@@ -125,7 +127,11 @@ func (runner *Runner) Close(ctx context.Context) error {
 	case <-ctx.Done():
 		return ctx.Err()
 	}
-	runner.closeOnce.Do(func() { runner.closeErr = runner.cache.Close(ctx) })
+	runner.closeOnce.Do(func() {
+		if runner.cache != nil && runner.cache != sharedSandboxCache {
+			runner.closeErr = runner.cache.Close(ctx)
+		}
+	})
 	return runner.closeErr
 }
 
