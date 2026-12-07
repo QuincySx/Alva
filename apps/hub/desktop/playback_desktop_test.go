@@ -1,6 +1,3 @@
-// INPUT: Actual local ffmpeg-derived artifact, product decoder consent and headless MyGo Play/Pause/seek controls
-// OUTPUT: No-autoplay, one native bitmap, actual Pause/reap, seek/navigation cleanup and drain-before-reap fixture regressions
-// POS: [L7 Hub product] Real decoder/native controls, not OS window pixels, model video input or durable playback receipt acceptance
 //go:build desktop
 
 package hubdesktop

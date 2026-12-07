@@ -1,6 +1,3 @@
-// INPUT: An explicitly selected regular fixture on a platform without the native PDFKit worker.
-// OUTPUT: Unsupported extraction without process creation or dependency acquisition.
-// POS: [platform / OS primitive acceptance] Cross-builds preserve an honest unsupported path.
 //go:build !darwin
 
 package document

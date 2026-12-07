@@ -1,6 +1,3 @@
-// INPUT: Product-bound inspected AEP pins and independent explicit host-access consent
-// OUTPUT: ReplaceAEP and idle-only SetAEPEnabled with durable next-turn snapshots
-// POS: [L7 Hub product] Product configuration authority; never reads source files, launches or trusts imported approval flags
 package sqlite
 
 import (

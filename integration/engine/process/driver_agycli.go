@@ -1,6 +1,3 @@
-// INPUT: Antigravity CLI argument, event and tool contracts
-// OUTPUT: Antigravity CLI process driver
-// POS: [integration / engine] Owns protocol-specific translation for Antigravity CLI.
 package process
 
 import (

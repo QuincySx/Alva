@@ -1,6 +1,3 @@
-// INPUT: Shared product service, real product/native SQLite ports and explicit native or external branches.
-// OUTPUT: Cold next-turn plan changes, missing/native ownership checks and running recipe freeze regressions.
-// POS: [L7 product tests] Tests configuration admission separately from bootstrap's real tool enforcement.
 package product
 
 import (
@@ -12,6 +9,7 @@ import (
 )
 
 func TestSetPlanModeIsColdAndNativeOnly(t *testing.T) {
+	t.Parallel()
 	s, requests := fixture(t)
 	p, err := s.Create(t.Context(), "plan choice", "")
 	if err != nil {
@@ -43,6 +41,7 @@ func TestSetPlanModeIsColdAndNativeOnly(t *testing.T) {
 }
 
 func TestSetPlanModeRejectsRunningTurn(t *testing.T) {
+	t.Parallel()
 	s, _ := fixture(t)
 	p, err := s.Create(t.Context(), "frozen plan", "")
 	if err != nil {

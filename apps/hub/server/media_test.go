@@ -1,6 +1,3 @@
-// INPUT: Real original upload, actual image processor and private native derivative evidence fixtures
-// OUTPUT: Cold HTTP media indices/manifests/ranges, cross-owner denial and receipt-only read regressions
-// POS: [L7 Hub product] Preview acceptance verifies immutable bytes without running an Agent, decoder or media replay
 package server
 
 import (
@@ -21,6 +18,7 @@ import (
 )
 
 func TestHTTPMediaColdEvidenceAndVerifiedBinaryRange(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, bootstrap.Config{OpenStores: bootstrap.LocalStores, OpenMemory: bootstrap.LocalMemory, OpenBindings: bootstrap.LocalBindings, Demo: true})
 	owned, foreign := create(t, f, "media"), create(t, f, "other")
 	prefix := "/v1/sessions/" + owned.ID

@@ -1,6 +1,3 @@
-// INPUT: Authenticated Lead routes and the shared durable Team product service
-// OUTPUT: Bounded Team discovery, Worker queue/lifecycle and explicit owned dispatch HTTP operations
-// POS: [L7 Hub product] Transport-only collaboration facade with independent account approval and no observation replay
 package server
 
 import (

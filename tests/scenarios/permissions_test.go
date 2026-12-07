@@ -1,6 +1,3 @@
-// INPUT: hubFixture real Alva assembly, fakeModel write/shell calls, the unified interaction read/answer and the three permission policies
-// OUTPUT: Scenarios for Ask/Auto/Full on writes and shell, once-only consent, denial, duplicate and late clicks
-// POS: [scenario] Approval semantics seen from the user's clicks and the model's next request.
 package scenarios
 
 import (
@@ -17,6 +14,7 @@ import (
 )
 
 func TestShellAndWritesFollowAskAutoAndFullPolicies(t *testing.T) {
+	t.Parallel()
 	for _, policy := range []hub.PermissionPolicy{hub.PermissionAsk, hub.PermissionAuto, hub.PermissionFull} {
 		t.Run(string(policy), func(t *testing.T) {
 			workspace := t.TempDir()
@@ -71,6 +69,7 @@ func TestShellAndWritesFollowAskAutoAndFullPolicies(t *testing.T) {
 // Consent is for one call: a second write in the same Turn asks again, and a
 // click on an already answered or finished request fails instead of acting.
 func TestApprovalIsOnceOnlyAndDuplicateOrLateClicksFail(t *testing.T) {
+	t.Parallel()
 	workspace := t.TempDir()
 	model := newFakeModel(t, provider.OpenAIChatKind,
 		call("c-first", "write_file", `{"path":"first.txt","content":"one"}`),
@@ -121,6 +120,7 @@ func TestApprovalIsOnceOnlyAndDuplicateOrLateClicksFail(t *testing.T) {
 // arrives as a tool error result and the Turn continues. The decline is one-time:
 // when the model asks for the same write again the user is asked again.
 func TestDeniedWriteReachesTheModelAndAnAskedAgainWriteIsAskedAgain(t *testing.T) {
+	t.Parallel()
 	workspace := t.TempDir()
 	args := `{"path":"denied.txt","content":"now allowed"}`
 	model := newFakeModel(t, provider.OpenAIChatKind,
@@ -168,6 +168,7 @@ func TestDeniedWriteReachesTheModelAndAnAskedAgainWriteIsAskedAgain(t *testing.T
 // A path outside the workspace is refused without asking anyone; the model is
 // told why and the Turn continues.
 func TestOutsideWorkspaceWriteIsRefusedToTheModelWithoutACard(t *testing.T) {
+	t.Parallel()
 	workspace := t.TempDir()
 	model := newFakeModel(t, provider.OpenAIChatKind,
 		call("c-out", "write_file", `{"path":"../escape.txt","content":"x"}`),
@@ -188,6 +189,7 @@ func TestOutsideWorkspaceWriteIsRefusedToTheModelWithoutACard(t *testing.T) {
 // Stop while a card waits: the Turn ends cancelled, nothing is written, the
 // card disappears and a click on it afterwards fails.
 func TestStopWhileAnApprovalWaitsCancelsAndExpiresTheCard(t *testing.T) {
+	t.Parallel()
 	workspace := t.TempDir()
 	model := newFakeModel(t, provider.OpenAIChatKind, call("c-wait", "write_file", `{"path":"never.txt","content":"x"}`), text("after stop"))
 	h := openHub(t, liveConfig(t, model))
@@ -222,6 +224,7 @@ func TestStopWhileAnApprovalWaitsCancelsAndExpiresTheCard(t *testing.T) {
 // kernel's unknown-tool feedback and continues; the user is never asked to
 // approve it (a denial would otherwise abort the whole Turn).
 func TestUnknownToolCallGetsFeedbackWithoutAnApprovalCard(t *testing.T) {
+	t.Parallel()
 	for _, durable := range []bool{false, true} {
 		name := "broker"
 		if durable {

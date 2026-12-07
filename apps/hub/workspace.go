@@ -1,6 +1,3 @@
-// INPUT: Canonical saved workspace, trusted engine ToolControl capability and cancellation
-// OUTPUT: Fair bounded product workspace admission, physical shared-lease overlap evidence and conservative external-engine exclusion
-// POS: [L7 Hub product] Cross-engine ownership only; actual Alva per-tool resource locks remain the SDK's responsibility
 package hub
 
 import (

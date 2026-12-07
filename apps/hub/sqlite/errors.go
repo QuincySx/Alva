@@ -1,6 +1,3 @@
-// INPUT: Concrete SQL errors and the shared Hub storage error vocabulary.
-// OUTPUT: Backend-independent not-found classification at every public provider boundary.
-// POS: [L7 storage adapter] Keeps product, Tool and HTTP consumers independent of SQL sentinel errors.
 package sqlite
 
 import (

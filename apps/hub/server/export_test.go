@@ -1,6 +1,3 @@
-// INPUT: Actual native Hub Turn, authenticated HTTP bundle downloads and foreign branch requests
-// OUTPUT: Exact fixed snapshot bytes/hash, no filesystem writes/replay and transport scope rejection
-// POS: [L7 Hub product] Export uses the same native fact encoder as the actual desktop action.
 package server
 
 import (
@@ -16,6 +13,7 @@ import (
 )
 
 func TestHTTPInspectorBundleIsExactColdScopedDownloadWithoutHostWrites(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, bootstrap.Config{OpenStores: bootstrap.LocalStores, OpenMemory: bootstrap.LocalMemory, OpenBindings: bootstrap.LocalBindings, Demo: true})
 	root, foreign := create(t, f, "bundle"), create(t, f, "foreign")
 	prefix := "/v1/sessions/" + root.ID

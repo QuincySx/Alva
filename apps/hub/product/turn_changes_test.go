@@ -1,6 +1,3 @@
-// INPUT: Real Runtime/workspace leases, private SQLite/native stores and a local file-writing engine fixture
-// OUTPUT: End-to-end Turn review/undo, unsafe overlap/retention/wait-gap refusal, failed-baseline zero-execution and live recording switch regressions
-// POS: [L7 acceptance] No external model, credentials or user workspace is used
 package product
 
 import (
@@ -131,6 +128,7 @@ func reviewChanges(t *testing.T, s *HubService, id, turn string) hub.TurnChanges
 }
 
 func TestTurnChangesRuntimeReviewUndoRetainsDirtyInputAndHistory(t *testing.T) {
+	t.Parallel()
 	e := &turnChangesEngine{action: func(_ context.Context, r engine.Request) error {
 		return os.WriteFile(filepath.Join(r.Workspace, "file"), []byte("agent result"), 0600)
 	}}
@@ -200,6 +198,7 @@ func TestTurnChangesRuntimeReviewUndoRetainsDirtyInputAndHistory(t *testing.T) {
 // A capture failure that is not a workspace bound (here the private evidence
 // directory was replaced) still refuses the Turn before the engine runs.
 func TestTurnChangesFailedBaselineNeverExecutes(t *testing.T) {
+	t.Parallel()
 	e := &turnChangesEngine{action: func(context.Context, engine.Request) error { return nil }}
 	s, root := turnChangesFixture(t, e)
 	evidence := filepath.Join(s.DataDirectory, "turn-changes", "blobs")
@@ -231,6 +230,7 @@ func TestTurnChangesFailedBaselineNeverExecutes(t *testing.T) {
 }
 
 func TestTurnChangesRetainedPhysicalLeaseTaintsNextExecution(t *testing.T) {
+	t.Parallel()
 	retained := make(chan func(), 1)
 	e := &turnChangesEngine{action: func(_ context.Context, r engine.Request) error {
 		if r.Prompt == "retain" {
@@ -266,6 +266,7 @@ func TestTurnChangesRetainedPhysicalLeaseTaintsNextExecution(t *testing.T) {
 }
 
 func TestTurnChangesOverlappingLiveSessionsCannotUndo(t *testing.T) {
+	t.Parallel()
 	started, release := make(chan struct{}), make(chan struct{})
 	e := &turnChangesEngine{action: func(ctx context.Context, r engine.Request) error {
 		if r.Prompt == "first" {
@@ -307,6 +308,7 @@ func TestTurnChangesOverlappingLiveSessionsCannotUndo(t *testing.T) {
 }
 
 func TestTurnChangesWaitingGapCannotEraseInterveningEdits(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"user", "other-turn"} {
 		t.Run(mode, func(t *testing.T) {
 			e := &turnChangesEngine{action: func(_ context.Context, r engine.Request) error {
@@ -390,6 +392,7 @@ func resumeChangedTurn(t *testing.T, s *HubService, id, turn string) {
 // on get a record, a Turn switched on mid-wait gets none (no partial claim) and
 // a Turn already being recorded finishes its record after it is switched off.
 func TestTurnChangesRecordingSwitchOnlyRecordsWholeTurns(t *testing.T) {
+	t.Parallel()
 	e := &turnChangesEngine{action: func(_ context.Context, r engine.Request) error {
 		text := r.Prompt
 		if r.WaitRevision != 0 {
@@ -443,6 +446,7 @@ func (f foreignTurnChangeStore) ReadTurnChanges(context.Context, string, string)
 	return f.value, nil
 }
 func TestTurnChangesRejectsForeignProviderReceipts(t *testing.T) {
+	t.Parallel()
 	e := &turnChangesEngine{action: func(_ context.Context, r engine.Request) error {
 		return os.WriteFile(filepath.Join(r.Workspace, "file"), []byte("result"), 0600)
 	}}

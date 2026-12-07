@@ -1,6 +1,3 @@
-// INPUT: Actual harness tool waves, an in-memory SDK session, a gated fixture Tool and recorded model requests
-// OUTPUT: Interjection mailbox, BeforeModel commit after the tool result, delivery receipt order, late/unsupported interjection and fork-capability regressions
-// POS: [L7 Alva product adapter] Proves an interjected message reaches the model only at a model boundary, after the tool result, and is reported delivered only after it is durable
 package alva
 
 import (

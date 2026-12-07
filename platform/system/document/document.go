@@ -1,6 +1,3 @@
-// INPUT: Explicit read-only PDF files, fixed native decoder configuration and caller cancellation.
-// OUTPUT: Processor-owned bounded PDF text extraction and physical decoder cleanup.
-// POS: [platform / OS primitive] Native document parsing is isolated from the desktop process and never executes document actions or user programs.
 package document
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: Actual active product branch, bounded question broker and verified typed native ancestry
-// OUTPUT: PendingQuestions and RespondQuestion without client-selected native identity
-// POS: [L7 Hub product] Human clarification routing remains independent from permission decisions.
 package product
 
 import (

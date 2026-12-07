@@ -1,6 +1,3 @@
-// INPUT: MyGo headless controls, actual immutable image artifacts and product decoder settings
-// OUTPUT: Cold metadata navigation, explicit verified JPEG preview/release and no-start preference regressions
-// POS: [L7 Hub product] Native control tests do not claim OS window acceptance or model understanding
 //go:build desktop
 
 package hubdesktop

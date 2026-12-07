@@ -1,6 +1,3 @@
-// INPUT: Shared storage/SDK contracts only, with a host-supplied provider.
-// OUTPUT: Wrap and opaque session/reference decorators with call observations.
-// POS: [test support] Proves consumers use the selected contract end to end without recovering native implementation handles.
 package storagecontract
 
 import (

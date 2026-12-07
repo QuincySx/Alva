@@ -1,6 +1,3 @@
-// INPUT: context, errors, strings, testing, kernel/abi
-// OUTPUT: Actual permission rule precedence, immutable snapshot and approval binding regressions
-// POS: [L3 capability library] Explicit caller policy does not become automatic dynamic-tool read authority or bypass Plan.
 package security
 
 import (

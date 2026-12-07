@@ -1,6 +1,3 @@
-// INPUT: Frozen schema-four facts, real private SQLite and current product migrations.
-// OUTPUT: Atomic v4-to-v5 preservation, rollback and validation-before-recovery regressions.
-// POS: [L7 SQLite adapter tests] Never touches user databases or substitutes new defaults after failed migration.
 package sqlite
 
 import (
@@ -49,6 +46,7 @@ func workflowVersionFourDatabase(t *testing.T, directory string) (*sql.DB, hub.M
 }
 
 func TestWorkflowSchemaFivePreservesVersionFourFacts(t *testing.T) {
+	t.Parallel()
 	directory := filepath.Join(t.TempDir(), "product")
 	db, connection, goal := workflowVersionFourDatabase(t, directory)
 	if err := db.Close(); err != nil {
@@ -82,6 +80,7 @@ func TestWorkflowSchemaFivePreservesVersionFourFacts(t *testing.T) {
 }
 
 func TestWorkflowSchemaFiveFailureRollsBackEveryNewAuthority(t *testing.T) {
+	t.Parallel()
 	directory := filepath.Join(t.TempDir(), "product")
 	db, _, goal := workflowVersionFourDatabase(t, directory)
 	if _, err := db.ExecContext(t.Context(), `CREATE TABLE hub_workspace_views(foreign_fact TEXT)`); err != nil {
@@ -115,6 +114,7 @@ func TestWorkflowSchemaFiveFailureRollsBackEveryNewAuthority(t *testing.T) {
 }
 
 func TestWorkflowSchemaValidationPrecedesExecutionRecovery(t *testing.T) {
+	t.Parallel()
 	directory := filepath.Join(t.TempDir(), "product")
 	store, err := Open(t.Context(), directory)
 	if err != nil {

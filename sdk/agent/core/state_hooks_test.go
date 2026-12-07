@@ -1,6 +1,3 @@
-// INPUT: context, errors, reflect, testing, kernel/abi, llm/wire
-// OUTPUT: Mutable runtime state and complete hook regressions
-// POS: [L2.5 SDK assembly] Proves hooks mutate real per-Agent model/tool/log state rather than detached snapshots.
 package core_test
 
 import (

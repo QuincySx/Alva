@@ -1,6 +1,3 @@
-// INPUT: Real Alva harness, private product/native stores and explicit local schedule actions
-// OUTPUT: Scheduled normal conversations, exact connection revision recovery and owned timer shutdown tests
-// POS: [L7 Hub product] Product coordinator acceptance does not mock or duplicate the normal Hub runtime
 package product
 
 import (
@@ -26,6 +23,7 @@ func (b automationReadBarrier) Automation(ctx context.Context, owner, id string)
 }
 
 func TestAutomationCloseDuringColdReadCannotAdmitAfterOwnerCancellation(t *testing.T) {
+	t.Parallel()
 	s, requests := fixture(t)
 	ctx := context.Background()
 	p, err := s.Create(ctx, "close race", "")
@@ -68,6 +66,7 @@ func TestAutomationCloseDuringColdReadCannotAdmitAfterOwnerCancellation(t *testi
 }
 
 func TestAutomationActualNativeConversationAndExplicitOwner(t *testing.T) {
+	t.Parallel()
 	s, requests := fixture(t)
 	ctx := context.Background()
 	p, err := s.Create(ctx, "schedule", "")
@@ -127,6 +126,7 @@ func TestAutomationActualNativeConversationAndExplicitOwner(t *testing.T) {
 }
 
 func TestAutomationSurvivesCosmeticConnectionEdit(t *testing.T) {
+	t.Parallel()
 	s, requests := fixture(t)
 	ctx := t.Context()
 	connections, err := NewConnectionsService(ctx, s.Store.(hub.ConnectionsStore))
@@ -171,6 +171,7 @@ func TestAutomationSurvivesCosmeticConnectionEdit(t *testing.T) {
 }
 
 func TestAutomationPausesWhenConnectionIsDeleted(t *testing.T) {
+	t.Parallel()
 	s, requests := fixture(t)
 	ctx := t.Context()
 	connections, err := NewConnectionsService(ctx, s.Store.(hub.ConnectionsStore))
@@ -215,6 +216,7 @@ func TestAutomationPausesWhenConnectionIsDeleted(t *testing.T) {
 // A manual model change inside the same engine never retargets an automation:
 // it runs on the model and connection it was approved with.
 func TestAutomationKeepsItsOwnModelAfterManualSameEngineSwitch(t *testing.T) {
+	t.Parallel()
 	s, requests := fixture(t)
 	ctx := t.Context()
 	connections, err := NewConnectionsService(ctx, s.Store.(hub.ConnectionsStore))

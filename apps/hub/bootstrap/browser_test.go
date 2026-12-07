@@ -1,6 +1,3 @@
-// INPUT: Explicit fixture Chrome, local HTTP/CDP pages and actual product/native SDK recipe
-// OUTPUT: No-start settings, real HITL/browser tools, durable launch risk and physical cleanup regressions
-// POS: [L7 Hub product] Fresh private local browser acceptance; never attaches to user profiles/accounts or a paid service
 package bootstrap
 
 import (
@@ -24,6 +21,7 @@ import (
 )
 
 func TestNativeBrowserRecipeIsExplicitRunOwnedAndReferenceOnly(t *testing.T) {
+	t.Parallel()
 	const executable = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 	if _, err := os.Stat(executable); err != nil {
 		t.Skip("explicit fixture Chrome unavailable; no executable discovery or installation")

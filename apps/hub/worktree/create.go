@@ -1,6 +1,3 @@
-// INPUT: Saved repository-root workspace, product Worker identity and explicit approved Git Manager
-// OUTPUT: New managed no-checkout worktree populated through bounded direct commit blobs
-// POS: [L7 Hub product] Creation never adopts changes, runs repository hooks/filters, resets user worktrees or commits/pushes
 package worktree
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: Real canonical WAV artifacts, headless MyGo controls and an explicit non-audible test voice
-// OUTPUT: Cold reads, actual derivative verification, explicit Play/Pause/seek/navigation and output-failure regressions
-// POS: [L7 Hub product] Control tests never open the user's sound device or claim acoustic acceptance
 //go:build desktop
 
 package hubdesktop

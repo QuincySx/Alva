@@ -1,6 +1,3 @@
-// INPUT: Actual native SQLite facts behind a call-counting Inspector, committed product Turns and optional synthetic GiB native history
-// OUTPUT: Long-session trace gate: opening from the tail costs a fixed number of bounded reads and window bytes independent of history size; ALVA_LONG_SESSION_GIB reports first-screen time and memory
-// POS: [L7 Hub product] CI gate for the trace data path; the full-size run stays opt-in outside CI
 package product
 
 import (
@@ -115,6 +112,7 @@ func openTraceTail(t *testing.T, f *traceFixture, counting *countingTraceInspect
 }
 
 func TestLongSessionTraceGate(t *testing.T) {
+	t.Parallel()
 	gib := 0.0
 	if value := os.Getenv("ALVA_LONG_SESSION_GIB"); value != "" {
 		parsed, err := strconv.ParseFloat(value, 64)

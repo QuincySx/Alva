@@ -1,6 +1,3 @@
-// INPUT: Real product SQLite LocalEnginesStore, fake detection and a recording registrar
-// OUTPUT: Row states, explicit enable/disable with CAS, live Targets, restart/failure/startup/soon states, Claude/Pi enablement with their own directories and Close admission regressions and LocalEngineDisclosure confirmation regressions
-// POS: [L7 Hub product test] The service saves only explicit choices and never registers without one
 package product
 
 import (
@@ -78,6 +75,7 @@ func localRow(t *testing.T, s *LocalEnginesService, vendor string) LocalEngineRo
 }
 
 func TestLocalEnginesDetectEnableDisableAndReopen(t *testing.T) {
+	t.Parallel()
 	registrar := &localRegistrar{}
 	service, store := localEnginesFixture(t, registrar)
 	if view := service.Snapshot(); view.Detected || view.Revision != 1 || len(view.Rows) != 5 || len(service.Targets()) != 0 {
@@ -138,6 +136,7 @@ func TestLocalEnginesDetectEnableDisableAndReopen(t *testing.T) {
 }
 
 func TestLocalEnginesRestartFailureStartupAndManualProbe(t *testing.T) {
+	t.Parallel()
 	registrar := &localRegistrar{err: ErrLocalEngineRestart}
 	service, _ := localEnginesFixture(t, registrar)
 	if err := service.Detect(t.Context()); err != nil {
@@ -171,6 +170,7 @@ func TestLocalEnginesRestartFailureStartupAndManualProbe(t *testing.T) {
 }
 
 func TestLocalEnginesRequireCodexAccountDirectoryAndCloseAdmission(t *testing.T) {
+	t.Parallel()
 	registrar := &localRegistrar{}
 	store, err := productstore.Open(t.Context(), filepath.Join(t.TempDir(), "product"))
 	if err != nil {
@@ -207,6 +207,7 @@ func TestLocalEnginesRequireCodexAccountDirectoryAndCloseAdmission(t *testing.T)
 }
 
 func TestLocalEnginesEnableClaudeAndPiWithTheirOwnConfigDirectories(t *testing.T) {
+	t.Parallel()
 	registrar := &localRegistrar{}
 	store, err := productstore.Open(t.Context(), filepath.Join(t.TempDir(), "product"))
 	if err != nil {
@@ -271,6 +272,7 @@ func TestLocalEnginesEnableClaudeAndPiWithTheirOwnConfigDirectories(t *testing.T
 }
 
 func TestLocalEngineDisclosureMatchesWhatEachVendorStarts(t *testing.T) {
+	t.Parallel()
 	candidate := hub.LocalEngineCandidate{Command: "/opt/cli", Version: "1", Path: "/opt:/usr/bin"}
 	for vendor, want := range map[string][]string{
 		"codex":  {"/home/u/.codex", "默认策略：只有工作区可写、网络关闭"},

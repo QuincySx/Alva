@@ -1,6 +1,3 @@
-// INPUT: The launch route, committed application preferences and current connection/engine route snapshots.
-// OUTPUT: NewTaskRoute/NewTaskRouteSource precedence, FirstAvailableTarget order and the field-level CAS SetDefaultModel.
-// POS: [L7 Hub product] One documented initial-route policy for new tasks; saved sessions and drafts keep their own route.
 package product
 
 import (

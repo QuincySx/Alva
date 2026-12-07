@@ -1,6 +1,3 @@
-// INPUT: Public preference choices and independent consumer edits.
-// OUTPUT: Option ownership, application-wide appearance policy and sparse default-model route regressions.
-// POS: [L7 Hub product] Consumers cannot change shared validation by editing their option lists.
 package hub_test
 
 import (

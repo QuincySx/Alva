@@ -1,6 +1,3 @@
-// INPUT: Actual planning writer/timeout, typed recovery records, memory SDK and kernel/abi/wire.
-// OUTPUT: Recovery facts survive joined timeout text without repeating a committed mutation.
-// POS: [L5 harness testing] Validates the persistent recovery channel independently from human-readable error formatting.
 package harness
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: Explicit UTF-8 script source and bounded isolated-engine result metadata
-// OUTPUT: Versioned ScriptRequest/ScriptResult validation and source/output byte ceilings
-// POS: [L0 foundation] Capability data only; engine lifetime, files, network and permission remain host-owned
 package abi
 
 import "errors"

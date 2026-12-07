@@ -1,6 +1,3 @@
-// INPUT: Caller-selected local providers, opaque contract wrappers and public storagetest helpers.
-// OUTPUT: The reusable repository/binding suites run through the same ports used by applications.
-// POS: [storage acceptance] Backend-specific durability tests remain with each implementation.
 //go:build !js && !wasip1
 
 package storagecontract_test

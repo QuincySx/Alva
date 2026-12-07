@@ -1,6 +1,3 @@
-// INPUT: context, strings, testing.
-// OUTPUT: Independent protocol input/endpoint validation without an installed browser or network discovery.
-// POS: [integration / external protocol] Invalid CDP and page capabilities fail explicitly before any implicit connection, file access or partial-success result.
 package browser
 
 import (

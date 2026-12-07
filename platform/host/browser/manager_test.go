@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, errors, http/httptest, os, filepath, strings, testing, time and protocol/browser.
-// OUTPUT: Actual isolated Chrome CDP catalog, source/encoding, authorization admission and real cleanup regressions.
-// POS: [platform / native execution host] Explicit installed Chrome is used only with a fresh private profile and local fixture pages, never an existing browser/profile.
 package browser
 
 import (

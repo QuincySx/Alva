@@ -1,6 +1,3 @@
-// INPUT: Real Hub bootstrap, explicit primary/extra model routes and a blocked local HTTP request.
-// OUTPUT: Cold developer assembly, independent job admission and application Close canceling/joining actual model IO.
-// POS: [L7 Hub assembly testing] Developer work neither creates chat sessions nor borrows external engine accounts.
 package bootstrap
 
 import (
@@ -18,6 +15,7 @@ import (
 )
 
 func TestDeveloperAssemblyIsColdAndApplicationCloseJoinsItsActualRequest(t *testing.T) {
+	t.Parallel()
 	var calls atomic.Int32
 	entered, closed := make(chan struct{}, 1), make(chan struct{}, 1)
 	release := make(chan struct{})

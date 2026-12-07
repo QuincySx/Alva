@@ -1,6 +1,3 @@
-// INPUT: Codex argument, event and tool contracts
-// OUTPUT: Codex process driver
-// POS: [integration / engine] Owns protocol-specific translation for Codex.
 package process
 
 import (

@@ -1,6 +1,3 @@
-// INPUT:  context, testing, host.Controller and provider-independent test runners
-// OUTPUT: observer detachment and expired-replay reconciliation regression tests
-// POS: [L6 application]    Verifies that native observation never owns or replays execution
 package desktop
 
 import (

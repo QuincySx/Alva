@@ -1,6 +1,3 @@
-// INPUT: A string, a type role, a tone and weight.
-// OUTPUT: Text: design-scale text (caption 11 to display 28, mono) with the design line heights.
-// POS: [L7 Kit] Thin wrapper over ui.Text so sizes, weights and line heights come from tokens only.
 //go:build desktop
 
 package kit

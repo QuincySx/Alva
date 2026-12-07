@@ -1,6 +1,3 @@
-// INPUT: Actual native file tools, security Guard and explicit invocation identity
-// OUTPUT: Untrusted-tool approval, unresolved-tool feedback without approval and same-name replacement trust regressions
-// POS: [L4 extension] Exercises the unchanged security middleware with real filesystem Tool instances.
 package securityplugin
 
 import (

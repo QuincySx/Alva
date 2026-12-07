@@ -1,6 +1,3 @@
-// INPUT: Canonical ComposerMenu/General constraints and real MyGo headless layout.
-// OUTPUT: Equal command panes, full single-line rows and flat bounded preference geometry regressions.
-// POS: [L7 Hub UI tests] Presentation-only probes preserve keyboard focus, drafts and zero execution.
 //go:build desktop
 
 package hubdesktop

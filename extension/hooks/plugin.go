@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, errors, filepath, strings, sync, time, unicode/utf8, agent/core, kernel/abi, wire, shared storage contracts.
-// OUTPUT: Plugin, New, Close and CleanupComplete with typed lifecycle hooks and bounded reference notices.
-// POS: [L4 extension] Optional approved Hook business recipe never mutates committed tool arguments or converts hook permission hints into grants.
 package hooks
 
 import (

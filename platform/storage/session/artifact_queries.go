@@ -1,6 +1,3 @@
-// INPUT: Authorized native artifact metadata, immutable chunk BLOBs and explicit bounded query cursors
-// OUTPUT: ReadArtifactFull and fixed-high-water PageArtifacts without runtime/session restoration
-// POS: [platform / durable storage] Cold owner-scoped binary verification and derivative indices share the existing artifact authority
 package session
 
 import (

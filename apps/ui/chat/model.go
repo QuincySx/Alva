@@ -1,6 +1,3 @@
-// INPUT:  errors, fmt, strings
-// OUTPUT: Model, Message, Status and bounded presentation state transitions
-// POS: [L6 application]    Go native foundation presentation state without framework or runtime ownership
 package chat
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: Explicit native protocol Kind and model transport configuration.
-// OUTPUT: Kind, canonical Build and protocol-specific constructors.
-// POS: [integration / model transport] One native model factory selects independent codec adapters without protocol downgrade.
 package provider
 
 import "github.com/QuincySx/Alva/sdk/kernel/abi"

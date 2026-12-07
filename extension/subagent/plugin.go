@@ -1,6 +1,3 @@
-// INPUT: context/JSON/errors/reflect/sync/time, agent/abi/core/context/scope/security, kernel/abi and llm/wire.
-// OUTPUT: Config/Plugin/New/Tool, stable catalog context, scope lifecycle (resetting the live child list per run) and retryable Close/CleanupComplete.
-// POS: [L4 extension] Optional recursive agent Tool Plugin binds actual runtime state without inheriting root tools or logs.
 package subagent
 
 import (

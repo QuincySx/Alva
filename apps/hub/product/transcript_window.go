@@ -1,6 +1,3 @@
-// INPUT: TranscriptChunk pages, the shared history projection, tool views and engine context usage
-// OUTPUT: TranscriptWindow block accumulation, boundary merge (tool views, call and attempt time spans, interaction request/settlement, per-call yielded-wait settlements and the latest context measurement included), superseded todo marking and byte-bounded trimming
-// POS: [L7 Hub product] UI-thread Message Stream window without I/O; counts blocks and bytes, never events
 package product
 
 import (

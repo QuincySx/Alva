@@ -1,6 +1,3 @@
-// INPUT: Pinned local media snapshots, MyGo in-memory video and audio players, and the native project reader.
-// OUTPUT: One visible file's paused audio/video or looping GIF with playback controls.
-// POS: [L7 Hub UI] Owns file-scoped playback, verified loading, cancellation and decoder close.
 //go:build desktop
 
 package hubdesktop

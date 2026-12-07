@@ -1,6 +1,3 @@
-// INPUT: encoding/json tokens, sort, strconv, strings, time, unicode and unicode/utf8
-// OUTPUT: Table/TableColumn/TableColumnType/TableAlign, ParseTable, TableFromCells, TableOrder, TableNumber, TableMarkdown, TableCSV and TableInstructions
-// POS: [L7 Hub product] The one table data-block model: strict JSON parser, Markdown-cell intake, display limits, stable numeric-aware order and copy formats
 package product
 
 import (

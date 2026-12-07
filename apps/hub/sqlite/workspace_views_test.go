@@ -1,6 +1,3 @@
-// INPUT: Temporary real SQLite, owned session branches and resource view CAS.
-// OUTPUT: Reopen/position isolation, competing window and failed-commit regressions.
-// POS: [L7 SQLite tests] Proves view persistence without execution or native fact changes.
 package sqlite
 
 import (
@@ -14,6 +11,7 @@ import (
 )
 
 func TestWorkspaceViewsReopenAndSessionIsolation(t *testing.T) {
+	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "product")
 	s, err := Open(t.Context(), dir)
 	if err != nil {
@@ -78,6 +76,7 @@ func TestWorkspaceViewsReopenAndSessionIsolation(t *testing.T) {
 }
 
 func TestDeletedFileTabRejectsNonProjectPaths(t *testing.T) {
+	t.Parallel()
 	tab := hub.WorkspaceTab{ID: "removed", Kind: "git-file", BranchID: "branch"}
 	view := hub.WorkspaceView{SessionID: "s", Active: tab.ID, Tabs: []hub.WorkspaceTab{tab}}
 	for _, path := range []string{"", ".", "../outside", "/outside", "a//b", "a/.git/config", "a\\b"} {
@@ -97,6 +96,7 @@ func TestDeletedFileTabRejectsNonProjectPaths(t *testing.T) {
 }
 
 func TestGitDiffTabRequiresAValidRepositoryComparison(t *testing.T) {
+	t.Parallel()
 	tab := hub.WorkspaceTab{ID: "change", Kind: "git-diff", BranchID: "branch"}
 	view := hub.WorkspaceView{SessionID: "s", Active: tab.ID, Tabs: []hub.WorkspaceTab{tab}}
 	for _, request := range []*hub.GitDiffRequest{
@@ -123,6 +123,7 @@ func TestGitDiffTabRequiresAValidRepositoryComparison(t *testing.T) {
 }
 
 func TestWorkspaceViewsCanceledFailedCommitAndCorruptionRemainExplicit(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	a, err := s.CreateSession(t.Context(), "A", t.TempDir(), target("alva"))
 	if err != nil {

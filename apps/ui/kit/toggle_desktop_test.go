@@ -1,6 +1,3 @@
-// INPUT: Kit Checkbox and Switch under ui.Tester with real pointer and keyboard input.
-// OUTPUT: Interaction (click, Space, Tab, disabled admission), geometry and pixel proof for Off/On/Mixed/Focus/Disabled.
-// POS: [L7 Kit tests] Checkbox mark pixels are read at the 18px box; Switch thumb and track at the 38x24 box.
 //go:build desktop
 
 package kit

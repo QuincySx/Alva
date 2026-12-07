@@ -1,6 +1,3 @@
-// INPUT: Alva ToolActivity (Collapsed/Running/Error/Expanded/Focus/ExpandedFocus/ErrorExpanded) definition.
-// OUTPUT: ToolActivity: an expandable one-line record of something the assistant did, driven by a kind enum, never by a tool name.
-// POS: [L7 Kit blocks] ADR 0013 section 3: the interface renders kinds. The product layer maps its tool or engine facts to ToolKind (K4).
 //go:build desktop
 
 package blocks

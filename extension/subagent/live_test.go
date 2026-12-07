@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, errors, sync, testing, time, kernel/abi and llm/wire.
-// OUTPUT: Live child snapshots (tool, usage, outcome, bounded reply draft) and per-child StopChild cancel+join regressions.
-// POS: [L4 extension] Proves StopChild ends only the named child, waits for its cleanup and hands the parent a recoverable stopped receipt.
 package subagent
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: Real local HTTP model, shared bootstrap, persistent SQLite settings and independently approved lifecycle commands.
-// OUTPUT: Read-only plan execution, omitted command startup, explicit Ask restoration and frozen durable-wait regression.
-// POS: [L7 native acceptance] Plan is enforced by the actual Guard and per-execution recipe rather than a presentation toggle.
 package bootstrap
 
 import (
@@ -24,6 +21,7 @@ import (
 )
 
 func TestNativePlanHookHelper(t *testing.T) {
+	t.Parallel()
 	marker := os.Getenv("ALVA_PLAN_HOOK_MARKER")
 	if marker == "" {
 		return
@@ -36,6 +34,7 @@ func TestNativePlanHookHelper(t *testing.T) {
 }
 
 func TestPlanModeRealGuardReadWriteAndExplicitAskRestoration(t *testing.T) {
+	t.Parallel()
 	var calls atomic.Int32
 	reply := func(w http.ResponseWriter, id, tool, args, text string) {
 		response := httptest.NewRecorder()
@@ -192,6 +191,7 @@ func TestPlanModeRealGuardReadWriteAndExplicitAskRestoration(t *testing.T) {
 }
 
 func TestPlanProjectionOmitsUnsafeIntegrationsAndDeniesNonReadEffects(t *testing.T) {
+	t.Parallel()
 	stored := hub.Settings{PlanMode: true, MCP: []hub.MCPServer{{Enabled: true}}, AEP: []hub.AEPBundle{{Enabled: true}}, Commands: hub.CommandSettings{Hooks: []hub.HookSpec{{}}, Diagnostics: []hub.DiagnosticSpec{{}}}, Browser: hub.BrowserSettings{Enabled: true}, MediaEnabled: true, SubagentsEnabled: true, Tools: hub.ToolSettings{Planning: true, Shell: hub.ShellSettings{Enabled: true}, Web: hub.WebSettings{Enabled: true}}}
 	before, _ := json.Marshal(stored)
 	execution := planExecutionSettings(stored)
@@ -215,6 +215,7 @@ func TestPlanProjectionOmitsUnsafeIntegrationsAndDeniesNonReadEffects(t *testing
 }
 
 func TestPlanModeProducesAPlanThroughTheActualModel(t *testing.T) {
+	t.Parallel()
 	var calls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
@@ -243,6 +244,7 @@ func TestPlanModeProducesAPlanThroughTheActualModel(t *testing.T) {
 }
 
 func TestPlanModeParticipatesInFrozenWaitRecipe(t *testing.T) {
+	t.Parallel()
 	workspace := t.TempDir()
 	settings := hub.Settings{Version: 1, SessionID: "saved"}
 	config := Config{Demo: true}
@@ -264,6 +266,7 @@ func TestPlanModeParticipatesInFrozenWaitRecipe(t *testing.T) {
 }
 
 func TestPlanModeCannotChangeFrozenDurableWaitRecipe(t *testing.T) {
+	t.Parallel()
 	var calls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if calls.Add(1) == 1 {

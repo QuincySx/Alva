@@ -1,6 +1,3 @@
-// INPUT: Pi argument, event and tool contracts
-// OUTPUT: Pi process driver
-// POS: [integration / engine] Owns protocol-specific translation for Pi.
 package process
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: Actual Turn JSON/CAS transactions and cold reopen after recording or undo claims
-// OUTPUT: Independent evidence revisions, immutable baseline, crash-unknown/no-replay and final skipped-record/notice regressions
-// POS: [L7 storage acceptance] No filesystem mutation or execution is authorized by stored evidence
 package sqlite
 
 import (
@@ -13,6 +10,7 @@ import (
 )
 
 func TestTurnChangesCASAndColdUnknownPreserveTurnFacts(t *testing.T) {
+	t.Parallel()
 	for _, phase := range []string{"recording", "undoing"} {
 		t.Run(phase, func(t *testing.T) {
 			dir := filepath.Join(t.TempDir(), "product")
@@ -97,6 +95,7 @@ func TestTurnChangesCASAndColdUnknownPreserveTurnFacts(t *testing.T) {
 // G1-09: a skipped savepoint is the Turn's first and final record, keeps only
 // its reason and appends exactly one notice to that Turn in the same write.
 func TestTurnChangesSkippedIsFinalAndLeavesOneNotice(t *testing.T) {
+	t.Parallel()
 	s, err := Open(t.Context(), filepath.Join(t.TempDir(), "product"))
 	if err != nil {
 		t.Fatal(err)

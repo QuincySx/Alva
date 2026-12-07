@@ -1,6 +1,3 @@
-// INPUT: Explicit temporary Git repositories, actual regular permissions and text/binary proposals
-// OUTPUT: Existing 0640/0750 preservation, owner-only new/exec transitions and permission/content conflict no-write regressions
-// POS: [L7 Hub product] No complete ACL/xattr preservation, privileged execution or OS atomic hash-CAS is claimed
 package worktree
 
 import (
@@ -37,6 +34,7 @@ func assertPermissionFixture(t *testing.T, path string, want []byte, mode os.Fil
 }
 
 func TestActualAdoptionPreservesLeadReadWriteAndUnchangedExecutePermissions(t *testing.T) {
+	t.Parallel()
 	m, repo := managerFixture(t)
 	type fixture struct {
 		name                       string
@@ -87,6 +85,7 @@ func TestActualAdoptionPreservesLeadReadWriteAndUnchangedExecutePermissions(t *t
 }
 
 func TestPermissionOrContentConflictsNeverRewriteLeadBytesOrMode(t *testing.T) {
+	t.Parallel()
 	for _, conflict := range []string{"lead-rw", "lead-execute", "lead-bytes", "worker-bytes", "worker-execute"} {
 		t.Run(conflict, func(t *testing.T) {
 			m, repo := managerFixture(t)
@@ -127,6 +126,7 @@ func TestPermissionOrContentConflictsNeverRewriteLeadBytesOrMode(t *testing.T) {
 }
 
 func TestReadPinnedRefusesSpecialPrivilegeModeBits(t *testing.T) {
+	t.Parallel()
 	for _, bit := range []os.FileMode{os.ModeSetuid, os.ModeSetgid, os.ModeSticky} {
 		t.Run(bit.String(), func(t *testing.T) {
 			dir := t.TempDir()

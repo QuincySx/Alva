@@ -1,6 +1,3 @@
-// INPUT: Explicit native clipboard/file-drop gestures, MyGo transfer formats and shared composer capture owner.
-// OUTPUT: Bounded pasted PNG/local file capture and Composer-only copy-drop registration.
-// POS: [L7 Hub UI] Gestures add durable references without sending; clipboard bytes never enter persistent UI state.
 //go:build desktop
 
 package hubdesktop

@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, agent Task and llm/wire.
-// OUTPUT: TaskRecord, TaskPage, request DTOs, TaskService and the native bundle Service.
-// POS: [L4 extension] Portable workflow contracts contain no native execution, storage or authorization policy.
 package planning
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: Actual native repository authority, immutable original/derivative BLOBs and explicit processing outputs, platform/system/strictjson.
-// OUTPUT: Library bounded metadata/manifests, complete verified derivatives and immutable selection/receipt events
-// POS: [L4 extension] Media evidence reuses native artifacts without a second transcript, process discovery or model replay
 package media
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: context, errors, unicode/utf8, kernel/abi, llm/wire
-// OUTPUT: RunStart, RunEnd, InputCommitted, BeforeModel, AfterModel, WrapModel, AdmitModel, PrepareTool, BeforeTool, WrapTool, AfterTool
-// POS: [L2.5 SDK assembly] Single-function adapters contribute exactly one typed hook without a parallel phase execution model.
 package core
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: Authenticated bounded JSON and the single shared product wait service.
-// OUTPUT: Cold wait list/opt-in, exact resolution, explicit continuation and reviewed abandonment HTTP routes.
-// POS: [L7 transport] Accepts product branch/Turn/revision, never a host path, native ID or new resume prompt.
 package server
 
 import (

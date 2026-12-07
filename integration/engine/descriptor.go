@@ -1,6 +1,3 @@
-// INPUT: Engine Runtime/Inspector contracts and explicit declarative assembly metadata
-// OUTPUT: Independent Descriptor, immutable public description and conservative configuration/permission/install surfaces
-// POS: [L4.5 engine contract] Capability declaration does not discover executables, read accounts or authorize execution.
 package engine
 
 import (

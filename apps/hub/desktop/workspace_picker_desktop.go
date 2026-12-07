@@ -1,6 +1,3 @@
-// INPUT: MyGo native editor events and shared product command/Skill/project-reference services
-// OUTPUT: Scoped cancellable composer picker, typed draft selections and explicit bounded pagination
-// POS: [L7 Hub UI] Selection prepares drafts only; Build renders cached results and never sends a Turn
 //go:build desktop
 
 package hubdesktop

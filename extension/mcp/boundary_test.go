@@ -1,6 +1,3 @@
-// INPUT: Real native repositories, managed gateway, local transport fixtures and cancellable lifecycle.
-// OUTPUT: Actual authority, strict invocation and physical cleanup ownership regressions.
-// POS: [L4 extension] MCP boundaries reject borrowed identities before approval or journal activity.
 package managedmcp
 
 import (

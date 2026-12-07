@@ -1,6 +1,3 @@
-// INPUT: Frozen native next-Turn settings and the real host/durable approval owner.
-// OUTPUT: Product Ask/Auto/Full enforcement within the unchanged SDK Guard path boundary.
-// POS: [L7 native composition] Auto judges by Write effect inside Guard-confined resources; billable effects always ask; no tool names.
 package bootstrap
 
 import (

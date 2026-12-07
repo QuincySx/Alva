@@ -1,6 +1,3 @@
-// INPUT: The visible project files or pinned file tab, the approved Git review service and MyGo's read-only diff view.
-// OUTPUT: Live project-relative file and directory badges, removed paths and the selected file's staged or unstaged diff.
-// POS: [L7 Hub UI] Observes only the active file view and cancels its bounded reads when the observation scope changes.
 //go:build desktop
 
 package hubdesktop

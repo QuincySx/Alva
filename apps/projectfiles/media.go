@@ -1,6 +1,3 @@
-// INPUT: A pinned media file, its guarded snapshot and standalone container headers.
-// OUTPUT: ReadMedia, IsPreviewMedia and the media preview byte limit error.
-// POS: Admits bounded local playback inputs without opening links or starting players.
 package projectfiles
 
 import (

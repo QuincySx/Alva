@@ -1,6 +1,3 @@
-// INPUT: Real product store history written without a model, the shared SearchService, a title-read gate and native headless frames.
-// OUTPUT: Debounced one-read typing, titles-before-messages order, highlighted snippets, archived marks, load-more, empty state, Esc cancel, the open-at-message jump and short Chinese words found beyond the newest messages without a "search earlier" step.
-// POS: [L7 Hub UI testing] Proves the dialog reads bounded pages only and lands on the matched message through the transcript Around window.
 //go:build desktop
 
 package hubdesktop

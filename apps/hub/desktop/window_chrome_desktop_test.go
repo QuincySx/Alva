@@ -1,6 +1,3 @@
-// INPUT: Native title-bar facts, frozen shell dimensions and MyGo headless Hub controls.
-// OUTPUT: System-owned control options, aligned safe headers and fully hidden navigation regressions.
-// POS: [L7 Hub UI testing] Static controls do not prove OS dragging, resizing or fullscreen behavior.
 //go:build desktop
 
 package hubdesktop

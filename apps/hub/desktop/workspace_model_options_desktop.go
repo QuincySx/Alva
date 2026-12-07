@@ -1,6 +1,3 @@
-// INPUT: Canonical model-option fields and session/branch-bound committed preference observations.
-// OUTPUT: Revision-safe session facts, preserved row drafts and explicit session/default scope editing.
-// POS: [L7 Hub UI] Unsupported Context/vision editing stays disabled; browsing never selects or sends.
 //go:build desktop
 
 package hubdesktop

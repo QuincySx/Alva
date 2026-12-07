@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, strings, testing, kernel/abi, llm/wire
-// OUTPUT: Actual per-run model settings, tool admission and prompt isolation regressions
-// POS: [L2.5 SDK assembly] Verifies typed request configuration flows to the provider and restricts execution, not merely schemas.
 package core_test
 
 import (

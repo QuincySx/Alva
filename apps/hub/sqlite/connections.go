@@ -1,6 +1,3 @@
-// INPUT: Shared connection edits, selected private SQLite and existing transaction helpers.
-// OUTPUT: Atomic request-bound creations, redacted recovery, optimistic CRUD, ordered private keys, per-connection last catalog-test records and explicitly scoped credential resolution.
-// POS: [L7 SQLite adapter] Separates public connection metadata from private credential rows; never discovers accounts.
 package sqlite
 
 import (

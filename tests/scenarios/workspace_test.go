@@ -1,6 +1,3 @@
-// INPUT: hubFixture real Alva assembly, fakeModel file-tool calls, temporary project/outside directories and symlinks
-// OUTPUT: Scenarios for chat/project mode workspaces, workspace escape attempts and moving between workspaces
-// POS: [scenario] The file tools touch only the session's workspace; sessions keep their own workspace across switches and reopen.
 package scenarios
 
 import (
@@ -33,6 +30,7 @@ func promptedCalls(calls map[string]toolCall) func(modelRequest) reply {
 }
 
 func TestToolsCannotEscapeTheWorkspace(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	workspace := filepath.Join(root, "project")
 	outside := filepath.Join(root, "outside")
@@ -97,6 +95,7 @@ func TestToolsCannotEscapeTheWorkspace(t *testing.T) {
 }
 
 func TestChatAndProjectModeSessionsWriteIntoTheirOwnWorkspace(t *testing.T) {
+	t.Parallel()
 	project := t.TempDir()
 	model := newFakeModel(t, provider.OpenAIChatKind)
 	model.next = promptedCalls(map[string]toolCall{"write": {ID: "c-write", Name: "write_file", Args: `{"path":"made.txt","content":"here"}`}})
@@ -130,6 +129,7 @@ func TestChatAndProjectModeSessionsWriteIntoTheirOwnWorkspace(t *testing.T) {
 }
 
 func TestSwitchingWorkspacesKeepsEarlierSessionsUsable(t *testing.T) {
+	t.Parallel()
 	wsA, wsB := t.TempDir(), t.TempDir()
 	model := newFakeModel(t, provider.OpenAIChatKind)
 	model.next = promptedCalls(map[string]toolCall{

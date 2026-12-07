@@ -1,6 +1,3 @@
-// INPUT: Saved managed identity, literal bounded Git tree/index entries and rooted regular files
-// OUTPUT: Deterministic SHA/Git-mode snapshots with internal unprivileged Perm, without repository filters; outOfBounds marks content-caused refusals
-// POS: [L7 Hub product] Optimistic product evidence, not an OS filesystem transaction or grant to arbitrary host paths
 package worktree
 
 import (

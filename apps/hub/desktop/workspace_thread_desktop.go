@@ -1,6 +1,3 @@
-// INPUT: TurnService queue/interject/edit/regenerate/select-version, ConversationService versions/fork, the open session's observed run state and Alva Kit controls
-// OUTPUT: Running-time Enter/Cmd+Enter handling, the queue bar above the composer, the version switcher, edit-and-resend editor, fork and regenerate actions and the fork-origin banner
-// POS: [L7 Hub UI] Presentation only: every durable rule (limits, idle-only versions, attachment refusal, downgrade to the queue) is decided by the product services and reported back
 //go:build desktop
 
 package hubdesktop

@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, errors, os, strings, agent/core, agent/context, kernel/abi, llm/wire, sandbox/abi
-// OUTPUT: Run
-// POS: [platform / WASM host or guest] Actual shared SDK agent assembly in the guest with reference-first files, explicit escalation and audit reporting.
 package guest
 
 import (

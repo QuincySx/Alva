@@ -1,6 +1,3 @@
-// INPUT: Actual SQLite product claims, scripted EngineRuntime streams and an injected persistence fault
-// OUTPUT: Coalesced delta rows, preserved event order, bounded visibility latency, contract rejection and latched persistence regressions
-// POS: [L7 Hub testing] Stream coalescing changes only how many delta rows are written, never their bytes, order or failure semantics
 package hub_test
 
 import (

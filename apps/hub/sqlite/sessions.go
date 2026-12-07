@@ -1,6 +1,3 @@
-// INPUT: Private product session metadata and bounded literal query/cursor
-// OUTPUT: PageSessions with keyset pagination over all durable ordinary sessions, plus rename, pin and soft-delete management (soft delete also drops the message-index rows)
-// POS: [L7 Hub product] Home history discovery never restores runtimes or loads native conversation bodies; list reads use the dedicated read connection
 package sqlite
 
 import (

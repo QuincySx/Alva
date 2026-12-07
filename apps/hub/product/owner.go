@@ -1,6 +1,3 @@
-// INPUT: caller contexts and each owning service's own closed-state error
-// OUTPUT: unexported concurrentOwner (many tracked calls) and serialOwner (one tracked call) with cancel-and-join Close
-// POS: [L7 Hub product] The single lifecycle mechanism behind product services that own storage or Git I/O; services keep their own business state and error wording.
 package product
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: Actual MyGo controls, durable direct Service and local HTTP file-tool approval fixture; shared chat presentation
-// OUTPUT: Cold native session/create/composer/Inspector and cross-pane exact approval acceptance
-// POS: [L6 application] Headless direct UI tests use temporary native facts and no Hub, external accounts or OS window.
 //go:build desktop
 
 package desktop

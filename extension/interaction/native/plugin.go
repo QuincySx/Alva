@@ -1,6 +1,3 @@
-// INPUT: context, JSON, errors, filepath/reflect/sync/time, portable interaction, core/security, ABI/wire and native session.
-// OUTPUT: Explicit human-question Plugin/Config, exact ask_human Tool and reference-only durable answer receipts.
-// POS: [L4 native adapter] Native question authority, Guard, concurrency, deadlines and durable intent/outcome wrap shared question operations.
 package native
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: Isolated app bundle manifests, approved fixture CLI paths and temporary Go product stores
-// OUTPUT: No-argument installed startup, explicit terminal override and app-data reuse, strict profile and source-admission regressions
-// POS: [L7 Hub product] Verifies the actual cold bootstrap path without installed vendor processes, credentials, paid requests or windows
 //go:build desktop && !smoke
 
 package main

@@ -1,6 +1,3 @@
-// INPUT: flag.FlagSet and the host's selected Hub engine plugins
-// OUTPUT: ExternalFlags registering explicit native engine options and producing cold snapshots
-// POS: [L7 Hub entry] Binds operator-selected CLI flags without starting or probing engines.
 package hubcli
 
 import (

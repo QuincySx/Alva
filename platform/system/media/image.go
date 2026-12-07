@@ -1,6 +1,3 @@
-// INPUT: Explicit bounded uploaded bytes, context and standard-library image codecs
-// OUTPUT: ProbeImage, ProcessImage and ViewImage with truthful format/dimension/hash/quality provenance
-// POS: [platform / OS primitive] Native deterministic image derivative without filesystem discovery, model delivery or original mutation
 package media
 
 import (

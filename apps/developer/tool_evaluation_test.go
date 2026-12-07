@@ -1,6 +1,3 @@
-// INPUT: Scripted complete model responses and the built-in synthetic workspace dataset.
-// OUTPUT: Cold plan, concrete tool execution, paired baseline and rejected argument regressions.
-// POS: [application developer tools] Exercises the same workflow as the CLI and Hub without live inference.
 package developer
 
 import (

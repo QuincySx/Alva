@@ -1,6 +1,3 @@
-// INPUT: Fake executables (shell CLIs, a node-script CLI and a fake node) in temp dirs and stubbed login PATH
-// OUTPUT: Regressions for PATH resolution, `--version` success/failure, shim paths, Claude/Pi account locations observed only by existence, manual probes and login-shell marker parsing
-// POS: [L7 Hub product test] Detection never touches the developer's real CLIs or home
 //go:build !windows
 
 package localcli

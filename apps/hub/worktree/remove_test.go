@@ -1,6 +1,3 @@
-// INPUT: Actual temporary Git repositories, unadopted managed edits and reviewed removal snapshots
-// OUTPUT: Real scoped deletion, stale/foreign rejection and retained shared files/branch/evidence regressions
-// POS: [L7 Hub product] Tests remove only freshly created fixture worktrees; no user workspace or historical cache is touched.
 package worktree
 
 import (
@@ -12,6 +9,7 @@ import (
 )
 
 func TestRemovalDeletesOnlyReviewedManagedTreeAndRetainsBranchEvidenceAndSharedChanges(t *testing.T) {
+	t.Parallel()
 	m, repo := managerFixture(t)
 	h, err := m.Create(t.Context(), repo, "worker-remove")
 	if err != nil {
@@ -57,6 +55,7 @@ func TestRemovalDeletesOnlyReviewedManagedTreeAndRetainsBranchEvidenceAndSharedC
 }
 
 func TestRemovalRejectsStaleIndexOrBytesAndUnmanagedPath(t *testing.T) {
+	t.Parallel()
 	for _, indexOnly := range []bool{false, true} {
 		t.Run(map[bool]string{false: "changed files", true: "changed index"}[indexOnly], func(t *testing.T) {
 			m, repo := managerFixture(t)

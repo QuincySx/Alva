@@ -1,6 +1,3 @@
-// INPUT: Real authenticated loopback HTTP, registered local UI owner, bounded log and actual encoded PNG fixtures
-// OUTPUT: Access, control opt-in, at-most-once operations, private logging, capture and transport-only shutdown acceptance
-// POS: [L6 diagnostics] No model account, host screenshot command, user credentials or Agent runtime is used.
 package debug
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: Alva DialogHeader/DialogFooter definitions, the popover and dialog block recipes, MyGo PopoverBase and DialogBase.
-// OUTPUT: Popover, Dialog (centered) and Sheet (right edge) with DialogHeader and DialogFooter; every floating surface uses shadow.popup.
-// POS: [L7 Kit] Focus lock, Escape, backdrop dismissal and focus return are MyGo's DialogBase/PopoverBase; the kit supplies the look and the Esc/focus tests.
 //go:build desktop
 
 package kit

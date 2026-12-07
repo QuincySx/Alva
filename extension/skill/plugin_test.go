@@ -1,6 +1,3 @@
-// INPUT: testing, explicit temporary Skill repository and in-memory reference backend
-// OUTPUT: Progressive prompt, reference and fixed-session capability regressions
-// POS: [L4 extension] Skill Plugin acceptance without script execution or external services
 package skillextension
 
 import (

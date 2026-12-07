@@ -1,6 +1,3 @@
-// INPUT: Typed-nil executable SDK contributions and a real registration side-effect counter
-// OUTPUT: Model/session/loop/plugin/tool/middleware/context fail-fast regressions before runtime invocation
-// POS: [L2.5 SDK assembly] A nonnil Go interface must not admit a missing implementation and defer its panic until execution.
 package core_test
 
 import (

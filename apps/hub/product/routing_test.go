@@ -1,6 +1,3 @@
-// INPUT: Real temporary product/native stores, committed connection revisions and cold route changes.
-// OUTPUT: Shared account-route admission, explicit fallback approval and retained-history regressions.
-// POS: [L7 Hub product testing] Old history stays accessible while unavailable routes create no Turn or model request.
 package product
 
 import (
@@ -12,6 +9,7 @@ import (
 )
 
 func TestProductRoutingRejectsStaleConnectionsButPreservesBranchHistory(t *testing.T) {
+	t.Parallel()
 	s, requests := fixture(t)
 	var err error
 	s.Connections, err = NewConnectionsService(t.Context(), s.Store.(hub.ConnectionsStore))
@@ -64,6 +62,7 @@ func TestProductRoutingRejectsStaleConnectionsButPreservesBranchHistory(t *testi
 }
 
 func TestProductFallbackRequiresExactRouteAndExplicitApproval(t *testing.T) {
+	t.Parallel()
 	s, _ := fixture(t)
 	session, err := s.Create(t.Context(), "fallback", "")
 	if err != nil {

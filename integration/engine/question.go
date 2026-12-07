@@ -1,6 +1,3 @@
-// INPUT: context and bounded engine-owned human question DTOs
-// OUTPUT: UserInputRequest, UserInputResponse and optional UserInputResponder
-// POS: [L4.5 engine contract] Human answers remain separate from execution permission decisions
 package engine
 
 import (

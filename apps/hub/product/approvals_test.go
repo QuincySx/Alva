@@ -1,6 +1,3 @@
-// INPUT: Real private stores, two distinct engine branches sharing a native identity string and an actual approval broker.
-// OUTPUT: Native approval observation/response cannot borrow foreign-engine ownership or permission callbacks.
-// POS: [L7 product approval tests] Cold routing and local callback fixtures grant no external execution or account authority.
 package product
 
 import (
@@ -40,6 +37,7 @@ func (*foreignPermissionEngine) Capabilities() engine.Capabilities {
 }
 
 func TestNativeApprovalCannotBorrowForeignEngineWithSameNativeID(t *testing.T) {
+	t.Parallel()
 	s, requests := fixture(t)
 	s.Approvals = host.NewApprovalBroker(8)
 	t.Cleanup(func() { _ = s.Approvals.Close() })
@@ -137,6 +135,7 @@ func (s *approvalReadTransitionStore) Detail(ctx context.Context, id string) (hu
 }
 
 func TestNativeApprovalReadDispatchRejectsReplacementOwner(t *testing.T) {
+	t.Parallel()
 	s, _ := fixture(t)
 	s.Runtime = hub.New(s.Store)
 	t.Cleanup(func() { _ = s.Runtime.Close(context.Background()) })

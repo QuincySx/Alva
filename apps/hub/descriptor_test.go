@@ -1,6 +1,3 @@
-// INPUT: Pure fake fifth engine and independent engine declarations
-// OUTPUT: Extensible registry, detached descriptions, conservative runtime registration and no discovery/execution regressions
-// POS: [L7 Hub product] Reading capabilities is cold and cannot replace an engine behind durable native bindings.
 package hub
 
 import (

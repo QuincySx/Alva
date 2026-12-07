@@ -1,6 +1,3 @@
-// INPUT: Bounded sidebar activity, live product permissions/questions and the focused transcript's visible rows.
-// OUTPUT: Per-session and per-worktree running, waiting, request and unread result state.
-// POS: [L7 Hub UI] Application-wide viewed replies with batched persistence; no execution control or tab disclosure.
 //go:build desktop
 
 package hubdesktop

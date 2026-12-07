@@ -1,6 +1,3 @@
-// INPUT: A disposable owned cat process and the real Darwin libproc usage ABI.
-// OUTPUT: Actual owned-PID memory observation and rejection after physical cleanup.
-// POS: [platform / OS primitive acceptance] Never probes an unrelated process or assumes a recycled PID remains owned.
 //go:build darwin
 
 package process

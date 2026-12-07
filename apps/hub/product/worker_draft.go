@@ -1,6 +1,3 @@
-// INPUT: Actual Lead/Team/Worker, explicit file/Skill/reference selections and original user task
-// OUTPUT: Atomic branch-pinned FIFO task with exact logical-owner-checked frozen composer inputs
-// POS: [L7 Hub product] Enqueue never executes or borrows Lead/sibling originals; failed admission preserves the exact draft.
 package product
 
 import (

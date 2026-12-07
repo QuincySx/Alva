@@ -1,6 +1,3 @@
-// INPUT: product.ParseChart values, the MyGo ui/markdown code-block hook and ui/chart scales, marks, paths and selection
-// OUTPUT: transcriptCharts: a bounded parse cache, per-block view state and the shared "chart" fence renderer; fencedBlockUnclosedAtEnd for data blocks
-// POS: [L7 Hub UI] Draws bounded data charts in message and project file Markdown.
 //go:build desktop
 
 package hubdesktop

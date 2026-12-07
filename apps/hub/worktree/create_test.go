@@ -1,6 +1,3 @@
-// INPUT: Explicit local Git and temporary repositories with tracked files/hooks/filter traps
-// OUTPUT: Real no-checkout isolation, no host hook/filter execution and ownership/budget refusal regressions
-// POS: [L7 Hub product] Fixtures change only their own temporary repositories and never a user worktree or global Git config
 package worktree
 
 import (
@@ -44,6 +41,7 @@ func gitRun(t *testing.T, m *Manager, cwd string, args ...string) []byte {
 	return data
 }
 func TestManagedWorktreeCopiesActualCommitWithoutRunningHooksOrSmudge(t *testing.T) {
+	t.Parallel()
 	m, repo := managerFixture(t)
 	if err := os.WriteFile(filepath.Join(repo, ".gitattributes"), []byte("tracked.txt filter=fixture\n"), 0600); err != nil {
 		t.Fatal(err)
@@ -94,6 +92,7 @@ func TestManagedWorktreeCopiesActualCommitWithoutRunningHooksOrSmudge(t *testing
 	}
 }
 func TestManagedWorktreeRefusesSubdirectorySymlinkSubmoduleAndMissingConsent(t *testing.T) {
+	t.Parallel()
 	m, repo := managerFixture(t)
 	if _, err := New(Config{GitExecutable: m.config.GitExecutable, Root: filepath.Join(t.TempDir(), "not-created")}); err == nil {
 		t.Fatal("missing explicit host approval accepted")

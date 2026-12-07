@@ -1,6 +1,3 @@
-// INPUT: Actual native Send controls, shared bootstrap/SQLite and failure-only engine fixtures.
-// OUTPUT: Cold welcome, first-send durable admission and partial-failure draft/identity regressions.
-// POS: [L7 Hub UI testing] Verifies the real product chain without external model accounts.
 //go:build desktop
 
 package hubdesktop

@@ -1,6 +1,3 @@
-// INPUT: Authoritative native-decoded wire messages, ordered content and inclusive usage.
-// OUTPUT: Private bounded Magpie IR projection and validated incremental-text/complete-tool emission.
-// POS: Cross-protocol responses reuse Magpie renderers while native decoding remains the single content authority.
 package codec
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: Pure hub scope, approval and remote MCP validation policy
-// OUTPUT: ResolveSettings, CarryEnablement and transport validation regressions
-// POS: [L7 Hub product] Application intent never runs without an exact workspace approval
 package hub
 
 import (

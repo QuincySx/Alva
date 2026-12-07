@@ -1,6 +1,3 @@
-// INPUT: testing, kernel/abi
-// OUTPUT: Grant identity comparisons reject dynamically noncomparable values
-// POS: [L4 extension] Cannot prove direct-parent tool identity through map/slice configuration.
 package subagent
 
 import (

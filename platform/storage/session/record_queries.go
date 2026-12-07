@@ -1,6 +1,3 @@
-// INPUT: context, database/sql, encoding/json, errors/utf8, kernel/abi and the shared record metadata scanner.
-// OUTPUT: Owner-scoped LatestRecord metadata and atomic compare-and-append snapshots with optional typed record batches.
-// POS: [platform / durable storage] Durable optional-capability state is restored from the same typed fact authority without reading unrelated history.
 package session
 
 import (

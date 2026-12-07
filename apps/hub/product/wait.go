@@ -1,6 +1,3 @@
-// INPUT: Saved active Hub branch/Turn, effective execution settings, native journal and explicit wait commands.
-// OUTPUT: Cold wait view, bound resolution, same-Turn continuation and revision-bound abandonment.
-// POS: [L7 product] One supplied facts authority and the existing Hub execution owner; UI/HTTP never launch a second Agent.
 package product
 
 import (

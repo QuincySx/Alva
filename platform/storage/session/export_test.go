@@ -1,6 +1,3 @@
-// INPUT: Actual native facts/artifacts, committed child spawn links and fixed high-water export requests
-// OUTPUT: Exact recursive scope, no raw-artifact fetch, precision/redaction and fail-closed whole-bundle regressions
-// POS: [platform / durable storage] Export fixtures never create an Agent or execute the recorded tools.
 package session
 
 import (
@@ -16,6 +13,7 @@ import (
 )
 
 func TestRecursiveBundleUsesExactTypedLinksAndNeverEmbedsReferencedOriginals(t *testing.T) {
+	t.Parallel()
 	repo, root := repoSession(t)
 	rawOriginal := "raw-upload-not-requested-by-export"
 	artifact, err := repo.PutArtifact(t.Context(), "owner", root.ID(), storage.ArtifactInput{Kind: "upload", Name: "original.txt", MediaType: "text/plain", Processing: "Original fixture bytes, not requested for export", Data: []byte(rawOriginal), Text: true})
@@ -87,6 +85,7 @@ func TestRecursiveBundleUsesExactTypedLinksAndNeverEmbedsReferencedOriginals(t *
 }
 
 func TestBundleRejectsUnindexedChildClaimsAndOversizedRecordsWithoutPartialSuccess(t *testing.T) {
+	t.Parallel()
 	repo, root := repoSession(t)
 	if _, err := root.AppendRecords(t.Context(), []abi.SessionRecord{conversation(strings.Repeat("x", 1<<20))}); err != nil {
 		t.Fatal(err)

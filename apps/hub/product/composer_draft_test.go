@@ -1,6 +1,3 @@
-// INPUT: Real SQLite product service and frozen typed composer selections at explicit Send.
-// OUTPUT: Revalidation before admission, duplicate bounds and persistent Plan intent regressions.
-// POS: [L7 Hub product tests] No external model, automatic Skill enablement or parallel admission authority.
 package product
 
 import (
@@ -11,6 +8,7 @@ import (
 )
 
 func TestComposerDraftRejectsTamperingBeforeModeOrAdmission(t *testing.T) {
+	t.Parallel()
 	s, requests := fixture(t)
 	p, err := s.Create(t.Context(), "frozen selection", "")
 	if err != nil {
@@ -38,6 +36,7 @@ func TestComposerDraftRejectsTamperingBeforeModeOrAdmission(t *testing.T) {
 }
 
 func TestComposerDraftRejectsChangedSkillBeforeAdmission(t *testing.T) {
+	t.Parallel()
 	s, requests := fixture(t)
 	p, err := s.Create(t.Context(), "changed skill", "")
 	if err != nil {

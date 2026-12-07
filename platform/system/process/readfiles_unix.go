@@ -1,6 +1,3 @@
-// INPUT: Explicit open regular file descriptors and Unix fcntl access-mode inspection
-// OUTPUT: Read-only inheritance validation before any owned subprocess launch
-// POS: [platform / OS primitive] Descriptor grants cannot silently inherit write authority under a read-file capability
 //go:build unix
 
 package process

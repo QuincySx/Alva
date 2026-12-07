@@ -1,6 +1,3 @@
-// INPUT: Shared immutable Goal policy, explicit scope and selected SQLite transactions.
-// OUTPUT: Durable goal IDs, atomic idempotent receipts and scope-bound cold keyset pages.
-// POS: [L7 SQLite adapter] Saves desired outcomes independently of execution, Team and native records.
 package sqlite
 
 import (

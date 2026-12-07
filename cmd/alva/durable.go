@@ -1,6 +1,3 @@
-// INPUT: Explicit durable CLI operations, the existing journal/controller and committed SDK events.
-// OUTPUT: Cold wait inspection/resolution/abandonment and honest suspended or completed CLI output.
-// POS: [L6 application] Restarts from persisted waiting facts; unknown execution is never replayed or shown as success.
 package main
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: Bounded Claude-style agent Markdown definitions with YAML frontmatter.
-// OUTPUT: Existing subagent.Template values with explicit tool-name normalization.
-// POS: [L4 extension] Imports declarative templates without executing hooks, selecting credentials or granting tools.
 package compatibility
 
 import (

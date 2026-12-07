@@ -1,6 +1,3 @@
-// INPUT: context, errors, sort, strconv, strings, time, the Hub Runtime's cross-session owner list, per-session details/interactions/queue/sub-agents, the application shell owner, local engines, application MCP settings with their in-memory checks, the message index, savepoints, connection tests and the developer job
-// OUTPUT: RuntimeSnapshot (bounded turns, sub-agents, shell jobs, engines, MCP servers and background work, with per-section read failures), RuntimeCount, RuntimeAction routed to the existing owners' stops and RuntimeTarget navigation, ErrRuntimeAction and ErrRuntimeItemGone
-// POS: [L7 Hub product] The 运行状态 read model: observing never starts, keeps or stops anything; Stop goes to the owner that already holds the work and returns after its real cleanup
 package product
 
 import (

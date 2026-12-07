@@ -1,6 +1,3 @@
-// INPUT: bytes/context, crypto/rand/sha256, encoding/hex/json, errors, time/utf8, kernel/abi and llm/wire.
-// OUTPUT: Backend, Snapshot, State, Request, Resolution and suspended/completed outcomes.
-// POS: [L5 optional harness] Versioned bounded wait state separate from the Agent loop and ordinary tool execution.
 package durable
 
 import (

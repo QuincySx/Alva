@@ -1,6 +1,3 @@
-// INPUT: A line of PowerShell source and the previous line's lexer state.
-// OUTPUT: Native MyGo syntax tokens, including multiline strings and block comments.
-// POS: Read-only workspace highlighting for scripts, modules and data manifests.
 //go:build desktop
 
 package hubdesktop

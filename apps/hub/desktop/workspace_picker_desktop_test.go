@@ -1,6 +1,3 @@
-// INPUT: Real product/Skill/file fixtures and MyGo headless editor, keyboard and clipboard events
-// OUTPUT: Scoped picker query/selection, typed references, cancellation, IME and pagination regressions
-// POS: [L7 Hub UI] No OS window, external process, model call or automatic Send
 //go:build desktop
 
 package hubdesktop

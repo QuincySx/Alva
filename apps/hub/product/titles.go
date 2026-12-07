@@ -1,6 +1,3 @@
-// INPUT: A user's first prompt, an explicit title, or a manual rename
-// OUTPUT: SessionTitle (the one generated-title rule) and RenameTitle validation
-// POS: [L7 Hub product] Desktop, HTTP and CLI derive titles here only; replacing the rule with a model-generated title means editing this file alone
 package product
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, errors, filepath, strings, testing, Task/core/security and native facts; portable capability contracts
-// OUTPUT: Durable real Task/Plan recovery, DAG/transition/metadata/output/CAS and exact identity regressions.
-// POS: [L4 extension] Tests prove actual bookkeeping and persistence without claiming execution or permission-mode changes.
 package native
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: context, fmt, errors, testing, kernel/abi and llm/wire.
-// OUTPUT: Fixed-water, owned metadata, hash/protocol admission and cold omitted-body regressions.
-// POS: [Native storage testing] Verifies bounded storage primitives without model-context policy or prompt wording.
 package session
 
 import (
@@ -15,6 +12,7 @@ import (
 )
 
 func TestConversationTailFixedWaterAndDetachedMetadata(t *testing.T) {
+	t.Parallel()
 	repo, log := repoSession(t)
 	for i := 0; i < 10; i++ {
 		if _, err := log.AppendRecords(t.Context(), []abi.SessionRecord{abi.BuiltinRecord(conversation(fmt.Sprint(i)))}); err != nil {
@@ -46,6 +44,7 @@ func TestConversationTailFixedWaterAndDetachedMetadata(t *testing.T) {
 }
 
 func TestExistingRepositoryGainsConversationIndexWithoutChangingFacts(t *testing.T) {
+	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "facts")
 	repo, err := Open(t.Context(), dir)
 	if err != nil {
@@ -83,6 +82,7 @@ func TestExistingRepositoryGainsConversationIndexWithoutChangingFacts(t *testing
 }
 
 func TestConversationTailRejectsInvalidSelectedEvidence(t *testing.T) {
+	t.Parallel()
 	for _, failure := range []string{"bytes", "missing", "body", "orphan"} {
 		t.Run(failure, func(t *testing.T) {
 			repo, log := repoSession(t)
@@ -115,6 +115,7 @@ func TestConversationTailRejectsInvalidSelectedEvidence(t *testing.T) {
 	}
 }
 func TestConversationTailLeavesOmittedBodiesCold(t *testing.T) {
+	t.Parallel()
 	repo, log := repoSession(t)
 	for i := 0; i < 128; i++ {
 		if _, err := log.AppendRecords(t.Context(), []abi.SessionRecord{abi.BuiltinRecord(conversation(fmt.Sprint(i)))}); err != nil {

@@ -1,6 +1,3 @@
-// INPUT: context, errors, testing/time, interaction contracts.
-// OUTPUT: Actual broker response/identity/cancel/late-answer/clone/capacity and shutdown regressions distinct from approvals.
-// POS: [platform / native execution host] Human-question queues have bounded ownership and cannot be reused as permission decisions.
 package host
 
 import (

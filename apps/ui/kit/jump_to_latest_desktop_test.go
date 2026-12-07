@@ -1,6 +1,3 @@
-// INPUT: JumpToLatest and the MyGo headless pointer and keyboard inputs.
-// OUTPUT: Capsule geometry, neutral states, focus ring and real activation checks in both appearances.
-// POS: [L7 Kit tests] Exercises the live control independently of the gallery and chat placement.
 //go:build desktop
 
 package kit

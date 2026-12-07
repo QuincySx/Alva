@@ -1,6 +1,3 @@
-// INPUT: Explicit configured external engine adapter, without executable/account discovery
-// OUTPUT: Conservative external engine Descriptor for the actual Go request/config surface
-// POS: [integration / native external-engine adapter] Vendor CLI flags are not evidence of equivalent Alva permission profiles or native Inspector support.
 package process
 
 import "github.com/QuincySx/Alva/integration/engine"

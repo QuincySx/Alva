@@ -1,6 +1,3 @@
-// INPUT: Real shared bootstrap/SQLite, MyGo headless sidebar, dialogs and transcript
-// OUTPUT: Sidebar rename/pin/soft-delete flows, running-session refusal and the stopped-reply Continue action
-// POS: [L7 Hub UI testing] Drives the actual native controls; management and Continue reach the product only through its narrow services
 //go:build desktop
 
 package hubdesktop

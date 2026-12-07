@@ -1,6 +1,3 @@
-// INPUT: A scripted stub engine with and without native fork in a real product service, plus hand-built version lines
-// OUTPUT: Fork degradation to the Turn index with a visible notice, native fork intent reaching the engine, a refused orphan fork intent and the version switcher derivation
-// POS: [L7 Hub product] Proves the product rules of edit/regenerate/fork independent of any real engine: what an engine without fork is told, and how the "‹2/3›" control is numbered
 package product
 
 import (
@@ -28,6 +25,7 @@ func sendOnce(t *testing.T, stub *stubEngine, s *HubService, id, prompt string) 
 }
 
 func TestEditOnAnEngineWithoutForkTellsTheModelOnlyTheIndexAndSaysSo(t *testing.T) {
+	t.Parallel()
 	stub := &stubEngine{caps: engine.Capabilities{Resume: true, Cancel: true}, started: make(chan string, 8), gate: make(chan struct{}, 8)}
 	s, c := queueFixture(t, stub)
 	ctx := context.Background()
@@ -67,6 +65,7 @@ func TestEditOnAnEngineWithoutForkTellsTheModelOnlyTheIndexAndSaysSo(t *testing.
 }
 
 func TestEditOnAForkingEngineAsksForTheCutCopyAndNeverTheIndex(t *testing.T) {
+	t.Parallel()
 	stub := &stubEngine{caps: engine.Capabilities{Resume: true, Cancel: true, Fork: true}, started: make(chan string, 8), gate: make(chan struct{}, 8)}
 	s, c := queueFixture(t, stub)
 	ctx := context.Background()
@@ -103,6 +102,7 @@ func TestEditOnAForkingEngineAsksForTheCutCopyAndNeverTheIndex(t *testing.T) {
 }
 
 func TestForkOfAnEngineWithoutForkIsDegradedAndCarriesTheIndex(t *testing.T) {
+	t.Parallel()
 	stub := &stubEngine{caps: engine.Capabilities{Resume: true, Cancel: true}, started: make(chan string, 8), gate: make(chan struct{}, 8)}
 	s, c := queueFixture(t, stub)
 	ctx := context.Background()
@@ -129,6 +129,7 @@ func TestForkOfAnEngineWithoutForkIsDegradedAndCarriesTheIndex(t *testing.T) {
 }
 
 func TestOrphanForkIntentIsRefusedInsteadOfSilentlyLosingContext(t *testing.T) {
+	t.Parallel()
 	stub := &stubEngine{caps: engine.Capabilities{Resume: true, Cancel: true}, started: make(chan string, 8), gate: make(chan struct{}, 8)}
 	s, c := queueFixture(t, stub)
 	ctx := context.Background()
@@ -150,6 +151,7 @@ func TestOrphanForkIntentIsRefusedInsteadOfSilentlyLosingContext(t *testing.T) {
 }
 
 func TestVersionSwitchesNumberDistinctTurnsPerPosition(t *testing.T) {
+	t.Parallel()
 	// line1: T1 T2 T3 ; line2 edits T2 -> T2b ; line3 regenerates line2's T3b.
 	lines := []hub.Line{
 		{ID: "l1", TouchedAt: 10, Groups: []hub.LineGroup{{Group: "g2", TurnID: "T2", Seq: 2}}},
@@ -182,6 +184,7 @@ func TestVersionSwitchesNumberDistinctTurnsPerPosition(t *testing.T) {
 }
 
 func TestVersionAndQueueErrorsAreTyped(t *testing.T) {
+	t.Parallel()
 	stub := &stubEngine{caps: engine.Capabilities{Resume: true}, started: make(chan string, 8), gate: make(chan struct{}, 8)}
 	s, c := queueFixture(t, stub)
 	ctx := context.Background()
@@ -216,6 +219,7 @@ func forkAnchorOf(t *testing.T, s *HubService, id string) *hub.BranchFork {
 }
 
 func TestForkCutIsFixedWhenRecordedEvenIfTheNewVersionFailsAndTheSourceAdvances(t *testing.T) {
+	t.Parallel()
 	stub := &stubEngine{caps: engine.Capabilities{Resume: true, Cancel: true, Fork: true}, started: make(chan string, 8), gate: make(chan struct{}, 16)}
 	s, c := queueFixture(t, stub)
 	ctx := context.Background()
@@ -264,6 +268,7 @@ func TestForkCutIsFixedWhenRecordedEvenIfTheNewVersionFailsAndTheSourceAdvances(
 }
 
 func TestSessionForkCutIsFixedWhenRecordedEvenIfTheSourceAdvances(t *testing.T) {
+	t.Parallel()
 	stub := &stubEngine{caps: engine.Capabilities{Resume: true, Cancel: true, Fork: true}, started: make(chan string, 8), gate: make(chan struct{}, 16)}
 	s, c := queueFixture(t, stub)
 	ctx := context.Background()
@@ -288,6 +293,7 @@ func TestSessionForkCutIsFixedWhenRecordedEvenIfTheSourceAdvances(t *testing.T) 
 }
 
 func TestAnEngineThatCannotReachTheCutDegradesToTheIndexWithANotice(t *testing.T) {
+	t.Parallel()
 	stub := &stubEngine{caps: engine.Capabilities{Resume: true, Cancel: true, Fork: true}, started: make(chan string, 8), gate: make(chan struct{}, 16), checkErr: errors.New("cut lies before the readable tail")}
 	s, c := queueFixture(t, stub)
 	ctx := context.Background()
@@ -324,6 +330,7 @@ func transcriptHasNotice(t *testing.T, s *HubService, id, text string) bool {
 }
 
 func TestDegradedSessionForkShowsTheNoticeOnItsFirstTurn(t *testing.T) {
+	t.Parallel()
 	stub := &stubEngine{caps: engine.Capabilities{Resume: true, Cancel: true, Fork: true}, started: make(chan string, 8), gate: make(chan struct{}, 16), checkErr: errors.New("cut lies before the readable tail")}
 	s, c := queueFixture(t, stub)
 	ctx := context.Background()
@@ -342,6 +349,7 @@ func TestDegradedSessionForkShowsTheNoticeOnItsFirstTurn(t *testing.T) {
 }
 
 func TestAForkTheEngineCannotReachAtExecuteTimeDegradesInPlaceAndTheTurnSucceeds(t *testing.T) {
+	t.Parallel()
 	stub := &stubEngine{caps: engine.Capabilities{Resume: true, Cancel: true, Fork: true}, started: make(chan string, 8), gate: make(chan struct{}, 16)}
 	s, c := queueFixture(t, stub)
 	ctx := context.Background()
@@ -385,6 +393,7 @@ func TestAForkTheEngineCannotReachAtExecuteTimeDegradesInPlaceAndTheTurnSucceeds
 }
 
 func TestADegradedSessionForkRescuedAtExecuteTimeCarriesTheSourceIndex(t *testing.T) {
+	t.Parallel()
 	stub := &stubEngine{caps: engine.Capabilities{Resume: true, Cancel: true, Fork: true}, started: make(chan string, 8), gate: make(chan struct{}, 16)}
 	s, c := queueFixture(t, stub)
 	ctx := context.Background()

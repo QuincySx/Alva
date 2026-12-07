@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, errors, reflect, strings, testing, kernel/abi, llm/wire
-// OUTPUT: Explicit file import, backend memory, atomic rewrite and externalization regressions
-// POS: [L3 capability library] Tests SDK capabilities without granting OS paths or mutating durable session facts.
 package agentcontext
 
 import (

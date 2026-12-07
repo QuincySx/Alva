@@ -1,6 +1,3 @@
-// INPUT: context, errors and bounded UTF-8 product view locations.
-// OUTPUT: WorkspaceViewStore, durable resource tabs for task resources and desktop views, and shared view validation.
-// POS: [L7 Hub product] Stores observation locations separately from execution facts and authority.
 package hub
 
 import (

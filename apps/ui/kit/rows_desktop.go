@@ -1,6 +1,3 @@
-// INPUT: Alva NavItem, TreeRow, SkillRow, ResourceRow, CompanionRow and SettingRow definitions plus the list recipe.
-// OUTPUT: ListRow with optional composed content and design rows, including standard and compact TreeRow layouts with keyboard focus and metadata slots.
-// POS: [L7 Kit] Rows are presentation: selection and expansion state belong to the caller, activation goes through gated OnClick.
 //go:build desktop
 
 package kit

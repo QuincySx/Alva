@@ -1,6 +1,3 @@
-// INPUT: Explicit CLI flags, sandbox/host, native session authority and host-only LanguageModel
-// OUTPUT: Real WASIp1 CLI job execution, bounded native reference/history proxy and durable IO/audit receipts
-// POS: [L6 application] Product harness policy; no provider/key/approval mode or database is mounted into the guest.
 package main
 
 import (

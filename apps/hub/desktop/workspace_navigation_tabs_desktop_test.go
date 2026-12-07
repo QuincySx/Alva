@@ -1,6 +1,3 @@
-// INPUT: Real shared SQLite conversation-tab reads and queued native UI receipts.
-// OUTPUT: Optional hierarchy, bounded sidebar indexes, stale-read rejection and task attention in the native tree.
-// POS: [L7 Hub UI tests] No execution, user files or external accounts.
 //go:build desktop
 
 package hubdesktop

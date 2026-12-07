@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, errors, strings/utf8, strictjson and kernel ABI/wire.
-// OUTPUT: NewPlanTool installs only todo_write with a host-bound write callback.
-// POS: [L4 extension] Small plan storage requires neither task CRUD, a Plugin nor reference storage.
 package planning
 
 import (

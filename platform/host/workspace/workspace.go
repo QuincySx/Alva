@@ -1,6 +1,3 @@
-// INPUT: os.Root, context and explicit security Guard/access grants
-// OUTPUT: Workspace, OpenWorkspace, OpenFileSystem and confined native filesystem lifecycle
-// POS: [host capability] Owns pinned roots and serialized native filesystem operations without model/tool policy.
 package workspace
 
 import (

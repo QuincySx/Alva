@@ -1,6 +1,3 @@
-// INPUT: encoding/json, errors, fmt, math, strings, sync, time, unicode/utf8, kernel/bus
-// OUTPUT: Blackboard, BoardReader, BoardMessage, AgentProfile, MessageKind, TaskPhase, BoardLimits, NewBlackboard
-// POS: [L3 capability library] Bounded append-only collaboration board with typed notifications and immutable parent views.
 package scope
 
 import (

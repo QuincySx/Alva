@@ -1,6 +1,3 @@
-// INPUT: Embedded page, explicit local paths and representative T06 audit evidence.
-// OUTPUT: Verified cache bytes, conflict handling and inert report export without unrelated fields.
-// POS: [application developer tools tests] Exercises the exact asset and report projection consumed by desktop.
 package workbench
 
 import (

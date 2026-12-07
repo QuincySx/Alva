@@ -1,6 +1,3 @@
-// INPUT: Compiled custom middle renderers and headless MyGo Markdown
-// OUTPUT: Shared document registration, duplicate rejection, fallback and lifecycle checks
-// POS: [L7 Hub UI test] Exercises window-local extension points without a native window.
 //go:build desktop
 
 package hubdesktop

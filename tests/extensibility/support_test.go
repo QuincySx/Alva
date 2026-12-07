@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, testing, agent/core, kernel/abi, llm/wire
-// OUTPUT: Private public-SDK consumer fixtures for extensibility probes
-// POS: [architecture / executable probes] Builds real agents without importing harness defaults or changing kernel contracts.
 package extensibility_test
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: context, errors, fmt, reflect, kernel/abi, llm/wire
-// OUTPUT: Pre-intent execution preparation and atomic failed-preparation evidence
-// POS: [L2 kernel runtime] Separates unchanged model declarations from frozen authorized tool execution inputs.
 package core
 
 import (

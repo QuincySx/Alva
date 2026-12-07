@@ -1,6 +1,3 @@
-// INPUT: encoding/json, errors, fmt, net/url, strings
-// OUTPUT: Image, Audio, Video, MediaPayload, MediaProvenance, MediaOperation
-// POS: [L0 foundation] Explicit delivered multimodal payloads and truthful transformation provenance; stored references never auto-load.
 package wire
 
 import (

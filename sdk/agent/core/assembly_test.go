@@ -1,6 +1,3 @@
-// INPUT: context, errors, reflect, strings, testing, agent/abi, agent/context, kernel/abi, kernel/bus, kernel/core, llm/wire
-// OUTPUT: Assembly snapshot ownership, cancellation boundaries, panic sealing and identity regressions
-// POS: [L2.5 SDK assembly] Exercises plugin callbacks against real builds and runs without adding lifecycle mechanisms.
 package core_test
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: Shared native recipe, local streaming HTTP fixture and explicit real HITL decisions
-// OUTPUT: Root/child approvals, actual file effect and cold typed Inspector isolation regression
-// POS: [L7 Hub product] Full SDK-backed SubAgent product slice without paid models, external CLI or user credentials
 package bootstrap
 
 import (
@@ -40,6 +37,7 @@ func nextApproval(t *testing.T, a *Application, id string) security.ApprovalRequ
 	return security.ApprovalRequest{}
 }
 func TestOptInNativeChildHITLAndTypedColdInspector(t *testing.T) {
+	t.Parallel()
 	var calls atomic.Int32
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var input struct {

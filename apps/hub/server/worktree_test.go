@@ -1,6 +1,3 @@
-// INPUT: Actual temporary Git repository, authenticated HTTP and private worktree/product stores
-// OUTPUT: Explicit isolated provisioning, cold diff pages, exact reviewed adoption and ownership/staleness rejection
-// POS: [L7 Hub product] Worktree HTTP acceptance applies literal bytes without model execution or commits.
 package server
 
 import (

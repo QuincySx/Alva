@@ -1,6 +1,3 @@
-// INPUT: Explicit Config/Kind, bounded JSON/SSE and standard HTTP lifecycle.
-// OUTPUT: RawTransport, BuildTransport, CompleteRaw and StreamRaw without model conversion policy.
-// POS: [integration / model transport] One credential/endpoint/cancellation transport is shared by SDK models and raw protocol Gateway.
 package provider
 
 import (

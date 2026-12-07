@@ -1,6 +1,3 @@
-// INPUT: Direct kernel context systems, conversation read faults and cancellation-aware lifecycle probes
-// OUTPUT: Invalid executable context rejection and run cancellation/error identity through synchronous settlement
-// POS: [L2 kernel runtime] Direct kernel entry validates executable context and preserves actual failure causes without depending on Agent assembly.
 package core
 
 import (

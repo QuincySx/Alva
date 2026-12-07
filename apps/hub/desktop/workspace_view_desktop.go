@@ -1,6 +1,3 @@
-// INPUT: Existing NativePage advanced pane state and shared product actions.
-// OUTPUT: Session pane dispatch and header navigation back to the conversation, trace or task chooser.
-// POS: [L7 Hub UI] Retains existing workflows without exposing implementation instructions on the home screen.
 //go:build desktop
 
 package hubdesktop

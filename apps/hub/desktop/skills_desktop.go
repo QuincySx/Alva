@@ -1,6 +1,3 @@
-// INPUT: Saved-project and Git repository/worktree listing (window's worktree snapshot), project-scoped Skill product methods, the selected task's session switches/compatibility file and Alva Kit controls
-// OUTPUT: Settings › 规则与 Skills: grouped project selector (项目 / Git 仓库), the managed path, the project's Skills (enable = present, off = archived), editor, search and a "当前任务" section
-// POS: [L7 Hub UI] Works without a task; a worktree manages its own checkout's Skills; never adds a global Skills root, scans folders, calls Git to list, runs Skill scripts or changes a running Turn
 //go:build desktop
 
 package hubdesktop

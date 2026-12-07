@@ -1,6 +1,3 @@
-// INPUT: errors, io, io/fs, os, path, path/filepath, strings, sync/atomic, wazero experimental/sys and sys
-// OUTPUT: confined WASI filesystem implementation (private)
-// POS: [platform / WASM host or guest] Descriptor-rooted regular-file WASI bridge with read-only and per-job IO/handle ceilings.
 package host
 
 import (

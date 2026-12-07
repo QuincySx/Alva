@@ -1,6 +1,3 @@
-// INPUT: Bounded complete native JSON events, protocol-local identities and synchronous wire consumer
-// OUTPUT: Anthropic native block/thinking lifecycle, cumulative usage presence and terminal validation
-// POS: [integration / protocol codec] Portable codec preserves native semantics without HTTP, credentials or cross-protocol fallback.
 package codec
 
 import (

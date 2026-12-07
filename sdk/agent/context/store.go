@@ -1,6 +1,3 @@
-// INPUT: context, crypto/sha256, encoding/hex/json, errors, fmt, sort, strings, sync, time, agent/abi, kernel/abi, llm/wire
-// OUTPUT: Store, NewStore, Summarizer, SummarizerFunc
-// POS: [L3 capability library] Four-layer ephemeral context state with real budget, metadata, compression shortcuts and memory facts.
 package agentcontext
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: context, errors, fmt, sync, time, kernel/abi, llm/wire
-// OUTPUT: ToolBatchCoordinator
-// POS: [L2 kernel runtime] Conflict-aware bounded waves with model-order durable settlement, per-call execution times and truthful cancellation.
 package core
 
 import (

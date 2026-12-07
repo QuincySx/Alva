@@ -1,6 +1,3 @@
-// INPUT: Claimed Lead/Team/Worker, idle session facts and trusted managed binding/hash evidence
-// OUTPUT: Durable one-way provisioning, optimistic evidence revision and explicit adoption/unknown transitions
-// POS: [L7 Hub product] Product facts only; no Git execution, automatic retry, filesystem rollback or native history rewrite
 package sqlite
 
 import (

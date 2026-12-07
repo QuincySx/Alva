@@ -1,6 +1,3 @@
-// INPUT: Explicit installed Pi/node paths and a project-owned localhost HTTP response fixture
-// OUTPUT: Actual Pi agent-loop pre-write permission and free-text question contract verification
-// POS: [integration / native external-engine adapter] Opt-in local protocol acceptance uses private fixture config and never real account material
 package process
 
 import (
@@ -23,6 +20,7 @@ import (
 )
 
 func TestPiNativeCLIApprovalAndQuestionWithLocalHTTPFixture(t *testing.T) {
+	t.Parallel()
 	node, script := os.Getenv("ALVA_PI_TEST_NODE"), os.Getenv("ALVA_PI_TEST_SCRIPT")
 	if node == "" || script == "" {
 		t.Skip("explicit ALVA_PI_TEST_NODE and ALVA_PI_TEST_SCRIPT enable the installed-CLI local-only contract test")

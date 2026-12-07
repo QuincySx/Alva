@@ -1,6 +1,3 @@
-// INPUT: Current Hub page projections, formal SmallPen workspace regions and native MyGo controls.
-// OUTPUT: Selected task navigation with separate unread and pending signals, session actions, conversation/trace switch and welcome.
-// POS: [L7 Hub UI] Presentation only; opening a region never creates sessions or starts execution.
 //go:build desktop
 
 package hubdesktop

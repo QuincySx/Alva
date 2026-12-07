@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, errors, os, os/exec, path/filepath, runtime, strings, sync, testing, time, kernel/abi, llm/wire, sandbox/abi
-// OUTPUT: Actual compiled WASIp1 worker/host integration and isolation regressions
-// POS: [platform / WASM host or guest] Executes the real shared SDK guest rather than treating cross-compilation as sandbox proof.
 package host
 
 import (
@@ -104,6 +101,7 @@ func emitText(emit func(wire.StreamChunk) error, text string) error {
 }
 
 func TestWASIActualSDKModelToolModelAndReferenceRetrieval(t *testing.T) {
+	t.Parallel()
 	request := requestFor(t, false, "")
 	request.Context.SystemPrompt = "explicit host environment, guest paths only"
 	var observed []IOEvent
@@ -176,6 +174,7 @@ func TestWASIActualSDKModelToolModelAndReferenceRetrieval(t *testing.T) {
 }
 
 func TestWASIFilesystemNoTraversalSymlinkOrReadOnlyEscape(t *testing.T) {
+	t.Parallel()
 	for _, readOnly := range []bool{false, true} {
 		t.Run(map[bool]string{true: "read-only", false: "read-write"}[readOnly], func(t *testing.T) {
 			request := requestFor(t, true, "files")
@@ -222,6 +221,7 @@ func TestWASIDoesNotInheritEnvironmentOrOtherJobMounts(t *testing.T) {
 }
 
 func TestWASICancelWaitsForActualHostModelExitAndKeepsFailure(t *testing.T) {
+	t.Parallel()
 	request := requestFor(t, false, "")
 	entered := make(chan struct{})
 	canceled := make(chan struct{})
@@ -262,6 +262,7 @@ func TestWASICancelWaitsForActualHostModelExitAndKeepsFailure(t *testing.T) {
 }
 
 func TestWASISpinDeadlineAndMemoryOutputCeilingsAreReal(t *testing.T) {
+	t.Parallel()
 	if _, err := runFixture(context.Background(), requestFor(t, true, "environment"), Capabilities{}); err != nil {
 		t.Fatal("warm code only", err)
 	}
@@ -286,6 +287,7 @@ func TestWASISpinDeadlineAndMemoryOutputCeilingsAreReal(t *testing.T) {
 }
 
 func TestWASIMalformedABINeverReachesHostModel(t *testing.T) {
+	t.Parallel()
 	request := requestFor(t, true, "bad-abi")
 	calls := 0
 	_, err := runFixture(context.Background(), request, Capabilities{Model: modelFunc(func(context.Context, kernelabi.ModelRequest, func(wire.StreamChunk) error) error { calls++; return nil })})
@@ -295,6 +297,7 @@ func TestWASIMalformedABINeverReachesHostModel(t *testing.T) {
 }
 
 func TestWASIObserverFailureIsFatalPrivateAndNotFalseSuccess(t *testing.T) {
+	t.Parallel()
 	request := requestFor(t, false, "")
 	disk := &os.PathError{Op: "append", Path: "/private/journal/key", Err: errors.New("secret disk reason")}
 	_, err := runFixture(context.Background(), request, Capabilities{Model: modelFunc(func(_ context.Context, _ kernelabi.ModelRequest, emit func(wire.StreamChunk) error) error {

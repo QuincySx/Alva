@@ -1,6 +1,3 @@
-// INPUT: Explicit captured PNG, local HTTP model fixture and production Alva media assembly
-// OUTPUT: Reference-only admission, delayed region selection, native receipts and no history replay
-// POS: [L7 Hub assembly tests] No external model, decoder, installed CLI or account is executed
 package bootstrap
 
 import (
@@ -29,6 +26,7 @@ import (
 )
 
 func TestComposerImagesAreReadOnlyWhenTheAgentRequestsPixels(t *testing.T) {
+	t.Parallel()
 	for _, capable := range []bool{false, true} {
 		t.Run(fmt.Sprint(capable), func(t *testing.T) {
 			var calls atomic.Int32

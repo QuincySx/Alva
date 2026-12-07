@@ -1,6 +1,3 @@
-// INPUT: Controlled native environment snapshots and owned Codex protocol fixture
-// OUTPUT: Cindy-compatible inheritance/defaults, credential-only redaction, safe streaming and recoverable large results
-// POS: [integration / native external-engine adapter tests] No OS environment dump, real CLI, account or trust/credential file access
 package process
 
 import (
@@ -16,6 +13,7 @@ import (
 )
 
 func TestCodexNativeEnvironmentMatchesPinnedCindy(t *testing.T) {
+	t.Parallel()
 	for _, selected := range []bool{false, true} {
 		t.Run(fmt.Sprint(selected), func(t *testing.T) {
 			directory, err := filepath.EvalSymlinks(t.TempDir())
@@ -57,6 +55,7 @@ func TestCodexNativeEnvironmentMatchesPinnedCindy(t *testing.T) {
 }
 
 func TestCodexNativeWindowsEnvironmentPreservesMixedCaseValues(t *testing.T) {
+	t.Parallel()
 	env := composeCodexEnvironment([]string{"term=xterm-custom", "no_color=0", "pythonutf8=0", "No_Proxy=corp.internal", "Path=C:\\native-tools", "UserProfile=C:\\fixture-profile"}, map[string]string{"PATH": "C:\\override-tools", "no_proxy": "additional.internal"}, "C:\\managed-codex", true)
 	for key, value := range map[string]string{"term": "xterm-custom", "no_color": "0", "pythonutf8": "0", "PATH": "C:\\override-tools", "UserProfile": "C:\\fixture-profile", "CODEX_HOME": "C:\\managed-codex"} {
 		if env[key] != value {
@@ -74,6 +73,7 @@ func TestCodexNativeWindowsEnvironmentPreservesMixedCaseValues(t *testing.T) {
 }
 
 func TestCodexInheritedSecretsSelectCredentialKeysOnly(t *testing.T) {
+	t.Parallel()
 	effective := map[string]string{"HOME": "/public/native-home", "PATH": "/public/toolchain", "LANG": "en_US.UTF-8", "OPENAI_API_KEY": "controlled-native-key", "GITHUB_TOKEN": "short", "SERVICE_SECRET": "controlled-secret", "AUTHORIZATION": "fixture bearer"}
 	values := nativeEnvironmentSecrets(effective, map[string]string{"PRIVATE_OVERRIDE": "/explicit-private-path"})
 	for _, expected := range []string{"controlled-native-key", "short", "controlled-secret", "fixture bearer", "/explicit-private-path"} {
@@ -93,6 +93,7 @@ func TestCodexInheritedSecretsSelectCredentialKeysOnly(t *testing.T) {
 }
 
 func TestCodexNativeEnvironmentReachesOwnedChildAndProtectsBothSinks(t *testing.T) {
+	t.Parallel()
 	for _, selected := range []bool{false, true} {
 		t.Run(fmt.Sprint(selected), func(t *testing.T) {
 			a, dir := codexAppServerFixture(t, "environment")
@@ -177,6 +178,7 @@ func TestCodexNativeEnvironmentReachesOwnedChildAndProtectsBothSinks(t *testing.
 }
 
 func TestCodexCredentialStreamBoundsAndFlush(t *testing.T) {
+	t.Parallel()
 	if _, err := codexStreamKeep([]string{strings.Repeat("x", (16<<10)+1)}); err == nil {
 		t.Fatal("unbounded credential tail accepted")
 	}
@@ -205,6 +207,7 @@ func TestCodexCredentialStreamBoundsAndFlush(t *testing.T) {
 }
 
 func TestCodexRedactedMarkersNeverReenterStreamCarry(t *testing.T) {
+	t.Parallel()
 	secrets := []string{"unrelated-long-credential-value", "E"}
 	var output strings.Builder
 	run := codexRun{session: "native", rpc: &codexRPC{journal: &journal{secrets: secrets}}, emit: func(event engine.Event) error { output.WriteString(event.Text); return nil }}

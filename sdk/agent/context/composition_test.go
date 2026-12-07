@@ -1,6 +1,3 @@
-// INPUT: context, reflect, testing, agent/core, kernel/abi, llm/wire
-// OUTPUT: Context hook composition and provider-bound priority ownership regressions
-// POS: [L3 capability library] Proves independent context policies compose without discarding earlier decisions or mutating sibling inputs.
 package agentcontext
 
 import (

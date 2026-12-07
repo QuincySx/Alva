@@ -1,6 +1,3 @@
-// INPUT: Actual durable product/native stores, local Alva harness and controlled execution owners
-// OUTPUT: Explicit Team dispatch, exact-owner Stop/join, observer detach and real FIFO terminal regressions
-// POS: [L7 Hub product] Product Worker pumps are not native SDK subagents or automatic startup replay
 package product
 
 import (
@@ -96,6 +93,7 @@ func workerReceive[T any](t *testing.T, ch <-chan T) T {
 }
 
 func TestWorkerExecutionStopFreezesNextClaimThroughActualSuccess(t *testing.T) {
+	t.Parallel()
 	s, lead, team, w, e := workerSequenceFixture(t)
 	if err := s.Teams.Resume(t.Context(), lead.ID, team.Team.ID, w.ID); err != nil {
 		t.Fatal(err)
@@ -131,6 +129,7 @@ func (s workerTeamReadBarrier) Team(ctx context.Context, lead, team string) (hub
 }
 
 func TestWorkerLateExecutionStopCannotCancelReplacementOrHaltFIFO(t *testing.T) {
+	t.Parallel()
 	s, lead, team, w, e := workerSequenceFixture(t)
 	if err := s.Teams.Resume(t.Context(), lead.ID, team.Team.ID, w.ID); err != nil {
 		t.Fatal(err)
@@ -185,6 +184,7 @@ func (e *workerResumeCleanupEngine) Execute(ctx context.Context, req engine.Requ
 }
 
 func TestWorkerStopJoinsIndependentSameTurnResumeOwner(t *testing.T) {
+	t.Parallel()
 	s, _ := fixture(t)
 	ctx := context.Background()
 	store := s.Store.(interface {
@@ -329,6 +329,7 @@ func TestTeamActualWorkerQueueAndAdmissionContextDetach(t *testing.T) {
 	t.Fatal("actual Worker FIFO did not terminate after observer detached")
 }
 func TestUploadReaderIsByteOnlyBoundedAndDoesNotAssertProcessing(t *testing.T) {
+	t.Parallel()
 	s, _ := fixture(t)
 	ctx := context.Background()
 	p, err := s.Create(ctx, "bytes", "")

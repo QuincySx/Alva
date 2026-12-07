@@ -1,6 +1,3 @@
-// INPUT: Native/operator tool configuration JSON and independent session capability choices
-// OUTPUT: SaveToolsDraft and SetToolEnabled with strict bounded parsing and next-turn policy
-// POS: [L7 Hub product] Explicit product tool editor; saving configurations starts no resources.
 package product
 
 import (

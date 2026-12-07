@@ -1,6 +1,3 @@
-// INPUT: Window-local sidebar intent and the shared committed PreferencesService sparse CAS.
-// OUTPUT: Debounced layout persistence, safe close settlement and cold restore without changing user forms.
-// POS: [L7 Hub UI] Saves presentation fields only; execution, account routing and database policy stay with their owners.
 //go:build desktop
 
 package hubdesktop

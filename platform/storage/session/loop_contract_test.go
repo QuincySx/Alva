@@ -1,6 +1,3 @@
-// INPUT: context, json, errors, fmt, filepath, strings, testing, native SQLite authorizer, agent/core/context, kernel/abi, wire
-// OUTPUT: Atomic failure parity, real query-cancellation identity and long-history compaction/reopen regressions
-// POS: [Native runtime integration testing] Reproduces concrete SDK/SQLite boundary failures without real providers or side effects.
 package session
 
 import (
@@ -62,6 +59,7 @@ func (*neverExecutedTool) DescribeEffect(wire.ToolCall) abi.Effect {
 func (*neverExecutedTool) IsReadOnly(wire.ToolCall) bool { return false }
 
 func TestLargeFailedPreparationHasSameAtomicFactsAcrossBackends(t *testing.T) {
+	t.Parallel()
 	for _, backend := range []string{"memory", "sqlite"} {
 		t.Run(backend, func(t *testing.T) {
 			var log abi.PersistentSession
@@ -113,6 +111,7 @@ func TestLargeFailedPreparationHasSameAtomicFactsAcrossBackends(t *testing.T) {
 }
 
 func TestLongConversationReopensAndReachesContextCompaction(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	dir := filepath.Join(t.TempDir(), "private")
 	repo, err := Open(ctx, dir)
@@ -166,6 +165,7 @@ func TestLongConversationReopensAndReachesContextCompaction(t *testing.T) {
 }
 
 func TestConversationRestorePreflightsBytesAndMissingMetadata(t *testing.T) {
+	t.Parallel()
 	for _, fixture := range []string{"oversized", "missing"} {
 		t.Run(fixture, func(t *testing.T) {
 			repo, log := repoSession(t)
@@ -195,6 +195,7 @@ func TestConversationRestorePreflightsBytesAndMissingMetadata(t *testing.T) {
 }
 
 func TestNativeConversationReadCancellationRetainsBackendAndOwnerCause(t *testing.T) {
+	t.Parallel()
 	repo, log := repoSession(t)
 	model := &contractModel{}
 	agent, err := core.NewBuilder(model, log).Build(t.Context())

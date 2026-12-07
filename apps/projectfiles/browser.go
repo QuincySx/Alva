@@ -1,6 +1,3 @@
-// INPUT: An explicit canonical project directory and the shared read-only path guard.
-// OUTPUT: A retained Browser with owned handles for project metadata and file reads.
-// POS: Shared application file browsing, independent of Hub session and branch identity.
 package projectfiles
 
 import (

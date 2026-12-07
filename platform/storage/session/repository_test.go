@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, errors, strings, testing, time, kernel/abi, llm/wire.
-// OUTPUT: Atomic, durable, bounded, owner-scoped session/artifact/recovery and schema v3→v4 upgrade regressions.
-// POS: [platform / durable storage] Real local SQLite acceptance without models, MCP, user data or replayed side effects.
 package session
 
 import (
@@ -41,6 +38,7 @@ func repoSession(t *testing.T) (*Repository, storage.Session) {
 }
 
 func TestAtomicAppendReopenAndUnknownExtensions(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := filepath.Join(t.TempDir(), "private")
 	r, err := Open(ctx, dir)
@@ -94,6 +92,7 @@ func TestAtomicAppendReopenAndUnknownExtensions(t *testing.T) {
 }
 
 func TestDuplicateOutcomeRollsBackArtifactsAndAllFacts(t *testing.T) {
+	t.Parallel()
 	r, s := repoSession(t)
 	ctx := context.Background()
 	intent := abi.BuiltinRecord(abi.SessionRecord{Kind: abi.RecordModelIntent, ModelIntent: &abi.ModelIntent{RequestID: "same"}})
@@ -112,6 +111,7 @@ func TestDuplicateOutcomeRollsBackArtifactsAndAllFacts(t *testing.T) {
 }
 
 func TestMetadataInspectionDoesNotLoadCorruptRecordBody(t *testing.T) {
+	t.Parallel()
 	r, s := repoSession(t)
 	ctx := context.Background()
 	if _, err := s.AppendRecords(ctx, []abi.SessionRecord{conversation(strings.Repeat("日志🙂", 10000))}); err != nil {
@@ -140,6 +140,7 @@ func TestMetadataInspectionDoesNotLoadCorruptRecordBody(t *testing.T) {
 }
 
 func TestOwnerAndSessionBoundArtifactsCannotBeReadByHashOrURI(t *testing.T) {
+	t.Parallel()
 	r, _ := repoSession(t)
 	ctx := context.Background()
 	if _, err := r.Create(ctx, "other", "foreign", ""); err != nil {
@@ -174,6 +175,7 @@ func TestOwnerAndSessionBoundArtifactsCannotBeReadByHashOrURI(t *testing.T) {
 }
 
 func TestUnicodeReferencesBoundedReadsAndCrossChunkLiteralSearch(t *testing.T) {
+	t.Parallel()
 	r, _ := repoSession(t)
 	ctx := context.Background()
 	backend, _ := r.BoundReferences(ctx, "owner", "native")
@@ -205,6 +207,7 @@ func TestUnicodeReferencesBoundedReadsAndCrossChunkLiteralSearch(t *testing.T) {
 }
 
 func TestRecoveryMarksUnknownWithoutReplayingOrImplicitReads(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := filepath.Join(t.TempDir(), "private")
 	r, err := Open(ctx, dir)
@@ -260,6 +263,7 @@ func TestRecoveryMarksUnknownWithoutReplayingOrImplicitReads(t *testing.T) {
 }
 
 func TestRunClaimPreventsRecoveryAndConcurrentExecution(t *testing.T) {
+	t.Parallel()
 	r, _ := repoSession(t)
 	ctx := context.Background()
 	_, release, err := r.BeginRun(ctx, "owner", "native")
@@ -280,6 +284,7 @@ func TestRunClaimPreventsRecoveryAndConcurrentExecution(t *testing.T) {
 }
 
 func TestTenThousandMetadataRowsUseStableHighWaterAndBoundedPages(t *testing.T) {
+	t.Parallel()
 	if testing.Short() {
 		t.Skip("10k durable stress fixture")
 	}
@@ -329,6 +334,7 @@ func TestTenThousandMetadataRowsUseStableHighWaterAndBoundedPages(t *testing.T) 
 // A schema v3 database (before tool-time columns) is upgraded in place: its
 // rows stay readable with zero instants and nothing is backfilled or rewritten.
 func TestSchemaV3RowsReadZeroToolInstantsAfterUpgrade(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := filepath.Join(t.TempDir(), "private")
 	r, err := Open(ctx, dir)
@@ -393,6 +399,7 @@ func TestSchemaV3RowsReadZeroToolInstantsAfterUpgrade(t *testing.T) {
 }
 
 func TestFreshRepositoryV4AndLeftJoinCorruptArtifactMismatch(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := filepath.Join(t.TempDir(), "private")
 	r, err := Open(ctx, dir)
@@ -434,6 +441,7 @@ func TestFreshRepositoryV4AndLeftJoinCorruptArtifactMismatch(t *testing.T) {
 }
 
 func TestAppendRecordsSameBatchParentAndIntentOutcomeLinksAndPageChildLinks(t *testing.T) {
+	t.Parallel()
 	r, s := repoSession(t)
 	ctx := context.Background()
 	call := wire.ToolCall{ID: "c1", Name: "agent", Arguments: json.RawMessage(`{"task":"run"}`)}

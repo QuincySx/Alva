@@ -1,6 +1,3 @@
-// INPUT: context, crypto/rand, encoding/hex and errors.
-// OUTPUT: Store, bounded immutable object contracts, retention declarations and opaque keys.
-// POS: [storage port] Separates byte retention from session authorization, fact transactions and filesystem APIs.
 package blob
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: Alva PageHeader (Navigation), PanelHeader, Sidebar (Area) and SettingsNav (Category) definitions.
-// OUTPUT: Shell chrome: the page and panel header rows, the sidebar and the settings navigation, as appearance and interaction only.
-// POS: [L7 Kit] No business: callers pass labels, selection and callbacks; the kit never knows what a Work area or a Models category does.
 //go:build desktop
 
 package kit

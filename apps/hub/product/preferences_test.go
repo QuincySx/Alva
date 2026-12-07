@@ -1,6 +1,3 @@
-// INPUT: Controlled preference storage ports, contexts and concurrent observers.
-// OUTPUT: Nonblocking committed snapshots, serialized I/O and joined cancellation/shutdown regressions.
-// POS: [L7 product tests] Verifies one shared preference owner without opening a backend or runtime.
 package product
 
 import (
@@ -44,6 +41,7 @@ func receivePreferences(t *testing.T, results <-chan preferenceResult) preferenc
 }
 
 func TestPreferencesSnapshotDoesNotWaitForStorageAndQueuedReadCancels(t *testing.T) {
+	t.Parallel()
 	committed := hub.DefaultPreferences()
 	entered, release := make(chan struct{}), make(chan struct{})
 	var reads, active atomic.Int32
@@ -123,6 +121,7 @@ func TestPreferencesSnapshotDoesNotWaitForStorageAndQueuedReadCancels(t *testing
 }
 
 func TestPreferencesFailuresNeverReplaceCommittedSnapshot(t *testing.T) {
+	t.Parallel()
 	baseline := hub.Preferences{Revision: 7, Theme: "dark", Density: "compact", FontSize: 16}
 	backendFailure := errors.New("selected backend failed")
 	stale := baseline
@@ -172,6 +171,7 @@ func TestPreferencesFailuresNeverReplaceCommittedSnapshot(t *testing.T) {
 }
 
 func TestPreferencesCancellationReachesAdmittedStorage(t *testing.T) {
+	t.Parallel()
 	for _, operation := range []string{"read", "update"} {
 		t.Run(operation, func(t *testing.T) {
 			baseline := hub.DefaultPreferences()
@@ -215,6 +215,7 @@ func TestPreferencesCancellationReachesAdmittedStorage(t *testing.T) {
 }
 
 func TestPreferencesConstructionRequiresSuccessfulSelectedStore(t *testing.T) {
+	t.Parallel()
 	var missing *preferencePort
 	if owner, err := NewPreferencesService(t.Context(), missing); owner != nil || err == nil {
 		t.Fatal("typed-nil storage accepted")
@@ -240,6 +241,7 @@ func TestPreferencesConstructionRequiresSuccessfulSelectedStore(t *testing.T) {
 }
 
 func TestPreferencesCloseCancelsAndJoinsAdmittedStorage(t *testing.T) {
+	t.Parallel()
 	for _, operation := range []string{"read", "update"} {
 		t.Run(operation, func(t *testing.T) {
 			baseline := hub.DefaultPreferences()
@@ -294,6 +296,7 @@ func TestPreferencesCloseCancelsAndJoinsAdmittedStorage(t *testing.T) {
 }
 
 func TestPreferencesCloseTimeoutRetainsActualWriteUntilRetry(t *testing.T) {
+	t.Parallel()
 	baseline := hub.DefaultPreferences()
 	theme := "dark"
 	update := hub.PreferenceUpdate{ExpectedRevision: baseline.Revision, Theme: &theme}

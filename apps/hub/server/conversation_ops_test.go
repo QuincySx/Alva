@@ -1,6 +1,3 @@
-// INPUT: Authenticated HTTP requests against a real product service with the demo Alva engine
-// OUTPUT: Queue, interject, edit, regenerate, version and fork route regressions including refusals and bad input
-// POS: [L7 Hub product] The HTTP entry reaches the running-time and version operations only through the narrow Turns/Conversations services
 package server
 
 import (
@@ -36,6 +33,7 @@ func pausedSession(t *testing.T, f *fixture, title string) hub.Session {
 }
 
 func TestQueueOnAnIdleConversationStartsAtOnceAndAPausedOneKeepsWaiting(t *testing.T) {
+	t.Parallel()
 	f := demoFixture(t)
 	idle := create(t, f, "idle")
 	body(t, f.request(t, "POST", "/v1/sessions/"+idle.ID+"/queue", []byte(`{"text":"send me now"}`), nil), 201)
@@ -58,6 +56,7 @@ func TestQueueOnAnIdleConversationStartsAtOnceAndAPausedOneKeepsWaiting(t *testi
 }
 
 func TestQueueRoutes(t *testing.T) {
+	t.Parallel()
 	f := demoFixture(t)
 	s := pausedSession(t, f, "queue")
 	path := "/v1/sessions/" + s.ID
@@ -100,6 +99,7 @@ func TestQueueRoutes(t *testing.T) {
 }
 
 func TestQueueSendRouteStartsTheHeadOfAPausedQueue(t *testing.T) {
+	t.Parallel()
 	f := demoFixture(t)
 	s := create(t, f, "paused")
 	path := "/v1/sessions/" + s.ID
@@ -124,6 +124,7 @@ func TestQueueSendRouteStartsTheHeadOfAPausedQueue(t *testing.T) {
 }
 
 func TestVersionAndForkRoutes(t *testing.T) {
+	t.Parallel()
 	f := demoFixture(t)
 	s := create(t, f, "versions")
 	path := "/v1/sessions/" + s.ID

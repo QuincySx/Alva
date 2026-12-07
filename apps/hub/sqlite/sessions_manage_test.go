@@ -1,6 +1,3 @@
-// INPUT: Real private SQLite product stores with ordinary sessions, Turns and a held write connection
-// OUTPUT: Rename, pin and soft-delete invariants, restart persistence, continue-origin storage and the read-connection regression
-// POS: [L7 Hub product] Proves a deleted session stays on disk but leaves every list; a blocked write connection never blocks list reads
 package sqlite
 
 import (
@@ -26,6 +23,7 @@ func rowCount(t *testing.T, s *Store, query string, args ...any) int {
 }
 
 func TestSoftDeleteHidesEverywhereButKeepsData(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	ctx := context.Background()
 	workspace := t.TempDir()
@@ -88,6 +86,7 @@ func TestSoftDeleteHidesEverywhereButKeepsData(t *testing.T) {
 }
 
 func TestRenamePinKeepOrderAndSurviveRestart(t *testing.T) {
+	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "private")
 	s, err := Open(context.Background(), dir)
 	if err != nil {
@@ -130,6 +129,7 @@ func TestRenamePinKeepOrderAndSurviveRestart(t *testing.T) {
 }
 
 func TestPinnedGroupIsBounded(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	ctx := context.Background()
 	workspace := t.TempDir()
@@ -155,6 +155,7 @@ func TestPinnedGroupIsBounded(t *testing.T) {
 // sidebar/search stayed on "loading"; this holds the write connection open and
 // requires the bounded list reads to answer anyway.
 func TestListReadsDoNotQueueBehindTheWriteConnection(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	ctx := context.Background()
 	workspace := t.TempDir()
@@ -188,6 +189,7 @@ func TestListReadsDoNotQueueBehindTheWriteConnection(t *testing.T) {
 }
 
 func TestListConnectionIsReadOnly(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	if _, err := s.list.ExecContext(context.Background(), `DELETE FROM hub_sessions`); err == nil {
 		t.Fatal("the list connection must refuse writes")
@@ -195,6 +197,7 @@ func TestListConnectionIsReadOnly(t *testing.T) {
 }
 
 func TestContinueAdmissionRequiresAStoppedLatestTurnInTheSameTransaction(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	ctx := context.Background()
 	session, _ := s.CreateSession(ctx, "c", t.TempDir(), target("a"))
@@ -250,6 +253,7 @@ func TestContinueAdmissionRequiresAStoppedLatestTurnInTheSameTransaction(t *test
 }
 
 func TestDeletedSessionIsNotFoundForEveryProductAccess(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	ctx := context.Background()
 	gone, err := s.CreateSession(ctx, "gone", t.TempDir(), target("a"))
@@ -282,6 +286,7 @@ func TestDeletedSessionIsNotFoundForEveryProductAccess(t *testing.T) {
 }
 
 func TestDeletePausesTheSessionsAutomationsWithAReason(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	ctx := context.Background()
 	p, a := schedule(t, s)
@@ -306,6 +311,7 @@ func TestDeletePausesTheSessionsAutomationsWithAReason(t *testing.T) {
 }
 
 func TestDeleteRefusesWhileATeamWorkerRuns(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	ctx := context.Background()
 	lead, _, worker, _ := teamFixture(t, s)

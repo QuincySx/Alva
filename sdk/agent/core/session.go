@@ -1,6 +1,3 @@
-// INPUT: context, errors, fmt, sync, time, kernel/abi, llm/wire
-// OUTPUT: MemorySession, NewMemorySession
-// POS: [L2.5 SDK assembly] Atomic in-memory SDK log with typed facts and isolated conversation projection.
 package core
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: Authenticated product session, committed branch IDs and bounded opaque job requests
-// OUTPUT: Cold shell job list, owned Stop and explicit idle session-owner reset
-// POS: [L7 Hub product] Existing process ownership only; no new shell execution, PID input or arbitrary native ID.
 package server
 
 import "net/http"

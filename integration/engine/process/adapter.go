@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, owned native/process, system/privatefs and engine
-// OUTPUT: Adapter for explicit Claude/Codex/Pi JSONL processes with bounded journals, optional approved CLI configuration or native Claude profile, append-only product instructions, declared Interjection/Fork capabilities and short Chinese terminal lines (a Stop says only 已停止; a real failure names its exit code)
-// POS: [integration / native external-engine adapter] Explicit configuration ownership; only Codex app-server and the approved native Claude profile compose a native environment
 package process
 
 import (

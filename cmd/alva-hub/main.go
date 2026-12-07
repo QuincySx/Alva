@@ -1,6 +1,3 @@
-// INPUT: Explicit Hub CLI/profile arguments, separately granted API-key fd, owned stdin and process signals
-// OUTPUT: Independent alva-hub one-shot/REPL, cold diagnostics and durable resume/manual handoff
-// POS: [L7 CLI entry] Thin shared bootstrap/product consumer; direct alva entry remains engine-free.
 package main
 
 import (

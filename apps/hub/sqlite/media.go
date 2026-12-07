@@ -1,6 +1,3 @@
-// INPUT: Session-scoped media preferences and independent explicit decoder host consent
-// OUTPUT: Idle-only default-off media capability and disabled decoder edits
-// POS: [L7 Hub product] Durable next-turn configuration never discovers or executes media programs
 package sqlite
 
 import (

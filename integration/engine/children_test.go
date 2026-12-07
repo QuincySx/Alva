@@ -1,6 +1,3 @@
-// INPUT: strings, testing, time
-// OUTPUT: ChildRun validation and BoundChildRuns clipping (task, activity, reply draft)/dropping/newest-window regressions
-// POS: [L4.5 engine contract test] Live sub-agent snapshots stay bounded and never carry an invented or inconsistent run
 package engine
 
 import (

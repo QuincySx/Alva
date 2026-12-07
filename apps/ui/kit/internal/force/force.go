@@ -1,6 +1,3 @@
-// INPUT: Gallery and test code asking a component to render as if hovered, pressed or keyboard-focused.
-// OUTPUT: A scoped process-wide state read by kit components while they build; never part of any Props type.
-// POS: [L7 Kit] Spike result: Hover/Pressed/Focus cannot be staged with a real pointer in a variant matrix, so builders read this scope. Internal to apps/ui/kit.
 package force
 
 import "sync/atomic"

@@ -1,6 +1,3 @@
-// INPUT: Real loopback status responses and bounded HTTP retry metadata fixtures
-// OUTPUT: Four-protocol typed status/identity and no-private-body/no-retry regressions
-// POS: [integration / model transport] Transport classifications without live accounts or automatic fallback/replay
 package provider
 
 import (

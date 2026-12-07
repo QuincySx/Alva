@@ -1,6 +1,3 @@
-// INPUT: Generated WAV and GIF files, synthetic MP3, real pinned project reads and native controls.
-// OUTPUT: Checks project playback mode, GIF pixels, raw view and player cleanup.
-// POS: [L7 Hub UI test] Uses disposable files and silent audio fixtures.
 //go:build desktop
 
 package hubdesktop

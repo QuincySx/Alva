@@ -1,6 +1,3 @@
-// INPUT: Actual bounded pending approvals already resolved by product ownership
-// OUTPUT: Bounded complete permission review and shared loading actions above every product pane
-// POS: [L7 Hub product] One-call explicit consent is not hidden while reviewing settings, Inspector or collaboration
 //go:build desktop
 
 package hubdesktop

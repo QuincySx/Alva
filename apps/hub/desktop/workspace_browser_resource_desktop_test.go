@@ -1,6 +1,3 @@
-// INPUT: Local HTTP fixture, real workspace views and MyGo headless controls.
-// OUTPUT: Browser tab reachability, encoded text, clickable links, history and request cancellation regressions.
-// POS: [L7 Hub UI tests] Uses loopback HTTP with no external pages, browser process or native WebView.
 //go:build desktop
 
 package hubdesktop

@@ -1,6 +1,3 @@
-// INPUT: A real project PDF, isolated system decoder and MyGo file panel.
-// OUTPUT: Coverage for project selection, native page pixels and returning to raw bytes.
-// POS: [L7 Hub UI tests] Exercises the native reader without opening an OS window.
 //go:build desktop && darwin
 
 package hubdesktop

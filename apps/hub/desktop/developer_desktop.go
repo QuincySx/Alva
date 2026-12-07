@@ -1,6 +1,3 @@
-// INPUT: Shared developer job owner, explicitly configured model targets and native control drafts.
-// OUTPUT: Provider model-test entry, cold plans, integration/task/tool/Agent evaluation and offline workbench controls.
-// POS: [L7 Hub UI] Application-level developer options work without a chat session and never execute on observation.
 //go:build desktop
 
 package hubdesktop

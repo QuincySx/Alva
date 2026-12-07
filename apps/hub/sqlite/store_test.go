@@ -1,6 +1,3 @@
-// INPUT: testing, actual private SQLite and deterministic EngineRuntime fixtures
-// OUTPUT: durable product routing, reversible branches, safe fallback, recovery and scope regressions
-// POS: [L7 Hub product] Product state-machine tests separate from native Agent execution facts
 package sqlite
 
 import (
@@ -44,6 +41,7 @@ func complete(t *testing.T, s *Store, claim hub.Claim, native string) {
 	}
 }
 func TestReversibleBranchesKeepNativeIdentityAndDeltaHandoff(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	ctx := context.Background()
 	session, err := s.CreateSession(ctx, "fixture", t.TempDir(), target("a"))
@@ -113,6 +111,7 @@ func (s failingStore) Detail(ctx context.Context, id string) (hub.Detail, error)
 	return s.Store.Detail(ctx, id)
 }
 func TestRuntimeCommitOrFallbackReadFailureNeverLeavesTurnRunning(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"terminal commit", "fallback detail"} {
 		t.Run(mode, func(t *testing.T) {
 			store := newStore(t)
@@ -152,6 +151,7 @@ func TestRuntimeCommitOrFallbackReadFailureNeverLeavesTurnRunning(t *testing.T) 
 type executionOnlyStore struct{ hub.ExecutionStore }
 
 func TestRuntimeReturnedFailureAfterCompletionCannotLeaveSuccessfulTurn(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := newStore(t)
 	s, err := store.CreateSession(ctx, "terminal owner failure", t.TempDir(), target("fixture"))
@@ -192,6 +192,7 @@ func TestRuntimeReturnedFailureAfterCompletionCannotLeaveSuccessfulTurn(t *testi
 	}
 }
 func TestLargeBranchGapUsesBoundedExplicitHandoffInsteadOfLockingAdmission(t *testing.T) {
+	t.Parallel()
 	store := newStore(t)
 	ctx := context.Background()
 	session, err := store.CreateSession(ctx, "fixture", t.TempDir(), target("a"))
@@ -225,6 +226,7 @@ func TestLargeBranchGapUsesBoundedExplicitHandoffInsteadOfLockingAdmission(t *te
 	}
 }
 func TestHubCancellationDoesNotHideIndependentEngineFailure(t *testing.T) {
+	t.Parallel()
 	store := newStore(t)
 	ctx := context.Background()
 	product, err := store.CreateSession(ctx, "cancel", t.TempDir(), target("a"))
@@ -267,6 +269,7 @@ func (r runtimeFunc) Capabilities() engine.Capabilities {
 	return engine.Capabilities{Streaming: true, Cancel: true, Resume: true, ToolControl: r.control}
 }
 func TestFallbackSameTurnRequiresExactApprovalAndNoSideEffects(t *testing.T) {
+	t.Parallel()
 	for _, sideEffects := range []bool{false, true} {
 		name := "safe"
 		if sideEffects {
@@ -332,6 +335,7 @@ func TestFallbackSameTurnRequiresExactApprovalAndNoSideEffects(t *testing.T) {
 	}
 }
 func TestRecoveryAndExclusiveDatabaseOwnership(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := filepath.Join(t.TempDir(), "private")
 	s, err := Open(ctx, dir)
@@ -363,6 +367,7 @@ func TestRecoveryAndExclusiveDatabaseOwnership(t *testing.T) {
 	}
 }
 func TestForeignReferenceAndStaleAttemptCannotWrite(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	ctx := context.Background()
 	session, err := s.CreateSession(ctx, "scope", t.TempDir(), target("a"))
@@ -389,6 +394,7 @@ func TestForeignReferenceAndStaleAttemptCannotWrite(t *testing.T) {
 }
 
 func TestRuntimeLatchesRejectedEngineEvents(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := newStore(t)
 	session, err := store.CreateSession(ctx, "fixture", t.TempDir(), target("a"))
@@ -421,6 +427,7 @@ func TestRuntimeLatchesRejectedEngineEvents(t *testing.T) {
 }
 
 func TestOpenRejectsUnrecognizedUnversionedDatabase(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := filepath.Join(t.TempDir(), "private")
 	db, err := private.Open(ctx, dir, "product.sqlite")
@@ -456,6 +463,7 @@ func TestOpenRejectsUnrecognizedUnversionedDatabase(t *testing.T) {
 }
 
 func TestRuntimeSerializesEngineCallbacksAndRejectsLateEvents(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := newStore(t)
 	session, err := store.CreateSession(ctx, "fixture", t.TempDir(), target("a"))

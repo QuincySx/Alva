@@ -1,6 +1,3 @@
-// INPUT: A temporary repository, a delayed approved Git review source and the headless workspace.
-// OUTPUT: Pinned comparison identity, restore, budget, and stale-read isolation regressions.
-// POS: [L7 Hub UI tests] Exercises read-only Git tabs without user files, accounts or OS windows.
 //go:build desktop
 
 package hubdesktop

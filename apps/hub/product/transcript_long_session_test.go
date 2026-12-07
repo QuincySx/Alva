@@ -1,6 +1,3 @@
-// INPUT: Actual private product SQLite through BeginTurn/Record/FinishTurn, directly inserted legacy rows and optional synthetic GiB history
-// OUTPUT: Long-session gate: superseded deltas deleted, Tail shows the conversation, Older stays byte-bounded and streaming keeps its user block
-// POS: [L7 Hub product] CI gate for the Message Stream data path; ALVA_LONG_SESSION_GIB adds the full-size run outside CI
 package product
 
 import (
@@ -117,6 +114,7 @@ func visibleMessages(blocks []Block) int {
 }
 
 func TestLongSessionTranscriptGate(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	gib := 0.0
 	if value := os.Getenv("ALVA_LONG_SESSION_GIB"); value != "" {

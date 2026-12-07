@@ -1,6 +1,3 @@
-// INPUT: hub_team DescribeEffect for read and mutating actions
-// OUTPUT: Regression that every non-read Team action declares Billable so no permission tier auto-approves it
-// POS: [L7 Hub product test] Worker creation can incur metered cost; the tool declares it instead of the host matching its name
 package product
 
 import (
@@ -11,6 +8,7 @@ import (
 )
 
 func TestTeamToolDeclaresMutationsBillable(t *testing.T) {
+	t.Parallel()
 	tool := &TeamTool{}
 	for _, action := range []string{"add", "assign", "stop", "remove"} {
 		effect := tool.DescribeEffect(wire.ToolCall{ID: "c", Name: "hub_team", Arguments: []byte(`{"action":"` + action + `"}`)})

@@ -1,6 +1,3 @@
-// INPUT: Approved ExternalEngine snapshots, the selected binding factory, saved hub.LocalEngines and localcli detection
-// OUTPUT: Application.installExternal (one registration path for flags and saved choices), the Codex/Claude/Pi local-account mapping and the live LocalEnginesService wiring
-// POS: [L7 Hub product] Saved "使用本机账号" choices become the same ExternalEngine registration as the --*-command flags (Claude adds its native profile); no CLI starts here
 package bootstrap
 
 import (

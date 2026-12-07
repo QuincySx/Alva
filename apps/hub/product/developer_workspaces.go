@@ -1,6 +1,3 @@
-// INPUT: Explicit repository/tab stores, approved Git source, captured home draft and caller context.
-// OUTPUT: DeveloperWorkspaces and ConversationTabs services with CAS, atomic first-Send receipts and joined shutdown.
-// POS: [L7 product service] Read-only live Git navigation and conversation-view metadata never own execution.
 package product
 
 import (

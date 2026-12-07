@@ -1,6 +1,3 @@
-// INPUT: T06 fixture, Tool declarations, model requests and isolated report files.
-// OUTPUT: Opt-in cold recipe, operator guidance receipts and bounded report evidence.
-// POS: [application developer tools] Owns the explicitly enabled T06 audit history for one developer job.
 package developer
 
 import (

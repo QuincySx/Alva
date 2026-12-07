@@ -1,6 +1,3 @@
-// INPUT: Actual native controls, fake local recorders and explicit delayed cleanup or transcript facts.
-// OUTPUT: Draft-only adoption, edit/session isolation, independent Stop/Cancel and real close ownership regressions.
-// POS: [L7 Hub UI tests] Never requests microphone permission, records sound or calls an external model.
 //go:build desktop
 
 package hubdesktop

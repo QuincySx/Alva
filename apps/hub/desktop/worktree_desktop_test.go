@@ -1,6 +1,3 @@
-// INPUT: MyGo actual input Tester, explicit fixture Git and durable product worktree service
-// OUTPUT: No-start isolation/evidence controls, explicit raw page and two-step real file adoption regression
-// POS: [L7 Hub product] Headless native controls do not claim OS window QA, autonomous Worker edits or model verification
 //go:build desktop
 
 package hubdesktop

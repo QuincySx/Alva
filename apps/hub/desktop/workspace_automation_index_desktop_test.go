@@ -1,6 +1,3 @@
-// INPUT: Actual saved paused schedules, home controls and explicit scope navigation.
-// OUTPUT: Home-reachable global index and existing-owner chooser without implicit execution.
-// POS: [L7 Hub UI tests] Uses real product persistence and no OS window or model account.
 //go:build desktop
 
 package hubdesktop

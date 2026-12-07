@@ -1,6 +1,3 @@
-// INPUT: Explicit factories, opaque provider contracts and real local demo model/tool execution.
-// OUTPUT: End-to-end selected-provider use, missing/error no-fallback and retained failed-close ownership regressions.
-// POS: [L7 assembly acceptance] Verifies that plugging a component decides storage throughout the running product.
 package bootstrap
 
 import (
@@ -15,6 +12,7 @@ import (
 )
 
 func TestProgramSelectedStorageFlowsThroughActualTurn(t *testing.T) {
+	t.Parallel()
 	var selected *storagecontract.Provider
 	calls := 0
 	directory := filepath.Join(t.TempDir(), "program")
@@ -61,6 +59,7 @@ func TestProgramSelectedStorageFlowsThroughActualTurn(t *testing.T) {
 }
 
 func TestMissingOrFailedStorageFactoryHasNoFallback(t *testing.T) {
+	t.Parallel()
 	directory := filepath.Join(t.TempDir(), "unopened")
 	if app, err := Open(t.Context(), Config{DataDirectory: directory, Demo: true}); err == nil {
 		app.Close(t.Context())
@@ -94,6 +93,7 @@ func (s *failedProductClose) Close() error {
 	return s.ProductStorage.Close()
 }
 func TestProviderCloseFailureRetainsApplicationOwner(t *testing.T) {
+	t.Parallel()
 	failure := errors.New("selected provider close incomplete")
 	var selected *failedProductClose
 	app, err := Open(t.Context(), Config{DataDirectory: filepath.Join(t.TempDir(), "private"), Demo: true, OpenStores: func(ctx context.Context, path string) (Stores, error) {
@@ -132,6 +132,7 @@ func (s *failedBindingClose) Close() error {
 }
 
 func TestFailedBindingFactoryRetainsExactPartialComponent(t *testing.T) {
+	t.Parallel()
 	openFailure := errors.New("selected binding provider partially opened")
 	closeFailure := errors.New("partial binding cleanup incomplete")
 	var selected *failedBindingClose

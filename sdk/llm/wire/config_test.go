@@ -1,6 +1,3 @@
-// INPUT: encoding/json, math, reflect, testing
-// OUTPUT: Model config optional/allowlist ownership and reasoning validation regressions
-// POS: [L0 foundation] Pins per-request typed settings without transport defaults or ambiguous empty tool permissions.
 package wire
 
 import (

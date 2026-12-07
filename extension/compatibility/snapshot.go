@@ -1,6 +1,3 @@
-// INPUT: Explicit workspace, Config, pinned Skill repositories and rule/agent files.
-// OUTPUT: Snapshot, Open, OpenFile, Receipt, Fingerprint and owned Close.
-// POS: [L4 extension] Freezes selected instructions per turn; resource bytes remain explicit on-demand reads.
 package compatibility
 
 import (

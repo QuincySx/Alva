@@ -1,6 +1,3 @@
-// INPUT: Actual native SQLite facts beyond the 4096-record restore budget, counting/fault-injecting storage wrappers and real shell tools
-// OUTPUT: Snapshot-based recovery, one-time paged pre-snapshot rebuild equal to the former full scan, and atomic fact+snapshot regressions
-// POS: [L4 extension] Proves first shell binding in long sessions reads one snapshot, never the whole history, and never splits ownership evidence.
 package shell
 
 import (

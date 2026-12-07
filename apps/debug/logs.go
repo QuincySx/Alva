@@ -1,6 +1,3 @@
-// INPUT: Explicit diagnostic slog events, runtime level selection and configured credential literals
-// OUTPUT: Bounded monotonic LogPage and slog.Handler with private-field redaction
-// POS: [L6 diagnostics] No global stdout/provider capture, raw action arguments or ambient secret discovery.
 package debug
 
 import (

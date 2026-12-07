@@ -1,6 +1,3 @@
-// INPUT: testing
-// OUTPUT: Task transition contract regressions
-// POS: [L2.3 agent contracts] Agent task semantics stay above the kernel and reject terminal-state resurrection.
 package abi
 
 import "testing"

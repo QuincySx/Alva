@@ -1,6 +1,3 @@
-// INPUT: Explicit ordinary-session schedule drafts, pinned routes and normal Hub execution owner
-// OUTPUT: Paused-first automation facts, separate durable contract and atomic scheduled Turn admission
-// POS: [L7 Hub product] Pure L7 product scheduling vocabulary; no timers, OS service or SDK policy in the core
 package hub
 
 import (

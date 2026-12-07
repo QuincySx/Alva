@@ -1,6 +1,3 @@
-// INPUT: context, errors, io, sync/atomic, testing, time, agent/core, kernel/abi, kernel/bus, kernel/core, llm/wire
-// OUTPUT: Duplex input/output, joined cancellation and unsupported-middleware rejection probes
-// POS: [architecture / executable probes] Demonstrates an optional transport plus replacement loop and explicitly exposes default-loop semantics that are not inherited.
 package extensibility_test
 
 import (

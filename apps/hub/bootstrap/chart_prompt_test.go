@@ -1,6 +1,3 @@
-// INPUT: Actual registered Alva factory, product DataBlockInstructions (chart, table and HTML formats) and one recording local HTTP model
-// OUTPUT: The chart, table and HTML block formats reach the real request body once, after an intact session SystemPrompt, with or without one
-// POS: [L7 Hub assembly tests] Proves the prompt part is delivered to the model, not merely registered
 package bootstrap
 
 import (
@@ -19,6 +16,7 @@ import (
 )
 
 func TestAlvaRequestBodyCarriesDataBlockFormatsAfterSessionSystemPrompt(t *testing.T) {
+	t.Parallel()
 	bodies := make(chan []byte, 4)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var raw json.RawMessage

@@ -1,6 +1,3 @@
-// INPUT: Strict bounded JSON, relative project paths and branch-owned artifact references
-// OUTPUT: MediaBlock, ParseMediaBlock, MediaInstructions and bounded committed artifact reads
-// POS: [L7 Hub product] Validates inline media selections before any desktop decoder sees bytes.
 package product
 
 import (

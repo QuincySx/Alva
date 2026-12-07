@@ -1,6 +1,3 @@
-// INPUT: A trailing action inside an input box (reveal, clear), an accessible name and an icon.
-// OUTPUT: InlineAction: a 14px icon with no fill, hover only changing color, a hit area as tall as the input and an inset focus stroke.
-// POS: [L7 Kit] The shared lightweight in-field action; its focus indicator is drawn inside the box so it never stacks on the input's own border.
 //go:build desktop
 
 package kit

@@ -1,6 +1,3 @@
-// INPUT: Explicit native CLI recipe, supplied storage, human handlers, workspace capabilities and optional durable controller.
-// OUTPUT: Per-turn Agent/plugin assembly and a process owner that joins execution before closing shared resources.
-// POS: [L6 application] Keeps remote plugins fresh per turn, claims before startup and retains failed cleanup ownership.
 package main
 
 import (

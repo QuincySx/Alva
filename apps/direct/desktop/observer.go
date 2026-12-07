@@ -1,6 +1,3 @@
-// INPUT:  context, errors, time, host.Controller
-// OUTPUT: bounded snapshot-reconciling presentation observer
-// POS: [L6 application]    Framework-independent subscription lifecycle that never owns execution
 package desktop
 
 import (

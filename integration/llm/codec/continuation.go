@@ -1,6 +1,3 @@
-// INPUT: Native request/response JSON at explicit protocol-owned continuation paths.
-// OUTPUT: Private conservative cross-protocol continuation-state loss rejection.
-// POS: [integration / protocol codec] Covers native signed/encrypted state that cross-protocol conversion cannot preserve.
 package codec
 
 import "encoding/json"

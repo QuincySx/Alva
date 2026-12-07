@@ -1,6 +1,3 @@
-// INPUT: testing, kernel/abi/sessiontest, kernel/abi
-// OUTPUT: MemorySession conformance against the public backend contract suite
-// POS: [L2.5 SDK assembly testing] Runs the same semantics as native and third-party logs.
 package core_test
 
 import (

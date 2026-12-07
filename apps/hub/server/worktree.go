@@ -1,6 +1,3 @@
-// INPUT: Authenticated owned Lead/Team/Worker, operator-approved Git and exact saved evidence/revision
-// OUTPUT: Shared product provision/preview/patch/adopt HTTP operations without client host paths
-// POS: [L7 Hub product] Explicit filesystem changes use the same execution owner and review evidence as native UI.
 package server
 
 import "net/http"

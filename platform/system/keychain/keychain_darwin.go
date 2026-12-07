@@ -1,6 +1,3 @@
-// INPUT: purego, macOS Security.framework SecItem* and CoreFoundation value constructors
-// OUTPUT: darwin System vault of generic-password items in the user's login keychain
-// POS: [platform / OS primitive] Values pass only through CFData; nothing is written to the product data directory
 //go:build darwin
 
 package keychain

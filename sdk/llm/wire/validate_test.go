@@ -1,6 +1,3 @@
-// INPUT: encoding/json, testing
-// OUTPUT: Invalid UTF-8 rejection before JSON byte normalization regressions
-// POS: [L0 foundation] Invalid arguments/provider continuation/provenance cannot silently change bytes before replay or execution.
 package wire
 
 import (

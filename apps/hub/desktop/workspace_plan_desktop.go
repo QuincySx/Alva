@@ -1,6 +1,3 @@
-// INPUT: Page-local home intent, asynchronously loaded native settings and the actual saved branch/Turn state.
-// OUTPUT: Explicit Plan menu choice that keeps the permission tier, truthful next-turn policy descriptions and successful-store-only UI snapshots.
-// POS: [L7 Hub UI] Home selection is a draft; saved-session policy changes go through the shared product service.
 //go:build desktop
 
 package hubdesktop

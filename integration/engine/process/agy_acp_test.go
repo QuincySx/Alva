@@ -1,6 +1,3 @@
-// INPUT: Owned fake `agy acp` subprocess speaking ACP v1 JSON-RPC, locked temporary native HOME and real Adapter execution
-// OUTPUT: End-to-end regressions for Antigravity launch args, env sanitization, native profile check, version gate, streaming, tool normalization, one-shot approvals, interaction_* questions, session/resume, pseudo-success notice failures and cancellation
-// POS: [integration / native external-engine adapter tests] Proves Antigravity ACP integration without touching the user's real agy binary, credentials or Google account
 package process
 
 import (
@@ -242,6 +239,7 @@ func agyFixtureAdapter(t *testing.T, mode string, extraEnv map[string]string) (*
 }
 
 func TestAgyACPLaunchArgsClientInfoStreamingToolsAndResume(t *testing.T) {
+	t.Parallel()
 	scratch := t.TempDir()
 	argvFile := filepath.Join(scratch, "argv.json")
 	envFile := filepath.Join(scratch, "env.json")
@@ -354,6 +352,7 @@ func TestAgyACPLaunchArgsClientInfoStreamingToolsAndResume(t *testing.T) {
 }
 
 func TestAgyACPPermissionOneShotAndWarning(t *testing.T) {
+	t.Parallel()
 	outcomeFile := filepath.Join(t.TempDir(), "outcome.json")
 	a, _ := agyFixtureAdapter(t, "permission", map[string]string{"ALVA_AGY_OUTCOME_FILE": outcomeFile})
 	var warningSeen bool
@@ -400,6 +399,7 @@ func TestAgyACPPermissionOneShotAndWarning(t *testing.T) {
 }
 
 func TestAgyACPInteractionQuestionNeverAutoApproved(t *testing.T) {
+	t.Parallel()
 	outcomeFile := filepath.Join(t.TempDir(), "outcome.json")
 	a, _ := agyFixtureAdapter(t, "question", map[string]string{"ALVA_AGY_OUTCOME_FILE": outcomeFile})
 	var sawQuestion, sawPermission bool
@@ -437,6 +437,7 @@ func TestAgyACPInteractionQuestionNeverAutoApproved(t *testing.T) {
 }
 
 func TestAgyACPVersionGateAndPseudoSuccessNotices(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		mode string
 		want engine.FailureKind
@@ -472,6 +473,7 @@ func TestAgyACPVersionGateAndPseudoSuccessNotices(t *testing.T) {
 }
 
 func TestAgyACPCancellation(t *testing.T) {
+	t.Parallel()
 	a, _ := agyFixtureAdapter(t, "cancel", nil)
 	var cancelOnce sync.Once
 	var errEvent engine.Event
@@ -501,6 +503,7 @@ func TestAgyACPCancellation(t *testing.T) {
 }
 
 func TestAgyNativeProfileSanitizesEnvAndNeverReadsProfileFiles(t *testing.T) {
+	t.Parallel()
 	home, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -572,6 +575,7 @@ func TestAgyNativeProfileSanitizesEnvAndNeverReadsProfileFiles(t *testing.T) {
 }
 
 func TestAgySemverComparison(t *testing.T) {
+	t.Parallel()
 	if cmp, ok := compareSemver("1.5.20", "1.5.5"); !ok || cmp <= 0 {
 		t.Fatalf("1.5.20 vs 1.5.5 = (%d, %v)", cmp, ok)
 	}

@@ -1,6 +1,3 @@
-// INPUT: Actual shared bootstrap, private stores, local SSE tools and MyGo headless controls.
-// OUTPUT: Opt-in, cross-window wait observation, bound drafts, stale-read exclusion and explicit continuation acceptance.
-// POS: [L7 native UI acceptance] Tests real execution ownership through widgets; OS window/pixel QA remains separate.
 //go:build desktop
 
 package hubdesktop

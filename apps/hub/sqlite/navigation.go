@@ -1,6 +1,3 @@
-// INPUT: Saved ordinary-session workspace metadata and the bounded automation table.
-// OUTPUT: Stable workspace/path pages, exact workspace session pages and a cold global schedule index.
-// POS: [L7 SQLite product provider] Reuses session/automation policies; navigation never executes or scans user directories.
 package sqlite
 
 import (

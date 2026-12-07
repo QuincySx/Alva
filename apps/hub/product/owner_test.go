@@ -1,6 +1,3 @@
-// INPUT: concurrentOwner and serialOwner lifecycle helpers
-// OUTPUT: Regression tests for admission, cancel-and-join close and per-owner closed errors
-// POS: [L7 Hub product test] Pins the shared lifecycle every storage/Git owner service delegates to.
 package product
 
 import (
@@ -11,6 +8,7 @@ import (
 )
 
 func TestConcurrentOwnerCloseCancelsAndJoinsAdmittedCalls(t *testing.T) {
+	t.Parallel()
 	closedErr := errors.New("owner closed")
 	owner := newConcurrentOwner(closedErr)
 	ctx, end, err := owner.begin(t.Context())
@@ -35,6 +33,7 @@ func TestConcurrentOwnerCloseCancelsAndJoinsAdmittedCalls(t *testing.T) {
 }
 
 func TestConcurrentOwnerAdmitsMultipleCalls(t *testing.T) {
+	t.Parallel()
 	owner := newConcurrentOwner(errors.New("closed"))
 	_, endA, errA := owner.begin(t.Context())
 	_, endB, errB := owner.begin(t.Context())
@@ -49,6 +48,7 @@ func TestConcurrentOwnerAdmitsMultipleCalls(t *testing.T) {
 }
 
 func TestSerialOwnerQueuesAndCloseJoinsAdmittedCall(t *testing.T) {
+	t.Parallel()
 	closedErr := errors.New("serial closed")
 	owner := newSerialOwner(closedErr)
 	first, err := owner.acquire(t.Context())
@@ -78,6 +78,7 @@ func TestSerialOwnerQueuesAndCloseJoinsAdmittedCall(t *testing.T) {
 }
 
 func TestSerialOwnerRejectsCancelledCallerWithoutHoldingAccess(t *testing.T) {
+	t.Parallel()
 	owner := newSerialOwner(errors.New("closed"))
 	cancelled, cancel := context.WithCancel(t.Context())
 	cancel()

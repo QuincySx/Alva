@@ -1,6 +1,3 @@
-// INPUT: ParseChart, ChartInstructions and DataBlocksPlugin with literal chart block texts
-// OUTPUT: Valid sample per type, every limit, non-finite numbers, shape/emptiness/unknown-field rejection and prompt registration
-// POS: [L7 Hub product tests] The chart format and its model-facing description stay one checked contract
 package product
 
 import (
@@ -28,6 +25,7 @@ func chartLabels(n int) string {
 }
 
 func TestParseChartAcceptsEachType(t *testing.T) {
+	t.Parallel()
 	bar, err := ParseChart(`{"type":"bar","title":"月销售额","x":["1月","2月","3月"],"series":[{"name":"A","data":[12,18,9]},{"name":"B","data":[3,null,-4]}],"unit":"万元","stacked":true}`)
 	if err != nil || bar.Type != ChartBar || !bar.Stacked || bar.Title != "月销售额" || bar.Unit != "万元" || len(bar.Labels) != 3 || len(bar.Series) != 2 || !math.IsNaN(bar.Series[1].Values[1]) || bar.Series[1].Values[2] != -4 || bar.XValues != nil {
 		t.Fatal("bar", bar, err)
@@ -55,6 +53,7 @@ func TestParseChartAcceptsEachType(t *testing.T) {
 }
 
 func TestParseChartEnforcesEveryLimit(t *testing.T) {
+	t.Parallel()
 	series := func(n int) string {
 		return chartNumbers(n, func(int) string { return `{"data":[1]}` })
 	}
@@ -100,6 +99,7 @@ func TestParseChartEnforcesEveryLimit(t *testing.T) {
 }
 
 func TestParseChartRejectsMalformedData(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct{ text, want string }{
 		"overflow number":  {`{"type":"bar","x":["a"],"series":[{"data":[1e400]}]}`, "series 1 的第 1 个值不是有限数"},
 		"overflow x":       {`{"type":"line","x":[1,-1e999],"series":[{"data":[1,2]}]}`, "x 的第 2 项不是有限数"},
@@ -170,6 +170,7 @@ func (m *promptCaptureModel) Stream(_ context.Context, request abi.ModelRequest,
 }
 
 func TestChartInstructionsDescribeTheParsedFormat(t *testing.T) {
+	t.Parallel()
 	if n := len(ChartInstructions); n < 400 || n > 800 {
 		t.Fatal("model-facing chart description should stay near 600 bytes", n)
 	}

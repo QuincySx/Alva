@@ -1,6 +1,3 @@
-// INPUT: Temporary product storage with saved local engines, fake CLI executables that record any non-version run and stubbed detection
-// OUTPUT: Saved-choice registration at Open, live enable/disable/re-enable, restart on a changed snapshot, flags winning and missing executables
-// POS: [L7 Hub product test] Saved "使用本机账号" choices register exactly like the flags and never start a CLI
 package bootstrap
 
 import (
@@ -73,6 +70,7 @@ func localRowState(t *testing.T, service *product.HubService, vendor string) pro
 }
 
 func TestSavedLocalEngineRegistersAtOpenLikeFlagsWithoutStartingIt(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	directory := filepath.Join(root, "data")
 	marker := filepath.Join(root, "started")
@@ -119,6 +117,7 @@ func TestSavedLocalEngineRegistersAtOpenLikeFlagsWithoutStartingIt(t *testing.T)
 }
 
 func TestLocalEngineLiveEnableDisableReenableAndRestart(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	home := filepath.Join(root, "home")
 	if err := os.MkdirAll(filepath.Join(home, ".codex"), 0o700); err != nil {
@@ -186,6 +185,7 @@ func TestLocalEngineLiveEnableDisableReenableAndRestart(t *testing.T) {
 }
 
 func TestLocalEngineFlagsWinAndMissingExecutableDoesNotBlockOpen(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	directory := filepath.Join(root, "data")
 	marker := filepath.Join(root, "started")
@@ -220,6 +220,7 @@ func TestLocalEngineFlagsWinAndMissingExecutableDoesNotBlockOpen(t *testing.T) {
 }
 
 func TestInjectedEnginePluginLifecycle(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	binary := filepath.Join(root, "fixture-engine")
 	if err := os.WriteFile(binary, []byte(`#!/bin/sh

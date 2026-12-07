@@ -1,6 +1,3 @@
-// INPUT: Authenticated application-scoped HTTP and the shared preference service.
-// OUTPUT: GET/PATCH preferences with strict JSON and optimistic conflict responses.
-// POS: [L7 transport] Reuses product policy and never opens SQLite or edits session configuration.
 package server
 
 import (

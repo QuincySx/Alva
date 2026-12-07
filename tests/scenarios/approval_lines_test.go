@@ -1,6 +1,3 @@
-// INPUT: hubFixture real Alva assembly, fakeModel write/shell calls and the unified interaction read/answer
-// OUTPUT: Scenarios for the settled approval line and the waiting card's tool display
-// POS: [scenario] What the conversation keeps after the user decides an Alva approval.
 package scenarios
 
 import (
@@ -17,6 +14,7 @@ import (
 // one-line "allowed/denied" record stays in the conversation, like for an
 // external engine.
 func TestAlvaApprovalLeavesAllowedAndDeniedLines(t *testing.T) {
+	t.Parallel()
 	workspace := t.TempDir()
 	model := newFakeModel(t, provider.OpenAIChatKind,
 		call("c-edit", "write_file", `{"path":"a.go","content":"package a"}`),

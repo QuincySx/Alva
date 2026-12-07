@@ -1,6 +1,3 @@
-// INPUT: One actual product transaction and committed Team/Worker queue metadata
-// OUTPUT: Lead/full-team or Worker/self-only handoff snapshots with bounded task/evidence indices
-// POS: [L7 Hub product] Reads no native logs, attachment bytes, task prose or external engine state and starts no work
 package sqlite
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: testing and the engine context report contract
-// OUTPUT: ContextReport validation and stream placement regressions
-// POS: [L4.5 engine contract testing] Reports stay measured, bounded and attached only to context updates.
 package engine
 
 import (

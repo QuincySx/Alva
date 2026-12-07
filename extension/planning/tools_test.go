@@ -1,6 +1,3 @@
-// INPUT: context, JSON, errors, testing, portable planning/reference capabilities and memory-only SDK.
-// OUTPUT: Standalone workflow execution, retained detail and admission/failure regressions.
-// POS: [L4 extension] Real custom business state is consumed without native storage, Guard, cwd or Plugin hooks.
 package planning_test
 
 import (

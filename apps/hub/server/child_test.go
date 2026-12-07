@@ -1,6 +1,3 @@
-// INPUT: Real HTTP provider/tool loop and authenticated child approvals/typed Inspector routes
-// OUTPUT: Native child HITL, owner isolation and explicit bounded ancestry-only body access regressions
-// POS: [L7 Hub product] Recursive transport acceptance cannot promote child logs or permissions into the parent model
 package server
 
 import (
@@ -41,6 +38,7 @@ func httpApproval(t *testing.T, f *fixture, id string) security.ApprovalRequest 
 }
 
 func TestHTTPNativeChildApprovalAndColdTypedInspector(t *testing.T) {
+	t.Parallel()
 	var calls atomic.Int32
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var input struct {

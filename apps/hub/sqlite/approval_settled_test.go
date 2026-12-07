@@ -1,6 +1,3 @@
-// INPUT: A real product SQLite store with a running Attempt and committed tool_start entries
-// OUTPUT: RecordApprovalSettled ToolDisplay lookup, redaction-safe bound and the per-attempt cap
-// POS: [L7 storage test] A settled Alva approval line is bounded stored history, never an unbounded increment.
 package sqlite
 
 import (
@@ -14,6 +11,7 @@ import (
 )
 
 func TestRecordApprovalSettledTakesDisplayFromTheCallAndIsCapped(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := newStore(t)
 	p, err := s.CreateSession(ctx, "approval lines", t.TempDir(), target("alva"))

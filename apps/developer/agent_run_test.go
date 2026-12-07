@@ -1,6 +1,3 @@
-// INPUT: Scripted models, real SDK Agent and the isolated release task fixture.
-// OUTPUT: End-to-end checks for model-chosen tool paths, workspace boundaries and request limits.
-// POS: [application developer agent] Verifies actual tool receipts and artifact scoring across model rounds.
 package developer
 
 import (

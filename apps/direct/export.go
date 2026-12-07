@@ -1,6 +1,3 @@
-// INPUT: Selected owned direct session, explicit snapshot/child scope and private application directory
-// OUTPUT: ExportInspector writes a bounded redacted JSONL file only after complete bundle verification
-// POS: [L6 application] Native direct export never imports Hub policy or turns references into automatic file/media reads.
 package direct
 
 import (

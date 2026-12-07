@@ -1,6 +1,3 @@
-// INPUT: encoding/json, testing
-// OUTPUT: Indexed interleaving, slot uniqueness/mode/bounds and deep ownership regressions
-// POS: [L0 foundation] Canonical persisted block order is independent of parallel provider arrival/completion order.
 package wire
 
 import (

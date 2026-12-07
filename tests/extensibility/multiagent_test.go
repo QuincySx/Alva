@@ -1,6 +1,3 @@
-// INPUT: context, errors, reflect, sync, sync/atomic, testing, time, agent/core, agent/graph, kernel/abi, llm/wire
-// OUTPUT: Independent-agent BSP scheduling, session isolation and cancellation join probes
-// POS: [architecture / executable probes] Composes the existing graph with real standard agent loops outside the kernel.
 package extensibility_test
 
 import (

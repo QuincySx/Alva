@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, errors, testing, Task/core, kernel/bus/wire and native session fixtures; portable capability contracts
-// OUTPUT: Actual Service replacement, authority retention and default state isolation regressions
-// POS: [L4 extension] A configured planning backend owns business state while the existing native log owns execution and reference evidence.
 package native
 
 import (

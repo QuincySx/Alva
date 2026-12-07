@@ -1,6 +1,3 @@
-// INPUT: The selected task, SettingsService.Load/Approve in application scope and native MyGo controls
-// OUTPUT: One line above the composer when MCP servers or hooks of the effective settings wait for approval in this workspace, with a confirmed approve action
-// POS: [L7 Hub UI] Only a view over the existing workspace approval flow; it never approves silently and never changes settings
 //go:build desktop
 
 package hubdesktop

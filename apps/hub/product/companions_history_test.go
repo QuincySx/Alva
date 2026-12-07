@@ -1,6 +1,3 @@
-// INPUT: Temporary product/native stores, actual local fixture sends, deleted identities and bounded history pages.
-// OUTPUT: Exact-Turn publication and reopened discoverable private/group history with zero new execution.
-// POS: [L7 product tests] Local fixtures only; deleted history never restores account or Attempt admission.
 package product
 
 import (
@@ -37,6 +34,7 @@ func (s *companionPagedReplyStore) HistoryBefore(context.Context, string, uint64
 }
 
 func TestCompanionPublicationFindsOriginalTurnBehindNewerHistory(t *testing.T) {
+	t.Parallel()
 	for _, missing := range []bool{false, true} {
 		t.Run(map[bool]string{false: "original-found", true: "missing-rejected"}[missing], func(t *testing.T) {
 			s, requests := companionServiceFixture(t)
@@ -58,6 +56,7 @@ func TestCompanionPublicationFindsOriginalTurnBehindNewerHistory(t *testing.T) {
 }
 
 func TestCompanionDeletedHistoryReopensWithoutRestoringExecution(t *testing.T) {
+	t.Parallel()
 	s, requests := companionServiceFixture(t)
 	ctx := t.Context()
 	p := saveCompanion(t, s, "deleted companion")

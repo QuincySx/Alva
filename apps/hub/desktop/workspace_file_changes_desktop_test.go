@@ -1,6 +1,3 @@
-// INPUT: Temporary Git repositories, shared Git review and workspace services, and the Hub desktop test fixture.
-// OUTPUT: Regressions for staged and unstaged diff, editing an already-modified file, untracked and removed files, and clean/restored pins.
-// POS: [L7 Hub UI tests] Exercise live, read-only Git observation without a native window or user repository.
 //go:build desktop
 
 package hubdesktop

@@ -1,6 +1,3 @@
-// INPUT: Granted workspace host operations, explicit security Guard, references and kernel Tool contracts
-// OUTPUT: FileTools with bounded model arguments, reference-first reads and backup-before-write policy
-// POS: [L4 extension] Adapts native filesystem capabilities to model calls without exposing roots or owning grants.
 package files
 
 import (

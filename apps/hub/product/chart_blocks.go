@@ -1,6 +1,3 @@
-// INPUT: encoding/json tokens, math, strconv and unicode/utf8
-// OUTPUT: Chart/ChartSeries/ChartPoint/ChartType, ParseChart and ChartInstructions (DataBlocksPlugin delivers it)
-// POS: [L7 Hub product] The one chart data-block format: strict pure parser, its limits and the only model-facing description kept together
 package product
 
 import (

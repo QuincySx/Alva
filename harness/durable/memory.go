@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, sync, agent/core and kernel/abi/wire.
-// OUTPUT: MemoryBackend with atomic snapshots/delivery and exclusive process-lifetime claims.
-// POS: [L5 optional harness] Volatile reference backend for custom hosts; never advertises restart durability.
 package durable
 
 import (

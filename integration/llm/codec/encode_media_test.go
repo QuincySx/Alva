@@ -1,6 +1,3 @@
-// INPUT: explicit wire payloads/provenance and metadata-only references
-// OUTPUT: Selected-media encoding, frame timestamp and no implicit delivery regressions
-// POS: [integration / protocol codec] Validate model delivery without opening files, fetching URLs or transforming bytes
 package codec
 
 import (

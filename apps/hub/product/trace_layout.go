@@ -1,6 +1,3 @@
-// INPUT: TraceStep values of one window
-// OUTPUT: TraceScale, TraceLane, TraceBar, TraceGroup and LayoutTrace normalized timeline geometry
-// POS: [L7 Hub product] UI-independent timeline placement as fractions of the axis; no drawing, I/O or MyGo
 package product
 
 import (

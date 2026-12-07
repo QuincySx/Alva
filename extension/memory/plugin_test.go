@@ -1,6 +1,3 @@
-// INPUT: testing, owned temporary files, real SQLite memory/session stores, host workspace filesystem, app recipe.
-// OUTPUT: Actual memory tools, reference-only search, atomic sync, Markdown extraction and permission regressions.
-// POS: [L4 extension] Full local memory business acceptance without external models, embeddings accounts or ambient scans.
 package memoryplugin
 
 import (

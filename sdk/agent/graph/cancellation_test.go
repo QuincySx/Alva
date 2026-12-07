@@ -1,6 +1,3 @@
-// INPUT: Real compiled graphs, explicit cancellation in callbacks and a caller-owned checkpoint recorder.
-// OUTPUT: No late node/router/checkpoint work, preserved execution errors and truthful retry/transform cancellation.
-// POS: [L3 capability acceptance] Verifies callback admission without providers, host resources or new SDK contracts.
 package graph
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: Standard flag parsing result
-// OUTPUT: FlagError maps a printed help request to successful completion
-// POS: Shared command exit behavior after a flag set stops parsing
 package cliutil
 
 import (

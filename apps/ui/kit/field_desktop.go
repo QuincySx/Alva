@@ -1,6 +1,3 @@
-// INPUT: Field title/hint/error and the control built inside it.
-// OUTPUT: Field: a labelled column that passes its Invalid/Disabled/ReadOnly/Busy state and accessible name to the control it wraps.
-// POS: [L7 Kit] The scope is a build-time stack read by Input/TextArea/Select; builds are synchronous on the UI thread, so it never leaks.
 //go:build desktop
 
 package kit

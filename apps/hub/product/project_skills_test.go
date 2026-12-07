@@ -1,6 +1,3 @@
-// INPUT: Real product fixture, saved project workspaces without a selected task, an imported repository with fake Git facts and worktree tabs, and store wrappers reporting a running task
-// OUTPUT: Project-scoped Skill listing/create/edit/archive/restore, saved-project and Git repository/worktree listing and validation, and running-task refusal regressions
-// POS: [L7 Hub product] Proves Skills are managed per project (a worktree is its own checkout) with no session ID, global root, Git call or execution
 package product
 
 import (
@@ -37,6 +34,7 @@ func (r runningProjectStore) PageWorkspaceSessions(ctx context.Context, workspac
 }
 
 func TestProjectSkillsWorkWithoutATask(t *testing.T) {
+	t.Parallel()
 	s, requests := fixture(t)
 	ctx := context.Background()
 	project := settingsSession(t, s, "project task")
@@ -99,6 +97,7 @@ func TestProjectSkillsWorkWithoutATask(t *testing.T) {
 }
 
 func TestProjectSkillsRequireASavedProject(t *testing.T) {
+	t.Parallel()
 	s, _ := fixture(t)
 	ctx := context.Background()
 	stranger := t.TempDir()
@@ -116,6 +115,7 @@ func TestProjectSkillsRequireASavedProject(t *testing.T) {
 }
 
 func TestProjectSkillChangesWaitForTheProjectsRunningTask(t *testing.T) {
+	t.Parallel()
 	s, _ := fixture(t)
 	ctx := context.Background()
 	project := settingsSession(t, s, "busy task")
@@ -164,6 +164,7 @@ func (r runningTabTaskStore) Detail(ctx context.Context, id string) (hub.Detail,
 }
 
 func TestSkillProjectsListSavedProjectsAndGitWorktrees(t *testing.T) {
+	t.Parallel()
 	s, requests := fixture(t)
 	ctx := context.Background()
 	saved := settingsSession(t, s, "ordinary task")

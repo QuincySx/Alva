@@ -1,6 +1,3 @@
-// INPUT: A native runner's committed durable checkpoint metadata.
-// OUTPUT: WaitCheckpoint (with the yielded tool calls) and optional WaitingRunner terminal receipt contract.
-// POS: [L4.5 engine contract] Execution may end waiting without claiming task success or exposing native wait payloads.
 package engine
 
 import (

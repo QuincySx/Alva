@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, errors, strings, sync/atomic, testing, agent/core, kernel/abi/bus, llm/wire
-// OUTPUT: Invocation binding, final admission, serial continuation and published failure regressions
-// POS: [L2.5 SDK acceptance] Exercises composed middleware through real loop settlement and actual models/tools.
 package core_test
 
 import (

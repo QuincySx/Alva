@@ -1,6 +1,3 @@
-// INPUT: Alva palette and spacing, Lucide ArrowUp, MyGo ButtonBase input and focus.
-// OUTPUT: JumpToLatest, the neutral floating capsule for returning to the latest messages.
-// POS: [L7 Kit] Paints a compact action while its caller owns placement and scrolling.
 //go:build desktop
 
 package kit

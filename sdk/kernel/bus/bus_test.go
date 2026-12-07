@@ -1,6 +1,3 @@
-// INPUT: testing
-// OUTPUT: Typed capability registration regressions
-// POS: [L0 foundation] Ensures bus boundaries do not degrade into last-writer-wins global state.
 package bus
 
 import (

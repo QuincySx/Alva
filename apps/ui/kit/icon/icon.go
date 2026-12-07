@@ -1,6 +1,3 @@
-// INPUT: The embedded design Lucide SVGs (lucide/) and the generated name table.
-// OUTPUT: icon.Name, Data (raw SVG bytes), Names and FlipX; the empty Name means no icon.
-// POS: [L7 Kit] Pure data, no MyGo import: the kit package parses and paints; one Lucide 1.61.0 family only.
 package icon
 
 import (

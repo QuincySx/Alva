@@ -1,6 +1,3 @@
-// INPUT: context, errors, strings, testing, time, agent/security, kernel/abi, llm/wire.
-// OUTPUT: Owner Close joins every admitted Tool callback and propagates cancellation before fact-store release.
-// POS: [L4 extension] Approval and job management retain cleanup ownership independently of process reap.
 package shell
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: testing, real local stores and an Open that fails after the storage-backed services were built
-// OUTPUT: Regression tests that a failed Open joins the services it already started and never exposes a half-built HubService
-// POS: [L7 Hub product] Pins the Application.deps cleanup path that replaced progressive HubService field assignment.
 package bootstrap
 
 import (
@@ -21,6 +18,7 @@ func (s countedProductClose) Close() error {
 }
 
 func TestFailedOpenClosesBuiltServicesAndExposesNoService(t *testing.T) {
+	t.Parallel()
 	var closes atomic.Int32
 	app, err := Open(t.Context(), Config{
 		DataDirectory: filepath.Join(t.TempDir(), "private"), Demo: true,
@@ -49,6 +47,7 @@ func TestFailedOpenClosesBuiltServicesAndExposesNoService(t *testing.T) {
 }
 
 func TestOpenAssignsServiceOnlyWhenComplete(t *testing.T) {
+	t.Parallel()
 	app, err := Open(t.Context(), Config{DataDirectory: filepath.Join(t.TempDir(), "private"), Demo: true, OpenStores: testStores, OpenMemory: LocalMemory, OpenBindings: LocalBindings})
 	if err != nil {
 		t.Fatal(err)

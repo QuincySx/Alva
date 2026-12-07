@@ -1,6 +1,3 @@
-// INPUT: context, errors, strings, time, Hub Runtime child observation, engine ChildRun/ToolDisplay kinds and the Message Stream blocks and pending interactions a caller already holds
-// OUTPUT: LiveSubagents, TurnService.Subagents/StopSubagent, ErrSubagentNotRunning, Subagent (with a live child's reply draft)/SubagentPanel/SubagentState and the pure ProjectSubagents merge
-// POS: [L7 Hub product] The current Turn's sub-agent panel: the execution owner's in-memory child view merged with committed agent-call blocks; no history or record reads, no engine or tool names
 package product
 
 import (

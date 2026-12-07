@@ -1,6 +1,3 @@
-// INPUT: Shared product.HubService, authenticated local requests and bounded JSON payloads
-// OUTPUT: New Server http.Handler for the same native product authority as desktop
-// POS: [L7 Hub product] Transport-only HTTP facade; owns neither model execution nor a second business runtime
 package server
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: Committed product branch ownership and the actual native media Library
-// OUTPUT: Cold media metadata/manifests/preview/receipts shared by HTTP and self-drawn desktop
-// POS: [L7 Hub product] Product root inspection never restores an Agent, invokes a decoder or replays media selection
 package product
 
 import (

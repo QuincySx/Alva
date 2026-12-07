@@ -1,6 +1,3 @@
-// INPUT: The canonical standalone HTML asset, the program's private data directory and explicit audit export paths.
-// OUTPUT: Local materialization of bundled HTML and a separate opt-in report export.
-// POS: [application developer tools] Serves the same offline workbench with or without a current T06 result.
 package workbench
 
 import (

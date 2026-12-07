@@ -1,6 +1,3 @@
-// INPUT: Validated native source events, private exchange metadata and the absorbed Magpie stream converters.
-// OUTPUT: ResponseStream with loss-gated events and native-terminal-gated finalization.
-// POS: [integration / protocol codec] Converted completion events are held until real source success, never synthesized from truncated EOF.
 package codec
 
 import (

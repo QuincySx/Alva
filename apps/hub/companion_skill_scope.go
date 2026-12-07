@@ -1,6 +1,3 @@
-// INPUT: Explicit pinned Skill identities from a companion's saved source selection.
-// OUTPUT: Bounded, cloneable next-Turn allowlist, with nil distinct from an explicitly empty scope.
-// POS: [L7 Hub product] Product assembly constraint only; no SDK policy or file access.
 package hub
 
 import (

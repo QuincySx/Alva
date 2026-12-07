@@ -1,6 +1,3 @@
-// INPUT: context, strconv, time, hub committed history pages (with their commit times), engine events (with tool displays, interaction resolutions, usage, context reports and wait calls) and the tool view folding
-// OUTPUT: Block content-block values with explicit public phase, actual attempt outcome and committed time spans (a tool call's start→end, its attempt's start→Completed); tool blocks carry a ToolView, interaction blocks an InteractionView, usage blocks the attempt's Usage, context blocks a compaction outcome; the latest measured context usage, TranscriptStore port, TranscriptService paging and the shared history projection
-// POS: [L7 Hub product] UI-independent Message Stream projection from committed product history; never model context or fact authority
 package product
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: Real shared bootstrap, persistent durable journal and local HTTP 429 provider failure.
-// OUTPUT: Ordinary and composer Plan changes both reject an interrupted checkpoint without changing mode or admitting a Turn.
-// POS: [L7 native acceptance] Composer Send shares the product's frozen-checkpoint policy after the execution owner has exited.
 package bootstrap
 
 import (
@@ -17,6 +14,7 @@ import (
 )
 
 func TestComposerPlanRejectsInterruptedDurableCheckpoint(t *testing.T) {
+	t.Parallel()
 	var calls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		calls.Add(1)

@@ -1,6 +1,3 @@
-// INPUT: Explicit temporary Unix paths, owner-only files and linked/wide-permission counterexamples.
-// OUTPUT: Native private-directory and file validation without any SQL dependency.
-// POS: [platform / OS primitive acceptance] Guards the relocated shared filesystem boundary.
 //go:build darwin || linux || freebsd || openbsd || netbsd || dragonfly
 
 package privatefs_test

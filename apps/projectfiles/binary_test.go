@@ -1,6 +1,3 @@
-// INPUT: Binary header fixtures with exact byte offsets and invalid or truncated variants.
-// OUTPUT: Regression coverage for recognized header fields, bounds and unknown formats.
-// POS: Standalone project file browser binary inspection tests.
 package projectfiles
 
 import (

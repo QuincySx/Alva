@@ -1,6 +1,3 @@
-// INPUT: context, database/sql, encoding/json, errors, kernel/abi.
-// OUTPUT: storage.ChildLink, Repository.ResolveChildLink and ParentLink metadata-only typed ancestry evidence.
-// POS: [platform / durable storage] Verifies one bounded committed causal link without restoring sessions or reading parent tool/conversation bodies.
 package session
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: Real SQLite and native child facts, version changes, held live owner and real application-owned shell jobs
-// OUTPUT: Session activity all-version/history pagination, nested process attribution, cross-session isolation and nonreporting regressions
-// POS: [L7 Hub product test] Verifies the selected session read path from durable facts and actual owners.
 package product
 
 import (
@@ -68,6 +65,7 @@ func activityChildWithStop(t *testing.T, f *runtimeFixture, session string, pare
 }
 
 func TestSessionActivityOwnsEarlierVersionsAndCompletedChildrenProcesses(t *testing.T) {
+	t.Parallel()
 	f := newRuntimeFixture(t)
 	ctx := t.Context()
 	c, err := f.s.Create(ctx, "selected activity", "")
@@ -157,6 +155,7 @@ func TestSessionActivityOwnsEarlierVersionsAndCompletedChildrenProcesses(t *test
 }
 
 func TestSessionActivityPagesAgentFactsAndShowsLiveRoot(t *testing.T) {
+	t.Parallel()
 	f := newRuntimeFixture(t)
 	ctx := t.Context()
 	external, err := f.s.Create(ctx, "external older turns", "")
@@ -199,6 +198,7 @@ func TestSessionActivityPagesAgentFactsAndShowsLiveRoot(t *testing.T) {
 }
 
 func TestSessionActivityUpdatesKnownDetachedChildrenWithoutCreatingRows(t *testing.T) {
+	t.Parallel()
 	f := newRuntimeFixture(t)
 	ctx := t.Context()
 	session, err := f.s.Create(ctx, "Codex receipts", "")

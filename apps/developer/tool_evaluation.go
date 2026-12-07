@@ -1,6 +1,3 @@
-// INPUT: Versioned synthetic tasks, an injected model and real file/reference tools.
-// OUTPUT: Bounded tool trials and per-tool selection, argument, execution and task-result counts.
-// POS: [application developer tools] Runs only the declared evaluation actions inside a fresh owned workspace.
 package developer
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, errors, durable harness, shared session storage ports and kernel/abi/wire.
-// OUTPUT: Open binds a durable Backend to the same actual supplied facts and exclusive run claim.
-// POS: [L5 journal adapter] Persists wait state and result delivery atomically without a second transcript/database.
 package journal
 
 import (

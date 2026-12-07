@@ -1,6 +1,3 @@
-// INPUT: context, database/sql, encoding/json, errors, strings, kernel/abi, llm/wire
-// OUTPUT: BoundConversationTail, conversationTail and immutable storage.ConversationMetadata
-// POS: [platform / durable storage] Bounded fixed-water metadata and verified tail reads without model-context selection policy.
 package session
 
 import (

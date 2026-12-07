@@ -1,6 +1,3 @@
-// INPUT: The generated Light/Dark palettes and the MyGo Context/Theme.
-// OUTPUT: theme.Of(c) for components, theme.Apply(c, Options) for views, theme.UI for color conversion, ReducedMotion.
-// POS: [L7 Kit] The only place design colors become ui.Theme values; components read Palette and never write color literals.
 //go:build desktop
 
 package theme

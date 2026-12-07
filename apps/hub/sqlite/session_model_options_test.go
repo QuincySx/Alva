@@ -1,6 +1,3 @@
-// INPUT: Real temporary SQLite, explicit session overrides and durable Attempt/wait admission.
-// OUTPUT: CAS/reopen/rollback, concurrent settings preservation and immutable admitted recipe regressions.
-// POS: [L7 product storage tests] Exercises session scope without native execution or external accounts.
 package sqlite
 
 import (
@@ -14,6 +11,7 @@ import (
 )
 
 func TestSessionModelOptionsPersistCASClearAndAttemptFreeze(t *testing.T) {
+	t.Parallel()
 	ctx, directory := t.Context(), filepath.Join(t.TempDir(), "private")
 	s, err := Open(ctx, directory)
 	if err != nil {
@@ -96,6 +94,7 @@ func TestSessionModelOptionsPersistCASClearAndAttemptFreeze(t *testing.T) {
 }
 
 func TestSessionModelOptionsRollbackReopenAndWaitingKeepsOldRecipe(t *testing.T) {
+	t.Parallel()
 	ctx, directory := t.Context(), filepath.Join(t.TempDir(), "private")
 	s, err := Open(ctx, directory)
 	if err != nil {

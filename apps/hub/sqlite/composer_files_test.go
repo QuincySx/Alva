@@ -1,6 +1,3 @@
-// INPUT: Real temporary SQLite catalogs and maximum-size bounded composer-file metadata fixtures.
-// OUTPUT: Immutable idempotency, explicit scope isolation, restart preservation and full-size metadata budget regressions.
-// POS: [L7 SQLite adapter acceptance] Tests metadata without user files, documents, engines or external accounts.
 package sqlite
 
 import (
@@ -14,6 +11,7 @@ import (
 )
 
 func TestComposerFileCatalogFullSizeMetadataImmutableAndScoped(t *testing.T) {
+	t.Parallel()
 	directory := filepath.Join(t.TempDir(), "product")
 	store, err := Open(t.Context(), directory)
 	if err != nil {

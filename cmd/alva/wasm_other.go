@@ -1,6 +1,3 @@
-// INPUT: Explicit unsupported native target
-// OUTPUT: Fail-closed shell and interactive approval operations
-// POS: [L6 application] No unsafe host process or uncancellable terminal fallback on unverified platforms.
 //go:build !darwin && !linux && !windows
 
 package main

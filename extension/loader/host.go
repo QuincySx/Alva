@@ -1,6 +1,3 @@
-// INPUT: Explicitly granted AEP callbacks, the currently in-flight event handle and bounded native conversation tail/artifact reads
-// OUTPUT: Bounded read-only state over the newest conversation window, scoped heuristic token counts and durable log/notification/metric facts
-// POS: [L4 extension] Expiring native capability handles; never reads the whole session, exposes mutable AgentState or ambient memory/approval authority
 package loader
 
 import (

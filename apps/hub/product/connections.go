@@ -1,6 +1,3 @@
-// INPUT: Explicit connection storage, shared connection policy and native provider constructors.
-// OUTPUT: Committed snapshots with publication generations, request-bound create/recovery, exact route resolution, developer targets, last-test cache, and joined shutdown.
-// POS: [L7 product service] Owns connection configuration, explicit catalog probes and joined lifecycle without account discovery.
 package product
 
 import (

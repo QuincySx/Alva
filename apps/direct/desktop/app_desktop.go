@@ -1,6 +1,3 @@
-// INPUT:  context, MyGo window/update, host.Controller; shared chat presentation
-// OUTPUT: Run and RunWithDebug native desktop entry points with optional separately owned diagnostics
-// POS: [L6 application]    Binds runtime-owned execution to UI-thread-confined native presentation
 //go:build desktop
 
 package desktop

@@ -1,6 +1,3 @@
-// INPUT: HubService data directory, StorageUsage measurement and ExportConversations, the selected task, native OS shell/save-dialog hooks and Alva Kit controls
-// OUTPUT: The 数据与存储 page groups: data directory with "在 Finder 中显示", per-area storage usage (measured off the UI thread) and conversation export (current task or all, Markdown/JSON) to a user-chosen file
-// POS: [L7 Hub UI] Page-local view state only; reveal opens the folder and nothing else, usage only reads, export writes only where the user chose; no cleanup or delete action lives here
 //go:build desktop
 
 package hubdesktop

@@ -1,6 +1,3 @@
-// INPUT: context, errors, reflect, testing, kernel/abi, llm/wire
-// OUTPUT: Conversation-log identity and cancellation cleanup regressions
-// POS: [L2 kernel runtime] Accepts value logs with dynamically noncomparable fields without panicking during final settlement.
 package core
 
 import (

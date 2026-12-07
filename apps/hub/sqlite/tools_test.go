@@ -1,6 +1,3 @@
-// INPUT: Private product settings transactions, real Turn claims and reopened SQLite
-// OUTPUT: Optional capability default-off, import grant clearing, separate consent and immutability regressions
-// POS: [L7 Hub product] Tool settings preserve unrelated approved configuration and survive restart without execution.
 package sqlite
 
 import (
@@ -11,6 +8,7 @@ import (
 )
 
 func TestOptionalToolSettingsAreIndependentDurableAndIdleOnly(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := filepath.Join(t.TempDir(), "private")
 	s, err := Open(ctx, dir)

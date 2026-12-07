@@ -1,6 +1,3 @@
-// INPUT: Scoped composer file receipts, verified product file pages, bounded image decoders and MyGo controls.
-// OUTPUT: Local image thumbnails and a dismissible original-resolution draft preview.
-// POS: [L7 Hub UI] The active draft owns visual state independently of model attachment delivery.
 //go:build desktop
 
 package hubdesktop

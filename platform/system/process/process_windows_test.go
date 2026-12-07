@@ -1,6 +1,3 @@
-// INPUT: Real Windows helper processes, owned Job Object handles and disposable ambient file handles
-// OUTPUT: Exact job membership, descendant cleanup, owner-crash cleanup and no ambient inheritance regressions
-// POS: [platform / OS primitive] Native acceptance observes kernel handles and actual exits rather than PID guesses or pipe EOF.
 //go:build windows
 
 package process

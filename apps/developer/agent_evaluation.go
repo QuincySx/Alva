@@ -1,6 +1,3 @@
-// INPUT: Frozen developer model routes, selected repetitions and the T06 release report contract.
-// OUTPUT: Cold per-trial call reservations and live Agent evidence with independent verdicts.
-// POS: [application developer tools] Connects the bounded release task to the shared CLI and developer job owner.
 package developer
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: Canonical Alva Foundation Button, Input, Select and Checkbox definitions and shared theme roles.
-// OUTPUT: Native controls with the normal-density 32px geometry, typography, variants and Lucide assets.
-// POS: [L7 Hub UI] Internal presentation adapters retain MyGo input, focus and accessibility behavior.
 //go:build desktop
 
 package hubdesktop

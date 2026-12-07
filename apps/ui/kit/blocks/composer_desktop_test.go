@@ -1,6 +1,3 @@
-// INPUT: Composer, VoiceInput, ComposerMenu, PermissionMenu and the form shells under ui.Tester with real typing, clicks and keys.
-// OUTPUT: Proof of send/stop gating, locked editing per phase, busy without repeat, slots, menus and form callbacks.
-// POS: [L7 Kit blocks tests] Queue and interjection behavior is out of scope (M2): only the Queued count and the Queue slot are checked.
 //go:build desktop
 
 package blocks

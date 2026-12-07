@@ -1,6 +1,3 @@
-// INPUT: Explicit local test subprocesses, private SQLite, actual SDK and security approval bindings.
-// OUTPUT: Cross-process external/approval resume and crash-after-side-effect no-replay acceptance.
-// POS: [L5 native harness testing] Real process exit/reopen proves durability separately from volatile rendezvous behavior.
 package journal_test
 
 import (

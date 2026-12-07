@@ -1,6 +1,3 @@
-// INPUT: bytes, context, encoding/json, errors, fmt, strings, time, unicode/utf8, host/command, kernel/abi, shared storage contracts, platform/system/strictjson.
-// OUTPUT: ErrExecution, ErrFinalization and bounded hook receipts backed by actual native fact/artifact authority.
-// POS: [L4 extension] Every approved start has prior durable evidence, full bounded sanitized I/O and truthful process/error outcomes.
 package hooks
 
 import (

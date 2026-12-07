@@ -1,6 +1,3 @@
-// INPUT: Every protocol encoder and a conversation whose last tool result is followed by an interjected user message
-// OUTPUT: Regression that Chat, Responses, Anthropic and Gemini requests keep the interjection after the tool result, in order, without loss or rejection
-// POS: [integration / protocol codec] Alva appends the interjected user message after a tool result at the next model boundary; no protocol may drop, reorder or refuse it
 package codec
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: A persisted home Goal, actual first Send, complete local demo assembly and a closed-owner failure fixture.
-// OUTPUT: Saved/reopened/reselected reference-only execution and pre-Create scope rejection preserving drafts and original facts.
-// POS: [L7 Hub UI tests] Exercises the real shared first-send chain without an OS window or external model account.
 //go:build desktop
 
 package hubdesktop

@@ -1,6 +1,3 @@
-// INPUT: bytes, context, errors, io, os, strings, sync, testing, time, native/process
-// OUTPUT: ACP tail-observation, frame-boundary and cancellation regression tests
-// POS: [integration / external protocol] Verifies real owned close retains journal failures without leaking private paths or inventing cancellation errors.
 package acp
 
 import (

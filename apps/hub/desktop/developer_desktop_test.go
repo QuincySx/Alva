@@ -1,6 +1,3 @@
-// INPUT: Actual MyGo controls, shared developer owner and local model HTTP fixtures.
-// OUTPUT: Session-free cold developer navigation, distinct test/eval reports, preview binding and real cancellation.
-// POS: [L7 Hub UI testing] Headless controls prove application behavior, not visual OS or real model quality.
 //go:build desktop
 
 package hubdesktop

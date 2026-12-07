@@ -1,6 +1,3 @@
-// INPUT: An anchor element, optional help icon and tip text.
-// OUTPUT: A bounded Tooltip shown on hover rest or keyboard focus, and the small focusable Help anchor for static labels.
-// POS: [L7 Kit] Timing, Escape and focus triggers belong to MyGo's TooltipBase; the kit only dresses it and also gives the anchor a Description for assistive technology.
 //go:build desktop
 
 package kit

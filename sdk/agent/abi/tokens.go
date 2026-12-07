@@ -1,6 +1,3 @@
-// INPUT: encoding/json, llm/wire
-// OUTPUT: TokenEstimator, SimpleTokenEstimator
-// POS: [L2.3 agent contracts] Pluggable text/message estimates covering all explicit wire blocks, never opening references or media URLs.
 package abi
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: The shared settings form owner and SettingsService views
-// OUTPUT: Chinese forms for the plugins overview, tools, Hooks/diagnostics, browser, media and AEP pages
-// POS: [L7 Hub UI] Saving never starts a process; switches and approvals are separate explicit actions
 //go:build desktop
 
 package hubdesktop

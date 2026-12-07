@@ -1,6 +1,3 @@
-// INPUT: Actual private draft stores, shared NativePages and MyGo headless edit/navigation controls.
-// OUTPUT: Debounced cross-window drafts, dirty conflicts, late-ack revisions and restart-without-Send regressions.
-// POS: [L7 Hub UI tests] Exercises manual persistence without real windows, external accounts or model execution.
 //go:build desktop
 
 package hubdesktop

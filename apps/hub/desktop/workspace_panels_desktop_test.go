@@ -1,6 +1,3 @@
-// INPUT: Explicit panel bindings and the real native resource pane, views store and window constructor.
-// OUTPUT: Contract regressions for launcher and saved-kind dispatch and window-owned observation shutdown.
-// POS: [L7 Hub UI tests] Drives the resource pane without creating an OS window or making an external request.
 //go:build desktop
 
 package hubdesktop

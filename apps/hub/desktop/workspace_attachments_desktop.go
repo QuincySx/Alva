@@ -1,6 +1,3 @@
-// INPUT: Explicit native file selection, durable captured files and legacy page-local reference receipts.
-// OUTPUT: Immediate pre-session file capture, truthful pending/saved Attachment cards and exact captured selection admission.
-// POS: [L7 Hub UI] Retains selected originals immediately for every engine and removes only draft associations.
 //go:build desktop
 
 package hubdesktop

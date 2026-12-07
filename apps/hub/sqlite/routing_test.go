@@ -1,6 +1,3 @@
-// INPUT: testing, actual private SQLite, hub.Runtime and deterministic engine fixtures
-// OUTPUT: regressions for engine-keyed branches, per-turn fallback, route revalidation, long errors and FinishTurn recovery
-// POS: [L7 Hub product] Routing and connection facts are resolved at execution; one failure never strands a session
 package sqlite
 
 import (
@@ -60,6 +57,7 @@ func timelineKinds(t *testing.T, s *Store, id string) []string {
 // Decision 2: an automatic fallback serves one Turn; the next Turn tries the
 // primary route again and the session's active branch never moved.
 func TestFallbackAppliesToOneTurnOnly(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	ctx := context.Background()
 	session, err := s.CreateSession(ctx, "fixture", t.TempDir(), target("a"))
@@ -110,6 +108,7 @@ func branchOf(detail hub.Detail, id string) (hub.Branch, error) {
 // Decision 1: a model change inside one engine keeps the branch, its native
 // conversation and its watermark; nothing is replayed through a handoff.
 func TestSameEngineModelSwitchKeepsBranchAndNativeSession(t *testing.T) {
+	t.Parallel()
 	for _, legacy := range []bool{false, true} {
 		s := newStore(t)
 		ctx := context.Background()
@@ -174,6 +173,7 @@ func (f *fakeResolver) ResolveRoute(_ context.Context, target hub.Target) (hub.R
 // Decision 4/5: a stale fallback is skipped with a visible reason and the chain
 // goes on; the session is never moved to the stale route.
 func TestStaleFallbackIsSkippedVisiblyAndChainContinues(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	ctx := context.Background()
 	session, err := s.CreateSession(ctx, "fixture", t.TempDir(), target("a"))
@@ -222,6 +222,7 @@ func TestStaleFallbackIsSkippedVisiblyAndChainContinues(t *testing.T) {
 
 // A failed BeginFallback is reported too, instead of silently skipped.
 func TestFailedFallbackSwitchIsReported(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	ctx := context.Background()
 	session, err := s.CreateSession(ctx, "fixture", t.TempDir(), target("a"))
@@ -260,6 +261,7 @@ func contains(list []string, want string) bool {
 // A moved endpoint is followed: the engine receives the new endpoint, the audit
 // event records revision and endpoint, and the stream shows a host-only notice.
 func TestEndpointMoveIsFollowedAndAnnounced(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	ctx := context.Background()
 	route := target("alva")
@@ -332,6 +334,7 @@ func (s *finishFailStore) FinishTurn(ctx context.Context, id string, status engi
 
 // Decision 7: a failed FinishTurn never strands the session in running.
 func TestFinishTurnFailureDoesNotStrandSession(t *testing.T) {
+	t.Parallel()
 	for name, fails := range map[string]int{"retry marks interrupted": 1, "next message recovers": 2} {
 		t.Run(name, func(t *testing.T) {
 			s := newStore(t)
@@ -364,6 +367,7 @@ func TestFinishTurnFailureDoesNotStrandSession(t *testing.T) {
 
 // Decision 6: an overlong engine error keeps its prefix and says it was cut.
 func TestLongEngineErrorKeepsPrefix(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	ctx := context.Background()
 	session, err := s.CreateSession(ctx, "fixture", t.TempDir(), target("a"))
@@ -411,6 +415,7 @@ func connectionRoute(id, endpoint string) hub.Target {
 // One branch carries several routes of its engine; a notice needs the SAME
 // route's endpoint to change, never a different route being used.
 func TestEndpointNoticeIsPerRoute(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	ctx := context.Background()
 	primary, backup := connectionRoute("c1", "https://one.example.invalid/v1"), connectionRoute("c2", "https://two.example.invalid/v1")
@@ -479,6 +484,7 @@ func (f resolverFunc) ResolveRoute(_ context.Context, t hub.Target) (hub.RouteFa
 // A branch saved before per-route memory has none; its configured endpoint is
 // the baseline, so the first run after upgrade still notices an earlier move.
 func TestEndpointNoticeUsesConfiguredEndpointAsLegacyBaseline(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	ctx := context.Background()
 	route := connectionRoute("c1", "https://old.example.invalid/v1")
@@ -504,6 +510,7 @@ func TestEndpointNoticeUsesConfiguredEndpointAsLegacyBaseline(t *testing.T) {
 
 // The kept prefix reaches the message stream, so credentials are redacted first.
 func TestLongEngineErrorIsRedactedBeforeItsPrefixIsKept(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	ctx := context.Background()
 	session, err := s.CreateSession(ctx, "fixture", t.TempDir(), target("a"))

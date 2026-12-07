@@ -1,6 +1,3 @@
-// INPUT: Actual same-binary AEP subprocess, inspected source pins and shared native Hub assembly
-// OUTPUT: No-start config, next-turn launch/cleanup, pin tamper rejection and failed-prepare risk regressions
-// POS: [L7 Hub product] Local native Plugin acceptance; never runs user plugins, paid models or ambient credentials
 package bootstrap
 
 import (
@@ -28,6 +25,7 @@ import (
 )
 
 func TestNativeAEPHelper(t *testing.T) {
+	t.Parallel()
 	if os.Getenv("ALVA_AEP_TEST_CHILD") != "yes" {
 		return
 	}
@@ -64,6 +62,7 @@ func TestNativeAEPHelper(t *testing.T) {
 }
 
 func TestAEPActualProcessIsClosedIfInitialEngineObservationFails(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a, err := Open(ctx, Config{OpenStores: testStores, OpenMemory: LocalMemory, OpenBindings: LocalBindings, DataDirectory: filepath.Join(t.TempDir(), "private"), Demo: true})
 	if err != nil {
@@ -210,6 +209,7 @@ func assertAEPSnapshotsRemoved(t *testing.T, a *Application) {
 }
 
 func TestNativeAEPPinApprovalAndNextTurnActualLaunch(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a, err := Open(ctx, Config{OpenStores: testStores, OpenMemory: LocalMemory, OpenBindings: LocalBindings, DataDirectory: filepath.Join(t.TempDir(), "private"), Demo: true})
 	if err != nil {
@@ -272,6 +272,7 @@ func TestNativeAEPPinApprovalAndNextTurnActualLaunch(t *testing.T) {
 }
 
 func TestNativeAEPPinChangesFailBeforeAnyProcessStarts(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a, err := Open(ctx, Config{OpenStores: testStores, OpenMemory: LocalMemory, OpenBindings: LocalBindings, DataDirectory: filepath.Join(t.TempDir(), "private"), Demo: true})
 	if err != nil {
@@ -309,6 +310,7 @@ func TestNativeAEPPinChangesFailBeforeAnyProcessStarts(t *testing.T) {
 }
 
 func TestNativeAEPHandshakeFailureIsDurableAndOwned(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a, err := Open(ctx, Config{OpenStores: testStores, OpenMemory: LocalMemory, OpenBindings: LocalBindings, DataDirectory: filepath.Join(t.TempDir(), "private"), Demo: true})
 	if err != nil {

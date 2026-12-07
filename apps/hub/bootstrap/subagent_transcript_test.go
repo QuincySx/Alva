@@ -1,6 +1,3 @@
-// INPUT: Shared native recipe, a local streaming HTTP fixture that delegates to two real Alva children (one streams a reply then thinks, one asks to write a file), explicit HITL decisions and the product SubagentTranscripts/TurnService
-// OUTPUT: Each child's own conversation as Message Stream blocks: its task, streamed draft, typed tool block with the waiting request inline, records followed while the parent runs, the stopped child's end and the link found again after the Turn
-// POS: [L7 Hub product test] Full SDK-backed F9b slice: the child view projects real native child records through the shared projection, without paid models, external CLIs or user credentials
 package bootstrap
 
 import (
@@ -71,6 +68,7 @@ func conversationFixture(held chan<- struct{}) http.HandlerFunc {
 }
 
 func TestSubagentConversationFromARealTwoChildRun(t *testing.T) {
+	t.Parallel()
 	held := make(chan struct{}, 1)
 	upstream := httptest.NewServer(conversationFixture(held))
 	defer upstream.Close()

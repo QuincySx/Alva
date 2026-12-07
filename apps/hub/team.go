@@ -1,6 +1,3 @@
-// INPUT: context, filepath, durable product identities, frozen composer inputs and engine outcomes
-// OUTPUT: TeamRun/Worker/WorkerTask facts, resource claims and independent plain/typed draft queue contracts
-// POS: [L7 Hub product] Product collaboration uses complete independent Hub sessions, not SDK native subagents
 package hub
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: Product ToolView values over engine ToolDisplay kinds and committed call spans, the trace reader's bounded Raw pages, workspace file tab pinning, the right-pane tool diff tab, Alva Kit buttons and CodeBlock for the detail and MyGo editor.DiffView.
-// OUTPUT: Typed tool rows (command/read/edit/search/skill/other; a skill row names the skill and resource, never its body) with a receipt (command exit code as reported, non-success state, committed duration), sub-Agent cards and todo lists with per-block expansion, async bounded bodies shown as copyable output previews and file/diff/child jumps plus 「完整输出」 (the call's trace step on its preview tab), for the conversation or a sub-agent's conversation alike (diff jumps: conversation only); common file refusals in failed blocks read in Chinese (and say when the task has no project folder) while the model keeps its own text.
-// POS: [L7 Hub UI] Renders tool blocks by presentation type only; never names a tool or an engine and starts reads only from explicit actions or window updates.
 //go:build desktop
 
 package hubdesktop

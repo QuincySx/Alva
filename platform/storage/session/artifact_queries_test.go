@@ -1,6 +1,3 @@
-// INPUT: Real private SQLite artifact store with interleaved immutable subject records
-// OUTPUT: Exact subject, stable membership, full hash/budget and cross-owner read regressions
-// POS: [platform / durable storage] Cold metadata indices must not inflate into conversation restore or unauthorized BLOB reads
 package session
 
 import (
@@ -13,6 +10,7 @@ import (
 )
 
 func TestArtifactIndexStableMembershipAndVerifiedFullRead(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	r, err := Open(ctx, filepath.Join(t.TempDir(), "private"))
 	if err != nil {

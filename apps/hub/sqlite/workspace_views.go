@@ -1,6 +1,3 @@
-// INPUT: Shared Hub workspace view policy and existing private SQLite transactions.
-// OUTPUT: Session-scoped durable resource view CAS and atomic schema helpers.
-// POS: [L7 SQLite adapter] Persists bounded observation locations without touching execution or native records.
 package sqlite
 
 import (

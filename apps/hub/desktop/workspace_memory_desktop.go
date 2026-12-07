@@ -1,6 +1,3 @@
-// INPUT: The selected task, namespace-bound product memory actions and the desktop control kit.
-// OUTPUT: Project memory browsing, revision-safe text editing and explicit forget confirmation.
-// POS: [L7 Hub UI] Observes saved project memories and submits explicit user actions.
 //go:build desktop
 
 package hubdesktop

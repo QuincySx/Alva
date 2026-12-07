@@ -1,6 +1,3 @@
-// INPUT: context, database/sql, reflect, immutable blob storage contracts and native chunk metadata.
-// OUTPUT: BlobConfig, storage.BlobStorageInfo, OpenWithBlobs and verified external chunk retention.
-// POS: [storage adapter] Keeps metadata/facts atomic while explicit host adapters retain immutable artifact bytes.
 package session
 
 import (

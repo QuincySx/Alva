@@ -1,6 +1,3 @@
-// INPUT: context, errors, sync, testing, kernel/abi
-// OUTPUT: Bounded event delivery and producer cancellation regressions
-// POS: [L2 kernel runtime] Verifies lossless backpressure without detached producer goroutines.
 package core
 
 import (

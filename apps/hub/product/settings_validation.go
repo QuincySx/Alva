@@ -1,6 +1,3 @@
-// INPUT: One settings section of hub.Capabilities
-// OUTPUT: Chinese per-field FieldErrors for form correction before the shared hub validation runs
-// POS: [L7 Hub product] Form guidance only; hub.Settings.Validate stays the authority at rest
 package product
 
 import (

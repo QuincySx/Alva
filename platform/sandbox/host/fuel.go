@@ -1,6 +1,3 @@
-// INPUT: Wazero-validated Core V2 binary and an explicit bounded instruction budget
-// OUTPUT: Versioned basic-block fuel instrumentation with fresh private per-instance counters
-// POS: [platform / WASM host] No runtime fork, guest ABI change, time-based fuel substitute or host callback metering
 package host
 
 import (

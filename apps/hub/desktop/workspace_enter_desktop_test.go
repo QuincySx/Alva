@@ -1,6 +1,3 @@
-// INPUT: Real Hub service fixture, MyGo headless text input with IME composition and the composer's key owner
-// OUTPUT: Enter sends, Shift+Enter breaks the line, and Enter during IME composition or on blocked/blank drafts sends nothing
-// POS: [L7 Hub UI] Keys reach the same admission as the Send button; no window, engine process or model request
 //go:build desktop
 
 package hubdesktop

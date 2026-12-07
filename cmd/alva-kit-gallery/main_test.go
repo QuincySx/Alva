@@ -1,6 +1,3 @@
-// INPUT: Gallery flags.
-// OUTPUT: Proof flags select a page and appearance, reject unknown pages and stray arguments, and never open a window.
-// POS: [L7 Kit tests] prepare is the whole testable startup path; the window itself needs a display.
 //go:build desktop
 
 package main

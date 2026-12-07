@@ -1,6 +1,3 @@
-// INPUT: context, path/filepath, testing, time, hub runtime with stub engines, product SQLite store, native session repository and synthetic history
-// OUTPUT: Manual compaction intent, context compaction blocks and latest context meter regressions
-// POS: [L7 Hub product] Intents need the engine capability and stay one-shot; the meter shows only measured reports from the newest attempt.
 package product
 
 import (
@@ -62,6 +59,7 @@ func contextService(t *testing.T, compaction bool) (*HubService, hub.Session) {
 }
 
 func TestManualCompactionIntentNeedsTheEngineCapabilityAndIsOneShot(t *testing.T) {
+	t.Parallel()
 	s, created := contextService(t, true)
 	if s.ContextCompactionPending(created.ID) {
 		t.Fatal("fresh session already pending")
@@ -97,6 +95,7 @@ func contextEntry(seq uint64, attempt string, report engine.ContextReport) hub.H
 }
 
 func TestContextReportsProjectCompactionBlocksAndTheLatestMeter(t *testing.T) {
+	t.Parallel()
 	measured := func(input uint64) engine.ContextReport {
 		return engine.ContextReport{Usage: &engine.ContextUsage{InputTokens: input, OutputTokens: 10, WindowTokens: 1000, Parts: &engine.ContextParts{System: 10, Tools: 20, Summary: 30, Recent: input - 60 + 10}}}
 	}

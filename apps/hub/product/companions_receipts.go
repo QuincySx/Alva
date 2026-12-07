@@ -1,6 +1,3 @@
-// INPUT: Explicit companion storage responses and the exact owner/configuration/revision requested by the caller.
-// OUTPUT: Validated CRUD receipts and opaque storage failures without retrying uncertain mutations.
-// POS: [L7 Hub product] A no-op, foreign or malformed backend response never becomes a successful companion UI fact.
 package product
 
 import (

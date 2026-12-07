@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, errors, reflect, strings, testing, agent/core, kernel/abi, llm/wire
-// OUTPUT: Single-hook dispatch/audit, actual invocation binding, registration order, nil rejection and cleanup regressions
-// POS: [L2.5 SDK assembly] Function contributions use the ordinary runtime and never expose unrelated optional hooks.
 package core_test
 
 import (

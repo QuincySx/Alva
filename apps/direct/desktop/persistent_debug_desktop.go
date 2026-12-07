@@ -1,6 +1,3 @@
-// INPUT: Actual persistent direct page state, UI dispatcher and registered own-window capture; shared chat presentation
-// OUTPUT: PersistentPage diagnostic semantic tree and declared normal UI actions
-// POS: [L6 application] Native diagnostics do not grant a new execution/approval or history scope.
 //go:build desktop
 
 package desktop

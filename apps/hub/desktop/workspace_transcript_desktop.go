@@ -1,6 +1,3 @@
-// INPUT: Product TranscriptWindow content blocks, typed native references, the trace view's jump entry and the message stream's Markdown block hooks.
-// OUTPUT: Block-to-row projection (pending requests bound in; Turns that ran without a savepoint noted), scroll-driven paging, reply columns (a process's public notes in the secondary color), copy actions, the shared user bubble, interaction cards, usage lines, context compaction lines and tool blocks that open their trace step or child session record; row actions carry a binding that names the conversation or a sub-agent's conversation; each projection refreshes the sub-agent panel; internal product records (handoff index, route/fallback bookkeeping, a Stop's settlement) stay out of the conversation and the few actionable ones read as short Chinese notices.
-// POS: [L7 Hub UI] Keeps product presentation and tool details separate from shared scrolling and Markdown; never model context.
 //go:build desktop
 
 package hubdesktop

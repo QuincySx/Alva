@@ -1,6 +1,3 @@
-// INPUT: Captured private originals, bounded ZIP/XML readers, optional owned PDFKit processor and immutable file metadata.
-// OUTPUT: Honest format processing receipts and at most 2 MiB of inert Office/OpenDocument/PDF text.
-// POS: [L7 Hub product] Extracts supported document text without running macros, embedded content, scripts or user applications.
 package product
 
 import (

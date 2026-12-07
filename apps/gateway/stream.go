@@ -1,6 +1,3 @@
-// INPUT: Validated per-request Exchange, explicit upstream RawTransport and downstream HTTP writer
-// OUTPUT: Backpressured native SSE without premature DONE or successful completion on truncated upstream
-// POS: [L6 application] Gateway transport framing owns write limits while codec owns protocol terminal and loss validation
 package gateway
 
 import (

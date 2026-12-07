@@ -1,6 +1,3 @@
-// INPUT: Real shared bootstrap/SQLite with the demo Alva engine, a gated stub engine for running-time input, MyGo headless composer and transcript
-// OUTPUT: Enter queues and Cmd+Enter interjects while running, the queue bar states and paused resume, the version switcher/edit/regenerate/fork and its origin link, and their disabled reasons
-// POS: [L7 Hub UI testing] Drives the actual native controls; every durable change reaches the product only through its narrow services
 //go:build desktop
 
 package hubdesktop

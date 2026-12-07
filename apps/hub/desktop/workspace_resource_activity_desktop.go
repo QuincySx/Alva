@@ -1,6 +1,3 @@
-// INPUT: SessionActivity product snapshots, the selected session and resource tab, and Alva Kit controls.
-// OUTPUT: Session-wide Agent activity and background processes grouped by their observed owners.
-// POS: [L7 Hub UI] The resource observation leaves the main pane and execution owners alone.
 //go:build desktop
 
 package hubdesktop

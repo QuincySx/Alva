@@ -1,6 +1,3 @@
-// INPUT: golang.org/x/sys/unix waitid with WNOWAIT
-// OUTPUT: Non-reaping Linux leader-exit observation
-// POS: [platform / OS primitive] Keep leader PID reserved while detecting natural exit before group cleanup
 //go:build linux
 
 package process

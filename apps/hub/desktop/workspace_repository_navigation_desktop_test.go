@@ -1,6 +1,3 @@
-// INPUT: Gated, counted approved-Git fixture with real temporary SQLite and native Kit sidebar controls.
-// OUTPUT: No-I/O disclosure, stable read receipts, explicit new-path acceptance and retry regressions.
-// POS: [L7 Hub UI tests] View snapshots never grant execution or mutate persisted sessions; no user Git or accounts.
 //go:build desktop
 
 package hubdesktop

@@ -1,6 +1,3 @@
-// INPUT: The gallery App, Pages(), design.json and ui.Tester.
-// OUTPUT: Coverage gate against the design catalog, render-everything sweeps in light/dark/Narrow, accessible-name audit, toolbar and navigation interaction, and optional screenshots.
-// POS: [L7 Kit tests] ALVA_KIT_SHOTS=<dir> saves one PNG per page and appearance for human review; no PNG baseline is committed.
 //go:build desktop
 
 package gallery

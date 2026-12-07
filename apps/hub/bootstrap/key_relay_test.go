@@ -1,6 +1,3 @@
-// INPUT: Loopback HTTP providers that answer per API key, plus scripted fake models.
-// OUTPUT: Key-relay regressions: which rejections switch keys, that nothing switches after output, restart from key 1 on every call, prompt cancellation and last-error return.
-// POS: [L7 composition tests] Counts real requests per key; no real accounts or network.
 package bootstrap
 
 import (
@@ -76,6 +73,7 @@ func relayRun(ctx context.Context, model abi.LanguageModel) (text string, err er
 func joined(keys []string) string { return strings.Join(keys, ",") }
 
 func TestKeyRelaySwitchesOnlyForRateLimitCredentialAndPayment(t *testing.T) {
+	t.Parallel()
 	for _, status := range []int{429, 401, 403, 402} {
 		t.Run(http.StatusText(status), func(t *testing.T) {
 			s := newRelayServer(t, map[string]int{"k1": status})
@@ -102,6 +100,7 @@ func TestKeyRelaySwitchesOnlyForRateLimitCredentialAndPayment(t *testing.T) {
 }
 
 func TestKeyRelayRelaysThroughSeveralKeysAndStartsEveryCallAtTheFirst(t *testing.T) {
+	t.Parallel()
 	s := newRelayServer(t, map[string]int{"k1": 429, "k2": 401})
 	model := relayModel(t, s, "k1", "k2", "k3")
 	for call := 0; call < 2; call++ {
@@ -115,6 +114,7 @@ func TestKeyRelayRelaysThroughSeveralKeysAndStartsEveryCallAtTheFirst(t *testing
 }
 
 func TestKeyRelayReturnsTheLastErrorWhenEveryKeyFails(t *testing.T) {
+	t.Parallel()
 	s := newRelayServer(t, map[string]int{"k1": 429, "k2": 401, "k3": 402})
 	_, err := relayRun(t.Context(), relayModel(t, s, "k1", "k2", "k3"))
 	var failure *agentabi.ProviderError
@@ -127,6 +127,7 @@ func TestKeyRelayReturnsTheLastErrorWhenEveryKeyFails(t *testing.T) {
 }
 
 func TestKeyRelayStopsPromptlyOnCancellation(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	var seen []string
 	started, release := make(chan struct{}, 1), make(chan struct{})
@@ -170,6 +171,7 @@ func TestKeyRelayStopsPromptlyOnCancellation(t *testing.T) {
 }
 
 func TestKeyRelayWithoutFallbackKeysIsThePlainProvider(t *testing.T) {
+	t.Parallel()
 	model, err := provider.Build(provider.OpenAIChatKind, provider.Config{Endpoint: "http://127.0.0.1:1/v1/chat/completions", Model: "m", APIKey: "k"})
 	if err != nil {
 		t.Fatal(err)
@@ -205,6 +207,7 @@ func rateLimited() error {
 }
 
 func TestKeyRelayNeverSwitchesAfterOutputWasDelivered(t *testing.T) {
+	t.Parallel()
 	var first, second int
 	model := &keyRelayModel{models: []abi.LanguageModel{
 		scriptedModel{chunks: 1, err: rateLimited(), calls: &first},

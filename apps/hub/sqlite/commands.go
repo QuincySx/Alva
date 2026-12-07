@@ -1,6 +1,3 @@
-// INPUT: Explicit native command settings and independent product/session-scoped host consent
-// OUTPUT: Disabled edits and idle-only next-turn hook/diagnostic enablement
-// POS: [L7 Hub product] Durable product snapshots never start commands or accept imported approval flags
 package sqlite
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: product.SubagentTranscripts pages (Locate/Tail/Older/Newer) into a product TranscriptWindow, product.ProjectSubagentConversation with the page's pending requests, the shared Message Stream row builders (user bubble, reply Markdown, tool blocks, interaction cards) and the trace view's typed child path
-// OUTPUT: The sub-agent view's read-only conversation: one kept window, row set and list (scroll position) per child, scroll-driven older pages, the follow read issued by the page's existing poll, tool jumps into the child's trace and the jump to an inline request
-// POS: [L7 Hub UI] Presentation of a child's own records through the same blocks and renderers as the conversation; reads only through the product service and never sends, starts or stops anything
 //go:build desktop
 
 package hubdesktop

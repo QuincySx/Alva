@@ -1,6 +1,3 @@
-// INPUT: Authenticated loopback HTTP, actual persistent Hub bootstrap and local SSE waits.
-// OUTPUT: Cold reads, strict ownership/revision, result-only writes and explicit same-Turn continuation acceptance.
-// POS: [L7 transport acceptance] Exercises the real Agent/controller; HTTP never owns or automatically resumes execution.
 package server
 
 import (
@@ -37,6 +34,7 @@ func httpWaitView(t *testing.T, f *fixture, id string, status engine.Outcome) pr
 	return product.WaitView{}
 }
 func TestHTTPDurableWaitResolutionRequiresExplicitSameTurnResume(t *testing.T) {
+	t.Parallel()
 	var calls atomic.Int32
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		n := calls.Add(1)

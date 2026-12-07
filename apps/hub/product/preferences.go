@@ -1,6 +1,3 @@
-// INPUT: Explicit application preference storage and shared Hub preference values.
-// OUTPUT: PreferencesService with shared committed snapshots and joined storage shutdown.
-// POS: [L7 product service] Owns serial preference I/O without executing sessions or selecting a database.
 package product
 
 import (

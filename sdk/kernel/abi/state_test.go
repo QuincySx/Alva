@@ -1,6 +1,3 @@
-// INPUT: Typed-nil model/log/tool implementations and mutable kernel state
-// OUTPUT: Constructor rejection and atomic failed replacement without nil method calls
-// POS: [L1 kernel contracts] State setters preserve live executable capabilities when a missing implementation is proposed.
 package abi
 
 import (

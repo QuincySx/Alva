@@ -1,6 +1,3 @@
-// INPUT: testing, bounded local test-helper subprocess, MCP client and full-frame observer
-// OUTPUT: Handshake, pagination, continuous logs, cancellation, observer failure and frame regressions
-// POS: [integration / external protocol] Native MCP acceptance using only owned fixtures without external servers or credentials
 package mcp
 
 import (

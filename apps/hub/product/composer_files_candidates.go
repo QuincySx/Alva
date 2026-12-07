@@ -1,6 +1,3 @@
-// INPUT: Explicit saved project scope, optional absolute path prefix and bounded metadata-only filesystem reads.
-// OUTPUT: Fuzzy local file candidates from the project/recent captures or one explicitly named external directory.
-// POS: [L7 Hub product] Suggests paths before a session exists without indexing file contents or scanning the whole computer.
 package product
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: Actual private product SQLite and explicit unstarted decoder snapshots
-// OUTPUT: Default-off, separate approval, disabled edits and next-turn persistence regressions
-// POS: [L7 Hub product] Product media preferences do not discover, execute or claim model image support
 package sqlite
 
 import (
@@ -12,6 +9,7 @@ import (
 )
 
 func TestMediaSettingsAreDefaultOffAndDecoderEditsClearConsent(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := filepath.Join(t.TempDir(), "private")
 	store, err := Open(ctx, dir)

@@ -1,6 +1,3 @@
-// INPUT: Committed history, current version ranges and explicitly requested navigation identities.
-// OUTPUT: Bounded sidebar status and reply sequence projections, including unarchived worktree tabs.
-// POS: [L7 SQLite adapter] Projects sidebar metadata on the read connection and saves exact read receipts on the writer.
 package sqlite
 
 import (

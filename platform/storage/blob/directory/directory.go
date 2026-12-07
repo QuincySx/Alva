@@ -1,6 +1,3 @@
-// INPUT: context, os.Root, io, bytes, sync and immutable blob contracts.
-// OUTPUT: Open, Store, immutable file publication and bounded reads from an explicitly supplied directory.
-// POS: [storage adapter] Owns a pinned byte namespace; never interprets session identities or grants local execution.
 package directory
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: Actual SDK model/tool loop, private native artifacts and real explicit Guard decisions
-// OUTPUT: Source preservation, selected-image one-request scope, truthful receipts and fail-closed regressions
-// POS: [L4 extension] Media policy acceptance never invokes a paid model, user decoder or automatic raw upload input
 package media
 
 import (

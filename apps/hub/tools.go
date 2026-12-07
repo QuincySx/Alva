@@ -1,6 +1,3 @@
-// INPUT: Explicit session capability choices and bounded shell/web configuration values
-// OUTPUT: ToolSettings, ShellSettings, WebSettings and ToolSettingsStore
-// POS: [L7 Hub product] Next-turn optional tool policy without importing implementation or executing resources.
 package hub
 
 import (

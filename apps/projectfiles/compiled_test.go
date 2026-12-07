@@ -1,6 +1,3 @@
-// INPUT: Compiled file prefixes, architecture markers, ambiguous CAFEBABE signatures and disk descriptors.
-// OUTPUT: Tests for the default compiled preview and absolute byte ranges of header fields.
-// POS: Verifies read-only compiled format selection independently of the UI.
 package projectfiles
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: Canonical row-option geometry, real connection facts and headless native controls.
-// OUTPUT: Side placement, 16px insets, truthful disabled capability fields and explicit-save regressions.
-// POS: [L7 Hub UI testing] No GUI process, network, model request or implicit session creation.
 //go:build desktop
 
 package hubdesktop

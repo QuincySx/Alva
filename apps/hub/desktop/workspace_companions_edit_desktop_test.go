@@ -1,6 +1,3 @@
-// INPUT: Actual Foundation controls, temporary SQLite/Hub services and delayed companion storage owners.
-// OUTPUT: Group draft/scope cancellation, disabled-member removal and late-mutation/private-navigation isolation regressions.
-// POS: [L7 Hub UI tests] Uses no external accounts, user data or OS window; committed facts remain the execution authority.
 //go:build desktop
 
 package hubdesktop

@@ -1,6 +1,3 @@
-// INPUT: File paths and loaded source text, MyGo editor languages, and the active native theme.
-// OUTPUT: Read-only file language selection and the shared editor and Markdown fence token palette.
-// POS: [L7 Hub UI] Recognizes source formats without executing or changing the loaded text.
 //go:build desktop
 
 package hubdesktop

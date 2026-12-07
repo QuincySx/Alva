@@ -1,6 +1,3 @@
-// INPUT: Explicit native data/model/workspace configuration, harness, Controller and native fact repository
-// OUTPUT: Service cold session APIs, actual direct Run/Stop/approval and owned Close lifecycle
-// POS: [L6 application] Persistent direct desktop binds the existing harness without EngineRuntime, Hub or historical configuration bridges.
 package direct
 
 import (

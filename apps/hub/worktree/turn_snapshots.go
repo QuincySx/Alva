@@ -1,6 +1,3 @@
-// INPUT: Explicit canonical workspace, private product evidence root and optional approved Git owner
-// OUTPUT: Bounded content-addressed Turn snapshots, private Git tree refs and shared checked literal undo; out-of-bounds workspaces and full evidence storage report hub.TurnChangesSkip
-// POS: [L7 filesystem evidence] No index/HEAD reset, model execution, automatic replay or claim of external-effect reversal
 package worktree
 
 import (

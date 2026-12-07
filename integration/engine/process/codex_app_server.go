@@ -1,6 +1,3 @@
-// INPUT: Explicit Codex app-server configuration, engine requests (optional Fork of a bound source thread) and owned processes
-// OUTPUT: Verified captured inputs, initialized thread start/resume/fork and turn execution, steering window, interrupt-and-join cancellation and native completion
-// POS: [integration / native external-engine adapter] Local CLI configuration stays CLI-owned; no login or token access is performed
 package process
 
 import (

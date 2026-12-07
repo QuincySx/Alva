@@ -1,6 +1,3 @@
-// INPUT: Actual product session identity, immutable captured-file catalog and trusted persisted adoption grants.
-// OUTPUT: Shared session ownership validation for composer admission and native reference construction.
-// POS: [L7 Hub product] Scope/URI/SHA DTOs never substitute for a real home-to-session transition or an original session owner.
 package product
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, errors, fmt, io, os, filepath, strings, sync, time, native/process and protocol/browser.
-// OUTPUT: Config, Launch, IOEvent, ObserverError, Manager and explicit browser start/status/client/stop/cleanup lifecycle.
-// POS: [platform / native execution host] Native browser lifetime uses only approved executable/cwd/env, a new private profile and actual owned-process cleanup.
 package browser
 
 import (

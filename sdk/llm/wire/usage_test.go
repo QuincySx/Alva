@@ -1,6 +1,3 @@
-// INPUT: encoding/json, testing and wire usage/message/stream ownership boundaries
-// OUTPUT: Absent versus explicit-zero cache reporting and detached optional-counter regressions
-// POS: [L0 foundation] Provider reporting presence survives pure values, JSON, accumulation and deep clones.
 package wire
 
 import (

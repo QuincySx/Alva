@@ -1,6 +1,3 @@
-// INPUT: Actual product/native fixture, explicit Guard handler and claimed native invocation
-// OUTPUT: Team Tool binding, small index and mutation HITL regressions
-// POS: [L7 Hub product] Visible Worker creation is never inferred from native subagent permission or a Tool name
 package product
 
 import (
@@ -20,6 +17,7 @@ import (
 )
 
 func TestTeamToolActualBindingAndFailClosedMutation(t *testing.T) {
+	t.Parallel()
 	s, requests := fixture(t)
 	ctx := context.Background()
 	p, err := s.Create(ctx, "Lead", "")
@@ -102,6 +100,7 @@ func TestTeamToolActualBindingAndFailClosedMutation(t *testing.T) {
 }
 
 func TestTeamToolPagesManyDynamicRoutesWithStableAbsoluteIndices(t *testing.T) {
+	t.Parallel()
 	s, requests := fixture(t)
 	ctx := t.Context()
 	var err error

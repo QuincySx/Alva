@@ -1,6 +1,3 @@
-// INPUT: Real temporary product SQLite, explicit owner/Profile/group edits and reopen/migration boundaries.
-// OUTPUT: Durable CRUD/CAS, complete keyset/deleted history and rejected tombstone Start/Wait Attempt claims.
-// POS: [L7 Hub storage tests] No external account, model, process or user database is accessed.
 package sqlite
 
 import (
@@ -24,6 +21,7 @@ func companionProfile(t *testing.T, s *Store, name string) hub.CompanionProfile 
 	return p
 }
 func TestCompanionDurableCRUDCASAndScopeIsolation(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := filepath.Join(t.TempDir(), "product")
 	s, err := Open(ctx, dir)
@@ -157,6 +155,7 @@ func TestCompanionDurableCRUDCASAndScopeIsolation(t *testing.T) {
 	}
 }
 func TestCompanionMigrationPreservesOrdinaryRecordsAndNeverReplaysRound(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := filepath.Join(t.TempDir(), "product")
 	s, err := Open(ctx, dir)
@@ -210,6 +209,7 @@ func TestCompanionMigrationPreservesOrdinaryRecordsAndNeverReplaysRound(t *testi
 }
 
 func TestCompanionHistoryKeysetsCoverAllMessagesAndRounds(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	ctx := t.Context()
 	p := companionProfile(t, s, "paged")
@@ -329,6 +329,7 @@ func TestCompanionHistoryKeysetsCoverAllMessagesAndRounds(t *testing.T) {
 }
 
 func TestCompanionTombstonesRejectAllAttemptClaimsIncludingWaitResume(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"private", "group"} {
 		for _, waiting := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s-waiting-%t", kind, waiting), func(t *testing.T) {
@@ -408,6 +409,7 @@ func TestCompanionTombstonesRejectAllAttemptClaimsIncludingWaitResume(t *testing
 }
 
 func TestCompanionTombstoneDuringOwnerFailureBlocksAuthorizedFallback(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	p := companionProfile(t, s, "delete during actual owner")
 	c, err := s.OpenCompanionConversation(t.Context(), p.OwnerID, p.ID, "", 0, t.TempDir())

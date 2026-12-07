@@ -1,6 +1,3 @@
-// INPUT: bytes, encoding/base64/json, errors, io, strings, unicode/utf8, x/net/html, shared storage contracts.
-// OUTPUT: Bounded HTML text conversion, known-credential source redaction and explicit Instant Answer parsing.
-// POS: [L4 extension] Derived web text states its real processing and never implies media understanding or exhaustive search.
 package web
 
 import (

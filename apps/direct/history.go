@@ -1,6 +1,3 @@
-// INPUT: Direct owner/session identity and explicit fixed-high-water native record/reference queries
-// OUTPUT: Cold History, InspectorRead and bounded conversation HistoryPage without runtime restoration
-// POS: [L6 application] Native facts remain authoritative; display text is a disposable bounded projection with original references.
 package direct
 
 import (

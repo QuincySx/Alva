@@ -1,6 +1,3 @@
-// INPUT: context and pure values for the application-level Git host access and per-Turn file savepoint choices
-// OUTPUT: WorkspaceFeatures, GitAccess, GitCandidate, ErrWorkspaceFeaturesConflict, the WorkspaceFeaturesStore port
-// POS: [L7 Hub product] Settings counterpart of --git-executable/--git-host-approved and --turn-changes; stores one executable path and two choices, never credentials
 package hub
 
 import (

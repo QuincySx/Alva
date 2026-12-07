@@ -1,6 +1,3 @@
-// INPUT: context, crypto/rand, encoding/hex, errors, reflect, sync, time, unicode/utf8, agent/abi, kernel/abi
-// OUTPUT: SpawnScope, Config, NewRoot, SessionTracker
-// POS: [L3 capability library] Spawn tree identity, direct-parent authority ceilings and lifecycle without executing or creating a host session.
 package scope
 
 import (

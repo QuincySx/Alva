@@ -1,6 +1,3 @@
-// INPUT: A project metadata index and a literal query string.
-// OUTPUT: Name-first matches with UTF-8 byte ranges for rendering highlights.
-// POS: Pure matching for shared project browsers.
 package projectfiles
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: Session next-turn Settings, application capability defaults, the new-session permission tier and per-workspace approval facts
-// OUTPUT: Capabilities, AppSettings (with DefaultPermission), WorkspaceApproval, CapabilityItem, ResolveSettings and CarryEnablement
-// POS: [L7 Hub product] One pure scope/approval policy; application intent never grants host access by itself
 package hub
 
 import (

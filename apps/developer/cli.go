@@ -1,6 +1,3 @@
-// INPUT: Explicit route JSON, optional bounded secrets stdin and a separate --run authorization.
-// OUTPUT: Separate developer test/eval plans and bounded reports without raw model output or credentials.
-// POS: [application developer tools] Product CLI frontend for model contracts and versioned task evaluation.
 package developer
 
 import (

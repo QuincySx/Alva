@@ -1,6 +1,3 @@
-// INPUT: Product TranscriptService pages of chart replies, the actual NativePage renderer and headless MyGo frames
-// OUTPUT: Every chart type drawn, streaming placeholder, invalid and unclosed fallbacks without reveal flashes, lone-point dots, stacked gaps, pie folding/keys, data toggle, dark palette, scroll-retained view state, bounded cache estimate and opt-in 5×2000-point line/area frame gates
-// POS: [L7 Hub UI tests] Chart data blocks in the Message Stream without a model, process or OS window
 //go:build desktop
 
 package hubdesktop

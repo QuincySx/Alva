@@ -1,6 +1,3 @@
-// INPUT: Committed static/dynamic Hub targets, connection metadata and headless MyGo input.
-// OUTPUT: Exact route and named source selection, full-row paint/action geometry, virtual navigation, independent options and opt-in homepage screenshots.
-// POS: [L7 Hub UI testing] Exercises real selection without OS windows, network, model execution or empty sessions.
 //go:build desktop
 
 package hubdesktop

@@ -1,6 +1,3 @@
-// INPUT: context, fmt
-// OUTPUT: SessionError, OnlyCancellation
-// POS: [L1 kernel contracts] Typed storage failures and lossless cancellation classification shared by SDK consumers.
 package abi
 
 import (

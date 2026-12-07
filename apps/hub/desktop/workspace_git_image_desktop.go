@@ -1,6 +1,3 @@
-// INPUT: Git review service, literal repository image revisions and the projectfiles raster comparator.
-// OUTPUT: Interactive before/after images and a full-resolution pixel-change mask.
-// POS: [L7 Hub UI] Shares a cancellable image comparison across Git, pinned diff and project-file readers.
 //go:build desktop
 
 package hubdesktop

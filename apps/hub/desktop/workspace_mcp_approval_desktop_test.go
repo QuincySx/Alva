@@ -1,6 +1,3 @@
-// INPUT: Real product service and settings, an application MCP server not yet approved in the task's workspace and the headless native window
-// OUTPUT: The pending-approval line above the composer, its two-step approve action and its disappearance
-// POS: [L7 Hub UI test] Proves the line is a view over SettingsService approvals and never approves silently
 //go:build desktop
 
 package hubdesktop

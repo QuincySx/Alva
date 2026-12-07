@@ -1,6 +1,3 @@
-// INPUT: Actual Lead/Team/Worker, explicit host-approved Git manager and owner-scoped durable store
-// OUTPUT: Runtime-owned isolated provisioning, exact diff pages and two-workspace confirmed literal adoption
-// POS: [L7 Hub product] Shared native/HTTP product operations; no arbitrary client path/native ID, model delivery or automatic rollback
 package product
 
 import (

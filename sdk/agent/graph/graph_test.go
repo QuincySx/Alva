@@ -1,6 +1,3 @@
-// INPUT: context, errors, reflect, sync/atomic, testing
-// OUTPUT: Graph BSP, dynamic Send, checkpoint, retry and channel regressions
-// POS: [L3 capability library] Executes real graphs without providers, host services or implicit side-effect replay.
 package graph
 
 import (

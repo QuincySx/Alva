@@ -1,6 +1,3 @@
-// INPUT: Stored next-turn planning choice and explicit per-execution system prompt.
-// OUTPUT: A narrowed native recipe and planning intent, without editing the saved capability approvals.
-// POS: [L7 composition] Plan combines SDK read-only Guard enforcement with omission of process-capable optional integrations.
 package bootstrap
 
 import "github.com/QuincySx/Alva/apps/hub"

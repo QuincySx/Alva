@@ -1,6 +1,3 @@
-// INPUT: A guarded file pin, caller context and fixed Go raster image decoders.
-// OUTPUT: Bounded static image previews and filename or media type recognition.
-// POS: Read-only image presentation for the standalone project file browser.
 package projectfiles
 
 import (

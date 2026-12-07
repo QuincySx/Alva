@@ -1,6 +1,3 @@
-// INPUT: encoding/json, strings, testing, time, llm/wire
-// OUTPUT: Prepared intent identity, cache-reporting presence, tool execution time and deep-copy regressions
-// POS: [L1 kernel contracts] Ensures call/effective input, usage and execution-time evidence cannot be rewritten or reversed.
 package abi
 
 import (

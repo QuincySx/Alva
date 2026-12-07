@@ -1,6 +1,3 @@
-// INPUT: context, os/exec, explicit bounded argv/environment and platform process ownership
-// OUTPUT: Config, Process, Start, BeginClose, Close, Done, Wait, CleanupComplete
-// POS: [platform / OS primitive] Native owned foreground process without inherited credentials or shell interpretation
 //go:build !windows
 
 package process

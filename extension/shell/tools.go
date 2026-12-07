@@ -1,6 +1,3 @@
-// INPUT: bytes, context, crypto/sha256, encoding/hex/json, errors, io, strings/time/utf8, Task, ABI/wire and native/process, platform/system/strictjson.
-// OUTPUT: Actual execute_shell/read_shell_output/write_shell_stdin/kill_shell Tools with owned job references.
-// POS: [L4 extension] Coordinator tools retain shared global execution leases across background work without deadlocking job management.
 package shell
 
 import (

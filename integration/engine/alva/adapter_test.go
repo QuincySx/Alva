@@ -1,6 +1,3 @@
-// INPUT: testing, app harness, SDK memory session and deterministic local models
-// OUTPUT: Alva full-harness native identity, multi-turn, cancellation, reference and usage cache accumulation regressions
-// POS: [L7 Alva product adapter] No-network engine boundary tests that do not bypass BaseAgent assembly
 package alva
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: Actual UI-thread dispatcher, observer lifetime and registered snapshot/action/window capture callbacks
-// OUTPUT: View with bounded scheduling, revision checks and observable true action settlement
-// POS: [L6 diagnostics] A diagnostic observer cannot execute a queued action after cancellation or allocate unbounded UI closures.
 package debug
 
 import (

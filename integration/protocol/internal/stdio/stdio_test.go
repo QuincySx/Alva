@@ -1,6 +1,3 @@
-// INPUT: Synthetic bufio.Readers, io.Readers, cancelled contexts and line limits
-// OUTPUT: Bounded ReadFrame cap and ReadStderr observer/limit propagation regressions
-// POS: [integration / external protocol] Verifies shared stdio primitives never over-read past configured limits or swallow observer failures
 package stdio
 
 import (

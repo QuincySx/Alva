@@ -1,6 +1,3 @@
-// INPUT: Saved product workspace, the confined managed-skill repository and a form's name/description/body
-// OUTPUT: SkillForm, SkillFormFor, SaveSkillForm and ComposeSkill over one edit path shared by session and project scopes
-// POS: [L7 Hub product] Form editing of managed Skills; an edit archives the old version first and restores it on failure
 package product
 
 import (

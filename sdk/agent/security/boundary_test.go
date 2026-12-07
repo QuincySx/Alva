@@ -1,6 +1,3 @@
-// INPUT: context, errors, testing, kernel/abi
-// OUTPUT: Typed-nil security capabilities, nil adapters and resolver cancellation regressions
-// POS: [L3 capability library] Rejects missing authority before invocation and preserves cancellation after host resolution.
 package security
 
 import (

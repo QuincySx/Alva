@@ -1,6 +1,3 @@
-// INPUT: bytes, encoding/json, errors, io, llm/wire
-// OUTPUT: Encode, Decode
-// POS: [L0 foundation] Deterministic bounded strict-UTF8 JSON boundary shared by native and guest capability proxies.
 package abi
 
 import (

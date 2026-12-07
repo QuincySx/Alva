@@ -1,6 +1,3 @@
-// INPUT: Window-owned typed selections, prepared reference receipts and real asynchronous admission returns.
-// OUTPUT: First-Create validation, captured submissions and staged-claim cleanup after actual in-flight operations.
-// POS: [L7 Hub UI] Owns composer claims until consumption/disposal, preserving saved originals and actual execution owners.
 //go:build desktop
 
 package hubdesktop

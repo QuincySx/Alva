@@ -1,6 +1,3 @@
-// INPUT: Actual Hub page state, shared product UI methods and independent native diagnostic owner callbacks
-// OUTPUT: Registered Hub semantic view tree/state and opaque route actions without exposing account or endpoint values
-// POS: [L7 Hub product] Debugging observes the same page and delegates Send/Stop to the existing product owner.
 //go:build desktop
 
 package hubdesktop

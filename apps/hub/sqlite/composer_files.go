@@ -1,6 +1,3 @@
-// INPUT: Shared immutable composer-file policy and explicit SQLite transactions.
-// OUTPUT: Durable pre-session file catalog with exact immutable ID/hash receipts and scope-bound recent metadata.
-// POS: [L7 SQLite adapter] Saves file metadata only; original and derived bytes remain in the product-owned private folder.
 package sqlite
 
 import (

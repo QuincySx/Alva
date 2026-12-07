@@ -1,6 +1,3 @@
-// INPUT: Explicit loopback Hub address/token, bounded read-only arguments and owned stdio streams
-// OUTPUT: New diagnostic Client, Inspect and Serve using the official MCP server
-// POS: [L7 Hub product] Read-only diagnostic transport never constructs an Agent or accepts arbitrary host/HTTP paths.
 package devtools
 
 import (

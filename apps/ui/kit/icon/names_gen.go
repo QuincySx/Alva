@@ -1,6 +1,4 @@
-// INPUT: icons.json, the design interface icon manifest (Lucide 1.61.0 subset).
-// OUTPUT: Name constants in design order and the Lucide file behind each. Generated: do not edit.
-// POS: [L7 Kit] Single Go source of icon names; regenerate with go generate ./apps/ui/kit/icon.
+// Code generated from icons.json; DO NOT EDIT. Regenerate with: go generate ./apps/ui/kit/icon
 
 package icon
 

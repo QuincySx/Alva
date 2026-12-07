@@ -1,6 +1,3 @@
-// INPUT: Private product SQLite, v8 databases and application/workspace settings
-// OUTPUT: v9 migration, revision CAS, new-session default tier, approval persistence and listing, override transitions and reopen regressions
-// POS: [L7 SQLite adapter] Application intent and approvals survive restarts; approvals never ride in intent
 package sqlite
 
 import (
@@ -13,6 +10,7 @@ import (
 )
 
 func TestApplicationSettingsMigrationCASAndApprovalsPersist(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	directory := filepath.Join(t.TempDir(), "private")
 	store, err := Open(ctx, directory)
@@ -72,6 +70,7 @@ func TestApplicationSettingsMigrationCASAndApprovalsPersist(t *testing.T) {
 }
 
 func TestSessionOverrideTransitions(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store, err := Open(ctx, filepath.Join(t.TempDir(), "private"))
 	if err != nil {
@@ -111,6 +110,7 @@ func TestSessionOverrideTransitions(t *testing.T) {
 }
 
 func TestDefaultPermissionCASKeepsCapabilitiesAndStartsOnlyNewSessions(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store, err := Open(ctx, filepath.Join(t.TempDir(), "private"))
 	if err != nil {

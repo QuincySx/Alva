@@ -1,6 +1,3 @@
-// INPUT: Local fixture subprocesses, temporary identity storage and typed engine events
-// OUTPUT: Claude result error, identity and post-result lifecycle regressions without a user CLI
-// POS: [integration / native external-engine adapter] A zero process exit cannot override failed or conflicting native results
 package process
 
 import (
@@ -10,6 +7,7 @@ import (
 )
 
 func TestClaudeNativeResultTruthSurvivesSuccessfulProcessExit(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"result-is-error", "result-foreign", "after-result", "result-notice"} {
 		t.Run(mode, func(t *testing.T) {
 			adapter, _ := fixtureAdapter(t, "claude", mode)

@@ -1,6 +1,3 @@
-// INPUT: The same product wait DTO/commands as HTTP and explicit MyGo operator input.
-// OUTPUT: Observed durable checkpoints, typed question/JSON result drafts and explicit same-Turn continuation controls.
-// POS: [L7 presentation] Observes checkpoints without restoring an Agent; never treats a result as execution or cancellation.
 //go:build desktop
 
 package hubdesktop

@@ -1,6 +1,3 @@
-// INPUT: net/http, go-sdk oauthex/auth discovery and registration helpers, an explicit MCP endpoint and browser opener
-// OUTPUT: Metadata, Client, Token, Grant, Discover, Register, Receiver, AuthorizationURL, Exchange, Refresh, Revoke and Authorize
-// POS: [integration / external protocol] MCP authorization (OAuth 2.1 + PKCE S256, RFC 9728/8414/7591/8707/9207/7009); stores nothing, opens nothing itself
 package mcpoauth
 
 import (

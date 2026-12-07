@@ -1,6 +1,3 @@
-// INPUT: context, database/sql, hashes, explicit blob.Store, agent/context and llm/wire.
-// OUTPUT: storage.ArtifactInput, storage.ArtifactInfo, storage.ArtifactPage, owned artifact APIs and BoundReferences.
-// POS: [platform / storage] Owns artifact authorization/hash metadata with inline or explicitly configured immutable bytes.
 package session
 
 import (
@@ -93,34 +90,6 @@ func insertArtifactTx(ctx context.Context, tx *sql.Tx, id string, input storage.
 		}
 	}
 	return info, nil
-}
-
-func putArtifactTx(ctx context.Context, tx *sql.Tx, id string, input storage.ArtifactInput, maxBytes int, external *BlobConfig) (storage.ArtifactInfo, error) {
-	sha, err := validateArtifactInput(input, maxBytes)
-	if err != nil {
-		return storage.ArtifactInfo{}, err
-	}
-	existing, found, err := findArtifact(ctx, tx, id, input, sha)
-	if err != nil {
-		return storage.ArtifactInfo{}, err
-	}
-	if found {
-		return existing, nil
-	}
-	var objectKey string
-	if external != nil {
-		objectKey, err = blob.NewKey()
-		if err != nil {
-			return storage.ArtifactInfo{}, err
-		}
-		// A successful immutable upload precedes the atomic metadata commit.
-		// Failure/rollback can leave an orphan object, never a committed partial
-		// reference. The repository does not retry or delete uncertain uploads.
-		if err = external.Store.Put(ctx, objectKey, input.Data); err != nil {
-			return storage.ArtifactInfo{}, err
-		}
-	}
-	return insertArtifactTx(ctx, tx, id, input, sha, objectKey)
 }
 
 func (r *Repository) PutArtifact(ctx context.Context, owner, id string, input storage.ArtifactInput) (storage.ArtifactInfo, error) {

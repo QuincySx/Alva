@@ -1,6 +1,3 @@
-// INPUT: Synthetic engine plugins and explicitly selected operator flags
-// OUTPUT: Validation, flag registration and cold snapshot regression checks
-// POS: [L7 Hub entry test] Covers CLI composition without probing or starting engines.
 package hubcli
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: context, errors, filepath/reflect/sync, portable planning, core/security, ABI/bus and native session.
-// OUTPUT: Native planning Config with replaceable Service, Plugin and exact real Task/Plan Tools.
-// POS: [L4 native adapter] Optional native workflow assembly preserves exact session authority, Guard and durable detail evidence.
 package native
 
 import (

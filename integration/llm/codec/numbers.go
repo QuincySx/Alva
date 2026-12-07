@@ -1,6 +1,3 @@
-// INPUT: Complete original native tool arguments and explicit source/target protocols.
-// OUTPUT: Private recursive numeric fidelity gate before float64-based third-party conversions.
-// POS: [integration / protocol codec] Cross conversion rejects exact JSON numbers that Magpie could round instead of fabricating invocation parameters.
 package codec
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, errors, reflect, time, agent/abi, agent/context, kernel/abi, llm/wire
-// OUTPUT: RetryConfig, ContextTransform, TransformPipeline, CompactionConfig, GraphRun
-// POS: [L3 capability library] Explicit opt-in graph orchestration helpers without automatic retry or a second AgentLoop.
 package graph
 
 import (

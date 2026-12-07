@@ -1,6 +1,3 @@
-// INPUT: Private evidence metadata byte accounting and explicitly held operation admission
-// OUTPUT: Retention cap without deletion and owner-cancelled serial admission regressions
-// POS: [L7 Hub product] Metadata-only accounting tests do not pretend to generate hundreds of MiB of actual file evidence
 package worktree
 
 import (
@@ -16,6 +13,7 @@ import (
 )
 
 func TestEvidenceBudgetRefusesRetainedBytesWithoutDeletingOriginals(t *testing.T) {
+	t.Parallel()
 	m, _ := managerFixture(t)
 	for i := 0; i < 4; i++ {
 		id, err := hub.NewID("diff-")
@@ -40,6 +38,7 @@ func TestEvidenceBudgetRefusesRetainedBytesWithoutDeletingOriginals(t *testing.T
 	}
 }
 func TestSerialOperationWaiterCancelsWithManagerOwnerAndCloseRetainsActiveOwner(t *testing.T) {
+	t.Parallel()
 	m, _ := managerFixture(t)
 	owned, finish, err := m.operation(context.Background())
 	if err != nil {

@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, errors, fmt, filepath, reflect, strings, testing, agent/core, kernel/abi, llm/wire
-// OUTPUT: Bounded native source isolation, restart, protocol and oversized-history integration regressions
-// POS: [L5 harness context testing] Proves working views bypass full restoration without silently losing the current turn or original facts.
 package harness
 
 import (

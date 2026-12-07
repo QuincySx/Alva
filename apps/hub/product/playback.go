@@ -1,6 +1,3 @@
-// INPUT: Claimed branch, verified completed audio/video derivative and independently approved decoder snapshot
-// OUTPUT: Explicit caller-owned video Playback or canonical audio bytes without starting playback
-// POS: [L7 Hub product] UI playback reuses native artifact authority; no original upload, remote URL, model send or persistent processing receipt
 package product
 
 import (

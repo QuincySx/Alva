@@ -1,6 +1,3 @@
-// INPUT: context, database/sql, encoding/json, kernel/abi, llm/wire.
-// OUTPUT: Atomic Session append/runtime reads and bounded Repository Page/PageBefore/Search metadata with pairing and tool-time columns.
-// POS: [platform / durable storage] Typed execution fact authority with Inspector paths independent from runtime restoration.
 package session
 
 import (

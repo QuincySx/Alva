@@ -1,6 +1,3 @@
-// INPUT: The native window's bound project files, Git, browser, collaboration and activity adapters.
-// OUTPUT: One ordered panel directory registered through RightPanelPlugin for launches, saved views and observation lifecycle.
-// POS: [L7 Hub UI] Explicit per-window composition of built-in and custom resource panels.
 //go:build desktop
 
 package hubdesktop

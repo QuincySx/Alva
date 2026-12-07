@@ -1,6 +1,3 @@
-// INPUT: Explicit saved-workspace paths, bounded metadata queries and existing ordinary-session facts.
-// OUTPUT: Optional read-only workspace navigation, global automation browsing and last-shown session location contracts.
-// POS: [L7 Hub product] Presentation indexes do not expand ExecutionStore or create projects, sessions or tasks.
 package hub
 
 import (

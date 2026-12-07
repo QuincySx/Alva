@@ -1,6 +1,3 @@
-// INPUT: Actual per-attempt native resources, bounded explicit Close and independent physical-cleanup evidence
-// OUTPUT: OwnedRunner-compatible lifecycle preserving strong errors and safe application Close retries; holds the attempt's sub-agent plugin for subagents.go
-// POS: [L7 Hub product] Native resource ownership only; never executes tasks, fabricates terminal status or replays a failed attempt
 package bootstrap
 
 import (

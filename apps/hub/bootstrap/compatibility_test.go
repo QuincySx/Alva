@@ -1,6 +1,3 @@
-// INPUT: Actual Hub assembly, isolated convention files, local SSE and durable session ports.
-// OUTPUT: Default-off/merged Skill catalogs, real template children and immutable wait recipe regressions.
-// POS: [L7 integration] Verifies the shared desktop/server composition without paid providers or global files.
 package bootstrap
 
 import (
@@ -38,6 +35,7 @@ func compatibilityReply(w http.ResponseWriter, id, tool, args string) {
 }
 
 func TestHubCompatibilityIsOptionalMergesNativeSkillsAndDispatchesTemplate(t *testing.T) {
+	t.Parallel()
 	var calls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		data, _ := io.ReadAll(r.Body)
@@ -155,6 +153,7 @@ func TestHubCompatibilityIsOptionalMergesNativeSkillsAndDispatchesTemplate(t *te
 }
 
 func TestHubCompatibilityWaitRejectsChangedRulesBeforeExecution(t *testing.T) {
+	t.Parallel()
 	var calls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if calls.Add(1) == 1 {

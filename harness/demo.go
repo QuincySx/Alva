@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, kernel/abi, llm/wire.
-// OUTPUT: Deterministic local model and harmless echo Tool used only by NewDemo.
-// POS: [L5 harness] Real model-to-tool-to-model contract exercise without network or shell.
 package harness
 
 import (

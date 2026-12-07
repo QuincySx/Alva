@@ -1,6 +1,3 @@
-// INPUT: Explicit captured file DTOs and project-owned Pi JSON subprocesses
-// OUTPUT: Reference-only image input, separate document/text path indexes and pre-start capture rejection
-// POS: [integration / native external-engine adapter] Only selected captured inputs reach Pi; original content stays out of the prompt
 package process
 
 import (
@@ -15,6 +12,7 @@ import (
 )
 
 func TestPiTypedFilesUseOnlySelectedPaths(t *testing.T) {
+	t.Parallel()
 	a, _ := fixtureAdapter(t, "pi", "pi-files")
 	dir := t.TempDir()
 	capture := func(name, body string) (string, string) {
@@ -56,6 +54,7 @@ func TestPiTypedFilesUseOnlySelectedPaths(t *testing.T) {
 }
 
 func TestPiRejectsChangedSelectedFileBeforeNativeExecution(t *testing.T) {
+	t.Parallel()
 	a, _ := fixtureAdapter(t, "pi", "pi-files")
 	path := filepath.Join(t.TempDir(), "selected.txt")
 	if err := os.WriteFile(path, []byte("changed"), 0600); err != nil {

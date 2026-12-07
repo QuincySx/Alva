@@ -1,6 +1,3 @@
-// INPUT: Interactive kit constructors reporting the accessible name they gave a control.
-// OUTPUT: An optional sink that tests install to assert no interactive control is nameless.
-// POS: [L7 Kit] Runtime half of the "icon buttons must have a name" rule (the compile-time half is IconButton's positional label). Internal to apps/ui/kit.
 package audit
 
 import (

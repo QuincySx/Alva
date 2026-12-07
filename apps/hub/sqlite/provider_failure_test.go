@@ -1,6 +1,3 @@
-// INPUT: Actual Alva harness/provider HTTP evidence and durable Hub authorized fallback routing
-// OUTPUT: Safe rate/startup fallback and mixed storage/auth/prepare failure non-replay regressions
-// POS: [L7 Hub product] Product fallback consumes complete typed engine evidence, never message-string heuristics
 package sqlite
 
 import (
@@ -22,6 +19,7 @@ import (
 )
 
 func TestTypedAlvaProviderFallbackRequiresSafeCompleteEvidence(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name     string
 		status   int

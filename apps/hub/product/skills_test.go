@@ -1,6 +1,3 @@
-// INPUT: Explicit local product workspace, confined managed skills and temporary symlink fixtures
-// OUTPUT: Skill initialization, exact document roundtrip, recoverable archive and scope regressions
-// POS: [L7 Hub product] No global skill scan, downloads, model calls or script execution
 package product
 
 import (
@@ -11,6 +8,7 @@ import (
 )
 
 func TestProjectSkillsExplicitConfinedAndRecoverable(t *testing.T) {
+	t.Parallel()
 	s, requests := fixture(t)
 	ctx := context.Background()
 	product, err := s.Create(ctx, "skills", "")
@@ -65,6 +63,7 @@ func TestProjectSkillsExplicitConfinedAndRecoverable(t *testing.T) {
 	}
 }
 func TestProjectSkillInitializationRejectsSymlinkAncestor(t *testing.T) {
+	t.Parallel()
 	s, _ := fixture(t)
 	ctx := context.Background()
 	workspace := t.TempDir()

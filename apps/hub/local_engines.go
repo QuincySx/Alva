@@ -1,6 +1,3 @@
-// INPUT: context and pure values for user-enabled local Agent CLI executables
-// OUTPUT: LocalEngine, LocalEngines, LocalEngineCandidate, ErrLocalEnginesConflict and the application-scoped LocalEnginesStore port
-// POS: [L7 Hub product] One local-engine enablement policy independent of detection, SQLite, adapters and UI; stores paths, never credentials
 package hub
 
 import (

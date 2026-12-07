@@ -1,6 +1,3 @@
-// INPUT: context, errors, strings, unicode/utf8, agent/abi TokenEstimator, kernel/abi, llm/wire
-// OUTPUT: CompactionPlan, PlanCompaction, RenderForSummary, SummaryRequest, CollectSummary, SummaryPromptVersion
-// POS: [L3 context capability] Pure, protocol-safe summary compaction pieces; durable storage and triggering stay with the harness.
 package agentcontext
 
 import (

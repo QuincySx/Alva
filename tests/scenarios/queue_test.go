@@ -1,6 +1,3 @@
-// INPUT: hubFixture real Alva assembly, fakeModel streams held at a model boundary, TurnService.Queue/Interject/Queued and restarts
-// OUTPUT: Scenarios for a message interjected into a running Alva Turn, a queued message started after the Turn, and a queue that survives a restart without resending
-// POS: [scenario] Proves what the model is really sent when the user types while it works, and that the Message Stream shows it where it arrived
 package scenarios
 
 import (
@@ -17,6 +14,7 @@ import (
 )
 
 func TestInterjectionIsSeenByTheModelAfterTheToolResultAndShownInTheStream(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []provider.Kind{provider.OpenAIChatKind, provider.AnthropicKind} {
 		t.Run(string(kind), func(t *testing.T) {
 			workspace := t.TempDir()
@@ -95,6 +93,7 @@ func TestInterjectionIsSeenByTheModelAfterTheToolResultAndShownInTheStream(t *te
 }
 
 func TestQueuedMessageStartsAfterTheTurnAndIsSeenWithTheFullContext(t *testing.T) {
+	t.Parallel()
 	hold, reached := make(chan struct{}), make(chan struct{})
 	released := false
 	defer func() {
@@ -138,6 +137,7 @@ func TestQueuedMessageStartsAfterTheTurnAndIsSeenWithTheFullContext(t *testing.T
 }
 
 func TestQueueSurvivesARestartWithoutResending(t *testing.T) {
+	t.Parallel()
 	hold, reached := make(chan struct{}), make(chan struct{})
 	defer close(hold)
 	model := newFakeModel(t, provider.OpenAIChatKind, reply{Text: []string{"partial"}, Hold: hold, Reached: reached}, text("later"))

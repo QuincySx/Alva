@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, crypto/sha256, explicit native process configuration
-// OUTPUT: Config (process or Streamable HTTP), IOEvent, Observer, Tool, Transport, ToolAlias
-// POS: [integration / external protocol] MCP protocol contracts without persistence policy or automatic model exposure
 package mcp
 
 import (

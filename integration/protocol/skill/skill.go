@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, strings, unicode/utf8, YAML parser
-// OUTPUT: Meta, Document, Skill, Repository, Parse, Summary, Injection
-// POS: [integration / external protocol] Skill protocol values and progressive prompt construction without execution authority
 package skill
 
 import (

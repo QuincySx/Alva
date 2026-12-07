@@ -1,6 +1,3 @@
-// INPUT: context, crypto/sha256, encoding/hex/json, errors, fmt, math, strings, unicode/utf8, agent/abi, kernel/abi, llm/wire
-// OUTPUT: StoreServices, MemoryFactsBackend, ContextFileLoader, file DTOs and Store service operations
-// POS: [L3 capability library] Explicit bounded SDK capabilities, no OS IO and no mutation of durable ConversationLog facts.
 package agentcontext
 
 import (

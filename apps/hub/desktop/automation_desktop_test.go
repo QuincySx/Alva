@@ -1,6 +1,3 @@
-// INPUT: Headless native schedule fields and actual paused-first private product store
-// OUTPUT: Explicit CRUD, billing consent, stale-save draft retention and two-step config-only deletion regressions
-// POS: [L7 Hub product] Rendering/configuration never starts a timer, model Turn or catch-up job
 //go:build desktop
 
 package hubdesktop

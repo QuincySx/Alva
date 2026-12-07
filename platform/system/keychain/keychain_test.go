@@ -1,6 +1,3 @@
-// INPUT: In-memory and (opt-in) real macOS keychain vaults
-// OUTPUT: Put/Get/Exists/Delete round trips, bounds and missing-item regressions
-// POS: [platform / OS primitive] The real keychain test writes one temporary item only with ALVA_KEYCHAIN_TEST=1
 package keychain
 
 import (

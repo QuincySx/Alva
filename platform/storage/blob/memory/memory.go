@@ -1,6 +1,3 @@
-// INPUT: context, bytes, sync and the immutable blob storage port.
-// OUTPUT: Store and New with explicit object/byte budgets and owned buffers.
-// POS: [storage adapter] Provides process-lifetime objects without filesystem, SQLite or SDK dependencies.
 package memory
 
 import (

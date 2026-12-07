@@ -1,6 +1,3 @@
-// INPUT: bytes, context, encoding/json, errors, io, io/fs, os, path, sort, strings, unicode/utf8, agent/context, kernel/abi, llm/wire, sandbox/abi
-// OUTPUT: FileTools
-// POS: [platform / WASM host or guest] Real guest-side WASI regular-file tools with volatile reference-first reads and bounded discovery/search.
 package guest
 
 import (

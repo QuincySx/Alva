@@ -1,6 +1,3 @@
-// INPUT: Committed product branches, actual application shell owner and opaque already-owned job IDs
-// OUTPUT: Cold branch-scoped job metadata, explicit physical Stop and idle owner reset
-// POS: [L7 Hub product] Native/HTTP controls never accept a native session/PID as authority or execute a new command.
 package product
 
 import (

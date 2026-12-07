@@ -1,6 +1,3 @@
-// INPUT: Shared scoped composer drafts, the application new-session permission tier and private SQLite transactions.
-// OUTPUT: Reopen-safe draft reads, monotonic compare-and-swap saves, the shared session-creation policy and schema validation.
-// POS: [L7 SQLite adapter] Stores manual input without execution recovery, expiry or original deletion.
 package sqlite
 
 import (

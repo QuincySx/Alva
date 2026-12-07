@@ -1,6 +1,3 @@
-// INPUT: context, errors, fmt, io, net/http/url/netip, strings, sync/atomic, time.
-// OUTPUT: NetworkPolicy and bounded explicit HTTP fetching with pinned validated IP connections.
-// POS: [L4 extension] Optional web access rejects ambient proxies, credential forwarding and private-address redirects.
 package web
 
 import (

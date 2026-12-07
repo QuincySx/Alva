@@ -1,6 +1,3 @@
-// INPUT: Real SQLite workspace views and MyGo native-control geometry.
-// OUTPUT: Directional left motion, fixed right controls and preserved draft/view ownership regressions.
-// POS: [L7 Hub UI tests] No system window, model request or user-file read.
 //go:build desktop
 
 package hubdesktop

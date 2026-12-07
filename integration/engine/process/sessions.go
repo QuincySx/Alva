@@ -1,6 +1,3 @@
-// INPUT: Shared storage.BindingStore and confined Pi native JSONL headers.
-// OUTPUT: Owner/cwd exact-resume authorization and explicit adapter resource cleanup
-// POS: [integration / native external-engine adapter] External native formats remain their authority; these rows only bind product ownership
 package process
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: Script capability arguments and the enclosing job's actual pinned guest grants
-// OUTPUT: Bounded synchronous file/JSON/print/fetch operations without new path or network authority
-// POS: [platform / WASM host] Script bindings reuse real job roots, write budget and fetch allowlist; errors expose no host paths
 package host
 
 import (

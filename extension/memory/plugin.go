@@ -1,6 +1,3 @@
-// INPUT: context, errors, filepath, agent/core/context/memory/security, host workspace filesystem, kernel/abi/bus.
-// OUTPUT: Config, Plugin, New, Tools and RebindTool for explicit same-name memory replacement.
-// POS: [L4 extension] Optional memory business Plugin keeps persistence, host approval and reference delivery out of the SDK recipe.
 package memoryplugin
 
 import (

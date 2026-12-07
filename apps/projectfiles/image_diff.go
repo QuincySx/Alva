@@ -1,6 +1,3 @@
-// INPUT: Two bounded, literal raster revisions or an absent side of a Git change.
-// OUTPUT: Aspect-preserving before, after and change-mask images with source-pixel counts.
-// POS: Compares original visual pixels before shrinking the view, preserving one-pixel edits.
 package projectfiles
 
 import (

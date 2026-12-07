@@ -1,6 +1,3 @@
-// INPUT: Bounded OpenAI Chat native delta events and explicit [DONE] delimiter
-// OUTPUT: Complete indexed calls/refusal/reasoning and held finish after actual normal terminal
-// POS: [integration / protocol codec] Native pure codec preserves original block order without converting through another protocol.
 package codec
 
 import (

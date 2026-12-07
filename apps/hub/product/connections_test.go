@@ -1,6 +1,3 @@
-// INPUT: Selected real temporary SQLite and explicit fault/slow provider wrappers.
-// OUTPUT: Shared connection validation, safe cold snapshots, failed-write retention and actual shutdown ownership.
-// POS: [L7 product service] Verifies service policy and cancellation without real model accounts or network calls.
 package product
 
 import (
@@ -47,6 +44,7 @@ func productConnectionFixture() hub.ConnectionUpdate {
 }
 
 func TestConnectionsServiceValidatesAndPublishesOnlyCommittedSnapshots(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, err := productsqlite.Open(ctx, filepath.Join(t.TempDir(), "private"))
 	if err != nil {
@@ -130,6 +128,7 @@ func TestConnectionsServiceValidatesAndPublishesOnlyCommittedSnapshots(t *testin
 }
 
 func TestConnectionsServiceCloseRetainsActualSlowWriteUntilComplete(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, err := productsqlite.Open(ctx, filepath.Join(t.TempDir(), "private"))
 	if err != nil {
@@ -165,6 +164,7 @@ func TestConnectionsServiceCloseRetainsActualSlowWriteUntilComplete(t *testing.T
 }
 
 func TestGeminiConnectionResolvesOnlyItsExplicitModelPlaceholder(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, err := productsqlite.Open(ctx, filepath.Join(t.TempDir(), "private"))
 	if err != nil {
@@ -204,6 +204,7 @@ func (s invalidConnectionSecretsStore) ConnectionSecrets(context.Context, string
 }
 
 func TestConnectionResolveRevalidatesPrivateStorageValues(t *testing.T) {
+	t.Parallel()
 	db, err := productsqlite.Open(t.Context(), filepath.Join(t.TempDir(), "private"))
 	if err != nil {
 		t.Fatal(err)
@@ -243,6 +244,7 @@ func (s *connectionReceiptStore) SaveConnection(ctx context.Context, edit hub.Co
 }
 
 func TestConnectionSaveVerifiesEveryConfigurationFieldBeforePublishing(t *testing.T) {
+	t.Parallel()
 	for _, creating := range []bool{true, false} {
 		for _, tc := range []struct {
 			name   string
@@ -328,6 +330,7 @@ func (s *uncertainConnectionCreationStore) ConnectionCreation(ctx context.Contex
 }
 
 func TestConnectionServiceUncertainCreateExplicitResolveAndReplay(t *testing.T) {
+	t.Parallel()
 	db, err := productsqlite.Open(t.Context(), filepath.Join(t.TempDir(), "private"))
 	if err != nil {
 		t.Fatal(err)
@@ -388,6 +391,7 @@ func TestConnectionServiceUncertainCreateExplicitResolveAndReplay(t *testing.T) 
 }
 
 func TestConnectionServiceMissingCreationPortNeverFallsBackToSave(t *testing.T) {
+	t.Parallel()
 	db, err := productsqlite.Open(t.Context(), filepath.Join(t.TempDir(), "private"))
 	if err != nil {
 		t.Fatal(err)

@@ -1,6 +1,3 @@
-// INPUT: Existing companion round snapshots, revision-bound progress and deterministic authored-message receipts.
-// OUTPUT: Atomic finite-round cursor updates and idempotent publication without replaying a member Turn.
-// POS: [L7 Hub storage] Waiting and interrupted rounds retain their original member/session/Turn authority until explicit resolution.
 package sqlite
 
 import (

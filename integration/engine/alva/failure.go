@@ -1,6 +1,3 @@
-// INPUT: Typed ProviderError evidence, complete execution error trees and actual response visibility
-// OUTPUT: Conservative engine failure/outcome classification without retries or string matching
-// POS: [L7 Alva product adapter] Alva adapter policy; mixed native/session/cleanup errors never authorize provider fallback
 package alva
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: Committed Hub session, branch, attempt and typed engine event identities
-// OUTPUT: Optional SessionActivityStore read port and SessionAgentEvent projection
-// POS: [L7 Hub core] Activity observations retain their actual attempt scope; Runtime does not consume this read port.
 package hub
 
 import "context"

@@ -1,6 +1,3 @@
-// INPUT: Shared hub scope/approval policy and the private product SQLite transaction helpers.
-// OUTPUT: Application capability intent and new-session permission tier with revision CAS, workspace approvals (per workspace or all) and session override transitions.
-// POS: [L7 SQLite adapter] Persistence and atomicity only; ResolveSettings stays the single effective-settings rule.
 package sqlite
 
 import (

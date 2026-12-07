@@ -1,6 +1,3 @@
-// INPUT: context, errors, testing, time, agent/security.
-// OUTPUT: Explicit approval, session ownership, cancellation and bounded pending regressions.
-// POS: [platform / native execution host] Headless HITL lifecycle tests without executing host capabilities.
 package host
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: context, harness compaction config/reports, engine context contract, product connections and manual compaction intents, llm/wire usage
-// OUTPUT: Per-attempt Alva compaction configuration and the harness→engine context report conversion
-// POS: [L7 Hub assembly] Binds the declared route window, the one-shot manual intent and the adapter's ReportContext sink to one native session.
 package bootstrap
 
 import (

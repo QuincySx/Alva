@@ -1,6 +1,3 @@
-// INPUT: context, strings, storage.Repository tail reads, kernel/abi session records, llm/wire and hub.NativeOwnerResolver
-// OUTPUT: forkWindow/cutForkWindow, copyForkedConversation and checkForkedConversation: the absolute-anchored cut copy of a source native conversation that starts a forked Alva session
-// POS: [L7 Hub bootstrap] Alva's native fork: the cut is an absolute native record sequence fixed when the intent was recorded, so a source that grew meanwhile or holds fewer prompts than the product has Turns cannot move it; nothing is copied from the product side
 package bootstrap
 
 import (

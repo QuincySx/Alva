@@ -1,6 +1,3 @@
-// INPUT: A completed T06 Report from the shared developer model evaluation owner.
-// OUTPUT: A bounded JSON projection of only the fields consumed by the offline workbench.
-// POS: [application developer tools] Keeps executable HTML independent of current evaluation evidence.
 package workbench
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: Authenticated session routes, TurnService queue/interject/edit/regenerate/select-version and ConversationService versions/fork
-// OUTPUT: HTTP operations for the durable input queue, interjection, edit-and-resend, regenerate, version switching and fork
-// POS: [L7 Hub product] Bounded transport decoding only: every rule (limits, idle-only versions, attachment refusal, downgrade to the queue) stays in the product services
 package server
 
 import (

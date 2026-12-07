@@ -1,6 +1,3 @@
-// INPUT: encoding/json, errors, strings, engine ToolDisplay helpers and shared JSON redaction
-// OUTPUT: Codex item types (app-server and exec) and Claude/Pi tool names mapped to unbounded engine.ToolDisplay values; finishDisplay (redact every string, then bound) and tool Input redaction
-// POS: [integration / native external-engine adapter] Each vendor's own tool presentation knowledge from what its events already carry; never result bodies; every transport finishes displays before emitting
 package process
 
 import (

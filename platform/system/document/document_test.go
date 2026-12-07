@@ -1,6 +1,3 @@
-// INPUT: Cold document owners and disposable over-budget file descriptors.
-// OUTPUT: No-start construction, truthful input-budget rejection and joined cold Close.
-// POS: [platform / OS primitive acceptance] Uses fixtures only and never acquires a decoder dependency or account.
 package document
 
 import (

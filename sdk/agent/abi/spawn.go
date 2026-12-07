@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, errors, sort, sync, time, kernel/abi, kernel/bus
-// OUTPUT: ChildScopeConfig, ScopeSnapshot, SpawnCommunication, SpawnCommContext, SpawnCommHandle, CommunicationRegistry
-// POS: [L2.3 agent contracts] Agent-level spawn lifecycle and opt-in communication vocabulary above the generic kernel.
 package abi
 
 import (

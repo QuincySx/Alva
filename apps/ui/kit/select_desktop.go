@@ -1,6 +1,3 @@
-// INPUT: Alva Input.Kind=Select, SettingRow.Select and SelectOption definitions, MyGo SelectBase.
-// OUTPUT: Select[T]: generic select with option descriptions, icons, disabled options, a selected check and a borderless value-row look.
-// POS: [L7 Kit] Popup, arrows, Enter/Space, Escape and focus return stay in MyGo; the kit supplies options, paint and the popover recipe.
 //go:build desktop
 
 package kit

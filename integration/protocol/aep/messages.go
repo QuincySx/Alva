@@ -1,6 +1,3 @@
-// INPUT: External AEP v0.1 message/action shapes and internal portable wire values
-// OUTPUT: MessageDTO, ContentDTO, MessageToDTO, MessageFromDTO and ToolResultToDTO
-// POS: [integration / external protocol] Actual protocol translation, not old config/data/API compatibility aliases
 package aep
 
 import (

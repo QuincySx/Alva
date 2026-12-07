@@ -1,6 +1,3 @@
-// INPUT: Fake Git executables, a fake shim that leaves a marker when run, stubbed developer directories and search paths in temp dirs
-// OUTPUT: Regressions that DetectGit prefers a real Git, never runs the shim, uses the developer tools' Git only when installed and reports missing tools
-// POS: [L7 Hub product test] Detection never runs the developer's real Git or the macOS /usr/bin/git shim
 //go:build !windows
 
 package localcli

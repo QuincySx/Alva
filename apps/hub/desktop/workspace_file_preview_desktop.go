@@ -1,6 +1,3 @@
-// INPUT: Pinned product file reads, projectfiles binary inspection, active-file Git state, resource-tab epochs and Alva Kit controls.
-// OUTPUT: Temporary and fixed file readers with file-scoped actions, text find, Markdown, image preview, Git diff and bounded binary inspection.
-// POS: [L7 Hub UI] A scoped observer of project files with no file mutations or execution ownership.
 //go:build desktop
 
 package hubdesktop

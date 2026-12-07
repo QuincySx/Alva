@@ -1,6 +1,3 @@
-// INPUT: Synthetic committed history, real product stores with local engines, the Alva approval/question brokers and native engine pending handles
-// OUTPUT: Interaction block projection/settlement/expiry/bounds, page-edge merge, usage blocks, yielded durable waits, pending binding and unified once-only response regressions
-// POS: [L7 Hub product] Interaction and usage tests without MyGo, external processes, accounts or models
 package product
 
 import (
@@ -29,6 +26,7 @@ func at(seq uint64, event engine.Event) hub.HistoryEntry {
 }
 
 func TestInteractionBlocksSettleAsTheirResolutionSays(t *testing.T) {
+	t.Parallel()
 	command := &engine.ToolDisplay{Kind: engine.ToolCommand, Command: "go test ./..."}
 	permission := engine.Event{Kind: engine.PermissionRequest, ID: "p", Name: "exec", Text: "Run the tests", Effect: engine.EffectExecute, Display: command}
 	question := engine.Event{Kind: engine.UserInputRequested, ID: "q", Question: &engine.UserInputRequest{Questions: []engine.UserInputQuestion{{ID: "pick", Header: "Pick", Question: "A or B?", Options: []engine.UserInputOption{{Label: "A"}, {Label: "B"}}}, {ID: "note", Question: "Anything else?"}}}}
@@ -89,6 +87,7 @@ func TestInteractionBlocksSettleAsTheirResolutionSays(t *testing.T) {
 }
 
 func TestInteractionBoundsClipAndMark(t *testing.T) {
+	t.Parallel()
 	var options []engine.UserInputOption
 	for i := 0; i < 16; i++ {
 		options = append(options, engine.UserInputOption{Label: strings.Repeat(string(rune('a'+i)), 512)})
@@ -115,6 +114,7 @@ func TestInteractionBoundsClipAndMark(t *testing.T) {
 }
 
 func TestInteractionSettlementMergesAcrossThePageEdge(t *testing.T) {
+	t.Parallel()
 	question := at(2, engine.Event{Kind: engine.UserInputRequested, ID: "q", Question: &engine.UserInputRequest{Questions: []engine.UserInputQuestion{{ID: "pick", Question: "A or B?", Options: []engine.UserInputOption{{Label: "A"}, {Label: "B"}}}}}})
 	permission := at(3, engine.Event{Kind: engine.PermissionRequest, ID: "p", Name: "exec"})
 	older := []hub.HistoryEntry{{Sequence: 1, TurnID: "turn", Input: "go"}, question, permission}
@@ -136,6 +136,7 @@ func TestInteractionSettlementMergesAcrossThePageEdge(t *testing.T) {
 }
 
 func TestUsageBlockKeepsReportedAndUnreportedCache(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name  string
 		usage *engine.Usage
@@ -191,6 +192,7 @@ func yieldedHistory(seq *uint64, turn, attempt string, wait bool) []hub.HistoryE
 }
 
 func TestYieldedToolWaitsUntilItsTurnContinues(t *testing.T) {
+	t.Parallel()
 	seq := uint64(0)
 	waiting := yieldedHistory(&seq, "turn", "first", true)
 	w := NewTranscriptWindow(0)
@@ -226,6 +228,7 @@ func TestYieldedToolWaitsUntilItsTurnContinues(t *testing.T) {
 }
 
 func TestBindInteractionsPlacesEachPathWhereItHappened(t *testing.T) {
+	t.Parallel()
 	tool := Block{ID: "attempt/call-1", Kind: BlockKindTool, AttemptID: "attempt", TurnID: "turn", SessionID: "s", NativeSessionID: "native", Status: BlockStatusRunning, Tool: &ToolView{ToolDisplay: engine.ToolDisplay{Kind: engine.ToolCommand, Command: "make"}}}
 	reply := Block{ID: "attempt/assistant-0", Kind: BlockKindReply, AttemptID: "attempt", Status: BlockStatusRunning}
 	external := Block{ID: "attempt/permission/req", Kind: BlockKindInteraction, AttemptID: "attempt", Status: BlockStatusWaiting, Interaction: &InteractionView{Kind: InteractionKindPermission, State: InteractionWaiting}}
@@ -358,6 +361,7 @@ func waitInactive(t *testing.T, s *HubService) {
 }
 
 func TestRespondInteractionAlvaApprovalIsOnceOnlyAndLateClicksFail(t *testing.T) {
+	t.Parallel()
 	for _, allow := range []bool{true, false} {
 		decided := make(chan security.ApprovalDecision, 1)
 		s, id, e, items := brokerFixture(t, func(s *HubService, native string) func(context.Context) error {
@@ -395,6 +399,7 @@ func TestRespondInteractionAlvaApprovalIsOnceOnlyAndLateClicksFail(t *testing.T)
 }
 
 func TestRespondInteractionAlvaQuestionChoicesAndText(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name     string
 		multi    bool
@@ -449,6 +454,7 @@ func TestRespondInteractionAlvaQuestionChoicesAndText(t *testing.T) {
 }
 
 func TestRespondInteractionNativeEnginePathAndBlockBinding(t *testing.T) {
+	t.Parallel()
 	s, id, e, _ := pendingInteractionFixture(t)
 	items, err := s.PendingInteractions(t.Context(), id)
 	if err != nil || len(items) != 2 {
@@ -494,6 +500,7 @@ func TestRespondInteractionNativeEnginePathAndBlockBinding(t *testing.T) {
 }
 
 func TestYieldedCallsSettleOnTheirOwnWait(t *testing.T) {
+	t.Parallel()
 	seq := uint64(0)
 	first := yieldedHistory(&seq, "turn", "first", true)
 	seq++
@@ -570,6 +577,7 @@ func (*longLabelEngine) Capabilities() engine.Capabilities {
 }
 
 func TestRespondInteractionSendsWholeOptionLabels(t *testing.T) {
+	t.Parallel()
 	long := strings.Repeat("选", 90) // 270 bytes: offered whole, shown clipped
 	for _, test := range []struct {
 		name   string

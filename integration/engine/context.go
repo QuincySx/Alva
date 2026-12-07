@@ -1,6 +1,3 @@
-// INPUT: errors, unicode/utf8
-// OUTPUT: ContextUpdated kind, ContextReport (measured ContextUsage with optional estimated ContextParts, ContextCompaction outcome) and its validation
-// POS: [L4.5 engine contract] An engine's own account of its model context; engines that cannot measure it never report one.
 package engine
 
 import (

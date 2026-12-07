@@ -1,6 +1,3 @@
-// INPUT: Explicit local Git repository, actual HTTP/SDK write_file Worker and private product/native stores
-// OUTPUT: True isolated execution, cold durable evidence, explicit no-commit adoption and reopen/no-replay acceptance
-// POS: [L7 Hub product] Fixture credentials/paid models/global config/user repositories are never accessed
 package bootstrap
 
 import (
@@ -42,6 +39,7 @@ func worktreeRepo(t *testing.T) string {
 	return repo
 }
 func TestManagedWorktreeActualWorkerWriteAndExplicitDurableAdoption(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	var calls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

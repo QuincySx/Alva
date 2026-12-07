@@ -1,6 +1,3 @@
-// INPUT: Actual Runtime owner bindings and bounded engine permission/question events.
-// OUTPUT: EngineInteraction snapshots and bound response dispatch with native-accepted suppression.
-// POS: [L7 Hub product] Observes committed pending interactions without granting authority from history or native IDs.
 package hub
 
 import (

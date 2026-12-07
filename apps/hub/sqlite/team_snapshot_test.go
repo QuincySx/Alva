@@ -1,6 +1,3 @@
-// INPUT: Actual product transactions, independent Worker queues and engine fixture terminal events
-// OUTPUT: Bounded immutable Lead/self-Worker handoffs, typed evidence indices and credential redaction regressions
-// POS: [L7 Hub product] Team handoff never executes/cancels Workers or ships their task bodies/native logs
 package sqlite
 
 import (
@@ -16,6 +13,7 @@ import (
 )
 
 func TestTeamHandoffSnapshotsIndicesWithoutChangingWorkersAndRedactsCredentials(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := filepath.Join(t.TempDir(), "private")
 	s, err := Open(ctx, dir)
@@ -152,6 +150,7 @@ func TestTeamHandoffSnapshotsIndicesWithoutChangingWorkersAndRedactsCredentials(
 }
 
 func TestFullTeamRosterAndLongHistoryStayWithinOneHandoffBudget(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := newStore(t)
 	lead, err := s.CreateSession(ctx, "Lead", t.TempDir(), target("alva"))
@@ -211,6 +210,7 @@ func TestFullTeamRosterAndLongHistoryStayWithinOneHandoffBudget(t *testing.T) {
 }
 
 func TestWorkerHandoffContainsOnlyOwnTeamIndicesAndNoSiblingLogGrant(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, err := Open(ctx, filepath.Join(t.TempDir(), "private"))
 	if err != nil {

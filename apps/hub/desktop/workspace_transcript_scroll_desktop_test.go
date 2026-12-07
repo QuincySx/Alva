@@ -1,6 +1,3 @@
-// INPUT: Actual product SQLite history through the shared TranscriptService and headless MyGo wheel scrolling
-// OUTPUT: Stable paged reading anchors, floating return to latest, trimmed-window reload and an opt-in frame-time gate
-// POS: [L7 Hub UI tests] Message Stream scrolling regressions without a model, process or OS window
 //go:build desktop
 
 package hubdesktop

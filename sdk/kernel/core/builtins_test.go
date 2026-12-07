@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, errors, strings, testing, time, kernel/abi, llm/wire
-// OUTPUT: Timeout, recoverable veto, loop-state isolation and cancellation regressions
-// POS: [L2 kernel runtime] Exercises generic hygiene without detaching execution or hiding real failures.
 package core
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: A pinned read-only PDF descriptor, fixed Apple PDFKit/JXA program and owned-process memory observations.
-// OUTPUT: At most 512 pages/2 MiB UTF-8 text under timeout, output and observed-memory watchdogs.
-// POS: [platform / OS primitive] Isolates PDFKit native allocations and joins actual child/readers before releasing ownership.
 //go:build darwin
 
 package document

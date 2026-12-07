@@ -1,6 +1,3 @@
-// INPUT: context, errors, math, testing
-// OUTPUT: Backend ownership, fallback, hybrid scoring and replacement regressions
-// POS: [L3 capability library] Proves default memory does real retrieval without inventing embeddings or relevance.
 package memory
 
 import (

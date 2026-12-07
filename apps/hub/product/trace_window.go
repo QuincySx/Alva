@@ -1,6 +1,3 @@
-// INPUT: TraceChunk native metadata pages and product turn anchors
-// OUTPUT: TraceStep/TraceStepKind/TraceRecord projection and TraceWindow accumulation, pairing, agent-call child lookup, turn labels and byte-bounded trimming that releases only the trimmed side's product evidence
-// POS: [L7 Hub product] UI-thread execution-trace window without I/O; steps are rebuilt from metadata only, never record bodies
 package product
 
 import (

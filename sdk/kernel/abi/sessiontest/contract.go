@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, testing, time, kernel/abi, llm/wire
-// OUTPUT: Run shared ConversationLog/PersistentSession backend conformance tests
-// POS: [SDK contract testing] Third-party backends reuse execution-fact guarantees without a platform dependency.
 package sessiontest
 
 import (

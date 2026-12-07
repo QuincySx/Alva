@@ -1,6 +1,3 @@
-// INPUT: Pure local-engine values and detection candidates
-// OUTPUT: Validation bounds and per-vendor enablement defaults regressions
-// POS: [L7 Hub product test] One policy shared by SQLite, product service and bootstrap
 package hub
 
 import (

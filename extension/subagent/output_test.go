@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, errors, testing, agent/core, kernel/abi and llm/wire.
-// OUTPUT: Actual SDK child AfterModel authority, partial evidence and immutable tool schema regressions.
-// POS: [L4 extension] Exercises child selection using real commit events rather than token-draft fixtures.
 package subagent
 
 import (

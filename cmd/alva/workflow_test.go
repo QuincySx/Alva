@@ -1,6 +1,3 @@
-// INPUT: Actual CLI controls, private session storage, local SSE providers and standalone JS/WASIp1 plugin fixtures.
-// OUTPUT: Cold review/approval, per-turn lifecycle and restart-safe durable execution acceptance.
-// POS: [L6 application] Exercises the shipped entry and real protocol peers without paid models or discovered configuration.
 package main
 
 import (

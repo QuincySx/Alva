@@ -1,6 +1,3 @@
-// INPUT: context and kernel/abi.
-// OUTPUT: Optional DiagnosticObserver and owned generic model/hook observations.
-// POS: [L2 kernel runtime] Reports optional observations without making their persistence execution authority.
 package core
 
 import (

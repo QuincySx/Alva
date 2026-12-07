@@ -1,6 +1,3 @@
-// INPUT: Committed Team/Worker/Task identities, product statuses and selected evidence sequences
-// OUTPUT: Bounded TeamSnapshot handoff metadata without Worker transcripts or implicit execution
-// POS: [L7 Hub product] Cross-engine continuity is a product index, not native-log permission or task success evidence
 package hub
 
 import "github.com/QuincySx/Alva/integration/engine"

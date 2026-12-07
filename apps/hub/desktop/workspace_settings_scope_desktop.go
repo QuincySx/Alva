@@ -1,6 +1,3 @@
-// INPUT: Explicit destination, bounded saved-session pages and the existing session navigation owner.
-// OUTPUT: Shared settings/resource/automation scope chooser with cold reads and explicit open after selection.
-// POS: [L7 Hub UI] Choosing scope preserves real drafts and never creates a session, sends or grants permission.
 //go:build desktop
 
 package hubdesktop

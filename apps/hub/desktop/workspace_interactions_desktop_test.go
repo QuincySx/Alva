@@ -1,6 +1,3 @@
-// INPUT: Real product stores with local Alva-broker and native-callback engines, synthetic committed history and headless MyGo controls
-// OUTPUT: Card texts per state, in-card actions reaching the right product method, hidden pinned panels in the conversation, late-receipt drops, failure recovery, the pending jump/entry, usage lines with and without cache and Markdown tables
-// POS: [L7 Hub UI tests] Interaction cards and usage lines without external processes, accounts, models or OS windows; ALVA_INTERACTION_REVIEW_DIR optionally saves headless PNGs
 //go:build desktop
 
 package hubdesktop

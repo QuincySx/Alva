@@ -1,6 +1,3 @@
-// INPUT: context, hub TeamStore owned by the TeamCoordinator
-// OUTPUT: TeamCoordinator entry methods for Team reads, queue edits and lifecycle changes
-// POS: [L7 Hub product] The one Team entry desktop, HTTP and CLI share, so no entry reaches the Team store directly
 package product
 
 import (

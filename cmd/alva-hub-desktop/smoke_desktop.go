@@ -1,6 +1,3 @@
-// INPUT: Explicit desktop&&smoke QA build
-// OUTPUT: Fresh isolated temporary data directory, demo-only enforcement and own-window diagnostics
-// POS: [L7 Hub product] Native QA entry; does not change production defaults, read user data or auto-start tasks
 //go:build desktop && smoke
 
 package main

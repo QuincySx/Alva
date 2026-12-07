@@ -1,6 +1,3 @@
-// INPUT: Project-relative paths reported as removed or changed, plus read-only directory and index metadata.
-// OUTPUT: Synthetic entries for removed paths, merged directory rows and file matches within the changed paths.
-// POS: Pure project browser projection covering paths and metadata only.
 package projectfiles
 
 import (

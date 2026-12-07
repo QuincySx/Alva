@@ -1,6 +1,3 @@
-// INPUT: Real persistent Hub waits, next-Turn parameter edits and loopback HTTP requests.
-// OUTPUT: Same-Turn continuation accepts new defaults while the original Attempt parameters stay frozen.
-// POS: [L7 assembly tests] Exercises the real recipe hash, journal, Runtime and provider; no paid account.
 package bootstrap
 
 import (
@@ -15,6 +12,7 @@ import (
 )
 
 func TestSessionModelOptionsEditDuringWaitKeepsActualContinuationRecipe(t *testing.T) {
+	t.Parallel()
 	var calls atomic.Int32
 	temperatures := make(chan float64, 3)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

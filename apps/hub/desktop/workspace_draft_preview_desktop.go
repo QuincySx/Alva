@@ -1,6 +1,3 @@
-// INPUT: Active draft selections, authenticated file pages and native dialog controls.
-// OUTPUT: Distinct pasted snippets, bounded UTF-8 pages and local media playback from the selected original.
-// POS: [L7 Hub UI] Local draft inspection has its own lifetime and never changes model input.
 //go:build desktop
 
 package hubdesktop

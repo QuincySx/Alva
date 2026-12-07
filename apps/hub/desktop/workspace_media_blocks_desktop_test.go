@@ -1,6 +1,3 @@
-// INPUT: Temporary project media, a window-local media plugin and MyGo frames
-// OUTPUT: Explicit playback, single owner, image decoding and cancellation checks
-// POS: [L7 Hub UI test] Exercises media fences against owned bytes without a model.
 //go:build desktop
 
 package hubdesktop

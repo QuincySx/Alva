@@ -1,6 +1,3 @@
-// INPUT: Real shared Hub assembly, temporary private SQLite and a local HTTP provider fixture.
-// OUTPUT: Durable dynamic routes reaching actual model requests, native resume and stale-route rejection.
-// POS: [L7 assembly acceptance] Connection CRUD changes the real Alva recipe without paid models or external accounts.
 package bootstrap
 
 import (
@@ -20,6 +17,7 @@ import (
 )
 
 func TestDynamicConnectionUsesRealProviderAcrossReopenAndRejectsOldRoute(t *testing.T) {
+	t.Parallel()
 	var requests atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests.Add(1)

@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, errors, fmt
-// OUTPUT: Runtime, Request (optional Fork, context compaction/report), Event (with explicit public MessagePhase, bounded tool Display, interaction Resolution, InputDelivered receipts and ContextReport), Usage with optional cache counts, Capabilities (incl. Interjection/Fork/ContextCompaction/ChildControl), PermissionDecision and stream validation
-// POS: [L4.5 engine contract] Independent multi-engine execution contract without SDK or Hub product policy
 package engine
 
 import (

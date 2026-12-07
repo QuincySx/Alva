@@ -1,6 +1,3 @@
-// INPUT: Versioned pure UI inspection/action values and bounded JSON validation
-// OUTPUT: Node, Snapshot, Method, Action, ActionResult and diagnostic errors
-// POS: [L6 diagnostics] Describe registered product views without exporting framework internals or execution authority.
 package debug
 
 import (

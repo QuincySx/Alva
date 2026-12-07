@@ -1,6 +1,3 @@
-// INPUT: Owned Worker selection, trusted shared product worktree service and explicit MyGo actions
-// OUTPUT: Isolated provisioning, cold hash/path evidence, bounded raw diff and two-step adoption confirmation
-// POS: [L7 Hub product] Native controls never choose arbitrary host paths/native IDs, auto-run tasks, merge dirty files or claim verification
 //go:build desktop
 
 package hubdesktop

@@ -1,6 +1,3 @@
-// INPUT: Shipped CLI flags, isolated project conventions and real local SSE/SQLite child execution.
-// OUTPUT: Cold/default-off selection, progressive Skill loading, real template dispatch and durable change rejection.
-// POS: [L6 application] Verifies opt-in through actual native assembly without accounts or ambient configuration.
 package main
 
 import (

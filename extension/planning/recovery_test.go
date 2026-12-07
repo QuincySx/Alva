@@ -1,6 +1,3 @@
-// INPUT: context, JSON/errors/strings/testing, planning and real memory SDK.
-// OUTPUT: No-store plan/task execution and committed-receipt recovery through actual loop settlement.
-// POS: [L4 extension] Mutation failures are observable without introducing a runtime or automatically replaying work.
 package planning_test
 
 import (

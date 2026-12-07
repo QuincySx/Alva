@@ -1,6 +1,3 @@
-// INPUT: Public web reader API and explicit loopback HTTP fixtures.
-// OUTPUT: Address validation, document projection, request limits and cancellation regressions.
-// POS: Independent application reader tests through its public entry points.
 package webreader_test
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: Injected LanguageModel, versioned single-response cases and explicit bounded trial options.
-// OUTPUT: Plan/Run and privacy-preserving per-case reports separating behavior failures from execution errors.
-// POS: [integration / evaluation] Measures model contracts without executing advertised tools or changing the Agent runtime.
 package eval
 
 import (

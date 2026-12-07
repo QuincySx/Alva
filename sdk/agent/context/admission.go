@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, errors, fmt, reflect, agent/abi, kernel/abi
-// OUTPUT: BudgetAdmission
-// POS: [L3 context policy] Optional final request estimation guard including tools and late wrapper additions.
 package agentcontext
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: Granted Unix FIFOs and explicitly invoked QuickJS file/readDir bindings
-// OUTPUT: Non-blocking special-file rejection and actual owned engine return
-// POS: [platform / WASM host] A granted path does not authorize blocking special-device IO or fabricate timeout cleanup
 //go:build unix
 
 package host
@@ -15,6 +12,7 @@ import (
 )
 
 func TestScriptFileBindingsNeverBlockOpeningGrantedFIFO(t *testing.T) {
+	t.Parallel()
 	j, dir := scriptFixture(t)
 	warmStart := time.Now()
 	if warm := evaluate(t, j, `0`); warm.Error != "" {

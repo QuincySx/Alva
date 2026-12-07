@@ -1,6 +1,3 @@
-// INPUT: context, errors, sync, testing
-// OUTPUT: Broadcast, lag, ownership regressions
-// POS: [L0 foundation] Ensures bus notifications remain bounded/nonblocking and distinct from execution event sinks.
 package bus
 
 import (

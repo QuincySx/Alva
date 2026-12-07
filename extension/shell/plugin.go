@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, errors, filepath, sync/time, core/security, ABI/bus/wire, native/process, shared storage contracts.
-// OUTPUT: Explicit host-approved shell Config, Activity and run-owned Plugin with Close/CleanupComplete and exact Tools.
-// POS: [L4 extension] Optional host shell owns every process and global lease; no implicit shell access or OS sandbox claim.
 package shell
 
 import (

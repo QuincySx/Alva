@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, time, llm/wire
-// OUTPUT: LanguageModel, Tool, ConversationReader, ConversationLog, SessionStore, PersistentSession, Middleware, Event
-// POS: [L1 kernel contracts] Minimal execution contracts with typed durable facts and no agent-product policy.
 package abi
 
 import (

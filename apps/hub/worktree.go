@@ -1,6 +1,3 @@
-// INPUT: Durable product Worker identity, trusted managed-path binding and small SHA-indexed evidence
-// OUTPUT: Pure worktree/evidence/adoption facts and owner-scoped product mutation contract
-// POS: [L7 Hub product] Hub core owns product supervision only; no Git, filesystem, storage or native SDK dependency
 package hub
 
 import "context"

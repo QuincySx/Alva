@@ -1,6 +1,3 @@
-// INPUT: Real product fixture and a saved workspace with managed Skills
-// OUTPUT: Skill form create/edit/rename, resource preservation and Chinese field-error regressions
-// POS: [L7 Hub product] Editing never loses the old version or its resource files
 package product
 
 import (
@@ -13,6 +10,7 @@ import (
 )
 
 func TestSkillFormCreatesEditsAndKeepsResources(t *testing.T) {
+	t.Parallel()
 	s, _ := fixture(t)
 	ctx := context.Background()
 	session := settingsSession(t, s, "skills")

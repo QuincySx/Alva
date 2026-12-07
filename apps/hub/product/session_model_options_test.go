@@ -1,6 +1,3 @@
-// INPUT: Real product SQLite, explicit fifth-engine descriptors and delayed or forged save receipts.
-// OUTPUT: Declared capability enforcement, explicit unavailable-owner errors and joined close regressions.
-// POS: [L7 product service tests] Session edits do not execute, silently default or outlive their owner.
 package product
 
 import (
@@ -61,6 +58,7 @@ func sessionOptionsService(t *testing.T) (*HubService, hub.Session, hub.Target) 
 }
 
 func TestSessionModelOptionsServiceUsesActualFifthEngineAndRejectsUnknownReceipt(t *testing.T) {
+	t.Parallel()
 	s, session, target := sessionOptionsService(t)
 	temperature := .7
 	options := hub.ModelOptions{Generation: engine.GenerationOptions{Temperature: &temperature}, SystemPrompt: "session only", MaxTurns: 2}
@@ -106,6 +104,7 @@ func TestSessionModelOptionsServiceUsesActualFifthEngineAndRejectsUnknownReceipt
 }
 
 func TestSessionModelOptionsServiceCloseWaitsForPhysicalSave(t *testing.T) {
+	t.Parallel()
 	s, session, target := sessionOptionsService(t)
 	backend := &sessionOptionsFaultStore{ServiceStore: s.Store, entered: make(chan struct{}), finish: make(chan struct{})}
 	s.Store = backend

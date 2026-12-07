@@ -1,6 +1,3 @@
-// INPUT: icons.json, the embedded SVGs, the generated names and the design fonts directory in the repository.
-// OUTPUT: Proof the manifest copy, embed, Name table and design SVGs agree, and that every icon is a Lucide 1.61.0 24-unit outline.
-// POS: [L7 Kit tests] Pure Go: no MyGo, so the icon family is checked on every platform.
 package icon
 
 import (

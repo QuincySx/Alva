@@ -1,6 +1,3 @@
-// INPUT: Real native connection manager over the durable SQLite store, keyed connections and the headless native window.
-// OUTPUT: 42 模型设置 / 43 手动添加模型 dialog regressions (open from row/button, save, cancel, Escape, inline validation, conflict reload, close guard, keys untouched) and the 认证方式 mapping.
-// POS: [L7 Hub UI testing] Key values are dummy strings; screenshots only when ALVA_CONNECTIONS_SCREENSHOT_DIR is set.
 //go:build desktop
 
 package hubdesktop

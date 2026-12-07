@@ -1,6 +1,3 @@
-// INPUT: Mermaid source, desktop appearance and chart colors, pinned go-mermaid and MyGo static SVG/bitmap painter
-// OUTPUT: Render produces a bounded native bitmap at the diagram's intrinsic size in DIPs
-// POS: [L7 Hub UI] Offline Mermaid rendering without a window, interpreter or active document
 //go:build desktop
 
 package mermaid

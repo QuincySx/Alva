@@ -1,6 +1,3 @@
-// INPUT: Explicit child factory ownership returned alongside a preparation error and actual parent invocation.
-// OUTPUT: Partial child setup is closed once before returning its original/cleanup errors.
-// POS: [L4 extension] An error does not discard a returned resource owner or start child execution.
 package subagent
 
 import (

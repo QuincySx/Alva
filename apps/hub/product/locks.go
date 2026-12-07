@@ -1,6 +1,3 @@
-// INPUT: One SDK ToolLockRegistry owned by product process assembly
-// OUTPUT: SharedLocksPlugin installs the same actual lock middleware in all in-product Alva agents
-// POS: [L7 Hub product] Product recipe only; SDK retains resource algebra, Hub core remains engine-only
 package product
 
 import (

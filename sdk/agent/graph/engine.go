@@ -1,6 +1,3 @@
-// INPUT: context, errors, fmt, sort, sync
-// OUTPUT: InvokeConfig, GraphEvent, CompiledGraph.Invoke, InvokeWithConfig, Resume
-// POS: [L3 capability library] Bounded Pregel BSP execution with dynamic Sends, deterministic merge and real checkpoint frontiers.
 package graph
 
 import (

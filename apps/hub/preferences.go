@@ -1,6 +1,3 @@
-// INPUT: context, pure application appearance values, the app default model route and optimistic revisions.
-// OUTPUT: Preferences, sparse PreferenceUpdate, ModelRoute/RouteOf, shared font/reading metrics and an application-scoped persistence port.
-// POS: [L7 Hub product] One preference policy independent of UI, SQLite and session execution; the default model only seeds new tasks.
 package hub
 
 import (

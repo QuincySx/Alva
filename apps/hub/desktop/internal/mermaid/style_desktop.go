@@ -1,6 +1,3 @@
-// INPUT: Alva Kit design tokens, the transcript chart palette and the pinned Mermaid renderer's static SVG.
-// OUTPUT: Alva light and dark diagram styling with native-size labels and consistent categorical colors.
-// POS: [L7 Hub UI] Adapts generated diagram primitives to the message stream's appearance.
 //go:build desktop
 
 package mermaid

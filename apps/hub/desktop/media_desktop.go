@@ -1,6 +1,3 @@
-// INPUT: Product-bound cold media pages, verified manifests/previews and native self-drawn controls
-// OUTPUT: Explicit source/derivative/selection/receipt navigation with one bounded image preview
-// POS: [L7 Hub product] Cold evidence reads; only explicit local Play decodes selected derivatives without model or tool replay
 //go:build desktop
 
 package hubdesktop

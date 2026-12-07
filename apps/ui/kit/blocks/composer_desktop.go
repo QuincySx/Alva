@@ -1,6 +1,3 @@
-// INPUT: Alva Composer (14 states), VoiceInput (8), ComposerMenu (6) and PermissionMenu (3) definitions, the composer recipe.
-// OUTPUT: Composer shell with its slots, VoiceInput, ComposerMenu and PermissionMenu: appearance and interaction slots, no send, queue or voice logic.
-// POS: [L7 Kit blocks] Queueing and interjecting (M2) fill the Queue slot and the OnSend meaning later; the shell only gives them a place and a look.
 //go:build desktop
 
 package blocks

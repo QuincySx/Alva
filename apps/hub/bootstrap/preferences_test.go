@@ -1,6 +1,3 @@
-// INPUT: Opaque program-selected product profile and real private SQLite stores.
-// OUTPUT: Preference port wiring, cold application startup and failed-read cleanup regressions.
-// POS: [L7 composition] Appearance uses the selected component without fallback or session creation.
 package bootstrap
 
 import (
@@ -41,6 +38,7 @@ func (s *preferenceProfile) Close() error {
 }
 
 func TestPreferencesUseSelectedProfileWithoutSessions(t *testing.T) {
+	t.Parallel()
 	for _, failRead := range []bool{false, true} {
 		name := "cold shared owner"
 		if failRead {
@@ -119,6 +117,7 @@ func (s *blockedPreferenceProfile) Close() error {
 }
 
 func TestPreferencesCloseRetainsStoresUntilActualUpdateReturns(t *testing.T) {
+	t.Parallel()
 	directory := filepath.Join(t.TempDir(), "private")
 	var selected *blockedPreferenceProfile
 	app, err := Open(t.Context(), Config{DataDirectory: directory, Demo: true, OpenStores: func(ctx context.Context, path string) (Stores, error) {

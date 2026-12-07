@@ -1,6 +1,3 @@
-// INPUT: context, typed session records, real SDK model/tool loop and injected audit append errors
-// OUTPUT: Stage-batched onion timing/order/classification and settle-before-audit-failure regressions
-// POS: [L2.5 SDK assembly] Audit proves actual hooks without exposing input/result/private-error text or altering execution authority.
 package core_test
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, errors, maps/sort, kernel/abi and shared storage latest-record/page/artifact ports.
-// OUTPUT: Atomic shell ownership facts plus alva.shell/pending_jobs snapshot, snapshot load and one-time paged legacy rebuild.
-// POS: [L4 extension] Interruption recovery reads one latest snapshot instead of the whole native session; never adopts PIDs or replays.
 package shell
 
 import (

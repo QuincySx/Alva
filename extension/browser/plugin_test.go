@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, errors, http/httptest, os, filepath, strings, testing, time, SDK and native session storage.
-// OUTPUT: Actual Chrome SDK/HITL, durable-risk admission, source references, identity and complete lifecycle regressions.
-// POS: [L4 extension] Real local fixtures prove browser business behavior without paid services, external accounts or existing user browser profiles.
 package browser
 
 import (

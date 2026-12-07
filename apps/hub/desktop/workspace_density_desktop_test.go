@@ -1,6 +1,3 @@
-// INPUT: One normal Foundation scale and dense native task projections at fixed window sizes.
-// OUTPUT: Measured navigation/control capacity plus opt-in 960/1440 light/dark workbench and process frames with deterministic review copy.
-// POS: [L7 Hub UI tests] Uses deterministic temporary fixtures; never sends or reads user files.
 //go:build desktop
 
 package hubdesktop

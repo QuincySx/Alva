@@ -1,6 +1,3 @@
-// INPUT: Native MyGo headless frames and durable Hub service fixtures with no engine adapter.
-// OUTPUT: Workspace geometry, draft-only suggestions and real advanced-menu navigation regressions.
-// POS: [L7 Hub UI] Verifies native controls without launching a window, model or external process.
 //go:build desktop
 
 package hubdesktop

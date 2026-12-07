@@ -1,6 +1,3 @@
-// INPUT: An ordered saved key list, a provider constructor and typed provider errors from the first undelivered model call.
-// OUTPUT: A LanguageModel that relays one call to the next saved key after a rate-limit, credential or payment rejection, never after output reached the caller.
-// POS: [L7 composition] Product key-relay policy; integration/llm/provider stays free of retry/fallback decisions.
 package bootstrap
 
 import (

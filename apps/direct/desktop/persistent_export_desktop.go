@@ -1,6 +1,3 @@
-// INPUT: Selected direct native Inspector snapshot and explicit user export request
-// OUTPUT: PersistentPage private redacted JSONL export and truthful result metadata
-// POS: [L6 application] Saving an Inspector copy never restores an Agent, executes tools or fetches referenced artifacts.
 //go:build desktop
 
 package desktop

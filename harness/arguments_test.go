@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, filepath, strings, testing, core SDK, native session repository.
-// OUTPUT: Executed argument projection, unchanged invocation/facts, source retrieval and deduplication regressions.
-// POS: [L5 harness] Product request projection cannot modify current tool execution or hide unresolved call parameters.
 package harness
 
 import (

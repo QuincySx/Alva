@@ -1,6 +1,3 @@
-// INPUT: context, errors, sort, sync, extension/interaction.
-// OUTPUT: QuestionBroker, NewQuestionBroker and bounded ID-ordered PendingQuestionsSnapshot/RespondQuestion/Close independent of approval.
-// POS: [platform / native execution host] Host-owned human-question lifecycle exposes actual session IDs and rejects canceled or stale responses.
 package host
 
 import (

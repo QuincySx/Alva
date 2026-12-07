@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, strings, testing, kernel/abi, llm/wire.
-// OUTPUT: Canonical known-secret redaction, immutable inputs and original artifact limit regressions.
-// POS: [platform / durable storage] Native fact privacy is distinct from raw explicitly uploaded artifact preservation.
 package session
 
 import (
@@ -19,6 +16,7 @@ import (
 )
 
 func TestConfiguredLiteralValuesAreRedactedAcrossStreamRepresentations(t *testing.T) {
+	t.Parallel()
 	const secret = "opaque-credential-without-key"
 	quoted := "credential-\"quote\\slash"
 	for _, test := range []struct {
@@ -74,6 +72,7 @@ func TestConfiguredLiteralValuesAreRedactedAcrossStreamRepresentations(t *testin
 }
 
 func TestTruncatedCaptureOmitsCredentialPrefixInsteadOfClaimingOriginalBytes(t *testing.T) {
+	t.Parallel()
 	for _, raw := range []json.RawMessage{json.RawMessage(`{"text":"partial-configured-cred","truncated":true,"complete":false}`), json.RawMessage(`{"text":"partial-configured-cred","complete":false}`)} {
 		clean, err := redaction.RedactStreamFrame(raw, "partial-configured-credential")
 		if err != nil {
@@ -112,6 +111,7 @@ func TestEnvironmentSecretsSnapshotIsExplicitAndExcessPatternsFailClosed(t *test
 }
 
 func TestCommittedFactsCanonicalRedactionDoesNotMutateCaller(t *testing.T) {
+	t.Parallel()
 	_, log := repoSession(t)
 	arguments := json.RawMessage(`{"api_key":"fixture-secret","nested":{"Authorization":"Bearer private","safe":"完整日志🙂"}}`)
 	call := wire.ToolCall{ID: "call", Name: "mcp_runtime", Arguments: arguments}
@@ -143,6 +143,7 @@ func TestCommittedFactsCanonicalRedactionDoesNotMutateCaller(t *testing.T) {
 }
 
 func TestStreamFrameRedactionKeepsOrdinaryBytesButCoversEncodedAndPartialKeys(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name            string
 		body            []byte
@@ -226,6 +227,7 @@ func TestStreamFrameRedactionKeepsOrdinaryBytesButCoversEncodedAndPartialKeys(t 
 }
 
 func TestKnownJSONTextMarkersAreRedactedWithoutDecodingBusinessBase64(t *testing.T) {
+	t.Parallel()
 	encoded := base64.StdEncoding.EncodeToString([]byte("api_key=ordinary-base64-business-data"))
 	raw, _ := json.Marshal(map[string]any{"text": `{"api_key" : "json-text-secret","safe":"complete-body"}`, "base64_business": encoded})
 	clean, err := redaction.RedactJSON(raw)
@@ -241,6 +243,7 @@ func TestKnownJSONTextMarkersAreRedactedWithoutDecodingBusinessBase64(t *testing
 }
 
 func TestOriginalArtifactMaximumAndDistinctProcessingMetadata(t *testing.T) {
+	t.Parallel()
 	repo, _ := repoSession(t)
 	ctx := context.Background()
 	input := storage.ArtifactInput{Kind: "upload", Name: "video-original.bin", MediaType: "application/octet-stream", Processing: "Original bytes only; no compression, extraction, transcription or model delivery", Data: make([]byte, storage.MaxArtifactBytes)}

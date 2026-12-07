@@ -1,6 +1,3 @@
-// INPUT: bytes, context, encoding/json, errors/io/reflect/utf8, strictjson, agent Task and ABI/wire; portable capability contracts
-// OUTPUT: NewTaskTools binds six task Tools to TaskService with optional retained detail.
-// POS: [L4 extension] Workflow operations and bounded references run without a native Plugin, database, Guard or lifecycle.
 package planning
 
 import (

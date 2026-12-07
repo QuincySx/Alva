@@ -1,6 +1,3 @@
-// INPUT: Explicit temporary CLI directories, local subprocess fixture and temporary product storage
-// OUTPUT: Canonical external account route identity, changed-profile isolation and retained-native early cancellation
-// POS: [L7 Hub product] Verify profile selection binds durable targets without reading credentials or running user CLIs.
 package bootstrap
 
 import (
@@ -85,6 +82,7 @@ func externalProfileConfig(t *testing.T, directory, profile, marker string) Conf
 }
 
 func TestExternalCLIConfigurationTargetUsesCanonicalPathDigest(t *testing.T) {
+	t.Parallel()
 	profile, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -129,6 +127,7 @@ func TestExternalCLIConfigurationTargetUsesCanonicalPathDigest(t *testing.T) {
 }
 
 func TestChangedExternalCLIConfigurationRejectsSavedBranchBeforeStartingChild(t *testing.T) {
+	t.Parallel()
 	directory := filepath.Join(t.TempDir(), "data")
 	profileA, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -203,6 +202,7 @@ func TestChangedExternalCLIConfigurationRejectsSavedBranchBeforeStartingChild(t 
 }
 
 func TestInvalidExternalCLIConfigurationDoesNotOpenStorage(t *testing.T) {
+	t.Parallel()
 	for _, entry := range []ExternalEngine{
 		{Vendor: "codex", Command: "not-started", CLIConfigDirectory: t.TempDir()},
 		{Vendor: "codex", Command: "not-started", ApprovedHostAccess: true, CLIConfigDirectory: "relative"},
@@ -224,6 +224,7 @@ func TestInvalidExternalCLIConfigurationDoesNotOpenStorage(t *testing.T) {
 }
 
 func TestExternalResumeCancelledBeforeNativeHeaderKeepsRetainedJournalIdentity(t *testing.T) {
+	t.Parallel()
 	for _, vendor := range []string{"codex", "pi"} {
 		t.Run(vendor, func(t *testing.T) { testExternalResumeCancelledBeforeNativeHeader(t, vendor) })
 	}
@@ -389,6 +390,7 @@ func testExternalResumeCancelledBeforeNativeHeader(t *testing.T, vendor string) 
 }
 
 func TestExplicitDefaultEngineSelectsColdNewChatWithoutRetargetingSavedSession(t *testing.T) {
+	t.Parallel()
 	profile := t.TempDir()
 	marker := filepath.Join(t.TempDir(), "not-started")
 	cfg := externalProfileConfig(t, filepath.Join(t.TempDir(), "data"), profile, marker)
@@ -434,6 +436,7 @@ func TestExplicitDefaultEngineSelectsColdNewChatWithoutRetargetingSavedSession(t
 	}
 }
 func TestUnconfiguredDefaultEngineRejectsBeforeStorage(t *testing.T) {
+	t.Parallel()
 	cfg := externalProfileConfig(t, filepath.Join(t.TempDir(), "data"), t.TempDir(), filepath.Join(t.TempDir(), "never"))
 	cfg.DefaultEngine = "pi"
 	cfg.OpenStores = func(context.Context, string) (Stores, error) {

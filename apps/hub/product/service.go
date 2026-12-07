@@ -1,6 +1,3 @@
-// INPUT: context, private files, hub supervisor/store and owner-scoped native artifact repository
-// OUTPUT: HubService and its dependency-driven constructor HubServiceDependencies/NewHubServiceWithDependencies, with durable admission (new sessions start on NewTaskRoute), explicit immutable draft selections, the optional Search/LocalEngines/WorkspaceFeatures/GitReview services, the sub-agent conversation reader and shared developer job owner
-// POS: [L7 Hub product] UI-independent shared Hub product service, not an alternate native fact authority
 package product
 
 import (

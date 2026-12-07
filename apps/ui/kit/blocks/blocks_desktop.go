@@ -1,6 +1,3 @@
-// INPUT: Alva RunStatus, TaskRow, ConnectionRow, ModelRow, MessageHeader, Citation, Attachment and CodeBlock definitions plus kit components.
-// OUTPUT: Presentation blocks driven by view models defined here: enums for kinds and states, plain strings for content, callbacks for actions.
-// POS: [L7 Kit blocks] Imports only kit and MyGo; never a product, engine or tool type. Mapping product facts to these enums is the product layer's job (K4).
 //go:build desktop
 
 package blocks

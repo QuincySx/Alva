@@ -1,6 +1,3 @@
-// INPUT: context, errors, sync, hub session detail and engine capability descriptors
-// OUTPUT: ContextService one-shot manual compaction requests and the HubService entries the UI uses to request, cancel and observe them
-// POS: [L7 Hub product] Manual compaction intent per product session; the engine performs and reports the compaction itself.
 package product
 
 import (

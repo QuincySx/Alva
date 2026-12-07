@@ -1,6 +1,3 @@
-// INPUT: Explicit native process configuration and Windows job/process/stdio creation APIs
-// OUTPUT: Start, Process, BeginClose, Close, Wait, Done, ExitCode and physical CleanupComplete
-// POS: [platform / OS primitive] Create directly inside a non-inherited kill-on-close Job Object before any child execution.
 //go:build windows
 
 package process

@@ -1,6 +1,3 @@
-// INPUT: Actual private product/native SQLite, the registered RepositoryInspector presenting events, typed child links written through the native repository and product Blocks/Interactions
-// OUTPUT: Sub-agent conversation location (live link or bounded lookup), bounded Tail/Older paging, Newer streaming, tool displays across a page edge, pending requests bound inline, the live draft and its supersession, settled ends and unsupported engines
-// POS: [L7 Hub product test] The child view is the shared Message Stream projection over the child's own native records, read in bounded pages without a model or Agent restore
 package product
 
 import (
@@ -73,6 +70,7 @@ func blockKinds(blocks []Block) string {
 }
 
 func TestSubagentConversationProjectsTheChildsOwnRecords(t *testing.T) {
+	t.Parallel()
 	f := newChildFixture(t)
 	f.add(t,
 		abi.SessionRecord{Kind: abi.RecordConversation, Message: message(wire.RoleUser, "调查失败的测试")},
@@ -189,6 +187,7 @@ func TestSubagentConversationProjectsTheChildsOwnRecords(t *testing.T) {
 }
 
 func TestSubagentConversationPagesAreBounded(t *testing.T) {
+	t.Parallel()
 	f := newChildFixture(t)
 	f.add(t, abi.SessionRecord{Kind: abi.RecordConversation, Message: message(wire.RoleUser, "长任务")})
 	for i := range 100 {
@@ -241,6 +240,7 @@ func TestSubagentConversationPagesAreBounded(t *testing.T) {
 }
 
 func TestSubagentConversationUnsupportedEngine(t *testing.T) {
+	t.Parallel()
 	f := newTraceFixture(t)
 	if err := f.s.Runtime.RegisterDescriptor("foreign", engine.Descriptor{Runtime: traceForeignRuntime{}, Config: engine.ConfigSurface{ProviderProtocol: "native"}}); err != nil {
 		t.Fatal(err)

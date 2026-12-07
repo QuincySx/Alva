@@ -1,6 +1,3 @@
-// INPUT: Kit components under ui.Tester after the K1 review and trial feedback.
-// OUTPUT: Regression tests: forced state scope, inline action look and focus, busy password order, tooltip/busy description, nested Field, audit rules, select semantics.
-// POS: [L7 Kit tests] Each test names the finding it pins; the severe ones are also mutation-verified.
 //go:build desktop
 
 package kit

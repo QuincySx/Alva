@@ -1,6 +1,3 @@
-// INPUT: context, strings, unicode and unicode/utf8
-// OUTPUT: MessageSearchStore port, message search cursor/page/hit/span DTOs, index progress, ParseMessageQuery, MatchMessage and MessageSnippet
-// POS: [L7 Hub contract] Global search over committed user/assistant message text: bounded keyset pages, never a whole-session read
 package hub
 
 import (

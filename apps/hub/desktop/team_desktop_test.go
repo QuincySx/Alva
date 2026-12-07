@@ -1,6 +1,3 @@
-// INPUT: MyGo headless input Tester, actual durable product services and a controlled local execution owner
-// OUTPUT: Collaboration no-start, explicit Worker creation and real Stop/join queue-retention regressions
-// POS: [L7 Hub product] Native interaction contract tests; not a substitute for actual OS window acceptance
 //go:build desktop
 
 package hubdesktop

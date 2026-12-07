@@ -1,6 +1,3 @@
-// INPUT: Real SQLite-backed Hub fixtures, temporary project folders and MyGo's headless UI tester.
-// OUTPUT: Tree and search states, live change markers and deleted-file pinning, keyboard/refresh/read and cancellation regressions, and opt-in workbench screenshots.
-// POS: [L7 Hub UI tests] Exercises bounded observation without native windows, external accounts or user data.
 //go:build desktop
 
 package hubdesktop

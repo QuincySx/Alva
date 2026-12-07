@@ -1,6 +1,3 @@
-// INPUT: Explicit native/operator command draft JSON and product session authority
-// OUTPUT: SaveCommandsDraft disabled snapshots with no discovery, file reads or executable startup
-// POS: [L7 Hub product] Host command configuration editor, not an HTTP arbitrary-command import endpoint
 package product
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: Approved Git Manager with the captured UserGit snapshot, a task workspace and explicit review requests
-// OUTPUT: GitReviewStatus/StatusIncluding/StatusWithStats/Diff/Stage/Unstage/Commit on the repository containing a workspace, CurrentUserGit and Chinese summaries of Git stderr
-// POS: [L7 Hub product] Desktop review reads status and diffs. Separate backend writes disable repository hooks and filter drivers.
 package worktree
 
 import (

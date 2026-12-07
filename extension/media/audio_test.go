@@ -1,6 +1,3 @@
-// INPUT: Real media Tool/Guard/native artifacts and a local approved ffmpeg fixture
-// OUTPUT: Actual audio tool processing, reference-only evidence and no audio-to-image selection regression
-// POS: [L4 extension] Audio derivation does not play sound, transcribe, borrow another owner or deliver audio to a model
 package media
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: context, filepath, testing, storage/session, agent/security
-// OUTPUT: Native child binding construction and exact grant identity regressions
-// POS: [L5 harness] Rejects parent value tools whose dynamic configuration cannot prove identity.
 package harness
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: Encoded local PNG fixtures and the production project file panel in a MyGo tester.
-// OUTPUT: Raster aspect ratio, decode limit and raw fallback, and visible image revision recovery coverage.
-// POS: [L7 Hub UI tests] Exercises real decoded pixels without opening a native window.
 //go:build desktop
 
 package hubdesktop

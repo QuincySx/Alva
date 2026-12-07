@@ -1,6 +1,3 @@
-// INPUT: Durable TeamStore, existing Hub runtime and explicit product dispatch actions
-// OUTPUT: Owned bounded Worker pumps, lifecycle-safe stop and configured-target admission
-// POS: [L7 Hub product] Collaboration service reuses full independent Hub execution; UI detach never cancels a Worker
 package product
 
 import (

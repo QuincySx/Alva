@@ -1,6 +1,3 @@
-// INPUT: SQLite's bound memory namespace, File metadata and the shared catalog contract.
-// OUTPUT: Bounded browsing and revision-checked mutation for saved project memories.
-// POS: [platform / durable storage] User actions operate on the existing index with no file or account access.
 package memorysqlite
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: Explicit model Config, portable codec ProtocolAdapter and kernel model request.
-// OUTPUT: OpenAIChat, NewOpenAIChat and SDK Stream using the shared raw transport.
-// POS: [integration / model transport] Thin native model bridge keeps pure encoding/decoding outside HTTP and SDK contracts.
 package provider
 
 import (

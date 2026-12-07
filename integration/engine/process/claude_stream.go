@@ -1,6 +1,3 @@
-// INPUT: Claude Code stream-json stdout control frames (control_request can_use_tool / control_cancel_request) and the product's PermissionDecision
-// OUTPUT: PermissionRequest/InteractionResolved events, one-shot control_response frames on the child's stdin, per-run pending registry
-// POS: [integration / native external-engine adapter] Claude --permission-prompt-tool stdio channel: the host answers only the "ask" outcome, never persists a grant and never touches the user's own settings.
 package process
 
 import (

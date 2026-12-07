@@ -1,6 +1,3 @@
-// INPUT: A user-selected HTTP(S) address and the caller's cancellation context.
-// OUTPUT: Bounded readable text and links with the final HTTP(S) address.
-// POS: Shared application web reading for embedding in a user interface.
 package webreader
 
 import (

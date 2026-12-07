@@ -1,6 +1,4 @@
-// INPUT: Kit design.json exported from alva.smallpen.
-// OUTPUT: Light and Dark palettes, scale constants and narrow-viewport functions. Generated: do not edit.
-// POS: [L7 Kit] Single Go source of design values; regenerate with go generate ./apps/ui/kit/theme.
+// Code generated from design.json; DO NOT EDIT. Regenerate with: go generate ./apps/ui/kit/theme
 
 package theme
 

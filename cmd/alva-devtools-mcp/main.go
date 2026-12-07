@@ -1,6 +1,3 @@
-// INPUT: Explicit numeric loopback Hub/UI URL, separate token fd/private file and owned stdio streams
-// OUTPUT: Default-read-only Devtools MCP with explicit UI controls and generic private-error handling
-// POS: [L7 entrypoint] Thin diagnostic transport owner with no Agent execution or configuration discovery.
 package main
 
 import (

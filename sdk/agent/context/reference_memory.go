@@ -1,6 +1,3 @@
-// INPUT: context, crypto/sha256, encoding/hex, errors, strings, sync, unicode/utf8, llm/wire
-// OUTPUT: MemoryReferences, NewMemoryReferences
-// POS: [L3 capability library] Bounded fixed-session volatile reference backend without global hash lookup or silent eviction.
 package agentcontext
 
 import (

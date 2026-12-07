@@ -1,6 +1,3 @@
-// INPUT: hubFixture real Alva assembly, fakeModel held/failing streams, Runtime Stop by observed execution and a killed helper process
-// OUTPUT: Scenarios for streaming, delta cleanup and usage, Stop mid-reply, provider failures with fallback, and recovery after a crash
-// POS: [scenario] One Turn from the user's point of view, including the ways it can end badly.
 package scenarios
 
 import (
@@ -30,6 +27,7 @@ func lastReply(t *testing.T, blocks []product.Block) product.Block {
 }
 
 func TestStreamingReplyShowsPartialTextThenFinalUsageAndCleansDeltas(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []provider.Kind{provider.OpenAIChatKind, provider.AnthropicKind} {
 		t.Run(string(kind), func(t *testing.T) {
 			hold, reached := make(chan struct{}), make(chan struct{})
@@ -73,6 +71,7 @@ func TestStreamingReplyShowsPartialTextThenFinalUsageAndCleansDeltas(t *testing.
 }
 
 func TestStopMidReplyKeepsPartialTextAndTheUserCanContinue(t *testing.T) {
+	t.Parallel()
 	hold, reached := make(chan struct{}), make(chan struct{})
 	defer close(hold)
 	model := newFakeModel(t, provider.OpenAIChatKind,
@@ -119,6 +118,7 @@ func TestStopMidReplyKeepsPartialTextAndTheUserCanContinue(t *testing.T) {
 // act on. Only rate limits and startup failures may move to an explicitly
 // approved fallback route; authentication failures never do.
 func TestProviderFailuresAreTypedAndFallBackOnlyWhenRetryable(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name     string
 		status   int
@@ -183,6 +183,7 @@ func TestProviderFailuresAreTypedAndFallBackOnlyWhenRetryable(t *testing.T) {
 // A fallback serves only the Turn it rescued: the failed attempt is a grey
 // notice with its failure kind, and the next Turn tries the primary again.
 func TestFallbackRescuesOneTurnAndTheNextReturnsToThePrimary(t *testing.T) {
+	t.Parallel()
 	primary := newFakeModel(t, provider.OpenAIChatKind)
 	primary.next = func(r modelRequest) reply {
 		if r.typed("first question") {
@@ -230,6 +231,7 @@ func TestFallbackRescuesOneTurnAndTheNextReturnsToThePrimary(t *testing.T) {
 
 // TestCrashHelperProcess is the Hub process the crash scenario kills.
 func TestCrashHelperProcess(t *testing.T) {
+	t.Parallel()
 	directory := os.Getenv("ALVA_SCENARIO_CRASH_DIR")
 	if directory == "" {
 		t.Skip("helper process for TestCrashMidTurnRecoversAndTheUserCanContinue")

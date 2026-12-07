@@ -1,6 +1,3 @@
-// INPUT: Opt-in Agent evaluation plans, active trial identity and bounded audit receipts.
-// OUTPUT: Native audit configuration, comparable conditions, live guidance and retained artifact evidence.
-// POS: [L7 Hub UI] Uses shared evaluation facts and never redirects a guidance draft to a different trial.
 //go:build desktop
 
 package hubdesktop

@@ -1,6 +1,3 @@
-// INPUT: Explicit loopback/token configuration, registered UI owners and bounded diagnostic HTTP requests
-// OUTPUT: Server lifecycle, view registration, controlled HTTP diagnostics and at-most-once UI actions
-// POS: [L6 diagnostics] Closing transport detaches UI observers and joins admitted diagnostics without cancelling Agent execution.
 package debug
 
 import (

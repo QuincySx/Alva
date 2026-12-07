@@ -1,6 +1,3 @@
-// INPUT: encoding/json, errors, strings, unicode/utf8, context.
-// OUTPUT: Question/Choice/Answer/ResolvedAnswer, Handler and strict bounded question/answer validation.
-// POS: [L4 extension] Human clarification is separate from permission approval and never grants execution authority.
 package interaction
 
 import (

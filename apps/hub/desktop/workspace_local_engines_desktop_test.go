@@ -1,6 +1,3 @@
-// INPUT: Real product service and SQLite, a LocalEnginesService with fake detection/registration and the headless native window
-// OUTPUT: Local AI tool navigation, per-vendor account and permission confirmation, enable/disable, model picker labels, restart notice and manual executable checks
-// POS: [L7 Hub UI test] Proves enabling a local CLI always needs the truthful confirmation and only then reaches model selection
 //go:build desktop
 
 package hubdesktop

@@ -1,6 +1,3 @@
-// INPUT: Explicit CLI prompt, actual committed branch/Turn ownership and scoped approval requests
-// OUTPUT: Bounded terminal result only after successful owner completion, with cancellable HITL and exact native answer reads
-// POS: [L7 CLI entry] Never treats deltas/early Completed as success or replays a failed task to recover display output.
 package main
 
 import (

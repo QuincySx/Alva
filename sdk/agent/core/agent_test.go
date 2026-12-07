@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, errors, reflect, strings, sync, testing, kernel/abi, kernel/bus, kernel/core, llm/wire
-// OUTPUT: SDK assembly and complete execution regression tests
-// POS: [L2.5 SDK assembly] Verifies executable model/tool orchestration, lifecycle failures, and plugin boundaries.
 package core_test
 
 import (

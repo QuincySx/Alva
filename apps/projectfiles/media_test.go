@@ -1,6 +1,3 @@
-// INPUT: Project files with valid, truncated or externally linked media containers.
-// OUTPUT: Verification of local media admission, whole snapshots and independent limits.
-// POS: Tests guarded playback input without starting a player.
 package projectfiles
 
 import (

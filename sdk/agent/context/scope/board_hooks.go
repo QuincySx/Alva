@@ -1,6 +1,3 @@
-// INPUT: bytes, context, encoding/json, errors, fmt, io, sync, agent/abi, kernel/abi, llm/wire
-// OUTPUT: BlackboardHooks, BlackboardHooksConfig, BlackboardCommunication
-// POS: [L3 capability library] Opt-in context lifecycle bridge and spawn-time scoped board attachment, never a kernel policy.
 package scope
 
 import (

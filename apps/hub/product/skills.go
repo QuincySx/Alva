@@ -1,6 +1,3 @@
-// INPUT: Saved product workspace and explicit user managed-skill operations
-// OUTPUT: Confined project skills list/load/install/archive/restore with durable archive receipts
-// POS: [L7 Hub product] No global scanning, downloads, script execution or changes to a running Agent
 package product
 
 import (

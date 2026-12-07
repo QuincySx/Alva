@@ -1,6 +1,3 @@
-// INPUT: Explicit AEP pins and product-private SQLite with no interpreter execution
-// OUTPUT: Separate approval, edit invalidation, active-turn rejection and durable next-turn regressions
-// POS: [L7 Hub product] Product snapshot authority tests independent of native Plugin runtime
 package sqlite
 
 import (
@@ -13,6 +10,7 @@ import (
 )
 
 func TestAEPApprovalsAreIndependentDurableAndClearedOnEdit(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := filepath.Join(t.TempDir(), "private")
 	s, err := Open(ctx, dir)

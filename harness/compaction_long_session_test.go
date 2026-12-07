@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, fmt, os, runtime, strconv, strings, testing, time, real native SQLite session, kernel/abi, llm/wire
-// OUTPUT: Long-session context gate: in a GiB-sized native session the model's actual request carries the summary of the earliest content, read from bounded queries only
-// POS: [L5 harness testing] CI runs a few MiB; ALVA_LONG_SESSION_GIB seeds the full-size native history and reports timings
 package harness
 
 import (

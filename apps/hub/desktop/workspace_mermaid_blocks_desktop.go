@@ -1,6 +1,3 @@
-// INPUT: Markdown code blocks from messages and project files, bounded offline Mermaid layouts and native MyGo image/scroll controls.
-// OUTPUT: Diagram and source cards with per-block view state, sequential background rendering and a bounded bitmap cache.
-// POS: [L7 Hub UI] Renders closed Mermaid fences without changing stored Markdown.
 //go:build desktop
 
 package hubdesktop

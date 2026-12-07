@@ -1,6 +1,3 @@
-// INPUT: encoding/json, strings, testing
-// OUTPUT: Ordered stream, reasoning continuation and bounded ownership regressions
-// POS: [L0 foundation] Pins all authoritative content and provider state across accumulation and clone boundaries.
 package wire
 
 import (

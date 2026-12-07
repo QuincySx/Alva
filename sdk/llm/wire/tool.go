@@ -1,6 +1,3 @@
-// INPUT: encoding/json
-// OUTPUT: ToolDefinition
-// POS: [L0 foundation] Portable L0 model-facing tool schema value, independent of runtime Tool execution or kernel contracts.
 package wire
 
 import "encoding/json"

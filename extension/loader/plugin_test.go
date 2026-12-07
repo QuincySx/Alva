@@ -1,6 +1,3 @@
-// INPUT: Real AEP child, checked-in Python wire client, private bundle/session and Go SDK loop
-// OUTPUT: Effective arguments, expiring handles, reference-only calls and fail-before-launch regressions
-// POS: [L4 extension] Native Go Plugin and explicit Python client acceptance without user code, credentials or model billing
 package loader
 
 import (

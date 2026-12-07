@@ -1,6 +1,3 @@
-// INPUT: Actual native log/lease, explicit bootstrap recipe and optional durable Controller.
-// OUTPUT: Durable runner, immutable execution recipe check and post-cleanup waiting receipt naming the yielded calls.
-// POS: [L7 composition] Reuses ordinary Agent/Plugin/Guard; no second execution runtime or kernel business state.
 package bootstrap
 
 import (

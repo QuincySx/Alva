@@ -1,6 +1,3 @@
-// INPUT: Actual restartable Hub bootstrap, a killed owned test process and local model/file effects.
-// OUTPUT: Interrupted continuation never replays input/tools, expired requests fail closed and review can reset state.
-// POS: [L7 crash acceptance] Exercises real process loss and supplied journals without credentials or paid endpoints.
 package bootstrap
 
 import (
@@ -24,6 +21,7 @@ import (
 )
 
 func TestHubWaitCrashHelper(t *testing.T) {
+	t.Parallel()
 	path := os.Getenv("ALVA_TEST_HUB_WAIT_DIRECTORY")
 	if path == "" {
 		t.Skip("owned helper process only")
@@ -174,6 +172,7 @@ func TestHubWaitKilledContinuationDoesNotReplayEffects(t *testing.T) {
 }
 
 func TestHubWaitExpiredCheckpointRequiresReviewWithoutExecution(t *testing.T) {
+	t.Parallel()
 	var calls atomic.Int32
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		calls.Add(1)

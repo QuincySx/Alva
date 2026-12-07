@@ -1,6 +1,3 @@
-// INPUT: Explicit numeric loopback address and strict stdin route/token/key configuration
-// OUTPUT: Independent authenticated model Gateway process with owned HTTP/upstream shutdown
-// POS: [L6 application] L6 entrypoint uses canonical provider/Magpie codec; no Hub, account discovery or config-file migration
 package main
 
 import (

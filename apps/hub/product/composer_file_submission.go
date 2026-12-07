@@ -1,6 +1,3 @@
-// INPUT: Explicit captured-file selections, bounded prompt text and the existing shared composer admission owner.
-// OUTPUT: Shared exact file freezing for normal Turn and Worker FIFO admission, with original text retained separately.
-// POS: [L7 Hub product] File identity and real logical session ownership remain independent of model prompt text.
 package product
 
 import (

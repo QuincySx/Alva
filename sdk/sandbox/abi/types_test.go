@@ -1,6 +1,3 @@
-// INPUT: encoding/json, strings, testing, llm/wire
-// OUTPUT: Pure sandbox DTO/codec budget, version and lossless wire regressions
-// POS: [L0 foundation] Shared host/guest protocol validation independent of the native runtime.
 package abi
 
 import (

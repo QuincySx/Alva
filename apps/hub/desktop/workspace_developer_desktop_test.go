@@ -1,6 +1,3 @@
-// INPUT: Real product SQLite, explicit fake Git facts and actual headless MyGo controls.
-// OUTPUT: Cold draft isolation/reopen, atomic first-Send retries and archive-without-Stop regressions.
-// POS: [L7 Hub UI tests] No real Git discovery, external model accounts or user data are used.
 //go:build desktop
 
 package hubdesktop

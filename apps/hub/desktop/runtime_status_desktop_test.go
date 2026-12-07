@@ -1,6 +1,3 @@
-// INPUT: Shared bootstrap (idle, and with the local streaming fixture that delegates to two real Alva children), a real application-owned background shell job, the headless native window and explicit test consent
-// OUTPUT: 运行状态 indicator count/selection, open/back, the six sections and their empty states, the 58b confirmation (cancel stops nothing, 停止任务 joins the owner), per-child and shell stops without confirmation, 打开 landing on the sub-agent view and env-gated light/dark screenshots
-// POS: [L7 Hub UI test] Proves the view only observes and that each stop ends exactly its own work and is shown only after the owner's cleanup
 //go:build desktop
 
 package hubdesktop

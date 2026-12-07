@@ -1,6 +1,3 @@
-// INPUT: context, encoding/base64/json, errors, io, sync/time/utf8, agent Task, ABI/wire, native/process, shared storage contracts.
-// OUTPUT: Owned process jobs with bounded redacted frame references, real task lifecycle, stdin and physical cleanup evidence.
-// POS: [L4 extension] Background execution is run-owned and retains the shared global lease until actual process-group cleanup.
 package shell
 
 import (

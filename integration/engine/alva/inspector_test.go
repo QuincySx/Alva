@@ -1,6 +1,3 @@
-// INPUT: Real isolated SQLite native facts, active run claim and bounded observer sink
-// OUTPUT: Cold fixed snapshots, backward pages with pairing fields, exact reference/owner isolation, export and observer detach without execution cancellation regressions
-// POS: [L7 Alva product adapter] Inspector tests use original committed facts without constructing an Agent or external process.
 package alva
 
 import (

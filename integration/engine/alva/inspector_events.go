@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, errors, strconv, strings, engine Inspector/Event contract, agent context reference pages, shared record redaction, kernel/abi records and the adapter's tool display mapping
-// OUTPUT: RepositoryInspector.Events presenting committed user/assistant messages, tool intents/outcomes and failed model outcomes as the adapter's own engine.Events
-// POS: [L7 Alva product adapter] One record yields at most one event; bodies are read in bounded reference pages and get the same redaction, bounds and ToolDisplay Execute gives them live
 package alva
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: Real product/navigation stores and optional capability wrappers.
-// OUTPUT: Shared facade location policy, unsupported ports and cold automation browse regressions.
-// POS: [L7 product] Indexes reuse durable facts and never activate the scheduler or model.
 package product
 
 import (
@@ -15,6 +12,7 @@ import (
 )
 
 func TestNavigationUsesSavedProjectsAndLeavesExecutionCold(t *testing.T) {
+	t.Parallel()
 	s, requests := fixture(t)
 	ctx := t.Context()
 	project := t.TempDir()
@@ -60,6 +58,7 @@ func (s workspacePageReplyStore) PageWorkspaceSessions(context.Context, string, 
 }
 
 func TestNavigationRejectsChangedOptionalProviderSessionPage(t *testing.T) {
+	t.Parallel()
 	s, _ := fixture(t)
 	store := s.Store
 	workspace := t.TempDir()
@@ -82,6 +81,7 @@ func TestNavigationRejectsChangedOptionalProviderSessionPage(t *testing.T) {
 type navigationAbsentStore struct{ ServiceStore }
 
 func TestNavigationCapabilityAbsenceNeverFallsBackToRecentSessions(t *testing.T) {
+	t.Parallel()
 	s, _ := fixture(t)
 	s.Store = navigationAbsentStore{s.Store}
 	if _, err := s.BrowseWorkspaces(t.Context(), "", hub.WorkspaceCursor{}, 8); !errors.Is(err, engine.ErrUnsupported) {

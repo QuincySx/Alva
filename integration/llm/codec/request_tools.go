@@ -1,6 +1,3 @@
-// INPUT: Original cross-protocol request JSON at native historical tool-call paths.
-// OUTPUT: Private complete-argument validation before Magpie can normalize malformed calls.
-// POS: [integration / protocol codec] Rejects argument coercion rather than silently replacing original invocation text with an empty object.
 package codec
 
 import (

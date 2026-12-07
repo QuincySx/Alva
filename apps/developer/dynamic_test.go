@@ -1,6 +1,3 @@
-// INPUT: Explicit dynamic target sources, blocked resolution and a local HTTP fixture.
-// OUTPUT: Cold metadata, all-target fail-closed freezing and joined Stop/Close before inference.
-// POS: [application developer testing] Verifies dynamic route admission owns real resolution without partial network execution.
 package developer
 
 import (

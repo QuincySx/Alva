@@ -1,6 +1,3 @@
-// INPUT: Explicit selected regular file, direct session identity and native artifact authority
-// OUTPUT: Upload, DraftAttachments and RemoveDraftAttachment with bounded reference-only admission
-// POS: [L6 application] Original bytes stay session-owned; upload/selection never starts a model or decoder.
 package direct
 
 import (

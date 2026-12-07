@@ -1,6 +1,3 @@
-// INPUT: Explicit pinned companion Skill scope and the same transaction used by Turn admission.
-// OUTPUT: Idle native-session allowlist persistence with deep-copy and membership checks.
-// POS: [L7 product storage] Constrains the actual next-Turn assembly, never broadens ordinary imports.
 package sqlite
 
 import (

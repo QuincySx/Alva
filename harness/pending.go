@@ -1,6 +1,3 @@
-// INPUT: context, crypto/rand, encoding/hex, sync, time, agent/core, kernel/abi/bus, llm/wire.
-// OUTPUT: PendingPlugin, PendingService, PendingMessage and bounded steering queue APIs.
-// POS: [L5 harness] Optional harness interjections commit atomically at the next model boundary, never inside the kernel loop.
 package harness
 
 import (

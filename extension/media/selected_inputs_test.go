@@ -1,6 +1,3 @@
-// INPUT: Actual native uploaded image, inputs-only Plugin and SDK request lifecycle
-// OUTPUT: Default-tool exclusion, one-request image delivery and no run/history replay regressions
-// POS: [L4 extension tests] Selected originals reuse existing derivatives, selection and receipt authority
 package media
 
 import (

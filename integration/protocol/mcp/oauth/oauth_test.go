@@ -1,6 +1,3 @@
-// INPUT: A local fake MCP resource + OAuth authorization server and a scripted browser
-// OUTPUT: Discovery, DCR, PKCE S256, state, iss, resource, redirect, refresh rotation and revocation regressions
-// POS: [integration / external protocol] OAuth acceptance on 127.0.0.1 only; never contacts the network
 package mcpoauth
 
 import (

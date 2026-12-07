@@ -1,6 +1,3 @@
-// INPUT: Synthetic MP4 and MOV project files, AVFoundation, and MyGo's headless view on a live macOS run loop.
-// OUTPUT: Native paused frame, play/pause progression, and release for both video containers.
-// POS: [L7 Hub UI test] Opt-in macOS platform media acceptance without creating an application window.
 //go:build desktop && darwin && e2e
 
 package hubdesktop

@@ -1,6 +1,3 @@
-// INPUT: Explicit native/candidate file choices, shared draft scope and immutable product file receipts.
-// OUTPUT: Immediate streamed capture, truthful attachment cards and exact captured-file snapshot/consumption helpers.
-// POS: [L7 Hub UI] File selection preserves manual text and originals; no picker or attachment action sends a Turn.
 //go:build desktop
 
 package hubdesktop

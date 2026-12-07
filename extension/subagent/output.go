@@ -1,6 +1,3 @@
-// INPUT: errors, strings, kernel/abi and llm/wire.
-// OUTPUT: Child response selection from committed facts with explicitly partial failure drafts.
-// POS: [L4 extension] Selects effective final text/refusal without leaking reasoning or tool-call prefaces.
 package subagent
 
 import (

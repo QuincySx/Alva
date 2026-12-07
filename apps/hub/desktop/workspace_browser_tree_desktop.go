@@ -1,6 +1,3 @@
-// INPUT: Relative paths selected by the file index or Git status, shared Kit row tokens, and native outline state.
-// OUTPUT: A floating file-tree card, sorted path hierarchy and collapsible changed-files browser.
-// POS: [L7 Hub UI] Shares file navigation presentation without coupling filesystem reads to Git writes.
 //go:build desktop
 
 package hubdesktop

@@ -1,6 +1,3 @@
-// INPUT: Shared Hub assembly, temporary SQLite, saved Connections and a local inference/catalog fixture.
-// OUTPUT: Durable selectable developer routes, exact frozen requests, stale-CAS rejection and real tool-argument grading.
-// POS: [L7 assembly acceptance] Exercises Connections to explicit developer inference without real accounts or chat execution.
 package bootstrap
 
 import (
@@ -64,6 +61,7 @@ func awaitDynamicDeveloper(t *testing.T, service *developer.Service) developer.S
 }
 
 func TestDynamicConnectionsDeveloperInferenceReopensAndFreezesExactRevision(t *testing.T) {
+	t.Parallel()
 	var calls, catalogs atomic.Int32
 	entered, release := make(chan struct{}), make(chan struct{})
 	var releaseOnce sync.Once

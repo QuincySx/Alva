@@ -1,6 +1,3 @@
-// INPUT: Authenticated session routes and the shared Hub product service
-// OUTPUT: Session turns, routing, approvals, files, settings, Skills and Inspector HTTP operations
-// POS: [L7 Hub product] Bounded transport decoding and ownership resolution without reimplementing product policy
 package server
 
 import (

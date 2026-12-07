@@ -1,6 +1,3 @@
-// INPUT: Explicit source/interpreter configuration and product-approved canonical bundle digest
-// OUTPUT: AEPBundle and pure bounded snapshot validation, never manifest discovery or process launch
-// POS: [L7 Hub product] Product next-turn settings; approval is not an OS sandbox or a hash of the interpreter binary
 package hub
 
 import (

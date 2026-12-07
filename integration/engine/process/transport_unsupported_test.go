@@ -1,6 +1,3 @@
-// INPUT: Codex app-server and Pi RPC helper children that refuse their handshake the way an engine too old for approvals would
-// OUTPUT: A typed startup failure naming the unsupported approval transport, with no silent fallback to a transport that never asks
-// POS: [integration / native external-engine adapter tests] Old-engine detection without installed CLIs or accounts
 package process
 
 import (
@@ -23,6 +20,7 @@ var handshakeFixtures = map[string]engineFixture{
 // A refused handshake that is not an unknown method/option (auth failure) keeps
 // the generic startup-failure text: it must not claim the engine is too old.
 func TestHandshakeFailuresThatAreNotUnknownMethodKeepTheGenericMessage(t *testing.T) {
+	t.Parallel()
 	for name, build := range handshakeFixtures {
 		t.Run(name, func(t *testing.T) {
 			a := build(t, "auth-failure")
@@ -43,6 +41,7 @@ func TestHandshakeFailuresThatAreNotUnknownMethodKeepTheGenericMessage(t *testin
 }
 
 func TestOldEngineHandshakeFailureIsTypedAndNeverFallsBackToExec(t *testing.T) {
+	t.Parallel()
 	for name, build := range map[string]engineFixture{"codex": handshakeFixtures["codex"], "pi": handshakeFixtures["pi"]} {
 		t.Run(name, func(t *testing.T) {
 			a := build(t, "old-engine")

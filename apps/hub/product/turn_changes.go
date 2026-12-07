@@ -1,6 +1,3 @@
-// INPUT: Optional Turn evidence store, bounded native snapshots and actual execution interval receipts
-// OUTPUT: Shared recording/review/file pages, the live recording switch (SetRecording/Recording), skip-and-notify for out-of-bounds workspaces (TurnChangesSkippedNotice) and explicit revision-bound undo through the existing workspace owner
-// POS: [L7 product service] Does not rewrite messages, restart an Agent or replay uncertain mutations
 package product
 
 import (

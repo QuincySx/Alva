@@ -1,6 +1,3 @@
-// INPUT: Real local model HTTP, explicit memory opt-in, actual HITL and private native/product/memory stores
-// OUTPUT: Cross-restart memory continuity, reference-only delivery, no scan and workspace isolation regressions
-// POS: [L7 Hub product] End-to-end optional capability test without embeddings services or user-owned project data
 package bootstrap
 
 import (
@@ -21,6 +18,7 @@ import (
 )
 
 func TestExplicitPersistentMemorySurvivesRestartWithoutScanningOrCrossWorkspaceRead(t *testing.T) {
+	t.Parallel()
 	const body = "uniqueneedle actual stored memory body"
 	var calls atomic.Int32
 	results := make(chan string, 4)

@@ -1,6 +1,3 @@
-// INPUT: Real private SQLite, shared Hub preference policy and version-one product fixtures.
-// OUTPUT: Durable preferences, atomic optimistic updates and non-destructive schema migration regressions.
-// POS: [L7 SQLite adapter] Verifies persistence and failures without duplicating preference business rules.
 package sqlite
 
 import (
@@ -22,6 +19,7 @@ import (
 )
 
 func TestPreferencesDefaultsAndDurableAtomicUpdate(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := filepath.Join(t.TempDir(), "private")
 	store, err := Open(ctx, dir)
@@ -66,6 +64,7 @@ func TestPreferencesDefaultsAndDurableAtomicUpdate(t *testing.T) {
 }
 
 func TestPreferencesSidebarSparseCASReopenAndExplicitReset(t *testing.T) {
+	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "private")
 	store, err := Open(t.Context(), dir)
 	if err != nil {
@@ -126,6 +125,7 @@ func TestPreferencesSidebarSparseCASReopenAndExplicitReset(t *testing.T) {
 }
 
 func TestPreferencesCompetingUpdatesCommitExactlyOne(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := newStore(t)
 	initial, err := store.Preferences(ctx)
@@ -174,6 +174,7 @@ func TestPreferencesCompetingUpdatesCommitExactlyOne(t *testing.T) {
 }
 
 func TestPreferencesInvalidUpdatesDoNotPartiallyCommit(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := newStore(t)
 	initial, err := store.Preferences(ctx)
@@ -199,6 +200,7 @@ func TestPreferencesInvalidUpdatesDoNotPartiallyCommit(t *testing.T) {
 }
 
 func TestPreferencesCancellationLeavesDurableStateUnchanged(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := newStore(t)
 	initial, err := store.Preferences(ctx)
@@ -242,6 +244,7 @@ func TestPreferencesCancellationLeavesDurableStateUnchanged(t *testing.T) {
 }
 
 func TestPreferencesVersionOneUpgradePreservesProductAndNativeFacts(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := filepath.Join(t.TempDir(), "private")
 	db := preferencesVersionOneDatabase(t, dir)
@@ -307,6 +310,7 @@ func TestPreferencesVersionOneUpgradePreservesProductAndNativeFacts(t *testing.T
 }
 
 func TestPreferencesMigrationFailureRollsBackSchemaAndVersion(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := filepath.Join(t.TempDir(), "private")
 	db := preferencesVersionOneDatabase(t, dir)
@@ -344,6 +348,7 @@ func TestPreferencesMigrationFailureRollsBackSchemaAndVersion(t *testing.T) {
 }
 
 func TestPreferencesUnknownSchemaIsNotModified(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := filepath.Join(t.TempDir(), "private")
 	db, err := private.Open(ctx, dir, "product.sqlite")
@@ -382,6 +387,7 @@ func TestPreferencesUnknownSchemaIsNotModified(t *testing.T) {
 }
 
 func TestPreferencesCorruptionAndMissingStateNeverReset(t *testing.T) {
+	t.Parallel()
 	for _, fixture := range []struct {
 		name string
 		sql  string
@@ -520,6 +526,7 @@ func preferencesVersionOneClaim(t *testing.T, store *Store, session hub.Session,
 }
 
 func TestChatReadingPreferencesSurviveReopenAndSparseCAS(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	dir := filepath.Join(t.TempDir(), "private")
 	s, err := Open(ctx, dir)

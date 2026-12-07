@@ -1,6 +1,3 @@
-// INPUT: Bounded shared automation index and explicit existing-session navigation.
-// OUTPUT: Home-reachable real schedule overview and scope selection for existing CRUD.
-// POS: [L7 Hub UI] Listing plans does not tick, create sessions, enable schedules or start an engine.
 //go:build desktop
 
 package hubdesktop

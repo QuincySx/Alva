@@ -1,6 +1,3 @@
-// INPUT: Explicit message Turn selection and shared revision-bound change review/undo services
-// OUTPUT: Existing Kit Dialog with bounded file list, before/after pages and a confirmed undo action; a skipped Turn shows only its reason
-// POS: [L7 presentation] Read-only until explicit confirmation; closing a review never stops or starts execution
 //go:build desktop
 
 package hubdesktop

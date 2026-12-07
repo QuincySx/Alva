@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, errors, math, net/url, strings, sync, utf8 and pinned chromedp/cdproto.
-// OUTPUT: Client, Connect, ValidateEndpoint, Tab, Action and bounded CDP navigation/status/interaction methods.
-// POS: [integration / external protocol] Explicit CDP connection and typed page operations own neither browser processes nor product storage/permissions.
 package browser
 
 import (

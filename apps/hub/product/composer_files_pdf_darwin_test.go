@@ -1,6 +1,3 @@
-// INPUT: Generated inert PDF bytes, real immutable catalog and the actual explicitly injected OS document owner.
-// OUTPUT: Captured PDF originals, authenticated private derivatives and bounded text-only prompt preparation.
-// POS: [L7 Hub product acceptance] Uses system PDFKit only on disposable fixtures; no model, user file or account.
 //go:build darwin
 
 package product
@@ -20,6 +17,7 @@ import (
 )
 
 func TestComposerFileNativePDFDerivativeRetainsOriginalAndActualProcessing(t *testing.T) {
+	t.Parallel()
 	s, _ := fixture(t)
 	s.Documents = document.NewProcessor()
 	t.Cleanup(func() {

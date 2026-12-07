@@ -1,6 +1,3 @@
-// INPUT: Explicit ffmpeg/ffprobe executables, bounded source bytes and private read-only descriptor snapshots
-// OUTPUT: Processor audio/video probe, actual-timestamp frame extraction and bounded transcoding
-// POS: [platform / OS primitive] Owned decoder subprocesses preserve processing evidence without ambient executable or source-path discovery
 package media
 
 import (

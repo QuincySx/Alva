@@ -1,6 +1,3 @@
-// INPUT: encoding/json, testing
-// OUTPUT: Multimodal explicit delivery, provenance, union and ownership regressions
-// POS: [L0 foundation] Prevents stored references from silently becoming raw media or processing claims.
 package wire
 
 import (

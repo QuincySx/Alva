@@ -1,6 +1,3 @@
-// INPUT: Shared LocalEnginesService snapshot (detected CLIs, saved choices, live state) and native MyGo controls
-// OUTPUT: Compact local agent rows, an explicit enablement sheet with login and permission details, and manual executable checks
-// POS: [L7 Hub UI] Page-local view state only; detection, saving and registration stay in the product service and bootstrap
 //go:build desktop
 
 package hubdesktop

@@ -1,6 +1,3 @@
-// INPUT: testing, isolated workspace, toolvalidation, actual Guard and bounded reference backend
-// OUTPUT: Reference-first file, backup, authorization, path and search regressions
-// POS: [L4 extension] Native file tool acceptance without modifying user workspaces
 package files
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: The design component catalog (axes and values) and every kit component.
-// OUTPUT: Page and Axis, the registry Pages(), and Variants(): one gallery page per component whose cells are the design's Cartesian variants.
-// POS: [L7 Kit] Example pages are the gallery's content and the coverage gate's evidence; forced states come from internal/force so Props stay free of Hover/Pressed/Focus.
 //go:build desktop
 
 package kit

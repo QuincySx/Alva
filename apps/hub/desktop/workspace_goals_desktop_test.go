@@ -1,6 +1,3 @@
-// INPUT: Real product/native stores and actual MyGo Goal form controls without an OS window.
-// OUTPUT: Cold scoped browsing/pages, stale-callback isolation and idempotent form/receipt association regressions.
-// POS: [L7 Hub UI tests] Validates the shared Goal form without a model, GUI client or second Send path.
 //go:build desktop
 
 package hubdesktop

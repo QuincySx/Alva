@@ -1,6 +1,3 @@
-// INPUT: Explicit command argv/environment snapshots and product next-turn lifecycle/diagnostic choices
-// OUTPUT: NativeCommand, HookSpec, DiagnosticSpec and bounded pure CommandSettings validation
-// POS: [L7 Hub product] Product configuration values only; no process/protocol/SDK imports, scans or execution
 package hub
 
 import (

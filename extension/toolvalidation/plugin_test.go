@@ -1,6 +1,3 @@
-// INPUT: context, json, fmt, os, filepath, strings, testing, core, kernel/abi, wire
-// OUTPUT: Actual SDK validation, immutable numbers, late preparation and invocation-bound replacement regressions
-// POS: [L4 validation testing] Proves invalid calls never reach Tool.Execute and failures remain model-recoverable.
 package toolvalidation
 
 import (

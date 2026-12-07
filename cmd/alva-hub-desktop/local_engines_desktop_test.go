@@ -1,6 +1,3 @@
-// INPUT: A data directory with saved "使用本机账号" Codex/Claude Code/Pi choices, fake executables, an unreadable fake HOME profile and the real desktop startup path
-// OUTPUT: Regression that the desktop opts into saved local engines, registers them cold (Claude on its native profile, Pi on its agent directory), and lets the --*-command flags win
-// POS: [L7 Hub product test] The desktop entry passes LocalEngines to the one bootstrap recipe; no CLI starts at startup
 //go:build desktop && !smoke
 
 package main

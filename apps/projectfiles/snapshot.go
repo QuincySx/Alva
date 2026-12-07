@@ -1,6 +1,3 @@
-// INPUT: A selected file pin, the existing project guard and a caller-owned context.
-// OUTPUT: One bounded stable read of the opened regular file for native media previews.
-// POS: Filesystem ownership and identity checks shared by image and media preview reads.
 package projectfiles
 
 import (

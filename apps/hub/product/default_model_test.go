@@ -1,6 +1,3 @@
-// INPUT: Real temporary product/native stores, committed connections, application preferences and launch routes.
-// OUTPUT: New-task route precedence, first-available order, unconfigured adoption and unavailable-default regressions.
-// POS: [L7 Hub product testing] New work adopts routes only when it has none; saved routes and an unavailable default never move.
 package product
 
 import (
@@ -70,6 +67,7 @@ func sessionRoute(t *testing.T, s *HubService, id string) hub.Target {
 func sameRoute(a, b hub.Target) bool { return hub.RouteKey(a) == hub.RouteKey(b) }
 
 func TestNewTaskRouteFirstAvailableOrderAndPrecedence(t *testing.T) {
+	t.Parallel()
 	s := connectionsOnlyService(t)
 	if route := s.NewTaskRoute(); route.Source != NewTaskRouteNone || !hub.IsUnconfiguredTarget(route.Target) || route.Unavailable {
 		t.Fatal("nothing configured must stay on the placeholder", route)
@@ -162,6 +160,7 @@ func TestNewTaskRouteFirstAvailableOrderAndPrecedence(t *testing.T) {
 }
 
 func TestUnavailableExplicitDefaultIsNeverSilentlySwitched(t *testing.T) {
+	t.Parallel()
 	s := connectionsOnlyService(t)
 	a := saveTestConnection(t, s, "A", true, hub.ConnectionModel{ID: "shared-name", Enabled: true}, hub.ConnectionModel{ID: "a-other", Enabled: true})
 	// Another account offering a model with the same ID must never stand in.
@@ -234,6 +233,7 @@ func TestUnavailableExplicitDefaultIsNeverSilentlySwitched(t *testing.T) {
 }
 
 func TestSetDefaultModelMergesOtherFieldsButNotAConcurrentDefault(t *testing.T) {
+	t.Parallel()
 	s := connectionsOnlyService(t)
 	a := saveTestConnection(t, s, "A", true, hub.ConnectionModel{ID: "one", Enabled: true}, hub.ConnectionModel{ID: "two", Enabled: true})
 	one, two := connectionRoute(t, a, "one"), connectionRoute(t, a, "two")

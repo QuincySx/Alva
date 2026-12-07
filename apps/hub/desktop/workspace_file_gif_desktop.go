@@ -1,6 +1,3 @@
-// INPUT: The pinned local GIF's bytes and its preview cancellation context.
-// OUTPUT: A bounded GIF frame-envelope check before MyGo allocates decoded frames.
-// POS: [L7 Hub UI] Bounds animation memory while leaving GIF decoding to MyGo.
 //go:build desktop
 
 package hubdesktop

@@ -1,6 +1,3 @@
-// INPUT: Real composer typing, committed session Settings/reference search and native headless layout at two window sizes.
-// OUTPUT: Above-card picker anchors, unshifted toolbar, compact symmetric insets and viewport regressions.
-// POS: [L7 Hub UI tests] Checks visible geometry and editing ownership without an OS window or model execution.
 //go:build desktop
 
 package hubdesktop

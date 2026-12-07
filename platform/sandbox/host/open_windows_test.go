@@ -1,6 +1,3 @@
-// INPUT: Real Windows Root, native no-follow/truncate/append operations and WASI file bridge
-// OUTPUT: Native file capability acceptance and device/ADS/traversal/link rejection regressions
-// POS: [platform / WASM host] These tests require actual Windows; cross compilation never proves native execution.
 //go:build windows
 
 package host
@@ -15,6 +12,7 @@ import (
 )
 
 func TestWindowsWASIRootedReadWriteAndAtomicNoFollow(t *testing.T) {
+	t.Parallel()
 	directory := t.TempDir()
 	root, err := os.OpenRoot(directory)
 	if err != nil {

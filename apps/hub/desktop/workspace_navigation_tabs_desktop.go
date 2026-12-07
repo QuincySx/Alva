@@ -1,6 +1,3 @@
-// INPUT: Worktree scopes, shared conversation-tab service, current tab snapshot and sidebar attention projection.
-// OUTPUT: Worktree task summaries, independent select/disclosure actions and optional bounded sidebar tab indexes with isolated cold reads.
-// POS: [L7 Hub UI] Read-only view disclosure; no session creation, archive, execution observer or Stop ownership.
 //go:build desktop
 
 package hubdesktop

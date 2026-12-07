@@ -1,6 +1,3 @@
-// INPUT: hubFixture real Alva assembly and SQLite reopened on one data directory, fakeModel replies keyed by prompt markers
-// OUTPUT: Scenarios for creating, listing/paging, reopening and resuming sessions, and two sessions running at once
-// POS: [scenario] Session lifecycle as the user sees it across an application restart.
 package scenarios
 
 import (
@@ -35,6 +32,7 @@ func (h *hubFixture) snapshot(id string) sessionSnapshot {
 }
 
 func TestSessionsListPageAndRestoreAfterRestart(t *testing.T) {
+	t.Parallel()
 	model := newFakeModel(t, provider.OpenAIChatKind)
 	model.next = func(r modelRequest) reply {
 		if r.typed("please fail") {
@@ -115,6 +113,7 @@ func TestSessionsListPageAndRestoreAfterRestart(t *testing.T) {
 }
 
 func TestTwoSessionsRunAtTheSameTimeWithoutCrossTalk(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	arrived := map[string]bool{}
 	both := make(chan struct{})
@@ -177,6 +176,7 @@ func TestTwoSessionsRunAtTheSameTimeWithoutCrossTalk(t *testing.T) {
 // A double click on Send admits one Turn; the second submission is refused
 // while the first runs, and nothing is sent twice.
 func TestDoubleSendAdmitsExactlyOneTurn(t *testing.T) {
+	t.Parallel()
 	hold, reached := make(chan struct{}), make(chan struct{})
 	model := newFakeModel(t, provider.OpenAIChatKind, reply{Text: []string{"only once"}, Hold: hold, Reached: reached})
 	h := openHub(t, liveConfig(t, model))

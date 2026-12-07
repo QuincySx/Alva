@@ -1,6 +1,3 @@
-// INPUT: Synthetic committed history pages, an in-memory TranscriptStore and the product projection
-// OUTPUT: Migrated desktop identity/tool/origin cases plus streaming, final replacement, boundary merge, trimming, legacy, paging and committed call/attempt time span regressions
-// POS: [L7 Hub product] Pure Message Stream tests independent of MyGo, native windows and product mutation
 package product
 
 import (
@@ -71,6 +68,7 @@ func (m *memoryHistory) HistoryBefore(_ context.Context, _ string, before uint64
 }
 
 func TestTranscriptStableIDsPagingAndDistinctTypes(t *testing.T) {
+	t.Parallel()
 	entries := []hub.HistoryEntry{{Sequence: 1, TurnID: "turn", Input: "user"}, {Sequence: 2, AttemptID: "attempt", Event: engine.Event{Kind: engine.MessageDelta, ID: "assistant", Text: "a"}}, {Sequence: 3, AttemptID: "attempt", Event: engine.Event{Kind: engine.MessageDelta, ID: "assistant", Text: "b"}}, {Sequence: 4, AttemptID: "attempt", Event: engine.Event{Kind: engine.ToolStart, ID: "tool", Name: "read"}}, {Sequence: 5, AttemptID: "attempt", Event: engine.Event{Kind: engine.ToolEnd, ID: "tool", Name: "read", Text: "small ref", Reference: &engine.Reference{SessionID: "native", RecordID: "record"}}}, {Sequence: 6, AttemptID: "attempt", Event: engine.Event{Kind: engine.Completed, Outcome: engine.Succeeded}}}
 	w := NewTranscriptWindow(0)
 	w.Reset(chunkOf(entries[:3]...))
@@ -89,6 +87,7 @@ func TestTranscriptStableIDsPagingAndDistinctTypes(t *testing.T) {
 }
 
 func TestTranscriptKeepsOriginalResultAndCopiesTypedReference(t *testing.T) {
+	t.Parallel()
 	reference := &engine.Reference{SessionID: "native", RecordID: "result", Sequence: 42}
 	entries := []hub.HistoryEntry{
 		{Sequence: 1, SessionID: "product", AttemptID: "attempt", Event: engine.Event{Kind: engine.ToolStart, ID: "call", Name: "read", Text: "original start"}},
@@ -112,6 +111,7 @@ func TestTranscriptKeepsOriginalResultAndCopiesTypedReference(t *testing.T) {
 }
 
 func TestTranscriptToolEndKeepsNativeOwnerWithoutInventingResultReference(t *testing.T) {
+	t.Parallel()
 	for _, source := range []string{"event", "start-reference"} {
 		t.Run(source, func(t *testing.T) {
 			start := engine.Event{Kind: engine.ToolStart, ID: "call", Name: "read"}
@@ -134,6 +134,7 @@ func TestTranscriptToolEndKeepsNativeOwnerWithoutInventingResultReference(t *tes
 }
 
 func TestTranscriptToolOwnerDoesNotCrossAttemptOrProductSession(t *testing.T) {
+	t.Parallel()
 	for _, other := range []hub.HistoryEntry{
 		{SessionID: "product", AttemptID: "different-attempt"},
 		{SessionID: "different-product", AttemptID: "attempt"},
@@ -149,6 +150,7 @@ func TestTranscriptToolOwnerDoesNotCrossAttemptOrProductSession(t *testing.T) {
 }
 
 func TestTranscriptNativeOriginUsesOnlyRetainedCommittedAttemptFacts(t *testing.T) {
+	t.Parallel()
 	w := NewTranscriptWindow(0)
 	w.Reset(chunkOf(hub.HistoryEntry{Sequence: 2, SessionID: "session", AttemptID: "attempt", Event: engine.Event{Kind: engine.Message, ID: "reply", Text: "retained response"}}))
 	id := w.Blocks()[0].ID
@@ -177,6 +179,7 @@ func TestTranscriptNativeOriginUsesOnlyRetainedCommittedAttemptFacts(t *testing.
 }
 
 func TestTranscriptStreamingKeepsUserBlocksAndCompleteText(t *testing.T) {
+	t.Parallel()
 	base := []hub.HistoryEntry{
 		{Sequence: 1, TurnID: "t0", AttemptID: "a0", TurnSequence: 1, Input: "第一条问题"},
 		{Sequence: 2, TurnID: "t0", AttemptID: "a0", TurnSequence: 1, Event: engine.Event{Kind: engine.Message, ID: "assistant-0", Text: "第一条回答"}},
@@ -212,6 +215,7 @@ func TestTranscriptStreamingKeepsUserBlocksAndCompleteText(t *testing.T) {
 }
 
 func TestTranscriptApplyOlderMergesBoundaryBlock(t *testing.T) {
+	t.Parallel()
 	part := func(seq uint64, kind engine.Kind, text string) hub.HistoryEntry {
 		return hub.HistoryEntry{Sequence: seq, TurnID: "t", AttemptID: "a", Event: engine.Event{Kind: kind, ID: "assistant-0", Text: text}}
 	}
@@ -230,6 +234,7 @@ func TestTranscriptApplyOlderMergesBoundaryBlock(t *testing.T) {
 }
 
 func TestTranscriptLegacyUnmergedRowsStillProject(t *testing.T) {
+	t.Parallel()
 	// Legacy history kept every delta beside the final message.
 	legacy := []hub.HistoryEntry{{Sequence: 1, TurnID: "t", AttemptID: "a", Input: "old question"}}
 	for i := 0; i < 300; i++ {
@@ -261,6 +266,7 @@ func TestTranscriptLegacyUnmergedRowsStillProject(t *testing.T) {
 }
 
 func TestTranscriptBlockCarriesTurnSequence(t *testing.T) {
+	t.Parallel()
 	w := NewTranscriptWindow(0)
 	w.Reset(chunkOf(
 		hub.HistoryEntry{Sequence: 1, TurnID: "t7", AttemptID: "a", TurnSequence: 7, Input: "prompt"},
@@ -274,6 +280,7 @@ func TestTranscriptBlockCarriesTurnSequence(t *testing.T) {
 }
 
 func TestTranscriptStatusActivityAndSettlementBlocks(t *testing.T) {
+	t.Parallel()
 	w := NewTranscriptWindow(0)
 	w.Reset(chunkOf(
 		hub.HistoryEntry{Sequence: 1, SessionID: "s", AttemptID: "a", Event: engine.Event{Kind: engine.ExecutionActivity, SessionID: "native", Activity: &engine.Activity{ID: "build", Name: "prepare", Effect: engine.EffectRead}}},
@@ -296,6 +303,7 @@ func TestTranscriptStatusActivityAndSettlementBlocks(t *testing.T) {
 }
 
 func TestTranscriptStopIsNoErrorBlock(t *testing.T) {
+	t.Parallel()
 	w := NewTranscriptWindow(0)
 	w.Reset(chunkOf(
 		hub.HistoryEntry{Sequence: 1, SessionID: "s", TurnID: "t", AttemptID: "a", Input: "write a long article"},
@@ -336,6 +344,7 @@ func turnEntries(seq *uint64, turn int, reply string) []hub.HistoryEntry {
 }
 
 func TestTranscriptTrimBothEndsWithinByteLimit(t *testing.T) {
+	t.Parallel()
 	var seq uint64
 	var history []hub.HistoryEntry
 	for turn := 1; turn <= 100; turn++ {
@@ -381,6 +390,7 @@ func TestTranscriptTrimBothEndsWithinByteLimit(t *testing.T) {
 }
 
 func TestTranscriptTrimNeverDropsRunningBlocksOrLiveTurn(t *testing.T) {
+	t.Parallel()
 	var seq uint64
 	var history []hub.HistoryEntry
 	for turn := 1; turn <= 40; turn++ {
@@ -406,6 +416,7 @@ func TestTranscriptTrimNeverDropsRunningBlocksOrLiveTurn(t *testing.T) {
 }
 
 func TestTranscriptTrimCutsOnlyBetweenWholeBlocks(t *testing.T) {
+	t.Parallel()
 	// The reply spans seq 1..6 while a tool block sits inside it at 3..4: no cut
 	// may fall between them, or paging back would rebuild a partial reply.
 	delta := func(seq uint64, text string) hub.HistoryEntry {
@@ -431,6 +442,7 @@ func TestTranscriptTrimCutsOnlyBetweenWholeBlocks(t *testing.T) {
 }
 
 func TestTranscriptServicePagesUntilEnoughBlocks(t *testing.T) {
+	t.Parallel()
 	var seq uint64
 	var history []hub.HistoryEntry
 	for turn := 1; turn <= 40; turn++ {
@@ -477,6 +489,7 @@ func TestTranscriptServicePagesUntilEnoughBlocks(t *testing.T) {
 }
 
 func TestTranscriptExplicitCommentaryAndAttemptOutcomeAreIndependentOfToolFailure(t *testing.T) {
+	t.Parallel()
 	w := NewTranscriptWindow(0)
 	entry := func(seq uint64, e engine.Event) hub.HistoryEntry {
 		return hub.HistoryEntry{Sequence: seq, SessionID: "session", TurnID: "turn", AttemptID: "attempt", Event: e}
@@ -507,6 +520,7 @@ func TestTranscriptExplicitCommentaryAndAttemptOutcomeAreIndependentOfToolFailur
 }
 
 func TestTranscriptUnknownFinalPhaseDoesNotInheritCommentary(t *testing.T) {
+	t.Parallel()
 	entry := func(seq uint64, e engine.Event) hub.HistoryEntry {
 		return hub.HistoryEntry{Sequence: seq, SessionID: "s", TurnID: "turn", AttemptID: "a", Event: e}
 	}
@@ -534,6 +548,7 @@ func timed(seq uint64, at int64, attempt string, e engine.Event) hub.HistoryEntr
 }
 
 func TestTranscriptCallAndAttemptSpansComeFromCommitTimes(t *testing.T) {
+	t.Parallel()
 	input := hub.HistoryEntry{Sequence: 1, SessionID: "s", TurnID: "turn", AttemptID: "a", Time: 1_000, Input: "check it"}
 	start := timed(2, 2_000, "a", engine.Event{Kind: engine.ToolStart, ID: "call", Name: "tool"})
 	end := timed(3, 3_400, "a", engine.Event{Kind: engine.ToolEnd, ID: "call", Name: "tool", Text: "ok"})
@@ -577,6 +592,7 @@ func TestTranscriptCallAndAttemptSpansComeFromCommitTimes(t *testing.T) {
 }
 
 func TestTranscriptLaterAttemptsStartAtTheirFallbackOrContinuation(t *testing.T) {
+	t.Parallel()
 	w := NewTranscriptWindow(0)
 	w.Reset(chunkOf(
 		hub.HistoryEntry{Sequence: 1, SessionID: "s", TurnID: "turn", AttemptID: "first", Time: 1_000, Input: "go"},
@@ -607,6 +623,7 @@ func TestTranscriptLaterAttemptsStartAtTheirFallbackOrContinuation(t *testing.T)
 }
 
 func TestTranscriptEntriesWithoutCommitTimesHaveNoSpans(t *testing.T) {
+	t.Parallel()
 	w := NewTranscriptWindow(0)
 	w.Reset(chunkOf(
 		hub.HistoryEntry{Sequence: 1, SessionID: "s", TurnID: "turn", AttemptID: "a", Input: "legacy"},

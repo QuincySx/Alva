@@ -1,6 +1,3 @@
-// INPUT: The Kit design.json and the committed theme/tokens_gen.go.
-// OUTPUT: Proof the committed Go is exactly what the generator produces from the committed JSON, plus generator error cases.
-// POS: [L7 Kit tests] TestTokensGoMatchesJSON runs on every platform without Python or MyGo.
 package main
 
 import (

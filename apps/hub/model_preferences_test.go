@@ -1,6 +1,3 @@
-// INPUT: Explicit account/model identities and optional engine generation values.
-// OUTPUT: Stable preference identity, isolated clones and invalid-value regressions.
-// POS: [L7 Hub product testing] Pure values without storage, provider or execution dependencies.
 package hub
 
 import (

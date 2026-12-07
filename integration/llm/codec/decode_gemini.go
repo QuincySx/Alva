@@ -1,6 +1,3 @@
-// INPUT: Bounded Gemini native candidate/usage events and explicit STOP
-// OUTPUT: Native thought signatures, exact/generated call identities and terminal-held finish
-// POS: [integration / protocol codec] Pure native codec never executes code, opens media or falls back through Chat conversion.
 package codec
 
 import (

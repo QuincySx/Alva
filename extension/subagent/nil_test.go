@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, errors, testing, agent/abi/context, kernel/abi, llm/wire
-// OUTPUT: Typed-nil delegation capabilities, communication handles and factory outputs rejected before child execution
-// POS: [L4 extension] Keeps invalid executable contributions from failing only after a child performs work.
 package subagent
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: Real private SQLite product stores, queued and interjected inputs, Turn admission and delivery receipts
-// OUTPUT: Queue bounds and order, atomic dispatch, delivery receipts, requeue at the Turn end and crash recovery regressions
-// POS: [L7 Hub product] Proves a queued or interjected message is neither lost nor sent twice: dispatch deletes it in the admission transaction, a receipt deletes it, an unreceipted one returns to the head
 package sqlite
 
 import (
@@ -28,6 +25,7 @@ func queueTexts(t *testing.T, s *Store, id string) string {
 }
 
 func TestQueueIsBoundedOrderedAndEditableOnlyWhileQueued(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	ctx := context.Background()
 	session, err := s.CreateSession(ctx, "queue", t.TempDir(), target("alva"))
@@ -78,6 +76,7 @@ func TestQueueIsBoundedOrderedAndEditableOnlyWhileQueued(t *testing.T) {
 }
 
 func TestDispatchDeletesTheQueuedInputInTheAdmissionTransaction(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	ctx := context.Background()
 	session, err := s.CreateSession(ctx, "dispatch", t.TempDir(), target("alva"))
@@ -112,6 +111,7 @@ func TestDispatchDeletesTheQueuedInputInTheAdmissionTransaction(t *testing.T) {
 }
 
 func TestDeliveryReceiptDeletesAndTurnEndRequeuesAtTheHead(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	ctx := context.Background()
 	session, err := s.CreateSession(ctx, "interject", t.TempDir(), target("alva"))
@@ -177,6 +177,7 @@ func TestDeliveryReceiptDeletesAndTurnEndRequeuesAtTheHead(t *testing.T) {
 }
 
 func TestCrashLeavesInterjectedInputUncertainAndNeverResends(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := filepath.Join(t.TempDir(), "private")
 	s, err := Open(ctx, dir)
@@ -217,6 +218,7 @@ func TestCrashLeavesInterjectedInputUncertainAndNeverResends(t *testing.T) {
 }
 
 func TestRequeueKeepsOriginalOrderOfSeveralInterjections(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	ctx := context.Background()
 	session, _ := s.CreateSession(ctx, "order", t.TempDir(), target("alva"))
@@ -244,6 +246,7 @@ func TestRequeueKeepsOriginalOrderOfSeveralInterjections(t *testing.T) {
 }
 
 func TestUncertainInputIsDispatchedAtomicallyAndKeepsItsMarkWhenAdmissionFails(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := filepath.Join(t.TempDir(), "private")
 	s, err := Open(ctx, dir)
@@ -301,6 +304,7 @@ func TestUncertainInputIsDispatchedAtomicallyAndKeepsItsMarkWhenAdmissionFails(t
 }
 
 func TestBlankQueuedTextIsRefused(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	session, _ := s.CreateSession(context.Background(), "blank", t.TempDir(), target("alva"))
 	for _, blank := range []string{"", " ", "\n\t"} {

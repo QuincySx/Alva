@@ -1,6 +1,3 @@
-// INPUT: Claimed Hub branch/typed child path, explicit export scope and private product directory
-// OUTPUT: InspectorBundleAt and native-only SaveInspectorBundleAt without arbitrary client paths
-// POS: [L7 Hub product] Export preserves product/native authorization and never restores an Agent or fetches referenced artifacts.
 package product
 
 import (

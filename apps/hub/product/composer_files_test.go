@@ -1,6 +1,3 @@
-// INPUT: Disposable regular-file/Office fixtures, real private catalogs and captured selection receipts.
-// OUTPUT: Pre-session durability, exact ownership/hash reads, bounded inlining/search and honest document-processing regressions.
-// POS: [L7 Hub product acceptance] Never reads real user files, opens windows, executes user documents or contacts models/accounts.
 package product
 
 import (
@@ -27,6 +24,7 @@ func composerFixtureFile(t *testing.T, name string, data []byte) string {
 }
 
 func TestComposerQuickTimeTypeFollowsCaptureHeader(t *testing.T) {
+	t.Parallel()
 	s, _ := fixture(t)
 	header := []byte("\x00\x00\x00\x14ftypqt  \x00\x00\x00\x00qt  ")
 	scope := hub.ComposerDraftScope{Kind: "home", ID: "media-types"}
@@ -46,6 +44,7 @@ func TestComposerQuickTimeTypeFollowsCaptureHeader(t *testing.T) {
 }
 
 func TestComposerPastedTextReopensWithScopedReadsAndSearch(t *testing.T) {
+	t.Parallel()
 	s, requests := fixture(t)
 	scope := hub.ComposerDraftScope{Kind: "home", ID: "pasted-source"}
 	text := strings.Repeat("引用🙂\n", 4000) + "unique clipboard needle\n"
@@ -91,6 +90,7 @@ func TestComposerPastedTextReopensWithScopedReadsAndSearch(t *testing.T) {
 }
 
 func TestComposerPastedTextRejectsInvalidOrCancelledInput(t *testing.T) {
+	t.Parallel()
 	s, _ := fixture(t)
 	scope := hub.ComposerDraftScope{Kind: "home", ID: "invalid-paste"}
 	for _, text := range []string{"", "a\x00b", string([]byte{0xff})} {
@@ -114,6 +114,7 @@ func TestComposerPastedTextRejectsInvalidOrCancelledInput(t *testing.T) {
 }
 
 func TestComposerPastedDocumentSyntaxStaysPlainText(t *testing.T) {
+	t.Parallel()
 	s, _ := fixture(t)
 	scope := hub.ComposerDraftScope{Kind: "home", ID: "text-not-document"}
 	for _, text := range []string{"%PDF-1.7\nquoted document syntax", "<html><body>quoted markup</body></html>"} {
@@ -125,6 +126,7 @@ func TestComposerPastedDocumentSyntaxStaysPlainText(t *testing.T) {
 }
 
 func TestComposerFilePreSessionCaptureSurvivesRestartAndSourceRemoval(t *testing.T) {
+	t.Parallel()
 	s, requests := fixture(t)
 	scope := hub.ComposerDraftScope{Kind: "home", ID: "project-first-send"}
 	source := composerFixtureFile(t, "README.unknown", []byte("frozen first-send text"))
@@ -174,6 +176,7 @@ func TestComposerFilePreSessionCaptureSurvivesRestartAndSourceRemoval(t *testing
 	}
 }
 func TestComposerFileInlineBudgetsBinaryAndBoundedSearch(t *testing.T) {
+	t.Parallel()
 	s, _ := fixture(t)
 	scope := hub.ComposerDraftScope{Kind: "home", ID: "inline"}
 	var selections []ComposerFileSelection
@@ -247,6 +250,7 @@ func composerDocumentFixture(t *testing.T, ext string, entries map[string]string
 	return path
 }
 func TestComposerFileOfficeDerivativesAndUnsupportedPDFReceipts(t *testing.T) {
+	t.Parallel()
 	s, _ := fixture(t)
 	scope := hub.ComposerDraftScope{Kind: "home", ID: "documents"}
 	fixtures := []struct {
@@ -272,6 +276,7 @@ func TestComposerFileOfficeDerivativesAndUnsupportedPDFReceipts(t *testing.T) {
 	}
 }
 func TestComposerFileCandidatesFuzzyProjectAbsoluteExternalAndRecent(t *testing.T) {
+	t.Parallel()
 	s, _ := fixture(t)
 	scope := hub.ComposerDraftScope{Kind: "home", ID: "paths"}
 	workspace, err := filepath.EvalSymlinks(t.TempDir())
@@ -324,6 +329,7 @@ func TestComposerFileCandidatesFuzzyProjectAbsoluteExternalAndRecent(t *testing.
 }
 
 func TestComposerFileRestoreRequiresCommittedAssociationAndPreservesHomeOrigin(t *testing.T) {
+	t.Parallel()
 	s, _ := fixture(t)
 	scope := hub.ComposerDraftScope{Kind: "home", ID: "new-conversation"}
 	f, err := s.CaptureComposerFile(t.Context(), scope, composerFixtureFile(t, "associated.txt", []byte("durable selected content")))

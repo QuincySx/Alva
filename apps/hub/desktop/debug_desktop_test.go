@@ -1,6 +1,3 @@
-// INPUT: Real durable Hub service, actual native page and authenticated diagnostic HTTP client
-// OUTPUT: Actual route/composer/creation actions, independent gates and credential/body omission regressions
-// POS: [L7 Hub product] Headless acceptance uses temporary stores and deterministic local engines without external accounts.
 //go:build desktop
 
 package hubdesktop

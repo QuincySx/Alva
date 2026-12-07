@@ -1,6 +1,3 @@
-// INPUT: product.ParseHTMLBlock/HTMLPreviewDocument, the MyGo ui/markdown "html" code-block hook, ui.WebView and ui.DecodeBitmap, an htmlPreviewOpener and Alva Kit buttons and tokens
-// OUTPUT: transcriptHTML: unframed reply visuals, manual HTML cards, per-block view state, bounded snapshots and the single live preview of a window with its serial open/close worker and height polling
-// POS: [L7 Hub UI] Inline visuals and user-run HTML examples share one offline WebView per window.
 //go:build desktop
 
 package hubdesktop

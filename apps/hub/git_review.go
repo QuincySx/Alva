@@ -1,6 +1,3 @@
-// INPUT: context and bounded pure values read from the task workspace's Git repository
-// OUTPUT: GitReviewStatus/GitChangedFile/GitLineStats/GitFileDiff/GitCommitReceipt, the GitReviewSource and GitReviewSessions ports, path/message validation and the not-a-repository sentinel
-// POS: [L7 Hub product] Contract for read-only desktop review and separate backend index and commit operations.
 package hub
 
 import (

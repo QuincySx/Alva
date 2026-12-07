@@ -1,6 +1,3 @@
-// INPUT: Actual CLI audit output, explicitly selected files and independent comparison fixtures.
-// OUTPUT: Regression coverage for artifact integrity, atomic publication and offline trial matching.
-// POS: [application developer testing] Verifies the saved report contract used by CLI and desktop.
 package developer
 
 import (

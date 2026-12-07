@@ -1,6 +1,3 @@
-// INPUT: Actual SQLite product transactions, Waiting engine receipts and Worker/automation ownership.
-// OUTPUT: Same-Turn continuation, branch-scoped review, crash-edge recovery and no automatic fallback regressions.
-// POS: [L7 product acceptance] Native checkpoint storage stays independent of product routing and task queues.
 package sqlite
 
 import (
@@ -29,6 +26,7 @@ func recordWaiting(t *testing.T, s *Store, c hub.Claim) {
 	}
 }
 func TestWaitingCrashEdgePreservesTurnWorkerAndAutomation(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"ordinary", "worker", "automation"} {
 		t.Run(mode, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "private")
@@ -153,6 +151,7 @@ func (e waitingEngine) Capabilities() engine.Capabilities {
 	return c
 }
 func TestWaitingOwnerCapabilityAndCleanupFailuresCannotSucceed(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"unsupported", "missing-port", "owner-failed", "resume-failed"} {
 		t.Run(mode, func(t *testing.T) {
 			s := newStore(t)
@@ -229,6 +228,7 @@ func TestWaitingOwnerCapabilityAndCleanupFailuresCannotSucceed(t *testing.T) {
 }
 
 func TestWaitReviewCannotBorrowAnotherBranchLatestTurn(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	p, err := s.CreateSession(t.Context(), "branch review", t.TempDir(), target("a"))
 	if err != nil {

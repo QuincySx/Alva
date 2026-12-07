@@ -1,6 +1,3 @@
-// INPUT: Actual diagnostic loopback service and official MCP client/server over owned newline stdio streams
-// OUTPUT: Cold tool catalog, actual state/action/capture/control, read-only authority and cancellation acceptance
-// POS: [L6 diagnostics] Real transport fixtures use only synthetic UI state and no accounts or global configuration.
 package debug
 
 import (

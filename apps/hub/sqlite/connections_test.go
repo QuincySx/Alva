@@ -1,6 +1,3 @@
-// INPUT: Real temporary private SQLite, explicit synthetic credentials and shared connection edits.
-// OUTPUT: CRUD/reopen, request replay/recovery, atomic credential/receipt failures and v2/v6-to-v7 migration acceptance.
-// POS: [L7 SQLite adapter] Exercises durable connection facts without real accounts or network requests.
 package sqlite
 
 import (
@@ -26,6 +23,7 @@ func connectionUpdate(c hub.ModelConnection) hub.ConnectionUpdate {
 }
 
 func TestConnectionsCRUDReopenAndRedactedMetadata(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	dir := filepath.Join(t.TempDir(), "private")
 	s, err := Open(ctx, dir)
@@ -107,6 +105,7 @@ func TestConnectionsCRUDReopenAndRedactedMetadata(t *testing.T) {
 }
 
 func TestConnectionsConcurrentRevisionAndAtomicCredentialFailure(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	s := newStore(t)
 	created, err := s.SaveConnection(ctx, connectionFixture())
@@ -173,6 +172,7 @@ func TestConnectionsConcurrentRevisionAndAtomicCredentialFailure(t *testing.T) {
 }
 
 func TestConnectionsVersionTwoMigrationAndCorruptionAreNonDestructive(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	dir := filepath.Join(t.TempDir(), "v2")
 	db := preferencesVersionOneDatabase(t, dir)
@@ -224,6 +224,7 @@ func TestConnectionsVersionTwoMigrationAndCorruptionAreNonDestructive(t *testing
 }
 
 func TestConnectionsMigrationFailureRollsBackVersionAndNewTables(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	dir := filepath.Join(t.TempDir(), "migration-failure")
 	db := preferencesVersionOneDatabase(t, dir)
@@ -267,6 +268,7 @@ func TestConnectionsMigrationFailureRollsBackVersionAndNewTables(t *testing.T) {
 }
 
 func TestConnectionCreationReplayResolveEditDeleteAndRestart(t *testing.T) {
+	t.Parallel()
 	directory := filepath.Join(t.TempDir(), "recoverable")
 	s, err := Open(t.Context(), directory)
 	if err != nil {
@@ -348,6 +350,7 @@ func TestConnectionCreationReplayResolveEditDeleteAndRestart(t *testing.T) {
 }
 
 func TestConnectionCreationLedgerAndCredentialsCommitAtomically(t *testing.T) {
+	t.Parallel()
 	for _, statement := range []string{
 		`CREATE TRIGGER reject_creation BEFORE INSERT ON hub_connection_creations BEGIN SELECT RAISE(ABORT,'creation fixture failure'); END`,
 		`CREATE TRIGGER reject_creation BEFORE INSERT ON hub_connection_credentials BEGIN SELECT RAISE(ABORT,'credential fixture failure'); END`,
@@ -414,6 +417,7 @@ func connectionsVersionSixDatabase(t *testing.T, directory string) (*sql.DB, hub
 }
 
 func TestConnectionCreationSchemaSevenMigrationAndFailureBeforeRecovery(t *testing.T) {
+	t.Parallel()
 	for _, broken := range []bool{false, true} {
 		directory := filepath.Join(t.TempDir(), "v6")
 		db, original := connectionsVersionSixDatabase(t, directory)
@@ -476,6 +480,7 @@ func TestConnectionCreationSchemaSevenMigrationAndFailureBeforeRecovery(t *testi
 }
 
 func TestConnectionCreationCurrentSchemaRequiresIdentityConstraintsBeforeRecovery(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ name, schema string }{
 		{"missing", `CREATE TABLE hub_connection_creations(request TEXT,connection TEXT,data BLOB)`},
 		{"composite-request", `CREATE TABLE hub_connection_creations(request TEXT,connection TEXT NOT NULL UNIQUE,data BLOB NOT NULL,PRIMARY KEY(request,data))`},

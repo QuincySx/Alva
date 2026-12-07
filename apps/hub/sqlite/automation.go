@@ -1,6 +1,3 @@
-// INPUT: Private product SQLite transactions, ordinary sessions and exact authorized route snapshots
-// OUTPUT: Optimistic paused-first schedules, atomic normal Turn claims and crash-safe settlement
-// POS: [L7 Hub product] Sole automation fact authority; no OS daemon, catch-up queue or model/provider invocation
 package sqlite
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: private product store and explicit MCP snapshots
-// OUTPUT: Disabled imports, separate approval, scope, next-turn immutability and persistence regressions
-// POS: [L7 Hub product] Product configuration does not import protocol/runtime process behavior
 package sqlite
 
 import (
@@ -11,6 +8,7 @@ import (
 )
 
 func TestMCPSettingsRequireSeparateApprovalAndPersistPrivately(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	directory := filepath.Join(t.TempDir(), "private")
 	store, err := Open(ctx, directory)

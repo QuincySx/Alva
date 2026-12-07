@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, errors, os/filepath, strings, testing, SDK/security, native Workspace and facts.
-// OUTPUT: Actual notebook edits/original references/mode/lease/risk/identity and strict cell-format regression coverage.
-// POS: [L4 extension] Temporary real files prove cell mutations and nonexecution without pretending OS-level hash-CAS.
 package notebook
 
 import (

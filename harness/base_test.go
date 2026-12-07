@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, strings, testing, agent/core, kernel/bus, kernel/abi, llm/wire.
-// OUTPUT: Default Plugin replacement, multi-turn session and reference-first regressions.
-// POS: [L5 harness] In-memory harness behavior tests without external providers or tools.
 package harness
 
 import (

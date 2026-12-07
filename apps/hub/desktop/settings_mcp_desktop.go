@@ -1,6 +1,3 @@
-// INPUT: SettingsService MCP views, explicit probe/authorization actions and the system browser opener
-// OUTPUT: MCP server list, editor, connection status, tool list and OAuth authorize/revoke controls
-// POS: [L7 Hub UI] Viewing never starts a server; checks and authorization are explicit and bound to this window's form
 //go:build desktop
 
 package hubdesktop

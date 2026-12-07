@@ -1,6 +1,3 @@
-// INPUT: A pinned project, canonical relative folder, and read-only path authorization.
-// OUTPUT: A bounded one-level listing with sorted names and explicit unavailable reasons.
-// POS: Shared project browsing of one authorized directory level.
 package projectfiles
 
 import (

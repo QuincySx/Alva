@@ -1,6 +1,3 @@
-// INPUT: product Settings and private product SQLite transaction
-// OUTPUT: Settings, disabled SaveSettings and explicit next-turn capability/compatibility controls
-// POS: [L7 Hub product] Session-scoped configuration for next run, never mutates an active engine snapshot
 package sqlite
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: The saved session/workspace binding and the assembled memory catalog.
-// OUTPUT: WorkspaceMemoryService for user-owned list, read, edit and forget actions.
-// POS: [L7 Hub product] Chooses the actual saved workspace while the memory backend owns revisions and storage.
 package product
 
 import (

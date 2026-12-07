@@ -1,6 +1,3 @@
-// INPUT: context, errors, testing
-// OUTPUT: Atomic replacement, complete-batch validation and nontransactional checkpoint regressions
-// POS: [L3 capability library] Prevents partial indexing from advertising a committed new file hash.
 package memory
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: Saved task sessions (Detail) and the approved Git owner's GitReviewSource
-// OUTPUT: GitReviewService: optional change statistics or selected-file coverage, file diff, stage/unstage/stage-all and explicit commit of a task workspace's repository, with joined shutdown
-// POS: [L7 product service] Resolves the task to its saved workspace on every call; never pushes, pulls, merges, rebases, resets, discards or switches branches
 package product
 
 import (

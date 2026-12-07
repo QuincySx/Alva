@@ -1,6 +1,3 @@
-// INPUT: Shared bootstrap with a local streaming HTTP fixture that delegates to two real Alva children, the headless native window and explicit test consent
-// OUTPUT: Sub-agent bar collapsed/expanded, row entry into the child's conversation (default 对话 with its task and streaming reply, 轨迹 on demand, read-only note, inline request card) and back to the same conversation position, per-child stop, waiting-request jump and env-gated light/dark screenshots
-// POS: [L7 Hub UI test] Proves the panel observes real children, viewing never stops anything and 停止 ends only that child while the parent continues
 //go:build desktop
 
 package hubdesktop

@@ -1,6 +1,3 @@
-// INPUT: testing, platform/storage RecordEntry and sdk/kernel/abi record vocabulary.
-// OUTPUT: Inspector page classification and visibility regressions.
-// POS: [L6 application shared] Pages filter presentation only; they never alter record facts.
 package inspection
 
 import (

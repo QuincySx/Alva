@@ -1,6 +1,3 @@
-// INPUT: Real product stores, confined SKILL.md fixtures and cancelled composer requests
-// OUTPUT: Cold bounded catalog, typed preparations and stale/disabled/foreign selection regressions
-// POS: [L7 Hub product] Tests never execute a command, Skill script, external process or model request
 package product
 
 import (
@@ -17,6 +14,7 @@ import (
 )
 
 func TestComposerCommandsPrepareDraftsWithoutExecution(t *testing.T) {
+	t.Parallel()
 	s, requests := fixture(t)
 	ctx := t.Context()
 	page, err := s.ComposerCatalog(ctx, "", ComposerCatalogQuery{Limit: 1})
@@ -69,6 +67,7 @@ func TestComposerCommandsPrepareDraftsWithoutExecution(t *testing.T) {
 }
 
 func TestComposerProjectSkillSelectionPinsOriginalAndBranch(t *testing.T) {
+	t.Parallel()
 	s, requests := fixture(t)
 	ctx := t.Context()
 	workspace := t.TempDir()
@@ -173,6 +172,7 @@ func TestComposerProjectSkillSelectionPinsOriginalAndBranch(t *testing.T) {
 }
 
 func TestComposerSelectionRejectsBusyAndUnsupportedScope(t *testing.T) {
+	t.Parallel()
 	s, _ := fixture(t)
 	ctx := t.Context()
 	product, err := s.Create(ctx, "foreign engine", "")
@@ -203,6 +203,7 @@ func TestComposerSelectionRejectsBusyAndUnsupportedScope(t *testing.T) {
 }
 
 func TestComposerCatalogRejectsInvalidQueriesArgumentsAndCancellation(t *testing.T) {
+	t.Parallel()
 	s, _ := fixture(t)
 	for _, query := range []ComposerCatalogQuery{
 		{Kind: "missing"}, {Offset: -1}, {Offset: 1027}, {Limit: -1}, {Limit: 101},

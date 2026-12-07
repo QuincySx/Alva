@@ -1,6 +1,3 @@
-// INPUT: testing and bounded JSON message module fixtures
-// OUTPUT: pure-data version/size/schema and safe native renderer data regressions
-// POS: [L6 application] Message modules cannot smuggle executable renderer configuration
 package modules
 
 import (

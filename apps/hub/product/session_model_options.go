@@ -1,6 +1,3 @@
-// INPUT: Saved session identity, exact configured routes and the existing joined connection owner.
-// OUTPUT: Cold session override reads and explicit CAS saves with verified durable receipts.
-// POS: [L7 product service] Next-Attempt configuration never changes route, admitted options or execution.
 package product
 
 import (

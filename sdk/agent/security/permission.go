@@ -1,6 +1,3 @@
-// INPUT: context, crypto/sha256, encoding/hex/json, errors, fmt, reflect, sort, sync, unicode/utf8, kernel/abi
-// OUTPUT: PermissionManager, PermissionMode, ApprovalHandler, ApprovalRequest, ApprovalDecision and the model-facing denial/path-failure Reason constants
-// POS: [L3 capability library] Session-scoped fail-closed HITL decisions with explicit cancellation and bounded authority.
 package security
 
 import (

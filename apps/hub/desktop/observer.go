@@ -1,6 +1,3 @@
-// INPUT: Window observer context, sole UI dispatcher, read-only refresh callback and explicit clock
-// OUTPUT: Coalesced observePage loop with no late refresh after observer cancellation
-// POS: [L7 Hub product] Product observation progresses independently of redraw or compositor availability.
 package hubdesktop
 
 import (

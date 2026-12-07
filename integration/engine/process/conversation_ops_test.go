@@ -1,6 +1,3 @@
-// INPUT: Project-owned helper processes speaking Codex app-server JSON-RPC and Pi RPC over stdio
-// OUTPUT: Interjection (exact steer shapes, receipts only on delivery evidence, FIFO, no running execution) and Codex fork (exact list/fork shapes, new identity, untouched source) regressions
-// POS: [integration / native external-engine adapter] Deterministic protocol tests; no installed CLI, account or model is started
 package process
 
 import (
@@ -190,6 +187,7 @@ func eventIndex(events []engine.Event, kind engine.Kind, id string) int {
 }
 
 func TestCodexInterjectionSteersAndReportsOnlyDeliveredMessages(t *testing.T) {
+	t.Parallel()
 	input := engine.Interjection{ID: "steer-1", Text: "also check README"}
 	for _, mode := range []string{"steer", "undelivered"} {
 		t.Run(mode, func(t *testing.T) {
@@ -247,6 +245,7 @@ func TestCodexInterjectionSteersAndReportsOnlyDeliveredMessages(t *testing.T) {
 }
 
 func TestCodexForkCopiesBoundSourceIntoNewThread(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		mode string
 		drop int
@@ -290,6 +289,7 @@ func TestCodexForkCopiesBoundSourceIntoNewThread(t *testing.T) {
 }
 
 func TestCodexForkCutIsTheRecordedNativeTurnFoundByIdentity(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		mode string
 		fork engine.ForkPoint
@@ -328,6 +328,7 @@ func TestCodexForkCutIsTheRecordedNativeTurnFoundByIdentity(t *testing.T) {
 }
 
 func TestCodexForkWhoseAnchorTurnIsGoneIsUnreachableAndReportsNothing(t *testing.T) {
+	t.Parallel()
 	// Rolled back and extended to the same length: a count would still match.
 	a, _ := codexOpsFixture(t, "anchor-missing")
 	workspace, err := filepath.EvalSymlinks(t.TempDir())
@@ -348,6 +349,7 @@ func TestCodexForkWhoseAnchorTurnIsGoneIsUnreachableAndReportsNothing(t *testing
 }
 
 func TestCodexForkRefusesWhatItCannotCut(t *testing.T) {
+	t.Parallel()
 	a, dir := codexOpsFixture(t, "fork-short")
 	workspace, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -381,6 +383,7 @@ func TestCodexForkRefusesWhatItCannotCut(t *testing.T) {
 }
 
 func TestExecTransportsRefuseInterjectionAndFork(t *testing.T) {
+	t.Parallel()
 	a, _ := fixtureAdapter(t, "codex", "ok")
 	if capabilities := a.Capabilities(); capabilities.Interjection || capabilities.Fork {
 		t.Fatal("exec transport declared conversation operations", capabilities)
@@ -524,6 +527,7 @@ func piOpsFixture(t *testing.T, mode string) *Adapter {
 }
 
 func TestPiInterjectionSteersInOrderAndReportsOnlyDeliveredMessages(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		mode      string
 		texts     []string
@@ -593,6 +597,7 @@ func TestPiInterjectionSteersInOrderAndReportsOnlyDeliveredMessages(t *testing.T
 }
 
 func TestPiPromptEchoIsNotAnInterjectionReceipt(t *testing.T) {
+	t.Parallel()
 	a := piOpsFixture(t, "pi-echo")
 	input := engine.Interjection{ID: "same-text", Text: "pi ops prompt"}
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)

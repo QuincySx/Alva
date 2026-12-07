@@ -1,6 +1,3 @@
-// INPUT: Explicit local ffmpeg/ffprobe and generated test-only audiovisual bytes
-// OUTPUT: Real fd-only probe, uniform/explicit actual frame times, silent transcode and cleanup regressions
-// POS: [platform / OS primitive] Decoder integration never discovers user media, fetches URLs or invokes a paid provider
 package media
 
 import (

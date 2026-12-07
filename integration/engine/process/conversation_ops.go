@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, errors, fmt, engine Interjection/ForkPoint, the running Codex/Pi run owners
-// OUTPUT: Adapter.Interject (Codex turn/steer, Pi steer), InputDelivered receipts from native delivery evidence, and the Codex thread/fork cut
-// POS: [integration / native external-engine adapter] Conversation operations reuse each run's own protocol connection; a nil Interject is never a delivery receipt
 package process
 
 import (

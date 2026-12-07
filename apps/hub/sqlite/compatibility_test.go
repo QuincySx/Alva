@@ -1,6 +1,3 @@
-// INPUT: Product storage port and explicit next-turn compatibility file settings.
-// OUTPUT: Default-off, import reset, confined path, idle-only and reopen persistence regressions.
-// POS: [L7 storage provider] Stores project configuration selection without reading files or loading plugins.
 package sqlite
 
 import (
@@ -9,6 +6,7 @@ import (
 )
 
 func TestCompatibilitySettingsAreExplicitConfinedAndDurable(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	dir := filepath.Join(t.TempDir(), "private")
 	s, err := Open(ctx, dir)

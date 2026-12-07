@@ -1,6 +1,3 @@
-// INPUT: Antigravity ACP argument, event and tool contracts
-// OUTPUT: Antigravity ACP process driver
-// POS: [integration / engine] Owns protocol-specific translation for Antigravity ACP.
 package process
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: The Hub session list, pending approvals/questions of running sessions and MyGo notification and window-focus facts
-// OUTPUT: attentionTracker (which transitions deserve a notification), the app-wide notifier and the click-to-session mapping
-// POS: [L7 Hub UI] One notifier per application, not per window; it only reads product state and never answers or controls a session
 //go:build desktop
 
 package hubdesktop

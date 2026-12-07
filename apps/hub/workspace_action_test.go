@@ -1,6 +1,3 @@
-// INPUT: Runtime workspace leases, cooperative mutation callbacks and shutdown barriers
-// OUTPUT: Exclusive admission, overlapping-path deduplication and real owner cancellation/join regressions
-// POS: [L7 Hub product] No engine or filesystem side effects are simulated as completed product adoption
 package hub
 
 import (

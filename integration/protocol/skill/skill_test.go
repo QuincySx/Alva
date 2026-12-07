@@ -1,6 +1,3 @@
-// INPUT: testing, explicit temporary directories and Skill protocol APIs
-// OUTPUT: Progressive loading, metadata, path safety and recoverable mutation regressions
-// POS: [integration / external protocol] Local-only Skill protocol acceptance without script execution or global discovery
 package skill
 
 import (

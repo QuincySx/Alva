@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, errors, filepath, strings, testing/time, SDK/security, host QuestionBroker and native facts.
-// OUTPUT: Real question/answer references, structured selection, cancellation and no-handler/no-authority regressions.
-// POS: [L4 extension] The actual host broker is a tested consumer, with no fake stdin wait or approval implication.
 package native_test
 
 import (

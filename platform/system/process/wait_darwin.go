@@ -1,6 +1,3 @@
-// INPUT: purego libc waitid and golang.org/x/sys/unix wait flags
-// OUTPUT: Non-reaping Darwin leader-exit observation
-// POS: [platform / OS primitive] Preserve group ownership until zombie detection before kill-and-reap
 //go:build darwin
 
 package process

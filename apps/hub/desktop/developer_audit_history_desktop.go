@@ -1,6 +1,3 @@
-// INPUT: Explicit report paths, completed Agent audit snapshots and shared report comparison.
-// OUTPUT: Native save/load controls and side-by-side comparable settings, outcomes and original artifacts.
-// POS: [L7 Hub UI] Opens only selected reports and keeps each comparison side frozen until replaced.
 //go:build desktop
 
 package hubdesktop

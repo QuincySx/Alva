@@ -1,6 +1,3 @@
-// INPUT: Explicit Play/Pause/seek actions and verified audio/video derivatives
-// OUTPUT: One local voice or bitmap, one pending UI update and truthful cleanup ownership
-// POS: [L7 Hub product] Optional local playback never uses WebView, autoplay or durable model receipts
 //go:build desktop
 
 package hubdesktop

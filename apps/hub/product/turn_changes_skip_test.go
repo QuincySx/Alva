@@ -1,6 +1,3 @@
-// INPUT: Real Runtime/workspace leases, private SQLite/native stores, a local file-writing engine fixture and out-of-bounds temporary workspaces
-// OUTPUT: G1-09 skip-and-notify regressions: each skip reason runs the Turn, records a final "skipped" reason with its message-stream notice, refuses review/undo; continuation and end-of-Turn bounds keep the Turn successful
-// POS: [L7 acceptance] No external model, credentials or user workspace is used
 package product
 
 import (
@@ -76,6 +73,7 @@ func requireSkippedTurn(t *testing.T, s *HubService, id, turn, reason string) {
 // the bounds no longer refuses the send. The Turn runs, gets no savepoint and
 // says why; review and undo stay unavailable for it.
 func TestTurnChangesOutOfBoundsWorkspaceRunsWithoutASavepointAndSaysWhy(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name, reason string
 		setup        func(t *testing.T, root, evidence string)
@@ -154,6 +152,7 @@ func TestTurnChangesOutOfBoundsWorkspaceRunsWithoutASavepointAndSaysWhy(t *testi
 // whose workspace leaves the bounds while waiting, or by its own end, finishes
 // successfully with an "unknown" record that cannot be undone.
 func TestTurnChangesBoundsAfterAdmissionNeverFailTheTurn(t *testing.T) {
+	t.Parallel()
 	t.Run("skipped-continuation", func(t *testing.T) {
 		e := &turnChangesEngine{action: func(context.Context, engine.Request) error { return nil }}
 		s, root := turnChangesFixture(t, e)

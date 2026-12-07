@@ -1,6 +1,3 @@
-// INPUT: Explicit local HTTP server, actual native session and deliberately delayed admission callbacks.
-// OUTPUT: Owner cancellation across approval/risk and strict invocation regressions.
-// POS: [L4 extension] Web network authority cannot outlive its run or accept ambiguous arguments.
 package web
 
 import (

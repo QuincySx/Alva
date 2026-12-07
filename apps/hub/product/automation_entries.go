@@ -1,6 +1,3 @@
-// INPUT: context, hub AutomationStore owned by the AutomationCoordinator
-// OUTPUT: AutomationCoordinator List/Read/Create/Update/Delete entry methods
-// POS: [L7 Hub product] The one schedule-configuration entry desktop and HTTP share; editing never runs a Turn
 package product
 
 import (

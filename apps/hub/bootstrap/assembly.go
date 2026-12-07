@@ -1,6 +1,3 @@
-// INPUT: Explicit product directory, chat/developer routes, approved external executable/CLI configuration snapshots and opt-in saved local CLI and Git/savepoint choices
-// OUTPUT: Shared Application assembly (Open orchestrates validateConfig, core services, the per-attempt Alva runner factory and external/feature services into one HubService), explicit cold initial engine selection (launch flag over the app default model), the background message-index backfill owner and owned developer/chat shutdown for desktop/server
-// POS: [L7 Hub product] One Hub product recipe above engine adapters; no UI dependency or startup execution
 package bootstrap
 
 import (

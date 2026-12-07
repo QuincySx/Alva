@@ -1,6 +1,3 @@
-// INPUT: errors, io/fs, testing, kernel/abi
-// OUTPUT: Recoverable classification regressions for denials, path problems and joined faults
-// POS: [L3 capability library] Only a top-level, unjoined error becomes model-visible; a joined tree may hide a fault and aborts.
 package security
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: Shared durable Team service, explicit user actions and MyGo native controls
-// OUTPUT: Collaboration Workers, typed file/Skill FIFO admission, editing/paging and reviewed team archival
-// POS: [L7 Hub product] Native Team surface does not invent SDK children, auto-dispatch on observation or duplicate runtime facts
 //go:build desktop
 
 package hubdesktop

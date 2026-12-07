@@ -1,6 +1,3 @@
-// INPUT: Full AEP I/O, canonical session redaction and the actual owner-bound native log
-// OUTPUT: Bounded memory/durable journal receipts with explicit untrusted-source provenance
-// POS: [L4 extension] Plugin product policy above protocol; never truncates silently or injects transcripts into the model
 package loader
 
 import (

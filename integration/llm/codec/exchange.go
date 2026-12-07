@@ -1,6 +1,3 @@
-// INPUT: Explicit native protocols/options, bounded raw JSON and the absorbed Magpie request/response conversion contracts.
-// OUTPUT: Options, Exchange, NewExchange and one-request conversion with private request-scoped metadata.
-// POS: [integration / protocol codec] Raw protocol conversion calls the pinned Magpie fork without canonical Chat round trips or exposing third-party business DTOs.
 package codec
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: Page-local explicit home policy, the committed application default tier and committed native session settings.
-// OUTPUT: Real Ask/Auto/Full menu with shared truthful tier lines, explicit Full scope confirmation and successful-save-only UI updates.
-// POS: [L7 Hub UI] Home follows the application default until chosen explicitly; the product service owns persistence and next-Turn enforcement.
 //go:build desktop
 
 package hubdesktop

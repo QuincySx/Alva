@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, errors, reflect, strings, testing, agent/core, kernel/abi, llm/wire
-// OUTPUT: Actual context lifecycle/compression/reference retrieval regression tests
-// POS: [L3 capability library] Proves context policy changes provider working sets without rewriting committed facts.
 package agentcontext
 
 import (

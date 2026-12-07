@@ -1,6 +1,3 @@
-// INPUT: Explicit product tool settings, independent consent and idle session transaction
-// OUTPUT: ReplaceTools and SetToolEnabled next-turn durable capability snapshots
-// POS: [L7 Hub product] Editing clears imported grants and never mutates an executing recipe.
 package sqlite
 
 import (

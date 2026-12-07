@@ -1,6 +1,3 @@
-// INPUT: A real private SQLite product store filled with a synthetic multi-session history (replies plus large tool outputs) written before the index
-// OUTPUT: Backfill and CJK catch-up throughput, index size against message text, and per-page search latency for trigram, CJK, rare, missing, deep-paged, non-adjacent and scanned queries, with bounded-time assertions
-// POS: [L7 Hub product storage test] Performance sanity gate; ALVA_SEARCH_PERF_MESSAGES scales the history for documented numbers
 package sqlite
 
 import (
@@ -18,6 +15,7 @@ import (
 )
 
 func TestMessageSearchStaysBoundedOnALargeSyntheticHistory(t *testing.T) {
+	t.Parallel()
 	messages := 20000
 	if raw := os.Getenv("ALVA_SEARCH_PERF_MESSAGES"); raw != "" {
 		value, err := strconv.Atoi(raw)

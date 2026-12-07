@@ -1,6 +1,3 @@
-// INPUT: Real product/native SQLite fixtures, confined project folders with skipped, protected, symlinked, special and very wide entries.
-// OUTPUT: One-level listing bounds/sort/skip/guard/symlink rules, the files-tab search index and name-first matches, and 64 KiB appended file reads (Chinese across the boundary, line ends, binary, 1 MiB limit, changed file).
-// POS: [L7 product tests] Listing reads names only; nothing recurses, follows a link, reads a body it should not, or executes.
 package product
 
 import (
@@ -21,6 +18,7 @@ import (
 )
 
 func TestWorkspaceFileImageUsesCurrentSessionFilePin(t *testing.T) {
+	t.Parallel()
 	s, session := resourceService(t)
 	src := image.NewNRGBA(image.Rect(0, 0, 9, 6))
 	src.SetNRGBA(2, 3, color.NRGBA{R: 231, G: 17, B: 49, A: 255})
@@ -49,6 +47,7 @@ func TestWorkspaceFileImageUsesCurrentSessionFilePin(t *testing.T) {
 }
 
 func TestWorkspaceMediaSnapshotStaysBoundToSelection(t *testing.T) {
+	t.Parallel()
 	s, session := resourceService(t)
 	const name = "intro.wav"
 	const wave = "RIFF\x26\x00\x00\x00WAVEfmt \x10\x00\x00\x00\x01\x00\x01\x00\x40\x1f\x00\x00\x80\x3e\x00\x00\x02\x00\x10\x00data\x02\x00\x00\x00\x00\x00"
@@ -80,6 +79,7 @@ func listingNames(listing WorkspaceDirectoryListing) []string {
 }
 
 func TestWorkspaceDirectoryListsOneSortedLevelWithSkippedProtectedAndLinks(t *testing.T) {
+	t.Parallel()
 	s, p := resourceService(t)
 	for _, path := range []string{
 		"b.txt", "a.go", "Zeta/inner/deep.txt", "alpha/x.txt", ".git/HEAD", "node_modules/pad/index.js",
@@ -133,6 +133,7 @@ func TestWorkspaceDirectoryListsOneSortedLevelWithSkippedProtectedAndLinks(t *te
 }
 
 func TestWorkspaceDirectoryReadsAtMostFiveThousandNames(t *testing.T) {
+	t.Parallel()
 	s, p := resourceService(t)
 	wide := filepath.Join(p.Workspace, "wide")
 	if err := os.MkdirAll(wide, 0o700); err != nil {
@@ -159,6 +160,7 @@ func TestWorkspaceDirectoryReadsAtMostFiveThousandNames(t *testing.T) {
 }
 
 func TestWorkspaceDirectoryMissingProjectSaysWhy(t *testing.T) {
+	t.Parallel()
 	s, p := resourceService(t)
 	if err := os.RemoveAll(p.Workspace); err != nil {
 		t.Fatal(err)
@@ -169,6 +171,7 @@ func TestWorkspaceDirectoryMissingProjectSaysWhy(t *testing.T) {
 }
 
 func TestWorkspaceFileIndexSkipsAndRanksNamesBeforePaths(t *testing.T) {
+	t.Parallel()
 	s, p := resourceService(t)
 	for _, path := range []string{
 		"docs/design/login-flow.md", "e2e/login.spec.ts", "src/hooks/useLogin.ts", "src/login/LoginForm.tsx", "src/login/validate.ts",
@@ -224,6 +227,7 @@ func TestWorkspaceFileIndexSkipsAndRanksNamesBeforePaths(t *testing.T) {
 }
 
 func TestWorkspaceFileReadsAppendWholeLinesAndCharacters(t *testing.T) {
+	t.Parallel()
 	s, p := resourceService(t)
 	// One long Chinese line crosses the 64 KiB boundary: the read ends on a
 	// whole character; then lines end the later reads.
@@ -276,6 +280,7 @@ func TestWorkspaceFileReadsAppendWholeLinesAndCharacters(t *testing.T) {
 }
 
 func TestWorkspaceFileReadsStopAtOneMebibyte(t *testing.T) {
+	t.Parallel()
 	s, p := resourceService(t)
 	line := strings.Repeat("x", 99) + "\n"
 	referenceFile(t, p, "big.json", strings.Repeat(line, 2*WorkspaceFilePreviewBytes/len(line)))
@@ -302,6 +307,7 @@ func TestWorkspaceFileReadsStopAtOneMebibyte(t *testing.T) {
 }
 
 func TestWorkspaceFileBinaryIsDecidedByTheFirstRead(t *testing.T) {
+	t.Parallel()
 	s, p := resourceService(t)
 	latin := []byte("caf\xe9 au lait, cr\xe8me br\xfbl\xe9e\n")
 	referenceFile(t, p, "notes.dat", string(latin))

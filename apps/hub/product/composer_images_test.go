@@ -1,6 +1,3 @@
-// INPUT: Generated PNG, hand-built PNG headers, truncated/oversized bytes, cancelled contexts and cold catalogs.
-// OUTPUT: Exact original-byte capture, strict decode rejection, dimension budgets and no session or delivery.
-// POS: [L7 Hub product acceptance] Never launches a model, decoder binary, window or real user file.
 package product
 
 import (
@@ -57,6 +54,7 @@ func encodedJPEG(t *testing.T) []byte {
 }
 
 func TestCaptureComposerImageKeepsExactPastedPNGBytes(t *testing.T) {
+	t.Parallel()
 	s, requests := fixture(t)
 	scope := hub.ComposerDraftScope{Kind: "home", ID: "pasted-image"}
 	data := generatedPNG(t)
@@ -129,6 +127,7 @@ func TestCaptureComposerImageKeepsExactPastedPNGBytes(t *testing.T) {
 }
 
 func TestCaptureComposerImageRejectsInvalidBudgetedAndCancelledInput(t *testing.T) {
+	t.Parallel()
 	s, requests := fixture(t)
 	scope := hub.ComposerDraftScope{Kind: "home", ID: "rejected-images"}
 	data := generatedPNG(t)

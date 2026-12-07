@@ -1,6 +1,3 @@
-// INPUT: Explicit browser snapshots and real private product database lifecycle
-// OUTPUT: Disabled edits, independent host approval, persistence and active-run immutability regressions
-// POS: [L7 Hub product] No browser executable is discovered, started or attached by product preferences
 package sqlite
 
 import (
@@ -12,6 +9,7 @@ import (
 )
 
 func TestBrowserSettingsAreExplicitDisabledOnEditAndNextTurnOnly(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := filepath.Join(t.TempDir(), "private")
 	s, err := Open(ctx, dir)

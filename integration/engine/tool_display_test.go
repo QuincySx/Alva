@@ -1,6 +1,3 @@
-// INPUT: encoding/json, strings, testing and canonical tool displays
-// OUTPUT: Display bounds, Bound output always valid for hostile strings in every field, string mapping, kind/field ownership, event placement (tool events and permission requests) and shared line/diff/checklist helpers
-// POS: [L4.5 engine contract] Portable tool-display conformance independent of concrete engines or tool names
 package engine
 
 import (

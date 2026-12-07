@@ -1,6 +1,3 @@
-// INPUT: context, agent/memory, agent/core, kernel/bus.
-// OUTPUT: MemoryPlugin and SystemContextPlugin assembly wrappers.
-// POS: [L5 harness] Default harness contributions consume separate SDK capability implementations.
 package harness
 
 import (

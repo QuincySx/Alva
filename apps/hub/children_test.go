@@ -1,6 +1,3 @@
-// INPUT: Actual SQLite product claims, a controlled EngineRuntime owner with and without ChildControl and its recorded calls
-// OUTPUT: Runtime.ChildRuns/StopChild identity binding, capability gating and parent-untouched regressions
-// POS: [L7 Hub core test] A sub-agent stop reaches only the observed owner's native session and never cancels the parent
 package hub_test
 
 import (

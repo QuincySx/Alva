@@ -1,6 +1,3 @@
-// INPUT: Native MyGo controls, durable Hub fixtures and bounded local execution/playback owners.
-// OUTPUT: Shared Settings geometry, origin/draft preservation and media cleanup navigation regressions.
-// POS: [L7 Hub UI testing] Exercises real navigation without an OS window, external model or decoder.
 //go:build desktop
 
 package hubdesktop

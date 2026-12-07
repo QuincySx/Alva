@@ -1,6 +1,3 @@
-// INPUT: The shared connections-only assembly, real temporary SQLite stores, saved connections and an explicit external CLI fixture
-// OUTPUT: New-task route precedence across reopen: launch flag, application default model, first available route and unavailable default
-// POS: [L7 Hub product test] The actual Open wiring decides new-task routes without executing, and never retargets saved sessions
 package bootstrap
 
 import (
@@ -26,6 +23,7 @@ func activeRoute(t *testing.T, a *Application, id string) hub.Target {
 }
 
 func TestConnectionsOnlyDefaultModelPersistsAndNeverSilentlySwitches(t *testing.T) {
+	t.Parallel()
 	directory := filepath.Join(t.TempDir(), "private")
 	config := Config{OpenStores: testStores, OpenMemory: LocalMemory, OpenBindings: LocalBindings, DataDirectory: directory}
 	a, err := Open(t.Context(), config)
@@ -93,6 +91,7 @@ func TestConnectionsOnlyDefaultModelPersistsAndNeverSilentlySwitches(t *testing.
 }
 
 func TestDefaultEngineFlagWinsOverApplicationDefaultModel(t *testing.T) {
+	t.Parallel()
 	marker := filepath.Join(t.TempDir(), "not-started")
 	config := externalProfileConfig(t, filepath.Join(t.TempDir(), "data"), t.TempDir(), marker)
 	config.Demo, config.OpenMemory = false, LocalMemory

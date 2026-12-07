@@ -1,6 +1,3 @@
-// INPUT: net/http, one explicit Streamable HTTP endpoint, optional Authorizer and full-frame Observer
-// OUTPUT: HTTPConfig, Authorizer, ErrAuthorizationRequired, ErrLegacyTransport, Connect, HTTPClient
-// POS: [integration / external protocol] Serialized JSON-RPC over POST with JSON or bounded SSE replies; no replay, no redirects, no ambient proxy
 package mcp
 
 import (

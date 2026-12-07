@@ -1,6 +1,3 @@
-// INPUT: Explicit Antigravity ACP configuration, official integration/protocol/acp client, engine requests and owned journal
-// OUTPUT: Antigravity ACP execution (session/new, session/resume, streaming updates, tool normalization, one-shot approvals, interaction_* human questions, pseudo-success notice detection and physical cleanup)
-// POS: [integration / native external-engine adapter] Drives official `agy acp` with session-only no-paid-credits settings, sanitized environment and real client identity; never reads or copies credentials
 package process
 
 import (

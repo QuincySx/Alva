@@ -1,6 +1,3 @@
-// INPUT: Bounded JSON bytes and an optional concrete transport DTO type
-// OUTPUT: Validate, ValidateObject and single-pass DecodeObject rejecting malformed Unicode, duplicate keys, excessive depth and ambiguous fields
-// POS: [platform / pure helper] Shared bounded JSON validation independent of OS resources, products, execution and model conversion
 package strictjson
 
 import (

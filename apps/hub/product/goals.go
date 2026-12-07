@@ -1,6 +1,3 @@
-// INPUT: Explicit GoalStore, persisted session routing and native artifact repository.
-// OUTPUT: Verified immutable creation receipts, scope-bound cold pages and typed composer references retaining source artifacts.
-// POS: [L7 Hub product] Creates desired outcomes without creating chats or executing; Send revalidates the original scope and revision.
 package product
 
 import (

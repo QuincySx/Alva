@@ -1,6 +1,3 @@
-// INPUT: Claude Code argument, event and tool contracts
-// OUTPUT: Claude Code process driver
-// POS: [integration / engine] Owns protocol-specific translation for Claude Code.
 package process
 
 import (

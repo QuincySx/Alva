@@ -1,6 +1,3 @@
-// INPUT: Explicit real ffmpeg fixture, generated silent derivatives and cancellable frame consumers
-// OUTPUT: Incremental RGBA/seek, immutable bytes, finite pacing and actual playback/processor owner cleanup regressions
-// POS: [platform / OS primitive] No user video, paid service, full-frame accumulation or OS-window acceptance claim
 package media
 
 import (

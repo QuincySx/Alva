@@ -1,6 +1,3 @@
-// INPUT: Real companion/native sessions, explicit pinned Skill scope and ordinary settings imports.
-// OUTPUT: Restricted scope persistence, no import widening, idle gating and reopen regressions.
-// POS: [L7 storage tests] No workspace Skill bodies, model or user database is accessed.
 package sqlite
 
 import (
@@ -12,6 +9,7 @@ import (
 )
 
 func TestCompanionSkillScopeCannotBeWidenedByOrdinarySettings(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	dir := filepath.Join(t.TempDir(), "product")
 	s, err := Open(ctx, dir)

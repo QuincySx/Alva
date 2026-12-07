@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, strings, time, kernel/abi, llm/wire, protocol/mcp, platform/system/strictjson.
-// OUTPUT: Session-bound mcp_runtime Tool with bounded discovery and reference-only output.
-// POS: [L4 extension] One HITL gateway keeps all remote schemas, full results and protocol transcripts out of automatic context.
 package managedmcp
 
 import (

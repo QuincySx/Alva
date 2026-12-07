@@ -1,6 +1,3 @@
-// INPUT: Opt-in duration, generated private files, actual bootstrap/SQLite and MyGo headless composer controls.
-// OUTPUT: Wall-clock soak receipts, memory/process samples and explicit Send/Stop/draft/restart cleanup acceptance.
-// POS: [L7 Hub acceptance] Exercises disposable local-only product lifecycles; never claims a short run is one-hour or real-window acceptance.
 //go:build desktop
 
 package hubdesktop

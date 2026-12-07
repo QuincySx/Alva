@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, errors, portable planning Tools, ABI/wire and native artifacts.
-// OUTPUT: Native-authorized wrappers and retained task detail references for the shared planning Tools.
-// POS: [L4 native adapter] Session identity, Guard and evidence policy wrap the same portable workflow implementation.
 package native
 
 import (

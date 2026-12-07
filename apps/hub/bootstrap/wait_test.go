@@ -1,6 +1,3 @@
-// INPUT: Actual shared Hub bootstrap, persistent product/native ports and local-only SSE tool fixtures.
-// OUTPUT: Restarted same-Turn waits, once-only resolution, yielded calls, and effective recipe validation including workspace approvals.
-// POS: [L7 integration] Verifies the product owner and native Controller together without paid models or replayed input.
 package bootstrap
 
 import (
@@ -73,6 +70,7 @@ func resolveFirst(t *testing.T, a *Application, id string, v product.WaitView, r
 	}
 }
 func TestHubWaitExternalRestartSameTurnAndRecipe(t *testing.T) {
+	t.Parallel()
 	var calls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if calls.Add(1) == 1 {
@@ -205,6 +203,7 @@ func TestHubWaitExternalRestartSameTurnAndRecipe(t *testing.T) {
 	}
 }
 func TestHubWaitApprovalAndQuestion(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"approval", "question"} {
 		t.Run(kind, func(t *testing.T) {
 			workspace := t.TempDir()
@@ -303,6 +302,7 @@ func TestHubWaitApprovalAndQuestion(t *testing.T) {
 }
 
 func TestHubWaitApprovalWithInheritedWorkspaceGrant(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"same-process", "restart"} {
 		t.Run(mode, func(t *testing.T) {
 			ctx := t.Context()
@@ -399,6 +399,7 @@ func TestHubWaitApprovalWithInheritedWorkspaceGrant(t *testing.T) {
 }
 
 func TestWaitReceiptSkipsCallIDsItCannotCarry(t *testing.T) {
+	t.Parallel()
 	requests := []durable.Request{{CallID: "ask"}, {CallID: strings.Repeat("c", 257)}, {CallID: ""}, {CallID: "bad\x00id"}, {CallID: "edit"}}
 	calls := yieldedCalls(requests)
 	if strings.Join(calls, ",") != "ask,edit" {

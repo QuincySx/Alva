@@ -1,6 +1,3 @@
-// INPUT: Real SQLite change receipts, private file snapshots and actual Kit Dialog/Button controls
-// OUTPUT: Message entry, bounded before/after review, explicit confirmation and stale-file refusal regressions
-// POS: [L7 UI acceptance] Headless control behavior only; no real model, account or user data
 //go:build desktop
 
 package hubdesktop

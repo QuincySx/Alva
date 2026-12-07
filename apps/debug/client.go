@@ -1,6 +1,3 @@
-// INPUT: Explicit authenticated diagnostic URL, exact bounded tool arguments and owned MCP stdio
-// OUTPUT: Client read/capture/action/control and official-SDK UI diagnostic MCP serving
-// POS: [L6 diagnostics] Read-only discovery stays cold; UI controls require both client opt-in and the actual server owner policy.
 package debug
 
 import (

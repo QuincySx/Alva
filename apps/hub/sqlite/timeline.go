@@ -1,6 +1,3 @@
-// INPUT: Product transition values and the same SQLite transaction that owns routing
-// OUTPUT: Append-only typed product timeline entries and durable bounded handoff receipts
-// POS: [L7 Hub product] Product shared clock, not a duplicate native execution log
 package sqlite
 
 import (

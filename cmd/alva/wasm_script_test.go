@@ -1,6 +1,3 @@
-// INPUT: Production CLI flags, actual SDK WASIp1 worker, private journal and a local HTTP model
-// OUTPUT: Explicit QuickJS/fuel/grant wiring, reference-only retrieval and durable actual resource outcome regressions
-// POS: [L6 application] No host key/path into scripts, automatic code execution, paid model or resumed replay
 package main
 
 import (

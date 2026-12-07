@@ -1,6 +1,3 @@
-// INPUT: context, hub product store/routing and the owner-scoped native repository behind HubService
-// OUTPUT: ConversationService: session pages, detail, handoffs, raw product history and owned native reads
-// POS: [L7 Hub product] Narrow conversation entry for desktop, HTTP and CLI; entries never read the product store directly
 package product
 
 import (

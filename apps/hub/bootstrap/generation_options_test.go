@@ -1,6 +1,3 @@
-// INPUT: Explicit saved model defaults, admitted Hub Turns and loopback HTTP generation fixtures.
-// OUTPUT: Actual sampling/reasoning/system fields and enforced one-iteration limits across the full product bridge.
-// POS: [L7 assembly testing] Exercises preference snapshot through Runtime, Alva factory, harness and provider without paid accounts.
 package bootstrap
 
 import (
@@ -20,6 +17,7 @@ import (
 )
 
 func TestSavedModelDefaultsDriveActualHTTPAndIterationLimit(t *testing.T) {
+	t.Parallel()
 	for _, limited := range []bool{false, true} {
 		name := "one-answer"
 		if limited {

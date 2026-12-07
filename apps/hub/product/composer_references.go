@@ -1,6 +1,3 @@
-// INPUT: Exact trusted Turn file selections, immutable product file catalog and actual native reference backend.
-// OUTPUT: A session reference backend with actual-preparation byte verification of selected originals/derivatives.
-// POS: [L7 product] Reuses SDK context_read/context_search without granting arbitrary paths or another model context store.
 package product
 
 import (

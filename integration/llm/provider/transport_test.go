@@ -1,6 +1,3 @@
-// INPUT: Actual local HTTP endpoints, explicit raw transport configuration and failing SSE readers.
-// OUTPUT: Gemini operation/auth parity, raw completion bounds, terminal/error preservation and remote-HTTP endpoint acceptance regressions.
-// POS: [integration / model transport] Validates shared transport behavior independently of model conversion and paid provider accounts.
 package provider
 
 import (

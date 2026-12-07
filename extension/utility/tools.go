@@ -1,6 +1,3 @@
-// INPUT: bytes, encoding/json, errors/io/reflect/utf8, strictjson and kernel ABI/wire.
-// OUTPUT: Private shared strict argument, identity and bounded response helpers.
-// POS: [L4 extension] Helpers carry no service, tool-name dispatch or runtime lifecycle.
 package utility
 
 import (

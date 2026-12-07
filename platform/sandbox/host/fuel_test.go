@@ -1,6 +1,3 @@
-// INPUT: Original Core V2 binaries, deliberately invalid index attacks and the real SDK WASIp1 guest
-// OUTPUT: Compiler/interpreter differential semantics, deterministic depletion, fresh counters and real guest fuel regressions
-// POS: [platform / WASM host] Tests prove actual guest-instruction traps rather than deadline or host callback counts
 package host
 
 import (
@@ -84,6 +81,7 @@ func compiledFuel(t *testing.T, config wazero.RuntimeConfig, raw []byte, fuel ui
 }
 
 func TestFuelDifferentialControlImmediateAndCoreV2Semantics(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name       string
 		body       []byte
@@ -134,6 +132,7 @@ func TestFuelDifferentialControlImmediateAndCoreV2Semantics(t *testing.T) {
 }
 
 func TestFuelImportedGlobalsDoNotShiftOriginalAuthority(t *testing.T) {
+	t.Parallel()
 	env := appendSection(append([]byte(nil), wasmHeader...), 6, []byte{1, 0x7f, 1, 0x41, 9, 0x0b})
 	env = appendSection(env, 7, []byte{1, 1, 'g', 3, 0})
 	raw := fuelFixture([]byte{0x23, 0, 0x0b}, true, false, map[byte][]byte{2: {1, 3, 'e', 'n', 'v', 1, 'g', 3, 0x7f, 1}})
@@ -149,6 +148,7 @@ func tinyFuelRequest(t *testing.T, module []byte) Request {
 	return Request{JobID: "fuel-test", Module: module, Grants: []Grant{{Host: t.TempDir(), Guest: "/work", Access: ReadOnly}}, Context: abi.Context{Version: abi.Version, SessionID: "fuel-session", Workspace: "/work", Task: "bounded CPU fixture", MaxIterations: 1}, Limits: Limits{Fuel: 17, WallClock: 5 * time.Second}}
 }
 func TestFuelActuallyStopsLoopAndBinaryStartAndResetsPerJob(t *testing.T) {
+	t.Parallel()
 	for _, start := range []bool{false, true} {
 		t.Run(map[bool]string{false: "_start", true: "binary-start"}[start], func(t *testing.T) {
 			parts := map[byte][]byte{}
@@ -169,6 +169,7 @@ func TestFuelActuallyStopsLoopAndBinaryStartAndResetsPerJob(t *testing.T) {
 }
 
 func TestFuelNeverLegalizesOriginalOutOfRangeGlobals(t *testing.T) {
+	t.Parallel()
 	// Appending private globals WOULD make global.get 0 structurally legal.
 	// The mandatory first compile must reject it before rewriting/execution.
 	request := tinyFuelRequest(t, fuelFixture([]byte{0x23, 0, 0x1a, 0x0b}, false, false, nil))
@@ -182,6 +183,7 @@ func TestFuelNeverLegalizesOriginalOutOfRangeGlobals(t *testing.T) {
 }
 
 func TestActualSDKGuestRunsWithMeasuredInstructionFuel(t *testing.T) {
+	t.Parallel()
 	request := requestFor(t, false, "")
 	// This fresh Runner compiles both full SDK variants under race; startup
 	// belongs to the job budget, independently of the asserted instruction fuel.
@@ -196,6 +198,7 @@ func TestActualSDKGuestRunsWithMeasuredInstructionFuel(t *testing.T) {
 }
 
 func TestRunnerCachesFuelInstrumentationAcrossDifferentBudgets(t *testing.T) {
+	t.Parallel()
 	// Infinite loop with a binary start or _start function; runs twice with different Fuel limits.
 	raw := fuelFixture([]byte{0x03, 0x40, 0x0c, 0, 0x0b, 0x0b}, false, false, nil)
 	runner := NewRunner()

@@ -1,6 +1,3 @@
-// INPUT: Native settings and connection flows, MyGo headless input and a temporary SQLite Hub store.
-// OUTPUT: End-to-end modal source selection, narrow-window form scrolling, draft navigation and persisted creation/editing.
-// POS: [L7 Hub UI tests] Drives production controls without an OS window or provider requests.
 //go:build desktop
 
 package hubdesktop

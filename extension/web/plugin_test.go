@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, errors, io/http/httptest, filepath, strings, testing/time, SDK/security and native session facts.
-// OUTPUT: Actual HTTP/source/search/HITL/DNS/redirect/overflow/cancellation and no-inline-context regressions.
-// POS: [L4 extension] Local explicit servers exercise real web behavior without external services, credentials or ambient proxies.
 package web
 
 import (

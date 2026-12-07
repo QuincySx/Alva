@@ -1,6 +1,3 @@
-// INPUT: Synthetic release files, a fenced filesystem root and strict JSON validation.
-// OUTPUT: T06 prompt, reproducible workspace and structured release acceptance checks.
-// POS: [application developer tools] Owns the T06 starting state and grades the final files.
 package developer
 
 import (

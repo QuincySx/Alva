@@ -1,6 +1,3 @@
-// INPUT: A project filename and at most the first preview page of binary data.
-// OUTPUT: Compiled-file preview selection and basic executable header fields.
-// POS: Read-only identification for the project's byte and structure viewer.
 package projectfiles
 
 import (

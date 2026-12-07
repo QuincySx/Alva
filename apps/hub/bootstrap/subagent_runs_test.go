@@ -1,6 +1,3 @@
-// INPUT: Shared native recipe, a local streaming HTTP fixture that delegates to two real children, explicit HITL decisions and the product TurnService/Transcripts
-// OUTPUT: Live sub-agent listing, waiting child request on its row, per-child stop that joins cleanup while the parent and sibling continue, and the parent's stopped receipt
-// POS: [L7 Hub product test] Full SDK-backed sub-agent panel slice: real Alva children, no paid models, external CLI or user credentials
 package bootstrap
 
 import (
@@ -132,6 +129,7 @@ func subagentPanel(t *testing.T, a *Application, id string, live product.LiveSub
 }
 
 func TestSubagentPanelListsRealChildrenAndStopsOnlyOne(t *testing.T) {
+	t.Parallel()
 	fixture := &subagentFixture{held: make(chan struct{}, 1)}
 	upstream := httptest.NewServer(http.HandlerFunc(fixture.serve))
 	defer upstream.Close()

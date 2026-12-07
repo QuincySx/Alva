@@ -1,6 +1,3 @@
-// INPUT: Exact persisted composer draft associations and immutable captured-file catalog receipts.
-// OUTPUT: Restored captured selections and bounded metadata without retargeting original ownership or reading source paths.
-// POS: [L7 Hub product] Restores only the file IDs actually associated with the committed logical draft, including explicit first-Send adoption.
 package product
 
 import (

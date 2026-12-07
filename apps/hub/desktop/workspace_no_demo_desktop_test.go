@@ -1,6 +1,3 @@
-// INPUT: A connections-only product service (no built-in route), zero saved Connections and a session saved against the retired demo route
-// OUTPUT: Add-connection action with Send disabled, a contextual reason for retired demo routes, and a truthful Gateway page
-// POS: [L7 Hub UI test] Proves the shipped product never offers or fakes a model and never silently retargets old sessions
 //go:build desktop
 
 package hubdesktop

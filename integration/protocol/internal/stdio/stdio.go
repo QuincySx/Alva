@@ -1,6 +1,3 @@
-// INPUT: bufio.Reader, io.Reader, context, frame byte bounds and platform/system/process line streams
-// OUTPUT: ErrFrameLimit, ObserverError, ReadFrame, StderrStage and ReadStderr
-// POS: [integration / external protocol] Shared bounded stdio framing and stderr observation for owned protocol subprocesses
 package stdio
 
 import (

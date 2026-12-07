@@ -1,6 +1,3 @@
-// INPUT: hubFixture real Alva assembly, fakeModel tool-call scripts, a temporary project workspace and /bin/sh
-// OUTPUT: Scenarios where the model drives every built-in file tool and the shell through the real loop
-// POS: [scenario] Checks the file system, the Message Stream tool blocks and the execution trace agree on each call.
 package scenarios
 
 import (
@@ -30,6 +27,7 @@ func enableShell(t *testing.T, h *hubFixture, id string) {
 }
 
 func TestModelDrivesFileToolsAndShellAndViewsAgree(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []provider.Kind{provider.OpenAIChatKind, provider.AnthropicKind} {
 		t.Run(string(kind), func(t *testing.T) { modelDrivesFileToolsAndShell(t, kind) })
 	}
@@ -137,6 +135,7 @@ func modelDrivesFileToolsAndShell(t *testing.T, kind provider.Kind) {
 // Stop during a long shell command ends the Turn promptly and kills the
 // command before it reaches its later side effect.
 func TestStopDuringALongShellCommandKillsIt(t *testing.T) {
+	t.Parallel()
 	workspace := t.TempDir()
 	model := newFakeModel(t, provider.OpenAIChatKind, call("c-sleep", "execute_shell", `{"command":"printf started > started.txt; sleep 20; printf late > late.txt"}`))
 	h := openHub(t, liveConfig(t, model))
@@ -171,6 +170,7 @@ func TestStopDuringALongShellCommandKillsIt(t *testing.T) {
 // Ordinary file problems (missing path, a directory) are tool error results: the
 // model sees them, corrects itself and the same Turn finishes.
 func TestReadingAMissingFileLetsTheModelCorrectItself(t *testing.T) {
+	t.Parallel()
 	workspace := t.TempDir()
 	if err := os.WriteFile(filepath.Join(workspace, "present.txt"), []byte("hello"), 0o600); err != nil {
 		t.Fatal(err)

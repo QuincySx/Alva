@@ -1,6 +1,3 @@
-// INPUT: Actual native sidebar widgets with animations, stationary pointer and shared temporary product state.
-// OUTPUT: Repository loading geometry and Worktree disclosure hover stability regressions.
-// POS: [L7 Hub UI tests] No OS window, account, user data or execution is used.
 //go:build desktop
 
 package hubdesktop

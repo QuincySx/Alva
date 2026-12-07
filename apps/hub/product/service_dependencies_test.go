@@ -1,6 +1,3 @@
-// INPUT: testing, real private product/native stores and a plain HubServiceDependencies value
-// OUTPUT: Regression tests for dependency-driven HubService construction, route lists and delegation from NewHubService
-// POS: [L7 Hub product] Headless construction tests without windows, credentials or external engines.
 package product
 
 import (
@@ -44,6 +41,7 @@ func newDependencyFixture(t *testing.T) dependencyFixture {
 }
 
 func TestHubServiceDependenciesDefaultsToTheDefaultTargetRoute(t *testing.T) {
+	t.Parallel()
 	f := newDependencyFixture(t)
 	service, err := NewHubServiceWithDependencies(f.deps)
 	if err != nil {
@@ -61,6 +59,7 @@ func TestHubServiceDependenciesDefaultsToTheDefaultTargetRoute(t *testing.T) {
 }
 
 func TestHubServiceDependenciesHonoursAnEmptyConfiguredRouteList(t *testing.T) {
+	t.Parallel()
 	f := newDependencyFixture(t)
 	f.deps.TargetsConfigured = true
 	service, err := NewHubServiceWithDependencies(f.deps)
@@ -86,6 +85,7 @@ func TestHubServiceDependenciesHonoursAnEmptyConfiguredRouteList(t *testing.T) {
 }
 
 func TestHubServiceDependenciesRejectsMissingRequiredOwners(t *testing.T) {
+	t.Parallel()
 	f := newDependencyFixture(t)
 	missingRuntime := f.deps
 	missingRuntime.Runtime = nil
@@ -100,6 +100,7 @@ func TestHubServiceDependenciesRejectsMissingRequiredOwners(t *testing.T) {
 }
 
 func TestNewHubServiceDelegatesToDependencies(t *testing.T) {
+	t.Parallel()
 	f := newDependencyFixture(t)
 	legacy, err := NewHubService(f.deps.Store, f.deps.Runtime, f.deps.Repository, f.deps.DefaultTarget, f.deps.DataDirectory, true)
 	if err != nil {

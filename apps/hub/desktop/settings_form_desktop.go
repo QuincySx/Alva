@@ -1,6 +1,3 @@
-// INPUT: Shared product SettingsService, the selected task and native MyGo controls
-// OUTPUT: One settings form owner: scope bar, cold loads, section saves, switches, approvals, reset and shared field controls
-// POS: [L7 Hub UI] Form drafts belong to the window; late results never reach a different pane, task or scope
 //go:build desktop
 
 package hubdesktop

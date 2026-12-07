@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, errors, testing, time
-// OUTPUT: Spawn communication typed-nil rejection, callback safety and reentrant identity regressions
-// POS: [L2.3 agent contracts] Rejects invalid executable capabilities before use and keeps communication metadata outside registry locks.
 package abi
 
 import (

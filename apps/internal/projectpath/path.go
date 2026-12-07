@@ -1,6 +1,3 @@
-// INPUT: Explicit canonical directory, guarded filesystem resolution and bounded metadata reads.
-// OUTPUT: Valid, Open and Scan for application-owned reads of project paths.
-// POS: Shared filesystem traversal beneath project browsing and saved workspace references.
 package projectpath
 
 import (

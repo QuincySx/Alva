@@ -1,6 +1,3 @@
-// INPUT: context, errors, reflect, strings, testing, time, kernel/abi, llm/wire
-// OUTPUT: Reentrant counter and late compression callback settlement regressions
-// POS: [L3 capability library] Keeps pluggable callbacks outside store locks and rejects invalid or cancelled working-view replacements.
 package agentcontext
 
 import (

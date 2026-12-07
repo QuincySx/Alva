@@ -1,6 +1,3 @@
-// INPUT: Explicit storage factories, Hub storage contracts and native storage providers.
-// OUTPUT: ProductStorage and explicit Stores/Memory/Bindings factories with optional Local recipes.
-// POS: [L7 composition] Selects concrete persistence only when the program chooses this recipe; components receive contracts.
 package bootstrap
 
 import (

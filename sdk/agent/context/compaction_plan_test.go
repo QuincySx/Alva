@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, errors, strings, testing, agent/abi, kernel/abi, llm/wire
-// OUTPUT: Compaction planning, rendering and summary collection regressions
-// POS: [L3 context capability testing] Cuts never split tool protocol groups, keep the newest turn, pin a long turn's input and bound every summary input.
 package agentcontext
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: bytes, context, crypto/sha256, encoding/hex/json, errors, io, mime/url, strings, time/utf8, ABI/wire, platform/system/strictjson.
-// OUTPUT: Actual read_url and optional internet_search tools with durable receipts and bounded source references.
-// POS: [L4 extension] Explicit identity/session/risk admission precedes any network side effect and source bodies stay out of model context.
 package web
 
 import (

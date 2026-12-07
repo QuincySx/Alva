@@ -1,6 +1,3 @@
-// INPUT: errors, strings, unicode/utf8
-// OUTPUT: PermissionRules, RuleDecision, RulesAllow, RulesDeny, RulesAsk
-// POS: [L3 capability library] Immutable configured tool/input patterns with deny-before-ask-before-allow precedence.
 package security
 
 import (

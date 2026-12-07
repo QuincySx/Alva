@@ -1,6 +1,3 @@
-// INPUT: Private temporary root, bounded selected bytes and owned process file grants
-// OUTPUT: Exact unlinked read-only input snapshots and Unix decoder fd3 binding
-// POS: [platform / OS primitive] Decoders receive one stored input handle, never its original source path.
 //go:build !windows
 
 package media

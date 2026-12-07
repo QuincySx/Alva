@@ -1,6 +1,3 @@
-// INPUT: context, errors, platform/host Controller admission, harness PendingService, kernel/bus.
-// OUTPUT: Steer and Messages for optional steering of the admitted active root run.
-// POS: [L6 application shared] Application-owned adapter that keeps harness types out of the native execution host.
 package steering
 
 import (

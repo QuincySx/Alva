@@ -1,6 +1,3 @@
-// INPUT: Actual pure SDK model wrappers, malformed prepared values and frozen model requests.
-// OUTPUT: Invalid wire input cannot reach a model even without optional telemetry.
-// POS: [L2.5 SDK testing] General request integrity remains an execution invariant after extracting diagnostic encoders.
 package core_test
 
 import (

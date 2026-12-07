@@ -1,6 +1,3 @@
-// INPUT: context, fmt, os, sandbox/guest
-// OUTPUT: main
-// POS: [L6 application] WASIp1 command executing the real shared SDK agent loop with explicit host imports.
 //go:build wasip1 && wasm
 
 package main

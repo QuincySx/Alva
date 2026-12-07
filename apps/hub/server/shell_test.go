@@ -1,6 +1,3 @@
-// INPUT: Real local HTTP model/SDK shell loops, authenticated product routes and application-owned processes
-// OUTPUT: Two-turn background survival, same-session read, foreign Stop denial and physical operator shutdown regression
-// POS: [L7 Hub product] Acceptance runs only fixture cat; it never discovers a user's shell/session or paid account.
 package server
 
 import (
@@ -21,6 +18,7 @@ import (
 )
 
 func TestHTTPShellJobSurvivesTwoActualTurnsAndOperatorStopReaps(t *testing.T) {
+	t.Parallel()
 	var calls atomic.Int32
 	var ownedID atomic.Value
 	ownedID.Store("")

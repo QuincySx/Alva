@@ -1,6 +1,3 @@
-// INPUT: database/sql, Hub defaults and product schema helpers
-// OUTPUT: Atomic initialization, migration and validation through product schema v11
-// POS: [L7 Hub product] Establish the product schema before recovery opens the read connection
 package sqlite
 
 import (

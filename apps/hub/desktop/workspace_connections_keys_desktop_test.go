@@ -1,6 +1,3 @@
-// INPUT: Real native connection pages over a durable SQLite store and loopback catalog servers.
-// OUTPUT: Multi-key edit/ReplaceKeys, per-key test bar, stale last-test, manager access disclosure and searchable model-list regressions.
-// POS: [L7 Hub UI testing] Loopback only; key values are dummy strings and never appear in rendered text.
 //go:build desktop
 
 package hubdesktop

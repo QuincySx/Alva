@@ -1,6 +1,3 @@
-// INPUT: Shared workspace resource/view services, Foundation controls, Alva Kit notices/buttons, MyGo editor/markdown, the theme's code font and page-local observation cancellation.
-// OUTPUT: Task-bound resource tabs, add menu and empty-state tools, resize/popout/return, file routing and bounded reading.
-// POS: [L7 Hub UI] Observes files/tasks/evidence without stopping, restoring or replaying their execution owners.
 //go:build desktop
 
 package hubdesktop

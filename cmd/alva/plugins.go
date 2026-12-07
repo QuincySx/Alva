@@ -1,6 +1,3 @@
-// INPUT: Explicit plugin JSON file, actual CLI session, loader snapshots and approved configuration/code pins.
-// OUTPUT: Cold inspect/list/enable/disable and per-turn owned JS/Python/WASIp1 Plugin loading.
-// POS: [L6 application] Operator plugin selection over existing AEP; raw arguments/environment stay in the selected source file.
 package main
 
 import (

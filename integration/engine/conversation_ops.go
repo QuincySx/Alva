@@ -1,6 +1,3 @@
-// INPUT: context, errors, unicode/utf8
-// OUTPUT: Interjection, optional Interjector, ForkPoint and their bounds
-// POS: [L4.5 engine contract] Optional conversation operations an engine declares through Capabilities; no product policy
 package engine
 
 import (

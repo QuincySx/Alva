@@ -1,6 +1,3 @@
-// INPUT: Injected panel and preview plugins, real workspace tabs, SQLite preferences and MyGo frames
-// OUTPUT: Persistence, priority, fallback, cross-window enablement and optional light/dark screenshots
-// POS: [L7 Hub UI test] Uses the same launchers, switches and bounded file readers as the native window.
 //go:build desktop
 
 package hubdesktop

@@ -1,6 +1,3 @@
-// INPUT: Explicit sole-reader REPL input and the existing interaction Question/Answer contract.
-// OUTPUT: Serialized bounded single/multiple choice and Other/free-text clarification answers.
-// POS: [L6 application] Renders human questions at the terminal without turning answers into permissions.
 package main
 
 import (

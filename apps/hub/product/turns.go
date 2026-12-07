@@ -1,6 +1,3 @@
-// INPUT: context, HubService admission and the Hub Runtime execution owner
-// OUTPUT: TurnService: Send, owner-bound Start, identity-bound Stop/StopAndWait and execution observation (per session and the cross-session Running list)
-// POS: [L7 Hub product] Narrow execution entry for desktop, HTTP and CLI; entries never call the Runtime directly
 package product
 
 import (

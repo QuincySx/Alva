@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, errors, reflect, testing, agent/core, kernel/abi, llm/wire
-// OUTPUT: Run-scoped context cleanup, repeated startup and session-switch lifecycle regressions
-// POS: [L3 context acceptance] Defines Bootstrap/Dispose ownership without adding per-session disposal hooks.
 package agentcontext
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: Approved immutable native/WASIp1 bundle, actual native session and explicit launch-risk recorder
-// OUTPUT: OpenPlugin, Plugin SDK registration, one reference-first gateway, owned Close and CleanupComplete
-// POS: [L4 extension] AEP Plugin host over owned native or isolated WASIp1 execution, outside portable SDK
 package loader
 
 import (

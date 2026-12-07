@@ -1,6 +1,3 @@
-// INPUT: Real temporary private SQLite with synthetic ordered keys, a hand-written legacy credential row and test records.
-// OUTPUT: Ordered-key round trip, legacy single-key forward read, hint derivation and last-test record save/load/revision/cascade regressions.
-// POS: [L7 SQLite adapter] Durable multi-key and catalog-test facts without real accounts or network.
 package sqlite
 
 import (
@@ -23,6 +20,7 @@ func keysFixture(keys ...string) hub.ConnectionUpdate {
 }
 
 func TestConnectionOrderedKeysRoundTripAndReorder(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	dir := filepath.Join(t.TempDir(), "private")
 	s, err := Open(ctx, dir)
@@ -73,6 +71,7 @@ func TestConnectionOrderedKeysRoundTripAndReorder(t *testing.T) {
 }
 
 func TestLegacySingleAPIKeyRowReadsAsOneKeyAndRewritesOrdered(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	s, err := Open(ctx, filepath.Join(t.TempDir(), "private"))
 	if err != nil {
@@ -108,6 +107,7 @@ func TestLegacySingleAPIKeyRowReadsAsOneKeyAndRewritesOrdered(t *testing.T) {
 }
 
 func TestConnectionTestRecordSaveLoadRevisionAndDeleteCascade(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	dir := filepath.Join(t.TempDir(), "private")
 	s, err := Open(ctx, dir)

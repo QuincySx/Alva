@@ -1,6 +1,3 @@
-// INPUT: testing, reflect, MyGo headless Tester and durable Hub service fixtures
-// OUTPUT: Native Hub startup, batched FIFO dispatch, terminal ownership, sidebar freshness without changing page/cursor and no-outcome-before-first-Turn regressions
-// POS: [L7 Hub product] No window launch, external model or subprocess execution
 //go:build desktop
 
 package hubdesktop

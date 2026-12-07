@@ -1,6 +1,3 @@
-// INPUT: A process owner on platforms without the validated Darwin libproc usage probe.
-// OUTPUT: Explicitly unsupported owned-process memory observation.
-// POS: [platform / OS primitive] Does not infer memory usage or inspect arbitrary process IDs.
 //go:build !darwin
 
 package process

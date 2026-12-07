@@ -1,6 +1,3 @@
-// INPUT: Explicit browser snapshot and independent product-scoped native host approval
-// OUTPUT: Disabled browser edits and idle-only next-turn enablement
-// POS: [L7 Hub product] Product persistence never starts a browser or imports user profiles/credentials
 package sqlite
 
 import (

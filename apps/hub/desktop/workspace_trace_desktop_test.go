@@ -1,6 +1,3 @@
-// INPUT: Actual product/native SQLite Turns written through Store.Record, the product TraceService and headless MyGo wheel, click and frame timing
-// OUTPUT: View switch keeping both scroll positions, earlier paging without jumps, selected step detail tabs with bounded raw segments (next/previous), child enter/return, unsupported engines, search jumps, timeline clicks and an opt-in trace scroll frame gate
-// POS: [L7 Hub UI tests] Execution-trace view regressions without a model, process or OS window
 //go:build desktop
 
 package hubdesktop

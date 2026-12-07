@@ -1,6 +1,3 @@
-// INPUT: Actual local OpenAI HTTP loop, private uploaded PNG and explicit native media opt-in
-// OUTPUT: Upload exclusion, real derivative, route-bound one-request selection and restart evidence regressions
-// POS: [L7 Hub product] Shared production recipe tested without paid provider, decoder discovery or auto media execution
 package bootstrap
 
 import (
@@ -28,6 +25,7 @@ import (
 )
 
 func TestNativeMediaActualRecipeIsExplicitAndSelectedForOneRequest(t *testing.T) {
+	t.Parallel()
 	for _, capable := range []bool{false, true} {
 		t.Run(fmt.Sprint("image-capable-", capable), func(t *testing.T) {
 			ctx := context.Background()
@@ -200,6 +198,7 @@ func awaitMediaTerminal(t *testing.T, a *Application, id string) hub.Detail {
 }
 
 func TestDemoCannotClaimOperatorImageCapability(t *testing.T) {
+	t.Parallel()
 	if _, err := Open(context.Background(), Config{OpenStores: testStores, OpenMemory: LocalMemory, OpenBindings: LocalBindings, DataDirectory: filepath.Join(t.TempDir(), "private"), Demo: true, ImageCapable: true}); err == nil {
 		t.Fatal("demo pretended to understand images")
 	}

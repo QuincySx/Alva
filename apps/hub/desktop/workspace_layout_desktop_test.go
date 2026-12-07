@@ -1,6 +1,3 @@
-// INPUT: Real Hub fixtures, Foundation layout defaults and MyGo headless pointer/keyboard controls.
-// OUTPUT: Sidebar collapse/resize and three-pane geometry, actions and saved width regressions.
-// POS: [L7 Hub UI tests] Checks actual control geometry and preserved drafts without OS windows or model calls.
 //go:build desktop
 
 package hubdesktop

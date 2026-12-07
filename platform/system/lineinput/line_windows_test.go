@@ -1,6 +1,3 @@
-// INPUT: Real inherited Windows fd0 pipe, bounded helper modes and parent-owned stdio
-// OUTPUT: No-readahead lines, no-EOF cancellation/overflow, resumed borrowed pipe and EOF partial acceptance
-// POS: [platform / OS primitive] Tests actual inherited synchronous handles, not only in-process pollable os.Pipe.
 //go:build windows
 
 package lineinput

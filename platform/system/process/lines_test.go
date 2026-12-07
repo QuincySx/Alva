@@ -1,6 +1,3 @@
-// INPUT: Deliberately split credential/Unicode bytes, EOF and explicit framing budgets
-// OUTPUT: Complete-line, exact delimiters, callback error and bounded overflow regressions
-// POS: [platform / OS primitive] Validates stream framing independently of product redaction or process authorization
 package process
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: Temporary ordinary directories/Git repositories and actual immutable evidence bytes
-// OUTPUT: Dirty baseline, binary/create/delete/mode undo, stale refusal and hook/filter/index preservation regressions
-// POS: [L7 evidence acceptance] Never reads a user workspace or calls a model/account
 package worktree
 
 import (
@@ -54,6 +51,7 @@ func capturedTurn(t *testing.T, s *TurnSnapshots, root, before string) hub.TurnC
 }
 
 func TestTurnSnapshotsRestoreDirtyBinaryCreatedDeletedAndModes(t *testing.T) {
+	t.Parallel()
 	s, root := turnSnapshotFixture(t, nil)
 	turnWrite(t, root, "changed.txt", []byte("operator dirty before Send\n"), 0640)
 	turnWrite(t, root, "deleted.bin", []byte{0xff, 0, 1, 2}, 0750)
@@ -118,6 +116,7 @@ func TestTurnSnapshotsRestoreDirtyBinaryCreatedDeletedAndModes(t *testing.T) {
 }
 
 func TestTurnSnapshotsRefuseReplacedParentCorruptBlobAndOversizedInput(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"parent", "blob"} {
 		t.Run(mode, func(t *testing.T) {
 			s, root := turnSnapshotFixture(t, nil)
@@ -170,6 +169,7 @@ func TestTurnSnapshotsRefuseReplacedParentCorruptBlobAndOversizedInput(t *testin
 }
 
 func TestTurnSnapshotsGitUsesDirtyLiteralTreeRefsWithoutIndexHeadOrFilters(t *testing.T) {
+	t.Parallel()
 	m, repo := managerFixture(t)
 	repo, err := filepath.EvalSymlinks(repo)
 	if err != nil {
@@ -232,6 +232,7 @@ func TestTurnSnapshotsGitUsesDirtyLiteralTreeRefsWithoutIndexHeadOrFilters(t *te
 }
 
 func TestTurnSnapshotsPublishOnlyAfterDirectoryDurabilityAndReuseAtCap(t *testing.T) {
+	t.Parallel()
 	s, root := turnSnapshotFixture(t, nil)
 	s.syncEvidence = func(*os.Root) error { return errors.New("fixture directory sync failed") }
 	if id, _, err := s.Capture(t.Context(), root, "s", "t", "before"); err == nil || id != "" {
@@ -275,6 +276,7 @@ func sparseTurnFile(t *testing.T, path string, size int64) {
 // G1-09: a workspace outside the savepoint bounds is a skip with a readable
 // reason, not a refusal; tampered evidence still refuses.
 func TestTurnSnapshotsReportSkipForOutOfBoundsWorkspaces(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name, reason string
 		setup        func(t *testing.T, root, evidence string)
@@ -348,6 +350,7 @@ func TestTurnSnapshotsReportSkipForOutOfBoundsWorkspaces(t *testing.T) {
 }
 
 func TestTurnSnapshotsRepositorySkipsTooManyFilesAndKeepsOutputBudgetDistinct(t *testing.T) {
+	t.Parallel()
 	m, repo := managerFixture(t)
 	repo, err := filepath.EvalSymlinks(repo)
 	if err != nil {

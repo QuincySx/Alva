@@ -1,6 +1,3 @@
-// INPUT: testing.M, HTML and media test switches, and the MyGo application loop
-// OUTPUT: TestMain starts the platform run loop for opt-in native integration tests.
-// POS: [L7 Hub UI tests] Supports HTML integration windows and headless native media decoder tests.
 //go:build desktop && darwin && e2e
 
 package hubdesktop

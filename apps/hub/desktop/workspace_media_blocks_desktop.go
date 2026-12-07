@@ -1,6 +1,3 @@
-// INPUT: Strict product media blocks, branch-owned file pins and artifact reads, MyGo players
-// OUTPUT: middle.media inline image/GIF/audio/video previews with explicit playback
-// POS: [L7 Hub UI] A window owns its bounded preview cache and joins loads and decoders at teardown.
 //go:build desktop
 
 package hubdesktop

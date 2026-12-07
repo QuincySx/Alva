@@ -1,6 +1,3 @@
-// INPUT: Real bootstrap/private stores, deterministic local HTTP question/model and explicit group continuation controls.
-// OUTPUT: Reopened same-round waiting, same-Turn resume, exact-once replies and no replay of previously completed members.
-// POS: [L7 Hub UI/product acceptance] All requests stay on a local test server; no external account or OS window is used.
 //go:build desktop
 
 package hubdesktop

@@ -1,6 +1,3 @@
-// INPUT: Confined UI callbacks, actual cancellation barriers and immutable snapshot expectations
-// OUTPUT: One-closure backpressure, no late effect, exact state cloning and action-settlement regressions
-// POS: [L6 diagnostics] Exercise owner boundaries rather than mirroring HTTP route implementation.
 package debug
 
 import (

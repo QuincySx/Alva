@@ -1,6 +1,3 @@
-// INPUT: encoding/json, errors/fmt and own llm/wire.
-// OUTPUT: Native OpenAI Chat request encoding from the own-wire Request boundary.
-// POS: [integration / protocol codec] Same-protocol chat serialization never detours through a cross-protocol canonical representation.
 package codec
 
 import (

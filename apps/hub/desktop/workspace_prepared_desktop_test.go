@@ -1,6 +1,3 @@
-// INPUT: Real product SQLite, native composer controls and captured typed submission selections.
-// OUTPUT: Pre-Create invalid-home rejection, cold intent, failed admission retention and late-ack draft isolation regressions.
-// POS: [L7 Hub UI tests] Uses no external engine, OS window or invented successful execution.
 //go:build desktop
 
 package hubdesktop

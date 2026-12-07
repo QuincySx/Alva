@@ -1,6 +1,3 @@
-// INPUT: User-entered HTTP(S) addresses and explicitly followed page links.
-// OUTPUT: Native right-pane web reader with bounded text, links and local back/forward history.
-// POS: [L7 Hub UI] Manual reading uses no Agent tools, shared browser cookies or transcript WebView.
 //go:build desktop
 
 package hubdesktop

@@ -1,6 +1,3 @@
-// INPUT: Product TranscriptService data, closed and streaming Mermaid replies, the native workspace and MyGo headless frames.
-// OUTPUT: Checks rendered images, source toggling/copy, stream closure, error fallback, theme separation and large-diagram scrolling.
-// POS: [L7 Hub UI tests] Exercising real Markdown rows and offline Mermaid rendering without starting a model.
 //go:build desktop
 
 package hubdesktop

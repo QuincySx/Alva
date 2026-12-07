@@ -1,6 +1,3 @@
-// INPUT: Native record metadata and versioned kernel audit vocabulary
-// OUTPUT: Group and Visible for current-page native Inspector presentation
-// POS: [L6 application shared] Categorization changes only the visible page, never query cursors, model history or native facts.
 package inspection
 
 import (

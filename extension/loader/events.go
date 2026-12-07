@@ -1,6 +1,3 @@
-// INPUT: Real runtime hooks, event-scoped native state and validated AEP action responses
-// OUTPUT: Seven middleware hook implementations with invocation-bound pre-intent arguments and explicit mutation validation
-// POS: [L4 extension] Native Plugin phase bridge; immutable model facts stay separate from effective execution inputs
 package loader
 
 import (

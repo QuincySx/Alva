@@ -1,6 +1,3 @@
-// INPUT: Application WorkspaceFeaturesStore, the committed snapshot bootstrap opened with, an injected Git detector and the live savepoint switch
-// OUTPUT: WorkspaceFeaturesService (cold snapshot, Git detection, explicit Git enable/disable and savepoint switch with CAS) and the Git/savepoint row states and GitAccessDisclosure/TurnChangesDisclosure confirmation text
-// POS: [L7 Hub product] Owns the settings counterpart of --git-executable/--git-host-approved and --turn-changes; wiring stays in bootstrap, detection in localcli
 package product
 
 import (

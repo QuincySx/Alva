@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, errors, filepath, strings, testing, time, agent/security/core, extension/subagent/files, host workspace, storage/session.
-// OUTPUT: Real recursive native child records, exact grants, isolated references, HITL and setup-failure regressions.
-// POS: [L5 harness] Local model fixtures execute actual SDK loops and SQLite, never paid providers or inherited history.
 package harness
 
 import (

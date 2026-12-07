@@ -1,6 +1,3 @@
-// INPUT: MyGo headless input, the real private product store and harmless never-started fixtures
-// OUTPUT: Settings form regressions: saving never approves, enabling asks and approves one workspace, edits revoke it
-// POS: [L7 Hub UI] Headless control acceptance; no OS window, accessibility or real process claim
 //go:build desktop
 
 package hubdesktop

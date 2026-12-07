@@ -1,6 +1,3 @@
-// INPUT: Kit Badge, Avatar, Notice, EmptyState, Skeleton, Progress, Step, DetailRow, Divider, Card and Toast under ui.Tester.
-// OUTPUT: Pixel and geometry proof of the tone surfaces, sizes and progress fill.
-// POS: [L7 Kit tests] These components have no interaction, so the design roles in pixels are the contract.
 //go:build desktop
 
 package kit

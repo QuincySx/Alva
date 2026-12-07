@@ -1,6 +1,3 @@
-// INPUT: Shared folder listings, search index and file pinning, the window's Git path status, and MyGo's virtual Outline and List.
-// OUTPUT: Lazily listed project tree, bounded name search, file and folder change markers, temporary previews and pinned tabs.
-// POS: [L7 Hub UI] Owns the current window's project browser state and async listing and file selection.
 //go:build desktop
 
 package hubdesktop

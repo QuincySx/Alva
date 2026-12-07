@@ -1,6 +1,3 @@
-// INPUT: Two registered engines that differ only in their declared PermissionCallback capability
-// OUTPUT: The composer permission chip says an engine does not ask exactly when its capability is absent, never by engine name
-// POS: [L7 Hub UI tests] Capability-derived "此引擎不会询问" marker; no real engine or account
 //go:build desktop
 
 package hubdesktop

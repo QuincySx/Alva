@@ -1,6 +1,3 @@
-// INPUT: Shared hub last-session location bound and the private product SQLite transaction helpers.
-// OUTPUT: Durable single last-shown session location (LastSession/SetLastSession).
-// POS: [L7 SQLite adapter] A view location only; stores one ID, never selects, resumes or validates execution.
 package sqlite
 
 import (

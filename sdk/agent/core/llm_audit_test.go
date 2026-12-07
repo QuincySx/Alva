@@ -1,6 +1,3 @@
-// INPUT: Real SDK streams, atomic MemorySession and targeted audit storage failures
-// OUTPUT: Bounded metadata-only audit records, true stream failures and no tool execution after audit failure
-// POS: [L2.5 SDK assembly] Generic audit persistence remains paired with actual model outcomes and frozen authority.
 package core_test
 
 import (

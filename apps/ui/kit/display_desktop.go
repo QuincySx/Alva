@@ -1,6 +1,3 @@
-// INPUT: Alva Badge, Avatar, Notice, EmptyState, Skeleton, Progress, Step, Pagination, DetailRow and Toast definitions plus Divider/Card recipes.
-// OUTPUT: Presentation components with no interaction of their own: tones from the palette, one density, no color or size literals.
-// POS: [L7 Kit] K2 feedback and data display; actions are caller-supplied (Button, InlineAction), never implied by the component.
 //go:build desktop
 
 package kit

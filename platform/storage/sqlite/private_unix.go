@@ -1,6 +1,3 @@
-// INPUT: os, syscall.
-// OUTPUT: Native Unix exclusive process lock implementation.
-// POS: [platform / durable storage] Platform-specific private database ownership boundary.
 //go:build darwin || linux || freebsd || openbsd || netbsd || dragonfly
 
 package sqlite

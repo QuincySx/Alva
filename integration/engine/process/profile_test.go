@@ -1,6 +1,3 @@
-// INPUT: Explicit temporary CLI directories, isolated process environment and the local test executable
-// OUTPUT: Approved configuration validation, canonical account identity and real child profile isolation regressions
-// POS: [integration / native external-engine adapter] Verify complete CLI configuration routing without reading any account material.
 package process
 
 import (
@@ -17,6 +14,7 @@ import (
 )
 
 func TestCLIProfileFixtureProcess(t *testing.T) {
+	t.Parallel()
 	vendor := os.Getenv("ALVA_PROFILE_VENDOR")
 	if vendor == "" {
 		return
@@ -115,6 +113,7 @@ func TestExplicitCLIConfigurationReachesOnlySelectedChildProfile(t *testing.T) {
 }
 
 func TestCLIConfigurationValidationAndEnvironmentCannotEscapeProfile(t *testing.T) {
+	t.Parallel()
 	store, err := bindings.Open(t.Context(), filepath.Join(t.TempDir(), "bindings"))
 	if err != nil {
 		t.Fatal(err)
@@ -152,6 +151,7 @@ func TestCLIConfigurationValidationAndEnvironmentCannotEscapeProfile(t *testing.
 }
 
 func TestCLIAccountSourceRejectsDifferentSavedProfileBeforeProcessIO(t *testing.T) {
+	t.Parallel()
 	a, directory := fixtureAdapter(t, "codex", "ok")
 	request := engine.Request{OwnerID: "owner", Workspace: t.TempDir(), Prompt: "must not start", AccountSource: "different profile"}
 	if err := a.Execute(t.Context(), request, func(engine.Event) error { t.Fatal("unexpected process event"); return nil }); err == nil {
@@ -163,6 +163,7 @@ func TestCLIAccountSourceRejectsDifferentSavedProfileBeforeProcessIO(t *testing.
 }
 
 func TestCodexFreshAndResumeBothKeepExplicitReadOnlySandbox(t *testing.T) {
+	t.Parallel()
 	a, _ := fixtureAdapter(t, "codex", "ok")
 	for _, resume := range []string{"", "fixture-native"} {
 		args, err := a.args(engine.Request{Workspace: "/explicit/workspace", ResumeSession: resume}, "fixture")

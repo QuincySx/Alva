@@ -1,6 +1,3 @@
-// INPUT: Explicit generic model request configuration, a real SDK loop and assembly-time recipe mutation.
-// OUTPUT: Actual request sampling propagation and detached setter/build recipe ownership regressions.
-// POS: [L5 harness testing] Keeps product/provider defaults out of the generic SDK configuration bridge.
 package harness
 
 import (

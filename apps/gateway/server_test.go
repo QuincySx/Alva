@@ -1,6 +1,3 @@
-// INPUT: Explicit local upstream fixtures, real Magpie codec and authenticated HTTP requests
-// OUTPUT: Gateway native/cross-protocol, terminal/loss, cancellation and admission regression coverage
-// POS: [L6 application] Verify actual model transport without paid accounts, ambient credentials or native session data
 package gateway
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: Shared hub local-engine policy and the private product SQLite transaction helpers.
-// OUTPUT: Durable user-enabled local Agent CLI set with revision CAS.
-// POS: [L7 SQLite adapter] Persistence and atomicity only; stores executable paths and PATH, never credentials.
 package sqlite
 
 import (

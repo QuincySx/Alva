@@ -1,6 +1,3 @@
-// INPUT: Controlled native recognition drivers and explicit lifecycle requests.
-// OUTPUT: Finalization, late-result, physical cleanup and bounded-text regressions without device access.
-// POS: [platform / OS primitive tests] Does not request microphone permission or claim acoustic recognition.
 package speech
 
 import (

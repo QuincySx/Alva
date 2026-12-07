@@ -1,6 +1,3 @@
-// INPUT: Explicit view-store fakes, real product/native SQLite and confined source fixtures.
-// OUTPUT: Bounded resource reads/metadata index, root-source retention/partial pagination, Chinese pane notes (G2-18), whole-character text ranges and filekind classification (G2-21) and actual source/branch/cancellation isolation.
-// POS: [L7 product tests] Observation never creates an execution, replays a tool or grants another owner evidence.
 package product
 
 import (
@@ -49,6 +46,7 @@ func resourceFileTab(t *testing.T, s *HubService, p hub.Session, path string) hu
 }
 
 func TestWorkspaceResourceReadValidatesRestoredFileReceipt(t *testing.T) {
+	t.Parallel()
 	s, project := resourceService(t)
 	const content = "bounded preview"
 	referenceFile(t, project, "notes.txt", content)
@@ -80,6 +78,7 @@ func TestWorkspaceResourceReadValidatesRestoredFileReceipt(t *testing.T) {
 }
 
 func TestWorkspaceResourcesActualBoundedFileReadAndChangedSourceRejection(t *testing.T) {
+	t.Parallel()
 	s, p := resourceService(t)
 	line := "actual source bytes\n"
 	content := strings.Repeat(line, 4000)
@@ -118,6 +117,7 @@ func TestWorkspaceResourcesActualBoundedFileReadAndChangedSourceRejection(t *tes
 }
 
 func TestWorkspaceResourcesRootFilesSurvivePartialMetadataBudgetAndPageHonestly(t *testing.T) {
+	t.Parallel()
 	s, p := resourceService(t)
 	referenceFile(t, p, "README.md", "root original")
 	referenceFile(t, p, "README.extra.md", "another root original")
@@ -150,6 +150,7 @@ func TestWorkspaceResourcesRootFilesSurvivePartialMetadataBudgetAndPageHonestly(
 // files; skipping .git and node_modules is not a partial list. Directory
 // manifests, which models read, keep their exact bytes.
 func TestWorkspaceResourcesFilesNoteOnlyWhenScanMissedFiles(t *testing.T) {
+	t.Parallel()
 	s, p := resourceService(t)
 	referenceFile(t, p, "main.go", "package main\n")
 	referenceFile(t, p, ".git/HEAD", "ref: refs/heads/main\n")
@@ -182,6 +183,7 @@ func TestWorkspaceResourcesFilesNoteOnlyWhenScanMissedFiles(t *testing.T) {
 }
 
 func TestWorkspaceResourcesRejectSymlinkSensitiveMissingAndForgedFiles(t *testing.T) {
+	t.Parallel()
 	s, p := resourceService(t)
 	referenceFile(t, p, "readable.txt", "original")
 	tab := resourceFileTab(t, s, p, "readable.txt")
@@ -216,6 +218,7 @@ func TestWorkspaceResourcesRejectSymlinkSensitiveMissingAndForgedFiles(t *testin
 }
 
 func TestWorkspaceResourcesOriginalArtifactAndTaskAreActualOwnedFacts(t *testing.T) {
+	t.Parallel()
 	s, p := resourceService(t)
 	attachment, err := s.UploadReader(t.Context(), p.ID, "original.txt", strings.NewReader("actual immutable original"))
 	if err != nil {
@@ -278,6 +281,7 @@ func (s blockingWorkspaceViewStore) SaveWorkspaceView(context.Context, hub.Works
 }
 
 func TestWorkspaceViewsCloseWaitsForActualReadCleanup(t *testing.T) {
+	t.Parallel()
 	store := blockingWorkspaceViewStore{started: make(chan struct{}), release: make(chan struct{})}
 	owner, err := NewWorkspaceViewsService(store)
 	if err != nil {
@@ -313,6 +317,7 @@ func (s *workspaceReceiptStore) SaveWorkspaceView(context.Context, hub.Workspace
 }
 
 func TestWorkspaceViewsRejectForeignNoopAndMalformedStoreReceipts(t *testing.T) {
+	t.Parallel()
 	view := hub.WorkspaceView{SessionID: "owner", Revision: 7, Active: "files", Tabs: []hub.WorkspaceTab{{ID: "files", Kind: "files", Title: "Files", BranchID: "branch", ScrollY: 70}}}
 	for _, test := range []struct {
 		name   string
@@ -383,6 +388,7 @@ func TestWorkspaceViewsRejectForeignNoopAndMalformedStoreReceipts(t *testing.T) 
 }
 
 func TestWorkspaceViewWidthBoundsRemainExplicit(t *testing.T) {
+	t.Parallel()
 	for _, width := range []float32{-1, 319, 961, float32(math.NaN()), float32(math.Inf(1)), float32(math.Inf(-1))} {
 		view := hub.WorkspaceView{SessionID: "owner", Width: width}
 		if err := view.Validate(); err == nil {
@@ -403,6 +409,7 @@ func TestWorkspaceViewWidthBoundsRemainExplicit(t *testing.T) {
 // starts at the cut character; text or bytes is decided as mojian's filekind
 // does, never by whether a cut range happens to be valid UTF-8.
 func TestWorkspaceResourcesTextRangesEndOnWholeCharacters(t *testing.T) {
+	t.Parallel()
 	s, p := resourceService(t)
 	// One paragraph longer than a read, so a read ends inside a line and
 	// must stop before the character the 64 KiB boundary cuts.

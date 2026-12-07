@@ -1,6 +1,3 @@
-// INPUT: Actual native run/session, explicit image-capable route, Guard, strictjson argument decoding and reference-only media library
-// OUTPUT: hub_media Plugin/Tool and one-request-only selected-image middleware; lifecycle ownership is in lifetime.go
-// POS: [L4 extension] Optional media policy after ordinary context projection, never automatic raw-upload or history replay
 package media
 
 import (

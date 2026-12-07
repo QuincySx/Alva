@@ -1,6 +1,3 @@
-// INPUT: Real owned helper process, active-call barriers and occupied processing slots
-// OUTPUT: Terminal Close, retained active ownership, true reap and queued-start cancellation regressions
-// POS: [platform / OS primitive] Physical cleanup is never inferred from decoder errors or an early returned timeout
 package media
 
 import (

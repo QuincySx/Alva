@@ -1,6 +1,3 @@
-// INPUT: Explicit JSON format/source selections, confined project paths.
-// OUTPUT: Config, SkillSource, ParseConfig and Validate.
-// POS: [L4 extension] Opt-in convention adapters; no ambient discovery or host authorization.
 package compatibility
 
 import (

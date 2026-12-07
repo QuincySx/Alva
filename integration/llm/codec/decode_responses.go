@@ -1,6 +1,3 @@
-// INPUT: Bounded complete native JSON events, protocol-local identities and synchronous wire consumer
-// OUTPUT: Responses native item/text/function terminal validation with continuation-state preservation
-// POS: [integration / protocol codec] Portable codec preserves native semantics without HTTP, credentials or cross-protocol fallback.
 package codec
 
 import (

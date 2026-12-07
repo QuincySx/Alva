@@ -1,6 +1,3 @@
-// INPUT: Actual confined Root and WASI access/open descriptors
-// OUTPUT: Read-only create cannot acquire write/truncate rights, append cannot silently ignore positioned-write offsets
-// POS: [platform / WASM host] Directory mutation intent is distinct from the narrower returned file descriptor access capability.
 package host
 
 import (
@@ -12,6 +9,7 @@ import (
 )
 
 func TestWASIReadonlyCreateDoesNotGrantWritableDescriptor(t *testing.T) {
+	t.Parallel()
 	directory := t.TempDir()
 	root, err := os.OpenRoot(directory)
 	if err != nil {

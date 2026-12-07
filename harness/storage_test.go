@@ -1,6 +1,3 @@
-// INPUT: Actual SDK model/tool/model loops, native facts and directory/volatile blob adapters.
-// OUTPUT: Unchanged reference retrieval composition over replaceable artifact bytes and truthful retention prompts.
-// POS: [L5 storage acceptance] Exercises the installed harness path rather than only byte adapter unit behavior.
 package harness
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: Real product SQLite WorkspaceFeaturesStore, fake Git detection and a recording savepoint switch
-// OUTPUT: Git row states (detect/needs tools/available/restart/enabled/stopping/failed/startup), explicit CAS saves, live savepoint switch and Close admission regressions and GitAccessDisclosure/TurnChangesDisclosure confirmation regressions
-// POS: [L7 Hub product test] The service saves only explicit choices and never pretends a restart-bound Git change is live
 package product
 
 import (
@@ -47,6 +44,7 @@ func featureStore(t *testing.T) *productstore.Store {
 }
 
 func TestWorkspaceFeaturesGitApprovalIsSavedExplicitlyAndAppliesAfterRestart(t *testing.T) {
+	t.Parallel()
 	store := featureStore(t)
 	fake := &featureFixture{found: hub.GitCandidate{Problem: "需要安装 Xcode 命令行工具", NeedsCommandLineTools: true}}
 	service := fake.service(t, store, WorkspaceFeaturesOptions{})
@@ -100,6 +98,7 @@ func TestWorkspaceFeaturesGitApprovalIsSavedExplicitlyAndAppliesAfterRestart(t *
 }
 
 func TestWorkspaceFeaturesFailedStartupAndFlagsWin(t *testing.T) {
+	t.Parallel()
 	store := featureStore(t)
 	if _, err := store.SaveWorkspaceFeatures(t.Context(), 1, hub.WorkspaceFeatures{Git: hub.GitAccess{Executable: "/gone/git", Version: "git version 2", ApprovedAt: 1}}); err != nil {
 		t.Fatal(err)
@@ -135,6 +134,7 @@ func TestWorkspaceFeaturesFailedStartupAndFlagsWin(t *testing.T) {
 }
 
 func TestWorkspaceFeaturesSavepointSwitchSavesThenAppliesLive(t *testing.T) {
+	t.Parallel()
 	store := featureStore(t)
 	fake := &featureFixture{}
 	service := fake.service(t, store, WorkspaceFeaturesOptions{})
@@ -165,6 +165,7 @@ func TestWorkspaceFeaturesSavepointSwitchSavesThenAppliesLive(t *testing.T) {
 }
 
 func TestWorkspaceFeaturesRequiresExplicitPorts(t *testing.T) {
+	t.Parallel()
 	store := featureStore(t)
 	saved, err := store.WorkspaceFeatures(t.Context())
 	if err != nil {
@@ -197,6 +198,7 @@ func TestWorkspaceFeaturesRequiresExplicitPorts(t *testing.T) {
 }
 
 func TestGitAndSavepointDisclosuresStateWhatAlvaDoesAndDoesNot(t *testing.T) {
+	t.Parallel()
 	git := strings.Join(GitAccessDisclosure(hub.GitCandidate{Command: "/opt/homebrew/bin/git", Version: "git version 2.47.0"}), "\n")
 	for _, want := range []string{"/opt/homebrew/bin/git", "git version 2.47.0", "单独操作并确认", "启用本身不会对任何仓库执行操作", "不会自动提交、合并、推送或重置", "hooks", "clean/smudge 过滤器", "refs/alva/turns", "「项目文件」、文件标签和「Git 改动」通过 Git 只读查看文件状态与差异", "读取你的全局 Git 配置以应用忽略规则"} {
 		if !strings.Contains(git, want) {

@@ -1,6 +1,3 @@
-// INPUT: Committed connection snapshots and the exact selected developer target identities.
-// OUTPUT: Cold developer target metadata and private immutable provider recipes resolved at Run.
-// POS: [L7 composition] Adapts saved Connections to the shared developer owner without constructing another provider.
 package bootstrap
 
 import (

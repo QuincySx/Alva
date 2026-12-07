@@ -1,6 +1,3 @@
-// INPUT: Foundation sidebar dimensions, page-local layout intent and native MyGo splitter input.
-// OUTPUT: Shared pointer/keyboard splitter and responsive navigation, conversation and resource widths, including the default file reader split.
-// POS: [L7 Hub UI] Changes presentation only; persistence and execution remain with their existing owners.
 //go:build desktop
 
 package hubdesktop

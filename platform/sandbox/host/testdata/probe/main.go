@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, fmt, os, strings, runtime, unsafe, sandbox/abi, sandbox/guest
-// OUTPUT: fixture main
-// POS: [platform / WASM host or guest] Explicit local-only WASIp1 capability and resource attack fixture.
 package main
 
 import (

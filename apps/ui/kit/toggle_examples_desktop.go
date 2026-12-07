@@ -1,6 +1,3 @@
-// INPUT: Alva Checkbox (State 9) and Switch (State 6) axes.
-// OUTPUT: Gallery pages with every design variant.
-// POS: [L7 Kit] Mixed is the caller-owned Props bool; Focus variants are forced focus.
 //go:build desktop
 
 package kit

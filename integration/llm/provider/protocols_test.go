@@ -1,6 +1,3 @@
-// INPUT: local httptest SSE fixtures and provider-neutral stream accumulator
-// OUTPUT: Three real protocol round trips, reasoning/cache identity and malformed-stream regressions
-// POS: [integration / model transport] Provider acceptance without paid endpoints, ambient accounts or fake tool execution
 package provider
 
 import (

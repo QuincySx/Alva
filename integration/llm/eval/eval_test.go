@@ -1,6 +1,3 @@
-// INPUT: Real bounded stream assembly, injected model failures and versioned contract graders.
-// OUTPUT: Preflight budgets, error/behavior separation, trial isolation, cancellation and private-report acceptance.
-// POS: [evaluation testing] No network, tools, credentials or external models are used.
 package eval_test
 
 import (

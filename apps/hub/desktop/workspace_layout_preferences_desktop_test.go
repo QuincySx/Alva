@@ -1,6 +1,3 @@
-// INPUT: Real Hub SQLite/bootstrap, blocked preference storage and MyGo headless layout controls.
-// OUTPUT: Durable sidebar restore, sparse CAS, gesture receipt isolation and safe close regressions.
-// POS: [L7 Hub UI tests] Verifies presentation persistence without OS windows or changing execution owners.
 //go:build desktop
 
 package hubdesktop

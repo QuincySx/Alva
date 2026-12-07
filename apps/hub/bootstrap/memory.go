@@ -1,6 +1,3 @@
-// INPUT: Explicit next-turn persistent-memory choice and actual canonical saved workspace
-// OUTPUT: Lazily opened private memory store and non-model-selectable workspace namespace
-// POS: [L7 Hub product] Shared product memory assembly; separate from native execution facts and no automatic scan/embedding
 package bootstrap
 
 import (

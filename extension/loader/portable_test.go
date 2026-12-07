@@ -1,6 +1,3 @@
-// INPUT: Actual JavaScript/standalone WASIp1 author fixtures, native loader and public Go SDK loop.
-// OUTPUT: End-to-end remote tools, error propagation, isolation and joined cancellation acceptance.
-// POS: [L4 extension acceptance] Exercises both transports through identical Plugin/Guard/reference contracts.
 package loader
 
 import (

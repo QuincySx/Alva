@@ -1,6 +1,3 @@
-// INPUT: context, database/sql, encoding/json, kernel/abi, llm/wire.
-// OUTPUT: storage.RecoveryReport and explicit interrupted-intent settlement without execution.
-// POS: [platform / durable storage] Native crash recovery preserves unknown side effects instead of replaying or inventing success.
 package session
 
 import (

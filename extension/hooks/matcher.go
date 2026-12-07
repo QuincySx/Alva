@@ -1,6 +1,3 @@
-// INPUT: strings.
-// OUTPUT: Matches for bounded exact/prefix/suffix/contains lifecycle matching.
-// POS: [L4 extension] Pure hook selection never treats user input as a regular expression or executable.
 package hooks
 
 import "strings"

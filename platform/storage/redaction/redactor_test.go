@@ -1,6 +1,3 @@
-// INPUT: encoding/json, strings, testing and the shared redaction policy
-// OUTPUT: Field-level Redactor parity with RedactRecord and marker/key/literal cases
-// POS: [platform / durable storage] Keeps event-field redaction identical to durable record redaction
 package redaction
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: icons.json in the working directory (a copy of docs/design/alva/fonts/icons.json); go generate runs inside apps/ui/kit/icon.
-// OUTPUT: names_gen.go: the Name constants in design order and their Lucide file names.
-// POS: [L7 Kit] Deterministic icon-name generator; the Go build never needs Python, tests tie the table to the manifest and embed.
 package main
 
 import (
@@ -42,9 +39,7 @@ func generate(data []byte) ([]byte, error) {
 		return nil, fmt.Errorf("icons.json has no glyphs")
 	}
 	var b bytes.Buffer
-	b.WriteString("// INPUT: icons.json, the design interface icon manifest (Lucide 1.61.0 subset).\n")
-	b.WriteString("// OUTPUT: Name constants in design order and the Lucide file behind each. Generated: do not edit.\n")
-	b.WriteString("// POS: [L7 Kit] Single Go source of icon names; regenerate with go generate ./apps/ui/kit/icon.\n\n")
+	b.WriteString("// Code generated from icons.json; DO NOT EDIT. Regenerate with: go generate ./apps/ui/kit/icon\n\n")
 	b.WriteString("package icon\n\n")
 	b.WriteString("// Design icon names (Alva Icon.Name axis). PanelLeft is the one derived name: Panel mirrored horizontally.\nconst (\n")
 	seen := map[string]bool{}

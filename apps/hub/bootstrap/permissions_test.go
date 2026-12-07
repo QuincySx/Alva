@@ -1,6 +1,3 @@
-// INPUT: Real local HTTP model, native file tools, SDK Guard and shared policy persistence.
-// OUTPUT: Actual Auto/Full file execution and Ask approval; scope and effect restrictions remain enforced.
-// POS: [L7 native acceptance] Exercises execution behavior rather than merely projecting a menu setting.
 package bootstrap
 
 import (
@@ -22,6 +19,7 @@ import (
 )
 
 func TestNativePermissionPoliciesEnforceRealWrites(t *testing.T) {
+	t.Parallel()
 	for _, policy := range []hub.PermissionPolicy{hub.PermissionAsk, hub.PermissionAuto, hub.PermissionFull} {
 		t.Run(string(policy), func(t *testing.T) {
 			var calls atomic.Int32
@@ -76,6 +74,7 @@ func TestNativePermissionPoliciesEnforceRealWrites(t *testing.T) {
 }
 
 func TestNativeAutoDoesNotApproveCommandsMCPOrUnknownEffects(t *testing.T) {
+	t.Parallel()
 	var asks int
 	deny := security.ApprovalFunc(func(context.Context, security.ApprovalRequest) (security.ApprovalDecision, error) {
 		asks++
@@ -116,6 +115,7 @@ func TestNativeAutoDoesNotApproveCommandsMCPOrUnknownEffects(t *testing.T) {
 }
 
 func TestNativeAutoJudgesWriteByEffectNotToolName(t *testing.T) {
+	t.Parallel()
 	var asks int
 	deny := security.ApprovalFunc(func(context.Context, security.ApprovalRequest) (security.ApprovalDecision, error) {
 		asks++
@@ -137,6 +137,7 @@ func TestNativeAutoJudgesWriteByEffectNotToolName(t *testing.T) {
 }
 
 func TestNativeBillableEffectsAskAtEveryTier(t *testing.T) {
+	t.Parallel()
 	for _, policy := range []hub.PermissionPolicy{hub.PermissionAsk, hub.PermissionAuto, hub.PermissionFull} {
 		var asks int
 		deny := security.ApprovalFunc(func(context.Context, security.ApprovalRequest) (security.ApprovalDecision, error) {
@@ -166,6 +167,7 @@ func TestNativeBillableEffectsAskAtEveryTier(t *testing.T) {
 // Plan mode no longer rewrites the tier, so a session kept on Full must still
 // be read-only while planning.
 func TestPlanModeBlocksWritesEvenWhenTheTierIsFull(t *testing.T) {
+	t.Parallel()
 	var asks int
 	allow := security.ApprovalFunc(func(context.Context, security.ApprovalRequest) (security.ApprovalDecision, error) {
 		asks++

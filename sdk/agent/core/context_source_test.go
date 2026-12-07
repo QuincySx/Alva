@@ -1,6 +1,3 @@
-// INPUT: context, errors, testing, agent/core, kernel/abi, llm/wire
-// OUTPUT: Independent source contribution, authority, no-fallback and sealing regressions
-// POS: [L2.5 SDK acceptance] Custom working views cannot replace original logs or silently trigger full history reads.
 package core_test
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, errors, io, os, filepath, strings, testing, time, SDK core/security and native session SQLite.
-// OUTPUT: Actual approved Hook phases, effective authorization, reference-only context, errors and real process regressions.
-// POS: [L4 extension] Temporary Go helper processes and actual SDK loops prove behavior without existing scripts, credentials or paid models.
 package hooks
 
 import (

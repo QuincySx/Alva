@@ -1,6 +1,3 @@
-// INPUT: Shared product application recipe and temporary owner-only Go stores
-// OUTPUT: Startup no-execution, retained native resume, explicit config and shutdown regressions
-// POS: [L7 Hub product] Headless actual demo harness integration; no credentials, vendor executable or paid model
 package bootstrap
 
 import (
@@ -67,6 +64,7 @@ func awaitTerminal(t *testing.T, a *Application, id string) hub.Detail {
 	return hub.Detail{}
 }
 func TestSharedAssemblyStartupAndNativeResumeAcrossReopen(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := filepath.Join(t.TempDir(), "private")
 	a, err := Open(ctx, Config{OpenStores: testStores, OpenMemory: LocalMemory, OpenBindings: LocalBindings, DataDirectory: dir, Demo: true})
@@ -119,6 +117,7 @@ func TestSharedAssemblyStartupAndNativeResumeAcrossReopen(t *testing.T) {
 	}
 }
 func TestLiveOpenMakesNoHTTPCallsAndRejectsMislabeledRoute(t *testing.T) {
+	t.Parallel()
 	var calls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { calls.Add(1); http.Error(w, "must not call", 500) }))
 	defer server.Close()
@@ -162,6 +161,7 @@ func TestLiveOpenMakesNoHTTPCallsAndRejectsMislabeledRoute(t *testing.T) {
 	}
 }
 func TestUnapprovedExternalRejectedBeforeCreatingPrivateData(t *testing.T) {
+	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "private")
 	_, err := Open(context.Background(), Config{OpenStores: testStores, OpenMemory: LocalMemory, OpenBindings: LocalBindings, DataDirectory: dir, Demo: true, External: []ExternalEngine{{Vendor: "codex", Command: "not-started"}}})
 	if err == nil {
@@ -190,6 +190,7 @@ type productPorts struct{ ProductStorage }
 // Without Demo and without a startup route the application is connections-only:
 // no built-in model is selectable, and a stray provider option is not ignored.
 func TestConnectionsOnlyOpenOffersNoBuiltInRoute(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a, err := Open(ctx, Config{OpenStores: testStores, OpenMemory: LocalMemory, OpenBindings: LocalBindings, DataDirectory: filepath.Join(t.TempDir(), "private")})
 	if err != nil {

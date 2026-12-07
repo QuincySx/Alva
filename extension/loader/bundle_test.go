@@ -1,6 +1,3 @@
-// INPUT: context, os, path/filepath, runtime, strings, testing, platform/system/privatefs
-// OUTPUT: Real snapshot/digest pin, symlink/special budget and no source mutation regressions
-// POS: [L4 extension] Plugin staging acceptance without executing installed programs or user bundles
 package loader
 
 import (

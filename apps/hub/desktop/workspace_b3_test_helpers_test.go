@@ -1,6 +1,3 @@
-// INPUT: Approved B3 shell geometry and native TitleBar facts used by focused desktop tests.
-// OUTPUT: Shared expected insets without duplicating magic numbers across layout suites.
-// POS: [L7 Hub UI testing] Test-only geometry helper; no product behavior.
 //go:build desktop
 
 package hubdesktop

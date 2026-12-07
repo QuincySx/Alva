@@ -1,6 +1,3 @@
-// INPUT: Saved product branches, pinned workspace search selections, shared native evidence readers and the committed Message Stream history.
-// OUTPUT: Hub-scoped file pins and bounded resource pages, host receipt validation, tool diffs and cold original indexes.
-// POS: [L7 Hub product] Revalidates resource ownership on every read without restoring or replaying execution.
 package product
 
 import (

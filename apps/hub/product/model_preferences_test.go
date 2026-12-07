@@ -1,6 +1,3 @@
-// INPUT: Shared connection owner, real private SQLite and deterministic failing/slow preference providers.
-// OUTPUT: Committed cache isolation, independent connection revisions, per-model CAS and joined shutdown.
-// POS: [L7 product service testing] No external account, model request or implicit route selection.
 package product
 
 import (
@@ -86,6 +83,7 @@ func serviceModelRoute() hub.Target {
 }
 
 func TestModelPreferenceFreshDatabaseReloadDoesNotReportFalseConflict(t *testing.T) {
+	t.Parallel()
 	service, backend := modelPreferenceService(t)
 	for range 2 {
 		if err := service.ReloadModelPreferences(t.Context()); err != nil {
@@ -98,6 +96,7 @@ func TestModelPreferenceFreshDatabaseReloadDoesNotReportFalseConflict(t *testing
 }
 
 func TestModelPreferenceSaveRejectsMissingOrMismatchedReceipts(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"missing", "old-entry", "wrong-content"} {
 		t.Run(kind, func(t *testing.T) {
 			service, backend := modelPreferenceService(t)
@@ -127,6 +126,7 @@ func TestModelPreferenceSaveRejectsMissingOrMismatchedReceipts(t *testing.T) {
 }
 
 func TestModelPreferenceServiceMetadataDoesNotReviseConnectionAuthority(t *testing.T) {
+	t.Parallel()
 	service, _ := modelPreferenceService(t)
 	connection, err := service.Save(t.Context(), productConnectionFixture())
 	if err != nil {
@@ -161,6 +161,7 @@ func TestModelPreferenceServiceMetadataDoesNotReviseConnectionAuthority(t *testi
 }
 
 func TestModelPreferenceServicePublishesOnlyCommittedIndependentClones(t *testing.T) {
+	t.Parallel()
 	service, backend := modelPreferenceService(t)
 	route := serviceModelRoute()
 	p := service.ModelPreference(route)
@@ -208,6 +209,7 @@ func TestModelPreferenceServicePublishesOnlyCommittedIndependentClones(t *testin
 }
 
 func TestModelPreferenceUnknownCommitRequiresExplicitReloadThenExplicitSave(t *testing.T) {
+	t.Parallel()
 	service, backend := modelPreferenceService(t)
 	route := serviceModelRoute()
 	draft := service.ModelPreference(route)
@@ -239,6 +241,7 @@ func TestModelPreferenceUnknownCommitRequiresExplicitReloadThenExplicitSave(t *t
 }
 
 func TestModelPreferenceReloadRejectsCorruptStaleAndFailedReads(t *testing.T) {
+	t.Parallel()
 	service, backend := modelPreferenceService(t)
 	route := serviceModelRoute()
 	value := service.ModelPreference(route)
@@ -279,6 +282,7 @@ func TestModelPreferenceReloadRejectsCorruptStaleAndFailedReads(t *testing.T) {
 }
 
 func TestModelPreferenceServiceRejectsUnsupportedEditsAndMismatchedIdentity(t *testing.T) {
+	t.Parallel()
 	service, _ := modelPreferenceService(t)
 	route := serviceModelRoute()
 	for _, agent := range []string{"pi", "codex", "claude"} {
@@ -319,6 +323,7 @@ func TestModelPreferenceServiceRejectsUnsupportedEditsAndMismatchedIdentity(t *t
 }
 
 func TestModelPreferenceMetadataKeepsUnchangedDefaultsAcrossCompatibleAgents(t *testing.T) {
+	t.Parallel()
 	service, _ := modelPreferenceService(t)
 	route := serviceModelRoute()
 	value := service.ModelPreference(route)
@@ -347,6 +352,7 @@ func TestModelPreferenceMetadataKeepsUnchangedDefaultsAcrossCompatibleAgents(t *
 }
 
 func TestModelPreferenceServiceConcurrentCASDoesNotCrossModels(t *testing.T) {
+	t.Parallel()
 	for _, same := range []bool{false, true} {
 		name := "different-models"
 		if same {
@@ -396,6 +402,7 @@ func TestModelPreferenceServiceConcurrentCASDoesNotCrossModels(t *testing.T) {
 }
 
 func TestModelPreferenceServiceCloseCancelsAndJoinsActualStorage(t *testing.T) {
+	t.Parallel()
 	for _, lateCommit := range []bool{false, true} {
 		name := "canceled-write"
 		if lateCommit {

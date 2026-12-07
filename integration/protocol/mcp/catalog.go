@@ -1,6 +1,3 @@
-// INPUT: A transport's serialized request function and failure latch
-// OUTPUT: listTools with page, cursor, size and tool-metadata budgets shared by every transport
-// POS: [integration / external protocol] One catalog policy for stdio and Streamable HTTP; budget breaches close the worker
 package mcp
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: context, database/sql, encoding/json, hub Line/LineFork/SessionFork, branch and Turn rows
-// OUTPUT: hub_lines schema and the hub_branches line column (v11), line creation inside Turn admission, version switching, session forks, segment visibility predicates and segmented history reads
-// POS: [L7 Hub product storage] Version lines own engine branches and a list of visible event/Turn ranges; sessions without lines read exactly as before
 package sqlite
 
 import (

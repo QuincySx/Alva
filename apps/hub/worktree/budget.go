@@ -1,6 +1,3 @@
-// INPUT: Product-private evidence index and explicit proposed original/new/patch byte count
-// OUTPUT: Bounded retained evidence admission without deleting or rewriting any existing snapshot
-// POS: [L7 Hub product] Native disk admission cap, not an OS quota or permission to silently discard recovery evidence
 package worktree
 
 import (

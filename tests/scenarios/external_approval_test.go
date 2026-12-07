@@ -1,6 +1,3 @@
-// INPUT: hubFixture real assembly with Codex (app-server), Claude (stream-json) and Pi (rpc) backed by this test binary speaking each approval transport
-// OUTPUT: Scenario where every external engine asks for one tool call, the user's click reaches the engine once, and a late click fails
-// POS: [scenario] External-engine approvals through the same product entry points as Alva's own; no user CLI, account or network.
 package scenarios
 
 import (
@@ -162,6 +159,7 @@ func approvalEngines(t *testing.T) []bootstrap.ExternalEngine {
 }
 
 func TestEveryExternalEngineAsksAndHonoursTheDecision(t *testing.T) {
+	t.Parallel()
 	model := newFakeModel(t, provider.OpenAIChatKind)
 	config := liveConfig(t, model)
 	config.External = approvalEngines(t)

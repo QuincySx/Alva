@@ -1,6 +1,3 @@
-// INPUT: Windows filesystem/security APIs and disposable test directories without user data
-// OUTPUT: Atomic private creation, inherited child ACL, unchanged broad ACL and link/path rejection regressions
-// POS: [platform / OS primitive] Real Windows security tests never treat cross-compilation or chmod as ACL validation.
 //go:build windows
 
 package privatefs

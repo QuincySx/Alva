@@ -1,6 +1,3 @@
-// INPUT: Explicit pre-session Skill preparation, two real managed sources and a local HTTP model fixture.
-// OUTPUT: Selected-only real model catalog/tool delivery with the full project Skill setting left disabled.
-// POS: [L7 assembly testing] Exercises selection through product, SQLite, Runtime and the existing native Skill plugin.
 package bootstrap
 
 import (
@@ -17,6 +14,7 @@ import (
 )
 
 func TestComposerSelectedSkillUsesExistingPluginWithoutEnablingWholeCatalog(t *testing.T) {
+	t.Parallel()
 	_, workspace, _ := companionSkillFixture(t)
 	var requests atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -1,6 +1,3 @@
-// INPUT: context, errors, testing, kernel/abi, llm/wire
-// OUTPUT: Regression tests for model-recoverable wrapper and tool errors
-// POS: [L2 kernel runtime] Proves only explicitly typed vetoes and failures become tool results; everything else aborts.
 package core
 
 import (

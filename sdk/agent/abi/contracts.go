@@ -1,6 +1,3 @@
-// INPUT: context
-// OUTPUT: Scope, SpawnRequest, SpawnService, Phase, Command
-// POS: [L2.3 agent contracts] Agent-product vocabulary kept above the generic kernel execution contracts.
 package abi
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: Random out-of-band secrets and synthetic HTTP metadata without a listening service
-// OUTPUT: Exact authority, Origin and duplicate-Bearer/URL-token/forwarded-host denial regressions
-// POS: [platform / OS primitive] Shared local authentication acceptance independent of product state or protocol envelopes
 package loopback
 
 import (

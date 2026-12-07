@@ -1,6 +1,3 @@
-// INPUT: encoding/json, strings, testing, the vendor mapper and Codex item display mapping
-// OUTPUT: Codex app-server/exec items and Claude/Pi tool frames carry their display; unknown tools are other; result bodies stay out; displays are redacted per string field before bounding and never fail on numeric literals
-// POS: [integration / native external-engine adapter] Pure mapping tests without subprocesses, accounts or product state
 package process
 
 import (
@@ -13,6 +10,7 @@ import (
 )
 
 func TestCodexModernAgentDisplayUsesReportedSpawnedThread(t *testing.T) {
+	t.Parallel()
 	raw := json.RawMessage(`{"id":"i","type":"collabAgentToolCall","tool":"spawnAgent","senderThreadId":"root","receiverThreadIds":["child"],"prompt":"Investigate","status":"completed","agentsStates":{"child":{"status":"running"}}}`)
 	spawn := codexItemDisplay("collabAgentToolCall", raw)
 	if spawn.Kind != engine.ToolSubagent || spawn.ChildSessionID != "child" || spawn.Task != "Investigate" || spawn.Status != "running" {
@@ -40,6 +38,7 @@ func TestCodexModernAgentDisplayUsesReportedSpawnedThread(t *testing.T) {
 }
 
 func TestCodexItemDisplays(t *testing.T) {
+	t.Parallel()
 	command := codexItemDisplay("commandExecution", json.RawMessage(`{"id":"i","type":"commandExecution","command":"go test ./...","exitCode":1,"aggregatedOutput":"FAIL"}`))
 	if command.Kind != engine.ToolCommand || command.Command != "go test ./..." || command.ExitCode == nil || *command.ExitCode != 1 {
 		t.Fatalf("command: %+v", command)
@@ -63,6 +62,7 @@ func TestCodexItemDisplays(t *testing.T) {
 }
 
 func TestCodexExecClaudeAndPiFramesCarryDisplays(t *testing.T) {
+	t.Parallel()
 	m := newMapper("codex", "engine-journal://run")
 	events, err := m.mapLine([]byte(`{"type":"item.started","item":{"id":"c1","type":"command_execution","command":"ls","status":"in_progress"}}`))
 	if err != nil || len(events) != 1 || events[0].Display == nil || events[0].Display.Command != "ls" {
@@ -127,6 +127,7 @@ func TestCodexExecClaudeAndPiFramesCarryDisplays(t *testing.T) {
 }
 
 func TestFinishDisplayRedactsStringFieldsWithoutFailing(t *testing.T) {
+	t.Parallel()
 	secret := "sk-test-0123456789abcdef"
 	display := finishDisplay(&engine.ToolDisplay{Kind: engine.ToolCommand, Command: "curl -H 'X-Key: " + secret + "' example.test"}, []string{secret})
 	if strings.Contains(display.Command, secret) || display.Kind != engine.ToolCommand || display.Validate() != nil {
@@ -157,6 +158,7 @@ func TestFinishDisplayRedactsStringFieldsWithoutFailing(t *testing.T) {
 }
 
 func TestDisplaysAreRedactedBeforeTheyAreBounded(t *testing.T) {
+	t.Parallel()
 	secret := "zz-configured-secret-value"
 	long := strings.Repeat("a", 505) + " " + secret
 	item, _ := json.Marshal(map[string]any{"id": "i", "type": "commandExecution", "command": long})

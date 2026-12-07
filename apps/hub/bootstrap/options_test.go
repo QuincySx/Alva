@@ -1,6 +1,3 @@
-// INPUT: Actual registered Alva factory and one local HTTP model response
-// OUTPUT: Declared system/turn options reaching real model request without opening accounts or bypassing tool permissions
-// POS: [L7 Hub assembly] Option declarations describe actual factory behavior, not a disconnected capability DTO.
 package bootstrap
 
 import (
@@ -18,6 +15,7 @@ import (
 )
 
 func TestRegisteredAlvaFactoryAppliesExplicitSystemPromptToActualHTTP(t *testing.T) {
+	t.Parallel()
 	requests := make(chan string, 2)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var body struct {

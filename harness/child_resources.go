@@ -1,6 +1,3 @@
-// INPUT: context, errors and sync.
-// OUTPUT: Native child setup/resource cleanup with independent physical completion evidence.
-// POS: [L5 harness] Retains each exact unfinished resource without repeating successfully completed cleanup.
 package harness
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: Actual private product SQLite, committed engine events and directly inserted legacy rows
-// OUTPUT: json_extract availability, same-transaction delta deletion, truncation retention and read-time Turn sequence regressions
-// POS: [L7 Hub product] Final messages supersede derived deltas without rewriting older rows or the stored event body
 package sqlite
 
 import (
@@ -50,6 +47,7 @@ func compactionRecord(t *testing.T, s *Store, attempt string, events ...engine.E
 }
 
 func TestJSONExtractReadsStoredEventBodies(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	ctx := context.Background()
 	session, err := s.CreateSession(ctx, "json", t.TempDir(), target("a"))
@@ -89,6 +87,7 @@ func TestJSONExtractReadsStoredEventBodies(t *testing.T) {
 }
 
 func TestFinalEventsDeleteOnlyTheirMergedDeltas(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	ctx := context.Background()
 	session, err := s.CreateSession(ctx, "compaction", t.TempDir(), target("a"))
@@ -157,6 +156,7 @@ func TestFinalEventsDeleteOnlyTheirMergedDeltas(t *testing.T) {
 }
 
 func TestTruncatedFinalEventKeepsDeltasUnlessReferenced(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name       string
 		referenced bool
@@ -201,6 +201,7 @@ func TestTruncatedFinalEventKeepsDeltasUnlessReferenced(t *testing.T) {
 }
 
 func TestHistoryReadsTurnSequenceAndLegacyRows(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	ctx := context.Background()
 	session, err := s.CreateSession(ctx, "legacy", t.TempDir(), target("a"))

@@ -1,6 +1,3 @@
-// INPUT: Explicit built-in instances, actual tool execution, strict JSON and raw approval identity.
-// OUTPUT: Opt-in argument identity for durable approvals of parsed JSON tools.
-// POS: [L5 optional harness] Matches equivalent argument objects while preserving the reviewed bytes and actual execution call.
 package durable
 
 import (

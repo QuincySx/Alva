@@ -1,6 +1,3 @@
-// INPUT: context, flag, os/signal, app, host, llm/provider, kernel/abi.
-// OUTPUT: Explicit CLI/REPL, developer test/eval, plugin controls, human choices/approval and native wait/resume.
-// POS: [L6 application] Native reference harness entry independent of the desktop and Hub product store.
 package main
 
 import (

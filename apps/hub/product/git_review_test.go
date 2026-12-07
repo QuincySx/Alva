@@ -1,6 +1,3 @@
-// INPUT: Fake task sessions, a counting fake Git source and a real approved Manager over a temporary repository and temporary HOME
-// OUTPUT: Task-to-workspace resolution, validation before any Git call, the real status→stage→commit flow with line statistics and closed-owner refusal
-// POS: [L7 product tests] Never touches a user repository, the user's HOME or global Git configuration
 package product
 
 import (
@@ -57,6 +54,7 @@ func (f *gitReviewSourceFixture) GitReviewCommit(_ context.Context, workspace, _
 }
 
 func TestGitReviewResolvesTheSavedWorkspaceAndValidatesBeforeGit(t *testing.T) {
+	t.Parallel()
 	workspace := t.TempDir()
 	sessions := gitReviewSessionsFixture{
 		"session-live":    {ID: "session-live", Workspace: workspace},
@@ -115,6 +113,7 @@ func TestGitReviewResolvesTheSavedWorkspaceAndValidatesBeforeGit(t *testing.T) {
 }
 
 func TestGitReviewStagesAndCommitsATaskRepositoryWithTheUsersIdentity(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	repo, home := t.TempDir(), t.TempDir()
 	if err := os.WriteFile(filepath.Join(home, ".gitconfig"), []byte("[user]\n\tname = Product Fixture\n\temail = product@example.invalid\n[commit]\n\tgpgsign = false\n"), 0600); err != nil {

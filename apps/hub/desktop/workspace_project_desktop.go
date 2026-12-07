@@ -1,6 +1,3 @@
-// INPUT: Explicit native directory selection and the unsubmitted new-task workspace draft.
-// OUTPUT: A selected project folder for the existing HubService.Create path.
-// POS: [L7 Hub UI] Selecting a directory grants no tool permission and never retargets an existing session.
 //go:build desktop
 
 package hubdesktop

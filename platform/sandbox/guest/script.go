@@ -1,6 +1,3 @@
-// INPUT: Advertised job-local isolated QuickJS capability and explicit strict script source
-// OUTPUT: run_script Tool returning bounded reference-only success or recoverable script error
-// POS: [platform / WASM guest] The SDK worker stays alive while the host owns each fresh script WASM instance
 package guest
 
 import (

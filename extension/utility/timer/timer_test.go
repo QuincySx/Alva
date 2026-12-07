@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, errors, testing, time, agent/core, kernel/abi, llm/wire and portable timer
-// OUTPUT: Standalone SDK timer execution, cancellation and self-validation regressions
-// POS: [L4 extension] Runs the same Tool with an in-memory SDK session and no native Plugin, SQLite, host or filesystem.
 package timer_test
 
 import (

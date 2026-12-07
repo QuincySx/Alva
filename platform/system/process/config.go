@@ -1,6 +1,3 @@
-// INPUT: Explicit executable, argv, workspace, environment and optional inherited file grants
-// OUTPUT: Config shared across native platform process owners
-// POS: [platform / OS primitive] Configuration carries no ambient credentials or product permission decisions.
 package process
 
 import "os"

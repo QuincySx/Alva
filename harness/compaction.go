@@ -1,6 +1,3 @@
-// INPUT: bytes, context, crypto/rand, encoding/hex/json, errors, fmt, math, strings, sync, time, unicode/utf8, shared storage contracts, agent/abi, agent/context, agent/core, kernel/abi, llm/wire
-// OUTPUT: CompactionConfig, ContextReport (usage, parts, compaction), SessionOption/WithCompaction and the replaceable context-compaction Plugin
-// POS: [L5 harness] Durable summary compaction over the bounded native tail: summaries are typed native facts, the working view is a pure function of them.
 package harness
 
 import (

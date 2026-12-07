@@ -1,6 +1,3 @@
-// INPUT: The K3 review findings: unbounded tool output, nil pointers, Composer key rules, Question exclusivity and validation, busy forms, gating layers.
-// OUTPUT: One regression test per finding.
-// POS: [L7 Kit blocks tests] Frame-time budgets are generous (they run under -race); the point is that 200k characters cannot take seconds.
 //go:build desktop
 
 package blocks

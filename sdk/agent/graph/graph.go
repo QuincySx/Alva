@@ -1,6 +1,3 @@
-// INPUT: context, errors, fmt
-// OUTPUT: StateGraph, Node, NodeResult, SendTo, CompiledGraph, Start, End
-// POS: [L3 capability library] Typed graph compilation independent from the standard AgentLoop and Plugin runtime.
 package graph
 
 import (

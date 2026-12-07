@@ -1,6 +1,3 @@
-// INPUT: context, errors, fmt, unicode/utf8, agent/abi, kernel/abi, kernel/bus, llm/wire
-// OUTPUT: Plugin, Finalizer, Registrar, LateContext, assembly snapshots
-// POS: [L2.5 SDK assembly] SDK contribution registration and read-only late wiring without harness defaults.
 package core
 
 import (

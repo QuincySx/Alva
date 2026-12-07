@@ -1,6 +1,3 @@
-// INPUT: Actual numeric loopback authority, out-of-band secret and HTTP request metadata
-// OUTPUT: Immutable Gate, random 256-bit tokens and shared no-store response headers
-// POS: [platform / OS primitive] Native local transport boundary; no Hub, model, credential discovery or execution policy
 package loopback
 
 import (

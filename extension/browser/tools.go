@@ -1,6 +1,3 @@
-// INPUT: bytes, context, crypto/sha256, encoding/hex/json, errors, io, time, utf8, host/browser, ABI/wire, protocol/browser, session, platform/system/strictjson.
-// OUTPUT: Seven actual browser Tool implementations with immutable launch policy, HITL and bounded source references.
-// POS: [L4 extension] Exact dispatched identity gates all native browser authority and large results never become inline model bodies.
 package browser
 
 import (

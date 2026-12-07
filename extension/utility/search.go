@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, errors, strings/utf8 and kernel ABI/wire.
-// OUTPUT: SearchConfig and NewSearchTool expose an actual live registry with optional schema retention.
-// POS: [L4 extension] Catalog inspection neither executes tools nor requires a database or artifact reader.
 package utility
 
 import (

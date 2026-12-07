@@ -1,6 +1,3 @@
-// INPUT: Real owned Darwin helper processes, WNOWAIT/group metadata and deterministic EPERM observation seams
-// OUTPUT: Exit-transition recovery, live-group/inspection denial and partial-prefix natural-exit regressions
-// POS: [platform / OS primitive] Permission failures clear only after actual no-live-group proof, before the unique owner reap.
 //go:build darwin
 
 package process

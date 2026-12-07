@@ -1,6 +1,3 @@
-// INPUT: Real demo Hub HTTP/native facts and official MCP clients over actual newline stdio connections
-// OUTPUT: Read-only discovery/index/range authorization, no Agent replay and cancellation regressions
-// POS: [L7 Hub product] Diagnostic acceptance uses the same real product authority as native/HTTP applications.
 package devtools
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, strings, testing, time, harness, host, sdk core/abi/wire.
-// OUTPUT: Steering admission and real next-model injection regressions.
-// POS: [L6 application shared] Host lifecycle and the application queue interact without observer-owned execution or prompt replay.
 package steering
 
 import (

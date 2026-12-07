@@ -1,6 +1,3 @@
-// INPUT: Program-bound model routes, optional revision-bound target source and explicit developer requests.
-// OUTPUT: Cold plans and a single shared, cancelable developer test/evaluation job with bounded reports.
-// POS: [application developer tools] Owns model requests independently of chat sessions; observers never create or stop jobs.
 package developer
 
 import (

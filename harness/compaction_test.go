@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, errors, fmt, path/filepath, reflect, regexp, sort, strconv, strings, testing, storage/session, agent/abi, kernel/abi, llm/wire
-// OUTPUT: Summary compaction regressions over a real native SQLite session with fake models
-// POS: [L5 harness testing] Proves chained summaries keep early facts, replay is deterministic, failures and corruption degrade visibly without overwriting, and overflow retries once.
 package harness
 
 import (

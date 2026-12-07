@@ -1,6 +1,3 @@
-// INPUT: Actual MyGo Tester/composer callbacks and authenticated diagnostic HTTP transport; shared chat presentation
-// OUTPUT: UI-thread-bound state/action/capture, at-most-once Send and truthful Stop regressions
-// POS: [L6 application] Headless native view acceptance never opens an OS window or invokes a model account.
 //go:build desktop
 
 package desktop

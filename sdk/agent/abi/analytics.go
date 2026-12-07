@@ -1,6 +1,3 @@
-// INPUT: errors, math, time, unicode/utf8, llm/wire
-// OUTPUT: AnalyticsEvent, AnalyticsSink, NoopAnalyticsSink and typed telemetry payloads
-// POS: [L2.3 agent contracts] Opt-in product telemetry contract above kernel, never a durable conversation transport.
 package abi
 
 import (

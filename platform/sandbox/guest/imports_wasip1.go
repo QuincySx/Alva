@@ -1,6 +1,3 @@
-// INPUT: runtime, sync, unsafe, sandbox/abi, alva_host wasm imports
-// OUTPUT: exchange (private)
-// POS: [platform / WASM host or guest] WASIp1-specific two-stage bounded host memory exchange without reentrant allocator exports.
 //go:build wasip1 && wasm
 
 package guest

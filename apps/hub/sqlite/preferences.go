@@ -1,6 +1,3 @@
-// INPUT: Shared Hub preference policy and the existing private product transaction helpers.
-// OUTPUT: Durable application preferences with atomic optimistic updates.
-// POS: [L7 SQLite adapter] Persistence and concurrency only; no second preference policy or session settings.
 package sqlite
 
 import (

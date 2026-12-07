@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, errors, filepath/testing, kernel/abi.
-// OUTPUT: Cold exact-stream metadata, owner isolation and atomic stale-snapshot regression.
-// POS: [platform / durable storage] Optional consumers cannot restore unrelated large history or overwrite a newer durable state snapshot.
 package session
 
 import (
@@ -16,6 +13,7 @@ import (
 )
 
 func TestExactTypedStreamMetadataAndOptimisticAppend(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	r, err := Open(ctx, filepath.Join(t.TempDir(), "private"))
 	if err != nil {
@@ -56,6 +54,7 @@ func TestExactTypedStreamMetadataAndOptimisticAppend(t *testing.T) {
 }
 
 func TestSnapshotAndResultMessageCommitAtomically(t *testing.T) {
+	t.Parallel()
 	r, log := repoSession(t)
 	message := wire.TextMessage(wire.RoleUser, "external result")
 	first, err := log.AppendExtensionSnapshot(t.Context(), "alva.test", "snapshot", 0, json.RawMessage(`{"delivered":true}`), abi.BuiltinRecord(abi.SessionRecord{Kind: abi.RecordConversation, Message: &message}))
@@ -82,6 +81,7 @@ func TestSnapshotAndResultMessageCommitAtomically(t *testing.T) {
 }
 
 func TestLatestCorruptForeignArtifactIsErrorNotMissingSnapshot(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	r, err := Open(ctx, filepath.Join(t.TempDir(), "private"))
 	if err != nil {

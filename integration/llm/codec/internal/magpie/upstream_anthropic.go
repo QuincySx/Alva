@@ -1,6 +1,3 @@
-// INPUT: encoding/base64, encoding/json, fmt, regexp, strconv, strings, sync/atomic, time, unicode/utf8.
-// OUTPUT: Private protocol helpers; no exported declarations.
-// POS: Internal pinned upstream conversion slice; Alva owns admission and transport.
 // Derived from yetone/magpie e085d6e9262786815c0f6c5ff65c5a585916cc9e, MIT, copyright 2026 yetone.
 package magpie
 

@@ -1,6 +1,3 @@
-// INPUT: context, errors, testing, agent/core, kernel/abi, llm/wire.
-// OUTPUT: Pending atomic boundary injection, uncertainty/no-retry, binding and queue-limit regressions.
-// POS: [L5 harness] Optional harness steering preserves committed facts without pretending a model accepted them.
 package harness
 
 import (

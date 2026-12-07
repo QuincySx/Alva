@@ -1,6 +1,3 @@
-// INPUT: Product branch routing and registered owner-scoped EngineInspector
-// OUTPUT: Typed-child Inspector forward/backward pages/live observation, explicit bounded record text and disabled MCP config import
-// POS: [L7 Hub product] Read-only product Inspector never resumes an Agent, reconstructs a runtime or starts MCP
 package product
 
 import (

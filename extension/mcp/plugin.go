@@ -1,6 +1,3 @@
-// INPUT: context, errors, os, sync, time, agent/core, agent/security, kernel/abi, protocol/mcp, shared storage contracts.
-// OUTPUT: Config, Plugin, New, Close, CleanupComplete, Stats.
-// POS: [L4 extension] Explicit approved stdio or Streamable HTTP snapshot with lazy owned MCP workers and one actual-session gateway.
 package managedmcp
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: context, JSON/errors/strings/testing, utility and kernel ABI/wire.
-// OUTPUT: Inline schema discovery and output-policy isolation regressions.
-// POS: [L4 extension] Read-only catalog access needs no writer while configured retention never leaks inline fallback.
 package utility_test
 
 import (

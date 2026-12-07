@@ -1,6 +1,3 @@
-// INPUT: Explicit CompanionStore DTOs and the existing isolated product SQLite transaction.
-// OUTPUT: Durable Profile/group facts, tombstone discovery, scoped keyset pages and transactional deleted-execution rejection.
-// POS: [L7 Hub storage] Companion identity is independent of Teams; all group membership/session snapshots commit atomically.
 package sqlite
 
 import (

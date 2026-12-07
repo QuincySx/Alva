@@ -1,6 +1,3 @@
-// INPUT: Actual absorbed Magpie custom/namespace/tool-search routes and adversarial native fixtures.
-// OUTPUT: Request-local inverse tool mapping, literal text, parallel-call fidelity and explicit-loss regressions.
-// POS: Migration acceptance exercises observable protocol behavior through the public codec boundary.
 package codec
 
 import (

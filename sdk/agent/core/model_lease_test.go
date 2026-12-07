@@ -1,6 +1,3 @@
-// INPUT: context, channels, atomic/sync, actual SDK loop and model-wrapper callbacks
-// OUTPUT: Real entered-model join, closed next/callback leases and supported retry regressions
-// POS: [L2.5 SDK assembly] No early wrapper return can manufacture model completion; synchronous multi-next/retry remains supported.
 package core_test
 
 import (

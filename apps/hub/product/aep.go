@@ -1,6 +1,3 @@
-// INPUT: Explicit native-only AEP draft paths and bounded manifest/bundle staging
-// OUTPUT: Inspected disabled pins and StagePinnedAEP for the shared next-turn native recipe
-// POS: [L7 Hub product] Product host-file authority, never exposed as an HTTP client arbitrary-path import
 package product
 
 import (

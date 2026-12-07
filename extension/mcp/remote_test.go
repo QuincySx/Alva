@@ -1,6 +1,3 @@
-// INPUT: A loopback Streamable HTTP fixture, real session journal and approving guard
-// OUTPUT: Managed MCP regressions for remote servers: lazy start, redacted headers and no process requirement
-// POS: [L4 extension] Remote MCP runs through the same approved gateway and journal as local processes
 package managedmcp
 
 import (

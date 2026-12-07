@@ -1,6 +1,3 @@
-// INPUT: Transparent PNG revisions, asymmetric image sizes and a single changed source pixel.
-// OUTPUT: Coverage for changes smaller than a display pixel, missing sides and size changes.
-// POS: Verifies the read-only raster comparison independently of Git or any window.
 package projectfiles
 
 import (

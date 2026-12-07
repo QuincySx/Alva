@@ -1,6 +1,3 @@
-// INPUT: Explicit recording requests, cancellation and an owned native recognition driver.
-// OUTPUT: Bounded local dictation snapshots and independently joined Stop/Cancel lifecycle.
-// POS: [platform / OS primitive] Microphone text only; no model, network fallback, storage or task execution.
 package speech
 
 import (

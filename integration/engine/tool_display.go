@@ -1,6 +1,3 @@
-// INPUT: encoding/json, errors, strings, unicode/utf8
-// OUTPUT: ToolDisplay/ToolKind/ToolDiff/ToolMatch/TodoItem, MapToolDisplayStrings, BoundToolDisplay, validation and shared line/diff counting for adapters
-// POS: [L4.5 engine contract] Normalized, bounded tool presentation an adapter derives from its own tools; consumers render by kind, never by tool or engine name
 package engine
 
 import (

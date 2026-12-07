@@ -1,6 +1,3 @@
-// INPUT: context, errors, io, os, strings, testing, time, native/process.
-// OUTPUT: Real full-duplex tail capture, exit, EOF-not-exit, bounds and explicit environment regressions.
-// POS: [platform / native execution host] Temporary Go test subprocess acceptance without shell interpretation, accounts or detached work.
 package command
 
 import (

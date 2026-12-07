@@ -1,6 +1,3 @@
-// INPUT: Actual SQLite product claims, controlled EngineRuntime owners and cancellation/permission barriers
-// OUTPUT: Bound cancellation/join, permission dispatch, fallback and same-Turn resume ownership regressions
-// POS: [L7 Hub product] UI actions target the actual in-memory owner and attempt through physical completion
 package hub_test
 
 import (

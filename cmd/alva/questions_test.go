@@ -1,6 +1,3 @@
-// INPUT: Real CLI entry, explicit terminal pipes, local SSE models and native durable storage.
-// OUTPUT: Same-turn choices/Other, independent exact approvals, cancellation and persisted question acceptance.
-// POS: [L6 application testing] Exercises human answers through the shipped terminal and actual guarded tools.
 package main
 
 import (

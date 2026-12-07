@@ -1,6 +1,3 @@
-// INPUT: encoding/json, errors, fmt, sort, llm/wire message types
-// OUTPUT: StreamAccumulator, NewStreamAccumulator
-// POS: [L0 foundation] Shared bounded ordered stream assembly preserving authoritative non-text blocks and metadata.
 package wire
 
 import (

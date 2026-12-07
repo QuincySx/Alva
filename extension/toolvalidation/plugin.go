@@ -1,6 +1,3 @@
-// INPUT: bytes, context, sha256, json, errors, fmt, strconv, strings, sync, jsonschema, agent/core, kernel/abi, llm/wire
-// OUTPUT: Plugin and New for replaceable tool-argument schema validation
-// POS: [L4 extension] Validates invocation-bound prepared and frozen inputs without importing a schema engine into the SDK.
 package toolvalidation
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: A pinned project file source and the product's bounded image decoder.
-// OUTPUT: The active file's native image preview, binary switch and image-specific failure notice.
-// POS: [L7 Hub UI] Holds one decoded bitmap per window and uses the same verified revision as the project file reader.
 //go:build desktop
 
 package hubdesktop

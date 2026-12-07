@@ -1,6 +1,3 @@
-// INPUT: context, container/heap, encoding/binary, errors, math, sort, strings, unicode, agent/memory.
-// OUTPUT: Backend.FTSSearch and Backend.VectorSearch.
-// POS: [platform / durable storage] Actual FTS5/BM25 and bounded brute-force cosine retrieval, never a fake vector index.
 package memorysqlite
 
 import (

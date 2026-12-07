@@ -1,6 +1,3 @@
-// INPUT: Verified local audio bytes and macOS AVFoundation through purego.
-// OUTPUT: An owned in-memory AVAudioPlayer with controls and playback outcomes.
-// POS: Native audio fallback for an explicitly selected project file preview.
 //go:build desktop && darwin
 
 package hubdesktop

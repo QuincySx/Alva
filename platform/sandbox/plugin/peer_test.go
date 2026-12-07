@@ -1,6 +1,3 @@
-// INPUT: Minimal real WASM programs, explicit resource budgets and owned byte streams.
-// OUTPUT: Memory/CPU/IO limits, actual exit, blocked IO cleanup and retained error regressions.
-// POS: [platform / WASM extension] Tests isolated execution independently of AEP, SDK or product policy.
 package plugin
 
 import (

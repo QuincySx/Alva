@@ -1,6 +1,3 @@
-// INPUT: testing, real compiled WASIp1 worker, local HTTP model, private native session and explicit grants
-// OUTPUT: Actual CLI sandbox/native reference/model/tool/approval/cancel and durable evidence regressions
-// POS: [L6 application] Executes the production CLI path with no paid network, credentials discovery or model replay.
 package main
 
 import (

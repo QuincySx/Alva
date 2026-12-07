@@ -1,6 +1,3 @@
-// INPUT: Explicit workspace view store, caller cancellation and owner lifecycle.
-// OUTPUT: WorkspaceViewsService with tracked durable view reads/saves and cancel/join Close.
-// POS: [L7 Hub product] Owns observation I/O through actual completion without owning or stopping execution.
 package product
 
 import (

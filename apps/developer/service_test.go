@@ -1,6 +1,3 @@
-// INPUT: Real local provider HTTP, operator task sets and shared developer job ownership.
-// OUTPUT: Separate test/evaluation semantics, weighted repeated-trial scores, cold preflight and actual cancellation joins.
-// POS: [application developer testing] Fixtures measure implementation behavior, never real model quality.
 package developer
 
 import (

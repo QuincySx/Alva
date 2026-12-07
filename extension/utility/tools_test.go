@@ -1,6 +1,3 @@
-// INPUT: context, JSON, errors, strings, sync, testing, portable utility/references and memory-only SDK.
-// OUTPUT: Standalone preferences with a real model consumer and live registry/schema discovery regressions.
-// POS: [L4 extension] Ordinary utility Tools use host-selected stores and hooks without native storage or Plugin setup.
 package utility_test
 
 import (

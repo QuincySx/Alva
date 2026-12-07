@@ -1,6 +1,3 @@
-// INPUT: bytes, context, encoding/json, errors, io, kernel/abi, llm/wire
-// OUTPUT: NewReferenceReadTool, NewReferenceSearchTool
-// POS: [L3 capability library] Actual-session-bound retrieval tools with strict arguments and bounded encoded results.
 package agentcontext
 
 import (

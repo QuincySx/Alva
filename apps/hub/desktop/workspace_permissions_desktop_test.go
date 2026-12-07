@@ -1,6 +1,3 @@
-// INPUT: Actual native permission controls, untouched home drafts and shared saved-session settings.
-// OUTPUT: Full confirmation/cancellation, Plan keeping the tier and explicit policy persistence without model execution.
-// POS: [L7 UI tests] Checks real click paths and successful-store-only presentation.
 //go:build desktop
 
 package hubdesktop

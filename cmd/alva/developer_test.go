@@ -1,6 +1,3 @@
-// INPUT: Actual CLI developer dispatch, explicit temporary configuration and local HTTP model replies.
-// OUTPUT: Discoverable separate test/eval entry points, cold default and task-score output independent of chat sessions.
-// POS: [L6 CLI testing] No Hub, credentials, native session or Agent execution is required.
 package main
 
 import (

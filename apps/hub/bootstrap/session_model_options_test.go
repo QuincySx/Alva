@@ -1,6 +1,3 @@
-// INPUT: Real SQLite-backed product saves and a local HTTP provider with a blocked first request.
-// OUTPUT: Reopened session overrides reach actual protocol requests while active Attempts stay frozen.
-// POS: [L7 assembly tests] No paid model/account; verifies override, next Turn and clear through the full harness.
 package bootstrap
 
 import (
@@ -20,6 +17,7 @@ import (
 )
 
 func TestSessionModelOptionsReopenActiveFreezeNextTurnAndClearDriveActualHTTP(t *testing.T) {
+	t.Parallel()
 	var calls atomic.Int32
 	bodies := make(chan json.RawMessage, 4)
 	release := make(chan struct{})

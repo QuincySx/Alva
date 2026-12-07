@@ -1,6 +1,3 @@
-// INPUT: Committed Hub targets, redacted connection metadata, the new-task route and MyGo virtual lists.
-// OUTPUT: The shared model picker (composer and Settings default-model hosts): named sources, model and local Agent targets, exact-route selection and independent favorites/options.
-// POS: [L7 Hub UI] Shared row geometry follows Foundation; browsing and row actions never send, only each host's choose acts.
 //go:build desktop
 
 package hubdesktop

@@ -1,6 +1,3 @@
-// INPUT: Shared committed preference owner, page-local drafts and MyGo native controls/themes.
-// OUTPUT: Session-free General settings, explicit Save/Reload and application appearance projection.
-// POS: [L7 Hub UI] Edits presentation preferences only; no SQL, validation policy or execution ownership.
 //go:build desktop
 
 package hubdesktop

@@ -1,6 +1,3 @@
-// INPUT: Configured route snapshots, committed connections and the existing session store.
-// OUTPUT: Shared route validation, explicit target/fallback changes and retained-branch selection.
-// POS: [L7 Hub product] Execution routes require current configuration; historical branch navigation never grants execution.
 package product
 
 import (

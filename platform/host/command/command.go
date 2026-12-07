@@ -1,6 +1,3 @@
-// INPUT: context, errors, io, os, time, native/process.
-// OUTPUT: Result, Run, ErrOutputLimit and ErrCleanup for bounded explicitly configured foreground commands.
-// POS: [platform / native execution host] Shared native command lifetime drains bounded streams before reap and never claims cancelled or partial output is complete.
 package command
 
 import (

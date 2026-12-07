@@ -1,6 +1,3 @@
-// INPUT: Temporary regular files in independent project roots and an observed replacement during path validation.
-// OUTPUT: Regressions for restorable pins, project identity and regular file identity across preview and byte reads.
-// POS: Standalone project file reader tests.
 package projectfiles
 
 import (

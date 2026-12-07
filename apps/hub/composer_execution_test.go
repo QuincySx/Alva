@@ -1,6 +1,3 @@
-// INPUT: Real SQLite Turn claims, explicit file/Skill identities and deterministic fallback runtimes.
-// OUTPUT: Frozen structured input delivery, unsupported-adapter isolation and preserved user-history regressions.
-// POS: [L7 Hub testing] Verifies one existing Runtime owns admission/fallback without a second composer executor.
 package hub_test
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: Actual MyGo native controls, saved project workspaces, a delayed project store and a project compatibility config.
-// OUTPUT: Optional compatibility stays cold and late project Skill reads preserve the later view's draft.
-// POS: [L7 product UI] Headless control acceptance; no claim of real OS window or pixel verification.
 //go:build desktop
 
 package hubdesktop

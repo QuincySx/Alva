@@ -1,6 +1,3 @@
-// INPUT: Owned Pi RPC stdio and bounded private native journals
-// OUTPUT: Correlated command replies (write owned by one context, reply wait bounded by another), continuous JSONL events and serialized native input
-// POS: [integration / native external-engine adapter] Failed or interrupted commands never replay through another transport
 package process
 
 import (

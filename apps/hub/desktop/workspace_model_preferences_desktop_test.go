@@ -1,6 +1,3 @@
-// INPUT: Actual MyGo model controls and shared SQLite-backed settings/preference snapshots.
-// OUTPUT: Scoped saves, revision-safe observation, cross-window drafts and truthful read-failure retries.
-// POS: [L7 Hub UI tests] No OS window, model account, network request or implicit session creation.
 //go:build desktop
 
 package hubdesktop

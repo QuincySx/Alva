@@ -1,6 +1,3 @@
-// INPUT: Explicit loopback gate, product polling interval and HTTP metadata
-// OUTPUT: Product Config validation and protocol-owned authentication errors
-// POS: [L7 Hub product] Hub consumes shared native security without making other HTTP products depend on Hub
 package server
 
 import (

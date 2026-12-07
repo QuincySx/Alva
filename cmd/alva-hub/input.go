@@ -1,6 +1,3 @@
-// INPUT: Explicit owned stdin, caller/Turn cancellation and bounded UTF-8 command lines
-// OUTPUT: Synchronous line input with settled close callback and terminal-safe text
-// POS: [L7 CLI entry] No detached reader, arbitrary command evaluation or credential/environment discovery.
 package main
 
 import (

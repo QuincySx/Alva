@@ -1,6 +1,3 @@
-// INPUT: Owned stdio process, bounded JSON-RPC frames and private redacted journal
-// OUTPUT: Bidirectional Codex request correlation (write owned by one context, reply wait bounded by another) and bounded notification delivery
-// POS: [integration / native external-engine adapter] One connection owns pending calls; failures never replay a request
 package process
 
 import (

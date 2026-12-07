@@ -1,6 +1,3 @@
-// INPUT: The tool-block fixture's real workspace, product TranscriptService/WorkspaceResource and WorkspaceViews SQLite store, and headless MyGo controls.
-// OUTPUT: Edit block → right-pane diff tab content, per-call focus reuse, partial-diff notice opening the current file, restore after reopen, a vanished call's state and optional ALVA_CHAT_SCREENSHOT_DIR evidence.
-// POS: [L7 Hub UI tests] Exercises the right-pane tool diff over committed history without launching a model, process or OS window.
 //go:build desktop
 
 package hubdesktop

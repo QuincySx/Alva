@@ -1,6 +1,3 @@
-// INPUT: Explicit model routes, canonical provider transport, pure codec and strict local HTTP access gate
-// OUTPUT: Authenticated four-protocol Gateway with real Magpie conversion and owned cancellation
-// POS: [L6 application] Independent L6 model API; never a second Agent loop, credential discovery or native conversation store
 package gateway
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, testing, kernel/abi, llm/wire
-// OUTPUT: Atomic append, causal identity, typed outcome and extension preservation tests
-// POS: [L2.5 SDK assembly] In-memory reference backend contract regressions independent of host persistence.
 package core_test
 
 import (

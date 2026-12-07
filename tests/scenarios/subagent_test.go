@@ -1,6 +1,3 @@
-// INPUT: hubFixture real Alva assembly with opt-in native SubAgents, Full policy and a fakeModel that answers root and child by content
-// OUTPUT: Scenario where the model delegates to a child Agent and the child's result, tool block and trace link come back to the parent
-// POS: [scenario] Complements bootstrap's root/child HITL test with result return and trace navigation.
 package scenarios
 
 import (
@@ -15,6 +12,7 @@ import (
 )
 
 func TestDelegatedChildResultReturnsToTheParentAndTheTraceLinksIt(t *testing.T) {
+	t.Parallel()
 	model := newFakeModel(t, provider.OpenAIChatKind)
 	model.next = func(r modelRequest) reply {
 		switch {

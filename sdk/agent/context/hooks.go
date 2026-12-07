@@ -1,6 +1,3 @@
-// INPUT: context, errors, kernel/abi, llm/wire
-// OUTPUT: RulesHooks, DefaultHooks, HooksChain, DefaultSystem
-// POS: [L3 capability library] Deterministic context policy and composable seven-hook lifecycle with callback fallback.
 package agentcontext
 
 import (

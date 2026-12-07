@@ -1,6 +1,3 @@
-// INPUT: Actual HTTP status, bounded Retry-After header, a bounded HTTP 400 error code and transport failures
-// OUTPUT: Typed ProviderError classifications (including structured context-length rejection) with private response bodies/URLs excluded
-// POS: [integration / model transport] Provider transport evidence only; no retry/fallback/account policy or inferred model side effects
 package provider
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: context, errors, os, testing, time, platform/system/media, sdk/kernel/abi, sdk/llm/wire.
-// OUTPUT: Model invocation/receipt ownership and admission cancellation regressions.
-// POS: [L4 extension] Media cleanup cannot finish before selected-image model work and final facts settle.
 package media
 
 import (

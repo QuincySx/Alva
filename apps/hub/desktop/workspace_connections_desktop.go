@@ -1,6 +1,3 @@
-// INPUT: Shared connection service, redacted committed DTOs and native MyGo controls.
-// OUTPUT: Separate API and local-agent sources, app default entry, explicit connection CRUD and first-connection return, masked credentials, cancellable catalog access and per-model defaults.
-// POS: [L7 Hub UI] Owns page-local drafts and navigation; product service owns policy, secrets and routes.
 //go:build desktop
 
 package hubdesktop

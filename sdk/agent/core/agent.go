@@ -1,6 +1,3 @@
-// INPUT: context, errors, fmt, reflect, sort, strings, sync/atomic, agent/abi, kernel/abi, kernel/bus, kernel/core, llm/wire
-// OUTPUT: Agent, Builder, NewBuilder, ErrRunInProgress
-// POS: [L2.5 SDK assembly] Pure SDK assembly and invocation with no default capability or platform decisions.
 package core
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: Committed Hub events carrying an already-redacted large Pi reply and the existing CLI finalAnswer reader
-// OUTPUT: Exact full-answer reconstruction from honest bounded deltas after native completion
-// POS: [L7 CLI entry] Verifies the consumer contract without inventing a process Inspector or treating preview references as readable originals
 package main
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: context, errors and engine outcomes
-// OUTPUT: Line, LineSegment, LineGroup, LineFork, VersionStore, PendingInput, PendingStore and their bounds and errors
-// POS: [L7 Hub product] Version lines (edit/regenerate versions of one conversation) and the durable input queue as product facts independent of engines and UI
 package hub
 
 import (

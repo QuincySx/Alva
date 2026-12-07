@@ -1,6 +1,3 @@
-// INPUT: Kit Icon and Text under ui.Tester.
-// OUTPUT: Proof every design icon renders at 16px (14px small) in the inherited or toned color, PanelLeft mirrors Panel, and Text follows the type scale.
-// POS: [L7 Kit tests] The full 69-icon sweep also feeds the gallery coverage; pixel checks use Ink so a missing glyph fails.
 //go:build desktop
 
 package kit

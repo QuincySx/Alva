@@ -1,6 +1,3 @@
-// INPUT: Explicit local filesystem paths and Windows current-process token/security/file APIs
-// OUTPUT: EnsureDir, CheckDir, CheckFile, OpenFile and OpenRead with private DACL and handle identity validation
-// POS: [platform / OS primitive] Atomic owner-only creation never changes permissions on existing user objects.
 //go:build windows
 
 package privatefs

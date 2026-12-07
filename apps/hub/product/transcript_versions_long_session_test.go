@@ -1,6 +1,3 @@
-// INPUT: Actual private product SQLite, optional synthetic GiB history (ALVA_LONG_SESSION_GIB) and a version line cut near the end of it
-// OUTPUT: Long-session gate with versions: the segmented History read opens the Tail as fast as an unversioned session, hides the replaced Turns and keeps Older paging inside its byte limit
-// POS: [L7 Hub product] The version line's History/HistoryBefore path must not slow long sessions; the unversioned path is gated by TestLongSessionTranscriptGate
 package product
 
 import (
@@ -19,6 +16,7 @@ import (
 )
 
 func TestLongSessionTranscriptGateWithVersionLines(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	gib := 0.0
 	if value := os.Getenv("ALVA_LONG_SESSION_GIB"); value != "" {

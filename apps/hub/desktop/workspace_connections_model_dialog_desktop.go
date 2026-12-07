@@ -1,6 +1,3 @@
-// INPUT: The saved connection as read (redacted DTO and revision), one exact model declaration and Alva Kit dialog/field controls.
-// OUTPUT: 42 模型设置 and 43 手动添加模型 dialogs: exact ID, display name, context window, explicit image-input declaration and model-selection visibility for one model, with inline validation, conflict reload and the revision-checked connection Save.
-// POS: [L7 Hub UI] Page-local dialog draft only; the product ConnectionsService owns validation, CAS and secrets, and keys/headers are never part of the edit.
 //go:build desktop
 
 package hubdesktop

@@ -1,6 +1,3 @@
-// INPUT: Explicit owner identity, engine targets, product permissions and durable session identities.
-// OUTPUT: Companion/Profile/group snapshots, independent mutation storage and optional read-only history pages.
-// POS: [L7 Hub product] Stable companions and isolated group participation remain distinct from temporary Teams and execution owners.
 package hub
 
 import (

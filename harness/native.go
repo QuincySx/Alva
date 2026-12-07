@@ -1,6 +1,3 @@
-// INPUT: platform/system/strictjson, context, encoding/json, sync, shared storage contracts, agent/core, kernel/abi.
-// OUTPUT: SessionPlugins/SessionViews (with SessionOption) binding a compacting or plain bounded context source, run claims, references and history.
-// POS: [L5 harness] Uses one supplied session authority throughout, with no backend selection or SDK storage policy.
 package harness
 
 import (

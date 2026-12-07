@@ -1,6 +1,3 @@
-// INPUT: Removed and changed project-relative names plus bounded index and directory observations.
-// OUTPUT: Regressions for safe inference, deterministic directory order and changed-file matching.
-// POS: Tests the pure project browser projection without a filesystem or Git.
 package projectfiles
 
 import (

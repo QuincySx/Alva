@@ -1,6 +1,3 @@
-// INPUT: Real product SQLite fixtures, SettingsService, the headless native window and env-gated PNG output
-// OUTPUT: Settings › 权限与安全 with and without a task, confirmed Full default, current-task tier change, approval revoke and home/first-Send default propagation
-// POS: [L7 Hub UI tests] Proves the page edits real stored values and never changes an existing session from the default
 //go:build desktop
 
 package hubdesktop

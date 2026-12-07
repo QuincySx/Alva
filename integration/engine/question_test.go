@@ -1,6 +1,3 @@
-// INPUT: Human question/answer DTOs with bounded IDs, choices and text
-// OUTPUT: Foreign answer, unavailable choice and event-budget regressions
-// POS: [L4.5 engine contract tests] Human answers grant no tool execution permission
 package engine
 
 import (

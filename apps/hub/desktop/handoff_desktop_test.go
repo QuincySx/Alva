@@ -1,6 +1,3 @@
-// INPUT: Actual Team/Turn handoff transaction and headless MyGo explicit read controls
-// OUTPUT: Exact durable snapshot display with no Worker-body transfer, execution or foreign-session grant
-// POS: [L7 Hub product] UI evidence reading is independent of running/restoring an engine
 //go:build desktop
 
 package hubdesktop

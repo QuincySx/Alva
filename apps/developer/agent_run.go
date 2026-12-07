@@ -1,6 +1,3 @@
-// INPUT: Release task fixture, injected model, native workspace and SDK agent.
-// OUTPUT: Actual model and tool steps, requests consumed and final artifact checks.
-// POS: [application developer agent] Owns one bounded, isolated Agent trial and its temporary workspace.
 package developer
 
 import (

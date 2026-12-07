@@ -1,6 +1,3 @@
-// INPUT: Hand-built conversation windows with prompts, tool exchanges, interjected user messages and native record sequences
-// OUTPUT: Regression of the absolute fork cut: it keys on native record sequences, never counts an interjection as a prompt, ignores prompts the source gained later, and refuses a cut it cannot reach instead of returning an empty context
-// POS: [L7 Hub bootstrap] The fork cut decides how much context a forked Alva session keeps; a count-based cut shifts when the source grows or holds fewer prompts than the product has Turns
 package bootstrap
 
 import (
@@ -40,6 +37,7 @@ func texts(messages []wire.Message) string {
 }
 
 func TestForkCutIsAnAbsoluteNativeSequenceAndIgnoresInterjections(t *testing.T) {
+	t.Parallel()
 	window := forkWindowFixture()
 	for _, c := range []struct {
 		name string
@@ -77,6 +75,7 @@ func TestForkCutIsAnAbsoluteNativeSequenceAndIgnoresInterjections(t *testing.T) 
 }
 
 func TestForkCutRefusesWhatItCannotReachInsteadOfAnEmptyContext(t *testing.T) {
+	t.Parallel()
 	window := forkWindowFixture()
 	for _, c := range []struct {
 		name   string

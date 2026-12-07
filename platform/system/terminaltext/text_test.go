@@ -1,6 +1,3 @@
-// INPUT: Untrusted ANSI/OSC/C1 text plus ordinary Unicode and escaped business text
-// OUTPUT: Visible terminal-control protection without rewriting normal content or source values
-// POS: [platform / OS primitive] Pure display regressions exercise both independent CLI consumers' shared boundary.
 package terminaltext
 
 import (

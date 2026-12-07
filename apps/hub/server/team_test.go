@@ -1,6 +1,3 @@
-// INPUT: Real authenticated HTTP and private product/native stores with local provider streams
-// OUTPUT: Team account consent, durable FIFO, cold observation and cross-Lead isolation regressions
-// POS: [L7 Hub product] HTTP collaboration acceptance reusing actual product dispatch rather than fake transport outcomes
 package server
 
 import (
@@ -21,6 +18,7 @@ import (
 )
 
 func TestHTTPWorkerAttachmentQueuePinsOnlyUploadedWorkerBranchWithoutExecution(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, bootstrap.Config{OpenStores: bootstrap.LocalStores, OpenMemory: bootstrap.LocalMemory, OpenBindings: bootstrap.LocalBindings, Demo: true})
 	lead := create(t, f, "Lead attachment queue")
 	team, err := f.app.Store.CreateTeam(t.Context(), lead.ID)
@@ -52,6 +50,7 @@ func TestHTTPWorkerAttachmentQueuePinsOnlyUploadedWorkerBranchWithoutExecution(t
 }
 
 func TestHTTPTeamQueueIsDurableNotImplicitExecution(t *testing.T) {
+	t.Parallel()
 	var calls atomic.Int32
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)

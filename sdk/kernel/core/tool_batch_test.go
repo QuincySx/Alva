@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, fmt, sync, testing, time, kernel/abi, llm/wire
-// OUTPUT: Scheduling conflict/wave boundary and per-call execution time regressions
-// POS: [L2 kernel runtime] Pins explicit concurrency opt-in, global barriers, reader/writer conflicts and real per-call start/end facts.
 package core
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: Explicit diagnostic startup flags, finite/cancellable secret inputs and canonical loopback configuration
-// OUTPUT: Cold opt-in, exact secret JSON, separate execution grant and no ignored credential regressions
-// POS: [L6 diagnostics] Startup validation never opens a listener, UI window, database or model connection.
 package debug
 
 import (

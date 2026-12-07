@@ -1,6 +1,3 @@
-// INPUT: Handoff identities of timeline blocks in the loaded message window and owner-scoped durable product snapshots
-// OUTPUT: Dismissible, session-scoped handoff list and saved engine/Team detail over the originating workspace
-// POS: [L7 Hub product] Presentation shows exact saved redacted handoff; it never switches, cancels or replays execution
 //go:build desktop
 
 package hubdesktop

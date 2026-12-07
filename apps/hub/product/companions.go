@@ -1,6 +1,3 @@
-// INPUT: Explicit companion storage, configured account routes and the existing Hub session/Skill/runtime owners.
-// OUTPUT: Shared Profile/group CRUD, selected pinned Skills, isolated private/group sends and joined operation shutdown.
-// POS: [L7 Hub product] Companion operations never create a second runtime or inherit private conversation authority into groups.
 package product
 
 import (
@@ -701,10 +698,6 @@ func companionApprovalMatches(current hub.CompanionProfile, approved []hub.Compa
 		}
 	}
 	return false
-}
-
-func companionLiveRound(status string) bool {
-	return status == "running" || status == "waiting" || status == "interrupted" || status == "unknown"
 }
 
 // Session is a tracked cold binding lookup for shared admission consumers.

@@ -1,6 +1,3 @@
-// INPUT: Real private SQLite product stores with Chinese/Japanese/Korean history, filler beyond the scan budget, soft deletes, orphan rows and a trigram-only database
-// OUTPUT: CJK normalization (including a no-miss property check), whole-history short-word lookup, phrase adjacency, mixed and punctuated words, deletion and resumable catch-up regressions
-// POS: [L7 Hub product storage test] Proves one- and two-character CJK words find matches older than the scan budget without changing history rows
 package sqlite
 
 import (
@@ -66,6 +63,7 @@ func hitSequences(hits []hub.MessageHit) []uint64 {
 }
 
 func TestCJKIndexTextNormalizesMessagesAndWordsAlike(t *testing.T) {
+	t.Parallel()
 	for text, want := range map[string]string{
 		"部署":              "部 署",
 		"部署 k8s，回滚。":      "部 署 x 回 滚",
@@ -123,6 +121,7 @@ func TestCJKIndexTextNormalizesMessagesAndWordsAlike(t *testing.T) {
 }
 
 func TestMessageSearchFindsShortCJKWordsOlderThanTheScanBudget(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	ctx := context.Background()
 	var definition string
@@ -188,6 +187,7 @@ func TestMessageSearchFindsShortCJKWordsOlderThanTheScanBudget(t *testing.T) {
 }
 
 func TestCJKPhraseRequiresAdjacentCharacters(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	session, err := s.CreateSession(context.Background(), "相邻", t.TempDir(), target("alva"))
 	if err != nil {
@@ -239,6 +239,7 @@ func TestCJKPhraseRequiresAdjacentCharacters(t *testing.T) {
 }
 
 func TestMessageSearchMixesCJKAndLatinWords(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	session, err := s.CreateSession(context.Background(), "混合", t.TempDir(), target("alva"))
 	if err != nil {
@@ -277,6 +278,7 @@ func TestMessageSearchMixesCJKAndLatinWords(t *testing.T) {
 }
 
 func TestCJKIndexForgetsDeletedSessionsAndSkipsOrphanRows(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	ctx := context.Background()
 	keep, err := s.CreateSession(ctx, "保留", t.TempDir(), target("alva"))
@@ -342,6 +344,7 @@ func TestCJKIndexForgetsDeletedSessionsAndSkipsOrphanRows(t *testing.T) {
 }
 
 func TestCJKIndexCatchesUpOnATrigramOnlyDatabaseResumably(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := filepath.Join(t.TempDir(), "private")
 	s, err := Open(ctx, dir)

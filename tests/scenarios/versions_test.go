@@ -1,6 +1,3 @@
-// INPUT: hubFixture real Alva assembly, fakeModel recorded requests, TurnService.Edit/Regenerate/SelectVersion and ConversationService.Versions/Fork
-// OUTPUT: Scenarios for edit-and-resend, regenerate, switching versions across restarts, and forking into a new conversation with the model's real context
-// POS: [scenario] Proves versions and forks through the product entries: what the model is sent, what the Message Stream shows and what survives a restart
 package scenarios
 
 import (
@@ -39,6 +36,7 @@ func sendAndSettle(t *testing.T, h *hubFixture, id, prompt string) string {
 }
 
 func TestEditResendKeepsTheOldVersionAndTheModelSeesOnlyTheEditedHistory(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []provider.Kind{provider.OpenAIChatKind, provider.AnthropicKind} {
 		t.Run(string(kind), func(t *testing.T) {
 			model := newFakeModel(t, kind, text("reply-alpha"), text("reply-bravo"), text("reply-bravo-edited"), text("reply-charlie"))
@@ -116,6 +114,7 @@ func TestEditResendKeepsTheOldVersionAndTheModelSeesOnlyTheEditedHistory(t *test
 }
 
 func TestRegenerateAsksAgainWithTheSamePromptAndKeepsBothReplies(t *testing.T) {
+	t.Parallel()
 	model := newFakeModel(t, provider.OpenAIChatKind, text("first-answer"), text("second-answer"))
 	h := openHub(t, liveConfig(t, model))
 	ctx := context.Background()
@@ -159,6 +158,7 @@ func TestRegenerateAsksAgainWithTheSamePromptAndKeepsBothReplies(t *testing.T) {
 }
 
 func TestVersionsAndForksAreRefusedWhileRunning(t *testing.T) {
+	t.Parallel()
 	hold, reached := make(chan struct{}), make(chan struct{})
 	defer func() {
 		select {
@@ -195,6 +195,7 @@ func TestVersionsAndForksAreRefusedWhileRunning(t *testing.T) {
 }
 
 func TestForkContinuesFromTheKeptTurnInANewConversationWithTheModelsRealContext(t *testing.T) {
+	t.Parallel()
 	model := newFakeModel(t, provider.OpenAIChatKind, text("reply-alpha"), text("reply-bravo"), text("reply-charlie"), text("reply-foxtrot"), text("reply-golf"), text("reply-delta"), text("reply-echo"))
 	h := openHub(t, liveConfig(t, model))
 	ctx := context.Background()
@@ -275,6 +276,7 @@ func TestForkContinuesFromTheKeptTurnInANewConversationWithTheModelsRealContext(
 }
 
 func TestForkOfAnEditedVersionKeepsOnlyThatVersionsContext(t *testing.T) {
+	t.Parallel()
 	model := newFakeModel(t, provider.OpenAIChatKind, text("reply-alpha"), text("reply-bravo"), text("reply-bravo-edited"), text("reply-next"))
 	h := openHub(t, liveConfig(t, model))
 	ctx := context.Background()
@@ -301,6 +303,7 @@ func TestForkOfAnEditedVersionKeepsOnlyThatVersionsContext(t *testing.T) {
 }
 
 func TestEditedVersionRetriedAfterAFailureAndSwitchingKeepsExactlyItsOwnContext(t *testing.T) {
+	t.Parallel()
 	model := newFakeModel(t, provider.OpenAIChatKind, text("reply-alpha"), text("reply-bravo"), reply{Status: 400}, text("reply-charlie"), text("reply-delta"))
 	h := openHub(t, liveConfig(t, model))
 	ctx := context.Background()
@@ -341,6 +344,7 @@ func TestEditedVersionRetriedAfterAFailureAndSwitchingKeepsExactlyItsOwnContext(
 }
 
 func TestAnUnreachableForkDegradesInPlaceThroughTheRealRuntimeAndLeavesNoEmptyNativeSession(t *testing.T) {
+	t.Parallel()
 	model := newFakeModel(t, provider.OpenAIChatKind, text("reply-alpha"), text("reply-bravo"), text("reply-delta"))
 	h := openHub(t, liveConfig(t, model))
 	ctx := context.Background()

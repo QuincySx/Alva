@@ -1,6 +1,3 @@
-// INPUT: MyGo headless Tester and trusted native renderer registry
-// OUTPUT: Versioned table/chart rendering, duplicate registration and raw fallback regressions
-// POS: [L6 application] Pure-data modules never become executable markup or downloaded script
 //go:build desktop
 
 package modules

@@ -1,6 +1,3 @@
-// INPUT: Representative Mermaid source, MyGo's offline SVG rasterizer and preview resource limits
-// OUTPUT: Verification of native bitmaps, visible CJK labels, inert directives and fallback errors
-// POS: [L7 Hub UI tests] Exercise the diagram renderer without a window, filesystem or network
 //go:build desktop
 
 package mermaid

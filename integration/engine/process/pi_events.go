@@ -1,6 +1,3 @@
-// INPUT: Pi RPC bridge dialogs, typed native events and bound Hub responses
-// OUTPUT: Pre-execution permissions (with the call's display), free-text questions, exact pending-response correlation, relayed resolutions without answer bodies and InputDelivered for delivered role=user steers
-// POS: [integration / native external-engine adapter] A native dialog authorizes one exact tool call and is separate from tool execution facts
 package process
 
 import (

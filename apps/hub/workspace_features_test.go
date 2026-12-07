@@ -1,6 +1,3 @@
-// INPUT: Pure Git access/savepoint values and Git detection candidates
-// OUTPUT: Validation bounds and approval-record construction regressions
-// POS: [L7 Hub product test] One policy shared by SQLite, product service, bootstrap and the settings UI
 package hub
 
 import (

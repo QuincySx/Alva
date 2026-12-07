@@ -1,6 +1,3 @@
-// INPUT: A temporary native HOME whose ~/.claude, ~/.claude.json and ~/.pi/agent are unreadable (mode 000), fake claude/pi executables that record argv/env and real localcli detection
-// OUTPUT: Claude Code/Pi "使用本机账号" detection → enable → live route → actual child start with the expected profile environment and transport flags, then cold re-registration at Open
-// POS: [L7 Hub product test] Proves each local account reaches only its own CLI and that Alva never needs to open the account files; no real CLI or account is used
 package bootstrap
 
 import (

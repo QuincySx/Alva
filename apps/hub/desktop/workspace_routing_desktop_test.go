@@ -1,6 +1,3 @@
-// INPUT: Actual native route controls and committed temporary connection revisions.
-// OUTPUT: Advanced fallback uses shared admission while stale saved branches remain readable.
-// POS: [L7 Hub UI testing] Retained history selection cannot turn an unavailable account into execution.
 //go:build desktop
 
 package hubdesktop

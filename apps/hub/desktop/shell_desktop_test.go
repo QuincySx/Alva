@@ -1,6 +1,3 @@
-// INPUT: Actual application-owned fixture shell job, committed product branch and MyGo Tester controls
-// OUTPUT: Cold native job list, explicit operator Stop and physical cleanup acknowledgement regression
-// POS: [L7 Hub product] Real process ownership is exercised without a model request, OS window or ambient shell discovery.
 //go:build desktop
 
 package hubdesktop

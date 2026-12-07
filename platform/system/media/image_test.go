@@ -1,6 +1,3 @@
-// INPUT: Locally generated bounded PNG/GIF/JPEG bytes and explicit cancellation/header corruption
-// OUTPUT: Real derivative dimensions, hashes, white alpha, first-frame and failure-budget regressions
-// POS: [platform / OS primitive] Image processor acceptance does not require a model, user file or native window
 package media
 
 import (

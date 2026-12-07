@@ -1,6 +1,3 @@
-// INPUT: Prepared logical requests, actual model identity and optional cache counters.
-// OUTPUT: Versioned fingerprint/cache records for the optional telemetry observer.
-// POS: [L4 extension] Owns diagnostic encoding policy independently from execution facts.
 package telemetry
 
 import (

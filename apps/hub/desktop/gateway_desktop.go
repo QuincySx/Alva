@@ -1,6 +1,3 @@
-// INPUT: Explicit local Gateway service and one-time generated listener credentials
-// OUTPUT: Native cold status and explicit start/stop controls with copyable ephemeral bearer
-// POS: [L7 Hub product] Application-level model API settings never execute an Agent or start on observation.
 //go:build desktop
 
 package hubdesktop

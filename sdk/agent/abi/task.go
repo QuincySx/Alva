@@ -1,6 +1,3 @@
-// INPUT: crypto/rand, encoding/binary, errors, math, strconv, strings, time, unicode/utf8
-// OUTPUT: TaskKind, TaskStatus, Task, NewTask
-// POS: [L2.3 agent contracts] Agent task identity/lifecycle/output cursors, independent of any execution manager or OS process.
 package abi
 
 import (

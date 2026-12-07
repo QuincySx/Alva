@@ -1,6 +1,3 @@
-// INPUT: Real private product SQLite through the shared product fixture
-// OUTPUT: Scope resolution, workspace approval, redaction, CAS and override regressions for SettingsService
-// POS: [L7 Hub product] Settings edits never grant host access implicitly or leak saved secrets to the form
 package product
 
 import (
@@ -48,6 +45,7 @@ func effectiveMCP(t *testing.T, s *HubService, id string) []hub.MCPServer {
 }
 
 func TestApplicationSettingsReachNewSessionsOnlyWithExactWorkspaceApproval(t *testing.T) {
+	t.Parallel()
 	s, _ := fixture(t)
 	ctx := context.Background()
 	first, second := settingsSession(t, s, "first"), settingsSession(t, s, "second")
@@ -108,6 +106,7 @@ func TestApplicationSettingsReachNewSessionsOnlyWithExactWorkspaceApproval(t *te
 }
 
 func TestApplicationSettingsNeverStoreApprovalFlags(t *testing.T) {
+	t.Parallel()
 	s, _ := fixture(t)
 	store := s.Store.(hub.AppSettingsStore)
 	value, err := store.AppSettings(context.Background())
@@ -132,6 +131,7 @@ func TestApplicationSettingsNeverStoreApprovalFlags(t *testing.T) {
 }
 
 func TestLegacySessionSettingsStayAnOverride(t *testing.T) {
+	t.Parallel()
 	s, _ := fixture(t)
 	ctx := context.Background()
 	legacy := settingsSession(t, s, "legacy")
@@ -159,6 +159,7 @@ func TestLegacySessionSettingsStayAnOverride(t *testing.T) {
 }
 
 func TestSettingsFormNeverReturnsSavedSecrets(t *testing.T) {
+	t.Parallel()
 	s, _ := fixture(t)
 	ctx := context.Background()
 	view := saveAppMCP(t, s, appScope(""), hub.MCPServer{ID: "remote", Transport: hub.MCPTransportHTTP, URL: "https://mcp.example.test/mcp", Headers: map[string]string{"X-Api-Key": "header-secret"}},
@@ -187,6 +188,7 @@ func TestSettingsFormNeverReturnsSavedSecrets(t *testing.T) {
 }
 
 func TestSettingsSaveDetectsConcurrentSectionEdits(t *testing.T) {
+	t.Parallel()
 	s, _ := fixture(t)
 	ctx := context.Background()
 	view, err := s.Settings.Load(ctx, appScope(""))
@@ -228,6 +230,7 @@ func TestSettingsSaveDetectsConcurrentSectionEdits(t *testing.T) {
 }
 
 func TestSettingsFieldErrorsAreChinese(t *testing.T) {
+	t.Parallel()
 	s, _ := fixture(t)
 	view, err := s.Settings.Load(context.Background(), appScope(""))
 	if err != nil {
@@ -248,6 +251,7 @@ func TestSettingsFieldErrorsAreChinese(t *testing.T) {
 }
 
 func TestSessionOverrideStartsFromWhatWouldRunAndRevokesChangedItems(t *testing.T) {
+	t.Parallel()
 	s, _ := fixture(t)
 	ctx := context.Background()
 	session := settingsSession(t, s, "override")
@@ -294,6 +298,7 @@ func TestSessionOverrideStartsFromWhatWouldRunAndRevokesChangedItems(t *testing.
 }
 
 func TestSettingsResetSwitchesListsOffAndClearsScalars(t *testing.T) {
+	t.Parallel()
 	s, _ := fixture(t)
 	ctx := context.Background()
 	session := settingsSession(t, s, "reset")
@@ -319,6 +324,7 @@ func TestSettingsResetSwitchesListsOffAndClearsScalars(t *testing.T) {
 }
 
 func TestApproveExactRefusesAConfigurationChangedAfterConfirmation(t *testing.T) {
+	t.Parallel()
 	s, _ := fixture(t)
 	ctx := context.Background()
 	first := settingsSession(t, s, "exact")

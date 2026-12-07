@@ -1,6 +1,3 @@
-// INPUT: Real Hub service fixtures, MyGo headless input/layout and actual composer state
-// OUTPUT: Explicit bounded drafts, truthful policy/target overlays and native toolbar geometry regressions
-// POS: [L7 Hub UI] No OS window, external engine, model request or invented permission grant
 //go:build desktop
 
 package hubdesktop

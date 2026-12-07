@@ -1,6 +1,3 @@
-// INPUT: context, errors, agent/core Plugin and BeforeModel, kernel/abi session records, llm/wire, engine.Interjection
-// OUTPUT: InterjectionPlugin: the BeforeModel middleware that commits interjected user messages at the next model boundary and reports their delivery
-// POS: [L7 Alva product adapter] Interjection stays out of the kernel loop: a middleware appends the message to the native log and to this request, then the adapter emits InputDelivered
 package alva
 
 import (

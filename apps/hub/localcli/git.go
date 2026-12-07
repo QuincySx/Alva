@@ -1,6 +1,3 @@
-// INPUT: The same login-shell/process/well-known search directories as Detect, the macOS developer directory (`xcode-select -p`) and `git --version`
-// OUTPUT: DetectGit producing one hub.GitCandidate; a real Git is preferred and the macOS /usr/bin/git shim is never run
-// POS: [L7 Hub product] Locates an absolute Git executable for the user's explicit approval; reads no Git configuration, repository or credential
 package localcli
 
 import (

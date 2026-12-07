@@ -1,6 +1,3 @@
-// INPUT: Real SQLite history, version switching, and saved worktree tab metadata.
-// OUTPUT: Regression coverage for fast replies, visible versions and open-tab summaries.
-// POS: [L7 SQLite tests] Records deterministic product facts without running an engine.
 package sqlite
 
 import (
@@ -11,6 +8,7 @@ import (
 )
 
 func TestNavigationAttentionUsesCommittedReplyAndVisibleVersion(t *testing.T) {
+	t.Parallel()
 	store := newStore(t)
 	ctx := t.Context()
 	session, turns := threeTurns(t, store)
@@ -63,6 +61,7 @@ func TestNavigationAttentionUsesCommittedReplyAndVisibleVersion(t *testing.T) {
 }
 
 func TestNavigationAttentionSummarizesOnlyOpenWorktreeTabs(t *testing.T) {
+	t.Parallel()
 	store := newStore(t)
 	ctx := t.Context()
 	repo := developerRepositoryFixture(t, store)

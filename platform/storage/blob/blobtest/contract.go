@@ -1,6 +1,3 @@
-// INPUT: testing, contexts and the public immutable blob.Store contract.
-// OUTPUT: Run reusable immutable-byte conformance for caller-selected implementations.
-// POS: [storage contract testing] Backend authors verify publication and bounded reads without importing an adapter.
 package blobtest
 
 import (

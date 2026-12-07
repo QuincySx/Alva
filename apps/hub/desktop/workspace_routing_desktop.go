@@ -1,6 +1,3 @@
-// INPUT: Saved branches, configured route snapshots and existing explicit fallback service actions.
-// OUTPUT: Reachable advanced route/history selection and account/billing-aware fallback approval or removal.
-// POS: [L7 Hub UI] Keeps prior execution controls available while the everyday workspace stays focused.
 //go:build desktop
 
 package hubdesktop

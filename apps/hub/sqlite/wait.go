@@ -1,6 +1,3 @@
-// INPUT: Explicit product wait controls and the existing Hub SQLite transaction authority.
-// OUTPUT: WaitStore implementation with same-Turn/new-Attempt resume and reviewed abandonment.
-// POS: [L7 storage] Persists product routing only; native checkpoint bodies remain in supplied session storage.
 package sqlite
 
 import (

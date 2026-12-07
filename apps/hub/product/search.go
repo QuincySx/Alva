@@ -1,6 +1,3 @@
-// INPUT: context, sync, time and the hub MessageSearchStore port
-// OUTPUT: SearchService: bounded message search pages, archived marks for any result and the cancellable background owner of the message-index backfill
-// POS: [L7 Hub product] Global search entry for desktop/HTTP/CLI; never reads a whole session, never executes, never rewrites history
 package product
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: The K2 review findings: tooltip Escape inside overlays, radio grouping, real toasts, tab/row/nav semantics, naming and dialog sizing.
-// OUTPUT: One regression test per finding.
-// POS: [L7 Kit tests] Severe findings (tooltip Escape, RadioGroup, toast parity) are also mutation-verified.
 //go:build desktop
 
 package kit

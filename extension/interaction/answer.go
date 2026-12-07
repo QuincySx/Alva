@@ -1,6 +1,3 @@
-// INPUT: encoding/json, unicode/utf8 and kernel/abi.
-// OUTPUT: AnswerReceivedError, typed AnswerRecovery and versioned answered-but-unsaved evidence.
-// POS: [L4 extension] Existing error settlement retains question correlation without repeating human interaction.
 package interaction
 
 import (

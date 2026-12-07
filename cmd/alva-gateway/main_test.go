@@ -1,6 +1,3 @@
-// INPUT: Explicit stdin fixtures, process context and a private local HTTP upstream
-// OUTPUT: No-discovery token/config validation and real headless startup/shutdown regression tests
-// POS: [L6 application] Exercise Gateway executable ownership without starting user applications or paid model calls
 package main
 
 import (

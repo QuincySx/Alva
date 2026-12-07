@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, errors, testing, kernel/abi, llm/wire.
-// OUTPUT: Atomic actual-child/link, ownership and metadata-only ancestry regressions.
-// POS: [platform / durable storage] Child creation never fabricates a causal parent intent or acquires another session's history authority.
 package session
 
 import (
@@ -15,6 +12,7 @@ import (
 )
 
 func TestCreateChildRequiresActualIntentAndCommitsExactLinkAtomically(t *testing.T) {
+	t.Parallel()
 	repo, parent := repoSession(t)
 	ctx := context.Background()
 	if _, err := repo.CreateChild(ctx, "owner", parent.ID(), "child", "run", "call", "scope"); err == nil {
@@ -80,6 +78,7 @@ func TestCreateChildRequiresActualIntentAndCommitsExactLinkAtomically(t *testing
 }
 
 func TestResolveChildLinkReadsOnlyBoundedLinkAndMetadata(t *testing.T) {
+	t.Parallel()
 	repo, parent := repoSession(t)
 	ctx := context.Background()
 	intent := abi.BuiltinRecord(abi.SessionRecord{Kind: abi.RecordToolIntent, ToolIntent: &abi.ToolIntent{RunID: "run", Call: wire.ToolCall{ID: "call", Name: "agent", Arguments: json.RawMessage(`{"task":"original body need not be read"}`)}}})
@@ -130,6 +129,7 @@ func TestResolveChildLinkReadsOnlyBoundedLinkAndMetadata(t *testing.T) {
 }
 
 func TestParentLinkDoesNotInventOrScanOldMetadataRelations(t *testing.T) {
+	t.Parallel()
 	repo, parent := repoSession(t)
 	ctx := context.Background()
 	if _, err := repo.Create(ctx, "owner", "metadata-only-child", parent.ID()); err != nil {

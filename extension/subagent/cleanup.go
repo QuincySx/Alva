@@ -1,6 +1,3 @@
-// INPUT: context, errors and sync.
-// OUTPUT: Plugin.Close/CleanupComplete and retained exact child cleanup owners.
-// POS: [L4 extension] Keeps unfinished child resources reachable until physical cleanup completes.
 package subagent
 
 import (

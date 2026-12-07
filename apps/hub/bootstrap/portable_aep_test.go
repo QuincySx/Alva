@@ -1,6 +1,3 @@
-// INPUT: Checked-in JavaScript and independently compiled WASIp1 plugins, pinned Hub settings and real assembly.
-// OUTPUT: Inspect/approve without execution, next-turn actual protocol callbacks, durable facts and joined cleanup.
-// POS: [L7 Hub product] Verifies both external plugin forms reach the same product recipe without kernel changes.
 package bootstrap
 
 import (
@@ -19,6 +16,7 @@ import (
 )
 
 func TestPortableAEPPinsNextTurnActualLaunchAndCleanup(t *testing.T) {
+	t.Parallel()
 	for _, runtime := range []string{"javascript", "wasm"} {
 		t.Run(runtime, func(t *testing.T) {
 			root, err := filepath.Abs("../../..")

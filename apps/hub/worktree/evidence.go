@@ -1,6 +1,3 @@
-// INPUT: Managed Worker/base identity, literal file hashes and explicitly requested fixed Git diff command
-// OUTPUT: Bounded private patch evidence and permission-preserving checked adoption without commits or resets
-// POS: [L7 Hub product] Product owner must hold both workspace-exclusive leases and durable adopting status before Apply
 package worktree
 
 import (

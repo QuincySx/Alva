@@ -1,6 +1,3 @@
-// INPUT: context, filepath, strings, testing, storage/session, agent/context, kernel/abi, llm/wire
-// OUTPUT: Native Source and explicit ContextSystem co-assembly integration regression
-// POS: [L5 harness testing] Proves source selection does not replace independent working-set lifecycle policies.
 package harness
 
 import (

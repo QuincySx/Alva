@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, errors, testing, time, agent/abi, agent/context, kernel/abi, kernel/bus, llm/wire
-// OUTPUT: Real spawn tree, direct-parent grants, board isolation and communication lifecycle regressions
-// POS: [L3 capability library] Exercises scoped capabilities without native sessions, providers or parent history inheritance.
 package scope
 
 import (

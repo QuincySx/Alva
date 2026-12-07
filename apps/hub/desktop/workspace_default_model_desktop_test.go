@@ -1,6 +1,3 @@
-// INPUT: A connections-only product service with real connection/preference owners, the headless native window and optional ALVA_F3_SCREENSHOT_DIR
-// OUTPUT: First-connection return to the original draft, route adoption by the unchosen new task, explicit-choice retention, the 默认模型 selector and the unavailable-default prompt
-// POS: [L7 Hub UI test] New work follows the new-task route only while it has no route of its own; nothing silently switches
 //go:build desktop
 
 package hubdesktop

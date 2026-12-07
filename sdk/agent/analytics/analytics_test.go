@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, errors, sync, testing, time, agent/abi, agent/core, kernel/abi, llm/wire
-// OUTPUT: Nonblocking bounded telemetry and real lifecycle/usage regressions
-// POS: [L3 capability library] Proves optional telemetry is live without becoming authority or affecting model/tool results.
 package analytics
 
 import (

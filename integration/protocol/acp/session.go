@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, errors, filepath, strings, sync, unicode/utf8, kernel/abi, llm/wire
-// OUTPUT: Session, NewSession, LoadSession, ResumeSession, ListSessions, Prompt, Cancel, NextUpdate and permission callback dispatch
-// POS: [integration / external protocol] Explicit turn ownership, late approval rejection and peer-confirmed cancellation.
 package acp
 
 import (

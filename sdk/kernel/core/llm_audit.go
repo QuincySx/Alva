@@ -1,6 +1,3 @@
-// INPUT: time, kernel/abi and llm/wire stream metadata.
-// OUTPUT: Body-free StreamObservation counters without durable encoding policy.
-// POS: [L2 kernel runtime] Measures a logical model stream for an explicitly installed optional observer.
 package core
 
 import (

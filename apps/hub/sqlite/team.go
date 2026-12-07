@@ -1,6 +1,3 @@
-// INPUT: Shared product SQL transactions, Hub team contracts and durable session routing
-// OUTPUT: Independent Worker sessions, branch/owner-checked typed FIFO claims, lifecycle and terminal receipts
-// POS: [L7 Hub product] Team facts share product.sqlite; native execution records stay in their own owner-scoped repository
 package sqlite
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: Optional shared navigation ports and the product's explicit managed workspace location.
-// OUTPUT: Validated cold project/session pages, bounded global automation snapshots, sidebar activity and the remembered last-shown session.
-// POS: [L7 product facade] Reuses stored facts without filesystem scans, new execution or credential discovery.
 package product
 
 import (

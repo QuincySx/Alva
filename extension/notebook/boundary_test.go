@@ -1,6 +1,3 @@
-// INPUT: Standalone notebook argument bytes and strict native cell-edit decoder.
-// OUTPUT: Duplicate and incorrectly cased edit fields reject before any file transformation.
-// POS: [L4 extension] Notebook mutation has one exact model-selected cell and source.
 package notebook
 
 import (

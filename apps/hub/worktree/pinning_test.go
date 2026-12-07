@@ -1,6 +1,3 @@
-// INPUT: Actual pinned directory handles, renamed ancestors and late registered owned process barriers
-// OUTPUT: No internal-symlink retargeting and truthful Close retry after a child missed the first snapshot
-// POS: [L7 Hub product] Temporary fixtures only; final hash-to-rename races with noncooperating external writers remain documented
 package worktree
 
 import (
@@ -14,6 +11,7 @@ import (
 )
 
 func TestPinnedParentCannotRetargetReadsOrReplacementThroughInternalSymlink(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	for _, name := range []string{"original", "other"} {
 		if err := os.Mkdir(filepath.Join(dir, name), 0700); err != nil {
@@ -68,6 +66,7 @@ func TestPinnedParentCannotRetargetReadsOrReplacementThroughInternalSymlink(t *t
 	}
 }
 func TestCloseRetainsLateRegisteredActualChildAndRootUntilExplicitRetry(t *testing.T) {
+	t.Parallel()
 	m, _ := managerFixture(t)
 	end, err := m.begin()
 	if err != nil {

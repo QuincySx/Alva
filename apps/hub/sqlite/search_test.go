@@ -1,6 +1,3 @@
-// INPUT: Real private SQLite product stores with ordinary Turns, version lines, soft deletes, a failing trigger and hand-dropped index tables
-// OUTPUT: FTS5 trigram index presence, in-transaction indexing/rollback, keyset paging, cancellation, deleted/line exclusion, archived marks and resumable backfill regressions
-// POS: [L7 Hub product storage test] Proves search reads only committed user/assistant text in bounded pages and never changes history rows
 package sqlite
 
 import (
@@ -129,6 +126,7 @@ func indexRows(t *testing.T, s *Store, session string) int {
 }
 
 func TestMessageSearchUsesAContentlessFTS5TrigramIndex(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	var definition string
 	if err := s.db.QueryRow(`SELECT sql FROM sqlite_master WHERE name='hub_message_fts'`).Scan(&definition); err != nil {
@@ -146,6 +144,7 @@ func TestMessageSearchUsesAContentlessFTS5TrigramIndex(t *testing.T) {
 }
 
 func TestMessageSearchIndexesCommittedUserAndAssistantTextInTheSameTransaction(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	ctx := context.Background()
 	session, err := s.CreateSession(ctx, "登录排查", t.TempDir(), target("alva"))
@@ -221,6 +220,7 @@ func TestMessageSearchIndexesCommittedUserAndAssistantTextInTheSameTransaction(t
 }
 
 func TestMessageSearchPagesNewestFirstWithoutGapsOrRepeats(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	ctx := context.Background()
 	want := map[uint64]bool{}
@@ -298,6 +298,7 @@ func TestMessageSearchPagesNewestFirstWithoutGapsOrRepeats(t *testing.T) {
 }
 
 func TestMessageSearchHonoursCancellationAndBounds(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	session, err := s.CreateSession(context.Background(), "取消", t.TempDir(), target("alva"))
 	if err != nil {
@@ -320,6 +321,7 @@ func TestMessageSearchHonoursCancellationAndBounds(t *testing.T) {
 }
 
 func TestMessageSearchForgetsSoftDeletedSessionsWithoutTouchingHistory(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	ctx := context.Background()
 	keep, err := s.CreateSession(ctx, "保留", t.TempDir(), target("alva"))
@@ -371,6 +373,7 @@ func TestMessageSearchForgetsSoftDeletedSessionsWithoutTouchingHistory(t *testin
 }
 
 func TestMessageSearchFollowsTheCurrentVersionLine(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	ctx := context.Background()
 	session, claims := threeTurns(t, s)
@@ -400,6 +403,7 @@ func TestMessageSearchFollowsTheCurrentVersionLine(t *testing.T) {
 }
 
 func TestMessageSearchMarksSessionsOfArchivedConversationTabs(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	ctx := context.Background()
 	archived, err := s.CreateSession(ctx, "已关闭的标签", t.TempDir(), target("alva"))
@@ -438,6 +442,7 @@ func TestMessageSearchMarksSessionsOfArchivedConversationTabs(t *testing.T) {
 }
 
 func TestMessageBackfillIndexesExistingHistoryResumablyWithoutChangingIt(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := filepath.Join(t.TempDir(), "private")
 	s, err := Open(ctx, dir)

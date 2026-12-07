@@ -1,6 +1,3 @@
-// INPUT: Real product service fixture with the local Alva engine
-// OUTPUT: Title-rule table, rename/pin/delete service rules and the stopped-reply Continue action
-// POS: [L7 Hub product] Management and Continue go through the narrow Conversations/Turns services; no windows or external engines
 package product
 
 import (
@@ -13,6 +10,7 @@ import (
 )
 
 func TestSessionTitleIsOneRule(t *testing.T) {
+	t.Parallel()
 	long := strings.Repeat("字", 40)
 	for _, c := range []struct{ explicit, prompt, want string }{
 		{"", "  first line  \nsecond", "first line"},
@@ -50,6 +48,7 @@ func TestSessionTitleIsOneRule(t *testing.T) {
 }
 
 func TestConversationManagementRules(t *testing.T) {
+	t.Parallel()
 	s, _ := fixture(t)
 	ctx := t.Context()
 	a, err := s.Create(ctx, "alpha", "")
@@ -105,6 +104,7 @@ func TestConversationManagementRules(t *testing.T) {
 }
 
 func TestContinueOnlyAfterAStoppedReply(t *testing.T) {
+	t.Parallel()
 	s, requests := fixture(t)
 	ctx := t.Context()
 	p, err := s.Create(ctx, "continue", "")

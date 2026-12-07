@@ -1,6 +1,3 @@
-// INPUT: Kit Input, TextArea and Field under ui.Tester with real typing, Tab focus and forced states.
-// OUTPUT: Interaction, geometry and pixel proof for the Input and TextArea states of the design (Default/Focus/Error/Disabled/Loading/ErrorFocus/ReadOnly).
-// POS: [L7 Kit tests] Pixel checks read the border row of the control box, so a regression in the 1px/2px role colors fails here.
 //go:build desktop
 
 package kit

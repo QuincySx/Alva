@@ -1,6 +1,3 @@
-// INPUT: context, errors, extension/subagent live children and engine ChildRun
-// OUTPUT: ownedRunner Children (with each child reply draft)/StopChild satisfying alva.ChildRunner for the attempt's own sub-agent plugin
-// POS: [L7 Hub product] Exposes the attempt's actual direct sub-agents to the execution owner; never starts, restores or detaches a child
 package bootstrap
 
 import (

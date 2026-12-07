@@ -1,6 +1,3 @@
-// INPUT: Trusted per-attempt shell configuration, actual native session authority and explicit application lifetime
-// OUTPUT: Sessions registry with its OwnedSession list, per-attempt Lease, scoped job status/Stop and snapshot-based interruption recovery
-// POS: [L4 extension] Explicit product resource owner keeps successful background jobs across turns; no daemon/PID adoption or replay.
 package shell
 
 import (

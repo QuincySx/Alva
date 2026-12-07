@@ -1,6 +1,3 @@
-// INPUT: Real private SQLite product stores, a v9 database rebuilt by hand, and ordinary Turns with Alva/other engine branches
-// OUTPUT: v10/v11 migration, version line creation/switching/visibility, segmented history, handoff and fork regressions
-// POS: [L7 Hub product] Proves a version never loses or leaks history: the visible lines read exactly their Turns, and a session without versions reads as before
 package sqlite
 
 import (
@@ -92,6 +89,7 @@ func threeTurns(t *testing.T, s *Store) (hub.Session, []hub.Claim) {
 }
 
 func TestEditCreatesVersionLineAndHidesTheOldOne(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	ctx := context.Background()
 	session, claims := threeTurns(t, s)
@@ -162,6 +160,7 @@ func TestEditCreatesVersionLineAndHidesTheOldOne(t *testing.T) {
 }
 
 func TestRegenerateKeepsPromptAndAddsAVersion(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	ctx := context.Background()
 	session, claims := threeTurns(t, s)
@@ -184,6 +183,7 @@ func TestRegenerateKeepsPromptAndAddsAVersion(t *testing.T) {
 }
 
 func TestVersionsRefuseTurnsThatCannotHaveThem(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	ctx := context.Background()
 	session, claims := threeTurns(t, s)
@@ -234,6 +234,7 @@ func TestVersionsRefuseTurnsThatCannotHaveThem(t *testing.T) {
 }
 
 func TestTeamLeadSessionsHaveNoVersions(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	ctx := context.Background()
 	session, claims := threeTurns(t, s)
@@ -247,6 +248,7 @@ func TestTeamLeadSessionsHaveNoVersions(t *testing.T) {
 }
 
 func TestNewVersionForksNativelyOrFallsBackToTheIndex(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	ctx := context.Background()
 	session, claims := threeTurns(t, s)
@@ -307,6 +309,7 @@ func TestNewVersionForksNativelyOrFallsBackToTheIndex(t *testing.T) {
 }
 
 func TestVersionHandoffIndexesOnlyTheVisibleLine(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	ctx := context.Background()
 	session, claims := threeTurns(t, s)
@@ -333,6 +336,7 @@ func TestVersionHandoffIndexesOnlyTheVisibleLine(t *testing.T) {
 }
 
 func TestSelectVersionOnlyWhenIdleAndRestoresItsBranch(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	ctx := context.Background()
 	session, claims := threeTurns(t, s)
@@ -372,6 +376,7 @@ func TestSelectVersionOnlyWhenIdleAndRestoresItsBranch(t *testing.T) {
 }
 
 func TestLineBudgetAndBranchesPerVersion(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	ctx := context.Background()
 	session, err := s.CreateSession(ctx, "budget", t.TempDir(), target("alva"))
@@ -414,6 +419,7 @@ func TestLineBudgetAndBranchesPerVersion(t *testing.T) {
 }
 
 func TestForkSessionCarriesOriginAndNativeIntent(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	ctx := context.Background()
 	session, claims := threeTurns(t, s)
@@ -463,6 +469,7 @@ func TestForkSessionCarriesOriginAndNativeIntent(t *testing.T) {
 }
 
 func TestForkSessionFromAnotherVersionKeepsOnlyItsHistory(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	ctx := context.Background()
 	session, claims := threeTurns(t, s)
@@ -510,6 +517,7 @@ func legacyV9(t *testing.T, dir string) {
 }
 
 func TestSchemaTenAndElevenMigrateV9WithoutLosingFacts(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := filepath.Join(t.TempDir(), "private")
 	store, err := Open(ctx, dir)
@@ -592,6 +600,7 @@ func TestSchemaTenAndElevenMigrateV9WithoutLosingFacts(t *testing.T) {
 }
 
 func TestSchemaElevenMigrationFailureRollsBackBothVersions(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := filepath.Join(t.TempDir(), "private")
 	store, err := Open(ctx, dir)
@@ -635,6 +644,7 @@ func TestSchemaElevenMigrationFailureRollsBackBothVersions(t *testing.T) {
 }
 
 func TestContinueTurnsHaveNoVersions(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	ctx := context.Background()
 	session, _ := threeTurns(t, s)
@@ -691,6 +701,7 @@ func referencedTurn(t *testing.T, s *Store, id string, input hub.ComposerTurnInp
 }
 
 func TestForkAnchorIsFixedFromFactsThatNeverChange(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	ctx := context.Background()
 	session, err := s.CreateSession(ctx, "anchor", t.TempDir(), target("alva"))
@@ -761,6 +772,7 @@ func TestForkAnchorIsFixedFromFactsThatNeverChange(t *testing.T) {
 }
 
 func TestRecordedForkCutSurvivesAFailedStartAndSwitchingVersions(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	ctx := context.Background()
 	session, _ := s.CreateSession(ctx, "stable", t.TempDir(), target("alva"))
@@ -801,6 +813,7 @@ func TestRecordedForkCutSurvivesAFailedStartAndSwitchingVersions(t *testing.T) {
 }
 
 func TestDegradeForkTurnsTheIntentIntoTheIndexInOneTransaction(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	ctx := context.Background()
 	session, _ := s.CreateSession(ctx, "degrade", t.TempDir(), target("alva"))
@@ -834,6 +847,7 @@ func TestDegradeForkTurnsTheIntentIntoTheIndexInOneTransaction(t *testing.T) {
 }
 
 func TestForkAnchorTakesTheEarliestNativeTurnOfARetriedTurn(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	ctx := context.Background()
 	session, _ := s.CreateSession(ctx, "retried", t.TempDir(), target("alva"))

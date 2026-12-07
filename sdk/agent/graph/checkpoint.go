@@ -1,6 +1,3 @@
-// INPUT: context, errors, sort, sync
-// OUTPUT: Checkpoint, CheckpointSaver, MemoryCheckpointSaver, NewMemoryCheckpointSaver
-// POS: [L3 capability library] Typed detached graph checkpoints carrying state and exact next frontier without implicit execution replay.
 package graph
 
 import (

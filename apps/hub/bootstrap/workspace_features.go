@@ -1,6 +1,3 @@
-// INPUT: Explicit Git/savepoint launch flags, the saved hub.WorkspaceFeatures, localcli Git detection and the Application's Git owner and savepoint recorder
-// OUTPUT: The pre-runtime Git owner/savepoint plan used by Open (flags win, saved choices otherwise) and the WorkspaceFeaturesService wiring
-// POS: [L7 Hub product] Saved "Git 与改动保存点" choices become the same worktree.Manager and TurnChangesService as --git-executable/--git-host-approved and --turn-changes; nothing runs here
 package bootstrap
 
 import (

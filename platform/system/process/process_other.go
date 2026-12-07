@@ -1,6 +1,3 @@
-// INPUT: os/exec, errors
-// OUTPUT: Explicit unsupported-platform result
-// POS: [platform / OS primitive] Refuse unsafe managed subprocesses until platform ownership is implemented
 //go:build !unix && !windows
 
 package process

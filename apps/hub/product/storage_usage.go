@@ -1,6 +1,3 @@
-// INPUT: The application data directory and a bounded, symlink-free directory walk
-// OUTPUT: StorageUsage/StorageArea per area (sessions, savepoints, pending attachments, local engines, other) and HubService.StorageUsage
-// POS: [L7 Hub product] Read-only measurement; never deletes, cleans, opens databases or follows links out of the data directory
 package product
 
 import (

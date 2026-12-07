@@ -1,6 +1,3 @@
-// INPUT: Native developer controls, an actual local provider route and explicit report paths.
-// OUTPUT: End-to-end audit setup, live guidance, exact artifact capture, report history and optional review screenshots.
-// POS: [L7 Hub UI tests] Drives the normal desktop entry with local inference and compares verified reports offline.
 //go:build desktop
 
 package hubdesktop

@@ -1,6 +1,3 @@
-// INPUT: product.HubService RuntimeCount/RuntimeSnapshot/RuntimeAction read on the page's existing poll, the workspace shell, sub-agent view and Settings navigation, Alva Kit components and design tokens
-// OUTPUT: The sidebar 运行状态 indicator, the 运行状态 main view (58: stoppable tasks, sub-agents and background commands; engines, MCP servers and background work; 58c empty states) and the 58b stop-task confirmation
-// POS: [L7 Hub UI] Observation only: opening, refreshing or leaving the view stops nothing; only 停止/停用 call the product, and a stop shows 已停止 only after the owner's real cleanup
 //go:build desktop
 
 package hubdesktop

@@ -1,6 +1,3 @@
-// INPUT: context, fmt, io, strings, testing, llm/wire.
-// OUTPUT: Four actual raw protocol usage absent/null/explicit-zero/nonzero and cumulative cache-presence regressions.
-// POS: [integration / model transport] Never infer reported cache usage from a normalized numeric zero.
 package provider
 
 import (

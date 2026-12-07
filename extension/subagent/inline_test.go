@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, errors, strings, testing, agent/core, kernel/abi and llm/wire.
-// OUTPUT: Small child answers delivered inline, large ones truncated with a reference, child failures as results.
-// POS: [L4 extension] Proves the parent model reads the child's answer without a second reference read.
 package subagent
 
 import (

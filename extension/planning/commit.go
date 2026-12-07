@@ -1,6 +1,3 @@
-// INPUT: encoding/json, errors, unicode/utf8 and kernel/abi.
-// OUTPUT: CommittedError, typed CommittedReceipt and versioned recovery facts for a known completed mutation.
-// POS: [L4 extension] Recovery information survives the existing kernel error path without replay or kernel changes.
 package planning
 
 import (

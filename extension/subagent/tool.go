@@ -1,6 +1,3 @@
-// INPUT: bytes, context, encoding/json, errors, fmt, io, strings, time, unicode/utf8, agent/abi, kernel/abi, llm/wire, platform/system/strictjson.
-// OUTPUT: ErrChildCleanup and ErrChildCompletion for non-recoverable child finalization failures; live child tracking and the stopped receipt of a child ended by StopChild.
-// POS: [L4 extension] Delegation executes SDK-backed children inline and never relabels copied parent capabilities or unclosed work as complete.
 package subagent
 
 import (

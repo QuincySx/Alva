@@ -1,6 +1,3 @@
-// INPUT: Explicit private directory, SQLite host plumbing and shared binding contracts.
-// OUTPUT: Open and Store implementing owner/workspace create-or-verify identity bindings.
-// POS: [storage adapter] Retains external runtime routing metadata without owning runtime execution or choosing its consumers.
 package bindings
 
 import (

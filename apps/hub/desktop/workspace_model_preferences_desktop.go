@@ -1,6 +1,3 @@
-// INPUT: Explicit native model favorites, shared defaults and session override drafts.
-// OUTPUT: Scoped model saves, preserved conflicts, clear/reload and immutable next-Attempt options.
-// POS: [L7 Hub UI] Saving never selects a route or starts a Turn; physical saves guard window closure.
 //go:build desktop
 
 package hubdesktop

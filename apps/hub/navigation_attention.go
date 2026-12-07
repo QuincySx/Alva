@@ -1,6 +1,3 @@
-// INPUT: Session and worktree identities, committed history sequence and engine outcome.
-// OUTPUT: Bounded sidebar activity projection, viewed-reply receipts and their optional store port.
-// POS: [L7 Hub product] Reply identities and open tab membership; owns no history or execution.
 package hub
 
 import (

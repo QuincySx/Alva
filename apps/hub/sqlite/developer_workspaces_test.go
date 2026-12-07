@@ -1,6 +1,3 @@
-// INPUT: Real private SQLite, canonical temporary workspaces and existing home-draft/session policies.
-// OUTPUT: Import/tab CAS/reopen/budget and atomic first-Send retry/rollback regressions without execution.
-// POS: [L7 SQLite adapter tests] Proves durable developer metadata never invents samples or starts a model.
 package sqlite
 
 import (
@@ -19,6 +16,7 @@ import (
 const developerTime = int64(1_760_000_000_000)
 
 func TestConversationTabOwnerAndOrdinaryNavigationStayDistinct(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	repository := developerRepositoryFixture(t, s)
 	scope := hub.WorktreeScope{RepositoryID: repository.ID, Path: repository.Path}
@@ -140,6 +138,7 @@ func developerRepositoryFixtureNamed(t *testing.T, store *Store, id string) hub.
 }
 
 func TestConversationTabsIdentityCannotCrossRepositoryOrWorktreeScopes(t *testing.T) {
+	t.Parallel()
 	store := newStore(t)
 	firstRepository := developerRepositoryFixture(t, store)
 	secondRepository := developerRepositoryFixtureNamed(t, store, "repository-second")
@@ -171,6 +170,7 @@ func TestConversationTabsIdentityCannotCrossRepositoryOrWorktreeScopes(t *testin
 }
 
 func TestConversationTabsArchiveKeepsIdentityAndPersistedTabsCannotBeRemoved(t *testing.T) {
+	t.Parallel()
 	store := newStore(t)
 	repository := developerRepositoryFixture(t, store)
 	scope := hub.WorktreeScope{RepositoryID: repository.ID, Path: repository.Path}
@@ -215,6 +215,7 @@ func draftConversationTab(id, title string, selected int64) hub.ConversationTab 
 }
 
 func TestDeveloperRepositoryImportIsExplicitAndPathCommonRootIdempotent(t *testing.T) {
+	t.Parallel()
 	store := newStore(t)
 	repository := developerRepositoryFixture(t, store)
 	again, err := store.ImportDeveloperRepository(t.Context(), hub.DeveloperRepository{
@@ -238,6 +239,7 @@ func TestDeveloperRepositoryImportIsExplicitAndPathCommonRootIdempotent(t *testi
 }
 
 func TestConversationTabsCASOrderArchiveSelectionAndReopen(t *testing.T) {
+	t.Parallel()
 	directory := filepath.Join(t.TempDir(), "private")
 	store, err := Open(t.Context(), directory)
 	if err != nil {
@@ -311,6 +313,7 @@ func TestConversationTabsCASOrderArchiveSelectionAndReopen(t *testing.T) {
 }
 
 func TestConversationTabsRejectForeignSessionAndBoundedMetadataBudget(t *testing.T) {
+	t.Parallel()
 	store := newStore(t)
 	repository := developerRepositoryFixture(t, store)
 	scope := hub.WorktreeScope{RepositoryID: repository.ID, Path: repository.Path}
@@ -339,6 +342,7 @@ func TestConversationTabsRejectForeignSessionAndBoundedMetadataBudget(t *testing
 }
 
 func TestConversationTabsSaveOnlyPreservesValidFirstSendBindings(t *testing.T) {
+	t.Parallel()
 	store := newStore(t)
 	repository := developerRepositoryFixture(t, store)
 	scope := hub.WorktreeScope{RepositoryID: repository.ID, Path: repository.Path}
@@ -393,6 +397,7 @@ func TestConversationTabsSaveOnlyPreservesValidFirstSendBindings(t *testing.T) {
 }
 
 func TestConversationTabFirstSendIsAtomicIdempotentAndNeverStartsTurn(t *testing.T) {
+	t.Parallel()
 	store := newStore(t)
 	repository := developerRepositoryFixture(t, store)
 	scope := hub.WorktreeScope{RepositoryID: repository.ID, Path: repository.Path}
@@ -443,6 +448,7 @@ func TestConversationTabFirstSendIsAtomicIdempotentAndNeverStartsTurn(t *testing
 }
 
 func TestConversationTabAdmissionRequiresCurrentDraftAndRollsBackEveryFactOnFailure(t *testing.T) {
+	t.Parallel()
 	store := newStore(t)
 	repository := developerRepositoryFixture(t, store)
 	scope := hub.WorktreeScope{RepositoryID: repository.ID, Path: repository.Path}
@@ -487,6 +493,7 @@ func TestConversationTabAdmissionRequiresCurrentDraftAndRollsBackEveryFactOnFail
 }
 
 func TestDeveloperWorkspacesSchemaEightMigrationAndFailurePreserveVersionSeven(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	for _, broken := range []bool{false, true} {
 		directory := filepath.Join(t.TempDir(), "v7")
@@ -566,6 +573,7 @@ func TestDeveloperWorkspacesSchemaEightMigrationAndFailurePreserveVersionSeven(t
 // Closing tabs releases their slot: a worktree whose 1024 tabs were all
 // archived can open a new one (formerly the budget was a lifetime cap).
 func TestArchivedConversationTabsDoNotExhaustTheOpenTabBudget(t *testing.T) {
+	t.Parallel()
 	store := newStore(t)
 	repository := developerRepositoryFixture(t, store)
 	scope := hub.WorktreeScope{RepositoryID: repository.ID, Path: repository.Path}

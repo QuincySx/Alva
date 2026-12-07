@@ -1,6 +1,3 @@
-// INPUT: ToolActivity, Approval, Question and QuestionOption under ui.Tester with real clicks and keys.
-// OUTPUT: Proof of expansion callbacks, decision gating, busy exposure without repeat, status rendering and keyboard reachability.
-// POS: [L7 Kit blocks tests] The cards never decide safety; these tests pin that they cannot fire twice and always stay named and focusable.
 //go:build desktop
 
 package blocks

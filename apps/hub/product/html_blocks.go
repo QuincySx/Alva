@@ -1,6 +1,3 @@
-// INPUT: UTF-8 HTML, a session branch and pinned, bounded project-file reads.
-// OUTPUT: HTMLBlock, ParseHTMLBlock, ReadWorkspaceHTML, HTMLPreviewDocument, HTMLPreviewCSP, HTMLPreviewSandbox, HTMLPreviewContentRules, HTMLInstructions and the size limits
-// POS: [L7 Hub product] The one HTML block contract: what a model may emit, how it is checked, and the offline document and rules wrapped around it before any WebView sees it
 package product
 
 import (

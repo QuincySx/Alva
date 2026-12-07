@@ -1,6 +1,3 @@
-// INPUT: Actual local audiovisual decoder fixtures and deliberately malformed PCM envelopes
-// OUTPUT: Real audio extraction/resampling, 60-second bound, canonical validation and provenance regressions
-// POS: [platform / OS primitive] Tests create no audio device, user media access or model request
 package media
 
 import (

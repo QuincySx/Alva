@@ -1,6 +1,3 @@
-// INPUT:  testing, MyGo ui.Tester, native presentation state/view
-// OUTPUT: headless native input and presentation regression tests
-// POS: [L6 application]    Proves native view input without launching a window or external services
 //go:build desktop
 
 package chat

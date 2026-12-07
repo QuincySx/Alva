@@ -1,6 +1,3 @@
-// INPUT: encoding/json, errors, io, math and bounded pure message data
-// OUTPUT: Module envelopes, Decode, Table and Chart validation
-// POS: [L6 application] Versioned trusted-renderer data boundary distinct from executable Agent Plugins
 package modules
 
 import (

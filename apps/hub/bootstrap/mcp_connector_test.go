@@ -1,6 +1,3 @@
-// INPUT: Real Hub assembly with an in-memory vault, same-binary stdio MCP child and a local fake OAuth/MCP server
-// OUTPUT: Probe, application-scope assembly, OAuth authorize/refresh/revoke and no-plaintext-on-disk regressions
-// POS: [L7 Hub assembly] OAuth runs only against 127.0.0.1 fixtures; tokens live in the vault, never the data directory
 package bootstrap
 
 import (
@@ -53,6 +50,7 @@ func saveApplicationMCP(t *testing.T, app *Application, scope product.SettingsSc
 }
 
 func TestMCPProbeListsToolsOnlyForApprovedWorkspace(t *testing.T) {
+	t.Parallel()
 	app, _ := connectorApp(t, keychain.NewMemory())
 	ctx := context.Background()
 	session, err := app.Service.Create(ctx, "probe", t.TempDir())
@@ -93,6 +91,7 @@ func TestMCPProbeListsToolsOnlyForApprovedWorkspace(t *testing.T) {
 }
 
 func TestApplicationMCPReachesTheAttemptOnlyWithWorkspaceApproval(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	var app *Application
 	var calls int
@@ -266,6 +265,7 @@ func followBrowser(t *testing.T) func(string) error {
 }
 
 func TestMCPOAuthTokensStayInTheVaultAndRefreshAndRevoke(t *testing.T) {
+	t.Parallel()
 	vault := keychain.NewMemory()
 	app, directory := connectorApp(t, vault)
 	fake, server := newFakeOAuthMCP(t)
@@ -348,6 +348,7 @@ func TestMCPOAuthTokensStayInTheVaultAndRefreshAndRevoke(t *testing.T) {
 }
 
 func TestMCPOAuthRefusesWithoutAKeychain(t *testing.T) {
+	t.Parallel()
 	connector := newMCPConnector(nil)
 	connector.open = func() (keychain.Vault, error) { return nil, keychain.ErrUnsupported }
 	server := hub.MCPServer{ID: "remote", Transport: hub.MCPTransportHTTP, URL: "https://mcp.example.test/mcp", Auth: hub.MCPAuthOAuth}

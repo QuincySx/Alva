@@ -1,6 +1,3 @@
-// INPUT: apps/hub/bootstrap real assembly with local stores, product HubService/Transcripts/Traces and a fakeModel endpoint
-// OUTPUT: scenario harness: open/reopen one data directory, wait for settled Turns, read blocks, trace steps, history and pending interactions
-// POS: [scenario harness] Drives the Hub only through the product entry points the desktop and HTTP server use.
 package scenarios
 
 import (

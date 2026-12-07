@@ -1,6 +1,3 @@
-// INPUT: Native signed/refusal/tool JSON and cumulative Gemini candidate/thought/tool-prompt counters.
-// OUTPUT: Exact numeric/case loss gates and inclusive native/cross-protocol usage regressions.
-// POS: [integration / protocol codec] Independent review counterexamples remain executable without network or fabricated success.
 package codec
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: Explicit JS/Python/WASM manifests and real private Hub product settings.
-// OUTPUT: Runtime binding, inspect-without-execute, approval and immutable pin acceptance.
-// POS: [L7 Hub product] Selection controls components; invalid modes never fall back to native execution.
 package product
 
 import (
@@ -14,6 +11,7 @@ import (
 )
 
 func TestAEPRuntimeSelectionIsExplicitAndInspectionDoesNotExecute(t *testing.T) {
+	t.Parallel()
 	s, requests := fixture(t)
 	session, err := s.Create(t.Context(), "portable plugins", "")
 	if err != nil {

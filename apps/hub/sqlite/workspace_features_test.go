@@ -1,6 +1,3 @@
-// INPUT: Real private product SQLite and the shared hub Git access/savepoint policy
-// OUTPUT: Fresh singleton, CAS save/conflict, validation, durable reopen and corrupt-row regressions
-// POS: [L7 SQLite adapter test] Proves persistence and atomicity without duplicating the policy
 package sqlite
 
 import (
@@ -13,6 +10,7 @@ import (
 )
 
 func TestWorkspaceFeaturesFreshCASDurableAndValidated(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := filepath.Join(t.TempDir(), "private")
 	store, err := Open(ctx, dir)

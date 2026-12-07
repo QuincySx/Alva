@@ -1,6 +1,3 @@
-// INPUT: Explicit engine/native execution identity and committed product branch routing
-// OUTPUT: NativeOwner narrow metadata resolver for actual adapter permission dispatch
-// POS: [L7 Hub product] Routing metadata only, not native record access or a UI-selected authorization grant
 package sqlite
 
 import (

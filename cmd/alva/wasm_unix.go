@@ -1,6 +1,3 @@
-// INPUT: context, pinned os.Root, host/command, native/process and explicit Unix approval file
-// OUTPUT: Pinned-directory native shell executor and cancellable approval reads
-// POS: [L6 application] Explicitly unsandboxed host escape hatch, not WASM confinement or ambient authority.
 //go:build darwin || linux
 
 package main

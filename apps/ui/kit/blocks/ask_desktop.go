@@ -1,6 +1,3 @@
-// INPUT: Alva Approval, Question and QuestionOption definitions (Pending/Allowed/Denied/Expired, Pending/Submitted/Expired, six option states).
-// OUTPUT: Approval and Question cards with a closed status enum, gated callbacks, busy exposure and keyboard-reachable named buttons.
-// POS: [L7 Kit blocks] One-time consent, late-click rejection and branch ownership are the product layer's; the cards only refuse to fire twice and show busy.
 //go:build desktop
 
 package blocks

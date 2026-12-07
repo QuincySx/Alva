@@ -1,6 +1,3 @@
-// INPUT: Generated inert PDF fixtures, actual OS PDFKit/JXA and explicit read-only descriptors.
-// OUTPUT: Real text/page extraction, limits, watchdog termination and canceled physical reap regressions.
-// POS: [platform / OS primitive acceptance] No user documents, windows, permissions, accounts or model calls.
 //go:build darwin
 
 package document

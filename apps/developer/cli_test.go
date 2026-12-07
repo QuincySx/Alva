@@ -1,6 +1,3 @@
-// INPUT: Shipped developer CLI flags, explicit route/secret fixtures and all four real provider codecs over local HTTP.
-// OUTPUT: Cold plans, real bounded trial matrices, credential privacy and transport/behavior failure separation.
-// POS: [application developer testing] Never discovers accounts or invokes a paid model or advertised tool.
 package developer
 
 import (

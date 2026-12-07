@@ -1,6 +1,3 @@
-// INPUT: bytes, context, strings, testing.
-// OUTPUT: Safe-default and explicit-live configuration CLI regressions.
-// POS: [L6 application] Reference entry tests that never contact a paid endpoint or read credentials.
 package main
 
 import (

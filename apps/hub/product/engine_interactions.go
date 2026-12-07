@@ -1,6 +1,3 @@
-// INPUT: Committed Runtime interaction snapshots and active product branch/native ownership
-// OUTPUT: Opaque frozen interaction handles and separately bound permission/question responses
-// POS: [L7 Hub product] Native engine callbacks never borrow Alva brokers or rediscover a replacement owner on a late click
 package product
 
 import (

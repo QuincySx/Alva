@@ -1,6 +1,3 @@
-// INPUT: Shared identity storage contract and explicitly opened temporary native providers.
-// OUTPUT: Atomic create-or-verify, conflicting ownership, reopen and exclusive lifecycle regressions.
-// POS: [storage adapter acceptance] Verifies routing facts without starting any external runtime.
 package bindings_test
 
 import (

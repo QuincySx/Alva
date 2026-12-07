@@ -1,6 +1,3 @@
-// INPUT: Actual product handoff metadata and the shared known-credential JSON redactor
-// OUTPUT: Redacted bounded handoff snapshots before durability and engine delivery
-// POS: [L7 Hub product] L7 product policy reuses existing sanitization without SDK dependencies or copied regex rules
 package sqlite
 
 import (

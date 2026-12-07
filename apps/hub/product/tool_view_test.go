@@ -1,6 +1,3 @@
-// INPUT: Synthetic committed tool events carrying adapter-normalized displays, the TranscriptWindow and a real saved workspace
-// OUTPUT: Display-to-view conversion per kind (including skill name/resource folding), start/end folding, body sources and jumps, display-less legacy events, page-edge merges, superseded todos, byte accounting, file tab pinning and tool-diff tab re-reads
-// POS: [L7 Hub product] Pure tool view tests independent of MyGo, native windows, tool names and engine names
 package product
 
 import (
@@ -32,6 +29,7 @@ func toolBlock(t *testing.T, name string, start, end *engine.ToolDisplay, text s
 }
 
 func TestToolViewFoldsCommandStartAndEndDisplays(t *testing.T) {
+	t.Parallel()
 	start := &engine.ToolDisplay{Kind: engine.ToolCommand, Command: "go test ./..."}
 	end := &engine.ToolDisplay{Kind: engine.ToolCommand, ExitCode: number(2), Status: "failed", OutputInTrace: true}
 	block := toolBlock(t, "runner", start, end, "FAIL\nexit status 2\n", true)
@@ -50,6 +48,7 @@ func TestToolViewFoldsCommandStartAndEndDisplays(t *testing.T) {
 }
 
 func TestToolViewBodiesAndJumpsFollowTheDisplay(t *testing.T) {
+	t.Parallel()
 	read := toolBlock(t, "r", &engine.ToolDisplay{Kind: engine.ToolRead, Path: "src/main.go"}, &engine.ToolDisplay{Kind: engine.ToolRead, Path: "src/main.go", Output: "alva-artifact://file"}, `{"reference":{}}`, false)
 	if v := read.Tool; v.Body != ToolBodyReference || v.Output != "alva-artifact://file" || v.Jump != ToolJumpFile {
 		t.Fatalf("read view: %+v", v)
@@ -87,6 +86,7 @@ func TestToolViewBodiesAndJumpsFollowTheDisplay(t *testing.T) {
 }
 
 func TestToolViewWithoutDisplayIsOther(t *testing.T) {
+	t.Parallel()
 	// An old Alva event has neither arguments, a display nor a result.
 	legacy := toolBlock(t, "read_file_legacy", nil, nil, "Native tool result retained in session records; open its qualified reference to inspect.", false)
 	if v := legacy.Tool; v.Kind != engine.ToolOther || v.Name != "read_file_legacy" || v.Body != ToolBodyText || v.Jump != ToolJumpTrace || legacy.Text == "" {
@@ -106,6 +106,7 @@ func TestToolViewWithoutDisplayIsOther(t *testing.T) {
 }
 
 func TestToolViewTodoBlocksAndSupersededUpdates(t *testing.T) {
+	t.Parallel()
 	plan := func(id string, todos ...engine.TodoItem) engine.Event {
 		return engine.Event{Kind: engine.ToolStart, ID: id, Name: "planner", Display: &engine.ToolDisplay{Kind: engine.ToolTodo, Todos: todos}}
 	}
@@ -140,6 +141,7 @@ func TestToolViewTodoBlocksAndSupersededUpdates(t *testing.T) {
 }
 
 func TestToolViewMergesAcrossPageEdgeAndCountsBytes(t *testing.T) {
+	t.Parallel()
 	start := hub.HistoryEntry{Sequence: 1, TurnID: "turn", AttemptID: "attempt", Event: engine.Event{Kind: engine.ToolStart, ID: "call", Name: "r", Display: &engine.ToolDisplay{Kind: engine.ToolRead, Path: "docs/notes.md"}}}
 	end := hub.HistoryEntry{Sequence: 2, TurnID: "turn", AttemptID: "attempt", Event: engine.Event{Kind: engine.ToolEnd, ID: "call", Name: "r", Text: "{}", Display: &engine.ToolDisplay{Kind: engine.ToolRead, Output: "alva-artifact://notes"}}}
 	w := NewTranscriptWindow(0)
@@ -170,6 +172,7 @@ func TestToolViewMergesAcrossPageEdgeAndCountsBytes(t *testing.T) {
 }
 
 func TestWorkspaceFileTabPinsOnlyRegularFilesInsideTheWorkspace(t *testing.T) {
+	t.Parallel()
 	s, _ := fixture(t)
 	directory, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -217,6 +220,7 @@ func TestWorkspaceFileTabPinsOnlyRegularFilesInsideTheWorkspace(t *testing.T) {
 }
 
 func TestWorkspaceToolDiffTabRereadsTheCallFromCommittedHistory(t *testing.T) {
+	t.Parallel()
 	s, session := resourceService(t)
 	edit := engine.BoundToolDisplay(engine.ToolDisplay{Kind: engine.ToolEdit, Path: "src/main.go", Files: 2, Added: number(1), Removed: number(1), Diff: &engine.ToolDiff{Old: "old line", New: "new line", Partial: true}})
 	history := []hub.HistoryEntry{

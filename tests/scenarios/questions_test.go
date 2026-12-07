@@ -1,6 +1,3 @@
-// INPUT: hubFixture real Alva assembly with the interaction tool, durable waits, the unified interaction answer and wait review commands
-// OUTPUT: Scenarios for answering ask_human inline, across a restart while waiting, and abandoning a wait
-// POS: [scenario] Questions the model asks the user, from the card to the model's next request.
 package scenarios
 
 import (
@@ -29,6 +26,7 @@ func enableQuestions(t *testing.T, h *hubFixture, id string, durable bool) {
 }
 
 func TestAskHumanAnsweredInlineReachesTheModel(t *testing.T) {
+	t.Parallel()
 	model := newFakeModel(t, provider.OpenAIChatKind, call("c-ask", "ask_human", askArgs), text("green it is"))
 	h := openHub(t, liveConfig(t, model))
 	s := h.create("ask", "")
@@ -54,6 +52,7 @@ func TestAskHumanAnsweredInlineReachesTheModel(t *testing.T) {
 }
 
 func TestAskHumanWaitSurvivesRestartAndTheAnswerStillCounts(t *testing.T) {
+	t.Parallel()
 	model := newFakeModel(t, provider.OpenAIChatKind, call("c-ask", "ask_human", askArgs), text("green after restart"))
 	h := openHub(t, liveConfig(t, model))
 	s := h.create("durable ask", "")
@@ -98,6 +97,7 @@ func TestAskHumanWaitSurvivesRestartAndTheAnswerStillCounts(t *testing.T) {
 // A new session needs no setting: the question waits, survives the app
 // closing and still reaches the model once answered.
 func TestDurableWaitsAreOnByDefaultAndSurviveRestart(t *testing.T) {
+	t.Parallel()
 	model := newFakeModel(t, provider.OpenAIChatKind, call("c-ask", "ask_human", askArgs), text("green by default"))
 	h := openHub(t, liveConfig(t, model))
 	fresh := h.createDefault("untouched", "")
@@ -118,6 +118,7 @@ func TestDurableWaitsAreOnByDefaultAndSurviveRestart(t *testing.T) {
 }
 
 func TestAbandoningAWaitingQuestionLetsTheUserMoveOn(t *testing.T) {
+	t.Parallel()
 	model := newFakeModel(t, provider.OpenAIChatKind, call("c-ask", "ask_human", askArgs), text("new topic"))
 	h := openHub(t, liveConfig(t, model))
 	s := h.create("abandon", "")
@@ -154,6 +155,7 @@ func contains(haystack, needle string) bool { return strings.Contains(haystack, 
 // question waits stops that Turn; the question is gone after reopening and the
 // user simply continues.
 func TestQuestionWithoutDurableWaitsEndsWhenTheAppCloses(t *testing.T) {
+	t.Parallel()
 	model := newFakeModel(t, provider.OpenAIChatKind, call("c-ask", "ask_human", askArgs), text("fresh start"))
 	h := openHub(t, liveConfig(t, model))
 	s := h.create("ephemeral ask", "")

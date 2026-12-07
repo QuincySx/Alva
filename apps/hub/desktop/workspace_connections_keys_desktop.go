@@ -1,6 +1,3 @@
-// INPUT: Redacted key hints of the edited connection, typed key drafts and the last catalog test record.
-// OUTPUT: Ordered key-list editor (replace, delete, backup keys; required wording for official presets), the full-list ConnectionUpdate edit and per-key test results.
-// POS: [L7 Hub UI] Key text only lives in page-local drafts; the service owns storage, relay policy and test persistence.
 //go:build desktop
 
 package hubdesktop

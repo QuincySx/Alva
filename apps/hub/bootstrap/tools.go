@@ -1,6 +1,3 @@
-// INPUT: Actual product/native session, approved optional settings, shared guard/workspace/locks and risk reporter
-// OUTPUT: Optional real shell/web/planning/notebook/interaction/utility Plugin assembly
-// POS: [L7 Hub product] One native recipe for desktop/server with exact tools and owned resource cleanup.
 package bootstrap
 
 import (

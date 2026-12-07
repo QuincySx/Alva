@@ -1,6 +1,3 @@
-// INPUT: Explicit trusted owner/root, fixed per-session high-water and verified typed child relations
-// OUTPUT: ExportBundle produces bounded versioned redacted JSONL and exact scope/count/hash metadata
-// POS: [platform / durable storage] Explicit export reads native facts without restoring a runtime, fetching referenced artifacts or changing originals.
 package session
 
 import (

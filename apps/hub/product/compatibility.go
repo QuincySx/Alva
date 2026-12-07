@@ -1,6 +1,3 @@
-// INPUT: Saved product workspace and an explicit project-relative compatibility config.
-// OUTPUT: InspectCompatibility and SetCompatibilityFile for native UI and authenticated HTTP.
-// POS: [L7 product service] Cold bounded source review and next-turn opt-in; never starts an Agent or grants tools.
 package product
 
 import (

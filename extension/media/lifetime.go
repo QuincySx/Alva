@@ -1,6 +1,3 @@
-// INPUT: Actual native runtime, caller/owner cancellation and existing Tool/model invocations.
-// OUTPUT: Run lifecycle, Close/CleanupComplete and private active-call joining for tools, model calls and receipts.
-// POS: [L4 extension] Media ownership ends after callbacks/facts and decoder cleanup, independently of pending selection state.
 package media
 
 import (

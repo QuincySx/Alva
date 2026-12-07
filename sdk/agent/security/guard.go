@@ -1,6 +1,3 @@
-// INPUT: context, crypto/sha256, encoding/hex/json, errors, net/url, path/filepath, runtime, strings, unicode/utf8, kernel/abi, llm/wire
-// OUTPUT: Guard, NewGuard, AuthorizedRoot, PathResolver, SensitivePathFilter
-// POS: [L3 capability library] Ordered sensitive-path, authorized-root and approval policy without pretending lexical checks are a sandbox.
 package security
 
 import (

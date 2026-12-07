@@ -1,6 +1,3 @@
-// INPUT: Loaded workspace Markdown, MyGo's parser and native view, and the shared chart, table, and Mermaid renderers.
-// OUTPUT: Document format detection and a reading view with project-scoped interactive blocks and highlighted fences.
-// POS: [L7 Hub UI] Renders the complete loaded range as one read-only native document.
 //go:build desktop
 
 package hubdesktop

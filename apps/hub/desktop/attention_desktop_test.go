@@ -1,6 +1,3 @@
-// INPUT: Synthetic session snapshots, a real product service and injected foreground/notification sinks
-// OUTPUT: Which transitions notify, that nothing notifies in the foreground or on first sight, and the click-to-session mapping
-// POS: [L7 Hub UI testing] No OS notification is shown; the system sink and window focus are replaced by fakes
 //go:build desktop
 
 package hubdesktop

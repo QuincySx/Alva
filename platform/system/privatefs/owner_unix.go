@@ -1,6 +1,3 @@
-// INPUT: Unix file metadata and the actual current user identity.
-// OUTPUT: Private path owner and single-link file validation.
-// POS: [platform / OS primitive] Shares filesystem ownership checks without depending on any database.
 //go:build darwin || linux || freebsd || openbsd || netbsd || dragonfly
 
 package privatefs

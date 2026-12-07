@@ -1,6 +1,3 @@
-// INPUT: Real private Git fixture, durable product facts and a blocked provisioning admission
-// OUTPUT: Actual shared lease serialization and successful physical provisioning settlement with a newly admitted Lead
-// POS: [L7 Hub product] Uses only temporary Git repositories and local demo harness; no user repository, network or accounts
 package product
 
 import (
@@ -37,6 +34,7 @@ func (b *worktreeProvisionBarrier) BeginWorkerWorktree(ctx context.Context, lead
 }
 
 func TestWorktreeProvisionSettlementPrecedesAdmittedLeadWorkspaceExecution(t *testing.T) {
+	t.Parallel()
 	s, requests := fixture(t)
 	ctx := t.Context()
 	repo, home := t.TempDir(), t.TempDir()

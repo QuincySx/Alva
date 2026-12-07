@@ -1,6 +1,3 @@
-// INPUT: Authenticated Hub management HTTP, configured live local model route and embedded Gateway
-// OUTPUT: Explicit no-start status, separate start consent, one-time secret and shared owner shutdown regressions
-// POS: [L7 Hub product] Management endpoints cannot import provider credentials or call a model by merely starting/listing.
 package server
 
 import (
@@ -18,6 +15,7 @@ import (
 )
 
 func TestHTTPEmbeddedGatewayManagementDoesNotInvokeModels(t *testing.T) {
+	t.Parallel()
 	var calls atomic.Int32
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { calls.Add(1); http.Error(w, "must not invoke", 500) }))
 	defer upstream.Close()

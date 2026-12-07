@@ -1,6 +1,3 @@
-// INPUT: Engine inspection scope, committed parent child link and native spawn tool facts
-// OUTPUT: Optional ChildFactInspector and ChildFact metadata
-// POS: [L4.5 engine contract] Bounded observation of direct children and their committed origin, independent of execution and stop.
 package engine
 
 import (

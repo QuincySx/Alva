@@ -1,6 +1,3 @@
-// INPUT: context, database/sql, crypto/rand, sync, storage/sqlite and optional immutable blob binding.
-// OUTPUT: Repository, Session, Open and owner-bound lifecycle/list/run-claim APIs.
-// POS: [platform / durable storage] Single native execution authority independent of Hub product records and runtime construction.
 package session
 
 import (

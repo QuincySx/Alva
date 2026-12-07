@@ -1,6 +1,3 @@
-// INPUT: Native explicit tool JSON, independent capability consent and actual product question snapshots
-// OUTPUT: Next-turn tool settings and human clarification controls visible from every pane
-// POS: [L7 Hub product] Native UI consumes shared services without owning execution or permission grants.
 //go:build desktop
 
 package hubdesktop

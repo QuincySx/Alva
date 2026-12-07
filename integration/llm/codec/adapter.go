@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, errors/strings/utf8 and own wire-native encoder/decoder boundaries.
-// OUTPUT: NewProtocolAdapter providing independent native protocol encoding and validated stream decoder construction.
-// POS: [integration / protocol codec] The agent's own-wire transport path never passes signed native state through a lossy cross-protocol Chat route.
 package codec
 
 import (

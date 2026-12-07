@@ -1,6 +1,3 @@
-// INPUT: encoding/json, errors, strings and engine JSONL events
-// OUTPUT: Stateful vendor frames, tool displays, inclusive cache-aware usage and journal references with separately verified resume provenance
-// POS: [integration / native external-engine adapter] Claude/Codex/Pi dialect mapping without hidden reasoning or raw tool bodies in product events
 package process
 
 import (

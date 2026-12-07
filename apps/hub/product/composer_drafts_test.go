@@ -1,6 +1,3 @@
-// INPUT: Controlled scoped draft storage, frozen preparations and actual cancellation lifetimes.
-// OUTPUT: Shared snapshot isolation, obsolete-ack preservation, strict receipts and joined I/O regressions.
-// POS: [L7 product tests] Exercises the durable composer seam without a UI or model execution.
 package product
 
 import (
@@ -64,6 +61,7 @@ func composerMemoryDraftPort() *composerDraftPort {
 }
 
 func TestComposerDraftsSharedSnapshotsAndObsoleteAcknowledgements(t *testing.T) {
+	t.Parallel()
 	owner, err := NewComposerDraftsService(composerMemoryDraftPort())
 	if err != nil {
 		t.Fatal(err)
@@ -128,6 +126,7 @@ func TestComposerDraftsSharedSnapshotsAndObsoleteAcknowledgements(t *testing.T) 
 }
 
 func TestComposerDraftPreparationSchemaAndOwnershipAreStrict(t *testing.T) {
+	t.Parallel()
 	scope := hub.ComposerDraftScope{Kind: "session", ID: "product-session"}
 	skillPrepared := ComposerPreparation{EntryID: "skill:review", Kind: ComposerSkillEntry, Origin: "alva.project-skill", Scope: "workspace", Text: "请使用项目 Skill「review」处理下一次请求。", SkillRef: &ComposerSkillReference{SessionID: scope.ID, BranchID: "branch", Name: "review", RelativePath: ManagedSkillDirectory + "/review/SKILL.md", SHA256: strings.Repeat("b", 64), Policy: skill.Automatic}}
 	data, err := EncodeComposerDraftPreparations([]ComposerPreparation{skillPrepared})
@@ -161,6 +160,7 @@ func TestComposerDraftPreparationSchemaAndOwnershipAreStrict(t *testing.T) {
 }
 
 func TestComposerDraftsFailedOrFalseStoreReceiptsLeaveCommittedCache(t *testing.T) {
+	t.Parallel()
 	scope := hub.ComposerDraftScope{Kind: "home", ID: "receipt"}
 	baseline := hub.ComposerDraft{Scope: scope, Revision: 8, Text: "committed"}
 	port := &composerDraftPort{read: func(context.Context, hub.ComposerDraftScope) (hub.ComposerDraft, error) { return baseline, nil }}
@@ -198,6 +198,7 @@ func TestComposerDraftsFailedOrFalseStoreReceiptsLeaveCommittedCache(t *testing.
 }
 
 func TestComposerDraftCloseRetainsAndJoinsActualLateCommit(t *testing.T) {
+	t.Parallel()
 	scope := hub.ComposerDraftScope{Kind: "home", ID: "close"}
 	baseline := hub.ComposerDraft{Scope: scope, Revision: 1, Text: "before"}
 	committed := baseline

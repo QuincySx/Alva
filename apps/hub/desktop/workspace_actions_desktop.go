@@ -1,6 +1,3 @@
-// INPUT: Page-local task/file drafts, actual configured target, the product new-task route and existing HubService lifecycle.
-// OUTPUT: Cold navigation and explicit Create/Switch/Upload/Detail/Submit with retryable partial imports.
-// POS: [L7 Hub UI] Retains committed identity, prompt snapshot and saved references across admission failures; an unavailable default blocks Send, never substitutes.
 //go:build desktop
 
 package hubdesktop

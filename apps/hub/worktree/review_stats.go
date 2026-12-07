@@ -1,6 +1,3 @@
-// INPUT: Bounded porcelain status entries, verified Git object IDs and the repository root
-// OUTPUT: Optional actual text line counts for staged and unstaged Git review rows
-// POS: [L7 Hub product] Opt-in statistics through the approved Git owner, with rooted literal reads for untracked text
 package worktree
 
 import (

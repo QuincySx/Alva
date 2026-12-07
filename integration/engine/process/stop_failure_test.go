@@ -1,6 +1,3 @@
-// INPUT: testing, the package's own vendor/app-server/Pi RPC fixture subprocesses and cancellable contexts
-// OUTPUT: Regressions that a Stop is a cancelled outcome saying only 已停止, the adapter time limit says why it stopped, and a real failure is one short Chinese line with the exit code
-// POS: [integration / native external-engine adapter tests] User-facing terminal wording for Codex/Claude/Pi without real CLIs or accounts
 package process
 
 import (
@@ -35,6 +32,7 @@ func terminalPair(t *testing.T, events []engine.Event) (engine.Event, engine.Eve
 }
 
 func TestPrintAdaptersStopIsCancelledAndRealExitSaysWhy(t *testing.T) {
+	t.Parallel()
 	names := map[string]string{"codex": "Codex", "claude": "Claude Code", "pi": "Pi"}
 	for vendor, name := range names {
 		t.Run(vendor+"/stop", func(t *testing.T) {
@@ -96,6 +94,7 @@ func TestPrintAdaptersStopIsCancelledAndRealExitSaysWhy(t *testing.T) {
 }
 
 func TestAdapterTimeLimitSaysWhyItStopped(t *testing.T) {
+	t.Parallel()
 	a, _ := fixtureAdapter(t, "codex", "hang")
 	a.config.Timeout = time.Second
 	var events []engine.Event
@@ -114,6 +113,7 @@ func TestAdapterTimeLimitSaysWhyItStopped(t *testing.T) {
 }
 
 func TestCodexAppServerStopAndExitWording(t *testing.T) {
+	t.Parallel()
 	t.Run("stop", func(t *testing.T) {
 		a, _ := codexAppServerFixture(t, "cancel")
 		ready := make(chan struct{})
@@ -161,6 +161,7 @@ func TestCodexAppServerStopAndExitWording(t *testing.T) {
 }
 
 func TestPiRPCStopSaysOnlyStopped(t *testing.T) {
+	t.Parallel()
 	a, _, _ := piRPCFixture(t, "approval")
 	permission := make(chan string, 1)
 	finished := make(chan error, 1)

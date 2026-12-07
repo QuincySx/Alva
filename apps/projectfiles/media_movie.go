@@ -1,6 +1,3 @@
-// INPUT: ISO base media and QuickTime boxes from an immutable bounded file snapshot.
-// OUTPUT: Movie type and validation that common movie references are local.
-// POS: Restricts movie playback to containers that carry their own sample data.
 package projectfiles
 
 import (

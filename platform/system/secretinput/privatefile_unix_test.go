@@ -1,6 +1,3 @@
-// INPUT: Actual owner-only files, broad permissions, hardlinks, symlinks and FIFO fixtures
-// OUTPUT: Private file input pins read-only bytes and rejects aliases/special files without changes or blocking
-// POS: [platform / OS primitive] No existing user credential, global source or file creation is read implicitly.
 //go:build darwin || linux
 
 package secretinput

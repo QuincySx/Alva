@@ -1,6 +1,3 @@
-// INPUT: Actual native-decoded final usage and held converted completion events.
-// OUTPUT: Private native usage projection with exact cumulative counts and cache-inclusive input translation.
-// POS: [integration / protocol codec] Late usage-only frames remain authoritative even when a third-party converter already marked its target done.
 package codec
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: same-test-binary owned AEP helper and explicit capability/observer fixtures
-// OUTPUT: Bidirectional callback, identity denial, full journal, cancellation and observer regressions
-// POS: [integration / external protocol] Actual stdio Plugin protocol acceptance without external runtimes or user credentials
 package aep
 
 import (

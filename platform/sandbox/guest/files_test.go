@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, os, runtime, testing, agent/context, kernel/abi, llm/wire, sandbox/abi
-// OUTPUT: Native-target fail-closed guest tool regression
-// POS: [platform / WASM host or guest] Prevents accidental unsandboxed native fallback when a caller registers WASI-only file tools.
 package guest
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: testing, real private product/native stores, complete local Alva harness and regular file fixtures
-// OUTPUT: Reference-only admission, durable ownership, upload/timeline and foreign waiting-authority regressions
-// POS: [L7 Hub product] Headless product integration tests without windows, credentials, external engines or model billing
 package product
 
 import (
@@ -29,6 +26,7 @@ func (foreignWaitingEngine) Capabilities() engine.Capabilities {
 	return engine.Capabilities{Resume: true, DurableWaits: true}
 }
 func TestForeignWaitingCapabilityCannotOpenAlvaJournal(t *testing.T) {
+	t.Parallel()
 	s, requests := fixture(t)
 	if err := s.Runtime.Register("foreign-waiting", foreignWaitingEngine{}); err != nil {
 		t.Fatal(err)
@@ -144,6 +142,7 @@ func waitIdle(t *testing.T, s *HubService, id string) {
 }
 
 func TestSubmitConsumesOnlyTheObserversCapturedReferences(t *testing.T) {
+	t.Parallel()
 	s, requests := fixture(t)
 	p, err := s.Create(t.Context(), "two observers", "")
 	if err != nil {
@@ -174,6 +173,7 @@ func TestSubmitConsumesOnlyTheObserversCapturedReferences(t *testing.T) {
 }
 
 func TestSubmitEmptyReferenceSelectionDoesNotReadOrConsumeSharedDrafts(t *testing.T) {
+	t.Parallel()
 	s, requests := fixture(t)
 	p, err := s.Create(t.Context(), "text-only observer", "")
 	if err != nil {
@@ -194,6 +194,7 @@ func TestSubmitEmptyReferenceSelectionDoesNotReadOrConsumeSharedDrafts(t *testin
 }
 
 func TestSubmitRejectsInvalidReferenceSetsAndPreservesRetryableDrafts(t *testing.T) {
+	t.Parallel()
 	s, requests := fixture(t)
 	p, err := s.Create(t.Context(), "invalid selections", "")
 	if err != nil {
@@ -249,6 +250,7 @@ func (s publishReferenceDuringAdmission) BeginTurnOnBranch(ctx context.Context, 
 }
 
 func TestSubmitPreservesReferencesPublishedDuringAdmissionAndIndependentDuplicateOriginals(t *testing.T) {
+	t.Parallel()
 	s, _ := fixture(t)
 	p, err := s.Create(t.Context(), "publication fixture", "")
 	if err != nil {
@@ -292,6 +294,7 @@ func TestSubmitPreservesReferencesPublishedDuringAdmissionAndIndependentDuplicat
 }
 
 func TestUploadStoresOriginalWithoutStartingAndSubmitsOnlyReference(t *testing.T) {
+	t.Parallel()
 	s, requests := fixture(t)
 	ctx := context.Background()
 	product, err := s.Create(ctx, "files", "")
@@ -344,6 +347,7 @@ func TestUploadStoresOriginalWithoutStartingAndSubmitsOnlyReference(t *testing.T
 	}
 }
 func TestUploadBudgetAndParkedBranchKeepDraft(t *testing.T) {
+	t.Parallel()
 	s, _ := fixture(t)
 	ctx := context.Background()
 	product, err := s.Create(ctx, "files", "")
@@ -393,6 +397,7 @@ func (s switchBeforeAdmission) BeginTurnOnBranch(ctx context.Context, id, branch
 	return s.ServiceStore.BeginTurnOnBranch(ctx, id, branch, prompt)
 }
 func TestSelectedFileManifestCannotRaceIntoAnotherBranch(t *testing.T) {
+	t.Parallel()
 	s, requests := fixture(t)
 	ctx := context.Background()
 	p, err := s.Create(ctx, "route race", "")
@@ -427,6 +432,7 @@ func TestSelectedFileManifestCannotRaceIntoAnotherBranch(t *testing.T) {
 }
 
 func TestHistoryToolBoundNativeOwnershipAndExplicitRanges(t *testing.T) {
+	t.Parallel()
 	s, requests := fixture(t)
 	ctx := context.Background()
 	product, err := s.Create(ctx, "history", "")
@@ -483,6 +489,7 @@ func TestHistoryToolBoundNativeOwnershipAndExplicitRanges(t *testing.T) {
 	}
 }
 func TestInspectorReadsOnlyCommittedBoundBranchWithoutStarting(t *testing.T) {
+	t.Parallel()
 	s, requests := fixture(t)
 	ctx := context.Background()
 	product, err := s.Create(ctx, "inspect", "")

@@ -1,6 +1,3 @@
-// INPUT: context, kernel/abi, llm/wire, sandbox/abi
-// OUTPUT: ProxyModel, LoadContext, Fetch, Escalate, AppendAudit
-// POS: [platform / WASM host or guest] Provider-free typed guest proxies preserving all model content and explicit capability failures.
 package guest
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: Offline native JSON fixtures and real pinned Magpie conversion routes.
-// OUTPUT: Cross-protocol requests/responses, alias/state/loss/cache-presence and single-use regressions.
-// POS: [integration / protocol codec] Proves the raw converter is real, isolated and fail-closed rather than a neutral Chat round trip.
 package codec
 
 import (

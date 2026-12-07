@@ -1,6 +1,3 @@
-// INPUT: Go Root confinement and Windows handle-relative single-leaf NT file operations
-// OUTPUT: Windows nativeOpenFlags/nativeOpen for real WASI/script regular file IO and atomic no-follow
-// POS: [platform / WASM host] Root owns traversal; explicit no-follow never falls back to a racy pathname check or truncates a reparse target.
 //go:build windows
 
 package host

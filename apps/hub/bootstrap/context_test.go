@@ -1,6 +1,3 @@
-// INPUT: Actual registered Alva factory, product manual compaction intent and one local HTTP model
-// OUTPUT: Manual compaction end-to-end regression: intent → admitted request → summary request → compacted main request, reports and usage
-// POS: [L7 Hub assembly] The one-shot intent reaches the harness through the real factory and is cleared only once admitted.
 package bootstrap
 
 import (
@@ -19,6 +16,7 @@ import (
 )
 
 func TestManualCompactionIntentCompactsTheNextAdmittedRequest(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	var summaries, mains []string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

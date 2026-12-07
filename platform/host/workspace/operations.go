@@ -1,6 +1,3 @@
-// INPUT: Context, actual pinned Workspace, explicit security Guard and bounded update callback
-// OUTPUT: ReadFile, ListDirectory and serialized Update without exporting root handles
-// POS: [host capability] Retains authorization and physical IO while callers own references and transformation policy.
 package workspace
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: encoding/json, engine ToolDisplay helpers, shared record redaction and llm/wire tool calls/results
-// OUTPUT: Alva built-in tool names (including the skill tool: name, resource path or listing) mapped to engine.ToolDisplay values from redacted arguments and complete results; field redaction then bounding; shell receipt status
-// POS: [L7 Alva product adapter] The Alva engine's own tool presentation knowledge; unknown tools are ToolOther; display text is redacted before it is clipped
 package alva
 
 import (

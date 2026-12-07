@@ -1,6 +1,3 @@
-// INPUT: The generated tokens (tokens_gen.go) and nothing else; no MyGo, no build tag.
-// OUTPUT: Color/Shadow value types shared by the generated Palette and the desktop mapping.
-// POS: [L7 Kit] Pure design data so token tests run on every platform; apply_desktop.go maps it to ui.Theme.
 package theme
 
 import "embed"

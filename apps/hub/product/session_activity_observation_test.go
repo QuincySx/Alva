@@ -1,6 +1,3 @@
-// INPUT: Instrumented Hub history, native child inspector and shell owner backed by real product and native repositories.
-// OUTPUT: Incremental session observation, retry and late-fact regressions with measured read ranges.
-// POS: [L7 Hub product test] Checks that polling refreshes activity without re-reading settled facts.
 package product
 
 import (
@@ -36,6 +33,7 @@ func (p *activityHistoryProbe) SessionAgentEvents(ctx context.Context, id string
 }
 
 func TestSessionActivityObservationKeepsHistoryCursorAcrossVersionAndRetry(t *testing.T) {
+	t.Parallel()
 	f := newRuntimeFixture(t)
 	ctx := t.Context()
 	c, err := f.s.Create(ctx, "observed history", "")
@@ -95,6 +93,7 @@ func TestSessionActivityObservationKeepsHistoryCursorAcrossVersionAndRetry(t *te
 }
 
 func TestSessionActivityObservationUsesLateCommittedAttemptBinding(t *testing.T) {
+	t.Parallel()
 	f := newRuntimeFixture(t)
 	ctx := t.Context()
 	c, err := f.s.Create(ctx, "late binding", "")
@@ -161,6 +160,7 @@ func (p *activityRepositoryProbe) ParentLink(ctx context.Context, owner, child s
 }
 
 func TestSessionActivityObservationReusesSettledLinksAndDiscoversLateDescendants(t *testing.T) {
+	t.Parallel()
 	f := newRuntimeFixture(t)
 	ctx := t.Context()
 	c, err := f.s.Create(ctx, "observed native activity", "")
@@ -237,6 +237,7 @@ func (f activityChildFactsFunc) ChildFacts(ctx context.Context, scope engine.Ins
 }
 
 func TestSessionActivityObservationRefreshesUnsettledNativeFact(t *testing.T) {
+	t.Parallel()
 	fact := engine.ChildFact{Child: engine.InspectionChild{ParentID: "parent", ChildID: "child",
 		Link: engine.InspectionRecordReference{SessionID: "parent", RecordID: "link", Sequence: 5}},
 		Intent: 4, CallID: "spawn", State: engine.ChildRunning}
@@ -281,6 +282,7 @@ func TestSessionActivityObservationRefreshesUnsettledNativeFact(t *testing.T) {
 }
 
 func TestSessionActivityObservationAlwaysRefreshesLiveOwner(t *testing.T) {
+	t.Parallel()
 	f := newRuntimeFixture(t)
 	c, execution, native := f.start(t, f.codex, "live activity", &f.codexT)
 	read := f.s.ObserveSessionActivity(c.ID)

@@ -1,6 +1,3 @@
-// INPUT: Real product/native SQLite, explicit Goal services and frozen composer references.
-// OUTPUT: Cold creation, exact/cancelled receipt recovery, scope boundaries, retained source and first-Send/tampering regressions.
-// POS: [L7 Hub product tests] Goals reuse ordinary draft admission and never become another execution runtime.
 package product
 
 import (
@@ -15,6 +12,7 @@ import (
 )
 
 func TestGoalsMaximumEncodedSourceRetainsOriginalAndSubmits(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name, criteria string
 	}{
@@ -100,6 +98,7 @@ func productGoalRequest(t *testing.T, scope hub.GoalScope) hub.GoalCreate {
 }
 
 func TestGoalsHomeCreationDoesNotCreateSessionAndBindsOnlyOnExplicitFirstSend(t *testing.T) {
+	t.Parallel()
 	s, requests := fixture(t)
 	enableTestGoals(t, s)
 	workspace := t.TempDir()
@@ -151,6 +150,7 @@ func TestGoalsHomeCreationDoesNotCreateSessionAndBindsOnlyOnExplicitFirstSend(t 
 }
 
 func TestGoalsSessionScopeAndArtifactTamperingRejectedBeforeAdmission(t *testing.T) {
+	t.Parallel()
 	s, requests := fixture(t)
 	enableTestGoals(t, s)
 	a, err := s.Create(t.Context(), "Goal owner", "")
@@ -220,6 +220,7 @@ func TestGoalsSessionScopeAndArtifactTamperingRejectedBeforeAdmission(t *testing
 }
 
 func TestGoalsInvalidScopeCreatesNothing(t *testing.T) {
+	t.Parallel()
 	s, requests := fixture(t)
 	enableTestGoals(t, s)
 	request := productGoalRequest(t, hub.GoalScope{Kind: hub.GoalProjectScope})
@@ -269,6 +270,7 @@ func (s *goalChangedReceiptStore) Goal(ctx context.Context, id string) (hub.Goal
 }
 
 func TestGoalsCreationRejectsChangedReceiptWithoutReplayingCommittedFact(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name   string
 		reads  bool
@@ -312,6 +314,7 @@ func TestGoalsCreationRejectsChangedReceiptWithoutReplayingCommittedFact(t *test
 }
 
 func TestGoalsReadRejectsAnotherValidGoalIdentityBeforePreparingSource(t *testing.T) {
+	t.Parallel()
 	s, requests := fixture(t)
 	enableTestGoals(t, s)
 	request := productGoalRequest(t, hub.GoalScope{Kind: hub.GoalProjectScope, Workspace: t.TempDir()})
@@ -330,6 +333,7 @@ func TestGoalsReadRejectsAnotherValidGoalIdentityBeforePreparingSource(t *testin
 }
 
 func TestGoalsCancelledReceiptCheckPreservesFactForExplicitRetry(t *testing.T) {
+	t.Parallel()
 	s, requests := fixture(t)
 	enableTestGoals(t, s)
 	original := s.Goals.Store

@@ -1,6 +1,3 @@
-// INPUT: Committed bounded file preview data, pinned tab locations and window-local renderers
-// OUTPUT: RightPreviewPlugin registration, priority dispatch, raw fallback and enablement
-// POS: [L7 Hub UI] Selects a native file reader while file loading stays with the resource owner.
 //go:build desktop
 
 package hubdesktop

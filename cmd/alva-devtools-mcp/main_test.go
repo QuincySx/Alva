@@ -1,6 +1,3 @@
-// INPUT: Actual command helper, explicitly inherited token descriptor and native MCP client
-// OUTPUT: Real stdio initialize/list/read, secret separation and open-token-pipe cancellation regressions
-// POS: [L7 entrypoint] CLI tests use only temporary local credentials and never invoke user model accounts.
 package main
 
 import (

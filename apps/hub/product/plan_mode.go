@@ -1,6 +1,3 @@
-// INPUT: Explicit saved-session next-turn planning choice and the actual product execution owner.
-// OUTPUT: SetPlanMode persists only a native Alva planning choice without starting or changing an execution.
-// POS: [L7 product] Trusted user configuration; native Guard enforcement belongs to bootstrap, never to a model mode tool.
 package product
 
 import (

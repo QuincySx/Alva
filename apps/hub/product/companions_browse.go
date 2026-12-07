@@ -1,6 +1,3 @@
-// INPUT: Optional CompanionHistoryStore pages and the existing companion identity/binding authority.
-// OUTPUT: Validated deleted-history discovery, complete keyset browsing and current tombstone read-only checks.
-// POS: [L7 Hub product] Browsing never opens a conversation, grants an account route or claims an execution.
 package product
 
 import (

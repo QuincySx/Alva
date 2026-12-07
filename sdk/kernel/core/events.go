@@ -1,6 +1,3 @@
-// INPUT: context, errors, sync, kernel/abi
-// OUTPUT: BoundedEventSink, NewBoundedEventSink
-// POS: [L2 kernel runtime] Lossless bounded event delivery with cancellable producers and explicit owner shutdown.
 package core
 
 import (

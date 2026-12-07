@@ -1,6 +1,3 @@
-// INPUT: Finite secret buffers, real private OS pipes and cancellation barriers
-// OUTPUT: Exact byte bounds and actual blocked read cancellation without an orphan goroutine
-// POS: [platform / OS primitive] Native stdin lifecycle regression tests do not inspect user secrets or global files
 package secretinput
 
 import (

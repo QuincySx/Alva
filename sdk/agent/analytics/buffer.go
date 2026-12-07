@@ -1,6 +1,3 @@
-// INPUT: errors, sync/atomic, agent/abi
-// OUTPUT: Buffer, NewBuffer
-// POS: [L3 capability library] Bounded nonblocking best-effort telemetry queue with explicit loss accounting and no hidden IO.
 package analytics
 
 import (

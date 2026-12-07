@@ -1,6 +1,3 @@
-// INPUT: Known native-environment credential values and Codex incremental/completed output
-// OUTPUT: Bounded run-local streaming redaction and recoverable completed native journal frames
-// POS: [integration / native external-engine adapter] Human secret replies retain their separate stricter output-omission policy
 package process
 
 import (

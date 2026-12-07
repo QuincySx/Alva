@@ -1,6 +1,3 @@
-// INPUT: Untrusted text from tools and runs: logs, diffs, error messages, titles.
-// OUTPUT: clip: control and bidirectional-override characters removed, size bounded by lines and bytes, with the number of dropped lines reported.
-// POS: [L7 Kit blocks] Every block that shows text it did not write goes through here, so a huge or hostile output can neither freeze a frame nor reorder what the user reads.
 //go:build desktop
 
 package blocks

@@ -1,6 +1,3 @@
-// INPUT: WASIp1 stdin/stdout and the documented AEP v0.1 JSON-RPC protocol.
-// OUTPUT: Standalone loadable plugin with hooks, reverse callbacks and an echo tool.
-// POS: [external plugin example] Pure standard-library author code; never links the host or Agent runtime.
 package main
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: context, crypto/rand, sync, agent/security, kernel/abi.
-// OUTPUT: ApprovalBroker with bounded pending requests and explicit session-bound decisions.
-// POS: [platform / native execution host] Native HITL rendezvous owned by execution rather than UI observation.
 package host
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: Windows private filesystem creation/ownership checks and LockFileEx native locks
-// OUTPUT: Real exclusive database owner lock on Windows
-// POS: [platform / durable storage] DACL protection replaces Unix mode bits without changing database or session authority.
 //go:build windows
 
 package sqlite

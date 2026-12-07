@@ -1,6 +1,3 @@
-// INPUT: context, errors, hub HistoryEntry (record times as Unix milliseconds), the engine's optional EventInspector pages, the HubService's typed child routing and the shared transcript projection
-// OUTPUT: SubagentTranscriptService (Locate/Tail/Older/Newer into TranscriptChunk), ErrSubagentTranscriptUnsupported and the pure ProjectSubagentConversation (that child's pending requests bound in, the live reply draft, a settled end)
-// POS: [L7 Hub product] A sub-agent's own read-only Message Stream: bounded pages of its native records presented by its engine and folded by the same TranscriptWindow; no engine or tool names
 package product
 
 import (

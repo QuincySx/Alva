@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, errors, fmt, reflect, sync, time, agent/core, kernel/abi, llm/wire
-// OUTPUT: Config, Plugin, New, ErrBufferLimit and ErrProtocol for explicit bounded model retries
-// POS: [L4 extension] Buffers failed attempts privately and publishes only one complete stream from the captured model.
 package modelretry
 
 import (

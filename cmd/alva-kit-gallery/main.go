@@ -1,6 +1,3 @@
-// INPUT: Optional --page <component>, --dark and --narrow flags.
-// OUTPUT: A native window showing Alva Kit's variant matrices; no storage, network, model or session.
-// POS: [L7 Kit] Visual review entry for apps/ui/kit; a main package like every other cmd directory, desktop-tagged because it draws with MyGo.
 //go:build desktop
 
 package main

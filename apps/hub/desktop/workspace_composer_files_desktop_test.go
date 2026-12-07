@@ -1,6 +1,3 @@
-// INPUT: Disposable project/external files, shared product catalogs and MyGo headless keyboard/control events.
-// OUTPUT: Pre-first-Send @ capture, external-engine attachment parity and visible retry/remove ownership regressions.
-// POS: [L7 Hub UI acceptance] No real windows, user files, accounts or model calls are required for file selection.
 //go:build desktop
 
 package hubdesktop

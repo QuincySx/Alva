@@ -1,6 +1,3 @@
-// INPUT: Real test-binary fd0 inheritance, a still-open parent producer and bounded child contexts
-// OUTPUT: Inherited stdin EOF, cancellation and overflow regressions beyond in-process os.Pipe behavior
-// POS: [platform / OS primitive] Exercise the actual native command descriptor boundary without credentials or a GUI.
 //go:build darwin || linux || windows
 
 package secretinput

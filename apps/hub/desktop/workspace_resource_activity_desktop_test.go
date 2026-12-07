@@ -1,6 +1,3 @@
-// INPUT: Session activity snapshots, a held product Detail read, and MyGo Tester.
-// OUTPUT: Owner-group and partial-state rendering plus session and tab observation isolation.
-// POS: [L7 Hub UI tests] Exercises the resource sidebar without native windows.
 //go:build desktop
 
 package hubdesktop

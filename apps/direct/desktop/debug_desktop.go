@@ -1,6 +1,3 @@
-// INPUT: Actual direct UI model/callbacks, observer lifetime and own-window dispatch/capture functions; shared chat presentation
-// OUTPUT: NativeView diagnostic owner with bounded real view state and normal UI methods
-// POS: [L6 application] Debug Send/Stop use the same callbacks as rendered controls, never another harness or execution path.
 //go:build desktop
 
 package desktop

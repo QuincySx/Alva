@@ -1,6 +1,3 @@
-// INPUT: Typed native child-link index, parent tool intent/outcome and the child's lifecycle record
-// OUTPUT: RepositoryInspector.ChildFacts with redacted tasks and observed child status
-// POS: [L7 Alva product adapter] Reads committed native child relationships without reading unrelated conversation or process output.
 package alva
 
 import (

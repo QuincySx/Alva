@@ -1,6 +1,3 @@
-// INPUT: Explicit workspace os.Root and relative bounded source paths.
-// OUTPUT: Pinned directory traversal and bounded UTF-8 regular-file snapshots.
-// POS: [L4 extension] Confines optional rule/agent/config reads and rejects symlink ancestors.
 package compatibility
 
 import (

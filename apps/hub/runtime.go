@@ -1,6 +1,3 @@
-// INPUT: context, errors, sync, time, engine and the durable product Store
-// OUTPUT: Runtime registry, execution identity and the cross-session ExecutionView list, serial attempts with coalesced stream deltas, cancellation/join, permission routing, optional leased Turn snapshots and authorized fallback
-// POS: [L7 Hub product] Product supervisor without SDK, concrete adapters or native fact storage dependencies
 package hub
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: bufio, bytes, context, encoding/json, errors, fmt, io, strconv, sync/atomic, time, unicode/utf8, llm/wire, native/process
-// OUTPUT: Client, Open, Initialize, Authenticate, Connected, Close, Done, Err
-// POS: [integration / external protocol] Bounded bidirectional official ACP v1 JSON-RPC with owned native process and fail-closed observation.
 package acp
 
 import (

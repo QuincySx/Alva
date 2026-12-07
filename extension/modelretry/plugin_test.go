@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, errors, reflect, strings, sync, testing, time, agent/core, kernel/abi, llm/wire
-// OUTPUT: SDK retry isolation, policy exclusions, bounded protocol, admission and actual deadline join regressions
-// POS: [L4 retry testing] Exercises real kernel settlement while failed model attempts remain private.
 package modelretry
 
 import (

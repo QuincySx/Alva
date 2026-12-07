@@ -1,6 +1,3 @@
-// INPUT: Home directory, the GUI process PATH, the login shell's PATH variable, well-known install directories and `<cli> --version`
-// OUTPUT: Environment, CurrentEnvironment, Detect, Probe and LoginShellPath producing hub.LocalEngineCandidate values
-// POS: [L7 Hub product] Locates installed Agent CLI executables and the PATH they run under; never reads their configuration, login or sessions
 package localcli
 
 import (

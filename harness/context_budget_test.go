@@ -1,6 +1,3 @@
-// INPUT: context, strings, testing, agent/context/core, kernel/abi, llm/wire
-// OUTPUT: Default-by-name final budget policy and late wrapper rejection tests
-// POS: [L5 harness acceptance] Explicit finite context policy reaches final model admission and remains replaceable.
 package harness
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: A ui.Tester and kit views.
-// OUTPUT: Pixel readers (PixelAt, Near, Over, Ink), a themed Centered harness, Screenshot saving and the accessible-name audit.
-// POS: [L7 Kit tests] Test helper shared by kit and gallery tests; pixel helpers follow the lobe-mygo testkit shape (MIT, API shape only, no code copied).
 //go:build desktop
 
 package kittest

@@ -1,6 +1,3 @@
-// INPUT: A bound project root, the read-only path guard and caller-owned context.
-// OUTPUT: Reconstructible file pins, bounded preview and byte pages, and shared read-only media classification.
-// POS: [L6 Application] Rechecks filesystem identity without owning a session, editing files or granting new access.
 package projectfiles
 
 import (

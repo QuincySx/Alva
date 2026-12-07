@@ -1,6 +1,3 @@
-// INPUT: kit.Pages() (one page per component with the design's axes), the design tokens and, when ALVA_KIT_DESIGN_DIR is set, the design PNG sheets exported by docs/design/alva/source/export_design.py.
-// OUTPUT: App: a native view with a component list, an appearance switch, a Narrow-viewport switch and the variant matrix of the selected page, beside the design sheet ("设计稿" next to "实现") when a design directory is set.
-// POS: [L7 Kit] Visual review entry for Alva Kit; cmd/alva-kit-gallery runs it in a window and its tests render every page light and dark (ALVA_KIT_SHOTS saves PNGs, never committed).
 //go:build desktop
 
 package gallery

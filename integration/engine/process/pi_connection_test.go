@@ -1,6 +1,3 @@
-// INPUT: Slow Pi event consumers and captured native image projections.
-// OUTPUT: Queue byte/count limits, released capacity and absent retained media body regressions.
-// POS: [integration / native external-engine adapter] Original media stays in native storage, never in the event backlog.
 package process
 
 import (
@@ -17,6 +14,7 @@ import (
 )
 
 func TestPiEventQueueBoundsBytesWithSlowConsumerAndReleasesCapacity(t *testing.T) {
+	t.Parallel()
 	c := &piConnection{frames: make(chan json.RawMessage, 64), done: make(chan struct{})}
 	frame := json.RawMessage(`{"type":"message_update","text":"` + strings.Repeat("x", 1<<20) + `"}`)
 	count := 0
@@ -35,6 +33,7 @@ func TestPiEventQueueBoundsBytesWithSlowConsumerAndReleasesCapacity(t *testing.T
 }
 
 func TestPiEventQueueKeepsOnlyMediaFreeProjection(t *testing.T) {
+	t.Parallel()
 	image := strings.Repeat("QUJD", 4<<20)
 	value := map[string]any{"type": "message_end", "message": map[string]any{"content": []any{map[string]any{"type": "image", "data": image}}}}
 	omitPiMedia(value)
@@ -64,6 +63,7 @@ func TestPiEventQueueKeepsOnlyMediaFreeProjection(t *testing.T) {
 }
 
 func TestPiEventQueueNativeFixtureProcess(t *testing.T) {
+	t.Parallel()
 	if os.Getenv("ALVA_PI_QUEUE_FIXTURE") != "1" {
 		return
 	}
@@ -76,6 +76,7 @@ func TestPiEventQueueNativeFixtureProcess(t *testing.T) {
 }
 
 func TestPiEventQueueNativeReaderDoesNotRetainLargeImageWithStoppedConsumer(t *testing.T) {
+	t.Parallel()
 	file, err := os.OpenFile(filepath.Join(t.TempDir(), "journal.jsonl"), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if err != nil {
 		t.Fatal(err)

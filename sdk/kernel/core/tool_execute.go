@@ -1,6 +1,3 @@
-// INPUT: context, errors, fmt, reflect, sync, kernel/abi, llm/wire
-// OUTPUT: Frozen post-intent tool hook and wrapper execution
-// POS: [L2 kernel runtime] Prevents middleware argument changes after scheduling/admission and durable intent.
 package core
 
 import (

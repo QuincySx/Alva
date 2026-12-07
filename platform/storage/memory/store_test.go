@@ -1,6 +1,3 @@
-// INPUT: context, math, filepath, strings, testing, agent/memory.
-// OUTPUT: Real persistent FTS5/vector/cache, namespace isolation, restart and validation regressions.
-// POS: [platform / durable storage] Native memory backend acceptance without embeddings services or workspace discovery.
 package memorysqlite
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: context, JSON/errors, testing/time, interaction/security and actual SDK agents.
-// OUTPUT: Wait/resume, exact once-only approvals/questions, expiry and commit/cleanup failure regressions.
-// POS: [L5 harness testing] Exercises real model/tool/model boundaries with a volatile pluggable backend.
 package durable
 
 import (

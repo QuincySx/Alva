@@ -1,6 +1,3 @@
-// INPUT: encoding/json, unicode/utf8
-// OUTPUT: ValidJSON and internal UTF-8 string validation
-// POS: [L0 foundation] Reject byte-normalizing JSON inputs before encoding/json can replace malformed UTF-8.
 package wire
 
 import (

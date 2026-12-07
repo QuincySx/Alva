@@ -1,6 +1,3 @@
-// INPUT: Raw native JSON and the exact private Magpie DTO schema before conversion.
-// OUTPUT: Private noncanonical schema-key rejection without changing arbitrary tool input/schema business keys.
-// POS: [integration / protocol codec] Go's case-insensitive struct matching cannot bypass exact native control and continuation guards.
 package codec
 
 import (

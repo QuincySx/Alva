@@ -1,6 +1,3 @@
-// INPUT: hubFixture real assembly with saved model connections, fakeModel catalog/stream endpoints and an httptest TLS server
-// OUTPUT: Scenarios for adding http/https connections, reading the model catalog, first message, wrong key, rate limit and deleting a connection in use
-// POS: [scenario] Connections from the settings page to the first real request and back.
 package scenarios
 
 import (
@@ -46,6 +43,7 @@ func targetOf(t *testing.T, h *hubFixture, c hub.ModelConnection, model string) 
 }
 
 func TestUserAddsConnectionsReadsCatalogAndSendsFirstMessage(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		protocol string
 		kind     provider.Kind
@@ -110,6 +108,7 @@ func TestUserAddsConnectionsReadsCatalogAndSendsFirstMessage(t *testing.T) {
 // An https connection is accepted and reaches the TLS server, but the catalog
 // client trusts only the system roots: a self-signed local server is refused.
 func TestHTTPSConnectionUsesTLSAndRefusesUntrustedCertificates(t *testing.T) {
+	t.Parallel()
 	var reached bool
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { reached = true }))
 	server.Config.ErrorLog = log.New(io.Discard, "", 0)
@@ -131,6 +130,7 @@ func TestHTTPSConnectionUsesTLSAndRefusesUntrustedCertificates(t *testing.T) {
 }
 
 func TestWrongKeyFailsAsAuthenticationAndFixingItNeedsNoReselect(t *testing.T) {
+	t.Parallel()
 	model := newFakeModel(t, provider.OpenAIChatKind)
 	model.next = func(r modelRequest) reply {
 		if r.Header.Get("Authorization") != "Bearer right-key" {
@@ -180,6 +180,7 @@ func TestWrongKeyFailsAsAuthenticationAndFixingItNeedsNoReselect(t *testing.T) {
 }
 
 func TestDeletingAConnectionInUseFinishesTheTurnThenAsksForAnotherModel(t *testing.T) {
+	t.Parallel()
 	hold, reached := make(chan struct{}), make(chan struct{})
 	model := newFakeModel(t, provider.OpenAIChatKind, reply{Text: []string{"still "}, Hold: hold, Reached: reached, After: []string{"answering"}})
 	h := openHub(t, demoConfig(t))
@@ -228,6 +229,7 @@ func TestDeletingAConnectionInUseFinishesTheTurnThenAsksForAnotherModel(t *testi
 // Renaming a connection, adding a header or re-keying it never strands the
 // conversations, fallbacks or schedules that use it.
 func TestRenamingAConnectionKeepsTheConversationSendable(t *testing.T) {
+	t.Parallel()
 	model := newFakeModel(t, provider.OpenAIChatKind)
 	model.next = func(modelRequest) reply { return text("ok") }
 	h := openHub(t, demoConfig(t))
@@ -263,6 +265,7 @@ func TestRenamingAConnectionKeepsTheConversationSendable(t *testing.T) {
 
 // An endpoint move is followed, not refused, and announced with the host only.
 func TestMovedConnectionEndpointIsFollowedAndAnnounced(t *testing.T) {
+	t.Parallel()
 	oldModel, newModel := newFakeModel(t, provider.OpenAIChatKind), newFakeModel(t, provider.OpenAIChatKind)
 	oldModel.next = func(modelRequest) reply { return text("from old") }
 	newModel.next = func(modelRequest) reply { return text("from new") }
@@ -313,6 +316,7 @@ func TestMovedConnectionEndpointIsFollowedAndAnnounced(t *testing.T) {
 // Changing the model inside one engine keeps the conversation: the new model
 // receives the earlier turns in its request.
 func TestSwitchingModelInsideOneEngineKeepsContext(t *testing.T) {
+	t.Parallel()
 	model := newFakeModel(t, provider.OpenAIChatKind)
 	model.next = func(modelRequest) reply { return text("noted") }
 	h := openHub(t, demoConfig(t))

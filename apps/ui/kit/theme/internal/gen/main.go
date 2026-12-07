@@ -1,6 +1,3 @@
-// INPUT: ../design.json (go generate runs inside apps/ui/kit/theme).
-// OUTPUT: tokens_gen.go in the working directory: Light/Dark Palette, untyped scale constants and narrow-viewport functions.
-// POS: [L7 Kit] Deterministic token generator; the Go build never needs Python, tests keep JSON and generated Go in step.
 package main
 
 import (
@@ -130,9 +127,7 @@ func generate(data []byte) ([]byte, error) {
 		}
 	}
 	var out bytes.Buffer
-	out.WriteString("// INPUT: Kit design.json exported from alva.smallpen.\n")
-	out.WriteString("// OUTPUT: Light and Dark palettes, scale constants and narrow-viewport functions. Generated: do not edit.\n")
-	out.WriteString("// POS: [L7 Kit] Single Go source of design values; regenerate with go generate ./apps/ui/kit/theme.\n\n")
+	out.WriteString("// Code generated from design.json; DO NOT EDIT. Regenerate with: go generate ./apps/ui/kit/theme\n\n")
 	out.WriteString("package theme\n\nimport \"time\"\n\n")
 	out.WriteString("// Palette is every color role of one appearance, plus its popup shadow.\ntype Palette struct {\n")
 	for _, t := range colors {

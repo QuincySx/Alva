@@ -1,6 +1,3 @@
-// INPUT: Owned fake `agy --input-format stream-json --output-format stream-json` subprocess speaking official headless NDJSON
-// OUTPUT: End-to-end regressions for Antigravity CLI headless launch flags, stdin user frame, init/step_update/result mapping, tool display/redaction, inclusive usage, non-SUCCESS status failure and exact --conversation resume
-// POS: [integration / native external-engine adapter tests] Proves Antigravity CLI headless mode without touching the user's real agy binary or Google account
 package process
 
 import (
@@ -168,6 +165,7 @@ func agyCLIFixtureAdapter(t *testing.T, mode string, extraEnv map[string]string)
 }
 
 func TestAgyCLIHeadlessStreamJSONToolsUsageAndResume(t *testing.T) {
+	t.Parallel()
 	scratch := t.TempDir()
 	argvFile := filepath.Join(scratch, "argv.json")
 	stdinFile := filepath.Join(scratch, "stdin.json")
@@ -253,6 +251,7 @@ func TestAgyCLIHeadlessStreamJSONToolsUsageAndResume(t *testing.T) {
 }
 
 func TestAgyCLINonSuccessStatusFailsEvenWithZeroExit(t *testing.T) {
+	t.Parallel()
 	a := agyCLIFixtureAdapter(t, "error", nil)
 	var outcome engine.Outcome
 	var sawError bool

@@ -1,6 +1,3 @@
-// INPUT: context, errors, math, testing
-// OUTPUT: Disabled retrieval modality and cancellation boundary regressions
-// POS: [L3 capability library] Verifies search policies avoid disabled services and cancelled indexing never advances into another storage stage.
 package memory
 
 import (

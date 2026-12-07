@@ -1,6 +1,3 @@
-// INPUT: testing, local helper subprocess, core SDK, security, protocol/mcp, storage/session.
-// OUTPUT: Lazy ownership, approval, complete redacted journals, references, budgets and cancellation regressions.
-// POS: [L4 extension] Managed MCP acceptance without external servers, inherited credentials or paid model accounts.
 package managedmcp
 
 import (

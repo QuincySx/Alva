@@ -1,6 +1,3 @@
-// INPUT: Original and converted native requests plus Magpie's parsed request-local intent.
-// OUTPUT: Private explicit loss checks for ignored controls, tools, schemas, reasoning budgets and message rewrites.
-// POS: Alva admission keeps compatibility transformations reviewable without enabling silent fallback policies.
 package codec
 
 import (

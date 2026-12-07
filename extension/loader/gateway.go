@@ -1,6 +1,3 @@
-// INPUT: Explicit catalog query or selected AEP remote call under the actual native tool context, platform/system/strictjson.
-// OUTPUT: One small SDK Tool, bounded discovery and reference-only opaque remote results
-// POS: [L4 extension] Progressive Plugin capability gateway; large schemas/output never become automatic model context
 package loader
 
 import (

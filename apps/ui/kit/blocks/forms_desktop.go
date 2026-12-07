@@ -1,6 +1,3 @@
-// INPUT: Alva ProviderForm (Preset/Custom), ModelForm (Add/Edit) and ProviderModels (six catalog states) definitions.
-// OUTPUT: Form shells and the model catalog panel: layout, titles, footers and states around fields the caller supplies.
-// POS: [L7 Kit blocks] Validation, saving and fetching are the product's; callbacks say what the user asked for, and the shell keeps its buttons from firing twice while busy.
 //go:build desktop
 
 package blocks

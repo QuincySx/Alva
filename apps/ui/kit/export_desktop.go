@@ -1,6 +1,3 @@
-// INPUT: Kit internals that composed blocks (apps/ui/kit/blocks) and gallery pages need.
-// OUTPUT: Loader, LoaderColor, InlineFocus and PanelSurface: thin exported wrappers, nothing new in behavior.
-// POS: [L7 Kit] The seam between kit and kit/blocks: blocks reuse the loader, focus indicator, floating surface and per-cell state instead of copying them.
 //go:build desktop
 
 package kit

@@ -1,6 +1,3 @@
-// INPUT: context, JSON/errors/fmt/os, ordinary extensions and public memory SDK.
-// OUTPUT: Independent plan/question/schema CLI fixtures runnable unchanged on native, JS/WASM and WASIp1.
-// POS: [verification consumer] Actual default loop use without Plugin, native storage, artifact backend or reader tools.
 package main
 
 import (

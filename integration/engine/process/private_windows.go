@@ -1,6 +1,3 @@
-// INPUT: Exact native JSONL path, pinned file identity and Windows owner/DACL checks
-// OUTPUT: Windows private Pi file validation without assuming Unix permission bits
-// POS: [engine product bridge] Native file security does not grant another product or workspace resume rights.
 //go:build windows
 
 package process

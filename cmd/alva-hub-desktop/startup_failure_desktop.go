@@ -1,6 +1,3 @@
-// INPUT: A refused desktop startup error, the explicit data directory, and the private-directory and ownership sentinels.
-// OUTPUT: The data-directory attribution and the Chinese explanation shown to a double-clicked app before it exits.
-// POS: [L7 Hub product] Explains data directory and exclusive ownership refusals at the desktop entry point.
 //go:build desktop
 
 package main

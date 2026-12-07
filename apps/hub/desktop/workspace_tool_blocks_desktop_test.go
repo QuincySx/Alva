@@ -1,6 +1,3 @@
-// INPUT: Actual private native records and artifacts, product TranscriptWindow/TraceService/WorkspaceFileTab, a cold Inspector adapter and headless MyGo controls.
-// OUTPUT: Per-type collapsed rows (skill rows name the skill, G2-17; line without state/exit code; exit code as receipt), expanded bodies (tail, diff, results, reference read), file/child/trace jumps, late-read rejection, superseded todos, kept expansion while scrolling and an opt-in tool-row frame-time gate.
-// POS: [L7 Hub UI tests] Exercises typed tool blocks over retained evidence without launching a model, process or OS window.
 //go:build desktop
 
 package hubdesktop

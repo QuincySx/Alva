@@ -1,6 +1,3 @@
-// INPUT: Explicit private directory paths, Unix file metadata and native ownership checks
-// OUTPUT: EnsureDir, CheckDir and OpenFile with Unix mode, identity and ownership checks
-// POS: [platform / OS primitive] Keep Unix permission semantics independent from Windows DACL implementation.
 //go:build !windows
 
 package privatefs

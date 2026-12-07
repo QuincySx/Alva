@@ -1,6 +1,3 @@
-// INPUT: Pinned Workspace, explicit path Guard and bounded literal query
-// OUTPUT: SearchResult with bounded UTF-8 snippets, actual scan counts and truncation
-// POS: [host capability] Searches only granted regular files without model references or tool-result policy.
 package workspace
 
 import (

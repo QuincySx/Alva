@@ -1,6 +1,3 @@
-// INPUT: Exclusive stdin file or finite in-memory reader, cancellation context and explicit byte ceiling
-// OUTPUT: Read bounded secret bytes without detached reads or an uninterruptible open-pipe shutdown
-// POS: [platform / OS primitive] Shared native command boundary; never discovers, persists, logs or parses credentials
 package secretinput
 
 import (

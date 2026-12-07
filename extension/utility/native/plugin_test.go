@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, errors, filepath, strings, testing/time, SDK/security, native session artifacts.
-// OUTPUT: Real next-request config consumer, durable/CAS state, live registry/schema references and cancellable timer regressions.
-// POS: [L4 extension] Tests reject placeholder configuration/search and preserve original system and conversation facts.
 package native
 
 import (

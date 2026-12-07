@@ -1,6 +1,3 @@
-// INPUT: Native browser recipe, a deliberately blocked prior-activity callback and explicit owner Close.
-// OUTPUT: Close cancellation/join and cleanup deadline ownership regressions without starting Chrome.
-// POS: [L4 extension] Browser physical completion includes outstanding Tool callbacks and fact writes.
 package browser
 
 import (

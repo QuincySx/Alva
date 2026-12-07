@@ -1,6 +1,3 @@
-// INPUT: Normal desktop build, explicit CLI flags or a no-argument installed bundle launch profile
-// OUTPUT: Explicit data-directory selection or installed profile, ordinary product window runner and the refused-start native alert
-// POS: [L7 Hub product] Keeps production startup defaults independent from temporary smoke fixtures
 //go:build desktop && !smoke
 
 package main

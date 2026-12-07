@@ -1,6 +1,3 @@
-// INPUT: Deterministic physical-cleanup fault injection and real product/native SQLite application stores
-// OUTPUT: Cleanup retry retains facts, preserves strong errors and closes stores only after physical completion
-// POS: [L7 Hub product] Owner fault regression complements actual AEP subprocess early-observer cleanup tests
 package bootstrap
 
 import (
@@ -31,6 +28,7 @@ func (f *cleanupFixture) Close(ctx context.Context) error {
 }
 func (f *cleanupFixture) CleanupComplete() bool { return f.complete.Load() }
 func TestApplicationCloseKeepsFactsUntilOwnedCleanupPhysicallyCompletes(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a, err := Open(ctx, Config{OpenStores: testStores, OpenMemory: LocalMemory, OpenBindings: LocalBindings, DataDirectory: filepath.Join(t.TempDir(), "private"), Demo: true})
 	if err != nil {
@@ -86,6 +84,7 @@ func (unusedHookModel) Stream(context.Context, abi.ModelRequest, func(wire.Strea
 	return errors.New("unexpected model execution")
 }
 func TestApplicationCloseJoinsActualHookNotificationBeforeFacts(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a, err := Open(ctx, Config{OpenStores: testStores, OpenMemory: LocalMemory, OpenBindings: LocalBindings, DataDirectory: filepath.Join(t.TempDir(), "private"), Demo: true})
 	if err != nil {
@@ -154,6 +153,7 @@ func TestApplicationCloseJoinsActualHookNotificationBeforeFacts(t *testing.T) {
 }
 
 func TestApplicationCloseConcurrentPhase1DoesNotStarvePendingOwners(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a, err := Open(ctx, Config{OpenStores: testStores, OpenMemory: LocalMemory, OpenBindings: LocalBindings, DataDirectory: filepath.Join(t.TempDir(), "private"), Demo: true})
 	if err != nil {

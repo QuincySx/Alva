@@ -1,6 +1,3 @@
-// INPUT: Explicit canonical decoder directory metadata on non-Windows hosts
-// OUTPUT: Private permission validation without modifying existing decoder directories
-// POS: [platform / media owner] Keep Unix access modes separate from Windows security descriptors.
 //go:build !windows
 
 package media

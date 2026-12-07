@@ -1,6 +1,3 @@
-// INPUT: The actual unreaped owned child, Darwin libproc rusage_info_v0 and the existing process observation lock.
-// OUTPUT: MemoryBytes for only this owned PID, using max(current resident size, physical footprint).
-// POS: [platform / OS primitive] Observes decoder memory without accepting arbitrary PIDs or changing system resource policy.
 //go:build darwin
 
 package process

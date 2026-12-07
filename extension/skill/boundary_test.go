@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, errors, strings, testing, skill protocol, SDK context/core and kernel/wire
-// OUTPUT: Independent Skill tool framing, capability, cancellation and projection regressions
-// POS: [L4 extension] Exercises replaceable repositories without relying on the default harness to enforce the tool's own boundaries.
 package skillextension
 
 import (

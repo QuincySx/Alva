@@ -1,6 +1,3 @@
-// INPUT: context, database/sql, encoding/json, errors, time, kernel/abi.
-// OUTPUT: storage.ChildCreation, Repository.CreateChild/Parent and Session.SameAuthority.
-// POS: [platform / durable storage] Actual child session and causal parent link commit atomically before child execution, without granting history reads.
 package session
 
 import (

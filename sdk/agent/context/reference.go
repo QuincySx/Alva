@@ -1,6 +1,3 @@
-// INPUT: context, errors, unicode/utf8, llm/wire
-// OUTPUT: ReferenceBackend, TextPage, TextMatch, ReferenceReader
-// POS: [L3 capability library] Session-bound reference retrieval contracts and bounded text-reader capability without persistence policy.
 package agentcontext
 
 import (

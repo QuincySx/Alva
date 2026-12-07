@@ -1,6 +1,3 @@
-// INPUT: context, JSON, errors, strings, testing/time, portable interaction/references and memory-only SDK.
-// OUTPUT: Real clarification references, synchronous cancellation and strict portable input regressions.
-// POS: [L4 extension] The same question implementation runs without native storage, cwd, Guard or Plugin lifecycle.
 package interaction_test
 
 import (

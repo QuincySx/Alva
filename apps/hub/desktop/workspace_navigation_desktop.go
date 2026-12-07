@@ -1,6 +1,3 @@
-// INPUT: Shared workspace/session indexes, current recent page, task attention and native navigation controls.
-// OUTPUT: Bounded project hierarchy and separate recent-session paging with truthful loading/empty/error states; a project's 「项目文件」 row opens its files tab directly (no task chooser).
-// POS: [L7 Hub UI] Cold projections only; browsing or expanding a project never creates sessions or reads file bodies.
 //go:build desktop
 
 package hubdesktop

@@ -1,6 +1,3 @@
-// INPUT: Real loopback Gateway, local upstream HTTP and a deliberately uncooperative transport
-// OUTPUT: Cold construction, separate secret/account consent, token rotation and truthful stop/retry ownership
-// POS: [L6 application] Embedding reuses real protocol handlers and waits for actual upstream handlers.
 package gateway
 
 import (

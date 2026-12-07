@@ -1,6 +1,3 @@
-// INPUT: Actual native artifact drafts, independent Worker queues and real local SDK execution
-// OUTPUT: Reference-only attachment queueing, branch pinning, failure preservation and no cross-owner transfer regressions
-// POS: [L7 Hub product] Original attachment bytes stay under the actual Worker native session, never automatically in model context.
 package product
 
 import (
@@ -17,6 +14,7 @@ import (
 )
 
 func TestWorkerCapturedDraftRejectsForeignUnsupportedChangedAndCancelled(t *testing.T) {
+	t.Parallel()
 	s, _ := fixture(t)
 	lead, err := s.Create(t.Context(), "separate Lead", "")
 	if err != nil {
@@ -97,6 +95,7 @@ func TestWorkerCapturedDraftRejectsForeignUnsupportedChangedAndCancelled(t *test
 }
 
 func TestWorkerDraftQueuesOnlyOwnAttachmentReferencesAndUsesPinnedNativeSession(t *testing.T) {
+	t.Parallel()
 	s, requests := fixture(t)
 	ctx := context.Background()
 	lead, err := s.Create(ctx, "Lead", "")

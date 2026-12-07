@@ -1,6 +1,3 @@
-// INPUT: Temporary selected SQLite, loopback catalog fixtures answering per API key and synthetic ordered keys.
-// OUTPUT: Per-key catalog test results with latency, persistence only for the unchanged saved connection, stale-revision visibility, reopen/delete behavior and multi-key route resolution.
-// POS: [L7 product testing] No real accounts or generation; every network action is explicitly invoked.
 package product
 
 import (
@@ -62,6 +59,7 @@ func savedUnchanged(c hub.ModelConnection, keep int) hub.ConnectionUpdate {
 }
 
 func TestTestConnectionReportsEveryKeyAndPersistsOnlyTheUnchangedSavedConnection(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	server, seen := keyCatalog(t, "sk-good-aaaaaaaaa-0002")
 	dir := filepath.Join(t.TempDir(), "keys")
@@ -164,6 +162,7 @@ func TestTestConnectionReportsEveryKeyAndPersistsOnlyTheUnchangedSavedConnection
 }
 
 func TestTestConnectionReturnsPerKeyResultsWithTheErrorWhenEveryKeyFails(t *testing.T) {
+	t.Parallel()
 	server, _ := keyCatalog(t) // accepts nothing
 	service := catalogServiceFixture(t)
 	result, err := service.TestConnection(t.Context(), keyedDraft(server.URL, "sk-aaaaaaaaaaaa-0001", "sk-bbbbbbbbbbbb-0002"))
@@ -173,6 +172,7 @@ func TestTestConnectionReturnsPerKeyResultsWithTheErrorWhenEveryKeyFails(t *test
 }
 
 func TestResolveTargetKeysReturnsRemainingKeysAndResolveTargetStaysSingle(t *testing.T) {
+	t.Parallel()
 	service := catalogServiceFixture(t)
 	draft := keyedDraft("http://127.0.0.1:1", "sk-aaaaaaaaaaaa-0001", "sk-bbbbbbbbbbbb-0002", "sk-cccccccccccc-0003")
 	saved, err := service.Save(t.Context(), draft)

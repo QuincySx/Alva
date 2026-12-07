@@ -1,6 +1,3 @@
-// INPUT: context, crypto/sha256, encoding/hex/json, errors/filepath/sync/time, core/security, host Workspace, ABI/bus/wire, session.
-// OUTPUT: Explicit Notebook Plugin/Config with exact notebook_edit, shared-lease checked writes and full original/prepared references.
-// POS: [L4 extension] Native cell editing preserves filesystem authority and evidence without executing notebooks or pretending OS hash-CAS.
 package notebook
 
 import (

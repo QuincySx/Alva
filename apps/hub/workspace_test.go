@@ -1,6 +1,3 @@
-// INPUT: Pure product workspace leases and cancellable deterministic waiters
-// OUTPUT: Shared Alva admission, external exclusion, overlapping paths and writer fairness regressions
-// POS: [L7 Hub product] No SDK scheduler or actual filesystem/process execution
 package hub
 
 import (

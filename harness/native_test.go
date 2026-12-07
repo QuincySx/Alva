@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, filepath, strings, testing, storage/session, kernel/abi, llm/wire.
-// OUTPUT: Durable native recipe, actual identity, reference reuse and bounded history regressions.
-// POS: [L5 harness] Real SQLite harness integration with local fixtures only.
 package harness
 
 import (

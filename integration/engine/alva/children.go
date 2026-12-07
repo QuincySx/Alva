@@ -1,6 +1,3 @@
-// INPUT: context, engine ChildRun/ChildController contract
-// OUTPUT: ChildRunner optional runner capability and Adapter Children/StopChild for the running execution
-// POS: [L7 Alva product adapter] Routes the live sub-agent view and per-child stop to the actual runner of a running native session; nothing outlives Execute
 package alva
 
 import (

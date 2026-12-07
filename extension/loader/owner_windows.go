@@ -1,6 +1,3 @@
-// INPUT: Pinned snapshot parent identity and Windows owner-only protected DACL checks
-// OUTPUT: Native Windows Plugin snapshot parent authorization without Unix mode assumptions
-// POS: [L4 extension] Private staging remains distinct from process approval and product session authorization.
 //go:build windows
 
 package loader

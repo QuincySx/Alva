@@ -1,6 +1,3 @@
-// INPUT: Windows protected DACL root, native delete-on-close input and actual owned helper executable
-// OUTPUT: Native Windows snapshot lifecycle and handle-only decoder binding acceptance
-// POS: [platform / OS primitive] Compile checks are separate from running these actual Windows handle tests.
 //go:build windows
 
 package media

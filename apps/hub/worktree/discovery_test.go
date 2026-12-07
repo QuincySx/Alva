@@ -1,6 +1,3 @@
-// INPUT: Real temporary Git repository, linked/detached worktrees and the explicit approved Manager.
-// OUTPUT: Canonical common-root import identity, live multi-worktree listing and cancellation regressions.
-// POS: [L7 Hub product tests] Discovery is Git state, not Worker bindings or ambient filesystem scanning.
 package worktree
 
 import (
@@ -12,6 +9,7 @@ import (
 )
 
 func TestDeveloperWorktreeDiscoveryUsesLiveGitCommonRoot(t *testing.T) {
+	t.Parallel()
 	m, repository := managerFixture(t)
 	linked := filepath.Join(t.TempDir(), "linked with space")
 	gitRun(t, m, repository, "worktree", "add", "-b", "feature/navigation", "--", linked)

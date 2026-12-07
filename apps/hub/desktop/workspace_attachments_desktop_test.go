@@ -1,6 +1,3 @@
-// INPUT: Actual SQLite product/native stores, selected local files and shared demo or rejected admission.
-// OUTPUT: Deferred byte import, partial-retry ownership and pending/saved removal regressions.
-// POS: [L7 Hub UI testing] Exercises business actions without an OS picker or external model account.
 //go:build desktop
 
 package hubdesktop

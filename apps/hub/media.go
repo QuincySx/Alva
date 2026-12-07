@@ -1,6 +1,3 @@
-// INPUT: Explicit next-turn media capability and native decoder executable snapshots
-// OUTPUT: MediaDecoder validation without native process or media imports
-// POS: [L7 Hub product] Product consent values never imply image support, media processing or model delivery
 package hub
 
 import (

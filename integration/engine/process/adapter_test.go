@@ -1,6 +1,3 @@
-// INPUT: testing, the test executable as a local JSONL process and private temporary directories
-// OUTPUT: real subprocess protocol, exit, cancellation, budget, provenance and vendor usage cache-count regressions
-// POS: [integration / native external-engine adapter] External engine conformance without executing user CLIs or reading accounts
 package process
 
 import (
@@ -164,6 +161,7 @@ func TestVendorFixtureProcess(t *testing.T) {
 	os.Exit(0)
 }
 func TestClaudeRequestOptionsReachActualChildAndLimitIsFailure(t *testing.T) {
+	t.Parallel()
 	a, _ := fixtureAdapter(t, "claude", "max-turns")
 	d := a.Descriptor()
 	if !d.Config.SupportsMaxTurns || !d.Config.SupportsSystemPrompt {
@@ -194,6 +192,7 @@ func TestClaudeRequestOptionsReachActualChildAndLimitIsFailure(t *testing.T) {
 	}
 }
 func TestPiPrivateNativeResumeSurvivesAdapterRestartAndRejectsForeignOwner(t *testing.T) {
+	t.Parallel()
 	a, _ := fixtureAdapter(t, "pi", "ok")
 	ctx := context.Background()
 	workspace := t.TempDir()
@@ -239,6 +238,7 @@ func TestPiPrivateNativeResumeSurvivesAdapterRestartAndRejectsForeignOwner(t *te
 }
 
 func TestPiResumeIgnoresUnrelatedIncompleteSessionFiles(t *testing.T) {
+	t.Parallel()
 	a, dir := fixtureAdapter(t, "pi", "ok")
 	ctx := context.Background()
 	request := engine.Request{OwnerID: "product-a", Prompt: "first", Workspace: t.TempDir()}
@@ -258,6 +258,7 @@ func TestPiResumeIgnoresUnrelatedIncompleteSessionFiles(t *testing.T) {
 }
 
 func TestExternalJournalRedactsSplitStderrAndCredentialFields(t *testing.T) {
+	t.Parallel()
 	a, dir := fixtureAdapter(t, "codex", "split-secret")
 	if err := a.Execute(context.Background(), engine.Request{OwnerID: "product-a", Prompt: "first", Workspace: t.TempDir()}, func(engine.Event) error { return nil }); err != nil {
 		t.Fatal(err)
@@ -291,6 +292,7 @@ func (s bindingReadFailure) ReadBinding(context.Context, string) (storage.Sessio
 	return storage.SessionBinding{}, s.failure
 }
 func TestResumePreservesSelectedProviderFailureWithoutStartingProcess(t *testing.T) {
+	t.Parallel()
 	a, directory := fixtureAdapter(t, "codex", "ok")
 	failure := errors.New("selected identity provider unavailable")
 	a.config.Bindings = bindingReadFailure{BindingStore: a.config.Bindings, failure: failure}
@@ -304,6 +306,7 @@ func TestResumePreservesSelectedProviderFailureWithoutStartingProcess(t *testing
 }
 
 func TestMissingBindingSlotDoesNotSelectDatabase(t *testing.T) {
+	t.Parallel()
 	directory := filepath.Join(t.TempDir(), "unopened")
 	if a, err := New(Config{Vendor: "codex", StateDirectory: directory, ApprovedHostAccess: true}); err == nil {
 		a.Close(t.Context())
@@ -328,6 +331,7 @@ func (s *bindingCloseFailure) Close() error {
 	return s.BindingStore.Close()
 }
 func TestAdapterRetainsSelectedBindingUntilCloseSucceeds(t *testing.T) {
+	t.Parallel()
 	a, _ := fixtureAdapter(t, "codex", "ok")
 	failure := errors.New("selected binding cleanup incomplete")
 	selected := &bindingCloseFailure{BindingStore: a.config.Bindings, failure: failure}
@@ -364,6 +368,7 @@ func fixtureAdapter(t *testing.T, vendor, mode string) (*Adapter, string) {
 	return a, dir
 }
 func TestActualVendorJSONLProtocolsAndPrivateRedactedJournal(t *testing.T) {
+	t.Parallel()
 	for _, vendor := range []string{"codex", "claude", "pi"} {
 		t.Run(vendor, func(t *testing.T) {
 			a, dir := fixtureAdapter(t, vendor, "ok")
@@ -388,6 +393,7 @@ func TestActualVendorJSONLProtocolsAndPrivateRedactedJournal(t *testing.T) {
 	}
 }
 func TestProcessFailuresNeverInventSuccessfulCompletion(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"eof", "fatal", "nonzero", "budget", "hang"} {
 		t.Run(mode, func(t *testing.T) {
 			a, _ := fixtureAdapter(t, "codex", mode)
@@ -426,6 +432,7 @@ func TestProcessFailuresNeverInventSuccessfulCompletion(t *testing.T) {
 }
 
 func TestEarlyCancellationReferencesOnlyAuthorizedResumeIdentity(t *testing.T) {
+	t.Parallel()
 	for _, resume := range []bool{false, true} {
 		t.Run(fmt.Sprintf("resume=%t", resume), func(t *testing.T) {
 			a, _ := fixtureAdapter(t, "codex", "ok")
@@ -480,6 +487,7 @@ func TestEarlyCancellationReferencesOnlyAuthorizedResumeIdentity(t *testing.T) {
 }
 
 func TestRetainedJournalReferenceCannotBypassResumeBindingOrNativeConfirmation(t *testing.T) {
+	t.Parallel()
 	a, directory := fixtureAdapter(t, "codex", "ok")
 	request := engine.Request{OwnerID: "fixture-owner", Workspace: t.TempDir(), Prompt: "establish native fixture"}
 	if err := a.Execute(t.Context(), request, func(engine.Event) error { return nil }); err != nil {
@@ -516,6 +524,7 @@ func TestRetainedJournalReferenceCannotBypassResumeBindingOrNativeConfirmation(t
 	}
 }
 func TestPiPendingErrorCanRecoverBeforeRealEOF(t *testing.T) {
+	t.Parallel()
 	m := newMapper("pi", "engine-journal://fixture")
 	for _, line := range []string{`{"type":"session","id":"fixture-native"}`, `{"type":"message_update","assistantMessageEvent":{"type":"error","error":{"errorMessage":"context pressure"}}}`, `{"type":"agent_end","willRetry":false}`, `{"type":"message_end","message":{"role":"assistant","stopReason":"stop","content":[{"type":"text","text":"recovered"}]}}`, `{"type":"agent_settled","aborted":false}`} {
 		if _, err := m.mapLine([]byte(line)); err != nil {
@@ -527,6 +536,7 @@ func TestPiPendingErrorCanRecoverBeforeRealEOF(t *testing.T) {
 	}
 }
 func TestExplicitApprovalAndUnsafeResumeDenied(t *testing.T) {
+	t.Parallel()
 	if _, err := New(Config{Vendor: "codex", StateDirectory: t.TempDir()}); err == nil {
 		t.Fatal("unapproved external access accepted")
 	}
@@ -537,6 +547,7 @@ func TestExplicitApprovalAndUnsafeResumeDenied(t *testing.T) {
 }
 
 func TestJournalSanitizationFailureRemainsLatched(t *testing.T) {
+	t.Parallel()
 	file, err := os.CreateTemp(t.TempDir(), "journal-")
 	if err != nil {
 		t.Fatal(err)
@@ -560,6 +571,7 @@ func TestJournalSanitizationFailureRemainsLatched(t *testing.T) {
 }
 
 func TestAllExternalEnginesRejectGenerationBeforeFilesystemOrProcess(t *testing.T) {
+	t.Parallel()
 	temperature := 0.7
 	for _, vendor := range []string{"claude", "codex", "pi"} {
 		t.Run(vendor, func(t *testing.T) {
@@ -579,6 +591,7 @@ func TestAllExternalEnginesRejectGenerationBeforeFilesystemOrProcess(t *testing.
 }
 
 func TestPrintTransportsRedactToolInputAndDisplay(t *testing.T) {
+	t.Parallel()
 	for _, vendor := range []string{"codex", "claude", "pi"} {
 		t.Run(vendor, func(t *testing.T) {
 			a, _ := fixtureAdapter(t, vendor, "tool-secret")
@@ -609,6 +622,7 @@ func TestPrintTransportsRedactToolInputAndDisplay(t *testing.T) {
 }
 
 func TestVendorUsageCarriesInclusiveCacheCounts(t *testing.T) {
+	t.Parallel()
 	n := func(v uint64) *uint64 { return &v }
 	same := func(a, b *uint64) bool { return a == nil && b == nil || a != nil && b != nil && *a == *b }
 	for _, test := range []struct {
@@ -663,6 +677,7 @@ func TestVendorUsageCarriesInclusiveCacheCounts(t *testing.T) {
 }
 
 func TestResolvedAnswersKeepOnlyOfferedChoices(t *testing.T) {
+	t.Parallel()
 	request := engine.UserInputRequest{Questions: []engine.UserInputQuestion{
 		{ID: "pick", Question: "A or B?", Options: []engine.UserInputOption{{Label: "A"}, {Label: "B"}}, IsOther: true},
 		{ID: "password", Question: "Which vault?", Options: []engine.UserInputOption{{Label: "Team vault"}}},
@@ -685,6 +700,7 @@ func TestResolvedAnswersKeepOnlyOfferedChoices(t *testing.T) {
 }
 
 func TestCodexResolvedAnswersNeverAbortTheRun(t *testing.T) {
+	t.Parallel()
 	for _, id := range []string{"password", "api_key", "db_password", "color"} {
 		for _, test := range []struct {
 			name, label, secret string
@@ -724,6 +740,7 @@ func TestCodexResolvedAnswersNeverAbortTheRun(t *testing.T) {
 }
 
 func TestPiResolvedAnswersNeverCarryABody(t *testing.T) {
+	t.Parallel()
 	for _, answer := range []string{`hunter2`, `"hunter2"`, `["tok-123"]`, `{"pin":"4821"}`, `123456`} {
 		j := &journal{}
 		if err := j.registerPrivateAnswers([]string{answer}); err != nil {
@@ -745,6 +762,7 @@ func TestPiResolvedAnswersNeverCarryABody(t *testing.T) {
 // Codex reports its own window beside the measured last request; the context
 // meter shows only that, and nothing when the window is absent.
 func TestCodexContextReportNeedsItsDeclaredWindow(t *testing.T) {
+	t.Parallel()
 	var events []engine.Event
 	run := codexRun{session: "bound-thread", turnID: "current-turn", rpc: &codexRPC{journal: &journal{}}, emit: func(event engine.Event) error { events = append(events, event); return nil }}
 	without := codexFrame{Method: "thread/tokenUsage/updated", Params: json.RawMessage(`{"threadId":"bound-thread","turnId":"current-turn","tokenUsage":{"last":{"inputTokens":50,"cachedInputTokens":20,"outputTokens":4},"total":{"inputTokens":50,"cachedInputTokens":20,"outputTokens":4},"modelContextWindow":null}}`)}

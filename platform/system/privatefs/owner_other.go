@@ -1,6 +1,3 @@
-// INPUT: File metadata on platforms without validated ownership primitives.
-// OUTPUT: Explicit rejection of unsupported private filesystem authority.
-// POS: [platform / OS primitive] Does not assume Unix permissions on unvalidated targets.
 //go:build !windows && !darwin && !linux && !freebsd && !openbsd && !netbsd && !dragonfly
 
 package privatefs

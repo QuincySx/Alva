@@ -1,6 +1,3 @@
-// INPUT: Explicit caller-selected credential file and Unix non-following open/current-owner metadata
-// OUTPUT: OpenPrivateFile returns one pinned private read-only regular file without discovering a path
-// POS: [platform / OS primitive] Credential file transport never creates files, follows final symlinks or reads ambient configuration.
 //go:build darwin || linux
 
 package secretinput

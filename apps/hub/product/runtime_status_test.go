@@ -1,6 +1,3 @@
-// INPUT: A scripted engine with live children and a held cleanup, real product SQLite stores, the Hub Runtime, a real application shell owner with a background job and a local-engine fixture
-// OUTPUT: RuntimeSnapshot composition (turns, sub-agents, shell jobs, engines, MCP, background), the empty state, RuntimeCount, stop-waits-for-cleanup, stale identities and RuntimeAction routing regressions
-// POS: [L7 Hub product test] Proves the 运行状态 read model only observes and that each stop goes to the owner holding the work and returns after its real cleanup
 package product
 
 import (
@@ -272,6 +269,7 @@ func (runtimeShellModel) Stream(context.Context, abi.ModelRequest, func(wire.Str
 }
 
 func TestRuntimeSnapshotIsEmptyWithoutRunningWork(t *testing.T) {
+	t.Parallel()
 	f := newRuntimeFixture(t)
 	f.s.Shells = shell.NewSessions()
 	snapshot, err := f.s.RuntimeSnapshot(context.Background())
@@ -293,6 +291,7 @@ func TestRuntimeSnapshotIsEmptyWithoutRunningWork(t *testing.T) {
 }
 
 func TestRuntimeSnapshotComposesTheOwnersAcrossSessions(t *testing.T) {
+	t.Parallel()
 	f := newRuntimeFixture(t)
 	ctx := context.Background()
 	registrar := &localRegistrar{}
@@ -402,6 +401,7 @@ func TestRuntimeSnapshotComposesTheOwnersAcrossSessions(t *testing.T) {
 }
 
 func TestRuntimeTurnStopWaitsForTheOwnersCleanup(t *testing.T) {
+	t.Parallel()
 	f := newRuntimeFixture(t)
 	ctx := context.Background()
 	created, executionID, native := f.start(t, f.alva, "停止要等清理", nil)
@@ -450,6 +450,7 @@ func TestRuntimeTurnStopWaitsForTheOwnersCleanup(t *testing.T) {
 }
 
 func TestRuntimeActionRoutesEachRowToItsOwner(t *testing.T) {
+	t.Parallel()
 	f := newRuntimeFixture(t)
 	ctx := context.Background()
 	f.release() // no stop here needs to observe a held cleanup
@@ -508,6 +509,7 @@ func TestRuntimeActionRoutesEachRowToItsOwner(t *testing.T) {
 }
 
 func TestRuntimeEngineDisableUsesTheExistingPath(t *testing.T) {
+	t.Parallel()
 	f := newRuntimeFixture(t)
 	ctx := context.Background()
 	f.s.LocalEngines = newLocalEnginesFixture(t, f.store, &localRegistrar{})

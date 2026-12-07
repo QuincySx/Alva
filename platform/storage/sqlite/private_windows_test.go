@@ -1,6 +1,3 @@
-// INPUT: Actual Windows private database, independent lock helper process and disposable fixture roots
-// OUTPUT: LockFileEx cross-process exclusion, durable SQLite reopening and DACL inheritance validation
-// POS: [platform / durable storage] Native Windows ownership tests complement Unix mode-bit regressions.
 //go:build windows
 
 package sqlite

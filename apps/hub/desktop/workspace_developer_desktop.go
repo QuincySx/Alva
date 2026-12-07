@@ -1,6 +1,3 @@
-// INPUT: Explicit approved-Git navigation, durable conversation-tab services and the existing active page.
-// OUTPUT: Two-level repository/worktree navigation, CAS tab actions and isolated home-draft staging (only an explicit model choice is staged).
-// POS: [L7 Hub UI] Tabs own view metadata only; switching or archiving never stops an execution owner.
 //go:build desktop
 
 package hubdesktop

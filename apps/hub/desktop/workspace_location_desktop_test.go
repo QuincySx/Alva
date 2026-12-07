@@ -1,6 +1,3 @@
-// INPUT: Real SQLite product fixture, headless native pages and the product last-session location.
-// OUTPUT: Relaunch restore of the last shown session, new-task and deleted-session fallbacks and user-navigation precedence regressions.
-// POS: [L7 Hub UI testing] Proves restoring is a view location only: no session creation, Turn or engine request.
 //go:build desktop
 
 package hubdesktop

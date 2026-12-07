@@ -1,6 +1,3 @@
-// INPUT: Product session/branch/Turn identities, durable revision and engine checkpoint metadata.
-// OUTPUT: WaitStore, explicit same-Turn continuation and input-blocking policy.
-// POS: [L7 Hub product] Optional waiting persistence port; the ordinary ExecutionStore stays six methods.
 package hub
 
 import (

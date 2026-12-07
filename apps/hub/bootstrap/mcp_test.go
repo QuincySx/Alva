@@ -1,6 +1,3 @@
-// INPUT: Explicit same-binary MCP child, local model HTTP, Hub recipe and native SQLite authority.
-// OUTPUT: Lazy MCP registration in the actual attempt resource owner, exact invocation and complete physical cleanup.
-// POS: [L7 Hub product] Shared MCP assembly remains owned through SDK execution and application shutdown.
 package bootstrap
 
 import (
@@ -21,6 +18,7 @@ import (
 )
 
 func TestNativeMCPResourceHelper(t *testing.T) {
+	t.Parallel()
 	marker := os.Getenv("ALVA_MCP_RESOURCE_MARKER")
 	if marker == "" {
 		return
@@ -57,6 +55,7 @@ func TestNativeMCPResourceHelper(t *testing.T) {
 }
 
 func TestMCPActualAssemblyOwnsLazyWorkerUntilPhysicalCleanup(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	var app *Application
 	var captured atomic.Pointer[managedmcp.Plugin]

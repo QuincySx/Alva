@@ -1,6 +1,3 @@
-// INPUT: Real raster images, oversized headers and guarded temporary project files.
-// OUTPUT: Checks for codec selection, thumbnail geometry, limits and read identity.
-// POS: Tests the standalone read-only raster preview without a UI.
 package projectfiles
 
 import (

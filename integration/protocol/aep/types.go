@@ -1,6 +1,3 @@
-// INPUT: JSON values, explicit host capability grants and owned native or embedded execution
-// OUTPUT: AEP version, handshake/tool/action contracts, Handler, Observer, Peer and Config
-// POS: [integration / external protocol] Third-party Plugin protocol, distinct from SDK policy, bundle loading and persistence
 package aep
 
 import (

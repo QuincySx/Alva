@@ -1,6 +1,3 @@
-// INPUT: This window's committed session selection and the product ConversationService last-session location.
-// OUTPUT: Latest-wins remembering of the shown session and one bounded cold restore for the application's first window.
-// POS: [L7 Hub UI] A view location only: restoring reuses guarded navigation, never creates, resumes or runs a session.
 //go:build desktop
 
 package hubdesktop

@@ -1,6 +1,3 @@
-// INPUT: Actual private product/native SQLite, the registered RepositoryInspector and committed Turns written through Store.Record
-// OUTPUT: Trace pairing across pages, approximate legacy times, Message Stream Turn numbers, trimming, child enter/return and agent-call child lookup, unsupported engines, empty branches that start later, search jumps, details and layout regressions
-// POS: [L7 Hub product] Execution-trace reader tests over real committed facts without a model, process or Agent restore
 package product
 
 import (
@@ -192,6 +189,7 @@ func stepsOf(w *TraceWindow, kind TraceStepKind) []TraceStep {
 }
 
 func TestTraceTailPairsStepsAndMatchesMessageStreamTurns(t *testing.T) {
+	t.Parallel()
 	f := newTraceFixture(t)
 	f.turn(t, traceTurn{tools: 2, timed: true})
 	f.turn(t, traceTurn{tools: 1})
@@ -250,6 +248,7 @@ func TestTraceTailPairsStepsAndMatchesMessageStreamTurns(t *testing.T) {
 }
 
 func TestTracePairsAnIntentWithItsOutcomeFromALaterPage(t *testing.T) {
+	t.Parallel()
 	f := newTraceFixture(t)
 	f.turn(t, traceTurn{tools: 1})
 	claim, named := f.turn(t, traceTurn{tools: 1, open: true})
@@ -278,6 +277,7 @@ func TestTracePairsAnIntentWithItsOutcomeFromALaterPage(t *testing.T) {
 }
 
 func TestTraceOlderPagePairsAnOutcomeWhoseIntentWasAboveTheWindow(t *testing.T) {
+	t.Parallel()
 	f := newTraceFixture(t)
 	f.turn(t, traceTurn{tools: 1})
 	_, named := f.turn(t, traceTurn{tools: 1, gap: 260})
@@ -306,6 +306,7 @@ func TestTraceOlderPagePairsAnOutcomeWhoseIntentWasAboveTheWindow(t *testing.T) 
 }
 
 func TestTraceLegacyRecordsUseApproximateCommitTimes(t *testing.T) {
+	t.Parallel()
 	f := newTraceFixture(t)
 	f.turn(t, traceTurn{tools: 1, timed: false})
 	w := NewTraceWindow(0)
@@ -319,6 +320,7 @@ func TestTraceLegacyRecordsUseApproximateCommitTimes(t *testing.T) {
 }
 
 func TestTraceTurnForFailedRunWithoutAnchors(t *testing.T) {
+	t.Parallel()
 	f := newTraceFixture(t)
 	f.turn(t, traceTurn{tools: 1})
 	f.turn(t, traceTurn{unanchor: true})
@@ -336,6 +338,7 @@ func TestTraceTurnForFailedRunWithoutAnchors(t *testing.T) {
 }
 
 func TestTraceWindowTrimsFarEndAndRebuildsOnPaging(t *testing.T) {
+	t.Parallel()
 	f := newTraceFixture(t)
 	for range 12 {
 		f.turn(t, traceTurn{tools: 3, timed: true, gap: 20})
@@ -384,6 +387,7 @@ func TestTraceWindowTrimsFarEndAndRebuildsOnPaging(t *testing.T) {
 }
 
 func TestTraceChildEnterAndReturn(t *testing.T) {
+	t.Parallel()
 	f := newTraceFixture(t)
 	_, named := f.turn(t, traceTurn{tools: 1, open: true})
 	intent := named["tool-0"]
@@ -456,6 +460,7 @@ func (traceForeignRuntime) Execute(context.Context, engine.Request, func(engine.
 }
 
 func TestTraceUnsupportedEngineAndEmptyBranch(t *testing.T) {
+	t.Parallel()
 	f := newTraceFixture(t)
 	if err := f.s.Runtime.RegisterDescriptor("foreign", engine.Descriptor{Runtime: traceForeignRuntime{}, Config: engine.ConfigSurface{ProviderProtocol: "native"}}); err != nil {
 		t.Fatal(err)
@@ -520,6 +525,7 @@ func TestTraceUnsupportedEngineAndEmptyBranch(t *testing.T) {
 }
 
 func TestTraceSearchJumpsAndDetails(t *testing.T) {
+	t.Parallel()
 	f := newTraceFixture(t)
 	_, early := f.turn(t, traceTurn{tools: 1, timed: true, finalText: "needle-early answer"})
 	for range 6 {
@@ -580,6 +586,7 @@ func TestTraceSearchJumpsAndDetails(t *testing.T) {
 }
 
 func TestLayoutTraceScales(t *testing.T) {
+	t.Parallel()
 	f := newTraceFixture(t)
 	f.turn(t, traceTurn{tools: 2, timed: true})
 	f.turn(t, traceTurn{tools: 1})
@@ -659,6 +666,7 @@ func turnsBySummary(w *TraceWindow) map[string]uint64 {
 // Trimming the newest end keeps anchors below the window that the scanned
 // product range still covers: the next older page needs them.
 func TestTraceWindowTrimNewestKeepsAnchorsBelowTheWindow(t *testing.T) {
+	t.Parallel()
 	one, a1, s1 := syntheticTurn(1, 1)
 	two, a2, s2 := syntheticTurn(2, 6)
 	three, a3, s3 := syntheticTurn(3, 11)
@@ -683,6 +691,7 @@ func TestTraceWindowTrimNewestKeepsAnchorsBelowTheWindow(t *testing.T) {
 // The mirror: trimming the oldest end keeps anchors above the window that the
 // scanned product range covers, for the next newer page.
 func TestTraceWindowTrimOldestKeepsAnchorsAboveTheWindow(t *testing.T) {
+	t.Parallel()
 	one, a1, s1 := syntheticTurn(1, 1)
 	two, a2, s2 := syntheticTurn(2, 6)
 	three, a3, s3 := syntheticTurn(3, 11)
@@ -716,6 +725,7 @@ func (i forwardOnlyInspector) InspectionCapabilities() engine.InspectionCapabili
 }
 
 func TestTraceTreatsInspectorWithoutBackwardPagesAsUnsupported(t *testing.T) {
+	t.Parallel()
 	f := newTraceFixture(t)
 	f.turn(t, traceTurn{tools: 1})
 	descriptor, _ := f.s.Runtime.Descriptor("alva")

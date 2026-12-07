@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, strings, testing, kernel/abi, llm/wire
-// OUTPUT: Exact working projection summary and critical protocol-group retention regressions
-// POS: [L3 capability library] Prevents compression from summarizing unrelated store indices or orphaning protected tool evidence.
 package agentcontext
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: httptest local Streamable HTTP fixtures, a recording Observer and a scripted Authorizer
-// OUTPUT: JSON/SSE replies, session and version headers, 202 notifications, expiry, legacy, auth retry, redirect and bound regressions
-// POS: [integration / external protocol] Remote MCP acceptance on loopback only; no external servers or credentials
 package mcp
 
 import (

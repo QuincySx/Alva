@@ -1,6 +1,3 @@
-// INPUT: Frozen Snapshot, fixed session/reference backend and optional existing Skill repository.
-// OUTPUT: Plugin and the existing progressive skill Tool, without a second agent runtime.
-// POS: [L4 extension] Contributes selected rules and one merged Skill catalog through existing Registrar slots.
 package compatibility
 
 import (

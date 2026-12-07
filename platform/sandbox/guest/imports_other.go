@@ -1,6 +1,3 @@
-// INPUT: errors
-// OUTPUT: exchange (private)
-// POS: [platform / WASM host or guest] Explicit rejection outside WASIp1 rather than secretly executing capabilities on the native host.
 //go:build !wasip1 || !wasm
 
 package guest

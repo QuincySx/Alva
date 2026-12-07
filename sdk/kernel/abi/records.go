@@ -1,6 +1,3 @@
-// INPUT: encoding/json, errors, fmt, unicode/utf8, llm/wire
-// OUTPUT: SessionRecord.Validate, CloneRecords
-// POS: [L1 kernel contracts] Durable union validation and deep ownership copies shared by native and memory stores.
 package abi
 
 import (

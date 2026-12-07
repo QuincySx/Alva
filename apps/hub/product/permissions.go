@@ -1,6 +1,3 @@
-// INPUT: Explicit native user policy choice and the shared session admission owner.
-// OUTPUT: Validated next-Turn policy changes frozen while execution or a native checkpoint remains.
-// POS: [L7 product service] One policy gate shared with Plan; no SDK mode mutation or execution.
 package product
 
 import (

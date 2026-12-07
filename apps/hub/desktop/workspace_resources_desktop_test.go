@@ -1,6 +1,3 @@
-// INPUT: Real bootstrap/SQLite services, MyGo full-page controls and delayed actual evidence reads.
-// OUTPUT: Resource entry and tab geometry, chat isolation, durable observe/return and bounded file reading regressions.
-// POS: [L7 Hub UI tests] Exercises resource observation without OS windows, user files or external accounts.
 //go:build desktop
 
 package hubdesktop

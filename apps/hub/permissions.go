@@ -1,6 +1,3 @@
-// INPUT: Explicit next-Turn product permission selection, independent of SDK modes.
-// OUTPUT: Bounded Ask/Auto/Full values and validation; empty persisted policy means Ask.
-// POS: [L7 Hub product] Product policy data only; the native host enforces scope and approvals.
 package hub
 
 import "errors"

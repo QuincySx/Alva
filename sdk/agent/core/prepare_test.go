@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, errors, reflect, strings, sync/atomic, testing, time, kernel/abi, llm/wire
-// OUTPUT: Pre-intent argument/result preparation and post-intent immutability regressions
-// POS: [L2.5 SDK assembly] Verifies effective scheduling, original facts, atomic failed batches and no unauthorized next invocation.
 package core_test
 
 import (

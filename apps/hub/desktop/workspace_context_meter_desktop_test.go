@@ -1,6 +1,3 @@
-// INPUT: Product transcript pages with engine context reports, a capability-only stub engine, the connection form and headless MyGo frames
-// OUTPUT: Context meter chip/popover, manual compaction intent, compaction status lines and per-model context-window input regressions with optional screenshots
-// POS: [L7 Hub UI tests] Presents only measured context; no model, process or OS window runs
 //go:build desktop
 
 package hubdesktop

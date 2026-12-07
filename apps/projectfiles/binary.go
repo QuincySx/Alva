@@ -1,6 +1,3 @@
-// INPUT: Untrusted bytes starting at the first byte of a file.
-// OUTPUT: A detected BinaryInspection and displayable BinaryField values with byte ranges.
-// POS: Read-only bounded header inspection for the standalone project file browser.
 package projectfiles
 
 import (

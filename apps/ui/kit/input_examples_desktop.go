@@ -1,6 +1,3 @@
-// INPUT: Alva Input (Kind x State), TextArea (State) and Field (State) axes.
-// OUTPUT: Gallery pages for 28, 6 and 7 design variants, including the masked Password kind.
-// POS: [L7 Kit] Select kind is the Select component; Focus and ErrorFocus are forced focus, Loading is Busy, ReadOnly is a Props bool.
 //go:build desktop
 
 package kit

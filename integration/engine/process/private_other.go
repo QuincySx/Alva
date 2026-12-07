@@ -1,6 +1,3 @@
-// INPUT: Actual private native JSONL file metadata on non-Windows platforms
-// OUTPUT: Native Pi file permission validation without changing existing files
-// POS: [engine product bridge] File privacy is separate from exact session owner/cwd/header binding.
 //go:build !windows
 
 package process

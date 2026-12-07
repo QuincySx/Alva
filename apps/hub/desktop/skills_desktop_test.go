@@ -1,6 +1,3 @@
-// INPUT: Real product SQLite fixtures with saved project workspaces, an imported repository with counted fake Git facts and worktree-tab tasks, the headless native window and env-gated PNG output
-// OUTPUT: Settings › 规则与 Skills with no project, a project and no task, a selected task, a worktree-tab task and a repository-only list; add/edit/toggle/archive/restore/search flows
-// POS: [L7 Hub UI tests] Proves the page manages a project's or worktree's own .alva/skills without a task, lists Git entries without running Git and keeps per-task switches separate
 //go:build desktop
 
 package hubdesktop

@@ -1,6 +1,3 @@
-// INPUT: Native and standard copies sharing logical names, actual roots and existing SDK composition.
-// OUTPUT: One catalog entry for equal definitions/resources, source-qualified conflicts and scope-preserving rules.
-// POS: [L4 extension] Verifies deduplication without permission unions, body-only identity or silent overrides.
 package compatibility
 
 import (

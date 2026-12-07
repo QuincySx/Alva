@@ -1,6 +1,3 @@
-// INPUT: Authenticated claimed branch/typed child path and committed native inspection cursor
-// OUTPUT: Bounded lossless Inspector SSE through the independent engine Inspector contract
-// POS: [L7 Hub product] Observer disconnect/transport Close detaches this stream without cancelling an engine or exposing client-selected native identities.
 package server
 
 import (

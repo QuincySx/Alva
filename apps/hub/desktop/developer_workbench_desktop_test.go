@@ -1,6 +1,3 @@
-// INPUT: Native developer entry without a model service and a substituted local file opener.
-// OUTPUT: One-click standalone HTML access through the ordinary developer page.
-// POS: [L7 Hub UI tests] Verifies cold navigation and local workbench opening without invoking the OS.
 //go:build desktop
 
 package hubdesktop

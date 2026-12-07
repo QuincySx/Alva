@@ -1,6 +1,3 @@
-// INPUT: Product MCP server snapshots, protocol/mcp transports, mcpoauth flows and a keychain Vault
-// OUTPUT: mcpConnector (product.MCPConnector), per-server protocol configs and the non-interactive runtime Authorizer
-// POS: [L7 Hub assembly] The only place that joins MCP transport, OAuth and secret storage; tokens never reach product or disk
 package bootstrap
 
 import (

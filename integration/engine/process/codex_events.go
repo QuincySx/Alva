@@ -1,6 +1,3 @@
-// INPUT: Codex app-server item, turn and server-request frames
-// OUTPUT: Bounded engine events with explicit public message phases (including measured context reports when Codex declares its window), exact native interaction correlation, responses, the relayed resolution (offered choices only) on resolved events and InputDelivered for userMessage items carrying a steered clientId
-// POS: [integration / native external-engine adapter] Native facts remain distinct from product ownership and human permission policy
 package process
 
 import (

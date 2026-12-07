@@ -1,6 +1,3 @@
-// INPUT: Explicit API key flags, borrowed stdin, granted Unix descriptor or private file, cancellation and byte limit
-// OUTPUT: APIKeySource validates and reads a single selected credential
-// POS: Command startup helper for credentials without discovery, persistence or product dependencies
 package cliutil
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: encoding/json, errors/strings and own llm/wire Request values.
-// OUTPUT: Native Responses, Anthropic and Gemini request encoders preserving protocol-specific continuation and block order.
-// POS: [integration / protocol codec] Native request encoding is independent from Magpie cross-protocol routing and never uses Chat as a hidden intermediate.
 package codec
 
 import (

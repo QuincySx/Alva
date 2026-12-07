@@ -1,6 +1,3 @@
-// INPUT: Private session SQLite, the journal durable Backend wrapped by claimedWaitBackend and a local model fixture.
-// OUTPUT: Regression that large durable deliveries stay reference-projected through the Hub lease wrapper.
-// POS: [L7 composition testing] The wrapper must not hide the journal's References from the durable Controller.
 package bootstrap
 
 import (
@@ -26,6 +23,7 @@ func (fn waitModelFunc) Stream(ctx context.Context, r abi.ModelRequest, e func(w
 }
 
 func TestClaimedWaitBackendKeepsLargeDeliveryReferenced(t *testing.T) {
+	t.Parallel()
 	for _, explicit := range []bool{false, true} {
 		repo, err := session.Open(t.Context(), filepath.Join(t.TempDir(), "facts"))
 		if err != nil {

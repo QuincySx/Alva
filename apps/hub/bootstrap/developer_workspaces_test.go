@@ -1,6 +1,3 @@
-// INPUT: Real Hub assembly with and without an explicit approved Git executable.
-// OUTPUT: Optional developer services appear only when their backend/source exists; no startup execution.
-// POS: [L7 Hub assembly tests] Ordinary chat remains available while approved-Git navigation is explicitly unavailable.
 package bootstrap
 
 import (
@@ -12,6 +9,7 @@ import (
 )
 
 func TestDeveloperWorkspaceServicesFollowExplicitBackendAvailability(t *testing.T) {
+	t.Parallel()
 	withoutGit, err := Open(t.Context(), Config{
 		OpenStores: testStores, OpenMemory: LocalMemory, OpenBindings: LocalBindings,
 		DataDirectory: filepath.Join(t.TempDir(), "private"), Demo: true,

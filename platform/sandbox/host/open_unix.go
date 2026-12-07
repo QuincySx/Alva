@@ -1,6 +1,3 @@
-// INPUT: os, syscall
-// OUTPUT: nativeOpenFlags
-// POS: [platform / WASM host or guest] Nonblocking confined open flags prevent FIFO substitution from wedging the native job.
 //go:build unix
 
 package host

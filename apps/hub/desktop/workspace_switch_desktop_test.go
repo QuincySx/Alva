@@ -1,6 +1,3 @@
-// INPUT: Canonical Alva Switch geometry and native checked/keyboard semantics under both committed themes.
-// OUTPUT: Visible track/thumb paint, exact38x24 bounds and real input-state regressions.
-// POS: [L7 UI testing] Prevents an interactive but invisible bare SwitchBase from reaching product pages.
 //go:build desktop
 
 package hubdesktop

@@ -1,6 +1,3 @@
-// INPUT: testing, kernel/abi, kernel/abi/sessiontest
-// OUTPUT: SQLite Session conformance against the public backend contract suite
-// POS: [Native storage testing] Reuses SDK guarantees while retaining native privacy and durability policies.
 package session
 
 import (
@@ -10,5 +7,6 @@ import (
 )
 
 func TestSQLiteSessionContract(t *testing.T) {
+	t.Parallel()
 	sessiontest.Run(t, func(t *testing.T) abi.PersistentSession { _, log := repoSession(t); return log })
 }

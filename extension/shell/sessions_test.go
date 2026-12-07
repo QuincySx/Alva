@@ -1,6 +1,3 @@
-// INPUT: Actual private native facts, real shell processes, per-attempt guards and application Sessions owner
-// OUTPUT: Cross-turn ownership/stdin, detached status snapshots, stale/foreign denial, real Stop/Close and unknown-without-replay recovery regressions
-// POS: [L4 extension] Fixtures keep jobs alive across successful runs only under an explicit owner and always reap their own groups.
 package shell
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json and own llm/wire values only.
-// OUTPUT: Protocol/Request/ProtocolAdapter, Event/Limits/StreamDecoder and protocol-neutral conversion diagnostics/results.
-// POS: [integration / protocol codec] Portable protocol boundary exposes no kernel, product, HTTP, credential or Magpie business DTO authority.
 package codec
 
 import (

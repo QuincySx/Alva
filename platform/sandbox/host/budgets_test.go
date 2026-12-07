@@ -1,6 +1,3 @@
-// INPUT: context, errors, testing, time, kernel/abi, llm/wire, sandbox/abi
-// OUTPUT: Model callback lease, resource delegation and actual runner ownership regressions
-// POS: [platform / WASM host or guest] Prevents swallowed callback errors, late mutation and false completed runner shutdown.
 package host
 
 import (
@@ -15,6 +12,7 @@ import (
 )
 
 func TestModelProxyDoesNotSwallowCallbackFailureOrAcceptLateEmission(t *testing.T) {
+	t.Parallel()
 	request := requestFor(t, false, "")
 	if err := normalize(&request); err != nil {
 		t.Fatal(err)
@@ -52,6 +50,7 @@ func TestModelProxyDoesNotSwallowCallbackFailureOrAcceptLateEmission(t *testing.
 }
 
 func TestWASIRunnerCloseWaitsForActualJobExit(t *testing.T) {
+	t.Parallel()
 	request := requestFor(t, false, "")
 	runner := NewRunner()
 	defer runner.Close(context.Background())
@@ -94,6 +93,7 @@ func TestWASIRunnerCloseWaitsForActualJobExit(t *testing.T) {
 }
 
 func TestWASIExchangeAndTotalIOBudgetsFailClosed(t *testing.T) {
+	t.Parallel()
 	request := requestFor(t, false, "")
 	request.Limits.MaxExchanges = 1
 	calls := 0

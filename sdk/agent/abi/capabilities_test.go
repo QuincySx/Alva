@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, errors, fmt, strings, testing, time, kernel/abi, llm/wire
-// OUTPUT: Task metadata, factory registry, credential secrecy and full-content estimator regressions
-// POS: [L2.3 agent contracts] Confirms agent contracts have usable semantics without network or host execution.
 package abi
 
 import (

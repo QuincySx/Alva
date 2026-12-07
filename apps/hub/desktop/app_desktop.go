@@ -1,6 +1,3 @@
-// INPUT: MyGo native UI, shared desktop controls, durable product.HubService and bounded product pages
-// OUTPUT: Run, NativePage and formal native workspace with shared history (approval/question cards in the stream), execution trace or a sub-agent view, the poll that also reads the owner's live sub-agents and follows a shown sub-agent conversation, explicit input, the 运行状态 view and its count on the same poll, and advanced panes
-// POS: [L7 Hub product] Separate native Hub product entry; no WebView or direct-harness entry rewrite
 //go:build desktop
 
 package hubdesktop

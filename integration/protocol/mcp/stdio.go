@@ -1,6 +1,3 @@
-// INPUT: bounded JSON-RPC stdio, native/process, optional full-frame Observer
-// OUTPUT: Client, Open, Connected, ListTools, CallTool, Resources, ReadResource, Prompts, GetPrompt, Close
-// POS: [integration / external protocol] Continuous owned MCP I/O worker with cancellable serialized RPC and fail-closed logging
 package mcp
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: Approved real AEP helper process and native session dispatch.
-// OUTPUT: Gateway actual tool/call binding and input budget regressions.
-// POS: [L4 extension] Borrowed native Plugin gateway invocations fail before approval or remote execution.
 package loader
 
 import (

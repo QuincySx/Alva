@@ -1,6 +1,3 @@
-// INPUT: context, errors, io, net, net/http, net/url, strings, time, sandbox/abi
-// OUTPUT: ValidateAllowedDomain
-// POS: [platform / WASM host or guest] Explicit-domain HTTP capability enforcing authority/header rules on every redirect without ambient proxies.
 package host
 
 import (

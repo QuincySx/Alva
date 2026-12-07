@@ -1,6 +1,3 @@
-// INPUT: Fixed round/member snapshots, revision-bound original waits and existing Runtime ownership receipts.
-// OUTPUT: Explicit same-round continuation, exact-once authored publication and reviewed termination without tool replay.
-// POS: [L7 Hub product] Cold/restarted rounds remain unresolved until an operator chooses continuation or original-checkpoint abandonment.
 package product
 
 import (

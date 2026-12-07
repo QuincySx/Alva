@@ -1,6 +1,3 @@
-// INPUT: Alva Button definitions (Kind x State x Content), the shared palette and MyGo ButtonBase input/focus/accessibility.
-// OUTPUT: Button: 32px control with Primary/Secondary/Ghost/Danger kinds, Busy (stable width, name and focus) and gated OnClick.
-// POS: [L7 Kit] Hover/Pressed/Focus come from the runtime (or internal/force in the gallery); only Disabled and Busy are Props.
 //go:build desktop
 
 package kit

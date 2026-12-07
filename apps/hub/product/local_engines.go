@@ -1,6 +1,3 @@
-// INPUT: Application LocalEnginesStore, an injected detector/prober and the assembly's live engine registrar
-// OUTPUT: LocalEnginesService (cold snapshot, detection, explicit enable/disable with CAS, live Targets) and LocalEngineRow states and LocalEngineDisclosure confirmation text
-// POS: [L7 Hub product] Owns the user's explicit choice to use a locally installed Agent CLI; registration stays in bootstrap, detection in localcli
 package product
 
 import (

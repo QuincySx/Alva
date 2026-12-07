@@ -1,6 +1,3 @@
-// INPUT: Alva Kit theme palette and pinned Lucide SVGs from the canonical design.
-// OUTPUT: Workspace icons and semantic surface roles for native controls.
-// POS: [L7 Hub UI] Preserves source geometry and font metrics without per-label or per-icon offsets.
 //go:build desktop
 
 package hubdesktop

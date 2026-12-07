@@ -1,6 +1,3 @@
-// INPUT: Actual file Tool invocation, guarded workspace operations and explicit reference backend
-// OUTPUT: Tool results preserving reference reads, backup-before-write and recoverable input errors
-// POS: [L4 extension] Owns model-facing transformation and delivery policy without access to native root handles.
 package files
 
 import (

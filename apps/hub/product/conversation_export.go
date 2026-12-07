@@ -1,6 +1,3 @@
-// INPUT: Saved product sessions (one by ID or every ordinary one via keyset pages), committed history read forward in 128-entry pages, the shared tool-view fold, the record redaction policy and a path the user chose in a native save dialog
-// OUTPUT: ConversationExport/ConversationExportResult and HubService.ExportConversations writing Markdown and/or JSON of product-visible text: user and assistant text, one line per tool call, attachment and Skill names
-// POS: [L7 Hub product] Native-only explicit export; streams page by page, never reads reasoning, tool input/output, settings, credentials or native records, and HTTP must never pass a client path to it
 package product
 
 import (

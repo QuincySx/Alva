@@ -1,6 +1,3 @@
-// INPUT: Selected session's committed version and attempt facts, physical execution, typed child records and application shell owner
-// OUTPUT: HubService.SessionActivity with active root, historical/live Agents, session-owned processes and source coverage
-// POS: [L7 Hub product] Scope-bound observation for the workspace resource tabs; starts and stops nothing.
 package product
 
 import (

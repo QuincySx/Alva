@@ -1,6 +1,3 @@
-// INPUT: Explicit product permission selection and the same transaction used by Turn admission.
-// OUTPUT: Idle/native-only policy persistence with explicit Full confirmation and no capability grants.
-// POS: [L7 product storage] Updates JSON next-Turn settings; no schema change or execution.
 package sqlite
 
 import (

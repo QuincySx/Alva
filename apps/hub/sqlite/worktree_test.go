@@ -1,6 +1,3 @@
-// INPUT: Real private product SQLite, full Worker identities and trusted isolated binding/evidence fixtures
-// OUTPUT: Atomic cwd admission, revision/foreign rejection and crash unknown-not-replay regressions
-// POS: [L7 Hub product] Store tests prove product transitions, not actual Git execution or file adoption
 package sqlite
 
 import (
@@ -14,6 +11,7 @@ import (
 )
 
 func TestWorktreeRemovalRetiresWithoutRetargetingHistoryAndCrashNeverReplays(t *testing.T) {
+	t.Parallel()
 	for _, crash := range []bool{false, true} {
 		t.Run(map[bool]string{false: "completed", true: "interrupted"}[crash], func(t *testing.T) {
 			s := newStore(t)
@@ -102,6 +100,7 @@ func TestWorktreeRemovalRetiresWithoutRetargetingHistoryAndCrashNeverReplays(t *
 }
 
 func TestWorktreeDurableProvisioningAndAdoptionBlockWorkerAndLeadAdmission(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	ctx := context.Background()
 	lead, team, w, _ := teamFixture(t, s)
@@ -158,6 +157,7 @@ func TestWorktreeDurableProvisioningAndAdoptionBlockWorkerAndLeadAdmission(t *te
 	}
 }
 func TestWorktreeRecoveryPreservesPrivateTargetAndUnknownWithoutReplay(t *testing.T) {
+	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "private")
 	ctx := context.Background()
 	s, err := Open(ctx, dir)
@@ -194,6 +194,7 @@ func TestWorktreeRecoveryPreservesPrivateTargetAndUnknownWithoutReplay(t *testin
 }
 
 func TestWorktreeProvisionOwnerCanSettleAfterLeadAdmissionOrTeamEnd(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"lead_running", "team_ended"} {
 		t.Run(mode, func(t *testing.T) {
 			s := newStore(t)
@@ -233,6 +234,7 @@ func TestWorktreeProvisionOwnerCanSettleAfterLeadAdmissionOrTeamEnd(t *testing.T
 }
 
 func TestWorktreeWaitingLeadAllowsEvidenceButRefusesMutationAdmission(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	ctx := t.Context()
 	lead, team, worker, other := teamFixture(t, s)

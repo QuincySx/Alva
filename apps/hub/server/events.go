@@ -1,6 +1,3 @@
-// INPUT: Committed product history, request cancellation and durable sequence cursor
-// OUTPUT: Bounded history pages and resumable lossless-order SSE observations
-// POS: [L7 Hub product] Observation only; slow consumers and disconnection cannot cancel an admitted Turn
 package server
 
 import (

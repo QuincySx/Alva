@@ -1,6 +1,3 @@
-// INPUT: encoding/json, errors, fmt, reflect, sync, unicode/utf8, kernel/bus, llm/wire
-// OUTPUT: AgentState, RuntimeContext, ToolRegistry, Extensions, typed extension operations
-// POS: [L1 kernel contracts] Actual mutable model/tool/log runtime state separated from immutable loop configuration.
 package abi
 
 import (

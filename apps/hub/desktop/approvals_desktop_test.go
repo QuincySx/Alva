@@ -1,6 +1,3 @@
-// INPUT: Real private product/native stores, host approval broker and MyGo controls with a local engine fixture.
-// OUTPUT: One-call consent/denial, independent clarification and bound asynchronous receipt regressions.
-// POS: [L7 native approval tests] Exercises the actual Runtime permission owner without external processes or accounts.
 //go:build desktop
 
 package hubdesktop

@@ -1,6 +1,3 @@
-// INPUT: context, errors, agent/context, agent/core, kernel/abi, llm/wire.
-// OUTPUT: ContextRetrievalPlugin with reference-first large-text and unselected-media projection policy.
-// POS: [L5 harness] Product policy registers SDK retrieval capabilities against an explicitly bound backend.
 package harness
 
 import (

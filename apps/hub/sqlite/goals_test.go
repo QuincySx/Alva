@@ -1,6 +1,3 @@
-// INPUT: Real temporary SQLite, immutable Goal requests and frozen schema-three fixtures.
-// OUTPUT: Durable scope-bound keyset pagination, idempotent creation and non-destructive migration/failure regressions.
-// POS: [L7 SQLite adapter tests] Proves committed Goal facts independently of execution or model accounts.
 package sqlite
 
 import (
@@ -18,6 +15,7 @@ import (
 )
 
 func TestGoalsPagesReachOlderThanListLimitAndPinScopeAcrossReopen(t *testing.T) {
+	t.Parallel()
 	directory := filepath.Join(t.TempDir(), "paged-goals")
 	s, err := Open(t.Context(), directory)
 	if err != nil {
@@ -91,6 +89,7 @@ func goalRequest(t *testing.T) hub.GoalCreate {
 }
 
 func TestGoalsDurableIdempotentReceiptAndCompetingCreates(t *testing.T) {
+	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "private")
 	s, err := Open(t.Context(), dir)
 	if err != nil {
@@ -161,6 +160,7 @@ func TestGoalsDurableIdempotentReceiptAndCompetingCreates(t *testing.T) {
 }
 
 func TestGoalsScopeValidationCancellationAndCommitFailure(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	request := goalRequest(t)
 	a, err := s.CreateSession(t.Context(), "scope owner", request.Scope.Workspace, target("alva"))
@@ -225,6 +225,7 @@ func goalsVersionThreeDatabase(t *testing.T, dir string) (*sql.DB, hub.ModelConn
 }
 
 func TestGoalsVersionThreeMigrationPreservesConnections(t *testing.T) {
+	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "v3")
 	db, connection := goalsVersionThreeDatabase(t, dir)
 	if err := db.Close(); err != nil {
@@ -253,6 +254,7 @@ func TestGoalsVersionThreeMigrationPreservesConnections(t *testing.T) {
 }
 
 func TestGoalsMigrationFailureRollsBackVersionAndPreservesConnection(t *testing.T) {
+	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "v3-failure")
 	db, connection := goalsVersionThreeDatabase(t, dir)
 	for _, statement := range []string{`CREATE TABLE collision(data TEXT)`, `INSERT INTO collision VALUES('retain v3 evidence')`, `CREATE INDEX hub_goal_scope ON collision(data)`} {

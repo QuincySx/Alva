@@ -1,6 +1,3 @@
-// INPUT: Per-window plugin descriptors and the shared optimistic Preferences service
-// OUTPUT: Native UI plugin switches and propagation of committed choices across windows
-// POS: [L7 Hub UI] Presents and persists one plugin choice at a time independently of appearance drafts.
 //go:build desktop
 
 package hubdesktop

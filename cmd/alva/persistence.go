@@ -1,6 +1,3 @@
-// INPUT: context, crypto/rand, encoding/json, io, os, shared storage contracts, agent/security, llm/wire.
-// OUTPUT: Explicit native session setup and reference-only attachment persistence for the CLI.
-// POS: [L6 application] CLI-owned durable assembly without importing Hub or legacy Rust configuration.
 package main
 
 import (

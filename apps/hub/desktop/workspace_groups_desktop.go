@@ -1,6 +1,3 @@
-// INPUT: Session-owned workspace view, registered resource panel builders and native keyboard focus.
-// OUTPUT: Independent left, top and bottom tab groups around the conversation with atomic location saves.
-// POS: [L7 Hub UI] Each visible group owns its readers while the workbench owns the session revision.
 //go:build desktop
 
 package hubdesktop

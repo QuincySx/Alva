@@ -1,6 +1,3 @@
-// INPUT: Explicit microphone intent, macOS Speech/AVFoundation and the pinned purego Objective-C bridge.
-// OUTPUT: On-device-only recognition with owned audio taps, callbacks and native completion.
-// POS: [platform / OS primitive] No browser, cloud fallback, audio file or model request; Start alone asks OS permissions.
 //go:build darwin
 
 package speech

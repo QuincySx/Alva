@@ -1,6 +1,3 @@
-// INPUT: MyGo *Base controls, the generated design tokens and the embedded Lucide icons.
-// OUTPUT: Shared helpers (palette access, tones, focus ring, loader, SVG cache) behind every kit component.
-// POS: [L7 Kit] Thin Alva skin over MyGo: components never hold color or size literals; they read theme.* and ask this file for the pieces every control shares.
 //go:build desktop
 
 package kit

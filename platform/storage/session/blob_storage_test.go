@@ -1,6 +1,3 @@
-// INPUT: Native session transactions, real directory/volatile object stores and fault-injecting byte adapters.
-// OUTPUT: Swappable artifact storage acceptance with actual references, history, isolation and rollback boundaries.
-// POS: [storage acceptance] Proves external bytes do not become a second transcript or weaken owned native facts.
 package session
 
 import (
@@ -63,6 +60,7 @@ func blobMemory(t *testing.T) *observedBlobs {
 }
 
 func TestArtifactBackendsPreserveNativeContract(t *testing.T) {
+	t.Parallel()
 	backends := map[string]func(*testing.T) (blob.Store, blob.Retention){
 		"memory": func(t *testing.T) (blob.Store, blob.Retention) { return blobMemory(t), blob.Volatile },
 	}
@@ -177,6 +175,7 @@ func TestArtifactBackendsPreserveNativeContract(t *testing.T) {
 }
 
 func TestBlobPublicationFailureNeverCommitsReferenceOrRetries(t *testing.T) {
+	t.Parallel()
 	store := blobMemory(t)
 	store.failPut = true
 	repo, err := OpenWithBlobs(t.Context(), filepath.Join(t.TempDir(), "native"), BlobConfig{ID: "remote", Retention: blob.Persistent, Store: store})
@@ -198,6 +197,7 @@ func TestBlobPublicationFailureNeverCommitsReferenceOrRetries(t *testing.T) {
 }
 
 func TestRemoteFullReadUsesBoundedWindowsWithChunkHashes(t *testing.T) {
+	t.Parallel()
 	store := blobMemory(t)
 	repo, err := OpenWithBlobs(t.Context(), filepath.Join(t.TempDir(), "native"), BlobConfig{ID: "remote", Retention: blob.Volatile, Store: store})
 	if err != nil {
@@ -237,6 +237,7 @@ func TestRemoteFullReadUsesBoundedWindowsWithChunkHashes(t *testing.T) {
 }
 
 func TestExternalCorruptionAndDisappearanceFailClosed(t *testing.T) {
+	t.Parallel()
 	store := blobMemory(t)
 	repo, err := OpenWithBlobs(t.Context(), filepath.Join(t.TempDir(), "native"), BlobConfig{ID: "remote", Retention: blob.Volatile, Store: store})
 	if err != nil {
@@ -275,6 +276,7 @@ func TestExternalCorruptionAndDisappearanceFailClosed(t *testing.T) {
 }
 
 func TestBlobBindingRejectsMissingSubstitutionAndPreservesExistingInlineBytes(t *testing.T) {
+	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "native")
 	repo, err := Open(t.Context(), dir)
 	if err != nil {
@@ -333,6 +335,7 @@ func TestBlobBindingRejectsMissingSubstitutionAndPreservesExistingInlineBytes(t 
 }
 
 func TestVolatileArtifactProcessingTruncatedTo2048Bytes(t *testing.T) {
+	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "native")
 	repo, err := OpenWithBlobs(t.Context(), dir, BlobConfig{ID: "remote", Retention: blob.Volatile, Store: blobMemory(t)})
 	if err != nil {
@@ -383,6 +386,7 @@ func (b *blockingBlobs) Read(ctx context.Context, key string, offset int64, limi
 }
 
 func TestExternalBlobPutAndReadDoNotHoldRepositoryMutex(t *testing.T) {
+	t.Parallel()
 	base := blobMemory(t)
 	blobs := &blockingBlobs{
 		Store:    base,

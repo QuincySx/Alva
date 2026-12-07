@@ -1,6 +1,3 @@
-// INPUT: Package tests that need the offline deterministic fixture
-// OUTPUT: Enables the fixture the shipped binary never offers, plus the shipped-default regressions
-// POS: [L7 Hub product] Keeps demo a test/smoke-only capability of the desktop entry
 //go:build desktop && !smoke
 
 package main

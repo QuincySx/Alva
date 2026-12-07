@@ -1,6 +1,3 @@
-// INPUT: Product TranscriptService pages of replies with html blocks, the actual NativePage renderer and transcriptHTML worker, a recording fake htmlPreviewOpener and headless frames
-// OUTPUT: Static card, single live preview with ordered close-before-open, snapshots, Stop, source view and copy, invalid/streaming/unclosed fallbacks, open failure, window without opener, session change, trace raw text, light/dark frames and a source guard against Go bindings and other schemes
-// POS: [L7 Hub UI tests] HTML blocks in the Message Stream without a model, process, OS window or WebView; the real WebView is the opt-in spike's
 //go:build desktop
 
 package hubdesktop

@@ -1,6 +1,3 @@
-// INPUT: Real loopback HTTP, isolated Go product/native stores and local provider fixtures
-// OUTPUT: Authentication, reference isolation, durable SSE resume and detached execution regressions
-// POS: [L7 Hub product] Headless integration acceptance without user history, credentials, billing or native windows
 package server
 
 import (
@@ -134,6 +131,7 @@ func waitIdle(t *testing.T, f *fixture, id string) {
 }
 
 func TestAuthenticationOriginAuthorityAndStrictBodies(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, bootstrap.Config{OpenStores: bootstrap.LocalStores, OpenMemory: bootstrap.LocalMemory, OpenBindings: bootstrap.LocalBindings, Demo: true})
 	for _, test := range []struct {
 		path    string
@@ -179,6 +177,7 @@ func TestAuthenticationOriginAuthorityAndStrictBodies(t *testing.T) {
 }
 
 func TestOriginalUploadReferenceColdInspectorAndForeignRead(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, bootstrap.Config{OpenStores: bootstrap.LocalStores, OpenMemory: bootstrap.LocalMemory, OpenBindings: bootstrap.LocalBindings, Demo: true})
 	a := create(t, f, "files")
 	other := create(t, f, "other")
@@ -235,6 +234,7 @@ func TestOriginalUploadReferenceColdInspectorAndForeignRead(t *testing.T) {
 }
 
 func TestHTTPTurnsOnlyConsumeExplicitCapturedReferenceSets(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, bootstrap.Config{OpenStores: bootstrap.LocalStores, OpenMemory: bootstrap.LocalMemory, OpenBindings: bootstrap.LocalBindings, Demo: true})
 	session := create(t, f, "two HTTP observers")
 	base := "/v1/sessions/" + session.ID
@@ -302,6 +302,7 @@ func readHistoryEvent(t *testing.T, r *bufio.Reader) (uint64, []byte) {
 }
 
 func TestDurableSSEResumeAndDisconnectDoesNotStop(t *testing.T) {
+	t.Parallel()
 	started := make(chan struct{})
 	release := make(chan struct{})
 	cancelled := make(chan struct{})
@@ -351,6 +352,7 @@ func TestDurableSSEResumeAndDisconnectDoesNotStop(t *testing.T) {
 }
 
 func TestSettingsImportDisabledAndConfiguredRoutesOnly(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, bootstrap.Config{OpenStores: bootstrap.LocalStores, OpenMemory: bootstrap.LocalMemory, OpenBindings: bootstrap.LocalBindings, Demo: true})
 	a := create(t, f, "settings")
 	prefix := "/v1/sessions/" + a.ID
@@ -374,6 +376,7 @@ func TestSettingsImportDisabledAndConfiguredRoutesOnly(t *testing.T) {
 }
 
 func TestColdReadDoesNotIssueModelRequests(t *testing.T) {
+	t.Parallel()
 	var calls atomic.Int32
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { calls.Add(1); http.Error(w, "not permitted", 500) }))
 	defer upstream.Close()
@@ -388,6 +391,7 @@ func TestColdReadDoesNotIssueModelRequests(t *testing.T) {
 }
 
 func TestHTTPApprovalBoundToActualRunningSession(t *testing.T) {
+	t.Parallel()
 	var calls atomic.Int32
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")

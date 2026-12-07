@@ -1,6 +1,3 @@
-// INPUT: Shared Goal service, scoped keyset pages and page-local project/session drafts.
-// OUTPUT: One native Goal dialog with cold saved-goal browsing and removable typed draft associations.
-// POS: [L7 Hub UI] Creation and selection prepare source references; scope changes reject old callbacks and only Send executes.
 //go:build desktop
 
 package hubdesktop

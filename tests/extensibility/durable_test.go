@@ -1,7 +1,3 @@
-// INPUT: context, encoding/json, errors, fmt, os, os/exec, path/filepath, testing, time, platform/storage/session, agent/core, kernel/abi, llm/wire
-// OUTPUT: Cross-process approval-stage recovery and unknown-side-effect no-replay probes
-// POS: [architecture / executable probes] Persists an outer workflow through existing extension records while keeping actual model/tool execution in the standard loop.
-
 //go:build !js && !wasip1
 
 package extensibility_test

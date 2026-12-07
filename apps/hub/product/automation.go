@@ -1,6 +1,3 @@
-// INPUT: Explicit product schedule actions, pinned configured routes and the existing Hub runtime
-// OUTPUT: Owned local interval timer with bounded due indices and no replay, fallback or detached daemon
-// POS: [L7 Hub product] Shared desktop/headless product coordinator; constructing/observing it never starts execution
 package product
 
 import (

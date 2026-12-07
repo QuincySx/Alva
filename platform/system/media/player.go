@@ -1,6 +1,3 @@
-// INPUT: Explicit Processor, fully verified silent bounded MP4 derivative and one-frame consumer
-// OUTPUT: Single-use Playback with bounded decoded RGBA streaming, cancellation and actual cleanup evidence
-// POS: [platform / OS primitive] Native self-drawn playback only; no WebView, original-media input, audio, model delivery or durable audit claim
 package media
 
 import (

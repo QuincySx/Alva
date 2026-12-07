@@ -1,6 +1,3 @@
-// INPUT: Isolated app bundle fixtures, temporary data directories and the real cold startup path.
-// OUTPUT: Default data sharing and exclusive ownership, private directory checks, and Chinese startup alert regressions.
-// POS: [L7 Hub product tests] Verifies that installed launches explain directory and ownership refusals.
 //go:build desktop && !smoke
 
 package main

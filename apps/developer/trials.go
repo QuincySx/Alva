@@ -1,6 +1,3 @@
-// INPUT: Bounded developer plans and redacted single-response or workflow receipts.
-// OUTPUT: Per-target case and trial timelines with expected steps, outcomes, timing and known tool names.
-// POS: [application developer tools] Shares step evidence between the CLI and desktop without retaining model payloads.
 package developer
 
 import (

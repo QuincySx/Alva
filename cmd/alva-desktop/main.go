@@ -1,6 +1,3 @@
-// INPUT:  flags, cancellable explicit stdin credential, app harness, native host/controller, desktop
-// OUTPUT: desktop-tagged self-drawn ALVA with optional durable direct sessions and independent diagnostics
-// POS: [L6 application] Starts the direct harness application without Hub/engine or ambient configuration discovery.
 //go:build desktop
 
 package main

@@ -1,6 +1,3 @@
-// INPUT: errors
-// OUTPUT: ErrSharedDirectory, the platform-neutral refusal of an existing directory others can access
-// POS: [platform / OS primitive] Lets an entry explain the refusal without parsing text; the check itself stays strict.
 package privatefs
 
 import "errors"

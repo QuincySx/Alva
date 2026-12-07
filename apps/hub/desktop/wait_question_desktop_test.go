@@ -1,6 +1,3 @@
-// INPUT: Real Hub bootstrap/stores, local SSE question/write fixtures and MyGo controls.
-// OUTPUT: Typed durable answers survive reopening, save without execution and never authorize a write.
-// POS: [L7 presentation acceptance] Exercises the existing Controller through UI; no OS-window or paid-model claim.
 //go:build desktop
 
 package hubdesktop

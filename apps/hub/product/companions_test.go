@@ -1,6 +1,3 @@
-// INPUT: Real product/native fixtures, actual Alva execution and delayed storage/engine owners.
-// OUTPUT: Explicit admission, private/group isolation, frozen Skills, finite round Stop and real joined Close regressions.
-// POS: [L7 Hub service tests] Uses only local temporary stores and deterministic engines without external accounts.
 package product
 
 import (
@@ -40,6 +37,7 @@ func saveCompanion(t *testing.T, s *HubService, name string) hub.CompanionProfil
 	return p
 }
 func TestCompanionActualPrivateAndGroupExecutionStayIsolated(t *testing.T) {
+	t.Parallel()
 	s, requests := companionServiceFixture(t)
 	p := saveCompanion(t, s, "research")
 	q := saveCompanion(t, s, "review")
@@ -121,6 +119,7 @@ func TestCompanionActualPrivateAndGroupExecutionStayIsolated(t *testing.T) {
 	}
 }
 func TestCompanionPinnedProjectSkillRevalidatedAndNeverImplicitlyShared(t *testing.T) {
+	t.Parallel()
 	s, _ := companionServiceFixture(t)
 	source, err := s.Create(t.Context(), "source project", t.TempDir())
 	if err != nil {
@@ -200,6 +199,7 @@ func (s *companionDelayedStore) SaveCompanion(ctx context.Context, p hub.Compani
 	return s.CompanionStore.SaveCompanion(context.WithoutCancel(ctx), p, revision)
 }
 func TestCompanionCloseRetainsUnfinishedStorageOwner(t *testing.T) {
+	t.Parallel()
 	s, _ := companionServiceFixture(t)
 	delayed := &companionDelayedStore{CompanionStore: s.Companions.store, entered: make(chan struct{}), release: make(chan struct{})}
 	owner, err := NewCompanionService(delayed)
@@ -259,6 +259,7 @@ func (e *companionSlowEngine) Capabilities() engine.Capabilities {
 	return engine.Capabilities{Cancel: true}
 }
 func TestCompanionGroupStopJoinsRealOwnerAndNeverStartsNextMember(t *testing.T) {
+	t.Parallel()
 	s, _ := companionServiceFixture(t)
 	e := &companionSlowEngine{entered: make(chan struct{}), cancelled: make(chan struct{}), release: make(chan struct{})}
 	if err := s.Runtime.Register("companion-slow", e); err != nil {
@@ -375,6 +376,7 @@ func (s *companionBadReceiptStore) SaveCompanionGroup(ctx context.Context, g hub
 	return s.group, nil
 }
 func TestCompanionBadAndUncertainReceiptsNeverPublishOrReplay(t *testing.T) {
+	t.Parallel()
 	s, _ := companionServiceFixture(t)
 	p := saveCompanion(t, s, "saved")
 	base := s.Companions.store
@@ -422,6 +424,7 @@ func TestCompanionBadAndUncertainReceiptsNeverPublishOrReplay(t *testing.T) {
 }
 
 func TestCompanionProfileChangeRevokesReviewedRouteSnapshot(t *testing.T) {
+	t.Parallel()
 	s, requests := companionServiceFixture(t)
 	p := saveCompanion(t, s, "reviewed")
 	reviewed := p
@@ -473,6 +476,7 @@ func (s *companionProgressFailureStore) FinishCompanionRound(ctx context.Context
 	return s.CompanionStore.FinishCompanionRound(ctx, owner, id, status, problem)
 }
 func TestCompanionPublicationAndTerminalFailuresReconcileWithoutExecutionReplay(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"before", "after", "finish"} {
 		t.Run(mode, func(t *testing.T) {
 			s, requests := companionServiceFixture(t)

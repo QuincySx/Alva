@@ -1,6 +1,3 @@
-// INPUT: context, JSON/os/exec/path/runtime/testing/time and independent portable consumer source.
-// OUTPUT: Actual native CLI subprocess plan/question/schema execution regressions.
-// POS: [verification] Real public-SDK embedding proof; portable binaries are separately executed by Node and wazero in CI.
 //go:build !js && !wasip1
 
 package extensibility_test

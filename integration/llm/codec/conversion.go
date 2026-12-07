@@ -1,6 +1,3 @@
-// INPUT: Validated native JSON, private Magpie conversion types and explicit own protocols.
-// OUTPUT: Private fixed errors, conversion evidence, bounded JSON and model/provenance projection.
-// POS: Protocol conversion helpers keep the absorbed Magpie fork outside the public SDK.
 package codec
 
 import (

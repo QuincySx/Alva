@@ -1,6 +1,3 @@
-// INPUT: A real private SQLite product store with committed Turns, a blocking backfill gate and the shared TranscriptService
-// OUTPUT: SearchService validation/paging, non-blocking cancellable backfill ownership and Around-anchored landing on a long-session hit
-// POS: [L7 Hub product test] Proves search results open at their message through the bounded transcript window, never a full read
 package product
 
 import (
@@ -67,6 +64,7 @@ func (g *gatedBackfill) BackfillMessageIndex(ctx context.Context, maxEvents int)
 }
 
 func TestSearchServiceStartsTheBackfillWithoutWaitingAndClosesAfterTheRealBatch(t *testing.T) {
+	t.Parallel()
 	store := searchStore(t)
 	gate := &gatedBackfill{MessageSearchStore: store, entered: make(chan struct{}), release: make(chan struct{})}
 	search, err := NewSearchService(gate)
@@ -102,6 +100,7 @@ func TestSearchServiceStartsTheBackfillWithoutWaitingAndClosesAfterTheRealBatch(
 }
 
 func TestSearchServiceBackfillReportsProgressUntilDone(t *testing.T) {
+	t.Parallel()
 	store := searchStore(t)
 	session, err := store.CreateSession(context.Background(), "进度", t.TempDir(), hub.Target{EngineID: "alva", ModelID: "fixture", ProviderID: "local", AccountSource: "test", BillingRoute: "no-billing"})
 	if err != nil {
@@ -135,6 +134,7 @@ func TestSearchServiceBackfillReportsProgressUntilDone(t *testing.T) {
 }
 
 func TestSearchServiceFindsMessagesAndOpensThemAroundTheirSequenceInALongSession(t *testing.T) {
+	t.Parallel()
 	store := searchStore(t)
 	ctx := context.Background()
 	target := hub.Target{EngineID: "alva", ModelID: "fixture", ProviderID: "local", AccountSource: "test", BillingRoute: "no-billing"}

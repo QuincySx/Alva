@@ -1,6 +1,3 @@
-// INPUT: Authenticated selected product branch/typed path and explicit fixed snapshot/child scope
-// OUTPUT: Bounded inspector-bundle JSONL download without host file writes or runtime restoration
-// POS: [L7 Hub product] Native and HTTP export use the same exact product authorization and record encoder.
 package server
 
 import (

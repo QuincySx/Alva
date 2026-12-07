@@ -1,6 +1,3 @@
-// INPUT: Explicit source directory/expected manifest and private snapshot parent
-// OUTPUT: ReadManifest, Stage, Bundle root/entry/digest and exact owned cleanup
-// POS: [L4 extension] Bounded no-symlink snapshot before external Plugin execution; never runs mutable discovery files
 package loader
 
 import (

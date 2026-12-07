@@ -1,6 +1,3 @@
-// INPUT: Actual product SQLite settings, independently approved capabilities and Turn transactions.
-// OUTPUT: Plan JSON persistence, approval preservation, import isolation and atomic running/external rejection.
-// POS: [L7 storage tests] A plan transition changes one stored value and never clears unrelated host consent.
 package sqlite
 
 import (
@@ -14,6 +11,7 @@ import (
 )
 
 func TestPlanModeRejectsExternalStartAfterRouteSwitch(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	p, err := s.CreateSession(t.Context(), "read-only native", t.TempDir(), target("alva"))
 	if err != nil {
@@ -40,6 +38,7 @@ func TestPlanModeRejectsExternalStartAfterRouteSwitch(t *testing.T) {
 }
 
 func TestPlanModeBlocksAuthorizedExternalFallback(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	p, err := s.CreateSession(t.Context(), "read-only fallback", t.TempDir(), target("alva"))
 	if err != nil {
@@ -80,6 +79,7 @@ func TestPlanModeBlocksAuthorizedExternalFallback(t *testing.T) {
 }
 
 func TestPlanModePreservesApprovalsAndPersists(t *testing.T) {
+	t.Parallel()
 	directory := filepath.Join(t.TempDir(), "private")
 	s, err := Open(t.Context(), directory)
 	if err != nil {
@@ -134,6 +134,7 @@ func TestPlanModePreservesApprovalsAndPersists(t *testing.T) {
 }
 
 func TestPlanModeRejectsAdmittedAndExternalBranches(t *testing.T) {
+	t.Parallel()
 	s, err := Open(t.Context(), filepath.Join(t.TempDir(), "private"))
 	if err != nil {
 		t.Fatal(err)

@@ -1,6 +1,3 @@
-// INPUT: Explicit owned transport factories, native protocol helper and incomplete cleanup fixtures.
-// OUTPUT: Exclusive transport selection, real handshake/shutdown and retained partial owner regressions.
-// POS: [integration / external protocol] Transport injection preserves lifecycle ownership without protocol fallback.
 package aep
 
 import (

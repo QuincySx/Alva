@@ -1,6 +1,3 @@
-// INPUT: Shared developer trial receipts, model names, window-local selection and Alva theme tokens.
-// OUTPUT: A native case list and ordered step inspector with audit evidence for completed trials.
-// POS: [L7 Hub UI] Shows bounded checks and their outcomes without requiring raw report inspection.
 //go:build desktop
 
 package hubdesktop

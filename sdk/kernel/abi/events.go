@@ -1,6 +1,3 @@
-// INPUT: llm/wire
-// OUTPUT: CloneEvent
-// POS: [L1 kernel contracts] Deep ownership copy for queued execution events and detached subscribers.
 package abi
 
 import (

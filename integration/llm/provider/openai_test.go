@@ -1,6 +1,3 @@
-// INPUT: testing, httptest, context, kernel/abi, llm/wire.
-// OUTPUT: Deterministic local transport, bounded parsing and cancellation regressions.
-// POS: [integration / model transport] Provider contract tests without paid endpoints or ambient credentials.
 package provider
 
 import (

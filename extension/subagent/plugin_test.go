@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, errors, sync/atomic, testing, time, agent/core/context/security, kernel/abi.
-// OUTPUT: Strict grants, cancellation/settlement, callbacks, output boundaries and bounded child-model regressions.
-// POS: [L4 extension] SubAgent contract acceptance with explicit local child factories and no paid models or process startup.
 package subagent
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: Explicit Pi RPC configuration, admitted files and application-owned approval bridge
-// OUTPUT: Verified native session execution, gated editing, human questions, a steering window bounded by the accepted prompt and abort-and-join cancellation
-// POS: [integration / native external-engine adapter] Independent Pi protocol owner; no fallback, prompt replay or account-file access
 package process
 
 import (

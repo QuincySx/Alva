@@ -1,6 +1,3 @@
-// INPUT: Real SQLite reopen, explicit policy transitions and ordinary settings imports.
-// OUTPUT: Durable next-Turn policies, no import elevation and Plan exit without latent Full restoration.
-// POS: [L7 storage tests] Permission changes share the session transaction and preserve independent capability consent.
 package sqlite
 
 import (
@@ -11,6 +8,7 @@ import (
 )
 
 func TestPermissionPolicyPersistsAndImportCannotGrant(t *testing.T) {
+	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "private")
 	s, err := Open(t.Context(), dir)
 	if err != nil {

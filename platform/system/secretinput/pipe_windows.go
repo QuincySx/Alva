@@ -1,6 +1,3 @@
-// INPUT: Exclusive inherited Windows stdin pipe, cancellation context and native PeekNamedPipe/ReadFile
-// OUTPUT: Bounded cancellable secret input without relying on inherited-handle deadlines
-// POS: [platform / OS primitive] Keep the caller's handle and flags unchanged while reading only observed available bytes.
 //go:build windows
 
 package secretinput

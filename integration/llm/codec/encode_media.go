@@ -1,6 +1,3 @@
-// INPUT: explicitly delivered wire media bytes/URLs and truthful provenance
-// OUTPUT: Provider-specific media parts without filesystem reads or implicit uploads
-// POS: [integration / protocol codec] Translate selected payloads only; a stored Reference never enters this path
 package codec
 
 import (

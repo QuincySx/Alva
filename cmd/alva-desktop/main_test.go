@@ -1,6 +1,3 @@
-// INPUT: Real pending credential pipes, local HTTP fixture, cancellable native startup and testing
-// OUTPUT: Desktop startup cancellation, cold assembly and grammar regressions without opening native windows
-// POS: [L6/L7 application] Verify the actual command startup path before GUI and execution ownership transfer
 //go:build desktop && !smoke
 
 package main

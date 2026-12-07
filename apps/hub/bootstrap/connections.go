@@ -1,6 +1,3 @@
-// INPUT: An explicit bootstrap recipe, the committed connections service and exact saved target.
-// OUTPUT: An immutable per-attempt provider recipe, including declared image capability and the remaining saved keys for relay.
-// POS: [L7 composition] Resolves current connection credentials without changing a process default or discovering accounts.
 package bootstrap
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: Captured UTF-8 files, immutable catalogs and the actual SDK reference-reader validation boundary.
-// OUTPUT: Bounded Unicode pages, long-file search, native delegation and forged-selection/tamper regressions.
-// POS: [L7 product testing] Proves selected-file reads use existing context retrieval rather than host-path prompt parsing.
 package product
 
 import (
@@ -31,6 +28,7 @@ func (*capturedNativeReferences) SearchText(context.Context, string, string, int
 }
 
 func TestComposerReferencesUseActualSDKPagingAndBoundedLongFileSearch(t *testing.T) {
+	t.Parallel()
 	s, _ := fixture(t)
 	session, err := s.Create(t.Context(), "captured references", "")
 	if err != nil {

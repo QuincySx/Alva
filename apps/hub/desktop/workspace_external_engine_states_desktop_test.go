@@ -1,6 +1,3 @@
-// INPUT: Real shared SQLite product service with a stub external engine that emits what the native process adapters emit on Stop, the native-request card fixture and synthetic tool history
-// OUTPUT: Regressions that a Stop reads as 已停止 (no red failure), the handoff index stays out of the conversation after reopening while still reaching the engine, the composer waits on external approvals/questions, and file refusals read in Chinese
-// POS: [L7 Hub UI tests] Real-window E2E findings G2-01..G2-04 reproduced headlessly; no real CLI, account or model
 //go:build desktop
 
 package hubdesktop

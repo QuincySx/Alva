@@ -1,6 +1,3 @@
-// INPUT: context, JSON/errors/strings/testing, interaction and memory SDK/reference contracts.
-// OUTPUT: Inline question execution and answered-but-unsaved error regressions.
-// POS: [L4 extension] No-store consumers and reference-first consumers use the same actual human interaction.
 package interaction_test
 
 import (

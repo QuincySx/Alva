@@ -1,6 +1,3 @@
-// INPUT: Product request projection, real native session/artifacts and typed unselected tool media
-// OUTPUT: All media reference-only, immutable original facts, bounded retrieval and fail-closed regressions
-// POS: [L5 harness] Tool-returned images/audio/video never silently become model inputs or implicit remote fetches
 package harness
 
 import (

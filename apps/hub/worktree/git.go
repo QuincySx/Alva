@@ -1,6 +1,3 @@
-// INPUT: Explicit approved absolute Git executable, private product root, the captured user Git home and bounded fixed argument vectors
-// OUTPUT: Manager native process ownership, bounded Git command capture (summarized stderr for the review view) and retryable terminal Close
-// POS: [L7 Hub product] Concrete product worktree host with read-only desktop review and separate backend Git operations
 package worktree
 
 import (

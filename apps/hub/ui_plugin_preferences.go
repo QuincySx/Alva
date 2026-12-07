@@ -1,6 +1,3 @@
-// INPUT: Compiled UI plugin IDs and one explicit enable/disable choice
-// OUTPUT: Comparable disabled-plugin set persisted as an ordered JSON array
-// POS: [L7 Hub product] Preserves unknown plugin choices through restarts and unrelated preference writes.
 package hub
 
 import (

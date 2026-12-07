@@ -1,6 +1,3 @@
-// INPUT: Alva IconButton definitions (State incl. Selected variants), shared palette, a required accessible name.
-// OUTPUT: IconButton: 28x28 icon control whose name is a positional argument, with tooltip on hover and keyboard focus.
-// POS: [L7 Kit] The label is positional so a nameless icon button does not compile; Selected is a Props bool, other states are runtime.
 //go:build desktop
 
 package kit

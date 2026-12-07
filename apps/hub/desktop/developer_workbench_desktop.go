@@ -1,6 +1,3 @@
-// INPUT: Native save dialog, optional completed T06 audit evidence and the embedded workbench.
-// OUTPUT: One-click opening of the bundled workbench and explicit export of a current audit.
-// POS: [L7 Hub UI] Bridges the developer page to offline inspection without starting a run or hosting a page.
 //go:build desktop
 
 package hubdesktop

@@ -1,6 +1,3 @@
-// INPUT: Current worktree tab metadata and existing Alva header/control styles.
-// OUTPUT: One 36px title row with quiet inactive 28px tabs, visible current selection and a bounded virtual history popover.
-// POS: [L7 Hub UI] Reuses the resource-tab visual language without allocating an independent page per tab.
 //go:build desktop
 
 package hubdesktop

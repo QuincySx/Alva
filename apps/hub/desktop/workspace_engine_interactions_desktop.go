@@ -1,6 +1,3 @@
-// INPUT: Product-bound native engine interaction snapshots and explicit Foundation controls
-// OUTPUT: Shared permission/question panels, masked answer drafts and generation-bound asynchronous responses
-// POS: [L7 Hub presentation] Build performs no I/O; questions never grant tool permission and late clicks keep their original owner
 //go:build desktop
 
 package hubdesktop

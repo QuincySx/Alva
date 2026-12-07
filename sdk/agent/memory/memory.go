@@ -1,6 +1,3 @@
-// INPUT: context, crypto/sha256, encoding/hex, errors, math, reflect, sort, strings, sync, time
-// OUTPUT: Backend, EmbeddingProvider, InMemoryBackend, Service, File, Chunk, Entry
-// POS: [L3 capability library] Pluggable process-lifetime memory with literal full-text/vector search and weighted hybrid retrieval.
 package memory
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: Unix filesystem ownership metadata
-// OUTPUT: Snapshot current-user ownership check
-// POS: [L4 extension] No world-writable/foreign-owner Plugin staging authority
 //go:build unix
 
 package loader

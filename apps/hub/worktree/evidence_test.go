@@ -1,6 +1,3 @@
-// INPUT: Explicit temporary repositories, literal binary/text/mode edits and hostile clean/smudge commands
-// OUTPUT: Actual immutable diff/check/apply, stale/dirty/tamper refusal and no commit/filter execution
-// POS: [L7 Hub product] Fixtures never touch a real user worktree, ambient Git credentials or global configuration
 package worktree
 
 import (
@@ -11,6 +8,7 @@ import (
 )
 
 func TestActualDiffAndExplicitApplyPreserveRawBytesWithoutHooksFiltersOrCommit(t *testing.T) {
+	t.Parallel()
 	m, repo := managerFixture(t)
 	for name, data := range map[string][]byte{".gitattributes": []byte("*.txt filter=trap\n"), "delete.txt": []byte("remove only after consent\n"), "mode.txt": []byte("executable\n")} {
 		if err := os.WriteFile(filepath.Join(repo, name), data, 0600); err != nil {
@@ -93,6 +91,7 @@ func TestActualDiffAndExplicitApplyPreserveRawBytesWithoutHooksFiltersOrCommit(t
 }
 
 func TestDiffRejectsDirtySharedChangedWorkerSymlinkAndTamperedPatch(t *testing.T) {
+	t.Parallel()
 	m, repo := managerFixture(t)
 	h, err := m.Create(t.Context(), repo, "worker-stale")
 	if err != nil {

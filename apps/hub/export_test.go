@@ -1,6 +1,3 @@
-// INPUT: Package-private stream coalescing knobs
-// OUTPUT: SetStreamCoalescingForTest hook for external hub_test regressions
-// POS: [L7 Hub testing] Test-only timing control; production code never changes the coalescing window
 package hub
 
 import "time"

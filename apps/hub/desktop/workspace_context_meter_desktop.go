@@ -1,6 +1,3 @@
-// INPUT: The transcript window's latest measured context usage, product manual compaction intents and engine capability, MyGo base controls
-// OUTPUT: Composer context meter chip and its composition popover with 「压缩」, plus the Message Stream compaction status line
-// POS: [L7 Hub UI] Presents what the engine measured; never estimates a total or a window it was not given.
 //go:build desktop
 
 package hubdesktop

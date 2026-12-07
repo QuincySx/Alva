@@ -1,6 +1,3 @@
-// INPUT: context, JSON, errors, filepath/sync, portable utility/timer, core/security, ABI and native session.
-// OUTPUT: Optional utility Plugin, Config, actual registry search/cancellable sleep and durable presentation preferences.
-// POS: [L4 native adapter] Native preference CAS, authority and schema evidence wrap portable utility operations.
 package native
 
 import (

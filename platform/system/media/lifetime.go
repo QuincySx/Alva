@@ -1,6 +1,3 @@
-// INPUT: Explicit decoder calls, owned native processes and terminal owner shutdown
-// OUTPUT: Processor Close/CleanupComplete with active-call joining and retained late-cleanup handles
-// POS: [platform / OS primitive] Physical resource ownership is separate from decoder errors, media evidence and model policies
 package media
 
 import (

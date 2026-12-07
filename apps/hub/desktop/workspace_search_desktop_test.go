@@ -1,6 +1,3 @@
-// INPUT: Real saved-session indexes, one blocking/failing search store and native headless frames.
-// OUTPUT: Centered dialog, Enter submit, real paging, stale/cancelled read isolation, retry, viewport-visible results, navigation.
-// POS: [L7 Hub UI testing] No model, engine adapter, OS window or account is used by these regressions.
 //go:build desktop
 
 package hubdesktop

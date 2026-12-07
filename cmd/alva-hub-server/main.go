@@ -1,6 +1,3 @@
-// INPUT: Explicit loopback listener/data directory, stdin secrets and optional approved native engine routes
-// OUTPUT: Authenticated headless Hub HTTP/SSE process using bootstrap.Open
-// POS: [L7 Hub product] Server resource owner; no React assets, credential discovery or duplicate business assembly
 package main
 
 import (

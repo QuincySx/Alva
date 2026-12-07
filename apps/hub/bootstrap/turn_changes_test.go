@@ -1,6 +1,3 @@
-// INPUT: Stock shared bootstrap, real Alva harness/SQLite and a local OpenAI-protocol file-tool replay
-// OUTPUT: Configured Turn snapshot capture, actual write/checked undo and cold reopen without model replay
-// POS: [L7 integration acceptance] Local HTTP fixture only; no external account or user workspace
 package bootstrap
 
 import (
@@ -19,6 +16,7 @@ import (
 )
 
 func TestTurnChangesActualAlvaWriteUndoAndReopen(t *testing.T) {
+	t.Parallel()
 	var calls atomic.Int32
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if calls.Add(1) == 1 {
@@ -91,6 +89,7 @@ func TestTurnChangesActualAlvaWriteUndoAndReopen(t *testing.T) {
 }
 
 func TestTurnChangesExplicitConfigAndEmptyWorkspaceDemo(t *testing.T) {
+	t.Parallel()
 	for _, enabled := range []bool{false, true} {
 		t.Run(fmt.Sprint(enabled), func(t *testing.T) {
 			a, err := Open(t.Context(), Config{Demo: true, OpenStores: LocalStores, DataDirectory: filepath.Join(t.TempDir(), "private"), TurnChanges: enabled})

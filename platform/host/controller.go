@@ -1,6 +1,3 @@
-// INPUT: context, reflect, sync, host-local Runner port, kernel/abi, kernel/bus, llm/wire.
-// OUTPUT: Controller, Runner, RunSnapshot, RecordedEvent, ActiveRunBus and explicit run/subscription lifecycles.
-// POS: [platform / native execution host] Native root-run owner whose observers cannot cancel execution by detaching.
 package host
 
 import (

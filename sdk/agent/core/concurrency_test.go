@@ -1,6 +1,3 @@
-// INPUT: context, errors, reflect, sync/atomic, testing, time, kernel/abi, llm/wire
-// OUTPUT: Actual tool-wave concurrency, ordered commits and cancellation regressions
-// POS: [L2.5 SDK assembly] Verifies scheduling declarations change execution without changing durable model order.
 package core_test
 
 import (

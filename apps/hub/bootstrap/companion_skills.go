@@ -1,6 +1,3 @@
-// INPUT: The actual managed Skill repository and a frozen companion name/source/hash scope.
-// OUTPUT: One restricted repository for Skill catalog, instructions and resource operations.
-// POS: [L7 Hub assembly] Companion selections constrain real model-visible capabilities without changing the SDK.
 package bootstrap
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: Explicit test/eval mode, bounded versioned tasks and single-response trial reports.
-// OUTPUT: Separate contract checks, task graders and evaluation-only quality summaries.
-// POS: [application developer tools] Test correctness and model evaluation share transport, not success criteria or scores.
 package developer
 
 import (

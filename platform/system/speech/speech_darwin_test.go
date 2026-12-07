@@ -1,6 +1,3 @@
-// INPUT: macOS Foundation and the actual pinned Objective-C call/block bridge.
-// OUTPUT: Native strings, a dispatched native block and typed closure validation without microphone permissions.
-// POS: [platform / OS primitive tests] Cold bridge check only; does not claim recorded audio or speech accuracy.
 //go:build darwin
 
 package speech

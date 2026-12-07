@@ -1,6 +1,3 @@
-// INPUT: Explicit local test executable and borrowed regular input file
-// OUTPUT: Real seek/read-only child stdin, borrowed lifetime and nonregular-file rejection regressions
-// POS: [platform / OS primitive] No input copy goroutine, ambient file grant or dependency on decoder installation.
 package process
 
 import (

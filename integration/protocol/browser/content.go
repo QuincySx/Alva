@@ -1,6 +1,3 @@
-// INPUT: bytes, context, encoding/json, errors, fmt, image, math, strings, utf8 and pinned chromedp/cdproto.
-// OUTPUT: Snapshot, Screenshot, ScreenshotOptions and full bounded content/screenshot CDP methods.
-// POS: [integration / external protocol] Source extraction and actual image encoding metadata never imply AI understanding, complete article semantics or model delivery.
 package browser
 
 import (

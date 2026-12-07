@@ -1,6 +1,3 @@
-// INPUT: Explicit direct REPL stdin, same process owner/log, human questions and guarded tool approvals
-// OUTPUT: Bounded sequential direct-agent prompts and serialized clarification/once-call approval input without EngineRuntime
-// POS: [L6 application] Reuses the direct execution owner/session, never routes through Hub, imports legacy settings or auto-runs an empty prompt.
 package main
 
 import (

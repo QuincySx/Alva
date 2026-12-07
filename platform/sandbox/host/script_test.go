@@ -1,6 +1,3 @@
-// INPUT: Pinned actual QuickJS WASM, private job roots, local HTTP and the shared SDK guest
-// OUTPUT: Real modern JS/resizable typed arrays, bindings/isolation, heap/stack/deadline recovery and shared fuel regressions
-// POS: [platform / WASM host] Tests execute the engine without native FFI, paid models or ambient path authority
 package host
 
 import (
@@ -61,6 +58,7 @@ func evaluate(t *testing.T, j *job, script string) abi.ScriptResult {
 	return out
 }
 func TestActualQuickJSBindingsAndFreshNoModuleRuntime(t *testing.T) {
+	t.Parallel()
 	j, directory := scriptFixture(t)
 	result := evaluate(t, j, `writeFile('batch/a.txt','hello'); appendFile('batch/a.txt',' 世界'); copyFile('batch/a.txt','batch/b.txt'); rename('batch/b.txt','batch/renamed.txt'); writeJson('batch/data.json',{answer:42}); print({name:'fixture'}, readFile('batch/renamed.txt')); JSON.stringify({names:readDir('batch').map(x=>x.name), paths:glob('**/*.txt'), data:readJson('batch/data.json'), file:stat('batch/a.txt').isFile, exists:exists('batch/a.txt')})`)
 	if result.Error != "" || len(result.Output) != 1 || !strings.Contains(result.Output[0], "hello 世界") || !strings.Contains(result.Result, `"answer":42`) || !strings.Contains(result.Result, "batch/renamed.txt") {
@@ -93,6 +91,7 @@ func TestActualQuickJSBindingsAndFreshNoModuleRuntime(t *testing.T) {
 	}
 }
 func TestActualQuickJSModernLanguageAndResizableTypedArrays(t *testing.T) {
+	t.Parallel()
 	j, _ := scriptFixture(t)
 	result := evaluate(t, j, `
 const buffer = new ArrayBuffer(8, {maxByteLength: 16});
@@ -113,6 +112,7 @@ JSON.stringify({initialLast, shrunk, grown, mapped, bigint: String(new Box().dou
 	}
 }
 func TestScriptGrantsRejectTraversalSymlinkWritesAndUndelegatedCapability(t *testing.T) {
+	t.Parallel()
 	j, directory := scriptFixture(t)
 	outside := t.TempDir()
 	secret := filepath.Join(outside, "outside-secret")
@@ -146,6 +146,7 @@ func TestScriptGrantsRejectTraversalSymlinkWritesAndUndelegatedCapability(t *tes
 	}
 }
 func TestScriptFetchHasExistingHostAllowlistAndCatchableFailure(t *testing.T) {
+	t.Parallel()
 	j, _ := scriptFixture(t)
 	calls := 0
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -169,6 +170,7 @@ func TestScriptFetchHasExistingHostAllowlistAndCatchableFailure(t *testing.T) {
 	}
 }
 func TestScriptHeapStackAndOutputLimitsLeaveNextScriptUsable(t *testing.T) {
+	t.Parallel()
 	j, _ := scriptFixture(t)
 	for _, source := range []string{`let buffers=[];while(true){buffers.push(new ArrayBuffer(1<<20))}`, `print('x'.repeat(65537)); 'must not become successful prefix'`, `'x'.repeat(65537)`} {
 		r := evaluate(t, j, source)
@@ -191,6 +193,7 @@ func TestScriptHeapStackAndOutputLimitsLeaveNextScriptUsable(t *testing.T) {
 	}
 }
 func TestScriptActualDeadlineRetainsPartialEvidenceAndDoesNotKillAgentOwner(t *testing.T) {
+	t.Parallel()
 	j, directory := scriptFixture(t)
 	// Measure the execution deadline separately from job-owned cold native
 	// compilation; this also keeps this regression valid when run alone.
@@ -213,6 +216,7 @@ func TestScriptActualDeadlineRetainsPartialEvidenceAndDoesNotKillAgentOwner(t *t
 	}
 }
 func TestPinnedQuickJSAssetMatchesSourceAndBuildProvenance(t *testing.T) {
+	t.Parallel()
 	data, err := os.ReadFile("scriptwasm/provenance.json")
 	if err != nil {
 		t.Fatal(err)
@@ -251,6 +255,7 @@ func TestPinnedQuickJSAssetMatchesSourceAndBuildProvenance(t *testing.T) {
 }
 
 func TestScriptReservationAndObserverFailureCannotEscapeActualJobOwner(t *testing.T) {
+	t.Parallel()
 	j, dir := scriptFixture(t)
 	j.request.Limits.MemoryBytes = 32 << 20
 	result := evaluate(t, j, `writeFile('forbidden.txt','not enough job memory')`)
@@ -278,6 +283,7 @@ func TestScriptReservationAndObserverFailureCannotEscapeActualJobOwner(t *testin
 }
 
 func TestActualSDKScriptErrorRecoversWithSharedFuel(t *testing.T) {
+	t.Parallel()
 	request := requestFor(t, false, "")
 	// The fresh Runner cold-compiles worker and QuickJS, each with and without
 	// metering; keep this integration budget separate from script execution.
@@ -317,6 +323,7 @@ func TestActualSDKScriptErrorRecoversWithSharedFuel(t *testing.T) {
 }
 
 func TestScriptFuelExhaustionAfterLoopEntryCancelsOwner(t *testing.T) {
+	t.Parallel()
 	j, _ := scriptFixture(t)
 	// Keep a real owner's WASM globals and measure the actual engine prefix.
 	// This avoids racing a fixed SDK-startup allowance against the 10s script
@@ -348,6 +355,7 @@ func TestScriptFuelExhaustionAfterLoopEntryCancelsOwner(t *testing.T) {
 }
 
 func TestScriptWriteBudgetRollsBackOnRejectedWrites(t *testing.T) {
+	t.Parallel()
 	j, _ := scriptFixture(t)
 	// Exceeds maxWriteBytes (64 MiB) when combined with existing budget usage:
 	// reserveWrite must fail without poisoning remaining budget.

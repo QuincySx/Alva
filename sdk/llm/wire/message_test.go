@@ -1,6 +1,3 @@
-// INPUT: encoding/json, testing
-// OUTPUT: Typed wire validation and deep-copy ownership regressions
-// POS: [L0 foundation] Prevents ambiguous content unions and reference auto-expansion.
 package wire
 
 import (

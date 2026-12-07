@@ -1,6 +1,3 @@
-// INPUT: Selected Hub session, ordered Agent events and native typed child facts.
-// OUTPUT: A session-scoped activity reader that incrementally observes persistent facts and refreshes live owners.
-// POS: [L7 Hub product] Retains verified activity facts for one open resource observation.
 package product
 
 import (

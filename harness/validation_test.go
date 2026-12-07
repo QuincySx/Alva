@@ -1,6 +1,3 @@
-// INPUT: context, json, testing, agent/core, kernel/abi, wire
-// OUTPUT: Default validation policy and same-name Plugin replacement regressions
-// POS: [L5 harness testing] Verifies real default assembly rejects bad arguments while explicit replacement stays available.
 package harness
 
 import (

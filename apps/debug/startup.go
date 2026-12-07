@@ -1,6 +1,3 @@
-// INPUT: Explicit desktop flags and cancellable exact startup-secret JSON from the current stdin
-// OUTPUT: Options, StartupSecrets and cold diagnostic Server construction without a listener
-// POS: [L6 diagnostics] Shared startup boundary never discovers, prints, persists or places credentials in argv.
 package debug
 
 import (

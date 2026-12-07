@@ -1,6 +1,3 @@
-// INPUT: context, crypto/sha256, encoding/hex/json, errors, sort, kernel/abi, llm/wire
-// OUTPUT: LoopDetectionMiddleware, NewLoopDetectionMiddleware
-// POS: [L2 kernel runtime] Bounded repeated-call guardrail using actual AgentState extensions, never shared singleton session maps.
 package core
 
 import (

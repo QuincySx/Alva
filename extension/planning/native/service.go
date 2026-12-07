@@ -1,6 +1,3 @@
-// INPUT: bytes, context, encoding/json, errors, sync, unicode/utf8, agent Task, ABI/wire, shared storage contracts; portable capability contracts
-// OUTPUT: Native fact-backed implementation of the portable planning Service with optimistic persistence.
-// POS: [L4 extension] Planning state has real durable consumers without inventing processes, output paths or kernel setters.
 package native
 
 import (

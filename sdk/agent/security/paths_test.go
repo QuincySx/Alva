@@ -1,6 +1,3 @@
-// INPUT: runtime, path/filepath, testing
-// OUTPUT: abs, a platform-neutral absolute path fixture helper for Guard tests
-// POS: [L3 capability library] Lets Unix-style fixture paths be absolute on Windows too, so Guard construction never silently fails.
 package security
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: Smoke build, isolated QA paths and an existing profile fixture
-// OUTPUT: Regressions for refusing real data and host integrations and opening fresh demo stores
-// POS: [L7 Hub product test] Exercises smoke startup without starting a native window
 //go:build desktop && smoke
 
 package main

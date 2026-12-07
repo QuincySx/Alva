@@ -1,6 +1,3 @@
-// INPUT: Real private product SQLite and the shared hub last-session bound
-// OUTPUT: Fresh empty location, replace, durable reopen, bound rejection and new-session status regressions
-// POS: [L7 SQLite adapter test] Proves the view location persists alone and a new session has no outcome yet
 package sqlite
 
 import (
@@ -13,6 +10,7 @@ import (
 )
 
 func TestLastSessionLocationIsDurableAndBounded(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := filepath.Join(t.TempDir(), "private")
 	store, err := Open(ctx, dir)

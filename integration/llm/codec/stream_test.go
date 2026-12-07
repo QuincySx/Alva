@@ -1,6 +1,3 @@
-// INPUT: Four native SSE fixture sequences and real request-scoped Magpie stream state.
-// OUTPUT: Native-terminal-gated conversion, truncation/callback/cancellation and tail-usage regressions.
-// POS: [integration / protocol codec] Successful forwarding must survive an actual destination decoder, not only produce a header or connection.
 package codec
 
 import (

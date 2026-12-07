@@ -1,6 +1,3 @@
-// INPUT: errors, path, runtime, strings
-// OUTPUT: NormalizeResource, SchedulingConflicts
-// POS: [L1 kernel contracts] Pure lexical resource identity and reader/writer conflict vocabulary without filesystem authorization.
 package abi
 
 import (

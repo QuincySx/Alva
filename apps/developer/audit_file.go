@@ -1,6 +1,3 @@
-// INPUT: Explicit local paths and the versioned developer Agent audit report.
-// OUTPUT: Bound-checked report files and offline comparisons of trial evidence.
-// POS: [application developer tools] Shares audited persistence and comparison between CLI and desktop.
 package developer
 
 import (

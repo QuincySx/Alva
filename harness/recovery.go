@@ -1,6 +1,3 @@
-// INPUT: context, errors, time, kernel/abi and llm/wire.
-// OUTPUT: RecoveryEvidence middleware committing typed post-operation failure evidence.
-// POS: [L5 harness] Keeps recovery facts queryable independently of joined human-readable errors.
 package harness
 
 import (

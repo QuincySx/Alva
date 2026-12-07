@@ -1,6 +1,3 @@
-// INPUT: Actual harness tool waves, the real redacting native session store and fixture tools named like Alva built-ins
-// OUTPUT: A credential in tool arguments or results is [REDACTED] alike in native records and in ToolStart/ToolEnd Input, Text and Display; shell receipts become status
-// POS: [L7 Alva product adapter] Product events never show what the native store hides
 package alva
 
 import (

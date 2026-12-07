@@ -1,6 +1,3 @@
-// INPUT: Bounded explicit next-turn product capability/process snapshots and session model overrides
-// OUTPUT: Settings and capability approvals validated without protocol or process imports
-// POS: [L7 Hub product] Private product configuration snapshots; not SDK policy or execution authority
 package hub
 
 import (

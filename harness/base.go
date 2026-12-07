@@ -1,6 +1,3 @@
-// INPUT: context, errors, os, filepath, reflect, extension/security, platform/host/workspace, toolvalidation, llm/provider, agent/core/context/security, kernel/abi, llm/wire.
-// OUTPUT: Runner, Builder, NewBuilder, NewDemo and NewOpenAI harness entry points.
-// POS: [L5 harness] Default-by-name application harness above the independently usable SDK.
 package harness
 
 import (

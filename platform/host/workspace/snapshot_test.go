@@ -1,6 +1,3 @@
-// INPUT: context, errors, os/filepath, testing, security Guard and actual Workspace.
-// OUTPUT: Real pinned snapshot/hash-conflict/mode/atomic-write/symlink/foreign-snapshot regressions.
-// POS: [host capability] Native checked replacement is tested without pretending OS-level hash-CAS or executing notebook code.
 package workspace
 
 import (

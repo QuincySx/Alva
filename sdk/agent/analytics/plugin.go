@@ -1,6 +1,3 @@
-// INPUT: context, errors, reflect, strings, sync, time, unicode/utf8, agent/abi, agent/core, kernel/abi, kernel/bus, llm/wire
-// OUTPUT: Plugin, Middleware
-// POS: [L3 capability library] Opt-in lifecycle observations above generic kernel, preserving real results and unknown model metadata.
 package analytics
 
 import (

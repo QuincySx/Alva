@@ -1,6 +1,3 @@
-// INPUT: A headless MyGo tester and the optional ALVA_CHAT_SCREENSHOT_DIR review directory
-// OUTPUT: saveChatScreenshot: PNG snapshots of chat-area states for design comparison
-// POS: [L7 Hub UI tests] Opt-in review evidence only; ordinary runs and CI write nothing
 //go:build desktop
 
 package hubdesktop

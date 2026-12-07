@@ -1,6 +1,3 @@
-// INPUT: The sidebar's session rows, ConversationService rename/pin/delete and TurnService.Continue
-// OUTPUT: Row action menu, rename and delete-confirm dialogs, the pinned group and the stopped-reply Continue bar
-// POS: [L7 Hub UI] Management goes through the product services only; the UI never reads or deletes product rows itself
 //go:build desktop
 
 package hubdesktop

@@ -1,6 +1,3 @@
-// INPUT: Explicit scoped draft storage, frozen composer preparations and caller cancellation.
-// OUTPUT: ComposerDraftsService with shared committed snapshots, CAS consumption and joined shutdown.
-// POS: [L7 product service] Owns manual draft persistence without executing, replaying or expiring input.
 package product
 
 import (

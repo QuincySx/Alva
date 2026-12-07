@@ -1,6 +1,3 @@
-// INPUT: The selected task, the shared GitReviewService, Kit controls, the changed-file tree and MyGo editor.DiffView
-// OUTPUT: The resource workspace's read-only "Git 改动" review surface, Git status and per-file diff.
-// POS: [L7 Hub UI] Reads Git on opening, selection, explicit refresh and the task's Turn completion.
 //go:build desktop
 
 package hubdesktop

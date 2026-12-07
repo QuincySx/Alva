@@ -1,6 +1,3 @@
-// INPUT: Active file preview and its cached revision, the workspace observation clock and scoped product reads.
-// OUTPUT: Quiet refresh of visible text and image previews, with recovery when a removed file returns.
-// POS: [L7 Hub UI] Each refresh belongs to one visible file and publishes only a single verified revision.
 //go:build desktop
 
 package hubdesktop

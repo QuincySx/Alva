@@ -1,6 +1,3 @@
-// INPUT: Alva Radio, Segment, Tab and ToggleButton definitions, MyGo RadioBase, SegmentedBase, TabsBase and ToggleBase.
-// OUTPUT: Radio, Segmented, Tabs and ToggleButton with native keyboard (arrows, Home/End, Space), design paint and focus indicators.
-// POS: [L7 Kit] Selection and toggle controls; Disabled and Busy are Props, Hover/Pressed/Focus come from the runtime or internal/force.
 //go:build desktop
 
 package kit

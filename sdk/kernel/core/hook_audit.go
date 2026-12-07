@@ -1,6 +1,3 @@
-// INPUT: context, errors, sync/time and kernel/abi
-// OUTPUT: Typed generic stage-wide middleware observations for an optional observer
-// POS: [L2 kernel runtime] Measures identity/order/inclusive time without owning diagnostic schemas or persistence policy.
 package core
 
 import (

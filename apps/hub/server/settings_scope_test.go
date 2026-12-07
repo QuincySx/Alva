@@ -1,6 +1,3 @@
-// INPUT: Real loopback HTTP settings switches against isolated stores
-// OUTPUT: Application-scope default, explicit session scope, per-request host approval and Chinese refusal reasons
-// POS: [L7 Hub product] HTTP settings writes share the product SettingsService semantics with the desktop; no execution is started
 package server
 
 import (
@@ -23,6 +20,7 @@ func refusal(t *testing.T, data []byte) string {
 }
 
 func TestSettingsSwitchesWriteApplicationScopeByDefaultAndSessionScopeOnlyWhenAsked(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, bootstrap.Config{OpenStores: bootstrap.LocalStores, OpenMemory: bootstrap.LocalMemory, OpenBindings: bootstrap.LocalBindings, Demo: true})
 	a, b := create(t, f, "first"), create(t, f, "second")
 	prefix := "/v1/sessions/" + a.ID + "/settings/"
@@ -69,6 +67,7 @@ func TestSettingsSwitchesWriteApplicationScopeByDefaultAndSessionScopeOnlyWhenAs
 }
 
 func TestSettingsSwitchRefusalsAreExplicitAndChangeNothing(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, bootstrap.Config{OpenStores: bootstrap.LocalStores, OpenMemory: bootstrap.LocalMemory, OpenBindings: bootstrap.LocalBindings, Demo: true})
 	a := create(t, f, "refusals")
 	prefix := "/v1/sessions/" + a.ID + "/settings/"
@@ -99,6 +98,7 @@ func TestSettingsSwitchRefusalsAreExplicitAndChangeNothing(t *testing.T) {
 }
 
 func TestHostItemApprovalIsBoundToTheFingerprintTheCallerRead(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, bootstrap.Config{OpenStores: bootstrap.LocalStores, OpenMemory: bootstrap.LocalMemory, OpenBindings: bootstrap.LocalBindings, Demo: true})
 	ctx := t.Context()
 	s, err := f.app.Service.Create(ctx, "approvals", t.TempDir())

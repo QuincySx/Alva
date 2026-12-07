@@ -1,6 +1,3 @@
-// INPUT: context, time and trusted host-bound native inspection identities
-// OUTPUT: Inspector read contract, forward/backward bounded metadata with pairing fields, reference DTOs and independent inspection capabilities including BackwardPages and Events
-// POS: [L4.5 engine contract] Observation is independent of execution and never grants scope, restores an Agent or owns cancellation.
 package engine
 
 import (

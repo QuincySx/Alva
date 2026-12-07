@@ -1,6 +1,3 @@
-// INPUT: bufio, context, encoding/json, errors, fmt, os, strings, sync/atomic, testing, time, kernel/abi, native/process
-// OUTPUT: Actual ACP helper initialization, sessions, permission, cancellation, IO and fail-closed regressions
-// POS: [integration / external protocol] Local subprocess wire acceptance without real agents, network, account discovery or paid models.
 package acp
 
 import (

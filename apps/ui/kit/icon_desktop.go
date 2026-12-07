@@ -1,6 +1,3 @@
-// INPUT: icon.Name, optional tone and size role.
-// OUTPUT: Icon: a Lucide glyph at the design 16px (or 14px small) size that follows the text color unless a tone is given.
-// POS: [L7 Kit] Only one icon family exists (Lucide 1.61.0); PanelLeft is Panel mirrored.
 //go:build desktop
 
 package kit

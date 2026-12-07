@@ -1,6 +1,3 @@
-// INPUT: bytes, encoding/json, errors, io, strings, unicode/utf8, llm/wire, platform/system/strictjson.
-// OUTPUT: Strict bounded nbformat4.5 cell replacement/insertion/deletion preserving exact source and unknown fields.
-// POS: [L4 extension] Notebook editing never executes cells and clears stale code outputs/execution metadata on changed source.
 package notebook
 
 import (

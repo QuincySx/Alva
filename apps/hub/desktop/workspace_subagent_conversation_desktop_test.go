@@ -1,6 +1,3 @@
-// INPUT: Shared bootstrap stores, committed product Turns and native parent/child records written through the stores (no model call), a foreign engine without an Inspector and the headless native window
-// OUTPUT: A finished Turn's sub-agent opened from its committed card alone (link found by bounded lookup), older pages on scrolling up, the child's scroll position restored after returning, and the engine-without-records note; env-gated light/dark screenshots
-// POS: [L7 Hub UI test] Proves the child view reads bounded pages of the child's own records, keeps each child's place within the window session and degrades to task and status for engines without child records
 //go:build desktop
 
 package hubdesktop

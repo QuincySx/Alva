@@ -1,6 +1,3 @@
-// INPUT: Saved-session planning choice and the selected product SQLite transaction.
-// OUTPUT: Atomic idle/native-only SetPlanMode preserving every other next-turn setting and approval.
-// POS: [L7 product storage] Serializes plan configuration with Turn admission; JSON storage needs no schema migration.
 package sqlite
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: Real private SQLite, product engine fixtures and controlled due-time observations
-// OUTPUT: Paused CRUD, exact atomic claims, no replay/fallback, Stop and crash settlement regressions
-// POS: [L7 Hub product] Automation acceptance uses normal durable Turns rather than a second scheduling transcript
 package sqlite
 
 import (
@@ -44,6 +41,7 @@ func tick(a hub.Automation) hub.AutomationTick {
 }
 
 func TestAutomationPausedCRUDRevisionScopeAndBounds(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	ctx := context.Background()
 	p, a := schedule(t, s)
@@ -87,6 +85,7 @@ func TestAutomationPausedCRUDRevisionScopeAndBounds(t *testing.T) {
 }
 
 func TestAutomationClaimAtomicExactAndPauseNotUndone(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	ctx := context.Background()
 	p, a := schedule(t, s)
@@ -124,6 +123,7 @@ func TestAutomationClaimAtomicExactAndPauseNotUndone(t *testing.T) {
 }
 
 func TestAutomationBusyMissedRouteAndTeamChangesDoNotQueue(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"busy", "missed", "route", "team"} {
 		t.Run(mode, func(t *testing.T) {
 			s := newStore(t)
@@ -171,6 +171,7 @@ func TestAutomationBusyMissedRouteAndTeamChangesDoNotQueue(t *testing.T) {
 }
 
 func TestAutomationRuntimeFailureNeverFallsBackAndStopPauses(t *testing.T) {
+	t.Parallel()
 	for _, stop := range []bool{false, true} {
 		t.Run(map[bool]string{false: "startup", true: "stop"}[stop], func(t *testing.T) {
 			s := newStore(t)
@@ -225,6 +226,7 @@ func TestAutomationRuntimeFailureNeverFallsBackAndStopPauses(t *testing.T) {
 }
 
 func TestAutomationTerminalSettlementIsOneTransactionAndRecoveryNeverReplays(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := filepath.Join(t.TempDir(), "store")
 	s, err := Open(ctx, dir)

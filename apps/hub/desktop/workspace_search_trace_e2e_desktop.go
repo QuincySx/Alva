@@ -1,6 +1,3 @@
-// INPUT: MyGo's opt-in MYGO_AUTOMATION automation variable plus the page's existing optional logger
-// OUTPUT: One shared stderr numeric trace logger for signed e2e builds that opted into automation
-// POS: [L7 Hub UI] Reuses the existing automation opt-in; adds no new flag, protocol, timer, polling or behavior.
 //go:build desktop && e2e
 
 package hubdesktop

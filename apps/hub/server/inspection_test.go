@@ -1,6 +1,3 @@
-// INPUT: Real isolated native Hub facts and authenticated Inspector SSE/descriptor HTTP
-// OUTPUT: Cold declarations, exact durable inspection resume, foreign scope rejection and no replay regressions
-// POS: [L7 Hub product] HTTP observes the registered Inspector rather than assuming every engine has Alva storage.
 package server
 
 import (
@@ -20,6 +17,7 @@ import (
 )
 
 func TestHTTPColdEngineDescriptionAndDurableInspectorStreamResume(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, bootstrap.Config{OpenStores: bootstrap.LocalStores, OpenMemory: bootstrap.LocalMemory, OpenBindings: bootstrap.LocalBindings, Demo: true})
 	var descriptions []engine.Description
 	if err := json.Unmarshal(body(t, f.request(t, "GET", "/v1/engines", nil, nil), 200), &descriptions); err != nil {

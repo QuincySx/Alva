@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, errors, fmt, math, os, reflect, regexp, strings, testing
-// OUTPUT: Offline validation of real helper frames against pinned official ACP v1 schema projection
-// POS: [integration / external protocol] Test-only structural JSON Schema subset, never a runtime schema loader or protocol converter.
 package acp
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: Saved Hub workspace/branch, pinned filesystem reads, security Guard and owner-scoped artifact contracts
-// OUTPUT: Bounded project path search, stable source selections and immutable branch-pinned draft references
-// POS: [L7 Hub product] References retain selected originals or directory metadata without granting filesystem access or claiming model delivery
 package product
 
 import (

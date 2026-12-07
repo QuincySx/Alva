@@ -1,6 +1,3 @@
-// INPUT: Alva Icon (Name 69), Text scale, Tooltip (single) and MenuItem (State 8).
-// OUTPUT: Gallery pages; Text has no design component and is listed with Design "".
-// POS: [L7 Kit] Tooltip and menu items render through the static helpers so the matrix needs no hover or open popover.
 //go:build desktop
 
 package kit

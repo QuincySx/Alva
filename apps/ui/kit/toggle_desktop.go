@@ -1,6 +1,3 @@
-// INPUT: Alva Checkbox (Off/On/Mixed x Focus/Disabled) and Switch (Off/On x Focus/Disabled) definitions, MyGo CheckboxBase/SwitchBase.
-// OUTPUT: Checkbox with a Mixed state and Switch (38x24): native keyboard, checked state and accessibility with design paint and focus ring.
-// POS: [L7 Kit] Mixed is a Props bool owned by the caller (e.g. a parent of partially selected children); clicking toggles *checked and the caller recomputes Mixed.
 //go:build desktop
 
 package kit

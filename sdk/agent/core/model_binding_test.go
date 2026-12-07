@@ -1,6 +1,3 @@
-// INPUT: context, testing, agent/core, kernel/abi, llm/wire
-// OUTPUT: Actual per-model-invocation snapshot and concurrent mutation regressions
-// POS: [L2.5 SDK assembly] Prevents wrapper/runtime identity checks from racing a second mutable State.Model lookup.
 package core_test
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: MyGo native controls, private product settings and read-only bounded Inspector service
-// OUTPUT: Explicit next-turn capability approvals and typed-child Inspector paging/search/reads
-// POS: [L7 Hub product] Product settings/Inspector surfaces never feed complete logs or start processes on observation
 //go:build desktop
 
 package hubdesktop

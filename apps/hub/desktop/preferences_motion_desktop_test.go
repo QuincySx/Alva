@@ -1,6 +1,3 @@
-// INPUT: Real shared preferences, two logical observers and native paint-only loading controls.
-// OUTPUT: Explicit durable application motion preference, cross-window projection and stopped-frame regressions.
-// POS: [L7 UI acceptance] Application reduction augments system preferences without mutable global UI state.
 //go:build desktop
 
 package hubdesktop

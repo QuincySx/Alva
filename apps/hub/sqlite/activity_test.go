@@ -1,6 +1,3 @@
-// INPUT: Actual Hub supervisor, durable activity events and explicit fallback account routes
-// OUTPUT: Build/prepare activity risk blocks unsafe fallback before any ToolStart exists
-// POS: [L7 Hub product] ToolIntent side-effect facts do not erase independent native activity evidence
 package sqlite
 
 import (
@@ -11,6 +8,7 @@ import (
 )
 
 func TestExecutionActivityRiskPersistsBeforeStartupFallback(t *testing.T) {
+	t.Parallel()
 	for _, effect := range []engine.Effect{engine.EffectUnknown, engine.EffectWrite, engine.EffectExecute, engine.EffectNetwork, engine.EffectRead, engine.EffectNone} {
 		t.Run(string(effect), func(t *testing.T) {
 			s := newStore(t)

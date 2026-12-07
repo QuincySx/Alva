@@ -1,6 +1,3 @@
-// INPUT: Ordinary-session schedule DTOs, optimistic revisions and shared product AutomationCoordinator
-// OUTPUT: Native paused-first CRUD and separate pinned account/billing approval controls
-// POS: [L7 Hub product] UI settings do not tick, replay missed tasks, run Workers or implement a second scheduler
 //go:build desktop
 
 package hubdesktop

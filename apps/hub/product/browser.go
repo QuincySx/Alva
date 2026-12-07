@@ -1,6 +1,3 @@
-// INPUT: Native/operator-only explicit browser JSON and the claimed product session
-// OUTPUT: SaveBrowserDraft with disabled imported flags and strict bounded shape
-// POS: [L7 Hub product] Not an HTTP host-path import, browser discovery, profile migration or launch endpoint
 package product
 
 import (

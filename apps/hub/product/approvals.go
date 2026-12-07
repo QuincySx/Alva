@@ -1,6 +1,3 @@
-// INPUT: Active committed Alva route, typed child ancestry and bounded actual broker snapshot
-// OUTPUT: Root/descendant pending approvals and real-native response without identity rewriting
-// POS: [L7 Hub product] Trusted product mediation never treats arbitrary child IDs or metadata-only parent links as grants
 package product
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: context, errors, fmt, time, kernel/abi, llm/wire
-// OUTPUT: ToolTimeoutMiddleware, DanglingToolCallMiddleware, ErrToolTimeout
-// POS: [L2 kernel runtime] Generic loop hygiene without product authorization, persistence or automatic side-effect replay.
 package core
 
 import (

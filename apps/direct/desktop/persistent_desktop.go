@@ -1,6 +1,3 @@
-// INPUT: Direct application Service, native Controller observation and MyGo window dispatcher; shared chat presentation
-// OUTPUT: PersistentPage and RunPersistent with cold selection/history and actual Send/Stop/approval/file actions
-// POS: [L6 application] Durable direct UI observes the existing harness owner without EngineRuntime or Hub.
 //go:build desktop
 
 package desktop

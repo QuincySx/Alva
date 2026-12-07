@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, errors, fmt, reflect, unicode/utf8, kernel/abi, llm/wire
-// OUTPUT: ContextRuntime
-// POS: [L2 kernel runtime] Coordinates lifecycle timing and prepare-model context without owning injection/compression policy.
 package core
 
 import (

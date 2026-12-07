@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, errors, filepath, sync/time, core/security, ABI/wire, shared storage contracts.
-// OUTPUT: Explicit optional Config, SearchConfig, Activity and session-bound web Plugin with exact Tools.
-// POS: [L4 extension] Web policy and durable source references stay in an optional Plugin, not the SDK kernel.
 package web
 
 import (

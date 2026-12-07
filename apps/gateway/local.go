@@ -1,6 +1,3 @@
-// INPUT: Operator-frozen model routes, explicit local start consent and owned HTTP resources
-// OUTPUT: Generation-bound local Gateway lifecycle, cold closed/stopping status and one-start-only Credentials
-// POS: [L6 application] Embeddable loopback model API reuses the standalone Gateway without another Agent runtime.
 package gateway
 
 import (

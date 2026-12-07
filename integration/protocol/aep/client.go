@@ -1,6 +1,3 @@
-// INPUT: bounded bidirectional AEP JSON-RPC streams, explicit host callbacks and owned execution peers
-// OUTPUT: Open, Client.Call, Notify, Handshake, Shutdown, Close and CleanupComplete
-// POS: [integration / external protocol] Owned Plugin I/O with bounded callback workers, fail-closed recording and no replay
 package aep
 
 import (

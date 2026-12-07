@@ -1,6 +1,3 @@
-// INPUT: The product new-task route, the committed application preference snapshot and redacted connection metadata
-// OUTPUT: The Settings › 模型与连接 默认模型 selector (shared model picker host with the automatic row), route names and the save receipt
-// POS: [L7 Hub UI] Edits only the app default through HubService.SetDefaultModel; it never moves a saved session or draft
 //go:build desktop
 
 package hubdesktop

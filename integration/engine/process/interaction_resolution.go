@@ -1,6 +1,3 @@
-// INPUT: The engine interaction contract, a pending native question with the response this adapter relayed, and the run's redaction secrets
-// OUTPUT: relayedAnswers (offered choices only; free-text and secret answers kept as answered without a body) and publishedResolution (per-value redaction and validation that degrade, never fail)
-// POS: [integration / native external-engine adapter] Resolved interaction facts never carry what a person typed, matching the native journal's answer-body omission
 package process
 
 import "github.com/QuincySx/Alva/integration/engine"

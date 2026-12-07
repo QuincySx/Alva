@@ -1,6 +1,3 @@
-// INPUT: Sole-reader borrowed Windows file/pipe, context and explicit line byte ceiling
-// OUTPUT: ReadLine without readahead, borrowed-handle changes or detached readers
-// POS: [platform / OS primitive] File transport only; unverified cooked console cancellation is rejected before reading.
 //go:build windows
 
 package lineinput

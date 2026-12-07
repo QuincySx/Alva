@@ -1,6 +1,3 @@
-// INPUT: The design axes of the K2 components (display, choice, rows, overlays, shell).
-// OUTPUT: Gallery pages whose cells are the design variants, with live demos for the interactive overlays and choices.
-// POS: [L7 Kit] Same rules as the K1 examples: forced states via internal/force, per-cell state via cellSlot, no hand-written variant counts.
 //go:build desktop
 
 package kit

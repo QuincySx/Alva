@@ -1,6 +1,3 @@
-// INPUT: ParseHTMLBlock, HTMLPreviewDocument, HTMLPreviewCSP/Sandbox/ContentRules, HTMLInstructions and DataBlockInstructions
-// OUTPUT: HTML block contract checks: size/UTF-8/NUL limits, plain safe titles, the policy first in the document, content rules as valid JSON, and a combined prompt that still fits the external-engine channel
-// POS: [L7 Hub product tests] Pure, headless tests of the one HTML block contract
 package product
 
 import (
@@ -12,6 +9,7 @@ import (
 )
 
 func TestParseHTMLBlockLimitsAndTitle(t *testing.T) {
+	t.Parallel()
 	page := "<!doctype html><html><head><title>  销售 &amp; 预测\n 演示 </title></head><body><p>hi</p></body></html>"
 	block, err := ParseHTMLBlock(page)
 	if err != nil || block.Title != "销售 & 预测 演示" || block.Source != page || block.Bytes != len(page) {
@@ -50,6 +48,7 @@ func TestParseHTMLBlockLimitsAndTitle(t *testing.T) {
 }
 
 func TestHTMLPreviewDocumentPutsThePolicyFirst(t *testing.T) {
+	t.Parallel()
 	source := `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src *"><base href="https://example.com/"></head><body><script>fetch("https://example.com")</script></body></html>`
 	doc := HTMLPreviewDocument(source)
 	policy := strings.Index(doc, `http-equiv="Content-Security-Policy" content="`+HTMLPreviewCSP+`"`)
@@ -76,6 +75,7 @@ func TestHTMLPreviewDocumentPutsThePolicyFirst(t *testing.T) {
 }
 
 func TestHTMLPreviewContentRulesBlockEverythingButLocalURLs(t *testing.T) {
+	t.Parallel()
 	var rules []struct {
 		Trigger struct {
 			URLFilter    string   `json:"url-filter"`
@@ -103,6 +103,7 @@ func TestHTMLPreviewContentRulesBlockEverythingButLocalURLs(t *testing.T) {
 }
 
 func TestHTMLInstructionsFitBesideTheDataBlocks(t *testing.T) {
+	t.Parallel()
 	if n := len(HTMLInstructions); n < 300 || n > 900 {
 		t.Fatalf("HTML instructions are %d bytes", n)
 	}
@@ -119,6 +120,7 @@ func TestHTMLInstructionsFitBesideTheDataBlocks(t *testing.T) {
 }
 
 func TestWorkspaceHTMLVisualFileScopeAndLimit(t *testing.T) {
+	t.Parallel()
 	s, session := resourceService(t)
 	name := "对照.html"
 	page := "<html><title>对照</title>" + strings.Repeat("界", 18000) + "</html>"

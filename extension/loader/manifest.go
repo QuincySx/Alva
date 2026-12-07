@@ -1,6 +1,3 @@
-// INPUT: bounded TOML Plugin manifest and protocol capability vocabulary
-// OUTPUT: Manifest, ParseManifest and Validate
-// POS: [L4 extension] Declarative external bundle contract, not discovery, approval or executable code
 package loader
 
 import (

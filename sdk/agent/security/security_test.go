@@ -1,6 +1,3 @@
-// INPUT: context, crypto/sha256, encoding/hex, encoding/json, errors, path/filepath, strings, testing, kernel/abi, llm/wire
-// OUTPUT: Fail-closed permission, cache isolation and ordered path validation regressions
-// POS: [L3 capability library] Proves policy decisions do not imply host sandbox enforcement or inherit authority across sessions.
 package security
 
 import (

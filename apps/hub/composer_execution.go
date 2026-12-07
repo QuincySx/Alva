@@ -1,6 +1,3 @@
-// INPUT: Explicit product composer text, captured engine input files and actual execution admission.
-// OUTPUT: ComposerTurnInput, optional atomic composer admission and Runtime.StartComposerOnBranch.
-// POS: [L7 Hub product] Adds typed file admission without widening Runtime's six-method execution store.
 package hub
 
 import (

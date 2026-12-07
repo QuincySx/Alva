@@ -1,6 +1,3 @@
-// INPUT: context, JSON, SDK log/reference contracts and shared storage values.
-// OUTPUT: Session and composable storage ports shared by every consumer and backend.
-// POS: [storage contract] Defines the single storage boundary; only outer assembly selects implementations.
 package storage
 
 import (

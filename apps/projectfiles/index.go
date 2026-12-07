@@ -1,6 +1,3 @@
-// INPUT: A pinned project and its shared, guarded metadata scan.
-// OUTPUT: A bounded file and folder name index, ordered by relative path.
-// POS: Shared project browsing, with the same skipped directories as the one-level listing.
 package projectfiles
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: Bounded Git status, shared browser outline and Kit TreeRow.
-// OUTPUT: Searchable, collapsible Git change paths with status marks, line counts and diff selection.
-// POS: [L7 Hub UI] Projects the last successful review status without opening project files or reading Git from the tree.
 //go:build desktop
 
 package hubdesktop

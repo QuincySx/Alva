@@ -1,6 +1,3 @@
-// INPUT: encoding/json, errors, math, strings
-// OUTPUT: ModelConfig, ReasoningEffort, ParseReasoningEffort, CloneModelConfig
-// POS: [L0 foundation] Typed per-request model settings with explicit optional values and provider-specific JSON object overrides.
 package wire
 
 import (

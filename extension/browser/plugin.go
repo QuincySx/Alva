@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, errors, sync, time, SDK core/security/ABI, host/browser and shared storage contracts.
-// OUTPUT: Config, Activity, Plugin, New, Tools, Close and CleanupComplete with same-session browser lifecycle/fact assembly.
-// POS: [L4 extension] Optional browser business policy keeps authorization, prior durable risk and reference storage outside CDP protocol/SDK.
 package browser
 
 import (

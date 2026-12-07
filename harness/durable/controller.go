@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, errors, reflect, sync/time, agent/context, agent/core, kernel/abi/bus and llm/wire.
-// OUTPUT: Controller Plugin, Start/Resume, Snapshot/Resolve and explicit interrupted-state abandonment.
-// POS: [L5 optional harness] Exits while waiting and resumes from atomic external-result delivery without replaying tools.
 package durable
 
 import (

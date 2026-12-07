@@ -1,6 +1,3 @@
-// INPUT: Bounded native JSON bytes with own wire Unicode validation.
-// OUTPUT: Private strict validation rejecting duplicate keys, excessive nesting and trailing values.
-// POS: [integration / protocol codec] Portable native JSON gate prevents ambiguous data being collapsed before validation or conversion.
 package codec
 
 import (

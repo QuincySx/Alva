@@ -1,6 +1,3 @@
-// INPUT: ParseTable, TableFromCells, TableOrder, TableNumber, TableMarkdown, TableCSV and TableInstructions with literal table texts
-// OUTPUT: Valid payloads, every structural rejection, display-limit truncation, Markdown-cell intake and type inference, stable numeric-aware order and both copy formats
-// POS: [L7 Hub product tests] The table format, its limits and its model-facing description stay one checked contract
 package product
 
 import (
@@ -11,6 +8,7 @@ import (
 )
 
 func TestParseTableAcceptsTheDocumentedShapes(t *testing.T) {
+	t.Parallel()
 	table, err := ParseTable("\n" + `{"title":"季度营收","caption":"单位：万元","columns":["地区",{"name":"营收","type":"number"},{"name":"截止","type":"date","align":"center"},{"name":"备注","type":"text","align":"right"}],"rows":[["华东",1200.50,"2026-03-31","第一\r\n第二"],["华北",null,"2026-03-30T09:30",42],[null,-3e2,null,""]]}` + "\n")
 	if err != nil {
 		t.Fatal(err)
@@ -34,6 +32,7 @@ func TestParseTableAcceptsTheDocumentedShapes(t *testing.T) {
 }
 
 func TestParseTableRejectsMalformedPayloads(t *testing.T) {
+	t.Parallel()
 	long := strings.Repeat("a", 81)
 	for name, tc := range map[string]struct{ source, reason string }{
 		"empty":            {"  \n", "表格数据为空"},
@@ -90,6 +89,7 @@ func TestParseTableRejectsMalformedPayloads(t *testing.T) {
 }
 
 func TestParseTableTruncatesPastTheDisplayLimits(t *testing.T) {
+	t.Parallel()
 	rows := make([]string, 250)
 	for i := range rows {
 		rows[i] = fmt.Sprintf(`["r%d",%d]`, i, i)
@@ -118,6 +118,7 @@ func TestParseTableTruncatesPastTheDisplayLimits(t *testing.T) {
 }
 
 func TestTableInstructionsDescribeTheParsedFormat(t *testing.T) {
+	t.Parallel()
 	if n := len(TableInstructions); n < 400 || n > 900 {
 		t.Fatal("model-facing table description should stay compact", n)
 	}
@@ -141,6 +142,7 @@ func TestTableInstructionsDescribeTheParsedFormat(t *testing.T) {
 }
 
 func TestTableFromCellsPadsInfersAndLimits(t *testing.T) {
+	t.Parallel()
 	table := TableFromCells(
 		[]string{"项目", "金额", "占比", "日期", "混合", "空"},
 		[]TableAlign{TableAlignAuto, TableAlignAuto, TableAlignCenter},
@@ -173,6 +175,7 @@ func TestTableFromCellsPadsInfersAndLimits(t *testing.T) {
 }
 
 func TestTableNumberReadsWhatPeopleWrite(t *testing.T) {
+	t.Parallel()
 	for text, want := range map[string]float64{"42": 42, "-1,234.5": -1234.5, "+7": 7, "\u22123": -3, "$12": 12, "-$5": -5, "$-5": -5, "¥1,000": 1000, "12%": 12, ".5": 0.5, "3e-4": 3e-4, " 8 ": 8, "1,234,567": 1234567} {
 		if got, ok := TableNumber(text); !ok || got != want {
 			t.Errorf("%q: got %v %v, want %v", text, got, ok, want)
@@ -186,6 +189,7 @@ func TestTableNumberReadsWhatPeopleWrite(t *testing.T) {
 }
 
 func TestTableOrderIsStableNumericAwareAndKeepsEmptiesLast(t *testing.T) {
+	t.Parallel()
 	table := TableFromCells([]string{"name", "n", "date"}, nil, [][]string{
 		{"item 10", "10", "2026-03-01"},
 		{"Item 2", "9", ""},
@@ -216,6 +220,7 @@ func TestTableOrderIsStableNumericAwareAndKeepsEmptiesLast(t *testing.T) {
 }
 
 func TestTableMarkdownEscapesAlignsAndPadsByDisplayWidth(t *testing.T) {
+	t.Parallel()
 	table := TableFromCells([]string{"名称", "值", "说明"}, []TableAlign{TableAlignLeft, TableAlignAuto, TableAlignCenter}, [][]string{
 		{"a|b", "5", "第一行\n第二行"},
 		{"中文名称", "10", ""},
@@ -245,6 +250,7 @@ func TestTableMarkdownEscapesAlignsAndPadsByDisplayWidth(t *testing.T) {
 }
 
 func TestTableCSVQuotesAndGuardsFormulas(t *testing.T) {
+	t.Parallel()
 	table, err := ParseTable(`{"columns":["name",{"name":"amount","type":"number"},"note"],"rows":[["=HYPERLINK(1)",-5,"a, \"b\""],["@user",1.5,"line\nbreak"],["-12",2," padded "]]}`)
 	if err != nil {
 		t.Fatal(err)

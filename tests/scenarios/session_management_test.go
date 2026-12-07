@@ -1,6 +1,3 @@
-// INPUT: hubFixture real Alva assembly, held model streams and the Conversations/Turns services
-// OUTPUT: Scenarios for rename/pin surviving a restart, soft delete (hidden everywhere, data kept, running refused) and continuing a stopped reply
-// POS: [scenario] Session management and Continue as the user sees them across an application restart.
 package scenarios
 
 import (
@@ -16,6 +13,7 @@ import (
 )
 
 func TestRenamedAndPinnedSessionSurvivesRestart(t *testing.T) {
+	t.Parallel()
 	model := newFakeModel(t, provider.OpenAIChatKind)
 	model.next = func(modelRequest) reply { return text("an answer") }
 	h := openHub(t, liveConfig(t, model))
@@ -49,6 +47,7 @@ func TestRenamedAndPinnedSessionSurvivesRestart(t *testing.T) {
 }
 
 func TestDeletedSessionVanishesFromListsButItsDataStays(t *testing.T) {
+	t.Parallel()
 	hold, reached := make(chan struct{}), make(chan struct{})
 	model := newFakeModel(t, provider.OpenAIChatKind)
 	model.next = func(r modelRequest) reply {
@@ -124,6 +123,7 @@ func TestDeletedSessionVanishesFromListsButItsDataStays(t *testing.T) {
 }
 
 func TestStoppedReplyContinuesAsAStatusBlockNotAUserMessage(t *testing.T) {
+	t.Parallel()
 	hold, reached := make(chan struct{}), make(chan struct{})
 	defer close(hold)
 	model := newFakeModel(t, provider.OpenAIChatKind,

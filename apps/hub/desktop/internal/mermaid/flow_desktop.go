@@ -1,6 +1,3 @@
-// INPUT: The pinned renderer's diamond vertices, edge waypoints and label bounds.
-// OUTPUT: Connectors clipped to their decision outlines, and short labels beside clear bends.
-// POS: [L7 Hub UI] Refines the generated positions without replacing flowchart layout.
 //go:build desktop
 
 package mermaid

@@ -1,6 +1,3 @@
-// INPUT: Bounded diagnostic Tool or direct Manager call arguments and shared strict native JSON validation.
-// OUTPUT: No exported symbols.
-// POS: [L4 extension] Tool and direct Manager consumers agree on exact action/profile and unambiguous input.
 package diagnostics
 
 import (

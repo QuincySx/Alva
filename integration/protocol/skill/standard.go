@@ -1,6 +1,3 @@
-// INPUT: UTF-8 Agent Skills YAML frontmatter and Markdown, YAML parser.
-// OUTPUT: ParseAgentSkills normalizes the explicitly selected standard into Document.
-// POS: [integration / protocol] Format adapter only; tool declarations never grant execution authority.
 package skill
 
 import (

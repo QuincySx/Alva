@@ -1,6 +1,3 @@
-// INPUT: Real saved workspace/session metadata, literal paths and ordinary paused schedules.
-// OUTPUT: Complete bounded project/session pages and non-executing global automation index regressions.
-// POS: [L7 SQLite product] Navigation reads facts beyond the recent page without scanning directories or claiming jobs.
 package sqlite
 
 import (
@@ -12,6 +9,7 @@ import (
 )
 
 func TestWorkspaceNavigationPagesAllSavedProjectsAndExactSessions(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	ctx := t.Context()
 	root := t.TempDir()
@@ -72,6 +70,7 @@ func TestWorkspaceNavigationPagesAllSavedProjectsAndExactSessions(t *testing.T) 
 }
 
 func TestWorkspaceNavigationLiteralPathsAndClosedStore(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	path := filepath.Join(t.TempDir(), "项目_%")
 	if _, err := s.CreateSession(t.Context(), "literal_100%", path, target("a")); err != nil {
@@ -94,6 +93,7 @@ func TestWorkspaceNavigationLiteralPathsAndClosedStore(t *testing.T) {
 }
 
 func TestAutomationIndexIncludesPausedPlansAcrossOwnersWithoutClaim(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	ctx := t.Context()
 	want := map[string]string{}

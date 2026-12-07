@@ -1,6 +1,3 @@
-// INPUT: Real local provider HTTP errors, deterministic harnesses and joined execution failures
-// OUTPUT: Typed fallback classifications, startup terminal facts and mixed-cause/cancel regressions
-// POS: [L7 Alva product adapter] Offline adapter safety tests; no paid requests, automatic retries or external credentials
 package alva
 
 import (

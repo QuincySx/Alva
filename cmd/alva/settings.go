@@ -1,6 +1,3 @@
-// INPUT: Actual CLI session storage, versioned extension records and bounded JSON values.
-// OUTPUT: Private CLI snapshot load/CAS helpers and checked terminal-safe JSON output.
-// POS: [L6 application] CLI settings retain the supplied facts authority without importing Hub or choosing storage.
 package main
 
 import (

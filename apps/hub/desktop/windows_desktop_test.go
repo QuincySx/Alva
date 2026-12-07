@@ -1,6 +1,3 @@
-// INPUT: Two independent native pages and real shared product/runtime authority
-// OUTPUT: Independent drafts, guarded resource returns, closed-origin release and in-flight admission protection
-// POS: [L7 Hub product] Headless window-controller behavior; actual window/AX acceptance is separately observed.
 //go:build desktop
 
 package hubdesktop

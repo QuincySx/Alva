@@ -1,6 +1,3 @@
-// INPUT: Isolated project convention files, actual SDK loop and fixed-session Skill tools.
-// OUTPUT: Explicit scope/precedence, frozen instructions, lazy resources and boundary/authority regressions.
-// POS: [L4 extension] Exercises the opt-in plugin without accounts, imported execution policy or core changes.
 package compatibility
 
 import (

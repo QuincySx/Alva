@@ -1,6 +1,3 @@
-// INPUT: Native protocol tool, signed thinking, refusal, ordered content and malformed terminal fixtures
-// OUTPUT: Lossless native continuation/ordering and fail-closed malformed-call regressions
-// POS: [integration / protocol codec] Pure native JSON bridge tests do not exercise Magpie cross-protocol conversion or HTTP transport.
 package codec
 
 import (

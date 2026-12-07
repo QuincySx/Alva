@@ -1,6 +1,3 @@
-// INPUT: context, os.Root, io/fs, MIME and Skill protocol values
-// OUTPUT: FS, Root, Archived, Open, OpenWithin, OpenAgentSkillsWithin, OpenPinned, Close, List, Load, Resource, Resources, Install, Archive, Archives, Restore
-// POS: [integration / external protocol] Explicit bounded skill roots with pinned descriptors and recoverable managed writes
 package skill
 
 import (

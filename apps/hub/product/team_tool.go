@@ -1,6 +1,3 @@
-// INPUT: platform/system/strictjson, Claimed Lead/native identity, shared product Team service and actual permission Guard
-// OUTPUT: Bounded hub_team Tool/Plugin for visible independent Worker queues and outcomes
-// POS: [L7 Hub product] Product collaboration capability, never inherited implicitly by native SDK children
 package product
 
 import (

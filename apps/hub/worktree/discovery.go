@@ -1,6 +1,3 @@
-// INPUT: Explicit approved Git Manager, canonical repository/worktree paths and fixed read-only Git commands.
-// OUTPUT: Canonical common-root repository identity and bounded live worktree listing for explicit imports.
-// POS: [L7 Hub product] Discovery never scans ambient directories, reads Worker bindings or mutates Git state.
 package worktree
 
 import (

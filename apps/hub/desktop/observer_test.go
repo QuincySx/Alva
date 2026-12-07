@@ -1,6 +1,3 @@
-// INPUT: Controlled observer clock, paused actual dispatch queue and cancellation barriers
-// OUTPUT: At-most-one UI closure, no redraw dependency and no late queries after observer close
-// POS: [L7 Hub product] Observation tests neither execute an engine nor turn UI cancellation into Stop.
 package hubdesktop
 
 import (

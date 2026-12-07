@@ -1,6 +1,3 @@
-// INPUT: Owned product Turns/events, target model/window metadata and the saved handoff.
-// OUTPUT: A bounded, chronological selection of historical messages and command results.
-// POS: [L7 Hub product] Selects portable context inside the existing Turn admission transaction.
 package sqlite
 
 import (

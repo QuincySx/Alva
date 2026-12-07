@@ -1,6 +1,3 @@
-// INPUT: context, bounded UTF-8 composer values and exact selected reference receipts.
-// OUTPUT: ComposerDraftStore, logical draft scopes and revisioned copy/validation policy.
-// POS: [L7 Hub product] Keeps manual input durable independently from execution admission or window identity.
 package hub
 
 import (

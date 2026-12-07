@@ -1,6 +1,3 @@
-// INPUT: Real SQLite product/native stores behind opaque contracts and confined project fixtures
-// OUTPUT: Bounded cancellable metadata search, immutable selected references and branch/permission boundary regressions
-// POS: [L7 Hub product] Headless source selection tests never use a window, external account or alternate storage authority
 package product
 
 import (
@@ -59,6 +56,7 @@ func selectReference(t *testing.T, s *HubService, project hub.Session, path stri
 }
 
 func TestWorkspaceReferenceSearchPagesStableIdentityAndCancellation(t *testing.T) {
+	t.Parallel()
 	s, project := referenceProject(t)
 	referenceFile(t, project, "src/a.go", "first")
 	referenceFile(t, project, "src/b.go", "second")
@@ -99,6 +97,7 @@ func TestWorkspaceReferenceSearchPagesStableIdentityAndCancellation(t *testing.T
 }
 
 func TestWorkspaceReferenceFrozenOriginalSubmitsOnlyActualReference(t *testing.T) {
+	t.Parallel()
 	s, requests := fixture(t)
 	s.Repository = opaqueReferenceRepository{s.Repository}
 	s.Store = opaqueReferenceStore{s.Store}
@@ -136,6 +135,7 @@ func TestWorkspaceReferenceFrozenOriginalSubmitsOnlyActualReference(t *testing.T
 }
 
 func TestWorkspaceDirectoryReferenceRetainsOnlyBoundedMetadataAndRemovalPreservesSource(t *testing.T) {
+	t.Parallel()
 	s, project := referenceProject(t)
 	const body = "FILE_BODY_MUST_NOT_APPEAR_IN_DIRECTORY_METADATA"
 	referenceFile(t, project, "docs/readme.txt", body)
@@ -175,6 +175,7 @@ func TestWorkspaceDirectoryReferenceRetainsOnlyBoundedMetadataAndRemovalPreserve
 }
 
 func TestWorkspaceReferenceRejectsTraversalSymlinksForeignScopesAndParkedBranches(t *testing.T) {
+	t.Parallel()
 	s, project := referenceProject(t)
 	referenceFile(t, project, "safe.txt", "original")
 	selected := selectReference(t, s, project, "safe.txt")
@@ -216,6 +217,7 @@ func TestWorkspaceReferenceRejectsTraversalSymlinksForeignScopesAndParkedBranche
 }
 
 func TestWorkspaceReferenceIndexAndDirectoryManifestStayBounded(t *testing.T) {
+	t.Parallel()
 	s, project := referenceProject(t)
 	for i := 0; i < maxWorkspaceIndexNodes+10; i++ {
 		referenceFile(t, project, fmt.Sprintf("wide/item-%04d.txt", i), "metadata only")
@@ -236,6 +238,7 @@ func TestWorkspaceReferenceIndexAndDirectoryManifestStayBounded(t *testing.T) {
 }
 
 func TestWorkspaceReferencesShareUploadBudgetAndFailedArtifactWriteHasNoFallback(t *testing.T) {
+	t.Parallel()
 	s, project := referenceProject(t)
 	referenceFile(t, project, "selected.txt", "small")
 	selected := selectReference(t, s, project, "selected.txt")
@@ -268,6 +271,7 @@ func TestWorkspaceReferencesShareUploadBudgetAndFailedArtifactWriteHasNoFallback
 }
 
 func TestWorkspaceReferencesAndUploadsShareFortyMiBByteBudget(t *testing.T) {
+	t.Parallel()
 	s, project := referenceProject(t)
 	file, err := os.Create(filepath.Join(project.Workspace, "twenty-mib.bin"))
 	if err != nil {
@@ -301,6 +305,7 @@ func TestWorkspaceReferencesAndUploadsShareFortyMiBByteBudget(t *testing.T) {
 }
 
 func TestWorkspaceReferenceSubmitRejectsWorkspaceAndConcurrentBranchChange(t *testing.T) {
+	t.Parallel()
 	s, project := referenceProject(t)
 	referenceFile(t, project, "selected.txt", "retain the actual original")
 	selected := selectReference(t, s, project, "selected.txt")
@@ -342,6 +347,7 @@ func TestWorkspaceReferenceSubmitRejectsWorkspaceAndConcurrentBranchChange(t *te
 }
 
 func TestWorkspaceReferenceWorkerQueueConsumesOnlyItsOwnPinnedDraft(t *testing.T) {
+	t.Parallel()
 	s, requests := fixture(t)
 	lead, err := s.Create(t.Context(), "Lead with project references", "")
 	if err != nil {

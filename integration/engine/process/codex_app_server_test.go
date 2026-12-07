@@ -1,6 +1,3 @@
-// INPUT: Deterministic owned helper process speaking Codex JSON-RPC over stdio
-// OUTPUT: Handshake, callback, native identity, policy, framing and physical cancellation regressions
-// POS: [integration / native external-engine adapter] No installed CLI, account, credential or external model is executed
 package process
 
 import (
@@ -403,6 +400,7 @@ func codexAppServerFixture(t *testing.T, mode string) (*Adapter, string) {
 }
 
 func TestCodexAppServerPublishesScopedCollaborationReceipts(t *testing.T) {
+	t.Parallel()
 	a, _ := codexAppServerFixture(t, "collaboration")
 	ends := map[string]engine.Event{}
 	err := a.Execute(t.Context(), engine.Request{OwnerID: "owner", Workspace: t.TempDir(), Prompt: "fixture"}, func(event engine.Event) error {
@@ -423,6 +421,7 @@ func TestCodexAppServerPublishesScopedCollaborationReceipts(t *testing.T) {
 }
 
 func TestCodexAppServerBidirectionalCallbacksAndJournal(t *testing.T) {
+	t.Parallel()
 	a, dir := codexAppServerFixture(t, "ask")
 	if !a.Capabilities().PermissionCallback || !a.Capabilities().UserInputCallback || !a.Capabilities().FileInputs {
 		t.Fatal("callback capability missing")
@@ -510,6 +509,7 @@ func TestCodexAppServerBidirectionalCallbacksAndJournal(t *testing.T) {
 }
 
 func TestCodexAppServerSequentialSecretQuestions(t *testing.T) {
+	t.Parallel()
 	a, dir := codexAppServerFixture(t, "sequential-secret")
 	var observed []engine.Event
 	var owner *codexRun
@@ -583,6 +583,7 @@ func TestCodexAppServerSequentialSecretQuestions(t *testing.T) {
 }
 
 func TestCodexAppServerNativeResultAndPhysicalExit(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"ok", "unknown", "child", "hang", "late", "malformed", "partial", "oversize", "nonzero", "pending-eof"} {
 		t.Run(mode, func(t *testing.T) {
 			a, _ := codexAppServerFixture(t, mode)
@@ -607,6 +608,7 @@ func TestCodexAppServerNativeResultAndPhysicalExit(t *testing.T) {
 }
 
 func TestCodexAppServerCancelInterruptsAndJoinsPendingNativeRequest(t *testing.T) {
+	t.Parallel()
 	a, _ := codexAppServerFixture(t, "cancel")
 	dir := t.TempDir()
 	interrupt := filepath.Join(dir, "interrupt")
@@ -652,6 +654,7 @@ func TestCodexAppServerCancelInterruptsAndJoinsPendingNativeRequest(t *testing.T
 }
 
 func TestCodexAppServerResumeOwnerCwdAndNativeIdentity(t *testing.T) {
+	t.Parallel()
 	a, dir := codexAppServerFixture(t, "ok")
 	workspace := t.TempDir()
 	request := engine.Request{OwnerID: "owner", Workspace: workspace, Prompt: "first"}
@@ -689,6 +692,7 @@ func TestCodexAppServerResumeOwnerCwdAndNativeIdentity(t *testing.T) {
 }
 
 func TestCodexAppServerResumeHistoricalUsageKeepsCurrentToolResults(t *testing.T) {
+	t.Parallel()
 	a, dir := codexAppServerFixture(t, "ok")
 	workspace := t.TempDir()
 	const contents = "READ_ONLY_FIXTURE_RESULT_20261026\n"
@@ -739,6 +743,7 @@ func TestCodexAppServerResumeHistoricalUsageKeepsCurrentToolResults(t *testing.T
 }
 
 func TestCodexHistoricalUsageCannotRelaxTurnAuthority(t *testing.T) {
+	t.Parallel()
 	for _, request := range []bool{false, true} {
 		t.Run(fmt.Sprint(request), func(t *testing.T) {
 			run := codexRun{session: "bound-thread", turnID: "current-turn", usage: engine.Usage{InputTokens: 8, OutputTokens: 5}}
@@ -761,6 +766,7 @@ func TestCodexHistoricalUsageCannotRelaxTurnAuthority(t *testing.T) {
 }
 
 func TestCodexAppServerNativeResolvesUnansweredPrompts(t *testing.T) {
+	t.Parallel()
 	a, _ := codexAppServerFixture(t, "resolved")
 	resolved := 0
 	err := a.Execute(t.Context(), engine.Request{OwnerID: "owner", Workspace: t.TempDir(), Prompt: "prompt"}, func(event engine.Event) error {
@@ -778,6 +784,7 @@ func TestCodexAppServerNativeResolvesUnansweredPrompts(t *testing.T) {
 }
 
 func TestCodexAppServerPoliciesAreExplicitAndBounded(t *testing.T) {
+	t.Parallel()
 	for _, config := range []Config{
 		{Vendor: "claude", Transport: "app-server"}, {Vendor: "codex", Transport: "unknown"}, {Vendor: "codex", CodexSandbox: "workspaceWrite"}, {Vendor: "codex", Transport: "app-server", CodexSandbox: "dangerFullAccess"}, {Vendor: "codex", Transport: "app-server", CodexApprovalPolicy: "auto"},
 	} {
@@ -792,6 +799,7 @@ func TestCodexAppServerPoliciesAreExplicitAndBounded(t *testing.T) {
 }
 
 func TestCodexAppServerTypedFilesUseOnlyOriginalAndTextPaths(t *testing.T) {
+	t.Parallel()
 	a, _ := codexAppServerFixture(t, "files")
 	dir := t.TempDir()
 	imagePath := filepath.Join(dir, "captured-image.png")
@@ -828,6 +836,7 @@ func TestCodexAppServerTypedFilesUseOnlyOriginalAndTextPaths(t *testing.T) {
 }
 
 func TestCodexAppServerRejectsChangedCaptureBeforeNativeExecution(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"original-content", "original-size", "derivative-content", "missing", "symlink"} {
 		t.Run(kind, func(t *testing.T) {
 			a, _ := codexAppServerFixture(t, "files")
@@ -883,6 +892,7 @@ func TestCodexAppServerRejectsChangedCaptureBeforeNativeExecution(t *testing.T) 
 }
 
 func TestCodexAppServerSelectedSkillUsesNativeInputAndRejectsChangedSource(t *testing.T) {
+	t.Parallel()
 	a, _ := codexAppServerFixture(t, "skills")
 	dir, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -928,6 +938,7 @@ func TestCodexAppServerSelectedSkillUsesNativeInputAndRejectsChangedSource(t *te
 }
 
 func TestCodexAppServerCancelledConsumedResponsesCloseAndReapOriginalProcess(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []engine.Kind{engine.PermissionRequest, engine.UserInputRequested} {
 		t.Run(string(kind), func(t *testing.T) {
 			a, _ := codexAppServerFixture(t, "ask")
@@ -1012,6 +1023,7 @@ func TestCodexAppServerCancelledConsumedResponsesCloseAndReapOriginalProcess(t *
 }
 
 func TestCodexPrivateCompletedPayloadsRedactQuestionsAndPermissions(t *testing.T) {
+	t.Parallel()
 	var observed []engine.Event
 	run := codexRun{session: "native", rpc: &codexRPC{journal: &journal{privateOutput: true, secrets: []string{"private-value"}}}, emit: func(event engine.Event) error { observed = append(observed, event); return nil }}
 	question := &engine.UserInputRequest{Questions: []engine.UserInputQuestion{{ID: "followup", Header: "private-value", Question: "About private-value", IsSecret: true, IsOther: true, Options: []engine.UserInputOption{{Label: "Continue", Description: "private-value"}}}}}
@@ -1043,6 +1055,7 @@ func TestCodexPrivateCompletedPayloadsRedactQuestionsAndPermissions(t *testing.T
 }
 
 func TestCodexSecretQuestionIdentityFailurePhysicallyClosesNativeRequest(t *testing.T) {
+	t.Parallel()
 	a, _ := codexAppServerFixture(t, "secret-identity")
 	var owner *codexRun
 	var events []engine.Event
@@ -1075,6 +1088,7 @@ func TestCodexSecretQuestionIdentityFailurePhysicallyClosesNativeRequest(t *test
 }
 
 func TestCodexOversizedFinalMessageKeepsMarkedPrefixAndJournalReference(t *testing.T) {
+	t.Parallel()
 	for _, size := range []int{(60 << 10) + 512, 70 << 10, 200 << 10} {
 		// A multi-byte rune straddles the 60 KiB cut.
 		text := strings.Repeat("a", (60<<10)-1) + "答" + strings.Repeat("b", size-(60<<10)-2)
@@ -1109,6 +1123,7 @@ func TestCodexOversizedFinalMessageKeepsMarkedPrefixAndJournalReference(t *testi
 }
 
 func TestCodexUnknownCompletedMessagePhaseRemainsUnknown(t *testing.T) {
+	t.Parallel()
 	for _, phase := range []engine.MessagePhase{"", "unknown", engine.MessageCommentary, engine.MessagePartialAnswer, engine.MessageFinalAnswer} {
 		got := codexMessagePhase(phase)
 		if phase == "unknown" {
@@ -1125,6 +1140,7 @@ func TestCodexUnknownCompletedMessagePhaseRemainsUnknown(t *testing.T) {
 // + cancel. A boolean one-shot product response must not invent decline or
 // silently select a broader session/policy amendment.
 func TestCodexAppServerUsesOnlyOfferedOneShotApprovalDecisions(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"offered-cancel", "offered-both", "offered-allow", "offered-session"} {
 		t.Run(mode, func(t *testing.T) {
 			a, _ := codexAppServerFixture(t, mode)
@@ -1162,6 +1178,7 @@ func TestCodexAppServerUsesOnlyOfferedOneShotApprovalDecisions(t *testing.T) {
 }
 
 func TestCodexEventTruncationDegradeAndFlushPhase(t *testing.T) {
+	t.Parallel()
 	var events []engine.Event
 	run := codexRun{
 		session:       "bound-thread",

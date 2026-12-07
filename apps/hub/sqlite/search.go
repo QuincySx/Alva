@@ -1,6 +1,3 @@
-// INPUT: context, database/sql, hub message-search contract, session/line visibility, the FTS5 module registered on both connections and the CJK index of search_cjk.go
-// OUTPUT: idempotent message-index schema, in-transaction indexing of committed user/assistant text, bounded purge, resumable backfill of both indexes, SearchMessages and ArchivedSessions
-// POS: [L7 Hub product storage] The indexes are derived from hub_events and never rewrite or delete them; searches read the dedicated read connection in bounded pages
 package sqlite
 
 import (

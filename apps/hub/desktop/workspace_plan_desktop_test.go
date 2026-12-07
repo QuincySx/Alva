@@ -1,6 +1,3 @@
-// INPUT: Real product/native SQLite service, actual MyGo Plan menu controls and bound asynchronous settings replies.
-// OUTPUT: Cold home intent, saved-session persistence, draft preservation and running/waiting/external disabled regressions.
-// POS: [L7 native UI tests] Plan controls never execute an Agent or grant tool authority.
 //go:build desktop
 
 package hubdesktop

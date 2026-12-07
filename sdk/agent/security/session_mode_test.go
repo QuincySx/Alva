@@ -1,6 +1,3 @@
-// INPUT: context, testing, actual concurrent permission callbacks
-// OUTPUT: Session-only mode/cache invalidation and explicit global reset regressions
-// POS: [L3 capability library] Preserves shared-manager child/sibling separation without inventing ancestry or model-side elevation authority.
 package security
 
 import (

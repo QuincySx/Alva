@@ -1,6 +1,3 @@
-// INPUT: Real product stores, a local bidirectional engine fixture and MyGo controls
-// OUTPUT: Native callback panels, explicit multi-question answers, masking and late receipt isolation regressions
-// POS: [L7 native interaction tests] Uses no installed CLI, credentials, external model or OS window
 //go:build desktop
 
 package hubdesktop

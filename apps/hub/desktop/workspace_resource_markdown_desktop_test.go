@@ -1,6 +1,3 @@
-// INPUT: Real Markdown files, project tree and source controls, and native headless frames.
-// OUTPUT: File preview coverage for highlighted and unknown fences, document extensions, charts, tables, and Mermaid.
-// POS: [L7 Hub UI test] Exercises the file reader without an OS window, network or model.
 //go:build desktop
 
 package hubdesktop

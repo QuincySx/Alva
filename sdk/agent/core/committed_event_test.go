@@ -1,6 +1,3 @@
-// INPUT: context, errors, testing, agent/core, kernel/abi, llm/wire
-// OUTPUT: Committed-message authority/ownership/settlement regression tests
-// POS: [L2.5 SDK assembly] Verifies observers receive only complete durable assistant facts rather than partial or guessed output.
 package core_test
 
 import (

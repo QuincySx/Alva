@@ -1,6 +1,3 @@
-// INPUT: SettingsService scopes, unredacted MCP server snapshots and a program-installed MCPConnector
-// OUTPUT: MCPConnector, MCPProbe, MCPCredential and explicit ProbeMCP/AuthorizeMCP/RevokeMCP actions
-// POS: [L7 Hub product] Connection checks and authorization are explicit user actions on approved servers only
 package product
 
 import (

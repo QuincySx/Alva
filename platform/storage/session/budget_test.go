@@ -1,6 +1,3 @@
-// INPUT: encoding/json, strings, testing, kernel/abi
-// OUTPUT: Native maximum-batch acceptance and atomic count/encoded/raw-byte rejection tests
-// POS: [Native storage testing] Backend resource policies remain separate from the generic SDK session contract.
 package session
 
 import (
@@ -12,6 +9,7 @@ import (
 )
 
 func TestNativeBatchMaximumAndAtomicCountRejection(t *testing.T) {
+	t.Parallel()
 	repository, log := repoSession(t)
 	record := abi.SessionRecord{Kind: abi.RecordExtension, Namespace: "example.budget", Type: "capacity", SchemaVersion: 1, Payload: json.RawMessage(`{}`)}
 	batch := make([]abi.SessionRecord, MaxBatchRecords)
@@ -37,6 +35,7 @@ func TestNativeBatchMaximumAndAtomicCountRejection(t *testing.T) {
 }
 
 func TestNativeBatchByteBudgetsRejectAtomically(t *testing.T) {
+	t.Parallel()
 	for _, rawWhitespace := range []bool{false, true} {
 		t.Run(map[bool]string{false: "encoded", true: "raw-whitespace"}[rawWhitespace], func(t *testing.T) {
 			_, log := repoSession(t)

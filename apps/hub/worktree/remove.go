@@ -1,6 +1,3 @@
-// INPUT: Exact product-private Worker binding, explicit whole-tree removal review and fixed approved Git executor
-// OUTPUT: Bounded removal review and actual managed worktree removal with identity/content revalidation
-// POS: [L7 Hub product] Owner must hold both workspace leases and durable removing state; branches/history/evidence are retained.
 package worktree
 
 import (

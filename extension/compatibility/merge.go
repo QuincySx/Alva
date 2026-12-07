@@ -1,6 +1,3 @@
-// INPUT: Same-name Skill/Agent definitions and bounded explicit resource repositories.
-// OUTPUT: Canonical definition comparison, resource fingerprints and source-qualified conflicts.
-// POS: [L4 extension] Coalesces identical definitions without merging permissions or hiding divergent resources.
 package compatibility
 
 import (

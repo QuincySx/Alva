@@ -1,6 +1,3 @@
-// INPUT: MyGo Tester, real product settings and an owned human-question broker
-// OUTPUT: Original-view configuration reads/receipts and clarification controls remain separate from execution/approval
-// POS: [L7 Hub product] Headless native control acceptance; no claim of OS window or accessibility verification.
 //go:build desktop
 
 package hubdesktop

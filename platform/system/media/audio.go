@@ -1,6 +1,3 @@
-// INPUT: Explicit approved decoder, bounded uploaded audio/video and canonical PCM derivative bytes
-// OUTPUT: TranscodeAudio and strict canonical WAV validation with actual sample-derived duration
-// POS: [platform / OS primitive] Bounded local derivation only; no audio device, transcription or model delivery
 package media
 
 import (

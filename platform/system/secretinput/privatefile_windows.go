@@ -1,6 +1,3 @@
-// INPUT: Explicit caller-selected credential file and native Windows private-handle validation
-// OUTPUT: OpenPrivateFile returns an existing owner-only pinned read handle
-// POS: [platform / OS primitive] Windows credential input is separate from Unix fd3/CRT aliases.
 //go:build windows
 
 package secretinput

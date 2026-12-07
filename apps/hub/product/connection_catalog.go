@@ -1,6 +1,3 @@
-// INPUT: Explicit current connection drafts, exact saved-secret revisions and operator-triggered read-only catalog requests.
-// OUTPUT: Bounded model candidates (with explicitly stated catalog context windows) and truthful per-key catalog-access tests with sanitized errors, latency, optional persistence and joined cancellation.
-// POS: [L7 product service] Reuses the connection owner; no generation, discovery, redirects, retries or ambient proxy.
 package product
 
 import (

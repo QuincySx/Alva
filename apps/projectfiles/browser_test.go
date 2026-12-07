@@ -1,6 +1,3 @@
-// INPUT: Explicit temporary project roots with regular, skipped, protected, and linked entries.
-// OUTPUT: Standalone file browser regressions for scoped listings, matching, ordering, and cancellation.
-// POS: Standalone shared application file browser tests.
 package projectfiles
 
 import (

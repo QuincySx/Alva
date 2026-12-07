@@ -1,6 +1,3 @@
-// INPUT: Model-produced fenced media JSON
-// OUTPUT: Allowed selection forms and strict parsing regressions
-// POS: [L7 Hub product test] Rejects ambiguous, remote and unsafe media selections.
 package product
 
 import (
@@ -9,6 +6,7 @@ import (
 )
 
 func TestParseMediaBlock(t *testing.T) {
+	t.Parallel()
 	id := strings.Repeat("a", 32)
 	for _, k := range []string{"image", "gif", "audio", "video"} {
 		if _, err := ParseMediaBlock(`{"kind":"` + k + `","path":"音频/a.wav"}`); err != nil {

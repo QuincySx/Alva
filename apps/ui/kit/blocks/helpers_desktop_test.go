@@ -1,6 +1,3 @@
-// INPUT: kit Field and Input.
-// OUTPUT: kitInput, a labelled text input the form tests place inside a form's field slot.
-// POS: [L7 Kit blocks tests] Keeps the tests from repeating the same two kit calls.
 //go:build desktop
 
 package blocks

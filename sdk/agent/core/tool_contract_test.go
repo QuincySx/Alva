@@ -1,6 +1,3 @@
-// INPUT: context, errors, sync/atomic, testing, time, kernel/abi, llm/wire
-// OUTPUT: Unswallowable failures, wrapper callback lifetime and pure-veto after-hook regressions
-// POS: [L2.5 SDK assembly] Tool middleware cannot hide infrastructure failures or execute after durable settlement.
 package core_test
 
 import (

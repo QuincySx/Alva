@@ -1,6 +1,3 @@
-// INPUT: Real private SQLite product history (a large synthetic session written through BeginTurn/Record/FinishTurn), a History-counting store wrapper, synthetic history entries and temporary data directories
-// OUTPUT: F6 export regressions (paged forward reads only, Markdown/JSON content and order, no reasoning/tool input/output/credential markers/attachment paths, all-sessions scope, target rules, cancellation) and storage usage measurement
-// POS: [L7 acceptance] No external model, credentials or user data is used
 package product
 
 import (
@@ -87,6 +84,7 @@ type exportedJSON struct {
 // F6: a long session is exported forward in the Message Stream's 128-entry
 // pages, never read whole, and only conversation-visible text leaves.
 func TestExportConversationsPagesALargeSessionAndKeepsOnlyVisibleText(t *testing.T) {
+	t.Parallel()
 	s, root := exportFixture(t)
 	session := createChangeSession(t, s, root)
 	const turns = 240
@@ -155,6 +153,7 @@ func TestExportConversationsPagesALargeSessionAndKeepsOnlyVisibleText(t *testing
 }
 
 func TestExportConversationsScopeTargetsAndCancellation(t *testing.T) {
+	t.Parallel()
 	s, root := exportFixture(t)
 	a := createChangeSession(t, s, root)
 	writeExportTurn(t, s, a.ID, "第一个会话的问题", engine.Event{Kind: engine.Message, ID: "m", Text: "第一个回答"}, engine.Event{Kind: engine.Completed, Outcome: engine.Succeeded})
@@ -226,6 +225,7 @@ func TestExportConversationsScopeTargetsAndCancellation(t *testing.T) {
 }
 
 func TestExportStreamUnfinishedRepliesInterjectionsAndAttachmentNames(t *testing.T) {
+	t.Parallel()
 	var items []exportItem
 	stream := exportStream{emit: func(item exportItem) error { items = append(items, item); return nil }, replies: map[string]*exportReply{}, tools: map[string]*exportTool{}}
 	entries := []hub.HistoryEntry{
@@ -280,6 +280,7 @@ func TestExportStreamUnfinishedRepliesInterjectionsAndAttachmentNames(t *testing
 }
 
 func TestMeasureStorageCountsAreasWithoutFollowingLinks(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	write := func(name string, size int) {
 		t.Helper()

@@ -1,6 +1,3 @@
-// INPUT: context, errors, hub PendingStore and Runtime interjection/exit observation, engine outcomes
-// OUTPUT: TurnService.Queue/EditQueued/CancelQueued/Queued/SendQueued/Interject/Capabilities and the exit dispatcher that starts the queue head after a successful Turn
-// POS: [L7 Hub product] Running-time input: Enter queues (durable, at most 8 of 16 KiB), Cmd+Enter interjects when the engine can and otherwise queues with a notice; the queue pauses after a failure or stop and after a crash
 package product
 
 import (

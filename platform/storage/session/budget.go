@@ -1,6 +1,3 @@
-// INPUT: encoding/json, errors, fmt, reflect, kernel/abi
-// OUTPUT: Native transaction record-count and encoded/raw-input admission
-// POS: [Native storage component] Resource policy stays outside the stable kernel contracts and generic SDK memory backend.
 package session
 
 import (

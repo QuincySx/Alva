@@ -1,6 +1,3 @@
-// INPUT: Pure complete native SSE data fixtures, cancellation and bounded synchronous consumers
-// OUTPUT: Four-protocol terminal, failure, budgets, cache reporting and ownership regressions
-// POS: [integration / protocol codec] No network/provider/credentials; EOF never manufactures a successful model finish.
 package codec
 
 import (

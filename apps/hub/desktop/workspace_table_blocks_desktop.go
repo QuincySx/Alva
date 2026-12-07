@@ -1,6 +1,3 @@
-// INPUT: product.ParseTable/TableFromCells/TableOrder/TableMarkdown/TableCSV, the MyGo ui/markdown code-block and block hooks with its parsed pipe tables, and Alva Kit buttons, icon buttons, icons and tokens
-// OUTPUT: transcriptTables: a bounded table cache, per-block view state (sort, page, data view, copy feedback) and the one native table renderer for "table" code blocks and Markdown pipe tables
-// POS: [L7 Hub UI] Native drawing and interaction for message tables and project Markdown pipe tables.
 //go:build desktop
 
 package hubdesktop

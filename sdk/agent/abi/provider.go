@@ -1,6 +1,3 @@
-// INPUT: context, errors, fmt, reflect, sort, strings, sync, time, unicode/utf8, kernel/abi
-// OUTPUT: Provider, ProviderRegistry, ProviderError, CredentialSource, StaticCredential
-// POS: [L2.3 agent contracts] Explicit provider factories and credentials, with no network, ambient settings or transport implementation.
 package abi
 
 import (

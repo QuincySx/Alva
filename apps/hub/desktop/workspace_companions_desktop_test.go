@@ -1,6 +1,3 @@
-// INPUT: Real temporary Hub/native stores, deterministic local harness and actual Foundation/MyGo controls.
-// OUTPUT: Headless CRUD, deleted-history reopen, 258-message/129-round keyset UI and isolated explicit execution regressions.
-// POS: [L7 Hub UI tests] Does not open a window, launch a client or access external accounts/user data.
 //go:build desktop
 
 package hubdesktop

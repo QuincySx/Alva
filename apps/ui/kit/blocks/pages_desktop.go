@@ -1,6 +1,3 @@
-// INPUT: The design axes of the 19 K3 components and the blocks in this package.
-// OUTPUT: Pages(): one gallery page per design component, cells equal to the design's variants, with live demos for the stateful cards and menus.
-// POS: [L7 Kit blocks] Same rules as kit's example pages: forced states through internal/force, per-cell state through internal/cells, Chinese sample copy, no product names.
 //go:build desktop
 
 package blocks

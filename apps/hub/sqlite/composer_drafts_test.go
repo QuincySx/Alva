@@ -1,6 +1,3 @@
-// INPUT: Temporary real SQLite, schema-five product facts and scoped manual draft revisions.
-// OUTPUT: Durable restore/CAS, exact consumption tokens and atomic v5-to-v6 migration regressions.
-// POS: [L7 SQLite tests] Proves drafts survive restart without executing or replacing existing facts.
 package sqlite
 
 import (
@@ -19,6 +16,7 @@ import (
 )
 
 func TestComposerDraftOptionsAreIndependentDurableIntent(t *testing.T) {
+	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "product")
 	s, err := Open(t.Context(), dir)
 	if err != nil {
@@ -64,6 +62,7 @@ func TestComposerDraftOptionsAreIndependentDurableIntent(t *testing.T) {
 }
 
 func TestComposerDraftsRestoreTextReferencesAndRetainedRevision(t *testing.T) {
+	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "product")
 	s, err := Open(t.Context(), dir)
 	if err != nil {
@@ -148,6 +147,7 @@ func TestComposerDraftsRestoreTextReferencesAndRetainedRevision(t *testing.T) {
 }
 
 func TestComposerDraftsCompetingWindowsCommitExactlyOne(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	scope := hub.ComposerDraftScope{Kind: "home", ID: "shared-logical-scope"}
 	start := make(chan struct{})
@@ -181,6 +181,7 @@ func TestComposerDraftsCompetingWindowsCommitExactlyOne(t *testing.T) {
 }
 
 func TestComposerDraftsFailureAndCorruptionDoNotResetInput(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	scope := hub.ComposerDraftScope{Kind: "home", ID: "faults"}
 	draft := hub.ComposerDraft{Scope: scope, Text: strings.Repeat("<", 64<<10)}
@@ -249,6 +250,7 @@ func composerVersionFiveDatabase(t *testing.T, directory string) (*sql.DB, hub.M
 }
 
 func TestComposerSchemaSixMigratesRealVersionFiveWithoutReplacingFacts(t *testing.T) {
+	t.Parallel()
 	directory := filepath.Join(t.TempDir(), "v5")
 	db, connection, goal := composerVersionFiveDatabase(t, directory)
 	if err := db.Close(); err != nil {
@@ -278,6 +280,7 @@ func TestComposerSchemaSixMigratesRealVersionFiveWithoutReplacingFacts(t *testin
 }
 
 func TestComposerSchemaSixFailureRollsBackDraftsBeforeRecovery(t *testing.T) {
+	t.Parallel()
 	directory := filepath.Join(t.TempDir(), "v5-conflict")
 	db, _, goal := composerVersionFiveDatabase(t, directory)
 	legacy := &Store{db: db}
@@ -326,6 +329,7 @@ func TestComposerSchemaSixFailureRollsBackDraftsBeforeRecovery(t *testing.T) {
 }
 
 func TestComposerCurrentSchemaCorruptionFailsBeforeRecovery(t *testing.T) {
+	t.Parallel()
 	directory := filepath.Join(t.TempDir(), "v6-corrupt")
 	s, err := Open(t.Context(), directory)
 	if err != nil {
@@ -370,6 +374,7 @@ func TestComposerCurrentSchemaCorruptionFailsBeforeRecovery(t *testing.T) {
 }
 
 func TestComposerFirstSessionAdmissionIsAtomicAndSharedAcrossWindows(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	scope := hub.ComposerDraftScope{Kind: "home", ID: "new-conversation"}
 	captured, err := s.SaveComposerDraft(t.Context(), hub.ComposerDraft{Scope: scope, Text: "manual first Send"}, 0)
@@ -449,6 +454,7 @@ func TestComposerFirstSessionAdmissionIsAtomicAndSharedAcrossWindows(t *testing.
 }
 
 func TestComposerFirstSessionBindingFailureRollsBackSessionAndBranch(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	scope := hub.ComposerDraftScope{Kind: "home", ID: "first-fault"}
 	captured, err := s.SaveComposerDraft(t.Context(), hub.ComposerDraft{Scope: scope, Text: "keep input"}, 0)

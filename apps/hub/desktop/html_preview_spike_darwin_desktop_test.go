@@ -1,6 +1,3 @@
-// INPUT: The actual NativePage transcript with HTML blocks, its real MyGo window and newMyGoHTMLPreviewOpener, a local HTTP/UDP canary, ps(1) RSS and AppKit scroll-wheel events sent to the spike's own web view
-// OUTPUT: TestHTMLPreviewSpike: measured height reporting, scroll hand-off, offline enforcement, bridge exposure and single-instance lifecycle/memory, as JSON and PNG evidence
-// POS: [L7 Hub UI tests] Opt-in (ALVA_HTML_SPIKE=1) real-window spike of ADR 0013's HTML block in its own 5%-opacity, click-through, never-activated window kept above others; never runs headless or in CI, never posts OS-level input
 //go:build desktop && darwin && e2e
 
 package hubdesktop

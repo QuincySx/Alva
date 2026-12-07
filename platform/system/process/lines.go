@@ -1,6 +1,3 @@
-// INPUT: Explicit byte stream reader, maximum line bytes and a synchronous frame consumer
-// OUTPUT: ReadLines, StreamLine and ErrLineLimit preserving delimiters/partial EOF without silent loss
-// POS: [platform / OS primitive] Bounded native I/O framing only; protocol/storage/secret policy belongs to consumers
 package process
 
 import (

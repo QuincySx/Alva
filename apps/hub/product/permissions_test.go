@@ -1,6 +1,3 @@
-// INPUT: Shared product policy setter and real native/product SQLite fixtures.
-// OUTPUT: Explicit Full consent, cold saves and running/missing/external scope rejection.
-// POS: [L7 service tests] Checks authority changes separately from model execution.
 package product
 
 import (
@@ -12,6 +9,7 @@ import (
 )
 
 func TestPermissionPolicyIsExplicitColdAndFrozen(t *testing.T) {
+	t.Parallel()
 	s, requests := fixture(t)
 	p, err := s.Create(t.Context(), "policy", "")
 	if err != nil {

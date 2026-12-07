@@ -1,6 +1,3 @@
-// INPUT: hubFixture real assembly with three explicitly approved external engines backed by this test binary as a JSONL fixture CLI
-// OUTPUT: Scenario where one conversation moves Alva -> Codex -> Claude -> Pi -> Alva with handoffs, typed tool blocks and restart
-// POS: [scenario] External engines through the same product entry points; no user CLI, account or network.
 package scenarios
 
 import (
@@ -95,6 +92,7 @@ func engineTarget(t *testing.T, h *hubFixture, id string) hub.Target {
 }
 
 func TestConversationMovesBetweenAlvaAndEachExternalEngine(t *testing.T) {
+	t.Parallel()
 	log := filepath.Join(t.TempDir(), "engine-stdin.log")
 	model := newFakeModel(t, provider.OpenAIChatKind)
 	model.next = func(r modelRequest) reply { return text("alva answer ", fmt.Sprint(r.N)) }
@@ -176,6 +174,7 @@ func TestConversationMovesBetweenAlvaAndEachExternalEngine(t *testing.T) {
 }
 
 func TestTaskContextSurvivesCompactionRestartAndAgentSwitch(t *testing.T) {
+	t.Parallel()
 	const constraint = "Keep the export offline. EARLY-ONLY"
 	const decision = "Use TSV. CURRENT-DECISION"
 	const remaining = "Verify headers. STILL-OPEN"

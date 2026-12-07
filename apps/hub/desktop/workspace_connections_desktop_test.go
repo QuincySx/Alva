@@ -1,6 +1,3 @@
-// INPUT: Actual native MyGo controls, shared connection service and durable SQLite with bounded faults.
-// OUTPUT: Explicit-save CRUD, secret redaction, keyboard/draft navigation and truthful failure regressions.
-// POS: [L7 Hub UI testing] Uses explicit loopback fixtures; no OS window, account discovery, model generation or paid request.
 //go:build desktop
 
 package hubdesktop

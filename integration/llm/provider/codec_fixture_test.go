@@ -1,6 +1,3 @@
-// INPUT: Portable codec, provider SSE framing and deterministic native fixture text.
-// OUTPUT: Test-only native decoder and request adapter helpers for transport integration regressions.
-// POS: [integration / model transport] Old regression fixtures exercise the real extracted codec without production compatibility shims.
 package provider
 
 import (

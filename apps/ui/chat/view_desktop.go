@@ -1,6 +1,3 @@
-// INPUT: MyGo ui/markdown, the Alva Kit floating action and the UI-thread-confined presentation model
-// OUTPUT: NativeView, Build and independently composed BuildMessages with optional row rendering/spacing/alignment, reading-position control, visible-row observation and a shared jump to latest
-// POS: [L6 shared UI] Native self-drawn chat surface with virtualized keyed rows and explicit actions
 //go:build desktop
 
 package chat

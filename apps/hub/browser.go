@@ -1,6 +1,3 @@
-// INPUT: Explicit next-turn browser executable, environment and independent host consent
-// OUTPUT: BrowserSettings pure values and fail-closed configuration validation
-// POS: [L7 Hub product] Product snapshots do not discover browsers, reuse profiles or own CDP/process policy
 package hub
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: ChartInstructions, TableInstructions, HTMLInstructions and the SDK Plugin registrar
-// OUTPUT: DataBlockInstructions and DataBlocksPlugin
-// POS: [L7 Hub product] The content-block family as models see it (charts, tables, HTML pages): one combined description, delivered by one plugin or one native channel
 package product
 
 import (

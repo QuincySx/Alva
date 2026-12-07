@@ -1,6 +1,3 @@
-// INPUT: Real Hub product/native fixtures, explicit repository source fake and live target services.
-// OUTPUT: Repository/worktree facade plus first-Send/archive/close behavior that creates no runtime request.
-// POS: [L7 product tests] Conversation-visible metadata stays dormant until the existing explicit Send path.
 package product
 
 import (
@@ -32,6 +29,7 @@ func (s developerSourceFixture) ListDeveloperWorktrees(_ context.Context, reposi
 }
 
 func TestDeveloperServicesPersistNavigationAndArchiveWithoutExecution(t *testing.T) {
+	t.Parallel()
 	service, requests := fixture(t)
 	repositoryStore, ok := service.Store.(hub.DeveloperRepositoryStore)
 	if !ok {
@@ -154,6 +152,7 @@ func fixtureOID(value string) string {
 }
 
 func TestConversationTabFirstSendRequiresAtomicBackend(t *testing.T) {
+	t.Parallel()
 	target := hub.Target{EngineID: "alva", ModelID: "fixture", ProviderID: "local", AccountSource: "test", BillingRoute: "none"}
 	store := &readOnlyConversationTabStore{}
 	service, err := NewConversationTabsService(store, target, nil, nil)
@@ -211,6 +210,7 @@ func (s *blockingWorktreeSource) ListDeveloperWorktrees(context.Context, string,
 }
 
 func TestDeveloperWorkspaceCloseCancelsAndJoinsInFlightSource(t *testing.T) {
+	t.Parallel()
 	root := filepath.Clean(t.TempDir())
 	repository := hub.DeveloperRepository{
 		ID: "repository-close", Name: filepath.Base(root), Path: root,
@@ -265,6 +265,7 @@ func (*blockingConversationTabStore) SaveConversationTabs(context.Context, hub.C
 }
 
 func TestConversationTabsCloseCancelsAndDropsLateRead(t *testing.T) {
+	t.Parallel()
 	store := &blockingConversationTabStore{started: make(chan struct{}), release: make(chan struct{})}
 	service, err := NewConversationTabsService(store, hub.Target{EngineID: "alva", ModelID: "fixture", ProviderID: "local", AccountSource: "test", BillingRoute: "none"}, nil, nil)
 	if err != nil {
@@ -327,6 +328,7 @@ func (s *blockingAdmissionTabStore) AdmitConversationTab(context.Context, hub.Co
 }
 
 func TestConversationTabsCanceledAdmissionDoesNotPublishDraft(t *testing.T) {
+	t.Parallel()
 	drafts, err := NewComposerDraftsService(&emptyComposerDraftStore{})
 	if err != nil {
 		t.Fatal(err)
@@ -417,6 +419,7 @@ func (s *staleIdentitySource) ListDeveloperWorktrees(_ context.Context, reposito
 // Git owner: a same-directory .git now pointing at another common root must not
 // lend its live members to the older repository identity.
 func TestDeveloperWorkspacesNavigationRejectsSavedIdentityWithChangedCommonDir(t *testing.T) {
+	t.Parallel()
 	root := canonicalTempDir(t)
 	source := &staleIdentitySource{
 		identity:  hub.DeveloperRepositoryIdentity{Path: root, CommonDir: filepath.Join(root, ".git")},
@@ -463,6 +466,7 @@ func productSessionCount(t *testing.T, service *HubService) int {
 // of the same repository identity before anything is written, and a retry of a
 // committed admission returns that same session from the real store.
 func TestConversationTabFirstSendBindsOnlyLiveWorktreeMember(t *testing.T) {
+	t.Parallel()
 	service, requests := fixture(t)
 	root := canonicalTempDir(t)
 	source := developerSourceFixture{
@@ -564,6 +568,7 @@ func TestConversationTabFirstSendBindsOnlyLiveWorktreeMember(t *testing.T) {
 // navigation, and a saved repository whose Git common dir changed must all
 // leave zero sessions, zero tab bindings and the captured draft untouched.
 func TestConversationTabFirstSendRejectsStaleWorktreeWithoutWrites(t *testing.T) {
+	t.Parallel()
 	for _, variant := range []struct {
 		name       string
 		source     func(t *testing.T, root string) (hub.DeveloperWorktreeSource, string)

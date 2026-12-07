@@ -1,6 +1,3 @@
-// INPUT: context, errors, sort, hub VersionStore and Runtime, engine capabilities
-// OUTPUT: TurnService.Edit/Regenerate/SelectVersion, ConversationService.Versions/Fork/VersionPolicy and the VersionSwitch/ForkResult values the interfaces render
-// POS: [L7 Hub product] Version lines (edit resend, regenerate, switch while idle) and forks into a new conversation; the rules live in the admission transaction, never in an interface
 package product
 
 import (

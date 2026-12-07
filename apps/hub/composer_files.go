@@ -1,6 +1,3 @@
-// INPUT: context, bounded immutable local-file metadata and explicit composer draft ownership.
-// OUTPUT: ComposerFile facts and a separate pre-session immutable file catalog storage contract.
-// POS: [L7 Hub product] Retains file identity independently of native engines; metadata never grants host filesystem access.
 package hub
 
 import (

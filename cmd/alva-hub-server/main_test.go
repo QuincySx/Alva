@@ -1,6 +1,3 @@
-// INPUT: Isolated stdin secrets, local listener and empty private Go product directories
-// OUTPUT: Cold engine and savepoint flag wiring, token-only validation and real server shutdown ownership regressions
-// POS: [L7 Hub product] Entry acceptance without user credentials, external engines, model requests or browser UI
 package main
 
 import (

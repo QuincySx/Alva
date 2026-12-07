@@ -1,6 +1,3 @@
-// INPUT: Explicit per-model favorites, Agent preference and optional generation defaults.
-// OUTPUT: Stable account/model keys, shared validation and an independent optimistic storage port.
-// POS: [L7 Hub product] Preferences do not mutate connection authority or choose an execution route.
 package hub
 
 import (

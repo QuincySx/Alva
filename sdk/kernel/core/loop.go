@@ -1,6 +1,3 @@
-// INPUT: context, crypto/rand, encoding/hex/json, errors, fmt, reflect, sync, time, kernel/abi, kernel/bus, llm/wire
-// OUTPUT: AgentLoop, DefaultAgentLoop, RunConfig
-// POS: [L2 kernel runtime] Replaceable agent mechanism with conflict-aware tool waves, atomic intents and terminal settlement.
 package core
 
 import (

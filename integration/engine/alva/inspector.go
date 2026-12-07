@@ -1,6 +1,3 @@
-// INPUT: Explicit native Repository and engine-only observation DTOs
-// OUTPUT: RepositoryInspector (declaring Events, see inspector_events.go) cold forward/backward metadata with pairing fields, forward literal search/text, causal child, backpressured observation and bounded JSONL export
-// POS: [L7 Alva product adapter] Committed native facts remain authoritative; observation neither creates nor restores execution.
 package alva
 
 import (

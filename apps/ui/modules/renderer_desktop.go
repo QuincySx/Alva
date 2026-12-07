@@ -1,6 +1,3 @@
-// INPUT: MyGo native ui/markdown and bounded versioned module values
-// OUTPUT: Registry, Register and Options with real table/bar-chart renderers and raw fallback
-// POS: [L6 application] Trusted Go renderer extension surface; untrusted message data never becomes code
 //go:build desktop
 
 package modules

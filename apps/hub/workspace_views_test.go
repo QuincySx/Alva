@@ -1,6 +1,3 @@
-// INPUT: Saved custom workspace panel tabs
-// OUTPUT: Plugin slug and payload validation regressions
-// POS: [L7 Hub product test] Ensures plugin location persistence carries no file or Git payload.
 package hub
 
 import "testing"

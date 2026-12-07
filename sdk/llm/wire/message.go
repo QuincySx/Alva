@@ -1,6 +1,3 @@
-// INPUT: encoding/json, errors, fmt, strings
-// OUTPUT: Message, ContentBlock, ToolCall, ToolResult, StreamChunk, Usage, CloneUsage, CloneMessage, CloneContentBlock, TextMessage
-// POS: [L0 foundation] Provider-neutral typed model messages and bounded-stream vocabulary without runtime policy.
 package wire
 
 import (

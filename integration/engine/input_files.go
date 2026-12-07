@@ -1,6 +1,3 @@
-// INPUT: Trusted host-captured immutable file identities and bounded local paths.
-// OUTPUT: InputFile validation/copy for engine-neutral explicit attachments.
-// POS: [L4.5 engine contract] Carries selected file facts without reading files or granting filesystem permissions.
 package engine
 
 import (

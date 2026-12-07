@@ -1,6 +1,3 @@
-// INPUT: time, kernel/abi, llm/wire and pure immutable blob retention vocabulary.
-// OUTPUT: Backend-independent session, record, artifact, causal-link and inspection values.
-// POS: [storage contract] Keeps all consumers on shared values without importing a concrete database or file implementation.
 package storage
 
 import (

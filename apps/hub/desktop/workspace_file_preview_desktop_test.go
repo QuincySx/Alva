@@ -1,6 +1,3 @@
-// INPUT: Real project files, the resource tab fixtures and MyGo's headless controls.
-// OUTPUT: Breadcrumb and toolbar geometry, Markdown/source and Git diff, binary range paging, pinned-tree restoration and live text refresh regression coverage.
-// POS: [L7 Hub UI test] Observes disposable local files without opening native windows or running an Agent.
 //go:build desktop
 
 package hubdesktop

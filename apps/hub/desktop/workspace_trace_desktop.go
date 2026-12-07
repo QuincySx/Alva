@@ -1,6 +1,3 @@
-// INPUT: Product TraceService pages/details/search, TraceWindow steps, LayoutTrace geometry and MyGo chart, list and markdown controls
-// OUTPUT: Conversation/trace view switch (segments shared with the sub-agent view's own switch), swim-lane timeline with scale choice, virtual step list with paging and error back-off, step detail tabs with sequence-addressed raw records read in bounded segments (加载更多 within 32 KiB, then 下一段/上一段), literal search jumps and child enter/return; switching views leaves a sub-agent view first
-// POS: [L7 Hub UI] Execution-trace presentation of the middle window; reads only through the product TraceService and never starts execution
 //go:build desktop
 
 package hubdesktop

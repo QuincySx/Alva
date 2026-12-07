@@ -1,6 +1,3 @@
-// INPUT: Actual SDK committed assistant events, effective AfterModel changes and a harmless real demo Tool
-// OUTPUT: Complete engine messages are authoritative final replies, not delta concatenations or reasoning/tool prefaces
-// POS: [L7 Alva product adapter] Adapter message conformance without full-history rereads, network or product-layer SDK features
 package alva
 
 import (

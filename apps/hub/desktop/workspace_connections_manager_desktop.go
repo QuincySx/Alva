@@ -1,6 +1,3 @@
-// INPUT: Redacted connection snapshot, its explicit model declarations and page-local filter/search/collapse state.
-// OUTPUT: Connection management with a flat, searchable model list, saved setup notices and expandable access details.
-// POS: [L7 Hub UI] Read-mostly view; every change goes through the existing revision-checked save/enable/delete handlers.
 //go:build desktop
 
 package hubdesktop

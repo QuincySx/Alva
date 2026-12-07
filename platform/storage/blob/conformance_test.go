@@ -1,6 +1,3 @@
-// INPUT: Real directory and volatile adapters, public blobtest and local filesystem fixtures.
-// OUTPUT: Shared backend conformance covering identity, ownership, publication, ranges and failures.
-// POS: [storage acceptance] Verifies interchangeable byte behavior without cloud accounts or fake transaction claims.
 package blob_test
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: Product branch routing, the registered EngineInspector and committed product history pages
-// OUTPUT: TraceService paging (Tail/Older/Newer/Around), TraceTarget/TraceHint/TraceChunk, bounded TraceDetail bodies, raw record pages and literal TraceSearchPage
-// POS: [L7 Hub product] Narrow execution-trace reader over Inspector metadata; never a full session read, never restores or executes an Agent
 package product
 
 import (

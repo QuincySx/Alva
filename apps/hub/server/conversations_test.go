@@ -1,6 +1,3 @@
-// INPUT: Authenticated HTTP requests against a real product service
-// OUTPUT: Session rename, pin, soft-delete and stopped-reply continue route regressions
-// POS: [L7 Hub product] The HTTP entry reaches management only through the narrow Conversations/Turns services
 package server
 
 import (
@@ -13,6 +10,7 @@ import (
 )
 
 func TestSessionManagementRoutes(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, bootstrap.Config{OpenStores: bootstrap.LocalStores, OpenMemory: bootstrap.LocalMemory, OpenBindings: bootstrap.LocalBindings, Demo: true})
 	one := create(t, f, "first")
 	two := create(t, f, "second")
@@ -37,6 +35,7 @@ func TestSessionManagementRoutes(t *testing.T) {
 }
 
 func TestSessionDeleteRefusesRunningAndContinueNeedsStoppedReply(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, bootstrap.Config{OpenStores: bootstrap.LocalStores, OpenMemory: bootstrap.LocalMemory, OpenBindings: bootstrap.LocalBindings, Demo: true})
 	s := create(t, f, "busy")
 	body(t, f.request(t, "POST", "/v1/sessions/"+s.ID+"/continue", nil, nil), 409) // no turn yet: nothing to continue

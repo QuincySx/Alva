@@ -1,6 +1,3 @@
-// INPUT: Indexed native child link, owner-scoped parent and its actual tool intent/outcome
-// OUTPUT: PageChildLinks implementing storage.ChildLinkLister
-// POS: [platform / durable storage] Pages actual direct child relationships without scanning messages or adopting execution.
 package session
 
 import (

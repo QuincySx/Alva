@@ -1,6 +1,3 @@
-// INPUT: encoding/json, strings, testing and canonical engine events
-// OUTPUT: stream lifecycle, pairing, fatal-edge, bounded tool-evidence, usage cache, interaction resolution and wait-call regressions
-// POS: [L4.5 engine contract] Portable contract conformance independent of concrete engines
 package engine
 
 import (

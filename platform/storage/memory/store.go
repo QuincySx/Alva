@@ -1,6 +1,3 @@
-// INPUT: context, database/sql, errors, regexp, sync, agent/memory, storage/sqlite.
-// OUTPUT: Store, Backend, Open, Bind, Close and persistent memory CRUD.
-// POS: [platform / durable storage] Explicit native capability backend with private namespaced SQLite, separate from session fact authority.
 package memorysqlite
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: Owned helper child processes for each vendor transport and their recorded argv or first thread frame
-// OUTPUT: Product instructions reach only Claude's append-only system prompt after the request SystemPrompt; Codex/Pi receive no extra flag or field
-// POS: [integration / native external-engine adapter tests] Proves the delivery channel without installed CLIs, accounts or models
 package process
 
 import (
@@ -72,6 +69,7 @@ func runSucceeds(t *testing.T, a *Adapter, request engine.Request) {
 }
 
 func TestProductInstructionsFollowRequestSystemPromptInClaudeArgv(t *testing.T) {
+	t.Parallel()
 	for system, want := range map[string]string{"USER-SYSTEM-FIXTURE": "USER-SYSTEM-FIXTURE\n\n" + instructionsFixture, "": instructionsFixture} {
 		// The fixture always reports one native identity, so each case gets
 		// its own adapter and binding store.
@@ -102,6 +100,7 @@ func noInstructions(t *testing.T, argv []string) {
 // replaces its APPEND_SYSTEM.md discovery. Those vendors therefore get nothing
 // extra and still run normally; they simply do not learn the chart format.
 func TestProductInstructionsSkipCodexAndPiWhoseChannelsReplaceUserConfig(t *testing.T) {
+	t.Parallel()
 	t.Run("codex exec", func(t *testing.T) {
 		a, _ := fixtureAdapter(t, "codex", "ok")
 		a.config.ProductInstructions = instructionsFixture
@@ -158,6 +157,7 @@ func TestProductInstructionsSkipCodexAndPiWhoseChannelsReplaceUserConfig(t *test
 }
 
 func TestProductInstructionsAbsentLeaveArgvUnchanged(t *testing.T) {
+	t.Parallel()
 	for _, vendor := range []string{"claude", "codex", "pi"} {
 		a, _ := fixtureAdapter(t, vendor, "ok")
 		argv, err := a.args(engine.Request{Workspace: t.TempDir()}, "fixture")
@@ -171,6 +171,7 @@ func TestProductInstructionsAbsentLeaveArgvUnchanged(t *testing.T) {
 }
 
 func TestProductInstructionsAreBoundedText(t *testing.T) {
+	t.Parallel()
 	binary, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)

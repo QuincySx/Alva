@@ -1,6 +1,3 @@
-// INPUT: One shared HubService, MyGo UI-thread window actions and page-local view state
-// OUTPUT: Bounded native observers (the first reopens the last shown session) and guarded resource popout/return within the same application
-// POS: [L7 Hub product] Window ownership and origin cleanup never stop or duplicate a shared product Turn.
 //go:build desktop
 
 package hubdesktop

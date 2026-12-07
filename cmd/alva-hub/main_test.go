@@ -1,6 +1,3 @@
-// INPUT: Real local SDK/provider and test-binary external engine, owned private stores/stdin and CLI arguments
-// OUTPUT: Cold/REPL/resume/handoff, full native final answer, deny/cancel and stdout-failure regressions
-// POS: [L7 CLI entry] Actual execution fixtures use no paid model, installed vendor CLI, ambient credentials or historical user data.
 package main
 
 import (

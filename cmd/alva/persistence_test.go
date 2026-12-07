@@ -1,6 +1,3 @@
-// INPUT: bytes, context, encoding/json, net/http/httptest, os, filepath, testing, storage/session, llm/wire.
-// OUTPUT: Explicit durable CLI resume/history and reference-only attachment regressions.
-// POS: [L6 application] Local session tests without legacy data, remote providers or media processing.
 package main
 
 import (

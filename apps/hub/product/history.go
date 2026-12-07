@@ -1,6 +1,3 @@
-// INPUT: platform/system/strictjson, Bound product/native identities, Hub Store and kernel Tool contract
-// OUTPUT: HistoryTool with fixed-high-water metadata search and explicit UTF-8 byte-range reads
-// POS: [L7 Hub product] Product context capability; neither grants foreign native histories nor injects complete transcripts
 package product
 
 import (

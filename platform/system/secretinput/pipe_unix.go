@@ -1,6 +1,3 @@
-// INPUT: Exclusive borrowed pipe, cancellation context, bounded bytes and Unix poll/read syscalls
-// OUTPUT: Cancellable reads of inherited fd0 without deadlines, descriptor mutation or detached readers
-// POS: [platform / OS primitive] Preserve Go file ownership while polling actual native command stdin.
 //go:build darwin || linux
 
 package secretinput

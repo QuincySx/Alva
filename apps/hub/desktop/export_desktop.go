@@ -1,6 +1,3 @@
-// INPUT: Actual selected branch/typed child Inspector snapshot and native-only private export action
-// OUTPUT: Explicit redacted JSONL save using the product's exact authorization and bounded native facts
-// POS: [L7 Hub product] UI group/query filters never masquerade as export scope or model-side context policy.
 //go:build desktop
 
 package hubdesktop

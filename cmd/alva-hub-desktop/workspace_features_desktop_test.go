@@ -1,6 +1,3 @@
-// INPUT: A data directory with a saved Git approval and savepoint choice, fake Git executables that record any run and the real desktop startup path
-// OUTPUT: Regression that the desktop opts into saved Git/savepoint choices exactly like --git-executable/--git-host-approved/--turn-changes and that the flags win
-// POS: [L7 Hub product test] The desktop entry passes WorkspaceFeatures to the one bootstrap recipe; startup never runs Git
 //go:build desktop && !smoke
 
 package main

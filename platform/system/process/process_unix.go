@@ -1,6 +1,3 @@
-// INPUT: os/exec, syscall
-// OUTPUT: Unix owned group configuration and termination
-// POS: [platform / OS primitive] Kill owned process groups before the leader can be reaped or its PID reused
 //go:build unix && !darwin
 
 package process

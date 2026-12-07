@@ -1,6 +1,3 @@
-// INPUT: context, explicit service/account names and small secret byte values
-// OUTPUT: Vault, System, Memory, ErrNotFound, ErrUnsupported and MaxSecret
-// POS: [platform / OS primitive] Secret storage in the OS keychain only; never a plaintext file fallback
 package keychain
 
 import (

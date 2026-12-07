@@ -1,6 +1,3 @@
-// INPUT: Explicit Play of verified canonical PCM derivative and caller-owned cancellation
-// OUTPUT: One bounded MyGo audio voice, seek, output-error reporting and synchronous voice close
-// POS: [L7 Hub product] Device playback is UI-only; no decoder discovery, autoplay, transcript or model receipt
 //go:build desktop
 
 package hubdesktop

@@ -1,6 +1,3 @@
-// INPUT: Real product SQLite service, an approved Manager over a temporary repository with a temporary HOME, and the headless native window
-// OUTPUT: Read-only Git tree, side selection, counts, refresh, and unchanged HEAD/index checks, plus optional PNGs
-// POS: [L7 Hub UI test] Never touches a user repository, the user's HOME or global Git configuration; never runs a model
 //go:build desktop
 
 package hubdesktop

@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, fmt, filepath, sort, strings, unicode, yaml/v3, kernel/abi, llm/wire.
-// OUTPUT: Explicit structured Markdown memory extraction and recoverable index refresh.
-// POS: [L4 extension] Reuses authorized atomic file Tools; file/index/SQLite stages are reported separately, never called one transaction.
 package memoryplugin
 
 import (

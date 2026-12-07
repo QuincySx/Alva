@@ -1,6 +1,3 @@
-// INPUT: Standard library and public Alva SDK contracts/assembly only.
-// OUTPUT: Deterministic model-tool-model consumer and an actual cancellation receipt.
-// POS: [external SDK example] The application supplies services and lifetime; the SDK supplies the default loop.
 package main
 
 import (

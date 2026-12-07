@@ -1,6 +1,3 @@
-// INPUT: Real product stores and a local engine with separate pending permission/question channels
-// OUTPUT: Opaque ownership, native-accepted suppression, retryable failure and late-owner regressions
-// POS: [L7 product interaction tests] No external process, account or model is executed
 package product
 
 import (
@@ -118,6 +115,7 @@ func pendingInteractionFixtureWithEngine(t *testing.T, e *interactionFixtureEngi
 }
 
 func TestEngineInteractionHandlesKeepQuestionAndPermissionSeparate(t *testing.T) {
+	t.Parallel()
 	s, id, e, pending := pendingInteractionFixture(t)
 	var permission, question EngineInteraction
 	for _, item := range pending {
@@ -161,6 +159,7 @@ func TestEngineInteractionHandlesKeepQuestionAndPermissionSeparate(t *testing.T)
 }
 
 func TestEngineInteractionLateHandleCannotRediscoverReplacementOwner(t *testing.T) {
+	t.Parallel()
 	s, id, e, pending := pendingInteractionFixture(t)
 	if err := s.Runtime.CancelAndWait(t.Context(), id); err != nil {
 		t.Fatal(err)
@@ -198,6 +197,7 @@ func TestEngineInteractionLateHandleCannotRediscoverReplacementOwner(t *testing.
 }
 
 func TestEngineAcceptedResponseDisappearsBeforeNativeResolvedFact(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"allow", "deny", "question"} {
 		t.Run(kind, func(t *testing.T) {
 			release := make(chan struct{})

@@ -1,6 +1,3 @@
-// INPUT: Explicit model preference saves and committed per-account/model snapshots.
-// OUTPUT: Shared favorites/defaults with independent revision and existing connection owner shutdown.
-// POS: [L7 product service] Saving metadata never changes credentials, selects a route or executes a model.
 package product
 
 import (

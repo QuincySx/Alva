@@ -1,6 +1,3 @@
-// INPUT: The shared settings form owner, SettingsService (default tier, workspace approvals), the selected task's committed tier and Alva Kit rows
-// OUTPUT: Settings › 权限与安全: new-task default tier (draft → confirmed Save → receipt), the current task's tier control and per-workspace approvals with revoke
-// POS: [L7 Hub UI] Works without a task; never changes an existing session's tier from the default and never grants host access
 //go:build desktop
 
 package hubdesktop

@@ -1,6 +1,3 @@
-// INPUT: context, errors, time, unicode/utf8
-// OUTPUT: ChildRun/ChildState live sub-agent snapshot (with the uncommitted reply draft), BoundChildRuns, optional ChildController and its bounds
-// POS: [L4.5 engine contract] Optional live view and per-child stop of a running execution's native sub-agents; observation grants nothing
 package engine
 
 import (

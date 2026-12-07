@@ -1,6 +1,3 @@
-// INPUT: Actual harness tool waves, an in-memory SDK session and a deterministic fixture Tool
-// OUTPUT: Tool start arguments and result prefixes stay bounded, marked truncated and paired with their native references; built-in names carry their display
-// POS: [L7 Alva product adapter] Engine tool-evidence conformance without network, product layer or presentation rules
 package alva
 
 import (

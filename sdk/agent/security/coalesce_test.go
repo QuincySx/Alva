@@ -1,6 +1,3 @@
-// INPUT: context, errors, sync, sync/atomic, testing, time, kernel/abi
-// OUTPUT: Invocation-scoped approval single-flight, effect isolation and invalidation regressions
-// POS: [L3 capability library] Coalesces duplicate trusted authorization layers without turning Once into a cross-call grant.
 package security
 
 import (

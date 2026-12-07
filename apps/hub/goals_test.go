@@ -1,6 +1,3 @@
-// INPUT: Pure Goal creation values and explicit immutable project/session scopes.
-// OUTPUT: Bounded names/criteria, revision and owner policy regressions.
-// POS: [L7 Hub product tests] Validates desired outcomes without storage, runtime or UI policy.
 package hub
 
 import (

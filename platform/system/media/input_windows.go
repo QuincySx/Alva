@@ -1,6 +1,3 @@
-// INPUT: Private DACL root, bounded selected bytes and explicit Windows file handles
-// OUTPUT: Delete-on-close snapshots attenuated to read-only and seekable stdin/handle decoder binding
-// POS: [platform / OS primitive] No Unix fd assumption, pathname reopen, input copy goroutine or inherited writable handle reaches the decoder.
 //go:build windows
 
 package media

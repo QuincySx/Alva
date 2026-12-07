@@ -1,6 +1,3 @@
-// INPUT: Existing workspace panes, minimal media index locations and native MyGo controls.
-// OUTPUT: Shared Settings navigation, one return destination retained across category changes and the 数据与存储 page (data directory, storage usage, conversation export, Git 与改动保存点).
-// POS: [L7 Hub UI] Navigation preserves drafts and execution owners while releasing hidden media bodies.
 //go:build desktop
 
 package hubdesktop

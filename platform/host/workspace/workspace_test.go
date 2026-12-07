@@ -1,6 +1,3 @@
-// INPUT: Actual pinned Workspace, security Guard and temporary directories
-// OUTPUT: Confined directory creation and actual file preservation after callback failure/cancellation
-// POS: [host capability] Validates directory ownership independently from model file tools.
 package workspace
 
 import (

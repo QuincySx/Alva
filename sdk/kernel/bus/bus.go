@@ -1,6 +1,3 @@
-// INPUT: errors, reflect, sync
-// OUTPUT: Writer, Handle, New, Provide, Resolve
-// POS: [L0 foundation] Typed capability registry with separate registration and read-only handles.
 package bus
 
 import (

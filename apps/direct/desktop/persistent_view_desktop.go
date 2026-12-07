@@ -1,6 +1,3 @@
-// INPUT: Actual direct native session/page/composer/approval/Inspector state and MyGo controls; shared chat presentation
-// OUTPUT: PersistentPage.Build with scrollable approval details, pinned decisions and bounded history/typed-record views and explicit user actions
-// POS: [L6 application] Native persistent direct presentation never becomes the conversation fact authority.
 //go:build desktop
 
 package desktop

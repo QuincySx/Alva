@@ -1,6 +1,3 @@
-// INPUT: context, time and the Inspector contract's scope, query and Event vocabulary
-// OUTPUT: Optional EventInspector, InspectionEvent and InspectionEvents pages with the metadata cursors and record span they were read from
-// POS: [L4.5 engine contract] Lets a product show a committed native session it did not execute (a sub-agent's) as the same events the engine emits live; observation only, bounded per record
 package engine
 
 import (

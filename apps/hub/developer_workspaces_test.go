@@ -1,6 +1,3 @@
-// INPUT: Pure repository/worktree/tab DTO values and the frozen metadata budgets.
-// OUTPUT: Stable draft derivation, 1024-item support, active/archive and duplicate-binding validation.
-// POS: [L7 Hub product tests] Conversation tabs remain distinct from resource tabs and execution state.
 package hub
 
 import (

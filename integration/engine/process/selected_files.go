@@ -1,6 +1,3 @@
-// INPUT: Explicit captured file identities and bounded local paths
-// OUTPUT: Streaming hash, size and file-identity revalidation shared by native transports
-// POS: [integration / native external-engine adapter] Content verification grants no additional filesystem authority
 package process
 
 import (

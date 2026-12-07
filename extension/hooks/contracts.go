@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, time, agent/core, native/process, shared storage contracts, llm/wire.
-// OUTPUT: Event, Entry, Config, Activity, Input, Output and Receipt for explicitly approved lifecycle commands.
-// POS: [L4 extension] Hook configuration and typed execution evidence stay outside SDK and engine-specific product contracts.
 package hooks
 
 import (

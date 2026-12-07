@@ -1,6 +1,3 @@
-// INPUT: Approved native environment snapshot, explicit overrides and CLI configuration directory
-// OUTPUT: Isolated print environment, Codex app-server composed environment and the bounded known credential snapshot shared with the Claude native profile
-// POS: [integration / native external-engine adapter] Native toolchain context is inherited without reading configuration, trust or credential files
 package process
 
 import (

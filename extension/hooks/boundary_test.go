@@ -1,6 +1,3 @@
-// INPUT: Approved same-binary hook process emitting explicit control JSON and actual SDK tool preparation.
-// OUTPUT: Duplicate/case/surrogate hook control rejection without executing the selected tool.
-// POS: [L4 extension] Native hook control output must have one unambiguous typed meaning before mutation.
 package hooks
 
 import (

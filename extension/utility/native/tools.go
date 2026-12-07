@@ -1,6 +1,3 @@
-// INPUT: context, JSON, errors, native session/Guard, ABI/wire and portable utility Tools.
-// OUTPUT: Native-authorized wrappers and selected schema evidence for the shared utility Tools.
-// POS: [L4 native adapter] Durable preference and schema policy stays outside portable registry/search implementations.
 package native
 
 import (

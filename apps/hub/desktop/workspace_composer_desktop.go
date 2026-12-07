@@ -1,6 +1,3 @@
-// INPUT: MyGo native base controls, existing Hub draft/execution state, configured engine targets and the product new-task route
-// OUTPUT: Workspace editor with guarded send/stop, accessible blocked-action hints, model connection and reload actions, and route/policy popovers.
-// POS: [L7 Hub UI] Owns presentation drafts and overlays; an unchosen home follows NewTaskRoute, an explicit choice keeps its route; durable actions remain with the product owner
 //go:build desktop
 
 package hubdesktop

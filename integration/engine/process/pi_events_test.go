@@ -1,6 +1,3 @@
-// INPUT: Pi 1.4 JSON session events and project-owned helper subprocesses
-// OUTPUT: Settled-result, recoverable overflow and zero-exit failure regressions
-// POS: [integration / native external-engine adapter] Native completion stays distinct from a low-level agent run ending
 package process
 
 import (
@@ -12,6 +9,7 @@ import (
 )
 
 func TestPiLowLevelEndCannotCompleteBeforeSessionSettles(t *testing.T) {
+	t.Parallel()
 	m := newMapper("pi", "engine-journal://fixture")
 	for _, line := range []string{
 		`{"type":"session","id":"fixture-native"}`,
@@ -40,6 +38,7 @@ func TestPiLowLevelEndCannotCompleteBeforeSessionSettles(t *testing.T) {
 }
 
 func TestPiEndedMessagesReleaseTheirCumulativeText(t *testing.T) {
+	t.Parallel()
 	m := newMapper("pi", "engine-journal://cache-fixture")
 	mapFrame := func(value any) error { _, err := m.mapLine([]byte(mustJSON(value))); return err }
 	for i := 0; i < 128; i++ {
@@ -78,6 +77,7 @@ func TestPiEndedMessagesReleaseTheirCumulativeText(t *testing.T) {
 }
 
 func TestPiZeroExitCannotHideIncompleteOrUnsettledNativeResult(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"pi-aborted", "pi-length", "pi-unsettled"} {
 		t.Run(mode, func(t *testing.T) {
 			a, _ := fixtureAdapter(t, "pi", mode)
@@ -100,6 +100,7 @@ func TestPiZeroExitCannotHideIncompleteOrUnsettledNativeResult(t *testing.T) {
 }
 
 func TestPiEventOversizedAndUnredactableInputDegrades(t *testing.T) {
+	t.Parallel()
 	var events []engine.Event
 	run := &piRun{
 		session:    "pi-session",

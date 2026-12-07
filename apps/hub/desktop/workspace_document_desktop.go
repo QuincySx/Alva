@@ -1,6 +1,3 @@
-// INPUT: The active resource's pinned revision, native document renderer and MyGo controls.
-// OUTPUT: A cancellable, paginated PDF reader in the project file panel.
-// POS: [L7 Hub UI] Holds only the visible document and rejects late results after navigation.
 //go:build desktop
 
 package hubdesktop

@@ -1,6 +1,3 @@
-// INPUT: Authenticated product identity, pre-saved tool configuration and actual pending question ID
-// OUTPUT: Explicit next-turn enablement and real human answer HTTP transport
-// POS: [L7 Hub product] No arbitrary executable/path import and no question response grants permission.
 package server
 
 import (

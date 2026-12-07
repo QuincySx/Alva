@@ -1,6 +1,3 @@
-// INPUT: Explicit /usr/bin/git, temporary repositories and a temporary HOME holding the fixture's global Git configuration
-// OUTPUT: Review status parsing, staged and unstaged line counts, literal diff sides, stage/unstage, commit, hook/filter/diff-driver traps, signing and cancel regressions
-// POS: [L7 Hub product tests] Never touches a user repository, the user's HOME or global Git configuration
 package worktree
 
 import (
@@ -79,6 +76,7 @@ func reviewFile(t *testing.T, status hub.GitReviewStatus, path string) hub.GitCh
 }
 
 func TestParseReviewStatusReadsBranchRenamesConflictsAndUntracked(t *testing.T) {
+	t.Parallel()
 	zero, a, b := strings.Repeat("0", 40), strings.Repeat("a", 40), strings.Repeat("b", 40)
 	data := strings.Join([]string{
 		"# branch.oid " + a, "# branch.head feature/x", "# branch.upstream origin/feature/x", "# branch.ab +2 -3",
@@ -128,6 +126,7 @@ func TestParseReviewStatusReadsBranchRenamesConflictsAndUntracked(t *testing.T) 
 }
 
 func TestReviewStatusListsRenamesUntrackedBinaryAndCapsTheList(t *testing.T) {
+	t.Parallel()
 	f := newReviewFixture(t, "", nil)
 	writeFixture(t, f.repo, "tracked.txt", "one\nTWO\nthree\n")
 	gitRun(t, f.m, f.repo, "mv", "--", "rename-me.txt", "renamed.txt")
@@ -193,6 +192,7 @@ func TestReviewStatusListsRenamesUntrackedBinaryAndCapsTheList(t *testing.T) {
 }
 
 func TestReviewStatusRefusesNonRepositoryAndReportsOperationInProgress(t *testing.T) {
+	t.Parallel()
 	f := newReviewFixture(t, "", nil)
 	if _, err := f.m.GitReviewStatus(t.Context(), t.TempDir()); !errors.Is(err, hub.ErrGitReviewNotRepository) {
 		t.Fatal("plain directory was not reported as not a repository", err)
@@ -309,6 +309,7 @@ func TestReviewStatsDoesNotRunGitDiffDrivers(t *testing.T) {
 }
 
 func TestReviewStatsHandlesUnstagedRenamesAndUnmergedIndexEntries(t *testing.T) {
+	t.Parallel()
 	f := newReviewFixture(t, "", nil)
 	ctx := t.Context()
 	const renamed = "unstaged:name.txt"
@@ -339,6 +340,7 @@ func TestReviewStatsHandlesUnstagedRenamesAndUnmergedIndexEntries(t *testing.T) 
 }
 
 func TestReviewDiffShowsBoundedSidesAndSummarizesBinaryAndLargeFiles(t *testing.T) {
+	t.Parallel()
 	f := newReviewFixture(t, "", nil)
 	writeFixture(t, f.repo, "tracked.txt", "one\nTWO\nthree\n")
 	gitRun(t, f.m, f.repo, "add", "--", "tracked.txt")
@@ -378,6 +380,7 @@ func TestReviewDiffShowsBoundedSidesAndSummarizesBinaryAndLargeFiles(t *testing.
 }
 
 func TestReviewStageAndUnstageOnlyTouchTheIndex(t *testing.T) {
+	t.Parallel()
 	f := newReviewFixture(t, "", nil)
 	ctx := t.Context()
 	writeFixture(t, f.repo, "tracked.txt", "edited\n")
@@ -426,6 +429,7 @@ func TestReviewStageAndUnstageOnlyTouchTheIndex(t *testing.T) {
 }
 
 func TestReviewNeverRunsFiltersOrHooksAndRefusesToStageFilteredFiles(t *testing.T) {
+	t.Parallel()
 	traps := t.TempDir()
 	marker := filepath.Join(traps, "executed")
 	trap := filepath.Join(traps, "filter")
@@ -485,6 +489,7 @@ func TestReviewNeverRunsFiltersOrHooksAndRefusesToStageFilteredFiles(t *testing.
 }
 
 func TestReviewCommitUsesTheUsersGitIdentityAndRefusesStaleOrEmptyCommits(t *testing.T) {
+	t.Parallel()
 	f := newReviewFixture(t, "", nil)
 	ctx := t.Context()
 	writeFixture(t, f.repo, "tracked.txt", "edited\n")
@@ -545,6 +550,7 @@ func signingFixture(t *testing.T, body string) (reviewFixture, string) {
 }
 
 func TestReviewCommitSignsWithTheUsersConfiguredProgram(t *testing.T) {
+	t.Parallel()
 	f, dir := signingFixture(t, "#!/bin/sh\nfor last; do :; done\necho \"$SSH_AUTH_SOCK\" > \"$(dirname \"$0\")/environment\"\nprintf -- '-----BEGIN SSH SIGNATURE-----\\nZml4dHVyZQ==\\n-----END SSH SIGNATURE-----\\n' > \"$last.sig\"\n")
 	marker := filepath.Join(dir, "environment")
 	ctx := t.Context()
@@ -613,6 +619,7 @@ func TestReviewCommitCancelStopsAWaitingSigningPrompt(t *testing.T) {
 }
 
 func TestSummarizeStderrRedactsAndExplainsInChinese(t *testing.T) {
+	t.Parallel()
 	text := summarizeStderr([]byte("hint: try this\nfatal: unable to access 'https://user:token@example.invalid/repo': nope\nerror: second\nthird\nfourth\n"))
 	if strings.Contains(text, "token") || strings.Contains(text, "hint") || strings.Contains(text, "fourth") || !strings.Contains(text, "https://***@example.invalid") {
 		t.Fatalf("summary %q", text)
@@ -632,6 +639,7 @@ func TestSummarizeStderrRedactsAndExplainsInChinese(t *testing.T) {
 }
 
 func TestUserGitSnapshotIsValidated(t *testing.T) {
+	t.Parallel()
 	if _, err := checkedUserGit(UserGit{Home: "relative"}); err == nil {
 		t.Fatal("relative home accepted")
 	}

@@ -1,6 +1,3 @@
-// INPUT: SettingsService, hub AppSettingsStore (new-session tier, workspace approvals) and the application capability intent
-// OUTPUT: SaveDefaultPermission (value CAS + explicit Full confirmation), WorkspaceApprovals (all workspaces, still-valid flag) and RevokeWorkspaceApproval
-// POS: [L7 Hub product] Application-level permission page entries; never changes an existing session's tier or grants host access
 package product
 
 import (

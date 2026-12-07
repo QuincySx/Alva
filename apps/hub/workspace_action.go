@@ -1,6 +1,3 @@
-// INPUT: Trusted actual workspace paths, explicit product callback and Runtime/application shutdown
-// OUTPUT: Bounded exclusive multi-workspace activity reusing execution leases and owned Close joining
-// POS: [L7 Hub product] Product mutation coordination only; not an SDK tool grant or an OS filesystem transaction
 package hub
 
 import (

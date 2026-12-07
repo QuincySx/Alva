@@ -1,6 +1,3 @@
-// INPUT: Official Agent Skills document shapes and native Alva format controls.
-// OUTPUT: Opt-in string tool lists, preserved requirements and strict malformed/control-field denial.
-// POS: [integration / protocol] Verifies format normalization without changing native parsing or granting tools.
 package skill
 
 import (

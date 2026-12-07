@@ -1,6 +1,3 @@
-// INPUT: Authenticated session-owned strict schedule requests and the shared product coordinator
-// OUTPUT: Paused-first optimistic CRUD and explicit account/billing enable actions
-// POS: [L7 Hub product] HTTP transport exposes no due-time override, fabricated route, replay or separate scheduler
 package server
 
 import (

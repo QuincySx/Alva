@@ -1,6 +1,3 @@
-// INPUT: TurnService.Subagents/StopSubagent observations read on the page's existing poll, product.ProjectSubagents over the window's blocks and pending requests, the sub-agent conversation, the trace view's typed child path, the shared 对话/轨迹 segments and Alva Kit controls
-// OUTPUT: The collapsible "N 个智能体" bar above the composer, one row per current-Turn sub-agent with live status/activity/tokens/elapsed/stop/waiting request, and the sub-agent view (status bar with 对话/轨迹, stop and return; the child's read-only conversation by default, its trace on demand, or the note that its engine keeps no records)
-// POS: [L7 Hub UI] Observation only: entering, leaving or switching views never stops anything; only the row's own 停止 calls the product's per-child stop, which joins the child
 //go:build desktop
 
 package hubdesktop

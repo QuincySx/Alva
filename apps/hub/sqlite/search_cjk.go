@@ -1,6 +1,3 @@
-// INPUT: context, database/sql, unicode and the message index of search.go (hub_message_index rows, hub_events message text, ordinary-session filter)
-// OUTPUT: the CJK character index (contentless FTS5 table of one-character tokens plus guard rows and a cursor), its text/phrase normalization, in-transaction writes and the bounded catch-up pass
-// POS: [L7 Hub product storage] Lets one- and two-character Chinese/Japanese/Korean words use an index over the whole history; derived data that never rewrites hub_events
 package sqlite
 
 import (

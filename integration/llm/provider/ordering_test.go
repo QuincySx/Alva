@@ -1,6 +1,3 @@
-// INPUT: Realistic mixed provider output order and malformed terminal streams
-// OUTPUT: Ordered authoritative blocks and no side effects on failed stream regressions
-// POS: [integration / model transport] Provider-to-kernel acceptance for complete blocks before final response validation
 package provider
 
 import (

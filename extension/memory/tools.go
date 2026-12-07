@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, strings, agent/memory, kernel/abi, llm/wire, platform/system/strictjson.
-// OUTPUT: Session-bound memory search/store/sync/extract Tools.
-// POS: [L4 extension] Actual memory actions require matching host approval and return bounded source references rather than full text.
 package memoryplugin
 
 import (

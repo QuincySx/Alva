@@ -1,6 +1,3 @@
-// INPUT: Explicit workspace-relative compatibility config and native session capabilities.
-// OUTPUT: Cold source inspection and one optional compatibility/subagent contribution per native turn.
-// POS: [L6 application] Opt-in format loading without global discovery or core interface changes.
 package main
 
 import (

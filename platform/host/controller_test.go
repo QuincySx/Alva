@@ -1,6 +1,3 @@
-// INPUT: context, errors, strings, testing, app.Runner contracts, kernel/abi, llm/wire.
-// OUTPUT: Root execution, cancellation, bounded replay and observer ownership regressions.
-// POS: [platform / native execution host] Deterministic no-network host lifecycle tests.
 package host
 
 import (

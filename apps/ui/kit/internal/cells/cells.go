@@ -1,6 +1,3 @@
-// INPUT: Gallery pages and their tests asking for state that outlives a frame (typed text, an open menu, a toggle).
-// OUTPUT: Slot, Text and Reset over one process-wide map keyed by page, axis values and slot name.
-// POS: [L7 Kit] Gallery-only state. It lives in internal so production code can never reach the global map; only kit, kit/blocks and kit/gallery can import it.
 package cells
 
 import (

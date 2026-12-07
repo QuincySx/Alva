@@ -1,6 +1,3 @@
-// INPUT: Stored durable question/binding, interaction Answer validation and explicit MyGo input.
-// OUTPUT: Single/multiple choice and text editors that save an exact answer without continuing execution.
-// POS: [L7 presentation] Keeps drafts in the existing bound wait pane; adds no question or permission protocol.
 //go:build desktop
 
 package hubdesktop

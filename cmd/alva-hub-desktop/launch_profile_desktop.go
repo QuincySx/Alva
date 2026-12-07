@@ -1,6 +1,3 @@
-// INPUT: Installed bundle executable, bounded explicit Resources launch manifest and existing bootstrap external snapshots
-// OUTPUT: No-argument bundle launch options, a shared owner-only (0700) per-user default and approved per-engine PATH without ambient configuration discovery
-// POS: [L7 Hub product] Resolves the installed bundle profile and the data directory shared with explicit --use-app-data launches
 //go:build desktop
 
 package main

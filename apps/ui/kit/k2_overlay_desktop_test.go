@@ -1,6 +1,3 @@
-// INPUT: Kit Popover, Dialog, Sheet, DialogHeader/Footer and the shell components under ui.Tester.
-// OUTPUT: Proof of Esc with focus return, dialog focus lock, scrim dismissal, popover flip, sheet docking and shell geometry and callbacks.
-// POS: [L7 Kit tests] The floating-surface hard requirements of K2; mutation-verified.
 //go:build desktop
 
 package kit

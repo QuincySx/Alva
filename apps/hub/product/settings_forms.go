@@ -1,6 +1,3 @@
-// INPUT: Hub scope/approval policy, optional AppSettingsStore and the product session store
-// OUTPUT: SettingsService (redacted form model with the new-session default tier, section CAS saves, switches, workspace approvals, overrides, reset) and EffectiveSettings
-// POS: [L7 Hub product] The only settings entry for UI; secrets are write-only and saving never starts a process
 package product
 
 import (

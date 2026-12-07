@@ -1,6 +1,3 @@
-// INPUT: Explicit protocol, bounded complete native SSE data events and synchronous chunk consumer
-// OUTPUT: NewDecoder with sticky validation failures and native-terminal-gated one-time Finish
-// POS: [integration / protocol codec] Portable native JSON-to-wire decoding; no HTTP, SSE framing, credentials or execution policy.
 package codec
 
 import (

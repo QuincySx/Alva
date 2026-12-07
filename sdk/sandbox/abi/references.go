@@ -1,6 +1,3 @@
-// INPUT: errors, llm/wire
-// OUTPUT: ReferenceRead/Search, TextPage/Match, ReferenceResult, HistoryRequest/Entry/Page
-// POS: [L0 foundation] Read-only, session-bound reference and historical index DTOs without database or host-path authority.
 package abi
 
 import (

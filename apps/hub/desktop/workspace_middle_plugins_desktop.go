@@ -1,6 +1,3 @@
-// INPUT: Trusted compiled MyGo renderers and document-local product blocks
-// OUTPUT: Per-window MiddlePlugin registration, render scopes and enabled descriptors
-// POS: [L7 Hub UI] Composes native transcript and project Markdown renderers and owns their view lifecycle.
 //go:build desktop
 
 package hubdesktop

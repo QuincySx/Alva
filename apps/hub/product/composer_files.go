@@ -1,6 +1,3 @@
-// INPUT: Explicit composer ownership, selected local files or pasted text, privatefs and immutable Hub file catalog.
-// OUTPUT: Streamed pre-session capture, immutable manifests and authenticated bounded reads/search for every engine.
-// POS: [L7 Hub product] User-selected files grant only exact captured-file access, without source-directory or write authority.
 package product
 
 import (

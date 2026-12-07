@@ -1,6 +1,3 @@
-// INPUT: Saved Hub workspace and active branch, bounded shared project file browsing, and the workspace view owner.
-// OUTPUT: Session-bound directory listings and file indexes, plus the existing value types and matching entry point.
-// POS: [L7 Hub product] Binds project file metadata to the active branch and joins reads through the view owner.
 package product
 
 import (

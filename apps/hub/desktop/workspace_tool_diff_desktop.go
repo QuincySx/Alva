@@ -1,6 +1,3 @@
-// INPUT: Message Stream edit tool blocks, the resource panel's durable tabs and bounded reads, product WorkspaceToolDiff pages, Alva Kit text/notice/empty states and MyGo editor.DiffView.
-// OUTPUT: openToolDiff (one "tool-diff" right-pane tab per edit call) and the tab's content: path, contextual partial-diff indicator with 「打开当前文件」, the diff viewer the Git tab uses, and workspaceToolDiffTexts (partial snippets end in a line feed, shared with the inline edit block).
-// POS: [L7 Hub UI] Shows an edit call's displayed diff in the right pane; saves only the call's location and re-reads committed history, never the diff.
 //go:build desktop
 
 package hubdesktop

@@ -1,6 +1,3 @@
-// INPUT: Existing interaction tool declarations and explicit tool-name variants.
-// OUTPUT: Versioned single-response clarification, parameter and tool-selection contract checks.
-// POS: [application developer tests] Uses the real Alva question schema; no handler, tool or host action is executed.
 package developer
 
 import (

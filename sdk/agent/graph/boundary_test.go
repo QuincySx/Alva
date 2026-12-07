@@ -1,6 +1,3 @@
-// INPUT: Pure SDK graph transform and checkpoint clone callbacks with cancellation/reentrant observation.
-// OUTPUT: No successful late-cancel transform or checkpoint commit, and no callback under checkpoint locks.
-// POS: [L3 capability library] Replaceable callbacks keep ownership and cancellation semantics outside internal locks.
 package graph
 
 import (

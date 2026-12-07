@@ -1,6 +1,3 @@
-// INPUT: context, time, llm/wire
-// OUTPUT: ContextSource, ContextSystem, ContextHooks, ContextHandle, ContextApply and lifecycle values
-// POS: [L1 kernel contracts] Context lifecycle mechanism contracts separated from compression and retrieval policy.
 package abi
 
 import (

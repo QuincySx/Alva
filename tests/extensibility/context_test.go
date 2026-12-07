@@ -1,6 +1,3 @@
-// INPUT: context, errors, strings, sync/atomic, testing, agent/core, kernel/abi, llm/wire
-// OUTPUT: Retrieval-only context extensibility and source failure probes
-// POS: [architecture / executable probes] Replaces context selection through a Plugin without the four-layer Store or compression actions.
 package extensibility_test
 
 import (

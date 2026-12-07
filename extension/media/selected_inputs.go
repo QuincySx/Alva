@@ -1,6 +1,3 @@
-// INPUT: Explicit native-owned selected originals and the existing run lifecycle
-// OUTPUT: Verified image derivatives and a one-request selection using existing media receipts
-// POS: [L4 extension] Input selection reuses the media owner and middleware without registering processing tools
 package media
 
 import (

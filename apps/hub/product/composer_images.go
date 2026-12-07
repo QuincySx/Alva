@@ -1,6 +1,3 @@
-// INPUT: Explicit user-pasted PNG bytes, draft scope, durable file catalog and private capture directory.
-// OUTPUT: Immutable original-byte capture with SHA-256 chunk receipts, or a bounded validation rejection.
-// POS: [L7 Hub product] Pasted images store original bytes only; no compression, model delivery, session or host path grant.
 package product
 
 import (

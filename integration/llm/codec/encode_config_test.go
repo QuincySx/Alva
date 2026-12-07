@@ -1,6 +1,3 @@
-// INPUT: Typed per-request configuration and existing model-family recipes
-// OUTPUT: Correct output/sampling/thinking keys, shallow overrides and disabled tools regressions
-// POS: [integration / protocol codec] Verify settings are honored or explicitly rejected, never silently discarded
 package codec
 
 import (

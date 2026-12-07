@@ -1,6 +1,3 @@
-// INPUT: Connection edits with and without an API key
-// OUTPUT: Optional-key authentication regressions
-// POS: [L7 Hub product tests] Pure connection policy; no network or storage
 package hub
 
 import "testing"

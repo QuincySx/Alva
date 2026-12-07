@@ -1,6 +1,3 @@
-// INPUT: Kit Button/IconButton under ui.Tester with real pointer/keyboard focus, forced states and reduced-motion preferences.
-// OUTPUT: Interaction, geometry and pixel proof; the assertions of hubdesktop's workspace_controls_desktop_test.go for buttons, ported.
-// POS: [L7 Kit tests] No OS window, service write or model execution.
 //go:build desktop
 
 package kit

@@ -1,6 +1,3 @@
-// INPUT: Authenticated owned branch IDs and explicit derivative/selection artifact references
-// OUTPUT: Cold media indices, manifests, fixed-high-water receipts and hash-verified binary previews
-// POS: [L7 Hub product] HTTP evidence transport does not process media, start a model or resubmit selections
 package server
 
 import (

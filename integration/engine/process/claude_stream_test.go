@@ -1,6 +1,3 @@
-// INPUT: An owned helper child speaking Claude Code's stream-json control protocol (control_request can_use_tool, control_response) and typed engine events
-// OUTPUT: Approve, deny, late, duplicate, cancel-with-pending, cancel-request and unsupported-request regressions plus argv/capability proof for the Claude permission channel
-// POS: [integration / native external-engine adapter tests] Frame shapes were captured from claude 2.1.319 against a local fake model server; no user CLI, account or real model is used
 package process
 
 import (
@@ -226,6 +223,7 @@ func kinds(events []engine.Event, kind engine.Kind) []engine.Event {
 }
 
 func TestClaudeStreamCapabilitiesAndArgv(t *testing.T) {
+	t.Parallel()
 	h := newClaudeStreamAdapter(t, "ask", "stream-json")
 	c := h.adapter.Capabilities()
 	if !c.PermissionCallback || c.UserInputCallback || c.Interjection || c.Fork || c.FileInputs || c.SkillInputs || !c.Resume || !c.Cancel {
@@ -253,6 +251,7 @@ func TestClaudeStreamCapabilitiesAndArgv(t *testing.T) {
 }
 
 func TestClaudeStreamApproveIsOneShotAndPromptReachesChildAsUserFrame(t *testing.T) {
+	t.Parallel()
 	h := newClaudeStreamAdapter(t, "ask", "stream-json")
 	run := h.start(t, engine.Request{OwnerID: "owner", Prompt: "do it", Workspace: t.TempDir()})
 	request := run.request(t)
@@ -297,6 +296,7 @@ func TestClaudeStreamApproveIsOneShotAndPromptReachesChildAsUserFrame(t *testing
 }
 
 func TestClaudeStreamDenyReachesChildAndLateClickIsRefused(t *testing.T) {
+	t.Parallel()
 	h := newClaudeStreamAdapter(t, "bash", "stream-json")
 	run := h.start(t, engine.Request{OwnerID: "owner", Prompt: "do it", Workspace: t.TempDir()})
 	request := run.request(t)
@@ -325,6 +325,7 @@ func TestClaudeStreamDenyReachesChildAndLateClickIsRefused(t *testing.T) {
 }
 
 func TestClaudeStreamCancelWithPendingApprovalSettlesAsDeniedAndRefusesLateAllow(t *testing.T) {
+	t.Parallel()
 	h := newClaudeStreamAdapter(t, "hang", "stream-json")
 	run := h.start(t, engine.Request{OwnerID: "owner", Prompt: "do it", Workspace: t.TempDir()})
 	request := run.request(t)
@@ -353,6 +354,7 @@ func TestClaudeStreamCancelWithPendingApprovalSettlesAsDeniedAndRefusesLateAllow
 }
 
 func TestClaudeStreamNativeCancelRequestSettlesTheCard(t *testing.T) {
+	t.Parallel()
 	h := newClaudeStreamAdapter(t, "cancel-request", "stream-json")
 	run := h.start(t, engine.Request{OwnerID: "owner", Prompt: "do it", Workspace: t.TempDir()})
 	request := run.request(t)
@@ -367,6 +369,7 @@ func TestClaudeStreamNativeCancelRequestSettlesTheCard(t *testing.T) {
 }
 
 func TestClaudeStreamDuplicateRequestFailsRunAndNeverDoubleAsks(t *testing.T) {
+	t.Parallel()
 	h := newClaudeStreamAdapter(t, "duplicate", "stream-json")
 	run := h.start(t, engine.Request{OwnerID: "owner", Prompt: "do it", Workspace: t.TempDir()})
 	_ = run.request(t)
@@ -383,6 +386,7 @@ func TestClaudeStreamDuplicateRequestFailsRunAndNeverDoubleAsks(t *testing.T) {
 }
 
 func TestClaudeStreamUnsupportedControlRequestAndQuestionsAreRefusedWithoutCards(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"question"} {
 		h := newClaudeStreamAdapter(t, mode, "stream-json")
 		run := h.start(t, engine.Request{OwnerID: "owner", Prompt: "do it", Workspace: t.TempDir()})
@@ -416,6 +420,7 @@ func TestClaudeStreamUnsupportedControlRequestAndQuestionsAreRefusedWithoutCards
 }
 
 func TestClaudeStreamResumeAndOtherNativeIdentityRules(t *testing.T) {
+	t.Parallel()
 	h := newClaudeStreamAdapter(t, "ask", "stream-json")
 	if _, err := h.adapter.args(engine.Request{ResumeSession: "stream-native", Model: "opus"}, "r"); err != nil {
 		t.Fatal(err)
@@ -433,6 +438,7 @@ func TestClaudeStreamResumeAndOtherNativeIdentityRules(t *testing.T) {
 }
 
 func TestClaudeStreamTooOldBinaryFailsAsTypedStartupWithoutFallback(t *testing.T) {
+	t.Parallel()
 	h := newClaudeStreamAdapter(t, "old-claude", "stream-json")
 	run := h.start(t, engine.Request{OwnerID: "owner", Prompt: "do it", Workspace: t.TempDir()})
 	select {
@@ -449,6 +455,7 @@ func TestClaudeStreamTooOldBinaryFailsAsTypedStartupWithoutFallback(t *testing.T
 }
 
 func TestClaudeStreamOversizedInputIsDeniedNotAsked(t *testing.T) {
+	t.Parallel()
 	h := newClaudeStreamAdapter(t, "big", "stream-json")
 	run := h.start(t, engine.Request{OwnerID: "owner", Prompt: "do it", Workspace: t.TempDir()})
 	events := run.finish(t)

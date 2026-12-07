@@ -1,6 +1,3 @@
-// INPUT: context, errors, sync, unicode/utf8, agent/abi/context/scope, kernel/abi, llm/wire.
-// OUTPUT: ChildFactory, GrantCatalog, ChildRequest, Child, ModelResolver, TemplateRegistry, Templates and Budget.
-// POS: [L4 extension] Harness-owned child execution/budget contracts without native storage or parent-history authority in the SDK.
 package subagent
 
 import (

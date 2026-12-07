@@ -1,6 +1,3 @@
-// INPUT: reflect, sync
-// OUTPUT: Channel, LastValue, EphemeralValue, BinaryOperatorAggregate
-// POS: [L3 capability library] Versioned persistent/ephemeral/reducer graph state channels with explicit copy semantics.
 package graph
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: Valid and invalid script UTF-8, source/output sizes and result unions
-// OUTPUT: Script ABI bounds and recoverable-error shape regressions
-// POS: [L0 foundation] Pure protocol checks without a concrete script engine or host authority
 package abi
 
 import (

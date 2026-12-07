@@ -1,6 +1,3 @@
-// INPUT: Real private session metadata and keyset cursors
-// OUTPUT: Complete bounded home pagination and literal title/workspace search regressions
-// POS: [L7 Hub product] Does not load native facts or execute engines
 package sqlite
 
 import (
@@ -11,6 +8,7 @@ import (
 )
 
 func TestSessionHomeKeysetPagesAndLiteralSearch(t *testing.T) {
+	t.Parallel()
 	store := newStore(t)
 	ctx := context.Background()
 	workspace := t.TempDir()

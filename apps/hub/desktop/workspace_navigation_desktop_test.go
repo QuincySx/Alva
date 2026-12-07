@@ -1,6 +1,3 @@
-// INPUT: Actual SQLite workspace metadata, bounded navigation ports and headless native controls.
-// OUTPUT: Cold project hierarchy, independent cursor paging, stale child receipt isolation and the one-click 「项目文件」 files tab (G2-16) regressions.
-// POS: [L7 Hub UI testing] Exercises saved facts without OS windows, file-body reads, accounts or model execution.
 //go:build desktop
 
 package hubdesktop

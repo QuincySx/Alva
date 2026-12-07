@@ -1,6 +1,3 @@
-// INPUT: context, JSON/crypto/reflect/time, strictjson, portable references and ABI/wire.
-// OUTPUT: ToolConfig, NewTool, ParseQuestion, Ask and bounded inline or retained Receipt.
-// POS: [L4 extension] Ordinary questions need only a Handler; reference-first output and native audit are explicit policies.
 package interaction
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: Real private product SQLite, queued Worker intents and deterministic engine events
-// OUTPUT: Complete Worker routing, FIFO claims, lifecycle and crash recovery regressions
-// POS: [L7 Hub product] No native subprocess, model billing, credentials or in-engine subagent stand-ins
 package sqlite
 
 import (
@@ -14,6 +11,7 @@ import (
 )
 
 func TestTypedWorkerDraftReopenEditOwnershipAndFIFO(t *testing.T) {
+	t.Parallel()
 	directory := filepath.Join(t.TempDir(), "product")
 	s, err := Open(t.Context(), directory)
 	if err != nil {
@@ -135,6 +133,7 @@ func enqueue(t *testing.T, s *Store, lead, team, worker, scope string, claims []
 	return v
 }
 func TestTeamWorkerOwnSessionFIFOAndReversibleBranches(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	ctx := context.Background()
 	lead, team, w1, w2 := teamFixture(t, s)
@@ -201,6 +200,7 @@ func TestTeamWorkerOwnSessionFIFOAndReversibleBranches(t *testing.T) {
 	}
 }
 func TestResourceFairnessLifecycleAndQueuedCancellation(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	ctx := context.Background()
 	lead, team, w1, w2 := teamFixture(t, s)
@@ -262,6 +262,7 @@ func TestResourceFairnessLifecycleAndQueuedCancellation(t *testing.T) {
 }
 
 func TestPinnedWorkerDraftWaitsForItsExactBranchWithoutReservingOtherWorkers(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	ctx := context.Background()
 	lead, team, w1, w2 := teamFixture(t, s)
@@ -299,6 +300,7 @@ func TestPinnedWorkerDraftWaitsForItsExactBranchWithoutReservingOtherWorkers(t *
 	complete(t, s, *actual.Claim, "draft-native")
 }
 func TestTeamCrashRecoveryUnknownNotReplayAndPreservesQueued(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := filepath.Join(t.TempDir(), "private")
 	s, err := Open(ctx, dir)

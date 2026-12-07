@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, errors, io, net/http, net/http/httptest, os, path/filepath, strings, sync/atomic, testing, wazero experimental/sys, sandbox/abi
-// OUTPUT: Real fetch/escalation and descriptor-root race/readonly regressions
-// POS: [platform / WASM host or guest] Tests independent host policy boundaries with actual guest imports and local-only servers.
 package host
 
 import (
@@ -77,6 +74,7 @@ func TestWASIFetchValidatesEveryRedirectAndNeverUsesAmbientProxy(t *testing.T) {
 }
 
 func TestWASIEscalationRequiresOptInApprovalAndRealGrantedDirectory(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name                          string
 		optIn, policy, approve, valid bool
@@ -121,6 +119,7 @@ func TestWASIEscalationRequiresOptInApprovalAndRealGrantedDirectory(t *testing.T
 }
 
 func TestRootedWASIPathRaceCannotReadOutsideGrant(t *testing.T) {
+	t.Parallel()
 	directory := t.TempDir()
 	outside := t.TempDir()
 	if err := os.WriteFile(filepath.Join(outside, "secret"), []byte("outside-marker"), 0600); err != nil {
@@ -180,6 +179,7 @@ func TestRootedWASIPathRaceCannotReadOutsideGrant(t *testing.T) {
 }
 
 func TestWASIHostApprovalFailureIsFatalNotBusinessDenial(t *testing.T) {
+	t.Parallel()
 	request := requestFor(t, true, "escalate")
 	request.Context.Task = "/work"
 	request.Context.Policy.AllowEscalationRequest = true

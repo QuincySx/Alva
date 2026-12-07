@@ -1,6 +1,3 @@
-// INPUT: Headless native controls and an actual embeddable loopback Gateway
-// OUTPUT: Explicit start/stop controls retain copyable credentials without invoking the model
-// POS: [L7 Hub product] Native Gateway control acceptance does not imply OS visual verification.
 //go:build desktop
 
 package hubdesktop

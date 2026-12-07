@@ -1,6 +1,3 @@
-// INPUT: Project-owned Pi RPC subprocess, fixed bridge source and private temporary native files
-// OUTPUT: Pre-execution allow/deny, free-text question, exact resume and cancellation regressions
-// POS: [integration / native external-engine adapter] Deterministic protocol tests never start user CLIs or account-backed models
 package process
 
 import (
@@ -234,6 +231,7 @@ func piRPCFixture(t *testing.T, mode string) (*Adapter, string, map[string]strin
 }
 
 func TestPiRPCApprovalPrecedesActualWriteAndDenialHasNoEffect(t *testing.T) {
+	t.Parallel()
 	for _, allow := range []bool{false, true} {
 		t.Run(fmt.Sprint(allow), func(t *testing.T) {
 			a, _, env := piRPCFixture(t, "approval")
@@ -288,6 +286,7 @@ func TestPiRPCApprovalPrecedesActualWriteAndDenialHasNoEffect(t *testing.T) {
 	}
 }
 func TestPiRPCQuestionIsSeparateAndAnswerEchoesAreRedacted(t *testing.T) {
+	t.Parallel()
 	a, directory, _ := piRPCFixture(t, "question")
 	var questions int
 	var events []engine.Event
@@ -338,6 +337,7 @@ func TestPiRPCQuestionIsSeparateAndAnswerEchoesAreRedacted(t *testing.T) {
 }
 
 func TestPiRPCCompletedPrivateMessagesRemainWholeAndReadable(t *testing.T) {
+	t.Parallel()
 	for _, size := range []int{20 << 10, 80 << 10} {
 		t.Run(fmt.Sprint(size), func(t *testing.T) {
 			mode := "question-20k"
@@ -405,6 +405,7 @@ func TestPiRPCCompletedPrivateMessagesRemainWholeAndReadable(t *testing.T) {
 }
 
 func TestPiRPCLargePublicCompletionDoesNotRepeatPublishedDeltas(t *testing.T) {
+	t.Parallel()
 	a, _, _ := piRPCFixture(t, "long-public")
 	var text strings.Builder
 	var outcome engine.Outcome
@@ -425,6 +426,7 @@ func TestPiRPCLargePublicCompletionDoesNotRepeatPublishedDeltas(t *testing.T) {
 	}
 }
 func TestPiRPCMissingBridgeAndForeignStateCannotSubmitPrompt(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"no-ready", "foreign-id", "foreign-file"} {
 		t.Run(mode, func(t *testing.T) {
 			a, _, env := piRPCFixture(t, mode)
@@ -448,6 +450,7 @@ func TestPiRPCMissingBridgeAndForeignStateCannotSubmitPrompt(t *testing.T) {
 	}
 }
 func TestPiRPCNativeProtocolFailureCannotBecomeSuccess(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"bad-nonce", "native-error", "after-settled"} {
 		t.Run(mode, func(t *testing.T) {
 			a, _, _ := piRPCFixture(t, mode)
@@ -468,6 +471,7 @@ func TestPiRPCNativeProtocolFailureCannotBecomeSuccess(t *testing.T) {
 	}
 }
 func TestPiRPCStopJoinsAndOldReplyCannotAuthorizeNextRun(t *testing.T) {
+	t.Parallel()
 	a, _, env := piRPCFixture(t, "approval")
 	request := engine.Request{OwnerID: "owner", Workspace: t.TempDir(), Prompt: "wait for permission"}
 	permission := make(chan engine.Event, 1)
@@ -564,6 +568,7 @@ func TestPiRPCStopJoinsAndOldReplyCannotAuthorizeNextRun(t *testing.T) {
 	}
 }
 func TestPiOwnedBridgeRejectsChangedSourceBeforeProcess(t *testing.T) {
+	t.Parallel()
 	a, _, env := piRPCFixture(t, "approval")
 	path, err := a.piBridge()
 	if err != nil {
@@ -581,6 +586,7 @@ func TestPiOwnedBridgeRejectsChangedSourceBeforeProcess(t *testing.T) {
 }
 
 func TestPiRPCLargeNativeImageRecordsDoNotDuplicateBase64InJournal(t *testing.T) {
+	t.Parallel()
 	a, directory, _ := piRPCFixture(t, "images")
 	path := filepath.Join(t.TempDir(), "selected.png")
 	a.config.Env["ALVA_PI_IMAGE"] = path
@@ -618,6 +624,7 @@ func TestPiRPCLargeNativeImageRecordsDoNotDuplicateBase64InJournal(t *testing.T)
 }
 
 func TestPiRPCStopJoinsWhileReadingAnIncompleteLargeRecord(t *testing.T) {
+	t.Parallel()
 	a, _, env := piRPCFixture(t, "partial-large")
 	done := make(chan error, 1)
 	started := make(chan string, 1)

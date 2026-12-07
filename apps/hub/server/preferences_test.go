@@ -1,6 +1,3 @@
-// INPUT: Authenticated HTTP, shared product preferences and selected local SQLite storage.
-// OUTPUT: Cold cross-observer persistence, strict transport and sanitized failure regressions.
-// POS: [L7 transport tests] Verifies application preferences without creating a session or invoking a model.
 package server
 
 import (
@@ -36,6 +33,7 @@ func preferencesRemainCold(t *testing.T, f *fixture) {
 }
 
 func TestHTTPPreferencesShareCommittedServiceAndSelectedSQLite(t *testing.T) {
+	t.Parallel()
 	var calls atomic.Int32
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		calls.Add(1)
@@ -81,6 +79,7 @@ func TestHTTPPreferencesShareCommittedServiceAndSelectedSQLite(t *testing.T) {
 }
 
 func TestHTTPPreferencesAuthenticateAndRejectStrictInvalidRequests(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, bootstrap.Config{OpenStores: bootstrap.LocalStores, Demo: true})
 	for _, method := range []string{http.MethodGet, http.MethodPatch} {
 		for _, test := range []struct {
@@ -146,6 +145,7 @@ func (s *unavailablePreferences) UpdatePreferences(ctx context.Context, update h
 }
 
 func TestHTTPPreferencesBackendFailureIsSanitizedAndKeepsCommittedCache(t *testing.T) {
+	t.Parallel()
 	var selected *unavailablePreferences
 	f := newFixture(t, bootstrap.Config{
 		Demo: true,

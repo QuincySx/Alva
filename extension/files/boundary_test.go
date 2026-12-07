@@ -1,6 +1,3 @@
-// INPUT: Real temporary workspace and standalone native file Tools without harness schema middleware.
-// OUTPUT: Null/duplicate/invalid-Unicode writes reject before changing existing file bytes.
-// POS: [L4 extension] File Tool owned validation preserves exact user content independently of the harness recipe.
 package files
 
 import (

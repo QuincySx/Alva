@@ -1,6 +1,3 @@
-// INPUT: Explicit connection edits (single key or ordered key list), exact model identities and standard value validation.
-// OUTPUT: Redacted connection values (key hints, catalog/operator model context-window declarations), optimistic CRUD, optional request-bound creation receipts, last-test records, revision-bound routes and the default same-origin catalog derivation.
-// POS: [L7 Hub product] Shared connection policy without provider, credential discovery or execution dependencies.
 package hub
 
 import (

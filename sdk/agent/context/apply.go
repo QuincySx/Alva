@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, errors, fmt, strings, time, kernel/abi, llm/wire
-// OUTPUT: DefaultApply, Externalizer, SafeWindow
-// POS: [L3 capability library] Applies context injections and real compression/externalization to detached provider-bound messages.
 package agentcontext
 
 import (
@@ -289,36 +286,4 @@ func safeRange(messages []wire.Message, from, to int) (int, int) {
 			return from, to
 		}
 	}
-}
-func repairToolPairs(messages []wire.Message) []wire.Message {
-	calls := make(map[string]bool)
-	results := make(map[string]bool)
-	for _, message := range messages {
-		for _, block := range message.Content {
-			if block.ToolCall != nil {
-				calls[block.ToolCall.ID] = true
-			}
-			if block.ToolResult != nil {
-				results[block.ToolResult.CallID] = true
-			}
-		}
-	}
-	var kept []wire.Message
-	for _, message := range messages {
-		var content []wire.ContentBlock
-		for _, block := range message.Content {
-			if block.ToolCall != nil && !results[block.ToolCall.ID] {
-				continue
-			}
-			if block.ToolResult != nil && !calls[block.ToolResult.CallID] {
-				continue
-			}
-			content = append(content, block)
-		}
-		if len(content) > 0 {
-			message.Content = content
-			kept = append(kept, message)
-		}
-	}
-	return kept
 }

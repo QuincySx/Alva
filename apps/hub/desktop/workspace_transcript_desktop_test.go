@@ -1,6 +1,3 @@
-// INPUT: Actual private native record storage, product TranscriptService/TraceService pages, cold Inspector adapter and headless MyGo transcript controls.
-// OUTPUT: Canonical light/dark message geometry, tool blocks opening their trace step, stale binding rejection and scroll-driven paging.
-// POS: [L7 Hub UI tests] Exercises retained original evidence without launching a model, process or OS window.
 //go:build desktop
 
 package hubdesktop

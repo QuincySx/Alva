@@ -1,6 +1,3 @@
-// INPUT: The approval binding JSON before and after Effect.Billable existed
-// OUTPUT: Regression that a non-billable Effect serializes exactly as the old shape
-// POS: [harness/durable test] Saved approvals bind the serialized Effect; a new field must not orphan them
 package durable
 
 import (

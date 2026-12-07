@@ -1,6 +1,3 @@
-// INPUT: Admitted composer media selections, session-scoped references and authenticated captured originals
-// OUTPUT: A native media source resolver for attachments explicitly submitted in this native session
-// POS: [L7 Hub assembly] Retains only the selection on send and materializes native provenance on demand
 package bootstrap
 
 import (

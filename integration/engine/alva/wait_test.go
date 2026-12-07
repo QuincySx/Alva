@@ -1,6 +1,3 @@
-// INPUT: Optional committed waiting runners and actual adapter ownership/error boundaries.
-// OUTPUT: Exclusive waiting receipts only after cleanup, strict no-prompt continuation and cancellation regressions.
-// POS: [L7 adapter acceptance] Fault injection verifies the engine protocol; full Hub tests exercise real Agents.
 package alva
 
 import (

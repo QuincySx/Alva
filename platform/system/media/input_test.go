@@ -1,6 +1,3 @@
-// INPUT: Real private byte snapshot, owned helper process and explicit read-only stdin
-// OUTPUT: Seek/read-only transport, no pathname reopen, original bytes and actual last-handle cleanup regressions
-// POS: [platform / OS primitive] Decoder input capabilities are verified independently of FFmpeg installation and paid services.
 package media
 
 import (

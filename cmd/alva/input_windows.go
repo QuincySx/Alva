@@ -1,6 +1,3 @@
-// INPUT: Explicit sole-reader Windows stdin file/pipe and caller cancellation
-// OUTPUT: Native direct REPL/approval file lines; explicit unsupported console and pinned-shell trampoline
-// POS: [L6 application] Windows pipeline input is real; no uncancellable cooked-console read or pathname substitute for pinned shell authority.
 //go:build windows
 
 package main

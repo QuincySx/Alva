@@ -1,6 +1,3 @@
-// INPUT: Shared chat presentation, MyGo UI and product-owned diagnostic hooks
-// OUTPUT: directView with direct-product framing and private diagnostic wiring
-// POS: [L6 application] Direct window copy and diagnostics stay outside the shared chat controls.
 //go:build desktop
 
 package desktop

@@ -1,6 +1,3 @@
-// INPUT:  testing, errors, strings
-// OUTPUT: headless presentation state transition regression tests
-// POS: [L6 application]    Native foundation tests independent from MyGo and platform libraries
 package chat
 
 import (

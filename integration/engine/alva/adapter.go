@@ -1,6 +1,3 @@
-// INPUT: context, crypto/rand, encoding/json, sync, harness.Runner, engine, shared record redaction, kernel/abi, llm/wire
-// OUTPUT: Adapter, explicit native-session RunnerFactory/FactoryOptions and independent Descriptor
-// POS: [L7 Alva product adapter] Complete Alva harness bridge preserving qualified native facts, bounded tool evidence/display, cache-aware usage, context reports, scoped cancellation and the running execution's sub-agent controller
 package alva
 
 import (

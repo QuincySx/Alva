@@ -1,6 +1,3 @@
-// INPUT: Authenticated local HTTP, saved workspace and explicit project convention config.
-// OUTPUT: Cold opt-in/disable, strict path/body rejection and unrelated-setting isolation.
-// POS: [L7 transport] Exercises the shared product control without starting a model or exposing host paths.
 package server
 
 import (
@@ -16,6 +13,7 @@ import (
 )
 
 func TestHTTPCompatibilityConfigIsColdAndWorkspaceConfined(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, bootstrap.Config{OpenStores: bootstrap.LocalStores, Demo: true})
 	s := create(t, f, "compatibility HTTP")
 	if err := os.WriteFile(filepath.Join(s.Workspace, "compat.json"), []byte(`{"version":1,"rules":["agents"]}`), 0600); err != nil {

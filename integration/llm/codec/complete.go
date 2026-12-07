@@ -1,6 +1,3 @@
-// INPUT: Complete native JSON responses and explicit byte/tool/argument limits.
-// OUTPUT: Private native success/finish and complete-tool validation before raw forwarding or conversion.
-// POS: [integration / protocol codec] Non-stream completion is proven by native status, never HTTP success or EOF alone.
 package codec
 
 import (

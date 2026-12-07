@@ -1,6 +1,3 @@
-// INPUT: Concrete DTO and arbitrary protocol JSON byte fixtures
-// OUTPUT: Duplicate/key-case/Unicode/depth/null denial, unknown-protocol-field preservation and single-pass DecodeObject regressions
-// POS: [platform / host primitive] Shared input ambiguity acceptance without HTTP, credentials, model calls or product state
 package strictjson
 
 import (

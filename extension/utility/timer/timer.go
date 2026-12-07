@@ -1,6 +1,3 @@
-// INPUT: bytes, context, encoding/json, errors, io, time, kernel/abi and llm/wire
-// OUTPUT: NewTool returning a portable cancellable sleep Tool
-// POS: [L4 extension] Stateless waiting uses only the caller's context, without native storage, permissions, services or a new Plugin lifecycle.
 package timer
 
 import (

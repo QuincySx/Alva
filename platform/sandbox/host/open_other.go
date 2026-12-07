@@ -1,6 +1,3 @@
-// INPUT: errors
-// OUTPUT: nativeOpenFlags
-// POS: [platform / WASM host or guest] Fail-closed file access on hosts without the verified nonblocking directory adapter.
 //go:build !unix && !windows
 
 package host

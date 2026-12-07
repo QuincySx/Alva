@@ -1,6 +1,3 @@
-// INPUT: Real saved-session indexes with deterministic read failures/barriers and native controls.
-// OUTPUT: Pagination commit/retry, stale candidate, hidden-owner settlement and background refresh regressions.
-// POS: [L7 Hub UI testing] Read-only fixtures preserve session/draft/execution identities without accounts or OS windows.
 //go:build desktop
 
 package hubdesktop

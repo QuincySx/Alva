@@ -1,6 +1,3 @@
-// INPUT: bytes/context/json/errors/io/fs/reflect/strings/utf8, Skill Repository, ReferenceBackend, core/ABI/wire
-// OUTPUT: Plugin, New, Tools, Register
-// POS: [L4 extension] Skill prompt/tool wrapper with reference-first progressive loading and no script execution
 package skillextension
 
 import (

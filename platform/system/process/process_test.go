@@ -1,6 +1,3 @@
-// INPUT: testing, local owned helper child and explicit process configuration
-// OUTPUT: Environment isolation, natural exit, cancellation and EOF-not-exit regressions
-// POS: [platform / OS primitive] Local-only native process ownership acceptance without running user commands
 package process
 
 import (

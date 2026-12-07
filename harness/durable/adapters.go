@@ -1,6 +1,3 @@
-// INPUT: context, JSON/errors, interaction, agent/security and kernel/abi.
-// OUTPUT: Durable approval/question handlers, typed resolution validation and explicit external requests.
-// POS: [L5 optional harness] Binds approval once to an exact action and clarification once to an exact question across restarts.
 package durable
 
 import (

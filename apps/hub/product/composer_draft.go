@@ -1,6 +1,3 @@
-// INPUT: Explicit Send with frozen composer preparations and explicit branch-pinned DraftID/version selections.
-// OUTPUT: Shared command/Skill revalidation, real next-turn Plan choice and normal Submit/Worker admission.
-// POS: [L7 Hub product] Serializes selection validation with product draft admission; no second execution or storage path.
 package product
 
 import (

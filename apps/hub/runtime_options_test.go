@@ -1,6 +1,3 @@
-// INPUT: Durable product preference admission, conservative engine declarations and a request-recording runtime.
-// OUTPUT: Frozen model options routed into actual requests and unsupported adapters rejected before Execute.
-// POS: [L7 Hub testing] Product attempt snapshots drive execution without widening the six-method execution store.
 package hub_test
 
 import (

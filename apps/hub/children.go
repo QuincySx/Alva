@@ -1,6 +1,3 @@
-// INPUT: context, errors, engine ChildRun/ChildController and the Runtime's actual active owners
-// OUTPUT: Runtime.ChildRuns live sub-agent observation, Runtime.StopChild bound to an observed execution identity, ChildRunsView and ErrChildControlUnsupported
-// POS: [L7 Hub core] Routes the live sub-agent view and per-child stop to the physical execution owner; observation never starts, keeps or stops execution
 package hub
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: Explicit session/account/model overrides and existing model option validation.
-// OUTPUT: Bounded session override snapshots, CAS edits and a shared storage capability.
-// POS: [L7 Hub product] Overrides affect future Attempts; admitted execution recipes remain immutable.
 package hub
 
 import (

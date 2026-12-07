@@ -1,6 +1,3 @@
-// INPUT: Saved product routing/settings, confined managed Skills and explicit composer selections
-// OUTPUT: Bounded command/Skill catalog, cold details and revalidated next-submit preparations
-// POS: [L7 Hub product] Product draft intents and Skill references; selection never sends, enables or executes
 package product
 
 import (

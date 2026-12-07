@@ -1,6 +1,3 @@
-// INPUT: Tool execution contexts and equivalent, ambiguous or changed JSON arguments.
-// OUTPUT: Canonical approval comparison and actual pointer binding regressions.
-// POS: [L5 optional harness test] Protects exact authorization semantics when harmless serialization changes across model calls.
 package durable
 
 import (

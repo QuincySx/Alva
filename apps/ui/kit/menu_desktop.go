@@ -1,6 +1,3 @@
-// INPUT: Alva MenuItem (Default/Hover/Selected/Disabled/Danger/Focus/SelectedFocus/SelectedDisabled), the popover recipe, MyGo PopoverBase and FocusGroup.
-// OUTPUT: Menu: a popover menu with roving focus (Up/Down/Home/End), type-ahead, Escape close, focus return and disabled-item skipping.
-// POS: [L7 Kit] Written when MyGo 0.7.4 had no MenuBase (v0.9.1 has one; adopting it is a separate change); items are ButtonBase rows in a vertical FocusGroup, so Tab and arrows share one stop. Its own PopoverMenu is the documented fallback if this regresses.
 //go:build desktop
 
 package kit

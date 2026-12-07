@@ -1,6 +1,3 @@
-// INPUT: Owned Hub stdin file/pipe and shared Windows non-readahead line transport
-// OUTPUT: Native file line binding with actual cancellation and preserved REPL/approval policies
-// POS: [L7 CLI entry] Closing a synchronous Windows console/pipe handle is not used to fake reader completion.
 //go:build windows
 
 package main

@@ -1,6 +1,3 @@
-// INPUT: Product TranscriptService pages of table replies (JSON blocks and Markdown pipe tables), the actual NativePage renderer, MyGo's Markdown parser and headless frames
-// OUTPUT: Native grid with title/caption, numeric right alignment, click and keyboard sorting, Markdown/CSV copy, load-more rows, truncation notice, invalid/streaming/unclosed fallbacks, pipe-table edge cases through the same renderer, wide/narrow/dark frames, bounded cache, trace raw text and an opt-in scroll frame gate
-// POS: [L7 Hub UI tests] Table data blocks in the Message Stream without a model, process or OS window
 //go:build desktop
 
 package hubdesktop

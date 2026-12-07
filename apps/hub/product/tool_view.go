@@ -1,6 +1,3 @@
-// INPUT: strconv, strings, unicode/utf8 and the engine's normalized tool displays on committed tool events
-// OUTPUT: ToolView (display folded across a call's events), ToolBody/ToolJump, ToolTail and ToolLineSummary for Message Stream blocks
-// POS: [L7 Hub product] Turns adapter-normalized tool displays into block views and owns cross-block rules; knows no tool or engine names
 package product
 
 import (

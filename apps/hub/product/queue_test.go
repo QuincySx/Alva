@@ -1,6 +1,3 @@
-// INPUT: A scripted stub engine (with and without interjection) registered in a real product service with private SQLite stores
-// OUTPUT: Queue dispatch after success, pause after failure/stop, interjection delivery/downgrade/requeue, single dispatch under a race and stale-execution regressions
-// POS: [L7 Hub product] Proves the product rules around the queue: when it starts the next Turn, when it stays paused, and that a message is sent exactly once
 package product
 
 import (
@@ -224,6 +221,7 @@ func queuedTexts(t *testing.T, s *HubService, id string) []string {
 }
 
 func TestQueueStartsTheHeadOnlyAfterASuccessfulTurn(t *testing.T) {
+	t.Parallel()
 	stub := &stubEngine{caps: engine.Capabilities{Resume: true, Cancel: true, Streaming: true}, started: make(chan string, 8), gate: make(chan struct{}, 8)}
 	s, c := queueFixture(t, stub)
 	ctx := context.Background()
@@ -264,6 +262,7 @@ func TestQueueStartsTheHeadOnlyAfterASuccessfulTurn(t *testing.T) {
 }
 
 func TestQueueStaysPausedAfterAFailureOrAStopUntilTheUserResumes(t *testing.T) {
+	t.Parallel()
 	for _, outcome := range []engine.Outcome{engine.Failed, engine.Cancelled} {
 		t.Run(string(outcome), func(t *testing.T) {
 			stub := &stubEngine{caps: engine.Capabilities{Resume: true, Cancel: true}, started: make(chan string, 8), gate: make(chan struct{}, 8), outcome: outcome}
@@ -310,6 +309,7 @@ func TestQueueStaysPausedAfterAFailureOrAStopUntilTheUserResumes(t *testing.T) {
 }
 
 func TestInterjectDowngradesToTheQueueWhenTheEngineCannotTakeIt(t *testing.T) {
+	t.Parallel()
 	stub := &stubEngine{caps: engine.Capabilities{Resume: true, Cancel: true}, started: make(chan string, 8), gate: make(chan struct{}, 8)}
 	s, c := queueFixture(t, stub)
 	ctx := context.Background()
@@ -341,6 +341,7 @@ func TestInterjectDowngradesToTheQueueWhenTheEngineCannotTakeIt(t *testing.T) {
 }
 
 func TestInterjectionIsHandedToTheEngineAndLeavesTheQueueOnItsReceipt(t *testing.T) {
+	t.Parallel()
 	stub := &stubEngine{caps: engine.Capabilities{Resume: true, Cancel: true, Interjection: true}, started: make(chan string, 8), gate: make(chan struct{}, 8), deliver: true}
 	s, c := queueFixture(t, stub)
 	ctx := context.Background()
@@ -376,6 +377,7 @@ func TestInterjectionIsHandedToTheEngineAndLeavesTheQueueOnItsReceipt(t *testing
 }
 
 func TestUndeliveredInterjectionReturnsToTheQueueAndIsSentOnce(t *testing.T) {
+	t.Parallel()
 	stub := &stubEngine{caps: engine.Capabilities{Resume: true, Cancel: true, Interjection: true}, started: make(chan string, 8), gate: make(chan struct{}, 8), deliver: false}
 	s, c := queueFixture(t, stub)
 	ctx := context.Background()
@@ -404,6 +406,7 @@ func TestUndeliveredInterjectionReturnsToTheQueueAndIsSentOnce(t *testing.T) {
 }
 
 func TestManualSendAndExitDispatchRaceStartsExactlyOneTurn(t *testing.T) {
+	t.Parallel()
 	stub := &stubEngine{caps: engine.Capabilities{Resume: true, Cancel: true}, started: make(chan string, 8), gate: make(chan struct{}, 8)}
 	s, c := queueFixture(t, stub)
 	ctx := context.Background()
@@ -436,6 +439,7 @@ func TestManualSendAndExitDispatchRaceStartsExactlyOneTurn(t *testing.T) {
 }
 
 func TestQueueRefusesInvalidAndOverflowingInput(t *testing.T) {
+	t.Parallel()
 	stub := &stubEngine{caps: engine.Capabilities{Resume: true}, started: make(chan string, 8), gate: make(chan struct{}, 8)}
 	s, c := queueFixture(t, stub)
 	ctx := context.Background()
@@ -469,6 +473,7 @@ func TestQueueRefusesInvalidAndOverflowingInput(t *testing.T) {
 }
 
 func TestQueueOnAnIdleConversationStartsAtOnceUnlessPaused(t *testing.T) {
+	t.Parallel()
 	stub := &stubEngine{caps: engine.Capabilities{Resume: true, Cancel: true}, started: make(chan string, 8), gate: make(chan struct{}, 8)}
 	s, c := queueFixture(t, stub)
 	ctx := context.Background()
@@ -510,6 +515,7 @@ func TestQueueOnAnIdleConversationStartsAtOnceUnlessPaused(t *testing.T) {
 }
 
 func TestBlankMessagesAreRefusedBeforeTheyReachTheStore(t *testing.T) {
+	t.Parallel()
 	stub := &stubEngine{caps: engine.Capabilities{Resume: true, Cancel: true, Interjection: true}, started: make(chan string, 8), gate: make(chan struct{}, 8)}
 	s, c := queueFixture(t, stub)
 	ctx := context.Background()
@@ -541,6 +547,7 @@ func TestBlankMessagesAreRefusedBeforeTheyReachTheStore(t *testing.T) {
 }
 
 func TestEditAcceptsAnOrdinaryLongPrompt(t *testing.T) {
+	t.Parallel()
 	stub := &stubEngine{caps: engine.Capabilities{Resume: true, Cancel: true}, started: make(chan string, 8), gate: make(chan struct{}, 8)}
 	s, c := queueFixture(t, stub)
 	first := sendOnce(t, stub, s, c.ID, "first")

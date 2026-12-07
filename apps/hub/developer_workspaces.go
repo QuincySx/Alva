@@ -1,6 +1,3 @@
-// INPUT: Explicit imported repositories, approved Git worktree facts and bounded conversation-tab metadata.
-// OUTPUT: Repository/tab DTOs, validation, durable ports and atomic first-Send admission contract.
-// POS: [L7 Hub product] Developer navigation and view metadata stay separate from execution authority and resource tabs.
 package hub
 
 import (

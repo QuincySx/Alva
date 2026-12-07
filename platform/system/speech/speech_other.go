@@ -1,6 +1,3 @@
-// INPUT: Explicit local dictation requests on platforms without a native adapter.
-// OUTPUT: Truthful unsupported capability; no microphone or network use.
-// POS: [platform / OS primitive] Platform boundary for local speech recognition.
 //go:build !darwin
 
 package speech

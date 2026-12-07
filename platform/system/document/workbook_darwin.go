@@ -1,6 +1,3 @@
-// INPUT: Verified read-only workbook descriptor and the macOS Office Quick Look generator.
-// OUTPUT: Worksheet names and formatted cell values from inert local preview tables.
-// POS: [platform / OS primitive] Runs the system reader in an owned process and discards its private output.
 //go:build darwin
 
 package document

@@ -1,6 +1,3 @@
-// INPUT: Committed companion/group facts, separate group drafts, Foundation controls and explicit shared product actions.
-// OUTPUT: Live/deleted discovery, receipt-bound scope changes, isolated keyset history and explicit execution controls.
-// POS: [L7 Hub UI] Opening or editing never executes; finite group rounds and private chats retain their original Hub owners.
 //go:build desktop
 
 package hubdesktop

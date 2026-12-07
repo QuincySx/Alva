@@ -1,6 +1,3 @@
-// INPUT: Explicitly loaded project bytes, parsed projectfiles fields and MyGo virtual tables.
-// OUTPUT: A read-only byte viewer with hexadecimal offsets, byte values, printable ASCII and known format fields.
-// POS: [L7 Hub UI] Renders the active revision's loaded ranges and caches view state with the file.
 //go:build desktop
 
 package hubdesktop

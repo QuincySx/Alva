@@ -1,6 +1,3 @@
-// INPUT: Ordered key edits applied to a saved connection with synthetic keys.
-// OUTPUT: Regressions for reorder/remove/add/keep, bounds, exclusive edit modes, redacted hints and legacy single-key edits.
-// POS: [L7 Hub product tests] Pure connection policy; no network or storage
 package hub
 
 import (

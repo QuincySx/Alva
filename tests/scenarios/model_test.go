@@ -1,6 +1,3 @@
-// INPUT: net/http/httptest, OpenAI-compatible chat and Anthropic Messages SSE wire formats
-// OUTPUT: fakeModel, a scripted local model server that replays real protocol streams turn by turn and records every request
-// POS: [scenario harness] The only replaced component of the real Hub assembly; it speaks the actual provider protocols.
 package scenarios
 
 import (

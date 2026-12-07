@@ -1,6 +1,3 @@
-// INPUT: Explicit microphone intent, owned system-local speech recognition and page/session draft identity.
-// OUTPUT: Independent recording Stop/Cancel, joined cleanup and bounded draft-only transcript adoption.
-// POS: [L7 Hub UI] Voice never sends, stops an Agent, changes session or replaces an edited draft.
 //go:build desktop
 
 package hubdesktop

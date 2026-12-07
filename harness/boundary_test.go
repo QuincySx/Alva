@@ -1,6 +1,3 @@
-// INPUT: Real native repositories, foreign same-ID logs and a Builder mutated from a Plugin identity callback.
-// OUTPUT: Native recipe authority and fixed per-build harness recipe regressions.
-// POS: [L5 harness] Assembly callbacks cannot borrow native session authority or alter the build already in progress.
 package harness
 
 import (

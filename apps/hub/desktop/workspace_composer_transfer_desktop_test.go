@@ -1,6 +1,3 @@
-// INPUT: Real MyGo clipboard/drop events, generated PNG bytes and disposable file/catalog fixtures.
-// OUTPUT: Explicit-only paste/drop, format priority, guarded providers and durable reference restore regressions.
-// POS: [L7 Hub UI acceptance] Uses real controls and shared storage without windows, user files or model accounts.
 //go:build desktop
 
 package hubdesktop

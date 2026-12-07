@@ -1,6 +1,3 @@
-// INPUT: Protocol-specific process implementations
-// OUTPUT: Closed table of the built-in subprocess drivers
-// POS: [integration / engine] Selects argv and frame translation without sharing vendor protocol assumptions.
 package process
 
 import (

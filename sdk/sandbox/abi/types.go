@@ -1,6 +1,3 @@
-// INPUT: encoding/json, errors, net/url, strings, unicode/utf8, llm/wire
-// OUTPUT: Version, operation/limit constants, Context, ModelRequest/Response, FetchRequest/Response, EscalationRequest/Response, AuditEvent
-// POS: [L0 foundation] Pure bounded capability messages shared by native hosts and WASIp1 guests.
 package abi
 
 import (

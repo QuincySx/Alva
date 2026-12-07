@@ -1,6 +1,3 @@
-// INPUT: The search dialog's submitted query, product SearchService message pages, index progress and the shared navigation owner with its transcript anchor.
-// OUTPUT: Message result section (title, archived mark, time, highlighted snippet), load-more paging, empty state and the open-at-message jump.
-// POS: [L7 Hub UI] Renders committed message hits only; every read is one bounded page, and opening reuses the transcript Around window.
 //go:build desktop
 
 package hubdesktop

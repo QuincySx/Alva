@@ -1,6 +1,3 @@
-// INPUT: Bounded committed transcript blocks (attempt outcome and committed attempt span), explicit public message phases and existing typed tool disclosures.
-// OUTPUT: Window-local process/tool-group disclosure with a quiet inset guide, committed elapsed/working summaries, paged calls and preserved independent detail selection.
-// POS: [L7 Hub UI] Presentation only; opening, closing or paging never executes, retries or stops an Agent.
 //go:build desktop
 
 package hubdesktop

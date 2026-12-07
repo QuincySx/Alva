@@ -1,6 +1,3 @@
-// INPUT: Actual native SQLite sessions past the 4096-record and 64 MiB whole-history budgets, short in-flight sessions and AEP state callbacks
-// OUTPUT: Bounded recent-window get_messages/count_tokens regressions with truncation markers, no poisoning and unchanged short-session pages
-// POS: [L4 extension] Proves AEP state reads never load the whole native session while keeping complete short-session results.
 package loader
 
 import (

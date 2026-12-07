@@ -1,6 +1,3 @@
-// INPUT: Explicit selected workspace, existing managed Skill repository and exact frozen preparation sources.
-// OUTPUT: Pre-session composer catalogs/selections and branch-bound typed Skill inputs on explicit Send.
-// POS: [L7 product service] Reuses project Skill parsing and confinement without global scans or enabling a whole catalog.
 package product
 
 import (

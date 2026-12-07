@@ -1,6 +1,3 @@
-// INPUT: The small blocks (RunStatus, TaskRow, ConnectionRow, ModelRow, MessageHeader, Citation, Attachment, CodeBlock) under ui.Tester.
-// OUTPUT: Interaction, naming, gating and pixel proof for each.
-// POS: [L7 Kit blocks tests] Callbacks are asserted through counters; accessible names through the kit audit and Tester.Find by label.
 //go:build desktop
 
 package blocks

@@ -1,6 +1,3 @@
-// INPUT: The page's existing optional diagnostic logger, ordinary desktop builds only
-// OUTPUT: Trace logger resolution that stays inert when no diagnostic owner exists
-// POS: [L7 Hub UI] Reuses the app-owned logger only; adds no setting, env flag, output channel or behavior.
 //go:build desktop && !e2e
 
 package hubdesktop

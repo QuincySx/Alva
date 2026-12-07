@@ -1,6 +1,3 @@
-// INPUT: Documented model catalog response shapes, product connection SQLite and the shared connection policy
-// OUTPUT: Catalog context-window parsing and saved route window resolution regressions
-// POS: [L7 product service testing] A window is used only when a catalog states it explicitly or the operator entered it.
 package product
 
 import (
@@ -12,6 +9,7 @@ import (
 )
 
 func TestCatalogContextWindowOnlyFromExplicitDocumentedFields(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		protocol, body string
 		want           int
@@ -41,6 +39,7 @@ func TestCatalogContextWindowOnlyFromExplicitDocumentedFields(t *testing.T) {
 }
 
 func TestSavedRouteWindowPrefersTheCatalogStatement(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, err := productsqlite.Open(ctx, filepath.Join(t.TempDir(), "private"))
 	if err != nil {

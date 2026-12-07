@@ -1,6 +1,3 @@
-// INPUT: Real session history, duplicate read receipts and repeated opens of one product database.
-// OUTPUT: Verifies first-use history suppression and persistent independent unread/read results.
-// POS: [L7 SQLite tests] No external Agent or account is required.
 package sqlite
 
 import (
@@ -11,6 +8,7 @@ import (
 )
 
 func TestNavigationAttentionReceiptsSurviveReopen(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	dir := filepath.Join(t.TempDir(), "product")
 	open := func() *Store {

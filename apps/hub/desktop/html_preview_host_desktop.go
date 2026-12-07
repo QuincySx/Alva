@@ -1,6 +1,3 @@
-// INPUT: product.HTMLPreviewCSP/HTMLPreviewSandbox/HTMLPreviewContentRules, MyGo Window.NewWebView (Untrusted page, ephemeral Session, ContentRules, ScrollToContainer), Protocol, Page.Eval and WebView.CapturePage/Destroy
-// OUTPUT: htmlPreviewPage and htmlPreviewOpener: opens the one isolated preview page of a window, reads its content height, captures it and closes it
-// POS: [L7 Hub UI] The only place Alva creates a WebView: model HTML runs untrusted, offline and without any route back to Alva
 //go:build desktop
 
 package hubdesktop

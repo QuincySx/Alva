@@ -1,6 +1,3 @@
-// INPUT: context, database/sql, encoding/json, hub, storage/sqlite, the FTS5 extension and system/privatefs
-// OUTPUT: Store implementing isolated durable Hub facts, tombstone-safe Attempt claims, superseded-delta deletion, Turn-sequenced history, schema initialization before exclusive recovery
-// POS: [L7 Hub product] Product SQLite authority separate from native SessionRepository execution records
 package sqlite
 
 import (

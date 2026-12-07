@@ -1,6 +1,3 @@
-// INPUT: Real private product SQLite and the shared hub local-engine policy
-// OUTPUT: Fresh singleton, CAS save/conflict, validation, durable reopen and corrupt-row regressions
-// POS: [L7 SQLite adapter test] Proves persistence and atomicity without duplicating local-engine rules
 package sqlite
 
 import (
@@ -19,6 +16,7 @@ func localCodex() hub.LocalEngine {
 }
 
 func TestLocalEnginesFreshCASDurableAndValidated(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := filepath.Join(t.TempDir(), "private")
 	store, err := Open(ctx, dir)

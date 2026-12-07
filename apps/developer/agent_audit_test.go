@@ -1,6 +1,3 @@
-// INPUT: Cold plans, loopback provider fixtures and isolated release workspaces.
-// OUTPUT: Tests for delivery boundaries, evidence originals and opt-in privacy.
-// POS: [application developer testing] Verifies the shared T06 audit from operator input through actual requests and files.
 package developer
 
 import (

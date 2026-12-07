@@ -1,6 +1,3 @@
-// INPUT: context, immutable goal metadata and explicit project/session ownership.
-// OUTPUT: Goal facts, idempotent creation receipts and separate scope-bound listing capabilities.
-// POS: [L7 Hub product] Goals describe desired outcomes; creation never starts an execution or changes permissions.
 package hub
 
 import (

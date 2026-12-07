@@ -1,6 +1,3 @@
-// INPUT: Authenticated loopback routes and real committed temporary connection revisions.
-// OUTPUT: HTTP route/fallback admission uses shared product policy without executing a model.
-// POS: [L7 Hub HTTP testing] Transport validation preserves exact account approval and rejects unavailable targets.
 package server
 
 import (
@@ -13,6 +10,7 @@ import (
 )
 
 func TestHTTPRoutingUsesCommittedRoutesAndExplicitFallbackApproval(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, bootstrap.Config{OpenStores: bootstrap.LocalStores, OpenMemory: bootstrap.LocalMemory, OpenBindings: bootstrap.LocalBindings, Demo: true})
 	session := create(t, f, "route policy")
 	prefix := "/v1/sessions/" + session.ID

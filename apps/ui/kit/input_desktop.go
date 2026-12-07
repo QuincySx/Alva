@@ -1,6 +1,3 @@
-// INPUT: Alva Input (Text/Search; Select is its own control), TextArea and Field definitions, MyGo TextInputBase/TextAreaBase.
-// OUTPUT: Input, Password, TextArea: 32px token-styled inputs with focus/error/read-only/disabled/busy states and an optional named clear action.
-// POS: [L7 Kit] Input returns the editable element (Changed/Focused work on it); the surrounding box is a container that draws the border.
 //go:build desktop
 
 package kit

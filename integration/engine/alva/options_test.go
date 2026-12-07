@@ -1,6 +1,3 @@
-// INPUT: Actual local demo SDK loop and explicitly option-aware harness factory
-// OUTPUT: Real iteration exhaustion/failure and conservative ordinary factory validation regressions
-// POS: [L7 Alva product adapter] Supported request options configure the actual loop rather than changing only descriptor metadata.
 package alva
 
 import (

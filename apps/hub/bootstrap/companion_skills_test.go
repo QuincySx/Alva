@@ -1,6 +1,3 @@
-// INPUT: Real temporary managed Skills and a local HTTP model fixture with mixed sharing choices.
-// OUTPUT: Restricted catalog/load/resource coverage, changed-source rejection and actual group request isolation.
-// POS: [L7 assembly tests] Exercises the real Skill boundary without external accounts or user data.
 package bootstrap
 
 import (
@@ -56,6 +53,7 @@ func companionSkillFixture(t *testing.T) (*skill.FS, string, hub.CompanionSkill)
 }
 
 func TestCompanionSkillScopeRepositoryFiltersEveryOperationAndChangedSource(t *testing.T) {
+	t.Parallel()
 	repository, workspace, ref := companionSkillFixture(t)
 	ordinary, err := filterCompanionSkills(repository, nil)
 	if err != nil || ordinary != repository {
@@ -110,6 +108,7 @@ func TestCompanionSkillScopeRepositoryFiltersEveryOperationAndChangedSource(t *t
 }
 
 func TestCompanionSkillScopeEmptyRejectsEveryReadWithoutRepository(t *testing.T) {
+	t.Parallel()
 	repository, err := filterCompanionSkills(nil, &hub.CompanionSkillScope{})
 	if err != nil {
 		t.Fatal(err)
@@ -134,6 +133,7 @@ func TestCompanionSkillScopeEmptyRejectsEveryReadWithoutRepository(t *testing.T)
 }
 
 func TestCompanionSkillScopeActualGroupRequestOmitsUnsharedSkills(t *testing.T) {
+	t.Parallel()
 	bodies := make(chan json.RawMessage, 4)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var body json.RawMessage

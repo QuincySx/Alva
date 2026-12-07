@@ -1,6 +1,3 @@
-// INPUT: Shared durable draft owner, UI edit events and logical session/home navigation.
-// OUTPUT: Debounced CAS saves, cross-window restore (a saved placeholder route is not a choice), version-bound submission and close flush guards.
-// POS: [L7 Hub UI] Keeps manual input until its captured revision is actually admitted; Build never performs storage I/O.
 //go:build desktop
 
 package hubdesktop

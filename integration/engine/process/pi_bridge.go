@@ -1,6 +1,3 @@
-// INPUT: Application-owned fixed Pi extension source and private native state
-// OUTPUT: Content-addressed pre-execution approval and free-text question bridge
-// POS: [integration / native external-engine adapter] Explicit extension injection never enables global extension discovery
 package process
 
 import (

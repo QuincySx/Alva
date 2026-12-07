@@ -1,6 +1,3 @@
-// INPUT: Canonical loopback address, a bound listener, HTTP server and command lifecycle callbacks
-// OUTPUT: ParseLoopbackListen and ServeHTTPGraceful
-// POS: Shared command startup and shutdown without product dependencies
 package cliutil
 
 import (

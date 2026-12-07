@@ -1,6 +1,3 @@
-// INPUT: context, errors, filepath, reflect, time, agent/core/context/security, extension/files/security/mcp/subagent, host workspace, shared storage contracts.
-// OUTPUT: NativeChildFactory, NativeChildConfig, ChildToolBinding, BoundChildTool, NativeFileBindings and MCPChildBinding.
-// POS: [L5 harness] Native child assembly creates independent durable authorities and explicitly rebinds only actual direct-parent capabilities.
 package harness
 
 import (

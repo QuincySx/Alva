@@ -1,6 +1,3 @@
-// INPUT: context, errors, testing, time, kernel/abi
-// OUTPUT: Cross-Agent tool lock concurrency and cancellation regressions
-// POS: [L2.5 SDK assembly] Verifies actual atomic claims and truthful coordinator/global barrier behavior.
 package core_test
 
 import (

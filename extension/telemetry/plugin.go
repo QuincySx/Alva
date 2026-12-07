@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, errors, log/slog, agent/core and kernel/abi/bus/core.
-// OUTPUT: Optional telemetry Plugin with explicit error reporting and body-free durable observations.
-// POS: [L4 extension] Diagnostic persistence is best effort; execution facts remain owned by the kernel log.
 package telemetry
 
 import (

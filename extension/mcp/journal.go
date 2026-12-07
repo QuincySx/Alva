@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, sync, kernel/abi, llm/wire, protocol/mcp, shared storage contracts.
-// OUTPUT: JournalStats and same-session retained interaction receipts.
-// POS: [L4 extension] Full redacted MCP I/O in bounded memory and the existing native typed-record authority.
 package managedmcp
 
 import (

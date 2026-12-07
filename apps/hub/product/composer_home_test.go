@@ -1,6 +1,3 @@
-// INPUT: Explicit disposable managed Skill directories and existing product preparation/branch contracts.
-// OUTPUT: Pre-session Skill catalogs, immutable workspace/SHA pins and selected-only typed input regressions.
-// POS: [L7 product tests] No global discovery, implicit enablement, session creation or model execution occurs during selection.
 package product
 
 import (
@@ -31,6 +28,7 @@ func homeComposerSkillFixture(t *testing.T) (string, string) {
 }
 
 func TestComposerHomeSkillsAreColdPinnedAndDoNotEnableGlobalCatalog(t *testing.T) {
+	t.Parallel()
 	s, requests := fixture(t)
 	workspace, raw := homeComposerSkillFixture(t)
 	page, err := s.ComposerHomeCatalog(t.Context(), workspace, ComposerCatalogQuery{Kind: ComposerSkillEntry, Search: "explicit home"})
@@ -85,6 +83,7 @@ func TestComposerHomeSkillsAreColdPinnedAndDoNotEnableGlobalCatalog(t *testing.T
 }
 
 func TestComposerHomeSkillCatalogNeverCreatesOrEscapesExplicitProject(t *testing.T) {
+	t.Parallel()
 	s, _ := fixture(t)
 	workspace := t.TempDir()
 	page, err := s.ComposerHomeCatalog(t.Context(), workspace, ComposerCatalogQuery{Kind: ComposerSkillEntry})

@@ -1,6 +1,3 @@
-// INPUT: Approved native environment snapshot, explicit overrides, canonical Antigravity profile directory and semver strings
-// OUTPUT: Antigravity launch constants, sanitized native/private environment builders, metadata-only profile check and semver comparison
-// POS: [integration / native external-engine adapter] Keeps agy on its own local login without reading credentials while stripping conflicting auth/ACP overrides and disabling paid credits and auto-update
 package process
 
 import (

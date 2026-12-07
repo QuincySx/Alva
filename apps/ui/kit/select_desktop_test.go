@@ -1,6 +1,3 @@
-// INPUT: Kit Select[T] under ui.Tester with real clicks and keys.
-// OUTPUT: Interaction (open, arrows, Enter, Escape, disabled options), geometry and look proof, including the generic non-string value.
-// POS: [L7 Kit tests] The popup is MyGo's; these tests pin what the kit adds: options, check, descriptions, plain look and placeholder.
 //go:build desktop
 
 package kit

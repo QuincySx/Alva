@@ -1,6 +1,3 @@
-// INPUT: validated wire.ModelConfig and own explicit Request defaults
-// OUTPUT: Native per-request sampling/output/thinking and explicit shallow extra-body encoding
-// POS: [integration / protocol codec] Preserve existing model-family recipes without adding policy into the SDK
 package codec
 
 import (

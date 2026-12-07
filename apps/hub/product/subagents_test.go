@@ -1,6 +1,3 @@
-// INPUT: testing, time, engine ChildRun/ToolDisplay and product Blocks/Interactions
-// OUTPUT: ProjectSubagents current-Turn selection, live merge, waiting requests, retained observations, summary and elapsed regressions
-// POS: [L7 Hub product test] The sub-agent panel is a pure merge of the stream's agent-call blocks and one owner observation
 package product
 
 import (
@@ -16,6 +13,7 @@ func agentBlock(attempt, turn, call, task, status string, blockStatus BlockStatu
 }
 
 func TestProjectSubagentsUsesTheLatestTurnWithoutALiveOwner(t *testing.T) {
+	t.Parallel()
 	blocks := []Block{
 		{ID: "u1", Kind: BlockKindUser, TurnID: "t1"},
 		agentBlock("a1", "t1", "old", "earlier turn", "completed", BlockStatusCompleted, "c-old"),
@@ -51,6 +49,7 @@ func TestProjectSubagentsUsesTheLatestTurnWithoutALiveOwner(t *testing.T) {
 }
 
 func TestProjectSubagentsMergesTheRunningOwnersChildren(t *testing.T) {
+	t.Parallel()
 	start := time.Now().Add(-90 * time.Second)
 	blocks := []Block{
 		{ID: "u1", Kind: BlockKindUser, TurnID: "t1"},
@@ -100,6 +99,7 @@ func TestProjectSubagentsMergesTheRunningOwnersChildren(t *testing.T) {
 }
 
 func TestProjectSubagentsRetainsTheLastObservationWithoutControl(t *testing.T) {
+	t.Parallel()
 	start := time.Now().Add(-time.Minute)
 	running := LiveSubagents{SessionID: "s", ExecutionID: "a2", NativeSessionID: "parent", Controllable: true, ObservedAt: start.Add(30 * time.Second), Runs: []engine.ChildRun{
 		{SessionID: "c-1", CallID: "spawn", State: engine.ChildRunning, InputTokens: 10, OutputTokens: 5, StartedAt: start},

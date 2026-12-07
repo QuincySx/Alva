@@ -1,6 +1,3 @@
-// INPUT: Explicit host-selected Skill names, canonical source paths and immutable source hashes.
-// OUTPUT: InputSkill validation and copy for exact next-Turn Skill admission.
-// POS: [L4.5 engine contract] Carries selection facts without discovering Skills, reading host files or changing execution policy.
 package engine
 
 import (

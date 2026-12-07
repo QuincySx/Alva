@@ -1,6 +1,3 @@
-// INPUT: context, errors and agent/memory.
-// OUTPUT: Backend.ReplaceFile atomic optional memory.FileReplacer implementation.
-// POS: [platform / durable storage] File hash checkpoint, complete chunks and FTS index commit together or leave prior facts unchanged.
 package memorysqlite
 
 import (

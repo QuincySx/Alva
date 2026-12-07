@@ -1,6 +1,3 @@
-// INPUT: Real product service and SQLite history, fake native shell/save-dialog hooks, a real TurnChangesService over an out-of-bounds workspace and the headless native window
-// OUTPUT: F6 数据与存储 regressions (reveal opens exactly the data directory with no other effect, per-area usage, current/all export through the save hook, cancelled dialog writes nothing) and the G1-09 skipped-savepoint notice without "查看改动"
-// POS: [L7 Hub UI test] Headless control behavior with env-gated screenshots; no real model, account, Finder or user data
 //go:build desktop
 
 package hubdesktop

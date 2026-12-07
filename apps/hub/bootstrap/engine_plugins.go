@@ -1,6 +1,3 @@
-// INPUT: Host-selected Hub engine specifications, external configuration and binding storage
-// OUTPUT: EnginePlugin, BuiltinEnginePlugins and owned ExternalAdapter
-// POS: [L7 Hub bootstrap] Composes cold engine factories per application, before storage opens.
 package bootstrap
 
 import (

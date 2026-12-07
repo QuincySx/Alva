@@ -1,6 +1,3 @@
-// INPUT: Real private SQLite, explicit preference edits and actual Attempt/wait transactions.
-// OUTPUT: Independent CAS, rollback/reopen, concurrent per-model writes and frozen execution defaults.
-// POS: [L7 product storage testing] No external account, model request or native execution.
 package sqlite
 
 import (
@@ -23,6 +20,7 @@ func storedModelPreference(target hub.Target) hub.ModelPreference {
 }
 
 func TestModelPreferencesCASRollbackAndReopen(t *testing.T) {
+	t.Parallel()
 	ctx, directory := t.Context(), filepath.Join(t.TempDir(), "private")
 	s, err := Open(ctx, directory)
 	if err != nil {
@@ -80,6 +78,7 @@ func TestModelPreferencesCASRollbackAndReopen(t *testing.T) {
 }
 
 func TestModelPreferencesConcurrentCASIsPerModel(t *testing.T) {
+	t.Parallel()
 	for _, sameModel := range []bool{false, true} {
 		name := "different-models"
 		if sameModel {
@@ -131,6 +130,7 @@ func TestModelPreferencesConcurrentCASIsPerModel(t *testing.T) {
 }
 
 func TestModelOptionsFreezeAtAdmissionAndOrdinarySettingsCannotReplaceThem(t *testing.T) {
+	t.Parallel()
 	s, route := newStore(t), target("alva")
 	p := storedModelPreference(route)
 	snapshot, err := s.SaveModelPreference(t.Context(), p)
@@ -175,6 +175,7 @@ func TestModelOptionsFreezeAtAdmissionAndOrdinarySettingsCannotReplaceThem(t *te
 }
 
 func TestModelOptionsWaitingResumeRetainsOriginalAttemptDefaults(t *testing.T) {
+	t.Parallel()
 	s, route := newStore(t), target("alva")
 	p := storedModelPreference(route)
 	snapshot, err := s.SaveModelPreference(t.Context(), p)
@@ -209,6 +210,7 @@ func TestModelOptionsWaitingResumeRetainsOriginalAttemptDefaults(t *testing.T) {
 }
 
 func TestModelOptionsUnsupportedTargetRejectsAdmissionAtomically(t *testing.T) {
+	t.Parallel()
 	for _, agent := range []string{"claude", "pi", "codex"} {
 		t.Run(agent, func(t *testing.T) {
 			s := newStore(t)
@@ -252,6 +254,7 @@ func TestModelOptionsUnsupportedTargetRejectsAdmissionAtomically(t *testing.T) {
 }
 
 func TestModelPreferencesCorruptionFailsWithoutReset(t *testing.T) {
+	t.Parallel()
 	directory := filepath.Join(t.TempDir(), "private")
 	s, err := Open(t.Context(), directory)
 	if err != nil {
@@ -273,6 +276,7 @@ func TestModelPreferencesCorruptionFailsWithoutReset(t *testing.T) {
 }
 
 func TestModelPreferencesCurrentSchemaMissingTableIsRejectedWithoutRepair(t *testing.T) {
+	t.Parallel()
 	directory := filepath.Join(t.TempDir(), "private")
 	s, err := Open(t.Context(), directory)
 	if err != nil {

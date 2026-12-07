@@ -1,6 +1,3 @@
-// INPUT: Real native SQLite/harness, authenticated local HTTP model and exact approval/file fixtures
-// OUTPUT: Cold/no-replay resume, reference-only uploads, actual HITL writes and retained cleanup ownership
-// POS: [L6 application] Direct application regressions never import Hub/engine or use paid model accounts.
 package direct
 
 import (

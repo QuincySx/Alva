@@ -1,6 +1,3 @@
-// INPUT: Fresh T06 workspaces and independent valid or invalid release outputs.
-// OUTPUT: Coverage for initial state, order-independent grading and workspace integrity.
-// POS: [application developer tools] Verifies acceptance against final workspace state.
 package developer
 
 import (

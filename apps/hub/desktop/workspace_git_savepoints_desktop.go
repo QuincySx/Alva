@@ -1,6 +1,3 @@
-// INPUT: Shared WorkspaceFeaturesService snapshot (detected Git, saved choices, effective state), hub disclosure lines and native MyGo/Kit controls
-// OUTPUT: The 数据与存储 "Git 与改动保存点" section: Git detection/enable/disable with the truthful confirmation dialog and the live savepoint switch; per-Turn "查看改动" offer that skips Turns recorded without a savepoint
-// POS: [L7 Hub UI] Page-local view state only; detection, saving and the Git owner/recorder wiring stay in the product service and bootstrap
 //go:build desktop
 
 package hubdesktop

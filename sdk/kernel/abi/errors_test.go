@@ -1,6 +1,3 @@
-// INPUT: context, errors, fmt, testing
-// OUTPUT: Typed session failure and cancellation-tree regressions
-// POS: [L1 kernel contracts] Prevents task cancellation from concealing failed conversation authority operations.
 package abi
 
 import (

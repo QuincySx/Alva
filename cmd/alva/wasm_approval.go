@@ -1,6 +1,3 @@
-// INPUT: Explicit approval channels, crypto/rand, context, sandbox/host
-// OUTPUT: Per-invocation challenge/response approval with bounded cancellable input
-// POS: [L6 application] CLI HITL policy; opting into shell never approves a particular command.
 package main
 
 import (

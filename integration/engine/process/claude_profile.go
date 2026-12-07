@@ -1,6 +1,3 @@
-// INPUT: Approved native environment snapshot, explicit overrides and the canonical Claude profile directory
-// OUTPUT: Claude native-profile environment (native HOME, no CLAUDE_CONFIG_DIR) and its metadata-only pre-start profile check
-// POS: [integration / native external-engine adapter] The user's own Claude login resolves exactly as in a terminal; nothing inside the profile is read
 package process
 
 import (

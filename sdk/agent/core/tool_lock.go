@@ -1,6 +1,3 @@
-// INPUT: context, errors, sort, sync, kernel/abi, llm/wire
-// OUTPUT: ToolLockRegistry, NewToolLockRegistry, ToolLockMiddleware
-// POS: [L2.5 SDK assembly] SDK-owned cross-Agent resource locks with cancellable fair conflict queues and coordinator bypass.
 package core
 
 import (

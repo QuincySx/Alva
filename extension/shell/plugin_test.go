@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, errors, os/filepath, strings, testing/time, SDK/security, owned shell process and native SQLite facts.
-// OUTPUT: Real foreground/background/stdin/output/kill/timeout/secret/lease/identity and risk-before-launch regressions.
-// POS: [L4 extension] Temporary explicit shell jobs prove actual physical cleanup rather than detached PID acknowledgements.
 package shell
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: context, os, time, kernel/abi, sandbox/abi
-// OUTPUT: Grant, Access, Limits, Request, Outcome, Observer, Capabilities, EscalationTarget, Approval, Executor
-// POS: [platform / WASM host or guest] Explicit per-job native WASIp1 inputs and host-only capabilities without ambient authority.
 package host
 
 import (

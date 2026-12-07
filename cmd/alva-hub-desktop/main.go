@@ -1,6 +1,3 @@
-// INPUT: Explicit flags or installed bundle profile, selected app/private data and CLI configuration directories, cancellable credentials, bootstrap stores and saved local CLI and Git/savepoint choices
-// OUTPUT: Separate desktop-tagged Go native Hub executable
-// POS: [L7 Hub product] Product assembly above EngineRuntime; leaves the direct alva-desktop harness entrance independent
 //go:build desktop
 
 package main

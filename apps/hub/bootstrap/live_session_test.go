@@ -1,6 +1,3 @@
-// INPUT: A bootstrap application and the product session-creation command.
-// OUTPUT: createLive, a session whose durable waits are off, and the default-on regression.
-// POS: [L7 native acceptance] Tests of the live (non-durable) approval path opt out of the default-on durable waits explicitly.
 package bootstrap
 
 import (
@@ -22,6 +19,7 @@ func createLive(service *product.HubService, ctx context.Context, title, workspa
 }
 
 func TestNewSessionsDefaultToDurableWaits(t *testing.T) {
+	t.Parallel()
 	a, err := Open(t.Context(), waitConfig(t, "http://127.0.0.1:1"))
 	if err != nil {
 		t.Fatal(err)

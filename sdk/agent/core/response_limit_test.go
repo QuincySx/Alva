@@ -1,6 +1,3 @@
-// INPUT: context, json, fmt, strings, testing, agent/core, kernel/abi, wire
-// OUTPUT: AfterModel content-limit and atomic-settlement capacity regression
-// POS: [SDK runtime testing] Middleware cannot expand a response beyond the wire limit used to size atomic batches.
 package core_test
 
 import (

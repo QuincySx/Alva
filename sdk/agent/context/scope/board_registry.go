@@ -1,6 +1,3 @@
-// INPUT: errors, sync
-// OUTPUT: BoardRegistry, NewBoardRegistry
-// POS: [L3 capability library] Scope-local board identity with acyclic parent links and genuinely reader-only upward views.
 package scope
 
 import (

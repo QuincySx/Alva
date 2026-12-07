@@ -1,6 +1,3 @@
-// INPUT: Same-binary native command fixtures, actual local model HTTP and explicit product approvals
-// OUTPUT: Hook effective-argument HITL and on-demand diagnostic evidence/Activity regressions
-// POS: [L7 Hub product] Full shared-recipe acceptance without host tools, paid calls or fake empty LSP success
 package bootstrap
 
 import (
@@ -44,6 +41,7 @@ func TestNativeCommandHelper(t *testing.T) {
 }
 
 func TestNativeHookAndDiagnosticSettingsRunOnlyAtApprovedBoundaries(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"hook", "diagnostic"} {
 		t.Run(kind, func(t *testing.T) {
 			ctx := context.Background()

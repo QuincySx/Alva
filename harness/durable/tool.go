@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, errors, strictjson and kernel/abi/wire.
-// OUTPUT: Explicit await_external submission Tool, returning a committed request ID without waiting in memory.
-// POS: [L5 optional harness] Submits data for a host-managed external operation; never launches it or grants authority.
 package durable
 
 import (

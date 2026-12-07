@@ -1,6 +1,3 @@
-// INPUT: Real project source files, read-only resource tabs, MyGo tokenizers, and headless frames.
-// OUTPUT: Coverage of source highlighting for common extensions, special names, shebangs, and plain text fallback.
-// POS: [L7 Hub UI test] Exercises the actual project tree and source viewer with disposable files.
 //go:build desktop
 
 package hubdesktop

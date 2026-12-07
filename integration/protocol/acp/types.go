@@ -1,6 +1,3 @@
-// INPUT: context, encoding/base64/json, errors, fmt, strings, time, unicode/utf8, llm/wire, native/process
-// OUTPUT: Config, Observer, ACP v1 DTOs, PermissionHandler and typed RPC errors
-// POS: [integration / external protocol] Explicit official protocol values; no old custom envelopes, storage policy or automatic model delivery.
 package acp
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: Shared native actions, real MyGo keyboard/pointer focus and system motion preferences.
-// OUTPUT: Native disabled colors/admission, stable Loading geometry and retained action identity/focus without duplicate activation.
-// POS: [L7 Hub UI tests] Exercises control behavior without an OS window, service write or model execution.
 //go:build desktop
 
 package hubdesktop

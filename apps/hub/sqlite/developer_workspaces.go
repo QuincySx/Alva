@@ -1,6 +1,3 @@
-// INPUT: Explicit repository imports, shared tab policy, existing home-draft admission and private SQLite transactions.
-// OUTPUT: v8 repository/tab persistence, scoped CAS, new-identity-only cross-scope scan, atomic tab+draft+HubSession first-Send binding.
-// POS: [L7 SQLite product provider] View metadata never executes, stops sessions, removes Git worktrees or invents samples.
 package sqlite
 
 import (

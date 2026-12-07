@@ -1,6 +1,3 @@
-// INPUT: Original native usage JSON presence and converted response/event JSON.
-// OUTPUT: Private cache counter presence projection independent of normalized Magpie numeric zero.
-// POS: [integration / protocol codec] Cache telemetry distinguishes unreported/null from explicitly reported zero across conversion.
 package codec
 
 import (

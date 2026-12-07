@@ -1,6 +1,3 @@
-// INPUT: Committed-style typed blocks (with committed call/attempt spans), actual shared native disclosures and bounded headless frames.
-// OUTPUT: Process chronology, conservative phases, four-layer interaction, lone-call rows, committed elapsed/receipt labels, stable paging and view-cache regressions; ALVA_CHAT_SCREENSHOT_DIR light/dark shots of page 44's layers.
-// POS: [L7 Hub UI tests] No model, OS window, user data or actual execution is started by process inspection.
 //go:build desktop
 
 package hubdesktop

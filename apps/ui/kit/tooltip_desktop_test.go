@@ -1,6 +1,3 @@
-// INPUT: Kit Tooltip on icon buttons under ui.Tester with a controlled clock, keyboard focus and Escape.
-// OUTPUT: Proof the tip appears after hover rest and at once on keyboard focus, hides on Escape, paints the design tip and names its anchor.
-// POS: [L7 Kit tests] Timing belongs to MyGo's TooltipBase; these pin that the kit dresses it without losing the triggers.
 //go:build desktop
 
 package kit

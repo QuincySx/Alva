@@ -1,6 +1,3 @@
-// INPUT: Product InteractionView blocks, pending Interaction items bound by product.BindInteractions, the existing approval/question/native panel states and HubService.RespondInteraction
-// OUTPUT: In-stream approval/question cards (waiting with in-card actions, settled as one line), read problems with retry, usage lines, the pending-request jump and the other views' one-line entry
-// POS: [L7 Hub UI] Renders interaction and usage blocks by type only; a card is another entry to the same product responses and drops late receipts after a session or branch change
 //go:build desktop
 
 package hubdesktop

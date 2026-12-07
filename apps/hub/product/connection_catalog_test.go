@@ -1,6 +1,3 @@
-// INPUT: Temporary selected SQLite, loopback HTTP fixtures and explicit connection draft snapshots.
-// OUTPUT: Protocol/auth correctness, bounded catalogs, source pinning, redaction and real cancel/Close regressions.
-// POS: [L7 product testing] Uses no real accounts or generation; every network action is explicitly invoked.
 package product
 
 import (
@@ -52,6 +49,7 @@ func catalogDraft(protocol, address string) hub.ConnectionUpdate {
 	return hub.ConnectionUpdate{Name: "Fixture", Protocol: protocol, Endpoint: address + path, CatalogURL: address + catalog, Auth: "api_key", APIKey: "private-catalog-key", ReplaceHeaders: true, Headers: map[string]string{"X-Private-Fixture": "private-header-value"}}
 }
 func TestConnectionCatalogProtocolsUseOnlyExplicitGETAndNativeAuth(t *testing.T) {
+	t.Parallel()
 	for _, protocol := range []string{"openai_chat", "openai_responses", "anthropic", "gemini"} {
 		t.Run(protocol, func(t *testing.T) {
 			var calls atomic.Int32
@@ -114,6 +112,7 @@ func TestConnectionCatalogProtocolsUseOnlyExplicitGETAndNativeAuth(t *testing.T)
 	}
 }
 func TestConnectionCatalogTruthfulFailureEmptyAndRedaction(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, body  string
 		code        int
@@ -190,6 +189,7 @@ func TestConnectionCatalogNoRedirectAmbientProxyOrCrossOriginSecrets(t *testing.
 	}
 }
 func TestConnectionCatalogPaginationIsBoundedAndPinned(t *testing.T) {
+	t.Parallel()
 	for _, protocol := range []string{"anthropic", "gemini"} {
 		t.Run(protocol, func(t *testing.T) {
 			var calls atomic.Int32
@@ -235,6 +235,7 @@ func TestConnectionCatalogPaginationIsBoundedAndPinned(t *testing.T) {
 	}
 }
 func TestConnectionCatalogSavedSecretPinAndActualCancellationClose(t *testing.T) {
+	t.Parallel()
 	s := catalogServiceFixture(t)
 	entered := make(chan struct{}, 4)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { entered <- struct{}{}; <-r.Context().Done() }))

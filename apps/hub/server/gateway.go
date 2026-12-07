@@ -1,6 +1,3 @@
-// INPUT: Authenticated application request and operator-frozen local Gateway route
-// OUTPUT: Explicit cold status/start/stop with one-start-only bearer response
-// POS: [L7 Hub product] Transport exposes no provider config/key import, background start or Agent execution.
 package server
 
 import "net/http"

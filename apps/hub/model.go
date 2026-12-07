@@ -1,6 +1,3 @@
-// INPUT: context, crypto/rand, encoding/json, engine
-// OUTPUT: Product sessions, branches, turns, attempts, handoffs and durable Store contract
-// POS: [L7 Hub product] Hub product facts independent of native execution records and UI frameworks
 package hub
 
 import (

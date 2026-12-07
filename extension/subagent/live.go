@@ -1,6 +1,3 @@
-// INPUT: context, errors, time, unicode/utf8 and kernel/abi child events.
-// OUTPUT: ChildStatus/ChildState live snapshots (with the bounded uncommitted reply draft), Plugin.Children, Plugin.StopChild, ErrChildNotRunning and ErrChildStopped.
-// POS: [L4 extension] In-memory live view of this plugin's direct children and a per-child stop that cancels and joins only that child.
 package subagent
 
 import (

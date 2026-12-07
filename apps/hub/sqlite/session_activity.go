@@ -1,6 +1,3 @@
-// INPUT: Committed product tool/settlement facts and attempt routes across a session's own versions
-// OUTPUT: SessionAgentEvents using a partial history index, and SessionActivityBranches
-// POS: [L7 Hub SQLite] Reads selected-session Agent lifecycle without reading transcript bodies or changing facts.
 package sqlite
 
 import (

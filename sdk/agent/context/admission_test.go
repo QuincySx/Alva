@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, strings, testing, kernel/abi, llm/wire
-// OUTPUT: Final request budget policy and bound-session estimation regressions
-// POS: [L3 context policy tests] Rejects late text/tool/media estimates without confusing mutable next-session state.
 package agentcontext
 
 import (

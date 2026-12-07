@@ -1,6 +1,3 @@
-// INPUT: Admitted Turn identity, bounded workspace snapshot receipts and explicit reviewed undo intent
-// OUTPUT: Optional Turn change recording/storage contracts (incl. the final "skipped" state, TurnChangesSkip and its timeline notice kind), separate from execution and native facts
-// POS: [L7 Hub product] Workspace evidence only; does not claim tool attribution or reversibility of external effects
 package hub
 
 import (

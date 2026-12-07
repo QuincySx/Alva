@@ -1,6 +1,3 @@
-// INPUT: Exclusive borrowed pipe, cancellation context and OS-supported file deadlines
-// OUTPUT: Bounded fallback pipe read with a joined cancellation callback or explicit unsupported error
-// POS: [platform / OS primitive] Fail closed when a native platform cannot interrupt its inherited pipe.
 //go:build !darwin && !linux && !windows
 
 package secretinput

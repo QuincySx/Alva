@@ -1,6 +1,3 @@
-// INPUT: A temporary native HOME whose .claude profile is unreadable (mode 000), ambient Claude profile variables and an owned stream-json helper child
-// OUTPUT: Native Claude profile regressions: native HOME without CLAUDE_CONFIG_DIR, permission-channel argv, distinct account source, redaction and pre-IO refusal
-// POS: [integration / native external-engine adapter tests] Proves "use the local Claude account" reaches the child without Alva reading any profile file; no user CLI or account is used
 package process
 
 import (
@@ -211,6 +208,7 @@ func TestClaudeNativeProfileValidationAndChangedHomeRefuseBeforeIO(t *testing.T)
 }
 
 func TestComposeClaudeNativeEnvironmentRemovesProfileVariables(t *testing.T) {
+	t.Parallel()
 	env := composeClaudeNativeEnvironment([]string{"HOME=/u", "claude_config_dir=/x", "CLAUDE_CONFIG_DIR=/y", "Path=/old", "KEEP=1"}, map[string]string{"PATH": "/saved"}, true)
 	if env["HOME"] != "/u" || env["PATH"] != "/saved" || env["KEEP"] != "1" || len(env) != 3 {
 		t.Fatalf("windows composition: %+v", env)

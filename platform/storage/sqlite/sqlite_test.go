@@ -1,6 +1,3 @@
-// INPUT: context, os, filepath, runtime, testing.
-// OUTPUT: Private native database files, pragmas and ownership lock regressions.
-// POS: [platform / durable storage] Deterministic SQLite host checks without application data or credentials.
 package sqlite
 
 import (

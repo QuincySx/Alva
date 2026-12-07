@@ -1,6 +1,3 @@
-// INPUT: Explicit model preference edits and the selected product transaction.
-// OUTPUT: Independent default/session revision CAS and effective options frozen at actual Attempt admission.
-// POS: [L7 product storage] Shares the v4 migration transaction; never changes a connection credential revision.
 package sqlite
 
 import (

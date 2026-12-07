@@ -1,6 +1,3 @@
-// INPUT: context, database/sql, errors, testing, ncruces SQLite error codes and the session package's ownCancellation.
-// OUTPUT: Regression that a context ending inside a storage call stays the caller's own cancellation.
-// POS: [L2 platform storage] Keeps a user Stop or deadline from being misreported as a storage fault by every layer above.
 package session
 
 import (
@@ -14,6 +11,7 @@ import (
 )
 
 func TestOwnCancellationOnlyRewritesCancellationSideEffectsOfADoneContext(t *testing.T) {
+	t.Parallel()
 	done, cancel := context.WithCancel(t.Context())
 	cancel()
 	for _, effect := range []error{sqlite3.INTERRUPT, sql.ErrTxDone} {

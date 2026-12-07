@@ -1,6 +1,3 @@
-// INPUT: Task-scoped resource tabs, approved Git reads and the shared Git diff renderer.
-// OUTPUT: One durable right-pane tab per repository path and comparison side, with a cancellable bounded read of the active tab.
-// POS: [L7 Hub UI] Persists only the location and re-reads the selected Git comparison on activation or refresh.
 //go:build desktop
 
 package hubdesktop

@@ -1,6 +1,3 @@
-// INPUT: Actual direct harness/session, finite/native command streams and local HTTP tool/approval fixtures
-// OUTPUT: No-autosend direct REPL, same-native multi-turn history, explicit HITL and polled cancellation regressions
-// POS: [L6 application] Tests never import Hub/engine or discover credentials, paid models or ambient shell access.
 package main
 
 import (

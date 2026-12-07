@@ -1,6 +1,3 @@
-// INPUT: crypto/sha256, encoding/hex, encoding/json, errors, net/url, strings.
-// OUTPUT: Frame, RequestShape, ParseRequest, BuildRequest, Render, CompletionEvents, Encoder, NewEncoder, FlatName, DrawsID.
-// POS: Internal pinned upstream conversion slice; Alva owns admission and transport.
 // Derived from yetone/magpie e085d6e9262786815c0f6c5ff65c5a585916cc9e, MIT, copyright 2026 yetone.
 package magpie
 

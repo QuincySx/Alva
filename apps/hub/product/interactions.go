@@ -1,6 +1,3 @@
-// INPUT: Committed engine interaction events, the Alva approval/question broker snapshots, native engine pending handles and window blocks
-// OUTPUT: InteractionView (bounded, UI independent), Interaction pending items with private handles and whole option labels, CombineInteractions, BindInteractions, PendingInteractions and RespondInteraction (choices by option index, sent whole)
-// POS: [L7 Hub product] One approval/question view over both interaction paths; a card is only another entry to the existing product responses
 package product
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, agent/context, kernel/abi, llm/wire, sandbox/abi
-// OUTPUT: ReadReference, SearchReference, History, guestReferences and historical index tool
-// POS: [platform / WASM host or guest] Guest-owned volatile values plus explicitly delegated read-only native authority, never a database mount.
 package guest
 
 import (

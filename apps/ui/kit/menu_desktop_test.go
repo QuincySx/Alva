@@ -1,6 +1,3 @@
-// INPUT: Kit Menu on PopoverBase under ui.Tester with real clicks, arrows, Home/End, typing and Escape.
-// OUTPUT: Proof of roving focus, disabled-item skipping, type-ahead, choose-and-close, Escape with focus return, and popup shadow/surface paint.
-// POS: [L7 Kit tests] Menu is the K1 risk item: it is hand-written (MyGo 0.7.4 had no MenuBase), so this file is what keeps the hand-written keyboard model honest.
 //go:build desktop
 
 package kit

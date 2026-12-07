@@ -1,6 +1,3 @@
-// INPUT: context, testing, time
-// OUTPUT: Topic callback lock boundary regression
-// POS: [L0 foundation] Verifies copy callbacks can observe topic metadata without a state-lock cycle.
 package bus
 
 import (

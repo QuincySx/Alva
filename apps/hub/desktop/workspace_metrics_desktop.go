@@ -1,6 +1,3 @@
-// INPUT: The single normal-density Alva Foundation typography and control scale.
-// OUTPUT: Shared native presentation values for text, icons, controls and navigation rows.
-// POS: [L7 Hub UI] Fixed design mapping; no new preference, density mode or execution behavior.
 //go:build desktop
 
 package hubdesktop

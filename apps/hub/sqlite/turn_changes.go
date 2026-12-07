@@ -1,6 +1,3 @@
-// INPUT: Real product Turn ownership, bounded change evidence and expected revision
-// OUTPUT: Atomic optional Turn change reads/CAS in existing Turn JSON, preserving execution fields; a first-and-final "skipped" record appends its timeline notice in the same transaction
-// POS: [L7 storage] No filesystem IO, native fact rewrite, schema bridge or automatic undo
 package sqlite
 
 import (

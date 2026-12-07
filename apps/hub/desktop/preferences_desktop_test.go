@@ -1,6 +1,3 @@
-// INPUT: Pinned MyGo headless controls, shared preference owner and real Hub SQLite/bootstrap storage.
-// OUTPUT: Session-free preferences, explicit durable Save/Reload, cross-window appearance and failure-safe drafts.
-// POS: [L7 Hub UI testing] Exercises actual controls without opening OS windows or executing models.
 //go:build desktop
 
 package hubdesktop

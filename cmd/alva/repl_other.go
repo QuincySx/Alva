@@ -1,6 +1,3 @@
-// INPUT: Unverified native direct REPL platform
-// OUTPUT: Explicit unsupported file/TTY input result
-// POS: [L6 application] Finite buffer tests remain portable; no uncancellable interactive file fallback.
 //go:build !darwin && !linux && !windows
 
 package main

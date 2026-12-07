@@ -1,6 +1,3 @@
-// INPUT: Dialog-local query text, shared Conversations.Page title pages, SearchService message pages/archived marks and the page's own navigation owner.
-// OUTPUT: Centered search dialog: debounced committed queries, title results first then message results, stale-input guard, real retry and cancel.
-// POS: [L7 Hub UI] Reads bounded session and message indexes only; typing, paging or cancelling never navigates or executes.
 //go:build desktop
 
 package hubdesktop

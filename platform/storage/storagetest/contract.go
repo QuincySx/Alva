@@ -1,6 +1,3 @@
-// INPUT: testing, contexts, shared storage ports and public SDK session conformance.
-// OUTPUT: RunRepository and RunBindings reusable backend acceptance suites, including backward pages and pairing/tool-time metadata.
-// POS: [storage contract testing] Verifies the same consumer-facing contracts without a concrete backend or SQL dependency.
 package storagetest
 
 import (

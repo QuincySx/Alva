@@ -1,6 +1,3 @@
-// INPUT: Native button events, delayed real service admission and a cancellation-controlled engine fixture.
-// OUTPUT: Draft snapshot acknowledgement and Stop ownership across workspace navigation regressions.
-// POS: [L7 Hub UI testing] Verifies design execution/submit contracts without external model accounts.
 //go:build desktop
 
 package hubdesktop

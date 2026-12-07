@@ -1,6 +1,3 @@
-// INPUT: Explicit sole-reader direct REPL file/terminal and cancellation context
-// OUTPUT: Bounded polled native command line without changing/closing the borrowed descriptor
-// POS: [L6 application] Shares the verified Unix poll reader with approval input; no detached blocking goroutine.
 //go:build darwin || linux
 
 package main

@@ -1,6 +1,3 @@
-// INPUT: Actual Hub runtime owner, TeamStore queue and persisted Worker membership
-// OUTPUT: StartWorkerTask atomically consuming one FIFO task as a normal owned Hub Turn
-// POS: [L7 Hub product] Reuses the existing engine supervisor, fallback, cancellation and workspace safety runtime
 package hub
 
 import (

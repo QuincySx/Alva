@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, errors, kernel/abi and llm/wire.
-// OUTPUT: PreferenceSnapshot, PreferenceStore, ValidatePreference and ApplyPreferences.
-// POS: [L4 extension] Presentation state is backend-owned; the shared request projection changes no execution authority.
 package utility
 
 import (

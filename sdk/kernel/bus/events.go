@@ -1,6 +1,3 @@
-// INPUT: context, errors, fmt, sync
-// OUTPUT: Topic, Subscription, LaggedError, ErrSubscriptionClosed, NewTopic
-// POS: [L0 foundation] Typed nonblocking bounded broadcast with explicit lag rather than hidden lossless queues.
 package bus
 
 import (

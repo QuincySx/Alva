@@ -1,6 +1,3 @@
-// INPUT: context, encoding/json, errors, PreferenceStore and kernel ABI/wire.
-// OUTPUT: NewConfigTool binds only presentation preferences.
-// POS: [L4 extension] Preference mutation and query are independent from catalog search and timers.
 package utility
 
 import (

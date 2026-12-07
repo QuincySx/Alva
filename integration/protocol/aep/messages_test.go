@@ -1,6 +1,3 @@
-// INPUT: AEP type-tagged author SDK blocks and portable Go value fixtures
-// OUTPUT: Canonical protocol translation and rich content round-trip/no-alias regressions
-// POS: [integration / external protocol] Prevents empty text, lost tool identities or implicit historical format interpretation
 package aep
 
 import (

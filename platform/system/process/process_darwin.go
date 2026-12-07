@@ -1,6 +1,3 @@
-// INPUT: os/exec, syscall, time, x/sys/unix process-group metadata
-// OUTPUT: Darwin owned group configuration and checked termination
-// POS: [platform / OS primitive] Distinguish XNU zombie-only killpg EPERM from actual live-member permission failures
 //go:build darwin
 
 package process

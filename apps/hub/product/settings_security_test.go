@@ -1,6 +1,3 @@
-// INPUT: Real private product SQLite and native fixtures, companion and fork owners, and SettingsService
-// OUTPUT: New-session default tier propagation, Full confirmation, value CAS, companion isolation and workspace approval list/revoke regressions
-// POS: [L7 Hub product tests] Changing the default never alters an existing session and never grants host access
 package product
 
 import (
@@ -22,6 +19,7 @@ func storedPolicy(t *testing.T, s *HubService, id string) hub.PermissionPolicy {
 }
 
 func TestDefaultPermissionStartsOnlyNewSessions(t *testing.T) {
+	t.Parallel()
 	s, requests := fixture(t)
 	ctx := context.Background()
 	scope := SettingsScope{App: true}
@@ -85,6 +83,7 @@ func TestDefaultPermissionStartsOnlyNewSessions(t *testing.T) {
 }
 
 func TestDefaultPermissionReachesForksAsNewSessions(t *testing.T) {
+	t.Parallel()
 	stub := &stubEngine{caps: engine.Capabilities{Resume: true, Cancel: true}, started: make(chan string, 8), gate: make(chan struct{}, 8)}
 	s, c := queueFixture(t, stub)
 	ctx := context.Background()
@@ -102,6 +101,7 @@ func TestDefaultPermissionReachesForksAsNewSessions(t *testing.T) {
 }
 
 func TestCompanionNeverTakesFullFromTheDefault(t *testing.T) {
+	t.Parallel()
 	s, requests := companionServiceFixture(t)
 	ctx := context.Background()
 	if _, err := s.Settings.SaveDefaultPermission(ctx, SettingsScope{App: true}, hub.PermissionAsk, hub.PermissionFull, true); err != nil {
@@ -131,6 +131,7 @@ func TestCompanionNeverTakesFullFromTheDefault(t *testing.T) {
 }
 
 func TestWorkspaceApprovalsListAcrossWorkspacesAndRevoke(t *testing.T) {
+	t.Parallel()
 	s, _ := fixture(t)
 	ctx := context.Background()
 	first, second := settingsSession(t, s, "first"), settingsSession(t, s, "second")

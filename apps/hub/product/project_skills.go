@@ -1,6 +1,3 @@
-// INPUT: Saved-workspace navigation pages, imported developer repositories and their conversation tabs, the confined managed-skill repository and explicit user operations
-// OUTPUT: SkillProjects (saved projects plus Git repositories/worktrees), ProjectSkills and project-scoped list/form/save/archive/restore that need no selected task
-// POS: [L7 Hub product] One project's own <workspace>/.alva/skills (a worktree is its own checkout); stored facts only, no global root, scan, Git call, script execution or change to a running Turn
 package product
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: Actual shared composer admission, immutable captured fixtures and a file-capable request-recording runtime.
-// OUTPUT: Typed frozen engine inputs, original user-history text and unsupported-engine zero-execution regression.
-// POS: [L7 Hub product acceptance] Exercises one execution path without a model, account or host document execution.
 package product
 
 import (
@@ -54,6 +51,7 @@ func createComposerFileFixtureSession(t *testing.T, s *HubService, f hub.Compose
 }
 
 func TestComposerFileSubmissionFreezesTypedFilesAndPreservesManualHistory(t *testing.T) {
+	t.Parallel()
 	s, _ := fixture(t)
 	calls := make(chan engine.Request, 1)
 	if err := s.Runtime.Register("composer-file-fixture", composerFileRecordingRuntime{calls: calls}); err != nil {
@@ -98,6 +96,7 @@ func TestComposerFileSubmissionFreezesTypedFilesAndPreservesManualHistory(t *tes
 }
 
 func TestComposerPastedTextSubmissionDeliversReferenceWithoutInlining(t *testing.T) {
+	t.Parallel()
 	s, _ := fixture(t)
 	calls := make(chan engine.Request, 1)
 	if err := s.Runtime.Register("composer-file-fixture", composerFileRecordingRuntime{calls: calls}); err != nil {
@@ -126,6 +125,7 @@ func TestComposerPastedTextSubmissionDeliversReferenceWithoutInlining(t *testing
 }
 
 func TestComposerFileSubmissionRejectsUnsupportedEngineBeforeExecution(t *testing.T) {
+	t.Parallel()
 	s, requests := fixture(t)
 	f, err := s.CaptureComposerFile(t.Context(), hub.ComposerDraftScope{Kind: "home", ID: "new-conversation"}, composerFixtureFile(t, "notes.txt", []byte("source")))
 	if err != nil {
@@ -141,6 +141,7 @@ func TestComposerFileSubmissionRejectsUnsupportedEngineBeforeExecution(t *testin
 }
 
 func TestComposerFileOwnerRejectsForeignSessionAndForgedHomeAssociation(t *testing.T) {
+	t.Parallel()
 	s, _ := fixture(t)
 	calls := make(chan engine.Request, 2)
 	if err := s.Runtime.Register("file-owner-fixture", composerFileRecordingRuntime{calls: calls}); err != nil {

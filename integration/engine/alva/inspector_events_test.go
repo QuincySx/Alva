@@ -1,6 +1,3 @@
-// INPUT: Real isolated SQLite native facts and the RepositoryInspector
-// OUTPUT: Events presentation regressions: messages, typed tool displays and results, an outcome whose intent lies pages earlier, oversized bodies as truncated events, failed model outcomes, cursors and rejected search queries
-// POS: [L7 Alva product adapter] Proves committed records become the same bounded events Execute emits live, without constructing an Agent
 package alva
 
 import (

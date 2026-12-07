@@ -1,6 +1,3 @@
-// INPUT: Real committed replies, focused/background and headless transcript rendering.
-// OUTPUT: Only a shown reply clears across windows and persists through the application's batched writer.
-// POS: [L7 Hub UI testing] Uses real SQLite and MyGo layout without launching a window or model.
 //go:build desktop
 
 package hubdesktop

@@ -1,6 +1,3 @@
-// INPUT: Real product service and SQLite, a WorkspaceFeaturesService with fake Git detection, a real TurnChangesService and the headless native window
-// OUTPUT: The 数据与存储 "Git 与改动保存点" section: detected Git, confirmation copy, restart notice, missing Command Line Tools, flag-configured and enabled rows, and the live savepoint switch
-// POS: [L7 Hub UI test] Proves Git is approved only after the truthful confirmation and that savepoints switch live without claiming Git is live
 //go:build desktop
 
 package hubdesktop

@@ -1,6 +1,3 @@
-// INPUT: Actual configured memory service/reference capabilities and direct standalone Tool calls.
-// OUTPUT: Typed-nil, actual Tool and ambiguous argument rejection before memory writes or approvals.
-// POS: [L4 extension] Memory service replacement preserves exact invocation and reference capability boundaries.
 package memoryplugin
 
 import (

@@ -1,6 +1,3 @@
-// INPUT: context, errors, sync, time, kernel/abi, llm/wire
-// OUTPUT: Private model invocation binding, admission and continuation coordination
-// POS: [L2 kernel runtime] Binds actual authority and prevents published failed attempts from becoming successful streams.
 package core
 
 import (

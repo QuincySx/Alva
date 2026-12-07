@@ -1,6 +1,3 @@
-// INPUT: Admitted engine request, explicit process owner, private journal and execution contexts
-// OUTPUT: Shared run admission, workspace normalization, journal lifecycle and physical cleanup
-// POS: [integration / native external-engine adapter] Common host for the print, Codex app-server and Pi RPC transports
 package process
 
 import (

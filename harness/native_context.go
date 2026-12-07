@@ -1,6 +1,3 @@
-// INPUT: context, errors, fmt, shared storage contracts, kernel/abi and llm/wire.
-// OUTPUT: Native context selection policy over bounded fixed-water conversation reads, shared by the plain and compacting sources.
-// POS: [L5 harness] Selects whole recent turns and explains omitted history without changing stored facts.
 package harness
 
 import (

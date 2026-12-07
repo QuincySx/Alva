@@ -1,6 +1,3 @@
-// INPUT: Alva Button, IconButton and JumpToLatest design axes.
-// OUTPUT: Gallery pages for text and icon buttons and the floating jump action.
-// POS: [L7 Kit] Loading/LoadingFocus are Busy (+ forced focus); Hover/Pressed/Focus are forced through internal/force, never Props.
 //go:build desktop
 
 package kit

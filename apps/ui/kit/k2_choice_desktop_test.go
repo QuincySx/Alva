@@ -1,6 +1,3 @@
-// INPUT: Kit Radio, Segmented, Tabs, ToggleButton and the row components under ui.Tester with real pointer and keyboard input.
-// OUTPUT: Interaction, geometry and pixel proof for the K2 choice and list controls.
-// POS: [L7 Kit tests] Keyboard models (arrows, Home/End, Space, disabled skipping) are MyGo's; these pin that the kit keeps them and paints the design roles.
 //go:build desktop
 
 package kit

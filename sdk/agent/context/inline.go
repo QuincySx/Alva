@@ -1,6 +1,3 @@
-// INPUT: unicode/utf8
-// OUTPUT: InlineResultLimit and InlinePrefix for delivering small tool output straight to the model
-// POS: [L3 capability library] One shared bound for "small enough to show the model now"; larger bodies stay reference-only.
 package agentcontext
 
 import "unicode/utf8"

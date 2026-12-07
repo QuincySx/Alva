@@ -1,6 +1,3 @@
-// INPUT: Request endpoint spellings for every supported protocol shape
-// OUTPUT: Default same-origin catalog derivation regressions
-// POS: [L7 Hub product tests] Pure connection policy; no network or storage
 package hub
 
 import "testing"

@@ -1,6 +1,3 @@
-// INPUT: Scoped manual text, bounded selected-reference receipts and frozen preparation bytes.
-// OUTPUT: Pure draft validation, copy isolation and logical-scope regressions.
-// POS: [L7 Hub tests] Verifies durable draft policy without a UI, filesystem or execution runtime.
 package hub
 
 import (

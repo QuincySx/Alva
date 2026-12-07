@@ -1,6 +1,3 @@
-// INPUT: Explicit portable generation values from an admitted execution.
-// OUTPUT: Validated optional sampling values, independent of provider and product defaults.
-// POS: [L4.5 engine contract] Value-only request parameters; adapters declare and enforce support.
 package engine
 
 import (

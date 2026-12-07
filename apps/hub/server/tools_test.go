@@ -1,6 +1,3 @@
-// INPUT: Local HTTP models, real optional plugins, authenticated routes and private session stores
-// OUTPUT: Six real product tool loops, separate enablement/HITL and question ownership/late-answer regressions
-// POS: [L7 Hub product] Settings are accepted only when their real execution and durable results work.
 package server
 
 import (
@@ -25,6 +22,7 @@ import (
 )
 
 func TestHTTPOptionalToolsExecuteThroughActualProductRecipe(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		kind, name, args string
 		approval         bool

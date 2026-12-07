@@ -1,6 +1,3 @@
-// INPUT: Temporary product storage with saved Git/savepoint choices, a fake Git that only answers --version and stubbed detection
-// OUTPUT: Saved Git approval building the same Git owner as the flags at Open, flags winning, a vanished executable staying on its row, detection→approval→restart, and saved/live savepoint recording
-// POS: [L7 Hub product test] Saved "Git 与改动保存点" choices behave like --git-executable/--git-host-approved and --turn-changes and never run Git at startup
 package bootstrap
 
 import (
@@ -55,6 +52,7 @@ func noGitRun(t *testing.T, marker string) {
 }
 
 func TestSavedGitApprovalBuildsTheFlagGitOwnerAndFlagsWin(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	directory, marker := filepath.Join(root, "data"), filepath.Join(root, "ran")
 	saved := fakeGitExecutable(t, filepath.Join(root, "brew"), marker)
@@ -115,6 +113,7 @@ func TestSavedGitApprovalBuildsTheFlagGitOwnerAndFlagsWin(t *testing.T) {
 }
 
 func TestGitDetectionApprovalTakesEffectOnTheNextStart(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	directory, marker := filepath.Join(root, "data"), filepath.Join(root, "ran")
 	git := fakeGitExecutable(t, filepath.Join(root, "brew"), marker)
@@ -171,6 +170,7 @@ func finishedDemoTurn(t *testing.T, a *Application, session string) string {
 }
 
 func TestSavedSavepointsRecordLikeTheFlagAndSwitchLive(t *testing.T) {
+	t.Parallel()
 	directory := filepath.Join(t.TempDir(), "data")
 	config := Config{Demo: true, OpenStores: LocalStores, DataDirectory: directory, WorkspaceFeatures: true}
 	a, err := Open(t.Context(), config)

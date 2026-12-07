@@ -1,6 +1,3 @@
-// INPUT: AAC, M4A and FLAC generated from silent PCM through the system converter.
-// OUTPUT: No-window native codec admission, preparation, seek and cleanup regressions.
-// POS: Exercises the macOS preview backend separately from MyGo UI and audible content.
 //go:build desktop && darwin
 
 package hubdesktop

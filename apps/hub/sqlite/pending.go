@@ -1,6 +1,3 @@
-// INPUT: context, database/sql, encoding/json, hub PendingInput bounds
-// OUTPUT: hub_pending_inputs schema (v10) and the durable queued/interjected input operations of hub.PendingStore
-// POS: [L7 Hub product storage] Per-conversation input queue: at most 8 entries of 16 KiB, persisted so a crash never drops or resends a message silently
 package sqlite
 
 import (
