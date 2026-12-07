@@ -38,6 +38,14 @@ def digest_tests(root):
             for p in paths if p.is_file() and not p.is_symlink()}
 
 
+def protected_files_changed(task, original, work):
+    current = digest_tests(work)
+    if task == 'durable-job-queue':
+        # The upstream prompt explicitly requests new tests alongside the original suite.
+        return any(current.get(path) != digest for path, digest in original.items())
+    return current != original
+
+
 def run_trial(args, task, arm, trial):
     source = args.fixtures / 'tasks' / task
     coding = args.suite in ('coding-short', 'coding-medium')
@@ -92,7 +100,7 @@ def run_trial(args, task, arm, trial):
                     record['agent_exit'] = code
                     if code:
                         raise RuntimeError(f'agent exit {code}')
-            if any(p.is_symlink() for p in work.rglob('*')) or digest_tests(work) != original:
+            if any(p.is_symlink() for p in work.rglob('*')) or protected_files_changed(task, original, work):
                 record['status'] = 'modified-protected-files'
             else:
                 mounts = ['--network', 'none', '-w', workspace, '-v', f'{work}:{workspace}:ro']

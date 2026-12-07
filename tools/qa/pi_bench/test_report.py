@@ -10,6 +10,7 @@ import unittest
 from fixtures import HERE, SUITES
 from report import gate, summarize, usage
 from meter import meter
+from run import digest_tests, protected_files_changed
 from terminal_report import compare
 
 
@@ -41,6 +42,20 @@ class AcceptanceTests(unittest.TestCase):
         self.assertTrue(received[0]['stream_options']['include_usage'])
         self.assertEqual(calls[0]['requested_output_cap'], 16)
         self.assertEqual(usage(calls)['input'], 11)
+
+    def test_queue_accepts_new_tests_and_protects_originals(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            tests = work / 'tests'
+            tests.mkdir()
+            existing = tests / 'test_original.py'
+            existing.write_text('original')
+            original = digest_tests(work)
+            (tests / 'test_new.py').write_text('added')
+            self.assertFalse(protected_files_changed('durable-job-queue', original, work))
+            self.assertTrue(protected_files_changed('p09-task-01', original, work))
+            existing.write_text('changed')
+            self.assertTrue(protected_files_changed('durable-job-queue', original, work))
 
     def test_public_baseline_denominators(self):
         totals = {key: (len(s['passes']), sum(s['passes'].values()), s['trials'])
