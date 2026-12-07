@@ -1,0 +1,1778 @@
+{
+  "date": "2026-12-07",
+  "alva_source_revision": "7954584e9d2af6b20f14a916c1a74bfa880c1dbc",
+  "model": "opencode-go/deepseek-v4.1-flash",
+  "primary": {
+    "deepseek-short": {
+      "manifest": {
+        "suite": "coding-short",
+        "revision": "bb237ca33bdab2903d3d4dcdb83820db16974169",
+        "model": "opencode-go/deepseek-v4.1-flash",
+        "tasks": [
+          "p09-task-01",
+          "p09-task-04",
+          "p09-task-06",
+          "p09-task-07",
+          "p09-task-08",
+          "p09-task-09",
+          "p09-task-10",
+          "task08-rate-limiter"
+        ],
+        "arms": [
+          "pi",
+          "alva"
+        ],
+        "trials": 1,
+        "image": "node@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694",
+        "jobs": 4,
+        "alva_sha256": "72534aa0c61eddd488e1821277118b4905950ff35d5ea8e450e2c4ad5c056620",
+        "pi_version": "1.7.0"
+      },
+      "arms": {
+        "pi": {
+          "planned": 8,
+          "recorded": 8,
+          "passed": 8,
+          "graded": 8,
+          "pass_pct_of_planned": 100.0,
+          "statuses": {
+            "pass": 8
+          },
+          "provider_calls": 121,
+          "calls_with_usage": 121,
+          "known_input_tokens": 1652930,
+          "known_output_tokens": 98530,
+          "trials_with_complete_usage": 8,
+          "tokens": {
+            "input": 1652930,
+            "output": 98530,
+            "cached_input": 1480832,
+            "reasoning": 70506
+          },
+          "total_tokens": 1751460,
+          "tokens_per_pass": 218932.5,
+          "median_agent_seconds": 140.661
+        },
+        "alva": {
+          "planned": 8,
+          "recorded": 8,
+          "passed": 7,
+          "graded": 7,
+          "pass_pct_of_planned": 87.5,
+          "statuses": {
+            "pass": 7,
+            "error": 1
+          },
+          "provider_calls": 121,
+          "calls_with_usage": 120,
+          "known_input_tokens": 1026352,
+          "known_output_tokens": 78372,
+          "trials_with_complete_usage": 7,
+          "tokens": {
+            "input": null,
+            "output": null,
+            "cached_input": null,
+            "reasoning": null
+          },
+          "total_tokens": null,
+          "tokens_per_pass": null,
+          "median_agent_seconds": 138.0235
+        }
+      },
+      "by_task": {
+        "p09-task-01": {
+          "historical_pi": [
+            1,
+            1
+          ],
+          "pi": [
+            {
+              "trial": 1,
+              "status": "pass",
+              "tokens": {
+                "input": 11131,
+                "output": 1278,
+                "cached_input": 1792,
+                "reasoning": 625
+              },
+              "calls": 5,
+              "seconds": 22.356,
+              "calls_with_usage": 5
+            }
+          ],
+          "alva": [
+            {
+              "trial": 1,
+              "status": "pass",
+              "tokens": {
+                "input": 30714,
+                "output": 3800,
+                "cached_input": 17024,
+                "reasoning": 1995
+              },
+              "calls": 9,
+              "seconds": 105.815,
+              "calls_with_usage": 9
+            }
+          ]
+        },
+        "p09-task-04": {
+          "historical_pi": [
+            1,
+            1
+          ],
+          "pi": [
+            {
+              "trial": 1,
+              "status": "pass",
+              "tokens": {
+                "input": 16450,
+                "output": 1746,
+                "cached_input": 12544,
+                "reasoning": 912
+              },
+              "calls": 7,
+              "seconds": 34.664,
+              "calls_with_usage": 7
+            }
+          ],
+          "alva": [
+            {
+              "trial": 1,
+              "status": "pass",
+              "tokens": {
+                "input": 44316,
+                "output": 3316,
+                "cached_input": 36736,
+                "reasoning": 1037
+              },
+              "calls": 11,
+              "seconds": 111.832,
+              "calls_with_usage": 11
+            }
+          ]
+        },
+        "p09-task-06": {
+          "historical_pi": [
+            1,
+            1
+          ],
+          "pi": [
+            {
+              "trial": 1,
+              "status": "pass",
+              "tokens": {
+                "input": 17744,
+                "output": 1496,
+                "cached_input": 11776,
+                "reasoning": 804
+              },
+              "calls": 7,
+              "seconds": 90.524,
+              "calls_with_usage": 7
+            }
+          ],
+          "alva": [
+            {
+              "trial": 1,
+              "status": "pass",
+              "tokens": {
+                "input": 60029,
+                "output": 3674,
+                "cached_input": 50176,
+                "reasoning": 1471
+              },
+              "calls": 13,
+              "seconds": 64.037,
+              "calls_with_usage": 13
+            }
+          ]
+        },
+        "p09-task-07": {
+          "historical_pi": [
+            1,
+            1
+          ],
+          "pi": [
+            {
+              "trial": 1,
+              "status": "pass",
+              "tokens": {
+                "input": 50342,
+                "output": 8142,
+                "cached_input": 36480,
+                "reasoning": 5644
+              },
+              "calls": 8,
+              "seconds": 190.798,
+              "calls_with_usage": 8
+            }
+          ],
+          "alva": [
+            {
+              "trial": 1,
+              "status": "pass",
+              "tokens": {
+                "input": 237818,
+                "output": 11595,
+                "cached_input": 212096,
+                "reasoning": 5738
+              },
+              "calls": 23,
+              "seconds": 276.74,
+              "calls_with_usage": 23
+            }
+          ]
+        },
+        "p09-task-08": {
+          "historical_pi": [
+            1,
+            1
+          ],
+          "pi": [
+            {
+              "trial": 1,
+              "status": "pass",
+              "tokens": {
+                "input": 148916,
+                "output": 9952,
+                "cached_input": 131072,
+                "reasoning": 7771
+              },
+              "calls": 21,
+              "seconds": 265.759,
+              "calls_with_usage": 21
+            }
+          ],
+          "alva": [
+            {
+              "trial": 1,
+              "status": "pass",
+              "tokens": {
+                "input": 48291,
+                "output": 5204,
+                "cached_input": 37248,
+                "reasoning": 2689
+              },
+              "calls": 10,
+              "seconds": 105.381,
+              "calls_with_usage": 10
+            }
+          ]
+        },
+        "p09-task-09": {
+          "historical_pi": [
+            1,
+            1
+          ],
+          "pi": [
+            {
+              "trial": 1,
+              "status": "pass",
+              "tokens": {
+                "input": 783886,
+                "output": 35441,
+                "cached_input": 721024,
+                "reasoning": 22238
+              },
+              "calls": 37,
+              "seconds": 447.636,
+              "calls_with_usage": 37
+            }
+          ],
+          "alva": [
+            {
+              "trial": 1,
+              "status": "pass",
+              "tokens": {
+                "input": 296650,
+                "output": 29247,
+                "cached_input": 242432,
+                "reasoning": 11689
+              },
+              "calls": 22,
+              "seconds": 373.667,
+              "calls_with_usage": 22
+            }
+          ]
+        },
+        "p09-task-10": {
+          "historical_pi": [
+            1,
+            1
+          ],
+          "pi": [
+            {
+              "trial": 1,
+              "status": "pass",
+              "tokens": {
+                "input": 567891,
+                "output": 33467,
+                "cached_input": 524416,
+                "reasoning": 28779
+              },
+              "calls": 27,
+              "seconds": 527.539,
+              "calls_with_usage": 27
+            }
+          ],
+          "alva": [
+            {
+              "trial": 1,
+              "status": "error",
+              "tokens": {
+                "input": null,
+                "output": null,
+                "cached_input": null,
+                "reasoning": null
+              },
+              "calls": 10,
+              "seconds": 164.215,
+              "calls_with_usage": 9,
+              "error": "agent exit 1"
+            }
+          ]
+        },
+        "task08-rate-limiter": {
+          "historical_pi": [
+            1,
+            1
+          ],
+          "pi": [
+            {
+              "trial": 1,
+              "status": "pass",
+              "tokens": {
+                "input": 56570,
+                "output": 7008,
+                "cached_input": 41728,
+                "reasoning": 3733
+              },
+              "calls": 9,
+              "seconds": 86.052,
+              "calls_with_usage": 9
+            }
+          ],
+          "alva": [
+            {
+              "trial": 1,
+              "status": "pass",
+              "tokens": {
+                "input": 279937,
+                "output": 19939,
+                "cached_input": 245760,
+                "reasoning": 10824
+              },
+              "calls": 23,
+              "seconds": 220.119,
+              "calls_with_usage": 23
+            }
+          ]
+        }
+      },
+      "historical_model": "GLM-5.2",
+      "matched_usage": {
+        "pairs": 7,
+        "total_tokens": {
+          "pi": 1150102,
+          "alva": 1074530
+        }
+      },
+      "paired": {
+        "both_pass": 7,
+        "incomplete_or_error": 1
+      },
+      "gate_zero_margin": "inconclusive"
+    },
+    "deepseek-paired": {
+      "manifest": {
+        "suite": "harness-bench",
+        "revision": "5e5e272590eabc902fd5a39d16580ce56b613093",
+        "model": "opencode-go/deepseek-v4.1-flash",
+        "tasks": [
+          "bugfix-duration",
+          "bugfix-invoice",
+          "debug-cache-race",
+          "debug-limiter",
+          "feature-csv-stream",
+          "feature-lru",
+          "hard-dep-resolver",
+          "hard-expr-eval",
+          "hard-line-diff",
+          "hard-segment-tree"
+        ],
+        "arms": [
+          "pi",
+          "alva"
+        ],
+        "trials": 1,
+        "image": "node@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694",
+        "jobs": 6,
+        "alva_sha256": "72534aa0c61eddd488e1821277118b4905950ff35d5ea8e450e2c4ad5c056620",
+        "pi_version": "1.7.0"
+      },
+      "arms": {
+        "pi": {
+          "planned": 10,
+          "recorded": 10,
+          "passed": 8,
+          "graded": 9,
+          "pass_pct_of_planned": 80.0,
+          "statuses": {
+            "pass": 8,
+            "fail": 1,
+            "error": 1
+          },
+          "provider_calls": 101,
+          "calls_with_usage": 100,
+          "known_input_tokens": 1193901,
+          "known_output_tokens": 143227,
+          "trials_with_complete_usage": 9,
+          "tokens": {
+            "input": null,
+            "output": null,
+            "cached_input": null,
+            "reasoning": null
+          },
+          "total_tokens": null,
+          "tokens_per_pass": null,
+          "median_agent_seconds": 213.78199999999998
+        },
+        "alva": {
+          "planned": 10,
+          "recorded": 10,
+          "passed": 6,
+          "graded": 6,
+          "pass_pct_of_planned": 60.0,
+          "statuses": {
+            "pass": 6,
+            "error": 4
+          },
+          "provider_calls": 115,
+          "calls_with_usage": 111,
+          "known_input_tokens": 888839,
+          "known_output_tokens": 74603,
+          "trials_with_complete_usage": 6,
+          "tokens": {
+            "input": null,
+            "output": null,
+            "cached_input": null,
+            "reasoning": null
+          },
+          "total_tokens": null,
+          "tokens_per_pass": null,
+          "median_agent_seconds": 125.21950000000001
+        }
+      },
+      "by_task": {
+        "bugfix-duration": {
+          "historical_pi": [
+            3,
+            3
+          ],
+          "pi": [
+            {
+              "trial": 1,
+              "status": "pass",
+              "tokens": {
+                "input": 37117,
+                "output": 4258,
+                "cached_input": 30336,
+                "reasoning": 2017
+              },
+              "checks": {
+                "passed": 7,
+                "total": 7
+              },
+              "calls": 11,
+              "seconds": 73.843,
+              "calls_with_usage": 11
+            }
+          ],
+          "alva": [
+            {
+              "trial": 1,
+              "status": "pass",
+              "tokens": {
+                "input": 18855,
+                "output": 2415,
+                "cached_input": 15360,
+                "reasoning": 785
+              },
+              "checks": {
+                "passed": 7,
+                "total": 7
+              },
+              "calls": 7,
+              "seconds": 39.523,
+              "calls_with_usage": 7
+            }
+          ]
+        },
+        "bugfix-invoice": {
+          "historical_pi": [
+            3,
+            3
+          ],
+          "pi": [
+            {
+              "trial": 1,
+              "status": "pass",
+              "tokens": {
+                "input": 91875,
+                "output": 14911,
+                "cached_input": 66560,
+                "reasoning": 13181
+              },
+              "checks": {
+                "passed": 28,
+                "total": 28
+              },
+              "calls": 10,
+              "seconds": 236.662,
+              "calls_with_usage": 10
+            }
+          ],
+          "alva": [
+            {
+              "trial": 1,
+              "status": "pass",
+              "tokens": {
+                "input": 221905,
+                "output": 13054,
+                "cached_input": 192896,
+                "reasoning": 8804
+              },
+              "checks": {
+                "passed": 28,
+                "total": 28
+              },
+              "calls": 23,
+              "seconds": 268.645,
+              "calls_with_usage": 23
+            }
+          ]
+        },
+        "debug-cache-race": {
+          "historical_pi": [
+            2,
+            3
+          ],
+          "pi": [
+            {
+              "trial": 1,
+              "status": "pass",
+              "tokens": {
+                "input": 30836,
+                "output": 10477,
+                "cached_input": 16512,
+                "reasoning": 9478
+              },
+              "checks": {
+                "passed": 29,
+                "total": 29
+              },
+              "calls": 7,
+              "seconds": 175.201,
+              "calls_with_usage": 7
+            }
+          ],
+          "alva": [
+            {
+              "trial": 1,
+              "status": "pass",
+              "tokens": {
+                "input": 341706,
+                "output": 31425,
+                "cached_input": 306560,
+                "reasoning": 21549
+              },
+              "checks": {
+                "passed": 29,
+                "total": 29
+              },
+              "calls": 21,
+              "seconds": 442.699,
+              "calls_with_usage": 21
+            }
+          ]
+        },
+        "debug-limiter": {
+          "historical_pi": [
+            0,
+            3
+          ],
+          "pi": [
+            {
+              "trial": 1,
+              "status": "fail",
+              "tokens": {
+                "input": 12314,
+                "output": 2344,
+                "cached_input": 8576,
+                "reasoning": 1795
+              },
+              "checks": {
+                "passed": 6,
+                "total": 7
+              },
+              "calls": 5,
+              "seconds": 49.518,
+              "calls_with_usage": 5
+            }
+          ],
+          "alva": [
+            {
+              "trial": 1,
+              "status": "pass",
+              "tokens": {
+                "input": 33325,
+                "output": 3765,
+                "cached_input": 25088,
+                "reasoning": 1727
+              },
+              "checks": {
+                "passed": 7,
+                "total": 7
+              },
+              "calls": 9,
+              "seconds": 57.777,
+              "calls_with_usage": 9
+            }
+          ]
+        },
+        "feature-csv-stream": {
+          "historical_pi": [
+            2,
+            3
+          ],
+          "pi": [
+            {
+              "trial": 1,
+              "status": "pass",
+              "tokens": {
+                "input": 54771,
+                "output": 20451,
+                "cached_input": 33920,
+                "reasoning": 18658
+              },
+              "checks": {
+                "passed": 30,
+                "total": 30
+              },
+              "calls": 7,
+              "seconds": 243.851,
+              "calls_with_usage": 7
+            }
+          ],
+          "alva": [
+            {
+              "trial": 1,
+              "status": "error",
+              "tokens": {
+                "input": null,
+                "output": null,
+                "cached_input": null,
+                "reasoning": null
+              },
+              "calls": 6,
+              "seconds": 158.256,
+              "calls_with_usage": 5,
+              "error": "agent exit 1"
+            }
+          ]
+        },
+        "feature-lru": {
+          "historical_pi": [
+            2,
+            3
+          ],
+          "pi": [
+            {
+              "trial": 1,
+              "status": "pass",
+              "tokens": {
+                "input": 15106,
+                "output": 1685,
+                "cached_input": 11264,
+                "reasoning": 839
+              },
+              "checks": {
+                "passed": 9,
+                "total": 9
+              },
+              "calls": 6,
+              "seconds": 117.825,
+              "calls_with_usage": 6
+            }
+          ],
+          "alva": [
+            {
+              "trial": 1,
+              "status": "pass",
+              "tokens": {
+                "input": 25869,
+                "output": 2982,
+                "cached_input": 18304,
+                "reasoning": 959
+              },
+              "checks": {
+                "passed": 9,
+                "total": 9
+              },
+              "calls": 8,
+              "seconds": 53.457,
+              "calls_with_usage": 8
+            }
+          ]
+        },
+        "hard-dep-resolver": {
+          "historical_pi": [
+            1,
+            3
+          ],
+          "pi": [
+            {
+              "trial": 1,
+              "status": "pass",
+              "tokens": {
+                "input": 57170,
+                "output": 22696,
+                "cached_input": 39552,
+                "reasoning": 20233
+              },
+              "checks": {
+                "passed": 25,
+                "total": 25
+              },
+              "calls": 8,
+              "seconds": 338.763,
+              "calls_with_usage": 8
+            }
+          ],
+          "alva": [
+            {
+              "trial": 1,
+              "status": "error",
+              "tokens": {
+                "input": null,
+                "output": null,
+                "cached_input": null,
+                "reasoning": null
+              },
+              "calls": 8,
+              "seconds": 132.537,
+              "calls_with_usage": 7,
+              "error": "agent exit 1"
+            }
+          ]
+        },
+        "hard-expr-eval": {
+          "historical_pi": [
+            2,
+            3
+          ],
+          "pi": [
+            {
+              "trial": 1,
+              "status": "pass",
+              "tokens": {
+                "input": 579739,
+                "output": 49354,
+                "cached_input": 520192,
+                "reasoning": 45437
+              },
+              "checks": {
+                "passed": 23,
+                "total": 23
+              },
+              "calls": 21,
+              "seconds": 601.496,
+              "calls_with_usage": 21
+            }
+          ],
+          "alva": [
+            {
+              "trial": 1,
+              "status": "error",
+              "tokens": {
+                "input": null,
+                "output": null,
+                "cached_input": null,
+                "reasoning": null
+              },
+              "calls": 10,
+              "seconds": 108.756,
+              "calls_with_usage": 9,
+              "error": "agent exit 1"
+            }
+          ]
+        },
+        "hard-line-diff": {
+          "historical_pi": [
+            1,
+            3
+          ],
+          "pi": [
+            {
+              "trial": 1,
+              "status": "error",
+              "tokens": {
+                "input": null,
+                "output": null,
+                "cached_input": null,
+                "reasoning": null
+              },
+              "calls": 4,
+              "seconds": 240.248,
+              "calls_with_usage": 3,
+              "error": "agent exit 1"
+            }
+          ],
+          "alva": [
+            {
+              "trial": 1,
+              "status": "error",
+              "tokens": {
+                "input": null,
+                "output": null,
+                "cached_input": null,
+                "reasoning": null
+              },
+              "calls": 8,
+              "seconds": 117.902,
+              "calls_with_usage": 7,
+              "error": "agent exit 1"
+            }
+          ]
+        },
+        "hard-segment-tree": {
+          "historical_pi": [
+            2,
+            3
+          ],
+          "pi": [
+            {
+              "trial": 1,
+              "status": "pass",
+              "tokens": {
+                "input": 308315,
+                "output": 16798,
+                "cached_input": 263680,
+                "reasoning": 8784
+              },
+              "checks": {
+                "passed": 21,
+                "total": 21
+              },
+              "calls": 22,
+              "seconds": 190.902,
+              "calls_with_usage": 22
+            }
+          ],
+          "alva": [
+            {
+              "trial": 1,
+              "status": "pass",
+              "tokens": {
+                "input": 151199,
+                "output": 17251,
+                "cached_input": 104576,
+                "reasoning": 12220
+              },
+              "checks": {
+                "passed": 21,
+                "total": 21
+              },
+              "calls": 15,
+              "seconds": 193.102,
+              "calls_with_usage": 15
+            }
+          ]
+        }
+      },
+      "historical_model": "Kimi K3 high",
+      "matched_usage": {
+        "pairs": 6,
+        "total_tokens": {
+          "pi": 546036,
+          "alva": 863751
+        }
+      },
+      "paired": {
+        "both_pass": 5,
+        "alva_only": 1,
+        "incomplete_or_error": 4
+      },
+      "gate_zero_margin": "inconclusive"
+    },
+    "deepseek-medium": {
+      "manifest": {
+        "suite": "coding-medium",
+        "revision": "bb237ca33bdab2903d3d4dcdb83820db16974169",
+        "model": "opencode-go/deepseek-v4.1-flash",
+        "tasks": [
+          "durable-job-queue",
+          "spread-plate"
+        ],
+        "arms": [
+          "pi",
+          "alva"
+        ],
+        "trials": 1,
+        "image": "node@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694",
+        "jobs": 4,
+        "fixture_hashes": {
+          "durable-job-queue": "7a1febfae61d37bb4565a12cb0f38d612f44761d69793355b8dfef938a6c30a5",
+          "spread-plate": "1f4cba5eddc82aef3166f44e09c0f315134aaea9acdfcbd59a21940eb3558942"
+        },
+        "browser_image": "sha256:cbe5f334cf8618ac18b4b48e5fbb26af8b20cff9f76d81167e89b56cc00f3854",
+        "grader_image": "sha256:d596b7f219634bfbaf8ba113b528c684761fcd764278986d411b41c2eaa3e235",
+        "alva_sha256": "72534aa0c61eddd488e1821277118b4905950ff35d5ea8e450e2c4ad5c056620",
+        "pi_version": "1.7.0"
+      },
+      "arms": {
+        "pi": {
+          "planned": 2,
+          "recorded": 2,
+          "passed": 1,
+          "graded": 1,
+          "pass_pct_of_planned": 50.0,
+          "statuses": {
+            "pass": 1,
+            "error": 1
+          },
+          "provider_calls": 48,
+          "calls_with_usage": 47,
+          "known_input_tokens": 1737661,
+          "known_output_tokens": 89247,
+          "trials_with_complete_usage": 1,
+          "tokens": {
+            "input": null,
+            "output": null,
+            "cached_input": null,
+            "reasoning": null
+          },
+          "total_tokens": null,
+          "tokens_per_pass": null,
+          "median_agent_seconds": 633.8705
+        },
+        "alva": {
+          "planned": 2,
+          "recorded": 2,
+          "passed": 0,
+          "graded": 0,
+          "pass_pct_of_planned": 0.0,
+          "statuses": {
+            "error": 2
+          },
+          "provider_calls": 13,
+          "calls_with_usage": 12,
+          "known_input_tokens": 45733,
+          "known_output_tokens": 1589,
+          "trials_with_complete_usage": 1,
+          "tokens": {
+            "input": null,
+            "output": null,
+            "cached_input": null,
+            "reasoning": null
+          },
+          "total_tokens": null,
+          "tokens_per_pass": null,
+          "median_agent_seconds": 84.8055
+        }
+      },
+      "by_task": {
+        "durable-job-queue": {
+          "historical_pi": [
+            1,
+            1
+          ],
+          "pi": [
+            {
+              "trial": 1,
+              "status": "pass",
+              "tokens": {
+                "input": 1732892,
+                "output": 88967,
+                "cached_input": 1623424,
+                "reasoning": 73177
+              },
+              "calls": 45,
+              "seconds": 1007.028,
+              "calls_with_usage": 45,
+              "first_request_settings": {
+                "max_completion_tokens": 16384
+              },
+              "regrade": {
+                "reason": "Source task requests new tests. All pre-existing protected files verified intact; original checker run on post-exit workspace.",
+                "workspace_sha256": "ba7e6860b65ba38d4126f8c529689251516ddd9edd0b1067347d068f18195786",
+                "verifier_exit": 0
+              }
+            }
+          ],
+          "alva": [
+            {
+              "trial": 1,
+              "status": "error",
+              "tokens": {
+                "input": 41859,
+                "output": 1401,
+                "cached_input": 32000,
+                "reasoning": 0
+              },
+              "calls": 10,
+              "seconds": 25.374,
+              "calls_with_usage": 10,
+              "error": "agent exit 1",
+              "first_request_settings": {
+                "max_tokens": 8192
+              }
+            }
+          ]
+        },
+        "spread-plate": {
+          "historical_pi": [
+            1,
+            1
+          ],
+          "pi": [
+            {
+              "trial": 1,
+              "status": "error",
+              "tokens": {
+                "input": null,
+                "output": null,
+                "cached_input": null,
+                "reasoning": null
+              },
+              "calls": 3,
+              "seconds": 260.713,
+              "calls_with_usage": 2,
+              "error": "agent exit 1",
+              "first_request_settings": {
+                "max_completion_tokens": 16384
+              }
+            }
+          ],
+          "alva": [
+            {
+              "trial": 1,
+              "status": "error",
+              "tokens": {
+                "input": null,
+                "output": null,
+                "cached_input": null,
+                "reasoning": null
+              },
+              "calls": 3,
+              "seconds": 144.237,
+              "calls_with_usage": 2,
+              "error": "agent exit 1",
+              "first_request_settings": {
+                "max_tokens": 8192
+              }
+            }
+          ]
+        }
+      },
+      "historical_model": "GLM-5.2",
+      "matched_usage": {
+        "pairs": 1,
+        "total_tokens": {
+          "pi": 1821859,
+          "alva": 43260
+        }
+      },
+      "paired": {
+        "incomplete_or_error": 2
+      },
+      "gate_zero_margin": "inconclusive"
+    },
+    "deepseek-terminal-regex": {
+      "manifest": {
+        "suite": "terminal-regex",
+        "revision": "69671fbaac6d67a7ef0dfec016cc38a64ef7a77c",
+        "model": "opencode-go/deepseek-v4.1-flash",
+        "tasks": [
+          "regex-log"
+        ],
+        "arms": [
+          "pi",
+          "alva"
+        ],
+        "trials": 5,
+        "image": "node@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694",
+        "jobs": 4,
+        "grader_image": "sha256:d596b7f219634bfbaf8ba113b528c684761fcd764278986d411b41c2eaa3e235",
+        "alva_sha256": "72534aa0c61eddd488e1821277118b4905950ff35d5ea8e450e2c4ad5c056620",
+        "pi_version": "1.7.0"
+      },
+      "arms": {
+        "pi": {
+          "planned": 5,
+          "recorded": 5,
+          "passed": 4,
+          "graded": 4,
+          "pass_pct_of_planned": 80.0,
+          "statuses": {
+            "pass": 4,
+            "error": 1
+          },
+          "provider_calls": 14,
+          "calls_with_usage": 13,
+          "known_input_tokens": 101773,
+          "known_output_tokens": 54489,
+          "trials_with_complete_usage": 4,
+          "tokens": {
+            "input": null,
+            "output": null,
+            "cached_input": null,
+            "reasoning": null
+          },
+          "total_tokens": null,
+          "tokens_per_pass": null,
+          "median_agent_seconds": 147.242
+        },
+        "alva": {
+          "planned": 5,
+          "recorded": 5,
+          "passed": 2,
+          "graded": 2,
+          "pass_pct_of_planned": 40.0,
+          "statuses": {
+            "pass": 2,
+            "error": 3
+          },
+          "provider_calls": 10,
+          "calls_with_usage": 7,
+          "known_input_tokens": 66129,
+          "known_output_tokens": 30291,
+          "trials_with_complete_usage": 2,
+          "tokens": {
+            "input": null,
+            "output": null,
+            "cached_input": null,
+            "reasoning": null
+          },
+          "total_tokens": null,
+          "tokens_per_pass": null,
+          "median_agent_seconds": 91.221
+        }
+      },
+      "by_task": {
+        "regex-log": {
+          "historical_pi": [
+            4,
+            5
+          ],
+          "pi": [
+            {
+              "trial": 1,
+              "status": "pass",
+              "tokens": {
+                "input": 26214,
+                "output": 9385,
+                "cached_input": 14592,
+                "reasoning": 8883
+              },
+              "calls": 5,
+              "seconds": 131.125,
+              "calls_with_usage": 5
+            },
+            {
+              "trial": 2,
+              "status": "pass",
+              "tokens": {
+                "input": 29036,
+                "output": 13895,
+                "cached_input": 15104,
+                "reasoning": 13373
+              },
+              "calls": 3,
+              "seconds": 147.242,
+              "calls_with_usage": 3
+            },
+            {
+              "trial": 3,
+              "status": "error",
+              "tokens": {
+                "input": null,
+                "output": null,
+                "cached_input": null,
+                "reasoning": null
+              },
+              "calls": 1,
+              "seconds": 171.159,
+              "calls_with_usage": 0,
+              "error": "agent exit 1"
+            },
+            {
+              "trial": 4,
+              "status": "pass",
+              "tokens": {
+                "input": 28529,
+                "output": 11745,
+                "cached_input": 16512,
+                "reasoning": 11313
+              },
+              "calls": 3,
+              "seconds": 130.157,
+              "calls_with_usage": 3
+            },
+            {
+              "trial": 5,
+              "status": "pass",
+              "tokens": {
+                "input": 17994,
+                "output": 19464,
+                "cached_input": 3328,
+                "reasoning": 19015
+              },
+              "calls": 2,
+              "seconds": 200.726,
+              "calls_with_usage": 2
+            }
+          ],
+          "alva": [
+            {
+              "trial": 1,
+              "status": "pass",
+              "tokens": {
+                "input": 10169,
+                "output": 9821,
+                "cached_input": 896,
+                "reasoning": 9425
+              },
+              "calls": 2,
+              "seconds": 102.517,
+              "calls_with_usage": 2
+            },
+            {
+              "trial": 2,
+              "status": "error",
+              "tokens": {
+                "input": null,
+                "output": null,
+                "cached_input": null,
+                "reasoning": null
+              },
+              "calls": 1,
+              "seconds": 91.221,
+              "calls_with_usage": 0,
+              "error": "agent exit 1"
+            },
+            {
+              "trial": 3,
+              "status": "error",
+              "tokens": {
+                "input": null,
+                "output": null,
+                "cached_input": null,
+                "reasoning": null
+              },
+              "calls": 1,
+              "seconds": 83.498,
+              "calls_with_usage": 0,
+              "error": "agent exit 1"
+            },
+            {
+              "trial": 4,
+              "status": "pass",
+              "tokens": {
+                "input": 55960,
+                "output": 20470,
+                "cached_input": 40448,
+                "reasoning": 19692
+              },
+              "calls": 5,
+              "seconds": 213.315,
+              "calls_with_usage": 5
+            },
+            {
+              "trial": 5,
+              "status": "error",
+              "tokens": {
+                "input": null,
+                "output": null,
+                "cached_input": null,
+                "reasoning": null
+              },
+              "calls": 1,
+              "seconds": 88.474,
+              "calls_with_usage": 0,
+              "error": "agent exit 1"
+            }
+          ]
+        }
+      },
+      "historical_model": "Claude Opus 4.5",
+      "matched_usage": {
+        "pairs": 2,
+        "total_tokens": {
+          "pi": 75873,
+          "alva": 96420
+        }
+      },
+      "paired": {
+        "both_pass": 2,
+        "incomplete_or_error": 3
+      },
+      "gate_zero_margin": "inconclusive"
+    },
+    "deepseek-terminal-cancel": {
+      "manifest": {
+        "suite": "terminal-cancel",
+        "revision": "69671fbaac6d67a7ef0dfec016cc38a64ef7a77c",
+        "model": "opencode-go/deepseek-v4.1-flash",
+        "tasks": [
+          "cancel-async-tasks"
+        ],
+        "arms": [
+          "pi",
+          "alva"
+        ],
+        "trials": 1,
+        "image": "node@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694",
+        "jobs": 2,
+        "fixture_hashes": {
+          "cancel-async-tasks": "b0ab75ac32630f42c2ec3cb22357f9bf11a0fdb14e667edb55252f1efa6ae72a"
+        },
+        "grader_image": "sha256:d596b7f219634bfbaf8ba113b528c684761fcd764278986d411b41c2eaa3e235",
+        "alva_sha256": "72534aa0c61eddd488e1821277118b4905950ff35d5ea8e450e2c4ad5c056620",
+        "pi_version": "1.7.0"
+      },
+      "arms": {
+        "pi": {
+          "planned": 1,
+          "recorded": 1,
+          "passed": 1,
+          "graded": 1,
+          "pass_pct_of_planned": 100.0,
+          "statuses": {
+            "pass": 1
+          },
+          "provider_calls": 5,
+          "calls_with_usage": 5,
+          "known_input_tokens": 62150,
+          "known_output_tokens": 20667,
+          "trials_with_complete_usage": 1,
+          "tokens": {
+            "input": 62150,
+            "output": 20667,
+            "cached_input": 37376,
+            "reasoning": 18888
+          },
+          "total_tokens": 82817,
+          "tokens_per_pass": 82817.0,
+          "median_agent_seconds": 262.362
+        },
+        "alva": {
+          "planned": 1,
+          "recorded": 1,
+          "passed": 0,
+          "graded": 0,
+          "pass_pct_of_planned": 0.0,
+          "statuses": {
+            "error": 1
+          },
+          "provider_calls": 1,
+          "calls_with_usage": 0,
+          "known_input_tokens": 0,
+          "known_output_tokens": 0,
+          "trials_with_complete_usage": 0,
+          "tokens": {
+            "input": null,
+            "output": null,
+            "cached_input": null,
+            "reasoning": null
+          },
+          "total_tokens": null,
+          "tokens_per_pass": null,
+          "median_agent_seconds": 90.129
+        }
+      },
+      "by_task": {
+        "cancel-async-tasks": {
+          "historical_pi": [
+            1,
+            5
+          ],
+          "pi": [
+            {
+              "trial": 1,
+              "status": "pass",
+              "tokens": {
+                "input": 62150,
+                "output": 20667,
+                "cached_input": 37376,
+                "reasoning": 18888
+              },
+              "calls": 5,
+              "seconds": 262.362,
+              "calls_with_usage": 5
+            }
+          ],
+          "alva": [
+            {
+              "trial": 1,
+              "status": "error",
+              "tokens": {
+                "input": null,
+                "output": null,
+                "cached_input": null,
+                "reasoning": null
+              },
+              "calls": 1,
+              "seconds": 90.129,
+              "calls_with_usage": 0,
+              "error": "agent exit 1"
+            }
+          ]
+        }
+      },
+      "historical_model": "Claude Opus 4.5",
+      "matched_usage": {
+        "pairs": 0,
+        "total_tokens": null
+      },
+      "paired": {
+        "incomplete_or_error": 1
+      },
+      "gate_zero_margin": "inconclusive"
+    }
+  },
+  "diagnostic": {
+    "diagnostic-cap-regex": {
+      "manifest": {
+        "suite": "terminal-regex",
+        "revision": "69671fbaac6d67a7ef0dfec016cc38a64ef7a77c",
+        "model": "opencode-go/deepseek-v4.1-flash",
+        "tasks": [
+          "regex-log"
+        ],
+        "arms": [
+          "pi",
+          "alva"
+        ],
+        "trials": 3,
+        "image": "node@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694",
+        "jobs": 2,
+        "fixed_output_cap": 16384,
+        "fixture_hashes": {
+          "regex-log": "f03fcde0f8cba9625450fc23a811d8c4aad99b434371ef73c44988fb743b3008"
+        },
+        "grader_image": "sha256:d596b7f219634bfbaf8ba113b528c684761fcd764278986d411b41c2eaa3e235",
+        "alva_sha256": "72534aa0c61eddd488e1821277118b4905950ff35d5ea8e450e2c4ad5c056620",
+        "pi_version": "1.7.0"
+      },
+      "arms": {
+        "pi": {
+          "planned": 3,
+          "recorded": 3,
+          "passed": 3,
+          "graded": 3,
+          "pass_pct_of_planned": 100.0,
+          "statuses": {
+            "pass": 3
+          },
+          "provider_calls": 7,
+          "calls_with_usage": 7,
+          "known_input_tokens": 45497,
+          "known_output_tokens": 33301,
+          "trials_with_complete_usage": 3,
+          "tokens": {
+            "input": 45497,
+            "output": 33301,
+            "cached_input": 19840,
+            "reasoning": 31899
+          },
+          "total_tokens": 78798,
+          "tokens_per_pass": 26266.0,
+          "median_agent_seconds": 109.287
+        },
+        "alva": {
+          "planned": 3,
+          "recorded": 3,
+          "passed": 0,
+          "graded": 0,
+          "pass_pct_of_planned": 0.0,
+          "statuses": {
+            "error": 3
+          },
+          "provider_calls": 7,
+          "calls_with_usage": 4,
+          "known_input_tokens": 26152,
+          "known_output_tokens": 9989,
+          "trials_with_complete_usage": 0,
+          "tokens": {
+            "input": null,
+            "output": null,
+            "cached_input": null,
+            "reasoning": null
+          },
+          "total_tokens": null,
+          "tokens_per_pass": null,
+          "median_agent_seconds": 176.907
+        }
+      },
+      "by_task": {
+        "regex-log": {
+          "historical_pi": [
+            4,
+            5
+          ],
+          "pi": [
+            {
+              "trial": 1,
+              "status": "pass",
+              "tokens": {
+                "input": 21807,
+                "output": 14425,
+                "cached_input": 13184,
+                "reasoning": 13920
+              },
+              "calls": 3,
+              "seconds": 153.206,
+              "calls_with_usage": 3,
+              "first_request_settings": {
+                "max_completion_tokens": 16384
+              }
+            },
+            {
+              "trial": 2,
+              "status": "pass",
+              "tokens": {
+                "input": 12940,
+                "output": 9630,
+                "cached_input": 3328,
+                "reasoning": 9277
+              },
+              "calls": 2,
+              "seconds": 109.287,
+              "calls_with_usage": 2,
+              "first_request_settings": {
+                "max_completion_tokens": 16384
+              }
+            },
+            {
+              "trial": 3,
+              "status": "pass",
+              "tokens": {
+                "input": 10750,
+                "output": 9246,
+                "cached_input": 3328,
+                "reasoning": 8702
+              },
+              "calls": 2,
+              "seconds": 97.788,
+              "calls_with_usage": 2,
+              "first_request_settings": {
+                "max_completion_tokens": 16384
+              }
+            }
+          ],
+          "alva": [
+            {
+              "trial": 1,
+              "status": "error",
+              "tokens": {
+                "input": null,
+                "output": null,
+                "cached_input": null,
+                "reasoning": null
+              },
+              "calls": 1,
+              "seconds": 168.029,
+              "calls_with_usage": 0,
+              "error": "agent exit 1",
+              "first_request_settings": {
+                "max_tokens": 16384
+              }
+            },
+            {
+              "trial": 2,
+              "status": "error",
+              "tokens": {
+                "input": null,
+                "output": null,
+                "cached_input": null,
+                "reasoning": null
+              },
+              "calls": 5,
+              "seconds": 287.816,
+              "calls_with_usage": 4,
+              "error": "agent exit 1",
+              "first_request_settings": {
+                "max_tokens": 16384
+              }
+            },
+            {
+              "trial": 3,
+              "status": "error",
+              "tokens": {
+                "input": null,
+                "output": null,
+                "cached_input": null,
+                "reasoning": null
+              },
+              "calls": 1,
+              "seconds": 176.907,
+              "calls_with_usage": 0,
+              "error": "agent exit 1",
+              "first_request_settings": {
+                "max_tokens": 16384
+              }
+            }
+          ]
+        }
+      },
+      "historical_model": "Claude Opus 4.5",
+      "matched_usage": {
+        "pairs": 0,
+        "total_tokens": null
+      },
+      "paired": {
+        "incomplete_or_error": 3
+      },
+      "gate_zero_margin": "inconclusive"
+    },
+    "diagnostic-csv": {
+      "manifest": {
+        "suite": "harness-bench",
+        "revision": "5e5e272590eabc902fd5a39d16580ce56b613093",
+        "model": "opencode-go/deepseek-v4.1-flash",
+        "tasks": [
+          "feature-csv-stream"
+        ],
+        "arms": [
+          "pi",
+          "alva"
+        ],
+        "trials": 1,
+        "image": "node@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694",
+        "jobs": 1,
+        "fixture_hashes": {
+          "feature-csv-stream": "4f04dbe5220ebc6be089195e2a8b6588ca4a4a3682ba832d87eef8c70e739edb"
+        },
+        "grader_image": "node@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694",
+        "alva_sha256": "72534aa0c61eddd488e1821277118b4905950ff35d5ea8e450e2c4ad5c056620",
+        "pi_version": "1.7.0"
+      },
+      "arms": {
+        "pi": {
+          "planned": 1,
+          "recorded": 1,
+          "passed": 0,
+          "graded": 1,
+          "pass_pct_of_planned": 0.0,
+          "statuses": {
+            "fail": 1
+          },
+          "provider_calls": 16,
+          "calls_with_usage": 16,
+          "known_input_tokens": 218770,
+          "known_output_tokens": 26277,
+          "trials_with_complete_usage": 1,
+          "tokens": {
+            "input": 218770,
+            "output": 26277,
+            "cached_input": 187904,
+            "reasoning": 18891
+          },
+          "total_tokens": 245047,
+          "tokens_per_pass": null,
+          "median_agent_seconds": 301.607
+        },
+        "alva": {
+          "planned": 1,
+          "recorded": 1,
+          "passed": 1,
+          "graded": 1,
+          "pass_pct_of_planned": 100.0,
+          "statuses": {
+            "pass": 1
+          },
+          "provider_calls": 21,
+          "calls_with_usage": 21,
+          "known_input_tokens": 236371,
+          "known_output_tokens": 17632,
+          "trials_with_complete_usage": 1,
+          "tokens": {
+            "input": 236371,
+            "output": 17632,
+            "cached_input": 210944,
+            "reasoning": 9919
+          },
+          "total_tokens": 254003,
+          "tokens_per_pass": 254003.0,
+          "median_agent_seconds": 198.395
+        }
+      },
+      "by_task": {
+        "feature-csv-stream": {
+          "historical_pi": [
+            2,
+            3
+          ],
+          "pi": [
+            {
+              "trial": 1,
+              "status": "fail",
+              "tokens": {
+                "input": 218770,
+                "output": 26277,
+                "cached_input": 187904,
+                "reasoning": 18891
+              },
+              "checks": {
+                "passed": 15,
+                "total": 30
+              },
+              "calls": 16,
+              "seconds": 301.607,
+              "calls_with_usage": 16,
+              "first_request_settings": {
+                "max_completion_tokens": 16384
+              }
+            }
+          ],
+          "alva": [
+            {
+              "trial": 1,
+              "status": "pass",
+              "tokens": {
+                "input": 236371,
+                "output": 17632,
+                "cached_input": 210944,
+                "reasoning": 9919
+              },
+              "checks": {
+                "passed": 30,
+                "total": 30
+              },
+              "calls": 21,
+              "seconds": 198.395,
+              "calls_with_usage": 21,
+              "first_request_settings": {
+                "max_tokens": 8192
+              }
+            }
+          ]
+        }
+      },
+      "historical_model": "Kimi K3 high",
+      "matched_usage": {
+        "pairs": 1,
+        "total_tokens": {
+          "pi": 245047,
+          "alva": 254003
+        }
+      },
+      "paired": {
+        "alva_only": 1
+      },
+      "gate_zero_margin": "inconclusive"
+    }
+  }
+}

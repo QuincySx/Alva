@@ -12,6 +12,8 @@
 
 每组的来源版本、历史模型和证据地址见 [基线目录](baselines.json) 和 [SWE-bench Lite 清单](swe-lite.json)。另外，elvinagam 披露了单 Agent 在 incident 项目的 7/8 项契约，以及 CSVQ 的 47/49 个公开检查和 81/84 个不透明检查。这些数字是项目内检查点，通过比例的分母与完整任务通过率不同。[项目对照汇总](https://github.com/elvinagam/coding-harness-benchmark/blob/bb237ca33bdab2903d3d4dcdb83820db16974169/BENCHMARK_RESULTS.md)
 
+首批真实成绩与失败分析见 [2026-12-07 同模型验收](../../../docs/acceptance/pi-bench-2026-12-07.md)。
+
 ## 复跑
 
 已验证环境为 macOS arm64、Docker Desktop、Python 3.13、仓库固定 Go 工具链、Pi 1.7.0 的完整 node_modules 安装。容器通过 host.docker.internal 访问仅绑定本机回环的计量服务。两侧均使用文件工具；Alva 使用 accept_edits，Pi 开启 read/edit/write。可运行终端命令的原作者设置、推理强度、机器、模型及 Pi 版本都可能与此处不同。原始题干保留要求执行测试的文字，最终统一由外部判卷。两道 Terminal-Bench 原题使用上游测试断言，当前 Python 判卷环境为 3.11 和 pytest 8.4.2，不产生官方排行榜成绩。
