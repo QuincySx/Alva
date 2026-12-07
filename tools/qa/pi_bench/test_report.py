@@ -72,6 +72,8 @@ class AcceptanceTests(unittest.TestCase):
                     dest.parent.mkdir(parents=True)
                     dest.write_text(json.dumps(dict(row, trial=i, arm=arm)))
             self.assertEqual(gate(summarize(root), 0), 'pass')
+            self.assertEqual(gate(summarize(root), 0, 1.0), 'pass')
+            self.assertEqual(gate(summarize(root), 0, 0.9), 'over-token-budget')
             last = json.loads(dest.read_text())
             last['status'] = 'fail'
             dest.write_text(json.dumps(last))

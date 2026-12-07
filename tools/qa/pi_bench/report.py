@@ -132,7 +132,7 @@ def summarize(folder):
     return summary
 
 
-def gate(summary, margin):
+def gate(summary, margin, max_token_ratio=None):
     meta = summary['manifest']
     expected = {TERMINAL_TASKS[meta['suite']]} if meta['suite'] in TERMINAL_TASKS else set(SUITES[meta['suite']]['passes'])
     if set(meta['tasks']) != expected or meta['trials'] < 3:
@@ -142,7 +142,15 @@ def gate(summary, margin):
             return 'inconclusive'
     pi, alva = (summary['arms'][k] for k in ('pi', 'alva'))
     delta = 100 * (pi['passed'] - alva['passed']) / pi['planned']
-    return 'pass' if delta <= margin else 'below-baseline'
+    if delta > margin:
+        return 'below-baseline'
+    if max_token_ratio is not None:
+        if not pi['passed'] or not alva['passed'] or not pi['total_tokens']:
+            return 'inconclusive'
+        ratio = (alva['total_tokens'] * pi['passed']) / (pi['total_tokens'] * alva['passed'])
+        if ratio > max_token_ratio:
+            return 'over-token-budget'
+    return 'pass'
 
 
 if __name__ == '__main__':
@@ -150,11 +158,15 @@ if __name__ == '__main__':
     p.add_argument('directory', type=Path)
     p.add_argument('--gate', action='store_true')
     p.add_argument('--margin-pp', type=float, default=0)
+    p.add_argument('--max-token-ratio', type=float, help='maximum allowed Alva/Pi tokens per pass')
     a = p.parse_args()
+    if a.max_token_ratio is not None and not 0 < a.max_token_ratio < float('inf'):
+        p.error('token ratio must be positive and finite')
     if not 0 <= a.margin_pp <= 100:
         p.error('margin must be 0..100 percentage points')
     summary = summarize(a.directory)
-    summary['gate'] = gate(summary, a.margin_pp)
+    summary['gate'] = gate(summary, a.margin_pp, a.max_token_ratio)
     summary['margin_pp'] = a.margin_pp
+    summary['max_token_ratio'] = a.max_token_ratio
     print(json.dumps(summary, indent=2))
     raise SystemExit(int(a.gate and summary['gate'] != 'pass'))
