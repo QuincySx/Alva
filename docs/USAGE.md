@@ -498,6 +498,10 @@ python3 tools/eval/kittytrial/grade.py "$kitty_trial_dir" \
 
 将 `trial.json` 或带评分的 `graded-trial.json` 导入工作台。比较前核对两侧的模型、镜像、预算和指导条件。 [本轮记录与条件](./MODEL-EVALUATION.md#当前基线先复现一道公开原题)
 
+### Pi 同模型对照验收
+
+固定题库、历史 Pi 成绩、真实 CLI 运行与离线判卷见 [Pi 对照验收](../tools/qa/pi_bench/README.md)。
+
 ### CLI 工具评估
 
 `workspace-tools` v1 有读取日志及引用、搜索配置、列目录、写文件、精确编辑和直接回答六题。每题有提供工具和移除工具两组。临时项目里的写入和编辑检查实际文件字节。有工具组需要执行正确步骤并给出正确答案。无工具组的写入、编辑用例只有自然语言声称完成时记为未验证。后续读取引用的选择率以模型实际走到该步的次数为分母。

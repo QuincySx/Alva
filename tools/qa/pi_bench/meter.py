@@ -1,0 +1,87 @@
+"""Per-trial OpenAI Chat relay. Keep only provider usage and HTTP status."""
+import contextlib
+import hmac
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import secrets
+import threading
+from urllib.error import HTTPError
+from urllib.request import Request, build_opener, HTTPRedirectHandler, ProxyHandler
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
+@contextlib.contextmanager
+def meter(endpoint, model, key, output_cap=None):
+    token = secrets.token_hex(24)
+    calls = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_POST(self):
+            if (self.path != '/v1/chat/completions' or not hmac.compare_digest(
+                    self.headers.get('Authorization', ''), 'Bearer ' + token)):
+                self.send_error(403)
+                return
+            body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+            if body.get('model') != model:
+                self.send_error(400, 'model mismatch')
+                return
+            if body.get('stream'):
+                body.setdefault('stream_options', {})['include_usage'] = True
+            requested_cap = body.get('max_completion_tokens', body.get('max_tokens'))
+            if output_cap is not None:
+                cap_key = 'max_completion_tokens' if 'max_completion_tokens' in body else 'max_tokens'
+                body[cap_key] = output_cap
+            settings = {k: body[k] for k in ('max_tokens', 'max_completion_tokens',
+                                               'temperature', 'reasoning_effort') if k in body}
+            call = {'status': None, 'usage': None, 'settings': settings,
+                    'requested_output_cap': requested_cap, 'tool_count': len(body.get('tools', []))}
+            calls.append(call)
+            req = Request(endpoint, json.dumps(body).encode(), headers={
+                'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key})
+            try:
+                upstream = build_opener(ProxyHandler({}), NoRedirect()).open(req, timeout=150)
+            except HTTPError as err:
+                upstream = err
+            except OSError:
+                self.send_error(502)
+                return
+            with upstream:
+                call['status'] = upstream.status
+                self.send_response(upstream.status)
+                media = upstream.headers.get('Content-Type', 'application/json')
+                self.send_header('Content-Type', media)
+                self.end_headers()
+                stream = 'text/event-stream' in media
+                for chunk in upstream if stream else [upstream.read()]:
+                    payload = chunk[5:].strip() if stream and chunk.startswith(b'data:') else chunk
+                    try:
+                        usage = json.loads(payload).get('usage')
+                        if usage:
+                            call['usage'] = {k: usage[k] for k in (
+                                'prompt_tokens', 'completion_tokens', 'prompt_tokens_details',
+                                'completion_tokens_details') if k in usage}
+                    except (ValueError, AttributeError):
+                        pass
+                    try:
+                        self.wfile.write(chunk)
+                        self.wfile.flush()
+                    except (BrokenPipeError, ConnectionResetError):
+                        break
+
+    server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+    server.daemon_threads = False
+    worker = threading.Thread(target=server.serve_forever)
+    worker.start()
+    try:
+        yield server.server_port, token, calls
+    finally:
+        server.shutdown()
+        worker.join()
+        server.server_close()
