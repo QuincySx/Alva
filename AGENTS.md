@@ -5,59 +5,61 @@
 
 ## 地位
 
-Go 是唯一受维护的实现，项目名为 Alva。go.mod 位于仓库根目录，module path 为 `github.com/QuincySx/Alva`；没有外层 go/ 容器。
-进入代码前先读 [README.md 的可点击分层地图](./README.md#先看地图l0--l7)与程序入口表，再进入对应目录的 AGENTS.md。
-Rust 实现、旧前端及配套工具已按用户明确要求提交归档并退出工作树；历史标签为
-`archive/rust-final-2026-10-18`。不得为了参考历史重新引入运行桥或旧路径 alias。
+Go 是唯一受维护的实现，module path 为 `github.com/QuincySx/Alva`（根目录 `go.mod`）。
+进入代码前先看 [README.md](./README.md#先看地图l0--l7) 和 [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md)。
+旧 Rust 实现已归档于标签 `archive/rust-final-2026-10-18`，不重新引入兼容桥或旧路径 alias。
 
 ## 逻辑
 
-保留细分职责与依赖方向。稳定 SDK 内核只拥有通用机制；可选行为通过 Tool、Plugin、
-Middleware 注入。确有缺陷可审计修复；抽象合并须先说明独立职责、实际消费者、收益与损失，
-未有明确结论则保留。AgentLoop、Graph、EngineRuntime 是不同执行模型，不合成统一 runtime。
+保留细分职责与依赖方向：稳定 SDK 内核只拥有通用机制，可选行为通过 Tool、Plugin、Middleware 注入。AgentLoop、Graph、EngineRuntime 是不同执行模型，不合成统一 runtime。
 
 - Tool 是模型可调用的能力；Plugin 提供工具、中间件、服务、提示词与命令贡献；Middleware 拦截执行流程。
 - SDK 入口在 `sdk/agent/core`，默认 harness 在 `harness`；同名 Plugin 替换对应默认项。
-- Bus 仅保留类型化能力注册与显式独立 Topic；组件内已知依赖优先构造传参，服务生命周期由 owner 负责。
-- direct CLI/desktop 直连 harness/host；Hub core 仅看 engine 根契约，具体 adapter 在 bootstrap 装配。
+- Bus 仅保留类型化能力注册与显式独立 Topic；已知依赖优先构造传参，服务生命周期由 owner 负责。
+- direct CLI/desktop 直连 harness/host；Hub core 仅看 `integration/engine` 根契约，具体 adapter 在 `apps/hub/bootstrap` 装配。
 - 原始 native facts 与 Hub 产品事实分别持久化；UI/Inspector 是观察者，退订不等于 Stop。
-- 共享存储契约从内到外贯穿：消费者只接能力插口，返回值仍是共享接口/DTO；实际组件由程序/插件装配选择。禁止具体后端downcast、SQL错误协议和失败后默认库fallback。
+- 共享存储契约贯穿内外：消费者只接端口，选型留在程序/插件装配，禁止具体后端 downcast、SQL 错误协议或失败后默认库 fallback。
 
 ## 约束
 
-- SDK 不得直接或传递依赖 integration/platform/extension/harness/apps、MyGo 或具体 Provider；kernel 不反向依赖 agent。
-- 不将产品默认、权限、凭据、存储后端或可选能力塞入内核；不增加 ad-hoc 默认能力 setter。
-- 取消须传播并等待真实收尾；未完成的进程/回调清理仍由原 owner 持有，不能伪报完成或自动重放副作用。
-- 文件、媒体、大工具结果、MCP 和历史引用优先；原件保存、派生、选择投递与真实回执分别记录。
-- 不隐式发现旧配置、凭据或会话，不添加历史格式/数据兼容桥，不删除用户数据或外部共享缓存。
-  例外（用户 2026-11-15 确认）：可以查找本机已安装 Agent CLI（如 `codex`）和 Git 的可执行文件位置并列给用户；只看路径与 `--version`，不读其配置、登录信息或会话，用户明确确认（"使用本机账号"/启用 Git）后才启用；macOS 未装命令行工具时不调用 `/usr/bin/git` 占位程序。
-- Agent Skills/项目规则/Claude基础Agent文件通过显式可选 `extension/compatibility` 转换，默认关闭；不导入厂商授权/执行政策，不改变SDK内核。
-- **界面文案禁令（Alva 全部产品界面及 SmallPen）**：禁止常驻解释性文案，包括操作教程、重复按钮含义、实现机制、草稿保留说明和例行免责声明。优先删掉；必要说明附到对应控件的悬停和键盘焦点提示，没有合适控件时才用一个小叹号。常用工具栏动作用可辨认的图标，保留可访问名称和提示。禁止为了容纳这些说明堆卡片、描边或胶囊。字段名、实际数据、需要处理的错误及需用户确认的后果要能辨认。验收同时看默认画面、鼠标与键盘。
-- 桌面外壳与原生 UI 采用固定 MyGo 自绘；WebView 只允许作为中间窗口的 HTML 内容块（[ADR 0013](./docs/adr/0013-module-freeze-and-v1-scope.md)），无需 Rust/React/npm。QuickJS-NG 的固定 WASM 资产及 C 重建桥属于当前 Go 宿主能力，必须保留来源、哈希与许可。
-- 遵守 [FRACTAL-DOCS.md](./FRACTAL-DOCS.md)：源码三行头、逐级 AGENTS.md 及级联地图更新。
-- 公开面变化须显式更新 `tests/architecture/testdata/public-surface`；依赖和分形闸在 `architecture`。
-- 测试、构建、真实平台/UI/外部账户验收分别报告；Go 转正不等于所有平台或产品验收完成，状态见 [MIGRATION](./MIGRATION.md)。
-- 小步提交，每个逻辑改动独立 commit；使用 feat:/fix:/refactor:/chore:，非显然原因写入 body。
-- 维护 AGPL-3.0-only 与第三方许可/归属；见根 LICENSE、NOTICE。
+- **依赖边界**：SDK 不得直接或传递依赖 `integration`/`platform`/`extension`/`harness`/`apps`、MyGo 或具体 Provider；kernel 不反向依赖 agent。由 [boundaries_test.go](./tests/architecture/boundaries_test.go) 守护。
+- **内核克制**：不将产品默认、权限、凭据、存储后端或可选能力塞入内核；不增加 ad-hoc 默认能力 setter。
+- **取消与副作用**：取消须传播并等待真实收尾；未完成进程/回调清理仍由原 owner 持有，不伪报完成、不自动重放副作用。
+- **引用与长会话**：文件、媒体、大工具结果、MCP 与历史引用优先；禁止新增全量会话读取（由 [reads_test.go](./tests/architecture/reads_test.go) 守护）。
+- **零隐式发现与数据安全**：不隐式发现旧配置、凭据或会话，不删用户数据或外部共享缓存。例外：允许探测本机已安装 Agent CLI（如 `codex`）与 Git 路径和 `--version`，不读其配置/登录/会话，用户显式确认后才启用；macOS 未装命令行工具时不调用 `/usr/bin/git` 占位程序。
+- **可选兼容**：`extension/compatibility` 默认关闭，不导入厂商授权/执行政策，不改 SDK 内核。
+- **界面文案禁令（Alva 全部产品界面及 SmallPen）**：禁止常驻解释性文案（操作教程、重复按钮含义、实现机制、草稿保留说明、例行免责声明）。优先删掉；必要说明放控件悬停/键盘焦点提示，无合适控件时才用小叹号。常用工具栏用可辨认图标并保留可访问名称与提示。不为了装文案堆卡片、描边或胶囊。字段名、实际数据、待处理错误和需确认后果要清晰可辨。
+- **桌面栈边界**：桌面外壳与原生 UI 采用固定 MyGo 自绘；WebView 仅允许作为中间窗口的 HTML 内容块（[ADR 0013](./docs/adr/0013-module-freeze-and-v1-scope.md)），无 Rust/React/npm。保留 QuickJS-NG 固定 WASM 资产的来源、哈希与许可。
+- **公开 SDK 面**：仅对外稳定的 `sdk/*` 核心包维护签名快照（`ALVA_UPDATE_GO_SURFACE=1 go test ./tests/architecture` 显式更新）。
+- **汇报与提交**：测试、构建、截图、真实窗口与真实模型/外部账户验收分别报告，不互代。小步提交，使用 `feat:`/`fix:`/`refactor:`/`chore:`。维护 AGPL-3.0-only 与第三方许可（见 `LICENSE`、`NOTICE`）。
 
-### 开发、验收与发布
+## 开发、验收与发布
 
-日常开发默认无窗口，UI 用 MyGo Tester。桌面改动通过相关检查后，本机只原位更新 `~/Applications/Alva Debug.app`。正式发版生成分发包，已安装的正式版由用户通过官网、Homebrew 等渠道自行更新。按任务选择命令、数据目录和验收方式，统一见[开发与测试手册](./tools/qa/AGENTS.md)。
+日常开发默认无窗口，测试/造数/首次启动使用临时目录，绝不污染用户正式数据目录。
 
-## 业务域清单
-
-| 路径 | 层级/职责 |
+| 场景 | 命令 |
 |---|---|
-| `cmd/` | 八个可执行程序入口，internal 下分通用启动辅助与 Hub 专属外部引擎旗标；direct CLI承接选项/Other问答、独立审批、显式插件控制与可选等待恢复，另有桌面、HTTP、MCP 调试桥与 WASIp1 Worker |
-| `sdk/` | L0 wire/bus/沙箱 ABI；L1 kernel 契约；L2 通用循环；L2.3 Agent 语义；L2.5 装配；L3 能力库 |
-| `extension/` | L4 可选 Tool/Plugin/Middleware；planning/interaction/utility 根包是可独立安装的普通能力（引用输出可选），native/ 才绑定原生会话政策 |
-| `harness/` | L5 默认配方、同名替换、引用/历史选择/摘要压缩/子会话政策；durable/为可选可插拔等待恢复 |
-| `apps/` | L6 direct/Gateway、共享 developer test/eval、独立只读项目浏览 apps/projectfiles 与 L7 Hub；入口在cmd，Hub desktop/server共用bootstrap/product、应用外观及同Turn等待恢复 |
-| `integration/` | 模型/协议/引擎适配及注入模型的契约eval；仅engine根契约为L4.5，具体adapter是产品桥接 |
-| `platform/` | host 执行/审批 owner、独立 workspace 文件能力、system 底层原语、storage共享契约及独立facts/memory/bindings/blob实现、sandbox |
-| `tests/` | architecture 静态闸/公开快照/分形检查与独立 extensibility 消费者实验 |
-| `examples/` | 独立go.mod的SDK消费者与standalone WASIp1 AEP插件；不进入生产依赖 |
-| `tools/` | 显式维护与窗口验收；产品开发者测试/评估位于apps/developer，由CLI/Hub调用 |
-| `docs/` | 当前架构、使用说明、桌面产品逐项对照、治理/ADR、MyGo候选混合界面验证、SmallPen桌面原型与完整 history；实现状态以根 MIGRATION.md 为准，设计原型不改变生产栈 |
-| `.github/` | 唯一维护的 Go CI，无 Rust 构建/测试工作流 |
-| `CONTEXT.md` | 领域词汇，不替代实际接口或验收记录 |
+| 快速按包回归（带缓存，Hub 桌面 6 分片） | `tools/qa/check.sh test ./受影响的包...` |
+| 按包竞态回归（`-race -count=1`） | `tools/qa/check.sh race ./受影响的包...` |
+| 快速无窗口 UI 回归（带缓存） | `tools/qa/check.sh ui` |
+| 生成 8 张工作台明暗/宽窄截图 | `tools/qa/check.sh screenshots`（输出至 `build/qa/screenshots/`） |
+| 隔离冷启动冒烟 | `tools/qa/check.sh smoke` |
+| 全仓 race（分片 Hub 桌面）+ vet + QA 脚本测试 | `tools/qa/check.sh full` |
+| 本机更新 Debug 客户端 | `tools/package/macos/install.sh debug`（原子更新 `~/Applications/Alva Debug.app`，不覆盖正式版） |
+| 显式 macOS 原生窗口探针 | `python3 tools/qa/native_window.py --run --app hub`（自建临时包并回收） |
+| macOS 正式发行打包 | `ALVA_CHANNEL=release tools/package/macos/build.sh`（产物写入 `build/macos/`） |
+
+## 顶层目录地图
+
+| 路径 | 职责 |
+|---|---|
+| [`sdk/`](./sdk/AGENTS.md) | L0–L3 第三方可直接使用的可移植 SDK（wire/bus/sandbox ABI、kernel、agent、graph） |
+| [`extension/`](./extension/AGENTS.md) | L4 可选 Tool / Plugin / Middleware |
+| [`harness/`](./harness/AGENTS.md) | L5 BaseAgent 默认配方、引用/历史/摘要策略与可选 `durable/` |
+| [`apps/`](./apps/AGENTS.md) | L6 direct / Gateway / 共享 UI（`apps/ui`）与 L7 Hub 产品 |
+| [`cmd/`](./cmd/AGENTS.md) | 八个可执行程序入口及 `cmd/internal` 启动辅助 |
+| [`integration/`](./integration/AGENTS.md) | 外部 LLM 协议/Provider、MCP/AEP/CDP 与引擎适配（根 `integration/engine` 为 L4.5 契约） |
+| [`platform/`](./platform/AGENTS.md) | 执行/审批 owner、工作区文件、系统原语、共享存储契约/实现与 WASM 沙箱 |
+| `tests/` | `architecture`（边界/OOM/SDK 快照）、`storagecontract`、`scenarios`、`extensibility` |
+| `tools/` | `qa/`（无窗口检查与原生探针）与 `package/macos/`（Debug 安装与 Release 打包） |
+| `docs/` | [ARCHITECTURE](./docs/ARCHITECTURE.md)、[USAGE](./docs/USAGE.md)、[ADR](./docs/adr/README.md)、[JOURNEYS](./docs/acceptance/JOURNEYS.md)、`design/alva/` |

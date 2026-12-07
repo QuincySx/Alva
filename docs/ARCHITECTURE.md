@@ -234,10 +234,10 @@ apps/
   debug/                     默认关闭的观察诊断
   gateway/                   独立模型 HTTP/SSE 产品
   hub/                       根调度契约及 product/bootstrap/sqlite/server/desktop 等子包
-tests/architecture/          静态依赖、布局、分形、公开快照与转换来源闸
+tests/architecture/          静态依赖、长会话 OOM 防护与公开 sdk/* 快照
 tests/extensibility/         独立 SDK 消费者实验；其他单元测试仍就近
-tools/qa/                    显式手工窗口验收，不由普通测试启动
-docs/                        当前架构、使用说明、治理、ADR 和 history
+tools/qa/                    无窗口测试入口与显式手工窗口验收
+docs/                        当前架构、使用说明、ADR、设计资产与 v1 验收旅程
 ```
 
 cmd 是启动程序的源码集合，CLI 是其中的终端交互形态；各入口有独立生命周期，使用对应产品
@@ -257,6 +257,19 @@ SDK、Graph/AgentLoop、默认 harness、EngineRuntime 的职责未合并；单 
 诊断 Plugin 的既有 Name("tooling")、配置键、工具名和记录 namespace 保留；包目录改名不重写事实。
 后端合规套件、可选扩展、harness、协议/provider 和存储继续保留外部复用入口，未整体 internal 化。
 
-2026-10-18 的初始覆盖表和整理依据完整保存在
-[结构审查存档](./history/2026-10-18-structure-review.md)，其中数量/旧路径描述审查基线。
-当前执行和剩余验收见根 [MIGRATION](../MIGRATION.md)，运行与构建见 [USAGE](./USAGE.md)。
+## Bus 与 Registrar 边界
+
+- **Bus（`sdk/kernel/bus`）**：只依赖标准库，通过 `Provide`/`Resolve` 提供类型化能力发现，拒绝 nil、typed-nil、重复类型与 Seal 后写入。组件内已知依赖优先构造传参，仅可选跨插件发现走 Bus；服务生命周期由实际 owner 管理。Topic 为显式创建的有界广播，不承载 RPC、token、执行授权或耐久事实。不扩张成万能上下文或运行期状态容器。
+- **Registrar（`sdk/agent/core`）**：Plugin 通过 `Name`、`Register` 和可选 `Finalizer` 贡献 Tool、Middleware、SystemPrompt、Command、ContextSystem 与 ContextSource；Register 返回后同步封闭，Seal 后不可写；重复贡献失败关闭。新增方法须有真实消费者与独立职责，不为单个产品增加设置/存储/权限读取面。
+
+## 核心领域词汇
+
+- **Kernel / Agent Contract / Harness / Product**：内核仅含循环、模型调用、工具执行与取消；Agent Contract 定义 Task/Scope/Spawn 等产品语义；Harness 持有默认工具、策略与持久化配方；Product 是 direct CLI/Desktop、Gateway 与 Hub。
+- **Tool / Tool Scheduling / Tool Policy**：工具自述名称、参数、执行与效果（读/写/执行/联网/计费），并发调度语义由内核消费；是否允许或审批属于 Harness/Product 的策略，不住在工具或内核里。
+- **Conversation Log vs Session Store**：内核只需只读消息和追加消息；查询、分页、快照、订阅与压缩是 Session Store 的超集能力。
+- **HubSession / Engine Branch / Version Line / Fork**：HubSession 是用户可见对话；Version Line 是从某轮编辑重发/重新生成分出的历史；Engine Branch 是每条版本线内按引擎划分的执行线；Fork 是衍生出的新会话。
+- **Turn / Attempt / Waiting / Fallback / Save Point**：Turn 是用户一次提交直到终态；Attempt 是单次具体路由执行；Waiting 表示让出执行但 Turn 未结束，继续时在同 Turn 追加 Attempt；Fallback 仅在无可能副作用时对当前 Turn 生效；Save Point 是每轮开始前可恢复的工作区快照。
+- **权限档（Ask / Auto / Full）与计划模式**：Ask 逐次询问；Auto 对工作区内写入按效果放行；Full 不再逐项询问但不扩大边界、计费调用仍询问。计划模式为 Alva 专属只读规划模式，不改变权限档。
+- **Message Stream / Content Block / HTML Block**：消息流按内容块类型（文本、推理、工具、审批/问答、图表、隔离 WebView HTML 块等）呈现，不按引擎名或工具名硬编码。
+
+当前 v1 验收与状态见 [JOURNEYS](./acceptance/JOURNEYS.md)，运行与构建见 [USAGE](./USAGE.md)。
