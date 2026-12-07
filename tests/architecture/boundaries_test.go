@@ -1,21 +1,50 @@
-// INPUT: go/parser, filesystem and the Go implementation import graph
-// OUTPUT: Layered SDK/integration/platform/product dependency firewall and negative regressions
-// POS: Test-only enforcement of preserved architecture across directory moves and tagged native UI.
 package architecture_test
 
 import (
 	"fmt"
+	"go/ast"
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"os"
+	"path"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
 	"testing"
 )
 
-const module = "github.com/QuincySx/Alva/"
+const (
+	module            = "github.com/QuincySx/Alva/"
+	commandRoot       = "cmd"
+	directDesktopRoot = "apps/direct/desktop"
+	hubDesktopRoot    = "apps/hub/desktop"
+	sharedChatRoot    = "apps/ui/chat"
+	sharedModulesRoot = "apps/ui/modules"
+	sharedKitRoot     = "apps/ui/kit"
+)
+
+func goRoot() string {
+	_, source, _, _ := runtime.Caller(0)
+	return filepath.Dir(filepath.Dir(filepath.Dir(source)))
+}
+
+func skipSourceDirectory(root, dir string) bool {
+	if dir == root {
+		return false
+	}
+	switch filepath.Base(dir) {
+	case ".git", ".mygo", "build", "vendor":
+		return true
+	}
+	return dir == filepath.Join(root, ".claude", "worktrees")
+}
+
+func desktopPackage(name string) bool {
+	return under(name, directDesktopRoot) || under(name, hubDesktopRoot) || under(name, sharedChatRoot) || under(name, sharedModulesRoot) || under(name, sharedKitRoot)
+}
 
 type importGraph map[string][]string
 
@@ -533,5 +562,169 @@ func TestFirewallRejectsRetiredImportPaths(t *testing.T) {
 				t.Fatalf("retired import %s could silently bypass the moved source graph", retired)
 			}
 		})
+	}
+}
+
+func allowedStorageImport(file, imported string) bool {
+	if strings.HasPrefix(file, "apps/hub/bootstrap/") && concreteStorage(imported) {
+		return file == "apps/hub/bootstrap/storage.go"
+	}
+	if filepath.ToSlash(filepath.Dir(file)) == "platform/storage" && (imported == "os" || imported == "net/http" || imported == "database/sql") {
+		return false
+	}
+	return true
+}
+
+func TestStorageSelectionIsConfinedToExplicitRecipe(t *testing.T) {
+	root := goRoot()
+	err := filepath.WalkDir(root, func(p string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if entry.IsDir() {
+			if skipSourceDirectory(root, p) {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") {
+			return nil
+		}
+		rel, err := filepath.Rel(root, p)
+		if err != nil {
+			return err
+		}
+		file, err := parser.ParseFile(token.NewFileSet(), p, nil, parser.ImportsOnly)
+		if err != nil {
+			return err
+		}
+		for _, declaration := range file.Imports {
+			imported, err := strconv.Unquote(declaration.Path.Value)
+			if err != nil {
+				return err
+			}
+			if !allowedStorageImport(filepath.ToSlash(rel), strings.TrimPrefix(imported, module)) {
+				t.Errorf("%s selects storage outside the explicit composition recipe: %s", rel, imported)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestStorageFirewallRejectsBackendLeaks(t *testing.T) {
+	for name, graph := range map[string]importGraph{
+		"Plugin concrete session":               {"extension/media": {"platform/storage/session"}},
+		"harness helper hides backend":          {"harness": {"platform/storage/helper"}, "platform/storage/helper": {"platform/storage/session"}},
+		"contract imports its implementation":   {"platform/storage": {"platform/storage/session"}},
+		"contract inherits SQL":                 {"platform/storage": {"sdk/kernel/abi"}, "sdk/kernel/abi": {"database/sql"}},
+		"Inspector depends on provider":         {"integration/engine/alva": {"platform/storage/session"}},
+		"UI depends on SQL":                     {"apps/hub/desktop": {"apps/hub/sqlite"}},
+		"product classifies SQL errors":         {"apps/hub/product": {"database/sql"}},
+		"external runtime selects bindings":     {"integration/engine/process": {"platform/storage/bindings"}},
+		"memory service selects backend":        {"extension/memory": {"platform/storage/memory"}},
+		"directory primitive inherits database": {"platform/system/privatefs": {"platform/storage/sqlite"}},
+		"runtime imports conformance helper":    {"extension/media": {"platform/storage/storagetest"}},
+		"runtime hides test helper dependency":  {"sdk/kernel/abi": {"sdk/kernel/abi/helper"}, "sdk/kernel/abi/helper": {"sdk/kernel/abi/sessiontest"}},
+		"external example pulls platform":       {"examples/sdk-agent": {"platform/storage"}},
+		"conformance helper chooses database":   {"platform/storage/storagetest": {"platform/storage/session"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if failures := validate(graph); len(failures) == 0 {
+				t.Fatal("concrete backend leaked through storage port", graph)
+			}
+		})
+	}
+	if allowedStorageImport("apps/hub/bootstrap/assembly.go", "platform/storage/session") {
+		t.Fatal("runtime recipe can select an implicit provider")
+	}
+	if !allowedStorageImport("apps/hub/bootstrap/storage.go", "platform/storage/session") {
+		t.Fatal("explicit stock recipe was rejected")
+	}
+}
+
+func TestStorageFirewallAcceptsSharedPortsAndExplicitComposition(t *testing.T) {
+	graph := importGraph{
+		"platform/storage":         {"context", "sdk/kernel/abi", "sdk/agent/memory", "platform/storage/blob"},
+		"platform/storage/blob":    {"context"},
+		"extension/media":          {"platform/storage"},
+		"harness":                  {"platform/storage"},
+		"apps/hub/product":         {"platform/storage", "apps/hub"},
+		"apps/hub/bootstrap":       {"apps/hub/product", "platform/storage/session", "apps/hub/sqlite"},
+		"platform/storage/session": {"platform/storage", "platform/storage/sqlite"},
+		"apps/hub/sqlite":          {"apps/hub", "platform/storage/sqlite"},
+		"platform/storage/sqlite":  {"database/sql", "github.com/ncruces/go-sqlite3/driver"},
+		"cmd/alva":                 {"platform/storage/session", "harness"},
+	}
+	if failures := validate(graph); len(failures) != 0 {
+		t.Fatal(failures)
+	}
+}
+
+var (
+	productInterfaceRoots  = []string{"apps/hub/desktop", "apps/hub/server", "cmd/alva-hub"}
+	productInterfaceFields = map[string]bool{"Store": true, "Runtime": true, "Repository": true}
+)
+
+func TestHubEntriesUseProductServicesOnly(t *testing.T) {
+	root := goRoot()
+	var violations []string
+	for _, base := range productInterfaceRoots {
+		err := filepath.WalkDir(filepath.Join(root, base), func(file string, entry fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if entry.IsDir() {
+				if entry.Name() == "testdata" || entry.Name() == "assets" {
+					return filepath.SkipDir
+				}
+				return nil
+			}
+			if !strings.HasSuffix(file, ".go") || strings.HasSuffix(file, "_test.go") {
+				return nil
+			}
+			set := token.NewFileSet()
+			parsed, err := parser.ParseFile(set, file, nil, parser.SkipObjectResolution)
+			if err != nil {
+				return err
+			}
+			packages := map[string]bool{}
+			for _, spec := range parsed.Imports {
+				importPath, err := strconv.Unquote(spec.Path.Value)
+				if err != nil {
+					continue
+				}
+				name := path.Base(importPath)
+				if len(name) > 1 && name[0] == 'v' && strings.Trim(name[1:], "0123456789") == "" {
+					name = path.Base(path.Dir(importPath))
+				}
+				name = strings.TrimSuffix(strings.TrimPrefix(name, "go-"), ".go")
+				if spec.Name != nil {
+					name = spec.Name.Name
+				}
+				packages[name] = true
+			}
+			ast.Inspect(parsed, func(node ast.Node) bool {
+				selector, ok := node.(*ast.SelectorExpr)
+				if !ok || !productInterfaceFields[selector.Sel.Name] {
+					return true
+				}
+				if ident, ok := selector.X.(*ast.Ident); ok && packages[ident.Name] {
+					return true
+				}
+				violations = append(violations, fmt.Sprintf("%s (.%s)", set.Position(selector.Pos()), selector.Sel.Name))
+				return true
+			})
+			return nil
+		})
+		if err != nil && !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+	}
+	sort.Strings(violations)
+	for _, violation := range violations {
+		t.Errorf("direct product store/runtime/repository use %s: call a product service instead", violation)
 	}
 }

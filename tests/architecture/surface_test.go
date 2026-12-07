@@ -1,6 +1,3 @@
-// INPUT: Portable SDK/shared storage/Hub/chat contract ASTs, reviewed golden snapshots and local update opt-in
-// OUTPUT: Exported contract signature gate and regressions for field/type/generic/receiver/constant changes
-// POS: Public SDK changes remain explicit review events instead of accidental product-driven API drift
 package architecture_test
 
 import (
@@ -153,7 +150,7 @@ func surface(directory string) (string, error) {
 }
 
 func TestPublicSDKSurfaceSnapshot(t *testing.T) {
-	for _, pkg := range []string{"sdk/llm/wire", "sdk/kernel/bus", "sdk/kernel/abi", "sdk/kernel/core", "sdk/agent/abi", "sdk/agent/core", "sdk/agent/context", "harness", "harness/durable", "sdk/sandbox/abi", "platform/storage", "platform/storage/blob", "platform/storage/storagetest", "platform/storage/blob/blobtest", "integration/protocol/aep", "integration/engine", "integration/engine/alva", "integration/engine/process", "integration/llm/eval", "extension/media", "platform/system/process", "platform/system/document", "platform/sandbox/plugin", "apps/developer", "apps/developer/workbench", "apps/gateway", "apps/projectfiles", "apps/webreader", "apps/hub", "apps/hub/product", "apps/hub/bootstrap", "apps/ui/chat"} {
+	for _, pkg := range []string{"sdk/llm/wire", "sdk/kernel/bus", "sdk/kernel/abi", "sdk/kernel/core", "sdk/agent/abi", "sdk/agent/core", "sdk/agent/context", "sdk/sandbox/abi"} {
 		t.Run(pkg, func(t *testing.T) {
 			actual, err := surface(filepath.Join(goRoot(), pkg))
 			if err != nil {

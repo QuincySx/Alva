@@ -1,6 +1,3 @@
-// INPUT: go/ast, go/parser, filesystem and non-test sources under apps/extension/harness/integration/platform/host
-// OUTPUT: Whole-session read rejection with a reasoned, stale-checked allowlist and scanner regressions
-// POS: Keeps long-session consumers on bounded tail/page/latest-record reads instead of loading complete history.
 package architecture_test
 
 import (
