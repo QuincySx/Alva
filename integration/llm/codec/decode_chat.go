@@ -15,6 +15,10 @@ import (
 // refusal or tool-call delta. Error text from the endpoint never escapes.
 var ErrEmptyOutputLimit = errors.New("model reached its output limit before answering; request a shorter reasoning step or increase the output budget")
 
+// ErrPartialOutputLimit is a confirmed length stop with text or pending calls.
+// None of the calls in this response have been released to the executor.
+var ErrPartialOutputLimit = errors.New("model reached its output limit with an incomplete answer or tool call")
+
 // ErrRateLimited identifies a temporary Chat stream rejection before any output.
 var ErrRateLimited = errors.New("model stream was rate limited before producing output")
 
@@ -114,6 +118,12 @@ func newChatDecoder(limits Limits) eventConsumer {
 			return errors.New("model stream ended without a finish reason")
 		}
 		if finishReason == "length" {
+			if refusalSlot >= 0 {
+				return errors.New("model reached its output limit during a refusal")
+			}
+			if textSlot >= 0 || len(calls) != 0 {
+				return ErrPartialOutputLimit
+			}
 			return ErrEmptyOutputLimit
 		}
 		if finishReason == "tool_calls" && len(calls) == 0 {
@@ -243,13 +253,7 @@ func newChatDecoder(limits Limits) eventConsumer {
 					return false, errors.New("model stream supplied multiple finish reasons")
 				}
 				switch *choice.FinishReason {
-				case "length":
-					if textSlot >= 0 || refusalSlot >= 0 || len(calls) != 0 {
-						return false, errors.New("model reached its output limit with an incomplete answer or tool call")
-					}
-					finished = true
-					finishReason = "length"
-				case "stop", "tool_calls":
+				case "length", "stop", "tool_calls":
 					finished = true
 					finishReason = *choice.FinishReason
 				default:

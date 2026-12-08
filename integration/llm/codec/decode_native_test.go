@@ -349,3 +349,41 @@ func TestChatRateLimitRequiresTemporaryRejectionBeforeOutput(t *testing.T) {
 		})
 	}
 }
+
+func TestPartialChatLimitRequiresCompleteStreamAndNoRefusal(t *testing.T) {
+	const partial = `{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c","function":{"name":"write","arguments":"{}"}}]},"finish_reason":"length"}]}`
+	for _, tc := range []struct {
+		name      string
+		events    []string
+		resumable bool
+	}{
+		{"unconfirmed call", []string{partial, "[DONE]"}, true},
+		{"missing terminal", []string{partial}, false},
+		{"invalid trailing usage", []string{partial, `{"usage":{"prompt_tokens":-1}}`, "[DONE]"}, false},
+		{"refusal", []string{`{"choices":[{"delta":{"content":"sorry","refusal":"no"},"finish_reason":"length"}]}`, "[DONE]"}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d, err := NewDecoder(OpenAIChat, Limits{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			emit := func(c wire.StreamChunk) error {
+				if c.Kind == wire.ChunkToolCall || c.Kind == wire.ChunkFinish {
+					t.Fatal("unconfirmed decision emitted", c)
+				}
+				return nil
+			}
+			for _, event := range tc.events {
+				if err = d.Push(t.Context(), decoderEvent(event), emit); err != nil {
+					break
+				}
+			}
+			if err == nil {
+				err = d.Finish(t.Context(), emit)
+			}
+			if err == nil || errors.Is(err, ErrPartialOutputLimit) != tc.resumable {
+				t.Fatal(err)
+			}
+		})
+	}
+}

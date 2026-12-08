@@ -211,3 +211,76 @@ func TestChatOutputRecoveryHonorsCancellationAndCallbackErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestChatPartialLimitKeepsPrefixAndOnlyExecutesConfirmedTools(t *testing.T) {
+	var requests atomic.Int32
+	var prefix []json.RawMessage
+	var tools json.RawMessage
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Messages []json.RawMessage
+			Tools    json.RawMessage
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Error(err)
+			return
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		event := func(data string) { fmt.Fprintf(w, "data: %s\n\n", data) }
+		switch requests.Add(1) {
+		case 1:
+			event(`{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"confirmed","type":"function","function":{"name":"demo_echo","arguments":"{\"text\":\"saved\"}"}}]},"finish_reason":"tool_calls"}]}`)
+		case 2:
+			prefix, tools = req.Messages, req.Tools
+			event(`{"choices":[{"delta":{"content":"First. "}}]}`)
+			event(`{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"discarded","type":"function","function":{"name":"demo_echo","arguments":"{\"text\":"}}]},"finish_reason":"length"}]}`)
+			event(`{"usage":{"completion_tokens":1024}}`)
+		case 3:
+			if len(req.Messages) != len(prefix)+2 || !reflect.DeepEqual(req.Messages[:len(prefix)], prefix) || !reflect.DeepEqual(req.Tools, tools) {
+				t.Error("continuation changed prior messages or tools")
+			}
+			var draft struct{ Role, Content string }
+			if err := json.Unmarshal(req.Messages[len(req.Messages)-2], &draft); err != nil || draft.Role != "assistant" || draft.Content != "First. " {
+				t.Error("missing assistant draft", draft)
+			}
+			event(`{"choices":[{"delta":{"reasoning_content":"r"}}]}`)
+			event(`{"choices":[{"delta":{"content":"Done."},"finish_reason":"stop"}]}`)
+			event(`{"usage":{"completion_tokens":3}}`)
+		default:
+			t.Error("unexpected extra request")
+		}
+		event("[DONE]")
+	}))
+	defer server.Close()
+	model, err := provider.NewOpenAIChat(provider.Config{Endpoint: server.URL, Model: "fixture"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	log := core.NewMemorySession("partial")
+	admission := &outputLimitAdmission{}
+	agent, err := NewBuilder(model, log).Workspace(t.TempDir()).Tool(echoTool{}).Middleware(admission).Build(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var answer strings.Builder
+	var completed int
+	var usage []uint64
+	err = agent.Run(t.Context(), []wire.Message{wire.TextMessage(wire.RoleUser, "Start.")}, func(e abi.Event) error {
+		switch e.Kind {
+		case abi.EventTextDelta:
+			answer.WriteString(e.Text)
+		case abi.EventToolCompleted:
+			completed++
+		case abi.EventUsage:
+			usage = append(usage, e.Usage.OutputTokens)
+		}
+		return nil
+	})
+	if err != nil || requests.Load() != 3 || admission.calls != 3 || completed != 1 || answer.String() != "First. Done." || !reflect.DeepEqual(usage, []uint64{1024, 3}) {
+		t.Fatalf("err=%v requests=%d admissions=%d completed=%d answer=%q usage=%v", err, requests.Load(), admission.calls, completed, answer.String(), usage)
+	}
+	msgs, err := log.Messages(t.Context())
+	if err != nil || len(msgs) != 4 || msgs[3].Text() != "First. Done." {
+		t.Fatal(msgs, err)
+	}
+}

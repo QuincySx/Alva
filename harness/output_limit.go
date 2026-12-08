@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/QuincySx/Alva/integration/llm/codec"
@@ -36,7 +37,7 @@ func (m outputLimitRecovery) WrapModel(ctx context.Context, runtime abi.RuntimeC
 	if !ok || identity.ProviderID() != string(codec.OpenAIChat) || len(request.Config.ExtraBody) != 0 {
 		return next(ctx, runtime, request, emit)
 	}
-	limit := 64 << 10
+	limit := 128 << 10
 	if m.maxResponseBytes > 0 {
 		limit = min(limit, m.maxResponseBytes)
 	}
@@ -54,11 +55,13 @@ func (m outputLimitRecovery) WrapModel(ctx context.Context, runtime abi.RuntimeC
 		return nil
 	}
 	observe := func(chunk wire.StreamChunk) error {
-		// Only hold leading transient reasoning and usage. Preserve delta order
-		// and fall back to live streaming at either bound.
-		if !shortened && !published && (chunk.Kind == wire.ChunkReasoning || chunk.Kind == wire.ChunkUsage) &&
-			chunk.ToolCall == nil && chunk.ContentBlock == nil && chunk.ContentIndex == nil && chunk.FinishReason == "" && chunk.ResponseID == "" &&
-			(chunk.Kind == wire.ChunkReasoning && chunk.Usage == nil || chunk.Kind == wire.ChunkUsage && chunk.Text == "" && chunk.Usage != nil) &&
+		// Keep a bounded provisional prefix until a tool, completed block, or
+		// terminal decision arrives. Once published, an attempt cannot be retried.
+		bufferable := chunk.Kind == wire.ChunkReasoning && chunk.ContentIndex == nil && chunk.Usage == nil ||
+			chunk.Kind == wire.ChunkUsage && chunk.ContentIndex == nil && chunk.Text == "" && chunk.Usage != nil ||
+			chunk.Kind == wire.ChunkText && chunk.ContentIndex != nil && chunk.Usage == nil
+		if !shortened && !published && bufferable &&
+			chunk.ToolCall == nil && chunk.ContentBlock == nil && chunk.FinishReason == "" && chunk.ResponseID == "" &&
 			len(chunk.Text) <= limit-size && len(pending) < 16384 {
 			pending = append(pending, wire.CloneStreamChunk(chunk))
 			size += len(chunk.Text)
@@ -100,23 +103,51 @@ func (m outputLimitRecovery) WrapModel(ctx context.Context, runtime abi.RuntimeC
 			backoff *= 2
 			continue
 		}
-		if shortened || !onlyChatFailure(err, codec.ErrEmptyOutputLimit, nil) {
+		partial := onlyChatFailure(err, codec.ErrPartialOutputLimit, nil)
+		if shortened || (!partial && !onlyChatFailure(err, codec.ErrEmptyOutputLimit, nil)) {
 			return errors.Join(err, flush())
 		}
-		// Usage snapshots belong to their actual requests. Once one is
-		// published, a failure on the shortened request cannot be retried.
+		var draft strings.Builder
+		nextIndex := 0
 		for _, chunk := range pending {
-			if chunk.Kind == wire.ChunkUsage {
-				published = true
-				if err := emit(chunk); err != nil {
-					return err
+			switch chunk.Kind {
+			case wire.ChunkText:
+				if !partial {
+					return errors.Join(err, flush())
 				}
+				draft.WriteString(chunk.Text)
+				nextIndex = max(nextIndex, *chunk.ContentIndex+1)
+			case wire.ChunkUsage:
+			default:
+				continue
+			}
+			published = true
+			if err := emit(chunk); err != nil {
+				return err
 			}
 		}
 		pending = nil
 		shortened = true
-		request.Messages = append(slices.Clip(request.Messages), wire.TextMessage(wire.RoleUser,
-			"Keep reasoning brief. Make the next necessary tool call now, or give a concise final answer using the results already available."))
+		request.Messages = slices.Clip(request.Messages)
+		prompt := "Keep reasoning brief. Make one small, concrete tool call now; split large edits across calls. If the work is complete, give the concise final answer."
+		if partial {
+			if draft.Len() > 0 {
+				request.Messages = append(request.Messages, wire.TextMessage(wire.RoleAssistant, draft.String()))
+			}
+			prompt = "Continue from the cutoff without repeating the visible text. No tool call from the truncated response ran. Take one small concrete step; split large edits into separate calls."
+		}
+		request.Messages = append(request.Messages, wire.TextMessage(wire.RoleUser, prompt))
+		if nextIndex > 0 {
+			// The two physical responses form one logical assistant message.
+			// Continue after the already-published text slots.
+			return next(ctx, runtime, request, func(chunk wire.StreamChunk) error {
+				if chunk.ContentIndex != nil {
+					index := *chunk.ContentIndex + nextIndex
+					chunk.ContentIndex = &index
+				}
+				return emit(chunk)
+			})
+		}
 	}
 }
 
