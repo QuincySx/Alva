@@ -688,7 +688,8 @@ func TestCLIRunTimeoutOwnsRootIterationBudget(t *testing.T) {
 func TestCLIVolatileReferencesSurviveFreshAgentTurns(t *testing.T) {
 	workspace := t.TempDir()
 	file := filepath.Join(workspace, "retained.txt")
-	if err := os.WriteFile(file, []byte("retained-across-agent-assembly"), 0600); err != nil {
+	contents := "retained-across-agent-assembly\n" + strings.Repeat("sample line\n", 600) + "end of first page"
+	if err := os.WriteFile(file, []byte(contents), 0600); err != nil {
 		t.Fatal(err)
 	}
 	round := 0
@@ -701,16 +702,23 @@ func TestCLIVolatileReferencesSurviveFreshAgentTurns(t *testing.T) {
 		case 1:
 			call = &wire.ToolCall{ID: "retain-file", Name: "read_file", Arguments: json.RawMessage(`{"path":"retained.txt"}`)}
 		case 2:
+			inline := false
 			for _, message := range request.Messages {
 				for _, block := range message.Content {
 					if block.ToolResult != nil && block.ToolResult.CallID == "retain-file" {
 						for _, result := range block.ToolResult.Content {
+							if result.Kind == wire.ContentText && strings.HasSuffix(result.Text, contents) {
+								inline = true
+							}
 							if result.Reference != nil {
 								uri = result.Reference.URI
 							}
 						}
 					}
 				}
+			}
+			if !inline {
+				return errors.New("file page larger than 4 KiB missing from model request")
 			}
 			if uri == "" {
 				return errors.New("actual file reference absent")

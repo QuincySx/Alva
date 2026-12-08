@@ -32,7 +32,7 @@ func (t fileTool) Name() string { return t.kind }
 func (t fileTool) Description() string {
 	switch t.kind {
 	case "read_file":
-		return "Store a UTF-8 regular file (max 20 MiB) as a session reference; original text is not automatically fed to the model. Use context_read/search to inspect selected ranges."
+		return "Read UTF-8 file text directly. Small files fit in one result. For a specific range, set offset (zero-based UTF-8 byte position) and limit (bytes). Each page contains up to 2000 lines or 51200 bytes. Continue at next_offset, or use context_search on the snapshot reference to locate relevant text."
 	case "write_file":
 		return "Atomically write UTF-8 content, retaining a session reference to prior text for recovery. Requires host write authorization."
 	case "edit_file":
@@ -45,7 +45,9 @@ func (t fileTool) Description() string {
 }
 func (t fileTool) ParametersSchema() json.RawMessage {
 	switch t.kind {
-	case "read_file", "list_directory":
+	case "read_file":
+		return json.RawMessage(`{"type":"object","properties":{"path":{"type":"string","minLength":1,"maxLength":4096},"offset":{"type":"integer","minimum":0},"limit":{"type":"integer","minimum":1,"maximum":51200}},"required":["path"],"additionalProperties":false}`)
+	case "list_directory":
 		return json.RawMessage(`{"type":"object","properties":{"path":{"type":"string","minLength":1,"maxLength":4096}},"required":["path"],"additionalProperties":false}`)
 	case "write_file":
 		return json.RawMessage(`{"type":"object","properties":{"path":{"type":"string","minLength":1,"maxLength":4096},"content":{"type":"string"}},"required":["path","content"],"additionalProperties":false}`)
@@ -57,6 +59,8 @@ func (t fileTool) ParametersSchema() json.RawMessage {
 }
 
 type fileArgs struct {
+	Offset  int64  `json:"offset"`
+	Limit   *int   `json:"limit"`
 	Path    string `json:"path"`
 	Content string `json:"content"`
 	Old     string `json:"old"`
@@ -73,6 +77,8 @@ func decodeFile(call wire.ToolCall, kind string) (fileArgs, error) {
 	allowed := map[string]bool{"path": true}
 	required := []string{"path"}
 	switch kind {
+	case "read_file":
+		allowed["offset"], allowed["limit"] = true, true
 	case "write_file":
 		allowed["content"] = true
 		required = append(required, "content")

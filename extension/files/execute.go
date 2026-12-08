@@ -1,8 +1,10 @@
 package files
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"unicode/utf8"
@@ -62,14 +64,18 @@ func (t fileTool) Execute(ctx context.Context, execution abi.ToolExecutionContex
 		if err != nil {
 			return fileFailure(ctx, call, err)
 		}
-		if !utf8.Valid(data) {
-			return toolProblem(call, "Binary file not delivered. Use explicit upload/media processing; this tool only stores UTF-8 text references.")
+		if !utf8.Valid(data) || bytes.IndexByte(data, 0) >= 0 {
+			return toolProblem(call, "Binary file not delivered. Use explicit upload/media processing; this tool reads UTF-8 text files.")
+		}
+		page, err := readPage(data, args.Offset, args.Limit)
+		if err != nil {
+			return toolProblem(call, err.Error())
 		}
 		ref, err := t.backend.StoreText(ctx, string(data))
 		if err != nil {
 			return wire.ToolResult{}, err
 		}
-		return wire.ToolResult{CallID: call.ID, Content: []wire.ContentBlock{{Kind: wire.ContentReference, Reference: &ref}}}, nil
+		return wire.ToolResult{CallID: call.ID, Content: []wire.ContentBlock{{Kind: wire.ContentReference, Reference: &ref}, {Kind: wire.ContentText, Text: page}}}, nil
 	case "write_file", "edit_file":
 		if len(args.Content) > 1<<20 || !utf8.ValidString(args.Content) {
 			return toolProblem(call, "Write content must be UTF-8 and at most 1 MiB")
@@ -143,4 +149,55 @@ func fileFailure(ctx context.Context, call wire.ToolCall, err error) (wire.ToolR
 		return toolProblem(call, "The file changed since it was read; read it again and retry.")
 	}
 	return wire.ToolResult{}, err
+}
+
+const maxReadBytes = 50 << 10
+const maxReadLines = 2000
+
+// IsInlineReadPage recognizes the bounded text accompanying a file snapshot.
+// The caller matches the result to its read_file invocation.
+func IsInlineReadPage(result *wire.ToolResult) bool {
+	return result != nil && !result.IsError && len(result.Content) == 2 &&
+		result.Content[0].Kind == wire.ContentReference && result.Content[0].Reference != nil &&
+		result.Content[1].Kind == wire.ContentText && len(result.Content[1].Text) <= maxReadBytes+128
+}
+
+func readPage(data []byte, offset int64, limit *int) (string, error) {
+	if offset < 0 || offset > int64(len(data)) || (offset < int64(len(data)) && !utf8.RuneStart(data[offset])) {
+		return "", fmt.Errorf("Invalid offset for %d bytes. Use 0, next_offset, or a context_search match offset.", len(data))
+	}
+	size := maxReadBytes
+	if limit != nil {
+		if *limit < 1 || *limit > maxReadBytes {
+			return "", fmt.Errorf("limit must be between 1 and %d bytes", maxReadBytes)
+		}
+		size = *limit
+	}
+	remaining := data[offset:]
+	end := min(len(remaining), size)
+	lastLine, lines := 0, 0
+	for i, ch := range remaining[:end] {
+		if ch == '\n' {
+			lastLine = i + 1
+			lines++
+			if lines == maxReadLines {
+				end = lastLine
+				break
+			}
+		}
+	}
+	if end < len(remaining) {
+		if lastLine > 0 {
+			end = lastLine
+		} else {
+			for end > 0 && !utf8.RuneStart(remaining[end]) {
+				end--
+			}
+		}
+		if end == 0 {
+			return "", errors.New("limit does not fit the next UTF-8 character; use at least 4 bytes")
+		}
+		return fmt.Sprintf("[bytes %d..%d of %d; next_offset=%d]\n%s", offset, offset+int64(end), len(data), offset+int64(end), remaining[:end]), nil
+	}
+	return fmt.Sprintf("[bytes %d..%d of %d; EOF]\n%s", offset, len(data), len(data), remaining), nil
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -49,7 +50,7 @@ func TestFileReadsUseReferencesAndEditsRetainBackup(t *testing.T) {
 		t.Fatal(err)
 	}
 	result, err := executeFile(t, w, tools, "read_file", `{"path":"log.txt"}`)
-	if err != nil || result.IsError || len(result.Content) != 1 || result.Content[0].Reference == nil {
+	if err != nil || result.IsError || !IsInlineReadPage(&result) || !strings.HasSuffix(result.Content[1].Text, original) {
 		t.Fatalf("read: %+v %v", result, err)
 	}
 	ref := result.Content[0].Reference
@@ -196,5 +197,36 @@ func TestEmptyPathRejectedBySchemaValidationBeforeApproval(t *testing.T) {
 		if err != nil || prep.Result == nil || !prep.Result.IsError {
 			t.Fatalf("%s empty path escaped schema validation: prep=%+v err=%v", name, prep, err)
 		}
+	}
+}
+
+func TestReadFilePageCursors(t *testing.T) {
+	w, _, _, tools := fileFixture(t)
+	for _, tc := range []struct {
+		name, text, args, want string
+		invalid                bool
+	}{
+		{"empty", "", "", "[bytes 0..0 of 0; EOF]\n", false},
+		{"selected", "ab\n你好", `,"offset":3,"limit":3`, "[bytes 3..6 of 9; next_offset=6]\n你", false},
+		{"continued", "ab\n你好", `,"offset":6`, "[bytes 6..9 of 9; EOF]\n好", false},
+		{"line ceiling", strings.Repeat("x\n", 2000) + "tail", "", "[bytes 0..4000 of 4004; next_offset=4000]\n" + strings.Repeat("x\n", 2000), false},
+		{"byte ceiling", strings.Repeat("x", maxReadBytes-1) + "甲z", "", fmt.Sprintf("[bytes 0..%d of %d; next_offset=%d]\n", maxReadBytes-1, maxReadBytes+3, maxReadBytes-1) + strings.Repeat("x", maxReadBytes-1), false},
+		{"mid rune", "你好", `,"offset":2`, "", true},
+		{"beyond EOF", "a", `,"offset":2`, "", true},
+		{"too small", "你", `,"limit":1`, "", true},
+		{"NUL binary", "private\x00data", "", "", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := os.WriteFile(filepath.Join(w.Directory(), "note"), []byte(tc.text), 0600); err != nil {
+				t.Fatal(err)
+			}
+			r, err := executeFile(t, w, tools, "read_file", `{"path":"note"`+tc.args+"}")
+			if err != nil || r.IsError != tc.invalid {
+				t.Fatalf("unexpected result: error=%v tool error=%t", err, r.IsError)
+			}
+			if !tc.invalid && (!IsInlineReadPage(&r) || r.Content[1].Text != tc.want) {
+				t.Fatal("incorrect inline page or continuation cursor")
+			}
+		})
 	}
 }

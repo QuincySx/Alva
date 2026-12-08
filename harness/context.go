@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/QuincySx/Alva/extension/files"
 	agentcontext "github.com/QuincySx/Alva/sdk/agent/context"
 	"github.com/QuincySx/Alva/sdk/agent/core"
 	"github.com/QuincySx/Alva/sdk/kernel/abi"
@@ -74,7 +75,8 @@ var (
 	}()
 )
 
-func executedToolCalls(messages []wire.Message) []callPosition {
+func executedToolCalls(messages []wire.Message) ([]callPosition, map[*wire.ToolResult]bool) {
+	readPages := make(map[*wire.ToolResult]bool)
 	pending := map[string][]callPosition{}
 	var executed []callPosition
 	for messageIndex, message := range messages {
@@ -85,13 +87,17 @@ func executedToolCalls(messages []wire.Message) []callPosition {
 			if message.Role == wire.RoleTool && block.ToolResult != nil {
 				matches := pending[block.ToolResult.CallID]
 				if len(matches) == 1 {
-					executed = append(executed, matches[0])
+					pos := matches[0]
+					executed = append(executed, pos)
+					if messages[pos.message].Content[pos.block].ToolCall.Name == "read_file" && files.IsInlineReadPage(block.ToolResult) {
+						readPages[block.ToolResult] = true
+					}
 				}
 				delete(pending, block.ToolResult.CallID)
 			}
 		}
 	}
-	return executed
+	return executed, readPages
 }
 
 // projectedForEstimate returns a shallow copy of messages with blocks that
@@ -99,7 +105,8 @@ func executedToolCalls(messages []wire.Message) []callPosition {
 // stubs, without storing bytes or mutating the caller's slice.
 func projectedForEstimate(messages []wire.Message) []wire.Message {
 	executed := make(map[callPosition]bool)
-	for _, pos := range executedToolCalls(messages) {
+	positions, readPages := executedToolCalls(messages)
+	for _, pos := range positions {
 		if len(messages[pos.message].Content[pos.block].ToolCall.Arguments) > resultInlineLimit {
 			executed[pos] = true
 		}
@@ -127,7 +134,7 @@ func projectedForEstimate(messages []wire.Message) []wire.Message {
 				content[blockIndex].ToolCall = &callCopy
 				continue
 			}
-			if message.Role != wire.RoleTool || block.ToolResult == nil {
+			if message.Role != wire.RoleTool || block.ToolResult == nil || readPages[block.ToolResult] {
 				continue
 			}
 			textBytes := 0
@@ -184,7 +191,8 @@ func (p referenceProjection) BeforeModel(ctx context.Context, runtime abi.Runtim
 	}
 	// A historical assistant call is eligible only when its following result is
 	// present. Never rewrite an unresolved/current invocation's arguments.
-	for _, location := range executedToolCalls(request.Messages) {
+	positions, readPages := executedToolCalls(request.Messages)
+	for _, location := range positions {
 		call := request.Messages[location.message].Content[location.block].ToolCall
 		if len(call.Arguments) <= resultInlineLimit {
 			continue
@@ -215,7 +223,7 @@ func (p referenceProjection) BeforeModel(ctx context.Context, runtime abi.Runtim
 		}
 		for blockIndex := range message.Content {
 			block := &message.Content[blockIndex]
-			if block.ToolResult == nil {
+			if block.ToolResult == nil || readPages[block.ToolResult] {
 				continue
 			}
 			textBytes := 0
