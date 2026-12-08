@@ -4,13 +4,43 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/QuincySx/Alva/sdk/llm/wire"
+	"regexp"
 	"strings"
+
+	"github.com/QuincySx/Alva/integration/llm/internal/llmerror"
+	"github.com/QuincySx/Alva/sdk/llm/wire"
 )
 
 // ErrEmptyOutputLimit identifies an exhausted Chat completion with no answer,
 // refusal or tool-call delta. Error text from the endpoint never escapes.
 var ErrEmptyOutputLimit = errors.New("model reached its output limit before answering; request a shorter reasoning step or increase the output budget")
+
+// ErrRateLimited identifies a temporary Chat stream rejection before any output.
+var ErrRateLimited = errors.New("model stream was rate limited before producing output")
+
+// Magpie may forward an undifferentiated api_error after its queue keepalive
+// has already committed HTTP 200. Match the complete upstream rejection and
+// its gateway decorations so unrelated prose cannot authorize another request.
+var magpieRateLimit = regexp.MustCompile(`(?i)^(?:OpenCode Go: )*Rate limit exceeded\. Please try again later\.(?: \(rate limited: not asked again before [0-9]{2}:[0-9]{2} UTC(?:[+-][0-9]{1,2})?\))?(?: \(429: you can retry your request\))?$`)
+
+func temporaryChatRateLimit(raw json.RawMessage) bool {
+	var d llmerror.Detail
+	if json.Unmarshal(raw, &d) != nil || d.BlocksRetry() {
+		return false
+	}
+	// An unrelated structured code/type takes precedence over message text.
+	specific := false
+	for _, field := range []string{d.CodeValue(), d.Type} {
+		switch field {
+		case "rate_limit_exceeded", "rate_limit_error", "rate_limited":
+			specific = true
+		case "", "429", "api_error", "requests", "tokens":
+		default:
+			return false
+		}
+	}
+	return specific || magpieRateLimit.MatchString(strings.TrimSpace(d.Message))
+}
 
 func emptyReasoningError(raw json.RawMessage) bool {
 	var body struct {
@@ -56,7 +86,8 @@ type responseChunk struct {
 			Reasoning int `json:"reasoning_tokens"`
 		} `json:"completion_tokens_details"`
 	} `json:"usage"`
-	Error json.RawMessage `json:"error"`
+	Error     json.RawMessage `json:"error"`
+	Retryable *bool           `json:"retryable"`
 }
 
 func newChatDecoder(limits Limits) eventConsumer {
@@ -72,6 +103,7 @@ func newChatDecoder(limits Limits) eventConsumer {
 		return *slot
 	}
 	finished := false
+	usageSeen := false
 	finishReason := ""
 	responseID := ""
 	var refusal, reasoning strings.Builder
@@ -125,8 +157,13 @@ func newChatDecoder(limits Limits) eventConsumer {
 			return false, errors.New("invalid model SSE JSON")
 		}
 		if len(chunk.Error) > 0 && string(chunk.Error) != "null" {
-			if !finished && len(chunk.Choices) == 0 && textSlot < 0 && refusalSlot < 0 && len(calls) == 0 && emptyReasoningError(chunk.Error) {
-				return false, ErrEmptyOutputLimit
+			if !finished && len(chunk.Choices) == 0 {
+				if nextSlot == 0 && !usageSeen && chunk.Usage == nil && (chunk.Retryable == nil || *chunk.Retryable) && temporaryChatRateLimit(chunk.Error) {
+					return false, ErrRateLimited
+				}
+				if textSlot < 0 && refusalSlot < 0 && len(calls) == 0 && emptyReasoningError(chunk.Error) {
+					return false, ErrEmptyOutputLimit
+				}
 			}
 			return false, errors.New("model stream reported an error")
 		}
@@ -219,6 +256,7 @@ func newChatDecoder(limits Limits) eventConsumer {
 			}
 		}
 		if chunk.Usage != nil {
+			usageSeen = true
 			if chunk.Usage.PromptTokens < 0 || chunk.Usage.CompletionTokens < 0 || chunk.Usage.TotalTokens < 0 || chunk.Usage.CompletionDetails.Reasoning < 0 {
 				return false, errors.New("invalid model usage")
 			}

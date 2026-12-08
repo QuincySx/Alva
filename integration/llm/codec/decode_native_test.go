@@ -295,3 +295,51 @@ func TestOnlyEmptyChatLimitWithoutToolOrRefusalEvidenceIsRecoverable(t *testing.
 		})
 	}
 }
+
+func TestChatRateLimitRequiresTemporaryRejectionBeforeOutput(t *testing.T) {
+	const plain = `{"error":{"message":"Rate limit exceeded. Please try again later."}}`
+	const wrapped = `{"error":{"type":"api_error","message":"OpenCode Go: OpenCode Go: Rate limit exceeded. Please try again later. (rate limited: not asked again before 09:49 UTC+8) (429: you can retry your request)"}}`
+	for _, tc := range []struct {
+		name   string
+		first  string
+		last   string
+		replay bool
+	}{
+		{"plain", "", plain, true},
+		{"role preamble", `{"choices":[{"delta":{"role":"assistant","content":""}}]}`, wrapped, true},
+		{"structured code", "", `{"error":{"type":"tokens","code":"rate_limit_exceeded","message":"PRIVATE"}}`, true},
+		{"structured type", "", `{"error":{"type":"rate_limit_error"}}`, true},
+		{"opaque", "", `{"error":{"type":"api_error","message":"PRIVATE try again later"}}`, false},
+		{"unrelated prose", "", `{"error":{"message":"PRIVATE: Rate limit exceeded. Please try again later."}}`, false},
+		{"quota code", "", `{"error":{"type":"rate_limit_error","code":"insufficient_quota"}}`, false},
+		{"billing detail", "", `{"error":{"code":"rate_limit_exceeded","message":"Check your plan and billing details. PRIVATE"}}`, false},
+		{"other type", "", `{"error":{"type":"authentication_error","code":"rate_limit_exceeded"}}`, false},
+		{"explicit veto", "", `{"error":{"type":"rate_limit_error","retryable":false}}`, false},
+		{"outer veto", "", `{"retryable":false,"error":{"type":"rate_limit_error"}}`, false},
+		{"mixed choice", "", `{"choices":[{"delta":{"content":"x"}}],"error":{"type":"rate_limit_error"}}`, false},
+		{"usage in same event", "", `{"usage":{},"error":{"code":"rate_limit_exceeded"}}`, false},
+		{"usage", `{"usage":{"prompt_tokens":1}}`, plain, false},
+		{"answer", `{"choices":[{"delta":{"content":"x"}}]}`, plain, false},
+		{"reasoning", `{"choices":[{"delta":{"reasoning_content":"x"}}]}`, plain, false},
+		{"refusal", `{"choices":[{"delta":{"refusal":"x"}}]}`, plain, false},
+		{"partial call", `{"choices":[{"delta":{"tool_calls":[{"index":0}]}}]}`, plain, false},
+		{"finish", `{"choices":[{"finish_reason":"stop"}]}`, plain, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d, err := NewDecoder(OpenAIChat, Limits{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			emit := func(wire.StreamChunk) error { return nil }
+			if tc.first != "" {
+				if err := d.Push(t.Context(), decoderEvent(tc.first), emit); err != nil {
+					t.Fatal(err)
+				}
+			}
+			err = d.Push(t.Context(), decoderEvent(tc.last), emit)
+			if err == nil || errors.Is(err, ErrRateLimited) != tc.replay || strings.Contains(err.Error(), "PRIVATE") {
+				t.Fatal("wrong stream error", err)
+			}
+		})
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -57,17 +58,57 @@ func TestAllActualTransportsPreserveTypedFailureWithoutRetryOrSecrets(t *testing
 
 func TestRetryAfterBoundedSecondsAndHTTPDate(t *testing.T) {
 	now := time.Date(2026, 10, 16, 0, 0, 0, 0, time.UTC)
-	for _, text := range []string{"-1", "999999999999999999999999999", "86401", "nonsense", strings.Repeat("x", 129)} {
-		if retryAfter(text, now) != nil {
+	for _, text := range []string{"-1", "nonsense", strings.Repeat("x", 129)} {
+		if value, excessive := retryAfter(text, now); value != nil || excessive {
 			t.Fatalf("invalid/unbounded retry-after accepted %q", text)
 		}
 	}
+	for _, text := range []string{"999999999999999999999999999", "86401", now.Add(25 * time.Hour).Format(http.TimeFormat)} {
+		if value, excessive := retryAfter(text, now); value != nil || !excessive {
+			t.Fatalf("excessive retry-after lost %q", text)
+		}
+	}
 	when := now.Add(8 * time.Second).Format(http.TimeFormat)
-	if value := retryAfter(when, now); value == nil || *value != 8*time.Second {
+	if value, _ := retryAfter(when, now); value == nil || *value != 8*time.Second {
 		t.Fatal("HTTP date not preserved")
 	}
-	if value := retryAfter(now.Add(-time.Second).Format(http.TimeFormat), now); value == nil || *value != 0 {
+	if value, _ := retryAfter(now.Add(-time.Second).Format(http.TimeFormat), now); value == nil || *value != 0 {
 		t.Fatal("past retry date not clamped")
+	}
+}
+
+func TestHTTP429LimitsRespectPermanentRejectionsAndLongCooldowns(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		body      string
+		hint      string
+		retryable bool
+	}{
+		{"ordinary", "", "7", true},
+		{"temporary", `{"error":{"code":"rate_limit_exceeded","message":"PRIVATE"}}`, "7", true},
+		{"quota code", `{"error":{"type":"rate_limit_error","code":"insufficient_quota","message":"PRIVATE"}}`, "7", false},
+		{"billing type", `{"error":{"type":"billing_hard_limit_reached","message":"PRIVATE"}}`, "7", false},
+		{"quota message", `{"error":{"message":"You exceeded your current quota. PRIVATE"}}`, "7", false},
+		{"provider veto", `{"error":{"code":"rate_limit_exceeded","retryable":false}}`, "7", false},
+		{"envelope veto", `{"retryable":false,"error":{"code":"rate_limit_exceeded"}}`, "7", false},
+		{"text billing", "insufficient credits PRIVATE", "7", false},
+		{"malformed body", `{"error":`, "7", false},
+		{"oversized body", strings.Repeat("x", 64<<10+1), "7", false},
+		{"long seconds", "", "86401", false},
+		{"overflow seconds", "", strings.Repeat("9", 200), false},
+		{"long date", "", time.Now().Add(48 * time.Hour).Format(http.TimeFormat), false},
+		{"invalid hint", "", "not a duration", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			response := &http.Response{StatusCode: 429, Header: http.Header{"Retry-After": {tc.hint}}, Body: io.NopCloser(strings.NewReader(tc.body))}
+			got := statusError(OpenAIChatKind, response)
+			if got.Kind != agentabi.ProviderRateLimited || got.Retryable != tc.retryable || (!tc.retryable && got.RetryAfter != nil) {
+				t.Fatalf("misclassified HTTP 429: retryable=%t, retry after=%v", got.Retryable, got.RetryAfter)
+			}
+			if got.ResponseBody != "" || strings.Contains(got.Error(), "PRIVATE") {
+				t.Fatal("provider body disclosed")
+			}
+		})
 	}
 }
 
