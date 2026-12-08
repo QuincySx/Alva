@@ -768,3 +768,48 @@ func TestCLIVolatileReferencesSurviveFreshAgentTurns(t *testing.T) {
 		t.Fatal("volatile session reference did not survive new Agent", round, readBack)
 	}
 }
+
+func TestCLIDirectorySizesReachModelBeforeItChoosesAFile(t *testing.T) {
+	workspace := t.TempDir()
+	for i := range 100 {
+		if err := os.WriteFile(filepath.Join(workspace, fmt.Sprintf("entry-%03d", i)), []byte("世界"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if calls.Add(1) == 1 {
+			workflowReply(w, "list_directory", `{"path":"."}`, "")
+			return
+		}
+		var req struct {
+			Messages []struct{ Role, Content string }
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Error(err)
+		} else {
+			last := req.Messages[len(req.Messages)-1]
+			var listing struct {
+				Entries []struct {
+					Name  string
+					Bytes int
+				}
+				ContentsOpened bool `json:"contents_opened"`
+			}
+			if last.Role != "tool" || len(last.Content) <= 4096 || json.Unmarshal([]byte(last.Content), &listing) != nil || listing.ContentsOpened || len(listing.Entries) != 100 {
+				t.Error("direct size listing missing from model request")
+			}
+			for _, entry := range listing.Entries {
+				if entry.Bytes != 6 {
+					t.Errorf("incorrect UTF-8 size for %s", entry.Name)
+				}
+			}
+		}
+		workflowReply(w, "", "", "selected")
+	}))
+	defer server.Close()
+	out, _, err := workflowRun(t, "--live", "--workspace", workspace, "--endpoint", server.URL, "--model", "fixture", "--prompt", "inspect sizes")
+	if err != nil || calls.Load() != 2 || !strings.Contains(out, "selected") {
+		t.Fatal(calls.Load(), out, err)
+	}
+}

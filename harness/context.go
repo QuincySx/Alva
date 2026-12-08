@@ -76,7 +76,7 @@ var (
 )
 
 func executedToolCalls(messages []wire.Message) ([]callPosition, map[*wire.ToolResult]bool) {
-	readPages := make(map[*wire.ToolResult]bool)
+	inlineFileResults := make(map[*wire.ToolResult]bool)
 	pending := map[string][]callPosition{}
 	var executed []callPosition
 	for messageIndex, message := range messages {
@@ -89,15 +89,15 @@ func executedToolCalls(messages []wire.Message) ([]callPosition, map[*wire.ToolR
 				if len(matches) == 1 {
 					pos := matches[0]
 					executed = append(executed, pos)
-					if messages[pos.message].Content[pos.block].ToolCall.Name == "read_file" && files.IsInlineReadPage(block.ToolResult) {
-						readPages[block.ToolResult] = true
+					if files.IsInlineFileResult(messages[pos.message].Content[pos.block].ToolCall.Name, block.ToolResult) {
+						inlineFileResults[block.ToolResult] = true
 					}
 				}
 				delete(pending, block.ToolResult.CallID)
 			}
 		}
 	}
-	return executed, readPages
+	return executed, inlineFileResults
 }
 
 // projectedForEstimate returns a shallow copy of messages with blocks that
@@ -105,7 +105,7 @@ func executedToolCalls(messages []wire.Message) ([]callPosition, map[*wire.ToolR
 // stubs, without storing bytes or mutating the caller's slice.
 func projectedForEstimate(messages []wire.Message) []wire.Message {
 	executed := make(map[callPosition]bool)
-	positions, readPages := executedToolCalls(messages)
+	positions, inlineFileResults := executedToolCalls(messages)
 	for _, pos := range positions {
 		if len(messages[pos.message].Content[pos.block].ToolCall.Arguments) > resultInlineLimit {
 			executed[pos] = true
@@ -134,7 +134,7 @@ func projectedForEstimate(messages []wire.Message) []wire.Message {
 				content[blockIndex].ToolCall = &callCopy
 				continue
 			}
-			if message.Role != wire.RoleTool || block.ToolResult == nil || readPages[block.ToolResult] {
+			if message.Role != wire.RoleTool || block.ToolResult == nil || inlineFileResults[block.ToolResult] {
 				continue
 			}
 			textBytes := 0
@@ -191,7 +191,7 @@ func (p referenceProjection) BeforeModel(ctx context.Context, runtime abi.Runtim
 	}
 	// A historical assistant call is eligible only when its following result is
 	// present. Never rewrite an unresolved/current invocation's arguments.
-	positions, readPages := executedToolCalls(request.Messages)
+	positions, inlineFileResults := executedToolCalls(request.Messages)
 	for _, location := range positions {
 		call := request.Messages[location.message].Content[location.block].ToolCall
 		if len(call.Arguments) <= resultInlineLimit {
@@ -223,7 +223,7 @@ func (p referenceProjection) BeforeModel(ctx context.Context, runtime abi.Runtim
 		}
 		for blockIndex := range message.Content {
 			block := &message.Content[blockIndex]
-			if block.ToolResult == nil || readPages[block.ToolResult] {
+			if block.ToolResult == nil || inlineFileResults[block.ToolResult] {
 				continue
 			}
 			textBytes := 0

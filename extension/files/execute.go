@@ -154,10 +154,16 @@ func fileFailure(ctx context.Context, call wire.ToolCall, err error) (wire.ToolR
 const maxReadBytes = 50 << 10
 const maxReadLines = 2000
 
-// IsInlineReadPage recognizes the bounded text accompanying a file snapshot.
-// The caller matches the result to its read_file invocation.
-func IsInlineReadPage(result *wire.ToolResult) bool {
-	return result != nil && !result.IsError && len(result.Content) == 2 &&
+// IsInlineFileResult recognizes a bounded directory listing or text page.
+// The caller supplies the name of the matched invocation.
+func IsInlineFileResult(name string, result *wire.ToolResult) bool {
+	if result == nil || result.IsError {
+		return false
+	}
+	if name == "list_directory" {
+		return len(result.Content) == 1 && result.Content[0].Kind == wire.ContentText && len(result.Content[0].Text) <= maxReadBytes
+	}
+	return name == "read_file" && len(result.Content) == 2 &&
 		result.Content[0].Kind == wire.ContentReference && result.Content[0].Reference != nil &&
 		result.Content[1].Kind == wire.ContentText && len(result.Content[1].Text) <= maxReadBytes+128
 }

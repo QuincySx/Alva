@@ -26,6 +26,7 @@ type DirectoryEntry struct {
 	Name      string `json:"name"`
 	Directory bool   `json:"directory"`
 	Symlink   bool   `json:"symlink"`
+	Bytes     *int64 `json:"bytes,omitempty"`
 }
 
 type DirectoryListing struct {
@@ -86,7 +87,22 @@ func (w *Workspace) ListDirectory(ctx context.Context, path string, guard *secur
 		entries = entries[:256]
 	}
 	for _, entry := range entries {
-		result.Entries = append(result.Entries, DirectoryEntry{entry.Name(), entry.IsDir(), entry.Type()&os.ModeSymlink != 0})
+		if err := ctx.Err(); err != nil {
+			return DirectoryListing{}, err
+		}
+		item := DirectoryEntry{Name: entry.Name(), Directory: entry.IsDir(), Symlink: entry.Type()&os.ModeSymlink != 0}
+		if entry.Type().IsRegular() && !(security.SensitivePathFilter{}).IsSensitive(entry.Name()) {
+			// ReadDir on a file opened via os.Root supplies no-follow entry metadata.
+			info, err := entry.Info()
+			if err != nil && !errors.Is(err, os.ErrNotExist) && !errors.Is(err, os.ErrPermission) {
+				return DirectoryListing{}, err
+			}
+			if err == nil && info.Mode().IsRegular() {
+				size := info.Size()
+				item.Bytes = &size
+			}
+		}
+		result.Entries = append(result.Entries, item)
 	}
 	return result, nil
 }

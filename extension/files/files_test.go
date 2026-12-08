@@ -50,7 +50,7 @@ func TestFileReadsUseReferencesAndEditsRetainBackup(t *testing.T) {
 		t.Fatal(err)
 	}
 	result, err := executeFile(t, w, tools, "read_file", `{"path":"log.txt"}`)
-	if err != nil || result.IsError || !IsInlineReadPage(&result) || !strings.HasSuffix(result.Content[1].Text, original) {
+	if err != nil || result.IsError || !IsInlineFileResult("read_file", &result) || !strings.HasSuffix(result.Content[1].Text, original) {
 		t.Fatalf("read: %+v %v", result, err)
 	}
 	ref := result.Content[0].Reference
@@ -224,9 +224,51 @@ func TestReadFilePageCursors(t *testing.T) {
 			if err != nil || r.IsError != tc.invalid {
 				t.Fatalf("unexpected result: error=%v tool error=%t", err, r.IsError)
 			}
-			if !tc.invalid && (!IsInlineReadPage(&r) || r.Content[1].Text != tc.want) {
+			if !tc.invalid && (!IsInlineFileResult("read_file", &r) || r.Content[1].Text != tc.want) {
 				t.Fatal("incorrect inline page or continuation cursor")
 			}
 		})
+	}
+}
+
+func TestDirectoryListingShowsFileBytesBeforeRead(t *testing.T) {
+	w, _, _, tools := fileFixture(t)
+	for name, body := range map[string]string{"unicode.txt": "汉字", "empty": "", ".env": "hidden"} {
+		if err := os.WriteFile(filepath.Join(w.Directory(), name), []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Mkdir(filepath.Join(w.Directory(), "dir"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("unicode.txt", filepath.Join(w.Directory(), "link")); err != nil {
+		t.Fatal(err)
+	}
+	r, err := executeFile(t, w, tools, "list_directory", `{"path":"."}`)
+	if err != nil || !IsInlineFileResult("list_directory", &r) {
+		t.Fatal(err, r)
+	}
+	var listing workspacefs.DirectoryListing
+	if err := json.Unmarshal([]byte(r.Content[0].Text), &listing); err != nil {
+		t.Fatal(err)
+	}
+	if listing.ContentsOpened || len(listing.Entries) != 5 {
+		t.Fatal(listing)
+	}
+	for _, item := range listing.Entries {
+		switch item.Name {
+		case "empty", "unicode.txt":
+			want := int64(0)
+			if item.Name == "unicode.txt" {
+				want = 6
+			}
+			if item.Bytes == nil || *item.Bytes != want {
+				t.Errorf("wrong byte size for %q", item.Name)
+			}
+		default:
+			if item.Bytes != nil {
+				t.Errorf("unexpected size for %q", item.Name)
+			}
+		}
 	}
 }

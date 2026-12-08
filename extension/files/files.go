@@ -38,7 +38,7 @@ func (t fileTool) Description() string {
 	case "edit_file":
 		return "Replace exact text in a UTF-8 file, retaining a session backup; ambiguous matches require all=true."
 	case "list_directory":
-		return "List up to 256 immediate regular-file/directory metadata entries without opening their contents."
+		return "List up to 256 immediate entries with names, types and regular-file sizes in bytes. No file contents are opened."
 	default:
 		return "Literal bounded text search in workspace files; reports scanned bytes/files and truncation, never claims exhaustive results beyond budget."
 	}
