@@ -17,6 +17,7 @@
 限流重试修复后的通过率、配对 Token 用量和 CLI 回放见 [2026-12-08 限流重试验收](../../../docs/acceptance/pi-bench-2026-12-08-rate-retry.md)。
 双方输出上限为 16,384 的全量成绩和前次触顶六个题次的对照见 [2026-12-08 输出预算复测](../../../docs/acceptance/pi-bench-2026-12-08-output-16384.md)。
 四道触顶题的续跑行为、输入缓存命中率与用量见 [2026-12-08 触顶续跑对照](../../../docs/acceptance/pi-bench-2026-12-08-cutoff-resume.md)。
+迭代预算与 UTF-8 引用偏移修复后，四题的判卷、缓存、Token 及逐会话请求差额见 [2026-12-08 迭代与引用复测](../../../docs/acceptance/pi-bench-2026-12-08-iteration-reference.md)。
 
 ## 复跑
 
