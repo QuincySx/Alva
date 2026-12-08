@@ -13,6 +13,7 @@
 每组的来源版本、历史模型和证据地址见 [基线目录](baselines.json) 和 [SWE-bench Lite 清单](swe-lite.json)。另外，elvinagam 披露了单 Agent 在 incident 项目的 7/8 项契约，以及 CSVQ 的 47/49 个公开检查和 81/84 个不透明检查。这些数字是项目内检查点，通过比例的分母与完整任务通过率不同。[项目对照汇总](https://github.com/elvinagam/coding-harness-benchmark/blob/bb237ca33bdab2903d3d4dcdb83820db16974169/BENCHMARK_RESULTS.md)
 
 首批真实成绩与失败分析见 [2026-12-07 同模型验收](../../../docs/acceptance/pi-bench-2026-12-07.md)。
+引用与模型输出上限恢复修复后的配对复测见 [2026-12-08 同模型验收](../../../docs/acceptance/pi-bench-2026-12-08.md)。
 
 ## 复跑
 

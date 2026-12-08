@@ -1,0 +1,1359 @@
+{
+  "product_revision": "37e52ffb",
+  "meter_revision": "36a5ab0d",
+  "historical_baseline": "pi-bench-2026-12-07.json",
+  "date": "2026-12-08",
+  "manifests": {
+    "coding-short": {
+      "suite": "coding-short",
+      "revision": "bb237ca33bdab2903d3d4dcdb83820db16974169",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "tasks": [
+        "p09-task-01",
+        "p09-task-04",
+        "p09-task-06",
+        "p09-task-07",
+        "p09-task-08",
+        "p09-task-09",
+        "p09-task-10",
+        "task08-rate-limiter"
+      ],
+      "arms": [
+        "pi",
+        "alva"
+      ],
+      "trials": 1,
+      "image": "node@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694",
+      "jobs": 3,
+      "fixed_output_cap": null,
+      "fixture_hashes": {
+        "p09-task-01": "52a52d1cda7e5344fbdb7a447495c2244de18fff44de7de2515e257f6c439a0f",
+        "p09-task-04": "3edf503ba171c7c266d5e7daec3ef89b09adc9831602316d579971cc0ad0762a",
+        "p09-task-06": "99d2835b4c66489f4df6fd8d926fee73e6a1b240af7566e6ff78cea4f6ee8cea",
+        "p09-task-07": "371cae3c28befd38a26879b296a48db9c3d601b11e71e7a2273306e36ad9ed18",
+        "p09-task-08": "e6c1618dfd96498030dc5311c909480ab9fdd1a73c7a4bdcd9087a7028299a71",
+        "p09-task-09": "e122496e6da46e5962b05bc9fb17422a242ecab3fc78e96ed3390e4c81bd5cc4",
+        "p09-task-10": "4dfa904f3071fd382857b891d530f172fa44fe15b84c69ce614af0509994466d",
+        "task08-rate-limiter": "2c7501bc6c0ce3f76dc42a4c65410f97cfd45888b5ab79d48b3cb774ab4a59b3"
+      },
+      "grader_image": "sha256:d596b7f219634bfbaf8ba113b528c684761fcd764278986d411b41c2eaa3e235",
+      "alva_sha256": "817520746a78c70d4d52037331f851bf81ddf60a9d6e9a7eba0cb1594e857715",
+      "pi_version": "1.7.0"
+    },
+    "harness-bench": {
+      "suite": "harness-bench",
+      "revision": "5e5e272590eabc902fd5a39d16580ce56b613093",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "tasks": [
+        "bugfix-duration",
+        "bugfix-invoice",
+        "debug-cache-race",
+        "debug-limiter",
+        "feature-csv-stream",
+        "feature-lru",
+        "hard-dep-resolver",
+        "hard-expr-eval",
+        "hard-line-diff",
+        "hard-segment-tree"
+      ],
+      "arms": [
+        "pi",
+        "alva"
+      ],
+      "trials": 1,
+      "image": "node@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694",
+      "jobs": 4,
+      "fixed_output_cap": null,
+      "fixture_hashes": {
+        "bugfix-duration": "c129925ab415696c32045396692a28864503caa5f057db4909619e8a8cfe6638",
+        "bugfix-invoice": "148cf79eea69288e64e864a0afc6e0e8c456e0f7dd0c2bf1dbf31f9aeac76bf3",
+        "debug-cache-race": "9a9c3b2c739262b80b229a7f59adebd5fa5206992e0985622dbb6ae73e519b7c",
+        "debug-limiter": "54fd7252292808db4cc500266d9eeb548d137083d66ae658d24f49ce8b719abd",
+        "feature-csv-stream": "4f04dbe5220ebc6be089195e2a8b6588ca4a4a3682ba832d87eef8c70e739edb",
+        "feature-lru": "061201dc9e6a8cb3d2f5c5e8b1432b68fc4c71534b1dae0018f3e5420f47480f",
+        "hard-dep-resolver": "92221d7ccc054e49ffc2bd35e224ac035fcda668ab2184947d981283fa5f817b",
+        "hard-expr-eval": "3f504d45134c1c95af947c1e8f6e023851610f8752dea3a976894e03b46ba866",
+        "hard-line-diff": "179c9667fa90ba0191a62c090aa749ca0a3044ec39a33d6ec61e4b054aff3ec1",
+        "hard-segment-tree": "0718217d7c3ca6daa3dbd789aac714ce3500e4078ed0853b95101701288c6346"
+      },
+      "grader_image": "node@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694",
+      "alva_sha256": "817520746a78c70d4d52037331f851bf81ddf60a9d6e9a7eba0cb1594e857715",
+      "pi_version": "1.7.0"
+    },
+    "coding-medium": {
+      "suite": "coding-medium",
+      "revision": "bb237ca33bdab2903d3d4dcdb83820db16974169",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "tasks": [
+        "durable-job-queue",
+        "spread-plate"
+      ],
+      "arms": [
+        "pi",
+        "alva"
+      ],
+      "trials": 1,
+      "image": "node@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694",
+      "jobs": 4,
+      "fixed_output_cap": null,
+      "fixture_hashes": {
+        "durable-job-queue": "7a1febfae61d37bb4565a12cb0f38d612f44761d69793355b8dfef938a6c30a5",
+        "spread-plate": "1f4cba5eddc82aef3166f44e09c0f315134aaea9acdfcbd59a21940eb3558942"
+      },
+      "browser_image": "sha256:cbe5f334cf8618ac18b4b48e5fbb26af8b20cff9f76d81167e89b56cc00f3854",
+      "grader_image": "sha256:d596b7f219634bfbaf8ba113b528c684761fcd764278986d411b41c2eaa3e235",
+      "alva_sha256": "817520746a78c70d4d52037331f851bf81ddf60a9d6e9a7eba0cb1594e857715",
+      "pi_version": "1.7.0"
+    },
+    "terminal-regex": {
+      "suite": "terminal-regex",
+      "revision": "69671fbaac6d67a7ef0dfec016cc38a64ef7a77c",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "tasks": [
+        "regex-log"
+      ],
+      "arms": [
+        "pi",
+        "alva"
+      ],
+      "trials": 5,
+      "image": "node@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694",
+      "jobs": 2,
+      "fixed_output_cap": null,
+      "fixture_hashes": {
+        "regex-log": "f03fcde0f8cba9625450fc23a811d8c4aad99b434371ef73c44988fb743b3008"
+      },
+      "grader_image": "sha256:d596b7f219634bfbaf8ba113b528c684761fcd764278986d411b41c2eaa3e235",
+      "alva_sha256": "817520746a78c70d4d52037331f851bf81ddf60a9d6e9a7eba0cb1594e857715",
+      "pi_version": "1.7.0"
+    },
+    "terminal-cancel": {
+      "suite": "terminal-cancel",
+      "revision": "69671fbaac6d67a7ef0dfec016cc38a64ef7a77c",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "tasks": [
+        "cancel-async-tasks"
+      ],
+      "arms": [
+        "pi",
+        "alva"
+      ],
+      "trials": 1,
+      "image": "node@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694",
+      "jobs": 2,
+      "fixed_output_cap": null,
+      "fixture_hashes": {
+        "cancel-async-tasks": "b0ab75ac32630f42c2ec3cb22357f9bf11a0fdb14e667edb55252f1efa6ae72a"
+      },
+      "grader_image": "sha256:d596b7f219634bfbaf8ba113b528c684761fcd764278986d411b41c2eaa3e235",
+      "alva_sha256": "817520746a78c70d4d52037331f851bf81ddf60a9d6e9a7eba0cb1594e857715",
+      "pi_version": "1.7.0"
+    }
+  },
+  "totals": {
+    "alva": {
+      "calls": 200,
+      "receipts": 175,
+      "known_input": 1186926,
+      "known_output": 157910,
+      "statuses": {
+        "error": 15,
+        "pass": 11
+      }
+    },
+    "pi": {
+      "calls": 230,
+      "receipts": 216,
+      "known_input": 2127369,
+      "known_output": 331799,
+      "statuses": {
+        "pass": 18,
+        "fail": 2,
+        "error": 6
+      }
+    }
+  },
+  "by_suite": {
+    "coding-short": {
+      "alva": {
+        "calls": 75,
+        "receipts": 70,
+        "known_input": 541183,
+        "known_output": 55930,
+        "statuses": {
+          "error": 5,
+          "pass": 3
+        }
+      },
+      "pi": {
+        "calls": 95,
+        "receipts": 91,
+        "known_input": 681730,
+        "known_output": 75372,
+        "statuses": {
+          "pass": 7,
+          "fail": 1
+        }
+      }
+    },
+    "harness-bench": {
+      "alva": {
+        "calls": 93,
+        "receipts": 83,
+        "known_input": 563703,
+        "known_output": 55730,
+        "statuses": {
+          "error": 6,
+          "pass": 4
+        }
+      },
+      "pi": {
+        "calls": 81,
+        "receipts": 77,
+        "known_input": 492455,
+        "known_output": 130292,
+        "statuses": {
+          "pass": 6,
+          "fail": 1,
+          "error": 3
+        }
+      }
+    },
+    "coding-medium": {
+      "alva": {
+        "calls": 13,
+        "receipts": 10,
+        "known_input": 25103,
+        "known_output": 1501,
+        "statuses": {
+          "error": 2
+        }
+      },
+      "pi": {
+        "calls": 30,
+        "receipts": 28,
+        "known_input": 688074,
+        "known_output": 52103,
+        "statuses": {
+          "pass": 1,
+          "error": 1
+        }
+      }
+    },
+    "terminal-regex": {
+      "alva": {
+        "calls": 17,
+        "receipts": 11,
+        "known_input": 55827,
+        "known_output": 38689,
+        "statuses": {
+          "error": 1,
+          "pass": 4
+        }
+      },
+      "pi": {
+        "calls": 13,
+        "receipts": 10,
+        "known_input": 97623,
+        "known_output": 46684,
+        "statuses": {
+          "error": 2,
+          "pass": 3
+        }
+      }
+    },
+    "terminal-cancel": {
+      "alva": {
+        "calls": 2,
+        "receipts": 1,
+        "known_input": 1110,
+        "known_output": 6060,
+        "statuses": {
+          "error": 1
+        }
+      },
+      "pi": {
+        "calls": 11,
+        "receipts": 10,
+        "known_input": 167487,
+        "known_output": 27348,
+        "statuses": {
+          "pass": 1
+        }
+      }
+    }
+  },
+  "matched_successful_complete_usage": {
+    "pairs": 4,
+    "alva": 598205,
+    "pi": 464322
+  },
+  "four_way_matched": {
+    "pairs": [
+      [
+        "coding-short",
+        "task08-rate-limiter",
+        1
+      ],
+      [
+        "harness-bench",
+        "feature-lru",
+        1
+      ],
+      [
+        "harness-bench",
+        "hard-segment-tree",
+        1
+      ]
+    ],
+    "total_tokens": {
+      "old_alva": 497177,
+      "old_pi": 405482,
+      "new_alva": 308941,
+      "new_pi": 183345
+    }
+  },
+  "trials": [
+    {
+      "suite": "coding-short",
+      "task": "p09-task-01",
+      "trial": 1,
+      "alva": {
+        "status": "error",
+        "calls": 6,
+        "receipts": 5,
+        "known_input": 11350,
+        "known_output": 1673,
+        "complete_usage": false,
+        "limit_calls": [],
+        "gateway_errors": [
+          {
+            "call": 6,
+            "category": "other"
+          }
+        ],
+        "seconds": 63.865,
+        "result_written_at": "2026-12-08T09:48:01+08:00",
+        "exit_reason": "unclassified_stream_error"
+      },
+      "pi": {
+        "status": "pass",
+        "calls": 8,
+        "receipts": 7,
+        "known_input": 19047,
+        "known_output": 4110,
+        "complete_usage": false,
+        "limit_calls": [],
+        "gateway_errors": [
+          {
+            "call": 6,
+            "category": "other"
+          }
+        ],
+        "seconds": 159.105,
+        "result_written_at": "2026-12-08T09:49:37+08:00"
+      }
+    },
+    {
+      "suite": "coding-short",
+      "task": "p09-task-04",
+      "trial": 1,
+      "alva": {
+        "status": "error",
+        "calls": 8,
+        "receipts": 7,
+        "known_input": 15480,
+        "known_output": 1015,
+        "complete_usage": false,
+        "limit_calls": [],
+        "gateway_errors": [
+          {
+            "call": 8,
+            "category": "other"
+          }
+        ],
+        "seconds": 63.895,
+        "result_written_at": "2026-12-08T09:48:01+08:00",
+        "exit_reason": "unclassified_stream_error"
+      },
+      "pi": {
+        "status": "pass",
+        "calls": 7,
+        "receipts": 7,
+        "known_input": 17542,
+        "known_output": 2570,
+        "complete_usage": true,
+        "limit_calls": [],
+        "gateway_errors": [],
+        "seconds": 96.123,
+        "result_written_at": "2026-12-08T09:49:37+08:00"
+      }
+    },
+    {
+      "suite": "coding-short",
+      "task": "p09-task-06",
+      "trial": 1,
+      "alva": {
+        "status": "error",
+        "calls": 5,
+        "receipts": 4,
+        "known_input": 7134,
+        "known_output": 946,
+        "complete_usage": false,
+        "limit_calls": [],
+        "gateway_errors": [
+          {
+            "call": 5,
+            "category": "other"
+          }
+        ],
+        "seconds": 32.594,
+        "result_written_at": "2026-12-08T09:50:01+08:00",
+        "exit_reason": "unclassified_stream_error"
+      },
+      "pi": {
+        "status": "pass",
+        "calls": 7,
+        "receipts": 7,
+        "known_input": 18852,
+        "known_output": 1801,
+        "complete_usage": true,
+        "limit_calls": [],
+        "gateway_errors": [],
+        "seconds": 86.41,
+        "result_written_at": "2026-12-08T09:49:28+08:00"
+      }
+    },
+    {
+      "suite": "coding-short",
+      "task": "p09-task-07",
+      "trial": 1,
+      "alva": {
+        "status": "error",
+        "calls": 2,
+        "receipts": 1,
+        "known_input": 1166,
+        "known_output": 76,
+        "complete_usage": false,
+        "limit_calls": [],
+        "gateway_errors": [
+          {
+            "call": 2,
+            "category": "other"
+          }
+        ],
+        "seconds": 23.783,
+        "result_written_at": "2026-12-08T09:50:01+08:00",
+        "exit_reason": "unclassified_stream_error"
+      },
+      "pi": {
+        "status": "pass",
+        "calls": 14,
+        "receipts": 12,
+        "known_input": 86887,
+        "known_output": 11265,
+        "complete_usage": false,
+        "limit_calls": [],
+        "gateway_errors": [
+          {
+            "call": 2,
+            "category": "other"
+          },
+          {
+            "call": 13,
+            "category": "other"
+          }
+        ],
+        "seconds": 225.996,
+        "result_written_at": "2026-12-08T09:53:24+08:00"
+      }
+    },
+    {
+      "suite": "coding-short",
+      "task": "p09-task-08",
+      "trial": 1,
+      "alva": {
+        "status": "error",
+        "calls": 7,
+        "receipts": 6,
+        "known_input": 17708,
+        "known_output": 3284,
+        "complete_usage": false,
+        "limit_calls": [],
+        "gateway_errors": [
+          {
+            "call": 7,
+            "category": "other"
+          }
+        ],
+        "seconds": 119.705,
+        "result_written_at": "2026-12-08T09:52:01+08:00",
+        "exit_reason": "unclassified_stream_error"
+      },
+      "pi": {
+        "status": "pass",
+        "calls": 13,
+        "receipts": 12,
+        "known_input": 47163,
+        "known_output": 4504,
+        "complete_usage": false,
+        "limit_calls": [],
+        "gateway_errors": [
+          {
+            "call": 12,
+            "category": "other"
+          }
+        ],
+        "seconds": 139.095,
+        "result_written_at": "2026-12-08T09:52:21+08:00"
+      }
+    },
+    {
+      "suite": "coding-short",
+      "task": "p09-task-09",
+      "trial": 1,
+      "alva": {
+        "status": "pass",
+        "calls": 11,
+        "receipts": 11,
+        "known_input": 71657,
+        "known_output": 12153,
+        "complete_usage": true,
+        "limit_calls": [],
+        "gateway_errors": [],
+        "seconds": 197.656,
+        "result_written_at": "2026-12-08T09:55:19+08:00"
+      },
+      "pi": {
+        "status": "fail",
+        "calls": 18,
+        "receipts": 18,
+        "known_input": 138013,
+        "known_output": 13000,
+        "complete_usage": true,
+        "limit_calls": [],
+        "gateway_errors": [],
+        "seconds": 159.528,
+        "result_written_at": "2026-12-08T09:55:01+08:00"
+      }
+    },
+    {
+      "suite": "coding-short",
+      "task": "p09-task-10",
+      "trial": 1,
+      "alva": {
+        "status": "pass",
+        "calls": 19,
+        "receipts": 19,
+        "known_input": 264636,
+        "known_output": 24628,
+        "complete_usage": true,
+        "limit_calls": [],
+        "gateway_errors": [],
+        "seconds": 271.895,
+        "result_written_at": "2026-12-08T09:59:34+08:00"
+      },
+      "pi": {
+        "status": "pass",
+        "calls": 15,
+        "receipts": 15,
+        "known_input": 253165,
+        "known_output": 27812,
+        "complete_usage": true,
+        "limit_calls": [],
+        "gateway_errors": [],
+        "seconds": 313.248,
+        "result_written_at": "2026-12-08T09:58:38+08:00"
+      }
+    },
+    {
+      "suite": "coding-short",
+      "task": "task08-rate-limiter",
+      "trial": 1,
+      "alva": {
+        "status": "pass",
+        "calls": 17,
+        "receipts": 17,
+        "known_input": 152052,
+        "known_output": 12155,
+        "complete_usage": true,
+        "limit_calls": [],
+        "gateway_errors": [],
+        "seconds": 147.311,
+        "result_written_at": "2026-12-08T09:57:47+08:00"
+      },
+      "pi": {
+        "status": "pass",
+        "calls": 13,
+        "receipts": 13,
+        "known_input": 101061,
+        "known_output": 10310,
+        "complete_usage": true,
+        "limit_calls": [],
+        "gateway_errors": [],
+        "seconds": 117.513,
+        "result_written_at": "2026-12-08T09:59:45+08:00"
+      }
+    },
+    {
+      "suite": "harness-bench",
+      "task": "bugfix-duration",
+      "trial": 1,
+      "alva": {
+        "status": "error",
+        "calls": 5,
+        "receipts": 4,
+        "known_input": 7590,
+        "known_output": 733,
+        "complete_usage": false,
+        "limit_calls": [],
+        "gateway_errors": [
+          {
+            "call": 5,
+            "category": "other"
+          }
+        ],
+        "seconds": 63.803,
+        "result_written_at": "2026-12-08T09:48:01+08:00",
+        "exit_reason": "unclassified_stream_error"
+      },
+      "pi": {
+        "status": "pass",
+        "calls": 10,
+        "receipts": 9,
+        "known_input": 30012,
+        "known_output": 3252,
+        "complete_usage": false,
+        "limit_calls": [],
+        "gateway_errors": [
+          {
+            "call": 5,
+            "category": "other"
+          }
+        ],
+        "seconds": 159.695,
+        "result_written_at": "2026-12-08T09:49:37+08:00",
+        "checks": {
+          "passed": 7,
+          "total": 7
+        }
+      }
+    },
+    {
+      "suite": "harness-bench",
+      "task": "bugfix-invoice",
+      "trial": 1,
+      "alva": {
+        "status": "error",
+        "calls": 7,
+        "receipts": 6,
+        "known_input": 15502,
+        "known_output": 785,
+        "complete_usage": false,
+        "limit_calls": [],
+        "gateway_errors": [
+          {
+            "call": 7,
+            "category": "other"
+          }
+        ],
+        "seconds": 64.006,
+        "result_written_at": "2026-12-08T09:48:01+08:00",
+        "exit_reason": "unclassified_stream_error"
+      },
+      "pi": {
+        "status": "pass",
+        "calls": 9,
+        "receipts": 8,
+        "known_input": 50858,
+        "known_output": 14502,
+        "complete_usage": false,
+        "limit_calls": [],
+        "gateway_errors": [
+          {
+            "call": 6,
+            "category": "other"
+          }
+        ],
+        "seconds": 376.271,
+        "result_written_at": "2026-12-08T09:53:14+08:00",
+        "checks": {
+          "passed": 28,
+          "total": 28
+        }
+      }
+    },
+    {
+      "suite": "harness-bench",
+      "task": "debug-cache-race",
+      "trial": 1,
+      "alva": {
+        "status": "pass",
+        "calls": 13,
+        "receipts": 12,
+        "known_input": 80669,
+        "known_output": 12338,
+        "complete_usage": false,
+        "limit_calls": [
+          7
+        ],
+        "gateway_errors": [
+          {
+            "call": 7,
+            "category": "reasoning_output_limit"
+          }
+        ],
+        "seconds": 331.785,
+        "result_written_at": "2026-12-08T09:53:34+08:00",
+        "checks": {
+          "passed": 29,
+          "total": 29
+        }
+      },
+      "pi": {
+        "status": "pass",
+        "calls": 9,
+        "receipts": 9,
+        "known_input": 53137,
+        "known_output": 14908,
+        "complete_usage": true,
+        "limit_calls": [],
+        "gateway_errors": [],
+        "seconds": 265.268,
+        "result_written_at": "2026-12-08T09:52:27+08:00",
+        "checks": {
+          "passed": 29,
+          "total": 29
+        }
+      }
+    },
+    {
+      "suite": "harness-bench",
+      "task": "debug-limiter",
+      "trial": 1,
+      "alva": {
+        "status": "error",
+        "calls": 2,
+        "receipts": 1,
+        "known_input": 1071,
+        "known_output": 78,
+        "complete_usage": false,
+        "limit_calls": [],
+        "gateway_errors": [
+          {
+            "call": 2,
+            "category": "other"
+          }
+        ],
+        "seconds": 23.616,
+        "result_written_at": "2026-12-08T09:50:01+08:00",
+        "exit_reason": "unclassified_stream_error"
+      },
+      "pi": {
+        "status": "fail",
+        "calls": 7,
+        "receipts": 7,
+        "known_input": 19103,
+        "known_output": 1619,
+        "complete_usage": true,
+        "limit_calls": [],
+        "gateway_errors": [],
+        "seconds": 87.595,
+        "result_written_at": "2026-12-08T09:51:29+08:00",
+        "checks": {
+          "passed": 6,
+          "total": 7
+        }
+      }
+    },
+    {
+      "suite": "harness-bench",
+      "task": "feature-csv-stream",
+      "trial": 1,
+      "alva": {
+        "status": "error",
+        "calls": 7,
+        "receipts": 6,
+        "known_input": 19747,
+        "known_output": 8908,
+        "complete_usage": false,
+        "limit_calls": [
+          6,
+          7
+        ],
+        "gateway_errors": [
+          {
+            "call": 6,
+            "category": "reasoning_output_limit"
+          }
+        ],
+        "seconds": 181.926,
+        "result_written_at": "2026-12-08T09:55:29+08:00",
+        "exit_reason": "partial_output_limit"
+      },
+      "pi": {
+        "status": "pass",
+        "calls": 9,
+        "receipts": 9,
+        "known_input": 106892,
+        "known_output": 26918,
+        "complete_usage": true,
+        "limit_calls": [],
+        "gateway_errors": [],
+        "seconds": 340.268,
+        "result_written_at": "2026-12-08T09:57:10+08:00",
+        "checks": {
+          "passed": 30,
+          "total": 30
+        }
+      }
+    },
+    {
+      "suite": "harness-bench",
+      "task": "feature-lru",
+      "trial": 1,
+      "alva": {
+        "status": "pass",
+        "calls": 8,
+        "receipts": 8,
+        "known_input": 27826,
+        "known_output": 4025,
+        "complete_usage": true,
+        "limit_calls": [],
+        "gateway_errors": [],
+        "seconds": 48.547,
+        "result_written_at": "2026-12-08T09:54:03+08:00",
+        "checks": {
+          "passed": 9,
+          "total": 9
+        }
+      },
+      "pi": {
+        "status": "pass",
+        "calls": 6,
+        "receipts": 6,
+        "known_input": 14400,
+        "known_output": 1533,
+        "complete_usage": true,
+        "limit_calls": [],
+        "gateway_errors": [],
+        "seconds": 24.548,
+        "result_written_at": "2026-12-08T09:53:59+08:00",
+        "checks": {
+          "passed": 9,
+          "total": 9
+        }
+      }
+    },
+    {
+      "suite": "harness-bench",
+      "task": "hard-dep-resolver",
+      "trial": 1,
+      "alva": {
+        "status": "error",
+        "calls": 9,
+        "receipts": 7,
+        "known_input": 26345,
+        "known_output": 992,
+        "complete_usage": false,
+        "limit_calls": [
+          8,
+          9
+        ],
+        "gateway_errors": [
+          {
+            "call": 8,
+            "category": "reasoning_output_limit"
+          },
+          {
+            "call": 9,
+            "category": "reasoning_output_limit"
+          }
+        ],
+        "seconds": 201.206,
+        "result_written_at": "2026-12-08T09:57:24+08:00",
+        "exit_reason": "empty_output_limit"
+      },
+      "pi": {
+        "status": "error",
+        "calls": 8,
+        "receipts": 8,
+        "known_input": 69078,
+        "known_output": 30481,
+        "complete_usage": true,
+        "limit_calls": [
+          8
+        ],
+        "gateway_errors": [],
+        "seconds": 359.077,
+        "result_written_at": "2026-12-08T09:59:58+08:00"
+      }
+    },
+    {
+      "suite": "harness-bench",
+      "task": "hard-expr-eval",
+      "trial": 1,
+      "alva": {
+        "status": "pass",
+        "calls": 23,
+        "receipts": 22,
+        "known_input": 271006,
+        "known_output": 16444,
+        "complete_usage": false,
+        "limit_calls": [
+          9
+        ],
+        "gateway_errors": [
+          {
+            "call": 9,
+            "category": "reasoning_output_limit"
+          }
+        ],
+        "seconds": 316.491,
+        "result_written_at": "2026-12-08T10:00:46+08:00",
+        "checks": {
+          "passed": 23,
+          "total": 23
+        }
+      },
+      "pi": {
+        "status": "error",
+        "calls": 10,
+        "receipts": 9,
+        "known_input": 93257,
+        "known_output": 27065,
+        "complete_usage": false,
+        "limit_calls": [
+          10
+        ],
+        "gateway_errors": [
+          {
+            "call": 10,
+            "category": "reasoning_output_limit"
+          }
+        ],
+        "seconds": 581.455,
+        "result_written_at": "2026-12-08T10:06:52+08:00"
+      }
+    },
+    {
+      "suite": "harness-bench",
+      "task": "hard-line-diff",
+      "trial": 1,
+      "alva": {
+        "status": "error",
+        "calls": 7,
+        "receipts": 5,
+        "known_input": 11765,
+        "known_output": 726,
+        "complete_usage": false,
+        "limit_calls": [
+          6,
+          7
+        ],
+        "gateway_errors": [
+          {
+            "call": 6,
+            "category": "reasoning_output_limit"
+          },
+          {
+            "call": 7,
+            "category": "reasoning_output_limit"
+          }
+        ],
+        "seconds": 156.334,
+        "result_written_at": "2026-12-08T10:02:35+08:00",
+        "exit_reason": "empty_output_limit"
+      },
+      "pi": {
+        "status": "error",
+        "calls": 5,
+        "receipts": 4,
+        "known_input": 9341,
+        "known_output": 350,
+        "complete_usage": false,
+        "limit_calls": [
+          5
+        ],
+        "gateway_errors": [
+          {
+            "call": 5,
+            "category": "reasoning_output_limit"
+          }
+        ],
+        "seconds": 216.934,
+        "result_written_at": "2026-12-08T10:01:01+08:00"
+      }
+    },
+    {
+      "suite": "harness-bench",
+      "task": "hard-segment-tree",
+      "trial": 1,
+      "alva": {
+        "status": "pass",
+        "calls": 12,
+        "receipts": 12,
+        "known_input": 102182,
+        "known_output": 10701,
+        "complete_usage": true,
+        "limit_calls": [],
+        "gateway_errors": [],
+        "seconds": 128.416,
+        "result_written_at": "2026-12-08T10:02:55+08:00",
+        "checks": {
+          "passed": 21,
+          "total": 21
+        }
+      },
+      "pi": {
+        "status": "pass",
+        "calls": 8,
+        "receipts": 8,
+        "known_input": 46377,
+        "known_output": 9664,
+        "complete_usage": true,
+        "limit_calls": [],
+        "gateway_errors": [],
+        "seconds": 122.974,
+        "result_written_at": "2026-12-08T10:03:05+08:00",
+        "checks": {
+          "passed": 21,
+          "total": 21
+        }
+      }
+    },
+    {
+      "suite": "coding-medium",
+      "task": "durable-job-queue",
+      "trial": 1,
+      "alva": {
+        "status": "error",
+        "calls": 7,
+        "receipts": 6,
+        "known_input": 16780,
+        "known_output": 1137,
+        "complete_usage": false,
+        "limit_calls": [],
+        "gateway_errors": [
+          {
+            "call": 7,
+            "category": "other"
+          }
+        ],
+        "seconds": 64.454,
+        "result_written_at": "2026-12-08T09:48:01+08:00",
+        "exit_reason": "unclassified_stream_error"
+      },
+      "pi": {
+        "status": "pass",
+        "calls": 27,
+        "receipts": 26,
+        "known_input": 683303,
+        "known_output": 51939,
+        "complete_usage": false,
+        "limit_calls": [],
+        "gateway_errors": [
+          {
+            "call": 5,
+            "category": "other"
+          }
+        ],
+        "seconds": 766.52,
+        "result_written_at": "2026-12-08T09:59:44+08:00"
+      }
+    },
+    {
+      "suite": "coding-medium",
+      "task": "spread-plate",
+      "trial": 1,
+      "alva": {
+        "status": "error",
+        "calls": 6,
+        "receipts": 4,
+        "known_input": 8323,
+        "known_output": 364,
+        "complete_usage": false,
+        "limit_calls": [
+          5,
+          6
+        ],
+        "gateway_errors": [
+          {
+            "call": 5,
+            "category": "reasoning_output_limit"
+          },
+          {
+            "call": 6,
+            "category": "reasoning_output_limit"
+          }
+        ],
+        "seconds": 227.604,
+        "result_written_at": "2026-12-08T09:50:44+08:00",
+        "exit_reason": "empty_output_limit"
+      },
+      "pi": {
+        "status": "error",
+        "calls": 3,
+        "receipts": 2,
+        "known_input": 4771,
+        "known_output": 164,
+        "complete_usage": false,
+        "limit_calls": [
+          3
+        ],
+        "gateway_errors": [
+          {
+            "call": 3,
+            "category": "reasoning_output_limit"
+          }
+        ],
+        "seconds": 160.932,
+        "result_written_at": "2026-12-08T09:49:37+08:00"
+      }
+    },
+    {
+      "suite": "terminal-regex",
+      "task": "regex-log",
+      "trial": 1,
+      "alva": {
+        "status": "error",
+        "calls": 3,
+        "receipts": 1,
+        "known_input": 1245,
+        "known_output": 5135,
+        "complete_usage": false,
+        "limit_calls": [
+          1
+        ],
+        "gateway_errors": [
+          {
+            "call": 1,
+            "category": "reasoning_output_limit"
+          },
+          {
+            "call": 3,
+            "category": "other"
+          }
+        ],
+        "seconds": 184.507,
+        "result_written_at": "2026-12-08T09:50:01+08:00",
+        "exit_reason": "unclassified_stream_error"
+      },
+      "pi": {
+        "status": "error",
+        "calls": 1,
+        "receipts": 0,
+        "known_input": 0,
+        "known_output": 0,
+        "complete_usage": false,
+        "limit_calls": [
+          1
+        ],
+        "gateway_errors": [
+          {
+            "call": 1,
+            "category": "reasoning_output_limit"
+          }
+        ],
+        "seconds": 140.263,
+        "result_written_at": "2026-12-08T09:49:17+08:00"
+      }
+    },
+    {
+      "suite": "terminal-regex",
+      "task": "regex-log",
+      "trial": 2,
+      "alva": {
+        "status": "pass",
+        "calls": 3,
+        "receipts": 2,
+        "known_input": 8346,
+        "known_output": 7788,
+        "complete_usage": false,
+        "limit_calls": [
+          1
+        ],
+        "gateway_errors": [
+          {
+            "call": 1,
+            "category": "reasoning_output_limit"
+          }
+        ],
+        "seconds": 142.097,
+        "result_written_at": "2026-12-08T09:51:39+08:00"
+      },
+      "pi": {
+        "status": "error",
+        "calls": 1,
+        "receipts": 0,
+        "known_input": 0,
+        "known_output": 0,
+        "complete_usage": false,
+        "limit_calls": [
+          1
+        ],
+        "gateway_errors": [
+          {
+            "call": 1,
+            "category": "reasoning_output_limit"
+          }
+        ],
+        "seconds": 207.541,
+        "result_written_at": "2026-12-08T09:53:29+08:00"
+      }
+    },
+    {
+      "suite": "terminal-regex",
+      "task": "regex-log",
+      "trial": 3,
+      "alva": {
+        "status": "pass",
+        "calls": 5,
+        "receipts": 4,
+        "known_input": 32136,
+        "known_output": 12615,
+        "complete_usage": false,
+        "limit_calls": [
+          1
+        ],
+        "gateway_errors": [
+          {
+            "call": 1,
+            "category": "reasoning_output_limit"
+          }
+        ],
+        "seconds": 186.469,
+        "result_written_at": "2026-12-08T09:56:36+08:00"
+      },
+      "pi": {
+        "status": "pass",
+        "calls": 4,
+        "receipts": 3,
+        "known_input": 38128,
+        "known_output": 17472,
+        "complete_usage": false,
+        "limit_calls": [],
+        "gateway_errors": [
+          {
+            "call": 1,
+            "category": "other"
+          }
+        ],
+        "seconds": 181.953,
+        "result_written_at": "2026-12-08T09:54:42+08:00"
+      }
+    },
+    {
+      "suite": "terminal-regex",
+      "task": "regex-log",
+      "trial": 4,
+      "alva": {
+        "status": "pass",
+        "calls": 3,
+        "receipts": 2,
+        "known_input": 6970,
+        "known_output": 5831,
+        "complete_usage": false,
+        "limit_calls": [
+          1
+        ],
+        "gateway_errors": [
+          {
+            "call": 1,
+            "category": "reasoning_output_limit"
+          }
+        ],
+        "seconds": 121.48,
+        "result_written_at": "2026-12-08T09:56:45+08:00"
+      },
+      "pi": {
+        "status": "pass",
+        "calls": 4,
+        "receipts": 4,
+        "known_input": 36639,
+        "known_output": 18471,
+        "complete_usage": true,
+        "limit_calls": [],
+        "gateway_errors": [],
+        "seconds": 165.204,
+        "result_written_at": "2026-12-08T09:59:21+08:00"
+      }
+    },
+    {
+      "suite": "terminal-regex",
+      "task": "regex-log",
+      "trial": 5,
+      "alva": {
+        "status": "pass",
+        "calls": 3,
+        "receipts": 2,
+        "known_input": 7130,
+        "known_output": 7320,
+        "complete_usage": false,
+        "limit_calls": [
+          1
+        ],
+        "gateway_errors": [
+          {
+            "call": 1,
+            "category": "reasoning_output_limit"
+          }
+        ],
+        "seconds": 132.252,
+        "result_written_at": "2026-12-08T10:00:39+08:00"
+      },
+      "pi": {
+        "status": "pass",
+        "calls": 3,
+        "receipts": 3,
+        "known_input": 22856,
+        "known_output": 10741,
+        "complete_usage": true,
+        "limit_calls": [],
+        "gateway_errors": [],
+        "seconds": 100.297,
+        "result_written_at": "2026-12-08T09:58:26+08:00"
+      }
+    },
+    {
+      "suite": "terminal-cancel",
+      "task": "cancel-async-tasks",
+      "trial": 1,
+      "alva": {
+        "status": "error",
+        "calls": 2,
+        "receipts": 1,
+        "known_input": 1110,
+        "known_output": 6060,
+        "complete_usage": false,
+        "limit_calls": [],
+        "gateway_errors": [
+          {
+            "call": 2,
+            "category": "other"
+          }
+        ],
+        "seconds": 64.461,
+        "result_written_at": "2026-12-08T09:48:01+08:00",
+        "exit_reason": "unclassified_stream_error"
+      },
+      "pi": {
+        "status": "pass",
+        "calls": 11,
+        "receipts": 10,
+        "known_input": 167487,
+        "known_output": 27348,
+        "complete_usage": false,
+        "limit_calls": [],
+        "gateway_errors": [
+          {
+            "call": 2,
+            "category": "other"
+          }
+        ],
+        "seconds": 479.793,
+        "result_written_at": "2026-12-08T09:55:10+08:00"
+      }
+    }
+  ]
+}
