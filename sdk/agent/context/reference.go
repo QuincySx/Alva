@@ -24,6 +24,14 @@ type TextMatch struct {
 	Text   string `json:"text"`
 	Offset int64  `json:"offset"`
 }
+
+// ReferenceNotFoundError is returned directly by a backend when a URI is absent
+// from its authorized session. Cause may preserve the backend's lookup error.
+type ReferenceNotFoundError struct{ Cause error }
+
+func (*ReferenceNotFoundError) Error() string     { return "reference unavailable in this session" }
+func (err *ReferenceNotFoundError) Unwrap() error { return err.Cause }
+
 type ReferenceBackend interface {
 	StoreText(context.Context, string) (wire.Reference, error)
 	ReadText(context.Context, string, int64, int) (TextPage, error)

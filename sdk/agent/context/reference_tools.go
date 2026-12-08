@@ -62,7 +62,7 @@ func (tool referenceTool) Execute(ctx context.Context, execution abi.ToolExecuti
 		}
 		matches, err := (ReferenceReader{Backend: tool.backend}).Search(ctx, args.URI, args.Query, args.Limit)
 		if err != nil {
-			return wire.ToolResult{}, err
+			return wire.ToolResult{}, referenceToolError(err)
 		}
 		response := struct {
 			URI       string      `json:"uri"`
@@ -98,7 +98,7 @@ func (tool referenceTool) Execute(ctx context.Context, execution abi.ToolExecuti
 		for {
 			page, err := (ReferenceReader{Backend: tool.backend}).Read(ctx, args.URI, args.Offset, args.Limit)
 			if err != nil {
-				return wire.ToolResult{}, err
+				return wire.ToolResult{}, referenceToolError(err)
 			}
 			payload, err = json.Marshal(page)
 			if err != nil {
@@ -115,6 +115,14 @@ func (tool referenceTool) Execute(ctx context.Context, execution abi.ToolExecuti
 	}
 	return wire.ToolResult{CallID: call.ID, Content: []wire.ContentBlock{{Kind: wire.ContentText, Text: string(payload)}}}, nil
 }
+
+func referenceToolError(err error) error {
+	if missing, ok := err.(*ReferenceNotFoundError); ok {
+		return &abi.ToolFailedError{Reason: missing.Error() + ". Copy the exact reference URI from this session.", Cause: missing}
+	}
+	return err
+}
+
 func decodeArguments(raw json.RawMessage, target any) error {
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()

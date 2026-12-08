@@ -57,7 +57,7 @@ func (backend *MemoryReferences) ReadText(ctx context.Context, uri string, offse
 	text, ok := backend.values[uri]
 	backend.mu.RUnlock()
 	if !ok {
-		return TextPage{}, errors.New("reference unavailable in this session")
+		return TextPage{}, &ReferenceNotFoundError{}
 	}
 	if offset > int64(len(text)) || (offset < int64(len(text)) && !utf8.RuneStart(text[offset])) {
 		return TextPage{}, errors.New("reference offset is not an in-range UTF-8 boundary")
@@ -85,7 +85,7 @@ func (backend *MemoryReferences) SearchText(ctx context.Context, uri, query stri
 	text, ok := backend.values[uri]
 	backend.mu.RUnlock()
 	if !ok {
-		return nil, errors.New("reference unavailable in this session")
+		return nil, &ReferenceNotFoundError{}
 	}
 	var result []TextMatch
 	for at := 0; at < len(text) && len(result) < limit; {

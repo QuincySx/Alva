@@ -6,6 +6,8 @@ const MaxTextPageBytes = 4 << 10
 
 const SummaryPromptVersion = "alva.context.summary/v1"
 
+func (*ReferenceNotFoundError) Error() string
+
 func (BudgetAdmission) Name() string
 
 func (DefaultApply) ApplyInjections(ctx context.Context, injections []abi.Injection, prompt *[]string, messages *[]wire.Message) error
@@ -41,6 +43,8 @@ func (chain HooksChain) Ingest(ctx context.Context, handle abi.ContextHandle, id
 func (chain HooksChain) OnBudgetExceeded(ctx context.Context, handle abi.ContextHandle, id string, snapshot abi.ContextSnapshot) ([]abi.CompressAction, error)
 
 func (chain HooksChain) OnMessage(ctx context.Context, handle abi.ContextHandle, id string, message wire.Message) ([]abi.Injection, error)
+
+func (err *ReferenceNotFoundError) Unwrap() error
 
 func (fn SummarizerFunc) Summarize(ctx context.Context, entries []abi.ContextEntry, hints []string) (string, error)
 
@@ -308,6 +312,8 @@ type ReferenceBackend interface {
 	ReadText(context.Context, string, int64, int) (TextPage, error)
 	SearchText(context.Context, string, string, int) ([]TextMatch, error)
 }
+
+type ReferenceNotFoundError struct{ Cause error }
 
 type ReferenceReader struct{ Backend ReferenceBackend }
 

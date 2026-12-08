@@ -160,6 +160,63 @@ func TestReferenceBudgetFailsInsteadOfFeedingRawBody(t *testing.T) {
 	}
 }
 
+func TestAgentCorrectsMissingReference(t *testing.T) {
+	for _, name := range []string{"context_read", "context_search"} {
+		t.Run(name, func(t *testing.T) {
+			log := core.NewMemorySession("actual")
+			plugin := memoryContextPlugin(t, log.ID())
+			ref, err := plugin.backend.StoreText(t.Context(), "found the original")
+			if err != nil {
+				t.Fatal(err)
+			}
+			turn := 0
+			model := modelFunc(func(_ context.Context, req abi.ModelRequest, emit func(wire.StreamChunk) error) error {
+				turn++
+				var err error
+				last := req.Messages[len(req.Messages)-1]
+				call := func(id, uri string) error {
+					args := map[string]string{"uri": uri}
+					if name == "context_search" {
+						args["query"] = "found"
+					}
+					raw, _ := json.Marshal(args)
+					return emit(wire.StreamChunk{Kind: wire.ChunkToolCall, ToolCall: &wire.ToolCall{ID: id, Name: name, Arguments: raw}})
+				}
+				switch turn {
+				case 1:
+					err = call("wrong", "missing")
+				case 2:
+					result := last.Content[0].ToolResult
+					if result == nil || result.CallID != "wrong" || !result.IsError || !strings.Contains(result.Content[0].Text, "exact reference URI") {
+						t.Fatal("missing reference did not reach model", result)
+					}
+					err = call("corrected", ref.URI)
+				case 3:
+					result := last.Content[0].ToolResult
+					if result == nil || result.CallID != "corrected" || result.IsError || !strings.Contains(result.Content[0].Text, "found the original") {
+						t.Fatal("corrected reference did not reach model", result)
+					}
+					err = emit(wire.StreamChunk{Kind: wire.ChunkText, Text: "retrieved"})
+				default:
+					t.Fatal("unexpected extra model call", turn)
+				}
+				if err != nil {
+					return err
+				}
+				return emit(wire.StreamChunk{Kind: wire.ChunkFinish})
+			})
+			agent, err := NewBuilder(model, log).Plugin(plugin).Build(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			prompt := wire.TextMessage(wire.RoleUser, "Inspect "+ref.URI)
+			if err = agent.Run(t.Context(), []wire.Message{prompt}, func(abi.Event) error { return nil }); err != nil || turn != 3 {
+				t.Fatal("reference recovery failed", turn, err)
+			}
+		})
+	}
+}
+
 func TestReferenceThresholdAggregatesBlocksAndEscapedReadsStayInline(t *testing.T) {
 	plugin := memoryContextPlugin(t, "fixture")
 	content := []wire.ContentBlock{{Kind: wire.ContentText, Text: strings.Repeat("a", 3000)}, {Kind: wire.ContentText, Text: strings.Repeat("b", 3000)}}

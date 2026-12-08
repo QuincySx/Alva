@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/QuincySx/Alva/platform/storage"
+	agentcontext "github.com/QuincySx/Alva/sdk/agent/context"
 	"github.com/QuincySx/Alva/sdk/kernel/abi"
 	"github.com/QuincySx/Alva/sdk/llm/wire"
 )
@@ -172,6 +173,49 @@ func TestOwnerAndSessionBoundArtifactsCannotBeReadByHashOrURI(t *testing.T) {
 	if len(list.Sessions) != 2 {
 		t.Fatal("unknown lookup created session")
 	}
+}
+
+func TestReferenceToolsRecoverOnlyAuthorizedLookupMisses(t *testing.T) {
+	r, log := repoSession(t)
+	ctx := t.Context()
+	refs, err := r.BoundReferences(ctx, "owner", log.ID())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref, err := refs.StoreText(ctx, "original")
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(sessionID, uri string, wantRecoverable bool, wantCause error) {
+		t.Helper()
+		for _, tool := range []abi.Tool{agentcontext.NewReferenceReadTool(refs, log.ID()), agentcontext.NewReferenceSearchTool(refs, log.ID())} {
+			args := map[string]string{"uri": uri}
+			if tool.Name() == "context_search" {
+				args["query"] = "original"
+			}
+			raw, _ := json.Marshal(args)
+			_, err := tool.Execute(ctx, abi.ToolExecutionContext{SessionID: sessionID}, wire.ToolCall{ID: "check", Name: tool.Name(), Arguments: raw})
+			if err == nil || errors.As(err, new(*abi.ToolFailedError)) != wantRecoverable || wantCause != nil && !errors.Is(err, wantCause) {
+				t.Fatalf("%s session %q, uri %q: %v", tool.Name(), sessionID, uri, err)
+			}
+		}
+	}
+	missing := "alva-artifact://" + strings.Repeat("0", 32)
+	check(log.ID(), missing, true, storage.ErrNotFound)
+	check("foreign", missing, false, nil)
+
+	if _, err := r.db.Exec("DELETE FROM artifact_chunks WHERE artifact_id=?", strings.TrimPrefix(ref.URI, "alva-artifact://")); err != nil {
+		t.Fatal(err)
+	}
+	check(log.ID(), ref.URI, false, nil)
+	if _, err := r.db.Exec("UPDATE sessions SET owner=? WHERE id=?", "another-owner", log.ID()); err != nil {
+		t.Fatal(err)
+	}
+	check(log.ID(), missing, false, storage.ErrNotFound)
+	if err := r.Close(); err != nil {
+		t.Fatal(err)
+	}
+	check(log.ID(), missing, false, storage.ErrClosed)
 }
 
 func TestUnicodeReferencesBoundedReadsAndCrossChunkLiteralSearch(t *testing.T) {

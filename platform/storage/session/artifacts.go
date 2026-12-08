@@ -350,6 +350,21 @@ func (b *References) StoreText(ctx context.Context, text string) (wire.Reference
 	}
 	return info.Reference(), nil
 }
+
+func (b *References) infoLocked(ctx context.Context, uri string) (storage.ArtifactInfo, error) {
+	r := b.repository
+	info, err := r.artifactInfoLocked(ctx, b.owner, b.id, uri)
+	if err == storage.ErrNotFound {
+		// The scoped query also hides missing or inaccessible sessions. Only an
+		// artifact lookup miss inside a still-authorized session is correctable.
+		if authErr := authorize(ctx, r.db, b.owner, b.id); authErr != nil {
+			return storage.ArtifactInfo{}, authErr
+		}
+		return storage.ArtifactInfo{}, &agentcontext.ReferenceNotFoundError{Cause: err}
+	}
+	return info, err
+}
+
 func (b *References) ReadText(ctx context.Context, uri string, offset int64, limit int) (agentcontext.TextPage, error) {
 	if limit < 1 || limit > ChunkBytes {
 		return agentcontext.TextPage{}, errors.New("text page must be 1..4096 bytes")
@@ -360,7 +375,7 @@ func (b *References) ReadText(ctx context.Context, uri string, offset int64, lim
 		r.mu.Unlock()
 		return agentcontext.TextPage{}, storage.ErrClosed
 	}
-	info, err := r.artifactInfoLocked(ctx, b.owner, b.id, uri)
+	info, err := b.infoLocked(ctx, uri)
 	if err != nil {
 		r.mu.Unlock()
 		return agentcontext.TextPage{}, err
@@ -409,7 +424,7 @@ func (b *References) SearchText(ctx context.Context, uri, query string, limit in
 		r.mu.Unlock()
 		return nil, storage.ErrClosed
 	}
-	info, err := r.artifactInfoLocked(ctx, b.owner, b.id, uri)
+	info, err := b.infoLocked(ctx, uri)
 	if err != nil {
 		r.mu.Unlock()
 		return nil, err
