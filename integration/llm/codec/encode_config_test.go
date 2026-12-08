@@ -7,6 +7,24 @@ import (
 	"github.com/QuincySx/Alva/sdk/llm/wire"
 )
 
+func TestChatOutputLimitWithoutPerRequestOverride(t *testing.T) {
+	for _, tc := range []struct{ configured, want int }{{0, 16384}, {2048, 2048}} {
+		raw, err := encodeChatFixture(Request{Model: "chat", MaxOutputTokens: tc.configured}, Request{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var payload struct {
+			MaxTokens int `json:"max_tokens"`
+		}
+		if err := json.Unmarshal(raw, &payload); err != nil {
+			t.Fatal(err)
+		}
+		if payload.MaxTokens != tc.want {
+			t.Errorf("configured %d: sent max_tokens=%d, want %d", tc.configured, payload.MaxTokens, tc.want)
+		}
+	}
+}
+
 func TestRequestConfigurationOverridesDefaultsAndFiltersTools(t *testing.T) {
 	maxTokens, temperature, topP := uint32(4096), 0.5, 0.75
 	effort := wire.ReasoningHigh

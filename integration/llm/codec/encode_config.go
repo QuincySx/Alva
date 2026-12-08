@@ -16,7 +16,7 @@ func outputLimit(config Request, request wire.ModelConfig) int {
 	if config.MaxOutputTokens > 0 {
 		return config.MaxOutputTokens
 	}
-	return 8192
+	return 16384
 }
 func reasoningModel(model string) bool {
 	return strings.HasPrefix(model, "gpt-5") || model == "o1" || strings.HasPrefix(model, "o1-") || strings.HasPrefix(model, "o3") || strings.HasPrefix(model, "o4")

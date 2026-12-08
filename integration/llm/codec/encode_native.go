@@ -224,14 +224,10 @@ func encodeNative(kind Protocol, request Request) (map[string]any, error) {
 			tools = append(tools, map[string]any{"name": tool.Name, "description": tool.Description, "parameters": tool.Parameters})
 		}
 	}
-	max := request.MaxOutputTokens
-	if max == 0 {
-		max = 8192
-	}
 	var payload map[string]any
 	switch kind {
 	case OpenAIResponses:
-		payload = map[string]any{"model": request.Model, "input": messages, "stream": request.Stream, "store": false, "max_output_tokens": max}
+		payload = map[string]any{"model": request.Model, "input": messages, "stream": request.Stream, "store": false}
 		if len(systems) > 0 {
 			payload["instructions"] = strings.Join(systems, "\n\n")
 		}
@@ -239,7 +235,7 @@ func encodeNative(kind Protocol, request Request) (map[string]any, error) {
 			payload["tools"] = tools
 		}
 	case Anthropic:
-		payload = map[string]any{"model": request.Model, "messages": messages, "stream": request.Stream, "max_tokens": max}
+		payload = map[string]any{"model": request.Model, "messages": messages, "stream": request.Stream}
 		if len(systems) > 0 {
 			var system []map[string]string
 			for _, text := range systems {
@@ -251,7 +247,7 @@ func encodeNative(kind Protocol, request Request) (map[string]any, error) {
 			payload["tools"] = tools
 		}
 	case Gemini:
-		payload = map[string]any{"contents": messages, "generationConfig": map[string]int{"maxOutputTokens": max}}
+		payload = map[string]any{"contents": messages}
 		if len(systems) > 0 {
 			payload["systemInstruction"] = map[string]any{"parts": []map[string]string{{"text": strings.Join(systems, "\n\n")}}}
 		}
