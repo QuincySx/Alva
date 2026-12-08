@@ -82,6 +82,7 @@ func (t fileTool) Execute(ctx context.Context, execution abi.ToolExecutionContex
 		}
 		var backup *wire.Reference
 		written := 0
+		firstEditByte := -1
 		err := t.workspace.Update(ctx, absolute, t.guard, func(previous []byte, exists bool) ([]byte, error) {
 			if exists {
 				if !utf8.Valid(previous) {
@@ -98,8 +99,9 @@ func (t fileTool) Execute(ctx context.Context, execution abi.ToolExecutionContex
 				if !exists || args.Old == "" {
 					return nil, fileProblem("Edit requires an existing file and nonempty exact old text")
 				}
-				count := strings.Count(string(previous), args.Old)
-				if count == 0 || (!args.All && count != 1) {
+				old := []byte(args.Old)
+				firstEditByte = bytes.Index(previous, old)
+				if firstEditByte < 0 || (!args.All && bytes.Contains(previous[firstEditByte+len(old):], old)) {
 					return nil, fileProblem("Old text is missing or ambiguous; all=true is required for multiple matches")
 				}
 				n := 1
@@ -121,7 +123,11 @@ func (t fileTool) Execute(ctx context.Context, execution abi.ToolExecutionContex
 		if err != nil {
 			return fileFailure(ctx, call, err)
 		}
-		return toolValue(call, map[string]any{"path": args.Path, "written_bytes": written, "backup": backup, "atomic_replace": true})
+		receipt := map[string]any{"path": args.Path, "written_bytes": written, "backup": backup, "atomic_replace": true}
+		if firstEditByte >= 0 {
+			receipt["first_edit_byte"] = firstEditByte
+		}
+		return toolValue(call, receipt)
 	}
 	return wire.ToolResult{}, errors.New("unknown native file tool")
 }

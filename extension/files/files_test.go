@@ -45,7 +45,7 @@ func executeFile(t *testing.T, w *workspacefs.Workspace, tools map[string]abi.To
 }
 func TestFileReadsUseReferencesAndEditsRetainBackup(t *testing.T) {
 	w, _, backend, tools := fileFixture(t)
-	original := strings.Repeat("old 中文\n", 1000)
+	original := strings.Repeat("中文 old\n", 1000)
 	if err := os.WriteFile(filepath.Join(w.Directory(), "log.txt"), []byte(original), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +55,7 @@ func TestFileReadsUseReferencesAndEditsRetainBackup(t *testing.T) {
 	}
 	ref := result.Content[0].Reference
 	page, err := backend.ReadText(context.Background(), ref.URI, 0, 128)
-	if err != nil || !strings.HasPrefix(page.Text, "old 中文") {
+	if err != nil || !strings.HasPrefix(page.Text, "中文 old") {
 		t.Fatalf("reference: %+v %v", page, err)
 	}
 	result, err = executeFile(t, w, tools, "edit_file", `{"path":"log.txt","old":"old","new":"new"}`)
@@ -71,18 +71,26 @@ func TestFileReadsUseReferencesAndEditsRetainBackup(t *testing.T) {
 		t.Fatalf("edit: %+v %v", result, err)
 	}
 	var value struct {
-		Backup *wire.Reference `json:"backup"`
+		Backup        *wire.Reference `json:"backup"`
+		FirstEditByte *int            `json:"first_edit_byte"`
 	}
 	if err = json.Unmarshal([]byte(result.Content[0].Text), &value); err != nil || value.Backup == nil {
 		t.Fatal("missing backup")
 	}
 	backup, err := backend.ReadText(context.Background(), value.Backup.URI, 0, 128)
-	if err != nil || !strings.HasPrefix(backup.Text, "old 中文") {
+	if err != nil || !strings.HasPrefix(backup.Text, "中文 old") {
 		t.Fatal("backup did not retain prior bytes")
 	}
 	changed, _ := os.ReadFile(filepath.Join(w.Directory(), "log.txt"))
-	if !strings.HasPrefix(string(changed), "new 中文") {
+	if !strings.HasPrefix(string(changed), "中文 new") {
 		t.Fatal("edit not applied")
+	}
+	if value.FirstEditByte == nil || *value.FirstEditByte != len("中文 ") {
+		t.Fatalf("wrong first edit offset: %v", value.FirstEditByte)
+	}
+	result, err = executeFile(t, w, tools, "read_file", fmt.Sprintf(`{"path":"log.txt","offset":%d,"limit":3}`, *value.FirstEditByte))
+	if err != nil || result.IsError || !strings.HasSuffix(result.Content[1].Text, "\nnew") {
+		t.Fatalf("targeted read missed the edit: %+v %v", result, err)
 	}
 }
 func TestFileSafetyAndActualSessionBinding(t *testing.T) {

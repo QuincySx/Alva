@@ -35,9 +35,9 @@ func (t fileTool) Description() string {
 	case "read_file":
 		return fmt.Sprintf("To read a whole UTF-8 file, pass only path. One call returns up to %d bytes or %d lines. If more text is needed, pass next_offset as offset and omit limit. Set limit only for a specific byte range. Offsets are zero-based UTF-8 byte positions; context_search can locate text in the snapshot.", maxReadBytes, maxReadLines)
 	case "write_file":
-		return "Atomically write UTF-8 content, retaining a session reference to prior text for recovery. Requires host write authorization."
+		return "Atomically write the supplied UTF-8 content with host authorization and retain a backup of prior text. Success confirms the write. Read back only what you need to check behavior or surrounding code."
 	case "edit_file":
-		return "Replace exact text in a UTF-8 file, retaining a session backup; ambiguous matches require all=true."
+		return "Replace exact text in a UTF-8 file and retain a session backup. Multiple matches require all=true. Success reports first_edit_byte in the resulting file. For a local check, use that read_file offset and a byte limit; read more when the change depends on surrounding code."
 	case "list_directory":
 		return "List up to 256 immediate entries with names, types and regular-file sizes in bytes. No file contents are opened."
 	default:
