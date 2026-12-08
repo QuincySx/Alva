@@ -2,6 +2,7 @@ import copy
 import json
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 from pathlib import Path
 import tempfile
@@ -56,6 +57,45 @@ class AcceptanceTests(unittest.TestCase):
             self.assertTrue(protected_files_changed('p09-task-01', original, work))
             existing.write_text('changed')
             self.assertTrue(protected_files_changed('durable-job-queue', original, work))
+
+    def test_rate_limit_retry_evidence(self):
+        replies = iter((429, 200))
+
+        class Provider(BaseHTTPRequestHandler):
+            def do_POST(self):
+                self.rfile.read(int(self.headers['Content-Length']))
+                status = next(replies)
+                self.send_response(status)
+                self.send_header('Content-Type', 'text/event-stream' if status == 200 else 'application/json')
+                if status == 429:
+                    self.send_header('Retry-After', '2')
+                self.end_headers()
+                if status == 200:
+                    self.wfile.write(b'data: {"error":{"message":"Rate limit exceeded. Please try again later."}}\n\n')
+
+            def log_message(self, *args):
+                pass
+
+        with HTTPServer(('127.0.0.1', 0), Provider) as server:
+            worker = threading.Thread(target=server.serve_forever)
+            worker.start()
+            try:
+                with meter(f'http://127.0.0.1:{server.server_port}', 'fixture', 'test') as (port, key, calls):
+                    req = Request(f'http://127.0.0.1:{port}/v1/chat/completions',
+                                  b'{"model":"fixture","stream":true}',
+                                  headers={'Authorization': 'Bearer ' + key})
+                    with self.assertRaises(HTTPError) as error:
+                        urlopen(req, timeout=5)
+                    with error.exception as response:
+                        self.assertEqual(response.headers['Retry-After'], '2')
+                    with urlopen(req, timeout=5) as response:
+                        response.read()
+            finally:
+                server.shutdown()
+                worker.join()
+        self.assertEqual([r['same_as_previous'] for r in calls], [False, True])
+        self.assertEqual(calls[0]['status'], 429)
+        self.assertEqual(calls[1]['stream_error'], 'rate_limit')
 
     def test_stream_errors_survive_relay_without_saving_provider_text(self):
         message = 'empty reply; whole output spent on reasoning; private provider detail'

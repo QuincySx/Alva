@@ -1,5 +1,6 @@
-"""Per-trial OpenAI Chat relay. Keep only provider usage and HTTP status."""
+"""Per-trial OpenAI Chat relay with usage and retry evidence."""
 import contextlib
+import hashlib
 import hmac
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -14,16 +15,35 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
+def stream_error_category(error):
+    if not isinstance(error, dict):
+        return 'other'
+    message = str(error.get('message', '')).lower()
+    if 'empty reply' in message and 'whole output spent on reasoning' in message:
+        return 'reasoning_output_limit'
+    labels = (error.get('code'), error.get('type'))
+    if ('insufficient_quota' in labels or
+            any(term in message for term in ('quota', 'billing', 'credit balance'))):
+        return 'other'
+    if ('rate_limit_exceeded' in labels or 'rate_limit_error' in labels or
+            'rate limit exceeded' in message and 'try again later' in message):
+        return 'rate_limit'
+    return 'other'
+
+
 @contextlib.contextmanager
 def meter(endpoint, model, key, output_cap=None):
     token = secrets.token_hex(24)
     calls = []
+    previous_digest = None
+    order_lock = threading.Lock()
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
             pass
 
         def do_POST(self):
+            nonlocal previous_digest
             if (self.path != '/v1/chat/completions' or not hmac.compare_digest(
                     self.headers.get('Authorization', ''), 'Bearer ' + token)):
                 self.send_error(403)
@@ -42,8 +62,13 @@ def meter(endpoint, model, key, output_cap=None):
                                                'temperature', 'reasoning_effort') if k in body}
             call = {'status': None, 'usage': None, 'settings': settings,
                     'requested_output_cap': requested_cap, 'tool_count': len(body.get('tools', []))}
-            calls.append(call)
-            req = Request(endpoint, json.dumps(body).encode(), headers={
+            encoded = json.dumps(body).encode()
+            digest = hashlib.sha256(encoded).digest()
+            with order_lock:
+                call['same_as_previous'] = digest == previous_digest
+                previous_digest = digest
+                calls.append(call)
+            req = Request(endpoint, encoded, headers={
                 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key})
             try:
                 upstream = build_opener(ProxyHandler({}), NoRedirect()).open(req, timeout=150)
@@ -57,6 +82,8 @@ def meter(endpoint, model, key, output_cap=None):
                 self.send_response(upstream.status)
                 media = upstream.headers.get('Content-Type', 'application/json')
                 self.send_header('Content-Type', media)
+                if upstream.status == 429 and upstream.headers.get('Retry-After'):
+                    self.send_header('Retry-After', upstream.headers['Retry-After'])
                 self.end_headers()
                 stream = 'text/event-stream' in media
                 for chunk in upstream if stream else [upstream.read()]:
@@ -65,10 +92,7 @@ def meter(endpoint, model, key, output_cap=None):
                         event = json.loads(payload)
                         if stream and event.get('error'):
                             # Keep a classification, never the provider's free-form text.
-                            message = str(event['error']).lower()
-                            call['stream_error'] = (
-                                'reasoning_output_limit' if 'empty reply' in message and
-                                'whole output spent on reasoning' in message else 'other')
+                            call['stream_error'] = stream_error_category(event['error'])
                         choices = event.get('choices')
                         if stream and isinstance(choices, list) and any(
                                 isinstance(c, dict) and c.get('finish_reason') == 'length' for c in choices):
