@@ -1,6 +1,7 @@
 package codec
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -97,7 +98,7 @@ func TestDecoderNativeFailuresCannotFinalizeDiscardedOutput(t *testing.T) {
 		protocol Protocol
 		events   []string
 	}{
-		{OpenAIChat, []string{`{"choices":[{"finish_reason":"length"}]}`}},
+		{OpenAIChat, []string{`{"choices":[{"finish_reason":"length"}]}`, `[DONE]`}},
 		{OpenAIChat, []string{`{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"same","function":{"name":"a","arguments":"{}"}},{"index":1,"id":"same","function":{"name":"b","arguments":"{}"}}]},"finish_reason":"tool_calls"}]}`, `[DONE]`}},
 		{OpenAIChat, []string{`{"choices":[{"index":0},{"index":0}]}`}},
 		{OpenAIChat, []string{`{"choices":[{"delta":{"audio":{"data":"AAAA"}}}]}`}},
@@ -247,5 +248,50 @@ func TestDecoderAnthropicCumulativeInputUsageAndExplicitZero(t *testing.T) {
 		if failure == nil || d.Terminal() {
 			t.Fatal("negative/overflowing cumulative usage accepted", usage)
 		}
+	}
+}
+
+func TestOnlyEmptyChatLimitWithoutToolOrRefusalEvidenceIsRecoverable(t *testing.T) {
+	gateway := `{"error":{"message":"PRIVATE empty reply — cut at its length, the whole output spent on reasoning"}}`
+	length := `{"choices":[{"finish_reason":"length"}]}`
+	for _, tc := range []struct {
+		name        string
+		events      []string
+		recoverable bool
+	}{
+		{"specific gateway", []string{gateway}, true},
+		{"reasoning length", []string{`{"choices":[{"delta":{"reasoning_content":"thinking"},"finish_reason":"length"}]}`, "[DONE]"}, true},
+		{"partial tool gateway", []string{`{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c"}]}}]}`, gateway}, false},
+		{"partial tool length", []string{`{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c"}]}}]}`, length}, false},
+		{"partial refusal gateway", []string{`{"choices":[{"delta":{"refusal":"declined"}}]}`, gateway}, false},
+		{"partial text length", []string{`{"choices":[{"delta":{"content":"a"}}]}`, length}, false},
+		{"generic gateway", []string{`{"error":{"message":"PRIVATE empty reply"}}`}, false},
+		{"ambiguous gateway", []string{`{"choices":[{"delta":{"content":"a"}}],"error":{"message":"PRIVATE empty reply — cut at its length, the whole output spent on reasoning"}}`}, false},
+		{"truncated length", []string{length}, false},
+		{"invalid trailing usage", []string{length, `{"usage":{"completion_tokens":-1}}`}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d, err := NewDecoder(OpenAIChat, Limits{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			emit := func(c wire.StreamChunk) error {
+				if c.Kind == wire.ChunkFinish || c.Kind == wire.ChunkToolCall {
+					t.Error("failed response emitted a final decision")
+				}
+				return nil
+			}
+			for _, raw := range tc.events {
+				if err = d.Push(t.Context(), decoderEvent(raw), emit); err != nil {
+					break
+				}
+			}
+			if err == nil {
+				err = d.Finish(t.Context(), emit)
+			}
+			if err == nil || errors.Is(err, ErrEmptyOutputLimit) != tc.recoverable || strings.Contains(err.Error(), "PRIVATE") {
+				t.Fatal("wrong error classification", err)
+			}
+		})
 	}
 }

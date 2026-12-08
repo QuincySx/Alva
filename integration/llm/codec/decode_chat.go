@@ -8,6 +8,21 @@ import (
 	"strings"
 )
 
+// ErrEmptyOutputLimit identifies an exhausted Chat completion with no answer,
+// refusal or tool-call delta. Error text from the endpoint never escapes.
+var ErrEmptyOutputLimit = errors.New("model reached its output limit before answering; request a shorter reasoning step or increase the output budget")
+
+func emptyReasoningError(raw json.RawMessage) bool {
+	var body struct {
+		Message string `json:"message"`
+	}
+	if json.Unmarshal(raw, &body) != nil {
+		return false
+	}
+	message := strings.ToLower(body.Message)
+	return strings.Contains(message, "empty reply") && strings.Contains(message, "cut at its length") && strings.Contains(message, "whole output spent on reasoning")
+}
+
 type responseChunk struct {
 	ID      string `json:"id"`
 	Choices []struct {
@@ -64,6 +79,9 @@ func newChatDecoder(limits Limits) eventConsumer {
 		if !finished {
 			return errors.New("model stream ended without a finish reason")
 		}
+		if finishReason == "length" {
+			return ErrEmptyOutputLimit
+		}
 		if finishReason == "tool_calls" && len(calls) == 0 {
 			return errors.New("model finished with tool_calls but supplied no tool call")
 		}
@@ -107,6 +125,9 @@ func newChatDecoder(limits Limits) eventConsumer {
 			return false, errors.New("invalid model SSE JSON")
 		}
 		if len(chunk.Error) > 0 && string(chunk.Error) != "null" {
+			if !finished && len(chunk.Choices) == 0 && textSlot < 0 && refusalSlot < 0 && len(calls) == 0 && emptyReasoningError(chunk.Error) {
+				return false, ErrEmptyOutputLimit
+			}
 			return false, errors.New("model stream reported an error")
 		}
 		if len(chunk.Choices) > 1 {
@@ -183,6 +204,12 @@ func newChatDecoder(limits Limits) eventConsumer {
 					return false, errors.New("model stream supplied multiple finish reasons")
 				}
 				switch *choice.FinishReason {
+				case "length":
+					if textSlot >= 0 || refusalSlot >= 0 || len(calls) != 0 {
+						return false, errors.New("model reached its output limit with an incomplete answer or tool call")
+					}
+					finished = true
+					finishReason = "length"
 				case "stop", "tool_calls":
 					finished = true
 					finishReason = *choice.FinishReason

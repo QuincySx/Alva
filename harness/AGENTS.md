@@ -22,6 +22,7 @@ Default demo/live factories remain explicitly volatile unless supplied an actual
 |---|---|---|
 | BaseAgent recipe | base.go | Default-by-name Plugin assembly (exported `Plugin*` standard constants, lazy default construction, unexported `ownedToolContributor` discovery) and retained Runner factories |
 | Model request recipe | model_config_test.go | 通用ModelConfig复制后透传SDK，setter/Build回调修改不改变当前冻结请求 |
+| Chat 输出上限恢复 | output_limit.go | 可同名替换的默认 `output-limit-recovery` Plugin。Chat 在给出答案前耗尽输出额度时，允许用原工具与原额度追加一次简短指令并重新准入。首段推理与用量暂存最多 64 KiB 文本及 16,384 块，遇正文或上限即发布并关闭恢复；工具、拒答证据、取消、混合错误和不透明 ExtraBody 都禁止重试。重试提示仅用于该次请求。 |
 | Default roles | defaults.go | Distinct memory capability wrapper and honest system context |
 | Reference policy | context.go | Product large-text/unselected-media DTO projection against explicitly bound SDK backends/tools |
 | Media projection regressions | media_test.go | Tool media never auto-delivers or fetches URLs; complete owned references and fail-closed budgets |

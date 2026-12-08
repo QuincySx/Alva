@@ -31,6 +31,7 @@ const (
 	PluginPendingMessages     = "pending_messages"
 	PluginToolValidation      = "tool-validation"
 	PluginTelemetry           = "telemetry"
+	PluginOutputLimitRecovery = "output-limit-recovery"
 )
 
 type Runner interface {
@@ -181,6 +182,9 @@ func (b *Builder) Build(ctx context.Context) (*core.Agent, error) {
 	}
 	if !names[PluginTelemetry] {
 		builder.Plugin(telemetry.New(nil))
+	}
+	if !names[PluginOutputLimitRecovery] {
+		builder.Plugin(outputLimitRecovery{maxResponseBytes: b.maxResponseBytes})
 	}
 	if b.contextSystem != nil && !names[PluginContextBudget] {
 		builder.Plugin(contextBudgetPlugin{system: b.contextSystem})
