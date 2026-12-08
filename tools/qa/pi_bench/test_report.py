@@ -57,6 +57,40 @@ class AcceptanceTests(unittest.TestCase):
             existing.write_text('changed')
             self.assertTrue(protected_files_changed('durable-job-queue', original, work))
 
+    def test_stream_errors_survive_relay_without_saving_provider_text(self):
+        message = 'empty reply; whole output spent on reasoning; private provider detail'
+        frames = [
+            {'choices': [{'finish_reason': 'length'}]},
+            {'error': {'message': message}},
+        ]
+        body = b''.join(b'data: ' + json.dumps(event).encode() + b'\n\n' for event in frames)
+
+        class Provider(BaseHTTPRequestHandler):
+            def do_POST(self):
+                self.rfile.read(int(self.headers['Content-Length']))
+                self.send_response(200)
+                self.send_header('Content-Type', 'text/event-stream')
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *args):
+                pass
+
+        with HTTPServer(('127.0.0.1', 0), Provider) as server:
+            worker = threading.Thread(target=server.handle_request)
+            worker.start()
+            with meter(f'http://127.0.0.1:{server.server_port}', 'fixture', 'test') as (port, key, calls):
+                req = Request(f'http://127.0.0.1:{port}/v1/chat/completions',
+                              b'{"model":"fixture","stream":true}',
+                              headers={'Authorization': 'Bearer ' + key})
+                with urlopen(req, timeout=5) as result:
+                    self.assertEqual(result.read(), body)
+            worker.join()
+        self.assertTrue(calls[0]['finish_length'])
+        self.assertEqual(calls[0]['stream_error'], 'reasoning_output_limit')
+        self.assertIsNone(calls[0]['usage'])
+        self.assertNotIn('private provider detail', json.dumps(calls))
+
     def test_public_baseline_denominators(self):
         totals = {key: (len(s['passes']), sum(s['passes'].values()), s['trials'])
                   for key, s in SUITES.items()}

@@ -62,7 +62,18 @@ def meter(endpoint, model, key, output_cap=None):
                 for chunk in upstream if stream else [upstream.read()]:
                     payload = chunk[5:].strip() if stream and chunk.startswith(b'data:') else chunk
                     try:
-                        usage = json.loads(payload).get('usage')
+                        event = json.loads(payload)
+                        if stream and event.get('error'):
+                            # Keep a classification, never the provider's free-form text.
+                            message = str(event['error']).lower()
+                            call['stream_error'] = (
+                                'reasoning_output_limit' if 'empty reply' in message and
+                                'whole output spent on reasoning' in message else 'other')
+                        choices = event.get('choices')
+                        if stream and isinstance(choices, list) and any(
+                                isinstance(c, dict) and c.get('finish_reason') == 'length' for c in choices):
+                            call['finish_length'] = True
+                        usage = event.get('usage')
                         if usage:
                             call['usage'] = {k: usage[k] for k in (
                                 'prompt_tokens', 'completion_tokens', 'prompt_tokens_details',
