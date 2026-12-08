@@ -137,19 +137,29 @@ func (b *composerReferences) ReadText(ctx context.Context, uri string, offset in
 	if offset < 0 || limit < 1 || limit > agentcontext.MaxTextPageBytes {
 		return agentcontext.TextPage{}, errors.New("invalid captured reference page")
 	}
-	page, err := b.service.ReadComposerFile(ctx, f.selection, f.derivative, offset, limit+3)
+	file, err := b.service.selectedComposerFile(ctx, f.selection)
+	if err != nil {
+		return agentcontext.TextPage{}, err
+	}
+	if size := composerArtifactInfo(file, f.derivative).Bytes; offset > size {
+		return agentcontext.TextPage{}, &agentcontext.ReferencePageBoundsError{TotalBytes: size}
+	}
+	page, err := b.service.readComposerFile(ctx, file, f.derivative, offset, limit+3)
 	if err != nil {
 		return agentcontext.TextPage{}, err
 	}
 	data := page.Data
 	if len(data) > 0 && !utf8.RuneStart(data[0]) {
-		return agentcontext.TextPage{}, errors.New("reference offset is not a UTF-8 boundary")
+		return agentcontext.TextPage{}, &agentcontext.ReferencePageBoundsError{TotalBytes: page.Info.Bytes}
 	}
 	end := min(limit, len(data))
 	for end > 0 && end < len(data) && !utf8.RuneStart(data[end]) {
 		end--
 	}
-	if end == 0 && len(data) > 0 || !utf8.Valid(data[:end]) {
+	if end == 0 && len(data) > 0 {
+		return agentcontext.TextPage{}, &agentcontext.ReferencePageBoundsError{TotalBytes: page.Info.Bytes}
+	}
+	if !utf8.Valid(data[:end]) {
 		return agentcontext.TextPage{}, errors.New("reference page is not valid UTF-8")
 	}
 	next := offset + int64(end)

@@ -3,6 +3,7 @@ package agentcontext
 import (
 	"context"
 	"errors"
+	"fmt"
 	"unicode/utf8"
 
 	"github.com/QuincySx/Alva/sdk/llm/wire"
@@ -31,6 +32,13 @@ type ReferenceNotFoundError struct{ Cause error }
 
 func (*ReferenceNotFoundError) Error() string     { return "reference unavailable in this session" }
 func (err *ReferenceNotFoundError) Unwrap() error { return err.Cause }
+
+// ReferencePageBoundsError reports a correctable byte range on an authorized text reference.
+type ReferencePageBoundsError struct{ TotalBytes int64 }
+
+func (e *ReferencePageBoundsError) Error() string {
+	return fmt.Sprintf("Invalid UTF-8 page range for a %d-byte reference. Use the previous page's next_offset, a context_search match offset, or 0 to start. Use a limit of at least 4 bytes to fit any character.", e.TotalBytes)
+}
 
 type ReferenceBackend interface {
 	StoreText(context.Context, string) (wire.Reference, error)

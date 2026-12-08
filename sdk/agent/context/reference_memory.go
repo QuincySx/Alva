@@ -60,7 +60,7 @@ func (backend *MemoryReferences) ReadText(ctx context.Context, uri string, offse
 		return TextPage{}, &ReferenceNotFoundError{}
 	}
 	if offset > int64(len(text)) || (offset < int64(len(text)) && !utf8.RuneStart(text[offset])) {
-		return TextPage{}, errors.New("reference offset is not an in-range UTF-8 boundary")
+		return TextPage{}, &ReferencePageBoundsError{TotalBytes: int64(len(text))}
 	}
 	end := offset + int64(limit)
 	if end > int64(len(text)) {
@@ -70,7 +70,7 @@ func (backend *MemoryReferences) ReadText(ctx context.Context, uri string, offse
 		end--
 	}
 	if end == offset && offset < int64(len(text)) {
-		return TextPage{}, errors.New("page budget cannot fit the next UTF-8 rune")
+		return TextPage{}, &ReferencePageBoundsError{TotalBytes: int64(len(text))}
 	}
 	return TextPage{URI: uri, Text: text[offset:end], Offset: offset, NextOffset: end, TotalBytes: int64(len(text)), Truncated: end < int64(len(text))}, nil
 }

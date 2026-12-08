@@ -384,6 +384,10 @@ func (b *References) ReadText(ctx context.Context, uri string, offset int64, lim
 		r.mu.Unlock()
 		return agentcontext.TextPage{}, errors.New("artifact is not declared UTF-8 text; raw media was not interpreted")
 	}
+	if offset < 0 || offset > info.Bytes {
+		r.mu.Unlock()
+		return agentcontext.TextPage{}, &agentcontext.ReferencePageBoundsError{TotalBytes: info.Bytes}
+	}
 	chunks, endOffset, err := r.readRangeMetaLocked(ctx, info, offset, limit+3)
 	r.mu.Unlock()
 	if err != nil {
@@ -394,7 +398,7 @@ func (b *References) ReadText(ctx context.Context, uri string, offset int64, lim
 		return agentcontext.TextPage{}, err
 	}
 	if len(data) > 0 && !utf8.RuneStart(data[0]) {
-		return agentcontext.TextPage{}, errors.New("offset is not a UTF-8 boundary")
+		return agentcontext.TextPage{}, &agentcontext.ReferencePageBoundsError{TotalBytes: info.Bytes}
 	}
 	end := limit
 	if end > len(data) {
@@ -404,7 +408,7 @@ func (b *References) ReadText(ctx context.Context, uri string, offset int64, lim
 		end--
 	}
 	if end == 0 && len(data) > 0 {
-		return agentcontext.TextPage{}, errors.New("page limit cannot contain the next UTF-8 rune")
+		return agentcontext.TextPage{}, &agentcontext.ReferencePageBoundsError{TotalBytes: info.Bytes}
 	}
 	data = data[:end]
 	if !utf8.Valid(data) {

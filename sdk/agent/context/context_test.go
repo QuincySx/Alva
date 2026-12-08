@@ -217,6 +217,31 @@ func TestVolatileReferenceUTF8OwnershipBudgetAndEncodedToolLimit(t *testing.T) {
 		t.Fatal("over-budget store succeeded")
 	}
 }
+func TestReferenceToolReturnsCorrectableByteBounds(t *testing.T) {
+	backend, err := NewMemoryReferences("scope", 1024)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref, err := backend.StoreText(t.Context(), "a🙂b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	reader := NewReferenceReadTool(backend, "scope")
+	for _, params := range []struct{ offset, limit int }{{2, 4}, {7, 4}, {1, 1}} {
+		raw, _ := json.Marshal(map[string]any{"uri": ref.URI, "offset": params.offset, "limit": params.limit})
+		_, err := reader.Execute(t.Context(), abi.ToolExecutionContext{SessionID: "scope"}, wire.ToolCall{ID: "bad", Arguments: raw})
+		var failed *abi.ToolFailedError
+		var bounds *ReferencePageBoundsError
+		if !errors.As(err, &failed) || !errors.As(err, &bounds) || bounds.TotalBytes != 6 || !strings.Contains(failed.Reason, "next_offset") {
+			t.Fatalf("unexpected result %v", err)
+		}
+	}
+	page, err := backend.ReadText(t.Context(), ref.URI, 1, 4)
+	if err != nil || page.Text != "🙂" || page.NextOffset != 5 {
+		t.Fatalf("bad corrected page %+v, %v", page, err)
+	}
+}
+
 func TestReferenceSearchIsLiteralAndBounded(t *testing.T) {
 	backend, _ := NewMemoryReferences("search", 1<<20)
 	reference, _ := backend.StoreText(context.Background(), strings.Repeat("🙂literal.*pattern\n", 40))

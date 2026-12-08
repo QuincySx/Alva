@@ -44,6 +44,8 @@ func (chain HooksChain) OnBudgetExceeded(ctx context.Context, handle abi.Context
 
 func (chain HooksChain) OnMessage(ctx context.Context, handle abi.ContextHandle, id string, message wire.Message) ([]abi.Injection, error)
 
+func (e *ReferencePageBoundsError) Error() string
+
 func (err *ReferenceNotFoundError) Unwrap() error
 
 func (fn SummarizerFunc) Summarize(ctx context.Context, entries []abi.ContextEntry, hints []string) (string, error)
@@ -225,6 +227,15 @@ import (
 import (
 	"context"
 	"errors"
+	"fmt"
+	"unicode/utf8"
+
+	"github.com/QuincySx/Alva/sdk/llm/wire"
+)
+
+import (
+	"context"
+	"errors"
 	"github.com/QuincySx/Alva/sdk/kernel/abi"
 	"github.com/QuincySx/Alva/sdk/llm/wire"
 )
@@ -238,14 +249,6 @@ import (
 
 	agentabi "github.com/QuincySx/Alva/sdk/agent/abi"
 	"github.com/QuincySx/Alva/sdk/kernel/abi"
-	"github.com/QuincySx/Alva/sdk/llm/wire"
-)
-
-import (
-	"context"
-	"errors"
-	"unicode/utf8"
-
 	"github.com/QuincySx/Alva/sdk/llm/wire"
 )
 
@@ -314,6 +317,8 @@ type ReferenceBackend interface {
 }
 
 type ReferenceNotFoundError struct{ Cause error }
+
+type ReferencePageBoundsError struct{ TotalBytes int64 }
 
 type ReferenceReader struct{ Backend ReferenceBackend }
 

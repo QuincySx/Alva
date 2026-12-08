@@ -32,7 +32,7 @@ func (tool referenceTool) Description() string {
 	if tool.search {
 		return "Literal search within one existing session text reference; bounded snippets, not a global filesystem/history search."
 	}
-	return "Read a bounded UTF-8 byte range from one existing session text reference; no file opening, network, media processing, or execution replay."
+	return "Read a bounded UTF-8 page of a session text reference. Start at offset 0, then use the returned next_offset or a context_search match offset."
 }
 func (tool referenceTool) ParametersSchema() json.RawMessage {
 	if tool.search {
@@ -117,6 +117,9 @@ func (tool referenceTool) Execute(ctx context.Context, execution abi.ToolExecuti
 }
 
 func referenceToolError(err error) error {
+	if bounds, ok := err.(*ReferencePageBoundsError); ok {
+		return &abi.ToolFailedError{Reason: bounds.Error(), Cause: bounds}
+	}
 	if missing, ok := err.(*ReferenceNotFoundError); ok {
 		return &abi.ToolFailedError{Reason: missing.Error() + ". Copy the exact reference URI from this session.", Cause: missing}
 	}
