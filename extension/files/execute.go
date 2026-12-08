@@ -151,8 +151,9 @@ func fileFailure(ctx context.Context, call wire.ToolCall, err error) (wire.ToolR
 	return wire.ToolResult{}, err
 }
 
-const maxReadBytes = 50 << 10
-const maxReadLines = 2000
+const maxReadBytes = 100 << 10
+const maxReadLines = 5000
+const maxInlineDirectoryBytes = 50 << 10
 
 // IsInlineFileResult recognizes a bounded directory listing or text page.
 // The caller supplies the name of the matched invocation.
@@ -161,7 +162,7 @@ func IsInlineFileResult(name string, result *wire.ToolResult) bool {
 		return false
 	}
 	if name == "list_directory" {
-		return len(result.Content) == 1 && result.Content[0].Kind == wire.ContentText && len(result.Content[0].Text) <= maxReadBytes
+		return len(result.Content) == 1 && result.Content[0].Kind == wire.ContentText && len(result.Content[0].Text) <= maxInlineDirectoryBytes
 	}
 	return name == "read_file" && len(result.Content) == 2 &&
 		result.Content[0].Kind == wire.ContentReference && result.Content[0].Reference != nil &&

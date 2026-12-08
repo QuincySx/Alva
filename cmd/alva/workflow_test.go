@@ -688,7 +688,7 @@ func TestCLIRunTimeoutOwnsRootIterationBudget(t *testing.T) {
 func TestCLIVolatileReferencesSurviveFreshAgentTurns(t *testing.T) {
 	workspace := t.TempDir()
 	file := filepath.Join(workspace, "retained.txt")
-	contents := "retained-across-agent-assembly\n" + strings.Repeat("sample line\n", 600) + "end of first page"
+	contents := "retained-across-agent-assembly\n" + strings.Repeat("sample line\n", 4800) + "end of first page"
 	if err := os.WriteFile(file, []byte(contents), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -718,7 +718,7 @@ func TestCLIVolatileReferencesSurviveFreshAgentTurns(t *testing.T) {
 				}
 			}
 			if !inline {
-				return errors.New("file page larger than 4 KiB missing from model request")
+				return errors.New("file page larger than 50 KiB missing from model request")
 			}
 			if uri == "" {
 				return errors.New("actual file reference absent")

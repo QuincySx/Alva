@@ -3,6 +3,7 @@ package files
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 
 	workspacefs "github.com/QuincySx/Alva/platform/host/workspace"
@@ -32,7 +33,7 @@ func (t fileTool) Name() string { return t.kind }
 func (t fileTool) Description() string {
 	switch t.kind {
 	case "read_file":
-		return "Read UTF-8 file text directly. Small files fit in one result. For a specific range, set offset (zero-based UTF-8 byte position) and limit (bytes). Each page contains up to 2000 lines or 51200 bytes. Continue at next_offset, or use context_search on the snapshot reference to locate relevant text."
+		return fmt.Sprintf("Read UTF-8 file text directly. Small files fit in one result. For a specific range, set offset (zero-based UTF-8 byte position) and limit (bytes). Each page contains up to %d lines or %d bytes. Continue at next_offset, or use context_search on the snapshot reference to locate relevant text.", maxReadLines, maxReadBytes)
 	case "write_file":
 		return "Atomically write UTF-8 content, retaining a session reference to prior text for recovery. Requires host write authorization."
 	case "edit_file":
@@ -46,7 +47,7 @@ func (t fileTool) Description() string {
 func (t fileTool) ParametersSchema() json.RawMessage {
 	switch t.kind {
 	case "read_file":
-		return json.RawMessage(`{"type":"object","properties":{"path":{"type":"string","minLength":1,"maxLength":4096},"offset":{"type":"integer","minimum":0},"limit":{"type":"integer","minimum":1,"maximum":51200}},"required":["path"],"additionalProperties":false}`)
+		return json.RawMessage(fmt.Sprintf(`{"type":"object","properties":{"path":{"type":"string","minLength":1,"maxLength":4096},"offset":{"type":"integer","minimum":0},"limit":{"type":"integer","minimum":1,"maximum":%d}},"required":["path"],"additionalProperties":false}`, maxReadBytes))
 	case "list_directory":
 		return json.RawMessage(`{"type":"object","properties":{"path":{"type":"string","minLength":1,"maxLength":4096}},"required":["path"],"additionalProperties":false}`)
 	case "write_file":
