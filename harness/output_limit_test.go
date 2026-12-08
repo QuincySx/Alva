@@ -284,3 +284,25 @@ func TestChatPartialLimitKeepsPrefixAndOnlyExecutesConfirmedTools(t *testing.T) 
 		t.Fatal(msgs, err)
 	}
 }
+
+func TestToolOnlyCutoffCanRequestOneReplacement(t *testing.T) {
+	model, err := provider.NewOpenAIChat(provider.Config{Endpoint: "https://example.invalid", Model: "fixture"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls := 0
+	request := abi.ModelRequest{Messages: []wire.Message{wire.TextMessage(wire.RoleUser, "Save it.")}}
+	err = (outputLimitRecovery{}).WrapModel(t.Context(), abi.RuntimeContext{InvocationModel: model}, request, func(c wire.StreamChunk) error {
+		t.Fatalf("unexpected published chunk from unconfirmed call: %v", c.Kind)
+		return nil
+	}, func(_ context.Context, _ abi.RuntimeContext, r abi.ModelRequest, _ func(wire.StreamChunk) error) error {
+		calls++
+		if calls == 2 && (len(r.Messages) != 2 || r.Messages[0].Text() != "Save it." || r.Messages[1].Role != wire.RoleUser) {
+			t.Fatal("replacement changed prefix or fabricated an assistant turn")
+		}
+		return codec.ErrPartialOutputLimit
+	})
+	if !errors.Is(err, codec.ErrPartialOutputLimit) || calls != 2 {
+		t.Fatalf("error=%v calls=%d", err, calls)
+	}
+}
