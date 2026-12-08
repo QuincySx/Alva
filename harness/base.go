@@ -184,7 +184,7 @@ func (b *Builder) Build(ctx context.Context) (*core.Agent, error) {
 		builder.Plugin(telemetry.New(nil))
 	}
 	if !names[PluginOutputLimitRecovery] {
-		builder.Plugin(outputLimitRecovery{maxResponseBytes: b.maxResponseBytes})
+		builder.Plugin(&outputLimitRecovery{maxResponseBytes: b.maxResponseBytes})
 	}
 	if b.contextSystem != nil && !names[PluginContextBudget] {
 		builder.Plugin(contextBudgetPlugin{system: b.contextSystem})

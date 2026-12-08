@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/QuincySx/Alva/integration/llm/internal/llmerror"
+	"github.com/QuincySx/Alva/integration/llm/codec/llmerror"
 	agentabi "github.com/QuincySx/Alva/sdk/agent/abi"
 )
 

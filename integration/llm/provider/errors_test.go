@@ -87,6 +87,7 @@ func TestHTTP429LimitsRespectPermanentRejectionsAndLongCooldowns(t *testing.T) {
 		{"ordinary", "", "7", true},
 		{"temporary", `{"error":{"code":"rate_limit_exceeded","message":"PRIVATE"}}`, "7", true},
 		{"quota code", `{"error":{"type":"rate_limit_error","code":"insufficient_quota","message":"PRIVATE"}}`, "7", false},
+		{"unspecified quota", `{"error":{"code":"quota_exceeded"}}`, "7", false},
 		{"billing type", `{"error":{"type":"billing_hard_limit_reached","message":"PRIVATE"}}`, "7", false},
 		{"quota message", `{"error":{"message":"You exceeded your current quota. PRIVATE"}}`, "7", false},
 		{"provider veto", `{"error":{"code":"rate_limit_exceeded","retryable":false}}`, "7", false},

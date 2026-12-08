@@ -33,7 +33,7 @@ func (d Detail) BlocksRetry() bool {
 	}
 	for _, field := range []string{d.Type, d.CodeValue(), d.Message} {
 		field = strings.ToLower(strings.ReplaceAll(field, "_", " "))
-		for _, marker := range []string{"insufficient quota", "exceeded your current quota", "billing", "credit balance", "insufficient credits", "insufficient balance"} {
+		for _, marker := range []string{"insufficient quota", "quota exceeded", "quota exhausted", "exceeded your current quota", "billing", "credit balance", "insufficient credits", "insufficient balance"} {
 			if strings.Contains(field, marker) {
 				return true
 			}

@@ -22,7 +22,7 @@ Default demo/live factories remain explicitly volatile unless supplied an actual
 |---|---|---|
 | BaseAgent recipe | base.go | Default-by-name Plugin assembly (exported `Plugin*` standard constants, lazy default construction, unexported `ownedToolContributor` discovery) and retained Runner factories |
 | Model request recipe | model_config_test.go | 通用ModelConfig复制后透传SDK，setter/Build回调修改不改变当前冻结请求 |
-| Chat 输出上限恢复 | output_limit.go | 可同名替换的默认 `output-limit-recovery` Plugin。Chat 在给出答案前耗尽输出额度时，允许用原工具与原额度追加一次简短指令并重新准入。首段推理与用量暂存最多 64 KiB 文本及 16,384 块，遇正文或上限即发布并关闭恢复；工具、拒答证据、取消、混合错误和不透明 ExtraBody 都禁止重试。重试提示仅用于该次请求。 |
+| Chat 请求恢复 | output_limit.go | 可同名替换的默认 `output-limit-recovery` Plugin。Chat 在给出答案前耗尽输出额度时，允许用原工具与原额度追加一次简短指令并重新准入。首段推理与用量暂存最多 64 KiB 文本及 16,384 块，遇正文或上限即发布并关闭恢复；工具、拒答证据、取消、混合错误和不透明 ExtraBody 都禁止重试。重试提示仅用于该次请求。收到首个流块前，明确的临时限流错误可按 2、4、8 秒退避重发同一请求；Retry-After 较长时采用服务端值，超过 60 秒即返回错误。两类恢复共用 3 次额外请求，每次重新准入，等待可取消。显式装配的 `model-retry` 接管限流重试的分类和次数。已消费单次图片选择的失败请求结束并保留回执。 |
 | Default roles | defaults.go | Distinct memory capability wrapper and honest system context |
 | Reference policy | context.go | Product large-text/unselected-media DTO projection against explicitly bound SDK backends/tools |
 | Media projection regressions | media_test.go | Tool media never auto-delivers or fetches URLs; complete owned references and fail-closed budgets |

@@ -416,6 +416,8 @@ func (p *Plugin) recordDecoderFailure(ctx context.Context, call wire.ToolCall, s
 	return nil
 }
 
+var errSelectionConsumed = errors.New("image selection was consumed by this model request; select the images again before retrying")
+
 func (p *Plugin) WrapModel(ctx context.Context, r abi.RuntimeContext, request abi.ModelRequest, emit func(wire.StreamChunk) error, next abi.ModelFunc) error {
 	if r.State == nil || !p.library.log.SameAuthority(r.State.Session()) || r.Workspace != p.config.Cwd {
 		return errors.New("media model request ownership mismatch")
@@ -484,6 +486,10 @@ func (p *Plugin) WrapModel(ctx context.Context, r abi.RuntimeContext, request ab
 	state := "response_observed_not_proof_of_understanding"
 	if err != nil || !finished.Load() {
 		state = "request_error_or_incomplete_acceptance_unknown"
+	}
+	if err != nil && !abi.OnlyCancellation(err) {
+		// A retry by an outer wrapper would silently omit the consumed images.
+		err = errors.Join(err, errSelectionConsumed)
 	}
 	return errors.Join(err, settle(state))
 }

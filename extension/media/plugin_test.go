@@ -341,8 +341,8 @@ func TestSelectionUnknownRouteCancellationAndFailureNeverReplay(t *testing.T) {
 				return emitFinal(emit)
 			}
 			err = f.plugin.WrapModel(t.Context(), r, abi.ModelRequest{}, func(wire.StreamChunk) error { return nil }, next)
-			if mode == "provider-failure" && !errors.Is(err, failure) {
-				t.Fatal("lost actual provider failure", err)
+			if mode == "provider-failure" && (!errors.Is(err, failure) || !errors.Is(err, errSelectionConsumed)) {
+				t.Fatal("lost provider failure or consumed selection", err)
 			}
 			if mode == "changed-model" {
 				if err == nil || calls != 0 {

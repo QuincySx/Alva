@@ -7,7 +7,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/QuincySx/Alva/integration/llm/internal/llmerror"
+	"github.com/QuincySx/Alva/integration/llm/codec/llmerror"
 	"github.com/QuincySx/Alva/sdk/llm/wire"
 )
 
