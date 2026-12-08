@@ -19,6 +19,7 @@
 四道触顶题的续跑行为、输入缓存命中率与用量见 [2026-12-08 触顶续跑对照](../../../docs/acceptance/pi-bench-2026-12-08-cutoff-resume.md)。
 迭代预算与 UTF-8 引用偏移修复后，四题的判卷、缓存、Token 及逐会话请求差额见 [2026-12-08 迭代与引用复测](../../../docs/acceptance/pi-bench-2026-12-08-iteration-reference.md)。
 文件首屏与目录字节数上线前后，四题的通过率、引用读取次数及两侧累计用量见 [2026-12-08 文件读取复测](../../../docs/acceptance/pi-bench-2026-12-08-read-size.md)。
+Alva 单页增至 100 KiB 或 5,000 行后的同模型对照和实测文件页大小见 [100 KiB 四题复测](../../../docs/acceptance/pi-bench-2026-12-08-read-100k.md)。
 
 ## 复跑
 
