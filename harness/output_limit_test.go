@@ -66,8 +66,11 @@ func TestChatOutputLimitRecoversOnceThroughAdmission(t *testing.T) {
 					event("[DONE]")
 				case 2:
 					last := request.Messages[len(request.Messages)-1]
-					if !strings.Contains(last.Content, "tool call") || last.Role != "user" || !reflect.DeepEqual(firstTools, request.Tools) {
-						t.Error("recovery did not preserve tools or add an actionable follow-up")
+					if last.Role != "user" || !reflect.DeepEqual(firstTools, request.Tools) {
+						t.Error("recovery did not preserve tools or append a user message")
+					}
+					if !strings.Contains(last.Content, "next complete step") || !strings.Contains(last.Content, "final answer") {
+						t.Error("recovery must allow continuing the task or answering directly", last.Content)
 					}
 					event(`{"choices":[{"delta":{"reasoning_content":"brief"}}]}`)
 					event(`{"choices":[{"delta":{"content":"answer"},"finish_reason":"stop"}]}`)
@@ -242,6 +245,14 @@ func TestChatPartialLimitKeepsPrefixAndOnlyExecutesConfirmedTools(t *testing.T) 
 			var draft struct{ Role, Content string }
 			if err := json.Unmarshal(req.Messages[len(req.Messages)-2], &draft); err != nil || draft.Role != "assistant" || draft.Content != "First. " {
 				t.Error("missing assistant draft", draft)
+			}
+			var followup struct{ Role, Content string }
+			if err := json.Unmarshal(req.Messages[len(req.Messages)-1], &followup); err != nil || followup.Role != "user" {
+				t.Error("missing continuation message", err)
+				return
+			}
+			if !strings.Contains(followup.Content, "No tool call from the truncated response ran") || !strings.Contains(followup.Content, "next complete step") {
+				t.Error("missing recovery guidance for the unexecuted call", followup)
 			}
 			event(`{"choices":[{"delta":{"reasoning_content":"r"}}]}`)
 			event(`{"choices":[{"delta":{"content":"Done."},"finish_reason":"stop"}]}`)

@@ -129,12 +129,12 @@ func (m outputLimitRecovery) WrapModel(ctx context.Context, runtime abi.RuntimeC
 		pending = nil
 		shortened = true
 		request.Messages = slices.Clip(request.Messages)
-		prompt := "Keep reasoning brief. Make one small, concrete tool call now; split large edits across calls. If the work is complete, give the concise final answer."
+		prompt := "Keep reasoning brief. If ready, give the final answer. Otherwise take the next complete step, using tools as needed."
 		if partial {
 			if draft.Len() > 0 {
 				request.Messages = append(request.Messages, wire.TextMessage(wire.RoleAssistant, draft.String()))
 			}
-			prompt = "Continue from the cutoff without repeating the visible text. No tool call from the truncated response ran. Take one small concrete step; split large edits into separate calls."
+			prompt = "Continue from the cutoff without repeating prior text. No tool call from the truncated response ran. " + prompt
 		}
 		request.Messages = append(request.Messages, wire.TextMessage(wire.RoleUser, prompt))
 		if nextIndex > 0 {

@@ -33,7 +33,7 @@ func (t fileTool) Name() string { return t.kind }
 func (t fileTool) Description() string {
 	switch t.kind {
 	case "read_file":
-		return fmt.Sprintf("Read UTF-8 file text directly. Small files fit in one result. For a specific range, set offset (zero-based UTF-8 byte position) and limit (bytes). Each page contains up to %d lines or %d bytes. Continue at next_offset, or use context_search on the snapshot reference to locate relevant text.", maxReadLines, maxReadBytes)
+		return fmt.Sprintf("To read a whole UTF-8 file, pass only path. One call returns up to %d bytes or %d lines. If more text is needed, pass next_offset as offset and omit limit. Set limit only for a specific byte range. Offsets are zero-based UTF-8 byte positions; context_search can locate text in the snapshot.", maxReadBytes, maxReadLines)
 	case "write_file":
 		return "Atomically write UTF-8 content, retaining a session reference to prior text for recovery. Requires host write authorization."
 	case "edit_file":

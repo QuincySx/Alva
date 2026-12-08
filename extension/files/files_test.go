@@ -202,11 +202,15 @@ func TestEmptyPathRejectedBySchemaValidationBeforeApproval(t *testing.T) {
 
 func TestReadFilePageCursors(t *testing.T) {
 	w, _, _, tools := fileFixture(t)
+	smallFile := strings.Repeat("x", 13031)
 	for _, tc := range []struct {
 		name, text, args, want string
 		invalid                bool
 	}{
 		{"empty", "", "", "[bytes 0..0 of 0; EOF]\n", false},
+		{"whole small file", smallFile, "", "[bytes 0..13031 of 13031; EOF]\n" + smallFile, false},
+		{"small file excerpt", smallFile, `,"limit":4000`, "[bytes 0..4000 of 13031; next_offset=4000]\n" + smallFile[:4000], false},
+		{"small file remainder", smallFile, `,"offset":4000`, "[bytes 4000..13031 of 13031; EOF]\n" + smallFile[4000:], false},
 		{"selected", "ab\n你好", `,"offset":3,"limit":3`, "[bytes 3..6 of 9; next_offset=6]\n你", false},
 		{"continued", "ab\n你好", `,"offset":6`, "[bytes 6..9 of 9; EOF]\n好", false},
 		{"line ceiling", strings.Repeat("x\n", 5000) + "tail", "", "[bytes 0..10000 of 10004; next_offset=10000]\n" + strings.Repeat("x\n", 5000), false},
