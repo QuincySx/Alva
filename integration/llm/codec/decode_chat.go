@@ -21,7 +21,9 @@ var ErrRateLimited = errors.New("model stream was rate limited before producing 
 // Magpie may forward an undifferentiated api_error after its queue keepalive
 // has already committed HTTP 200. Match the complete upstream rejection and
 // its gateway decorations so unrelated prose cannot authorize another request.
-var magpieRateLimit = regexp.MustCompile(`(?i)^(?:OpenCode Go: )*Rate limit exceeded\. Please try again later\.(?: \(rate limited: not asked again before [0-9]{2}:[0-9]{2} UTC(?:[+-][0-9]{1,2})?\))?(?: \(429: you can retry your request\))?$`)
+var magpieRateLimit = regexp.MustCompile(`(?i)^(?:OpenCode Go: )*Rate limit exceeded\. Please try again later\.` +
+	`(?: \(HTTP 429(?:, (?:rate_limit_error|rate_limit_exceeded|rate_limited))?(?:, request id [a-z0-9._:-]{1,256})?\))?` +
+	`(?: \(rate limited: not asked again before [0-9]{2}:[0-9]{2} UTC(?:[+-][0-9]{1,2})?\))?(?: \(429: you can retry your request\))?$`)
 
 func temporaryChatRateLimit(raw json.RawMessage) bool {
 	var d llmerror.Detail

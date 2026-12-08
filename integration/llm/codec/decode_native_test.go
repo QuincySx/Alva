@@ -299,6 +299,7 @@ func TestOnlyEmptyChatLimitWithoutToolOrRefusalEvidenceIsRecoverable(t *testing.
 func TestChatRateLimitRequiresTemporaryRejectionBeforeOutput(t *testing.T) {
 	const plain = `{"error":{"message":"Rate limit exceeded. Please try again later."}}`
 	const wrapped = `{"error":{"type":"api_error","message":"OpenCode Go: OpenCode Go: Rate limit exceeded. Please try again later. (rate limited: not asked again before 09:49 UTC+8) (429: you can retry your request)"}}`
+	const upstream = `{"error":{"type":"api_error","message":"OpenCode Go: Rate limit exceeded. Please try again later. (HTTP 429, rate_limit_error, request id PRIVATE-123)"}}`
 	for _, tc := range []struct {
 		name   string
 		first  string
@@ -306,6 +307,11 @@ func TestChatRateLimitRequiresTemporaryRejectionBeforeOutput(t *testing.T) {
 		replay bool
 	}{
 		{"plain", "", plain, true},
+		{"upstream rejection", "", upstream, true},
+		{"upstream status alone", "", `{"error":{"type":"api_error","message":"OpenCode Go: Rate limit exceeded. Please try again later. (HTTP 429)"}}`, true},
+		{"upstream quota", "", `{"error":{"type":"api_error","message":"OpenCode Go: Rate limit exceeded. Please try again later. (HTTP 429, insufficient_quota)"}}`, false},
+		{"unrelated upstream code", "", `{"error":{"type":"api_error","message":"OpenCode Go: Rate limit exceeded. Please try again later. (HTTP 429, invalid_api_key)"}}`, false},
+		{"upstream after partial call", `{"choices":[{"delta":{"tool_calls":[{"index":0}]}}]}`, upstream, false},
 		{"role preamble", `{"choices":[{"delta":{"role":"assistant","content":""}}]}`, wrapped, true},
 		{"structured code", "", `{"error":{"type":"tokens","code":"rate_limit_exceeded","message":"PRIVATE"}}`, true},
 		{"structured type", "", `{"error":{"type":"rate_limit_error"}}`, true},
