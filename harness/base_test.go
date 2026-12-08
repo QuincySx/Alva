@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -157,6 +158,39 @@ func TestReferenceBudgetFailsInsteadOfFeedingRawBody(t *testing.T) {
 	}
 	if _, err := store.StoreText(context.Background(), "small after overflow"); err != nil {
 		t.Fatal("overflow poisoned backend", err)
+	}
+}
+
+func TestHarnessIterationBudget(t *testing.T) {
+	for _, tc := range []struct {
+		name                         string
+		limit, toolRounds, wantCalls int
+		exhausted                    bool
+	}{
+		{"default beyond SDK limit", 0, 36, 37, false},
+		{"bounded default", 0, 64, 64, true},
+		{"explicit limit", 2, 2, 2, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := 0
+			model := modelFunc(func(_ context.Context, _ abi.ModelRequest, emit func(wire.StreamChunk) error) error {
+				calls++
+				if calls <= tc.toolRounds {
+					if err := emit(wire.StreamChunk{Kind: wire.ChunkToolCall, ToolCall: &wire.ToolCall{ID: fmt.Sprint(calls), Name: "demo_echo", Arguments: json.RawMessage(`{"text":"ok"}`)}}); err != nil {
+						return err
+					}
+				}
+				return emit(wire.StreamChunk{Kind: wire.ChunkFinish})
+			})
+			agent, err := NewBuilder(model, core.NewMemorySession("limit")).MaxIterations(tc.limit).Tool(echoTool{}).Build(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = agent.Run(t.Context(), []wire.Message{wire.TextMessage(wire.RoleUser, "run")}, func(abi.Event) error { return nil })
+			if calls != tc.wantCalls || tc.exhausted && (err == nil || err.Error() != "maximum agent iterations reached") || !tc.exhausted && err != nil {
+				t.Fatalf("calls=%d error=%v", calls, err)
+			}
+		})
 	}
 }
 
