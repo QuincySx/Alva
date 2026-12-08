@@ -1,0 +1,2025 @@
+{
+  "date": "2026-12-08",
+  "product_revision": "63d3ececaa765c6feae6acd1542c1c5c9b8f45c5",
+  "meter_revision": "2ba72eef",
+  "previous_report": "pi-bench-2026-12-08.json",
+  "source_batch": "rate-retry-final-20261208",
+  "intermediate_diagnostic_batch": {
+    "directory": "rate-retry-20261208",
+    "product_revision": "0629e327"
+  },
+  "manifests": {
+    "coding-short": {
+      "suite": "coding-short",
+      "revision": "bb237ca33bdab2903d3d4dcdb83820db16974169",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "tasks": [
+        "p09-task-01",
+        "p09-task-04",
+        "p09-task-06",
+        "p09-task-07",
+        "p09-task-08",
+        "p09-task-09",
+        "p09-task-10",
+        "task08-rate-limiter"
+      ],
+      "arms": [
+        "pi",
+        "alva"
+      ],
+      "trials": 1,
+      "image": "node@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694",
+      "jobs": 3,
+      "fixed_output_cap": null,
+      "fixture_hashes": {
+        "p09-task-01": "52a52d1cda7e5344fbdb7a447495c2244de18fff44de7de2515e257f6c439a0f",
+        "p09-task-04": "3edf503ba171c7c266d5e7daec3ef89b09adc9831602316d579971cc0ad0762a",
+        "p09-task-06": "99d2835b4c66489f4df6fd8d926fee73e6a1b240af7566e6ff78cea4f6ee8cea",
+        "p09-task-07": "371cae3c28befd38a26879b296a48db9c3d601b11e71e7a2273306e36ad9ed18",
+        "p09-task-08": "e6c1618dfd96498030dc5311c909480ab9fdd1a73c7a4bdcd9087a7028299a71",
+        "p09-task-09": "e122496e6da46e5962b05bc9fb17422a242ecab3fc78e96ed3390e4c81bd5cc4",
+        "p09-task-10": "4dfa904f3071fd382857b891d530f172fa44fe15b84c69ce614af0509994466d",
+        "task08-rate-limiter": "2c7501bc6c0ce3f76dc42a4c65410f97cfd45888b5ab79d48b3cb774ab4a59b3"
+      },
+      "grader_image": "sha256:d596b7f219634bfbaf8ba113b528c684761fcd764278986d411b41c2eaa3e235",
+      "alva_sha256": "cee496ee1772397d8c7f1491122a2186347d8120f7e36be4ee3d1e738dfdc559",
+      "pi_version": "1.7.0"
+    },
+    "harness-bench": {
+      "suite": "harness-bench",
+      "revision": "5e5e272590eabc902fd5a39d16580ce56b613093",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "tasks": [
+        "bugfix-duration",
+        "bugfix-invoice",
+        "debug-cache-race",
+        "debug-limiter",
+        "feature-csv-stream",
+        "feature-lru",
+        "hard-dep-resolver",
+        "hard-expr-eval",
+        "hard-line-diff",
+        "hard-segment-tree"
+      ],
+      "arms": [
+        "pi",
+        "alva"
+      ],
+      "trials": 1,
+      "image": "node@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694",
+      "jobs": 4,
+      "fixed_output_cap": null,
+      "fixture_hashes": {
+        "bugfix-duration": "c129925ab415696c32045396692a28864503caa5f057db4909619e8a8cfe6638",
+        "bugfix-invoice": "148cf79eea69288e64e864a0afc6e0e8c456e0f7dd0c2bf1dbf31f9aeac76bf3",
+        "debug-cache-race": "9a9c3b2c739262b80b229a7f59adebd5fa5206992e0985622dbb6ae73e519b7c",
+        "debug-limiter": "54fd7252292808db4cc500266d9eeb548d137083d66ae658d24f49ce8b719abd",
+        "feature-csv-stream": "4f04dbe5220ebc6be089195e2a8b6588ca4a4a3682ba832d87eef8c70e739edb",
+        "feature-lru": "061201dc9e6a8cb3d2f5c5e8b1432b68fc4c71534b1dae0018f3e5420f47480f",
+        "hard-dep-resolver": "92221d7ccc054e49ffc2bd35e224ac035fcda668ab2184947d981283fa5f817b",
+        "hard-expr-eval": "3f504d45134c1c95af947c1e8f6e023851610f8752dea3a976894e03b46ba866",
+        "hard-line-diff": "179c9667fa90ba0191a62c090aa749ca0a3044ec39a33d6ec61e4b054aff3ec1",
+        "hard-segment-tree": "0718217d7c3ca6daa3dbd789aac714ce3500e4078ed0853b95101701288c6346"
+      },
+      "grader_image": "node@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694",
+      "alva_sha256": "cee496ee1772397d8c7f1491122a2186347d8120f7e36be4ee3d1e738dfdc559",
+      "pi_version": "1.7.0"
+    },
+    "coding-medium": {
+      "suite": "coding-medium",
+      "revision": "bb237ca33bdab2903d3d4dcdb83820db16974169",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "tasks": [
+        "durable-job-queue",
+        "spread-plate"
+      ],
+      "arms": [
+        "pi",
+        "alva"
+      ],
+      "trials": 1,
+      "image": "node@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694",
+      "jobs": 4,
+      "fixed_output_cap": null,
+      "fixture_hashes": {
+        "durable-job-queue": "7a1febfae61d37bb4565a12cb0f38d612f44761d69793355b8dfef938a6c30a5",
+        "spread-plate": "1f4cba5eddc82aef3166f44e09c0f315134aaea9acdfcbd59a21940eb3558942"
+      },
+      "browser_image": "sha256:cbe5f334cf8618ac18b4b48e5fbb26af8b20cff9f76d81167e89b56cc00f3854",
+      "grader_image": "sha256:d596b7f219634bfbaf8ba113b528c684761fcd764278986d411b41c2eaa3e235",
+      "alva_sha256": "cee496ee1772397d8c7f1491122a2186347d8120f7e36be4ee3d1e738dfdc559",
+      "pi_version": "1.7.0"
+    },
+    "terminal-regex": {
+      "suite": "terminal-regex",
+      "revision": "69671fbaac6d67a7ef0dfec016cc38a64ef7a77c",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "tasks": [
+        "regex-log"
+      ],
+      "arms": [
+        "pi",
+        "alva"
+      ],
+      "trials": 5,
+      "image": "node@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694",
+      "jobs": 2,
+      "fixed_output_cap": null,
+      "fixture_hashes": {
+        "regex-log": "f03fcde0f8cba9625450fc23a811d8c4aad99b434371ef73c44988fb743b3008"
+      },
+      "grader_image": "sha256:d596b7f219634bfbaf8ba113b528c684761fcd764278986d411b41c2eaa3e235",
+      "alva_sha256": "cee496ee1772397d8c7f1491122a2186347d8120f7e36be4ee3d1e738dfdc559",
+      "pi_version": "1.7.0"
+    },
+    "terminal-cancel": {
+      "suite": "terminal-cancel",
+      "revision": "69671fbaac6d67a7ef0dfec016cc38a64ef7a77c",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "tasks": [
+        "cancel-async-tasks"
+      ],
+      "arms": [
+        "pi",
+        "alva"
+      ],
+      "trials": 1,
+      "image": "node@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694",
+      "jobs": 2,
+      "fixed_output_cap": null,
+      "fixture_hashes": {
+        "cancel-async-tasks": "b0ab75ac32630f42c2ec3cb22357f9bf11a0fdb14e667edb55252f1efa6ae72a"
+      },
+      "grader_image": "sha256:d596b7f219634bfbaf8ba113b528c684761fcd764278986d411b41c2eaa3e235",
+      "alva_sha256": "cee496ee1772397d8c7f1491122a2186347d8120f7e36be4ee3d1e738dfdc559",
+      "pi_version": "1.7.0"
+    }
+  },
+  "pass_gap_pi_minus_alva": {
+    "denominator_per_arm": 26,
+    "previous": 7,
+    "current": 8,
+    "narrowed_by_trials": -1
+  },
+  "totals": {
+    "alva": {
+      "statuses": {
+        "pass": 16,
+        "error": 7,
+        "fail": 3
+      },
+      "graded": 19,
+      "early_exit": 7,
+      "error_or_timeout_by_observation": {
+        "other_error": 1,
+        "last_call_length": 6
+      },
+      "calls": 293,
+      "receipts": 272,
+      "known_input": 2193416,
+      "known_output": 244480,
+      "input_receipts": 272,
+      "output_receipts": 272,
+      "complete_usage": 13
+    },
+    "pi": {
+      "statuses": {
+        "pass": 24,
+        "error": 2
+      },
+      "graded": 24,
+      "early_exit": 2,
+      "error_or_timeout_by_observation": {
+        "last_call_length": 2
+      },
+      "calls": 325,
+      "receipts": 323,
+      "known_input": 4288812,
+      "known_output": 425954,
+      "input_receipts": 323,
+      "output_receipts": 323,
+      "complete_usage": 24
+    }
+  },
+  "by_suite": {
+    "coding-short": {
+      "alva": {
+        "statuses": {
+          "pass": 6,
+          "error": 1,
+          "fail": 1
+        },
+        "graded": 7,
+        "early_exit": 1,
+        "error_or_timeout_by_observation": {
+          "other_error": 1
+        },
+        "calls": 134,
+        "receipts": 132,
+        "known_input": 1256097,
+        "known_output": 91029,
+        "input_receipts": 132,
+        "output_receipts": 132,
+        "complete_usage": 7
+      },
+      "pi": {
+        "statuses": {
+          "pass": 8
+        },
+        "graded": 8,
+        "early_exit": 0,
+        "error_or_timeout_by_observation": {},
+        "calls": 148,
+        "receipts": 148,
+        "known_input": 1786821,
+        "known_output": 102758,
+        "input_receipts": 148,
+        "output_receipts": 148,
+        "complete_usage": 8
+      }
+    },
+    "harness-bench": {
+      "alva": {
+        "statuses": {
+          "pass": 7,
+          "fail": 1,
+          "error": 2
+        },
+        "graded": 8,
+        "early_exit": 2,
+        "error_or_timeout_by_observation": {
+          "last_call_length": 2
+        },
+        "calls": 114,
+        "receipts": 108,
+        "known_input": 810180,
+        "known_output": 94910,
+        "input_receipts": 108,
+        "output_receipts": 108,
+        "complete_usage": 6
+      },
+      "pi": {
+        "statuses": {
+          "pass": 10
+        },
+        "graded": 10,
+        "early_exit": 0,
+        "error_or_timeout_by_observation": {},
+        "calls": 91,
+        "receipts": 91,
+        "known_input": 945315,
+        "known_output": 187818,
+        "input_receipts": 91,
+        "output_receipts": 91,
+        "complete_usage": 10
+      }
+    },
+    "coding-medium": {
+      "alva": {
+        "statuses": {
+          "error": 2
+        },
+        "graded": 0,
+        "early_exit": 2,
+        "error_or_timeout_by_observation": {
+          "last_call_length": 2
+        },
+        "calls": 25,
+        "receipts": 20,
+        "known_input": 71381,
+        "known_output": 15018,
+        "input_receipts": 20,
+        "output_receipts": 20,
+        "complete_usage": 0
+      },
+      "pi": {
+        "statuses": {
+          "pass": 1,
+          "error": 1
+        },
+        "graded": 1,
+        "early_exit": 1,
+        "error_or_timeout_by_observation": {
+          "last_call_length": 1
+        },
+        "calls": 47,
+        "receipts": 46,
+        "known_input": 1115697,
+        "known_output": 45912,
+        "input_receipts": 46,
+        "output_receipts": 46,
+        "complete_usage": 1
+      }
+    },
+    "terminal-regex": {
+      "alva": {
+        "statuses": {
+          "error": 2,
+          "pass": 3
+        },
+        "graded": 3,
+        "early_exit": 2,
+        "error_or_timeout_by_observation": {
+          "last_call_length": 2
+        },
+        "calls": 15,
+        "receipts": 8,
+        "known_input": 35406,
+        "known_output": 36170,
+        "input_receipts": 8,
+        "output_receipts": 8,
+        "complete_usage": 0
+      },
+      "pi": {
+        "statuses": {
+          "pass": 4,
+          "error": 1
+        },
+        "graded": 4,
+        "early_exit": 1,
+        "error_or_timeout_by_observation": {
+          "last_call_length": 1
+        },
+        "calls": 20,
+        "receipts": 19,
+        "known_input": 218745,
+        "known_output": 65653,
+        "input_receipts": 19,
+        "output_receipts": 19,
+        "complete_usage": 4
+      }
+    },
+    "terminal-cancel": {
+      "alva": {
+        "statuses": {
+          "fail": 1
+        },
+        "graded": 1,
+        "early_exit": 0,
+        "error_or_timeout_by_observation": {},
+        "calls": 5,
+        "receipts": 4,
+        "known_input": 20352,
+        "known_output": 7353,
+        "input_receipts": 4,
+        "output_receipts": 4,
+        "complete_usage": 0
+      },
+      "pi": {
+        "statuses": {
+          "pass": 1
+        },
+        "graded": 1,
+        "early_exit": 0,
+        "error_or_timeout_by_observation": {},
+        "calls": 19,
+        "receipts": 19,
+        "known_input": 222234,
+        "known_output": 23813,
+        "input_receipts": 19,
+        "output_receipts": 19,
+        "complete_usage": 1
+      }
+    }
+  },
+  "previous_totals": {
+    "alva": {
+      "calls": 200,
+      "receipts": 175,
+      "known_input": 1186926,
+      "known_output": 157910,
+      "statuses": {
+        "error": 15,
+        "pass": 11
+      }
+    },
+    "pi": {
+      "calls": 230,
+      "receipts": 216,
+      "known_input": 2127369,
+      "known_output": 331799,
+      "statuses": {
+        "pass": 18,
+        "fail": 2,
+        "error": 6
+      }
+    }
+  },
+  "previous_by_suite": {
+    "coding-short": {
+      "alva": {
+        "calls": 75,
+        "receipts": 70,
+        "known_input": 541183,
+        "known_output": 55930,
+        "statuses": {
+          "error": 5,
+          "pass": 3
+        }
+      },
+      "pi": {
+        "calls": 95,
+        "receipts": 91,
+        "known_input": 681730,
+        "known_output": 75372,
+        "statuses": {
+          "pass": 7,
+          "fail": 1
+        }
+      }
+    },
+    "harness-bench": {
+      "alva": {
+        "calls": 93,
+        "receipts": 83,
+        "known_input": 563703,
+        "known_output": 55730,
+        "statuses": {
+          "error": 6,
+          "pass": 4
+        }
+      },
+      "pi": {
+        "calls": 81,
+        "receipts": 77,
+        "known_input": 492455,
+        "known_output": 130292,
+        "statuses": {
+          "pass": 6,
+          "fail": 1,
+          "error": 3
+        }
+      }
+    },
+    "coding-medium": {
+      "alva": {
+        "calls": 13,
+        "receipts": 10,
+        "known_input": 25103,
+        "known_output": 1501,
+        "statuses": {
+          "error": 2
+        }
+      },
+      "pi": {
+        "calls": 30,
+        "receipts": 28,
+        "known_input": 688074,
+        "known_output": 52103,
+        "statuses": {
+          "pass": 1,
+          "error": 1
+        }
+      }
+    },
+    "terminal-regex": {
+      "alva": {
+        "calls": 17,
+        "receipts": 11,
+        "known_input": 55827,
+        "known_output": 38689,
+        "statuses": {
+          "error": 1,
+          "pass": 4
+        }
+      },
+      "pi": {
+        "calls": 13,
+        "receipts": 10,
+        "known_input": 97623,
+        "known_output": 46684,
+        "statuses": {
+          "error": 2,
+          "pass": 3
+        }
+      }
+    },
+    "terminal-cancel": {
+      "alva": {
+        "calls": 2,
+        "receipts": 1,
+        "known_input": 1110,
+        "known_output": 6060,
+        "statuses": {
+          "error": 1
+        }
+      },
+      "pi": {
+        "calls": 11,
+        "receipts": 10,
+        "known_input": 167487,
+        "known_output": 27348,
+        "statuses": {
+          "pass": 1
+        }
+      }
+    }
+  },
+  "paired_outcomes": {
+    "both_pass": 15,
+    "alva_only": 1,
+    "pi_only": 9,
+    "neither_pass": 1
+  },
+  "matched_successful_complete_usage": {
+    "pairs": 10,
+    "tokens": {
+      "alva": {
+        "input": 985025,
+        "output": 89756
+      },
+      "pi": {
+        "input": 749176,
+        "output": 79278
+      }
+    }
+  },
+  "common_successful_complete_usage": {
+    "pairs": [
+      [
+        "harness-bench",
+        "feature-lru",
+        1
+      ],
+      [
+        "harness-bench",
+        "hard-segment-tree",
+        1
+      ]
+    ],
+    "previous": {
+      "alva": {
+        "input": 130008,
+        "output": 14726
+      },
+      "pi": {
+        "input": 60777,
+        "output": 11197
+      }
+    },
+    "current": {
+      "alva": {
+        "input": 178229,
+        "output": 16197
+      },
+      "pi": {
+        "input": 82626,
+        "output": 7623
+      }
+    }
+  },
+  "previous_alva_rate_exit_cohort": {
+    "pairs": [
+      [
+        "coding-short",
+        "p09-task-01",
+        1
+      ],
+      [
+        "coding-short",
+        "p09-task-04",
+        1
+      ],
+      [
+        "coding-short",
+        "p09-task-06",
+        1
+      ],
+      [
+        "coding-short",
+        "p09-task-07",
+        1
+      ],
+      [
+        "coding-short",
+        "p09-task-08",
+        1
+      ],
+      [
+        "harness-bench",
+        "bugfix-duration",
+        1
+      ],
+      [
+        "harness-bench",
+        "bugfix-invoice",
+        1
+      ],
+      [
+        "harness-bench",
+        "debug-limiter",
+        1
+      ],
+      [
+        "coding-medium",
+        "durable-job-queue",
+        1
+      ],
+      [
+        "terminal-regex",
+        "regex-log",
+        1
+      ],
+      [
+        "terminal-cancel",
+        "cancel-async-tasks",
+        1
+      ]
+    ],
+    "current_alva_outcomes": {
+      "pass": 7,
+      "fail": 2,
+      "error": 2
+    }
+  },
+  "rate_evidence": {
+    "alva": {
+      "http_429": 0,
+      "sse_rate_limit": 0,
+      "followed_by_same": 0,
+      "followed_by_different": 0,
+      "no_next": 0,
+      "limited_trials": 0,
+      "retried_trials": 0,
+      "retry_then_normal_usage": 0,
+      "retried_outcomes": {},
+      "stopped_on_rate_limit": 0,
+      "ended_after_three_or_more_retries_on_rate_limit": 0
+    },
+    "pi": {
+      "http_429": 0,
+      "sse_rate_limit": 0,
+      "followed_by_same": 0,
+      "followed_by_different": 0,
+      "no_next": 0,
+      "limited_trials": 0,
+      "retried_trials": 0,
+      "retry_then_normal_usage": 0,
+      "retried_outcomes": {},
+      "stopped_on_rate_limit": 0,
+      "ended_after_three_or_more_retries_on_rate_limit": 0
+    }
+  },
+  "local_cli_replays": {
+    "upstream-429-alva": {
+      "exit": 0,
+      "calls": 2,
+      "recovered": true,
+      "intervals_s": [
+        2.004
+      ],
+      "same_as_previous": [
+        true
+      ],
+      "marker_before_each_request": [
+        false,
+        false
+      ],
+      "write_tool_calls_requested": 0,
+      "final_marker_correct": false
+    },
+    "upstream-429-pi": {
+      "exit": 0,
+      "calls": 2,
+      "recovered": true,
+      "intervals_s": [
+        2.019
+      ],
+      "same_as_previous": [
+        true
+      ],
+      "marker_before_each_request": [
+        false,
+        false
+      ],
+      "write_tool_calls_requested": 0,
+      "final_marker_correct": false
+    },
+    "opencode-go-exhaust-alva": {
+      "exit": 1,
+      "calls": 4,
+      "recovered": false,
+      "intervals_s": [
+        2.002,
+        4.003,
+        8.002
+      ],
+      "same_as_previous": [
+        true,
+        true,
+        true
+      ],
+      "marker_before_each_request": [
+        false,
+        false,
+        false,
+        false
+      ],
+      "write_tool_calls_requested": 0,
+      "final_marker_correct": false
+    },
+    "opencode-go-after-tool-alva": {
+      "exit": 0,
+      "calls": 3,
+      "recovered": true,
+      "intervals_s": [
+        0.026,
+        2.016
+      ],
+      "same_as_previous": [
+        false,
+        true
+      ],
+      "marker_before_each_request": [
+        false,
+        true,
+        true
+      ],
+      "write_tool_calls_requested": 1,
+      "final_marker_correct": true
+    }
+  },
+  "trials": [
+    {
+      "suite": "coding-short",
+      "task": "p09-task-01",
+      "trial": 1,
+      "alva": {
+        "status": "pass",
+        "agent_exit": 0,
+        "termination": null,
+        "calls": 10,
+        "receipts": 10,
+        "complete_usage": true,
+        "known_input": 38962,
+        "known_output": 3367,
+        "input_receipts": 10,
+        "output_receipts": 10,
+        "rates": [],
+        "retried": false,
+        "retry_received_normal_usage": false,
+        "stopped_on_rate_limit": false,
+        "final_consecutive_same_rate_calls": 0,
+        "last_call": {
+          "http_status": 200,
+          "stream_error": null,
+          "finish_length": false
+        }
+      },
+      "pi": {
+        "status": "pass",
+        "agent_exit": 0,
+        "termination": null,
+        "calls": 7,
+        "receipts": 7,
+        "complete_usage": true,
+        "known_input": 17929,
+        "known_output": 1330,
+        "input_receipts": 7,
+        "output_receipts": 7,
+        "rates": [],
+        "retried": false,
+        "retry_received_normal_usage": false,
+        "stopped_on_rate_limit": false,
+        "final_consecutive_same_rate_calls": 0,
+        "last_call": {
+          "http_status": 200,
+          "stream_error": null,
+          "finish_length": false
+        }
+      }
+    },
+    {
+      "suite": "coding-short",
+      "task": "p09-task-04",
+      "trial": 1,
+      "alva": {
+        "status": "pass",
+        "agent_exit": 0,
+        "termination": null,
+        "calls": 12,
+        "receipts": 12,
+        "complete_usage": true,
+        "known_input": 42724,
+        "known_output": 3318,
+        "input_receipts": 12,
+        "output_receipts": 12,
+        "rates": [],
+        "retried": false,
+        "retry_received_normal_usage": false,
+        "stopped_on_rate_limit": false,
+        "final_consecutive_same_rate_calls": 0,
+        "last_call": {
+          "http_status": 200,
+          "stream_error": null,
+          "finish_length": false
+        }
+      },
+      "pi": {
+        "status": "pass",
+        "agent_exit": 0,
+        "termination": null,
+        "calls": 7,
+        "receipts": 7,
+        "complete_usage": true,
+        "known_input": 17710,
+        "known_output": 2075,
+        "input_receipts": 7,
+        "output_receipts": 7,
+        "rates": [],
+        "retried": false,
+        "retry_received_normal_usage": false,
+        "stopped_on_rate_limit": false,
+        "final_consecutive_same_rate_calls": 0,
+        "last_call": {
+          "http_status": 200,
+          "stream_error": null,
+          "finish_length": false
+        }
+      }
+    },
+    {
+      "suite": "coding-short",
+      "task": "p09-task-06",
+      "trial": 1,
+      "alva": {
+        "status": "pass",
+        "agent_exit": 0,
+        "termination": null,
+        "calls": 11,
+        "receipts": 11,
+        "complete_usage": true,
+        "known_input": 38263,
+        "known_output": 2327,
+        "input_receipts": 11,
+        "output_receipts": 11,
+        "rates": [],
+        "retried": false,
+        "retry_received_normal_usage": false,
+        "stopped_on_rate_limit": false,
+        "final_consecutive_same_rate_calls": 0,
+        "last_call": {
+          "http_status": 200,
+          "stream_error": null,
+          "finish_length": false
+        }
+      },
+      "pi": {
+        "status": "pass",
+        "agent_exit": 0,
+        "termination": null,
+        "calls": 22,
+        "receipts": 22,
+        "complete_usage": true,
+        "known_input": 104677,
+        "known_output": 5731,
+        "input_receipts": 22,
+        "output_receipts": 22,
+        "rates": [],
+        "retried": false,
+        "retry_received_normal_usage": false,
+        "stopped_on_rate_limit": false,
+        "final_consecutive_same_rate_calls": 0,
+        "last_call": {
+          "http_status": 200,
+          "stream_error": null,
+          "finish_length": false
+        }
+      }
+    },
+    {
+      "suite": "coding-short",
+      "task": "p09-task-07",
+      "trial": 1,
+      "alva": {
+        "status": "pass",
+        "agent_exit": 0,
+        "termination": null,
+        "calls": 24,
+        "receipts": 24,
+        "complete_usage": true,
+        "known_input": 277432,
+        "known_output": 15648,
+        "input_receipts": 24,
+        "output_receipts": 24,
+        "rates": [],
+        "retried": false,
+        "retry_received_normal_usage": false,
+        "stopped_on_rate_limit": false,
+        "final_consecutive_same_rate_calls": 0,
+        "last_call": {
+          "http_status": 200,
+          "stream_error": null,
+          "finish_length": false
+        }
+      },
+      "pi": {
+        "status": "pass",
+        "agent_exit": 0,
+        "termination": null,
+        "calls": 26,
+        "receipts": 26,
+        "complete_usage": true,
+        "known_input": 295883,
+        "known_output": 11754,
+        "input_receipts": 26,
+        "output_receipts": 26,
+        "rates": [],
+        "retried": false,
+        "retry_received_normal_usage": false,
+        "stopped_on_rate_limit": false,
+        "final_consecutive_same_rate_calls": 0,
+        "last_call": {
+          "http_status": 200,
+          "stream_error": null,
+          "finish_length": false
+        }
+      }
+    },
+    {
+      "suite": "coding-short",
+      "task": "p09-task-08",
+      "trial": 1,
+      "alva": {
+        "status": "pass",
+        "agent_exit": 0,
+        "termination": null,
+        "calls": 15,
+        "receipts": 15,
+        "complete_usage": true,
+        "known_input": 75621,
+        "known_output": 6898,
+        "input_receipts": 15,
+        "output_receipts": 15,
+        "rates": [],
+        "retried": false,
+        "retry_received_normal_usage": false,
+        "stopped_on_rate_limit": false,
+        "final_consecutive_same_rate_calls": 0,
+        "last_call": {
+          "http_status": 200,
+          "stream_error": null,
+          "finish_length": false
+        }
+      },
+      "pi": {
+        "status": "pass",
+        "agent_exit": 0,
+        "termination": null,
+        "calls": 8,
+        "receipts": 8,
+        "complete_usage": true,
+        "known_input": 25427,
+        "known_output": 5643,
+        "input_receipts": 8,
+        "output_receipts": 8,
+        "rates": [],
+        "retried": false,
+        "retry_received_normal_usage": false,
+        "stopped_on_rate_limit": false,
+        "final_consecutive_same_rate_calls": 0,
+        "last_call": {
+          "http_status": 200,
+          "stream_error": null,
+          "finish_length": false
+        }
+      }
+    },
+    {
+      "suite": "coding-short",
+      "task": "p09-task-09",
+      "trial": 1,
+      "alva": {
+        "status": "error",
+        "agent_exit": 1,
+        "termination": "other_error",
+        "calls": 23,
+        "receipts": 23,
+        "complete_usage": true,
+        "known_input": 315614,
+        "known_output": 24880,
+        "input_receipts": 23,
+        "output_receipts": 23,
+        "rates": [],
+        "retried": false,
+        "retry_received_normal_usage": false,
+        "stopped_on_rate_limit": false,
+        "final_consecutive_same_rate_calls": 0,
+        "last_call": {
+          "http_status": 200,
+          "stream_error": null,
+          "finish_length": false
+        },
+        "exit_reason": "reference_offset"
+      },
+      "pi": {
+        "status": "pass",
+        "agent_exit": 0,
+        "termination": null,
+        "calls": 43,
+        "receipts": 43,
+        "complete_usage": true,
+        "known_input": 783027,
+        "known_output": 38360,
+        "input_receipts": 43,
+        "output_receipts": 43,
+        "rates": [],
+        "retried": false,
+        "retry_received_normal_usage": false,
+        "stopped_on_rate_limit": false,
+        "final_consecutive_same_rate_calls": 0,
+        "last_call": {
+          "http_status": 200,
+          "stream_error": null,
+          "finish_length": false
+        }
+      }
+    },
+    {
+      "suite": "coding-short",
+      "task": "p09-task-10",
+      "trial": 1,
+      "alva": {
+        "status": "pass",
+        "agent_exit": 0,
+        "termination": null,
+        "calls": 29,
+        "receipts": 27,
+        "complete_usage": false,
+        "known_input": 406158,
+        "known_output": 23960,
+        "input_receipts": 27,
+        "output_receipts": 27,
+        "rates": [],
+        "retried": false,
+        "retry_received_normal_usage": false,
+        "stopped_on_rate_limit": false,
+        "final_consecutive_same_rate_calls": 0,
+        "last_call": {
+          "http_status": 200,
+          "stream_error": null,
+          "finish_length": false
+        }
+      },
+      "pi": {
+        "status": "pass",
+        "agent_exit": 0,
+        "termination": null,
+        "calls": 25,
+        "receipts": 25,
+        "complete_usage": true,
+        "known_input": 478804,
+        "known_output": 29940,
+        "input_receipts": 25,
+        "output_receipts": 25,
+        "rates": [],
+        "retried": false,
+        "retry_received_normal_usage": false,
+        "stopped_on_rate_limit": false,
+        "final_consecutive_same_rate_calls": 0,
+        "last_call": {
+          "http_status": 200,
+          "stream_error": null,
+          "finish_length": false
+        }
+      }
+    },
+    {
+      "suite": "coding-short",
+      "task": "task08-rate-limiter",
+      "trial": 1,
+      "alva": {
+        "status": "fail",
+        "agent_exit": 0,
+        "termination": null,
+        "calls": 10,
+        "receipts": 10,
+        "complete_usage": true,
+        "known_input": 61323,
+        "known_output": 10631,
+        "input_receipts": 10,
+        "output_receipts": 10,
+        "rates": [],
+        "retried": false,
+        "retry_received_normal_usage": false,
+        "stopped_on_rate_limit": false,
+        "final_consecutive_same_rate_calls": 0,
+        "last_call": {
+          "http_status": 200,
+          "stream_error": null,
+          "finish_length": false
+        }
+      },
+      "pi": {
+        "status": "pass",
+        "agent_exit": 0,
+        "termination": null,
+        "calls": 10,
+        "receipts": 10,
+        "complete_usage": true,
+        "known_input": 63364,
+        "known_output": 7925,
+        "input_receipts": 10,
+        "output_receipts": 10,
+        "rates": [],
+        "retried": false,
+        "retry_received_normal_usage": false,
+        "stopped_on_rate_limit": false,
+        "final_consecutive_same_rate_calls": 0,
+        "last_call": {
+          "http_status": 200,
+          "stream_error": null,
+          "finish_length": false
+        }
+      }
+    },
+    {
+      "suite": "harness-bench",
+      "task": "bugfix-duration",
+      "trial": 1,
+      "alva": {
+        "status": "pass",
+        "agent_exit": 0,
+        "termination": null,
+        "calls": 10,
+        "receipts": 10,
+        "complete_usage": true,
+        "known_input": 39130,
+        "known_output": 4250,
+        "input_receipts": 10,
+        "output_receipts": 10,
+        "rates": [],
+        "retried": false,
+        "retry_received_normal_usage": false,
+        "stopped_on_rate_limit": false,
+        "final_consecutive_same_rate_calls": 0,
+        "last_call": {
+          "http_status": 200,
+          "stream_error": null,
+          "finish_length": false
+        }
+      },
+      "pi": {
+        "status": "pass",
+        "agent_exit": 0,
+        "termination": null,
+        "calls": 6,
+        "receipts": 6,
+        "complete_usage": true,
+        "known_input": 15060,
+        "known_output": 1511,
+        "input_receipts": 6,
+        "output_receipts": 6,
+        "rates": [],
+        "retried": false,
+        "retry_received_normal_usage": false,
+        "stopped_on_rate_limit": false,
+        "final_consecutive_same_rate_calls": 0,
+        "last_call": {
+          "http_status": 200,
+          "stream_error": null,
+          "finish_length": false
+        }
+      }
+    },
+    {
+      "suite": "harness-bench",
+      "task": "bugfix-invoice",
+      "trial": 1,
+      "alva": {
+        "status": "pass",
+        "agent_exit": 0,
+        "termination": null,
+        "calls": 10,
+        "receipts": 9,
+        "complete_usage": false,
+        "known_input": 76776,
+        "known_output": 9591,
+        "input_receipts": 9,
+        "output_receipts": 9,
+        "rates": [],
+        "retried": false,
+        "retry_received_normal_usage": false,
+        "stopped_on_rate_limit": false,
+        "final_consecutive_same_rate_calls": 0,
+        "last_call": {
+          "http_status": 200,
+          "stream_error": null,
+          "finish_length": false
+        }
+      },
+      "pi": {
+        "status": "pass",
+        "agent_exit": 0,
+        "termination": null,
+        "calls": 9,
+        "receipts": 9,
+        "complete_usage": true,
+        "known_input": 59245,
+        "known_output": 15774,
+        "input_receipts": 9,
+        "output_receipts": 9,
+        "rates": [],
+        "retried": false,
+        "retry_received_normal_usage": false,
+        "stopped_on_rate_limit": false,
+        "final_consecutive_same_rate_calls": 0,
+        "last_call": {
+          "http_status": 200,
+          "stream_error": null,
+          "finish_length": false
+        }
+      }
+    },
+    {
+      "suite": "harness-bench",
+      "task": "debug-cache-race",
+      "trial": 1,
+      "alva": {
+        "status": "pass",
+        "agent_exit": 0,
+        "termination": null,
+        "calls": 15,
+        "receipts": 15,
+        "complete_usage": true,
+        "known_input": 149798,
+        "known_output": 20869,
+        "input_receipts": 15,
+        "output_receipts": 15,
+        "rates": [],
+        "retried": false,
+        "retry_received_normal_usage": false,
+        "stopped_on_rate_limit": false,
+        "final_consecutive_same_rate_calls": 0,
+        "last_call": {
+          "http_status": 200,
+          "stream_error": null,
+          "finish_length": false
+        }
+      },
+      "pi": {
+        "status": "pass",
+        "agent_exit": 0,
+        "termination": null,
+        "calls": 7,
+        "receipts": 7,
+        "complete_usage": true,
+        "known_input": 41312,
+        "known_output": 16750,
+        "input_receipts": 7,
+        "output_receipts": 7,
+        "rates": [],
+        "retried": false,
+        "retry_received_normal_usage": false,
+        "stopped_on_rate_limit": false,
+        "final_consecutive_same_rate_calls": 0,
+        "last_call": {
+          "http_status": 200,
+          "stream_error": null,
+          "finish_length": false
+        }
+      }
+    },
+    {
+      "suite": "harness-bench",
+      "task": "debug-limiter",
+      "trial": 1,
+      "alva": {
+        "status": "fail",
+        "agent_exit": 0,
+        "termination": null,
+        "calls": 9,
+        "receipts": 9,
+        "complete_usage": true,
+        "known_input": 33723,
+        "known_output": 4313,
+        "input_receipts": 9,
+        "output_receipts": 9,
+        "rates": [],
+        "retried": false,
+        "retry_received_normal_usage": false,
+        "stopped_on_rate_limit": false,
+        "final_consecutive_same_rate_calls": 0,
+        "last_call": {
+          "http_status": 200,
+          "stream_error": null,
+          "finish_length": false
+        }
+      },
+      "pi": {
+        "status": "pass",
+        "agent_exit": 0,
+        "termination": null,
+        "calls": 7,
+        "receipts": 7,
+        "complete_usage": true,
+        "known_input": 27403,
+        "known_output": 5309,
+        "input_receipts": 7,
+        "output_receipts": 7,
+        "rates": [],
+        "retried": false,
+        "retry_received_normal_usage": false,
+        "stopped_on_rate_limit": false,
+        "final_consecutive_same_rate_calls": 0,
+        "last_call": {
+          "http_status": 200,
+          "stream_error": null,
+          "finish_length": false
+        }
+      }
+    },
+    {
+      "suite": "harness-bench",
+      "task": "feature-csv-stream",
+      "trial": 1,
+      "alva": {
+        "status": "pass",
+        "agent_exit": 0,
+        "termination": null,
+        "calls": 12,
+        "receipts": 12,
+        "complete_usage": true,
+        "known_input": 144866,
+        "known_output": 16882,
+        "input_receipts": 12,
+        "output_receipts": 12,
+        "rates": [],
+        "retried": false,
+        "retry_received_normal_usage": false,
+        "stopped_on_rate_limit": false,
+        "final_consecutive_same_rate_calls": 0,
+        "last_call": {
+          "http_status": 200,
+          "stream_error": null,
+          "finish_length": false
+        }
+      },
+      "pi": {
+        "status": "pass",
+        "agent_exit": 0,
+        "termination": null,
+        "calls": 12,
+        "receipts": 12,
+        "complete_usage": true,
+        "known_input": 148552,
+        "known_output": 26861,
+        "input_receipts": 12,
+        "output_receipts": 12,
+        "rates": [],
+        "retried": false,
+        "retry_received_normal_usage": false,
+        "stopped_on_rate_limit": false,
+        "final_consecutive_same_rate_calls": 0,
+        "last_call": {
+          "http_status": 200,
+          "stream_error": null,
+          "finish_length": false
+        }
+      }
+    },
+    {
+      "suite": "harness-bench",
+      "task": "feature-lru",
+      "trial": 1,
+      "alva": {
+        "status": "pass",
+        "agent_exit": 0,
+        "termination": null,
+        "calls": 10,
+        "receipts": 10,
+        "complete_usage": true,
+        "known_input": 30475,
+        "known_output": 2991,
+        "input_receipts": 10,
+        "output_receipts": 10,
+        "rates": [],
+        "retried": false,
+        "retry_received_normal_usage": false,
+        "stopped_on_rate_limit": false,
+        "final_consecutive_same_rate_calls": 0,
+        "last_call": {
+          "http_status": 200,
+          "stream_error": null,
+          "finish_length": false
+        }
+      },
+      "pi": {
+        "status": "pass",
+        "agent_exit": 0,
+        "termination": null,
+        "calls": 4,
+        "receipts": 4,
+        "complete_usage": true,
+        "known_input": 9140,
+        "known_output": 1123,
+        "input_receipts": 4,
+        "output_receipts": 4,
+        "rates": [],
+        "retried": false,
+        "retry_received_normal_usage": false,
+        "stopped_on_rate_limit": false,
+        "final_consecutive_same_rate_calls": 0,
+        "last_call": {
+          "http_status": 200,
+          "stream_error": null,
+          "finish_length": false
+        }
+      }
+    },
+    {
+      "suite": "harness-bench",
+      "task": "hard-dep-resolver",
+      "trial": 1,
+      "alva": {
+        "status": "pass",
+        "agent_exit": 0,
+        "termination": null,
+        "calls": 15,
+        "receipts": 14,
+        "complete_usage": false,
+        "known_input": 142375,
+        "known_output": 20869,
+        "input_receipts": 14,
+        "output_receipts": 14,
+        "rates": [],
+        "retried": false,
+        "retry_received_normal_usage": false,
+        "stopped_on_rate_limit": false,
+        "final_consecutive_same_rate_calls": 0,
+        "last_call": {
+          "http_status": 200,
+          "stream_error": null,
+          "finish_length": false
+        }
+      },
+      "pi": {
+        "status": "pass",
+        "agent_exit": 0,
+        "termination": null,
+        "calls": 7,
+        "receipts": 7,
+        "complete_usage": true,
+        "known_input": 71874,
+        "known_output": 27439,
+        "input_receipts": 7,
+        "output_receipts": 7,
+        "rates": [],
+        "retried": false,
+        "retry_received_normal_usage": false,
+        "stopped_on_rate_limit": false,
+        "final_consecutive_same_rate_calls": 0,
+        "last_call": {
+          "http_status": 200,
+          "stream_error": null,
+          "finish_length": false
+        }
+      }
+    },
+    {
+      "suite": "harness-bench",
+      "task": "hard-expr-eval",
+      "trial": 1,
+      "alva": {
+        "status": "error",
+        "agent_exit": 1,
+        "termination": "last_call_length",
+        "calls": 10,
+        "receipts": 8,
+        "complete_usage": false,
+        "known_input": 29618,
+        "known_output": 1204,
+        "input_receipts": 8,
+        "output_receipts": 8,
+        "rates": [],
+        "retried": false,
+        "retry_received_normal_usage": false,
+        "stopped_on_rate_limit": false,
+        "final_consecutive_same_rate_calls": 0,
+        "last_call": {
+          "http_status": 200,
+          "stream_error": "reasoning_output_limit",
+          "finish_length": false
+        },
+        "exit_reason": "reasoning_output_limit"
+      },
+      "pi": {
+        "status": "pass",
+        "agent_exit": 0,
+        "termination": null,
+        "calls": 16,
+        "receipts": 16,
+        "complete_usage": true,
+        "known_input": 301313,
+        "known_output": 44465,
+        "input_receipts": 16,
+        "output_receipts": 16,
+        "rates": [],
+        "retried": false,
+        "retry_received_normal_usage": false,
+        "stopped_on_rate_limit": false,
+        "final_consecutive_same_rate_calls": 0,
+        "last_call": {
+          "http_status": 200,
+          "stream_error": null,
+          "finish_length": false
+        }
+      }
+    },
+    {
+      "suite": "harness-bench",
+      "task": "hard-line-diff",
+      "trial": 1,
+      "alva": {
+        "status": "error",
+        "agent_exit": 1,
+        "termination": "last_call_length",
+        "calls": 8,
+        "receipts": 6,
+        "complete_usage": false,
+        "known_input": 15665,
+        "known_output": 735,
+        "input_receipts": 6,
+        "output_receipts": 6,
+        "rates": [],
+        "retried": false,
+        "retry_received_normal_usage": false,
+        "stopped_on_rate_limit": false,
+        "final_consecutive_same_rate_calls": 0,
+        "last_call": {
+          "http_status": 200,
+          "stream_error": "reasoning_output_limit",
+          "finish_length": false
+        },
+        "exit_reason": "reasoning_output_limit"
+      },
+      "pi": {
+        "status": "pass",
+        "agent_exit": 0,
+        "termination": null,
+        "calls": 12,
+        "receipts": 12,
+        "complete_usage": true,
+        "known_input": 197930,
+        "known_output": 42086,
+        "input_receipts": 12,
+        "output_receipts": 12,
+        "rates": [],
+        "retried": false,
+        "retry_received_normal_usage": false,
+        "stopped_on_rate_limit": false,
+        "final_consecutive_same_rate_calls": 0,
+        "last_call": {
+          "http_status": 200,
+          "stream_error": null,
+          "finish_length": false
+        }
+      }
+    },
+    {
+      "suite": "harness-bench",
+      "task": "hard-segment-tree",
+      "trial": 1,
+      "alva": {
+        "status": "pass",
+        "agent_exit": 0,
+        "termination": null,
+        "calls": 15,
+        "receipts": 15,
+        "complete_usage": true,
+        "known_input": 147754,
+        "known_output": 13206,
+        "input_receipts": 15,
+        "output_receipts": 15,
+        "rates": [],
+        "retried": false,
+        "retry_received_normal_usage": false,
+        "stopped_on_rate_limit": false,
+        "final_consecutive_same_rate_calls": 0,
+        "last_call": {
+          "http_status": 200,
+          "stream_error": null,
+          "finish_length": false
+        }
+      },
+      "pi": {
+        "status": "pass",
+        "agent_exit": 0,
+        "termination": null,
+        "calls": 11,
+        "receipts": 11,
+        "complete_usage": true,
+        "known_input": 73486,
+        "known_output": 6500,
+        "input_receipts": 11,
+        "output_receipts": 11,
+        "rates": [],
+        "retried": false,
+        "retry_received_normal_usage": false,
+        "stopped_on_rate_limit": false,
+        "final_consecutive_same_rate_calls": 0,
+        "last_call": {
+          "http_status": 200,
+          "stream_error": null,
+          "finish_length": false
+        }
+      }
+    },
+    {
+      "suite": "coding-medium",
+      "task": "durable-job-queue",
+      "trial": 1,
+      "alva": {
+        "status": "error",
+        "agent_exit": 1,
+        "termination": "last_call_length",
+        "calls": 14,
+        "receipts": 12,
+        "complete_usage": false,
+        "known_input": 47480,
+        "known_output": 1295,
+        "input_receipts": 12,
+        "output_receipts": 12,
+        "rates": [],
+        "retried": false,
+        "retry_received_normal_usage": false,
+        "stopped_on_rate_limit": false,
+        "final_consecutive_same_rate_calls": 0,
+        "last_call": {
+          "http_status": 200,
+          "stream_error": "reasoning_output_limit",
+          "finish_length": false
+        },
+        "exit_reason": "reasoning_output_limit"
+      },
+      "pi": {
+        "status": "pass",
+        "agent_exit": 0,
+        "termination": null,
+        "calls": 43,
+        "receipts": 43,
+        "complete_usage": true,
+        "known_input": 1108518,
+        "known_output": 45664,
+        "input_receipts": 43,
+        "output_receipts": 43,
+        "rates": [],
+        "retried": false,
+        "retry_received_normal_usage": false,
+        "stopped_on_rate_limit": false,
+        "final_consecutive_same_rate_calls": 0,
+        "last_call": {
+          "http_status": 200,
+          "stream_error": null,
+          "finish_length": false
+        }
+      }
+    },
+    {
+      "suite": "coding-medium",
+      "task": "spread-plate",
+      "trial": 1,
+      "alva": {
+        "status": "error",
+        "agent_exit": 1,
+        "termination": "last_call_length",
+        "calls": 11,
+        "receipts": 8,
+        "complete_usage": false,
+        "known_input": 23901,
+        "known_output": 13723,
+        "input_receipts": 8,
+        "output_receipts": 8,
+        "rates": [],
+        "retried": false,
+        "retry_received_normal_usage": false,
+        "stopped_on_rate_limit": false,
+        "final_consecutive_same_rate_calls": 0,
+        "last_call": {
+          "http_status": 200,
+          "stream_error": null,
+          "finish_length": true
+        },
+        "exit_reason": "finish_length"
+      },
+      "pi": {
+        "status": "error",
+        "agent_exit": 1,
+        "termination": "last_call_length",
+        "calls": 4,
+        "receipts": 3,
+        "complete_usage": false,
+        "known_input": 7179,
+        "known_output": 248,
+        "input_receipts": 3,
+        "output_receipts": 3,
+        "rates": [],
+        "retried": false,
+        "retry_received_normal_usage": false,
+        "stopped_on_rate_limit": false,
+        "final_consecutive_same_rate_calls": 0,
+        "last_call": {
+          "http_status": 200,
+          "stream_error": "reasoning_output_limit",
+          "finish_length": false
+        }
+      }
+    },
+    {
+      "suite": "terminal-regex",
+      "task": "regex-log",
+      "trial": 1,
+      "alva": {
+        "status": "error",
+        "agent_exit": 1,
+        "termination": "last_call_length",
+        "calls": 3,
+        "receipts": 1,
+        "complete_usage": false,
+        "known_input": 1220,
+        "known_output": 3872,
+        "input_receipts": 1,
+        "output_receipts": 1,
+        "rates": [],
+        "retried": false,
+        "retry_received_normal_usage": false,
+        "stopped_on_rate_limit": false,
+        "final_consecutive_same_rate_calls": 0,
+        "last_call": {
+          "http_status": 200,
+          "stream_error": "reasoning_output_limit",
+          "finish_length": false
+        },
+        "exit_reason": "reasoning_output_limit"
+      },
+      "pi": {
+        "status": "pass",
+        "agent_exit": 0,
+        "termination": null,
+        "calls": 3,
+        "receipts": 3,
+        "complete_usage": true,
+        "known_input": 32984,
+        "known_output": 13907,
+        "input_receipts": 3,
+        "output_receipts": 3,
+        "rates": [],
+        "retried": false,
+        "retry_received_normal_usage": false,
+        "stopped_on_rate_limit": false,
+        "final_consecutive_same_rate_calls": 0,
+        "last_call": {
+          "http_status": 200,
+          "stream_error": null,
+          "finish_length": false
+        }
+      }
+    },
+    {
+      "suite": "terminal-regex",
+      "task": "regex-log",
+      "trial": 2,
+      "alva": {
+        "status": "pass",
+        "agent_exit": 0,
+        "termination": null,
+        "calls": 3,
+        "receipts": 2,
+        "complete_usage": false,
+        "known_input": 8312,
+        "known_output": 8036,
+        "input_receipts": 2,
+        "output_receipts": 2,
+        "rates": [],
+        "retried": false,
+        "retry_received_normal_usage": false,
+        "stopped_on_rate_limit": false,
+        "final_consecutive_same_rate_calls": 0,
+        "last_call": {
+          "http_status": 200,
+          "stream_error": null,
+          "finish_length": false
+        }
+      },
+      "pi": {
+        "status": "pass",
+        "agent_exit": 0,
+        "termination": null,
+        "calls": 5,
+        "receipts": 5,
+        "complete_usage": true,
+        "known_input": 53848,
+        "known_output": 15447,
+        "input_receipts": 5,
+        "output_receipts": 5,
+        "rates": [],
+        "retried": false,
+        "retry_received_normal_usage": false,
+        "stopped_on_rate_limit": false,
+        "final_consecutive_same_rate_calls": 0,
+        "last_call": {
+          "http_status": 200,
+          "stream_error": null,
+          "finish_length": false
+        }
+      }
+    },
+    {
+      "suite": "terminal-regex",
+      "task": "regex-log",
+      "trial": 3,
+      "alva": {
+        "status": "pass",
+        "agent_exit": 0,
+        "termination": null,
+        "calls": 3,
+        "receipts": 2,
+        "complete_usage": false,
+        "known_input": 7626,
+        "known_output": 12424,
+        "input_receipts": 2,
+        "output_receipts": 2,
+        "rates": [],
+        "retried": false,
+        "retry_received_normal_usage": false,
+        "stopped_on_rate_limit": false,
+        "final_consecutive_same_rate_calls": 0,
+        "last_call": {
+          "http_status": 200,
+          "stream_error": null,
+          "finish_length": false
+        }
+      },
+      "pi": {
+        "status": "pass",
+        "agent_exit": 0,
+        "termination": null,
+        "calls": 3,
+        "receipts": 3,
+        "complete_usage": true,
+        "known_input": 34318,
+        "known_output": 14597,
+        "input_receipts": 3,
+        "output_receipts": 3,
+        "rates": [],
+        "retried": false,
+        "retry_received_normal_usage": false,
+        "stopped_on_rate_limit": false,
+        "final_consecutive_same_rate_calls": 0,
+        "last_call": {
+          "http_status": 200,
+          "stream_error": null,
+          "finish_length": false
+        }
+      }
+    },
+    {
+      "suite": "terminal-regex",
+      "task": "regex-log",
+      "trial": 4,
+      "alva": {
+        "status": "pass",
+        "agent_exit": 0,
+        "termination": null,
+        "calls": 4,
+        "receipts": 3,
+        "complete_usage": false,
+        "known_input": 18248,
+        "known_output": 11838,
+        "input_receipts": 3,
+        "output_receipts": 3,
+        "rates": [],
+        "retried": false,
+        "retry_received_normal_usage": false,
+        "stopped_on_rate_limit": false,
+        "final_consecutive_same_rate_calls": 0,
+        "last_call": {
+          "http_status": 200,
+          "stream_error": null,
+          "finish_length": false
+        }
+      },
+      "pi": {
+        "status": "error",
+        "agent_exit": 1,
+        "termination": "last_call_length",
+        "calls": 1,
+        "receipts": 0,
+        "complete_usage": false,
+        "known_input": 0,
+        "known_output": 0,
+        "input_receipts": 0,
+        "output_receipts": 0,
+        "rates": [],
+        "retried": false,
+        "retry_received_normal_usage": false,
+        "stopped_on_rate_limit": false,
+        "final_consecutive_same_rate_calls": 0,
+        "last_call": {
+          "http_status": 200,
+          "stream_error": "reasoning_output_limit",
+          "finish_length": false
+        }
+      }
+    },
+    {
+      "suite": "terminal-regex",
+      "task": "regex-log",
+      "trial": 5,
+      "alva": {
+        "status": "error",
+        "agent_exit": 1,
+        "termination": "last_call_length",
+        "calls": 2,
+        "receipts": 0,
+        "complete_usage": false,
+        "known_input": 0,
+        "known_output": 0,
+        "input_receipts": 0,
+        "output_receipts": 0,
+        "rates": [],
+        "retried": false,
+        "retry_received_normal_usage": false,
+        "stopped_on_rate_limit": false,
+        "final_consecutive_same_rate_calls": 0,
+        "last_call": {
+          "http_status": 200,
+          "stream_error": "reasoning_output_limit",
+          "finish_length": false
+        },
+        "exit_reason": "reasoning_output_limit"
+      },
+      "pi": {
+        "status": "pass",
+        "agent_exit": 0,
+        "termination": null,
+        "calls": 8,
+        "receipts": 8,
+        "complete_usage": true,
+        "known_input": 97595,
+        "known_output": 21702,
+        "input_receipts": 8,
+        "output_receipts": 8,
+        "rates": [],
+        "retried": false,
+        "retry_received_normal_usage": false,
+        "stopped_on_rate_limit": false,
+        "final_consecutive_same_rate_calls": 0,
+        "last_call": {
+          "http_status": 200,
+          "stream_error": null,
+          "finish_length": false
+        }
+      }
+    },
+    {
+      "suite": "terminal-cancel",
+      "task": "cancel-async-tasks",
+      "trial": 1,
+      "alva": {
+        "status": "fail",
+        "agent_exit": 0,
+        "termination": null,
+        "calls": 5,
+        "receipts": 4,
+        "complete_usage": false,
+        "known_input": 20352,
+        "known_output": 7353,
+        "input_receipts": 4,
+        "output_receipts": 4,
+        "rates": [],
+        "retried": false,
+        "retry_received_normal_usage": false,
+        "stopped_on_rate_limit": false,
+        "final_consecutive_same_rate_calls": 0,
+        "last_call": {
+          "http_status": 200,
+          "stream_error": null,
+          "finish_length": false
+        }
+      },
+      "pi": {
+        "status": "pass",
+        "agent_exit": 0,
+        "termination": null,
+        "calls": 19,
+        "receipts": 19,
+        "complete_usage": true,
+        "known_input": 222234,
+        "known_output": 23813,
+        "input_receipts": 19,
+        "output_receipts": 19,
+        "rates": [],
+        "retried": false,
+        "retry_received_normal_usage": false,
+        "stopped_on_rate_limit": false,
+        "final_consecutive_same_rate_calls": 0,
+        "last_call": {
+          "http_status": 200,
+          "stream_error": null,
+          "finish_length": false
+        }
+      }
+    }
+  ]
+}
