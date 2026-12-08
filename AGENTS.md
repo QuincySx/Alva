@@ -22,6 +22,7 @@ Go 是唯一受维护的实现，module path 为 `github.com/QuincySx/Alva`（�
 
 ## 约束
 
+- **模型请求、上下文与重试策略的强制优先级**：第一，保持模型请求前缀的缓存稳定性；第二，节省 Token；第三，提高任务正确性。目标冲突时按此顺序取舍。
 - **依赖边界**：SDK 不得直接或传递依赖 `integration`/`platform`/`extension`/`harness`/`apps`、MyGo 或具体 Provider；kernel 不反向依赖 agent。由 [boundaries_test.go](./tests/architecture/boundaries_test.go) 守护。
 - **内核克制**：不将产品默认、权限、凭据、存储后端或可选能力塞入内核；不增加 ad-hoc 默认能力 setter。
 - **取消与副作用**：取消须传播并等待真实收尾；未完成进程/回调清理仍由原 owner 持有，不伪报完成、不自动重放副作用。
