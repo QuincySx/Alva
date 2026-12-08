@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"sync"
@@ -32,6 +33,7 @@ type cliResource interface {
 	CleanupComplete() bool
 }
 type cliNativeConfig struct {
+	RunTimeout               time.Duration
 	Model                    abi.LanguageModel
 	Repository               storage.Repository
 	Native                   storage.Session
@@ -208,6 +210,10 @@ func (r *cliNativeRuntime) build(ctx context.Context) (*core.Agent, *durable.Con
 	} else {
 		builder = harness.NewBuilder(r.config.Model, log)
 	}
+	if r.config.RunTimeout > 0 {
+		// Run installs the deadline before building this root agent. Child scopes own their limits.
+		builder.MaxIterations(math.MaxInt)
+	}
 	builder.Workspace(r.workspace)
 	var plugins []core.Plugin
 	if r.config.Native != nil {
@@ -323,11 +329,19 @@ func (r *cliNativeRuntime) Run(ctx context.Context, input []wire.Message, emit f
 		r.mu.Unlock()
 		return errors.New("CLI execution closed or prior resources need cleanup")
 	}
-	ctx, cancel := context.WithCancel(ctx)
+	var cancel context.CancelFunc
+	if r.config.RunTimeout > 0 {
+		ctx, cancel = context.WithTimeoutCause(ctx, r.config.RunTimeout, fmt.Errorf("native run exceeded --run-timeout of %s", r.config.RunTimeout))
+	} else {
+		ctx, cancel = context.WithCancel(ctx)
+	}
 	r.cancel, r.done, r.outcome = cancel, make(chan struct{}), durable.Outcome{}
 	done := r.done
 	r.mu.Unlock()
 	defer func() {
+		if cause := context.Cause(ctx); err != nil && cause != nil && !errors.Is(err, cause) {
+			err = errors.Join(err, cause)
+		}
 		cancel()
 		cleanup, stop := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		err = errors.Join(err, r.closeTurn(cleanup))

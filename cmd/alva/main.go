@@ -62,6 +62,7 @@ func run(ctx context.Context, args []string, input io.Reader, output, diagnostic
 	keyFD := flags.Int("api-key-fd", 0, "optional separate explicit regular/pipe fd3..10 for live API key; stdin remains REPL")
 	keyFile := flags.String("api-key-file", "", "explicit existing owner-only regular API key file; portable separate source for REPL")
 	repl := flags.Bool("repl", false, "explicit direct harness multi-turn REPL; does not use Hub or EngineRuntime")
+	runTimeout := flags.Duration("run-timeout", 0, "bound each native run by elapsed time instead of the default iteration count (e.g. 15m)")
 	prompt := flags.String("prompt", "", "new user input; live mode requires an explicit prompt")
 	dataDir := flags.String("data-dir", "", "explicit private native store directory; no legacy import")
 	sessionID := flags.String("session", "", "resume an existing Go native CLI session in --data-dir")
@@ -85,6 +86,9 @@ func run(ctx context.Context, args []string, input io.Reader, output, diagnostic
 	flags.Var(&attachments, "attach", "explicit original file saved as a session reference; requires --data-dir; repeat at most eight times")
 	if err := flags.Parse(args); err != nil {
 		return cliutil.FlagError(err)
+	}
+	if *runTimeout < 0 || (*runTimeout > 0 && sandbox.kind != "") {
+		return errors.New("--run-timeout requires a nonnegative duration and the native runner")
 	}
 	if flags.NArg() != 0 {
 		return errors.New("positional arguments are not supported; use --prompt")
@@ -257,7 +261,7 @@ func run(ctx context.Context, args []string, input io.Reader, output, diagnostic
 		Live                      bool
 		Provider, Endpoint, Model string
 	}{*live, *providerKind, *endpoint, *model})
-	config := cliNativeConfig{Model: liveModel, Repository: repository, Native: native, DataDirectory: *dataDir, Workspace: *workspace, Mode: mode, Memory: *persistentMemory, Approval: handler, Durable: waits.enabled || waits.resume, Resume: waits.resume, RouteHash: cliSHA(route), Diagnostics: diagnostics}
+	config := cliNativeConfig{RunTimeout: *runTimeout, Model: liveModel, Repository: repository, Native: native, DataDirectory: *dataDir, Workspace: *workspace, Mode: mode, Memory: *persistentMemory, Approval: handler, Durable: waits.enabled || waits.resume, Resume: waits.resume, RouteHash: cliSHA(route), Diagnostics: diagnostics}
 	if interactive != nil {
 		config.Questions = interactive
 	}

@@ -92,6 +92,8 @@ go run -mod=readonly -tags desktop ./cmd/alva-desktop --live --endpoint https://
 go run -mod=readonly -tags desktop ./cmd/alva-hub-desktop --data-dir /absolute/private/alva-go --live --provider-kind openai_responses --endpoint https://example.invalid/v1/responses --model MODEL --api-key-stdin
 ```
 
+原生 CLI 默认每次任务最多执行 64 轮。长任务可传 `--run-timeout 30m` 以实际经过时间限制本次执行，子任务继续使用各自的轮数配额。
+
 示例地址是占位符，需替换为自己的服务；提供密钥后以 EOF 结束输入。live 会产生实际服务费用。
 HTTPS 或 loopback HTTP 可用，不跟随重定向。Hub 的 `--provider-kind` 支持
 `openai_chat`、`openai_responses`、`anthropic`、`gemini`，endpoint 为对应完整操作地址。

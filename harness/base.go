@@ -129,7 +129,7 @@ func (b *Builder) Build(ctx context.Context) (*core.Agent, error) {
 	if b.prompt != "" {
 		builder.SystemPrompt(b.prompt)
 	}
-	if b.maxIterations > 0 {
+	if b.maxIterations != 0 {
 		builder.MaxIterations(b.maxIterations)
 	} else {
 		builder.MaxIterations(64)

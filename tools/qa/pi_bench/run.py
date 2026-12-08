@@ -79,6 +79,7 @@ def run_trial(args, task, arm, trial):
                         options.extend(['-v', f'{args.alva}:/alva:ro'])
                         command = ['/alva', '--live', '--endpoint', base + '/chat/completions',
                                    '--model', args.model, '--api-key-file', '/config/key',
+                                   '--run-timeout', f"{spec['timeout_sec']}s",
                                    '--workspace', workspace, '--permission-mode', 'accept_edits',
                                    '--prompt', prompt]
                     else:
@@ -207,6 +208,7 @@ def main():
         if 'spread-plate' in tasks:
             manifest['browser_image'] = args.browser_image
         manifest['grader_image'] = getattr(args, 'grader_image', IMAGE)
+        manifest['alva_iteration_budget'] = 'task timeout'
         manifest['alva_sha256'] = hashlib.sha256(args.alva.read_bytes()).hexdigest()
         manifest['pi_version'] = json.loads((args.pi_modules / '@earendil-works/pi-coding-agent/package.json').read_text())['version']
     (args.out / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')

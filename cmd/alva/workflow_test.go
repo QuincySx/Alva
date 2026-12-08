@@ -663,6 +663,28 @@ func (f workflowModel) Stream(ctx context.Context, request abi.ModelRequest, emi
 	return f(ctx, request, emit)
 }
 
+func TestCLIRunTimeoutOwnsRootIterationBudget(t *testing.T) {
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		turn := calls.Add(1)
+		if turn <= 65 {
+			cliCompatibilityReply(w, fmt.Sprint(turn), "list_directory", `{"path":"."}`)
+			return
+		}
+		workflowReply(w, "", "", "finished long task")
+	}))
+	defer server.Close()
+	args := []string{"--live", "--workspace", t.TempDir(), "--endpoint", server.URL, "--model", "fixture", "--prompt", "test long task"}
+	out, _, err := workflowRun(t, append(args, "--run-timeout", "1m")...)
+	if err != nil || calls.Load() != 66 || !strings.Contains(out, "finished long task") {
+		t.Fatalf("requests=%d error=%v output=%.200s", calls.Load(), err, out)
+	}
+	_, _, err = workflowRun(t, append(args, "--run-timeout", "1ns")...)
+	if err == nil || !strings.Contains(err.Error(), "exceeded --run-timeout") || calls.Load() != 66 {
+		t.Fatalf("expired run: requests=%d error=%v", calls.Load(), err)
+	}
+}
+
 func TestCLIVolatileReferencesSurviveFreshAgentTurns(t *testing.T) {
 	workspace := t.TempDir()
 	file := filepath.Join(workspace, "retained.txt")
