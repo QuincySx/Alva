@@ -24,15 +24,17 @@ type fileTool struct {
 
 func FileTools(workspace *workspacefs.Workspace, guard *security.Guard, backend agentcontext.ReferenceBackend, sessionID string) []abi.Tool {
 	var out []abi.Tool
-	for _, name := range []string{"read_file", "write_file", "edit_file", "list_directory", "search_files"} {
+	for _, name := range []string{"read_file", "write_file", "edit_file", "list_directory", "search_files", batchToolName} {
 		out = append(out, &fileTool{name, workspace, guard, backend, sessionID})
 	}
 	return out
 }
 func (t fileTool) Name() string { return t.kind }
 func (t fileTool) Description() string {
-	const batchFiles = " For independent changes across files, send one tool call per file in the same response. Wait for a result when another change depends on it."
+	const batchFiles = " Group independent file changes in one edit_files call when available, otherwise send one call per file in the same response."
 	switch t.kind {
+	case batchToolName:
+		return "Submit independent changes to several files in one call. For each path supply edits for exact replacements or content for a new file or full rewrite. Entries run in order, stopping on failure. Earlier writes remain. Check each status before retrying. Submit dependent changes after inspecting the prerequisite result."
 	case "read_file":
 		return fmt.Sprintf("Read a UTF-8 file. Pass only path to read a whole file (up to %d bytes or %d lines) along with its sha256 reference. For partial reads, choose lines (start_line, max_lines) or bytes (offset, limit). Resume from next_line or next_offset respectively. Use read_file (not context_read) to page workspace files.", maxReadBytes, maxReadLines)
 	case "write_file":
@@ -49,6 +51,8 @@ func (t fileTool) Description() string {
 }
 func (t fileTool) ParametersSchema() json.RawMessage {
 	switch t.kind {
+	case batchToolName:
+		return json.RawMessage(batchSchema)
 	case "read_file":
 		return json.RawMessage(fmt.Sprintf(`{"type":"object","properties":{"path":{"type":"string","minLength":1,"maxLength":4096},"offset":{"type":"integer","description":"Starting byte offset (0-based).","minimum":0},"limit":{"type":"integer","description":"Maximum bytes to return.","minimum":1,"maximum":%d},"start_line":{"type":"integer","description":"First line to read (1-based).","minimum":1},"max_lines":{"type":"integer","description":"Maximum lines to return.","minimum":1,"maximum":%d}},"required":["path"],"additionalProperties":false}`, maxReadBytes, maxReadLines))
 	case "list_directory":
@@ -144,9 +148,9 @@ func toolProblem(call wire.ToolCall, message string) (wire.ToolResult, error) {
 	return wire.ToolResult{CallID: call.ID, IsError: true, Content: []wire.ContentBlock{{Kind: wire.ContentText, Text: message}}}, nil
 }
 
-func (t fileTool) Scheduling(wire.ToolCall) abi.Scheduling {
+func (t fileTool) Scheduling(call wire.ToolCall) abi.Scheduling {
 	access := abi.AccessRead
-	if t.kind == "write_file" || t.kind == "edit_file" {
+	if !t.IsReadOnly(call) {
 		access = abi.AccessWrite
 	}
 	resource := "native-filesystem"
@@ -162,6 +166,17 @@ func (t fileTool) DescribeEffect(call wire.ToolCall) abi.Effect {
 		access = abi.AccessWrite
 		kind = abi.EffectWrite
 	}
+	if t.kind == batchToolName {
+		changes, err := t.batchChanges(call)
+		if err != nil {
+			return abi.Effect{Kind: abi.EffectUnknown, Description: "Invalid multi-file change"}
+		}
+		claims := make([]abi.ResourceClaim, len(changes))
+		for i, change := range changes {
+			claims[i] = abi.ResourceClaim{Resource: change.args.Path, Access: abi.AccessWrite}
+		}
+		return abi.Effect{Kind: abi.EffectWrite, Description: t.Description(), Resources: claims}
+	}
 	args, err := decodeFile(call, t.kind)
 	if err != nil {
 		return abi.Effect{Kind: abi.EffectUnknown, Description: "Invalid native file arguments"}
@@ -169,5 +184,5 @@ func (t fileTool) DescribeEffect(call wire.ToolCall) abi.Effect {
 	return abi.Effect{Kind: kind, Description: t.Description(), Resources: []abi.ResourceClaim{{Resource: args.Path, Access: access}}}
 }
 func (t fileTool) IsReadOnly(wire.ToolCall) bool {
-	return t.kind != "write_file" && t.kind != "edit_file"
+	return t.kind != "write_file" && t.kind != "edit_file" && t.kind != batchToolName
 }

@@ -25,13 +25,20 @@ func (t fileTool) Execute(ctx context.Context, execution abi.ToolExecutionContex
 	if t.workspace == nil || t.guard == nil || t.backend == nil || t.sessionID == "" {
 		return wire.ToolResult{}, errors.New("native file capability is unavailable")
 	}
+	if execution.SessionID != t.sessionID || filepath.Clean(execution.Workspace) != t.workspace.Directory() {
+		return wire.ToolResult{}, errors.New("file tool session/workspace differs from active execution")
+	}
+	if t.kind == batchToolName {
+		return t.executeBatch(ctx, call)
+	}
 	args, err := decodeFile(call, t.kind)
 	if err != nil {
 		return toolProblem(call, "Invalid file tool arguments")
 	}
-	if execution.SessionID != t.sessionID || filepath.Clean(execution.Workspace) != t.workspace.Directory() {
-		return wire.ToolResult{}, errors.New("file tool session/workspace differs from active execution")
-	}
+	return t.executeOne(ctx, call, args)
+}
+
+func (t fileTool) executeOne(ctx context.Context, call wire.ToolCall, args fileArgs) (wire.ToolResult, error) {
 	access := abi.AccessRead
 	if !t.IsReadOnly(call) {
 		access = abi.AccessWrite
@@ -317,11 +324,11 @@ func applyEditSpecs(previous []byte, specs []editSpec) (string, int, int, error)
 	return out.String(), spans[0].start, len(spans), nil
 }
 
-// IsInlineFileCall recognizes a bounded write_file or edit_file call whose
+// IsInlineFileCall recognizes a bounded file mutation whose
 // arguments stay inline in model history so the model keeps visibility of its
 // own edits without rewriting executable tool arguments into a wrapper object.
 func IsInlineFileCall(call *wire.ToolCall) bool {
-	return call != nil && (call.Name == "write_file" || call.Name == "edit_file") && len(call.Arguments) <= maxReadBytes
+	return call != nil && (call.Name == "write_file" || call.Name == "edit_file" || call.Name == batchToolName) && len(call.Arguments) <= maxReadBytes
 }
 
 func diffBounds(before, after []byte) (prefix, suffix int) {
@@ -397,7 +404,13 @@ func editExcerpt(data []byte, start, end int) (string, [2]int, bool) {
 // IsInlineFileResult recognizes a bounded directory listing or text page.
 // The caller supplies the name of the matched invocation.
 func IsInlineFileResult(name string, result *wire.ToolResult) bool {
-	if result == nil || result.IsError {
+	if result == nil {
+		return false
+	}
+	if name == batchToolName {
+		return len(result.Content) == 1 && result.Content[0].Kind == wire.ContentText && len(result.Content[0].Text) <= maxReadBytes
+	}
+	if result.IsError {
 		return false
 	}
 	if name == "list_directory" {

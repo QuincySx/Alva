@@ -243,6 +243,10 @@ func (manager *PermissionManager) clearSession(sessionID string) {
 	}
 }
 func (manager *PermissionManager) Authorize(ctx context.Context, request ApprovalRequest) error {
+	return manager.authorize(ctx, request, nil)
+}
+
+func (manager *PermissionManager) authorize(ctx context.Context, request ApprovalRequest, operations map[string][]string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -285,13 +289,25 @@ func (manager *PermissionManager) Authorize(ctx context.Context, request Approva
 	}
 	explicitAsk := request.Effect.Billable
 	if manager.rules != nil {
+		for name, inputs := range operations {
+			for _, input := range inputs {
+				if decision, matched := manager.rules.Match(name, truncateUTF8(input, 4<<10)); matched {
+					switch decision {
+					case RulesDeny:
+						return denied(ReasonRuleDenied)
+					case RulesAsk:
+						explicitAsk = true
+					}
+				}
+			}
+		}
 		decision, matched := manager.rules.Match(request.ToolName, request.InputSummary)
 		if matched {
 			switch decision {
 			case RulesDeny:
 				return denied(ReasonRuleDenied)
 			case RulesAllow:
-				if !request.Effect.Billable {
+				if !explicitAsk {
 					return nil
 				}
 			case RulesAsk:

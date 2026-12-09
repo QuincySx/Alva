@@ -194,3 +194,22 @@ func TestProcessRecorderDoesNotFlagDisjointReadFilePaginationAsReread(t *testing
 		t.Fatalf("expected parsed page span [5740..10916) (5176B), got offset=%d bytes=%d", reqs[0].ToolCalls[1].Offset, reqs[0].ToolCalls[1].ReadBytes)
 	}
 }
+
+func TestPartialBatchTracksOnlyAppliedFiles(t *testing.T) {
+	rec := NewProcessRecorder(nil, 2, time.Second)
+	rec.requests = []BenchRequestTrace{{Index: 1}}
+	rec.activeReqIdx = 0
+	call := wire.ToolCall{ID: "batch", Name: "edit_files"}
+	if err := rec.OnEvent(abi.Event{Kind: abi.EventToolStarted, ToolCall: &call}); err != nil {
+		t.Fatal(err)
+	}
+	raw := `{"files":[{"path":"one","status":"applied","receipt":{"resulting_sha256":"updated"}},{"path":"two","status":"failed"},{"path":"three","status":"skipped"}]}`
+	result := wire.ToolResult{CallID: call.ID, IsError: true, Content: []wire.ContentBlock{{Kind: wire.ContentText, Text: raw}}}
+	if err := rec.OnEvent(abi.Event{Kind: abi.EventToolCompleted, ToolResult: &result}); err != nil {
+		t.Fatal(err)
+	}
+	state := rec.fileStates[normalizeTrackedPath("one")]
+	if len(rec.fileStates) != 1 || state == nil || state.sha256 != "updated" || len(rec.requests[0].ToolCalls) != 1 {
+		t.Fatal("batch must count once and update only applied files", rec.fileStates)
+	}
+}

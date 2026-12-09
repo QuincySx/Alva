@@ -15,6 +15,7 @@ var toolKinds = map[string]engine.ToolKind{
 	"read_file":     engine.ToolRead,
 	"write_file":    engine.ToolEdit,
 	"edit_file":     engine.ToolEdit,
+	"edit_files":    engine.ToolEdit,
 	"search_files":  engine.ToolSearch,
 	"agent":         engine.ToolSubagent,
 	"todo_write":    engine.ToolTodo,
@@ -60,6 +61,13 @@ func startDisplay(name string, arguments json.RawMessage) engine.ToolDisplay {
 	case engine.ToolRead:
 		display.Path = args.text("path")
 	case engine.ToolEdit:
+		if name == "edit_files" {
+			var files []struct{}
+			if json.Unmarshal(args["files"], &files) == nil {
+				display.Files = len(files)
+			}
+			break
+		}
 		display.Path = args.text("path")
 		if display.Path != "" {
 			display.Files = 1

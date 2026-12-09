@@ -412,7 +412,27 @@ func (r *ProcessRecorder) OnEvent(event abi.Event) error {
 			} else {
 				entry.Status = "passed"
 			}
-			extractToolReceiptMetadata(entry, entry.Name, raw)
+			if entry.Name == "edit_files" {
+				// A failed batch can still have an applied prefix.
+				var batch struct {
+					Files []struct {
+						Path    string
+						Status  string
+						Receipt struct {
+							SHA256 string `json:"resulting_sha256"`
+						}
+					}
+				}
+				if json.Unmarshal([]byte(raw), &batch) == nil {
+					for _, file := range batch.Files {
+						if file.Status == "applied" {
+							r.trackFileWriteLocked(file.Path, file.Receipt.SHA256)
+						}
+					}
+				}
+			} else {
+				extractToolReceiptMetadata(entry, entry.Name, raw)
+			}
 			for _, block := range event.ToolResult.Content {
 				if block.Kind == wire.ContentReference && block.Reference != nil {
 					if entry.ResultingSHA256 == "" {
@@ -465,26 +485,30 @@ func (r *ProcessRecorder) annotateTransitionsLocked(pos int) {
 	}
 }
 
+func (r *ProcessRecorder) trackFileWriteLocked(path, sha256 string) {
+	key := normalizeTrackedPath(path)
+	if key == "" {
+		return
+	}
+	st := r.fileStates[key]
+	if st == nil {
+		st = &fileReadState{}
+		r.fileStates[key] = st
+	}
+	st.version++
+	if sha256 != "" {
+		st.sha256 = sha256
+	}
+	st.intervals = nil
+}
+
 func (r *ProcessRecorder) trackFileAccessLocked(reqNum int, entry *BenchToolCallTrace) {
 	if entry.IsError {
 		return
 	}
 	switch entry.Name {
 	case "write_file", "edit_file":
-		key := normalizeTrackedPath(entry.Path)
-		if key == "" {
-			return
-		}
-		st := r.fileStates[key]
-		if st == nil {
-			st = &fileReadState{}
-			r.fileStates[key] = st
-		}
-		st.version++
-		if entry.ResultingSHA256 != "" {
-			st.sha256 = entry.ResultingSHA256
-		}
-		st.intervals = nil
+		r.trackFileWriteLocked(entry.Path, entry.ResultingSHA256)
 	case "read_file", "context_read":
 		key := normalizeTrackedPath(entry.Path)
 		if key == "" {

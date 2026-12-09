@@ -166,7 +166,16 @@ func (guard *Guard) Authorize(ctx context.Context, execution abi.ToolExecutionCo
 			return err
 		}
 	}
-	return guard.permissions.Authorize(ctx, ApprovalRequest{ID: execution.RunID + "/" + call.ID, SessionID: execution.SessionID, RunID: execution.RunID, CallID: call.ID, ToolName: call.Name, Effect: effect, InputSummary: summary, ArgumentsSHA256: hex.EncodeToString(argumentsHash[:])})
+	// A compound tool can name the ordinary operations it performs. Their
+	// rules may tighten the decision; approval remains bound to the complete
+	// outer invocation (including all paths and the hash of its arguments).
+	var operations map[string][]string
+	if tool, ok := execution.ActualTool.(interface {
+		PermissionRuleInputs(wire.ToolCall) map[string][]string
+	}); ok && effect.Kind == abi.EffectWrite && guard.permissions.rules != nil {
+		operations = tool.PermissionRuleInputs(wire.CloneToolCall(call))
+	}
+	return guard.permissions.authorize(ctx, ApprovalRequest{ID: execution.RunID + "/" + call.ID, SessionID: execution.SessionID, RunID: execution.RunID, CallID: call.ID, ToolName: call.Name, Effect: effect, InputSummary: summary, ArgumentsSHA256: hex.EncodeToString(argumentsHash[:])}, operations)
 }
 
 func truncateUTF8(text string, limit int) string {

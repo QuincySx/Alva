@@ -183,6 +183,10 @@ func TestToolEventsCarryTheAlvaDisplayOfEachBuiltIn(t *testing.T) {
 	if d := start.Display; d.Kind != engine.ToolEdit || *d.Added != 2 || d.Removed != nil || d.Diff.Old != "" {
 		t.Fatalf("whole-file write display: %+v", d)
 	}
+	start, _, _ = runNamedToolCall(t, "edit_files", `{"files":[{"path":"a","content":"x"},{"path":"b","edits":[{"old":"y","new":"z"}]}]}`, textResult(`{}`))
+	if d := start.Display; d.Kind != engine.ToolEdit || d.Files != 2 || d.Path != "" {
+		t.Fatalf("batch file edit display: %+v", d)
+	}
 	// The display counts every match of the complete result even when the
 	// 8 KiB text prefix is truncated.
 	var matches []string
