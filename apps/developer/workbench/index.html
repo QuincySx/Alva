@@ -313,6 +313,44 @@ pre {
 .fixture-list { display: grid; gap: 6px; margin-top: 12px; }
 .load-warning { padding: 10px; border-radius: 8px; background: var(--warning-bg); color: var(--warning); margin-bottom: 12px; font-size: 12px; }
 .no-js { margin: 16px; }
+.bench-badge { display: inline-flex; align-items: center; padding: 1px 6px; border-radius: 5px; font-size: 11px; font-weight: 620; font-family: var(--mono); background: var(--subtle); color: var(--secondary); border: 1px solid var(--border); }
+.bench-badge.good { color: var(--success); background: #eaf4ee; border-color: #cde4d6; }
+.bench-badge.warn { color: var(--warning); background: var(--warning-bg); border-color: #ecdcb9; }
+.bench-badge.danger { color: var(--danger); background: #fbecee; border-color: #f0ccd2; }
+.bench-badge.info { color: #514297; background: var(--accent-soft); border-color: #ded9f2; }
+.bench-bars { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; padding: 10px 0 4px; border-top: 1px solid var(--border); }
+.bench-bar-card { display: grid; gap: 4px; }
+.bench-bar-head { display: flex; justify-content: space-between; font-size: 11px; color: var(--secondary); font-variant-numeric: tabular-nums; }
+.bench-bar-head strong { color: var(--text); font-weight: 640; }
+.bench-bar-track { height: 6px; border-radius: 999px; background: var(--subtle); overflow: hidden; }
+.bench-bar-fill { height: 100%; background: var(--accent); border-radius: 999px; }
+.bench-bar-fill.good { background: var(--success); }
+.bench-bar-fill.warn { background: var(--warning); }
+.bench-bar-fill.danger { background: var(--danger); }
+.bench-tags { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 0 2px; }
+.bench-diag-strip { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 9px 0; border-top: 1px solid var(--border); font-size: 12px; color: var(--secondary); font-variant-numeric: tabular-nums; }
+.bench-diag-strip strong { color: var(--text); font-weight: 640; }
+.bench-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+.bench-comp-bar { display: flex; height: 5px; border-radius: 999px; overflow: hidden; background: var(--subtle); margin-top: 6px; }
+.bench-comp-seg.system { background: #6555cd; }
+.bench-comp-seg.tools { background: #2c7be5; }
+.bench-comp-seg.files { background: #2f9e66; }
+.bench-comp-seg.results { background: #d9822b; }
+.bench-comp-seg.chat { background: #94a0b8; }
+.bench-req-meta { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-bottom: 8px; font-size: 11px; color: var(--secondary); font-variant-numeric: tabular-nums; }
+.bench-tool-list { display: grid; gap: 8px; margin-top: 8px; }
+.bench-tool-card { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; background: var(--paper); }
+.bench-tool-card.alert { border-color: #ecdcb9; background: #fdfaf3; }
+.bench-tool-card.err { border-color: #f0ccd2; background: #fdf6f7; }
+.bench-tool-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 12px; }
+.bench-tool-body { display: grid; gap: 6px; margin-top: 6px; }
+.bench-matrix-wrap { overflow-x: auto; }
+.bench-matrix { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+.bench-matrix th, .bench-matrix td { padding: 8px 8px 8px 0; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; }
+.bench-matrix thead th { color: var(--secondary); font-weight: 620; font-size: 11px; }
+.bench-matrix tbody tr:hover { background: var(--subtle); }
+.catalog-divider { height: 1px; background: var(--border); margin: 6px 4px; }
+@media (max-width: 720px) { .bench-bars { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 1080px) {
   .shell { grid-template-columns: 193px minmax(0, 1fr); padding-inline: 20px; gap: 16px; }
   .masthead-inner { padding-inline: 20px; }
@@ -358,13 +396,13 @@ pre {
   <div class="masthead-inner">
     <div class="wordmark"><span class="mark" aria-hidden="true">A</span><span class="brand-name">Alva</span><span class="brand-divider" aria-hidden="true"></span><span class="workspace-name">评估工作台</span></div>
     <div class="masthead-actions file-action">
-      <button class="subtle-button open-file" type="button" id="open-report" aria-label="打开 T06 审计" aria-describedby="open-report-hint">
+      <button class="subtle-button open-file" type="button" id="open-report" aria-label="打开审计或任务评测 JSON" aria-describedby="open-report-hint">
         <!-- @license lucide-static v1.61.0 - ISC -->
         <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />
         </svg>
       </button>
-      <span id="open-report-hint" role="tooltip">打开 T06 审计 JSON</span>
+      <span id="open-report-hint" role="tooltip">打开审计 / Bench JSON</span>
       <input type="file" id="report-file" accept=".json,application/json" hidden>
     </div>
   </div>
@@ -377,6 +415,7 @@ pre {
   <main class="workbench"><div id="load-status" role="status"></div><div id="workbench"></div><noscript><p class="no-js">评估工作台需要 JavaScript。</p></noscript></main>
 </div>
 <script id="alva-audit-input" type="application/json"></script>
+<script id="alva-bench-input" type="application/json"></script>
 <script id="alva-kitty-pair" type="application/json"></script>
 <script id="alva-audit-bundled" type="application/json">
 {
@@ -550,7 +589,9 @@ const tasks = byId("tasks");
 const workbench = byId("workbench");
 const loadStatus = byId("load-status");
 const fileInput = byId("report-file");
-const state = {task: "t06", run: 0, tab: "scores", check: "release_blockers", comparison: ""};
+const state = {task: "t06", run: 0, tab: "scores", check: "release_blockers", comparison: "", benchFilter: "all", benchExpandAll: false};
+let benchReport = null;
+let benchSourceName = "";
 const comparisonSlots = Object.fromEntries(["t06", "kitty"].map(task => [task,
   ["A", "B"].map(label => ({label, name: "", records: null, run: 0, notice: "", generation: 0}))]));
 const reportPath = "out/release.json";
@@ -561,6 +602,7 @@ const reportSizeLimit = 32 * 1024 * 1024;
 const statusLabels = {
   passed: "通过", failed: "未通过", error: "执行错误", canceled: "已取消", pending: "待评估",
   skipped: "跳过", unavailable: "暂无", running: "进行中", budget_exhausted: "超出预算",
+  timeout: "超时", "modified-protected-files": "改动受保护测试",
   missing: "缺失", present: "已保存", invalid: "无效", delivered: "已送达",
   not_delivered: "未送达", queued: "待送达"
 };
@@ -898,7 +940,29 @@ function useRecords(next, source, name = "") {
   Object.assign(state, {task: "t06", run: 0, tab: "scores", check: "release_blockers", comparison: ""});
   render();
 }
+function parseBenchReport(report) {
+  if (report?.version !== 1 || report?.kind !== "agent-bench" || !Array.isArray(report.tasks) || report.tasks.length < 1 || report.tasks.length > 256) {
+    throw new Error("unknown bench report");
+  }
+  return report;
+}
+function useBenchReport(next, name = "") {
+  benchReport = next;
+  benchSourceName = name;
+  const targetTask = next.tasks.length > 1 ? "bench-overview" : "bench:0";
+  Object.assign(state, {task: targetTask, tab: "process", comparison: "", benchFilter: "all", benchExpandAll: false});
+  render();
+}
 function start() {
+  const benchRaw = byId("alva-bench-input")?.textContent.trim();
+  if (benchRaw) {
+    try {
+      useBenchReport(parseBenchReport(JSON.parse(benchRaw)));
+      return;
+    } catch {
+      setNotice("无法读取传入的任务评测报告。请选择另一份 JSON 文件。");
+    }
+  }
   const pair = byId("alva-kitty-pair").textContent.trim();
   if (pair) {
     void startKittyPair(pair);
@@ -1312,11 +1376,317 @@ function kittyTaskView() {
     </div>
   </section>`;
 }
+function pct(v) { return typeof v === "number" && Number.isFinite(v) ? (v * 100).toFixed(1) + "%" : "—"; }
+function signedDelta(n) {
+  if (typeof n !== "number" || !Number.isFinite(n)) return "—";
+  return (n >= 0 ? "+" : "") + ticks(n);
+}
+function scoreTone(score) {
+  if (score >= 85) return "good";
+  if (score >= 70) return "info";
+  if (score >= 50) return "warn";
+  return "danger";
+}
+function benchPartValue(card, key) {
+  const found = choices(card?.scores).find(s => s.key === key);
+  return found ? found.points : 0;
+}
+function benchScoreBars(card) {
+  const meta = {
+    cache: ["Cache", 35, card?.cache_counted ? `缓存命中 ${pct(card.cache_rate)}` : "无缓存计数（中性 50%）"],
+    lean: ["Lean", 25, `基线中位 ${ticks(card?.baseline ?? 0)} tok / 窗口 ${ticks(card?.window ?? 200000)}`],
+    pace: ["Pace", 20, `单轮增量中位 ${ticks(card?.growth ?? 0)} tok`],
+    reliable: ["Reliable", 20, `错误 ${card?.errors ?? 0} / ${card?.calls ?? 0}`]
+  };
+  return `<div class="bench-bars">${["cache", "lean", "pace", "reliable"].map(key => {
+    const [label, most, tip] = meta[key];
+    const pts = benchPartValue(card, key);
+    const ratio = Math.max(0, Math.min(100, (pts / most) * 100));
+    const tone = ratio >= 85 ? "good" : ratio >= 60 ? "" : ratio >= 40 ? "warn" : "danger";
+    return `<div class="bench-bar-card" title="${escape(tip)}">
+      <div class="bench-bar-head"><span>${label}</span><strong>${pts} / ${most}</strong></div>
+      <div class="bench-bar-track"><div class="bench-bar-fill ${tone}" style="width:${ratio.toFixed(1)}%"></div></div>
+    </div>`;
+  }).join("")}</div>`;
+}
+function benchTagsRow(card) {
+  const list = choices(card?.tags);
+  if (!list.length) return "";
+  return `<div class="bench-tags">${list.map(t => `<span class="bench-badge ${escape(t.tone || "info")}" title="${escape(t.key)}: ${escape(String(t.value ?? ""))}">${escape(t.key)}</span>`).join("")}</div>`;
+}
+function benchCompBar(b) {
+  if (!b) return "";
+  const segs = [["system", b.system || 0], ["tools", b.tools || 0], ["files", b.files || 0], ["results", b.results || 0], ["chat", b.chat || 0]];
+  const sum = segs.reduce((acc, [, v]) => acc + v, 0);
+  if (sum <= 0) return "";
+  const tip = segs.filter(([, v]) => v > 0).map(([k, v]) => `${k}: ${ticks(v)} (${((v / sum) * 100).toFixed(1)}%)`).join(" · ");
+  return `<div class="bench-comp-bar" title="${escape(tip)}">${segs.filter(([, v]) => v > 0).map(([k, v]) =>
+    `<span class="bench-comp-seg ${k}" style="width:${((v / sum) * 100).toFixed(2)}%"></span>`).join("")}</div>`;
+}
+function benchReqIsAnomalous(req) {
+  return Boolean(req.cache_dropped || req.compacted || req.status === "error" || req.status === "failed" ||
+    (req.retained_args_rewritten || 0) > 0 || choices(req.tool_calls).some(tc => tc.reread_overlap || tc.schema_error || tc.is_error));
+}
+function benchOverviewView() {
+  const s = benchReport.summary || {};
+  const card = s.scorecard || {};
+  const d = s.diagnostics || {};
+  const intro = taskHeader(`AGENT BENCH / ${escape((benchReport.mode || "").toUpperCase())}`, escape(benchReport.model || "任务评测总览"));
+  const surface = `<section class="run-surface">
+    <div class="run-metrics">
+      <dl class="grade"><dt>上下文评分 · Magpie</dt><dd><span class="score">${card.score ?? 0} <span>/ 100</span></span><span class="bench-badge ${scoreTone(card.score ?? 0)}">${escape(card.grade || "—")}</span></dd></dl>
+      <dl class="metrics">
+        <div><dt>任务通过</dt><dd>${s.passed ?? 0} <span>/ ${s.total_tasks ?? 0}</span></dd></div>
+        <div><dt>总请求</dt><dd>${ticks(d.total_requests ?? 0)}</dd></div>
+        <div><dt>总 Token</dt><dd>${ticks(d.total_tokens ?? 0)}</dd></div>
+        <div><dt>缓存命中</dt><dd>${card.cache_counted ? pct(card.cache_rate) : "—"}</dd></div>
+      </dl>
+    </div>
+    ${benchScoreBars(card)}
+    <div class="bench-diag-strip">
+      <span>128K 基准 <strong>${card.score_128k ?? 0}/100</strong></span>
+      <span>窗口 <strong>${ticks(card.window ?? 200000)}</strong></span>
+      <span>缓存跌落 <strong>${d.cache_drops ?? 0}</strong></span>
+      <span>重复读取 <strong>${d.reread_count ?? 0}</strong></span>
+      <span>context_read <strong>${d.context_read_count ?? 0}</strong></span>
+      <span>Schema 错 <strong>${d.schema_errors ?? 0}</strong></span>
+      <span>参数折叠 <strong>${d.retained_rewrites ?? 0}</strong></span>
+      <span>总耗时 <strong>${formatDuration(s.duration_ms)}</strong></span>
+    </div>
+  </section>`;
+  const rows = benchReport.tasks.map((task, idx) => {
+    const tc = task.scorecard || {};
+    const td = task.diagnostics || {};
+    const checksText = task.checks_total > 0 ? `${task.checks_passed}/${task.checks_total}` : "—";
+    const alerts = [td.cache_drops ? `跌落${td.cache_drops}` : "", td.reread_count ? `重读${td.reread_count}` : "", (td.schema_errors || td.tool_errors) ? `错${td.schema_errors + td.tool_errors}` : ""].filter(Boolean).join(" · ") || "0";
+    return `<tr>
+      <td><button type="button" class="link-button" data-task="bench:${idx}"><code>${escape(task.task_id)}</code></button></td>
+      <td>${escape(task.arm || "alva")} #${task.trial || 1}</td>
+      <td>${status(task.status)} <span class="source-note">${escape(checksText)}</span></td>
+      <td><span class="bench-badge ${scoreTone(tc.score ?? 0)}">${tc.score ?? 0}/100</span></td>
+      <td>${benchPartValue(tc, "cache")}/35</td>
+      <td>${benchPartValue(tc, "lean")}/25</td>
+      <td>${benchPartValue(tc, "pace")}/20</td>
+      <td>${benchPartValue(tc, "reliable")}/20</td>
+      <td>${tc.score_128k ?? 0}</td>
+      <td>${tc.cache_counted ? pct(tc.cache_rate) : "—"}</td>
+      <td>${ticks(td.total_tokens ?? 0)}</td>
+      <td>${escape(alerts)}</td>
+      <td>${formatDuration(task.duration_ms)}</td>
+    </tr>`;
+  }).join("");
+  return intro + surface + `<section class="wide-panel comparison">
+    ${heading(`逐题评分矩阵 · ${benchReport.tasks.length} 项`)}
+    <div class="bench-matrix-wrap"><table class="bench-matrix">
+      <thead><tr><th>任务</th><th>Arm</th><th>验收</th><th>Magpie</th><th>Cache</th><th>Lean</th><th>Pace</th><th>Reliable</th><th>128K</th><th>缓存命中</th><th>总 Token</th><th>异常</th><th>耗时</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table></div>
+  </section>`;
+}
+function benchToolCard(tc) {
+  const isAlert = Boolean(tc.reread_overlap || tc.schema_error);
+  const cls = tc.is_error ? "err" : isAlert ? "alert" : "";
+  const range = tc.changed_range ? `changed ${tc.changed_range}`
+    : (tc.name === "read_file" || tc.name === "context_read") && (tc.read_bytes || tc.limit) ? `[${tc.offset ?? 0}..${(tc.offset ?? 0) + (tc.read_bytes || tc.limit || 0)})` : "";
+  const sha = tc.previous_sha256 && tc.resulting_sha256
+    ? `<span class="mono source-note" title="${escape(tc.previous_sha256)} → ${escape(tc.resulting_sha256)}">${escape(tc.previous_sha256.slice(0, 8))}→${escape(tc.resulting_sha256.slice(0, 8))}</span>`
+    : tc.resulting_sha256 ? `<span class="mono source-note" title="${escape(tc.resulting_sha256)}">sha:${escape(tc.resulting_sha256.slice(0, 8))}</span>` : "";
+  const badges = [
+    tc.reread_overlap ? `<span class="bench-badge warn" title="${escape(tc.reread_reason || "重复读取未变更区间")}">重复读取</span>` : "",
+    tc.schema_error ? '<span class="bench-badge danger">Schema 错</span>' : "",
+    tc.replacements ? `<span class="bench-badge info">替换 ×${tc.replacements}</span>` : ""
+  ].join("");
+  return `<div class="bench-tool-card ${cls}">
+    <div class="bench-tool-head">
+      <code>${escape(tc.name)}</code>${status(tc.status)}
+      ${tc.path ? `<code>${escape(tc.path)}</code>` : ""}
+      ${range ? `<span class="mono source-note">${escape(range)}</span>` : ""}
+      ${sha}
+      <span class="source-note">${formatDuration(tc.duration_ms)}</span>
+      ${badges}
+    </div>
+    ${tc.reread_overlap && tc.reread_reason ? `<p class="source-note" style="margin-top:4px;color:var(--warning)">${escape(tc.reread_reason)}</p>` : ""}
+    <div class="bench-tool-body">
+      ${tc.args_preview ? fileDetail("参数", tc.args_preview, `${ticks(tc.args_bytes ?? 0)} B`) : ""}
+      ${tc.result_preview ? fileDetail("结果 / 回执", tc.result_preview, `${ticks(tc.result_bytes ?? 0)} B`, Boolean(tc.is_error)) : ""}
+    </div>
+  </div>`;
+}
+function benchProcessView(task) {
+  const allReqs = choices(task.requests);
+  const anomCount = allReqs.filter(benchReqIsAnomalous).length;
+  const toolReqCount = allReqs.filter(r => choices(r.tool_calls).length > 0).length;
+  const filtered = allReqs.filter(r => {
+    if (state.benchFilter === "anomalies") return benchReqIsAnomalous(r);
+    if (state.benchFilter === "tools") return choices(r.tool_calls).length > 0;
+    return true;
+  });
+  const toolbar = `<div class="bench-toolbar">
+    <div class="segmented" role="group" aria-label="请求筛选">
+      <button type="button" data-bench-filter="all" aria-pressed="${state.benchFilter === "all"}">全部请求 (${allReqs.length})</button>
+      <button type="button" data-bench-filter="anomalies" aria-pressed="${state.benchFilter === "anomalies"}">仅看异常 (${anomCount})</button>
+      <button type="button" data-bench-filter="tools" aria-pressed="${state.benchFilter === "tools"}">含工具调用 (${toolReqCount})</button>
+    </div>
+    <button type="button" class="subtle-button" data-action="bench-toggle-expand">${state.benchExpandAll ? "全部收起" : "全部展开"}</button>
+  </div>`;
+  const rows = filtered.map(req => {
+    const tcs = choices(req.tool_calls);
+    const rereads = tcs.filter(tc => tc.reread_overlap).length;
+    const schemaErrs = tcs.filter(tc => tc.schema_error).length;
+    const flags = [
+      req.cache_dropped ? '<span class="bench-badge danger">缓存跌落</span>' : "",
+      req.compacted ? '<span class="bench-badge warn">压缩</span>' : "",
+      rereads ? `<span class="bench-badge warn">重读 ×${rereads}</span>` : "",
+      (req.retained_args_rewritten || 0) > 0 ? `<span class="bench-badge danger">参数折叠 ×${req.retained_args_rewritten}</span>` : "",
+      schemaErrs ? `<span class="bench-badge danger">Schema ×${schemaErrs}</span>` : "",
+      req.status === "error" || req.status === "failed" ? '<span class="bench-badge danger">失败</span>' : ""
+    ].filter(Boolean).join(" ");
+    const open = state.benchExpandAll || (state.benchFilter === "anomalies");
+    const b = req.breakdown || {};
+    return `<details ${open ? "open" : ""}>
+      <summary>
+        <span class="trace-title">
+          <strong>请求 #${req.index}</strong>
+          <span>in ${ticks(req.input_tokens ?? 0)} (${signedDelta(req.delta_input_tokens ?? 0)})</span>
+          <span>cache ${req.cache_counted ? pct(req.cache_hit_rate) : "—"}</span>
+          <span>out ${ticks(req.output_tokens ?? 0)}${req.reasoning_tokens ? ` · think ${ticks(req.reasoning_tokens)}` : ""}</span>
+          <span>${tcs.length} 工具</span>
+          <span>${formatDuration(req.duration_ms)}${req.ttft_ms ? ` · TTFT ${formatDuration(req.ttft_ms)}` : ""}</span>
+          ${flags}
+        </span>
+        ${benchCompBar(b)}
+      </summary>
+      <div class="trace-detail">
+        ${req.error ? `<p class="load-warning">${escape(req.error)}</p>` : ""}
+        <div class="bench-req-meta">
+          <span>状态 ${status(req.status)}</span>
+          <span>cached ${ticks(req.cached_input_tokens ?? 0)}</span>
+          <span>uncached ${ticks(req.uncached_input_tokens ?? 0)}</span>
+          ${req.cache_write_input_tokens ? `<span>cache_write ${ticks(req.cache_write_input_tokens)}</span>` : ""}
+          <span>system ${ticks(b.system ?? 0)}</span>
+          <span>tools ${ticks(b.tools ?? 0)}</span>
+          <span>files ${ticks(b.files ?? 0)}</span>
+          <span>results ${ticks(b.results ?? 0)}</span>
+          <span>chat ${ticks(b.chat ?? 0)}</span>
+          ${req.message_count ? `<span>msgs ${req.message_count}</span>` : ""}
+        </div>
+        ${req.reasoning_preview ? fileDetail("思考过程", req.reasoning_preview, `${ticks(req.reasoning_chars ?? 0)} chars`) : ""}
+        ${req.assistant_preview ? fileDetail("模型输出", req.assistant_preview, `${ticks(req.assistant_chars ?? 0)} chars`) : ""}
+        ${tcs.length ? `<div class="bench-tool-list">${tcs.map(benchToolCard).join("")}</div>` : (!req.assistant_preview && !req.reasoning_preview ? '<p class="source-note">仅含 Token 计量（导入记录无逐工具明细）</p>' : "")}
+      </div>
+    </details>`;
+  }).join("");
+  return `<section class="wide-panel">${heading("白盒逐请求轨迹")}${toolbar}<div class="trace-list">${rows || '<p class="source-note">当前筛选条件下无请求记录。</p>'}</div></section>`;
+}
+function benchScoresDetailView(task) {
+  const card = task.scorecard || {};
+  const checks = choices(task.checks);
+  const checkRows = checks.length ? checks.map(c =>
+    `<div class="check-row" style="cursor:default"><span><span class="check-name">${escape(c.name)}</span>${c.finding ? `<span class="check-note">${escape(c.finding)}</span>` : ""}</span>${status(c.status)}<span></span></div>`
+  ).join("") : '<p class="source-note" style="padding:12px 16px">无细分校验项</p>';
+  const shares = Object.entries(card.shares || {}).sort((a, b) => b[1] - a[1])
+    .map(([k, v]) => `<tr><th>${escape(k)}</th><td>${pct(v)}</td></tr>`).join("");
+  return `<div class="review-grid">
+    <section class="score-body">
+      ${heading(`外部 / 内置判卷 · ${task.checks_total ? `${task.checks_passed} / ${task.checks_total}` : statusLabels[task.grader_status] || "—"}`)}
+      <div class="check-list">${checkRows}</div>
+      ${task.grader_log ? `<div style="padding:0 12px 12px">${fileDetail("判卷原始输出", task.grader_log, `${ticks(task.grader_log.length)} B`, task.grader_status !== "passed")}</div>` : ""}
+    </section>
+    <aside class="evidence">
+      <header class="evidence-top"><p class="evidence-label">Magpie 上下文评分细项</p><div class="inline-result"><h2>${card.score ?? 0} / 100 · ${escape(card.grade || "—")}</h2><span class="bench-badge ${scoreTone(card.score_128k ?? 0)}">128K: ${card.score_128k ?? 0}/100</span></div></header>
+      <div class="evidence-inner">
+        <table class="compare-table">
+          <tbody>
+            <tr><th>上下文窗口</th><td>${ticks(card.window ?? 200000)}</td></tr>
+            <tr><th>缓存命中率</th><td>${card.cache_counted ? pct(card.cache_rate) : "未回报（中性）"}</td></tr>
+            <tr><th>起始基线中位</th><td>${ticks(card.baseline ?? 0)} tok</td></tr>
+            <tr><th>单轮增长中位</th><td>${ticks(card.growth ?? 0)} tok</td></tr>
+            <tr><th>Prompt 中位 / P90</th><td>${ticks(card.median_prompt ?? 0)} / ${ticks(card.p90_prompt ?? 0)}</td></tr>
+            <tr><th>峰值占窗率</th><td>${pct(card.peak_fill ?? 0)}</td></tr>
+            <tr><th>压缩次数</th><td>${card.compacts ?? 0}</td></tr>
+            <tr><th>请求错误率</th><td>${card.errors ?? 0} / ${card.calls ?? 0}</td></tr>
+            ${shares}
+          </tbody>
+        </table>
+      </div>
+    </aside>
+  </div>`;
+}
+function benchFilesView(task) {
+  const files = choices(task.file_changes);
+  if (!files.length) return `<section class="wide-panel">${heading("文件变更")}<p class="source-note">无已记录的工作区文件变更。</p></section>`;
+  const items = files.map(f => {
+    const meta = `${f.status} · ${ticks(f.bytes ?? 0)} B${f.sha256 ? ` · ${f.sha256.slice(0, 12)}…` : ""}`;
+    return f.preview ? fileDetail(f.path, f.preview, meta) : `<div class="source-details" style="padding:7px 9px;font-size:12px"><code>${escape(f.path)}</code> <span class="meta">${escape(meta)}</span></div>`;
+  }).join("");
+  return `<section class="wide-panel">${heading(`工作区文件变更 · ${files.length}`)}<div class="fixture-list">${items}</div></section>`;
+}
+function benchTaskPromptView(task) {
+  return `<section class="wide-panel">${heading("题目原文")}
+    <p class="source-note" style="margin-bottom:10px">Session <code>${escape(task.session_id || "—")}</code> · Model <code>${escape(task.model || benchReport.model || "—")}</code> · Suite <code>${escape(task.suite || "—")}</code></p>
+    ${task.prompt ? `<pre class="task-copy" lang="en">${escape(task.prompt)}</pre>` : '<p class="source-note">未附带题目原文（传入 --fixtures 可附带 prompt.md）。</p>'}
+  </section>`;
+}
+function benchTaskDetailView(index) {
+  const task = benchReport.tasks[index];
+  if (!task) return benchOverviewView();
+  const card = task.scorecard || {};
+  const d = task.diagnostics || {};
+  const intro = taskHeader(`${escape((task.suite || "BENCH").toUpperCase())} / ${escape((task.arm || "ALVA").toUpperCase())} · TRIAL #${task.trial || 1}`, escape(task.task_id));
+  const checkScore = task.checks_total > 0 ? `<span class="score">${task.checks_passed} <span>/ ${task.checks_total}</span></span>` : `<span class="score">${card.score ?? 0} <span>/ 100</span></span>`;
+  const surface = `<section class="run-surface">
+    <div class="run-metrics">
+      <dl class="grade"><dt>${task.checks_total > 0 ? "判卷通过" : "上下文评分"}</dt><dd>${checkScore}${status(task.status)}</dd></dl>
+      <dl class="metrics">
+        <div><dt>Magpie 评分</dt><dd>${card.score ?? 0} <span>/ 100 · ${escape(card.grade || "")}</span></dd></div>
+        <div><dt>128K 基准</dt><dd>${card.score_128k ?? 0} <span>/ 100</span></dd></div>
+        <div><dt>缓存命中</dt><dd>${card.cache_counted ? pct(card.cache_rate) : "—"}</dd></div>
+        <div><dt>总 Token</dt><dd>${ticks(d.total_tokens ?? 0)}</dd></div>
+      </dl>
+    </div>
+    ${benchScoreBars(card)}
+    ${benchTagsRow(card)}
+    <div class="bench-diag-strip">
+      <span>请求 <strong>${d.total_requests ?? 0}</strong></span>
+      <span>工具 <strong>${d.tool_calls ?? 0}</strong></span>
+      <span>输入/输出/思考 <strong>${ticks(d.input_tokens ?? 0)} / ${ticks(d.output_tokens ?? 0)} / ${ticks(d.reasoning_tokens ?? 0)}</strong></span>
+      <span>缓存跌落 <strong style="${d.cache_drops ? "color:var(--danger)" : ""}">${d.cache_drops ?? 0}</strong></span>
+      <span>重复读取 <strong style="${d.reread_count ? "color:var(--warning)" : ""}">${d.reread_count ?? 0}</strong></span>
+      <span>context_read <strong>${d.context_read_count ?? 0}</strong></span>
+      <span>Schema 错 <strong style="${d.schema_errors ? "color:var(--danger)" : ""}">${d.schema_errors ?? 0}</strong></span>
+      <span>参数折叠 <strong style="${d.retained_rewrites ? "color:var(--danger)" : ""}">${d.retained_rewrites ?? 0}</strong></span>
+      <span>耗时 <strong>${formatDuration(task.duration_ms)}</strong></span>
+    </div>
+    ${task.error ? `<div class="run-foot"><p class="load-warning" style="margin:0">${escape(task.error)}</p></div>` : ""}
+  </section>`;
+  const tabKey = ["process", "scores", "files", "task"].includes(state.tab) ? state.tab : "process";
+  state.tab = tabKey;
+  const views = {process: benchProcessView, scores: benchScoresDetailView, files: benchFilesView, task: benchTaskPromptView};
+  return intro + surface + tabHeader([["process", "详细过程"], ["scores", "评分与判据"], ["files", `文件变更 (${choices(task.file_changes).length})`], ["task", "题目"]])
+    + tabPanel(views[tabKey](task));
+}
 function render() {
   const recordSummary = records ? `${recordSource === "bundled" ? "附带 " : "已打开 "}${records.runs.length} 条记录` : "暂未打开记录";
   const kittyCount = comparisonSlots.kitty.filter(slot => slot.records).length;
-  tasks.innerHTML = taskButton("t06", "T06 · 工具编排", "生成发布报告", recordSummary)
+  let benchNav = "";
+  if (benchReport) {
+    const s = benchReport.summary || {};
+    benchNav = taskButton("bench-overview", "AGENT BENCH · 总览", "逐题评分矩阵", `${s.passed ?? 0}/${s.total_tasks ?? 0} 通过 · Magpie ${s.scorecard?.score ?? 0}/100`)
+      + benchReport.tasks.map((task, i) => taskButton(`bench:${i}`, `${escape(task.suite || "bench")} · ${escape(task.arm || "alva")}`, escape(task.task_id),
+        `${statusLabels[task.status] ?? task.status} · ${task.scorecard?.score ?? 0}/100 · ${task.diagnostics?.total_requests ?? 0} req`)).join("")
+      + '<div class="catalog-divider"></div>';
+  }
+  tasks.innerHTML = benchNav
+    + taskButton("t06", "T06 · 工具编排", "生成发布报告", recordSummary)
     + taskButton("kitty", "SWE-Atlas QnA · 架构理解", "追踪 kitty 远程命令", kittyCount ? `${kittyCount} 份本地试次` : "待评估");
+  if (benchReport && state.task === "bench-overview") {
+    workbench.innerHTML = benchOverviewView();
+    return;
+  }
+  if (benchReport && state.task.startsWith("bench:")) {
+    workbench.innerHTML = benchTaskDetailView(Number(state.task.slice(6)));
+    return;
+  }
   if (state.task === "kitty") {
     const intro = taskHeader("SWE-ATLAS QNA / KITTY", "追踪 kitty 远程命令");
     if (state.comparison === "local") {
@@ -1363,11 +1733,24 @@ function selectTab(key) {
 function handleClick(event) {
   const button = event.target.closest("button");
   if (!button) return;
-  const {task, run, tab, check, action, side} = button.dataset;
-  if (task) {
-    Object.assign(state, {task, tab: "scores", check: task === "t06" ? "release_blockers" : kittyCriteria[0].id, comparison: ""});
+  const {task, run, tab, check, action, side, benchFilter} = button.dataset;
+  if (benchFilter) {
+    state.benchFilter = benchFilter;
     render();
-    tasks.querySelector(`[data-task="${task}"]`).focus({preventScroll: true});
+    workbench.querySelector(`[data-bench-filter="${benchFilter}"]`)?.focus({preventScroll: true});
+    return;
+  }
+  if (action === "bench-toggle-expand") {
+    state.benchExpandAll = !state.benchExpandAll;
+    render();
+    workbench.querySelector('[data-action="bench-toggle-expand"]')?.focus({preventScroll: true});
+    return;
+  }
+  if (task) {
+    const nextTab = task.startsWith("bench:") ? "process" : "scores";
+    Object.assign(state, {task, tab: nextTab, check: task === "t06" ? "release_blockers" : kittyCriteria[0].id, comparison: "", benchFilter: "all", benchExpandAll: false});
+    render();
+    tasks.querySelector(`[data-task="${task}"]`)?.focus({preventScroll: true});
   }
   if (run != null) {
     changeRun(Number(run));
@@ -1477,12 +1860,20 @@ fileInput.addEventListener("change", async () => {
   const generation = ++loadGeneration;
   try {
     if (file.size > reportSizeLimit) throw new Error("file too large");
-    const parsed = parseOpened(JSON.parse(await file.text()));
+    const raw = JSON.parse(await file.text());
+    if (raw?.kind === "agent-bench") {
+      const parsedBench = parseBenchReport(raw);
+      if (generation !== loadGeneration) return;
+      setNotice("");
+      useBenchReport(parsedBench, file.name);
+      return;
+    }
+    const parsed = parseOpened(raw);
     if (generation !== loadGeneration) return;
     setNotice("");
     useRecords(parsed, "local", file.name);
   } catch {
-    if (generation === loadGeneration) setNotice("无法打开记录。请选择不超过 32 MiB 的 T06 审计 JSON 文件。");
+    if (generation === loadGeneration) setNotice("无法打开记录。请选择不超过 32 MiB 的 T06 审计或 agent-bench JSON 文件。");
   }
 });
 start();

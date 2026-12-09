@@ -74,3 +74,57 @@ func TestSaveKeepsAuditProjectionInertAndNeverOverwrites(t *testing.T) {
 		t.Fatal("second export changed the existing workbench", err)
 	}
 }
+
+func TestSaveBenchEmbedsEscapedReportAndNeverOverwrites(t *testing.T) {
+	const hostilePrompt = `</script><script>alert(1)</script>`
+	report := developer.BenchReport{
+		Version:       1,
+		Kind:          "agent-bench",
+		Mode:          "explicit-run",
+		Model:         "test-model",
+		ContextWindow: 200_000,
+		Tasks: []developer.BenchTaskResult{{
+			TaskID: "durable-job-queue",
+			Suite:  "coding-medium",
+			Arm:    "alva",
+			Trial:  1,
+			Status: "passed",
+			Prompt: hostilePrompt,
+			Requests: []developer.BenchRequestTrace{{
+				Index:             1,
+				Status:            "passed",
+				InputTokens:       3000,
+				CachedInputTokens: 2700,
+				CacheCounted:      true,
+				CacheHitRate:      0.9,
+				OutputTokens:      200,
+				TotalTokens:       3200,
+			}},
+		}},
+	}
+	developer.FinalizeBenchReport(&report)
+
+	path := filepath.Join(t.TempDir(), "bench.html")
+	if err := SaveBench(path, &report); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(data), hostilePrompt) {
+		t.Fatal("unescaped closing script tag leaked into exported bench HTML")
+	}
+	_, raw, found := strings.Cut(string(data), benchMarker)
+	encoded, _, ended := strings.Cut(raw, `</script>`)
+	var decoded developer.BenchReport
+	if !found || !ended || json.Unmarshal([]byte(encoded), &decoded) != nil {
+		t.Fatal("embedded bench JSON missing or invalid")
+	}
+	if len(decoded.Tasks) != 1 || decoded.Tasks[0].Prompt != hostilePrompt || decoded.Tasks[0].Scorecard.Score != 100 {
+		t.Fatalf("unexpected decoded bench report: %+v", decoded.Tasks[0])
+	}
+	if err := SaveBench(path, &report); !errors.Is(err, os.ErrExist) {
+		t.Fatalf("expected os.ErrExist on overwrite attempt, got %v", err)
+	}
+}

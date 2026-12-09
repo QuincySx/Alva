@@ -97,14 +97,23 @@ func RunCLI(ctx context.Context, args []string, input io.Reader, stdout, stderr 
 	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
 		fmt.Fprintln(stdout, "alva developer test|eval|tools|agent --config FILE [--run] [--secrets-stdin]\n  test: model integration contracts\n  eval: versioned task quality\n  tools: workspace tool workflows with baselines\n  agent: multi-turn workspace task with artifact checks")
 		fmt.Fprintln(stdout, "alva developer agent-compare LEFT_FILE RIGHT_FILE\n  agent-compare: offline comparison of two explicit Agent audit reports")
+		fmt.Fprintln(stdout, "alva developer bench --config FILE --tasks LIST [--fixtures DIR] [--run] [--grader-docker] [--out FILE]\n  bench: per-task white-box agent evaluation with Magpie-compatible scoring")
+		fmt.Fprintln(stdout, "alva developer bench-import --pi-bench-dir DIR [--fixtures DIR] [--out FILE]\n  bench-import: import existing pi_bench results into a white-box BenchReport")
+		fmt.Fprintln(stdout, "alva developer workbench-export --in REPORT.json --out WORKBENCH.html\n  workbench-export: export a BenchReport or T06 audit JSON to a standalone HTML workbench")
 		return nil
 	}
 	if args[0] == "agent-compare" {
 		return runAuditCompareCLI(args[1:], stdout)
 	}
+	if args[0] == "bench" {
+		return runBenchCLI(ctx, args[1:], input, stdout, stderr)
+	}
+	if args[0] == "bench-import" {
+		return runBenchImportCLI(args[1:], stdout, stderr)
+	}
 	mode := Mode(args[0])
 	if mode != Test && mode != Evaluate && mode != EvaluateTools && mode != EvaluateAgent {
-		return errors.New("developer mode must be test, eval, tools, agent or agent-compare")
+		return errors.New("developer mode must be test, eval, tools, agent, agent-compare, bench or bench-import")
 	}
 	args = args[1:]
 	flags := flag.NewFlagSet("alva developer "+string(mode), flag.ContinueOnError)

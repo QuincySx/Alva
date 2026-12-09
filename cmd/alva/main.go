@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -45,6 +47,9 @@ func main() {
 
 func run(ctx context.Context, args []string, input io.Reader, output, diagnostics io.Writer) (runErr error) {
 	if len(args) > 0 && args[0] == "developer" {
+		if len(args) > 1 && args[1] == "workbench-export" {
+			return runDeveloperWorkbenchExportCLI(args[2:], output, diagnostics)
+		}
 		return developer.RunCLI(ctx, args[1:], input, output, diagnostics)
 	}
 	flags := flag.NewFlagSet("alva", flag.ContinueOnError)
@@ -182,7 +187,9 @@ func run(ctx context.Context, args []string, input io.Reader, output, diagnostic
 			return err
 		}
 		key := strings.TrimSuffix(strings.TrimSuffix(rawKey, "\n"), "\r")
-		liveConfig = provider.Config{Endpoint: *endpoint, Model: *model, APIKey: key}
+		var sessionNonce [12]byte
+		_, _ = rand.Read(sessionNonce[:])
+		liveConfig = provider.Config{Endpoint: *endpoint, Model: *model, APIKey: key, Headers: map[string]string{"X-Session-ID": "alva-cli-" + hex.EncodeToString(sessionNonce[:])}}
 		liveModel, err = provider.Build(provider.Kind(*providerKind), liveConfig)
 		if err != nil {
 			return err
@@ -225,6 +232,13 @@ func run(ctx context.Context, args []string, input io.Reader, output, diagnostic
 		native, err = openCLISession(ctx, repository, *sessionID)
 		if err != nil {
 			return err
+		}
+		if *live {
+			liveConfig.Headers = map[string]string{"X-Session-ID": native.ID()}
+			liveModel, err = provider.Build(provider.Kind(*providerKind), liveConfig)
+			if err != nil {
+				return err
+			}
 		}
 		fmt.Fprintln(diagnostics, "Native Go session:", native.ID(), "(durable typed records; original artifact bytes retained)")
 	}

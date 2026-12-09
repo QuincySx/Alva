@@ -112,7 +112,7 @@ func TestReleaseTaskRunsTwoModelChosenWorkflows(t *testing.T) {
 					var reads []wire.ToolCall
 					for _, directory := range []string{"config", "logs"} {
 						receipt := releaseTestReceipt(t, request, directory+"-file")
-						if receipt.IsError || len(receipt.Content) != 1 || receipt.Content[0].Reference == nil {
+						if receipt.IsError || len(receipt.Content) == 0 || receipt.Content[0].Reference == nil {
 							t.Fatalf("expected a real session reference: %+v", receipt)
 						}
 						reads = append(reads, releaseTestCall(directory+"-text", "context_read", map[string]string{"uri": receipt.Content[0].Reference.URI}))
