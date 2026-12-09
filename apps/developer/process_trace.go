@@ -412,7 +412,7 @@ func (r *ProcessRecorder) OnEvent(event abi.Event) error {
 			} else {
 				entry.Status = "passed"
 			}
-			if entry.Name == "edit_files" {
+			if entry.Name == "edit_files" || entry.Name == "write_files" {
 				// A failed batch can still have an applied prefix.
 				var batch struct {
 					Files []struct {

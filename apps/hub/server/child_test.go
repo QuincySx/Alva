@@ -56,9 +56,9 @@ func TestHTTPNativeChildApprovalAndColdTypedInspector(t *testing.T) {
 		delta := map[string]any{"content": "actual final response"}
 		finish := "stop"
 		if last.Role != "tool" {
-			name, callID, args := "agent", "root-spawn", `{"task":"HTTP-CHILD-WRITE","tools":["write_file"],"timeout_ms":30000,"max_iterations":4}`
+			name, callID, args := "agent", "root-spawn", `{"task":"HTTP-CHILD-WRITE","tools":["write_files"],"timeout_ms":30000,"max_iterations":4}`
 			if strings.Contains(string(last.Content), "HTTP-CHILD-WRITE") {
-				name, callID, args = "write_file", "child-write", `{"path":"http-child.txt","content":"actual child file"}`
+				name, callID, args = "write_files", "child-write", `{"files":[{"path":"http-child.txt","content":"actual child file"}]}`
 			}
 			delta = map[string]any{"tool_calls": []any{map[string]any{"index": 0, "id": callID, "type": "function", "function": map[string]any{"name": name, "arguments": args}}}}
 			finish = "tool_calls"
@@ -82,7 +82,7 @@ func TestHTTPNativeChildApprovalAndColdTypedInspector(t *testing.T) {
 	}
 	body(t, f.request(t, "POST", prefix+"/approvals/"+spawn.ID+"/decision", []byte(`{"allow":true}`), nil), 200)
 	child := httpApproval(t, f, root.ID)
-	if child.SessionID == spawn.SessionID || child.ToolName != "write_file" {
+	if child.SessionID == spawn.SessionID || child.ToolName != "write_files" {
 		t.Fatal("child identity or approval lost")
 	}
 	body(t, f.request(t, "POST", "/v1/sessions/"+foreign.ID+"/approvals/"+child.ID+"/decision", []byte(`{"allow":true}`), nil), 409)

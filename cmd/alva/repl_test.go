@@ -129,9 +129,9 @@ func TestDirectREPLAskApprovesOnlyActualGuardedWriteAndRetainsRunner(t *testing.
 		finish := "stop"
 		delta := map[string]any{"content": "actual direct write completed"}
 		if calls.Add(1) == 1 {
-			args, _ := json.Marshal(map[string]string{"path": "approved.txt", "content": "approved direct bytes"})
+			args, _ := json.Marshal(map[string]any{"files": []map[string]string{{"path": "approved.txt", "content": "approved direct bytes"}}})
 			finish = "tool_calls"
-			delta = map[string]any{"tool_calls": []any{map[string]any{"index": 0, "id": "direct-approved-call", "type": "function", "function": map[string]string{"name": "write_file", "arguments": string(args)}}}}
+			delta = map[string]any{"tool_calls": []any{map[string]any{"index": 0, "id": "direct-approved-call", "type": "function", "function": map[string]string{"name": "write_files", "arguments": string(args)}}}}
 		}
 		data, _ := json.Marshal(map[string]any{"choices": []any{map[string]any{"index": 0, "delta": delta, "finish_reason": finish}}})
 		w.Header().Set("Content-Type", "text/event-stream")

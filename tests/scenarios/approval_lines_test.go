@@ -17,7 +17,7 @@ func TestAlvaApprovalLeavesAllowedAndDeniedLines(t *testing.T) {
 	t.Parallel()
 	workspace := t.TempDir()
 	model := newFakeModel(t, provider.OpenAIChatKind,
-		call("c-edit", "write_file", `{"path":"a.go","content":"package a"}`),
+		call("c-edit", "write_files", `{"files":[{"path":"a.go","content":"package a"}]}`),
 		call("c-shell", "execute_shell", `{"command":"printf hi"}`),
 		text("done"),
 	)

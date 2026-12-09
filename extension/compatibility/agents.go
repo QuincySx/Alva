@@ -48,7 +48,7 @@ func parseAgent(data []byte) (subagent.Template, error) {
 	}
 	// These map names, not capabilities. NativeChildFactory still intersects
 	// requested names with the actual direct-parent Tool instances and binders.
-	aliases := map[string]string{"Read": "read_file", "Write": "write_file", "Edit": "edit_file", "Grep": "search_files"}
+	aliases := map[string]string{"Read": "read_file", "Write": "write_files", "Edit": "edit_files", "Grep": "search_files"}
 	var tools []string
 	if raw.Tools != "" {
 		for _, name := range strings.Split(raw.Tools, ",") {

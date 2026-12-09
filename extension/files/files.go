@@ -23,25 +23,36 @@ type fileTool struct {
 }
 
 func FileTools(workspace *workspacefs.Workspace, guard *security.Guard, backend agentcontext.ReferenceBackend, sessionID string) []abi.Tool {
+	return nativeTools(workspace, guard, backend, sessionID, "read_file", writeFiles, editFiles, "list_directory", "search_files")
+}
+
+// SingleFileTools supplies the original path-at-a-time contract for explicit integrations.
+func SingleFileTools(workspace *workspacefs.Workspace, guard *security.Guard, backend agentcontext.ReferenceBackend, sessionID string) []abi.Tool {
+	return nativeTools(workspace, guard, backend, sessionID, "read_file", "write_file", "edit_file", "list_directory", "search_files")
+}
+
+func nativeTools(workspace *workspacefs.Workspace, guard *security.Guard, backend agentcontext.ReferenceBackend, sessionID string, names ...string) []abi.Tool {
 	var out []abi.Tool
-	for _, name := range []string{"read_file", "write_file", "edit_file", "list_directory", "search_files", batchToolName} {
+	for _, name := range names {
 		out = append(out, &fileTool{name, workspace, guard, backend, sessionID})
 	}
 	return out
 }
 func (t fileTool) Name() string { return t.kind }
 func (t fileTool) Description() string {
-	const batchFiles = " Group independent file changes in one edit_files call when available, otherwise send one call per file in the same response."
+	const batchUsage = " Group independent files in one call. For independent edits and full writes, send both tools in the same response. Stops on the first failure; check per-file statuses before retrying."
 	switch t.kind {
-	case batchToolName:
-		return "Submit independent changes to several files in one call. For each path supply edits for exact replacements or content for a new file or full rewrite. Entries run in order, stopping on failure. Earlier writes remain. Check each status before retrying. Submit dependent changes after inspecting the prerequisite result."
+	case editFiles:
+		return "Replace exact text in one or more existing UTF-8 files. Group disjoint replacements for each path in edits. Set all to replace repeated matches. Success includes hashes and a verified excerpt for localized changes." + batchUsage
+	case writeFiles:
+		return "Create or fully overwrite one or more UTF-8 files. Supply path and complete content per file. Use edit_files for targeted changes. Successful writes return a receipt; use the content already in context." + batchUsage
 	case "read_file":
 		return fmt.Sprintf("Read a UTF-8 file. Pass only path to read a whole file (up to %d bytes or %d lines) along with its sha256 reference. For partial reads, choose lines (start_line, max_lines) or bytes (offset, limit). Resume from next_line or next_offset respectively. Use read_file (not context_read) to page workspace files.", maxReadBytes, maxReadLines)
 	case "write_file":
-		return "Atomically write UTF-8 content for new files or full rewrites, retaining a backup of prior text. Use edit_file for targeted changes." + batchFiles +
+		return "Atomically write UTF-8 content for new files or full rewrites, retaining a backup of prior text. Use edit_file for targeted changes." +
 			" Success reports resulting_sha256 (plus previous_sha256 and changed_range when overwriting). Do not re-read a file whose content you already have in context."
 	case "edit_file":
-		return "Replace exact text in an existing UTF-8 file and retain a session backup. Pass old and new for one edit (all=true for multiple matches). Group disjoint changes to the same file in one atomic call using the edits array." + batchFiles +
+		return "Replace exact text in an existing UTF-8 file and retain a session backup. Pass old and new for one edit (all=true for multiple matches). Group disjoint changes to the same file in one atomic call using the edits array." +
 			" Success reports previous_sha256, resulting_sha256, replacements, changed_range, and for localized edits a compact verified_excerpt. If previous_sha256 matches a version already read in full, unchanged bytes need not be re-read."
 	case "list_directory":
 		return "List up to 256 immediate entries with names, types and regular-file sizes in bytes. No file contents are opened."
@@ -51,8 +62,10 @@ func (t fileTool) Description() string {
 }
 func (t fileTool) ParametersSchema() json.RawMessage {
 	switch t.kind {
-	case batchToolName:
-		return json.RawMessage(batchSchema)
+	case editFiles:
+		return json.RawMessage(editFilesSchema)
+	case writeFiles:
+		return json.RawMessage(writeFilesSchema)
 	case "read_file":
 		return json.RawMessage(fmt.Sprintf(`{"type":"object","properties":{"path":{"type":"string","minLength":1,"maxLength":4096},"offset":{"type":"integer","description":"Starting byte offset (0-based).","minimum":0},"limit":{"type":"integer","description":"Maximum bytes to return.","minimum":1,"maximum":%d},"start_line":{"type":"integer","description":"First line to read (1-based).","minimum":1},"max_lines":{"type":"integer","description":"Maximum lines to return.","minimum":1,"maximum":%d}},"required":["path"],"additionalProperties":false}`, maxReadBytes, maxReadLines))
 	case "list_directory":
@@ -166,7 +179,7 @@ func (t fileTool) DescribeEffect(call wire.ToolCall) abi.Effect {
 		access = abi.AccessWrite
 		kind = abi.EffectWrite
 	}
-	if t.kind == batchToolName {
+	if isBatchTool(t.kind) {
 		changes, err := t.batchChanges(call)
 		if err != nil {
 			return abi.Effect{Kind: abi.EffectUnknown, Description: "Invalid multi-file change"}
@@ -184,5 +197,5 @@ func (t fileTool) DescribeEffect(call wire.ToolCall) abi.Effect {
 	return abi.Effect{Kind: kind, Description: t.Description(), Resources: []abi.ResourceClaim{{Resource: args.Path, Access: access}}}
 }
 func (t fileTool) IsReadOnly(wire.ToolCall) bool {
-	return t.kind != "write_file" && t.kind != "edit_file" && t.kind != batchToolName
+	return t.kind != "write_file" && t.kind != "edit_file" && !isBatchTool(t.kind)
 }

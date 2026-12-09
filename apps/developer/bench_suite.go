@@ -392,7 +392,11 @@ func runSingleBenchTask(ctx context.Context, cfg BenchSuiteConfig, spec BenchTas
 	}
 
 	tools := builder.DeclaredTools()
-	for _, tool := range filetools.FileTools(ws, guard, refs, sessionID) {
+	catalog := filetools.FileTools
+	if spec.GraderKind == "builtin-t06" {
+		catalog = filetools.SingleFileTools
+	}
+	for _, tool := range catalog(ws, guard, refs, sessionID) {
 		builder.Tool(tool)
 		tools = append(tools, tool)
 	}

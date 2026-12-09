@@ -183,6 +183,14 @@ func TestToolEventsCarryTheAlvaDisplayOfEachBuiltIn(t *testing.T) {
 	if d := start.Display; d.Kind != engine.ToolEdit || *d.Added != 2 || d.Removed != nil || d.Diff.Old != "" {
 		t.Fatalf("whole-file write display: %+v", d)
 	}
+	start, _, _ = runNamedToolCall(t, "write_files", `{"files":[{"path":"n.go","content":"x\ny\n"}]}`, textResult(`{}`))
+	if start.Display.Files != 1 || start.Display.Path != "n.go" || start.Display.Diff == nil || start.Display.Diff.New != "x\ny\n" {
+		t.Fatal(start.Display)
+	}
+	start, _, _ = runNamedToolCall(t, "edit_files", `{"files":[{"path":"n.go","edits":[{"old":"x","new":"y"}]}]}`, textResult(`{}`))
+	if start.Display.Path != "n.go" || start.Display.Diff == nil || !start.Display.Diff.Partial || start.Display.Diff.Old != "x" {
+		t.Fatal(start.Display)
+	}
 	start, _, _ = runNamedToolCall(t, "edit_files", `{"files":[{"path":"a","content":"x"},{"path":"b","edits":[{"old":"y","new":"z"}]}]}`, textResult(`{}`))
 	if d := start.Display; d.Kind != engine.ToolEdit || d.Files != 2 || d.Path != "" {
 		t.Fatalf("batch file edit display: %+v", d)

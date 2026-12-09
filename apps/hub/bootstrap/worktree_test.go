@@ -47,8 +47,8 @@ func TestManagedWorktreeActualWorkerWriteAndExplicitDurableAdoption(t *testing.T
 		var delta map[string]any
 		finish := "stop"
 		if calls.Add(1) == 1 {
-			args, _ := json.Marshal(map[string]string{"path": "tracked.txt", "content": "actual isolated edit\n"})
-			delta = map[string]any{"tool_calls": []any{map[string]any{"index": 0, "id": "actual-write", "type": "function", "function": map[string]any{"name": "write_file", "arguments": string(args)}}}}
+			args, _ := json.Marshal(map[string]any{"files": []map[string]string{{"path": "tracked.txt", "content": "actual isolated edit\n"}}})
+			delta = map[string]any{"tool_calls": []any{map[string]any{"index": 0, "id": "actual-write", "type": "function", "function": map[string]any{"name": "write_files", "arguments": string(args)}}}}
 			finish = "tool_calls"
 		} else {
 			delta = map[string]any{"content": "Worker wrote only its isolated workspace"}

@@ -54,7 +54,7 @@ func TestPlanModeRealGuardReadWriteAndExplicitAskRestoration(t *testing.T) {
 			}
 			reply(w, "read-call", "read_file", `{"path":"source.txt"}`, "")
 		case 2:
-			reply(w, "write-call", "write_file", `{"path":"result.txt","content":"only after explicit Ask approval"}`, "")
+			reply(w, "write-call", "write_files", `{"files":[{"path":"result.txt","content":"only after explicit Ask approval"}]}`, "")
 		case 3:
 			// The denied plan-mode write reached the model as a tool result and
 			// the plan execution carries on to a final answer.
@@ -66,7 +66,7 @@ func TestPlanModeRealGuardReadWriteAndExplicitAskRestoration(t *testing.T) {
 			if strings.Contains(string(body), "Plan mode is enabled for this entire execution") {
 				t.Error("new Ask execution retained a prior plan system policy")
 			}
-			waitReply(w, "write_file", `{"path":"result.txt","content":"only after explicit Ask approval"}`, "")
+			waitReply(w, "write_files", `{"files":[{"path":"result.txt","content":"only after explicit Ask approval"}]}`, "")
 		default:
 			waitReply(w, "", "", "Explicitly approved write completed.")
 		}
@@ -168,7 +168,7 @@ func TestPlanModeRealGuardReadWriteAndExplicitAskRestoration(t *testing.T) {
 		t.Fatal(err)
 	}
 	approval := nextApproval(t, a, p.ID)
-	if approval.ToolName != "write_file" {
+	if approval.ToolName != "write_files" {
 		t.Fatal("Ask did not restore real write approval", approval.ToolName)
 	}
 	if _, err = os.Stat(filepath.Join(p.Workspace, "result.txt")); !os.IsNotExist(err) {

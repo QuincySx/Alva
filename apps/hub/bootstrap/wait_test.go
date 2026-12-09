@@ -208,14 +208,14 @@ func TestHubWaitApprovalAndQuestion(t *testing.T) {
 		t.Run(kind, func(t *testing.T) {
 			workspace := t.TempDir()
 			var calls atomic.Int32
-			tool, args := "write_file", `{"path":"once.txt","content":"approved once"}`
+			tool, args := "write_files", `{"files":[{"path":"once.txt","content":"approved once"}]}`
 			if kind == "question" {
 				tool, args = "ask_human", `{"question":"Choose explicitly","options":[{"label":"First"},{"label":"Second"}]}`
 			}
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				attempt := calls.Add(1)
 				if kind == "approval" && attempt == 2 {
-					waitReply(w, tool, `{ "content" : "approved once", "path" : "once.txt" }`, "")
+					waitReply(w, tool, `{ "files": [{ "content" : "approved once", "path" : "once.txt" }] }`, "")
 				} else if attempt <= 2 {
 					waitReply(w, tool, args, "")
 				} else {
@@ -314,7 +314,7 @@ func TestHubWaitApprovalWithInheritedWorkspaceGrant(t *testing.T) {
 			var calls atomic.Int32
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if calls.Add(1) <= 2 {
-					waitReply(w, "edit_file", `{"path":"review.txt","old":"before approval","new":"approved edit"}`, "")
+					waitReply(w, "edit_files", `{"files":[{"path":"review.txt","edits":[{"old":"before approval","new":"approved edit"}]}]}`, "")
 					return
 				}
 				waitReply(w, "", "", "approved edit completed")

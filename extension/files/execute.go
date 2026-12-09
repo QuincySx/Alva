@@ -28,7 +28,7 @@ func (t fileTool) Execute(ctx context.Context, execution abi.ToolExecutionContex
 	if execution.SessionID != t.sessionID || filepath.Clean(execution.Workspace) != t.workspace.Directory() {
 		return wire.ToolResult{}, errors.New("file tool session/workspace differs from active execution")
 	}
-	if t.kind == batchToolName {
+	if isBatchTool(t.kind) {
 		return t.executeBatch(ctx, call)
 	}
 	args, err := decodeFile(call, t.kind)
@@ -328,7 +328,7 @@ func applyEditSpecs(previous []byte, specs []editSpec) (string, int, int, error)
 // arguments stay inline in model history so the model keeps visibility of its
 // own edits without rewriting executable tool arguments into a wrapper object.
 func IsInlineFileCall(call *wire.ToolCall) bool {
-	return call != nil && (call.Name == "write_file" || call.Name == "edit_file" || call.Name == batchToolName) && len(call.Arguments) <= maxReadBytes
+	return call != nil && (call.Name == "write_file" || call.Name == "edit_file" || isBatchTool(call.Name)) && len(call.Arguments) <= maxReadBytes
 }
 
 func diffBounds(before, after []byte) (prefix, suffix int) {
@@ -407,7 +407,7 @@ func IsInlineFileResult(name string, result *wire.ToolResult) bool {
 	if result == nil {
 		return false
 	}
-	if name == batchToolName {
+	if isBatchTool(name) {
 		return len(result.Content) == 1 && result.Content[0].Kind == wire.ContentText && len(result.Content[0].Text) <= maxReadBytes
 	}
 	if result.IsError {

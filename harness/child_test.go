@@ -101,7 +101,7 @@ func TestNativeSubagentRecursiveFactsReferencesAndDirectGrants(t *testing.T) {
 				return errors.New("child inherited parent history")
 			}
 			for _, tool := range request.Tools {
-				if tool.Name == "write_file" {
+				if tool.Name == "write_files" || tool.Name == "edit_files" {
 					return errors.New("child regained ungranted write capability")
 				}
 			}

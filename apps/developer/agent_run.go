@@ -33,8 +33,8 @@ var errReleaseTaskBudget = errors.New("agent task model request budget exhausted
 var errReleaseTaskWorkspace = errors.New("agent task workspace failed")
 
 func releaseTaskTools(ws *workspace.Workspace, guard *security.Guard, refs agentcontext.ReferenceBackend) []abi.Tool {
-	tools := filetools.FileTools(ws, guard, refs, releaseTaskSession)
-	tools = slices.DeleteFunc(tools, func(tool abi.Tool) bool { return tool.Name() == "edit_file" || tool.Name() == "edit_files" })
+	tools := filetools.SingleFileTools(ws, guard, refs, releaseTaskSession)
+	tools = slices.DeleteFunc(tools, func(tool abi.Tool) bool { return tool.Name() == "edit_file" })
 	return append(tools, agentcontext.NewReferenceReadTool(refs, releaseTaskSession))
 }
 
@@ -148,7 +148,7 @@ func releaseWorkspaceError(err error) error {
 
 func checkReleaseTaskPath(_ context.Context, _ abi.ToolExecutionContext, call wire.ToolCall) error {
 	switch call.Name {
-	case "edit_files":
+	case "edit_file", "edit_files", "write_files":
 		return &abi.ToolBlockedError{Reason: "This task permits writing only " + releaseReportPath + " with write_file"}
 	case "read_file", "list_directory", "search_files", "write_file":
 	default:

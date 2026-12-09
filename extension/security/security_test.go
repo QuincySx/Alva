@@ -32,7 +32,7 @@ func fileFixture(t *testing.T) (*workspacefs.Workspace, *security.Guard, agentco
 		t.Fatal(err)
 	}
 	tools := make(map[string]abi.Tool)
-	for _, tool := range filetools.FileTools(workspace, guard, backend, "native") {
+	for _, tool := range filetools.SingleFileTools(workspace, guard, backend, "native") {
 		tools[tool.Name()] = tool
 	}
 	return workspace, guard, backend, tools

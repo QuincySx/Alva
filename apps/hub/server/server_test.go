@@ -396,7 +396,7 @@ func TestHTTPApprovalBoundToActualRunningSession(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		if calls.Add(1) == 1 {
-			call := map[string]any{"id": "response-approval", "choices": []any{map[string]any{"index": 0, "delta": map[string]any{"tool_calls": []any{map[string]any{"index": 0, "id": "call-write", "type": "function", "function": map[string]any{"name": "write_file", "arguments": `{"path":"approved.txt","content":"approved-content"}`}}}}, "finish_reason": "tool_calls"}}}
+			call := map[string]any{"id": "response-approval", "choices": []any{map[string]any{"index": 0, "delta": map[string]any{"tool_calls": []any{map[string]any{"index": 0, "id": "call-write", "type": "function", "function": map[string]any{"name": "write_files", "arguments": `{"files":[{"path":"approved.txt","content":"approved-content"}]}`}}}}, "finish_reason": "tool_calls"}}}
 			data, _ := json.Marshal(call)
 			_, _ = fmt.Fprintf(w, "data: %s\n\ndata: [DONE]\n\n", data)
 		} else {
@@ -421,7 +421,7 @@ func TestHTTPApprovalBoundToActualRunningSession(t *testing.T) {
 		}
 		time.Sleep(time.Millisecond)
 	}
-	if len(pending) != 1 || pending[0].ToolName != "write_file" || pending[0].ArgumentsSHA256 == "" || !strings.Contains(pending[0].InputSummary, "approved.txt") {
+	if len(pending) != 1 || pending[0].ToolName != "write_files" || pending[0].ArgumentsSHA256 == "" || !strings.Contains(pending[0].InputSummary, "approved.txt") {
 		t.Fatal("missing actual argument approval")
 	}
 	path := filepath.Join(a.Workspace, "approved.txt")

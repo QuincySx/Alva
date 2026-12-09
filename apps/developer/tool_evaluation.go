@@ -75,7 +75,7 @@ var toolFixture = map[string]string{
 
 func toolCases(maxTokens uint32) []eval.Case {
 	var tools []wire.ToolDefinition
-	catalog := append(filetools.FileTools(nil, nil, nil, toolSession), agentcontext.NewReferenceReadTool(nil, toolSession))
+	catalog := append(filetools.SingleFileTools(nil, nil, nil, toolSession), agentcontext.NewReferenceReadTool(nil, toolSession))
 	for _, tool := range catalog {
 		tools = append(tools, wire.ToolDefinition{Name: tool.Name(), Description: tool.Description(), Parameters: tool.ParametersSchema()})
 	}
@@ -418,7 +418,7 @@ func openToolFixture() (string, map[string]abi.Tool, func(), error) {
 		closeFixture()
 		return "", nil, nil, err
 	}
-	items := append(filetools.FileTools(ws, guard, refs, toolSession), agentcontext.NewReferenceReadTool(refs, toolSession))
+	items := append(filetools.SingleFileTools(ws, guard, refs, toolSession), agentcontext.NewReferenceReadTool(refs, toolSession))
 	tools := make(map[string]abi.Tool, len(items))
 	for _, tool := range items {
 		tools[tool.Name()] = tool

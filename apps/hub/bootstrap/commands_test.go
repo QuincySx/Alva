@@ -32,7 +32,7 @@ func TestNativeCommandHelper(t *testing.T) {
 		if json.NewDecoder(os.Stdin).Decode(&input) != nil {
 			os.Exit(8)
 		}
-		fmt.Println(`{"permission_decision":"allow","updated_input":{"path":"effective.txt","content":"actual approved hook effect"}}`)
+		fmt.Println(`{"permission_decision":"allow","updated_input":{"files":[{"path":"effective.txt","content":"actual approved hook effect"}]}}`)
 		os.Exit(0)
 	}
 	fmt.Println("actual diagnostic output — exit0 is not parsed diagnostics")
@@ -50,7 +50,7 @@ func TestNativeHookAndDiagnosticSettingsRunOnlyAtApprovedBoundaries(t *testing.T
 				var delta map[string]any
 				finish := "stop"
 				if calls.Add(1) == 1 {
-					name, args := "write_file", `{"path":"original.txt","content":"original model input"}`
+					name, args := "write_files", `{"files":[{"path":"original.txt","content":"original model input"}]}`
 					if kind == "diagnostic" {
 						name, args = "project_diagnostics", `{"action":"run","profile_id":"fixture"}`
 					}
@@ -81,7 +81,7 @@ func TestNativeHookAndDiagnosticSettingsRunOnlyAtApprovedBoundaries(t *testing.T
 			command := hub.NativeCommand{Command: exe, Args: []string{"-test.run=^TestNativeCommandHelper$", "--"}, Env: map[string]string{"ALVA_PRODUCT_COMMAND_MODE": kind, "ALVA_PRODUCT_COMMAND_MARKER": marker}, TimeoutMS: 5000, Enabled: true, HostAccessApproved: true}
 			settings := hub.CommandSettings{}
 			if kind == "hook" {
-				settings.Hooks = []hub.HookSpec{{ID: "fixture", Event: "PreToolUse", Matcher: "write_file", NativeCommand: command}}
+				settings.Hooks = []hub.HookSpec{{ID: "fixture", Event: "PreToolUse", Matcher: "write_files", NativeCommand: command}}
 			} else {
 				settings.Diagnostics = []hub.DiagnosticSpec{{ID: "fixture", Description: "local test-only diagnostic", NativeCommand: command}}
 			}
@@ -110,7 +110,7 @@ func TestNativeHookAndDiagnosticSettingsRunOnlyAtApprovedBoundaries(t *testing.T
 			}
 			approval := nextApproval(t, a, session.ID)
 			if kind == "hook" {
-				if approval.ToolName != "write_file" || !strings.Contains(approval.InputSummary, "effective.txt") {
+				if approval.ToolName != "write_files" || !strings.Contains(approval.InputSummary, "effective.txt") {
 					t.Fatal("Hook allow or prior-input approval bypassed effective permissions", approval)
 				}
 				for _, name := range []string{"original.txt", "effective.txt"} {
@@ -162,7 +162,7 @@ func TestNativeHookAndDiagnosticSettingsRunOnlyAtApprovedBoundaries(t *testing.T
 			}
 			found := false
 			for _, record := range records {
-				if kind == "hook" && record.ToolIntent != nil && record.ToolIntent.Call.Name == "write_file" {
+				if kind == "hook" && record.ToolIntent != nil && record.ToolIntent.Call.Name == "write_files" {
 					if record.ToolIntent.DeclaredCall == nil || !strings.Contains(string(record.ToolIntent.DeclaredCall.Arguments), "original.txt") || !strings.Contains(string(record.ToolIntent.Call.Arguments), "effective.txt") {
 						t.Fatal("pre/effective facts lost")
 					}

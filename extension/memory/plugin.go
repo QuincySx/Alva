@@ -52,7 +52,7 @@ func New(config Config) (*Plugin, error) {
 			return nil, errors.New("memory directory must be one bounded relative directory name")
 		}
 		p.config = config
-		for _, fileTool := range filetools.FileTools(config.Workspace, config.Guard, config.References, config.SessionID) {
+		for _, fileTool := range filetools.SingleFileTools(config.Workspace, config.Guard, config.References, config.SessionID) {
 			p.files[fileTool.Name()] = fileTool
 		}
 		for _, name := range []string{"memory_sync", "memory_extract"} {

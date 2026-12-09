@@ -66,10 +66,10 @@ func (f *subagentFixture) serve(w http.ResponseWriter, r *http.Request) {
 		<-r.Context().Done() // thinks until its own context is cancelled
 		return
 	case strings.Contains(content, "CHILD-B"):
-		call(tool(0, "child-b-write", "write_file", `{"path":"child-b.txt","content":"from child b"}`))
+		call(tool(0, "child-b-write", "write_files", `{"files":[{"path":"child-b.txt","content":"from child b"}]}`))
 	default:
 		call(tool(0, "spawn-a", "agent", `{"task":"CHILD-A investigate","timeout_ms":60000,"max_iterations":4}`),
-			tool(1, "spawn-b", "agent", `{"task":"CHILD-B write","tools":["write_file"],"timeout_ms":60000,"max_iterations":4}`))
+			tool(1, "spawn-b", "agent", `{"task":"CHILD-B write","tools":["write_files"],"timeout_ms":60000,"max_iterations":4}`))
 	}
 	data, _ := json.Marshal(map[string]any{"id": "subagent-panel-fixture", "choices": []any{map[string]any{"index": 0, "delta": delta, "finish_reason": finish}}})
 	w.Header().Set("Content-Type", "text/event-stream")

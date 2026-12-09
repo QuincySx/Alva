@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -15,51 +16,78 @@ import (
 	"github.com/QuincySx/Alva/sdk/llm/wire"
 )
 
-func TestEditFilesMixedBatch(t *testing.T) {
-	w, _, refs, tools := fileFixture(t)
-	if err := os.WriteFile(filepath.Join(w.Directory(), "a"), []byte("one two"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	arg := `{"files":[{"path":"a","edits":[{"old":"one","new":"1"},{"old":"two","new":""}]},{"path":"b","content":"new file"},{"path":"c","content":""}]}`
-	tool := tools[batchToolName]
-	call := wire.ToolCall{ID: "call", Name: batchToolName, Arguments: json.RawMessage(arg)}
-	prep, err := toolvalidation.New().PrepareTool(t.Context(), abi.ToolPreparationContext{ActualTool: tool}, call)
-	if err != nil || prep.Result != nil {
-		t.Fatalf("valid batch schema: %+v %v", prep, err)
-	}
-	effect := tool.DescribeEffect(call)
-	if tool.IsReadOnly(call) || effect.Kind != abi.EffectWrite || len(effect.Resources) != 3 || tool.Scheduling(call).Resources[0].Access != abi.AccessWrite {
-		t.Fatalf("wrong effect or scheduling: %+v", effect)
-	}
-	result, err := executeFile(t, w, tools, batchToolName, arg)
-	var receipt struct{ Files []changeResult }
-	if err != nil || result.IsError || json.Unmarshal([]byte(result.Content[0].Text), &receipt) != nil || len(receipt.Files) != 3 {
-		t.Fatalf("batch: %+v %v", result, err)
-	}
-	for i, want := range []struct{ path, content string }{{"a", "1 "}, {"b", "new file"}, {"c", ""}} {
-		entry := receipt.Files[i]
-		if entry.Path != want.path || entry.Status != "applied" || effect.Resources[i].Resource != entry.Path || effect.Resources[i].Access != abi.AccessWrite {
-			t.Fatalf("entry %d: %+v", i, entry)
-		}
-		got, err := os.ReadFile(filepath.Join(w.Directory(), entry.Path))
-		if err != nil || string(got) != want.content {
-			t.Fatalf("file %s: %q, %v", entry.Path, got, err)
+func TestDefaultMutationCatalogAndBatchReceipts(t *testing.T) {
+	w, guard, refs, tools := fileFixture(t)
+	var mutations []string
+	for _, tool := range FileTools(w, guard, refs, "native") {
+		if !tool.IsReadOnly(wire.ToolCall{}) {
+			mutations = append(mutations, tool.Name())
 		}
 	}
-	var detail struct {
-		Backup       wire.Reference
-		Replacements int
+	if !slices.Equal(mutations, []string{writeFiles, editFiles}) {
+		t.Fatalf("default mutations %v", mutations)
 	}
-	if err := json.Unmarshal(receipt.Files[0].Receipt, &detail); err != nil || detail.Replacements != 2 {
-		t.Fatal("missing edit receipt", err)
+	for _, tc := range []struct {
+		tool, raw string
+		want      []string
+	}{
+		{writeFiles, `{"files":[{"path":"a","content":"one two"},{"path":"b","content":""}]}`, []string{"one two", ""}},
+		{writeFiles, `{"files":[{"path":"b","content":"three"}]}`, []string{"three"}},
+		{editFiles, `{"files":[{"path":"a","edits":[{"old":"one","new":"1"},{"old":"two","new":""}]},{"path":"b","edits":[{"old":"three","new":"3"}]}]}`, []string{"1 ", "3"}},
+		{editFiles, `{"files":[{"path":"b","edits":[{"old":"3","new":"4"}]}]}`, []string{"4"}},
+	} {
+		tool := tools[tc.tool]
+		call := wire.ToolCall{ID: "call", Name: tc.tool, Arguments: json.RawMessage(tc.raw)}
+		prep, err := toolvalidation.New().PrepareTool(t.Context(), abi.ToolPreparationContext{ActualTool: tool}, call)
+		if err != nil || prep.Result != nil {
+			t.Fatalf("valid schema: %+v %v", prep, err)
+		}
+		effect := tool.DescribeEffect(call)
+		if effect.Kind != abi.EffectWrite || len(effect.Resources) != len(tc.want) || tool.Scheduling(call).Resources[0].Access != abi.AccessWrite {
+			t.Fatal(effect)
+		}
+		result, err := executeFile(t, w, tools, tc.tool, tc.raw)
+		var receipt struct{ Files []changeResult }
+		if err != nil || result.IsError || json.Unmarshal([]byte(result.Content[0].Text), &receipt) != nil || len(receipt.Files) != len(tc.want) {
+			t.Fatalf("%+v %v", result, err)
+		}
+		for i, entry := range receipt.Files {
+			data, err := os.ReadFile(filepath.Join(w.Directory(), entry.Path))
+			if entry.Status != "applied" || effect.Resources[i].Resource != entry.Path || err != nil || string(data) != tc.want[i] {
+				t.Fatalf("%+v %q %v", entry, data, err)
+			}
+		}
+		if tc.tool == editFiles && len(tc.want) == 2 {
+			var detail struct {
+				Backup       wire.Reference
+				Replacements int
+			}
+			if err := json.Unmarshal(receipt.Files[0].Receipt, &detail); err != nil || detail.Replacements != 2 {
+				t.Fatal(detail, err)
+			}
+			backup, err := refs.ReadText(t.Context(), detail.Backup.URI, 0, 64)
+			if err != nil || backup.Text != "one two" {
+				t.Fatal(backup, err)
+			}
+		}
 	}
-	backup, err := refs.ReadText(t.Context(), detail.Backup.URI, 0, 64)
-	if err != nil || backup.Text != "one two" {
-		t.Fatal("missing backup", err)
+	for _, tc := range []struct{ tool, raw string }{
+		{editFiles, `{"files":[{"path":"a","content":"oops"}]}`},
+		{writeFiles, `{"files":[{"path":"a","edits":[{"old":"1","new":"!"}]}]}`},
+	} {
+		call := wire.ToolCall{ID: "bad", Name: tc.tool, Arguments: json.RawMessage(tc.raw)}
+		prep, err := toolvalidation.New().PrepareTool(t.Context(), abi.ToolPreparationContext{ActualTool: tools[tc.tool]}, call)
+		if err != nil || prep.Result == nil {
+			t.Fatal("schema accepted cross-operation", tc.tool, err)
+		}
+		result, err := executeFile(t, w, tools, tc.tool, tc.raw)
+		if err != nil || !result.IsError {
+			t.Fatal("execution accepted cross-operation", tc.tool, err)
+		}
 	}
 }
 
-func TestEditFilesValidatesWholeSubmission(t *testing.T) {
+func TestWriteFilesValidatesWholeSubmission(t *testing.T) {
 	w, _, _, tools := fileFixture(t)
 	for _, invalid := range []string{
 		`{"path":"a","edits":[{"old":"x"}]}`, `{"path":"a","edits":[{"old":"x","new":null}]}`,
@@ -67,7 +95,7 @@ func TestEditFilesValidatesWholeSubmission(t *testing.T) {
 		`{"path":"./first","content":"again"}`, `{"path":"a","content":null}`,
 	} {
 		raw := `{"files":[{"path":"first","content":"x"},` + invalid + `]}`
-		result, err := executeFile(t, w, tools, batchToolName, raw)
+		result, err := executeFile(t, w, tools, writeFiles, raw)
 		if err != nil || !result.IsError {
 			t.Fatalf("accepted %s: %+v, %v", invalid, result, err)
 		}
@@ -77,18 +105,19 @@ func TestEditFilesValidatesWholeSubmission(t *testing.T) {
 	}
 }
 
-func TestEditFilesPartialFailure(t *testing.T) {
-	for _, tc := range []struct{ name, second string }{
-		{"edit mismatch", `{"path":"keep","edits":[{"old":"missing","new":"oops"}]}`},
-		{"sensitive path", `{"path":".env","content":"oops"}`},
+func TestBatchPartialFailure(t *testing.T) {
+	for _, tc := range []struct{ tool, raw string }{
+		{writeFiles, `{"files":[{"path":"first","content":"done"},{"path":".env","content":"oops"},{"path":"last","content":"oops"}]}`},
+		{editFiles, `{"files":[{"path":"first","edits":[{"old":"original","new":"done"}]},{"path":"keep","edits":[{"old":"missing","new":"oops"}]},{"path":"last","edits":[{"old":"x","new":"oops"}]}]}`},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(tc.tool, func(t *testing.T) {
 			w, _, _, tools := fileFixture(t)
-			if err := os.WriteFile(filepath.Join(w.Directory(), "keep"), []byte("original"), 0600); err != nil {
-				t.Fatal(err)
+			for _, path := range []string{"first", "keep"} {
+				if err := os.WriteFile(filepath.Join(w.Directory(), path), []byte("original"), 0600); err != nil {
+					t.Fatal(err)
+				}
 			}
-			raw := `{"files":[{"path":"first","content":"done"},` + tc.second + `,{"path":"last","content":"oops"}]}`
-			result, err := executeFile(t, w, tools, batchToolName, raw)
+			result, err := executeFile(t, w, tools, tc.tool, tc.raw)
 			var receipt struct{ Files []changeResult }
 			if err != nil || !result.IsError || json.Unmarshal([]byte(result.Content[0].Text), &receipt) != nil || len(receipt.Files) != 3 {
 				t.Fatalf("%+v %v", result, err)
@@ -116,7 +145,7 @@ func TestEditFilesPartialFailure(t *testing.T) {
 	}
 }
 
-func TestEditFilesApprovalCoversEachMemberOnce(t *testing.T) {
+func TestWriteFilesApprovalCoversEachMemberOnce(t *testing.T) {
 	w, _, refs, _ := fileFixture(t)
 	for _, tc := range []struct {
 		name          string
@@ -126,15 +155,16 @@ func TestEditFilesApprovalCoversEachMemberOnce(t *testing.T) {
 		deny          bool
 	}{
 		{"one approval for all paths", security.Ask, security.PermissionRules{}, 1, false},
-		{"member denial overrides batch allow", security.AcceptEdits, security.PermissionRules{Allow: []string{"edit_files"}, Deny: []string{"write_file(b)"}}, 0, true},
-		{"member ask overrides batch allow", security.AcceptEdits, security.PermissionRules{Allow: []string{"edit_files"}, Ask: []string{"edit_file(a)"}}, 1, false},
+		{"member denial overrides batch allow", security.AcceptEdits, security.PermissionRules{Allow: []string{"write_files"}, Deny: []string{"write_file(b)"}}, 0, true},
+		{"member ask overrides batch allow", security.AcceptEdits, security.PermissionRules{Allow: []string{"write_files"}, Ask: []string{"write_file(a)"}}, 1, false},
+		{"plural path denial", security.AcceptEdits, security.PermissionRules{Deny: []string{"write_files(b)"}}, 0, true},
 		{"plan mode", security.Plan, security.PermissionRules{}, 0, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			approvals := 0
 			handler := security.ApprovalFunc(func(_ context.Context, r security.ApprovalRequest) (security.ApprovalDecision, error) {
 				approvals++
-				if r.ToolName != batchToolName || r.CallID != "batch" || len(r.Effect.Resources) != 2 || r.ArgumentsSHA256 == "" {
+				if r.ToolName != writeFiles || r.CallID != "batch" || len(r.Effect.Resources) != 2 || r.ArgumentsSHA256 == "" {
 					t.Fatal("approval lost scope", r)
 				}
 				return security.ApprovalDecision{Allowed: true, Scope: security.Once}, nil
@@ -143,8 +173,8 @@ func TestEditFilesApprovalCoversEachMemberOnce(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			tool := &fileTool{batchToolName, w, guard, refs, "native"}
-			call := wire.ToolCall{ID: "batch", Name: batchToolName, Arguments: json.RawMessage(`{"files":[{"path":"a","edits":[{"old":"x","new":"y"}]},{"path":"b","content":"new"}]}`)}
+			tool := &fileTool{writeFiles, w, guard, refs, "native"}
+			call := wire.ToolCall{ID: "batch", Name: writeFiles, Arguments: json.RawMessage(`{"files":[{"path":"a","content":"x"},{"path":"b","content":"new"}]}`)}
 			exec := abi.ToolExecutionContext{SessionID: "native", RunID: "run", CallID: call.ID, Workspace: w.Directory(), ActualTool: tool}
 			err = guard.Authorize(t.Context(), exec, call, tool.DescribeEffect(call))
 			if tc.deny && !errors.Is(err, security.ErrPermissionDenied) || !tc.deny && err != nil || approvals != tc.wantApprovals {
@@ -154,11 +184,11 @@ func TestEditFilesApprovalCoversEachMemberOnce(t *testing.T) {
 	}
 }
 
-func TestEditFilesPropagatesHostFailureAndCancellation(t *testing.T) {
+func TestWriteFilesPropagatesHostFailureAndCancellation(t *testing.T) {
 	w, guard, refs, _ := fileFixture(t)
 	fault := errors.New("unavailable store")
-	tool := fileTool{batchToolName, w, guard, failingBackup{refs, fault}, "native"}
-	call := wire.ToolCall{ID: "x", Name: batchToolName, Arguments: json.RawMessage(`{"files":[{"path":"a","content":"x"},{"path":"b","content":"y"}]}`)}
+	tool := fileTool{writeFiles, w, guard, failingBackup{refs, fault}, "native"}
+	call := wire.ToolCall{ID: "x", Name: writeFiles, Arguments: json.RawMessage(`{"files":[{"path":"a","content":"x"},{"path":"b","content":"y"}]}`)}
 	exec := abi.ToolExecutionContext{SessionID: "native", Workspace: w.Directory(), CallID: "x", RunID: "run"}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()

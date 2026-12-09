@@ -61,9 +61,9 @@ func TestOptInNativeChildHITLAndTypedColdInspector(t *testing.T) {
 			}
 			delta = map[string]any{"content": text}
 		} else {
-			name, callID, args := "agent", "root-spawn", `{"task":"CHILD-WRITE","tools":["write_file"],"timeout_ms":30000,"max_iterations":4}`
+			name, callID, args := "agent", "root-spawn", `{"task":"CHILD-WRITE","tools":["write_files"],"timeout_ms":30000,"max_iterations":4}`
 			if strings.Contains(string(last.Content), "CHILD-WRITE") {
-				name, callID, args = "write_file", "child-write", `{"path":"child-approved.txt","content":"real child effect"}`
+				name, callID, args = "write_files", "child-write", `{"files":[{"path":"child-approved.txt","content":"real child effect"}]}`
 			}
 			delta = map[string]any{"tool_calls": []any{map[string]any{"index": 0, "id": callID, "type": "function", "function": map[string]any{"name": name, "arguments": args}}}}
 			finish = "tool_calls"
@@ -114,7 +114,7 @@ func TestOptInNativeChildHITLAndTypedColdInspector(t *testing.T) {
 		t.Fatal(err)
 	}
 	child := nextApproval(t, a, p.ID)
-	if child.ToolName != "write_file" || child.SessionID == root.SessionID {
+	if child.ToolName != "write_files" || child.SessionID == root.SessionID {
 		t.Fatal("child approval hidden or identity rewritten", child.ToolName, child.SessionID)
 	}
 	if _, err = os.Stat(filepath.Join(p.Workspace, "child-approved.txt")); !os.IsNotExist(err) {
@@ -166,7 +166,7 @@ func TestOptInNativeChildHITLAndTypedColdInspector(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, entry := range history {
-		if entry.Event.Kind == engine.ToolStart && entry.Event.Name == "write_file" {
+		if entry.Event.Kind == engine.ToolStart && entry.Event.Name == "write_files" {
 			t.Fatal("child execution falsely flattened into root stream")
 		}
 	}

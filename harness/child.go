@@ -289,7 +289,11 @@ func NativeFileBindings(parentTools []abi.Tool, workspace *workspacefs.Workspace
 		parent := tool
 		var bind ChildToolBinder
 		bind = func(_ context.Context, b ChildBinding) (BoundChildTool, error) {
-			for _, candidate := range filetools.FileTools(workspace, b.Guard, b.References, b.SessionID) {
+			catalog := filetools.FileTools
+			if parent.Name() == "edit_file" || parent.Name() == "write_file" {
+				catalog = filetools.SingleFileTools
+			}
+			for _, candidate := range catalog(workspace, b.Guard, b.References, b.SessionID) {
 				if candidate.Name() == parent.Name() {
 					return BoundChildTool{Tool: candidate, Next: bind}, nil
 				}

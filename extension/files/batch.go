@@ -12,9 +12,13 @@ import (
 	"github.com/QuincySx/Alva/sdk/llm/wire"
 )
 
-const batchToolName = "edit_files"
+const editFiles = "edit_files"
+const writeFiles = "write_files"
 const maxBatchFiles = 32
-const batchSchema = `{"type":"object","properties":{"files":{"type":"array","minItems":1,"maxItems":32,"items":{"type":"object","properties":{"path":{"type":"string","minLength":1,"maxLength":4096},"content":{"type":"string"},"edits":{"type":"array","minItems":1,"maxItems":64,"items":{"type":"object","properties":{"old":{"type":"string","minLength":1},"new":{"type":"string"},"all":{"type":"boolean"}},"required":["old","new"],"additionalProperties":false}}},"required":["path"],"oneOf":[{"required":["edits"]},{"required":["content"]}],"additionalProperties":false}}},"required":["files"],"additionalProperties":false}`
+const editFilesSchema = `{"type":"object","properties":{"files":{"type":"array","minItems":1,"maxItems":32,"items":{"type":"object","properties":{"path":{"type":"string","minLength":1,"maxLength":4096},"edits":{"type":"array","minItems":1,"maxItems":64,"items":{"type":"object","properties":{"old":{"type":"string","minLength":1},"new":{"type":"string"},"all":{"type":"boolean"}},"required":["old","new"],"additionalProperties":false}}},"required":["path","edits"],"additionalProperties":false}}},"required":["files"],"additionalProperties":false}`
+const writeFilesSchema = `{"type":"object","properties":{"files":{"type":"array","minItems":1,"maxItems":32,"items":{"type":"object","properties":{"path":{"type":"string","minLength":1,"maxLength":4096},"content":{"type":"string"}},"required":["path","content"],"additionalProperties":false}}},"required":["files"],"additionalProperties":false}`
+
+func isBatchTool(name string) bool { return name == editFiles || name == writeFiles }
 
 type fileChange struct {
 	args fileArgs
@@ -22,7 +26,7 @@ type fileChange struct {
 }
 
 func (t fileTool) batchChanges(call wire.ToolCall) ([]fileChange, error) {
-	if call.Name != batchToolName {
+	if call.Name != t.kind || !isBatchTool(t.kind) {
 		return nil, errors.New("file tool identity mismatch")
 	}
 	type batch struct {
@@ -35,7 +39,7 @@ func (t fileTool) batchChanges(call wire.ToolCall) ([]fileChange, error) {
 	seen := make(map[string]bool, len(envelope.Files))
 	changes := make([]fileChange, 0, len(envelope.Files))
 	for i, raw := range envelope.Files {
-		change, err := decodeChange(raw)
+		change, err := decodeChange(t.kind, raw)
 		if err != nil {
 			return nil, fmt.Errorf("files[%d]: %w", i, err)
 		}
@@ -54,7 +58,7 @@ func (t fileTool) batchChanges(call wire.ToolCall) ([]fileChange, error) {
 	return changes, nil
 }
 
-func decodeChange(raw json.RawMessage) (fileChange, error) {
+func decodeChange(kind string, raw json.RawMessage) (fileChange, error) {
 	type entry struct {
 		Path    string            `json:"path"`
 		Content *string           `json:"content"`
@@ -65,15 +69,15 @@ func decodeChange(raw json.RawMessage) (fileChange, error) {
 		return fileChange{}, errors.New("provide a valid path and either content or edits")
 	}
 	change := fileChange{args: fileArgs{Path: e.Path}, call: wire.ToolCall{Arguments: raw}}
-	if e.Content != nil {
-		if e.Edits != nil || len(*e.Content) > 1<<20 {
+	if kind == writeFiles {
+		if e.Content == nil || e.Edits != nil || len(*e.Content) > 1<<20 {
 			return fileChange{}, errors.New("content requires a standalone UTF-8 write of at most 1 MiB")
 		}
 		change.call.Name = "write_file"
 		change.args.Content = *e.Content
 		return change, nil
 	}
-	if len(e.Edits) == 0 || len(e.Edits) > 64 {
+	if e.Content != nil || len(e.Edits) == 0 || len(e.Edits) > 64 {
 		return fileChange{}, errors.New("provide 1 to 64 exact replacements in edits")
 	}
 	change.call.Name = "edit_file"
@@ -90,7 +94,7 @@ func decodeChange(raw json.RawMessage) (fileChange, error) {
 // PermissionRuleInputs preserves single-file deny/ask rules when the guard
 // reviews a batch as one invocation.
 func (t fileTool) PermissionRuleInputs(call wire.ToolCall) map[string][]string {
-	if t.kind != batchToolName {
+	if !isBatchTool(t.kind) {
 		return nil
 	}
 	changes, err := t.batchChanges(call)
@@ -99,6 +103,7 @@ func (t fileTool) PermissionRuleInputs(call wire.ToolCall) map[string][]string {
 	}
 	inputs := make(map[string][]string)
 	for _, change := range changes {
+		inputs[t.kind] = append(inputs[t.kind], change.args.Path)
 		inputs[change.call.Name] = append(inputs[change.call.Name], change.args.Path)
 	}
 	return inputs
@@ -128,7 +133,7 @@ func (t fileTool) executeBatch(ctx context.Context, call wire.ToolCall) (wire.To
 		if err != nil {
 			// Host faults can happen after rename. Preserve the cause and the
 			// completed prefix even when the kernel settles an execution error.
-			return wire.ToolResult{}, fmt.Errorf("edit_files: first %d entries applied; check files[%d] (%q) before retrying; remaining %d entries skipped: %w", i, i, change.args.Path, len(changes)-i-1, err)
+			return wire.ToolResult{}, fmt.Errorf("%s: first %d entries applied; check files[%d] (%q) before retrying; remaining %d entries skipped: %w", t.kind, i, i, change.args.Path, len(changes)-i-1, err)
 		}
 		if result.IsError {
 			results[i].Status = "failed"

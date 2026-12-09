@@ -41,11 +41,11 @@ func modelDrivesFileToolsAndShell(t *testing.T, kind provider.Kind) {
 	model := newFakeModel(t, kind,
 		call("c-list", "list_directory", `{"path":"."}`),
 		call("c-read", "read_file", `{"path":"notes.txt"}`),
-		call("c-write", "write_file", `{"path":"out.txt","content":"alpha\nbeta\n"}`),
-		call("c-edit", "edit_file", `{"path":"out.txt","old":"beta","new":"gamma"}`),
+		call("c-write", "write_files", `{"files":[{"path":"out.txt","content":"alpha\nbeta\n"}]}`),
+		call("c-edit", "edit_files", `{"files":[{"path":"out.txt","edits":[{"old":"beta","new":"gamma"}]}]}`),
 		call("c-search", "search_files", `{"path":".","query":"gamma"}`),
 		call("c-shell", "execute_shell", `{"command":"printf shell-ok > shell.txt"}`),
-		call("c-missing", "edit_file", `{"path":"out.txt","old":"not present","new":"x"}`),
+		call("c-missing", "edit_files", `{"files":[{"path":"out.txt","edits":[{"old":"not present","new":"x"}]}]}`),
 		reply{Text: []string{"all ", "done"}, Input: 30, Usage: 4},
 	)
 	h := openHub(t, liveConfig(t, model))
@@ -204,5 +204,38 @@ func TestReadingAMissingFileLetsTheModelCorrectItself(t *testing.T) {
 	}
 	if b := toolBlock(t, blocks, "c-ok"); b.Status != product.BlockStatusCompleted {
 		t.Fatalf("corrected read block %+v", b)
+	}
+}
+
+func TestIndependentEditAndWriteBatchesInOneResponse(t *testing.T) {
+	workspace := t.TempDir()
+	if err := os.WriteFile(filepath.Join(workspace, "a"), []byte("before"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	model := newFakeModel(t, provider.OpenAIChatKind, reply{Calls: []toolCall{
+		{ID: "edit", Name: "edit_files", Args: `{"files":[{"path":"a","edits":[{"old":"before","new":"after"}]}]}`},
+		{ID: "write", Name: "write_files", Args: `{"files":[{"path":"b","content":"new"},{"path":"c","content":""}]}`},
+	}}, text("done"))
+	h := openHub(t, liveConfig(t, model))
+	s := h.create("batch", workspace)
+	if err := h.service().SetPermissionPolicy(t.Context(), s.ID, hub.PermissionAuto, false); err != nil {
+		t.Fatal(err)
+	}
+	h.send(s.ID, "update the three files")
+	h.expect(s.ID, engine.Succeeded)
+	if model.calls() != 2 {
+		t.Fatalf("got %d requests", model.calls())
+	}
+	results := model.request(2).toolResults()
+	for _, id := range []string{"edit", "write"} {
+		if _, ok := results[id]; !ok {
+			t.Fatalf("missing %s receipt: %v", id, results)
+		}
+	}
+	for path, want := range map[string]string{"a": "after", "b": "new", "c": ""} {
+		got, err := os.ReadFile(filepath.Join(workspace, path))
+		if err != nil || string(got) != want {
+			t.Fatalf("%s: %q, %v", path, got, err)
+		}
 	}
 }

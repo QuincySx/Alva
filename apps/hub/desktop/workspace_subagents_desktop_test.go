@@ -84,11 +84,11 @@ func subagentUpstream(t *testing.T, held chan<- struct{}) *httptest.Server {
 			<-r.Context().Done()
 			return
 		case strings.Contains(string(last.Content), "CHILD-B"):
-			finish, delta = "tool_calls", map[string]any{"tool_calls": []any{tool(0, "child-b-write", "write_file", `{"path":"notes.txt","content":"from child b"}`)}}
+			finish, delta = "tool_calls", map[string]any{"tool_calls": []any{tool(0, "child-b-write", "write_files", `{"files":[{"path":"notes.txt","content":"from child b"}]}`)}}
 		default:
 			finish, delta = "tool_calls", map[string]any{"tool_calls": []any{
 				tool(0, "spawn-a", "agent", `{"task":"CHILD-A 调查失败的测试","timeout_ms":60000,"max_iterations":4}`),
-				tool(1, "spawn-b", "agent", `{"task":"CHILD-B 补充说明文档","tools":["write_file"],"timeout_ms":60000,"max_iterations":4}`)}}
+				tool(1, "spawn-b", "agent", `{"task":"CHILD-B 补充说明文档","tools":["write_files"],"timeout_ms":60000,"max_iterations":4}`)}}
 		}
 		data, _ := json.Marshal(map[string]any{"id": "subagent-ui-fixture", "choices": []any{map[string]any{"index": 0, "delta": delta, "finish_reason": finish}}})
 		w.Header().Set("Content-Type", "text/event-stream")

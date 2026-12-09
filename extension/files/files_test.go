@@ -34,7 +34,7 @@ func fileFixture(t *testing.T) (*workspacefs.Workspace, *security.Guard, agentco
 		t.Fatal(err)
 	}
 	tools := make(map[string]abi.Tool)
-	for _, tool := range FileTools(workspace, guard, backend, "native") {
+	for _, tool := range append(SingleFileTools(workspace, guard, backend, "native"), FileTools(workspace, guard, backend, "native")...) {
 		tools[tool.Name()] = tool
 	}
 	return workspace, guard, backend, tools
@@ -152,7 +152,7 @@ func TestBackupFailurePreventsActualWriteAndRemainsExecutionError(t *testing.T) 
 	}
 	failure := errors.New("reference store unavailable")
 	tools := map[string]abi.Tool{}
-	for _, tool := range FileTools(w, guard, failingBackup{references, failure}, "native") {
+	for _, tool := range SingleFileTools(w, guard, failingBackup{references, failure}, "native") {
 		tools[tool.Name()] = tool
 	}
 	result, err := executeFile(t, w, tools, "write_file", `{"path":"original.txt","content":"replacement"}`)

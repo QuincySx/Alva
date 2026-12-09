@@ -57,11 +57,11 @@ func conversationFixture(held chan<- struct{}) http.HandlerFunc {
 			<-r.Context().Done()
 			return
 		case strings.Contains(string(last.Content), "CHILD-B"):
-			send(map[string]any{"tool_calls": []any{tool(0, "child-b-write", "write_file", `{"path":"child-b.txt","content":"from child b"}`)}}, "tool_calls")
+			send(map[string]any{"tool_calls": []any{tool(0, "child-b-write", "write_files", `{"files":[{"path":"child-b.txt","content":"from child b"}]}`)}}, "tool_calls")
 		default:
 			send(map[string]any{"tool_calls": []any{
 				tool(0, "spawn-a", "agent", `{"task":"CHILD-A investigate","timeout_ms":60000,"max_iterations":4}`),
-				tool(1, "spawn-b", "agent", `{"task":"CHILD-B write","tools":["write_file"],"timeout_ms":60000,"max_iterations":4}`)}}, "tool_calls")
+				tool(1, "spawn-b", "agent", `{"task":"CHILD-B write","tools":["write_files"],"timeout_ms":60000,"max_iterations":4}`)}}, "tool_calls")
 		}
 		fmt.Fprint(w, "data: [DONE]\n\n")
 	}
