@@ -48,7 +48,7 @@ verify 对 10 个工程题分别跑原始代码和参考解。判卷容器禁网
 ```sh
 suite=harness-bench
 python3 "$bench/run.py" run --suite "$suite" --trials 3 --jobs 2 \
-  --out "$work/$suite-new" --endpoint "$MODEL_ENDPOINT" --model "$MODEL_ID" \
+  --trial-token-limit "$TRIAL_TOKEN_LIMIT" --out "$work/$suite-new" --endpoint "$MODEL_ENDPOINT" --model "$MODEL_ID" \
   --key-file "$KEY_FILE" --alva "$work/alva-linux" --pi-modules "$PI_NODE_MODULES"
 python3 "$bench/report.py" "$work/$suite-new" --gate
 ```
@@ -68,3 +68,5 @@ python3 "$bench/report.py" "$work/$suite-new" --gate
 python3 "$bench/terminal_report.py" /absolute/harbor/result.json \
   --evaluation pi__claude-opus-4-5__terminal-bench
 ```
+
+真实对比请按每题预设预算，分题传入 `--trial-token-limit N`（输入含缓存，加上输出）。超过预算的调用已实际发生，下一次模型请求由本地中继拦截。已发出的 200 响应缺少完整用量时同样停止后续请求。报告保留 budget_stopped 和产物单独判卷的结果。

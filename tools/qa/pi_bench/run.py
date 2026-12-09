@@ -15,6 +15,7 @@ import uuid
 from fixtures import (CODING_REV, HERE, REV, SUITES, TERMINAL_REV, TERMINAL_TASKS, fingerprint,
                       prepare, prepare_terminal, prepare_coding)
 from meter import meter
+from token_budget import TokenBudget
 
 IMAGE = 'node@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694'
 
@@ -67,7 +68,8 @@ def run_trial(args, task, arm, trial):
             if arm == 'reference':
                 shutil.copytree(source / 'solution', work, dirs_exist_ok=True)
             elif arm != 'starter':
-                with meter(args.endpoint, args.model, args.key, args.output_cap) as (port, token, calls):
+                budget = TokenBudget(args.trial_token_limit) if args.trial_token_limit else None
+                with meter(args.endpoint, args.model, args.key, args.output_cap, budget) as (port, token, calls):
                     base = f'http://host.docker.internal:{port}/v1'
                     prompt = (source / 'prompt.md').read_text()
                     config = root / 'config'
@@ -98,8 +100,10 @@ def run_trial(args, task, arm, trial):
                         code = docker(options, command, spec['timeout_sec'], out / 'agent.log')
                     finally:
                         record['seconds'] = round(time.monotonic() - started, 3)
+                        if budget and budget.blocked:
+                            record['budget_stop'] = budget.evidence()
                     record['agent_exit'] = code
-                    if code:
+                    if code and 'budget_stop' not in record:
                         raise RuntimeError(f'agent exit {code}')
             if any(p.is_symlink() for p in work.rglob('*')) or protected_files_changed(task, original, work):
                 record['status'] = 'modified-protected-files'
@@ -132,6 +136,9 @@ def run_trial(args, task, arm, trial):
         record['status'] = 'timeout'
     except (OSError, RuntimeError, ValueError) as err:
         record['error'] = str(err)
+    if 'budget_stop' in record:
+        record['artifact_status'] = record['status']
+        record['status'] = 'budget_stopped'
     pending = out / 'result.tmp'
     pending.write_text(json.dumps(record, indent=2) + '\n')
     pending.replace(out / 'result.json')
@@ -150,13 +157,18 @@ def main():
     p.add_argument('--jobs', type=int, default=2)
     p.add_argument('--endpoint')
     p.add_argument('--model')
+    p.add_argument('--trial-token-limit', type=int, help='stop a trial before its next request after cumulative input + output reaches this limit')
     p.add_argument('--output-cap', type=int, help='fixed provider output limit for both agents')
     p.add_argument('--key-file', type=Path)
     p.add_argument('--alva', type=Path)
     p.add_argument('--pi-modules', type=Path)
     args = p.parse_args()
+    if args.trial_token_limit is not None and args.trial_token_limit < 1:
+        p.error('trial token limit must be positive')
     if args.output_cap is not None and args.output_cap < 1:
         p.error('output cap must be positive')
+    if args.mode == 'run' and args.trial_token_limit is None:
+        p.error('live comparison requires a predeclared --trial-token-limit')
     if args.mode == 'list':
         for name, suite in SUITES.items():
             print(name, len(suite['passes']), 'tasks;', sum(suite['passes'].values()),
@@ -202,6 +214,7 @@ def main():
     arms = ['pi', 'alva'] if args.mode == 'run' else ['starter', 'reference']
     manifest = dict(suite=args.suite, revision={'coding-short': CODING_REV, 'coding-medium': CODING_REV, 'harness-bench': REV}.get(args.suite, TERMINAL_REV), model=args.model, tasks=tasks,
                     arms=arms, trials=trials, image=IMAGE, jobs=args.jobs)
+    manifest['trial_token_limit'] = args.trial_token_limit
     manifest['fixed_output_cap'] = args.output_cap
     manifest['fixture_hashes'] = {task: locks[task] for task in tasks}
     if args.mode == 'run':
@@ -222,7 +235,7 @@ def main():
     if args.mode == 'verify':
         expected = {'reference': 'pass', 'starter': 'fail'}
         return int(any(r['status'] != expected[r['arm']] for r in records))
-    return int(any(r['status'] == 'error' for r in records))
+    return int(any(r['status'] in ('error', 'budget_stopped') for r in records))
 
 
 if __name__ == '__main__':

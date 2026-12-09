@@ -32,19 +32,20 @@ def stream_error_category(error):
 
 
 @contextlib.contextmanager
-def meter(endpoint, model, key, output_cap=None):
+def meter(endpoint, model, key, output_cap=None, budget=None):
     token = secrets.token_hex(24)
     trial_session = 'pi-bench-' + secrets.token_hex(12)
     calls = []
     previous_digest = None
     order_lock = threading.Lock()
 
+    admission_lock = threading.Lock()
+
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
             pass
 
         def do_POST(self):
-            nonlocal previous_digest
             if (self.path != '/v1/chat/completions' or not hmac.compare_digest(
                     self.headers.get('Authorization', ''), 'Bearer ' + token)):
                 self.send_error(403)
@@ -53,6 +54,21 @@ def meter(endpoint, model, key, output_cap=None):
             if body.get('model') != model:
                 self.send_error(400, 'model mismatch')
                 return
+            if budget is None:
+                return self.forward(body)
+            with admission_lock:
+                if not budget.admit():
+                    self.send_error(403, 'Benchmark stopped: ' + budget.reason)
+                    return
+                prior = len(calls)
+                try:
+                    self.forward(body)
+                finally:
+                    if len(calls) > prior:
+                        budget.settle(calls[-1])
+
+        def forward(self, body):
+            nonlocal previous_digest
             if body.get('stream'):
                 body.setdefault('stream_options', {})['include_usage'] = True
             requested_cap = body.get('max_completion_tokens', body.get('max_tokens'))

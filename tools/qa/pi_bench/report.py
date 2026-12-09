@@ -63,7 +63,7 @@ def summarize(folder):
                     if (r['task'], r['trial'], r['arm']) != (task, trial, arm):
                         raise ValueError(f'record identity mismatch: {path}')
                     status = r['status']
-                    if status not in ('pass', 'fail', 'modified-protected-files', 'timeout', 'error'):
+                    if status not in ('pass', 'fail', 'modified-protected-files', 'timeout', 'error', 'budget_stopped'):
                         raise ValueError(f'unknown status: {status}')
                     measurement = usage(r['calls'])
                     calls += len(r['calls'])
@@ -82,6 +82,9 @@ def summarize(folder):
                     status = 'missing'
                     measurement = None
                 attempt = {'trial': trial, 'status': status, 'tokens': measurement}
+                if status == 'budget_stopped':
+                    attempt['budget_stop'] = r['budget_stop']
+                    attempt['artifact_status'] = r.get('artifact_status')
                 if suite == 'harness-bench' and status in ('pass', 'fail'):
                     attempt['checks'] = node_checks(path.with_name('grader.log'))
                 attempts.append(attempt)
@@ -134,6 +137,8 @@ def summarize(folder):
 
 def gate(summary, margin, max_token_ratio=None):
     meta = summary['manifest']
+    if any(a['statuses'].get('budget_stopped') for a in summary['arms'].values()):
+        return 'inconclusive'
     expected = {TERMINAL_TASKS[meta['suite']]} if meta['suite'] in TERMINAL_TASKS else set(SUITES[meta['suite']]['passes'])
     if set(meta['tasks']) != expected or meta['trials'] < 3:
         return 'inconclusive'

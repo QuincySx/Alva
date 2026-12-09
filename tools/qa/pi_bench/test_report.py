@@ -11,6 +11,7 @@ import unittest
 from fixtures import HERE, SUITES
 from report import gate, summarize, usage
 from meter import meter
+from token_budget import TokenBudget
 from run import digest_tests, protected_files_changed
 from terminal_report import compare
 
@@ -32,17 +33,34 @@ class AcceptanceTests(unittest.TestCase):
         with HTTPServer(('127.0.0.1', 0), Provider) as server:
             thread = threading.Thread(target=server.handle_request)
             thread.start()
-            with meter(f'http://127.0.0.1:{server.server_port}/up', 'fixture', 'test', 32) as (port, key, calls):
+            budget = TokenBudget(14)
+            with meter(f'http://127.0.0.1:{server.server_port}/up', 'fixture', 'test', 32, budget) as (port, key, calls):
                 req = Request(f'http://127.0.0.1:{port}/v1/chat/completions',
                               json.dumps(dict(model='fixture', stream=True, max_tokens=16)).encode(),
                               headers={'Authorization': 'Bearer ' + key})
                 with urlopen(req, timeout=5) as result:
                     self.assertIn(b'[DONE]', result.read())
+                for _ in range(2):
+                    with self.assertRaises(HTTPError) as rejected:
+                        urlopen(req, timeout=5)
+                    self.assertEqual(rejected.exception.code, 403)
+                self.assertEqual(len(calls), 1)
+                self.assertTrue(budget.blocked)
+                self.assertEqual(budget.evidence(), dict(reason='token_limit', known_tokens=14, limit=14))
             thread.join()
         self.assertEqual(received[0]['max_tokens'], 32)
         self.assertTrue(received[0]['stream_options']['include_usage'])
         self.assertEqual(calls[0]['requested_output_cap'], 16)
         self.assertEqual(usage(calls)['input'], 11)
+
+    def test_missing_receipt_stops_only_when_another_request_is_attempted(self):
+        budget = TokenBudget(20)
+        budget.settle({'status': 429})
+        self.assertTrue(budget.admit())
+        budget.settle({'status': 200})
+        self.assertFalse(budget.blocked)
+        self.assertFalse(budget.admit())
+        self.assertEqual(budget.reason, 'usage_unknown')
 
     def test_queue_accepts_new_tests_and_protects_originals(self):
         with tempfile.TemporaryDirectory() as tmp:
