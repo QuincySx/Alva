@@ -72,6 +72,7 @@ type BenchSuiteConfig struct {
 	TaskTimeout     time.Duration
 	ContextWindow   int
 	GraderDocker    bool
+	SandboxDocker   bool
 	GraderTimeout   time.Duration
 	Execute         bool
 	Progress        func(taskID string, trial int, status string, detail string)
@@ -395,6 +396,19 @@ func runSingleBenchTask(ctx context.Context, cfg BenchSuiteConfig, spec BenchTas
 		builder.Tool(tool)
 		tools = append(tools, tool)
 	}
+	if cfg.SandboxDocker {
+		if image, workDir, ok := sandboxImageForTask(spec); ok {
+			sbx, err := startBenchDockerSandbox(ctx, image, root, workDir)
+			if err != nil {
+				result.Error = err.Error()
+				return result
+			}
+			defer sbx.Close()
+			shellTool := newBenchSandboxShellTool(sbx, refs, sessionID, root)
+			builder.Tool(shellTool)
+			tools = append(tools, shellTool)
+		}
+	}
 	retrieval := harness.NewContextRetrievalPlugin(sessionID, refs)
 	plugins := []agentcore.Plugin{retrieval}
 	builder.Plugin(retrieval)
@@ -714,7 +728,7 @@ func snapshotWorkspaceFiles(root string) (map[string]fileDigest, error) {
 			return nil
 		}
 		if d.IsDir() {
-			if d.Name() == ".git" || d.Name() == "node_modules" || d.Name() == "__pycache__" {
+			if d.Name() == ".git" || d.Name() == "node_modules" || d.Name() == "__pycache__" || d.Name() == ".pytest_cache" {
 				return filepath.SkipDir
 			}
 			return nil

@@ -27,6 +27,7 @@ func runBenchCLI(ctx context.Context, args []string, input io.Reader, stdout, st
 	execute := flags.Bool("run", false, "explicitly call configured model; may incur inference charges")
 	secrets := flags.Bool("secrets-stdin", false, "read {route_id: api_key} from bounded pipe/regular stdin; never env or argv")
 	graderDocker := flags.Bool("grader-docker", false, "run network-disabled Docker container verifier for external tasks")
+	sandboxDocker := flags.Bool("sandbox-docker", false, "attach a per-task network-disabled Docker execute_shell tool for running tests/commands")
 	repeats := flags.Int("repeats", 1, "trials per task, 1..10")
 	maxCalls := flags.Int("max-calls", 120, "maximum model requests per task trial, 1..500")
 	perCallTimeout := flags.Duration("per-call-timeout", 2*time.Minute, "context deadline per model request, at most 10m")
@@ -139,6 +140,7 @@ func runBenchCLI(ctx context.Context, args []string, input io.Reader, stdout, st
 		TaskTimeout:     *taskTimeout,
 		ContextWindow:   *contextWindow,
 		GraderDocker:    *graderDocker,
+		SandboxDocker:   *sandboxDocker,
 		GraderTimeout:   *graderTimeout,
 		Execute:         *execute,
 		Progress: func(taskID string, trial int, status, detail string) {
