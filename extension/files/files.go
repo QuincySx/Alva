@@ -31,13 +31,16 @@ func FileTools(workspace *workspacefs.Workspace, guard *security.Guard, backend 
 }
 func (t fileTool) Name() string { return t.kind }
 func (t fileTool) Description() string {
+	const batchFiles = " For independent changes across files, send one tool call per file in the same response. Wait for a result when another change depends on it."
 	switch t.kind {
 	case "read_file":
 		return fmt.Sprintf("Read a UTF-8 file. Pass only path to read a whole file (up to %d bytes or %d lines) along with its sha256 reference. For partial reads, choose lines (start_line, max_lines) or bytes (offset, limit). Resume from next_line or next_offset respectively. Use read_file (not context_read) to page workspace files.", maxReadBytes, maxReadLines)
 	case "write_file":
-		return "Atomically write UTF-8 content for new files or full rewrites, retaining a backup of prior text. Success reports resulting_sha256 (plus previous_sha256 and changed_range when overwriting). Do not re-read a file whose content you already have in context."
+		return "Atomically write UTF-8 content for new files or full rewrites, retaining a backup of prior text. Use edit_file for targeted changes." + batchFiles +
+			" Success reports resulting_sha256 (plus previous_sha256 and changed_range when overwriting). Do not re-read a file whose content you already have in context."
 	case "edit_file":
-		return "Replace exact text in an existing UTF-8 file and retain a session backup. Pass old and new for one edit (all=true for multiple matches), or batch multiple disjoint changes to the same file in one atomic call using edits: [{old, new, all?}]. Success reports previous_sha256, resulting_sha256, replacements, changed_range, and for localized edits a compact verified_excerpt. If previous_sha256 matches a version already read in full, unchanged bytes need not be re-read."
+		return "Replace exact text in an existing UTF-8 file and retain a session backup. Pass old and new for one edit (all=true for multiple matches). Group disjoint changes to the same file in one atomic call using the edits array." + batchFiles +
+			" Success reports previous_sha256, resulting_sha256, replacements, changed_range, and for localized edits a compact verified_excerpt. If previous_sha256 matches a version already read in full, unchanged bytes need not be re-read."
 	case "list_directory":
 		return "List up to 256 immediate entries with names, types and regular-file sizes in bytes. No file contents are opened."
 	default:
