@@ -350,6 +350,15 @@ pre {
 .bench-matrix thead th { color: var(--secondary); font-weight: 620; font-size: 11px; }
 .bench-matrix tbody tr:hover { background: var(--subtle); }
 .catalog-divider { height: 1px; background: var(--border); margin: 6px 4px; }
+.delta-good { color: var(--success); font-weight: 620; }
+.delta-bad { color: var(--danger); font-weight: 620; }
+.delta-flat { color: var(--secondary); }
+.bench-ab-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.bench-ab-col { border: 1px solid var(--border); border-radius: var(--radius); background: var(--paper); padding: 12px; min-width: 0; }
+.bench-ab-col-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding-bottom: 8px; margin-bottom: 10px; border-bottom: 1px solid var(--border); }
+.bench-ab-col-head strong { font-size: 13px; }
+.bench-matrix tbody tr.selected { background: var(--accent-soft); }
+@media (max-width: 960px) { .bench-ab-grid { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 720px) { .bench-bars { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 1080px) {
   .shell { grid-template-columns: 193px minmax(0, 1fr); padding-inline: 20px; gap: 16px; }
@@ -416,6 +425,7 @@ pre {
 </div>
 <script id="alva-audit-input" type="application/json"></script>
 <script id="alva-bench-input" type="application/json"></script>
+<script id="alva-bench-compare" type="application/json"></script>
 <script id="alva-kitty-pair" type="application/json"></script>
 <script id="alva-audit-bundled" type="application/json">
 {
@@ -592,6 +602,11 @@ const fileInput = byId("report-file");
 const state = {task: "t06", run: 0, tab: "scores", check: "release_blockers", comparison: "", benchFilter: "all", benchExpandAll: false};
 let benchReport = null;
 let benchSourceName = "";
+const benchCompare = {
+  left: {name: "", report: null, notice: "", generation: 0},
+  right: {name: "", report: null, notice: "", generation: 0},
+  selectedKey: ""
+};
 const comparisonSlots = Object.fromEntries(["t06", "kitty"].map(task => [task,
   ["A", "B"].map(label => ({label, name: "", records: null, run: 0, notice: "", generation: 0}))]));
 const reportPath = "out/release.json";
@@ -954,6 +969,26 @@ function useBenchReport(next, name = "") {
   render();
 }
 function start() {
+  const benchCompareRaw = byId("alva-bench-compare")?.textContent.trim();
+  if (benchCompareRaw) {
+    try {
+      const payload = JSON.parse(benchCompareRaw);
+      const leftReport = parseBenchReport(payload?.left?.report);
+      const rightReport = parseBenchReport(payload?.right?.report);
+      const leftName = boundedString(payload?.left?.name, 256) || "基线 A";
+      const rightName = boundedString(payload?.right?.name, 256) || "对比 B";
+      Object.assign(benchCompare.left, {name: leftName, report: leftReport, notice: ""});
+      Object.assign(benchCompare.right, {name: rightName, report: rightReport, notice: ""});
+      benchCompare.selectedKey = "";
+      benchReport = leftReport;
+      benchSourceName = leftName;
+      Object.assign(state, {task: "bench-compare", tab: "process", comparison: "", benchFilter: "all", benchExpandAll: false});
+      render();
+      return;
+    } catch {
+      setNotice("无法读取传入的 A/B 对比报告。请手动选择两份 agent-bench JSON。");
+    }
+  }
   const benchRaw = byId("alva-bench-input")?.textContent.trim();
   if (benchRaw) {
     try {
@@ -1433,6 +1468,7 @@ function benchOverviewView() {
   const d = s.diagnostics || {};
   const intro = taskHeader(`AGENT BENCH / ${escape((benchReport.mode || "").toUpperCase())}`, escape(benchReport.model || "任务评测总览"));
   const surface = `<section class="run-surface">
+    <div class="run-head"><strong class="case-status">${escape(benchSourceName || benchReport.model || "agent-bench")}</strong><div class="run-actions"><button type="button" class="subtle-button" data-action="open-bench-compare">A/B 对照</button></div></div>
     <div class="run-metrics">
       <dl class="grade"><dt>上下文评分 · Magpie</dt><dd><span class="score">${card.score ?? 0} <span>/ 100</span></span><span class="bench-badge ${scoreTone(card.score ?? 0)}">${escape(card.grade || "—")}</span></dd></dl>
       <dl class="metrics">
@@ -1635,6 +1671,7 @@ function benchTaskDetailView(index) {
   const intro = taskHeader(`${escape((task.suite || "BENCH").toUpperCase())} / ${escape((task.arm || "ALVA").toUpperCase())} · TRIAL #${task.trial || 1}`, escape(task.task_id));
   const checkScore = task.checks_total > 0 ? `<span class="score">${task.checks_passed} <span>/ ${task.checks_total}</span></span>` : `<span class="score">${card.score ?? 0} <span>/ 100</span></span>`;
   const surface = `<section class="run-surface">
+    <div class="run-head"><strong class="case-status">${escape(benchSourceName || benchReport.model || "agent-bench")}</strong><div class="run-actions"><button type="button" class="subtle-button" data-action="open-bench-compare">A/B 对照</button></div></div>
     <div class="run-metrics">
       <dl class="grade"><dt>${task.checks_total > 0 ? "判卷通过" : "上下文评分"}</dt><dd>${checkScore}${status(task.status)}</dd></dl>
       <dl class="metrics">
@@ -1665,20 +1702,270 @@ function benchTaskDetailView(index) {
   return intro + surface + tabHeader([["process", "详细过程"], ["scores", "评分与判据"], ["files", `文件变更 (${choices(task.file_changes).length})`], ["task", "题目"]])
     + tabPanel(views[tabKey](task));
 }
+function benchDeltaSpan(a, b, {lowerIsBetter = false, pctBase = false, pp = false, suffix = ""} = {}) {
+  if (typeof a !== "number" || typeof b !== "number" || !Number.isFinite(a) || !Number.isFinite(b)) return '<span class="delta-flat">—</span>';
+  const diff = b - a;
+  if (Math.abs(diff) < 1e-9) return '<span class="delta-flat">0</span>';
+  const good = lowerIsBetter ? diff < 0 : diff > 0;
+  const cls = good ? "delta-good" : "delta-bad";
+  if (pctBase && a > 0) {
+    const ratio = (diff / a) * 100;
+    const label = `${ratio >= 0 ? "+" : ""}${ratio.toFixed(1)}%`;
+    return `<span class="${cls}" title="${escape(signedDelta(Math.round(diff)))}${escape(suffix)}">${escape(label)}</span>`;
+  }
+  if (pp) {
+    const val = diff * 100;
+    return `<span class="${cls}">${val >= 0 ? "+" : ""}${val.toFixed(1)}pp</span>`;
+  }
+  const text = Number.isInteger(diff) ? signedDelta(diff) : `${diff >= 0 ? "+" : ""}${diff.toFixed(1)}`;
+  return `<span class="${cls}">${escape(text)}${escape(suffix)}</span>`;
+}
+function benchToolFreq(task) {
+  const freq = new Map();
+  for (const req of choices(task?.requests)) {
+    for (const tc of choices(req.tool_calls)) {
+      const name = tc?.name || "unknown";
+      freq.set(name, (freq.get(name) || 0) + 1);
+    }
+  }
+  return freq;
+}
+function benchPairTasks(leftReport, rightReport) {
+  const leftTasks = choices(leftReport?.tasks);
+  const rightTasks = choices(rightReport?.tasks);
+  const uniqueIDs = list => new Set(list.map(t => t.task_id)).size === list.length;
+  const byTaskID = uniqueIDs(leftTasks) && uniqueIDs(rightTasks);
+  const keyOf = t => byTaskID ? t.task_id : `${t.task_id} · ${t.arm || "alva"} #${t.trial || 1}`;
+  const map = new Map();
+  for (const t of leftTasks) {
+    const key = keyOf(t);
+    map.set(key, {key, label: key, left: t, right: null});
+  }
+  for (const t of rightTasks) {
+    const key = keyOf(t);
+    if (map.has(key)) map.get(key).right = t;
+    else map.set(key, {key, label: key, left: null, right: t});
+  }
+  return [...map.values()];
+}
+function benchCompareSlotCard(side, label) {
+  const slot = benchCompare[side];
+  const rep = slot.report;
+  const summary = rep ? `${escape(slot.name || rep.model || label)} · ${rep.tasks.length} 题 · ${ticks(rep.summary?.diagnostics?.total_tokens ?? 0)} tok` : "未选择报告";
+  return `<section class="file-slot">
+    <div class="slot-head">
+      <div><strong>${label}</strong><p class="slot-name">${summary}</p></div>
+      <button type="button" class="subtle-button" data-action="choose-bench-compare" data-side="${side}">${rep ? "更换 JSON" : "选择 JSON"}</button>
+      <input type="file" id="bench-compare-file-${side}" data-bench-compare-file="${side}" accept=".json,application/json" hidden>
+    </div>
+    ${rep ? `<p class="source-note">${escape(rep.model || "—")} · ${escape(rep.mode || "—")} · 通过 ${rep.summary?.passed ?? 0}/${rep.summary?.total_tasks ?? 0}</p>` : ""}
+    <p id="bench-compare-status-${side}" class="${slot.notice ? "load-warning" : "source-note"}" role="status">${escape(slot.notice)}</p>
+  </section>`;
+}
+function benchCompareTaskColumn(task, sideBadge, sideName) {
+  if (!task) {
+    return `<div class="bench-ab-col"><div class="bench-ab-col-head"><strong>${escape(sideBadge)} · ${escape(sideName)}</strong><span class="bench-badge warn">无对应任务</span></div></div>`;
+  }
+  const card = task.scorecard || {};
+  const d = task.diagnostics || {};
+  const reqs = choices(task.requests);
+  const checks = choices(task.checks);
+  const files = choices(task.file_changes);
+  const checksText = task.checks_total > 0 ? `${task.checks_passed}/${task.checks_total}` : "—";
+  const reqRows = reqs.map(req => {
+    const tcs = choices(req.tool_calls);
+    const flags = [
+      req.cache_dropped ? '<span class="bench-badge danger">跌落</span>' : "",
+      tcs.some(tc => tc.reread_overlap) ? '<span class="bench-badge warn">重读</span>' : "",
+      tcs.some(tc => tc.schema_error) ? '<span class="bench-badge danger">Schema</span>' : "",
+      tcs.some(tc => tc.is_error) ? '<span class="bench-badge danger">工具错</span>' : ""
+    ].filter(Boolean).join(" ");
+    return `<details>
+      <summary><span class="trace-title">
+        <strong>#${req.index}</strong>
+        <span>in ${ticks(req.input_tokens ?? 0)}</span>
+        <span>${req.cache_counted ? pct(req.cache_hit_rate) : "—"}</span>
+        <span>out ${ticks(req.output_tokens ?? 0)}${req.reasoning_tokens ? ` · think ${ticks(req.reasoning_tokens)}` : ""}</span>
+        <span>${tcs.length} 工具</span>
+        <span>${formatDuration(req.duration_ms)}</span>
+        ${flags}
+      </span></summary>
+      <div class="trace-detail">
+        ${req.error ? `<p class="load-warning">${escape(req.error)}</p>` : ""}
+        ${req.reasoning_preview ? fileDetail("思考", req.reasoning_preview, `${ticks(req.reasoning_chars ?? 0)} chars`) : ""}
+        ${req.assistant_preview ? fileDetail("输出", req.assistant_preview, `${ticks(req.assistant_chars ?? 0)} chars`) : ""}
+        ${tcs.length ? `<div class="bench-tool-list">${tcs.map(benchToolCard).join("")}</div>` : ""}
+      </div>
+    </details>`;
+  }).join("");
+  const checksDetail = checks.length ? `<details class="source-details"><summary>判卷项 <span class="meta">${escape(checksText)}</span></summary><div class="check-list">${checks.map(c =>
+    `<div class="check-row" style="cursor:default"><span><span class="check-name">${escape(c.name)}</span>${c.finding ? `<span class="check-note">${escape(c.finding)}</span>` : ""}</span>${status(c.status)}<span></span></div>`).join("")}</div></details>` : "";
+  const filesDetail = files.length ? `<details class="source-details"><summary>文件变更 <span class="meta">${files.length}</span></summary><div class="fixture-list" style="padding:8px">${files.map(f =>
+    f.preview ? fileDetail(f.path, f.preview, `${f.status} · ${ticks(f.bytes ?? 0)} B`) : `<div class="source-note"><code>${escape(f.path)}</code> · ${escape(f.status)}</div>`).join("")}</div></details>` : "";
+  return `<div class="bench-ab-col">
+    <div class="bench-ab-col-head">
+      <strong>${escape(sideBadge)} · ${escape(sideName)}</strong>
+      <span>${status(task.status)} <span class="source-note">${escape(checksText)}</span> <span class="bench-badge ${scoreTone(card.score ?? 0)}">${card.score ?? 0}/100</span></span>
+    </div>
+    ${benchScoreBars(card)}
+    <div class="bench-diag-strip">
+      <span>128K <strong>${card.score_128k ?? 0}</strong></span>
+      <span>缓存 <strong>${card.cache_counted ? pct(card.cache_rate) : "—"}</strong></span>
+      <span>Token <strong>${ticks(d.total_tokens ?? 0)}</strong></span>
+      <span>思考 <strong>${ticks(d.reasoning_tokens ?? 0)}</strong></span>
+      <span>请求/工具 <strong>${d.total_requests ?? 0}/${d.tool_calls ?? 0}</strong></span>
+      <span>重读/错 <strong>${d.reread_count ?? 0}/${(d.schema_errors ?? 0) + (d.tool_errors ?? 0)}</strong></span>
+      <span>耗时 <strong>${formatDuration(task.duration_ms)}</strong></span>
+    </div>
+    ${task.error ? `<p class="load-warning" style="margin:6px 0 0">${escape(task.error)}</p>` : ""}
+    ${checksDetail}
+    ${filesDetail}
+    <div class="trace-list" style="margin-top:8px">${reqRows || '<p class="source-note">无请求明细</p>'}</div>
+  </div>`;
+}
+function benchCompareView() {
+  const left = benchCompare.left;
+  const right = benchCompare.right;
+  const leftTitle = left.name || left.report?.model || "基线 A";
+  const rightTitle = right.name || right.report?.model || "对比 B";
+  const intro = taskHeader("AGENT BENCH / A/B 对照", left.report && right.report ? `${escape(leftTitle)} vs ${escape(rightTitle)}` : "双报告对照");
+  const slotsPanel = `<section class="wide-panel">
+    <div class="compare-head">
+      <div class="panel-heading"><h2>对照报告</h2></div>
+      ${left.report && right.report ? '<button type="button" class="subtle-button" data-action="swap-bench-compare">交换 A / B</button>' : ""}
+    </div>
+    <div class="compare-files">${benchCompareSlotCard("left", "基线 A")}${benchCompareSlotCard("right", "对比 B")}</div>
+  </section>`;
+  if (!left.report || !right.report) return intro + slotsPanel;
+
+  const ls = left.report.summary || {}, rs = right.report.summary || {};
+  const lc = ls.scorecard || {}, rc = rs.scorecard || {};
+  const ld = ls.diagnostics || {}, rd = rs.diagnostics || {};
+  const summarySurface = `<section class="run-surface">
+    <div class="run-metrics">
+      <dl class="grade"><dt>Magpie 评分 · A → B</dt><dd><span class="score">${lc.score ?? 0} → ${rc.score ?? 0}</span>${benchDeltaSpan(lc.score ?? 0, rc.score ?? 0)}</dd></dl>
+      <dl class="metrics">
+        <div><dt>任务通过</dt><dd>${ls.passed ?? 0}/${ls.total_tasks ?? 0} → ${rs.passed ?? 0}/${rs.total_tasks ?? 0} <span>${benchDeltaSpan(ls.passed ?? 0, rs.passed ?? 0)}</span></dd></div>
+        <div><dt>总 Token</dt><dd>${ticks(rd.total_tokens ?? 0)} <span>${benchDeltaSpan(ld.total_tokens ?? 0, rd.total_tokens ?? 0, {lowerIsBetter: true, pctBase: true})}</span></dd></div>
+        <div><dt>缓存命中</dt><dd>${rc.cache_counted ? pct(rc.cache_rate) : "—"} <span>${lc.cache_counted && rc.cache_counted ? benchDeltaSpan(lc.cache_rate, rc.cache_rate, {pp: true}) : ""}</span></dd></div>
+        <div><dt>总耗时</dt><dd>${formatDuration(rs.duration_ms)} <span>${benchDeltaSpan(ls.duration_ms ?? 0, rs.duration_ms ?? 0, {lowerIsBetter: true, pctBase: true})}</span></dd></div>
+      </dl>
+    </div>
+    <div class="bench-diag-strip">
+      <span>128K <strong>${lc.score_128k ?? 0} → ${rc.score_128k ?? 0}</strong> ${benchDeltaSpan(lc.score_128k ?? 0, rc.score_128k ?? 0)}</span>
+      <span>请求 <strong>${ld.total_requests ?? 0} → ${rd.total_requests ?? 0}</strong> ${benchDeltaSpan(ld.total_requests ?? 0, rd.total_requests ?? 0, {lowerIsBetter: true})}</span>
+      <span>工具 <strong>${ld.tool_calls ?? 0} → ${rd.tool_calls ?? 0}</strong> ${benchDeltaSpan(ld.tool_calls ?? 0, rd.tool_calls ?? 0, {lowerIsBetter: true})}</span>
+      <span>思考 Token <strong>${ticks(ld.reasoning_tokens ?? 0)} → ${ticks(rd.reasoning_tokens ?? 0)}</strong> ${benchDeltaSpan(ld.reasoning_tokens ?? 0, rd.reasoning_tokens ?? 0, {lowerIsBetter: true, pctBase: true})}</span>
+      <span>重复读取 <strong>${ld.reread_count ?? 0} → ${rd.reread_count ?? 0}</strong> ${benchDeltaSpan(ld.reread_count ?? 0, rd.reread_count ?? 0, {lowerIsBetter: true})}</span>
+      <span>错误 <strong>${(ld.schema_errors ?? 0) + (ld.tool_errors ?? 0)} → ${(rd.schema_errors ?? 0) + (rd.tool_errors ?? 0)}</strong> ${benchDeltaSpan((ld.schema_errors ?? 0) + (ld.tool_errors ?? 0), (rd.schema_errors ?? 0) + (rd.tool_errors ?? 0), {lowerIsBetter: true})}</span>
+      <span>缓存跌落 <strong>${ld.cache_drops ?? 0} → ${rd.cache_drops ?? 0}</strong> ${benchDeltaSpan(ld.cache_drops ?? 0, rd.cache_drops ?? 0, {lowerIsBetter: true})}</span>
+    </div>
+  </section>`;
+
+  const pairs = benchPairTasks(left.report, right.report);
+  if (!benchCompare.selectedKey || !pairs.some(p => p.key === benchCompare.selectedKey)) {
+    benchCompare.selectedKey = (pairs.find(p => p.left && p.right) || pairs[0])?.key || "";
+  }
+  const matrixRows = pairs.map(pair => {
+    const lt = pair.left, rt = pair.right;
+    const lcard = lt?.scorecard || {}, rcard = rt?.scorecard || {};
+    const ldiag = lt?.diagnostics || {}, rdiag = rt?.diagnostics || {};
+    const lchk = lt ? (lt.checks_total > 0 ? `${lt.checks_passed}/${lt.checks_total}` : statusLabels[lt.status] || lt.status) : "—";
+    const rchk = rt ? (rt.checks_total > 0 ? `${rt.checks_passed}/${rt.checks_total}` : statusLabels[rt.status] || rt.status) : "—";
+    const selected = pair.key === benchCompare.selectedKey;
+    const lErr = (ldiag.schema_errors ?? 0) + (ldiag.tool_errors ?? 0) + (ldiag.reread_count ?? 0) + (ldiag.cache_drops ?? 0);
+    const rErr = (rdiag.schema_errors ?? 0) + (rdiag.tool_errors ?? 0) + (rdiag.reread_count ?? 0) + (rdiag.cache_drops ?? 0);
+    return `<tr class="${selected ? "selected" : ""}">
+      <td><button type="button" class="link-button" data-bench-compare-key="${escape(pair.key)}"><code>${escape(pair.label)}</code></button></td>
+      <td>${escape(lchk)} → ${escape(rchk)}</td>
+      <td>${lt ? (lcard.score ?? 0) : "—"} → ${rt ? (rcard.score ?? 0) : "—"} ${lt && rt ? benchDeltaSpan(lcard.score ?? 0, rcard.score ?? 0) : ""}</td>
+      <td>${lt ? (lcard.score_128k ?? 0) : "—"} → ${rt ? (rcard.score_128k ?? 0) : "—"} ${lt && rt ? benchDeltaSpan(lcard.score_128k ?? 0, rcard.score_128k ?? 0) : ""}</td>
+      <td>${lt && lcard.cache_counted ? pct(lcard.cache_rate) : "—"} → ${rt && rcard.cache_counted ? pct(rcard.cache_rate) : "—"}</td>
+      <td>${lt ? ticks(ldiag.total_tokens ?? 0) : "—"} → ${rt ? ticks(rdiag.total_tokens ?? 0) : "—"} ${lt && rt ? benchDeltaSpan(ldiag.total_tokens ?? 0, rdiag.total_tokens ?? 0, {lowerIsBetter: true, pctBase: true}) : ""}</td>
+      <td>${lt ? ticks(ldiag.reasoning_tokens ?? 0) : "—"} → ${rt ? ticks(rdiag.reasoning_tokens ?? 0) : "—"} ${lt && rt ? benchDeltaSpan(ldiag.reasoning_tokens ?? 0, rdiag.reasoning_tokens ?? 0, {lowerIsBetter: true, pctBase: true}) : ""}</td>
+      <td>${lt ? `${ldiag.total_requests ?? 0}/${ldiag.tool_calls ?? 0}` : "—"} → ${rt ? `${rdiag.total_requests ?? 0}/${rdiag.tool_calls ?? 0}` : "—"}</td>
+      <td>${lt ? lErr : "—"} → ${rt ? rErr : "—"} ${lt && rt ? benchDeltaSpan(lErr, rErr, {lowerIsBetter: true}) : ""}</td>
+      <td>${lt ? formatDuration(lt.duration_ms) : "—"} → ${rt ? formatDuration(rt.duration_ms) : "—"} ${lt && rt ? benchDeltaSpan(lt.duration_ms ?? 0, rt.duration_ms ?? 0, {lowerIsBetter: true, pctBase: true}) : ""}</td>
+    </tr>`;
+  }).join("");
+
+  const active = pairs.find(p => p.key === benchCompare.selectedKey);
+  let drilldown = "";
+  if (active) {
+    const lf = benchToolFreq(active.left), rf = benchToolFreq(active.right);
+    const toolKeys = [...new Set([...lf.keys(), ...rf.keys()])].sort((a, b) => ((rf.get(b) || 0) + (lf.get(b) || 0)) - ((rf.get(a) || 0) + (lf.get(a) || 0)));
+    const toolRows = toolKeys.map(name => {
+      const a = lf.get(name) || 0, b = rf.get(name) || 0;
+      return `<tr><td><code>${escape(name)}</code></td><td>${a}</td><td>${b}</td><td>${benchDeltaSpan(a, b, {lowerIsBetter: true})}</td></tr>`;
+    }).join("");
+    drilldown = `<section class="wide-panel">
+      ${heading(`逐题白盒对照 · ${escape(active.label)}`)}
+      ${toolRows ? `<div class="bench-matrix-wrap" style="margin-bottom:12px"><table class="bench-matrix"><thead><tr><th>工具</th><th>A · ${escape(leftTitle)}</th><th>B · ${escape(rightTitle)}</th><th>Δ</th></tr></thead><tbody>${toolRows}</tbody></table></div>` : ""}
+      <div class="bench-ab-grid">
+        ${benchCompareTaskColumn(active.left, "A", leftTitle)}
+        ${benchCompareTaskColumn(active.right, "B", rightTitle)}
+      </div>
+    </section>`;
+  }
+
+  return intro + slotsPanel + summarySurface + `<section class="wide-panel comparison">
+    ${heading(`逐题 A/B 差异矩阵 · ${pairs.length} 项`)}
+    <div class="bench-matrix-wrap"><table class="bench-matrix">
+      <thead><tr><th>任务</th><th>验收</th><th>Magpie</th><th>128K</th><th>缓存命中</th><th>总 Token</th><th>思考 Token</th><th>请求/工具</th><th>异常</th><th>耗时</th></tr></thead>
+      <tbody>${matrixRows}</tbody>
+    </table></div>
+  </section>` + drilldown;
+}
+async function loadBenchCompareFile(input) {
+  const file = input.files[0];
+  input.value = "";
+  if (!file) return;
+  const side = input.dataset.benchCompareFile;
+  const slot = benchCompare[side];
+  if (!slot) return;
+  const generation = ++slot.generation;
+  try {
+    if (file.size > reportSizeLimit) throw new Error("file too large");
+    const parsed = parseBenchReport(JSON.parse(await file.text()));
+    if (generation !== slot.generation) return;
+    Object.assign(slot, {name: file.name, report: parsed, notice: ""});
+    if (!benchReport) { benchReport = parsed; benchSourceName = file.name; }
+    if (state.task === "bench-compare") render();
+  } catch {
+    if (generation !== slot.generation) return;
+    slot.notice = "无法打开此文件。请选择不超过 32 MiB 的 agent-bench JSON。";
+    const notice = byId(`bench-compare-status-${side}`);
+    if (notice) {
+      notice.className = "load-warning";
+      notice.textContent = slot.notice;
+    }
+  }
+}
 function render() {
   const recordSummary = records ? `${recordSource === "bundled" ? "附带 " : "已打开 "}${records.runs.length} 条记录` : "暂未打开记录";
   const kittyCount = comparisonSlots.kitty.filter(slot => slot.records).length;
   let benchNav = "";
+  const hasBenchCompare = Boolean(benchCompare.left.report || benchCompare.right.report);
+  if (benchReport || hasBenchCompare) {
+    const compareDesc = benchCompare.left.report && benchCompare.right.report
+      ? `${escape(benchCompare.left.name || "A")} vs ${escape(benchCompare.right.name || "B")}`
+      : "选择两份 Bench JSON";
+    benchNav += taskButton("bench-compare", "AGENT BENCH · A/B", "双报告对照", compareDesc);
+  }
   if (benchReport) {
     const s = benchReport.summary || {};
-    benchNav = taskButton("bench-overview", "AGENT BENCH · 总览", "逐题评分矩阵", `${s.passed ?? 0}/${s.total_tasks ?? 0} 通过 · Magpie ${s.scorecard?.score ?? 0}/100`)
+    benchNav += taskButton("bench-overview", "AGENT BENCH · 总览", "逐题评分矩阵", `${s.passed ?? 0}/${s.total_tasks ?? 0} 通过 · Magpie ${s.scorecard?.score ?? 0}/100`)
       + benchReport.tasks.map((task, i) => taskButton(`bench:${i}`, `${escape(task.suite || "bench")} · ${escape(task.arm || "alva")}`, escape(task.task_id),
-        `${statusLabels[task.status] ?? task.status} · ${task.scorecard?.score ?? 0}/100 · ${task.diagnostics?.total_requests ?? 0} req`)).join("")
-      + '<div class="catalog-divider"></div>';
+        `${statusLabels[task.status] ?? task.status} · ${task.scorecard?.score ?? 0}/100 · ${task.diagnostics?.total_requests ?? 0} req`)).join("");
   }
+  if (benchNav) benchNav += '<div class="catalog-divider"></div>';
   tasks.innerHTML = benchNav
     + taskButton("t06", "T06 · 工具编排", "生成发布报告", recordSummary)
     + taskButton("kitty", "SWE-Atlas QnA · 架构理解", "追踪 kitty 远程命令", kittyCount ? `${kittyCount} 份本地试次` : "待评估");
+  if (state.task === "bench-compare") {
+    workbench.innerHTML = benchCompareView();
+    return;
+  }
   if (benchReport && state.task === "bench-overview") {
     workbench.innerHTML = benchOverviewView();
     return;
@@ -1733,7 +2020,31 @@ function selectTab(key) {
 function handleClick(event) {
   const button = event.target.closest("button");
   if (!button) return;
-  const {task, run, tab, check, action, side, benchFilter} = button.dataset;
+  const {task, run, tab, check, action, side, benchFilter, benchCompareKey} = button.dataset;
+  if (benchCompareKey) {
+    benchCompare.selectedKey = benchCompareKey;
+    render();
+    return;
+  }
+  if (action === "open-bench-compare") {
+    if (benchReport && !benchCompare.left.report) {
+      Object.assign(benchCompare.left, {name: benchSourceName || benchReport.model || "基线 A", report: benchReport, notice: ""});
+    }
+    state.task = "bench-compare";
+    render();
+    return;
+  }
+  if (action === "choose-bench-compare") {
+    byId(`bench-compare-file-${side}`)?.click();
+    return;
+  }
+  if (action === "swap-bench-compare") {
+    const tmp = {...benchCompare.left};
+    Object.assign(benchCompare.left, {...benchCompare.right, generation: benchCompare.left.generation});
+    Object.assign(benchCompare.right, {...tmp, generation: benchCompare.right.generation});
+    render();
+    return;
+  }
   if (benchFilter) {
     state.benchFilter = benchFilter;
     render();
@@ -1832,6 +2143,7 @@ workbench.addEventListener("change", event => {
     byId("run-select")?.focus({preventScroll: true});
   }
   if (input.dataset.comparisonFile) void loadComparisonFile(input);
+  if (input.dataset.benchCompareFile) void loadBenchCompareFile(input);
   if (input.dataset.comparisonRun) {
     const slot = comparisonSlots[state.task].find(item => item.label === input.dataset.comparisonRun);
     slot.run = Number(input.value);

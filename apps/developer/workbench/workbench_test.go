@@ -128,3 +128,42 @@ func TestSaveBenchEmbedsEscapedReportAndNeverOverwrites(t *testing.T) {
 		t.Fatalf("expected os.ErrExist on overwrite attempt, got %v", err)
 	}
 }
+
+func TestSaveBenchCompareEmbedsBothReportsSafely(t *testing.T) {
+	makeReport := func(prompt string, tokens int) developer.BenchReport {
+		r := developer.BenchReport{
+			Version: 1, Kind: "agent-bench", Mode: "explicit-run", Model: "deepseek-v4.1-flash", ContextWindow: 200_000,
+			Tasks: []developer.BenchTaskResult{{
+				TaskID: "durable-job-queue", Suite: "coding-medium", Arm: "alva", Trial: 1, Status: "passed", Prompt: prompt,
+				Requests: []developer.BenchRequestTrace{{Index: 1, Status: "passed", InputTokens: tokens, CachedInputTokens: tokens * 9 / 10, CacheCounted: true, CacheHitRate: 0.9, OutputTokens: 100, TotalTokens: tokens + 100}},
+			}},
+		}
+		developer.FinalizeBenchReport(&r)
+		return r
+	}
+	left := makeReport(`</script>left`, 5000)
+	right := makeReport(`right`, 3000)
+	path := filepath.Join(t.TempDir(), "compare.html")
+	if err := SaveBenchCompare(path, "v1", &left, "v2", &right); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(data), `</script>left`) {
+		t.Fatal("unescaped closing script tag leaked into bench compare HTML")
+	}
+	_, raw, found := strings.Cut(string(data), benchCompareMarker)
+	encoded, _, ended := strings.Cut(raw, `</script>`)
+	var decoded struct {
+		Left  struct{ Name string; Report developer.BenchReport } `json:"left"`
+		Right struct{ Name string; Report developer.BenchReport } `json:"right"`
+	}
+	if !found || !ended || json.Unmarshal([]byte(encoded), &decoded) != nil {
+		t.Fatal("embedded bench compare JSON missing or invalid")
+	}
+	if decoded.Left.Name != "v1" || decoded.Right.Name != "v2" || decoded.Left.Report.Tasks[0].Prompt != `</script>left` || decoded.Right.Report.Tasks[0].Diagnostics.InputTokens != 3000 {
+		t.Fatalf("unexpected decoded compare payload: %+v", decoded)
+	}
+}
