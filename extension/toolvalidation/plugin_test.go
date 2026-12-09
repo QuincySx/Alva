@@ -292,3 +292,54 @@ func TestPreparationUnknownBindingDoesNotConsultLiveRegistry(t *testing.T) {
 		t.Fatal("unknown/disallowed invocation borrowed a live registry schema", prepared, err)
 	}
 }
+
+func TestValidationDiagnosticsReportStructureWithoutEchoingValues(t *testing.T) {
+	const editSchema = `{"type":"object","properties":{"path":{"type":"string","minLength":1},"old":{"type":"string"},"new":{"type":"string"},"all":{"type":"boolean"}},"required":["path","old","new"],"additionalProperties":false}`
+	tool := &fixtureTool{schema: editSchema}
+	plugin := New()
+
+	cases := []struct {
+		name      string
+		args      string
+		wantParts []string
+		forbid    []string
+	}{
+		{
+			name:      "wrong-property-name-reports-missing-unexpected-and-allowed",
+			args:      `{"path":"README.md","old":"secret-old-text","new_string":"secret-new-text"}`,
+			wantParts: []string{`missing required property "new"`, `unexpected property "new_string"`, `allowed properties: all, new, old, path`},
+			forbid:    []string{"secret-old-text", "secret-new-text", "README.md"},
+		},
+		{
+			name:      "wrong-type-reports-type-without-value",
+			args:      `{"path":"README.md","old":"a","new":"b","all":"secret-bool-value"}`,
+			wantParts: []string{`property "all" must be boolean (got string)`},
+			forbid:    []string{"secret-bool-value", "README.md"},
+		},
+		{
+			name:      "empty-path-reports-minLength-without-values",
+			args:      `{"path":"","old":"secret-a","new":"secret-b"}`,
+			wantParts: []string{`property "path" violates minLength (1)`},
+			forbid:    []string{"secret-a", "secret-b"},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			valid, reason, err := plugin.validateDetailed(t.Context(), tool, wire.ToolCall{Name: tool.Name(), Arguments: json.RawMessage(tc.args)})
+			if err != nil || valid {
+				t.Fatalf("expected invalid result, got valid=%v err=%v", valid, err)
+			}
+			for _, want := range tc.wantParts {
+				if !strings.Contains(reason, want) {
+					t.Errorf("reason %q missing expected structural diagnostic %q", reason, want)
+				}
+			}
+			for _, bad := range tc.forbid {
+				if strings.Contains(reason, bad) {
+					t.Errorf("reason %q leaked argument value %q", reason, bad)
+				}
+			}
+		})
+	}
+}
