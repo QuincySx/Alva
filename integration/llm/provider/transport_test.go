@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"github.com/QuincySx/Alva/integration/llm/codec"
+	"github.com/QuincySx/Alva/sdk/kernel/abi"
+	"github.com/QuincySx/Alva/sdk/llm/wire"
 )
 
 func TestGeminiRawTransportSelectsActualOperation(t *testing.T) {
@@ -241,5 +243,42 @@ func TestSSEReadSliceSplitCRLFLongLinesAndExactLimit(t *testing.T) {
 	}
 	if err := readSSE(context.Background(), strings.NewReader(strings.Repeat("x", 17)+"\n\n"), 16, func(codec.Event) (bool, error) { return false, nil }); err == nil {
 		t.Fatal("over-limit line accepted")
+	}
+}
+
+func TestTransportDefaultUserAgentAndSessionCacheKey(t *testing.T) {
+	var gotUA, gotSession string
+	var gotBody map[string]any
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotUA = r.Header.Get("User-Agent")
+		gotSession = r.Header.Get("X-Session-Id")
+		_ = json.NewDecoder(r.Body).Decode(&gotBody)
+		w.Header().Set("Content-Type", "text/event-stream")
+		io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
+	}))
+	defer server.Close()
+
+	model, err := NewOpenAIChat(Config{
+		Endpoint: server.URL,
+		Model:    "deepseek-v4.1-flash",
+		Headers:  map[string]string{"X-Session-ID": "sess-xyz"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := model.Stream(t.Context(), abi.ModelRequest{Messages: []wire.Message{wire.TextMessage(wire.RoleUser, "hi")}}, func(wire.StreamChunk) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if gotUA != "Alva" {
+		t.Fatalf("default User-Agent = %q, want Alva", gotUA)
+	}
+	if gotSession != "sess-xyz" {
+		t.Fatalf("X-Session-ID = %q, want sess-xyz", gotSession)
+	}
+	if gotBody["prompt_cache_key"] != "sess-xyz" {
+		t.Fatalf("prompt_cache_key = %#v, want sess-xyz", gotBody["prompt_cache_key"])
+	}
+	if _, hasMax := gotBody["max_tokens"]; hasMax {
+		t.Fatalf("unset chat max_tokens should be omitted, got %#v", gotBody["max_tokens"])
 	}
 }

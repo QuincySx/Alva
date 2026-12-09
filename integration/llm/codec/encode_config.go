@@ -9,14 +9,17 @@ import (
 	"github.com/QuincySx/Alva/sdk/llm/wire"
 )
 
-func outputLimit(config Request, request wire.ModelConfig) int {
+func outputLimit(kind Protocol, config Request, request wire.ModelConfig) int {
 	if request.MaxTokens != nil {
 		return int(*request.MaxTokens)
 	}
 	if config.MaxOutputTokens > 0 {
 		return config.MaxOutputTokens
 	}
-	return 16384
+	if kind == Anthropic {
+		return 16384
+	}
+	return 0
 }
 func reasoningModel(model string) bool {
 	return strings.HasPrefix(model, "gpt-5") || model == "o1" || strings.HasPrefix(model, "o1-") || strings.HasPrefix(model, "o3") || strings.HasPrefix(model, "o4")
@@ -76,29 +79,37 @@ func applyModelConfig(kind Protocol, config Request, request wire.ModelConfig, b
 	if err := request.Validate(); err != nil {
 		return err
 	}
-	maxTokens := outputLimit(config, request)
+	maxTokens := outputLimit(kind, config, request)
 	rejectSampling := false
 	if kind == Anthropic {
 		lower := strings.ToLower(config.Model)
 		rejectSampling = anthropicVersion(config.Model, "opus", 4, 7) || anthropicVersion(config.Model, "sonnet", 5, 0) || strings.Contains(lower, "fable") || strings.Contains(lower, "mythos")
 	}
+	var geminiGen map[string]any
 	switch kind {
 	case OpenAIChat:
-		field := "max_tokens"
-		if reasoningModel(config.Model) {
-			field = "max_completion_tokens"
+		if maxTokens > 0 {
+			field := "max_tokens"
+			if reasoningModel(config.Model) {
+				field = "max_completion_tokens"
+			}
+			body[field] = maxTokens
 		}
-		body[field] = maxTokens
 	case OpenAIResponses:
-		body["max_output_tokens"] = maxTokens
+		if maxTokens > 0 {
+			body["max_output_tokens"] = maxTokens
+		}
 	case Anthropic:
 		body["max_tokens"] = maxTokens
 	case Gemini:
-		body["generationConfig"] = map[string]any{"maxOutputTokens": maxTokens}
+		geminiGen = map[string]any{}
+		if maxTokens > 0 {
+			geminiGen["maxOutputTokens"] = maxTokens
+		}
 	}
 	sampling := body
 	if kind == Gemini {
-		sampling = body["generationConfig"].(map[string]any)
+		sampling = geminiGen
 	}
 	if rejectSampling {
 		if request.Temperature != nil || request.TopP != nil {
@@ -185,6 +196,9 @@ func applyModelConfig(kind Protocol, config Request, request wire.ModelConfig, b
 				return errors.New("Gemini model does not support reasoning_effort")
 			}
 		}
+	}
+	if kind == Gemini && len(geminiGen) > 0 {
+		body["generationConfig"] = geminiGen
 	}
 	// Explicit caller override is shallow and last-write-wins, as in the
 	// existing Rust contract. The runtime still independently enforces tools.

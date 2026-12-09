@@ -33,7 +33,7 @@ func (m *OpenAIChat) Stream(ctx context.Context, request abi.ModelRequest, emit 
 	if emit == nil {
 		return errors.New("stream callback required")
 	}
-	body, err := m.adapter.EncodeRequest(ctx, codec.Request{Model: m.config.Model, Messages: request.Messages, Tools: request.Tools, Config: request.Config, MaxOutputTokens: m.config.MaxOutputTokens, Stream: true})
+	body, err := m.adapter.EncodeRequest(ctx, codec.Request{Model: m.config.Model, Messages: request.Messages, Tools: request.Tools, Config: request.Config, MaxOutputTokens: m.config.MaxOutputTokens, CacheKey: m.config.Headers["X-Session-Id"], Stream: true})
 	if err != nil {
 		return err
 	}

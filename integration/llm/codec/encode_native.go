@@ -228,6 +228,9 @@ func encodeNative(kind Protocol, request Request) (map[string]any, error) {
 	switch kind {
 	case OpenAIResponses:
 		payload = map[string]any{"model": request.Model, "input": messages, "stream": request.Stream, "store": false}
+		if request.CacheKey != "" {
+			payload["prompt_cache_key"] = request.CacheKey
+		}
 		if len(systems) > 0 {
 			payload["instructions"] = strings.Join(systems, "\n\n")
 		}
@@ -235,15 +238,23 @@ func encodeNative(kind Protocol, request Request) (map[string]any, error) {
 			payload["tools"] = tools
 		}
 	case Anthropic:
+		markAnthropicMessageCache(messages)
 		payload = map[string]any{"model": request.Model, "messages": messages, "stream": request.Stream}
 		if len(systems) > 0 {
-			var system []map[string]string
+			var system []map[string]any
 			for _, text := range systems {
-				system = append(system, map[string]string{"type": "text", "text": text})
+				system = append(system, map[string]any{"type": "text", "text": text})
+			}
+			for i := len(system) - 1; i >= 0; i-- {
+				if text, _ := system[i]["text"].(string); text != "" {
+					system[i]["cache_control"] = map[string]string{"type": "ephemeral"}
+					break
+				}
 			}
 			payload["system"] = system
 		}
 		if len(tools) > 0 {
+			tools[len(tools)-1]["cache_control"] = map[string]string{"type": "ephemeral"}
 			payload["tools"] = tools
 		}
 	case Gemini:
@@ -261,4 +272,33 @@ func encodeNative(kind Protocol, request Request) (map[string]any, error) {
 		return nil, err
 	}
 	return payload, nil
+}
+
+// markAnthropicMessageCache attaches one ephemeral cache breakpoint to the
+// last cacheable block in the conversation tail so repeated turns hit prefix
+// cache without touching thinking/redacted_thinking or empty text blocks.
+func markAnthropicMessageCache(messages []any) {
+	for i := len(messages) - 1; i >= 0; i-- {
+		msg, ok := messages[i].(map[string]any)
+		if !ok {
+			continue
+		}
+		blocks, ok := msg["content"].([]map[string]any)
+		if !ok {
+			continue
+		}
+		for j := len(blocks) - 1; j >= 0; j-- {
+			typ, _ := blocks[j]["type"].(string)
+			switch typ {
+			case "thinking", "redacted_thinking":
+				continue
+			case "text":
+				if text, _ := blocks[j]["text"].(string); text == "" {
+					continue
+				}
+			}
+			blocks[j]["cache_control"] = map[string]string{"type": "ephemeral"}
+			return
+		}
+	}
 }

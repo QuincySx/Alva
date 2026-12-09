@@ -112,6 +112,7 @@ func newChatDecoder(limits Limits) eventConsumer {
 	usageSeen := false
 	finishReason := ""
 	responseID := ""
+	fallbackResponseID := ""
 	var refusal, reasoning strings.Builder
 	finish := func(emit func(wire.StreamChunk) error) error {
 		if !finished {
@@ -154,7 +155,11 @@ func newChatDecoder(limits Limits) eventConsumer {
 				return err
 			}
 		}
-		return emit(wire.StreamChunk{Kind: wire.ChunkFinish, FinishReason: finishReason, ResponseID: responseID})
+		id := responseID
+		if id == "" {
+			id = fallbackResponseID
+		}
+		return emit(wire.StreamChunk{Kind: wire.ChunkFinish, FinishReason: finishReason, ResponseID: id})
 	}
 	return func(_ context.Context, incoming Event, emit func(wire.StreamChunk) error) (bool, error) {
 		data := string(incoming.Data)
@@ -182,11 +187,23 @@ func newChatDecoder(limits Limits) eventConsumer {
 		if len(chunk.Choices) > 1 {
 			return false, errors.New("multiple model choices are unsupported")
 		}
-		if chunk.ID != "" {
-			if responseID != "" && responseID != chunk.ID {
-				return false, errors.New("model response identity changed mid-stream")
+		chunkHasContent := false
+		for _, choice := range chunk.Choices {
+			if choice.Delta.Content != "" || choice.Delta.Reasoning != "" || choice.Delta.Refusal != "" ||
+				len(choice.Delta.ToolCalls) > 0 || (choice.FinishReason != nil && *choice.FinishReason != "") {
+				chunkHasContent = true
+				break
 			}
-			responseID = chunk.ID
+		}
+		if chunk.ID != "" {
+			if chunkHasContent {
+				if responseID != "" && responseID != chunk.ID {
+					return false, errors.New("model response identity changed mid-stream")
+				}
+				responseID = chunk.ID
+			} else if fallbackResponseID == "" {
+				fallbackResponseID = chunk.ID
+			}
 		}
 		for _, choice := range chunk.Choices {
 			if choice.Index != 0 {

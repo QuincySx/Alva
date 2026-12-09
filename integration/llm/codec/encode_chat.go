@@ -110,6 +110,9 @@ func encodeChat(request Request) ([]byte, error) {
 	if !request.Stream {
 		delete(payload, "stream_options")
 	}
+	if request.CacheKey != "" {
+		payload["prompt_cache_key"] = request.CacheKey
+	}
 	if len(tools) > 0 {
 		payload["tools"] = tools
 	}

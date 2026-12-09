@@ -159,6 +159,7 @@ func (t *RawTransport) request(ctx context.Context, raw json.RawMessage, stream 
 		return nil, errors.New("could not build model request")
 	}
 	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("User-Agent", "Alva")
 	accept := "application/json"
 	if stream {
 		accept = "text/event-stream"

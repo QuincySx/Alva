@@ -21,6 +21,7 @@ type Request struct {
 	Tools           []wire.ToolDefinition
 	Config          wire.ModelConfig
 	MaxOutputTokens int
+	CacheKey        string
 	Stream          bool
 }
 type ProtocolAdapter interface {

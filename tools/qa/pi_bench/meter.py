@@ -34,6 +34,7 @@ def stream_error_category(error):
 @contextlib.contextmanager
 def meter(endpoint, model, key, output_cap=None):
     token = secrets.token_hex(24)
+    trial_session = 'pi-bench-' + secrets.token_hex(12)
     calls = []
     previous_digest = None
     order_lock = threading.Lock()
@@ -68,8 +69,15 @@ def meter(endpoint, model, key, output_cap=None):
                 call['same_as_previous'] = digest == previous_digest
                 previous_digest = digest
                 calls.append(call)
-            req = Request(endpoint, encoded, headers={
-                'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key})
+            upstream_headers = {
+                'Content-Type': 'application/json',
+                'X-Session-ID': self.headers.get('X-Session-ID') or trial_session,
+            }
+            if key:
+                upstream_headers['Authorization'] = 'Bearer ' + key
+            if self.headers.get('User-Agent'):
+                upstream_headers['User-Agent'] = self.headers.get('User-Agent')
+            req = Request(endpoint, encoded, headers=upstream_headers)
             try:
                 upstream = build_opener(ProxyHandler({}), NoRedirect()).open(req, timeout=150)
             except HTTPError as err:

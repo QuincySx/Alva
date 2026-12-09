@@ -260,3 +260,53 @@ func TestDecoderRejectsDuplicateKeysAndDeepNativeEventsBeforeEmission(t *testing
 		}
 	}
 }
+
+func TestDecoderChatAllowsGatewayWrapperIDsOnEmptyPreambleAndUsageTail(t *testing.T) {
+	d, err := NewDecoder(OpenAIChat, Limits{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := wire.NewStreamAccumulator(1 << 20)
+	var usage *wire.Usage
+	emit := func(c wire.StreamChunk) error {
+		if c.Usage != nil {
+			u := wire.CloneUsage(*c.Usage)
+			usage = &u
+		}
+		return a.Push(c)
+	}
+	events := []string{
+		`{"id":"chatcmpl-gateway-wrap","choices":[{"index":0,"delta":{"role":"assistant","content":""},"finish_reason":null}]}`,
+		`{"id":"chatcmpl-backend-1234","choices":[{"index":0,"delta":{"reasoning_content":"think"},"finish_reason":null}]}`,
+		`{"id":"chatcmpl-backend-1234","choices":[{"index":0,"delta":{"content":"OK"},"finish_reason":null}]}`,
+		`{"id":"chatcmpl-backend-1234","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}`,
+		`{"id":"chatcmpl-gateway-wrap","choices":[],"usage":{"prompt_tokens":33,"completion_tokens":12,"total_tokens":45}}`,
+	}
+	for _, raw := range events {
+		if err := d.Push(t.Context(), decoderEvent(raw), emit); err != nil {
+			t.Fatalf("unexpected error on %s: %v", raw, err)
+		}
+	}
+	if err := d.Push(t.Context(), Event{Data: []byte("[DONE]")}, emit); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Finish(t.Context(), emit); err != nil {
+		t.Fatal(err)
+	}
+	msg, err := a.Finish()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if msg.Text() != "OK" || msg.ResponseID != "chatcmpl-backend-1234" || usage == nil || usage.TotalTokens != 45 {
+		t.Fatalf("unexpected decoded message/usage: msg=%+v usage=%+v", msg, usage)
+	}
+
+	// Changing ID across two content-bearing chunks must still fail.
+	d2, _ := NewDecoder(OpenAIChat, Limits{})
+	if err := d2.Push(t.Context(), decoderEvent(`{"id":"chatcmpl-a","choices":[{"index":0,"delta":{"content":"hi"}}]}`), func(wire.StreamChunk) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if err := d2.Push(t.Context(), decoderEvent(`{"id":"chatcmpl-b","choices":[{"index":0,"delta":{"content":"there"}}]}`), func(wire.StreamChunk) error { return nil }); err == nil {
+		t.Fatal("expected error when content-bearing chunk ID changes mid-stream")
+	}
+}

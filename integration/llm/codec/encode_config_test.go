@@ -8,20 +8,57 @@ import (
 )
 
 func TestChatOutputLimitWithoutPerRequestOverride(t *testing.T) {
-	for _, tc := range []struct{ configured, want int }{{0, 16384}, {2048, 2048}} {
-		raw, err := encodeChatFixture(Request{Model: "chat", MaxOutputTokens: tc.configured}, Request{})
-		if err != nil {
-			t.Fatal(err)
-		}
-		var payload struct {
-			MaxTokens int `json:"max_tokens"`
-		}
-		if err := json.Unmarshal(raw, &payload); err != nil {
-			t.Fatal(err)
-		}
-		if payload.MaxTokens != tc.want {
-			t.Errorf("configured %d: sent max_tokens=%d, want %d", tc.configured, payload.MaxTokens, tc.want)
-		}
+	raw, err := encodeChatFixture(Request{Model: "chat", MaxOutputTokens: 0}, Request{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := fields["max_tokens"]; ok {
+		t.Fatalf("unset chat output limit should omit max_tokens, got %s", raw)
+	}
+	if _, ok := fields["max_completion_tokens"]; ok {
+		t.Fatalf("unset chat output limit should omit max_completion_tokens, got %s", raw)
+	}
+
+	raw, err = encodeChatFixture(Request{Model: "chat", MaxOutputTokens: 2048}, Request{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var payload struct {
+		MaxTokens int `json:"max_tokens"`
+	}
+	if err := json.Unmarshal(raw, &payload); err != nil {
+		t.Fatal(err)
+	}
+	if payload.MaxTokens != 2048 {
+		t.Errorf("configured 2048: sent max_tokens=%d, want 2048", payload.MaxTokens)
+	}
+
+	anthropicBody, err := encodeNativeFixture(Anthropic, Request{Model: "claude-sonnet-4-5", MaxOutputTokens: 0}, Request{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if anthropicBody["max_tokens"] != 16384 {
+		t.Fatalf("anthropic unset output limit should default to 16384, got %#v", anthropicBody["max_tokens"])
+	}
+
+	responsesBody, err := encodeNativeFixture(OpenAIResponses, Request{Model: "gpt-5.6", MaxOutputTokens: 0}, Request{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := responsesBody["max_output_tokens"]; ok {
+		t.Fatalf("responses unset output limit should omit max_output_tokens, got %#v", responsesBody["max_output_tokens"])
+	}
+
+	geminiBody, err := encodeNativeFixture(Gemini, Request{Model: "gemini-2.5-flash", MaxOutputTokens: 0}, Request{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := geminiBody["generationConfig"]; ok {
+		t.Fatalf("gemini unset output limit and sampling should omit generationConfig, got %#v", geminiBody["generationConfig"])
 	}
 }
 
@@ -124,5 +161,79 @@ func TestUnsupportedSamplingAndReasoningAreRejectedExplicitly(t *testing.T) {
 				t.Fatalf("unsupported parameter silently discarded for %s/%s", tc.kind, tc.model)
 			}
 		})
+	}
+}
+
+func TestPromptCacheKeyAndAnthropicCacheControl(t *testing.T) {
+	chatRaw, err := encodeChat(Request{
+		Model:    "deepseek-v4.1-flash",
+		Messages: []wire.Message{wire.TextMessage(wire.RoleUser, "hi")},
+		CacheKey: "sess-123",
+		Stream:   true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var chatBody map[string]any
+	if err := json.Unmarshal(chatRaw, &chatBody); err != nil {
+		t.Fatal(err)
+	}
+	if chatBody["prompt_cache_key"] != "sess-123" {
+		t.Fatalf("chat missing prompt_cache_key: %s", chatRaw)
+	}
+
+	respBody, err := encodeNative(OpenAIResponses, Request{
+		Model:    "gpt-5.6",
+		Messages: []wire.Message{wire.TextMessage(wire.RoleUser, "hi")},
+		CacheKey: "sess-123",
+		Stream:   true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if respBody["prompt_cache_key"] != "sess-123" {
+		t.Fatalf("responses missing prompt_cache_key: %#v", respBody["prompt_cache_key"])
+	}
+
+	anthBody, err := encodeNative(Anthropic, Request{
+		Model: "claude-sonnet-4-5",
+		Messages: []wire.Message{
+			wire.TextMessage(wire.RoleSystem, "system prompt"),
+			wire.TextMessage(wire.RoleUser, "hello"),
+		},
+		Tools:  []wire.ToolDefinition{{Name: "read_file", Description: "read", Parameters: json.RawMessage(`{"type":"object"}`)}},
+		Stream: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoded, err := json.Marshal(anthBody)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var parsed struct {
+		System []struct {
+			CacheControl map[string]string `json:"cache_control"`
+		} `json:"system"`
+		Tools []struct {
+			CacheControl map[string]string `json:"cache_control"`
+		} `json:"tools"`
+		Messages []struct {
+			Content []struct {
+				CacheControl map[string]string `json:"cache_control"`
+			} `json:"content"`
+		} `json:"messages"`
+	}
+	if err := json.Unmarshal(encoded, &parsed); err != nil {
+		t.Fatal(err)
+	}
+	if len(parsed.System) != 1 || parsed.System[0].CacheControl["type"] != "ephemeral" {
+		t.Fatalf("anthropic system missing cache_control: %s", encoded)
+	}
+	if len(parsed.Tools) != 1 || parsed.Tools[0].CacheControl["type"] != "ephemeral" {
+		t.Fatalf("anthropic tools missing cache_control: %s", encoded)
+	}
+	if len(parsed.Messages) != 1 || len(parsed.Messages[0].Content) != 1 || parsed.Messages[0].Content[0].CacheControl["type"] != "ephemeral" {
+		t.Fatalf("anthropic tail message missing cache_control: %s", encoded)
 	}
 }
