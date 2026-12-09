@@ -699,7 +699,7 @@ func extractToolArgMetadata(entry *BenchToolCallTrace, name string, raw json.Raw
 	}
 }
 
-var reReadPageHeader = regexp.MustCompile(`\[bytes (\d+)\.\.(\d+) of \d+`)
+var reReadPageHeader = regexp.MustCompile(`bytes (\d+)\.\.(\d+) of \d+`)
 
 func extractToolReceiptMetadata(entry *BenchToolCallTrace, name, raw string) {
 	if raw == "" {

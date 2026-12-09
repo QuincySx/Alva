@@ -422,3 +422,90 @@ func TestIsInlineFileCallBounds(t *testing.T) {
 		t.Fatal("non-file tool should not match IsInlineFileCall")
 	}
 }
+
+func TestEditFileBatchedEditsAtomicAndRejectsOverlaps(t *testing.T) {
+	w, _, _, tools := fileFixture(t)
+	original := "line1 = 1\nline2 = 2\nline3 = 3\nline4 = 4\n"
+	path := filepath.Join(w.Directory(), "batch.py")
+	if err := os.WriteFile(path, []byte(original), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	// Validate batched schema passes toolvalidation.
+	validator := toolvalidation.New()
+	batchArgs := `{"path":"batch.py","edits":[{"old":"line4 = 4","new":"line4 = 40"},{"old":"line1 = 1","new":"line1 = 10"}]}`
+	prep, err := validator.PrepareTool(context.Background(), abi.ToolPreparationContext{ActualTool: tools["edit_file"]}, wire.ToolCall{
+		ID: "b1", Name: "edit_file", Arguments: json.RawMessage(batchArgs),
+	})
+	if err != nil || prep.Result != nil {
+		t.Fatalf("batched edit rejected by schema validator: prep=%+v err=%v", prep, err)
+	}
+
+	// Apply out-of-order disjoint hunks atomically.
+	res, err := executeFile(t, w, tools, "edit_file", batchArgs)
+	if err != nil || res.IsError {
+		t.Fatalf("batched edit failed: res=%+v err=%v", res, err)
+	}
+	after, _ := os.ReadFile(path)
+	want := "line1 = 10\nline2 = 2\nline3 = 3\nline4 = 40\n"
+	if string(after) != want {
+		t.Fatalf("unexpected batched edit content:\ngot:  %q\nwant: %q", string(after), want)
+	}
+	var receipt struct {
+		Replacements int `json:"replacements"`
+		EditsApplied int `json:"edits_applied"`
+	}
+	if err := json.Unmarshal([]byte(res.Content[0].Text), &receipt); err != nil {
+		t.Fatal(err)
+	}
+	if receipt.Replacements != 2 || receipt.EditsApplied != 2 {
+		t.Fatalf("unexpected batched receipt counts: %+v", receipt)
+	}
+
+	// Overlapping edits must fail atomically without mutating file.
+	overlapArgs := `{"path":"batch.py","edits":[{"old":"line2 = 2\nline3 = 3","new":"x"},{"old":"line3 = 3\nline4 = 40","new":"y"}]}`
+	res, err = executeFile(t, w, tools, "edit_file", overlapArgs)
+	if err != nil || !res.IsError || !strings.Contains(res.Content[0].Text, "overlap") {
+		t.Fatalf("expected overlap rejection, got res=%+v err=%v", res, err)
+	}
+	unchanged, _ := os.ReadFile(path)
+	if string(unchanged) != want {
+		t.Fatal("overlapping batch mutated file")
+	}
+
+	// Mixing single old/new with edits must fail cleanly.
+	mixedArgs := `{"path":"batch.py","old":"line1","new":"x","edits":[{"old":"line2","new":"y"}]}`
+	res, err = executeFile(t, w, tools, "edit_file", mixedArgs)
+	if err != nil || !res.IsError {
+		t.Fatalf("expected mixed args rejection, got res=%+v err=%v", res, err)
+	}
+}
+
+func TestReadFileLinePagination(t *testing.T) {
+	w, _, _, tools := fileFixture(t)
+	body := "L1\nL2\nL3\nL4\nL5\n"
+	if err := os.WriteFile(filepath.Join(w.Directory(), "lines.txt"), []byte(body), 0600); err != nil {
+		t.Fatal(err)
+	}
+	r1, err := executeFile(t, w, tools, "read_file", `{"path":"lines.txt","start_line":2,"max_lines":2}`)
+	if err != nil || r1.IsError || !IsInlineFileResult("read_file", &r1) {
+		t.Fatalf("line read 1 failed: %+v %v", r1, err)
+	}
+	want1 := "[lines 2..3 of 5; bytes 3..9 of 15; next_line=4]\nL2\nL3\n"
+	if r1.Content[1].Text != want1 {
+		t.Fatalf("unexpected page 1:\ngot:  %q\nwant: %q", r1.Content[1].Text, want1)
+	}
+	r2, err := executeFile(t, w, tools, "read_file", `{"path":"lines.txt","start_line":4,"max_lines":10}`)
+	if err != nil || r2.IsError {
+		t.Fatalf("line read 2 failed: %+v %v", r2, err)
+	}
+	want2 := "[lines 4..5 of 5; bytes 9..15 of 15; EOF]\nL4\nL5\n"
+	if r2.Content[1].Text != want2 {
+		t.Fatalf("unexpected page 2:\ngot:  %q\nwant: %q", r2.Content[1].Text, want2)
+	}
+	// Mixing byte and line pagination must be rejected.
+	rMix, err := executeFile(t, w, tools, "read_file", `{"path":"lines.txt","offset":0,"start_line":1}`)
+	if err != nil || !rMix.IsError {
+		t.Fatalf("expected mixed cursor rejection, got %+v %v", rMix, err)
+	}
+}

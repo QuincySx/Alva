@@ -33,11 +33,11 @@ func (t fileTool) Name() string { return t.kind }
 func (t fileTool) Description() string {
 	switch t.kind {
 	case "read_file":
-		return fmt.Sprintf("To read a whole UTF-8 file, pass only path. One call returns up to %d bytes or %d lines along with the file's sha256 snapshot reference. Use read_file (not context_read) to page workspace files: pass next_offset as offset and omit limit. Set limit only for a specific byte range. Offsets are zero-based UTF-8 byte positions; context_search can locate text in the snapshot.", maxReadBytes, maxReadLines)
+		return fmt.Sprintf("Read a UTF-8 file. Pass only path to read a whole file (up to %d bytes or %d lines) along with its sha256 reference. For partial reads, prefer 1-based line pagination (start_line, max_lines) or pass next_offset as byte offset. Use read_file (not context_read) to page workspace files.", maxReadBytes, maxReadLines)
 	case "write_file":
-		return "Atomically write the supplied UTF-8 content with host authorization and retain a backup of prior text. Success confirms the write and reports resulting_sha256 (plus previous_sha256 and changed_range when overwriting). Do not re-read a file whose content you already have in context."
+		return "Atomically write UTF-8 content for new files or full rewrites, retaining a backup of prior text. Success reports resulting_sha256 (plus previous_sha256 and changed_range when overwriting). Do not re-read a file whose content you already have in context."
 	case "edit_file":
-		return "Replace exact text in a UTF-8 file and retain a session backup. Multiple matches require all=true. Success reports previous_sha256, resulting_sha256, first_edit_byte, replacements, changed_range, unchanged_prefix_bytes, unchanged_suffix_bytes, and for localized edits a verified_excerpt with verified_range. If previous_sha256 matches a version already read in full, bytes outside changed_range are unchanged and need not be re-read. When a full read is needed, call read_file with only path."
+		return "Replace exact text in an existing UTF-8 file and retain a session backup. Pass old and new for one edit (all=true for multiple matches), or batch multiple disjoint changes to the same file in one atomic call using edits: [{old, new, all?}]. Success reports previous_sha256, resulting_sha256, replacements, changed_range, and for localized edits a compact verified_excerpt. If previous_sha256 matches a version already read in full, unchanged bytes need not be re-read."
 	case "list_directory":
 		return "List up to 256 immediate entries with names, types and regular-file sizes in bytes. No file contents are opened."
 	default:
@@ -47,27 +47,36 @@ func (t fileTool) Description() string {
 func (t fileTool) ParametersSchema() json.RawMessage {
 	switch t.kind {
 	case "read_file":
-		return json.RawMessage(fmt.Sprintf(`{"type":"object","properties":{"path":{"type":"string","minLength":1,"maxLength":4096},"offset":{"type":"integer","minimum":0},"limit":{"type":"integer","minimum":1,"maximum":%d}},"required":["path"],"additionalProperties":false}`, maxReadBytes))
+		return json.RawMessage(fmt.Sprintf(`{"type":"object","properties":{"path":{"type":"string","minLength":1,"maxLength":4096},"offset":{"type":"integer","minimum":0},"limit":{"type":"integer","minimum":1,"maximum":%d},"start_line":{"type":"integer","minimum":1},"max_lines":{"type":"integer","minimum":1,"maximum":%d}},"required":["path"],"additionalProperties":false}`, maxReadBytes, maxReadLines))
 	case "list_directory":
 		return json.RawMessage(`{"type":"object","properties":{"path":{"type":"string","minLength":1,"maxLength":4096}},"required":["path"],"additionalProperties":false}`)
 	case "write_file":
 		return json.RawMessage(`{"type":"object","properties":{"path":{"type":"string","minLength":1,"maxLength":4096},"content":{"type":"string"}},"required":["path","content"],"additionalProperties":false}`)
 	case "edit_file":
-		return json.RawMessage(`{"type":"object","properties":{"path":{"type":"string","minLength":1,"maxLength":4096},"old":{"type":"string"},"new":{"type":"string"},"all":{"type":"boolean"}},"required":["path","old","new"],"additionalProperties":false}`)
+		return json.RawMessage(`{"type":"object","properties":{"path":{"type":"string","minLength":1,"maxLength":4096},"old":{"type":"string"},"new":{"type":"string"},"all":{"type":"boolean"},"edits":{"type":"array","minItems":1,"maxItems":64,"items":{"type":"object","properties":{"old":{"type":"string","minLength":1},"new":{"type":"string"},"all":{"type":"boolean"}},"required":["old","new"],"additionalProperties":false}}},"required":["path"],"anyOf":[{"required":["old","new"]},{"required":["edits"]}],"additionalProperties":false}`)
 	default:
 		return json.RawMessage(`{"type":"object","properties":{"path":{"type":"string","minLength":1,"maxLength":4096},"query":{"type":"string"}},"required":["path","query"],"additionalProperties":false}`)
 	}
 }
 
+type editSpec struct {
+	Old string `json:"old"`
+	New string `json:"new"`
+	All bool   `json:"all"`
+}
+
 type fileArgs struct {
-	Offset  int64  `json:"offset"`
-	Limit   *int   `json:"limit"`
-	Path    string `json:"path"`
-	Content string `json:"content"`
-	Old     string `json:"old"`
-	New     string `json:"new"`
-	All     bool   `json:"all"`
-	Query   string `json:"query"`
+	Offset    *int64     `json:"offset"`
+	Limit     *int       `json:"limit"`
+	StartLine *int       `json:"start_line"`
+	MaxLines  *int       `json:"max_lines"`
+	Path      string     `json:"path"`
+	Content   string     `json:"content"`
+	Old       *string    `json:"old"`
+	New       *string    `json:"new"`
+	All       *bool      `json:"all"`
+	Edits     []editSpec `json:"edits"`
+	Query     string     `json:"query"`
 }
 
 func decodeFile(call wire.ToolCall, kind string) (fileArgs, error) {
@@ -80,6 +89,7 @@ func decodeFile(call wire.ToolCall, kind string) (fileArgs, error) {
 	switch kind {
 	case "read_file":
 		allowed["offset"], allowed["limit"] = true, true
+		allowed["start_line"], allowed["max_lines"] = true, true
 	case "write_file":
 		allowed["content"] = true
 		required = append(required, "content")
@@ -87,7 +97,7 @@ func decodeFile(call wire.ToolCall, kind string) (fileArgs, error) {
 		allowed["old"] = true
 		allowed["new"] = true
 		allowed["all"] = true
-		required = append(required, "old", "new")
+		allowed["edits"] = true
 	case "search_files":
 		allowed["query"] = true
 		required = append(required, "query")
@@ -103,6 +113,20 @@ func decodeFile(call wire.ToolCall, kind string) (fileArgs, error) {
 	}
 	if args.Path == "" || len(args.Path) > 4096 || strings.ContainsRune(args.Path, 0) {
 		return args, errors.New("invalid path")
+	}
+	if kind == "edit_file" {
+		hasSingle := args.Old != nil || args.New != nil || args.All != nil
+		hasBatch := len(args.Edits) > 0
+		if hasSingle && hasBatch {
+			return args, errors.New("cannot mix old/new with edits")
+		}
+		if hasBatch {
+			if len(args.Edits) > 64 {
+				return args, errors.New("too many edits")
+			}
+		} else if args.Old == nil || args.New == nil {
+			return args, errors.New("edit_file requires old and new or edits")
+		}
 	}
 	return args, nil
 }

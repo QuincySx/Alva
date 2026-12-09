@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"sort"
 	"strings"
 	"unicode/utf8"
 
@@ -68,7 +69,29 @@ func (t fileTool) Execute(ctx context.Context, execution abi.ToolExecutionContex
 		if !utf8.Valid(data) || bytes.IndexByte(data, 0) >= 0 {
 			return toolProblem(call, "Binary file not delivered. Use explicit upload/media processing; this tool reads UTF-8 text files.")
 		}
-		page, err := readPage(data, args.Offset, args.Limit)
+		hasByteCursor := args.Offset != nil || args.Limit != nil
+		hasLineCursor := args.StartLine != nil || args.MaxLines != nil
+		if hasByteCursor && hasLineCursor {
+			return toolProblem(call, "Use either line pagination (start_line/max_lines) or byte pagination (offset/limit), not both.")
+		}
+		var page string
+		if hasLineCursor {
+			startLine := 1
+			if args.StartLine != nil {
+				startLine = *args.StartLine
+			}
+			maxLines := maxReadLines
+			if args.MaxLines != nil {
+				maxLines = *args.MaxLines
+			}
+			page, err = readLinesPage(data, startLine, maxLines)
+		} else {
+			var offset int64
+			if args.Offset != nil {
+				offset = *args.Offset
+			}
+			page, err = readPage(data, offset, args.Limit)
+		}
 		if err != nil {
 			return toolProblem(call, err.Error())
 		}
@@ -80,6 +103,29 @@ func (t fileTool) Execute(ctx context.Context, execution abi.ToolExecutionContex
 	case "write_file", "edit_file":
 		if len(args.Content) > 1<<20 || !utf8.ValidString(args.Content) {
 			return toolProblem(call, "Write content must be UTF-8 and at most 1 MiB")
+		}
+		var specs []editSpec
+		if t.kind == "edit_file" {
+			if len(args.Edits) > 0 {
+				specs = args.Edits
+			} else {
+				spec := editSpec{}
+				if args.Old != nil {
+					spec.Old = *args.Old
+				}
+				if args.New != nil {
+					spec.New = *args.New
+				}
+				if args.All != nil {
+					spec.All = *args.All
+				}
+				specs = []editSpec{spec}
+			}
+			for _, spec := range specs {
+				if !utf8.ValidString(spec.Old) || !utf8.ValidString(spec.New) {
+					return toolProblem(call, "Edit text must be valid UTF-8")
+				}
+			}
 		}
 		var backup *wire.Reference
 		var resulting wire.Reference
@@ -103,23 +149,13 @@ func (t fileTool) Execute(ctx context.Context, execution abi.ToolExecutionContex
 			}
 			content := args.Content
 			if t.kind == "edit_file" {
-				if !exists || args.Old == "" {
+				if !exists {
 					return nil, fileProblem("Edit requires an existing file and nonempty exact old text")
 				}
-				old := []byte(args.Old)
-				firstEditByte = bytes.Index(previous, old)
-				if firstEditByte < 0 || (!args.All && bytes.Contains(previous[firstEditByte+len(old):], old)) {
-					return nil, fileProblem("Old text is missing or ambiguous; all=true is required for multiple matches")
-				}
-				n := 1
-				replacements = 1
-				if args.All {
-					n = -1
-					replacements = bytes.Count(previous, old)
-				}
-				content = strings.Replace(string(previous), args.Old, args.New, n)
-				if len(content) > 1<<20 {
-					return nil, fileProblem("Edited result exceeds 1 MiB")
+				var editErr error
+				content, firstEditByte, replacements, editErr = applyEditSpecs(previous, specs)
+				if editErr != nil {
+					return nil, editErr
 				}
 			}
 			ref, err := t.backend.StoreText(ctx, content)
@@ -157,6 +193,9 @@ func (t fileTool) Execute(ctx context.Context, execution abi.ToolExecutionContex
 		if firstEditByte >= 0 {
 			receipt["first_edit_byte"] = firstEditByte
 			receipt["replacements"] = replacements
+			if len(specs) > 1 {
+				receipt["edits_applied"] = len(specs)
+			}
 			if excerpt, span, ok := editExcerpt(resultingBytes, unchangedPrefix, written-unchangedSuffix); ok {
 				receipt["verified_range"] = span
 				receipt["verified_excerpt"] = excerpt
@@ -200,7 +239,83 @@ func fileFailure(ctx context.Context, call wire.ToolCall, err error) (wire.ToolR
 const maxReadBytes = 100 << 10
 const maxReadLines = 5000
 const maxInlineDirectoryBytes = 50 << 10
-const maxInlineEditReceiptBytes = 4 << 10
+const maxInlineEditReceiptBytes = 2 << 10
+
+type editSpan struct {
+	start       int
+	end         int
+	replacement string
+}
+
+// applyEditSpecs locates every edit against the original file bytes before
+// applying replacements atomically in one sorted pass. Overlapping or missing
+// hunks fail cleanly without mutating the file.
+func applyEditSpecs(previous []byte, specs []editSpec) (string, int, int, error) {
+	if len(specs) == 0 {
+		return "", -1, 0, fileProblem("Edit requires at least one replacement")
+	}
+	var spans []editSpan
+	for idx, spec := range specs {
+		if spec.Old == "" {
+			return "", -1, 0, fileProblem("Edit requires an existing file and nonempty exact old text")
+		}
+		old := []byte(spec.Old)
+		first := bytes.Index(previous, old)
+		if first < 0 {
+			if len(specs) > 1 {
+				return "", -1, 0, fileProblem(fmt.Sprintf("edits[%d]: old text not found in file", idx))
+			}
+			return "", -1, 0, fileProblem("Old text is missing or ambiguous; all=true is required for multiple matches")
+		}
+		if !spec.All {
+			if bytes.Contains(previous[first+len(old):], old) {
+				if len(specs) > 1 {
+					return "", -1, 0, fileProblem(fmt.Sprintf("edits[%d]: old text matched multiple times; include more context or set all=true", idx))
+				}
+				return "", -1, 0, fileProblem("Old text is missing or ambiguous; all=true is required for multiple matches")
+			}
+			spans = append(spans, editSpan{start: first, end: first + len(old), replacement: spec.New})
+			continue
+		}
+		pos := first
+		for pos >= 0 {
+			spans = append(spans, editSpan{start: pos, end: pos + len(old), replacement: spec.New})
+			next := bytes.Index(previous[pos+len(old):], old)
+			if next < 0 {
+				break
+			}
+			pos += len(old) + next
+		}
+	}
+	sort.Slice(spans, func(i, j int) bool {
+		if spans[i].start != spans[j].start {
+			return spans[i].start < spans[j].start
+		}
+		return spans[i].end < spans[j].end
+	})
+	for i := 1; i < len(spans); i++ {
+		if spans[i].start < spans[i-1].end {
+			return "", -1, 0, fileProblem("Batched edits overlap; merge overlapping changes into a single edit")
+		}
+	}
+	var out strings.Builder
+	delta := 0
+	for _, sp := range spans {
+		delta += len(sp.replacement) - (sp.end - sp.start)
+	}
+	if len(previous)+delta > 1<<20 {
+		return "", -1, 0, fileProblem("Edited result exceeds 1 MiB")
+	}
+	out.Grow(len(previous) + delta)
+	cursor := 0
+	for _, sp := range spans {
+		out.Write(previous[cursor:sp.start])
+		out.WriteString(sp.replacement)
+		cursor = sp.end
+	}
+	out.Write(previous[cursor:])
+	return out.String(), spans[0].start, len(spans), nil
+}
 
 // IsInlineFileCall recognizes a bounded write_file or edit_file call whose
 // arguments stay inline in model history so the model keeps visibility of its
@@ -228,9 +343,9 @@ func diffBounds(before, after []byte) (prefix, suffix int) {
 // the whole file. Large or widely scattered spans return ok=false.
 func editExcerpt(data []byte, start, end int) (string, [2]int, bool) {
 	const (
-		maxChangedSpan = 2048
-		contextLines   = 8
-		contextBytes   = 512
+		maxChangedSpan = 1024
+		contextLines   = 3
+		contextBytes   = 256
 	)
 	if start < 0 {
 		start = 0
@@ -331,4 +446,78 @@ func readPage(data []byte, offset int64, limit *int) (string, error) {
 		return fmt.Sprintf("[bytes %d..%d of %d; next_offset=%d]\n%s", offset, offset+int64(end), len(data), offset+int64(end), remaining[:end]), nil
 	}
 	return fmt.Sprintf("[bytes %d..%d of %d; EOF]\n%s", offset, len(data), len(data), remaining), nil
+}
+
+func readLinesPage(data []byte, startLine, maxLines int) (string, error) {
+	if startLine < 1 {
+		return "", errors.New("start_line must be at least 1")
+	}
+	if maxLines < 1 || maxLines > maxReadLines {
+		return "", fmt.Errorf("max_lines must be between 1 and %d", maxReadLines)
+	}
+	if len(data) == 0 {
+		if startLine > 1 {
+			return "", errors.New("start_line 2 exceeds empty file (0 lines)")
+		}
+		return "[lines 0..0 of 0; bytes 0..0 of 0; EOF]\n", nil
+	}
+	// Compute line start byte offsets (1-based line i starts at lineStarts[i-1]).
+	lineStarts := []int{0}
+	for i, b := range data {
+		if b == '\n' && i+1 < len(data) {
+			lineStarts = append(lineStarts, i+1)
+		}
+	}
+	totalLines := len(lineStarts)
+	if startLine > totalLines {
+		return "", fmt.Errorf("start_line %d exceeds file length (%d lines)", startLine, totalLines)
+	}
+	startByte := lineStarts[startLine-1]
+	endLine := min(totalLines, startLine+maxLines-1)
+	var endByte int
+	if endLine < totalLines {
+		endByte = lineStarts[endLine]
+	} else {
+		endByte = len(data)
+	}
+	if endByte-startByte > maxReadBytes {
+		limitByte := startByte + maxReadBytes
+		// Shrink back to the last complete line fitting within maxReadBytes.
+		chosen := startLine - 1
+		for l := startLine; l <= endLine; l++ {
+			nextEnd := len(data)
+			if l < totalLines {
+				nextEnd = lineStarts[l]
+			}
+			if nextEnd > limitByte {
+				break
+			}
+			chosen = l
+		}
+		if chosen < startLine {
+			// Single line exceeds maxReadBytes; clamp at UTF-8 rune boundary.
+			endByte = limitByte
+			for endByte > startByte && !utf8.RuneStart(data[endByte]) {
+				endByte--
+			}
+			endLine = startLine
+		} else {
+			endLine = chosen
+			if endLine < totalLines {
+				endByte = lineStarts[endLine]
+			} else {
+				endByte = len(data)
+			}
+		}
+	}
+	if endByte < len(data) {
+		nextLine := endLine + 1
+		if nextLine > totalLines {
+			nextLine = totalLines
+		}
+		return fmt.Sprintf("[lines %d..%d of %d; bytes %d..%d of %d; next_line=%d]\n%s",
+			startLine, endLine, totalLines, startByte, endByte, len(data), nextLine, data[startByte:endByte]), nil
+	}
+	return fmt.Sprintf("[lines %d..%d of %d; bytes %d..%d of %d; EOF]\n%s",
+		startLine, endLine, totalLines, startByte, endByte, len(data), data[startByte:endByte]), nil
 }
