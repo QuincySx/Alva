@@ -208,3 +208,29 @@ func TestChatRateLimitHonorsExplicitRetryPolicy(t *testing.T) {
 		})
 	}
 }
+
+func TestChatTransientStreamErrorRetriesBeforeOutput(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		model, err := provider.NewOpenAIChat(provider.Config{Endpoint: "https://example.invalid", Model: "fixture"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		calls := 0
+		start := time.Now()
+		var gotText string
+		err = (outputLimitRecovery{}).WrapModel(t.Context(), abi.RuntimeContext{InvocationModel: model}, abi.ModelRequest{}, func(c wire.StreamChunk) error {
+			gotText += c.Text
+			return nil
+		}, func(_ context.Context, _ abi.RuntimeContext, _ abi.ModelRequest, emit func(wire.StreamChunk) error) error {
+			calls++
+			if calls == 1 {
+				return codec.ErrTransientStream
+			}
+			_ = emit(wire.StreamChunk{Kind: wire.ChunkText, Text: "recovered"})
+			return emit(wire.StreamChunk{Kind: wire.ChunkFinish, FinishReason: "stop"})
+		})
+		if err != nil || calls != 2 || gotText != "recovered" || time.Since(start) != 2*time.Second {
+			t.Fatalf("transient stream retry failed: err=%v calls=%d text=%q elapsed=%v", err, calls, gotText, time.Since(start))
+		}
+	})
+}

@@ -387,3 +387,40 @@ func TestPartialChatLimitRequiresCompleteStreamAndNoRefusal(t *testing.T) {
 		})
 	}
 }
+
+func TestTransientChatStreamErrorsClassifySafelyWithoutLeakingMessage(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		first     string
+		last      string
+		transient bool
+		wantLabel string
+	}{
+		{"server_error_pre_token", "", `{"error":{"type":"server_error","message":"PRIVATE stack trace"}}`, true, ""},
+		{"overloaded_pre_token", "", `{"error":{"type":"overloaded_error","message":"PRIVATE"}}`, true, ""},
+		{"gateway_http_502_pre_token", `{"choices":[{"delta":{"role":"assistant","content":""}}]}`, `{"error":{"type":"api_error","message":"OpenCode Go: upstream failed (HTTP 502) PRIVATE"}}`, true, ""},
+		{"explicit_veto_blocks_retry", "", `{"error":{"type":"server_error","retryable":false,"message":"PRIVATE"}}`, false, "type=server_error"},
+		{"after_content_blocks_retry", `{"choices":[{"delta":{"content":"hi"}}]}`, `{"error":{"type":"server_error","message":"PRIVATE"}}`, false, "type=server_error"},
+		{"auth_error_not_transient", "", `{"error":{"type":"authentication_error","code":"401","message":"PRIVATE key"}}`, false, "type=authentication_error, code=401"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d, err := NewDecoder(OpenAIChat, Limits{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			emit := func(wire.StreamChunk) error { return nil }
+			if tc.first != "" {
+				if err := d.Push(t.Context(), decoderEvent(tc.first), emit); err != nil {
+					t.Fatal(err)
+				}
+			}
+			err = d.Push(t.Context(), decoderEvent(tc.last), emit)
+			if err == nil || errors.Is(err, ErrTransientStream) != tc.transient || strings.Contains(err.Error(), "PRIVATE") {
+				t.Fatalf("wrong transient stream classification: err=%v wantTransient=%v", err, tc.transient)
+			}
+			if tc.wantLabel != "" && !strings.Contains(err.Error(), tc.wantLabel) {
+				t.Fatalf("expected safe label %q in %q", tc.wantLabel, err.Error())
+			}
+		})
+	}
+}

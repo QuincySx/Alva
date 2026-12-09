@@ -90,7 +90,7 @@ func (m outputLimitRecovery) WrapModel(ctx context.Context, runtime abi.RuntimeC
 		}
 
 		var retryAfter time.Duration
-		if !m.explicitRetry && len(pending) == 0 && onlyChatFailure(err, codec.ErrRateLimited, &retryAfter) {
+		if !m.explicitRetry && len(pending) == 0 && (onlyChatFailure(err, codec.ErrRateLimited, &retryAfter) || onlyChatFailure(err, codec.ErrTransientStream, nil)) {
 			// A longer cooldown is left to the caller. Never retry ahead of it.
 			if retryAfter > time.Minute {
 				return err

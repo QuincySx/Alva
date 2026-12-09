@@ -22,12 +22,18 @@ var ErrPartialOutputLimit = errors.New("model reached its output limit with an i
 // ErrRateLimited identifies a temporary Chat stream rejection before any output.
 var ErrRateLimited = errors.New("model stream was rate limited before producing output")
 
+// ErrTransientStream identifies a temporary upstream 5xx/overload Chat stream
+// failure before any output or usage was produced.
+var ErrTransientStream = errors.New("model stream failed transiently before producing output")
+
 // Magpie may forward an undifferentiated api_error after its queue keepalive
 // has already committed HTTP 200. Match the complete upstream rejection and
 // its gateway decorations so unrelated prose cannot authorize another request.
 var magpieRateLimit = regexp.MustCompile(`(?i)^(?:OpenCode Go: )*Rate limit exceeded\. Please try again later\.` +
 	`(?: \(HTTP 429(?:, (?:rate_limit_error|rate_limit_exceeded|rate_limited))?(?:, request id [a-z0-9._:-]{1,256})?\))?` +
 	`(?: \(rate limited: not asked again before [0-9]{2}:[0-9]{2} UTC(?:[+-][0-9]{1,2})?\))?(?: \(429: you can retry your request\))?$`)
+
+var gatewayTransientHTTP = regexp.MustCompile(`(?i)\(HTTP (?:500|502|503|504|529)(?:,|\))`)
 
 func temporaryChatRateLimit(raw json.RawMessage) bool {
 	var d llmerror.Detail
@@ -46,6 +52,57 @@ func temporaryChatRateLimit(raw json.RawMessage) bool {
 		}
 	}
 	return specific || magpieRateLimit.MatchString(strings.TrimSpace(d.Message))
+}
+
+func temporaryChatServerError(raw json.RawMessage) bool {
+	var d llmerror.Detail
+	if json.Unmarshal(raw, &d) != nil || d.BlocksRetry() {
+		return false
+	}
+	specific := false
+	for _, field := range []string{strings.ToLower(strings.TrimSpace(d.CodeValue())), strings.ToLower(strings.TrimSpace(d.Type))} {
+		switch field {
+		case "server_error", "overloaded_error", "overloaded", "service_unavailable",
+			"upstream_error", "bad_gateway", "gateway_timeout", "internal_error",
+			"500", "502", "503", "504", "529":
+			specific = true
+		case "", "api_error":
+		default:
+			return false
+		}
+	}
+	return specific || gatewayTransientHTTP.MatchString(d.Message)
+}
+
+var safeStreamErrorLabels = map[string]bool{
+	"authentication_error": true, "invalid_request_error": true, "permission_error": true,
+	"not_found_error": true, "request_too_large": true, "context_length_exceeded": true,
+	"insufficient_quota": true, "rate_limit_error": true, "rate_limit_exceeded": true,
+	"rate_limited": true, "overloaded_error": true, "overloaded": true,
+	"server_error": true, "service_unavailable": true, "upstream_error": true,
+	"bad_gateway": true, "gateway_timeout": true, "internal_error": true, "api_error": true,
+	"400": true, "401": true, "403": true, "404": true, "429": true,
+	"500": true, "502": true, "503": true, "504": true, "529": true,
+}
+
+// formatSafeStreamError annotates stream errors using only allowlisted static
+// error type/code labels. It never echoes raw provider message text.
+func formatSafeStreamError(raw json.RawMessage) error {
+	var d llmerror.Detail
+	if json.Unmarshal(raw, &d) != nil {
+		return errors.New("model stream reported an error")
+	}
+	var parts []string
+	if t := strings.ToLower(strings.TrimSpace(d.Type)); safeStreamErrorLabels[t] {
+		parts = append(parts, "type="+t)
+	}
+	if c := strings.ToLower(strings.TrimSpace(d.CodeValue())); safeStreamErrorLabels[c] {
+		parts = append(parts, "code="+c)
+	}
+	if len(parts) == 0 {
+		return errors.New("model stream reported an error")
+	}
+	return errors.New("model stream reported an error (" + strings.Join(parts, ", ") + ")")
 }
 
 func emptyReasoningError(raw json.RawMessage) bool {
@@ -175,14 +232,19 @@ func newChatDecoder(limits Limits) eventConsumer {
 		}
 		if len(chunk.Error) > 0 && string(chunk.Error) != "null" {
 			if !finished && len(chunk.Choices) == 0 {
-				if nextSlot == 0 && !usageSeen && chunk.Usage == nil && (chunk.Retryable == nil || *chunk.Retryable) && temporaryChatRateLimit(chunk.Error) {
-					return false, ErrRateLimited
+				if nextSlot == 0 && !usageSeen && chunk.Usage == nil && (chunk.Retryable == nil || *chunk.Retryable) {
+					if temporaryChatRateLimit(chunk.Error) {
+						return false, ErrRateLimited
+					}
+					if temporaryChatServerError(chunk.Error) {
+						return false, ErrTransientStream
+					}
 				}
 				if textSlot < 0 && refusalSlot < 0 && len(calls) == 0 && emptyReasoningError(chunk.Error) {
 					return false, ErrEmptyOutputLimit
 				}
 			}
-			return false, errors.New("model stream reported an error")
+			return false, formatSafeStreamError(chunk.Error)
 		}
 		if len(chunk.Choices) > 1 {
 			return false, errors.New("multiple model choices are unsupported")
