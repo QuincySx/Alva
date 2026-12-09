@@ -209,3 +209,47 @@ func TestContextMemoryBindingBudgetAndFailure(t *testing.T) {
 		t.Fatal("backend failure concealed", err)
 	}
 }
+
+func TestContextReadHonorsRequestedLimitWithoutSilentHalving(t *testing.T) {
+	backend, err := NewMemoryReferences("sess", 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := strings.Repeat("def handle_job(conn):\n    conn.execute(\"SELECT 1\")\n", 150) // 7650 bytes with quotes and newlines
+	ref, err := backend.StoreText(t.Context(), source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tool := NewReferenceReadTool(backend, "sess")
+	var reconstructed strings.Builder
+	pages := 0
+	for offset := int64(0); ; {
+		args, _ := json.Marshal(map[string]any{"uri": ref.URI, "offset": offset, "limit": MaxTextPageBytes})
+		res, err := tool.Execute(t.Context(), abi.ToolExecutionContext{SessionID: "sess"}, wire.ToolCall{ID: "c", Name: "context_read", Arguments: args})
+		if err != nil || res.IsError {
+			t.Fatalf("context_read failed at offset %d: %+v %v", offset, res, err)
+		}
+		if len(res.Content[0].Text) > MaxTextPageBytes {
+			t.Fatalf("serialized payload %d exceeded MaxTextPageBytes %d", len(res.Content[0].Text), MaxTextPageBytes)
+		}
+		var page TextPage
+		if err := json.Unmarshal([]byte(res.Content[0].Text), &page); err != nil {
+			t.Fatal(err)
+		}
+		pages++
+		if pages == 1 && len(page.Text) < 3000 {
+			t.Fatalf("first page was coarsely shrunk to %d bytes; want >=3000 bytes", len(page.Text))
+		}
+		reconstructed.WriteString(page.Text)
+		if !page.Truncated {
+			break
+		}
+		offset = page.NextOffset
+	}
+	if reconstructed.String() != source {
+		t.Fatalf("reconstructed text mismatch: got %d bytes want %d", reconstructed.Len(), len(source))
+	}
+	if pages > 3 {
+		t.Fatalf("expected <=3 pages for %d-byte source, took %d", len(source), pages)
+	}
+}

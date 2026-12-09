@@ -180,3 +180,36 @@ func TestUnresolvedArgumentsAreNeverProjected(t *testing.T) {
 		t.Fatal("completed historical call was not projected")
 	}
 }
+
+func TestWriteFileArgumentsUpTo100KiBStayInlineWithoutSchemaRewrite(t *testing.T) {
+	plugin := memoryContextPlugin(t, "owned")
+	body, _ := json.Marshal(map[string]string{"path": "store.py", "content": strings.Repeat("def f():\n    return 1\n", 600)}) // ~13 KiB
+	call := wire.ToolCall{ID: "w1", Name: "write_file", Arguments: body}
+	assistant := wire.Message{Role: wire.RoleAssistant, Content: []wire.ContentBlock{{Kind: wire.ContentToolCall, ToolCall: &call}}}
+	result := wire.Message{Role: wire.RoleTool, Content: []wire.ContentBlock{{Kind: wire.ContentToolResult, ToolResult: &wire.ToolResult{CallID: "w1", Content: []wire.ContentBlock{{Kind: wire.ContentText, Text: `{"atomic_replace":true}`}}}}}}
+
+	estimated := projectedForEstimate([]wire.Message{assistant, result})
+	if string(estimated[0].Content[0].ToolCall.Arguments) != string(body) {
+		t.Fatal("projectedForEstimate rewrote inline write_file arguments")
+	}
+
+	request := abi.ModelRequest{Messages: wire.CloneMessages([]wire.Message{assistant, result})}
+	if err := (referenceProjection{sessionID: "owned", backend: plugin.backend}).BeforeModel(context.Background(), testRuntime(t, "owned"), &request); err != nil {
+		t.Fatal(err)
+	}
+	if string(request.Messages[0].Content[0].ToolCall.Arguments) != string(body) {
+		t.Fatal("BeforeModel rewrote 13 KiB write_file arguments into alva_retained_arguments")
+	}
+
+	huge, _ := json.Marshal(map[string]string{"path": "huge.py", "content": strings.Repeat("x", (100<<10)+100)})
+	hugeCall := wire.ToolCall{ID: "w2", Name: "write_file", Arguments: huge}
+	hugeAsst := wire.Message{Role: wire.RoleAssistant, Content: []wire.ContentBlock{{Kind: wire.ContentToolCall, ToolCall: &hugeCall}}}
+	hugeRes := wire.Message{Role: wire.RoleTool, Content: []wire.ContentBlock{{Kind: wire.ContentToolResult, ToolResult: &wire.ToolResult{CallID: "w2"}}}}
+	hugeReq := abi.ModelRequest{Messages: wire.CloneMessages([]wire.Message{hugeAsst, hugeRes})}
+	if err := (referenceProjection{sessionID: "owned", backend: plugin.backend}).BeforeModel(context.Background(), testRuntime(t, "owned"), &hugeReq); err != nil {
+		t.Fatal(err)
+	}
+	if string(hugeReq.Messages[0].Content[0].ToolCall.Arguments) == string(huge) {
+		t.Fatal("over-100 KiB write_file call should still be projected")
+	}
+}

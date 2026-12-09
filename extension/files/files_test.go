@@ -287,3 +287,138 @@ func TestDirectoryListingShowsFileBytesBeforeRead(t *testing.T) {
 		}
 	}
 }
+
+func TestEditFileReceiptProvesUnchangedPrefixSuffixAndExcerpt(t *testing.T) {
+	w, _, _, tools := fileFixture(t)
+	prefix := strings.Repeat("def helper_a():\n    return 1\n", 145) // 4205 bytes
+	oldBlock := "            conn.execute(\"ROLLBACK\")\n"
+	suffix := strings.Repeat("def helper_b():\n    return 2\n", 320) // 9280 bytes
+	original := prefix + oldBlock + suffix
+	if err := os.WriteFile(filepath.Join(w.Directory(), "store.py"), []byte(original), 0600); err != nil {
+		t.Fatal(err)
+	}
+	readRes, err := executeFile(t, w, tools, "read_file", `{"path":"store.py"}`)
+	if err != nil || readRes.IsError {
+		t.Fatalf("read failed: %+v %v", readRes, err)
+	}
+	origSHA := readRes.Content[0].Reference.SHA256
+
+	newBlock := "            if conn.in_transaction:\n                conn.execute(\"ROLLBACK\")\n"
+	editArgs, _ := json.Marshal(map[string]any{"path": "store.py", "old": oldBlock, "new": newBlock})
+	editRes, err := executeFile(t, w, tools, "edit_file", string(editArgs))
+	if err != nil || editRes.IsError {
+		t.Fatalf("edit failed: %+v %v", editRes, err)
+	}
+	if len(editRes.Content[0].Text) > maxInlineEditReceiptBytes {
+		t.Fatalf("receipt exceeded inline limit: %d", len(editRes.Content[0].Text))
+	}
+	var receipt struct {
+		PreviousSHA256       string `json:"previous_sha256"`
+		ResultingSHA256      string `json:"resulting_sha256"`
+		WrittenBytes         int    `json:"written_bytes"`
+		Replacements         int    `json:"replacements"`
+		UnchangedPrefixBytes int    `json:"unchanged_prefix_bytes"`
+		UnchangedSuffixBytes int    `json:"unchanged_suffix_bytes"`
+		ChangedRange         [2]int `json:"changed_range"`
+		VerifiedRange        [2]int `json:"verified_range"`
+		VerifiedExcerpt      string `json:"verified_excerpt"`
+	}
+	if err := json.Unmarshal([]byte(editRes.Content[0].Text), &receipt); err != nil {
+		t.Fatal(err)
+	}
+	after, _ := os.ReadFile(filepath.Join(w.Directory(), "store.py"))
+	if receipt.PreviousSHA256 != origSHA || receipt.ResultingSHA256 == "" || receipt.ResultingSHA256 == origSHA {
+		t.Fatalf("unexpected hashes: %+v", receipt)
+	}
+	if receipt.WrittenBytes != len(after) || receipt.Replacements != 1 {
+		t.Fatalf("unexpected counts: %+v", receipt)
+	}
+	wantPrefix, wantSuffix := diffBounds([]byte(original), after)
+	if receipt.UnchangedPrefixBytes != wantPrefix || receipt.UnchangedSuffixBytes != wantSuffix {
+		t.Fatalf("diff bounds mismatch: got (%d,%d) want (%d,%d)", receipt.UnchangedPrefixBytes, receipt.UnchangedSuffixBytes, wantPrefix, wantSuffix)
+	}
+	if receipt.ChangedRange != [2]int{wantPrefix, len(after) - wantSuffix} {
+		t.Fatalf("changed_range mismatch: %+v", receipt.ChangedRange)
+	}
+	if !strings.Contains(receipt.VerifiedExcerpt, "if conn.in_transaction:") {
+		t.Fatalf("verified_excerpt missing new code: %q", receipt.VerifiedExcerpt)
+	}
+	if receipt.VerifiedRange[0] > receipt.ChangedRange[0] || receipt.VerifiedRange[1] < receipt.ChangedRange[1] {
+		t.Fatalf("verified_range %v does not cover changed_range %v", receipt.VerifiedRange, receipt.ChangedRange)
+	}
+	if string(after[receipt.VerifiedRange[0]:receipt.VerifiedRange[1]]) != receipt.VerifiedExcerpt {
+		t.Fatal("verified_excerpt bytes do not match verified_range")
+	}
+}
+
+func TestEditFileAllMultipleHunksReportsFullSpanAndDropsOversizedExcerpt(t *testing.T) {
+	w, _, _, tools := fileFixture(t)
+	middle := strings.Repeat("middle line\n", 400) // 4800 bytes
+	original := "MARKER\n" + middle + "MARKER\n"
+	if err := os.WriteFile(filepath.Join(w.Directory(), "multi.txt"), []byte(original), 0600); err != nil {
+		t.Fatal(err)
+	}
+	res, err := executeFile(t, w, tools, "edit_file", `{"path":"multi.txt","old":"MARKER","new":"UPDATED","all":true}`)
+	if err != nil || res.IsError {
+		t.Fatalf("multi edit failed: %+v %v", res, err)
+	}
+	var receipt map[string]any
+	if err := json.Unmarshal([]byte(res.Content[0].Text), &receipt); err != nil {
+		t.Fatal(err)
+	}
+	if int(receipt["replacements"].(float64)) != 2 {
+		t.Fatalf("want 2 replacements, got %v", receipt["replacements"])
+	}
+	if _, hasExcerpt := receipt["verified_excerpt"]; hasExcerpt {
+		t.Fatal("oversized multi-hunk edit must omit verified_excerpt")
+	}
+	span := receipt["changed_range"].([]any)
+	if int(span[0].(float64)) != 0 || int(span[1].(float64)) < len(middle)+len("UPDATED") {
+		t.Fatalf("changed_range did not cover full span across hunks: %v", span)
+	}
+}
+
+func TestEditFileExternalChangeSurfacesMismatchedPreviousSHA256(t *testing.T) {
+	w, _, _, tools := fileFixture(t)
+	path := filepath.Join(w.Directory(), "concurrent.py")
+	if err := os.WriteFile(path, []byte("value = 1\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	readRes, err := executeFile(t, w, tools, "read_file", `{"path":"concurrent.py"}`)
+	if err != nil || readRes.IsError {
+		t.Fatalf("read failed: %+v %v", readRes, err)
+	}
+	origSHA := readRes.Content[0].Reference.SHA256
+	if err := os.WriteFile(path, []byte("value = 1\n# external edit\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	res, err := executeFile(t, w, tools, "edit_file", `{"path":"concurrent.py","old":"value = 1","new":"value = 2"}`)
+	if err != nil || res.IsError {
+		t.Fatalf("unexpected edit failure: res=%+v err=%v", res, err)
+	}
+	var receipt struct {
+		PreviousSHA256 string          `json:"previous_sha256"`
+		Backup         *wire.Reference `json:"backup"`
+	}
+	if err := json.Unmarshal([]byte(res.Content[0].Text), &receipt); err != nil {
+		t.Fatal(err)
+	}
+	if receipt.PreviousSHA256 == "" || receipt.PreviousSHA256 == origSHA || receipt.Backup == nil || receipt.Backup.SHA256 != receipt.PreviousSHA256 {
+		t.Fatalf("receipt must report actual pre-edit disk sha256 differing from stale read %q, got %+v", origSHA, receipt)
+	}
+}
+
+func TestIsInlineFileCallBounds(t *testing.T) {
+	smallWrite := &wire.ToolCall{Name: "write_file", Arguments: json.RawMessage(`{"path":"a.py","content":"` + strings.Repeat("x", 15000) + `"}`)}
+	hugeWrite := &wire.ToolCall{Name: "write_file", Arguments: json.RawMessage(`{"path":"a.py","content":"` + strings.Repeat("x", maxReadBytes+100) + `"}`)}
+	otherTool := &wire.ToolCall{Name: "exact_arguments", Arguments: json.RawMessage(`{"text":"` + strings.Repeat("x", 5000) + `"}`)}
+	if !IsInlineFileCall(smallWrite) {
+		t.Fatal("15 KiB write_file should stay inline")
+	}
+	if IsInlineFileCall(hugeWrite) {
+		t.Fatal("over-100 KiB write_file should not stay inline")
+	}
+	if IsInlineFileCall(otherTool) {
+		t.Fatal("non-file tool should not match IsInlineFileCall")
+	}
+}

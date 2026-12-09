@@ -107,7 +107,8 @@ func projectedForEstimate(messages []wire.Message) []wire.Message {
 	executed := make(map[callPosition]bool)
 	positions, inlineFileResults := executedToolCalls(messages)
 	for _, pos := range positions {
-		if len(messages[pos.message].Content[pos.block].ToolCall.Arguments) > resultInlineLimit {
+		call := messages[pos.message].Content[pos.block].ToolCall
+		if len(call.Arguments) > resultInlineLimit && !files.IsInlineFileCall(call) {
 			executed[pos] = true
 		}
 	}
@@ -194,7 +195,7 @@ func (p referenceProjection) BeforeModel(ctx context.Context, runtime abi.Runtim
 	positions, inlineFileResults := executedToolCalls(request.Messages)
 	for _, location := range positions {
 		call := request.Messages[location.message].Content[location.block].ToolCall
-		if len(call.Arguments) <= resultInlineLimit {
+		if len(call.Arguments) <= resultInlineLimit || files.IsInlineFileCall(call) {
 			continue
 		}
 		if !json.Valid(call.Arguments) {

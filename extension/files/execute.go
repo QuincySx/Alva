@@ -3,6 +3,7 @@ package files
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -81,8 +82,13 @@ func (t fileTool) Execute(ctx context.Context, execution abi.ToolExecutionContex
 			return toolProblem(call, "Write content must be UTF-8 and at most 1 MiB")
 		}
 		var backup *wire.Reference
+		var resulting wire.Reference
+		var resultingBytes []byte
+		hadPrevious := false
+		unchangedPrefix, unchangedSuffix := 0, 0
 		written := 0
 		firstEditByte := -1
+		replacements := 0
 		err := t.workspace.Update(ctx, absolute, t.guard, func(previous []byte, exists bool) ([]byte, error) {
 			if exists {
 				if !utf8.Valid(previous) {
@@ -93,6 +99,7 @@ func (t fileTool) Execute(ctx context.Context, execution abi.ToolExecutionContex
 					return nil, err
 				}
 				backup = &ref
+				hadPrevious = true
 			}
 			content := args.Content
 			if t.kind == "edit_file" {
@@ -105,16 +112,27 @@ func (t fileTool) Execute(ctx context.Context, execution abi.ToolExecutionContex
 					return nil, fileProblem("Old text is missing or ambiguous; all=true is required for multiple matches")
 				}
 				n := 1
+				replacements = 1
 				if args.All {
 					n = -1
+					replacements = bytes.Count(previous, old)
 				}
 				content = strings.Replace(string(previous), args.Old, args.New, n)
 				if len(content) > 1<<20 {
 					return nil, fileProblem("Edited result exceeds 1 MiB")
 				}
 			}
-			written = len(content)
-			return []byte(content), nil
+			ref, err := t.backend.StoreText(ctx, content)
+			if err != nil {
+				return nil, err
+			}
+			resulting = ref
+			resultingBytes = []byte(content)
+			written = len(resultingBytes)
+			if exists {
+				unchangedPrefix, unchangedSuffix = diffBounds(previous, resultingBytes)
+			}
+			return resultingBytes, nil
 		})
 		var problem fileProblem
 		if errors.As(err, &problem) {
@@ -123,9 +141,31 @@ func (t fileTool) Execute(ctx context.Context, execution abi.ToolExecutionContex
 		if err != nil {
 			return fileFailure(ctx, call, err)
 		}
-		receipt := map[string]any{"path": args.Path, "written_bytes": written, "backup": backup, "atomic_replace": true}
+		receipt := map[string]any{
+			"path":             args.Path,
+			"written_bytes":    written,
+			"resulting_sha256": resulting.SHA256,
+			"backup":           backup,
+			"atomic_replace":   true,
+		}
+		if hadPrevious && backup != nil {
+			receipt["previous_sha256"] = backup.SHA256
+			receipt["unchanged_prefix_bytes"] = unchangedPrefix
+			receipt["unchanged_suffix_bytes"] = unchangedSuffix
+			receipt["changed_range"] = [2]int{unchangedPrefix, written - unchangedSuffix}
+		}
 		if firstEditByte >= 0 {
 			receipt["first_edit_byte"] = firstEditByte
+			receipt["replacements"] = replacements
+			if excerpt, span, ok := editExcerpt(resultingBytes, unchangedPrefix, written-unchangedSuffix); ok {
+				receipt["verified_range"] = span
+				receipt["verified_excerpt"] = excerpt
+				if data, err := json.Marshal(receipt); err == nil && len(data) <= maxInlineEditReceiptBytes {
+					return wire.ToolResult{CallID: call.ID, Content: []wire.ContentBlock{{Kind: wire.ContentText, Text: string(data)}}}, nil
+				}
+				delete(receipt, "verified_range")
+				delete(receipt, "verified_excerpt")
+			}
 		}
 		return toolValue(call, receipt)
 	}
@@ -160,6 +200,84 @@ func fileFailure(ctx context.Context, call wire.ToolCall, err error) (wire.ToolR
 const maxReadBytes = 100 << 10
 const maxReadLines = 5000
 const maxInlineDirectoryBytes = 50 << 10
+const maxInlineEditReceiptBytes = 4 << 10
+
+// IsInlineFileCall recognizes a bounded write_file or edit_file call whose
+// arguments stay inline in model history so the model keeps visibility of its
+// own edits without rewriting executable tool arguments into a wrapper object.
+func IsInlineFileCall(call *wire.ToolCall) bool {
+	return call != nil && (call.Name == "write_file" || call.Name == "edit_file") && len(call.Arguments) <= maxReadBytes
+}
+
+func diffBounds(before, after []byte) (prefix, suffix int) {
+	limit := min(len(before), len(after))
+	for prefix < limit && before[prefix] == after[prefix] {
+		prefix++
+	}
+	remBefore := len(before) - prefix
+	remAfter := len(after) - prefix
+	suffixLimit := min(remBefore, remAfter)
+	for suffix < suffixLimit && before[len(before)-1-suffix] == after[len(after)-1-suffix] {
+		suffix++
+	}
+	return prefix, suffix
+}
+
+// editExcerpt returns a bounded UTF-8 line-aligned local window around [start, end)
+// so localized edits can be verified directly from the receipt without re-reading
+// the whole file. Large or widely scattered spans return ok=false.
+func editExcerpt(data []byte, start, end int) (string, [2]int, bool) {
+	const (
+		maxChangedSpan = 2048
+		contextLines   = 8
+		contextBytes   = 512
+	)
+	if start < 0 {
+		start = 0
+	}
+	if end < start {
+		end = start
+	}
+	if end > len(data) {
+		end = len(data)
+	}
+	if end-start > maxChangedSpan {
+		return "", [2]int{}, false
+	}
+	winStart := start
+	minStart := max(0, start-contextBytes)
+	lines := 0
+	for winStart > minStart {
+		if data[winStart-1] == '\n' {
+			lines++
+			if lines > contextLines {
+				break
+			}
+		}
+		winStart--
+	}
+	for winStart < start && !utf8.RuneStart(data[winStart]) {
+		winStart++
+	}
+	winEnd := end
+	maxEnd := min(len(data), end+contextBytes)
+	lines = 0
+	for winEnd < maxEnd {
+		if data[winEnd] == '\n' {
+			winEnd++
+			lines++
+			if lines >= contextLines {
+				break
+			}
+			continue
+		}
+		winEnd++
+	}
+	for winEnd > end && winEnd < len(data) && !utf8.RuneStart(data[winEnd]) {
+		winEnd--
+	}
+	return string(data[winStart:winEnd]), [2]int{winStart, winEnd}, true
+}
 
 // IsInlineFileResult recognizes a bounded directory listing or text page.
 // The caller supplies the name of the matched invocation.

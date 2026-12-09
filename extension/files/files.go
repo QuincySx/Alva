@@ -33,11 +33,11 @@ func (t fileTool) Name() string { return t.kind }
 func (t fileTool) Description() string {
 	switch t.kind {
 	case "read_file":
-		return fmt.Sprintf("To read a whole UTF-8 file, pass only path. One call returns up to %d bytes or %d lines. If more text is needed, pass next_offset as offset and omit limit. Set limit only for a specific byte range. Offsets are zero-based UTF-8 byte positions; context_search can locate text in the snapshot.", maxReadBytes, maxReadLines)
+		return fmt.Sprintf("To read a whole UTF-8 file, pass only path. One call returns up to %d bytes or %d lines along with the file's sha256 snapshot reference. Use read_file (not context_read) to page workspace files: pass next_offset as offset and omit limit. Set limit only for a specific byte range. Offsets are zero-based UTF-8 byte positions; context_search can locate text in the snapshot.", maxReadBytes, maxReadLines)
 	case "write_file":
-		return "Atomically write the supplied UTF-8 content with host authorization and retain a backup of prior text. Success confirms the write. Read back only what you need to check behavior or surrounding code."
+		return "Atomically write the supplied UTF-8 content with host authorization and retain a backup of prior text. Success confirms the write and reports resulting_sha256 (plus previous_sha256 and changed_range when overwriting). Do not re-read a file whose content you already have in context."
 	case "edit_file":
-		return "Replace exact text in a UTF-8 file and retain a session backup. Multiple matches require all=true. Success reports first_edit_byte in the resulting file. For a local check, use that read_file offset and a byte limit; read more when the change depends on surrounding code."
+		return "Replace exact text in a UTF-8 file and retain a session backup. Multiple matches require all=true. Success reports previous_sha256, resulting_sha256, first_edit_byte, replacements, changed_range, unchanged_prefix_bytes, unchanged_suffix_bytes, and for localized edits a verified_excerpt with verified_range. If previous_sha256 matches a version already read in full, bytes outside changed_range are unchanged and need not be re-read. When a full read is needed, call read_file with only path."
 	case "list_directory":
 		return "List up to 256 immediate entries with names, types and regular-file sizes in bytes. No file contents are opened."
 	default:

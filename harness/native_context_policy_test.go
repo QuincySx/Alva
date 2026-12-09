@@ -243,3 +243,37 @@ func TestNativeContextRefusesToSplitAnOversizedLatestTurn(t *testing.T) {
 		t.Fatal("source silently split the current turn", len(messages), err)
 	}
 }
+
+func TestOmissionNoticePrefixStableAcrossNewAppends(t *testing.T) {
+	repo, log := contextRepoSession(t)
+	var batch []abi.SessionRecord
+	for i := 0; i < 6; i++ {
+		batch = append(batch, contextConversation(fmt.Sprintf("older user %d", i)))
+	}
+	// Start an active user turn with >= contextTargetMessages records so the
+	// omission boundary stays anchored at the prior turn while new steps append.
+	batch = append(batch, contextConversation("active task"))
+	for i := 0; i < contextTargetMessages; i++ {
+		step := wire.TextMessage(wire.RoleAssistant, fmt.Sprintf("step %d", i))
+		batch = append(batch, abi.BuiltinRecord(abi.SessionRecord{Kind: abi.RecordConversation, Message: &step}))
+	}
+	if _, err := log.AppendRecords(t.Context(), batch); err != nil {
+		t.Fatal(err)
+	}
+	source := &nativeContextSource{repository: repo, owner: "owner", id: log.ID()}
+	first, err := source.Load(t.Context(), sourceOnlyReader(log.ID()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	asst2 := wire.TextMessage(wire.RoleAssistant, "next step")
+	if _, err := log.AppendRecords(t.Context(), []abi.SessionRecord{abi.BuiltinRecord(abi.SessionRecord{Kind: abi.RecordConversation, Message: &asst2})}); err != nil {
+		t.Fatal(err)
+	}
+	second, err := source.Load(t.Context(), sourceOnlyReader(log.ID()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(first[0], second[0]) {
+		t.Fatalf("omissionNotice changed across append (breaks prefix cache):\nfirst:  %+v\nsecond: %+v", first[0], second[0])
+	}
+}

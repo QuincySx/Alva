@@ -77,11 +77,12 @@ func selectRecent(metadata []storage.ConversationMetadata, available, target int
 }
 
 // omissionNotice marks history before the selected tail; boundary is the
-// newest omitted conversation record.
-func omissionNotice(sessionID string, boundary storage.ConversationMetadata, highWater uint64) wire.Message {
-	text := fmt.Sprintf("Earlier conversation records through sequence %d are omitted from this bounded working view at high-water %d. This is not a summary. Original facts remain unchanged. Use native_history with high_water=%d and context_read/context_search for explicit bounded retrieval; this reference identifies only the last omitted record.", boundary.Record.Sequence, highWater, boundary.Record.Sequence)
+// newest omitted conversation record. Text and ID depend only on boundary so
+// appending new messages to the tail keeps the prompt prefix byte-identical.
+func omissionNotice(sessionID string, boundary storage.ConversationMetadata, _ uint64) wire.Message {
+	text := fmt.Sprintf("Earlier conversation records through sequence %d are omitted from this bounded working view. This is not a summary. Original facts remain unchanged. Use native_history with high_water=%d and context_read/context_search for explicit bounded retrieval; this reference identifies only the last omitted record.", boundary.Record.Sequence, boundary.Record.Sequence)
 	reference := boundary.Reference
-	return wire.Message{ID: fmt.Sprintf("context/native/%s/%d/%d", sessionID, boundary.Record.Sequence, highWater), Role: wire.RoleUser, Content: []wire.ContentBlock{{Kind: wire.ContentText, Text: text}, {Kind: wire.ContentReference, Reference: &reference}}}
+	return wire.Message{ID: fmt.Sprintf("context/native/%s/%d", sessionID, boundary.Record.Sequence), Role: wire.RoleUser, Content: []wire.ContentBlock{{Kind: wire.ContentText, Text: text}, {Kind: wire.ContentReference, Reference: &reference}}}
 }
 
 // This policy contributes only the narrow SDK working-view contract.

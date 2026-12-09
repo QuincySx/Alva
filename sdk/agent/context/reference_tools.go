@@ -110,7 +110,15 @@ func (tool referenceTool) Execute(ctx context.Context, execution abi.ToolExecuti
 			if args.Limit <= 4 {
 				return wire.ToolResult{}, errors.New("reference metadata exceeds output budget")
 			}
-			args.Limit /= 2
+			excess := len(payload) - MaxTextPageBytes
+			nextLimit := args.Limit - excess
+			if nextLimit >= args.Limit {
+				nextLimit = args.Limit - 1
+			}
+			if nextLimit < 4 {
+				nextLimit = max(4, args.Limit/2)
+			}
+			args.Limit = nextLimit
 		}
 	}
 	return wire.ToolResult{CallID: call.ID, Content: []wire.ContentBlock{{Kind: wire.ContentText, Text: string(payload)}}}, nil
