@@ -4,11 +4,90 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 )
+
+func TestBenchCLISystemPromptFile(t *testing.T) {
+	received := make(chan []string, 3)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var request struct {
+			Messages []struct{ Role, Content string }
+		}
+		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+			t.Errorf("decode model request: %v", err)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		var prompts []string
+		for _, message := range request.Messages {
+			if message.Role == "system" {
+				prompts = append(prompts, message.Content)
+			}
+		}
+		received <- prompts
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprint(w, "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"Done\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
+	}))
+	defer server.Close()
+
+	dir := t.TempDir()
+	config := filepath.Join(dir, "routes.json")
+	if err := os.WriteFile(config, []byte(fmt.Sprintf(`{"version":1,"routes":[{"id":"fixture","protocol":"openai_chat","endpoint":%q,"model":"fixture"}]}`, server.URL)), 0600); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(dir, "coding.md")
+	const custom = "Verify the requested behavior before reporting completion."
+	if err := os.WriteFile(file, []byte(custom), 0600); err != nil {
+		t.Fatal(err)
+	}
+	fixture := filepath.Join(dir, "coding-task")
+	if err := os.MkdirAll(filepath.Join(fixture, "repo"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(fixture, "prompt.md"), []byte("Check this workspace."), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(fixture, "checker.py"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	digest := releaseAuditDigest([]byte(custom))
+	for _, tc := range []struct{ name, task, file, beforeDefault, digest string }{
+		{"default", "coding-task", "", "", ""},
+		{"custom", "coding-task", file, custom + "\n\n", digest},
+		{"release task retains fixed instructions", "T06", file, custom + "\n\n" + releaseTaskSystem + "\n\n", digest},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var output bytes.Buffer
+			args := []string{"bench", "--config", config, "--tasks", tc.task, "--fixtures", dir, "--run"}
+			if tc.file != "" {
+				args = append(args, "--system-prompt-file", tc.file)
+			}
+			err := RunCLI(t.Context(), args, strings.NewReader(""), &output, io.Discard)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var report BenchReport
+			if err := json.Unmarshal(output.Bytes(), &report); err != nil || report.SystemPromptSHA256 != tc.digest {
+				t.Fatalf("unexpected system prompt digest %q: %v", report.SystemPromptSHA256, err)
+			}
+			select {
+			case prompts := <-received:
+				if len(prompts) != 1 || !strings.HasPrefix(prompts[0], tc.beforeDefault+"Alva Go.") {
+					t.Fatalf("system instructions: %q", prompts)
+				}
+			default:
+				t.Fatal("model did not receive a request")
+			}
+		})
+	}
+}
 
 func TestBenchCLIColdPlanAndImport(t *testing.T) {
 	tmp := t.TempDir()

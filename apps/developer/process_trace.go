@@ -29,15 +29,16 @@ const (
 // Agent tasks, combining per-task process traces with Magpie-compatible
 // context scorecards and suite-level aggregation.
 type BenchReport struct {
-	Version       int               `json:"version"`
-	Kind          string            `json:"kind"`
-	Mode          string            `json:"mode"` // "plan", "explicit-run", "imported"
-	GeneratedAt   string            `json:"generated_at"`
-	Model         string            `json:"model,omitempty"`
-	Protocol      string            `json:"protocol,omitempty"`
-	ContextWindow int               `json:"context_window"`
-	Summary       BenchSuiteSummary `json:"summary"`
-	Tasks         []BenchTaskResult `json:"tasks"`
+	Version            int               `json:"version"`
+	Kind               string            `json:"kind"`
+	Mode               string            `json:"mode"` // "plan", "explicit-run", "imported"
+	GeneratedAt        string            `json:"generated_at"`
+	Model              string            `json:"model,omitempty"`
+	Protocol           string            `json:"protocol,omitempty"`
+	SystemPromptSHA256 string            `json:"system_prompt_sha256,omitempty"` // Digest of the optional caller-supplied prompt.
+	ContextWindow      int               `json:"context_window"`
+	Summary            BenchSuiteSummary `json:"summary"`
+	Tasks              []BenchTaskResult `json:"tasks"`
 }
 
 // BenchSuiteSummary aggregates task outcomes, context scorecards and process

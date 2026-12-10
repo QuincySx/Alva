@@ -38,6 +38,8 @@ const (
 	benchNodeImage    = "node@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694"
 )
 
+const maxBenchSystemPromptBytes = 8 << 10
+
 // FocusBenchTaskIDs lists the built-in T06 task plus the four core engineering
 // focus tasks used for per-task regression evaluation.
 var FocusBenchTaskIDs = []string{
@@ -62,6 +64,7 @@ type BenchTaskSpec struct {
 // BenchSuiteConfig configures a per-task white-box benchmark run.
 type BenchSuiteConfig struct {
 	Tasks           []BenchTaskSpec
+	SystemPrompt    string // Optional user-selected instructions in addition to task-specific requirements.
 	Model           string
 	Protocol        string
 	Arm             string
@@ -218,6 +221,9 @@ func RunBenchSuite(ctx context.Context, cfg BenchSuiteConfig, factory BenchModel
 	if len(cfg.Tasks) == 0 {
 		return BenchReport{}, errors.New("bench suite requires at least one task")
 	}
+	if len(cfg.SystemPrompt) > maxBenchSystemPromptBytes || !utf8.ValidString(cfg.SystemPrompt) || strings.ContainsRune(cfg.SystemPrompt, 0) {
+		return BenchReport{}, errors.New("bench system prompt must be UTF-8 without NUL and at most 8 KiB")
+	}
 	if cfg.Repeats <= 0 {
 		cfg.Repeats = 1
 	}
@@ -260,6 +266,10 @@ func RunBenchSuite(ctx context.Context, cfg BenchSuiteConfig, factory BenchModel
 		Protocol:      cfg.Protocol,
 		ContextWindow: cfg.ContextWindow,
 		Tasks:         make([]BenchTaskResult, 0, len(cfg.Tasks)*cfg.Repeats),
+	}
+	if cfg.SystemPrompt != "" {
+		digest := sha256.Sum256([]byte(cfg.SystemPrompt))
+		report.SystemPromptSHA256 = hex.EncodeToString(digest[:])
 	}
 
 	for trial := 1; trial <= cfg.Repeats; trial++ {
@@ -386,10 +396,15 @@ func runSingleBenchTask(ctx context.Context, cfg BenchSuiteConfig, spec BenchTas
 		maxTok := cfg.MaxOutputTokens
 		builder.ModelConfig(wire.ModelConfig{MaxTokens: &maxTok})
 	}
+	systemPrompt := cfg.SystemPrompt
 	if spec.GraderKind == "builtin-t06" {
-		builder.SystemPrompt(releaseTaskSystem).
-			Middleware(agentcore.BeforeTool("release-task-paths", checkReleaseTaskPath))
+		if systemPrompt != "" {
+			systemPrompt += "\n\n"
+		}
+		systemPrompt += releaseTaskSystem
+		builder.Middleware(agentcore.BeforeTool("release-task-paths", checkReleaseTaskPath))
 	}
+	builder.SystemPrompt(systemPrompt)
 
 	tools := builder.DeclaredTools()
 	catalog := filetools.FileTools

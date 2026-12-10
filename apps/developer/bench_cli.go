@@ -8,6 +8,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 	"time"
 
@@ -24,6 +25,7 @@ func runBenchCLI(ctx context.Context, args []string, input io.Reader, stdout, st
 	routeID := flags.String("route", "", "route ID from --config when multiple routes are defined (defaults to first)")
 	tasksArg := flags.String("tasks", "", "comma-separated task IDs (e.g. T06,durable-job-queue,hard-expr-eval,hard-line-diff,spread-plate or focus)")
 	fixturesDir := flags.String("fixtures", "", "explicit pi_bench fixtures directory (required for non-T06 tasks)")
+	systemPromptFile := flags.String("system-prompt-file", "", "optional UTF-8 file (up to 8 KiB) with additional system instructions for each trial")
 	execute := flags.Bool("run", false, "explicitly call configured model; may incur inference charges")
 	secrets := flags.Bool("secrets-stdin", false, "read {route_id: api_key} from bounded pipe/regular stdin; never env or argv")
 	graderDocker := flags.Bool("grader-docker", false, "run network-disabled Docker container verifier for external tasks")
@@ -75,6 +77,10 @@ func runBenchCLI(ctx context.Context, args []string, input io.Reader, stdout, st
 		return errors.New("--max-output-tokens exceeds 131072")
 	}
 
+	systemPrompt, err := readBenchSystemPrompt(*systemPromptFile)
+	if err != nil {
+		return err
+	}
 	cfg, err := readConfiguration(*configFile)
 	if err != nil {
 		return err
@@ -130,6 +136,7 @@ func runBenchCLI(ctx context.Context, args []string, input io.Reader, stdout, st
 
 	suiteCfg := BenchSuiteConfig{
 		Tasks:           specs,
+		SystemPrompt:    systemPrompt,
 		Model:           selected.Model,
 		Protocol:        string(selected.Protocol),
 		Arm:             "alva",
@@ -168,6 +175,26 @@ func runBenchCLI(ctx context.Context, args []string, input io.Reader, stdout, st
 		}
 	}
 	return runErr
+}
+
+func readBenchSystemPrompt(path string) (string, error) {
+	if path == "" {
+		return "", nil
+	}
+	info, err := os.Stat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Size() > maxBenchSystemPromptBytes {
+		return "", errors.New("--system-prompt-file requires a regular file of at most 8 KiB")
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		return "", fmt.Errorf("open bench system prompt: %w", err)
+	}
+	defer file.Close()
+	data, err := io.ReadAll(io.LimitReader(file, maxBenchSystemPromptBytes+1))
+	if err != nil {
+		return "", fmt.Errorf("read bench system prompt: %w", err)
+	}
+	return string(data), nil
 }
 
 func runBenchImportCLI(args []string, stdout, stderr io.Writer) error {
