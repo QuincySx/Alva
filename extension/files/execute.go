@@ -324,11 +324,10 @@ func applyEditSpecs(previous []byte, specs []editSpec) (string, int, int, error)
 	return out.String(), spans[0].start, len(spans), nil
 }
 
-// IsInlineFileCall recognizes a bounded file mutation whose
-// arguments stay inline in model history so the model keeps visibility of its
-// own edits without rewriting executable tool arguments into a wrapper object.
+// IsInlineFileCall preserves bounded edit patches in model history.
+// Full file writes follow the usual history limit for tool arguments.
 func IsInlineFileCall(call *wire.ToolCall) bool {
-	return call != nil && (call.Name == "write_file" || call.Name == "edit_file" || isBatchTool(call.Name)) && len(call.Arguments) <= maxReadBytes
+	return call != nil && (call.Name == "edit_file" || call.Name == editFiles) && len(call.Arguments) <= maxReadBytes
 }
 
 func diffBounds(before, after []byte) (prefix, suffix int) {

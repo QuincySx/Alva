@@ -57,7 +57,7 @@ type referenceProjection struct {
 
 type callPosition struct{ message, block int }
 
-const historicalArgumentsNotice = "Already executed historical call; original arguments retained verbatim. This reference is not new executable arguments. Use context_read/context_search for relevant text only."
+const historicalArgumentsNotice = "Historical tool call with a recorded result. The reference contains the original arguments verbatim. Use context_read/context_search for any original fields needed in a new call."
 
 var (
 	estimatedReferenceStub = wire.Reference{

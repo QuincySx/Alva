@@ -409,17 +409,22 @@ func TestEditFileExternalChangeSurfacesMismatchedPreviousSHA256(t *testing.T) {
 }
 
 func TestIsInlineFileCallBounds(t *testing.T) {
-	smallWrite := &wire.ToolCall{Name: "write_file", Arguments: json.RawMessage(`{"path":"a.py","content":"` + strings.Repeat("x", 15000) + `"}`)}
-	hugeWrite := &wire.ToolCall{Name: "write_file", Arguments: json.RawMessage(`{"path":"a.py","content":"` + strings.Repeat("x", maxReadBytes+100) + `"}`)}
-	otherTool := &wire.ToolCall{Name: "exact_arguments", Arguments: json.RawMessage(`{"text":"` + strings.Repeat("x", 5000) + `"}`)}
-	if !IsInlineFileCall(smallWrite) {
-		t.Fatal("15 KiB write_file should stay inline")
-	}
-	if IsInlineFileCall(hugeWrite) {
-		t.Fatal("over-100 KiB write_file should not stay inline")
-	}
-	if IsInlineFileCall(otherTool) {
-		t.Fatal("non-file tool should not match IsInlineFileCall")
+	for _, tc := range []struct {
+		name string
+		size int
+		want bool
+	}{
+		{"edit_file", 15 << 10, true},
+		{editFiles, 15 << 10, true},
+		{editFiles, maxReadBytes + 1, false},
+		{"write_file", 8 << 10, false},
+		{writeFiles, 8 << 10, false},
+		{"exact_arguments", 5 << 10, false},
+	} {
+		call := &wire.ToolCall{Name: tc.name, Arguments: make(json.RawMessage, tc.size)}
+		if got := IsInlineFileCall(call); got != tc.want {
+			t.Errorf("%s arguments of %d bytes: inline = %v, want %v", tc.name, tc.size, got, tc.want)
+		}
 	}
 }
 
