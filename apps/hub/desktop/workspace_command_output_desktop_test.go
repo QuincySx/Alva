@@ -80,4 +80,31 @@ func TestWorkspaceCommandOutputReviewPagesAndAttach(t *testing.T) {
 	checkPage(true, "project/pkg00")
 	connectionClick(t, tester, "下一页输出")
 	checkPage(false, "after snapshot")
+	connectionClick(t, tester, "定位 src/main.go:3")
+	waitToolBlocks(t, tester, f.p, func() bool {
+		file := f.p.workspaceActiveFilePreview()
+		return file != nil && workspacePreviewPath(file) == "src/main.go" && f.p.resources.code != nil && !f.p.resources.loading
+	})
+	if got := f.p.resources.code.SelectedText(); got != "func main() {}" {
+		t.Fatalf("wrong source line %q", got)
+	}
+	connectionClick(t, tester, "将选中代码加入对话")
+	if got := capturedExcerpt(t, f.p, tester, 2); got != "Workspace snapshot \"src/main.go\" (L3)\nfunc main() {}" {
+		t.Fatalf("output jump captured wrong code %q", got)
+	}
+	saveChatScreenshot(t, tester, "ade-command-source.png")
+}
+
+func TestWorkspaceCommandOutputLocationsOnlyRecognizeRelativeFiles(t *testing.T) {
+	for _, text := range []string{"src/main.go:3: undefined name", " ./src/main.go:3:4", "\t--> src/main.go:3:4: failure", "src/main.go:3"} {
+		got, ok := diagnosticLocation(text)
+		if !ok || got != (sourceLocation{"src/main.go", 3}) {
+			t.Errorf("missed location %q", text)
+		}
+	}
+	for _, text := range []string{"/tmp/x.go:3", "x/../y.go:1", "../x.go:2", ".git/config:5", "C:\\src\\main.go:4", "https://example.org:30", "x.go:2xx", "x.go:0", "x.go:9999999999999999", "./:3", "foo\x00:4", "out"} {
+		if got, ok := diagnosticLocation(text); ok {
+			t.Errorf("unexpected location for %q: %+v", text, got)
+		}
+	}
 }

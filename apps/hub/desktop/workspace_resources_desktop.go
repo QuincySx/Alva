@@ -82,6 +82,7 @@ type workspaceResourcesState struct {
 	// again when the range's text or name changes.
 	code               *editor.State
 	codeText, codeName string
+	codeLine           int // One-based, only until an explicit source jump is shown.
 	codeScrollPending  bool
 	codeScrollY        float64
 	files              map[string]*workspaceFileTree
@@ -324,6 +325,7 @@ func (p *NativePage) closeWorkspaceResourcePage() {
 	p.resources.toolFile, p.resources.toolFragment = 0, 0
 	p.resources.code, p.resources.codeText, p.resources.codeName = nil, "", ""
 	p.resources.codeScrollPending = false
+	p.resources.codeLine = 0
 	p.resources.resize.dragging = false
 }
 
@@ -1322,6 +1324,9 @@ func (p *NativePage) workspaceResourceCode(c *ui.Context, text, name string, mat
 	r.code.Font = ui.Font{Family: workspaceCodeFont, Size: c.Theme().FontSize}
 	r.code.LineHeight = theme.LineReading
 	r.code.TextBackgrounds = matches
+	if file != nil && r.codeLine > 0 && !r.loading && !r.page.Body.Binary {
+		p.revealWorkspaceLine()
+	}
 	ui.Column(c).Label("Actual resource bytes").FillWidth().MinWidth(0).Grow(1).MinHeight(0).Children(func() {
 		editor.View(c, r.code).FillWidth().Grow(1).MinHeight(0)
 	})

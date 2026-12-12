@@ -110,6 +110,7 @@ func (p *NativePage) buildWorkspaceCommandOutput(c *ui.Context, tab *hub.Workspa
 				kit.EmptyState(c, kit.EmptyStateProps{Title: "暂无输出", Key: "empty"})
 				return
 			}
+			p.buildCommandLocations(c, tab, page)
 			if r.code == nil {
 				r.code = &editor.State{Buffer: editor.NewBuffer(page.Text()), ReadOnly: true, Label: "命令输出内容", NoActiveLine: true, NoScrollPastEnd: true, SoftWrap: true, LineNumbers: editor.LineNumbersOff, NoFolding: true}
 			}

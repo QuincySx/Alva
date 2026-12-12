@@ -65,6 +65,7 @@ type workspaceToolBlocks struct {
 type workspacePendingResource struct {
 	session, branch string
 	tab             hub.WorkspaceTab
+	line            int
 }
 
 type workspacePathOpen struct{ cancel context.CancelFunc }
@@ -215,14 +216,22 @@ func (p *NativePage) toolBodyTarget(binding workspaceTranscriptBinding, tool tra
 // cannot pin (outside the workspace, gone) opens the project file search for
 // its name instead.
 func (p *NativePage) openToolFile(binding workspaceTranscriptBinding, path string) {
+	p.openToolLine(binding, path, 0)
+}
+
+func (p *NativePage) openToolLine(binding workspaceTranscriptBinding, path string, line int) {
 	if !p.transcriptBindingCurrent(binding) || path == "" || binding.session != p.selected {
 		return
 	}
-	p.openWorkspacePath(path, func() bool { return p.transcriptBindingCurrent(binding) })
+	p.openWorkspaceLine(path, line, func() bool { return p.transcriptBindingCurrent(binding) })
 }
 
 // openWorkspacePath pins a file while this remains the latest navigation intent.
 func (p *NativePage) openWorkspacePath(path string, current func() bool) {
+	p.openWorkspaceLine(path, 0, current)
+}
+
+func (p *NativePage) openWorkspaceLine(path string, line int, current func() bool) {
 	if p.Service.WorkspaceViews == nil {
 		p.problem = "工作区资料面板不可用。"
 		return
@@ -253,7 +262,7 @@ func (p *NativePage) openWorkspacePath(path string, current func() bool) {
 				}
 				tab = hub.WorkspaceTab{Kind: "files", Title: "项目文件", BranchID: scope.branch, Query: toolSearchQuery(filepath.Base(path))}
 			}
-			p.openToolResource(tab)
+			p.openToolResourceAt(tab, line)
 		})
 	}()
 }
@@ -274,13 +283,17 @@ func toolSearchQuery(name string) string {
 }
 
 func (p *NativePage) openToolResource(tab hub.WorkspaceTab) {
+	p.openToolResourceAt(tab, 0)
+}
+
+func (p *NativePage) openToolResourceAt(tab hub.WorkspaceTab, line int) {
 	p.cancelWorkspaceResourceOpen()
 	p.openWorkspaceResources()
 	if s := p.workspaceResourceSession(); s != nil && s.loaded {
-		p.openWorkspaceResource(tab)
+		p.revealWorkspaceResource(tab, line)
 		return
 	}
-	p.resources.pending = &workspacePendingResource{session: p.selected, branch: p.detail.Session.ActiveBranchID, tab: tab}
+	p.resources.pending = &workspacePendingResource{session: p.selected, branch: p.detail.Session.ActiveBranchID, tab: tab, line: line}
 }
 
 // openPendingWorkspaceResource opens a tab requested before the view loaded,
@@ -289,7 +302,7 @@ func (p *NativePage) openPendingWorkspaceResource(id string) {
 	pending := p.resources.pending
 	p.resources.pending = nil
 	if pending != nil && pending.session == id && p.selected == id && pending.branch == p.detail.Session.ActiveBranchID {
-		p.openWorkspaceResource(pending.tab)
+		p.revealWorkspaceResource(pending.tab, pending.line)
 	}
 }
 
@@ -732,7 +745,7 @@ func (p *NativePage) buildToolDetail(c *ui.Context, row view.Message, block prod
 				ui.ButtonBase(c.Key("tool-result-"+strconv.Itoa(i))).Label("Open search result "+row.ID+" "+strconv.Itoa(i)).
 					FillWidth().MinHeight(28).Padding(4, 8).Radius(6).AlignItems(ui.Center).Justify(ui.Start).Background(ui.Transparent).
 					TextColor(c.Theme().Text).FontSize(workspaceFontBody).Disabled(path == "").
-					OnClick(func() { p.openToolFile(binding, path) }).Children(func() {
+					OnClick(func() { p.openToolLine(binding, path, match.Line) }).Children(func() {
 					ui.Text(c, label).FillWidth().MinWidth(0).Shrink(1)
 				})
 			}

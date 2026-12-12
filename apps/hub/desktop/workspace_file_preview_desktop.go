@@ -202,8 +202,11 @@ func (p *NativePage) loadWorkspaceFile(reread, appendRange, raw bool) {
 	}
 	p.observeWorkspaceResources()
 	find, query, metadata := r.find, r.findQuery, r.metadata
-	mode := r.fileMode
+	mode, line := r.fileMode, r.codeLine
 	p.closeWorkspaceResourcePage()
+	if appendRange {
+		r.codeLine = line
+	}
 	r.find, r.findQuery, r.metadata = find, query, metadata
 	r.fileMode = mode
 	r.raw = raw
