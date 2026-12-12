@@ -136,6 +136,10 @@ func endDisplay(start *engine.ToolDisplay, result wire.ToolResult) engine.ToolDi
 	}
 	fields := fieldsOf([]byte(strings.Join(text, "\n")))
 	switch display.Kind {
+	case engine.ToolEdit:
+		if _, receipt := writeReceipt(fields, display.Files); receipt != nil && (receipt.FailedPath != "") == result.IsError {
+			display.FileReceipt = receipt
+		}
 	case engine.ToolCommand:
 		// execute_shell returns a job receipt, not output: the captured frames
 		// live in native records only. Keep its status and exit code.

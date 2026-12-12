@@ -73,10 +73,11 @@ type ToolDisplay struct {
 
 	// edit: Files counts the files touched (Path is the first). Added without
 	// Removed is a whole-file write whose previous content is unknown.
-	Files   int       `json:"files,omitempty"`
-	Added   *int      `json:"added,omitempty"`
-	Removed *int      `json:"removed,omitempty"`
-	Diff    *ToolDiff `json:"diff,omitempty"`
+	Files       int                `json:"files,omitempty"`
+	Added       *int               `json:"added,omitempty"`
+	Removed     *int               `json:"removed,omitempty"`
+	Diff        *ToolDiff          `json:"diff,omitempty"`
+	FileReceipt *FileChangeReceipt `json:"file_receipt,omitempty"`
 
 	// search
 	Query       string      `json:"query,omitempty"`
@@ -173,6 +174,16 @@ func BoundToolDisplay(display ToolDisplay) *ToolDisplay {
 		diff.Old, diff.New = old, new
 		d.Diff = &diff
 	}
+	if d.FileReceipt != nil {
+		r := *d.FileReceipt
+		r.FailedPath = clip(r.FailedPath, toolDisplayPath)
+		r.Failure = clip(firstLines(r.Failure), toolDisplayText)
+		if r.valid(d.Files) {
+			d.FileReceipt = &r
+		} else {
+			d.FileReceipt = nil
+		}
+	}
 	d.Results = append([]ToolMatch(nil), d.Results[:min(len(d.Results), ToolDisplayResults)]...)
 	d.ChildUpdates = nil
 	seenChildren := make(map[string]bool)
@@ -226,6 +237,8 @@ func BoundToolDisplay(display ToolDisplay) *ToolDisplay {
 			d.Diff = nil
 		case d.Plan != "":
 			d.Plan = ""
+		case d.FileReceipt != nil:
+			d.FileReceipt = nil
 		case len(d.ChildUpdates) > 0:
 			d.ChildUpdates = d.ChildUpdates[:len(d.ChildUpdates)-1]
 		default:
@@ -246,6 +259,7 @@ func (d *ToolDisplay) keepKindFields() {
 	}
 	if kind != ToolEdit {
 		d.Files, d.Added, d.Removed, d.Diff = 0, nil, nil, nil
+		d.FileReceipt = nil
 	}
 	if kind != ToolSearch {
 		d.Query, d.Matches, d.MoreMatches, d.Results = "", nil, false, nil
@@ -291,6 +305,9 @@ func (d *ToolDisplay) Validate() error {
 	}
 	if d.Diff != nil && (!text(d.Diff.Old, toolDisplayDiff) || !text(d.Diff.New, toolDisplayDiff)) {
 		return errors.New("tool display diff exceeds its bound")
+	}
+	if r := d.FileReceipt; r != nil && (d.Kind != ToolEdit || !r.valid(d.Files) || !text(r.FailedPath, toolDisplayPath) || !text(r.Failure, toolDisplayText)) {
+		return errors.New("tool display file receipt is invalid")
 	}
 	if len(d.Results) > ToolDisplayResults || len(d.Todos) > ToolDisplayTodos {
 		return errors.New("tool display list exceeds its bound")
@@ -369,6 +386,14 @@ func MapToolDisplayStrings(display ToolDisplay, f func(string) string) ToolDispl
 			d.Diff.New = f(d.Diff.New)
 		}
 	}
+	if r := d.FileReceipt; r != nil {
+		if r.FailedPath != "" {
+			r.FailedPath = f(r.FailedPath)
+		}
+		if r.Failure != "" {
+			r.Failure = f(r.Failure)
+		}
+	}
 	for i := range d.Results {
 		if d.Results[i].Path != "" {
 			d.Results[i].Path = f(d.Results[i].Path)
@@ -403,6 +428,10 @@ func CloneToolDisplay(display *ToolDisplay) *ToolDisplay {
 	if d.Diff != nil {
 		diff := *d.Diff
 		d.Diff = &diff
+	}
+	if d.FileReceipt != nil {
+		receipt := *d.FileReceipt
+		d.FileReceipt = &receipt
 	}
 	d.Results = append([]ToolMatch(nil), d.Results...)
 	d.Todos = append([]TodoItem(nil), d.Todos...)

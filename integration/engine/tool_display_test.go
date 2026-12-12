@@ -9,6 +9,31 @@ import (
 
 func count(n int) *int { return &n }
 
+func TestFileReceiptBoundedIndependentAndEditOnly(t *testing.T) {
+	raw := ToolDisplay{Kind: ToolEdit, Files: 4, FileReceipt: &FileChangeReceipt{Applied: 2, FailedPath: "dir/name", Failure: strings.Repeat("错", 400)}}
+	if raw.Validate() == nil {
+		t.Fatal("unbounded failure accepted")
+	}
+	bounded := BoundToolDisplay(raw)
+	if bounded.Validate() != nil || bounded.FileReceipt == nil || len(bounded.FileReceipt.Failure) > toolDisplayText || len(raw.FileReceipt.Failure) != 1200 {
+		t.Fatal("receipt bound", bounded)
+	}
+	mapped := MapToolDisplayStrings(*bounded, func(string) string { return "hidden" })
+	if mapped.FileReceipt.FailedPath != "hidden" || mapped.FileReceipt.Failure != "hidden" || bounded.FileReceipt.FailedPath != "dir/name" {
+		t.Fatal("shared or unredacted receipt")
+	}
+	for _, d := range []ToolDisplay{
+		{Kind: ToolCommand, FileReceipt: mapped.FileReceipt},
+		{Kind: ToolEdit, Files: 2, FileReceipt: mapped.FileReceipt},
+		{Kind: ToolEdit, Files: 2, FileReceipt: &FileChangeReceipt{Applied: 1}},
+		{Kind: ToolEdit, Files: 2, FileReceipt: &FileChangeReceipt{Applied: -1, FailedPath: "foo"}},
+	} {
+		if d.Validate() == nil || BoundToolDisplay(d).FileReceipt != nil {
+			t.Fatal("invalid receipt", d)
+		}
+	}
+}
+
 func TestToolDisplayAcceptsBoundedDisplaysOnToolEventsOnly(t *testing.T) {
 	var c StreamContract
 	start := Event{Kind: ToolStart, ID: "t", Name: "x", Display: &ToolDisplay{Kind: ToolEdit, Path: "a.go", Files: 1, Added: count(2), Removed: count(1), Diff: &ToolDiff{Old: "a", New: "b\nc", Partial: true}}}

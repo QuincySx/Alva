@@ -77,19 +77,26 @@ func toolKey(run, call string) string { return run + "\x00" + call }
 // record reads and decodes a record body within eventBodyBytes; false when
 // the body is larger or not a record.
 func (e *eventPresenter) record(ctx context.Context, entry engine.InspectionEntry) (abi.SessionRecord, bool, error) {
+	return e.boundedRecord(ctx, entry, eventBodyBytes)
+}
+
+func (e *eventPresenter) boundedRecord(ctx context.Context, entry engine.InspectionEntry, limit int) (abi.SessionRecord, bool, error) {
 	var record abi.SessionRecord
-	if entry.Value.URI == "" || entry.Value.Bytes > eventBodyBytes {
+	if entry.Value.URI == "" || entry.Value.Bytes > int64(limit) {
 		return record, false, nil
 	}
 	var body strings.Builder
 	offset := int64(0)
-	for body.Len() <= eventBodyBytes {
+	for body.Len() < limit {
 		page, err := e.backend.ReadText(ctx, entry.Value.URI, offset, agentcontext.MaxTextPageBytes)
 		if err != nil {
 			return record, false, err
 		}
+		if len(page.Text) > limit-body.Len() || (page.Truncated && page.NextOffset <= offset) {
+			return record, false, nil
+		}
 		body.WriteString(page.Text)
-		if !page.Truncated || page.NextOffset <= offset {
+		if !page.Truncated {
 			return record, json.Unmarshal([]byte(body.String()), &record) == nil, nil
 		}
 		offset = page.NextOffset
@@ -186,6 +193,18 @@ func (e *eventPresenter) started(ctx context.Context, entry engine.InspectionEnt
 	if tool, ok := e.tools[key]; ok {
 		return tool, nil
 	}
+	intent, found, err := e.findIntent(ctx, entry)
+	if err != nil || !found {
+		// No display here: don't override the start's kind across pages.
+		return openTool{}, err
+	}
+	name := intentName(intent)
+	tool := openTool{name: name, display: finishDisplay(startDisplay(name, nil), e.redactor)}
+	e.tools[key] = tool
+	return tool, nil
+}
+
+func (e *eventPresenter) findIntent(ctx context.Context, entry engine.InspectionEntry) (engine.InspectionEntry, bool, error) {
 	before := entry.Sequence
 	for range eventLookbackPages {
 		if before <= 1 {
@@ -193,14 +212,12 @@ func (e *eventPresenter) started(ctx context.Context, entry engine.InspectionEnt
 		}
 		page, err := e.inspector.Page(ctx, e.scope, engine.InspectionQuery{Before: before, HighWater: e.highWater, Limit: 20})
 		if err != nil {
-			return openTool{}, err
+			return engine.InspectionEntry{}, false, err
 		}
-		for _, candidate := range page.Entries {
+		for j := len(page.Entries) - 1; j >= 0; j-- {
+			candidate := page.Entries[j]
 			if abi.RecordKind(candidate.Kind) == abi.RecordToolIntent && candidate.CallID == entry.CallID && candidate.RunID == entry.RunID {
-				name := intentName(candidate)
-				tool := openTool{name: name, display: finishDisplay(startDisplay(name, nil), e.redactor)}
-				e.tools[key] = tool
-				return tool, nil
+				return candidate, true, nil
 			}
 		}
 		if !page.HasEarlier || len(page.Entries) == 0 {
@@ -208,9 +225,7 @@ func (e *eventPresenter) started(ctx context.Context, entry engine.InspectionEnt
 		}
 		before = page.Before
 	}
-	// Unknown here: the outcome adds no display, so it never overrides the
-	// start's kind when a window holds both.
-	return openTool{}, nil
+	return engine.InspectionEntry{}, false, nil
 }
 
 func (e *eventPresenter) toolEnd(ctx context.Context, entry engine.InspectionEntry) (engine.InspectionEvent, bool, error) {
