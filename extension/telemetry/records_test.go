@@ -3,9 +3,12 @@ package telemetry
 import (
 	"context"
 	"encoding/json"
+	"slices"
+	"strings"
+	"testing"
+
 	"github.com/QuincySx/Alva/sdk/kernel/abi"
 	"github.com/QuincySx/Alva/sdk/llm/wire"
-	"testing"
 )
 
 type auditModel struct{ provider, model string }
@@ -14,6 +17,50 @@ func (m auditModel) ProviderID() string { return m.provider }
 func (m auditModel) ModelID() string    { return m.model }
 func (auditModel) Stream(context.Context, abi.ModelRequest, func(wire.StreamChunk) error) error {
 	return nil
+}
+
+func TestPreparedRequestProfileCountsFieldsWithoutCopyingBodies(t *testing.T) {
+	const secret = "private-内容"
+	argument := json.RawMessage(`{"x":"private-内容"}`)
+	req := abi.ModelRequest{Messages: []wire.Message{
+		wire.TextMessage(wire.RoleSystem, secret), wire.TextMessage(wire.RoleUser, secret),
+		{Role: wire.RoleAssistant, Content: []wire.ContentBlock{
+			{Kind: wire.ContentText, Text: secret},
+			{Kind: wire.ContentReasoning, Reasoning: &wire.Reasoning{Text: secret, Signature: secret}},
+			{Kind: wire.ContentToolCall, ToolCall: &wire.ToolCall{Name: "write", Arguments: argument}},
+		}},
+		{Role: wire.RoleTool, Content: []wire.ContentBlock{{Kind: wire.ContentToolResult, ToolResult: &wire.ToolResult{Content: []wire.ContentBlock{
+			{Kind: wire.ContentText, Text: secret}, {Kind: wire.ContentReference, Reference: &wire.Reference{URI: secret, Bytes: 9999}},
+		}}}}},
+	}}
+	for _, name := range []string{"read", "write", "unsafe\nname", strings.Repeat("a", 97)} {
+		req.Tools = append(req.Tools, wire.ToolDefinition{Name: name, Description: secret, Parameters: argument})
+	}
+	var expected int
+	for _, tool := range req.Tools {
+		data, _ := json.Marshal(tool)
+		expected += len(data)
+	}
+	record, err := modelStartAudit("run", "req", secret, auditModel{}, req)
+	if err != nil || strings.Contains(string(record.Payload), "private-") || strings.Contains(string(record.Payload), "unsafe") {
+		t.Fatal("request body or unusual name reached telemetry", err)
+	}
+	var audit struct {
+		Profile RequestProfile `json:"request_profile"`
+	}
+	if err := json.Unmarshal(record.Payload, &audit); err != nil {
+		t.Fatal(err)
+	}
+	p := audit.Profile
+	if !slices.Equal(p.Names, []string{"read", "write"}) || p.SchemaBytes != expected || p.UserBytes != len(secret) || p.SystemBytes != len(secret) || p.AssistantBytes != len(secret) || p.ReasoningBytes != len(secret) || p.ArgumentBytes != len(argument) || p.ResultBytes != len(secret) || p.References != 1 {
+		t.Fatalf("incorrect byte accounting: %+v", p)
+	}
+	for range 100 {
+		p.definition("extra", 1)
+	}
+	if len(p.Names) != 64 || p.SchemaBytes != expected+100 {
+		t.Fatalf("audit list not bounded %+v", p)
+	}
 }
 func TestCacheAuditFingerprintScopeAndActualIdentity(t *testing.T) {
 	request := abi.ModelRequest{Messages: []wire.Message{wire.TextMessage(wire.RoleSystem, "stable + volatile one"), wire.TextMessage(wire.RoleUser, "private history")}, Tools: []wire.ToolDefinition{{Name: "tool", Description: "fixture schema", Parameters: json.RawMessage(`{"type":"object"}`)}}}

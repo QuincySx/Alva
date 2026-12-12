@@ -24,6 +24,7 @@ func llmAuditRecord(kind string, value any) abi.SessionRecord {
 	return abi.SessionRecord{Kind: abi.RecordExtension, Namespace: "alva.kernel.audit", Type: kind, SchemaVersion: 1, Payload: data}
 }
 func modelStartAudit(runID, requestID, stable string, model abi.LanguageModel, request abi.ModelRequest) (abi.SessionRecord, error) {
+	var profile RequestProfile
 	tools := sha256.New()
 	framedHash(tools, []byte("alva-tool-schema-fingerprint-v1"))
 	for _, definition := range request.Tools {
@@ -32,6 +33,7 @@ func modelStartAudit(runID, requestID, stable string, model abi.LanguageModel, r
 			return abi.SessionRecord{}, errors.New("cannot fingerprint malformed prepared tool schema")
 		}
 		framedHash(tools, data)
+		profile.definition(definition.Name, len(data))
 	}
 	schema := hex.EncodeToString(tools.Sum(nil))
 	provider, modelID := "", ""
@@ -52,6 +54,7 @@ func modelStartAudit(runID, requestID, stable string, model abi.LanguageModel, r
 	system := sha256.New()
 	systemCount := 0
 	for _, m := range request.Messages {
+		profile.message(m)
 		if m.Role == wire.RoleSystem {
 			data, err := json.Marshal(m.Content)
 			if err != nil {
@@ -62,18 +65,19 @@ func modelStartAudit(runID, requestID, stable string, model abi.LanguageModel, r
 		}
 	}
 	return llmAuditRecord("llm_call_start", struct {
-		RunID          string `json:"run_id"`
-		RequestID      string `json:"request_id"`
-		IdentityKnown  bool   `json:"model_identity_known"`
-		Version        int    `json:"cache_base_fingerprint_version"`
-		Base           string `json:"cache_base_fingerprint"`
-		Schema         string `json:"tool_schema_fingerprint"`
-		PreparedSystem string `json:"prepared_system_fingerprint"`
-		SystemCount    int    `json:"system_message_count"`
-		Messages       int    `json:"message_count"`
-		Tools          int    `json:"tools_count_sent"`
-		Scope          string `json:"scope"`
-	}{runID, requestID, known, 1, hex.EncodeToString(base.Sum(nil)), schema, hex.EncodeToString(system.Sum(nil)), systemCount, len(request.Messages), len(request.Tools), "logical request after BeforeModel; cache base is configured stable system + captured model identity + ordered effective schemas; dynamic system/history excluded; wrappers may retry or transform transport"}), nil
+		RunID          string         `json:"run_id"`
+		RequestID      string         `json:"request_id"`
+		IdentityKnown  bool           `json:"model_identity_known"`
+		Version        int            `json:"cache_base_fingerprint_version"`
+		Base           string         `json:"cache_base_fingerprint"`
+		Schema         string         `json:"tool_schema_fingerprint"`
+		PreparedSystem string         `json:"prepared_system_fingerprint"`
+		SystemCount    int            `json:"system_message_count"`
+		Messages       int            `json:"message_count"`
+		Tools          int            `json:"tools_count_sent"`
+		Profile        RequestProfile `json:"request_profile"`
+		Scope          string         `json:"scope"`
+	}{runID, requestID, known, 1, hex.EncodeToString(base.Sum(nil)), schema, hex.EncodeToString(system.Sum(nil)), systemCount, len(request.Messages), len(request.Tools), profile, "logical request after BeforeModel; cache base is configured stable system + captured model identity + ordered effective schemas; dynamic system/history excluded; wrappers may retry or transform transport"}), nil
 }
 func cacheOutcome(usage *wire.Usage) string {
 	if usage == nil {
