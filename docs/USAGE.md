@@ -97,7 +97,8 @@ go run -mod=readonly -tags desktop ./cmd/alva-hub-desktop --data-dir /absolute/p
 示例地址是占位符，需替换为自己的服务；提供密钥后以 EOF 结束输入。live 会产生实际服务费用。
 HTTPS 或 loopback HTTP 可用，不跟随重定向。Hub 的 `--provider-kind` 支持
 `openai_chat`、`openai_responses`、`anthropic`、`gemini`，endpoint 为对应完整操作地址。
-CLI 的显式 `--workspace` 可装配受管文件工具；默认非交互写授权失败关闭。
+原生 `alva --live` 的单次请求和 `--repl` 默认使用[编程配方](../harness/coding/coding.go)。只有显式传入 `--workspace PATH` 才启用 `read`、`write`、`list_directory` 和 `search_files`。文件路径相对工作区，`write` 用 `edits` 做局部修改，用 `content` 新建或整写文件。默认非交互写入没有审批时会被拒绝。指定工作区不会授予 Shell 或网络工具。
+[`examples/prompts/coding.md`](../examples/prompts/coding.md) 是供 `developer bench --system-prompt-file` 显式选用的评测样例。普通 CLI 不读取该文件。
 Hub 有真实审批 broker，项目文件写入与未知外部工具走 HITL。
 MCP 仅接受本会话保存并独立确认启用的配置，调用时才启动选中服务；不继承现有全局配置或凭据。
 MCP/AEP gateway绑定实际Tool、call与native会话；外部执行owner关闭时取消并等待审批/工具回调、事实写入和真实进程清理。Hub将MCP同样纳入attempt资源重试，清理未完成不释放会话存储。

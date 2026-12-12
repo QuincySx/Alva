@@ -11,11 +11,11 @@ import (
 	"sync"
 	"time"
 
-	filetools "github.com/QuincySx/Alva/extension/files"
 	"github.com/QuincySx/Alva/extension/interaction"
 	interactionnative "github.com/QuincySx/Alva/extension/interaction/native"
 	memoryplugin "github.com/QuincySx/Alva/extension/memory"
 	"github.com/QuincySx/Alva/harness"
+	"github.com/QuincySx/Alva/harness/coding"
 	"github.com/QuincySx/Alva/harness/durable"
 	durablejournal "github.com/QuincySx/Alva/harness/durable/journal"
 	workspacefs "github.com/QuincySx/Alva/platform/host/workspace"
@@ -235,7 +235,6 @@ func (r *cliNativeRuntime) build(ctx context.Context) (*core.Agent, *durable.Con
 	if err != nil {
 		return nil, nil, err
 	}
-	tools := builder.DeclaredTools()
 	var refs agentcontext.ReferenceBackend
 	if r.config.Native != nil {
 		refs, err = r.config.Repository.BoundReferences(ctx, cliOwner, log.ID())
@@ -247,13 +246,10 @@ func (r *cliNativeRuntime) build(ctx context.Context) (*core.Agent, *durable.Con
 		return nil, nil, err
 	}
 	var childFileTools []abi.Tool
-	if r.files != nil {
-		for _, tool := range filetools.FileTools(r.files, guard, refs, log.ID()) {
-			builder.Tool(tool)
-			tools = append(tools, tool)
-			childFileTools = append(childFileTools, tool)
-		}
+	if r.config.Model != nil {
+		childFileTools = coding.Install(builder, r.files, guard, refs, log.ID())
 	}
+	tools := builder.DeclaredTools()
 	memoryContribution := r.memoryPlugin
 	if r.config.Memory {
 		canonical, err := filepath.EvalSymlinks(r.workspace)
