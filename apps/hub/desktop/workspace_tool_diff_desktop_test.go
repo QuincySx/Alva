@@ -3,6 +3,7 @@
 package hubdesktop
 
 import (
+	"context"
 	"testing"
 
 	"github.com/QuincySx/Alva/apps/hub"
@@ -10,6 +11,65 @@ import (
 	"github.com/QuincySx/Alva/integration/engine"
 	"github.com/egoist/mygo/ui"
 )
+
+func (i *transcriptInspector) FileChanges(ctx context.Context, scope engine.InspectionScope, ref engine.Reference, callID string) ([]engine.FileChange, error) {
+	if reader, ok := i.Inspector.(engine.FileChangeInspector); ok {
+		return reader.FileChanges(ctx, scope, ref, callID)
+	}
+	return nil, nil
+}
+
+func TestWorkspaceToolDiffReviewMixedBatch(t *testing.T) {
+	f := newToolBlocksFixture(t)
+	start := f.intent(t, "run", "group", "write", `{"files":[{"path":"src/main.go","edits":[{"old":"func main() {}","new":"func main() { run() }"},{"old":"return nil","new":"return err","all":true}]},{"path":"notes.txt","content":"new notes\n"},{"path":"draft.go","content":"package draft"}]}`)
+	const result = `{"files":[{"path":"src/main.go","status":"applied"},{"path":"notes.txt","status":"failed"},{"path":"draft.go","status":"skipped"}]}`
+	end := f.outcome(t, "run", "group", result, true)
+	history := []hub.HistoryEntry{{Sequence: 1, SessionID: f.session.ID, TurnID: "t1", Input: "调整启动流程和笔记"}}
+	f.sequence = 1
+	history = append(history, f.entries("t1", "group", "write", show(engine.ToolDisplay{Kind: engine.ToolEdit, Files: 3}), show(engine.ToolDisplay{Kind: engine.ToolEdit, Files: 3, FileReceipt: &engine.FileChangeReceipt{Applied: 1, FailedPath: "notes.txt"}}), result, true, start, end)...)
+	f.p.Service.Transcripts = &product.TranscriptService{Store: fixedHistory(history)}
+	replaceTranscript(t, f.p, history...)
+	f.p.applyDetail()
+	tester := ui.NewTester(workspaceStaticView(f.p), 1440, 960)
+	openFixtureToolProcesses(t, tester, f.p)
+	connectionClick(t, tester, "Tool activity attempt-t1/group")
+	if !tester.HasText("已应用 1 · 失败 1 · 已跳过 1") || tester.HasText(result) {
+		t.Fatal("write overview missing or raw receipt visible")
+	}
+	connectionClick(t, tester, "Open tool diff attempt-t1/group")
+	waitToolBlocks(t, tester, f.p, func() bool { return toolDiffLoaded(f.p, "attempt-t1/group") })
+	check := func(path, status, text string, partial bool) {
+		t.Helper()
+		tester.Frame()
+		got, _, _, _ := f.p.resources.toolDiffSelection()
+		v := f.p.resources.toolDiff
+		if got != path || !tester.HasText(status) || v == nil || v.New.String() != text || v.NoLineNumbers != partial {
+			t.Fatalf("unexpected review for %s status %s, selected %s: %+v", path, status, got, v)
+		}
+	}
+	check("src/main.go", "已应用", "func main() { run() }\n", true)
+	connectionClick(t, tester, "下一处修改")
+	check("src/main.go", "已应用", "return err\n", true)
+	if !tester.HasText("替换全部匹配") {
+		t.Fatal("all=true absent from review")
+	}
+	saveChatScreenshot(t, tester, "ade-batch-edits.png")
+	for _, name := range []string{"notes.txt", "draft.go", "src/main.go"} {
+		connectionClick(t, tester, "选择改动文件")
+		if name == "notes.txt" {
+			saveChatScreenshot(t, tester, "ade-batch-picker.png")
+		}
+		connectionClick(t, tester, name)
+		switch name {
+		case "notes.txt":
+			check(name, "失败", "new notes\n", false)
+		case "draft.go":
+			check(name, "已跳过", "package draft", false)
+		default:
+			check(name, "已应用", "func main() { run() }\n", true)
+		}
+	}
+}
 
 func toolDiffTabs(p *NativePage) []hub.WorkspaceTab {
 	var tabs []hub.WorkspaceTab

@@ -84,6 +84,9 @@ type WorkspaceToolDiff struct {
 	Path  string
 	Files int
 	Diff  *engine.ToolDiff
+	// Changes is loaded on demand from the same call's committed records.
+	// It never enters a saved tab or a transcript page.
+	Changes []engine.FileChange
 }
 
 // workspaceWorkerLabel and workspaceTaskLabel are the states the resource
@@ -176,7 +179,7 @@ func (s *HubService) WorkspaceResource(ctx context.Context, id string, tab hub.W
 		result.Body, err = s.WorkspaceTask(ctx, id, tab.TeamID, tab.WorkerID, tab.TaskID, tab.TaskSequence, tab.Offset)
 		result.Body = workspaceResourceRange(result.Body, "task.json")
 	case "tool-diff":
-		result.ToolDiff, err = s.workspaceToolDiff(ctx, id, tab.URI, tab.Cursor)
+		result.ToolDiff, err = s.workspaceToolDiff(ctx, id, tab)
 	case "git", "browser", "processes", "agents":
 		// These tabs use their own content sources in the desktop.
 	case "files":
@@ -266,24 +269,43 @@ func (s *HubService) WorkspaceResource(ctx context.Context, id string, tab hub.W
 // block's position and returns the diff that block displays. A "tool-diff"
 // tab saves only this location (block ID and history sequence), never the
 // diff itself; a block no longer in that history is hub.ErrNotFound.
-func (s *HubService) workspaceToolDiff(ctx context.Context, id, block string, sequence uint64) (*WorkspaceToolDiff, error) {
+func (s *HubService) workspaceToolDiff(ctx context.Context, id string, tab hub.WorkspaceTab) (*WorkspaceToolDiff, error) {
 	if s.Transcripts == nil {
 		return nil, errors.New("transcript history is unavailable")
 	}
-	chunk, err := s.Transcripts.Around(ctx, id, sequence)
+	chunk, err := s.Transcripts.Around(ctx, id, tab.Cursor)
 	if err != nil {
 		return nil, err
 	}
 	window := NewTranscriptWindow(0)
 	window.Reset(chunk)
 	for _, b := range window.Blocks() {
-		if b.ID != block || b.Kind != BlockKindTool || b.Tool == nil || b.Tool.Kind != engine.ToolEdit {
+		if b.ID != tab.URI || b.Kind != BlockKindTool || b.Tool == nil || b.Tool.Kind != engine.ToolEdit {
 			continue
 		}
 		change := &WorkspaceToolDiff{Path: b.Tool.Path, Files: b.Tool.Files}
 		if b.Tool.Diff != nil {
 			diff := *b.Tool.Diff
 			change.Diff = &diff
+		}
+		if b.Ref != nil && b.Ref.RecordID != "" && b.Ref.Sequence != 0 && s.Runtime != nil {
+			inspector, scope, err := s.inspectionTarget(ctx, id, tab.BranchID, nil)
+			if err != nil && !errors.Is(err, engine.ErrUnsupported) {
+				return nil, err
+			}
+			if reader, ok := inspector.(engine.FileChangeInspector); ok {
+				if b.NativeSessionID != scope.NativeID || b.Ref.SessionID != scope.NativeID {
+					return nil, hub.ErrNotFound
+				}
+				callID := strings.TrimPrefix(b.ID, b.AttemptID+"/")
+				change.Changes, err = reader.FileChanges(ctx, scope, *b.Ref, callID)
+				if err != nil {
+					return nil, err
+				}
+				if len(change.Changes) != 0 {
+					change.Path, change.Files = change.Changes[0].Path, len(change.Changes)
+				}
+			}
 		}
 		return change, nil
 	}

@@ -74,9 +74,10 @@ type workspaceResourcesState struct {
 	projectFiles workspaceProjectFilesRequest
 	// toolDiff views the active "tool-diff" page; notFound marks a read that
 	// found no such source in scope (a tool call no longer in history).
-	toolDiff *editor.DiffState
-	notFound bool
-	activity workspaceResourceActivity
+	toolDiff               *editor.DiffState
+	toolFile, toolFragment int
+	notFound               bool
+	activity               workspaceResourceActivity
 	// code views the loaded range as code (workspaceResourceCode), built
 	// again when the range's text or name changes.
 	code               *editor.State
@@ -320,6 +321,7 @@ func (p *NativePage) closeWorkspaceResourcePage() {
 	p.resources.closeFileFind()
 	p.resources.markdown = markdown.Options{}
 	p.resources.toolDiff, p.resources.notFound = nil, false
+	p.resources.toolFile, p.resources.toolFragment = 0, 0
 	p.resources.code, p.resources.codeText, p.resources.codeName = nil, "", ""
 	p.resources.codeScrollPending = false
 	p.resources.resize.dragging = false

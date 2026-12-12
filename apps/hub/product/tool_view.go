@@ -111,6 +111,9 @@ func overlayDisplay(base, top engine.ToolDisplay) engine.ToolDisplay {
 	if top.Diff != nil {
 		merged.Diff = top.Diff
 	}
+	if top.FileReceipt != nil {
+		merged.FileReceipt = top.FileReceipt
+	}
 	if top.Matches != nil || len(top.Results) > 0 {
 		merged.MoreMatches, merged.Results = top.MoreMatches, top.Results
 	}
@@ -165,6 +168,9 @@ func toolViewBytes(v *ToolView) int {
 	size := 192 + len(v.Name) + len(v.Command) + len(v.Path) + len(v.Query) + len(v.Task) + len(v.ChildSessionID) + len(v.Status) + len(v.Plan) + len(v.Output) + len(v.Skill)
 	if v.Diff != nil {
 		size += 32 + len(v.Diff.Old) + len(v.Diff.New)
+	}
+	if r := v.FileReceipt; r != nil {
+		size += 40 + len(r.FailedPath) + len(r.Failure)
 	}
 	for _, match := range v.Results {
 		size += 48 + len(match.Path) + len(match.Text)

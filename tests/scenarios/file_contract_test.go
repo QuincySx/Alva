@@ -118,6 +118,37 @@ func TestHubNativeReadWriteContractAndMixedBatch(t *testing.T) {
 					t.Fatalf("missing %q in write receipt %s", word, result)
 				}
 			}
+			block := toolBlock(t, h.blocks(s.ID), "group")
+			if block.Tool == nil || block.Tool.Path != "" || block.Tool.Files != 4 || block.Tool.Diff != nil {
+				t.Fatalf("batch summary %+v", block.Tool)
+			}
+			if r := block.Tool.FileReceipt; r == nil || r.Applied != 2 || r.FailedPath != "c.txt" || r.Failure == "" {
+				t.Fatalf("batch receipt %+v", r)
+			}
+			// Subsequent changes on disk must not change the original review.
+			if err := os.WriteFile(filepath.Join(dir, "b.txt"), []byte("later"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			tab := hub.WorkspaceTab{ID: "review", Kind: "tool-diff", Title: "review", BranchID: s.ActiveBranchID, URI: block.ID, Cursor: block.History}
+			page, err := h.service().WorkspaceResource(t.Context(), s.ID, tab)
+			if err != nil || page.ToolDiff == nil || len(page.ToolDiff.Changes) != 4 {
+				t.Fatalf("review %+v ref %+v error %v", page.ToolDiff, block.Ref, err)
+			}
+			changes := page.ToolDiff.Changes
+			for i, status := range []engine.FileChangeStatus{engine.ChangeApplied, engine.ChangeApplied, engine.ChangeFailed, engine.ChangeSkipped} {
+				if changes[i].Status != status || changes[i].Path != []string{"a.txt", "b.txt", "c.txt", "d.txt"}[i] {
+					t.Fatalf("mismatched change %d: %+v", i, changes[i])
+				}
+			}
+			if parts := changes[0].Fragments; len(parts) != 2 || parts[0].Old != "red" || parts[0].New != "绿" || !parts[0].Partial || parts[1].New != "cyan" {
+				t.Fatalf("partial edits %+v", parts)
+			}
+			if parts := changes[1].Fragments; len(parts) != 1 || !parts[0].Whole || parts[0].New != "fresh" {
+				t.Fatalf("whole write %+v", parts)
+			}
+			if model.calls() != 3 {
+				t.Fatal("review replayed the model")
+			}
 		})
 	}
 }

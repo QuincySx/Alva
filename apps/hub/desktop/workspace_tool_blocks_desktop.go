@@ -419,7 +419,9 @@ func toolBlockSummary(block product.Block, v product.ToolView, root string) (str
 		if v.Path != "" {
 			label = "修改 " + toolDisplayPath(v.Path, root, workspaceUserHome())
 		}
-		if v.Files > 1 {
+		if v.Files > 1 && v.Path == "" {
+			label = "修改 " + strconv.Itoa(v.Files) + " 个文件"
+		} else if v.Files > 1 {
 			label += " 等 " + strconv.Itoa(v.Files) + " 个文件"
 		}
 		if lines := product.ToolLineSummary(v); lines != "" {
@@ -690,15 +692,30 @@ func (p *NativePage) buildToolDetail(c *ui.Context, row view.Message, block prod
 			p.buildToolOutput(c, row.ID, result)
 		}
 	case engine.ToolEdit:
-		if failed {
+		if r := v.FileReceipt; r != nil {
+			if v.Files > 1 || v.Diff == nil {
+				summary := "已应用 " + strconv.Itoa(r.Applied)
+				if r.FailedPath != "" {
+					summary += " · 失败 1"
+					if skipped := v.Files - r.Applied - 1; skipped > 0 {
+						summary += " · 已跳过 " + strconv.Itoa(skipped)
+					}
+				}
+				p.buildToolText(c, summary, false)
+			}
+			if r.FailedPath != "" {
+				message := toolDisplayPath(r.FailedPath, p.detail.Session.Workspace, workspaceUserHome())
+				if r.Failure != "" {
+					message += " · " + r.Failure
+				}
+				p.buildToolText(c, message, true)
+			}
+		} else if failed {
 			p.buildToolText(c, result, true)
 		}
 		if v.Diff != nil {
 			p.buildToolDiff(c, row.ID, block)
-			if v.Diff.Partial {
-				ui.Text(c, "只显示改动片段；完整文件可在右栏打开。").FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(c.Theme().TextMuted)
-			}
-		} else if !failed {
+		} else if !failed && v.FileReceipt == nil {
 			p.buildToolText(c, block.Text, false)
 		}
 	case engine.ToolSearch:
@@ -736,7 +753,7 @@ func (p *NativePage) buildToolDetail(c *ui.Context, row view.Message, block prod
 	}
 	ui.Row(c).Label("Tool actions " + row.ID).FillWidth().Gap(8).Wrap().Children(func() {
 		kit.Button(c, "完整输出", kit.ButtonProps{Key: "tool-trace-jump", Kind: kit.Ghost, Icon: kiticon.External, Disabled: p.trace.loading, OnClick: func() { p.openToolFullOutput(binding, row.ID, tool) }}).Label("Inspect tool result " + row.ID)
-		if v.Kind == engine.ToolEdit && v.Diff != nil && binding.child == "" {
+		if v.Kind == engine.ToolEdit && (v.Diff != nil || (v.Files > 0 && block.Ref != nil)) && binding.child == "" {
 			kit.Button(c, "在右栏查看差异", kit.ButtonProps{Key: "tool-diff-jump", Kind: kit.Ghost, OnClick: func() { p.openToolDiff(binding, row.ID, tool) }}).Label("Open tool diff " + row.ID)
 		}
 		if v.Jump == product.ToolJumpFile {
