@@ -23,22 +23,25 @@ var ErrComposerFileChanged = errors.New("captured composer file identity or byte
 // text derivative. Keys name files inside the product-owned ID directory, not
 // arbitrary host paths. Chunk hashes permit authenticated bounded reads.
 type ComposerFile struct {
-	ID              string             `json:"id"`
-	Scope           ComposerDraftScope `json:"scope"`
-	Name            string             `json:"name"`
-	SourcePath      string             `json:"source_path"`
-	MediaType       string             `json:"media_type"`
-	SHA256          string             `json:"sha256"`
-	Bytes           int64              `json:"bytes"`
-	OriginalKey     string             `json:"original_key"`
-	ChunkSHA256     []string           `json:"chunk_sha256"`
-	Text            bool               `json:"is_text"`
-	TextKey         string             `json:"text_key,omitempty"`
-	TextBytes       int64              `json:"text_bytes,omitempty"`
-	TextSHA256      string             `json:"text_sha256,omitempty"`
-	TextChunkSHA256 []string           `json:"text_chunk_sha256,omitempty"`
-	Processing      string             `json:"processing"`
-	CreatedAt       int64              `json:"created_at"`
+	ID         string             `json:"id"`
+	Scope      ComposerDraftScope `json:"scope"`
+	Name       string             `json:"name"`
+	SourcePath string             `json:"source_path"`
+	// WorkspaceBinding is present only for a selection made in a project
+	// view. It identifies the originating session, branch and worktree.
+	WorkspaceBinding string   `json:"workspace_binding,omitempty"`
+	MediaType        string   `json:"media_type"`
+	SHA256           string   `json:"sha256"`
+	Bytes            int64    `json:"bytes"`
+	OriginalKey      string   `json:"original_key"`
+	ChunkSHA256      []string `json:"chunk_sha256"`
+	Text             bool     `json:"is_text"`
+	TextKey          string   `json:"text_key,omitempty"`
+	TextBytes        int64    `json:"text_bytes,omitempty"`
+	TextSHA256       string   `json:"text_sha256,omitempty"`
+	TextChunkSHA256  []string `json:"text_chunk_sha256,omitempty"`
+	Processing       string   `json:"processing"`
+	CreatedAt        int64    `json:"created_at"`
 }
 
 func composerSHA(value string) bool {
@@ -62,6 +65,9 @@ func composerChunks(values []string, size int64) bool {
 func (f ComposerFile) Validate() error {
 	if err := f.Scope.Validate(); err != nil {
 		return err
+	}
+	if f.WorkspaceBinding != "" && (f.Scope.Kind != "session" || !composerSHA(f.WorkspaceBinding) || !f.Text) {
+		return errors.New("invalid workspace excerpt binding")
 	}
 	if !strings.HasPrefix(f.ID, "file-") || !composerFileText(f.ID, 128) || strings.ContainsAny(f.ID, "/\\") || !composerFileText(f.Name, 512) || !composerFileText(f.SourcePath, 4096) || !filepath.IsAbs(f.SourcePath) || !composerFileText(f.MediaType, 256) || !composerSHA(f.SHA256) || f.Bytes < 0 || f.Bytes > MaxComposerFileBytes || f.OriginalKey != "original" || !composerChunks(f.ChunkSHA256, f.Bytes) || !composerFileText(f.Processing, 4096) || f.CreatedAt <= 0 {
 		return errors.New("invalid captured composer file metadata")

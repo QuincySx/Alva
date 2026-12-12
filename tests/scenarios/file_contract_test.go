@@ -8,9 +8,57 @@ import (
 	"testing"
 
 	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/apps/hub/product"
 	"github.com/QuincySx/Alva/integration/engine"
 	"github.com/QuincySx/Alva/integration/llm/provider"
 )
+
+func TestHubWorkspaceExcerptIsReadOnlyByCommittedReference(t *testing.T) {
+	t.Parallel()
+	for _, kind := range []provider.Kind{provider.OpenAIChatKind, provider.AnthropicKind} {
+		t.Run(string(kind), func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, "main.go")
+			if err := os.WriteFile(path, []byte("// not-selected-before\nfunc String() {}\n// not-selected-after"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			model := newFakeModel(t, kind)
+			h := openHub(t, liveConfig(t, model))
+			s := h.create("excerpt", dir)
+			f, err := h.service().CaptureWorkspaceExcerpt(t.Context(), s, product.WorkspaceExcerpt{Path: "main.go", Label: "L2", Text: "func String() {}"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err = os.WriteFile(path, []byte("// changed-on-disk"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if model.calls() != 0 {
+				t.Fatal("capturing the excerpt contacted the model")
+			}
+			uri := "composer://" + f.ID
+			model.mu.Lock()
+			model.script = []reply{call("selected", "context_read", jsonText(map[string]any{"uri": uri, "offset": 0})), text("reviewed")}
+			model.mu.Unlock()
+			if _, err = h.service().SubmitComposerFileDraft(t.Context(), s.ID, "review this selection", nil, nil, []product.ComposerFileSelection{product.SelectedComposerFile(f)}); err != nil {
+				t.Fatal(err)
+			}
+			h.expect(s.ID, engine.Succeeded)
+			if model.calls() != 2 || !model.request(1).has(uri) || !model.request(1).has("main.go L2.txt") || model.request(1).has("func String") {
+				t.Fatal("first request must contain only the location and reference")
+			}
+			for _, req := range model.all() {
+				for _, private := range []string{"not-selected", "changed-on-disk", f.SourcePath, f.WorkspaceBinding} {
+					if req.has(private) {
+						t.Fatal("unselected content or private attachment metadata reached model", req.N)
+					}
+				}
+			}
+			if got := model.request(2).toolResults()["selected"]; !strings.Contains(got, "func String() {}") || !strings.Contains(got, "main.go") || !strings.Contains(got, "L2") {
+				t.Fatalf("snapshot unavailable: %s", got)
+			}
+		})
+	}
+}
 
 // Inspect the actual provider payload, after all plugins and protocol conversion.
 func checkFileContract(t *testing.T, request modelRequest) {

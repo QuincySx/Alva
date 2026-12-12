@@ -67,6 +67,9 @@ func (s *HubService) EnqueueComposerWorkerFileDraft(ctx context.Context, lead, t
 		if err != nil {
 			return hub.WorkerTask{}, err
 		}
+		if err = s.checkWorkspaceExcerpts(ctx, current.Session, inputFiles); err != nil {
+			return hub.WorkerTask{}, err
+		}
 		prompt, err = s.composerGoalPrompt(ctx, w.SessionID, selections, prompt)
 		if err != nil {
 			return hub.WorkerTask{}, err

@@ -106,13 +106,14 @@ func (s *HubService) CaptureComposerFile(ctx context.Context, scope hub.Composer
 	if err != nil || !os.SameFile(before, actual) {
 		return result, hub.ErrComposerFileChanged
 	}
-	return s.captureComposerInput(ctx, store, scope, before.Name(), canonical, before.Size(), source, false, func() error {
+	verify := func() error {
 		after, err := source.Stat()
 		if err != nil || !os.SameFile(before, after) || before.Size() != after.Size() || !before.ModTime().Equal(after.ModTime()) {
 			return hub.ErrComposerFileChanged
 		}
 		return nil
-	})
+	}
+	return s.captureComposerInput(ctx, store, scope, composerInput{name: before.Name(), path: canonical, size: before.Size(), source: source, verify: verify})
 }
 
 // CaptureComposerText retains explicitly pasted text in the same immutable
@@ -129,12 +130,21 @@ func (s *HubService) CaptureComposerText(ctx context.Context, scope hub.Composer
 	if err != nil {
 		return hub.ComposerFile{}, err
 	}
-	return s.captureComposerInput(ctx, store, scope, "pasted-text.txt", "", int64(len(text)), strings.NewReader(text), true, nil)
+	return s.captureComposerInput(ctx, store, scope, composerInput{name: "pasted-text.txt", size: int64(len(text)), source: strings.NewReader(text), plainText: true})
 }
 
-// Both inputs share bounded copy/hash/catalog persistence. Only local files
-// supply a source-identity check, which runs before the immutable catalog commit.
-func (s *HubService) captureComposerInput(ctx context.Context, store hub.ComposerFileStore, scope hub.ComposerDraftScope, name, path string, size int64, source io.Reader, plainText bool, verify func() error) (hub.ComposerFile, error) {
+type composerInput struct {
+	name, path string
+	size       int64
+	source     io.Reader
+	plainText  bool
+	binding    string
+	verify     func() error
+}
+
+// All sources share bounded copy, hashing and catalog persistence. Verify
+// checks the selected source again just before the immutable catalog commit.
+func (s *HubService) captureComposerInput(ctx context.Context, store hub.ComposerFileStore, scope hub.ComposerDraftScope, input composerInput) (hub.ComposerFile, error) {
 	if err := ctx.Err(); err != nil {
 		return hub.ComposerFile{}, err
 	}
@@ -150,10 +160,10 @@ func (s *HubService) captureComposerInput(ctx context.Context, store hub.Compose
 	if err != nil {
 		return hub.ComposerFile{}, err
 	}
-	if path == "" {
-		path = filepath.Join(directory, "original")
+	if input.path == "" {
+		input.path = filepath.Join(directory, "original")
 	}
-	result := hub.ComposerFile{ID: id, Scope: scope, Name: name, SourcePath: path, Bytes: size, OriginalKey: "original", CreatedAt: time.Now().UnixMilli()}
+	result := hub.ComposerFile{ID: id, Scope: scope, Name: input.name, SourcePath: input.path, Bytes: input.size, WorkspaceBinding: input.binding, OriginalKey: "original", CreatedAt: time.Now().UnixMilli()}
 	hash := sha256.New()
 	buffer := make([]byte, hub.ComposerFileChunkBytes)
 	text := true
@@ -165,7 +175,7 @@ func (s *HubService) captureComposerInput(ctx context.Context, store hub.Compose
 			break
 		}
 		var n int
-		n, err = io.ReadFull(source, buffer)
+		n, err = io.ReadFull(input.source, buffer)
 		if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
 			break
 		}
@@ -199,25 +209,25 @@ func (s *HubService) captureComposerInput(ctx context.Context, store hub.Compose
 	if err != nil {
 		return hub.ComposerFile{}, err
 	}
-	if count != size {
+	if count != input.size {
 		return hub.ComposerFile{}, hub.ErrComposerFileChanged
 	}
-	if verify != nil {
-		if err := verify(); err != nil {
+	if input.verify != nil {
+		if err := input.verify(); err != nil {
 			return hub.ComposerFile{}, err
 		}
 	}
 	result.SHA256 = hex.EncodeToString(hash.Sum(nil))
 	result.Text = text && len(tail) == 0
 	result.MediaType = projectfiles.DetectFileMediaType(sample)
-	if plainText {
+	if input.plainText {
 		// Explicit clipboard text stays text even if it resembles PDF or HTML.
 		result.Text, result.MediaType = true, "text/plain; charset=utf-8"
 	}
 	// PDF and legacy document syntax is not extracted human-readable text,
 	// even when every byte happens to be valid UTF-8.
 	ext := strings.ToLower(filepath.Ext(result.Name))
-	if !plainText && (result.MediaType == "application/pdf" || ext == ".pdf" || ext == ".rtf" || ext == ".doc" || ext == ".xls" || ext == ".ppt") {
+	if !input.plainText && (result.MediaType == "application/pdf" || ext == ".pdf" || ext == ".rtf" || ext == ".doc" || ext == ".xls" || ext == ".ppt") {
 		result.Text = false
 	}
 	result.Processing = "Original bytes retained with SHA-256 in a private associated folder. Selection grants only exact captured-file reads; no directory or write access."

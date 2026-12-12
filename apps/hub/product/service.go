@@ -386,6 +386,9 @@ func (s *HubService) admitWith(ctx, owner context.Context, id, prompt string, se
 	if err != nil {
 		return start, err
 	}
+	if err = s.checkWorkspaceExcerpts(ctx, detail.Session, inputFiles); err != nil {
+		return start, err
+	}
 	if err = s.validatePlanTarget(ctx, id, branch); err != nil {
 		return start, err
 	}

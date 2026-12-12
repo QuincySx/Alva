@@ -46,5 +46,5 @@ func (s *HubService) CaptureComposerImage(ctx context.Context, scope hub.Compose
 	if err != nil {
 		return hub.ComposerFile{}, err
 	}
-	return s.captureComposerInput(ctx, store, scope, "pasted-image.png", "", int64(len(data)), bytes.NewReader(data), false, nil)
+	return s.captureComposerInput(ctx, store, scope, composerInput{name: "pasted-image.png", size: int64(len(data)), source: bytes.NewReader(data)})
 }
