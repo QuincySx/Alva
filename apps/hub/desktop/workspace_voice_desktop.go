@@ -55,15 +55,6 @@ func (p *NativePage) startWorkspaceVoice() {
 	v.startFailure = ""
 }
 
-func workspaceVoiceMerge(base, text string) (string, bool) {
-	result := base
-	if result != "" && !strings.HasSuffix(result, "\n") {
-		result += "\n"
-	}
-	result += text
-	return result, len(result) <= view.MaxDraftBytes && utf8.ValidString(result)
-}
-
 // Observation is cold and nonblocking. The owner remains installed until Done
 // and Close both confirm real native cleanup, including delayed OS permission callbacks.
 func (p *NativePage) observeWorkspaceVoice() {
@@ -106,7 +97,7 @@ func (p *NativePage) observeWorkspaceVoice() {
 		return
 	}
 	v.problem = ""
-	merged, fits := workspaceVoiceMerge(v.baseDraft, text)
+	merged, fits := mergeWorkspaceDraftText(v.baseDraft, text)
 	if !v.deferResult && p.selected == v.sessionID && p.generation == v.generation && p.model.Draft == v.baseDraft && fits {
 		p.model.Draft = merged
 		v.problem = ""
@@ -123,7 +114,7 @@ func (p *NativePage) applyWorkspaceVoice() {
 	if !p.workspaceVoicePendingHere() {
 		return
 	}
-	merged, fits := workspaceVoiceMerge(p.model.Draft, v.pending)
+	merged, fits := mergeWorkspaceDraftText(p.model.Draft, v.pending)
 	if !fits {
 		v.problem = "合并后超过 32 KiB；请缩短草稿后重试。"
 		return

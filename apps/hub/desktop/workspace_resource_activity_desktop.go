@@ -44,6 +44,8 @@ type workspaceResourceActivity struct {
 	loading  bool
 	problem  string
 	expanded string
+	checks   workspaceCheckOptions
+	command  string
 }
 
 func (p *NativePage) pollWorkspaceResourceActivity(tab *hub.WorkspaceTab) {
@@ -61,6 +63,9 @@ func (p *NativePage) loadWorkspaceResourceActivity(tab *hub.WorkspaceTab) {
 	ctx, cancel := context.WithCancel(p.ctx)
 	p.resources.cancel = cancel
 	session, epoch, tabID := p.selected, p.resources.epoch, tab.ID
+	branch := p.detail.Session.ActiveBranchID
+	checks := activity.checks
+	refreshChecks := tab.Kind == "processes" && (checks.branch != branch || time.Since(checks.observed) > 10*time.Second)
 	if activity.read == nil {
 		activity.read = p.Service.ObserveSessionActivity(session)
 	}
@@ -68,6 +73,10 @@ func (p *NativePage) loadWorkspaceResourceActivity(tab *hub.WorkspaceTab) {
 	go func() {
 		defer cancel()
 		snapshot, err := read(ctx)
+		if refreshChecks && err == nil {
+			settings, settingsErr := p.Service.EffectiveSettings(ctx, session)
+			checks = availableWorkspaceChecks(branch, settings, settingsErr)
+		}
 		slices.SortStableFunc(snapshot.Agents, func(a, b product.Subagent) int {
 			return workspaceActivityAgentPriority(a) - workspaceActivityAgentPriority(b)
 		})
@@ -84,6 +93,12 @@ func (p *NativePage) loadWorkspaceResourceActivity(tab *hub.WorkspaceTab) {
 				return
 			}
 			activity.snapshot, activity.problem = snapshot, ""
+			if refreshChecks && p.detail.Session.ActiveBranchID == branch {
+				if activity.checks.branch != branch {
+					activity.command = ""
+				}
+				activity.checks = checks
+			}
 		})
 	}()
 }
@@ -260,6 +275,7 @@ func workspaceProcessRunning(job product.SessionProcess) bool {
 }
 
 func (p *NativePage) buildWorkspaceResourceProcesses(c *ui.Context, snapshot product.SessionActivity) {
+	p.buildWorkspaceChecks(c, snapshot.SessionID)
 	if snapshot.ProcessProblem != "" {
 		workspaceActivityStatus(c, "problem", "部分后台进程状态读取失败："+snapshot.ProcessProblem)
 	} else if !snapshot.ProcessesReported {

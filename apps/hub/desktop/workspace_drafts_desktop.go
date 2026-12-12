@@ -6,10 +6,13 @@ import (
 	"bytes"
 	"errors"
 	"reflect"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/apps/hub/product"
+	view "github.com/QuincySx/Alva/apps/ui/chat"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
@@ -113,6 +116,14 @@ func (p *NativePage) captureWorkspaceDurableDraft() (hub.ComposerDraft, error) {
 		value.References = append(value.References, file.DraftSelection())
 	}
 	return value, value.Validate()
+}
+
+func mergeWorkspaceDraftText(base, text string) (string, bool) {
+	if base != "" && !strings.HasSuffix(base, "\n") {
+		base += "\n"
+	}
+	result := base + text
+	return result, len(result) <= view.MaxDraftBytes && utf8.ValidString(result)
 }
 
 func (p *NativePage) markWorkspaceDraftEdited() {
