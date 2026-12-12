@@ -58,6 +58,10 @@ type TraceStep struct {
 	// ChildLink is a child step's link record sequence, the ChildHop to enter.
 	ChildLink uint64
 	Records   []TraceRecord
+	// Only the immediately preceding model step in this bounded window.
+	// No body is retained and a missing audit never falls back to an older one.
+	PreviousRequestID string
+	previousAudit     TraceRecord
 }
 
 // Duration is End-Start, zero for points and open calls.
@@ -509,8 +513,14 @@ func (w *TraceWindow) rebuild() {
 	turns := w.labelTurns()
 	counts := map[uint64]int{}
 	exact := map[uint64]bool{}
+	var previousID string
+	var previousAudit TraceRecord
 	for i := range steps {
 		step := &steps[i]
+		if step.Kind == TraceStepModel {
+			step.PreviousRequestID, step.previousAudit = previousID, previousAudit
+			previousID, previousAudit = step.RequestID, step.auditRecord("llm_call_start")
+		}
 		step.Turn = turns[position[step.First]]
 		if step.Turn == 0 {
 			continue

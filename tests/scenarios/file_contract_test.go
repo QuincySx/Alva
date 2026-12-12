@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -61,7 +62,7 @@ func TestHubWorkspaceExcerptIsReadOnlyByCommittedReference(t *testing.T) {
 }
 
 // Inspect the actual provider payload, after all plugins and protocol conversion.
-func checkFileContract(t *testing.T, request modelRequest) {
+func checkFileContract(t *testing.T, request modelRequest) []string {
 	t.Helper()
 	type schema struct {
 		Properties map[string]struct {
@@ -83,12 +84,14 @@ func checkFileContract(t *testing.T, request modelRequest) {
 		t.Fatal(err)
 	}
 	counts := map[string]int{}
+	var names []string
 	for _, tool := range body.Tools {
 		name, params := tool.Name, tool.Input
 		if f := tool.Function; f != nil {
 			name, params = f.Name, f.Parameters
 		}
 		counts[name]++
+		names = append(names, name)
 		switch name {
 		case "edit", "read_file", "read_files", "write_file", "write_files", "edit_file", "edit_files", "apply_patch":
 			t.Fatalf("unexpected second file API %q in provider request", name)
@@ -122,6 +125,7 @@ func checkFileContract(t *testing.T, request modelRequest) {
 	if counts["read"] != 1 || counts["write"] != 1 || counts["execute_shell"] != 0 {
 		t.Fatalf("unexpected default tools %v", counts)
 	}
+	return names
 }
 
 func TestHubNativeReadWriteContractAndMixedBatch(t *testing.T) {
@@ -147,8 +151,34 @@ func TestHubNativeReadWriteContractAndMixedBatch(t *testing.T) {
 			if model.calls() != 3 {
 				t.Fatalf("unexpected model requests %d", model.calls())
 			}
-			for _, r := range model.all() {
-				checkFileContract(t, r)
+			index := 0
+			var previous *product.TraceRequest
+			for _, step := range h.trace(s.ID) {
+				if step.Kind != product.TraceStepModel {
+					continue
+				}
+				index++
+				names := checkFileContract(t, model.request(index))
+				target := product.TraceTarget{SessionID: s.ID, BranchID: s.ActiveBranchID}
+				detail, err := h.service().Traces.Detail(t.Context(), target, step)
+				r := detail.Request
+				if err != nil || r == nil || r.Profile == nil || r.ID != step.RequestID || detail.Stream == nil || r.Tools != len(names) || !slices.Equal(names, r.Profile.Names) {
+					t.Fatalf("trace and provider tools diverged: request %d, %v, %+v, %v, %v", index, names, r, detail.Stream, err)
+				}
+				if r.Profile.UserBytes < len("change selected files") || r.Profile.SchemaBytes == 0 || r.Profile.SystemBytes == 0 {
+					t.Fatalf("missing prepared request sizes %+v", r.Profile)
+				}
+				if previous != nil {
+					if detail.Previous == nil || detail.Previous.ID != previous.ID || r.Schema != previous.Schema || r.Messages <= previous.Messages || r.Profile.ArgumentBytes <= previous.Profile.ArgumentBytes || r.Profile.ResultBytes <= previous.Profile.ResultBytes {
+						t.Fatalf("comparison did not follow adjacent calls: prior %+v, current %+v", previous.Profile, r.Profile)
+					}
+				} else if detail.Previous != nil {
+					t.Fatal("first request gained a prior call")
+				}
+				previous = r
+			}
+			if index != 3 {
+				t.Fatalf("inspected %d calls", index)
 			}
 			for name, want := range map[string]string{"a.txt": "绿\ncyan\n", "b.txt": "fresh"} {
 				if got, err := os.ReadFile(filepath.Join(dir, name)); err != nil || string(got) != want {

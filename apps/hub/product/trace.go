@@ -410,6 +410,9 @@ type TraceDetail struct {
 	NativeID  string
 	ChildID   string
 	Usage     *wire.Usage
+	Request   *TraceRequest
+	Previous  *TraceRequest
+	Stream    *TraceStream
 	Error     string
 	Arguments string
 	Result    string
@@ -452,6 +455,12 @@ func (s *TraceService) Detail(ctx context.Context, target TraceTarget, step Trac
 		return TraceDetail{}, err
 	}
 	detail := TraceDetail{StepID: step.ID, NativeID: scope.NativeID}
+	if step.Kind == TraceStepModel && step.RequestID != "" {
+		detail.readModelDiagnostics(ctx, inspector, scope, step)
+		if err := ctx.Err(); err != nil {
+			return TraceDetail{}, err
+		}
+	}
 	for _, record := range step.Records {
 		if record.URI == "" || record.Role == "related" || record.Role == "link" || record.Role == "intent" && step.Kind == TraceStepModel {
 			continue

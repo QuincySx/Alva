@@ -269,7 +269,7 @@ func (p *NativePage) refreshTraceSteps() {
 }
 
 func traceStepShape(step product.TraceStep) string {
-	return fmt.Sprint(step.Open, step.Status, step.Last, len(step.Records))
+	return fmt.Sprint(step.Open, step.Status, step.Last, len(step.Records), step.PreviousRequestID)
 }
 
 func (p *NativePage) traceScale() product.TraceScale {
@@ -428,7 +428,7 @@ func (p *NativePage) selectTraceStep(id string) {
 	}
 	p.clearTraceSelection()
 	p.trace.selected = id
-	if p.trace.tab == "" || p.trace.tab == "raw" {
+	if p.trace.tab == "" || p.trace.tab == "raw" || p.trace.tab == "request" && step.Kind != product.TraceStepModel {
 		p.trace.tab = "overview"
 	}
 	p.loadTraceDetail(step)
@@ -1060,8 +1060,11 @@ func (p *NativePage) buildTraceDetail(c *ui.Context) {
 	kit.Text(c, traceStepTitle(step), kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, Strong: true})
 	title, _ := traceStepPresentation(step)
 	kit.Text(c, title, kit.TextProps{Role: kit.RoleHeading, Strong: true})
-	ui.Row(c).Label("Trace detail tabs").Gap(4).Children(func() {
-		for _, tab := range []struct{ key, text string }{{"overview", "概述"}, {"preview", "预览"}, {"raw", "原始内容"}} {
+	ui.Row(c).Label("Trace detail tabs").Wrap().Gap(4).Children(func() {
+		for _, tab := range []struct{ key, text string }{{"overview", "概述"}, {"request", "请求"}, {"preview", "预览"}, {"raw", "原始内容"}} {
+			if tab.key == "request" && step.Kind != product.TraceStepModel {
+				continue
+			}
 			selected := p.trace.tab == tab.key
 			kind := "ghost"
 			if selected {
@@ -1078,6 +1081,8 @@ func (p *NativePage) buildTraceDetail(c *ui.Context) {
 	})
 	ui.Scroll(c).Label("Trace detail content").Grow(1).MinHeight(0).FillWidth().Gap(8).Children(func() {
 		switch p.trace.tab {
+		case "request":
+			p.buildTraceRequest(c, step)
 		case "preview":
 			p.buildTracePreview(c, step)
 		case "raw":
