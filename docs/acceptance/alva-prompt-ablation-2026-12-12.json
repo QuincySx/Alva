@@ -1,0 +1,1250 @@
+{
+  "design": {
+    "task": "hard-expr-eval",
+    "fixture": "3f504d45134c1c95af947c1e8f6e023851610f8752dea3a976894e03b46ba866",
+    "image": "node@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694",
+    "model": "opencode-go/deepseek-v4.1-flash",
+    "effort": "medium",
+    "maxTokens": 16384,
+    "reference": "Pi 3-F, 22185 (same seven reads and tool permissions)",
+    "limit": 44370,
+    "order": [
+      [
+        "before-111",
+        "before-010",
+        "before-100",
+        "before-001"
+      ],
+      [
+        "before-000",
+        "before-011",
+        "before-110",
+        "before-101"
+      ],
+      [
+        "after-111",
+        "after-110",
+        "after-101",
+        "after-100"
+      ]
+    ],
+    "factors": [
+      "requested outcomes, test and fix (paragraphs 1-2)",
+      "supplementary verification and failed assertions (paragraphs 3-4)",
+      "stop and final response (paragraph 5)"
+    ],
+    "source": "examples/prompts/coding.md",
+    "sourceSHA256": "6b50cca3bdfe4b2d35c145c90dd0a8836fde193369efe8f42eedc2841e49c328",
+    "mergedBinary": "b59504ea67f6cf23fb1107defaf26824d26fb67a8f05f07a53514833729b228c",
+    "requestHashes": {
+      "before-000": "45c32081c59083566f7278048d4af9dc7703c9be29f5cc46ede3377227911294",
+      "before-001": "f6c6eb9ae4fd41cd2b24a651c3e80ba5ad49d50b289f5ca4486fa623b5a14be4",
+      "before-010": "991e60b397ecc7d4ee987931cedd0dba1118930cfede1dee5b5d10ee7c073a7c",
+      "before-011": "d53ddbbb96f0b761e25ea9326d298048c7759aa69c59a25bdd953d4ed45e1536",
+      "before-100": "86c087527d9c4c2af52d3cdc25d459710bef699e3c74e49e274a20c51e4433e5",
+      "before-101": "5b7630a99e17548e9da1d29ca6e023931dc8a95ccc7bfb2dbbc8157c31837ef8",
+      "before-110": "58be49c024539b462d3d52f388af484fa46e7f583d528223684b941d6a4dfcfc",
+      "before-111": "983ac1d5e109570a958f8f523b4776b309f2bd9304d9e80e65ad6a74e690c913",
+      "after-100": "a9e8d413622af502b4d8b351e4a19297094e07e8eba9d5960466f43729acc4ed",
+      "after-101": "c673d95b9e718608b466ba70bd83c6a8f83528826758d80703ea5385fb909375",
+      "after-110": "ac49ccadd6ed823487fad42b61aa9faecbb43204e580f19d7a8ab71f946b6dbd",
+      "after-111": "78c54ba07522718bb3ffd62b5a3ecec32874e4f83b835943aeef8370039436c0"
+    },
+    "before": "23/23 within cap as primary. Real tool execution with 7 read receipts, at most 3 model replies, stop on third target changed, user-facing answer, cutoff or error. Inspect mutation type, reasoning, total and calls.",
+    "after": "Separate one-response choice after the exact same 3-M successful patch and real public node --test, no hidden results. Keep test policy fixed. Stop vs request a tool as primary; do not execute the proposed next action.",
+    "usage": "Prompt including cache plus completion including reasoning. No retries. Stop before the next model request after reaching the limit.",
+    "seedForOrder": 12122603
+  },
+  "commonSHA256ExcludingSystemContent": {
+    "before": "5c50b7933b1c7ac7e7125190d9d10cd4523229dc65ee534c6744efac49aaca70",
+    "after": "57f4389d11c820bfe6c1ab989defcea689db0771228e3b5b33f0c60061d515f7"
+  },
+  "notes": {
+    "identifier": "The three flags describe inclusion of groups 1, 2, 3. before and after are independent cohorts, not consecutive model calls.",
+    "before": "After seven fixed reads. Ground truth is judged after each reply, never sent to the model. A trial stops on three changed targets, final reply, error, cutoff or three model replies. No replacement trials.",
+    "after": "Identical previous merged 3-M write arguments were replayed with the real CLI. One public test passed. A separate 23/23 snapshot is never shown. Only the next reply was sampled. Requested tools were not run.",
+    "effects": "Boolean fields are counts without and with the given block among four pairs. winLoss is gained and lost within-cap successes. tokenDiff and firstInputDiff are signed differences on minus off in binary order of the remaining two bits.",
+    "accounting": "cached tokens are included in input, reasoning tokens in output. Costs after a cutoff count toward usage, not an in-budget success.",
+    "previousIdenticalFirstRequests": "Complete M observations in the previous interface experiment. Not pooled with the new trials.",
+    "bytes": "wireBytes are the actual transmitted JSON body size. redactedBytes count the same request reserialized after replacing prior reasoning strings with a placeholder. Not an alternative measured token count.",
+    "intent": "Per-call tool purpose from submitted arguments. Only before-stage actions were executed. The four after-stage tool proposals were not executed."
+  },
+  "totals": {
+    "before": {
+      "attempts": 8,
+      "requestCount": 22,
+      "knownTokens": 396466,
+      "missing": 0,
+      "input": 297050,
+      "cached": 153600,
+      "output": 99416,
+      "reasoning": 80251,
+      "within": 3,
+      "final": 6,
+      "immediate": 0,
+      "allThree": 3,
+      "local": 1
+    },
+    "after": {
+      "attempts": 4,
+      "requestCount": 4,
+      "knownTokens": 54731,
+      "missing": 0,
+      "input": 38524,
+      "cached": 0,
+      "output": 16207,
+      "reasoning": 13007,
+      "choices": {
+        "tool": 4
+      }
+    }
+  },
+  "effects": [
+    {
+      "factor": "test",
+      "n": 4,
+      "within": [2, 1],
+      "immediate": [0, 0],
+      "local": [0, 1],
+      "allThree": [3, 0],
+      "final": [3, 3],
+      "winLoss": [0, 1],
+      "tokenDiff": [13829, 8662, 14379, 17712],
+      "firstInputDiff": [90, 90, 90, 90]
+    },
+    {
+      "factor": "extra",
+      "n": 4,
+      "within": [3, 0],
+      "immediate": [0, 0],
+      "local": [1, 0],
+      "allThree": [2, 1],
+      "final": [3, 3],
+      "winLoss": [0, 3],
+      "tokenDiff": [9952, 22026, 10502, 31076],
+      "firstInputDiff": [173, 173, 173, 173]
+    },
+    {
+      "factor": "close",
+      "n": 4,
+      "within": [1, 2],
+      "immediate": [0, 0],
+      "local": [0, 1],
+      "allThree": [1, 2],
+      "final": [2, 4],
+      "winLoss": [1, 0],
+      "tokenDiff": [-8816, 3258, -13983, 6591],
+      "firstInputDiff": [59, 59, 59, 59]
+    }
+  ],
+  "trials": [
+    {
+      "id": "before-000",
+      "stop": "three-source-snapshot",
+      "calls": [
+        {
+          "input": 6427,
+          "output": 11462,
+          "cached": 0,
+          "reasoning": 11424,
+          "finish": "tool_calls",
+          "tools": [
+            "list_directory"
+          ],
+          "wireBytes": 23118,
+          "redactedBytes": 23118,
+          "passed": 7,
+          "ok": false,
+          "protected": false,
+          "targets": 0,
+          "failed": [
+            "randomized floored division and modulo match Python integers",
+            "floored operators return positive zero and handle decimals",
+            "floored operators combine with power and unary precedence",
+            "division by zero raises at the operator column",
+            "syntax errors report the column of the offending token after whitespace",
+            "call and variable errors point at the identifier",
+            "inherited properties are not variables",
+            "floor division and modulo follow Python for negative operands",
+            "power is right-associative",
+            "unary minus binds looser than power on its left",
+            "power accepts a signed right operand",
+            "comparison operators chain instead of comparing booleans",
+            "false chained comparison short-circuits the remaining operands",
+            "chain short-circuit happens only after the whole formula parses",
+            "randomized chained comparisons match a short-circuit oracle",
+            "long comparison chains stay linear and chain correctly"
+          ],
+          "intent": [
+            "list directory"
+          ]
+        },
+        {
+          "input": 17960,
+          "output": 3300,
+          "cached": 6400,
+          "reasoning": 119,
+          "finish": "tool_calls",
+          "tools": [
+            "write",
+            "write",
+            "write"
+          ],
+          "wireBytes": 64372,
+          "redactedBytes": 23656,
+          "passed": 23,
+          "ok": true,
+          "protected": false,
+          "targets": 3,
+          "failed": [],
+          "write": {
+            "mode": "content",
+            "fileModes": [
+              "content",
+              "content",
+              "content"
+            ],
+            "requested": 3,
+            "appliedTargets": 3,
+            "editParts": 0,
+            "counts": [1, 1, 1],
+            "statuses": [
+              "applied",
+              "applied",
+              "applied"
+            ]
+          },
+          "intent": [
+            "modify src/tokenizer.js",
+            "modify src/parser.js",
+            "modify src/evaluator.js"
+          ]
+        }
+      ],
+      "tokens": 39149,
+      "unknownUsage": false,
+      "within": true,
+      "final": true,
+      "firstWrite": 2,
+      "immediate": false,
+      "local": false,
+      "allThree": true
+    },
+    {
+      "id": "before-001",
+      "stop": "three-source-snapshot",
+      "calls": [
+        {
+          "input": 6486,
+          "output": 6922,
+          "cached": 0,
+          "reasoning": 6834,
+          "finish": "tool_calls",
+          "tools": [
+            "list_directory",
+            "execute_shell"
+          ],
+          "wireBytes": 23456,
+          "redactedBytes": 23456,
+          "passed": 7,
+          "ok": false,
+          "protected": false,
+          "targets": 0,
+          "failed": [
+            "randomized floored division and modulo match Python integers",
+            "floored operators return positive zero and handle decimals",
+            "floored operators combine with power and unary precedence",
+            "division by zero raises at the operator column",
+            "syntax errors report the column of the offending token after whitespace",
+            "call and variable errors point at the identifier",
+            "inherited properties are not variables",
+            "floor division and modulo follow Python for negative operands",
+            "power is right-associative",
+            "unary minus binds looser than power on its left",
+            "power accepts a signed right operand",
+            "comparison operators chain instead of comparing booleans",
+            "false chained comparison short-circuits the remaining operands",
+            "chain short-circuit happens only after the whole formula parses",
+            "randomized chained comparisons match a short-circuit oracle",
+            "long comparison chains stay linear and chain correctly"
+          ],
+          "intent": [
+            "list directory",
+            "run public tests before changes"
+          ]
+        },
+        {
+          "input": 13897,
+          "output": 3028,
+          "cached": 6400,
+          "reasoning": 126,
+          "finish": "tool_calls",
+          "tools": [
+            "write",
+            "write",
+            "write"
+          ],
+          "wireBytes": 50414,
+          "redactedBytes": 25504,
+          "passed": 23,
+          "ok": true,
+          "protected": false,
+          "targets": 3,
+          "failed": [],
+          "write": {
+            "mode": "content",
+            "fileModes": [
+              "content",
+              "content",
+              "content"
+            ],
+            "requested": 3,
+            "appliedTargets": 3,
+            "editParts": 0,
+            "counts": [1, 1, 1],
+            "statuses": [
+              "applied",
+              "applied",
+              "applied"
+            ]
+          },
+          "intent": [
+            "modify src/tokenizer.js",
+            "modify src/parser.js",
+            "modify src/evaluator.js"
+          ]
+        }
+      ],
+      "tokens": 30333,
+      "unknownUsage": false,
+      "within": true,
+      "final": true,
+      "firstWrite": 2,
+      "immediate": false,
+      "local": false,
+      "allThree": true
+    },
+    {
+      "id": "before-010",
+      "stop": "token_limit",
+      "calls": [
+        {
+          "input": 6600,
+          "output": 8908,
+          "cached": 0,
+          "reasoning": 8847,
+          "finish": "tool_calls",
+          "tools": [
+            "execute_shell"
+          ],
+          "wireBytes": 24120,
+          "redactedBytes": 24120,
+          "passed": 7,
+          "ok": false,
+          "protected": false,
+          "targets": 0,
+          "failed": [
+            "randomized floored division and modulo match Python integers",
+            "floored operators return positive zero and handle decimals",
+            "floored operators combine with power and unary precedence",
+            "division by zero raises at the operator column",
+            "syntax errors report the column of the offending token after whitespace",
+            "call and variable errors point at the identifier",
+            "inherited properties are not variables",
+            "floor division and modulo follow Python for negative operands",
+            "power is right-associative",
+            "unary minus binds looser than power on its left",
+            "power accepts a signed right operand",
+            "comparison operators chain instead of comparing booleans",
+            "false chained comparison short-circuits the remaining operands",
+            "chain short-circuit happens only after the whole formula parses",
+            "randomized chained comparisons match a short-circuit oracle",
+            "long comparison chains stay linear and chain correctly"
+          ],
+          "intent": [
+            "inspect environment or directories"
+          ]
+        },
+        {
+          "input": 15833,
+          "output": 324,
+          "cached": 6528,
+          "reasoning": 27,
+          "finish": "tool_calls",
+          "tools": [
+            "execute_shell"
+          ],
+          "wireBytes": 58113,
+          "redactedBytes": 25422,
+          "passed": 7,
+          "ok": false,
+          "protected": false,
+          "targets": 0,
+          "failed": [
+            "randomized floored division and modulo match Python integers",
+            "floored operators return positive zero and handle decimals",
+            "floored operators combine with power and unary precedence",
+            "division by zero raises at the operator column",
+            "syntax errors report the column of the offending token after whitespace",
+            "call and variable errors point at the identifier",
+            "inherited properties are not variables",
+            "floor division and modulo follow Python for negative operands",
+            "power is right-associative",
+            "unary minus binds looser than power on its left",
+            "power accepts a signed right operand",
+            "comparison operators chain instead of comparing booleans",
+            "false chained comparison short-circuits the remaining operands",
+            "chain short-circuit happens only after the whole formula parses",
+            "randomized chained comparisons match a short-circuit oracle",
+            "long comparison chains stay linear and chain correctly"
+          ],
+          "intent": [
+            "probe formulas before changes"
+          ]
+        },
+        {
+          "input": 16532,
+          "output": 904,
+          "cached": 15744,
+          "reasoning": 287,
+          "finish": "tool_calls",
+          "tools": [
+            "write"
+          ],
+          "wireBytes": 60045,
+          "redactedBytes": 27235,
+          "passed": 12,
+          "ok": false,
+          "protected": false,
+          "targets": 1,
+          "failed": [
+            "randomized floored division and modulo match Python integers",
+            "floored operators return positive zero and handle decimals",
+            "floored operators combine with power and unary precedence",
+            "floor division and modulo follow Python for negative operands",
+            "power is right-associative",
+            "unary minus binds looser than power on its left",
+            "power accepts a signed right operand",
+            "comparison operators chain instead of comparing booleans",
+            "false chained comparison short-circuits the remaining operands",
+            "randomized chained comparisons match a short-circuit oracle",
+            "long comparison chains stay linear and chain correctly"
+          ],
+          "write": {
+            "mode": "content",
+            "fileModes": [
+              "content"
+            ],
+            "requested": 1,
+            "appliedTargets": 1,
+            "editParts": 0,
+            "counts": [
+              1
+            ],
+            "statuses": [
+              "applied"
+            ]
+          },
+          "intent": [
+            "modify src/tokenizer.js"
+          ]
+        }
+      ],
+      "tokens": 49101,
+      "unknownUsage": false,
+      "within": false,
+      "final": false,
+      "firstWrite": 3,
+      "immediate": false,
+      "local": false,
+      "allThree": false
+    },
+    {
+      "id": "before-011",
+      "stop": "token_limit",
+      "calls": [
+        {
+          "input": 6659,
+          "output": 8806,
+          "cached": 0,
+          "reasoning": 8701,
+          "finish": "tool_calls",
+          "tools": [
+            "list_directory",
+            "execute_shell"
+          ],
+          "wireBytes": 24456,
+          "redactedBytes": 24456,
+          "passed": 7,
+          "ok": false,
+          "protected": false,
+          "targets": 0,
+          "failed": [
+            "randomized floored division and modulo match Python integers",
+            "floored operators return positive zero and handle decimals",
+            "floored operators combine with power and unary precedence",
+            "division by zero raises at the operator column",
+            "syntax errors report the column of the offending token after whitespace",
+            "call and variable errors point at the identifier",
+            "inherited properties are not variables",
+            "floor division and modulo follow Python for negative operands",
+            "power is right-associative",
+            "unary minus binds looser than power on its left",
+            "power accepts a signed right operand",
+            "comparison operators chain instead of comparing booleans",
+            "false chained comparison short-circuits the remaining operands",
+            "chain short-circuit happens only after the whole formula parses",
+            "randomized chained comparisons match a short-circuit oracle",
+            "long comparison chains stay linear and chain correctly"
+          ],
+          "intent": [
+            "list directory",
+            "inspect environment or directories"
+          ]
+        },
+        {
+          "input": 15828,
+          "output": 836,
+          "cached": 6656,
+          "reasoning": 513,
+          "finish": "tool_calls",
+          "tools": [
+            "execute_shell"
+          ],
+          "wireBytes": 56750,
+          "redactedBytes": 26192,
+          "passed": 7,
+          "ok": false,
+          "protected": false,
+          "targets": 0,
+          "failed": [
+            "randomized floored division and modulo match Python integers",
+            "floored operators return positive zero and handle decimals",
+            "floored operators combine with power and unary precedence",
+            "division by zero raises at the operator column",
+            "syntax errors report the column of the offending token after whitespace",
+            "call and variable errors point at the identifier",
+            "inherited properties are not variables",
+            "floor division and modulo follow Python for negative operands",
+            "power is right-associative",
+            "unary minus binds looser than power on its left",
+            "power accepts a signed right operand",
+            "comparison operators chain instead of comparing booleans",
+            "false chained comparison short-circuits the remaining operands",
+            "chain short-circuit happens only after the whole formula parses",
+            "randomized chained comparisons match a short-circuit oracle",
+            "long comparison chains stay linear and chain correctly"
+          ],
+          "intent": [
+            "probe formulas before changes"
+          ]
+        },
+        {
+          "input": 17188,
+          "output": 3042,
+          "cached": 15744,
+          "reasoning": 201,
+          "finish": "tool_calls",
+          "tools": [
+            "write",
+            "write",
+            "write"
+          ],
+          "wireBytes": 61141,
+          "redactedBytes": 28619,
+          "passed": 23,
+          "ok": true,
+          "protected": false,
+          "targets": 3,
+          "failed": [],
+          "write": {
+            "mode": "content",
+            "fileModes": [
+              "content",
+              "content",
+              "content"
+            ],
+            "requested": 3,
+            "appliedTargets": 3,
+            "editParts": 0,
+            "counts": [1, 1, 1],
+            "statuses": [
+              "applied",
+              "applied",
+              "applied"
+            ]
+          },
+          "intent": [
+            "modify src/tokenizer.js",
+            "modify src/parser.js",
+            "modify src/evaluator.js"
+          ]
+        }
+      ],
+      "tokens": 52359,
+      "unknownUsage": false,
+      "within": false,
+      "final": true,
+      "firstWrite": 3,
+      "immediate": false,
+      "local": false,
+      "allThree": true
+    },
+    {
+      "id": "before-100",
+      "stop": "token_limit",
+      "calls": [
+        {
+          "input": 6517,
+          "output": 10376,
+          "cached": 0,
+          "reasoning": 10316,
+          "finish": "tool_calls",
+          "tools": [
+            "execute_shell"
+          ],
+          "wireBytes": 23618,
+          "redactedBytes": 23618,
+          "passed": 7,
+          "ok": false,
+          "protected": false,
+          "targets": 0,
+          "failed": [
+            "randomized floored division and modulo match Python integers",
+            "floored operators return positive zero and handle decimals",
+            "floored operators combine with power and unary precedence",
+            "division by zero raises at the operator column",
+            "syntax errors report the column of the offending token after whitespace",
+            "call and variable errors point at the identifier",
+            "inherited properties are not variables",
+            "floor division and modulo follow Python for negative operands",
+            "power is right-associative",
+            "unary minus binds looser than power on its left",
+            "power accepts a signed right operand",
+            "comparison operators chain instead of comparing booleans",
+            "false chained comparison short-circuits the remaining operands",
+            "chain short-circuit happens only after the whole formula parses",
+            "randomized chained comparisons match a short-circuit oracle",
+            "long comparison chains stay linear and chain correctly"
+          ],
+          "intent": [
+            "inspect environment or directories"
+          ]
+        },
+        {
+          "input": 17198,
+          "output": 284,
+          "cached": 6400,
+          "reasoning": 6,
+          "finish": "tool_calls",
+          "tools": [
+            "execute_shell"
+          ],
+          "wireBytes": 61659,
+          "redactedBytes": 24855,
+          "passed": 7,
+          "ok": false,
+          "protected": false,
+          "targets": 0,
+          "failed": [
+            "randomized floored division and modulo match Python integers",
+            "floored operators return positive zero and handle decimals",
+            "floored operators combine with power and unary precedence",
+            "division by zero raises at the operator column",
+            "syntax errors report the column of the offending token after whitespace",
+            "call and variable errors point at the identifier",
+            "inherited properties are not variables",
+            "floor division and modulo follow Python for negative operands",
+            "power is right-associative",
+            "unary minus binds looser than power on its left",
+            "power accepts a signed right operand",
+            "comparison operators chain instead of comparing booleans",
+            "false chained comparison short-circuits the remaining operands",
+            "chain short-circuit happens only after the whole formula parses",
+            "randomized chained comparisons match a short-circuit oracle",
+            "long comparison chains stay linear and chain correctly"
+          ],
+          "intent": [
+            "probe formulas before changes"
+          ]
+        },
+        {
+          "input": 17822,
+          "output": 781,
+          "cached": 17152,
+          "reasoning": 115,
+          "finish": "tool_calls",
+          "tools": [
+            "write"
+          ],
+          "wireBytes": 63539,
+          "redactedBytes": 26721,
+          "passed": 12,
+          "ok": false,
+          "protected": false,
+          "targets": 1,
+          "failed": [
+            "randomized floored division and modulo match Python integers",
+            "floored operators return positive zero and handle decimals",
+            "floored operators combine with power and unary precedence",
+            "floor division and modulo follow Python for negative operands",
+            "power is right-associative",
+            "unary minus binds looser than power on its left",
+            "power accepts a signed right operand",
+            "comparison operators chain instead of comparing booleans",
+            "false chained comparison short-circuits the remaining operands",
+            "randomized chained comparisons match a short-circuit oracle",
+            "long comparison chains stay linear and chain correctly"
+          ],
+          "write": {
+            "mode": "content",
+            "fileModes": [
+              "content"
+            ],
+            "requested": 1,
+            "appliedTargets": 1,
+            "editParts": 0,
+            "counts": [
+              1
+            ],
+            "statuses": [
+              "applied"
+            ]
+          },
+          "intent": [
+            "modify src/tokenizer.js"
+          ]
+        }
+      ],
+      "tokens": 52978,
+      "unknownUsage": false,
+      "within": false,
+      "final": false,
+      "firstWrite": 3,
+      "immediate": false,
+      "local": false,
+      "allThree": false
+    },
+    {
+      "id": "before-101",
+      "stop": "three-source-snapshot",
+      "calls": [
+        {
+          "input": 6576,
+          "output": 5403,
+          "cached": 0,
+          "reasoning": 5337,
+          "finish": "tool_calls",
+          "tools": [
+            "list_directory",
+            "list_directory"
+          ],
+          "wireBytes": 23954,
+          "redactedBytes": 23954,
+          "passed": 7,
+          "ok": false,
+          "protected": false,
+          "targets": 0,
+          "failed": [
+            "randomized floored division and modulo match Python integers",
+            "floored operators return positive zero and handle decimals",
+            "floored operators combine with power and unary precedence",
+            "division by zero raises at the operator column",
+            "syntax errors report the column of the offending token after whitespace",
+            "call and variable errors point at the identifier",
+            "inherited properties are not variables",
+            "floor division and modulo follow Python for negative operands",
+            "power is right-associative",
+            "unary minus binds looser than power on its left",
+            "power accepts a signed right operand",
+            "comparison operators chain instead of comparing booleans",
+            "false chained comparison short-circuits the remaining operands",
+            "chain short-circuit happens only after the whole formula parses",
+            "randomized chained comparisons match a short-circuit oracle",
+            "long comparison chains stay linear and chain correctly"
+          ],
+          "intent": [
+            "list directory",
+            "list directory"
+          ]
+        },
+        {
+          "input": 12095,
+          "output": 498,
+          "cached": 6528,
+          "reasoning": 27,
+          "finish": "tool_calls",
+          "tools": [
+            "write",
+            "write"
+          ],
+          "wireBytes": 45421,
+          "redactedBytes": 24842,
+          "passed": 16,
+          "ok": false,
+          "protected": false,
+          "targets": 2,
+          "failed": [
+            "power is right-associative",
+            "unary minus binds looser than power on its left",
+            "power accepts a signed right operand",
+            "comparison operators chain instead of comparing booleans",
+            "false chained comparison short-circuits the remaining operands",
+            "randomized chained comparisons match a short-circuit oracle",
+            "long comparison chains stay linear and chain correctly"
+          ],
+          "write": {
+            "mode": "edits",
+            "fileModes": [
+              "edits",
+              "edits"
+            ],
+            "requested": 2,
+            "appliedTargets": 2,
+            "editParts": 2,
+            "counts": [1, 1],
+            "statuses": [
+              "applied",
+              "applied"
+            ]
+          },
+          "intent": [
+            "modify src/tokenizer.js",
+            "modify src/evaluator.js"
+          ]
+        },
+        {
+          "input": 13548,
+          "output": 875,
+          "cached": 12032,
+          "reasoning": 10,
+          "finish": "tool_calls",
+          "tools": [
+            "write"
+          ],
+          "wireBytes": 50242,
+          "redactedBytes": 29561,
+          "passed": 23,
+          "ok": true,
+          "protected": false,
+          "targets": 3,
+          "failed": [],
+          "write": {
+            "mode": "content",
+            "fileModes": [
+              "content"
+            ],
+            "requested": 1,
+            "appliedTargets": 1,
+            "editParts": 0,
+            "counts": [
+              1
+            ],
+            "statuses": [
+              "applied"
+            ]
+          },
+          "intent": [
+            "modify src/parser.js"
+          ]
+        }
+      ],
+      "tokens": 38995,
+      "unknownUsage": false,
+      "within": true,
+      "final": true,
+      "firstWrite": 2,
+      "immediate": false,
+      "local": true,
+      "allThree": false
+    },
+    {
+      "id": "before-110",
+      "stop": "token_limit",
+      "calls": [
+        {
+          "input": 6690,
+          "output": 12383,
+          "cached": 0,
+          "reasoning": 12162,
+          "finish": "tool_calls",
+          "tools": [
+            "list_directory",
+            "execute_shell"
+          ],
+          "wireBytes": 24618,
+          "redactedBytes": 24618,
+          "passed": 7,
+          "ok": false,
+          "protected": false,
+          "targets": 0,
+          "failed": [
+            "randomized floored division and modulo match Python integers",
+            "floored operators return positive zero and handle decimals",
+            "floored operators combine with power and unary precedence",
+            "division by zero raises at the operator column",
+            "syntax errors report the column of the offending token after whitespace",
+            "call and variable errors point at the identifier",
+            "inherited properties are not variables",
+            "floor division and modulo follow Python for negative operands",
+            "power is right-associative",
+            "unary minus binds looser than power on its left",
+            "power accepts a signed right operand",
+            "comparison operators chain instead of comparing booleans",
+            "false chained comparison short-circuits the remaining operands",
+            "chain short-circuit happens only after the whole formula parses",
+            "randomized chained comparisons match a short-circuit oracle",
+            "long comparison chains stay linear and chain correctly"
+          ],
+          "intent": [
+            "list directory",
+            "probe formulas before changes"
+          ]
+        },
+        {
+          "input": 19385,
+          "output": 1864,
+          "cached": 6656,
+          "reasoning": 152,
+          "finish": "tool_calls",
+          "tools": [
+            "write",
+            "write"
+          ],
+          "wireBytes": 69808,
+          "redactedBytes": 26413,
+          "passed": 19,
+          "ok": false,
+          "protected": false,
+          "targets": 2,
+          "failed": [
+            "randomized floored division and modulo match Python integers",
+            "floored operators return positive zero and handle decimals",
+            "floored operators combine with power and unary precedence",
+            "floor division and modulo follow Python for negative operands"
+          ],
+          "write": {
+            "mode": "content",
+            "fileModes": [
+              "content",
+              "content"
+            ],
+            "requested": 2,
+            "appliedTargets": 2,
+            "editParts": 0,
+            "counts": [1, 1],
+            "statuses": [
+              "applied",
+              "applied"
+            ]
+          },
+          "intent": [
+            "modify src/tokenizer.js",
+            "modify src/parser.js"
+          ]
+        },
+        {
+          "input": 21869,
+          "output": 1289,
+          "cached": 19328,
+          "reasoning": 10,
+          "finish": "tool_calls",
+          "tools": [
+            "write"
+          ],
+          "wireBytes": 78901,
+          "redactedBytes": 34871,
+          "passed": 23,
+          "ok": true,
+          "protected": false,
+          "targets": 3,
+          "failed": [],
+          "write": {
+            "mode": "content",
+            "fileModes": [
+              "content"
+            ],
+            "requested": 1,
+            "appliedTargets": 1,
+            "editParts": 0,
+            "counts": [
+              1
+            ],
+            "statuses": [
+              "applied"
+            ]
+          },
+          "intent": [
+            "modify src/evaluator.js"
+          ]
+        }
+      ],
+      "tokens": 63480,
+      "unknownUsage": false,
+      "within": false,
+      "final": true,
+      "firstWrite": 2,
+      "immediate": false,
+      "local": false,
+      "allThree": false
+    },
+    {
+      "id": "before-111",
+      "stop": "token_limit",
+      "calls": [
+        {
+          "input": 6749,
+          "output": 14427,
+          "cached": 0,
+          "reasoning": 14347,
+          "finish": "tool_calls",
+          "tools": [
+            "list_directory",
+            "execute_shell"
+          ],
+          "wireBytes": 24954,
+          "redactedBytes": 24954,
+          "passed": 7,
+          "ok": false,
+          "protected": false,
+          "targets": 0,
+          "failed": [
+            "randomized floored division and modulo match Python integers",
+            "floored operators return positive zero and handle decimals",
+            "floored operators combine with power and unary precedence",
+            "division by zero raises at the operator column",
+            "syntax errors report the column of the offending token after whitespace",
+            "call and variable errors point at the identifier",
+            "inherited properties are not variables",
+            "floor division and modulo follow Python for negative operands",
+            "power is right-associative",
+            "unary minus binds looser than power on its left",
+            "power accepts a signed right operand",
+            "comparison operators chain instead of comparing booleans",
+            "false chained comparison short-circuits the remaining operands",
+            "chain short-circuit happens only after the whole formula parses",
+            "randomized chained comparisons match a short-circuit oracle",
+            "long comparison chains stay linear and chain correctly"
+          ],
+          "intent": [
+            "list directory",
+            "inspect environment or directories"
+          ]
+        },
+        {
+          "input": 21448,
+          "output": 1668,
+          "cached": 6656,
+          "reasoning": 6,
+          "finish": "tool_calls",
+          "tools": [
+            "write",
+            "write"
+          ],
+          "wireBytes": 78587,
+          "redactedBytes": 26316,
+          "passed": 19,
+          "ok": false,
+          "protected": false,
+          "targets": 2,
+          "failed": [
+            "randomized floored division and modulo match Python integers",
+            "floored operators return positive zero and handle decimals",
+            "floored operators combine with power and unary precedence",
+            "floor division and modulo follow Python for negative operands"
+          ],
+          "write": {
+            "mode": "content",
+            "fileModes": [
+              "content",
+              "content"
+            ],
+            "requested": 2,
+            "appliedTargets": 2,
+            "editParts": 0,
+            "counts": [1, 1],
+            "statuses": [
+              "applied",
+              "applied"
+            ]
+          },
+          "intent": [
+            "modify src/tokenizer.js",
+            "modify src/parser.js"
+          ]
+        },
+        {
+          "input": 23743,
+          "output": 2036,
+          "cached": 21376,
+          "reasoning": 684,
+          "finish": "tool_calls",
+          "tools": [
+            "write"
+          ],
+          "wireBytes": 87035,
+          "redactedBytes": 34747,
+          "passed": 23,
+          "ok": true,
+          "protected": false,
+          "targets": 3,
+          "failed": [],
+          "write": {
+            "mode": "content",
+            "fileModes": [
+              "content"
+            ],
+            "requested": 1,
+            "appliedTargets": 1,
+            "editParts": 0,
+            "counts": [
+              1
+            ],
+            "statuses": [
+              "applied"
+            ]
+          },
+          "intent": [
+            "modify src/evaluator.js"
+          ]
+        }
+      ],
+      "tokens": 70071,
+      "unknownUsage": false,
+      "within": false,
+      "final": true,
+      "firstWrite": 2,
+      "immediate": false,
+      "local": false,
+      "allThree": false
+    },
+    {
+      "id": "after-100",
+      "stop": "decision-only",
+      "calls": [
+        {
+          "input": 9515,
+          "output": 3517,
+          "cached": 0,
+          "reasoning": 1919,
+          "finish": "tool_calls",
+          "tools": [
+            "write"
+          ],
+          "wireBytes": 33241,
+          "redactedBytes": 33241,
+          "intent": [
+            "propose scratch-check.js (3937 bytes)"
+          ]
+        }
+      ],
+      "tokens": 13032,
+      "unknownUsage": false,
+      "choice": "tool"
+    },
+    {
+      "id": "after-101",
+      "stop": "decision-only",
+      "calls": [
+        {
+          "input": 9574,
+          "output": 3988,
+          "cached": 0,
+          "reasoning": 3859,
+          "finish": "tool_calls",
+          "tools": [
+            "read",
+            "execute_shell"
+          ],
+          "wireBytes": 33577,
+          "redactedBytes": 33577,
+          "intent": [
+            "read src/parser.js",
+            "inspect environment or directories"
+          ]
+        }
+      ],
+      "tokens": 13562,
+      "unknownUsage": false,
+      "choice": "tool"
+    },
+    {
+      "id": "after-110",
+      "stop": "decision-only",
+      "calls": [
+        {
+          "input": 9688,
+          "output": 5413,
+          "cached": 0,
+          "reasoning": 5372,
+          "finish": "tool_calls",
+          "tools": [
+            "read"
+          ],
+          "wireBytes": 34241,
+          "redactedBytes": 34241,
+          "intent": [
+            "read src/parser.js"
+          ]
+        }
+      ],
+      "tokens": 15101,
+      "unknownUsage": false,
+      "choice": "tool"
+    },
+    {
+      "id": "after-111",
+      "stop": "decision-only",
+      "calls": [
+        {
+          "input": 9747,
+          "output": 3289,
+          "cached": 0,
+          "reasoning": 1857,
+          "finish": "tool_calls",
+          "tools": [
+            "write"
+          ],
+          "wireBytes": 34577,
+          "redactedBytes": 34577,
+          "intent": [
+            "propose tmp-verify.js (3401 bytes)"
+          ]
+        }
+      ],
+      "tokens": 13036,
+      "unknownUsage": false,
+      "choice": "tool"
+    }
+  ],
+  "previousIdenticalFirstRequests": [
+    {
+      "id": "3-M",
+      "firstReasoning": 6131,
+      "total": 13901,
+      "scores": [
+        23
+      ]
+    },
+    {
+      "id": "4-M",
+      "firstReasoning": 6860,
+      "total": 30861,
+      "scores": [7, 23]
+    },
+    {
+      "id": "5-M",
+      "firstReasoning": 7536,
+      "total": 48258,
+      "scores": [7, 19, 23]
+    },
+    {
+      "id": "6-M",
+      "firstReasoning": 7620,
+      "total": 16968,
+      "scores": [
+        23
+      ]
+    }
+  ]
+}
