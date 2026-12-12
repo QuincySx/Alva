@@ -116,6 +116,20 @@ type Subagent struct {
 	// (see ProjectSubagentConversation). Empty unless Live.
 	Reply      string
 	ReplyAfter uint64
+	// Only a session activity observation with a complete, verified chain
+	// from a known branch can offer a jump across turns or versions.
+	activityTarget TraceTarget
+}
+
+// ActivityTarget returns a detached location. The inspector verifies each
+// parent and child again before reading a page.
+func (s Subagent) ActivityTarget() (TraceTarget, bool) {
+	t := s.activityTarget
+	if t.SessionID == "" || t.BranchID == "" || t.BranchID != s.BranchID || len(t.Path) == 0 || t.Path[len(t.Path)-1].LinkSequence != s.ChildLink {
+		return TraceTarget{}, false
+	}
+	t.Path = append([]ChildHop(nil), t.Path...)
+	return t, true
 }
 
 // Tokens is the observed total of input and output tokens.

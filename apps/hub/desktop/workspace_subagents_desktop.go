@@ -142,6 +142,10 @@ func (p *NativePage) enterSubagent(key string) {
 	if !ok || p.detail.Session.ID != p.selected {
 		return
 	}
+	p.showWorkspaceSubagent(row)
+}
+
+func (p *NativePage) showWorkspaceSubagent(row product.Subagent) {
 	if p.subagents.view == "" {
 		from := workspaceSubagentReturn{trace: p.trace.active}
 		if from.trace {
@@ -150,7 +154,7 @@ func (p *NativePage) enterSubagent(key string) {
 		}
 		p.subagents.from = from
 	}
-	p.subagents.view, p.subagents.row, p.subagents.trace = key, row, false
+	p.subagents.view, p.subagents.row, p.subagents.trace = row.Key, row, false
 	// The conversation is shown; a parent trace kept for the return stops following.
 	p.trace.active = false
 	p.showSubagentConversationOf(row)
@@ -411,9 +415,8 @@ func (p *NativePage) buildSubagentActions(c *ui.Context, row product.Subagent, p
 }
 
 // buildSubagentView is the main column while a sub-agent is shown: its status
-// bar with 对话/轨迹, stop and return; the child's read-only conversation (or
-// its trace, or the note that its engine keeps no records); the read-only
-// note in place of the composer; then the bar to switch sub-agents.
+// bar with 对话/轨迹, stop and return; the child's read-only conversation or
+// trace; then the bar to switch sub-agents.
 func (p *NativePage) buildSubagentView(c *ui.Context) {
 	row := p.subagents.row
 	now := time.Now()
@@ -423,7 +426,8 @@ func (p *NativePage) buildSubagentView(c *ui.Context) {
 	ui.Row(c.Key("subagent-view-bar")).Label("Sub-agent view").FillWidth().Padding(8, 12).Gap(8).Radius(12).AlignItems(ui.Center).
 		Border(1, t.Border).Background(workspacePalette(c).subtle).Children(func() {
 		subagentStatusIcon(c, row.State, "view-state")
-		kit.Icon(c, icon.Agent, kit.IconProps{Small: true, Tone: kit.ToneSecondary, Key: "view-agent"})
+		kit.Icon(c, icon.Lock, kit.IconProps{Small: true, Tone: kit.ToneSecondary, Key: "view-agent"}).
+			Label("只读子会话").Tooltip("子智能体由主会话驱动，不能直接发送消息")
 		ui.Column(c.Key("view-copy")).Grow(1).MinWidth(0).Children(func() {
 			task := row.Task
 			if task == "" {
@@ -449,12 +453,6 @@ func (p *NativePage) buildSubagentView(c *ui.Context) {
 		ui.Column(c.Key("subagent-view-trace")).Grow(1).MinHeight(0).FillWidth().Children(func() { p.buildWorkspaceTrace(c) })
 	default:
 		p.buildSubagentConversation(c, conversation)
-	}
-	if !p.subagents.trace || unsupported {
-		p.applyWorkspaceConversationColumn(ui.Row(c.Key("subagent-view-readonly")).Label("Sub-agent read-only note")).Padding(6, 12).Gap(8).AlignItems(ui.Center).Children(func() {
-			kit.Icon(c, icon.Agent, kit.IconProps{Small: true, Tone: kit.ToneSecondary, Key: "readonly-icon"})
-			kit.Text(c, "子智能体由主会话驱动，不能直接发送消息", kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, Key: "readonly"})
-		})
 	}
 	p.applyWorkspaceConversationColumn(ui.Column(c.Key("subagent-view-switch"))).Children(func() { p.buildSubagentBar(c) })
 }

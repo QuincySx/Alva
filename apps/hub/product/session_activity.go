@@ -167,6 +167,9 @@ func (s *HubService) readSessionActivity(ctx context.Context, id string, cache *
 				continue
 			}
 		}
+		if children != nil && row.ChildLink != 0 && row.ChildSessionID != "" && row.ParentNativeID != "" && nativeByBranch[row.BranchID] == row.ParentNativeID {
+			row.activityTarget = TraceTarget{SessionID: id, BranchID: row.BranchID, Turn: row.TurnSequence, Path: []ChildHop{{LinkSequence: row.ChildLink}}}
+		}
 		view.Agents = append(view.Agents, row.Subagent)
 		if children != nil && row.ChildSessionID != "" && row.ChildLink != 0 {
 			owners[key] = row.Subagent
@@ -188,7 +191,7 @@ func (s *HubService) readSessionActivity(ctx context.Context, id string, cache *
 		}
 		observedRoots[key] = true
 		origin := Subagent{Key: "native-root:" + branch.Target.EngineID + "\x00" + branch.NativeSessionID, ChildSessionID: branch.NativeSessionID,
-			EngineID: branch.Target.EngineID, BranchID: branch.ID}
+			EngineID: branch.Target.EngineID, BranchID: branch.ID, activityTarget: TraceTarget{SessionID: id, BranchID: branch.ID}}
 		if view.Root != nil && view.Root.EngineID == origin.EngineID && view.Root.NativeSessionID == origin.ChildSessionID {
 			origin.State, origin.Live = SubagentRunning, true
 		}
@@ -485,6 +488,9 @@ func readSessionDescendants(ctx context.Context, children *sessionActivityChildR
 			row := Subagent{Key: parent.Key + "/child:" + child, CallID: fact.CallID, ParentNativeID: parent.ChildSessionID, ChildSessionID: child,
 				ChildLink: fact.Child.Link.Sequence, EngineID: parent.EngineID, BranchID: parent.BranchID, TurnID: parent.TurnID,
 				AttemptID: parent.AttemptID, TurnSequence: parent.TurnSequence}
+			if parent.activityTarget.SessionID != "" {
+				row.activityTarget, _ = parent.activityTarget.childLink(row.ChildLink, parent.TurnSequence)
+			}
 			running := parent.State == SubagentRunning || parent.State == SubagentWaiting
 			applySessionChildFact(&row, fact, parent.Live && running)
 			addSessionPending(&row, pending)

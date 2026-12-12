@@ -252,7 +252,13 @@ func TestWorkspaceSubagentPanelObservesEntersAndStopsOneChild(t *testing.T) {
 	if len(conversationA.target.Path) != 1 || conversationA.target.Path[0].LinkSequence != rowA.ChildLink {
 		t.Fatalf("conversation read another child: %+v", conversationA.target)
 	}
-	for _, text := range []string{"子智能体由主会话驱动，不能直接发送消息", "任务", "对话", "轨迹", "工作中 · "} {
+	if _, ok := tester.Find("只读子会话"); !ok || tester.HasText("子智能体由主会话驱动，不能直接发送消息") {
+		t.Fatal("expected an accessible read-only indicator", tester.Texts())
+	}
+	if _, ok := tester.Find("Middle window view"); ok {
+		t.Fatal("the child view repeated its parent's view switch")
+	}
+	for _, text := range []string{"任务", "对话", "轨迹", "工作中 · "} {
 		if !tester.HasText(text) {
 			t.Fatal("child view is missing", text, tester.Texts())
 		}

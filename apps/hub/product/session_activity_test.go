@@ -128,6 +128,35 @@ func TestSessionActivityOwnsEarlierVersionsAndCompletedChildrenProcesses(t *test
 		byChild[agent.ChildSessionID] = agent
 	}
 	direct, nested := byChild[child.ID()], byChild[grandchild.ID()]
+	for native, depth := range map[string]int{child.ID(): 1, grandchild.ID(): 2, nativeOnly.ID(): 1} {
+		row := byChild[native]
+		target, ok := row.ActivityTarget()
+		if !ok || target.SessionID != c.ID || target.BranchID != row.BranchID || len(target.Path) != depth || target.Turn != row.TurnSequence {
+			t.Fatalf("no exact child target for %s: %+v", native, target)
+		}
+		chunk, err := NewTraceService(f.store, f.s).Tail(ctx, target)
+		if err != nil || chunk.NativeID != native {
+			t.Fatalf("wrong branch or nested trace for %s: %s %v", native, chunk.NativeID, err)
+		}
+		if _, err := NewSubagentTranscriptService(f.s).Tail(ctx, target); err != nil {
+			t.Fatalf("child conversation not available: %v", err)
+		}
+		target.SessionID = other.ID
+		if _, err := NewSubagentTranscriptService(f.s).Tail(ctx, target); err == nil {
+			t.Fatal("child resolved against foreign session")
+		}
+		target.SessionID = c.ID
+		target.Path[0].LinkSequence = 0
+		if _, err := NewSubagentTranscriptService(f.s).Tail(ctx, target); err == nil {
+			t.Fatal("modified ancestor was accepted")
+		}
+		if original, _ := row.ActivityTarget(); original.Path[0].LinkSequence == 0 {
+			t.Fatal("activity target shared mutable path with its reader")
+		}
+	}
+	if _, ok := (Subagent{BranchID: c.ActiveBranchID, ChildSessionID: "named-only", ChildLink: 3}).ActivityTarget(); ok {
+		t.Fatal("unverified display gained an inspection path")
+	}
 	if direct.ChildSessionID != child.ID() || direct.ParentNativeID != root.ID() || direct.State != SubagentCompleted ||
 		nested.ParentNativeID != child.ID() || nested.ChildSessionID != grandchild.ID() || nested.State != SubagentStopped || nested.Task != "Nested child" ||
 		nested.TurnSequence != second.Turn.Sequence || nested.BranchID != second.Branch.ID || nested.Key == direct.Key {

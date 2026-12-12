@@ -101,6 +101,9 @@ func (p *NativePage) keepSubagentConversation(row product.Subagent) *workspaceSu
 // was (one newer read catches up), a new one from its tail.
 func (p *NativePage) showSubagentConversationOf(row product.Subagent) {
 	conversation := p.keepSubagentConversation(row)
+	if target, ok := row.ActivityTarget(); ok && target.SessionID == p.selected {
+		conversation.located, conversation.target = true, target
+	}
 	conversation.follow, conversation.pageFailed = true, false
 	if conversation.window == nil && !conversation.loading && !conversation.unsupported {
 		p.loadSubagentConversation(conversation)

@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/apps/hub/bootstrap"
 	"github.com/QuincySx/Alva/apps/hub/product"
 	"github.com/QuincySx/Alva/integration/engine"
@@ -77,6 +78,69 @@ func appendNative(t *testing.T, log interface {
 func nativeMessage(role wire.Role, text string) *wire.Message {
 	message := wire.TextMessage(role, text)
 	return &message
+}
+
+func TestWorkspaceActivityOpensNestedConversationAndTraceWithoutLosingDraft(t *testing.T) {
+	app := openSubagentApp(t)
+	ctx := t.Context()
+	s, err := app.Service.Create(ctx, "项目检查", t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	parent, err := app.Repository.Create(ctx, s.ID, "root", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := app.Store.BindNative(ctx, s.ID, s.ActiveBranchID, parent.ID()); err != nil {
+		t.Fatal(err)
+	}
+	// Neither call is in the visible Hub turn. Both parents reuse the call ID.
+	for _, job := range []struct{ name, task, text string }{
+		{"child-a", "检查文件接口", "先确认默认工具。"},
+		{"child-b", "检查批量写入", "第二个文件匹配失败，第三个文件未执行。"},
+	} {
+		args, _ := json.Marshal(map[string]string{"task": job.task})
+		appendNative(t, parent, abi.SessionRecord{Kind: abi.RecordToolIntent, ToolIntent: &abi.ToolIntent{RunID: "run", Call: wire.ToolCall{ID: "check", Name: "agent", Arguments: args}}})
+		child, err := app.Repository.CreateChild(ctx, s.ID, parent.ID(), job.name, "run", "check", job.name+"-scope")
+		if err != nil {
+			t.Fatal(err)
+		}
+		appendNative(t, child.Session, abi.SessionRecord{Kind: abi.RecordConversation, Message: nativeMessage(wire.RoleUser, job.task)}, abi.SessionRecord{Kind: abi.RecordConversation, Message: nativeMessage(wire.RoleAssistant, job.text)})
+		appendNative(t, parent, abi.SessionRecord{Kind: abi.RecordToolOutcome, ToolOutcome: &abi.ToolOutcome{RunID: "run", CallID: "check", Status: abi.OutcomeSucceeded, Result: wire.ToolResult{CallID: "check"}}})
+		parent = child.Session
+	}
+	p := NewNativePage(app.Service)
+	p.ctx = ctx
+	p.selectSession(s.ID)
+	tester := ui.NewTester(workspaceStaticView(p), 1440, 960)
+	waitWorkspace(t, p, tester, func() bool { return p.detail.Session.ID == s.ID && !p.busy && !p.polling })
+	p.model.Draft = "只确认失败的文件"
+	p.openToolResource(hub.WorkspaceTab{Kind: "agents", Title: "后台 Agent", BranchID: s.ActiveBranchID})
+	waitWorkspace(t, p, tester, func() bool { return len(p.resources.activity.snapshot.Agents) == 2 })
+	connectionClick(t, tester, "检查批量写入")
+	connectionClick(t, tester, "查看子任务对话")
+	waitWorkspace(t, p, tester, func() bool {
+		child := p.subagentConversation(p.subagents.view)
+		return child != nil && child.window != nil && len(child.chat.Model.Messages) == 2
+	})
+	child := p.subagentConversation(p.subagents.view)
+	if len(child.target.Path) != 2 || child.row.ChildSessionID != "child-b" || child.chat.Model.Messages[1].Text != "第二个文件匹配失败，第三个文件未执行。" {
+		t.Fatalf("wrong child %+v %+v", child.target, child.chat.Model.Messages)
+	}
+	saveChatScreenshot(t, tester, "ade-nested-agent.png")
+	connectionClick(t, tester, "查看子任务轨迹")
+	waitWorkspace(t, p, tester, func() bool { return p.subagents.trace && !p.trace.loading && p.trace.window != nil })
+	if !sameTraceTarget(p.trace.target, child.target) {
+		t.Fatal("trace changed children")
+	}
+	connectionClick(t, tester, "返回主会话")
+	if p.subagentViewing() || p.model.Draft != "只确认失败的文件" || p.trace.active {
+		t.Fatal("inspection changed the parent draft or view", p.model.Draft)
+	}
+	p.inspectActivityAgent(child.row, p.resources.epoch+1, false)
+	if p.subagentViewing() {
+		t.Fatal("expired activity opened a child")
+	}
 }
 
 func enterOnlySubagent(t *testing.T, p *NativePage, tester *ui.Tester, task string) product.Subagent {

@@ -16,6 +16,13 @@ import (
 )
 
 func (s *HubService) boundBranch(ctx context.Context, id, branchID string) (hub.Branch, error) {
+	return s.inspectionBranch(ctx, id, branchID, false)
+}
+
+// Only a typed child inspection may start from an earlier version that is
+// absent from the selected line. The activity store returns owned identities
+// for this session, without any transcript or execution state.
+func (s *HubService) inspectionBranch(ctx context.Context, id, branchID string, child bool) (hub.Branch, error) {
 	detail, err := s.Store.Detail(ctx, id)
 	if err != nil {
 		return hub.Branch{}, err
@@ -23,6 +30,17 @@ func (s *HubService) boundBranch(ctx context.Context, id, branchID string) (hub.
 	for _, branch := range detail.Branches {
 		if branch.ID == branchID && branch.NativeSessionID != "" {
 			return branch, nil
+		}
+	}
+	if activity, ok := s.Store.(hub.SessionActivityStore); child && ok {
+		branches, err := activity.SessionActivityBranches(ctx, id)
+		if err != nil {
+			return hub.Branch{}, err
+		}
+		for _, branch := range branches {
+			if branch.SessionID == id && branch.ID == branchID && branch.NativeSessionID != "" {
+				return branch, nil
+			}
 		}
 	}
 	return hub.Branch{}, errors.New("branch has no owned native execution records")
@@ -50,7 +68,7 @@ type ChildHop struct {
 }
 
 func (s *HubService) inspectionTarget(ctx context.Context, id, branchID string, path []ChildHop) (engine.Inspector, engine.InspectionScope, error) {
-	branch, err := s.boundBranch(ctx, id, branchID)
+	branch, err := s.inspectionBranch(ctx, id, branchID, len(path) != 0)
 	if err != nil {
 		return nil, engine.InspectionScope{}, err
 	}

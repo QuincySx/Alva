@@ -737,12 +737,11 @@ func traceLaneColor(c *ui.Context, step product.TraceStep) ui.Color {
 
 // buildWorkspaceViewSwitch is the header's conversation/trace choice.
 func (p *NativePage) buildWorkspaceViewSwitch(c *ui.Context) {
-	if p.selected == "" || p.pane != "" {
+	if p.selected == "" || p.pane != "" || p.subagentViewing() {
 		return
 	}
-	viewing := p.subagentViewing()
 	buildWorkspaceViewSegments(c, workspaceViewSegments{key: "workspace-view-switch", label: "Middle window view", conversationLabel: "Show conversation", traceLabel: "Show execution trace",
-		conversation: !p.trace.active && !viewing, trace: p.trace.active && !viewing, onConversation: p.showConversation, onTrace: p.showTrace})
+		conversation: !p.trace.active, trace: p.trace.active, onConversation: p.showConversation, onTrace: p.showTrace})
 }
 
 // workspaceViewSegments is one 对话/轨迹 choice: the header's for the main

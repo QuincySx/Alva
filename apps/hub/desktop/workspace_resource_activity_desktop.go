@@ -120,7 +120,7 @@ func (p *NativePage) buildWorkspaceResourceAgents(c *ui.Context, snapshot produc
 		}
 		origin := workspaceActivityOrigin(root.TurnSequence, root.EngineID)
 		detail := runtimeElapsed(root.StartedAt, now)
-		p.buildWorkspaceActivityRow(c, "root\x00"+root.ExecutionID, root.Title, joinFacts(state, origin), detail, icon.Agent)
+		p.buildWorkspaceActivityRow(c, "root\x00"+root.ExecutionID, root.Title, joinFacts(state, origin), detail, icon.Agent, nil)
 	}
 	if snapshot.AgentProblem != "" {
 		workspaceActivityStatus(c, "problem", "部分后台 Agent 状态读取失败："+snapshot.AgentProblem)
@@ -181,7 +181,57 @@ func (p *NativePage) buildWorkspaceResourceAgents(c *ui.Context, snapshot produc
 		if row.Usage {
 			facts = append(facts, fmt.Sprintf("输入 %d token · 输出 %d token", row.InputTokens, row.OutputTokens))
 		}
-		p.buildWorkspaceActivityRow(c, row.Key, title, joinFacts(state, origin), joinFacts(facts...), icon.Agent)
+		var actions func()
+		if target, ok := row.ActivityTarget(); ok && target.SessionID == p.selected && p.resources.popout == "" && p.Service.SubagentTranscripts != nil {
+			epoch := p.resources.epoch
+			actions = func() {
+				ui.Row(c.Key("inspect")).Gap(4).Children(func() {
+					workspaceFileIconButton(c, icon.Chat, "查看子任务对话", kit.IconButtonProps{Key: "conversation", OnClick: func() { p.inspectActivityAgent(row, epoch, false) }})
+					workspaceFileIconButton(c, icon.Activity, "查看子任务轨迹", kit.IconButtonProps{Key: "trace", OnClick: func() { p.inspectActivityAgent(row, epoch, true) }})
+				})
+			}
+		}
+		p.buildWorkspaceActivityRow(c, row.Key, title, joinFacts(state, origin), joinFacts(facts...), icon.Agent, actions)
+	}
+}
+
+// A session activity row can be from an older turn or a nested child
+// outside the current transcript window. Use the latest verified link
+// chain in this observation, independently of the current turn's panel.
+func (p *NativePage) inspectActivityAgent(observed product.Subagent, epoch uint64, trace bool) {
+	target, ok := observed.ActivityTarget()
+	a := &p.resources.activity
+	if !ok || p.resources.epoch != epoch || a.expanded != observed.Key || target.SessionID != p.selected || a.snapshot.SessionID != p.selected {
+		return
+	}
+	owner := p
+	if p.dockParent != nil {
+		owner = p.dockParent
+	}
+	if owner.selected != p.selected || owner.detail.Session.ID != p.selected || owner.subagents.session != p.selected {
+		return
+	}
+	for _, row := range a.snapshot.Agents {
+		if row.Key != observed.Key || row.ChildSessionID != observed.ChildSessionID {
+			continue
+		}
+		fresh, ok := row.ActivityTarget()
+		if !ok || !sameTraceTarget(target, fresh) {
+			return
+		}
+		// Only the currently owned live row can carry a stop action.
+		row.CanStop = false
+		for _, live := range owner.subagentPanel().Runs {
+			if live.ParentNativeID == row.ParentNativeID && live.CallID == row.CallID && live.ChildSessionID == row.ChildSessionID {
+				row.Key, row.CanStop = live.Key, live.CanStop
+				break
+			}
+		}
+		owner.showWorkspaceSubagent(row)
+		if trace {
+			owner.showSubagentTrace()
+		}
+		return
 	}
 }
 
@@ -297,27 +347,31 @@ func (p *NativePage) buildWorkspaceResourceProcess(c *ui.Context, job product.Se
 		output += " · 采集结束"
 	}
 	key := job.BranchID + "\x00" + job.NativeSessionID + "\x00" + task.ID
-	p.buildWorkspaceActivityRow(c, key, "后台进程 "+task.ID, joinFacts(state, duration), output, icon.Terminal)
-	if p.resources.activity.expanded == key && job.ChildSessionID == "" && job.BranchID != "" {
+	var actions func()
+	if job.ChildSessionID == "" && job.BranchID != "" {
 		id, epoch := p.selected, p.resources.epoch
-		kit.IconButton(c, icon.Terminal, "查看进程输出", kit.IconButtonProps{Key: key + "-output", OnClick: func() {
-			if p.selected == id && p.resources.epoch == epoch && p.resources.activity.expanded == key {
-				p.openToolResource(hub.WorkspaceTab{Kind: "command-output", Title: "进程输出", BranchID: job.BranchID, URI: task.ID})
-			}
-		}})
+		actions = func() {
+			workspaceFileIconButton(c, icon.Terminal, "查看进程输出", kit.IconButtonProps{Key: "output", OnClick: func() {
+				if p.selected == id && p.resources.epoch == epoch && p.resources.activity.expanded == key {
+					p.openToolResource(hub.WorkspaceTab{Kind: "command-output", Title: "进程输出", BranchID: job.BranchID, URI: task.ID})
+				}
+			}})
+		}
 	}
+	p.buildWorkspaceActivityRow(c, key, "后台进程 "+task.ID, joinFacts(state, duration), output, icon.Terminal, actions)
 }
 
-func (p *NativePage) buildWorkspaceActivityRow(c *ui.Context, key, title, summary, detail string, glyph icon.Name) {
+func (p *NativePage) buildWorkspaceActivityRow(c *ui.Context, key, title, summary, detail string, glyph icon.Name, actions func()) {
 	activity := &p.resources.activity
-	open := detail != "" && key == activity.expanded
+	expandable := detail != "" || actions != nil
+	open := expandable && key == activity.expanded
 	ui.Column(c.Key(key)).FillWidth().MinWidth(0).Gap(4).Children(func() {
 		arrow := icon.ChevronRight
 		if open {
 			arrow = icon.ChevronDown
 		}
 		var toggle, disclosure func()
-		if detail != "" {
+		if expandable {
 			disclosure = func() { kit.Icon(c, arrow, kit.IconProps{Tone: kit.ToneSecondary, Key: "disclosure"}) }
 			toggle = func() {
 				if open {
@@ -331,8 +385,11 @@ func (p *NativePage) buildWorkspaceActivityRow(c *ui.Context, key, title, summar
 			Leading:  func() { kit.Icon(c, glyph, kit.IconProps{Tone: kit.ToneSecondary, Key: "icon"}) },
 			Trailing: disclosure,
 			OnClick:  toggle}).Expanded(open).Tooltip(title)
-		if open {
+		if open && detail != "" {
 			kit.Text(c, detail, kit.TextProps{Key: "activity-detail", Role: kit.RoleCaption, Tone: kit.ToneSecondary}).Padding(4, 8)
+		}
+		if open && actions != nil {
+			actions()
 		}
 	})
 }

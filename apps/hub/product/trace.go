@@ -34,12 +34,19 @@ type TraceTarget struct {
 
 // Child returns the target of a child step's linked session.
 func (t TraceTarget) Child(step TraceStep) (TraceTarget, error) {
-	if step.Kind != TraceStepChild || step.ChildLink == 0 || len(t.Path) >= 8 {
+	if step.Kind != TraceStepChild {
+		return TraceTarget{}, errors.New("step has no enterable child session")
+	}
+	return t.childLink(step.ChildLink, step.Turn)
+}
+
+func (t TraceTarget) childLink(link, turn uint64) (TraceTarget, error) {
+	if link == 0 || len(t.Path) >= 8 {
 		return TraceTarget{}, errors.New("step has no enterable child session or the child depth limit is reached")
 	}
 	child := t
-	child.Path = append(append([]ChildHop(nil), t.Path...), ChildHop{LinkSequence: step.ChildLink})
-	child.Turn = step.Turn
+	child.Path = append(append([]ChildHop(nil), t.Path...), ChildHop{LinkSequence: link})
+	child.Turn = turn
 	return child, nil
 }
 
@@ -90,6 +97,13 @@ var errTraceEmpty = errors.New("branch has no native execution records yet")
 // traceTarget is inspectionTarget plus an explicit empty state for a branch
 // that has not started native execution.
 func (s *HubService) traceTarget(ctx context.Context, id, branchID string, path []ChildHop) (engine.Inspector, engine.InspectionScope, error) {
+	if len(path) != 0 {
+		inspector, scope, err := s.inspectionTarget(ctx, id, branchID, path)
+		if err == nil && !inspector.InspectionCapabilities().BackwardPages {
+			return nil, engine.InspectionScope{}, engine.ErrUnsupported
+		}
+		return inspector, scope, err
+	}
 	detail, err := s.Store.Detail(ctx, id)
 	if err != nil {
 		return nil, engine.InspectionScope{}, err
