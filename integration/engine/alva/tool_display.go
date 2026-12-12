@@ -52,6 +52,12 @@ func finishDisplay(raw engine.ToolDisplay, redactor *redaction.Redactor) *engine
 
 // startDisplay derives a call's unbounded display from its (redacted) arguments.
 func startDisplay(name string, arguments json.RawMessage) engine.ToolDisplay {
+	if name == "project_diagnostics" {
+		args := fieldsOf(arguments)
+		if id := args.text("profile_id"); args.text("action") == "run" && id != "" {
+			return engine.ToolDisplay{Kind: engine.ToolCommand, Command: id}
+		}
+	}
 	kind, known := toolKinds[name]
 	if !known {
 		return engine.ToolDisplay{Kind: engine.ToolOther}
@@ -141,6 +147,20 @@ func endDisplay(start *engine.ToolDisplay, result wire.ToolResult) engine.ToolDi
 			display.FileReceipt = receipt
 		}
 	case engine.ToolCommand:
+		if fields.has("profile_id") {
+			// A list request or an incomplete report has no output page.
+			var report struct {
+				Exit            *int `json:"exit_code"`
+				Complete        bool `json:"captured_complete"`
+				Started, Reaped bool
+			}
+			if fields.text("profile_id") == display.Command && fields.text("call_id") == result.CallID &&
+				json.Unmarshal([]byte(strings.Join(text, "\n")), &report) == nil && report.Exit != nil && report.Started && report.Reaped &&
+				report.Complete && fields.has("stdout") && fields.has("stderr") && (*report.Exit != 0) == result.IsError {
+				display.OutputInTrace, display.ExitCode, display.Status = true, report.Exit, fields.text("status")
+			}
+			break
+		}
 		// execute_shell returns a job receipt, not output: the captured frames
 		// live in native records only. Keep its status and exit code.
 		var status struct {

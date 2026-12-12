@@ -36,7 +36,7 @@ func TestHubFailedCommandReviewAndAttachSurvivesReopenWithoutReplay(t *testing.T
 			t.Fatalf("no output: %v, block=%+v", err, block)
 		}
 		c := page.Command
-		if c.Status.ExitCode == nil || *c.Status.ExitCode != 7 || !strings.Contains(c.Text(), "stdout │ running") || !strings.Contains(c.Text(), "stderr │ main_test.go:7: wrong sum") {
+		if c.ExitCode == nil || *c.ExitCode != 7 || !strings.Contains(c.Text(), "stdout │ running") || !strings.Contains(c.Text(), "stderr │ main_test.go:7: wrong sum") {
 			t.Fatalf("missing command output %+v", c)
 		}
 		return c
@@ -48,7 +48,7 @@ func TestHubFailedCommandReviewAndAttachSurvivesReopenWithoutReplay(t *testing.T
 		t.Fatal("accepted a command receipt at the wrong history position")
 	}
 	process := tab
-	process.URI, process.Cursor = c.Status.Task.ID, 0
+	process.URI, process.Cursor = c.JobID, 0
 	read(process)
 	h.reopen()
 	if _, err := h.service().WorkspaceResource(t.Context(), session.ID, process); err == nil {

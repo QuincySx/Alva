@@ -37,11 +37,11 @@ func (p *NativePage) moveCommandOutput(id string, page *product.WorkspaceCommand
 	}
 	switch {
 	case step > 0:
-		if page == nil || !page.Output.More || page.Output.Next <= uint64(tab.Offset) || page.Output.Next > tab.HighWater {
+		if page == nil || !page.More || page.Next <= uint64(tab.Offset) || page.Next > tab.HighWater {
 			return
 		}
-		tab.After += strconv.FormatInt(tab.Offset, 10) + ","
-		tab.Offset = int64(page.Output.Next)
+		tab.After = commandOutputHistory(tab.After, tab.Offset)
+		tab.Offset = int64(page.Next)
 	case step < 0:
 		values := strings.TrimSuffix(tab.After, ",")
 		split := strings.LastIndexByte(values, ',') + 1
@@ -57,21 +57,38 @@ func (p *NativePage) moveCommandOutput(id string, page *product.WorkspaceCommand
 	p.loadWorkspaceResource()
 }
 
+// Keep the most recent back positions within WorkspaceTab's cursor budget.
+// Once older positions are dropped the first page remains reachable.
+func commandOutputHistory(history string, offset int64) string {
+	value := history + strconv.FormatInt(offset, 10) + ","
+	for len(value) > 8<<10 {
+		_, value, _ = strings.Cut(value, ",")
+	}
+	return value
+}
+
+func commandOutputPage(tab *hub.WorkspaceTab) string {
+	if tab.Offset > 0 && !strings.HasPrefix(tab.After, "0,") {
+		return "…"
+	}
+	return strconv.Itoa(strings.Count(tab.After, ",") + 1)
+}
+
 func commandStatus(page *product.WorkspaceCommand) (string, kit.Tone) {
 	if page == nil {
 		return "", kit.ToneSecondary
 	}
-	if code := page.Status.ExitCode; code != nil {
+	if code := page.ExitCode; code != nil {
 		tone := kit.ToneSuccess
 		if *code != 0 {
 			tone = kit.ToneDanger
 		}
 		return fmt.Sprintf("退出码 %d", *code), tone
 	}
-	if !page.Owned && !page.Status.Reaped {
+	if !page.Owned && !page.Reaped {
 		return "状态未知", kit.ToneSecondary
 	}
-	return runtimeShellBadge(product.RuntimeShellJob{State: page.Status.Task.Status, Running: !page.Status.Reaped}).text, kit.ToneSecondary
+	return runtimeShellBadge(product.RuntimeShellJob{State: page.State, Running: !page.Reaped}).text, kit.ToneSecondary
 }
 
 func (p *NativePage) buildWorkspaceCommandOutput(c *ui.Context, tab *hub.WorkspaceTab) {
@@ -82,7 +99,7 @@ func (p *NativePage) buildWorkspaceCommandOutput(c *ui.Context, tab *hub.Workspa
 		ui.Row(c.Key("nav")).Height(40).Shrink(0).FillWidth().Gap(theme.Space1).AlignItems(ui.Center).Children(func() {
 			kit.Icon(c, icon.Terminal, kit.IconProps{Small: true, Tone: kit.ToneSecondary, Key: "icon"})
 			kit.Text(c, label, kit.TextProps{Role: kit.RoleCaption, Tone: tone, SingleLine: true, Key: "status"}).Grow(1).MinWidth(0)
-			if page != nil && len(page.Output.Lines) > 0 {
+			if page != nil && len(page.Lines) > 0 {
 				p.buildWorkspaceExcerptButton(c, "将这页输出加入对话", func() (product.WorkspaceExcerpt, error) {
 					if page != p.resources.page.Command {
 						return product.WorkspaceExcerpt{}, product.ErrExcerptScope
@@ -90,10 +107,10 @@ func (p *NativePage) buildWorkspaceCommandOutput(c *ui.Context, tab *hub.Workspa
 					return page.Excerpt(), nil
 				})
 			}
-			if page != nil && (page.Output.More || tab.Offset != 0) {
+			if page != nil && (page.More || tab.Offset != 0) {
 				workspaceFileIconButton(c, icon.ChevronLeft, "上一页输出", kit.IconButtonProps{Key: "previous", Disabled: tab.Offset == 0, OnClick: func() { p.moveCommandOutput(id, page, -1) }})
-				kit.Text(c, strconv.Itoa(strings.Count(tab.After, ",")+1), kit.TextProps{Role: kit.RoleCaption, Key: "page"}).Role(ui.RoleStatus)
-				workspaceFileIconButton(c, icon.ChevronRight, "下一页输出", kit.IconButtonProps{Key: "next", Disabled: !page.Output.More, OnClick: func() { p.moveCommandOutput(id, page, 1) }})
+				kit.Text(c, commandOutputPage(tab), kit.TextProps{Role: kit.RoleCaption, Key: "page"}).Role(ui.RoleStatus)
+				workspaceFileIconButton(c, icon.ChevronRight, "下一页输出", kit.IconButtonProps{Key: "next", Disabled: !page.More, OnClick: func() { p.moveCommandOutput(id, page, 1) }})
 			}
 			workspaceFileIconButton(c, icon.Refresh, "重新读取命令输出", kit.IconButtonProps{Key: "refresh", Busy: r.loading, OnClick: func() { p.moveCommandOutput(id, page, 0) }})
 		})
@@ -106,7 +123,7 @@ func (p *NativePage) buildWorkspaceCommandOutput(c *ui.Context, tab *hub.Workspa
 			if page.Command != "" {
 				kit.Text(c, page.Command, kit.TextProps{Role: kit.RoleCaption, SingleLine: true, Key: "command"}).Tooltip(page.Command).FillWidth()
 			}
-			if len(page.Output.Lines) == 0 {
+			if len(page.Lines) == 0 {
 				kit.EmptyState(c, kit.EmptyStateProps{Title: "暂无输出", Key: "empty"})
 				return
 			}

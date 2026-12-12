@@ -54,7 +54,10 @@ func (p *NativePage) buildCommandLocations(c *ui.Context, tab *hub.WorkspaceTab,
 	}
 	var locations []sourceLocation
 	seen := map[sourceLocation]bool{}
-	for _, line := range page.Output.Lines {
+	for _, line := range page.Lines {
+		if line.Binary || line.Continued || line.Limited {
+			continue
+		}
 		if loc, ok := diagnosticLocation(line.Text); ok && !seen[loc] {
 			locations = append(locations, loc)
 			seen[loc] = true

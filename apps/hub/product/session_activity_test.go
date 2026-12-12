@@ -187,7 +187,7 @@ func TestSessionActivityOwnsEarlierVersionsAndCompletedChildrenProcesses(t *test
 		}
 		tab.ID = "activity"
 		page, err := f.s.WorkspaceResource(ctx, c.ID, tab)
-		if err != nil || page.Command == nil || !page.Command.Owned || page.Command.Status.Task.ID != process.Job.Status.Task.ID {
+		if err != nil || page.Command == nil || !page.Command.Owned || page.Command.JobID != process.Job.Status.Task.ID {
 			t.Fatalf("wrong live owner for older version: %+v, %v", page.Command, err)
 		}
 		if _, err := f.s.WorkspaceResource(ctx, other.ID, tab); err == nil {

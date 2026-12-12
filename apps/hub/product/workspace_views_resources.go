@@ -159,7 +159,7 @@ func (s *HubService) WorkspaceResource(ctx context.Context, id string, tab hub.W
 		if err := ctx.Err(); err != nil {
 			return WorkspaceResourcePage{}, err
 		}
-		result.HighWater = result.Command.Output.HighWater
+		result.HighWater = result.Command.HighWater
 		return result, nil
 	}
 	detail, err := s.Store.Detail(ctx, id)

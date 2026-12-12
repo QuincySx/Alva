@@ -325,7 +325,7 @@ func toolOutcomeText(status string) string {
 	switch status {
 	case "succeeded", "completed":
 		return "成功"
-	case "failed":
+	case "failed", "nonzero_exit":
 		return "失败"
 	case "running":
 		return "运行中"
@@ -415,6 +415,9 @@ func toolBlockSummary(block product.Block, v product.ToolView, root string) (str
 	switch v.Kind {
 	case engine.ToolCommand:
 		label = firstLine(v.Command)
+		if v.Name == "project_diagnostics" && label != "" {
+			label = "项目检查 " + label
+		}
 		if label == "" {
 			label = "运行命令"
 		}
