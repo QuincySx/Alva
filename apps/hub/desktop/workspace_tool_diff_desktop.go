@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/apps/hub/product"
 	"github.com/QuincySx/Alva/apps/ui/kit"
 	"github.com/QuincySx/Alva/apps/ui/kit/icon"
 	"github.com/QuincySx/Alva/integration/engine"
@@ -171,6 +172,14 @@ func (p *NativePage) buildWorkspaceToolDiff(c *ui.Context, tab *hub.WorkspaceTab
 			}
 			if len(details) > 0 {
 				kit.Help(c, "差异范围", strings.Join(details, "。"))
+			}
+			if diff != nil && filePath != "" && !p.resources.loading && p.resources.problem == "" {
+				p.buildWorkspaceExcerptButton(c, "将这处修改加入对话", func() (product.WorkspaceExcerpt, error) {
+					if _, current, _, _ := p.resources.toolDiffSelection(); current != diff {
+						return product.WorkspaceExcerpt{}, product.ErrExcerptScope
+					}
+					return toolExcerpt(filePath, diff, file, part, p.resources.toolFragment)
+				})
 			}
 			kit.IconButton(c, icon.File, "打开当前文件", kit.IconButtonProps{Key: "tool-diff-file", Disabled: filePath == "", OnClick: openFile})
 			kit.IconButton(c, icon.Refresh, "重新读取差异", kit.IconButtonProps{Key: "tool-diff-refresh", Busy: p.resources.loading, OnClick: p.loadWorkspaceResource})

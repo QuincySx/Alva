@@ -133,6 +133,9 @@ func (p *NativePage) buildWorkspaceGitPinned(c *ui.Context, tab *hub.WorkspaceTa
 	ui.Column(c.Key(tab.ID)).Label("Pinned Git diff").Grow(1).MinHeight(0).FillWidth().Gap(theme.Space1).Background(c.Theme().Surface).Children(func() {
 		ui.Row(c.Key("git-diff-header")).FillWidth().Height(40).Shrink(0).Padding(0, theme.Space3).Gap(theme.Space1).AlignItems(ui.Center).Children(func() {
 			buildWorkspaceFileBreadcrumb(c, request.Path, details)
+			if ready && s.problem == "" {
+				p.buildGitExcerptButton(c, *request, s.view)
+			}
 			if selection.session != "" {
 				workspaceFileIconButton(c, icon.Refresh, "重新读取差异", kit.IconButtonProps{Key: "git-diff-refresh", Busy: !ready, OnClick: p.loadWorkspaceResource})
 			}

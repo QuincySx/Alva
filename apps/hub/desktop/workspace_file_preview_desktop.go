@@ -437,6 +437,14 @@ func (p *NativePage) buildWorkspaceFilePreview(c *ui.Context, s *workspaceResour
 		}
 		ui.Row(c.Key("file-header-actions")).Label("Resource file actions").Shrink(0).Gap(theme.Space1).AlignItems(ui.Center).Children(func() {
 			if tab != nil {
+				if diffOpen {
+					diff := &r.fileChanges.diff
+					if diff.loaded && diff.problem == "" {
+						p.buildGitExcerptButton(c, diff.request, diff.view)
+					}
+				} else if binary == nil && !change.Missing {
+					p.buildCodeExcerptButton(c, tab)
+				}
 				if diffOpen || change.CanDiff {
 					label := "查看改动"
 					if diffOpen {

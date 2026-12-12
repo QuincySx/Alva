@@ -82,7 +82,7 @@ func (p *NativePage) captureWorkspaceClipboard(services ui.Services, text string
 	}
 	p.captureWorkspaceComposerInputs(names, func(ctx context.Context, scope hub.ComposerDraftScope, name string) (hub.ComposerFile, error) {
 		return p.Service.CaptureComposerImage(ctx, scope, images[name])
-	}, false)
+	}, captureClipboard)
 	return true
 }
 

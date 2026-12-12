@@ -15,6 +15,14 @@ import (
 
 type workspaceComposerPendingFile struct{ path, problem string }
 
+type composerCaptureSource uint8
+
+const (
+	capturePath composerCaptureSource = iota
+	captureClipboard
+	captureExcerpt
+)
+
 // Clipboard text is already in memory; bound interactive capture separately
 // from the larger, streamed local-file budget.
 const maxWorkspacePastedTextBytes = 8 << 20
@@ -33,7 +41,7 @@ func (p *NativePage) captureWorkspacePastedText(text string) bool {
 	}
 	p.captureWorkspaceComposerInputs([]string{"pasted-text.txt"}, func(ctx context.Context, scope hub.ComposerDraftScope, _ string) (hub.ComposerFile, error) {
 		return p.Service.CaptureComposerText(ctx, scope, text)
-	}, false)
+	}, captureClipboard)
 	return true
 }
 
@@ -112,13 +120,13 @@ func (p *NativePage) workspaceFileCandidateDirectory() string {
 // Busy remains visible until actual captures return; failures preserve earlier
 // captures and the entire message, and never delete a selected original.
 func (p *NativePage) captureWorkspaceFilePaths(paths []string) {
-	p.captureWorkspaceComposerInputs(paths, p.Service.CaptureComposerFile, true)
+	p.captureWorkspaceComposerInputs(paths, p.Service.CaptureComposerFile, capturePath)
 }
 
 // File selection and pasted text share ownership, budgets, pending cards and
 // receipt adoption. Failed clipboard captures are retried by pasting again;
 // their text is not retained indefinitely in hidden per-session UI state.
-func (p *NativePage) captureWorkspaceComposerInputs(paths []string, capture func(context.Context, hub.ComposerDraftScope, string) (hub.ComposerFile, error), keepFailed bool) {
+func (p *NativePage) captureWorkspaceComposerInputs(paths []string, capture func(context.Context, hub.ComposerDraftScope, string) (hub.ComposerFile, error), source composerCaptureSource) {
 	if p.busy || p.inputBlocked() || p.workspaces.loading || p.workspaceDeveloperEmpty() || len(paths) == 0 {
 		return
 	}
@@ -183,7 +191,7 @@ func (p *NativePage) captureWorkspaceComposerInputs(paths []string, capture func
 						break
 					}
 				}
-				if !captured && (keepFailed || !requested[pending.path]) {
+				if !captured && (source == capturePath || !requested[pending.path]) {
 					if err != nil && requested[pending.path] {
 						pending.problem = err.Error()
 					}
@@ -196,8 +204,10 @@ func (p *NativePage) captureWorkspaceComposerInputs(paths []string, capture func
 			}
 			if err != nil {
 				p.problem = err.Error() + "；草稿文字和已保存的文件引用保留。"
-				if !keepFailed {
+				if source == captureClipboard {
 					p.problem += "请重新粘贴重试。"
+				} else if source == captureExcerpt {
+					p.problem = err.Error()
 				}
 			}
 			if len(files) > 0 {

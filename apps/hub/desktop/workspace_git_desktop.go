@@ -407,6 +407,9 @@ func (p *NativePage) buildWorkspaceGitDiff(c *ui.Context) {
 				details += " · 原路径 " + s.selection.OrigPath
 			}
 			buildWorkspaceFileBreadcrumb(c, s.selection.Path, details)
+			if !s.diffLoading && !s.stale && s.diffProblem == "" && !file.Conflicted() {
+				p.buildGitExcerptButton(c, s.selection, s.diffView)
+			}
 			workspaceFileIconButton(c, icon.Close, "关闭差异", kit.IconButtonProps{Key: "git-diff-close", OnClick: p.closeWorkspaceGitDiff})
 		})
 		if file.Conflicted() {
