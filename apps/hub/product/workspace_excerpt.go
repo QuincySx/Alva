@@ -16,14 +16,23 @@ import (
 // Path is a workspace-relative label. It is never resolved or opened.
 // The body contains only the selected parts with their source positions.
 type WorkspaceExcerpt struct {
-	Path  string
-	Label string
-	Text  string
+	Path    string
+	Label   string
+	Text    string
+	command bool
+}
+
+func (e WorkspaceExcerpt) Name() string {
+	name := filepath.Base(e.Path)
+	if e.command {
+		name = "命令输出"
+	}
+	return name + " " + e.Label + ".txt"
 }
 
 const MaxWorkspaceExcerptBytes = 64 << 10
 
-var ErrExcerptScope = errors.New("项目或分支已切换，请重新选择代码片段")
+var ErrExcerptScope = errors.New("项目或分支已切换，请重新选择片段")
 
 func workspaceExcerptBinding(session hub.Session) string {
 	return workspaceReferenceHash(workspaceReferenceScope(session.ID, session.Workspace) + "\x00" + session.ActiveBranchID)
@@ -36,7 +45,7 @@ func (s *HubService) CaptureWorkspaceExcerpt(ctx context.Context, observed hub.S
 	if scope.Validate() != nil || observed.ActiveBranchID == "" || !filepath.IsAbs(observed.Workspace) {
 		return hub.ComposerFile{}, ErrExcerptScope
 	}
-	if !workspaceReferencePath(excerpt.Path) || excerpt.Path == "." || strings.ContainsAny(excerpt.Path, "\r\n") ||
+	if (!excerpt.command && (!workspaceReferencePath(excerpt.Path) || excerpt.Path == "." || strings.ContainsAny(excerpt.Path, "\r\n"))) ||
 		len(excerpt.Label) == 0 || len(excerpt.Label) > 96 || !utf8.ValidString(excerpt.Label) || strings.ContainsAny(excerpt.Label, "/\\\r\n\x00") ||
 		excerpt.Text == "" || !utf8.ValidString(excerpt.Text) || strings.ContainsRune(excerpt.Text, 0) {
 		return hub.ComposerFile{}, errors.New("无法添加这个项目片段")
@@ -58,13 +67,16 @@ func (s *HubService) CaptureWorkspaceExcerpt(ctx context.Context, observed hub.S
 	if err = verify(); err != nil {
 		return hub.ComposerFile{}, err
 	}
-	name := filepath.Base(excerpt.Path)
-	if len(name) > 384 {
+	name := excerpt.Name()
+	if len(name) > 512 {
 		return hub.ComposerFile{}, errors.New("文件名过长")
 	}
 	body := fmt.Sprintf("Workspace snapshot %q (%s)\n%s", excerpt.Path, excerpt.Label, excerpt.Text)
+	if excerpt.command {
+		body = fmt.Sprintf("Captured command output (%s)\n%s", excerpt.Label, excerpt.Text)
+	}
 	return s.captureComposerInput(ctx, store, scope, composerInput{
-		name: name + " " + excerpt.Label + ".txt",
+		name: name,
 		size: int64(len(body)), source: strings.NewReader(body), plainText: true,
 		binding: workspaceExcerptBinding(observed), verify: verify,
 	})

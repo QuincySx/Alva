@@ -32,6 +32,8 @@ type WorkspaceFileSource struct {
 // committed history sequence of that block; the diff is re-read from there.
 // A git-file tab stores the workspace-relative path of a removed file in URI.
 // A git-diff tab stores a repository-relative comparison in GitDiff.
+// A command-output tab names a committed block at Cursor or, at Cursor 0,
+// a live owned job. Offset and HighWater locate a page of captured output.
 type WorkspaceTab struct {
 	Dock                           string `json:",omitempty"` // Empty is the original right pane.
 	DockActive                     bool   `json:",omitempty"`
@@ -118,6 +120,10 @@ func (v WorkspaceView) Validate() error {
 		case "tool-diff":
 			if tab.URI == "" {
 				return errors.New("tool diff tab needs its tool block ID")
+			}
+		case "command-output":
+			if tab.URI == "" || uint64(tab.Offset) > tab.HighWater || tab.File != nil {
+				return errors.New("command output requires a source and bounded cursor")
 			}
 		case "task":
 			if tab.TeamID == "" || tab.WorkerID == "" || tab.TaskID == "" || tab.TaskSequence == 0 {

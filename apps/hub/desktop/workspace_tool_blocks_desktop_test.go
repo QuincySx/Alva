@@ -679,7 +679,7 @@ func TestWorkspaceToolBlocksShellReceiptShowsStatusNotJSON(t *testing.T) {
 		t.Fatal("receipt rows lack exit code or job status", tester.Texts())
 	}
 	connectionClick(t, tester, "Tool activity attempt-t1/job")
-	if !tester.HasText("状态：失败 · 退出码 2\n命令输出保存在原始记录中，完整输出请在轨迹中查看。") {
+	if !tester.HasText("状态：失败 · 退出码 2") {
 		t.Fatal("receipt did not render as status text", tester.Texts())
 	}
 	for _, text := range tester.Texts() {

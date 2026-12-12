@@ -74,6 +74,7 @@ type WorkspaceResourcePage struct {
 	Processing string
 	// ToolDiff is a "tool-diff" tab's content; nil for every other kind.
 	ToolDiff *WorkspaceToolDiff
+	Command  *WorkspaceCommand
 }
 
 // WorkspaceToolDiff is what an edit tool call displayed, re-read from
@@ -180,6 +181,11 @@ func (s *HubService) WorkspaceResource(ctx context.Context, id string, tab hub.W
 		result.Body = workspaceResourceRange(result.Body, "task.json")
 	case "tool-diff":
 		result.ToolDiff, err = s.workspaceToolDiff(ctx, id, tab)
+	case "command-output":
+		result.Command, err = s.workspaceCommand(ctx, detail, tab)
+		if err == nil {
+			result.HighWater = result.Command.Output.HighWater
+		}
 	case "git", "browser", "processes", "agents":
 		// These tabs use their own content sources in the desktop.
 	case "files":
@@ -265,51 +271,56 @@ func (s *HubService) WorkspaceResource(ctx context.Context, id string, tab hub.W
 	return result, nil
 }
 
-// workspaceToolDiff re-reads the committed history around an edit tool
-// block's position and returns the diff that block displays. A "tool-diff"
-// tab saves only this location (block ID and history sequence), never the
-// diff itself; a block no longer in that history is hub.ErrNotFound.
-func (s *HubService) workspaceToolDiff(ctx context.Context, id string, tab hub.WorkspaceTab) (*WorkspaceToolDiff, error) {
+// A tool tab keeps a block ID and a committed history position. Resolve
+// both within one bounded transcript window, including after a restart.
+func (s *HubService) workspaceToolBlock(ctx context.Context, id string, tab hub.WorkspaceTab, kind engine.ToolKind) (Block, error) {
 	if s.Transcripts == nil {
-		return nil, errors.New("transcript history is unavailable")
+		return Block{}, errors.New("transcript history is unavailable")
 	}
 	chunk, err := s.Transcripts.Around(ctx, id, tab.Cursor)
 	if err != nil {
-		return nil, err
+		return Block{}, err
 	}
 	window := NewTranscriptWindow(0)
 	window.Reset(chunk)
 	for _, b := range window.Blocks() {
-		if b.ID != tab.URI || b.Kind != BlockKindTool || b.Tool == nil || b.Tool.Kind != engine.ToolEdit {
-			continue
+		if b.ID == tab.URI && b.Kind == BlockKindTool && b.Tool != nil && b.Tool.Kind == kind {
+			return b, nil
 		}
-		change := &WorkspaceToolDiff{Path: b.Tool.Path, Files: b.Tool.Files}
-		if b.Tool.Diff != nil {
-			diff := *b.Tool.Diff
-			change.Diff = &diff
+	}
+	return Block{}, hub.ErrNotFound
+}
+
+func (s *HubService) workspaceToolDiff(ctx context.Context, id string, tab hub.WorkspaceTab) (*WorkspaceToolDiff, error) {
+	b, err := s.workspaceToolBlock(ctx, id, tab, engine.ToolEdit)
+	if err != nil {
+		return nil, err
+	}
+	change := &WorkspaceToolDiff{Path: b.Tool.Path, Files: b.Tool.Files}
+	if b.Tool.Diff != nil {
+		diff := *b.Tool.Diff
+		change.Diff = &diff
+	}
+	if b.Ref != nil && b.Ref.RecordID != "" && b.Ref.Sequence != 0 && s.Runtime != nil {
+		inspector, scope, err := s.inspectionTarget(ctx, id, tab.BranchID, nil)
+		if err != nil && !errors.Is(err, engine.ErrUnsupported) {
+			return nil, err
 		}
-		if b.Ref != nil && b.Ref.RecordID != "" && b.Ref.Sequence != 0 && s.Runtime != nil {
-			inspector, scope, err := s.inspectionTarget(ctx, id, tab.BranchID, nil)
-			if err != nil && !errors.Is(err, engine.ErrUnsupported) {
+		if reader, ok := inspector.(engine.FileChangeInspector); ok {
+			if b.NativeSessionID != scope.NativeID || b.Ref.SessionID != scope.NativeID {
+				return nil, hub.ErrNotFound
+			}
+			callID := strings.TrimPrefix(b.ID, b.AttemptID+"/")
+			change.Changes, err = reader.FileChanges(ctx, scope, *b.Ref, callID)
+			if err != nil {
 				return nil, err
 			}
-			if reader, ok := inspector.(engine.FileChangeInspector); ok {
-				if b.NativeSessionID != scope.NativeID || b.Ref.SessionID != scope.NativeID {
-					return nil, hub.ErrNotFound
-				}
-				callID := strings.TrimPrefix(b.ID, b.AttemptID+"/")
-				change.Changes, err = reader.FileChanges(ctx, scope, *b.Ref, callID)
-				if err != nil {
-					return nil, err
-				}
-				if len(change.Changes) != 0 {
-					change.Path, change.Files = change.Changes[0].Path, len(change.Changes)
-				}
+			if len(change.Changes) != 0 {
+				change.Path, change.Files = change.Changes[0].Path, len(change.Changes)
 			}
 		}
-		return change, nil
 	}
-	return nil, hub.ErrNotFound
+	return change, nil
 }
 
 func (s *HubService) ReadWorkspaceFile(ctx context.Context, id string, selection WorkspaceReferenceSelection, offset int64) (WorkspaceResourceBody, error) {

@@ -39,7 +39,14 @@ func (p *NativePage) openToolDiff(binding workspaceTranscriptBinding, rowID stri
 	} else if block.Tool.Path != "" {
 		name = toolSearchQuery(filepath.Base(block.Tool.Path))
 	}
-	p.openToolResource(hub.WorkspaceTab{Kind: "tool-diff", Title: name + workspaceToolDiffSuffix, BranchID: binding.branch, URI: rowID, Cursor: block.History})
+	branch := p.transcriptToolBranch(tool)
+	if branch == "" {
+		if tool.hasRef {
+			return
+		}
+		branch = binding.branch
+	}
+	p.openToolResource(hub.WorkspaceTab{Kind: "tool-diff", Title: name + workspaceToolDiffSuffix, BranchID: branch, URI: rowID, Cursor: block.History})
 }
 
 // openWorkspaceToolDiffFile opens the current file of a diff tab's call.

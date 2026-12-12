@@ -95,7 +95,7 @@ func validRightPanelViewKind(kind string) bool {
 		return true
 	}
 	switch kind {
-	case "files", "file", "git", "git-file", "git-diff", "browser", "tasks", "task", "processes", "agents":
+	case "files", "file", "git", "git-file", "git-diff", "browser", "tasks", "task", "processes", "command-output", "agents":
 		return true
 	default:
 		return false

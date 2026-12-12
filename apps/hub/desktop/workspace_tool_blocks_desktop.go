@@ -322,9 +322,8 @@ func toolOutcomeText(status string) string {
 	return status
 }
 
-// toolReceiptText is a command whose output only the trace holds.
+// toolReceiptText summarizes a job receipt without displaying its JSON.
 func toolReceiptText(v product.ToolView) string {
-	text := "命令输出保存在原始记录中，完整输出请在轨迹中查看。"
 	status := ""
 	if v.Status != "" {
 		status = "状态：" + toolOutcomeText(v.Status)
@@ -335,10 +334,7 @@ func toolReceiptText(v product.ToolView) string {
 		}
 		status += "退出码 " + strconv.Itoa(*v.ExitCode)
 	}
-	if status != "" {
-		return status + "\n" + text
-	}
-	return text
+	return status
 }
 
 func firstLine(text string) string {
@@ -752,7 +748,12 @@ func (p *NativePage) buildToolDetail(c *ui.Context, row view.Message, block prod
 		ui.Text(c, "结果较长，这里只显示开头部分；完整内容见「完整输出」。").FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(c.Theme().TextMuted)
 	}
 	ui.Row(c).Label("Tool actions " + row.ID).FillWidth().Gap(8).Wrap().Children(func() {
-		kit.Button(c, "完整输出", kit.ButtonProps{Key: "tool-trace-jump", Kind: kit.Ghost, Icon: kiticon.External, Disabled: p.trace.loading, OnClick: func() { p.openToolFullOutput(binding, row.ID, tool) }}).Label("Inspect tool result " + row.ID)
+		traceLabel := "完整输出"
+		if v.Kind == engine.ToolCommand && v.OutputInTrace && binding.child == "" && block.Ref != nil && block.History != 0 && !block.Truncated && p.transcriptToolBranch(tool) != "" {
+			traceLabel = "调用记录"
+			kit.Button(c, "命令输出", kit.ButtonProps{Key: "command-output", Kind: kit.Ghost, Icon: kiticon.Terminal, OnClick: func() { p.openCommandOutput(binding, row.ID, tool) }}).Label("Open command output " + row.ID)
+		}
+		kit.Button(c, traceLabel, kit.ButtonProps{Key: "tool-trace-jump", Kind: kit.Ghost, Icon: kiticon.External, Disabled: p.trace.loading, OnClick: func() { p.openToolFullOutput(binding, row.ID, tool) }}).Label("Inspect tool result " + row.ID)
 		if v.Kind == engine.ToolEdit && (v.Diff != nil || (v.Files > 0 && block.Ref != nil)) && binding.child == "" {
 			kit.Button(c, "在右栏查看差异", kit.ButtonProps{Key: "tool-diff-jump", Kind: kit.Ghost, OnClick: func() { p.openToolDiff(binding, row.ID, tool) }}).Label("Open tool diff " + row.ID)
 		}

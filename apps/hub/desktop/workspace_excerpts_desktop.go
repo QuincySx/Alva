@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path/filepath"
 	"strings"
 
 	"github.com/QuincySx/Alva/apps/hub"
@@ -48,7 +47,7 @@ func (p *NativePage) buildWorkspaceExcerptButton(c *ui.Context, label string, ca
 			owner.problem = err.Error()
 			return
 		}
-		owner.captureWorkspaceComposerInputs([]string{filepath.Base(excerpt.Path) + " " + excerpt.Label + ".txt"}, func(ctx context.Context, scope hub.ComposerDraftScope, _ string) (hub.ComposerFile, error) {
+		owner.captureWorkspaceComposerInputs([]string{excerpt.Name()}, func(ctx context.Context, scope hub.ComposerDraftScope, _ string) (hub.ComposerFile, error) {
 			if scope.Kind != "session" || scope.ID != observed.ID {
 				return hub.ComposerFile{}, product.ErrExcerptScope
 			}
