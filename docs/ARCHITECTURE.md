@@ -40,6 +40,8 @@ Tool、Plugin、Middleware 各有独立职责；AgentLoop、Graph、EngineRuntim
 
 原生 `alva --live` 默认调用 L5 的 [coding.Install](../harness/coding/coding.go)。编程配方通过 Plugin 贡献提示词，根据宿主授权的工作区装配 [L4 文件工具](../extension/files/files.go)。CLI 仍负责工作区生命周期和权限审批，安全检查与子代理授权使用实际注册的工具实例。通用 `harness.NewBuilder` 不自动选择编程配方，桌面、Hub 和评测入口各自决定使用哪些工具和提示词。
 
+Hub 实时会话和各级原生子任务用 `harness.StreamingResponses` 替换默认的输出恢复插件。首个文本片段立即交给会话，停止或输出超限时保留已显示的部分，继续由用户决定。限流等错误直接交给既有的密钥轮换与路由回退策略，避免在模型中间件内再次尝试。独立 CLI 保留默认恢复策略。
+
 planning/interaction/utility 根包为普通工具能力，可以只用内存 SDK 与宿主绑定的小服务运行；引用输出由配置显式选择。计划写入与任务CRUD可分别安装，原生政策继续在 native/ 装配。
 各自 native/ 子包才组合共享会话插口、Guard 和持久证据；Hub 装配明确导入该适配，不把这些政策
 变成普通工具的前置条件。原生适配复用同一 schema/业务操作，保留 Plugin.Name、工具名与记录

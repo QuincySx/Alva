@@ -25,6 +25,8 @@ type reply struct {
 	Text []string
 	// Calls are requested after the text; the finish reason becomes tool use.
 	Calls []toolCall
+	// Length ends a Chat stream at its output limit.
+	Length bool
 	// Hold, when set, streams Text, signals Reached and then blocks. When Hold
 	// closes the stream continues with After and finishes normally; when the
 	// client goes away first the stream simply ends unfinished.
@@ -281,6 +283,9 @@ func (m *fakeModel) chat(r *http.Request, answer reply, send func(string, string
 		send("", jsonText(map[string]any{"id": "fake", "choices": []any{map[string]any{"index": 0, "delta": map[string]any{"content": text}, "finish_reason": nil}}}))
 	}
 	finish := "stop"
+	if answer.Length {
+		finish = "length"
+	}
 	if len(answer.Calls) > 0 {
 		finish = "tool_calls"
 		var calls []any

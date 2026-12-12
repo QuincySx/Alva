@@ -620,7 +620,7 @@ func (a *Application) buildAlvaRunnerFactory(config Config, dir string, connecti
 			if err != nil {
 				return nil, err
 			}
-			builder = harness.NewBuilder(model, agentLog)
+			builder = harness.NewBuilder(model, agentLog).Plugin(harness.StreamingResponses{})
 		}
 		builder.Workspace(request.Workspace)
 		generation := request.Generation.Clone()
@@ -841,7 +841,7 @@ func (a *Application) buildAlvaRunnerFactory(config Config, dir string, connecti
 			if compatibility != nil {
 				templates = compatibility.Templates()
 			}
-			factory, childErr := harness.NewNativeChildFactory(ctx, harness.NativeChildConfig{Repository: repository, Owner: request.OwnerID, ParentID: nativeID, Cwd: request.Workspace, Guard: guard, Bindings: childBindings, Locks: toolLocks, ToolTimeout: 30 * time.Second})
+			factory, childErr := harness.NewNativeChildFactory(ctx, harness.NativeChildConfig{Repository: repository, Owner: request.OwnerID, ParentID: nativeID, Cwd: request.Workspace, Guard: guard, Bindings: childBindings, Locks: toolLocks, ToolTimeout: 30 * time.Second, StreamResponses: true})
 			if childErr == nil {
 				var plugin *subagent.Plugin
 				plugin, childErr = subagent.New(subagent.Config{SessionID: nativeID, Factory: factory, Guard: guard, References: backend, Templates: templates, Timeout: 2 * time.Minute, MaxIterations: 16, MaxDepth: 3, MaxChildren: 8, MaxParallelModels: 2})

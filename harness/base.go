@@ -34,6 +34,15 @@ const (
 	PluginOutputLimitRecovery = "output-limit-recovery"
 )
 
+// StreamingResponses is for factories whose caller owns fallback and saves
+// live deltas. It replaces the buffering recovery plugin by name. Installing
+// no middleware here lets the first delta and the original failure reach the
+// engine without a hidden continuation or a second round of key rotation.
+type StreamingResponses struct{}
+
+func (StreamingResponses) Name() string                                    { return PluginOutputLimitRecovery }
+func (StreamingResponses) Register(context.Context, *core.Registrar) error { return nil }
+
 type Runner interface {
 	Run(context.Context, []wire.Message, func(abi.Event) error) error
 }

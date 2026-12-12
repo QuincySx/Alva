@@ -116,7 +116,7 @@ func TestActualHTTPProviderErrorsReachEngineClassification(t *testing.T) {
 				if err != nil {
 					return nil, err
 				}
-				return harness.NewBuilder(model, core.NewMemorySession(id)).Build(ctx)
+				return harness.NewBuilder(model, core.NewMemorySession(id)).Plugin(harness.StreamingResponses{}).Build(ctx)
 			})
 			want := engine.FailureExecution
 			switch status {

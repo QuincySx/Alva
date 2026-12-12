@@ -49,6 +49,8 @@ type NativeChildConfig struct {
 	Bindings             []ChildToolBinding
 	Locks                *core.ToolLockRegistry
 	ToolTimeout          time.Duration
+	// StreamResponses applies the same unbuffered policy to nested children.
+	StreamResponses bool
 }
 type NativeChildFactory struct{ config NativeChildConfig }
 
@@ -160,6 +162,9 @@ func (factory *NativeChildFactory) Prepare(ctx context.Context, request subagent
 		return child, &abi.SessionError{Operation: "bind child native plugins", SessionID: log.ID(), Err: err}
 	}
 	builder := NewBuilder(request.Model, log).Workspace(c.Cwd).SystemPrompt(request.Scope.SystemPrompt()).MaxIterations(request.Scope.MaxIterations()).MaxResponseBytes(1 << 20)
+	if c.StreamResponses {
+		builder.Plugin(StreamingResponses{})
+	}
 	builder.Middleware(subagent.ModelBudgetMiddleware{Budget: request.Budget}).Middleware(kernel.ToolTimeoutMiddleware{Timeout: c.ToolTimeout})
 	if c.Locks != nil {
 		builder.Middleware(core.ToolLockMiddleware{Registry: c.Locks})

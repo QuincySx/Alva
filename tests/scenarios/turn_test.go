@@ -70,6 +70,26 @@ func TestStreamingReplyShowsPartialTextThenFinalUsageAndCleansDeltas(t *testing.
 	}
 }
 
+func TestHubKeepsTruncatedReplyWithoutHiddenContinuation(t *testing.T) {
+	t.Parallel()
+	model := newFakeModel(t, provider.OpenAIChatKind,
+		reply{Text: []string{"the first part"}, Length: true, Input: 9, Usage: 3},
+		text("continued on request"),
+	)
+	h := openHub(t, liveConfig(t, model))
+	s := h.create("partial", "")
+	h.send(s.ID, "start here")
+	h.expect(s.ID, engine.Failed)
+	if r := lastReply(t, h.blocks(s.ID)); r.Text != "the first part" || model.calls() != 1 {
+		t.Fatalf("truncated reply %+v, model calls %d", r, model.calls())
+	}
+	h.send(s.ID, "continue explicitly")
+	h.expect(s.ID, engine.Succeeded)
+	if model.calls() != 2 || !model.request(2).typed("continue explicitly") {
+		t.Fatalf("unexpected continuation: %+v", model.all())
+	}
+}
+
 func TestStopMidReplyKeepsPartialTextAndTheUserCanContinue(t *testing.T) {
 	t.Parallel()
 	hold, reached := make(chan struct{}), make(chan struct{})
