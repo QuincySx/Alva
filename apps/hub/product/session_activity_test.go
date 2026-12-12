@@ -182,7 +182,7 @@ func TestSessionActivityOwnsEarlierVersionsAndCompletedChildrenProcesses(t *test
 			t.Fatalf("root owner misclassified: %+v", process)
 		}
 		tab, ok := process.OutputTab()
-		if !ok || (tab.JobPath[1] != 0) != (process.NativeSessionID == grandchild.ID()) {
+		if !ok || (tab.ChildPath[1] != 0) != (process.NativeSessionID == grandchild.ID()) {
 			t.Fatalf("missing or incorrect process path: %+v", tab)
 		}
 		tab.ID = "activity"
@@ -198,11 +198,11 @@ func TestSessionActivityOwnsEarlierVersionsAndCompletedChildrenProcesses(t *test
 		if _, err := f.s.WorkspaceResource(ctx, c.ID, wrong); err == nil {
 			t.Fatal("old process resolved to another version")
 		}
-		if tab.JobPath[1] != 0 {
+		if tab.ChildPath[1] != 0 {
 			for _, change := range []func(*hub.WorkspaceTab){
-				func(tab *hub.WorkspaceTab) { tab.JobPath[1]++ },
-				func(tab *hub.WorkspaceTab) { tab.JobPath[0] = 0 },
-				func(tab *hub.WorkspaceTab) { tab.JobPath = [8]uint64{} },
+				func(tab *hub.WorkspaceTab) { tab.ChildPath[1]++ },
+				func(tab *hub.WorkspaceTab) { tab.ChildPath[0] = 0 },
+				func(tab *hub.WorkspaceTab) { tab.ChildPath = [8]uint64{} },
 				func(tab *hub.WorkspaceTab) { tab.Cursor = 1 },
 				func(tab *hub.WorkspaceTab) { tab.Kind = "files" },
 			} {

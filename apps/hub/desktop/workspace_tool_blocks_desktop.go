@@ -765,12 +765,13 @@ func (p *NativePage) buildToolDetail(c *ui.Context, row view.Message, block prod
 	}
 	ui.Row(c).Label("Tool actions " + row.ID).FillWidth().Gap(8).Wrap().Children(func() {
 		traceLabel := "完整输出"
-		if v.Kind == engine.ToolCommand && v.OutputInTrace && binding.child == "" && block.Ref != nil && block.History != 0 && !block.Truncated && p.transcriptToolBranch(tool) != "" {
+		_, located := p.toolResourceLocation(binding, block, tool)
+		if v.Kind == engine.ToolCommand && v.OutputInTrace && located && block.Ref != nil && block.History != 0 && !block.Truncated {
 			traceLabel = "调用记录"
 			kit.Button(c, "命令输出", kit.ButtonProps{Key: "command-output", Kind: kit.Ghost, Icon: kiticon.Terminal, OnClick: func() { p.openCommandOutput(binding, row.ID, tool) }}).Label("Open command output " + row.ID)
 		}
 		kit.Button(c, traceLabel, kit.ButtonProps{Key: "tool-trace-jump", Kind: kit.Ghost, Icon: kiticon.External, Disabled: p.trace.loading, OnClick: func() { p.openToolFullOutput(binding, row.ID, tool) }}).Label("Inspect tool result " + row.ID)
-		if v.Kind == engine.ToolEdit && (v.Diff != nil || (v.Files > 0 && block.Ref != nil)) && binding.child == "" {
+		if v.Kind == engine.ToolEdit && located && (v.Diff != nil || (v.Files > 0 && block.Ref != nil)) {
 			kit.Button(c, "在右栏查看差异", kit.ButtonProps{Key: "tool-diff-jump", Kind: kit.Ghost, OnClick: func() { p.openToolDiff(binding, row.ID, tool) }}).Label("Open tool diff " + row.ID)
 		}
 		if v.Jump == product.ToolJumpFile {

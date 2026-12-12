@@ -21,12 +21,11 @@ const workspaceToolDiffSuffix = " 改动"
 // openToolDiff opens an edit call's diff as a right-pane tab. The tab is the
 // call's location (block ID and committed history sequence), so clicking
 // again focuses the same tab and a reopened window re-reads the same diff.
-// Sub-agent conversations have no such location and do not offer it.
 func (p *NativePage) openToolDiff(binding workspaceTranscriptBinding, rowID string, tool transcriptTool) {
 	block, shown := p.bindingBlock(binding, rowID)
 	current, known := p.bindingTool(binding, rowID)
-	if !p.transcriptBindingCurrent(binding) || binding.child != "" || binding.session != p.selected || binding.branch == "" ||
-		!shown || !known || current != tool || block.Tool == nil || block.Tool.Kind != engine.ToolEdit {
+	tab, located := p.toolResourceLocation(binding, block, tool)
+	if !shown || !known || current != tool || !located || block.Tool.Kind != engine.ToolEdit {
 		return
 	}
 	if p.Service.WorkspaceViews == nil {
@@ -39,14 +38,8 @@ func (p *NativePage) openToolDiff(binding workspaceTranscriptBinding, rowID stri
 	} else if block.Tool.Path != "" {
 		name = toolSearchQuery(filepath.Base(block.Tool.Path))
 	}
-	branch := p.transcriptToolBranch(tool)
-	if branch == "" {
-		if tool.hasRef {
-			return
-		}
-		branch = binding.branch
-	}
-	p.openToolResource(hub.WorkspaceTab{Kind: "tool-diff", Title: name + workspaceToolDiffSuffix, BranchID: branch, URI: rowID, Cursor: block.History})
+	tab.Kind, tab.Title = "tool-diff", name+workspaceToolDiffSuffix
+	p.openToolResource(tab)
 }
 
 // openWorkspaceToolDiffFile opens the current file of a diff tab's call.

@@ -43,12 +43,12 @@ type SessionProcess struct {
 // verified route cannot fall back to reading the root's output.
 func (j SessionProcess) OutputTab() (hub.WorkspaceTab, bool) {
 	tab := hub.WorkspaceTab{Kind: "command-output", Title: "进程输出", BranchID: j.BranchID, URI: j.Job.Status.Task.ID}
-	if tab.URI == "" || tab.BranchID == "" || !j.Job.Background || len(j.childPath) > len(tab.JobPath) ||
+	if tab.URI == "" || tab.BranchID == "" || !j.Job.Background || len(j.childPath) > len(tab.ChildPath) ||
 		(j.ChildSessionID != "") != (len(j.childPath) > 0) {
 		return hub.WorkspaceTab{}, false
 	}
 	for i, hop := range j.childPath {
-		tab.JobPath[i] = hop.LinkSequence
+		tab.ChildPath[i] = hop.LinkSequence
 	}
 	return tab, true
 }

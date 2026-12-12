@@ -389,11 +389,11 @@ func (p *NativePage) workspaceResourceSame(a, b hub.WorkspaceTab) bool {
 	if match := p.resourcePanels.view(a.Kind).match; match != nil && match(a, b) {
 		return true
 	}
-	if a.Kind == "tool-diff" && b.Kind == "tool-diff" {
+	if a.Kind == "tool-diff" && b.Kind == a.Kind && a.ChildPath[0] == 0 && b.ChildPath[0] == 0 {
 		return a.URI == b.URI // one diff tab per tool call, whichever branch opened it
 	}
-	if a.Kind == "command-output" && b.Kind == a.Kind {
-		return a.BranchID == b.BranchID && a.URI == b.URI && a.Cursor == b.Cursor && a.JobPath == b.JobPath
+	if (a.Kind == "command-output" || a.Kind == "tool-diff") && b.Kind == a.Kind {
+		return a.BranchID == b.BranchID && a.URI == b.URI && a.Cursor == b.Cursor && a.ChildPath == b.ChildPath
 	}
 	if a.Kind == "git-diff" && b.Kind == "git-diff" {
 		// Engine branches of the same task share its Git worktree.

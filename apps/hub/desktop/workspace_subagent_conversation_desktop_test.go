@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/QuincySx/Alva/apps/hub/product"
 	"github.com/QuincySx/Alva/integration/engine"
 	"github.com/QuincySx/Alva/integration/llm/provider"
+	"github.com/QuincySx/Alva/platform/storage"
 	"github.com/QuincySx/Alva/sdk/kernel/abi"
 	"github.com/QuincySx/Alva/sdk/llm/wire"
 	"github.com/egoist/mygo/ui"
@@ -140,6 +142,106 @@ func TestWorkspaceActivityOpensNestedConversationAndTraceWithoutLosingDraft(t *t
 	p.inspectActivityAgent(child.row, p.resources.epoch+1, false)
 	if p.subagentViewing() {
 		t.Fatal("expired activity opened a child")
+	}
+}
+
+func TestWorkspaceChildReviewsOnlyItsOwnWritesAndCommandOutput(t *testing.T) {
+	app := openSubagentApp(t)
+	ctx := t.Context()
+	s, err := app.Service.Create(ctx, "项目检查", t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	parent, err := app.Repository.Create(ctx, s.ID, "root", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := app.Store.BindNative(ctx, s.ID, s.ActiveBranchID, parent.ID()); err != nil {
+		t.Fatal(err)
+	}
+	const task = "修复配置并自测"
+	appendNative(t, parent, abi.SessionRecord{Kind: abi.RecordToolIntent, ToolIntent: &abi.ToolIntent{RunID: "run", Call: wire.ToolCall{ID: "check", Name: "agent", Arguments: json.RawMessage(`{"task":"修复配置并自测"}`)}}})
+	linked, err := app.Repository.CreateChild(ctx, s.ID, parent.ID(), "test-child", "run", "check", "child-scope")
+	if err != nil {
+		t.Fatal(err)
+	}
+	appendNative(t, linked.Session, abi.SessionRecord{Kind: abi.RecordConversation, Message: nativeMessage(wire.RoleUser, task)})
+	appendNative(t, parent, abi.SessionRecord{Kind: abi.RecordToolOutcome, ToolOutcome: &abi.ToolOutcome{RunID: "run", CallID: "check", Status: abi.OutcomeSucceeded, Result: wire.ToolResult{CallID: "check"}}})
+	// Identical tool IDs, file paths and job IDs deliberately refer to
+	// different writes and output under the two native owners.
+	for _, log := range []storage.Session{parent, linked.Session} {
+		call := func(id, name, arguments, result string) {
+			t.Helper()
+			appendNative(t, log,
+				abi.SessionRecord{Kind: abi.RecordToolIntent, ToolIntent: &abi.ToolIntent{RunID: "run", Call: wire.ToolCall{ID: id, Name: name, Arguments: json.RawMessage(arguments)}}},
+				abi.SessionRecord{Kind: abi.RecordToolOutcome, ToolOutcome: &abi.ToolOutcome{RunID: "run", CallID: id, Status: abi.OutcomeSucceeded, Result: wire.ToolResult{CallID: id, Content: []wire.ContentBlock{{Kind: wire.ContentText, Text: result}}}}})
+		}
+		call("save", "write", fmt.Sprintf(`{"path":"settings.go","edits":[{"old":"before","new":%q}]}`, log.ID()), `{"files":[{"path":"settings.go","status":"applied"}]}`)
+		_, err = app.Repository.PutArtifact(ctx, s.ID, log.ID(), storage.ArtifactInput{Kind: "shell-stdout", Name: "b001", MediaType: "application/json", Processing: "fixture", Text: true, Data: []byte(fmt.Sprintf(`{"text":"ok %s"}`, log.ID()))})
+		if err != nil {
+			t.Fatal(err)
+		}
+		call("test", "execute_shell", `{"command":"go test ./..."}`, `{"job_id":"b001","status":{"task":{"id":"b001","kind":"local_bash","tool_use_id":"test","status":"completed"},"exit_code":0,"Reaped":true,"OutputComplete":true}}`)
+	}
+	p := NewNativePage(app.Service)
+	p.ctx = ctx
+	p.selectSession(s.ID)
+	tester := ui.NewTester(workspaceStaticView(p), 1440, 960)
+	waitWorkspace(t, p, tester, func() bool { return p.detail.Session.ID == s.ID && !p.busy && !p.polling })
+	p.model.Draft = "对比两次写入"
+	p.openToolResource(hub.WorkspaceTab{Kind: "agents", Title: "后台 Agent", BranchID: s.ActiveBranchID})
+	waitWorkspace(t, p, tester, func() bool { return len(p.resources.activity.snapshot.Agents) == 1 })
+	connectionClick(t, tester, task)
+	connectionClick(t, tester, "查看子任务对话")
+	waitWorkspace(t, p, tester, func() bool {
+		child := p.subagentConversation(p.subagents.view)
+		return child != nil && len(child.tools) == 2
+	})
+	child := p.subagentConversation(p.subagents.view)
+	binding := p.subagentBinding(child.key)
+	const save, test = "subagent/test-child/save", "subagent/test-child/test"
+	check := func(id, kind string) hub.WorkspaceTab {
+		t.Helper()
+		waitWorkspace(t, p, tester, func() bool {
+			if p.resources.problem != "" {
+				t.Fatal(p.resources.problem)
+			}
+			tab := p.workspaceActiveResource()
+			return tab != nil && tab.Kind == kind && !p.resources.loading && (p.resources.page.ToolDiff != nil || p.resources.page.Command != nil)
+		})
+		tab := *p.workspaceActiveResource()
+		if tab.URI != id || tab.Cursor != child.tools[id].reference.Sequence || tab.ChildPath[0] == 0 || tab.ChildPath[0] != child.target.Path[0].LinkSequence {
+			t.Fatalf("wrong child location %+v", tab)
+		}
+		wrong := tab
+		wrong.ChildPath[0]++
+		if _, err := app.Service.WorkspaceResource(ctx, s.ID, wrong); err == nil || p.workspaceResourceSame(tab, wrong) {
+			t.Fatal("unrelated link opened the child record")
+		}
+		return tab
+	}
+	connectionClick(t, tester, "Tool activity "+save)
+	connectionClick(t, tester, "Open tool diff "+save)
+	diff := check(save, "tool-diff")
+	changes := p.resources.page.ToolDiff.Changes
+	if len(changes) != 1 || changes[0].Status != engine.ChangeApplied || len(changes[0].Fragments) != 1 || changes[0].Fragments[0].New != "test-child" {
+		t.Fatalf("unexpected child write %+v", changes)
+	}
+	connectionClick(t, tester, "Tool activity "+save)
+	connectionClick(t, tester, "Tool activity "+test)
+	connectionClick(t, tester, "Open command output "+test)
+	output := check(test, "command-output")
+	if text := p.resources.page.Command.Text(); !strings.Contains(text, "ok test-child") || strings.Contains(text, "root") {
+		t.Fatal(text)
+	}
+	connectionClick(t, tester, "返回主会话")
+	p.openToolDiff(binding, save, child.tools[save])
+	if p.subagentViewing() || p.model.Draft != "对比两次写入" || p.workspaceActiveResource().ID != output.ID {
+		t.Fatal("stale child action changed the active resource or parent draft")
+	}
+	reopened, err := app.Service.WorkspaceResource(ctx, s.ID, diff)
+	if err != nil || reopened.ToolDiff == nil || len(reopened.ToolDiff.Changes) != 1 || reopened.ToolDiff.Changes[0].Fragments[0].New != "test-child" {
+		t.Fatalf("child write did not reopen %+v %v", reopened, err)
 	}
 }
 

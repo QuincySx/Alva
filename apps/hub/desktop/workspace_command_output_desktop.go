@@ -20,12 +20,12 @@ import (
 func (p *NativePage) openCommandOutput(binding workspaceTranscriptBinding, rowID string, tool transcriptTool) {
 	block, shown := p.bindingBlock(binding, rowID)
 	current, known := p.bindingTool(binding, rowID)
-	branch := p.transcriptToolBranch(tool)
-	if !p.transcriptBindingCurrent(binding) || binding.child != "" || binding.session != p.selected || branch == "" ||
-		!shown || !known || current != tool || block.Tool == nil || block.Tool.Kind != engine.ToolCommand || !block.Tool.OutputInTrace || block.History == 0 || block.Ref == nil {
+	tab, located := p.toolResourceLocation(binding, block, tool)
+	if !shown || !known || current != tool || !located || block.Tool.Kind != engine.ToolCommand || !block.Tool.OutputInTrace || block.History == 0 || block.Ref == nil || block.Truncated {
 		return
 	}
-	p.openToolResource(hub.WorkspaceTab{Kind: "command-output", Title: "命令输出", BranchID: branch, URI: rowID, Cursor: block.History})
+	tab.Kind, tab.Title = "command-output", "命令输出"
+	p.openToolResource(tab)
 }
 
 // Only the history location and page cursors survive a tab switch. After is

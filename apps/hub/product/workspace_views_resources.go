@@ -151,26 +151,24 @@ func (s *HubService) WorkspaceResource(ctx context.Context, id string, tab hub.W
 	if err = (hub.WorkspaceView{SessionID: id, Tabs: []hub.WorkspaceTab{tab}, Active: tab.ID}).Validate(); err != nil {
 		return result, err
 	}
-	if tab.Kind == "command-output" {
-		result.Command, err = s.workspaceCommand(ctx, id, tab)
-		if err != nil {
-			return WorkspaceResourcePage{}, err
-		}
-		if err := ctx.Err(); err != nil {
-			return WorkspaceResourcePage{}, err
-		}
-		result.HighWater = result.Command.HighWater
-		return result, nil
-	}
 	detail, err := s.Store.Detail(ctx, id)
 	if err != nil {
 		return result, err
 	}
-	owned := false
-	for _, branch := range detail.Branches {
-		owned = owned || branch.ID == tab.BranchID
+	var branch hub.Branch
+	for _, candidate := range detail.Branches {
+		if candidate.ID == tab.BranchID {
+			branch = candidate
+			break
+		}
 	}
-	if !owned {
+	if branch.ID == "" && (tab.ChildPath[0] != 0 || tab.Kind == "command-output" && tab.Cursor == 0) {
+		branch, err = s.inspectionBranch(ctx, id, tab.BranchID, true)
+		if err != nil {
+			return result, err
+		}
+	}
+	if branch.ID == "" {
 		return result, hub.ErrNotFound
 	}
 	if hub.ValidWorkspacePluginKind(tab.Kind) {
@@ -190,8 +188,34 @@ func (s *HubService) WorkspaceResource(ctx context.Context, id string, tab hub.W
 	case "task":
 		result.Body, err = s.WorkspaceTask(ctx, id, tab.TeamID, tab.WorkerID, tab.TaskID, tab.TaskSequence, tab.Offset)
 		result.Body = workspaceResourceRange(result.Body, "task.json")
-	case "tool-diff":
-		result.ToolDiff, err = s.workspaceToolDiff(ctx, id, tab)
+	case "tool-diff", "command-output":
+		source := workspaceToolSource{scope: engine.InspectionScope{OwnerID: id, NativeID: branch.NativeSessionID}}
+		if tab.ChildPath[0] != 0 {
+			if source.scope.NativeID == "" {
+				return result, hub.ErrNotFound
+			}
+			var path []ChildHop
+			for _, link := range tab.ChildPath {
+				if link == 0 {
+					break
+				}
+				path = append(path, ChildHop{LinkSequence: link})
+			}
+			source.child, source.scope, err = s.followInspectionPath(ctx, id, branch, path)
+			if err != nil {
+				return result, err
+			}
+		}
+		if tab.Kind == "tool-diff" {
+			result.ToolDiff, err = s.workspaceToolDiff(ctx, source, tab)
+		} else if branch.Target.EngineID == applicationShellEngineID && source.scope.NativeID != "" {
+			result.Command, err = s.workspaceCommand(ctx, source, tab)
+			if err == nil {
+				result.HighWater = result.Command.HighWater
+			}
+		} else {
+			return result, hub.ErrNotFound
+		}
 	case "git", "browser", "processes", "agents":
 		// These tabs use their own content sources in the desktop.
 	case "files":
@@ -277,28 +301,53 @@ func (s *HubService) WorkspaceResource(ctx context.Context, id string, tab hub.W
 	return result, nil
 }
 
-// A tool tab keeps a block ID and a committed history position. Resolve
-// both within one bounded transcript window, including after a restart.
-func (s *HubService) workspaceToolBlock(ctx context.Context, id string, tab hub.WorkspaceTab, kind engine.ToolKind) (Block, error) {
-	if s.Transcripts == nil {
-		return Block{}, errors.New("transcript history is unavailable")
-	}
-	chunk, err := s.Transcripts.Around(ctx, id, tab.Cursor)
-	if err != nil {
-		return Block{}, err
+// A root block uses Hub history. A child block uses a single native event
+// reached through the parent's typed links, never the parent's timeline.
+type workspaceToolSource struct {
+	scope engine.InspectionScope
+	child engine.Inspector
+}
+
+func (s *HubService) workspaceToolBlock(ctx context.Context, source workspaceToolSource, tab hub.WorkspaceTab, kind engine.ToolKind) (Block, error) {
+	var chunk TranscriptChunk
+	if source.child != nil {
+		reader, err := eventInspector(source.child, nil)
+		if err != nil {
+			return Block{}, err
+		}
+		page, err := reader.Events(ctx, source.scope, engine.InspectionQuery{After: tab.Cursor - 1, Limit: 1})
+		if err != nil {
+			return Block{}, err
+		}
+		if page.First != tab.Cursor || page.Last != tab.Cursor || len(page.Events) != 1 || page.Events[0].Sequence != tab.Cursor {
+			return Block{}, hub.ErrNotFound
+		}
+		chunk.entries, _ = subagentEntries(source.scope.OwnerID, source.scope.NativeID, page)
+	} else {
+		if s.Transcripts == nil {
+			return Block{}, errors.New("transcript history is unavailable")
+		}
+		var err error
+		chunk, err = s.Transcripts.Around(ctx, source.scope.OwnerID, tab.Cursor)
+		if err != nil {
+			return Block{}, err
+		}
 	}
 	window := NewTranscriptWindow(0)
 	window.Reset(chunk)
 	for _, b := range window.Blocks() {
 		if b.ID == tab.URI && b.Kind == BlockKindTool && b.Tool != nil && b.Tool.Kind == kind {
+			if source.child != nil && (b.Ref == nil || b.Ref.SessionID != source.scope.NativeID || b.Ref.Sequence != tab.Cursor) {
+				return Block{}, hub.ErrNotFound
+			}
 			return b, nil
 		}
 	}
 	return Block{}, hub.ErrNotFound
 }
 
-func (s *HubService) workspaceToolDiff(ctx context.Context, id string, tab hub.WorkspaceTab) (*WorkspaceToolDiff, error) {
-	b, err := s.workspaceToolBlock(ctx, id, tab, engine.ToolEdit)
+func (s *HubService) workspaceToolDiff(ctx context.Context, source workspaceToolSource, tab hub.WorkspaceTab) (*WorkspaceToolDiff, error) {
+	b, err := s.workspaceToolBlock(ctx, source, tab, engine.ToolEdit)
 	if err != nil {
 		return nil, err
 	}
@@ -308,7 +357,10 @@ func (s *HubService) workspaceToolDiff(ctx context.Context, id string, tab hub.W
 		change.Diff = &diff
 	}
 	if b.Ref != nil && b.Ref.RecordID != "" && b.Ref.Sequence != 0 && s.Runtime != nil {
-		inspector, scope, err := s.inspectionTarget(ctx, id, tab.BranchID, nil)
+		inspector, scope := source.child, source.scope
+		if inspector == nil {
+			inspector, scope, err = s.inspectionTarget(ctx, scope.OwnerID, tab.BranchID, nil)
+		}
 		if err != nil && !errors.Is(err, engine.ErrUnsupported) {
 			return nil, err
 		}

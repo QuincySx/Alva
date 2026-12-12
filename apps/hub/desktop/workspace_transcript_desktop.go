@@ -460,6 +460,37 @@ func (p *NativePage) transcriptToolBranch(tool transcriptTool) string {
 	return ""
 }
 
+// toolResourceLocation keeps the two cursors separate. A parent row has a
+// product history position. A child row has a native sequence reachable
+// only through the committed parent links for that conversation.
+func (p *NativePage) toolResourceLocation(binding workspaceTranscriptBinding, block product.Block, tool transcriptTool) (hub.WorkspaceTab, bool) {
+	if !p.transcriptBindingCurrent(binding) || binding.session != p.selected || binding.branch == "" || block.ID == "" || block.Tool == nil {
+		return hub.WorkspaceTab{}, false
+	}
+	tab := hub.WorkspaceTab{URI: block.ID, Cursor: block.History}
+	if binding.child == "" {
+		tab.BranchID = p.transcriptToolBranch(tool)
+		if tab.BranchID == "" && !tool.hasRef && block.Tool.Kind == engine.ToolEdit {
+			tab.BranchID = binding.branch
+		}
+		return tab, tab.BranchID != "" && !p.subagentViewing()
+	}
+	child := p.subagentConversation(binding.child)
+	if child == nil || !child.located || p.subagents.view != binding.child || p.subagents.trace ||
+		child.target.SessionID != binding.session || child.target.BranchID == "" || len(child.target.Path) == 0 || len(child.target.Path) > len(tab.ChildPath) ||
+		block.Ref == nil || block.Ref.Sequence == 0 || block.History != block.Ref.Sequence || block.Ref.SessionID != child.row.ChildSessionID || block.NativeSessionID != child.row.ChildSessionID {
+		return hub.WorkspaceTab{}, false
+	}
+	tab.BranchID = child.target.BranchID
+	for i, hop := range child.target.Path {
+		if hop.LinkSequence == 0 {
+			return hub.WorkspaceTab{}, false
+		}
+		tab.ChildPath[i] = hop.LinkSequence
+	}
+	return tab, true
+}
+
 // inspectTranscriptTool switches the middle window to the trace of the tool's
 // own native branch and selects its step. The block's Turn and history
 // position bind the jump; a tool without a reference opens the branch tail.

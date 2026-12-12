@@ -31,34 +31,13 @@ type WorkspaceOutputLine struct {
 	Binary, Limited, Continued bool
 }
 
-func (s *HubService) workspaceCommand(ctx context.Context, id string, tab hub.WorkspaceTab) (*WorkspaceCommand, error) {
-	branch, err := s.inspectionBranch(ctx, id, tab.BranchID, tab.Cursor == 0)
-	if err != nil {
-		return nil, err
-	}
-	if branch.Target.EngineID != applicationShellEngineID {
-		return nil, hub.ErrNotFound
-	}
-	native := branch.NativeSessionID
-	if tab.JobPath[0] != 0 {
-		var path []ChildHop
-		for _, link := range tab.JobPath {
-			if link == 0 {
-				break
-			}
-			path = append(path, ChildHop{LinkSequence: link})
-		}
-		_, scope, err := s.followInspectionPath(ctx, id, branch, path)
-		if err != nil {
-			return nil, err
-		}
-		native = scope.NativeID
-	}
+func (s *HubService) workspaceCommand(ctx context.Context, source workspaceToolSource, tab hub.WorkspaceTab) (*WorkspaceCommand, error) {
+	id, native := source.scope.OwnerID, source.scope.NativeID
 	result := &WorkspaceCommand{After: uint64(tab.Offset)}
 	var status shell.Status
 	job := tab.URI
 	if tab.Cursor != 0 {
-		b, err := s.workspaceToolBlock(ctx, id, tab, engine.ToolCommand)
+		b, err := s.workspaceToolBlock(ctx, source, tab, engine.ToolCommand)
 		if err != nil {
 			return nil, err
 		}

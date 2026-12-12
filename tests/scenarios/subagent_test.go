@@ -3,6 +3,9 @@ package scenarios
 import (
 	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/QuincySx/Alva/apps/hub"
@@ -10,6 +13,75 @@ import (
 	"github.com/QuincySx/Alva/integration/engine"
 	"github.com/QuincySx/Alva/integration/llm/provider"
 )
+
+func TestDelegatedReadWriteBatchReopensFromChildHistory(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("before"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	model := newFakeModel(t, provider.OpenAIChatKind,
+		call("delegate", "agent", `{"task":"update the two files","tools":["read","write"],"timeout_ms":30000,"max_iterations":4}`),
+		call("view", "read", `{"path":"a.txt"}`),
+		call("save", "write", `{"files":[{"path":"a.txt","edits":[{"old":"before","new":"after"}]},{"path":"b.txt","content":"created"}]}`),
+		text("updated both files"), text("review the child changes"),
+	)
+	h := openHub(t, liveConfig(t, model))
+	s := h.create("delegate write", dir)
+	if err := h.app.Store.SetSubagentsEnabled(ctx, s.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.service().SetPermissionPolicy(ctx, s.ID, hub.PermissionFull, true); err != nil {
+		t.Fatal(err)
+	}
+	h.send(s.ID, "delegate a file update")
+	h.expect(s.ID, engine.Succeeded)
+	if model.calls() != 5 {
+		t.Fatalf("parent and child made %d model requests", model.calls())
+	}
+	for i := 1; i <= 5; i++ {
+		names := checkFileContract(t, model.request(i))
+		if i >= 2 && i <= 4 && (slices.Contains(names, "list_directory") || slices.Contains(names, "search_files")) {
+			t.Fatalf("child acquired ungranted workspace tools: %v", names)
+		}
+	}
+	for name, want := range map[string]string{"a.txt": "after", "b.txt": "created"} {
+		if got, err := os.ReadFile(filepath.Join(dir, name)); err != nil || string(got) != want {
+			t.Fatalf("%s = %q, %v", name, got, err)
+		}
+	}
+	h.reopen()
+	activity, err := h.service().SessionActivity(ctx, s.ID)
+	if err != nil || len(activity.Agents) != 1 {
+		t.Fatalf("missing child after restart: %+v, %v", activity, err)
+	}
+	target, ok := activity.Agents[0].ActivityTarget()
+	if !ok || len(target.Path) != 1 {
+		t.Fatal("missing child link")
+	}
+	chunk, err := h.service().SubagentTranscripts.Tail(ctx, target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	window := product.NewTranscriptWindow(0)
+	window.Reset(chunk)
+	b := toolBlock(t, window.Blocks(), "save")
+	tab := hub.WorkspaceTab{ID: "changes", Kind: "tool-diff", BranchID: target.BranchID, URI: b.ID, Cursor: b.History}
+	tab.ChildPath[0] = target.Path[0].LinkSequence
+	page, err := h.service().WorkspaceResource(ctx, s.ID, tab)
+	if err != nil || page.ToolDiff == nil || len(page.ToolDiff.Changes) != 2 {
+		t.Fatalf("missing child review %+v, %v", page.ToolDiff, err)
+	}
+	for i, change := range page.ToolDiff.Changes {
+		if change.Status != engine.ChangeApplied || len(change.Fragments) != 1 || change.Fragments[0].Whole != (i == 1) {
+			t.Fatalf("unexpected child write %+v", change)
+		}
+	}
+	if model.calls() != 5 {
+		t.Fatal("review replayed the child")
+	}
+}
 
 func TestDelegatedChildResultReturnsToTheParentAndTheTraceLinksIt(t *testing.T) {
 	t.Parallel()
