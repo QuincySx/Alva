@@ -44,7 +44,7 @@ func (t fileTool) Name() string { return t.kind }
 func (t fileTool) Description() string {
 	switch t.kind {
 	case "write":
-		return "For targeted changes use path and edits: [{old, new}]. Match exact, unique, non-overlapping text in the original; all=true replaces every occurrence. For new files or full rewrites use path and content. Use workspace-relative paths. For multiple files pass files (one entry per path). Each file is atomic. On failure check applied/failed/skipped before retrying."
+		return "Use a workspace-relative path with exactly one of edits or content. Use edits [{old, new}] for one or more exact, non-overlapping replacements in the original. Each old must match once unless all=true. Use content for new files or full rewrites. For multiple files pass files alone, one such entry per path. Each file is atomic. On failure check applied/failed/skipped before retrying."
 	case "read", "read_file":
 		return fmt.Sprintf("Read a UTF-8 workspace file by relative path (up to %d bytes or %d lines). Returns text and a snapshot reference. Continue with start_line from next_line or offset from next_offset. Use only one pagination mode.", maxReadBytes, maxReadLines)
 	case "write_file":

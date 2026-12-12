@@ -1,0 +1,123 @@
+package scenarios
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/integration/engine"
+	"github.com/QuincySx/Alva/integration/llm/provider"
+)
+
+// Inspect the actual provider payload, after all plugins and protocol conversion.
+func checkFileContract(t *testing.T, request modelRequest) {
+	t.Helper()
+	type schema struct {
+		Properties map[string]struct {
+			Items *schema `json:"items"`
+		} `json:"properties"`
+	}
+	type definition struct {
+		Name       string
+		Parameters schema
+		Input      schema `json:"input_schema"`
+	}
+	var body struct {
+		Tools []struct {
+			definition
+			Function *definition
+		}
+	}
+	if err := json.Unmarshal(request.Body, &body); err != nil {
+		t.Fatal(err)
+	}
+	counts := map[string]int{}
+	for _, tool := range body.Tools {
+		name, params := tool.Name, tool.Input
+		if f := tool.Function; f != nil {
+			name, params = f.Name, f.Parameters
+		}
+		counts[name]++
+		switch name {
+		case "edit", "read_file", "read_files", "write_file", "write_files", "edit_file", "edit_files", "apply_patch":
+			t.Fatalf("unexpected second file API %q in provider request", name)
+		case "read":
+			if _, ok := params.Properties["path"]; !ok {
+				t.Fatal("read missing path")
+			}
+		case "write":
+			entry := params.Properties["files"].Items
+			if entry == nil || len(params.Properties) != 4 || len(entry.Properties) != 3 {
+				t.Fatalf("unexpected write schema %+v", params)
+			}
+			for _, shape := range []*schema{&params, entry} {
+				for _, key := range []string{"path", "content", "edits"} {
+					if _, ok := shape.Properties[key]; !ok {
+						t.Fatalf("write missing %q", key)
+					}
+				}
+				edits := shape.Properties["edits"].Items
+				if edits == nil {
+					t.Fatal("write.edits missing items")
+				}
+				for _, key := range []string{"old", "new"} {
+					if _, ok := edits.Properties[key]; !ok {
+						t.Fatalf("write.edits missing %q", key)
+					}
+				}
+			}
+		}
+	}
+	if counts["read"] != 1 || counts["write"] != 1 || counts["execute_shell"] != 0 {
+		t.Fatalf("unexpected default tools %v", counts)
+	}
+}
+
+func TestHubNativeReadWriteContractAndMixedBatch(t *testing.T) {
+	t.Parallel()
+	for _, kind := range []provider.Kind{provider.OpenAIChatKind, provider.AnthropicKind} {
+		t.Run(string(kind), func(t *testing.T) {
+			dir := t.TempDir()
+			if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("red\nblue\n"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			model := newFakeModel(t, kind,
+				call("read-a", "read", `{"path":"a.txt"}`),
+				call("group", "write", `{"files":[{"path":"a.txt","edits":[{"old":"red","new":"绿"},{"old":"blue","new":"cyan"}]},{"path":"b.txt","content":"fresh"},{"path":"c.txt","edits":[{"old":"missing","new":"x"}]},{"path":"d.txt","content":"never"}]}`),
+				text("review the partial batch"),
+			)
+			h := openHub(t, liveConfig(t, model))
+			s := h.create("file contract", dir)
+			if err := h.service().SetPermissionPolicy(t.Context(), s.ID, hub.PermissionFull, true); err != nil {
+				t.Fatal(err)
+			}
+			h.send(s.ID, "change selected files")
+			h.expect(s.ID, engine.Succeeded)
+			if model.calls() != 3 {
+				t.Fatalf("unexpected model requests %d", model.calls())
+			}
+			for _, r := range model.all() {
+				checkFileContract(t, r)
+			}
+			for name, want := range map[string]string{"a.txt": "绿\ncyan\n", "b.txt": "fresh"} {
+				if got, err := os.ReadFile(filepath.Join(dir, name)); err != nil || string(got) != want {
+					t.Fatalf("%s got %q, %v", name, got, err)
+				}
+			}
+			for _, name := range []string{"c.txt", "d.txt"} {
+				if _, err := os.Stat(filepath.Join(dir, name)); !os.IsNotExist(err) {
+					t.Fatalf("unexpected write to %s: %v", name, err)
+				}
+			}
+			result := model.request(3).toolResults()["group"]
+			for _, word := range []string{"applied", "failed", "skipped"} {
+				if !strings.Contains(result, word) {
+					t.Fatalf("missing %q in write receipt %s", word, result)
+				}
+			}
+		})
+	}
+}
