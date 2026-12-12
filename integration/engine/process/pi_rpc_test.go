@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/QuincySx/Alva/integration/engine"
@@ -449,6 +450,39 @@ func TestPiRPCMissingBridgeAndForeignStateCannotSubmitPrompt(t *testing.T) {
 		})
 	}
 }
+func TestPiRPCSettledTailDrainsBothReadersBeforeReap(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		conn := &piConnection{frames: make(chan json.RawMessage, 1)}
+		run := &piRun{connection: conn}
+		stderr := make(chan struct{})
+		start := time.Now()
+		// Stdout EOF can arrive while stderr is still writing its journal.
+		close(conn.frames)
+		time.AfterFunc(1300*time.Millisecond, func() { close(stderr) })
+		forced, err := run.drainSettled(t.Context(), stderr, start.Add(2*time.Second))
+		if err != nil || forced || time.Since(start) != 1300*time.Millisecond {
+			t.Fatalf("returned before both readers completed: %v %v %v", time.Since(start), forced, err)
+		}
+	})
+	synctest.Test(t, func(t *testing.T) {
+		conn := &piConnection{frames: make(chan json.RawMessage, 1)}
+		run := &piRun{connection: conn}
+		stderr := make(chan struct{})
+		close(stderr)
+		// A late native error inside the exit budget must still fail the run.
+		time.AfterFunc(1150*time.Millisecond, func() {
+			if err := conn.enqueue(json.RawMessage(`{"type":"extension_error"}`)); err != nil {
+				t.Error(err)
+			}
+			close(conn.frames)
+		})
+		forced, err := run.drainSettled(t.Context(), stderr, time.Now().Add(2*time.Second))
+		if forced || err == nil || !strings.Contains(err.Error(), "Pi extension failed") || conn.queuedBytes != 0 {
+			t.Fatalf("late native error lost: %v %v", forced, err)
+		}
+	})
+}
+
 func TestPiRPCNativeProtocolFailureCannotBecomeSuccess(t *testing.T) {
 	t.Parallel()
 	for _, mode := range []string{"bad-nonce", "native-error", "after-settled"} {

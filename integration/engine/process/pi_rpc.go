@@ -139,8 +139,10 @@ func (a *Adapter) executePiRPC(parent context.Context, request engine.Request, s
 	run.connection = newPiConnection(proc, j)
 	cleanup := runCleanup{adapter: a, proc: proc, result: &run.cleanupErr}
 	defer cleanup.closeOnReturn()
-	stderrDone := make(chan error, 1)
+	stderrDone := make(chan struct{})
+	var stderrErr error
 	go func() {
+		defer close(stderrDone)
 		err := owned.ReadLines(proc.Stderr, 1<<20, func(line owned.StreamLine) error {
 			if line.Truncated {
 				return errors.New("Pi stderr record exceeds 1 MiB")
@@ -151,7 +153,7 @@ func (a *Adapter) executePiRPC(parent context.Context, request engine.Request, s
 			run.connection.fail(err)
 			proc.BeginClose()
 		}
-		stderrDone <- err
+		stderrErr = err
 	}()
 	watchDone, watchJoined := make(chan struct{}), make(chan struct{})
 	go func() {
@@ -264,36 +266,12 @@ func (a *Adapter) executePiRPC(parent context.Context, request engine.Request, s
 			}
 		}
 	}
+	forced := false
+	// Share the existing two-second budget between the tail and natural exit.
+	exitDeadline := time.Now().Add(2 * time.Second)
 	if runErr == nil && run.mapper.done {
-		// RPC is long-lived. Close input after the native result, while still
-		// checking queued/tail execution records before releasing this owner.
 		_ = proc.Stdin.Close()
-		grace := time.NewTimer(time.Second)
-	tail:
-		for {
-			select {
-			case frame, ok := <-run.connection.frames:
-				run.connection.releaseFrame(frame)
-				if !ok {
-					break tail
-				}
-				if err := run.handle(frame); err != nil {
-					runErr = err
-					break tail
-				}
-			case resolved := <-run.resolutions:
-				if err := run.resolve(resolved); err != nil {
-					runErr = err
-					break tail
-				}
-			case <-grace.C:
-				break tail
-			case <-ctx.Done():
-				runErr = ctx.Err()
-				break tail
-			}
-		}
-		grace.Stop()
+		forced, runErr = run.drainSettled(ctx, stderrDone, exitDeadline)
 	}
 	if ctx.Err() != nil {
 		<-watchJoined
@@ -322,10 +300,8 @@ drained:
 	if run.mapper.pending != "" && !(ctx.Err() != nil && run.mapper.piAborted) {
 		runErr = errors.Join(runErr, errors.New(run.mapper.pending))
 	}
-	forced := false
-	if runErr == nil && run.mapper.done {
-		_ = proc.Stdin.Close()
-		natural, stop := context.WithTimeout(context.Background(), time.Second)
+	if runErr == nil && run.mapper.done && !forced {
+		natural, stop := context.WithTimeout(ctx, min(time.Second, time.Until(exitDeadline)))
 		waitErr := proc.Wait(natural)
 		stop()
 		forced = waitErr != nil && pureCancellation(waitErr)
@@ -340,7 +316,7 @@ drained:
 		return errors.Join(runErr, cleanupErr, errors.New("Pi process physical cleanup remains incomplete"))
 	}
 	<-run.connection.readDone
-	stderrErr := <-stderrDone
+	<-stderrDone
 	if ctx.Err() == nil && !(forced && errors.Is(stderrErr, os.ErrClosed)) {
 		runErr = errors.Join(runErr, stderrErr)
 	}
@@ -377,4 +353,39 @@ drained:
 	}
 	return run.event(engine.Event{Kind: engine.Completed, Outcome: outcome, Usage: &run.mapper.usage, Reference: run.reference()})
 }
+
+// Wait closes both pipes as soon as it observes the leader's exit. Drain
+// them first, including any events sent after agent_settled. A long-lived RPC
+// host may stay open; after terminating it, still consume the bounded queue.
+func (r *piRun) drainSettled(ctx context.Context, stderrDone <-chan struct{}, deadline time.Time) (bool, error) {
+	timer := time.NewTimer(time.Until(deadline))
+	defer timer.Stop()
+	frames, forced := r.connection.frames, false
+	for frames != nil || stderrDone != nil {
+		select {
+		case frame, ok := <-frames:
+			if !ok {
+				frames = nil
+				continue
+			}
+			r.connection.releaseFrame(frame)
+			if err := r.handle(frame); err != nil {
+				return forced, err
+			}
+		case <-stderrDone:
+			stderrDone = nil
+		case resolved := <-r.resolutions:
+			if err := r.resolve(resolved); err != nil {
+				return forced, err
+			}
+		case <-timer.C:
+			forced = true
+			r.connection.proc.BeginClose()
+		case <-ctx.Done():
+			return forced, ctx.Err()
+		}
+	}
+	return forced, nil
+}
+
 func mustJSON(value any) string { data, _ := json.Marshal(value); return string(data) }
