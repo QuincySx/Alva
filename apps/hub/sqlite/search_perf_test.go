@@ -97,7 +97,7 @@ func TestMessageSearchStaysBoundedOnALargeSyntheticHistory(t *testing.T) {
 			}
 		}
 		elapsed := time.Since(started)
-		t.Logf("%s: %d batches of 2048 sequences in %v (%.0f messages/s), slowest batch %v", stage, batches, elapsed.Round(time.Millisecond), float64(messages)/elapsed.Seconds(), slowest.Round(time.Millisecond))
+		t.Logf("%s: %d batches of up to 2048 sequences in %v (%.0f messages/s), slowest batch %v", stage, batches, elapsed.Round(time.Millisecond), float64(messages)/elapsed.Seconds(), slowest.Round(time.Millisecond))
 		if slowest > 3*time.Second {
 			t.Fatalf("one %s batch held the write connection for %v", stage, slowest)
 		}

@@ -3,7 +3,6 @@ package sqlite
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"strings"
 	"unicode"
 )
@@ -101,43 +100,4 @@ func indexCJK(ctx context.Context, tx *sql.Tx, seq int64, text string) error {
 	}
 	_, err = tx.ExecContext(ctx, `INSERT INTO hub_message_cjk_fts(rowid,body) VALUES(?,?)`, seq, body)
 	return err
-}
-
-// catchUpCJK adds the indexed messages with sequences in (from, upper] to the
-// CJK index: history the trigram pass indexed before this index existed, or
-// that an older binary indexed without it. It reads hub_message_index and the
-// messages' text and changes neither.
-func catchUpCJK(ctx context.Context, tx *sql.Tx, from, upper int64) error {
-	rows, err := tx.QueryContext(ctx, `SELECT m.seq,m.session,`+messageText+` FROM hub_message_index m JOIN hub_events e ON e.seq=m.seq WHERE m.seq>? AND m.seq<=? ORDER BY m.seq`, from, upper)
-	if err != nil {
-		return err
-	}
-	var found []backfillRow
-	for rows.Next() {
-		var row backfillRow
-		var text sql.NullString
-		if err = rows.Scan(&row.seq, &row.session, &text); err != nil {
-			break
-		}
-		if text.Valid {
-			row.text = text.String
-			found = append(found, row)
-		}
-	}
-	if err = errors.Join(err, rows.Err(), rows.Close()); err != nil {
-		return err
-	}
-	live := liveSessions{}
-	for _, row := range found {
-		ok, err := live.ordinary(ctx, tx, row.session)
-		if err != nil {
-			return err
-		}
-		if ok {
-			if err = indexCJK(ctx, tx, row.seq, row.text); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
 }

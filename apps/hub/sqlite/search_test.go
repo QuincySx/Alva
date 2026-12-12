@@ -441,6 +441,94 @@ func TestMessageSearchMarksSessionsOfArchivedConversationTabs(t *testing.T) {
 	}
 }
 
+func TestMessageBackfillYieldsWriterOnDenseHistoryAndResumesBothIndexes(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	s := newStore(t)
+	session, err := s.CreateSession(ctx, "密集历史", t.TempDir(), target("alva"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	claim, err := s.BeginComposerTurn(ctx, session.ID, "", hub.ComposerTurnInput{Prompt: "开始", UserText: "开始"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const messages = 550
+	want := indexRows(t, s, session.ID) + messages
+	if err := s.transaction(ctx, func(tx *sql.Tx) error {
+		for i := range messages {
+			event := engine.Event{Kind: engine.Message, ID: fmt.Sprint("m", i), Text: fmt.Sprintf("消息 %d", i)}
+			data, err := body(hub.HistoryEntry{SessionID: session.ID, TurnID: claim.Turn.ID, AttemptID: claim.Attempt.ID, Time: now(), Event: event})
+			if err != nil {
+				return err
+			}
+			if _, err = tx.Exec(`INSERT INTO hub_events(session,turn,attempt,data) VALUES(?,?,?,?)`, session.ID, claim.Turn.ID, claim.Attempt.ID, data); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	check := func() {
+		t.Helper()
+		var scanned uint64
+		for i := range 5 {
+			p, err := s.BackfillMessageIndex(ctx, 2048)
+			if err != nil || p.Scanned <= scanned || (i == 0 && p.Done) {
+				t.Fatalf("dense batch %d did not yield and advance: %+v, %v", i, p, err)
+			}
+			scanned = p.Scanned
+			if p.Done {
+				if p.Scanned != p.Total || indexRows(t, s, session.ID) != want || cjkRows(t, s, session.ID) != want {
+					t.Fatalf("lost or duplicated an indexed message at %+v", p)
+				}
+				return
+			}
+		}
+		t.Fatal("index did not catch up")
+	}
+	check()
+	dropMessageIndex(t, s.db, cjkIndexTables...)
+	if err := s.transaction(ctx, func(tx *sql.Tx) error { return messageSearchSchema(ctx, tx) }); err != nil {
+		t.Fatal(err)
+	}
+	check()
+}
+
+func TestMessageBackfillPausesBeforeExceedingTheTextBudget(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	s := newStore(t)
+	session, err := s.CreateSession(ctx, "大段文本", t.TempDir(), target("alva"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The history remains after soft deletion. It counts against the
+	// in-memory text budget, but must never reach the FTS tables.
+	// Each event fits the product's 128 KiB metadata cap. The eleventh
+	// message belongs to the next transaction.
+	text := strings.Repeat("x", 100<<10)
+	for range 11 {
+		data, err := body(hub.HistoryEntry{SessionID: session.ID, Event: engine.Event{Kind: engine.Message, Text: text}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = s.db.ExecContext(ctx, `INSERT INTO hub_events(session,data) VALUES(?,?)`, session.ID, data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err = s.DeleteSession(ctx, session.ID); err != nil {
+		t.Fatal(err)
+	}
+	for _, through := range []uint64{10, 11} {
+		p, err := s.BackfillMessageIndex(ctx, 2048)
+		if err != nil || p.Scanned != through || p.Done != (through == 11) || indexRows(t, s, session.ID) != 0 {
+			t.Fatalf("expected a text boundary after %d: %+v, %v", through, p, err)
+		}
+	}
+}
+
 func TestMessageBackfillIndexesExistingHistoryResumablyWithoutChangingIt(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

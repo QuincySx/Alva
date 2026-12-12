@@ -42,6 +42,11 @@ const (
 	messageSearchBatch      = 64
 	// maxBackfillEvents bounds one backfill transaction.
 	maxBackfillEvents = 8192
+	// A dense run of messages costs much more than the same number of
+	// tool events. Yield the writer after either limit. The first message
+	// always makes progress, even if it alone exceeds the byte budget.
+	backfillMessageLimit = 256
+	backfillTextBudget   = 1 << 20
 	// messagePurgeBound bounds the index rows one transaction removes for a
 	// soft-deleted session; the rest is purged by later backfill passes, and
 	// searches skip deleted sessions regardless.
@@ -65,22 +70,10 @@ func messageSearchSchema(ctx context.Context, tx *sql.Tx) error {
 const messageText = `CASE json_extract(e.data,'$.event.kind') WHEN 'message' THEN json_extract(e.data,'$.event.text') WHEN 'input_delivered' THEN json_extract(e.data,'$.event.text') WHEN '' THEN CASE WHEN json_extract(e.data,'$.timeline') IS NULL THEN json_extract(e.data,'$.input') END END`
 const messageRole = `CASE json_extract(e.data,'$.event.kind') WHEN 'message' THEN 'assistant' ELSE 'user' END`
 
-// indexMessage adds one committed message to both indexes inside the caller's
-// transaction, so the rows commit or roll back with the message itself. Only
-// ordinary sessions are indexed: Worker and companion sessions are never
-// search results. A message already in hub_message_index (an older binary
-// indexed it without the CJK index) still gets its CJK row.
-func indexMessage(ctx context.Context, tx *sql.Tx, seq int64, session, turn string, role hub.MessageRole, text string, at int64) error {
-	if strings.TrimSpace(text) == "" {
-		return nil
-	}
-	var ordinary int
-	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM hub_sessions WHERE id=? AND `+ordinarySessionFilter, session).Scan(&ordinary); err != nil {
-		return err
-	}
-	if ordinary != 1 {
-		return nil
-	}
+// indexOrdinaryMessage writes both indexes after the caller has checked
+// session visibility in this transaction. A message present in the trigram
+// index before the CJK upgrade still gets its CJK row.
+func indexOrdinaryMessage(ctx context.Context, tx *sql.Tx, seq int64, session, turn string, role hub.MessageRole, text string, at int64) error {
 	result, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO hub_message_index(seq,session,turn,role,time) VALUES(?,?,?,?,?)`, seq, session, turn, string(role), at)
 	if err != nil {
 		return err
@@ -106,7 +99,11 @@ func indexInserted(ctx context.Context, tx *sql.Tx, inserted sql.Result, session
 	if err != nil {
 		return err
 	}
-	return indexMessage(ctx, tx, seq, session, turn, role, text, at)
+	ordinary, err := liveSessions{}.ordinary(ctx, tx, session)
+	if err != nil || !ordinary {
+		return err
+	}
+	return indexOrdinaryMessage(ctx, tx, seq, session, turn, role, text, at)
 }
 
 // purgeSessionMessages removes at most bound messages of one session from
@@ -203,57 +200,31 @@ func (s *Store) BackfillMessageIndex(ctx context.Context, maxEvents int) (progre
 		if err := tx.QueryRowContext(ctx, `SELECT coalesce(max(seq),0) FROM hub_events`).Scan(&total); err != nil {
 			return err
 		}
-		if cjk < scanned {
-			upper := min(scanned, cjk+int64(maxEvents))
-			progress = hub.MessageIndexProgress{Scanned: uint64(upper), Total: uint64(max(total, 0)), Done: upper >= total}
-			if err := catchUpCJK(ctx, tx, cjk, upper); err != nil {
-				return err
-			}
-			_, err := tx.ExecContext(ctx, `UPDATE hub_message_cjk_state SET scanned=? WHERE id=1`, upper)
-			return err
+		catchUp := cjk < scanned
+		from, limit := scanned, total
+		if catchUp {
+			from, limit = cjk, scanned
 		}
-		upper := min(total, scanned+int64(maxEvents))
-		progress = hub.MessageIndexProgress{Scanned: uint64(max(upper, 0)), Total: uint64(max(total, 0)), Done: upper >= total}
-		if upper <= scanned {
-			return nil
-		}
-		rows, err := tx.QueryContext(ctx, `SELECT e.seq,e.session,coalesce(e.turn,''),`+messageRole+`,`+messageText+`,coalesce(json_extract(e.data,'$.time'),0) FROM hub_events e WHERE e.seq>? AND e.seq<=? AND json_extract(e.data,'$.event.kind') IN ('message','input_delivered','') ORDER BY e.seq`, scanned, upper)
-		if err != nil {
-			return err
-		}
-		var found []backfillRow
-		for rows.Next() {
-			var row backfillRow
-			var text sql.NullString
-			var role string
-			if err = rows.Scan(&row.seq, &row.session, &row.turn, &role, &text, &row.at); err != nil {
-				break
-			}
-			if text.Valid && strings.TrimSpace(text.String) != "" {
-				row.role, row.text = hub.MessageRole(role), text.String
-				found = append(found, row)
-			}
-		}
-		if err = errors.Join(err, rows.Err(), rows.Close()); err != nil {
-			return err
-		}
-		live := liveSessions{}
-		for _, row := range found {
-			ok, err := live.ordinary(ctx, tx, row.session)
+		upper := min(limit, from+int64(maxEvents))
+		if upper > from {
+			var err error
+			upper, err = backfillMessages(ctx, tx, from, upper, catchUp)
 			if err != nil {
 				return err
 			}
-			if !ok {
-				continue
-			}
-			if err = indexMessage(ctx, tx, row.seq, row.session, row.turn, row.role, row.text, row.at); err != nil {
-				return err
-			}
+		}
+		progress = hub.MessageIndexProgress{Scanned: uint64(max(upper, 0)), Total: uint64(max(total, 0)), Done: upper >= total}
+		if upper <= from {
+			return nil
+		}
+		if catchUp {
+			_, err := tx.ExecContext(ctx, `UPDATE hub_message_cjk_state SET scanned=? WHERE id=1`, upper)
+			return err
 		}
 		if _, err = tx.ExecContext(ctx, `UPDATE hub_message_index_state SET scanned=? WHERE id=1`, upper); err != nil {
 			return err
 		}
-		// indexMessage wrote the CJK rows of this range too.
+		// Both indexes were written through the same sequence.
 		_, err = tx.ExecContext(ctx, `UPDATE hub_message_cjk_state SET scanned=max(scanned,?) WHERE id=1`, upper)
 		return err
 	})
@@ -261,6 +232,67 @@ func (s *Store) BackfillMessageIndex(ctx context.Context, maxEvents int) (progre
 		s.messagesPurged.Store(true)
 	}
 	return progress, err
+}
+
+// backfillMessages returns the last sequence examined, including gaps
+// containing only non-message events. Only advance past text that was
+// processed or deliberately excluded by the visibility check.
+func backfillMessages(ctx context.Context, tx *sql.Tx, from, upper int64, catchUp bool) (int64, error) {
+	query := `SELECT e.seq,e.session,coalesce(e.turn,''),` + messageRole + `,` + messageText + `,coalesce(json_extract(e.data,'$.time'),0)
+		FROM hub_events e WHERE e.seq>? AND e.seq<=? AND json_extract(e.data,'$.event.kind') IN ('message','input_delivered','') ORDER BY e.seq`
+	if catchUp {
+		query = `SELECT m.seq,m.session,m.turn,m.role,` + messageText + `,m.time
+			FROM hub_message_index m JOIN hub_events e ON e.seq=m.seq WHERE m.seq>? AND m.seq<=? ORDER BY m.seq`
+	}
+	rows, err := tx.QueryContext(ctx, query, from, upper)
+	if err != nil {
+		return 0, err
+	}
+	var found []backfillRow
+	remaining := backfillTextBudget
+	for rows.Next() {
+		var row backfillRow
+		var text sql.NullString
+		if err = rows.Scan(&row.seq, &row.session, &row.turn, &row.role, &text, &row.at); err != nil {
+			break
+		}
+		if !text.Valid || strings.TrimSpace(text.String) == "" {
+			continue
+		}
+		if len(found) > 0 && len(text.String) > remaining {
+			upper = row.seq - 1
+			break
+		}
+		row.text = text.String
+		found = append(found, row)
+		remaining -= len(row.text)
+		if len(found) == backfillMessageLimit || remaining <= 0 {
+			upper = row.seq
+			break
+		}
+	}
+	if err = errors.Join(err, rows.Err(), rows.Close()); err != nil {
+		return 0, err
+	}
+	live := liveSessions{}
+	for _, row := range found {
+		ordinary, err := live.ordinary(ctx, tx, row.session)
+		if err != nil {
+			return 0, err
+		}
+		if !ordinary {
+			continue
+		}
+		if catchUp {
+			err = indexCJK(ctx, tx, row.seq, row.text)
+		} else {
+			err = indexOrdinaryMessage(ctx, tx, row.seq, row.session, row.turn, row.role, row.text, row.at)
+		}
+		if err != nil {
+			return 0, err
+		}
+	}
+	return upper, nil
 }
 
 // searchSession is what a page needs to know about a hit's session: whether
