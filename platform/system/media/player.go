@@ -181,6 +181,12 @@ func (p *Playback) Run(ctx context.Context, seekMillis int64, emit func(context.
 		if err = owned.Err(); err != nil {
 			return err
 		}
+		// AfterFunc interrupts a blocked decoder/consumer asynchronously.
+		// Check the caller synchronously too: after an emit cancels it, the
+		// next already-buffered frame must never reach that consumer.
+		if err = ctx.Err(); err != nil {
+			return err
+		}
 		frame := PlaybackFrame{Image: &image.RGBA{Pix: pixels, Stride: p.input.Width * 4, Rect: image.Rect(0, 0, p.input.Width, p.input.Height)}, PositionMillis: min(p.input.DurationMillis, seekMillis+int64(frames)*200), DurationMillis: p.input.DurationMillis}
 		if err = emit(owned, frame); err != nil {
 			return err
