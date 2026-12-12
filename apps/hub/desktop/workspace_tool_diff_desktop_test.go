@@ -55,7 +55,7 @@ func TestWorkspaceToolDiffReviewMixedBatch(t *testing.T) {
 	}
 	saveChatScreenshot(t, tester, "ade-batch-edits.png")
 	connectionClick(t, tester, "将这处修改加入对话")
-	if got := capturedExcerpt(t, f.p, tester, 1); got != "Workspace snapshot \"src/main.go\" (修改 2 · 已应用 · 全部匹配)\n-return nil\n+return err\n" {
+	if got := capturedExcerpt(t, f.p, tester, 1); got != "Workspace snapshot \"src/main.go\" (修改 2 · 已应用 · 全部匹配)\n"+`{"edits":[{"old":"return nil","new":"return err","all":true}]}` {
 		t.Fatalf("wrong replacement attached %q", got)
 	}
 	for _, name := range []string{"notes.txt", "draft.go", "src/main.go"} {

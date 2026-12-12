@@ -37,6 +37,7 @@ type workspaceGitState struct {
 	selection                hub.GitDiffRequest
 	diff                     hub.GitFileDiff
 	diffView                 *editor.DiffState
+	hunkCount                int
 	images                   *workspaceGitImages
 	diffLoading              bool
 	diffProblem              string
@@ -195,7 +196,7 @@ func (p *NativePage) readWorkspaceGitDiff(request hub.GitDiffRequest) {
 			}
 			s.images = images
 			s.diff = diff
-			s.diffView = newWorkspaceGitDiffState(diff)
+			s.diffView, s.hunkCount = newWorkspaceGitDiffState(diff), 0
 		})
 	}()
 }
@@ -431,7 +432,7 @@ func (p *NativePage) buildWorkspaceGitDiff(c *ui.Context) {
 				}
 			})
 		}
-		buildWorkspaceGitDiffContent(c, s.diff, s.diffView, s.images, s.diffLoading, s.diffProblem)
+		buildWorkspaceGitDiffContent(c, s.diff, s.diffView, &s.hunkCount, s.images, s.diffLoading, s.diffProblem)
 	})
 }
 
@@ -442,7 +443,7 @@ func newWorkspaceGitDiffState(diff hub.GitFileDiff) *editor.DiffState {
 	return &editor.DiffState{Old: editor.NewBuffer(diff.Old), New: editor.NewBuffer(diff.New), Layout: editor.DiffUnified, Indicators: editor.DiffClassic, Wrap: true}
 }
 
-func buildWorkspaceGitDiffContent(c *ui.Context, diff hub.GitFileDiff, view *editor.DiffState, images *workspaceGitImages, loading bool, problem string) {
+func buildWorkspaceGitDiffContent(c *ui.Context, diff hub.GitFileDiff, view *editor.DiffState, hunks *int, images *workspaceGitImages, loading bool, problem string) {
 	switch {
 	case problem != "":
 		workspaceFileDiffNote(c, problem, kit.ToneDanger)
@@ -466,12 +467,7 @@ func buildWorkspaceGitDiffContent(c *ui.Context, diff hub.GitFileDiff, view *edi
 			buildWorkspaceGitDiffSummary(c, "文件内容未改动", "可能只改变了权限或路径。", kit.ToneSecondary)
 			return
 		}
-		style := editor.DefaultTheme(c.Theme())
-		style.Background, style.Added, style.Deleted = c.Theme().Surface, c.Theme().Success, c.Theme().Danger
-		view.Theme = style
-		view.Font = ui.Font{Family: workspaceCodeFont, Size: theme.FontSizeBody}
-		view.LineHeight = theme.LineReading
-		editor.DiffView(c.Key("git-diff-view"), view).Label("Git diff contents").FillWidth().Grow(1).MinHeight(0)
+		buildWorkspaceDiffView(c, view, hunks, "git-diff-view", "Git diff contents")
 	}
 }
 

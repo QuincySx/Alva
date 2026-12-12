@@ -4,6 +4,7 @@ package hubdesktop
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -163,11 +164,8 @@ func gitExcerpt(request hub.GitDiffRequest, view *editor.DiffState) (product.Wor
 	if len(hunks) == 0 {
 		return result, errors.New("没有可添加的改动")
 	}
-	i, _ := view.CurrentHunk()
-	if i < 0 {
-		i = 0
-	}
-	if i >= len(hunks) {
+	i, inside := view.CurrentHunk()
+	if !inside || i < 0 || i >= len(hunks) {
 		return result, product.ErrExcerptScope
 	}
 	h := hunks[i]
@@ -193,7 +191,14 @@ func gitExcerpt(request hub.GitDiffRequest, view *editor.DiffState) (product.Wor
 	if request.OrigPath != "" {
 		header = fmt.Sprintf("Renamed from %q\n", request.OrigPath) + header
 	}
-	result.Text = header + prefixChange(old, "-") + prefixChange(updated, "+")
+	lines := func(text, prefix string) string {
+		value := prefixChange(text, prefix)
+		if text != "" && !strings.HasSuffix(text, "\n") {
+			value += "\\ No newline at end of file\n"
+		}
+		return value
+	}
+	result.Text = header + lines(old, "-") + lines(updated, "+")
 	return result, nil
 }
 
@@ -204,6 +209,8 @@ func (p *NativePage) buildGitExcerptButton(c *ui.Context, request hub.GitDiffReq
 	label := "将当前改动加入对话"
 	if _, ok := view.SelectedLines(); ok {
 		label = "将选中差异行加入对话"
+	} else if _, inside := view.CurrentHunk(); !inside {
+		return
 	}
 	p.buildWorkspaceExcerptButton(c, label, func() (product.WorkspaceExcerpt, error) {
 		if view != p.git.diffView && view != p.resources.gitPinned.view && view != p.resources.fileChanges.diff.view {
@@ -232,6 +239,16 @@ func toolExcerpt(path string, diff *engine.ToolDiff, file *engine.FileChange, pa
 		if part.All {
 			result.Label += " · 全部匹配"
 		}
+		// Preserve the exact replacement boundaries, including a missing
+		// trailing newline. The diff viewer adds display-only line endings.
+		edit := struct {
+			Old string `json:"old"`
+			New string `json:"new"`
+			All bool   `json:"all,omitempty"`
+		}{diff.Old, diff.New, part.All}
+		body, err := json.Marshal(edit)
+		result.Text = `{"edits":[` + string(body) + `]}`
+		return result, err
 	}
 	result.Text = prefixChange(diff.Old, "-") + prefixChange(diff.New, "+")
 	return result, nil

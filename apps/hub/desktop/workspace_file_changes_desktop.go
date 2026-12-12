@@ -528,43 +528,56 @@ func (p *NativePage) buildWorkspaceFileDiff(c *ui.Context) {
 			if value.Submodule {
 				workspaceFileDiffNote(c, "比较子模块记录的提交。", kit.ToneSecondary)
 			}
-			style := editor.DefaultTheme(c.Theme())
-			style.Background, style.Added, style.Deleted = c.Theme().Surface, c.Theme().Success, c.Theme().Danger
-			diff.view.Theme = style
-			diff.view.Font = ui.Font{Family: workspaceCodeFont, Size: theme.FontSizeBody}
-			diff.view.LineHeight = theme.LineReading
-			navigation := ui.Row(c.Key("file-diff-hunks")).Label("File diff navigation").FillWidth().Height(theme.ControlIcon).Shrink(0).
-				Padding(0, theme.Space2).Gap(theme.Space1).AlignItems(ui.Center).Justify(ui.End)
-			editor.DiffView(c.Key("view"), diff.view).Label("Resource diff contents").FillWidth().Grow(1).MinHeight(0)
-			// DiffView registers its buffers with MyGo before we count hunks.
-			// For large comparisons it will request a new frame after completion.
-			if s.diff.hunkCount == 0 && !diff.view.Comparing() {
-				s.diff.hunkCount = len(diff.view.Hunks())
-				if s.diff.hunkCount > 0 {
-					diff.view.GoToHunk(0)
-				}
-			}
-			count := s.diff.hunkCount
-			if count < 2 {
-				navigation.Hidden(true)
-				return
-			}
-			navigation.Children(func() {
-				current, inside := diff.view.CurrentHunk()
-				previous := current
-				if inside {
-					previous--
-				}
-				next := current + 1
-				kit.IconButton(c, icon.ChevronUp, "上一处改动", kit.IconButtonProps{
-					Key: "previous", Disabled: previous < 0, OnClick: func() { diff.view.GoToHunk(previous) },
-				})
-				kit.Text(c, fmt.Sprintf("%d/%d", current+1, count), kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, Key: "position"}).Role(ui.RoleStatus)
-				kit.IconButton(c, icon.ChevronDown, "下一处改动", kit.IconButtonProps{
-					Key: "next", Disabled: next >= count, OnClick: func() { diff.view.GoToHunk(next) },
-				})
-			})
+			buildWorkspaceDiffView(c, diff.view, &s.diff.hunkCount, "view", "Resource diff contents")
 		}
+	})
+}
+
+// File previews, Git and pinned comparisons must agree on the active hunk.
+func buildWorkspaceDiffView(c *ui.Context, view *editor.DiffState, hunks *int, key, label string) {
+	style := editor.DefaultTheme(c.Theme())
+	style.Background, style.Added, style.Deleted = c.Theme().Surface, c.Theme().Success, c.Theme().Danger
+	view.Theme = style
+	view.Font = ui.Font{Family: workspaceCodeFont, Size: theme.FontSizeBody}
+	view.LineHeight = theme.LineReading
+	navigation := ui.Row(c.Key("file-diff-hunks")).Label("File diff navigation").FillWidth().Height(theme.ControlIcon).Shrink(0).
+		Padding(0, theme.Space2).Gap(theme.Space1).AlignItems(ui.Center).Justify(ui.End)
+	editor.DiffView(c.Key(key), view).Label(label).FillWidth().Grow(1).MinHeight(0)
+	// DiffView registers its buffers with MyGo before we count hunks.
+	// For large comparisons it will request a new frame after completion.
+	if *hunks == 0 && !view.Comparing() {
+		*hunks = len(view.Hunks())
+		if *hunks > 0 {
+			view.GoToHunk(0)
+		}
+	}
+	count := *hunks
+	if count < 2 {
+		navigation.Hidden(true)
+		return
+	}
+	navigation.Children(func() {
+		current, inside := view.CurrentHunk()
+		previous := current
+		if inside {
+			previous--
+		}
+		next := current + 1
+		jump := func(to int) {
+			view.SetSelectedLines(editor.DiffLineRange{}, false)
+			view.GoToHunk(to)
+		}
+		workspaceFileIconButton(c, icon.ChevronUp, "上一处改动", kit.IconButtonProps{
+			Key: "previous", Disabled: previous < 0, OnClick: func() { jump(previous) },
+		})
+		position := fmt.Sprintf("–/%d", count)
+		if inside {
+			position = fmt.Sprintf("%d/%d", current+1, count)
+		}
+		kit.Text(c, position, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, Key: "position"}).Role(ui.RoleStatus)
+		workspaceFileIconButton(c, icon.ChevronDown, "下一处改动", kit.IconButtonProps{
+			Key: "next", Disabled: next >= count, OnClick: func() { jump(next) },
+		})
 	})
 }
 

@@ -107,3 +107,44 @@ func TestWorkspaceExcerptAttachCodeAndOnlyTheCurrentGitHunk(t *testing.T) {
 		t.Fatal("draft changed or execution started")
 	}
 }
+
+func TestWorkspaceExcerptNavigatesBothGitComparisonsBeforeAttaching(t *testing.T) {
+	f := newGitDesktopFixture(t, true, "")
+	const path = "checks.txt"
+	const gap = "\nunchanged\n1\n2\n3\n4\n5\n6\n7\n8\n"
+	f.write(t, path, "a"+gap+"old")
+	f.git(t, "add", "--", path)
+	f.git(t, "commit", "-m", "test comparisons")
+	f.write(t, path, "b"+gap+"staged")
+	f.git(t, "add", "--", path)
+	f.write(t, path, "c"+gap+"worktree")
+	p := f.p
+	tester := ui.NewTester(workspaceStaticView(p), 1240, 850)
+	openGitTab(t, f, tester)
+	settleGit(t, tester, func() bool { return p.git.loaded && !p.git.loading })
+	p.selectWorkspaceGitDiff(hub.GitDiffRequest{Path: path, Side: hub.GitDiffStaged})
+	settleGit(t, tester, func() bool { return p.git.hunkCount == 2 })
+	attach := func(view *editor.DiffState, index int, side, old, next string) {
+		t.Helper()
+		if !tester.HasText("1/2") {
+			t.Fatal("first change was not selected", tester.Texts())
+		}
+		view.SetSelectedLines(editor.DiffLineRange{Side: editor.DiffOld, Start: 0, End: 0}, true)
+		tester.Frame()
+		connectionClick(t, tester, "下一处改动")
+		if !tester.HasText("2/2") {
+			t.Fatal("second change was not selected", tester.Texts())
+		}
+		connectionClick(t, tester, "将当前改动加入对话")
+		got := capturedExcerpt(t, p, tester, index)
+		if !strings.Contains(got, side+" · 改动 2") || strings.Contains(got, "unchanged") ||
+			!strings.HasSuffix(got, "-"+old+"\n\\ No newline at end of file\n+"+next+"\n\\ No newline at end of file\n") {
+			t.Fatalf("unexpected selected diff %q", got)
+		}
+	}
+	attach(p.git.diffView, 1, "已暂存", "old", "staged")
+	p.openWorkspaceGitPinned(hub.GitDiffRequest{Path: path, Side: hub.GitDiffUnstaged})
+	settleGit(t, tester, func() bool { return p.resources.gitPinned.hunkCount == 2 })
+	attach(p.resources.gitPinned.view, 2, "未暂存", "staged", "worktree")
+	saveChatScreenshot(t, tester, "ade-pinned-diff.png")
+}

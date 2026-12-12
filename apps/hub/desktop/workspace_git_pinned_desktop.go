@@ -24,6 +24,7 @@ type workspaceGitPinnedState struct {
 	loaded    bool
 	diff      hub.GitFileDiff
 	view      *editor.DiffState
+	hunkCount int
 	images    *workspaceGitImages
 	problem   string
 }
@@ -113,7 +114,7 @@ func (p *NativePage) observeWorkspaceGitPinned() {
 				return
 			}
 			s.images = images
-			s.diff, s.view = diff, newWorkspaceGitDiffState(diff)
+			s.diff, s.view, s.hunkCount = diff, newWorkspaceGitDiffState(diff), 0
 		})
 	}()
 }
@@ -146,9 +147,9 @@ func (p *NativePage) buildWorkspaceGitPinned(c *ui.Context, tab *hub.WorkspaceTa
 		case p.detail.Session.ID == p.selected && !filepath.IsAbs(p.detail.Session.Workspace):
 			workspaceFileDiffNote(c, "任务没有项目目录", kit.ToneSecondary)
 		case !ready:
-			buildWorkspaceGitDiffContent(c, hub.GitFileDiff{}, nil, nil, true, "")
+			buildWorkspaceGitDiffContent(c, hub.GitFileDiff{}, nil, nil, nil, true, "")
 		default:
-			buildWorkspaceGitDiffContent(c, s.diff, s.view, s.images, false, s.problem)
+			buildWorkspaceGitDiffContent(c, s.diff, s.view, &s.hunkCount, s.images, false, s.problem)
 		}
 	})
 }
