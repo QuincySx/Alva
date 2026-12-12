@@ -42,6 +42,8 @@ Tool、Plugin、Middleware 各有独立职责；AgentLoop、Graph、EngineRuntim
 
 Hub 实时会话和各级原生子任务用 `harness.StreamingResponses` 替换默认的输出恢复插件。首个文本片段立即交给会话，停止或输出超限时保留已显示的部分，继续由用户决定。限流等错误直接交给既有的密钥轮换与路由回退策略，避免在模型中间件内再次尝试。独立 CLI 保留默认恢复策略。
 
+Hub 原生项目与编程版 CLI 共享文件读写协议。模型用 `read` 读取，用 `write` 的 `edits` 局改、`content` 整写或 `files` 批量提交。Hub 通过可选的 [FileChangeInspector](../integration/engine/file_changes.go) 按需读取已提交的请求和逐文件回执。资源标签保存定位信息，用户选中的片段通过会话草稿存为固定引用。详见 [Hub 项目编码与审阅](acceptance/HUB_ADE.md)。
+
 planning/interaction/utility 根包为普通工具能力，可以只用内存 SDK 与宿主绑定的小服务运行；引用输出由配置显式选择。计划写入与任务CRUD可分别安装，原生政策继续在 native/ 装配。
 各自 native/ 子包才组合共享会话插口、Guard 和持久证据；Hub 装配明确导入该适配，不把这些政策
 变成普通工具的前置条件。原生适配复用同一 schema/业务操作，保留 Plugin.Name、工具名与记录
