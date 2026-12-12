@@ -63,7 +63,9 @@ func (p *Plugin) read(ctx context.Context, execution abi.ToolExecutionContext, p
 	if err != nil {
 		return "", wire.Reference{}, err
 	}
-	if len(result.Content) != 1 || result.Content[0].Reference == nil {
+	// The inline text following the reference is only a bounded preview.
+	// Always index the snapshot, even when the preview looks complete.
+	if len(result.Content) == 0 || result.Content[0].Kind != wire.ContentReference || result.Content[0].Reference == nil {
 		return "", wire.Reference{}, errors.New("memory source did not yield a retained reference")
 	}
 	reference := *result.Content[0].Reference

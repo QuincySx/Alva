@@ -336,3 +336,19 @@ func TestMemoryReplacementRecipeAndPermissionDenial(t *testing.T) {
 		t.Fatalf("expected ToolBlockedError on guard denial, got %v", err)
 	}
 }
+
+func TestMemoryReadUsesFullSnapshotBeyondInlinePage(t *testing.T) {
+	f := newFixture(t, true)
+	text := strings.Repeat("line\n", 5001) + "last line"
+	if err := os.WriteFile(filepath.Join(f.cwd, "MEMORY.md"), []byte(text), 0600); err != nil {
+		t.Fatal(err)
+	}
+	exec := abi.ToolExecutionContext{SessionID: "actual", RunID: "run", CallID: "memory-read", Workspace: f.cwd}
+	got, ref, err := f.plugin.read(t.Context(), exec, "MEMORY.md", int64(len(text)))
+	if err != nil || got != text || ref.SHA256 != digest(text) {
+		t.Fatal("expected complete retained source", len(got), ref.SHA256, err)
+	}
+	if got, _, err := f.plugin.read(t.Context(), exec, "MEMORY.md", int64(len(text)-1)); err == nil || got != "" {
+		t.Fatal("source budget must cover the entire snapshot")
+	}
+}
