@@ -1,10 +1,12 @@
 # Alva、Pi 和 MiniMax Code 的文件工具
 
+本文比较编程版的文件操作。其他版本可以复用[文件工具实现](../../extension/files/files.go)，按各自任务选择对模型开放的接口和提示词。
+
 ## 模型要做几个决定
 
 以修改三个已有文件、其中一个文件改两处为例。Pi 可以在同一个模型回复里发出三次 `edit`。每个调用只带一个路径，改两处就传两个替换项。旧 Alva 即使只改一处，也要先在 `write_files` 和 `edit_files` 之间选一个，再构造 `files[].edits[]`。新 Alva 只要选 `write`，用 `edits` 表达局部替换，用 `content` 表达完整文件。多个文件既可各发一次调用，也可放入同一个 `files`。
 
-| 设计 | Pi 1.8.0 | MiniMax Code | Alva 默认工具 |
+| 设计 | Pi 1.8.0 | MiniMax Code | Alva 编程版工具 |
 |---|---|---|---|
 | 文本读取 | `read`，按行传 `offset/limit`，首行是 1，默认上限 2,000 行或 50 KiB | 本地 `read` 的这两个参数也按行，正文带行号 | `read` 返回原文页及快照引用。按行用 `start_line/max_lines`，按字节用 `offset/limit`，上限 5,000 行或 100 KiB |
 | 一个文件改多处 | `edit(path, edits)`，每项是 `oldText/newText`，在原文定位 | 本地兼容接口接受一对 `old_string/new_string`，`replace_all` 可替换全部相同匹配。内部委托 Pi 编辑器 | `write(path, edits)`，每项是 `old/new`，同一原文上一次定位，全部成功才替换 |

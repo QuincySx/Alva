@@ -15,6 +15,7 @@ Go 是唯一受维护的实现，module path 为 `github.com/QuincySx/Alva`（�
 
 - Tool 是模型可调用的能力；Plugin 提供工具、中间件、服务、提示词与命令贡献；Middleware 拦截执行流程。
 - SDK 入口在 `sdk/agent/core`，默认 harness 在 `harness`；同名 Plugin 替换对应默认项。
+- **按版本装配工具和提示词**。编程版的文件编辑约定、[编码提示](./examples/prompts/coding.md)和相关评测结论只适用于编程场景。其他版本按各自任务选择工具和系统提示词。共享实现可以复用，编程版策略不自动成为通用默认值。
 - Bus 仅保留类型化能力注册与显式独立 Topic；已知依赖优先构造传参，服务生命周期由 owner 负责。
 - direct CLI/desktop 直连 harness/host；Hub core 仅看 `integration/engine` 根契约，具体 adapter 在 `apps/hub/bootstrap` 装配。
 - 原始 native facts 与 Hub 产品事实分别持久化；UI/Inspector 是观察者，退订不等于 Stop。
