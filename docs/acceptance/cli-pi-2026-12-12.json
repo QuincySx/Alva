@@ -1,0 +1,1092 @@
+{
+  "date": "2026-12-12",
+  "task": "hard-expr-eval",
+  "model": "opencode-go/deepseek-v4.1-flash",
+  "revision": "d4977cd5cf2372f987a331f6225c099e73c94576",
+  "linux_arm64_binary_sha256": "c2b74f0ee263245f836e45fc0283a4ddbf7de662ec8f740267036c3be95ca3b4",
+  "pi_version": "1.8.0",
+  "fixture_sha256": "3f504d45134c1c95af947c1e8f6e023851610f8752dea3a976894e03b46ba866",
+  "agents_image": "node@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f",
+  "grader_image": "node@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694",
+  "baseline": 7,
+  "reference": 23,
+  "checks": 23,
+  "one_trial_per_arm": true,
+  "elapsed_limit_seconds": 1800,
+  "predeclared_token_limits": {
+    "alva": 481528,
+    "pi-files": 481528,
+    "pi": 486618
+  },
+  "counting": "prompt incl cached + completion incl reasoning; reject next request after reaching threshold",
+  "arms": {
+    "alva": {
+      "tool_names": [
+        "read",
+        "write",
+        "list_directory",
+        "search_files",
+        "context_read",
+        "context_search"
+      ],
+      "system_bytes": 702,
+      "schema_bytes": 3844,
+      "native_options": {
+        "stream": true,
+        "sends_prompt_cache_key": true
+      },
+      "calls": 16,
+      "usage_received": 16,
+      "action_counts": {
+        "list_directory": 3,
+        "read": 17,
+        "write": 6,
+        "search_files": 8
+      },
+      "input": 483004,
+      "hit": 416512,
+      "output": 93756,
+      "reasoning": 88722,
+      "observed_tokens": 576760,
+      "uncached_input": 66492,
+      "model_seconds": 1029.19,
+      "exploration": {
+        "request": 4,
+        "input_tokens": 6704,
+        "previous_tool_receipts": 10,
+        "receipt_content_bytes": 16574,
+        "read_bytes": 15823,
+        "listing_bytes": 751,
+        "source_files_in_full": 7
+      },
+      "agent_exit": 1,
+      "wall_seconds": 1230.51,
+      "startup_seconds": 1.51,
+      "budget": {
+        "reason": "token_limit",
+        "known_tokens": 576760,
+        "limit": 481528
+      },
+      "blocked": true,
+      "final": {
+        "ok": true,
+        "passed": 23,
+        "failed": [],
+        "exit": 0,
+        "changed": [
+          "src/evaluator.js",
+          "src/parser.js",
+          "src/tokenizer.js"
+        ],
+        "protected": false,
+        "hashes": {
+          "src/evaluator.js": "5405782ceedc95a792c2f22e30df5c1ca359adb251545f85f81897e7f2ba60bd",
+          "src/parser.js": "33445942f20e9dbb2828bb8d4834b5ddcc05ed46605cab6e26828e37eebfc006",
+          "src/tokenizer.js": "144dea941bcb72bc7aea0c11f287160af0af1137da8b2a932a87253ea7326886"
+        }
+      },
+      "timeline": [
+        {
+          "after": 6,
+          "tokens": 64542,
+          "passed": 23,
+          "ok": true
+        },
+        {
+          "after": 11,
+          "tokens": 228275,
+          "passed": 23,
+          "ok": true
+        },
+        {
+          "after": 13,
+          "tokens": 338648,
+          "passed": 23,
+          "ok": true
+        },
+        {
+          "after": 14,
+          "tokens": 402664,
+          "passed": 23,
+          "ok": true
+        }
+      ],
+      "first_pass_turn": 6,
+      "first_pass_tokens": 64542,
+      "after_first_pass": 512218,
+      "through_first_pass": {
+        "input": 49434,
+        "hit": 31488,
+        "output": 15108,
+        "reasoning": 12002,
+        "model_seconds": 162.88
+      },
+      "requests": [
+        {
+          "turn": 1,
+          "status": 200,
+          "finish": "tool_calls",
+          "seconds": 2.69,
+          "input": 1605,
+          "hit": 0,
+          "output": 84,
+          "reasoning": 0,
+          "cumulative": 1689,
+          "actions": [
+            "list_directory",
+            "read"
+          ]
+        },
+        {
+          "turn": 2,
+          "status": 200,
+          "finish": "tool_calls",
+          "seconds": 2.06,
+          "input": 2874,
+          "hit": 1536,
+          "output": 102,
+          "reasoning": 7,
+          "cumulative": 4665,
+          "actions": [
+            "list_directory",
+            "list_directory",
+            "read"
+          ]
+        },
+        {
+          "turn": 3,
+          "status": 200,
+          "finish": "tool_calls",
+          "seconds": 2.53,
+          "input": 3351,
+          "hit": 2816,
+          "output": 165,
+          "reasoning": 0,
+          "cumulative": 8181,
+          "actions": [
+            "read",
+            "read",
+            "read",
+            "read",
+            "read"
+          ]
+        },
+        {
+          "turn": 4,
+          "status": 200,
+          "finish": "tool_calls",
+          "seconds": 112.73,
+          "input": 6704,
+          "hit": 3328,
+          "output": 9966,
+          "reasoning": 9891,
+          "cumulative": 24851,
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "turn": 5,
+          "status": 200,
+          "finish": "tool_calls",
+          "seconds": 2.56,
+          "input": 17277,
+          "hit": 6656,
+          "output": 50,
+          "reasoning": 7,
+          "cumulative": 42178,
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "turn": 6,
+          "status": 200,
+          "finish": "tool_calls",
+          "seconds": 40.31,
+          "input": 17623,
+          "hit": 17152,
+          "output": 4741,
+          "reasoning": 2097,
+          "cumulative": 64542,
+          "actions": [
+            "write",
+            "write",
+            "write"
+          ],
+          "operations": [
+            "write src/tokenizer.js content",
+            "write src/parser.js content",
+            "write src/evaluator.js content"
+          ],
+          "source_change_argument_bytes": 9463,
+          "source_change_receipt_bytes": 2347
+        },
+        {
+          "turn": 7,
+          "status": 200,
+          "finish": "tool_calls",
+          "seconds": 3.45,
+          "input": 22379,
+          "hit": 17536,
+          "output": 78,
+          "reasoning": 36,
+          "cumulative": 86999,
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "turn": 8,
+          "status": 200,
+          "finish": "tool_calls",
+          "seconds": 2.51,
+          "input": 23691,
+          "hit": 22272,
+          "output": 119,
+          "reasoning": 13,
+          "cumulative": 110809,
+          "actions": [
+            "search_files",
+            "search_files"
+          ]
+        },
+        {
+          "turn": 9,
+          "status": 200,
+          "finish": "tool_calls",
+          "seconds": 6.01,
+          "input": 23975,
+          "hit": 23680,
+          "output": 370,
+          "reasoning": 241,
+          "cumulative": 135154,
+          "actions": [
+            "read",
+            "read",
+            "read"
+          ]
+        },
+        {
+          "turn": 10,
+          "status": 200,
+          "finish": "tool_calls",
+          "seconds": 161.1,
+          "input": 27166,
+          "hit": 23936,
+          "output": 14641,
+          "reasoning": 14492,
+          "cumulative": 176961,
+          "actions": [
+            "search_files",
+            "search_files",
+            "search_files"
+          ]
+        },
+        {
+          "turn": 11,
+          "status": 200,
+          "finish": "tool_calls",
+          "seconds": 95.43,
+          "input": 42315,
+          "hit": 27136,
+          "output": 8999,
+          "reasoning": 8383,
+          "cumulative": 228275,
+          "actions": [
+            "write"
+          ],
+          "operations": [
+            "write src/evaluator.js edits=1"
+          ]
+        },
+        {
+          "turn": 12,
+          "status": 200,
+          "finish": "tool_calls",
+          "seconds": 2.79,
+          "input": 51857,
+          "hit": 42240,
+          "output": 53,
+          "reasoning": 11,
+          "cumulative": 280185,
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "turn": 13,
+          "status": 200,
+          "finish": "tool_calls",
+          "seconds": 60.46,
+          "input": 53197,
+          "hit": 51840,
+          "output": 5266,
+          "reasoning": 4964,
+          "cumulative": 338648,
+          "actions": [
+            "write"
+          ],
+          "operations": [
+            "write src/parser.js edits=2"
+          ]
+        },
+        {
+          "turn": 14,
+          "status": 200,
+          "finish": "tool_calls",
+          "seconds": 54.8,
+          "input": 58984,
+          "hit": 53120,
+          "output": 5032,
+          "reasoning": 4773,
+          "cumulative": 402664,
+          "actions": [
+            "write"
+          ],
+          "operations": [
+            "write src/parser.js edits=1"
+          ]
+        },
+        {
+          "turn": 15,
+          "status": 200,
+          "finish": "tool_calls",
+          "seconds": 3.69,
+          "input": 64472,
+          "hit": 58880,
+          "output": 46,
+          "reasoning": 5,
+          "cumulative": 467182,
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "turn": 16,
+          "status": 200,
+          "finish": "tool_calls",
+          "seconds": 476.07,
+          "input": 65534,
+          "hit": 64384,
+          "output": 44044,
+          "reasoning": 43802,
+          "cumulative": 576760,
+          "actions": [
+            "search_files",
+            "search_files",
+            "search_files",
+            "read",
+            "read"
+          ]
+        }
+      ],
+      "post_response_seconds": 192.43
+    },
+    "pi-files": {
+      "tool_names": [
+        "read",
+        "edit",
+        "write",
+        "grep",
+        "find",
+        "ls"
+      ],
+      "system_bytes": 2501,
+      "schema_bytes": 4546,
+      "native_options": {
+        "max_completion_tokens": 16384,
+        "reasoning_effort": "medium",
+        "stream": true,
+        "store": false
+      },
+      "calls": 13,
+      "usage_received": 13,
+      "action_counts": {
+        "ls": 3,
+        "read": 12,
+        "edit": 4,
+        "write": 2,
+        "grep": 1
+      },
+      "input": 219469,
+      "hit": 185472,
+      "output": 25490,
+      "reasoning": 21746,
+      "observed_tokens": 244959,
+      "uncached_input": 33997,
+      "model_seconds": 264.91,
+      "exploration": {
+        "request": 4,
+        "input_tokens": 5911,
+        "previous_tool_receipts": 10,
+        "receipt_content_bytes": 12727,
+        "read_bytes": 12633,
+        "listing_bytes": 94,
+        "source_files_in_full": 7
+      },
+      "agent_exit": 0,
+      "wall_seconds": 274.75,
+      "startup_seconds": 6.45,
+      "budget": {
+        "reason": null,
+        "known_tokens": 244959,
+        "limit": 481528
+      },
+      "blocked": false,
+      "final": {
+        "ok": false,
+        "passed": 22,
+        "failed": [
+          "syntax errors report the column of the offending token after whitespace"
+        ],
+        "exit": 1,
+        "changed": [
+          "src/evaluator.js",
+          "src/parser.js",
+          "src/tokenizer.js"
+        ],
+        "protected": false,
+        "hashes": {
+          "src/evaluator.js": "18b61ae286ae169ea2a1948a1b70bca972fc52b2141b53426733ba710e1af6a6",
+          "src/parser.js": "ea0947726a3f556d07c8c93ad047ab5108d73ed24054ab83b562569a1758a0e6",
+          "src/tokenizer.js": "3167f9710fd81465b6a6b37d2ea1937e14770ac1e000bcb934cf20207f614bcc"
+        }
+      },
+      "tools_returned_error": [
+        "grep"
+      ],
+      "timeline": [
+        {
+          "after": 4,
+          "tokens": 20142,
+          "passed": 23,
+          "ok": true
+        },
+        {
+          "after": 11,
+          "tokens": 178306,
+          "passed": 22,
+          "ok": false
+        }
+      ],
+      "first_pass_turn": 4,
+      "first_pass_tokens": 20142,
+      "after_first_pass": 224817,
+      "through_first_pass": {
+        "input": 14653,
+        "hit": 8448,
+        "output": 5489,
+        "reasoning": 3689,
+        "model_seconds": 53.69
+      },
+      "requests": [
+        {
+          "turn": 1,
+          "status": 200,
+          "finish": "tool_calls",
+          "seconds": 1.69,
+          "input": 2156,
+          "hit": 0,
+          "output": 82,
+          "reasoning": 0,
+          "cumulative": 2238,
+          "actions": [
+            "ls",
+            "read"
+          ]
+        },
+        {
+          "turn": 2,
+          "status": 200,
+          "finish": "tool_calls",
+          "seconds": 1.85,
+          "input": 3196,
+          "hit": 2048,
+          "output": 109,
+          "reasoning": 9,
+          "cumulative": 5543,
+          "actions": [
+            "ls",
+            "ls",
+            "read"
+          ]
+        },
+        {
+          "turn": 3,
+          "status": 200,
+          "finish": "tool_calls",
+          "seconds": 2.44,
+          "input": 3390,
+          "hit": 3072,
+          "output": 175,
+          "reasoning": 0,
+          "cumulative": 9108,
+          "actions": [
+            "read",
+            "read",
+            "read",
+            "read",
+            "read"
+          ]
+        },
+        {
+          "turn": 4,
+          "status": 200,
+          "finish": "tool_calls",
+          "seconds": 47.71,
+          "input": 5911,
+          "hit": 3328,
+          "output": 5123,
+          "reasoning": 3680,
+          "cumulative": 20142,
+          "actions": [
+            "edit",
+            "edit",
+            "edit"
+          ],
+          "operations": [
+            "edit src/tokenizer.js edits=1",
+            "edit src/parser.js edits=3",
+            "edit src/evaluator.js edits=1"
+          ],
+          "source_change_argument_bytes": 4290,
+          "source_change_receipt_bytes": 174
+        },
+        {
+          "turn": 5,
+          "status": 200,
+          "finish": "tool_calls",
+          "seconds": 2.08,
+          "input": 11108,
+          "hit": 5888,
+          "output": 94,
+          "reasoning": 18,
+          "cumulative": 31344,
+          "actions": [
+            "read",
+            "read"
+          ]
+        },
+        {
+          "turn": 6,
+          "status": 200,
+          "finish": "tool_calls",
+          "seconds": 9.49,
+          "input": 12966,
+          "hit": 11008,
+          "output": 1148,
+          "reasoning": 27,
+          "cumulative": 45458,
+          "actions": [
+            "write"
+          ],
+          "operations": [
+            "write /tmp/check.js content"
+          ]
+        },
+        {
+          "turn": 7,
+          "status": 200,
+          "finish": "tool_calls",
+          "seconds": 37.28,
+          "input": 14134,
+          "hit": 12928,
+          "output": 3457,
+          "reasoning": 3365,
+          "cumulative": 63049,
+          "actions": [
+            "grep"
+          ]
+        },
+        {
+          "turn": 8,
+          "status": 200,
+          "finish": "tool_calls",
+          "seconds": 96.65,
+          "input": 17616,
+          "hit": 14080,
+          "output": 9426,
+          "reasoning": 9368,
+          "cumulative": 90091,
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "turn": 9,
+          "status": 200,
+          "finish": "tool_calls",
+          "seconds": 2.24,
+          "input": 27070,
+          "hit": 17536,
+          "output": 69,
+          "reasoning": 13,
+          "cumulative": 117230,
+          "actions": [
+            "write"
+          ],
+          "operations": [
+            "write /tmp/check.js content"
+          ]
+        },
+        {
+          "turn": 10,
+          "status": 200,
+          "finish": "tool_calls",
+          "seconds": 22.52,
+          "input": 27159,
+          "hit": 27008,
+          "output": 2176,
+          "reasoning": 2132,
+          "cumulative": 146565,
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "turn": 11,
+          "status": 200,
+          "finish": "tool_calls",
+          "seconds": 21.04,
+          "input": 29775,
+          "hit": 27136,
+          "output": 1966,
+          "reasoning": 1759,
+          "cumulative": 178306,
+          "actions": [
+            "edit"
+          ],
+          "operations": [
+            "edit src/parser.js edits=1"
+          ]
+        },
+        {
+          "turn": 12,
+          "status": 200,
+          "finish": "tool_calls",
+          "seconds": 13.33,
+          "input": 31767,
+          "hit": 29696,
+          "output": 1159,
+          "reasoning": 1084,
+          "cumulative": 211232,
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "turn": 13,
+          "status": 200,
+          "finish": "stop",
+          "seconds": 6.59,
+          "input": 33221,
+          "hit": 31744,
+          "output": 506,
+          "reasoning": 291,
+          "cumulative": 244959,
+          "actions": []
+        }
+      ],
+      "post_response_seconds": 0.57
+    },
+    "pi": {
+      "tool_names": [
+        "read",
+        "bash",
+        "edit",
+        "write"
+      ],
+      "system_bytes": 2536,
+      "schema_bytes": 2841,
+      "native_options": {
+        "max_completion_tokens": 16384,
+        "reasoning_effort": "medium",
+        "stream": true,
+        "store": false
+      },
+      "calls": 9,
+      "usage_received": 9,
+      "action_counts": {
+        "bash": 7,
+        "read": 1,
+        "edit": 3
+      },
+      "input": 110159,
+      "hit": 88704,
+      "output": 12724,
+      "reasoning": 9525,
+      "observed_tokens": 122883,
+      "uncached_input": 21455,
+      "model_seconds": 125.36,
+      "exploration": {
+        "request": 3,
+        "input_tokens": 6058,
+        "previous_tool_receipts": 3,
+        "receipt_content_bytes": 15169
+      },
+      "agent_exit": 0,
+      "wall_seconds": 135.56,
+      "startup_seconds": 6.41,
+      "budget": {
+        "reason": null,
+        "known_tokens": 122883,
+        "limit": 486618
+      },
+      "blocked": false,
+      "final": {
+        "ok": true,
+        "passed": 23,
+        "failed": [],
+        "exit": 0,
+        "changed": [
+          "src/evaluator.js",
+          "src/parser.js",
+          "src/tokenizer.js"
+        ],
+        "protected": false,
+        "hashes": {
+          "src/evaluator.js": "8c18c7c7a7ff1254866ca70c17807d36e9bac43e3a564469bd52aedf26b6686e",
+          "src/parser.js": "f30217af545c19fde98bbe7602b25544b34716c4cc7384a989f0db382c0ccb84",
+          "src/tokenizer.js": "3167f9710fd81465b6a6b37d2ea1937e14770ac1e000bcb934cf20207f614bcc"
+        }
+      },
+      "tools_returned_error": [
+        "bash"
+      ],
+      "timeline": [
+        {
+          "after": 4,
+          "tokens": 29011,
+          "passed": 23,
+          "ok": true
+        }
+      ],
+      "first_pass_turn": 4,
+      "first_pass_tokens": 29011,
+      "after_first_pass": 93872,
+      "through_first_pass": {
+        "input": 22439,
+        "hit": 10880,
+        "output": 6572,
+        "reasoning": 4511,
+        "model_seconds": 61.28
+      },
+      "requests": [
+        {
+          "turn": 1,
+          "status": 200,
+          "finish": "tool_calls",
+          "seconds": 1.84,
+          "input": 1732,
+          "hit": 256,
+          "output": 112,
+          "reasoning": 9,
+          "cumulative": 1844,
+          "actions": [
+            "bash",
+            "read"
+          ]
+        },
+        {
+          "turn": 2,
+          "status": 200,
+          "finish": "tool_calls",
+          "seconds": 1.95,
+          "input": 2946,
+          "hit": 1664,
+          "output": 87,
+          "reasoning": 0,
+          "cumulative": 4877,
+          "actions": [
+            "bash"
+          ]
+        },
+        {
+          "turn": 3,
+          "status": 200,
+          "finish": "tool_calls",
+          "seconds": 50.76,
+          "input": 6058,
+          "hit": 2944,
+          "output": 5339,
+          "reasoning": 4479,
+          "cumulative": 16274,
+          "actions": [
+            "bash"
+          ],
+          "operations": [
+            "node --test"
+          ]
+        },
+        {
+          "turn": 4,
+          "status": 200,
+          "finish": "tool_calls",
+          "seconds": 6.73,
+          "input": 11703,
+          "hit": 6016,
+          "output": 1034,
+          "reasoning": 23,
+          "cumulative": 29011,
+          "actions": [
+            "edit",
+            "edit",
+            "edit"
+          ],
+          "operations": [
+            "edit src/tokenizer.js edits=1",
+            "edit src/parser.js edits=2",
+            "edit src/evaluator.js edits=1"
+          ],
+          "source_change_argument_bytes": 2832,
+          "source_change_receipt_bytes": 174
+        },
+        {
+          "turn": 5,
+          "status": 200,
+          "finish": "tool_calls",
+          "seconds": 6.3,
+          "input": 12811,
+          "hit": 11648,
+          "output": 681,
+          "reasoning": 7,
+          "cumulative": 42503,
+          "actions": [
+            "bash"
+          ],
+          "operations": [
+            "node --test"
+          ]
+        },
+        {
+          "turn": 6,
+          "status": 200,
+          "finish": "tool_calls",
+          "seconds": 32.22,
+          "input": 13986,
+          "hit": 12800,
+          "output": 3221,
+          "reasoning": 3110,
+          "cumulative": 59710,
+          "actions": [
+            "bash"
+          ]
+        },
+        {
+          "turn": 7,
+          "status": 200,
+          "finish": "tool_calls",
+          "seconds": 14.84,
+          "input": 19058,
+          "hit": 13952,
+          "output": 1444,
+          "reasoning": 1272,
+          "cumulative": 80212,
+          "actions": [
+            "bash"
+          ]
+        },
+        {
+          "turn": 8,
+          "status": 200,
+          "finish": "tool_calls",
+          "seconds": 8.39,
+          "input": 20549,
+          "hit": 18944,
+          "output": 686,
+          "reasoning": 625,
+          "cumulative": 101447,
+          "actions": [
+            "bash"
+          ],
+          "operations": [
+            "node --test"
+          ]
+        },
+        {
+          "turn": 9,
+          "status": 200,
+          "finish": "stop",
+          "seconds": 2.33,
+          "input": 21316,
+          "hit": 20480,
+          "output": 120,
+          "reasoning": 0,
+          "cumulative": 122883,
+          "actions": []
+        }
+      ],
+      "post_response_seconds": 0.28
+    }
+  },
+  "working_tree_diff_sha256": "e11bf9b5a66ffddc74a8cfce230a3ef8e10a16ea3452fc37f27f52b234cea240",
+  "posthoc_unscored": {
+    "column_probe": {
+      "input": "max(1,  )",
+      "expected": 9,
+      "results": {
+        "pi-files-turn-4": {
+          "type": "ExprError",
+          "column": 9
+        },
+        "pi-files-turn-11": {
+          "type": "ExprError",
+          "column": 6
+        },
+        "pi": {
+          "type": "ExprError",
+          "column": 9
+        },
+        "alva": {
+          "type": "ExprError",
+          "column": 9
+        }
+      }
+    },
+    "value_probes": {
+      "expressions": [
+        "min(1 < 2, 2)",
+        "max(1 < 2, 0)",
+        "min(1 < 2, 1)",
+        "max(1, 1 < 2)",
+        "abs(1 < 2)"
+      ],
+      "reference_python": [
+        true,
+        true,
+        true,
+        1,
+        1
+      ],
+      "checkpoints": {
+        "alva-after-6": {
+          "values": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "unary100k": "RangeError"
+        },
+        "alva-after-11": {
+          "values": [
+            true,
+            true,
+            true,
+            1,
+            1
+          ],
+          "unary100k": "RangeError"
+        },
+        "alva-after-13": {
+          "values": [
+            true,
+            true,
+            true,
+            1,
+            1
+          ],
+          "unary100k": "RangeError"
+        },
+        "alva-after-14": {
+          "values": [
+            true,
+            true,
+            true,
+            1,
+            1
+          ],
+          "unary100k": 1
+        },
+        "alva-final": {
+          "values": [
+            true,
+            true,
+            true,
+            1,
+            1
+          ],
+          "unary100k": 1
+        },
+        "pi-after-4": {
+          "values": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "unary100k": "RangeError"
+        },
+        "pi-final": {
+          "values": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "unary100k": "RangeError"
+        },
+        "pi-files-after-4": {
+          "values": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "unary100k": "RangeError"
+        },
+        "pi-files-after-11": {
+          "values": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "unary100k": "RangeError"
+        },
+        "pi-files-final": {
+          "values": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "unary100k": "RangeError"
+        }
+      }
+    },
+    "unary100k_expression": "100000 consecutive minus signs followed by 1"
+  },
+  "runs": {
+    "alva": "budget_stopped",
+    "pi": "exited_successfully",
+    "pi-files": "exited_with_failing_code"
+  },
+  "execution": {
+    "alva": {
+      "mode": "--live",
+      "workspace": "temporary",
+      "permission_mode": "accept_edits",
+      "system_prompt_file": false
+    },
+    "pi": {
+      "mode": "--print --mode json",
+      "fresh_home": true,
+      "tools_flag": false,
+      "declared_max_output": 16384,
+      "context": 1000000,
+      "reasoning": true
+    },
+    "pi-files": {
+      "inherits": "pi",
+      "tools_flag": "read,edit,write,grep,find,ls"
+    }
+  }
+}
