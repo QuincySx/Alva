@@ -68,7 +68,9 @@ func TestTypedAlvaProviderFallbackRequiresSafeCompleteEvidence(t *testing.T) {
 				if err != nil {
 					return nil, err
 				}
-				return harness.NewBuilder(model, core.NewMemorySession(id)).Build(ctx)
+				// Mirror the Hub's live route. Only the route may retry or
+				// fall back after this provider attempt.
+				return harness.NewBuilder(model, core.NewMemorySession(id)).Plugin(harness.StreamingResponses{}).Build(ctx)
 			})
 			if err = runtime.Register("a", adapter); err != nil {
 				t.Fatal(err)
