@@ -347,6 +347,15 @@ func (p *NativePage) openWorkspaceDeveloper(scope hub.WorktreeScope, tabID strin
 }
 
 func (p *NativePage) openWorkspaceDeveloperAfter(scope hub.WorktreeScope, tabID string, reopen bool, after func()) {
+	p.openWorkspaceDeveloperTarget(scope, workspaceConversationSelection{tab: tabID, reopen: reopen}, after)
+}
+
+type workspaceConversationSelection struct {
+	tab, session string
+	reopen       bool
+}
+
+func (p *NativePage) openWorkspaceDeveloperTarget(scope hub.WorktreeScope, target workspaceConversationSelection, after func()) {
 	if p.busy || p.Service.ConversationTabs == nil {
 		return
 	}
@@ -362,20 +371,20 @@ func (p *NativePage) openWorkspaceDeveloperAfter(scope hub.WorktreeScope, tabID 
 	go func() {
 		defer cancel()
 		tabs, err := p.Service.ConversationTabs.Read(ctx, scope)
-		if err == nil && tabID != "" {
+		if err == nil && (target.tab != "" || target.session != "") {
 			found := false
 			for i := range tabs.Tabs {
 				tab := &tabs.Tabs[i]
-				if tab.ID != tabID {
+				if target.tab != "" && tab.ID != target.tab || target.session != "" && tab.SessionID != target.session {
 					continue
 				}
 				found = true
-				if tab.Unavailable || tab.Archived && !reopen {
+				if tab.Unavailable || tab.Archived && !target.reopen {
 					err = hub.ErrNotFound
 					break
 				}
 				tab.Archived, tab.SelectedAt = false, time.Now().UnixMilli()
-				tabs.ActiveTabID = tabID
+				tabs.ActiveTabID = tab.ID
 			}
 			if !found {
 				err = hub.ErrNotFound
@@ -393,7 +402,11 @@ func (p *NativePage) openWorkspaceDeveloperAfter(scope hub.WorktreeScope, tabID 
 				return
 			}
 			if err != nil {
-				p.problem = err.Error()
+				if target.session != "" && errors.Is(err, hub.ErrNotFound) {
+					p.problem = "这个任务已归档或不在当前工作树中"
+				} else {
+					p.problem = err.Error()
+				}
 				return
 			}
 			p.showWorkspaceDeveloper(tabs)

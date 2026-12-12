@@ -187,7 +187,14 @@ func (p *NativePage) buildSidebarWorktree(c *ui.Context, r workspaceNavigationRo
 							ui.Text(c, count).FontSize(workspaceFontCaption).TextColor(t.TextMuted).SingleLine().MinWidth(0)
 						}
 						if pending != "" {
-							ui.Text(c, pending).FontSize(workspaceFontCaption).TextColor(t.Warning).SingleLine().Shrink(0)
+							label, color := "打开下一个待处理任务", t.Warning
+							if counts.Approval+counts.Question+counts.Waiting == 0 {
+								label, color = "打开下一个失败或中断的任务", t.Danger
+							}
+							ui.ButtonBase(c.Key("attention")).Label(label).Tooltip(label).Height(theme.Space4).Shrink(0).
+								Disabled(disabled || p.Service.ConversationTabs == nil || counts.Next == "").
+								Background(ui.Transparent).Padding(0).OnClick(func() { p.openWorktreeAttention(scope, counts.Next) }).
+								Children(func() { ui.Text(c, pending).FontSize(workspaceFontCaption).TextColor(color).SingleLine() })
 						}
 					})
 				}
@@ -202,6 +209,15 @@ func (p *NativePage) buildSidebarWorktree(c *ui.Context, r workspaceNavigationRo
 			Height(height).Justify(ui.Start).Padding((workspaceNavigationRowHeight-theme.IconSmall)/2, 0, 0).
 			Background(ui.Transparent).Expanded(open)
 	})
+}
+
+func (p *NativePage) openWorktreeAttention(scope hub.WorktreeScope, session string) {
+	if session == "" || p.busy || p.workspaces.loading || p.worktreeAttention(scope).Next != session {
+		return
+	}
+	// Re-resolve inside this worktree. No archive recovery, first Send or
+	// automatic answer may be triggered by a stale sidebar observation.
+	p.openWorkspaceDeveloperTarget(scope, workspaceConversationSelection{session: session}, nil)
 }
 
 // The available width of a worktree row can be small. Keep the pending count
@@ -233,7 +249,17 @@ func workspaceWorktreeSummary(counts worktreeAttention) (count, pending, details
 		parts = append(parts, fmt.Sprintf("%d 个运行中", counts.Running))
 	}
 	if counts.Waiting > 0 {
-		parts = append(parts, fmt.Sprintf("%d 个等待中", counts.Waiting))
+		waiting := fmt.Sprintf("%d 个等待中", counts.Waiting)
+		parts = append(parts, waiting)
+		if pending == "" {
+			pending = waiting
+		}
+	}
+	if counts.Failed > 0 {
+		parts = append(parts, fmt.Sprintf("%d 个失败或中断", counts.Failed))
+		if pending == "" {
+			pending = fmt.Sprintf("%d 个异常", counts.Failed)
+		}
 	}
 	details = strings.Join(parts, " · ")
 	if pending == "" {

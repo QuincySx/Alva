@@ -22,7 +22,8 @@ type sessionAttention struct {
 }
 
 type worktreeAttention struct {
-	Tasks, Unread, Approval, Question, Waiting, Running int
+	Tasks, Unread, Approval, Question, Waiting, Running, Failed int
+	Next                                                        string
 }
 
 type navigationAttentionEntry struct {
@@ -179,9 +180,23 @@ func (p *NativePage) worktreeAttention(scope hub.WorktreeScope) worktreeAttentio
 		return worktreeAttention{}
 	}
 	summary := worktreeAttention{Tasks: group.tasks}
-	for _, id := range group.sessions {
+	// Walk in tab order, starting just after the selected session. A turn
+	// that needs input takes priority over a failed or interrupted turn.
+	start := slices.Index(group.sessions, p.selected) + 1
+	var failed string
+	for i := range group.sessions {
+		id := group.sessions[(start+i)%len(group.sessions)]
 		entry := p.attention.sessions[id]
 		projected := p.sessionAttention(hub.Session{ID: id})
+		if summary.Next == "" && (projected.Approval || projected.Question || projected.Waiting) {
+			summary.Next = id
+		}
+		if projected.Failed {
+			summary.Failed++
+			if failed == "" {
+				failed = id
+			}
+		}
 		if projected.Unread {
 			summary.Unread++
 		}
@@ -197,6 +212,9 @@ func (p *NativePage) worktreeAttention(scope hub.WorktreeScope) worktreeAttentio
 		if projected.Running {
 			summary.Running++
 		}
+	}
+	if summary.Next == "" {
+		summary.Next = failed
 	}
 	return summary
 }
