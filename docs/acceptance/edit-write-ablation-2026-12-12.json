@@ -1,0 +1,1090 @@
+{
+  "revision": "691fedc8",
+  "protocol": "openai_chat",
+  "task": "hard-expr-eval",
+  "model": "opencode-go/deepseek-v4.1-flash",
+  "max_replies": 3,
+  "cutoff": 44370,
+  "waves": [
+    [
+      "1-S",
+      "1-M",
+      "2-M",
+      "2-S"
+    ],
+    [
+      "3-S",
+      "3-M",
+      "4-M",
+      "4-S"
+    ],
+    [
+      "5-S",
+      "5-M",
+      "6-M",
+      "6-S"
+    ]
+  ],
+  "reference_input_plus_output": 22185,
+  "fixture_sha256": "3f504d45134c1c95af947c1e8f6e023851610f8752dea3a976894e03b46ba866",
+  "common_request_sha256": "3d5def609698715a6cafebf23ce7d2a8df1664fa73c1f00f5e33ee4dcf3aabc5",
+  "request_sha256": {
+    "M": "983ac1d5e109570a958f8f523b4776b309f2bd9304d9e80e65ad6a74e690c913",
+    "S": "198ec89fbbcb3aa6c17700ab25b3a62ac178688e32ed8302aa2e745ca7d523e3"
+  },
+  "catalog_changes": {
+    "M": [
+      {
+        "function": {
+          "description": "For targeted changes use path and edits: [{old, new}]. Match exact, unique, non-overlapping text in the original; all=true replaces every occurrence. For new files or full rewrites use path and content. Use workspace-relative paths. For multiple files pass files (one entry per path). Each file is atomic. On failure check applied/failed/skipped before retrying.",
+          "name": "write",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096
+              },
+              "edits": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 64,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "old": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "new": {
+                      "type": "string"
+                    },
+                    "all": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "old",
+                    "new"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "content": {
+                "type": "string"
+              },
+              "files": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 32,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 4096
+                    },
+                    "edits": {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 64,
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "old": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "new": {
+                            "type": "string"
+                          },
+                          "all": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "old",
+                          "new"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "content": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "path"
+                  ],
+                  "oneOf": [
+                    {
+                      "required": [
+                        "edits"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "content"
+                      ]
+                    }
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "maxProperties": 2,
+            "anyOf": [
+              {
+                "required": [
+                  "path",
+                  "edits"
+                ]
+              },
+              {
+                "required": [
+                  "path",
+                  "content"
+                ]
+              },
+              {
+                "required": [
+                  "files"
+                ],
+                "maxProperties": 1
+              }
+            ],
+            "additionalProperties": false
+          }
+        },
+        "type": "function"
+      }
+    ],
+    "S": [
+      {
+        "type": "function",
+        "function": {
+          "name": "edit",
+          "description": "For targeted changes use path and edits: [{old, new}]. Match exact, unique, non-overlapping text in the original; all=true replaces every occurrence. Use workspace-relative paths. For multiple files pass files (one entry per path). Each file is atomic. On failure check applied/failed/skipped before retrying.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096
+              },
+              "edits": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 64,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "old": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "new": {
+                      "type": "string"
+                    },
+                    "all": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "old",
+                    "new"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "files": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 32,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 4096
+                    },
+                    "edits": {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 64,
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "old": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "new": {
+                            "type": "string"
+                          },
+                          "all": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "old",
+                          "new"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "path",
+                    "edits"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "maxProperties": 2,
+            "anyOf": [
+              {
+                "required": [
+                  "path",
+                  "edits"
+                ]
+              },
+              {
+                "required": [
+                  "files"
+                ],
+                "maxProperties": 1
+              }
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      {
+        "type": "function",
+        "function": {
+          "name": "write",
+          "description": "For new files or full rewrites use path and content. Use workspace-relative paths. For multiple files pass files (one entry per path). Each file is atomic. On failure check applied/failed/skipped before retrying.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096
+              },
+              "content": {
+                "type": "string"
+              },
+              "files": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 32,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 4096
+                    },
+                    "content": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "path",
+                    "content"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "maxProperties": 2,
+            "anyOf": [
+              {
+                "required": [
+                  "path",
+                  "content"
+                ]
+              },
+              {
+                "required": [
+                  "files"
+                ],
+                "maxProperties": 1
+              }
+            ],
+            "additionalProperties": false
+          }
+        }
+      }
+    ]
+  },
+  "paired_exact_test": {
+    "split_only": 0,
+    "merged_only": 3,
+    "tied": 3,
+    "p_exact": 0.25
+  },
+  "trials": [
+    {
+      "id": "1-M",
+      "primary": null,
+      "ok": null,
+      "stop": "collector-interrupted",
+      "total": null,
+      "input": null,
+      "cached": null,
+      "output": null,
+      "reasoning": null,
+      "first_reasoning": null,
+      "initial": null,
+      "coverage": null,
+      "first_kind": null,
+      "matched": null,
+      "failed_or_skipped": null,
+      "grades": [],
+      "rounds": [
+        {
+          "round": 1,
+          "prompt": null,
+          "output": null,
+          "reasoning": null,
+          "cached": null,
+          "tools": null,
+          "finish": null,
+          "after": null
+        }
+      ],
+      "mutations": [],
+      "unmodified_baseline_passed": 7
+    },
+    {
+      "id": "1-S",
+      "primary": null,
+      "ok": null,
+      "stop": "collector-interrupted",
+      "total": null,
+      "input": null,
+      "cached": null,
+      "output": null,
+      "reasoning": null,
+      "first_reasoning": null,
+      "initial": null,
+      "coverage": null,
+      "first_kind": null,
+      "matched": null,
+      "failed_or_skipped": null,
+      "grades": [],
+      "rounds": [
+        {
+          "round": 1,
+          "prompt": null,
+          "output": null,
+          "reasoning": null,
+          "cached": null,
+          "tools": null,
+          "finish": null,
+          "after": null
+        }
+      ],
+      "mutations": [],
+      "unmodified_baseline_passed": 7
+    },
+    {
+      "id": "2-M",
+      "primary": null,
+      "ok": null,
+      "stop": "collector-interrupted",
+      "total": null,
+      "input": null,
+      "cached": null,
+      "output": null,
+      "reasoning": null,
+      "first_reasoning": null,
+      "initial": null,
+      "coverage": null,
+      "first_kind": null,
+      "matched": null,
+      "failed_or_skipped": null,
+      "grades": [],
+      "rounds": [
+        {
+          "round": 1,
+          "prompt": null,
+          "output": null,
+          "reasoning": null,
+          "cached": null,
+          "tools": null,
+          "finish": null,
+          "after": null
+        }
+      ],
+      "mutations": [],
+      "unmodified_baseline_passed": 7
+    },
+    {
+      "id": "2-S",
+      "primary": null,
+      "ok": null,
+      "stop": "collector-interrupted",
+      "total": null,
+      "input": null,
+      "cached": null,
+      "output": null,
+      "reasoning": null,
+      "first_reasoning": null,
+      "initial": null,
+      "coverage": null,
+      "first_kind": null,
+      "matched": null,
+      "failed_or_skipped": null,
+      "grades": [],
+      "rounds": [
+        {
+          "round": 1,
+          "prompt": null,
+          "output": null,
+          "reasoning": null,
+          "cached": null,
+          "tools": null,
+          "finish": null,
+          "after": null
+        }
+      ],
+      "mutations": [],
+      "unmodified_baseline_passed": 7
+    },
+    {
+      "id": "3-M",
+      "primary": true,
+      "ok": true,
+      "stop": "three-source-snapshot",
+      "total": 13901,
+      "input": 6749,
+      "cached": 0,
+      "output": 7152,
+      "reasoning": 6131,
+      "first_reasoning": 6131,
+      "initial": 6749,
+      "coverage": 3,
+      "first_kind": "edit",
+      "matched": 3,
+      "failed_or_skipped": 0,
+      "grades": [
+        23
+      ],
+      "rounds": [
+        {
+          "round": 1,
+          "prompt": 6749,
+          "output": 7152,
+          "reasoning": 6131,
+          "cached": 0,
+          "tools": [
+            "write",
+            "write",
+            "write"
+          ],
+          "finish": "tool_calls",
+          "after": 13901
+        }
+      ],
+      "mutations": [
+        {
+          "round": 1,
+          "tool": "write",
+          "kind": "edit",
+          "path": "src/tokenizer.js",
+          "edit_count": 1,
+          "status": "applied"
+        },
+        {
+          "round": 1,
+          "tool": "write",
+          "kind": "edit",
+          "path": "src/parser.js",
+          "edit_count": 2,
+          "status": "applied"
+        },
+        {
+          "round": 1,
+          "tool": "write",
+          "kind": "edit",
+          "path": "src/evaluator.js",
+          "edit_count": 1,
+          "status": "applied"
+        }
+      ]
+    },
+    {
+      "id": "3-S",
+      "primary": false,
+      "ok": false,
+      "stop": "three-source-snapshot",
+      "total": 36823,
+      "input": 25332,
+      "cached": 6912,
+      "output": 11491,
+      "reasoning": 9124,
+      "first_reasoning": 9052,
+      "initial": 6923,
+      "coverage": 2,
+      "first_kind": "full",
+      "matched": 3,
+      "failed_or_skipped": 0,
+      "grades": [
+        18,
+        22
+      ],
+      "rounds": [
+        {
+          "round": 1,
+          "prompt": 6923,
+          "output": 10857,
+          "reasoning": 9052,
+          "cached": 0,
+          "tools": [
+            "write",
+            "write"
+          ],
+          "finish": "tool_calls",
+          "after": 17780
+        },
+        {
+          "round": 2,
+          "prompt": 18409,
+          "output": 634,
+          "reasoning": 72,
+          "cached": 6912,
+          "tools": [
+            "edit"
+          ],
+          "finish": "tool_calls",
+          "after": 36823
+        }
+      ],
+      "mutations": [
+        {
+          "round": 1,
+          "tool": "write",
+          "kind": "full",
+          "path": "src/tokenizer.js",
+          "edit_count": 0,
+          "status": "applied"
+        },
+        {
+          "round": 1,
+          "tool": "write",
+          "kind": "full",
+          "path": "src/parser.js",
+          "edit_count": 0,
+          "status": "applied"
+        },
+        {
+          "round": 2,
+          "tool": "edit",
+          "kind": "edit",
+          "path": "src/evaluator.js",
+          "edit_count": 1,
+          "status": "applied"
+        }
+      ]
+    },
+    {
+      "id": "4-M",
+      "primary": true,
+      "ok": true,
+      "stop": "three-source-snapshot",
+      "total": 30861,
+      "input": 21096,
+      "cached": 6656,
+      "output": 9765,
+      "reasoning": 6924,
+      "first_reasoning": 6860,
+      "initial": 6749,
+      "coverage": 3,
+      "first_kind": "full",
+      "matched": 3,
+      "failed_or_skipped": 0,
+      "grades": [
+        7,
+        23
+      ],
+      "rounds": [
+        {
+          "round": 1,
+          "prompt": 6749,
+          "output": 6962,
+          "reasoning": 6860,
+          "cached": 0,
+          "tools": [
+            "list_directory",
+            "execute_shell"
+          ],
+          "finish": "tool_calls",
+          "after": 13711
+        },
+        {
+          "round": 2,
+          "prompt": 14347,
+          "output": 2803,
+          "reasoning": 64,
+          "cached": 6656,
+          "tools": [
+            "write",
+            "write",
+            "write"
+          ],
+          "finish": "tool_calls",
+          "after": 30861
+        }
+      ],
+      "mutations": [
+        {
+          "round": 2,
+          "tool": "write",
+          "kind": "full",
+          "path": "src/tokenizer.js",
+          "edit_count": 0,
+          "status": "applied"
+        },
+        {
+          "round": 2,
+          "tool": "write",
+          "kind": "full",
+          "path": "src/parser.js",
+          "edit_count": 0,
+          "status": "applied"
+        },
+        {
+          "round": 2,
+          "tool": "write",
+          "kind": "full",
+          "path": "src/evaluator.js",
+          "edit_count": 0,
+          "status": "applied"
+        }
+      ]
+    },
+    {
+      "id": "4-S",
+      "primary": false,
+      "ok": false,
+      "stop": "token_limit",
+      "total": 54115,
+      "input": 42464,
+      "cached": 24064,
+      "output": 11651,
+      "reasoning": 9773,
+      "first_reasoning": 9594,
+      "initial": 6923,
+      "coverage": 1,
+      "first_kind": "full",
+      "matched": 2,
+      "failed_or_skipped": 0,
+      "grades": [
+        7,
+        12,
+        19
+      ],
+      "rounds": [
+        {
+          "round": 1,
+          "prompt": 6923,
+          "output": 9794,
+          "reasoning": 9594,
+          "cached": 0,
+          "tools": [
+            "execute_shell"
+          ],
+          "finish": "tool_calls",
+          "after": 16717
+        },
+        {
+          "round": 2,
+          "prompt": 17268,
+          "output": 695,
+          "reasoning": 77,
+          "cached": 6912,
+          "tools": [
+            "write"
+          ],
+          "finish": "tool_calls",
+          "after": 34680
+        },
+        {
+          "round": 3,
+          "prompt": 18273,
+          "output": 1162,
+          "reasoning": 102,
+          "cached": 17152,
+          "tools": [
+            "write"
+          ],
+          "finish": "tool_calls",
+          "after": 54115
+        }
+      ],
+      "mutations": [
+        {
+          "round": 2,
+          "tool": "write",
+          "kind": "full",
+          "path": "src/tokenizer.js",
+          "edit_count": 0,
+          "status": "applied"
+        },
+        {
+          "round": 3,
+          "tool": "write",
+          "kind": "full",
+          "path": "src/parser.js",
+          "edit_count": 0,
+          "status": "applied"
+        }
+      ]
+    },
+    {
+      "id": "5-M",
+      "primary": false,
+      "ok": true,
+      "stop": "token_limit",
+      "total": 48258,
+      "input": 38743,
+      "cached": 21632,
+      "output": 9515,
+      "reasoning": 7718,
+      "first_reasoning": 7536,
+      "initial": 6749,
+      "coverage": 2,
+      "first_kind": "full",
+      "matched": 3,
+      "failed_or_skipped": 0,
+      "grades": [
+        7,
+        19,
+        23
+      ],
+      "rounds": [
+        {
+          "round": 1,
+          "prompt": 6749,
+          "output": 7633,
+          "reasoning": 7536,
+          "cached": 0,
+          "tools": [
+            "list_directory",
+            "execute_shell"
+          ],
+          "finish": "tool_calls",
+          "after": 14382
+        },
+        {
+          "round": 2,
+          "prompt": 14978,
+          "output": 1422,
+          "reasoning": 15,
+          "cached": 6656,
+          "tools": [
+            "write",
+            "write"
+          ],
+          "finish": "tool_calls",
+          "after": 30782
+        },
+        {
+          "round": 3,
+          "prompt": 17016,
+          "output": 460,
+          "reasoning": 167,
+          "cached": 14976,
+          "tools": [
+            "write"
+          ],
+          "finish": "tool_calls",
+          "after": 48258
+        }
+      ],
+      "mutations": [
+        {
+          "round": 2,
+          "tool": "write",
+          "kind": "full",
+          "path": "src/tokenizer.js",
+          "edit_count": 0,
+          "status": "applied"
+        },
+        {
+          "round": 2,
+          "tool": "write",
+          "kind": "full",
+          "path": "src/parser.js",
+          "edit_count": 0,
+          "status": "applied"
+        },
+        {
+          "round": 3,
+          "tool": "write",
+          "kind": "edit",
+          "path": "src/evaluator.js",
+          "edit_count": 1,
+          "status": "applied"
+        }
+      ]
+    },
+    {
+      "id": "5-S",
+      "primary": false,
+      "ok": true,
+      "stop": "token_limit",
+      "total": 51130,
+      "input": 33600,
+      "cached": 14208,
+      "output": 17530,
+      "reasoning": 15578,
+      "first_reasoning": 16,
+      "initial": 6923,
+      "coverage": 3,
+      "first_kind": "mixed",
+      "matched": 3,
+      "failed_or_skipped": 0,
+      "grades": [
+        7,
+        7,
+        23
+      ],
+      "rounds": [
+        {
+          "round": 1,
+          "prompt": 6923,
+          "output": 103,
+          "reasoning": 16,
+          "cached": 0,
+          "tools": [
+            "list_directory",
+            "execute_shell"
+          ],
+          "finish": "tool_calls",
+          "after": 7026
+        },
+        {
+          "round": 2,
+          "prompt": 7313,
+          "output": 11586,
+          "reasoning": 11544,
+          "cached": 6912,
+          "tools": [
+            "execute_shell"
+          ],
+          "finish": "tool_calls",
+          "after": 25925
+        },
+        {
+          "round": 3,
+          "prompt": 19364,
+          "output": 5841,
+          "reasoning": 4018,
+          "cached": 7296,
+          "tools": [
+            "write",
+            "write",
+            "edit"
+          ],
+          "finish": "tool_calls",
+          "after": 51130
+        }
+      ],
+      "mutations": [
+        {
+          "round": 3,
+          "tool": "write",
+          "kind": "full",
+          "path": "src/tokenizer.js",
+          "edit_count": 0,
+          "status": "applied"
+        },
+        {
+          "round": 3,
+          "tool": "write",
+          "kind": "full",
+          "path": "src/parser.js",
+          "edit_count": 0,
+          "status": "applied"
+        },
+        {
+          "round": 3,
+          "tool": "edit",
+          "kind": "edit",
+          "path": "src/evaluator.js",
+          "edit_count": 1,
+          "status": "applied"
+        }
+      ]
+    },
+    {
+      "id": "6-M",
+      "primary": true,
+      "ok": true,
+      "stop": "three-source-snapshot",
+      "total": 16968,
+      "input": 6749,
+      "cached": 0,
+      "output": 10219,
+      "reasoning": 7620,
+      "first_reasoning": 7620,
+      "initial": 6749,
+      "coverage": 3,
+      "first_kind": "full",
+      "matched": 3,
+      "failed_or_skipped": 0,
+      "grades": [
+        23
+      ],
+      "rounds": [
+        {
+          "round": 1,
+          "prompt": 6749,
+          "output": 10219,
+          "reasoning": 7620,
+          "cached": 0,
+          "tools": [
+            "write",
+            "write",
+            "write"
+          ],
+          "finish": "tool_calls",
+          "after": 16968
+        }
+      ],
+      "mutations": [
+        {
+          "round": 1,
+          "tool": "write",
+          "kind": "full",
+          "path": "src/tokenizer.js",
+          "edit_count": 0,
+          "status": "applied"
+        },
+        {
+          "round": 1,
+          "tool": "write",
+          "kind": "full",
+          "path": "src/parser.js",
+          "edit_count": 0,
+          "status": "applied"
+        },
+        {
+          "round": 1,
+          "tool": "write",
+          "kind": "full",
+          "path": "src/evaluator.js",
+          "edit_count": 0,
+          "status": "applied"
+        }
+      ]
+    },
+    {
+      "id": "6-S",
+      "primary": false,
+      "ok": true,
+      "stop": "token_limit",
+      "total": 47460,
+      "input": 37710,
+      "cached": 20992,
+      "output": 9750,
+      "reasoning": 6928,
+      "first_reasoning": 6656,
+      "initial": 6923,
+      "coverage": 2,
+      "first_kind": "full",
+      "matched": 4,
+      "failed_or_skipped": 0,
+      "grades": [
+        7,
+        16,
+        23
+      ],
+      "rounds": [
+        {
+          "round": 1,
+          "prompt": 6923,
+          "output": 6734,
+          "reasoning": 6656,
+          "cached": 0,
+          "tools": [
+            "execute_shell"
+          ],
+          "finish": "tool_calls",
+          "after": 13657
+        },
+        {
+          "round": 2,
+          "prompt": 14108,
+          "output": 1971,
+          "reasoning": 200,
+          "cached": 6912,
+          "tools": [
+            "write",
+            "write"
+          ],
+          "finish": "tool_calls",
+          "after": 29736
+        },
+        {
+          "round": 3,
+          "prompt": 16679,
+          "output": 1045,
+          "reasoning": 72,
+          "cached": 14080,
+          "tools": [
+            "edit",
+            "write"
+          ],
+          "finish": "tool_calls",
+          "after": 47460
+        }
+      ],
+      "mutations": [
+        {
+          "round": 2,
+          "tool": "write",
+          "kind": "full",
+          "path": "src/tokenizer.js",
+          "edit_count": 0,
+          "status": "applied"
+        },
+        {
+          "round": 2,
+          "tool": "write",
+          "kind": "full",
+          "path": "src/evaluator.js",
+          "edit_count": 0,
+          "status": "applied"
+        },
+        {
+          "round": 3,
+          "tool": "edit",
+          "kind": "edit",
+          "path": "src/evaluator.js",
+          "edit_count": 1,
+          "status": "applied"
+        },
+        {
+          "round": 3,
+          "tool": "write",
+          "kind": "full",
+          "path": "src/parser.js",
+          "edit_count": 0,
+          "status": "applied"
+        }
+      ]
+    }
+  ]
+}
