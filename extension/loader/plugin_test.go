@@ -110,6 +110,9 @@ func TestPluginProcessHelper(t *testing.T) {
 			}
 			previous = params.StateHandle
 			action := aep.Action{Action: "continue"}
+			if request.Method == "extension/on_agent_start" && mode == "exit-start" {
+				os.Exit(0) // The peer exits before replying to the start request.
+			}
 			if request.Method == "extension/on_agent_start" && mode == "block-start" {
 				action = aep.Action{Action: "block", Reason: "start blocked"}
 			}
@@ -503,6 +506,23 @@ func TestPluginRemoteCallRetainsFullRedactedOutputAsReference(t *testing.T) {
 	secret, err := refs.SearchText(context.Background(), uri, "AEP-SECRET-NOT-RETAINED", 5)
 	if err != nil || len(secret) != 0 {
 		t.Fatal("known credential not redacted", err)
+	}
+}
+
+func TestPluginFailedStartupReapsPoisonedPeerAndSnapshot(t *testing.T) {
+	f := newPluginFixture(t, "exit-start", nil)
+	var ran atomic.Bool
+	model := pluginModel(func(context.Context, abi.ModelRequest, func(wire.StreamChunk) error) error {
+		ran.Store(true)
+		return errors.New("model ran after a failed start")
+	})
+	agent, err := core.NewBuilder(model, f.log).Workspace(f.workspace).Plugin(f.p).Build(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = agent.Run(t.Context(), []wire.Message{wire.TextMessage(wire.RoleUser, "start")}, func(abi.Event) error { return nil })
+	if err == nil || ran.Load() || f.p.healthy() == nil || !f.p.CleanupComplete() {
+		t.Fatalf("startup lost ownership of a failed peer: %v, cleanup complete = %v", err, f.p.CleanupComplete())
 	}
 }
 

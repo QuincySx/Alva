@@ -233,7 +233,16 @@ func (p *Plugin) OnRunStart(ctx context.Context, runtime abi.RuntimeContext) err
 			p.runCtx = nil
 			p.runtime = abi.RuntimeContext{}
 		}
+		// A policy veto leaves the peer usable. A failed RPC poisons the
+		// peer, and rolling back the run ID makes OnRunEnd a no-op. Join
+		// that peer here while this owner can still report cleanup errors.
+		reap := p.failure != nil && !p.closed
 		p.mu.Unlock()
+		if reap {
+			cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+			defer cancel()
+			return errors.Join(err, p.Close(cleanup))
+		}
 		return err
 	}
 	return nil
