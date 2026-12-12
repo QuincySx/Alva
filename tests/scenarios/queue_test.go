@@ -29,7 +29,7 @@ func TestInterjectionIsSeenByTheModelAfterTheToolResultAndShownInTheStream(t *te
 				}
 			}()
 			model := newFakeModel(t, kind,
-				reply{Text: []string{"let me look"}, Hold: hold, Reached: reached, Calls: []toolCall{{ID: "c-read", Name: "read_file", Args: `{"path":"notes.txt"}`}}},
+				reply{Text: []string{"let me look"}, Hold: hold, Reached: reached, Calls: []toolCall{{ID: "c-read", Name: "read", Args: `{"path":"notes.txt"}`}}},
 				text("noted, I also considered it"),
 			)
 			h := openHub(t, liveConfig(t, model))

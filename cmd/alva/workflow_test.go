@@ -700,7 +700,7 @@ func TestCLIVolatileReferencesSurviveFreshAgentTurns(t *testing.T) {
 		var call *wire.ToolCall
 		switch round {
 		case 1:
-			call = &wire.ToolCall{ID: "retain-file", Name: "read_file", Arguments: json.RawMessage(`{"path":"retained.txt"}`)}
+			call = &wire.ToolCall{ID: "retain-file", Name: "read", Arguments: json.RawMessage(`{"path":"retained.txt"}`)}
 		case 2:
 			inline := false
 			for _, message := range request.Messages {

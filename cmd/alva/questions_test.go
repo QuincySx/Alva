@@ -131,14 +131,14 @@ func TestDirectQuestionChoicesOtherAndPermissionRemainIndependent(t *testing.T) 
 					if err := json.Unmarshal(data, &request); err != nil || len(request.Messages) == 0 || !strings.Contains(request.Messages[len(request.Messages)-1].Content, tc.want) {
 						t.Error("accepted answer not delivered through actual reference", err, string(data))
 					}
-					cliCompatibilityReply(w, "first-write", "write_files", `{"files":[{"path":"first.txt","content":"first"}]}`)
+					cliCompatibilityReply(w, "first-write", "write", `{"files":[{"path":"first.txt","content":"first"}]}`)
 				case 4:
 					// A declined first write is reported to the model as a tool
 					// result; the run goes on instead of aborting.
 					if !tc.allow && !bytes.Contains(data, []byte("The user declined this tool call")) {
 						t.Error("the decline did not reach the model", string(data))
 					}
-					cliCompatibilityReply(w, "second-write", "write_files", `{"files":[{"path":"second.txt","content":"second"}]}`)
+					cliCompatibilityReply(w, "second-write", "write", `{"files":[{"path":"second.txt","content":"second"}]}`)
 				case 5:
 					if !bytes.Contains(data, []byte("The user declined this tool call")) {
 						t.Error("the second decline did not reach the model", string(data))
@@ -349,7 +349,7 @@ func TestDirectQuestionOtherAndApprovalShareOneReader(t *testing.T) {
 	approved := make(chan security.ApprovalDecision, 1)
 	approvalDone := make(chan error, 1)
 	go func() {
-		decision, err := repl.Approve(ctx, security.ApprovalRequest{ID: "separate-actual-request", ToolName: "write_files"})
+		decision, err := repl.Approve(ctx, security.ApprovalRequest{ID: "separate-actual-request", ToolName: "write"})
 		approved <- decision
 		approvalDone <- err
 	}()
@@ -486,7 +486,7 @@ func TestDirectQuestionKeepsExplicitPermissionMode(t *testing.T) {
 				case 1:
 					cliCompatibilityReply(w, "policy-question", "ask_human", cliQuestionArgs)
 				case 2:
-					cliCompatibilityReply(w, "policy-write", "write_files", `{"files":[{"path":"policy.txt","content":"configured policy"}]}`)
+					cliCompatibilityReply(w, "policy-write", "write", `{"files":[{"path":"policy.txt","content":"configured policy"}]}`)
 				case 3:
 					workflowReply(w, "", "", "explicit policy completed")
 				default:
@@ -526,7 +526,7 @@ func TestDirectQuestionDurableOtherSurvivesReopenWithoutGrantingPermission(t *te
 			if !bytes.Contains(data, []byte("custom cloud store")) {
 				t.Error("Other answer missing after reopen")
 			}
-			cliCompatibilityReply(w, "durable-write", "write_files", `{"files":[{"path":"denied.txt","content":"forbidden"}]}`)
+			cliCompatibilityReply(w, "durable-write", "write", `{"files":[{"path":"denied.txt","content":"forbidden"}]}`)
 		default:
 			t.Error("resolve or unresolved resume executed model")
 			workflowReply(w, "", "", "unexpected")

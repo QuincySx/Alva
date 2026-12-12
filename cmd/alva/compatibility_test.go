@@ -113,7 +113,7 @@ func TestCLICompatibilityTemplateCreatesActualIndependentChild(t *testing.T) {
 			if !bytes.Contains(data, []byte("ACTUAL-TEMPLATE-PROMPT")) || bytes.Contains(data, []byte("ROOT-ONLY-RULE")) {
 				t.Error("child prompt not separately bound", string(data))
 			}
-			workflowReply(w, "read_file", `{"path":"note.txt"}`, "")
+			workflowReply(w, "read", `{"path":"note.txt"}`, "")
 		case 3:
 			var body struct {
 				Messages []struct {

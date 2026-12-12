@@ -51,7 +51,7 @@ func TestHubWaitKilledContinuationDoesNotReplayEffects(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		n := calls.Add(1)
 		if n <= 2 {
-			waitReply(w, "write_files", `{"files":[{"path":"once.txt","content":"actual authorized write"}]}`, "")
+			waitReply(w, "write", `{"files":[{"path":"once.txt","content":"actual authorized write"}]}`, "")
 			return
 		}
 		_, _ = io.Copy(io.Discard, r.Body)
@@ -124,7 +124,7 @@ func TestHubWaitKilledContinuationDoesNotReplayEffects(t *testing.T) {
 	if !errors.As(err, &exit) {
 		t.Fatal("expected killed process", err)
 	}
-	// A replay of write_files would overwrite this independently changed content.
+	// A replay of write would overwrite this independently changed content.
 	if err = os.WriteFile(path, []byte("independent content after crash"), 0600); err != nil {
 		t.Fatal(err)
 	}

@@ -191,7 +191,7 @@ func TestToolEventsCarryTheAlvaDisplayOfEachBuiltIn(t *testing.T) {
 	if start.Display.Path != "n.go" || start.Display.Diff == nil || !start.Display.Diff.Partial || start.Display.Diff.Old != "x" {
 		t.Fatal(start.Display)
 	}
-	start, _, _ = runNamedToolCall(t, "edit_files", `{"files":[{"path":"a","content":"x"},{"path":"b","edits":[{"old":"y","new":"z"}]}]}`, textResult(`{}`))
+	start, _, _ = runNamedToolCall(t, "write", `{"files":[{"path":"a","content":"x"},{"path":"b","edits":[{"old":"y","new":"z"}]}]}`, textResult(`{}`))
 	if d := start.Display; d.Kind != engine.ToolEdit || d.Files != 2 || d.Path != "" {
 		t.Fatalf("batch file edit display: %+v", d)
 	}
@@ -232,5 +232,21 @@ func TestToolEventsCarryTheAlvaDisplayOfEachBuiltIn(t *testing.T) {
 	start, _, _ = runNamedToolCall(t, "skill", `{"name":"marker-reply","operation":"list_resources"}`, textResult(`{"resources":[]}`))
 	if d := start.Display; d.Kind != engine.ToolSkill || d.Skill != "marker-reply" || !d.Listing || d.Path != "" {
 		t.Fatalf("skill listing display: %+v", d)
+	}
+}
+
+func TestNativeReadAndFlatWriteDisplay(t *testing.T) {
+	read := startDisplay("read", json.RawMessage(`{"path":"a"}`))
+	if read.Kind != engine.ToolRead || read.Path != "a" {
+		t.Fatal(read)
+	}
+	for _, args := range []string{
+		`{"path":"a","edits":[{"old":"x","new":"y"}]}`,
+		`{"files":[{"path":"a","edits":[{"old":"x","new":"y"}]}]}`,
+	} {
+		edit := startDisplay("write", json.RawMessage(args))
+		if edit.Kind != engine.ToolEdit || edit.Path != "a" || edit.Files != 1 || edit.Diff == nil || !edit.Diff.Partial || edit.Diff.Old != "x" || edit.Diff.New != "y" {
+			t.Fatal(edit)
+		}
 	}
 }

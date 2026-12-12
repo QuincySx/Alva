@@ -218,7 +218,7 @@ func TestDirectWorkspaceWritesRequireActualOnceApproval(t *testing.T) {
 			return
 		}
 		args, _ := json.Marshal(map[string]any{"files": []map[string]string{{"path": "approved.txt", "content": "actual approved bytes"}}})
-		raw, _ := json.Marshal(map[string]any{"choices": []any{map[string]any{"index": 0, "delta": map[string]any{"tool_calls": []any{map[string]any{"index": 0, "id": "direct-write", "type": "function", "function": map[string]string{"name": "write_files", "arguments": string(args)}}}}, "finish_reason": "tool_calls"}}})
+		raw, _ := json.Marshal(map[string]any{"choices": []any{map[string]any{"index": 0, "delta": map[string]any{"tool_calls": []any{map[string]any{"index": 0, "id": "direct-write", "type": "function", "function": map[string]string{"name": "write", "arguments": string(args)}}}}, "finish_reason": "tool_calls"}}})
 		w.Header().Set("Content-Type", "text/event-stream")
 		fmt.Fprintf(w, "data: %s\n\ndata: [DONE]\n\n", raw)
 	}))

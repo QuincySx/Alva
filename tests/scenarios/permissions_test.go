@@ -19,7 +19,7 @@ func TestShellAndWritesFollowAskAutoAndFullPolicies(t *testing.T) {
 		t.Run(string(policy), func(t *testing.T) {
 			workspace := t.TempDir()
 			model := newFakeModel(t, provider.OpenAIChatKind,
-				call("c-write", "write_files", `{"files":[{"path":"w.txt","content":"written"}]}`),
+				call("c-write", "write", `{"files":[{"path":"w.txt","content":"written"}]}`),
 				call("c-shell", "execute_shell", `{"command":"printf ran > s.txt"}`),
 				text("finished"),
 			)
@@ -72,8 +72,8 @@ func TestApprovalIsOnceOnlyAndDuplicateOrLateClicksFail(t *testing.T) {
 	t.Parallel()
 	workspace := t.TempDir()
 	model := newFakeModel(t, provider.OpenAIChatKind,
-		call("c-first", "write_files", `{"files":[{"path":"first.txt","content":"one"}]}`),
-		call("c-second", "write_files", `{"files":[{"path":"second.txt","content":"two"}]}`),
+		call("c-first", "write", `{"files":[{"path":"first.txt","content":"one"}]}`),
+		call("c-second", "write", `{"files":[{"path":"second.txt","content":"two"}]}`),
 		text("both written"),
 	)
 	h := openHub(t, liveConfig(t, model))
@@ -124,8 +124,8 @@ func TestDeniedWriteReachesTheModelAndAnAskedAgainWriteIsAskedAgain(t *testing.T
 	workspace := t.TempDir()
 	args := `{"files":[{"path":"denied.txt","content":"now allowed"}]}`
 	model := newFakeModel(t, provider.OpenAIChatKind,
-		call("c-deny", "write_files", args),
-		call("c-retry", "write_files", args),
+		call("c-deny", "write", args),
+		call("c-retry", "write", args),
 		text("done"),
 	)
 	h := openHub(t, liveConfig(t, model))
@@ -171,7 +171,7 @@ func TestOutsideWorkspaceWriteIsRefusedToTheModelWithoutACard(t *testing.T) {
 	t.Parallel()
 	workspace := t.TempDir()
 	model := newFakeModel(t, provider.OpenAIChatKind,
-		call("c-out", "write_files", `{"files":[{"path":"../escape.txt","content":"x"}]}`),
+		call("c-out", "write", `{"files":[{"path":"../escape.txt","content":"x"}]}`),
 		text("understood"),
 	)
 	h := openHub(t, liveConfig(t, model))
@@ -191,7 +191,7 @@ func TestOutsideWorkspaceWriteIsRefusedToTheModelWithoutACard(t *testing.T) {
 func TestStopWhileAnApprovalWaitsCancelsAndExpiresTheCard(t *testing.T) {
 	t.Parallel()
 	workspace := t.TempDir()
-	model := newFakeModel(t, provider.OpenAIChatKind, call("c-wait", "write_files", `{"files":[{"path":"never.txt","content":"x"}]}`), text("after stop"))
+	model := newFakeModel(t, provider.OpenAIChatKind, call("c-wait", "write", `{"files":[{"path":"never.txt","content":"x"}]}`), text("after stop"))
 	h := openHub(t, liveConfig(t, model))
 	s := h.create("stop approval", workspace)
 	h.send(s.ID, "write something")

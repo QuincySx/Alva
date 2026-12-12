@@ -188,7 +188,7 @@ func TestPersistentNativeApprovalRemainsVisibleInInspectorAndUsesExactRequest(t 
 		if calls.Add(1) == 1 {
 			args, _ := json.Marshal(map[string]any{"files": []map[string]string{{"path": "approved.txt", "content": "native actual approval"}}})
 			finish = "tool_calls"
-			delta = map[string]any{"tool_calls": []any{map[string]any{"index": 0, "id": "native-call", "type": "function", "function": map[string]string{"name": "write_files", "arguments": string(args)}}}}
+			delta = map[string]any{"tool_calls": []any{map[string]any{"index": 0, "id": "native-call", "type": "function", "function": map[string]string{"name": "write", "arguments": string(args)}}}}
 		}
 		raw, _ := json.Marshal(map[string]any{"choices": []any{map[string]any{"index": 0, "delta": delta, "finish_reason": finish}}})
 		w.Header().Set("Content-Type", "text/event-stream")

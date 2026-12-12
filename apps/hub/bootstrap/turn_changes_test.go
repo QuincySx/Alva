@@ -20,7 +20,7 @@ func TestTurnChangesActualAlvaWriteUndoAndReopen(t *testing.T) {
 	var calls atomic.Int32
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if calls.Add(1) == 1 {
-			waitReply(w, "write_files", `{"files":[{"path":"note.txt","content":"agent wrote this"}]}`, "")
+			waitReply(w, "write", `{"files":[{"path":"note.txt","content":"agent wrote this"}]}`, "")
 		} else {
 			waitReply(w, "", "", "文件已修改。")
 		}

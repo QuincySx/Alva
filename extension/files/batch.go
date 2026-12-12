@@ -12,13 +12,20 @@ import (
 	"github.com/QuincySx/Alva/sdk/llm/wire"
 )
 
-const editFiles = "edit_files"
-const writeFiles = "write_files"
 const maxBatchFiles = 32
-const editFilesSchema = `{"type":"object","properties":{"files":{"type":"array","minItems":1,"maxItems":32,"items":{"type":"object","properties":{"path":{"type":"string","minLength":1,"maxLength":4096},"edits":{"type":"array","minItems":1,"maxItems":64,"items":{"type":"object","properties":{"old":{"type":"string","minLength":1},"new":{"type":"string"},"all":{"type":"boolean"}},"required":["old","new"],"additionalProperties":false}}},"required":["path","edits"],"additionalProperties":false}}},"required":["files"],"additionalProperties":false}`
-const writeFilesSchema = `{"type":"object","properties":{"files":{"type":"array","minItems":1,"maxItems":32,"items":{"type":"object","properties":{"path":{"type":"string","minLength":1,"maxLength":4096},"content":{"type":"string"}},"required":["path","content"],"additionalProperties":false}}},"required":["files"],"additionalProperties":false}`
 
-func isBatchTool(name string) bool { return name == editFiles || name == writeFiles }
+// A batch entry has exactly the same shape as the flat, single-file form.
+// Keep the common properties visible at the root for function-calling clients.
+const changeProperties = `"path":{"type":"string","minLength":1,"maxLength":4096},"edits":{"type":"array","minItems":1,"maxItems":64,"items":{"type":"object","properties":{"old":{"type":"string","minLength":1},"new":{"type":"string"},"all":{"type":"boolean"}},"required":["old","new"],"additionalProperties":false}},"content":{"type":"string"}`
+const changeSchema = `{"type":"object","properties":{` + changeProperties + `},"required":["path"],"oneOf":[{"required":["edits"]},{"required":["content"]}],"additionalProperties":false}`
+const writeSchema = `{"type":"object","properties":{` + changeProperties + `,"files":{"type":"array","minItems":1,"maxItems":32,"items":` + changeSchema + `}},"maxProperties":2,"anyOf":[{"required":["path","edits"]},{"required":["path","content"]},{"required":["files"],"maxProperties":1}],"additionalProperties":false}`
+
+type writeInput struct {
+	Path    *string           `json:"path"`
+	Content *string           `json:"content"`
+	Edits   []json.RawMessage `json:"edits"`
+	Files   []json.RawMessage `json:"files"`
+}
 
 type fileChange struct {
 	args fileArgs
@@ -26,20 +33,32 @@ type fileChange struct {
 }
 
 func (t fileTool) batchChanges(call wire.ToolCall) ([]fileChange, error) {
-	if call.Name != t.kind || !isBatchTool(t.kind) {
+	if t.kind != "write" || call.Name != t.kind {
 		return nil, errors.New("file tool identity mismatch")
 	}
-	type batch struct {
-		Files []json.RawMessage `json:"files"`
+	opts := strictjson.DecodeOptions{MaxBytes: 2 << 20, RejectNull: true}
+	input, err := strictjson.DecodeObject[writeInput](call.Arguments, opts)
+	if err != nil {
+		return nil, fmt.Errorf("invalid write arguments: %w", err)
 	}
-	envelope, err := strictjson.DecodeObject[batch](call.Arguments, strictjson.DecodeOptions{MaxBytes: 2 << 20, Required: []string{"files"}, RejectNull: true})
-	if err != nil || len(envelope.Files) == 0 || len(envelope.Files) > maxBatchFiles {
-		return nil, fmt.Errorf("provide 1 to %d files within 2 MiB", maxBatchFiles)
+	if input.Files == nil {
+		change, err := input.change(call.ID)
+		if err != nil {
+			return nil, err
+		}
+		return []fileChange{change}, nil
 	}
-	seen := make(map[string]bool, len(envelope.Files))
-	changes := make([]fileChange, 0, len(envelope.Files))
-	for i, raw := range envelope.Files {
-		change, err := decodeChange(t.kind, raw)
+	if input.Path != nil || input.Content != nil || input.Edits != nil || len(input.Files) == 0 || len(input.Files) > maxBatchFiles {
+		return nil, fmt.Errorf("pass files alone with 1 to %d entries", maxBatchFiles)
+	}
+	seen := make(map[string]bool, len(input.Files))
+	changes := make([]fileChange, 0, len(input.Files))
+	for i, raw := range input.Files {
+		entry, err := strictjson.DecodeObject[writeInput](raw, opts)
+		if err != nil {
+			return nil, fmt.Errorf("files[%d]: %w", i, err)
+		}
+		change, err := entry.change(call.ID)
 		if err != nil {
 			return nil, fmt.Errorf("files[%d]: %w", i, err)
 		}
@@ -52,32 +71,25 @@ func (t fileTool) batchChanges(call wire.ToolCall) ([]fileChange, error) {
 			return nil, fmt.Errorf("files[%d]: group changes to a path in one entry", i)
 		}
 		seen[path] = true
-		change.call.ID = call.ID
 		changes = append(changes, change)
 	}
 	return changes, nil
 }
 
-func decodeChange(kind string, raw json.RawMessage) (fileChange, error) {
-	type entry struct {
-		Path    string            `json:"path"`
-		Content *string           `json:"content"`
-		Edits   []json.RawMessage `json:"edits"`
+func (e writeInput) change(id string) (fileChange, error) {
+	if e.Files != nil || e.Path == nil || *e.Path == "" || len(*e.Path) > 4096 || strings.ContainsRune(*e.Path, 0) || (e.Content == nil) == (e.Edits == nil) {
+		return fileChange{}, errors.New("provide path and exactly one of edits or content")
 	}
-	e, err := strictjson.DecodeObject[entry](raw, strictjson.DecodeOptions{Required: []string{"path"}, RejectNull: true})
-	if err != nil || e.Path == "" || len(e.Path) > 4096 || strings.ContainsRune(e.Path, 0) {
-		return fileChange{}, errors.New("provide a valid path and either content or edits")
-	}
-	change := fileChange{args: fileArgs{Path: e.Path}, call: wire.ToolCall{Arguments: raw}}
-	if kind == writeFiles {
-		if e.Content == nil || e.Edits != nil || len(*e.Content) > 1<<20 {
-			return fileChange{}, errors.New("content requires a standalone UTF-8 write of at most 1 MiB")
+	change := fileChange{args: fileArgs{Path: *e.Path}, call: wire.ToolCall{ID: id}}
+	if e.Content != nil {
+		if len(*e.Content) > 1<<20 {
+			return fileChange{}, errors.New("content exceeds 1 MiB")
 		}
 		change.call.Name = "write_file"
 		change.args.Content = *e.Content
 		return change, nil
 	}
-	if e.Content != nil || len(e.Edits) == 0 || len(e.Edits) > 64 {
+	if len(e.Edits) == 0 || len(e.Edits) > 64 {
 		return fileChange{}, errors.New("provide 1 to 64 exact replacements in edits")
 	}
 	change.call.Name = "edit_file"
@@ -91,11 +103,15 @@ func decodeChange(kind string, raw json.RawMessage) (fileChange, error) {
 	return change, nil
 }
 
-// PermissionRuleInputs preserves single-file deny/ask rules when the guard
-// reviews a batch as one invocation.
+// PermissionRuleInputs keeps existing deny/ask rules scoped to the actual
+// operation on each path, even when a write mixes edits and replacements.
 func (t fileTool) PermissionRuleInputs(call wire.ToolCall) map[string][]string {
-	if !isBatchTool(t.kind) {
-		return nil
+	if t.kind == "read" {
+		args, err := decodeFile(call, t.kind)
+		if err != nil {
+			return nil
+		}
+		return map[string][]string{"read_file": {args.Path}}
 	}
 	changes, err := t.batchChanges(call)
 	if err != nil {
@@ -103,8 +119,9 @@ func (t fileTool) PermissionRuleInputs(call wire.ToolCall) map[string][]string {
 	}
 	inputs := make(map[string][]string)
 	for _, change := range changes {
-		inputs[t.kind] = append(inputs[t.kind], change.args.Path)
-		inputs[change.call.Name] = append(inputs[change.call.Name], change.args.Path)
+		for _, name := range []string{t.kind, change.call.Name, change.call.Name + "s"} {
+			inputs[name] = append(inputs[name], change.args.Path)
+		}
 	}
 	return inputs
 }

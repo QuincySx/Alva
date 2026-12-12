@@ -40,7 +40,7 @@ func TestNativeDurableQuestionControlsSurviveReopenAndDoNotGrantPermission(t *te
 				n := calls.Add(1)
 				tool, args := "ask_human", string(questionJSON)
 				if n >= 3 {
-					tool, args = "write_files", `{"files":[{"path":"requires-separate-approval.txt","content":"must not write from an answer"}]}`
+					tool, args = "write", `{"files":[{"path":"requires-separate-approval.txt","content":"must not write from an answer"}]}`
 				}
 				delta := map[string]any{"tool_calls": []any{map[string]any{"index": 0, "id": fmt.Sprintf("native-question-call-%d", n), "type": "function", "function": map[string]string{"name": tool, "arguments": args}}}}
 				data, _ := json.Marshal(map[string]any{"choices": []any{map[string]any{"index": 0, "delta": delta, "finish_reason": "tool_calls"}}})

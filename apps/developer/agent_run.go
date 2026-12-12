@@ -148,9 +148,9 @@ func releaseWorkspaceError(err error) error {
 
 func checkReleaseTaskPath(_ context.Context, _ abi.ToolExecutionContext, call wire.ToolCall) error {
 	switch call.Name {
-	case "edit_file", "edit_files", "write_files":
+	case "write", "edit_file", "edit_files", "write_files":
 		return &abi.ToolBlockedError{Reason: "This task permits writing only " + releaseReportPath + " with write_file"}
-	case "read_file", "list_directory", "search_files", "write_file":
+	case "read", "read_file", "list_directory", "search_files", "write_file":
 	default:
 		return nil
 	}

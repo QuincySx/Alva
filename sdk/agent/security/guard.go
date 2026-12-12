@@ -172,7 +172,7 @@ func (guard *Guard) Authorize(ctx context.Context, execution abi.ToolExecutionCo
 	var operations map[string][]string
 	if tool, ok := execution.ActualTool.(interface {
 		PermissionRuleInputs(wire.ToolCall) map[string][]string
-	}); ok && effect.Kind == abi.EffectWrite && guard.permissions.rules != nil {
+	}); ok && (effect.Kind == abi.EffectWrite || effect.Kind == abi.EffectRead) && guard.permissions.rules != nil {
 		operations = tool.PermissionRuleInputs(wire.CloneToolCall(call))
 	}
 	return guard.permissions.authorize(ctx, ApprovalRequest{ID: execution.RunID + "/" + call.ID, SessionID: execution.SessionID, RunID: execution.RunID, CallID: call.ID, ToolName: call.Name, Effect: effect, InputSummary: summary, ArgumentsSHA256: hex.EncodeToString(argumentsHash[:])}, operations)

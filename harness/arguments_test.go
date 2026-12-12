@@ -211,8 +211,8 @@ func TestBatchWriteHistoryKeepsStableReferencesForRejectedAndAppliedArguments(t 
 	rejected := `{"files":[{"content":` + string(body) + `}],"path":"verify.tmp.js"}`
 	applied := `{"files":[{"path":"verify.tmp.js","content":` + string(body) + `}]}`
 	issued := []wire.ToolCall{
-		{ID: "rejected", Name: "write_files", Arguments: json.RawMessage(rejected)},
-		{ID: "applied", Name: "write_files", Arguments: json.RawMessage(applied)},
+		{ID: "rejected", Name: "write", Arguments: json.RawMessage(rejected)},
+		{ID: "applied", Name: "write", Arguments: json.RawMessage(applied)},
 	}
 	var requests [][]wire.Message
 	model := modelFunc(func(_ context.Context, req abi.ModelRequest, emit func(wire.StreamChunk) error) error {

@@ -611,7 +611,7 @@ const comparisonSlots = Object.fromEntries(["t06", "kitty"].map(task => [task,
   ["A", "B"].map(label => ({label, name: "", records: null, run: 0, notice: "", generation: 0}))]));
 const reportPath = "out/release.json";
 const fixturePaths = ["config/current.json", "config/previous.json", "logs/check-current.jsonl", "logs/check-older.jsonl"];
-const toolNames = ["list_directory", "search_files", "read_file", "context_read", "write_file", "unknown"];
+const toolNames = ["list_directory", "search_files", "read", "write", "read_file", "context_read", "write_file", "unknown"];
 const runtimeFields = ["go_version", "os", "arch", "build_version", "revision", "modified"];
 const reportSizeLimit = 32 * 1024 * 1024;
 const statusLabels = {
@@ -1523,7 +1523,7 @@ function benchToolCard(tc) {
   const isAlert = Boolean(tc.reread_overlap || tc.schema_error);
   const cls = tc.is_error ? "err" : isAlert ? "alert" : "";
   const range = tc.changed_range ? `changed ${tc.changed_range}`
-    : (tc.name === "read_file" || tc.name === "context_read") && (tc.read_bytes || tc.limit) ? `[${tc.offset ?? 0}..${(tc.offset ?? 0) + (tc.read_bytes || tc.limit || 0)})` : "";
+    : (tc.name === "read" || tc.name === "read_file" || tc.name === "context_read") && (tc.read_bytes || tc.limit) ? `[${tc.offset ?? 0}..${(tc.offset ?? 0) + (tc.read_bytes || tc.limit || 0)})` : "";
   const sha = tc.previous_sha256 && tc.resulting_sha256
     ? `<span class="mono source-note" title="${escape(tc.previous_sha256)} → ${escape(tc.resulting_sha256)}">${escape(tc.previous_sha256.slice(0, 8))}→${escape(tc.resulting_sha256.slice(0, 8))}</span>`
     : tc.resulting_sha256 ? `<span class="mono source-note" title="${escape(tc.resulting_sha256)}">sha:${escape(tc.resulting_sha256.slice(0, 8))}</span>` : "";

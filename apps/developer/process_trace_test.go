@@ -166,7 +166,7 @@ func TestProcessRecorderDoesNotFlagDisjointReadFilePaginationAsReread(t *testing
 	_ = rec.Stream(context.Background(), abi.ModelRequest{}, func(wire.StreamChunk) error { return nil })
 
 	ref := &wire.Reference{URI: "memory-ref://s/abc", SHA256: "deadbeef", Bytes: 18618}
-	p1 := wire.ToolCall{ID: "p1", Name: "read_file", Arguments: json.RawMessage(`{"path":"diff.js","offset":0}`)}
+	p1 := wire.ToolCall{ID: "p1", Name: "read", Arguments: json.RawMessage(`{"path":"diff.js","offset":0}`)}
 	_ = rec.OnEvent(abi.Event{Kind: abi.EventToolStarted, ToolCall: &p1})
 	_ = rec.OnEvent(abi.Event{Kind: abi.EventToolCompleted, ToolResult: &wire.ToolResult{
 		CallID: "p1",
@@ -176,7 +176,7 @@ func TestProcessRecorderDoesNotFlagDisjointReadFilePaginationAsReread(t *testing
 		},
 	}})
 
-	p2 := wire.ToolCall{ID: "p2", Name: "read_file", Arguments: json.RawMessage(`{"path":"diff.js","offset":5740}`)}
+	p2 := wire.ToolCall{ID: "p2", Name: "read", Arguments: json.RawMessage(`{"path":"diff.js","offset":5740}`)}
 	_ = rec.OnEvent(abi.Event{Kind: abi.EventToolStarted, ToolCall: &p2})
 	_ = rec.OnEvent(abi.Event{Kind: abi.EventToolCompleted, ToolResult: &wire.ToolResult{
 		CallID: "p2",
@@ -199,7 +199,7 @@ func TestPartialBatchTracksOnlyAppliedFiles(t *testing.T) {
 	rec := NewProcessRecorder(nil, 2, time.Second)
 	rec.requests = []BenchRequestTrace{{Index: 1}}
 	rec.activeReqIdx = 0
-	call := wire.ToolCall{ID: "batch", Name: "edit_files"}
+	call := wire.ToolCall{ID: "batch", Name: "write"}
 	if err := rec.OnEvent(abi.Event{Kind: abi.EventToolStarted, ToolCall: &call}); err != nil {
 		t.Fatal(err)
 	}

@@ -296,7 +296,7 @@ func TestDefaultPermissionDeniesRealWriteAndFailedTurnPrintsNoAnswer(t *testing.
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		args, _ := json.Marshal(map[string]any{"files": []map[string]string{{"path": "must-not-exist", "content": "unapproved"}}})
-		data, _ := json.Marshal(map[string]any{"choices": []any{map[string]any{"index": 0, "delta": map[string]any{"tool_calls": []any{map[string]any{"index": 0, "id": "unapproved-write", "type": "function", "function": map[string]string{"name": "write_files", "arguments": string(args)}}}}, "finish_reason": "tool_calls"}}})
+		data, _ := json.Marshal(map[string]any{"choices": []any{map[string]any{"index": 0, "delta": map[string]any{"tool_calls": []any{map[string]any{"index": 0, "id": "unapproved-write", "type": "function", "function": map[string]string{"name": "write", "arguments": string(args)}}}}, "finish_reason": "tool_calls"}}})
 		fmt.Fprintf(w, "data: %s\n\ndata: [DONE]\n\n", data)
 	}))
 	defer upstream.Close()
@@ -554,7 +554,7 @@ func TestREPLAskBindsActualRequestIDAndWaitsForApprovedRealWrite(t *testing.T) {
 		if calls.Add(1) == 1 {
 			args, _ := json.Marshal(map[string]any{"files": []map[string]string{{"path": "approved-file", "content": "actual approved bytes"}}})
 			finish = "tool_calls"
-			delta = map[string]any{"tool_calls": []any{map[string]any{"index": 0, "id": "approved-write", "type": "function", "function": map[string]string{"name": "write_files", "arguments": string(args)}}}}
+			delta = map[string]any{"tool_calls": []any{map[string]any{"index": 0, "id": "approved-write", "type": "function", "function": map[string]string{"name": "write", "arguments": string(args)}}}}
 		}
 		data, _ := json.Marshal(map[string]any{"choices": []any{map[string]any{"index": 0, "delta": delta, "finish_reason": finish}}})
 		w.Header().Set("Content-Type", "text/event-stream")

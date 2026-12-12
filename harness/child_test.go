@@ -101,22 +101,22 @@ func TestNativeSubagentRecursiveFactsReferencesAndDirectGrants(t *testing.T) {
 				return errors.New("child inherited parent history")
 			}
 			for _, tool := range request.Tools {
-				if tool.Name == "write_files" || tool.Name == "edit_files" {
+				if tool.Name == "write" {
 					return errors.New("child regained ungranted write capability")
 				}
 			}
 		}
 		if strings.HasPrefix(user, "root") {
 			if len(results) == 0 {
-				return childToolReply(emit, "spawn", "agent", `{"task":"child","tools":["read_file"]}`)
+				return childToolReply(emit, "spawn", "agent", `{"task":"child","tools":["read"]}`)
 			}
 			return childTextReply(emit, "root done")
 		}
 		if len(results) == 0 {
-			return childToolReply(emit, "read", "read_file", `{"path":"source.txt"}`)
+			return childToolReply(emit, "read", "read", `{"path":"source.txt"}`)
 		}
 		if user == "child" && len(results) == 1 {
-			return childToolReply(emit, "spawn", "agent", `{"task":"grandchild","tools":["read_file"]}`)
+			return childToolReply(emit, "spawn", "agent", `{"task":"grandchild","tools":["read"]}`)
 		}
 		return childTextReply(emit, user+" done🙂")
 	})

@@ -74,7 +74,7 @@ func TestCompatibilityScopeFrozenInstructionsAndActualPlugin(t *testing.T) {
 		t.Fatal("changed instructions retained durable recipe fingerprint")
 	}
 	template, ok := s.Templates().Get("reviewer")
-	if !ok || template.SystemPrompt != "REVIEWER-PROMPT" || strings.Join(template.Tools, ",") != "read_file,search_files" || template.Model != "" {
+	if !ok || template.SystemPrompt != "REVIEWER-PROMPT" || strings.Join(template.Tools, ",") != "read,search_files" || template.Model != "" {
 		t.Fatal(template)
 	}
 	refs, _ := agentcontext.NewMemoryReferences("native", 1<<20)
@@ -191,5 +191,16 @@ func TestCompatibilityMergesOneNativeCatalogAndRejectsCollisions(t *testing.T) {
 	}
 	if _, err := core.NewBuilder(&captureModel{}, core.NewMemorySession("native")).Plugin(s.Plugin("native", refs, base)).Build(ctx); err == nil {
 		t.Fatal("silently resolved ambiguous native/compatibility name")
+	}
+}
+
+func TestCombinedWriteRequiresBothCapabilities(t *testing.T) {
+	for input, want := range map[string]string{
+		"Read, Edit, Write": "read,write", "Read, Edit": "read,edit_files", "Write": "write_files",
+	} {
+		template, err := parseAgent([]byte("---\nname: editor\ndescription: edit files\ntools: " + input + "\n---\nEdit."))
+		if err != nil || strings.Join(template.Tools, ",") != want {
+			t.Errorf("tools %s: %v, %v", input, template.Tools, err)
+		}
 	}
 }

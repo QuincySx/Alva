@@ -25,7 +25,7 @@ func TestNativePermissionPoliciesEnforceRealWrites(t *testing.T) {
 			var calls atomic.Int32
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if calls.Add(1) == 1 {
-					waitReply(w, "write_files", `{"files":[{"path":"actual.txt","content":"explicit next turn"}]}`, "")
+					waitReply(w, "write", `{"files":[{"path":"actual.txt","content":"explicit next turn"}]}`, "")
 				} else {
 					waitReply(w, "", "", "done")
 				}
@@ -85,7 +85,7 @@ func TestNativeAutoDoesNotApproveCommandsMCPOrUnknownEffects(t *testing.T) {
 		name string
 		kind abi.EffectKind
 	}{
-		{"shell_exec", abi.EffectExecute}, {"mcp_write", abi.EffectUnknown}, {"hub_team", abi.EffectUnknown}, {"write_files", abi.EffectUnknown}, {"web_fetch", abi.EffectNetwork},
+		{"shell_exec", abi.EffectExecute}, {"mcp_write", abi.EffectUnknown}, {"hub_team", abi.EffectUnknown}, {"write", abi.EffectUnknown}, {"web_fetch", abi.EffectNetwork},
 	} {
 		request := security.ApprovalRequest{SessionID: "native", ToolName: tc.name, Effect: abi.Effect{Kind: tc.kind, Resources: []abi.ResourceClaim{{Resource: "/workspace/file", Access: abi.AccessWrite}}}}
 		if err := manager.Authorize(t.Context(), request); !errors.Is(err, security.ErrPermissionDenied) {
@@ -106,7 +106,7 @@ func TestNativeAutoDoesNotApproveCommandsMCPOrUnknownEffects(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, path := range []string{filepath.Join(t.TempDir(), "outside"), filepath.Join(workspace.Directory(), ".env")} {
-		call := wire.ToolCall{ID: "call", Name: "write_files", Arguments: []byte(`{}`)}
+		call := wire.ToolCall{ID: "call", Name: "write", Arguments: []byte(`{}`)}
 		err = guard.Authorize(t.Context(), abi.ToolExecutionContext{SessionID: "native", CallID: "call"}, call, abi.Effect{Kind: abi.EffectWrite, Resources: []abi.ResourceClaim{{Resource: path, Access: abi.AccessWrite}}})
 		if !errors.Is(err, security.ErrPermissionDenied) {
 			t.Fatal("Full widened Guard scope", path, err)
@@ -123,7 +123,7 @@ func TestNativeAutoJudgesWriteByEffectNotToolName(t *testing.T) {
 	})
 	manager := nativePermissionManager(hub.Settings{PermissionPolicy: hub.PermissionAuto}, deny)
 	write := abi.Effect{Kind: abi.EffectWrite, Resources: []abi.ResourceClaim{{Resource: "/workspace/file", Access: abi.AccessWrite}}}
-	for _, name := range []string{"write_files", "custom_renamed_writer", "patch_anything"} {
+	for _, name := range []string{"write", "custom_renamed_writer", "patch_anything"} {
 		if err := manager.Authorize(t.Context(), security.ApprovalRequest{SessionID: "native", ToolName: name, Effect: write}); err != nil {
 			t.Fatal("Auto asked for an in-workspace Write effect", name, err)
 		}
@@ -131,7 +131,7 @@ func TestNativeAutoJudgesWriteByEffectNotToolName(t *testing.T) {
 	if asks != 0 {
 		t.Fatal("effect-based Auto reached the approval owner", asks)
 	}
-	if err := manager.Authorize(t.Context(), security.ApprovalRequest{SessionID: "native", ToolName: "write_files", Effect: abi.Effect{Kind: abi.EffectWrite}}); !errors.Is(err, security.ErrPermissionDenied) || asks != 1 {
+	if err := manager.Authorize(t.Context(), security.ApprovalRequest{SessionID: "native", ToolName: "write", Effect: abi.Effect{Kind: abi.EffectWrite}}); !errors.Is(err, security.ErrPermissionDenied) || asks != 1 {
 		t.Fatal("Write without resource claims must still ask", err, asks)
 	}
 }
@@ -175,10 +175,10 @@ func TestPlanModeBlocksWritesEvenWhenTheTierIsFull(t *testing.T) {
 	})
 	manager := nativePermissionManager(hub.Settings{PlanMode: true, PermissionPolicy: hub.PermissionFull}, allow)
 	write := abi.Effect{Kind: abi.EffectWrite, Resources: []abi.ResourceClaim{{Resource: "/workspace/file", Access: abi.AccessWrite}}}
-	if err := manager.Authorize(t.Context(), security.ApprovalRequest{SessionID: "native", ToolName: "write_files", Effect: write}); !errors.Is(err, security.ErrPermissionDenied) || asks != 0 {
+	if err := manager.Authorize(t.Context(), security.ApprovalRequest{SessionID: "native", ToolName: "write", Effect: write}); !errors.Is(err, security.ErrPermissionDenied) || asks != 0 {
 		t.Fatal("Plan on a Full tier allowed a write", err, asks)
 	}
-	if err := manager.Authorize(t.Context(), security.ApprovalRequest{SessionID: "native", ToolName: "read_file", Effect: abi.Effect{Kind: abi.EffectRead}}); err != nil {
+	if err := manager.Authorize(t.Context(), security.ApprovalRequest{SessionID: "native", ToolName: "read", Effect: abi.Effect{Kind: abi.EffectRead}}); err != nil {
 		t.Fatal("Plan blocked a read", err)
 	}
 }

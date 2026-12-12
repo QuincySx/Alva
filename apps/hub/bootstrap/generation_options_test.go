@@ -35,7 +35,7 @@ func TestSavedModelDefaultsDriveActualHTTPAndIterationLimit(t *testing.T) {
 				}
 				bodies <- body
 				if limited {
-					waitReply(w, "read_file", `{"path":"source.txt"}`, "")
+					waitReply(w, "read", `{"path":"source.txt"}`, "")
 				} else {
 					waitReply(w, "", "", "actual explicit answer")
 				}
@@ -121,7 +121,7 @@ func TestSavedModelDefaultsDriveActualHTTPAndIterationLimit(t *testing.T) {
 				}
 				toolEnd := false
 				for _, entry := range history {
-					if entry.Event.Kind == engine.ToolEnd && entry.Event.Name == "read_file" && !entry.Event.IsError {
+					if entry.Event.Kind == engine.ToolEnd && entry.Event.Name == "read" && !entry.Event.IsError {
 						toolEnd = true
 					}
 				}

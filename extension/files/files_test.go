@@ -415,15 +415,32 @@ func TestIsInlineFileCallBounds(t *testing.T) {
 		want bool
 	}{
 		{"edit_file", 15 << 10, true},
-		{editFiles, 15 << 10, true},
-		{editFiles, maxReadBytes + 1, false},
+		{"edit_files", 15 << 10, true},
+		{"edit_files", maxReadBytes + 1, false},
 		{"write_file", 8 << 10, false},
-		{writeFiles, 8 << 10, false},
+		{"write_files", 8 << 10, false},
 		{"exact_arguments", 5 << 10, false},
 	} {
 		call := &wire.ToolCall{Name: tc.name, Arguments: make(json.RawMessage, tc.size)}
 		if got := IsInlineFileCall(call); got != tc.want {
 			t.Errorf("%s arguments of %d bytes: inline = %v, want %v", tc.name, tc.size, got, tc.want)
+		}
+	}
+}
+
+func TestInlineWriteHistoryOnlyKeepsBoundedPatches(t *testing.T) {
+	for _, tc := range []struct {
+		raw  string
+		want bool
+	}{
+		{`{"path":"a","edits":[{"old":"a","new":"b"}]}`, true},
+		{`{"files":[{"path":"a","edits":[{"old":"a","new":"b"}]}]}`, true},
+		{`{"files":[{"path":"a","edits":[{"old":"a","new":"b"}]},{"path":"b","content":""}]}`, false},
+		{`{"path":"a","content":"text"}`, false},
+		{`{"path":"a","edits":[{"old":"a","new":"` + strings.Repeat("x", maxReadBytes) + `"}]}`, false},
+	} {
+		if IsInlineFileCall(&wire.ToolCall{Name: "write", Arguments: json.RawMessage(tc.raw)}) != tc.want {
+			t.Fatalf("write of %d bytes should be inline: %v", len(tc.raw), tc.want)
 		}
 	}
 }
@@ -512,5 +529,34 @@ func TestReadFileLinePagination(t *testing.T) {
 	rMix, err := executeFile(t, w, tools, "read_file", `{"path":"lines.txt","offset":0,"start_line":1}`)
 	if err != nil || !rMix.IsError {
 		t.Fatalf("expected mixed cursor rejection, got %+v %v", rMix, err)
+	}
+}
+
+func TestReadLongLineResumesByByteWithoutLosingUTF8(t *testing.T) {
+	w, _, _, tools := fileFixture(t)
+	const prefix = "before\n"
+	line := strings.Repeat("x", maxReadBytes-1) + "中文"
+	for _, suffix := range []string{"", "\nafter\n"} {
+		body := prefix + line + suffix
+		if err := os.WriteFile(filepath.Join(w.Directory(), "long.txt"), []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+		first, err := executeFile(t, w, tools, "read", `{"path":"long.txt","start_line":2}`)
+		if err != nil || first.IsError || !IsInlineFileResult("read", &first) {
+			t.Fatal("failed to read long line", err)
+		}
+		header, chunk, _ := strings.Cut(first.Content[1].Text, "\n")
+		offset := len(prefix) + len(chunk)
+		if offset != len(prefix)+maxReadBytes-1 || !strings.Contains(header, fmt.Sprintf("next_offset=%d]", offset)) {
+			t.Fatalf("invalid cursor at %d: %s", offset, header)
+		}
+		last, err := executeFile(t, w, tools, "read", fmt.Sprintf(`{"path":"long.txt","offset":%d}`, offset))
+		if err != nil || last.IsError || !IsInlineFileResult("read", &last) {
+			t.Fatal("failed to resume long line", err)
+		}
+		header, tail, _ := strings.Cut(last.Content[1].Text, "\n")
+		if !strings.Contains(header, "EOF") || chunk+tail != line+suffix {
+			t.Fatal("byte continuation skipped or repeated text", header)
+		}
 	}
 }

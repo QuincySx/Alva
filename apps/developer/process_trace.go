@@ -413,7 +413,7 @@ func (r *ProcessRecorder) OnEvent(event abi.Event) error {
 			} else {
 				entry.Status = "passed"
 			}
-			if entry.Name == "edit_files" || entry.Name == "write_files" {
+			if entry.Name == "write" || entry.Name == "edit_files" || entry.Name == "write_files" {
 				// A failed batch can still have an applied prefix.
 				var batch struct {
 					Files []struct {
@@ -439,7 +439,7 @@ func (r *ProcessRecorder) OnEvent(event abi.Event) error {
 					if entry.ResultingSHA256 == "" {
 						entry.ResultingSHA256 = block.Reference.SHA256
 					}
-					if entry.ReadBytes == 0 && block.Reference.Bytes > 0 && (entry.Name == "read_file" || entry.Name == "context_read") {
+					if entry.ReadBytes == 0 && block.Reference.Bytes > 0 && (isWorkspaceRead(entry.Name) || entry.Name == "context_read") {
 						entry.ReadBytes = block.Reference.Bytes
 					}
 				}
@@ -510,7 +510,7 @@ func (r *ProcessRecorder) trackFileAccessLocked(reqNum int, entry *BenchToolCall
 	switch entry.Name {
 	case "write_file", "edit_file":
 		r.trackFileWriteLocked(entry.Path, entry.ResultingSHA256)
-	case "read_file", "context_read":
+	case "read", "read_file", "context_read":
 		key := normalizeTrackedPath(entry.Path)
 		if key == "" {
 			return
@@ -682,6 +682,8 @@ func toolResultText(blocks []wire.ContentBlock) string {
 	return b.String()
 }
 
+func isWorkspaceRead(name string) bool { return name == "read" || name == "read_file" }
+
 func isFileReadTool(name string) bool {
 	switch name {
 	case "read_file", "list_directory", "search_files", "context_read", "read", "grep", "glob":
@@ -717,7 +719,7 @@ func extractToolArgMetadata(entry *BenchToolCallTrace, name string, raw json.Raw
 	if lim, ok := jsonInt64(payload["limit"]); ok {
 		entry.Limit = lim
 	}
-	if name == "read_file" && entry.Offset == 0 {
+	if isWorkspaceRead(name) && entry.Offset == 0 {
 		if start, ok := jsonInt64(payload["start_byte"]); ok {
 			entry.Offset = start
 		}
@@ -730,7 +732,7 @@ func extractToolReceiptMetadata(entry *BenchToolCallTrace, name, raw string) {
 	if raw == "" {
 		return
 	}
-	if name == "read_file" {
+	if isWorkspaceRead(name) {
 		if m := reReadPageHeader.FindStringSubmatch(raw); m != nil {
 			start, err1 := strconv.ParseInt(m[1], 10, 64)
 			end, err2 := strconv.ParseInt(m[2], 10, 64)
@@ -770,9 +772,9 @@ func extractToolReceiptMetadata(entry *BenchToolCallTrace, name, raw string) {
 	if rep, ok := jsonInt64(payload["replacements"]); ok {
 		entry.Replacements = int(rep)
 	}
-	if b, ok := jsonInt64(payload["bytes"]); ok && (name == "read_file" || name == "context_read") {
+	if b, ok := jsonInt64(payload["bytes"]); ok && (isWorkspaceRead(name) || name == "context_read") {
 		entry.ReadBytes = b
-	} else if content, ok := payload["content"].(string); ok && (name == "read_file" || name == "context_read") {
+	} else if content, ok := payload["content"].(string); ok && (isWorkspaceRead(name) || name == "context_read") {
 		entry.ReadBytes = int64(len(content))
 	} else if text, ok := payload["text"].(string); ok && name == "context_read" {
 		entry.ReadBytes = int64(len(text))

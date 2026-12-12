@@ -3,6 +3,7 @@ package compatibility
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -48,7 +49,7 @@ func parseAgent(data []byte) (subagent.Template, error) {
 	}
 	// These map names, not capabilities. NativeChildFactory still intersects
 	// requested names with the actual direct-parent Tool instances and binders.
-	aliases := map[string]string{"Read": "read_file", "Write": "write_files", "Edit": "edit_files", "Grep": "search_files"}
+	aliases := map[string]string{"Read": "read", "Write": "write_files", "Edit": "edit_files", "Grep": "search_files"}
 	var tools []string
 	if raw.Tools != "" {
 		for _, name := range strings.Split(raw.Tools, ",") {
@@ -61,6 +62,12 @@ func parseAgent(data []byte) (subagent.Template, error) {
 			}
 			tools = append(tools, name)
 		}
+	}
+	// Only an explicit grant of both operations can become the combined
+	// native write tool. A narrower grant must still require its exact tool.
+	if slices.Contains(tools, "edit_files") && slices.Contains(tools, "write_files") {
+		tools = slices.DeleteFunc(tools, func(name string) bool { return name == "edit_files" || name == "write_files" })
+		tools = append(tools, "write")
 	}
 	template := subagent.Template{Name: raw.Name, Description: raw.Description, SystemPrompt: strings.TrimSpace(body), Tools: tools}
 	if !utf8.ValidString(text) {

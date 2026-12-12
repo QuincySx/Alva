@@ -40,12 +40,12 @@ func modelDrivesFileToolsAndShell(t *testing.T, kind provider.Kind) {
 	}
 	model := newFakeModel(t, kind,
 		call("c-list", "list_directory", `{"path":"."}`),
-		call("c-read", "read_file", `{"path":"notes.txt"}`),
-		call("c-write", "write_files", `{"files":[{"path":"out.txt","content":"alpha\nbeta\n"}]}`),
-		call("c-edit", "edit_files", `{"files":[{"path":"out.txt","edits":[{"old":"beta","new":"gamma"}]}]}`),
+		call("c-read", "read", `{"path":"notes.txt"}`),
+		call("c-write", "write", `{"path":"out.txt","content":"alpha\nbeta\n"}`),
+		call("c-edit", "write", `{"path":"out.txt","edits":[{"old":"beta","new":"gamma"}]}`),
 		call("c-search", "search_files", `{"path":".","query":"gamma"}`),
 		call("c-shell", "execute_shell", `{"command":"printf shell-ok > shell.txt"}`),
-		call("c-missing", "edit_files", `{"files":[{"path":"out.txt","edits":[{"old":"not present","new":"x"}]}]}`),
+		call("c-missing", "write", `{"files":[{"path":"out.txt","edits":[{"old":"not present","new":"x"}]}]}`),
 		reply{Text: []string{"all ", "done"}, Input: 30, Usage: 4},
 	)
 	h := openHub(t, liveConfig(t, model))
@@ -82,7 +82,7 @@ func modelDrivesFileToolsAndShell(t *testing.T, kind provider.Kind) {
 	if r := model.request(6).toolResults()["c-search"]; !strings.Contains(r, "out.txt") {
 		t.Fatalf("search result did not reach the model: %s", r)
 	}
-	if missing := model.request(8).toolResults()["c-missing"]; !strings.Contains(missing, "Old text is missing") {
+	if missing := model.request(8).toolResults()["c-missing"]; !strings.Contains(missing, "old text not found") {
 		t.Fatalf("failed edit did not reach the model as an error: %s", missing)
 	}
 	// 3. The Message Stream shows one typed block per call.
@@ -179,9 +179,9 @@ func TestReadingAMissingFileLetsTheModelCorrectItself(t *testing.T) {
 		t.Fatal(err)
 	}
 	model := newFakeModel(t, provider.OpenAIChatKind,
-		call("c-missing", "read_file", `{"path":"missing.txt"}`),
-		call("c-dir", "read_file", `{"path":"folder"}`),
-		call("c-ok", "read_file", `{"path":"present.txt"}`),
+		call("c-missing", "read", `{"path":"missing.txt"}`),
+		call("c-dir", "read", `{"path":"folder"}`),
+		call("c-ok", "read", `{"path":"present.txt"}`),
 		text("read it"),
 	)
 	h := openHub(t, liveConfig(t, model))
@@ -213,8 +213,8 @@ func TestIndependentEditAndWriteBatchesInOneResponse(t *testing.T) {
 		t.Fatal(err)
 	}
 	model := newFakeModel(t, provider.OpenAIChatKind, reply{Calls: []toolCall{
-		{ID: "edit", Name: "edit_files", Args: `{"files":[{"path":"a","edits":[{"old":"before","new":"after"}]}]}`},
-		{ID: "write", Name: "write_files", Args: `{"files":[{"path":"b","content":"new"},{"path":"c","content":""}]}`},
+		{ID: "edit", Name: "write", Args: `{"files":[{"path":"a","edits":[{"old":"before","new":"after"}]}]}`},
+		{ID: "write", Name: "write", Args: `{"files":[{"path":"b","content":"new"},{"path":"c","content":""}]}`},
 	}}, text("done"))
 	h := openHub(t, liveConfig(t, model))
 	s := h.create("batch", workspace)

@@ -12,6 +12,8 @@ import (
 // toolKinds names the Alva built-in tools the adapter classifies.
 var toolKinds = map[string]engine.ToolKind{
 	"execute_shell": engine.ToolCommand,
+	"read":          engine.ToolRead,
+	"write":         engine.ToolEdit,
 	"read_file":     engine.ToolRead,
 	"write_file":    engine.ToolEdit,
 	"edit_file":     engine.ToolEdit,
@@ -62,7 +64,7 @@ func startDisplay(name string, arguments json.RawMessage) engine.ToolDisplay {
 	case engine.ToolRead:
 		display.Path = args.text("path")
 	case engine.ToolEdit:
-		if name == "edit_files" || name == "write_files" {
+		if args.has("files") {
 			var files []jsonFields
 			if json.Unmarshal(args["files"], &files) != nil {
 				break
@@ -72,10 +74,10 @@ func startDisplay(name string, arguments json.RawMessage) engine.ToolDisplay {
 				break
 			}
 			args = files[0]
-			var edits []jsonFields
-			if name == "edit_files" && json.Unmarshal(args["edits"], &edits) == nil && len(edits) == 1 {
-				args["old"], args["new"] = edits[0]["old"], edits[0]["new"]
-			}
+		}
+		var edits []jsonFields
+		if json.Unmarshal(args["edits"], &edits) == nil && len(edits) == 1 {
+			args["old"], args["new"] = edits[0]["old"], edits[0]["new"]
 		}
 		display.Path = args.text("path")
 		if display.Path != "" {

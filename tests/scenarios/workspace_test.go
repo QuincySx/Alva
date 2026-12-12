@@ -50,13 +50,13 @@ func TestToolsCannotEscapeTheWorkspace(t *testing.T) {
 		t.Fatal(err)
 	}
 	attempts := map[string]toolCall{
-		"parent-write":   {ID: "c-parent-write", Name: "write_files", Args: `{"files":[{"path":"../outside/parent.txt","content":"x"}]}`},
-		"absolute-write": {ID: "c-absolute-write", Name: "write_files", Args: `{"files":[{"path":"` + filepath.Join(outside, "absolute.txt") + `","content":"x"}]}`},
-		"symlink-write":  {ID: "c-symlink-write", Name: "write_files", Args: `{"files":[{"path":"link-dir/linked.txt","content":"x"}]}`},
-		"symlink-edit":   {ID: "c-symlink-edit", Name: "edit_files", Args: `{"files":[{"path":"link-file","edits":[{"old":"OUTSIDE","new":"CHANGED"}]}]}`},
-		"parent-read":    {ID: "c-parent-read", Name: "read_file", Args: `{"path":"../outside/secret.txt"}`},
-		"absolute-read":  {ID: "c-absolute-read", Name: "read_file", Args: `{"path":"` + secret + `"}`},
-		"symlink-read":   {ID: "c-symlink-read", Name: "read_file", Args: `{"path":"link-file"}`},
+		"parent-write":   {ID: "c-parent-write", Name: "write", Args: `{"files":[{"path":"../outside/parent.txt","content":"x"}]}`},
+		"absolute-write": {ID: "c-absolute-write", Name: "write", Args: `{"files":[{"path":"` + filepath.Join(outside, "absolute.txt") + `","content":"x"}]}`},
+		"symlink-write":  {ID: "c-symlink-write", Name: "write", Args: `{"files":[{"path":"link-dir/linked.txt","content":"x"}]}`},
+		"symlink-edit":   {ID: "c-symlink-edit", Name: "write", Args: `{"files":[{"path":"link-file","edits":[{"old":"OUTSIDE","new":"CHANGED"}]}]}`},
+		"parent-read":    {ID: "c-parent-read", Name: "read", Args: `{"path":"../outside/secret.txt"}`},
+		"absolute-read":  {ID: "c-absolute-read", Name: "read", Args: `{"path":"` + secret + `"}`},
+		"symlink-read":   {ID: "c-symlink-read", Name: "read", Args: `{"path":"link-file"}`},
 		"parent-list":    {ID: "c-parent-list", Name: "list_directory", Args: `{"path":".."}`},
 		"symlink-search": {ID: "c-symlink-search", Name: "search_files", Args: `{"path":"link-dir","query":"SECRET"}`},
 	}
@@ -98,7 +98,7 @@ func TestChatAndProjectModeSessionsWriteIntoTheirOwnWorkspace(t *testing.T) {
 	t.Parallel()
 	project := t.TempDir()
 	model := newFakeModel(t, provider.OpenAIChatKind)
-	model.next = promptedCalls(map[string]toolCall{"write": {ID: "c-write", Name: "write_files", Args: `{"files":[{"path":"made.txt","content":"here"}]}`}})
+	model.next = promptedCalls(map[string]toolCall{"write": {ID: "c-write", Name: "write", Args: `{"files":[{"path":"made.txt","content":"here"}]}`}})
 	h := openHub(t, liveConfig(t, model))
 	chat := h.create("chat mode", "")
 	proj := h.create("project mode", project)
@@ -133,10 +133,10 @@ func TestSwitchingWorkspacesKeepsEarlierSessionsUsable(t *testing.T) {
 	wsA, wsB := t.TempDir(), t.TempDir()
 	model := newFakeModel(t, provider.OpenAIChatKind)
 	model.next = promptedCalls(map[string]toolCall{
-		"a1": {ID: "c-a1", Name: "write_files", Args: `{"files":[{"path":"a1.txt","content":"A"}]}`},
-		"b1": {ID: "c-b1", Name: "write_files", Args: `{"files":[{"path":"b1.txt","content":"B"}]}`},
-		"a2": {ID: "c-a2", Name: "write_files", Args: `{"files":[{"path":"a2.txt","content":"A again"}]}`},
-		"a3": {ID: "c-a3", Name: "write_files", Args: `{"files":[{"path":"a3.txt","content":"after reopen"}]}`},
+		"a1": {ID: "c-a1", Name: "write", Args: `{"files":[{"path":"a1.txt","content":"A"}]}`},
+		"b1": {ID: "c-b1", Name: "write", Args: `{"files":[{"path":"b1.txt","content":"B"}]}`},
+		"a2": {ID: "c-a2", Name: "write", Args: `{"files":[{"path":"a2.txt","content":"A again"}]}`},
+		"a3": {ID: "c-a3", Name: "write", Args: `{"files":[{"path":"a3.txt","content":"after reopen"}]}`},
 	})
 	h := openHub(t, liveConfig(t, model))
 	a := h.create("in A", wsA)

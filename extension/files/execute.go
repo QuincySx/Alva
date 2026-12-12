@@ -28,7 +28,7 @@ func (t fileTool) Execute(ctx context.Context, execution abi.ToolExecutionContex
 	if execution.SessionID != t.sessionID || filepath.Clean(execution.Workspace) != t.workspace.Directory() {
 		return wire.ToolResult{}, errors.New("file tool session/workspace differs from active execution")
 	}
-	if isBatchTool(t.kind) {
+	if t.kind == "write" {
 		return t.executeBatch(ctx, call)
 	}
 	args, err := decodeFile(call, t.kind)
@@ -68,7 +68,7 @@ func (t fileTool) executeOne(ctx context.Context, call wire.ToolCall, args fileA
 			return fileFailure(ctx, call, err)
 		}
 		return toolValue(call, map[string]any{"matches": result.Matches, "truncated": result.Truncated, "scanned_files": result.ScannedFiles, "scanned_bytes": result.ScannedBytes, "literal": result.Literal})
-	case "read_file":
+	case "read", "read_file":
 		data, err := t.workspace.ReadFile(ctx, absolute, t.guard)
 		if err != nil {
 			return fileFailure(ctx, call, err)
@@ -269,17 +269,11 @@ func applyEditSpecs(previous []byte, specs []editSpec) (string, int, int, error)
 		old := []byte(spec.Old)
 		first := bytes.Index(previous, old)
 		if first < 0 {
-			if len(specs) > 1 {
-				return "", -1, 0, fileProblem(fmt.Sprintf("edits[%d]: old text not found in file", idx))
-			}
-			return "", -1, 0, fileProblem("Old text is missing or ambiguous; all=true is required for multiple matches")
+			return "", -1, 0, fileProblem(fmt.Sprintf("edits[%d]: old text not found. Check the current file and match whitespace exactly.", idx))
 		}
 		if !spec.All {
 			if bytes.Contains(previous[first+len(old):], old) {
-				if len(specs) > 1 {
-					return "", -1, 0, fileProblem(fmt.Sprintf("edits[%d]: old text matched multiple times; include more context or set all=true", idx))
-				}
-				return "", -1, 0, fileProblem("Old text is missing or ambiguous; all=true is required for multiple matches")
+				return "", -1, 0, fileProblem(fmt.Sprintf("edits[%d]: old text matched multiple times. Include more context or set all=true.", idx))
 			}
 			spans = append(spans, editSpan{start: first, end: first + len(old), replacement: spec.New})
 			continue
@@ -327,7 +321,23 @@ func applyEditSpecs(previous []byte, specs []editSpec) (string, int, int, error)
 // IsInlineFileCall preserves bounded edit patches in model history.
 // Full file writes follow the usual history limit for tool arguments.
 func IsInlineFileCall(call *wire.ToolCall) bool {
-	return call != nil && (call.Name == "edit_file" || call.Name == editFiles) && len(call.Arguments) <= maxReadBytes
+	if call == nil || len(call.Arguments) > maxReadBytes {
+		return false
+	}
+	if call.Name != "write" {
+		return call.Name == "edit_file" || call.Name == "edit_files"
+	}
+	// Even one full overwrite in a mixed batch requires the usual history limit.
+	changes, err := (fileTool{kind: "write"}).batchChanges(*call)
+	if err != nil {
+		return false
+	}
+	for _, change := range changes {
+		if change.call.Name != "edit_file" {
+			return false
+		}
+	}
+	return true
 }
 
 func diffBounds(before, after []byte) (prefix, suffix int) {
@@ -406,7 +416,7 @@ func IsInlineFileResult(name string, result *wire.ToolResult) bool {
 	if result == nil {
 		return false
 	}
-	if isBatchTool(name) {
+	if name == "write" || name == "edit_files" || name == "write_files" {
 		return len(result.Content) == 1 && result.Content[0].Kind == wire.ContentText && len(result.Content[0].Text) <= maxReadBytes
 	}
 	if result.IsError {
@@ -415,7 +425,7 @@ func IsInlineFileResult(name string, result *wire.ToolResult) bool {
 	if name == "list_directory" {
 		return len(result.Content) == 1 && result.Content[0].Kind == wire.ContentText && len(result.Content[0].Text) <= maxInlineDirectoryBytes
 	}
-	return name == "read_file" && len(result.Content) == 2 &&
+	return (name == "read" || name == "read_file") && len(result.Content) == 2 &&
 		result.Content[0].Kind == wire.ContentReference && result.Content[0].Reference != nil &&
 		result.Content[1].Kind == wire.ContentText && len(result.Content[1].Text) <= maxReadBytes+128
 }
@@ -507,28 +517,16 @@ func readLinesPage(data []byte, startLine, maxLines int) (string, error) {
 			chosen = l
 		}
 		if chosen < startLine {
-			// Single line exceeds maxReadBytes; clamp at UTF-8 rune boundary.
-			endByte = limitByte
-			for endByte > startByte && !utf8.RuneStart(data[endByte]) {
-				endByte--
-			}
-			endLine = startLine
-		} else {
-			endLine = chosen
-			if endLine < totalLines {
-				endByte = lineStarts[endLine]
-			} else {
-				endByte = len(data)
-			}
+			// A line cursor would skip the rest of this line or repeat it
+			// forever at EOF. Continue at a UTF-8 byte boundary instead.
+			return readPage(data, int64(startByte), nil)
 		}
+		endLine = chosen
+		endByte = lineStarts[endLine]
 	}
 	if endByte < len(data) {
-		nextLine := endLine + 1
-		if nextLine > totalLines {
-			nextLine = totalLines
-		}
 		return fmt.Sprintf("[lines %d..%d of %d; bytes %d..%d of %d; next_line=%d]\n%s",
-			startLine, endLine, totalLines, startByte, endByte, len(data), nextLine, data[startByte:endByte]), nil
+			startLine, endLine, totalLines, startByte, endByte, len(data), endLine+1, data[startByte:endByte]), nil
 	}
 	return fmt.Sprintf("[lines %d..%d of %d; bytes %d..%d of %d; EOF]\n%s",
 		startLine, endLine, totalLines, startByte, endByte, len(data), data[startByte:endByte]), nil

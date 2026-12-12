@@ -22,8 +22,10 @@ type fileTool struct {
 	sessionID string
 }
 
+// FileTools exposes one read and one mutation tool alongside listing and search.
+// A write is either a single change or an ordered batch of the same changes.
 func FileTools(workspace *workspacefs.Workspace, guard *security.Guard, backend agentcontext.ReferenceBackend, sessionID string) []abi.Tool {
-	return nativeTools(workspace, guard, backend, sessionID, "read_file", writeFiles, editFiles, "list_directory", "search_files")
+	return nativeTools(workspace, guard, backend, sessionID, "read", "write", "list_directory", "search_files")
 }
 
 // SingleFileTools supplies the original path-at-a-time contract for explicit integrations.
@@ -40,14 +42,11 @@ func nativeTools(workspace *workspacefs.Workspace, guard *security.Guard, backen
 }
 func (t fileTool) Name() string { return t.kind }
 func (t fileTool) Description() string {
-	const batchUsage = " Group independent files in one call. For independent edits and full writes, send both tools in the same response. Stops on the first failure; check per-file statuses before retrying."
 	switch t.kind {
-	case editFiles:
-		return "Replace exact text in one or more existing UTF-8 files. Group disjoint replacements for each path in edits. Set all to replace repeated matches. Success includes hashes and a verified excerpt for localized changes." + batchUsage
-	case writeFiles:
-		return "Create or fully overwrite one or more UTF-8 files. Supply path and complete content per file. Use edit_files for targeted changes. Successful writes return a receipt; use the content already in context." + batchUsage
-	case "read_file":
-		return fmt.Sprintf("Read a UTF-8 file. Pass only path to read a whole file (up to %d bytes or %d lines) along with its sha256 reference. For partial reads, choose lines (start_line, max_lines) or bytes (offset, limit). Resume from next_line or next_offset respectively. Use read_file (not context_read) to page workspace files.", maxReadBytes, maxReadLines)
+	case "write":
+		return "For targeted changes use path and edits: [{old, new}]. Match exact, unique, non-overlapping text in the original; all=true replaces every occurrence. For new files or full rewrites use path and content. Use workspace-relative paths. For multiple files pass files (one entry per path). Each file is atomic. On failure check applied/failed/skipped before retrying."
+	case "read", "read_file":
+		return fmt.Sprintf("Read a UTF-8 workspace file by relative path (up to %d bytes or %d lines). Returns text and a snapshot reference. Continue with start_line from next_line or offset from next_offset. Use only one pagination mode.", maxReadBytes, maxReadLines)
 	case "write_file":
 		return "Atomically write UTF-8 content for new files or full rewrites, retaining a backup of prior text. Use edit_file for targeted changes." +
 			" Success reports resulting_sha256 (plus previous_sha256 and changed_range when overwriting). Do not re-read a file whose content you already have in context."
@@ -62,11 +61,9 @@ func (t fileTool) Description() string {
 }
 func (t fileTool) ParametersSchema() json.RawMessage {
 	switch t.kind {
-	case editFiles:
-		return json.RawMessage(editFilesSchema)
-	case writeFiles:
-		return json.RawMessage(writeFilesSchema)
-	case "read_file":
+	case "write":
+		return json.RawMessage(writeSchema)
+	case "read", "read_file":
 		return json.RawMessage(fmt.Sprintf(`{"type":"object","properties":{"path":{"type":"string","minLength":1,"maxLength":4096},"offset":{"type":"integer","description":"Starting byte offset (0-based).","minimum":0},"limit":{"type":"integer","description":"Maximum bytes to return.","minimum":1,"maximum":%d},"start_line":{"type":"integer","description":"First line to read (1-based).","minimum":1},"max_lines":{"type":"integer","description":"Maximum lines to return.","minimum":1,"maximum":%d}},"required":["path"],"additionalProperties":false}`, maxReadBytes, maxReadLines))
 	case "list_directory":
 		return json.RawMessage(`{"type":"object","properties":{"path":{"type":"string","minLength":1,"maxLength":4096}},"required":["path"],"additionalProperties":false}`)
@@ -107,7 +104,7 @@ func decodeFile(call wire.ToolCall, kind string) (fileArgs, error) {
 	allowed := map[string]bool{"path": true}
 	required := []string{"path"}
 	switch kind {
-	case "read_file":
+	case "read", "read_file":
 		allowed["offset"], allowed["limit"] = true, true
 		allowed["start_line"], allowed["max_lines"] = true, true
 	case "write_file":
@@ -179,10 +176,10 @@ func (t fileTool) DescribeEffect(call wire.ToolCall) abi.Effect {
 		access = abi.AccessWrite
 		kind = abi.EffectWrite
 	}
-	if isBatchTool(t.kind) {
+	if t.kind == "write" {
 		changes, err := t.batchChanges(call)
 		if err != nil {
-			return abi.Effect{Kind: abi.EffectUnknown, Description: "Invalid multi-file change"}
+			return abi.Effect{Kind: abi.EffectUnknown, Description: "Invalid file change"}
 		}
 		claims := make([]abi.ResourceClaim, len(changes))
 		for i, change := range changes {
@@ -197,5 +194,5 @@ func (t fileTool) DescribeEffect(call wire.ToolCall) abi.Effect {
 	return abi.Effect{Kind: kind, Description: t.Description(), Resources: []abi.ResourceClaim{{Resource: args.Path, Access: access}}}
 }
 func (t fileTool) IsReadOnly(wire.ToolCall) bool {
-	return t.kind != "write_file" && t.kind != "edit_file" && !isBatchTool(t.kind)
+	return t.kind != "write_file" && t.kind != "edit_file" && t.kind != "write"
 }
