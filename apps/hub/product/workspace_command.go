@@ -20,17 +20,28 @@ type WorkspaceCommand struct {
 	Owned   bool
 }
 
-func (s *HubService) workspaceCommand(ctx context.Context, detail hub.Detail, tab hub.WorkspaceTab) (*WorkspaceCommand, error) {
-	id := detail.Session.ID
-	native := ""
-	for _, branch := range detail.Branches {
-		if branch.ID == tab.BranchID && branch.Target.EngineID == applicationShellEngineID {
-			native = branch.NativeSessionID
-			break
-		}
+func (s *HubService) workspaceCommand(ctx context.Context, id string, tab hub.WorkspaceTab) (*WorkspaceCommand, error) {
+	branch, err := s.inspectionBranch(ctx, id, tab.BranchID, tab.Cursor == 0)
+	if err != nil {
+		return nil, err
 	}
-	if native == "" {
+	if branch.Target.EngineID != applicationShellEngineID {
 		return nil, hub.ErrNotFound
+	}
+	native := branch.NativeSessionID
+	if tab.JobPath[0] != 0 {
+		var path []ChildHop
+		for _, link := range tab.JobPath {
+			if link == 0 {
+				break
+			}
+			path = append(path, ChildHop{LinkSequence: link})
+		}
+		_, scope, err := s.followInspectionPath(ctx, id, branch, path)
+		if err != nil {
+			return nil, err
+		}
+		native = scope.NativeID
 	}
 	result := &WorkspaceCommand{After: uint64(tab.Offset)}
 	job := tab.URI
@@ -53,7 +64,7 @@ func (s *HubService) workspaceCommand(ctx context.Context, detail hub.Detail, ta
 	// can report its subsequent live state.
 	if s.Shells != nil {
 		for _, current := range s.Shells.List(id, native) {
-			if current.Status.Task.ID == job {
+			if current.Status.Task.ID == job && (tab.Cursor == 0 || current.Status.Task.ToolUseID == result.Status.Task.ToolUseID) {
 				result.Owned = true
 				result.Status = current.Status
 				break

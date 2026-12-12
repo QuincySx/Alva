@@ -36,6 +36,21 @@ type SessionActivityRoot struct {
 type SessionProcess struct {
 	ShellJob
 	NativeSessionID, ChildSessionID, ChildTask string
+	childPath                                  []ChildHop
+}
+
+// OutputTab retains only the route to an owned process. A child without a
+// verified route cannot fall back to reading the root's output.
+func (j SessionProcess) OutputTab() (hub.WorkspaceTab, bool) {
+	tab := hub.WorkspaceTab{Kind: "command-output", Title: "进程输出", BranchID: j.BranchID, URI: j.Job.Status.Task.ID}
+	if tab.URI == "" || tab.BranchID == "" || !j.Job.Background || len(j.childPath) > len(tab.JobPath) ||
+		(j.ChildSessionID != "") != (len(j.childPath) > 0) {
+		return hub.WorkspaceTab{}, false
+	}
+	for i, hop := range j.childPath {
+		tab.JobPath[i] = hop.LinkSequence
+	}
+	return tab, true
 }
 
 type sessionAgentRow struct {
@@ -532,10 +547,11 @@ func (s *HubService) sessionProcesses(detail hub.Detail, children map[sessionNat
 		if key.engine != applicationShellEngineID || seen[key.native] {
 			continue
 		}
+		target, _ := child.ActivityTarget()
 		for _, job := range s.Shells.List(detail.Session.ID, key.native) {
 			if job.Background {
 				processes = append(processes, SessionProcess{ShellJob: ShellJob{BranchID: child.BranchID, Job: job},
-					NativeSessionID: key.native, ChildSessionID: key.native, ChildTask: child.Task})
+					NativeSessionID: key.native, ChildSessionID: key.native, ChildTask: child.Task, childPath: target.Path})
 			}
 		}
 	}

@@ -348,12 +348,12 @@ func (p *NativePage) buildWorkspaceResourceProcess(c *ui.Context, job product.Se
 	}
 	key := job.BranchID + "\x00" + job.NativeSessionID + "\x00" + task.ID
 	var actions func()
-	if job.ChildSessionID == "" && job.BranchID != "" {
+	if tab, ok := job.OutputTab(); ok {
 		id, epoch := p.selected, p.resources.epoch
 		actions = func() {
 			workspaceFileIconButton(c, icon.Terminal, "查看进程输出", kit.IconButtonProps{Key: "output", OnClick: func() {
 				if p.selected == id && p.resources.epoch == epoch && p.resources.activity.expanded == key {
-					p.openToolResource(hub.WorkspaceTab{Kind: "command-output", Title: "进程输出", BranchID: job.BranchID, URI: task.ID})
+					p.openToolResource(tab)
 				}
 			}})
 		}

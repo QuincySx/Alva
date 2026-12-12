@@ -166,6 +166,11 @@ func TestSessionActivityOwnsEarlierVersionsAndCompletedChildrenProcesses(t *test
 		agent.BranchID != edited.Branch.ID || agent.TurnSequence != 0 || agent.TurnID != "" {
 		t.Fatalf("native-only link must not invent a Hub Turn: %+v", agent)
 	}
+	f.s.WorkspaceViews, err = NewWorkspaceViewsService(f.store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.s.WorkspaceViews.Close(ctx)
 	for _, process := range view.Processes {
 		if process.NativeSessionID == foreign || process.BranchID != second.Branch.ID || !shellJobRunning(process.Job.Status.Task.Status) || !process.Job.Background {
 			t.Fatalf("foreign, stale or foreground process: %+v", process)
@@ -175,6 +180,38 @@ func TestSessionActivityOwnsEarlierVersionsAndCompletedChildrenProcesses(t *test
 		}
 		if process.NativeSessionID == root.ID() && process.ChildSessionID != "" {
 			t.Fatalf("root owner misclassified: %+v", process)
+		}
+		tab, ok := process.OutputTab()
+		if !ok || (tab.JobPath[1] != 0) != (process.NativeSessionID == grandchild.ID()) {
+			t.Fatalf("missing or incorrect process path: %+v", tab)
+		}
+		tab.ID = "activity"
+		page, err := f.s.WorkspaceResource(ctx, c.ID, tab)
+		if err != nil || page.Command == nil || !page.Command.Owned || page.Command.Status.Task.ID != process.Job.Status.Task.ID {
+			t.Fatalf("wrong live owner for older version: %+v, %v", page.Command, err)
+		}
+		if _, err := f.s.WorkspaceResource(ctx, other.ID, tab); err == nil {
+			t.Fatal("foreign process owner was accepted")
+		}
+		wrong := tab
+		wrong.BranchID = edited.Branch.ID
+		if _, err := f.s.WorkspaceResource(ctx, c.ID, wrong); err == nil {
+			t.Fatal("old process resolved to another version")
+		}
+		if tab.JobPath[1] != 0 {
+			for _, change := range []func(*hub.WorkspaceTab){
+				func(tab *hub.WorkspaceTab) { tab.JobPath[1]++ },
+				func(tab *hub.WorkspaceTab) { tab.JobPath[0] = 0 },
+				func(tab *hub.WorkspaceTab) { tab.JobPath = [8]uint64{} },
+				func(tab *hub.WorkspaceTab) { tab.Cursor = 1 },
+				func(tab *hub.WorkspaceTab) { tab.Kind = "files" },
+			} {
+				bad := tab
+				change(&bad)
+				if _, err := f.s.WorkspaceResource(ctx, c.ID, bad); err == nil {
+					t.Fatalf("modified process path was accepted %+v", bad)
+				}
+			}
 		}
 	}
 	otherView, err := f.s.SessionActivity(ctx, other.ID)

@@ -151,6 +151,17 @@ func (s *HubService) WorkspaceResource(ctx context.Context, id string, tab hub.W
 	if err = (hub.WorkspaceView{SessionID: id, Tabs: []hub.WorkspaceTab{tab}, Active: tab.ID}).Validate(); err != nil {
 		return result, err
 	}
+	if tab.Kind == "command-output" {
+		result.Command, err = s.workspaceCommand(ctx, id, tab)
+		if err != nil {
+			return WorkspaceResourcePage{}, err
+		}
+		if err := ctx.Err(); err != nil {
+			return WorkspaceResourcePage{}, err
+		}
+		result.HighWater = result.Command.Output.HighWater
+		return result, nil
+	}
 	detail, err := s.Store.Detail(ctx, id)
 	if err != nil {
 		return result, err
@@ -181,11 +192,6 @@ func (s *HubService) WorkspaceResource(ctx context.Context, id string, tab hub.W
 		result.Body = workspaceResourceRange(result.Body, "task.json")
 	case "tool-diff":
 		result.ToolDiff, err = s.workspaceToolDiff(ctx, id, tab)
-	case "command-output":
-		result.Command, err = s.workspaceCommand(ctx, detail, tab)
-		if err == nil {
-			result.HighWater = result.Command.Output.HighWater
-		}
 	case "git", "browser", "processes", "agents":
 		// These tabs use their own content sources in the desktop.
 	case "files":

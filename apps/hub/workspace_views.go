@@ -33,13 +33,16 @@ type WorkspaceFileSource struct {
 // A git-file tab stores the workspace-relative path of a removed file in URI.
 // A git-diff tab stores a repository-relative comparison in GitDiff.
 // A command-output tab names a committed block at Cursor or, at Cursor 0,
-// a live owned job. Offset and HighWater locate a page of captured output.
+// a live owned job. JobPath holds committed parent-to-child link sequences,
+// zero-padded; a tab never supplies a native session ID. Offset and HighWater
+// locate a page of captured output.
 type WorkspaceTab struct {
 	Dock                           string `json:",omitempty"` // Empty is the original right pane.
 	DockActive                     bool   `json:",omitempty"`
 	ID, Kind, Title, BranchID, URI string
 	File                           *WorkspaceFileSource `json:",omitempty"`
 	GitDiff                        *GitDiffRequest      `json:",omitempty"`
+	JobPath                        [8]uint64            `json:",omitzero"`
 	TeamID, WorkerID, TaskID       string
 	TaskSequence                   uint64
 	Offset                         int64
@@ -95,6 +98,11 @@ func (v WorkspaceView) Validate() error {
 		active = active || tab.ID == v.Active
 		if tab.Kind != "git-diff" && tab.GitDiff != nil {
 			return errors.New("Git comparison belongs to a Git diff tab")
+		}
+		for i, link := range tab.JobPath {
+			if link != 0 && (tab.Kind != "command-output" || tab.Cursor != 0 || i > 0 && tab.JobPath[i-1] == 0) {
+				return errors.New("child links require a continuous path to an owned process")
+			}
 		}
 		switch tab.Kind {
 		case "files", "artifacts", "inspector", "tasks", "media", "git", "browser", "processes", "agents":

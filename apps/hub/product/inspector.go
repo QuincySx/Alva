@@ -19,10 +19,9 @@ func (s *HubService) boundBranch(ctx context.Context, id, branchID string) (hub.
 	return s.inspectionBranch(ctx, id, branchID, false)
 }
 
-// Only a typed child inspection may start from an earlier version that is
-// absent from the selected line. The activity store returns owned identities
-// for this session, without any transcript or execution state.
-func (s *HubService) inspectionBranch(ctx context.Context, id, branchID string, child bool) (hub.Branch, error) {
+// Child inspection and owned process lookups can start from earlier versions.
+// The activity store only supplies branch identities for the given session.
+func (s *HubService) inspectionBranch(ctx context.Context, id, branchID string, includeEarlier bool) (hub.Branch, error) {
 	detail, err := s.Store.Detail(ctx, id)
 	if err != nil {
 		return hub.Branch{}, err
@@ -32,7 +31,7 @@ func (s *HubService) inspectionBranch(ctx context.Context, id, branchID string, 
 			return branch, nil
 		}
 	}
-	if activity, ok := s.Store.(hub.SessionActivityStore); child && ok {
+	if activity, ok := s.Store.(hub.SessionActivityStore); includeEarlier && ok {
 		branches, err := activity.SessionActivityBranches(ctx, id)
 		if err != nil {
 			return hub.Branch{}, err
@@ -71,6 +70,13 @@ func (s *HubService) inspectionTarget(ctx context.Context, id, branchID string, 
 	branch, err := s.inspectionBranch(ctx, id, branchID, len(path) != 0)
 	if err != nil {
 		return nil, engine.InspectionScope{}, err
+	}
+	return s.followInspectionPath(ctx, id, branch, path)
+}
+
+func (s *HubService) followInspectionPath(ctx context.Context, id string, branch hub.Branch, path []ChildHop) (engine.Inspector, engine.InspectionScope, error) {
+	if s.Runtime == nil {
+		return nil, engine.InspectionScope{}, engine.ErrUnsupported
 	}
 	descriptor, ok := s.Runtime.Descriptor(branch.Target.EngineID)
 	if !ok || descriptor.Inspector == nil || !descriptor.Inspector.InspectionCapabilities().Historical {
