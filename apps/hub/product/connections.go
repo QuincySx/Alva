@@ -175,7 +175,7 @@ func (s *ConnectionsService) Read(ctx context.Context) ([]hub.ModelConnection, e
 	return cloneConnections(value), nil
 }
 func connectionEdit(c hub.ModelConnection) hub.ConnectionUpdate {
-	return hub.ConnectionUpdate{ID: c.ID, ExpectedRevision: c.Revision, Name: c.Name, Protocol: c.Protocol, Endpoint: c.Endpoint, CatalogURL: c.CatalogURL, Auth: c.Auth, Enabled: c.Enabled, Models: append([]hub.ConnectionModel(nil), c.Models...)}
+	return hub.ConnectionUpdate{ID: c.ID, ExpectedRevision: c.Revision, Name: c.Name, Protocol: c.Protocol, Endpoint: c.Endpoint, CatalogURL: c.CatalogURL, Auth: c.Auth, Enabled: c.Enabled, Models: append([]hub.ConnectionModel(nil), c.Models...), ProviderOptions: c.ProviderOptions.Clone()}
 }
 func (s *ConnectionsService) Save(ctx context.Context, u hub.ConnectionUpdate) (hub.ModelConnection, error) {
 	ctx, err := s.acquire(ctx)
@@ -414,6 +414,9 @@ func (s *ConnectionsService) ResolveTargetKeys(ctx context.Context, target hub.T
 				return ResolvedTarget{}, errors.New("saved model connection configuration is invalid")
 			}
 			config := provider.Config{Endpoint: c.ModelEndpoint(m.ID), Model: m.ID, APIKey: secret.APIKey, Headers: secret.Headers}
+			if orProvider := c.ProviderOptions.OpenRouterRequestProvider(); orProvider != nil {
+				config.ExtraBody = map[string]any{"provider": orProvider}
+			}
 			resolved := ResolvedTarget{Kind: provider.Kind(c.Protocol), Config: config, ImageCapable: m.ImageCapable}
 			if keys := secret.Keys(); len(keys) > 1 {
 				resolved.FallbackKeys = keys[1:]

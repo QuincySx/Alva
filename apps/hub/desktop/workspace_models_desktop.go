@@ -20,6 +20,8 @@ type workspaceModelRow struct {
 	routes                                                           []hub.Target
 	chosen                                                           int
 	contextWindow                                                    int
+	promptPrice, completionPrice                                     float64
+	zdr                                                              bool
 	imageCapable                                                     bool
 	favorite                                                         bool
 	local                                                            bool
@@ -202,12 +204,15 @@ func workspaceModelRows(targets []hub.Target, connections []hub.ModelConnection,
 				source: workspaceTargetSource(target), icon: rowIcon, chosen: -1, local: isLocal}
 			if entry, ok := metadata[connection]; ok {
 				row.source = names[entry.ID]
+				row.zdr = entry.ProviderOptions.OpenRouter != nil && entry.ProviderOptions.OpenRouter.ZeroDataRetention
 				if model, exists := models[key]; exists {
 					if model.Name != "" {
 						row.name = model.Name
 					}
 					row.imageCapable = model.ImageCapable
 					row.contextWindow = model.DeclaredContextWindow()
+					row.promptPrice = model.PromptPricePer1M
+					row.completionPrice = model.CompletionPricePer1M
 					if model.ImageCapable {
 						row.capabilities = "视觉"
 					}
@@ -245,7 +250,17 @@ func workspaceModelRows(targets []hub.Target, connections []hub.ModelConnection,
 				break
 			}
 		}
-		for _, engine := range []string{current.EngineID, fallback.EngineID} {
+		var preferredEngines []string
+		if row.local == hub.IsLocalEngineTarget(current) && current.EngineID != "" {
+			preferredEngines = append(preferredEngines, current.EngineID)
+		}
+		if !row.local {
+			preferredEngines = append(preferredEngines, "alva")
+		}
+		if fallback.EngineID != "" {
+			preferredEngines = append(preferredEngines, fallback.EngineID)
+		}
+		for _, engine := range preferredEngines {
 			if row.chosen >= 0 {
 				break
 			}
@@ -660,7 +675,7 @@ func (p *NativePage) buildWorkspaceModelRow(c *ui.Context, h workspaceModelPicke
 	// MyGo dispatches a click to the nearest interactive child. The row owns
 	// the full surface; its actions keep their own pointer/keyboard input.
 	button := ui.ButtonBase(c.Key(row.key)).Role(ui.RoleListItem).Label(label).Description(fullName).Selected(selected).
-		FillWidth().MinWidth(0).Padding(8, 12).Gap(8).Radius(8).
+		FillWidth().MinWidth(0).MinHeight(56).Padding(8, 12).Gap(8).Radius(8).
 		AlignItems(ui.Center).Justify(ui.Start).TextColor(c.Theme().Text).FocusRing(false).
 		Disabled(h.blocked).OnClick(func() { h.choose(index) })
 	if optionsProblem != "" {

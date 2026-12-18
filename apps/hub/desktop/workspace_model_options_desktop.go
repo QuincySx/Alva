@@ -114,7 +114,7 @@ func (p *NativePage) buildWorkspaceModelOptions(c *ui.Context, anchor ui.Element
 	width, height := c.Size()
 	panelWidth, left := workspaceModelOptionsWidth(width, picker.Bounds())
 	t := c.Theme()
-	kit.Popover(c.Key("options"), anchor, &open, kit.PopoverProps{Label: "Model options", Width: panelWidth, Configure: func(panel ui.Element) {
+	kit.Popover(c.Key("options"), picker, &open, kit.PopoverProps{Label: "Model options", Width: panelWidth, Configure: func(panel ui.Element) {
 		panel.Bind(&s.hoverOptionsPanel).MinWidth(0).MaxHeight(height - theme.Space2).Padding(theme.Space4)
 		if left {
 			panel.AttachTo(picker, ui.AnchorTopLeft, ui.AnchorTopRight).Margin(0, theme.Space3, 0, 0)
@@ -157,8 +157,11 @@ func (p *NativePage) buildWorkspaceModelOptions(c *ui.Context, anchor ui.Element
 							selected := v.effort == choiceVal
 							button := ui.ButtonBase(c.Key(choice.label)).Label("Model effort: "+choice.label).Role(ui.RoleRadio).Checked(selected).
 								Height(workspaceIconControlSize).Padding(0, 10).Radius(8).AlignItems(ui.Center).Justify(ui.Center).FocusRing(false).
-								Disabled(!effortSupported || s.saving || p.Service.Connections == nil || optionsProblem != "").
+								Disabled(!effortSupported || p.Service.Connections == nil || optionsProblem != "").
 								OnClick(func() {
+									if s.saving {
+										return
+									}
 									v.effort, v.effortDirty = choiceVal, true
 									p.saveWorkspaceInlineEffort(chosenTarget, choiceVal)
 								})
@@ -179,13 +182,20 @@ func (p *NativePage) buildWorkspaceModelOptions(c *ui.Context, anchor ui.Element
 						}
 					})
 				})
-				if row.imageCapable || row.contextWindow > 0 {
+				priceBadge := formatModelPriceCompact(row.promptPrice, row.completionPrice)
+				if row.imageCapable || row.contextWindow > 0 || priceBadge != "" || row.zdr {
 					ui.Row(c.Key("capabilities")).Label("Model capabilities").FillWidth().Wrap().Gap(6).Children(func() {
 						if row.contextWindow > 0 {
 							modelCapabilityBadge(c, "ctx", formatContextWindowCompact(row.contextWindow))
 						}
 						if row.imageCapable {
 							modelCapabilityBadge(c, "vision", "视觉输入")
+						}
+						if priceBadge != "" {
+							modelCapabilityBadge(c, "price", priceBadge)
+						}
+						if row.zdr {
+							modelCapabilityBadgeColored(c, "zdr", "ZDR 零数据保留", t.Success)
 						}
 					})
 				}
@@ -222,9 +232,12 @@ func (p *NativePage) buildWorkspaceModelOptions(c *ui.Context, anchor ui.Element
 }
 
 func modelCapabilityBadge(c *ui.Context, key, text string) {
-	t := c.Theme()
+	modelCapabilityBadgeColored(c, key, text, c.Theme().TextMuted)
+}
+
+func modelCapabilityBadgeColored(c *ui.Context, key, text string, color ui.Color) {
 	ui.Row(c.Key("cap-"+key)).Height(24).Padding(0, 8).Radius(theme.RadiusPill).Background(workspacePalette(c).subtle).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, text).FontSize(workspaceFontCaption).TextColor(t.TextMuted).SingleLine()
+		ui.Text(c, text).FontSize(workspaceFontCaption).TextColor(color).SingleLine()
 	})
 }
 
@@ -303,9 +316,12 @@ func (p *NativePage) buildWorkspaceModelAgentField(c *ui.Context, row *workspace
 				if r.EngineID != "alva" {
 					iconName = workspaceBrandIconName(hub.LocalEngineBrand(r.EngineID), "terminal")
 				}
-				pill := ui.ButtonBase(c.Key("exec-"+hub.RouteKey(r))).Label("Use executor: "+name).Role(ui.RoleRadio).Checked(selected).
+				pill := ui.ButtonBase(c.Key(fmt.Sprintf("exec-%d-%s", idx, r.EngineID))).Label("Use executor: "+name).Role(ui.RoleRadio).Checked(selected).
 					Height(28).Padding(0, 10).Gap(5).Radius(8).AlignItems(ui.Center).Justify(ui.Center).
-					Disabled(s.saving).OnClick(func() {
+					OnClick(func() {
+					if s.saving {
+						return
+					}
 					row.chosen = idx
 					s.inlineOptions.effortDirty = false
 					if p.Service.Connections != nil {
@@ -320,6 +336,7 @@ func (p *NativePage) buildWorkspaceModelAgentField(c *ui.Context, row *workspace
 					if workspaceModelIdentity(current) == row.key && hub.RouteKey(current) != hub.RouteKey(r) {
 						if p.selected == "" {
 							p.composer.target = r
+							p.composer.context = p.pane + "\x00" + p.workspace + "\x00" + p.selected + "\x00" + p.detail.Session.ActiveBranchID + "\x00" + hub.RouteKey(r)
 							p.markWorkspaceDraftEdited()
 						} else {
 							p.switchBranch(r)

@@ -49,10 +49,11 @@ func TestConnectionFlowPresetsEachOpenTheSameNativeModal(t *testing.T) {
 	for _, tc := range []struct {
 		source, protocol, endpoint, auth string
 	}{
+		{"OpenRouter", "openai_chat", "https://openrouter.ai/api/v1/chat/completions", "api_key"},
 		{"OpenAI", "openai_responses", "https://api.openai.com/v1/responses", "api_key"},
 		{"Anthropic", "anthropic", "https://api.anthropic.com/v1/messages", "api_key"},
 		{"Gemini", "gemini", "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent", "api_key"},
-		{"Custom", "openai_responses", "", "api_key"},
+		{"Custom", "openai_chat", "", "api_key"},
 		{"Local", "openai_chat", "", "none"},
 	} {
 		t.Run(tc.source, func(t *testing.T) {
@@ -89,7 +90,7 @@ func TestConnectionFlowOpenAIScrollbarClearsKeyActions(t *testing.T) {
 	tester := openConnectionFlowManager(t, p, width, height)
 	startOpenAIConnection(t, tester)
 	dialog := assertConnectionFlowModal(t, tester, "Connection form dialog")
-	if dialog.W != 520 {
+	if dialog.W != 620 {
 		t.Fatalf("expected the regular connection modal width in a short window, got %v", dialog)
 	}
 	bounds := func(label string) ui.Rect {

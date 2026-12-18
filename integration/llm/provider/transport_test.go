@@ -282,3 +282,35 @@ func TestTransportDefaultUserAgentAndSessionCacheKey(t *testing.T) {
 		t.Fatalf("unset chat max_tokens should be omitted, got %#v", gotBody["max_tokens"])
 	}
 }
+
+func TestTransportExtraBodyMergesWithoutClobberingCoreFields(t *testing.T) {
+	var gotBody map[string]any
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewDecoder(r.Body).Decode(&gotBody)
+		w.Header().Set("Content-Type", "text/event-stream")
+		io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
+	}))
+	defer server.Close()
+
+	model, err := NewOpenAIChat(Config{
+		Endpoint: server.URL,
+		Model:    "anthropic/claude-sonnet-4",
+		ExtraBody: map[string]any{
+			"model":    "must-not-override",
+			"provider": map[string]any{"zdr": true, "sort": "price", "order": []string{"Anthropic"}},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := model.Stream(t.Context(), abi.ModelRequest{Messages: []wire.Message{wire.TextMessage(wire.RoleUser, "hi")}}, func(wire.StreamChunk) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if gotBody["model"] != "anthropic/claude-sonnet-4" {
+		t.Fatalf("ExtraBody clobbered model: %#v", gotBody["model"])
+	}
+	prov, ok := gotBody["provider"].(map[string]any)
+	if !ok || prov["zdr"] != true || prov["sort"] != "price" {
+		t.Fatalf("provider routing missing from request body: %#v", gotBody["provider"])
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"net/url"
 	"slices"
@@ -28,11 +29,157 @@ type ModelConnection struct {
 	HasAPIKey  bool   `json:"has_api_key"`
 	// KeyHints is the redacted tail of each saved key in use order: the last 4
 	// characters, or "" when the key is shorter than 12. Never more of a key.
-	KeyHints    []string          `json:"key_hints,omitempty"`
-	HeaderNames []string          `json:"header_names,omitempty"`
-	Models      []ConnectionModel `json:"models"`
-	CreatedAt   int64             `json:"created_at"`
-	UpdatedAt   int64             `json:"updated_at"`
+	KeyHints        []string          `json:"key_hints,omitempty"`
+	HeaderNames     []string          `json:"header_names,omitempty"`
+	Models          []ConnectionModel `json:"models"`
+	ProviderOptions ProviderOptions   `json:"provider_options,omitempty"`
+	CreatedAt       int64             `json:"created_at"`
+	UpdatedAt       int64             `json:"updated_at"`
+}
+
+// ProviderOptions holds optional provider-specific routing and privacy settings.
+type ProviderOptions struct {
+	OpenRouter *OpenRouterOptions `json:"openrouter,omitempty"`
+}
+
+// OpenRouterOptions configures OpenRouter's `provider` request routing object.
+type OpenRouterOptions struct {
+	ZeroDataRetention bool     `json:"zdr,omitempty"`
+	AllowFallbacks    *bool    `json:"allow_fallbacks,omitempty"`
+	Sort              string   `json:"sort,omitempty"`
+	Order             []string `json:"order,omitempty"`
+	Only              []string `json:"only,omitempty"`
+	Ignore            []string `json:"ignore,omitempty"`
+}
+
+func (o ProviderOptions) Clone() ProviderOptions {
+	if o.OpenRouter == nil {
+		return ProviderOptions{}
+	}
+	cp := *o.OpenRouter
+	if o.OpenRouter.AllowFallbacks != nil {
+		v := *o.OpenRouter.AllowFallbacks
+		cp.AllowFallbacks = &v
+	}
+	cp.Order = append([]string(nil), o.OpenRouter.Order...)
+	cp.Only = append([]string(nil), o.OpenRouter.Only...)
+	cp.Ignore = append([]string(nil), o.OpenRouter.Ignore...)
+	return ProviderOptions{OpenRouter: &cp}
+}
+
+func (o ProviderOptions) Equal(other ProviderOptions) bool {
+	return o.OpenRouter.equal(other.OpenRouter)
+}
+
+func (o *OpenRouterOptions) isZero() bool {
+	if o == nil {
+		return true
+	}
+	return !o.ZeroDataRetention && o.AllowFallbacks == nil && strings.TrimSpace(o.Sort) == "" &&
+		len(o.Order) == 0 && len(o.Only) == 0 && len(o.Ignore) == 0
+}
+
+func (o *OpenRouterOptions) equal(other *OpenRouterOptions) bool {
+	if o.isZero() && other.isZero() {
+		return true
+	}
+	if o == nil || other == nil {
+		return false
+	}
+	if o.ZeroDataRetention != other.ZeroDataRetention || o.Sort != other.Sort {
+		return false
+	}
+	if (o.AllowFallbacks == nil) != (other.AllowFallbacks == nil) {
+		return false
+	}
+	if o.AllowFallbacks != nil && *o.AllowFallbacks != *other.AllowFallbacks {
+		return false
+	}
+	return slices.Equal(o.Order, other.Order) && slices.Equal(o.Only, other.Only) && slices.Equal(o.Ignore, other.Ignore)
+}
+
+func (o ProviderOptions) Validate() error {
+	if o.OpenRouter == nil {
+		return nil
+	}
+	or := o.OpenRouter
+	switch or.Sort {
+	case "", "price", "throughput", "latency":
+	default:
+		return errors.New("unsupported OpenRouter provider sort order")
+	}
+	for _, list := range [][]string{or.Order, or.Only, or.Ignore} {
+		if len(list) > 32 {
+			return errors.New("OpenRouter provider list exceeds 32 entries")
+		}
+		for _, slug := range list {
+			if !connectionText(slug, 64) {
+				return errors.New("OpenRouter provider name must be non-empty and bounded")
+			}
+		}
+	}
+	return nil
+}
+
+// OpenRouterRequestProvider returns the JSON object to attach under the
+// top-level `provider` key for OpenRouter requests, or nil when unset.
+func (o ProviderOptions) OpenRouterRequestProvider() map[string]any {
+	if o.OpenRouter.isZero() {
+		return nil
+	}
+	or := o.OpenRouter
+	out := make(map[string]any)
+	if or.ZeroDataRetention {
+		out["zdr"] = true
+	}
+	if or.AllowFallbacks != nil {
+		out["allow_fallbacks"] = *or.AllowFallbacks
+	}
+	if or.Sort != "" {
+		out["sort"] = or.Sort
+	}
+	if len(or.Order) > 0 {
+		out["order"] = append([]string(nil), or.Order...)
+	}
+	if len(or.Only) > 0 {
+		out["only"] = append([]string(nil), or.Only...)
+	}
+	if len(or.Ignore) > 0 {
+		out["ignore"] = append([]string(nil), or.Ignore...)
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+func (o ProviderOptions) Normalized() ProviderOptions {
+	if o.OpenRouter.isZero() {
+		return ProviderOptions{}
+	}
+	cp := o.Clone()
+	cp.OpenRouter.Sort = strings.TrimSpace(cp.OpenRouter.Sort)
+	cp.OpenRouter.Order = cleanProviderSlugs(cp.OpenRouter.Order)
+	cp.OpenRouter.Only = cleanProviderSlugs(cp.OpenRouter.Only)
+	cp.OpenRouter.Ignore = cleanProviderSlugs(cp.OpenRouter.Ignore)
+	if cp.OpenRouter.isZero() {
+		return ProviderOptions{}
+	}
+	return cp
+}
+
+func cleanProviderSlugs(values []string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, v := range values {
+		v = strings.TrimSpace(v)
+		if v == "" || seen[v] {
+			continue
+		}
+		seen[v] = true
+		out = append(out, v)
+	}
+	return out
 }
 
 type ConnectionModel struct {
@@ -44,8 +191,10 @@ type ConnectionModel struct {
 	// CatalogContextWindow is the context length the provider's model catalog
 	// explicitly stated for this model; ContextWindow is the operator's entry.
 	// Both count tokens and 0 means undeclared; neither is guessed from a name.
-	CatalogContextWindow int `json:"catalog_context_window,omitempty"`
-	ContextWindow        int `json:"context_window,omitempty"`
+	CatalogContextWindow int     `json:"catalog_context_window,omitempty"`
+	ContextWindow        int     `json:"context_window,omitempty"`
+	PromptPricePer1M     float64 `json:"prompt_price_per_1m,omitempty"`
+	CompletionPricePer1M float64 `json:"completion_price_per_1m,omitempty"`
 }
 
 // Context windows are accepted from 1 Ki to 100 Mi tokens.
@@ -76,7 +225,8 @@ type ConnectionUpdate struct {
 	CatalogURL       string            `json:"catalog_url,omitempty"`
 	Auth             string            `json:"auth"`
 	Enabled          bool              `json:"enabled"`
-	Models           []ConnectionModel `json:"models"`
+	Models          []ConnectionModel `json:"models"`
+	ProviderOptions ProviderOptions   `json:"provider_options,omitempty"`
 	// Empty APIKey preserves the saved keys; a value replaces the first key.
 	// ClearAPIKey explicitly removes every key.
 	APIKey      string `json:"-"`
@@ -176,6 +326,9 @@ type ConnectionTest struct {
 	ModelCount int                 `json:"model_count"`
 	At         int64               `json:"at"`
 	Keys       []ConnectionKeyTest `json:"keys,omitempty"`
+	// Catalog carries the parsed candidate models from the probe in memory so
+	// callers do not need a second identical GET /models roundtrip.
+	Catalog []ConnectionModel `json:"-"`
 }
 
 // ConnectionTestStore is an optional capability keeping the last catalog test of
@@ -245,6 +398,7 @@ func (c ModelConnection) Clone() ModelConnection {
 	c.Models = append([]ConnectionModel(nil), c.Models...)
 	c.HeaderNames = append([]string(nil), c.HeaderNames...)
 	c.KeyHints = append([]string(nil), c.KeyHints...)
+	c.ProviderOptions = c.ProviderOptions.Clone()
 	return c
 }
 
@@ -253,7 +407,8 @@ func (c ModelConnection) Clone() ModelConnection {
 func (c ModelConnection) SameConfiguration(other ModelConnection) bool {
 	return c.Name == other.Name && c.Protocol == other.Protocol && c.Endpoint == other.Endpoint && c.CatalogURL == other.CatalogURL &&
 		c.Auth == other.Auth && c.Enabled == other.Enabled && c.HasAPIKey == other.HasAPIKey &&
-		slices.Equal(c.Models, other.Models) && slices.Equal(c.HeaderNames, other.HeaderNames)
+		slices.Equal(c.Models, other.Models) && slices.Equal(c.HeaderNames, other.HeaderNames) &&
+		c.ProviderOptions.Equal(other.ProviderOptions)
 }
 func connectionText(s string, max int) bool {
 	return strings.TrimSpace(s) != "" && len(s) <= max && utf8.ValidString(s) && !strings.ContainsAny(s, "\x00\r\n")
@@ -293,6 +448,9 @@ func (c ModelConnection) Validate() error {
 	if len(c.Models) > 128 || len(c.HeaderNames) > 64 {
 		return errors.New("connection exceeds model/header limits")
 	}
+	if err := c.ProviderOptions.Validate(); err != nil {
+		return err
+	}
 	seen := map[string]bool{}
 	for _, m := range c.Models {
 		if !connectionText(m.ID, 256) || len(m.Name) > 120 || !utf8.ValidString(m.Name) || strings.ContainsAny(m.Name, "\x00\r\n") || seen[m.ID] {
@@ -301,6 +459,10 @@ func (c ModelConnection) Validate() error {
 		seen[m.ID] = true
 		if !validContextWindow(m.CatalogContextWindow) || !validContextWindow(m.ContextWindow) {
 			return fmt.Errorf("model context window must be empty or %d–%d tokens", MinContextWindow, MaxContextWindow)
+		}
+		if math.IsNaN(m.PromptPricePer1M) || math.IsInf(m.PromptPricePer1M, 0) || m.PromptPricePer1M < 0 ||
+			math.IsNaN(m.CompletionPricePer1M) || math.IsInf(m.CompletionPricePer1M, 0) || m.CompletionPricePer1M < 0 {
+			return errors.New("model prices must be non-negative finite numbers")
 		}
 		if err := c.Target(m).Validate(); err != nil {
 			return errors.New("resolved model route exceeds identity/endpoint limits")
@@ -451,6 +613,7 @@ func (c ModelConnection) Apply(u ConnectionUpdate, secret ConnectionSecrets) (Mo
 	}
 	c.Enabled = u.Enabled
 	c.Models = append([]ConnectionModel(nil), u.Models...)
+	c.ProviderOptions = u.ProviderOptions.Normalized()
 	c.HasAPIKey = len(keys) > 0
 	c.KeyHints = keyHints(keys)
 	c.HeaderNames = names

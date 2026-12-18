@@ -776,7 +776,7 @@ func TestNativeConnectionsFoundationGeometry(t *testing.T) {
 	leading, leadingOK := tester.Find("API Key leading icon")
 	reveal, revealOK := tester.Find("API Key reveal icon")
 	fetch, fetchOK := tester.Find("Fetch connection models")
-	if !dialogOK || !footerOK || !cancelOK || !saveOK || !keyOK || dialog.W != 520 || footer.W != 470 || footer.H != 32 || key.H != 32 || cancel.H != 32 || save.H != 32 || save.X-cancel.X-cancel.W != 8 || footer.X+footer.W != save.X+save.W {
+	if !dialogOK || !footerOK || !cancelOK || !saveOK || !keyOK || dialog.W != 620 || footer.W != 570 || footer.H != 32 || key.H != 32 || cancel.H != 32 || save.H != 32 || save.X-cancel.X-cancel.W != 8 || footer.X+footer.W != save.X+save.W {
 		t.Fatalf("Foundation dialog controls: dialog=%+v footer=%+v key=%+v cancel=%+v save=%+v", dialog, footer, key, cancel, save)
 	}
 	if fetchOK && fetch.H == 0 {
@@ -1321,13 +1321,19 @@ func TestNativeConnectionsPresetKeyWordingIsRequiredAndCustomStaysOptional(t *te
 	for _, preset := range connectionPresets {
 		connectionClick(t, tester, "添加连接")
 		connectionClick(t, tester, "Add "+preset.source+" connection")
-		if _, placeholder, _ := connectionKeyCopy(p.connections.source, false); placeholder != "粘贴你的 API Key" {
-			t.Fatalf("%s: preset placeholder %q", preset.source, placeholder)
+		if preset.optionalKey {
+			if _, placeholder, _ := connectionKeyCopy(p.connections.source, false); placeholder != "服务不需要认证时留空" {
+				t.Fatalf("%s: local preset placeholder %q", preset.source, placeholder)
+			}
+		} else {
+			if _, placeholder, _ := connectionKeyCopy(p.connections.source, false); placeholder != "粘贴你的 API Key" {
+				t.Fatalf("%s: preset placeholder %q", preset.source, placeholder)
+			}
+			if !hasExact("API Key") || tester.HasText("API Key（可选）") {
+				t.Fatalf("%s: preset key not presented as required: %q", preset.source, tester.Texts())
+			}
+			requireSettingsHelp(t, tester, "API Key的说明", preset.keyHint)
 		}
-		if !hasExact("API Key") || tester.HasText("API Key（可选）") {
-			t.Fatalf("%s: preset key not presented as required: %q", preset.source, tester.Texts())
-		}
-		requireSettingsHelp(t, tester, "API Key的说明", preset.keyHint)
 		if preset.source == "OpenAI" {
 			saveConnectionsScreenshotPair(t, tester, "g1-04-preset-key")
 		}

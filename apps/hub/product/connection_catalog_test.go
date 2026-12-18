@@ -129,7 +129,7 @@ func TestConnectionCatalogTruthfulFailureEmptyAndRedaction(t *testing.T) {
 		{"malformed", `{"data":[`, 200, false, false},
 		{"secret-echo", `{"data":[{"id":"private-catalog-key"}]}`, 200, false, false},
 		{"header-echo", `{"data":[{"id":"private-header-value"}]}`, 200, false, false},
-		{"oversized", strings.Repeat("x", (1<<20)+1), 200, false, false},
+		{"oversized", strings.Repeat("x", (8<<20)+1), 200, false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var calls atomic.Int32
@@ -276,5 +276,72 @@ func TestConnectionCatalogSavedSecretPinAndActualCancellationClose(t *testing.T)
 	}
 	if _, err = s.FetchModels(t.Context(), edit); !errors.Is(err, storage.ErrClosed) {
 		t.Fatal("closed service admitted request", err)
+	}
+}
+
+func TestOpenRouterLargeCatalogPricingVisionAndRoutingOptions(t *testing.T) {
+	t.Parallel()
+	// Build a ~1.6 MiB OpenRouter-style catalog payload (exceeding the old 1 MiB cap, well within 8 MiB).
+	padding := strings.Repeat("x", 1500)
+	var b strings.Builder
+	b.WriteString(`{"data":[{"id":"anthropic/claude-sonnet-4","name":"Anthropic: Claude Sonnet 4","context_length":200000,"pricing":{"prompt":"0.000003","completion":"0.000015"},"architecture":{"input_modalities":["text","image"]}}`)
+	for i := 0; i < 1000; i++ {
+		fmt.Fprintf(&b, `,{"id":"vendor/model-%04d","name":"Model %04d","description":"%s"}`, i, i, padding)
+	}
+	b.WriteString(`]}`)
+	payload := b.String()
+	if len(payload) <= 1<<20 {
+		t.Fatalf("expected >1 MiB fixture, got %d bytes", len(payload))
+	}
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, payload)
+	}))
+	defer server.Close()
+
+	s := catalogServiceFixture(t)
+	draft := catalogDraft("openai_chat", server.URL)
+	tested, err := s.TestConnection(t.Context(), draft)
+	if err != nil {
+		t.Fatalf("TestConnection failed on >1 MiB OpenRouter catalog: %v", err)
+	}
+	if tested.ModelCount != 1001 || len(tested.Catalog) != 1001 {
+		t.Fatalf("TestConnection should return parsed catalog models: count=%d len=%d", tested.ModelCount, len(tested.Catalog))
+	}
+	var claude hub.ConnectionModel
+	for _, m := range tested.Catalog {
+		if m.ID == "anthropic/claude-sonnet-4" {
+			claude = m
+			break
+		}
+	}
+	if claude.Name != "Anthropic: Claude Sonnet 4" || claude.CatalogContextWindow != 200000 || !claude.ImageCapable || claude.PromptPricePer1M != 3 || claude.CompletionPricePer1M != 15 {
+		t.Fatalf("unexpected OpenRouter model metadata: %+v", claude)
+	}
+
+	allowFallbacks := false
+	draft.Enabled = true
+	draft.Models = []hub.ConnectionModel{{ID: claude.ID, Name: claude.Name, Enabled: true, ImageCapable: claude.ImageCapable, CatalogContextWindow: claude.CatalogContextWindow, PromptPricePer1M: claude.PromptPricePer1M, CompletionPricePer1M: claude.CompletionPricePer1M}}
+	draft.ProviderOptions = hub.ProviderOptions{
+		OpenRouter: &hub.OpenRouterOptions{
+			ZeroDataRetention: true,
+			AllowFallbacks:    &allowFallbacks,
+			Sort:              "price",
+			Order:             []string{"Anthropic", "Amazon Bedrock"},
+			Ignore:            []string{"Together"},
+		},
+	}
+	saved, err := s.Save(t.Context(), draft)
+	if err != nil {
+		t.Fatalf("Save with ProviderOptions failed: %v", err)
+	}
+	resolved, err := s.ResolveTargetKeys(t.Context(), saved.Target(saved.Models[0]))
+	if err != nil {
+		t.Fatalf("ResolveTargetKeys failed: %v", err)
+	}
+	prov, ok := resolved.Config.ExtraBody["provider"].(map[string]any)
+	if !ok || prov["zdr"] != true || prov["allow_fallbacks"] != false || prov["sort"] != "price" {
+		t.Fatalf("resolved ExtraBody missing OpenRouter provider options: %#v", resolved.Config.ExtraBody)
 	}
 }

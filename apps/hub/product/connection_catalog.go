@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"net/http"
 	"net/url"
@@ -18,6 +19,8 @@ import (
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/platform/storage"
 )
+
+const catalogMaxBytes = 8 << 20
 
 var ErrConnectionCatalogUnavailable = errors.New("model catalog unavailable; enter an explicit same-origin catalog URL or add model IDs manually")
 
@@ -84,7 +87,7 @@ func (s *ConnectionsService) TestConnection(ctx context.Context, draft hub.Conne
 			lastErr = probeErr
 			entry.Problem = probeProblem(probeErr)
 		} else if !succeeded {
-			succeeded, result.ModelCount = true, len(catalog.Models)
+			succeeded, result.ModelCount, result.Catalog = true, len(catalog.Models), catalog.Models
 		}
 		result.Keys = append(result.Keys, entry)
 	}
@@ -245,13 +248,13 @@ func fetchConnectionCatalog(ctx context.Context, client *http.Client, c hub.Mode
 			}
 			return ConnectionCatalog{}, fmt.Errorf("model catalog request failed (HTTP %d)", response.StatusCode)
 		}
-		data, readErr := io.ReadAll(io.LimitReader(response.Body, (1<<20)+1))
+		data, readErr := io.ReadAll(io.LimitReader(response.Body, catalogMaxBytes+1))
 		response.Body.Close()
 		if readErr != nil {
 			return ConnectionCatalog{}, catalogNetworkError(ctx, readErr)
 		}
-		if len(data) > 1<<20 {
-			return ConnectionCatalog{}, errors.New("model catalog response exceeds 1 MiB")
+		if len(data) > catalogMaxBytes {
+			return ConnectionCatalog{}, errors.New("model catalog response exceeds 8 MiB")
 		}
 		entries, next, err := decodeConnectionCatalog(c.Protocol, data)
 		if err != nil {
@@ -334,6 +337,13 @@ func decodeConnectionCatalog(protocol string, data []byte) ([]hub.ConnectionMode
 		InputTokenLimit json.RawMessage `json:"inputTokenLimit"`
 		ContextLength   json.RawMessage `json:"context_length"`
 		MaxModelLength  json.RawMessage `json:"max_model_len"`
+		Pricing         *struct {
+			Prompt     json.RawMessage `json:"prompt"`
+			Completion json.RawMessage `json:"completion"`
+		} `json:"pricing"`
+		Architecture *struct {
+			InputModalities []string `json:"input_modalities"`
+		} `json:"architecture"`
 	}
 	if json.Unmarshal(raw, &items) != nil {
 		return nil, "", invalid
@@ -346,6 +356,8 @@ func decodeConnectionCatalog(protocol string, data []byte) ([]hub.ConnectionMode
 				return nil, "", invalid
 			}
 			id, name = strings.TrimPrefix(item.Name, "models/"), item.DisplayName
+		} else if name == "" && item.Name != "" && item.Name != item.ID {
+			name = item.Name
 		}
 		if strings.TrimSpace(id) == "" || len(id) > 256 || !utf8.ValidString(id) || strings.ContainsAny(id, "\x00\r\n") || len(name) > 512 || !utf8.ValidString(name) || strings.ContainsAny(name, "\x00\r\n") {
 			return nil, "", invalid
@@ -359,7 +371,28 @@ func decodeConnectionCatalog(protocol string, data []byte) ([]hub.ConnectionMode
 		if protocol == "gemini" {
 			window = catalogContextWindow(item.InputTokenLimit)
 		}
-		models = append(models, hub.ConnectionModel{ID: id, Name: name, CatalogContextWindow: window})
+		imageCapable := false
+		if item.Architecture != nil {
+			for _, mod := range item.Architecture.InputModalities {
+				if strings.EqualFold(strings.TrimSpace(mod), "image") {
+					imageCapable = true
+					break
+				}
+			}
+		}
+		var promptPrice, completionPrice float64
+		if item.Pricing != nil {
+			promptPrice = parseCatalogPricePer1M(item.Pricing.Prompt)
+			completionPrice = parseCatalogPricePer1M(item.Pricing.Completion)
+		}
+		models = append(models, hub.ConnectionModel{
+			ID:                   id,
+			Name:                 name,
+			ImageCapable:         imageCapable,
+			CatalogContextWindow: window,
+			PromptPricePer1M:     promptPrice,
+			CompletionPricePer1M: completionPrice,
+		})
 	}
 	next := ""
 	if protocol == "anthropic" && envelope.HasMore {
@@ -388,4 +421,30 @@ func catalogContextWindow(values ...json.RawMessage) int {
 		return 0
 	}
 	return 0
+}
+
+// parseCatalogPricePer1M parses an explicit per-token USD price (string or JSON
+// number, as returned by OpenRouter) and converts it to USD per 1M tokens.
+// Negative, malformed, or non-finite values return 0.
+func parseCatalogPricePer1M(raw json.RawMessage) float64 {
+	s := strings.TrimSpace(string(raw))
+	if s == "" || s == "null" {
+		return 0
+	}
+	if len(s) >= 2 && s[0] == '"' && s[len(s)-1] == '"' {
+		var unquoted string
+		if json.Unmarshal(raw, &unquoted) != nil {
+			return 0
+		}
+		s = strings.TrimSpace(unquoted)
+	}
+	perToken, err := strconv.ParseFloat(s, 64)
+	if err != nil || math.IsNaN(perToken) || math.IsInf(perToken, 0) || perToken < 0 {
+		return 0
+	}
+	per1M := math.Round(perToken*1e6*10000) / 10000
+	if math.IsNaN(per1M) || math.IsInf(per1M, 0) || per1M < 0 {
+		return 0
+	}
+	return per1M
 }

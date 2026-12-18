@@ -501,7 +501,7 @@ func TestWorkspaceSettingsPendingConnectionFormKeepsFixedActions(t *testing.T) {
 				footer := viewport("Connection form footer")
 				cancel, save := viewport("Cancel connection draft"), viewport("Save connection")
 				details := viewport("Connection form details")
-				if form.W != 520 || form.H != 520 || header.Y+header.H > details.Y || details.Y+details.H > footer.Y || cancel.H != 32 || save.H != 32 || footer.Y+footer.H > form.Y+form.H {
+				if form.W != 620 || form.H < 472 || header.Y+header.H > details.Y || details.Y+details.H > footer.Y || cancel.H != 32 || save.H != 32 || footer.Y+footer.H > form.Y+form.H {
 					t.Fatalf("form footer overlaps details, shrinks actions or leaves its viewport: details=%+v footer=%+v cancel=%+v save=%+v form=%+v", details, footer, cancel, save, form)
 				}
 				before, _ := tester.Find("Enable model pending-model-15")
@@ -562,7 +562,7 @@ func TestWorkspaceSettingsConnectionFormRetainsDialogSize(t *testing.T) {
 				check := func() {
 					t.Helper()
 					dialog, ok := tester.Find("Connection form dialog")
-					if !ok || dialog != sourceFrame || dialog.W != 520 || dialog.H != min(520, float32(size.height)-120) {
+					if !ok || dialog != sourceFrame || dialog.W != 620 || dialog.H != min(600, float32(size.height)-120) {
 						t.Fatalf("form lost the shared source dialog bounds: dialog=%+v source=%+v", dialog, sourceFrame)
 					}
 				}

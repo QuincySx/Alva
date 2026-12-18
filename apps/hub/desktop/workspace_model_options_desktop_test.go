@@ -101,7 +101,7 @@ func TestWorkspaceModelOptionsAgentPillsSwitchExecutorAndPersist(t *testing.T) {
 	}
 	tester.Key(0, ui.KeyEscape)
 	if p.composer.modelPicker.config != "" || !p.composer.targetOpen {
-		t.Fatal("Escape did not close inline options while keeping model picker open")
+		t.Fatalf("Escape did not close inline options while keeping model picker open: config=%q targetOpen=%v", p.composer.modelPicker.config, p.composer.targetOpen)
 	}
 }
 

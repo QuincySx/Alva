@@ -277,17 +277,18 @@ func TestWorkspaceSessionModelOptionsPollUpdatesOpenMenuPreservesDrafts(t *testi
 		t.Fatal("open clean menu did not observe another window's commit")
 	}
 	connectionClick(t, tester, "Model effort: 低")
-	commit("medium")
-	if p.composer.modelPicker.inlineOptions.effort != "low" || p.workspaceTargetOptions(s.DefaultTarget).Generation.ReasoningEffort != "medium" {
-		t.Fatal("poll erased local effort draft or retained stale committed options")
+	waitWorkspace(t, p, tester, func() bool { return !p.composer.modelPicker.saving })
+	if p.workspaceTargetOptions(s.DefaultTarget).Generation.ReasoningEffort != "low" {
+		t.Fatal("inline effort click did not immediately save session effort")
 	}
+	revision = p.sessionModelOptions.value.Revision
 	connectionClick(t, tester, "Edit model defaults: "+s.DefaultTarget.ModelID)
 	waitWorkspace(t, p, tester, func() bool { return !p.composer.modelPicker.saving })
 	connectionType(t, tester, "Model system prompt", "unsaved modal prompt")
 	// Advanced settings and the model form are both editing state, never poll caches.
 	p.settings.SessionID, p.settings.CompatibilityFile = session.ID, "unsaved/project.json"
 	commit("high")
-	if p.composer.modelPicker.defaults.prompt != "unsaved modal prompt" || p.composer.modelPicker.defaults.effort != "low" || p.composer.modelPicker.defaults.overrides.Revision != 2 || p.settings.CompatibilityFile != "unsaved/project.json" {
+	if p.composer.modelPicker.defaults.prompt != "unsaved modal prompt" || p.composer.modelPicker.defaults.effort != "low" || p.composer.modelPicker.defaults.overrides.Revision != revision-1 || p.settings.CompatibilityFile != "unsaved/project.json" {
 		t.Fatal("poll overwrote an unsaved form or advanced configuration")
 	}
 	if p.workspaceTargetOptions(s.DefaultTarget).Generation.ReasoningEffort != "high" {

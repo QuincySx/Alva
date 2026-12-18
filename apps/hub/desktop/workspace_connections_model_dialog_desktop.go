@@ -30,6 +30,7 @@ type connectionModelDialog struct {
 	// catalogContext is the window the model catalog stated; it takes
 	// precedence, so the dialog shows it read-only.
 	catalogContext                      int
+	promptPrice, completionPrice        float64
 	idProblem, nameProblem, ctxProblem  string
 	problem                             string
 	conflict, missing, reloadInProgress bool
@@ -38,6 +39,7 @@ type connectionModelDialog struct {
 func (d *connectionModelDialog) seed(model hub.ConnectionModel) {
 	d.id, d.name, d.image, d.enabled = model.ID, model.Name, model.ImageCapable, model.Enabled
 	d.catalogContext, d.ctx = model.CatalogContextWindow, ""
+	d.promptPrice, d.completionPrice = model.PromptPricePer1M, model.CompletionPricePer1M
 	if model.ContextWindow > 0 {
 		d.ctx = strconv.Itoa(model.ContextWindow)
 	}
@@ -142,7 +144,7 @@ func (p *NativePage) saveConnectionModelDialog() {
 	base := d.base
 	update := hub.ConnectionUpdate{ID: base.ID, ExpectedRevision: base.Revision, Name: base.Name, Protocol: base.Protocol,
 		Endpoint: base.Endpoint, CatalogURL: base.CatalogURL, Auth: base.Auth, Enabled: base.Enabled,
-		Models: append([]hub.ConnectionModel(nil), base.Models...)}
+		Models: append([]hub.ConnectionModel(nil), base.Models...), ProviderOptions: base.ProviderOptions.Clone()}
 	if d.add {
 		update.Models = append(update.Models, model)
 	} else {
@@ -251,6 +253,14 @@ func (p *NativePage) buildConnectionModelDialog(c *ui.Context) {
 	props.Footer = func() {
 		kit.Divider(c, false)
 		kit.DialogFooter(c, func() {
+			if !d.add {
+				kit.Button(c, "移除模型", kit.ButtonProps{Key: "delete", Kind: kit.Danger, Disabled: busy || d.missing, OnClick: func() {
+					entry := d.base
+					modelID := d.modelID
+					v.modelDialog = connectionModelDialog{}
+					p.deleteConnectionModel(entry, modelID)
+				}}).Label("Delete model from dialog")
+			}
 			ui.Spacer(c).Grow(1)
 			kit.Button(c, "取消", kit.ButtonProps{Key: "cancel", Disabled: v.saving, OnClick: p.closeConnectionModelDialog}).Label("Cancel model dialog")
 			kit.Button(c, action, kit.ButtonProps{Key: "save", Kind: kit.Primary, Busy: v.saving, Disabled: v.loading || d.reloadInProgress || d.missing,
@@ -289,13 +299,13 @@ func (p *NativePage) buildConnectionModelDialog(c *ui.Context) {
 				kit.Input(c, &d.ctx, kit.InputProps{Label: "Model context window", Placeholder: "未声明", Key: "input"}).OnChange(func() { d.ctxProblem = "" })
 			})
 		}, func() {
-			kit.Field(c, kit.FieldProps{Title: "模型启用", Disabled: busy, Key: "model-visibility"}, func() {
-				kit.Select(c, &d.enabled, []kit.Option[bool]{
-					{Value: true, Label: "启用"},
-					{Value: false, Label: "停用"},
-				}, kit.SelectProps{Label: "Model visibility", Key: "select"})
+			kit.SettingRow(c, kit.SettingRowProps{Title: "模型启用", Description: "停用后不会出现在模型选择器中。", Key: "model-visibility"}, func() {
+				kit.Switch(c, &d.enabled, "Model visibility", kit.SwitchProps{Disabled: busy, Key: "switch"})
 			})
 		})
+		if price := formatModelPriceCompact(d.promptPrice, d.completionPrice); price != "" {
+			kit.Text(c, "参考单价："+price+"（由模型目录提供）", kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, Key: "price"})
+		}
 		ui.Column(c.Key("capabilities")).FillWidth().Gap(12).Children(func() {
 			kit.Text(c, "能力声明", kit.TextProps{Role: kit.RoleSubtitle, Strong: true, Key: "title"})
 			connectionModelDialogColumns(c, "fields", func() {

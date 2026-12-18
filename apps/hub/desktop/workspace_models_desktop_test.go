@@ -126,7 +126,7 @@ func TestWorkspaceModelRowsGroupOnlyExactConnectionAndModel(t *testing.T) {
 	entry := hub.ModelConnection{ID: "stable", Revision: 8, Name: "Work account", Models: []hub.ConnectionModel{{ID: "shared", Name: "Friendly name", ImageCapable: true}}}
 	route := entry.Target(entry.Models[0])
 	rows, _ = workspaceModelRows([]hub.Target{route}, []hub.ModelConnection{entry}, base, base)
-	if rows[0].name != "Friendly name" || rows[0].source != "Work account" || rows[0].capabilities != "视觉 · 已声明" {
+	if rows[0].name != "Friendly name" || rows[0].source != "Work account" || rows[0].capabilities != "视觉" {
 		t.Fatalf("committed metadata was ignored: %+v", rows[0])
 	}
 	newRevision := route
@@ -277,20 +277,14 @@ func TestWorkspaceModelPickerSearchProviderAndAgentDraft(t *testing.T) {
 		t.Fatal("Agent compatibility duplicated a model row")
 	}
 	connectionClick(t, tester, "Model options: "+base.ModelID)
-	connectionClick(t, tester, "Model Agent")
-	connectionClick(t, tester, "PI")
-	if !p.composer.targetOpen || p.composer.modelPicker.rows[0].chosen != 1 || p.workspaceComposerTarget().EngineID != "alva" {
-		t.Fatal("changing Agent in options selected or closed the model")
+	connectionClick(t, tester, "Use executor: Pi")
+	if !p.composer.targetOpen || p.composer.modelPicker.rows[0].chosen != 1 || p.workspaceComposerTarget().EngineID != "pi" {
+		t.Fatalf("clicking executor pill did not switch active model executor while keeping picker open: targetOpen=%v chosen=%d engine=%q routes=%+v",
+			p.composer.targetOpen, p.composer.modelPicker.rows[0].chosen, p.workspaceComposerTarget().EngineID, p.composer.modelPicker.rows[0].routes)
 	}
 	tester.Key(0, ui.KeyEscape)
 	tester.Key(0, ui.KeyEscape)
-	if p.workspaceComposerTarget().EngineID != "alva" {
-		t.Fatal("closing the picker committed an Agent draft")
-	}
 	connectionClick(t, tester, "Agent and model")
-	if p.composer.modelPicker.rows[0].routes[p.composer.modelPicker.rows[0].chosen].EngineID != "alva" {
-		t.Fatal("reopening retained an uncommitted Agent draft")
-	}
 	connectionClick(t, tester, "Filter models: local · different-account")
 	if len(p.composer.modelPicker.visible) != 1 || p.composer.modelPicker.rows[p.composer.modelPicker.visible[0]].model != other.ModelID {
 		t.Fatal("Provider filter leaked another account")

@@ -268,7 +268,7 @@ func TestDefaultModelSelectorSavesShowsUnavailableAndClears(t *testing.T) {
 	saveDefaultModelScreenshot(t, tester, "04-settings-default-picker.png")
 	connectionClick(t, tester, "Use alva · beta-model")
 	waitWorkspace(t, p, tester, func() bool { return !p.connections.defaultModel.saving })
-	if p.connections.defaultModel.problem != "" || s.Preferences.Snapshot().DefaultModel != hub.RouteOf(chosen) || !tester.HasText("beta-model · Beta · ALVA") {
+	if p.connections.defaultModel.problem != "" || s.Preferences.Snapshot().DefaultModel != hub.RouteOf(chosen) || !tester.HasText("beta-model · Beta") {
 		t.Fatal("explicit default not saved", p.connections.defaultModel.problem, s.Preferences.Snapshot().DefaultModel)
 	}
 	saveDefaultModelScreenshot(t, tester, "05-settings-default-explicit.png")
@@ -297,7 +297,7 @@ func TestDefaultModelSelectorSavesShowsUnavailableAndClears(t *testing.T) {
 	saveDefaultModelScreenshot(t, tester, "06-new-task-default-unavailable.png")
 	p.openConnections()
 	settleConnections(t, p, tester)
-	if !tester.HasText("beta-model · Beta · ALVA · 不可用") || !tester.HasText("默认模型已停用或删除") {
+	if !tester.HasText("beta-model · Beta · 不可用") || !tester.HasText("默认模型已停用或删除") {
 		t.Fatal("selector does not mark the default unavailable", tester.Texts())
 	}
 	saveDefaultModelScreenshot(t, tester, "07-settings-default-unavailable.png")
@@ -344,7 +344,7 @@ func TestDefaultModelShowsExactNameAndConnection(t *testing.T) {
 	}
 	p := NewNativePage(s)
 	tester := openConnectionTestPage(t, p, 960, 680)
-	if !tester.HasText("GPT · Shared · " + chosenName + " · ALVA") {
+	if !tester.HasText("GPT · Shared · " + chosenName) {
 		t.Fatal("the default lost its full model or connection name", tester.Texts())
 	}
 	connectionClick(t, tester, "Connection "+firstName)
@@ -384,7 +384,7 @@ func TestDefaultModelSharesHeadingAndKeepsMenuInsideWindow(t *testing.T) {
 			trigger, triggerOK := tester.AccessByRole(ui.RoleButton, "Default model")
 			caption, captionOK := tester.Find("新任务默认模型")
 			header, headerOK := tester.Find("Connection manager header")
-			wantDescription := model.Name + " · Production · ALVA。新任务或新标签页未指定模型时使用。"
+			wantDescription := model.Name + " · Production。新任务或新标签页未指定模型时使用。"
 			if !titleOK || !triggerOK || !captionOK || !headerOK || title.Bounds.W < 90 || title.Bounds.X != header.X ||
 				title.Bounds.X+title.Bounds.W > caption.X || caption.X+caption.W > trigger.Bounds.X || trigger.Bounds.W > 460 ||
 				trigger.Bounds.X+trigger.Bounds.W > header.X+header.W || math.Abs(float64(title.Bounds.Y+title.Bounds.H/2-trigger.Bounds.Y-trigger.Bounds.H/2)) > .5 ||

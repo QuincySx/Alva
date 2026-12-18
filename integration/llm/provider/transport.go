@@ -34,6 +34,9 @@ type Config struct {
 	MaxEventBytes   int               `json:"max_event_bytes,omitempty"`
 	MaxOutputTokens int               `json:"max_output_tokens,omitempty"`
 	Headers         map[string]string `json:"-"`
+	// ExtraBody carries optional top-level JSON fields merged into the request
+	// object without overwriting core protocol fields (e.g. OpenRouter `provider`).
+	ExtraBody map[string]any `json:"-"`
 }
 type RawTransport struct {
 	kind   Kind
@@ -153,6 +156,27 @@ func (t *RawTransport) request(ctx context.Context, raw json.RawMessage, stream 
 	var object map[string]json.RawMessage
 	if json.Unmarshal(raw, &object) != nil || object == nil {
 		return nil, errors.New("model request JSON object required")
+	}
+	if len(t.config.ExtraBody) > 0 {
+		merged := false
+		for key, val := range t.config.ExtraBody {
+			if _, exists := object[key]; exists || key == "" {
+				continue
+			}
+			encoded, err := json.Marshal(val)
+			if err != nil {
+				return nil, errors.New("invalid provider extra request option")
+			}
+			object[key] = encoded
+			merged = true
+		}
+		if merged {
+			reencoded, err := json.Marshal(object)
+			if err != nil || len(reencoded) > responseLimit {
+				return nil, errors.New("model request JSON invalid or exceeds 8 MiB")
+			}
+			raw = reencoded
+		}
 	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, t.endpoint(stream), bytes.NewReader(raw))
 	if err != nil {

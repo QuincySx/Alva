@@ -240,13 +240,12 @@ func TestNativeConnectionsModelListCheckReportsSingleKeyAndEmptyList(t *testing.
 	p := NewNativePage(s)
 	tester := openConnectionTestPage(t, p, 960, 680)
 	openEdit(t, p, tester, "Single key")
-	if !tester.HasText("这一步向服务商请求可用模型列表。") {
-		t.Fatal("unchecked form did not explain what the action requests")
+	if !tester.HasText(connectionCatalogUnchecked) {
+		t.Fatal("unchecked form did not show unchecked status")
 	}
 	connectionClick(t, tester, "Check connection model list")
 	settleConnectionProbe(t, p, tester)
 	if !tester.HasText("已收到模型列表（1 个模型）") || !hasTextContaining(tester, "· 耗时 ") ||
-		tester.HasText("这一步向服务商请求可用模型列表。") ||
 		hasTextContaining(tester, "1 个密钥") || tester.HasText(keyAlpha) {
 		t.Fatalf("single-key check should report the list response without procedural counts or credentials: %v", tester.Texts())
 	}
@@ -523,12 +522,10 @@ func TestNativeConnectionsAccessDisclosureIsKeyboardOperableAndScoped(t *testing
 		t.Fatal("disclosure sends network requests, writes or reveals saved keys")
 	}
 	connectionClick(t, tester, "Open model list check")
-	if p.connections.mode != "form" || p.connections.requestBusy || hits.Load() != 0 {
-		t.Fatal("opening the directory test started it without a user action")
+	waitWorkspace(t, p, tester, func() bool { return !p.connections.managerProbeBusy })
+	if p.connections.mode != "" || hits.Load() == 0 {
+		t.Fatal("inline model list check did not probe without opening the edit modal")
 	}
-	connectionClick(t, tester, "Check connection model list")
-	settleConnectionProbe(t, p, tester)
-	connectionClick(t, tester, "Cancel connection draft")
 	connectionClick(t, tester, "Connection access details")
 	if p.connections.accessOpen || !tester.HasText("所有密钥都未能读取模型列表") {
 		t.Fatal("a real failure became invisible when details were closed", tester.Texts())

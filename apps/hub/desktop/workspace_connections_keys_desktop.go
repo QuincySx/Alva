@@ -114,6 +114,17 @@ func (p *NativePage) removeKeyRow(i int) {
 	p.resetConnectionProbe()
 }
 
+func (p *NativePage) promoteKeyRow(i int) {
+	v := &p.connections
+	if i <= 0 || i >= len(v.keyRows) {
+		return
+	}
+	row := v.keyRows[i]
+	copy(v.keyRows[1:i+1], v.keyRows[0:i])
+	v.keyRows[0] = row
+	p.resetConnectionProbe()
+}
+
 func connectionKeyName(hint string, index int) string {
 	if hint == "" {
 		return fmt.Sprintf("密钥 %d", index+1)
@@ -135,7 +146,7 @@ func connectionStatusText(c *ui.Context, text string, ok bool) {
 // services may run without authentication. Saving stays allowed either way
 // (the manager then warns about a keyless preset).
 func connectionKeyCopy(source string, custom bool) (title, placeholder, hint string) {
-	if preset, ok := connectionPresetFor(source); ok && !custom {
+	if preset, ok := connectionPresetFor(source); ok && !custom && !preset.optionalKey {
 		return "API Key", "粘贴你的 API Key", preset.keyHint
 	}
 	return "API Key（可选）", "服务不需要认证时留空", ""
@@ -185,8 +196,16 @@ func (p *NativePage) buildConnectionKeys(c *ui.Context, busy, custom bool) {
 							connectionStatusText(c, "使用中", true)
 						} else {
 							connectionStatusText(c, fmt.Sprintf("备用 %d", at), false)
+							workspaceIconAction(c, "promote", fmt.Sprintf("Promote key %d to primary", at+1), "arrow-up").
+								Tooltip("设为主密钥").Disabled(locked).OnClick(func() { p.promoteKeyRow(index) })
 						}
-						connectionButton(c, "replace", "替换", "", locked).Label(fmt.Sprintf("Replace key %d", at+1)).AlignSelf(ui.Center).OnClick(func() { row.replacing = !row.replacing })
+						connectionButton(c, "replace", "替换", "", locked).Label(fmt.Sprintf("Replace key %d", at+1)).AlignSelf(ui.Center).OnClick(func() {
+							row.replacing = !row.replacing
+							if !row.replacing && row.value != "" {
+								row.value = ""
+								p.resetConnectionProbe()
+							}
+						})
 						workspaceIconAction(c, "delete", fmt.Sprintf("Delete key %d", at+1), "trash-2").Disabled(locked).OnClick(func() { p.removeKeyRow(index) })
 					})
 					if row.replacing {
@@ -312,12 +331,6 @@ func (p *NativePage) buildConnectionTestBlock(c *ui.Context, busy bool) {
 	}
 	if status.when != "" {
 		detail = append(detail, status.when)
-	}
-	if status.text == connectionCatalogUnchecked {
-		detail = append(detail, "这一步向服务商请求可用模型列表。")
-		if p.Service.Developer != nil {
-			detail = append(detail, "要确认模型能否回复，保存并启用连接和模型后，点模型行的「测试模型」。")
-		}
 	}
 	ui.Row(c).Label("Connection test result").FillWidth().Padding(12).Gap(12).Radius(8).Background(workspacePalette(c).subtle).AlignItems(ui.Center).Children(func() {
 		ui.Icon(c, workspaceIcon(status.icon)).Size(workspaceIconSize, workspaceIconSize).Shrink(0).TextColor(status.color).AlignSelf(ui.Start)

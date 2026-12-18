@@ -74,6 +74,17 @@ type modelConnectionsPane struct {
 	defaultModel workspaceDefaultModelState
 	// modelDialog is the 42/43 model dialog (workspace_connections_model_dialog_desktop.go).
 	modelDialog connectionModelDialog
+	// OpenRouter provider routing drafts (synced into draft.ProviderOptions).
+	orZDR            bool
+	orAllowFallbacks bool
+	orSort           string
+	orOrder          string
+	orOnly           string
+	orIgnore         string
+	// Inline probe state for the selected saved connection in Manager.
+	managerProbeID    string
+	managerProbeBusy  bool
+	managerProbeError string
 }
 
 func (p *NativePage) openConnections() {
@@ -179,12 +190,99 @@ func (p *NativePage) editingConnection() (hub.ModelConnection, bool) {
 // connectionPreset is one "API 服务" source: an official endpoint that needs
 // the vendor's API key. Custom and Local sources may legitimately run without
 // authentication, so only presets present the key as required.
-type connectionPreset struct{ source, name, protocol, endpoint, catalog, keyHint string }
+type connectionPreset struct {
+	source, name, protocol, endpoint, catalog, keyHint string
+	optionalKey                                        bool
+}
 
 var connectionPresets = []connectionPreset{
-	{"OpenAI", "OpenAI", "openai_responses", "https://api.openai.com/v1/responses", "https://api.openai.com/v1/models", "可在 platform.openai.com 创建 API Key。"},
-	{"Anthropic", "Anthropic", "anthropic", "https://api.anthropic.com/v1/messages", "https://api.anthropic.com/v1/models", "可在 console.anthropic.com 创建 API Key。"},
-	{"Gemini", "Google Gemini", "gemini", "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent", "https://generativelanguage.googleapis.com/v1beta/models", "可在 aistudio.google.com 创建 API Key。"},
+	{source: "OpenRouter", name: "OpenRouter", protocol: "openai_chat", endpoint: "https://openrouter.ai/api/v1/chat/completions", catalog: "https://openrouter.ai/api/v1/models", keyHint: "可在 openrouter.ai/keys 创建 API Key。"},
+	{source: "OpenAI", name: "OpenAI", protocol: "openai_responses", endpoint: "https://api.openai.com/v1/responses", catalog: "https://api.openai.com/v1/models", keyHint: "可在 platform.openai.com 创建 API Key。"},
+	{source: "Anthropic", name: "Anthropic", protocol: "anthropic", endpoint: "https://api.anthropic.com/v1/messages", catalog: "https://api.anthropic.com/v1/models", keyHint: "可在 console.anthropic.com 创建 API Key。"},
+	{source: "Gemini", name: "Google Gemini", protocol: "gemini", endpoint: "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent", catalog: "https://generativelanguage.googleapis.com/v1beta/models", keyHint: "可在 aistudio.google.com 创建 API Key。"},
+	{source: "DeepSeek", name: "DeepSeek", protocol: "openai_chat", endpoint: "https://api.deepseek.com/v1/chat/completions", catalog: "https://api.deepseek.com/v1/models", keyHint: "可在 platform.deepseek.com 创建 API Key。"},
+	{source: "Ollama", name: "Ollama", protocol: "openai_chat", endpoint: "http://127.0.0.1:11434/v1/chat/completions", catalog: "http://127.0.0.1:11434/v1/models", optionalKey: true},
+	{source: "LMStudio", name: "LM Studio", protocol: "openai_chat", endpoint: "http://127.0.0.1:1234/v1/chat/completions", catalog: "http://127.0.0.1:1234/v1/models", optionalKey: true},
+}
+
+func connectionEndpointPlaceholder(protocol string) string {
+	switch protocol {
+	case "openai_responses":
+		return "https://api.openai.com/v1/responses"
+	case "anthropic":
+		return "https://api.anthropic.com/v1/messages"
+	case "gemini":
+		return "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+	default:
+		return "https://api.example.com/v1/chat/completions"
+	}
+}
+
+func isOpenRouterEndpoint(endpoint string) bool {
+	u, err := url.Parse(strings.TrimSpace(endpoint))
+	if err != nil {
+		return false
+	}
+	host := strings.ToLower(u.Hostname())
+	return host == "openrouter.ai" || strings.HasSuffix(host, ".openrouter.ai")
+}
+
+func (v *modelConnectionsPane) seedProviderOptions(opts hub.ProviderOptions) {
+	v.orZDR = false
+	v.orAllowFallbacks = true
+	v.orSort = ""
+	v.orOrder = ""
+	v.orOnly = ""
+	v.orIgnore = ""
+	if opts.OpenRouter == nil {
+		return
+	}
+	or := opts.OpenRouter
+	v.orZDR = or.ZeroDataRetention
+	if or.AllowFallbacks != nil {
+		v.orAllowFallbacks = *or.AllowFallbacks
+	}
+	v.orSort = or.Sort
+	v.orOrder = strings.Join(or.Order, ", ")
+	v.orOnly = strings.Join(or.Only, ", ")
+	v.orIgnore = strings.Join(or.Ignore, ", ")
+}
+
+func (v *modelConnectionsPane) buildProviderOptions() hub.ProviderOptions {
+	order := splitProviderSlugList(v.orOrder)
+	only := splitProviderSlugList(v.orOnly)
+	ignore := splitProviderSlugList(v.orIgnore)
+	var allowFallbacks *bool
+	if !v.orAllowFallbacks {
+		f := false
+		allowFallbacks = &f
+	}
+	or := &hub.OpenRouterOptions{
+		ZeroDataRetention: v.orZDR,
+		AllowFallbacks:    allowFallbacks,
+		Sort:              strings.TrimSpace(v.orSort),
+		Order:             order,
+		Only:              only,
+		Ignore:            ignore,
+	}
+	return (hub.ProviderOptions{OpenRouter: or}).Normalized()
+}
+
+func splitProviderSlugList(raw string) []string {
+	raw = strings.ReplaceAll(raw, "，", ",")
+	parts := strings.Split(raw, ",")
+	var out []string
+	for _, part := range parts {
+		if trimmed := strings.TrimSpace(part); trimmed != "" {
+			out = append(out, trimmed)
+		}
+	}
+	return out
+}
+
+func (v *modelConnectionsPane) showOpenRouterOptions() bool {
+	return v.source == "OpenRouter" || isOpenRouterEndpoint(v.draft.Endpoint) || v.draft.ProviderOptions.OpenRouter != nil ||
+		v.orZDR || !v.orAllowFallbacks || v.orSort != "" || v.orOrder != "" || v.orOnly != "" || v.orIgnore != ""
 }
 
 func connectionPresetFor(source string) (connectionPreset, bool) {
@@ -219,6 +317,7 @@ func (p *NativePage) chooseConnectionSource(source string) {
 		// A new connection starts enabled: saving it is what makes its enabled
 		// models selectable. Editing copies the saved flag instead.
 		v.draft = hub.ConnectionUpdate{Auth: "api_key", Enabled: true}
+		v.seedProviderOptions(hub.ProviderOptions{})
 		v.headers, v.modelID, v.modelName = nil, "", ""
 		v.details, v.advanced = false, false
 		v.contextWindows = nil
@@ -227,10 +326,13 @@ func (p *NativePage) chooseConnectionSource(source string) {
 		v.draftStale, v.creationRequest, v.creationAttempt = false, "", nil
 		if preset, ok := connectionPresetFor(source); ok {
 			v.draft.Name, v.draft.Protocol, v.draft.Endpoint, v.draft.CatalogURL = preset.name, preset.protocol, preset.endpoint, preset.catalog
+			if preset.optionalKey {
+				v.draft.Auth = "none"
+			}
 		} else if source == "Local" {
 			v.draft.Name, v.draft.Protocol, v.draft.Auth = "本地模型服务", "openai_chat", "none"
 		} else {
-			v.draft.Protocol = "openai_responses"
+			v.draft.Protocol = "openai_chat"
 		}
 		v.autoCatalog = v.draft.CatalogURL
 	}
@@ -246,7 +348,8 @@ func (p *NativePage) editConnection(entry hub.ModelConnection) {
 	v.source, v.mode = "Custom", "form"
 	v.draft = hub.ConnectionUpdate{ID: entry.ID, ExpectedRevision: entry.Revision, Name: entry.Name,
 		Protocol: entry.Protocol, Endpoint: entry.Endpoint, CatalogURL: entry.CatalogURL, Auth: entry.Auth, Enabled: entry.Enabled,
-		Models: append([]hub.ConnectionModel(nil), entry.Models...)}
+		Models: append([]hub.ConnectionModel(nil), entry.Models...), ProviderOptions: entry.ProviderOptions.Clone()}
+	v.seedProviderOptions(entry.ProviderOptions)
 	v.autoCatalog = ""
 	if entry.CatalogURL == "" || entry.CatalogURL == hub.DefaultCatalogURL(entry.Endpoint) {
 		v.autoCatalog = entry.CatalogURL
@@ -273,6 +376,7 @@ func (p *NativePage) cancelConnectionDraft() {
 	v.draftStale, v.creationRequest, v.creationAttempt = false, "", nil
 	v.revealAPIKey = false
 	v.draft, v.headers = hub.ConnectionUpdate{}, nil
+	v.seedProviderOptions(hub.ProviderOptions{})
 	v.modelID, v.modelName = "", ""
 	v.contextWindows = nil
 	v.resetKeyRows()
@@ -280,8 +384,9 @@ func (p *NativePage) cancelConnectionDraft() {
 
 func (p *NativePage) addConnectionModel() {
 	v := &p.connections
-	id := v.modelID
-	if strings.TrimSpace(id) == "" || v.saving {
+	id := strings.TrimSpace(v.modelID)
+	name := strings.TrimSpace(v.modelName)
+	if id == "" || v.saving {
 		return
 	}
 	for _, model := range v.draft.Models {
@@ -289,7 +394,7 @@ func (p *NativePage) addConnectionModel() {
 			return
 		}
 	}
-	v.draft.Models = append(v.draft.Models, hub.ConnectionModel{ID: id, Name: v.modelName, Enabled: true})
+	v.draft.Models = append(v.draft.Models, hub.ConnectionModel{ID: id, Name: name, Enabled: true})
 	v.modelID, v.modelName = "", ""
 }
 
@@ -421,13 +526,25 @@ func (p *NativePage) finishConnectionDraft(id string, created bool) {
 // the 认证方式 field (custom, local and edited connections) can make it;
 // official presets always keep API Key.
 func (v *modelConnectionsPane) connectionNoAuth() bool {
-	return v.draft.Auth == "none" && (v.source == "Custom" || v.source == "Local")
+	if v.draft.Auth != "none" {
+		return false
+	}
+	if v.source == "Custom" || v.source == "Local" {
+		return true
+	}
+	if preset, ok := connectionPresetFor(v.source); ok && preset.optionalKey {
+		return true
+	}
+	return false
 }
 
 func (p *NativePage) connectionDraftSnapshot() (hub.ConnectionUpdate, bool) {
 	v := &p.connections
 	update := v.draft
+	update.Endpoint = strings.TrimRight(strings.TrimSpace(update.Endpoint), "/")
+	update.CatalogURL = strings.TrimSpace(update.CatalogURL)
 	update.Models = append([]hub.ConnectionModel(nil), update.Models...)
+	update.ProviderOptions = v.buildProviderOptions()
 	// With API Key chosen the key stays optional, as before: a key entered or
 	// kept means api_key, an empty one saves without authentication.
 	update.Auth = "none"
@@ -668,8 +785,10 @@ func (p *NativePage) buildConnectionSources(c *ui.Context) {
 }
 
 func buildConnectionWorkflowDialog(c *ui.Context, props kit.DialogProps, locked bool, cancel, content func()) {
-	const size = 520
-	props.Width, props.Height = size, size
+	vw, vh := c.Size()
+	w := min(620, max(520, vw-48))
+	h := min(600, max(472, vh-48))
+	props.Width, props.Height = w, h
 	props.DismissLocked, props.OnDismiss = locked, cancel
 	open := true
 	kit.Dialog(c.Key("connection-workflow-modal"), &open, props, content)
@@ -684,11 +803,15 @@ func (p *NativePage) buildConnectionSourceChoices(c *ui.Context) {
 	}
 	groups := []sourceGroup{
 		{"API 模型连接", []source{
+			{"OpenRouter", "OpenRouter", "globe", "聚合多上游 · 支持价格、ZDR 零数据保留与服务商路由"},
 			{"OpenAI", "OpenAI", "cpu", "OpenAI Responses · API Key"},
 			{"Anthropic", "Anthropic", "cpu", "Anthropic Messages · API Key"},
 			{"Gemini", "Google Gemini", "sparkles", "Gemini API · API Key"},
-			{"Custom", "自定义连接", "globe", "兼容 API 或自有服务"},
-			{"Local", "本地 HTTP 服务", "plug", "连接已经启动的模型服务"},
+			{"DeepSeek", "DeepSeek", "cpu", "DeepSeek Chat Completions · API Key"},
+			{"Ollama", "Ollama（本机）", "plug", "http://127.0.0.1:11434 · 无需 API Key"},
+			{"LMStudio", "LM Studio（本机）", "plug", "http://127.0.0.1:1234 · 无需 API Key"},
+			{"Custom", "自定义连接", "globe", "兼容 OpenAI / Anthropic / Gemini 的任意端点"},
+			{"Local", "本地 HTTP 服务", "plug", "连接已启动的自托管兼容模型服务"},
 		}},
 	}
 	query := strings.ToLower(strings.TrimSpace(v.query))
@@ -854,7 +977,8 @@ func (p *NativePage) buildConnectionFormFields(c *ui.Context, busy, custom bool)
 				}
 			})
 		})
-		connectionTextField(c, "connection-endpoint", "完整请求地址", &v.draft.Endpoint, busy).OnChange(func() {
+		connectionTextField(c, "connection-endpoint", "完整请求地址", &v.draft.Endpoint, busy).
+			Placeholder(connectionEndpointPlaceholder(v.draft.Protocol)).OnChange(func() {
 			p.followConnectionCatalog()
 			p.resetConnectionProbe()
 		})
@@ -863,6 +987,9 @@ func (p *NativePage) buildConnectionFormFields(c *ui.Context, busy, custom bool)
 		p.buildConnectionNoAuth(c)
 	} else {
 		p.buildConnectionKeys(c, busy, custom)
+	}
+	if v.showOpenRouterOptions() {
+		p.buildOpenRouterOptions(c, busy)
 	}
 	ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 		glyph := "chevron-right"
@@ -876,6 +1003,9 @@ func (p *NativePage) buildConnectionFormFields(c *ui.Context, busy, custom bool)
 			v.autoCatalog = "" // Typed by the user: never re-derived unless cleared.
 			p.resetConnectionProbe()
 		})
+		if !v.showOpenRouterOptions() && (v.draft.Protocol == "openai_chat" || v.draft.Protocol == "openai_responses") {
+			p.buildOpenRouterOptions(c, busy)
+		}
 		p.buildConnectionHeaders(c, busy)
 	}
 	p.buildConnectionTestBlock(c, busy)
@@ -901,10 +1031,19 @@ func (p *NativePage) buildConnectionFormFields(c *ui.Context, busy, custom bool)
 				k.SetText(v.modelID)
 				return true
 			})
-			workspaceControlInput(c, "connection-model-name", &v.modelName).Label("Edit 显示名称").Placeholder("显示名称（可选）").Grow(1).MinWidth(0).Disabled(busy)
-			canAdd := strings.TrimSpace(v.modelID) != ""
+			workspaceControlInput(c, "connection-model-name", &v.modelName).Label("Edit 显示名称").Placeholder("显示名称（可选）").Grow(1).MinWidth(0).Disabled(busy).OnTextKey(func(k ui.TextKey) bool {
+				if k.Mods != 0 || k.Key != ui.KeyEnter {
+					return false
+				}
+				v.modelName = k.Text()
+				p.addConnectionModel()
+				k.SetText(v.modelName)
+				return true
+			})
+			trimmedID := strings.TrimSpace(v.modelID)
+			canAdd := trimmedID != ""
 			for _, model := range v.draft.Models {
-				if model.ID == v.modelID {
+				if model.ID == trimmedID {
 					canAdd = false
 				}
 			}
@@ -1104,6 +1243,10 @@ func (p *NativePage) runConnectionProbe(test bool) {
 				v.testState, v.testProblem = state, message
 				// Per-key results are kept even when every key failed.
 				v.testResult, v.testHas = tested, len(tested.Keys) > 0
+				if err == nil && len(tested.Catalog) > 0 {
+					v.catalogModels, v.catalogPage = tested.Catalog, 0
+					v.catalogState, v.catalogProblem = "ready", ""
+				}
 				return
 			}
 			v.catalogState, v.catalogProblem = state, message
@@ -1193,9 +1336,22 @@ func (p *NativePage) buildConnectionCatalog(c *ui.Context, busy bool) {
 			}
 			ui.Row(c.Key("candidate-" + model.ID)).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-					ui.Text(c, model.ID)
+					ui.Text(c, model.ID).SingleLine()
+					var meta []string
 					if model.Name != "" && model.Name != model.ID {
-						ui.Text(c, model.Name).FontSize(workspaceFontCaption).TextColor(c.Theme().TextMuted)
+						meta = append(meta, model.Name)
+					}
+					if model.CatalogContextWindow > 0 {
+						meta = append(meta, formatTokens(uint64(model.CatalogContextWindow)))
+					}
+					if model.ImageCapable {
+						meta = append(meta, "视觉")
+					}
+					if price := formatModelPriceCompact(model.PromptPricePer1M, model.CompletionPricePer1M); price != "" {
+						meta = append(meta, price)
+					}
+					if len(meta) > 0 {
+						ui.Text(c, strings.Join(meta, " · ")).FontSize(workspaceFontCaption).TextColor(c.Theme().TextMuted).SingleLine()
 					}
 				})
 				label := "加入"

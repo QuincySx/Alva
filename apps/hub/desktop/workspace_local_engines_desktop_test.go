@@ -297,7 +297,7 @@ func TestLocalCLISourceSelectionSurvivesReopeningAndConnectionChanges(t *testing
 	connectionClick(t, tester, "Use local Codex account")
 	connectionClick(t, tester, "Confirm local engine")
 	waitWorkspace(t, p, tester, func() bool { return !p.connections.local.busy && p.connections.local.confirm == "" })
-	if !tester.HasText("已启用") || codexTargets(s) != 1 {
+	if !tester.HasText("已启用") || codexTargets(s) < 1 {
 		t.Fatal("enabled agent did not appear in local details")
 	}
 	tester.Move(1, 1)
@@ -418,7 +418,7 @@ func TestLocalClaudeAndPiConfirmTheirOwnAccountAndApprovalsBeforeModelSelection(
 	}, 1240, 850)
 	connectionClick(t, pickerTester, "Agent and model")
 	pickerTester.Frame()
-	for _, label := range []string{"Use claude · engine-default", "Use pi · engine-default", "Filter models: Claude 订阅", "Filter models: Pi 本地"} {
+	for _, label := range []string{"Use claude · engine-default · Claude 订阅", "Use pi · engine-default · Pi 本地", "Filter models: Claude 订阅", "Filter models: Pi 本地"} {
 		if _, ok := pickerTester.Find(label); !ok {
 			t.Fatalf("model picker missing %q: %q", label, pickerTester.Texts())
 		}

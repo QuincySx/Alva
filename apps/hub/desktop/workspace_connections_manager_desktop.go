@@ -104,7 +104,7 @@ func (p *NativePage) saveConnectionModelEnabled(entry hub.ModelConnection, model
 	}
 	update := hub.ConnectionUpdate{ID: entry.ID, ExpectedRevision: entry.Revision, Name: entry.Name, Protocol: entry.Protocol,
 		Endpoint: entry.Endpoint, CatalogURL: entry.CatalogURL, Auth: entry.Auth, Enabled: entry.Enabled,
-		Models: append([]hub.ConnectionModel(nil), entry.Models...)}
+		Models: append([]hub.ConnectionModel(nil), entry.Models...), ProviderOptions: entry.ProviderOptions.Clone()}
 	for i := range update.Models {
 		if update.Models[i].ID == modelID {
 			update.Models[i].Enabled = enabled
@@ -243,7 +243,7 @@ func connectionNotices(entry hub.ModelConnection) []string {
 	case enabled == 0:
 		notices = append(notices, "还没有启用的模型")
 	}
-	if preset, ok := connectionPresetForEndpoint(entry.Endpoint); ok && !entry.HasAPIKey {
+	if preset, ok := connectionPresetForEndpoint(entry.Endpoint); ok && !preset.optionalKey && !entry.HasAPIKey {
 		notices = append(notices, "未设置 "+preset.name+" 的 API Key")
 	}
 	return notices
@@ -347,6 +347,12 @@ func (p *NativePage) buildConnectionAccess(c *ui.Context, entry hub.ModelConnect
 		label, value string
 		color        ui.Color
 	}{{"认证", connectionAccessSummary(entry), t.Text}, {"端点", entry.Endpoint, t.Text}, {"模型列表", result, status.color}}
+	if summary := openRouterSummary(entry.ProviderOptions); summary != "" {
+		rows = append(rows, struct {
+			label, value string
+			color        ui.Color
+		}{"路由", summary, t.Text})
+	}
 	ui.Column(c).Label("Connection access").FillWidth().Padding(8, 0).Children(func() {
 		for _, row := range rows {
 			ui.Row(c.Key(row.label)).FillWidth().MinHeight(theme.Space6).Gap(theme.Space3).AlignItems(ui.Start).Children(func() {
@@ -354,10 +360,14 @@ func (p *NativePage) buildConnectionAccess(c *ui.Context, entry hub.ModelConnect
 				ui.Text(c, row.value).FontSize(workspaceFontBody).LineHeight(theme.LineNormal).TextColor(row.color).Grow(1).MinWidth(0).Wrap()
 			})
 		}
+		if v.managerProbeID == entry.ID && v.managerProbeError != "" {
+			ui.Text(c, v.managerProbeError).Role(ui.RoleStatus).FontSize(workspaceFontCaption).TextColor(t.Danger).Wrap()
+		}
 		ui.Row(c).Label("Connection detail actions").FillWidth().Gap(theme.Space1).AlignItems(ui.Center).Children(func() {
-			kit.Button(c, "检查模型列表…", kit.ButtonProps{Kind: kit.Ghost, Key: "open-catalog-test", Disabled: locked,
-				Tooltip: "打开编辑表单，检查服务商是否能返回模型列表",
-				OnClick: func() { p.editConnection(entry) },
+			probing := v.managerProbeBusy && v.managerProbeID == entry.ID
+			kit.Button(c, "检查模型列表", kit.ButtonProps{Kind: kit.Ghost, Key: "open-catalog-test", Busy: probing, Disabled: locked || v.managerProbeBusy,
+				Tooltip: "检查服务商能否返回模型列表并保存检查结果",
+				OnClick: func() { p.probeSavedConnection(entry) },
 			}).Label("Open model list check").Height(workspaceNavigationRowHeight)
 			ui.Box(c).Grow(1)
 			label := "启用连接"
@@ -397,6 +407,11 @@ func (p *NativePage) buildConnectionModelList(c *ui.Context, entry hub.ModelConn
 			ui.Text(c, fmt.Sprintf("已启用 %d / %d", active, len(entry.Models))).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.TextMuted)
 		}
 		ui.Box(c).Grow(1)
+		workspaceControlIconButton(c, "connection-fetch-models", "从目录获取", "refresh-cw", "secondary", locked).Label("Fetch models from catalog").
+			Tooltip("打开连接表单并拉取服务商模型目录").OnClick(func() {
+			p.editConnection(entry)
+			p.runConnectionProbe(false)
+		})
 		workspaceControlIconButton(c, "connection-add-model", "添加模型", "plus", "primary", locked).Label("Add model manually").OnClick(func() { p.openConnectionModelAdd(entry) })
 	})
 	if len(entry.Models) == 0 {
@@ -459,7 +474,8 @@ func (p *NativePage) buildConnectionModelRow(c *ui.Context, entry hub.ModelConne
 	row.Children(func() {
 		ui.Column(c).Grow(1).MinWidth(0).Children(func() {
 			ui.Text(c, name).FontSize(workspaceFontBody).FontWeight(600).LineHeight(1.5).SingleLine().Tooltip(hint)
-			if showID || defaultLabel != "" || model.ImageCapable {
+			priceLabel := formatModelPriceCompact(model.PromptPricePer1M, model.CompletionPricePer1M)
+			if showID || defaultLabel != "" || model.ImageCapable || priceLabel != "" {
 				ui.Row(c).FillWidth().MinWidth(0).Gap(theme.Space2).Children(func() {
 					if showID {
 						ui.Text(c, model.ID).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.TextMuted).MinWidth(0).SingleLine().Tooltip(model.ID)
@@ -470,6 +486,9 @@ func (p *NativePage) buildConnectionModelRow(c *ui.Context, entry hub.ModelConne
 					if model.ImageCapable {
 						ui.Text(c, "视觉").FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.TextMuted).Shrink(0)
 					}
+					if priceLabel != "" {
+						ui.Text(c, priceLabel).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.TextMuted).Shrink(0)
+					}
 				})
 			}
 		})
@@ -479,6 +498,7 @@ func (p *NativePage) buildConnectionModelRow(c *ui.Context, entry hub.ModelConne
 				OnClick(func() { p.openConnectionModelTest(entry.Target(model)) })
 		}
 		workspaceIconAction(c, "settings", "Model settings "+model.ID, "sliders-horizontal").Tooltip("模型设置").Disabled(locked).OnClick(func() { p.openConnectionModelSettings(entry, model.ID) })
+		workspaceIconAction(c, "delete", "Delete model "+model.ID, "trash-2").Tooltip("从连接移除模型").Disabled(locked).OnClick(func() { p.deleteConnectionModel(entry, model.ID) })
 		workspaceControlSwitch(c, "enabled", &on, locked).Label("Enable model " + model.ID).Tooltip("启用或停用此模型，影响后续对话").OnChange(func() {
 			p.saveConnectionModelEnabled(entry, model.ID, on)
 		})

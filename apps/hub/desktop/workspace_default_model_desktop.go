@@ -4,7 +4,6 @@ package hubdesktop
 
 import (
 	"errors"
-	"strings"
 
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/apps/hub/product"
@@ -76,7 +75,11 @@ func workspaceDefaultModelShort(p *NativePage, target hub.Target) string {
 	if target.ModelID == "engine-default" {
 		return hub.LocalEngineName(target.EngineID)
 	}
-	return p.workspaceRouteName(target) + " · " + strings.ToUpper(target.EngineID)
+	name := p.workspaceRouteName(target)
+	if target.EngineID != "" && target.EngineID != "alva" {
+		return name + " · " + hub.LocalEngineShortName(target.EngineID)
+	}
+	return name
 }
 
 func (p *NativePage) workspaceDefaultModelPicker() workspaceModelPickerHost {
@@ -176,7 +179,7 @@ func (p *NativePage) chooseDefaultModel(index int) {
 	var target hub.Target
 	if !row.automatic {
 		if row.chosen < 0 || row.chosen >= len(row.routes) {
-			s.problem = "请先在输入框的模型参数中为这个模型选择可用 Agent。"
+			s.problem = "当前没有可用的执行器，请先启用对应连接或本机工具。"
 			return
 		}
 		target = row.routes[row.chosen]

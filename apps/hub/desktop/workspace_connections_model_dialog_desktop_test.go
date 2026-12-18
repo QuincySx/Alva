@@ -117,7 +117,6 @@ func TestConnectionModelSettingsDialogSavesOneModelAndKeepsKeys(t *testing.T) {
 	connectionType(t, tester, "Model context window", "128000")
 	connectionClick(t, tester, "Model image input")
 	connectionClick(t, tester, "Model visibility")
-	connectionClick(t, tester, "停用")
 	connectionClick(t, tester, "Save model settings")
 	settleConnections(t, p, tester)
 	now := s.Connections.Snapshot()[0]
