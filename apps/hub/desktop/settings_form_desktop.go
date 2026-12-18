@@ -490,10 +490,14 @@ func settingsScroll(c *ui.Context, key, label string) ui.Element {
 
 // settingsSwitchRow is a SettingRow with a switch bound to one capability item.
 func (p *NativePage) settingsSwitchRow(c *ui.Context, kind, item, title, description string) {
+	p.settingsSwitchRowWithSubtitle(c, kind, item, title, "", description)
+}
+
+func (p *NativePage) settingsSwitchRowWithSubtitle(c *ui.Context, kind, item, title, subtitle, description string) {
 	f := &p.settingsForm
 	state, ok := f.view.Item(kind, item)
 	enabled := state.Enabled
-	kit.SettingRow(c, kit.SettingRowProps{Title: title, Description: description, Key: "switch-" + kind + "-" + item}, func() {
+	kit.SettingRow(c, kit.SettingRowProps{Title: title, Subtitle: subtitle, Description: description, Key: "switch-" + kind + "-" + item}, func() {
 		ui.Row(c.Key("switch-control")).Gap(theme.Space2).AlignItems(ui.Center).Shrink(0).Children(func() {
 			value := enabled
 			label := "Toggle " + kind

@@ -348,16 +348,28 @@ func CompanionRow(c *ui.Context, name string, p CompanionRowProps) ui.Element {
 
 // SettingRowProps configure SettingRow.
 type SettingRowProps struct {
-	Title, Description string
-	Key                string
+	Title, Subtitle, Description string
+	SubtitleTone                 Tone
+	Key                          string
 }
 
-// SettingRow lays out a setting's title and optional help with its control on the right (a Switch, a Ghost Button or a Select).
+// SettingRow lays out a setting's title, optional visible subtitle (for factual
+// data or warnings) and optional help with its control on the right (a Switch,
+// a Ghost Button or a Select).
 func SettingRow(c *ui.Context, p SettingRowProps, control func()) ui.Element {
 	return ui.Row(keyed(c, p.Key)).FillWidth().Padding(theme.Space2, 0).Gap(theme.Space4).AlignItems(ui.Center).Children(func() {
-		ui.Row(c.Key("copy")).Grow(1).MinWidth(0).Gap(theme.Space1).AlignItems(ui.Center).Children(func() {
-			Text(c, p.Title, TextProps{Key: "title"}).MinWidth(0)
-			Help(c, p.Title, p.Description)
+		ui.Column(c.Key("copy")).Grow(1).MinWidth(0).Gap(2).Children(func() {
+			ui.Row(c.Key("title-row")).FillWidth().MinWidth(0).Gap(theme.Space1).AlignItems(ui.Center).Children(func() {
+				Text(c, p.Title, TextProps{Key: "title"}).MinWidth(0)
+				Help(c, p.Title, p.Description)
+			})
+			if p.Subtitle != "" {
+				tone := p.SubtitleTone
+				if tone == 0 {
+					tone = ToneSecondary
+				}
+				Text(c, p.Subtitle, TextProps{Role: RoleCaption, Tone: tone, Key: "subtitle"}).Wrap()
+			}
 		})
 		control()
 	})

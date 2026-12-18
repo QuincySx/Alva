@@ -311,7 +311,7 @@ func (p *NativePage) buildCommands(c *ui.Context) {
 			settingsGroup(c, "commands-hooks", "Hooks", "最多 32 个；超时默认 10 秒，最长 60 秒。", func() {
 				for i, hook := range f.view.Capabilities.Commands.Hooks {
 					index, hook := i, hook
-					p.settingsSwitchRow(c, hub.CapabilityHook, hook.ID, hook.ID+" · "+hook.Event, hook.Command)
+					p.settingsSwitchRowWithSubtitle(c, hub.CapabilityHook, hook.ID, hook.ID+" · "+hook.Event, hook.Command, "")
 					ui.Row(c).Gap(8).Children(func() {
 						workspaceControlIconButton(c, "hook-edit-"+hook.ID, "编辑", "pencil", "ghost", f.saving).Label("Edit hook " + hook.ID).OnClick(func() { p.editCommand(hub.CapabilityHook, index) })
 						workspaceControlIconButton(c, "hook-delete-"+hook.ID, "删除", "trash-2", "danger", f.saving).Label("Delete hook " + hook.ID).OnClick(func() { p.deleteCommand(hub.CapabilityHook, index, hook.ID) })
@@ -322,7 +322,7 @@ func (p *NativePage) buildCommands(c *ui.Context) {
 			settingsGroup(c, "commands-diagnostics", "诊断", "最多 16 个；超时默认 30 秒，最长 300 秒。", func() {
 				for i, profile := range f.view.Capabilities.Commands.Diagnostics {
 					index, profile := i, profile
-					p.settingsSwitchRow(c, hub.CapabilityDiagnostic, profile.ID, profile.ID, profile.Description)
+					p.settingsSwitchRowWithSubtitle(c, hub.CapabilityDiagnostic, profile.ID, profile.ID, profile.Description, "")
 					ui.Row(c).Gap(8).Children(func() {
 						workspaceControlIconButton(c, "diagnostic-edit-"+profile.ID, "编辑", "pencil", "ghost", f.saving).Label("Edit diagnostic " + profile.ID).OnClick(func() { p.editCommand(hub.CapabilityDiagnostic, index) })
 						workspaceControlIconButton(c, "diagnostic-delete-"+profile.ID, "删除", "trash-2", "danger", f.saving).Label("Delete diagnostic " + profile.ID).OnClick(func() { p.deleteCommand(hub.CapabilityDiagnostic, index, profile.ID) })
@@ -533,7 +533,7 @@ func (p *NativePage) buildAEP(c *ui.Context) {
 				if entry.Version != "" {
 					detail = "版本 " + entry.Version + " · " + detail
 				}
-				p.settingsSwitchRow(c, hub.CapabilityAEP, entry.ID, title, detail)
+				p.settingsSwitchRowWithSubtitle(c, hub.CapabilityAEP, entry.ID, title, detail, "")
 				ui.Row(c).Gap(8).Children(func() {
 					workspaceControlIconButton(c, "aep-edit-"+entry.ID, "编辑", "pencil", "ghost", f.saving).Label("Edit AEP " + entry.ID).OnClick(func() { p.editAEP(index) })
 					workspaceControlIconButton(c, "aep-delete-"+entry.ID, "删除", "trash-2", "danger", f.saving).Label("Delete AEP " + entry.ID).OnClick(func() { p.deleteAEP(index, title) })

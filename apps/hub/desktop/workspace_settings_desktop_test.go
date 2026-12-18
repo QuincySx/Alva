@@ -669,7 +669,7 @@ func TestWorkspaceSettingsSourcesOverlayPreservesManagerAndFixedClose(t *testing
 			view, viewOK := tester.Find("Connection sources viewport")
 			close, closeOK := tester.Find("Cancel connection sources")
 			w, h := float32(size.width), float32(size.height)
-			if !dialogOK || !viewOK || !closeOK || dialog.W != min(520, w-48) || dialog.Y < 60 || dialog.H > min(520, h-120) ||
+			if !dialogOK || !viewOK || !closeOK || dialog.W != min(620, w-48) || dialog.Y < 60 || dialog.H > min(600, h-120) ||
 				math.Abs(float64(dialog.X+dialog.W/2-w/2)) > tolerance || math.Abs(float64(dialog.Y+dialog.H/2-h/2)) > tolerance ||
 				close.Y < dialog.Y || close.Y+close.H > view.Y || close.W != 28 || close.H != 28 || view.H < 48 {
 				t.Fatal("source modal is out of bounds or its close overlaps the scrollable body", dialog, close, view)

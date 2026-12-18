@@ -377,7 +377,7 @@ func (p *NativePage) buildDeveloperOptions(c *ui.Context, names map[string]strin
 				})
 			}
 		})
-		ui.Row(c).FillWidth().Gap(theme.Space3).Children(func() {
+		ui.Row(c).FillWidth().Gap(theme.Space3).Wrap().Children(func() {
 			for _, field := range []struct {
 				key, title, label string
 				value             *string
@@ -511,8 +511,12 @@ func (p *NativePage) buildDeveloperReport(c *ui.Context, names map[string]string
 }
 
 func developerAgentBudget(report developer.Report) string {
+	var timeoutMS int64
+	if len(report.Reports) > 0 {
+		timeoutMS = report.Reports[0].TimeoutMS
+	}
 	return fmt.Sprintf("最多 %d 次请求 · 每轮最多 %d 次 · 每次最多输出 %d token · 单次超时 %d 毫秒",
-		report.TotalPlannedCalls, report.MaxCallsPerTrial, report.MaxTokensPerCall, report.Reports[0].TimeoutMS)
+		report.TotalPlannedCalls, report.MaxCallsPerTrial, report.MaxTokensPerCall, timeoutMS)
 }
 
 func buildDeveloperToolTable(c *ui.Context, targetID string, scores []developer.ToolScore) {
@@ -583,7 +587,7 @@ func buildDeveloperToolTable(c *ui.Context, targetID string, scores []developer.
 // pages no longer show. Each opens the existing read-only owner.
 func (p *NativePage) buildDeveloperDebug(c *ui.Context) {
 	settingsGroup(c, "developer-debug", "调试", "", func() {
-		ui.Row(c).Gap(8).Children(func() {
+		ui.Row(c).Gap(8).Wrap().Children(func() {
 			workspaceControlIconButton(c, "developer-debug-records", "会话记录与导出", "file-text", "secondary", p.paneBusy).Label("View and export session records").OnClick(p.openInspector)
 			workspaceControlIconButton(c, "developer-debug-waits", "等待中的任务", "clock", "secondary", p.paneBusy).Label("Open waiting tasks").OnClick(p.openWaits)
 			workspaceControlIconButton(c, "developer-debug-routing", "路由与故障切换", "git-branch", "secondary", p.paneBusy).Label("Open routing and fallback").OnClick(func() { p.setPane("routing") })

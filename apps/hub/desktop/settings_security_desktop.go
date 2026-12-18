@@ -301,11 +301,13 @@ func (p *NativePage) buildWorkspaceApprovals(c *ui.Context) {
 				})
 			}
 			detail := "已批准 · " + time.UnixMilli(approval.ApprovedAt).Local().Format("2006-01-02 15:04")
+			tone := kit.ToneSecondary
 			if !approval.Current {
 				detail = "配置已变化或已移除，这条批准不再生效"
+				tone = kit.ToneWarning
 			}
 			key := approvalKey(approval.WorkspaceApproval)
-			kit.SettingRow(c, kit.SettingRowProps{Title: approvalTitle(approval), Description: detail, Key: "approval-" + key}, func() {
+			kit.SettingRow(c, kit.SettingRowProps{Title: approvalTitle(approval), Subtitle: detail, SubtitleTone: tone, Key: "approval-" + key}, func() {
 				workspaceControlButton(c, "revoke-"+key, "撤销", "ghost", s.revoking != "" || s.loading).
 					Label("Revoke approval " + approval.Kind + " " + approval.Item + " in " + approval.Workspace).
 					OnClick(func() { p.revokeWorkspaceApproval(approval) })

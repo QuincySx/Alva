@@ -275,7 +275,7 @@ func (p *NativePage) hasSettingsControl(t settingsControlTarget) bool {
 	case "data-directory", "data-usage":
 		return p.Service.DataDirectory != ""
 	case "data-export":
-		return p.data.scope == dataExportCurrent
+		return true
 	case "gateway-listener":
 		return p.Service.Gateway != nil && !p.gatewayStatus.Closed
 	case "models-add-connection":
@@ -417,7 +417,12 @@ func (p *NativePage) buildWorkspaceSettings(c *ui.Context) {
 	if viewport <= workspaceSettingsCompactAt {
 		navWidth, padding = workspaceSettingsNavCompact, theme.Space4
 	}
-	workspaceShell(c).Children(func() {
+	workspaceShell(c).OnShortcut(0, ui.KeyEscape, func() {
+		if p.settingsFind.open || p.connections.mode != "" || p.connections.modelDialog.open || p.settingsForm.editor != nil || p.settingsForm.confirm != nil || p.rules.form.open {
+			return
+		}
+		p.setPane("")
+	}).Children(func() {
 		ui.Column(c.Key("settings-navigation-column")).Label("Settings navigation column").Width(navWidth).Shrink(0).
 			FillHeight().Gap(workspaceHeaderGap).Children(func() {
 			workspaceColumnToolbar(c, "settings-navigation-header", "Settings navigation header", workspaceLeftSafeInset(c, workspaceWindowInset), workspaceWindowInset, func() {

@@ -226,7 +226,7 @@ func (p *NativePage) buildMCPServerRow(c *ui.Context, index int, server hub.MCPS
 		detail = "远程 · " + server.URL
 	}
 	ui.Column(c.Key("mcp-row-"+server.ID)).Label("MCP server "+server.ID).FillWidth().Gap(4).Padding(12).Radius(8).Border(1, t.Border).Children(func() {
-		p.settingsSwitchRow(c, hub.CapabilityMCP, server.ID, title, detail)
+		p.settingsSwitchRowWithSubtitle(c, hub.CapabilityMCP, server.ID, title, detail, "")
 		if mcpPlaintext(server) {
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, "明文 HTTP").FontSize(workspaceFontCaption).TextColor(t.Warning).Role(ui.RoleStatus)
@@ -260,8 +260,14 @@ func (p *NativePage) buildMCPServerRow(c *ui.Context, index int, server hub.MCPS
 		ui.Row(c.Key("mcp-actions")).FillWidth().Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
 			item, _ := f.view.Item(hub.CapabilityMCP, server.ID)
 			canProbe := item.Approved && f.view.SessionID != "" && f.mcp.probing == ""
+			probeHint := "在当前任务的工作区启动一次，列出工具后关闭"
+			if f.view.SessionID == "" {
+				probeHint = "请先在顶部选择一个任务，才能在任务工作区测试连接"
+			} else if !item.Approved {
+				probeHint = "请先启用并批准此服务器，再测试连接"
+			}
 			workspaceControlIconButton(c, "mcp-probe-"+server.ID, "测试连接", "refresh-cw", "secondary", !canProbe || f.saving).Label("Test MCP connection " + server.ID).
-				Tooltip("在当前任务的工作区启动一次，列出工具后关闭").OnClick(func() { p.probeMCP(server.ID) })
+				Tooltip(probeHint).OnClick(func() { p.probeMCP(server.ID) })
 			if probed && probe.State == product.MCPProbeConnected && len(probe.Tools) > 0 {
 				label := "显示工具"
 				if f.mcp.expanded[server.ID] {

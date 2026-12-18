@@ -146,7 +146,7 @@ func (p *NativePage) buildProjectMemoryEntry(c *ui.Context, state *workspaceMemo
 	fileBacked := filepath.IsAbs(file.Path) || file.Source == "workspace"
 	if fileBacked {
 		ui.Text(c, "来源：工作区文件").TextColor(c.Theme().TextMuted)
-		ui.Text(c, state.savedText).Selectable()
+		ui.Text(c, state.savedText).Selectable().Wrap()
 	} else {
 		ui.Text(c, "来源为已保存的项目记忆 · "+file.Source).TextColor(c.Theme().TextMuted)
 		workspaceControlTextArea(c, "memory-text", &state.text).Label("Memory text").FillWidth().Lines(4, 14).Disabled(state.loading || state.confirm)

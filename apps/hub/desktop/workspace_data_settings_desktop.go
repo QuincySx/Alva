@@ -145,8 +145,11 @@ func (p *NativePage) buildDataDirectoryGroup(c *ui.Context) {
 			kit.Text(c, "当前应用未声明数据目录。", kit.TextProps{Tone: kit.ToneSecondary, Key: "directory"})
 			return
 		}
-		ui.Row(c.Key("directory-row")).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
+		ui.Row(c.Key("directory-row")).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 			kit.Text(c, directory, kit.TextProps{Key: "directory"}).Label("Application data directory " + directory).Grow(1).MinWidth(0).Selectable()
+			workspaceIconAction(c, "copy-data-dir", "Copy data directory path", "copy").Tooltip("复制路径").OnClick(func() {
+				c.WriteClipboard(directory)
+			})
 			control := kit.Button(c, revealLabel(), kit.ButtonProps{Key: "reveal-data", Kind: kit.Secondary, Icon: icon.Folder, OnClick: p.revealDataDirectory}).Label("Show data directory in Finder")
 			p.locateSetting("data-directory", control)
 		})

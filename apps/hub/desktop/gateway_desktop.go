@@ -5,6 +5,7 @@ package hubdesktop
 import (
 	"context"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/QuincySx/Alva/apps/ui/kit"
@@ -87,8 +88,15 @@ func (p *NativePage) buildGateway(c *ui.Context) {
 								label, tone = "正在关闭…", kit.ToneWarning
 							}
 							kit.Text(c, label, kit.TextProps{Tone: tone, Key: "gateway-running"}).Role(ui.RoleStatus)
-							kit.Text(c, status.Address, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, Key: "gateway-address"}).
-								Label("Gateway address").Selectable()
+							ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+								kit.Text(c, status.Address, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, Key: "gateway-address"}).
+									Label("Gateway address").Selectable()
+								if status.Address != "" {
+									workspaceIconAction(c, "gateway-copy-addr", "Copy gateway address", "copy").Tooltip("复制服务地址").OnClick(func() {
+										c.WriteClipboard(status.Address)
+									})
+								}
+							})
 						case status.Closed:
 							ui.Row(c.Key("gateway-closed")).Gap(theme.Space1).AlignItems(ui.Center).Children(func() {
 								kit.Text(c, "本机模型 API 已关闭", kit.TextProps{Tone: kit.ToneSecondary}).Role(ui.RoleStatus)
@@ -114,6 +122,21 @@ func (p *NativePage) buildGateway(c *ui.Context) {
 			if p.gatewayCredentialsCurrent() {
 				settingsGroup(c, "gateway-secret", "访问凭据", "现在复制这些凭据：它们只在这个窗口显示，重启后会更换。", func() {
 					workspaceControlTextArea(c, "gateway-credentials", &p.gatewayCredentials).Label("Local API credentials").ReadOnly(true).Height(80).FillWidth()
+					ui.Row(c).Gap(8).Children(func() {
+						lines := strings.Split(p.gatewayCredentials, "\n")
+						if len(lines) > 0 && lines[0] != "" {
+							addr := lines[0]
+							workspaceControlIconButton(c, "gateway-copy-url", "复制地址", "copy", "secondary").Label("Copy gateway URL").OnClick(func() {
+								c.WriteClipboard(addr)
+							})
+						}
+						if len(lines) > 1 && lines[1] != "" {
+							token := strings.TrimPrefix(lines[1], "Bearer ")
+							workspaceControlIconButton(c, "gateway-copy-token", "复制 Token", "copy", "secondary").Label("Copy gateway token").OnClick(func() {
+								c.WriteClipboard(token)
+							})
+						}
+					})
 				})
 			}
 		})
