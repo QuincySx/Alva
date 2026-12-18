@@ -121,13 +121,12 @@ func (p *NativePage) buildSecuritySettings(c *ui.Context) {
 				ui.Column(c.Key("security-default-tiers")).Label("Default permission tiers").Role(ui.RoleRadioGroup).FocusGroup(ui.Vertical).FillWidth().Gap(theme.Space2).Children(func() {
 					for _, tier := range nativePermissionTiers {
 						selected := ready && p.securityDraft() == tier.policy
-						option := blocks.QuestionOption(c, blocks.OptionView{Label: tier.title, Selected: selected, Disabled: !ready || f.saving}, func() {
+						option := blocks.QuestionOption(c, blocks.OptionView{Label: tier.title, Description: tier.hint, Selected: selected, Disabled: !ready || f.saving}, func() {
 							*f.editor.str("permission"), f.notice, f.confirm = string(tier.policy), "", nil
 						}, "security-default-"+string(tier.policy)).Role(ui.RoleRadio).Checked(selected)
 						if ready && selected {
 							p.locateSetting("security-permission", option)
 						}
-						kit.Tooltip(c, option, tier.hint)
 					}
 				})
 				ui.Row(c.Key("security-default-actions")).FillWidth().Gap(theme.Space2).Justify(ui.End).AlignItems(ui.Center).Wrap().Children(func() {

@@ -4,10 +4,27 @@ package hubdesktop
 
 import (
 	"errors"
+	"fmt"
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/apps/ui/kit"
 	"github.com/egoist/mygo/ui"
 )
+
+func (p *NativePage) uiPluginsSummary() string {
+	total, on := 0, 0
+	for _, list := range [][]UIPluginDescriptor{p.MiddlePlugins(), p.RightPanelPlugins(), p.RightPreviewPlugins()} {
+		for _, item := range list {
+			total++
+			if item.Enabled {
+				on++
+			}
+		}
+	}
+	if total == 0 {
+		return "未配置"
+	}
+	return fmt.Sprintf("%d 个，%d 个已启用", total, on)
+}
 
 type uiPluginSettings struct {
 	revision uint64
@@ -80,34 +97,36 @@ func (p *NativePage) buildUIPluginSettings(c *ui.Context) {
 	p.observeUIPlugins()
 	settingsPageTitle(c, "界面插件", "")
 	settingsScroll(c, "ui-plugins-scroll", "界面插件列表").Children(func() {
-		for _, group := range []struct {
-			key, name string
-			items     []UIPluginDescriptor
-		}{{"middle", "中间渲染", p.MiddlePlugins()}, {"panels", "右侧面板", p.RightPanelPlugins()}, {"previews", "右侧预览", p.RightPreviewPlugins()}} {
-			settingsGroup(c, group.key, group.name, "", func() {
-				for _, item := range group.items {
-					ui.Row(c.Key(item.ID)).Height(40).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-						ui.Text(c, item.Name).Grow(1)
-						var category string
-						switch item.Category {
-						case UIPluginDynamic:
-							category = "动态渲染"
-						case UIPluginBlock:
-							category = "消息块"
-						case UIPluginMedia:
-							category = "多媒体"
-						}
-						if category != "" {
-							ui.Text(c, category).TextColor(c.Theme().TextMuted)
-						}
-						on := item.Enabled
-						kit.Switch(c, &on, "启用"+item.Name, kit.SwitchProps{Key: "enabled", Disabled: p.Service.Preferences == nil || p.uiPluginSettings.saving}).OnChange(func() { p.saveUIPlugin(item.ID, on) })
-					})
-				}
-			})
-		}
-		if msg := p.uiPluginSettings.problem; msg != "" {
-			ui.Text(c, msg).TextColor(c.Theme().Danger)
-		}
+		ui.Column(c).FillWidth().Gap(24).Children(func() {
+			for _, group := range []struct {
+				key, name string
+				items     []UIPluginDescriptor
+			}{{"middle", "中间渲染", p.MiddlePlugins()}, {"panels", "右侧面板", p.RightPanelPlugins()}, {"previews", "右侧预览", p.RightPreviewPlugins()}} {
+				settingsGroup(c, group.key, group.name, "", func() {
+					for _, item := range group.items {
+						ui.Row(c.Key(item.ID)).Height(40).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
+							ui.Text(c, item.Name).Grow(1)
+							var category string
+							switch item.Category {
+							case UIPluginDynamic:
+								category = "动态渲染"
+							case UIPluginBlock:
+								category = "消息块"
+							case UIPluginMedia:
+								category = "多媒体"
+							}
+							if category != "" {
+								ui.Text(c, category).TextColor(c.Theme().TextMuted)
+							}
+							on := item.Enabled
+							kit.Switch(c, &on, "启用"+item.Name, kit.SwitchProps{Key: "enabled", Disabled: p.Service.Preferences == nil || p.uiPluginSettings.saving}).OnChange(func() { p.saveUIPlugin(item.ID, on) })
+						})
+					}
+				})
+			}
+			if msg := p.uiPluginSettings.problem; msg != "" {
+				ui.Text(c, msg).TextColor(c.Theme().Danger)
+			}
+		})
 	})
 }

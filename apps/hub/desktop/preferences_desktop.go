@@ -264,9 +264,9 @@ func (p *NativePage) buildPreferences(c *ui.Context) {
 			ui.Column(c.Key("preferences-appearance")).Label("Preferences appearance").FillWidth().Gap(theme.Space1).Children(func() {
 				ui.Text(c, "外观").Role(ui.RoleHeading).Level(2).FontSize(workspaceFontSubtitle).FontWeight(theme.FontWeightStrong).LineHeight(theme.LineNormal)
 				p.preferenceChoice(c, "theme", "颜色主题", "Color theme", &v.theme, options.Themes, disabled, true, edited)
-				preferenceSettingRow(c, "motion", "减弱动效", "Reduce motion setting", "系统要求减弱动效时始终遵循系统。", false, func() {
+				preferenceSettingRow(c, "motion", "减弱动效", "Reduce motion setting", "", false, func() {
 					control := workspaceControlSwitch(c, "preference-reduced-motion", &v.reducedMotion, disabled).
-						Label("Reduce application motion").OnChange(edited)
+						Label("Reduce application motion").Tooltip("系统要求减弱动效时始终遵循系统。").OnChange(edited)
 					if !disabled {
 						p.locateSetting("general-motion", control)
 					}

@@ -770,11 +770,13 @@ func (p *NativePage) buildRulesSkillForm(c *ui.Context) {
 		kit.Field(c, kit.FieldProps{Title: "名称", Error: f.errors.For("skill.name"), Disabled: busy, Key: "rules-skill-name"}, func() {
 			kit.Input(c, &f.name, kit.InputProps{Label: "Skill name", Placeholder: "例如 release-notes", Key: "input"})
 		})
-		kit.Field(c, kit.FieldProps{Title: "说明", Hint: "Alva 靠它判断什么时候用这个技能。", Error: f.errors.For("skill.description"), Disabled: busy, Key: "rules-skill-description"}, func() {
-			kit.Input(c, &f.summary, kit.InputProps{Label: "Skill description", Placeholder: "什么时候用这个技能", Key: "input"})
+		kit.Field(c, kit.FieldProps{Title: "说明", Error: f.errors.For("skill.description"), Disabled: busy, Key: "rules-skill-description"}, func() {
+			in := kit.Input(c, &f.summary, kit.InputProps{Label: "Skill description", Placeholder: "什么时候用这个技能", Key: "input"})
+			kit.Tooltip(c, in, "Alva 靠它判断什么时候用这个技能。")
 		})
-		kit.SettingRow(c, kit.SettingRowProps{Title: "只在明确提到时使用", Description: "打开后不会自动选用，只有在输入框里选择或点名时才读取。", Key: "rules-skill-explicit"}, func() {
-			kit.Switch(c, &f.explicit, "Skill explicit invocation", kit.SwitchProps{Disabled: busy, Key: "switch"})
+		kit.SettingRow(c, kit.SettingRowProps{Title: "只在明确提到时使用", Key: "rules-skill-explicit"}, func() {
+			sw := kit.Switch(c, &f.explicit, "Skill explicit invocation", kit.SwitchProps{Disabled: busy, Key: "switch"})
+			kit.Tooltip(c, sw, "打开后不会自动选用，只有在输入框里选择或点名时才读取。")
 		})
 		kit.Field(c, kit.FieldProps{Title: "正文", Error: f.errors.For("skill.body"), Disabled: busy, Key: "rules-skill-body"}, func() {
 			kit.TextArea(c, &f.body, kit.TextAreaProps{Label: "Skill body", MinLines: 8, MaxLines: 16, Key: "input"})
@@ -835,10 +837,10 @@ func (p *NativePage) buildRulesTask(c *ui.Context) {
 		}
 		blocked := task.busy || task.loading || p.inputBlocked()
 		ui.Text(c, p.workspaceTitle()).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.TextMuted).SingleLine()
-		kit.SettingRow(c, kit.SettingRowProps{Title: "在这个任务里使用项目技能", Key: "rules-task-skills",
-			Description: "开启后，这个任务会按说明自动选用上面的 Skills；关闭时只使用你在输入框里明确选择的。技能声明的工具不会因此获得额外权限。"}, func() {
+		kit.SettingRow(c, kit.SettingRowProps{Title: "在这个任务里使用项目技能", Key: "rules-task-skills"}, func() {
 			on := task.skillsEnabled
-			kit.Switch(c, &on, "Toggle project skills", kit.SwitchProps{Disabled: blocked, Key: "switch"}).OnChange(func() { p.setRulesTaskSkills(on) })
+			sw := kit.Switch(c, &on, "Toggle project skills", kit.SwitchProps{Disabled: blocked, Key: "switch"}).OnChange(func() { p.setRulesTaskSkills(on) })
+			kit.Tooltip(c, sw, "开启后，这个任务会按说明自动选用上面的 Skills；关闭时只使用你在输入框里明确选择的。技能声明的工具不会因此获得额外权限。")
 		})
 		kit.Field(c, kit.FieldProps{Title: "项目规则兼容配置", Disabled: blocked, Key: "rules-task-compatibility",
 			Hint: "可选：项目里的兼容配置 JSON（相对路径），把其中列出的规则文件和 Agent 定义带进这个任务。留空表示关闭；不会全局扫描或运行脚本，Agent 定义还需要开启原生子 Agent。"}, func() {

@@ -74,22 +74,22 @@ func (p *NativePage) buildOpenRouterOptions(c *ui.Context, busy bool) {
 			kit.Help(c, "OpenRouter 路由", "随请求发送 OpenRouter provider 字段，用于控制数据隐私（ZDR）和上游推理服务商。")
 		})
 		kit.SettingRow(c, kit.SettingRowProps{
-			Title:       "仅零数据保留（ZDR）",
-			Description: "仅路由至承诺不保留请求数据的上游服务商",
-			Key:         "or-zdr",
+			Title:    "仅零数据保留（ZDR）",
+			Subtitle: "仅路由至承诺不留存请求数据的上游服务商",
+			Key:      "or-zdr",
 		}, func() {
 			kit.Switch(c, &v.orZDR, "OpenRouter Zero Data Retention", kit.SwitchProps{Disabled: busy, Key: "switch"})
 		})
 		kit.SettingRow(c, kit.SettingRowProps{
-			Title:       "允许回退其他服务商",
-			Description: "主选上游不可用时自动切换至其他兼容上游",
-			Key:         "or-fallbacks",
+			Title:    "允许回退其他服务商",
+			Subtitle: "主选上游不可用时自动切换至其他兼容上游",
+			Key:      "or-fallbacks",
 		}, func() {
 			kit.Switch(c, &v.orAllowFallbacks, "OpenRouter allow fallbacks", kit.SwitchProps{Disabled: busy, Key: "switch"})
 		})
 		ui.Row(c.Key("or-sort-row")).FillWidth().Gap(theme.Space3).AlignItems(ui.Start).Children(func() {
 			ui.Column(c.Key("sort")).Basis(0).Grow(1).MinWidth(0).Gap(6).Children(func() {
-				ui.Text(c, "上游排序偏好").FontSize(workspaceFontCaption).FontWeight(600).TextColor(t.TextMuted)
+				ui.Text(c, "上游排序偏好").FontSize(workspaceFontCaption).FontWeight(600).LineHeight(1.4).TextColor(t.TextMuted)
 				kit.Select(c, &v.orSort, []kit.Option[string]{
 					{Value: "", Label: "默认"},
 					{Value: "price", Label: "价格最低"},
@@ -98,19 +98,19 @@ func (p *NativePage) buildOpenRouterOptions(c *ui.Context, busy bool) {
 				}, kit.SelectProps{Label: "OpenRouter provider sort", Disabled: busy, Key: "select"})
 			})
 			ui.Column(c.Key("order")).Basis(0).Grow(1).MinWidth(0).Gap(6).Children(func() {
-				ui.Text(c, "优先服务商（逗号分隔）").FontSize(workspaceFontCaption).FontWeight(600).TextColor(t.TextMuted)
+				ui.Text(c, "优先服务商（逗号分隔）").FontSize(workspaceFontCaption).FontWeight(600).LineHeight(1.4).TextColor(t.TextMuted)
 				workspaceControlInput(c, "or-order", &v.orOrder).Label("OpenRouter provider order").
 					Placeholder("如 Anthropic, Amazon Bedrock").FillWidth().Disabled(busy)
 			})
 		})
 		ui.Row(c.Key("or-filter-row")).FillWidth().Gap(theme.Space3).AlignItems(ui.Start).Children(func() {
 			ui.Column(c.Key("only")).Basis(0).Grow(1).MinWidth(0).Gap(6).Children(func() {
-				ui.Text(c, "仅允许服务商").FontSize(workspaceFontCaption).FontWeight(600).TextColor(t.TextMuted)
+				ui.Text(c, "仅允许服务商").FontSize(workspaceFontCaption).FontWeight(600).LineHeight(1.4).TextColor(t.TextMuted)
 				workspaceControlInput(c, "or-only", &v.orOnly).Label("OpenRouter provider only").
 					Placeholder("留空不限，如 Anthropic").FillWidth().Disabled(busy)
 			})
 			ui.Column(c.Key("ignore")).Basis(0).Grow(1).MinWidth(0).Gap(6).Children(func() {
-				ui.Text(c, "排除服务商").FontSize(workspaceFontCaption).FontWeight(600).TextColor(t.TextMuted)
+				ui.Text(c, "排除服务商").FontSize(workspaceFontCaption).FontWeight(600).LineHeight(1.4).TextColor(t.TextMuted)
 				workspaceControlInput(c, "or-ignore", &v.orIgnore).Label("OpenRouter provider ignore").
 					Placeholder("留空不排除，如 Together").FillWidth().Disabled(busy)
 			})

@@ -91,7 +91,7 @@ func (p *NativePage) buildGateway(c *ui.Context) {
 							ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 								kit.Text(c, status.Address, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, Key: "gateway-address"}).
 									Label("Gateway address").Selectable()
-								if status.Address != "" {
+								if status.Address != "" && !p.gatewayCredentialsCurrent() {
 									workspaceIconAction(c, "gateway-copy-addr", "Copy gateway address", "copy").Tooltip("复制服务地址").OnClick(func() {
 										c.WriteClipboard(status.Address)
 									})

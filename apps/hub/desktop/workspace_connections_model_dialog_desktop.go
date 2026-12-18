@@ -299,8 +299,15 @@ func (p *NativePage) buildConnectionModelDialog(c *ui.Context) {
 				kit.Input(c, &d.ctx, kit.InputProps{Label: "Model context window", Placeholder: "未声明", Key: "input"}).OnChange(func() { d.ctxProblem = "" })
 			})
 		}, func() {
-			kit.SettingRow(c, kit.SettingRowProps{Title: "模型启用", Description: "停用后不会出现在模型选择器中。", Key: "model-visibility"}, func() {
-				kit.Switch(c, &d.enabled, "Model visibility", kit.SwitchProps{Disabled: busy, Key: "switch"})
+			kit.Field(c, kit.FieldProps{Title: "模型启用", Disabled: busy, Key: "model-visibility"}, func() {
+				stateText := "已停用"
+				if d.enabled {
+					stateText = "已启用"
+				}
+				ui.Row(c).FillWidth().Height(32).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
+					kit.Text(c, stateText, kit.TextProps{Tone: kit.ToneSecondary, Key: "state"})
+					kit.Switch(c, &d.enabled, "Model visibility", kit.SwitchProps{Disabled: busy, Key: "switch"})
+				})
 			})
 		})
 		if price := formatModelPriceCompact(d.promptPrice, d.completionPrice); price != "" {

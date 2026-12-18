@@ -389,11 +389,13 @@ func (p *NativePage) buildSettings(c *ui.Context) {
 			for i, server := range f.view.Capabilities.MCP {
 				p.buildMCPServerRow(c, i, server)
 			}
-			ui.Row(c).FillWidth().Justify(ui.End).Children(func() {
-				workspaceControlButton(c, "mcp-reset", "恢复默认", "ghost", f.saving).Label("Reset MCP servers to defaults").OnClick(func() {
-					p.resetSettingsSection(product.SectionMCP, "停用全部 MCP 服务器？配置和授权会保留。")
+			if len(f.view.Capabilities.MCP) > 0 {
+				ui.Row(c).FillWidth().Justify(ui.End).Children(func() {
+					workspaceControlButton(c, "mcp-reset", "恢复默认", "ghost", f.saving).Label("Reset MCP servers to defaults").OnClick(func() {
+						p.resetSettingsSection(product.SectionMCP, "停用全部 MCP 服务器？配置和授权会保留。")
+					})
 				})
-			})
+			}
 		})
 	})
 }

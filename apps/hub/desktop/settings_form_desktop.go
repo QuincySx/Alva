@@ -497,7 +497,11 @@ func (p *NativePage) settingsSwitchRowWithSubtitle(c *ui.Context, kind, item, ti
 	f := &p.settingsForm
 	state, ok := f.view.Item(kind, item)
 	enabled := state.Enabled
-	kit.SettingRow(c, kit.SettingRowProps{Title: title, Subtitle: subtitle, Description: description, Key: "switch-" + kind + "-" + item}, func() {
+	tip := title
+	if strings.TrimSpace(description) != "" {
+		tip = description
+	}
+	kit.SettingRow(c, kit.SettingRowProps{Title: title, Subtitle: subtitle, Key: "switch-" + kind + "-" + item}, func() {
 		ui.Row(c.Key("switch-control")).Gap(theme.Space2).AlignItems(ui.Center).Shrink(0).Children(func() {
 			value := enabled
 			label := "Toggle " + kind
@@ -508,7 +512,7 @@ func (p *NativePage) settingsSwitchRowWithSubtitle(c *ui.Context, kind, item, ti
 				p.workspaceLoadingIcon(c, workspaceIconSmall, c.Theme().TextMuted)
 			}
 			workspaceControlSwitch(c, "toggle-"+kind+"-"+item, &value, !ok || f.saving || f.loading || !f.view.Idle && !f.view.App).
-				Label(label).Description(title).Tooltip(title).OnChange(func() { p.toggleSettingsItem(kind, item, title, value) })
+				Label(label).Description(tip).Tooltip(tip).OnChange(func() { p.toggleSettingsItem(kind, item, title, value) })
 		})
 	})
 	p.settingsApprovalLine(c, state, title)

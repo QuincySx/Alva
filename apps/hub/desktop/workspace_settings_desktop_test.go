@@ -562,7 +562,7 @@ func TestWorkspaceSettingsConnectionFormRetainsDialogSize(t *testing.T) {
 				check := func() {
 					t.Helper()
 					dialog, ok := tester.Find("Connection form dialog")
-					if !ok || dialog != sourceFrame || dialog.W != 620 || dialog.H != min(600, float32(size.height)-120) {
+					if !ok || dialog != sourceFrame || dialog.W != 620 || dialog.H != min(680, float32(size.height)-120) {
 						t.Fatalf("form lost the shared source dialog bounds: dialog=%+v source=%+v", dialog, sourceFrame)
 					}
 				}

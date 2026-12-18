@@ -102,13 +102,14 @@ func (p *NativePage) buildPluginsCategory(c *ui.Context) {
 					}
 					return "未启用"
 				}
+				uiPluginsSummary := p.uiPluginsSummary()
 				ui.Column(c.Key("management-list")).FillWidth().Gap(theme.Space1).Children(func() {
 					for _, entry := range []struct {
 						key, title, icon, summary string
 						open                      func()
 					}{
 						{"mcp", "MCP 服务器", "plug", count(hub.CapabilityMCP), p.openMCPSettings},
-						{"ui-plugins", "界面插件", "puzzle", "", func() { p.setPane("ui-plugins") }},
+						{"ui-plugins", "界面插件", "puzzle", uiPluginsSummary, func() { p.setPane("ui-plugins") }},
 						{"aep", "扩展插件", "puzzle", count(hub.CapabilityAEP), p.openAEP},
 						{"tools", "工具", "sliders-horizontal", fmt.Sprintf("%d 项已启用", toolsOn), p.openTools},
 						{"commands", "Hooks 与诊断", "terminal", fmt.Sprintf("Hooks %d/%d，诊断 %d/%d", hooksOn, hooks, diagOn, diags), p.openCommands},
@@ -309,6 +310,9 @@ func (p *NativePage) buildCommands(c *ui.Context) {
 	settingsScroll(c, "command-settings-scroll", "Hooks and diagnostics settings").TrackScroll(&f.listScroll).Children(func() {
 		ui.Column(c).FillWidth().Gap(24).Children(func() {
 			settingsGroup(c, "commands-hooks", "Hooks", "最多 32 个；超时默认 10 秒，最长 60 秒。", func() {
+				if len(f.view.Capabilities.Commands.Hooks) == 0 {
+					ui.Text(c, "还没有 Hook。").FontSize(workspaceFontBody).TextColor(c.Theme().TextMuted)
+				}
 				for i, hook := range f.view.Capabilities.Commands.Hooks {
 					index, hook := i, hook
 					p.settingsSwitchRowWithSubtitle(c, hub.CapabilityHook, hook.ID, hook.ID+" · "+hook.Event, hook.Command, "")
@@ -317,9 +321,12 @@ func (p *NativePage) buildCommands(c *ui.Context) {
 						workspaceControlIconButton(c, "hook-delete-"+hook.ID, "删除", "trash-2", "danger", f.saving).Label("Delete hook " + hook.ID).OnClick(func() { p.deleteCommand(hub.CapabilityHook, index, hook.ID) })
 					})
 				}
-				workspaceControlIconButton(c, "hook-add", "添加 Hook", "plus", "secondary", f.saving || len(f.view.Capabilities.Commands.Hooks) >= 32).Label("Add hook").OnClick(func() { p.editCommand(hub.CapabilityHook, -1) })
+				workspaceControlIconButton(c, "hook-add", "添加 Hook", "plus", "secondary", f.saving || len(f.view.Capabilities.Commands.Hooks) >= 32).Label("Add hook").AlignSelf(ui.Start).OnClick(func() { p.editCommand(hub.CapabilityHook, -1) })
 			})
 			settingsGroup(c, "commands-diagnostics", "诊断", "最多 16 个；超时默认 30 秒，最长 300 秒。", func() {
+				if len(f.view.Capabilities.Commands.Diagnostics) == 0 {
+					ui.Text(c, "还没有诊断命令。").FontSize(workspaceFontBody).TextColor(c.Theme().TextMuted)
+				}
 				for i, profile := range f.view.Capabilities.Commands.Diagnostics {
 					index, profile := i, profile
 					p.settingsSwitchRowWithSubtitle(c, hub.CapabilityDiagnostic, profile.ID, profile.ID, profile.Description, "")
@@ -328,14 +335,16 @@ func (p *NativePage) buildCommands(c *ui.Context) {
 						workspaceControlIconButton(c, "diagnostic-delete-"+profile.ID, "删除", "trash-2", "danger", f.saving).Label("Delete diagnostic " + profile.ID).OnClick(func() { p.deleteCommand(hub.CapabilityDiagnostic, index, profile.ID) })
 					})
 				}
-				workspaceControlIconButton(c, "diagnostic-add", "添加诊断", "plus", "secondary", f.saving || len(f.view.Capabilities.Commands.Diagnostics) >= 16).Label("Add diagnostic").OnClick(func() { p.editCommand(hub.CapabilityDiagnostic, -1) })
+				workspaceControlIconButton(c, "diagnostic-add", "添加诊断", "plus", "secondary", f.saving || len(f.view.Capabilities.Commands.Diagnostics) >= 16).Label("Add diagnostic").AlignSelf(ui.Start).OnClick(func() { p.editCommand(hub.CapabilityDiagnostic, -1) })
 			})
 
-			ui.Row(c).FillWidth().Justify(ui.End).Children(func() {
-				workspaceControlButton(c, "commands-reset", "恢复默认", "ghost", f.saving).Label("Reset commands to defaults").OnClick(func() {
-					p.resetSettingsSection(product.SectionCommands, "停用全部 Hooks 和诊断？配置会保留。")
+			if len(f.view.Capabilities.Commands.Hooks) > 0 || len(f.view.Capabilities.Commands.Diagnostics) > 0 {
+				ui.Row(c).FillWidth().Justify(ui.End).Children(func() {
+					workspaceControlButton(c, "commands-reset", "恢复默认", "ghost", f.saving).Label("Reset commands to defaults").OnClick(func() {
+						p.resetSettingsSection(product.SectionCommands, "停用全部 Hooks 和诊断？配置会保留。")
+					})
 				})
-			})
+			}
 		})
 	})
 }
@@ -522,7 +531,11 @@ func (p *NativePage) buildAEP(c *ui.Context) {
 		return
 	}
 	settingsScroll(c, "aep-settings-scroll", "Extension settings").TrackScroll(&f.listScroll).Children(func() {
-		ui.Column(c).FillWidth().Gap(16).Children(func() {
+		ui.Column(c).FillWidth().Gap(12).Children(func() {
+			workspaceControlIconButton(c, "aep-add", "添加插件", "plus", "primary", f.saving || len(f.view.Capabilities.AEP) >= 8).Label("Add AEP plugin").AlignSelf(ui.Start).OnClick(func() { p.editAEP(-1) })
+			if len(f.view.Capabilities.AEP) == 0 {
+				ui.Text(c, "还没有扩展插件。").FontSize(workspaceFontBody).TextColor(c.Theme().TextMuted)
+			}
 			for i, entry := range f.view.Capabilities.AEP {
 				index, entry := i, entry
 				title := entry.Name
@@ -539,13 +552,14 @@ func (p *NativePage) buildAEP(c *ui.Context) {
 					workspaceControlIconButton(c, "aep-delete-"+entry.ID, "删除", "trash-2", "danger", f.saving).Label("Delete AEP " + entry.ID).OnClick(func() { p.deleteAEP(index, title) })
 				})
 			}
-			workspaceControlIconButton(c, "aep-add", "添加插件", "plus", "secondary", f.saving || len(f.view.Capabilities.AEP) >= 8).Label("Add AEP plugin").OnClick(func() { p.editAEP(-1) })
 
-			ui.Row(c).FillWidth().Justify(ui.End).Children(func() {
-				workspaceControlButton(c, "aep-reset", "恢复默认", "ghost", f.saving).Label("Reset AEP to defaults").OnClick(func() {
-					p.resetSettingsSection(product.SectionAEP, "停用全部扩展插件？配置会保留。")
+			if len(f.view.Capabilities.AEP) > 0 {
+				ui.Row(c).FillWidth().Justify(ui.End).Children(func() {
+					workspaceControlButton(c, "aep-reset", "恢复默认", "ghost", f.saving).Label("Reset AEP to defaults").OnClick(func() {
+						p.resetSettingsSection(product.SectionAEP, "停用全部扩展插件？配置会保留。")
+					})
 				})
-			})
+			}
 		})
 	})
 }

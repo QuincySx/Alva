@@ -787,7 +787,7 @@ func (p *NativePage) buildConnectionSources(c *ui.Context) {
 func buildConnectionWorkflowDialog(c *ui.Context, props kit.DialogProps, locked bool, cancel, content func()) {
 	vw, vh := c.Size()
 	w := min(620, max(520, vw-48))
-	h := min(600, max(472, vh-48))
+	h := min(680, max(472, vh-48))
 	props.Width, props.Height = w, h
 	props.DismissLocked, props.OnDismiss = locked, cancel
 	open := true
