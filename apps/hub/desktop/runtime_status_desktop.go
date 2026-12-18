@@ -237,7 +237,7 @@ func (p *NativePage) buildRuntimeIndicator(c *ui.Context) {
 	label := fmt.Sprintf("运行状态：%d 项运行中", n)
 	pl := theme.Of(c)
 	kit.Button(c, strconv.Itoa(n), kit.ButtonProps{Kind: kit.Ghost, Icon: icon.Activity, Tooltip: label, Key: "runtime-indicator", OnClick: p.openRuntimeStatus}).
-		Selected(selected).Label(label).Height(theme.Space6).Padding(0, theme.Space2).Gap(theme.Space1).Radius(theme.RadiusPill).AlignSelf(ui.Center).
+		Selected(selected).Label(label).Height(theme.Space6).Padding(0, 6).Gap(theme.Space1).Radius(theme.RadiusPill).AlignSelf(ui.Center).
 		Background(theme.UI(pl.AccentSoft)).TextColor(theme.UI(pl.Accent))
 }
 

@@ -124,7 +124,8 @@ func (p *NativePage) buildWorkspaceModelOptions(c *ui.Context, anchor ui.Element
 	}}, func() {
 		ui.ScrollBoth(c.Key("contents")).Label("Model options contents").FillWidth().MinWidth(0).
 			MaxHeight(max(0, height-theme.Space2-2*theme.Space4)).Padding(0).Children(func() {
-			ui.Column(c.Key("canonical-fields")).Width(268).Gap(14).Children(func() {
+			contentWidth := max(180, min(268, panelWidth-2*theme.Space4))
+			ui.Column(c.Key("canonical-fields")).Width(contentWidth).Gap(14).Children(func() {
 				ui.Column(c.Key("header-group")).FillWidth().Gap(2).Children(func() {
 					ui.Row(c.Key("header")).Label("Model options header").FillWidth().MinWidth(0).Height(28).Gap(8).AlignItems(ui.Center).Children(func() {
 						ui.Text(c, row.name).Label("Model options name").Grow(1).MinWidth(0).FontSize(workspaceFontSubtitle).FontWeight(600).LineHeight(1.4).SingleLine().TruncateMiddle()
@@ -207,6 +208,7 @@ func (p *NativePage) buildWorkspaceModelOptions(c *ui.Context, anchor ui.Element
 				workspaceControlIconButton(c, "model-settings", "更多设置…", "sliders-horizontal", "ghost", s.saving || row.chosen < 0 || p.Service.Connections == nil).
 					Label("Edit model defaults: " + row.model).Tooltip(settingsHint).
 					FillWidth().OnClick(func() {
+					p.composer.closePopovers()
 					p.openWorkspaceModelOptionScope(chosenTarget, scope)
 					if v.effortDirty {
 						if scope == "当前会话" {

@@ -501,6 +501,13 @@ func (p *NativePage) buildWorkspaceFilePreview(c *ui.Context, s *workspaceResour
 	})
 	ui.Row(c.Key("file-preview-split")).Label("Project file reading surface").FillWidth().Grow(1).MinHeight(0).
 		Gap(workspaceRegionGap).AlignItems(ui.Stretch).Background(c.Theme().Surface).Children(func() {
+		if tree != nil && !tree.hidden {
+			workspaceBrowserTreeCard(c, "preview-tree-panel", "File preview project tree", func(panel ui.Element) ui.Element {
+				return panel.Description("项目文件树。按 F5 刷新。").
+					ContextMenu(func(m *ui.Menu) { p.buildWorkspaceFileTreeMenu(m, treeTab, tree) }).
+					OnShortcut(0, ui.KeyF5, func() { p.refreshWorkspaceFileTree(treeTab, tree) })
+			}, func() { p.buildWorkspaceFilesBrowser(c, treeTab, tree) })
+		}
 		ui.Column(c.Key("file-preview-content")).Label("Project file preview").Grow(1).MinWidth(0).MinHeight(0).Clip().Children(func() {
 			if tab == nil {
 				kit.EmptyState(c, kit.EmptyStateProps{Icon: icon.File, Title: "选择文件以预览", Key: "file-unselected"}).Grow(1)
@@ -512,13 +519,6 @@ func (p *NativePage) buildWorkspaceFilePreview(c *ui.Context, s *workspaceResour
 			}
 			p.buildWorkspaceFilePreviewContent(c, s, tab, name)
 		})
-		if tree != nil && !tree.hidden {
-			workspaceBrowserTreeCard(c, "preview-tree-panel", "File preview project tree", func(panel ui.Element) ui.Element {
-				return panel.Description("项目文件树。按 F5 刷新。").
-					ContextMenu(func(m *ui.Menu) { p.buildWorkspaceFileTreeMenu(m, treeTab, tree) }).
-					OnShortcut(0, ui.KeyF5, func() { p.refreshWorkspaceFileTree(treeTab, tree) })
-			}, func() { p.buildWorkspaceFilesBrowser(c, treeTab, tree) })
-		}
 	})
 }
 

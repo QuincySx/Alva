@@ -297,7 +297,7 @@ func (p *NativePage) buildWorkspaceModelDefaults(c *ui.Context) {
 		v.open = false
 		return
 	}
-	props := kit.DialogProps{Label: "Model defaults dialog", BodyLabel: "Model defaults fields", Width: 480, Height: 600, DismissLocked: s.saving}
+	props := kit.DialogProps{Label: "Model defaults dialog", BodyLabel: "Model defaults fields", Width: 480, MaxHeight: 620, DismissLocked: s.saving}
 	props.Header = func() {
 		ui.Column(c).FillWidth().Shrink(0).Gap(8).Children(func() {
 			ui.Text(c, v.target.ModelID).FontSize(workspaceFontHeading).FontWeight(600).LineHeight(1.5).SingleLine().FillWidth()
@@ -363,22 +363,18 @@ func (p *NativePage) buildWorkspaceModelDefaults(c *ui.Context) {
 				} else if !v.overridden {
 					scope += " · 目前沿用模型默认"
 				}
-				ui.Row(c).FillWidth().Gap(4).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, scope).Label("Session model options scope").FontSize(workspaceFontCaption).TextColor(c.Theme().TextMuted)
-					kit.Help(c, "会话覆盖作用域", "仅作用于当前会话的此连接与模型，下一次新轮次生效；运行或等待中的轮次保持原参数。")
-				})
+				ui.Text(c, scope).Label("Session model options scope").FillWidth().FontSize(workspaceFontCaption).LineHeight(1.4).TextColor(c.Theme().TextMuted).
+					Tooltip("仅作用于当前会话的此连接与模型，下一次新轮次生效；运行或等待中的轮次保持原参数。")
 			} else {
-				ui.Row(c).FillWidth().Gap(4).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, "模型默认参数").Label("Default model options scope").FontSize(workspaceFontCaption).TextColor(c.Theme().TextMuted)
-					kit.Help(c, "模型默认作用域", "作用于此连接与模型的所有未单独覆盖的会话，下一次新轮次生效。")
-				})
+				ui.Text(c, "模型默认参数").Label("Default model options scope").FillWidth().FontSize(workspaceFontCaption).LineHeight(1.4).TextColor(c.Theme().TextMuted).
+					Tooltip("作用于此连接与模型的所有未单独覆盖的会话，下一次新轮次生效。")
 			}
 			agentTitle := "默认执行器"
 			if v.scope == "当前会话" {
 				agentTitle = "当前执行器"
 			}
 			ui.Column(c).FillWidth().Gap(4).Children(func() {
-				ui.Text(c, agentTitle).FontSize(workspaceFontCaption).FontWeight(600).TextColor(c.Theme().TextMuted)
+				ui.Text(c, agentTitle).FontSize(workspaceFontCaption).FontWeight(600).LineHeight(1.4).TextColor(c.Theme().TextMuted)
 				var agentOpts []kit.Option[string]
 				seenAgents := map[string]bool{}
 				for _, target := range p.Service.AvailableTargets() {
@@ -395,7 +391,7 @@ func (p *NativePage) buildWorkspaceModelDefaults(c *ui.Context) {
 			config := p.workspaceModelConfig(v.agent)
 			field := func(key, label string, value *string, enabled bool) {
 				ui.Column(c.Key("field-" + key)).Basis(0).Grow(1).MinWidth(0).Gap(4).Children(func() {
-					ui.Text(c, label).FontSize(workspaceFontCaption).FontWeight(600).TextColor(c.Theme().TextMuted)
+					ui.Text(c, label).FontSize(workspaceFontCaption).FontWeight(600).LineHeight(1.4).TextColor(c.Theme().TextMuted)
 					workspaceControlInput(c, key, value).Label("Model default " + key).Placeholder("留空沿用默认").FillWidth().Disabled(s.saving || !enabled)
 				})
 			}
@@ -405,7 +401,7 @@ func (p *NativePage) buildWorkspaceModelDefaults(c *ui.Context) {
 			})
 			ui.Row(c.Key("gen-row-2")).FillWidth().Gap(12).AlignItems(ui.Start).Children(func() {
 				ui.Column(c.Key("field-reasoning")).Basis(0).Grow(1).MinWidth(0).Gap(4).Children(func() {
-					ui.Text(c, "思考程度").FontSize(workspaceFontCaption).FontWeight(600).TextColor(c.Theme().TextMuted)
+					ui.Text(c, "思考程度").FontSize(workspaceFontCaption).FontWeight(600).LineHeight(1.4).TextColor(c.Theme().TextMuted)
 					kit.Select(c, &v.effort, []kit.Option[string]{
 						{Value: "", Label: "沿用默认"},
 						{Value: "none", Label: "关闭 (none)"},
@@ -420,7 +416,7 @@ func (p *NativePage) buildWorkspaceModelDefaults(c *ui.Context) {
 				field("max-turns", "迭代上限", &v.turns, config.SupportsMaxTurns)
 			})
 			ui.Column(c.Key("field-prompt")).FillWidth().Gap(4).Children(func() {
-				ui.Text(c, "系统提示词").FontSize(workspaceFontCaption).FontWeight(600).TextColor(c.Theme().TextMuted)
+				ui.Text(c, "系统提示词").FontSize(workspaceFontCaption).FontWeight(600).LineHeight(1.4).TextColor(c.Theme().TextMuted)
 				workspaceControlTextArea(c, "system-prompt", &v.prompt).Label("Model system prompt").FillWidth().Height(96).Disabled(s.saving || !config.SupportsSystemPrompt)
 			})
 			if v.problem != "" {

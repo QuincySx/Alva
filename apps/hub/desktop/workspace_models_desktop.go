@@ -451,7 +451,11 @@ func (p *NativePage) buildWorkspaceModelPicker(c *ui.Context, anchor ui.Element,
 	if h.below {
 		available = max(0, height-bounds.Y-bounds.H-16)
 	}
-	kit.Popover(c.Key(h.key), anchor, h.open, kit.PopoverProps{Label: h.label, Width: 640, Configure: func(panel ui.Element) {
+	pickerWidth := float32(640)
+	if h.actions && width < 1040 {
+		pickerWidth = max(380, min(640, width-340))
+	}
+	kit.Popover(c.Key(h.key), anchor, h.open, kit.PopoverProps{Label: h.label, Width: pickerWidth, Configure: func(panel ui.Element) {
 		panel.Bind(&s.optionsPanel)
 		if h.below {
 			panel.AttachTo(anchor, ui.AnchorBottomRight, ui.AnchorTopRight).Margin(6, 0, 0, 0)
@@ -524,7 +528,7 @@ func (p *NativePage) buildWorkspaceModelPicker(c *ui.Context, anchor ui.Element,
 			})
 		})
 		ui.Row(c.Key("body")).FillWidth().Grow(1).MinHeight(0).Gap(12).Children(func() {
-			ui.Column(c.Key("sources")).Width(min(172, width*.27)).Shrink(0).MinHeight(0).FillHeight().Padding(0, 8, 0, 0).Gap(4).
+			ui.Column(c.Key("sources")).Width(min(172, pickerWidth*.29)).Shrink(0).MinHeight(0).FillHeight().Padding(0, 8, 0, 0).Gap(4).
 				DrawOver(func(painter *ui.Painter, bounds ui.Rect) {
 					painter.Fill(ui.Rect{X: bounds.X + bounds.W - 1, Y: bounds.Y, W: 1, H: bounds.H}, c.Theme().Border, 0)
 				}).Children(func() {

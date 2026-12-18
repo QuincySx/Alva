@@ -266,7 +266,7 @@ func (p *NativePage) buildWorkspaceComposer(c *ui.Context) {
 			shadowY, shadowBlur, shadowSpread = 4, 20, -4
 			borderColor = t.Border.Mix(t.Text, .06)
 		}
-		editor := ui.Column(c.Key("editor")).Label("Task composer").FillWidth().Padding(12, 12, 10, 12).Gap(10).
+		editor := ui.Column(c.Key("editor")).Label("Task composer").FillWidth().Padding(12, 12, 10, 12).Gap(6).
 			Radius(20).Background(cardBg).Shadow(0, shadowY, shadowBlur, shadowSpread, shadowColor)
 		dropOver := p.buildWorkspaceComposerDrop(editor)
 		// The Foundation border is an inside stroke, separate from the card's
@@ -291,7 +291,7 @@ func (p *NativePage) buildWorkspaceComposer(c *ui.Context) {
 			}
 			messageEditor := ui.TextAreaBase(c.Key("workspace-message"), &p.model.Draft).Label("Message").
 				Placeholder(placeholder).FillWidth().MinWidth(0).FontSize(workspaceFontSubtitle).LineHeight(workspaceReadingLineHeight).
-				Lines(minLines, 5).Padding(2, 4).Border(0, ui.Transparent).FocusRing(false).Bind(&p.composer.editor).
+				Lines(minLines, 5).Padding(2, 4, 6, 4).Border(0, ui.Transparent).FocusRing(false).Bind(&p.composer.editor).
 				Disabled(waiting || loading).OnChange(p.markWorkspaceDraftEdited)
 			if p.workspaceRunningInput() {
 				hint := "Enter 排队。"

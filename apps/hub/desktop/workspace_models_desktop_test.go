@@ -102,7 +102,7 @@ func TestWorkspaceModelRowKeepsFavoriteSlotWithoutPreferenceStore(t *testing.T) 
 	connectionClick(t, tester, "Agent and model")
 	label := "Favorite model: " + service.DefaultTarget.ModelID
 	star, exists := tester.Find(label)
-	if !exists || star.W != 28 || star.H != 28 {
+	if !exists || math.Abs(float64(star.W-28)) > 0.01 || math.Abs(float64(star.H-28)) > 0.01 {
 		t.Fatal("missing service removed the canonical favorite slot", star)
 	}
 	connectionClick(t, tester, label)

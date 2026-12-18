@@ -249,7 +249,7 @@ func TestWorkspaceResourceFormalCompositionUsesRealFileAndSQLite(t *testing.T) {
 					!found || panel != (ui.Rect{X: 776, Y: b3Top(native.bar), W: 656, H: 960 - b3Top(native.bar) - 8}) ||
 					header.Y != panel.Y || header.H != 36 || path.Y != paperY+1 || path.H != 40 ||
 					!modeFound || reader.Y != path.Y+path.H || mode.Y < path.Y || mode.Y+mode.H > path.Y+path.H ||
-					document.X != panel.X+17 || document.Y != reader.Y+theme.Space4 || document.X+document.W >= tree.X {
+					document.X != tree.X+tree.W+workspaceRegionGap+theme.Space4 || document.Y != reader.Y+theme.Space4 || tree.X+tree.W >= document.X {
 					t.Fatal("real page composition diverged from formal22 native-shell geometry", main, pageHeader, panel, header, path, mode, document, tree)
 				}
 				connectionClick(t, tester, "Collapse session navigation")

@@ -411,9 +411,9 @@ func (p *NativePage) workspaceSearchRow(c *ui.Context, key, label, tooltip strin
 		Tooltip(tooltip).FillWidth().MinWidth(0).MinHeight(workspaceNavigationRowHeight).
 		Padding(4, 8).Gap(8).AlignItems(ui.Center).Radius(8).Selected(selected).Disabled(p.busy)
 	if selected {
-		row.Background(t.Surface)
+		row.Background(workspacePalette(c).selection)
 	} else if row.Hovered() {
-		row.Background(t.SurfaceHover)
+		row.Background(workspacePalette(c).hover)
 	}
 	iconColor := t.TextMuted
 	if selected {
@@ -443,7 +443,7 @@ func (p *NativePage) buildWorkspaceSearchResultAt(c *ui.Context, session hub.Ses
 						workspaceSearchArchivedBadge(c, "session-archived-"+session.ID)
 					}
 				})
-				ui.Text(c, directory).Label("Session workspace " + session.ID).FillWidth().SingleLine().
+				ui.Text(c, directory).Label("Session workspace " + session.ID).FillWidth().SingleLine().TruncateMiddle().
 					FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.TextMuted)
 			})
 		})

@@ -74,10 +74,10 @@ func assertWorkspaceFileTreeInsets(t *testing.T, tester *ui.Tester) (ui.Rect, ui
 	search, hasSearch := tester.Find("Search project files")
 	gap := workspaceRegionGap
 	nearGap := func(size, want float32) bool { return math.Abs(float64(size-want)) < .05 }
-	if !hasReader || !hasPreview || !hasTree || preview.W <= 0 || preview.X != reader.X || preview.Y != reader.Y || preview.H != reader.H ||
+	if !hasReader || !hasPreview || !hasTree || preview.W <= 0 || preview.Y != reader.Y || preview.H != reader.H ||
 		tree.W < 116 || tree.W > theme.SizeNavigation || tree.H <= 0 ||
-		!nearGap(tree.X-preview.X-preview.W, gap) || tree.Y != reader.Y ||
-		!nearGap(reader.X+reader.W-tree.X-tree.W, gap) || !nearGap(reader.Y+reader.H-tree.Y-tree.H, gap) ||
+		!nearGap(tree.X-reader.X, gap) || tree.Y != reader.Y ||
+		!nearGap(preview.X-tree.X-tree.W, gap) || !nearGap(reader.X+reader.W-preview.X-preview.W, 0) || !nearGap(reader.Y+reader.H-tree.Y-tree.H, gap) ||
 		!hasSearch || !nearGap(search.Y-tree.Y, 1+theme.Space2) {
 		t.Fatal("file tree outer or inner spacing diverged from the reading layout", reader, preview, tree, search)
 	}
@@ -905,7 +905,7 @@ func TestWorkspaceFilesPreviewSplitAndPin(t *testing.T) {
 		_, previewTree := assertWorkspaceFileTreeInsets(t, tester)
 		previewBody, hasBody := tester.Find("Resource contents")
 		search, hasSearch := tester.Find("Search project files")
-		if !hasBody || previewBody.W <= previewTree.W || previewTree.X < previewBody.X+previewBody.W ||
+		if !hasBody || previewBody.W <= previewTree.W || previewTree.X+previewTree.W > previewBody.X ||
 			!hasSearch || search.W <= 0 || search.X < previewTree.X || search.X+search.W > previewTree.X+previewTree.W {
 			t.Fatal("preview, tree or its search are clipped or misplaced", width, previewBody, previewTree, search)
 		}
@@ -1077,7 +1077,7 @@ func NewRoute(
 		code, hasCode := tester.Find("Resource code")
 		reader, tree := assertWorkspaceFileTreeInsets(t, tester)
 		if !hasChat || !hasPanel || !hasCode || chat.W <= 0 || code.W <= 0 ||
-			chat.X+chat.W > code.X || code.X+code.W > tree.X || tree.X+tree.W > float32(size[0]) || string(p.resources.page.Body.Data) != source {
+			chat.X+chat.W > tree.X || tree.X+tree.W > code.X || code.X+code.W > float32(size[0]) || string(p.resources.page.Body.Data) != source {
 			t.Fatal("chat, code and tree should coexist in the full workspace", size, chat, code, tree)
 		}
 		if size[0] == 1440 && (panel.W != workspaceFileReaderWidth || code.W < 420 || tree.W != theme.SizeNavigation) ||

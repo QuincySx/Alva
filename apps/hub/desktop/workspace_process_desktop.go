@@ -292,7 +292,9 @@ func (p *NativePage) buildWorkspaceProcess(c *ui.Context, id string, options *ma
 				p.process.expanded[id] = !p.process.expanded[id]
 			}}).Label("Toggle execution process " + id).Height(workspaceNavigationRowHeight).Padding(0, 8, 0, 0).Expanded(open)
 			if len(group.entries) > 0 && !open {
-				ui.Text(c, fmt.Sprintf("%d 步", len(group.entries))).FontSize(workspaceFontCaption).TextColor(c.Theme().TextMuted).SingleLine()
+				ui.Row(c.Key("step-count")).Padding(2, 6).Radius(999).Background(workspacePalette(c).hover).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, fmt.Sprintf("%d 步", len(group.entries))).FontSize(workspaceFontCaption).TextColor(c.Theme().TextMuted).SingleLine()
+				})
 			}
 		})
 		if !open {

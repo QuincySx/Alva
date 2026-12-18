@@ -15,7 +15,7 @@ import (
 
 func workspaceBrowserTreeCard(c *ui.Context, key, label string, configure func(ui.Element) ui.Element, content func()) {
 	ui.Column(c.Key(key+"-slot")).WidthPercent(36).MinWidth(116).MaxWidth(theme.SizeNavigation).Shrink(0).MinHeight(0).
-		Margin(0, workspaceRegionGap, workspaceRegionGap, 0).Children(func() {
+		Margin(0, 0, workspaceRegionGap, workspaceRegionGap).Children(func() {
 		panel := workspaceAuxiliarySurface(c, key, label).FillWidth().MinHeight(0).Clip()
 		if configure != nil {
 			panel = configure(panel)

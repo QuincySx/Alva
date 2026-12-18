@@ -97,7 +97,7 @@ func (p *NativePage) buildWorkspaceSidebar(c *ui.Context) {
 				workspaceAction(c, "workspace-automations", "自动化", "calendar", p.pane == "automation-index" || p.pane == "automations").
 					Height(workspaceNavigationRowHeight).Padding(0, 8).Label("Automations").Disabled(p.busy || p.Service.Automations == nil).OnClick(p.openWorkspaceAutomations)
 				p.buildWorkspaceNavigation(c)
-				ui.Row(c).Gap(8).Padding(4).AlignItems(ui.Center).Children(func() {
+				ui.Row(c).Gap(4).Padding(4, 2).AlignItems(ui.Center).Children(func() {
 					p.buildWorkspaceLocalIdentity(c)
 					p.buildRuntimeIndicator(c)
 					workspaceIconAction(c, "workspace-preferences", "Open settings", "settings").
@@ -474,7 +474,7 @@ func (p *NativePage) buildWorkspaceWelcome(c *ui.Context) {
 						Menu(p.buildWorkspaceFolderMenu)
 					folderBtn.Children(func() {
 						ui.Icon(c, workspaceIcon("folder")).Size(14, 14).TextColor(t.Accent).Shrink(0)
-						ui.Text(c, p.workspaceTitle()).FontSize(workspaceFontCaption).FontWeight(600).TextColor(t.Text).SingleLine().MaxWidth(180)
+						ui.Text(c, filepath.Base(p.workspace)).FontSize(workspaceFontCaption).FontWeight(600).TextColor(t.Text).SingleLine().MaxWidth(180)
 						ui.Icon(c, workspaceIcon("chevron-down")).Size(12, 12).TextColor(t.TextMuted).Shrink(0)
 					})
 				} else if p.window != nil {
