@@ -42,7 +42,7 @@ func TestDelegatedReadWriteBatchReopensFromChildHistory(t *testing.T) {
 	}
 	for i := 1; i <= 5; i++ {
 		names := checkFileContract(t, model.request(i))
-		if i >= 2 && i <= 4 && (slices.Contains(names, "list_directory") || slices.Contains(names, "search_files")) {
+		if i >= 2 && i <= 4 && (slices.Contains(names, "list_directory") || slices.Contains(names, "search_files") || slices.Contains(names, "execute_shell")) {
 			t.Fatalf("child acquired ungranted workspace tools: %v", names)
 		}
 	}

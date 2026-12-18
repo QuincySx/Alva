@@ -61,7 +61,11 @@ func (a *Application) optionalTools(ctx context.Context, owner, native, cwd stri
 		if retainWorkspace == nil {
 			return errors.New("Hub shell requires the actual admitted product workspace retention capability")
 		}
-		p, err := a.Shells.Bind(ctx, shell.Config{Repository: a.Repository, Owner: owner, SessionID: native, Cwd: cwd, Guard: g, Locks: locks, Executable: s.Shell.Executable, Env: s.Shell.Env, ApprovedHostAccess: s.Shell.HostAccessApproved, RetainWorkspace: retainWorkspace, Report: func(ctx context.Context, v shell.Activity) error { return report(ctx, v.SessionID, v.ID, v.Name) }})
+		executable := s.Shell.Executable
+		if executable == "" && !s.Shell.Custom() {
+			executable = hub.DefaultShellExecutable()
+		}
+		p, err := a.Shells.Bind(ctx, shell.Config{Repository: a.Repository, Owner: owner, SessionID: native, Cwd: cwd, Guard: g, Locks: locks, Executable: executable, Env: s.Shell.Env, ApprovedHostAccess: s.Shell.HostAccessApproved, RetainWorkspace: retainWorkspace, Report: func(ctx context.Context, v shell.Activity) error { return report(ctx, v.SessionID, v.ID, v.Name) }})
 		if err != nil {
 			return err
 		}

@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"net/url"
+	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"unicode/utf8"
 )
@@ -14,6 +16,30 @@ type ShellSettings struct {
 	Env                map[string]string `json:"env,omitempty"`
 	Enabled            bool              `json:"enabled"`
 	HostAccessApproved bool              `json:"host_access_approved"`
+	// Disabled records an explicit user opt-out of the built-in OS shell when
+	// no custom executable or environment is configured.
+	Disabled bool `json:"disabled,omitempty"`
+}
+
+// Custom reports whether the shell overrides the built-in OS executable or
+// injects custom environment variables (which requires per-workspace approval).
+func (s ShellSettings) Custom() bool {
+	return s.Executable != "" || len(s.Env) > 0
+}
+
+// DefaultShellExecutable returns the absolute path of the platform's built-in
+// shell used when Shell is enabled without a custom executable.
+func DefaultShellExecutable() string {
+	if runtime.GOOS == "windows" {
+		if comspec := os.Getenv("COMSPEC"); filepath.IsAbs(comspec) {
+			return comspec
+		}
+		if root := os.Getenv("SystemRoot"); filepath.IsAbs(root) {
+			return filepath.Join(root, "System32", "cmd.exe")
+		}
+		return `C:\Windows\System32\cmd.exe`
+	}
+	return "/bin/sh"
 }
 type WebSettings struct {
 	Enabled               bool     `json:"enabled"`
@@ -37,8 +63,8 @@ type ToolSettingsStore interface {
 }
 
 func (s ToolSettings) Validate() error {
-	if s.Shell.Executable != "" || len(s.Shell.Env) > 0 || s.Shell.Enabled || s.Shell.HostAccessApproved {
-		// Reuse only the pure argv/env bounds; a shell still has separate
+	if s.Shell.Custom() {
+		// Reuse only the pure argv/env bounds; a custom shell still has separate
 		// full-host consent and never inherits Hook approval.
 		n, err := (NativeCommand{Command: s.Shell.Executable, Env: s.Shell.Env, Enabled: s.Shell.Enabled, HostAccessApproved: s.Shell.HostAccessApproved}).validate(0)
 		if err != nil {
@@ -50,6 +76,10 @@ func (s ToolSettings) Validate() error {
 		if !filepath.IsAbs(s.Shell.Executable) {
 			return errors.New("absolute explicit shell executable required")
 		}
+	} else if s.Shell.HostAccessApproved && !s.Shell.Enabled {
+		return errors.New("shell host approval requires enablement")
+	} else if s.Shell.Disabled && (s.Shell.Enabled || s.Shell.HostAccessApproved) {
+		return errors.New("disabled default shell cannot be enabled or approved")
 	}
 	w := s.Web
 	if w.Enabled && (!w.NetworkAccessApproved || !w.ReadURLs && w.SearchEndpoint == "") {

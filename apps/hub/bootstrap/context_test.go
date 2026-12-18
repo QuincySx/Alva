@@ -69,7 +69,7 @@ func TestManualCompactionIntentCompactsTheNextAdmittedRequest(t *testing.T) {
 		var reports []engine.ContextReport
 		var usage *engine.Usage
 		var outcome engine.Outcome
-		err := d.Runtime.Execute(ctx, engine.Request{OwnerID: p.ID, Workspace: p.Workspace, Model: target.ModelID, Provider: target.ProviderID, AccountSource: target.AccountSource, BillingRoute: target.BillingRoute, Prompt: prompt, ResumeSession: resume}, func(event engine.Event) error {
+		err := d.Runtime.Execute(ctx, engine.Request{OwnerID: p.ID, Workspace: p.Workspace, Model: target.ModelID, Provider: target.ProviderID, AccountSource: target.AccountSource, BillingRoute: target.BillingRoute, Prompt: prompt, ResumeSession: resume, RetainWorkspace: func() (func(), error) { return func() {}, nil }}, func(event engine.Event) error {
 			switch event.Kind {
 			case engine.SessionStarted:
 				native = event.SessionID

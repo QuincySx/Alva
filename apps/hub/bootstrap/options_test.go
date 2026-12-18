@@ -71,7 +71,7 @@ func TestRegisteredAlvaFactoryAppliesExplicitSystemPromptToActualHTTP(t *testing
 	var failureText string
 	// This exercises the registered integration factory directly with a real
 	// trusted owner, not product Turn admission or client-supplied native IDs.
-	err = d.Runtime.Execute(ctx, engine.Request{OwnerID: p.ID, Workspace: p.Workspace, Model: target.ModelID, Provider: target.ProviderID, AccountSource: target.AccountSource, BillingRoute: target.BillingRoute, Prompt: "one answer only", SystemPrompt: "EXPLICIT-SYSTEM-ROLE-FIXTURE", MaxTurns: 1}, func(event engine.Event) error {
+	err = d.Runtime.Execute(ctx, engine.Request{OwnerID: p.ID, Workspace: p.Workspace, Model: target.ModelID, Provider: target.ProviderID, AccountSource: target.AccountSource, BillingRoute: target.BillingRoute, Prompt: "one answer only", SystemPrompt: "EXPLICIT-SYSTEM-ROLE-FIXTURE", MaxTurns: 1, RetainWorkspace: func() (func(), error) { return func() {}, nil }}, func(event engine.Event) error {
 		if event.Kind == engine.Error {
 			failureText = event.Text
 		}

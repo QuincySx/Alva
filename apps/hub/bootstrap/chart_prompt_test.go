@@ -48,7 +48,7 @@ func TestAlvaRequestBodyCarriesDataBlockFormatsAfterSessionSystemPrompt(t *testi
 		}
 		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 		var terminal engine.Outcome
-		err = d.Runtime.Execute(ctx, engine.Request{OwnerID: p.ID, Workspace: p.Workspace, Model: target.ModelID, Provider: target.ProviderID, AccountSource: target.AccountSource, BillingRoute: target.BillingRoute, Prompt: "draw something", SystemPrompt: system, MaxTurns: 1}, func(event engine.Event) error {
+		err = d.Runtime.Execute(ctx, engine.Request{OwnerID: p.ID, Workspace: p.Workspace, Model: target.ModelID, Provider: target.ProviderID, AccountSource: target.AccountSource, BillingRoute: target.BillingRoute, Prompt: "draw something", SystemPrompt: system, MaxTurns: 1, RetainWorkspace: func() (func(), error) { return func() {}, nil }}, func(event engine.Event) error {
 			if event.Kind == engine.Completed {
 				terminal = event.Outcome
 			}

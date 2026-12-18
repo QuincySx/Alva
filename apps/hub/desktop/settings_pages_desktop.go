@@ -188,9 +188,9 @@ func (p *NativePage) buildTools(c *ui.Context) {
 				p.settingsSwitchRow(c, hub.CapabilityInteraction, "", "向你提问", "需要澄清时在对话里提问。")
 				p.settingsSwitchRow(c, hub.CapabilityUtility, "", "实用工具", "偏好记录、工具搜索与等待。")
 			})
-			settingsGroup(c, "tools-shell", "Shell", "用于在工作区运行项目测试和其他命令，使用你的完整权限。先保存 Shell 可执行文件，再启用。", func() {
+			settingsGroup(c, "tools-shell", "Shell", "留空可执行文件将使用系统默认 Shell，每次执行按权限设置询问。", func() {
 				p.settingsSwitchRow(c, hub.CapabilityShell, "", "启用 Shell", "")
-				p.settingsPathField(c, "tools-shell-executable", "Shell 可执行文件", "tools.shell.executable", "/bin/zsh", e.str("shell"), false)
+				p.settingsPathField(c, "tools-shell-executable", "Shell 可执行文件", "tools.shell.executable", "留空使用系统默认（"+hub.DefaultShellExecutable()+"）", e.str("shell"), false)
 				p.settingsEnvField(c, "tools-shell-env", "环境变量", "tools.shell.env", "名称", e.env("shell.env"))
 			})
 			settingsGroup(c, "tools-web", "网页", "读取网页和调用搜索端点会访问网络。", func() {
@@ -201,7 +201,7 @@ func (p *NativePage) buildTools(c *ui.Context) {
 				p.settingsTextField(c, "tools-web-timeout", "超时（毫秒）", "tools.web.timeout", "留空使用默认值，最多 60000", e.str("web.timeout"))
 			})
 			p.settingsSaveBar(c, "tools", p.saveTools, func() {
-				p.resetSettingsSection(product.SectionTools, "关闭全部工具并清空 Shell 与网页配置？")
+				p.resetSettingsSection(product.SectionTools, "恢复工具默认配置并清空自定义 Shell 与网页配置？")
 			})
 			if p.selected != "" {
 				p.buildShellJobs(c)

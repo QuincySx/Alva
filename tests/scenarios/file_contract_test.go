@@ -122,8 +122,8 @@ func checkFileContract(t *testing.T, request modelRequest) []string {
 			}
 		}
 	}
-	if counts["read"] != 1 || counts["write"] != 1 || counts["execute_shell"] != 0 {
-		t.Fatalf("unexpected default tools %v", counts)
+	if counts["read"] != 1 || counts["write"] != 1 {
+		t.Fatalf("unexpected file tools %v", counts)
 	}
 	return names
 }
@@ -159,6 +159,9 @@ func TestHubNativeReadWriteContractAndMixedBatch(t *testing.T) {
 				}
 				index++
 				names := checkFileContract(t, model.request(index))
+				if !slices.Contains(names, "execute_shell") {
+					t.Fatalf("default Hub session missing built-in shell tool: %v", names)
+				}
 				target := product.TraceTarget{SessionID: s.ID, BranchID: s.ActiveBranchID}
 				detail, err := h.service().Traces.Detail(t.Context(), target, step)
 				r := detail.Request

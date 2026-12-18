@@ -205,27 +205,33 @@ func enableWithConfirmation(t *testing.T, tester *ui.Tester, p *NativePage, kind
 	}
 }
 
-func TestNativeShellSettingsShowWhereToSaveBeforeEnabling(t *testing.T) {
+func TestNativeShellSettingsDefaultOnAndCustomExecutableNeedsApproval(t *testing.T) {
 	service, p, tester, _ := settingsPageFixture(t, "project tests")
 	settingsClick(t, tester, p, "Open 工具")
-	executable := filepath.Join(t.TempDir(), "not-started-shell")
-	settingsType(t, tester, "Shell 可执行文件输入", executable)
-	settingsClick(t, tester, p, "Toggle shell")
-	settingsClick(t, tester, p, "Confirm enable-shell-")
-	if !tester.HasText("请先填写并保存可执行文件的绝对路径。") {
-		t.Fatal("the Shell executable field did not show how to proceed", p.settingsForm.errors)
+	// Built-in OS shell is enabled by default (guarded per command by PermissionAsk).
+	if shell := effective(t, service, p).Tools.Shell; shell.Executable != "" || !shell.Enabled || !shell.HostAccessApproved {
+		t.Fatal("built-in shell was not enabled by default", shell)
 	}
-	if shell := effective(t, service, p).Tools.Shell; shell.Executable != "" || shell.Enabled || shell.HostAccessApproved {
-		t.Fatal("unsaved executable was enabled or approved", shell)
+	// Turning the built-in shell off and back on takes effect without custom approval.
+	settingsClick(t, tester, p, "Toggle shell")
+	if shell := effective(t, service, p).Tools.Shell; shell.Enabled || shell.HostAccessApproved {
+		t.Fatal("built-in shell could not be disabled", shell)
+	}
+	settingsClick(t, tester, p, "Toggle shell")
+	if shell := effective(t, service, p).Tools.Shell; !shell.Enabled || !shell.HostAccessApproved {
+		t.Fatal("built-in shell could not be re-enabled", shell)
 	}
 
+	// Saving a custom executable requires explicit enablement and workspace approval.
+	executable := filepath.Join(t.TempDir(), "not-started-shell")
+	settingsType(t, tester, "Shell 可执行文件输入", executable)
 	settingsClick(t, tester, p, "Save tools")
 	if shell := effective(t, service, p).Tools.Shell; shell.Executable != executable || shell.Enabled || shell.HostAccessApproved {
-		t.Fatal("save did not preserve the draft separately from approval", shell)
+		t.Fatal("custom shell save did not separate configuration from approval", shell)
 	}
 	enableWithConfirmation(t, tester, p, hub.CapabilityShell, "")
-	if shell := effective(t, service, p).Tools.Shell; !shell.Enabled || !shell.HostAccessApproved {
-		t.Fatal("confirmed executable was not approved for this workspace", shell)
+	if shell := effective(t, service, p).Tools.Shell; shell.Executable != executable || !shell.Enabled || !shell.HostAccessApproved {
+		t.Fatal("confirmed custom executable was not approved for this workspace", shell)
 	}
 }
 

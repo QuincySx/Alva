@@ -797,6 +797,11 @@ func (s *SettingsService) Reset(ctx context.Context, scope SettingsScope, sectio
 			if err = s.store.ReplaceSessionCapabilities(ctx, scope.SessionID, next); err != nil {
 				return SettingsView{}, err
 			}
+			if section == SectionTools {
+				if err = s.store.SetSessionCapabilityEnabled(ctx, scope.SessionID, hub.CapabilityShell, "", true); err != nil {
+					return SettingsView{}, err
+				}
+			}
 		}
 	}
 	s.forgetProbes()

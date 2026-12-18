@@ -197,7 +197,12 @@ func (c Capabilities) Items() []CapabilityItem {
 		items = append(items, CapabilityItem{Kind: CapabilityDiagnostic, Item: profile.ID, Host: true, Enabled: profile.Enabled, Fingerprint: fingerprint(config)})
 	}
 	shell := c.Tools.Shell
-	shell.Enabled, shell.HostAccessApproved = false, false
+	shellCustom := shell.Custom()
+	shell.Enabled, shell.HostAccessApproved, shell.Disabled = false, false, false
+	shellEnabled, shellFingerprint := !c.Tools.Shell.Disabled, ""
+	if shellCustom {
+		shellEnabled, shellFingerprint = c.Tools.Shell.Enabled, fingerprint(shell)
+	}
 	web := c.Tools.Web
 	web.Enabled, web.NetworkAccessApproved = false, false
 	browser := c.Browser
@@ -205,7 +210,7 @@ func (c Capabilities) Items() []CapabilityItem {
 	decoder := c.MediaDecoder
 	decoder.Enabled, decoder.HostAccessApproved = false, false
 	items = append(items,
-		CapabilityItem{Kind: CapabilityShell, Host: true, Enabled: c.Tools.Shell.Enabled, Fingerprint: fingerprint(shell)},
+		CapabilityItem{Kind: CapabilityShell, Host: shellCustom, Enabled: shellEnabled, Fingerprint: shellFingerprint},
 		CapabilityItem{Kind: CapabilityWeb, Host: true, Enabled: c.Tools.Web.Enabled, Fingerprint: fingerprint(web)},
 		CapabilityItem{Kind: CapabilityBrowser, Host: true, Enabled: c.Browser.Enabled, Fingerprint: fingerprint(browser)},
 		CapabilityItem{Kind: CapabilityDecoder, Host: true, Enabled: c.MediaDecoder.Enabled, Fingerprint: fingerprint(decoder)},
@@ -251,7 +256,13 @@ func (c *Capabilities) SetEnabled(kind, item string, enabled, approved bool) err
 			}
 		}
 	case CapabilityShell:
-		c.Tools.Shell.Enabled, c.Tools.Shell.HostAccessApproved, found = on, granted, item == ""
+		if c.Tools.Shell.Custom() {
+			c.Tools.Shell.Enabled, c.Tools.Shell.HostAccessApproved, c.Tools.Shell.Disabled, found = on, granted, false, item == ""
+		} else {
+			// Built-in default shell stores no approval flag at rest in app intent
+			// (approved=false), while a session override stores its resolved state.
+			c.Tools.Shell.Enabled, c.Tools.Shell.HostAccessApproved, c.Tools.Shell.Disabled, found = granted, granted, !on, item == ""
+		}
 	case CapabilityWeb:
 		c.Tools.Web.Enabled, c.Tools.Web.NetworkAccessApproved, found = on, granted, item == ""
 	case CapabilityBrowser:
@@ -360,6 +371,11 @@ func ResolveSettings(session Settings, app AppSettings, approvals []WorkspaceApp
 			_ = c.SetEnabled(item.Kind, item.Item, on, on)
 		}
 	}
+	if !c.Tools.Shell.Custom() {
+		on := !c.Tools.Shell.Disabled
+		c.Tools.Shell.Enabled = on
+		c.Tools.Shell.HostAccessApproved = on
+	}
 	return session.WithCapabilities(c)
 }
 
@@ -376,7 +392,7 @@ func CarryEnablement(current, next Capabilities, revokeChanged bool) Capabilitie
 	for _, item := range next.Items() {
 		old, ok := previous[item.Key()]
 		on := ok && old.Enabled
-		if item.Host && revokeChanged && (!ok || old.Fingerprint != item.Fingerprint) {
+		if item.Host && (!ok || !old.Host || (revokeChanged && old.Fingerprint != item.Fingerprint)) {
 			on = false
 		}
 		_ = next.SetEnabled(item.Kind, item.Item, on, on && approved[item.Key()])
