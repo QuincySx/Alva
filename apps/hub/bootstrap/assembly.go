@@ -70,6 +70,7 @@ type ExternalEngine struct {
 	// must be that home's .claude. Only a confirmed "使用本机账号" choice sets it.
 	NativeProfile      bool
 	ApprovedHostAccess bool
+	resolveConnection  func(context.Context, engine.Request) (map[string]string, []string, error)
 }
 type Config struct {
 	OpenStores    StoresFactory

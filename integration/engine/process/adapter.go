@@ -67,6 +67,11 @@ type Config struct {
 	// APPEND_SYSTEM.md discovery, so those vendors run without it. It is not a
 	// request option and never counts against the request SystemPrompt budget.
 	ProductInstructions string
+	// ResolveConnection resolves transient per-turn API environment overrides
+	// (such as OPENAI_BASE_URL/OPENAI_API_KEY or ANTHROPIC_BASE_URL/ANTHROPIC_API_KEY)
+	// and redaction secrets when an external engine executes a saved Alva API
+	// connection target (AccountSource starting with "connection:").
+	ResolveConnection func(ctx context.Context, req engine.Request) (env map[string]string, secrets []string, err error)
 }
 
 const runCloseTimeout = 5 * time.Second
@@ -524,6 +529,14 @@ func (a *Adapter) Execute(parent context.Context, request engine.Request, sink f
 		if err != nil {
 			return err
 		}
+	}
+	connSecrets, err := a.applyConnectionOverlay(ctx, request, env)
+	if err != nil {
+		return err
+	}
+	if len(connSecrets) != 0 {
+		j.secrets = append(j.secrets, connSecrets...)
+		j.nativeStreamSecrets = true
 	}
 	if err = ctx.Err(); err != nil {
 		return err

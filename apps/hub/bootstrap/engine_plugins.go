@@ -37,7 +37,7 @@ func BuiltinEnginePlugins() []EnginePlugin {
 }
 
 func buildProcessEngine(ctx context.Context, entry ExternalEngine, stateDirectory string, bindings storage.BindingStore) (ExternalAdapter, error) {
-	return vendorengine.New(vendorengine.Config{Bindings: bindings, Vendor: entry.Vendor, Command: entry.Command, PrefixArgs: entry.PrefixArgs, Env: entry.Env, StateDirectory: stateDirectory, CLIConfigDirectory: entry.CLIConfigDirectory, NativeProfile: entry.NativeProfile, ApprovedHostAccess: entry.ApprovedHostAccess, Transport: entry.Transport, CodexSandbox: entry.CodexSandbox, CodexApprovalPolicy: entry.CodexApprovalPolicy, ProductInstructions: product.DataBlockInstructions})
+	return vendorengine.New(vendorengine.Config{Bindings: bindings, Vendor: entry.Vendor, Command: entry.Command, PrefixArgs: entry.PrefixArgs, Env: entry.Env, StateDirectory: stateDirectory, CLIConfigDirectory: entry.CLIConfigDirectory, NativeProfile: entry.NativeProfile, ApprovedHostAccess: entry.ApprovedHostAccess, Transport: entry.Transport, CodexSandbox: entry.CodexSandbox, CodexApprovalPolicy: entry.CodexApprovalPolicy, ProductInstructions: product.DataBlockInstructions, ResolveConnection: entry.resolveConnection})
 }
 
 func enginePlugins(plugins []EnginePlugin) ([]EnginePlugin, error) {

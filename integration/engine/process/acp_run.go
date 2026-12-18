@@ -258,6 +258,14 @@ func (a *Adapter) executeACP(parent context.Context, request engine.Request, sin
 		}
 		secrets = redaction.EnvironmentSecrets(a.config.Env)
 	}
+	connSecrets, err := a.applyConnectionOverlay(parent, request, env)
+	if err != nil {
+		return err
+	}
+	if len(connSecrets) != 0 {
+		secrets = append(secrets, connSecrets...)
+		nativeStreamSecrets = true
+	}
 	if _, err = codexStreamKeep(secrets); err != nil {
 		return err
 	}

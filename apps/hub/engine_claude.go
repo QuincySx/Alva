@@ -1,5 +1,5 @@
 package hub
 
 func claudeSpec() EngineSpec {
-	return EngineSpec{ID: "claude", Name: "Claude Code", Brand: "claude", Binary: "claude", ProfileDirectory: ".claude", Transports: []string{"stream-json", "exec"}, NativeHome: true}
+	return EngineSpec{ID: "claude", Name: "Claude Code", Brand: "claude", Binary: "claude", ProfileDirectory: ".claude", NPMPackage: "@anthropic-ai/claude-code", Transports: []string{"stream-json", "exec"}, NativeHome: true}
 }

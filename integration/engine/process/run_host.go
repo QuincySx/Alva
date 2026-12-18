@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/QuincySx/Alva/integration/engine"
 )
@@ -14,12 +15,29 @@ func (a *Adapter) validateRunOwner(ctx context.Context, request engine.Request) 
 		return err
 	}
 	if request.AccountSource != "" && request.AccountSource != a.AccountSource() {
+		if strings.HasPrefix(request.AccountSource, "connection:") && a.config.ResolveConnection != nil {
+			return nil
+		}
 		if a.config.Transport == "rpc" {
 			return errors.New("saved external account source differs from explicit Pi CLI configuration")
 		}
 		return errors.New("saved external account source differs from explicit CLI configuration; choose the configured route or start a new conversation")
 	}
 	return nil
+}
+
+func (a *Adapter) applyConnectionOverlay(ctx context.Context, request engine.Request, env map[string]string) ([]string, error) {
+	if !strings.HasPrefix(request.AccountSource, "connection:") || a.config.ResolveConnection == nil {
+		return nil, nil
+	}
+	overlay, secrets, err := a.config.ResolveConnection(ctx, request)
+	if err != nil {
+		return nil, err
+	}
+	for k, v := range overlay {
+		env[k] = v
+	}
+	return secrets, nil
 }
 
 func (a *Adapter) runContext(parent context.Context) (context.Context, context.CancelFunc) {

@@ -72,7 +72,11 @@ func (a *Adapter) executeCodexAppServer(parent context.Context, request engine.R
 	if err != nil {
 		return err
 	}
-	secrets := nativeEnvironmentSecrets(env, a.config.Env)
+	connSecrets, err := a.applyConnectionOverlay(parent, request, env)
+	if err != nil {
+		return err
+	}
+	secrets := append(nativeEnvironmentSecrets(env, a.config.Env), connSecrets...)
 	if _, err := codexStreamKeep(secrets); err != nil {
 		return err
 	}

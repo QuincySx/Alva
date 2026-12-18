@@ -91,7 +91,11 @@ func (a *Adapter) executePiRPC(parent context.Context, request engine.Request, s
 		env[key] = value
 	}
 	env["ALVA_PI_BRIDGE_NONCE"] = nonce
-	secrets := redaction.EnvironmentSecrets(a.config.Env)
+	connSecrets, err := a.applyConnectionOverlay(ctx, request, env)
+	if err != nil {
+		return err
+	}
+	secrets := append(redaction.EnvironmentSecrets(a.config.Env), connSecrets...)
 	if _, err := codexStreamKeep(secrets); err != nil {
 		return err
 	}
@@ -111,8 +115,8 @@ func (a *Adapter) executePiRPC(parent context.Context, request engine.Request, s
 	if request.Model != "" && request.Model != "engine-default" {
 		args = append(args, "--model", request.Model)
 	}
-	if request.Provider != "" && request.Provider != "cli-account" && request.Provider != "engine-default" {
-		args = append(args, "--provider", request.Provider)
+	if provider := piProviderArg(request.Provider); provider != "" && !strings.Contains(request.Model, "/") {
+		args = append(args, "--provider", provider)
 	}
 	if effort := request.Generation.ReasoningEffort; effort != "" {
 		args = append(args, "--thinking", piThinkingLevel(effort))

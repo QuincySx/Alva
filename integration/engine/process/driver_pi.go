@@ -38,13 +38,26 @@ func piArgs(a *Adapter, request engine.Request, runID string, args []string) ([]
 	if request.Model != "" && request.Model != "engine-default" {
 		args = append(args, "--model", request.Model)
 	}
-	if request.Provider != "" && request.Provider != "cli-account" && request.Provider != "engine-default" {
-		args = append(args, "--provider", request.Provider)
+	if provider := piProviderArg(request.Provider); provider != "" && !strings.Contains(request.Model, "/") {
+		args = append(args, "--provider", provider)
 	}
 	if effort := request.Generation.ReasoningEffort; effort != "" {
 		args = append(args, "--thinking", piThinkingLevel(effort))
 	}
 	return args, nil
+}
+
+func piProviderArg(provider string) string {
+	switch provider {
+	case "", "cli-account", "engine-default":
+		return ""
+	case "openai_responses", "openai_chat":
+		return "openai"
+	case "gemini":
+		return "google"
+	default:
+		return provider
+	}
 }
 
 func piThinkingLevel(effort string) string {

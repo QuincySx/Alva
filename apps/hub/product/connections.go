@@ -376,6 +376,15 @@ type ResolvedTarget struct {
 	FallbackKeys []string
 }
 
+func matchesConnectionModel(c hub.ModelConnection, m hub.ConnectionModel, target hub.Target) bool {
+	if target.EngineID != "alva" && !hub.ConnectionCompatibleEngine(c.Protocol, target.EngineID) {
+		return false
+	}
+	base := c.Target(m)
+	base.EngineID = target.EngineID
+	return hub.RouteKey(base) == hub.RouteKey(target)
+}
+
 // ResolveTargetKeys is ResolveTarget plus the remaining saved keys. Callers that
 // need a single key (gateway, developer routes) keep using ResolveTarget.
 func (s *ConnectionsService) ResolveTargetKeys(ctx context.Context, target hub.Target) (ResolvedTarget, error) {
@@ -386,7 +395,7 @@ func (s *ConnectionsService) ResolveTargetKeys(ctx context.Context, target hub.T
 	defer s.release()
 	for _, c := range s.Snapshot() {
 		for _, m := range c.Models {
-			if hub.RouteKey(c.Target(m)) != hub.RouteKey(target) {
+			if !matchesConnectionModel(c, m, target) {
 				continue
 			}
 			if !c.Enabled || !m.Enabled {
@@ -441,7 +450,7 @@ func (s *ConnectionsService) ResolveRoute(ctx context.Context, target hub.Target
 	}
 	for _, c := range s.Snapshot() {
 		for _, m := range c.Models {
-			if hub.RouteKey(c.Target(m)) != hub.RouteKey(target) {
+			if !matchesConnectionModel(c, m, target) {
 				continue
 			}
 			if !c.Enabled || !m.Enabled {
@@ -451,6 +460,7 @@ func (s *ConnectionsService) ResolveRoute(ctx context.Context, target hub.Target
 				return hub.RouteFacts{}, errors.New("model connection protocol changed; select a current route")
 			}
 			fresh := c.Target(m)
+			fresh.EngineID = target.EngineID
 			fresh.AutomaticAuthorized = target.AutomaticAuthorized
 			fresh.RequiredCapabilities = append([]string(nil), target.RequiredCapabilities...)
 			return hub.RouteFacts{Target: fresh, Revision: c.Revision, Endpoint: fresh.BillingRoute}, nil
@@ -467,7 +477,7 @@ func (s *ConnectionsService) ContextWindow(target hub.Target) int {
 	}
 	for _, c := range s.Snapshot() {
 		for _, m := range c.Models {
-			if hub.RouteKey(c.Target(m)) == hub.RouteKey(target) {
+			if matchesConnectionModel(c, m, target) {
 				return m.DeclaredContextWindow()
 			}
 		}
@@ -476,19 +486,32 @@ func (s *ConnectionsService) ContextWindow(target hub.Target) int {
 }
 
 // AvailableTargets is a cold observation of configured and committed dynamic
-// routes, including user-enabled local engines.
+// routes, including user-enabled local engines and compatible external-engine
+// routes over saved API connections.
 func (s *HubService) AvailableTargets() []hub.Target {
 	out := append([]hub.Target(nil), s.Targets...)
+	var connTargets []hub.Target
 	if s.Connections != nil {
-		out = append(out, s.Connections.Targets()...)
+		connTargets = s.Connections.Targets()
+		out = append(out, connTargets...)
 	}
 	if s.LocalEngines != nil {
+		activeVendors := s.LocalEngines.ActiveVendors()
+		for _, t := range connTargets {
+			for _, vendor := range activeVendors {
+				if hub.ConnectionCompatibleEngine(t.ProviderID, vendor) {
+					ext := t
+					ext.EngineID = vendor
+					out = append(out, ext)
+				}
+			}
+		}
 		out = append(out, s.LocalEngines.Targets()...)
 	}
 	return out
 }
 func IsConnectionTarget(target hub.Target) bool {
-	return target.EngineID == "alva" && strings.HasPrefix(target.AccountSource, "connection:")
+	return strings.HasPrefix(target.AccountSource, "connection:")
 }
 
 func (s *ConnectionsService) acquire(ctx context.Context) (context.Context, error) {

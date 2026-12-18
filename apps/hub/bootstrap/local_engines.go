@@ -10,6 +10,7 @@ import (
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/apps/hub/localcli"
 	"github.com/QuincySx/Alva/apps/hub/product"
+	"github.com/QuincySx/Alva/integration/engine"
 	"github.com/QuincySx/Alva/platform/storage"
 	"slices"
 )
@@ -63,6 +64,16 @@ func (a *Application) installExternal(ctx context.Context, openBindings Bindings
 	}
 	if storage.Missing(bindings) {
 		return hub.Target{}, errors.New("binding factory returned a missing or typed-nil provider")
+	}
+	if entry.resolveConnection == nil {
+		vendor := entry.Vendor
+		entry.resolveConnection = func(ctx context.Context, req engine.Request) (map[string]string, []string, error) {
+			var connections *product.ConnectionsService
+			if a.Service != nil {
+				connections = a.Service.Connections
+			}
+			return resolveExternalConnectionEnv(ctx, connections, vendor, req)
+		}
 	}
 	adapter, err := plugin.BuildExternal(ctx, entry, stateDirectory, bindings)
 	if !storage.Missing(adapter) {
@@ -196,8 +207,20 @@ func (a *Application) openLocalEngines(ctx context.Context, openBindings Binding
 		Detect: func(ctx context.Context) []hub.LocalEngineCandidate {
 			return localcli.DetectSpecs(ctx, environment(), specs)
 		},
+		DetectStream: func(ctx context.Context, onResult func(hub.LocalEngineCandidate)) []hub.LocalEngineCandidate {
+			return localcli.DetectSpecsStream(ctx, environment(), specs, onResult)
+		},
 		Probe: func(ctx context.Context, vendor, command string) hub.LocalEngineCandidate {
 			return localcli.ProbeSpecs(ctx, environment(), specs, vendor, command)
+		},
+		DetectInstallers: func(ctx context.Context) []string {
+			return localcli.DetectInstallers(ctx, environment())
+		},
+		Install: func(ctx context.Context, spec hub.EngineSpec, method string) error {
+			return localcli.Install(ctx, environment(), spec, method)
+		},
+		DiscoverModels: func(ctx context.Context, saved hub.LocalEngine) ([]string, error) {
+			return localcli.DiscoverModels(ctx, saved)
 		},
 		Register: func(ctx context.Context, saved hub.LocalEngine) (hub.Target, error) {
 			return a.registerLocalEngine(ctx, openBindings, dir, saved)

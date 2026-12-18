@@ -30,29 +30,46 @@ const (
 // LocalEngineRow is one settings line: the detection, the saved choice and the
 // effective state in this process.
 type LocalEngineRow struct {
-	Vendor    string
-	Name      string
-	Brand     string
-	Candidate hub.LocalEngineCandidate
-	Saved     *hub.LocalEngine
-	State     string
-	Problem   string
+	Vendor            string
+	Name              string
+	Brand             string
+	Binary            string
+	NPMPackage        string
+	Candidate         hub.LocalEngineCandidate
+	Saved             *hub.LocalEngine
+	State             string
+	Problem           string
+	Detected          bool
+	Detecting         bool
+	DiscoveredModels  []string
+	DiscoveringModels bool
 	// Supported reports whether this vendor may be enabled here at all.
 	Supported       bool
 	RequiresProfile bool
 }
 
 type LocalEnginesView struct {
-	Revision  uint64
-	Rows      []LocalEngineRow
-	Detected  bool
-	Detecting bool
+	Revision         uint64
+	Rows             []LocalEngineRow
+	Installers       []string
+	Detected         bool
+	Detecting        bool
+	InstallingVendor string
+	InstallingMethod string
 }
 
 type LocalEnginesOptions struct {
 	// Detect locates installed CLIs; Probe checks one hand-chosen executable.
 	Detect func(context.Context) []hub.LocalEngineCandidate
-	Probe  func(context.Context, string, string) hub.LocalEngineCandidate
+	// DetectStream optionally reports each CLI as soon as its probe completes.
+	DetectStream func(context.Context, func(hub.LocalEngineCandidate)) []hub.LocalEngineCandidate
+	Probe        func(context.Context, string, string) hub.LocalEngineCandidate
+	// DetectInstallers reports available package managers (mise, npm).
+	DetectInstallers func(context.Context) []string
+	// Install runs an explicit, user-confirmed package manager installation.
+	Install func(context.Context, hub.EngineSpec, string) error
+	// DiscoverModels queries an already-enabled CLI for available model IDs.
+	DiscoverModels func(context.Context, hub.LocalEngine) ([]string, error)
 	// Register makes a saved engine selectable in this process and returns its
 	// route. It may return ErrLocalEngineRestart.
 	Register func(context.Context, hub.LocalEngine) (hub.Target, error)
@@ -69,15 +86,22 @@ type LocalEnginesService struct {
 	store   hub.LocalEnginesStore
 	options LocalEnginesOptions
 
-	mu         sync.Mutex
-	saved      hub.LocalEngines
-	candidates map[string]hub.LocalEngineCandidate
-	active     map[string]hub.Target
-	pending    map[string]string // vendor -> state restart/failed
-	problems   map[string]string
-	detected   bool
-	detecting  bool
-	owner      serialOwner
+	mu                sync.Mutex
+	saved             hub.LocalEngines
+	candidates        map[string]hub.LocalEngineCandidate
+	active            map[string]hub.Target
+	pending           map[string]string // vendor -> state restart/failed
+	problems          map[string]string
+	installers        []string
+	detected          bool
+	detecting         bool
+	detectedVendors   map[string]bool
+	detectingVendors  map[string]bool
+	discoveredModels  map[string][]string
+	discoveringModels map[string]bool
+	installingVendor  string
+	installingMethod  string
+	owner             serialOwner
 }
 
 // NewLocalEnginesService reads the saved set once and registers each enabled
@@ -109,8 +133,14 @@ func NewLocalEnginesService(ctx context.Context, store hub.LocalEnginesStore, op
 	if err = saved.Validate(); err != nil {
 		return nil, err
 	}
-	s := &LocalEnginesService{store: store, options: options, saved: saved.Clone(), candidates: map[string]hub.LocalEngineCandidate{},
-		active: map[string]hub.Target{}, pending: map[string]string{}, problems: map[string]string{}, owner: newSerialOwner(storage.ErrClosed)}
+	s := &LocalEnginesService{
+		store: store, options: options, saved: saved.Clone(),
+		candidates: map[string]hub.LocalEngineCandidate{}, active: map[string]hub.Target{},
+		pending: map[string]string{}, problems: map[string]string{},
+		detectedVendors: map[string]bool{}, detectingVendors: map[string]bool{},
+		discoveredModels: map[string][]string{}, discoveringModels: map[string]bool{},
+		owner: newSerialOwner(storage.ErrClosed),
+	}
 	for _, engine := range saved.Engines {
 		if s.startup(engine.Vendor) {
 			continue
@@ -196,14 +226,50 @@ func (s *LocalEnginesService) EngineName(id string) string {
 	return hub.LocalEngineName(id)
 }
 
+// ActiveVendors returns the enabled and registered local engine IDs in spec order.
+func (s *LocalEnginesService) ActiveVendors() []string {
+	if s == nil {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []string
+	for _, spec := range s.options.Specs {
+		if s.active[spec.ID].EngineID != "" {
+			out = append(out, spec.ID)
+		}
+	}
+	return out
+}
+
 // Snapshot is a cold read for the UI; it never detects or executes anything.
 func (s *LocalEnginesService) Snapshot() LocalEnginesView {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	view := LocalEnginesView{Revision: s.saved.Revision, Detected: s.detected, Detecting: s.detecting}
+	view := LocalEnginesView{
+		Revision:         s.saved.Revision,
+		Installers:       slices.Clone(s.installers),
+		Detected:         s.detected,
+		Detecting:        s.detecting,
+		InstallingVendor: s.installingVendor,
+		InstallingMethod: s.installingMethod,
+	}
 	for _, spec := range s.options.Specs {
 		vendor := spec.ID
-		row := LocalEngineRow{Vendor: vendor, Name: spec.Name, Brand: spec.Brand, RequiresProfile: spec.ProfileDirectory != "", Candidate: s.candidates[vendor], Supported: s.supported(vendor)}
+		row := LocalEngineRow{
+			Vendor:            vendor,
+			Name:              spec.Name,
+			Brand:             spec.Brand,
+			Binary:            spec.Binary,
+			NPMPackage:        spec.NPMPackage,
+			RequiresProfile:   spec.ProfileDirectory != "",
+			Candidate:         s.candidates[vendor],
+			Supported:         s.supported(vendor),
+			Detected:          s.detected || s.detectedVendors[vendor],
+			Detecting:         s.detectingVendors[vendor],
+			DiscoveredModels:  slices.Clone(s.discoveredModels[vendor]),
+			DiscoveringModels: s.discoveringModels[vendor],
+		}
 		if saved, ok := s.saved.Find(vendor); ok {
 			entry := saved
 			row.Saved = &entry
@@ -231,7 +297,8 @@ func (s *LocalEnginesService) Snapshot() LocalEnginesView {
 }
 
 // Detect locates installed CLIs. Only executable paths and `--version` are
-// consulted; no CLI configuration, login or session is read.
+// consulted; no CLI configuration, login or session is read. When DetectStream
+// is supplied, each tool updates its own row independently as soon as it finishes.
 func (s *LocalEnginesService) Detect(ctx context.Context) error {
 	owned, err := s.acquire(ctx)
 	if err != nil {
@@ -240,16 +307,142 @@ func (s *LocalEnginesService) Detect(ctx context.Context) error {
 	defer s.release()
 	s.mu.Lock()
 	s.detecting = true
+	for _, spec := range s.options.Specs {
+		s.detectingVendors[spec.ID] = true
+	}
 	s.mu.Unlock()
-	found := s.options.Detect(owned)
+
+	var installerWG sync.WaitGroup
+	if s.options.DetectInstallers != nil {
+		installerWG.Add(1)
+		go func() {
+			defer installerWG.Done()
+			installers := s.options.DetectInstallers(owned)
+			if owned.Err() != nil {
+				return
+			}
+			s.mu.Lock()
+			s.installers = slices.Clone(installers)
+			s.mu.Unlock()
+		}()
+	}
+
+	var found []hub.LocalEngineCandidate
+	if s.options.DetectStream != nil {
+		found = s.options.DetectStream(owned, func(candidate hub.LocalEngineCandidate) {
+			if owned.Err() != nil || candidate.Vendor == "" {
+				return
+			}
+			s.mu.Lock()
+			s.candidates[candidate.Vendor] = candidate
+			s.detectedVendors[candidate.Vendor] = true
+			delete(s.detectingVendors, candidate.Vendor)
+			s.mu.Unlock()
+		})
+	} else {
+		found = s.options.Detect(owned)
+	}
+	installerWG.Wait()
+
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.detecting = false
+	clear(s.detectingVendors)
+	if owned.Err() != nil {
+		return owned.Err()
+	}
+	for _, candidate := range found {
+		if candidate.Vendor != "" {
+			s.candidates[candidate.Vendor] = candidate
+			s.detectedVendors[candidate.Vendor] = true
+		}
+	}
+	s.detected = true
+	return nil
+}
+
+// RefreshModels queries an already-enabled local CLI for its available models.
+func (s *LocalEnginesService) RefreshModels(ctx context.Context, vendor string) ([]string, error) {
+	if s.options.DiscoverModels == nil {
+		return hub.SuggestedLocalModels(vendor), nil
+	}
+	s.mu.Lock()
+	saved, ok := s.saved.Find(vendor)
+	if !ok {
+		s.mu.Unlock()
+		return nil, errors.New("请先启用该本机工具再获取模型列表")
+	}
+	if s.discoveringModels[vendor] {
+		s.mu.Unlock()
+		return nil, nil
+	}
+	s.discoveringModels[vendor] = true
+	s.mu.Unlock()
+
+	models, err := s.options.DiscoverModels(ctx, saved)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.discoveringModels, vendor)
+	if err != nil {
+		return nil, err
+	}
+	s.discoveredModels[vendor] = slices.Clone(models)
+	return slices.Clone(models), nil
+}
+
+func (s *LocalEnginesService) findSpec(vendor string) (hub.EngineSpec, bool) {
+	for _, spec := range s.options.Specs {
+		if spec.ID == vendor {
+			return spec, true
+		}
+	}
+	return hub.EngineSpec{}, false
+}
+
+// Install runs an explicit user-confirmed mise or npm installation for vendor
+// and re-detects local CLIs on success so the installed tool becomes available.
+func (s *LocalEnginesService) Install(ctx context.Context, vendor, method string) error {
+	if s.options.Install == nil {
+		return errors.New("当前环境未配置工具安装器")
+	}
+	spec, ok := s.findSpec(vendor)
+	if !ok || spec.NPMPackage == "" {
+		return errors.New("此工具不支持自动安装")
+	}
+	if _, _, _, valid := hub.LocalInstallCommand(spec.NPMPackage, method); !valid {
+		return errors.New("不支持的安装方式")
+	}
+	owned, err := s.acquire(ctx)
+	if err != nil {
+		return err
+	}
+	defer s.release()
+	s.mu.Lock()
+	s.installingVendor, s.installingMethod = vendor, method
+	s.mu.Unlock()
+	installErr := s.options.Install(owned, spec, method)
+	var found []hub.LocalEngineCandidate
+	var installers []string
+	if installErr == nil && owned.Err() == nil {
+		found = s.options.Detect(owned)
+		if s.options.DetectInstallers != nil {
+			installers = s.options.DetectInstallers(owned)
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.installingVendor, s.installingMethod = "", ""
+	if installErr != nil {
+		return installErr
+	}
 	if owned.Err() != nil {
 		return owned.Err()
 	}
 	for _, candidate := range found {
 		s.candidates[candidate.Vendor] = candidate
+	}
+	if len(installers) > 0 {
+		s.installers = slices.Clone(installers)
 	}
 	s.detected = true
 	return nil

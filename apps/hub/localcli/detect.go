@@ -112,8 +112,24 @@ func Detect(ctx context.Context, env Environment) []hub.LocalEngineCandidate {
 }
 
 func DetectSpecs(ctx context.Context, env Environment, specs []hub.EngineSpec) []hub.LocalEngineCandidate {
+	return DetectSpecsStream(ctx, env, specs, nil)
+}
+
+// DetectSpecsStream probes each CLI concurrently and invokes onResult for each
+// tool as soon as its own lookup or `--version` finishes, without waiting for
+// slower tools.
+func DetectSpecsStream(ctx context.Context, env Environment, specs []hub.EngineSpec, onResult func(hub.LocalEngineCandidate)) []hub.LocalEngineCandidate {
 	dirs := searchDirectories(ctx, env)
 	out := make([]hub.LocalEngineCandidate, len(specs))
+	var callbackMu sync.Mutex
+	report := func(c hub.LocalEngineCandidate) {
+		if onResult == nil {
+			return
+		}
+		callbackMu.Lock()
+		defer callbackMu.Unlock()
+		onResult(c)
+	}
 	var wg sync.WaitGroup
 	for i, v := range specs {
 		if v.Validate() != nil || v.Binary == "" {
@@ -121,14 +137,18 @@ func DetectSpecs(ctx context.Context, env Environment, specs []hub.EngineSpec) [
 		}
 		command := lookPath(dirs, v.Binary)
 		if command == "" {
-			out[i] = hub.LocalEngineCandidate{Vendor: v.ID, Name: v.Name, Problem: "未找到"}
+			missing := hub.LocalEngineCandidate{Vendor: v.ID, Name: v.Name, Problem: "未找到"}
+			out[i] = missing
+			report(missing)
 			continue
 		}
 		wg.Add(1)
-		go func() {
+		go func(idx int, spec hub.EngineSpec, cmd string) {
 			defer wg.Done()
-			out[i] = probe(ctx, env, dirs, v, command)
-		}()
+			candidate := probe(ctx, env, dirs, spec, cmd)
+			out[idx] = candidate
+			report(candidate)
+		}(i, v, command)
 	}
 	wg.Wait()
 	return out

@@ -116,13 +116,117 @@ type LocalEnginesStore interface {
 type EngineSpec struct {
 	ID, Name, Brand          string
 	Binary, ProfileDirectory string
+	NPMPackage               string
 	Transports               []string
 	NativeHome               bool
 	CodexPolicy              bool
 	ValidateVersion          func(string) error
 }
 
-var engineIDPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
+const (
+	LocalInstallMise = "mise"
+	LocalInstallNPM  = "npm"
+)
+
+var (
+	engineIDPattern   = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
+	npmPackagePattern = regexp.MustCompile(`^(@[a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]{0,127}$`)
+)
+
+// LocalInstallCommand returns the safe, argument-separated executable and args
+// for installing an official npm CLI package with mise or npm.
+func LocalInstallCommand(pkg, method string) (binary string, args []string, display string, ok bool) {
+	if !npmPackagePattern.MatchString(pkg) {
+		return "", nil, "", false
+	}
+	switch method {
+	case LocalInstallMise:
+		args = []string{"use", "-g", "npm:" + pkg}
+		return "mise", args, "mise use -g npm:" + pkg, true
+	case LocalInstallNPM:
+		args = []string{"install", "-g", pkg}
+		return "npm", args, "npm install -g " + pkg, true
+	default:
+		return "", nil, "", false
+	}
+}
+
+// SuggestedLocalModels returns well-known model IDs for a local external engine
+// so users can immediately click to select models even before or without a live
+// CLI model-list query.
+func SuggestedLocalModels(vendor string) []string {
+	switch vendor {
+	case "codex", "codex-acp":
+		return []string{"gpt-5.4", "gpt-5.3-codex", "gpt-5.2-codex", "o3", "o4-mini"}
+	case "claude", "claude-acp":
+		return []string{"sonnet", "opus", "haiku", "claude-sonnet-4-6", "claude-opus-4-6", "claude-haiku-4-5"}
+	case "pi":
+		return []string{"claude-sonnet-4-6", "gpt-5.4", "o3"}
+	case "antigravity", "antigravity-cli":
+		return []string{"gemini-2.5-pro", "gemini-2.5-flash"}
+	default:
+		return nil
+	}
+}
+
+// LocalEngineShortName returns a concise human-readable executor name for UI
+// chips and executor pills (never raw uppercase engine IDs).
+func LocalEngineShortName(engineID string) string {
+	switch engineID {
+	case "alva":
+		return "Alva"
+	case "codex":
+		return "Codex"
+	case "codex-acp":
+		return "Codex ACP"
+	case "claude":
+		return "Claude Code"
+	case "claude-acp":
+		return "Claude ACP"
+	case "pi":
+		return "Pi"
+	case "antigravity":
+		return "Antigravity ACP"
+	case "antigravity-cli":
+		return "Antigravity CLI"
+	default:
+		return LocalEngineName(engineID)
+	}
+}
+
+// LocalEngineAccountGroup maps engines that share the same underlying local
+// subscription/account (e.g. codex + codex-acp both use ~/.codex) to one
+// unified model source group so subscription models are not listed twice.
+func LocalEngineAccountGroup(engineID string) (groupKey, label, brand, defaultName string) {
+	switch engineID {
+	case "codex", "codex-acp":
+		return "local-account:codex", "Codex 订阅", "codex", "Codex 默认"
+	case "claude", "claude-acp":
+		return "local-account:claude", "Claude 订阅", "claude", "Claude 默认"
+	case "pi":
+		return "local-account:pi", "Pi 本地", "pi", "Pi 默认"
+	case "antigravity", "antigravity-cli":
+		return "local-account:antigravity", "Antigravity", "antigravity", "Antigravity 默认"
+	default:
+		name := LocalEngineName(engineID)
+		return "local-account:" + engineID, name, LocalEngineBrand(engineID), name + " 默认"
+	}
+}
+
+// ConnectionCompatibleEngine reports whether an external local engine can
+// execute turns against a saved API connection using the given protocol.
+func ConnectionCompatibleEngine(protocol, engineID string) bool {
+	switch protocol {
+	case "openai_responses", "openai_chat":
+		return engineID == "codex" || engineID == "codex-acp" || engineID == "pi"
+	case "anthropic":
+		return engineID == "claude" || engineID == "claude-acp" || engineID == "pi"
+	case "gemini":
+		return engineID == "pi"
+	default:
+		return false
+	}
+}
 
 func (s EngineSpec) Validate() error {
 	if !engineIDPattern.MatchString(s.ID) || s.ID == "alva" || !localText(s.Name, 128, true) || len(s.Transports) == 0 {
@@ -130,6 +234,9 @@ func (s EngineSpec) Validate() error {
 	}
 	if (s.Binary != "" && !engineIDPattern.MatchString(s.Binary)) || (s.ProfileDirectory != "" && (s.Binary == "" || !filepath.IsLocal(s.ProfileDirectory))) || s.NativeHome && s.ProfileDirectory == "" {
 		return errors.New("invalid local engine probe")
+	}
+	if s.NPMPackage != "" && !npmPackagePattern.MatchString(s.NPMPackage) {
+		return errors.New("invalid local engine npm package")
 	}
 	for _, t := range s.Transports {
 		if !engineIDPattern.MatchString(t) {
