@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -121,7 +122,7 @@ func TestLocalEnginesDetectEnableDisableAndReopen(t *testing.T) {
 	}
 	// A new service over the same store registers the saved choice at start.
 	reopened := newLocalEnginesFixture(t, store, registrar)
-	if len(reopened.Targets()) != 1 || len(registrar.calls) != 2 || registrar.calls[1] != committed.Engines[0] {
+	if len(reopened.Targets()) != 1 || len(registrar.calls) != 2 || !reflect.DeepEqual(registrar.calls[1], committed.Engines[0]) {
 		t.Fatalf("saved choice not registered at start: %+v", registrar.calls)
 	}
 	if err = service.Disable(t.Context(), 2, "codex"); err != nil {
@@ -290,5 +291,63 @@ func TestLocalEngineDisclosureMatchesWhatEachVendorStarts(t *testing.T) {
 		if vendor != "codex" && strings.Contains(text, "默认策略") {
 			t.Fatalf("%s disclosure claims the Codex native policy:\n%s", vendor, text)
 		}
+	}
+}
+
+func TestLocalEnginesSaveModelsExposesConcreteTargetsLive(t *testing.T) {
+	t.Parallel()
+	registrar := &localRegistrar{}
+	store, err := productstore.Open(t.Context(), filepath.Join(t.TempDir(), "product"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	service, err := NewLocalEnginesService(t.Context(), store, LocalEnginesOptions{
+		Detect:    func(context.Context) []hub.LocalEngineCandidate { return localCandidates() },
+		Probe:     func(context.Context, string, string) hub.LocalEngineCandidate { return hub.LocalEngineCandidate{} },
+		Register:  registrar.register,
+		Supported: []string{"codex"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = service.Close(context.Background()) })
+	if err = service.Detect(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err = service.Enable(t.Context(), 1, "codex"); err != nil {
+		t.Fatal(err)
+	}
+	if err = service.SaveModels(t.Context(), 1, "codex", []string{"o3"}); !errors.Is(err, hub.ErrLocalEnginesConflict) {
+		t.Fatalf("stale revision accepted: %v", err)
+	}
+	if err = service.SaveModels(t.Context(), 2, "codex", []string{"engine-default"}); err == nil {
+		t.Fatal("reserved engine-default model accepted")
+	}
+	if err = service.SaveModels(t.Context(), 2, "codex", []string{" gpt-5.4 ", "o3", "gpt-5.4", ""}); err != nil {
+		t.Fatal(err)
+	}
+	targets := service.Targets()
+	if len(targets) != 3 || targets[0].ModelID != "engine-default" || targets[1].ModelID != "gpt-5.4" || targets[2].ModelID != "o3" {
+		t.Fatalf("unexpected concrete local targets: %+v", targets)
+	}
+	for _, target := range targets {
+		if !hub.IsLocalEngineTarget(target) || target.EngineID != "codex" {
+			t.Fatalf("concrete target lost local engine identity: %+v", target)
+		}
+	}
+	// Reload from store: concrete models persist across restarts.
+	reopened, err := NewLocalEnginesService(t.Context(), store, LocalEnginesOptions{
+		Detect:    func(context.Context) []hub.LocalEngineCandidate { return localCandidates() },
+		Probe:     func(context.Context, string, string) hub.LocalEngineCandidate { return hub.LocalEngineCandidate{} },
+		Register:  registrar.register,
+		Supported: []string{"codex"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = reopened.Close(context.Background()) })
+	if got := reopened.Targets(); len(got) != 3 || got[1].ModelID != "gpt-5.4" || got[2].ModelID != "o3" {
+		t.Fatalf("reopened targets lost saved models: %+v", got)
 	}
 }

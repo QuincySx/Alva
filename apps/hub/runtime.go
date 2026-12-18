@@ -808,7 +808,7 @@ func (r *Runtime) attempt(ctx context.Context, active *activeRun, claim *Claim) 
 	} else if optionErr := claim.Attempt.ModelOptions.Validate(); optionErr != nil {
 		executeErr = optionErr
 		failure = engine.FailureStartup
-	} else if (!claim.Attempt.ModelOptions.Generation.Empty() && !descriptor.Config.SupportsGeneration) || (claim.Attempt.ModelOptions.SystemPrompt != "" && !descriptor.Config.SupportsSystemPrompt) || (claim.Attempt.ModelOptions.MaxTurns != 0 && !descriptor.Config.SupportsMaxTurns) {
+	} else if (claim.Attempt.ModelOptions.Generation.HasSampling() && !descriptor.Config.SupportsGeneration) || (claim.Attempt.ModelOptions.Generation.ReasoningEffort != "" && !descriptor.Config.ReasoningEffortSupported()) || (claim.Attempt.ModelOptions.SystemPrompt != "" && !descriptor.Config.SupportsSystemPrompt) || (claim.Attempt.ModelOptions.MaxTurns != 0 && !descriptor.Config.SupportsMaxTurns) {
 		executeErr = fmt.Errorf("%w: engine does not support the admitted model options", engine.ErrUnsupported)
 		failure = engine.FailureStartup
 	} else if !supports(target.Capabilities(), claim.Attempt.Target.RequiredCapabilities) {

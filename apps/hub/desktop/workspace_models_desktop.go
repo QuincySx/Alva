@@ -90,6 +90,9 @@ func workspaceTargetSource(target hub.Target) string {
 	if target.ModelID == "engine-default" {
 		return "本机 Agent"
 	}
+	if hub.IsLocalEngineTarget(target) {
+		return hub.LocalEngineName(target.EngineID) + " · 本机 Agent"
+	}
 	return target.ProviderID + " · " + target.AccountSource
 }
 
@@ -141,9 +144,9 @@ func workspaceModelConnection(target hub.Target) string {
 	if id, ok := hub.ConnectionAccountID(target.AccountSource); ok {
 		return "connection:" + id
 	}
-	if target.ModelID == "engine-default" {
-		// A local CLI runs its own model, so the engine is the identity: two
-		// CLIs with the same account wording never collapse into one row.
+	if hub.IsLocalEngineTarget(target) {
+		// A local CLI runs its own account, so the engine is the grouping identity:
+		// its engine-default route and any explicit concrete models share one source.
 		return "engine:" + target.EngineID + "\x00" + target.AccountSource + "\x00" + target.BillingRoute
 	}
 	return target.ProviderID + "\x00" + target.AccountSource + "\x00" + target.BillingRoute
@@ -172,12 +175,13 @@ func workspaceModelRows(targets []hub.Target, connections []hub.ModelConnection,
 		key, connection := workspaceModelIdentity(target), workspaceModelConnection(target)
 		index, exists := indices[key]
 		if !exists {
+			isLocal := hub.IsLocalEngineTarget(target)
 			rowIcon := "cpu"
-			if target.ModelID == "engine-default" {
+			if isLocal {
 				rowIcon = workspaceBrandIconName(hub.LocalEngineBrand(target.EngineID), "terminal")
 			}
 			row := workspaceModelRow{key: key, connection: connection, name: workspaceTargetLabel(target), model: target.ModelID,
-				source: workspaceTargetSource(target), capabilities: "能力未声明", icon: rowIcon, chosen: -1, local: target.ModelID == "engine-default"}
+				source: workspaceTargetSource(target), capabilities: "能力未声明", icon: rowIcon, chosen: -1, local: isLocal}
 			if entry, ok := metadata[connection]; ok {
 				row.source = names[entry.ID]
 				if model, exists := models[key]; exists {
@@ -196,7 +200,7 @@ func workspaceModelRows(targets []hub.Target, connections []hub.ModelConnection,
 				icon := workspaceBrandIconName(hub.ProtocolBrand(metadata[connection].Protocol), "globe")
 				name := row.source
 				if row.local {
-					name, icon = row.name, row.icon
+					name, icon = hub.LocalEngineName(target.EngineID), row.icon
 				}
 				sources = append(sources, workspaceModelSource{key: connection, name: name, icon: icon})
 				seenSources[connection] = true

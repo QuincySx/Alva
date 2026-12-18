@@ -24,6 +24,8 @@ type localEnginesPane struct {
 	revision     uint64
 	manualVendor string
 	manualPath   string
+	modelDrafts  map[string]*string
+	modelSynced  map[string]string
 	problem      string
 }
 
@@ -105,6 +107,56 @@ func (p *NativePage) disableLocalEngine(vendor string, revision uint64) {
 			v.busy = false
 			if err != nil {
 				v.problem = localEngineError(err)
+			} else {
+				delete(v.modelDrafts, vendor)
+				delete(v.modelSynced, vendor)
+			}
+			p.observeConnections()
+		})
+	}()
+}
+
+func splitLocalModelInput(raw string) []string {
+	return strings.FieldsFunc(raw, func(r rune) bool {
+		return r == ',' || r == '，' || r == ';' || r == '\n' || r == '\r'
+	})
+}
+
+func localEngineModelPlaceholder(vendor string) string {
+	switch vendor {
+	case "codex":
+		return "可选模型（逗号分隔，如 gpt-5.4, o3）"
+	case "claude":
+		return "可选模型（逗号分隔，如 sonnet, opus）"
+	case "pi":
+		return "可选模型（逗号分隔，如 openai/gpt-4o, sonnet）"
+	case "antigravity", "antigravity-cli":
+		return "可选模型（逗号分隔）"
+	default:
+		return "可选模型（逗号分隔）"
+	}
+}
+
+func (p *NativePage) saveLocalEngineModels(vendor string, revision uint64) {
+	v := &p.connections.local
+	if p.Service.LocalEngines == nil || v.busy {
+		return
+	}
+	var raw string
+	if ptr := v.modelDrafts[vendor]; ptr != nil {
+		raw = *ptr
+	}
+	models := splitLocalModelInput(raw)
+	v.busy, v.problem = true, ""
+	go func() {
+		err := p.Service.LocalEngines.SaveModels(p.ctx, revision, vendor, models)
+		p.dispatch(func() {
+			v.busy = false
+			if err != nil {
+				v.problem = localEngineError(err)
+			} else {
+				delete(v.modelDrafts, vendor)
+				delete(v.modelSynced, vendor)
 			}
 			p.observeConnections()
 		})
@@ -223,6 +275,29 @@ func (p *NativePage) buildLocalEngineRow(c *ui.Context, revision uint64, row pro
 				}
 			})
 		})
+		if row.State == product.LocalEngineEnabled && row.Saved != nil {
+			synced := strings.Join(row.Saved.Models, ", ")
+			if v.modelDrafts == nil {
+				v.modelDrafts = make(map[string]*string)
+			}
+			if v.modelSynced == nil {
+				v.modelSynced = make(map[string]string)
+			}
+			draftPtr := v.modelDrafts[row.Vendor]
+			if prev, ok := v.modelSynced[row.Vendor]; !ok || prev != synced || draftPtr == nil {
+				copyVal := synced
+				draftPtr = &copyVal
+				v.modelDrafts[row.Vendor] = draftPtr
+				v.modelSynced[row.Vendor] = synced
+			}
+			ui.Row(c.Key("models")).FillWidth().AlignItems(ui.Center).Gap(theme.Space2).Padding(0, 0, theme.Space2).Children(func() {
+				workspaceControlInput(c, "local-models-"+row.Vendor, draftPtr).Label(row.Name + " models").
+					Placeholder(localEngineModelPlaceholder(row.Vendor)).Grow(1).MinWidth(0).Disabled(v.busy)
+				workspaceControlButton(c, "local-models-save-"+row.Vendor, "保存模型", "secondary", v.busy || *draftPtr == synced).
+					Label("Save " + row.Name + " models").
+					OnClick(func() { p.saveLocalEngineModels(row.Vendor, revision) })
+			})
+		}
 		if showManual {
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(theme.Space2).Padding(0, 0, theme.Space2).Children(func() {
 				workspaceControlInput(c, "local-manual-path", &v.manualPath).Label(row.Name + " executable path").Placeholder("可执行文件的绝对路径").Grow(1).MinWidth(0).Disabled(v.busy)

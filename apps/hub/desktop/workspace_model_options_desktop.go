@@ -146,14 +146,14 @@ func (p *NativePage) buildWorkspaceModelOptions(c *ui.Context, anchor ui.Element
 					effortTitle += " · " + v.effort
 				}
 				ui.Text(c, effortTitle).Label("Model options effort title").FillWidth().FontSize(workspaceFontBody).LineHeight(1.5)
-				generation := false
+				effortSupported := false
 				if row.chosen >= 0 && row.chosen < len(row.routes) {
-					generation = p.workspaceModelConfig(row.routes[row.chosen].EngineID).SupportsGeneration
+					effortSupported = p.workspaceModelConfig(row.routes[row.chosen].EngineID).ReasoningEffortSupported()
 				}
 				optionsProblem := p.workspaceSessionModelOptionsProblem()
 				effort := ui.Row(c.Key("effort")).Label("Model effort segments").Height(36).Padding(4).Gap(4).AlignSelf(ui.Start).
 					AlignItems(ui.Center).Radius(8).Background(workspacePalette(c).subtle).FocusGroup(ui.Horizontal)
-				if generation && optionsProblem != "" {
+				if effortSupported && optionsProblem != "" {
 					effort.Focusable().Description(optionsProblem).Tooltip(optionsProblem)
 				}
 				effort.Children(func() {
@@ -161,7 +161,7 @@ func (p *NativePage) buildWorkspaceModelOptions(c *ui.Context, anchor ui.Element
 						selected := v.effort == choice.value
 						button := ui.ButtonBase(c.Key(choice.label)).Label("Model effort: "+choice.label).Role(ui.RoleRadio).Checked(selected).
 							Height(workspaceIconControlSize).Padding(0, 8).Radius(8).AlignItems(ui.Center).Justify(ui.Center).FocusRing(false).
-							Disabled(!generation || s.saving || p.Service.Connections == nil || optionsProblem != "").
+							Disabled(!effortSupported || s.saving || p.Service.Connections == nil || optionsProblem != "").
 							OnClick(func() { v.effort, v.effortDirty = choice.value, true })
 						color := t.Text
 						if selected {

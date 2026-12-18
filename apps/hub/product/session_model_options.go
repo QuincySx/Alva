@@ -56,7 +56,7 @@ func (s *HubService) SaveSessionModelOptions(ctx context.Context, edit hub.Sessi
 		if err = options.ValidateTarget(edit.Target); err != nil {
 			return hub.SessionModelOptionsSnapshot{}, err
 		}
-		if !options.Generation.Empty() && !descriptor.Config.SupportsGeneration || options.SystemPrompt != "" && !descriptor.Config.SupportsSystemPrompt || options.MaxTurns != 0 && !descriptor.Config.SupportsMaxTurns {
+		if options.Generation.HasSampling() && !descriptor.Config.SupportsGeneration || options.Generation.ReasoningEffort != "" && !descriptor.Config.ReasoningEffortSupported() || options.SystemPrompt != "" && !descriptor.Config.SupportsSystemPrompt || options.MaxTurns != 0 && !descriptor.Config.SupportsMaxTurns {
 			return hub.SessionModelOptionsSnapshot{}, engine.ErrUnsupported
 		}
 	}

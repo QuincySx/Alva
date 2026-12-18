@@ -397,7 +397,7 @@ func (p *NativePage) buildWorkspaceModelDefaults(c *ui.Context) {
 			if effort == "" {
 				effort = "沿用 Agent"
 			}
-			workspaceControlSelect(c, "reasoning", &effort, []string{"沿用 Agent", "none", "minimal", "low", "medium", "high", "xhigh", "max"}).Label("Model reasoning effort").FillWidth().Disabled(s.saving || !config.SupportsGeneration).OnChange(func() {
+			workspaceControlSelect(c, "reasoning", &effort, []string{"沿用 Agent", "none", "minimal", "low", "medium", "high", "xhigh", "max"}).Label("Model reasoning effort").FillWidth().Disabled(s.saving || !config.ReasoningEffortSupported()).OnChange(func() {
 				v.effort = effort
 				if effort == "沿用 Agent" {
 					v.effort = ""

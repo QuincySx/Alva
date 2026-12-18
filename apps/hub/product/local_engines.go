@@ -160,6 +160,8 @@ func (s *LocalEnginesService) activate(ctx context.Context, engine hub.LocalEngi
 
 // Targets are the live routes of enabled local engines, appended to
 // AvailableTargets so the model picker and Send validation see them.
+// Each active vendor always exposes its engine-default route, followed by any
+// explicit concrete models saved for that vendor.
 func (s *LocalEnginesService) Targets() []hub.Target {
 	if s == nil {
 		return nil
@@ -169,8 +171,17 @@ func (s *LocalEnginesService) Targets() []hub.Target {
 	var out []hub.Target
 	for _, spec := range s.options.Specs {
 		vendor := spec.ID
-		if target, ok := s.active[vendor]; ok {
-			out = append(out, target)
+		target, ok := s.active[vendor]
+		if !ok {
+			continue
+		}
+		out = append(out, target)
+		if saved, exists := s.saved.Find(vendor); exists {
+			for _, modelID := range saved.Models {
+				concrete := target
+				concrete.ModelID = modelID
+				out = append(out, concrete)
+			}
 		}
 	}
 	return out
@@ -357,6 +368,47 @@ func (s *LocalEnginesService) Disable(ctx context.Context, expected uint64, vend
 	delete(s.active, vendor)
 	delete(s.pending, vendor)
 	delete(s.problems, vendor)
+	return nil
+}
+
+// SaveModels updates the optional explicit concrete model IDs for an already
+// enabled local engine. Changes take effect immediately without restarting the
+// engine adapter because the registered executable, transport and profile stay
+// unchanged.
+func (s *LocalEnginesService) SaveModels(ctx context.Context, expected uint64, vendor string, models []string) error {
+	owned, err := s.acquire(ctx)
+	if err != nil {
+		return err
+	}
+	defer s.release()
+	normalized, err := hub.NormalizeLocalModels(models)
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	saved := s.saved.Clone()
+	s.mu.Unlock()
+	if saved.Revision != expected {
+		return hub.ErrLocalEnginesConflict
+	}
+	found := false
+	for i := range saved.Engines {
+		if saved.Engines[i].Vendor == vendor {
+			saved.Engines[i].Models = normalized
+			found = true
+			break
+		}
+	}
+	if !found {
+		return hub.ErrNotFound
+	}
+	committed, err := s.store.SaveLocalEngines(owned, expected, saved.Engines)
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	s.saved = committed.Clone()
+	s.mu.Unlock()
 	return nil
 }
 

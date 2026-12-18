@@ -17,6 +17,9 @@ var ErrLocalEnginesConflict = errors.New("local engine settings changed; reload 
 // MaxLocalEngines bounds the size of the persisted application record.
 const MaxLocalEngines = 64
 
+// MaxLocalEngineModels bounds optional concrete model IDs stored per local engine.
+const MaxLocalEngineModels = 32
+
 // LocalEngine is one locally installed Agent CLI the user explicitly chose to
 // use with its own local account. It records where the executable is and the
 // PATH it needs to run; the CLI alone reads ConfigDirectory. No credential,
@@ -34,9 +37,48 @@ type LocalEngine struct {
 	// reads it; Alva checks that it exists.
 	ConfigDirectory     string `json:"config_directory,omitempty"`
 	Transport           string `json:"transport"`
-	CodexSandbox        string `json:"codex_sandbox,omitempty"`
-	CodexApprovalPolicy string `json:"codex_approval_policy,omitempty"`
-	EnabledAt           int64  `json:"enabled_at"`
+	CodexSandbox        string   `json:"codex_sandbox,omitempty"`
+	CodexApprovalPolicy string   `json:"codex_approval_policy,omitempty"`
+	// Models are optional explicit model IDs offered beside engine-default.
+	Models    []string `json:"models,omitempty"`
+	EnabledAt int64    `json:"enabled_at"`
+}
+
+// IsLocalEngineTarget reports whether t routes through a local external CLI
+// engine (either its engine-default route or an explicit concrete model ID).
+func IsLocalEngineTarget(t Target) bool {
+	return t.EngineID != "" && t.EngineID != "alva" && t.ProviderID == "engine-default"
+}
+
+// NormalizeLocalModels trims, deduplicates, and validates user-entered model IDs
+// for a local external CLI engine.
+func NormalizeLocalModels(models []string) ([]string, error) {
+	if len(models) == 0 {
+		return nil, nil
+	}
+	out := make([]string, 0, len(models))
+	seen := make(map[string]bool, len(models))
+	for _, raw := range models {
+		id := strings.TrimSpace(raw)
+		if id == "" {
+			continue
+		}
+		if id == "engine-default" || !localText(id, 256, true) {
+			return nil, fmt.Errorf("invalid local engine model %q", id)
+		}
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		out = append(out, id)
+		if len(out) > MaxLocalEngineModels {
+			return nil, errors.New("local engine model limit exceeded")
+		}
+	}
+	if len(out) == 0 {
+		return nil, nil
+	}
+	return out, nil
 }
 
 // LocalEngines is the committed application-level set with a positive CAS revision.
@@ -183,6 +225,16 @@ func (e LocalEngine) Validate() error {
 	if !localText(e.Version, 512, false) || e.EnabledAt < 0 {
 		return errors.New("invalid local engine display facts")
 	}
+	if len(e.Models) > MaxLocalEngineModels {
+		return errors.New("local engine model limit exceeded")
+	}
+	seenModels := make(map[string]bool, len(e.Models))
+	for _, id := range e.Models {
+		if id != strings.TrimSpace(id) || id == "engine-default" || !localText(id, 256, true) || seenModels[id] {
+			return errors.New("invalid or duplicate local engine model")
+		}
+		seenModels[id] = true
+	}
 	if spec, ok := engineSpec(e.Vendor); ok {
 		return spec.ValidateLocal(e)
 	}
@@ -244,6 +296,11 @@ func (l LocalEngines) Find(vendor string) (LocalEngine, bool) {
 
 func (l LocalEngines) Clone() LocalEngines {
 	l.Engines = append([]LocalEngine(nil), l.Engines...)
+	for i := range l.Engines {
+		if l.Engines[i].Models != nil {
+			l.Engines[i].Models = append([]string(nil), l.Engines[i].Models...)
+		}
+	}
 	return l
 }
 

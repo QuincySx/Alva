@@ -9,6 +9,7 @@ import (
 
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/apps/hub/product"
+	"github.com/QuincySx/Alva/integration/engine"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -514,5 +515,72 @@ func TestConnectionSourcesLocalAgentAccountReusesTheConfirmation(t *testing.T) {
 	tester.Frame()
 	if _, ok := tester.Find("Use local Codex account"); ok || !tester.HasText("已启用") {
 		t.Fatal("enabled CLI offered again in the account source")
+	}
+}
+
+func TestLocalEngineModelsAppearInPickerAndSupportEffort(t *testing.T) {
+	s, _ := connectionsFixture(t)
+	if err := s.Runtime.RegisterDescriptor("codex", engine.Descriptor{
+		Runtime: &settingsRunningEngine{},
+		Config:  engine.ConfigSurface{ProviderProtocol: "native", SupportsReasoningEffort: true},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	fake := &uiLocalEngines{found: []hub.LocalEngineCandidate{
+		{Vendor: "codex", Name: "Codex", Command: "/opt/homebrew/bin/codex", Version: "codex-cli 0.169.0", Path: "/opt/homebrew/bin:/usr/bin:/bin", ConfigDirectory: "/Users/someone/.codex"},
+	}}
+	fake.install(t, s)
+	p := NewNativePage(s)
+	tester := openConnectionTestPage(t, p, 1240, 850)
+	settleLocalEngines(t, p, tester)
+	connectionClick(t, tester, "Use local Codex account")
+	tester.Frame()
+	connectionClick(t, tester, "Confirm local engine")
+	waitWorkspace(t, p, tester, func() bool { return !p.connections.local.busy && p.connections.local.confirm == "" })
+	tester.Frame()
+
+	connectionType(t, tester, "Codex models", "gpt-5.4, o3")
+	tester.Frame()
+	connectionClick(t, tester, "Save Codex models")
+	waitWorkspace(t, p, tester, func() bool { return !p.connections.local.busy && len(s.LocalEngines.Targets()) == 3 })
+
+	picker := NewNativePage(s)
+	pickerTester := ui.NewTester(func(c *ui.Context) {
+		c.DisableAnimations()
+		picker.Build(c)
+	}, 1240, 850)
+	connectionClick(t, pickerTester, "Agent and model")
+	pickerTester.Frame()
+	for _, label := range []string{"Use codex · engine-default", "Use codex · gpt-5.4", "Use codex · o3", "Filter models: Codex"} {
+		if _, ok := pickerTester.Find(label); !ok {
+			t.Fatalf("model picker missing %q: %q", label, pickerTester.Texts())
+		}
+	}
+	connectionClick(t, pickerTester, "Model options: gpt-5.4")
+	pickerTester.Frame()
+	connectionClick(t, pickerTester, "Model effort: 高")
+	pickerTester.Frame()
+	if picker.composer.modelPicker.inlineOptions.effort != "high" {
+		t.Fatalf("expected Codex inline effort to be selectable, got %q", picker.composer.modelPicker.inlineOptions.effort)
+	}
+	connectionClick(t, pickerTester, "Edit model defaults: gpt-5.4")
+	pickerTester.Frame()
+	connectionClick(t, pickerTester, "Save model defaults")
+	waitWorkspace(t, picker, pickerTester, func() bool { return !picker.composer.modelPicker.saving && !picker.composer.modelPicker.defaults.open })
+	if picker.composer.modelPicker.defaults.problem != "" {
+		t.Fatalf("save Codex model defaults failed: %q", picker.composer.modelPicker.defaults.problem)
+	}
+	var gpt54 hub.Target
+	for _, target := range s.LocalEngines.Targets() {
+		if target.EngineID == "codex" && target.ModelID == "gpt-5.4" {
+			gpt54 = target
+		}
+	}
+	if gpt54.ModelID != "gpt-5.4" {
+		t.Fatalf("expected codex gpt-5.4 target in local engines: %+v", s.LocalEngines.Targets())
+	}
+	saved := s.Connections.ModelPreference(gpt54)
+	if saved.Options.Generation.ReasoningEffort != "high" {
+		t.Fatalf("expected saved Codex gpt-5.4 reasoning effort high, got %+v", saved)
 	}
 }
