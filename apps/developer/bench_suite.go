@@ -555,6 +555,40 @@ func gradeBenchTask(ctx context.Context, cfg BenchSuiteConfig, spec BenchTaskSpe
 		gradeTarget = root
 	)
 
+	// Stage hidden grader inputs only after the agent has finished.
+	var overlaySource, overlayName string
+	switch {
+	case spec.GraderKind == "docker-node-test":
+		overlaySource, overlayName = spec.GraderPath, "test"
+	case spec.GraderKind == "docker-pytest" && spec.ID == "cancel-async-tasks":
+		overlaySource, overlayName = filepath.Join(spec.FixtureDir, "test.py"), "test.py"
+		if !regularFileExists(overlaySource) {
+			result.GraderStatus = "error"
+			result.Error = fmt.Sprintf("missing regular grader fixture: %s", overlaySource)
+			return
+		}
+	}
+	if overlayName != "" {
+		gradeCopy, err := os.MkdirTemp("", "alva-bench-grade-")
+		if err != nil {
+			result.GraderStatus = "error"
+			result.Error = fmt.Sprintf("create grade copy: %v", err)
+			return
+		}
+		defer os.RemoveAll(gradeCopy)
+		if err := copyTreeNoSymlinks(root, gradeCopy); err != nil {
+			result.GraderStatus = "error"
+			result.Error = fmt.Sprintf("copy workspace for grading: %v", err)
+			return
+		}
+		if err := copyTreeNoSymlinks(overlaySource, filepath.Join(gradeCopy, overlayName)); err != nil {
+			result.GraderStatus = "error"
+			result.Error = fmt.Sprintf("stage %s for grading: %v", overlayName, err)
+			return
+		}
+		gradeTarget = gradeCopy
+	}
+
 	switch spec.GraderKind {
 	case "docker-python", "docker-browser":
 		image = benchPytestImage
@@ -572,25 +606,6 @@ func gradeBenchTask(ctx context.Context, cfg BenchSuiteConfig, spec BenchTaskSpe
 			cmdArgs = []string{"python", "/checker.py", "/work"}
 		}
 	case "docker-node-test":
-		// Overlay hidden_tests into a temporary grading copy so we never mutate the workspace.
-		gradeCopy, err := os.MkdirTemp("", "alva-bench-grade-")
-		if err != nil {
-			result.GraderStatus = "error"
-			result.Error = fmt.Sprintf("create grade copy: %v", err)
-			return
-		}
-		defer os.RemoveAll(gradeCopy)
-		if err := copyTreeNoSymlinks(root, gradeCopy); err != nil {
-			result.GraderStatus = "error"
-			result.Error = fmt.Sprintf("copy workspace for grading: %v", err)
-			return
-		}
-		if err := copyTreeNoSymlinks(spec.GraderPath, filepath.Join(gradeCopy, "test")); err != nil {
-			result.GraderStatus = "error"
-			result.Error = fmt.Sprintf("overlay hidden_tests: %v", err)
-			return
-		}
-		gradeTarget = gradeCopy
 		image = benchNodeImage
 		mountArgs = []string{"-v", gradeTarget + ":/work:ro"}
 		cmdArgs = []string{"node", "--test"}
@@ -598,7 +613,7 @@ func gradeBenchTask(ctx context.Context, cfg BenchSuiteConfig, spec BenchTaskSpe
 		workDir = "/app"
 		image = benchPytestImage
 		mountArgs = []string{
-			"-v", root + ":/app:ro",
+			"-v", gradeTarget + ":/app:ro",
 			"-v", spec.GraderPath + ":/tests/test_outputs.py:ro",
 		}
 		cmdArgs = []string{"python", "-m", "pytest", "-p", "no:cacheprovider", "-q", "/tests/test_outputs.py"}
@@ -637,7 +652,7 @@ func gradeBenchTask(ctx context.Context, cfg BenchSuiteConfig, spec BenchTaskSpe
 	logText := out.String()
 	result.GraderLog = truncateUTF8(logText, defaultGraderLogLimit)
 	checks, passed, total := parseGraderLogChecks(logText)
-	if len(checks) > 0 {
+	if total > 0 {
 		result.Checks = checks
 		result.ChecksPassed = passed
 		result.ChecksTotal = total
@@ -645,7 +660,7 @@ func gradeBenchTask(ctx context.Context, cfg BenchSuiteConfig, spec BenchTaskSpe
 
 	if err == nil {
 		result.GraderStatus = "passed"
-		if len(result.Checks) == 0 {
+		if result.ChecksTotal == 0 {
 			result.Checks = []BenchCheckResult{{Name: "verifier_exit_0", Status: "passed"}}
 			result.ChecksPassed = 1
 			result.ChecksTotal = 1
@@ -655,7 +670,7 @@ func gradeBenchTask(ctx context.Context, cfg BenchSuiteConfig, spec BenchTaskSpe
 	var exitErr *exec.ExitError
 	if errors.As(err, &exitErr) && exitErr.ExitCode() == 1 {
 		result.GraderStatus = "failed"
-		if len(result.Checks) == 0 {
+		if result.ChecksTotal == 0 {
 			result.Checks = []BenchCheckResult{{Name: "verifier_exit_1", Status: "failed", Finding: "verifier returned exit code 1"}}
 			result.ChecksTotal = 1
 		}
@@ -670,6 +685,7 @@ var (
 	reWordCheck    = regexp.MustCompile(`^\s*(PASS|FAIL)\s+(.+)$`)
 	reNodeCheck    = regexp.MustCompile(`^\s*(ok|not ok)\s+\d+\s+-\s+(.+)$`)
 	reScoreLine    = regexp.MustCompile(`(?i)(?:score|passed|result)[^0-9]*(\d+)\s*/\s*(\d+)`)
+	reChecksPassed = regexp.MustCompile(`^(\d+)/(\d+) checks passed$`)
 )
 
 func parseGraderLogChecks(logText string) ([]BenchCheckResult, int, int) {
@@ -677,7 +693,33 @@ func parseGraderLogChecks(logText string) ([]BenchCheckResult, int, int) {
 	var summaryChecks []BenchCheckResult
 	passed := 0
 	summaryPassed := 0
+	footerPassed, footerTotal := 0, 0
+	failureList := false
+	listedFailures := 0
 	for _, line := range strings.Split(logText, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if footerTotal > 0 {
+			if trimmed == "FAIL" {
+				failureList = true
+			} else if failureList && listedFailures < footerTotal-footerPassed {
+				if item, ok := strings.CutPrefix(line, "- "); ok {
+					name, finding, ok := strings.Cut(strings.TrimSpace(item), ": ")
+					if ok && name != "" {
+						checks = append(checks, BenchCheckResult{Name: name, Status: "failed", Finding: finding})
+						listedFailures++
+					}
+				}
+			}
+			continue
+		}
+		if m := reChecksPassed.FindStringSubmatch(trimmed); m != nil {
+			p, ep := strconv.Atoi(m[1])
+			n, en := strconv.Atoi(m[2])
+			if ep == nil && en == nil && n > 0 && p <= n {
+				footerPassed, footerTotal = p, n
+				continue
+			}
+		}
 		if m := reBracketCheck.FindStringSubmatch(line); m != nil {
 			st := "failed"
 			if m[1] == "PASS" || m[1] == "OK" {
@@ -705,7 +747,6 @@ func parseGraderLogChecks(logText string) ([]BenchCheckResult, int, int) {
 			checks = append(checks, BenchCheckResult{Name: strings.TrimSpace(m[2]), Status: st})
 			continue
 		}
-		trimmed := strings.TrimSpace(line)
 		if strings.HasPrefix(trimmed, "PASS:") || strings.HasPrefix(trimmed, "FAIL:") {
 			st := "failed"
 			if strings.HasPrefix(trimmed, "PASS:") {
@@ -715,6 +756,9 @@ func parseGraderLogChecks(logText string) ([]BenchCheckResult, int, int) {
 			name := strings.TrimSpace(trimmed[5:])
 			summaryChecks = append(summaryChecks, BenchCheckResult{Name: name, Status: st})
 		}
+	}
+	if footerTotal > 0 {
+		return checks, footerPassed, footerTotal
 	}
 	if len(checks) > 0 {
 		return checks, passed, len(checks)
@@ -991,10 +1035,10 @@ type piBenchCallItem struct {
 }
 
 type piBenchUsage struct {
-	PromptTokens            int `json:"prompt_tokens"`
-	CompletionTokens        int `json:"completion_tokens"`
-	TotalTokens             int `json:"total_tokens"`
-	PromptTokensDetails     *struct {
+	PromptTokens        int `json:"prompt_tokens"`
+	CompletionTokens    int `json:"completion_tokens"`
+	TotalTokens         int `json:"total_tokens"`
+	PromptTokensDetails *struct {
 		CachedTokens int `json:"cached_tokens"`
 	} `json:"prompt_tokens_details"`
 	CompletionTokensDetails *struct {

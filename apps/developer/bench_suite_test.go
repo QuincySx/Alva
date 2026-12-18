@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -111,6 +112,69 @@ func TestRunBenchSuiteBuiltInT06EndToEndWhiteBox(t *testing.T) {
 	}
 	if loaded.Tasks[0].TaskID != "T06" || loaded.Summary.Passed != 1 {
 		t.Fatalf("roundtrip mismatch: %+v", loaded.Summary)
+	}
+}
+
+func TestCancelAsyncGraderStagesPrivateFixture(t *testing.T) {
+	workspace, fixtures, bin := t.TempDir(), t.TempDir(), t.TempDir()
+	write := func(path, data string, mode os.FileMode) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(data), mode); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(filepath.Join(workspace, "run.py"), "submission", 0644)
+	write(filepath.Join(workspace, "test.py"), "agent file", 0644)
+	write(filepath.Join(fixtures, "test.py"), "grader helper", 0644)
+	write(filepath.Join(bin, "docker"), `#!/bin/sh
+for arg do
+  case "$arg" in
+    *:/app:ro)
+      dir=${arg%:/app:ro}
+      test "$(cat "$dir/run.py")" = submission && test "$(cat "$dir/test.py")" = 'grader helper'
+      exit $?
+      ;;
+  esac
+done
+exit 2
+`, 0755)
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	spec := BenchTaskSpec{ID: "cancel-async-tasks", FixtureDir: fixtures, GraderKind: "docker-pytest", GraderPath: filepath.Join(fixtures, "test_outputs.py")}
+	cfg := BenchSuiteConfig{GraderDocker: true, GraderTimeout: 5 * time.Second}
+	var result BenchTaskResult
+	gradeBenchTask(t.Context(), cfg, spec, workspace, &result)
+	body, err := os.ReadFile(filepath.Join(workspace, "test.py"))
+	if result.GraderStatus != "passed" || err != nil || string(body) != "agent file" {
+		t.Fatalf("grader=%s error=%s workspace=%q read=%v", result.GraderStatus, result.Error, body, err)
+	}
+	if err := os.Remove(filepath.Join(fixtures, "test.py")); err != nil {
+		t.Fatal(err)
+	}
+	result = BenchTaskResult{}
+	gradeBenchTask(t.Context(), cfg, spec, workspace, &result)
+	if result.GraderStatus != "error" || !strings.Contains(result.Error, "test.py") {
+		t.Fatalf("missing fixture reported as %+v", result)
+	}
+}
+
+func TestQueueGraderIncludesFailuresFromFooter(t *testing.T) {
+	log := "PASS enqueue\n1/3 checks passed\nFAIL\n- recovery: AssertionError: stale state\n    PASS nested output\n- retry: ValueError: attempt\n"
+	checks, passed, total := parseGraderLogChecks(log)
+	if passed != 1 || total != 3 || len(checks) != 3 || checks[1].Name != "recovery" || checks[1].Finding != "AssertionError: stale state" || checks[1].Status != "failed" || checks[2].Name != "retry" {
+		t.Fatalf("score=%d/%d checks=%+v", passed, total, checks)
+	}
+	for _, tc := range []struct {
+		log                  string
+		passed, total, named int
+	}{
+		{"0/10 checks passed\nFAIL\n", 0, 10, 0},
+		{"PASS enqueue\n1/1 checks passed\nPASS: queue contract satisfied\n", 1, 1, 1},
+		{"Score: 2/5\n", 2, 5, 0},
+	} {
+		checks, passed, total := parseGraderLogChecks(tc.log)
+		if passed != tc.passed || total != tc.total || len(checks) != tc.named {
+			t.Errorf("%q: score=%d/%d checks=%+v", tc.log, passed, total, checks)
+		}
 	}
 }
 
