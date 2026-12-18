@@ -139,7 +139,7 @@ func formatBytes(n int64) string {
 }
 
 func (p *NativePage) buildDataDirectoryGroup(c *ui.Context) {
-	settingsGroup(c, "data-directory", "数据目录", "会话、设置和本地记录保存在这里。授权凭据保存在系统钥匙串。", func() {
+	settingsGroup(c, "data-directory", "数据目录", "会话、设置、连接密钥和本地记录保存在这里（仅当前用户可读）；MCP 远程授权令牌保存在系统钥匙串。", func() {
 		directory := p.Service.DataDirectory
 		if directory == "" {
 			kit.Text(c, "当前应用未声明数据目录。", kit.TextProps{Tone: kit.ToneSecondary, Key: "directory"})
