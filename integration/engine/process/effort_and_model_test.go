@@ -106,6 +106,13 @@ func TestAgyACPSetModelAndEffortFixture(t *testing.T) {
 			})
 		case "session/new":
 			reply(frame.ID, map[string]any{"sessionId": "agy-model-1"})
+		case "session/resume":
+			var params struct {
+				SessionID string `json:"sessionId"`
+			}
+			_ = json.Unmarshal(frame.Params, &params)
+			calls = append(calls, map[string]any{"method": frame.Method, "params": map[string]any{"sessionId": params.SessionID}})
+			reply(frame.ID, map[string]any{"sessionId": params.SessionID})
 		case "session/set_model", "session/set_config_option":
 			var params map[string]any
 			_ = json.Unmarshal(frame.Params, &params)
@@ -183,5 +190,115 @@ func TestAgyACPSetsModelAndThoughtLevelBeforePrompt(t *testing.T) {
 	if len(calls) != 2 || calls[0].Method != "session/set_model" || calls[0].Params["modelId"] != "gemini-3-pro" ||
 		calls[1].Method != "session/set_config_option" || calls[1].Params["configId"] != "thought_level" || calls[1].Params["value"] != "high" {
 		t.Fatalf("unexpected ACP model/effort calls: %+v", calls)
+	}
+}
+
+func TestCodexAndClaudeACPSetsConfigOptionsBeforePrompt(t *testing.T) {
+	t.Parallel()
+	bin, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		vendor        string
+		model         string
+		effort        string
+		wantEffortID  string
+		wantEffortVal string
+	}{
+		{vendor: "codex-acp", model: "gpt-5.4", effort: "xhigh", wantEffortID: "reasoning_effort", wantEffortVal: "xhigh"},
+		{vendor: "claude-acp", model: "claude-opus-4-6", effort: "xhigh", wantEffortID: "effort", wantEffortVal: "max"},
+	} {
+		t.Run(tc.vendor, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			callsFile := filepath.Join(dir, "calls.json")
+			store, err := bindings.Open(t.Context(), filepath.Join(dir, "bindings"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			a, err := New(Config{
+				Bindings:           store,
+				Vendor:             tc.vendor,
+				Command:            bin,
+				PrefixArgs:         []string{"-test.run=^TestAgyACPSetModelAndEffortFixture$"},
+				Transport:          "acp",
+				StateDirectory:     filepath.Join(dir, "state"),
+				ApprovedHostAccess: true,
+				Env: map[string]string{
+					"ALVA_AGY_MODEL_FIXTURE": "1",
+					"ALVA_AGY_CALLS_FILE":    callsFile,
+				},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() {
+				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+				defer cancel()
+				_ = a.Close(ctx)
+			}()
+			if !a.Descriptor().Config.SupportsReasoningEffort || a.Descriptor().Config.SupportsGeneration {
+				t.Fatalf("unexpected %s config surface: %+v", tc.vendor, a.Descriptor().Config)
+			}
+			if tc.vendor == "claude-acp" {
+				err = a.Execute(t.Context(), engine.Request{
+					OwnerID:    "owner-" + tc.vendor,
+					Workspace:  dir,
+					Prompt:     "hello",
+					Generation: engine.GenerationOptions{ReasoningEffort: "none"},
+				}, func(engine.Event) error { return nil })
+				if !errors.Is(err, engine.ErrUnsupported) {
+					t.Fatalf("expected claude-acp to reject reasoning effort none, got %v", err)
+				}
+			}
+			err = a.Execute(t.Context(), engine.Request{
+				OwnerID:    "owner-" + tc.vendor,
+				Workspace:  dir,
+				Model:      tc.model,
+				Prompt:     "hello",
+				Generation: engine.GenerationOptions{ReasoningEffort: tc.effort},
+			}, func(engine.Event) error { return nil })
+			if err != nil {
+				t.Fatal(err)
+			}
+			raw, err := os.ReadFile(callsFile)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var calls []struct {
+				Method string            `json:"method"`
+				Params map[string]string `json:"params"`
+			}
+			if err := json.Unmarshal(raw, &calls); err != nil {
+				t.Fatal(err)
+			}
+			if len(calls) != 2 ||
+				calls[0].Method != "session/set_config_option" || calls[0].Params["configId"] != "model" || calls[0].Params["value"] != tc.model ||
+				calls[1].Method != "session/set_config_option" || calls[1].Params["configId"] != tc.wantEffortID || calls[1].Params["value"] != tc.wantEffortVal {
+				t.Fatalf("%s unexpected ACP calls: %+v", tc.vendor, calls)
+			}
+			// Verify session/resume works cleanly too.
+			err = a.Execute(t.Context(), engine.Request{
+				OwnerID:       "owner-" + tc.vendor,
+				Workspace:     dir,
+				ResumeSession: "agy-model-1",
+				Prompt:        "follow-up",
+			}, func(engine.Event) error { return nil })
+			if err != nil {
+				t.Fatalf("%s resume failed: %v", tc.vendor, err)
+			}
+			raw, err = os.ReadFile(callsFile)
+			if err != nil {
+				t.Fatal(err)
+			}
+			calls = nil
+			if err := json.Unmarshal(raw, &calls); err != nil {
+				t.Fatal(err)
+			}
+			if len(calls) != 1 || calls[0].Method != "session/resume" || calls[0].Params["sessionId"] != "agy-model-1" {
+				t.Fatalf("%s unexpected resume calls: %+v", tc.vendor, calls)
+			}
+		})
 	}
 }

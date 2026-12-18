@@ -48,7 +48,7 @@ func fixedEnvironment(home, login string, known ...string) Environment {
 func TestDetectRunsNodeScriptCLIUnderLoginPathAndRecordsThatPath(t *testing.T) {
 	home, cliDir, nodeDir := nodeScriptFixture(t)
 	found := Detect(t.Context(), fixedEnvironment(home, nodeDir, cliDir))
-	if len(found) != 5 || found[0].Vendor != "codex" || found[1].Vendor != "claude" || found[2].Vendor != "pi" || found[3].Vendor != "antigravity" || found[4].Vendor != "antigravity-cli" {
+	if len(found) != 7 || found[0].Vendor != "codex" || found[1].Vendor != "codex-acp" || found[2].Vendor != "claude" || found[3].Vendor != "claude-acp" || found[4].Vendor != "pi" || found[5].Vendor != "antigravity" || found[6].Vendor != "antigravity-cli" {
 		t.Fatalf("one candidate per vendor in order: %+v", found)
 	}
 	codex := found[0]
@@ -104,10 +104,12 @@ func TestDetectKeepsShimPathAndSkipsMissingConfigDirectory(t *testing.T) {
 func TestDetectReportsClaudeAndPiAccountDirectoriesWithoutOpeningThem(t *testing.T) {
 	root := t.TempDir()
 	home, bin := filepath.Join(root, "home"), filepath.Join(root, "bin")
+	writeExecutable(t, filepath.Join(bin, "codex-acp"), "#!/bin/sh\necho '@agentclientprotocol/codex-acp 2.16.1'\n")
 	writeExecutable(t, filepath.Join(bin, "claude"), "#!/bin/sh\necho '2.1.325 (Claude Code)'\n")
+	writeExecutable(t, filepath.Join(bin, "claude-agent-acp"), "#!/bin/sh\necho '0.118.1'\n")
 	writeExecutable(t, filepath.Join(bin, "pi"), "#!/bin/sh\necho '1.5.2'\n")
 	writeExecutable(t, filepath.Join(bin, "agy"), "#!/bin/sh\necho '1.5.20'\n")
-	for _, dir := range []string{filepath.Join(home, ".claude"), filepath.Join(home, ".pi", "agent"), filepath.Join(home, ".gemini", "antigravity-cli")} {
+	for _, dir := range []string{filepath.Join(home, ".codex"), filepath.Join(home, ".claude"), filepath.Join(home, ".pi", "agent"), filepath.Join(home, ".gemini", "antigravity-cli")} {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			t.Fatal(err)
 		}
@@ -118,9 +120,15 @@ func TestDetectReportsClaudeAndPiAccountDirectoriesWithoutOpeningThem(t *testing
 		t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
 	}
 	found := Detect(t.Context(), fixedEnvironment(home, "", bin))
-	claude, pi, agyACP, agyCLI := found[1], found[2], found[3], found[4]
+	codexACP, claude, claudeACP, pi, agyACP, agyCLI := found[1], found[2], found[3], found[4], found[5], found[6]
+	if !codexACP.Usable() || codexACP.Version != "@agentclientprotocol/codex-acp 2.16.1" || codexACP.ConfigDirectory != filepath.Join(home, ".codex") {
+		t.Fatalf("Codex ACP account location: %+v", codexACP)
+	}
 	if !claude.Usable() || claude.Version != "2.1.325 (Claude Code)" || claude.ConfigDirectory != filepath.Join(home, ".claude") {
 		t.Fatalf("Claude Code account location: %+v", claude)
+	}
+	if !claudeACP.Usable() || claudeACP.Version != "0.118.1" || claudeACP.ConfigDirectory != filepath.Join(home, ".claude") {
+		t.Fatalf("Claude ACP account location: %+v", claudeACP)
 	}
 	if !pi.Usable() || pi.Version != "1.5.2" || pi.ConfigDirectory != filepath.Join(home, ".pi", "agent") {
 		t.Fatalf("Pi account location: %+v", pi)

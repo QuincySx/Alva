@@ -37,10 +37,10 @@ func (v ModelOptions) ValidateTarget(target Target) error {
 	if err := v.Validate(); err != nil {
 		return err
 	}
-	if (target.EngineID == "claude" || target.EngineID == "codex" || target.EngineID == "pi" || target.EngineID == "antigravity" || target.EngineID == "antigravity-cli") && v.Generation.HasSampling() {
+	if (target.EngineID == "claude" || target.EngineID == "claude-acp" || target.EngineID == "codex" || target.EngineID == "codex-acp" || target.EngineID == "pi" || target.EngineID == "antigravity" || target.EngineID == "antigravity-cli") && v.Generation.HasSampling() {
 		return engine.ErrUnsupported
 	}
-	if (target.EngineID == "codex" || target.EngineID == "pi" || target.EngineID == "antigravity" || target.EngineID == "antigravity-cli") && (v.SystemPrompt != "" || v.MaxTurns != 0) {
+	if (target.EngineID == "codex" || target.EngineID == "codex-acp" || target.EngineID == "claude-acp" || target.EngineID == "pi" || target.EngineID == "antigravity" || target.EngineID == "antigravity-cli") && (v.SystemPrompt != "" || v.MaxTurns != 0) {
 		return engine.ErrUnsupported
 	}
 	return nil

@@ -44,6 +44,7 @@ type acpDialect struct {
 
 	// Launch & environment
 	buildArgs         func(cfg Config) []string
+	composeEnv        func(a *Adapter) (env map[string]string, secrets []string, nativeStreamSecrets bool, err error)
 	composeNativeEnv  func(inherited []string, overrides map[string]string, windows bool) map[string]string
 	verifyNative      func(env map[string]string, profile string, windows bool) error
 	composePrivateEnv func(home string, overrides map[string]string, windows bool) (map[string]string, error)
@@ -51,8 +52,9 @@ type acpDialect struct {
 	// Capabilities
 	linksFileMentions   bool
 	supportsModelSwitch bool
+	modelConfigID       string
 	effortConfigID      string
-	mapEffort           func(string) string
+	mapEffort           func(string) (string, error)
 
 	// Handshake & session lifecycle
 	validateServer func(init acp.InitializeResponse) error
@@ -187,8 +189,16 @@ func (a *Adapter) executeACP(parent context.Context, request engine.Request, sin
 	if err := request.Generation.Validate(); err != nil {
 		return err
 	}
-	if request.Generation.HasSampling() || (request.Generation.ReasoningEffort != "" && dialect.effortConfigID == "") || request.SystemPrompt != "" || request.MaxTurns != 0 || request.WaitRevision != 0 || len(request.InputSkills) != 0 || (!dialect.linksFileMentions && len(request.InputFiles) != 0) || (request.Model != "" && request.Model != "engine-default" && !dialect.supportsModelSwitch) {
+	if request.Generation.HasSampling() || (request.Generation.ReasoningEffort != "" && dialect.effortConfigID == "") || request.SystemPrompt != "" || request.MaxTurns != 0 || request.WaitRevision != 0 || len(request.InputSkills) != 0 || (!dialect.linksFileMentions && len(request.InputFiles) != 0) || (request.Model != "" && request.Model != "engine-default" && !dialect.supportsModelSwitch && dialect.modelConfigID == "") {
 		return fmt.Errorf("%w: %s ACP generation, system, turn-limit, file, skill or durable-wait overrides are not configured", engine.ErrUnsupported, dialect.label())
+	}
+	effortValue := request.Generation.ReasoningEffort
+	if effortValue != "" && dialect.mapEffort != nil {
+		mapped, err := dialect.mapEffort(effortValue)
+		if err != nil {
+			return err
+		}
+		effortValue = mapped
 	}
 	if len(request.InputFiles) > 0 {
 		if err := engine.ValidateInputFiles(request.InputFiles); err != nil {
@@ -206,8 +216,15 @@ func (a *Adapter) executeACP(parent context.Context, request engine.Request, sin
 	}
 	windows := runtime.GOOS == "windows"
 	var env map[string]string
+	var secrets []string
+	var nativeStreamSecrets bool
 	var err error
-	if a.config.NativeProfile {
+	if dialect.composeEnv != nil {
+		env, secrets, nativeStreamSecrets, err = dialect.composeEnv(a)
+		if err != nil {
+			return err
+		}
+	} else if a.config.NativeProfile {
 		compose := dialect.composeNativeEnv
 		if compose == nil {
 			compose = composeDefaultNativeACPEnvironment
@@ -218,6 +235,8 @@ func (a *Adapter) executeACP(parent context.Context, request engine.Request, sin
 				return err
 			}
 		}
+		secrets = nativeEnvironmentSecrets(env, a.config.Env)
+		nativeStreamSecrets = len(secrets) != 0
 	} else {
 		var home string
 		home, err = private.EnsureDir(filepath.Join(a.config.StateDirectory, "home"))
@@ -232,10 +251,12 @@ func (a *Adapter) executeACP(parent context.Context, request engine.Request, sin
 		if err != nil {
 			return err
 		}
-	}
-	secrets := redaction.EnvironmentSecrets(a.config.Env)
-	if a.config.NativeProfile {
-		secrets = nativeEnvironmentSecrets(env, a.config.Env)
+		if dialect.composePrivateEnv == nil && a.config.CLIConfigDirectory != "" {
+			if key := processDrivers[a.config.Vendor].profileEnv; key != "" {
+				env[key] = a.config.CLIConfigDirectory
+			}
+		}
+		secrets = redaction.EnvironmentSecrets(a.config.Env)
 	}
 	if _, err = codexStreamKeep(secrets); err != nil {
 		return err
@@ -259,7 +280,7 @@ func (a *Adapter) executeACP(parent context.Context, request engine.Request, sin
 	}
 	defer j.file.Close()
 	j.secrets = secrets
-	if a.config.NativeProfile && len(secrets) != 0 {
+	if nativeStreamSecrets {
 		j.nativeStreamSecrets = true
 	}
 
@@ -442,17 +463,19 @@ func (a *Adapter) executeACP(parent context.Context, request engine.Request, sin
 		}
 	}
 
-	if runErr == nil && request.Model != "" && request.Model != "engine-default" && dialect.supportsModelSwitch {
-		if err = session.SetModel(ctx, request.Model); err != nil {
-			runErr = err
+	if runErr == nil && request.Model != "" && request.Model != "engine-default" {
+		if dialect.modelConfigID != "" {
+			if err = session.SetConfigOption(ctx, dialect.modelConfigID, request.Model); err != nil {
+				runErr = err
+			}
+		} else if dialect.supportsModelSwitch {
+			if err = session.SetModel(ctx, request.Model); err != nil {
+				runErr = err
+			}
 		}
 	}
-	if runErr == nil && request.Generation.ReasoningEffort != "" && dialect.effortConfigID != "" {
-		effort := request.Generation.ReasoningEffort
-		if dialect.mapEffort != nil {
-			effort = dialect.mapEffort(effort)
-		}
-		if err = session.SetConfigOption(ctx, dialect.effortConfigID, effort); err != nil {
+	if runErr == nil && effortValue != "" && dialect.effortConfigID != "" {
+		if err = session.SetConfigOption(ctx, dialect.effortConfigID, effortValue); err != nil {
 			runErr = err
 		}
 	}

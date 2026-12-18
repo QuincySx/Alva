@@ -124,9 +124,9 @@ func splitLocalModelInput(raw string) []string {
 
 func localEngineModelPlaceholder(vendor string) string {
 	switch vendor {
-	case "codex":
+	case "codex", "codex-acp":
 		return "可选模型（逗号分隔，如 gpt-5.4, o3）"
-	case "claude":
+	case "claude", "claude-acp":
 		return "可选模型（逗号分隔，如 sonnet, opus）"
 	case "pi":
 		return "可选模型（逗号分隔，如 openai/gpt-4o, sonnet）"

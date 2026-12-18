@@ -48,7 +48,7 @@ var agyACPDialect = acpDialect{
 	composePrivateEnv:   composeAgyPrivateEnvironment,
 	supportsModelSwitch: true,
 	effortConfigID:      "thought_level",
-	mapEffort:           agyEffortLevel,
+	mapEffort:           func(effort string) (string, error) { return agyEffortLevel(effort), nil },
 	validateServer:    validateAgyServer,
 	resumeError: func() string {
 		return "Antigravity CLI 不支持 session/resume，无法无重复地恢复会话。请升级 agy。"

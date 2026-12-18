@@ -39,7 +39,9 @@ func (d processDriver) native(c Config, inherited []string) (map[string]string, 
 
 var processDrivers = map[string]processDriver{
 	"codex":           codexDriver,
+	"codex-acp":       codexACPDriver,
 	"claude":          claudeDriver,
+	"claude-acp":      claudeACPDriver,
 	"pi":              piDriver,
 	"antigravity-cli": agyCLIDriver,
 	"antigravity":     agyACPDriver,

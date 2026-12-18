@@ -188,7 +188,7 @@ func reservedProfileEnvironment(key string) bool {
 // An explicit directory reuses the complete CLI configuration, not only its login.
 func (a *Adapter) AccountSource() string {
 	if a.config.CLIConfigDirectory == "" {
-		if a.config.Transport == "app-server" {
+		if a.config.Transport == "app-server" || a.config.Vendor == "codex-acp" {
 			return "explicit executable; native environment; private CODEX_HOME"
 		}
 		return "explicit executable; private HOME"

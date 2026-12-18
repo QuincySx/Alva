@@ -430,6 +430,11 @@ func LocalEngineDisclosure(candidate hub.LocalEngineCandidate) []string {
 		name = hub.LocalEngineName(candidate.Vendor)
 	}
 	switch candidate.Vendor {
+	case "codex-acp":
+		return []string{
+			"账号：通过官方 ACP 适配器运行本机 " + name + "，复用 Codex 登录与设置（" + directory + "）。该目录只由 " + name + " 自己读取，Alva 不读取、不保存其中的登录信息。",
+			"审批：需要确认的工具与命令操作会经由 ACP 协议在 Alva 弹出一次性审批卡。",
+		}
 	case "claude":
 		// Native HOME without CLAUDE_CONFIG_DIR; stream-json with
 		// --permission-mode manual --permission-prompt-tool stdio --safe-mode.
@@ -437,6 +442,11 @@ func LocalEngineDisclosure(candidate hub.LocalEngineCandidate) []string {
 			"账号：" + name + " 以你的用户目录运行，使用与终端里相同的登录和设置（含 " + directory + "），会话记录也由它保存在那里。这些只由 " + name + " 自己读写，Alva 不读取、不保存其中的登录信息。",
 			"审批：你在 " + name + " 设置里的允许/拒绝规则先生效，其余需要确认的操作会在 Alva 弹出审批卡。",
 			"以安全模式启动：不加载你的 CLAUDE.md、Skills、已安装的插件、hooks、MCP 服务器和自定义命令；组织管理的策略仍然生效。",
+		}
+	case "claude-acp":
+		return []string{
+			"账号：" + name + " 以你的用户目录运行官方 claude-agent-acp（双向 ACP 协议），使用与终端里相同的 Claude 登录和设置（含 " + directory + "），会话记录由它自己保存。Alva 不读取、不复制其中的登录信息。",
+			"审批：需要确认的操作会经由 ACP 协议在 Alva 弹出审批卡。",
 		}
 	case "pi":
 		// PI_CODING_AGENT_DIR with the private HOME and explicit PATH only; rpc

@@ -140,7 +140,7 @@ func (s EngineSpec) Validate() error {
 }
 
 func BuiltinEngineSpecs() []EngineSpec {
-	return []EngineSpec{codexSpec(), claudeSpec(), piSpec(), agyACPSpec(), agyCLISpec()}
+	return []EngineSpec{codexSpec(), codexACPSpec(), claudeSpec(), claudeACPSpec(), piSpec(), agyACPSpec(), agyCLISpec()}
 }
 
 func engineSpec(id string) (EngineSpec, bool) {
