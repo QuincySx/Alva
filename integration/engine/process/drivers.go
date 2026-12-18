@@ -42,5 +42,4 @@ var processDrivers = map[string]processDriver{
 	"pi":              piDriver,
 	"antigravity-cli": agyCLIDriver,
 	"antigravity":     agyACPDriver,
-	"gemini":          geminiACPDriver,
 }
