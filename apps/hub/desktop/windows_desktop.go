@@ -109,8 +109,10 @@ func (m *nativeWindows) open(sessionID string) error {
 	ctx, detach := context.WithCancel(context.Background())
 	p.ctx = ctx
 	options := workspaceWindowOptions(runtime.GOOS)
+	devStatePath, devState, hasDevState := applyDevWindowOptions(&options)
 	options.Content = ui.View(p.Build)
 	p.window = mygo.NewWindow(options)
+	attachDevWindowState(devStatePath, p)
 	p.html.open = newMyGoHTMLPreviewOpener(p.window)
 	m.pages[p] = struct{}{}
 	hideMedia := func() {
@@ -228,9 +230,16 @@ func (m *nativeWindows) open(sessionID string) error {
 		// session; later windows open on a new task.
 		p.restoreWorkspaceLocation()
 	}
+	if hasDevState && devState.Pane != "" {
+		p.setPane(devState.Pane)
+	}
 	m.restored = true
-	p.window.Focus()
-	mygo.App.Focus()
+	if devStatePath == "" {
+		p.window.Focus()
+		mygo.App.Focus()
+	} else {
+		p.window.ShowInactive()
+	}
 	if m.output != nil {
 		fmt.Fprintf(m.output, "native_qa: window created visible=%v bounds=%+v observers=%d\n", p.window.IsVisible(), p.window.Bounds(), len(m.pages))
 	}
