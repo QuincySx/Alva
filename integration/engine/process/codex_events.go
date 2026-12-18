@@ -266,8 +266,8 @@ func (a *Adapter) respondCodexPermission(ctx context.Context, session, id string
 }
 
 func (a *Adapter) RespondUserInput(ctx context.Context, session, id string, response engine.UserInputResponse) (dispatchErr error) {
-	if a.agyACP() {
-		return a.respondAgyUserInput(ctx, session, id, response)
+	if a.acpDialect() != nil {
+		return a.respondACPUserInput(ctx, session, id, response)
 	}
 	if a.config.Transport == "rpc" {
 		return a.respondPiInput(ctx, session, id, response)

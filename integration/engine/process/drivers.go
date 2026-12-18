@@ -21,6 +21,7 @@ type processDriver struct {
 	supportsPrompt, acceptsFiles bool
 	args                         func(*Adapter, engine.Request, string, []string) ([]string, error)
 	mapFrame                     func(*mapper, string, map[string]json.RawMessage) ([]engine.Event, error)
+	acp                          *acpDialect
 }
 
 func (d processDriver) native(c Config, inherited []string) (map[string]string, error) {
@@ -35,4 +36,11 @@ func (d processDriver) native(c Config, inherited []string) (map[string]string, 
 	return env, nil
 }
 
-var processDrivers = map[string]processDriver{"codex": codexDriver, "claude": claudeDriver, "pi": piDriver, "antigravity-cli": agyCLIDriver, "antigravity": agyACPDriver}
+var processDrivers = map[string]processDriver{
+	"codex":           codexDriver,
+	"claude":          claudeDriver,
+	"pi":              piDriver,
+	"antigravity-cli": agyCLIDriver,
+	"antigravity":     agyACPDriver,
+	"gemini":          geminiACPDriver,
+}

@@ -91,7 +91,7 @@ type Adapter struct {
 	codexRuns   map[string]*codexRun
 	piRuns      map[string]*piRun
 	claudeRuns  map[string]*claudeRun
-	agyRuns     map[string]*agyRun
+	acpRuns     map[string]*acpRun
 	cleanup     map[*owned.Process]error
 	acpCleanup  map[*acp.Client]error
 	closeMu     sync.Mutex
@@ -173,7 +173,7 @@ func New(config Config) (*Adapter, error) {
 	}
 	config.StateDirectory = dir
 	lifetime, stop := context.WithCancel(context.Background())
-	return &Adapter{config: config, active: make(map[string]*activeRun), codexRuns: make(map[string]*codexRun), piRuns: make(map[string]*piRun), claudeRuns: make(map[string]*claudeRun), agyRuns: make(map[string]*agyRun), cleanup: make(map[*owned.Process]error), acpCleanup: make(map[*acp.Client]error), lifetime: lifetime, stop: stop, closedDone: make(chan struct{}), nativeEnvironment: os.Environ}, nil
+	return &Adapter{config: config, active: make(map[string]*activeRun), codexRuns: make(map[string]*codexRun), piRuns: make(map[string]*piRun), claudeRuns: make(map[string]*claudeRun), acpRuns: make(map[string]*acpRun), cleanup: make(map[*owned.Process]error), acpCleanup: make(map[*acp.Client]error), lifetime: lifetime, stop: stop, closedDone: make(chan struct{}), nativeEnvironment: os.Environ}, nil
 }
 
 func reservedProfileEnvironment(key string) bool {
@@ -201,8 +201,15 @@ func (a *Adapter) AccountSource() string {
 }
 
 func (a *Adapter) Capabilities() engine.Capabilities {
-	if a.agyACP() {
-		return engine.Capabilities{Streaming: true, Resume: true, Cancel: true, PermissionCallback: true, UserInputCallback: true}
+	if dialect := a.acpDialect(); dialect != nil {
+		return engine.Capabilities{
+			Streaming:          true,
+			Resume:             true,
+			Cancel:             true,
+			PermissionCallback: true,
+			UserInputCallback:  dialect.isQuestionRequest != nil,
+			FileInputs:         dialect.linksFileMentions,
+		}
 	}
 	interactive := a.config.Transport == "app-server" || a.config.Transport == "rpc"
 	if a.claudeStream() {
@@ -214,8 +221,8 @@ func (a *Adapter) Capabilities() engine.Capabilities {
 	return engine.Capabilities{Streaming: true, Resume: true, Cancel: true, PermissionCallback: interactive, UserInputCallback: interactive, FileInputs: a.config.Transport == "app-server" || processDrivers[a.config.Vendor].acceptsFiles, SkillInputs: a.config.Transport == "app-server", Interjection: interactive, Fork: a.config.Transport == "app-server"}
 }
 func (a *Adapter) RespondPermission(ctx context.Context, session, id string, decision engine.PermissionDecision) error {
-	if a.agyACP() {
-		return a.respondAgyPermission(ctx, session, id, decision)
+	if a.acpDialect() != nil {
+		return a.respondACPPermission(ctx, session, id, decision)
 	}
 	if a.config.Transport == "rpc" {
 		return a.respondPiPermission(ctx, session, id, decision)
@@ -230,7 +237,7 @@ func (a *Adapter) Cancel(ctx context.Context, id string) error {
 		return err
 	}
 	a.mu.Lock()
-	if run := a.agyRuns[id]; run != nil {
+	if run := a.acpRuns[id]; run != nil {
 		a.mu.Unlock()
 		run.cancel()
 		select {
@@ -412,8 +419,8 @@ func (a *Adapter) Execute(parent context.Context, request engine.Request, sink f
 	if err := a.validateFork(request); err != nil {
 		return err
 	}
-	if a.agyACP() {
-		return a.executeAgyACP(parent, request, sink)
+	if a.acpDialect() != nil {
+		return a.executeACP(parent, request, sink)
 	}
 	if a.config.Transport == "rpc" {
 		return a.executePiRPC(parent, request, sink)
