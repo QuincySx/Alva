@@ -18,17 +18,19 @@ import (
 type workspaceModelRow struct {
 	key, connection, source, name, model, capabilities, search, icon string
 	routes                                                           []hub.Target
-	chosen                                                     int
-	favorite                                                   bool
-	local                                                      bool
-	sameModel                                                  bool
-	automatic                                                  bool // the Settings "自动" choice, no route of its own
+	chosen                                                           int
+	contextWindow                                                    int
+	imageCapable                                                     bool
+	favorite                                                         bool
+	local                                                            bool
+	sameModel                                                        bool
+	automatic                                                        bool // the Settings "自动" choice, no route of its own
 }
 
 // workspaceAutomaticModel names the automatic default-model choice.
 const workspaceAutomaticModel = "自动（第一个可用模型）"
 
-type workspaceModelSource struct{ key, name, icon string }
+type workspaceModelSource struct{ key, name, icon, group string }
 
 type workspaceModelPickerState struct {
 	open                     bool
@@ -44,6 +46,8 @@ type workspaceModelPickerState struct {
 	list, providers          ui.ListState
 	config                   string
 	optionsPanel             ui.Handle
+	hoverOptionsPanel        ui.Handle
+	hover                    safeTriangleHoverState
 	inlineOptions            workspaceModelOptionsState
 }
 
@@ -52,8 +56,8 @@ func workspaceTargetLabel(target hub.Target) string {
 		return "选择模型"
 	}
 	if target.ModelID == "engine-default" {
-		// An external CLI runs its own default model; show the engine instead.
-		return hub.LocalEngineName(target.EngineID)
+		_, _, _, defaultName := hub.LocalEngineAccountGroup(target.EngineID)
+		return defaultName
 	}
 	return target.ModelID
 }
@@ -87,13 +91,15 @@ func workspaceModelConnectionNames(connections []hub.ModelConnection) map[string
 }
 
 func workspaceTargetSource(target hub.Target) string {
-	if target.ModelID == "engine-default" {
-		return "本机 Agent"
-	}
 	if hub.IsLocalEngineTarget(target) {
-		return hub.LocalEngineName(target.EngineID) + " · 本机 Agent"
+		_, label, _, _ := hub.LocalEngineAccountGroup(target.EngineID)
+		return label
 	}
 	return target.ProviderID + " · " + target.AccountSource
+}
+
+func isSecondaryLocalExecutor(engineID string) bool {
+	return engineID == "codex-acp" || engineID == "claude-acp" || engineID == "antigravity-cli"
 }
 
 type workspaceModelTargetCopy struct {
@@ -110,6 +116,12 @@ func (p *NativePage) workspaceComposerTargetCopy(target hub.Target) (name, sourc
 		return name, ""
 	}
 	source = workspaceTargetSource(target)
+	if hub.IsLocalEngineTarget(target) {
+		if isSecondaryLocalExecutor(target.EngineID) {
+			source += " · " + hub.LocalEngineShortName(target.EngineID)
+		}
+		return name, source
+	}
 	id, saved := hub.ConnectionAccountID(target.AccountSource)
 	if !saved || p.Service.Connections == nil {
 		return name, source
@@ -132,7 +144,11 @@ func (p *NativePage) workspaceComposerTargetCopy(target hub.Target) (name, sourc
 			}
 		}
 	}
-	return cache.name, cache.source
+	source = cache.source
+	if target.EngineID != "" && target.EngineID != "alva" {
+		source += " · " + hub.LocalEngineShortName(target.EngineID)
+	}
+	return cache.name, source
 }
 
 // Dynamic connection revisions protect execution, but a model's presentation
@@ -145,9 +161,10 @@ func workspaceModelConnection(target hub.Target) string {
 		return "connection:" + id
 	}
 	if hub.IsLocalEngineTarget(target) {
-		// A local CLI runs its own account, so the engine is the grouping identity:
-		// its engine-default route and any explicit concrete models share one source.
-		return "engine:" + target.EngineID + "\x00" + target.AccountSource + "\x00" + target.BillingRoute
+		// Group engines sharing the same local subscription (e.g. codex +
+		// codex-acp) under one source; the executor is chosen in hover options.
+		groupKey, _, _, _ := hub.LocalEngineAccountGroup(target.EngineID)
+		return groupKey
 	}
 	return target.ProviderID + "\x00" + target.AccountSource + "\x00" + target.BillingRoute
 }
@@ -178,18 +195,21 @@ func workspaceModelRows(targets []hub.Target, connections []hub.ModelConnection,
 			isLocal := hub.IsLocalEngineTarget(target)
 			rowIcon := "cpu"
 			if isLocal {
-				rowIcon = workspaceBrandIconName(hub.LocalEngineBrand(target.EngineID), "terminal")
+				_, _, brand, _ := hub.LocalEngineAccountGroup(target.EngineID)
+				rowIcon = workspaceBrandIconName(brand, "terminal")
 			}
 			row := workspaceModelRow{key: key, connection: connection, name: workspaceTargetLabel(target), model: target.ModelID,
-				source: workspaceTargetSource(target), capabilities: "能力未声明", icon: rowIcon, chosen: -1, local: isLocal}
+				source: workspaceTargetSource(target), icon: rowIcon, chosen: -1, local: isLocal}
 			if entry, ok := metadata[connection]; ok {
 				row.source = names[entry.ID]
 				if model, exists := models[key]; exists {
 					if model.Name != "" {
 						row.name = model.Name
 					}
+					row.imageCapable = model.ImageCapable
+					row.contextWindow = model.DeclaredContextWindow()
 					if model.ImageCapable {
-						row.capabilities = "视觉 · 已声明"
+						row.capabilities = "视觉"
 					}
 				}
 			}
@@ -199,10 +219,12 @@ func workspaceModelRows(targets []hub.Target, connections []hub.ModelConnection,
 			if !seenSources[connection] {
 				icon := workspaceBrandIconName(hub.ProtocolBrand(metadata[connection].Protocol), "globe")
 				name := row.source
+				group := "api"
 				if row.local {
-					name, icon = hub.LocalEngineName(target.EngineID), row.icon
+					_, label, brand, _ := hub.LocalEngineAccountGroup(target.EngineID)
+					name, icon, group = label, workspaceBrandIconName(brand, "terminal"), "local"
 				}
-				sources = append(sources, workspaceModelSource{key: connection, name: name, icon: icon})
+				sources = append(sources, workspaceModelSource{key: connection, name: name, icon: icon, group: group})
 				seenSources[connection] = true
 			}
 		}
@@ -234,14 +256,19 @@ func workspaceModelRows(targets []hub.Target, connections []hub.ModelConnection,
 				}
 			}
 		}
-		if row.chosen < 0 && len(row.routes) == 1 {
+		if row.chosen < 0 && len(row.routes) > 0 {
 			row.chosen = 0
 		}
-		row.sameModel = !row.local && modelCounts[row.model] > 1
-		row.search = strings.ToLower(row.name + "\n" + row.model + "\n" + row.source)
-		if row.local {
-			row.search += "\n本机智能体 local cli"
+		row.sameModel = modelCounts[row.model] > 1
+		var searchTerms strings.Builder
+		searchTerms.WriteString(row.name + "\n" + row.model + "\n" + row.source)
+		for _, route := range row.routes {
+			searchTerms.WriteString("\n" + route.EngineID + " " + hub.LocalEngineShortName(route.EngineID))
 		}
+		if row.local {
+			searchTerms.WriteString("\n本机订阅 订阅 local cli")
+		}
+		row.search = strings.ToLower(searchTerms.String())
 	}
 	return rows, sources
 }
@@ -356,11 +383,14 @@ func (p *NativePage) buildWorkspaceModelPicker(c *ui.Context, anchor ui.Element,
 	s := h.state
 	if !*h.open {
 		s.open = false
+		s.config = ""
+		s.hover.reset()
 		return
 	}
 	if !s.open {
 		s.sequence++
 		s.open, s.query, s.provider, s.problem, s.config = true, "", "", "", ""
+		s.hover.reset()
 		s.providers.ScrollTo(0, ui.Start)
 		var connections []hub.ModelConnection
 		if p.Service.Connections != nil {
@@ -415,10 +445,30 @@ func (p *NativePage) buildWorkspaceModelPicker(c *ui.Context, anchor ui.Element,
 		}
 		panel.MaxWidthPercent(95).Height(min(500, available)).MinHeight(0).Padding(theme.Space3).Gap(theme.Space2)
 	}}, func() {
+		// Track pointer across root, picker, and floating options to keep MyGo's
+		// overlayRoot hit-chain awake for Safe Triangle diagonal motion.
+		wx, wy, rootOver := c.Root().PointerPosition()
+		pickerEl := c.Resolve(s.optionsPanel)
+		var pickerRect ui.Rect
+		pickerOver := false
+		if pickerEl.Valid() {
+			pickerRect = pickerEl.Bounds()
+			_, _, pickerOver = pickerEl.PointerPosition()
+		}
+		optionsEl := c.Resolve(s.hoverOptionsPanel)
+		var optionsRect ui.Rect
+		optionsOver := false
+		if optionsEl.Valid() {
+			optionsRect = optionsEl.Bounds()
+			_, _, optionsOver = optionsEl.PointerPosition()
+		}
+		hasPointer := rootOver || pickerOver || optionsOver
+		hoveredRow := ""
+
 		ui.Row(c.Key("model-picker-header")).FillWidth().Height(workspaceControlHeight).Shrink(0).AlignItems(ui.Center).Gap(8).Children(func() {
 			title := "选择默认模型"
 			if h.actions {
-				title = "选择模型或本机 Agent"
+				title = "选择模型"
 			}
 			ui.Text(c, title).FontSize(workspaceFontSubtitle).FontWeight(600).SingleLine().Grow(1).MinWidth(0).Padding(0, 4)
 			workspaceIconAction(c, "close-models", "Close model picker", "x").OnClick(func() {
@@ -433,7 +483,7 @@ func (p *NativePage) buildWorkspaceModelPicker(c *ui.Context, anchor ui.Element,
 			box := ui.Row(c.Key("model-search-box")).Grow(1).MinWidth(0).Height(workspaceControlHeight).Padding(0, 12).Gap(8).AlignItems(ui.Center).
 				Radius(8).Background(c.Theme().Surface).Border(1, workspacePalette(c).controlBorder).Children(func() {
 				ui.Icon(c, workspaceIcon("search")).Size(16, 16).TextColor(c.Theme().TextMuted)
-				input = ui.TextInputBase(c.Key("search"), &s.query).Label("Search models").Placeholder("搜索模型、连接或本机 Agent…").
+				input = ui.TextInputBase(c.Key("search"), &s.query).Label("Search models").Placeholder("搜索模型、提供商或执行器…").
 					Grow(1).MinWidth(0).FillHeight().Padding(0).FontSize(workspaceFontBody).LineHeight(1.5).FocusRing(false).
 					Background(ui.Transparent).OnChange(func() { s.filter() }).OnTextKey(func(k ui.TextKey) bool {
 					if k.Mods != 0 {
@@ -459,25 +509,51 @@ func (p *NativePage) buildWorkspaceModelPicker(c *ui.Context, anchor ui.Element,
 			})
 		})
 		ui.Row(c.Key("body")).FillWidth().Grow(1).MinHeight(0).Gap(12).Children(func() {
-			ui.Column(c.Key("sources")).Width(min(164, width*.26)).Shrink(0).MinHeight(0).FillHeight().Padding(0, 8, 0, 0).Gap(4).
+			ui.Column(c.Key("sources")).Width(min(172, width*.27)).Shrink(0).MinHeight(0).FillHeight().Padding(0, 8, 0, 0).Gap(4).
 				DrawOver(func(painter *ui.Painter, bounds ui.Rect) {
 					painter.Fill(ui.Rect{X: bounds.X + bounds.W - 1, Y: bounds.Y, W: 1, H: bounds.H}, c.Theme().Border, 0)
 				}).Children(func() {
-				ui.Text(c, "来源").FontSize(workspaceFontCaption).TextColor(c.Theme().TextMuted).Padding(4, 8).SingleLine()
-				ui.List(c.Key("providers"), &s.providers, len(s.sources)).Label("Model connections").FillWidth().MinHeight(0).Grow(1).Gap(4).Rows(func(row ui.ListRow) {
-					source := s.sources[row.Index]
-					button := ui.ButtonBase(row.Context.Key(source.key)).Label("Filter models: "+source.name).
-						FillWidth().MinWidth(0).Height(workspaceIconControlSize).Padding(0, 8).Gap(8).Radius(8).AlignItems(ui.Center).Justify(ui.Start).
-						Selected(s.provider == source.key).TextColor(c.Theme().Text).OnClick(func() { s.provider = source.key; s.filter() })
-					if s.provider == source.key {
-						button.Background(workspacePalette(c).selection)
-					} else if button.Hovered() || button.FocusVisible() {
-						button.Background(workspacePalette(c).hover)
+				ui.Scroll(c.Key("providers-scroll")).Label("Model connections").Column().FillWidth().MinHeight(0).Grow(1).Gap(2).Children(func() {
+					renderSource := func(source workspaceModelSource) {
+						button := ui.ButtonBase(c.Key("src-"+source.key+"-"+source.name)).Label("Filter models: "+source.name).
+							FillWidth().MinWidth(0).Height(workspaceIconControlSize).Padding(0, 8).Gap(8).Radius(8).AlignItems(ui.Center).Justify(ui.Start).
+							Selected(s.provider == source.key).TextColor(c.Theme().Text).OnClick(func() { s.provider = source.key; s.filter() })
+						if s.provider == source.key {
+							button.Background(workspacePalette(c).selection)
+						} else if button.Hovered() || button.FocusVisible() {
+							button.Background(workspacePalette(c).hover)
+						}
+						button.Tooltip(source.name).Children(func() {
+							ui.Icon(c, workspaceIcon(source.icon)).Size(16, 16).Shrink(0).TextColor(c.Theme().TextMuted)
+							ui.Text(c, source.name).FontSize(workspaceFontBody).SingleLine().TruncateMiddle().MinWidth(0).Shrink(1)
+						})
 					}
-					button.Tooltip(source.name).Children(func() {
-						ui.Icon(row.Context, workspaceIcon(source.icon)).Size(16, 16).Shrink(0).TextColor(c.Theme().TextMuted)
-						ui.Text(row.Context, source.name).FontSize(workspaceFontBody).SingleLine().TruncateMiddle().MinWidth(0).Shrink(1)
-					})
+					for _, src := range s.sources {
+						if src.group == "" {
+							renderSource(src)
+						}
+					}
+					hasAPI, hasLocal := false, false
+					for _, src := range s.sources {
+						hasAPI = hasAPI || src.group == "api"
+						hasLocal = hasLocal || src.group == "local"
+					}
+					if hasAPI {
+						ui.Text(c, "API 提供商").FontSize(workspaceFontCaption).FontWeight(600).TextColor(c.Theme().TextMuted).Padding(8, 8, 2, 8).SingleLine()
+						for _, src := range s.sources {
+							if src.group == "api" {
+								renderSource(src)
+							}
+						}
+					}
+					if hasLocal {
+						ui.Text(c, "本机订阅").FontSize(workspaceFontCaption).FontWeight(600).TextColor(c.Theme().TextMuted).Padding(8, 8, 2, 8).SingleLine()
+						for _, src := range s.sources {
+							if src.group == "local" {
+								renderSource(src)
+							}
+						}
+					}
 				})
 			})
 			ui.Column(c.Key("results")).Grow(1).MinWidth(0).MinHeight(0).FillHeight().Children(func() {
@@ -496,9 +572,30 @@ func (p *NativePage) buildWorkspaceModelPicker(c *ui.Context, anchor ui.Element,
 					OnShortcut(0, ui.KeyEnd, func() { p.moveWorkspaceModel(h, len(s.visible)-1, true) }).
 					OnShortcut(0, ui.KeyUp, func() { p.moveWorkspaceModel(h, -1, false) }).
 					OnShortcut(0, ui.KeyDown, func() { p.moveWorkspaceModel(h, 1, false) })
-				list.Rows(func(item ui.ListRow) { p.buildWorkspaceModelRow(item.Context, h, item.Index) })
+				list.Rows(func(item ui.ListRow) {
+					if hovered := p.buildWorkspaceModelRow(item.Context, h, item.Index); hovered != "" {
+						hoveredRow = hovered
+					}
+				})
 			})
 		})
+		if h.actions {
+			nextKey, schedule := s.hover.update(c.Now(), ui.Point{X: wx, Y: wy}, hasPointer, hoveredRow, pickerRect, optionsRect, s.config, optionsOver || (optionsEl.Valid() && optionsEl.FocusWithin()))
+			if nextKey != s.config {
+				s.config = nextKey
+			}
+			if schedule > 0 {
+				c.After(schedule)
+			}
+			if s.config != "" {
+				for i := range s.rows {
+					if s.rows[i].key == s.config && !s.rows[i].automatic {
+						p.buildWorkspaceModelOptions(c, anchor, &s.rows[i])
+						break
+					}
+				}
+			}
+		}
 		if s.problem != "" {
 			ui.Text(c, s.problem).Role(ui.RoleStatus).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(c.Theme().Danger).FillWidth()
 			if h.actions {
@@ -520,7 +617,7 @@ func (p *NativePage) buildWorkspaceModelPicker(c *ui.Context, anchor ui.Element,
 	})
 }
 
-func (p *NativePage) buildWorkspaceModelRow(c *ui.Context, h workspaceModelPickerHost, visible int) {
+func (p *NativePage) buildWorkspaceModelRow(c *ui.Context, h workspaceModelPickerHost, visible int) string {
 	s := h.state
 	index := s.visible[visible]
 	row := &s.rows[index]
@@ -540,10 +637,19 @@ func (p *NativePage) buildWorkspaceModelRow(c *ui.Context, h workspaceModelPicke
 		actionModel += " · " + row.source
 	}
 	meta := ""
-	if !row.automatic && !row.local {
-		meta = " · " + row.capabilities
+	if !row.automatic {
+		var parts []string
+		if row.capabilities != "" {
+			parts = append(parts, row.capabilities)
+		}
 		if row.chosen >= 0 {
-			meta += " · " + strings.ToUpper(row.routes[row.chosen].EngineID)
+			engineID := row.routes[row.chosen].EngineID
+			if (!row.local && engineID != "alva") || (row.local && isSecondaryLocalExecutor(engineID)) {
+				parts = append(parts, hub.LocalEngineShortName(engineID))
+			}
+		}
+		if len(parts) > 0 {
+			meta = " · " + strings.Join(parts, " · ")
 		}
 	}
 	fullName := row.name + "\n" + row.source + meta
@@ -552,7 +658,7 @@ func (p *NativePage) buildWorkspaceModelRow(c *ui.Context, h workspaceModelPicke
 		optionsProblem = p.workspaceSessionModelOptionsProblem()
 	}
 	// MyGo dispatches a click to the nearest interactive child. The row owns
-	// the full surface; its two actions keep their own pointer/keyboard input.
+	// the full surface; its actions keep their own pointer/keyboard input.
 	button := ui.ButtonBase(c.Key(row.key)).Role(ui.RoleListItem).Label(label).Description(fullName).Selected(selected).
 		FillWidth().MinWidth(0).Padding(8, 12).Gap(8).Radius(8).
 		AlignItems(ui.Center).Justify(ui.Start).TextColor(c.Theme().Text).FocusRing(false).
@@ -565,9 +671,10 @@ func (p *NativePage) buildWorkspaceModelRow(c *ui.Context, h workspaceModelPicke
 	if visible == s.active {
 		button.Bind(h.focus)
 	}
+	rowHovered := button.Hovered()
 	if selected {
 		button.Background(workspacePalette(c).subtle)
-	} else if button.Hovered() || button.FocusWithin() || s.config == row.key {
+	} else if rowHovered || button.FocusWithin() || s.config == row.key {
 		button.Background(workspacePalette(c).hover)
 	}
 	button.DrawOver(func(painter *ui.Painter, bounds ui.Rect) {
@@ -578,7 +685,12 @@ func (p *NativePage) buildWorkspaceModelRow(c *ui.Context, h workspaceModelPicke
 	button.OnShortcut(0, ui.KeyHome, func() { p.moveWorkspaceModel(h, 0, true) }).
 		OnShortcut(0, ui.KeyEnd, func() { p.moveWorkspaceModel(h, len(s.visible)-1, true) }).
 		OnShortcut(0, ui.KeyUp, func() { p.moveWorkspaceModel(h, visible-1, true) }).
-		OnShortcut(0, ui.KeyDown, func() { p.moveWorkspaceModel(h, visible+1, true) })
+		OnShortcut(0, ui.KeyDown, func() { p.moveWorkspaceModel(h, visible+1, true) }).
+		OnShortcut(0, ui.KeyRight, func() {
+			if h.actions && !row.automatic {
+				s.config = row.key
+			}
+		})
 	button.Children(func() {
 		indicator, color := row.icon, c.Theme().TextMuted
 		if indicator == "" {
@@ -591,12 +703,12 @@ func (p *NativePage) buildWorkspaceModelRow(c *ui.Context, h workspaceModelPicke
 			indicator, color = "check", c.Theme().Accent
 		}
 		ui.Icon(c, workspaceIcon(indicator)).Size(16, 16).Shrink(0).TextColor(color)
-		ui.Column(c.Key("copy")).Grow(1).MinWidth(0).Gap(4).Children(func() {
-			ui.Text(c, row.name).FontSize(workspaceFontBody).FontWeight(600).LineHeight(1.5).TextColor(c.Theme().Text).SingleLine().TruncateMiddle().MinWidth(0)
+		ui.Column(c.Key("copy")).Grow(1).MinWidth(0).Gap(2).Children(func() {
+			ui.Text(c, row.name).FontSize(workspaceFontBody).FontWeight(600).LineHeight(1.4).TextColor(c.Theme().Text).SingleLine().TruncateMiddle().MinWidth(0)
 			ui.Row(c.Key("source-detail")).MinWidth(0).FillWidth().AlignItems(ui.Center).Children(func() {
-				ui.Text(c, row.source).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(c.Theme().TextMuted).SingleLine().TruncateMiddle().MinWidth(0).Shrink(1)
+				ui.Text(c, row.source).FontSize(workspaceFontCaption).LineHeight(1.4).TextColor(c.Theme().TextMuted).SingleLine().TruncateMiddle().MinWidth(0).Shrink(1)
 				if meta != "" {
-					ui.Text(c, meta).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(c.Theme().TextMuted).SingleLine().MinWidth(0).Shrink(2)
+					ui.Text(c, meta).FontSize(workspaceFontCaption).LineHeight(1.4).TextColor(c.Theme().Accent).SingleLine().MinWidth(0).Shrink(2)
 				}
 			})
 		})
@@ -612,16 +724,25 @@ func (p *NativePage) buildWorkspaceModelRow(c *ui.Context, h workspaceModelPicke
 		if p.Service.Connections == nil {
 			favorite.Description("当前未装配模型偏好存储，收藏不可用。")
 		}
-		config := workspaceModelRowAction(c.Key("agent"), "sliders-horizontal", "Model options: "+actionModel, "模型参数与兼容 Agent").
+		config := workspaceModelRowAction(c.Key("agent"), "chevron-right", "Model options: "+actionModel, "执行器与思考程度").
 			Expanded(s.config == row.key).OnClick(func() {
 			if s.config == row.key {
 				s.config = ""
+				s.hover.reset()
 			} else {
 				s.config = row.key
+				wx, wy, ok := c.Root().PointerPosition()
+				s.hover.lockKey(row.key, ui.Point{X: wx, Y: wy}, ok)
 			}
 		})
-		p.buildWorkspaceModelOptions(c, config, row)
+		if s.config == row.key {
+			config.TextColor(c.Theme().Accent)
+		}
 	})
+	if !row.automatic && rowHovered {
+		return row.key
+	}
+	return ""
 }
 
 // Alva ModelRow uses the existing IconButton geometry:32px target,20px

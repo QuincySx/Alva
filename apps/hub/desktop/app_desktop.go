@@ -1191,7 +1191,7 @@ func (p *NativePage) buildWorkspaceMainContent(c *ui.Context) {
 			}
 			p.buildWorkspaceTranscript(c)
 			p.buildInteractionJump(c)
-			p.applyWorkspaceConversationColumn(ui.Column(c)).Children(func() {
+			p.applyWorkspaceConversationColumn(ui.Column(c).Padding(0, 0, 4, 0)).Children(func() {
 				p.buildWorkspaceComposer(c)
 			})
 		})

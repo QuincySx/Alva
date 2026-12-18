@@ -14,10 +14,12 @@ import (
 )
 
 type uiLocalEngines struct {
-	mu       sync.Mutex
-	found    []hub.LocalEngineCandidate
-	restart  bool
-	register int
+	mu         sync.Mutex
+	found      []hub.LocalEngineCandidate
+	installers []string
+	onInstall  func(spec hub.EngineSpec, method string) error
+	restart    bool
+	register   int
 }
 
 func (f *uiLocalEngines) install(t *testing.T, s *product.HubService) {
@@ -32,6 +34,20 @@ func (f *uiLocalEngines) install(t *testing.T, s *product.HubService) {
 		Probe: func(_ context.Context, vendor, command string) hub.LocalEngineCandidate {
 			return hub.LocalEngineCandidate{Vendor: vendor, Name: hub.LocalEngineName(vendor), Command: command, Version: "codex-cli 0.169.0", Path: "/Users/someone/bin:/usr/bin:/bin", ConfigDirectory: "/Users/someone/.codex"}
 		},
+		DetectInstallers: func(context.Context) []string {
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			return append([]string(nil), f.installers...)
+		},
+		Install: func(_ context.Context, spec hub.EngineSpec, method string) error {
+			f.mu.Lock()
+			fn := f.onInstall
+			f.mu.Unlock()
+			if fn != nil {
+				return fn(spec, method)
+			}
+			return nil
+		},
 		Register: func(_ context.Context, engine hub.LocalEngine) (hub.Target, error) {
 			f.mu.Lock()
 			defer f.mu.Unlock()
@@ -41,7 +57,7 @@ func (f *uiLocalEngines) install(t *testing.T, s *product.HubService) {
 			}
 			return hub.Target{EngineID: engine.Vendor, ModelID: "engine-default", ProviderID: "engine-default", AccountSource: "explicit CLI configuration sha256:ui", BillingRoute: "external runtime account"}, nil
 		},
-		Supported: []string{"codex", "claude", "pi"},
+		Supported: []string{"codex", "codex-acp", "claude", "claude-acp", "pi"},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -118,7 +134,7 @@ func TestLocalCLIRowsConfirmBeforeEnablingAndReachModelSelection(t *testing.T) {
 	rows, _ := workspaceModelRows(s.AvailableTargets(), nil, hub.Target{}, s.DefaultTarget)
 	listed := false
 	for _, row := range rows {
-		listed = listed || row.name == "Codex" && row.source == "本机 Agent"
+		listed = listed || row.name == "Codex 默认" && row.source == "Codex 订阅"
 	}
 	if !listed {
 		t.Fatalf("model selection does not show Codex: %+v", rows)
@@ -384,7 +400,7 @@ func TestLocalClaudeAndPiConfirmTheirOwnAccountAndApprovalsBeforeModelSelection(
 	rows, sources := workspaceModelRows(s.AvailableTargets(), nil, hub.Target{}, s.DefaultTarget)
 	found := map[string]bool{}
 	for _, row := range rows {
-		if row.source == "本机 Agent" {
+		if row.local {
 			found[row.name] = len(row.routes) == 1
 		}
 	}
@@ -392,7 +408,7 @@ func TestLocalClaudeAndPiConfirmTheirOwnAccountAndApprovalsBeforeModelSelection(
 	for _, source := range sources {
 		filters[source.name] = source.icon
 	}
-	if !found["Claude Code"] || !found["Pi"] || filters["Claude Code"] != "brand:claude" || filters["Pi"] != "brand:pi" {
+	if !found["Claude 默认"] || !found["Pi 默认"] || filters["Claude 订阅"] != "brand:claude" || filters["Pi 本地"] != "brand:pi" {
 		t.Fatalf("model selection labels: rows %+v filters %+v", found, filters)
 	}
 	picker := NewNativePage(s)
@@ -402,7 +418,7 @@ func TestLocalClaudeAndPiConfirmTheirOwnAccountAndApprovalsBeforeModelSelection(
 	}, 1240, 850)
 	connectionClick(t, pickerTester, "Agent and model")
 	pickerTester.Frame()
-	for _, label := range []string{"Use claude · engine-default", "Use pi · engine-default", "Filter models: Claude Code", "Filter models: Pi"} {
+	for _, label := range []string{"Use claude · engine-default", "Use pi · engine-default", "Filter models: Claude 订阅", "Filter models: Pi 本地"} {
 		if _, ok := pickerTester.Find(label); !ok {
 			t.Fatalf("model picker missing %q: %q", label, pickerTester.Texts())
 		}
@@ -443,29 +459,22 @@ func TestConnectionSourcesLocalAgentAccountReusesTheConfirmation(t *testing.T) {
 	tester := openConnectionTestPage(t, p, 960, 680)
 	settleLocalEngines(t, p, tester)
 	connectionClick(t, tester, "添加连接")
-	for _, text := range []string{"本机 AI 工具", "选择工具"} {
+	for _, text := range []string{"本机 AI 工具", "Codex", "codex-cli 0.169.0 · /opt/homebrew/bin/codex", "Claude Code", "Pi", "未检测到"} {
 		if !tester.HasText(text) {
 			t.Fatalf("source chooser lacks %q: %q", text, tester.Texts())
 		}
 	}
-	requireSettingsHelp(t, tester, "Add Account connection", "接入已安装的 Codex、Claude Code 或 Pi")
 	saveConnectionsScreenshotPair(t, tester, "fx1-24-sources")
 	connectionType(t, tester, "Search connection sources", "does not match")
-	if !tester.HasText("没有匹配的服务") || tester.HasText("API 服务") || tester.HasText("其他来源") {
+	if _, localShown := tester.Find("Local agent accounts"); !tester.HasText("没有匹配的服务") || tester.HasText("API 模型连接") || localShown {
 		t.Fatalf("empty search should include feedback without empty groups: %q", tester.Texts())
 	}
 	connectionType(t, tester, "Search connection sources", "goo")
-	if _, ok := tester.AccessByRole(ui.RoleButton, "Add Account connection"); ok {
-		t.Fatal("search kept the account source")
+	if _, ok := tester.Find("Local account Codex"); ok {
+		t.Fatal("search kept unrelated local account source")
 	}
 	connectionType(t, tester, "Search connection sources", "")
-	connectionClick(t, tester, "Add Account connection")
 	tester.Frame()
-	for _, text := range []string{"Codex", "codex-cli 0.169.0 · /opt/homebrew/bin/codex", "Claude Code", "Pi", "未检测到"} {
-		if !tester.HasText(text) {
-			t.Fatalf("account section lacks %q: %q", text, tester.Texts())
-		}
-	}
 	if _, ok := tester.Find("Use local Claude Code account"); ok {
 		t.Fatal("a CLI without its login directory was offered")
 	}
@@ -497,7 +506,7 @@ func TestConnectionSourcesLocalAgentAccountReusesTheConfirmation(t *testing.T) {
 	}
 	saveConnectionsScreenshot(t, tester, "fx1-24-confirm-light.png")
 	tester.Key(0, ui.KeyEscape)
-	if p.connections.mode != "sources" || !p.connections.accountOpen || fake.register != 0 || !tester.HasText("本机 AI 工具") {
+	if p.connections.mode != "sources" || fake.register != 0 || !tester.HasText("本机 AI 工具") {
 		t.Fatal("cancelling the confirmation left the source chooser or enabled the CLI")
 	}
 	showAccountRows()
@@ -511,7 +520,6 @@ func TestConnectionSourcesLocalAgentAccountReusesTheConfirmation(t *testing.T) {
 	}
 	// The source now reports it as enabled instead of offering it again.
 	connectionClick(t, tester, "添加连接")
-	connectionClick(t, tester, "Add Account connection")
 	tester.Frame()
 	if _, ok := tester.Find("Use local Codex account"); ok || !tester.HasText("已启用") {
 		t.Fatal("enabled CLI offered again in the account source")
@@ -551,7 +559,7 @@ func TestLocalEngineModelsAppearInPickerAndSupportEffort(t *testing.T) {
 	}, 1240, 850)
 	connectionClick(t, pickerTester, "Agent and model")
 	pickerTester.Frame()
-	for _, label := range []string{"Use codex · engine-default", "Use codex · gpt-5.4", "Use codex · o3", "Filter models: Codex"} {
+	for _, label := range []string{"Use codex · engine-default", "Use codex · gpt-5.4", "Use codex · o3", "Filter models: Codex 订阅"} {
 		if _, ok := pickerTester.Find(label); !ok {
 			t.Fatalf("model picker missing %q: %q", label, pickerTester.Texts())
 		}
@@ -559,17 +567,7 @@ func TestLocalEngineModelsAppearInPickerAndSupportEffort(t *testing.T) {
 	connectionClick(t, pickerTester, "Model options: gpt-5.4")
 	pickerTester.Frame()
 	connectionClick(t, pickerTester, "Model effort: 高")
-	pickerTester.Frame()
-	if picker.composer.modelPicker.inlineOptions.effort != "high" {
-		t.Fatalf("expected Codex inline effort to be selectable, got %q", picker.composer.modelPicker.inlineOptions.effort)
-	}
-	connectionClick(t, pickerTester, "Edit model defaults: gpt-5.4")
-	pickerTester.Frame()
-	connectionClick(t, pickerTester, "Save model defaults")
-	waitWorkspace(t, picker, pickerTester, func() bool { return !picker.composer.modelPicker.saving && !picker.composer.modelPicker.defaults.open })
-	if picker.composer.modelPicker.defaults.problem != "" {
-		t.Fatalf("save Codex model defaults failed: %q", picker.composer.modelPicker.defaults.problem)
-	}
+	waitWorkspace(t, picker, pickerTester, func() bool { return !picker.composer.modelPicker.saving })
 	var gpt54 hub.Target
 	for _, target := range s.LocalEngines.Targets() {
 		if target.EngineID == "codex" && target.ModelID == "gpt-5.4" {
@@ -581,6 +579,52 @@ func TestLocalEngineModelsAppearInPickerAndSupportEffort(t *testing.T) {
 	}
 	saved := s.Connections.ModelPreference(gpt54)
 	if saved.Options.Generation.ReasoningEffort != "high" {
-		t.Fatalf("expected saved Codex gpt-5.4 reasoning effort high, got %+v", saved)
+		t.Fatalf("expected inline click to immediately persist Codex gpt-5.4 reasoning effort high, got %+v", saved)
+	}
+}
+
+func TestLocalEngineInstallWithMiseAndNPMBecomesAvailable(t *testing.T) {
+	s, _ := connectionsFixture(t)
+	var installedSpec hub.EngineSpec
+	var installedMethod string
+	fake := &uiLocalEngines{
+		found:      []hub.LocalEngineCandidate{{Vendor: "codex-acp", Name: "Codex ACP", Problem: "未找到"}},
+		installers: []string{hub.LocalInstallMise, hub.LocalInstallNPM},
+	}
+	fake.onInstall = func(spec hub.EngineSpec, method string) error {
+		fake.mu.Lock()
+		installedSpec, installedMethod = spec, method
+		fake.found = []hub.LocalEngineCandidate{{
+			Vendor:          "codex-acp",
+			Name:            "Codex ACP",
+			Command:         "/Users/someone/.local/share/mise/shims/codex-acp",
+			Version:         "@agentclientprotocol/codex-acp 2.16.1",
+			Path:            "/Users/someone/.local/share/mise/shims:/usr/bin:/bin",
+			ConfigDirectory: "/Users/someone/.codex",
+		}}
+		fake.mu.Unlock()
+		return nil
+	}
+	fake.install(t, s)
+	p := NewNativePage(s)
+	tester := openConnectionTestPage(t, p, 1240, 850)
+	settleLocalEngines(t, p, tester)
+	connectionClick(t, tester, "Install Codex ACP")
+	tester.Frame()
+	for _, want := range []string{"用 mise 安装", "mise use -g npm:@agentclientprotocol/codex-acp", "用 npm 安装", "npm install -g @agentclientprotocol/codex-acp"} {
+		if !tester.HasText(want) {
+			t.Fatalf("install menu missing %q: %q", want, tester.Texts())
+		}
+	}
+	connectionClick(t, tester, "Install Codex ACP with mise")
+	waitWorkspace(t, p, tester, func() bool {
+		return !p.connections.local.busy && p.Service.LocalEngines.Snapshot().InstallingVendor == ""
+	})
+	tester.Frame()
+	if installedSpec.ID != "codex-acp" || installedMethod != hub.LocalInstallMise {
+		t.Fatalf("unexpected install call: spec=%+v method=%q", installedSpec, installedMethod)
+	}
+	if _, ok := tester.Find("Use local Codex ACP account"); !ok {
+		t.Fatalf("expected Codex ACP to become available after install: %q", tester.Texts())
 	}
 }

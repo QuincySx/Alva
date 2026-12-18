@@ -256,17 +256,27 @@ func (p *NativePage) buildWorkspaceComposer(c *ui.Context) {
 			})
 		}
 		p.buildSubagentBar(c)
-		editor := ui.Column(c.Key("editor")).Label("Task composer").FillWidth().Padding(8).Gap(8).
-			Radius(16).Background(workspacePalette(c).subtle)
+		cardBg := t.Surface
+		shadowColor := ui.Color{R: 0x20, G: 0x26, B: 0x35, A: 0x16}
+		shadowY, shadowBlur, shadowSpread := float32(3), float32(16), float32(-4)
+		borderColor := t.Border
+		if t.Dark {
+			cardBg = workspacePalette(c).subtle
+			shadowColor = ui.Color{R: 0x00, G: 0x00, B: 0x00, A: 0x48}
+			shadowY, shadowBlur, shadowSpread = 4, 20, -4
+			borderColor = t.Border.Mix(t.Text, .06)
+		}
+		editor := ui.Column(c.Key("editor")).Label("Task composer").FillWidth().Padding(12, 12, 10, 12).Gap(10).
+			Radius(20).Background(cardBg).Shadow(0, shadowY, shadowBlur, shadowSpread, shadowColor)
 		dropOver := p.buildWorkspaceComposerDrop(editor)
-		// The Foundation border is an inside stroke, separate from the 8px
+		// The Foundation border is an inside stroke, separate from the card's
 		// content inset. MyGo's layout Border would add a second inset.
 		editor.DrawOver(func(painter *ui.Painter, bounds ui.Rect) {
-			color, width := t.Border, float32(1)
+			color, width := borderColor, float32(1)
 			if dropOver {
 				color, width = t.Accent, 2
 			}
-			painter.Stroke(bounds, color, 16, width)
+			painter.Stroke(bounds, color, 20, width)
 		})
 		editor.Children(func() {
 			p.buildWorkspaceAttachments(c)
@@ -281,7 +291,7 @@ func (p *NativePage) buildWorkspaceComposer(c *ui.Context) {
 			}
 			messageEditor := ui.TextAreaBase(c.Key("workspace-message"), &p.model.Draft).Label("Message").
 				Placeholder(placeholder).FillWidth().MinWidth(0).FontSize(workspaceFontSubtitle).LineHeight(workspaceReadingLineHeight).
-				Lines(minLines, 5).Padding(theme.Space1, theme.Space2).Border(0, ui.Transparent).FocusRing(false).
+				Lines(minLines, 5).Padding(2, 4).Border(0, ui.Transparent).FocusRing(false).
 				Disabled(waiting || loading).OnChange(p.markWorkspaceDraftEdited)
 			if p.workspaceRunningInput() {
 				hint := "Enter 排队。"
@@ -291,15 +301,22 @@ func (p *NativePage) buildWorkspaceComposer(c *ui.Context) {
 				messageEditor.Tooltip(hint)
 			}
 			p.buildWorkspacePicker(c, messageEditor, editor)
-			ui.Row(c.Key("controls")).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
+			ui.Row(c.Key("controls")).FillWidth().AlignItems(ui.Center).Gap(6).Children(func() {
 				add := workspaceComposerIconButton(c.Key("add"), "plus", "Add attachments", "添加文件", workspaceIconControlSize).
-					Disabled(p.busy || running || waiting || loading).Expanded(p.composer.addOpen).
+					Radius(14).Disabled(p.busy || running || waiting || loading).Expanded(p.composer.addOpen).
 					OnClick(func() {
 						p.closeWorkspacePicker()
 						p.composer.addOpen = !p.composer.addOpen
 						p.composer.permissionOpen = false
 						p.composer.targetOpen = false
 					})
+				if !add.Hovered() && !add.FocusVisible() {
+					if t.Dark {
+						add.Background(t.Surface.Alpha(.75))
+					} else {
+						add.Background(workspacePalette(c).subtle)
+					}
+				}
 				p.buildWorkspaceAttachmentMenu(c, add)
 				policy, policyDescription := p.workspacePermissionDescription(target.EngineID)
 				policyIcon := "shield-check"
@@ -374,7 +391,7 @@ func (p *NativePage) buildWorkspaceComposerModel(c *ui.Context, target hub.Targe
 		targetLabel += "（不可用）"
 	}
 	leading := "cpu"
-	if target.ModelID == "engine-default" {
+	if target.EngineID != "" && target.EngineID != "alva" {
 		leading = workspaceBrandIconName(hub.LocalEngineBrand(target.EngineID), "terminal")
 	}
 	model := workspaceComposerTargetChip(c.Key("target"), leading, targetLabel, targetSource).
@@ -388,7 +405,7 @@ func (p *NativePage) buildWorkspaceComposerModel(c *ui.Context, target hub.Targe
 			p.composer.targetFocus.RequestFocus(c)
 		}
 	})
-	model.Value(strings.TrimSpace(targetLabel + " " + targetSource)).Tooltip("选择模型或本机 Agent")
+	model.Value(strings.TrimSpace(targetLabel + " " + targetSource)).Tooltip("选择模型与执行器")
 	p.buildWorkspaceTargetMenu(c, model, target)
 }
 
@@ -413,7 +430,7 @@ func (p *NativePage) workspaceComposerAction(c *ui.Context, icon, label, hint st
 		if primary {
 			button.Background(c.Theme().Text).TextColor(c.Theme().Surface)
 		} else {
-			button.Background(workspacePalette(c).subtle).TextColor(c.Theme().TextMuted)
+			button.Background(workspacePalette(c).hover).TextColor(c.Theme().TextMuted)
 		}
 	})
 }
@@ -423,7 +440,7 @@ func workspaceComposerIconButton(c *ui.Context, icon, label, hint string, size f
 }
 
 func workspaceComposerIconButtonState(c *ui.Context, icon, label, hint string, size float32, loading bool, activityColor ui.Color, reduced bool) ui.Element {
-	b := ui.ButtonBase(c).Label(label).Size(size, size).Padding(0).Radius(8).
+	b := ui.ButtonBase(c).Label(label).Size(size, size).Padding(0).Radius(10).
 		AlignItems(ui.Center).Justify(ui.Center).TextColor(c.Theme().TextMuted).Tooltip(hint)
 	if b.Hovered() || b.FocusVisible() {
 		b.Background(workspacePalette(c).hover).TextColor(c.Theme().Text)
@@ -440,7 +457,7 @@ func workspaceComposerIconButtonState(c *ui.Context, icon, label, hint string, s
 }
 
 func workspaceComposerChipBase(c *ui.Context, label string) ui.Element {
-	b := ui.ButtonBase(c).Label(label).Height(workspaceIconControlSize).Padding(4, 8).Gap(8).Radius(8).
+	b := ui.ButtonBase(c).Label(label).Height(workspaceIconControlSize).Padding(0, 8).Gap(5).Radius(10).
 		AlignItems(ui.Center).Justify(ui.Center).TextColor(c.Theme().TextMuted)
 	if b.Hovered() || b.FocusVisible() {
 		b.Background(workspacePalette(c).hover).TextColor(c.Theme().Text)

@@ -62,7 +62,7 @@ func TestOldDemoSessionAsksForAModelWithoutRetargeting(t *testing.T) {
 	tester := ui.NewTester(workspaceStaticView(p), 1240, 850)
 	tester.Frame()
 	waitWorkspace(t, p, tester, func() bool { return p.sessionModelOptions.ready })
-	const hint = "选择模型或本机 Agent"
+	const hint = "选择模型与执行器"
 	model, ok := tester.Find("Agent and model")
 	if !ok || !tester.HasText("本地演示") || tester.HasText("local-fixture") {
 		t.Fatal("expected a compact demo model selector", tester.Texts())

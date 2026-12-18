@@ -109,11 +109,11 @@ func TestWorkspacePickerStaysAboveComposerAndLeavesControlsReachable(t *testing.
 			for _, label := range []string{"Add attachments", "Permission policy", "Agent and model", "Send"} {
 				control, present := tester.Find(label)
 				inset := composer.Y + composer.H - control.Y - control.H
-				if !present || control.H != 28 || math.Abs(float64(inset-8)) > .5 {
+				if !present || control.H != 28 || math.Abs(float64(inset-10)) > .5 {
 					t.Fatalf("%s is not compact and bottom aligned: %v within %v (inset=%v)", label, control, composer, inset)
 				}
 			}
-			if math.Abs(float64(composer.X+composer.W-send.X-send.W-8)) > .5 {
+			if math.Abs(float64(composer.X+composer.W-send.X-send.W-12)) > .5 {
 				t.Fatal("Send does not share the composer's symmetric inset", composer, send)
 			}
 			tester.Key(0, ui.KeyEscape)

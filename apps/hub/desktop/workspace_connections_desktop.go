@@ -74,8 +74,6 @@ type modelConnectionsPane struct {
 	defaultModel workspaceDefaultModelState
 	// modelDialog is the 42/43 model dialog (workspace_connections_model_dialog_desktop.go).
 	modelDialog connectionModelDialog
-	// accountOpen expands the source chooser's local agents section.
-	accountOpen bool
 }
 
 func (p *NativePage) openConnections() {
@@ -270,7 +268,6 @@ func (p *NativePage) cancelConnectionDraft() {
 	p.workspaceReturn.firstConnection = false
 	p.resetConnectionProbe()
 	v.mode, v.source, v.problem = "", "", ""
-	v.accountOpen = false
 	v.deleteReview = false
 	v.draftMissing = false
 	v.draftStale, v.creationRequest, v.creationAttempt = false, "", nil
@@ -694,9 +691,6 @@ func (p *NativePage) buildConnectionSourceChoices(c *ui.Context) {
 			{"Local", "本地 HTTP 服务", "plug", "连接已经启动的模型服务"},
 		}},
 	}
-	if p.Service.LocalEngines != nil {
-		groups = append(groups, sourceGroup{localAIToolsTitle, []source{{"Account", "选择工具", "terminal", "接入已安装的 Codex、Claude Code 或 Pi"}}})
-	}
 	query := strings.ToLower(strings.TrimSpace(v.query))
 	shown := false
 	for _, group := range groups {
@@ -713,29 +707,15 @@ func (p *NativePage) buildConnectionSourceChoices(c *ui.Context) {
 		ui.Column(c.Key(group.title)).FillWidth().Gap(4).Children(func() {
 			ui.Text(c, group.title).Role(ui.RoleHeading).Level(2).Padding(0, 8).FontSize(workspaceFontCaption).FontWeight(600).LineHeight(1.5).TextColor(c.Theme().TextMuted)
 			for _, option := range matches {
-				action := func() { p.chooseConnectionSource(option.id) }
-				trailing := "chevron-right"
-				if option.id == "Account" {
-					action = func() {
-						v.accountOpen = !v.accountOpen
-						if v.accountOpen {
-							p.detectLocalEngines(false)
-						}
-					}
-					if v.accountOpen {
-						trailing = "chevron-down"
-					}
-				}
-				row := connectionSourceRow(c, option.id, option.name, option.description, option.glyph, trailing).
-					Label("Add " + option.id + " connection").Disabled(option.id != "Account" && (v.loading || v.saving)).OnClick(action)
-				if option.id == "Account" {
-					row.Expanded(v.accountOpen)
-					if v.accountOpen {
-						p.buildLocalAccountSources(c)
-					}
-				}
+				connectionSourceRow(c, option.id, option.name, option.description, option.glyph, "chevron-right").
+					Label("Add " + option.id + " connection").Disabled(v.loading || v.saving).OnClick(func() { p.chooseConnectionSource(option.id) })
 			}
 		})
+	}
+	if p.Service.LocalEngines != nil {
+		if p.buildLocalAccountSources(c, query) {
+			shown = true
+		}
 	}
 	if !shown {
 		ui.Text(c, "没有匹配的服务或智能体").Role(ui.RoleStatus).Padding(8).FontSize(workspaceFontBody).LineHeight(1.5).TextColor(c.Theme().TextMuted)

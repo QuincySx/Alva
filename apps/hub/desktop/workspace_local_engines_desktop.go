@@ -20,13 +20,14 @@ const localAIToolsTitle = "本机 AI 工具"
 type localEnginesPane struct {
 	requested, busy bool
 	// confirm is the vendor whose enablement awaits explicit confirmation.
-	confirm      string
-	revision     uint64
-	manualVendor string
-	manualPath   string
-	modelDrafts  map[string]*string
-	modelSynced  map[string]string
-	problem      string
+	confirm           string
+	revision          uint64
+	manualVendor      string
+	manualPath        string
+	installMenuVendor string
+	modelsRequested   map[string]bool
+	modelDrafts       map[string]*string
+	problem           string
 }
 
 // detectLocalEngines runs once per settings visit unless asked again; it only
@@ -91,6 +92,9 @@ func (p *NativePage) enableLocalEngine() {
 				p.connections.localSelected = true
 				p.cancelConnectionDraft()
 			}
+			if err == nil {
+				p.refreshLocalEngineModels(vendor, false)
+			}
 		})
 	}()
 }
@@ -109,7 +113,107 @@ func (p *NativePage) disableLocalEngine(vendor string, revision uint64) {
 				v.problem = localEngineError(err)
 			} else {
 				delete(v.modelDrafts, vendor)
-				delete(v.modelSynced, vendor)
+				delete(v.modelsRequested, vendor)
+			}
+			p.observeConnections()
+		})
+	}()
+}
+
+func (p *NativePage) refreshLocalEngineModels(vendor string, force bool) {
+	v := &p.connections.local
+	if p.Service.LocalEngines == nil {
+		return
+	}
+	if v.modelsRequested == nil {
+		v.modelsRequested = make(map[string]bool)
+	}
+	if v.modelsRequested[vendor] && !force {
+		return
+	}
+	v.modelsRequested[vendor] = true
+	go func() {
+		_, err := p.Service.LocalEngines.RefreshModels(p.ctx, vendor)
+		p.dispatch(func() {
+			if err != nil && force {
+				v.problem = hub.LocalEngineName(vendor) + " 获取模型失败：" + err.Error()
+			}
+			p.observeConnections()
+		})
+	}()
+}
+
+func (p *NativePage) toggleLocalEngineModel(vendor string, revision uint64, current []string, modelID string) {
+	v := &p.connections.local
+	if p.Service.LocalEngines == nil || v.busy {
+		return
+	}
+	next := make([]string, 0, len(current)+1)
+	found := false
+	for _, existing := range current {
+		if existing == modelID {
+			found = true
+			continue
+		}
+		next = append(next, existing)
+	}
+	if !found {
+		next = append(next, modelID)
+	}
+	v.busy, v.problem = true, ""
+	go func() {
+		err := p.Service.LocalEngines.SaveModels(p.ctx, revision, vendor, next)
+		p.dispatch(func() {
+			v.busy = false
+			if err != nil {
+				v.problem = localEngineError(err)
+			}
+			p.observeConnections()
+		})
+	}()
+}
+
+func (p *NativePage) addLocalEngineCustomModels(vendor string, revision uint64, current []string) {
+	v := &p.connections.local
+	if p.Service.LocalEngines == nil || v.busy {
+		return
+	}
+	var raw string
+	if ptr := v.modelDrafts[vendor]; ptr != nil {
+		raw = *ptr
+	}
+	added := splitLocalModelInput(raw)
+	if len(added) == 0 {
+		return
+	}
+	next := append(append([]string(nil), current...), added...)
+	v.busy, v.problem = true, ""
+	go func() {
+		err := p.Service.LocalEngines.SaveModels(p.ctx, revision, vendor, next)
+		p.dispatch(func() {
+			v.busy = false
+			if err != nil {
+				v.problem = localEngineError(err)
+			} else if ptr := v.modelDrafts[vendor]; ptr != nil {
+				*ptr = ""
+			}
+			p.observeConnections()
+		})
+	}()
+}
+
+func (p *NativePage) installLocalEngine(vendor, method string) {
+	v := &p.connections.local
+	if p.Service.LocalEngines == nil || v.busy {
+		return
+	}
+	v.busy, v.installMenuVendor, v.problem = true, "", ""
+	go func() {
+		err := p.Service.LocalEngines.Install(p.ctx, vendor, method)
+		p.dispatch(func() {
+			v.busy = false
+			if err != nil {
+				v.problem = err.Error()
 			}
 			p.observeConnections()
 		})
@@ -125,42 +229,14 @@ func splitLocalModelInput(raw string) []string {
 func localEngineModelPlaceholder(vendor string) string {
 	switch vendor {
 	case "codex", "codex-acp":
-		return "可选模型（逗号分隔，如 gpt-5.4, o3）"
+		return "添加自定义模型 ID（如 o3-pro）"
 	case "claude", "claude-acp":
-		return "可选模型（逗号分隔，如 sonnet, opus）"
+		return "添加自定义模型 ID（如 claude-opus-4-6）"
 	case "pi":
-		return "可选模型（逗号分隔，如 openai/gpt-4o, sonnet）"
-	case "antigravity", "antigravity-cli":
-		return "可选模型（逗号分隔）"
+		return "添加自定义模型 ID（如 openrouter/deepseek-r1）"
 	default:
-		return "可选模型（逗号分隔）"
+		return "添加自定义模型 ID（可选）"
 	}
-}
-
-func (p *NativePage) saveLocalEngineModels(vendor string, revision uint64) {
-	v := &p.connections.local
-	if p.Service.LocalEngines == nil || v.busy {
-		return
-	}
-	var raw string
-	if ptr := v.modelDrafts[vendor]; ptr != nil {
-		raw = *ptr
-	}
-	models := splitLocalModelInput(raw)
-	v.busy, v.problem = true, ""
-	go func() {
-		err := p.Service.LocalEngines.SaveModels(p.ctx, revision, vendor, models)
-		p.dispatch(func() {
-			v.busy = false
-			if err != nil {
-				v.problem = localEngineError(err)
-			} else {
-				delete(v.modelDrafts, vendor)
-				delete(v.modelSynced, vendor)
-			}
-			p.observeConnections()
-		})
-	}()
 }
 
 func localEngineError(err error) string {
@@ -189,6 +265,7 @@ func (p *NativePage) buildLocalEngines(c *ui.Context) {
 	v := &p.connections.local
 	t := c.Theme()
 	view := p.Service.LocalEngines.Snapshot()
+	detecting := view.Detecting || !view.Detected && v.busy
 	ui.Column(c.Key("local-agent-detail")).Label("Local CLIs").FillWidth().Grow(1).MinHeight(0).Gap(theme.Space3).Children(func() {
 		ui.Row(c).FillWidth().AlignItems(ui.Start).Gap(theme.Space2).Shrink(0).Children(func() {
 			ui.Row(c).Grow(1).MinWidth(0).Gap(theme.Space1).AlignItems(ui.Center).Children(func() {
@@ -200,54 +277,59 @@ func (p *NativePage) buildLocalEngines(c *ui.Context) {
 		})
 		ui.Scroll(c.Key("local-agent-rows")).Label("Local agent details viewport").FillWidth().Grow(1).MinHeight(0).Children(func() {
 			ui.Column(c).FillWidth().Shrink(0).Padding(0, theme.Space2, theme.Space2, 0).Gap(theme.Space1).Children(func() {
-				if view.Detecting || !view.Detected && v.busy {
-					ui.Text(c, "正在检测…").Role(ui.RoleStatus).FontSize(workspaceFontCaption).LineHeight(theme.LineNormal).TextColor(t.TextMuted)
-				}
 				if v.problem != "" {
 					ui.Text(c, v.problem).Role(ui.RoleStatus).FontSize(workspaceFontBody).LineHeight(theme.LineNormal).TextColor(t.Danger).Wrap()
 				}
 				for _, row := range view.Rows {
 					missing := row.State == product.LocalEngineUnavailable && row.Saved == nil
-					if missing && !view.Detected && v.manualVendor != row.Vendor {
-						continue
-					}
 					kit.Divider(c, false)
-					p.buildLocalEngineRow(c, view.Revision, row, missing && row.Supported)
+					installing := view.InstallingVendor == row.Vendor
+					rowPending := (row.Detecting || (detecting && !row.Detected)) && row.Saved == nil && !installing
+					p.buildLocalEngineRow(c, view.Revision, row, view.Installers, missing && row.Supported && row.Detected, rowPending, installing, view.InstallingMethod)
 				}
 			})
 		})
 	})
 }
 
-func (p *NativePage) buildLocalEngineRow(c *ui.Context, revision uint64, row product.LocalEngineRow, manual bool) {
+func (p *NativePage) buildLocalEngineRow(c *ui.Context, revision uint64, row product.LocalEngineRow, installers []string, manual, pending, installing bool, installMethod string) {
 	v := &p.connections.local
 	t := c.Theme()
 	showManual := v.manualVendor == row.Vendor
+	canInstall := manual && row.NPMPackage != "" && len(installers) > 0
 	version := row.Candidate.Version
 	if row.Saved != nil {
 		version = row.Saved.Version
 	}
 	status, reason, warning, color := "未检测到", row.Problem, "", t.TextMuted
-	switch row.State {
-	case product.LocalEngineAvailable:
-		status = "未接入"
-		if row.RequiresProfile && row.Candidate.ConfigDirectory == "" {
-			status = "需在终端登录"
-			reason = "请先在终端登录 " + row.Name + "。"
-		}
-	case product.LocalEngineEnabled:
-		status, color = "已启用", t.Success
-	case product.LocalEngineRestart:
-		status, color = "重启后生效", t.Warning
-	case product.LocalEngineFailed:
-		status, warning, color = "无法启用", row.Problem, t.Danger
-	case product.LocalEngineStartup:
-		status = "由启动参数配置"
-	case product.LocalEngineSoon:
-		status = "即将支持"
-	case product.LocalEngineUnavailable:
-		if row.Candidate.Command != "" && row.Problem != "" {
-			status, warning, color = "无法运行", row.Problem, t.Warning
+	if installing {
+		status, reason = "安装中…", "正在通过 "+installMethod+" 安装 "+row.NPMPackage
+	} else if pending {
+		status, reason = "", ""
+	} else {
+		switch row.State {
+		case product.LocalEngineAvailable:
+			status = "未接入"
+			if row.RequiresProfile && row.Candidate.ConfigDirectory == "" {
+				status = "需在终端登录"
+				reason = "请先在终端登录 " + row.Name + "。"
+			}
+		case product.LocalEngineEnabled:
+			status, color = "已启用", t.Success
+		case product.LocalEngineRestart:
+			status, color = "重启后生效", t.Warning
+		case product.LocalEngineFailed:
+			status, warning, color = "无法启用", row.Problem, t.Danger
+		case product.LocalEngineStartup:
+			status = "由启动参数配置"
+		case product.LocalEngineSoon:
+			status = "即将支持"
+		case product.LocalEngineUnavailable:
+			if row.Candidate.Command != "" && row.Problem != "" {
+				status, warning, color = "无法运行", row.Problem, t.Warning
+			} else if row.NPMPackage != "" {
+				reason = "未找到 " + row.Binary + "（支持通过 mise / npm 安装 " + row.NPMPackage + "）"
+			}
 		}
 	}
 	ui.Column(c.Key("local-" + row.Vendor)).Label("Local CLI " + row.Name).FillWidth().Gap(theme.Space1).Children(func() {
@@ -260,9 +342,13 @@ func (p *NativePage) buildLocalEngineRow(c *ui.Context, revision uint64, row pro
 					ui.Text(c, version).FontSize(workspaceFontCaption).LineHeight(theme.LineNormal).TextColor(t.TextMuted).SingleLine()
 				}
 			})
-			ui.Text(c, status).FontSize(workspaceFontBody).LineHeight(theme.LineNormal).TextColor(color).Width(112).Shrink(0).Tooltip(reason)
-			ui.Row(c).Width(80).Shrink(0).Justify(ui.End).Children(func() {
+			ui.Text(c, status).FontSize(workspaceFontBody).LineHeight(theme.LineNormal).TextColor(color).Width(96).Shrink(0).Tooltip(reason)
+			ui.Row(c).MinWidth(80).Shrink(0).Justify(ui.End).AlignItems(ui.Center).Gap(4).Children(func() {
 				switch {
+				case installing:
+					p.workspaceLoadingIcon(c.Key("installing"), 14, t.TextMuted).Label("正在安装 " + row.Name)
+				case pending:
+					p.workspaceLoadingIcon(c.Key("detecting"), 14, t.TextMuted).Label("正在检测 " + row.Name)
 				case row.State == product.LocalEngineAvailable && (!row.RequiresProfile || row.Candidate.ConfigDirectory != ""):
 					workspaceControlButton(c, "local-use-"+row.Vendor, "接入", "secondary", v.busy).Label("Use local " + row.Name + " account").
 						OnClick(func() { v.confirm, v.revision, v.problem = row.Vendor, revision, "" })
@@ -270,32 +356,102 @@ func (p *NativePage) buildLocalEngineRow(c *ui.Context, revision uint64, row pro
 					workspaceControlButton(c, "local-disable-"+row.Vendor, "停用", "ghost", v.busy).Label("Disable local " + row.Name).
 						OnClick(func() { p.disableLocalEngine(row.Vendor, revision) })
 				case manual && !showManual:
+					if canInstall {
+						btn := workspaceControlButton(c, "local-install-"+row.Vendor, "安装", "secondary", v.busy).Label("Install " + row.Name).
+							Expanded(v.installMenuVendor == row.Vendor).
+							OnClick(func() {
+								if v.installMenuVendor == row.Vendor {
+									v.installMenuVendor = ""
+								} else {
+									v.installMenuVendor = row.Vendor
+								}
+							})
+						p.buildLocalInstallMenu(c, btn, row, installers)
+					}
 					workspaceControlButton(c, "local-manual", "手动选择", "ghost", v.busy).Label("Choose " + row.Name + " executable").
-						Tooltip("手动选择可执行文件").OnClick(func() { v.manualVendor, v.manualPath, v.problem = row.Vendor, "", "" })
+						Tooltip("手动选择可执行文件").OnClick(func() { v.manualVendor, v.manualPath, v.installMenuVendor, v.problem = row.Vendor, "", "", "" })
 				}
 			})
 		})
 		if row.State == product.LocalEngineEnabled && row.Saved != nil {
-			synced := strings.Join(row.Saved.Models, ", ")
+			p.refreshLocalEngineModels(row.Vendor, false)
+			selectedSet := make(map[string]bool, len(row.Saved.Models))
+			for _, id := range row.Saved.Models {
+				selectedSet[id] = true
+			}
+			var catalog []string
+			seen := make(map[string]bool)
+			appendUnique := func(ids []string) {
+				for _, id := range ids {
+					if id != "" && !seen[id] {
+						seen[id] = true
+						catalog = append(catalog, id)
+					}
+				}
+			}
+			appendUnique(row.DiscoveredModels)
+			appendUnique(row.Saved.Models)
+			appendUnique(hub.SuggestedLocalModels(row.Vendor))
 			if v.modelDrafts == nil {
 				v.modelDrafts = make(map[string]*string)
 			}
-			if v.modelSynced == nil {
-				v.modelSynced = make(map[string]string)
-			}
 			draftPtr := v.modelDrafts[row.Vendor]
-			if prev, ok := v.modelSynced[row.Vendor]; !ok || prev != synced || draftPtr == nil {
-				copyVal := synced
-				draftPtr = &copyVal
+			if draftPtr == nil {
+				empty := ""
+				draftPtr = &empty
 				v.modelDrafts[row.Vendor] = draftPtr
-				v.modelSynced[row.Vendor] = synced
 			}
-			ui.Row(c.Key("models")).FillWidth().AlignItems(ui.Center).Gap(theme.Space2).Padding(0, 0, theme.Space2).Children(func() {
-				workspaceControlInput(c, "local-models-"+row.Vendor, draftPtr).Label(row.Name + " models").
-					Placeholder(localEngineModelPlaceholder(row.Vendor)).Grow(1).MinWidth(0).Disabled(v.busy)
-				workspaceControlButton(c, "local-models-save-"+row.Vendor, "保存模型", "secondary", v.busy || *draftPtr == synced).
-					Label("Save " + row.Name + " models").
-					OnClick(func() { p.saveLocalEngineModels(row.Vendor, revision) })
+			ui.Column(c.Key("models")).FillWidth().Gap(theme.Space2).Padding(0, 0, theme.Space2, 40).Children(func() {
+				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(theme.Space2).Children(func() {
+					ui.Text(c, "可选模型").FontSize(workspaceFontCaption).FontWeight(theme.FontWeightStrong).TextColor(t.TextMuted).Grow(1)
+					if row.DiscoveringModels {
+						p.workspaceLoadingIcon(c.Key("discovering-models"), 12, t.TextMuted).Label("正在获取 " + row.Name + " 模型")
+					} else {
+						workspaceControlIconButton(c, "local-models-refresh-"+row.Vendor, "获取模型", "refresh-cw", "ghost", v.busy).
+							Label("Refresh " + row.Name + " models").
+							OnClick(func() { p.refreshLocalEngineModels(row.Vendor, true) })
+					}
+				})
+				if len(catalog) > 0 {
+					ui.Row(c.Key("model-chips")).FillWidth().Wrap().Gap(6).Children(func() {
+						for _, id := range catalog {
+							modelID := id
+							checked := selectedSet[modelID]
+							pill := ui.ButtonBase(c.Key("model-chip-"+modelID)).
+								Label("Toggle "+row.Name+" model "+modelID).Role(ui.RoleCheckBox).Checked(checked).
+								Height(26).Padding(0, 10).Gap(5).Radius(theme.RadiusPill).
+								AlignItems(ui.Center).Justify(ui.Center).Disabled(v.busy).
+								OnClick(func() { p.toggleLocalEngineModel(row.Vendor, revision, row.Saved.Models, modelID) })
+							if checked {
+								pill.Background(workspacePalette(c).selection).TextColor(t.Accent)
+							} else if pill.Hovered() || pill.FocusVisible() {
+								pill.Background(workspacePalette(c).hover).TextColor(t.Text)
+							} else {
+								pill.Background(workspacePalette(c).subtle).TextColor(t.Text)
+							}
+							pill.DrawOver(func(painter *ui.Painter, bounds ui.Rect) {
+								stroke := t.Border
+								if checked {
+									stroke = t.Accent.Alpha(.35)
+								}
+								painter.Stroke(bounds, stroke, theme.RadiusPill, 1)
+							})
+							pill.Children(func() {
+								if checked {
+									ui.Icon(c, workspaceIcon("check")).Size(12, 12).Shrink(0)
+								}
+								ui.Text(c, modelID).FontSize(workspaceFontCaption).FontWeight(500).LineHeight(1.3).SingleLine()
+							})
+						}
+					})
+				}
+				ui.Row(c.Key("custom-model-add")).FillWidth().AlignItems(ui.Center).Gap(theme.Space2).Children(func() {
+					workspaceControlInput(c, "local-models-"+row.Vendor, draftPtr).Label(row.Name + " models").
+						Placeholder(localEngineModelPlaceholder(row.Vendor)).Grow(1).MinWidth(0).Disabled(v.busy)
+					workspaceControlButton(c, "local-models-save-"+row.Vendor, "添加模型", "secondary", v.busy || strings.TrimSpace(*draftPtr) == "").
+						Label("Save " + row.Name + " models").
+						OnClick(func() { p.addLocalEngineCustomModels(row.Vendor, revision, row.Saved.Models) })
+				})
 			})
 		}
 		if showManual {
@@ -313,67 +469,155 @@ func (p *NativePage) buildLocalEngineRow(c *ui.Context, revision uint64, row pro
 	})
 }
 
-// buildLocalAccountSources shows the same installed agents in the source
-// chooser. Both entries use the same explicit enablement sheet.
-func (p *NativePage) buildLocalAccountSources(c *ui.Context) {
+// buildLocalAccountSources lays out all supported local AI tools directly
+// inside the Add Connection chooser, reusing the same confirmation sheet.
+func (p *NativePage) buildLocalAccountSources(c *ui.Context, query string) bool {
 	v := &p.connections.local
 	t := c.Theme()
 	view := p.Service.LocalEngines.Snapshot()
-	caption := func(text string, color ui.Color) {
-		ui.Text(c, text).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(color).Wrap()
+	detecting := view.Detecting || !view.Detected && v.busy
+	type entry struct {
+		row        product.LocalEngineRow
+		detail     string
+		pending    bool
+		installing bool
 	}
-	ui.Column(c.Key("local-accounts")).Label("Local agent accounts").FillWidth().Padding(0, 0, 4, 32).Gap(4).Children(func() {
-		if view.Detecting || !view.Detected && v.busy {
-			caption("正在检测本机 CLI…", t.TextMuted)
+	entries := make([]entry, 0, len(view.Rows))
+	for _, row := range view.Rows {
+		installing := view.InstallingVendor == row.Vendor
+		pending := (row.Detecting || (detecting && !row.Detected)) && row.Saved == nil && !installing
+		detail := row.Candidate.Version
+		command := row.Candidate.Command
+		if row.Saved != nil {
+			detail, command = row.Saved.Version, row.Saved.Command
 		}
-		for _, row := range view.Rows {
-			ui.Row(c.Key("account-" + row.Vendor)).Label("Local account " + row.Name).FillWidth().MinHeight(44).Gap(8).AlignItems(ui.Center).Children(func() {
+		if command != "" {
+			detail = strings.TrimPrefix(detail+" · "+localPathSummary(command), " · ")
+		}
+		if installing {
+			detail = "正在通过 " + view.InstallingMethod + " 安装…"
+		} else if !pending {
+			switch {
+			case row.State == product.LocalEngineUnavailable && row.Detected:
+				detail = "未检测到"
+			case row.State == product.LocalEngineAvailable && row.RequiresProfile && row.Candidate.ConfigDirectory == "":
+				detail = "需在终端登录"
+			case row.State == product.LocalEngineFailed && row.Problem != "":
+				detail = row.Problem
+			}
+		} else {
+			detail = ""
+		}
+		haystack := strings.ToLower(row.Name + " " + row.Vendor + " " + localAIToolsTitle + " " + detail)
+		if query != "" && !strings.Contains(haystack, query) {
+			continue
+		}
+		entries = append(entries, entry{row: row, detail: detail, pending: pending, installing: installing})
+	}
+	if len(entries) == 0 {
+		return false
+	}
+	ui.Column(c.Key("local-accounts")).Label("Local agent accounts").FillWidth().Padding(theme.Space2, 0, 0, 0).Gap(4).Children(func() {
+		ui.Text(c, localAIToolsTitle).Role(ui.RoleHeading).Level(2).Padding(0, 8).FontSize(workspaceFontCaption).FontWeight(600).LineHeight(1.5).TextColor(t.TextMuted)
+		for _, item := range entries {
+			row, detail, pending, installing := item.row, item.detail, item.pending, item.installing
+			canInstall := row.State == product.LocalEngineUnavailable && row.Detected && row.Supported && row.NPMPackage != "" && len(view.Installers) > 0
+			ui.Row(c.Key("account-" + row.Vendor)).Label("Local account " + row.Name).FillWidth().MinHeight(48).Padding(4, 8).Gap(8).AlignItems(ui.Center).Children(func() {
 				brandAvatar(c, row.Brand, row.Name, 28)
 				ui.Column(c).Grow(1).MinWidth(0).Children(func() {
 					ui.Text(c, row.Name).FontSize(workspaceFontBody).FontWeight(600).LineHeight(1.5).SingleLine()
-					detail := row.Candidate.Version
-					command := row.Candidate.Command
-					if row.Saved != nil {
-						detail, command = row.Saved.Version, row.Saved.Command
-					}
-					if command != "" {
-						detail = strings.TrimPrefix(detail+" · "+localPathSummary(command), " · ")
-					}
-					switch {
-					case row.State == product.LocalEngineUnavailable && view.Detected:
-						detail = "未检测到"
-					case row.State == product.LocalEngineAvailable && row.RequiresProfile && row.Candidate.ConfigDirectory == "":
-						detail = "需在终端登录"
-					case row.State == product.LocalEngineFailed && row.Problem != "":
-						detail = row.Problem
-					}
 					if detail != "" {
-						ui.Text(c, detail).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.TextMuted).SingleLine()
+						hint := ""
+						if row.State == product.LocalEngineUnavailable && row.NPMPackage != "" {
+							hint = "未找到 " + row.Binary + "（支持通过 mise / npm 安装 " + row.NPMPackage + "）"
+						}
+						ui.Text(c, detail).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.TextMuted).SingleLine().Tooltip(hint)
 					}
 				})
-				switch row.State {
-				case product.LocalEngineAvailable:
+				switch {
+				case installing:
+					ui.Box(c).Size(workspaceIconControlSize, workspaceIconControlSize).AlignItems(ui.Center).Justify(ui.Center).Shrink(0).Children(func() {
+						p.workspaceLoadingIcon(c.Key("installing"), 14, t.TextMuted).Label("正在安装 " + row.Name)
+					})
+				case pending:
+					ui.Box(c).Size(workspaceIconControlSize, workspaceIconControlSize).AlignItems(ui.Center).Justify(ui.Center).Shrink(0).Children(func() {
+						p.workspaceLoadingIcon(c.Key("detecting"), 14, t.TextMuted).Label("正在检测 " + row.Name)
+					})
+				case row.State == product.LocalEngineAvailable:
 					if !row.RequiresProfile || row.Candidate.ConfigDirectory != "" {
-						workspaceControlButton(c, "use", "接入 "+row.Name, "secondary", v.busy).Label("Use local " + row.Name + " account").
+						workspaceControlButton(c, "use", "接入", "secondary", v.busy).Label("Use local " + row.Name + " account").
 							OnClick(func() { v.confirm, v.revision, v.problem = row.Vendor, view.Revision, "" })
 					}
-				case product.LocalEngineEnabled:
+				case canInstall:
+					btn := workspaceControlButton(c, "install-"+row.Vendor, "安装", "secondary", v.busy).Label("Install " + row.Name).
+						Expanded(v.installMenuVendor == row.Vendor).
+						OnClick(func() {
+							if v.installMenuVendor == row.Vendor {
+								v.installMenuVendor = ""
+							} else {
+								v.installMenuVendor = row.Vendor
+							}
+						})
+					p.buildLocalInstallMenu(c, btn, row, view.Installers)
+				case row.State == product.LocalEngineEnabled:
 					connectionStatusText(c, "已启用", true)
-				case product.LocalEngineRestart:
+				case row.State == product.LocalEngineRestart:
 					connectionStatusText(c, "重启后生效", false)
-				case product.LocalEngineFailed:
+				case row.State == product.LocalEngineFailed:
 					connectionStatusText(c, "无法启用", false)
-				case product.LocalEngineStartup:
+				case row.State == product.LocalEngineStartup:
 					connectionStatusText(c, "由启动参数配置", true)
-				case product.LocalEngineSoon:
+				case row.State == product.LocalEngineSoon:
 					connectionStatusText(c, "即将支持", false)
 				}
 			})
 		}
 		if v.problem != "" {
-			ui.Text(c, v.problem).Role(ui.RoleStatus).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.Danger).Wrap()
+			ui.Text(c, v.problem).Role(ui.RoleStatus).Padding(0, 8).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.Danger).Wrap()
 		}
 	})
+	return true
+}
+
+func (p *NativePage) buildLocalInstallMenu(c *ui.Context, anchor ui.Element, row product.LocalEngineRow, installers []string) {
+	v := &p.connections.local
+	open := v.installMenuVendor == row.Vendor
+	if !open {
+		return
+	}
+	t := c.Theme()
+	kit.Popover(c.Key("install-menu-"+row.Vendor), anchor, &open, kit.PopoverProps{
+		Label: "Install " + row.Name + " options",
+		Width: 320,
+		Configure: func(panel ui.Element) {
+			panel.AttachTo(anchor, ui.AnchorTopRight, ui.AnchorBottomRight).Margin(4, 0, 0, 0).Padding(theme.Space2)
+		},
+	}, func() {
+		ui.Column(c).FillWidth().Gap(4).Children(func() {
+			for _, method := range installers {
+				_, _, display, ok := hub.LocalInstallCommand(row.NPMPackage, method)
+				if !ok {
+					continue
+				}
+				title := "用 " + method + " 安装"
+				item := ui.ButtonBase(c.Key("install-method-"+method)).Label("Install " + row.Name + " with " + method).
+					FillWidth().MinWidth(0).Padding(6, 8).Radius(8).AlignItems(ui.Start).Justify(ui.Start).Disabled(v.busy).
+					OnClick(func() { p.installLocalEngine(row.Vendor, method) })
+				if item.Hovered() || item.FocusVisible() {
+					item.Background(workspacePalette(c).hover)
+				}
+				item.Children(func() {
+					ui.Column(c).FillWidth().MinWidth(0).Gap(2).Children(func() {
+						ui.Text(c, title).FontSize(workspaceFontBody).FontWeight(theme.FontWeightStrong).LineHeight(theme.LineNormal).TextColor(t.Text).SingleLine()
+						ui.Text(c, display).FontSize(workspaceFontCaption).LineHeight(theme.LineNormal).TextColor(t.TextMuted).SingleLine().TruncateMiddle()
+					})
+				})
+			}
+		})
+	})
+	if !open && v.installMenuVendor == row.Vendor {
+		v.installMenuVendor = ""
+	}
 }
 
 func (p *NativePage) localEngineConfirmationRow() product.LocalEngineRow {

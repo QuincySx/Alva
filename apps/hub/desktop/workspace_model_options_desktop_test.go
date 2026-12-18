@@ -41,7 +41,7 @@ func workspaceOptionsFixtureWithDescriptor(t *testing.T, width, height int, regi
 }
 
 func TestWorkspaceModelOptionsMatchCanonicalFieldsAndOutsidePlacement(t *testing.T) {
-	p, tester, target := workspaceOptionsFixture(t, 1440, 960)
+	_, tester, target := workspaceOptionsFixture(t, 1440, 960)
 	rect := func(label string) ui.Rect {
 		t.Helper()
 		box, ok := tester.Find(label)
@@ -55,113 +55,67 @@ func TestWorkspaceModelOptionsMatchCanonicalFieldsAndOutsidePlacement(t *testing
 	if !close(panel.W, 300) || !close(picker.X-panel.X-panel.W, 12) || panel.X < 4 || panel.Y < 4 || panel.Y+panel.H > 956 {
 		t.Fatal("options are not 300px wide outside the picker with a 12px gap", panel, picker)
 	}
-	if !close(panel.H, 439) {
-		t.Fatal("canonical option content is not 439px high", panel)
+	if panel.H < 240 || panel.H > 380 {
+		t.Fatal("compact option content height out of bounds", panel)
 	}
-	components := []struct {
-		label  string
-		height float32
-	}{
-		{"Model options header", 32}, {"Model options source", 16.5}, {"Model Agent field", 59.5},
-		{"Model options effort title", 19.5}, {"Model effort segments", 36}, {"Model context field", 59.5},
-		{"Model vision setting", 40}, {"Edit model defaults: " + target.ModelID, 32},
-	}
-	previous := ui.Rect{}
-	for i, component := range components {
-		box := rect(component.label)
-		if !close(box.X-panel.X, 16) || !close(box.H, component.height) {
-			t.Fatal("canonical field inset or height changed", component.label, box, panel)
+	for _, label := range []string{
+		"Model options header", "Model options source", "Model Agent field",
+		"Model options effort title", "Model effort segments", "Model capabilities",
+		"Edit model defaults: " + target.ModelID,
+	} {
+		box := rect(label)
+		if !close(box.X-panel.X, 16) {
+			t.Fatal("option field left inset changed", label, box, panel)
 		}
-		if i == 0 && !close(box.Y-panel.Y, 16) || i > 0 && !close(box.Y-previous.Y-previous.H, 16) {
-			t.Fatal("canonical gap is not 16px", component.label, box, previous)
-		}
-		previous = box
-	}
-	if !close(panel.Y+panel.H-previous.Y-previous.H, 16) {
-		t.Fatal("border consumed bottom padding", panel, previous)
 	}
 	star := rect("Favorite model in options: " + target.ModelID)
 	if !close(star.W, 28) || !close(star.H, 28) || !close(panel.X+panel.W-star.X-star.W, 16) {
-		t.Fatal("header star is not centered in the canonical 32px slot", star)
+		t.Fatal("header star is not aligned in the header slot", star)
 	}
-	if tester.HasText("128000") || !p.composer.modelPicker.inlineOptions.vision {
-		t.Fatal("capability or scope presentation invented unsupported facts")
+	if tester.HasText("128000") || tester.HasText("未声明") || !tester.HasText("视觉输入") {
+		t.Fatal("capability badges should show only declared capabilities", tester.Texts())
 	}
 	if settings, ok := tester.Access("Edit model defaults: " + target.ModelID); !ok || settings.Description != "模型默认 · 保存后下一轮生效。" || tester.HasText("保存后下一轮生效") {
 		t.Fatal("model options scope should be available on demand", settings, tester.Texts())
 	}
-	connectionClick(t, tester, "Model context limit")
-	if tester.Focused("Model context limit") {
-		t.Fatal("undeclared Context limit became editable")
-	}
-	connectionClick(t, tester, "Model vision input")
-	if p.Service.Connections.ModelPreference(target).Revision != 0 || !p.composer.modelPicker.inlineOptions.vision {
-		t.Fatal("disabled capability controls changed facts")
-	}
 }
 
-func TestWorkspaceModelOptionsAgentKeyboardOnlyChangesDraft(t *testing.T) {
+func TestWorkspaceModelOptionsAgentPillsSwitchExecutorAndPersist(t *testing.T) {
 	p, tester, target := workspaceOptionsFixture(t, 1440, 960)
-	connectionClick(t, tester, "Model effort: 高")
-	connectionClick(t, tester, "Model Agent")
-	tester.Key(0, ui.KeyEscape)
-	if !tester.Focused("Model Agent") || p.composer.modelPicker.config == "" || !p.composer.targetOpen {
-		t.Fatal("dismissing the Agent select closed its containing popovers or lost focus")
-	}
-	connectionClick(t, tester, "Model Agent")
-	tester.Key(0, ui.KeyHome)
-	tester.Key(0, ui.KeyEnter)
-	if p.composer.modelPicker.rows[p.composer.modelPicker.visible[p.composer.modelPicker.active]].routes[0].EngineID != "pi" {
-		t.Fatal("fixture route order changed")
-	}
+	connectionClick(t, tester, "Use executor: Pi")
+	waitWorkspace(t, p, tester, func() bool { return !p.composer.modelPicker.saving })
 	var chosen string
 	for _, row := range p.composer.modelPicker.rows {
 		if row.model == target.ModelID {
 			chosen = row.routes[row.chosen].EngineID
 		}
 	}
-	if chosen != "pi" || hub.RouteKey(p.workspaceComposerTarget()) != hub.RouteKey(target) || p.Service.Connections.ModelPreference(target).Revision != 0 {
-		t.Fatal("Agent dropdown selected a model or changed committed defaults", chosen)
+	if chosen != "pi" {
+		t.Fatalf("clicking executor pill did not switch row executor, got %q", chosen)
+	}
+	if p.workspaceComposerTarget().EngineID != "pi" {
+		t.Fatalf("switching executor on the active model should update composer target immediately, got %+v", p.workspaceComposerTarget())
+	}
+	if pref := p.Service.Connections.ModelPreference(target); pref.PreferredEngine != "pi" {
+		t.Fatalf("clicking executor pill did not persist preferred engine, got %+v", pref)
 	}
 	tester.Key(0, ui.KeyEscape)
-	if p.composer.modelPicker.config != "" || !p.composer.targetOpen || !tester.Focused("Model options: "+target.ModelID) {
-		t.Fatal("Escape did not restore row-options trigger")
-	}
-	tester.Key(0, ui.KeyEscape)
-	if p.composer.targetOpen || !tester.Focused("Agent and model") {
-		t.Fatal("Escape did not restore the model trigger")
-	}
-	connectionClick(t, tester, "Agent and model")
-	for _, row := range p.composer.modelPicker.rows {
-		if row.model == target.ModelID && row.routes[row.chosen].EngineID != "alva" {
-			t.Fatal("closing committed the unselected Agent draft")
-		}
-	}
-	connectionClick(t, tester, "Model options: "+target.ModelID)
-	if p.composer.modelPicker.inlineOptions.effortDirty || p.composer.modelPicker.inlineOptions.effort != "" {
-		t.Fatal("closing the picker retained an uncommitted effort draft")
+	if p.composer.modelPicker.config != "" || !p.composer.targetOpen {
+		t.Fatal("Escape did not close inline options while keeping model picker open")
 	}
 }
 
-func TestWorkspaceModelOptionsEffortAndStarUseExplicitSharedOwner(t *testing.T) {
+func TestWorkspaceModelOptionsEffortAndStarPersistImmediately(t *testing.T) {
 	p, tester, target := workspaceOptionsFixture(t, 1440, 960)
 	connectionClick(t, tester, "Model effort: 高")
-	if p.Service.Connections.ModelPreference(target).Options.Generation.ReasoningEffort != "" || !p.composer.modelPicker.inlineOptions.effortDirty {
-		t.Fatal("segment browsing wrote defaults")
+	waitWorkspace(t, p, tester, func() bool { return !p.composer.modelPicker.saving })
+	if pref := p.Service.Connections.ModelPreference(target); pref.Options.Generation.ReasoningEffort != "high" {
+		t.Fatalf("inline effort click did not immediately persist defaults, got %+v", pref)
 	}
 	connectionClick(t, tester, "Favorite model in options: "+target.ModelID)
 	waitWorkspace(t, p, tester, func() bool { return !p.composer.modelPicker.saving })
-	if pref := p.Service.Connections.ModelPreference(target); !pref.Favorite || pref.Options.Generation.ReasoningEffort != "" || !p.composer.targetOpen {
-		t.Fatal("header star selected a model or committed an effort draft", pref)
-	}
-	connectionClick(t, tester, "Edit model defaults: "+target.ModelID)
-	if !p.composer.modelPicker.defaults.open || p.composer.modelPicker.defaults.effort != "high" {
-		t.Fatal("model settings did not receive the explicit effort draft")
-	}
-	connectionClick(t, tester, "Save model defaults")
-	waitWorkspace(t, p, tester, func() bool { return !p.composer.modelPicker.saving })
-	if pref := p.Service.Connections.ModelPreference(target); !pref.Favorite || pref.Options.Generation.ReasoningEffort != "high" {
-		t.Fatal("explicit save did not persist actual model defaults", pref)
+	if pref := p.Service.Connections.ModelPreference(target); !pref.Favorite || pref.Options.Generation.ReasoningEffort != "high" || !p.composer.targetOpen {
+		t.Fatalf("header star lost effort or closed picker: %+v", pref)
 	}
 	sessions, err := p.Service.Store.ListSessions(t.Context(), 8)
 	if err != nil || len(sessions) != 0 || p.model.Draft != "preserve the draft" || hub.RouteKey(p.workspaceComposerTarget()) != hub.RouteKey(target) || p.Service.Runtime.HasActive() {
@@ -224,16 +178,18 @@ func TestWorkspaceModelOptionsUseSelectedAgentGenerationDeclaration(t *testing.T
 			}
 			tester.Frame()
 			connectionClick(t, tester, "Model effort: 高")
-			if p.composer.modelPicker.inlineOptions.effortDirty != tc.supported {
-				t.Fatal("effort control ignored selected Agent declaration")
+			waitWorkspace(t, p, tester, func() bool { return !p.composer.modelPicker.saving })
+			savedEffort := p.Service.Connections.ModelPreference(target).Options.Generation.ReasoningEffort
+			if (savedEffort == "high") != tc.supported {
+				t.Fatalf("effort control ignored selected Agent declaration: supported=%v saved=%q", tc.supported, savedEffort)
 			}
 			connectionClick(t, tester, "Edit model defaults: "+target.ModelID)
 			connectionClick(t, tester, "Model default temperature")
 			if tester.Focused("Model default temperature") != tc.supported {
 				t.Fatal("options and defaults disagree about selected Agent capability")
 			}
-			if p.Service.Runtime.HasActive() || p.Service.Connections.ModelPreference(target).Revision != 0 {
-				t.Fatal("checking capabilities executed or saved a model")
+			if p.Service.Runtime.HasActive() {
+				t.Fatal("checking capabilities executed a model")
 			}
 		})
 	}

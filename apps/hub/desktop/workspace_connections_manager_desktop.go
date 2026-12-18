@@ -193,7 +193,8 @@ func (p *NativePage) buildConnectionManager(c *ui.Context) {
 func (p *NativePage) startConnectionCreate() {
 	v := &p.connections
 	v.mode, v.deleteReview, v.problem = "sources", false, ""
-	v.query, v.accountOpen = "", false
+	v.query = ""
+	p.detectLocalEngines(false)
 }
 
 // buildConnectionEmpty offers the first API connection in the detail pane.

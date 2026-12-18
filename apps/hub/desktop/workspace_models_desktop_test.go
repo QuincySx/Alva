@@ -188,7 +188,7 @@ func TestWorkspaceModelPickerShowsExactConnectionAndLocalAgent(t *testing.T) {
 	saveChatScreenshot(t, tester, "01-已选默认模型.png")
 	connectionClick(t, tester, "Agent and model")
 	for _, label := range []string{"Use alva · " + sharedID + " · " + directName, "Use alva · " + sharedID + " · " + gatewayName,
-		"Use codex · engine-default", "Filter models: " + directName, "Filter models: " + gatewayName, "Filter models: Codex"} {
+		"Use codex · engine-default", "Filter models: " + directName, "Filter models: " + gatewayName, "Filter models: Codex 订阅"} {
 		if _, ok := tester.Find(label); !ok {
 			t.Fatalf("picker does not distinguish %q: %v", label, tester.Texts())
 		}
@@ -208,12 +208,12 @@ func TestWorkspaceModelPickerShowsExactConnectionAndLocalAgent(t *testing.T) {
 	}
 	saveChatScreenshot(t, tester, "03-同名模型换连接.png")
 	connectionClick(t, tester, "Agent and model")
-	connectionClick(t, tester, "Filter models: Codex")
-	if len(p.composer.modelPicker.visible) != 1 || !tester.HasText("本机 Agent") {
+	connectionClick(t, tester, "Filter models: Codex 订阅")
+	if len(p.composer.modelPicker.visible) != 1 || !tester.HasText("Codex 订阅") {
 		t.Fatal("local Agent filter does not show its own route type", tester.Texts())
 	}
 	connectionClick(t, tester, "Use codex · engine-default")
-	if p.composer.targetOpen || hub.RouteKey(p.workspaceComposerTarget()) != hub.RouteKey(localRoutes[0]) || !tester.HasText("Codex") || !tester.HasText("本机 Agent") {
+	if p.composer.targetOpen || hub.RouteKey(p.workspaceComposerTarget()) != hub.RouteKey(localRoutes[0]) || !tester.HasText("Codex 默认") || !tester.HasText("Codex 订阅") {
 		t.Fatal("local Agent selection showed a model connection or picked the wrong route", tester.Texts())
 	}
 	saveChatScreenshot(t, tester, "04-已选本机智能体.png")

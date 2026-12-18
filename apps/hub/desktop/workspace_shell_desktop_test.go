@@ -77,14 +77,14 @@ func TestWorkspaceWelcomeUsesCanonicalHeadingGhostAndInsets(t *testing.T) {
 				second, secondOK := tester.Find("整理资料")
 				add, addOK := tester.Find("Add attachments")
 				near := func(a, b float32) bool { return math.Abs(float64(a-b)) < .1 }
-				if !headingOK || !composerOK || !messageOK || !firstOK || !secondOK || !addOK || !near(heading.H, 42) || !near(composer.H, 104.8) || !near(first.H, 32) {
+				if !headingOK || !composerOK || !messageOK || !firstOK || !secondOK || !addOK || !near(heading.H, 42) || !near(composer.H, 108.8) || !near(first.H, 32) {
 					t.Fatal("welcome heading, editor or suggestion geometry changed", heading, composer, first)
 				}
 				if !near(composer.Y-heading.Y-heading.H, 16) || !near(first.Y-composer.Y-composer.H, 8) || !near(second.X-first.X-first.W, 8) {
 					t.Fatal("canonical content gaps changed", heading, composer, first, second)
 				}
-				if !near(message.X-composer.X, 8) || !near(message.Y-composer.Y, 8) || !near(composer.Y+composer.H-add.Y-add.H, 8) {
-					t.Fatal("inside border consumed the symmetric 8px content inset", composer, message, add)
+				if !near(message.X-composer.X, 12) || !near(message.Y-composer.Y, 12) || !near(composer.Y+composer.H-add.Y-add.H, 10) {
+					t.Fatal("inside border consumed the composer content inset", composer, message, add)
 				}
 				image := tester.Image()
 				main, _ := tester.Find("Workspace main surface")
@@ -101,8 +101,8 @@ func TestWorkspaceWelcomeUsesCanonicalHeadingGhostAndInsets(t *testing.T) {
 					t.Fatal(err)
 				}
 				caret, active := tester.TextCaret()
-				if !active || math.Abs(float64(caret.X-composer.X-16)) > 1 || math.Abs(float64(caret.Y-composer.Y-12)) > 1 {
-					t.Fatal("empty draft must start 16px from the side and 12px from the top", composer, caret)
+				if !active || math.Abs(float64(caret.X-composer.X-16)) > 1 || math.Abs(float64(caret.Y-composer.Y-14)) > 1 {
+					t.Fatal("empty draft must start 16px from the side and 14px from the top", composer, caret)
 				}
 			})
 		}
