@@ -21,6 +21,18 @@ func (p *NativePage) startWorkspaceTask() {
 	p.composer.addOpen, p.composer.permissionOpen, p.composer.targetOpen = false, false, false
 }
 
+func (p *NativePage) startWorkspaceTaskInProject(path string) {
+	if p.busy || path == "" {
+		return
+	}
+	p.pane = ""
+	p.startWorkspaceTask()
+	if p.selected == "" {
+		p.workspace = path
+		p.problem = ""
+	}
+}
+
 func (p *NativePage) sendWorkspaceDraft() {
 	if p.selected == "" && p.Service.ComposerDrafts != nil {
 		if p.busy || !p.model.CanSend() || p.workspaceAttachmentProblem() != "" || p.workspaceTargetProblem() != "" {

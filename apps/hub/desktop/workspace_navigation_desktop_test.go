@@ -246,3 +246,58 @@ func TestWorkspaceSidebarProjectFilesOpensTheFilesTab(t *testing.T) {
 		})
 	}
 }
+
+func TestSidebarProjectRowStartsNewTaskInProject(t *testing.T) {
+	service, requests := fixture(t)
+	project := filepath.Join(t.TempDir(), "alpha-project")
+	sessions := createNavigationProject(t, service, project, 1)
+	p := NewNativePage(service)
+	tester := ui.NewTester(workspaceStaticView(p), 1440, 960)
+	p.refreshWorkspaceProjects()
+	settleWorkspaceNavigation(t, p, tester)
+	if len(p.navigation.page.Items) != 1 {
+		t.Fatalf("expected 1 saved project, got %+v", p.navigation.page.Items)
+	}
+	projectPath := p.navigation.page.Items[0].Path
+	label := p.navigation.page.Items[0].Name
+	if label == "" {
+		label = filepath.Base(projectPath)
+	}
+
+	// Keep an unsent new-task draft, switch into an existing session and a
+	// non-settings pane that still shows the sidebar, then click the project row's "+" action.
+	p.model.Draft = "keep home draft"
+	p.markWorkspaceDraftEdited()
+	p.selectSession(sessions[0].ID)
+	settleWorkspaceNavigation(t, p, tester)
+	p.pane = "automation-index"
+	tester.Frame()
+
+	connectionClick(t, tester, "在此项目新建任务 "+label)
+	settleWorkspaceNavigation(t, p, tester)
+	if p.selected != "" || p.pane != "" || p.workspace != projectPath || p.model.Draft != "keep home draft" {
+		t.Fatalf("project + did not start a draft in the project: selected=%q pane=%q workspace=%q want=%q draft=%q", p.selected, p.pane, p.workspace, projectPath, p.model.Draft)
+	}
+	if child := p.navigation.projects[projectPath]; child != nil && child.open {
+		t.Fatal("clicking project + unexpectedly expanded the project row")
+	}
+
+	// Context menu on the project row offers the same action without creating a session.
+	p.selectSession(sessions[0].ID)
+	p.workspace = ""
+	settleWorkspaceNavigation(t, p, tester)
+	if err := tester.RightClick(label); err != nil {
+		t.Fatal(err)
+	}
+	if err := tester.ChooseMenuItem("在此项目新建任务"); err != nil {
+		t.Fatal(err)
+	}
+	settleWorkspaceNavigation(t, p, tester)
+	if p.selected != "" || p.workspace != projectPath || p.model.Draft != "keep home draft" {
+		t.Fatalf("project context menu did not start a draft in the project: selected=%q workspace=%q want=%q draft=%q", p.selected, p.workspace, projectPath, p.model.Draft)
+	}
+	list, err := service.Store.ListSessions(t.Context(), 10)
+	if err != nil || len(list) != 1 || service.Runtime.HasActive() || len(requests) != 0 {
+		t.Fatalf("starting a project draft created a session or ran work: sessions=%d active=%v reqs=%d err=%v", len(list), service.Runtime.HasActive(), len(requests), err)
+	}
+}

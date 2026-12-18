@@ -287,6 +287,36 @@ func (p *NativePage) buildSidebarProject(c *ui.Context, r workspaceNavigationRow
 	if open {
 		arrow = icon.ChevronDown
 	}
+	if !repository {
+		workspaceNavigationRowSurface(c, "row:"+r.key, false, disabled).AlignItems(ui.Center).Children(func() {
+			body := ui.ButtonBase(c.Key(r.key)).Label(r.label).Role(ui.RoleListItem).Expanded(open).Tooltip(r.project.Path).
+				Grow(1).MinWidth(0).Height(workspaceNavigationRowHeight).Padding(0, 8).Gap(theme.Space2).
+				AlignItems(ui.Center).Radius(theme.RadiusCtrl).Disabled(disabled).Background(ui.Transparent).
+				OnClick(func() {
+					if !disabled {
+						action()
+					}
+				})
+			if r.path != "" {
+				body.ContextMenu(func(m *ui.Menu) {
+					if m.Item("在此项目新建任务").Disabled(p.busy).Chosen() {
+						p.startWorkspaceTaskInProject(r.path)
+					}
+				})
+			}
+			body.Children(func() {
+				kit.Icon(c, symbol, kit.IconProps{Key: "symbol"})
+				kit.Text(c, r.label, kit.TextProps{SingleLine: true, Key: "title"}).Grow(1).MinWidth(0)
+				kit.Icon(c, arrow, kit.IconProps{Key: "disclosure", Small: true, Tone: kit.ToneSecondary})
+			})
+			if !p.layout.sidebarCollapsed && r.path != "" {
+				workspaceIconAction(c, "project-new-task:"+r.path, "在此项目新建任务 "+r.label, "plus").
+					Background(ui.Transparent).Shrink(0).Tooltip("在此项目新建任务").Disabled(p.busy).
+					OnClick(func() { p.startWorkspaceTaskInProject(r.path) })
+			}
+		})
+		return
+	}
 	pending := p.workspaces.pendingWorktrees[r.repository.ID]
 	added := workspaceDeveloperAddedTrees(p.workspaces.worktrees[r.repository.ID], pending)
 	hint := fmt.Sprintf("显示新增的 %d 个 Worktree", added)
