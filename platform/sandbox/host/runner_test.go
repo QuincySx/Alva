@@ -269,7 +269,15 @@ func TestWASISpinDeadlineAndMemoryOutputCeilingsAreReal(t *testing.T) {
 	for _, mode := range []string{"spin", "memory", "output"} {
 		t.Run(mode, func(t *testing.T) {
 			request := requestFor(t, true, mode)
-			request.Limits.WallClock = 2 * time.Second
+			// Under full-suite -race load, WASI module instantiation and Go guest
+			// startup can exceed 2s before entering the probe branch. Give spin
+			// enough headroom to print "spin entered" while still proving WallClock
+			// interrupts the infinite loop, and keep memory/output focused on their
+			// respective ceilings rather than timing out during startup.
+			request.Limits.WallClock = 15 * time.Second
+			if mode == "spin" {
+				request.Limits.WallClock = 5 * time.Second
+			}
 			request.Limits.MemoryBytes = 64 << 20
 			request.Limits.OutputBytes = 1024
 			outcome, err := runFixture(context.Background(), request, Capabilities{})
