@@ -8,6 +8,7 @@ import (
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/apps/ui/kit"
 	"github.com/QuincySx/Alva/apps/ui/kit/icon"
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -48,7 +49,12 @@ func (p *NativePage) buildWorkspaceConversationTabs(c *ui.Context) {
 
 func (p *NativePage) buildWorkspaceConversationHistory(c *ui.Context, anchor ui.Element) {
 	s := &p.workspaces
-	workspaceComposerPopover(c, anchor, &s.historyOpen, 320, func() {
+	_, height := c.Size()
+	bounds := anchor.Bounds()
+	available := max(160, height-bounds.Y-bounds.H-16)
+	kit.Popover(c.Key("conversation-history-menu"), anchor, &s.historyOpen, kit.PopoverProps{Label: "Worktree conversations menu", Width: 320, Configure: func(panel ui.Element) {
+		panel.AttachTo(anchor, ui.AnchorBottomRight, ui.AnchorTopRight).MaxWidthPercent(95).MaxHeight(available).Margin(6, 0, 0, 0)
+	}}, func() {
 		ui.Column(c).FillWidth().Gap(4).Children(func() {
 			workspaceControlInput(c, "conversation-history-query", &s.historyQuery).Label("Search worktree conversations").Placeholder("搜索会话")
 			var tabs []hub.ConversationTab
@@ -95,12 +101,36 @@ func (p *NativePage) buildWorkspaceDeveloperImport(c *ui.Context) {
 		})
 	}
 	kit.Dialog(c.Key("repository-import"), &s.importOpen, props, func() {
-		input := workspaceControlInput(c, "repository-path", &s.importPath).Label("Repository path").Placeholder("Git 仓库的绝对路径").FillWidth().Disabled(p.busy).Bind(&s.importInput)
-		input.OnSubmit(p.confirmWorkspaceDeveloperImport)
-		if s.importFocus {
-			s.importInput.Focus(c)
-			s.importFocus = false
-		}
+		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+			input := workspaceControlInput(c, "repository-path", &s.importPath).Label("Repository path").Placeholder("Git 仓库的绝对路径").Grow(1).MinWidth(0).Disabled(p.busy).Bind(&s.importInput)
+			input.OnSubmit(p.confirmWorkspaceDeveloperImport)
+			if s.importFocus {
+				s.importInput.Focus(c)
+				s.importFocus = false
+			}
+			if p.window != nil {
+				workspaceControlIconButton(c, "repository-browse", "选择文件夹…", "folder", "secondary", p.busy).Label("Browse repository folder").OnClick(func() {
+					if p.busy || p.window == nil {
+						return
+					}
+					p.busy = true
+					go func() {
+						paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: p.window, Title: "选择 Git 仓库文件夹", Directory: true})
+						p.dispatch(func() {
+							p.busy = false
+							if err != nil {
+								s.importProblem = err.Error()
+								return
+							}
+							if len(paths) > 0 && paths[0] != "" {
+								s.importPath = paths[0]
+								s.importProblem = ""
+							}
+						})
+					}()
+				})
+			}
+		})
 		if s.importProblem != "" {
 			ui.Text(c, s.importProblem).Role(ui.RoleStatus).Label("Repository import problem").FontSize(workspaceFontCaption).TextColor(c.Theme().Danger)
 		}

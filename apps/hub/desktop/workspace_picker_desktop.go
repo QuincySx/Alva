@@ -199,11 +199,11 @@ func (p *NativePage) workspacePickerKey(k ui.TextKey) bool {
 	case ui.KeyDown:
 		p.moveWorkspacePicker(1)
 		return true
-	case ui.KeyEnter:
+	case ui.KeyEnter, ui.KeyTab:
 		if p.picker.composing || p.picker.queryComposing {
 			return true
 		}
-		if k.Text() != p.model.Draft {
+		if k.Key == ui.KeyEnter && k.Text() != p.model.Draft {
 			return true
 		}
 		p.chooseWorkspacePicker()
@@ -428,26 +428,34 @@ func (p *NativePage) buildWorkspacePicker(c *ui.Context, editor, composer ui.Ele
 func (p *NativePage) buildWorkspacePickerRows(c *ui.Context) {
 	s := &p.picker
 	for index, row := range s.rows {
-		name, icon, description := row.referenceName(), "file-text", ""
+		name, icon, description, secondary := row.referenceName(), "file-text", "", ""
 		if row.file != nil {
-			description = fmt.Sprintf("%s · %s · %d bytes", row.file.Kind, row.file.Path, row.file.Bytes)
+			kindText := "文件"
 			if row.file.Kind == "directory" {
-				icon = "folder"
+				icon, kindText = "folder", "目录"
+			}
+			description = fmt.Sprintf("%s · %s · %s", kindText, row.file.DisplayPath, formatWorkspaceFileSize(row.file.Bytes))
+			if dir := path.Dir(row.file.DisplayPath); dir != "." && dir != "" {
+				secondary = dir
 			}
 		}
 		if row.reference != nil {
-			description = fmt.Sprintf("%s · %s · %d bytes", row.reference.Kind, row.reference.Path, row.reference.Bytes)
+			description = fmt.Sprintf("%s · %s", row.reference.Path, formatWorkspaceFileSize(row.reference.Bytes))
+			if dir := path.Dir(row.reference.Path); dir != "." && dir != "" {
+				secondary = dir
+			}
 		}
 		if row.command != nil {
 			name, icon, description = "/"+row.command.Name, "code-xml", row.command.Description
 			if row.command.Kind == product.ComposerSkillEntry {
-				icon = "sparkles"
+				icon, secondary = "sparkles", "Skill"
 			}
 			if row.command.Name == "plan" {
 				icon = "list"
 			}
 			if !row.command.Available {
 				description = row.command.UnavailableReason
+				secondary = "不可用"
 			}
 		}
 		button := workspaceComposerMenuItem(c.Key(row.identity()), "Select "+name).Role(ui.RoleListItem).Selected(index == s.active).
@@ -476,6 +484,9 @@ func (p *NativePage) buildWorkspacePickerRows(c *ui.Context) {
 		button.Children(func() {
 			ui.Icon(c, workspaceIcon(icon)).Label("Composer item icon "+row.identity()).Size(workspaceIconSize, workspaceIconSize).Shrink(0).TextColor(c.Theme().TextMuted)
 			ui.Text(c, name).FontSize(workspaceFontBody).LineHeight(1.5).TextColor(c.Theme().Text).SingleLine().Grow(1).MinWidth(0)
+			if secondary != "" {
+				ui.Text(c, secondary).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(c.Theme().TextMuted).SingleLine().TruncateMiddle().MaxWidth(140).Shrink(1)
+			}
 		})
 	}
 }
@@ -508,6 +519,17 @@ func (p *NativePage) buildWorkspacePickerDetails(c *ui.Context, height float32) 
 			ui.Text(c, "SHA-256: "+s.detail.SHA256).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(c.Theme().TextMuted).SingleLine().Tooltip(s.detail.SHA256)
 		}
 	})
+}
+
+func formatWorkspaceFileSize(size int64) string {
+	switch {
+	case size < 1024:
+		return fmt.Sprintf("%d B", size)
+	case size < 1<<20:
+		return fmt.Sprintf("%.1f KiB", float64(size)/1024)
+	default:
+		return fmt.Sprintf("%.1f MiB", float64(size)/(1<<20))
+	}
 }
 
 func (r workspacePickerRow) referenceName() string {

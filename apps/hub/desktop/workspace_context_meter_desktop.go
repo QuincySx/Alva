@@ -157,13 +157,11 @@ func (p *NativePage) buildWorkspaceContextDetails(c *ui.Context, meter workspace
 	}
 	session := p.selected
 	if meter.pending {
-		caption("下次发送时会先把早期对话浓缩成摘要，原始记录保留。")
 		p.workspaceControlAction(c, "context-compact-cancel", "取消压缩", "x", "secondary", false, func() {
 			p.Service.CancelContextCompaction(session)
-		}).Label("Cancel context compaction")
+		}).Label("Cancel context compaction").Tooltip("下次发送时会先把早期对话浓缩成摘要，原始记录保留。")
 		return
 	}
-	caption("把早期对话浓缩成摘要，保留最近的原文；在下次发送时执行。")
 	p.workspaceControlAction(c, "context-compact", "压缩", "file-text", "secondary", false, func() {
 		go func() {
 			err := p.Service.RequestContextCompaction(p.ctx, session)
@@ -173,7 +171,7 @@ func (p *NativePage) buildWorkspaceContextDetails(c *ui.Context, meter workspace
 				}
 			})
 		}()
-	}).Label("Compact context before the next request")
+	}).Label("Compact context before the next request").Tooltip("把早期对话浓缩成摘要，保留最近的原文；在下次发送时执行。")
 }
 
 // workspaceContextStatusText is the Message Stream line for a compaction block.

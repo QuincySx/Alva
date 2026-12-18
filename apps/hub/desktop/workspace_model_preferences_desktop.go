@@ -355,57 +355,74 @@ func (p *NativePage) buildWorkspaceModelDefaults(c *ui.Context) {
 		})
 	}
 	kit.Dialog(c.Key("model-defaults"), &v.open, props, func() {
-		ui.Column(c).FillWidth().Shrink(0).Children(func() {
+		ui.Column(c).FillWidth().Shrink(0).Gap(10).Children(func() {
 			if v.scope == "当前会话" {
-				scope := "当前会话 · 此连接与模型 · 下一次新 Turn 生效；运行与等待恢复沿用已冻结参数"
+				scope := "当前会话覆盖"
 				if !v.ready {
-					scope += " · 会话覆盖尚未读取，重新加载后可保存"
+					scope += " · 尚未读取，重新加载后可保存"
 				} else if !v.overridden {
 					scope += " · 目前沿用模型默认"
 				}
-				ui.Text(c, scope).Label("Session model options scope").FillWidth().FontSize(workspaceFontCaption).TextColor(c.Theme().TextMuted)
+				ui.Row(c).FillWidth().Gap(4).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, scope).Label("Session model options scope").FontSize(workspaceFontCaption).TextColor(c.Theme().TextMuted)
+					kit.Help(c, "会话覆盖作用域", "仅作用于当前会话的此连接与模型，下一次新轮次生效；运行或等待中的轮次保持原参数。")
+				})
 			} else {
-				ui.Text(c, "模型默认 · 此连接与模型的所有未覆盖会话 · 下一次新 Turn 生效").Label("Default model options scope").FillWidth().FontSize(workspaceFontCaption).TextColor(c.Theme().TextMuted)
+				ui.Row(c).FillWidth().Gap(4).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, "模型默认参数").Label("Default model options scope").FontSize(workspaceFontCaption).TextColor(c.Theme().TextMuted)
+					kit.Help(c, "模型默认作用域", "作用于此连接与模型的所有未单独覆盖的会话，下一次新轮次生效。")
+				})
 			}
-			agentTitle := "默认执行 Agent"
+			agentTitle := "默认执行器"
 			if v.scope == "当前会话" {
-				agentTitle = "执行 Agent（所选路由）"
+				agentTitle = "当前执行器"
 			}
-			ui.Text(c, agentTitle).FontSize(workspaceFontCaption).TextColor(c.Theme().TextMuted)
-			agents := []string{}
-			for _, target := range p.Service.AvailableTargets() {
-				if hub.ModelPreferenceKey(target) == v.draft.Key {
-					found := false
-					for _, id := range agents {
-						found = found || id == target.EngineID
-					}
-					if !found {
-						agents = append(agents, target.EngineID)
+			ui.Column(c).FillWidth().Gap(4).Children(func() {
+				ui.Text(c, agentTitle).FontSize(workspaceFontCaption).FontWeight(600).TextColor(c.Theme().TextMuted)
+				var agentOpts []kit.Option[string]
+				seenAgents := map[string]bool{}
+				for _, target := range p.Service.AvailableTargets() {
+					if hub.ModelPreferenceKey(target) == v.draft.Key && !seenAgents[target.EngineID] {
+						seenAgents[target.EngineID] = true
+						agentOpts = append(agentOpts, kit.Option[string]{Value: target.EngineID, Label: hub.LocalEngineShortName(target.EngineID)})
 					}
 				}
-			}
-			workspaceControlSelect(c, "default-agent", &v.agent, agents).Label("Default model Agent").FillWidth().Disabled(s.saving || v.scope == "当前会话")
-			field := func(key, label string, value *string, enabled bool) {
-				ui.Text(c, label).FontSize(workspaceFontCaption).TextColor(c.Theme().TextMuted).Padding(8, 0, 4, 0)
-				workspaceControlInput(c, key, value).Label("Model default " + key).Placeholder("留空沿用 Agent").FillWidth().Disabled(s.saving || !enabled)
-			}
-			config := p.workspaceModelConfig(v.agent)
-			field("temperature", "温度", &v.temperature, config.SupportsGeneration)
-			field("max-tokens", "最大输出 Tokens", &v.tokens, config.SupportsGeneration)
-			ui.Text(c, "推理强度").FontSize(workspaceFontCaption).TextColor(c.Theme().TextMuted).Padding(8, 0, 4, 0)
-			effort := v.effort
-			if effort == "" {
-				effort = "沿用 Agent"
-			}
-			workspaceControlSelect(c, "reasoning", &effort, []string{"沿用 Agent", "none", "minimal", "low", "medium", "high", "xhigh", "max"}).Label("Model reasoning effort").FillWidth().Disabled(s.saving || !config.ReasoningEffortSupported()).OnChange(func() {
-				v.effort = effort
-				if effort == "沿用 Agent" {
-					v.effort = ""
+				if v.agent != "" && !seenAgents[v.agent] {
+					agentOpts = append(agentOpts, kit.Option[string]{Value: v.agent, Label: hub.LocalEngineShortName(v.agent)})
 				}
+				kit.Select(c, &v.agent, agentOpts, kit.SelectProps{Label: "Default model Agent", Disabled: s.saving || v.scope == "当前会话", Key: "default-agent"})
 			})
-			field("max-turns", "迭代上限", &v.turns, config.SupportsMaxTurns)
-			ui.Text(c, "系统提示词").FontSize(workspaceFontCaption).TextColor(c.Theme().TextMuted).Padding(8, 0, 4, 0)
-			workspaceControlTextArea(c, "system-prompt", &v.prompt).Label("Model system prompt").FillWidth().Height(96).Disabled(s.saving || !config.SupportsSystemPrompt)
+			config := p.workspaceModelConfig(v.agent)
+			field := func(key, label string, value *string, enabled bool) {
+				ui.Column(c.Key("field-" + key)).Basis(0).Grow(1).MinWidth(0).Gap(4).Children(func() {
+					ui.Text(c, label).FontSize(workspaceFontCaption).FontWeight(600).TextColor(c.Theme().TextMuted)
+					workspaceControlInput(c, key, value).Label("Model default " + key).Placeholder("留空沿用默认").FillWidth().Disabled(s.saving || !enabled)
+				})
+			}
+			ui.Row(c.Key("gen-row-1")).FillWidth().Gap(12).AlignItems(ui.Start).Children(func() {
+				field("temperature", "温度", &v.temperature, config.SupportsGeneration)
+				field("max-tokens", "最大输出 Tokens", &v.tokens, config.SupportsGeneration)
+			})
+			ui.Row(c.Key("gen-row-2")).FillWidth().Gap(12).AlignItems(ui.Start).Children(func() {
+				ui.Column(c.Key("field-reasoning")).Basis(0).Grow(1).MinWidth(0).Gap(4).Children(func() {
+					ui.Text(c, "思考程度").FontSize(workspaceFontCaption).FontWeight(600).TextColor(c.Theme().TextMuted)
+					kit.Select(c, &v.effort, []kit.Option[string]{
+						{Value: "", Label: "沿用默认"},
+						{Value: "none", Label: "关闭 (none)"},
+						{Value: "minimal", Label: "极低 (minimal)"},
+						{Value: "low", Label: "低 (low)"},
+						{Value: "medium", Label: "中 (medium)"},
+						{Value: "high", Label: "高 (high)"},
+						{Value: "xhigh", Label: "极高 (xhigh)"},
+						{Value: "max", Label: "最高 (max)"},
+					}, kit.SelectProps{Label: "Model reasoning effort", Disabled: s.saving || !config.ReasoningEffortSupported(), Key: "reasoning"})
+				})
+				field("max-turns", "迭代上限", &v.turns, config.SupportsMaxTurns)
+			})
+			ui.Column(c.Key("field-prompt")).FillWidth().Gap(4).Children(func() {
+				ui.Text(c, "系统提示词").FontSize(workspaceFontCaption).FontWeight(600).TextColor(c.Theme().TextMuted)
+				workspaceControlTextArea(c, "system-prompt", &v.prompt).Label("Model system prompt").FillWidth().Height(96).Disabled(s.saving || !config.SupportsSystemPrompt)
+			})
 			if v.problem != "" {
 				ui.Text(c, v.problem).Label("Model defaults error").FontSize(workspaceFontCaption).TextColor(c.Theme().Danger).FillWidth()
 			}

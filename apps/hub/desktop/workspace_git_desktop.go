@@ -265,6 +265,15 @@ func (p *NativePage) buildWorkspaceGit(c *ui.Context) {
 				}
 			}
 			kit.Text(c, label, kit.TextProps{Strong: true, SingleLine: true, Key: "git-summary"}).Grow(1).MinWidth(0).Tooltip(tooltip)
+			if s.loaded && !s.notRepo {
+				if branch := p.workspaceGitBranchLabel(); branch != "" {
+					ui.Row(c.Key("git-branch-badge")).Height(22).Padding(0, 8).Gap(4).Radius(theme.RadiusPill).
+						Background(workspacePalette(c).subtle).AlignItems(ui.Center).Shrink(0).Tooltip(s.status.Toplevel).Children(func() {
+						kit.Icon(c, icon.Branch, kit.IconProps{Small: true, Tone: kit.ToneSecondary, Key: "icon"})
+						kit.Text(c, branch, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, SingleLine: true, Key: "name"}).MaxWidth(160)
+					})
+				}
+			}
 			if s.loaded && !s.notRepo && s.status.Staged > 0 {
 				label := fmt.Sprintf("已暂存 %d 个文件", s.status.Staged)
 				count := ui.Row(c.Key("staged-count")).Label(label).Focusable().FocusRing(true).Shrink(0).Gap(theme.Space1).AlignItems(ui.Center)
@@ -343,6 +352,11 @@ func (p *NativePage) buildWorkspaceGitChanges(c *ui.Context) {
 		}
 		ui.Row(c.Key("git-review-split")).Label("Git review surface").FillWidth().Grow(1).MinHeight(0).
 			Gap(workspaceRegionGap).AlignItems(ui.Stretch).Children(func() {
+			if !s.tree.hidden {
+				workspaceBrowserTreeCard(c, "git-tree", "Git changes tree", func(card ui.Element) ui.Element {
+					return card.OnShortcut(0, ui.KeyF5, func() { p.loadWorkspaceGit(true) })
+				}, func() { p.buildWorkspaceGitTree(c) })
+			}
 			ui.Column(c.Key("git-diff-slot")).Label("Git diff preview").Grow(1).MinWidth(0).MinHeight(0).Clip().Children(func() {
 				if s.selection.Path == "" {
 					kit.EmptyState(c, kit.EmptyStateProps{Icon: icon.FileDiff, Title: "选择文件以查看差异", Key: "git-unselected"}).Grow(1)
@@ -350,11 +364,6 @@ func (p *NativePage) buildWorkspaceGitChanges(c *ui.Context) {
 				}
 				p.buildWorkspaceGitDiff(c)
 			})
-			if !s.tree.hidden {
-				workspaceBrowserTreeCard(c, "git-tree", "Git changes tree", func(card ui.Element) ui.Element {
-					return card.OnShortcut(0, ui.KeyF5, func() { p.loadWorkspaceGit(true) })
-				}, func() { p.buildWorkspaceGitTree(c) })
-			}
 		})
 	})
 }

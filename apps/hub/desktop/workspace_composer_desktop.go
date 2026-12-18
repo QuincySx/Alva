@@ -17,7 +17,7 @@ import (
 type workspaceComposerState struct {
 	addOpen, permissionOpen, targetOpen bool
 	target                              hub.Target
-	targetFocus                         ui.Handle
+	targetFocus, editor                 ui.Handle
 	targetActive, context               string
 	confirmFull                         bool
 	settingsSaving                      bool
@@ -291,7 +291,7 @@ func (p *NativePage) buildWorkspaceComposer(c *ui.Context) {
 			}
 			messageEditor := ui.TextAreaBase(c.Key("workspace-message"), &p.model.Draft).Label("Message").
 				Placeholder(placeholder).FillWidth().MinWidth(0).FontSize(workspaceFontSubtitle).LineHeight(workspaceReadingLineHeight).
-				Lines(minLines, 5).Padding(2, 4).Border(0, ui.Transparent).FocusRing(false).
+				Lines(minLines, 5).Padding(2, 4).Border(0, ui.Transparent).FocusRing(false).Bind(&p.composer.editor).
 				Disabled(waiting || loading).OnChange(p.markWorkspaceDraftEdited)
 			if p.workspaceRunningInput() {
 				hint := "Enter 排队。"
@@ -309,6 +309,7 @@ func (p *NativePage) buildWorkspaceComposer(c *ui.Context) {
 						p.composer.addOpen = !p.composer.addOpen
 						p.composer.permissionOpen = false
 						p.composer.targetOpen = false
+						p.composer.contextOpen = false
 					})
 				if !add.Hovered() && !add.FocusVisible() {
 					if t.Dark {
@@ -337,7 +338,7 @@ func (p *NativePage) buildWorkspaceComposer(c *ui.Context) {
 					p.closeWorkspacePicker()
 					p.composer.permissionOpen = !p.composer.permissionOpen
 					p.composer.confirmFull = false
-					p.composer.addOpen, p.composer.targetOpen = false, false
+					p.composer.addOpen, p.composer.targetOpen, p.composer.contextOpen = false, false, false
 				})
 				p.buildWorkspacePermissionMenu(c, permission, target)
 				ui.Box(c).Grow(1).MinWidth(0)
@@ -345,6 +346,15 @@ func (p *NativePage) buildWorkspaceComposer(c *ui.Context) {
 				p.buildWorkspaceComposerModel(c, target, loading)
 				p.buildWorkspaceVoice(c)
 				if running {
+					if p.workspaceRunningInput() && strings.TrimSpace(p.model.Draft) != "" {
+						queueHint := "加入排队，当前轮次结束后发送"
+						if p.thread.caps.Interject {
+							queueHint = "加入排队（⌘Enter 插话）"
+						}
+						p.workspaceComposerAction(c.Key("queue-send"), "arrow-up", "Queue message", queueHint, p.busy, false, false, func() {
+							p.submitRunningDraft(false)
+						})
+					}
 					hint := "停止任务；等待执行进程和回调清理完成。"
 					if p.stopRetry[p.selected] {
 						hint = "停止请求失败，可重试；执行仍在收尾。"
@@ -399,7 +409,7 @@ func (p *NativePage) buildWorkspaceComposerModel(c *ui.Context, target hub.Targe
 		Expanded(p.composer.targetOpen).OnClick(func() {
 		p.closeWorkspacePicker()
 		p.composer.targetOpen = !p.composer.targetOpen
-		p.composer.addOpen, p.composer.permissionOpen = false, false
+		p.composer.addOpen, p.composer.permissionOpen, p.composer.contextOpen = false, false, false
 		if p.composer.targetOpen {
 			p.composer.targetActive = ""
 			p.composer.targetFocus.RequestFocus(c)

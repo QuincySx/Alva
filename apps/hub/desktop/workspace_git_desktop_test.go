@@ -308,7 +308,7 @@ func TestWorkspaceGitTabNavigatesOneTreePathWithBothDiffSides(t *testing.T) {
 	s := &f.p.git
 	tree, hasTree := tester.Find("Git changes tree")
 	preview, hasPreview := tester.Find("Git diff preview")
-	if !hasTree || !hasPreview || preview.X+preview.W > tree.X || tree.Y != preview.Y {
+	if !hasTree || !hasPreview || tree.X+tree.W > preview.X || tree.Y != preview.Y {
 		t.Fatalf("Git tree and preview should share a row at 960dp: preview %+v, tree %+v", preview, tree)
 	}
 	if s.tree.all.outline.Rows() != 4 {

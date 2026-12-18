@@ -57,12 +57,14 @@ type workspaceInteractionCards struct {
 	problem map[string]string
 	// reads remembers which pending read each draft or error belongs to.
 	reads map[string]workspaceInteractionRead
+	// expandedDetails tracks approval cards whose long Detail text is expanded.
+	expandedDetails map[string]bool
 }
 
 func (p *NativePage) syncInteractionCards() *workspaceInteractionCards {
 	current := p.toolScope()
 	if p.interactionCards.actions == nil || p.interactionCards.scope != current {
-		p.interactionCards = workspaceInteractionCards{scope: current, epoch: p.interactionCards.epoch + 1, actions: map[string]product.Interaction{}, drafts: map[string]*workspaceInteractionDraft{}, busy: map[string]bool{}, problem: map[string]string{}, reads: map[string]workspaceInteractionRead{}}
+		p.interactionCards = workspaceInteractionCards{scope: current, epoch: p.interactionCards.epoch + 1, actions: map[string]product.Interaction{}, drafts: map[string]*workspaceInteractionDraft{}, busy: map[string]bool{}, problem: map[string]string{}, reads: map[string]workspaceInteractionRead{}, expandedDetails: map[string]bool{}}
 	}
 	return &p.interactionCards
 }
@@ -415,13 +417,31 @@ func (p *NativePage) buildWorkspaceInteractionCard(c *ui.Context, row view.Messa
 func (p *NativePage) buildInteractionPermission(c *ui.Context, rowID string, item product.Interaction, v product.InteractionView, busy bool) {
 	ui.Text(c, interactionActivity(v)).FontSize(workspaceFontBody).LineHeight(1.5).TextColor(c.Theme().Text)
 	if v.Detail != "" {
-		ui.Text(c, v.Detail).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(c.Theme().TextMuted).MaxLines(4)
+		cards := p.syncInteractionCards()
+		if cards.expandedDetails == nil {
+			cards.expandedDetails = map[string]bool{}
+		}
+		expanded := cards.expandedDetails[rowID]
+		longDetail := strings.Count(v.Detail, "\n") >= 4 || len(v.Detail) > 220
+		detail := ui.Text(c, v.Detail).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(c.Theme().TextMuted).Wrap()
+		if longDetail && !expanded {
+			detail.MaxLines(4)
+		}
+		if longDetail {
+			toggleLabel := "展开完整内容"
+			if expanded {
+				toggleLabel = "收起"
+			}
+			workspaceControlButton(c, "interaction-detail-toggle", toggleLabel, "ghost").Height(24).
+				Label("Toggle approval detail " + rowID).OnClick(func() {
+				cards.expandedDetails[rowID] = !expanded
+			})
+		}
 	}
-	ui.Text(c, "只允许这一次调用；不会自动批准后续请求。").FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(c.Theme().TextMuted)
 	ui.Row(c).Gap(8).Children(func() {
 		p.workspaceControlAction(c, "interaction-allow", "允许", "", "primary", busy, func() {
 			p.respondInteractionCard(rowID, item, product.InteractionResponse{Allow: true})
-		})
+		}).Tooltip("只允许这一次调用；不会自动批准后续请求。")
 		p.workspaceControlAction(c, "interaction-deny", "拒绝", "", "secondary", busy, func() {
 			p.respondInteractionCard(rowID, item, product.InteractionResponse{Allow: false})
 		})

@@ -25,6 +25,7 @@ const workspaceSearchPageSize = 32
 type workspaceSearchState struct {
 	open             bool
 	query, submitted string
+	active           int
 	hasPage, loading bool
 	wantFocus        bool
 	problem          string
@@ -63,7 +64,7 @@ func (p *NativePage) workspaceSearchValid() bool {
 // reads the real recent sessions when nothing has been read yet.
 func (p *NativePage) openWorkspaceSearch() {
 	v := &p.search
-	v.open, v.wantFocus = true, true
+	v.open, v.wantFocus, v.active = true, true, -1
 	v.renderLogged = false
 	if v.query == "" && (!v.hasPage || v.loadedQuery != "") {
 		p.submitWorkspaceSearch()
@@ -308,8 +309,35 @@ func (p *NativePage) buildWorkspaceSearch(c *ui.Context) {
 			ui.Icon(c, workspaceIcon("search")).Size(workspaceIconSize, workspaceIconSize).TextColor(t.TextMuted).Shrink(0)
 			search := workspaceControlInput(c, "session-search", &v.query).Label("Find saved session or message").
 				Placeholder("搜索任务标题、目录或消息").Grow(1).MinWidth(0).Bind(&v.input)
-			search.OnChange(p.scheduleWorkspaceSearch)
-			search.OnSubmit(p.submitWorkspaceSearch)
+			search.OnChange(func() {
+				v.active = -1
+				p.scheduleWorkspaceSearch()
+			})
+			search.OnSubmit(func() {
+				if p.workspaceSearchValid() && v.active >= 0 && v.active < len(v.sessions) {
+					p.openWorkspaceSearchResult(v.sessions[v.active].ID)
+					return
+				}
+				v.active = -1
+				p.submitWorkspaceSearch()
+			})
+			search.OnShortcut(0, ui.KeyDown, func() {
+				if len(v.sessions) > 0 {
+					if v.active < 0 {
+						v.active = 0
+					} else {
+						v.active = (v.active + 1) % len(v.sessions)
+					}
+				}
+			}).OnShortcut(0, ui.KeyUp, func() {
+				if len(v.sessions) > 0 {
+					if v.active <= 0 {
+						v.active = len(v.sessions) - 1
+					} else {
+						v.active--
+					}
+				}
+			})
 			if v.wantFocus {
 				v.input.Focus(c)
 				v.wantFocus = false
@@ -347,8 +375,11 @@ func (p *NativePage) buildWorkspaceSearch(c *ui.Context) {
 				if v.submitted != "" && len(v.sessions) > 0 {
 					workspaceSearchSection(c, "会话", "Session title results")
 				}
-				for _, session := range v.sessions {
-					p.buildWorkspaceSearchResult(c, session)
+				if v.active >= len(v.sessions) {
+					v.active = -1
+				}
+				for i, session := range v.sessions {
+					p.buildWorkspaceSearchResultAt(c, session, v.active >= 0 && i == v.active)
 				}
 				if v.page.HasMore || len(v.back) > 0 {
 					ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
@@ -392,8 +423,12 @@ func (p *NativePage) workspaceSearchRow(c *ui.Context, key, label, tooltip strin
 }
 
 func (p *NativePage) buildWorkspaceSearchResult(c *ui.Context, session hub.Session) {
+	p.buildWorkspaceSearchResultAt(c, session, false)
+}
+
+func (p *NativePage) buildWorkspaceSearchResultAt(c *ui.Context, session hub.Session, active bool) {
 	t := c.Theme()
-	p.workspaceSearchRow(c, "session-result-"+session.ID, "Open saved session "+session.ID, p.sessionLabel(session), p.selected == session.ID,
+	p.workspaceSearchRow(c, "session-result-"+session.ID, "Open saved session "+session.ID, p.sessionLabel(session), p.selected == session.ID || active,
 		func() { p.openWorkspaceSearchResult(session.ID) }, func(iconColor ui.Color) {
 			ui.Icon(c, workspaceIcon("message-square")).Size(workspaceIconSize, workspaceIconSize).TextColor(iconColor).Shrink(0)
 			directory := session.Workspace

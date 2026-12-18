@@ -283,13 +283,18 @@ func (p *NativePage) buildWorkspaceProcess(c *ui.Context, id string, options *ma
 		leading = icon.Loader
 	}
 	ui.Column(c.Key(id)).Label("Execution process " + id).FillWidth().MinWidth(0).Gap(4).Children(func() {
-		kit.Button(c, workspaceProcessLabel(group), kit.ButtonProps{Key: "summary", Kind: kit.Ghost, Icon: leading, TrailingIcon: chevron, OnClick: func() {
-			if !valid() {
-				return
+		ui.Row(c.Key("summary-row")).FillWidth().AlignItems(ui.Center).Gap(6).Children(func() {
+			kit.Button(c, workspaceProcessLabel(group), kit.ButtonProps{Key: "summary", Kind: kit.Ghost, Icon: leading, TrailingIcon: chevron, OnClick: func() {
+				if !valid() {
+					return
+				}
+				p.process.remember(id)
+				p.process.expanded[id] = !p.process.expanded[id]
+			}}).Label("Toggle execution process " + id).Height(workspaceNavigationRowHeight).Padding(0, 8, 0, 0).Expanded(open)
+			if len(group.entries) > 0 && !open {
+				ui.Text(c, fmt.Sprintf("%d 步", len(group.entries))).FontSize(workspaceFontCaption).TextColor(c.Theme().TextMuted).SingleLine()
 			}
-			p.process.remember(id)
-			p.process.expanded[id] = !p.process.expanded[id]
-		}}).Label("Toggle execution process "+id).Height(workspaceNavigationRowHeight).Padding(0, 8, 0, 0).Expanded(open).AlignSelf(ui.Start)
+		})
 		if !open {
 			return
 		}

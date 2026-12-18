@@ -5,6 +5,7 @@ package hubdesktop
 import (
 	"fmt"
 	"path/filepath"
+	"strings"
 
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/apps/ui/kit"
@@ -465,6 +466,28 @@ func (p *NativePage) buildWorkspaceWelcome(c *ui.Context) {
 				workspaceBrandMark(c, "Welcome brand", theme.ControlHeight, workspaceFontHeading)
 				ui.Text(c, "今天，想完成什么？").Role(ui.RoleHeading).Level(1).Grow(1).MinWidth(0).
 					FontSize(workspaceFontDisplay).FontWeight(theme.FontWeightStrong).LineHeight(theme.LineNormal).TextColor(t.Text)
+				if p.workspace != "" {
+					folderBtn := ui.ButtonBase(c.Key("welcome-folder")).Label("Active project folder").
+						Tooltip("当前工作目录：" + p.workspace + "\n点击切换或清除").
+						Height(28).Padding(0, 10).Gap(6).Radius(theme.RadiusPill).
+						Background(workspacePalette(c).subtle).AlignItems(ui.Center).Disabled(p.busy).
+						Menu(p.buildWorkspaceFolderMenu)
+					folderBtn.Children(func() {
+						ui.Icon(c, workspaceIcon("folder")).Size(14, 14).TextColor(t.Accent).Shrink(0)
+						ui.Text(c, p.workspaceTitle()).FontSize(workspaceFontCaption).FontWeight(600).TextColor(t.Text).SingleLine().MaxWidth(180)
+						ui.Icon(c, workspaceIcon("chevron-down")).Size(12, 12).TextColor(t.TextMuted).Shrink(0)
+					})
+				} else if p.window != nil {
+					folderBtn := ui.ButtonBase(c.Key("welcome-pick-folder")).Label("Choose project folder").
+						Tooltip("为新任务选择一个本地项目目录").
+						Height(28).Padding(0, 10).Gap(6).Radius(theme.RadiusPill).
+						Background(workspacePalette(c).subtle).AlignItems(ui.Center).Disabled(p.busy).
+						OnClick(p.chooseWorkspace)
+					folderBtn.Children(func() {
+						ui.Icon(c, workspaceIcon("folder")).Size(14, 14).TextColor(t.TextMuted).Shrink(0)
+						ui.Text(c, "选择项目目录").FontSize(workspaceFontCaption).TextColor(t.TextMuted).SingleLine()
+					})
+				}
 			})
 			if p.problem != "" {
 				ui.Text(c, p.problem).Role(ui.RoleStatus).FontSize(workspaceFontBody).TextColor(t.Danger)
@@ -477,7 +500,16 @@ func (p *NativePage) buildWorkspaceWelcome(c *ui.Context) {
 						{"整理资料", "book-open", "请帮我整理资料，提炼重点并形成清晰的结构。"},
 						{"检查代码", "code-xml", "请检查代码，找出潜在问题并说明改进建议。"},
 					} {
-						workspaceControlIconButton(c, suggestion.label, suggestion.label, suggestion.icon, "ghost", p.busy).OnClick(func() { p.model.Draft = suggestion.draft })
+						draftText := suggestion.draft
+						workspaceControlIconButton(c, suggestion.label, suggestion.label, suggestion.icon, "ghost", p.busy).OnClick(func() {
+							if strings.TrimSpace(p.model.Draft) == "" {
+								p.model.Draft = draftText
+							} else {
+								p.model.Draft = strings.TrimRight(p.model.Draft, "\n") + "\n" + draftText
+							}
+							p.markWorkspaceDraftEdited()
+							p.composer.editor.Focus()
+						})
 					}
 				})
 			})

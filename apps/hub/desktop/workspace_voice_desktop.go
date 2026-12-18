@@ -100,6 +100,7 @@ func (p *NativePage) observeWorkspaceVoice() {
 	merged, fits := mergeWorkspaceDraftText(v.baseDraft, text)
 	if !v.deferResult && p.selected == v.sessionID && p.generation == v.generation && p.model.Draft == v.baseDraft && fits {
 		p.model.Draft = merged
+		p.markWorkspaceDraftEdited()
 		v.problem = ""
 		return
 	}
@@ -120,6 +121,7 @@ func (p *NativePage) applyWorkspaceVoice() {
 		return
 	}
 	p.model.Draft = merged
+	p.markWorkspaceDraftEdited()
 	v.pending, v.pendingSession, v.problem = "", "", ""
 }
 

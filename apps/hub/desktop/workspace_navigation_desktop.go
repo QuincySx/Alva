@@ -104,10 +104,27 @@ func (p *NativePage) loadWorkspaceProjectsTarget(target workspacePageRequest[hub
 				v.problem = err.Error()
 				return
 			}
+			sameQuery := v.loaded && v.query == query
+			var openPaths map[string]bool
+			if sameQuery && len(v.projects) > 0 {
+				openPaths = make(map[string]bool, len(v.projects))
+				for path, child := range v.projects {
+					if child != nil && child.open {
+						openPaths[path] = true
+					}
+				}
+			}
 			v.page, v.cursor, v.query, v.back, v.loaded = page, cursor, query, target.back, true
 			// A page replacement invalidates old child receipts, even when the
-			// same path reappears after a later cursor/query change.
+			// same path reappears after a later cursor/query change. Preserve
+			// expanded folders on same-query refresh and reload their sessions.
 			v.projects = make(map[string]*workspaceProjectNavigationState)
+			for _, item := range page.Items {
+				if openPaths[item.Path] {
+					v.projects[item.Path] = &workspaceProjectNavigationState{open: true}
+					p.loadWorkspaceProjectSessions(item.Path, hub.SessionCursor{})
+				}
+			}
 		})
 	}()
 }
