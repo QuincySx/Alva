@@ -138,7 +138,7 @@ func TestChatOutputRecoveryStopsAtPublicationBoundOrOtherError(t *testing.T) {
 		{"over bound", wire.ChunkReasoning, "12345", codec.ErrEmptyOutputLimit, 1},
 		{"visible output", wire.ChunkText, "x", codec.ErrEmptyOutputLimit, 1},
 		{"mixed failure", wire.ChunkReasoning, "x", errors.Join(codec.ErrEmptyOutputLimit, errors.New("read failed")), 1},
-		{"second limit", wire.ChunkReasoning, "x", codec.ErrEmptyOutputLimit, 2},
+		{"repeated limits exhaust attempt budget", wire.ChunkReasoning, "x", codec.ErrEmptyOutputLimit, 4},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			attempts, delivered := 0, 0
@@ -186,6 +186,9 @@ func TestChatOutputRecoveryHonorsCancellationAndCallbackErrors(t *testing.T) {
 					cancel()
 					return context.Canceled
 				case "usage subscriber":
+					if calls == 2 {
+						return emit(wire.StreamChunk{Kind: wire.ChunkFinish, FinishReason: "stop"})
+					}
 					if err := emit(wire.StreamChunk{Kind: wire.ChunkUsage, Usage: &wire.Usage{InputTokens: 1}}); err != nil {
 						return err
 					}
@@ -194,7 +197,11 @@ func TestChatOutputRecoveryHonorsCancellationAndCallbackErrors(t *testing.T) {
 				}
 				return codec.ErrEmptyOutputLimit
 			})
-			if calls != 1 {
+			wantCalls := 1
+			if tc == "usage subscriber" {
+				wantCalls = 2 // The prior receipt is delivered when the continuation publishes.
+			}
+			if calls != wantCalls {
 				t.Fatal("unexpected replay", calls)
 			}
 			switch tc {
@@ -234,11 +241,14 @@ func TestChatPartialLimitKeepsPrefixAndOnlyExecutesConfirmedTools(t *testing.T) 
 		case 1:
 			event(`{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"confirmed","type":"function","function":{"name":"demo_echo","arguments":"{\"text\":\"saved\"}"}}]},"finish_reason":"tool_calls"}]}`)
 		case 2:
+			event(`{"choices":[{"delta":{"reasoning_content":"r"},"finish_reason":"length"}]}`)
+			event(`{"usage":{"completion_tokens":1024}}`)
+		case 3:
 			prefix, tools = req.Messages, req.Tools
 			event(`{"choices":[{"delta":{"content":"First. "}}]}`)
 			event(`{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"discarded","type":"function","function":{"name":"demo_echo","arguments":"{\"text\":"}}]},"finish_reason":"length"}]}`)
 			event(`{"usage":{"completion_tokens":1024}}`)
-		case 3:
+		case 4:
 			if len(req.Messages) != len(prefix)+2 || !reflect.DeepEqual(req.Messages[:len(prefix)], prefix) || !reflect.DeepEqual(req.Tools, tools) {
 				t.Error("continuation changed prior messages or tools")
 			}
@@ -251,8 +261,15 @@ func TestChatPartialLimitKeepsPrefixAndOnlyExecutesConfirmedTools(t *testing.T) 
 				t.Error("missing continuation message", err)
 				return
 			}
-			if !strings.Contains(followup.Content, "No tool call from the truncated response ran") || !strings.Contains(followup.Content, "next complete step") {
+			if !strings.Contains(followup.Content, "No tool call from the truncated response ran") || !strings.Contains(followup.Content, "one small, complete step") {
 				t.Error("missing recovery guidance for the unexecuted call", followup)
+			}
+			prefix = req.Messages
+			event(`{"choices":[{"delta":{"content":"Second. "},"finish_reason":"length"}]}`)
+			event(`{"usage":{"completion_tokens":1024}}`)
+		case 5:
+			if len(req.Messages) != len(prefix)+2 || !reflect.DeepEqual(req.Messages[:len(prefix)], prefix) || !reflect.DeepEqual(req.Tools, tools) {
+				t.Error("successive continuation lost the previous prefix")
 			}
 			event(`{"choices":[{"delta":{"reasoning_content":"r"}}]}`)
 			event(`{"choices":[{"delta":{"content":"Done."},"finish_reason":"stop"}]}`)
@@ -287,16 +304,16 @@ func TestChatPartialLimitKeepsPrefixAndOnlyExecutesConfirmedTools(t *testing.T) 
 		}
 		return nil
 	})
-	if err != nil || requests.Load() != 3 || admission.calls != 3 || completed != 1 || answer.String() != "First. Done." || !reflect.DeepEqual(usage, []uint64{1024, 3}) {
+	if err != nil || requests.Load() != 5 || admission.calls != 5 || completed != 1 || answer.String() != "First. Second. Done." || !reflect.DeepEqual(usage, []uint64{1024, 1024, 1024, 3}) {
 		t.Fatalf("err=%v requests=%d admissions=%d completed=%d answer=%q usage=%v", err, requests.Load(), admission.calls, completed, answer.String(), usage)
 	}
 	msgs, err := log.Messages(t.Context())
-	if err != nil || len(msgs) != 4 || msgs[3].Text() != "First. Done." {
+	if err != nil || len(msgs) != 4 || msgs[3].Text() != "First. Second. Done." {
 		t.Fatal(msgs, err)
 	}
 }
 
-func TestToolOnlyCutoffCanRequestOneReplacement(t *testing.T) {
+func TestToolOnlyCutoffStopsAtAttemptBudget(t *testing.T) {
 	model, err := provider.NewOpenAIChat(provider.Config{Endpoint: "https://example.invalid", Model: "fixture"})
 	if err != nil {
 		t.Fatal(err)
@@ -313,7 +330,7 @@ func TestToolOnlyCutoffCanRequestOneReplacement(t *testing.T) {
 		}
 		return codec.ErrPartialOutputLimit
 	})
-	if !errors.Is(err, codec.ErrPartialOutputLimit) || calls != 2 {
+	if !errors.Is(err, codec.ErrPartialOutputLimit) || calls != 4 {
 		t.Fatalf("error=%v calls=%d", err, calls)
 	}
 }

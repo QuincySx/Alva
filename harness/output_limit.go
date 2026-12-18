@@ -41,28 +41,38 @@ func (m outputLimitRecovery) WrapModel(ctx context.Context, runtime abi.RuntimeC
 	if m.maxResponseBytes > 0 {
 		limit = min(limit, m.maxResponseBytes)
 	}
-	var pending []wire.StreamChunk
+	// Publishing even usage commits the logical stream in the kernel. Keep
+	// earlier drafts and receipts private until we can finish or must publish.
+	var retained, pending []wire.StreamChunk
 	size := 0
 	published := false
-	shortened := false
+	// Only retained draft text reserves content slots across attempts.
+	indexOffset := 0
+	cutoffs := 0
 	flush := func() error {
-		for _, chunk := range pending {
-			if err := emit(chunk); err != nil {
-				return err
+		for _, part := range [][]wire.StreamChunk{retained, pending} {
+			for _, chunk := range part {
+				if err := emit(chunk); err != nil {
+					return err
+				}
 			}
 		}
-		pending = nil
+		retained, pending = nil, nil
 		return nil
 	}
 	observe := func(chunk wire.StreamChunk) error {
+		if indexOffset != 0 && chunk.ContentIndex != nil {
+			index := *chunk.ContentIndex + indexOffset
+			chunk.ContentIndex = &index
+		}
 		// Keep a bounded provisional prefix until a tool, completed block, or
 		// terminal decision arrives. Once published, an attempt cannot be retried.
 		bufferable := chunk.Kind == wire.ChunkReasoning && chunk.ContentIndex == nil && chunk.Usage == nil ||
 			chunk.Kind == wire.ChunkUsage && chunk.ContentIndex == nil && chunk.Text == "" && chunk.Usage != nil ||
 			chunk.Kind == wire.ChunkText && chunk.ContentIndex != nil && chunk.Usage == nil
-		if !shortened && !published && bufferable &&
+		if !published && bufferable &&
 			chunk.ToolCall == nil && chunk.ContentBlock == nil && chunk.FinishReason == "" && chunk.ResponseID == "" &&
-			len(chunk.Text) <= limit-size && len(pending) < 16384 {
+			len(chunk.Text) <= limit-size && len(retained)+len(pending) < 16384 {
 			pending = append(pending, wire.CloneStreamChunk(chunk))
 			size += len(chunk.Text)
 			return nil
@@ -76,21 +86,22 @@ func (m outputLimitRecovery) WrapModel(ctx context.Context, runtime abi.RuntimeC
 	backoff := 2 * time.Second
 	for attempt := 1; ; attempt++ {
 		if err := ctx.Err(); err != nil {
-			return err
+			return errors.Join(err, flush())
 		}
 		err := next(ctx, runtime, request, observe)
-		if ctx.Err() != nil {
+		if published {
 			return errors.Join(err, ctx.Err())
 		}
-		if published {
-			return err
+		if ctx.Err() != nil {
+			pending = nil
+			return errors.Join(err, ctx.Err(), flush())
 		}
 		if err == nil || attempt == 4 {
 			return errors.Join(err, flush())
 		}
 
 		var retryAfter time.Duration
-		if !m.explicitRetry && len(pending) == 0 && (onlyChatFailure(err, codec.ErrRateLimited, &retryAfter) || onlyChatFailure(err, codec.ErrTransientStream, nil)) {
+		if !m.explicitRetry && len(retained) == 0 && len(pending) == 0 && (onlyChatFailure(err, codec.ErrRateLimited, &retryAfter) || onlyChatFailure(err, codec.ErrTransientStream, nil)) {
 			// A longer cooldown is left to the caller. Never retry ahead of it.
 			if retryAfter > time.Minute {
 				return err
@@ -104,49 +115,42 @@ func (m outputLimitRecovery) WrapModel(ctx context.Context, runtime abi.RuntimeC
 			continue
 		}
 		partial := onlyChatFailure(err, codec.ErrPartialOutputLimit, nil)
-		if shortened || (!partial && !onlyChatFailure(err, codec.ErrEmptyOutputLimit, nil)) {
+		if !partial && !onlyChatFailure(err, codec.ErrEmptyOutputLimit, nil) {
+			return errors.Join(err, flush())
+		}
+		if !partial && slices.ContainsFunc(pending, func(c wire.StreamChunk) bool { return c.Kind == wire.ChunkText }) {
 			return errors.Join(err, flush())
 		}
 		var draft strings.Builder
-		nextIndex := 0
 		for _, chunk := range pending {
 			switch chunk.Kind {
 			case wire.ChunkText:
-				if !partial {
-					return errors.Join(err, flush())
-				}
 				draft.WriteString(chunk.Text)
-				nextIndex = max(nextIndex, *chunk.ContentIndex+1)
+				indexOffset = max(indexOffset, *chunk.ContentIndex+1)
 			case wire.ChunkUsage:
 			default:
+				size -= len(chunk.Text)
 				continue
 			}
-			published = true
-			if err := emit(chunk); err != nil {
-				return err
-			}
+			retained = append(retained, chunk)
 		}
 		pending = nil
-		shortened = true
-		request.Messages = slices.Clip(request.Messages)
+		if cutoffs == 0 {
+			request.Messages = slices.Clip(request.Messages)
+		}
+		cutoffs++
 		prompt := "Keep reasoning brief. If ready, give the final answer. Otherwise take the next complete step, using tools as needed."
+		if cutoffs > 1 {
+			prompt = "The output limit was reached again. If more work is needed, narrow this response to one small, complete step. Split large edits across calls. Otherwise give the final answer."
+		}
 		if partial {
 			if draft.Len() > 0 {
 				request.Messages = append(request.Messages, wire.TextMessage(wire.RoleAssistant, draft.String()))
 			}
 			prompt = "Continue from the cutoff without repeating prior text. No tool call from the truncated response ran. " + prompt
 		}
-		request.Messages = append(request.Messages, wire.TextMessage(wire.RoleUser, prompt))
-		if nextIndex > 0 {
-			// The two physical responses form one logical assistant message.
-			// Continue after the already-published text slots.
-			return next(ctx, runtime, request, func(chunk wire.StreamChunk) error {
-				if chunk.ContentIndex != nil {
-					index := *chunk.ContentIndex + nextIndex
-					chunk.ContentIndex = &index
-				}
-				return emit(chunk)
-			})
+		if cutoffs <= 2 || draft.Len() > 0 || request.Messages[len(request.Messages)-1].Text() != prompt {
+			request.Messages = append(request.Messages, wire.TextMessage(wire.RoleUser, prompt))
 		}
 	}
 }
