@@ -10,7 +10,10 @@ func (a *Adapter) Descriptor() engine.Descriptor {
 		descriptor.Config.SupportsSystemPrompt = true
 		descriptor.Config.SupportsMaxTurns = true
 	}
-	// No generation/provider headers/fast mode are routed. Codex/Pi/Antigravity user-message prefixing
+	if processDrivers[a.config.Vendor].supportsReasoningEffort {
+		descriptor.Config.SupportsReasoningEffort = true
+	}
+	// No temperature/max_tokens/provider headers/fast mode are routed. Codex/Pi/Antigravity user-message prefixing
 	// is not a real system prompt; those options remain explicitly unsupported.
 	return descriptor
 }

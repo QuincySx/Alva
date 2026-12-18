@@ -41,3 +41,8 @@ func (v GenerationOptions) Clone() GenerationOptions {
 func (v GenerationOptions) Empty() bool {
 	return v.Temperature == nil && v.MaxTokens == nil && v.ReasoningEffort == ""
 }
+
+// HasSampling reports whether temperature or max-token controls are set.
+func (v GenerationOptions) HasSampling() bool {
+	return v.Temperature != nil || v.MaxTokens != nil
+}

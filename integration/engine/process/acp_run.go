@@ -49,7 +49,10 @@ type acpDialect struct {
 	composePrivateEnv func(home string, overrides map[string]string, windows bool) (map[string]string, error)
 
 	// Capabilities
-	linksFileMentions bool
+	linksFileMentions   bool
+	supportsModelSwitch bool
+	effortConfigID      string
+	mapEffort           func(string) string
 
 	// Handshake & session lifecycle
 	validateServer func(init acp.InitializeResponse) error
@@ -184,7 +187,7 @@ func (a *Adapter) executeACP(parent context.Context, request engine.Request, sin
 	if err := request.Generation.Validate(); err != nil {
 		return err
 	}
-	if !request.Generation.Empty() || request.SystemPrompt != "" || request.MaxTurns != 0 || request.WaitRevision != 0 || len(request.InputSkills) != 0 || (!dialect.linksFileMentions && len(request.InputFiles) != 0) {
+	if request.Generation.HasSampling() || (request.Generation.ReasoningEffort != "" && dialect.effortConfigID == "") || request.SystemPrompt != "" || request.MaxTurns != 0 || request.WaitRevision != 0 || len(request.InputSkills) != 0 || (!dialect.linksFileMentions && len(request.InputFiles) != 0) || (request.Model != "" && request.Model != "engine-default" && !dialect.supportsModelSwitch) {
 		return fmt.Errorf("%w: %s ACP generation, system, turn-limit, file, skill or durable-wait overrides are not configured", engine.ErrUnsupported, dialect.label())
 	}
 	if len(request.InputFiles) > 0 {
@@ -436,6 +439,21 @@ func (a *Adapter) executeACP(parent context.Context, request engine.Request, sin
 				run.mu.Unlock()
 				runErr = run.publish(engine.Event{Kind: engine.SessionStarted, SessionID: session.ID(), Reference: run.reference()})
 			}
+		}
+	}
+
+	if runErr == nil && request.Model != "" && request.Model != "engine-default" && dialect.supportsModelSwitch {
+		if err = session.SetModel(ctx, request.Model); err != nil {
+			runErr = err
+		}
+	}
+	if runErr == nil && request.Generation.ReasoningEffort != "" && dialect.effortConfigID != "" {
+		effort := request.Generation.ReasoningEffort
+		if dialect.mapEffort != nil {
+			effort = dialect.mapEffort(effort)
+		}
+		if err = session.SetConfigOption(ctx, dialect.effortConfigID, effort); err != nil {
+			runErr = err
 		}
 	}
 

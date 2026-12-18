@@ -19,6 +19,7 @@ type processDriver struct {
 	privateEnv                   func(*Adapter) (map[string]string, error)
 	encodePrompt                 func(string) ([]byte, error)
 	supportsPrompt, acceptsFiles bool
+	supportsReasoningEffort      bool
 	args                         func(*Adapter, engine.Request, string, []string) ([]string, error)
 	mapFrame                     func(*mapper, string, map[string]json.RawMessage) ([]engine.Event, error)
 	acp                          *acpDialect

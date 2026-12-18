@@ -37,8 +37,8 @@ func (a *Adapter) executeCodexAppServer(parent context.Context, request engine.R
 		return err
 	}
 	request.InputSkills = engine.CloneInputSkills(request.InputSkills)
-	if !request.Generation.Empty() || request.SystemPrompt != "" || request.MaxTurns != 0 || request.WaitRevision != 0 {
-		return fmt.Errorf("%w: Codex app-server generation, system, turn-limit or durable-wait overrides are not configured", engine.ErrUnsupported)
+	if request.Generation.HasSampling() || request.SystemPrompt != "" || request.MaxTurns != 0 || request.WaitRevision != 0 {
+		return fmt.Errorf("%w: Codex app-server sampling, system, turn-limit or durable-wait overrides are not configured", engine.ErrUnsupported)
 	}
 	if !validRunInput(request, sink) || !utf8.ValidString(request.Prompt) || strings.ContainsRune(request.Prompt, '\x00') {
 		return errors.New("bounded UTF-8 prompt, absolute cwd and event sink required")
@@ -250,6 +250,9 @@ func (a *Adapter) executeCodexAppServer(parent context.Context, request engine.R
 		input = append(input, map[string]string{"type": "skill", "name": selected.Name, "path": selected.Path})
 	}
 	turnParams := map[string]any{"threadId": run.sessionID(), "input": input, "cwd": request.Workspace, "sandboxPolicy": sandbox, "approvalPolicy": approvalPolicy}
+	if effort := request.Generation.ReasoningEffort; effort != "" {
+		turnParams["effort"] = effort
+	}
 	var turn struct {
 		Turn struct {
 			ID     string `json:"id"`

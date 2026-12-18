@@ -27,24 +27,28 @@ var (
 )
 
 var agyACPDriver = processDriver{
-	transports:       []string{"acp"},
-	nativeTransports: []string{"acp"},
-	accountLabel:     "Antigravity",
-	composeNative:    composeAgyNativeEnvironment,
-	verifyNative:     agyNativeProfile,
-	name:             "Antigravity ACP",
-	binary:           "agy",
-	acp:              &agyACPDialect,
+	transports:              []string{"acp"},
+	nativeTransports:        []string{"acp"},
+	accountLabel:            "Antigravity",
+	composeNative:           composeAgyNativeEnvironment,
+	verifyNative:            agyNativeProfile,
+	supportsReasoningEffort: true,
+	name:                    "Antigravity ACP",
+	binary:                  "agy",
+	acp:                     &agyACPDialect,
 }
 
 var agyACPDialect = acpDialect{
-	displayName:       "Antigravity",
-	idPrefix:          "agy",
-	loginCommand:      "agy",
-	buildArgs:         buildAgyACPArgs,
-	composeNativeEnv:  composeAgyNativeEnvironment,
-	verifyNative:      agyNativeProfile,
-	composePrivateEnv: composeAgyPrivateEnvironment,
+	displayName:         "Antigravity",
+	idPrefix:            "agy",
+	loginCommand:        "agy",
+	buildArgs:           buildAgyACPArgs,
+	composeNativeEnv:    composeAgyNativeEnvironment,
+	verifyNative:        agyNativeProfile,
+	composePrivateEnv:   composeAgyPrivateEnvironment,
+	supportsModelSwitch: true,
+	effortConfigID:      "thought_level",
+	mapEffort:           agyEffortLevel,
 	validateServer:    validateAgyServer,
 	resumeError: func() string {
 		return "Antigravity CLI 不支持 session/resume，无法无重复地恢复会话。请升级 agy。"

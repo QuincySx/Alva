@@ -8,12 +8,13 @@ import (
 )
 
 var codexDriver = processDriver{
-	transports: []string{"", "exec", "app-server"},
-	name:       "Codex",
-	binary:     "codex",
-	profileEnv: "CODEX_HOME",
-	args:       codexArgs,
-	mapFrame:   (*mapper).codex,
+	transports:              []string{"", "exec", "app-server"},
+	supportsReasoningEffort: true,
+	name:                    "Codex",
+	binary:                  "codex",
+	profileEnv:              "CODEX_HOME",
+	args:                    codexArgs,
+	mapFrame:                (*mapper).codex,
 }
 
 func codexArgs(a *Adapter, request engine.Request, runID string, args []string) ([]string, error) {
@@ -27,6 +28,9 @@ func codexArgs(a *Adapter, request engine.Request, runID string, args []string) 
 	}
 	if request.Model != "" && request.Model != "engine-default" {
 		args = append(args, "-m", request.Model)
+	}
+	if effort := request.Generation.ReasoningEffort; effort != "" {
+		args = append(args, "-c", "model_reasoning_effort="+effort)
 	}
 	args = append(args, "-")
 	return args, nil

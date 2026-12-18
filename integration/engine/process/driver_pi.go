@@ -10,13 +10,14 @@ import (
 )
 
 var piDriver = processDriver{
-	transports:   []string{"", "exec", "rpc"},
-	acceptsFiles: true,
-	name:         "Pi",
-	binary:       "pi",
-	profileEnv:   "PI_CODING_AGENT_DIR",
-	args:         piArgs,
-	mapFrame:     (*mapper).pi,
+	transports:              []string{"", "exec", "rpc"},
+	acceptsFiles:            true,
+	supportsReasoningEffort: true,
+	name:                    "Pi",
+	binary:                  "pi",
+	profileEnv:              "PI_CODING_AGENT_DIR",
+	args:                    piArgs,
+	mapFrame:                (*mapper).pi,
 }
 
 func piArgs(a *Adapter, request engine.Request, runID string, args []string) ([]string, error) {
@@ -40,7 +41,17 @@ func piArgs(a *Adapter, request engine.Request, runID string, args []string) ([]
 	if request.Provider != "" && request.Provider != "cli-account" && request.Provider != "engine-default" {
 		args = append(args, "--provider", request.Provider)
 	}
+	if effort := request.Generation.ReasoningEffort; effort != "" {
+		args = append(args, "--thinking", piThinkingLevel(effort))
+	}
 	return args, nil
+}
+
+func piThinkingLevel(effort string) string {
+	if effort == "none" {
+		return "off"
+	}
+	return effort
 }
 
 func (m *mapper) pi(kind string, frame map[string]json.RawMessage) ([]engine.Event, error) {

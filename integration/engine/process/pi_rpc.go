@@ -27,8 +27,8 @@ func (a *Adapter) executePiRPC(parent context.Context, request engine.Request, s
 	if err := request.Generation.Validate(); err != nil {
 		return err
 	}
-	if !request.Generation.Empty() || request.SystemPrompt != "" || request.MaxTurns != 0 || request.WaitRevision != 0 || len(request.InputSkills) != 0 {
-		return fmt.Errorf("%w: Pi RPC generation/system/turn-limit/wait/Skill overrides are not configured", engine.ErrUnsupported)
+	if request.Generation.HasSampling() || request.SystemPrompt != "" || request.MaxTurns != 0 || request.WaitRevision != 0 || len(request.InputSkills) != 0 {
+		return fmt.Errorf("%w: Pi RPC sampling/system/turn-limit/wait/Skill overrides are not configured", engine.ErrUnsupported)
 	}
 	if err := engine.ValidateInputFiles(request.InputFiles); err != nil {
 		return err
@@ -113,6 +113,9 @@ func (a *Adapter) executePiRPC(parent context.Context, request engine.Request, s
 	}
 	if request.Provider != "" && request.Provider != "cli-account" && request.Provider != "engine-default" {
 		args = append(args, "--provider", request.Provider)
+	}
+	if effort := request.Generation.ReasoningEffort; effort != "" {
+		args = append(args, "--thinking", piThinkingLevel(effort))
 	}
 	if err := ctx.Err(); err != nil {
 		return err

@@ -156,6 +156,15 @@ type PromptResponse struct {
 type CancelNotification struct {
 	SessionID string `json:"sessionId"`
 }
+type SetModelRequest struct {
+	SessionID string `json:"sessionId"`
+	ModelID   string `json:"modelId"`
+}
+type SetConfigOptionRequest struct {
+	SessionID string `json:"sessionId"`
+	ConfigID  string `json:"configId"`
+	Value     string `json:"value"`
+}
 type AuthenticateRequest struct {
 	MethodID string `json:"methodId"`
 }

@@ -3,6 +3,7 @@ package process
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 
@@ -10,17 +11,18 @@ import (
 )
 
 var claudeDriver = processDriver{
-	transports:       []string{"", "exec", "stream-json"},
-	nativeTransports: []string{"stream-json"},
-	accountLabel:     "Claude",
-	composeNative:    composeClaudeNativeEnvironment,
-	verifyNative:     claudeNativeProfile,
-	supportsPrompt:   true,
-	name:             "Claude Code",
-	binary:           "claude",
-	profileEnv:       "CLAUDE_CONFIG_DIR",
-	args:             claudeArgs,
-	mapFrame:         (*mapper).claude,
+	transports:              []string{"", "exec", "stream-json"},
+	nativeTransports:        []string{"stream-json"},
+	accountLabel:            "Claude",
+	composeNative:           composeClaudeNativeEnvironment,
+	verifyNative:            claudeNativeProfile,
+	supportsPrompt:          true,
+	supportsReasoningEffort: true,
+	name:                    "Claude Code",
+	binary:                  "claude",
+	profileEnv:              "CLAUDE_CONFIG_DIR",
+	args:                    claudeArgs,
+	mapFrame:                (*mapper).claude,
 }
 
 func claudeArgs(a *Adapter, request engine.Request, runID string, args []string) ([]string, error) {
@@ -45,7 +47,27 @@ func claudeArgs(a *Adapter, request engine.Request, runID string, args []string)
 	if request.Model != "" && request.Model != "engine-default" {
 		args = append(args, "--model", request.Model)
 	}
+	if effort := request.Generation.ReasoningEffort; effort != "" {
+		mapped, err := claudeEffortLevel(effort)
+		if err != nil {
+			return nil, err
+		}
+		args = append(args, "--effort", mapped)
+	}
 	return args, nil
+}
+
+func claudeEffortLevel(effort string) (string, error) {
+	switch effort {
+	case "low", "medium", "high", "max":
+		return effort, nil
+	case "minimal":
+		return "low", nil
+	case "xhigh":
+		return "max", nil
+	default:
+		return "", fmt.Errorf("%w: Claude Code does not support reasoning effort %q", engine.ErrUnsupported, effort)
+	}
 }
 
 func (m *mapper) claude(kind string, frame map[string]json.RawMessage) ([]engine.Event, error) {

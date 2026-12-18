@@ -298,7 +298,7 @@ func (a *Adapter) args(request engine.Request, runID string) ([]string, error) {
 	if err := request.Generation.Validate(); err != nil {
 		return nil, err
 	}
-	if !request.Generation.Empty() {
+	if request.Generation.HasSampling() || (request.Generation.ReasoningEffort != "" && !processDrivers[a.config.Vendor].supportsReasoningEffort) {
 		return nil, fmt.Errorf("%w: external engine generation options are not configured", engine.ErrUnsupported)
 	}
 	if request.ResumeSession != "" && !nativeID.MatchString(request.ResumeSession) {
@@ -459,7 +459,7 @@ func (a *Adapter) Execute(parent context.Context, request engine.Request, sink f
 	if err := request.Generation.Validate(); err != nil {
 		return err
 	}
-	if !request.Generation.Empty() {
+	if request.Generation.HasSampling() || (request.Generation.ReasoningEffort != "" && !processDrivers[a.config.Vendor].supportsReasoningEffort) {
 		return fmt.Errorf("%w: external engine generation options are not configured", engine.ErrUnsupported)
 	}
 	if !validRunInput(request, sink) {

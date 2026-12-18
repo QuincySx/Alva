@@ -129,6 +129,44 @@ func (c *Client) ListSessions(ctx context.Context, cwd string) (ListSessionsResp
 	}, nil)
 	return response, err
 }
+
+// SetModel requests that the ACP agent switch the session's active model before
+// sending a prompt.
+func (s *Session) SetModel(ctx context.Context, modelID string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if !identity(modelID) {
+		return errors.New("invalid ACP model identity")
+	}
+	s.mu.Lock()
+	usable := s.usable && s.turn == nil && !s.loading
+	s.mu.Unlock()
+	if !usable {
+		return errors.New("ACP session unavailable for set_model")
+	}
+	_, err := s.client.request(ctx, "session/set_model", SetModelRequest{SessionID: s.id, ModelID: modelID}, objectResult, nil)
+	return err
+}
+
+// SetConfigOption updates one ACP session configuration option (for example
+// thought_level / reasoning effort) before sending a prompt.
+func (s *Session) SetConfigOption(ctx context.Context, configID, value string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if !identity(configID) || !identity(value) {
+		return errors.New("invalid ACP session config option")
+	}
+	s.mu.Lock()
+	usable := s.usable && s.turn == nil && !s.loading
+	s.mu.Unlock()
+	if !usable {
+		return errors.New("ACP session unavailable for set_config_option")
+	}
+	_, err := s.client.request(ctx, "session/set_config_option", SetConfigOptionRequest{SessionID: s.id, ConfigID: configID, Value: value}, objectResult, nil)
+	return err
+}
 func (s *Session) Prompt(ctx context.Context, content []ContentBlock) (PromptResponse, error) {
 	if err := ctx.Err(); err != nil {
 		return PromptResponse{}, err

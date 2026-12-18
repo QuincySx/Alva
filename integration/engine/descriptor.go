@@ -21,11 +21,18 @@ type PermissionPlan struct {
 }
 type ConfigSurface struct {
 	SupportsGeneration        bool   `json:"supports_generation"`
+	SupportsReasoningEffort   bool   `json:"supports_reasoning_effort,omitempty"`
 	SupportsMaxTurns          bool   `json:"supports_max_turns"`
 	SupportsSystemPrompt      bool   `json:"supports_system_prompt"`
 	ProviderProtocol          string `json:"provider_protocol"`
 	SupportsFastMode          bool   `json:"supports_fast_mode"`
 	SupportsCustomHTTPHeaders bool   `json:"supports_custom_http_headers"`
+}
+
+// ReasoningEffortSupported reports whether the engine honors Generation.ReasoningEffort,
+// either via full generation controls or an explicit effort-only surface.
+func (c ConfigSurface) ReasoningEffortSupported() bool {
+	return c.SupportsGeneration || c.SupportsReasoningEffort
 }
 type InstallMetadata struct {
 	RequiredBinary string `json:"required_binary,omitempty"`

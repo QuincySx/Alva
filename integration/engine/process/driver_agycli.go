@@ -13,17 +13,18 @@ import (
 )
 
 var agyCLIDriver = processDriver{
-	transports:       []string{"", "exec"},
-	nativeTransports: []string{"", "exec"},
-	accountLabel:     "Antigravity CLI",
-	composeNative:    composeAgyNativeEnvironment,
-	verifyNative:     agyNativeProfile,
-	privateEnv:       agyCLIPrivateEnv,
-	encodePrompt:     agyEncodePrompt,
-	name:             "Antigravity CLI",
-	binary:           "agy",
-	args:             agyCLIArgs,
-	mapFrame:         (*mapper).antigravityCLI,
+	transports:              []string{"", "exec"},
+	nativeTransports:        []string{"", "exec"},
+	accountLabel:            "Antigravity CLI",
+	composeNative:           composeAgyNativeEnvironment,
+	verifyNative:            agyNativeProfile,
+	privateEnv:              agyCLIPrivateEnv,
+	encodePrompt:            agyEncodePrompt,
+	supportsReasoningEffort: true,
+	name:                    "Antigravity CLI",
+	binary:                  "agy",
+	args:                    agyCLIArgs,
+	mapFrame:                (*mapper).antigravityCLI,
 }
 
 func agyCLIArgs(a *Adapter, request engine.Request, runID string, args []string) ([]string, error) {
@@ -37,7 +38,17 @@ func agyCLIArgs(a *Adapter, request engine.Request, runID string, args []string)
 	if request.Model != "" && request.Model != "engine-default" {
 		args = append(args, "--model", request.Model)
 	}
+	if effort := request.Generation.ReasoningEffort; effort != "" {
+		args = append(args, "--effort", agyEffortLevel(effort))
+	}
 	return args, nil
+}
+
+func agyEffortLevel(effort string) string {
+	if effort == "minimal" {
+		return "low"
+	}
+	return effort
 }
 
 // antigravityCLI maps official `agy --output-format stream-json` NDJSON lines
