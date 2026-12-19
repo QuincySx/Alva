@@ -200,7 +200,7 @@ type connectionPreset struct {
 var connectionPresets = []connectionPreset{
 	{source: "OpenRouter", name: "OpenRouter", protocol: "openai_chat", endpoint: "https://openrouter.ai/api/v1", catalog: "https://openrouter.ai/api/v1/models", keyHint: "可在 openrouter.ai/keys 创建 API Key。"},
 	{source: "Vercel", name: "Vercel AI Gateway", protocol: "openai_chat", endpoint: "https://ai-gateway.vercel.sh/v1", catalog: "https://ai-gateway.vercel.sh/v1/models", keyHint: "可在 vercel.com/get/token-pass 或 Vercel AI Gateway 创建 API Key。"},
-	{source: "OpenCodeGo", name: "OpenCode Go", protocol: "openai_chat", endpoint: "https://opencode.ai/inference/go/v1", catalog: "https://opencode.ai/inference/go/v1/models", keyHint: "可在 opencode.ai Console 获取 OpenCode Go API Key。"},
+	{source: "OpenCodeGo", name: "OpenCode Go", protocol: "openai_chat", endpoint: "https://opencode.ai/inference/go/openai/v1", catalog: "https://opencode.ai/inference/go/v1/models", keyHint: "可在 opencode.ai Console 获取 OpenCode Go API Key。"},
 	{source: "OpenAI", name: "OpenAI", protocol: "openai_responses", endpoint: "https://api.openai.com/v1/responses", catalog: "https://api.openai.com/v1/models", keyHint: "可在 platform.openai.com 创建 API Key。"},
 	{source: "Anthropic", name: "Anthropic", protocol: "anthropic", endpoint: "https://api.anthropic.com/v1/messages", catalog: "https://api.anthropic.com/v1/models", keyHint: "可在 console.anthropic.com 创建 API Key。"},
 	{source: "Gemini", name: "Google Gemini", protocol: "gemini", endpoint: "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent", catalog: "https://generativelanguage.googleapis.com/v1beta/models", keyHint: "可在 aistudio.google.com 创建 API Key。"},

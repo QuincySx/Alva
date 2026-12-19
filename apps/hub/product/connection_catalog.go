@@ -256,7 +256,7 @@ func fetchConnectionCatalog(ctx context.Context, client *http.Client, c hub.Mode
 		if len(data) > catalogMaxBytes {
 			return ConnectionCatalog{}, errors.New("model catalog response exceeds 8 MiB")
 		}
-		entries, next, err := decodeConnectionCatalog(c.Protocol, data)
+		entries, next, err := decodeConnectionCatalogForOrigin(c.Protocol, c.Endpoint, data)
 		if err != nil {
 			return ConnectionCatalog{}, err
 		}
@@ -306,6 +306,10 @@ func catalogPrivateText(value string, secret hub.ConnectionSecrets) bool {
 	return false
 }
 func decodeConnectionCatalog(protocol string, data []byte) ([]hub.ConnectionModel, string, error) {
+	return decodeConnectionCatalogForOrigin(protocol, "", data)
+}
+
+func decodeConnectionCatalogForOrigin(protocol, originEndpoint string, data []byte) ([]hub.ConnectionModel, string, error) {
 	var envelope struct {
 		Data          json.RawMessage `json:"data"`
 		Models        json.RawMessage `json:"models"`
@@ -330,20 +334,34 @@ func decodeConnectionCatalog(protocol string, data []byte) ([]hub.ConnectionMode
 		DisplayName   string `json:"displayName"`
 		AnthropicName string `json:"display_name"`
 		// Explicit context lengths in documented catalog shapes: Gemini
-		// inputTokenLimit; gateways' context_length (OpenRouter, Together) or
-		// max_model_len (vLLM). OpenAI's and Anthropic's own catalogs state
-		// none, so their models stay undeclared. Only a JSON integer counts;
-		// any other value leaves the model undeclared without failing the fetch.
+		// inputTokenLimit; gateways' context_length (OpenRouter, Together),
+		// max_model_len (vLLM), or limit.context (OpenCode Go).
 		InputTokenLimit json.RawMessage `json:"inputTokenLimit"`
 		ContextLength   json.RawMessage `json:"context_length"`
 		MaxModelLength  json.RawMessage `json:"max_model_len"`
-		Pricing         *struct {
+		Limit           *struct {
+			Context json.RawMessage `json:"context"`
+		} `json:"limit"`
+		Pricing *struct {
 			Prompt     json.RawMessage `json:"prompt"`
 			Completion json.RawMessage `json:"completion"`
 		} `json:"pricing"`
+		Cost *struct {
+			Text *struct {
+				Input  *struct{ Price json.RawMessage `json:"price"` } `json:"input"`
+				Output *struct{ Price json.RawMessage `json:"price"` } `json:"output"`
+			} `json:"text"`
+		} `json:"cost"`
 		Architecture *struct {
 			InputModalities []string `json:"input_modalities"`
 		} `json:"architecture"`
+		Modalities *struct {
+			Input []string `json:"input"`
+		} `json:"modalities"`
+		RecommendedAPI string `json:"recommended_api"`
+		API            map[string]struct {
+			BaseURL string `json:"base_url"`
+		} `json:"api"`
 	}
 	if json.Unmarshal(raw, &items) != nil {
 		return nil, "", invalid
@@ -367,14 +385,26 @@ func decodeConnectionCatalog(protocol string, data []byte) ([]hub.ConnectionMode
 			_, size := utf8.DecodeLastRuneInString(name)
 			name = name[:len(name)-size]
 		}
-		window := catalogContextWindow(item.ContextLength, item.MaxModelLength)
+		var limitContext json.RawMessage
+		if item.Limit != nil {
+			limitContext = item.Limit.Context
+		}
+		window := catalogContextWindow(item.ContextLength, item.MaxModelLength, limitContext)
 		if protocol == "gemini" {
 			window = catalogContextWindow(item.InputTokenLimit)
 		}
 		imageCapable := false
 		if item.Architecture != nil {
 			for _, mod := range item.Architecture.InputModalities {
-				if strings.EqualFold(strings.TrimSpace(mod), "image") {
+				if catalogModalityIsImage(mod) {
+					imageCapable = true
+					break
+				}
+			}
+		}
+		if !imageCapable && item.Modalities != nil {
+			for _, mod := range item.Modalities.Input {
+				if catalogModalityIsImage(mod) {
 					imageCapable = true
 					break
 				}
@@ -384,7 +414,15 @@ func decodeConnectionCatalog(protocol string, data []byte) ([]hub.ConnectionMode
 		if item.Pricing != nil {
 			promptPrice = parseCatalogPricePer1M(item.Pricing.Prompt)
 			completionPrice = parseCatalogPricePer1M(item.Pricing.Completion)
+		} else if item.Cost != nil && item.Cost.Text != nil {
+			if item.Cost.Text.Input != nil {
+				promptPrice = parseCatalogPriceAlreadyPer1M(item.Cost.Text.Input.Price)
+			}
+			if item.Cost.Text.Output != nil {
+				completionPrice = parseCatalogPriceAlreadyPer1M(item.Cost.Text.Output.Price)
+			}
 		}
+		modelProto, modelEndpoint := parseCatalogModelRoute(protocol, originEndpoint, item.RecommendedAPI, item.API)
 		models = append(models, hub.ConnectionModel{
 			ID:                   id,
 			Name:                 name,
@@ -392,6 +430,8 @@ func decodeConnectionCatalog(protocol string, data []byte) ([]hub.ConnectionMode
 			CatalogContextWindow: window,
 			PromptPricePer1M:     promptPrice,
 			CompletionPricePer1M: completionPrice,
+			Protocol:             modelProto,
+			Endpoint:             modelEndpoint,
 		})
 	}
 	next := ""
@@ -405,6 +445,83 @@ func decodeConnectionCatalog(protocol string, data []byte) ([]hub.ConnectionMode
 		next = envelope.NextPageToken
 	}
 	return models, next, nil
+}
+
+func catalogModalityIsImage(mod string) bool {
+	m := strings.ToLower(strings.TrimSpace(mod))
+	return m == "image" || strings.HasPrefix(m, "image/")
+}
+
+func parseCatalogPriceAlreadyPer1M(raw json.RawMessage) float64 {
+	s := strings.TrimSpace(string(raw))
+	if s == "" || s == "null" {
+		return 0
+	}
+	if len(s) >= 2 && s[0] == '"' && s[len(s)-1] == '"' {
+		var unquoted string
+		if json.Unmarshal(raw, &unquoted) != nil {
+			return 0
+		}
+		s = strings.TrimSpace(unquoted)
+	}
+	val, err := strconv.ParseFloat(s, 64)
+	if err != nil || math.IsNaN(val) || math.IsInf(val, 0) || val < 0 {
+		return 0
+	}
+	return math.Round(val*10000) / 10000
+}
+
+// parseCatalogModelRoute extracts an optional per-model protocol and same-origin
+// endpoint from catalogs that explicitly declare API families (such as OpenCode Go).
+func parseCatalogModelRoute(defaultProtocol, originEndpoint, recommended string, apis map[string]struct {
+	BaseURL string `json:"base_url"`
+}) (string, string) {
+	if len(apis) == 0 {
+		return "", ""
+	}
+	family := strings.TrimSpace(recommended)
+	if family == "interactions" {
+		if _, ok := apis["generate-content"]; ok {
+			family = "generate-content"
+		}
+	}
+	var proto, suffix string
+	switch family {
+	case "chat-completions":
+		proto, suffix = "openai_chat", "/chat/completions"
+	case "responses":
+		proto, suffix = "openai_responses", "/responses"
+	case "messages":
+		proto, suffix = "anthropic", "/messages"
+	case "generate-content":
+		proto, suffix = "gemini", "/models/{model}:generateContent"
+	default:
+		return "", ""
+	}
+	entry, ok := apis[family]
+	base := strings.TrimRight(strings.TrimSpace(entry.BaseURL), "/")
+	endpoint := ""
+	if ok && base != "" && catalogSameOrigin(originEndpoint, base) {
+		candidate := base + suffix
+		if len(candidate) <= 256 && !strings.ContainsAny(candidate, "\x00\r\n") {
+			endpoint = candidate
+		}
+	}
+	if proto == defaultProtocol {
+		proto = ""
+	}
+	return proto, endpoint
+}
+
+func catalogSameOrigin(originEndpoint, candidate string) bool {
+	if strings.TrimSpace(originEndpoint) == "" {
+		return false
+	}
+	a, errA := url.Parse(originEndpoint)
+	b, errB := url.Parse(candidate)
+	return errA == nil && errB == nil && a.Host != "" && b.Host != "" &&
+		(b.Scheme == "https" || b.Scheme == "http") && a.Scheme == b.Scheme &&
+		strings.EqualFold(a.Host, b.Host) && b.User == nil && b.RawQuery == "" && b.Fragment == ""
 }
 
 // catalogContextWindow returns the first explicit integer token count within

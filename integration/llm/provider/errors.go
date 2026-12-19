@@ -22,9 +22,12 @@ func statusError(kind Kind, response *http.Response) *agentabi.ProviderError {
 		value.Kind = agentabi.ProviderCredential
 	case http.StatusBadRequest:
 		value.Kind = agentabi.ProviderInvalidArgument
-		if contextLengthCode(kind, response.Body) {
+		switch badRequestReason(kind, response.Body) {
+		case "context_length_exceeded":
 			value.Kind = agentabi.ProviderContextLength
 			value.Message = "model endpoint rejected the request as longer than the model context window (HTTP 400)"
+		case "MissingSessionID":
+			value.Message = "model endpoint rejected the request: missing session identifier header (HTTP 400)"
 		}
 	case http.StatusRequestEntityTooLarge:
 		value.Kind = agentabi.ProviderInvalidPrompt
@@ -46,29 +49,38 @@ func statusError(kind Kind, response *http.Response) *agentabi.ProviderError {
 	return value
 }
 
-// contextLengthCode reads at most 64 KiB of an HTTP 400 body and reports
-// whether its structured error code is OpenAI's documented
-// "context_length_exceeded". Only the two OpenAI protocols carry such a code;
-// Anthropic and Gemini identify this rejection only in message text, which is
-// never interpreted, so they stay invalid_argument. The body is discarded.
-func contextLengthCode(kind Kind, body io.Reader) bool {
-	if kind != OpenAIChatKind && kind != OpenAIResponsesKind || body == nil {
-		return false
+// badRequestReason reads at most 64 KiB of an HTTP 400 body and reports
+// documented structured error codes/types ("context_length_exceeded" for OpenAI
+// protocols, or "MissingSessionID" for session-keyed gateways). Arbitrary
+// message text is never echoed or interpreted. The body is discarded.
+func badRequestReason(kind Kind, body io.Reader) string {
+	if body == nil {
+		return ""
 	}
 	data, ok := boundedErrorBody(body)
 	if !ok {
-		return false
+		return ""
 	}
 	var envelope struct {
 		Error *struct {
 			Code json.RawMessage `json:"code"`
+			Type json.RawMessage `json:"type"`
 		} `json:"error"`
 	}
 	if json.Unmarshal(data, &envelope) != nil || envelope.Error == nil {
-		return false
+		return ""
 	}
-	var code string
-	return json.Unmarshal(envelope.Error.Code, &code) == nil && code == "context_length_exceeded"
+	if kind == OpenAIChatKind || kind == OpenAIResponsesKind {
+		var code string
+		if json.Unmarshal(envelope.Error.Code, &code) == nil && code == "context_length_exceeded" {
+			return "context_length_exceeded"
+		}
+	}
+	var errType string
+	if json.Unmarshal(envelope.Error.Type, &errType) == nil && errType == "MissingSessionID" {
+		return "MissingSessionID"
+	}
+	return ""
 }
 
 func boundedErrorBody(body io.Reader) ([]byte, bool) {

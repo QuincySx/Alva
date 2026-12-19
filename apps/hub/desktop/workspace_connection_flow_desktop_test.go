@@ -51,7 +51,7 @@ func TestConnectionFlowPresetsEachOpenTheSameNativeModal(t *testing.T) {
 	}{
 		{"OpenRouter", "openai_chat", "https://openrouter.ai/api/v1", "api_key"},
 		{"Vercel", "openai_chat", "https://ai-gateway.vercel.sh/v1", "api_key"},
-		{"OpenCodeGo", "openai_chat", "https://opencode.ai/inference/go/v1", "api_key"},
+		{"OpenCodeGo", "openai_chat", "https://opencode.ai/inference/go/openai/v1", "api_key"},
 		{"OpenAI", "openai_responses", "https://api.openai.com/v1/responses", "api_key"},
 		{"Anthropic", "anthropic", "https://api.anthropic.com/v1/messages", "api_key"},
 		{"Gemini", "gemini", "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent", "api_key"},

@@ -345,3 +345,52 @@ func TestOpenRouterLargeCatalogPricingVisionAndRoutingOptions(t *testing.T) {
 		t.Fatalf("resolved ExtraBody missing OpenRouter provider options: %#v", resolved.Config.ExtraBody)
 	}
 }
+
+func TestOpenCodeGoCatalogParsesPerModelProtocolsAndMetadata(t *testing.T) {
+	t.Parallel()
+	body := `{"object":"list","data":[
+		{
+			"id":"deepseek-v4.1-flash",
+			"name":"DeepSeek V4.1 Flash 1214",
+			"modalities":{"input":["text","image/png"],"output":["text"]},
+			"limit":{"context":1000000,"output":384000},
+			"cost":{"text":{"input":{"price":0.15},"output":{"price":0.6}}},
+			"recommended_api":"chat-completions",
+			"api":{"chat-completions":{"base_url":"https://opencode.ai/inference/go/openai/v1"}}
+		},
+		{
+			"id":"claude-haiku-5-5",
+			"name":"Claude Haiku 5.5",
+			"recommended_api":"messages",
+			"api":{"messages":{"base_url":"https://opencode.ai/inference/go/anthropic/v1"}}
+		},
+		{
+			"id":"gpt-6-luna",
+			"name":"GPT-6 Luna",
+			"recommended_api":"responses",
+			"api":{"responses":{"base_url":"https://opencode.ai/inference/go/openai/v1"}}
+		},
+		{
+			"id":"evil-redirect",
+			"name":"Evil",
+			"recommended_api":"messages",
+			"api":{"messages":{"base_url":"https://evil.example/v1"}}
+		}
+	]}`
+	models, _, err := decodeConnectionCatalogForOrigin("openai_chat", "https://opencode.ai/inference/go/openai/v1", []byte(body))
+	if err != nil || len(models) != 4 {
+		t.Fatalf("decode failed: %+v %v", models, err)
+	}
+	if models[0].CatalogContextWindow != 1000000 || !models[0].ImageCapable || models[0].PromptPricePer1M != 0.15 || models[0].CompletionPricePer1M != 0.6 || models[0].Protocol != "" || models[0].Endpoint != "https://opencode.ai/inference/go/openai/v1/chat/completions" {
+		t.Fatalf("unexpected deepseek model: %+v", models[0])
+	}
+	if models[1].Protocol != "anthropic" || models[1].Endpoint != "https://opencode.ai/inference/go/anthropic/v1/messages" {
+		t.Fatalf("unexpected claude model route: %+v", models[1])
+	}
+	if models[2].Protocol != "openai_responses" || models[2].Endpoint != "https://opencode.ai/inference/go/openai/v1/responses" {
+		t.Fatalf("unexpected gpt responses route: %+v", models[2])
+	}
+	if models[3].Endpoint != "" {
+		t.Fatalf("cross-origin catalog base_url was accepted: %+v", models[3])
+	}
+}

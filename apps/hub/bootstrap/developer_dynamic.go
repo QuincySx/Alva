@@ -45,6 +45,7 @@ func (s connectionDeveloperSource) Resolve(ctx context.Context, selected []eval.
 			if err != nil {
 				return nil, err
 			}
+			applyProviderSessionHeaders(&config, "alva_dev_"+target.ModelID)
 			routes = append(routes, developer.Route{ID: selection.ID, Protocol: kind, Provider: config})
 			found = true
 		}

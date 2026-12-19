@@ -419,7 +419,7 @@ func (a *Application) openCoreStoresAndServices(ctx context.Context, config Conf
 		if err != nil {
 			return err
 		}
-		runConfig, err := resolveConnectionConfig(ctx, config, connections, branch.Target)
+		runConfig, err := resolveConnectionConfig(ctx, config, connections, branch.Target, branch.SessionID)
 		if err != nil {
 			return err
 		}
@@ -509,7 +509,7 @@ func (a *Application) buildAlvaRunnerFactory(config Config, dir string, connecti
 		requestTarget := hub.Target{EngineID: "alva", ModelID: request.Model, ProviderID: request.Provider, AccountSource: request.AccountSource, BillingRoute: request.BillingRoute}
 		if product.IsConnectionTarget(requestTarget) {
 			var err error
-			runConfig, err = resolveConnectionConfig(ctx, config, svc.connections, requestTarget)
+			runConfig, err = resolveConnectionConfig(ctx, config, svc.connections, requestTarget, request.OwnerID)
 			if err != nil {
 				return nil, err
 			}

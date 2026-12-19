@@ -14,6 +14,7 @@ import (
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/apps/hub/product"
 	"github.com/QuincySx/Alva/integration/engine"
+	"github.com/QuincySx/Alva/integration/llm/provider"
 )
 
 func TestDynamicConnectionUsesRealProviderAcrossReopenAndRejectsOldRoute(t *testing.T) {
@@ -123,5 +124,32 @@ func TestDynamicConnectionUsesRealProviderAcrossReopenAndRejectsOldRoute(t *test
 	}
 	if err = a.Service.Connections.Delete(t.Context(), saved.ID, disabled.Revision); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestOpenCodeSessionHeaderAppliedOnlyForOpenCodeEndpoints(t *testing.T) {
+	t.Parallel()
+	oc := provider.Config{Endpoint: "https://opencode.ai/inference/go/openai/v1/chat/completions", Model: "deepseek-v4.1-flash"}
+	applyProviderSessionHeaders(&oc, "conv-12345")
+	if got := oc.Headers["X-Opencode-Session"]; got != "ses_conv-12345" {
+		t.Fatalf("OpenCode session header = %q, want ses_conv-12345", got)
+	}
+
+	// Explicit user header is preserved untouched.
+	custom := provider.Config{
+		Endpoint: "https://opencode.ai/inference/go/v1/chat/completions",
+		Model:    "deepseek-v4.1-flash",
+		Headers:  map[string]string{"x-opencode-session": "ses_explicit"},
+	}
+	applyProviderSessionHeaders(&custom, "conv-999")
+	if got := custom.Headers["x-opencode-session"]; got != "ses_explicit" || len(custom.Headers) != 1 {
+		t.Fatalf("explicit x-opencode-session overwritten: %+v", custom.Headers)
+	}
+
+	// Non-OpenCode endpoints are never modified.
+	other := provider.Config{Endpoint: "https://openrouter.ai/api/v1/chat/completions", Model: "openai/gpt-5"}
+	applyProviderSessionHeaders(&other, "conv-12345")
+	if len(other.Headers) != 0 {
+		t.Fatalf("non-OpenCode endpoint got unexpected headers: %+v", other.Headers)
 	}
 }
