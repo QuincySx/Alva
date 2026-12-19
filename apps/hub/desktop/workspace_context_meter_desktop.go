@@ -84,13 +84,27 @@ func (p *NativePage) buildWorkspaceContextMeter(c *ui.Context) {
 		p.composer.contextOpen = !p.composer.contextOpen
 		p.composer.addOpen, p.composer.permissionOpen, p.composer.targetOpen = false, false, false
 	})
+	var tip kit.RichTooltipProps
 	switch {
 	case meter.pending:
-		chip.TextColor(t.Accent).Tooltip("已请求压缩：下次发送时先把早期对话浓缩成摘要。")
+		chip.TextColor(t.Accent)
+		tip = kit.RichTooltipProps{Title: "待压缩上下文", Badge: text, Subtitle: "下次发送时先把早期对话浓缩成摘要。"}
 	case warn:
-		chip.TextColor(t.Warning).Tooltip("上下文接近上限，下次请求前会自动压缩早期对话。")
+		chip.TextColor(t.Warning)
+		tip = kit.RichTooltipProps{Title: "上下文接近上限", Badge: text, Subtitle: "下次请求前会自动压缩早期对话。"}
 	default:
-		chip.Tooltip("最近一次请求的实际上下文用量，点开查看构成。")
+		tip = kit.RichTooltipProps{Title: "上下文用量", Badge: text, Subtitle: "最近一次请求的实际上下文用量，点击查看详情。"}
+	}
+	if usage := meter.usage; usage != nil {
+		used := formatTokens(usage.UsedTokens())
+		if usage.WindowTokens > 0 {
+			tip.Meta = append(tip.Meta, kit.TooltipMeta{Label: "已用 / 窗口", Value: used + " / " + formatTokens(usage.WindowTokens)})
+		} else {
+			tip.Meta = append(tip.Meta, kit.TooltipMeta{Label: "已用 Tokens", Value: used})
+		}
+	}
+	if !p.composer.contextOpen {
+		kit.RichTooltip(c, chip, tip)
 	}
 	workspaceContextPopover(c, chip, &p.composer.contextOpen, 320, func() { p.buildWorkspaceContextDetails(c, meter) })
 }

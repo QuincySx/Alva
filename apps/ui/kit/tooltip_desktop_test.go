@@ -3,6 +3,9 @@
 package kit
 
 import (
+	"image/png"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -88,5 +91,46 @@ func TestFieldHelpAppearsOnFocusAndErrorsStayVisible(t *testing.T) {
 	tester.Key(0, ui.KeyEscape)
 	if tester.HasText("使用服务提供的完整 URL") || !tester.HasText("地址无效") {
 		t.Fatal("dismissing help changed visibility of the validation error")
+	}
+}
+
+func TestRichTooltipRendersStructuredTitleBadgeShortcutAndMeta(t *testing.T) {
+	tester := ui.NewTester(func(c *ui.Context) {
+		kittest.Centered(func(c *ui.Context) {
+			ui.Column(c).Padding(160, 0, 0, 0).AlignItems(ui.Center).Children(func() {
+				btn := Button(c, "DeepSeek V4.1 Flash", ButtonProps{Key: "model-btn"})
+				RichTooltip(c, btn, RichTooltipProps{
+					Title:    "DeepSeek V4.1 Flash 1214",
+					Badge:    "高",
+					Shortcut: "⌘K",
+					Subtitle: "deepseek-v4.1-flash",
+					Meta: []TooltipMeta{
+						{Label: "来源", Value: "OpenCode Go"},
+						{Label: "执行器", Value: "Alva"},
+						{Label: "协议", Value: "OpenAI Chat Completions"},
+					},
+				})
+			})
+		})(c)
+	}, 440, 280)
+	tester.Key(0, ui.KeyTab)
+	for _, want := range []string{"DeepSeek V4.1 Flash 1214", "高", "⌘K", "deepseek-v4.1-flash", "来源", "OpenCode Go", "执行器", "Alva"} {
+		if !tester.HasText(want) {
+			t.Fatalf("rich tooltip missing %q: %q", want, tester.Texts())
+		}
+	}
+	if dir := os.Getenv("ALVA_RICH_TIP_SHOT_DIR"); dir != "" {
+		_ = os.MkdirAll(dir, 0700)
+		save := func(name string) {
+			f, err := os.Create(filepath.Join(dir, name))
+			if err == nil {
+				_ = png.Encode(f, tester.Image())
+				_ = f.Close()
+			}
+		}
+		save("rich-tooltip-light.png")
+		tester.SetDark(true)
+		tester.Frame()
+		save("rich-tooltip-dark.png")
 	}
 }

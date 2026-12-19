@@ -309,7 +309,7 @@ func (p *NativePage) buildWorkspaceComposer(c *ui.Context) {
 			}
 			p.buildWorkspacePicker(c, messageEditor, editor)
 			ui.Row(c.Key("controls")).FillWidth().AlignItems(ui.Center).Gap(6).Children(func() {
-				add := workspaceComposerIconButton(c.Key("add"), "plus", "Add attachments", "添加文件", workspaceIconControlSize).
+				add := workspaceComposerIconButton(c.Key("add"), "plus", "Add attachments", "", workspaceIconControlSize).
 					Radius(14).Disabled(p.busy || running || waiting || loading).Expanded(p.composer.addOpen).
 					OnClick(func() {
 						p.closeWorkspacePicker()
@@ -318,6 +318,12 @@ func (p *NativePage) buildWorkspaceComposer(c *ui.Context) {
 						p.composer.targetOpen = false
 						p.composer.contextOpen = false
 					})
+				if !p.composer.addOpen {
+					kit.RichTooltip(c, add, kit.RichTooltipProps{
+						Title:    "添加文件与上下文",
+						Subtitle: "附加本地文件、图片或代码片段",
+					})
+				}
 				if !add.Hovered() && !add.FocusVisible() {
 					if t.Dark {
 						add.Background(t.Surface.Alpha(.75))
@@ -341,12 +347,19 @@ func (p *NativePage) buildWorkspaceComposer(c *ui.Context) {
 					policyIcon = "list"
 				}
 				permission := workspaceComposerChip(c.Key("permission"), policyIcon, policy, "Permission policy").
-					Tooltip(policyDescription).Expanded(p.composer.permissionOpen).OnClick(func() {
+					Expanded(p.composer.permissionOpen).OnClick(func() {
 					p.closeWorkspacePicker()
 					p.composer.permissionOpen = !p.composer.permissionOpen
 					p.composer.confirmFull = false
 					p.composer.addOpen, p.composer.targetOpen, p.composer.contextOpen = false, false, false
 				})
+				if !p.composer.permissionOpen {
+					kit.RichTooltip(c, permission, kit.RichTooltipProps{
+						Title:       policy,
+						Subtitle:    policyDescription,
+						Description: policyDescription,
+					})
+				}
 				p.buildWorkspacePermissionMenu(c, permission, target)
 				ui.Box(c).Grow(1).MinWidth(0)
 				p.buildWorkspaceContextMeter(c)
@@ -426,44 +439,92 @@ func (p *NativePage) buildWorkspaceComposerModel(c *ui.Context, target hub.Targe
 			p.composer.targetFocus.RequestFocus(c)
 		}
 	})
-	tooltip := "选择模型与执行器"
-	if target.ModelID != "" && !hub.IsDemoTarget(target) && !hub.IsUnconfiguredTarget(target) {
-		parts := []string{targetLabel}
-		if fullSource != "" {
-			parts = append(parts, fullSource)
-		} else if targetSource != "" {
-			parts = append(parts, targetSource)
+	model.Value(strings.TrimSpace(targetLabel + " " + fullSource))
+	if !p.composer.targetOpen {
+		if target.ModelID == "" || hub.IsDemoTarget(target) || hub.IsUnconfiguredTarget(target) {
+			kit.RichTooltip(c, model, kit.RichTooltipProps{
+				Title:    targetLabel,
+				Subtitle: "点击切换模型与执行器",
+			})
+		} else {
+			subtitle := ""
+			if target.ModelID != "engine-default" && !strings.EqualFold(target.ModelID, targetLabel) {
+				subtitle = target.ModelID
+			}
+			var meta []kit.TooltipMeta
+			if fullSource != "" {
+				meta = append(meta, kit.TooltipMeta{Label: "来源", Value: fullSource})
+			} else if targetSource != "" {
+				meta = append(meta, kit.TooltipMeta{Label: "来源", Value: targetSource})
+			}
+			if target.EngineID != "" {
+				meta = append(meta, kit.TooltipMeta{Label: "执行器", Value: hub.LocalEngineShortName(target.EngineID)})
+			}
+			if product.IsConnectionTarget(target) && target.ProviderID != "" {
+				meta = append(meta, kit.TooltipMeta{Label: "协议", Value: connectionProtocolLabel(target.ProviderID)})
+			}
+			kit.RichTooltip(c, model, kit.RichTooltipProps{
+				Title:    targetLabel,
+				Badge:    effortTag,
+				Subtitle: subtitle,
+				Meta:     meta,
+			})
 		}
-		if effortTag != "" {
-			parts = append(parts, "思考："+effortTag)
-		}
-		if target.EngineID != "" {
-			parts = append(parts, "执行器："+hub.LocalEngineShortName(target.EngineID))
-		}
-		tooltip = strings.Join(parts, " · ")
 	}
-	model.Value(strings.TrimSpace(targetLabel + " " + fullSource)).Tooltip(tooltip)
 	p.buildWorkspaceTargetMenu(c, model, target)
+}
+
+func composerActionRichTooltip(label, hint string, disabled bool) kit.RichTooltipProps {
+	props := kit.RichTooltipProps{Subtitle: hint, Description: hint}
+	switch label {
+	case "Send":
+		if disabled {
+			props.Title = "暂不可发送"
+		} else {
+			props.Title = "发送消息"
+			props.Shortcut = "↩"
+		}
+	case "Stop":
+		props.Title = "停止任务"
+		props.Shortcut = "Esc"
+	case "Queue message":
+		props.Title = "加入排队"
+		props.Shortcut = "⌘↩"
+	default:
+		props.Title = label
+	}
+	return props
 }
 
 // Disabled native controls do not receive tooltips. Their fixed-size parent
 // exposes the reason to pointer and keyboard users while the action stays disabled.
 func (p *NativePage) workspaceComposerAction(c *ui.Context, icon, label, hint string, disabled, primary, loading bool, action func()) {
-	slot := ui.Box(c).Size(workspaceIconControlSize, workspaceIconControlSize)
+	tip := composerActionRichTooltip(label, hint, disabled && !loading)
+	slotCtx := c
 	if disabled && !loading {
-		slot.Label(label + " unavailable").Focusable().Description(hint).Tooltip(hint)
+		slotCtx = c.Key(hint)
+	}
+	slot := ui.Box(slotCtx).Size(workspaceIconControlSize, workspaceIconControlSize)
+	if disabled && !loading {
+		slot.Label(label + " unavailable").Focusable()
+		kit.RichTooltip(slotCtx, slot, tip)
 	}
 	slot.Children(func() {
 		activityColor := c.Theme().TextMuted
 		if primary {
 			activityColor = c.Theme().Surface
 		}
-		button := workspaceComposerIconButtonState(c.Key("control"), icon, label, hint, workspaceIconControlSize, loading, activityColor, p.reducedMotion(c)).Radius(16).
+		button := workspaceComposerIconButtonState(c.Key("control"), icon, label, "", workspaceIconControlSize, loading, activityColor, p.reducedMotion(c)).Radius(16).
 			Disabled(disabled && !loading).OnClick(func() {
 			if !disabled {
 				action()
 			}
 		})
+		if disabled && !loading {
+			button.Description(hint)
+		} else {
+			kit.RichTooltip(c, button, tip)
+		}
 		if primary {
 			button.Background(c.Theme().Text).TextColor(c.Theme().Surface)
 		} else {
@@ -478,7 +539,10 @@ func workspaceComposerIconButton(c *ui.Context, icon, label, hint string, size f
 
 func workspaceComposerIconButtonState(c *ui.Context, icon, label, hint string, size float32, loading bool, activityColor ui.Color, reduced bool) ui.Element {
 	b := ui.ButtonBase(c).Label(label).Size(size, size).Padding(0).Radius(10).
-		AlignItems(ui.Center).Justify(ui.Center).TextColor(c.Theme().TextMuted).Tooltip(hint)
+		AlignItems(ui.Center).Justify(ui.Center).TextColor(c.Theme().TextMuted)
+	if hint != "" {
+		kit.Tooltip(c, b, hint)
+	}
 	if b.Hovered() || b.FocusVisible() {
 		b.Background(workspacePalette(c).hover).TextColor(c.Theme().Text)
 	}

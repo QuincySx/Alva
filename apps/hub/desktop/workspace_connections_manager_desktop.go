@@ -515,10 +515,6 @@ func (p *NativePage) buildConnectionModelList(c *ui.Context, entry hub.ModelConn
 
 func (p *NativePage) buildConnectionModelRow(c *ui.Context, entry hub.ModelConnection, model hub.ConnectionModel, name string, showID, locked bool, defaultRoute hub.ModelRoute) {
 	t := c.Theme()
-	hint := name
-	if name != model.ID {
-		hint += "\n" + model.ID
-	}
 	defaultLabel, defaultColor := "", t.TextMuted
 	if !defaultRoute.IsZero() && hub.RouteKey(defaultRoute.Target()) == hub.RouteKey(entry.Target(model)) {
 		defaultLabel = "新任务默认"
@@ -526,15 +522,11 @@ func (p *NativePage) buildConnectionModelRow(c *ui.Context, entry hub.ModelConne
 			defaultLabel, defaultColor = "默认不可用", t.Warning
 		}
 	}
-	overrideLabel, overrideTooltip := "", ""
+	overrideLabel := ""
 	if model.Protocol != "" && model.Protocol != entry.Protocol {
 		overrideLabel = connectionProtocolShortLabel(model.Protocol)
 	} else if model.Endpoint != "" {
 		overrideLabel = "自定义端点"
-	}
-	if overrideLabel != "" {
-		proto, ep := entry.ResolveModelEndpoint(model)
-		overrideTooltip = connectionProtocolLabel(proto) + " · " + ep
 	}
 	on := model.Enabled
 	row := ui.Row(c.Key(model.ID)).Label("Connection model "+model.ID).FillWidth().MinHeight(44).Gap(8).Padding(4, 8).Radius(8).AlignItems(ui.Center)
@@ -544,18 +536,48 @@ func (p *NativePage) buildConnectionModelRow(c *ui.Context, entry hub.ModelConne
 	}
 	row.Children(func() {
 		ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-			ui.Text(c, name).FontSize(workspaceFontBody).FontWeight(600).LineHeight(1.5).SingleLine().Tooltip(hint)
+			titleEl := ui.Text(c, name).FontSize(workspaceFontBody).FontWeight(600).LineHeight(1.5).SingleLine()
 			priceLabel := formatModelPriceCompact(model.PromptPricePer1M, model.CompletionPricePer1M)
+			resolvedProto, resolvedEP := entry.ResolveModelEndpoint(model)
+			var rowMeta []kit.TooltipMeta
+			rowMeta = append(rowMeta, kit.TooltipMeta{Label: "协议", Value: connectionProtocolLabel(resolvedProto)})
+			if ctxWin := model.DeclaredContextWindow(); ctxWin > 0 {
+				rowMeta = append(rowMeta, kit.TooltipMeta{Label: "上下文", Value: formatTokens(uint64(ctxWin))})
+			}
+			if priceLabel != "" {
+				rowMeta = append(rowMeta, kit.TooltipMeta{Label: "单价", Value: priceLabel})
+			}
+			if resolvedEP != "" {
+				rowMeta = append(rowMeta, kit.TooltipMeta{Label: "端点", Value: resolvedEP})
+			}
+			subID := ""
+			if name != model.ID {
+				subID = model.ID
+			}
+			kit.RichTooltip(c, titleEl, kit.RichTooltipProps{
+				Title:    name,
+				Badge:    overrideLabel,
+				Subtitle: subID,
+				Meta:     rowMeta,
+			})
 			if showID || defaultLabel != "" || overrideLabel != "" || model.ImageCapable || priceLabel != "" {
 				ui.Row(c).FillWidth().MinWidth(0).Gap(theme.Space2).Children(func() {
 					if showID {
-						ui.Text(c, model.ID).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.TextMuted).MinWidth(0).SingleLine().Tooltip(model.ID)
+						ui.Text(c, model.ID).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.TextMuted).MinWidth(0).SingleLine()
 					}
 					if defaultLabel != "" {
 						ui.Text(c, defaultLabel).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(defaultColor).Shrink(0)
 					}
 					if overrideLabel != "" {
-						ui.Text(c, overrideLabel).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.Accent).Shrink(0).Tooltip(overrideTooltip)
+						badge := ui.Text(c, overrideLabel).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.Accent).Shrink(0)
+						kit.RichTooltip(c, badge, kit.RichTooltipProps{
+							Title: "独立协议覆盖",
+							Badge: overrideLabel,
+							Meta: []kit.TooltipMeta{
+								{Label: "协议", Value: connectionProtocolLabel(resolvedProto)},
+								{Label: "端点", Value: resolvedEP},
+							},
+						})
 					}
 					if model.ImageCapable {
 						ui.Text(c, "视觉").FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.TextMuted).Shrink(0)

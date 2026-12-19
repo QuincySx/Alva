@@ -477,7 +477,7 @@ func TestNativeConnectionsModelListShowsIDsWhenTheyDisambiguate(t *testing.T) {
 	}
 	tester.Move(name.X+name.W/2, name.Y+name.H/2)
 	tester.Advance(time.Second)
-	if !tester.HasText("GPT-4o\ngpt-4o") {
+	if !tester.HasText("GPT-4o") || !tester.HasText("gpt-4o") {
 		t.Fatal("model tooltip lost the exact ID", tester.Texts())
 	}
 	connectionClick(t, tester, "Model settings gpt-4o")

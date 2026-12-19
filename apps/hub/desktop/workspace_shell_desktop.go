@@ -84,10 +84,12 @@ func (p *NativePage) buildWorkspaceSidebar(c *ui.Context) {
 			Exit:  &ui.Motion{X: -width, Opacity: 0}}).Children(func() {
 		workspaceColumnToolbar(c, "sidebar-tools", "Sidebar tools", workspaceLeftSafeInset(c, workspaceWindowInset), workspaceWindowInset, func() {
 			ui.Spacer(c)
-			workspaceIconAction(c, "workspace-search", "Search saved sessions", "search").Tooltip("搜索任务").
+			searchBtn := workspaceIconAction(c, "workspace-search", "Search saved sessions", "search").Tooltip("").
 				OnClick(p.openWorkspaceSearch)
-			workspaceIconAction(c, "workspace-new-task", "新任务", "plus").Label("New session").Tooltip("新任务").
+			kit.RichTooltip(c, searchBtn, kit.RichTooltipProps{Title: "搜索任务", Shortcut: "⌘K"})
+			newTaskBtn := workspaceIconAction(c, "workspace-new-task", "新任务", "plus").Label("New session").Tooltip("").
 				Disabled(p.busy).OnClick(p.startWorkspaceTask)
+			kit.RichTooltip(c, newTaskBtn, kit.RichTooltipProps{Title: "新建任务", Shortcut: "⌘N"})
 			ui.Box(c).Size(workspaceIconControlSize, workspaceIconControlSize).Shrink(0) // The shell owns the moving toggle above both panes.
 		})
 		workspaceAuxiliarySurface(c, "session-navigation", "Session navigation").FillWidth().Children(func() {
@@ -100,8 +102,9 @@ func (p *NativePage) buildWorkspaceSidebar(c *ui.Context) {
 				ui.Row(c).Gap(4).Padding(4, 2).AlignItems(ui.Center).Children(func() {
 					p.buildWorkspaceLocalIdentity(c)
 					p.buildRuntimeIndicator(c)
-					workspaceIconAction(c, "workspace-preferences", "Open settings", "settings").
-						Tooltip("应用设置").OnClick(p.openApplicationSettings)
+					settingsBtn := workspaceIconAction(c, "workspace-preferences", "Open settings", "settings").
+						Tooltip("").OnClick(p.openApplicationSettings)
+					kit.RichTooltip(c, settingsBtn, kit.RichTooltipProps{Title: "应用设置", Shortcut: "⌘,"})
 				})
 			})
 		})
@@ -124,7 +127,8 @@ func (p *NativePage) buildWorkspaceLocalIdentity(c *ui.Context) {
 		Trailing: func() {
 			ui.Icon(c, workspaceIcon("chevron-down")).Size(12, 12).TextColor(t.TextMuted).Shrink(0)
 		},
-	}).Width(0).Grow(1).Padding(0).Label("Workbench actions").Tooltip("工作台操作").Role(ui.RoleAuto).Menu(p.buildWorkbenchActions)
+	}).Width(0).Grow(1).Padding(0).Label("Workbench actions").Role(ui.RoleAuto).Menu(p.buildWorkbenchActions)
+	kit.RichTooltip(c, button, kit.RichTooltipProps{Title: "本地工作台", Subtitle: "工作台操作与偏好设置"})
 	if button.Pressed() {
 		button.Background(t.SurfacePressed)
 	} else if button.Hovered() || button.FocusVisible() {
