@@ -47,6 +47,8 @@ Go 是唯一受维护的实现，module path 为 `github.com/QuincySx/Alva`（�
 | 按包竞态回归（`-race -count=1`） | `tools/qa/check.sh race ./受影响的包...` |
 | 快速无窗口 UI 回归（带缓存） | `tools/qa/check.sh ui` |
 | 生成 8 张工作台明暗/宽窄截图 | `tools/qa/check.sh screenshots`（输出至 `build/qa/screenshots/`） |
+| 全界面明/暗/窄窗视觉自检截图 | `ALVA_ADE_AUDIT_DIR=build/qa/ade-audit go test -mod=readonly -tags desktop -count=1 -run TestADEVisualAuditScreenshots ./apps/hub/desktop` |
+| 静默原地热更桌面开发预览（不抢焦点） | `bash tools/qa/dev_preview.sh {start\|reload\|status\|stop}`（独立数据目录 `build/qa/dev-preview/data`，保留原窗口坐标/尺寸与页面，改完 UI 用 `reload` 后台平滑替换） |
 | 隔离冷启动冒烟 | `tools/qa/check.sh smoke` |
 | 全仓 race（分片 Hub 桌面）+ vet + QA 脚本测试 | `tools/qa/check.sh full` |
 | 本机更新 Debug 客户端 | `tools/package/macos/install.sh debug`（原子更新 `~/Applications/Alva Debug.app`，不覆盖正式版） |
