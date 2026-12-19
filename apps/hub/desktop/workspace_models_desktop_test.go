@@ -213,7 +213,7 @@ func TestWorkspaceModelPickerShowsExactConnectionAndLocalAgent(t *testing.T) {
 		t.Fatal("local Agent filter does not show its own route type", tester.Texts())
 	}
 	connectionClick(t, tester, "Use codex · engine-default")
-	if p.composer.targetOpen || hub.RouteKey(p.workspaceComposerTarget()) != hub.RouteKey(localRoutes[0]) || !tester.HasText("Codex 默认") || !tester.HasText("Codex 订阅") {
+	if p.composer.targetOpen || hub.RouteKey(p.workspaceComposerTarget()) != hub.RouteKey(localRoutes[0]) || !tester.HasText("Codex") {
 		t.Fatal("local Agent selection showed a model connection or picked the wrong route", tester.Texts())
 	}
 	saveChatScreenshot(t, tester, "04-已选本机智能体.png")

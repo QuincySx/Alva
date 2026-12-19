@@ -415,7 +415,20 @@ func (p *NativePage) buildWorkspaceComposerModel(c *ui.Context, target hub.Targe
 			p.composer.targetFocus.RequestFocus(c)
 		}
 	})
-	model.Value(strings.TrimSpace(targetLabel + " " + targetSource)).Tooltip("选择模型与执行器")
+	tooltip := "选择模型与执行器"
+	if target.ModelID != "" && !hub.IsDemoTarget(target) && !hub.IsUnconfiguredTarget(target) {
+		parts := []string{targetLabel}
+		if src := workspaceTargetSource(target); src != "" && targetSource == "" {
+			parts = append(parts, src)
+		} else if targetSource != "" {
+			parts = append(parts, targetSource)
+		}
+		if target.EngineID != "" {
+			parts = append(parts, "执行器："+hub.LocalEngineShortName(target.EngineID))
+		}
+		tooltip = strings.Join(parts, " · ")
+	}
+	model.Value(strings.TrimSpace(targetLabel + " " + targetSource)).Tooltip(tooltip)
 	p.buildWorkspaceTargetMenu(c, model, target)
 }
 

@@ -117,13 +117,21 @@ func (p *NativePage) workspaceComposerTargetCopy(target hub.Target) (name, sourc
 	if target.ModelID == "" || hub.IsUnconfiguredTarget(target) {
 		return name, ""
 	}
-	source = workspaceTargetSource(target)
 	if hub.IsLocalEngineTarget(target) {
-		if isSecondaryLocalExecutor(target.EngineID) {
-			source += " · " + hub.LocalEngineShortName(target.EngineID)
+		short := hub.LocalEngineShortName(target.EngineID)
+		if target.ModelID == "engine-default" {
+			return short, ""
 		}
-		return name, source
+		if isSecondaryLocalExecutor(target.EngineID) {
+			suffix := "ACP"
+			if target.EngineID == "antigravity-cli" {
+				suffix = "CLI"
+			}
+			return name, suffix
+		}
+		return name, ""
 	}
+	source = workspaceTargetSource(target)
 	id, saved := hub.ConnectionAccountID(target.AccountSource)
 	if !saved || p.Service.Connections == nil {
 		return name, source
@@ -146,11 +154,7 @@ func (p *NativePage) workspaceComposerTargetCopy(target hub.Target) (name, sourc
 			}
 		}
 	}
-	source = cache.source
-	if target.EngineID != "" && target.EngineID != "alva" {
-		source += " · " + hub.LocalEngineShortName(target.EngineID)
-	}
-	return cache.name, source
+	return cache.name, cache.source
 }
 
 // Dynamic connection revisions protect execution, but a model's presentation
