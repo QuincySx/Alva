@@ -221,8 +221,8 @@ func TestWorkspaceModelPickerShowsExactConnectionAndLocalAgent(t *testing.T) {
 	connectionType(t, tester, "Search models", "qwen")
 	tester.Key(0, ui.KeyEnter)
 	narrow := ui.NewTester(workspaceStaticView(p), 840, 680)
-	if model, ok := narrow.Find(longName); !ok || model.W > 161 || !narrow.HasText(gatewayName) {
-		t.Fatal("long model crowded out its source in the narrow composer", model, narrow.Texts())
+	if model, ok := narrow.Find(longName); !ok || model.W > 237 || narrow.HasText(gatewayName) {
+		t.Fatal("unique long model should omit redundant source and keep bounded width in composer", model, narrow.Texts())
 	}
 	saveChatScreenshot(t, narrow, "05-窄窗长模型与来源.png")
 	connectionClick(t, narrow, "Agent and model")
@@ -245,8 +245,8 @@ func TestWorkspaceModelPickerShowsExactConnectionAndLocalAgent(t *testing.T) {
 		t.Fatal(err)
 	}
 	tester.Frame()
-	if !tester.HasText(gatewayUpdate.Name) || hub.RouteKey(p.workspaceComposerTarget()) != hub.RouteKey(gateway.Target(gateway.Models[1])) {
-		t.Fatal("closed composer did not pick up a saved connection rename on the same route", tester.Texts())
+	if _, _, fullSource := p.workspaceComposerTargetCopy(p.workspaceComposerTarget()); fullSource != gatewayUpdate.Name || hub.RouteKey(p.workspaceComposerTarget()) != hub.RouteKey(gateway.Target(gateway.Models[1])) {
+		t.Fatal("closed composer did not pick up a saved connection rename on the same route", fullSource)
 	}
 	if err := s.Connections.Delete(t.Context(), updated.ID, updated.Revision); err != nil {
 		t.Fatal(err)

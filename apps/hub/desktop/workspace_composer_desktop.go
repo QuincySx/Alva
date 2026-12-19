@@ -403,15 +403,19 @@ func (p *NativePage) buildWorkspaceComposerModel(c *ui.Context, target hub.Targe
 		workspaceComposerIconButton(c.Key("add-first-connection"), "plus", "Add model connection", "添加模型连接", workspaceIconControlSize).
 			Disabled(p.busy || loading).OnClick(p.openFirstConnection)
 	}
-	targetLabel, targetSource := p.workspaceComposerTargetCopy(target)
+	targetLabel, targetSource, fullSource := p.workspaceComposerTargetCopy(target)
 	if _, unavailable := p.workspaceHomeDefaultUnavailable(); unavailable {
 		targetLabel += "（不可用）"
+	}
+	effortTag := ""
+	if target.ModelID != "" && !hub.IsDemoTarget(target) && !hub.IsUnconfiguredTarget(target) {
+		effortTag = composerReasoningEffortTag(p.workspaceTargetOptions(target).Generation.ReasoningEffort)
 	}
 	leading := "cpu"
 	if target.EngineID != "" && target.EngineID != "alva" {
 		leading = workspaceBrandIconName(hub.LocalEngineBrand(target.EngineID), "terminal")
 	}
-	model := workspaceComposerTargetChip(c.Key("target"), leading, targetLabel, targetSource).
+	model := workspaceComposerTargetChip(c.Key("target"), leading, targetLabel, targetSource, effortTag).
 		Disabled(p.busy || loading).
 		Expanded(p.composer.targetOpen).OnClick(func() {
 		p.closeWorkspacePicker()
@@ -425,17 +429,20 @@ func (p *NativePage) buildWorkspaceComposerModel(c *ui.Context, target hub.Targe
 	tooltip := "选择模型与执行器"
 	if target.ModelID != "" && !hub.IsDemoTarget(target) && !hub.IsUnconfiguredTarget(target) {
 		parts := []string{targetLabel}
-		if src := workspaceTargetSource(target); src != "" && targetSource == "" {
-			parts = append(parts, src)
+		if fullSource != "" {
+			parts = append(parts, fullSource)
 		} else if targetSource != "" {
 			parts = append(parts, targetSource)
+		}
+		if effortTag != "" {
+			parts = append(parts, "思考："+effortTag)
 		}
 		if target.EngineID != "" {
 			parts = append(parts, "执行器："+hub.LocalEngineShortName(target.EngineID))
 		}
 		tooltip = strings.Join(parts, " · ")
 	}
-	model.Value(strings.TrimSpace(targetLabel + " " + targetSource)).Tooltip(tooltip)
+	model.Value(strings.TrimSpace(targetLabel + " " + fullSource)).Tooltip(tooltip)
 	p.buildWorkspaceTargetMenu(c, model, target)
 }
 
@@ -503,13 +510,20 @@ func workspaceComposerChip(c *ui.Context, icon, text, label string) ui.Element {
 	})
 }
 
-func workspaceComposerTargetChip(c *ui.Context, icon, name, source string) ui.Element {
+func workspaceComposerTargetChip(c *ui.Context, icon, name, source, effort string) ui.Element {
+	nameMaxW := float32(236)
+	if source != "" {
+		nameMaxW = 164
+	}
 	return workspaceComposerChipBase(c, "Agent and model").Gap(6).MinWidth(0).Shrink(1).Children(func() {
 		ui.Icon(c, workspaceIcon(icon)).Size(16, 16).Shrink(0)
-		ui.Text(c, name).FontSize(workspaceFontBody).FontWeight(600).TextColor(c.Theme().Text).LineHeight(1.5).SingleLine().TruncateMiddle().MinWidth(0).MaxWidth(160).Shrink(1)
+		ui.Text(c, name).FontSize(workspaceFontBody).FontWeight(600).TextColor(c.Theme().Text).LineHeight(1.5).SingleLine().TruncateMiddle().MinWidth(0).MaxWidth(nameMaxW).Shrink(1)
+		if effort != "" {
+			ui.Text(c, effort).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(c.Theme().TextMuted).Shrink(0)
+		}
 		if source != "" {
 			ui.Text(c, "·").FontSize(workspaceFontCaption).Shrink(0)
-			ui.Text(c, source).FontSize(workspaceFontCaption).LineHeight(1.5).SingleLine().TruncateMiddle().MinWidth(0).MaxWidth(112).Shrink(1)
+			ui.Text(c, source).FontSize(workspaceFontCaption).LineHeight(1.5).SingleLine().TruncateMiddle().MinWidth(0).MaxWidth(104).Shrink(1)
 		}
 		ui.Icon(c, workspaceIcon("chevron-down")).Size(14, 14).Shrink(0)
 	})

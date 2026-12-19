@@ -106,36 +106,61 @@ func isSecondaryLocalExecutor(engineID string) bool {
 }
 
 type workspaceModelTargetCopy struct {
-	connection, model, name, source string
-	generation                      uint64
+	connection, model, name, source, fullSource string
+	generation                                  uint64
 }
 
-func (p *NativePage) workspaceComposerTargetCopy(target hub.Target) (name, source string) {
-	if hub.IsDemoTarget(target) {
-		return "本地演示", ""
+func compactComposerModelName(name string) string {
+	trimmed := strings.TrimSpace(name)
+	if idx := strings.Index(trimmed, ": "); idx > 0 && idx <= 24 {
+		rest := strings.TrimSpace(trimmed[idx+2:])
+		if rest != "" {
+			return rest
+		}
 	}
-	name = workspaceTargetLabel(target)
+	return trimmed
+}
+
+func composerReasoningEffortTag(effort string) string {
+	switch strings.ToLower(strings.TrimSpace(effort)) {
+	case "low":
+		return "低"
+	case "medium":
+		return "中"
+	case "high":
+		return "高"
+	default:
+		return ""
+	}
+}
+
+func (p *NativePage) workspaceComposerTargetCopy(target hub.Target) (name, source, fullSource string) {
+	if hub.IsDemoTarget(target) {
+		return "本地演示", "", ""
+	}
+	name = compactComposerModelName(workspaceTargetLabel(target))
 	if target.ModelID == "" || hub.IsUnconfiguredTarget(target) {
-		return name, ""
+		return name, "", ""
 	}
 	if hub.IsLocalEngineTarget(target) {
 		short := hub.LocalEngineShortName(target.EngineID)
+		subSource := workspaceTargetSource(target)
 		if target.ModelID == "engine-default" {
-			return short, ""
+			return short, "", subSource
 		}
 		if isSecondaryLocalExecutor(target.EngineID) {
 			suffix := "ACP"
 			if target.EngineID == "antigravity-cli" {
 				suffix = "CLI"
 			}
-			return name, suffix
+			return name, suffix, subSource
 		}
-		return name, ""
+		return name, "", subSource
 	}
-	source = workspaceTargetSource(target)
+	fullSource = workspaceTargetSource(target)
 	id, saved := hub.ConnectionAccountID(target.AccountSource)
 	if !saved || p.Service.Connections == nil {
-		return name, source
+		return name, "", fullSource
 	}
 	cache := &p.composer.targetCopy
 	if cache.connection != id || cache.model != target.ModelID {
@@ -143,19 +168,50 @@ func (p *NativePage) workspaceComposerTargetCopy(target hub.Target) (name, sourc
 	}
 	connections, generation := p.Service.Connections.SnapshotAfter(cache.generation)
 	if generation != cache.generation {
-		cache.generation, cache.name, cache.source = generation, name, "已删除的连接"
+		cache.generation, cache.name, cache.source, cache.fullSource = generation, name, "已删除的连接", "已删除的连接"
 		i := slices.IndexFunc(connections, func(entry hub.ModelConnection) bool { return entry.ID == id })
 		if i >= 0 {
-			cache.source = workspaceModelConnectionNames(connections)[id]
+			connName := workspaceModelConnectionNames(connections)[id]
+			cache.fullSource = connName
 			for _, model := range connections[i].Models {
 				if model.ID == target.ModelID && model.Name != "" {
-					cache.name = model.Name
+					cache.name = compactComposerModelName(model.Name)
 					break
 				}
 			}
+			// Keep the composer trigger compact: only show the connection name
+			// inline when another enabled connection also exposes a model with
+			// the same ID or display name. Full source stays in the tooltip.
+			duplicate := false
+			for j, other := range connections {
+				if j == i || !other.Enabled {
+					continue
+				}
+				for _, m := range other.Models {
+					if !m.Enabled {
+						continue
+					}
+					otherName := compactComposerModelName(m.Name)
+					if otherName == "" {
+						otherName = compactComposerModelName(m.ID)
+					}
+					if m.ID == target.ModelID || strings.EqualFold(otherName, cache.name) {
+						duplicate = true
+						break
+					}
+				}
+				if duplicate {
+					break
+				}
+			}
+			if duplicate {
+				cache.source = connName
+			} else {
+				cache.source = ""
+			}
 		}
 	}
-	return cache.name, cache.source
+	return cache.name, cache.source, cache.fullSource
 }
 
 // Dynamic connection revisions protect execution, but a model's presentation
