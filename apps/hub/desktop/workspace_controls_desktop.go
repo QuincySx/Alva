@@ -112,8 +112,9 @@ func workspaceControlButtonMotion(c *ui.Context, key, text, icon, kind string, b
 	focused := !b.IsDisabled() && b.FocusVisible()
 	b.DrawOver(func(p *ui.Painter, r ui.Rect) {
 		if focused {
-			p.Stroke(r, t.Surface, 8, 4)
-			p.Stroke(r, t.Accent, 8, 2)
+			outer := ui.Rect{X: r.X - 1.5, Y: r.Y - 1.5, W: r.W + 3, H: r.H + 3}
+			p.Stroke(outer, t.Accent.Alpha(.18), 9.5, 3)
+			p.Stroke(r, t.Accent, 8, 1)
 		} else {
 			p.Stroke(r, border, 8, 1)
 		}
@@ -195,8 +196,9 @@ func workspaceControlSwitch(c *ui.Context, key string, value *bool, disabled boo
 		p.Stroke(r, stroke, 12, 1)
 		p.Fill(ui.Rect{X: x, Y: r.Y + 4, W: 16, H: 16}, thumb, 8)
 		if b.FocusVisible() {
-			p.Stroke(r, t.Surface, 12, 4)
-			p.Stroke(r, t.Accent, 12, 2)
+			outer := ui.Rect{X: r.X - 1.5, Y: r.Y - 1.5, W: r.W + 3, H: r.H + 3}
+			p.Stroke(outer, t.Accent.Alpha(.18), 13.5, 3)
+			p.Stroke(r, t.Accent, 12, 1)
 		}
 	})
 	return b
@@ -292,8 +294,12 @@ func workspaceControlCheckbox(c *ui.Context, key string, value *bool, text strin
 	t := c.Theme()
 	b := ui.CheckboxBase(c.Key(key), value).Label(text).Height(32).Gap(8).AlignItems(ui.Center)
 	b.Children(func() {
-		mark := ui.Box(c).Size(18, 18).Shrink(0).Radius(4).Background(t.Surface).
-			Border(1, workspacePalette(c).controlBorder).AlignItems(ui.Center).Justify(ui.Center)
+		boxBorder := t.Border.Mix(t.Text, .22)
+		if b.Hovered() {
+			boxBorder = t.Border.Mix(t.Text, .36)
+		}
+		mark := ui.Box(c).Size(18, 18).Shrink(0).Radius(5).Background(t.Surface).
+			Border(1, boxBorder).AlignItems(ui.Center).Justify(ui.Center)
 		if *value {
 			mark.Background(t.Accent).Border(1, t.Accent).Children(func() {
 				ui.Icon(c, workspaceIcon("check")).Size(workspaceIconSmall, workspaceIconSmall).TextColor(t.AccentText)

@@ -68,11 +68,9 @@ func (p *NativePage) buildOpenRouterOptions(c *ui.Context, busy bool) {
 	v := &p.connections
 	t := c.Theme()
 	ui.Column(c.Key("openrouter-options")).Label("OpenRouter provider options").FillWidth().Gap(theme.Space2).
-		Padding(theme.Space3).Radius(8).Background(workspacePalette(c).subtle).Children(func() {
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(theme.Space1).Children(func() {
-			ui.Text(c, "OpenRouter 上游路由与隐私").FontSize(workspaceFontSubtitle).FontWeight(600).LineHeight(1.4)
-			kit.Help(c, "OpenRouter 路由", "随请求发送 OpenRouter provider 字段，用于控制数据隐私（ZDR）和上游推理服务商。")
-		})
+		Padding(theme.Space3).Radius(10).Background(workspacePalette(c).subtle).
+		DrawOver(func(painter *ui.Painter, r ui.Rect) { painter.Stroke(r, t.Border.Alpha(.7), 10, 1) }).Children(func() {
+		ui.Text(c, "OpenRouter 上游路由与隐私").FontSize(workspaceFontSubtitle).FontWeight(600).LineHeight(1.4)
 		kit.SettingRow(c, kit.SettingRowProps{
 			Title:    "仅零数据保留（ZDR）",
 			Subtitle: "仅路由至承诺不留存请求数据的上游服务商",

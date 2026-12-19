@@ -162,10 +162,9 @@ func (p *NativePage) buildConnectionKeys(c *ui.Context, busy, custom bool) {
 	locked := busy
 	ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, "密钥").FontSize(workspaceFontSubtitle).FontWeight(600).LineHeight(1.5)
-		kit.Help(c, "密钥顺序", "请求先走第一个密钥；额度用完或被限流时由下一个接替。已保存的密钥只显示尾号。")
 		ui.Spacer(c).Grow(1)
 		connectionButton(c, "connection-key-add", "添加备用密钥", "plus", locked || p.connectionKeyCount() >= hub.MaxConnectionKeys).
-			Label("Add backup key").OnClick(p.addBackupKey)
+			Label("Add backup key").Tooltip("请求先走第一个密钥；额度用完或被限流时由下一个接替").OnClick(p.addBackupKey)
 	})
 	hasSavedRow := false
 	for _, row := range v.keyRows {

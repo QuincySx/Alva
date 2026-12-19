@@ -613,7 +613,7 @@ func TestWorkspaceSettingsPendingSourcesKeepEveryChoiceReachable(t *testing.T) {
 				}
 				tester.Scroll(view.X+view.W-4, view.Y+view.H/2, 0, row.Y-view.Y-8)
 				row, ok = tester.Find(label)
-				if !ok || row.X < view.X || row.X+row.W > view.X+view.W+tolerance || math.Abs(float64(row.H-workspaceControlHeight)) > tolerance || row.Y < view.Y-tolerance || row.Y+row.H > view.Y+view.H+tolerance {
+				if !ok || row.X < view.X || row.X+row.W > view.X+view.W+tolerance || row.H < workspaceControlHeight || row.Y < view.Y-tolerance || row.Y+row.H > view.Y+view.H+tolerance {
 					t.Fatal("source option is not fully reachable after scrolling", source, row, view)
 				}
 				connectionClick(t, tester, label)

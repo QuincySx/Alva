@@ -49,6 +49,7 @@ type modelConnectionsPane struct {
 	catalogState, testState         string
 	catalogProblem, testProblem     string
 	catalogQuery                    string
+	catalogGroup                    string
 	catalogAction                   string
 	catalogModels                   []hub.ConnectionModel
 	catalogPage                     int
@@ -66,8 +67,8 @@ type modelConnectionsPane struct {
 	testResult hub.ConnectionTest
 	testHas    bool
 	// Manager model list view state.
-	modelFilter, modelQuery string
-	accessOpen              bool
+	modelFilter, modelQuery, modelGroup string
+	accessOpen                          bool
 	// local is the detected-local-CLI block (workspace_local_engines_desktop.go).
 	local localEnginesPane
 	// defaultModel is the 默认模型 selector (workspace_default_model_desktop.go).
@@ -802,14 +803,18 @@ func (p *NativePage) buildConnectionSourceChoices(c *ui.Context) {
 		sources []source
 	}
 	groups := []sourceGroup{
-		{"API 模型连接", []source{
-			{"OpenRouter", "OpenRouter", "globe", "聚合多上游 · 支持价格、ZDR 零数据保留与服务商路由"},
-			{"OpenAI", "OpenAI", "cpu", "OpenAI Responses · API Key"},
-			{"Anthropic", "Anthropic", "cpu", "Anthropic Messages · API Key"},
-			{"Gemini", "Google Gemini", "sparkles", "Gemini API · API Key"},
-			{"DeepSeek", "DeepSeek", "cpu", "DeepSeek Chat Completions · API Key"},
+		{"云端模型服务", []source{
+			{"OpenRouter", "OpenRouter", "globe", "聚合多上游 · 价格、ZDR 零数据保留与服务商路由"},
+			{"OpenAI", "OpenAI", workspaceBrandIconName("openai", "cpu"), "OpenAI Responses · 官方 API"},
+			{"Anthropic", "Anthropic", workspaceBrandIconName("claude", "cpu"), "Anthropic Messages · Claude 官方 API"},
+			{"Gemini", "Google Gemini", workspaceBrandIconName("gemini", "sparkles"), "Gemini API · Google 官方 API"},
+			{"DeepSeek", "DeepSeek", "cpu", "DeepSeek Chat Completions · 官方 API"},
+		}},
+		{"本机模型服务", []source{
 			{"Ollama", "Ollama（本机）", "plug", "http://127.0.0.1:11434 · 无需 API Key"},
 			{"LMStudio", "LM Studio（本机）", "plug", "http://127.0.0.1:1234 · 无需 API Key"},
+		}},
+		{"自定义端点", []source{
 			{"Custom", "自定义连接", "globe", "兼容 OpenAI / Anthropic / Gemini 的任意端点"},
 			{"Local", "本地 HTTP 服务", "plug", "连接已启动的自托管兼容模型服务"},
 		}},
@@ -847,19 +852,31 @@ func (p *NativePage) buildConnectionSourceChoices(c *ui.Context) {
 
 func connectionSourceRow(c *ui.Context, key, title, description, icon, trailing string) ui.Element {
 	t := c.Theme()
-	b := ui.ButtonBase(c.Key("connection-source-"+key)).FillWidth().MinWidth(0).MinHeight(workspaceControlHeight).Padding(4, 8).Gap(8).
-		AlignItems(ui.Center).Justify(ui.Start).Radius(8).TextColor(t.Text)
+	b := ui.ButtonBase(c.Key("connection-source-"+key)).FillWidth().MinWidth(0).MinHeight(46).Padding(6, 8).Gap(10).
+		AlignItems(ui.Center).Justify(ui.Start).Radius(10).TextColor(t.Text).FocusRing(false)
 	if b.Pressed() {
 		b.Background(t.SurfacePressed)
-	} else if b.Hovered() {
+	} else if b.Hovered() || b.FocusVisible() {
 		b.Background(workspacePalette(c).subtle)
 	}
+	b.DrawOver(func(painter *ui.Painter, bounds ui.Rect) {
+		if b.FocusVisible() {
+			paintWorkspaceInputStroke(painter, bounds, 10, t, t.Border, true, false)
+		}
+	})
 	b.Children(func() {
-		ui.Icon(c, workspaceIcon(icon)).Size(workspaceIconSize, workspaceIconSize).Shrink(0).TextColor(t.TextMuted)
-		ui.Text(c, title).FontSize(workspaceFontBody).FontWeight(600).LineHeight(1.5).SingleLine().Grow(1).MinWidth(0)
+		ui.Box(c).Size(32, 32).Shrink(0).Radius(8).Background(workspacePalette(c).subtle).AlignItems(ui.Center).Justify(ui.Center).
+			DrawOver(func(painter *ui.Painter, r ui.Rect) { painter.Stroke(r, t.Border.Alpha(.75), 8, 1) }).Children(func() {
+			ui.Icon(c, workspaceIcon(icon)).Size(workspaceIconSize, workspaceIconSize).Shrink(0).TextColor(t.TextMuted)
+		})
+		ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
+			ui.Text(c, title).FontSize(workspaceFontBody).FontWeight(600).LineHeight(1.4).SingleLine().MinWidth(0)
+			if description != "" {
+				ui.Text(c, description).FontSize(workspaceFontCaption).LineHeight(1.35).TextColor(t.TextMuted).SingleLine().TruncateMiddle().MinWidth(0)
+			}
+		})
 		ui.Icon(c, workspaceIcon(trailing)).Size(workspaceIconSmall, workspaceIconSmall).Shrink(0).TextColor(t.TextMuted)
 	})
-	kit.Tooltip(c, b, description)
 	return b
 }
 
@@ -919,7 +936,6 @@ func (p *NativePage) buildConnectionForm(c *ui.Context) {
 	if v.draft.ID != "" {
 		title, back = "编辑连接", "返回模型与连接"
 		subtitle = v.connectionDisplayName(v.draft.ID, v.draft.Name) + " · " + connectionProtocolLabel(v.draft.Protocol)
-		help = "修改从下一轮开始生效。"
 	}
 	props := kit.DialogProps{Label: "Connection form dialog", BodyLabel: "Connection form details", BodyKey: "form-" + v.source}
 	props.Header = func() {
@@ -1244,14 +1260,14 @@ func (p *NativePage) runConnectionProbe(test bool) {
 				// Per-key results are kept even when every key failed.
 				v.testResult, v.testHas = tested, len(tested.Keys) > 0
 				if err == nil && len(tested.Catalog) > 0 {
-					v.catalogModels, v.catalogPage = tested.Catalog, 0
+					v.catalogModels, v.catalogPage, v.catalogGroup = tested.Catalog, 0, ""
 					v.catalogState, v.catalogProblem = "ready", ""
 				}
 				return
 			}
 			v.catalogState, v.catalogProblem = state, message
 			if err == nil {
-				v.catalogModels, v.catalogPage = result.Models, 0
+				v.catalogModels, v.catalogPage, v.catalogGroup = result.Models, 0, ""
 				if len(result.Models) == 0 {
 					v.catalogState = "empty"
 				}
@@ -1315,8 +1331,34 @@ func (p *NativePage) buildConnectionCatalog(c *ui.Context, busy bool) {
 		kit.Text(c, "未能获取模型列表："+v.catalogProblem, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneDanger, Key: "catalog-error"}).Role(ui.RoleStatus)
 	case "ready":
 		workspaceControlInput(c, "connection-catalog-search", &v.catalogQuery).Label("Search fetched models").Placeholder("搜索模型…").FillWidth().OnChange(func() { v.catalogPage = 0 })
+		catalogInputs := make([]modelGroupInput, 0, len(v.catalogModels))
+		for _, model := range v.catalogModels {
+			catalogInputs = append(catalogInputs, modelGroupInput{ID: model.ID, Name: model.Name})
+		}
+		catalogGroups := classifyModelGroups(catalogInputs, isOpenRouterEndpoint(v.draft.Endpoint))
+		if v.catalogGroup != "" && catalogGroups.Active() {
+			found := false
+			for _, b := range catalogGroups.Buckets {
+				if b.Label == v.catalogGroup {
+					found = true
+					break
+				}
+			}
+			if !found {
+				v.catalogGroup = ""
+			}
+		} else if !catalogGroups.Active() {
+			v.catalogGroup = ""
+		}
+		buildModelGroupFilterBar(c, "catalog-group-filter", "Catalog model group", v.catalogGroup, catalogGroups, func(next string) {
+			v.catalogGroup = next
+			v.catalogPage = 0
+		})
 		matches := make([]hub.ConnectionModel, 0, len(v.catalogModels))
 		for _, model := range v.catalogModels {
+			if v.catalogGroup != "" && catalogGroups.Active() && catalogGroups.LabelFor(model.ID, model.Name) != v.catalogGroup {
+				continue
+			}
 			if strings.Contains(strings.ToLower(model.ID+" "+model.Name), strings.ToLower(v.catalogQuery)) {
 				matches = append(matches, model)
 			}
@@ -1334,12 +1376,21 @@ func (p *NativePage) buildConnectionCatalog(c *ui.Context, busy bool) {
 			for _, selected := range v.draft.Models {
 				included = included || selected.ID == model.ID
 			}
-			ui.Row(c.Key("candidate-" + model.ID)).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-					ui.Text(c, model.ID).SingleLine()
+			t := c.Theme()
+			row := ui.Row(c.Key("candidate-" + model.ID)).FillWidth().Padding(6, 8).Gap(8).Radius(8).AlignItems(ui.Center)
+			if row.Hovered() {
+				row.Background(workspacePalette(c).subtle)
+			}
+			row.Children(func() {
+				ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
+					display := model.ID
+					if model.Name != "" {
+						display = model.Name
+					}
+					ui.Text(c, display).FontSize(workspaceFontBody).FontWeight(500).LineHeight(1.4).SingleLine().TruncateMiddle().MinWidth(0)
 					var meta []string
 					if model.Name != "" && model.Name != model.ID {
-						meta = append(meta, model.Name)
+						meta = append(meta, model.ID)
 					}
 					if model.CatalogContextWindow > 0 {
 						meta = append(meta, formatTokens(uint64(model.CatalogContextWindow)))
@@ -1351,7 +1402,7 @@ func (p *NativePage) buildConnectionCatalog(c *ui.Context, busy bool) {
 						meta = append(meta, price)
 					}
 					if len(meta) > 0 {
-						ui.Text(c, strings.Join(meta, " · ")).FontSize(workspaceFontCaption).TextColor(c.Theme().TextMuted).SingleLine()
+						ui.Text(c, strings.Join(meta, " · ")).FontSize(workspaceFontCaption).LineHeight(1.35).TextColor(t.TextMuted).SingleLine().TruncateMiddle().MinWidth(0)
 					}
 				})
 				label := "加入"

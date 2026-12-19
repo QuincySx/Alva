@@ -537,7 +537,7 @@ func workspaceComposerMenuItem(c *ui.Context, label string) ui.Element {
 	}
 	item.DrawOver(func(p *ui.Painter, r ui.Rect) {
 		if item.FocusVisible() {
-			p.Stroke(r, c.Theme().Accent, 8, 2)
+			paintWorkspaceInputStroke(p, r, 8, c.Theme(), c.Theme().Border, true, false)
 		}
 	})
 	return item
