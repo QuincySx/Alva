@@ -294,9 +294,9 @@ func workspaceControlCheckbox(c *ui.Context, key string, value *bool, text strin
 	t := c.Theme()
 	b := ui.CheckboxBase(c.Key(key), value).Label(text).Height(32).Gap(8).AlignItems(ui.Center)
 	b.Children(func() {
-		boxBorder := t.Border.Mix(t.Text, .22)
+		boxBorder := workspacePalette(c).controlBorder
 		if b.Hovered() {
-			boxBorder = t.Border.Mix(t.Text, .36)
+			boxBorder = boxBorder.Mix(t.Text, .2)
 		}
 		mark := ui.Box(c).Size(18, 18).Shrink(0).Radius(5).Background(t.Surface).
 			Border(1, boxBorder).AlignItems(ui.Center).Justify(ui.Center)

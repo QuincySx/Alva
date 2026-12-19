@@ -439,7 +439,7 @@ func (p *NativePage) buildConnectionModelList(c *ui.Context, entry hub.ModelConn
 	for _, model := range models {
 		groupInputs = append(groupInputs, modelGroupInput{ID: model.ID, Name: model.Name})
 	}
-	groups := classifyModelGroups(groupInputs, isOpenRouterEndpoint(entry.Endpoint))
+	groups := classifyModelGroups(groupInputs, isMultiVendorEndpoint(entry.Endpoint))
 	if v.modelGroup != "" && groups.Active() {
 		validGroup := false
 		for _, b := range groups.Buckets {
@@ -522,9 +522,19 @@ func (p *NativePage) buildConnectionModelRow(c *ui.Context, entry hub.ModelConne
 	defaultLabel, defaultColor := "", t.TextMuted
 	if !defaultRoute.IsZero() && hub.RouteKey(defaultRoute.Target()) == hub.RouteKey(entry.Target(model)) {
 		defaultLabel = "新任务默认"
-		if !entry.Enabled || !model.Enabled || defaultRoute.ProviderID != entry.Protocol {
+		if !entry.Enabled || !model.Enabled || defaultRoute.ProviderID != entry.EffectiveProtocol(model) {
 			defaultLabel, defaultColor = "默认不可用", t.Warning
 		}
+	}
+	overrideLabel, overrideTooltip := "", ""
+	if model.Protocol != "" && model.Protocol != entry.Protocol {
+		overrideLabel = connectionProtocolShortLabel(model.Protocol)
+	} else if model.Endpoint != "" {
+		overrideLabel = "自定义端点"
+	}
+	if overrideLabel != "" {
+		proto, ep := entry.ResolveModelEndpoint(model)
+		overrideTooltip = connectionProtocolLabel(proto) + " · " + ep
 	}
 	on := model.Enabled
 	row := ui.Row(c.Key(model.ID)).Label("Connection model "+model.ID).FillWidth().MinHeight(44).Gap(8).Padding(4, 8).Radius(8).AlignItems(ui.Center)
@@ -536,13 +546,16 @@ func (p *NativePage) buildConnectionModelRow(c *ui.Context, entry hub.ModelConne
 		ui.Column(c).Grow(1).MinWidth(0).Children(func() {
 			ui.Text(c, name).FontSize(workspaceFontBody).FontWeight(600).LineHeight(1.5).SingleLine().Tooltip(hint)
 			priceLabel := formatModelPriceCompact(model.PromptPricePer1M, model.CompletionPricePer1M)
-			if showID || defaultLabel != "" || model.ImageCapable || priceLabel != "" {
+			if showID || defaultLabel != "" || overrideLabel != "" || model.ImageCapable || priceLabel != "" {
 				ui.Row(c).FillWidth().MinWidth(0).Gap(theme.Space2).Children(func() {
 					if showID {
 						ui.Text(c, model.ID).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.TextMuted).MinWidth(0).SingleLine().Tooltip(model.ID)
 					}
 					if defaultLabel != "" {
 						ui.Text(c, defaultLabel).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(defaultColor).Shrink(0)
+					}
+					if overrideLabel != "" {
+						ui.Text(c, overrideLabel).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.Accent).Shrink(0).Tooltip(overrideTooltip)
 					}
 					if model.ImageCapable {
 						ui.Text(c, "视觉").FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.TextMuted).Shrink(0)

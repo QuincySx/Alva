@@ -195,6 +195,11 @@ type ConnectionModel struct {
 	ContextWindow        int     `json:"context_window,omitempty"`
 	PromptPricePer1M     float64 `json:"prompt_price_per_1m,omitempty"`
 	CompletionPricePer1M float64 `json:"completion_price_per_1m,omitempty"`
+	// Protocol optionally overrides ModelConnection.Protocol for this model
+	// (e.g. an Anthropic or Responses route on a multi-protocol gateway).
+	Protocol string `json:"protocol,omitempty"`
+	// Endpoint optionally overrides the derived request endpoint for this model.
+	Endpoint string `json:"endpoint,omitempty"`
 }
 
 // Context windows are accepted from 1 Ki to 100 Mi tokens.
@@ -413,13 +418,38 @@ func (c ModelConnection) SameConfiguration(other ModelConnection) bool {
 func connectionText(s string, max int) bool {
 	return strings.TrimSpace(s) != "" && len(s) <= max && utf8.ValidString(s) && !strings.ContainsAny(s, "\x00\r\n")
 }
+func validConnectionProtocol(protocol string) bool {
+	switch protocol {
+	case "openai_chat", "openai_responses", "anthropic", "gemini":
+		return true
+	default:
+		return false
+	}
+}
+
+func validateConnectionEndpoint(raw, protocol string) (*url.URL, error) {
+	if strings.ContainsAny(raw, "\x00\r\n") {
+		return nil, errors.New("complete HTTP(S) request endpoint without credentials, query or fragment required (maximum 256 bytes)")
+	}
+	endpoint, err := url.Parse(raw)
+	if err != nil || len(raw) > 256 || endpoint.Host == "" || (endpoint.Scheme != "https" && endpoint.Scheme != "http") || endpoint.User != nil || endpoint.RawQuery != "" || endpoint.Fragment != "" || endpoint.Path == "" || strings.HasSuffix(endpoint.Path, "/") {
+		return nil, errors.New("complete HTTP(S) request endpoint without credentials, query or fragment required (maximum 256 bytes)")
+	}
+	// Plain HTTP is allowed for any host by product decision (2026-11-07), for
+	// LAN and self-hosted gateways; it carries the API key unencrypted.
+	if strings.Contains(raw, "{") || strings.Contains(raw, "}") {
+		if protocol != "gemini" || strings.Count(raw, "{model}") != 1 || strings.ContainsAny(strings.ReplaceAll(raw, "{model}", ""), "{}") {
+			return nil, errors.New("only Gemini supports an explicit {model} endpoint placeholder")
+		}
+	}
+	return endpoint, nil
+}
+
 func (c ModelConnection) Validate() error {
 	if !connectionText(c.ID, 80) || c.Revision == 0 || !connectionText(c.Name, 120) {
 		return errors.New("connection requires an identity, revision and bounded name")
 	}
-	switch c.Protocol {
-	case "openai_chat", "openai_responses", "anthropic", "gemini":
-	default:
+	if !validConnectionProtocol(c.Protocol) {
 		return errors.New("unsupported model protocol")
 	}
 	if c.Auth != "none" && c.Auth != "api_key" {
@@ -428,16 +458,9 @@ func (c ModelConnection) Validate() error {
 	if c.Auth == "api_key" && !c.HasAPIKey {
 		return errors.New("API key required for the selected authentication")
 	}
-	endpoint, err := url.Parse(c.Endpoint)
-	if err != nil || len(c.Endpoint) > 256 || endpoint.Host == "" || (endpoint.Scheme != "https" && endpoint.Scheme != "http") || endpoint.User != nil || endpoint.RawQuery != "" || endpoint.Fragment != "" || endpoint.Path == "" || strings.HasSuffix(endpoint.Path, "/") {
-		return errors.New("complete HTTP(S) request endpoint without credentials, query or fragment required (maximum 256 bytes)")
-	}
-	// Plain HTTP is allowed for any host by product decision (2026-11-07), for
-	// LAN and self-hosted gateways; it carries the API key unencrypted.
-	if strings.Contains(c.Endpoint, "{") || strings.Contains(c.Endpoint, "}") {
-		if c.Protocol != "gemini" || strings.Count(c.Endpoint, "{model}") != 1 || strings.ContainsAny(strings.ReplaceAll(c.Endpoint, "{model}", ""), "{}") {
-			return errors.New("only Gemini supports an explicit {model} endpoint placeholder")
-		}
+	endpoint, err := validateConnectionEndpoint(c.Endpoint, c.Protocol)
+	if err != nil {
+		return err
 	}
 	if c.CatalogURL != "" {
 		catalog, err := url.Parse(c.CatalogURL)
@@ -457,6 +480,14 @@ func (c ModelConnection) Validate() error {
 			return errors.New("models require unique exact bounded IDs and bounded display names")
 		}
 		seen[m.ID] = true
+		if m.Protocol != "" && !validConnectionProtocol(m.Protocol) {
+			return errors.New("unsupported model protocol")
+		}
+		if m.Endpoint != "" {
+			if _, err := validateConnectionEndpoint(m.Endpoint, c.EffectiveProtocol(m)); err != nil {
+				return err
+			}
+		}
 		if !validContextWindow(m.CatalogContextWindow) || !validContextWindow(m.ContextWindow) {
 			return fmt.Errorf("model context window must be empty or %d–%d tokens", MinContextWindow, MaxContextWindow)
 		}
@@ -471,11 +502,23 @@ func (c ModelConnection) Validate() error {
 	return nil
 }
 
+func isBaseURLPath(path string) bool {
+	return path == "/v1" || strings.HasSuffix(path, "/v1") ||
+		path == "/v1beta" || strings.HasSuffix(path, "/v1beta") ||
+		path == "/v1alpha" || strings.HasSuffix(path, "/v1alpha")
+}
+
+func isBaseURL(endpoint string) bool {
+	u, err := url.Parse(endpoint)
+	return err == nil && u.Host != "" && isBaseURLPath(u.Path)
+}
+
 // DefaultCatalogURL derives the conventional same-origin model catalog from a
-// request endpoint: ".../chat/completions", ".../completions", ".../responses"
-// and ".../messages" become ".../models", and a Gemini ".../models/{model}:..."
-// endpoint keeps its ".../models" prefix. It returns "" when the endpoint has no
-// recognised shape, because guessing a catalog would only move the failure.
+// request endpoint or versioned base URL: ".../chat/completions",
+// ".../completions", ".../responses", ".../messages", ".../v1" and ".../v1beta"
+// become ".../models", and a Gemini ".../models/{model}:..." endpoint keeps its
+// ".../models" prefix. It returns "" when the endpoint has no recognised shape,
+// because guessing a catalog would only move the failure.
 func DefaultCatalogURL(endpoint string) string {
 	address, err := url.Parse(endpoint)
 	if err != nil || address.Host == "" || (address.Scheme != "https" && address.Scheme != "http") || address.User != nil || address.RawQuery != "" || address.Fragment != "" {
@@ -491,6 +534,9 @@ func DefaultCatalogURL(endpoint string) string {
 				path, found = strings.TrimSuffix(path, suffix)+"/models", true
 				break
 			}
+		}
+		if !found && isBaseURLPath(path) {
+			path, found = path+"/models", true
 		}
 		if !found {
 			return ""
@@ -612,7 +658,12 @@ func (c ModelConnection) Apply(u ConnectionUpdate, secret ConnectionSecrets) (Mo
 		c.Auth = "none"
 	}
 	c.Enabled = u.Enabled
-	c.Models = append([]ConnectionModel(nil), u.Models...)
+	c.Models = make([]ConnectionModel, len(u.Models))
+	for i, m := range u.Models {
+		m.Protocol = strings.TrimSpace(m.Protocol)
+		m.Endpoint = strings.TrimSpace(m.Endpoint)
+		c.Models[i] = m
+	}
 	c.ProviderOptions = u.ProviderOptions.Normalized()
 	c.HasAPIKey = len(keys) > 0
 	c.KeyHints = keyHints(keys)
@@ -629,9 +680,90 @@ func cloneConnectionHeaders(source map[string]string) map[string]string {
 	}
 	return result
 }
-func (c ModelConnection) ModelEndpoint(modelID string) string {
-	return strings.ReplaceAll(c.Endpoint, "{model}", url.PathEscape(modelID))
+// EffectiveProtocol returns the model's explicit protocol override or the
+// connection's default protocol.
+func (c ModelConnection) EffectiveProtocol(model ConnectionModel) string {
+	if p := strings.TrimSpace(model.Protocol); p != "" {
+		return p
+	}
+	return c.Protocol
 }
+
+// BaseURL extracts the versioned API base URL from c.Endpoint by stripping
+// conventional protocol request suffixes.
+func (c ModelConnection) BaseURL() string {
+	address, err := url.Parse(c.Endpoint)
+	if err != nil || address.Host == "" || (address.Scheme != "https" && address.Scheme != "http") {
+		return ""
+	}
+	path := strings.TrimRight(address.Path, "/")
+	if index := strings.Index(path, "/models/"); index >= 0 {
+		path = path[:index]
+	} else {
+		for _, suffix := range []string{"/chat/completions", "/completions", "/responses", "/messages"} {
+			if strings.HasSuffix(path, suffix) {
+				path = strings.TrimSuffix(path, suffix)
+				break
+			}
+		}
+	}
+	return address.Scheme + "://" + address.Host + path
+}
+
+func substituteModelEndpoint(endpoint, modelID string) string {
+	return strings.ReplaceAll(endpoint, "{model}", url.PathEscape(modelID))
+}
+
+func deriveProtocolEndpoint(baseURL, protocol, modelID string) string {
+	switch protocol {
+	case "openai_responses":
+		return baseURL + "/responses"
+	case "anthropic":
+		return baseURL + "/messages"
+	case "gemini":
+		u, err := url.Parse(baseURL)
+		if err == nil && isBaseURLPath(u.Path) {
+			return baseURL + "/models/" + url.PathEscape(modelID) + ":generateContent"
+		}
+		return baseURL + "/v1beta/models/" + url.PathEscape(modelID) + ":generateContent"
+	default:
+		return baseURL + "/chat/completions"
+	}
+}
+
+// ResolveModelEndpoint computes the effective protocol and concrete request
+// endpoint for model. Explicit per-model endpoints win; legacy full connection
+// endpoints stay verbatim when the model inherits the connection protocol; base
+// URLs and cross-protocol overrides derive the standard endpoint path.
+func (c ModelConnection) ResolveModelEndpoint(model ConnectionModel) (protocol, endpoint string) {
+	protocol = c.EffectiveProtocol(model)
+	if explicit := strings.TrimSpace(model.Endpoint); explicit != "" {
+		return protocol, substituteModelEndpoint(explicit, model.ID)
+	}
+	override := strings.TrimSpace(model.Protocol)
+	sameProtocol := override == "" || override == c.Protocol
+	if sameProtocol && !isBaseURL(c.Endpoint) {
+		return protocol, substituteModelEndpoint(c.Endpoint, model.ID)
+	}
+	base := c.BaseURL()
+	if base == "" {
+		return protocol, substituteModelEndpoint(c.Endpoint, model.ID)
+	}
+	return protocol, deriveProtocolEndpoint(base, protocol, model.ID)
+}
+
+func (c ModelConnection) ModelEndpoint(modelID string) string {
+	for _, m := range c.Models {
+		if m.ID == modelID {
+			_, ep := c.ResolveModelEndpoint(m)
+			return ep
+		}
+	}
+	_, ep := c.ResolveModelEndpoint(ConnectionModel{ID: modelID})
+	return ep
+}
+
 func (c ModelConnection) Target(model ConnectionModel) Target {
-	return Target{EngineID: "alva", ModelID: model.ID, ProviderID: c.Protocol, AccountSource: "connection:" + c.ID, BillingRoute: c.ModelEndpoint(model.ID)}
+	proto, ep := c.ResolveModelEndpoint(model)
+	return Target{EngineID: "alva", ModelID: model.ID, ProviderID: proto, AccountSource: "connection:" + c.ID, BillingRoute: ep}
 }

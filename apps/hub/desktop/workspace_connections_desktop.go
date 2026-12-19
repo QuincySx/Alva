@@ -76,6 +76,7 @@ type modelConnectionsPane struct {
 	// modelDialog is the 42/43 model dialog (workspace_connections_model_dialog_desktop.go).
 	modelDialog connectionModelDialog
 	// OpenRouter provider routing drafts (synced into draft.ProviderOptions).
+	orOpen           bool
 	orZDR            bool
 	orAllowFallbacks bool
 	orSort           string
@@ -197,7 +198,9 @@ type connectionPreset struct {
 }
 
 var connectionPresets = []connectionPreset{
-	{source: "OpenRouter", name: "OpenRouter", protocol: "openai_chat", endpoint: "https://openrouter.ai/api/v1/chat/completions", catalog: "https://openrouter.ai/api/v1/models", keyHint: "可在 openrouter.ai/keys 创建 API Key。"},
+	{source: "OpenRouter", name: "OpenRouter", protocol: "openai_chat", endpoint: "https://openrouter.ai/api/v1", catalog: "https://openrouter.ai/api/v1/models", keyHint: "可在 openrouter.ai/keys 创建 API Key。"},
+	{source: "Vercel", name: "Vercel AI Gateway", protocol: "openai_chat", endpoint: "https://ai-gateway.vercel.sh/v1", catalog: "https://ai-gateway.vercel.sh/v1/models", keyHint: "可在 vercel.com/get/token-pass 或 Vercel AI Gateway 创建 API Key。"},
+	{source: "OpenCodeGo", name: "OpenCode Go", protocol: "openai_chat", endpoint: "https://opencode.ai/inference/go/v1", catalog: "https://opencode.ai/inference/go/v1/models", keyHint: "可在 opencode.ai Console 获取 OpenCode Go API Key。"},
 	{source: "OpenAI", name: "OpenAI", protocol: "openai_responses", endpoint: "https://api.openai.com/v1/responses", catalog: "https://api.openai.com/v1/models", keyHint: "可在 platform.openai.com 创建 API Key。"},
 	{source: "Anthropic", name: "Anthropic", protocol: "anthropic", endpoint: "https://api.anthropic.com/v1/messages", catalog: "https://api.anthropic.com/v1/models", keyHint: "可在 console.anthropic.com 创建 API Key。"},
 	{source: "Gemini", name: "Google Gemini", protocol: "gemini", endpoint: "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent", catalog: "https://generativelanguage.googleapis.com/v1beta/models", keyHint: "可在 aistudio.google.com 创建 API Key。"},
@@ -209,13 +212,13 @@ var connectionPresets = []connectionPreset{
 func connectionEndpointPlaceholder(protocol string) string {
 	switch protocol {
 	case "openai_responses":
-		return "https://api.openai.com/v1/responses"
+		return "https://api.openai.com/v1 或 …/v1/responses"
 	case "anthropic":
-		return "https://api.anthropic.com/v1/messages"
+		return "https://api.anthropic.com/v1 或 …/v1/messages"
 	case "gemini":
-		return "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+		return "https://generativelanguage.googleapis.com/v1beta"
 	default:
-		return "https://api.example.com/v1/chat/completions"
+		return "https://api.example.com/v1 或 …/v1/chat/completions"
 	}
 }
 
@@ -226,6 +229,19 @@ func isOpenRouterEndpoint(endpoint string) bool {
 	}
 	host := strings.ToLower(u.Hostname())
 	return host == "openrouter.ai" || strings.HasSuffix(host, ".openrouter.ai")
+}
+
+// isMultiVendorEndpoint identifies aggregate gateways whose catalogs mix models
+// from multiple upstream vendors (OpenRouter, Vercel AI Gateway, OpenCode Go).
+func isMultiVendorEndpoint(endpoint string) bool {
+	u, err := url.Parse(strings.TrimSpace(endpoint))
+	if err != nil {
+		return false
+	}
+	host := strings.ToLower(u.Hostname())
+	return host == "openrouter.ai" || strings.HasSuffix(host, ".openrouter.ai") ||
+		host == "ai-gateway.vercel.sh" || strings.HasSuffix(host, ".vercel.sh") ||
+		host == "opencode.ai" || strings.HasSuffix(host, ".opencode.ai")
 }
 
 func (v *modelConnectionsPane) seedProviderOptions(opts hub.ProviderOptions) {
@@ -320,7 +336,7 @@ func (p *NativePage) chooseConnectionSource(source string) {
 		v.draft = hub.ConnectionUpdate{Auth: "api_key", Enabled: true}
 		v.seedProviderOptions(hub.ProviderOptions{})
 		v.headers, v.modelID, v.modelName = nil, "", ""
-		v.details, v.advanced = false, false
+		v.details, v.advanced, v.orOpen = false, false, false
 		v.contextWindows = nil
 		v.resetKeyRows()
 		v.draftMissing = false
@@ -356,7 +372,7 @@ func (p *NativePage) editConnection(entry hub.ModelConnection) {
 		v.autoCatalog = entry.CatalogURL
 	}
 	v.headers, v.modelID, v.modelName = nil, "", ""
-	v.details, v.advanced, v.deleteReview, v.problem = true, false, false, ""
+	v.details, v.advanced, v.orOpen, v.deleteReview, v.problem = true, false, entry.ProviderOptions.OpenRouter != nil, false, ""
 	v.contextWindows = nil
 	p.seedKeyRows(entry)
 	v.draftMissing = false
@@ -804,19 +820,21 @@ func (p *NativePage) buildConnectionSourceChoices(c *ui.Context) {
 	}
 	groups := []sourceGroup{
 		{"云端模型服务", []source{
-			{"OpenRouter", "OpenRouter", "globe", "聚合多上游 · 价格、ZDR 零数据保留与服务商路由"},
-			{"OpenAI", "OpenAI", workspaceBrandIconName("openai", "cpu"), "OpenAI Responses · 官方 API"},
-			{"Anthropic", "Anthropic", workspaceBrandIconName("claude", "cpu"), "Anthropic Messages · Claude 官方 API"},
-			{"Gemini", "Google Gemini", workspaceBrandIconName("gemini", "sparkles"), "Gemini API · Google 官方 API"},
-			{"DeepSeek", "DeepSeek", "cpu", "DeepSeek Chat Completions · 官方 API"},
+			{"OpenRouter", "OpenRouter", "globe", "多协议聚合 · 价格与 ZDR 路由"},
+			{"Vercel", "Vercel AI Gateway", "globe", "Token Pass · 聚合多家模型"},
+			{"OpenCodeGo", "OpenCode Go", "globe", "多协议推理 · OpenAI / Claude"},
+			{"OpenAI", "OpenAI", workspaceBrandIconName("openai", "cpu"), "官方 Responses API"},
+			{"Anthropic", "Anthropic", workspaceBrandIconName("claude", "cpu"), "Claude 官方 Messages API"},
+			{"Gemini", "Google Gemini", workspaceBrandIconName("gemini", "sparkles"), "Google 官方 Gemini API"},
+			{"DeepSeek", "DeepSeek", "cpu", "DeepSeek 官方 API"},
 		}},
 		{"本机模型服务", []source{
-			{"Ollama", "Ollama（本机）", "plug", "http://127.0.0.1:11434 · 无需 API Key"},
-			{"LMStudio", "LM Studio（本机）", "plug", "http://127.0.0.1:1234 · 无需 API Key"},
+			{"Ollama", "Ollama（本机）", "plug", "127.0.0.1:11434 · 免 Key"},
+			{"LMStudio", "LM Studio（本机）", "plug", "127.0.0.1:1234 · 免 Key"},
 		}},
 		{"自定义端点", []source{
-			{"Custom", "自定义连接", "globe", "兼容 OpenAI / Anthropic / Gemini 的任意端点"},
-			{"Local", "本地 HTTP 服务", "plug", "连接已启动的自托管兼容模型服务"},
+			{"Custom", "自定义连接", "globe", "OpenAI / Anthropic / Gemini"},
+			{"Local", "本地 HTTP 服务", "plug", "自托管兼容模型服务"},
 		}},
 	}
 	query := strings.ToLower(strings.TrimSpace(v.query))
@@ -832,11 +850,22 @@ func (p *NativePage) buildConnectionSourceChoices(c *ui.Context) {
 			continue
 		}
 		shown = true
-		ui.Column(c.Key(group.title)).FillWidth().Gap(4).Children(func() {
-			ui.Text(c, group.title).Role(ui.RoleHeading).Level(2).Padding(0, 8).FontSize(workspaceFontCaption).FontWeight(600).LineHeight(1.5).TextColor(c.Theme().TextMuted)
-			for _, option := range matches {
-				connectionSourceRow(c, option.id, option.name, option.description, option.glyph, "chevron-right").
-					Label("Add " + option.id + " connection").Disabled(v.loading || v.saving).OnClick(func() { p.chooseConnectionSource(option.id) })
+		ui.Column(c.Key(group.title)).FillWidth().Gap(6).Children(func() {
+			ui.Text(c, group.title).Role(ui.RoleHeading).Level(2).Padding(0, 4).FontSize(workspaceFontCaption).FontWeight(600).LineHeight(1.5).TextColor(c.Theme().TextMuted)
+			for i := 0; i < len(matches); i += 2 {
+				ui.Row(c.Key(i)).FillWidth().Gap(8).AlignItems(ui.Stretch).Children(func() {
+					for j := i; j < i+2; j++ {
+						if j < len(matches) {
+							option := matches[j]
+							ui.Column(c.Key(option.id)).Basis(0).Grow(1).MinWidth(0).Children(func() {
+								connectionSourceRow(c, option.id, option.name, option.description, option.glyph, "chevron-right").
+									Label("Add " + option.id + " connection").Disabled(v.loading || v.saving).OnClick(func() { p.chooseConnectionSource(option.id) })
+							})
+						} else {
+							ui.Box(c.Key("spacer")).Basis(0).Grow(1).MinWidth(0)
+						}
+					}
+				})
 			}
 		})
 	}
@@ -852,17 +881,22 @@ func (p *NativePage) buildConnectionSourceChoices(c *ui.Context) {
 
 func connectionSourceRow(c *ui.Context, key, title, description, icon, trailing string) ui.Element {
 	t := c.Theme()
-	b := ui.ButtonBase(c.Key("connection-source-"+key)).FillWidth().MinWidth(0).MinHeight(46).Padding(6, 8).Gap(10).
+	b := ui.ButtonBase(c.Key("connection-source-"+key)).FillWidth().MinWidth(0).MinHeight(46).Padding(6, 10).Gap(10).
 		AlignItems(ui.Center).Justify(ui.Start).Radius(10).TextColor(t.Text).FocusRing(false)
+	borderColor := t.Border.Alpha(.55)
 	if b.Pressed() {
 		b.Background(t.SurfacePressed)
+		borderColor = t.Border
 	} else if b.Hovered() || b.FocusVisible() {
 		b.Background(workspacePalette(c).subtle)
+		borderColor = t.Border
 	}
 	b.DrawOver(func(painter *ui.Painter, bounds ui.Rect) {
 		if b.FocusVisible() {
 			paintWorkspaceInputStroke(painter, bounds, 10, t, t.Border, true, false)
+			return
 		}
+		painter.Stroke(bounds, borderColor, 10, 1)
 	})
 	b.Children(func() {
 		ui.Box(c).Size(32, 32).Shrink(0).Radius(8).Background(workspacePalette(c).subtle).AlignItems(ui.Center).Justify(ui.Center).
@@ -901,6 +935,21 @@ func connectionProtocolLabel(id string) string {
 		}
 	}
 	return id
+}
+
+func connectionProtocolShortLabel(id string) string {
+	switch id {
+	case "openai_responses":
+		return "Responses"
+	case "openai_chat":
+		return "Chat"
+	case "anthropic":
+		return "Anthropic"
+	case "gemini":
+		return "Gemini"
+	default:
+		return id
+	}
 }
 
 func (p *NativePage) backConnectionForm() {
@@ -978,7 +1027,8 @@ func (p *NativePage) buildConnectionFormFields(c *ui.Context, busy, custom bool)
 			connectionTextField(c, "connection-name", "连接名称", &v.draft.Name, busy).Ref(&v.focus).OnChange(p.resetConnectionProbe)
 		}
 		ui.Column(c).FillWidth().Gap(8).Children(func() {
-			ui.Text(c, "API 协议").FontSize(workspaceFontBody).FontWeight(600).LineHeight(1.5)
+			ui.Text(c, "默认 API 协议").FontSize(workspaceFontBody).FontWeight(600).LineHeight(1.5).
+				Tooltip("此连接下模型的默认接口协议；可在单个模型的设置中按需覆盖。")
 			label := connectionProtocolLabel(v.draft.Protocol)
 			labels := make([]string, len(connectionProtocols))
 			for i, protocol := range connectionProtocols {
@@ -993,10 +1043,14 @@ func (p *NativePage) buildConnectionFormFields(c *ui.Context, busy, custom bool)
 				}
 			})
 		})
-		connectionTextField(c, "connection-endpoint", "完整请求地址", &v.draft.Endpoint, busy).
-			Placeholder(connectionEndpointPlaceholder(v.draft.Protocol)).OnChange(func() {
-			p.followConnectionCatalog()
-			p.resetConnectionProbe()
+		ui.Column(c.Key("connection-endpoint-field")).FillWidth().Gap(8).Children(func() {
+			ui.Text(c, "服务地址（Base URL 或完整请求地址）").FontSize(workspaceFontBody).FontWeight(600).LineHeight(1.5).
+				Tooltip("填 Base URL（如 https://openrouter.ai/api/v1）时按模型协议自动派生端点；也兼容直接填写完整请求地址。")
+			workspaceControlInput(c, "connection-endpoint", &v.draft.Endpoint).Label("Edit 完整请求地址").FillWidth().Disabled(busy).
+				Placeholder(connectionEndpointPlaceholder(v.draft.Protocol)).OnChange(func() {
+				p.followConnectionCatalog()
+				p.resetConnectionProbe()
+			})
 		})
 	}
 	if v.connectionNoAuth() {
@@ -1335,7 +1389,7 @@ func (p *NativePage) buildConnectionCatalog(c *ui.Context, busy bool) {
 		for _, model := range v.catalogModels {
 			catalogInputs = append(catalogInputs, modelGroupInput{ID: model.ID, Name: model.Name})
 		}
-		catalogGroups := classifyModelGroups(catalogInputs, isOpenRouterEndpoint(v.draft.Endpoint))
+		catalogGroups := classifyModelGroups(catalogInputs, isMultiVendorEndpoint(v.draft.Endpoint))
 		if v.catalogGroup != "" && catalogGroups.Active() {
 			found := false
 			for _, b := range catalogGroups.Buckets {

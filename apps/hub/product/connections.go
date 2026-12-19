@@ -281,7 +281,8 @@ func (s *ConnectionsService) saveWith(ctx context.Context, u hub.ConnectionUpdat
 		models = []hub.ConnectionModel{{ID: "connection-validation"}}
 	}
 	for _, model := range models {
-		if _, err = provider.Build(provider.Kind(validated.Protocol), provider.Config{Endpoint: validated.ModelEndpoint(model.ID), Model: model.ID, APIKey: secret.APIKey, Headers: secret.Headers}); err != nil {
+		proto, ep := validated.ResolveModelEndpoint(model)
+		if _, err = provider.Build(provider.Kind(proto), provider.Config{Endpoint: ep, Model: model.ID, APIKey: secret.APIKey, Headers: secret.Headers}); err != nil {
 			return hub.ModelConnection{}, errors.New("model connection transport configuration is invalid")
 		}
 	}
@@ -377,7 +378,7 @@ type ResolvedTarget struct {
 }
 
 func matchesConnectionModel(c hub.ModelConnection, m hub.ConnectionModel, target hub.Target) bool {
-	if target.EngineID != "alva" && !hub.ConnectionCompatibleEngine(c.Protocol, target.EngineID) {
+	if target.EngineID != "alva" && !hub.ConnectionCompatibleEngine(c.EffectiveProtocol(m), target.EngineID) {
 		return false
 	}
 	base := c.Target(m)
@@ -401,7 +402,8 @@ func (s *ConnectionsService) ResolveTargetKeys(ctx context.Context, target hub.T
 			if !c.Enabled || !m.Enabled {
 				return ResolvedTarget{}, errors.New("model connection or model is disabled")
 			}
-			if target.ProviderID != c.Protocol {
+			proto, ep := c.ResolveModelEndpoint(m)
+			if target.ProviderID != proto {
 				return ResolvedTarget{}, errors.New("model connection protocol changed; select a current route")
 			}
 			secret, err := s.store.ConnectionSecrets(ctx, c.ID, c.Revision)
@@ -413,11 +415,11 @@ func (s *ConnectionsService) ResolveTargetKeys(ctx context.Context, target hub.T
 			if _, secret, err = c.Apply(connectionEdit(c), secret); err != nil {
 				return ResolvedTarget{}, errors.New("saved model connection configuration is invalid")
 			}
-			config := provider.Config{Endpoint: c.ModelEndpoint(m.ID), Model: m.ID, APIKey: secret.APIKey, Headers: secret.Headers}
+			config := provider.Config{Endpoint: ep, Model: m.ID, APIKey: secret.APIKey, Headers: secret.Headers}
 			if orProvider := c.ProviderOptions.OpenRouterRequestProvider(); orProvider != nil {
 				config.ExtraBody = map[string]any{"provider": orProvider}
 			}
-			resolved := ResolvedTarget{Kind: provider.Kind(c.Protocol), Config: config, ImageCapable: m.ImageCapable}
+			resolved := ResolvedTarget{Kind: provider.Kind(proto), Config: config, ImageCapable: m.ImageCapable}
 			if keys := secret.Keys(); len(keys) > 1 {
 				resolved.FallbackKeys = keys[1:]
 			}
@@ -459,7 +461,7 @@ func (s *ConnectionsService) ResolveRoute(ctx context.Context, target hub.Target
 			if !c.Enabled || !m.Enabled {
 				return hub.RouteFacts{}, errors.New("model connection or model is disabled; select a current route")
 			}
-			if target.ProviderID != c.Protocol {
+			if target.ProviderID != c.EffectiveProtocol(m) {
 				return hub.RouteFacts{}, errors.New("model connection protocol changed; select a current route")
 			}
 			fresh := c.Target(m)

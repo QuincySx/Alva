@@ -5,6 +5,7 @@ package hubdesktop
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -25,19 +26,22 @@ type connectionModelDialog struct {
 	// modelID is the edited model's exact identity (42); empty when adding (43).
 	modelID       string
 	id, name, ctx string
+	protocol      string
+	endpoint      string
 	image         bool
 	enabled       bool
 	// catalogContext is the window the model catalog stated; it takes
 	// precedence, so the dialog shows it read-only.
-	catalogContext                      int
-	promptPrice, completionPrice        float64
-	idProblem, nameProblem, ctxProblem  string
-	problem                             string
-	conflict, missing, reloadInProgress bool
+	catalogContext                                      int
+	promptPrice, completionPrice                        float64
+	idProblem, nameProblem, ctxProblem, endpointProblem string
+	problem                                             string
+	conflict, missing, reloadInProgress                 bool
 }
 
 func (d *connectionModelDialog) seed(model hub.ConnectionModel) {
 	d.id, d.name, d.image, d.enabled = model.ID, model.Name, model.ImageCapable, model.Enabled
+	d.protocol, d.endpoint = model.Protocol, model.Endpoint
 	d.catalogContext, d.ctx = model.CatalogContextWindow, ""
 	d.promptPrice, d.completionPrice = model.PromptPricePer1M, model.CompletionPricePer1M
 	if model.ContextWindow > 0 {
@@ -81,7 +85,7 @@ func (p *NativePage) closeConnectionModelDialog() {
 // model validates the draft into the model it would save. Errors are shown
 // inline next to their field; nothing is written.
 func (d *connectionModelDialog) model() (hub.ConnectionModel, bool) {
-	d.idProblem, d.nameProblem, d.ctxProblem = "", "", ""
+	d.idProblem, d.nameProblem, d.ctxProblem, d.endpointProblem = "", "", "", ""
 	var model hub.ConnectionModel
 	if d.add {
 		model.ID = d.id
@@ -119,13 +123,27 @@ func (d *connectionModelDialog) model() (hub.ConnectionModel, bool) {
 		d.nameProblem = "显示名称最多 120 字节。"
 	}
 	model.Enabled, model.ImageCapable = d.enabled, d.image
+	model.Protocol = strings.TrimSpace(d.protocol)
+	model.Endpoint = strings.TrimSpace(d.endpoint)
+	if model.Endpoint != "" {
+		effectiveProto := d.base.EffectiveProtocol(model)
+		parsed, err := url.Parse(model.Endpoint)
+		if err != nil || len(model.Endpoint) > 256 || parsed.Host == "" || (parsed.Scheme != "https" && parsed.Scheme != "http") ||
+			parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" || parsed.Path == "" ||
+			strings.HasSuffix(parsed.Path, "/") || strings.ContainsAny(model.Endpoint, "\x00\r\n") {
+			d.endpointProblem = "请填写完整 HTTP(S) 地址（不含查询参数或末尾斜杠）。"
+		} else if (strings.Contains(model.Endpoint, "{") || strings.Contains(model.Endpoint, "}")) &&
+			(effectiveProto != "gemini" || strings.Count(model.Endpoint, "{model}") != 1 || strings.ContainsAny(strings.ReplaceAll(model.Endpoint, "{model}", ""), "{}")) {
+			d.endpointProblem = "仅 Gemini 协议支持 {model} 占位符。"
+		}
+	}
 	if d.catalogContext <= 0 {
 		model.ContextWindow = parseContextWindow(d.ctx)
 		if model.ContextWindow != 0 && (model.ContextWindow < hub.MinContextWindow || model.ContextWindow > hub.MaxContextWindow) {
 			d.ctxProblem = fmt.Sprintf("请填写 %d–%d 之间的整数，留空表示未声明。", hub.MinContextWindow, hub.MaxContextWindow)
 		}
 	}
-	return model, d.idProblem == "" && d.nameProblem == "" && d.ctxProblem == ""
+	return model, d.idProblem == "" && d.nameProblem == "" && d.ctxProblem == "" && d.endpointProblem == ""
 }
 
 // saveConnectionModelDialog writes the one model through the ordinary
@@ -313,6 +331,36 @@ func (p *NativePage) buildConnectionModelDialog(c *ui.Context) {
 		if price := formatModelPriceCompact(d.promptPrice, d.completionPrice); price != "" {
 			kit.Text(c, "参考单价："+price+"（由模型目录提供）", kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, Key: "price"})
 		}
+		ui.Column(c.Key("routing")).FillWidth().Gap(12).Children(func() {
+			kit.Text(c, "接口协议与路由", kit.TextProps{Role: kit.RoleSubtitle, Strong: true, Key: "title"})
+			previewModel := hub.ConnectionModel{ID: d.id, Protocol: d.protocol}
+			if previewModel.ID == "" {
+				previewModel.ID = d.modelID
+			}
+			if previewModel.ID == "" {
+				previewModel.ID = "{model}"
+			}
+			_, derivedEndpoint := d.base.ResolveModelEndpoint(previewModel)
+			connectionModelDialogColumns(c, "protocol-fields", func() {
+				protocolOpts := []kit.Option[string]{
+					{Value: "", Label: "继承连接默认（" + connectionProtocolLabel(d.base.Protocol) + "）"},
+				}
+				for _, proto := range connectionProtocols {
+					protocolOpts = append(protocolOpts, kit.Option[string]{Value: proto.id, Label: proto.label})
+				}
+				kit.Field(c, kit.FieldProps{Title: "API 协议", Disabled: busy, Key: "model-protocol"}, func() {
+					kit.Select(c, &d.protocol, protocolOpts, kit.SelectProps{Label: "Model API protocol", Disabled: busy, Key: "select"})
+				})
+			}, func() {
+				placeholder := derivedEndpoint
+				if placeholder == "" {
+					placeholder = "留空按连接地址自动派生"
+				}
+				kit.Field(c, kit.FieldProps{Title: "自定义请求地址（可选）", Error: d.endpointProblem, Disabled: busy, Key: "model-endpoint"}, func() {
+					kit.Input(c, &d.endpoint, kit.InputProps{Label: "Model custom endpoint", Placeholder: placeholder, Key: "input"}).OnChange(func() { d.endpointProblem = "" })
+				})
+			})
+		})
 		ui.Column(c.Key("capabilities")).FillWidth().Gap(12).Children(func() {
 			kit.Text(c, "能力声明", kit.TextProps{Role: kit.RoleSubtitle, Strong: true, Key: "title"})
 			connectionModelDialogColumns(c, "fields", func() {

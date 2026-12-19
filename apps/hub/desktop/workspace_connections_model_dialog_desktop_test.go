@@ -351,3 +351,47 @@ func TestNativeConnectionsAuthChoiceMapsToNoneOrAPIKey(t *testing.T) {
 		t.Fatalf("explicit 无需认证 did not remove the saved keys: %+v", now)
 	}
 }
+
+func TestNativeConnectionsModelDialogPerModelProtocolOverride(t *testing.T) {
+	s, _ := connectionsFixture(t)
+	saved, err := s.Connections.Save(t.Context(), hub.ConnectionUpdate{
+		Name:       "OpenRouter",
+		Protocol:   "openai_chat",
+		Endpoint:   "https://openrouter.ai/api/v1",
+		CatalogURL: "https://openrouter.ai/api/v1/models",
+		Auth:       "none",
+		Enabled:    true,
+		Models: []hub.ConnectionModel{
+			{ID: "anthropic/claude-sonnet-4", Name: "Claude Sonnet 4", Enabled: true},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := NewNativePage(s)
+	tester := openConnectionTestPage(t, p, 1440, 960)
+	connectionClick(t, tester, "Model settings anthropic/claude-sonnet-4")
+	if !dialogOpen(tester, "Model settings dialog") {
+		t.Fatal("model settings dialog did not open")
+	}
+	// Select Anthropic Messages override and save.
+	connectionClick(t, tester, "Model API protocol")
+	connectionClick(t, tester, "Anthropic Messages")
+	connectionClick(t, tester, "Save model settings")
+	settleConnections(t, p, tester)
+
+	updated, ok := s.Connections.Connection(saved.ID)
+	if !ok {
+		t.Fatal("connection disappeared after model settings save")
+	}
+	m := connectionModelByID(updated, "anthropic/claude-sonnet-4")
+	if m.Protocol != "anthropic" {
+		t.Fatalf("saved model protocol = %q, want anthropic", m.Protocol)
+	}
+	if proto, ep := updated.ResolveModelEndpoint(m); proto != "anthropic" || ep != "https://openrouter.ai/api/v1/messages" {
+		t.Fatalf("resolved route after override = (%q, %q), want (anthropic, https://openrouter.ai/api/v1/messages)", proto, ep)
+	}
+	if !tester.HasText("Anthropic") {
+		t.Fatalf("manager row did not show protocol override badge: %q", tester.Texts())
+	}
+}

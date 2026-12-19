@@ -414,3 +414,81 @@ func TestConnectionServiceMissingCreationPortNeverFallsBackToSave(t *testing.T) 
 		t.Fatal("missing optional creation capability wrote an entity", err)
 	}
 }
+
+func TestConnectionMultiProtocolBaseURLPersistsAndResolves(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, err := productsqlite.Open(ctx, filepath.Join(t.TempDir(), "multi-proto"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	service, err := NewConnectionsService(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer service.Close(ctx)
+
+	saved, err := service.Save(ctx, hub.ConnectionUpdate{
+		Name:       "Multi Gateway",
+		Protocol:   "openai_chat",
+		Endpoint:   "https://opencode.ai/inference/go/v1",
+		CatalogURL: "https://opencode.ai/inference/go/v1/models",
+		Auth:       "api_key",
+		APIKey:     "synthetic-gateway-key",
+		Enabled:    true,
+		Models: []hub.ConnectionModel{
+			{ID: "gpt-5", Enabled: true},
+			{ID: "claude-sonnet-4", Enabled: true, Protocol: "anthropic"},
+			{ID: "o3-pro", Enabled: true, Protocol: "openai_responses"},
+			{ID: "custom-claude", Enabled: true, Protocol: "anthropic", Endpoint: "https://api.anthropic.com/v1/messages"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("save multi-protocol Base URL connection failed: %v", err)
+	}
+
+	// Verify SQLite round-trip preserves per-model protocol and endpoint overrides.
+	reloaded, err := service.Read(ctx)
+	if err != nil || len(reloaded) != 1 || len(reloaded[0].Models) != 4 {
+		t.Fatalf("reloaded multi-protocol connection mismatch: %+v %v", reloaded, err)
+	}
+	if reloaded[0].Models[1].Protocol != "anthropic" || reloaded[0].Models[3].Endpoint != "https://api.anthropic.com/v1/messages" {
+		t.Fatalf("per-model overrides did not persist across SQLite reload: %+v", reloaded[0].Models)
+	}
+
+	// Verify ResolveTarget and ResolveRoute honor each model's effective protocol & derived endpoint.
+	expectations := []struct {
+		idx      int
+		wantKind string
+		wantEP   string
+	}{
+		{0, "openai_chat", "https://opencode.ai/inference/go/v1/chat/completions"},
+		{1, "anthropic", "https://opencode.ai/inference/go/v1/messages"},
+		{2, "openai_responses", "https://opencode.ai/inference/go/v1/responses"},
+		{3, "anthropic", "https://api.anthropic.com/v1/messages"},
+	}
+	for _, exp := range expectations {
+		m := saved.Models[exp.idx]
+		target := saved.Target(m)
+		kind, cfg, _, err := service.ResolveTarget(ctx, target)
+		if err != nil {
+			t.Fatalf("ResolveTarget(%q) failed: %v", m.ID, err)
+		}
+		if string(kind) != exp.wantKind || cfg.Endpoint != exp.wantEP {
+			t.Errorf("ResolveTarget(%q) = (%q, %q), want (%q, %q)", m.ID, kind, cfg.Endpoint, exp.wantKind, exp.wantEP)
+		}
+		facts, err := service.ResolveRoute(ctx, target)
+		if err != nil || facts.Endpoint != exp.wantEP || facts.Target.ProviderID != exp.wantKind {
+			t.Errorf("ResolveRoute(%q) = (%+v, %v), want (%q, %q)", m.ID, facts, err, exp.wantKind, exp.wantEP)
+		}
+	}
+
+	// Verify external engine compatibility follows the per-model protocol override
+	// (Claude Code accepts an anthropic-overridden model even though the connection default is openai_chat).
+	claudeTarget := saved.Target(saved.Models[1])
+	claudeTarget.EngineID = "claude"
+	if kind, cfg, _, err := service.ResolveTarget(ctx, claudeTarget); err != nil || string(kind) != "anthropic" || cfg.Endpoint != "https://opencode.ai/inference/go/v1/messages" {
+		t.Fatalf("external claude target on anthropic-overridden model failed: (%q, %q, %v)", kind, cfg.Endpoint, err)
+	}
+}
