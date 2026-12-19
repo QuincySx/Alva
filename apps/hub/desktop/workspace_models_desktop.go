@@ -503,9 +503,10 @@ func (p *NativePage) buildWorkspaceModelPicker(c *ui.Context, anchor ui.Element,
 		})
 		ui.Row(c.Key("search-row")).FillWidth().Height(workspaceControlHeight).Shrink(0).Children(func() {
 			var input ui.Element
-			box := ui.Row(c.Key("model-search-box")).Grow(1).MinWidth(0).Height(workspaceControlHeight).Padding(0, 12).Gap(8).AlignItems(ui.Center).
-				Radius(8).Background(c.Theme().Surface).Border(1, workspacePalette(c).controlBorder).Children(func() {
-				ui.Icon(c, workspaceIcon("search")).Size(16, 16).TextColor(c.Theme().TextMuted)
+			t := c.Theme()
+			box := ui.Row(c.Key("model-search-box")).Grow(1).MinWidth(0).Height(workspaceControlHeight).Padding(0, 10).Gap(8).AlignItems(ui.Center).
+				Radius(10).Background(workspacePalette(c).subtle).Children(func() {
+				searchIcon := ui.Icon(c, workspaceIcon("search")).Size(14, 14).TextColor(t.TextMuted)
 				input = ui.TextInputBase(c.Key("search"), &s.query).Label("Search models").Placeholder("搜索模型、提供商或执行器…").
 					Grow(1).MinWidth(0).FillHeight().Padding(0).FontSize(workspaceFontBody).LineHeight(1.5).FocusRing(false).
 					Background(ui.Transparent).OnChange(func() { s.filter() }).OnTextKey(func(k ui.TextKey) bool {
@@ -524,11 +525,17 @@ func (p *NativePage) buildWorkspaceModelPicker(c *ui.Context, anchor ui.Element,
 					}
 					return false
 				})
-			})
-			box.DrawOver(func(p *ui.Painter, r ui.Rect) {
-				if input.FocusVisible() {
-					p.Stroke(r, c.Theme().Accent, 8, 2)
+				if input.Focused() || input.FocusVisible() {
+					searchIcon.TextColor(t.Text)
 				}
+			})
+			active := input.Focused() || input.FocusVisible()
+			hovered := box.Hovered() || input.Hovered()
+			if active {
+				box.Background(t.Surface)
+			}
+			box.DrawOver(func(p *ui.Painter, r ui.Rect) {
+				paintWorkspaceInputStroke(p, r, 10, t, t.Border, active, hovered)
 			})
 		})
 		ui.Row(c.Key("body")).FillWidth().Grow(1).MinHeight(0).Gap(12).Children(func() {
@@ -696,9 +703,9 @@ func (p *NativePage) buildWorkspaceModelRow(c *ui.Context, h workspaceModelPicke
 	}
 	rowHovered := button.Hovered()
 	if selected {
-		button.Background(workspacePalette(c).subtle)
+		button.Background(workspacePalette(c).selection)
 	} else if rowHovered || button.FocusWithin() || s.config == row.key {
-		button.Background(workspacePalette(c).hover)
+		button.Background(workspacePalette(c).subtle)
 	}
 	button.DrawOver(func(painter *ui.Painter, bounds ui.Rect) {
 		if button.FocusVisible() {
@@ -728,12 +735,26 @@ func (p *NativePage) buildWorkspaceModelRow(c *ui.Context, h workspaceModelPicke
 		ui.Icon(c, workspaceIcon(indicator)).Size(16, 16).Shrink(0).TextColor(color)
 		ui.Column(c.Key("copy")).Grow(1).MinWidth(0).Gap(2).Children(func() {
 			ui.Text(c, row.name).FontSize(workspaceFontBody).FontWeight(600).LineHeight(1.4).TextColor(c.Theme().Text).SingleLine().TruncateMiddle().MinWidth(0)
-			ui.Row(c.Key("source-detail")).MinWidth(0).FillWidth().AlignItems(ui.Center).Children(func() {
-				ui.Text(c, row.source).FontSize(workspaceFontCaption).LineHeight(1.4).TextColor(c.Theme().TextMuted).SingleLine().TruncateMiddle().MinWidth(0).Shrink(1)
-				if meta != "" {
-					ui.Text(c, meta).FontSize(workspaceFontCaption).LineHeight(1.4).TextColor(c.Theme().Accent).SingleLine().MinWidth(0).Shrink(2)
-				}
-			})
+			displaySource := row.source
+			if row.local && row.model == "engine-default" {
+				displaySource = "本机默认"
+			} else if s.provider != "" && s.provider != "favorites" {
+				displaySource = ""
+			}
+			displayMeta := meta
+			if displaySource == "" {
+				displayMeta = strings.TrimPrefix(meta, " · ")
+			}
+			if displaySource != "" || displayMeta != "" {
+				ui.Row(c.Key("source-detail")).MinWidth(0).FillWidth().AlignItems(ui.Center).Children(func() {
+					if displaySource != "" {
+						ui.Text(c, displaySource).FontSize(workspaceFontCaption).LineHeight(1.4).TextColor(c.Theme().TextMuted).SingleLine().TruncateMiddle().MinWidth(0).Shrink(1)
+					}
+					if displayMeta != "" {
+						ui.Text(c, displayMeta).FontSize(workspaceFontCaption).LineHeight(1.4).TextColor(c.Theme().Accent).SingleLine().MinWidth(0).Shrink(2)
+					}
+				})
+			}
 		})
 		if row.automatic || !h.actions {
 			return

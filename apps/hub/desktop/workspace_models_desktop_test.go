@@ -26,7 +26,7 @@ func TestWorkspaceModelRowWholeSurfaceAndIndependentActions(t *testing.T) {
 			tester := ui.NewTester(func(c *ui.Context) {
 				c.DisableAnimations()
 				p.Build(c)
-				hover, selected = workspacePalette(c).hover, workspacePalette(c).subtle
+				hover, selected = workspacePalette(c).subtle, workspacePalette(c).selection
 			}, 1240, 850)
 			tester.SetDark(dark)
 			connectionClick(t, tester, "Agent and model")

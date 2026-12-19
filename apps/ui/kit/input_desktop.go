@@ -52,27 +52,42 @@ func (p InputProps) merge() InputProps {
 }
 
 type controlPaint struct {
-	fill, border ui.Color
-	width        float32
+	fill, border, halo ui.Color
+	width              float32
+	focused            bool
 }
 
 // controlLook is shared by Input, TextArea and Select triggers.
-func controlLook(pl theme.Palette, focused, invalid, readOnly bool) controlPaint {
+func controlLook(pl theme.Palette, focused, hovered, invalid, readOnly, disabled bool) controlPaint {
 	l := controlPaint{fill: col(pl.Subtle), border: col(pl.Border), width: 1}
 	if readOnly {
 		l.fill = col(pl.Surface)
 	}
+	if !disabled && !focused && hovered {
+		l.border = col(pl.Border).Mix(col(pl.Text), .14)
+	}
 	if focused {
 		l.fill = col(pl.Surface)
-		l.border, l.width = col(pl.Accent), theme.BorderFocus
+		l.border = col(pl.Accent)
+		l.halo = col(pl.Accent).Alpha(.18)
+		l.focused = true
 	}
 	if invalid {
 		l.border = col(pl.Danger)
 		if focused {
 			l.width = theme.BorderFocus
+			l.halo = col(pl.Danger).Alpha(.18)
 		}
 	}
 	return l
+}
+
+func paintControlFrame(pt *ui.Painter, r ui.Rect, radius float32, look controlPaint) {
+	if look.focused && look.halo.A > 0 {
+		outer := ui.Rect{X: r.X - 1.5, Y: r.Y - 1.5, W: r.W + 3, H: r.H + 3}
+		pt.Stroke(outer, look.halo, radius+1.5, 3)
+	}
+	pt.Stroke(r, look.border, radius, look.width)
 }
 
 func inputText(e ui.Element, pl theme.Palette) ui.Element {
@@ -136,10 +151,9 @@ func inputBox(c *ui.Context, value *string, p InputProps, trailing slotBuilder, 
 			Icon(c, p.Trailing, IconProps{Small: true, Tone: ToneSecondary})
 		}
 	})
-	look := controlLook(pl, fs.Focused(input.FocusVisible()), invalid, p.ReadOnly)
+	look := controlLook(pl, fs.Focused(input.FocusVisible()), !input.Focused() && (box.Hovered() || input.Hovered()), invalid, p.ReadOnly, p.Disabled)
 	box.Background(look.fill)
-	border, width := look.border, look.width
-	box.DrawOver(func(pt *ui.Painter, r ui.Rect) { pt.Stroke(r, border, theme.RadiusCtrl, width) })
+	box.DrawOver(func(pt *ui.Painter, r ui.Rect) { paintControlFrame(pt, r, theme.RadiusCtrl, look) })
 	return input
 }
 
@@ -200,9 +214,8 @@ func TextArea(c *ui.Context, value *string, p TextAreaProps) ui.Element {
 		e.Lines(max(p.MinLines, 1), max(p.MaxLines, p.MinLines, 1))
 	}
 	markInvalid(e, invalid, p.Problem)
-	look := controlLook(pl, fs.Focused(e.FocusVisible()), invalid, p.ReadOnly)
+	look := controlLook(pl, fs.Focused(e.FocusVisible()), !e.Focused() && e.Hovered(), invalid, p.ReadOnly, p.Disabled)
 	e.Background(look.fill)
-	border, width := look.border, look.width
-	e.DrawOver(func(pt *ui.Painter, r ui.Rect) { pt.Stroke(r, border, theme.RadiusCtrl, width) })
+	e.DrawOver(func(pt *ui.Painter, r ui.Rect) { paintControlFrame(pt, r, theme.RadiusCtrl, look) })
 	return e
 }

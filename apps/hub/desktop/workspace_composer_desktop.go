@@ -271,12 +271,19 @@ func (p *NativePage) buildWorkspaceComposer(c *ui.Context) {
 		dropOver := p.buildWorkspaceComposerDrop(editor)
 		// The Foundation border is an inside stroke, separate from the card's
 		// content inset. MyGo's layout Border would add a second inset.
+		composerEl := c.Resolve(p.composer.editor)
+		composerFocused := composerEl.Valid() && composerEl.Focused()
 		editor.DrawOver(func(painter *ui.Painter, bounds ui.Rect) {
-			color, width := borderColor, float32(1)
-			if dropOver {
-				color, width = t.Accent, 2
+			switch {
+			case dropOver:
+				painter.Stroke(bounds, t.Accent, 20, 2)
+			case composerFocused:
+				outer := ui.Rect{X: bounds.X - 1.5, Y: bounds.Y - 1.5, W: bounds.W + 3, H: bounds.H + 3}
+				painter.Stroke(outer, t.Accent.Alpha(.12), 21.5, 3)
+				painter.Stroke(bounds, t.Accent.Mix(borderColor, .42), 20, 1)
+			default:
+				painter.Stroke(bounds, borderColor, 20, 1)
 			}
-			painter.Stroke(bounds, color, 20, width)
 		})
 		editor.Children(func() {
 			p.buildWorkspaceAttachments(c)

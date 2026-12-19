@@ -147,8 +147,11 @@ func (p *NativePage) buildWorkspaceModelOptions(c *ui.Context, anchor ui.Element
 					ui.Text(c, effortTitle).Label("Model options effort title").FillWidth().FontSize(workspaceFontCaption).FontWeight(600).TextColor(t.TextMuted).LineHeight(1.4)
 					effortSupported := p.workspaceModelConfig(chosenTarget.EngineID).ReasoningEffortSupported()
 					optionsProblem := p.workspaceSessionModelOptionsProblem()
-					effort := ui.Row(c.Key("effort")).Label("Model effort segments").Height(36).Padding(4).Gap(4).AlignSelf(ui.Start).
-						AlignItems(ui.Center).Radius(10).Background(workspacePalette(c).subtle).FocusGroup(ui.Horizontal)
+					effort := ui.Row(c.Key("effort")).Label("Model effort segments").Height(34).Padding(3).Gap(2).AlignSelf(ui.Start).
+						AlignItems(ui.Center).Radius(9).Background(workspacePalette(c).subtle).FocusGroup(ui.Horizontal)
+					effort.DrawOver(func(painter *ui.Painter, bounds ui.Rect) {
+						painter.Stroke(bounds, t.Border.Alpha(.6), 9, 1)
+					})
 					if effortSupported && optionsProblem != "" {
 						effort.Focusable().Description(optionsProblem).Tooltip(optionsProblem)
 					}
@@ -157,7 +160,7 @@ func (p *NativePage) buildWorkspaceModelOptions(c *ui.Context, anchor ui.Element
 							choiceVal := choice.value
 							selected := v.effort == choiceVal
 							button := ui.ButtonBase(c.Key(choice.label)).Label("Model effort: "+choice.label).Role(ui.RoleRadio).Checked(selected).
-								Height(workspaceIconControlSize).Padding(0, 10).Radius(8).AlignItems(ui.Center).Justify(ui.Center).FocusRing(false).
+								Height(workspaceIconControlSize).Padding(0, 10).Radius(7).AlignItems(ui.Center).Justify(ui.Center).FocusRing(false).
 								Disabled(!effortSupported || p.Service.Connections == nil || optionsProblem != "").
 								OnClick(func() {
 									if s.saving {
@@ -166,19 +169,26 @@ func (p *NativePage) buildWorkspaceModelOptions(c *ui.Context, anchor ui.Element
 									v.effort, v.effortDirty = choiceVal, true
 									p.saveWorkspaceInlineEffort(chosenTarget, choiceVal)
 								})
-							color := t.Text
+							color := t.TextMuted
+							weight := 400
 							if selected {
 								button.Background(t.Surface)
-								color = t.Accent
+								if !t.Dark {
+									button.Shadow(0, 1, 2, 0, ui.Color{R: 0x20, G: 0x26, B: 0x35, A: 0x12})
+								}
+								color = t.Text
+								weight = 600
+							} else if button.Hovered() {
+								color = t.Text
 							}
 							button.DrawOver(func(painter *ui.Painter, bounds ui.Rect) {
 								if button.FocusVisible() {
-									painter.Stroke(bounds, t.Accent, 8, 2)
+									paintWorkspaceInputStroke(painter, bounds, 7, t, t.Border, true, false)
 								} else if selected {
-									painter.Stroke(bounds, t.Border, 8, 1)
+									painter.Stroke(bounds, t.Border.Alpha(.85), 7, 1)
 								}
 							}).Children(func() {
-								ui.Text(c, choice.label).FontSize(workspaceFontBody).LineHeight(1.5).TextColor(color).SingleLine()
+								ui.Text(c, choice.label).FontSize(workspaceFontBody).FontWeight(weight).LineHeight(1.5).TextColor(color).SingleLine()
 							})
 						}
 					})
@@ -205,6 +215,7 @@ func (p *NativePage) buildWorkspaceModelOptions(c *ui.Context, anchor ui.Element
 					scope, description = "当前会话", "可在模型设置中切换至模型默认。"
 				}
 				settingsHint := scope + " · " + description
+				kit.Divider(c, false)
 				workspaceControlIconButton(c, "model-settings", "更多设置…", "sliders-horizontal", "ghost", s.saving || row.chosen < 0 || p.Service.Connections == nil).
 					Label("Edit model defaults: " + row.model).Tooltip(settingsHint).
 					FillWidth().OnClick(func() {
@@ -348,14 +359,16 @@ func (p *NativePage) buildWorkspaceModelAgentField(c *ui.Context, row *workspace
 				if selected {
 					pill.Background(workspacePalette(c).selection).TextColor(t.Accent)
 				} else if pill.Hovered() || pill.FocusVisible() {
-					pill.Background(workspacePalette(c).hover).TextColor(t.Text)
-				} else {
 					pill.Background(workspacePalette(c).subtle).TextColor(t.Text)
+				} else {
+					pill.Background(t.Surface).TextColor(t.Text)
 				}
 				pill.DrawOver(func(painter *ui.Painter, bounds ui.Rect) {
 					stroke := t.Border
 					if selected {
-						stroke = t.Accent.Alpha(.4)
+						stroke = t.Accent.Alpha(.35)
+					} else if pill.Hovered() {
+						stroke = t.Border.Mix(t.Text, .14)
 					}
 					painter.Stroke(bounds, stroke, 8, 1)
 				})

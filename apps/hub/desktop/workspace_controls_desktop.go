@@ -170,7 +170,7 @@ func workspaceControlInput(c *ui.Context, key string, value *string) ui.Element 
 	e := ui.TextInputBase(c.Key(key), value).Height(workspaceControlHeight).Padding(0, 8).Radius(8).
 		FontSize(workspaceFontBody).FontWeight(400).LineHeight(1.5).Background(workspacePalette(c).subtle).
 		TextColor(t.Text).FocusRing(false)
-	if e.FocusVisible() {
+	if e.Focused() || e.FocusVisible() {
 		e.Background(t.Surface)
 	}
 	workspaceControlInputBorder(e, t, t.Border)
@@ -208,13 +208,7 @@ func workspaceControlPassword(c *ui.Context, key string, value *string, reveal *
 	t := c.Theme()
 	var input ui.Element
 	container := ui.Row(c.Key(key+"-control")).Label("API Key password control").FillWidth().Height(workspaceControlHeight).Padding(0, 8).Gap(8).
-		AlignItems(ui.Center).Radius(8).Background(workspacePalette(c).subtle).Disabled(disabled).DrawOver(func(p *ui.Painter, r ui.Rect) {
-		color, width := t.Border, float32(1)
-		if input.FocusVisible() {
-			color, width = t.Accent, 2
-		}
-		p.Stroke(r, color, 8, width)
-	}).Children(func() {
+		AlignItems(ui.Center).Radius(8).Background(workspacePalette(c).subtle).Disabled(disabled).Children(func() {
 		ui.Icon(c, workspaceIcon("key-round")).Label("API Key leading icon").Size(workspaceIconSmall, workspaceIconSmall).Shrink(0).TextColor(t.TextMuted)
 		input = ui.TextInputBase(c.Key(key), value).Grow(1).MinWidth(0).Height(workspaceControlHeight).Padding(0).
 			FontSize(workspaceFontBody).FontWeight(400).LineHeight(1.5).TextColor(t.Text).FocusRing(false)
@@ -227,9 +221,14 @@ func workspaceControlPassword(c *ui.Context, key string, value *string, reveal *
 			ui.Icon(c, workspaceIcon("eye")).Label("API Key reveal icon").Size(workspaceIconSmall, workspaceIconSmall).Shrink(0)
 		})
 	})
-	if input.FocusVisible() {
+	active := !disabled && (input.Focused() || input.FocusVisible())
+	hovered := !disabled && (container.Hovered() || input.Hovered())
+	if active {
 		container.Background(t.Surface)
 	}
+	container.DrawOver(func(p *ui.Painter, r ui.Rect) {
+		paintWorkspaceInputStroke(p, r, 8, t, t.Border, active, hovered)
+	})
 	return input
 }
 
@@ -238,23 +237,36 @@ func workspaceControlTextArea(c *ui.Context, key string, value *string) ui.Eleme
 	e := ui.TextAreaBase(c.Key(key), value).Padding(12).Radius(8).
 		FontSize(workspaceFontBody).FontWeight(400).LineHeight(1.5).Background(workspacePalette(c).subtle).
 		TextColor(t.Text).FocusRing(false)
-	if e.FocusVisible() {
+	if e.Focused() || e.FocusVisible() {
 		e.Background(t.Surface)
 	}
 	workspaceControlInputBorder(e, t, t.Border)
 	return e
 }
 
-func workspaceControlInputBorder(e ui.Element, t *ui.Theme, border ui.Color) {
-	e.DrawOver(func(p *ui.Painter, r ui.Rect) {
-		color, width := border, float32(1)
-		if e.FocusVisible() {
-			width = 2
-			if border == t.Border {
-				color = t.Accent
-			}
+func paintWorkspaceInputStroke(p *ui.Painter, r ui.Rect, radius float32, t *ui.Theme, border ui.Color, active, hovered bool) {
+	if active {
+		ring := t.Accent
+		if border != t.Border {
+			ring = border
 		}
-		p.Stroke(r, color, 8, width)
+		outer := ui.Rect{X: r.X - 1.5, Y: r.Y - 1.5, W: r.W + 3, H: r.H + 3}
+		p.Stroke(outer, ring.Alpha(.16), radius+1.5, 3)
+		p.Stroke(r, ring.Mix(t.Border, .12), radius, 1)
+		return
+	}
+	stroke := border
+	if hovered && border == t.Border {
+		stroke = border.Mix(t.Text, .14)
+	}
+	p.Stroke(r, stroke, radius, 1)
+}
+
+func workspaceControlInputBorder(e ui.Element, t *ui.Theme, border ui.Color) {
+	active := !e.IsDisabled() && (e.Focused() || e.FocusVisible())
+	hovered := !e.IsDisabled() && e.Hovered()
+	e.DrawOver(func(p *ui.Painter, r ui.Rect) {
+		paintWorkspaceInputStroke(p, r, 8, t, border, active, hovered)
 	})
 }
 

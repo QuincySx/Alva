@@ -85,10 +85,9 @@ func Select[T comparable](c *ui.Context, selected *T, opts []Option[T], p Select
 			}
 		})
 	} else {
-		look := controlLook(pl, focused, invalid, p.ReadOnly)
+		look := controlLook(pl, focused, b.Hovered(), invalid, p.ReadOnly, p.Disabled)
 		b.Background(look.fill)
-		border, width := look.border, look.width
-		b.DrawOver(func(pt *ui.Painter, r ui.Rect) { pt.Stroke(r, border, theme.RadiusCtrl, width) })
+		b.DrawOver(func(pt *ui.Painter, r ui.Rect) { paintControlFrame(pt, r, theme.RadiusCtrl, look) })
 	}
 	b.Children(func() {
 		Text(c, shown, TextProps{SingleLine: true, Key: "value"}).Grow(1).MinWidth(0)
