@@ -208,6 +208,9 @@ func (v *NativeView) HoldPlace() { v.list.HoldPlace() }
 // jump to one row; the list applies it as the next frame lays out.
 func (v *NativeView) ScrollToRow(i int) { v.list.ScrollIntoView(i) }
 
+// ScrollToRowStart aligns message row i to the top of the viewport.
+func (v *NativeView) ScrollToRowStart(i int) { v.list.ScrollTo(i, ui.Start) }
+
 // VisibleRows reports the first and last message rows shown in the last frame;
 // last is below first when none were shown. Products page history by it.
 func (v *NativeView) VisibleRows() (first, last int) { return v.list.Visible() }

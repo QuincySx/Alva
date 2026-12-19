@@ -92,6 +92,7 @@ type NativePage struct {
 	transcriptBlocks         map[string]product.Block
 	transcriptTools          map[string]transcriptTool
 	transcriptSkipped        map[string]bool // Turn IDs whose savepoint was skipped
+	turnScrubber             workspaceTurnScrubberState
 	process                  workspaceProcessState
 	toolBlocks               workspaceToolBlocks
 	interactionCards         workspaceInteractionCards

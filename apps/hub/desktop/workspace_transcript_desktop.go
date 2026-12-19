@@ -123,6 +123,7 @@ func workspaceConversationText(block product.Block) (string, bool) {
 func (p *NativePage) resetTranscript() {
 	p.transcript = product.NewTranscriptWindow(0)
 	p.transcriptRows, p.transcriptBlocks, p.transcriptTools, p.transcriptSkipped = nil, nil, nil, nil
+	p.turnScrubber.reset()
 }
 
 // projectTranscript turns the window's blocks, with the pending requests
@@ -157,6 +158,7 @@ func (p *NativePage) projectTranscript() {
 	p.markWaitingCardRow()
 	// Pending requests change rows without a detail refresh.
 	p.model.Messages = rows
+	p.turnScrubber.rebuild(rows)
 	p.refreshToolBlocks()
 	p.projectSubagents(blocks)
 }
@@ -193,7 +195,10 @@ func (p *NativePage) buildWorkspaceTranscript(c *ui.Context) {
 		if p.transcript.MoreBefore() && p.workspacePartialProcessHead() {
 			kit.Button(c, "加载更早记录", kit.ButtonProps{Key: "earlier-process", Kind: kit.Ghost, Disabled: p.polling || p.busy, OnClick: p.older}).Label("Load earlier process history").AlignSelf(ui.Start)
 		}
-		p.chat.BuildMessages(c)
+		ui.Column(c.Key("transcript-stage")).Grow(1).FillWidth().MinWidth(0).MinHeight(0).Bind(&p.turnScrubber.stage).Children(func() {
+			p.chat.BuildMessages(c)
+			p.buildWorkspaceTurnScrubber(c)
+		})
 		p.captureNavigationAttentionFrame()
 		p.buildWorkspaceContinue(c)
 	})
