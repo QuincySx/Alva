@@ -18,7 +18,7 @@ var connectionModelFilters = []string{"全部", "已启用", "未启用"}
 
 func (v *modelConnectionsPane) selectConnection(id string) {
 	if v.selected != id {
-		v.selected, v.modelQuery, v.modelFilter, v.accessOpen = id, "", "", false
+		v.selected, v.modelQuery, v.modelFilter, v.modelGroup, v.accessOpen = id, "", "", "", false
 	}
 }
 
@@ -435,6 +435,37 @@ func (p *NativePage) buildConnectionModelList(c *ui.Context, entry hub.ModelConn
 		})
 	})
 	models := filterConnectionModels(entry.Models, v.modelFilter, v.modelQuery)
+	groupInputs := make([]modelGroupInput, 0, len(models))
+	for _, model := range models {
+		groupInputs = append(groupInputs, modelGroupInput{ID: model.ID, Name: model.Name})
+	}
+	groups := classifyModelGroups(groupInputs, isOpenRouterEndpoint(entry.Endpoint))
+	if v.modelGroup != "" && groups.Active() {
+		validGroup := false
+		for _, b := range groups.Buckets {
+			if b.Label == v.modelGroup {
+				validGroup = true
+				break
+			}
+		}
+		if !validGroup {
+			v.modelGroup = ""
+		}
+	} else if !groups.Active() {
+		v.modelGroup = ""
+	}
+	buildModelGroupFilterBar(c, "manager-model-group-filter", "Connection model group", v.modelGroup, groups, func(next string) {
+		v.modelGroup = next
+	})
+	if v.modelGroup != "" && groups.Active() {
+		filtered := make([]hub.ConnectionModel, 0, len(models))
+		for _, model := range models {
+			if groups.LabelFor(model.ID, model.Name) == v.modelGroup {
+				filtered = append(filtered, model)
+			}
+		}
+		models = filtered
+	}
 	var defaultRoute hub.ModelRoute
 	if p.Service.Preferences != nil {
 		defaultRoute = p.Service.Preferences.Snapshot().DefaultModel
@@ -442,6 +473,36 @@ func (p *NativePage) buildConnectionModelList(c *ui.Context, entry hub.ModelConn
 	ui.Column(c.Key("connection-model-list")).FillWidth().Gap(theme.Space1).Children(func() {
 		if len(models) == 0 {
 			ui.Text(c, "没有匹配的模型").Role(ui.RoleStatus).FontSize(workspaceFontBody).LineHeight(1.5).TextColor(t.TextMuted).Padding(8)
+			return
+		}
+		groupedView := v.modelGroup == "" && strings.TrimSpace(v.modelQuery) == "" && groups.Active()
+		if groupedView {
+			byGroup := make(map[string][]hub.ConnectionModel, len(groups.Buckets))
+			for _, model := range models {
+				lbl := groups.LabelFor(model.ID, model.Name)
+				byGroup[lbl] = append(byGroup[lbl], model)
+			}
+			for idx, bucket := range groups.Buckets {
+				bucketModels := byGroup[bucket.Label]
+				if len(bucketModels) == 0 {
+					continue
+				}
+				topPad := float32(4)
+				if idx > 0 {
+					topPad = 10
+				}
+				ui.Row(c.Key("group-header-"+bucket.Label)).FillWidth().Padding(topPad, 8, 2, 8).Gap(6).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, bucket.Label).FontSize(workspaceFontCaption).FontWeight(600).LineHeight(1.4).TextColor(t.TextMuted).SingleLine()
+					ui.Text(c, fmt.Sprintf("%d", len(bucketModels))).FontSize(10).LineHeight(1.3).TextColor(t.TextMuted.Alpha(.75)).SingleLine()
+				})
+				for _, model := range bucketModels {
+					name := connectionModelDisplayName(model)
+					key := connectionModelNameKey(name)
+					showID := name != model.ID && (nameCounts[key] > 1 || key != connectionModelNameKey(model.ID))
+					p.buildConnectionModelRow(c, entry, model, name, showID, locked, defaultRoute)
+				}
+			}
+			return
 		}
 		for _, model := range models {
 			name := connectionModelDisplayName(model)

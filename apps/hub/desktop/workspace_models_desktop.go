@@ -39,9 +39,10 @@ type workspaceModelPickerState struct {
 	saving                   bool
 	sequence                 uint64
 	defaults                 workspaceModelDefaultsState
-	query, provider, problem string
-	lastQuery, lastProvider  string
-	rows                     []workspaceModelRow
+	query, provider, group, problem string
+	lastQuery, lastProvider         string
+	groups                          modelGroupClassification
+	rows                            []workspaceModelRow
 	sources                  []workspaceModelSource
 	visible                  []int
 	active                   int
@@ -295,12 +296,42 @@ func workspaceModelRows(targets []hub.Target, connections []hub.ModelConnection,
 func (s *workspaceModelPickerState) filter() {
 	s.visible = s.visible[:0]
 	query := strings.Fields(strings.ToLower(s.query))
+	var providerItems []modelGroupInput
+	for _, row := range s.rows {
+		if row.automatic {
+			continue
+		}
+		if s.provider == "favorites" && !row.favorite || s.provider != "" && s.provider != "favorites" && row.connection != s.provider {
+			continue
+		}
+		providerItems = append(providerItems, modelGroupInput{ID: row.model, Name: row.name})
+	}
+	s.groups = classifyModelGroups(providerItems, false)
+	if s.group != "" && s.groups.Active() {
+		found := false
+		for _, b := range s.groups.Buckets {
+			if b.Label == s.group {
+				found = true
+				break
+			}
+		}
+		if !found {
+			s.group = ""
+		}
+	} else if !s.groups.Active() {
+		s.group = ""
+	}
 	for i, row := range s.rows {
 		if row.automatic && s.provider != "" {
 			continue // the automatic choice belongs to no connection
 		}
 		if s.provider == "favorites" && !row.favorite || s.provider != "" && s.provider != "favorites" && row.connection != s.provider {
 			continue
+		}
+		if s.group != "" && s.groups.Active() && !row.automatic {
+			if row.model == "engine-default" || s.groups.LabelFor(row.model, row.name) != s.group {
+				continue
+			}
 		}
 		matches := true
 		for _, word := range query {
@@ -547,7 +578,7 @@ func (p *NativePage) buildWorkspaceModelPicker(c *ui.Context, anchor ui.Element,
 					renderSource := func(source workspaceModelSource) {
 						button := ui.ButtonBase(c.Key("src-"+source.key+"-"+source.name)).Label("Filter models: "+source.name).
 							FillWidth().MinWidth(0).Height(workspaceIconControlSize).Padding(0, 8).Gap(8).Radius(8).AlignItems(ui.Center).Justify(ui.Start).
-							Selected(s.provider == source.key).TextColor(c.Theme().Text).OnClick(func() { s.provider = source.key; s.filter() })
+							Selected(s.provider == source.key).TextColor(c.Theme().Text).OnClick(func() { s.provider = source.key; s.group = ""; s.filter() })
 						if s.provider == source.key {
 							button.Background(workspacePalette(c).selection)
 						} else if button.Hovered() || button.FocusVisible() {
@@ -586,7 +617,13 @@ func (p *NativePage) buildWorkspaceModelPicker(c *ui.Context, anchor ui.Element,
 					}
 				})
 			})
-			ui.Column(c.Key("results")).Grow(1).MinWidth(0).MinHeight(0).FillHeight().Children(func() {
+			ui.Column(c.Key("results")).Grow(1).MinWidth(0).MinHeight(0).FillHeight().Gap(6).Children(func() {
+				if s.groups.Active() && len(s.rows) >= 4 {
+					buildModelGroupFilterBar(c, "picker-group-filter", "Filter model series", s.group, s.groups, func(next string) {
+						s.group = next
+						s.filter()
+					})
+				}
 				if len(s.visible) == 0 {
 					message := "没有匹配的模型"
 					if len(s.rows) == 0 {
@@ -709,7 +746,7 @@ func (p *NativePage) buildWorkspaceModelRow(c *ui.Context, h workspaceModelPicke
 	}
 	button.DrawOver(func(painter *ui.Painter, bounds ui.Rect) {
 		if button.FocusVisible() {
-			painter.Stroke(bounds, c.Theme().Accent, 8, 2)
+			paintWorkspaceInputStroke(painter, bounds, 8, c.Theme(), c.Theme().Border, true, false)
 		}
 	})
 	button.OnShortcut(0, ui.KeyHome, func() { p.moveWorkspaceModel(h, 0, true) }).

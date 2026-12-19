@@ -74,7 +74,9 @@ func TestADEVisualAuditScreenshots(t *testing.T) {
 		},
 		Models: []hub.ConnectionModel{
 			{ID: "anthropic/claude-sonnet-4", Name: "Claude Sonnet 4", Enabled: true, ImageCapable: true, CatalogContextWindow: 200000, PromptPricePer1M: 3, CompletionPricePer1M: 15},
+			{ID: "anthropic/claude-opus-4-6", Name: "Claude Opus 4.6", Enabled: true, ImageCapable: true, CatalogContextWindow: 200000, PromptPricePer1M: 15, CompletionPricePer1M: 75},
 			{ID: "openai/gpt-5.4", Name: "GPT-5.4", Enabled: true, ImageCapable: true, CatalogContextWindow: 400000, PromptPricePer1M: 2.5, CompletionPricePer1M: 10},
+			{ID: "google/gemini-2.5-pro", Name: "Gemini 2.5 Pro", Enabled: true, ImageCapable: true, CatalogContextWindow: 1000000, PromptPricePer1M: 1.25, CompletionPricePer1M: 10},
 			{ID: "deepseek/deepseek-r1", Name: "DeepSeek R1", Enabled: false, CatalogContextWindow: 128000, PromptPricePer1M: 0.55, CompletionPricePer1M: 2.19},
 		},
 	})

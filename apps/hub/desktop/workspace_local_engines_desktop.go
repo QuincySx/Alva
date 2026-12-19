@@ -27,6 +27,8 @@ type localEnginesPane struct {
 	installMenuVendor string
 	modelsRequested   map[string]bool
 	modelDrafts       map[string]*string
+	modelGroupFilter  map[string]string
+	modelSearchQuery  map[string]*string
 	problem           string
 }
 
@@ -413,37 +415,116 @@ func (p *NativePage) buildLocalEngineRow(c *ui.Context, revision uint64, row pro
 					}
 				})
 				if len(catalog) > 0 {
-					ui.Row(c.Key("model-chips")).FillWidth().Wrap().Gap(6).Children(func() {
+					if v.modelGroupFilter == nil {
+						v.modelGroupFilter = make(map[string]string)
+					}
+					if v.modelSearchQuery == nil {
+						v.modelSearchQuery = make(map[string]*string)
+					}
+					searchPtr := v.modelSearchQuery[row.Vendor]
+					if searchPtr == nil {
+						empty := ""
+						searchPtr = &empty
+						v.modelSearchQuery[row.Vendor] = searchPtr
+					}
+					if len(catalog) >= 8 {
+						workspaceControlInput(c, "local-models-search-"+row.Vendor, searchPtr).Label("Search " + row.Name + " models").
+							Placeholder("筛选模型…").FillWidth().Disabled(v.busy)
+					}
+					q := strings.ToLower(strings.TrimSpace(*searchPtr))
+					filteredCatalog := catalog
+					if q != "" {
+						filteredCatalog = make([]string, 0, len(catalog))
 						for _, id := range catalog {
-							modelID := id
-							checked := selectedSet[modelID]
-							pill := ui.ButtonBase(c.Key("model-chip-"+modelID)).
-								Label("Toggle "+row.Name+" model "+modelID).Role(ui.RoleCheckBox).Checked(checked).
-								Height(26).Padding(0, 10).Gap(5).Radius(theme.RadiusPill).
-								AlignItems(ui.Center).Justify(ui.Center).Disabled(v.busy).
-								OnClick(func() { p.toggleLocalEngineModel(row.Vendor, revision, row.Saved.Models, modelID) })
-							if checked {
-								pill.Background(workspacePalette(c).selection).TextColor(t.Accent)
-							} else if pill.Hovered() || pill.FocusVisible() {
-								pill.Background(workspacePalette(c).hover).TextColor(t.Text)
-							} else {
-								pill.Background(workspacePalette(c).subtle).TextColor(t.Text)
+							if strings.Contains(strings.ToLower(id), q) {
+								filteredCatalog = append(filteredCatalog, id)
 							}
-							pill.DrawOver(func(painter *ui.Painter, bounds ui.Rect) {
-								stroke := t.Border
-								if checked {
-									stroke = t.Accent.Alpha(.35)
-								}
-								painter.Stroke(bounds, stroke, theme.RadiusPill, 1)
-							})
-							pill.Children(func() {
-								if checked {
-									ui.Icon(c, workspaceIcon("check")).Size(12, 12).Shrink(0)
-								}
-								ui.Text(c, modelID).FontSize(workspaceFontCaption).FontWeight(500).LineHeight(1.3).SingleLine()
-							})
 						}
+					}
+					inputs := make([]modelGroupInput, 0, len(filteredCatalog))
+					for _, id := range filteredCatalog {
+						inputs = append(inputs, modelGroupInput{ID: id, Name: id})
+					}
+					groups := classifyModelGroups(inputs, false)
+					activeGroup := v.modelGroupFilter[row.Vendor]
+					if activeGroup != "" && groups.Active() {
+						found := false
+						for _, b := range groups.Buckets {
+							if b.Label == activeGroup {
+								found = true
+								break
+							}
+						}
+						if !found {
+							activeGroup = ""
+							v.modelGroupFilter[row.Vendor] = ""
+						}
+					} else if !groups.Active() {
+						activeGroup = ""
+					}
+					buildModelGroupFilterBar(c, "local-group-filter-"+row.Vendor, row.Name+" model series", activeGroup, groups, func(next string) {
+						v.modelGroupFilter[row.Vendor] = next
 					})
+					renderChip := func(modelID string) {
+						checked := selectedSet[modelID]
+						pill := ui.ButtonBase(c.Key("model-chip-"+modelID)).
+							Label("Toggle "+row.Name+" model "+modelID).Role(ui.RoleCheckBox).Checked(checked).
+							Height(26).Padding(0, 10).Gap(5).Radius(theme.RadiusPill).
+							AlignItems(ui.Center).Justify(ui.Center).Disabled(v.busy).
+							OnClick(func() { p.toggleLocalEngineModel(row.Vendor, revision, row.Saved.Models, modelID) })
+						if checked {
+							pill.Background(workspacePalette(c).selection).TextColor(t.Accent)
+						} else if pill.Hovered() || pill.FocusVisible() {
+							pill.Background(workspacePalette(c).hover).TextColor(t.Text)
+						} else {
+							pill.Background(workspacePalette(c).subtle).TextColor(t.Text)
+						}
+						pill.DrawOver(func(painter *ui.Painter, bounds ui.Rect) {
+							stroke := t.Border
+							if checked {
+								stroke = t.Accent.Alpha(.35)
+							}
+							painter.Stroke(bounds, stroke, theme.RadiusPill, 1)
+						})
+						pill.Children(func() {
+							if checked {
+								ui.Icon(c, workspaceIcon("check")).Size(12, 12).Shrink(0)
+							}
+							ui.Text(c, modelID).FontSize(workspaceFontCaption).FontWeight(500).LineHeight(1.3).SingleLine()
+						})
+					}
+					if groups.Active() && activeGroup == "" && q == "" {
+						byGroup := make(map[string][]string, len(groups.Buckets))
+						for _, id := range filteredCatalog {
+							lbl := groups.LabelFor(id, id)
+							byGroup[lbl] = append(byGroup[lbl], id)
+						}
+						ui.Column(c.Key("model-chips-grouped")).FillWidth().Gap(6).Children(func() {
+							for _, bucket := range groups.Buckets {
+								ids := byGroup[bucket.Label]
+								if len(ids) == 0 {
+									continue
+								}
+								ui.Row(c.Key("series-"+bucket.Label)).FillWidth().Gap(8).AlignItems(ui.Start).Children(func() {
+									ui.Text(c, bucket.Label).FontSize(workspaceFontCaption).FontWeight(600).TextColor(t.TextMuted).Width(52).Padding(4, 0, 0, 0).SingleLine().Shrink(0)
+									ui.Row(c.Key("chips")).Grow(1).MinWidth(0).Wrap().Gap(6).Children(func() {
+										for _, id := range ids {
+											renderChip(id)
+										}
+									})
+								})
+							}
+						})
+					} else {
+						ui.Row(c.Key("model-chips")).FillWidth().Wrap().Gap(6).Children(func() {
+							for _, id := range filteredCatalog {
+								if activeGroup != "" && groups.Active() && groups.LabelFor(id, id) != activeGroup {
+									continue
+								}
+								renderChip(id)
+							}
+						})
+					}
 				}
 				ui.Row(c.Key("custom-model-add")).FillWidth().AlignItems(ui.Center).Gap(theme.Space2).Children(func() {
 					workspaceControlInput(c, "local-models-"+row.Vendor, draftPtr).Label(row.Name + " models").
