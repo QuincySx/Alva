@@ -12,7 +12,7 @@ import (
 )
 
 func (p *NativePage) worktreeAction(action string, w hub.Worker, offset int) {
-	if p.paneBusy || !p.Service.HasWorktrees() {
+	if p.paneBusy || !p.api().HasWorktrees() {
 		return
 	}
 	lead, team := p.teamLead, p.team.Team.ID
@@ -23,31 +23,31 @@ func (p *NativePage) worktreeAction(action string, w hub.Worker, offset int) {
 		var page product.WorktreePatchPage
 		switch action {
 		case "isolate":
-			_, err = p.Service.ProvisionWorkerWorktree(p.ctx, lead, team, w.ID, true)
+			_, err = p.api().ProvisionWorkerWorktree(p.ctx, lead, team, w.ID, true)
 		case "preview":
-			_, err = p.Service.PreviewWorkerChanges(p.ctx, lead, team, w.ID)
+			_, err = p.api().PreviewWorkerChanges(p.ctx, lead, team, w.ID)
 		case "review-removal":
-			_, err = p.Service.ReviewWorkerRemoval(p.ctx, lead, team, w.ID)
+			_, err = p.api().ReviewWorkerRemoval(p.ctx, lead, team, w.ID)
 		case "remove":
 			if w.Worktree != nil && w.Worktree.Removal != nil {
-				_, err = p.Service.RemoveWorkerWorktree(p.ctx, lead, team, w.ID, w.Worktree.Revision, w.Worktree.Removal.WorkerSHA256, true)
+				_, err = p.api().RemoveWorkerWorktree(p.ctx, lead, team, w.ID, w.Worktree.Revision, w.Worktree.Removal.WorkerSHA256, true)
 			} else {
 				err = errors.New("saved removal review required")
 			}
 		case "raw":
 			if w.Worktree != nil && w.Worktree.Evidence != nil {
-				page, err = p.Service.WorkerPatch(p.ctx, lead, team, w.ID, w.Worktree.Evidence.ID, offset)
+				page, err = p.api().WorkerPatch(p.ctx, lead, team, w.ID, w.Worktree.Evidence.ID, offset)
 			} else {
 				err = errors.New("saved evidence required")
 			}
 		case "adopt":
 			if w.Worktree != nil && w.Worktree.Evidence != nil {
-				_, err = p.Service.AdoptWorkerChanges(p.ctx, lead, team, w.ID, w.Worktree.Evidence.ID, w.Worktree.Revision, true)
+				_, err = p.api().AdoptWorkerChanges(p.ctx, lead, team, w.ID, w.Worktree.Evidence.ID, w.Worktree.Revision, true)
 			} else {
 				err = errors.New("saved evidence required")
 			}
 		}
-		updated, refreshErr := p.Service.Teams.Team(p.ctx, lead, team)
+		updated, refreshErr := p.api().Teams().Team(p.ctx, lead, team)
 		p.dispatch(func() {
 			p.paneBusy = false
 			if p.teamLead != lead || p.team.Team.ID != team || p.pane != "team" {
@@ -78,7 +78,7 @@ func (p *NativePage) worktreeAction(action string, w hub.Worker, offset int) {
 }
 func (p *NativePage) buildWorkerWorktree(c *ui.Context, w hub.Worker) {
 	ui.Text(c, "Worker workspace / adoption evidence").Bold()
-	if !p.Service.HasWorktrees() {
+	if !p.api().HasWorktrees() {
 		ui.Text(c, "Managed isolation is off").Role(ui.RoleStatus).FontSize(11)
 		return
 	}

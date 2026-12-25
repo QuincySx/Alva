@@ -31,15 +31,13 @@ func workspaceAction(c *ui.Context, key, label, icon string, selected bool) ui.E
 		button.Background(t.SurfaceHover)
 	}
 	button.Children(func() {
-		color := t.TextMuted
+		iconColor, labelColor := t.TextMuted, t.Text
 		if selected {
-			color = t.Accent
+			iconColor, labelColor = t.Accent, t.Accent
+		} else if icon == "folder" || icon == "calendar" || icon == "users-round" {
+			iconColor = t.Accent.Mix(t.TextMuted, .25)
 		}
-		ui.Icon(c, workspaceIcon(icon)).Size(workspaceIconSize, workspaceIconSize).TextColor(color).Shrink(0)
-		labelColor := t.Text
-		if selected {
-			labelColor = t.Accent
-		}
+		ui.Icon(c, workspaceIcon(icon)).Size(workspaceIconSize, workspaceIconSize).TextColor(iconColor).Shrink(0)
 		ui.Text(c, label).TextColor(labelColor).FontSize(workspaceFontBody).LineHeight(1.5).Grow(1).MinWidth(0).SingleLine()
 	})
 	return button
@@ -65,7 +63,6 @@ func workspaceNavigationRowSurface(c *ui.Context, key string, selected, disabled
 	if selected {
 		row.Background(workspacePalette(c).selection)
 	} else if !disabled && row.Hovered() {
-		// SurfaceHover is the subtle surface already used behind the sidebar.
 		row.Background(workspacePalette(c).hover)
 	}
 	return row
@@ -87,17 +84,17 @@ func (p *NativePage) buildWorkspaceSidebar(c *ui.Context) {
 			searchBtn := workspaceIconAction(c, "workspace-search", "Search saved sessions", "search").Tooltip("").
 				OnClick(p.openWorkspaceSearch)
 			kit.RichTooltip(c, searchBtn, kit.RichTooltipProps{Title: "搜索任务", Shortcut: "⌘K"})
-			newTaskBtn := workspaceIconAction(c, "workspace-new-task", "新任务", "plus").Label("New session").Tooltip("").
+			newTaskBtn := workspaceIconAction(c, "workspace-new-task", "新任务", "plus").Label("New session").TextColor(c.Theme().Accent).Tooltip("").
 				Disabled(p.busy).OnClick(p.startWorkspaceTask)
 			kit.RichTooltip(c, newTaskBtn, kit.RichTooltipProps{Title: "新建任务", Shortcut: "⌘N"})
 			ui.Box(c).Size(workspaceIconControlSize, workspaceIconControlSize).Shrink(0) // The shell owns the moving toggle above both panes.
 		})
-		workspaceAuxiliarySurface(c, "session-navigation", "Session navigation").FillWidth().Children(func() {
-			ui.Column(c.Key("workspace-navigation")).Label("Navigation").Fill().Padding(8).Gap(2).Children(func() {
+		workspaceNavigationSurface(c, "session-navigation", "Session navigation").FillWidth().Children(func() {
+			ui.Column(c.Key("workspace-navigation")).Label("Navigation").Fill().Padding(theme.SpaceSidebarY, theme.SpaceSidebarX).Gap(2).Children(func() {
 				workspaceAction(c, "workspace-companions", "伙伴与群聊", "users-round", p.pane == "companions").Height(workspaceNavigationRowHeight).Padding(0, 8).
-					Label("Companions and groups").Disabled(p.busy || p.Service.Companions == nil).OnClick(p.openWorkspaceCompanions)
+					Label("Companions and groups").Disabled(p.busy || p.api().Companions() == nil).OnClick(p.openWorkspaceCompanions)
 				workspaceAction(c, "workspace-automations", "自动化", "calendar", p.pane == "automation-index" || p.pane == "automations").
-					Height(workspaceNavigationRowHeight).Padding(0, 8).Label("Automations").Disabled(p.busy || p.Service.Automations == nil).OnClick(p.openWorkspaceAutomations)
+					Height(workspaceNavigationRowHeight).Padding(0, 8).Label("Automations").Disabled(p.busy || p.api().Automations() == nil).OnClick(p.openWorkspaceAutomations)
 				p.buildWorkspaceNavigation(c)
 				ui.Row(c).Gap(4).Padding(4, 2).AlignItems(ui.Center).Children(func() {
 					p.buildWorkspaceLocalIdentity(c)
@@ -127,7 +124,12 @@ func (p *NativePage) buildWorkspaceLocalIdentity(c *ui.Context) {
 		Trailing: func() {
 			ui.Icon(c, workspaceIcon("chevron-down")).Size(12, 12).TextColor(t.TextMuted).Shrink(0)
 		},
-	}).Width(0).Grow(1).Padding(0).Label("Workbench actions").Role(ui.RoleAuto).Menu(p.buildWorkbenchActions)
+	}).Width(0).Grow(1).Padding(0).Label("Workbench actions").Role(ui.RoleAuto).Menu(func(m *ui.Menu) {
+		p.buildWorkbenchActions(m)
+		if owner := p.resourceWindows; owner != nil {
+			owner.share.menu(c, m, p)
+		}
+	})
 	kit.RichTooltip(c, button, kit.RichTooltipProps{Title: "本地工作台", Subtitle: "工作台操作与偏好设置"})
 	if button.Pressed() {
 		button.Background(t.SurfacePressed)
@@ -194,9 +196,10 @@ func (p *NativePage) buildWorkspaceTaskRow(c *ui.Context, r workspaceTaskRow) {
 	if details != "" {
 		tip += "\n" + details
 	}
-	workspaceNavigationRowSurface(c, "row:"+r.key, r.selected, r.disabled).AlignItems(ui.Center).Children(func() {
+	row := workspaceNavigationRowSurface(c, "row:"+r.key, r.selected, r.disabled).AlignItems(ui.Center)
+	row.Children(func() {
 		body := ui.ButtonBase(c.Key(r.key)).Label(r.label).Description(details).Tooltip(tip).
-			Grow(1).MinWidth(0).Height(workspaceNavigationRowHeight).Padding(0, theme.Space2).Gap(theme.Space1).
+			Grow(1).MinWidth(0).Height(workspaceNavigationRowHeight).Padding(0, theme.Space1).Gap(theme.Space1).
 			AlignItems(ui.Center).Radius(theme.RadiusCtrl).PaddingStart(r.indent).
 			Selected(r.selected).Disabled(r.disabled).Background(ui.Transparent).OnClick(r.open)
 		if r.menu != nil {
@@ -228,7 +231,12 @@ func (p *NativePage) buildWorkspaceTaskRow(c *ui.Context, r workspaceTaskRow) {
 			}
 		})
 		if r.menu != nil && !p.layout.sidebarCollapsed {
-			workspaceIconAction(c, "session-more:"+r.key, r.menuLabel, "ellipsis").Background(ui.Transparent).Shrink(0).Tooltip("任务操作").Menu(r.menu)
+			// Reserve the target even when the glyph is hidden so the title
+			// and attention indicator stay still on hover and keyboard focus.
+			more := workspaceIconAction(c, "session-more:"+r.key, r.menuLabel, "ellipsis").Background(ui.Transparent).Shrink(0).Tooltip("任务操作").Menu(r.menu)
+			if !r.selected && !row.Hovered() && !row.FocusWithin() && !more.FocusVisible() && !more.Hovered() {
+				more.TextColor(ui.Transparent)
+			}
 		}
 	})
 }
@@ -274,7 +282,7 @@ func (p *NativePage) workspaceLocation() string {
 // workspacePrivate reports that path is no project folder: empty, or one of
 // the application's own private task workspaces.
 func (p *NativePage) workspacePrivate(path string) bool {
-	return path == "" || p.Service.DataDirectory != "" && filepath.Dir(filepath.Clean(path)) == filepath.Join(p.Service.DataDirectory, "workspaces")
+	return path == "" || p.api().DataDirectory() != "" && filepath.Dir(filepath.Clean(path)) == filepath.Join(p.api().DataDirectory(), "workspaces")
 }
 
 // workspaceHasProject reports that the selected task works in a project
@@ -283,7 +291,8 @@ func (p *NativePage) workspaceHasProject() bool {
 	return p.selected != "" && p.detail.Session.ID == p.selected && !p.workspacePrivate(p.detail.Session.Workspace)
 }
 
-func (p *NativePage) buildWorkspaceHeader(c *ui.Context) {
+func (p *NativePage) buildWorkspaceHeader(c *ui.Context, terminalLeft bool) bool {
+	leading := false
 	t := c.Theme()
 	viewport, _ := c.Size()
 	windowX := workspaceWindowInset
@@ -300,8 +309,11 @@ func (p *NativePage) buildWorkspaceHeader(c *ui.Context) {
 	if reserveRight {
 		right = workspaceRightSafeInset(c)
 	}
+	if p.pane == "" && (!p.layout.sidebarCollapsed || terminalLeft) {
+		left = 0
+	}
 	workspaceColumnToolbar(c, "workspace-header", "Workspace header", left, right, func() {
-		if p.layout.sidebarCollapsed {
+		if p.layout.sidebarCollapsed && !terminalLeft {
 			ui.Box(c).Size(workspaceIconControlSize, workspaceIconControlSize).Shrink(0) // Reserve room before the title for the shell toggle.
 		}
 		if p.pane == runtimeStatusPane {
@@ -313,16 +325,27 @@ func (p *NativePage) buildWorkspaceHeader(c *ui.Context) {
 		}
 		p.buildSessionPaneBack(c)
 		if p.workspaces.scope.RepositoryID != "" && p.pane == "" {
-			p.buildWorkspaceConversationTabs(c)
+			leading = p.buildWorkspaceConversationTabs(c)
+		} else if p.pane == "" && p.hasQuickGUI() {
+			leading = p.quickGUITabs(c)
 		} else {
-			ui.Row(c.Key("workspace-title")).Grow(1).MinWidth(0).Gap(8).AlignItems(ui.Center).
-				Transition(ui.ElementTransition{Duration: workspacePaneMotionDuration, Position: true}).Children(func() {
+			titleRow := ui.Row(c.Key("workspace-title")).MinWidth(0).Gap(8).AlignItems(ui.Center)
+			if p.pane == "" {
+				leading = true
+				tabStyle(c, tabStrip(c, titleRow.Label("Workspace ear")), t.Surface, 10).MaxWidth(250).Shrink(1)
+			} else {
+				titleRow.Grow(1)
+			}
+			titleRow.Transition(ui.ElementTransition{Duration: workspacePaneMotionDuration, Position: true}).Children(func() {
 				title := p.workspaceTitle()
 				location := p.workspaceLocation()
 				if p.selected != "" {
-					ui.Icon(c, workspaceIcon("message-square")).Size(workspaceIconSize, workspaceIconSize).TextColor(t.TextMuted).Shrink(0)
-					ui.Text(c, title).Label("Workspace title " + title).Tooltip(location).FontSize(workspaceFontBody).FontWeight(600).
+					ui.Icon(c, workspaceIcon("message-square")).Size(workspaceIconSize, workspaceIconSize).TextColor(t.Accent).Shrink(0)
+					ui.Text(c, title).Label("Workspace title " + title).Tooltip(title + "\n" + location).FontSize(workspaceFontBody).FontWeight(600).
 						LineHeight(1.5).SingleLine().MinWidth(0).Shrink(1)
+					if p.pane == "" {
+						workspaceIconAction(c, "close-gui", "Close GUI tab", "x").Tooltip("关闭会话标签").Disabled(p.busy).OnClick(func() { p.startWorkspaceTaskInProject(p.terminalScope()) })
+					}
 					return
 				}
 				ui.Icon(c, workspaceIcon("folder")).Size(workspaceIconSize, workspaceIconSize).TextColor(t.TextMuted).Shrink(0)
@@ -338,19 +361,29 @@ func (p *NativePage) buildWorkspaceHeader(c *ui.Context) {
 					ui.Icon(c, workspaceIcon("chevron-down")).Size(12, 12).TextColor(t.TextMuted).Shrink(0)
 				})
 			})
-			if p.workspaceComposerIsDemo() {
-				ui.Text(c, "演示模式").FontSize(workspaceFontCaption).TextColor(t.TextMuted).SingleLine()
+
+		}
+		if p.pane == "" {
+			if g := p.currentGroup(); g != nil && len(g.tabs) > 0 && g.active == nil {
+				p.managedHeaders(c, g, false)
+			} else {
+				p.quickButton(c, false)
+				if p.workspaces.scope.RepositoryID == "" {
+					ui.Spacer(c)
+				}
 			}
 		}
-		p.buildWorkspaceViewSwitch(c)
-		if p.selected != "" && !p.subagentViewing() && p.pane != "workspace-scope" && p.pane != "companions" && p.pane != "automation-index" {
-			workspaceIconAction(c, "conversation-actions:"+p.selected, "Current conversation actions", "ellipsis").
-				Bind(&p.layout.sessionPaneOpener).Tooltip("会话操作").Shrink(0).Menu(p.buildWorkspaceConversationActions)
+		if p.workspaceComposerIsDemo() {
+			ui.Text(c, "演示模式").FontSize(workspaceFontCaption).TextColor(t.TextMuted).SingleLine()
+		}
+		if p.pane != "" {
+			p.conversationActionsButton(c)
 		}
 		if reserveRight {
 			ui.Box(c).Size(workspaceIconControlSize, workspaceIconControlSize).Shrink(0)
 		}
 	})
+	return left == 0 && leading
 }
 
 // Pane controls live in the unanimated shell. Only the left control changes
@@ -388,7 +421,7 @@ func (p *NativePage) buildWorkspaceResourceToggle(c *ui.Context, top, inset floa
 
 func (p *NativePage) openWorkspacePanel() {
 	p.resources.suppressed = false
-	if p.selected == "" || p.Service.WorkspaceViews == nil {
+	if p.selected == "" || p.api().WorkspaceViews() == nil {
 		p.resources.emptyOpen = true
 		return
 	}
@@ -397,10 +430,10 @@ func (p *NativePage) openWorkspacePanel() {
 
 func (p *NativePage) workspaceComposerIsDemo() bool {
 	target := p.workspaceComposerTarget()
-	if !p.Service.Demo || target.EngineID != "alva" {
+	if !p.api().Demo() || target.EngineID != "alva" {
 		return false
 	}
-	for _, registered := range p.Service.Targets {
+	for _, registered := range p.api().Targets() {
 		if hub.RouteKey(target) == hub.RouteKey(registered) {
 			return true
 		}
@@ -409,6 +442,16 @@ func (p *NativePage) workspaceComposerIsDemo() bool {
 }
 
 func (p *NativePage) buildWorkbenchActions(m *ui.Menu) {
+	if label := p.modelTerminalLabel(); localTerminalSupported && label != "" && m.Item(label).Shortcut(ui.Ctrl|ui.Shift, ui.KeyBackquote).Disabled(p.modelTerminalBusy()).Chosen() {
+		p.openModelTerminal()
+	}
+	if localTerminalSupported && m.Item("本机终端").Shortcut(ui.Ctrl, ui.KeyBackquote).Chosen() {
+		p.openLocalTerminal()
+	}
+	if m.Item("连接 herdr…").Chosen() {
+		p.openTerminalWorkspace()
+	}
+	m.Separator()
 	if m.Item("新窗口").Disabled(p.openWindow == nil).Chosen() {
 		if err := p.openWindow(p.selected); err != nil {
 			p.problem = err.Error()
@@ -449,10 +492,10 @@ func (p *NativePage) buildWorkspaceConversationActions(m *ui.Menu) {
 		}
 	}
 	_, worker := p.selectedWorker()
-	if p.Service.Teams != nil && !worker && m.Item("协作").ID(key+"team").Disabled(p.paneBusy).Chosen() {
+	if p.api().Teams() != nil && !worker && m.Item("协作").ID(key+"team").Disabled(p.paneBusy).Chosen() {
 		p.openTeam()
 	}
-	if p.Service.Automations != nil && m.Item("自动化").ID(key+"automations").Disabled(p.paneBusy).Chosen() {
+	if p.api().Automations() != nil && m.Item("自动化").ID(key+"automations").Disabled(p.paneBusy).Chosen() {
 		p.openAutomations()
 	}
 	m.Separator()
@@ -472,20 +515,20 @@ func (p *NativePage) buildWorkspaceWelcome(c *ui.Context) {
 					FontSize(workspaceFontDisplay).FontWeight(theme.FontWeightStrong).LineHeight(theme.LineNormal).TextColor(t.Text)
 				if p.workspace != "" {
 					folderBtn := ui.ButtonBase(c.Key("welcome-folder")).Label("Active project folder").
-						Tooltip("当前工作目录：" + p.workspace + "\n点击切换或清除").
-						Height(28).Padding(0, 10).Gap(6).Radius(theme.RadiusPill).
-						Background(workspacePalette(c).subtle).AlignItems(ui.Center).Disabled(p.busy).
+						Tooltip("当前工作目录："+p.workspace+"\n点击切换或清除").
+						Height(28).Padding(0, theme.Space3).Gap(6).Radius(theme.RadiusPill).
+						Background(workspacePalette(c).selection).AlignItems(ui.Center).Disabled(p.busy).
 						Menu(p.buildWorkspaceFolderMenu)
 					folderBtn.Children(func() {
 						ui.Icon(c, workspaceIcon("folder")).Size(14, 14).TextColor(t.Accent).Shrink(0)
-						ui.Text(c, filepath.Base(p.workspace)).FontSize(workspaceFontCaption).FontWeight(600).TextColor(t.Text).SingleLine().MaxWidth(180)
+						ui.Text(c, filepath.Base(p.workspace)).FontSize(workspaceFontCaption).FontWeight(600).TextColor(t.Accent).SingleLine().MaxWidth(180)
 						ui.Icon(c, workspaceIcon("chevron-down")).Size(12, 12).TextColor(t.TextMuted).Shrink(0)
 					})
 				} else if p.window != nil {
 					folderBtn := ui.ButtonBase(c.Key("welcome-pick-folder")).Label("Choose project folder").
 						Tooltip("为新任务选择一个本地项目目录").
-						Height(28).Padding(0, 10).Gap(6).Radius(theme.RadiusPill).
-						Background(workspacePalette(c).subtle).AlignItems(ui.Center).Disabled(p.busy).
+						Height(28).Padding(0, theme.Space3).Gap(6).Radius(theme.RadiusPill).
+						Background(workspacePalette(c).selection).AlignItems(ui.Center).Disabled(p.busy).
 						OnClick(p.chooseWorkspace)
 					folderBtn.Children(func() {
 						ui.Icon(c, workspaceIcon("folder")).Size(14, 14).TextColor(t.TextMuted).Shrink(0)
@@ -505,7 +548,7 @@ func (p *NativePage) buildWorkspaceWelcome(c *ui.Context) {
 						{"检查代码", "code-xml", "请检查代码，找出潜在问题并说明改进建议。"},
 					} {
 						draftText := suggestion.draft
-						workspaceControlIconButton(c, suggestion.label, suggestion.label, suggestion.icon, "ghost", p.busy).OnClick(func() {
+						workspaceControlIconButton(c, suggestion.label, suggestion.label, suggestion.icon, "suggestion", p.busy).OnClick(func() {
 							if strings.TrimSpace(p.model.Draft) == "" {
 								p.model.Draft = draftText
 							} else {
@@ -523,10 +566,17 @@ func (p *NativePage) buildWorkspaceWelcome(c *ui.Context) {
 
 func workspaceBrandMark(c *ui.Context, label string, size, fontSize float32) ui.Element {
 	_ = fontSize
-	t := c.Theme()
+	palette := theme.Of(c)
 	glyph := size * 0.75
-	return ui.Box(c).Label(label).Size(size, size).Shrink(0).Radius(theme.RadiusCtrl).Background(t.Accent).
+	return ui.Box(c).Label(label).Size(size, size).Shrink(0).Radius(theme.RadiusCtrl).Background(theme.UI(palette.Brand)).
 		AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-		ui.Icon(c, workspaceIcon("brand:alva")).Size(glyph, glyph).TextColor(t.AccentText)
+		ui.Icon(c, workspaceIcon("brand:alva")).Size(glyph, glyph).TextColor(theme.UI(palette.OnBrand))
 	})
+}
+
+func (p *NativePage) conversationActionsButton(c *ui.Context) {
+	if p.selected != "" && !p.subagentViewing() && p.pane != "workspace-scope" && p.pane != "companions" && p.pane != "automation-index" {
+		workspaceIconAction(c, "conversation-actions:"+p.selected, "Current conversation actions", "ellipsis").
+			Bind(&p.layout.sessionPaneOpener).Tooltip("会话操作").Shrink(0).Menu(p.buildWorkspaceConversationActions)
+	}
 }

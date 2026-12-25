@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/apps/hub/internal/clipath"
 )
 
 const installTimeout = 3 * time.Minute
@@ -45,7 +46,7 @@ func Install(ctx context.Context, env Environment, spec hub.EngineSpec, method s
 	if command == "" {
 		return fmt.Errorf("未找到 %s，请先安装 %s", binary, binary)
 	}
-	path := strings.Join(unique(append([]string{filepath.Dir(command)}, dirs...)), string(os.PathListSeparator))
+	path := strings.Join(clipath.Unique(append([]string{filepath.Dir(command)}, dirs...)), string(os.PathListSeparator))
 	if !hub.ValidLocalPath(path) {
 		return errors.New("无法确定安装所需的 PATH")
 	}

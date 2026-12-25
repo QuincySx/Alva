@@ -5,6 +5,7 @@ import (
 	"errors"
 	"path/filepath"
 
+	"github.com/QuincySx/Alva/apps/hub"
 	mediaextension "github.com/QuincySx/Alva/extension/media"
 	nativemedia "github.com/QuincySx/Alva/platform/system/media"
 	private "github.com/QuincySx/Alva/platform/system/privatefs"
@@ -14,6 +15,14 @@ import (
 // selected verified derivative; Run is the separate caller-owned decode step.
 // No HTTP endpoint accepts host executable/source paths through this method.
 func (s *HubService) MediaPlayback(ctx context.Context, id, branchID, manifestURI string) (mediaextension.Manifest, *nativemedia.Playback, error) {
+	return OpenDesktopPlayback(ctx, s, s.DataDirectory, id, branchID, manifestURI)
+}
+
+// OpenDesktopPlayback creates the window-local decoder from a verified Hub derivative.
+func OpenDesktopPlayback(ctx context.Context, s interface {
+	EffectiveSettings(context.Context, string) (hub.Settings, error)
+	MediaPreview(context.Context, string, string, string) (mediaextension.Manifest, []byte, error)
+}, directoryRoot, id, branchID, manifestURI string) (mediaextension.Manifest, *nativemedia.Playback, error) {
 	settings, err := s.EffectiveSettings(ctx, id)
 	if err != nil {
 		return mediaextension.Manifest{}, nil, err
@@ -28,7 +37,7 @@ func (s *HubService) MediaPlayback(ctx context.Context, id, branchID, manifestUR
 	if manifest.Artifact.MediaType != "video/mp4" || manifest.Output.Operation.Kind != "transcode_video" {
 		return mediaextension.Manifest{}, nil, errors.New("play only completed silent transcode derivatives, not original media")
 	}
-	directory, err := private.EnsureDir(filepath.Join(s.DataDirectory, "media-playback"))
+	directory, err := private.EnsureDir(filepath.Join(directoryRoot, "media-playback"))
 	if err != nil {
 		return mediaextension.Manifest{}, nil, err
 	}

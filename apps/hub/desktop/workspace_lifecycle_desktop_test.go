@@ -13,6 +13,7 @@ import (
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/apps/hub/product"
 	view "github.com/QuincySx/Alva/apps/ui/chat"
+	"github.com/QuincySx/Alva/apps/ui/kit/kittest"
 	"github.com/QuincySx/Alva/integration/engine"
 	"github.com/egoist/mygo/ui"
 )
@@ -68,6 +69,7 @@ func TestWorkspaceStopSurvivesNavigationUntilActualCleanup(t *testing.T) {
 	page.selectSession(first.ID)
 	waitWorkspace(t, page, tester, func() bool { return page.detail.Session.ID == first.ID && !page.chat.Busy })
 	page.model.Draft = "local execution"
+	tester.Frame()
 	if err := tester.Click("Send"); err != nil {
 		t.Fatal(err)
 	}
@@ -77,6 +79,21 @@ func TestWorkspaceStopSurvivesNavigationUntilActualCleanup(t *testing.T) {
 		t.Fatal("actual engine did not start")
 	}
 	waitWorkspace(t, page, tester, func() bool { return !page.busy && page.model.Status == view.Running })
+	windows := &nativeWindows{service: service, pages: map[*NativePage]struct{}{page: {}}}
+	page.problem = windows.activeCloseProblem(page)
+	tester.Frame()
+	if !tester.HasText("还有任务在运行。请先停止任务或等待完成，再关闭最后一个窗口。") || owner.cancels.Load() != 0 {
+		t.Fatal("closing the last window must explain the active task without cancelling it", page.problem)
+	}
+	kittest.Screenshot(t, tester, "close-running")
+	otherPage := NewNativePage(service)
+	windows.pages[otherPage] = struct{}{}
+	if problem := windows.activeCloseProblem(page); problem != "" {
+		t.Fatal("another observer can remain open", problem)
+	}
+	delete(windows.pages, otherPage)
+	page.problem = ""
+	tester.Frame()
 	if err := tester.Click("Stop"); err != nil {
 		t.Fatal(err)
 	}
@@ -84,6 +101,9 @@ func TestWorkspaceStopSurvivesNavigationUntilActualCleanup(t *testing.T) {
 	case <-owner.cleanup:
 	case <-time.After(5 * time.Second):
 		t.Fatal("Stop did not reach actual execution owner")
+	}
+	if problem := windows.activeCloseProblem(page); problem != "正在停止任务，请稍后再关闭窗口。" {
+		t.Fatal("close allowed before cleanup", problem)
 	}
 	page.selectSession(other.ID)
 	waitWorkspace(t, page, tester, func() bool { return page.detail.Session.ID == other.ID && !page.chat.Busy })
@@ -100,6 +120,9 @@ func TestWorkspaceStopSurvivesNavigationUntilActualCleanup(t *testing.T) {
 	}
 	release.Do(func() { close(owner.release) })
 	waitWorkspace(t, page, tester, func() bool { return !service.Runtime.SessionActive(first.ID) && page.model.Status == view.Cancelled })
+	if problem := windows.activeCloseProblem(page); problem != "" {
+		t.Fatal("close blocked after cleanup", problem)
+	}
 	if page.stopRequests[first.ID] != "" || page.model.ActiveRunID != "" {
 		t.Fatal("actual cancellation acknowledgement retained pending execution")
 	}
@@ -255,6 +278,7 @@ func TestWorkspaceAdmissionKeepsEditsMadeAfterSend(t *testing.T) {
 				}
 				page.composerSelections = map[string][]product.ComposerPreparation{session.ID: {selection}}
 			}
+			tester.Frame()
 			wrapped := &workspaceDelayedDetail{ServiceStore: service.Store, entered: make(chan struct{}), release: make(chan struct{})}
 			service.Store = wrapped
 			wrapped.block.Store(true)

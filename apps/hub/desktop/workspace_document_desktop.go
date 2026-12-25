@@ -59,7 +59,7 @@ func (p *NativePage) loadPDFPage(d *workspaceDocumentView, page int) {
 	d.problem = ""
 	go func() {
 		defer cancel()
-		data, count, err := p.Service.ReadWorkspacePDFPage(ctx, d.session, workspacePreviewSelection(&d.source), page)
+		data, count, err := p.api().ReadWorkspacePDFPage(ctx, d.session, workspacePreviewSelection(&d.source), page)
 		var bitmap *ui.Bitmap
 		if err == nil {
 			img, decodeErr := png.Decode(bytes.NewReader(data))
@@ -133,7 +133,7 @@ func (p *NativePage) buildExcelPreview(c *ui.Context, x RightPreviewContext) (bo
 		d.cancel = cancel
 		go func() {
 			defer cancel()
-			sheets, err := p.Service.ReadWorkspaceWorkbook(ctx, d.session, workspacePreviewSelection(&d.source))
+			sheets, err := p.api().ReadWorkspaceWorkbook(ctx, d.session, workspacePreviewSelection(&d.source))
 			p.dispatch(func() {
 				if p.resources.document != d {
 					return

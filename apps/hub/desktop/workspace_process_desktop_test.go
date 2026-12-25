@@ -288,7 +288,7 @@ func TestWorkspaceProcessShowsCommittedTimesAndReceipts(t *testing.T) {
 	}
 }
 
-func TestWorkspaceProcessRunningShowsWorkingWithoutTimes(t *testing.T) {
+func TestWorkspaceProcessRunningShowsStepsWithoutTimes(t *testing.T) {
 	p, _, _ := transcriptPageFixture(t, false, false)
 	p.detail.Session.Status = hub.Running
 	user := product.Block{ID: "turn/input", TurnID: "turn", AttemptID: "attempt", Kind: product.BlockKindUser, Text: "检查登录流程", Status: product.BlockStatusCompleted}
@@ -299,10 +299,15 @@ func TestWorkspaceProcessRunningShowsWorkingWithoutTimes(t *testing.T) {
 		blocks[i].AttemptStatus, blocks[i].AttemptSpan = "", product.TimeSpan{Start: 1_000}
 	}
 	rows := projectProcessFixture(p, blocks)
+	shell := workspaceShellTester(p, 1240, 850)
+	if _, ok := shell.Find("Composer activity"); !ok || shell.HasText("正在工作…") {
+		t.Fatal("expected only one working dot", shell.Texts())
+	}
+	saveGitReviewScreenshot(t, shell, "activity.png")
 	tester := processTester(p)
 	connectionClick(t, tester, "Toggle execution process "+rows[1].ID)
 	connectionClick(t, tester, "Toggle process tools "+rows[1].ID+" done")
-	if !tester.HasText("正在工作…") || !tester.HasText("进行中") || !tester.HasText("0.3s") || tester.HasText("工作了") {
+	if !tester.HasText("执行过程") || !tester.HasText("进行中") || !tester.HasText("0.3s") || tester.HasText("工作了") {
 		t.Fatal("running process or its running call shows a time it does not have", tester.Texts())
 	}
 	saveChatScreenshot(t, tester, "process-running-light.png")
@@ -323,7 +328,7 @@ func TestWorkspaceProcessLabelUsesCommittedElapsedOnly(t *testing.T) {
 		{workspaceProcessGroup{status: product.BlockStatusFailed, span: span, timed: true}, "执行失败 · 12s"},
 		{workspaceProcessGroup{status: product.BlockStatusCancelled, span: span, timed: true}, "已停止 · 12s"},
 		{workspaceProcessGroup{status: product.BlockStatusInterrupted}, "执行已中断"},
-		{workspaceProcessGroup{status: product.BlockStatusRunning, span: product.TimeSpan{Start: 1_000}, timed: true}, "正在工作…"},
+		{workspaceProcessGroup{status: product.BlockStatusRunning, span: product.TimeSpan{Start: 1_000}, timed: true}, "执行过程"},
 		{workspaceProcessGroup{status: product.BlockStatusWaiting, span: span, timed: true}, "等待处理"},
 	} {
 		if got := workspaceProcessLabel(&c.group); got != c.want {

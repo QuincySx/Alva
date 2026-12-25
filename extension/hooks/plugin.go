@@ -163,7 +163,15 @@ func (p *Plugin) PrepareTool(ctx context.Context, preparation abi.ToolPreparatio
 	}
 	return abi.ToolPreparation{Arguments: updated}, nil
 }
+
+type serialOwnerKey struct{}
+
 func (p *Plugin) WrapTool(ctx context.Context, execution abi.ToolExecutionContext, call wire.ToolCall, next abi.ToolFunc) (wire.ToolResult, error) {
+	// Hub installs the shared lock middleware outside this wrapper. A nested
+	// synchronous hook must not wait on the same serial lease held by its parent.
+	if p.config.Locks != nil && execution.Scheduling.ExecutionMode == abi.SerialGlobal {
+		ctx = context.WithValue(ctx, serialOwnerKey{}, p)
+	}
 	result, err := next(ctx, execution, call)
 	if err == nil {
 		return result, nil

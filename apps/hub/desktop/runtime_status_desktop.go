@@ -78,7 +78,7 @@ func (p *NativePage) pollRuntimeStatus() {
 	if !v.counting {
 		v.counting = true
 		go func() {
-			n := p.Service.RuntimeCount()
+			n := p.api().RuntimeCount()
 			p.dispatch(func() { v.counting, v.count = false, n })
 		}()
 	}
@@ -93,7 +93,7 @@ func (p *NativePage) refreshRuntimeStatus() {
 	epoch := v.epoch
 	v.loading = true
 	go func() {
-		snapshot, err := p.Service.RuntimeSnapshot(p.ctx)
+		snapshot, err := p.api().RuntimeSnapshot(p.ctx)
 		p.dispatch(func() {
 			if v.epoch != epoch {
 				return
@@ -125,7 +125,7 @@ func (p *NativePage) runtimeAct(kind, id, action, expected string) {
 		v.actionProblem = ""
 	}
 	go func() {
-		target, err := p.Service.RuntimeAction(p.ctx, kind, id, action, expected)
+		target, err := p.api().RuntimeAction(p.ctx, kind, id, action, expected)
 		p.dispatch(func() {
 			if busy {
 				delete(v.stopping, key)
@@ -165,7 +165,7 @@ func (p *NativePage) navigateRuntimeTarget(target product.RuntimeTarget) {
 	switch target.Settings {
 	case "":
 	case "models":
-		if p.Service.Connections != nil {
+		if p.api().Connections() != nil {
 			p.openConnections()
 		}
 		return
@@ -265,7 +265,7 @@ func (p *NativePage) runtimeWorkspaceName(path string) string {
 		return "私有工作区"
 	}
 	clean := filepath.Clean(path)
-	if p.Service.DataDirectory != "" && filepath.Dir(clean) == filepath.Join(p.Service.DataDirectory, "workspaces") {
+	if p.api().DataDirectory() != "" && filepath.Dir(clean) == filepath.Join(p.api().DataDirectory(), "workspaces") {
 		return "私有工作区"
 	}
 	return filepath.Base(clean)
@@ -595,7 +595,7 @@ func (p *NativePage) runtimeSettingsAction(c *ui.Context, kind, id, text, label 
 	if kind == product.RuntimeKindCatalog || kind == product.RuntimeKindDeveloper {
 		action = product.RuntimeActionOpen
 	}
-	runtimeAction(c, "settings-"+kind, text, label, "", false, kind == product.RuntimeKindEngine && p.Service.Connections == nil || kind == product.RuntimeKindCatalog && p.Service.Connections == nil, func() {
+	runtimeAction(c, "settings-"+kind, text, label, "", false, kind == product.RuntimeKindEngine && p.api().Connections() == nil || kind == product.RuntimeKindCatalog && p.api().Connections() == nil, func() {
 		p.runtimeAct(kind, id, action, "")
 	})
 }

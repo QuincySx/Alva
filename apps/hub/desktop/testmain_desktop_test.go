@@ -11,7 +11,7 @@ import (
 )
 
 func TestMain(m *testing.M) {
-	if os.Getenv("ALVA_HTML_SPIKE") != "1" && os.Getenv("ALVA_FILE_VIDEO_TEST") != "1" {
+	if os.Getenv("ALVA_GENUI_DIR") == "" && os.Getenv("ALVA_NATIVE_TABS_DIR") == "" && os.Getenv("ALVA_HTML_SPIKE") != "1" && os.Getenv("ALVA_FILE_VIDEO_TEST") != "1" {
 		os.Exit(m.Run())
 	}
 	// No Dock icon and no activation: the spike's own window shows without

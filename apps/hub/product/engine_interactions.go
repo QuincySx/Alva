@@ -75,33 +75,33 @@ func (s *HubService) PendingEngineInteractions(ctx context.Context, id string) (
 	return result, nil
 }
 
-func (s *HubService) validateEngineInteraction(ctx context.Context, id string, handle EngineInteractionHandle, kind engine.Kind) error {
+func (s *HubService) validateEngineInteraction(ctx context.Context, id string, handle EngineInteractionHandle, kind engine.Kind) (EngineInteraction, error) {
 	if handle.session != id || handle.branch == "" || handle.request == "" || handle.kind != kind || handle.binding.EngineID == "" || handle.binding.EngineID == "alva" || handle.binding.ExecutionID == "" || handle.binding.AttemptID == "" || handle.binding.NativeSessionID == "" {
-		return engine.ErrSessionNotFound
+		return EngineInteraction{}, engine.ErrSessionNotFound
 	}
 	// Re-read product ownership, then compare the original opaque handle against
 	// the live cache. The supplied handle is never replaced by this observation.
 	pending, err := s.PendingEngineInteractions(ctx, id)
 	if err != nil {
-		return err
+		return EngineInteraction{}, err
 	}
 	for _, candidate := range pending {
 		if candidate.Handle == handle {
-			return nil
+			return candidate, nil
 		}
 	}
-	return engine.ErrSessionNotFound
+	return EngineInteraction{}, engine.ErrSessionNotFound
 }
 
 func (s *HubService) RespondEnginePermission(ctx context.Context, id string, handle EngineInteractionHandle, allow bool) error {
-	if err := s.validateEngineInteraction(ctx, id, handle, engine.PermissionRequest); err != nil {
+	if _, err := s.validateEngineInteraction(ctx, id, handle, engine.PermissionRequest); err != nil {
 		return err
 	}
 	return s.Runtime.RespondPermissionBound(ctx, id, handle.binding, handle.request, engine.PermissionDecision{Allow: allow})
 }
 
 func (s *HubService) RespondEngineUserInput(ctx context.Context, id string, handle EngineInteractionHandle, response engine.UserInputResponse) error {
-	if err := s.validateEngineInteraction(ctx, id, handle, engine.UserInputRequested); err != nil {
+	if _, err := s.validateEngineInteraction(ctx, id, handle, engine.UserInputRequested); err != nil {
 		return err
 	}
 	return s.Runtime.RespondUserInputBound(ctx, id, handle.binding, handle.request, response)

@@ -84,7 +84,7 @@ func (p *NativePage) cancelWorkspaceSearchMessages() {
 func (p *NativePage) loadWorkspaceSearchMessages(first bool) {
 	v := &p.search
 	m := &v.messages
-	search := p.Service.Search
+	search := p.api().Search()
 	if search == nil || !p.workspaceSearchValid() || m.query != v.submitted || m.loading || !first && !m.hasMore {
 		return
 	}
@@ -165,7 +165,7 @@ func (p *NativePage) buildWorkspaceSearchMessages(c *ui.Context) {
 		workspaceSearchSection(c, "消息", "Message results")
 	}
 	// An unfinished backfill is said before the hits: older messages may be missing.
-	if progress, problem := p.Service.Search.Progress(); problem != "" {
+	if progress, problem := p.api().Search().Progress(); problem != "" {
 		workspaceSearchStatus(c, "消息索引已暂停，下次打开会继续；较早的消息可能暂时搜不到", "Message index paused")
 	} else if progress.Total > 0 && !progress.Done {
 		percent := progress.Scanned * 100 / progress.Total
@@ -180,7 +180,7 @@ func (p *NativePage) buildWorkspaceSearchMessages(c *ui.Context) {
 			ui.Text(c, m.problem).Label("Message search error").Grow(1).MinWidth(0).
 				FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.Danger)
 			first := !m.retry
-			kit.Button(c, "重试", kit.ButtonProps{Kind: kit.Danger, Key: "message-search-retry", OnClick: func() { p.loadWorkspaceSearchMessages(first) }}).
+			workspaceRetry(c, "message-search-retry", "重试", false, func() { p.loadWorkspaceSearchMessages(first) }).
 				Label("Retry message search")
 		})
 	case m.loading:

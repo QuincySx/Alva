@@ -16,7 +16,7 @@ func (p *NativePage) exportInspector() {
 	id, branch, generation, high, children := p.selected, p.inspectBranch, p.generation, p.inspectPage.HighWater, p.inspectExportChildren
 	path := append([]product.ChildHop(nil), p.inspectPath...)
 	go func() {
-		result, err := p.Service.SaveInspectorBundleAt(p.ctx, id, branch, path, high, children)
+		result, err := p.api().SaveInspectorBundleAt(p.ctx, id, branch, path, high, children)
 		p.dispatch(func() {
 			p.paneBusy = false
 			p.inspectExportBusy = false

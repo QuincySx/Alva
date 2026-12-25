@@ -133,7 +133,7 @@ func (p *NativePage) buildPluginsCategory(c *ui.Context) {
 				p.settingsSwitchRow(c, hub.CapabilitySubagents, "", "原生子 Agent", "允许 Alva 派生子 Agent 分担任务（最多 8 个，并行 2 个），每次派生仍需审批。")
 				kit.Divider(c, false)
 				p.settingsSwitchRow(c, hub.CapabilityMemory, "", "持久记忆", "按工作区保存记忆，同一项目的会话共享；写入仍需审批。")
-				if p.Service.Memory != nil {
+				if p.api().Memory() != nil {
 					workspaceControlAction(c, "settings-open-memory", "管理项目记忆", "database", "secondary", false, p.openProjectMemory).AlignSelf(ui.Start)
 				}
 			})

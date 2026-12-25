@@ -60,7 +60,7 @@ func (p *NativePage) Diagnostic(owner context.Context, enqueue func(func()), cap
 		state := map[string]any{"demo": p.workspaceComposerIsDemo(), "session_id": p.selected, "pane": p.pane, "generation": p.generation, "status": p.model.Status, "active_run_id": p.model.ActiveRunID, "busy": p.busy, "pane_busy": p.paneBusy, "draft_bytes": len(p.model.Draft), "draft_sha256": hex.EncodeToString(hash[:]), "message_rows": len(p.model.Messages), "history_sequence": p.transcript.Last(), "sessions": ids, "pending_approvals": permissions, "pending_questions": questions, "player_busy": p.playerBusy, "gateway_busy": p.gatewayBusy, "can_send": canSend(), "can_stop": p.selected != "" && p.pane == "" && !p.busy && !p.chat.Busy && p.model.ActiveRunID != "" && p.model.Status != chat.Stopping, "has_problem": p.problem != ""}
 		state["can_set_draft"] = canSetDraft()
 		state["gateway_credentials_visible"] = p.pane == "gateway" && p.gatewayCredentialsCurrent()
-		if p.Service.Gateway != nil {
+		if p.api().Gateway() != nil {
 			gateway := p.gatewayStatus
 			state["gateway_generation"] = gateway.Generation
 			state["gateway_running"] = gateway.Running
@@ -71,7 +71,7 @@ func (p *NativePage) Diagnostic(owner context.Context, enqueue func(func()), cap
 		state["current_route_key"] = current
 		state["current_route_available"] = false
 		routes := make([]map[string]any, 0)
-		targets, routeBytes := p.Service.AvailableTargets(), 0
+		targets, routeBytes := p.api().AvailableTargets(), 0
 		for _, target := range targets {
 			key, available := diagnosticRouteKey(target), routeAvailable(target)
 			if key == current {
@@ -134,7 +134,7 @@ func (p *NativePage) Diagnostic(owner context.Context, enqueue func(func()), cap
 			if err := json.Unmarshal(raw, &args); err != nil {
 				return err
 			}
-			rows, _ := workspaceModelRows(p.Service.AvailableTargets(), nil, p.workspaceComposerTarget(), p.Service.NewTaskRoute().Target)
+			rows, _ := workspaceModelRows(p.api().AvailableTargets(), nil, p.workspaceComposerTarget(), p.api().NewTaskRoute().Target)
 			for i := range rows {
 				for j, target := range rows[i].routes {
 					if diagnosticRouteKey(target) != args.RouteKey {
@@ -219,12 +219,12 @@ func (p *NativePage) Diagnostic(owner context.Context, enqueue func(func()), cap
 			case "media":
 				p.openMedia()
 			case "team":
-				if p.Service.Teams == nil {
+				if p.api().Teams() == nil {
 					return errors.New("actual collaboration control is disabled")
 				}
 				p.openTeam()
 			case "automations":
-				if p.Service.Automations == nil {
+				if p.api().Automations() == nil {
 					return errors.New("actual automations control is disabled")
 				}
 				p.openAutomations()

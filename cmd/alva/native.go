@@ -33,6 +33,7 @@ type cliResource interface {
 	CleanupComplete() bool
 }
 type cliNativeConfig struct {
+	Calls                    coding.Calls
 	RunTimeout               time.Duration
 	Model                    abi.LanguageModel
 	Repository               storage.Repository
@@ -248,6 +249,9 @@ func (r *cliNativeRuntime) build(ctx context.Context) (*core.Agent, *durable.Con
 	var childFileTools []abi.Tool
 	if r.config.Model != nil {
 		childFileTools = coding.Install(builder, r.files, guard, refs, log.ID())
+		if err := r.config.Calls.Install(builder, guard, childFileTools); err != nil {
+			return nil, nil, err
+		}
 	}
 	tools := builder.DeclaredTools()
 	memoryContribution := r.memoryPlugin

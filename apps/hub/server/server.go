@@ -24,15 +24,16 @@ import (
 )
 
 type Server struct {
-	service   *product.HubService
-	config    Config
-	access    *loopback.Gate
-	requests  chan struct{}
-	uploads   chan struct{}
-	streams   chan struct{}
-	exports   chan struct{}
-	done      chan struct{}
-	closeOnce sync.Once
+	invitation invitation
+	service    *product.HubService
+	config     Config
+	access     *loopback.Gate
+	requests   chan struct{}
+	uploads    chan struct{}
+	streams    chan struct{}
+	exports    chan struct{}
+	done       chan struct{}
+	closeOnce  sync.Once
 	// Freeze the explicit routes at assembly, rather than accepting fabricated
 	// model/account/billing labels that happen to use an installed engine name.
 	targets []hub.Target
@@ -61,16 +62,15 @@ func New(service *product.HubService, config Config) (*Server, error) {
 
 // Close stops transport admission and observers, never the shared runtime.
 // The application owner separately closes bootstrap.Application after draining HTTP.
-func (s *Server) Close() error { s.closeOnce.Do(func() { close(s.done) }); return nil }
+func (s *Server) Close() error {
+	s.closeOnce.Do(func() { close(s.done); s.invitation.close() })
+	return nil
+}
 
 // Program routes remain frozen at server assembly. Explicitly saved native
 // connections publish their committed routes through the same product owner.
 func (s *Server) availableTargets() []hub.Target {
-	targets := append([]hub.Target(nil), s.targets...)
-	if s.service.Connections != nil {
-		targets = append(targets, s.service.Connections.Targets()...)
-	}
-	return targets
+	return s.service.RoutesWithBase(s.targets)
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -207,14 +207,23 @@ func (s *Server) sessions(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		var value struct {
-			Title     string `json:"title"`
-			Prompt    string `json:"prompt"`
-			Workspace string `json:"workspace"`
+			Target    *hub.Target `json:"target,omitempty"`
+			Title     string      `json:"title"`
+			Prompt    string      `json:"prompt"`
+			Workspace string      `json:"workspace"`
 		}
 		if !decode(w, r, &value, 64<<10) {
 			return
 		}
-		result, err := s.service.Create(r.Context(), product.SessionTitle(value.Title, value.Prompt), value.Workspace)
+		var target hub.Target
+		if value.Target != nil {
+			if s.config.Workspace == nil || !s.targetAllowed(*value.Target) {
+				fail(w, 400)
+				return
+			}
+			target = *value.Target
+		}
+		result, err := s.service.CreateWithRoute(r.Context(), product.SessionTitle(value.Title, value.Prompt), value.Workspace, target)
 		if err != nil {
 			operationError(w, err)
 			return

@@ -28,7 +28,7 @@ func (p *NativePage) openToolDiff(binding workspaceTranscriptBinding, rowID stri
 	if !shown || !known || current != tool || !located || block.Tool.Kind != engine.ToolEdit {
 		return
 	}
-	if p.Service.WorkspaceViews == nil {
+	if p.api().WorkspaceViews() == nil {
 		p.problem = "工作区资料面板不可用。"
 		return
 	}
@@ -224,7 +224,10 @@ func (p *NativePage) buildWorkspaceToolDiff(c *ui.Context, tab *hub.WorkspaceTab
 			default:
 				if p.resources.toolDiff == nil {
 					p.resources.toolDiff = workspaceToolDiffState(diff)
+					p.resources.toolDiff.Old.SetLanguage(workspaceSourceLanguage(filePath, diff.Old))
+					p.resources.toolDiff.New.SetLanguage(workspaceSourceLanguage(filePath, diff.New))
 				}
+				p.resources.toolDiff.Theme = p.codeStyle(c)
 				ui.Column(c.Key("tool-diff-view")).Label("Tool diff view").Grow(1).MinHeight(0).FillWidth().Radius(8).Border(1, c.Theme().Border).Clip().Children(func() {
 					editor.DiffView(c, p.resources.toolDiff).FillWidth().Grow(1)
 				})

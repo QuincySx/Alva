@@ -127,7 +127,7 @@ func mergeWorkspaceDraftText(base, text string) (string, bool) {
 }
 
 func (p *NativePage) markWorkspaceDraftEdited() {
-	if p.Service.ComposerDrafts == nil || p.workspaceDeveloperEmpty() {
+	if p.api().ComposerDrafts() == nil || p.workspaceDeveloperEmpty() {
 		return
 	}
 	e := p.workspaceDraftEntry(p.workspaceComposerDraftScope())
@@ -141,7 +141,7 @@ func (p *NativePage) markWorkspaceDraftEdited() {
 }
 
 func (p *NativePage) loadWorkspaceDraft() {
-	if p.Service.ComposerDrafts == nil || p.workspaceDeveloperEmpty() {
+	if p.api().ComposerDrafts() == nil || p.workspaceDeveloperEmpty() {
 		return
 	}
 	scope := p.workspaceComposerDraftScope()
@@ -173,14 +173,14 @@ func (p *NativePage) readWorkspaceDraft(scope hub.ComposerDraftScope, replace bo
 	version := e.version
 	ctx := p.ctx
 	go func() {
-		value, err := p.Service.ComposerDrafts.Read(ctx, scope)
+		value, err := p.api().ComposerDrafts().Read(ctx, scope)
 		var files []product.ComposerFileSelection
 		var records map[string]hub.ComposerFile
 		if err == nil {
-			files, records, err = p.Service.RestoreComposerFileSelections(ctx, value)
+			files, records, err = p.api().RestoreComposerFileSelections(ctx, value)
 		}
 		if err == nil && value.PendingSessionID != "" {
-			_, err = p.Service.Conversations.Detail(ctx, value.PendingSessionID)
+			_, err = p.api().Conversations().Detail(ctx, value.PendingSessionID)
 		}
 		p.dispatch(func() {
 			e.loading = false
@@ -297,7 +297,7 @@ func (p *NativePage) applyWorkspaceLocalDraft(scope hub.ComposerDraftScope, valu
 }
 
 func (p *NativePage) observeWorkspaceDraft() {
-	if p.Service.ComposerDrafts == nil || p.workspaceDeveloperEmpty() {
+	if p.api().ComposerDrafts() == nil || p.workspaceDeveloperEmpty() {
 		return
 	}
 	scope := p.workspaceComposerDraftScope()
@@ -311,7 +311,7 @@ func (p *NativePage) observeWorkspaceDraft() {
 		p.markWorkspaceDraftEdited()
 	}
 	if !e.saving && !e.loading {
-		if current, ok := p.Service.ComposerDrafts.Snapshot(scope); ok && current.Revision > e.committed.Revision {
+		if current, ok := p.api().ComposerDrafts().Snapshot(scope); ok && current.Revision > e.committed.Revision {
 			if e.dirty {
 				e.conflict, e.problem = true, "另一窗口已保存新草稿；当前输入已保留。"
 			} else {
@@ -341,7 +341,7 @@ func (p *NativePage) startWorkspaceDraftSave(scope hub.ComposerDraftScope) {
 	expected := e.committed.Revision
 	ctx := p.ctx
 	go func() {
-		value, err := p.Service.ComposerDrafts.Save(ctx, request.value, expected)
+		value, err := p.api().ComposerDrafts().Save(ctx, request.value, expected)
 		p.dispatch(func() {
 			e.saving = false
 			if err != nil {
@@ -373,7 +373,7 @@ func (p *NativePage) startWorkspaceDraftSave(scope hub.ComposerDraftScope) {
 }
 
 func (p *NativePage) flushWorkspaceDraft() {
-	if p.Service.ComposerDrafts == nil || p.workspaceDeveloperEmpty() {
+	if p.api().ComposerDrafts() == nil || p.workspaceDeveloperEmpty() {
 		return
 	}
 	scope := p.workspaceComposerDraftScope()
@@ -387,7 +387,7 @@ func (p *NativePage) flushWorkspaceDraft() {
 }
 
 func (p *NativePage) prepareWorkspaceDraftSubmission(after func(workspaceDraftSubmission)) {
-	if p.Service.ComposerDrafts == nil {
+	if p.api().ComposerDrafts() == nil {
 		after(workspaceDraftSubmission{})
 		return
 	}
@@ -416,7 +416,7 @@ func (p *NativePage) prepareWorkspaceDraftSubmission(after func(workspaceDraftSu
 }
 
 func (p *NativePage) finishWorkspaceDraftSubmission(token workspaceDraftSubmission) bool {
-	if !token.valid || p.Service.ComposerDrafts == nil {
+	if !token.valid || p.api().ComposerDrafts() == nil {
 		return false
 	}
 	e := p.workspaceDraftEntry(token.scope)
@@ -425,13 +425,13 @@ func (p *NativePage) finishWorkspaceDraftSubmission(token workspaceDraftSubmissi
 			p.markWorkspaceDraftEdited()
 		}
 	}
-	if value, ok := p.Service.ComposerDrafts.Snapshot(token.scope); ok && value.Revision >= e.committed.Revision {
+	if value, ok := p.api().ComposerDrafts().Snapshot(token.scope); ok && value.Revision >= e.committed.Revision {
 		e.committed = value
 	}
 	if token.homeRevision != 0 {
 		homeScope := token.homeScope
 		if home := p.durableDrafts.entries[homeScope]; home != nil {
-			if current, ok := p.Service.ComposerDrafts.Snapshot(homeScope); ok && current.Revision > home.committed.Revision && current.PendingSessionID == "" && !home.dirty {
+			if current, ok := p.api().ComposerDrafts().Snapshot(homeScope); ok && current.Revision > home.committed.Revision && current.PendingSessionID == "" && !home.dirty {
 				home.committed, home.local = current, hub.CloneComposerDraft(current)
 				p.applyWorkspaceLocalDraft(homeScope, current, []product.ComposerFileSelection{}, nil)
 			}
@@ -451,7 +451,7 @@ func (p *NativePage) finishWorkspaceDraftSubmission(token workspaceDraftSubmissi
 }
 
 func (p *NativePage) guardWorkspaceDraftClose(event *mygo.CloseEvent) bool {
-	if p.Service.ComposerDrafts == nil {
+	if p.api().ComposerDrafts() == nil {
 		return false
 	}
 	p.flushWorkspaceDraft()
@@ -466,7 +466,7 @@ func (p *NativePage) guardWorkspaceDraftClose(event *mygo.CloseEvent) bool {
 }
 
 func (p *NativePage) buildWorkspaceDraftNotice(c *ui.Context) {
-	if p.Service.ComposerDrafts == nil {
+	if p.api().ComposerDrafts() == nil {
 		return
 	}
 	scope := p.workspaceComposerDraftScope()
@@ -486,7 +486,7 @@ func (p *NativePage) buildWorkspaceDraftNotice(c *ui.Context) {
 				e.loading = true
 				ctx := p.ctx
 				go func() {
-					current, err := p.Service.ComposerDrafts.Read(ctx, scope)
+					current, err := p.api().ComposerDrafts().Read(ctx, scope)
 					p.dispatch(func() {
 						e.loading = false
 						if err != nil {
@@ -514,10 +514,10 @@ func (p *NativePage) restoreWorkspacePendingSession(home hub.ComposerDraft, file
 	version := e.version
 	ctx := p.ctx
 	go func() {
-		value, err := p.Service.ComposerDrafts.Read(ctx, scope)
+		value, err := p.api().ComposerDrafts().Read(ctx, scope)
 		restoredFiles, restoredRecords := files, records
 		if err == nil && value.Revision != 0 {
-			restoredFiles, restoredRecords, err = p.Service.RestoreComposerFileSelections(ctx, value)
+			restoredFiles, restoredRecords, err = p.api().RestoreComposerFileSelections(ctx, value)
 		}
 		p.dispatch(func() {
 			e.loading = false
@@ -577,7 +577,7 @@ func (p *NativePage) bindWorkspaceCreatedDraft(id string, bound hub.ComposerDraf
 }
 
 func (p *NativePage) workspaceLinkedHomeRevision(id string, session hub.ComposerDraft) uint64 {
-	home, ok := p.Service.ComposerDrafts.Snapshot(p.workspaceLinkedHomeScope(id))
+	home, ok := p.api().ComposerDrafts().Snapshot(p.workspaceLinkedHomeScope(id))
 	if !ok || home.PendingSessionID != id {
 		return 0
 	}

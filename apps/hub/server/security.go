@@ -2,6 +2,8 @@ package server
 
 import (
 	"errors"
+	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/apps/hub/workbench/relay"
 	"net/http"
 	"time"
 
@@ -9,6 +11,8 @@ import (
 )
 
 type Config struct {
+	Workspace    *relay.Config          `json:"-"`
+	Commands     hub.RemoteCommandStore `json:"-"`
 	Authority    string
 	Token        string `json:"-"`
 	PollInterval time.Duration

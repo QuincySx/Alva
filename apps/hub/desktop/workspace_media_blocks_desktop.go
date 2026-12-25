@@ -102,7 +102,7 @@ func (l *inlineMediaLoad) read(ctx context.Context, p *NativePage, v product.Med
 	var data []byte
 	if v.Path != "" {
 		if l.tab.File == nil {
-			l.tab, l.err = p.Service.WorkspaceFileTab(ctx, l.key.session, v.Path)
+			l.tab, l.err = p.api().WorkspaceFileTab(ctx, l.key.session, v.Path)
 		}
 		if l.err == nil && l.tab.BranchID != l.key.branch {
 			l.err = errors.New("项目分支已切换")
@@ -112,19 +112,19 @@ func (l *inlineMediaLoad) read(ctx context.Context, p *NativePage, v product.Med
 		}
 		selection := workspacePreviewSelection(l.tab.File)
 		if v.Kind == "image" {
-			l.picture, l.err = p.Service.ReadWorkspaceFileImage(ctx, l.key.session, selection)
+			l.picture, l.err = p.api().ReadWorkspaceFileImage(ctx, l.key.session, selection)
 			return
 		}
 		if play {
-			data, l.err = p.Service.ReadWorkspaceMedia(ctx, l.key.session, selection)
+			data, l.err = p.api().ReadWorkspaceMedia(ctx, l.key.session, selection)
 		}
 	} else {
 		l.tab = hub.WorkspaceTab{Kind: "artifact", Title: v.Title, URI: v.URI, BranchID: l.key.branch}
 		if v.Kind == "image" || play {
-			data, l.err = p.Service.ReadMediaArtifact(ctx, l.key.session, l.key.branch, v.URI)
+			data, l.err = p.api().ReadMediaArtifact(ctx, l.key.session, l.key.branch, v.URI)
 		} else {
 			var body product.WorkspaceResourceBody
-			body, l.err = p.Service.ReadWorkspaceArtifact(ctx, l.key.session, l.key.branch, v.URI, 0)
+			body, l.err = p.api().ReadWorkspaceArtifact(ctx, l.key.session, l.key.branch, v.URI, 0)
 			l.tab.Title = body.Title
 		}
 		if l.err == nil && v.Kind == "image" {

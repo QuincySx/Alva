@@ -94,3 +94,30 @@ func TestWorkspaceFileImageFailuresAllowBytesAndRefresh(t *testing.T) {
 		return !p.resources.loading && p.workspaceActiveResource().Kind == "git-file" && tester.HasText("Project image preview")
 	})
 }
+
+func TestWorkspaceFileImageRevisitCache(t *testing.T) {
+	p, s := resourcePageFixture(t)
+	data := projectImageFixture(t)
+	writeResourceFiles(t, s.Workspace, map[string]string{"a.png": string(data), "b.png": string(data)})
+	tester := resourceTester(p, 960, 680)
+	settleResource(t, p, tester, func() bool { return p.workspaceResourceSession().loaded })
+	openWorkspaceFilesForTest(t, p, tester)
+	settleResource(t, p, tester, func() bool { return resourceFilesCount(p) == 2 })
+	show := func(name string) *ui.Bitmap {
+		connectionClick(t, tester, "Open resource "+name)
+		settleResource(t, p, tester, func() bool {
+			return !p.resources.loading && p.resources.fileImage.source.Path == name && p.resources.fileImage.bitmap != nil
+		})
+		return p.resources.fileImage.bitmap
+	}
+	first := show("a.png")
+	show("b.png")
+	if show("a.png") != first {
+		t.Fatal("decoded unchanged image twice")
+	}
+	show("b.png")
+	writeResourceFiles(t, s.Workspace, map[string]string{"a.png": string(data) + " "})
+	if show("a.png") == first {
+		t.Fatal("reused another revision")
+	}
+}

@@ -45,8 +45,11 @@ type WorkspaceFeaturesView struct {
 	GitState   string
 	GitProblem string
 	// ActiveGit is the Git executable serving this process; empty means none.
-	ActiveGit   string
-	TurnChanges string
+	ActiveGit string
+	// PendingRestart is true when the persisted Git choice differs from the
+	// runtime Git owner serving this process and awaits a backend restart.
+	PendingRestart bool
+	TurnChanges    string
 }
 
 type WorkspaceFeaturesOptions struct {
@@ -115,8 +118,10 @@ func (s *WorkspaceFeaturesService) Snapshot() WorkspaceFeaturesView {
 		view.GitState, view.GitProblem = GitAccessFailed, o.GitProblem
 	case saved.Enabled():
 		view.GitState = GitAccessRestart
+		view.PendingRestart = true
 	case o.ActiveGit != "":
 		view.GitState = GitAccessStopping
+		view.PendingRestart = true
 	case !s.detected:
 		view.GitState = GitAccessUndetected
 	case s.candidate.Usable():

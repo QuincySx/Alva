@@ -209,7 +209,7 @@ func (p *NativePage) loadRulesProjects() {
 	r.projectsLoading = true
 	epoch, worktrees := r.projectsEpoch, p.rulesWorktrees()
 	go func() {
-		list, err := p.Service.SkillProjects(p.ctx, worktrees, rulesProjectLimit)
+		list, err := p.api().SkillProjects(p.ctx, worktrees, rulesProjectLimit)
 		p.dispatch(func() {
 			if r.projectsEpoch != epoch {
 				return
@@ -246,7 +246,7 @@ func (p *NativePage) loadRulesProject() {
 	r.loading, r.stale = true, false
 	project, epoch := r.project, r.epoch
 	go func() {
-		view, err := p.Service.ProjectSkills(p.ctx, project)
+		view, err := p.api().ProjectSkills(p.ctx, project)
 		p.dispatch(func() {
 			if r.epoch != epoch || r.project != project {
 				return
@@ -309,7 +309,7 @@ func (p *NativePage) rulesMutate(kind, notice string, op func(ctx context.Contex
 func (p *NativePage) archiveRulesSkill(name string) {
 	_, tasks := p.rulesScope()
 	p.rulesMutate("archive", "已停用「"+name+"」并归档，打开它的开关即可恢复。"+tasks+"从下一轮起不再使用它。", func(ctx context.Context, project string) error {
-		_, err := p.Service.ArchiveProjectSkill(ctx, project, name)
+		_, err := p.api().ArchiveProjectSkill(ctx, project, name)
 		return err
 	})
 }
@@ -317,7 +317,7 @@ func (p *NativePage) archiveRulesSkill(name string) {
 func (p *NativePage) restoreRulesSkill(name, receipt string) {
 	_, tasks := p.rulesScope()
 	p.rulesMutate("restore", "已恢复「"+name+"」，"+tasks+"从下一轮起可以使用它。", func(ctx context.Context, project string) error {
-		return p.Service.RestoreProjectSkill(ctx, project, receipt)
+		return p.api().RestoreProjectSkill(ctx, project, receipt)
 	})
 }
 
@@ -327,7 +327,7 @@ func (p *NativePage) saveRulesSkill() {
 	p.rules.form.errors = nil
 	_, tasks := p.rulesScope()
 	p.rulesMutate("save", "已保存「"+strings.TrimSpace(f.name)+"」，"+tasks+"从下一轮起使用新内容。", func(ctx context.Context, project string) error {
-		return p.Service.SaveProjectSkillForm(ctx, project, f.original, form)
+		return p.api().SaveProjectSkillForm(ctx, project, f.original, form)
 	})
 }
 
@@ -352,7 +352,7 @@ func (p *NativePage) editRulesSkill(name string) {
 	token := r.mutation
 	r.busy, r.problem, r.notice, r.failed = "load", "", "", false
 	go func() {
-		form, err := p.Service.ProjectSkillForm(p.ctx, project, name)
+		form, err := p.api().ProjectSkillForm(p.ctx, project, name)
 		p.dispatch(func() {
 			if r.mutation == token {
 				r.busy = ""
@@ -379,11 +379,11 @@ func (p *NativePage) loadRulesTask() {
 	t.session, t.generation, t.loading, t.stale = id, generation, true, false
 	epoch := t.epoch
 	go func() {
-		settings, err := p.Service.SessionSettings(p.ctx, id)
+		settings, err := p.api().SessionSettings(p.ctx, id)
 		var rules []string
 		skills, agents, inspect := 0, 0, ""
 		if err == nil && settings.CompatibilityFile != "" {
-			receipt, inspectErr := p.Service.InspectCompatibility(p.ctx, id, settings.CompatibilityFile)
+			receipt, inspectErr := p.api().InspectCompatibility(p.ctx, id, settings.CompatibilityFile)
 			if inspectErr != nil {
 				inspect = inspectErr.Error()
 			}
@@ -441,7 +441,7 @@ func (p *NativePage) setRulesTaskSkills(enabled bool) {
 		notice = "已开启。下一轮起这个任务会参考项目里的技能。"
 	}
 	p.rulesTaskAction(notice, func(ctx context.Context, id string) error {
-		return p.Service.SetSkillsSwitch(ctx, id, enabled)
+		return p.api().SetSkillsSwitch(ctx, id, enabled)
 	})
 }
 
@@ -453,7 +453,7 @@ func (p *NativePage) setRulesTaskCompatibility(file string) {
 	}
 	p.rules.task.draft = file
 	p.rulesTaskAction(notice, func(ctx context.Context, id string) error {
-		return p.Service.SetCompatibilityFile(ctx, id, file)
+		return p.api().SetCompatibilityFile(ctx, id, file)
 	})
 }
 
@@ -550,7 +550,7 @@ func (p *NativePage) rulesProjectOptions() []kit.Option[string] {
 	}
 	if task != "" && !listed {
 		label := filepath.Base(task) + "（当前任务）"
-		if p.Service.DataDirectory != "" && strings.HasPrefix(task, filepath.Join(p.Service.DataDirectory, "workspaces")+string(filepath.Separator)) {
+		if p.api().DataDirectory() != "" && strings.HasPrefix(task, filepath.Join(p.api().DataDirectory(), "workspaces")+string(filepath.Separator)) {
 			label = "当前任务的私有工作区"
 		}
 		options = append(options, kit.Option[string]{Value: task, Label: label, Description: task})
@@ -651,7 +651,7 @@ func (p *NativePage) buildRulesProject(c *ui.Context) bool {
 						p.startWorkspaceTask()
 						p.chooseWorkspace()
 					}
-					if m.Item("Git 仓库…").Disabled(p.Service.DeveloperWorkspaces == nil || p.busy).Chosen() {
+					if m.Item("Git 仓库…").Disabled(p.api().DeveloperWorkspaces() == nil || p.busy).Chosen() {
 						p.setPane("")
 						p.importWorkspaceDeveloperRepository()
 					}

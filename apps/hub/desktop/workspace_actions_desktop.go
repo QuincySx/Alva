@@ -34,11 +34,22 @@ func (p *NativePage) startWorkspaceTaskInProject(path string) {
 }
 
 func (p *NativePage) sendWorkspaceDraft() {
-	if p.selected == "" && p.Service.ComposerDrafts != nil {
+	if p.selected == "" && p.api().ComposerDrafts() != nil {
 		if p.busy || !p.model.CanSend() || p.workspaceAttachmentProblem() != "" || p.workspaceTargetProblem() != "" {
 			return
 		}
-		p.prepareWorkspaceDraftSubmission(func(draft workspaceDraftSubmission) { p.sendWorkspaceDraftReady(draft) })
+		target, text := p.workspaceComposerTarget(), p.model.Draft
+		p.prepareWorkspaceDraftSubmission(func(draft workspaceDraftSubmission) {
+			// Saving is asynchronous. Never include later keystrokes or
+			// silently submit through a route chosen after Enter.
+			current := p.workspaceComposerTarget()
+			if p.workspaceComposerDraftScope() != draft.scope || p.workspaceDraftEntry(draft.scope).version != draft.version ||
+				p.model.Draft != text || hub.RouteKey(current) != hub.RouteKey(target) || current.ProviderID != target.ProviderID {
+				p.problem = "草稿或模型已更改，请确认后重新发送。"
+				return
+			}
+			p.sendWorkspaceDraftReady(draft)
+		})
 		return
 	}
 	p.sendWorkspaceDraftReady(workspaceDraftSubmission{})
@@ -96,7 +107,7 @@ func (p *NativePage) sendWorkspaceDraftReady(firstDraft workspaceDraftSubmission
 	}
 	tabScope, tabID, tabRevision := p.workspaces.scope, p.workspaces.tabID, p.workspaces.tabs.Revision
 	sourceHome := p.workspaceComposerDraftScope()
-	if tabID != "" && (!firstDraft.valid || p.Service.ConversationTabs == nil) {
+	if tabID != "" && (!firstDraft.valid || p.api().ConversationTabs() == nil) {
 		p.problem = "Worktree 会话需要耐久草稿与首发绑定服务。"
 		return
 	}
@@ -109,29 +120,29 @@ func (p *NativePage) sendWorkspaceDraftReady(firstDraft workspaceDraftSubmission
 		// Home preparations are cold-read again before the first durable Create.
 		// In particular, a project change must not leave a session that can never
 		// accept its Goal, and an external route cannot accept a Plan intent.
-		err := validateWorkspaceHomeSelections(p.ctx, p.Service, workspace, target, selections)
+		err := validateWorkspaceHomeSelections(p.ctx, p.api(), workspace, target, selections)
 		var session hub.Session
 		var boundDraft hub.ComposerDraft
 		var tabAdmission hub.ConversationTabAdmission
 		if err == nil {
 			if tabID != "" {
-				tabAdmission, err = p.Service.ConversationTabs.CreateFirstSession(p.ctx, capturedDraft, title, tabScope, tabID, tabRevision)
+				tabAdmission, err = p.api().ConversationTabs().CreateFirstSession(p.ctx, capturedDraft, title, tabScope, tabID, tabRevision)
 				session, boundDraft = tabAdmission.Session, tabAdmission.Draft
 			} else if firstDraft.valid {
-				session, boundDraft, err = p.Service.CreateComposerSession(p.ctx, capturedDraft, title, workspace)
+				session, boundDraft, err = p.api().CreateComposerSession(p.ctx, capturedDraft, title, workspace)
 			} else {
-				session, err = p.Service.Create(p.ctx, title, workspace)
+				session, err = p.api().Create(p.ctx, title, workspace)
 			}
 		}
-		if err == nil && tabID == "" && hub.RouteKey(target) != hub.RouteKey(p.Service.DefaultTarget) {
-			_, err = p.Service.SwitchTarget(p.ctx, session.ID, target, "Explicit new-task model selection")
+		if err == nil && tabID == "" && hub.RouteKey(target) != hub.RouteKey(p.api().DefaultTarget()) {
+			_, err = p.api().SwitchTarget(p.ctx, session.ID, target, "Explicit new-task model selection")
 		}
 		// A tier choice ends Plan, so it is saved first; Plan keeps the tier.
 		if err == nil && homeExplicit {
-			err = p.Service.SetPermissionPolicy(p.ctx, session.ID, homePolicy, homePolicy == hub.PermissionFull)
+			err = p.api().SetPermissionPolicy(p.ctx, session.ID, homePolicy, homePolicy == hub.PermissionFull)
 		}
 		if err == nil && homePlan {
-			err = p.Service.SetPlanMode(p.ctx, session.ID, true)
+			err = p.api().SetPlanMode(p.ctx, session.ID, true)
 		}
 		var imported []product.DraftReferenceSelection
 		if err == nil {
@@ -228,8 +239,8 @@ func (p *NativePage) sendWorkspaceDraftReady(firstDraft workspaceDraftSubmission
 
 func (p *NativePage) workspaceTargetOptions(target hub.Target) hub.ModelOptions {
 	var options hub.ModelOptions
-	if p.Service.Connections != nil {
-		options = p.Service.Connections.ModelPreference(target).Options
+	if p.api().Connections() != nil {
+		options = p.api().Connections().ModelPreference(target).Options
 	}
 	if p.selected != "" && p.workspaceSessionModelOptionsProblem() == "" {
 		if override, ok := p.sessionModelOptions.value.Options(target); ok {
@@ -250,7 +261,7 @@ func (p *NativePage) workspaceTargetProblem() string {
 	if p.workspaceTargetOptions(target).ValidateTarget(target) != nil {
 		return "这个 Agent 不支持已保存的模型参数，请在参数设置中调整。"
 	}
-	if p.Service.ValidateTarget(target) == nil {
+	if p.api().ValidateTarget(target) == nil {
 		return ""
 	}
 	if _, unavailable := p.workspaceHomeDefaultUnavailable(); unavailable {
@@ -261,7 +272,7 @@ func (p *NativePage) workspaceTargetProblem() string {
 		return "该会话使用的演示模型已移除，请选择一个模型。"
 	}
 	if hub.IsUnconfiguredTarget(target) {
-		if len(p.Service.AvailableTargets()) == 0 {
+		if len(p.api().AvailableTargets()) == 0 {
 			return "还没有可用的模型连接，请先添加模型连接。"
 		}
 		return "请先选择一个模型再发送。"

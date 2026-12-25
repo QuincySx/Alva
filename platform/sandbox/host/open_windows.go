@@ -152,3 +152,8 @@ func nativeOpen(root *os.Root, name string, flags int, mode os.FileMode, noFollo
 	}
 	return file, nil
 }
+
+func singleLink(f *os.File, info os.FileInfo) bool {
+	var st windows.ByHandleFileInformation
+	return windows.GetFileInformationByHandle(windows.Handle(f.Fd()), &st) == nil && st.NumberOfLinks == 1
+}

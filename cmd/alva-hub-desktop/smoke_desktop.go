@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/QuincySx/Alva/apps/hub/workbench/relay"
 	"io"
 	"os"
 	"path/filepath"
@@ -67,7 +68,7 @@ func validateMode(live bool) error {
 	}
 	return nil
 }
-func runDesktop(service *product.HubService, diagnostics *debug.Server) error {
+func runDesktop(service *product.HubService, diagnostics *debug.Server, config relay.Config) error {
 	mygo.App.SetName("ALVAHubSmoke")
 	file, err := os.OpenFile(filepath.Join(service.DataDirectory, "native-window-qa.log"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil {

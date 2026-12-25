@@ -34,7 +34,7 @@ func pendingWorkspaceApprovalKinds(kind string) bool {
 // the settings changed. It runs from the page poll, never from a frame.
 func (p *NativePage) observeMCPApprovalNotice() {
 	n := &p.mcpNotice
-	if p.Service == nil || p.Service.Settings == nil || p.selected == "" || p.selected != p.detail.Session.ID {
+	if p.api().Operations == nil || p.api().Settings() == nil || p.selected == "" || p.selected != p.detail.Session.ID {
 		if n.session != "" {
 			*n = mcpApprovalNotice{}
 		}
@@ -52,7 +52,7 @@ func (p *NativePage) observeMCPApprovalNotice() {
 	n.loading, n.epoch = true, p.settingsForm.epoch
 	session, epoch, generation := p.selected, n.epoch, p.generation
 	go func() {
-		view, err := p.Service.Settings.Load(p.ctx, product.SettingsScope{App: true, SessionID: session})
+		view, err := p.api().Settings().Load(p.ctx, product.SettingsScope{App: true, SessionID: session})
 		p.dispatch(func() {
 			n.loading = false
 			if p.selected != session || p.generation != generation {
@@ -115,7 +115,7 @@ func (p *NativePage) approveMCPPending() {
 	go func() {
 		err := func() error {
 			for _, item := range shown {
-				if _, err := p.Service.Settings.ApproveExact(p.ctx, session, item.Kind, item.Item, item.Fingerprint); err != nil {
+				if _, err := p.api().Settings().ApproveExact(p.ctx, session, item.Kind, item.Item, item.Fingerprint); err != nil {
 					return err
 				}
 			}

@@ -1,8 +1,9 @@
 package projectfiles
 
 import (
+	"context"
 	"path"
-	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -22,24 +23,33 @@ type FileMatch struct {
 // case, as a substring (no subsequence matching): entries whose name holds
 // it first, then those whose path alone does, each group by path.
 func Match(index Index, query string) []FileMatch {
+	return MatchContext(context.Background(), index, query)
+}
+
+// MatchContext discards partial results when a newer query supersedes this one.
+func MatchContext(ctx context.Context, index Index, query string) []FileMatch {
 	if query == "" {
 		return nil
 	}
+	needle := compileQuery(query)
 	var named, pathed []FileMatch
-	for _, entry := range index.Entries {
-		if start, _ := foldIndex(entry.Path, query); start < 0 {
+	for i, entry := range index.Entries {
+		if i%256 == 0 && ctx.Err() != nil {
+			return nil
+		}
+		if start, _ := needle.find(entry.Path); start < 0 {
 			continue
 		}
 		match := FileMatch{IndexEntry: entry}
 		if parent := path.Dir(entry.Path); parent != "." {
 			match.Parent = parent
 		}
-		if start, end := foldIndex(entry.Name, query); start >= 0 {
+		if start, end := needle.find(entry.Name); start >= 0 {
 			match.NameHit, match.NameMatch = [2]int{start, end}, true
 			named = append(named, match)
 			continue
 		}
-		if start, end := foldIndex(match.Parent, query); start >= 0 {
+		if start, end := needle.find(match.Parent); start >= 0 {
 			match.ParentHit = [2]int{start, end}
 		}
 		pathed = append(pathed, match)
@@ -47,24 +57,69 @@ func Match(index Index, query string) []FileMatch {
 	return append(named, pathed...)
 }
 
-// foldIndex returns the byte range of the first place in s holding sub,
-// ignoring case as strings.EqualFold does, or -1, -1.
-func foldIndex(s, sub string) (int, int) {
-	if sub == "" {
-		return -1, -1
+// Match with the same simple Unicode folding as strings.EqualFold. ASCII
+// letters are the smallest members of their fold cycles in uppercase.
+func foldRune(r rune) rune {
+	if r < 128 {
+		if r >= 'a' && r <= 'z' {
+			return r - ('a' - 'A')
+		}
+		return r
 	}
-	runes := utf8.RuneCountInString(sub)
-	for i := 0; i < len(s); {
-		j := i
-		for k := 0; k < runes && j < len(s); k++ {
-			_, size := utf8.DecodeRuneInString(s[j:])
-			j += size
+	// SimpleFold advances in ascending order, wrapping to the smallest rune.
+	for {
+		next := unicode.SimpleFold(r)
+		if next <= r {
+			return next
 		}
-		if strings.EqualFold(s[i:j], sub) {
-			return i, j
+		r = next
+	}
+}
+
+// A single KMP prefix table is shared across all names and paths in a
+// query. A long partial match no longer causes repeated UTF-8 rescans.
+type fileQuery struct {
+	text   []rune
+	prefix []int
+}
+
+func compileQuery(query string) fileQuery {
+	text := []rune(query)
+	q := fileQuery{text, make([]int, len(text))}
+	for i, r := range text {
+		text[i] = foldRune(r)
+		if i > 0 {
+			q.prefix[i] = q.advance(q.prefix[i-1], text[i])
 		}
-		_, size := utf8.DecodeRuneInString(s[i:])
-		i += size
+	}
+	return q
+}
+
+func (q fileQuery) advance(n int, r rune) int {
+	for n > 0 && q.text[n] != r {
+		n = q.prefix[n-1]
+	}
+	if q.text[n] == r {
+		n++
+	}
+	return n
+}
+
+func (q fileQuery) find(s string) (int, int) {
+	n := 0
+	for i, r := range s {
+		n = q.advance(n, foldRune(r))
+		if n == len(q.text) {
+			// Highlight offsets are in the original bytes. Fold-equivalent
+			// characters can have different widths (e.g. K and K).
+			_, width := utf8.DecodeRuneInString(s[i:])
+			start := i
+			for range n - 1 {
+				_, size := utf8.DecodeLastRuneInString(s[:start])
+				start -= size
+			}
+			return start, i + width
+		}
 	}
 	return -1, -1
 }

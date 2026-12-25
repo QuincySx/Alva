@@ -8,13 +8,13 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
 
 	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/apps/hub/internal/clipath"
 )
 
 // Environment is everything detection consults. Tests replace each field;
@@ -47,34 +47,6 @@ func CurrentEnvironment() Environment {
 		shell = "/bin/zsh"
 	}
 	return Environment{Home: home, ProcessPath: os.Getenv("PATH"), Shell: shell}
-}
-
-// defaultKnownDirectories are common install locations of npm/mise/asdf/nvm
-// /Homebrew CLIs and the node they need, after the user's own login PATH.
-func defaultKnownDirectories(home string) []string {
-	dirs := []string{filepath.Join(home, ".local", "bin"), filepath.Join(home, ".agy", "bin")}
-	if runtime.GOOS == "windows" {
-		if localAppData := os.Getenv("LOCALAPPDATA"); localAppData != "" {
-			dirs = append(dirs, filepath.Join(localAppData, "agy", "bin"))
-		}
-	}
-	for _, pattern := range []string{
-		filepath.Join(home, ".local", "share", "mise", "installs", "*", "latest", "node_modules", ".bin"),
-		filepath.Join(home, ".local", "share", "mise", "installs", "*", "latest", "bin"),
-		filepath.Join(home, ".nvm", "versions", "node", "*", "bin"),
-	} {
-		matches, _ := filepath.Glob(pattern)
-		slices.Sort(matches)
-		dirs = append(dirs, matches...)
-	}
-	return append(dirs,
-		filepath.Join(home, ".local", "share", "mise", "shims"),
-		filepath.Join(home, ".asdf", "shims"),
-		filepath.Join(home, ".volta", "bin"),
-		filepath.Join(home, ".bun", "bin"),
-		filepath.Join(home, ".npm-global", "bin"),
-		filepath.Join(home, "Library", "pnpm"),
-		"/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin")
 }
 
 const pathBegin, pathEnd = "__ALVA_LOGIN_PATH_BEGIN__", "__ALVA_LOGIN_PATH_END__"
@@ -176,7 +148,7 @@ func probe(ctx context.Context, env Environment, dirs []string, v hub.EngineSpec
 	result := hub.LocalEngineCandidate{Vendor: v.ID, Name: v.Name, Command: command}
 	// The CLI's own directory comes first (its bundled node, if any), then the
 	// same search directories, so a node script finds node like in a terminal.
-	path := strings.Join(unique(append([]string{filepath.Dir(command)}, dirs...)), string(os.PathListSeparator))
+	path := strings.Join(clipath.Unique(append([]string{filepath.Dir(command)}, dirs...)), string(os.PathListSeparator))
 	if !hub.ValidLocalPath(path) {
 		result.Problem = "无法确定运行所需的 PATH"
 		return result
@@ -270,36 +242,18 @@ func searchDirectories(ctx context.Context, env Environment) []string {
 	dirs = append(dirs, filepath.SplitList(env.ProcessPath)...)
 	known := env.KnownDirectories
 	if known == nil {
-		known = defaultKnownDirectories
+		known = clipath.KnownDirectories
 	}
 	if filepath.IsAbs(env.Home) {
 		dirs = append(dirs, known(env.Home)...)
 	}
 	var existing []string
-	for _, dir := range unique(dirs) {
+	for _, dir := range clipath.Unique(dirs) {
 		if info, err := os.Stat(dir); err == nil && info.IsDir() {
 			existing = append(existing, dir)
 		}
 	}
 	return existing
-}
-
-// unique keeps the first absolute occurrence of each directory and drops
-// entries that could not survive a PATH round trip.
-func unique(dirs []string) []string {
-	seen := make(map[string]bool, len(dirs))
-	var out []string
-	for _, dir := range dirs {
-		if dir == "" || !filepath.IsAbs(dir) || strings.ContainsAny(dir, string(os.PathListSeparator)+"\x00\r\n") {
-			continue
-		}
-		dir = filepath.Clean(dir)
-		if !seen[dir] {
-			seen[dir] = true
-			out = append(out, dir)
-		}
-	}
-	return out
 }
 
 func lookPath(dirs []string, binary string) string {

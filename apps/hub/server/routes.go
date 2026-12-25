@@ -21,6 +21,8 @@ func (s *Server) sessionRoute(w http.ResponseWriter, r *http.Request, id, route 
 		return
 	}
 	switch route {
+	case "share":
+		s.workspaceShare(w, r, id)
 	case "waits", "waits-enabled", "wait-resolve", "wait-resume", "wait-abandon":
 		s.waits(w, r, id, route)
 	case "inspector-bundle":
@@ -47,7 +49,7 @@ func (s *Server) sessionRoute(w http.ResponseWriter, r *http.Request, id, route 
 			fail(w, 400)
 			return
 		}
-		start, err := s.service.Turns.Send(r.Context(), id, v.Prompt, v.References)
+		start, err := s.service.Workspace().Send(r.Context(), id, v.Prompt, v.References)
 		if err != nil {
 			operationError(w, err)
 			return
@@ -77,7 +79,7 @@ func (s *Server) sessionRoute(w http.ResponseWriter, r *http.Request, id, route 
 			fail(w, 400)
 			return
 		}
-		executionID, active := s.service.Turns.Active(id)
+		executionID, active := s.service.Workspace().Active(id)
 		respond(w, 200, map[string]any{"execution_id": executionID, "active": active})
 	case "stop":
 		// Stop names the execution the client observed (turns or execution
@@ -100,7 +102,7 @@ func (s *Server) sessionRoute(w http.ResponseWriter, r *http.Request, id, route 
 			fail(w, 400)
 			return
 		}
-		err := s.service.Turns.Stop(r.Context(), id, v.ExecutionID)
+		err := s.service.Workspace().Stop(r.Context(), id, v.ExecutionID)
 		if err != nil {
 			operationError(w, err)
 			return

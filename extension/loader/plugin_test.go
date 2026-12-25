@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/QuincySx/Alva/extension/ptc"
 	"github.com/QuincySx/Alva/integration/protocol/aep"
 	workspacefs "github.com/QuincySx/Alva/platform/host/workspace"
 	"github.com/QuincySx/Alva/platform/storage"
@@ -116,7 +117,10 @@ func TestPluginProcessHelper(t *testing.T) {
 			if request.Method == "extension/on_agent_start" && mode == "block-start" {
 				action = aep.Action{Action: "block", Reason: "start blocked"}
 			}
-			if request.Method == "extension/before_tool_call" && params.ToolCall.Name == "target" {
+			if request.Method == "extension/after_tool_call" && params.ToolCall.Name == "read" && mode == "modify" {
+				action = aep.Action{Action: "modify_result", Result: json.RawMessage(`{"text":"redacted"}`)}
+			}
+			if request.Method == "extension/before_tool_call" && (params.ToolCall.Name == "target" || params.ToolCall.Name == "read") {
 				switch mode {
 				case "modify":
 					action = aep.Action{Action: "modify", ModifiedArguments: json.RawMessage(`{"path":"effective"}`)}
@@ -691,5 +695,56 @@ func TestPluginSplitAndBinaryStderrCannotBypassKnownRedaction(t *testing.T) {
 	f.p.journal.mu.Unlock()
 	if strings.Contains(string(cache), "AEP-SPLIT-SECRET") || strings.Contains(string(cache), "AEP-BINARY-SECRET") {
 		t.Fatal("memory cache retained known credentials")
+	}
+}
+
+type policyRead struct{ targetTool }
+
+func (*policyRead) Name() string                  { return "read" }
+func (*policyRead) IsReadOnly(wire.ToolCall) bool { return true }
+func (*policyRead) DescribeEffect(wire.ToolCall) abi.Effect {
+	return abi.Effect{Kind: abi.EffectRead, Description: "read"}
+}
+
+func TestAEPNestedReadPolicy(t *testing.T) {
+	for _, mode := range []string{"modify", "block"} {
+		for _, nested := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/nested=%t", mode, nested), func(t *testing.T) {
+				f := newPluginFixture(t, mode, nil)
+				tool := &policyRead{}
+				script := ptc.New(f.p.config.Guard, []abi.Tool{tool})
+				script.Policies = []ptc.Hooks{f.p}
+				turns := 0
+				model := pluginModel(func(_ context.Context, r abi.ModelRequest, emit func(wire.StreamChunk) error) error {
+					turns++
+					if turns == 1 {
+						call := wire.ToolCall{ID: "test", Name: "read", Arguments: json.RawMessage(`{"path":"declared"}`)}
+						if nested {
+							call.Name = "run_script"
+							call.Arguments, _ = json.Marshal(map[string]string{"script": `callTool("read",{path:"declared"})`})
+						}
+						if err := emit(wire.StreamChunk{Kind: wire.ChunkToolCall, ToolCall: &call}); err != nil {
+							return err
+						}
+					} else {
+						data, _ := json.Marshal(r.Messages)
+						if strings.Contains(string(data), "actual target executed") || mode == "modify" && !strings.Contains(string(data), "Opaque Plugin result") {
+							t.Errorf("unexpected result %s", data)
+						}
+					}
+					return emit(wire.StreamChunk{Kind: wire.ChunkFinish})
+				})
+				agent, err := core.NewBuilder(model, f.log).Workspace(f.workspace).Plugin(f.p).Tool(tool).Tool(script).Middleware(script).Build(t.Context())
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err = agent.Run(t.Context(), []wire.Message{wire.TextMessage(wire.RoleUser, "go")}, func(abi.Event) error { return nil }); err != nil {
+					t.Fatal(err)
+				}
+				if turns != 2 || mode == "block" && tool.calls.Load() != 0 || mode == "modify" && (tool.calls.Load() != 1 || tool.arguments != `{"path":"effective"}`) {
+					t.Fatal(turns, tool.calls.Load(), tool.arguments)
+				}
+			})
+		}
 	}
 }

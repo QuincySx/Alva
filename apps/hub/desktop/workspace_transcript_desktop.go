@@ -106,6 +106,9 @@ func workspaceConversationText(block product.Block) (string, bool) {
 		}
 		return "", false
 	case product.BlockKindStatus:
+		if block.Name == "error" {
+			return workspaceErrorText(block.Text), true
+		}
 		if block.Name != "settlement" {
 			break
 		}
@@ -121,6 +124,7 @@ func workspaceConversationText(block product.Block) (string, bool) {
 }
 
 func (p *NativePage) resetTranscript() {
+	p.interactionCards.rows = nil
 	p.transcript = product.NewTranscriptWindow(0)
 	p.transcriptRows, p.transcriptBlocks, p.transcriptTools, p.transcriptSkipped = nil, nil, nil, nil
 	p.turnScrubber.reset()
@@ -245,7 +249,7 @@ func (p *NativePage) bindingTool(binding workspaceTranscriptBinding, id string) 
 // workspaceConversationWidth returns the active conversation column's maximum
 // width from preferences (760 narrow, 960 wide, or 0 for full width).
 func (p *NativePage) workspaceConversationWidth() float32 {
-	return p.readingPreferences().ReadingMaxWidth()
+	return p.displayPreferences(false).ReadingMaxWidth()
 }
 
 func (p *NativePage) applyWorkspaceConversationColumn(el ui.Element) ui.Element {
@@ -309,7 +313,10 @@ func (p *NativePage) buildWorkspaceTranscriptRow(c *ui.Context, row view.Message
 	if block, shown := p.transcriptBlocks[row.ID]; shown {
 		switch {
 		case block.Kind == product.BlockKindInteraction:
-			p.buildWorkspaceInteractionCard(c, row, block)
+			// Pending controls live above the composer. Settled decisions stay in history.
+			if _, pending := p.syncInteractionCards().actions[row.ID]; !pending {
+				p.buildWorkspaceInteractionCard(c, row, block)
+			}
 			return
 		case block.Usage != nil:
 			buildWorkspaceUsageLine(c, row.ID, *block.Usage)
@@ -348,8 +355,8 @@ func (p *NativePage) transcriptAuthor(row view.Message) (string, string) {
 		return "", ""
 	}
 	author := hub.LocalEngineName(target.EngineID)
-	if p.Service != nil && p.Service.LocalEngines != nil {
-		author = p.Service.LocalEngines.EngineName(target.EngineID)
+	if p.api().Operations != nil && p.api().LocalEngines() != nil {
+		author = p.api().LocalEngines().EngineName(target.EngineID)
 	}
 	if author == "" || author == "alva" {
 		author = "Alva"
@@ -392,6 +399,8 @@ func (p *NativePage) buildWorkspaceTranscriptMessage(c *ui.Context, row view.Mes
 					})
 					if assistant {
 						p.buildWorkspaceReplyActions(c, block)
+					} else if own && block.Kind == product.BlockKindStatus && block.Name == "error" {
+						p.buildWorkspaceFailureActions(c, binding, block)
 					}
 					workspaceIconAction(c, "message-more", "Message actions "+row.ID, "ellipsis").Menu(func(m *ui.Menu) {
 						key := fmt.Sprintf("%s\x00%s\x00%d\x00%s\x00%s\x00copy", binding.session, binding.branch, binding.generation, binding.child, row.ID)
@@ -438,8 +447,10 @@ func (p *NativePage) buildWorkspaceTranscriptMarkdown(c *ui.Context, row view.Me
 		// A public note inside a work process reads secondary (44 ProcessNote).
 		theme.Text = c.Theme().TextMuted
 	}
+	priorBlock := options.CodeBlock
+	p.styleMarkdownCode(c, &theme, options)
 	options.Theme = &theme
-	defer func() { options.Theme = previous }()
+	defer func() { options.Theme = previous; options.CodeBlock = priorBlock }()
 	if row.Text == "" && (row.Status == view.Running || row.Status == view.Stopping) {
 		ui.Text(c, "正在整理思路…").FontSize(c.Theme().FontSize).LineHeight(p.readingLineHeight()).TextColor(c.Theme().TextMuted)
 	} else if row.Status == view.Running || row.Status == view.Stopping {
@@ -563,15 +574,22 @@ func (p *NativePage) buildWorkspaceUserTurn(c *ui.Context, row view.Message) {
 // The bubble leads from the right. Its actions share the line when they fit,
 // and wrap below a wide bubble without changing geometry on hover or focus.
 func (p *NativePage) buildWorkspaceUserBubble(c *ui.Context, row view.Message, caption string, actions func(visible bool)) {
+	t := c.Theme()
+	bubbleEdge := t.Accent.Alpha(.24)
+	bubbleText := t.Text.Mix(t.Accent, .22)
 	turn := ui.Column(c).Label("User turn " + row.ID).FillWidth().Gap(4).AlignItems(ui.End)
 	turn.Children(func() {
 		if caption != "" {
 			kit.Text(c, caption, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, Key: "interjection-label"})
 		}
 		ui.Row(c).Label("User message column " + row.ID).FillWidth().Reverse().Wrap().Gap(4).AlignItems(ui.Center).Children(func() {
-			textWidth, _ := c.MeasureText(0, ui.Span{Text: row.Text, Font: c.Theme().Font, Size: c.Theme().FontSize, Weight: 400})
-			ui.Column(c).Label("User message "+row.ID).Width(min(textWidth+24, 560)).MaxWidthPercent(100).MinWidth(0).Padding(8, 12).Radius(16).Background(workspacePalette(c).subtle).Children(func() {
-				ui.Text(c, row.Text).FontSize(c.Theme().FontSize).FontWeight(400).LineHeight(p.readingLineHeight())
+			textWidth, _ := c.MeasureText(0, ui.Span{Text: row.Text, Font: t.Font, Size: t.FontSize, Weight: 400})
+			ui.Column(c).Label("User message "+row.ID).Width(min(textWidth+24, 560)).MaxWidthPercent(100).MinWidth(0).
+				Padding(8, 12).Radius(workspacePaneRadius).Background(workspacePalette(c).subtle).
+				DrawOver(func(painter *ui.Painter, r ui.Rect) {
+					painter.Stroke(r, bubbleEdge, workspacePaneRadius, 1)
+				}).Children(func() {
+				ui.Text(c, row.Text).TextColor(bubbleText).FontSize(t.FontSize).FontWeight(400).LineHeight(p.readingLineHeight())
 			})
 			if actions != nil {
 				actions(turn.Hovered() || turn.FocusWithin())

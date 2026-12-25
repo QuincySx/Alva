@@ -150,7 +150,15 @@ func main() {
 			}
 			_ = json.Unmarshal(request.Params["arguments"], &args)
 			if args.Hang {
-				s.call("host/log", map[string]any{"level": "info", "message": "fixture tool entered"})
+				// The owner may cancel as soon as it observes this frame. Use
+				// a JSON-RPC notification so cancellation interrupts the CPU
+				// loop rather than racing a pending callback response on stdin.
+				if err := s.output.Encode(map[string]any{
+					"jsonrpc": "2.0", "method": "host/log",
+					"params": map[string]string{"level": "info", "message": "fixture tool entered"},
+				}); err != nil {
+					panic("notification write failed")
+				}
 				for {
 				}
 			}

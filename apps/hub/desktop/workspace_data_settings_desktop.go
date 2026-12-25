@@ -89,7 +89,7 @@ func (p *NativePage) dataChooseSave(options mygo.SaveDialogOptions) (string, err
 // revealDataDirectory opens the data directory in the file manager. It is an
 // explicit action with no other effect: nothing is created, read or changed.
 func (p *NativePage) revealDataDirectory() {
-	directory := p.Service.DataDirectory
+	directory := p.api().DataDirectory()
 	p.data.revealProblem = ""
 	if directory == "" {
 		return
@@ -103,14 +103,14 @@ func (p *NativePage) revealDataDirectory() {
 // unless asked again.
 func (p *NativePage) measureStorage(force bool) {
 	d := &p.data
-	if p.Service.DataDirectory == "" || d.usageBusy || d.usageReady && !force {
+	if p.api().DataDirectory() == "" || d.usageBusy || d.usageReady && !force {
 		return
 	}
 	d.usageEpoch++
 	epoch := d.usageEpoch
 	d.usageBusy, d.usageProblem = true, ""
 	go func() {
-		usage, err := p.Service.StorageUsage(p.ctx)
+		usage, err := p.api().StorageUsage(p.ctx)
 		p.dispatch(func() {
 			if d.usageEpoch != epoch {
 				return
@@ -140,7 +140,7 @@ func formatBytes(n int64) string {
 
 func (p *NativePage) buildDataDirectoryGroup(c *ui.Context) {
 	settingsGroup(c, "data-directory", "数据目录", "会话、设置、连接密钥和本地记录保存在这里（仅当前用户可读）；MCP 远程授权令牌保存在系统钥匙串。", func() {
-		directory := p.Service.DataDirectory
+		directory := p.api().DataDirectory()
 		if directory == "" {
 			kit.Text(c, "当前应用未声明数据目录。", kit.TextProps{Tone: kit.ToneSecondary, Key: "directory"})
 			return
@@ -160,7 +160,7 @@ func (p *NativePage) buildDataDirectoryGroup(c *ui.Context) {
 }
 
 func (p *NativePage) buildStorageUsageGroup(c *ui.Context) {
-	if p.Service.DataDirectory == "" {
+	if p.api().DataDirectory() == "" {
 		return
 	}
 	d := &p.data
@@ -266,7 +266,7 @@ func (p *NativePage) exportConversations() {
 		path, err := p.dataChooseSave(options)
 		var result product.ConversationExportResult
 		if err == nil && path != "" {
-			result, err = p.Service.ExportConversations(ctx, request, path)
+			result, err = p.api().ExportConversations(ctx, request, path)
 		}
 		p.dispatch(func() {
 			d.exporting, d.exportCancel = false, nil

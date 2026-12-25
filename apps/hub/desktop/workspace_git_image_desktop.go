@@ -6,10 +6,11 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
+	"github.com/QuincySx/Alva/apps/hub/desktopapi"
 	"image"
 
 	"github.com/QuincySx/Alva/apps/hub"
-	"github.com/QuincySx/Alva/apps/hub/product"
+
 	"github.com/QuincySx/Alva/apps/projectfiles"
 	"github.com/QuincySx/Alva/apps/ui/kit"
 	"github.com/QuincySx/Alva/apps/ui/kit/theme"
@@ -24,7 +25,7 @@ type workspaceGitImages struct {
 	highlight             bool
 }
 
-func readWorkspaceGitComparison(ctx context.Context, svc *product.GitReviewService, session string, request hub.GitDiffRequest, cached *workspaceGitImages) (hub.GitFileDiff, *workspaceGitImages, error) {
+func readWorkspaceGitComparison(ctx context.Context, svc desktopapi.GitReviewPort, session string, request hub.GitDiffRequest, cached *workspaceGitImages) (hub.GitFileDiff, *workspaceGitImages, error) {
 	diff, err := svc.Diff(ctx, session, request)
 	if err != nil || diff.Images == nil {
 		return diff, nil, err

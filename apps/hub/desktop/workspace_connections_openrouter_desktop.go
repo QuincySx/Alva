@@ -142,7 +142,7 @@ func (p *NativePage) buildOpenRouterOptions(c *ui.Context, busy bool) {
 // while preserving keys, headers, and ProviderOptions.
 func (p *NativePage) deleteConnectionModel(entry hub.ModelConnection, modelID string) {
 	v := &p.connections
-	if p.Service.Connections == nil || v.connectionWriteBlocked() {
+	if p.api().Connections() == nil || v.connectionWriteBlocked() {
 		return
 	}
 	models := make([]hub.ConnectionModel, 0, len(entry.Models))
@@ -161,7 +161,7 @@ func (p *NativePage) deleteConnectionModel(entry hub.ModelConnection, modelID st
 	}
 	v.saving, v.problem = true, ""
 	go func() {
-		_, err := p.Service.Connections.Save(p.ctx, update)
+		_, err := p.api().Connections().Save(p.ctx, update)
 		p.dispatch(func() {
 			v.saving = false
 			if err != nil {
@@ -177,7 +177,7 @@ func (p *NativePage) deleteConnectionModel(entry hub.ModelConnection, modelID st
 // so users don't have to open the Edit Connection modal just to check status.
 func (p *NativePage) probeSavedConnection(entry hub.ModelConnection) {
 	v := &p.connections
-	if p.Service.Connections == nil || v.connectionWriteBlocked() || v.managerProbeBusy {
+	if p.api().Connections() == nil || v.connectionWriteBlocked() || v.managerProbeBusy {
 		return
 	}
 	draft := hub.ConnectionUpdate{
@@ -189,7 +189,7 @@ func (p *NativePage) probeSavedConnection(entry hub.ModelConnection) {
 	v.managerProbeBusy = true
 	v.managerProbeError = ""
 	go func() {
-		_, err := p.Service.Connections.TestConnection(p.ctx, draft)
+		_, err := p.api().Connections().TestConnection(p.ctx, draft)
 		p.dispatch(func() {
 			v.managerProbeBusy = false
 			if v.managerProbeID != entry.ID {

@@ -129,7 +129,7 @@ func generate(data []byte) ([]byte, error) {
 	var out bytes.Buffer
 	out.WriteString("// Code generated from design.json; DO NOT EDIT. Regenerate with: go generate ./apps/ui/kit/theme\n\n")
 	out.WriteString("package theme\n\nimport \"time\"\n\n")
-	out.WriteString("// Palette is every color role of one appearance, plus its popup shadow.\ntype Palette struct {\n")
+	out.WriteString("// Palette contains the colors and shadows for one appearance.\ntype Palette struct {\n")
 	for _, t := range colors {
 		fmt.Fprintf(&out, "\t%s Color\n", ident(strings.TrimPrefix(t.Name, "color.")))
 	}

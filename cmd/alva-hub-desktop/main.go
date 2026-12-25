@@ -7,6 +7,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/QuincySx/Alva/apps/hub/workbench/relay"
 	"io"
 	"os"
 	"os/signal"
@@ -16,6 +17,8 @@ import (
 
 	"github.com/QuincySx/Alva/apps/debug"
 	bootstrap "github.com/QuincySx/Alva/apps/hub/bootstrap"
+	hubdesktop "github.com/QuincySx/Alva/apps/hub/desktop"
+	"github.com/QuincySx/Alva/cmd/internal/callflags"
 	"github.com/QuincySx/Alva/cmd/internal/cliutil"
 	"github.com/QuincySx/Alva/cmd/internal/hubcli"
 	"github.com/QuincySx/Alva/integration/llm/provider"
@@ -34,12 +37,25 @@ func main() {
 }
 func run() (result error) {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	if productionDesktop && len(os.Args) == 3 && os.Args[1] == "--internal-hub" {
+		defer stop()
+		return hostMode(ctx, os.Args[2])
+	}
 	executable, err := os.Executable()
 	if err != nil {
 		stop()
 		return err
 	}
-	startup, err := prepareDesktopFromExecutable(ctx, executable, os.Args[1:], os.Stdin, os.Stderr)
+	var startup *desktopStartup
+	if productionDesktop {
+		var launch desktopLaunchProfile
+		launch, err = loadDesktopLaunchProfile(executable, os.Args[1:])
+		if err == nil {
+			startup, err = prepareProfile(ctx, launch, os.Stdin, os.Stderr, true)
+		}
+	} else {
+		startup, err = prepareDesktopFromExecutable(ctx, executable, os.Args[1:], os.Stdin, os.Stderr)
+	}
 	startupErr := ctx.Err()
 	// Restore ordinary native event-loop signal behavior after startup instead
 	// of silently consuming termination signals throughout the window lifetime.
@@ -70,22 +86,32 @@ func run() (result error) {
 		}
 		fmt.Fprintln(os.Stderr, "ALVA UI diagnostics:", address)
 	}
-	return runDesktop(startup.application.Service, startup.diagnostics)
+	if startup.host != nil {
+		return hubdesktop.RunClient(startup.host.lease.Client, startup.diagnostics, startup.share)
+	}
+	return runDesktop(startup.application.Service, startup.diagnostics, startup.share)
 }
 
 type desktopStartup struct {
+	host        *hosted
+	share       relay.Config
 	application *bootstrap.Application
 	diagnostics *debug.Server
 	address     string
 }
 
 func (s *desktopStartup) close(ctx context.Context) error {
+	var err error
 	if s.diagnostics != nil {
-		if err := s.diagnostics.Close(ctx); err != nil {
-			return err
-		}
+		err = s.diagnostics.Close(ctx)
 	}
-	return s.application.Close(ctx)
+	if s.host != nil {
+		return errors.Join(err, s.host.close(ctx))
+	}
+	if s.application != nil {
+		err = errors.Join(err, s.application.Close(ctx))
+	}
+	return err
 }
 
 // prepareDesktop owns startup only; it cannot open windows or start Agent work.
@@ -94,17 +120,29 @@ func prepareDesktop(ctx context.Context, args []string, input io.Reader, diagnos
 }
 
 func prepareDesktopProfile(ctx context.Context, launch desktopLaunchProfile, input io.Reader, diagnostic io.Writer) (*desktopStartup, error) {
+	return prepareProfile(ctx, launch, input, diagnostic, false)
+}
+func prepareProfile(ctx context.Context, launch desktopLaunchProfile, input io.Reader, diagnostic io.Writer, managed bool) (*desktopStartup, error) {
 	args := launch.Arguments
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	flags := flag.NewFlagSet("alva-hub-desktop", flag.ContinueOnError)
 	flags.SetOutput(diagnostic)
+	var share relay.Config
+	flags.StringVar(&share.Server, "workspace-relay", "", "HTTPS relay origin for explicit GUI invitations")
+	flags.StringVar(&share.Listen, "workspace-direct", "", "private WSS IP:port for automatic direct/relay switching")
+	flags.StringVar(&share.CertFile, "workspace-cert", "", "private WSS certificate")
+	flags.StringVar(&share.KeyFile, "workspace-key", "", "private WSS key")
+	flags.StringVar(&share.RegistrationFile, "workspace-registration", "", "private relay registration file")
+	flags.StringVar(&share.CAFile, "workspace-ca", "", "private relay CA certificate")
+
 	var debugOptions debug.Options
 	debugOptions.Bind(flags)
 	directory := flags.String("data-dir", "", "explicit owner-only directory for Go product/native databases")
-	var useAppData bool
+	var useAppData, forceLegacyRestart bool
 	if productionDesktop {
+		flags.BoolVar(&forceLegacyRestart, "restart-retained-hub", false, "stop an incompatible legacy Hub, interrupting its tasks and shares")
 		flags.BoolVar(&useAppData, "use-app-data", false, "use the installed app's default per-user data directory; mutually exclusive with --data-dir")
 	}
 	live := flags.Bool("live", false, "optional extra explicit model route for development; saved Connections remain the normal source; no model calls occur before Send")
@@ -128,11 +166,27 @@ func prepareDesktopProfile(ctx context.Context, launch desktopLaunchProfile, inp
 		flags.BoolVar(&gitApproved, "git-host-approved", false, "approve this explicit Git host snapshot; each isolation/adoption still requires its own user action")
 		flags.BoolVar(&turnChanges, "turn-changes", false, "capture bounded workspace bytes before each Turn and allow explicitly reviewed undo; requires Git approval for repositories; keeps savepoints on whatever settings say")
 	}
+	calls := callflags.Register(flags)
 	if err := flags.Parse(args); err != nil {
 		return nil, cliutil.FlagError(err)
 	}
+	if err := calls.Validate(); err != nil {
+		return nil, err
+	}
 	if err := validateMode(*live); err != nil {
 		return nil, err
+	}
+	share.AutoRoute = share.Listen != "" || share.CertFile != "" || share.KeyFile != ""
+	if share.AutoRoute && (share.Server == "" || share.Listen == "" || share.CertFile == "" || share.KeyFile == "") {
+		return nil, errors.New("incomplete workspace direct configuration")
+	}
+	if (share.Server == "") != (share.RegistrationFile == "") || share.Server == "" && share.CAFile != "" {
+		return nil, errors.New("workspace relay requires both origin and registration file")
+	}
+	if share.Server != "" {
+		if _, err := relay.PublicAuthority(share.Server); err != nil {
+			return nil, err
+		}
 	}
 	if flags.NArg() != 0 {
 		return nil, errors.New("positional arguments are not accepted")
@@ -218,7 +272,19 @@ func prepareDesktopProfile(ctx context.Context, launch desktopLaunchProfile, inp
 	if *live {
 		startupKind = provider.Kind(*kind)
 	}
-	application, err := bootstrap.Open(ctx, bootstrap.Config{OpenStores: bootstrap.LocalStores, OpenMemory: bootstrap.LocalMemory, OpenBindings: bootstrap.LocalBindings, DataDirectory: *directory, Demo: !*live && allowDemoFixture, DefaultEngine: defaultEngine, ProviderKind: startupKind, Provider: config, ImageCapable: *imageCapable, External: external, GitExecutable: gitExecutable, GitHostAccessApproved: gitApproved, TurnChanges: turnChanges, LocalEngines: productionDesktop, WorkspaceFeatures: productionDesktop})
+	if managed {
+		// Transport loss is surfaced non-fatally in the desktop UI via
+		// RunClient -> Client.SetLostHandler rather than quitting the app.
+		h, e := startHost(ctx, hostProfile{Calls: *calls, forceLegacyRestart: forceLegacyRestart, Directory: *directory, Engine: defaultEngine, Endpoint: config.Endpoint, Model: config.Model, APIKey: config.APIKey, Kind: startupKind, External: external, Images: *imageCapable, Git: gitExecutable, GitApproved: gitApproved, Changes: turnChanges, Share: share}, nil)
+		if e != nil {
+			if diagnostics != nil {
+				_ = diagnostics.Close(context.Background())
+			}
+			return nil, attributeDataDirectory(e, *directory)
+		}
+		return &desktopStartup{host: h, share: share, diagnostics: diagnostics, address: debugOptions.Address}, nil
+	}
+	application, err := bootstrap.Open(ctx, bootstrap.Config{Calls: *calls, OpenStores: bootstrap.LocalStores, OpenMemory: bootstrap.LocalMemory, OpenBindings: bootstrap.LocalBindings, DataDirectory: *directory, Demo: !*live && allowDemoFixture, DefaultEngine: defaultEngine, ProviderKind: startupKind, Provider: config, ImageCapable: *imageCapable, External: external, GitExecutable: gitExecutable, GitHostAccessApproved: gitApproved, TurnChanges: turnChanges, LocalEngines: productionDesktop, WorkspaceFeatures: productionDesktop})
 	if err != nil {
 		err = attributeDataDirectory(err, *directory)
 		if application != nil {
@@ -231,5 +297,5 @@ func prepareDesktopProfile(ctx context.Context, launch desktopLaunchProfile, inp
 		}
 		return nil, err
 	}
-	return &desktopStartup{application: application, diagnostics: diagnostics, address: debugOptions.Address}, nil
+	return &desktopStartup{share: share, application: application, diagnostics: diagnostics, address: debugOptions.Address}, nil
 }

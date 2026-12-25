@@ -48,6 +48,8 @@ func (d DraftAttachment) DraftSelection() DraftReferenceSelection {
 
 // ServiceStore declares the required product routing capability explicitly;
 // substituting a backend never loses native permission ownership at runtime.
+// Remote-command idempotency persistence belongs to invitation/host assembly
+// (guishare), not product.ServiceStore.
 type ServiceStore interface {
 	hub.Store
 	hub.WaitStore
@@ -55,6 +57,12 @@ type ServiceStore interface {
 	hub.SessionModelOptionsStore
 	hub.PendingStore
 	hub.VersionStore
+}
+
+// RemoteCommands exposes the optional command journal for embedded sharing.
+func (s *HubService) RemoteCommands() hub.RemoteCommandStore {
+	store, _ := s.Store.(hub.RemoteCommandStore)
+	return store
 }
 
 type HubService struct {
@@ -272,8 +280,6 @@ func NewHubServiceWithDependencies(deps HubServiceDependencies) (*HubService, er
 	if deps.WorkspaceMemory != nil {
 		service.Memory = NewWorkspaceMemoryService(service.Conversations, deps.WorkspaceMemory)
 	}
-	// A finished Turn releases its session to the next queued input.
-	runtime.SetExitObserver(service.dispatchAfterExit)
 	if teams, ok := store.(hub.TeamStore); ok {
 		service.Teams = NewTeamCoordinator(teams, runtime)
 	}
@@ -290,15 +296,30 @@ func NewHubServiceWithDependencies(deps HubServiceDependencies) (*HubService, er
 			settings.InstallMCPConnector(deps.MCPConnector)
 		}
 	}
+	// A finished Turn releases its session to the next queued input.
+	// Install only after every fallible constructor step succeeds so a failed
+	// build never mutates runtime.
+	runtime.SetExitObserver(service.dispatchAfterExit)
 	return service, nil
 }
 
 func (s *HubService) Create(ctx context.Context, title, workspace string) (hub.Session, error) {
+	return s.CreateWithRoute(ctx, title, workspace, hub.Target{})
+}
+
+// CreateWithRoute starts an empty GUI session on the explicitly selected
+// engine. No user message or model request is sent by tab creation.
+func (s *HubService) CreateWithRoute(ctx context.Context, title, workspace string, target hub.Target) (hub.Session, error) {
+	if target.EngineID == "" {
+		target = s.newSessionTarget()
+	} else if err := s.ValidateTarget(target); err != nil {
+		return hub.Session{}, err
+	}
 	canonical, err := s.prepareSessionWorkspace(workspace)
 	if err != nil {
 		return hub.Session{}, err
 	}
-	return s.Store.CreateSession(ctx, title, canonical, s.newSessionTarget())
+	return s.Store.CreateSession(ctx, title, canonical, target)
 }
 
 // ActiveBranch resolves only the persisted branch selected by product routing.

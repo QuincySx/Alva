@@ -38,14 +38,17 @@ func TestWorkspaceModelRowWholeSurfaceAndIndependentActions(t *testing.T) {
 				}
 				return r
 			}
+			if menu := rect("Composer menu"); menu.W > 528 || menu.H > 320 {
+				t.Fatal("short list left excess space", menu)
+			}
 			row := rect("Use alva · " + other.ModelID)
 			star := rect("Favorite model: " + other.ModelID)
 			options := rect("Model options: " + other.ModelID)
 			close := func(a, b float32) bool { return math.Abs(float64(a-b)) <= .5 }
-			if !close(row.H, 56) || star.W != 28 || star.H != 28 || options.W != 28 || options.H != 28 ||
+			if !close(row.H, 48) || star.W != 28 || star.H != 28 || options.W != 28 || options.H != 28 ||
 				!close(star.Y+14, row.Y+row.H/2) || !close(options.Y+14, row.Y+row.H/2) ||
 				!close(options.X-star.X-star.W, 8) || !close(row.X+row.W-options.X-options.W, 12) {
-				t.Fatal("row actions do not follow centered32px slots, gap8 and right inset12", row, star, options)
+				t.Fatal("row actions do not follow centered 28px slots, gap8 and right inset12", row, star, options)
 			}
 			assertSurface := func(box ui.Rect, want ui.Color) {
 				t.Helper()
@@ -194,6 +197,16 @@ func TestWorkspaceModelPickerShowsExactConnectionAndLocalAgent(t *testing.T) {
 		}
 	}
 	saveChatScreenshot(t, tester, "02-模型与本机智能体菜单.png")
+	connectionType(t, tester, "Search models", "api")
+	if len(p.composer.modelPicker.visible) != 4 {
+		t.Fatal("API source search did not isolate connections")
+	}
+	connectionClick(t, tester, "Clear model search")
+	tester.Frame()
+	if len(p.composer.modelPicker.visible) != 5 || !tester.Focused("Search models") {
+		t.Fatal("clear should restore results and focus")
+	}
+
 	tester.SetDark(true)
 	saveChatScreenshot(t, tester, "07-深色模型菜单.png")
 	tester.SetDark(false)
@@ -363,6 +376,11 @@ func TestWorkspaceModelPickerVirtualizesLargeCatalogAndHasEmptyStates(t *testing
 		service.Targets = append(service.Targets, target)
 	}
 	connectionClick(t, tester, "Agent and model")
+	menu, ok := tester.Find("Composer menu")
+	if !ok || menu.H > 420 || menu.W > 528 {
+		t.Fatal("large picker outside compact bounds", menu)
+	}
+	saveDefaultModelScreenshot(t, tester, "large.png")
 	if len(p.composer.modelPicker.rows) != 16384 {
 		t.Fatal("catalog was truncated")
 	}
@@ -381,6 +399,9 @@ func TestWorkspaceModelPickerVirtualizesLargeCatalogAndHasEmptyStates(t *testing
 		t.Fatal("Up did not navigate the virtual catalog")
 	}
 	connectionType(t, tester, "Search models", "nothing matches this")
+	if filtered, ok := tester.Find("Composer menu"); !ok || filtered != menu {
+		t.Fatal("search moved the picker", menu, filtered)
+	}
 	if !tester.HasText("没有匹配的模型") || len(p.composer.modelPicker.visible) != 0 {
 		t.Fatal("search miss did not expose an empty result")
 	}

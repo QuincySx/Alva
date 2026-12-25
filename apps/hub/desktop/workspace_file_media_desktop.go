@@ -186,7 +186,7 @@ func (p *NativePage) syncWorkspaceFileMedia() {
 	load := &workspaceFileMediaLoad{key: key, ctx: ctx, cancel: cancel, done: make(chan struct{})}
 	m.load = load
 	go func() {
-		data, err := p.Service.ReadWorkspaceMedia(ctx, key.session, workspacePreviewSelection(&key.source))
+		data, err := p.api().ReadWorkspaceMedia(ctx, key.session, workspacePreviewSelection(&key.source))
 		if err != nil {
 			load.ready.err = err
 		} else {

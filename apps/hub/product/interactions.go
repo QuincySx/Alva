@@ -82,6 +82,8 @@ type InteractionView struct {
 	Name   string
 	Effect engine.Effect
 	Detail string
+	// RawInputDetail marks a local fallback that must never cross a share boundary.
+	RawInputDetail bool `json:"-"`
 	// Question: the questions asked and, once settled, the answers.
 	Questions []InteractionQuestion
 	Answers   []InteractionAnswer
@@ -124,6 +126,7 @@ func permissionView(event engine.Event) *InteractionView {
 	detail := event.Text
 	if detail == "" && event.Display == nil {
 		detail = string(event.Input)
+		v.RawInputDetail = true
 	}
 	v.Detail = v.clip(detail, interactionDetailBytes)
 	return v
@@ -385,6 +388,15 @@ func CombineInteractions(approvals []security.ApprovalRequest, questions []inter
 	return items
 }
 
+// MayHavePendingInteractions is an in-memory polling hint. Shared brokers
+// can include other sessions, so callers must check PendingInteractions for
+// ownership before reporting a waiting state.
+func (s *HubService) MayHavePendingInteractions(id string) bool {
+	return s.Runtime != nil && len(s.Runtime.PendingEngineInteractions(id)) > 0 ||
+		s.Approvals != nil && len(s.Approvals.PendingSnapshot()) > 0 ||
+		s.Questions != nil && len(s.Questions.PendingQuestionsSnapshot()) > 0
+}
+
 // PendingInteractions is the one interaction read over both paths. Each
 // underlying read keeps its own ownership checks.
 func (s *HubService) PendingInteractions(ctx context.Context, id string) ([]Interaction, error) {
@@ -433,16 +445,23 @@ func (s *HubService) RespondInteraction(ctx context.Context, id string, item Int
 		if item.View.Kind == InteractionKindPermission {
 			return s.RespondEnginePermission(ctx, id, item.handle, response.Allow)
 		}
+		// Resolve option indexes and displayed labels strictly against the live
+		// authoritative pending event, never caller-supplied item metadata.
+		pending, err := s.validateEngineInteraction(ctx, id, item.handle, engine.UserInputRequested)
+		if err != nil {
+			return err
+		}
+		authoritative := engineInteraction(pending)
 		answers := make(map[string][]string, len(response.Answers))
 		for question, answer := range response.Answers {
-			indexes, err := item.choiceIndexes(question, answer)
+			indexes, err := authoritative.choiceIndexes(question, answer)
 			if err != nil {
 				return err
 			}
 			switch {
 			case len(indexes) > 0:
 				for _, index := range indexes {
-					answers[question] = append(answers[question], item.labels[question][index])
+					answers[question] = append(answers[question], authoritative.labels[question][index])
 				}
 			case answer.Text != "":
 				answers[question] = []string{answer.Text}

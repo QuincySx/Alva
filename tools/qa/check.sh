@@ -76,8 +76,21 @@ for idx, bucket in enumerate(buckets):
         (out_dir / f"shard_{idx}.regex").write_text("^(" + "|".join(bucket) + ")$")
 PY
 
+  # Respect an explicit CPU budget for concurrent test processes as well
+  # as for the Go scheduler. Keep all six partitions and the same deadlines.
+  local parallel=$shards joined=0
+  if [[ ${GOMAXPROCS:-} =~ ^[1-5]$ ]] && (( GOMAXPROCS < parallel )); then
+    parallel=$GOMAXPROCS
+  fi
   for ((i = 0; i < shards; i++)); do
     [[ -f "$tmp/shard_${i}.regex" ]] || continue
+    if (( ${#pids[@]} - joined >= parallel )); then
+      if ! wait "${pids[$joined]}"; then
+        status=1
+        cat "${logs[$joined]}" >&2
+      fi
+      joined=$((joined + 1))
+    fi
     local regex log
     regex=$(cat "$tmp/shard_${i}.regex")
     log="$tmp/shard_${i}.log"
@@ -86,7 +99,7 @@ PY
     pids+=($!)
   done
 
-  for ((i = 0; i < ${#pids[@]}; i++)); do
+  for ((i = joined; i < ${#pids[@]}; i++)); do
     if ! wait "${pids[$i]}"; then
       status=1
       cat "${logs[$i]}" >&2
@@ -223,6 +236,7 @@ case "$mode" in
   full)
     run_desktop_tests race ./...
     go vet -mod=readonly -tags desktop ./...
+    go test -mod=readonly -vet=all -tags desktop,relaybrowser -run='^$' ./apps/hub/workbench/relay ./cmd/alva-hub-desktop
     python3 -B -m unittest discover -s tools/qa -p 'test_*.py'
     ;;
   smoke)

@@ -167,3 +167,35 @@ func TestInspectorPageCannotRetainAnotherPagesOriginal(t *testing.T) {
 		t.Fatal("fragment was rewritten", got)
 	}
 }
+
+func TestWorkspaceTransferChangesBranchWithoutSending(t *testing.T) {
+	s, _ := connectionsFixture(t)
+	entry, err := s.Connections.Save(t.Context(), hub.ConnectionUpdate{Name: "handoff", Protocol: "openai_chat", Endpoint: "http://127.0.0.1:1/v1/chat/completions", Auth: "none", Enabled: true, Models: []hub.ConnectionModel{{ID: "handoff-model", Enabled: true}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := s.Create(t.Context(), "handoff", t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := s.DefaultTarget
+	other.EngineID = "other-engine"
+	before, err := s.Store.Switch(t.Context(), session.ID, other, "prior agent")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := NewNativePage(s)
+	target := entry.Target(entry.Models[0])
+	tester := workspaceShellTester(p, 1240, 850)
+	p.selectSession(session.ID)
+	waitWorkspace(t, p, tester, func() bool { return !p.busy && !p.polling && p.workspaceSessionModelOptionsProblem() == "" })
+	p.model.Draft = "保留草稿"
+	connectionClick(t, tester, "Hand off to agent")
+	connectionClick(t, tester, "Use "+target.EngineID+" · "+target.ModelID)
+	waitWorkspace(t, p, tester, func() bool {
+		return !p.busy && !p.polling && hub.RouteKey(p.workspaceComposerTarget()) == hub.RouteKey(target)
+	})
+	if p.detail.Session.ActiveBranchID == before.ID || p.selected != session.ID || p.model.Draft != "保留草稿" || s.Runtime.HasActive() {
+		t.Fatal("handoff changed session, submitted or dropped draft")
+	}
+}

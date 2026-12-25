@@ -13,3 +13,5 @@ func nativeOpenFlags(int, bool) (int, error) {
 func nativeOpen(*os.Root, string, int, os.FileMode, bool) (*os.File, error) {
 	return nil, errors.New("secure WASI file adapter unsupported on this host")
 }
+
+func singleLink(f *os.File, info os.FileInfo) bool { return false }

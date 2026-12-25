@@ -531,3 +531,25 @@ func readLinesPage(data []byte, startLine, maxLines int) (string, error) {
 	return fmt.Sprintf("[lines %d..%d of %d; bytes %d..%d of %d; EOF]\n%s",
 		startLine, endLine, totalLines, startByte, endByte, len(data), data[startByte:endByte]), nil
 }
+
+// ScriptValue keeps pagination metadata out of string computations. An
+// unqualified read must never silently hand a truncated file to a script.
+func (t fileTool) ScriptValue(call wire.ToolCall, text string) (any, error) {
+	if t.kind != "read" {
+		if !wire.ValidJSON([]byte(text)) {
+			return nil, errors.New("expected a structured file result")
+		}
+		return json.RawMessage(text), nil
+	}
+	header, page, ok := strings.Cut(text, "\n")
+	if !ok || !(strings.HasPrefix(header, "[bytes ") || strings.HasPrefix(header, "[lines ")) {
+		return nil, errors.New("missing file page metadata")
+	}
+	if !strings.HasSuffix(header, "; EOF]") {
+		args, err := decodeFile(call, t.kind)
+		if err != nil || args.Limit == nil && args.MaxLines == nil {
+			return nil, errors.New("partial read requires an explicit limit or max_lines")
+		}
+	}
+	return page, nil
+}

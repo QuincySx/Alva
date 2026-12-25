@@ -1,0 +1,658 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Alva · 连接 herdr 与终端切换 · 交互原型</title>
+<!-- Inline icon credits from apps/hub/desktop/assets
+ISC License
+
+Copyright (c) 2026 Lucide Icons and Contributors
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+—-
+
+The following Lucide icons are derived from the Feather project:
+
+airplay, alert-circle, alert-octagon, alert-triangle, aperture, arrow-down-circle, arrow-down-left, arrow-down-right, arrow-down, arrow-left-circle, arrow-left, arrow-right-circle, arrow-right, arrow-up-circle, arrow-up-left, arrow-up-right, arrow-up, at-sign, calendar, cast, check, chevron-down, chevron-left, chevron-right, chevron-up, chevrons-down, chevrons-left, chevrons-right, chevrons-up, circle, clipboard, clock, code, columns, command, compass, corner-down-left, corner-down-right, corner-left-down, corner-left-up, corner-right-down, corner-right-up, corner-up-left, corner-up-right, crosshair, database, divide-circle, divide-square, dollar-sign, download, external-link, feather, frown, hash, headphones, help-circle, info, italic, key, layout, life-buoy, link-2, link, loader, lock, log-in, log-out, maximize, meh, minimize, minimize-2, minus-circle, minus-square, minus, monitor, moon, more-horizontal, more-vertical, move, music, navigation-2, navigation, octagon, pause-circle, percent, plus-circle, plus-square, plus, power, radio, rss, search, server, share, shopping-bag, sidebar, smartphone, smile, square, table-2, tablet, target, terminal, trash-2, trash, triangle, tv, type, upload, x-circle, x-octagon, x-square, x, zoom-in, zoom-out
+
+The MIT License (MIT) (for the icons listed above)
+
+Copyright (c) 2013-present Cole Bemis
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+MIT License
+
+Copyright (c) 2023 LobeHub
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+—-
+
+pi.svg is derived from makecindy/cindy (commit 942d562edcda5b674b6e8bdf2d8b44973161eacc,
+apps/desktop/src/renderer/components/icons/PiMark.tsx), licensed under the Apache License, Version 2.0.
+-->
+<!-- 设计评审用离线原型。只使用下面的固定样例，不访问主机、账户或终端。 -->
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:var(--foreground,#252733);background:var(--background,#fff);font:13px/1.55 var(--font-sans,-apple-system),BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+button,input,select{color:inherit;font:inherit;min-width:0}button,select{cursor:pointer}
+button{background:none;border:0;display:inline-flex;align-items:center;justify-content:center;gap:7px;white-space:nowrap;min-height:30px;padding:4px 10px;border-radius:8px}
+button:disabled{opacity:.48;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--hi,#6372db);outline-offset:2px}button:active:not(:disabled){filter:brightness(.94)}
+button>*,.static>*{pointer-events:none}
+svg{width:16px;height:16px;flex-shrink:0;vertical-align:middle}
+h1,h2,h3,p{margin:0}strong,h1,h2,h3{font-weight:600}
+.flex,.spread,.row,.bar,.line{display:flex;align-items:center;gap:8px;min-width:0}.spread{justify-content:space-between}.grow{flex:1;min-width:0}.cut{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.stack{display:flex;flex-direction:column;gap:8px;min-width:0}
+.small{font-size:12px}.muted{color:var(--muted-foreground,#727587)}
+.review{padding:14px 1px 10px;gap:6px}.review h1{font-size:17px;letter-spacing:-.3px}.review p{font-size:12px;color:var(--muted-foreground,#737689);margin-top:3px}
+.review button:hover,.demo button:hover{color:var(--accent-foreground,#2f3244);background:var(--accent,#eef0fb)}
+.demo{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:3px 0 10px}
+.demo button{font-size:12px;padding:4px 10px;color:var(--muted-foreground,#696d80)}
+.demo button.active{background:var(--primary,#454c87);color:var(--primary-foreground,#fff)}
+.demo select{border:1px solid var(--border,#dfe1ec);padding:5px 6px;font-size:12px;border-radius:8px;background:var(--background,#fff);margin-left:auto}
+#app{--bg:#e3e7f7;--side:#eff1fc;--sw:#fff;--sub:#f5f6f8;--hover:#e9ebf0;--ink:#272a34;--mut:#525d7d;--bd:#e2e5eb;--hi:#4d5cce;--soft:#e2e8ff;--brand:#5654d8;--focus:#cacfe6;--card:#fff;--green:#32704f;--warn:#92601d;--red:#ac4050;--float:0 15px 55px -12px #22326838,0 3px 7px -3px #1a205c14;--term:#141827;--tink:#e0e5f6;--tmut:#a0acca;--tblue:#b2baff;--rule:#363e57;--tgreen:#87d5af;--tyellow:#edc38b;--tbg:#22283f;--mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;position:relative;isolation:isolate;background:var(--bg);color:var(--ink);color-scheme:light;min-height:540px;overflow:hidden;border-radius:var(--radius,14px);font-size:13px;container:work / inline-size}
+#app.dark{color-scheme:dark;--bg:#111420;--side:#20263b;--sw:#1c1f26;--sub:#252932;--hover:#2c313c;--ink:#eaecf3;--mut:#b0b9ce;--bd:#303640;--hi:#bac2ff;--soft:#353f79;--brand:#7974f0;--focus:#50566c;--card:#2c303b;--green:#a0cdb3;--warn:#e4c596;--red:#ffa9bc;--float:0 16px 56px -12px #0009}
+#app button:hover:not(:disabled):not(.primary):not(.picked){background-color:var(--hover)}
+.shell{display:grid;grid-template-columns:210px minmax(0,1fr);grid-template-rows:36px minmax(0,1fr);column-gap:8px;height:clamp(564px,59cqw,720px);padding:2px 8px 8px}
+.top{color:var(--mut);padding:0 7px}.tools{justify-content:flex-end;gap:14px}.tools .hi,.hi{color:var(--hi)}.sub{color:var(--mut)}.grid{display:grid;gap:8px}.toph{font-size:13px;font-weight:550;color:var(--ink)}
+.panel{background:var(--sw);border-radius:14px;min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.side{background:var(--side);border:1px solid var(--bd);padding:10px 9px;gap:3px}.side .line{height:29px;padding:0 8px;flex-shrink:0}
+.nav{display:flex;justify-content:flex-start;width:100%;min-height:31px;text-align:left;padding:4px 8px;gap:8px}.nav svg{color:var(--mut)}.nav.picked,.line.picked{color:var(--hi);background:var(--soft)}.picked svg{color:var(--hi)}
+.group{font-size:11px;font-weight:550;color:var(--mut);padding:12px 8px 3px}
+.foot{gap:2px}.switch{font-size:12px;padding:5px 4px;text-align:left;justify-content:flex-start;gap:6px}.switch svg:first-child{color:var(--hi)}
+.icon{min-height:28px;width:28px;padding:3px;flex-shrink:0;color:var(--mut)}.logo{display:grid;place-items:center;background:var(--brand);color:white;width:32px;height:32px;border-radius:8px;flex-shrink:0}.logo svg{width:24px;height:24px}
+.home{align-self:center;width:100%;max-width:808px;padding:24px;margin:auto}
+.home h2{font-size:clamp(20px,2.25cqw,28px);letter-spacing:-.7px}
+.composer{background:var(--card);border:1px solid var(--focus);border-radius:18px;padding:12px;box-shadow:0 4px 18px -4px #39419921;margin-top:17px;color:var(--mut)}.composer .bar{margin-top:35px;gap:11px;font-size:12px}
+.round{width:28px;height:28px;background:var(--soft);border-radius:50%;color:var(--hi);display:grid;place-items:center}
+.suggest{gap:18px;margin:13px 6px;font-size:12px;color:var(--mut)}.suggest svg{width:14px;margin-right:5px;color:var(--hi)}
+.pop{position:absolute;z-index:4;background:var(--sw);padding:6px;bottom:66px;left:16px;width:223px;box-shadow:var(--float);border:1px solid var(--bd);border-radius:13px}
+.dim{position:absolute;inset:0;display:grid;place-items:center;padding:16px;background:rgb(31 41 77 / .17);z-index:5}.dark .dim{background:#02041266}
+.dialog{width:min(434px,100%);min-width:0;background:var(--sw);box-shadow:var(--float);border-radius:16px;overflow:hidden;border:1px solid var(--bd);padding:18px 22px 17px}.dialog:focus{outline:none}
+.dialog h2{font-size:19px;letter-spacing:-.4px;line-height:1.4}.dialog .head{margin-bottom:16px}.head .icon{margin-right:-6px}.dialog .body{display:flex;flex-direction:column;gap:13px}.kicker{font-size:11px;letter-spacing:.35px;font-weight:550;color:var(--mut);margin-bottom:4px}
+.lineart{display:block;width:100%;height:77px;background:var(--side);border-radius:10px;overflow:hidden}
+.steps{display:flex;gap:5px}.steps i{display:block;width:23px;height:3px;border-radius:6px;background:var(--bd)}.steps i.filled{background:var(--brand)}
+.seg{display:flex;align-items:center;gap:2px;padding:3px;background:var(--sub);border-radius:10px}
+.seg button{flex:1;color:var(--mut);font-size:12px;padding:3px 12px;min-height:27px;border-radius:7px}.seg button.picked{color:var(--ink);background:var(--sw);box-shadow:0 1px 4px #1417351a;font-weight:550}.seg.big button{min-height:32px;font-size:13px}
+.dialog footer{display:flex;gap:7px;align-items:center;margin-top:20px;padding-top:14px;border-top:1px solid var(--bd)}.primary{background:var(--brand);color:#fff;font-weight:550;min-height:32px;padding:5px 15px}.primary:hover{filter:brightness(1.07)}.outline{background:var(--sw);border:1px solid var(--bd);min-height:32px;color:var(--ink)}.plain{color:var(--hi);padding:3px 5px;min-height:25px;font-size:12px}
+.field{display:flex;flex-direction:column;gap:6px;min-width:0;flex:1}input.text{background:var(--sw);width:100%;min-width:0;outline-offset:0;border:1px solid var(--focus);padding:6px 10px;border-radius:8px;font-size:13px;line-height:20px}input::placeholder{color:var(--mut);opacity:.75}input[type=checkbox]{accent-color:var(--hi);height:15px;width:15px;margin:0}
+label,.secondaryText{font-size:12px;color:var(--mut)}.checkline{display:flex;align-items:center;gap:7px;cursor:pointer}.notice{font-size:12px;color:var(--mut);line-height:1.65;display:flex;gap:8px;align-items:flex-start}.notice svg{margin-top:2px}
+.sepline{height:1px;background:var(--bd);margin:3px 0}.option{display:flex;text-align:left;min-width:0;width:100%;gap:11px;justify-content:flex-start;align-items:center;border:1px solid var(--bd);border-radius:10px;padding:11px;white-space:normal}
+.option.picked:focus-visible{outline-offset:1px;outline-width:1px}.option.picked{border-color:var(--hi);background:var(--side)}.option strong{font-size:13px}.option small{display:block;font-size:11px;color:var(--mut);margin-top:2px;overflow-wrap:anywhere}
+.radio{height:15px;width:15px;border-radius:100%;border:1px solid var(--mut);flex-shrink:0}.picked .radio{border:4px solid var(--brand);background:white}.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor;flex-shrink:0}
+.green{color:var(--green)}.amber{color:var(--warn)}.bad{color:var(--red)}.note{overflow-wrap:anywhere;background:var(--sub);color:var(--mut);border-radius:8px;padding:9px 11px;font-size:12px}
+.cardicon{width:34px;height:34px;display:grid;place-items:center;flex-shrink:0;background:var(--soft);border-radius:9px;color:var(--hi)}.cardicon svg{width:19px;height:19px}
+.metadata{font-size:12px;display:flex;gap:6px;flex-direction:column}.metadata span:first-child{color:var(--mut)}.metadata .spread{min-height:22px}.mono{font-family:var(--mono)}.warning{color:var(--warn);font-size:12px;overflow-wrap:anywhere}
+
+.workhead{min-height:52px;border-bottom:1px solid var(--bd);padding:0 16px;gap:10px}
+.content{flex:1;min-height:0;overflow:auto;scrollbar-width:thin}.info{padding:26px clamp(18px,4cqw,55px);max-width:830px;margin:0 auto;width:100%}.info h2{font-size:21px;letter-spacing:-.3px;line-height:1.4}.info h3{font-size:14px;margin:22px 0 9px}.log{padding:7px 0;font-size:12px;color:var(--mut)}.log time{min-width:52px;color:var(--mut);font:11px var(--mono)}
+.signal{background:var(--side);border-radius:12px;gap:10px;margin-top:15px;padding:13px 15px;display:flex;align-items:center}
+.info .code{background:var(--sub);padding:13px;border-radius:9px;font:12px/1.8 var(--mono);overflow-wrap:anywhere}
+.status{font-size:11px;display:flex;align-items:center;gap:6px}.msg{padding:8px 14px;font-size:12px;background:var(--sub);display:flex;gap:8px;align-items:center;color:var(--mut)}
+.term,.tty{font-family:var(--mono);font-size:13px;background:var(--term);color:var(--tink);line-height:1.65;min-width:0;overflow-wrap:anywhere}.term{display:flex;flex-direction:column;padding:17px 19px;gap:14px;overflow:auto;flex:1;min-height:0}
+.term .arg{background:var(--tbg);padding:8px 10px;border-radius:6px}.term strong,.tty strong{color:var(--tblue)}.tt-muted{color:var(--tmut)}.term .ok,.tty .ok{color:var(--tgreen)}.wait{color:var(--tyellow)}
+.term input{color:var(--tink);font:inherit;background:none;border:0;outline:0;width:100%;caret-color:var(--tblue)}.term input::placeholder{color:var(--tmut)}.term .entry{border-block:1px solid var(--rule);padding:9px 0;margin-top:auto}.term .entry:focus-within{border-color:var(--tblue)}
+.tty{height:clamp(564px,59cqw,720px);padding:16px 19px;display:flex;flex-direction:column}
+.tty .term{padding:14px 0}.tty .outline{background:var(--tbg);border-color:var(--rule)}.tty .outline svg{color:var(--tblue)}.tty button{color:var(--tblue);min-height:25px;border-radius:3px;font-size:12px;padding:3px 6px}.tty .ttybar{display:flex;gap:16px;font-size:12px;align-items:center;flex-wrap:wrap}.tty .ttybar.headbar{padding-bottom:10px;border-bottom:1px solid var(--rule)}.tty .ttybar.bottom{padding-top:11px;border-top:1px solid var(--rule)}
+#app .tty button:hover{background:var(--tbg);color:white}.tty .ttybar button.picked,.tty .ttybar button:focus-visible{background:var(--tblue);color:var(--term)}
+.ttylist{margin:20px 0 12px;display:grid;gap:3px}.ttyrow{display:grid;grid-template-columns:24% minmax(0,1fr) 85px;width:100%;gap:9px;text-align:left;align-items:center;padding:5px 9px}.ttyrow.picked{background:var(--tbg);color:var(--tink)}.ttybox{padding:13px 16px;border:1px solid var(--rule);border-radius:3px;margin-top:12px;white-space:normal}.tty .shortcut{color:var(--tgreen);margin-right:4px}.tty .ttyMessage{padding:8px;color:var(--tyellow);background:var(--tbg);font-size:12px;margin:9px 0}
+.hint{padding:12px 0;display:flex;gap:10px;align-items:center}.hint button{font-size:12px;color:var(--primary-foreground,#fff);background:var(--primary,#454c87);padding:5px 12px}.hint .small{color:var(--muted-foreground,#727587)}
+details{font-size:12px;color:var(--muted-foreground,#727587);border-top:1px solid var(--border,#e0e3eb);padding:10px 0 6px}summary{cursor:pointer}details .small{margin:8px 0}
+@container work (max-width:900px){
+  .shell{grid-template-columns:174px minmax(0,1fr)}
+  .side{padding-inline:6px}.foot{gap:0}.foot .icon{width:24px}.switch{gap:3px;padding:4px 2px}
+  .info{padding:19px}.workhead{padding:0 10px}.wide{display:none!important}.term,.tty{font-size:12px}.dialog{width:min(410px,100%)}.tty .ttybar{gap:7px}
+}
+@container work (max-width:680px){
+  .shell{display:flex;flex-direction:column;height:580px}.panel{flex:1}.tools,.side{display:none}.top{height:35px;flex-shrink:0}.narrowOnly{display:flex!important}.workhead{flex-wrap:wrap;gap:5px;min-height:50px;padding:6px 10px}.seg button{padding:3px 9px}.home{padding:17px}.mid{display:none!important}.pop{bottom:auto;top:36px;left:8px}.tty{height:580px;padding:12px}.ttyrow{grid-template-columns:25% minmax(0,1fr) 62px;font-size:11px!important}
+}
+@container work (max-width:450px){
+  .dialog{padding:14px}.dim{padding:9px}.dialog .body{gap:10px}.dialog .head{margin-bottom:11px}.dialog footer{gap:4px;margin-top:15px;padding-top:11px}.dialog footer button{padding-inline:8px}.lineart{height:65px}.option{padding:9px;gap:8px}
+  .home h2{font-size:18px}.home .suggest{gap:10px;flex-wrap:wrap}.home .composer .bar{gap:6px}.info{padding:16px}.info h2{font-size:18px}.signal{padding:10px;flex-wrap:wrap}.workhead .status{display:none}.term{padding:14px 12px;gap:11px}.tty{font-size:11px}.ttybox{padding:9px}.tty .ttybar{gap:6px}.tty .ttybar button{font-size:11px}.ttyrow{padding:5px 1px;gap:4px}.smallgone{display:none!important}
+}
+.narrowOnly{display:none}
+.ttyForm{--sw:#141827;--side:#22283f;--sub:#22283f;--hover:#31374a;--ink:#e0e5f6;--mut:#a0acca;--bd:#363e57;--hi:#b2baff;--focus:#65729a;--brand:#6364d6;--soft:#31374a;--green:#87d5af;--warn:#edc38b;color:var(--ink);font-family:var(--mono);background:var(--sw);align-items:center}
+.ttyForm .dialog{width:min(550px,100%);padding:12px 14px;border-color:var(--bd);background:var(--sw);box-shadow:none;border-radius:2px}
+.ttyForm .lineart,.ttyForm .cardicon,.ttyForm .steps{display:none}
+.ttyForm .dialog h2{font-size:15px;color:var(--hi)}.ttyForm .dialog button,.ttyForm .seg,.ttyForm .text,.ttyForm .note{border-radius:2px!important}
+.ttyForm .dialog .kicker::before{content:"◆ ALVA / "}
+.ttyForm .option{padding:7px 12px}.ttyForm .option.picked:before{content:"›";color:var(--hi)}.ttyForm .dialog footer{margin-top:11px}
+.ttyForm .dialog button.primary{background:var(--hi);color:#141827}.ttyForm .dialog button.primary:disabled{opacity:.46}
+.ttyForm .dialog .body{gap:10px}.ttyForm .dialog .head{margin-bottom:11px}
+#app .ttyForm button:hover:not(:disabled):not(.primary):not(.picked){background:#31374a}
+@media(max-width:540px){.review h1{font-size:15px}.demo{gap:3px}.demo button{padding:4px 7px}.demo select{margin-left:0}.review p{font-size:11px}.hint{align-items:flex-start}.hint button{font-size:11px;padding:5px 9px}.review .icon{padding:0}}
+</style>
+</head>
+<body>
+<header class="review spread">
+ <div class="grow"><h1>Alva · 工作台接入</h1><p>交互原型　从首次连接到同一任务下的 CLI / TUI 切换，全部使用模拟数据。</p></div>
+ <div class="flex" id="reviewTools"></div>
+</header>
+<nav class="demo" id="scenarios" aria-label="演示场景"></nav>
+<main id="app" aria-label="Alva 工作台交互预览"></main>
+<div class="hint" id="guide" aria-live="polite"></div>
+<details><summary>当前连接与权限</summary><div id="inspect"></div></details>
+<script>
+/* In-memory scenario model. No storage, shell, network, terminal emulation or real credentials. */
+const rows=[
+ {name:'检查重试逻辑',agent:'Codex',path:'nebula/client',id:'t7',pane:'w1:p2',desc:'等待输入',tone:'amber',job:'检查 API 请求超时后的重试策略。',cmd:'go test ./client -run TestRetry',line:'client/retry.go',out:'3 tests passed',ask:'是否为 429 响应补充测试？'},
+ {name:'构建桌面端',agent:'Claude Code',path:'nebula/desktop',id:'t9',pane:'w1:p4',desc:'运行中',tone:'green',job:'构建桌面客户端并检查资源文件。',cmd:'go build -tags desktop ./cmd/app',line:'desktop/assets.go',out:'Compiling desktop…',ask:'正在打包资源'},
+ {name:'整理接口文档',agent:'pi',path:'atlas/docs',id:'t12',pane:'w2:p1',desc:'已完成',tone:'sub',job:'整理文档中的流式接口参数。',cmd:'git diff --stat',line:'docs/events.md',out:'1 file changed, 12 insertions(+)',ask:'已更新事件字段表'}
+];
+const engine=s=>s.driver==='hc'?'herdr-core':'herdr';
+const host=s=>s.remote?s.target:'本机';
+const terminal=s=>s.driver==='hc'?rows[s.index].id:rows[s.index].pane;
+const identity=s=>host(s)+' / '+engine(s)+' / '+terminal(s);
+const canWrite=s=>s.live&&s.connected&&s.view==='raw'&&!s.lost&&!s.noVT&&!s.stale&&!s.dialog;
+function initial(scenario='first'){
+ let s={scenario,dark:false,driver:'',remote:false,target:'dev@build-box',port:'22',path:'',advanced:false,
+  status:'',saved:false,remember:false,dialog:'where',menu:false,connected:false,live:false,
+  index:0,view:'overview',tty:false,write:false,lost:false,stale:false,busy:false,noVT:false,
+  transcript:false,checked:false,read:false,modalError:'',note:'',last:'',draft:'',count:0,receipts:{}};
+ if(scenario==='remote')s.remote=true;
+ if(scenario==='terminalStart')s.tty=true;
+ if(scenario==='native')Object.assign(s,{dialog:'',tty:true,live:true,view:'raw',draft:'补上 429 用例'});
+ if(['switch','drop','occupied','novt','changed'].includes(scenario)){
+  Object.assign(s,{connected:true,live:true,driver:'hc',dialog:'',read:true,checked:true,saved:true});
+  if(scenario==='switch')s.tty=true;
+  if(scenario==='occupied')Object.assign(s,{view:'raw',driver:'classic',busy:true});
+  if(scenario==='novt')s.noVT=true;
+  if(scenario==='changed')Object.assign(s,{remote:true,stale:true,live:false,lost:true});
+  if(scenario==='drop')Object.assign(s,{remote:true,view:'raw',lost:true,live:false,last:'继续补充用例',count:1,status:'unknown'});
+ }
+ if(scenario==='missing')Object.assign(s,{dialog:'missing',checked:true});
+ if(scenario==='empty')Object.assign(s,{dialog:'empty',driver:'hc',checked:true,read:true});
+ return s;
+}
+function next(prev,act,value){
+ const s={...prev,modalError:'',note:''};
+ const reset=sc=>({...initial(sc),dark:s.dark});
+ const close=()=>{s.dialog='';s.menu=false};
+ const release=()=>{s.write=false;s.draft=''};
+ if(act==='scene')return reset(value);
+ if(s.scenario==='native'&&act==='view'){s.view=value;return s}
+ if(s.scenario==='native'&&act==='nativeSend'&&!s.last&&s.draft.trim()){
+   if(s.draft.trim()==='/tui'){s.view='overview';s.draft='';return s}
+   s.last=s.draft.trim();s.count++;s.draft='';return s
+ }
+ if(act==='restart')return reset(s.scenario);
+ if(act==='theme')return {...prev,dark:!s.dark};
+ if(act==='field')return {...prev,[value.key]:value.text,modalError:''};
+ if(act==='back'){
+  if(s.dialog==='pick'||s.dialog==='empty')s.dialog='choose';
+  else if(['choose','host','missing'].includes(s.dialog))s.dialog='where';
+  else close();
+  return s;
+ }
+ if(act==='dismiss'){if(!s.connected&&s.saved&&s.savedAddress)Object.assign(s,s.savedAddress);close();return s}
+ if(act==='menu'){release();s.menu=!s.menu;return s}
+ if(act==='where'){s.menu=false;s.dialog='where';s.driver='';s.checked=false;s.read=false;s.remember=s.saved;return s}
+ if(act==='location'){if(s.remote!==(value==='remote'))s.path='';s.remote=value==='remote';return s}
+ if(act==='advanced'){s.advanced=!s.advanced;return s}
+ if(act==='check'){
+  if(s.remote&&(!/^(?:[\w.-]+@)?[\w][\w.-]*$/.test(s.target)||!(/^\d+$/.test(s.port)&&+s.port>0&&+s.port<65536))){
+    s.modalError='请填写有效的 SSH 主机和 1–65535 范围内的端口。';return s
+  }
+  if(s.advanced&&s.path&&(!s.path.startsWith('/')||!/(\/hc|\/herdr)$/.test(s.path))){s.modalError='请指定以 /hc 或 /herdr 结尾的绝对路径。';return s}
+  s.driver=s.advanced&&s.path?(s.path.endsWith('/hc')?'hc':'classic'):'';
+  s.checked=!s.remote;s.dialog=s.remote?'host':'choose';return s;
+ }
+ if(act==='acceptHost'&&s.dialog==='host'){s.checked=true;s.dialog='choose';return s}
+ if(act==='driver'&&s.checked){s.driver=value;return s}
+ if(act==='list'&&s.checked&&s.driver){
+  s.read=true;s.index=0;s.dialog='pick';return s
+ }
+ if(act==='select'){s.index=Number(value);return s}
+ if(act==='remember'){s.remember=!s.remember;return s}
+ if(act==='open'&&s.read&&s.dialog==='pick'){
+  close();release();
+  s.savedAddress=s.remember?{remote:s.remote,target:s.target,port:s.port,driver:s.driver,path:s.path,advanced:s.advanced}:null;
+  Object.assign(s,{live:true,connected:true,lost:false,stale:false,
+    transcript:false,view:'raw',saved:s.remember,last:'',count:0,status:'',busy:false,noVT:false,tty:s.scenario==='terminalStart'});return s;
+ }
+ if(act==='task'&&s.live){
+   release();if(s.index!==Number(value)){
+     s.receipts={...s.receipts,[s.index]:{last:s.last,status:s.status,count:s.count,transcript:s.transcript}};
+     s.index=Number(value);
+     Object.assign(s,s.receipts[s.index]||{last:'',status:'',count:0,transcript:false});
+   }
+   s.view='overview';s.menu=false;return s
+ }
+ if(act==='surface'&&s.connected){
+  release();s.tty=!s.tty;close();s.view='overview';return s
+ }
+ if(act==='view'&&s.connected&&s.live){
+  if(value==='raw'&&s.noVT)return s;
+  if(s.view!==value)release();
+  s.view=value;close();return s
+ }
+ if(act==='link'&&s.live&&s.index===0){s.dialog='link';return s}
+ if(act==='consent'&&s.dialog==='link'&&s.live){s.transcript=true;close();return s}
+ if(act==='unlink'){s.transcript=false;return s}
+ if(act==='request'&&canWrite(s)){s.dialog=s.busy?'busy':'grant';return s}
+ if(act==='grant'&&s.dialog==='grant'&&!s.busy){
+  close();if(canWrite(s))s.write=true;return s
+ }
+ if(act==='release'){release();return s}
+ if(act==='send'&&canWrite(s)&&s.write&&s.draft.trim()){
+   s.last=s.draft.trim();s.draft='';s.count++;s.status='sent';return s
+ }
+ if(act==='offline'&&s.live){
+  release();close();s.live=false;s.lost=true;
+  if(s.status==='sent')s.status='unknown';return s
+ }
+ if(act==='retry'&&s.lost&&!s.stale){
+  s.lost=false;s.live=true;close();release();s.view='overview';s.note='已重连 · 当前只读';return s
+ }
+ if(act==='manage'){release();s.menu=false;s.dialog='manage';return s}
+ if(act==='disconnect'){release();s.dialog='disconnect';s.menu=false;return s}
+ if(act==='detach'){
+  return {...reset('first'),dialog:'',savedAddress:s.savedAddress,saved:s.saved,remote:s.remote,target:s.target,port:s.port,
+    driver:s.driver,path:s.path,advanced:s.advanced,note:'已断开工作台'}
+ }
+ if(act==='saved'){
+  s.menu=false;s.dialog='where';s.checked=false;s.read=false;s.remember=true;
+  return s
+ }
+ if(act==='stopUsing'){
+  return {...reset('first'),dialog:'',note:'已移除连接记录'};
+ }
+ if(act==='free'){s.busy=false;close();s.note='其他客户端已释放控制';return s}
+ if(act==='refresh'){s.dialog='pick';s.index=0;return s}
+ return s
+}
+</script>
+<script>
+const icons={
+ "triangle-alert": "<svg aria-hidden=\"true\"\n  class=\"lucide lucide-triangle-alert\"\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"1.75\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n>\n  <path d=\"m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3\" />\n  <path d=\"M12 9v4\" />\n  <path d=\"M12 17h.01\" />\n</svg>",
+ "search": "<svg aria-hidden=\"true\"\n  class=\"lucide lucide-search\"\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"1.75\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n>\n  <path d=\"m21 21-4.34-4.34\" />\n  <circle cx=\"11\" cy=\"11\" r=\"8\" />\n</svg>",
+ "list": "<svg aria-hidden=\"true\"\n  class=\"lucide lucide-list\"\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"1.75\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n>\n  <path d=\"M3 5h.01\" />\n  <path d=\"M3 12h.01\" />\n  <path d=\"M3 19h.01\" />\n  <path d=\"M8 5h13\" />\n  <path d=\"M8 12h13\" />\n  <path d=\"M8 19h13\" />\n</svg>",
+ "target": "<svg aria-hidden=\"true\"\n  class=\"lucide lucide-target\"\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"1.75\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n>\n  <circle cx=\"12\" cy=\"12\" r=\"10\" />\n  <circle cx=\"12\" cy=\"12\" r=\"6\" />\n  <circle cx=\"12\" cy=\"12\" r=\"2\" />\n</svg>",
+ "chevron-down": "<svg aria-hidden=\"true\"\n  class=\"lucide lucide-chevron-down\"\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"1.75\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n>\n  <path d=\"m6 9 6 6 6-6\" />\n</svg>",
+ "panels-top-left": "<svg aria-hidden=\"true\"\n  class=\"lucide lucide-panels-top-left\"\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"1.75\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n>\n  <rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" />\n  <path d=\"M3 9h18\" />\n  <path d=\"M9 21V9\" />\n</svg>",
+ "terminal": "<svg aria-hidden=\"true\"\n  class=\"lucide lucide-terminal\"\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"1.75\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n>\n  <path d=\"M12 19h8\" />\n  <path d=\"m4 17 6-6-6-6\" />\n</svg>",
+ "x": "<svg aria-hidden=\"true\"\n  class=\"lucide lucide-x\"\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"1.75\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n>\n  <path d=\"M18 6 6 18\" />\n  <path d=\"m6 6 12 12\" />\n</svg>",
+ "refresh-cw": "<svg aria-hidden=\"true\"\n  class=\"lucide lucide-refresh-cw\"\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"1.75\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n>\n  <path d=\"M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8\" />\n  <path d=\"M21 3v5h-5\" />\n  <path d=\"M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16\" />\n  <path d=\"M8 16H3v5\" />\n</svg>",
+ "sliders-horizontal": "<svg aria-hidden=\"true\"\n  class=\"lucide lucide-sliders-horizontal\"\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"1.75\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n>\n  <path d=\"M10 5H3\" />\n  <path d=\"M12 19H3\" />\n  <path d=\"M14 3v4\" />\n  <path d=\"M16 17v4\" />\n  <path d=\"M21 12h-9\" />\n  <path d=\"M21 19h-5\" />\n  <path d=\"M21 5h-7\" />\n  <path d=\"M8 10v4\" />\n  <path d=\"M8 12H3\" />\n</svg>",
+ "settings": "<svg aria-hidden=\"true\"\n  class=\"lucide lucide-settings\"\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"1.75\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n>\n  <path d=\"M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915\" />\n  <circle cx=\"12\" cy=\"12\" r=\"3\" />\n</svg>",
+ "shield": "<svg aria-hidden=\"true\"\n  class=\"lucide lucide-shield\"\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"1.75\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n>\n  <path d=\"M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z\" />\n</svg>",
+ "book-open": "<svg aria-hidden=\"true\"\n  class=\"lucide lucide-book-open\"\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"1.75\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n>\n  <path d=\"M12 5v16\" />\n  <path d=\"M20.001 19A2 2 0 0022 17V5a2 2 0 00-1.999-2L16 3.002A5 5 0 0012 5a5 5 0 00-4-2H4a2 2 0 00-2 2v12a2 2 0 001.999 2H8a5 5 0 014 2 5 5 0 014-2z\" />\n</svg>",
+ "plug": "<svg aria-hidden=\"true\"\n  class=\"lucide lucide-plug\"\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"1.75\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n>\n  <path d=\"M12 22v-5\" />\n  <path d=\"M15 8V2\" />\n  <path d=\"M17 8a1 1 0 0 1 1 1v4a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1z\" />\n  <path d=\"M9 8V2\" />\n</svg>",
+ "cpu": "<svg aria-hidden=\"true\"\n  class=\"lucide lucide-cpu\"\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"1.75\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n>\n  <path d=\"M12 20v2\" />\n  <path d=\"M12 2v2\" />\n  <path d=\"M17 20v2\" />\n  <path d=\"M17 2v2\" />\n  <path d=\"M2 12h2\" />\n  <path d=\"M2 17h2\" />\n  <path d=\"M2 7h2\" />\n  <path d=\"M20 12h2\" />\n  <path d=\"M20 17h2\" />\n  <path d=\"M20 7h2\" />\n  <path d=\"M7 20v2\" />\n  <path d=\"M7 2v2\" />\n  <rect x=\"4\" y=\"4\" width=\"16\" height=\"16\" rx=\"2\" />\n  <rect x=\"8\" y=\"8\" width=\"8\" height=\"8\" rx=\"1\" />\n</svg>",
+ "plus": "<svg aria-hidden=\"true\"\n  class=\"lucide lucide-plus\"\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"1.75\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n>\n  <path d=\"M5 12h14\" />\n  <path d=\"M12 5v14\" />\n</svg>",
+ "check": "<svg aria-hidden=\"true\"\n  class=\"lucide lucide-check\"\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"1.75\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n>\n  <path d=\"M20 6 9 17l-5-5\" />\n</svg>",
+ "panel-left": "<svg aria-hidden=\"true\"\n  class=\"lucide lucide-panel-left\"\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"1.75\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n>\n  <rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" />\n  <path d=\"M9 3v18\" />\n</svg>",
+ "clock": "<svg aria-hidden=\"true\"\n  class=\"lucide lucide-clock\"\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"1.75\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n>\n  <circle cx=\"12\" cy=\"12\" r=\"10\" />\n  <path d=\"M12 6v6l4 2\" />\n</svg>",
+ "users-round": "<svg aria-hidden=\"true\"\n  class=\"lucide lucide-users-round\"\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"1.75\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n>\n  <path d=\"M18 21a8 8 0 0 0-16 0\" />\n  <circle cx=\"10\" cy=\"8\" r=\"5\" />\n  <path d=\"M22 20c0-3.37-2-6.5-4-8a5 5 0 0 0-.45-8.3\" />\n</svg>",
+ "eye": "<svg aria-hidden=\"true\"\n  class=\"lucide lucide-eye\"\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"1.75\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n>\n  <path d=\"M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0\" />\n  <circle cx=\"12\" cy=\"12\" r=\"3\" />\n</svg>",
+ "key-round": "<svg aria-hidden=\"true\"\n  class=\"lucide lucide-key-round\"\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"1.75\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n>\n  <path d=\"M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z\" />\n  <circle cx=\"16.5\" cy=\"7.5\" r=\".5\" fill=\"currentColor\" />\n</svg>",
+ "arrow-up": "<svg aria-hidden=\"true\"\n  class=\"lucide lucide-arrow-up\"\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"1.75\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n>\n  <path d=\"m5 12 7-7 7 7\" />\n  <path d=\"M12 19V5\" />\n</svg>",
+ "panel-right": "<svg aria-hidden=\"true\"\n  class=\"lucide lucide-panel-right\"\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"1.75\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n>\n  <rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" />\n  <path d=\"M15 3v18\" />\n</svg>",
+ "calendar": "<svg aria-hidden=\"true\"\n  class=\"lucide lucide-calendar\"\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"1.75\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n>\n  <path d=\"M8 2v3\" />\n  <path d=\"M16 2v3\" />\n  <rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"2\" />\n  <path d=\"M3 9h18\" />\n</svg>",
+ "ellipsis": "<svg aria-hidden=\"true\"\n  class=\"lucide lucide-ellipsis\"\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"1.75\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n>\n  <circle cx=\"12\" cy=\"12\" r=\"1\" />\n  <circle cx=\"19\" cy=\"12\" r=\"1\" />\n  <circle cx=\"5\" cy=\"12\" r=\"1\" />\n</svg>",
+ "code-xml": "<svg aria-hidden=\"true\"\n  class=\"lucide lucide-code-xml\"\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"1.75\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n>\n  <path d=\"m18 16 4-4-4-4\" />\n  <path d=\"m6 8-4 4 4 4\" />\n  <path d=\"m14.5 4-5 16\" />\n</svg>",
+ "folder": "<svg aria-hidden=\"true\"\n  class=\"lucide lucide-folder\"\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"1.75\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n>\n  <path d=\"M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z\" />\n</svg>",
+ "chevron-left": "<svg aria-hidden=\"true\"\n  class=\"lucide lucide-chevron-left\"\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"1.75\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n>\n  <path d=\"m15 18-6-6 6-6\" />\n</svg>",
+ "alva": "<svg aria-hidden=\"true\" xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"currentColor\">\n  <path d=\"M12.00 5.34C12.52 8.78 15.22 11.48 18.66 12.00C15.22 12.52 12.52 15.22 12.00 18.66C11.48 15.22 8.78 12.52 5.34 12.00C8.78 11.48 11.48 8.78 12.00 5.34Z\"/>\n  <path d=\"M19.77 15.62C18.92 17.45 17.45 18.92 15.62 19.77C15.16 19.99 14.60 19.79 14.39 19.32C14.17 18.86 14.37 18.30 14.84 18.08C16.27 17.42 17.42 16.27 18.08 14.84C18.30 14.37 18.86 14.17 19.32 14.39C19.79 14.60 19.99 15.16 19.77 15.62ZM8.38 19.77C6.55 18.92 5.08 17.45 4.23 15.62C4.01 15.16 4.21 14.60 4.68 14.39C5.14 14.17 5.70 14.37 5.92 14.84C6.58 16.27 7.73 17.42 9.16 18.08C9.63 18.30 9.83 18.86 9.61 19.32C9.40 19.79 8.84 19.99 8.38 19.77ZM4.23 8.38C5.08 6.55 6.55 5.08 8.38 4.23C8.84 4.01 9.40 4.21 9.61 4.68C9.83 5.14 9.63 5.70 9.16 5.92C7.73 6.58 6.58 7.73 5.92 9.16C5.70 9.63 5.14 9.83 4.68 9.61C4.21 9.40 4.01 8.84 4.23 8.38ZM15.62 4.23C17.45 5.08 18.92 6.55 19.77 8.38C19.99 8.84 19.79 9.40 19.32 9.61C18.86 9.83 18.30 9.63 18.08 9.16C17.42 7.73 16.27 6.58 14.84 5.92C14.37 5.70 14.17 5.14 14.39 4.68C14.60 4.21 15.16 4.01 15.62 4.23Z\"/>\n</svg>",
+ "monitor": "<svg aria-hidden=\"true\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.75\"><rect x=\"3\" y=\"4\" width=\"18\" height=\"13\" rx=\"2\"/><path d=\"M12 17v4M8 21h8\"/></svg>",
+ "server": "<svg aria-hidden=\"true\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.75\"><rect x=\"3\" y=\"3\" width=\"18\" height=\"7\" rx=\"2\"/><rect x=\"3\" y=\"14\" width=\"18\" height=\"7\" rx=\"2\"/><path d=\"M7 6.5h.1M7 17.5h.1\"/></svg>",
+ "activity": "<svg aria-hidden=\"true\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.75\"><path d=\"M2 12h5l3-8 4 16 3-8h5\"/></svg>",
+ "sun": "<svg aria-hidden=\"true\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.75\"><circle cx=\"12\" cy=\"12\" r=\"4\"/><path d=\"M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5M17.5 6.5 19 5\"/></svg>",
+ "moon": "<svg aria-hidden=\"true\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.75\"><path d=\"M20 14a8.5 8.5 0 0 1-10-10A8.5 8.5 0 1 0 20 14Z\"/></svg>"
+};
+const $=id=>document.getElementById(id);
+const safe=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const ico=k=>icons[k]||'';
+const btn=(action,title,cls='',value='',tip='',disabled=false)=>`<button type="button" data-act="${action}" data-value="${value}" class="${cls}" ${tip?`title="${safe(tip)}" aria-label="${safe(tip)}"`:''} ${disabled?'disabled':''}>${title}</button>`;
+const ib=(a,k,t)=>btn(a,ico(k),'icon','',t);
+
+function lineart(remote){
+ return `<svg viewBox="0 0 384 80" class="lineart" fill="none" aria-hidden="true">
+ <defs><pattern id="spots" width="10" height="10" patternUnits="userSpaceOnUse"><circle cx="5" cy="5" r=".8" fill="var(--hi)" opacity=".17"/></pattern></defs>
+ <path fill="url(#spots)" d="M0 0h384v80H0z"/>
+ <g stroke="var(--hi)" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round">
+ <path d="M138 40H246" stroke-dasharray="2.6 5" opacity=".8"/>
+ <rect x="84" y="19" width="54" height="37" rx="5" fill="var(--sw)"/>
+ <path d="M78 54h66l-4 5H82Z" fill="var(--sw)"/>
+ <rect x="99" y="25" width="24" height="24" rx="6" fill="var(--brand)" stroke="none"/>
+ <g transform="translate(101,27) scale(.83)" color="white" fill="white" stroke="none">${ico('alva').replace(/^.*?<svg[^>]*>/s,'').replace('</svg>','')}</g>
+ <circle cx="192" cy="40" r="11" fill="var(--sw)" stroke="var(--focus)"/>
+ <path d="M187 40h10m-4-4 4 4-4 4"/>
+ ${remote?'<g fill="var(--sw)"><rect x="247" y="18" width="47" height="18" rx="4"/><rect x="247" y="42" width="47" height="18" rx="4"/></g><path d="M254 27h1m5 0h1m-7 24h1m5 0h1m15-24h10m-10 24h10"/>':'<rect x="247" y="18" width="52" height="42" rx="6" fill="var(--sw)"/><path d="M247 29h52m-44-5h.2m5 0h.2m5 0h.2M260 38l6 6-6 6m11 0h12"/>'}
+ </g></svg>`
+}
+function field(label,key,value,placeholder='',extra=''){
+ return `<label class="field" ${extra}>${label}<input class="text" data-key="${key}" value="${safe(value)}" placeholder="${placeholder}" autocomplete="off" spellcheck="false" maxlength="96"></label>`
+}
+const sub=(v,c='')=>`<span class="small sub ${c}">${v}</span>`;
+const kv=(k,v)=>`<div class="spread"><span>${k}</span><b class="cut">${v}</b></div>`;
+const opt=(a,val,yes,k,title,detail,right='')=>btn(a,`<span class="cardicon">${ico(k)}</span><span class="grow"><strong>${title}</strong><small>${detail}</small></span>${right}<i class="radio"></i>`,'option '+(yes?'picked':''),val);
+const dataList=rows=>`<div class="metadata">${rows.join('')}</div>`;
+const alert=(k,msg)=>`<div class="notice">${ico(k)}<span>${msg}</span></div>`;
+function dialog(s){
+ const d=s.dialog, name=safe(host(s)),family=engine(s),id=terminal(s),badge=`${name} · ${family}`;
+ const cancel=btn('dismiss','取消'),back=btn('back',ico('chevron-left')+'返回','sub');
+ let title='',kicker='',page=0,body='',left='',buttons='';
+ const action=(a,title,off=false)=>btn(a,title,'primary','','',off);
+ switch(d){
+ case 'where':
+   title='连接 herdr';kicker='添加工作台';page=1;
+   body=lineart(s.remote)+`<div class="seg big">${btn('location',ico('monitor')+'本机',s.remote?'':'picked','local')}${btn('location',ico('server')+'远程 SSH',s.remote?'picked':'','remote')}</div>`+
+    (s.remote?`<div class="flex">${field('SSH 主机','target',s.target,'user@host')}${field('端口','port',s.port,'22','style="flex:0 0 68px"')}</div>`:'')+
+    `<div class="spread">${sub('检查程序')}<span class="mono small cut">${s.advanced&&s.path?'指定路径':'herdr　·　hc'}</span></div>`+
+    (s.advanced?field('程序路径','path',s.path,'/usr/local/bin/hc'):'')+
+    (s.remote?alert('shield','将通过系统 SSH 连接指定主机并检查版本。'):alert('shield','只检查程序路径和版本。还不会读取会话。'));
+   left=btn('advanced',s.advanced?'使用默认路径':'指定路径','plain');
+   buttons=cancel+action('check',s.remote?'检查 SSH 连接':'检查版本');break;
+ case 'host':
+   title='确认 SSH 主机';kicker='首次连接';page=1;
+   body=dataList([kv('目标主机',name),kv('端口',safe(s.port)),kv('主机密钥','ED25519')])+
+   `<div class="note mono">SHA256:DEMO·tAs9xJHfEuwK0kFJQ6WZ5mTnG9sV8h3NU0v1R2c</div>`+alert('shield','请与服务器提供的指纹核对。仅信任本次连接，不修改系统配置。');
+   left=back;buttons=cancel+action('acceptHost','信任并检查版本');break;
+ case 'choose':{
+   title='选择服务';kicker=name;page=2;
+   const one=s.advanced&&s.path;
+   body=`<div class="stack">${!one||s.driver==='hc'?opt('driver','hc',s.driver==='hc','terminal','herdr-core',safe(one||'hc')+' · v0.1.23'):''}
+   ${!one||s.driver==='classic'?opt('driver','classic',s.driver==='classic','panels-top-left','herdr',safe(one||'herdr')+' · 经典版'):''}</div>`+
+   `<div class="note">${s.driver==='hc'?'连接可能启动这台机器上的 herdr-core 后台服务。':s.driver==='classic'?'连接正在运行的 herdr 服务。':'选择要连接的服务，现有任务不会在服务间迁移。'}</div>`+
+   alert('eye','允许读取名称、目录和状态。选中后才载入画面。');
+   left=back;buttons=cancel+action('list','允许并读取列表',!s.driver);break}
+ case 'pick':
+   title='打开终端';kicker=badge;page=3;
+   body=`<div class="stack">${rows.map((r,i)=>opt('select',i,i===s.index,'terminal',r.agent+' · '+r.path, s.driver==='hc'?r.id:r.pane,`<span class="status ${r.tone}"><i class="dot"></i>${r.desc}</span>`)).join('')}</div>`+
+   alert('eye','仅读取所选终端的当前画面与后续输出。')+
+   `<label class="checkline"><input type="checkbox" data-act="remember" ${s.remember?'checked':''}>记住连接地址和服务类型</label>`;
+   left=back;buttons=cancel+action('open','只读打开');break;
+ case 'missing':
+   title='未找到 herdr 或 hc';kicker=name;page=1;
+   body=alert('triangle-alert','默认路径中没有可用程序。请选择已安装的可执行文件，或先在终端中完成安装。')+
+     `<div class="note mono">herdr.dev　·　herdr.dev/core</div>`;
+   left=btn('where','指定程序路径','plain','custom');buttons=cancel+action('check','重新检查');break;
+ case 'empty':
+   title='没有运行中的终端';kicker=badge;page=3;
+   body=alert('terminal','在这台机器上打开一个终端后再刷新。');
+   left=back;buttons=cancel+action('refresh','刷新列表');break;
+ case 'grant':
+   title='允许向此终端输入？';kicker='输入权限';
+   body=dataList([kv('工作台',badge),kv('终端',rows[s.index].agent+' · '+id),kv('有效范围','当前视图')])+
+   `<div class="note">按键和粘贴内容会送到该程序。${s.driver==='hc'?'其他客户端可能同时输入，当前窗口可能改变终端大小。':'将申请此终端的控制权，不会强制接管。'}</div>`;
+   buttons=cancel+action('grant','允许本次输入');break;
+ case 'busy':
+   title='其他客户端正在输入';kicker=badge;
+   body=alert('shield','该终端已有控制者。原连接释放后可重新申请。');
+   buttons=action('dismiss','保持只读');break;
+ case 'link':
+   title='读取关联的对话？';kicker=badge;
+   body=dataList([kv('程序','Codex'),kv('终端',id),kv('会话','codex · 8fe2…6aa7')])+alert('eye','仅预览已匹配会话的最近 20 条消息。内容可能包含代码与工具输出。');
+   buttons=cancel+action('consent','读取这段对话');break;
+ case 'manage':
+   title='管理工作台';kicker='连接';
+   body=dataList([kv('地址',name),kv('服务',family),kv('连接',s.live?'在线':'未连接'),kv('本机已保存',s.saved?'地址和服务类型':'否')])+`<div class="sepline"></div>`+alert('shield','输入权限只在当前终端视图内有效。');
+   left=s.connected?btn('disconnect','断开连接','plain'):btn('stopUsing','移除记录','bad');buttons=action('dismiss','完成');break;
+ case 'disconnect':
+   title='断开工作台？';kicker=badge;body=alert('plug','Alva 将关闭本次连接，不会向远端发送停止命令。');
+   buttons=cancel+action('detach','断开并返回本机');break;
+ default:return ''
+ }
+ const prog=page?`<div class="steps" aria-label="第 ${page} 步，共 3 步">${[1,2,3].map(i=>`<i class="${i<=page?'filled':''}"></i>`).join('')}</div>`:'';
+ return `<div class="dim ${s.tty?'ttyForm':''}"><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="modalTitle" tabindex="-1">
+ <div class="spread head"><div class="grow"><div class="kicker cut">${kicker}</div><h2 id="modalTitle">${title}</h2></div>${prog}${ib('dismiss','x','关闭')}</div>
+ <div class="body">${body}<div class="warning" id="validation" role="alert" ${s.modalError?'':'hidden'}>${safe(s.modalError)}</div></div>
+ <footer>${left}<div class="grow"></div>${buttons}</footer></section></div>`
+}
+
+function popup(s){
+ const button=(a,k,title)=>btn(a,ico(k)+title,'nav');
+ return `<div class="pop">${s.connected?button('disconnect','plug','断开并返回本机'):s.saved?button('saved','plug','重新连接 · '+safe(host(s))):button('where','plus','连接 herdr…')}${s.connected||s.saved?button('manage','sliders-horizontal','管理工作台'):''}</div>`
+}
+function home(){
+ return `<div class="home">
+ <div class="flex" style="gap:12px"><span class="logo">${ico('alva')}</span><h2>今天，想完成什么？</h2></div>
+ <div class="composer">描述目标，或用 @ 引用文件…
+ <div class="bar"><span class="round">${ico('plus')}</span>${ico('shield')}每次询问<span class="grow"></span>${ico('cpu')}Codex${ico('chevron-down')}<span class="round">${ico('arrow-up')}</span></div></div>
+ <div class="flex suggest"><span>${ico('folder')}理解这个项目</span><span>${ico('book-open')}整理资料</span><span>${ico('code-xml')}检查代码</span></div>
+ </div>`
+}
+function strip(s){
+ let first=s.live?`<span class="status green"><i class="dot"></i>在线</span>`:`<span class="status amber"><i class="dot"></i>已断开</span>`
+ let modes=`<div class="seg" role="group" aria-label="切换视图">${btn('view',ico('list')+(s.transcript?'对话':'概览'),s.view==='overview'?'picked':'','overview','',!s.live)}${btn('view',ico('terminal')+'终端',s.view==='raw'?'picked':'','raw',s.noVT?'当前版本不支持实时终端':'查看原始终端',!s.live||s.noVT)}</div>`;
+ return `<div class="flex workhead">${modes}<span class="grow"></span>${first}${s.view==='raw'&&s.live?writeButton(s):''}</div>`
+}
+function writeButton(s){
+ return s.write?btn('release',ico('eye')+'恢复只读','outline'):btn('request',ico('key-round')+'开启输入','outline')
+}
+function offlinePanel(s){
+ return `<div class="info"><div class="flex"><span class="cardicon">${ico('triangle-alert')}</span><h2>${s.stale?'主机身份已变化':'工作台连接中断'}</h2></div>
+ <p style="margin:14px 0" class="sub">${safe(identity(s))}</p>
+ <p>${s.stale?'SSH 主机指纹与已信任的记录不一致。请先在系统中确认主机身份。':'暂时无法获取任务状态。'}</p>
+ ${s.status==='unknown'?`<div class="signal"><div class="grow"><div class="amber">上次输入结果未知</div><div class="mono">${safe(s.last)}</div></div></div>`:''}
+ <div class="flex" style="margin-top:24px">${s.stale?'':btn('retry','重新连接','primary')}${btn('disconnect','返回本机','outline')}</div></div>`
+}
+function raw(s){
+ const r=rows[s.index],name=safe(host(s));
+ return `<div class="term">
+ <div class="spread"><div class="cut"><span class="ok">❯</span> <strong>~/${r.path}</strong> <span class="tt-muted">git:</span><span class="wait">main</span></div><span class="tt-muted small">${terminal(s)}</span></div>
+ <div><span class="tt-muted">$</span> ${r.agent==='Claude Code'?'claude':r.agent.toLowerCase()}<br><strong>╭─ ${r.agent}</strong> <span class="tt-muted">· ${name}</span><br><span class="tt-muted">╰─ ~/${r.path}</span></div>
+ <div class="arg"><strong>›</strong> ${r.job}</div>
+ <div><div>• <b>Read</b> <span class="tt-muted">${r.line}</span></div><div>• <b>Ran</b> ${r.cmd}</div><div class="ok">　└ ${r.out}</div></div>
+ <div>${s.index===0?'• 当前只重试 5xx，最多执行 3 次。<br>':''}<span class="${s.index===0?'wait':'tt-muted'}">${r.ask}</span></div>
+ ${s.last?`<div class="tt-muted cut">› ${safe(s.last)}　·　${s.status==='unknown'?'结果未知，未重发':'已写入终端'}</div>`:''}
+ <div class="flex entry"><strong>›</strong>${s.write?`<input aria-label="模拟终端输入" data-key="draft" maxlength="92" spellcheck="false" autocomplete="off" value="${safe(s.draft)}" placeholder="输入模拟文本">${btn('send','↵','tt-muted','','提交模拟输入')}`:`<span class="tt-muted">只读</span>`}</div>
+ <div class="spread small tt-muted"><span>${r.agent} · ${terminal(s)}</span><span>${s.write?'输入已开启':'观察中'}　<span class="smallgone">100 × 30</span></span></div>
+ </div>`
+}
+function detailsPanel(s){
+ const r=rows[s.index];
+ return `<div class="content"><div class="info">
+ <div class="flex"><strong class="hi">${r.agent}</strong>${sub('·　'+terminal(s))}<span class="grow"></span><span class="status ${r.tone}"><i class="dot"></i>${r.desc}</span></div>
+ <h2 style="margin:8px 0">${r.name}</h2>
+ <div class="flex sub small">${ico('folder')} ~/${r.path}</div>
+ ${s.transcript?`<div class="spread" style="margin-top:25px">${sub('Codex · 8fe2…6aa7')}${btn('unlink','取消关联','plain')}</div><div class="signal" style="margin:15px 0 15px auto;width:fit-content">${r.job}</div>
+ <p>请求最多尝试 3 次。目前只对服务端的 5xx 响应做重试。</p>
+ <div class="code" style="margin:13px 0">${r.cmd}<br><span class="green">✓　${r.out}</span></div>
+ <p>${r.ask}</p>`:`<div class="signal"><span class="hi">${ico('terminal')}</span><div class="grow"><strong>${r.desc}</strong><div class="sub small cut">${safe(host(s))} · ${engine(s)} · ${terminal(s)}</div></div>${!s.noVT?btn('view','查看终端','primary','raw'):''}</div>
+ <h3>最近活动</h3>
+ <div class="flex log"><time>14:32</time>${ico('clock')}状态更新 · ${r.desc}</div>
+ <div class="flex log"><time>14:29</time>${ico('terminal')}终端已连接</div>
+ <div class="sepline" style="margin-top:16px"></div>
+ <div class="spread" style="margin:10px 0">${sub('当前权限')}<span class="flex small">${ico('eye')}只读</span></div>
+ ${s.index===0?`<div class="spread">${sub('Codex · 会话 8fe2…6aa7')}${btn('link','关联对话','plain')}</div>`:''}`}
+ ${s.noVT?`<div class="note" style="margin-top:15px">此连接仅提供状态，无法打开实时终端。</div>`:''}
+ ${s.status==='unknown'?`<div class="note amber" style="margin-top:14px">上次输入结果未知 · 未重发</div>`:''}
+ </div></div>`
+}
+function tty(s){
+ let t=rows[s.index];
+ const tab=(v,title)=>btn('view',title,s.view===v?'picked':'',v,'',!s.live||s.noVT&&v==='raw');
+ return `<div class="tty">
+ <div class="ttybar headbar"><strong>◆ ALVA</strong><span class="grow cut">${safe(host(s))} / ${engine(s)} / ${terminal(s)}</span>${tab('overview','Alva TUI')}${tab('raw','原始 CLI')}</div>
+ ${!s.live?`<div class="grow ttybox"><span class="wait">${s.stale?'SSH 主机身份已变化':'已断开 · 输入暂停'}</span><br>${s.stale?btn('disconnect','返回本机'):btn('retry','重新连接')}</div>`:s.view==='raw'?raw(s):
+ `<div class="grow content"><div class="ttylist"><div class="ttyrow tt-muted"><span>  程序</span><span>任务</span><span>状态</span></div>
+ ${rows.map((r,i)=>btn('task',`<span class="cut">${i===s.index?'›':'　'} ${r.agent}</span><span class="cut">${r.name}</span><span class="${i===0?'wait':'ok'}">${r.desc}</span>`,'ttyrow '+(i===s.index?'picked':''),i)).join('')}</div>
+ <div class="ttybox"><div class="spread"><strong>${terminal(s)}　${t.agent}</strong><span class="tt-muted">只读</span></div>
+ <div style="margin:13px 0">~/${t.path}<br>${t.name}</div>
+ ${s.transcript?`<div class="tt-muted">› ${t.job}</div><p>${t.ask}</p>`:`<span class="tt-muted">14:29　终端已连接<br>14:32　${t.desc}</span>`}
+ ${s.last?`<p class="wait">${s.status==='unknown'?'上次输入结果未知':'已写入终端'} · ${safe(s.last)}</p>`:''}
+ </div></div>`}
+ <div class="ttybar bottom">${btn('view',`<span class="shortcut">⌃] T</span> ${s.view==='raw'?'返回 TUI':'查看 CLI'}`,'',s.view==='raw'?'overview':'raw','',!s.live||s.noVT)}<span class="grow"></span>${s.live&&s.view==='raw'?writeButton(s):''}${btn('surface','桌面预览')}</div></div>`
+}
+function desktop(s){
+ const name=s.connected?safe(host(s)):'本地工作台',r=rows[s.index],m=btn('menu',ico('monitor')+`<span class="grow cut">${name}</span>`+ico('chevron-down'),'switch grow','','工作台菜单');
+ const homeList=`<div class="line">${ico('users-round')}伙伴与群聊</div><div class="line">${ico('calendar')}自动化</div><div class="group">项目</div><div class="line">${ico('folder')}星河网关</div><div class="group">最近</div>${['整理接口文档','修复会话恢复','检查权限边界','选择模型交互'].map(x=>`<div class="line sub">${ico('clock')}${x}</div>`).join('')}`;
+ const taskList=`<div class="line hi">${ico('terminal')}${engine(s)}</div><div class="group">终端 · 3</div>${rows.map((x,i)=>btn('task',ico('terminal')+`<span class="grow cut">${x.name}</span><i class="dot ${!s.live?'sub':x.tone}"></i>`,'nav '+(i===s.index?'picked':''),i,'',!s.live)).join('')}`;
+ return `<div class="shell"><div class="top tools flex">${ico('search')}<span class="hi">${ico('plus')}</span>${ico('panel-left')}</div>
+ <div class="top flex"><span class="narrowOnly">${ib('menu','monitor','工作台菜单')}</span>${ico(s.connected?'terminal':'folder')}<span class="toph cut">${s.connected?r.name:'新任务'}</span>${sub(s.connected?' / '+terminal(s):'')}<div class="grow"></div>${s.connected?btn('surface','Alva TUI','plain'):ico('panel-right')}</div>
+ <aside class="panel side">${s.connected?taskList:homeList}<div class="grow"></div>
+ <div class="flex foot">${m}<span class="sub">${ico('activity')}</span>${ib(s.connected||s.saved?'manage':'where','settings','工作台设置')}</div></aside>
+ <div class="panel">${s.note?`<div class="msg">${ico('check')}${s.note}</div>`:''}${s.connected?strip(s)+(s.lost?offlinePanel(s):s.view==='raw'?raw(s):detailsPanel(s)):home()}</div>
+ </div>${s.menu?popup(s):''}`
+}
+
+let s=initial(),prefix=false,expire;
+window.addEventListener('blur',()=>{prefix=false;if(s.write)dispatch('release')});
+const scenes=[['first','本机接入'],['remote','远程 SSH'],['switch','CLI ⇄ TUI'],['native','Alva CLI'],['drop','断线恢复']];
+const exceptions=[['terminalStart','TUI 首次接入'],['occupied','已有控制者'],['missing','未找到程序'],['empty','没有终端'],['changed','主机身份变化'],['novt','仅状态']];
+function nativeSwitch(s){
+ const line=s.view==='raw';
+ const label='hub · s42 / main';
+ return `<div class="tty"><div class="ttybar headbar"><strong>◆ ALVA</strong><span class="grow cut">${label}</span>
+ ${btn('view','Alva TUI',line?'':'picked','overview')}${btn('view','行式 CLI',line?'picked':'','raw')}</div>
+ <div class="grow content stack" style="padding-top:19px;gap:15px">
+ ${line?`<div class="tt-muted">$ alva-hub --data-dir ./demo --repl --session s42</div>
+ <div><strong>alva ›</strong> 查看重试逻辑的测试结果</div>
+ <div><span class="ok">✓</span> go test ./client -run TestRetry<br>　3 tests passed</div>
+ <div>3 项测试全部通过。还没有覆盖 429 响应。</div>`:
+ `<div class="spread"><strong>星河网关 / 检查重试逻辑</strong><span class="ok">已完成</span></div>
+ <div class="ttybox"><strong>你</strong>　查看重试逻辑的测试结果</div>
+ <div><strong>Alva</strong>　3 项测试全部通过。还没有覆盖 429 响应。</div>
+ <div class="ttybox"><span class="ok">✓</span> go test ./client -run TestRetry<br><span class="tt-muted">　3 tests passed</span></div>`}
+ ${s.last?`<div class="cut"><strong>你 ›</strong> ${safe(s.last)}</div><div class="ok">已模拟提交 1 次</div>`:''}
+ <div class="flex" style="margin-top:auto;padding:12px 0"><strong>${line?'alva ›':'›'}</strong><input aria-label="Alva 草稿" data-key="draft" style="background:transparent;flex:1;border:0;color:inherit;font:inherit;padding:6px" value="${safe(s.draft)}" maxlength="92" placeholder="输入草稿">
+ ${btn('nativeSend','↵','','','模拟提交一次',!!s.last)}</div></div>
+ <div class="ttybar bottom">${btn('view','<span class="shortcut">⌃] T</span>'+(line?'进入 Alva TUI':'返回行式 CLI'),'',line?'overview':'raw')}<span class="grow"></span><span class="tt-muted">提交 ${s.count} 次</span></div></div>`
+}
+function guide(s){
+ let text='',go='';
+ const g=(subtitle,verb,a,v='')=>{text=subtitle;go=btn(a,verb,'',v)};
+ switch(s.dialog){
+ case 'where':g('01　'+(s.remote?'样例 SSH 主机，无需输入真实地址。':s.tty?'Alva TUI 首次接入。用 Tab 选项，Enter 确认。':'首页从左下角「工作台」菜单进入。本机连接不要求登录。'),s.remote?'检查 SSH 连接':'检查本机版本','check');break;
+ case 'host':g('01　模拟首次连接。陌生或变更的指纹不能自动接受。','确认样例主机','acceptHost');break;
+ case 'choose':if(!s.driver)g('02　模拟两代程序并存。可任选其一，不自动连接。','选择 herdr-core','driver','hc');
+    else g('02　确认后才会请求终端列表。','允许读取列表','list');break;
+ case 'pick':g('03　仅观察选中的目标，其他终端只订阅状态。','打开所选终端','open');break;
+ case 'empty':g('其他客户端新建终端后，再获取列表。','模拟终端已启动','refresh');break;
+ case 'missing':g('没有安装时保留本机工作台，不自动下载。','模拟安装完成','check');break;
+ case 'grant':g('切回概览或断线会释放输入权限。','确认本次输入','grant');break;
+ case 'busy':g('经典版有其他控制者时，禁止静默接管。','模拟对方释放','free');break;
+ case 'link':g('仅演示已精确匹配记录的 Codex 会话。','允许预览','consent');break;
+ case 'manage':g('保存连接不保存终端画面、密码或写权限。','继续','dismiss');break;
+ case 'disconnect':g('关闭连接后远端程序仍可运行。','断开','detach');break;
+ default:
+   if(s.scenario==='native')g('拟新增 · 试着改写草稿再切换。Hub 会话 s42 保持不变，切换不会提交。',s.view==='raw'?'进入 Alva TUI':'返回行式 CLI','view',s.view==='raw'?'overview':'raw');
+   else if(!s.connected&&s.tty)g('在命令行中也可独立完成首次接入。','连接 herdr','where');
+   else if(!s.connected)g('入口位于侧栏底部。没有额外的首页引导页。',s.menu?'连接 herdr':'展开工作台',s.menu?s.saved?'saved':'where':'menu');
+   else if(s.stale)g('主机身份改变后，必须独立核验。此处不提供绕过选项。','返回本机','disconnect');
+   else if(s.lost)g('连接恢复后保持只读。结果未知的输入不会被重发。','恢复连接','retry');
+   else if(s.noVT)g('没有终端流时，只显示已确认的任务状态。','重新体验','restart');
+   else if(s.tty)g('⌃] 后按 T 切换视图。切换前后核对 '+terminal(s)+'，任务始终留在原进程。',s.view==='raw'?'切回 Alva TUI':'切到原始 CLI','view',s.view==='raw'?'overview':'raw');
+   else if(s.view==='overview')g('同一终端也可以由拟新增的 Alva TUI 客户端打开。','预览 Alva TUI','surface');
+   else if(s.busy)g('当前已有控制者，尝试申请输入。','申请输入','request');
+   else if(s.write)g('可在终端输入任意模拟文本。切换时尚未提交的输入不会发送。','模拟断线','offline');
+   else g('现在是只读终端。可申请输入，或切换到同一任务的 Alva TUI。','预览 Alva TUI','surface');
+ }
+ return `<span class="grow small">${text}</span>${go}`
+}
+function render(restore){
+ const app=$('app');
+ $('reviewTools').innerHTML=ib('theme',s.dark?'sun':'moon',s.dark?'预览浅色':'预览深色')+ib('restart','refresh-cw','重置场景');
+ $('scenarios').innerHTML=scenes.map(([k,t])=>btn('scene',t,s.scenario===k?'active':'',k)).join('')+
+  `<select aria-label="异常场景" id="errors"><option value="">其他场景</option>${exceptions.map(([k,t])=>`<option value="${k}" ${s.scenario===k?'selected':''}>${t}</option>`).join('')}</select>`;
+ app.className=s.dark?'dark':'';
+ app.innerHTML=`<div ${s.dialog?'inert':''}>${s.scenario==='native'?nativeSwitch(s):s.tty&&!s.connected?'<div class="tty">'+btn('where','＋ 连接 herdr')+'</div>':s.tty?tty(s):desktop(s)}</div>${dialog(s)}`;
+ $('guide').innerHTML=guide(s);
+ const address=s.scenario==='native'?'Alva Hub / s42 / main':(s.connected||s.read)?safe(identity(s)):'尚未选择';
+ const mode=s.scenario==='native'?(s.view==='raw'?'行式 CLI':'Alva TUI')+' · 提交 '+s.count+' 次':!s.checked?'未检查':!s.read?'已检查版本':!s.connected?'已读取列表':s.lost?'连接已断开':s.write?'可输入':'只读';
+ $('inspect').innerHTML=`<div class="small">目标　${address}　·　${mode}　·　${s.scenario==='native'?'共享 Hub 会话':s.tty?'全屏 TUI':'桌面'}<br>
+  ${s.connected?'视图　'+(s.view==='raw'?'原始终端':s.transcript?'关联对话':'概览')+'　·　输入次数 '+s.count+'　·　'+(s.status==='unknown'?'回执未知':s.status==='sent'?'已写入终端':'没有待确认输入')+'<br>':''}
+  ${s.connected&&s.scenario!=='native'?'终端路径　'+(s.noVT?'未提供画面':s.driver==='hc'?'terminal.attach · 首屏与增量字节':'terminal session · ANSI 画面')+'　·　'+(s.noVT?'状态模式':'拟采用 libghostty-vt，本预览为模拟画面')+'<br>':''}
+  地址记录　${s.saved?'仅保存在本次演示内':'未保存'}　·　实际外部请求 0</div>`+
+  (s.connected&&!s.dialog&&s.live?btn('offline','模拟中断连接','outline'):'');
+ document.querySelectorAll('#app .option, #app .seg button, .demo button').forEach(b=>b.setAttribute('aria-pressed',String(b.classList.contains('picked')||b.classList.contains('active'))));
+ if(s.dialog)document.querySelector('.dialog').focus({preventScroll:true});
+ if(restore&&restore.act!=='surface'){
+  const b=[...document.querySelectorAll('#app [data-act]')].find(b=>b.dataset.act===restore.act&&b.dataset.value===restore.value&&!b.closest('[inert]'));
+  b?.focus({preventScroll:true})
+ }
+ if(s.write&&s.live)document.querySelector('[data-key="draft"]')?.focus({preventScroll:true})
+}
+function dispatch(a,v='',focus=false){
+ const old=s;
+ s=next(s,a,v);
+ if(a==='where'&&v==='custom')s.advanced=true;
+ prefix=false;
+ if(old.dialog&&s.dialog===old.dialog&&a==='remember')focus=true;
+ render(focus?{act:a,value:v}:null)
+}
+document.addEventListener('click',e=>{
+ const el=e.target.closest('[data-act]');
+ if(!el){if(s.menu&&!e.target.closest('.pop'))dispatch('dismiss');return}
+ if(el.type==='checkbox')return;
+ if(!el.disabled)dispatch(el.dataset.act,el.dataset.value,e.detail===0);
+});
+document.addEventListener('input',e=>{
+ if(e.target.dataset.key){
+  s=next(s,'field',{key:e.target.dataset.key,text:e.target.value});
+  if($('validation'))$('validation').hidden=true;
+ }
+});
+document.addEventListener('change',e=>{
+ if(e.target.id==='errors'&&e.target.value)dispatch('scene',e.target.value);
+ if(e.target.type==='checkbox')dispatch('remember');
+});
+document.addEventListener('keydown',e=>{
+ if(e.isComposing||e.keyCode===229||e.repeat)return;
+ if(e.key==='Tab'&&s.dialog&&e.target.closest('#app')){
+  const list=[...document.querySelectorAll('.dialog button:not(:disabled),.dialog input')];
+  if(!list.length)return;
+  if(e.shiftKey&&(e.target===list[0]||e.target.classList.contains('dialog'))){e.preventDefault();list.at(-1).focus();return}
+  if(!e.shiftKey&&e.target===list.at(-1)){e.preventDefault();list[0].focus();return}
+ }
+ if(e.key==='Escape'&&(s.dialog||s.menu)){e.preventDefault();dispatch('dismiss');return}
+ if(e.key==='Enter'&&e.target.dataset.key){
+  e.preventDefault();dispatch(e.target.dataset.key==='draft'?(s.scenario==='native'?'nativeSend':'send'):'check');return
+ }
+ if(!s.dialog&&s.tty&&s.live){
+  if(e.ctrlKey&&e.key===']'){e.preventDefault();prefix=true;clearTimeout(expire);expire=setTimeout(()=>{prefix=false},1300);return}
+  if(prefix){e.preventDefault();prefix=false;if(e.key.toLowerCase()==='t')dispatch('view',s.view==='raw'?'overview':'raw');return}
+  if(s.scenario!=='native'&&s.view==='overview'&&e.key.startsWith('Arrow')&&['ArrowUp','ArrowDown'].includes(e.key)){
+   e.preventDefault();dispatch('task',String((s.index+(e.key==='ArrowUp'?2:1))%3))
+  }
+ }
+});
+render();
+</script>
+</body></html>

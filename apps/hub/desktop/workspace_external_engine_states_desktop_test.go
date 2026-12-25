@@ -218,7 +218,7 @@ func TestWorkspaceComposerWaitsOnExternalEngineRequests(t *testing.T) {
 		t.Fatal("fixture Turn is not running")
 	}
 	tester.Frame()
-	if p.workspaceComposerStatus() != "等待你的确认" || !tester.HasText("等待你的确认") || tester.HasText("正在工作…") {
+	if p.workspaceComposerStatus() != "等待你的确认" || tester.HasText("等待你的确认") || !tester.HasText("需要你的允许") || tester.HasText("正在工作…") {
 		t.Fatal("a pending external approval did not show as waiting for the person", p.workspaceComposerStatus())
 	}
 	saveChatScreenshot(t, tester, "fx3-3-external-waiting-approval.png")
@@ -237,6 +237,12 @@ func TestWorkspaceComposerWaitsOnExternalEngineRequests(t *testing.T) {
 		t.Fatal("pending counts do not include the external engine's requests", permissions, asked)
 	}
 	v.items = nil
+	p.projectInteractionsIfChanged()
+	tester.Frame()
+	if _, dot := tester.Find("Composer activity"); !dot || tester.HasText("需要你的允许") || tester.HasText("等待你的回应") || tester.HasText("正在工作…") {
+		t.Fatal("waiting card did not collapse", tester.Texts())
+	}
+	saveGitReviewScreenshot(t, tester, "working.png")
 	if p.workspaceComposerStatus() != "正在工作…" {
 		t.Fatal("no pending request should read as working", p.workspaceComposerStatus())
 	}

@@ -89,6 +89,7 @@ type htmlLiveStats struct {
 // htmlPreviewRequest asks the worker to make key the live page, or, with an
 // empty document, to have none.
 type htmlPreviewRequest struct {
+	stream   *visualStream
 	epoch    uint64
 	key      htmlBlockKey
 	document string
@@ -99,13 +100,18 @@ type htmlPreviewRequest struct {
 // transcriptHTML belongs to one window. Everything but the worker's own
 // fields runs on the UI thread.
 type transcriptHTML struct {
-	readFile      func(context.Context, string, string, string) (product.HTMLBlock, error)
-	latestReply   func(htmlBlockKey) bool
-	holdPlace     func()
-	cancelRead    context.CancelFunc
-	branch, child string
-	open          htmlPreviewOpener // nil: this window cannot run previews
-	dispatch      func(func())      // to the UI thread
+	heights        map[htmlBlockKey]visualHeight
+	stream         *visualStream
+	streamingReply func(htmlBlockKey) bool
+	offer          string
+	stage          func(*ui.Context, htmlBlockKey, string)
+	readFile       func(context.Context, string, string, string) (product.HTMLBlock, error)
+	latestReply    func(htmlBlockKey) bool
+	holdPlace      func()
+	cancelRead     context.CancelFunc
+	branch, child  string
+	open           htmlPreviewOpener // nil: this window cannot run previews
+	dispatch       func(func())      // to the UI thread
 
 	parsed    map[string]*htmlParsed
 	views     map[htmlBlockKey]*htmlBlockView
@@ -169,12 +175,15 @@ func (t *transcriptHTML) bindScope(scope MiddleDocumentScope) func() {
 }
 
 func (p *NativePage) isLatestVisualReply(key htmlBlockKey) bool {
+	return p.visualReplyStatus(key, product.BlockStatusCompleted)
+}
+func (p *NativePage) visualReplyStatus(key htmlBlockKey, status product.BlockStatus) bool {
 	binding := p.transcriptBinding()
 	if p.transcript.MoreAfter() || binding.session != key.session || binding.branch != key.branch || key.child != "" {
 		return false
 	}
 	b, ok := p.transcriptBlocks[key.row]
-	if !ok || b.Kind != product.BlockKindReply || b.Status != product.BlockStatusCompleted || b.Truncated {
+	if !ok || b.Kind != product.BlockKindReply || b.Status != status || b.Truncated {
 		return false
 	}
 	// Reading older history must not steal a running preview from the current turn.
@@ -237,6 +246,10 @@ func (t *transcriptHTML) view(key htmlBlockKey) *htmlBlockView {
 func (t *transcriptHTML) render(c *ui.Context, block *markdown.CodeBlockView) {
 	label := fmt.Sprintf("%s#%d", t.row, block.Index)
 	visual := block.Language == "alva-visual"
+	key := htmlBlockKey{session: t.session, branch: t.branch, child: t.child, row: t.row, block: block.Index}
+	if visual && t.streaming && t.renderStream(c, key, block.Code(), label) {
+		return
+	}
 	if block.Open {
 		if t.streaming || !fencedBlockUnclosedAtEnd(block.Code(), t.text, block.Language) {
 			htmlPlaceholder(c, label, visual)
@@ -253,7 +266,7 @@ func (t *transcriptHTML) render(c *ui.Context, block *markdown.CodeBlockView) {
 		markdown.DefaultCodeBlock(c, block)
 		return
 	}
-	key := htmlBlockKey{session: t.session, branch: t.branch, child: t.child, row: t.row, block: block.Index}
+
 	source := block.Code()
 	file := ""
 	var value product.HTMLBlock
@@ -273,8 +286,16 @@ func (t *transcriptHTML) render(c *ui.Context, block *markdown.CodeBlockView) {
 		value = e.block
 	}
 	v := t.view(key)
+	dark := c.Theme().Dark
 	run := func() {
-		if file == "" {
+		if visual && file == "" {
+			css := visualLight
+			if dark {
+				css = visualDark
+			}
+			doc := strings.Replace(product.HTMLPreviewDocument(value.Source), "</head>", css+"</head>", 1)
+			t.startPreview(key, htmlPreviewRequest{document: doc})
+		} else if file == "" {
 			t.activate(key, value.Source)
 		} else {
 			t.activateFile(key, file)
@@ -285,7 +306,7 @@ func (t *transcriptHTML) render(c *ui.Context, block *markdown.CodeBlockView) {
 	}
 	if visual && !v.offered && t.open != nil && t.latestReply != nil && t.latestReply(key) {
 		v.offered = true
-		if t.state == htmlIdle || t.liveKey.row != key.row || t.liveKey.session != key.session {
+		if t.stream != nil || t.state == htmlIdle || t.liveKey.row != key.row || t.liveKey.session != key.session {
 			run()
 		}
 	}
@@ -300,6 +321,12 @@ func (t *transcriptHTML) card(c *ui.Context, block *markdown.CodeBlockView, valu
 	container := ui.Column(c).Label("HTML block " + label).AlignSelf(ui.Stretch).FillWidth().MinWidth(0).Gap(theme.Space2)
 	if !visual {
 		container.Padding(theme.Space3).Radius(12).Border(1, th.Border)
+	}
+	// Keep the footprint even after the much larger bitmap was evicted.
+	if visual && !running && t.snapshots[key] == nil {
+		if h, ok := t.heights[key]; ok {
+			container.MinHeight(h.height).Justify(ui.Center)
+		}
 	}
 	container.Children(func() {
 		if !visual || (!running && t.snapshots[key] == nil) {
@@ -346,6 +373,9 @@ func (t *transcriptHTML) card(c *ui.Context, block *markdown.CodeBlockView, valu
 					htmlCaption(c, "HTML snapshot note "+label, "已停止 · 截图")
 				})
 			}
+		}
+		if visual && live && t.state == htmlLive && t.offer != "" && t.stage != nil && t.latestReply != nil && t.latestReply(key) {
+			t.stage(c, key, t.offer)
 		}
 		if live && t.state == htmlFailed {
 			htmlCaption(c, "HTML problem "+label, "HTML 预览暂不可用："+t.problem)
@@ -425,6 +455,10 @@ func (t *transcriptHTML) replyMenu(c *ui.Context, m *ui.Menu, binding workspaceT
 }
 
 func (t *transcriptHTML) startingHeight(key htmlBlockKey) float32 {
+	if v, ok := t.heights[key]; ok {
+		t.rememberHeight(key, v.height)
+		return v.height
+	}
 	if snap := t.snapshots[key]; snap != nil {
 		return snap.height
 	}
@@ -454,7 +488,9 @@ func (t *transcriptHTML) startPreview(key htmlBlockKey, req htmlPreviewRequest) 
 	if req.read != nil {
 		req.ctx, t.cancelRead = context.WithCancel(context.Background())
 	}
+	t.offer = ""
 	t.epoch++
+	t.stream = req.stream
 	t.liveKey, t.state, t.problem, t.page = key, htmlStarting, "", nil
 	t.visual = nil
 	t.height = t.startingHeight(key)
@@ -472,9 +508,11 @@ func (t *transcriptHTML) cancelFileRead() {
 // stop leaves no live preview; the last one keeps its snapshot.
 func (t *transcriptHTML) stop() {
 	t.cancelFileRead()
+	t.stream = nil
 	if t.state == htmlIdle {
 		return
 	}
+	t.offer = ""
 	t.epoch++
 	t.state, t.page, t.problem, t.visual = htmlIdle, nil, "", nil
 	t.request(htmlPreviewRequest{epoch: t.epoch})
@@ -488,6 +526,7 @@ func (t *transcriptHTML) close() {
 		return
 	}
 	t.cancelFileRead()
+	t.stream = nil
 	t.mu.Lock()
 	t.shutdown = true
 	t.mu.Unlock()
@@ -528,6 +567,7 @@ func (t *transcriptHTML) send(fn func()) {
 
 // htmlWorkerPage is the worker's own record of the live page.
 type htmlWorkerPage struct {
+	stream *visualStream
 	key    htmlBlockKey
 	page   htmlPreviewPage
 	cancel context.CancelFunc
@@ -551,7 +591,7 @@ func (t *transcriptHTML) work(open htmlPreviewOpener, done chan struct{}) {
 		height := htmlClampHeight(math.Float64frombits(old.height.Load()))
 		var bitmap *ui.Bitmap
 		size := 0
-		if capture {
+		if capture && old.stream == nil {
 			if data, err := old.page.snapshot(); err == nil {
 				bitmap, size = htmlSnapshotBitmap(data, height)
 			}
@@ -602,7 +642,7 @@ func (t *transcriptHTML) work(open htmlPreviewOpener, done chan struct{}) {
 			t.maxAlive.Swap(alive) // only this goroutine raises it
 		}
 		ctx, cancel := context.WithCancel(context.Background())
-		current = &htmlWorkerPage{key: req.key, page: page, cancel: cancel}
+		current = &htmlWorkerPage{key: req.key, page: page, cancel: cancel, stream: req.stream}
 		t.send(func() { t.opened(epoch, page, opened) })
 		current.polled.Add(1)
 		go t.poll(ctx, current, epoch, start)
@@ -614,13 +654,59 @@ func (t *transcriptHTML) work(open htmlPreviewOpener, done chan struct{}) {
 func (t *transcriptHTML) poll(ctx context.Context, w *htmlWorkerPage, epoch uint64, start time.Time) {
 	defer w.polled.Done()
 	page := w.page
-	ticker := time.NewTicker(htmlPreviewPollEvery)
+	interval := htmlPreviewPollEvery
+	if w.stream != nil {
+		interval = visualUpdateEvery
+	}
+	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	last := -1.0
+	lastOffer := ""
+	var pending string
 	for {
+		if w.stream != nil {
+			select {
+			case <-ctx.Done():
+				return
+			case pending = <-w.stream.latest:
+			default:
+			}
+			if pending != "" {
+				patch, done := context.WithTimeout(ctx, htmlPreviewEvalTimeout)
+				ok := page.patch(patch, pending)
+				done()
+				if ok {
+					pending = ""
+				} else {
+					select {
+					case <-ctx.Done():
+						return
+					case <-ticker.C:
+						continue
+					}
+				}
+			} else {
+				// Sleep without polling WebKit until another revision arrives.
+				select {
+				case <-ctx.Done():
+					return
+				case pending = <-w.stream.latest:
+					ticker.Reset(interval)
+					continue
+				}
+			}
+		}
 		read, cancel := context.WithTimeout(ctx, htmlPreviewEvalTimeout)
-		height, err := page.contentHeight(read)
+		height, offer, err := page.measure(read)
 		cancel()
+		if w.stream == nil && err == nil && offer != lastOffer {
+			lastOffer = offer
+			t.send(func() {
+				if t.epoch == epoch && t.state == htmlLive {
+					t.offer = offer
+				}
+			})
+		}
 		if err == nil && height > 0 && math.Abs(height-last) >= 1 {
 			first := last < 0
 			last = height
@@ -660,7 +746,8 @@ func (t *transcriptHTML) resized(epoch uint64, height float64, first bool, elaps
 	}
 	if epoch == t.epoch && t.state == htmlLive {
 		next := htmlClampHeight(height)
-		if !first && t.visual != nil && t.height != next && t.holdPlace != nil {
+		t.rememberHeight(t.liveKey, next)
+		if (t.visual != nil || t.stream != nil) && t.height != next && t.holdPlace != nil {
 			t.holdPlace()
 		}
 		t.height = next

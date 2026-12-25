@@ -4,6 +4,7 @@ package hubdesktop
 
 import (
 	"context"
+	"github.com/QuincySx/Alva/apps/hub/desktopapi"
 	"slices"
 	"strings"
 	"sync"
@@ -69,7 +70,7 @@ func (r *navigationAttentionReads) markViewed(reply navigationReplyIdentity) {
 
 // flush has a single app-owned caller. The UI can add receipts while the
 // store writes a copied batch. Keep that batch queued after a failed write.
-func (r *navigationAttentionReads) flush(ctx context.Context, service *product.ConversationService) (bool, error) {
+func (r *navigationAttentionReads) flush(ctx context.Context, service desktopapi.ConversationsPort) (bool, error) {
 	r.mu.Lock()
 	batch := slices.Clone(r.pending[:min(512, len(r.pending))])
 	r.mu.Unlock()
@@ -89,7 +90,7 @@ func (r *navigationAttentionReads) flush(ctx context.Context, service *product.C
 	return remaining, nil
 }
 
-func (r *navigationAttentionReads) writeReceipts(ctx context.Context, service *product.ConversationService) {
+func (r *navigationAttentionReads) writeReceipts(ctx context.Context, service desktopapi.ConversationsPort) {
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 	for {
@@ -260,11 +261,11 @@ func (p *NativePage) pollNavigationAttention() {
 	}
 	a.lastPoll, a.polling = time.Now(), true
 	go func() {
-		snapshot, err := p.Service.Conversations.NavigationAttention(p.ctx, query)
+		snapshot, err := p.api().Conversations().NavigationAttention(p.ctx, query)
 		var sessions map[string]navigationAttentionEntry
 		var worktrees map[hub.WorktreeScope]navigationAttentionWorktree
 		if err == nil {
-			sessions, worktrees = readNavigationAttention(p.ctx, p.Service, snapshot)
+			sessions, worktrees = readNavigationAttention(p.ctx, p.api(), snapshot)
 		}
 		p.dispatch(func() {
 			a.polling = false
@@ -329,7 +330,7 @@ func (p *NativePage) navigationAttentionQuery() hub.NavigationAttentionQuery {
 	return query
 }
 
-func readNavigationAttention(ctx context.Context, service *product.HubService, snapshot hub.NavigationAttentionSnapshot) (map[string]navigationAttentionEntry, map[hub.WorktreeScope]navigationAttentionWorktree) {
+func readNavigationAttention(ctx context.Context, service desktopapi.Operations, snapshot hub.NavigationAttentionSnapshot) (map[string]navigationAttentionEntry, map[hub.WorktreeScope]navigationAttentionWorktree) {
 	sessions := make(map[string]navigationAttentionEntry, len(snapshot.Sessions))
 	for _, item := range snapshot.Sessions {
 		entry := navigationAttentionEntry{status: item.Status, updatedAt: item.UpdatedAt, result: item.Reply, attempt: item.AttemptID}

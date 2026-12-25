@@ -487,6 +487,7 @@ func TestWorkspaceSessionModelOptionsEmptyExternalOverrideCanSelectAndSend(t *te
 		t.Fatal("explicit empty override inherited incompatible generation defaults", p.workspaceTargetProblem())
 	}
 	p.model.Draft = "local external-engine fixture only"
+	tester.Frame()
 	connectionClick(t, tester, "Send")
 	waitWorkspace(t, p, tester, func() bool { return !p.busy && !p.polling && !s.Runtime.HasActive() && p.model.Draft == "" })
 	select {

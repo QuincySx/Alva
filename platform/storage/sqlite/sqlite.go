@@ -46,7 +46,7 @@ func Open(ctx context.Context, directory, name string, initializers ...func(*sql
 	}
 	dsn := databaseURI(path)
 	db, err := driver.Open(dsn, func(connection *sqlite3.Conn) error {
-		for _, pragma := range []string{"PRAGMA foreign_keys=ON", "PRAGMA journal_mode=DELETE", "PRAGMA synchronous=FULL", "PRAGMA temp_store=MEMORY", "PRAGMA busy_timeout=5000"} {
+		for _, pragma := range []string{"PRAGMA foreign_keys=ON", "PRAGMA journal_mode=DELETE", "PRAGMA synchronous=FULL", "PRAGMA busy_timeout=5000"} {
 			if err := connection.Exec(pragma); err != nil {
 				return err
 			}

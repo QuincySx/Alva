@@ -21,7 +21,7 @@ import (
 
 func (p *NativePage) bindWorkspaceTeamPanel() workspacePanel {
 	return workspacePanel{
-		entries: []workspacePanelEntry{{kind: "tasks", title: "协作", icon: icon.Users, available: func() bool { return p.Service.Teams != nil }}},
+		entries: []workspacePanelEntry{{kind: "tasks", title: "协作", icon: icon.Users, available: func() bool { return p.api().Teams() != nil }}},
 		views: []workspacePanelView{
 			{kind: "tasks", icon: "users-round", build: p.buildWorkspaceTeamResources, match: sameWorkspaceTeamRoot},
 			{kind: "task", icon: "list"},
@@ -50,7 +50,7 @@ func (p *NativePage) selectedWorker() (hub.Worker, bool) {
 	return hub.Worker{}, false
 }
 func (p *NativePage) openTeam() {
-	if p.Service.Teams == nil || p.selected == "" || p.paneBusy {
+	if p.api().Teams() == nil || p.selected == "" || p.paneBusy {
 		return
 	}
 	lead := p.selected
@@ -67,13 +67,13 @@ func (p *NativePage) openTeam() {
 	p.loadTeam()
 }
 func (p *NativePage) loadTeam() {
-	if p.paneBusy || p.Service.Teams == nil {
+	if p.paneBusy || p.api().Teams() == nil {
 		return
 	}
 	lead := p.teamLead
 	p.paneBusy = true
 	go func() {
-		d, err := p.Service.Teams.TeamForLead(p.ctx, lead)
+		d, err := p.api().Teams().TeamForLead(p.ctx, lead)
 		p.dispatch(func() {
 			p.paneBusy = false
 			if p.teamLead != lead || p.pane != "team" {
@@ -94,7 +94,7 @@ func (p *NativePage) loadTeam() {
 	}()
 }
 func (p *NativePage) loadWorkerTasks(worker string, after uint64) {
-	if p.paneBusy || p.Service.Teams == nil {
+	if p.paneBusy || p.api().Teams() == nil {
 		return
 	}
 	lead, team := p.teamLead, p.team.Team.ID
@@ -106,7 +106,7 @@ func (p *NativePage) loadWorkerTasks(worker string, after uint64) {
 	}
 	p.paneBusy = true
 	go func() {
-		page, err := p.Service.Teams.WorkerTasks(p.ctx, lead, team, worker, after, 8)
+		page, err := p.api().Teams().WorkerTasks(p.ctx, lead, team, worker, after, 8)
 		p.dispatch(func() {
 			p.paneBusy = false
 			if p.teamLead != lead || p.team.Team.ID != team || p.pane != "team" {
@@ -123,7 +123,7 @@ func (p *NativePage) loadWorkerTasks(worker string, after uint64) {
 	}()
 }
 func (p *NativePage) teamAction(action, id string) {
-	if p.paneBusy || p.Service.Teams == nil {
+	if p.paneBusy || p.api().Teams() == nil {
 		return
 	}
 	lead, team, worker := p.teamLead, p.team.Team.ID, p.teamWorker
@@ -151,27 +151,27 @@ func (p *NativePage) teamAction(action, id string) {
 		var err error
 		switch action {
 		case "create":
-			_, err = p.Service.Teams.CreateTeam(p.ctx, lead)
+			_, err = p.api().Teams().CreateTeam(p.ctx, lead)
 		case "add":
-			_, err = p.Service.AddWorker(p.ctx, lead, team, name, target, true)
+			_, err = p.api().AddWorker(p.ctx, lead, team, name, target, true)
 		case "enqueue":
 			if edit != "" {
-				err = p.Service.Teams.EditQueuedTask(p.ctx, lead, team, worker, edit, draft, claims)
+				err = p.api().Teams().EditQueuedTask(p.ctx, lead, team, worker, edit, draft, claims)
 			} else {
-				_, err = p.Service.Teams.EnqueueWorker(p.ctx, lead, team, worker, draft, claims)
+				_, err = p.api().Teams().EnqueueWorker(p.ctx, lead, team, worker, draft, claims)
 			}
 		case "resume":
-			err = p.Service.Teams.Resume(p.ctx, lead, team, worker)
+			err = p.api().Teams().Resume(p.ctx, lead, team, worker)
 		case "stop":
 			ctx, cancel := context.WithTimeout(p.ctx, 10*time.Second)
 			defer cancel()
-			err = p.Service.Teams.Stop(ctx, lead, team, worker)
+			err = p.api().Teams().Stop(ctx, lead, team, worker)
 		case "cancel":
-			err = p.Service.Teams.CancelQueuedTask(p.ctx, lead, team, worker, id)
+			err = p.api().Teams().CancelQueuedTask(p.ctx, lead, team, worker, id)
 		case "active", "hibernated", "archived":
-			err = p.Service.Teams.SetWorkerLifecycle(p.ctx, lead, team, worker, hub.WorkerLifecycle(action))
+			err = p.api().Teams().SetWorkerLifecycle(p.ctx, lead, team, worker, hub.WorkerLifecycle(action))
 		case "end":
-			err = p.Service.Teams.EndTeam(p.ctx, lead, team)
+			err = p.api().Teams().EndTeam(p.ctx, lead, team)
 		default:
 			err = errors.New("unknown Team action")
 		}
@@ -198,7 +198,7 @@ func (p *NativePage) sendWorkerDraft(worker hub.Worker, prompt string) {
 	p.sendPreparedWorkerDraft(worker, prompt, p.captureWorkspaceSelections(), p.captureWorkspaceReferences())
 }
 func (p *NativePage) sendPreparedWorkerDraft(worker hub.Worker, prompt string, selections []product.ComposerPreparation, references []product.DraftReferenceSelection) {
-	if p.Service.ComposerDrafts != nil {
+	if p.api().ComposerDrafts() != nil {
 		p.prepareWorkspaceDraftSubmission(func(draft workspaceDraftSubmission) {
 			p.sendPreparedWorkerDraftRevision(worker, prompt, selections, references, draft)
 		})
@@ -227,14 +227,14 @@ func (p *NativePage) sendPreparedWorkerFileDraftRevision(worker hub.Worker, prom
 	p.busy = true
 	p.chat.Busy = true
 	go func() {
-		task, err := p.Service.EnqueueComposerWorkerFileDraft(p.ctx, lead, team, worker.ID, prompt, nil, selections, references, files)
+		task, err := p.api().EnqueueComposerWorkerFileDraft(p.ctx, lead, team, worker.ID, prompt, nil, selections, references, files)
 		var startErr error
 		var draftErr error
 		if err == nil {
 			if draft.valid {
-				_, draftErr = p.Service.ComposerDrafts.Consume(p.ctx, draft.scope, draft.revision)
+				_, draftErr = p.api().ComposerDrafts().Consume(p.ctx, draft.scope, draft.revision)
 			}
-			startErr = p.Service.Teams.Resume(p.ctx, lead, team, worker.ID)
+			startErr = p.api().Teams().Resume(p.ctx, lead, team, worker.ID)
 		}
 		finishReferences()
 		p.dispatch(func() {
@@ -341,7 +341,7 @@ func (p *NativePage) buildTeam(c *ui.Context) {
 				selected = w
 			}
 		}
-		status := p.Service.Teams.Status(p.teamWorker)
+		status := p.api().Teams().Status(p.teamWorker)
 		ui.Text(c, fmt.Sprintf("%s · owner active=%v · %s", selected.Name, status.Active, status.Error)).FontSize(11)
 		p.buildWorkerWorktree(c, selected)
 		ui.Column(c).Gap(4).Children(func() {

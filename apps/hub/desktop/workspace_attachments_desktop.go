@@ -139,7 +139,7 @@ func (p *NativePage) buildWorkspaceAttachments(c *ui.Context) {
 				workspaceAttachmentCard(c, ref.DraftID, "@"+ref.Selection.Path, "项目引用 · 已保存", icon,
 					"Remove project reference "+ref.Selection.Path, ref.Selection.Path+" · "+ref.Info.Processing, blocked,
 					func() {
-						p.Service.RemoveDraftWorkspaceReference(p.selected, ref.DraftID)
+						p.api().RemoveDraftWorkspaceReference(p.selected, ref.DraftID)
 						p.consumeWorkspaceReferences(p.selected, []product.DraftReferenceSelection{ref.DraftSelection()})
 					})
 			}
@@ -157,7 +157,7 @@ func (p *NativePage) buildWorkspaceAttachments(c *ui.Context) {
 					"Remove draft reference "+attachment.Info.Name,
 					attachment.Info.Name+" · "+attachment.Info.Processing+" · 发送时仅附上引用；移除保留已保存原件", blocked,
 					func() {
-						p.Service.RemoveDraftAttachment(p.selected, attachment.DraftID)
+						p.api().RemoveDraftAttachment(p.selected, attachment.DraftID)
 						p.consumeWorkspaceReferences(p.selected, []product.DraftReferenceSelection{attachment.DraftSelection()})
 					})
 			}
@@ -186,7 +186,7 @@ func workspaceAttachmentCard(c *ui.Context, key, name, meta, icon, label, hint s
 func (p *NativePage) importWorkspaceFiles(id string, files []workspaceSelectedFile) ([]product.DraftReferenceSelection, error) {
 	var references []product.DraftReferenceSelection
 	for _, file := range files {
-		attachment, err := p.Service.Upload(p.ctx, id, file.path)
+		attachment, err := p.api().Upload(p.ctx, id, file.path)
 		if err != nil {
 			return references, err
 		}
@@ -198,7 +198,7 @@ func (p *NativePage) importWorkspaceFiles(id string, files []workspaceSelectedFi
 
 func (p *NativePage) workspaceDraftAttachments(id string) []product.DraftAttachment {
 	var files []product.DraftAttachment
-	for _, draft := range p.Service.DraftAttachments(id) {
+	for _, draft := range p.api().DraftAttachments(id) {
 		for _, selection := range p.workspaceReferences[id] {
 			if draft.DraftSelection() == selection {
 				files = append(files, draft)
@@ -211,7 +211,7 @@ func (p *NativePage) workspaceDraftAttachments(id string) []product.DraftAttachm
 
 func (p *NativePage) workspaceDraftReferences(id string) []product.DraftWorkspaceReference {
 	var references []product.DraftWorkspaceReference
-	for _, draft := range p.Service.DraftWorkspaceReferences(id) {
+	for _, draft := range p.api().DraftWorkspaceReferences(id) {
 		for _, selection := range p.workspaceReferences[id] {
 			if draft.DraftSelection() == selection {
 				references = append(references, draft)

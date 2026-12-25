@@ -201,11 +201,11 @@ func (p *NativePage) stopSubagent(key string) {
 	p.subagents.problem = ""
 	id, child := p.selected, row.ChildSessionID
 	go func() {
-		err := p.Service.Turns.StopSubagent(p.ctx, id, executionID, child)
+		err := p.api().Turns().StopSubagent(p.ctx, id, executionID, child)
 		var observed product.LiveSubagents
 		var readErr error
 		if err == nil || errors.Is(err, product.ErrSubagentNotRunning) {
-			observed, readErr = p.Service.Turns.Subagents(p.ctx, id)
+			observed, readErr = p.api().Turns().Subagents(p.ctx, id)
 		}
 		p.dispatch(func() {
 			if p.subagents.session != id {

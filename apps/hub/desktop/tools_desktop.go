@@ -19,11 +19,11 @@ func (p *NativePage) shellJobAction(branch, job string, reset bool) {
 	go func() {
 		var err error
 		if reset {
-			err = p.Service.ResetShellOwner(p.ctx, id, branch)
+			err = p.api().ResetShellOwner(p.ctx, id, branch)
 		} else if job != "" {
-			err = p.Service.StopShellJob(p.ctx, id, branch, job)
+			err = p.api().StopShellJob(p.ctx, id, branch, job)
 		}
-		jobs, listErr := p.Service.ShellJobs(p.ctx, id)
+		jobs, listErr := p.api().ShellJobs(p.ctx, id)
 		p.dispatch(func() {
 			p.paneBusy = false
 			if p.selected != id || p.generation != generation || p.pane != "tools" {
@@ -51,7 +51,7 @@ func (p *NativePage) buildShellJobs(c *ui.Context) {
 			entry := p.shellJobs[i]
 			status := entry.Job.Status
 			ui.Text(c, fmt.Sprintf("%s · %s · 已回收=%v · %d 帧输出\n分支 %s · 来源轮次 %s", status.Task.ID, status.Task.Status, status.Reaped, entry.Job.Frames, entry.BranchID, entry.Job.RunID)).FontSize(11)
-			ui.Button(c.Key("stop-"+status.Task.ID), "停止任务 "+status.Task.ID).Label("Stop owned Shell job "+status.Task.ID).Disabled(p.paneBusy || status.Reaped).OnClick(func() { p.shellJobAction(entry.BranchID, status.Task.ID, false) })
+			ui.Button(c.Key("stop-"+status.Task.ID), "停止任务 "+status.Task.ID).Label("Stop owned Shell job " + status.Task.ID).Disabled(p.paneBusy || status.Reaped).OnClick(func() { p.shellJobAction(entry.BranchID, status.Task.ID, false) })
 		}).Height(min(float32(len(p.shellJobs))*64, 180)).Shrink(0)
 	}
 	if branch, err := product.ActiveBranch(p.detail); err == nil && branch.Target.EngineID == "alva" && branch.NativeSessionID != "" {
@@ -116,7 +116,7 @@ func (p *NativePage) respondQuestion(question string, answer interaction.Answer)
 	p.questionEpoch++ // An earlier observation cannot restore this submitted request.
 	id, generation, branch := p.selected, p.generation, p.detail.Session.ActiveBranchID
 	go func() {
-		err := p.Service.RespondQuestion(p.ctx, id, question, answer)
+		err := p.api().RespondQuestion(p.ctx, id, question, answer)
 		p.dispatch(func() {
 			delete(p.questionSubmitting, question)
 			p.questionEpoch++ // Also reject observations begun while the answer was in flight.

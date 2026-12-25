@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/QuincySx/Alva/apps/hub/product"
 	"strconv"
 	"time"
 
@@ -42,7 +43,7 @@ func (p *NativePage) playMedia() {
 		var run func(context.Context, int64, func(context.Context, nativemedia.PlaybackFrame) error) error
 		if kind == "audio" {
 			var data []byte
-			manifest, data, runErr = p.Service.AudioPlayback(ctx, id, branch, uri)
+			manifest, data, runErr = p.api().AudioPlayback(ctx, id, branch, uri)
 			if runErr == nil {
 				var audio *audioPlayback
 				audio, runErr = newAudioPlayback(data, manifest.Output.DurationMillis, makeVoice, outputError)
@@ -57,7 +58,7 @@ func (p *NativePage) playMedia() {
 			}
 		} else {
 			var video *nativemedia.Playback
-			manifest, video, runErr = p.Service.MediaPlayback(ctx, id, branch, uri)
+			manifest, video, runErr = product.OpenDesktopPlayback(ctx, p.api(), p.api().DataDirectory(), id, branch, uri)
 			if video != nil {
 				player, run = video, video.Run
 			}

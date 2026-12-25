@@ -307,8 +307,8 @@ func (p *NativePage) buildConnectionTestBlock(c *ui.Context, busy bool) {
 		keys, status = v.testResult.Keys, connectionModelListStatus(t, v.testResult)
 	case v.testProblem != "":
 		status.text, status.icon, status.color = v.testProblem, "triangle-alert", t.Danger
-	case editing && p.Service.Connections != nil:
-		if last, revision, ok := p.Service.Connections.LastTest(entry.ID); ok {
+	case editing && p.api().Connections() != nil:
+		if last, revision, ok := p.api().Connections().LastTest(entry.ID); ok {
 			switch {
 			case revision != entry.Revision:
 				status.text, status.icon, status.color = connectionCatalogStale, "triangle-alert", t.Warning
@@ -351,10 +351,10 @@ func (p *NativePage) connectionHasTestRecord() bool {
 		return true
 	}
 	entry, ok := p.editingConnection()
-	if !ok || p.Service.Connections == nil {
+	if !ok || p.api().Connections() == nil {
 		return false
 	}
-	_, _, found := p.Service.Connections.LastTest(entry.ID)
+	_, _, found := p.api().Connections().LastTest(entry.ID)
 	return found
 }
 

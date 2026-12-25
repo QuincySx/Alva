@@ -145,16 +145,23 @@ func (s *ComposerDraftsService) CreateSession(ctx context.Context, captured hub.
 	return session, hub.CloneComposerDraft(value), nil
 }
 
+// NewPrivateWorkspace allocates an isolated working directory without
+// creating a Hub session. A standalone agent must not run in HOME by default.
+func (s *HubService) NewPrivateWorkspace() (string, error) {
+	id, err := hub.NewID("workspace-")
+	if err != nil {
+		return "", err
+	}
+	dir, err := private.EnsureDir(filepath.Join(s.DataDirectory, "workspaces", id))
+	if err != nil {
+		return "", err
+	}
+	return verifyExistingCanonicalDirectory(dir)
+}
+
 func (s *HubService) prepareSessionWorkspace(workspace string) (string, error) {
 	if workspace == "" {
-		id, err := hub.NewID("workspace-")
-		if err != nil {
-			return "", err
-		}
-		workspace, err = private.EnsureDir(filepath.Join(s.DataDirectory, "workspaces", id))
-		if err != nil {
-			return "", err
-		}
+		return s.NewPrivateWorkspace()
 	}
 	return verifyExistingCanonicalDirectory(workspace)
 }

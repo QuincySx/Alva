@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"github.com/QuincySx/Alva/apps/debug"
 	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/apps/hub/desktopapi"
 	"github.com/QuincySx/Alva/apps/hub/product"
 	"github.com/QuincySx/Alva/apps/ui/kit"
 	"github.com/egoist/mygo"
@@ -15,15 +16,22 @@ import (
 	"io"
 	"runtime"
 	"sort"
+	"sync"
 	"time"
 )
 
-// All fields are confined to the MyGo UI thread, just like NativePage.
+// All fields are confined to the MyGo UI thread, just like NativePage, except
+// openWindowsMu/openWindows which allow safe off-thread window invalidation.
+
 type nativeWindows struct {
+	client          *desktopapi.Client
+	share           workspaceShare
 	bind            func(*NativePage) error
 	service         *product.HubService
 	output          io.Writer
 	pages           map[*NativePage]struct{}
+	openWindowsMu   sync.Mutex
+	openWindows     map[*mygo.Window]struct{}
 	resourceOrigins map[*NativePage]*NativePage
 	resourceKeys    map[*NativePage]string
 	resourceReturns map[*NativePage]string
@@ -33,6 +41,8 @@ type nativeWindows struct {
 	attention       *navigationAttentionReads
 	// restored is set once the first window has had its launch location.
 	restored bool
+	// restartingHost suppresses post-restart RPCs during deliberate host drain.
+	restartingHost bool
 }
 
 // AppKit handles menu key equivalents before the MyGo view receives them.
@@ -56,6 +66,17 @@ func (m *nativeWindows) installCloseMenu() {
 }
 
 func (p *NativePage) closeFocusedResourceOrWindow() {
+	if p.remote != nil {
+		p.leaveTerminalWorkspace()
+		if p.window != nil {
+			p.window.Invalidate()
+		}
+		return
+	}
+	if g := p.currentGroup(); g != nil && g.active != nil && (g.side == 0 || g.active.view.input != nil) {
+		p.requestTerminalClose(g, g.active)
+		return
+	}
 	r := &p.resources
 	if !p.isWorkspaceSettings() {
 		for _, g := range p.dockReaders {
@@ -82,11 +103,34 @@ func (p *NativePage) closeFocusedResourceOrWindow() {
 	}
 }
 
+// Other windows can keep observing the same task. Only the final window
+// waits for a running turn, including the interval after Stop was requested.
+func (m *nativeWindows) activeCloseProblem(p *NativePage) string {
+	switch {
+	case p.playerStopping:
+		return "正在停止播放，请稍后再关闭窗口。"
+	case p.playerBusy:
+		return "请先暂停本地播放，再关闭窗口。"
+	case p.companions.running:
+		return "伙伴任务仍在运行，请先停止任务或等待完成。"
+	case p.busy || p.goal.saving || p.composer.modelPicker.saving || p.companions.busy || p.gatewayBusy || p.inspectExportBusy:
+		return "操作尚未完成，请稍后再关闭窗口。"
+	case len(m.pages) == 1 && !m.background() && m.hostTransportUnhealthy():
+		return "无法确认后台任务状态，请等待连接恢复或重试后再关闭窗口。"
+	case len(m.pages) == 1 && m.anyActive() && !m.background():
+		if p.modelStopping() && !p.stopRetry[p.selected] {
+			return "正在停止任务，请稍后再关闭窗口。"
+		}
+		return "还有任务在运行。请先停止任务或等待完成，再关闭最后一个窗口。"
+	}
+	return ""
+}
+
 func (m *nativeWindows) open(sessionID string) error {
 	if len(m.pages) >= 8 {
 		return errors.New("at most eight Hub windows; close another observer before opening one")
 	}
-	p := NewNativePage(m.service)
+	p := newClientPage(m.service, m.client)
 	if m.bind != nil {
 		if err := m.bind(p); err != nil {
 			for _, v := range p.middlePluginRegistry.plugins {
@@ -110,12 +154,17 @@ func (m *nativeWindows) open(sessionID string) error {
 	p.ctx = ctx
 	options := workspaceWindowOptions(runtime.GOOS)
 	devStatePath, devState, hasDevState := applyDevWindowOptions(&options)
+	if devStatePath != "" {
+		options.Hidden = true
+	}
 	options.Content = ui.View(p.Build)
 	p.window = mygo.NewWindow(options)
+	m.trackWindow(p.window)
 	attachDevWindowState(devStatePath, p)
 	p.html.open = newMyGoHTMLPreviewOpener(p.window)
 	m.pages[p] = struct{}{}
 	hideMedia := func() {
+		p.releaseTerminalInput()
 		if v := p.draftPreviews.open; v != nil && v.media.key.kind != workspaceFileMediaNone {
 			p.draftPreviews.close()
 		}
@@ -126,10 +175,25 @@ func (m *nativeWindows) open(sessionID string) error {
 		}
 	}
 	p.window.OnHide(hideMedia)
+	p.window.OnBlur(p.releaseTerminalInput)
+	p.window.OnFocus(func() {
+		if p.currentGroup() != nil {
+			p.window.Invalidate()
+		}
+	})
 	p.window.OnShow(p.syncWorkspaceFileMedia)
 	p.window.OnMinimize(hideMedia)
 	p.window.OnRestore(p.syncWorkspaceFileMedia)
 	p.window.OnClosed(func() {
+		if !m.restartingHost {
+			p.finishRecovery()
+		}
+		p.leaveTerminalWorkspace()
+		p.closeManagedTabs()
+		p.remoteTasks.Wait()
+		if !p.termDeck.recovery.loading {
+			_ = p.termDeck.core.StopIdle()
+		}
 		p.releaseDockReaders()
 		for _, v := range p.middlePluginRegistry.plugins {
 			if v.Close != nil {
@@ -149,10 +213,24 @@ func (m *nativeWindows) open(sessionID string) error {
 			mygo.App.Focus()
 		}
 	})
+	// Refresh the warning after Stop, without clearing an unrelated error.
+	var closeNotice string
+	refresh := func() {
+		p.poll()
+		p.checkpointWorkbench()
+		if closeNotice != "" {
+			if p.problem == closeNotice {
+				closeNotice = m.activeCloseProblem(p)
+				p.problem = closeNotice
+			} else {
+				closeNotice = ""
+			}
+		}
+	}
 	go func() {
 		ticker := time.NewTicker(250 * time.Millisecond)
 		defer ticker.Stop()
-		observePage(ctx, p.window.Update, p.poll, ticker.C)
+		observePage(ctx, p.window.Update, refresh, ticker.C)
 	}()
 	p.window.OnClose(func(event *mygo.CloseEvent) {
 		p.acknowledgeNavigationAttention(p.window.IsFocused() && p.window.IsVisible())
@@ -181,20 +259,18 @@ func (m *nativeWindows) open(sessionID string) error {
 			p.window.Invalidate()
 			return
 		}
-		// Another window can keep observing the actual runtime. The final
-		// window still requires explicit Stop while execution is active.
-		if p.busy || p.goal.saving || p.composer.modelPicker.saving || p.companions.busy || p.companions.running || p.playerBusy || p.gatewayBusy || p.inspectExportBusy || len(m.pages) == 1 && m.service.Turns.AnyActive() {
+		if reason := m.activeCloseProblem(p); reason != "" {
 			if p.diagnosticChanged != nil {
 				p.diagnosticChanged()
 			}
 			event.PreventDefault()
-			p.problem = "Work or local playback is active. Stop its actual owner and wait for cleanup before closing the last observer."
+			closeNotice, p.problem = reason, reason
 			p.window.Invalidate()
 		}
-		if len(m.pages) == 1 && m.service.Developer != nil && m.service.Developer.Snapshot().State == "running" {
+		if len(m.pages) == 1 && m.api().Developer() != nil && m.api().Developer().Snapshot().State == "running" {
 			event.PreventDefault()
 			p.openDeveloper()
-			p.developer.problem = "Stop the developer run and wait for its actual request to finish before closing the last window."
+			p.developer.problem = "模型测试仍在运行。请停止测试或等待完成，再关闭最后一个窗口。"
 			p.window.Invalidate()
 		}
 	})
@@ -228,7 +304,7 @@ func (m *nativeWindows) open(sessionID string) error {
 	} else if !m.restored {
 		// Only the application's first window returns to the last shown
 		// session; later windows open on a new task.
-		p.restoreWorkspaceLocation()
+		p.restoreWorkbench()
 	}
 	if hasDevState && devState.Pane != "" {
 		p.setPane(devState.Pane)
@@ -391,6 +467,7 @@ func (m *nativeWindows) forgetPage(page *NativePage) *NativePage {
 		target = m.resourceReturnTarget(page)
 	}
 	m.restoreDetachedTabs(page)
+	m.untrackWindow(page.window)
 	delete(m.pages, page)
 	delete(m.resourceOrigins, page)
 	delete(m.resourceKeys, page)
@@ -425,7 +502,7 @@ func (m *nativeWindows) openAttention(id string) {
 		return
 	}
 	go func() {
-		if _, err := m.service.Conversations.Detail(context.Background(), session); err != nil {
+		if _, err := m.api().Conversations().Detail(context.Background(), session); err != nil {
 			return // deleted or gone: ignore the click
 		}
 		target.window.Update(func() {
@@ -639,4 +716,133 @@ func (m *nativeWindows) releaseClosedTab(source *NativePage, session, id string)
 			}
 		}
 	}
+}
+
+// retainInBackground aligns desktop retention with desktopapi.ShouldRetainHost
+// and workspace recovery: background retention applies only when KeepTerminals
+// is enabled and SkipWorkspaceRestore is false.
+func retainInBackground(prefs hub.Preferences) bool {
+	return prefs.KeepTerminals && !prefs.SkipWorkspaceRestore
+}
+
+func (m *nativeWindows) background() bool {
+	if m.api().Operations == nil || m.api().Preferences() == nil {
+		return false
+	}
+	return retainInBackground(m.api().Preferences().Snapshot())
+}
+
+func (m *nativeWindows) trackWindow(w *mygo.Window) {
+	if w == nil {
+		return
+	}
+	m.openWindowsMu.Lock()
+	if m.openWindows == nil {
+		m.openWindows = make(map[*mygo.Window]struct{})
+	}
+	m.openWindows[w] = struct{}{}
+	m.openWindowsMu.Unlock()
+}
+
+func (m *nativeWindows) untrackWindow(w *mygo.Window) {
+	if w == nil {
+		return
+	}
+	m.openWindowsMu.Lock()
+	delete(m.openWindows, w)
+	m.openWindowsMu.Unlock()
+}
+
+// invalidateAll safely requests redraw on every tracked open window from any
+// goroutine (mygo.Window.Invalidate is goroutine-safe).
+func (m *nativeWindows) invalidateAll() {
+	m.openWindowsMu.Lock()
+	list := make([]*mygo.Window, 0, len(m.openWindows))
+	for w := range m.openWindows {
+		list = append(list, w)
+	}
+	m.openWindowsMu.Unlock()
+	for _, w := range list {
+		w.Invalidate()
+	}
+}
+
+func (m *nativeWindows) hostTransportUnhealthy() bool {
+	if m.client == nil {
+		return false
+	}
+	if m.client.TransportError() != nil {
+		return true
+	}
+	for p := range m.pages {
+		if p.hostDisconnectedError() != nil {
+			return true
+		}
+	}
+	return false
+}
+
+// shouldGuardQuit reports whether quitting the application would terminate the
+// Hub backend and interrupt active Turns. When hosted transport health cannot
+// be confirmed and the host is not retained in background, fail closed.
+func (m *nativeWindows) shouldGuardQuit() bool {
+	if m.restartingHost {
+		return false
+	}
+	if m.hostTransportUnhealthy() && !m.background() {
+		return true
+	}
+	if !m.anyActive() {
+		return false
+	}
+	// Embedded mode owns the Hub in-process so Cmd+Q always stops it.
+	// Hosted mode stops --internal-hub on quit unless background retention is on.
+	return m.client == nil || !m.background()
+}
+
+func (m *nativeWindows) handleBeforeQuit() bool {
+	if !m.shouldGuardQuit() {
+		return false
+	}
+	if len(m.pages) == 0 && mygo.App.IsReady() {
+		_ = m.open("")
+	}
+	problem := "任务仍在运行，请先停止任务或等待完成再退出应用。"
+	if m.hostTransportUnhealthy() {
+		problem = "无法确认后台任务状态，请等待连接恢复或重试后再退出应用。"
+	}
+	for p := range m.pages {
+		p.problem = problem
+		if p.window != nil {
+			p.window.Invalidate()
+		}
+	}
+	return true
+}
+
+// A window is an observer. The application retains the assembled Hub, its
+// execution owners and Relay invitations until an explicit quit.
+func (m *nativeWindows) installLifetime() func() {
+	closed := mygo.App.OnWindowAllClosed(func() {
+		m.restored = false
+		if m.client != nil || !m.background() {
+			mygo.App.Quit()
+		}
+	})
+	activate := mygo.App.OnActivate(func(visible bool) {
+		if !visible && len(m.pages) == 0 && m.nextWindow > 0 && m.background() {
+			_ = m.open("")
+		}
+	})
+	before := mygo.App.OnBeforeQuit(func(e *mygo.QuitEvent) {
+		if m.handleBeforeQuit() {
+			e.PreventDefault()
+		}
+	})
+	return func() { before(); activate(); closed() }
+}
+
+func (m *nativeWindows) anyActive() bool {
+	turns := m.api().Turns()
+	return turns != nil && turns.AnyActive()
 }

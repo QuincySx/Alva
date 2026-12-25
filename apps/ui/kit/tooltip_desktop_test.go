@@ -74,6 +74,42 @@ func TestTooltipWithEmptyTextAttachesNothing(t *testing.T) {
 	_ = tester
 }
 
+func TestTooltipKeepsAdjacentTabStopsStable(t *testing.T) {
+	for _, kind := range []string{"plain", "rich"} {
+		t.Run(kind, func(t *testing.T) {
+			tester := ui.NewTester(func(c *ui.Context) {
+				ui.Row(c).Fill().Justify(ui.Center).AlignItems(ui.Center).Gap(48).Children(func() {
+					for _, key := range []string{"first", "second"} {
+						anchor := ui.Button(c.Key(key), "操作")
+						if kind == "plain" {
+							Tooltip(c, anchor, "查看详情")
+						} else {
+							RichTooltip(c, anchor, RichTooltipProps{Title: "查看详情"})
+						}
+					}
+					// Like Direct's session list, this sibling has no explicit key.
+					ui.Column(c).Children(func() { ui.Button(c.Key("next"), "下一项") })
+				})
+			}, 640, 200)
+			tester.Key(0, ui.KeyTab)
+			first, ok := tester.Find("查看详情")
+			tester.Key(0, ui.KeyTab)
+			second, moved := tester.Find("查看详情")
+			if !ok || !moved || second.X <= first.X {
+				t.Fatal("shared tooltip text did not follow its anchor", first, second)
+			}
+			tester.Key(0, ui.KeyTab)
+			if !tester.Focused("下一项") || tester.HasText("查看详情") {
+				t.Fatal("hiding the tooltip stole focus from the next control")
+			}
+			tester.Key(ui.Shift, ui.KeyTab)
+			if back, ok := tester.Find("查看详情"); !ok || back != second {
+				t.Fatal("reverse Tab did not return to the same anchor", back, second)
+			}
+		})
+	}
+}
+
 func TestFieldHelpAppearsOnFocusAndErrorsStayVisible(t *testing.T) {
 	value := ""
 	tester := ui.NewTester(kittest.Centered(func(c *ui.Context) {

@@ -16,7 +16,7 @@ const (
 	workspaceFileReaderWidth      float32 = 656
 	workspaceWindowInset          float32 = theme.Space2
 	workspaceRegionGap            float32 = theme.Space2
-	workspacePaneRadius           float32 = theme.RadiusCard
+	workspacePaneRadius           float32 = theme.RadiusPane
 	workspaceShellWidth                   = 2*workspaceWindowInset + workspaceRegionGap
 	workspacePaneMotionDuration           = theme.MotionNormal
 )
@@ -33,6 +33,10 @@ func workspaceShell(c *ui.Context) ui.Element {
 func workspaceMainSurface(c *ui.Context, key, label string) ui.Element {
 	return ui.Column(c.Key(key)).Label(label).Grow(1).MinWidth(0).FillHeight().Gap(0).
 		Background(c.Theme().Surface).Radius(workspacePaneRadius)
+}
+
+func workspaceNavigationSurface(c *ui.Context, key, label string) ui.Element {
+	return workspaceAuxiliarySurface(c, key, label).Background(theme.UI(theme.Of(c).Sidebar))
 }
 
 func workspaceAuxiliarySurface(c *ui.Context, key, label string) ui.Element {

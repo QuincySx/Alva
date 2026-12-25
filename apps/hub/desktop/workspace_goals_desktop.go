@@ -87,7 +87,7 @@ func (p *NativePage) openSavedWorkspaceGoals() {
 
 func (p *NativePage) queryWorkspaceGoals(cursor hub.GoalCursor, previous []hub.GoalCursor) {
 	v := &p.goal
-	if !v.open || !v.browsing || v.saving || p.Service.Goals == nil || v.workspace == "" || v.scope != p.workspacePickerScope() {
+	if !v.open || !v.browsing || v.saving || p.api().Goals() == nil || v.workspace == "" || v.scope != p.workspacePickerScope() {
 		return
 	}
 	p.cancelWorkspaceGoalRead()
@@ -96,7 +96,7 @@ func (p *NativePage) queryWorkspaceGoals(cursor hub.GoalCursor, previous []hub.G
 	v.cancel = cancel
 	sequence, scope, listScope := v.sequence, v.scope, v.listScope
 	go func() {
-		page, err := p.Service.Goals.Page(ctx, listScope, cursor, 20)
+		page, err := p.api().Goals().Page(ctx, listScope, cursor, 20)
 		p.dispatchWorkspacePicker(ctx, func() {
 			v := &p.goal
 			if !v.open || !v.browsing || v.sequence != sequence || v.scope != scope || p.workspacePickerScope() != scope {
@@ -134,7 +134,7 @@ func (p *NativePage) chooseWorkspaceGoal(goal hub.Goal) {
 	v.cancel = cancel
 	sequence, scope, session, workspace := v.sequence, v.scope, v.session, v.workspace
 	go func() {
-		prepared, err := p.Service.PrepareComposerGoal(ctx, session, workspace, goal.ID)
+		prepared, err := p.api().PrepareComposerGoal(ctx, session, workspace, goal.ID)
 		p.dispatchWorkspacePicker(ctx, func() {
 			v := &p.goal
 			if !v.open || !v.browsing || v.sequence != sequence || v.scope != scope || p.workspacePickerScope() != scope {
@@ -160,7 +160,7 @@ func (p *NativePage) chooseWorkspaceGoal(goal hub.Goal) {
 
 func (p *NativePage) createWorkspaceGoal() {
 	v := &p.goal
-	if !v.open || v.saving || p.Service.Goals == nil || v.scope != p.workspacePickerScope() {
+	if !v.open || v.saving || p.api().Goals() == nil || v.scope != p.workspacePickerScope() {
 		return
 	}
 	if len(p.composerSelections[v.session]) >= 8 {
@@ -180,14 +180,14 @@ func (p *NativePage) createWorkspaceGoal() {
 		var err error
 		if receipt == nil {
 			var result hub.GoalReceipt
-			result, err = p.Service.Goals.Create(p.ctx, request)
+			result, err = p.api().Goals().Create(p.ctx, request)
 			if err == nil {
 				receipt = &result
 			}
 		}
 		var prepared product.ComposerPreparation
 		if err == nil {
-			prepared, err = p.Service.PrepareComposerGoal(p.ctx, session, workspace, receipt.Goal.ID)
+			prepared, err = p.api().PrepareComposerGoal(p.ctx, session, workspace, receipt.Goal.ID)
 		}
 		p.dispatch(func() {
 			v := &p.goal
@@ -270,7 +270,7 @@ func (p *NativePage) buildWorkspaceGoal(c *ui.Context) {
 			if v.receipt != nil {
 				label = "重试关联"
 			}
-			workspaceControlButton(c, "goal-create", label, "primary", v.saving || v.workspace == "" || p.Service.Goals == nil || strings.TrimSpace(v.request.Name) == "" || strings.TrimSpace(v.request.CompletionCriteria) == "").Label("Create goal").OnClick(p.createWorkspaceGoal)
+			workspaceControlButton(c, "goal-create", label, "primary", v.saving || v.workspace == "" || p.api().Goals() == nil || strings.TrimSpace(v.request.Name) == "" || strings.TrimSpace(v.request.CompletionCriteria) == "").Label("Create goal").OnClick(p.createWorkspaceGoal)
 		})
 	}
 	kit.Dialog(c.Key("workspace-goal"), &v.open, props, func() {

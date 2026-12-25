@@ -20,7 +20,8 @@ import (
 // about 60 KiB before it reaches the transcript.
 const HTMLInstructions = "Interactive visuals: when the user wants to see and interact with a page in chat, use a fenced code block tagged alva-visual. Inside put one self-contained HTML document with a <title> (under 40 KiB inline), or just the project-relative path of an existing .html file (up to 256 KiB). The completed reply displays it inline. " +
 	"For an HTML code example use a fenced code block tagged html; the user can run it manually. " +
-	"Both previews are offline: no network, host files, Alva APIs, dialogs, form submission or downloads. Inline CSS, scripts and assets; data: URLs work."
+	"Both previews are offline: no network, host files, Alva APIs, dialogs, form submission or downloads. Inline CSS, scripts and assets; data: URLs work. " +
+	"For inline alva-visual use semantic buttons and labeled inputs. Keep host control defaults (13px text, 32px height, 8px radius), visible keyboard focus and disabled states. Group actions near their content with 8px gaps, wrap on narrow screens. Avoid nested cards, oversized CTAs and red for retry."
 
 // Format limits. A source over HTMLMaxBytes is shown as text, never run.
 const (

@@ -67,7 +67,7 @@ func (p *NativePage) observeWorkspaceThread() {
 	if p.detail.Session.ID == id {
 		activeLine = p.detail.Session.ActiveLineID
 		if branch, err := product.ActiveBranch(p.detail); err == nil {
-			t.caps = p.Service.Turns.EngineCapabilities(branch.Target.EngineID)
+			t.caps = p.api().Turns().EngineCapabilities(branch.Target.EngineID)
 		}
 	}
 	versioned := activeLine != ""
@@ -80,13 +80,13 @@ func (p *NativePage) observeWorkspaceThread() {
 		var switches map[string]product.VersionSwitch
 		var disabled string
 		if readQueue {
-			items, qerr = p.Service.Turns.Queued(p.ctx, id)
+			items, qerr = p.api().Turns().Queued(p.ctx, id)
 		}
 		if first {
-			disabled, derr = p.Service.Conversations.VersionsDisabled(p.ctx, id)
+			disabled, derr = p.api().Conversations().VersionsDisabled(p.ctx, id)
 		}
 		if first || versioned {
-			switches, verr = p.Service.Conversations.VersionsOf(p.ctx, id, activeLine)
+			switches, verr = p.api().Conversations().VersionsOf(p.ctx, id, activeLine)
 		}
 		p.dispatch(func() {
 			t.reading = false
@@ -147,17 +147,17 @@ func (p *NativePage) submitRunningDraft(interject bool) {
 		return
 	}
 	text, id := p.model.Draft, p.selected
-	executionID, _ := p.Service.Turns.Active(id)
+	executionID, _ := p.api().Turns().Active(id)
 	p.thread.working, p.thread.notice = true, ""
 	go func() {
 		var notice string
 		var err error
 		if interject {
 			var result product.InterjectResult
-			result, err = p.Service.Turns.Interject(p.ctx, id, executionID, text)
+			result, err = p.api().Turns().Interject(p.ctx, id, executionID, text)
 			notice = result.Notice
 		} else {
-			_, err = p.Service.Turns.Queue(p.ctx, id, text)
+			_, err = p.api().Turns().Queue(p.ctx, id, text)
 		}
 		p.dispatch(func() {
 			p.thread.working = false
@@ -190,7 +190,7 @@ func (p *NativePage) cancelQueued(item hub.PendingInput) {
 	id := p.selected
 	p.thread.working = true
 	go func() {
-		err := p.Service.Turns.CancelQueued(p.ctx, id, item.ID)
+		err := p.api().Turns().CancelQueued(p.ctx, id, item.ID)
 		p.dispatch(func() {
 			p.thread.working = false
 			if err != nil && !errors.Is(err, hub.ErrPendingGone) {
@@ -218,7 +218,7 @@ func (p *NativePage) saveQueueEdit() {
 	}
 	t.working = true
 	go func() {
-		_, err := p.Service.Turns.EditQueued(p.ctx, id, inputID, text)
+		_, err := p.api().Turns().EditQueued(p.ctx, id, inputID, text)
 		p.dispatch(func() {
 			t.working = false
 			if err != nil {
@@ -239,7 +239,7 @@ func (p *NativePage) sendQueuedNow(inputID string) {
 	}
 	t.working = true
 	go func() {
-		_, err := p.Service.Turns.SendQueued(p.ctx, id, inputID)
+		_, err := p.api().Turns().SendQueued(p.ctx, id, inputID)
 		p.dispatch(func() {
 			t.working = false
 			if p.selected != id {
@@ -388,7 +388,7 @@ func (p *NativePage) submitVersionEdit() {
 	}
 	t.working = true
 	go func() {
-		_, err := p.Service.Turns.Edit(p.ctx, id, turn, text)
+		_, err := p.api().Turns().Edit(p.ctx, id, turn, text)
 		p.dispatch(func() {
 			t.working = false
 			if p.selected != id {
@@ -427,7 +427,7 @@ func (p *NativePage) regenerateReply(turnID string) {
 	}
 	t.working = true
 	go func() {
-		_, err := p.Service.Turns.Regenerate(p.ctx, id, turnID)
+		_, err := p.api().Turns().Regenerate(p.ctx, id, turnID)
 		p.dispatch(func() {
 			t.working = false
 			if p.selected != id {
@@ -454,7 +454,7 @@ func (p *NativePage) selectVersion(lineID string) {
 	}
 	t.working = true
 	go func() {
-		err := p.Service.Turns.SelectVersion(p.ctx, id, lineID)
+		err := p.api().Turns().SelectVersion(p.ctx, id, lineID)
 		p.dispatch(func() {
 			t.working = false
 			if p.selected != id {
@@ -478,7 +478,7 @@ func (p *NativePage) forkFromTurn(turnID string) {
 	}
 	t.working = true
 	go func() {
-		result, err := p.Service.Conversations.Fork(p.ctx, id, turnID)
+		result, err := p.api().Conversations().Fork(p.ctx, id, turnID)
 		p.dispatch(func() {
 			t.working = false
 			if p.selected != id {

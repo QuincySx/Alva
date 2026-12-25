@@ -50,7 +50,7 @@ func (p *NativePage) snapshotCurrentSidebarTabs() {
 	}
 }
 func (p *NativePage) toggleSidebarTabs(scope hub.WorktreeScope) {
-	if p.busy || p.Service.ConversationTabs == nil {
+	if p.busy || p.api().ConversationTabs() == nil {
 		return
 	}
 	if p.workspaces.sidebarTabs == nil {
@@ -97,7 +97,7 @@ func (p *NativePage) toggleSidebarTabs(scope hub.WorktreeScope) {
 	epoch := state.epoch
 	go func() {
 		defer cancel()
-		value, err := p.Service.ConversationTabs.Read(ctx, scope)
+		value, err := p.api().ConversationTabs().Read(ctx, scope)
 		var tabs []hub.ConversationTab
 		if err == nil {
 			tabs = openSidebarTabs(value.Tabs)
@@ -192,7 +192,7 @@ func (p *NativePage) buildSidebarWorktree(c *ui.Context, r workspaceNavigationRo
 								label, color = "打开下一个失败或中断的任务", t.Danger
 							}
 							ui.ButtonBase(c.Key("attention")).Label(label).Tooltip(label).Height(theme.Space4).Shrink(0).
-								Disabled(disabled || p.Service.ConversationTabs == nil || counts.Next == "").
+								Disabled(disabled || p.api().ConversationTabs() == nil || counts.Next == "").
 								Background(ui.Transparent).Padding(0).OnClick(func() { p.openWorktreeAttention(scope, counts.Next) }).
 								Children(func() { ui.Text(c, pending).FontSize(workspaceFontCaption).TextColor(color).SingleLine() })
 						}
@@ -205,7 +205,7 @@ func (p *NativePage) buildSidebarWorktree(c *ui.Context, r workspaceNavigationRo
 		if open {
 			arrow = icon.ChevronDown
 		}
-		kit.IconButton(c, arrow, "Toggle worktree sessions "+scope.RepositoryID+" "+scope.Path, kit.IconButtonProps{Key: "disclose", Disabled: p.busy || p.Service.ConversationTabs == nil, Tooltip: "展开或收起会话", OnClick: func() { p.toggleSidebarTabs(scope) }}).
+		kit.IconButton(c, arrow, "Toggle worktree sessions "+scope.RepositoryID+" "+scope.Path, kit.IconButtonProps{Key: "disclose", Disabled: p.busy || p.api().ConversationTabs() == nil, Tooltip: "展开或收起会话", OnClick: func() { p.toggleSidebarTabs(scope) }}).
 			Height(height).Justify(ui.Start).Padding((workspaceNavigationRowHeight-theme.IconSmall)/2, 0, 0).
 			Background(ui.Transparent).Expanded(open)
 	})
@@ -366,7 +366,7 @@ func (p *NativePage) buildSidebarProjectsHeading(c *ui.Context) {
 				p.startWorkspaceTask()
 				p.chooseWorkspace()
 			}
-			if m.Item("Git 仓库…").Disabled(p.Service.DeveloperWorkspaces == nil || p.busy).Chosen() {
+			if m.Item("Git 仓库…").Disabled(p.api().DeveloperWorkspaces() == nil || p.busy).Chosen() {
 				p.importWorkspaceDeveloperRepository()
 			}
 		})

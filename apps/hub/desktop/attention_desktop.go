@@ -4,6 +4,7 @@ package hubdesktop
 
 import (
 	"context"
+	"github.com/QuincySx/Alva/apps/hub/desktopapi"
 	"strings"
 	"time"
 
@@ -106,13 +107,16 @@ func (t *attentionTracker) observe(sessions []hub.Session, requests map[string]p
 // services and shows system notifications while no window of the application
 // is in the foreground. show and foreground are injectable for tests.
 type attentionObserver struct {
-	service    *product.HubService
+	service    *desktopapi.Client
 	tracker    *attentionTracker
 	foreground func() bool
 	show       func(attention)
 }
 
 func newAttentionObserver(service *product.HubService) *attentionObserver {
+	return clientAttentionObserver(desktopapi.Local(service))
+}
+func clientAttentionObserver(service *desktopapi.Client) *attentionObserver {
 	return &attentionObserver{
 		service:    service,
 		tracker:    newAttentionTracker(),

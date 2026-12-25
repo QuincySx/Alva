@@ -32,7 +32,7 @@ func (p *NativePage) readWorkspaceFilePicture(ctx context.Context, session strin
 	if cached.matches(location.File) {
 		return cached, "", nil
 	}
-	image, err := p.Service.ReadWorkspaceFileImage(ctx, session, workspacePreviewSelection(location.File))
+	image, err := p.api().ReadWorkspaceFileImage(ctx, session, workspacePreviewSelection(location.File))
 	switch {
 	case ctx.Err() != nil:
 		return workspaceFileImage{}, "", ctx.Err()
@@ -72,4 +72,42 @@ func (p *NativePage) buildWorkspaceFileImage(c *ui.Context, tab *hub.WorkspaceTa
 	default:
 		kit.EmptyState(c, kit.EmptyStateProps{Kind: kit.EmptyLoading, Title: "正在读取图片…", Key: "file-image-loading"}).Grow(1)
 	}
+}
+
+// A value snapshot can cross to the reader without sharing mutable LRU
+// state. Only the UI thread promotes successful previews.
+type workspaceImageCache [4]workspaceFileImage
+
+func (c workspaceImageCache) lookup(src *hub.WorkspaceFileSource) workspaceFileImage {
+	for _, pic := range c {
+		if pic.matches(src) {
+			return pic
+		}
+	}
+	return workspaceFileImage{}
+}
+func (c *workspaceImageCache) remember(pic workspaceFileImage) {
+	const maxPixels = 6 << 20
+	var next workspaceImageCache
+	used, n := 0, 0
+	add := func(img workspaceFileImage) {
+		if img.bitmap == nil || n == len(next) {
+			return
+		}
+		w, h := img.bitmap.Size()
+		pixels := int(w) * int(h)
+		if pixels <= 0 || pixels > maxPixels-used {
+			return
+		}
+		next[n] = img
+		used += pixels
+		n++
+	}
+	add(pic)
+	for _, img := range c {
+		if img.source.WorkspaceID == pic.source.WorkspaceID && img.source.BranchID == pic.source.BranchID && img.source.Path != pic.source.Path {
+			add(img)
+		}
+	}
+	*c = next
 }

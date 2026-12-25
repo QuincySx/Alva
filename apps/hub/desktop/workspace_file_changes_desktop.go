@@ -93,7 +93,7 @@ type workspaceFileChangesState struct {
 }
 
 func (p *NativePage) workspaceFileChangeScope() workspaceFileGitScope {
-	if p.Service == nil || p.Service.GitReview == nil || p.isWorkspaceSettings() || !p.workspaceResourcesVisible() {
+	if p.api().Operations == nil || p.api().GitReview() == nil || p.isWorkspaceSettings() || !p.workspaceResourcesVisible() {
 		return workspaceFileGitScope{}
 	}
 	session := p.detail.Session
@@ -166,7 +166,7 @@ func (p *NativePage) pollWorkspaceFileChanges() {
 func (p *NativePage) readWorkspaceFileChanges(s *workspaceFileChangesState, scope workspaceFileGitScope, selected string) {
 	read := newWorkspaceFileGitRead(p.ctx)
 	s.statusRead = read
-	service := p.Service.GitReview
+	service := p.api().GitReview()
 	go func() {
 		status, selectedChecked, err := service.StatusIncluding(read.ctx, scope.session, selected)
 		var files map[string]hub.GitChangedFile
@@ -440,7 +440,7 @@ func (p *NativePage) pollWorkspaceFileDiff(s *workspaceFileChangesState, scope w
 	}
 	read := newWorkspaceFileGitRead(p.ctx)
 	s.diffRead = read
-	service := p.Service.GitReview
+	service := p.api().GitReview()
 	cached := s.diff.images
 	go func() {
 		diff, images, err := readWorkspaceGitComparison(read.ctx, service, scope.session, request, cached)
@@ -465,7 +465,7 @@ func (p *NativePage) pollWorkspaceFileDiff(s *workspaceFileChangesState, scope w
 			s.diff.images = images
 			s.diff.loaded, s.diff.value, s.diff.view, s.diff.hunkCount = true, diff, nil, 0
 			if !diff.TooLarge && !diff.Binary && diff.Old != diff.New {
-				s.diff.view = &editor.DiffState{Old: editor.NewBuffer(diff.Old), New: editor.NewBuffer(diff.New), Layout: editor.DiffUnified, Indicators: editor.DiffClassic, Wrap: true}
+				s.diff.view = newWorkspaceGitDiffState(diff)
 			}
 		})
 	}()
@@ -528,16 +528,16 @@ func (p *NativePage) buildWorkspaceFileDiff(c *ui.Context) {
 			if value.Submodule {
 				workspaceFileDiffNote(c, "比较子模块记录的提交。", kit.ToneSecondary)
 			}
-			buildWorkspaceDiffView(c, diff.view, &s.diff.hunkCount, "view", "Resource diff contents")
+			p.buildWorkspaceDiffView(c, diff.view, &s.diff.hunkCount, "view", "Resource diff contents")
 		}
 	})
 }
 
 // File previews, Git and pinned comparisons must agree on the active hunk.
-func buildWorkspaceDiffView(c *ui.Context, view *editor.DiffState, hunks *int, key, label string) {
-	style := editor.DefaultTheme(c.Theme())
+func (p *NativePage) buildWorkspaceDiffView(c *ui.Context, view *editor.DiffState, hunks *int, key, label string) {
+	style := *p.codeStyle(c)
 	style.Background, style.Added, style.Deleted = c.Theme().Surface, c.Theme().Success, c.Theme().Danger
-	view.Theme = style
+	view.Theme = &style
 	view.Font = ui.Font{Family: workspaceCodeFont, Size: theme.FontSizeBody}
 	view.LineHeight = theme.LineReading
 	navigation := ui.Row(c.Key("file-diff-hunks")).Label("File diff navigation").FillWidth().Height(theme.ControlIcon).Shrink(0).

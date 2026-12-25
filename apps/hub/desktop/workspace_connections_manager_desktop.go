@@ -99,7 +99,7 @@ func connectionAccessSummary(entry hub.ModelConnection) string {
 // ordinary revision-checked save; keys and headers stay untouched.
 func (p *NativePage) saveConnectionModelEnabled(entry hub.ModelConnection, modelID string, enabled bool) {
 	v := &p.connections
-	if p.Service.Connections == nil || v.connectionWriteBlocked() {
+	if p.api().Connections() == nil || v.connectionWriteBlocked() {
 		return
 	}
 	update := hub.ConnectionUpdate{ID: entry.ID, ExpectedRevision: entry.Revision, Name: entry.Name, Protocol: entry.Protocol,
@@ -112,7 +112,7 @@ func (p *NativePage) saveConnectionModelEnabled(entry hub.ModelConnection, model
 	}
 	v.saving, v.problem = true, ""
 	go func() {
-		_, err := p.Service.Connections.Save(p.ctx, update)
+		_, err := p.api().Connections().Save(p.ctx, update)
 		p.dispatch(func() {
 			v.saving = false
 			if err != nil {
@@ -128,7 +128,7 @@ func (p *NativePage) buildConnectionManager(c *ui.Context) {
 	v := &p.connections
 	t := c.Theme()
 	names := workspaceModelConnectionNames(v.entries)
-	hasLocal := p.Service.LocalEngines != nil
+	hasLocal := p.api().LocalEngines() != nil
 	showLocal := hasLocal && (v.localSelected || len(v.entries) == 0)
 	ui.Row(c).Label("Connection manager").FillWidth().Grow(1).MinHeight(0).Gap(12).Children(func() {
 		if len(v.entries) != 0 || hasLocal {
@@ -163,7 +163,7 @@ func (p *NativePage) buildConnectionManager(c *ui.Context) {
 				}
 				if hasLocal {
 					kit.Divider(c, false).Shrink(0)
-					connectionNavigationRow(c, "local-engines", localAIToolsTitle, "Local agent settings", showLocal, false, v.saving).OnClick(func() {
+					connectionNavigationRow(c, "local-engines", "本机 CLI 账号", "Local agent settings", showLocal, false, v.saving).OnClick(func() {
 						v.localSelected = true
 						v.accessOpen = false
 						v.deleteReview, v.problem = false, ""
@@ -193,8 +193,7 @@ func (p *NativePage) buildConnectionManager(c *ui.Context) {
 func (p *NativePage) startConnectionCreate() {
 	v := &p.connections
 	v.mode, v.deleteReview, v.problem = "sources", false, ""
-	v.query = ""
-	p.detectLocalEngines(false)
+	v.sourceQueries, v.sourceKind = [2]string{}, 0
 }
 
 // buildConnectionEmpty offers the first API connection in the detail pane.
@@ -299,7 +298,7 @@ const (
 
 func (p *NativePage) connectionCatalogStatus(c *ui.Context, entry hub.ModelConnection) connectionCatalogStatus {
 	t := c.Theme()
-	result, revision, found := p.Service.Connections.LastTest(entry.ID)
+	result, revision, found := p.api().Connections().LastTest(entry.ID)
 	if !found {
 		return connectionCatalogStatus{text: connectionCatalogUnchecked, color: t.TextMuted}
 	}
@@ -467,8 +466,8 @@ func (p *NativePage) buildConnectionModelList(c *ui.Context, entry hub.ModelConn
 		models = filtered
 	}
 	var defaultRoute hub.ModelRoute
-	if p.Service.Preferences != nil {
-		defaultRoute = p.Service.Preferences.Snapshot().DefaultModel
+	if p.api().Preferences() != nil {
+		defaultRoute = p.api().Preferences().Snapshot().DefaultModel
 	}
 	ui.Column(c.Key("connection-model-list")).FillWidth().Gap(theme.Space1).Children(func() {
 		if len(models) == 0 {
@@ -588,7 +587,7 @@ func (p *NativePage) buildConnectionModelRow(c *ui.Context, entry hub.ModelConne
 				})
 			}
 		})
-		if p.Service.Developer != nil && entry.Enabled && model.Enabled {
+		if p.api().Developer() != nil && entry.Enabled && model.Enabled {
 			workspaceControlButton(c, "test-model", "测试模型", "ghost", locked).Label("Test model " + model.ID).AlignSelf(ui.Center).Shrink(0).
 				Tooltip("打开开发者测试。预览计划后运行，检查此模型能否回复").
 				OnClick(func() { p.openConnectionModelTest(entry.Target(model)) })

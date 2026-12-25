@@ -100,7 +100,7 @@ func (p *NativePage) buildWorkspaceChecks(c *ui.Context, session string) {
 			kit.Input(c, &a.command, kit.InputProps{Key: "command", Label: "项目命令", Placeholder: "项目命令", Leading: icon.Terminal, Disabled: blocked()}).
 				Grow(1).MinWidth(0).OnSubmit(submit)
 			workspaceFileIconButton(c, icon.Chat, "将项目命令加入对话", kit.IconButtonProps{Key: "add", Disabled: blocked() || strings.TrimSpace(a.command) == "", OnClick: submit})
-		case owner.Service.Settings != nil:
+		case owner.api().Settings() != nil:
 			workspaceFileIconButton(c, icon.Settings, "配置 Shell", kit.IconButtonProps{Key: "shell", OnClick: func() {
 				if current() {
 					owner.openTools()
@@ -116,7 +116,7 @@ func (p *NativePage) buildWorkspaceChecks(c *ui.Context, session string) {
 				}
 			})
 		}
-		if owner.Service.Settings != nil {
+		if owner.api().Settings() != nil {
 			workspaceFileIconButton(c, icon.Sliders, "配置项目检查", kit.IconButtonProps{Key: "configure", OnClick: func() {
 				if current() {
 					owner.openCommands()

@@ -3,17 +3,21 @@
 @font-face { font-family: "JetBrains Mono"; font-weight: 400; src: url(assets/fonts/JetBrainsMono-Regular.ttf); }
 @font-face { font-family: "Alva Interface Icons"; font-weight: 400; src: url(assets/fonts/AlvaInterfaceIcons-Regular.ttf); }
 :root {
-  --color-canvas: #F3F4F7;
+  --color-canvas: #E3E7F7;
   --color-surface: #FFFFFF;
   --color-subtle: #F5F6F8;
   --color-hover: #E9EBF0;
-  --color-sidebar: #F3F4F7;
+  --color-sidebar: #EFF1FC;
+  --color-composer-surface: #FFFFFF;
+  --color-composer-border: #CACFE6;
   --color-text: #272A34;
-  --color-secondary: #626B7A;
+  --color-secondary: #525D7D;
   --color-border: #E2E5EB;
-  --color-accent: #6555CD;
+  --color-accent: #4D5CCE;
   --color-on-accent: #FFFFFF;
-  --color-accent-soft: #EFEDF9;
+  --color-accent-soft: #E2E8FF;
+  --color-brand: #5654D8;
+  --color-on-brand: #FFFFFF;
   --color-unread: #2A78D6;
   --color-control-border: #818B9C;
   --color-success: #32704F;
@@ -44,9 +48,13 @@
   --spacing-4: 16px;
   --spacing-6: 24px;
   --spacing-8: 32px;
+  --spacing-sidebar-x: 9px;
+  --spacing-sidebar-y: 10px;
   --radius-small: 4px;
   --radius-ctrl: 8px;
+  --radius-pane: 14px;
   --radius-card: 16px;
+  --radius-composer: 18px;
   --radius-pill: 99px;
   --border-focus: 2px;
   --size-control-height: 32px;
@@ -62,6 +70,7 @@
   --size-header: 36px;
   --size-panel-header: 52px;
   --shadow-popup: 0px 8px 30px -6px #2026351A;
+  --shadow-composer: 0px 4px 18px -4px #39419921;
   --string-motion-normal: "160";
   --string-motion-spinner: "840";
   --flag-motion-reduced: false;
@@ -83,17 +92,20 @@
 }
 :root[data-appearance="light"] {}
 :root[data-appearance="dark"] {
-  --color-canvas: #14161B;
+  --color-canvas: #111420;
   --color-surface: #1C1F26;
   --color-subtle: #252932;
   --color-hover: #2C313C;
-  --color-sidebar: #181B21;
+  --color-sidebar: #20263B;
+  --color-composer-surface: #2C303B;
+  --color-composer-border: #50566C;
   --color-text: #EAECF3;
-  --color-secondary: #A6ADBA;
+  --color-secondary: #B0B9CE;
   --color-border: #303640;
-  --color-accent: #AAA1FF;
-  --color-on-accent: #231F46;
-  --color-accent-soft: #2C2945;
+  --color-accent: #BAC2FF;
+  --color-on-accent: #212557;
+  --color-accent-soft: #353F79;
+  --color-brand: #7974F0;
   --color-unread: #3987E5;
   --color-control-border: #7F8999;
   --color-success: #A0CDB3;
@@ -104,6 +116,7 @@
   --color-danger-bg: #422E33;
   --color-scrim: #101216;
   --shadow-popup: 0px 8px 30px -6px #00000066;
+  --shadow-composer: 0px 4px 20px -4px #00000048;
 }
 :root[data-viewport="desktop"] {}
 :root[data-viewport="narrow"] {

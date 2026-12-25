@@ -46,8 +46,8 @@ func (p *NativePage) openDeveloper() {
 	if p.developer.mode == "" {
 		data, _ := json.MarshalIndent(developer.DefaultDataset(), "", "  ")
 		p.developer = developerPane{mode: developer.Test, targets: map[string]bool{}, names: "ask_human,AskUserQuestion,request_user_input", repeats: "1", maxCalls: "32", timeout: "30000", tokens: "2048", dataset: string(data)}
-		if p.Service.Developer != nil {
-			targets := p.Service.Developer.Targets()
+		if p.api().Developer() != nil {
+			targets := p.api().Developer().Targets()
 			if len(targets) > 0 {
 				p.developer.targets[targets[0].ID] = true
 			}
@@ -57,7 +57,7 @@ func (p *NativePage) openDeveloper() {
 }
 
 func (p *NativePage) openConnectionModelTest(target hub.Target) {
-	if p.Service.Developer == nil {
+	if p.api().Developer() == nil {
 		return
 	}
 	p.openDeveloper()
@@ -77,8 +77,8 @@ func (p *NativePage) invalidateDeveloperPlan() {
 
 func (p *NativePage) developerConnectionNames() map[string]string {
 	names := map[string]string{}
-	if p.Service.Connections != nil {
-		for _, connection := range p.Service.Connections.Snapshot() {
+	if p.api().Connections() != nil {
+		for _, connection := range p.api().Connections().Snapshot() {
 			for _, model := range connection.Models {
 				names[product.DeveloperConnectionTargetID(connection.Target(model))] = connection.Name
 			}
@@ -87,13 +87,13 @@ func (p *NativePage) developerConnectionNames() map[string]string {
 	return names
 }
 func (p *NativePage) pollDeveloper() {
-	if p.Service.Developer == nil {
+	if p.api().Developer() == nil {
 		return
 	}
 	if p.pane == "developer" {
 		p.refreshDeveloperTargets()
 	}
-	snapshot := p.Service.Developer.Snapshot()
+	snapshot := p.api().Developer().Snapshot()
 	if snapshot.ID != p.developer.snapshot.ID {
 		p.developer.reportExpanded = false
 		p.developer.toolTotalsExpanded = false
@@ -109,7 +109,7 @@ func (p *NativePage) pollDeveloper() {
 }
 
 func (p *NativePage) refreshDeveloperTargets() {
-	targets := p.Service.Developer.Targets()
+	targets := p.api().Developer().Targets()
 	data, _ := json.Marshal(targets)
 	binding := string(data)
 	if p.developer.targetBinding != "" && binding != p.developer.targetBinding {
@@ -129,7 +129,7 @@ func (p *NativePage) refreshDeveloperTargets() {
 func (p *NativePage) developerRequest() (developer.Request, string, error) {
 	p.refreshDeveloperTargets()
 	r := developer.Request{Mode: p.developer.mode}
-	for _, target := range p.Service.Developer.Targets() {
+	for _, target := range p.api().Developer().Targets() {
 		if p.developer.targets[target.ID] {
 			r.Targets = append(r.Targets, target.ID)
 		}
@@ -174,7 +174,7 @@ func (p *NativePage) developerRequest() (developer.Request, string, error) {
 func (p *NativePage) planDeveloper() {
 	request, binding, err := p.developerRequest()
 	if err == nil {
-		p.developer.plan, err = p.Service.Developer.Plan(request)
+		p.developer.plan, err = p.api().Developer().Plan(request)
 	}
 	if err != nil {
 		p.developer.problem = err.Error()
@@ -194,7 +194,7 @@ func (p *NativePage) runDeveloper() {
 		return
 	}
 	if err == nil {
-		err = p.Service.Developer.Start(request)
+		err = p.api().Developer().Start(request)
 	}
 	if err != nil {
 		p.developer.problem = err.Error()
@@ -214,7 +214,7 @@ func (p *NativePage) cancelDeveloper() {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		err := p.Service.Developer.Cancel(ctx)
+		err := p.api().Developer().Cancel(ctx)
 		p.dispatch(func() {
 			p.developer.stopping = false
 			if err != nil {
@@ -284,7 +284,7 @@ func (p *NativePage) buildDeveloper(c *ui.Context) {
 		return
 	}
 
-	hasTargets := p.Service.Developer != nil && len(p.Service.Developer.Targets()) > 0
+	hasTargets := p.api().Developer() != nil && len(p.api().Developer().Targets()) > 0
 	hasReport := d.snapshot.ID > 0 && (d.snapshot.Report.Kind == d.mode || running)
 	hasReview := d.planBinding != "" || hasReport
 	showReview := hasReview && (running || !d.showConfiguration || !hasTargets)
@@ -363,7 +363,7 @@ func (p *NativePage) buildDeveloperOptions(c *ui.Context, names map[string]strin
 	settingsGroup(c, "developer-options", "测试配置", "", func() {
 		ui.Column(c).FillWidth().Gap(theme.Space1).Children(func() {
 			ui.Text(c, "模型").FontSize(workspaceFontCaption).TextColor(c.Theme().TextMuted)
-			for _, target := range p.Service.Developer.Targets() {
+			for _, target := range p.api().Developer().Targets() {
 				selected := d.targets[target.ID]
 				name := names[target.ID]
 				if name == "" {

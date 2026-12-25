@@ -34,7 +34,7 @@ func TestWorkspacePanelsBuiltinViewsHaveMatchingEntries(t *testing.T) {
 			kinds = append(kinds, entry.kind)
 		}
 	}
-	if want := []string{"right.files", "right.git", "right.git-pinned", "right.browser", "right.team", "right.activity"}; !slices.Equal(ids, want) {
+	if want := []string{"right.files", "right.git", "right.git-pinned", "right.browser", "right.team", "right.activity", "right.actions"}; !slices.Equal(ids, want) {
 		t.Fatalf("plugin registration order is %v, want %v", ids, want)
 	}
 	descriptors := p.RightPanelPlugins()
@@ -46,7 +46,7 @@ func TestWorkspacePanelsBuiltinViewsHaveMatchingEntries(t *testing.T) {
 			t.Fatalf("descriptor %d = %+v, want enabled %s", i, descriptor, ids[i])
 		}
 	}
-	if want := []string{"files", "git", "browser", "tasks", "processes", "agents"}; !slices.Equal(kinds, want) {
+	if want := []string{"files", "git", "browser", "tasks", "processes", "agents", "plugin:actions"}; !slices.Equal(kinds, want) {
 		t.Fatalf("launcher order is %v, want %v", kinds, want)
 	}
 	for _, kind := range []string{"file", "git-file", "git-diff", "task"} {

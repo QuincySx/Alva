@@ -60,6 +60,7 @@ type MiddlePlugin struct {
 }
 
 type middlePluginRegistry struct {
+	actionChoice    actionSelection
 	inlineMedia     inlineMedia
 	plugins         []MiddlePlugin
 	disabled        map[string]bool
@@ -187,14 +188,17 @@ func (p *NativePage) bindMiddlePlugins() {
 	p.charts = newTranscriptCharts()
 	p.tables = newTranscriptTables()
 	p.html = newTranscriptHTML(p.dispatch)
-	p.html.readFile = p.Service.ReadWorkspaceHTML
+	p.html.readFile = p.api().ReadWorkspaceHTML
 	p.html.latestReply = p.isLatestVisualReply
+	p.html.streamingReply = func(k htmlBlockKey) bool { return p.visualReplyStatus(k, product.BlockStatusRunning) }
+	p.html.stage = p.buildVisualAction
 	p.html.holdPlace = p.chat.HoldPlace
 	p.mermaid = newTranscriptMermaid()
 	p.transcriptMarkdown = &markdown.Options{}
 	both := MiddleSurfaceTranscript | MiddleSurfaceResourceMarkdown
 	plugins := []MiddlePlugin{
 		p.inlineMedia.plugin(p),
+		p.actionPlugin(),
 		{ID: "middle.alva-module", Name: "Alva 消息模块", Category: UIPluginDynamic, Surfaces: MiddleSurfaceTranscript, Code: p.modules.Options().Code},
 		{ID: "middle.chart", Name: "图表", Category: UIPluginDynamic, Surfaces: both, Code: map[string]func(*ui.Context, *markdown.CodeBlockView){"chart": p.charts.render}, Scope: p.charts.bindScope},
 		{ID: "middle.table", Name: "表格", Category: UIPluginDynamic, Surfaces: both, Code: map[string]func(*ui.Context, *markdown.CodeBlockView){"table": p.tables.renderCode}, Scope: p.tables.bindScope, RenderBlock: p.tables.renderBlock},
@@ -203,6 +207,9 @@ func (p *NativePage) bindMiddlePlugins() {
 		}},
 		{ID: "middle.html", Name: "HTML 预览", Category: UIPluginDynamic, Surfaces: MiddleSurfaceTranscript, Code: map[string]func(*ui.Context, *markdown.CodeBlockView){"html": p.html.render, "alva-visual": p.html.render}, Scope: p.html.bindScope, Follow: func(session string) {
 			p.html.follow(session, p.transcriptBinding().branch)
+			if p.html.stream != nil && !p.html.streamingReply(p.html.liveKey) {
+				p.html.stop()
+			}
 		}, Reset: p.html.stop, Close: p.html.close},
 	}
 	for _, v := range plugins {

@@ -40,6 +40,51 @@ func TestCanonicalApprovalArguments(t *testing.T) {
 	}
 }
 
+func TestMatchesApprovalInput(t *testing.T) {
+	raw := json.RawMessage(`{ "path":"a", "content":"one" }`)
+	reencoded := json.RawMessage(`{"content":"one","path":"a"}`)
+	request := func(canonical string) Request {
+		t.Helper()
+		payload, err := json.Marshal(approvalBinding{
+			SessionID: "native", ToolName: "write", InputSummary: "a",
+			ArgumentsSHA256: approvalSHA256(raw), CanonicalArgumentsSHA256: canonical,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return Request{Kind: "approval", Payload: payload, Binding: fingerprint("approval", payload)}
+	}
+	r := request(canonicalApprovalHash(raw))
+	if !r.MatchesApprovalInput("native", "write", reencoded) {
+		t.Fatal("lost the preview after argument reserialization")
+	}
+	if r.MatchesApprovalInput("other", "write", raw) || r.MatchesApprovalInput("native", "other", raw) {
+		t.Fatal("preview matched a different native session or tool")
+	}
+	for _, bad := range []string{
+		`{"path":"a","content":"two"}`,
+		`{"path":"a","content":"two","content":"one"}`,
+		`{"path":"a","content":"one","CONTENT":"two"}`,
+	} {
+		if r.MatchesApprovalInput("native", "write", json.RawMessage(bad)) {
+			t.Fatalf("preview accepted changed or ambiguous arguments: %s", bad)
+		}
+	}
+	legacy := request("")
+	if !legacy.MatchesApprovalInput("native", "write", raw) || legacy.MatchesApprovalInput("native", "write", reencoded) {
+		t.Fatal("legacy preview must require byte equality")
+	}
+	r.Binding = legacy.Binding
+	if r.MatchesApprovalInput("native", "write", raw) {
+		t.Fatal("preview ignored a stale request binding")
+	}
+	r.Kind = "question"
+	r.Binding = fingerprint(r.Kind, r.Payload)
+	if r.MatchesApprovalInput("native", "write", raw) {
+		t.Fatal("non-approval request exposed an approval preview")
+	}
+}
+
 func TestEquivalentApprovalKeepsRawAndEffectBoundaries(t *testing.T) {
 	encode := func(binding approvalBinding) json.RawMessage {
 		t.Helper()

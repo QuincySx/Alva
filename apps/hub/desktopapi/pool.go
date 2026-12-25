@@ -1,0 +1,112 @@
+package desktopapi
+
+import (
+	"context"
+	"net"
+	"reflect"
+	"sync"
+)
+
+// Increment when the positional codec or port table changes incompatibly.
+// Negative revisions cannot collide with legacy filesystem timestamps.
+const ProtocolRevision int64 = -1
+
+// IDs are local to a protocol revision. Derive them from the port types,
+// independent of which optional services happen to be installed.
+var methodIDs = func() map[string]uint64 {
+	ids := map[string]uint64{"Activity": 1}
+	t := reflect.TypeFor[Client]()
+	for i := 0; i < t.NumField(); i++ {
+		f := t.Field(i)
+		if f.Type.Kind() != reflect.Interface {
+			continue
+		}
+		for j := 0; j < f.Type.NumMethod(); j++ {
+			m := f.Type.Method(j)
+			if m.Name != "ObserveSessionActivity" {
+				ids[f.Name+"."+m.Name] = uint64(len(ids) + 1)
+			}
+		}
+	}
+	return ids
+}()
+
+// One in-flight request per socket. A subscription occupies its own socket;
+// a cancellation half-closes it and never affects another request.
+type pool struct {
+	mu     sync.Mutex
+	idle   []net.Conn
+	closed bool
+}
+
+func (t *transport) take(ctx context.Context) (net.Conn, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	t.mu.Lock()
+	if t.closed {
+		t.mu.Unlock()
+		return nil, net.ErrClosed
+	}
+	if n := len(t.idle); n != 0 {
+		c := t.idle[n-1]
+		t.idle[n-1] = nil
+		t.idle = t.idle[:n-1]
+		t.mu.Unlock()
+		return c, nil
+	}
+	t.mu.Unlock()
+	return t.dial(ctx)
+}
+func (p *pool) put(c net.Conn) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.closed || len(p.idle) >= 8 {
+		c.Close()
+		return
+	}
+	p.idle = append(p.idle, c)
+}
+func (p *pool) close() {
+	p.mu.Lock()
+	p.closed = true
+	idle := p.idle
+	p.idle = nil
+	p.mu.Unlock()
+	for _, c := range idle {
+		c.Close()
+	}
+}
+
+func serveCalls(parent context.Context, conn net.Conn, methods map[uint64]reflect.Value) {
+	ctx, cancel := context.WithCancel(parent)
+	incoming := make(chan *codec)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		defer cancel()
+		for {
+			msg, err := receive(conn)
+			if err != nil {
+				return
+			}
+			select {
+			case incoming <- msg:
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
+	defer func() { cancel(); conn.Close(); <-done }()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case req := <-incoming:
+			m := methods[req.number(0)]
+			if !m.IsValid() || ctx.Err() != nil || !dispatch(ctx, conn, req, m, incoming) {
+				return
+			}
+		}
+	}
+}

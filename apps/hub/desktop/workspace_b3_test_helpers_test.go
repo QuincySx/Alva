@@ -6,7 +6,7 @@ import "github.com/egoist/mygo/ui"
 
 func b3Top(bar ui.TitleBar) float32 {
 	if bar.Height > 0 {
-		return max(0, (max(bar.Height, workspaceHeaderHeight)-workspaceHeaderHeight)/2)
+		return max(3, (bar.Height-36)/2)
 	}
 	return workspaceHeaderInset
 }

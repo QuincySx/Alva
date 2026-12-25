@@ -14,7 +14,7 @@ import (
 )
 
 func (p *NativePage) gatewayAction(start bool, expectedGeneration uint64) {
-	if p.gatewayBusy || p.Service.Gateway == nil {
+	if p.gatewayBusy || p.api().Gateway() == nil {
 		return
 	}
 	p.gatewayBusy = true
@@ -25,14 +25,14 @@ func (p *NativePage) gatewayAction(start bool, expectedGeneration uint64) {
 		var generation uint64
 		var err error
 		if start {
-			value, e := p.Service.Gateway.Start(ctx, true)
+			value, e := p.api().Gateway().Start(ctx, true)
 			err = e
 			if err == nil {
 				credentials = value.Address + "\nBearer " + value.Token
 				generation = value.Generation
 			}
 		} else {
-			err = p.Service.Gateway.StopGeneration(ctx, expectedGeneration)
+			err = p.api().Gateway().StopGeneration(ctx, expectedGeneration)
 		}
 		p.dispatch(func() {
 			p.gatewayBusy = false
@@ -52,7 +52,7 @@ func (p *NativePage) gatewayAction(start bool, expectedGeneration uint64) {
 // One-time credentials belong to the exact listener that returned them, even
 // when another observer stops/restarts before this window receives its callback.
 func (p *NativePage) gatewayCredentialsCurrent() bool {
-	if p.gatewayCredentials == "" || p.Service.Gateway == nil {
+	if p.gatewayCredentials == "" || p.api().Gateway() == nil {
 		return false
 	}
 	status := p.gatewayStatus
@@ -60,8 +60,8 @@ func (p *NativePage) gatewayCredentialsCurrent() bool {
 }
 
 func (p *NativePage) observeGateway() {
-	if p.Service.Gateway != nil {
-		p.gatewayStatus = p.Service.Gateway.Snapshot()
+	if p.api().Gateway() != nil {
+		p.gatewayStatus = p.api().Gateway().Snapshot()
 	}
 	if !p.gatewayCredentialsCurrent() {
 		p.gatewayCredentials = ""
@@ -71,7 +71,7 @@ func (p *NativePage) observeGateway() {
 
 func (p *NativePage) buildGateway(c *ui.Context) {
 	settingsPageTitle(c, "Gateway", "供其他程序在本机调用已配置的模型 API。")
-	if p.Service.Gateway == nil {
+	if p.api().Gateway() == nil {
 		kit.Text(c, "Gateway 暂未开放。", kit.TextProps{Tone: kit.ToneSecondary, Key: "gateway-unavailable"}).Role(ui.RoleStatus)
 		return
 	}

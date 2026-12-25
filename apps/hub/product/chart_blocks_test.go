@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/sdk/agent/core"
 	"github.com/QuincySx/Alva/sdk/kernel/abi"
 	"github.com/QuincySx/Alva/sdk/llm/wire"
@@ -195,6 +196,16 @@ func TestChartInstructionsDescribeTheParsedFormat(t *testing.T) {
 	}
 	if err := agent.Run(t.Context(), []wire.Message{wire.TextMessage(wire.RoleUser, "hi")}, func(abi.Event) error { return nil }); err != nil {
 		t.Fatal(err)
+	}
+	for _, rule := range []string{"mutually exclusive", "verb-first", "host owns layout"} {
+		if !strings.Contains(model.system, rule) {
+			t.Errorf("missing native action guidance %q", rule)
+		}
+	}
+	_, example, ok := strings.Cut(ActionInstructions, "Example lines:\n")
+	example, _, endOK := strings.Cut(example, "\nReuse")
+	if _, valid := hub.ParseActionSheet(example); !ok || !endOK || !valid || strings.Count(model.system, ActionInstructions) != 1 || !strings.Contains(model.system, "data-alva-draft") {
+		t.Fatal("model did not receive a usable action schema")
 	}
 	if !strings.HasPrefix(model.system, "USER-SYSTEM\n\n") || !strings.HasSuffix(model.system, DataBlockInstructions) || strings.Count(model.system, ChartInstructions) != 1 || strings.Count(model.system, TableInstructions) != 1 {
 		t.Fatal("plugin did not append the chart and table descriptions once after the session system prompt", model.system)

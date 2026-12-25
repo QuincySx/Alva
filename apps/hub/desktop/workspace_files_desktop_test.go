@@ -498,6 +498,10 @@ func TestWorkspaceFilesTreeKeepsHierarchyInNarrowLightAndDarkPanes(t *testing.T)
 	if _, found := tester.Find(p.workspaceFilesTitle()); found {
 		t.Fatal("file tree shows a duplicate project title", tester.Texts())
 	}
+	// Keep one preview across all frames. Repeated clicks can pin a second
+	// tab when two captures fall within the native double-click interval.
+	connectionClick(t, tester, "Open resource "+file)
+	settleResource(t, p, tester, func() bool { return !p.resources.loading && p.resources.page.Body.Title == file })
 	for _, width := range []int{600, 432, 304} {
 		tester.SetSize(width, 700)
 		step, visibleLevels := theme.Space3, len(paths)-1
@@ -534,8 +538,9 @@ func TestWorkspaceFilesTreeKeepsHierarchyInNarrowLightAndDarkPanes(t *testing.T)
 					assertPixel(x, bounds.Y+2, palette.Border)
 				}
 			}
-			connectionClick(t, tester, "Open resource "+file)
-			settleResource(t, p, tester, func() bool { return !p.resources.loading && p.resources.page.Body.Title == file })
+			if len(p.workspaceResourceSession().view.Tabs) != 1 || p.resources.page.Body.Title != file {
+				t.Fatal("file preview changed across appearances", width, dark)
+			}
 			selected, _ := tester.Find("Open resource " + file)
 			assertPixel(selected.X+selected.W-8, selected.Y+selected.H/2, palette.Border)
 			hover, _ := tester.Find("Open resource settings.json")
@@ -837,7 +842,9 @@ func TestWorkspaceFilesStatesAndBoundedMoreRows(t *testing.T) {
 				v.changed("src")
 			case "search-empty":
 				v.query = "nothing"
-				v.index = &product.WorkspaceFileIndex{Limited: true}
+				// A limited warmup index is still loading. Exercise the final
+				// empty state after explicit search has exhausted its budget.
+				v.index = &product.WorkspaceFileIndex{Expanded: true, Limited: true}
 				want = "没有匹配的文件"
 			default:
 				pinned, err := p.Service.WorkspaceFileTab(t.Context(), session.ID, "src/a.go")
@@ -865,6 +872,9 @@ func TestWorkspaceFilesStatesAndBoundedMoreRows(t *testing.T) {
 				tester.SetDark(dark)
 				tester.Frame()
 				tester.Frame()
+				if state == "search-empty" && !tester.HasText("只在前 131072 项中筛选") {
+					t.Fatal("missing search limit", tester.Texts())
+				}
 				if !tester.HasText(want) {
 					t.Fatal("state missing", state, want, tester.Texts())
 				}
@@ -1395,5 +1405,159 @@ func TestWorkspaceFilesRapidFolderToggleDoesNotDropClicks(t *testing.T) {
 	tester.Frame()
 	if _, shown := tester.Find("Open resource src/a.go"); !shown || !tree.outline.Open.Has("src") {
 		t.Fatal("rapid third click on a collapsed folder did not re-expand immediately")
+	}
+}
+
+func TestWorkspaceFilesKeyboardPreviewFollowsLastSelection(t *testing.T) {
+	p, session := resourcePageFixture(t)
+	writeResourceFiles(t, session.Workspace, map[string]string{"src/a.txt": "one", "src/b.txt": "two", "src/c.txt": "three"})
+	tester := resourceTester(p, 890, 680)
+	settleResource(t, p, tester, func() bool { return p.workspaceResourceSession().loaded })
+	openWorkspaceFilesForTest(t, p, tester)
+	settleResource(t, p, tester, func() bool { return resourceFilesCount(p) == 1 })
+	tree := p.workspaceActiveFileTree()
+	connectionClick(t, tester, "Open resource src")
+	settleResource(t, p, tester, func() bool { return tree.folders["src"] != nil && tree.folders["src"].loaded })
+	tester.Key(0, ui.KeyRight)
+	tester.Key(0, ui.KeyDown)
+	tester.Key(0, ui.KeyDown)
+	tester.Frame()
+	if tree.selectedPath != "src/c.txt" || tree.preview != nil {
+		t.Fatal("expected cursor movement without an intermediate read", tree.selectedPath, tree.preview)
+	}
+	tester.Advance(150 * time.Millisecond)
+	tester.Frame()
+	if tree.preview == nil || workspacePreviewPath(tree.preview) != "src/c.txt" {
+		t.Fatal("no preview of final selection", tree.selectedPath, tree.preview)
+	}
+	settleResource(t, p, tester, func() bool { return !p.resources.loading && p.resources.page.Body.Title == "src/c.txt" })
+	if len(p.workspaceResourceSession().view.Tabs) != 1 {
+		t.Fatal("navigation pinned a tab")
+	}
+	tester.Key(0, ui.KeyUp)
+	tester.Frame()
+	connectionClick(t, tester, "Search project files")
+	tester.Advance(time.Second)
+	tester.Frame()
+	if tree.selectedPath != "src/b.txt" || workspacePreviewPath(tree.preview) != "src/c.txt" {
+		t.Fatal("blurred tree replaced preview", tree.selectedPath, tree.preview)
+	}
+
+	tester.Type("txt")
+	tester.Advance(65 * time.Millisecond)
+	settleResource(t, p, tester, func() bool { return tree.matched == "txt" && len(tree.matches) == 3 })
+	tester.Key(0, ui.KeyDown)
+	tester.Frame()
+	tester.Key(0, ui.KeyDown)
+	tester.Frame()
+	tester.Advance(150 * time.Millisecond)
+	tester.Frame()
+	if tree.result != 1 || workspacePreviewPath(tree.preview) != "src/b.txt" {
+		t.Fatal("result preview", tree.result, tree.preview)
+	}
+	settleResource(t, p, tester, func() bool { return !p.resources.loading && p.resources.page.Body.Title == "src/b.txt" })
+}
+
+func TestWorkspaceFilesDirectoryPoll(t *testing.T) {
+	p, s := resourcePageFixture(t)
+	writeResourceFiles(t, s.Workspace, map[string]string{"src/a.txt": "a"})
+	tester := resourceTester(p, 890, 680)
+	settleResource(t, p, tester, func() bool { return p.workspaceResourceSession().loaded })
+	openWorkspaceFilesForTest(t, p, tester)
+	settleResource(t, p, tester, func() bool { return resourceFilesCount(p) == 1 })
+	tree := p.workspaceActiveFileTree()
+	connectionClick(t, tester, "Open resource src")
+	settleResource(t, p, tester, func() bool { return tree.folders["src"] != nil && tree.folders["src"].loaded })
+	now := time.Now()
+	poll := func() {
+		now = now.Add(3 * time.Second)
+		p.pollWorkspaceDirectories(now)
+		if tree.directoryPoll.cancel == nil {
+			t.Fatal("missing probe")
+		}
+		settleResource(t, p, tester, func() bool { return tree.directoryPoll.cancel == nil && !tree.refreshing })
+	}
+	initial := tree.refreshSeq
+	poll()
+	if tree.refreshSeq != initial {
+		t.Fatal("unchanged tree reloaded")
+	}
+	writeResourceFiles(t, s.Workspace, map[string]string{"src/b.txt": "b"})
+	poll()
+	if tree.entries["src/b.txt"].Name != "b.txt" {
+		t.Fatal("add missed")
+	}
+	if err := os.Rename(filepath.Join(s.Workspace, "src", "b.txt"), filepath.Join(s.Workspace, "src", "c.txt")); err != nil {
+		t.Fatal(err)
+	}
+	poll()
+	if tree.entries["src/b.txt"].Name != "" || tree.entries["src/c.txt"].Name != "c.txt" {
+		t.Fatal("rename missed")
+	}
+	if err := os.Remove(filepath.Join(s.Workspace, "src", "a.txt")); err != nil {
+		t.Fatal(err)
+	}
+	poll()
+	if tree.entries["src/a.txt"].Name != "" || !tree.outline.Open.Has("src") {
+		t.Fatal("delete missed or expansion lost")
+	}
+	if tree.refreshSeq != initial {
+		t.Fatal("ordinary file changes reloaded the whole tree")
+	}
+	// Model a burst in between fallback ticks, including duplicate notifications.
+	tree.directoryPoll.stopWatch()
+	tree.directoryPoll.next = now.Add(time.Minute)
+	tree.directoryPoll.retry = now.Add(time.Minute)
+	events := make(chan []string, 3)
+	tree.directoryPoll.events = events
+	tree.directoryPoll.watched = []string{".", "src"}
+	events <- []string{"src", "src"}
+	events <- []string{"src"}
+	writeResourceFiles(t, s.Workspace, map[string]string{"src/live.txt": "live"})
+	p.pollWorkspaceDirectories(now)
+	settleResource(t, p, tester, func() bool { return tree.directoryPoll.cancel == nil && tree.entries["src/live.txt"].Name != "" })
+	if len(events) != 0 || tree.refreshSeq != initial {
+		t.Fatal("burst was not coalesced")
+	}
+	// Closing a failed stream must immediately reconcile missed changes.
+	close(events)
+	writeResourceFiles(t, s.Workspace, map[string]string{"src/offline.txt": "offline"})
+	p.pollWorkspaceDirectories(now)
+	settleResource(t, p, tester, func() bool { return tree.directoryPoll.cancel == nil && tree.entries["src/offline.txt"].Name != "" })
+	tree.hidden = true
+	p.pollWorkspaceDirectories(now.Add(time.Minute))
+	if tree.directoryPoll.cancel != nil {
+		t.Fatal("hidden tree still polled")
+	}
+}
+
+func TestWorkspaceFilesExpandWarmIndexOnSearch(t *testing.T) {
+	p, s := resourcePageFixture(t)
+	for i := range 4200 {
+		if err := os.WriteFile(filepath.Join(s.Workspace, fmt.Sprintf("item%04d.txt", i)), nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tester := resourceTester(p, 840, 660)
+	settleResource(t, p, tester, func() bool { return p.workspaceResourceSession().loaded })
+	openWorkspaceFilesForTest(t, p, tester)
+	tree := p.workspaceActiveFileTree()
+	p.indexWorkspaceFiles(p.workspaceActiveResource().ID, tree)
+	settleResource(t, p, tester, func() bool { return tree.index != nil })
+	if !tree.index.Limited || tree.index.Expanded {
+		t.Fatal("idle work exceeded warmup budget")
+	}
+	connectionClick(t, tester, "Search project files")
+	tester.Type("item")
+	tester.Advance(160 * time.Millisecond)
+	settleResource(t, p, tester, func() bool { return tree.index != nil && tree.index.Expanded && tree.matched == "item" })
+	if len(tree.matches) != 4200 {
+		t.Fatal("missing results", len(tree.matches))
+	}
+	tester.Type("4199")
+	tester.Advance(160 * time.Millisecond)
+	settleResource(t, p, tester, func() bool { return tree.matched == "item4199" })
+	if len(tree.matches) != 1 || tree.matches[0].Path != "item4199.txt" {
+		t.Fatal("stale results", len(tree.matches))
 	}
 }

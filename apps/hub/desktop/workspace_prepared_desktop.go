@@ -5,6 +5,7 @@ package hubdesktop
 import (
 	"context"
 	"errors"
+	"github.com/QuincySx/Alva/apps/hub/desktopapi"
 	"reflect"
 	"strings"
 	"sync"
@@ -19,7 +20,7 @@ import (
 // those claims until their real return (including receipts arriving after close).
 type workspaceReferenceOwner struct {
 	mu      sync.Mutex
-	service *product.HubService
+	service desktopapi.Operations
 	closed  bool
 	active  int
 	claims  map[product.DraftReferenceSelection]string
@@ -100,7 +101,7 @@ func (o *workspaceReferenceOwner) release(claims map[product.DraftReferenceSelec
 // These existing preparation APIs are read-only for home drafts. Reusing them
 // keeps canonical workspace, Goal revision and builtin identity checks in the
 // product service before a new session is created; Send still revalidates.
-func validateWorkspaceHomeSelections(ctx context.Context, service *product.HubService, workspace string, target hub.Target, selections []product.ComposerPreparation) error {
+func validateWorkspaceHomeSelections(ctx context.Context, service desktopapi.Operations, workspace string, target hub.Target, selections []product.ComposerPreparation) error {
 	for _, selected := range selections {
 		if selected.Kind == product.ComposerGoalEntry {
 			if selected.GoalRef == nil {

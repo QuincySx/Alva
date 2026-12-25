@@ -5,6 +5,7 @@ package hubdesktop
 import (
 	"context"
 	"fmt"
+	"github.com/QuincySx/Alva/apps/hub/desktopapi"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -97,7 +98,7 @@ func (p *NativePage) syncDraftPreviews() {
 		s.hints[sel] = hint
 		go func() {
 			defer finish()
-			page, err := p.Service.ReadComposerFile(ctx, sel, false, 0, 384)
+			page, err := p.api().ReadComposerFile(ctx, sel, false, 0, 384)
 			if err != nil {
 				return
 			}
@@ -169,7 +170,7 @@ func (p *NativePage) readDraftTextPage(v *draftFilePreview) {
 	v.loading, v.problem = true, ""
 	go func() {
 		defer finish()
-		page, err := p.Service.ReadComposerFile(v.ctx, v.selection, false, offset, 4096)
+		page, err := p.api().ReadComposerFile(v.ctx, v.selection, false, offset, 4096)
 		data := page.Data
 		// Page boundaries are byte offsets; carry an incomplete final rune into the next page.
 		if err == nil && page.NextOffset < v.size {
@@ -210,7 +211,7 @@ func (p *NativePage) saveDraftTextPage(v *draftFilePreview) {
 	scope := p.workspaceComposerDraftScope()
 	go func() {
 		defer finish()
-		data, err := readComposerPreviewBytes(v.ctx, p.Service, v.selection, v.size)
+		data, err := readComposerPreviewBytes(v.ctx, p.api(), v.selection, v.size)
 		var file hub.ComposerFile
 		if err == nil {
 			var text strings.Builder
@@ -218,7 +219,7 @@ func (p *NativePage) saveDraftTextPage(v *draftFilePreview) {
 			text.Write(data[:start])
 			text.WriteString(replacement)
 			text.Write(data[end:])
-			file, err = p.Service.CaptureComposerText(v.ctx, scope, text.String())
+			file, err = p.api().CaptureComposerText(v.ctx, scope, text.String())
 		}
 		p.dispatch(func() {
 			if p.draftPreviews.open != v || p.workspaceComposerDraftScope() != scope {
@@ -314,7 +315,7 @@ func (p *NativePage) buildDraftPreviewDialog(c *ui.Context) {
 	})
 }
 
-func readComposerPreviewBytes(ctx context.Context, svc *product.HubService, sel product.ComposerFileSelection, size int64) ([]byte, error) {
+func readComposerPreviewBytes(ctx context.Context, svc desktopapi.Operations, sel product.ComposerFileSelection, size int64) ([]byte, error) {
 	data := make([]byte, 0, int(size))
 	for int64(len(data)) < size {
 		offset := int64(len(data))
@@ -345,7 +346,7 @@ func (p *NativePage) openDraftMedia(v *draftFilePreview) {
 	m.load, v.loading = load, true
 	go func() {
 		defer finish()
-		data, err := readComposerPreviewBytes(v.ctx, p.Service, v.selection, v.size)
+		data, err := readComposerPreviewBytes(v.ctx, p.api(), v.selection, v.size)
 		if err == nil {
 			if load.key.kind == workspaceFileMediaAudio {
 				err = projectfiles.ValidateAudioPreview(v.ctx, data)

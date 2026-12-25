@@ -477,6 +477,9 @@ func TestWorkspaceCompanionLateMutationKeepsCurrentSelection(t *testing.T) {
 					p.selectWorkspaceCompanionGroup(g)
 				} else {
 					p.selectWorkspaceCompanion(profiles[1])
+					if !p.companions.busy || p.companions.pendingPrivateRead == nil {
+						t.Fatal("profile navigation took ownership of an unfinished group mutation")
+					}
 				}
 				release()
 				waitWorkspace(t, p, tester, func() bool { return !p.companions.busy })

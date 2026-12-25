@@ -53,14 +53,14 @@
         <sp-use data-name="Icon" props="Name: Panel"></sp-use>
       </sp-use>
     </div>
-    <div data-name="ConversationSurface" class="flex flex-col w-full h-full items-start justify-start rounded-card bg-surface">
+    <div data-name="ConversationSurface" class="flex flex-col w-full h-full items-start justify-start rounded-pane bg-surface">
       <div data-name="Body" class="flex flex-row w-full h-full items-start justify-start pt-4 pb-3 px-4">
         <div data-name="Conversation" class="flex flex-col w-full h-full items-center justify-center gap-3">
           <div data-name="Welcome" class="flex flex-col w-full h-full items-center justify-center">
             <div data-name="WelcomeContent" class="flex flex-col w-full h-fit items-start justify-start gap-2 max-w-[760px]">
               <div data-name="WelcomeIdentity" class="flex flex-row w-full h-fit items-center justify-start gap-3 mb-2">
-                <sp-use component="Avatar" data-name="WelcomeBadge" props="Kind: Agent" class="bg-accent border-transparent">
-                  <p data-name="Label" class="text-on-accent type-heading-strong">a</p>
+                <sp-use component="Avatar" data-name="WelcomeBadge" props="Kind: Agent" class="bg-brand border-transparent">
+                  <p data-name="Label" class="text-on-brand type-heading-strong">a</p>
                 </sp-use>
                 <p data-name="WelcomeTitle" class="w-full h-fit font-family text-display font-strong leading-[1.5] text-text">今天，想完成什么？</p>
               </div>
@@ -76,15 +76,15 @@
               </sp-use>
               <div data-name="Suggestions" class="flex flex-row w-fit h-fit items-center justify-start gap-2">
                 <sp-use component="Button" data-name="ReadProject" props="Content: Leading; Kind: Ghost; State: Default" class="w-fit h-control-height">
-                  <sp-use data-name="Icon" props="Name: Folder"></sp-use>
+                  <sp-use data-name="Icon" props="Name: Folder"><p data-name="Glyph" class="text-accent"></p></sp-use>
                   <p data-name="Label">理解这个项目</p>
                 </sp-use>
                 <sp-use component="Button" data-name="Research" props="Content: Leading; Kind: Ghost; State: Default" class="w-fit h-control-height">
-                  <sp-use data-name="Icon" props="Name: Book"></sp-use>
+                  <sp-use data-name="Icon" props="Name: Book"><p data-name="Glyph" class="text-accent"></p></sp-use>
                   <p data-name="Label">整理资料</p>
                 </sp-use>
                 <sp-use component="Button" data-name="Review" props="Content: Leading; Kind: Ghost; State: Default" class="w-fit h-control-height">
-                  <sp-use data-name="Icon" props="Name: Code"></sp-use>
+                  <sp-use data-name="Icon" props="Name: Code"><p data-name="Glyph" class="text-accent"></p></sp-use>
                   <p data-name="Label">检查代码</p>
                 </sp-use>
               </div>

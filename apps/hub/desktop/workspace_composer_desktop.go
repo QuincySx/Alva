@@ -3,7 +3,9 @@
 package hubdesktop
 
 import (
+	"math"
 	"strings"
+	"time"
 
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/apps/hub/product"
@@ -15,6 +17,7 @@ import (
 )
 
 type workspaceComposerState struct {
+	handoff                             bool
 	addOpen, permissionOpen, targetOpen bool
 	target                              hub.Target
 	targetFocus, editor                 ui.Handle
@@ -28,6 +31,7 @@ type workspaceComposerState struct {
 
 func (s *workspaceComposerState) closePopovers() {
 	s.addOpen, s.permissionOpen, s.targetOpen = false, false, false
+	s.handoff = false
 	s.targetActive = ""
 	s.confirmFull = false
 	s.targetFocus.CancelFocus()
@@ -47,7 +51,7 @@ func (p *NativePage) workspaceComposerTarget() hub.Target {
 	if p.composer.target.EngineID != "" {
 		return p.composer.target
 	}
-	return p.Service.NewTaskRoute().Target
+	return p.api().NewTaskRoute().Target
 }
 
 // workspaceHomeDefaultUnavailable reports the explicit application default the
@@ -56,7 +60,7 @@ func (p *NativePage) workspaceHomeDefaultUnavailable() (hub.Target, bool) {
 	if p.selected != "" || p.composer.target.EngineID != "" {
 		return hub.Target{}, false
 	}
-	route := p.Service.NewTaskRoute()
+	route := p.api().NewTaskRoute()
 	return route.Target, route.Unavailable
 }
 
@@ -125,7 +129,7 @@ func (p *NativePage) workspaceComposerSendProblem() string {
 	if p.workspaces.loading {
 		return "正在读取 Worktree 会话。"
 	}
-	if p.Service.ComposerDrafts != nil {
+	if p.api().ComposerDrafts() != nil {
 		e := p.durableDrafts.entries[p.workspaceComposerDraftScope()]
 		if e != nil && e.loading {
 			return "正在载入共享草稿，请稍候。"
@@ -214,6 +218,21 @@ func (p *NativePage) workspaceComposerStatus() string {
 	return ""
 }
 
+// Animate only the painted dot, without polling the session or rebuilding the layout.
+func (p *NativePage) buildWorkingDot(c *ui.Context, status string) {
+	reduced := p.reducedMotion(c)
+	color := c.Theme().Accent
+	ui.Box(c.Key("activity")).Label("Composer activity").Description(status).Tooltip(status).Role(ui.RoleProgress).Size(20, 14).Shrink(0).Draw(func(paint *ui.Painter, r ui.Rect) {
+		alpha := float32(1)
+		if !reduced {
+			phase := float64(paint.Now().UnixMilli()%1600) * 2 * math.Pi / 1600
+			alpha = .66 + .34*float32(math.Cos(phase))
+			paint.After(60 * time.Millisecond)
+		}
+		paint.Fill(ui.Rect{X: r.X + 6, Y: r.Y + 3, W: 8, H: 8}, color.Alpha(alpha), 4)
+	})
+}
+
 func (p *NativePage) buildWorkspaceComposer(c *ui.Context) {
 	t := c.Theme()
 	running := p.workspaceComposerRunning()
@@ -232,42 +251,41 @@ func (p *NativePage) buildWorkspaceComposer(c *ui.Context) {
 		p.buildWorkspaceDraftNotice(c)
 		p.buildMCPApprovalNotice(c)
 		p.buildWorkspaceQueue(c)
-		if status := p.workspaceComposerStatus(); status != "" && status != "已完成" {
-			ui.Row(c.Key("status")).Label("Composer status").AlignItems(ui.Center).Gap(8).Children(func() {
-				icon := "loader-circle"
-				switch {
-				case waiting || len(p.approvals) != 0:
-					icon = "circle-question-mark"
-				case status == "已停止，已保留部分输出":
-					icon = "square"
-				case status == "执行失败":
-					icon = "triangle-alert"
-				}
-				if icon == "loader-circle" {
-					p.workspaceLoadingIcon(c.Key("activity"), 16, t.TextMuted)
-				} else {
-					ui.Icon(c, workspaceIcon(icon)).Size(16, 16).TextColor(t.TextMuted)
-				}
-				ui.Text(c, status).Role(ui.RoleStatus).FontSize(workspaceFontBody).LineHeight(1.5).TextColor(t.TextMuted)
-				if waiting {
-					kit.Button(c, "审阅等待事项", kit.ButtonProps{Key: "review-wait", Kind: kit.Secondary,
-						Disabled: p.paneBusy, OnClick: p.openWaits}).Label("Review waiting task")
-				}
-			})
-		}
 		p.buildSubagentBar(c)
-		cardBg := t.Surface
-		shadowColor := ui.Color{R: 0x20, G: 0x26, B: 0x35, A: 0x16}
-		shadowY, shadowBlur, shadowSpread := float32(3), float32(16), float32(-4)
-		borderColor := t.Border
-		if t.Dark {
-			cardBg = workspacePalette(c).subtle
-			shadowColor = ui.Color{R: 0x00, G: 0x00, B: 0x00, A: 0x48}
-			shadowY, shadowBlur, shadowSpread = 4, 20, -4
-			borderColor = t.Border.Mix(t.Text, .06)
+		if !p.buildPinnedRequests(c) {
+			status := p.workspaceComposerStatus()
+			if status == "正在工作…" {
+				p.buildWorkingDot(c, status)
+			} else if status != "" && status != "已完成" {
+				ui.Row(c.Key("status")).Label("Composer status").AlignItems(ui.Center).Gap(8).Children(func() {
+					icon := "loader-circle"
+					switch {
+					case waiting || len(p.approvals) != 0:
+						icon = "circle-question-mark"
+					case status == "已停止，已保留部分输出":
+						icon = "square"
+					case status == "执行失败":
+						icon = "triangle-alert"
+					}
+					if icon == "loader-circle" {
+						p.workspaceLoadingIcon(c.Key("activity"), 16, t.TextMuted)
+					} else {
+						ui.Icon(c, workspaceIcon(icon)).Size(16, 16).TextColor(t.TextMuted)
+					}
+					ui.Text(c, status).Role(ui.RoleStatus).FontSize(workspaceFontBody).LineHeight(1.5).TextColor(t.TextMuted)
+					if waiting {
+						kit.Button(c, "审阅等待事项", kit.ButtonProps{Key: "review-wait", Kind: kit.Secondary,
+							Disabled: p.paneBusy, OnClick: p.openWaits}).Label("Review waiting task")
+					}
+				})
+			}
 		}
+		palette := theme.Of(c)
+
+		cardBg := theme.UI(palette.ComposerSurface)
+		borderColor := theme.UI(palette.ComposerBorder).Mix(cardBg, .2)
 		editor := ui.Column(c.Key("editor")).Label("Task composer").FillWidth().Padding(12, 12, 10, 12).Gap(6).
-			Radius(20).Background(cardBg).Shadow(0, shadowY, shadowBlur, shadowSpread, shadowColor)
+			Radius(theme.RadiusComposer).Background(cardBg)
 		dropOver := p.buildWorkspaceComposerDrop(editor)
 		// The Foundation border is an inside stroke, separate from the card's
 		// content inset. MyGo's layout Border would add a second inset.
@@ -276,13 +294,13 @@ func (p *NativePage) buildWorkspaceComposer(c *ui.Context) {
 		editor.DrawOver(func(painter *ui.Painter, bounds ui.Rect) {
 			switch {
 			case dropOver:
-				painter.Stroke(bounds, t.Accent, 20, 2)
+				painter.Stroke(bounds, t.Accent, theme.RadiusComposer, 2)
 			case composerFocused:
 				outer := ui.Rect{X: bounds.X - 1.5, Y: bounds.Y - 1.5, W: bounds.W + 3, H: bounds.H + 3}
-				painter.Stroke(outer, t.Accent.Alpha(.12), 21.5, 3)
-				painter.Stroke(bounds, t.Accent.Mix(borderColor, .42), 20, 1)
+				painter.Stroke(outer, t.Accent.Alpha(.07), theme.RadiusComposer+1.5, 3)
+				painter.Stroke(bounds, t.Accent.Mix(borderColor, .55), theme.RadiusComposer, 1)
 			default:
-				painter.Stroke(bounds, borderColor, 20, 1)
+				painter.Stroke(bounds, borderColor, theme.RadiusComposer, 1)
 			}
 		})
 		editor.Children(func() {
@@ -325,11 +343,7 @@ func (p *NativePage) buildWorkspaceComposer(c *ui.Context) {
 					})
 				}
 				if !add.Hovered() && !add.FocusVisible() {
-					if t.Dark {
-						add.Background(t.Surface.Alpha(.75))
-					} else {
-						add.Background(workspacePalette(c).subtle)
-					}
+					add.Background(theme.UI(palette.AccentSoft)).TextColor(t.Accent)
 				}
 				p.buildWorkspaceAttachmentMenu(c, add)
 				policy, policyDescription := p.workspacePermissionDescription(target.EngineID)
@@ -371,7 +385,7 @@ func (p *NativePage) buildWorkspaceComposer(c *ui.Context) {
 						if p.thread.caps.Interject {
 							queueHint = "加入排队（⌘Enter 插话）"
 						}
-						p.workspaceComposerAction(c.Key("queue-send"), "arrow-up", "Queue message", queueHint, p.busy, false, false, func() {
+						p.workspaceComposerAction(c.Key("queue-send"), "arrow-up", composerQueue, queueHint, p.busy, false, func() {
 							p.submitRunningDraft(false)
 						})
 					}
@@ -384,14 +398,14 @@ func (p *NativePage) buildWorkspaceComposer(c *ui.Context) {
 						hint = "正在提交，等待真实接收回执后可停止。"
 					}
 					id := p.selected
-					executionID, _ := p.Service.Turns.Active(id)
-					p.workspaceComposerAction(c.Key("stop-"+id+"-"+executionID), "square", "Stop", hint, executionID == "" || p.busy || p.modelStopping() && !p.stopRetry[id], true, p.modelStopping() && !p.stopRetry[id], func() { p.stopExecution(id, executionID) })
+					executionID, _ := p.api().Turns().Active(id)
+					p.workspaceComposerAction(c.Key("stop-"+id+"-"+executionID), "square", composerStop, hint, executionID == "" || p.busy || p.modelStopping() && !p.stopRetry[id], p.modelStopping() && !p.stopRetry[id], func() { p.stopExecution(id, executionID) })
 				} else {
 					hint, enabled := p.workspaceComposerSendProblem(), false
 					if hint == "" {
 						hint, enabled = "发送消息；Enter 发送，Shift+Enter 换行。", true
 					}
-					p.workspaceComposerAction(c.Key("send"), "arrow-up", "Send", hint, !enabled, enabled || p.busy, p.busy, p.sendWorkspaceDraft)
+					p.workspaceComposerAction(c.Key("send"), "arrow-up", composerSend, hint, !enabled, p.busy, p.sendWorkspaceDraft)
 				}
 			})
 		})
@@ -403,7 +417,7 @@ func (p *NativePage) buildWorkspaceComposerModel(c *ui.Context, target hub.Targe
 		workspaceComposerIconButton(c.Key("retry-session-options"), "refresh-cw", "Retry session model options", "重新加载会话参数\n"+problem, workspaceIconControlSize).
 			TextColor(c.Theme().Danger).Disabled(p.polling || p.busy).OnClick(p.loadTail)
 	}
-	if p.Service.Connections != nil && len(p.Service.AvailableTargets()) == 0 {
+	if p.api().Connections() != nil && len(p.api().AvailableTargets()) == 0 {
 		if hub.IsUnconfiguredTarget(target) {
 			workspaceComposerChipBase(c.Key("add-first-connection"), "Add model connection").
 				Tooltip("添加模型连接").Disabled(p.busy || loading).OnClick(p.openFirstConnection).
@@ -432,6 +446,7 @@ func (p *NativePage) buildWorkspaceComposerModel(c *ui.Context, target hub.Targe
 		Disabled(p.busy || loading).
 		Expanded(p.composer.targetOpen).OnClick(func() {
 		p.closeWorkspacePicker()
+		p.composer.handoff = false
 		p.composer.targetOpen = !p.composer.targetOpen
 		p.composer.addOpen, p.composer.permissionOpen, p.composer.contextOpen = false, false, false
 		if p.composer.targetOpen {
@@ -471,35 +486,46 @@ func (p *NativePage) buildWorkspaceComposerModel(c *ui.Context, target hub.Targe
 			})
 		}
 	}
-	p.buildWorkspaceTargetMenu(c, model, target)
+	if !p.composer.handoff {
+		p.buildWorkspaceTargetMenu(c, model, target)
+	}
 }
 
-func composerActionRichTooltip(label, hint string, disabled bool) kit.RichTooltipProps {
+type composerAction string
+
+const (
+	composerSend  composerAction = "Send"
+	composerStop  composerAction = "Stop"
+	composerQueue composerAction = "Queue message"
+)
+
+func composerActionRichTooltip(kind composerAction, hint string, disabled bool) kit.RichTooltipProps {
 	props := kit.RichTooltipProps{Subtitle: hint, Description: hint}
-	switch label {
-	case "Send":
+	switch kind {
+	case composerSend:
 		if disabled {
 			props.Title = "暂不可发送"
 		} else {
 			props.Title = "发送消息"
 			props.Shortcut = "↩"
 		}
-	case "Stop":
+	case composerStop:
 		props.Title = "停止任务"
 		props.Shortcut = "Esc"
-	case "Queue message":
+	case composerQueue:
 		props.Title = "加入排队"
 		props.Shortcut = "⌘↩"
 	default:
-		props.Title = label
+		props.Title = string(kind)
 	}
 	return props
 }
 
 // Disabled native controls do not receive tooltips. Their fixed-size parent
 // exposes the reason to pointer and keyboard users while the action stays disabled.
-func (p *NativePage) workspaceComposerAction(c *ui.Context, icon, label, hint string, disabled, primary, loading bool, action func()) {
-	tip := composerActionRichTooltip(label, hint, disabled && !loading)
+func (p *NativePage) workspaceComposerAction(c *ui.Context, icon string, kind composerAction, hint string, disabled, loading bool, action func()) {
+	label := string(kind)
+	tip := composerActionRichTooltip(kind, hint, disabled && !loading)
 	slotCtx := c
 	if disabled && !loading {
 		slotCtx = c.Key(hint)
@@ -510,12 +536,20 @@ func (p *NativePage) workspaceComposerAction(c *ui.Context, icon, label, hint st
 		kit.RichTooltip(slotCtx, slot, tip)
 	}
 	slot.Children(func() {
-		activityColor := c.Theme().TextMuted
-		if primary {
-			activityColor = c.Theme().Surface
+		t := c.Theme()
+		palette := theme.Of(c)
+		fill, foreground := t.Text, t.Surface
+		switch {
+		case kind == composerQueue:
+			fill, foreground = theme.UI(palette.Hover), t.TextMuted
+		case kind == composerSend && !loading:
+			fill, foreground = theme.UI(palette.Brand), theme.UI(palette.OnBrand)
+			if disabled {
+				fill, foreground = theme.UI(palette.AccentSoft), t.Accent
+			}
 		}
-		button := workspaceComposerIconButtonState(c.Key("control"), icon, label, "", workspaceIconControlSize, loading, activityColor, p.reducedMotion(c)).Radius(16).
-			Disabled(disabled && !loading).OnClick(func() {
+		button := workspaceComposerIconButtonState(c.Key("control"), icon, label, "", workspaceIconControlSize, loading, foreground, p.reducedMotion(c)).
+			Radius(16).Background(fill).TextColor(foreground).Disabled(disabled && !loading).OnClick(func() {
 			if !disabled {
 				action()
 			}
@@ -524,11 +558,6 @@ func (p *NativePage) workspaceComposerAction(c *ui.Context, icon, label, hint st
 			button.Description(hint)
 		} else {
 			kit.RichTooltip(c, button, tip)
-		}
-		if primary {
-			button.Background(c.Theme().Text).TextColor(c.Theme().Surface)
-		} else {
-			button.Background(workspacePalette(c).hover).TextColor(c.Theme().TextMuted)
 		}
 	})
 }
@@ -652,7 +681,7 @@ func (p *NativePage) buildWorkspaceAttachmentMenu(c *ui.Context, anchor ui.Eleme
 			})
 		}
 		p.buildWorkspacePlanMenuItem(c)
-		disabled := p.Service.Goals == nil || target.EngineID != "alva" || p.busy || p.inputBlocked()
+		disabled := p.api().Goals() == nil || target.EngineID != "alva" || p.busy || p.inputBlocked()
 		goal := workspaceComposerMenuItem(c.Key("new-goal"), "New Goal").Disabled(disabled).
 			Tooltip("目标引用由 Alva Agent 使用").OnClick(func() { p.composer.addOpen = false; p.openWorkspaceGoal() })
 		if disabled {
@@ -679,8 +708,8 @@ func workspacePermissionPolicy(engineID string) (string, string) {
 // forwards permission requests asks through the approval card; any other runs
 // under its own fixed limits and never asks.
 func (p *NativePage) workspaceEnginePermission(engineID string) (string, string) {
-	if p.Service != nil && p.Service.Turns != nil {
-		if description, ok := p.Service.Turns.Engine(engineID); ok {
+	if p.api().Operations != nil && p.api().Turns() != nil {
+		if description, ok := p.api().Turns().Engine(engineID); ok {
 			if description.Execution.PermissionCallback {
 				return "逐次审批", "此引擎的写入、命令和网络操作会在这里弹出审批卡，由你逐次批准。当前界面不提供提升权限。"
 			}

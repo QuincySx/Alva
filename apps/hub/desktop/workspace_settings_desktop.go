@@ -69,7 +69,7 @@ func (p *NativePage) workspaceSettingsCategory() string {
 }
 
 func (p *NativePage) openApplicationSettings() {
-	if p.Service.Preferences != nil {
+	if p.api().Preferences() != nil {
 		p.openPreferences()
 		return
 	}
@@ -82,7 +82,7 @@ func (p *NativePage) openWorkspaceSettingsCategory(category string) {
 	case "general":
 		p.openPreferences()
 	case "models":
-		if p.Service.Connections != nil {
+		if p.api().Connections() != nil {
 			p.openConnections()
 		}
 	case "developer":
@@ -226,6 +226,8 @@ type settingsControlTarget struct{ category, id, title, terms string }
 
 var settingsControls = [...]settingsControlTarget{
 	{"general", "general-theme", "颜色主题", "外观 dark light theme"},
+	{"general", "general-code-theme", "代码主题", "语法高亮 代码 配色 diff syntax code theme"},
+	{"general", "general-terminal-theme", "终端主题", "外观 终端 配色 terminal theme"},
 	{"general", "general-motion", "减弱动效", "动画 motion"},
 	{"general", "general-size", "聊天字号", "字体大小 font"},
 	{"general", "general-reading", "阅读间距", "spacing"},
@@ -271,17 +273,17 @@ func (p *NativePage) matchingSettingsControls() []settingsControlTarget {
 func (p *NativePage) hasSettingsControl(t settingsControlTarget) bool {
 	switch t.id {
 	case "data-savepoint", "data-git":
-		return p.Service.WorkspaceFeatures != nil
+		return p.api().WorkspaceFeatures() != nil
 	case "data-directory", "data-usage":
-		return p.Service.DataDirectory != ""
+		return p.api().DataDirectory() != ""
 	case "data-export":
 		return true
 	case "gateway-listener":
-		return p.Service.Gateway != nil && !p.gatewayStatus.Closed
+		return p.api().Gateway() != nil && !p.gatewayStatus.Closed
 	case "models-add-connection":
-		return p.Service.Connections != nil
+		return p.api().Connections() != nil
 	}
-	return t.category != "general" || p.Service.Preferences != nil
+	return t.category != "general" || p.api().Preferences() != nil
 }
 
 func (p *NativePage) jumpToSettingsControl(target settingsControlTarget) {
@@ -377,7 +379,7 @@ func (p *NativePage) buildWorkspaceSettingsNavigation(c *ui.Context) {
 							FontSize(workspaceFontCaption).FontWeight(theme.FontWeightStrong).LineHeight(theme.LineNormal).TextColor(c.Theme().TextMuted)
 						ui.Column(c.Key("categories")).FillWidth().Gap(theme.Space1).Children(func() {
 							for _, item := range shown {
-								disabled := item.key == "general" && p.Service.Preferences == nil || item.key == "models" && p.Service.Connections == nil
+								disabled := item.key == "general" && p.api().Preferences() == nil || item.key == "models" && p.api().Connections() == nil
 								selected := current == item.key
 								row := workspaceAction(c, "settings-"+item.key, item.title, item.icon, selected).
 									Height(theme.ControlHeight).Label(item.label).Disabled(disabled).
@@ -428,7 +430,7 @@ func (p *NativePage) buildWorkspaceSettings(c *ui.Context) {
 			workspaceColumnToolbar(c, "settings-navigation-header", "Settings navigation header", workspaceLeftSafeInset(c, workspaceWindowInset), workspaceWindowInset, func() {
 				p.buildSettingsFind(c)
 			})
-			workspaceAuxiliarySurface(c, "settings-navigation-surface", "Settings navigation").FillWidth().Children(func() {
+			workspaceNavigationSurface(c, "settings-navigation-surface", "Settings navigation").FillWidth().Children(func() {
 				p.buildWorkspaceSettingsNavigation(c)
 			})
 		})

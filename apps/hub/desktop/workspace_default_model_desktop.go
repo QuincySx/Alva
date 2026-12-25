@@ -31,8 +31,8 @@ func (p *NativePage) workspaceRouteName(target hub.Target) string {
 		return hub.LocalEngineName(target.EngineID)
 	}
 	name := target.ModelID
-	if id, ok := hub.ConnectionAccount(target); ok && p.Service.Connections != nil {
-		connections := p.Service.Connections.Snapshot()
+	if id, ok := hub.ConnectionAccountID(target.AccountSource); ok && p.api().Connections() != nil {
+		connections := p.api().Connections().Snapshot()
 		for _, entry := range connections {
 			if entry.ID != id {
 				continue
@@ -52,18 +52,18 @@ func (p *NativePage) workspaceRouteName(target hub.Target) string {
 // workspaceDefaultModelLabel is the selector's button text and whether it is
 // the unavailable explicit default.
 func (p *NativePage) workspaceDefaultModelLabel() (string, bool) {
-	if p.Service.Preferences == nil {
+	if p.api().Preferences() == nil {
 		return "不可用", true
 	}
-	saved := p.Service.Preferences.Snapshot().DefaultModel
+	saved := p.api().Preferences().Snapshot().DefaultModel
 	if saved.IsZero() {
-		if target, ok := p.Service.FirstAvailableTarget(""); ok {
-			return "自动 · " + p.workspaceRouteName(target), false
+		if target, ok := p.api().FirstAvailableTarget(""); ok {
+			return "自动 · " + workspaceDefaultModelShort(p, target), false
 		}
 		return workspaceAutomaticModel, false
 	}
 	target := saved.Target()
-	for _, route := range p.Service.AvailableTargets() {
+	for _, route := range p.api().AvailableTargets() {
 		if product.ValidateConfiguredTarget(target, []hub.Target{route}) == nil {
 			return workspaceDefaultModelShort(p, route), false
 		}
@@ -85,13 +85,13 @@ func workspaceDefaultModelShort(p *NativePage, target hub.Target) string {
 func (p *NativePage) workspaceDefaultModelPicker() workspaceModelPickerHost {
 	d := &p.connections.defaultModel
 	description := "当前没有可用模型"
-	if target, ok := p.Service.FirstAvailableTarget(""); ok {
-		description = "当前：" + p.workspaceRouteName(target)
+	if target, ok := p.api().FirstAvailableTarget(""); ok {
+		description = "当前：" + workspaceDefaultModelShort(p, target)
 	}
 	var current hub.Target
 	automatic := true
-	if p.Service.Preferences != nil {
-		if saved := p.Service.Preferences.Snapshot().DefaultModel; !saved.IsZero() {
+	if p.api().Preferences() != nil {
+		if saved := p.api().Preferences().Snapshot().DefaultModel; !saved.IsZero() {
 			current, automatic = saved.Target(), false
 		}
 	}
@@ -105,13 +105,13 @@ func (p *NativePage) buildConnectionManagerHeader(c *ui.Context) {
 	description := "新任务或新标签页未指定模型时使用。"
 	problem := ""
 	switch {
-	case p.Service.Preferences == nil:
+	case p.api().Preferences() == nil:
 		problem = "当前未装配应用偏好存储，默认模型不可用。"
 	case unavailable:
 		problem = "默认模型已停用或删除。请为新任务选择其他模型，或改回自动。"
 	}
 	override := ""
-	if !hub.IsUnconfiguredTarget(p.Service.DefaultTarget) {
+	if !hub.IsUnconfiguredTarget(p.api().DefaultTarget()) {
 		override = "本次启动参数已指定新任务的引擎（--default-engine），优先于这里的设置。"
 	}
 	for _, status := range []string{problem, override} {
@@ -132,7 +132,7 @@ func (p *NativePage) buildConnectionManagerHeader(c *ui.Context) {
 				LineHeight(theme.LineNormal).SingleLine().Shrink(0)
 			ui.Row(c.Key("default-selection")).Label("Default model selection").MinWidth(0).Shrink(1).AlignItems(ui.Center).Gap(theme.Space1).Children(func() {
 				kit.Text(c, "新任务默认模型", kit.TextProps{Tone: kit.ToneSecondary, Key: "title"}).Shrink(0)
-				props := kit.ButtonProps{Key: "default-model", Kind: kit.Ghost, TrailingIcon: icon.ChevronDown, Busy: d.saving, Disabled: p.Service.Preferences == nil,
+				props := kit.ButtonProps{Key: "default-model", Kind: kit.Ghost, TrailingIcon: icon.ChevronDown, Busy: d.saving, Disabled: p.api().Preferences() == nil,
 					Tooltip: label + "。" + description,
 					OnClick: func() {
 						d.open = !d.open
@@ -146,14 +146,14 @@ func (p *NativePage) buildConnectionManagerHeader(c *ui.Context) {
 				button := kit.Button(c, label, props).Label("Default model").
 					TextColor(c.Theme().Text).MaxWidth(460).MinWidth(0).Shrink(1).AlignSelf(ui.Center).Expanded(d.open)
 				p.buildWorkspaceModelPicker(c, button, p.workspaceDefaultModelPicker())
-				if p.Service.Preferences == nil {
+				if p.api().Preferences() == nil {
 					kit.Help(c, "新任务默认模型", problem)
 				}
 			})
 		})
-		if unavailable || override != "" {
+		if problem != "" && p.api().Preferences() != nil || override != "" {
 			ui.Row(c.Key("default-model-status")).Gap(theme.Space2).AlignItems(ui.Center).Wrap().Children(func() {
-				if unavailable {
+				if unavailable && p.api().Preferences() != nil {
 					kit.Text(c, "默认模型已停用或删除", kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneWarning, Key: "unavailable"}).Role(ui.RoleStatus)
 				}
 				if override != "" {
@@ -172,7 +172,7 @@ func (p *NativePage) buildConnectionManagerHeader(c *ui.Context) {
 func (p *NativePage) chooseDefaultModel(index int) {
 	d := &p.connections.defaultModel
 	s := &d.picker
-	if !d.open || d.saving || p.Service.Preferences == nil || index < 0 || index >= len(s.rows) {
+	if !d.open || d.saving || p.api().Preferences() == nil || index < 0 || index >= len(s.rows) {
 		return
 	}
 	row := s.rows[index]
@@ -183,23 +183,31 @@ func (p *NativePage) chooseDefaultModel(index int) {
 			return
 		}
 		target = row.routes[row.chosen]
-		if p.Service.ValidateTarget(target) != nil {
+		var invalid bool
+		if p.isHosted() {
+			invalid = product.ValidateConfiguredTarget(target, p.api().AvailableTargets()) != nil
+		} else {
+			invalid = p.api().ValidateTarget(target) != nil
+		}
+		if invalid {
 			s.problem = "这条连接已更改或停用，请关闭后重新选择。"
 			return
 		}
 	}
-	base := p.Service.Preferences.Snapshot()
+	base := p.api().Preferences().Snapshot()
 	d.open = false
 	if row.automatic && base.DefaultModel.IsZero() || !row.automatic && !base.DefaultModel.IsZero() && hub.RouteKey(base.DefaultModel.Target()) == hub.RouteKey(target) {
 		return
 	}
 	d.saving, d.problem = true, ""
 	go func() {
-		_, err := p.Service.SetDefaultModel(p.ctx, base, target)
+		updated, err := p.api().SetDefaultModel(p.ctx, base, target)
 		p.dispatch(func() {
 			d.saving = false
 			switch {
 			case err == nil:
+				p.acceptPresentationPreferences(updated)
+				p.refreshPresentation()
 			case errors.Is(err, hub.ErrPreferenceConflict):
 				d.problem = "默认模型已在其他窗口更改，这里显示的是最新设置；如需更换请重新选择。"
 			case errors.Is(err, product.ErrRouteUnavailable):

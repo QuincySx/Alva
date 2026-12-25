@@ -153,3 +153,247 @@ func TestOpenCodeSessionHeaderAppliedOnlyForOpenCodeEndpoints(t *testing.T) {
 		t.Fatalf("non-OpenCode endpoint got unexpected headers: %+v", other.Headers)
 	}
 }
+
+func TestResolveExternalConnectionEnv(t *testing.T) {
+	t.Parallel()
+	config := Config{OpenStores: LocalStores, DataDirectory: filepath.Join(t.TempDir(), "private"), Demo: true}
+	a, err := Open(t.Context(), config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { closeApp(t, a) }()
+
+	save := func(u hub.ConnectionUpdate) hub.ModelConnection {
+		t.Helper()
+		saved, err := a.Service.Connections.Save(t.Context(), u)
+		if err != nil {
+			t.Fatalf("Save(%s): %v", u.Name, err)
+		}
+		return saved
+	}
+
+	openAIResp := save(hub.ConnectionUpdate{
+		Name:     "OpenAI Responses Proxy",
+		Protocol: "openai_responses",
+		Endpoint: "https://proxy.example.com/v1/responses",
+		Auth:     "api_key",
+		APIKey:   "sk-resp-secret-111",
+		Enabled:  true,
+		Models:   []hub.ConnectionModel{{ID: "gpt-5-custom", Enabled: true}},
+	})
+	openAIChat := save(hub.ConnectionUpdate{
+		Name:     "OpenAI Chat Proxy",
+		Protocol: "openai_chat",
+		Endpoint: "https://router.example.com/api/v1/chat/completions",
+		Auth:     "api_key",
+		APIKey:   "sk-chat-secret-222",
+		Enabled:  true,
+		Models:   []hub.ConnectionModel{{ID: "openai/gpt-4.1", Enabled: true}},
+	})
+	anthropicV1 := save(hub.ConnectionUpdate{
+		Name:     "Anthropic V1 Proxy",
+		Protocol: "anthropic",
+		Endpoint: "https://anthropic.example.com/v1/messages",
+		Auth:     "api_key",
+		APIKey:   "sk-ant-v1-secret-333",
+		Enabled:  true,
+		Models:   []hub.ConnectionModel{{ID: "claude-sonnet-4-5", Enabled: true}},
+	})
+	anthropicMessages := save(hub.ConnectionUpdate{
+		Name:     "Anthropic Custom Path Proxy",
+		Protocol: "anthropic",
+		Endpoint: "https://anthropic.example.com/custom/messages",
+		Auth:     "api_key",
+		APIKey:   "sk-ant-msg-secret-444",
+		Enabled:  true,
+		Models:   []hub.ConnectionModel{{ID: "claude-opus-4-6", Enabled: true}},
+	})
+	geminiConn := save(hub.ConnectionUpdate{
+		Name:     "Gemini Key Connection",
+		Protocol: "gemini",
+		Endpoint: "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+		Auth:     "api_key",
+		APIKey:   "gem-secret-555",
+		Enabled:  true,
+		Models:   []hub.ConnectionModel{{ID: "gemini-2.5-pro", Enabled: true}},
+	})
+	noAuthConn := save(hub.ConnectionUpdate{
+		Name:     "Local Ollama No Auth",
+		Protocol: "openai_chat",
+		Endpoint: "http://127.0.0.1:11434/v1/chat/completions",
+		Auth:     "none",
+		Enabled:  true,
+		Models:   []hub.ConnectionModel{{ID: "qwen3:32b", Enabled: true}},
+	})
+
+	for proto, key := range map[string]string{"anthropic": "ANTHROPIC_API_KEY", "gemini": "GEMINI_API_KEY", "openai_responses": "OPENAI_API_KEY"} {
+		c := save(hub.ConnectionUpdate{Name: "No auth " + proto, Protocol: proto, Endpoint: "http://127.0.0.1:11434/v1", Auth: "none", Enabled: true, Models: []hub.ConnectionModel{{ID: "local", Enabled: true}}})
+		target := c.Target(c.Models[0])
+		env, secrets, err := resolveExternalConnectionEnv(t.Context(), a.Service.Connections, "pi", engine.Request{Model: target.ModelID, Provider: target.ProviderID, AccountSource: target.AccountSource, BillingRoute: target.BillingRoute})
+		if value, ok := env[key]; err != nil || !ok || value != "" || len(secrets) != 0 {
+			t.Fatalf("%s missing deletion: %v", proto, err)
+		}
+	}
+	cases := []struct {
+		name        string
+		vendor      string
+		conn        hub.ModelConnection
+		model       string
+		wantEnv     map[string]string
+		wantSecrets []string
+	}{
+		{
+			name:   "openai_responses strips /responses",
+			vendor: "codex",
+			conn:   openAIResp,
+			model:  "gpt-5-custom",
+			wantEnv: map[string]string{
+				"OPENAI_BASE_URL": "https://proxy.example.com/v1",
+				"OPENAI_API_KEY":  "sk-resp-secret-111",
+			},
+			wantSecrets: []string{"sk-resp-secret-111"},
+		},
+		{
+			name:   "openai_chat strips /chat/completions",
+			vendor: "pi",
+			conn:   openAIChat,
+			model:  "openai/gpt-4.1",
+			wantEnv: map[string]string{
+				"OPENAI_BASE_URL": "https://router.example.com/api/v1",
+				"OPENAI_API_KEY":  "sk-chat-secret-222",
+			},
+			wantSecrets: []string{"sk-chat-secret-222"},
+		},
+		{
+			name:   "anthropic strips /v1/messages",
+			vendor: "claude",
+			conn:   anthropicV1,
+			model:  "claude-sonnet-4-5",
+			wantEnv: map[string]string{
+				"ANTHROPIC_BASE_URL": "https://anthropic.example.com",
+				"ANTHROPIC_API_KEY":  "sk-ant-v1-secret-333",
+			},
+			wantSecrets: []string{"sk-ant-v1-secret-333"},
+		},
+		{
+			name:   "anthropic strips /messages",
+			vendor: "claude",
+			conn:   anthropicMessages,
+			model:  "claude-opus-4-6",
+			wantEnv: map[string]string{
+				"ANTHROPIC_BASE_URL": "https://anthropic.example.com/custom",
+				"ANTHROPIC_API_KEY":  "sk-ant-msg-secret-444",
+			},
+			wantSecrets: []string{"sk-ant-msg-secret-444"},
+		},
+		{
+			name:   "gemini sets GEMINI_API_KEY only (current no-base-url contract)",
+			vendor: "pi",
+			conn:   geminiConn,
+			model:  "gemini-2.5-pro",
+			wantEnv: map[string]string{
+				"GEMINI_API_KEY": "gem-secret-555",
+			},
+			wantSecrets: []string{"gem-secret-555"},
+		},
+		{
+			name:   "auth none injects base url without API key or secret",
+			vendor: "pi",
+			conn:   noAuthConn,
+			model:  "qwen3:32b",
+			wantEnv: map[string]string{
+				"OPENAI_BASE_URL": "http://127.0.0.1:11434/v1",
+			},
+			wantSecrets: nil,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			target := tc.conn.Target(tc.conn.Models[0])
+			req := engine.Request{
+				Model:         target.ModelID,
+				Provider:      target.ProviderID,
+				AccountSource: target.AccountSource,
+				BillingRoute:  target.BillingRoute,
+			}
+			env, secrets, err := resolveExternalConnectionEnv(t.Context(), a.Service.Connections, tc.vendor, req)
+			if err != nil {
+				t.Fatalf("resolveExternalConnectionEnv error = %v", err)
+			}
+			switch target.ProviderID {
+			case "anthropic":
+				for _, k := range []string{"ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX"} {
+					tc.wantEnv[k] = ""
+				}
+			case "gemini":
+				tc.wantEnv["GOOGLE_GENAI_USE_VERTEXAI"] = ""
+				tc.wantEnv["GOOGLE_API_KEY"] = ""
+			case "openai_chat":
+				if tc.conn.Auth == "none" {
+					tc.wantEnv["OPENAI_API_KEY"] = ""
+				}
+			}
+			if len(env) != len(tc.wantEnv) {
+				t.Fatalf("env = %+v, want %+v", env, tc.wantEnv)
+			}
+			for k, want := range tc.wantEnv {
+				if got, ok := env[k]; !ok || got != want {
+					t.Fatalf("env[%q] = %q, want %q", k, got, want)
+				}
+			}
+			if len(secrets) != len(tc.wantSecrets) {
+				t.Fatalf("secrets = %v, want %v", secrets, tc.wantSecrets)
+			}
+			for i, want := range tc.wantSecrets {
+				if secrets[i] != want {
+					t.Fatalf("secrets[%d] = %q, want %q", i, secrets[i], want)
+				}
+			}
+		})
+	}
+
+	t.Run("nil connections service returns error", func(t *testing.T) {
+		target := openAIResp.Target(openAIResp.Models[0])
+		_, _, err := resolveExternalConnectionEnv(t.Context(), nil, "codex", engine.Request{
+			Model:         target.ModelID,
+			Provider:      target.ProviderID,
+			AccountSource: target.AccountSource,
+			BillingRoute:  target.BillingRoute,
+		})
+		if err == nil || !strings.Contains(err.Error(), "model connection service is unavailable") {
+			t.Fatalf("nil connections err = %v, want unavailable error", err)
+		}
+	})
+
+	t.Run("unsupported or mismatched protocol returns explicit error", func(t *testing.T) {
+		target := anthropicV1.Target(anthropicV1.Models[0])
+		_, _, err := resolveExternalConnectionEnv(t.Context(), a.Service.Connections, "claude", engine.Request{
+			Model:         target.ModelID,
+			Provider:      "unsupported_protocol",
+			AccountSource: target.AccountSource,
+			BillingRoute:  target.BillingRoute,
+		})
+		if err == nil {
+			t.Fatal("expected error for unsupported/mismatched protocol, got nil")
+		}
+		// Incompatible engine/protocol pairing (e.g. codex with anthropic or gemini) must fail cleanly.
+		if _, _, err := resolveExternalConnectionEnv(t.Context(), a.Service.Connections, "codex", engine.Request{
+			Model:         target.ModelID,
+			Provider:      target.ProviderID,
+			AccountSource: target.AccountSource,
+			BillingRoute:  target.BillingRoute,
+		}); err == nil {
+			t.Fatal("expected error when pairing codex with anthropic connection")
+		}
+		gemTarget := geminiConn.Target(geminiConn.Models[0])
+		if _, _, err := resolveExternalConnectionEnv(t.Context(), a.Service.Connections, "claude", engine.Request{
+			Model:         gemTarget.ModelID,
+			Provider:      gemTarget.ProviderID,
+			AccountSource: gemTarget.AccountSource,
+			BillingRoute:  gemTarget.BillingRoute,
+		}); err == nil {
+			t.Fatal("expected error when pairing claude with gemini connection")
+		}
+	})
+}

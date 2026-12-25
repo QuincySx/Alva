@@ -125,7 +125,7 @@ func (p *NativePage) queryWorkspacePicker(more bool) {
 		var err error
 		if kind == "references" {
 			var page product.ComposerFileCandidatePage
-			page, err = p.Service.SearchComposerFileCandidates(ctx, logicalScope, directory, query, 50)
+			page, err = p.api().SearchComposerFileCandidates(ctx, logicalScope, directory, query, 50)
 			for _, entry := range page.Entries {
 				value := entry
 				rows = append(rows, workspacePickerRow{file: &value})
@@ -139,9 +139,9 @@ func (p *NativePage) queryWorkspacePicker(more bool) {
 			var page product.ComposerCatalogPage
 			catalogQuery := product.ComposerCatalogQuery{Kind: filter, Search: query, Offset: offset, Limit: 20}
 			if id == "" {
-				page, err = p.Service.ComposerHomeCatalog(ctx, directory, catalogQuery)
+				page, err = p.api().ComposerHomeCatalog(ctx, directory, catalogQuery)
 			} else {
-				page, err = p.Service.ComposerCatalog(ctx, id, catalogQuery)
+				page, err = p.api().ComposerCatalog(ctx, id, catalogQuery)
 			}
 			for _, entry := range page.Entries {
 				value := entry
@@ -362,7 +362,7 @@ func (p *NativePage) buildWorkspacePicker(c *ui.Context, editor, composer ui.Ele
 					ui.Column(c).FillWidth().Gap(0).Children(func() {
 						if s.problem != "" {
 							ui.Text(c, s.problem).FontSize(workspaceFontBody).LineHeight(1.5).TextColor(c.Theme().TextMuted)
-							workspaceControlButton(c, "picker-retry", "重试搜索", "ghost").Label("Retry composer search").OnClick(func() { p.queryWorkspacePicker(false) })
+							workspaceRetry(c, "picker-retry", "重试搜索", false, func() { p.queryWorkspacePicker(false) }).Label("Retry composer search")
 						} else if s.loading || len(s.rows) == 0 {
 							text := "没有匹配项目"
 							if s.loading {
@@ -555,9 +555,9 @@ func (p *NativePage) loadWorkspacePickerDetails() {
 		var detail product.ComposerEntryDetail
 		var err error
 		if id == "" {
-			detail, err = p.Service.ComposerHomeEntry(ctx, workspace, entryID)
+			detail, err = p.api().ComposerHomeEntry(ctx, workspace, entryID)
 		} else {
-			detail, err = p.Service.ComposerEntry(ctx, id, entryID)
+			detail, err = p.api().ComposerEntry(ctx, id, entryID)
 		}
 		p.dispatchWorkspacePicker(ctx, func() {
 			if !p.picker.open || p.picker.sequence != sequence || p.picker.detailSequence != detailSequence || p.workspacePickerScope() != scope {
@@ -613,12 +613,12 @@ func (p *NativePage) chooseWorkspacePicker() {
 		if row.command != nil {
 			request := product.ComposerSelectionRequest{EntryID: row.command.ID, Arguments: map[string]string{"request": argument}}
 			if id == "" {
-				preparation, err = p.Service.PrepareComposerHomeSelection(ctx, workspace, request)
+				preparation, err = p.api().PrepareComposerHomeSelection(ctx, workspace, request)
 			} else {
-				preparation, err = p.Service.PrepareComposerSelection(ctx, id, request)
+				preparation, err = p.api().PrepareComposerSelection(ctx, id, request)
 			}
 		} else {
-			reference, err = p.Service.PrepareWorkspaceReference(ctx, id, *row.reference)
+			reference, err = p.api().PrepareWorkspaceReference(ctx, id, *row.reference)
 		}
 		if err == nil && reference.DraftID != "" {
 			p.referenceOwner.retain(id, []product.DraftReferenceSelection{reference.DraftSelection()})

@@ -173,7 +173,7 @@ func (p *NativePage) buildDeveloperAuditGuide(c *ui.Context) {
 	}
 	ui.Row(c).FillWidth().Gap(theme.Space2).Wrap().Children(func() {
 		kit.Button(c, "提交补充消息", kit.ButtonProps{Key: "developer-audit-guide-submit", Kind: kit.Primary, Disabled: !current || d.stopping || strings.TrimSpace(guide.text) == "", OnClick: func() {
-			_, err := p.Service.Developer.Guide(guide.job, guide.target, guide.trial, guide.text)
+			_, err := p.api().Developer().Guide(guide.job, guide.target, guide.trial, guide.text)
 			if err != nil {
 				guide.problem = err.Error()
 				p.pollDeveloper()

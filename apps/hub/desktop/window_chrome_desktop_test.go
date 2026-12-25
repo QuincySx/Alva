@@ -15,12 +15,12 @@ import (
 func TestWorkspaceWindowOptionsKeepNativeControlsAndWindowEdges(t *testing.T) {
 	for _, platform := range []string{"darwin", "windows", "linux"} {
 		options := workspaceWindowOptions(platform)
-		if options.TitleBarStyle != mygo.TitleBarHidden || options.HideWindowButtons || options.Frameless || options.TitleBarHeight != 44 ||
+		if options.TitleBarStyle != mygo.TitleBarHidden || options.HideWindowButtons || options.Frameless || options.TitleBarHeight != 40 ||
 			options.MinWidth != 960 || options.MinHeight != 680 || options.Width != 1240 || options.Height != 850 {
 			t.Fatal("window no longer keeps system controls, resize edges or existing minimum size", platform, options)
 		}
 		if platform == "darwin" {
-			if options.TrafficLightPosition == nil || *options.TrafficLightPosition != (mygo.Point{X: 16, Y: 15}) {
+			if options.TrafficLightPosition == nil || *options.TrafficLightPosition != (mygo.Point{X: 16, Y: 13}) {
 				t.Fatal("native traffic lights have no explicit symmetric toolbar position", options.TrafficLightPosition)
 			}
 		} else if options.TrafficLightPosition != nil {
@@ -30,7 +30,7 @@ func TestWorkspaceWindowOptionsKeepNativeControlsAndWindowEdges(t *testing.T) {
 }
 
 func TestWorkspaceNativeTitleBarFactsKeepOneAlignedShell(t *testing.T) {
-	for _, bar := range []ui.TitleBar{{}, {Height: 44, Left: 88}, {Height: 52, Left: 86}, {Height: 52, Right: 138}, {Height: 60, Right: 138}, {Height: 80, Right: 138}} {
+	for _, bar := range []ui.TitleBar{{}, {Height: 40, Left: 88}, {Height: 44, Left: 88}, {Height: 52, Left: 86}, {Height: 52, Right: 138}, {Height: 60, Right: 138}, {Height: 80, Right: 138}} {
 		for _, dark := range []bool{false, true} {
 			for _, width := range []int{960, 1240, 1440} {
 				for _, collapsed := range []bool{false, true} {
@@ -62,9 +62,9 @@ func TestWorkspaceNativeTitleBarFactsKeepOneAlignedShell(t *testing.T) {
 							!bodyOK || body.Y < paperY || !panelOK || moreOK || panel.W != 28 || panel.H != 28 || sourceShown {
 							t.Fatal("one shell no longer follows native band and 36px content geometry", main, header, region, body, panel, more)
 						}
-						if !titleOK || title.Y+title.H/2 != header.Y+18 || panel.Y+panel.H/2 != header.Y+18 ||
+						if !titleOK || title.Y+title.H/2 != header.Y+header.H/2 || panel.Y+panel.H/2 != header.Y+18 ||
 							panel.X != b3RightToggleX(float32(width), bar) {
-							t.Fatal("title and actions lost their shared center or native right clearance", header, title, panel, more)
+							t.Fatal("tab or native controls lost their vertical alignment or right clearance", header, title, panel, more)
 						}
 						if bar.Right > 0 && (body.Y < bar.Height || panel.X+panel.W > float32(width)-bar.Right-8) {
 							t.Fatal("body or header action overlaps the full native right control band", body, more, bar)

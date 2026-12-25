@@ -18,6 +18,7 @@ import (
 type workspaceCompanionState struct {
 	busy, running, stopping                        bool
 	groupReloadPending                             bool
+	pendingPrivateRead                             func()
 	loaded                                         bool
 	archive                                        hub.CompanionArchive
 	memberHistory                                  string
@@ -56,23 +57,22 @@ func (p *NativePage) openWorkspaceCompanions() {
 }
 func (p *NativePage) reloadWorkspaceCompanions() {
 	v := &p.companions
-	if v.busy || p.Service.Companions == nil {
+	if v.busy || p.api().Companions() == nil {
 		return
 	}
 	v.busy = true
 	go func() {
-		profiles, err := p.Service.Companions.List(p.ctx, hub.LocalCompanionOwner)
+		profiles, err := p.api().Companions().List(p.ctx, hub.LocalCompanionOwner)
 		var archive hub.CompanionArchive
 		var archiveErr error
 		var groups []hub.CompanionGroup
 		if err == nil {
-			groups, err = p.Service.Companions.Groups(p.ctx, hub.LocalCompanionOwner)
+			groups, err = p.api().Companions().Groups(p.ctx, hub.LocalCompanionOwner)
 		}
 		if err == nil {
-			archive, archiveErr = p.Service.Companions.Archive(p.ctx, hub.LocalCompanionOwner)
+			archive, archiveErr = p.api().Companions().Archive(p.ctx, hub.LocalCompanionOwner)
 		}
-		p.dispatch(func() {
-			v.busy = false
+		p.finishCompanionWork(func() {
 			defer func() {
 				if v.groupReloadPending {
 					p.loadWorkspaceCompanionGroup()
@@ -113,7 +113,7 @@ func (p *NativePage) selectWorkspaceCompanion(profile hub.CompanionProfile) {
 	v.approved = false
 	v.deleteConfirm = false
 	v.prompt = ""
-	p.loadWorkspaceCompanionPrivate(profile.ID)
+	p.loadWorkspaceCompanionPrivate(profile.ID, p.generation)
 }
 func (p *NativePage) selectWorkspaceCompanionGroup(group hub.CompanionGroup) {
 	v := &p.companions
@@ -167,10 +167,10 @@ func (p *NativePage) loadWorkspaceCompanionGroup() {
 	v.busy = true
 	id, scope, epoch := v.group.ID, v.scope, v.groupEpoch
 	go func() {
-		messages, err := p.Service.Companions.MessagePage(p.ctx, hub.LocalCompanionOwner, id, scope, hub.CompanionHistoryQuery{Limit: 256})
+		messages, err := p.api().Companions().MessagePage(p.ctx, hub.LocalCompanionOwner, id, scope, hub.CompanionHistoryQuery{Limit: 256})
 		var rounds hub.CompanionRoundPage
 		if err == nil {
-			rounds, err = p.Service.Companions.RoundPage(p.ctx, hub.LocalCompanionOwner, id, scope, hub.CompanionHistoryQuery{Limit: 32})
+			rounds, err = p.api().Companions().RoundPage(p.ctx, hub.LocalCompanionOwner, id, scope, hub.CompanionHistoryQuery{Limit: 32})
 		}
 		historyWarning := ""
 		if errors.Is(err, engine.ErrUnsupported) {
@@ -178,9 +178,9 @@ func (p *NativePage) loadWorkspaceCompanionGroup() {
 			// owner-bound Stop/review. It must never claim complete historical access.
 			messages = hub.CompanionMessagePage{}
 			rounds = hub.CompanionRoundPage{}
-			messages.Messages, err = p.Service.Companions.Messages(p.ctx, hub.LocalCompanionOwner, id, scope, 256)
+			messages.Messages, err = p.api().Companions().Messages(p.ctx, hub.LocalCompanionOwner, id, scope, 256)
 			if err == nil {
-				rounds.Rounds, err = p.Service.Companions.Rounds(p.ctx, hub.LocalCompanionOwner, id, scope, 32)
+				rounds.Rounds, err = p.api().Companions().Rounds(p.ctx, hub.LocalCompanionOwner, id, scope, 32)
 			}
 			historyWarning = "当前存储仅提供最近 256 条消息 / 32 轮；不支持加载更早历史"
 		}
@@ -188,7 +188,7 @@ func (p *NativePage) loadWorkspaceCompanionGroup() {
 		if err == nil {
 			for _, r := range rounds.Rounds {
 				if companionRoundUnresolved(r.Status) {
-					review, e := p.Service.ReviewCompanionRound(p.ctx, hub.LocalCompanionOwner, r.ID)
+					review, e := p.api().ReviewCompanionRound(p.ctx, hub.LocalCompanionOwner, r.ID)
 					if e != nil {
 						err = e
 						break
@@ -197,8 +197,7 @@ func (p *NativePage) loadWorkspaceCompanionGroup() {
 				}
 			}
 		}
-		p.dispatch(func() {
-			v.busy = false
+		p.finishCompanionWork(func() {
 			// A completed operation needs a read started after its real owner
 			// returned. An earlier observer snapshot cannot satisfy that refresh.
 			if v.groupReloadPending {
@@ -229,7 +228,7 @@ func (p *NativePage) newWorkspaceCompanion() {
 	v.kind = "profile"
 	v.selected = ""
 	v.editor = "profile"
-	v.profile = hub.CompanionProfile{OwnerID: hub.LocalCompanionOwner, Target: p.Service.DefaultTarget, Enabled: true, PermissionPolicy: hub.PermissionAsk}
+	v.profile = hub.CompanionProfile{OwnerID: hub.LocalCompanionOwner, Target: p.api().DefaultTarget(), Enabled: true, PermissionPolicy: hub.PermissionAsk}
 	v.conversation = hub.CompanionConversation{}
 	v.problem = ""
 	v.deleteConfirm = false
@@ -258,9 +257,8 @@ func (p *NativePage) saveWorkspaceCompanion() {
 	v.busy = true
 	profile, epoch := v.profile, v.groupEpoch
 	go func() {
-		saved, err := p.Service.SaveCompanionProfile(p.ctx, profile, profile.Revision)
-		p.dispatch(func() {
-			v.busy = false
+		saved, err := p.api().SaveCompanionProfile(p.ctx, profile, profile.Revision)
+		p.finishCompanionWork(func() {
 			if v.groupEpoch != epoch || v.kind != "profile" || v.editor != "profile" || v.profile.ID != profile.ID {
 				if err == nil {
 					p.reloadWorkspaceCompanions()
@@ -297,9 +295,8 @@ func (p *NativePage) saveWorkspaceCompanionGroup() {
 	}
 	v.busy = true
 	go func() {
-		saved, err := p.Service.SaveCompanionGroup(p.ctx, g, g.Revision)
-		p.dispatch(func() {
-			v.busy = false
+		saved, err := p.api().SaveCompanionGroup(p.ctx, g, g.Revision)
+		p.finishCompanionWork(func() {
 			if v.groupEpoch != epoch || v.editor != "group" || v.groupDraft.ID != g.ID {
 				if err == nil {
 					p.reloadWorkspaceCompanions()
@@ -340,9 +337,8 @@ func (p *NativePage) openWorkspaceCompanionChat() {
 	v.busy = true
 	id, approved, epoch, generation := v.profile.ID, v.approved, v.groupEpoch, p.generation
 	go func() {
-		conversation, err := p.Service.OpenCompanion(p.ctx, hub.LocalCompanionOwner, id, approved)
-		p.dispatch(func() {
-			v.busy = false
+		conversation, err := p.api().OpenCompanion(p.ctx, hub.LocalCompanionOwner, id, approved)
+		p.finishCompanionWork(func() {
 			if v.profile.ID != id || v.kind != "profile" || v.groupEpoch != epoch {
 				if v.groupReloadPending {
 					p.loadWorkspaceCompanionGroup()
@@ -371,9 +367,8 @@ func (p *NativePage) sendWorkspaceCompanion() {
 	id, prompt, approved := v.profile.ID, v.prompt, v.approved
 	snapshots := append([]hub.CompanionProfile(nil), v.approvedProfiles...)
 	go func() {
-		_, err := p.Service.SubmitCompanion(context.Background(), hub.LocalCompanionOwner, id, prompt, approved, snapshots...)
-		p.dispatch(func() {
-			v.busy = false
+		_, err := p.api().SubmitCompanion(context.Background(), hub.LocalCompanionOwner, id, prompt, approved, snapshots...)
+		p.finishCompanionWork(func() {
 			if err != nil {
 				v.problem = err.Error()
 				return
@@ -404,7 +399,7 @@ func (p *NativePage) runWorkspaceCompanionGroup() {
 	v.running = true
 	v.problem = ""
 	go func() {
-		_, err := p.Service.RunCompanionGroup(context.Background(), hub.LocalCompanionOwner, g.ID, g.Revision, prompt, members, approved, snapshots...)
+		_, err := p.api().RunCompanionGroup(context.Background(), hub.LocalCompanionOwner, g.ID, g.Revision, prompt, members, approved, snapshots...)
 		p.dispatch(func() {
 			v.running = false
 			v.stopping = false
@@ -438,7 +433,7 @@ func (p *NativePage) stopWorkspaceCompanionGroup() {
 	}
 	v.stopping = true
 	go func() {
-		err := p.Service.StopCompanionGroup(context.Background(), hub.LocalCompanionOwner, target.GroupID, target.ID, target.Revision, target.OperationID)
+		err := p.api().StopCompanionGroup(context.Background(), hub.LocalCompanionOwner, target.GroupID, target.ID, target.Revision, target.OperationID)
 		p.dispatch(func() {
 			v.stopping = false
 			if err != nil {
@@ -488,12 +483,11 @@ func (p *NativePage) deleteWorkspaceCompanion() {
 	go func() {
 		var err error
 		if kind == "profile" {
-			err = p.Service.Companions.Delete(p.ctx, hub.LocalCompanionOwner, id, profile.Revision)
+			err = p.api().Companions().Delete(p.ctx, hub.LocalCompanionOwner, id, profile.Revision)
 		} else {
-			err = p.Service.Companions.DeleteGroup(p.ctx, hub.LocalCompanionOwner, id, group.Revision)
+			err = p.api().Companions().DeleteGroup(p.ctx, hub.LocalCompanionOwner, id, group.Revision)
 		}
-		p.dispatch(func() {
-			v.busy = false
+		p.finishCompanionWork(func() {
 			if v.groupEpoch != epoch || v.kind != kind || v.selected != id {
 				if err == nil {
 					p.reloadWorkspaceCompanions()
@@ -525,13 +519,12 @@ func (p *NativePage) toggleWorkspaceCompanion() {
 		var err error
 		if kind == "profile" {
 			profile.Enabled = !profile.Enabled
-			profile, err = p.Service.SaveCompanionProfile(p.ctx, profile, profile.Revision)
+			profile, err = p.api().SaveCompanionProfile(p.ctx, profile, profile.Revision)
 		} else {
 			group.Enabled = !group.Enabled
-			group, err = p.Service.SaveCompanionGroup(p.ctx, group, group.Revision)
+			group, err = p.api().SaveCompanionGroup(p.ctx, group, group.Revision)
 		}
-		p.dispatch(func() {
-			v.busy = false
+		p.finishCompanionWork(func() {
 			if v.groupEpoch != epoch || v.kind != kind || v.selected != id {
 				if err == nil {
 					p.reloadWorkspaceCompanions()
@@ -557,7 +550,7 @@ func (p *NativePage) toggleWorkspaceCompanion() {
 func (p *NativePage) buildWorkspaceCompanions(c *ui.Context) {
 	v := &p.companions
 	t := c.Theme()
-	if p.Service.Companions == nil {
+	if p.api().Companions() == nil {
 		ui.Text(c, "伙伴服务不可用")
 		return
 	}
@@ -679,7 +672,7 @@ func (p *NativePage) buildWorkspaceCompanionProfile(c *ui.Context) {
 			ui.Text(c, "职责与做事方式")
 			workspaceControlTextArea(c, "companion-role", &v.profile.Role).Label("Companion role").FillWidth().Height(100).Disabled(v.busy)
 			labels := []string{}
-			targets := p.Service.AvailableTargets()
+			targets := p.api().AvailableTargets()
 			selected := ""
 			for _, target := range targets {
 				label := workspaceTargetLabel(target) + " · " + target.AccountSource + " · " + target.BillingRoute
@@ -767,9 +760,8 @@ func (p *NativePage) loadWorkspaceCompanionSkills() {
 	}
 	v.busy = true
 	go func() {
-		page, err := p.Service.ComposerCatalog(p.ctx, source, product.ComposerCatalogQuery{Kind: product.ComposerSkillEntry, Limit: 100})
-		p.dispatch(func() {
-			v.busy = false
+		page, err := p.api().ComposerCatalog(p.ctx, source, product.ComposerCatalogQuery{Kind: product.ComposerSkillEntry, Limit: 100})
+		p.finishCompanionWork(func() {
 			if err != nil {
 				v.problem = err.Error()
 				return
@@ -788,9 +780,8 @@ func (p *NativePage) pinWorkspaceCompanionSkill(name string) {
 	v.busy = true
 	source := v.skillSource
 	go func() {
-		ref, err := p.Service.PinCompanionSkill(p.ctx, source, name, false)
-		p.dispatch(func() {
-			v.busy = false
+		ref, err := p.api().PinCompanionSkill(p.ctx, source, name, false)
+		p.finishCompanionWork(func() {
 			if err != nil {
 				v.problem = err.Error()
 				return
@@ -844,7 +835,7 @@ func (p *NativePage) buildWorkspaceCompanionGroupEditor(c *ui.Context) {
 func (p *NativePage) buildWorkspaceCompanionChat(c *ui.Context) {
 	v := &p.companions
 	id := p.selected
-	executionID, _ := p.Service.Turns.Active(id)
+	executionID, _ := p.api().Turns().Active(id)
 	if v.profile.Deleted {
 		if v.conversation.SessionID == "" {
 			ui.Text(c, "此伙伴没有已保存的私聊记录")
@@ -1041,14 +1032,36 @@ func (p *NativePage) pollWorkspaceCompanions() {
 	}
 }
 
-func (p *NativePage) loadWorkspaceCompanionPrivate(id string) {
+// Run the latest deferred selection only after the current owner and any
+// roster refresh it scheduled have both released the busy flag.
+func (p *NativePage) finishCompanionWork(apply func()) {
+	p.dispatch(func() {
+		v := &p.companions
+		v.busy = false
+		apply()
+		if !v.busy && v.pendingPrivateRead != nil {
+			read := v.pendingPrivateRead
+			v.pendingPrivateRead = nil
+			read()
+		}
+	})
+}
+
+func (p *NativePage) loadWorkspaceCompanionPrivate(id string, generation uint64) {
 	v := &p.companions
+	epoch := v.groupEpoch
+	if v.busy {
+		v.pendingPrivateRead = func() {
+			if v.groupEpoch == epoch && v.kind == "profile" && v.profile.ID == id {
+				p.loadWorkspaceCompanionPrivate(id, generation)
+			}
+		}
+		return
+	}
 	v.busy = true
-	epoch, generation := v.groupEpoch, p.generation
 	go func() {
-		conversation, err := p.Service.Companions.Conversation(p.ctx, hub.LocalCompanionOwner, id, "", 0)
-		p.dispatch(func() {
-			v.busy = false
+		conversation, err := p.api().Companions().Conversation(p.ctx, hub.LocalCompanionOwner, id, "", 0)
+		p.finishCompanionWork(func() {
 			if v.profile.ID != id || v.kind != "profile" || v.groupEpoch != epoch {
 				if v.groupReloadPending {
 					p.loadWorkspaceCompanionGroup()
@@ -1135,7 +1148,7 @@ func (p *NativePage) continueWorkspaceCompanionRound(r hub.CompanionRound, revie
 	}
 	v.running = true
 	go func() {
-		_, err := p.Service.ContinueCompanionGroup(context.Background(), hub.LocalCompanionOwner, r.ID, r.Revision, target, true)
+		_, err := p.api().ContinueCompanionGroup(context.Background(), hub.LocalCompanionOwner, r.ID, r.Revision, target, true)
 		p.dispatch(func() {
 			v.running = false
 			if err != nil {
@@ -1152,9 +1165,8 @@ func (p *NativePage) terminateWorkspaceCompanionRound(r hub.CompanionRound) {
 	}
 	v.busy = true
 	go func() {
-		_, err := p.Service.TerminateCompanionGroup(p.ctx, hub.LocalCompanionOwner, r.ID, r.Revision, true)
-		p.dispatch(func() {
-			v.busy = false
+		_, err := p.api().TerminateCompanionGroup(p.ctx, hub.LocalCompanionOwner, r.ID, r.Revision, true)
+		p.finishCompanionWork(func() {
 			if err != nil {
 				v.problem = err.Error()
 				return
@@ -1185,12 +1197,11 @@ func (p *NativePage) loadOlderWorkspaceCompanionHistory(rounds bool) {
 		var page hub.CompanionRoundPage
 		var err error
 		if rounds {
-			page, err = p.Service.Companions.RoundPage(p.ctx, hub.LocalCompanionOwner, id, scope, hub.CompanionHistoryQuery{Before: before, Limit: 32})
+			page, err = p.api().Companions().RoundPage(p.ctx, hub.LocalCompanionOwner, id, scope, hub.CompanionHistoryQuery{Before: before, Limit: 32})
 		} else {
-			messages, err = p.Service.Companions.MessagePage(p.ctx, hub.LocalCompanionOwner, id, scope, hub.CompanionHistoryQuery{Before: before, Limit: 256})
+			messages, err = p.api().Companions().MessagePage(p.ctx, hub.LocalCompanionOwner, id, scope, hub.CompanionHistoryQuery{Before: before, Limit: 256})
 		}
-		p.dispatch(func() {
-			v.busy = false
+		p.finishCompanionWork(func() {
 			if v.groupReloadPending {
 				p.loadWorkspaceCompanionGroup()
 				return

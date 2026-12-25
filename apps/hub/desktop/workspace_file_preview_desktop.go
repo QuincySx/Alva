@@ -110,9 +110,9 @@ var errWorkspaceFileScopeChanged = errors.New("文件的工作区或分支已变
 
 func (p *NativePage) readWorkspaceFilePreview(ctx context.Context, session string, location hub.WorkspaceTab, raw bool) (product.WorkspaceResourcePage, error) {
 	if !raw {
-		return p.Service.WorkspaceResource(ctx, session, location)
+		return p.api().WorkspaceResource(ctx, session, location)
 	}
-	body, err := p.Service.ReadWorkspaceFileBytes(ctx, session, workspacePreviewSelection(location.File), location.Offset)
+	body, err := p.api().ReadWorkspaceFileBytes(ctx, session, workspacePreviewSelection(location.File), location.Offset)
 	return product.WorkspaceResourcePage{Body: body}, err
 }
 
@@ -121,7 +121,7 @@ func workspacePreviewSelection(f *hub.WorkspaceFileSource) product.WorkspaceRefe
 }
 
 func (p *NativePage) pinWorkspaceFilePreview(ctx context.Context, session string, location hub.WorkspaceTab) (hub.WorkspaceTab, error) {
-	pinned, err := p.Service.WorkspaceFileTab(ctx, session, workspacePreviewPath(&location))
+	pinned, err := p.api().WorkspaceFileTab(ctx, session, workspacePreviewPath(&location))
 	if err != nil {
 		return hub.WorkspaceTab{}, err
 	}
@@ -162,6 +162,7 @@ func (p *NativePage) acceptWorkspaceFileRead(current, location *hub.WorkspaceTab
 	r.page, r.filePages[current.ID] = read.page, read
 	if picture.bitmap != nil {
 		r.fileImage = picture
+		r.recentImages.remember(picture)
 	}
 	r.problem, r.fileRefresh.recovering = "", false
 	p.syncWorkspaceFileMedia()
@@ -182,6 +183,7 @@ func (p *NativePage) loadWorkspaceFile(reread, appendRange, raw bool) {
 	reusePage := !reread && !appendRange && !raw && cached
 	imageEnabled := !p.disabled["preview.image"]
 	pictureCache := r.fileImage
+	recent := r.recentImages
 	if reusePage {
 		r.page = previous
 		r.raw = read.directBinary
@@ -260,6 +262,9 @@ func (p *NativePage) loadWorkspaceFile(reread, appendRange, raw bool) {
 		}
 		var picture workspaceFileImage
 		if err == nil && imageEnabled && !binaryAccess && workspaceFileIsImage(next.page.Body) {
+			if !reread && !pictureCache.matches(location.File) {
+				pictureCache = recent.lookup(location.File)
+			}
 			picture, next.imageProblem, err = p.readWorkspaceFilePicture(ctx, session, location, pictureCache)
 		}
 		p.dispatch(func() {

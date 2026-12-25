@@ -53,11 +53,10 @@ func (a *Application) resolveComposerMedia(ctx context.Context, owner, nativeID,
 	if err != nil {
 		return "", err
 	}
-	catalog, ok := a.Service.Store.(hub.ComposerFileStore)
-	if !ok {
+	if storage.Missing(a.Store) {
 		return "", errors.New("captured media catalog is unavailable")
 	}
-	file, err := catalog.ComposerFile(ctx, id)
+	file, err := a.Store.ComposerFile(ctx, id)
 	if err != nil {
 		return "", err
 	}

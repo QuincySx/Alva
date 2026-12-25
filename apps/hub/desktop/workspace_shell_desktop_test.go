@@ -27,8 +27,14 @@ func TestWorkspaceHeaderShowsOnlyRightPanelOnHome(t *testing.T) {
 	panel, panelOK := tester.Find("Open resource workspace")
 	more, moreOK := tester.Find("Resource tab actions")
 	title, titleOK := tester.Find("Workspace title 新任务")
+	ear, earOK := tester.Find("Workspace ear")
+	surface, _ := tester.Find("Workspace main surface")
+	plus, plusOK := tester.Find("Quick open tab")
+	if !earOK || ear.H != 34 || ear.Y != 6 || ear.X != surface.X || ear.Y+ear.H != surface.Y || title.Y+title.H/2 != header.Y+header.H/2 || !plusOK || plus.X != ear.X+ear.W+4 || plus.Y+plus.H/2 != header.Y+header.H/2 {
+		t.Fatal("center tab controls while joining the background to its pane", ear, surface, plus)
+	}
 	if !panelOK || moreOK || !titleOK || panel.W != 28 || panel.H != 28 ||
-		panel.X+panel.W != header.X+header.W-8 || panel.Y != header.Y+4 || title.X != header.X+32 {
+		panel.X+panel.W != header.X+header.W-8 || panel.Y != header.Y+4 || title.X != ear.X+10+workspaceIconSize+8 {
 		t.Fatal("closed right pane must leave only its own 28px opener", header, panel, more, title)
 	}
 	if _, ok := tester.Find("Inspector"); ok {
@@ -164,11 +170,11 @@ func TestWorkspaceSidebarKeepsGeometryAndFooter(t *testing.T) {
 		}
 		tester := workspaceShellTester(page, size.width, size.height)
 		sidebar, ok := tester.Find("Session navigation")
-		if !ok || sidebar.X != 8 || sidebar.Y != 44 || sidebar.W != workspaceSidebarWidth || sidebar.H != float32(size.height-52) {
+		if !ok || sidebar.X != 8 || sidebar.Y != 40 || sidebar.W != workspaceSidebarWidth || sidebar.H != float32(size.height-48) {
 			t.Fatalf("sidebar geometry = %+v, present=%v", sidebar, ok)
 		}
 		newTask, ok := tester.Find("New session")
-		if !ok || newTask.W != 28 || newTask.H != 28 || newTask.X != 160 || newTask.Y != 8 {
+		if !ok || newTask.W != 28 || newTask.H != 28 || newTask.X != 160 || newTask.Y != 7 {
 			t.Fatalf("new task should remain the 28px sidebar tool: %+v", newTask)
 		}
 		settings, ok := tester.Find("Open settings")
@@ -183,7 +189,7 @@ func TestWorkspaceSidebarKeepsGeometryAndFooter(t *testing.T) {
 		}
 		header, headerOK := tester.Find("Workspace header")
 		composer, composerOK := tester.Find("Task composer")
-		if !headerOK || header.X != 236 || header.Y != 4 || header.H != 36 || !composerOK || composer.H > 128 || composer.W > 760 || composer.X < sidebar.X+sidebar.W+workspaceRegionGap+24 || composer.X+composer.W > float32(size.width)-workspaceWindowInset {
+		if !headerOK || header.X != 236 || header.Y != 3 || header.H != 36 || !composerOK || composer.H > 128 || composer.W > 760 || composer.X < sidebar.X+sidebar.W+workspaceRegionGap+24 || composer.X+composer.W > float32(size.width)-workspaceWindowInset {
 			t.Fatalf("compact welcome escaped its content area: header=%+v composer=%+v", header, composer)
 		}
 		t.Logf("%dx%d: header=%+v composer=%+v", size.width, size.height, header, composer)
@@ -210,7 +216,7 @@ func TestWorkspaceFormalShellAndWelcomeBrandMatchSavedNativeLayout(t *testing.T)
 		brand, brandOK := tester.Find("Welcome brand")
 		heading, _ := tester.Find("今天，想完成什么？")
 		composer, _ := tester.Find("Task composer")
-		if !mainOK || !sidebarOK || main != (ui.Rect{X: 236, Y: 44, W: 1196, H: 908}) || sidebar != (ui.Rect{X: 8, Y: 44, W: 220, H: 908}) {
+		if !mainOK || !sidebarOK || main != (ui.Rect{X: 236, Y: 40, W: 1196, H: 912}) || sidebar != (ui.Rect{X: 8, Y: 40, W: 220, H: 912}) {
 			t.Fatal("formal outer padding/gap and fill surface changed", main, sidebar)
 		}
 		if !brandOK || brand.X != composer.X || brand.W != 32 || brand.H != 32 || heading.X-brand.X-brand.W != 12 ||
@@ -220,8 +226,8 @@ func TestWorkspaceFormalShellAndWelcomeBrandMatchSavedNativeLayout(t *testing.T)
 		pixels := tester.Image()
 		canvas := pixels.RGBAAt(0, 0)
 		surface := pixels.RGBAAt(600, 100)
-		if surface == canvas || pixels.RGBAAt(238, 46) != canvas || pixels.RGBAAt(246, 80) != surface || pixels.RGBAAt(600, 45) != surface {
-			t.Fatal("main surface lost its rounded corner or gained an outline", dark, canvas, surface)
+		if surface == canvas || pixels.RGBAAt(238, 42) != surface || pixels.RGBAAt(266, 38) != surface || pixels.RGBAAt(1430, 42) != canvas || pixels.RGBAAt(246, 80) != surface || pixels.RGBAAt(600, 41) != surface {
+			t.Fatal("main surface must join the tab and keep its far corner", dark, canvas, surface)
 		}
 		saveChatScreenshot(t, tester, fmt.Sprintf("welcome-dark=%v.png", dark))
 	}

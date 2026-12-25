@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"runtime"
 	"strings"
 
 	"github.com/QuincySx/Alva/integration/engine"
@@ -35,7 +36,19 @@ func (a *Adapter) applyConnectionOverlay(ctx context.Context, request engine.Req
 		return nil, err
 	}
 	for k, v := range overlay {
-		env[k] = v
+		if runtime.GOOS == "windows" {
+			for name := range env {
+				if strings.EqualFold(k, name) {
+					delete(env, name)
+				}
+			}
+		}
+		// An empty overlay value explicitly removes inherited/configured auth.
+		if v == "" {
+			delete(env, k)
+		} else {
+			env[k] = v
+		}
 	}
 	return secrets, nil
 }

@@ -18,12 +18,7 @@ func workspaceFileMarkdown(name string, body product.WorkspaceResourceBody) bool
 func (p *NativePage) buildWorkspaceResourceMarkdown(c *ui.Context, tab *hub.WorkspaceTab, name, text string) {
 	options := &p.resources.markdown
 	style := markdown.Theme{FontSize: c.Theme().FontSize, CodeFont: workspaceCodeFont, LineHeight: 1.75, BlockSpacing: 24.0 / 14}
-	syntax := workspaceSyntaxTheme(c.Theme())
-	style.CodeColors = syntax
-	// Keep the palette identity across frames so MyGo reuses its code spans.
-	if old := options.Theme; old != nil && old.CodeColors != nil && *old.CodeColors == *syntax {
-		style.CodeColors = old.CodeColors
-	}
+	p.styleMarkdownCode(c, &style, options)
 	for i := range style.Headings {
 		style.Headings[i] = markdown.HeadingStyle{Size: 16.0 / 14, Weight: 600, Top: 24.0 / 14, Bottom: 8.0 / 14}
 	}

@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-	"time"
 
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/integration/engine"
@@ -161,8 +160,10 @@ func TestWorkspaceContextMeterWarnsAndRequestsCompaction(t *testing.T) {
 	if err := tester.Click("Compact context before the next request"); err != nil {
 		t.Fatal(err)
 	}
-	waitHeadlessUpdate(t, p, time.After(3*time.Second), "compaction request did not settle")()
-	tester.Frame()
+	// Click may already have rendered the frame that drained the update.
+	awaitWorkspaceBoundary(t, tester, func() bool {
+		return p.Service.ContextCompactionPending(p.selected) && tester.HasText("取消压缩")
+	})
 	if !p.Service.ContextCompactionPending(p.selected) || !tester.HasText("下次发送前压缩") || !tester.HasText("取消压缩") {
 		t.Fatal("manual compaction intent not shown", tester.Texts())
 	}

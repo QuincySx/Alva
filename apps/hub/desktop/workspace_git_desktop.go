@@ -71,7 +71,7 @@ func (p *NativePage) workspaceGitVisible() bool {
 func (p *NativePage) loadWorkspaceGit(force bool) {
 	p.syncWorkspaceGit()
 	s := &p.git
-	if p.Service.GitReview == nil || s.session == "" || s.loading && !force || s.loaded && !s.stale && !force {
+	if p.api().GitReview() == nil || s.session == "" || s.loading && !force || s.loaded && !s.stale && !force {
 		return
 	}
 	if s.cancel != nil {
@@ -83,7 +83,7 @@ func (p *NativePage) loadWorkspaceGit(force bool) {
 	epoch, session := s.epoch, s.session
 	s.loading, s.stale, s.problem = true, false, ""
 	go func() {
-		status, err := p.Service.GitReview.StatusWithStats(ctx, session)
+		status, err := p.api().GitReview().StatusWithStats(ctx, session)
 		p.dispatch(func() {
 			cancel()
 			if s.session != session || s.epoch != epoch {
@@ -166,7 +166,7 @@ func (p *NativePage) closeWorkspaceGitDiff() {
 
 func (p *NativePage) readWorkspaceGitDiff(request hub.GitDiffRequest) {
 	s := &p.git
-	if p.Service.GitReview == nil || s.session == "" {
+	if p.api().GitReview() == nil || s.session == "" {
 		return
 	}
 	if s.diffCancel != nil {
@@ -183,7 +183,7 @@ func (p *NativePage) readWorkspaceGitDiff(request hub.GitDiffRequest) {
 	s.selection, s.diffLoading, s.diffProblem = request, true, ""
 	cached := s.images
 	go func() {
-		diff, images, err := readWorkspaceGitComparison(ctx, p.Service.GitReview, session, request, cached)
+		diff, images, err := readWorkspaceGitComparison(ctx, p.api().GitReview(), session, request, cached)
 		p.dispatch(func() {
 			cancel()
 			if s.session != session || s.diffEpoch != epoch {
@@ -283,7 +283,7 @@ func (p *NativePage) buildWorkspaceGit(c *ui.Context) {
 					kit.Text(c, fmt.Sprint(s.status.Staged), kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, SingleLine: true, Key: "count"})
 				})
 			}
-			if p.Service.GitReview != nil && s.session != "" {
+			if p.api().GitReview() != nil && s.session != "" {
 				workspaceFileIconButton(c, icon.Refresh, "刷新 Git 状态", kit.IconButtonProps{Key: "git-refresh", Busy: s.loading, OnClick: func() { p.loadWorkspaceGit(true) }})
 			}
 			if s.loaded && !s.notRepo && s.status.Total > 0 {
@@ -296,7 +296,7 @@ func (p *NativePage) buildWorkspaceGit(c *ui.Context) {
 			}
 		})
 		switch {
-		case p.Service.GitReview == nil:
+		case p.api().GitReview() == nil:
 			kit.EmptyState(c, kit.EmptyStateProps{Kind: kit.EmptyUnavailable, Title: "Git 访问未启用", Key: "git-disabled",
 				Action: func() {
 					ui.Row(c.Key("git-open-settings-row")).FillWidth().Justify(ui.Center).Children(func() {
@@ -441,7 +441,7 @@ func (p *NativePage) buildWorkspaceGitDiff(c *ui.Context) {
 				}
 			})
 		}
-		buildWorkspaceGitDiffContent(c, s.diff, s.diffView, &s.hunkCount, s.images, s.diffLoading, s.diffProblem)
+		p.buildWorkspaceGitDiffContent(c, s.diff, s.diffView, &s.hunkCount, s.images, s.diffLoading, s.diffProblem)
 	})
 }
 
@@ -449,10 +449,13 @@ func newWorkspaceGitDiffState(diff hub.GitFileDiff) *editor.DiffState {
 	if diff.Binary || diff.TooLarge || diff.Old == diff.New {
 		return nil
 	}
-	return &editor.DiffState{Old: editor.NewBuffer(diff.Old), New: editor.NewBuffer(diff.New), Layout: editor.DiffUnified, Indicators: editor.DiffClassic, Wrap: true}
+	old, next := editor.NewBuffer(diff.Old), editor.NewBuffer(diff.New)
+	old.SetLanguage(workspaceSourceLanguage(diff.Path, diff.Old))
+	next.SetLanguage(workspaceSourceLanguage(diff.Path, diff.New))
+	return &editor.DiffState{Old: old, New: next, Layout: editor.DiffUnified, Indicators: editor.DiffClassic, Wrap: true}
 }
 
-func buildWorkspaceGitDiffContent(c *ui.Context, diff hub.GitFileDiff, view *editor.DiffState, hunks *int, images *workspaceGitImages, loading bool, problem string) {
+func (p *NativePage) buildWorkspaceGitDiffContent(c *ui.Context, diff hub.GitFileDiff, view *editor.DiffState, hunks *int, images *workspaceGitImages, loading bool, problem string) {
 	switch {
 	case problem != "":
 		workspaceFileDiffNote(c, problem, kit.ToneDanger)
@@ -476,7 +479,7 @@ func buildWorkspaceGitDiffContent(c *ui.Context, diff hub.GitFileDiff, view *edi
 			buildWorkspaceGitDiffSummary(c, "文件内容未改动", "可能只改变了权限或路径。", kit.ToneSecondary)
 			return
 		}
-		buildWorkspaceDiffView(c, view, hunks, "git-diff-view", "Git diff contents")
+		p.buildWorkspaceDiffView(c, view, hunks, "git-diff-view", "Git diff contents")
 	}
 }
 

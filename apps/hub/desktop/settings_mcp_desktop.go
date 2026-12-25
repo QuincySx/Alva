@@ -39,7 +39,7 @@ func initMCPEditor(p *NativePage) {
 // never reach the window.
 func (p *NativePage) loadMCPCredentials() {
 	f := &p.settingsForm
-	if p.Service.Settings == nil || f.mcp.loadedCreds {
+	if p.api().Settings() == nil || f.mcp.loadedCreds {
 		return
 	}
 	f.mcp.loadedCreds = true
@@ -56,7 +56,7 @@ func (p *NativePage) loadMCPCredentials() {
 	go func() {
 		result := map[string]product.MCPCredential{}
 		for _, id := range ids {
-			credential, err := p.Service.Settings.MCPCredential(p.ctx, scope, id)
+			credential, err := p.api().Settings().MCPCredential(p.ctx, scope, id)
 			if err != nil {
 				credential = product.MCPCredential{State: product.MCPCredentialNone, Problem: err.Error()}
 			}
@@ -140,7 +140,7 @@ func (p *NativePage) deleteMCP(index int, label string) {
 
 func (p *NativePage) probeMCP(serverID string) {
 	f := &p.settingsForm
-	if f.mcp.probing != "" || p.Service.Settings == nil {
+	if f.mcp.probing != "" || p.api().Settings() == nil {
 		return
 	}
 	f.mcp.probing = serverID
@@ -152,7 +152,7 @@ func (p *NativePage) probeMCP(serverID string) {
 	go func() {
 		ctx, cancel := context.WithTimeout(p.ctx, 90*time.Second)
 		defer cancel()
-		_, err := p.Service.Settings.ProbeMCP(ctx, scope, serverID)
+		_, err := p.api().Settings().ProbeMCP(ctx, scope, serverID)
 		p.dispatch(func() {
 			if f.epoch != epoch || p.pane != pane {
 				return
@@ -172,7 +172,7 @@ func (p *NativePage) probeMCP(serverID string) {
 
 func (p *NativePage) authorizeMCP(serverID string, revoke bool) {
 	f := &p.settingsForm
-	if f.mcp.authorizing != "" || p.Service.Settings == nil {
+	if f.mcp.authorizing != "" || p.api().Settings() == nil {
 		return
 	}
 	if f.mcp.problem == nil {
@@ -187,9 +187,9 @@ func (p *NativePage) authorizeMCP(serverID string, revoke bool) {
 		var credential product.MCPCredential
 		var err error
 		if revoke {
-			credential, err = p.Service.Settings.RevokeMCP(ctx, scope, serverID)
+			credential, err = p.api().Settings().RevokeMCP(ctx, scope, serverID)
 		} else {
-			credential, err = p.Service.Settings.AuthorizeMCP(ctx, scope, serverID, func(address string) error { return mygo.Shell.OpenExternal(address) })
+			credential, err = p.api().Settings().AuthorizeMCP(ctx, scope, serverID, func(address string) error { return mygo.Shell.OpenExternal(address) })
 		}
 		p.dispatch(func() {
 			if f.epoch != epoch || p.pane != pane {
@@ -233,7 +233,7 @@ func (p *NativePage) buildMCPServerRow(c *ui.Context, index int, server hub.MCPS
 				kit.Help(c, "明文 HTTP", "同一网络中的人可能看到请求头和数据。")
 			})
 		}
-		probe, probed := p.Service.Settings.Probe(f.scope, server.ID)
+		probe, probed := p.api().Settings().Probe(f.scope, server.ID)
 		status := "未检测"
 		color := t.TextMuted
 		switch {

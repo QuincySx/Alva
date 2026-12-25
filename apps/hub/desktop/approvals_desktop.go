@@ -50,7 +50,7 @@ func (p *NativePage) respondApproval(requestID string, allowed bool) {
 	p.approvalEpoch++ // An earlier observation cannot restore this submitted request.
 	id, generation, branch := p.selected, p.generation, p.detail.Session.ActiveBranchID
 	go func() {
-		err := p.Service.RespondApproval(p.ctx, id, requestID, allowed)
+		err := p.api().RespondApproval(p.ctx, id, requestID, allowed)
 		p.dispatch(func() {
 			delete(p.approvalSubmitting, requestID)
 			p.approvalEpoch++ // Also reject observations begun while consent was in flight.

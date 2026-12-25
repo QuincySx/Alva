@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/QuincySx/Alva/apps/hub/desktopapi"
 	"image"
 	"slices"
 
@@ -109,7 +110,7 @@ func (p *NativePage) loadComposerPicture(sel product.ComposerFileSelection, e *c
 	file := p.composerFileRecords[sel.ID]
 	go func() {
 		defer finish()
-		result, err := readComposerPicture(ctx, p.Service, sel, file, full)
+		result, err := readComposerPicture(ctx, p.api(), sel, file, full)
 		p.dispatch(func() {
 			s := &p.composerPictures
 			if s.reading != e {
@@ -145,7 +146,7 @@ type composerPicturePixels struct {
 	tiles         [][]*ui.Bitmap
 }
 
-func readComposerPicture(ctx context.Context, svc *product.HubService, sel product.ComposerFileSelection, file hub.ComposerFile, full bool) (out composerPicturePixels, err error) {
+func readComposerPicture(ctx context.Context, svc desktopapi.Operations, sel product.ComposerFileSelection, file hub.ComposerFile, full bool) (out composerPicturePixels, err error) {
 	if file.Bytes < 1 || file.Bytes > media.MaxInput {
 		return out, errors.New("image exceeds preview budget")
 	}

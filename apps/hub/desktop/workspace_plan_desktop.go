@@ -90,7 +90,7 @@ func (p *NativePage) setWorkspacePlanMode(enabled bool) {
 	p.generation++ // Reject reads captured before this explicit policy edit.
 	p.busy, p.composer.settingsSaving = true, true
 	go func() {
-		err := p.Service.SetPlanMode(p.ctx, id, enabled)
+		err := p.api().SetPlanMode(p.ctx, id, enabled)
 		p.dispatch(func() {
 			p.busy, p.composer.settingsSaving = false, false
 			if p.selected != id || p.detail.Session.ActiveBranchID != branchID {

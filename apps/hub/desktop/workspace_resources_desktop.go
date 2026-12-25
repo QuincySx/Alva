@@ -90,6 +90,7 @@ type workspaceResourcesState struct {
 	fileImage          workspaceFileImage
 	document           *workspaceDocumentView
 	fileMode           int
+	recentImages       workspaceImageCache
 	fileRefresh        workspaceFileFreshness
 	fileMedia          workspaceFileMediaState
 	fileChanges        workspaceFileChangesState
@@ -132,7 +133,7 @@ func (p *NativePage) selectWorkspaceResources(id string) {
 	p.resources.session = id
 	p.resources.openRequested = false
 	p.resources.emptyOpen, p.resources.suppressed = false, false
-	if id == "" || p.Service.WorkspaceViews == nil {
+	if id == "" || p.api().WorkspaceViews() == nil {
 		return
 	}
 	if p.resources.sessions == nil {
@@ -149,7 +150,7 @@ func (p *NativePage) selectWorkspaceResources(id string) {
 
 func (p *NativePage) reloadWorkspaceResources() {
 	id := p.selected
-	if id == "" || p.Service.WorkspaceViews == nil {
+	if id == "" || p.api().WorkspaceViews() == nil {
 		return
 	}
 	if p.resources.sessions == nil {
@@ -168,7 +169,7 @@ func (p *NativePage) reloadWorkspaceResources() {
 	s.cancel = cancel
 	p.resources.sessions[id] = s
 	go func() {
-		value, err := p.Service.WorkspaceViews.Read(ctx, id)
+		value, err := p.api().WorkspaceViews().Read(ctx, id)
 		p.dispatch(func() {
 			cancel()
 			if p.resources.sessions[id] != s {
@@ -205,7 +206,7 @@ func (p *NativePage) reloadWorkspaceResources() {
 }
 
 func (p *NativePage) saveWorkspaceResources(s *workspaceResourceSession) {
-	if s == nil || !s.loaded || s.saving || s.problem != "" || s.changed == s.saved || p.Service.WorkspaceViews == nil {
+	if s == nil || !s.loaded || s.saving || s.problem != "" || s.changed == s.saved || p.api().WorkspaceViews() == nil {
 		return
 	}
 	if s.batching {
@@ -234,7 +235,7 @@ func (p *NativePage) saveWorkspaceResources(s *workspaceResourceSession) {
 	go func() {
 		// The service owns this accepted save through completion, even if its
 		// initiating observer leaves. Application Close cancels and joins it.
-		value, err := p.Service.WorkspaceViews.Save(context.Background(), view, view.Revision)
+		value, err := p.api().WorkspaceViews().Save(context.Background(), view, view.Revision)
 		p.dispatch(func() {
 			s.saving = false
 			if err != nil {
@@ -330,7 +331,7 @@ func (p *NativePage) closeWorkspaceResourcePage() {
 }
 
 func (p *NativePage) openWorkspaceResources() {
-	if p.selected == "" || p.Service.WorkspaceViews == nil {
+	if p.selected == "" || p.api().WorkspaceViews() == nil {
 		return
 	}
 	p.resources.suppressed = false
@@ -627,7 +628,7 @@ func (p *NativePage) reorderWorkspaceResource(source workspaceResourceDrag, targ
 
 func (p *NativePage) loadWorkspaceResource() {
 	tab := p.workspaceActiveResource()
-	if tab == nil || p.Service.WorkspaceViews == nil {
+	if tab == nil || p.api().WorkspaceViews() == nil {
 		return
 	}
 	p.closeWorkspaceResources()
@@ -645,7 +646,7 @@ func (p *NativePage) loadWorkspaceResource() {
 	p.resources.query = location.Query
 	epoch := p.resources.epoch
 	go func() {
-		page, err := p.Service.WorkspaceResource(ctx, id, location)
+		page, err := p.api().WorkspaceResource(ctx, id, location)
 		p.dispatch(func() {
 			if p.resources.epoch != epoch || p.selected != id || p.resources.session != id {
 				return
@@ -672,10 +673,10 @@ func (p *NativePage) loadWorkspaceResource() {
 }
 
 func (p *NativePage) pinnedPanels() hub.PinnedPanels {
-	if p.Service.Preferences == nil || p.resources.popout != "" || p.dockParent != nil {
+	if p.api().Preferences() == nil || p.resources.popout != "" || p.dockParent != nil {
 		return ""
 	}
-	return p.Service.Preferences.Snapshot().PinnedPanels
+	return p.api().Preferences().Snapshot().PinnedPanels
 }
 func (p *NativePage) hasPinnedPanel() bool {
 	pins := p.pinnedPanels()
@@ -694,7 +695,7 @@ func (p *NativePage) workspaceResourcesVisible() bool {
 	if p.resources.suppressed {
 		return false
 	}
-	if p.selected == "" || p.Service.WorkspaceViews == nil {
+	if p.selected == "" || p.api().WorkspaceViews() == nil {
 		return p.resources.emptyOpen
 	}
 	s := p.workspaceResourceSession()
@@ -711,7 +712,7 @@ func (p *NativePage) workspaceResourcesFullWidth() bool {
 // project and otherwise selects the project's most recent listed task; it
 // never asks to choose a task.
 func (p *NativePage) openWorkspaceProjectFiles(project, latest string) {
-	if latest == "" || p.busy || p.Service.WorkspaceViews == nil {
+	if latest == "" || p.busy || p.api().WorkspaceViews() == nil {
 		return
 	}
 	id := latest
@@ -857,7 +858,7 @@ func (p *NativePage) buildWorkspaceResources(c *ui.Context, split bool) {
 		surface.Children(func() {
 			if s == nil {
 				ui.Column(c).Label("Resource empty state").Grow(1).FillWidth().Padding(16).Gap(12).Children(func() {
-					if p.selected != "" && p.Service.WorkspaceViews == nil {
+					if p.selected != "" && p.api().WorkspaceViews() == nil {
 						ui.Text(c, "当前工作台未提供资料服务。").FontSize(workspaceFontBody).TextColor(c.Theme().TextMuted)
 						return
 					}
@@ -907,7 +908,7 @@ func (p *NativePage) buildWorkspaceResourceTabMenu(m *ui.Menu, s *workspaceResou
 	if !s.detached {
 		p.buildGroupMenu(m, key, tab)
 	}
-	if p.Service.Preferences != nil && !s.detached {
+	if p.api().Preferences() != nil && !s.detached {
 		for _, entry := range p.resourcePanels.entries() {
 			if entry.kind == tab.Kind {
 				p.buildPanelPinMenu(m, key, entry.kind)
@@ -1318,12 +1319,12 @@ func (p *NativePage) workspaceResourceCode(c *ui.Context, text, name string, mat
 			}
 		}
 	}
-	style := workspaceSyntaxTheme(c.Theme())
+	style := *p.codeStyle(c)
 	style.Background = workspacePalette(c).subtle
 	if file != nil {
 		style.Background = c.Theme().Surface
 	}
-	r.code.Theme = style
+	r.code.Theme = &style
 	r.code.Font = ui.Font{Family: workspaceCodeFont, Size: c.Theme().FontSize}
 	r.code.LineHeight = theme.LineReading
 	r.code.TextBackgrounds = matches

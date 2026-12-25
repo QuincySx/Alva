@@ -40,7 +40,7 @@ func (p *NativePage) captureWorkspacePastedText(text string) bool {
 		return true
 	}
 	p.captureWorkspaceComposerInputs([]string{"pasted-text.txt"}, func(ctx context.Context, scope hub.ComposerDraftScope, _ string) (hub.ComposerFile, error) {
-		return p.Service.CaptureComposerText(ctx, scope, text)
+		return p.api().CaptureComposerText(ctx, scope, text)
 	}, captureClipboard)
 	return true
 }
@@ -120,7 +120,7 @@ func (p *NativePage) workspaceFileCandidateDirectory() string {
 // Busy remains visible until actual captures return; failures preserve earlier
 // captures and the entire message, and never delete a selected original.
 func (p *NativePage) captureWorkspaceFilePaths(paths []string) {
-	p.captureWorkspaceComposerInputs(paths, p.Service.CaptureComposerFile, capturePath)
+	p.captureWorkspaceComposerInputs(paths, p.api().CaptureComposerFile, capturePath)
 }
 
 // File selection and pasted text share ownership, budgets, pending cards and
@@ -244,13 +244,13 @@ func (p *NativePage) buildWorkspaceCapturedFileCards(c *ui.Context) {
 		})
 	}
 	if len(p.composerFilePending[p.selected]) != 0 {
-		workspaceControlButton(c, "retry-file-capture", "重试保存文件", "secondary", p.busy || p.inputBlocked()).Label("Retry captured files").OnClick(func() {
+		workspaceRetry(c, "retry-file-capture", "重试保存文件", p.busy || p.inputBlocked(), func() {
 			var paths []string
 			for _, pending := range p.composerFilePending[p.selected] {
 				paths = append(paths, pending.path)
 			}
 			p.captureWorkspaceFilePaths(paths)
-		})
+		}).Label("Retry captured files")
 	}
 
 	pasteNumber := 0
@@ -307,9 +307,9 @@ func (p *NativePage) chooseWorkspaceFileCandidate(candidate product.ComposerFile
 		var f hub.ComposerFile
 		var err error
 		if candidate.Captured != nil {
-			f, err = p.Service.ComposerFileRecord(ctx, *candidate.Captured)
+			f, err = p.api().ComposerFileRecord(ctx, *candidate.Captured)
 		} else {
-			f, err = p.Service.CaptureComposerFile(ctx, logicalScope, candidate.Path)
+			f, err = p.api().CaptureComposerFile(ctx, logicalScope, candidate.Path)
 		}
 		finish()
 		p.dispatchWorkspacePicker(ctx, func() {

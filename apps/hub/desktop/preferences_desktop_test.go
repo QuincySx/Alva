@@ -102,6 +102,9 @@ func TestNativeGeneralPreferencesExplicitSaveSharedAppearanceAndReopen(t *testin
 	labelBefore, _ := tester.Find("Color theme")
 	before := a.Service.Preferences.Snapshot()
 	choosePreference(t, tester, "Color theme", "dark")
+	choosePreference(t, tester, "Terminal theme", "暖纸")
+	choosePreference(t, tester, "Code theme", "海蓝")
+	saveGitReviewScreenshot(t, tester, "code-theme.png")
 	choosePreference(t, tester, "Body size", "16")
 	if _, ok := tester.AccessByRole(ui.RoleStatus, "有未保存的更改"); !ok {
 		t.Fatal("the form does not identify its pending draft beside Save")
@@ -118,7 +121,7 @@ func TestNativeGeneralPreferencesExplicitSaveSharedAppearanceAndReopen(t *testin
 		t.Fatal("the form did not expose the successful save beside its actions")
 	}
 	otherTester.Frame()
-	want := hub.Preferences{Revision: before.Revision + 1, Theme: "dark", Density: before.Density, FontSize: 16}
+	want := hub.Preferences{Revision: before.Revision + 1, Theme: "dark", TerminalTheme: "paper", CodeTheme: "ocean", Density: before.Density, FontSize: 16}
 	stored, err = a.Store.Preferences(t.Context())
 	labelAfter, _ := tester.Find("Color theme")
 	if err != nil || stored != want || p.preferences.base != want || other.preferences.base != want || !theme.Dark || !otherTheme.Dark || theme.FontSize != 16 || otherTheme.FontSize != 16 || theme.Spacing != 4 || otherTheme.Spacing != 4 || labelAfter.H != labelBefore.H || labelAfter.H != 19.5 {
@@ -425,4 +428,65 @@ func TestNativeGeneralPreferencesBuildIsColdAndCloseWaitsForActualSave(t *testin
 	if p.guardPreferencesClose(event) || event.DefaultPrevented() || !theme.Dark || p.preferences.base.Theme != "dark" {
 		t.Fatal("finished save still prevented close or lost commit")
 	}
+}
+
+func TestTerminalThemeSwitchLive(t *testing.T) {
+	if !localTerminalSupported {
+		t.Skip("no local terminal")
+	}
+	requireTerminalCore(t)
+	prepareModelTerminalRenderer(t)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	s := preferenceFixture(t)
+	app, settings := NewNativePage(s), NewNativePage(s)
+	app.workspace = home
+	view := workspaceShellTester(app, 1080, 720)
+	t.Cleanup(func() { app.closeManagedTabs(); app.remoteTasks.Wait() })
+	if err := workspaceTestWorkbenchMenu(view, "本机终端"); err != nil {
+		t.Fatal(err)
+	}
+	awaitWorkspaceBoundary(t, view, func() bool { return activeTestTab(app) != nil && view.Focused("终端画面") })
+	tab := activeTestTab(app)
+	view.Type("printf 'Session %d · 工作台\\n' 42")
+	view.Key(0, ui.KeyEnter)
+	awaitWorkspaceBoundary(t, view, func() bool { return terminalHas(app, "Session 42") })
+	tester, _ := preferenceTester(settings)
+	openPreferencePage(t, settings, tester)
+	check := func(id string) {
+		t.Helper()
+		view.Frame()
+		box, ok := view.Find("Managed terminal")
+		if !ok || activeTestTab(app) != tab || !terminalHas(app, "Session 42") {
+			t.Fatal("terminal changed", id)
+		}
+		bg := view.Image().RGBAAt(int(box.X+box.W/2), int(box.Y+box.H/2))
+		want := terminalColors(id).paper
+		if bg.R != want.R || bg.G != want.G || bg.B != want.B {
+			t.Fatal("wrong theme", id, bg, want)
+		}
+	}
+	check("")
+	for _, id := range hub.PreferenceChoices().TerminalThemes[1:] {
+		name := terminalColors(id).name
+		before := s.Preferences.Snapshot()
+		connectionClick(t, tester, "Select Terminal theme")
+		if id == "ocean" {
+			saveGitReviewScreenshot(t, tester, "themes.png")
+		}
+		connectionClick(t, tester, name)
+		if s.Preferences.Snapshot() != before || settings.preferences.terminalTheme != id {
+			t.Fatal("invalid draft", name)
+		}
+		check(before.TerminalTheme)
+		connectionClick(t, tester, "Save preferences")
+		settlePreferences(t, settings, tester)
+		check(id)
+		saveGitReviewScreenshot(t, view, "terminal-"+id+".png")
+	}
+	connectionClick(t, tester, "Restore default preferences")
+	check("frost")
+	connectionClick(t, tester, "Save preferences")
+	settlePreferences(t, settings, tester)
+	check("")
 }

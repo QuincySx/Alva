@@ -130,7 +130,7 @@ func (p *NativePage) buildWorkspaceModelOptions(c *ui.Context, anchor ui.Element
 					ui.Row(c.Key("header")).Label("Model options header").FillWidth().MinWidth(0).Height(28).Gap(8).AlignItems(ui.Center).Children(func() {
 						ui.Text(c, row.name).Label("Model options name").Grow(1).MinWidth(0).FontSize(workspaceFontSubtitle).FontWeight(600).LineHeight(1.4).SingleLine().TruncateMiddle()
 						favorite := workspaceComposerIconButton(c.Key("favorite"), "star", "Favorite model in options: "+row.model, "收藏模型", workspaceIconControlSize).
-							Checked(row.favorite).Disabled(s.saving || p.Service.Connections == nil).
+							Checked(row.favorite).Disabled(s.saving || p.api().Connections() == nil).
 							OnClick(func() { p.toggleWorkspaceModelFavorite(row.routes[0]) })
 						if row.favorite {
 							favorite.TextColor(t.Accent)
@@ -140,14 +140,24 @@ func (p *NativePage) buildWorkspaceModelOptions(c *ui.Context, anchor ui.Element
 				})
 				p.buildWorkspaceModelAgentField(c, row)
 				ui.Column(c.Key("effort-field")).FillWidth().Gap(6).Children(func() {
-					effortTitle := "思考程度"
+					effortTitle := "思考强度"
 					if v.effort != "" && v.effort != "low" && v.effort != "medium" && v.effort != "high" {
-						effortTitle += " · " + v.effort
+						effortTitle += " · " + composerReasoningEffortTag(v.effort)
 					}
-					ui.Text(c, effortTitle).Label("Model options effort title").FillWidth().FontSize(workspaceFontCaption).FontWeight(600).TextColor(t.TextMuted).LineHeight(1.4)
 					effortSupported := p.workspaceModelConfig(chosenTarget.EngineID).ReasoningEffortSupported()
 					optionsProblem := p.workspaceSessionModelOptionsProblem()
-					effort := ui.Row(c.Key("effort")).Label("Model effort segments").Height(34).Padding(3).Gap(2).AlignSelf(ui.Start).
+					scope := "模型默认"
+					if p.selected != "" {
+						scope = "当前会话"
+					}
+					if !effortSupported {
+						scope = "不支持"
+					}
+					ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
+						ui.Text(c, effortTitle).Label("Model options effort title").Grow(1).MinWidth(0).FontSize(workspaceFontCaption).FontWeight(600).TextColor(t.TextMuted).LineHeight(1.4)
+						ui.Text(c, scope).FontSize(workspaceFontCaption).TextColor(t.TextMuted)
+					})
+					effort := ui.Row(c.Key("effort")).Label("Model effort segments").Height(34).Padding(3).Gap(2).FillWidth().
 						AlignItems(ui.Center).Radius(9).Background(workspacePalette(c).subtle).FocusGroup(ui.Horizontal)
 					effort.DrawOver(func(painter *ui.Painter, bounds ui.Rect) {
 						painter.Stroke(bounds, t.Border.Alpha(.6), 9, 1)
@@ -159,11 +169,11 @@ func (p *NativePage) buildWorkspaceModelOptions(c *ui.Context, anchor ui.Element
 						for _, choice := range []struct{ value, label string }{{"", "默认"}, {"low", "低"}, {"medium", "中"}, {"high", "高"}} {
 							choiceVal := choice.value
 							selected := v.effort == choiceVal
-							button := ui.ButtonBase(c.Key(choice.label)).Label("Model effort: "+choice.label).Role(ui.RoleRadio).Checked(selected).
-								Height(workspaceIconControlSize).Padding(0, 10).Radius(7).AlignItems(ui.Center).Justify(ui.Center).FocusRing(false).
-								Disabled(!effortSupported || p.Service.Connections == nil || optionsProblem != "").
+							button := ui.ButtonBase(c.Key(choice.label)).Label("Model effort: " + choice.label).Role(ui.RoleRadio).Checked(selected).
+								Height(workspaceIconControlSize).Grow(1).Basis(0).Radius(7).AlignItems(ui.Center).Justify(ui.Center).FocusRing(false).
+								Disabled(s.saving || !effortSupported || p.api().Connections() == nil || optionsProblem != "").
 								OnClick(func() {
-									if s.saving {
+									if s.saving || selected {
 										return
 									}
 									v.effort, v.effortDirty = choiceVal, true
@@ -216,7 +226,7 @@ func (p *NativePage) buildWorkspaceModelOptions(c *ui.Context, anchor ui.Element
 				}
 				settingsHint := scope + " · " + description
 				kit.Divider(c, false)
-				workspaceControlIconButton(c, "model-settings", "更多设置…", "sliders-horizontal", "ghost", s.saving || row.chosen < 0 || p.Service.Connections == nil).
+				workspaceControlIconButton(c, "model-settings", "更多设置…", "sliders-horizontal", "ghost", s.saving || row.chosen < 0 || p.api().Connections() == nil).
 					Label("Edit model defaults: " + row.model).Tooltip(settingsHint).
 					FillWidth().OnClick(func() {
 					p.composer.closePopovers()
@@ -232,8 +242,8 @@ func (p *NativePage) buildWorkspaceModelOptions(c *ui.Context, anchor ui.Element
 				})
 				if p.sessionModelOptions.problem != "" && p.workspaceSessionModelOptionsProblem() != "" {
 					optionsProblem := p.workspaceSessionModelOptionsProblem()
-					workspaceControlButton(c, "retry-session-options", "重新加载会话参数", "secondary", p.polling || p.busy).Label("Reload observed session model options").
-						FillWidth().Description(optionsProblem).Tooltip(optionsProblem).OnClick(p.loadTail)
+					workspaceRetry(c, "retry-session-options", "重新加载会话参数", p.polling || p.busy, p.loadTail).Label("Reload observed session model options").
+						FillWidth().Description(optionsProblem).Tooltip(optionsProblem)
 				}
 			})
 		})
@@ -266,10 +276,15 @@ func formatContextWindowCompact(tokens int) string {
 
 func (p *NativePage) saveWorkspaceInlineEffort(target hub.Target, effort string) {
 	s := &p.composer.modelPicker
-	if s.saving || p.Service.Connections == nil {
+	if s.saving || p.api().Connections() == nil {
 		return
 	}
-	if p.selected != "" && p.detail.Session.ID == p.selected && p.workspaceSessionModelOptionsProblem() == "" {
+	if problem := p.workspaceSessionModelOptionsProblem(); problem != "" {
+		s.problem = problem
+		s.inlineOptions.effortDirty = false
+		return
+	}
+	if p.selected != "" {
 		options := p.workspaceTargetOptions(target)
 		options.Generation.ReasoningEffort = effort
 		if err := options.ValidateTarget(target); err != nil {
@@ -286,9 +301,10 @@ func (p *NativePage) saveWorkspaceInlineEffort(target hub.Target, effort string)
 		s.saving, s.problem = true, ""
 		generation, optionsEpoch := p.generation, p.sessionModelOptions.epoch
 		go func() {
-			value, err := p.Service.SaveSessionModelOptions(p.ctx, edit)
+			value, err := p.api().SaveSessionModelOptions(p.ctx, edit)
 			p.dispatch(func() {
 				s.saving = false
+				s.inlineOptions.effortDirty = false
 				if p.selected != edit.SessionID || p.generation != generation || p.detail.Session.ActiveBranchID != edit.BranchID {
 					return
 				}
@@ -299,12 +315,11 @@ func (p *NativePage) saveWorkspaceInlineEffort(target hub.Target, effort string)
 				if p.acceptWorkspaceSessionModelOptions(edit.SessionID, generation, edit.BranchID, optionsEpoch, edit.SessionID, value) {
 					p.sessionModelOptions.epoch++
 				}
-				s.inlineOptions.effortDirty = false
 			})
 		}()
 		return
 	}
-	pref := p.Service.Connections.ModelPreference(target)
+	pref := p.api().Connections().ModelPreference(target)
 	pref.Options.Generation.ReasoningEffort = effort
 	if err := pref.Options.ValidateTarget(target); err != nil {
 		s.problem = err.Error()
@@ -319,7 +334,7 @@ func (p *NativePage) buildWorkspaceModelAgentField(c *ui.Context, row *workspace
 	t := c.Theme()
 	ui.Column(c.Key("agent-field")).Label("Model Agent field").FillWidth().Gap(6).Children(func() {
 		ui.Text(c, "执行器").FontSize(workspaceFontCaption).FontWeight(600).TextColor(t.TextMuted).LineHeight(1.4)
-		ui.Row(c.Key("executor-pills")).Label("Model Agent").FillWidth().Wrap().Gap(6).Children(func() {
+		ui.Column(c.Key("executors")).Label("Model Agent").FillWidth().Gap(2).Children(func() {
 			for i, route := range row.routes {
 				idx := i
 				r := route
@@ -329,52 +344,54 @@ func (p *NativePage) buildWorkspaceModelAgentField(c *ui.Context, row *workspace
 				if r.EngineID != "alva" {
 					iconName = workspaceBrandIconName(hub.LocalEngineBrand(r.EngineID), "terminal")
 				}
-				pill := ui.ButtonBase(c.Key(fmt.Sprintf("exec-%d-%s", idx, r.EngineID))).Label("Use executor: "+name).Role(ui.RoleRadio).Checked(selected).
-					Height(28).Padding(0, 10).Gap(5).Radius(8).AlignItems(ui.Center).Justify(ui.Center).
+				choice := ui.ButtonBase(c.Key(fmt.Sprintf("exec-%d-%s", idx, r.EngineID))).Label("Use executor: "+name).Role(ui.RoleRadio).Checked(selected).
+					FillWidth().Height(30).Padding(0, 8).Gap(7).Radius(7).AlignItems(ui.Center).Disabled(s.saving || p.workspacePickerBlocked()).
 					OnClick(func() {
-					if s.saving {
-						return
-					}
-					row.chosen = idx
-					s.inlineOptions.effortDirty = false
-					if p.Service.Connections != nil {
-						pref := p.Service.Connections.ModelPreference(r)
-						if pref.PreferredEngine != r.EngineID {
-							pref.PreferredEngine = r.EngineID
-							p.saveWorkspaceModelPreference(r, pref, false)
+						if s.saving || selected || p.workspacePickerBlocked() {
+							return
 						}
-					}
-					// If this model is already active, switch immediately to the new executor.
-					current := p.workspaceComposerTarget()
-					if workspaceModelIdentity(current) == row.key && hub.RouteKey(current) != hub.RouteKey(r) {
-						if p.selected == "" {
-							p.composer.target = r
-							p.composer.context = p.pane + "\x00" + p.workspace + "\x00" + p.selected + "\x00" + p.detail.Session.ActiveBranchID + "\x00" + hub.RouteKey(r)
-							p.markWorkspaceDraftEdited()
-						} else {
-							p.switchBranch(r)
+						if problem := p.workspaceGoalTargetProblem(r); problem != "" {
+							s.problem = problem
+							return
 						}
-					}
-				})
+						if p.workspaceTargetOptions(r).ValidateTarget(r) != nil {
+							s.problem = "请先调整与此执行器不兼容的模型参数。"
+							return
+						}
+						row.chosen = idx
+						s.inlineOptions.effortDirty = false
+						if p.api().Connections() != nil {
+							pref := p.api().Connections().ModelPreference(r)
+							if pref.PreferredEngine != r.EngineID {
+								pref.PreferredEngine = r.EngineID
+								p.saveWorkspaceModelPreference(r, pref, false)
+							}
+						}
+						// If this model is already active, switch immediately to the new executor.
+						current := p.workspaceComposerTarget()
+						if workspaceModelIdentity(current) == row.key && hub.RouteKey(current) != hub.RouteKey(r) {
+							if p.selected == "" {
+								p.composer.target = r
+								p.composer.context = p.pane + "\x00" + p.workspace + "\x00" + p.selected + "\x00" + p.detail.Session.ActiveBranchID + "\x00" + hub.RouteKey(r)
+								p.markWorkspaceDraftEdited()
+							} else {
+								p.switchBranch(r)
+							}
+						}
+					})
 				if selected {
-					pill.Background(workspacePalette(c).selection).TextColor(t.Accent)
-				} else if pill.Hovered() || pill.FocusVisible() {
-					pill.Background(workspacePalette(c).subtle).TextColor(t.Text)
+					choice.Background(workspacePalette(c).selection).TextColor(t.Accent)
+				} else if choice.Hovered() || choice.FocusVisible() {
+					choice.Background(workspacePalette(c).subtle).TextColor(t.Text)
 				} else {
-					pill.Background(t.Surface).TextColor(t.Text)
+					choice.Background(t.Surface).TextColor(t.Text)
 				}
-				pill.DrawOver(func(painter *ui.Painter, bounds ui.Rect) {
-					stroke := t.Border
-					if selected {
-						stroke = t.Accent.Alpha(.35)
-					} else if pill.Hovered() {
-						stroke = t.Border.Mix(t.Text, .14)
-					}
-					painter.Stroke(bounds, stroke, 8, 1)
-				})
-				pill.Children(func() {
+				choice.Children(func() {
 					ui.Icon(c, workspaceIcon(iconName)).Size(14, 14).Shrink(0)
-					ui.Text(c, name).FontSize(workspaceFontCaption).FontWeight(600).LineHeight(1.3).SingleLine()
+					ui.Text(c, name).FontSize(workspaceFontBody).Grow(1).MinWidth(0).SingleLine()
+					if selected {
+						ui.Icon(c, workspaceIcon("check")).Size(14, 14).TextColor(t.Accent)
+					}
 				})
 			}
 		})

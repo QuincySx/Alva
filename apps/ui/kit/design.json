@@ -4,8 +4,8 @@
     {
       "name": "color.canvas",
       "type": "color",
-      "value": "#F3F4F7",
-      "dark": "#14161B"
+      "value": "#E3E7F7",
+      "dark": "#111420"
     },
     {
       "name": "color.surface",
@@ -28,8 +28,20 @@
     {
       "name": "color.sidebar",
       "type": "color",
-      "value": "#F3F4F7",
-      "dark": "#181B21"
+      "value": "#EFF1FC",
+      "dark": "#20263B"
+    },
+    {
+      "name": "color.composerSurface",
+      "type": "color",
+      "value": "#FFFFFF",
+      "dark": "#2C303B"
+    },
+    {
+      "name": "color.composerBorder",
+      "type": "color",
+      "value": "#CACFE6",
+      "dark": "#50566C"
     },
     {
       "name": "color.text",
@@ -40,8 +52,8 @@
     {
       "name": "color.secondary",
       "type": "color",
-      "value": "#626B7A",
-      "dark": "#A6ADBA"
+      "value": "#525D7D",
+      "dark": "#B0B9CE"
     },
     {
       "name": "color.border",
@@ -52,20 +64,31 @@
     {
       "name": "color.accent",
       "type": "color",
-      "value": "#6555CD",
-      "dark": "#AAA1FF"
+      "value": "#4D5CCE",
+      "dark": "#BAC2FF"
     },
     {
       "name": "color.onAccent",
       "type": "color",
       "value": "#FFFFFF",
-      "dark": "#231F46"
+      "dark": "#212557"
     },
     {
       "name": "color.accentSoft",
       "type": "color",
-      "value": "#EFEDF9",
-      "dark": "#2C2945"
+      "value": "#E2E8FF",
+      "dark": "#353F79"
+    },
+    {
+      "name": "color.brand",
+      "type": "color",
+      "value": "#5654D8",
+      "dark": "#7974F0"
+    },
+    {
+      "name": "color.onBrand",
+      "type": "color",
+      "value": "#FFFFFF"
     },
     {
       "name": "color.unread",
@@ -227,6 +250,16 @@
       "value": 32
     },
     {
+      "name": "space.sidebarX",
+      "type": "spacing",
+      "value": 9
+    },
+    {
+      "name": "space.sidebarY",
+      "type": "spacing",
+      "value": 10
+    },
+    {
       "name": "radius.small",
       "type": "border-radius",
       "value": 4
@@ -237,9 +270,19 @@
       "value": 8
     },
     {
+      "name": "radius.pane",
+      "type": "border-radius",
+      "value": 14
+    },
+    {
       "name": "radius.card",
       "type": "border-radius",
       "value": 16
+    },
+    {
+      "name": "radius.composer",
+      "type": "border-radius",
+      "value": 18
     },
     {
       "name": "radius.pill",
@@ -329,6 +372,24 @@
         "blur": 30,
         "spread": -6,
         "color": "#00000066"
+      }
+    },
+    {
+      "name": "shadow.composer",
+      "type": "shadow",
+      "value": {
+        "offsetX": 0,
+        "offsetY": 4,
+        "blur": 18,
+        "spread": -4,
+        "color": "#39419921"
+      },
+      "dark": {
+        "offsetX": 0,
+        "offsetY": 4,
+        "blur": 20,
+        "spread": -4,
+        "color": "#00000048"
       }
     },
     {

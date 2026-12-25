@@ -18,10 +18,10 @@ import (
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/apps/hub/bootstrap"
 	"github.com/QuincySx/Alva/apps/hub/product"
+	"github.com/QuincySx/Alva/cmd/internal/callflags"
 	"github.com/QuincySx/Alva/cmd/internal/cliutil"
 	"github.com/QuincySx/Alva/cmd/internal/hubcli"
 	"github.com/QuincySx/Alva/integration/engine"
-	"github.com/QuincySx/Alva/integration/llm/provider"
 	"github.com/QuincySx/Alva/platform/system/terminaltext"
 )
 
@@ -48,38 +48,48 @@ type cli struct {
 	session            string
 	timeout            time.Duration
 	ask                bool
+	demo               bool
 }
 
 func run(ctx context.Context, args []string, input io.ReadCloser, output, diagnostic io.Writer) (result error) {
 	if input == nil || output == nil || diagnostic == nil {
 		return errors.New("owned input and output/diagnostic streams required")
 	}
+	if len(args) > 0 && args[0] == "relay" {
+		return runRelay(ctx, args[1:], input, output, diagnostic)
+	}
 	flags := flag.NewFlagSet("alva-hub", flag.ContinueOnError)
 	flags.SetOutput(diagnostic)
-	directory := flags.String("data-dir", "", "required explicit private Go product/native directory; no Rust import")
+	var startup hubcli.StartupFlags
+	startup.Register(flags, "offline deterministic fixture; refuses live saved-connection routes")
 	selected := flags.String("session", "", "resume this actual durable product session; never a native ID")
 	workspace := flags.String("workspace", "", "explicit workspace for a new session; resume may not retarget cwd")
 	title := flags.String("title", "", "title for an explicitly created session (default: first line of the first prompt)")
 	prompt := flags.String("prompt", "", "new prompt; one-shot or initial REPL turn")
-	repl := flags.Bool("repl", false, "explicit multi-turn REPL; commands /session /sessions /engine /history /quit")
+	repl := flags.Bool("repl", false, "explicit multi-turn REPL; commands /session /sessions /engine /history /tui /quit")
+	tui := flags.Bool("tui", false, "standalone interactive herdr workbench (local or SSH; no data directory needed)")
 	engineID := flags.String("engine", "", "explicit configured engine route; resume keeps its branch unless provided")
 	list := flags.Bool("sessions", false, "cold list of at most64 durable product sessions; no creation/execution")
 	history := flags.Bool("history", false, "cold bounded history page for --session")
 	after := flags.Uint64("after", 0, "exclusive history sequence cursor")
 	handoff := flags.String("handoff", "", "cold read of an exact saved handoff in --session")
-	live := flags.Bool("live", false, "explicit model service; no call before prompt")
-	demo := flags.Bool("demo", false, "local deterministic fixture (default)")
-	endpoint := flags.String("endpoint", "", "explicit full model endpoint with --live")
-	model := flags.String("model", "", "explicit model ID with --live")
-	kind := flags.String("provider-kind", string(provider.OpenAIChatKind), "openai_chat, openai_responses, anthropic or gemini")
 	keyFD := flags.Int("api-key-fd", 0, "separate explicitly granted regular/pipe fd3..10; stdin remains REPL")
 	keyFile := flags.String("api-key-file", "", "explicit existing owner-only regular API key file; portable alternative to Unix fd3")
 	permission := flags.String("permission", "deny", "deny (default), or ask with --repl; no automatic allow/bypass")
 	timeout := flags.Duration("timeout", 30*time.Minute, "per-Turn deadline1s..30m; cancellation joins actual execution")
-	var engines hubcli.ExternalFlags
-	engines.Register(flags)
+	calls := callflags.Register(flags)
 	if err := flags.Parse(args); err != nil {
 		return cliutil.FlagError(err)
+	}
+	if err := calls.Validate(); err != nil {
+		return err
+	}
+	if *tui {
+		if flags.NArg() != 0 || flags.NFlag() != 1 {
+			return errors.New("use --tui alone, or open /tui from --repl")
+		}
+		defer input.Close()
+		return runTUI(ctx, input, output)
 	}
 	cold := 0
 	for _, v := range []bool{*list, *history, *handoff != ""} {
@@ -87,8 +97,12 @@ func run(ctx context.Context, args []string, input io.ReadCloser, output, diagno
 			cold++
 		}
 	}
-	if flags.NArg() != 0 || *directory == "" || cold > 1 || *timeout < time.Second || *timeout > 30*time.Minute || *live && *demo || *permission != "deny" && *permission != "ask" || *permission == "ask" && !*repl {
+	if flags.NArg() != 0 || startup.DataDirectory == "" || cold > 1 || *timeout < time.Second || *timeout > 30*time.Minute || *permission != "deny" && *permission != "ask" || *permission == "ask" && !*repl {
 		return errors.New("invalid explicit Hub invocation; see --help")
+	}
+	mode, err := startup.ValidateMode(hubcli.DefaultConnectionsOnly)
+	if err != nil {
+		return err
 	}
 	if cold > 0 && (*repl || *prompt != "" || *workspace != "" || *engineID != "") {
 		return errors.New("cold commands cannot also execute, create or switch a session")
@@ -99,29 +113,34 @@ func run(ctx context.Context, args []string, input io.ReadCloser, output, diagno
 	if !*history && *after != 0 {
 		return errors.New("--after requires --history")
 	}
-	if !*live && (*endpoint != "" || *model != "" || *keyFD != 0 || *keyFile != "") || *live && (*endpoint == "" || *model == "") {
+	if !mode.Live && (*keyFD != 0 || *keyFile != "") {
 		return errors.New("provider endpoint/model/key require explicit --live")
 	}
 	keySource := cliutil.APIKeySource{FD: *keyFD, File: *keyFile}
 	if err := keySource.Validate(); err != nil {
 		return err
 	}
-	if *engineID != "" && *engineID != "alva" && !engines.Supports(*engineID) {
+	if *engineID != "" && *engineID != "alva" && !startup.External.Supports(*engineID) {
 		return errors.New("unknown configured engine")
 	}
-	external, err := engines.ExternalSnapshots(flags)
+	config, err := startup.BaseConfig(flags, mode)
+	config.Calls = *calls
 	if err != nil {
 		return err
 	}
 	if len(*prompt) > 32<<10 || !utf8.ValidString(*prompt) {
 		return errors.New("prompt exceeds32KiB or is not UTF-8")
 	}
-	config := bootstrap.Config{OpenStores: bootstrap.LocalStores, OpenMemory: bootstrap.LocalMemory, OpenBindings: bootstrap.LocalBindings, DataDirectory: *directory, External: external, Demo: !*live, ProviderKind: provider.Kind(*kind), Provider: provider.Config{Endpoint: *endpoint, Model: *model}}
-	rawKey, err := keySource.Read(ctx, nil, 4096)
-	if err != nil {
-		return err
+	config.OfflineDemo = mode.Demo
+	config.LocalEngines = mode.ConnectionsOnly && cold == 0
+	config.SkipBackgroundSearchIndex = cold > 0
+	if mode.Live {
+		rawKey, err := keySource.Read(ctx, nil, 4096)
+		if err != nil {
+			return err
+		}
+		config.Provider.APIKey = strings.TrimSpace(rawKey)
 	}
-	config.Provider.APIKey = strings.TrimSpace(rawKey)
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
@@ -141,7 +160,7 @@ func run(ctx context.Context, args []string, input io.ReadCloser, output, diagno
 		}
 		return err
 	}
-	c := &cli{app: app, input: newInput(input), output: output, diagnostic: diagnostic, session: *selected, timeout: *timeout, ask: *permission == "ask"}
+	c := &cli{app: app, input: newInput(input), output: output, diagnostic: diagnostic, session: *selected, timeout: *timeout, ask: *permission == "ask", demo: mode.Demo}
 	defer c.input.close()
 	if *engineID != "" {
 		found := false
@@ -182,6 +201,15 @@ func run(ctx context.Context, args []string, input io.ReadCloser, output, diagno
 			canonical, err := filepath.EvalSymlinks(*workspace)
 			if err != nil || canonical != detail.Session.Workspace {
 				return errors.New("resume workspace must equal the saved cwd; cannot retarget native history")
+			}
+		}
+		if c.demo && *engineID == "" {
+			branch, err := product.ActiveBranch(detail)
+			if err != nil {
+				return err
+			}
+			if product.IsConnectionTarget(branch.Target) {
+				return errors.New("demo mode refuses live saved-connection routes")
 			}
 		}
 	} else if strings.TrimSpace(*prompt) != "" {
@@ -270,8 +298,13 @@ func (c *cli) command(ctx context.Context, line string) error {
 		if len(parts) != 1 {
 			return errors.New("/help takes no arguments")
 		}
-		_, err := fmt.Fprintln(c.diagnostic, "/session /sessions /engine <engine-id> /history [after] /rename <title> /pin /unpin /delete <session-id> /fork <turn-id> /quit; prompts execute only on explicit input")
+		_, err := fmt.Fprintln(c.diagnostic, "/session /sessions /engine <engine-id> /history [after] /rename <title> /pin /unpin /delete <session-id> /fork <turn-id> /tui /quit; prompts execute only on explicit input")
 		return err
+	case "/tui":
+		if len(parts) != 1 {
+			return errors.New("/tui takes no arguments")
+		}
+		return runTUI(ctx, c.input.source, c.output)
 	case "/session":
 		if len(parts) != 1 {
 			return errors.New("/session takes no arguments")

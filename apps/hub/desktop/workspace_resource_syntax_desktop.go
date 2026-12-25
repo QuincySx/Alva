@@ -77,7 +77,7 @@ func tokenizeWorkspaceGoModule(line string, state uint64, tokens []editor.Token)
 	}
 }
 
-func workspaceSyntaxTheme(t *ui.Theme) *editor.Theme {
+func workspaceSyntaxTheme(t *ui.Theme, id string) *editor.Theme {
 	style := editor.DefaultTheme(t)
 	for kind := range style.Tokens {
 		style.Tokens[kind].Color = t.Text
@@ -95,5 +95,22 @@ func workspaceSyntaxTheme(t *ui.Theme) *editor.Theme {
 	style.Tokens[editor.TokenPunctuation].Color = t.TextMuted
 	style.Tokens[editor.TokenDeleted].Color = t.Danger
 	style.Tokens[editor.TokenInvalid].Color = t.Danger
+	if v, ok := codePalettes[id]; ok {
+		colors := v.light
+		if t.Dark {
+			colors = v.dark
+		}
+		for i, kinds := range [][]editor.TokenKind{
+			{editor.TokenKeyword, editor.TokenTag, editor.TokenMeta, editor.TokenLink, editor.TokenHeading},
+			{editor.TokenString, editor.TokenRegexp, editor.TokenCode},
+			{editor.TokenNumber, editor.TokenEscape, editor.TokenAttribute},
+			{editor.TokenType, editor.TokenConstant, editor.TokenProperty},
+		} {
+			color := ui.Hex(colors[i])
+			for _, kind := range kinds {
+				style.Tokens[kind].Color = color
+			}
+		}
+	}
 	return style
 }

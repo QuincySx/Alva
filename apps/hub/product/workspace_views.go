@@ -10,15 +10,18 @@ import (
 )
 
 type WorkspaceViewsService struct {
-	store hub.WorkspaceViewStore
-	owner concurrentOwner
+	refreshSlot    chan struct{}
+	directorySlots chan struct{}
+	indexSlot      chan struct{}
+	store          hub.WorkspaceViewStore
+	owner          concurrentOwner
 }
 
 func NewWorkspaceViewsService(store hub.WorkspaceViewStore) (*WorkspaceViewsService, error) {
 	if storage.Missing(store) {
 		return nil, errors.New("workspace view store is required")
 	}
-	return &WorkspaceViewsService{store: store, owner: newConcurrentOwner(errWorkspaceViewsClosed)}, nil
+	return &WorkspaceViewsService{refreshSlot: make(chan struct{}, 1), directorySlots: make(chan struct{}, 3), indexSlot: make(chan struct{}, 1), store: store, owner: newConcurrentOwner(errWorkspaceViewsClosed)}, nil
 }
 
 func (s *WorkspaceViewsService) Read(ctx context.Context, id string) (hub.WorkspaceView, error) {

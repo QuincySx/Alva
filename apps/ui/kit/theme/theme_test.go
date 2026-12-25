@@ -68,10 +68,10 @@ func TestPaletteCoversDesignColors(t *testing.T) {
 			}
 		}
 	}
-	if fields := reflect.TypeOf(Palette{}).NumField(); fields != colors+1 {
-		t.Fatalf("Palette has %d fields for %d design colors plus the popup shadow", fields, colors)
+	if fields := reflect.TypeOf(Palette{}).NumField(); fields != colors+2 {
+		t.Fatalf("Palette has %d fields for %d design colors plus the popup and composer shadows", fields, colors)
 	}
-	if colors != 21 {
+	if colors != 25 {
 		t.Fatalf("design source color count changed to %d: review every component before accepting", colors)
 	}
 }
@@ -86,11 +86,27 @@ func TestNarrowViewportValuesAndScale(t *testing.T) {
 	if ControlHeight != 32 || ControlIcon != 28 || FontSizeBody != 13 || RadiusCtrl != 8 || BorderFocus != 2 {
 		t.Fatal("normal-density control scale drifted (button 36px and 12/14/16/24/32 type are retired)")
 	}
+	if RadiusPane != 14 || RadiusCard != 16 || RadiusComposer != 18 || SpaceSidebarX != 9 || SpaceSidebarY != 10 {
+		t.Fatal("pane, card and composer radii or sidebar insets drifted")
+	}
 	if For(true) != Dark || For(false) != Light {
 		t.Fatal("For selected the wrong palette")
 	}
-	if Light.Popup.Color.A != 0x1A || Dark.Popup.Color.A != 0x66 || Light.Popup.Spread != -6 {
-		t.Fatal("popup shadow drifted")
+}
+
+func TestAppearanceShadows(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		got, want Shadow
+	}{
+		{"light popup", Light.Popup, Shadow{Y: 8, Blur: 30, Spread: -6, Color: Color{0x20, 0x26, 0x35, 0x1A}}},
+		{"dark popup", Dark.Popup, Shadow{Y: 8, Blur: 30, Spread: -6, Color: Color{A: 0x66}}},
+		{"light composer", Light.Composer, Shadow{Y: 4, Blur: 18, Spread: -4, Color: Color{0x39, 0x41, 0x99, 0x21}}},
+		{"dark composer", Dark.Composer, Shadow{Y: 4, Blur: 20, Spread: -4, Color: Color{A: 0x48}}},
+	} {
+		if tc.got != tc.want {
+			t.Errorf("%s shadow: %+v want %+v", tc.name, tc.got, tc.want)
+		}
 	}
 }
 

@@ -41,7 +41,7 @@ func (p *NativePage) openHandoffs(id string) {
 	d.cancel = cancel
 	go func() {
 		defer cancel()
-		value, err := p.Service.Conversations.Handoff(ctx, d.session, id)
+		value, err := p.api().Conversations().Handoff(ctx, d.session, id)
 		var raw []byte
 		if err == nil {
 			raw, err = json.MarshalIndent(value, "", "  ")

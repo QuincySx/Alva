@@ -107,7 +107,7 @@ func TestHTMLInstructionsFitBesideTheDataBlocks(t *testing.T) {
 	if n := len(HTMLInstructions); n < 300 || n > 900 {
 		t.Fatalf("HTML instructions are %d bytes", n)
 	}
-	for _, word := range []string{"alva-visual", "project-relative", "fenced code block tagged html", "offline", "no network", "<title>", "40 KiB"} {
+	for _, word := range []string{"alva-visual", "project-relative", "fenced code block tagged html", "offline", "no network", "<title>", "40 KiB", "host control defaults", "keyboard focus", "wrap on narrow screens"} {
 		if !strings.Contains(HTMLInstructions, word) {
 			t.Errorf("instructions do not mention %q", word)
 		}

@@ -109,7 +109,7 @@ func (p *NativePage) dockReader(side string) *NativePage {
 	}
 	g := p.dockReaders[side]
 	if g == nil {
-		g = NewNativePage(p.Service)
+		g = newClientPage(p.Service, p.client)
 		g.ctx, g.dockCancel = context.WithCancel(p.ctx)
 		g.dockParent, g.dockSide = p, side
 		if p.resourceWindows != nil && p.resourceWindows.bind != nil {

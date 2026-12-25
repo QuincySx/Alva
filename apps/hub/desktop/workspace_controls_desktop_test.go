@@ -275,3 +275,55 @@ func TestWorkspaceControlLoadingTakesPriorityOverDisabledIntent(t *testing.T) {
 		}
 	}
 }
+
+func TestComposerActivityPaintOnly(t *testing.T) {
+	s, _ := fixture(t)
+	p := NewNativePage(s)
+	builds := 0
+	tester := ui.NewTester(func(c *ui.Context) {
+		builds++
+		p.buildWorkingDot(c, "正在工作…")
+	}, 60, 40)
+	n := builds
+	initial := sha256.Sum256(tester.Image().Pix)
+	tester.Advance(400 * time.Millisecond)
+	mid := sha256.Sum256(tester.Image().Pix)
+	tester.Advance(400 * time.Millisecond)
+	if builds != n || (initial == mid && mid == sha256.Sum256(tester.Image().Pix)) {
+		t.Fatal("activity should pulse without rebuilding the view")
+	}
+	tester.SetPreferences(ui.Preferences{ReduceMotion: true})
+	still := sha256.Sum256(tester.Image().Pix)
+	tester.Advance(500 * time.Millisecond)
+	if still != sha256.Sum256(tester.Image().Pix) || tester.FramePending() {
+		t.Fatal("reduced motion must leave the dot still")
+	}
+}
+
+func TestTerminalToolbarIsScopedAndRetryIsGuarded(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		var inside, after bool
+		disabled := true
+		calls := 0
+		v := ui.NewTester(func(c *ui.Context) {
+			terminalColors("").scoped(c, "terminal").Children(func() { inside = c.Theme().Dark })
+			after = c.Theme().Dark
+			workspaceRetry(c, "retry", "重试", disabled, func() { calls++ })
+		}, 320, 140)
+		v.SetDark(dark)
+		v.Frame()
+		if !inside || after != dark {
+			t.Fatal("terminal theme escaped its surface", inside, after, dark)
+		}
+		_ = v.Click("重试")
+		if calls != 0 {
+			t.Fatal("retry accepted while disabled")
+		}
+		disabled = false
+		v.Frame()
+		connectionClick(t, v, "重试")
+		if calls != 1 {
+			t.Fatal("retry must run once", calls)
+		}
+	}
+}

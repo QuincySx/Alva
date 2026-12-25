@@ -153,7 +153,10 @@ func TestConnectionModelAddDialogValidatesAndAppends(t *testing.T) {
 	if !dialogOpen(tester, "Add model dialog") || p.connections.mode != "" {
 		t.Fatalf("添加模型 did not open the manual-add dialog: %q", tester.Texts())
 	}
-	for _, text := range []string{"手动添加模型", "添加到 OpenAI · 主连接", "模型 ID", "能力声明", "添加到连接"} {
+	if tester.HasText("能力声明") {
+		t.Fatal("advanced fields should start collapsed")
+	}
+	for _, text := range []string{"手动添加模型", "添加到 OpenAI · 主连接", "模型 ID", "高级设置", "添加到连接"} {
 		if !tester.HasText(text) {
 			t.Fatalf("manual-add dialog lacks %q: %q", text, tester.Texts())
 		}
@@ -177,6 +180,10 @@ func TestConnectionModelAddDialogValidatesAndAppends(t *testing.T) {
 	}
 	connectionType(t, tester, "Model ID", "Exact/Model-ID.v2")
 	connectionType(t, tester, "Model display name", "我的模型")
+	connectionClick(t, tester, "Advanced model settings")
+	if !tester.HasText("能力声明") {
+		t.Fatal("missing advanced settings")
+	}
 	connectionType(t, tester, "Model context window", "200,000")
 	connectionClick(t, tester, "Model image input")
 	connectionClick(t, tester, "Add model to connection")
@@ -393,5 +400,25 @@ func TestNativeConnectionsModelDialogPerModelProtocolOverride(t *testing.T) {
 	}
 	if !tester.HasText("Anthropic") {
 		t.Fatalf("manager row did not show protocol override badge: %q", tester.Texts())
+	}
+}
+
+func TestConnectionModelAddOnlyID(t *testing.T) {
+	s, store := connectionsFixture(t)
+	entry := keyedConnection(t, s, "API", "http://127.0.0.1:1", keyAlpha)
+	p := NewNativePage(s)
+	v := openConnectionTestPage(t, p, 960, 680)
+	connectionClick(t, v, "Add model manually")
+	connectionType(t, v, "Model ID", "codex-example")
+	saveConnectionsScreenshot(t, v, "add-id.png")
+	connectionClick(t, v, "Add model to connection")
+	settleConnections(t, p, v)
+	got := s.Connections.Snapshot()[0]
+	if len(got.Models) != len(entry.Models)+1 || got.Revision != entry.Revision+1 || fmt.Sprint(storedKeys(t, store, got)) != fmt.Sprint([]string{keyAlpha}) {
+		t.Fatal("expected a single append without credential changes")
+	}
+	added := got.Models[len(entry.Models)]
+	if added != (hub.ConnectionModel{ID: "codex-example", Enabled: true}) || hub.IsLocalEngineTarget(got.Target(added)) {
+		t.Fatal(added)
 	}
 }

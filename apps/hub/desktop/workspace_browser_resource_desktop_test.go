@@ -60,13 +60,19 @@ func TestWorkspaceBrowserResourceNavigationAndCancellation(t *testing.T) {
 		t.Fatal("resource read did not preserve the main pane or returned the wrong visible text", tester.Texts())
 	}
 	connectionClick(t, tester, "下一页")
-	settleResource(t, p, tester, func() bool { return tester.HasText("你好") })
+	// The first document already contains the second document's text.
+	// Wait for the completed navigation, not just a substring of the old page.
+	onSecond := func() bool {
+		r := &p.webReader
+		return r.cancel == nil && len(r.history) == 2 && r.index == 1 && r.history[1].Address == server.URL+"/encoded" && tester.HasText("你好")
+	}
+	settleResource(t, p, tester, onSecond)
 	connectionClick(t, tester, "后退")
 	if !tester.HasText("你好世界！") {
 		t.Fatal("back did not restore the first page")
 	}
 	connectionClick(t, tester, "前进")
-	if !tester.HasText("你好") || fetched.Load() != 2 {
+	if !onSecond() || fetched.Load() != 2 {
 		t.Fatal("forward did not reuse the previously read page", fetched.Load())
 	}
 	connectionClick(t, tester, "后退")

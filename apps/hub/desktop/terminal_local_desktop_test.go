@@ -1,0 +1,128 @@
+//go:build desktop
+
+package hubdesktop
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/QuincySx/Alva/apps/hub/workbench"
+	"github.com/egoist/mygo/ui"
+)
+
+func TestLocalTerminalRunsShellFromWorkbench(t *testing.T) {
+	if !localTerminalSupported {
+		t.Skip("local terminal unavailable")
+	}
+	requireTerminalCore(t)
+	prepareModelTerminalRenderer(t)
+	t.Setenv("HOME", t.TempDir())
+	dir := filepath.Join(t.TempDir(), "project with spaces")
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	service, requests := fixture(t)
+	p := NewNativePage(service)
+	p.workspace, p.model.Draft = dir, "保留草稿"
+	tester := workspaceShellTester(p, 960, 680)
+	t.Cleanup(func() { p.closeManagedTabs(); p.remoteTasks.Wait() })
+	if err := workspaceTestWorkbenchMenu(tester, "本机终端"); err != nil {
+		t.Fatal(err)
+	}
+	ready := func() bool {
+		return activeTestTab(p) != nil && activeTestTab(p).local != nil && activeTestTab(p).view.input != nil && tester.Focused("终端画面")
+	}
+	awaitWorkspaceBoundary(t, tester, ready)
+	v := activeTestTab(p).view
+	run := func(command string) {
+		tester.Type(command)
+		tester.Key(0, ui.KeyEnter)
+	}
+	run("test -t 0 && printf 'tty-%s\\n' \"${PWD##*/}\"")
+	awaitWorkspaceBoundary(t, tester, func() bool {
+		return strings.Contains(strings.Join(v.screen.Lines, "\n"), "tty-project with spaces")
+	})
+	p.releaseTerminalInput()
+	awaitWorkspaceBoundary(t, tester, ready)
+	run("exit")
+	awaitWorkspaceBoundary(t, tester, func() bool { return tester.HasText("已退出") && v.input == nil })
+	if err := tester.Click("新建终端"); err != nil {
+		t.Fatal(err)
+	}
+	awaitWorkspaceBoundary(t, tester, ready)
+	if activeTestTab(p).view == v || activeTestTab(p).view.target.Identity == v.target.Identity {
+		t.Fatal("reused exited shell")
+	}
+	tester.Key(ui.Cmd, ui.KeyW)
+	tester.Frame()
+	connectionClick(t, tester, "结束终端")
+	if activeTestTab(p) != nil || p.model.Draft != "保留草稿" || len(requests) != 0 {
+		t.Fatal("shell changed conversation state")
+	}
+	tester.Key(ui.Ctrl, ui.KeyBackquote)
+	awaitWorkspaceBoundary(t, tester, ready)
+	if err := tester.Click("Close " + activeTestTab(p).tabKey); err != nil {
+		t.Fatal(err)
+	}
+	tester.Frame()
+	connectionClick(t, tester, "结束终端")
+	if activeTestTab(p) != nil {
+		t.Fatal("close did not leave local terminal")
+	}
+}
+
+func activeTestTab(p *NativePage) *terminalWorkspace {
+	if g := p.currentGroup(); g != nil {
+		return g.active
+	}
+	return nil
+}
+
+func TestNoTerminalBypassWithoutCore(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("PATH", t.TempDir())
+	service, _ := fixture(t)
+	p := NewNativePage(service)
+	p.openLocalTerminal()
+	if p.remote != nil || activeTestTab(p) != nil || !strings.Contains(p.problem, "herdr-core") {
+		t.Fatal("missing hc must fail explicitly", p.problem)
+	}
+}
+
+func TestCLIExitReturnsToSameShell(t *testing.T) {
+	requireTerminalCore(t)
+	prepareModelTerminalRenderer(t)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("PATH", home+":"+os.Getenv("PATH"))
+	bin := filepath.Join(home, "codex")
+	if err := os.WriteFile(bin, []byte(`#!/bin/sh
+if test -f attempted; then echo retry-succeeded; exit 0; fi
+touch attempted
+echo connection-failed >&2
+exit 42
+`), 0700); err != nil {
+		t.Fatal(err)
+	}
+	svc, _ := fixture(t)
+	p := NewNativePage(svc)
+	p.workspace = home
+	tester := workspaceShellTester(p, 1080, 740)
+	t.Cleanup(func() { p.closeManagedTabs(); p.remoteTasks.Wait() })
+	p.launchTerminalIn(home, workbench.CLILaunch{Vendor: "codex"})
+	r := activeTestTab(p)
+	awaitWorkspaceBoundary(t, tester, func() bool { return terminalHas(p, "connection-failed") && tester.Focused("终端画面") })
+	saveGitReviewScreenshot(t, tester, "cli-error.png")
+	tester.Key(0, ui.KeyUp)
+	tester.Key(0, ui.KeyEnter)
+	awaitWorkspaceBoundary(t, tester, func() bool { return terminalHas(p, "retry-succeeded") })
+	tester.Type("printf 'same-shell-%d\\n' 73")
+	tester.Key(0, ui.KeyEnter)
+	awaitWorkspaceBoundary(t, tester, func() bool { return terminalHas(p, "same-shell-73") })
+	if activeTestTab(p) != r || len(p.currentGroup().tabs) != 1 || tester.HasText("选择历史会话") || tester.HasText("已退出") || r.view.problem != "" {
+		t.Fatal("CLI exit replaced the shell or triggered a GUI notice")
+	}
+	saveGitReviewScreenshot(t, tester, "cli-retry.png")
+}

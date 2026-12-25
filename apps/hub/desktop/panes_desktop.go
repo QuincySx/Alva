@@ -90,7 +90,7 @@ func (p *NativePage) loadInspector(after, high uint64, previous []uint64) {
 	p.closeInspectorRecord()
 	p.paneBusy = true
 	go func() {
-		page, err := p.Service.InspectorAt(p.ctx, id, branch, path, query, after, high)
+		page, err := p.api().InspectorAt(p.ctx, id, branch, path, query, after, high)
 		p.dispatch(func() {
 			p.paneBusy = false
 			if p.selected != id || p.generation != generation || p.inspectBranch != branch {
@@ -122,7 +122,7 @@ func (p *NativePage) readInspector(uri string, offset int64) {
 	path := append([]product.ChildHop(nil), p.inspectPath...)
 	p.paneBusy = true
 	go func() {
-		page, err := p.Service.InspectorReadAt(p.ctx, id, branch, path, uri, offset)
+		page, err := p.api().InspectorReadAt(p.ctx, id, branch, path, uri, offset)
 		p.dispatch(func() {
 			p.paneBusy = false
 			if p.selected != id || p.generation != generation || p.inspectBranch != branch || p.pane != "inspector" || p.inspectURI != uri {
@@ -319,7 +319,7 @@ func (p *NativePage) buildInspectorSource(c *ui.Context) {
 		kit.Text(c, "原生会话 · "+p.inspectPage.NativeID, kit.TextProps{})
 		kit.Text(c, fmt.Sprintf("层级 %d · 快照序号 %d · 下一游标 %d", len(p.inspectPath), p.inspectPage.HighWater, p.inspectPage.Next), kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary})
 		for _, branch := range p.detail.Branches {
-			description, registered := p.Service.Turns.Engine(branch.Target.EngineID)
+			description, registered := p.api().Turns().Engine(branch.Target.EngineID)
 			available := registered && description.Inspection.Historical
 			label := branch.Target.EngineID + " · " + branch.ID
 			if !available {

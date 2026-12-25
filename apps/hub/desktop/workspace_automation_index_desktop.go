@@ -38,7 +38,7 @@ func (p *NativePage) refreshWorkspaceAutomationIndex() {
 	epoch := v.epoch
 	go func() {
 		defer cancel()
-		items, err := p.Service.BrowseAutomations(ctx)
+		items, err := p.api().BrowseAutomations(ctx)
 		p.dispatch(func() {
 			if p.workspaceAutomationIndex.epoch != epoch {
 				return
@@ -60,7 +60,7 @@ func (p *NativePage) buildWorkspaceAutomationIndex(c *ui.Context) bool {
 	v := &p.workspaceAutomationIndex
 	ui.Column(c.Key("workspace-automation-index")).Label("Automation workspace").FillWidth().Grow(1).MinHeight(0).Padding(24).Gap(16).Children(func() {
 		ui.Row(c).FillWidth().Gap(8).Children(func() {
-			workspaceControlIconButton(c, "automation-index-new", "新建自动化", "plus", "primary", p.Service.Automations == nil || p.busy).
+			workspaceControlIconButton(c, "automation-index-new", "新建自动化", "plus", "primary", p.api().Automations() == nil || p.busy).
 				Label("Choose task for new automation").OnClick(func() { p.openWorkspaceSessionChooser("automation") })
 			ui.Box(c).Grow(1)
 			workspaceControlIconButton(c, "automation-index-refresh", "刷新", "refresh-cw", "ghost", v.loading).

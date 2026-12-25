@@ -44,6 +44,7 @@ type workspacePanelView struct {
 // A panel can contribute related views that share observation and caches.
 // stop is repeatable and only cancels observations owned by this window.
 type workspacePanel struct {
+	generated     bool
 	id, name      string
 	disabled      bool
 	entries       []workspacePanelEntry
@@ -64,6 +65,7 @@ func (p *NativePage) bindWorkspacePanels() {
 		p.bindWorkspaceBrowserPanel().asRightPanelPlugin("right.browser", "浏览器"),
 		p.bindWorkspaceTeamPanel().asRightPanelPlugin("right.team", "协作"),
 		p.bindWorkspaceActivityPanel().asRightPanelPlugin("right.activity", "活动"),
+		p.actionPanelPlugin(),
 	} {
 		if err := p.RegisterRightPanelPlugin(plugin); err != nil {
 			panic(err)

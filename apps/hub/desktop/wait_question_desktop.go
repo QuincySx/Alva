@@ -16,10 +16,12 @@ import (
 func (p *NativePage) buildWaitQuestion(c *ui.Context, request durable.Request, enabled bool) {
 	var question interaction.Question
 	if json.Unmarshal(request.Payload, &question) != nil || question.Validate() != nil {
-		ui.Text(c, "Stored question cannot be validated. Review its complete request below.")
+		ui.Text(c, "无法读取问题，请刷新后重试。").TextColor(c.Theme().Danger)
 		return
 	}
-	ui.Text(c, "Clarification: "+question.Header).Bold()
+	if question.Header != "" {
+		ui.Text(c, question.Header).Bold()
+	}
 	ui.Text(c, question.Prompt)
 	if len(request.Result) != 0 {
 		var answer interaction.Answer
@@ -32,7 +34,7 @@ func (p *NativePage) buildWaitQuestion(c *ui.Context, request durable.Request, e
 	}
 	var answer interaction.Answer
 	if draft := p.wait.Answers[request.ID]; draft != "" && json.Unmarshal([]byte(draft), &answer) != nil {
-		ui.Text(c, "Answer draft cannot be decoded. Reopen this session and review the request.")
+		ui.Text(c, "无法读取回答草稿，请重新打开会话。").TextColor(c.Theme().Danger)
 		return
 	}
 	setDraft := func(value interaction.Answer) {
@@ -76,14 +78,14 @@ func (p *NativePage) buildWaitQuestion(c *ui.Context, request durable.Request, e
 	data := json.RawMessage(p.wait.Answers[request.ID])
 	_, err := question.Resolve(answer)
 	if len(data) > 16<<10 {
-		ui.Text(c, "Answer exceeds the 16 KiB saved JSON limit.").FontSize(workspaceFontCaption)
+		ui.Text(c, "回答保存后超过 16 KiB，请缩短内容。").FontSize(workspaceFontCaption)
 	}
 	blank := answer.Text != nil && strings.TrimSpace(*answer.Text) == ""
 	if blank {
-		ui.Text(c, "Answer cannot be blank.").FontSize(workspaceFontCaption)
+		ui.Text(c, "回答不能为空。").FontSize(workspaceFontCaption)
 	}
-	workspaceControlButton(c, "save-clarification", "Save clarification", "primary", !enabled || err != nil || blank || len(data) == 0 || len(data) > 16<<10).
-		Tooltip("Execution resumes when you choose Continue.").OnClick(func() {
+	workspaceControlButton(c, "save-clarification", "保存回答", "primary", !enabled || err != nil || blank || len(data) == 0 || len(data) > 16<<10).
+		Label("Save clarification").Tooltip("保存后，点击「继续这一轮」恢复任务。").OnClick(func() {
 		p.resolveWait(request.ID, request.Binding, data)
 	})
 }

@@ -167,7 +167,7 @@ func (p *NativePage) restoreWorkspaceHomeTransient() {
 }
 
 func (p *NativePage) refreshWorkspaceDeveloperRepositories() {
-	if p.Service.DeveloperWorkspaces == nil {
+	if p.api().DeveloperWorkspaces() == nil {
 		return
 	}
 	s := &p.workspaces
@@ -175,7 +175,7 @@ func (p *NativePage) refreshWorkspaceDeveloperRepositories() {
 	epoch := s.repositoriesEpoch
 	s.repositoriesLoading, s.navProblem = true, ""
 	go func() {
-		values, err := p.Service.DeveloperWorkspaces.Repositories(p.ctx)
+		values, err := p.api().DeveloperWorkspaces().Repositories(p.ctx)
 		p.dispatch(func() {
 			if s.repositoriesEpoch != epoch {
 				return
@@ -191,7 +191,7 @@ func (p *NativePage) refreshWorkspaceDeveloperRepositories() {
 }
 
 func (p *NativePage) importWorkspaceDeveloperRepository() {
-	if p.busy || p.Service.DeveloperWorkspaces == nil {
+	if p.busy || p.api().DeveloperWorkspaces() == nil {
 		return
 	}
 	s := &p.workspaces
@@ -203,7 +203,7 @@ func (p *NativePage) importWorkspaceDeveloperRepository() {
 
 func (p *NativePage) confirmWorkspaceDeveloperImport() {
 	s := &p.workspaces
-	if p.busy || !s.importOpen || p.Service.DeveloperWorkspaces == nil {
+	if p.busy || !s.importOpen || p.api().DeveloperWorkspaces() == nil {
 		return
 	}
 	path := s.importPath
@@ -214,10 +214,10 @@ func (p *NativePage) confirmWorkspaceDeveloperImport() {
 	p.busy = true
 	s.importProblem = ""
 	go func() {
-		repository, err := p.Service.DeveloperWorkspaces.Import(p.ctx, path)
+		repository, err := p.api().DeveloperWorkspaces().Import(p.ctx, path)
 		var trees []hub.DeveloperWorktree
 		if err == nil {
-			trees, err = p.Service.DeveloperWorkspaces.Worktrees(p.ctx, repository.ID)
+			trees, err = p.api().DeveloperWorkspaces().Worktrees(p.ctx, repository.ID)
 		}
 		p.dispatch(func() {
 			p.busy = false
@@ -273,7 +273,7 @@ func workspaceDeveloperAddedTrees(current, fresh []hub.DeveloperWorktree) int {
 
 func (p *NativePage) toggleWorkspaceDeveloperRepository(id string) {
 	s := &p.workspaces
-	if p.busy || p.Service.DeveloperWorkspaces == nil {
+	if p.busy || p.api().DeveloperWorkspaces() == nil {
 		return
 	}
 	if s.expanded == nil {
@@ -294,7 +294,7 @@ func (p *NativePage) toggleWorkspaceDeveloperRepository(id string) {
 
 func (p *NativePage) refreshWorkspaceDeveloperWorktrees(id string) {
 	s := &p.workspaces
-	if p.busy || s.navLoading || p.Service.DeveloperWorkspaces == nil {
+	if p.busy || s.navLoading || p.api().DeveloperWorkspaces() == nil {
 		return
 	}
 	if s.navAttempted == nil {
@@ -309,7 +309,7 @@ func (p *NativePage) refreshWorkspaceDeveloperWorktrees(id string) {
 	epoch := s.navEpoch
 	s.navLoading, s.navRepository = true, id
 	go func() {
-		trees, err := p.Service.DeveloperWorkspaces.Worktrees(p.ctx, id)
+		trees, err := p.api().DeveloperWorkspaces().Worktrees(p.ctx, id)
 		p.dispatch(func() {
 			if s.navEpoch != epoch {
 				return
@@ -356,7 +356,7 @@ type workspaceConversationSelection struct {
 }
 
 func (p *NativePage) openWorkspaceDeveloperTarget(scope hub.WorktreeScope, target workspaceConversationSelection, after func()) {
-	if p.busy || p.Service.ConversationTabs == nil {
+	if p.busy || p.api().ConversationTabs() == nil {
 		return
 	}
 	s := &p.workspaces
@@ -370,7 +370,7 @@ func (p *NativePage) openWorkspaceDeveloperTarget(scope hub.WorktreeScope, targe
 	generation, pane := p.generation, p.pane
 	go func() {
 		defer cancel()
-		tabs, err := p.Service.ConversationTabs.Read(ctx, scope)
+		tabs, err := p.api().ConversationTabs().Read(ctx, scope)
 		if err == nil && (target.tab != "" || target.session != "") {
 			found := false
 			for i := range tabs.Tabs {
@@ -390,7 +390,7 @@ func (p *NativePage) openWorkspaceDeveloperTarget(scope hub.WorktreeScope, targe
 				err = hub.ErrNotFound
 			}
 			if err == nil {
-				tabs, err = p.Service.ConversationTabs.Save(ctx, tabs, tabs.Revision)
+				tabs, err = p.api().ConversationTabs().Save(ctx, tabs, tabs.Revision)
 			}
 		}
 		p.dispatch(func() {
@@ -441,9 +441,9 @@ func (p *NativePage) showWorkspaceDeveloper(tabs hub.ConversationTabSet) {
 	}
 }
 
-func (p *NativePage) mutateWorkspaceConversationTabs(change func(*hub.ConversationTabSet) error) {
+func (p *NativePage) mutateWorkspaceConversationTabs(change func(*hub.ConversationTabSet) error, target ...hub.Target) {
 	s := &p.workspaces
-	if p.busy || s.loading || s.scope.RepositoryID == "" || p.Service.ConversationTabs == nil {
+	if p.busy || s.loading || s.scope.RepositoryID == "" || p.api().ConversationTabs() == nil {
 		return
 	}
 	next := hub.CloneConversationTabSet(s.tabs)
@@ -459,7 +459,7 @@ func (p *NativePage) mutateWorkspaceConversationTabs(change func(*hub.Conversati
 	s.epoch++
 	epoch := s.epoch
 	go func() {
-		value, err := p.Service.ConversationTabs.Save(p.ctx, next, next.Revision)
+		value, err := p.api().ConversationTabs().Save(p.ctx, next, next.Revision)
 		p.dispatch(func() {
 			p.busy = false
 			if s.epoch != epoch {
@@ -470,11 +470,14 @@ func (p *NativePage) mutateWorkspaceConversationTabs(change func(*hub.Conversati
 				return
 			}
 			p.showWorkspaceDeveloper(value)
+			if len(target) > 0 && p.workspaces.tabID == value.ActiveTabID {
+				p.applyQuickTarget(target[0])
+			}
 		})
 	}()
 }
-
-func (p *NativePage) newWorkspaceConversationTab() {
+func (p *NativePage) newWorkspaceConversationTab() { p.newConversationWithTarget(hub.Target{}) }
+func (p *NativePage) newConversationWithTarget(target hub.Target) {
 	p.mutateWorkspaceConversationTabs(func(tabs *hub.ConversationTabSet) error {
 		id, err := hub.NewID("conversation-")
 		if err != nil {
@@ -484,7 +487,7 @@ func (p *NativePage) newWorkspaceConversationTab() {
 		tabs.Tabs = append(tabs.Tabs, hub.ConversationTab{ID: id, DraftID: hub.ConversationTabDraftID(id), Title: fmt.Sprintf("新会话 %d", len(tabs.Tabs)+1), CreatedAt: now, SelectedAt: now})
 		tabs.ActiveTabID = id
 		return nil
-	})
+	}, target)
 }
 
 func (p *NativePage) selectWorkspaceConversationTab(id string) {
@@ -542,7 +545,7 @@ func (p *NativePage) navigateWorkspaceConversationAfter(id string, after func())
 	if p.busy {
 		return
 	}
-	if p.Service.ConversationTabs == nil {
+	if p.api().ConversationTabs() == nil {
 		p.selectSession(id)
 		if after != nil && p.selected == id {
 			after()
@@ -561,7 +564,7 @@ func (p *NativePage) navigateWorkspaceConversationAfter(id string, after func())
 	generation, pane := p.generation, p.pane
 	go func() {
 		defer cancel()
-		scope, tab, err := p.Service.ConversationTabs.LookupSession(ctx, id)
+		scope, tab, err := p.api().ConversationTabs().LookupSession(ctx, id)
 		p.dispatch(func() {
 			if s.epoch != epoch {
 				return
@@ -588,7 +591,7 @@ func (p *NativePage) navigateWorkspaceConversationAfter(id string, after func())
 }
 
 func (p *NativePage) workspaceDeveloperRows() []workspaceNavigationRow {
-	if p.Service.DeveloperWorkspaces == nil {
+	if p.api().DeveloperWorkspaces() == nil {
 		return nil
 	}
 	s := &p.workspaces
@@ -624,7 +627,7 @@ func (p *NativePage) workspaceDeveloperRows() []workspaceNavigationRow {
 // Only another explicit Send retries its retained intent, through the same
 // product gates; it never creates another session or replays a failed Turn.
 func (p *NativePage) retryWorkspaceConversationOptions() bool {
-	if !p.workspaceDeveloperOwns(p.selected) || p.Service.ComposerDrafts == nil {
+	if !p.workspaceDeveloperOwns(p.selected) || p.api().ComposerDrafts() == nil {
 		return false
 	}
 	scope := p.workspaceComposerDraftScope()
@@ -636,7 +639,7 @@ func (p *NativePage) retryWorkspaceConversationOptions() bool {
 		return true
 	}
 	options := hub.CloneComposerDraft(e.local).Options
-	if err := p.Service.ValidateTarget(options.Target); err != nil {
+	if err := p.api().ValidateTarget(options.Target); err != nil {
 		p.problem = err.Error()
 		return true
 	}
@@ -652,14 +655,14 @@ func (p *NativePage) retryWorkspaceConversationOptions() bool {
 	go func() {
 		var err error
 		if hub.RouteKey(current) != hub.RouteKey(options.Target) {
-			_, err = p.Service.SwitchTarget(p.ctx, id, options.Target, "Retry explicit worktree first-Send selection")
+			_, err = p.api().SwitchTarget(p.ctx, id, options.Target, "Retry explicit worktree first-Send selection")
 		}
 		// A tier choice ends Plan, so it is saved first; Plan keeps the tier.
 		if err == nil {
-			err = p.Service.SetPermissionPolicy(p.ctx, id, options.PermissionPolicy, options.PermissionPolicy == hub.PermissionFull)
+			err = p.api().SetPermissionPolicy(p.ctx, id, options.PermissionPolicy, options.PermissionPolicy == hub.PermissionFull)
 		}
 		if err == nil {
-			err = p.Service.SetPlanMode(p.ctx, id, options.PlanMode)
+			err = p.api().SetPlanMode(p.ctx, id, options.PlanMode)
 		}
 		p.dispatch(func() {
 			p.busy = false

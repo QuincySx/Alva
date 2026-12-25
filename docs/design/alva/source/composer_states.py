@@ -107,10 +107,10 @@ def definitions():
         text('Prompt', '说明你要完成的事，@ 引用文件或伙伴', 'subtitle', 'secondary', lineHeight=ref('line.reading')),
         # Shared initial reserve: about two reading lines; text remains content sized.
         box('Space', width='fill', height=12),
-        row('Controls', [icon_button('Attach', 'Plus'), permission, box('ControlSpace', width='fill', height=1), model,
+        row('Controls', [dict(icon_button('Attach', 'Plus', color='accent'), fill=ref('color.accentSoft')), permission, box('ControlSpace', width='fill', height=1), model,
             instance('Voice', 'VoiceInput', {'State': 'Idle'}, width='hug', height=ref('control.height')),
             send]),
-    ], width='fill', height='hug', fill=ref('color.subtle'), stroke=ref('color.border'), **block('composer'))
+    ], width='fill', height='hug', **block('composer'))
     states = ['Idle', 'Focus', 'Ready', 'Attaching', 'Submitting', 'Running', 'Waiting', 'Stopping', 'Stopped', 'Complete', 'Failed', 'Recording', 'Transcribing', 'Disabled']
     rules = [
         {'when': {'State': 'Focus'}, 'set': {'Editor.stroke': {'color': ref('color.accent'), 'width': ref('border.focus')}}},
@@ -139,10 +139,16 @@ def definitions():
         if props:
             send_states[rule['when']['State']] = props['State']
     for state, send_state in send_states.items():
-        disabled = send_state == 'Disabled'
+        if send_state == 'Disabled':
+            fill, glyph = 'accentSoft', 'accent'
+        elif state in ('Ready', 'Failed'):
+            fill, glyph = 'brand', 'onBrand'
+        else:
+            fill, glyph = 'text', 'surface'
         rules.append({'when': {'State': state}, 'set': {
-            'Send.fill': ref('color.surface' if disabled else 'color.text'),
-            'Send.stroke': ref('color.border' if disabled else 'color.text'),
+            'Send.fill': ref('color.' + fill),
+            'Send.stroke': ref('color.' + fill),
+            'Send.Icon.Glyph.color': ref('color.' + glyph),
         }})
     definitions.append(component('Composer', box('Composer', [
         instance('Status', 'RunStatus', {'State': 'Working'}, width='fill', height='hug', visible=False), editor,

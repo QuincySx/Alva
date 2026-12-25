@@ -22,11 +22,11 @@ type workspaceLayoutPersistence struct {
 // Render observes committed state only. Pending local gestures retain ownership
 // until their own receipt; another window's theme save never overwrites them.
 func (p *NativePage) observeWorkspaceLayoutPreferences() {
-	if p.Service.Preferences == nil {
+	if p.api().Preferences() == nil {
 		return
 	}
 	s := &p.layoutPersistence
-	v := p.Service.Preferences.Snapshot()
+	v := p.api().Preferences().Snapshot()
 	if !s.loaded || v.Revision != s.revision {
 		s.loaded, s.revision = true, v.Revision
 		p.projectWorkspaceLayoutPreferences(v, s.saved)
@@ -49,7 +49,7 @@ func (p *NativePage) projectWorkspaceLayoutPreferences(value hub.Preferences, ve
 func (p *NativePage) flushWorkspaceLayoutPreferences(force bool) {
 	p.observeWorkspaceLayoutPreferences()
 	s := &p.layoutPersistence
-	if p.Service.Preferences == nil || p.ctx.Err() != nil || s.saving || p.layout.changed == s.saved {
+	if p.api().Preferences() == nil || p.ctx.Err() != nil || s.saving || p.layout.changed == s.saved {
 		return
 	}
 	if p.layout.changed != s.observed {
@@ -60,7 +60,7 @@ func (p *NativePage) flushWorkspaceLayoutPreferences(force bool) {
 	}
 	version := p.layout.changed
 	width, collapsed := int(math.Round(float64(p.layout.sidebarWidth))), p.layout.sidebarCollapsed
-	service := p.Service.Preferences
+	service := p.api().Preferences()
 	base := service.Snapshot()
 	update := hub.PreferenceUpdate{ExpectedRevision: base.Revision}
 	if p.layout.widthChanged > s.saved {
@@ -110,7 +110,7 @@ func (p *NativePage) guardWorkspaceLayoutClose(event *mygo.CloseEvent) bool {
 		s.closeRequested = false
 		return false
 	}
-	if p.Service.Preferences == nil || p.layout.changed == s.saved && !s.saving {
+	if p.api().Preferences() == nil || p.layout.changed == s.saved && !s.saving {
 		return false
 	}
 	// A settled failure is visible and retains the local preference. It must

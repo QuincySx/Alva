@@ -43,7 +43,7 @@ func (p *NativePage) sessionRunning(session hub.Session) bool {
 
 func (p *NativePage) loadPinnedSessions() {
 	go func() {
-		pinned, err := p.Service.Conversations.NavigationPinned(p.ctx)
+		pinned, err := p.api().Conversations().NavigationPinned(p.ctx)
 		p.dispatch(func() {
 			if err != nil {
 				p.problem = err.Error()
@@ -80,7 +80,7 @@ func (p *NativePage) submitSessionRename() {
 	}
 	o.working = true
 	go func() {
-		err := p.Service.Conversations.Rename(p.ctx, id, text)
+		err := p.api().Conversations().Rename(p.ctx, id, text)
 		p.dispatch(func() {
 			o.working = false
 			if err != nil {
@@ -104,7 +104,7 @@ func (p *NativePage) toggleSessionPinned(session hub.Session) {
 	}
 	o.working = true
 	go func() {
-		err := p.Service.Conversations.SetPinned(p.ctx, session.ID, !session.Pinned)
+		err := p.api().Conversations().SetPinned(p.ctx, session.ID, !session.Pinned)
 		p.dispatch(func() {
 			o.working = false
 			if err != nil {
@@ -145,7 +145,7 @@ func (p *NativePage) confirmSessionDelete() {
 	id := o.deleteID
 	o.working = true
 	go func() {
-		err := p.Service.Conversations.Delete(p.ctx, id)
+		err := p.api().Conversations().Delete(p.ctx, id)
 		p.dispatch(func() {
 			o.working = false
 			if err != nil {
@@ -263,7 +263,7 @@ func (p *NativePage) continueStopped() {
 	p.generation++
 	p.busy, p.chat.Busy = true, true
 	go func() {
-		_, err := p.Service.Turns.Continue(p.ctx, id)
+		_, err := p.api().Turns().Continue(p.ctx, id)
 		p.dispatch(func() {
 			p.busy, p.chat.Busy = false, false
 			if p.selected != id {

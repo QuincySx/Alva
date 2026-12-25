@@ -50,13 +50,13 @@ func (p *NativePage) pollEngineInteractions() {
 		v.items, v.problem, v.current = nil, "", true
 		return
 	}
-	if v.session == "" || v.branch == "" || v.polling || len(v.submitting) > 0 || p.Service == nil {
+	if v.session == "" || v.branch == "" || v.polling || len(v.submitting) > 0 || p.api().Operations == nil {
 		return
 	}
 	id, branch, generation, epoch := v.session, v.branch, v.generation, v.epoch
 	v.polling = true
 	go func() {
-		items, err := p.Service.PendingEngineInteractions(p.ctx, id)
+		items, err := p.api().PendingEngineInteractions(p.ctx, id)
 		p.dispatch(func() {
 			v := p.prepareEngineInteractionScope()
 			if v.session != id || v.branch != branch || v.generation != generation || v.epoch != epoch {
@@ -140,9 +140,9 @@ func (p *NativePage) submitEngineInteraction(item product.EngineInteraction, all
 	go func() {
 		var err error
 		if answer == nil {
-			err = p.Service.RespondEnginePermission(p.ctx, id, item.Handle, allow)
+			err = p.api().RespondEnginePermission(p.ctx, id, item.Handle, allow)
 		} else {
-			err = p.Service.RespondEngineUserInput(p.ctx, id, item.Handle, *answer)
+			err = p.api().RespondEngineUserInput(p.ctx, id, item.Handle, *answer)
 		}
 		p.dispatch(func() {
 			v := p.prepareEngineInteractionScope()

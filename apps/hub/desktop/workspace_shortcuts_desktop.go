@@ -1,0 +1,117 @@
+//go:build desktop
+
+package hubdesktop
+
+import (
+	"github.com/QuincySx/Alva/apps/hub/workbench"
+	"github.com/egoist/mygo/ui"
+)
+
+func shortcutGlyph(path string) *ui.SVG {
+	return ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="` + path + `"/></svg>`))
+}
+
+var (
+	chatShortcut  = shortcutGlyph("M5 3H19Q22 3 22 6V15Q22 18 19 18H8L3 22V6Q3 3 5 3Z M9 11H16 M12.5 7.5V14.5")
+	shellShortcut = shortcutGlyph("M5 3H19Q22 3 22 6V18Q22 21 19 21H5Q2 21 2 18V6Q2 3 5 3Z M6 8L9 11L6 14 M12 14H17")
+	splitShortcut = shortcutGlyph("M8 4H5Q2 4 2 7V17Q2 20 5 20H8 M16 4H19Q22 4 22 7V17Q22 20 19 20H16 M12 3V21")
+)
+
+func (p *NativePage) toggleTerminalSplit() {
+	g := p.currentGroup()
+	if g == nil || len(g.tabs) == 0 {
+		p.launchTerminal(workbench.CLILaunch{})
+		g = p.currentGroup()
+		if g == nil || g.active == nil {
+			return
+		}
+	}
+	if g.active == nil {
+		g.selectTab(g.tabs[len(g.tabs)-1])
+	}
+	g.active.takeFocus = true
+	if g.side != 0 {
+		g.side = 0
+	} else {
+		g.side = 1
+	}
+}
+
+// Keep the same targets across GUI and terminal surfaces. An open
+// popover or split stays identifiable after the pointer moves away.
+func shortcutButton(c *ui.Context, key, label, hint string, icon *ui.SVG, terminal, disabled, active bool) ui.Element {
+	b := ui.ButtonBase(c.Key(key)).Label(label).Tooltip(hint).Size(workspaceIconControlSize, workspaceIconControlSize).Shrink(0).Padding(0).Radius(7).AlignItems(ui.Center).Justify(ui.Center).Disabled(disabled)
+	t := c.Theme()
+	fg, ink, hover, press := t.TextMuted, t.Text, t.SurfaceHover, t.SurfacePressed
+
+	switch {
+	case disabled:
+	case b.Pressed():
+		b.Background(press)
+		fg = ink
+	case active:
+		b.Background(workspacePalette(c).selection)
+		fg = t.Accent
+		if terminal {
+			b.Background(press)
+		}
+	case b.Hovered() || b.FocusVisible():
+		b.Background(hover)
+		fg = ink
+	}
+	b.Children(func() { ui.Icon(c, icon).Size(workspaceIconSize, workspaceIconSize).TextColor(fg) })
+	return b
+}
+
+// Conversation controls belong to the GUI pane. Only the rightmost pane
+// shows the shared workspace actions.
+func (p *NativePage) workspaceShortcuts(c *ui.Context, terminal, split bool) {
+	shared := true
+	if g := p.currentGroup(); !terminal && split && g != nil && g.side > 0 {
+		shared = false
+	}
+	conversation := !terminal && p.selected != "" && !p.subagentViewing()
+	if !shared && !conversation {
+		return
+	}
+	w, _ := c.Size()
+	busy := p.busy || p.workspaces.loading
+	hint := "向右拆分  ⌘D"
+	if split {
+		hint = "合并标签页"
+	}
+	ui.Row(c.Key("workspace-shortcuts")).Label("Workspace shortcuts").FillWidth().Height(34).Shrink(0).AlignItems(ui.Center).Justify(ui.End).Padding(0, 8).Children(func() {
+		if conversation {
+			p.buildWorkspaceViewSwitch(c)
+			p.conversationActionsButton(c)
+			if shared {
+				ui.Box(c).Width(1).Height(14).Margin(0, 5).Background(c.Theme().Border)
+			}
+		}
+		if !shared {
+			return
+		}
+		p.agentHandoff(c, terminal)
+		label, tip, blocked, run := p.continueAction(terminal)
+		shortcutButton(c, "shell", label, tip, shellShortcut, terminal, blocked || !localTerminalSupported, false).OnClick(run)
+		splitActive := split
+		splitAction := p.toggleTerminalSplit
+		if terminal && !split {
+			g := p.currentGroup()
+			if len(g.displayed()) > 1 {
+				splitActive = true
+				hint = "合并终端"
+				splitAction = func() { g.panes = nil; g.active.takeFocus = true }
+			} else {
+				splitAction = func() { p.splitShell(g, false) }
+			}
+		}
+		if !splitActive && w < 790 {
+			hint = "拉宽窗口后可分栏"
+		}
+		shortcutButton(c, "split", "Toggle workspace split", hint, splitShortcut, terminal, busy || !splitActive && w < 790 || !localTerminalSupported, splitActive).OnClick(splitAction)
+		d := p.displayFor(terminal)
+		anchor := shortcutButton(c, "settings", "Workspace shortcut settings", "显示设置", workspaceIcon("settings"), terminal, false, d.open).OnClick(func() { d.open = !d.open })
+		p.displayMenu(c, anchor, terminal)
+	})
+}

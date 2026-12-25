@@ -37,8 +37,8 @@ type LocalEngine struct {
 	// reads it; Alva checks that it exists.
 	ConfigDirectory     string `json:"config_directory,omitempty"`
 	Transport           string `json:"transport"`
-	CodexSandbox        string   `json:"codex_sandbox,omitempty"`
-	CodexApprovalPolicy string   `json:"codex_approval_policy,omitempty"`
+	CodexSandbox        string `json:"codex_sandbox,omitempty"`
+	CodexApprovalPolicy string `json:"codex_approval_policy,omitempty"`
 	// Models are optional explicit model IDs offered beside engine-default.
 	Models    []string `json:"models,omitempty"`
 	EnabledAt int64    `json:"enabled_at"`
@@ -114,6 +114,7 @@ type LocalEnginesStore interface {
 // EngineSpec describes one engine at the product boundary. Executable adapters
 // and probing are installed by the host. The first transport is the local default.
 type EngineSpec struct {
+	Interactive, Standalone  bool
 	ID, Name, Brand          string
 	Binary, ProfileDirectory string
 	NPMPackage               string

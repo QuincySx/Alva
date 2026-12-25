@@ -177,7 +177,7 @@ func (p *NativePage) refreshSubagentConversation() {
 
 // loadSubagentConversation locates the child (once) and reads its tail.
 func (p *NativePage) loadSubagentConversation(conversation *workspaceSubagentConversation) {
-	if p.Service.SubagentTranscripts == nil {
+	if p.api().SubagentTranscripts() == nil {
 		conversation.problem = "子会话读取服务不可用。"
 		return
 	}
@@ -193,11 +193,11 @@ func (p *NativePage) loadSubagentConversation(conversation *workspaceSubagentCon
 	go func() {
 		var err error
 		if !located {
-			target, err = p.Service.SubagentTranscripts.Locate(p.ctx, parent, row, near)
+			target, err = p.api().SubagentTranscripts().Locate(p.ctx, parent, row, near)
 		}
 		var chunk product.TranscriptChunk
 		if err == nil {
-			chunk, err = p.Service.SubagentTranscripts.Tail(p.ctx, target)
+			chunk, err = p.api().SubagentTranscripts().Tail(p.ctx, target)
 		}
 		p.dispatch(func() {
 			if p.subagentConversation(key) != conversation || conversation.epoch != epoch {
@@ -238,7 +238,7 @@ func (p *NativePage) subagentConversationOlder(conversation *workspaceSubagentCo
 	conversation.epoch++
 	epoch, key, target, before := conversation.epoch, conversation.key, conversation.target, w.First()
 	go func() {
-		chunk, err := p.Service.SubagentTranscripts.Older(p.ctx, target, before)
+		chunk, err := p.api().SubagentTranscripts().Older(p.ctx, target, before)
 		p.dispatch(func() {
 			if p.subagentConversation(key) != conversation || conversation.epoch != epoch {
 				return
@@ -258,7 +258,7 @@ func (p *NativePage) subagentConversationOlder(conversation *workspaceSubagentCo
 // subagentFollow claims the shown child's newer read for this poll: on entry
 // and while the child runs, never for a window whose newest end was trimmed.
 func (p *NativePage) subagentFollow() (workspaceSubagentFollow, bool) {
-	if !p.subagentViewing() || p.Service.SubagentTranscripts == nil {
+	if !p.subagentViewing() || p.api().SubagentTranscripts() == nil {
 		return workspaceSubagentFollow{}, false
 	}
 	conversation := p.subagentConversation(p.subagents.view)

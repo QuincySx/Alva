@@ -131,3 +131,33 @@ func TestPreferenceDefaultModelIsSparseValidatedAndClearable(t *testing.T) {
 		t.Fatal("explicit automatic choice did not clear only the default", cleared, err)
 	}
 }
+
+func TestTerminalThemeSparseUpdate(t *testing.T) {
+	p := hub.DefaultPreferences()
+	for _, id := range hub.PreferenceChoices().TerminalThemes {
+		next, err := p.Apply(hub.PreferenceUpdate{ExpectedRevision: p.Revision, TerminalTheme: &id})
+		if err != nil || next.TerminalTheme != id || next.Theme != p.Theme {
+			t.Fatal(next, err)
+		}
+		p = next
+	}
+	invalid := "custom"
+	if _, err := p.Apply(hub.PreferenceUpdate{ExpectedRevision: p.Revision, TerminalTheme: &invalid}); !errors.Is(err, hub.ErrInvalidPreferences) {
+		t.Fatal(err)
+	}
+}
+
+func TestCodeThemeSparseUpdate(t *testing.T) {
+	p := hub.DefaultPreferences()
+	for _, id := range hub.PreferenceChoices().CodeThemes {
+		next, err := p.Apply(hub.PreferenceUpdate{ExpectedRevision: p.Revision, CodeTheme: &id})
+		if err != nil || next.CodeTheme != id || next.Theme != p.Theme || next.TerminalTheme != p.TerminalTheme {
+			t.Fatal(next, err)
+		}
+		p = next
+	}
+	invalid := "custom"
+	if _, err := p.Apply(hub.PreferenceUpdate{ExpectedRevision: p.Revision, CodeTheme: &invalid}); !errors.Is(err, hub.ErrInvalidPreferences) {
+		t.Fatal(err)
+	}
+}

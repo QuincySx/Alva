@@ -2,6 +2,7 @@ package host
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"io"
@@ -108,23 +109,41 @@ func (s *scriptState) writeFile(raw string, data []byte, appendMode bool) (int, 
 		return 0, scriptIO(err)
 	}
 	flags := os.O_WRONLY | os.O_CREATE
+	name := rel
 	if appendMode {
 		flags |= os.O_APPEND
 	} else {
-		flags |= os.O_TRUNC
+		if old, e := m.root.Lstat(rel); e == nil && !old.Mode().IsRegular() || e != nil && !errors.Is(e, fs.ErrNotExist) {
+			return 0, errors.New("replacement requires a regular file")
+		}
+		name = filepath.Join(filepath.Dir(rel), ".alva-"+rand.Text())
+		flags |= os.O_EXCL
 	}
-	f, err := nativeOpen(m.root, rel, flags, 0600, false)
+	f, err := nativeOpen(m.root, name, flags, 0600, true)
 	if err != nil {
 		return 0, scriptIO(err)
 	}
+	if !appendMode {
+		defer func() {
+			if name != "" {
+				_ = m.root.Remove(name)
+			}
+		}()
+	}
 	info, err := f.Stat()
-	if err != nil || !info.Mode().IsRegular() || info.Size()+size > maxFileBytes {
+	if err != nil || !info.Mode().IsRegular() || !singleLink(f, info) || info.Size() > maxFileBytes-size {
 		f.Close()
 		return 0, errors.New("script write requires a bounded regular file")
 	}
 	n, err := f.Write(data)
 	committed = int64(n)
 	err = errors.Join(err, f.Sync(), f.Close())
+	if err == nil && !appendMode {
+		err = m.root.Rename(name, rel)
+		if err == nil {
+			name = ""
+		}
+	}
 	return n, scriptIO(err)
 }
 func scriptMatch(pattern, name string) bool {
@@ -253,6 +272,14 @@ func (s *scriptState) binding(ctx context.Context, op uint32, data []byte) (any,
 	first, err := text(0)
 	if err != nil {
 		return nil, err
+	}
+	// Dedicated tool scripts have no file, fetch or other ambient bindings.
+	// The pinned bridge's unary string slot carries a structured invocation.
+	if s.job.scriptInvoke != nil && op != 11 {
+		if op != 0 || len(args) != 1 || len(first) > 64<<10 {
+			return nil, errors.New("undelegated script operation")
+		}
+		return s.job.scriptInvoke(ctx, []byte(first))
 	}
 	switch op {
 	case 0:

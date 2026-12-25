@@ -67,11 +67,8 @@ func (a *Application) installExternal(ctx context.Context, openBindings Bindings
 	}
 	if entry.resolveConnection == nil {
 		vendor := entry.Vendor
+		connections := a.deps.Connections
 		entry.resolveConnection = func(ctx context.Context, req engine.Request) (map[string]string, []string, error) {
-			var connections *product.ConnectionsService
-			if a.Service != nil {
-				connections = a.Service.Connections
-			}
 			return resolveExternalConnectionEnv(ctx, connections, vendor, req)
 		}
 	}

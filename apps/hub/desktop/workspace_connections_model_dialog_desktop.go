@@ -24,6 +24,7 @@ type connectionModelDialog struct {
 	open, add bool
 	base      hub.ModelConnection
 	// modelID is the edited model's exact identity (42); empty when adding (43).
+	advanced      bool
 	modelID       string
 	id, name, ctx string
 	protocol      string
@@ -152,11 +153,14 @@ func (d *connectionModelDialog) model() (hub.ConnectionModel, bool) {
 func (p *NativePage) saveConnectionModelDialog() {
 	v := &p.connections
 	d := &v.modelDialog
-	if p.Service.Connections == nil || !d.open || v.saving || v.loading || d.missing || d.reloadInProgress {
+	if p.api().Connections() == nil || !d.open || v.saving || v.loading || d.missing || d.reloadInProgress {
 		return
 	}
 	model, valid := d.model()
 	if !valid {
+		if d.ctxProblem != "" || d.endpointProblem != "" {
+			d.advanced = true
+		}
 		return
 	}
 	base := d.base
@@ -174,7 +178,7 @@ func (p *NativePage) saveConnectionModelDialog() {
 	}
 	v.saving, d.problem, d.conflict = true, "", false
 	go func() {
-		_, err := p.Service.Connections.Save(p.ctx, update)
+		_, err := p.api().Connections().Save(p.ctx, update)
 		p.dispatch(func() {
 			v.saving = false
 			if err != nil {
@@ -198,12 +202,12 @@ func (p *NativePage) saveConnectionModelDialog() {
 func (p *NativePage) reloadConnectionModelDialog() {
 	v := &p.connections
 	d := &v.modelDialog
-	if p.Service.Connections == nil || !d.open || v.saving || v.loading {
+	if p.api().Connections() == nil || !d.open || v.saving || v.loading {
 		return
 	}
 	d.reloadInProgress = true
 	go func() {
-		entries, err := p.Service.Connections.Read(p.ctx)
+		entries, err := p.api().Connections().Read(p.ctx)
 		p.dispatch(func() {
 			d.reloadInProgress = false
 			if !d.open {
@@ -261,6 +265,9 @@ func (p *NativePage) buildConnectionModelDialog(c *ui.Context) {
 		action, actionLabel, saveHelp = "添加到连接", "Add model to connection", ""
 	}
 	props := kit.DialogProps{Label: label, Width: 720, DismissLocked: v.saving, OnDismiss: p.closeConnectionModelDialog}
+	if d.add && !d.advanced {
+		props.Width = 560
+	}
 	props.Header = func() {
 		closeDialog := p.closeConnectionModelDialog
 		if v.saving {
@@ -297,7 +304,7 @@ func (p *NativePage) buildConnectionModelDialog(c *ui.Context) {
 				kit.Input(c, &d.id, kit.InputProps{Label: "Model ID", Trailing: icon.Lock, Key: "input"})
 			})
 		}, func() {
-			placeholder := "我的模型"
+			placeholder := "可选，默认使用模型 ID"
 			if !d.add {
 				placeholder = d.modelID
 			}
@@ -305,71 +312,80 @@ func (p *NativePage) buildConnectionModelDialog(c *ui.Context) {
 				kit.Input(c, &d.name, kit.InputProps{Label: "Model display name", Placeholder: placeholder, Key: "input"}).OnChange(func() { d.nameProblem = "" })
 			})
 		})
-		connectionModelDialogColumns(c, "limits", func() {
-			if d.catalogContext > 0 {
-				stated := strconv.Itoa(d.catalogContext)
-				kit.Field(c, kit.FieldProps{Title: "Context 上限 · token", Hint: "模型目录已声明，优先于手填。", ReadOnly: true, Key: "model-context"}, func() {
-					kit.Input(c, &stated, kit.InputProps{Label: "Model context window", Key: "input"})
-				})
-				return
+		if d.add {
+			glyph := "chevron-right"
+			if d.advanced {
+				glyph = "chevron-down"
 			}
-			kit.Field(c, kit.FieldProps{Title: "Context 上限 · token", Error: d.ctxProblem, Disabled: busy, Key: "model-context"}, func() {
-				kit.Input(c, &d.ctx, kit.InputProps{Label: "Model context window", Placeholder: "未声明", Key: "input"}).OnChange(func() { d.ctxProblem = "" })
-			})
-		}, func() {
-			kit.Field(c, kit.FieldProps{Title: "模型启用", Disabled: busy, Key: "model-visibility"}, func() {
-				stateText := "已停用"
-				if d.enabled {
-					stateText = "已启用"
-				}
-				ui.Row(c).FillWidth().Height(32).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
-					kit.Text(c, stateText, kit.TextProps{Tone: kit.ToneSecondary, Key: "state"})
-					kit.Switch(c, &d.enabled, "Model visibility", kit.SwitchProps{Disabled: busy, Key: "switch"})
-				})
-			})
-		})
-		if price := formatModelPriceCompact(d.promptPrice, d.completionPrice); price != "" {
-			kit.Text(c, "参考单价："+price+"（由模型目录提供）", kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, Key: "price"})
+			workspaceControlIconButton(c, "model-advanced", "高级设置", glyph, "ghost", busy).Label("Advanced model settings").Expanded(d.advanced).OnClick(func() { d.advanced = !d.advanced })
 		}
-		ui.Column(c.Key("routing")).FillWidth().Gap(12).Children(func() {
-			kit.Text(c, "接口协议与路由", kit.TextProps{Role: kit.RoleSubtitle, Strong: true, Key: "title"})
-			previewModel := hub.ConnectionModel{ID: d.id, Protocol: d.protocol}
-			if previewModel.ID == "" {
-				previewModel.ID = d.modelID
-			}
-			if previewModel.ID == "" {
-				previewModel.ID = "{model}"
-			}
-			_, derivedEndpoint := d.base.ResolveModelEndpoint(previewModel)
-			connectionModelDialogColumns(c, "protocol-fields", func() {
-				protocolOpts := []kit.Option[string]{
-					{Value: "", Label: "继承连接默认（" + connectionProtocolLabel(d.base.Protocol) + "）"},
+		if !d.add || d.advanced {
+			connectionModelDialogColumns(c, "limits", func() {
+				if d.catalogContext > 0 {
+					stated := strconv.Itoa(d.catalogContext)
+					kit.Field(c, kit.FieldProps{Title: "Context 上限 · token", Hint: "模型目录已声明，优先于手填。", ReadOnly: true, Key: "model-context"}, func() {
+						kit.Input(c, &stated, kit.InputProps{Label: "Model context window", Key: "input"})
+					})
+					return
 				}
-				for _, proto := range connectionProtocols {
-					protocolOpts = append(protocolOpts, kit.Option[string]{Value: proto.id, Label: proto.label})
-				}
-				kit.Field(c, kit.FieldProps{Title: "API 协议", Disabled: busy, Key: "model-protocol"}, func() {
-					kit.Select(c, &d.protocol, protocolOpts, kit.SelectProps{Label: "Model API protocol", Disabled: busy, Key: "select"})
+				kit.Field(c, kit.FieldProps{Title: "Context 上限 · token", Error: d.ctxProblem, Disabled: busy, Key: "model-context"}, func() {
+					kit.Input(c, &d.ctx, kit.InputProps{Label: "Model context window", Placeholder: "未声明", Key: "input"}).OnChange(func() { d.ctxProblem = "" })
 				})
 			}, func() {
-				placeholder := derivedEndpoint
-				if placeholder == "" {
-					placeholder = "留空按连接地址自动派生"
-				}
-				kit.Field(c, kit.FieldProps{Title: "自定义请求地址（可选）", Error: d.endpointProblem, Disabled: busy, Key: "model-endpoint"}, func() {
-					kit.Input(c, &d.endpoint, kit.InputProps{Label: "Model custom endpoint", Placeholder: placeholder, Key: "input"}).OnChange(func() { d.endpointProblem = "" })
+				kit.Field(c, kit.FieldProps{Title: "模型启用", Disabled: busy, Key: "model-visibility"}, func() {
+					stateText := "已停用"
+					if d.enabled {
+						stateText = "已启用"
+					}
+					ui.Row(c).FillWidth().Height(32).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
+						kit.Text(c, stateText, kit.TextProps{Tone: kit.ToneSecondary, Key: "state"})
+						kit.Switch(c, &d.enabled, "Model visibility", kit.SwitchProps{Disabled: busy, Key: "switch"})
+					})
 				})
 			})
-		})
-		ui.Column(c.Key("capabilities")).FillWidth().Gap(12).Children(func() {
-			kit.Text(c, "能力声明", kit.TextProps{Role: kit.RoleSubtitle, Strong: true, Key: "title"})
-			connectionModelDialogColumns(c, "fields", func() {
-				kit.SettingRow(c, kit.SettingRowProps{Title: "视觉输入", Description: "按服务说明填写。", Key: "vision"}, func() {
-					kit.Switch(c, &d.image, "Model image input", kit.SwitchProps{Disabled: busy, Key: "switch"})
+			if price := formatModelPriceCompact(d.promptPrice, d.completionPrice); price != "" {
+				kit.Text(c, "参考单价："+price+"（由模型目录提供）", kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, Key: "price"})
+			}
+			ui.Column(c.Key("routing")).FillWidth().Gap(12).Children(func() {
+				kit.Text(c, "接口协议与路由", kit.TextProps{Role: kit.RoleSubtitle, Strong: true, Key: "title"})
+				previewModel := hub.ConnectionModel{ID: d.id, Protocol: d.protocol}
+				if previewModel.ID == "" {
+					previewModel.ID = d.modelID
+				}
+				if previewModel.ID == "" {
+					previewModel.ID = "{model}"
+				}
+				_, derivedEndpoint := d.base.ResolveModelEndpoint(previewModel)
+				connectionModelDialogColumns(c, "protocol-fields", func() {
+					protocolOpts := []kit.Option[string]{
+						{Value: "", Label: "继承连接默认（" + connectionProtocolLabel(d.base.Protocol) + "）"},
+					}
+					for _, proto := range connectionProtocols {
+						protocolOpts = append(protocolOpts, kit.Option[string]{Value: proto.id, Label: proto.label})
+					}
+					kit.Field(c, kit.FieldProps{Title: "API 协议", Disabled: busy, Key: "model-protocol"}, func() {
+						kit.Select(c, &d.protocol, protocolOpts, kit.SelectProps{Label: "Model API protocol", Disabled: busy, Key: "select"})
+					})
+				}, func() {
+					placeholder := derivedEndpoint
+					if placeholder == "" {
+						placeholder = "留空按连接地址自动派生"
+					}
+					kit.Field(c, kit.FieldProps{Title: "自定义请求地址（可选）", Error: d.endpointProblem, Disabled: busy, Key: "model-endpoint"}, func() {
+						kit.Input(c, &d.endpoint, kit.InputProps{Label: "Model custom endpoint", Placeholder: placeholder, Key: "input"}).OnChange(func() { d.endpointProblem = "" })
+					})
 				})
-				kit.Divider(c, false)
-			}, func() {})
-		})
+			})
+			ui.Column(c.Key("capabilities")).FillWidth().Gap(12).Children(func() {
+				kit.Text(c, "能力声明", kit.TextProps{Role: kit.RoleSubtitle, Strong: true, Key: "title"})
+				connectionModelDialogColumns(c, "fields", func() {
+					kit.SettingRow(c, kit.SettingRowProps{Title: "视觉输入", Description: "按服务说明填写。", Key: "vision"}, func() {
+						kit.Switch(c, &d.image, "Model image input", kit.SwitchProps{Disabled: busy, Key: "switch"})
+					})
+					kit.Divider(c, false)
+				}, func() {})
+			})
+		}
 		if d.problem != "" {
 			tone := kit.ToneDanger
 			if d.conflict {

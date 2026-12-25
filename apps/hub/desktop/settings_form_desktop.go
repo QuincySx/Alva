@@ -211,14 +211,14 @@ func (p *NativePage) ensureSettingsForm(init func(*NativePage)) {
 
 func (p *NativePage) loadSettingsForm() {
 	f := &p.settingsForm
-	if p.Service.Settings == nil {
+	if p.api().Settings() == nil {
 		f.problem = "当前程序没有提供设置服务。"
 		return
 	}
 	f.loading = true
 	epoch, pane, session, generation, scope := f.epoch, f.pane, f.session, f.generation, f.scope
 	go func() {
-		view, err := p.Service.Settings.Load(p.ctx, scope)
+		view, err := p.api().Settings().Load(p.ctx, scope)
 		p.dispatch(func() {
 			if f.epoch != epoch || p.pane != pane || p.selected != session || p.generation != generation {
 				return
@@ -252,7 +252,7 @@ func (p *NativePage) acceptSettingsView(view product.SettingsView) {
 // same pane, task, generation and form epoch that issued it.
 func (p *NativePage) runSettings(notice string, keepEditor bool, action func(context.Context, product.SettingsScope) (product.SettingsView, error)) {
 	f := &p.settingsForm
-	if f.saving || f.loading || p.Service.Settings == nil {
+	if f.saving || f.loading || p.api().Settings() == nil {
 		return
 	}
 	f.saving, f.problem, f.notice, f.errors, f.confirm = true, "", "", nil, nil
@@ -289,7 +289,7 @@ func (p *NativePage) runSettings(notice string, keepEditor bool, action func(con
 func (p *NativePage) saveSettingsSection(section string, desired hub.Capabilities, keepEditor bool) {
 	expected := p.settingsForm.view.Fingerprints[section]
 	p.runSettings("已保存，下一轮生效。", keepEditor, func(ctx context.Context, scope product.SettingsScope) (product.SettingsView, error) {
-		return p.Service.Settings.Save(ctx, scope, section, expected, desired)
+		return p.api().Settings().Save(ctx, scope, section, expected, desired)
 	})
 }
 
@@ -301,7 +301,7 @@ func (p *NativePage) toggleSettingsItem(kind, item, label string, enabled bool) 
 	run := func() {
 		f.busyItem = kind + "\x00" + item
 		p.runSettings("", true, func(ctx context.Context, scope product.SettingsScope) (product.SettingsView, error) {
-			return p.Service.Settings.SetEnabled(ctx, scope, kind, item, enabled)
+			return p.api().Settings().SetEnabled(ctx, scope, kind, item, enabled)
 		})
 	}
 	if !enabled || !current.Host {
@@ -326,7 +326,7 @@ func (p *NativePage) approveSettingsItem(kind, item, label string, approve bool)
 		f.busyItem = kind + "\x00" + item
 		session := f.view.SessionID
 		p.runSettings("", true, func(ctx context.Context, _ product.SettingsScope) (product.SettingsView, error) {
-			return p.Service.Settings.Approve(ctx, session, kind, item, approve)
+			return p.api().Settings().Approve(ctx, session, kind, item, approve)
 		})
 	}
 	if !approve {
@@ -340,7 +340,7 @@ func (p *NativePage) resetSettingsSection(section, description string) {
 	f := &p.settingsForm
 	f.confirm = &settingsConfirm{open: true, key: "reset-" + section, message: description, action: "恢复默认", danger: true, run: func() {
 		p.runSettings("已恢复默认。", false, func(ctx context.Context, scope product.SettingsScope) (product.SettingsView, error) {
-			return p.Service.Settings.Reset(ctx, scope, section)
+			return p.api().Settings().Reset(ctx, scope, section)
 		})
 	}}
 }
@@ -355,7 +355,7 @@ func (p *NativePage) setSettingsOverride(override bool) {
 	}
 	f.confirm = &settingsConfirm{open: true, key: "override", message: message, action: action, danger: !override, run: func() {
 		p.runSettings("", false, func(ctx context.Context, _ product.SettingsScope) (product.SettingsView, error) {
-			return p.Service.Settings.SetOverride(ctx, session, override)
+			return p.api().Settings().SetOverride(ctx, session, override)
 		})
 	}}
 }
@@ -441,7 +441,7 @@ func (p *NativePage) buildSettingsStatus(c *ui.Context) {
 	}
 	if f.problem != "" {
 		kit.Text(c, f.problem, kit.TextProps{Tone: kit.ToneDanger, Key: "settings-problem"}).Role(ui.RoleStatus)
-		if !f.loaded && p.Service.Settings != nil && p.pane != "settings-security" {
+		if !f.loaded && p.api().Settings() != nil && p.pane != "settings-security" {
 			workspaceControlButton(c, "settings-retry", "重试", "secondary", f.loading).Label("Retry reading settings").AlignSelf(ui.Start).OnClick(p.reloadSettingsForm)
 		}
 	}

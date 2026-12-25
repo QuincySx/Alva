@@ -28,7 +28,7 @@ tools/        维护    无窗口检查、原生窗口探针与 macOS 打包安�
 | L4.5 | [integration/](./integration/AGENTS.md) | `integration/engine` 根契约（L4.5）及外部 LLM 协议/Provider/MCP/AEP/引擎适配 |
 | L5 | [harness/](./harness/AGENTS.md) | 默认 Plugin、引用/历史/摘要/子会话政策与可选 `durable/` 等待恢复 |
 | L6/L7 | [apps/](./apps/AGENTS.md) | direct CLI/Desktop、Gateway、共享呈现 `apps/ui`、只读文件浏览 `apps/projectfiles` 与 Hub 产品 |
-| 入口 | [cmd/](./cmd/AGENTS.md) | `alva`、`alva-hub`、`alva-desktop`、`alva-hub-desktop`、`alva-gateway`、`alva-hub-server`、`alva-devtools-mcp`、`alva-worker-wasm` |
+| 入口 | [cmd/](./cmd/AGENTS.md) | `alva`、`alva-hub`、`alva-desktop`、`alva-hub-desktop`、`alva-gateway`、`alva-hub-server`、`alva-relay`、`alva-devtools-mcp`、`alva-worker-wasm` |
 | 平台 | [platform/](./platform/AGENTS.md) | `host` 执行与审批 owner、`system` 底层原语、`storage` 共享契约/实现与 `sandbox`（wazero + QuickJS-NG） |
 
 实际依赖边界由 [boundaries_test.go](./tests/architecture/boundaries_test.go) 守护：SDK 不依赖上层/横向包、kernel 不反向依赖 agent、共享 UI 不依赖产品或执行 owner、存储选型留在外层装配。
@@ -48,6 +48,10 @@ tools/        维护    无窗口检查、原生窗口探针与 macOS 打包安�
 go run -mod=readonly ./cmd/alva --demo --prompt '你好，Alva'
 tools/qa/check.sh ui
 ```
+
+正式版 Hub 桌面需要本机安装 herdr-core（`hc`）。它托管独立的 Hub 进程，可在[关闭桌面后继续运行](./docs/USAGE.md#关闭与恢复工作台)。桌面端可[从模型选择器打开终端](./docs/USAGE.md#从模型选择器打开终端)。GUI 支持多模型。本机 Codex、Claude Code、Pi 和 Antigravity CLI 可直接打开各自的原生 TUI，沿用各自的登录。
+
+已有 herdr 或 herdr-core 终端时，可以[从桌面或 TUI 打开工作台](./docs/USAGE.md#从桌面或终端连接-herdr-工作台)，也可以[部署独立的 Alva Relay](./tools/package/relay/README.md) 从手机浏览器跨网访问指定终端。
 
 常用维护与验收命令见 [AGENTS.md](./AGENTS.md#开发验收与发布)，完整运行、配置、HTTP/CLI、WASM 与数据生命周期说明见 [USAGE.md](./docs/USAGE.md)。
 

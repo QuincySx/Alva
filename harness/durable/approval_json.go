@@ -95,6 +95,23 @@ func approvalSHA256(raw []byte) string {
 	return hex.EncodeToString(hash[:])
 }
 
+// MatchesApprovalInput checks candidate arguments for a read-only preview.
+// It neither grants nor consumes approval. Only a recorded canonical digest
+// permits a reserialized argument object.
+func (r Request) MatchesApprovalInput(nativeID, tool string, input json.RawMessage) bool {
+	if r.Kind != "approval" || len(input) == 0 || validateRequestSource(r) != nil || r.Binding != fingerprint(r.Kind, r.Payload) {
+		return false
+	}
+	var binding approvalBinding
+	if json.Unmarshal(r.Payload, &binding) != nil || binding.SessionID != nativeID || binding.ToolName != tool {
+		return false
+	}
+	if binding.CanonicalArgumentsSHA256 != "" {
+		return canonicalApprovalHash(input) == binding.CanonicalArgumentsSHA256
+	}
+	return approvalSHA256(input) == binding.ArgumentsSHA256
+}
+
 func boundCanonicalApprovalHash(ctx context.Context, r security.ApprovalRequest) string {
 	identity, _ := ctx.Value(jsonApprovalKey{}).(jsonApprovalArguments)
 	if identity.session == r.SessionID && identity.run == r.RunID && identity.call == r.CallID && identity.tool == r.ToolName && identity.raw == r.ArgumentsSHA256 {

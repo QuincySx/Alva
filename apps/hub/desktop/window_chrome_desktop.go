@@ -10,34 +10,27 @@ import (
 
 const (
 	workspaceHeaderHeight   float32 = theme.SizeHeader
-	workspaceHeaderInset    float32 = theme.Space1
-	workspaceHeaderGap      float32 = theme.Space1
-	workspaceTitleBarHeight         = 44
+	workspaceTitleBarHeight         = 40
+	// Move the shared control center one point below the geometric midpoint.
+	workspaceHeaderInset float32 = (workspaceTitleBarHeight-workspaceHeaderHeight)/2 + 1
+	workspaceHeaderGap   float32 = workspaceTitleBarHeight - workspaceHeaderHeight - workspaceHeaderInset
 )
 
 func workspaceWindowOptions(platform string) mygo.WindowOptions {
 	var lights *mygo.Point
 	if platform == "darwin" {
-		// Use TitleBarHidden (without an empty NSToolbar) so macOS fullscreen
-		// reveals only the slim native title strip instead of a tall dark
-		// toolbar slab, while keeping 16pt window corners concentric with
-		// the 14px traffic lights at (16, 15) inside the 44px top band.
-		lights = &mygo.Point{X: 16, Y: 15}
+		// MyGo derives the macOS title bar from the 14pt buttons plus twice Y.
+		lights = &mygo.Point{X: 16, Y: 13}
 	}
 	return mygo.WindowOptions{Title: "Alva", Width: 1240, Height: 850, MinWidth: 960, MinHeight: 680,
 		TitleBarStyle: mygo.TitleBarHidden, TitleBarHeight: workspaceTitleBarHeight, TrafficLightPosition: lights}
 }
 
 func workspaceTopInset(c *ui.Context) float32 {
-	if height := c.TitleBar().Height; height > 0 {
-		return max(0, (max(height, workspaceHeaderHeight)-workspaceHeaderHeight)/2)
-	}
-	return workspaceHeaderInset
+	return max(workspaceHeaderInset, (c.TitleBar().Height-workspaceHeaderHeight)/2)
 }
 
-// B3 places each toolbar and its content surface in the same gapped column.
-// The 8px column gap is therefore the complete space below the header; the
-// native band is already represented by workspaceTopInset, not added twice.
+// Preserve native control clearance when the system reports a taller bar.
 func workspaceColumnToolbar(c *ui.Context, key, label string, left, right float32, content func()) {
 	ui.Column(c).Label(label+" region").FillWidth().Shrink(0).
 		Padding(0, 0, workspaceNativeRightBandGuard(c), 0).Children(func() {
@@ -60,4 +53,3 @@ func workspaceLeftSafeInset(c *ui.Context, windowX float32) float32 {
 func workspaceRightSafeInset(c *ui.Context) float32 {
 	return max(float32(8), c.TitleBar().Right+8-workspaceWindowInset)
 }
-

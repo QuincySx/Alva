@@ -41,9 +41,17 @@ func TestNativeDurableQuestionControlsSurviveReopenAndDoNotGrantPermission(t *te
 				tool, args := "ask_human", string(questionJSON)
 				if n >= 3 {
 					tool, args = "write", `{"files":[{"path":"requires-separate-approval.txt","content":"must not write from an answer"}]}`
+					if kind == "single" {
+						// A top-level path makes the guard summarize just the path.
+						args = `{"path":"requires-separate-approval.txt","content":"must not write from an answer"}`
+					}
 				}
 				delta := map[string]any{"tool_calls": []any{map[string]any{"index": 0, "id": fmt.Sprintf("native-question-call-%d", n), "type": "function", "function": map[string]string{"name": tool, "arguments": args}}}}
-				data, _ := json.Marshal(map[string]any{"choices": []any{map[string]any{"index": 0, "delta": delta, "finish_reason": "tool_calls"}}})
+				finish := "tool_calls"
+				if n >= 5 {
+					delta, finish = map[string]any{"content": "Approval handled."}, "stop"
+				}
+				data, _ := json.Marshal(map[string]any{"choices": []any{map[string]any{"index": 0, "delta": delta, "finish_reason": finish}}})
 				w.Header().Set("Content-Type", "text/event-stream")
 				fmt.Fprintf(w, "data: %s\n\ndata: [DONE]\n\n", data)
 			}))
@@ -174,14 +182,14 @@ func TestNativeDurableQuestionControlsSurviveReopenAndDoNotGrantPermission(t *te
 				tester.Type(" \t ")
 				click("Save clarification")
 				unchanged, err := app.Service.Waits(t.Context(), session.ID)
-				if err != nil || unchanged.Snapshot.Revision != before.Snapshot.Revision || !tester.HasText("Answer cannot be blank.") {
+				if err != nil || unchanged.Snapshot.Revision != before.Snapshot.Revision || !tester.HasText("回答不能为空。") {
 					t.Fatal("blank text was accepted or not explained", unchanged, err)
 				}
 				click("Clarification answer · Saved clarification")
 				tester.Key(ui.Cmd, ui.KeyA)
 				tester.Type(strings.Repeat("<", 3000)) // JSON escaping exceeds 16 KiB even though UTF-8 text does not.
 				click("Save clarification")
-				if !tester.HasText("Answer exceeds the 16 KiB saved JSON limit.") {
+				if !tester.HasText("回答保存后超过 16 KiB，请缩短内容。") {
 					t.Fatal("encoded answer limit was not explained")
 				}
 				click("Clarification answer · Saved clarification")
@@ -258,6 +266,38 @@ func TestNativeDurableQuestionControlsSurviveReopenAndDoNotGrantPermission(t *te
 			}
 			if _, err = os.Stat(filepath.Join(workspace, "requires-separate-approval.txt")); !os.IsNotExist(err) {
 				t.Fatal("a clarification authorized the later write", err)
+			}
+			request := page.wait.View.Snapshot.State.Requests[0]
+			shown := strings.Join(tester.Texts(), "\n")
+			for _, private := range []string{request.ID, request.Binding, turn, "ArgumentsSHA256", "InputSummary", "Waiting Turn ID"} {
+				if strings.Contains(shown, private) {
+					t.Fatal("internal approval metadata exposed", private)
+				}
+			}
+			if !strings.Contains(shown, "requires-separate-approval.txt") || !strings.Contains(shown, "修改文件") {
+				t.Fatal("approval review missing file or effect", shown)
+			}
+			if _, found := tester.Find("Approval input"); !found {
+				t.Fatal("file content preview missing", shown)
+			}
+			if dir := os.Getenv("ALVA_ADE_AUDIT_DIR"); dir != "" && kind == "single" {
+				saveADEAuditShot(t, dir, tester, "wait-approval.png")
+			}
+			allow := kind == "single"
+			if allow {
+				click("允许一次并继续")
+			} else {
+				click("拒绝并继续")
+			}
+			waitNativePage(t, tester, page, func() bool {
+				return page.detail.Session.Status == engine.Succeeded && !app.Runtime.SessionActive(session.ID)
+			})
+			if page.pane != "" || calls.Load() != 5 {
+				t.Fatal("one approval must continue once and return to the conversation", page.pane, calls.Load())
+			}
+			data, err := os.ReadFile(filepath.Join(workspace, "requires-separate-approval.txt"))
+			if allow && (err != nil || string(data) != "must not write from an answer") || !allow && !os.IsNotExist(err) {
+				t.Fatal("file state does not match approval", allow, string(data), err)
 			}
 		})
 	}

@@ -47,7 +47,7 @@ func (p *NativePage) bindWorkspaceGitPinnedPanel() workspacePanel {
 
 func (p *NativePage) openWorkspaceGitPinned(request hub.GitDiffRequest) {
 	scope := p.workspaceResourceEntryScope()
-	if scope.branch == "" || p.Service.GitReview == nil || !p.workspaceGitVisible() {
+	if scope.branch == "" || p.api().GitReview() == nil || !p.workspaceGitVisible() {
 		return
 	}
 	p.openWorkspaceResource(hub.WorkspaceTab{Kind: "git-diff", BranchID: scope.branch, Title: toolSearchQuery(filepath.Base(request.Path)), GitDiff: &request})
@@ -93,7 +93,7 @@ func (p *NativePage) observeWorkspaceGitPinned() {
 	// The read keeps its slot until the service returns, even after cancel.
 	read := newWorkspaceFileGitRead(p.ctx)
 	s.read = read
-	service := p.Service.GitReview
+	service := p.api().GitReview()
 	go func() {
 		diff, images, err := readWorkspaceGitComparison(read.ctx, service, selection.session, selection.request, nil)
 		if err == nil {
@@ -142,14 +142,14 @@ func (p *NativePage) buildWorkspaceGitPinned(c *ui.Context, tab *hub.WorkspaceTa
 			}
 		})
 		switch {
-		case p.Service.GitReview == nil:
+		case p.api().GitReview() == nil:
 			workspaceFileDiffNote(c, "Git 访问未启用", kit.ToneSecondary)
 		case p.detail.Session.ID == p.selected && !filepath.IsAbs(p.detail.Session.Workspace):
 			workspaceFileDiffNote(c, "任务没有项目目录", kit.ToneSecondary)
 		case !ready:
-			buildWorkspaceGitDiffContent(c, hub.GitFileDiff{}, nil, nil, nil, true, "")
+			p.buildWorkspaceGitDiffContent(c, hub.GitFileDiff{}, nil, nil, nil, true, "")
 		default:
-			buildWorkspaceGitDiffContent(c, s.diff, s.view, &s.hunkCount, s.images, false, s.problem)
+			p.buildWorkspaceGitDiffContent(c, s.diff, s.view, &s.hunkCount, s.images, false, s.problem)
 		}
 	})
 }

@@ -35,6 +35,7 @@ type DirectoryEntry struct {
 // has more than DirectoryReadLimit names and only that many were
 // read and sorted.
 type DirectoryListing struct {
+	Revision  string
 	Path      string
 	Entries   []DirectoryEntry
 	Truncated bool
@@ -58,52 +59,87 @@ func skippedDirectory(name string) string {
 	return ""
 }
 
-// sortDirectory orders a level as mojian's explorer does: folders
-// first, each group by case-insensitive name, then by the bytes.
-func sortDirectory(entries []DirectoryEntry) {
-	sort.SliceStable(entries, func(i, j int) bool {
-		a, b := entries[i], entries[j]
-		if a.Directory != b.Directory {
-			return a.Directory
-		}
-		if la, lb := strings.ToLower(a.Name), strings.ToLower(b.Name); la != lb {
-			return la < lb
-		}
-		return a.Name < b.Name
-	})
+// Keep each folded key alongside its entry through swaps. Re-folding both
+// names in each comparison is particularly expensive for mixed-case trees.
+type directoryOrder struct {
+	entries []DirectoryEntry
+	keys    []string
 }
 
-// List returns one level of dir, or of the project's root when dir is ".".
-// It reads at most DirectoryReadLimit+1 names and types.
-func (b *Browser) List(ctx context.Context, dir string) (DirectoryListing, error) {
-	var result DirectoryListing
+func (d directoryOrder) Len() int { return len(d.entries) }
+func (d directoryOrder) Swap(i, j int) {
+	d.keys[i], d.keys[j] = d.keys[j], d.keys[i]
+	d.entries[i], d.entries[j] = d.entries[j], d.entries[i]
+}
+func (d directoryOrder) Less(i, j int) bool {
+	a, b := d.entries[i], d.entries[j]
+	if a.Directory != b.Directory {
+		return a.Directory
+	}
+	if d.keys[i] != d.keys[j] {
+		return d.keys[i] < d.keys[j]
+	}
+	return a.Name < b.Name
+}
+
+func sortDirectory(entries []DirectoryEntry) {
+	if len(entries) < 2 {
+		return
+	}
+	keys := make([]string, len(entries))
+	for i := range entries {
+		keys[i] = strings.ToLower(entries[i].Name)
+	}
+	sort.Stable(directoryOrder{entries, keys})
+}
+
+// DirectoryRevision checks a single directory without enumerating its children.
+// The token signals a possible change; it never authorizes access.
+func (b *Browser) DirectoryRevision(ctx context.Context, dir string) (string, error) {
 	if dir != "." && !projectpath.Valid(dir) {
-		return result, errors.New("canonical project-relative folder path required")
+		return "", errors.New("canonical project-relative folder path required")
 	}
 	if err := b.checkRoot(ctx); err != nil {
-		return result, err
+		return "", err
 	}
 	if _, err := b.guard.CheckPath(ctx, dir, abi.AccessRead); err != nil {
-		return result, err
+		return "", err
 	}
 	// Reject links at every component, including a link used as an ancestor.
 	// os.Root confines traversal but intentionally permits links within it.
 	for at := dir; at != "."; at = path.Dir(at) {
 		part, err := b.root.Lstat(filepath.FromSlash(at))
 		if err != nil {
-			return result, err
+			return "", err
 		}
 		if part.Mode()&os.ModeSymlink != 0 || skippedDirectory(path.Base(at)) != "" {
-			return result, ErrChanged
+			return "", ErrChanged
 		}
 	}
 	info, err := b.root.Lstat(filepath.FromSlash(dir))
 	if err != nil {
-		return result, err
+		return "", err
 	}
 	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 || dir != "." && skippedDirectory(path.Base(dir)) != "" {
-		return result, ErrChanged
+		return "", ErrChanged
 	}
+	return Revision(dir, info), nil
+}
+
+// List reads one guarded level in display order.
+func (b *Browser) List(ctx context.Context, dir string) (DirectoryListing, error) {
+	return b.ListProgress(ctx, dir, 0, nil)
+}
+
+// ListProgress optionally publishes the first sorted, checked rows before
+// inspecting the rest. No unchecked names are exposed to the callback.
+func (b *Browser) ListProgress(ctx context.Context, dir string, first int, emit func(DirectoryListing)) (DirectoryListing, error) {
+	var result DirectoryListing
+	revision, err := b.DirectoryRevision(ctx, dir)
+	if err != nil {
+		return result, err
+	}
+	result.Revision = revision
 	file, err := b.root.Open(filepath.FromSlash(dir))
 	if err != nil {
 		return result, err
@@ -138,7 +174,16 @@ func (b *Browser) List(ctx context.Context, dir string) (DirectoryListing, error
 			entry.Unavailable = "特殊文件"
 		case entry.Name != name.Name() || !projectpath.Valid(entry.Path):
 			entry.Unavailable = "名称无法读取"
-		default:
+		}
+		result.Entries = append(result.Entries, entry)
+	}
+	sortDirectory(result.Entries)
+	for i := range result.Entries {
+		if err := ctx.Err(); err != nil {
+			return DirectoryListing{}, err
+		}
+		entry := &result.Entries[i]
+		if entry.Unavailable == "" {
 			if _, err := b.guard.CheckPath(ctx, entry.Path, abi.AccessRead); err != nil {
 				if ctx.Err() != nil {
 					return DirectoryListing{}, ctx.Err()
@@ -149,9 +194,15 @@ func (b *Browser) List(ctx context.Context, dir string) (DirectoryListing, error
 				entry.Skipped = entry.Unavailable != ""
 			}
 		}
-		result.Entries = append(result.Entries, entry)
+		if emit != nil && i+1 == first && first < len(result.Entries) {
+			if err := b.checkRoot(ctx); err != nil {
+				return DirectoryListing{}, err
+			}
+			part := result
+			part.Entries = result.Entries[:first:first]
+			emit(part)
+		}
 	}
-	sortDirectory(result.Entries)
 	if err := b.checkRoot(ctx); err != nil {
 		return DirectoryListing{}, err
 	}

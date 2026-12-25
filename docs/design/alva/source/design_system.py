@@ -25,13 +25,16 @@ def token_definitions():
         out.append(dict(name='ui.'+name,type=kind,value=value,**({'values':overrides} if overrides else {}),
             **({'description':description} if description else {})))
     pairs={
-        'canvas':('#F3F4F7','#14161B'),'surface':('#FFFFFF','#1C1F26'),
+        'canvas':('#E3E7F7','#111420'),'surface':('#FFFFFF','#1C1F26'),
         'subtle':('#F5F6F8','#252932'),
-        'hover':('#E9EBF0','#2C313C'),'sidebar':('#F3F4F7','#181B21'),
-        'text':('#272A34','#EAECF3'),'secondary':('#626B7A','#A6ADBA'),
+        'hover':('#E9EBF0','#2C313C'),'sidebar':('#EFF1FC','#20263B'),
+        'composerSurface':('#FFFFFF','#2C303B'),'composerBorder':('#CACFE6','#50566C'),
+        'text':('#272A34','#EAECF3'),'secondary':('#525D7D','#B0B9CE'),
         'border':('#E2E5EB','#303640'),
-        'accent':('#6555CD','#AAA1FF'),'onAccent':('#FFFFFF','#231F46'),
-        'accentSoft':('#EFEDF9','#2C2945'),'unread':('#2A78D6','#3987E5'),
+        'accent':('#4D5CCE','#BAC2FF'),'onAccent':('#FFFFFF','#212557'),
+        'accentSoft':('#E2E8FF','#353F79'),
+        'brand':('#5654D8','#7974F0'),'onBrand':('#FFFFFF','#FFFFFF'),
+        'unread':('#2A78D6','#3987E5'),
         'controlBorder':('#818B9C','#7F8999'),
         'success':('#32704F','#A0CDB3'),
         'successBg':('#EDF4EE','#29392F'),'warning':('#856029','#E4C596'),
@@ -48,7 +51,9 @@ def token_definitions():
     for key,val in [('regular',400),('strong',600)]:add('font.weight.'+key,'font-weight',val)
     for key,val in [('normal',1.5),('reading',1.6)]:add('line.'+key,'number',val)
     for key,val in [('1',4),('2',8),('3',12),('4',16),('6',24),('8',32)]:add('space.'+key,'spacing',val)
-    for key,val in [('small',4),('ctrl',8),('card',16),('pill',99)]:add('radius.'+key,'border-radius',val)
+    add('space.sidebarX','spacing',9)
+    add('space.sidebarY','spacing',10)
+    for key,val in [('small',4),('ctrl',8),('pane',14),('card',16),('composer',18),('pill',99)]:add('radius.'+key,'border-radius',val)
     add('border.focus','stroke-width',2)
     add('control.height','sizing',32)
     add('control.icon','sizing',28)
@@ -63,6 +68,8 @@ def token_definitions():
     add('size.panelHeader','sizing',52)
     add('shadow.popup','shadow',{'offsetX':0,'offsetY':8,'blur':30,'spread':-6,'color':'#2026351A'},
         {'offsetX':0,'offsetY':8,'blur':30,'spread':-6,'color':'#00000066'})
+    add('shadow.composer','shadow',{'offsetX':0,'offsetY':4,'blur':18,'spread':-4,'color':'#39419921'},
+        {'offsetX':0,'offsetY':4,'blur':20,'spread':-4,'color':'#00000048'})
     add('motion.normal','number',160,description='One transition duration in milliseconds; reduced motion disables decorative transitions in the implementation.')
     add('motion.spinner','number',840,description='One linear revolution in milliseconds while busy; reduced motion uses a static indicator and text.')
     add('motion.reduced','boolean',False)
@@ -79,7 +86,8 @@ BLOCKS={
     'form':dict(gap=ref('space.4')),
     'interaction':dict(padding=ref('space.3'),gap=ref('space.2'),radius=ref('radius.card')),
     'dialog':dict(padding=ref('space.6'),gap=ref('space.4'),radius=ref('radius.card')),
-    'composer':dict(padding=ref('space.2'),gap=ref('space.2'),radius=ref('radius.card')),
+    'composer':dict(padding=ref('space.2'),gap=ref('space.2'),radius=ref('radius.composer'),
+        fill=ref('color.composerSurface'),stroke=ref('color.composerBorder'),shadow=ref('shadow.composer')),
     'popover':dict(padding=ref('space.2'),gap=ref('space.1'),radius=ref('radius.card'),
         fill=ref('color.surface'),stroke=ref('color.border'),shadow=ref('shadow.popup')),
 }
@@ -154,8 +162,10 @@ def button(name,label,kind='Secondary',state='Default',symbol=None,content=None,
     return instance(name,'Button',{'Kind':kind,'State':state,'Content':content},texts={'Label':label},sets=sets,**(dict(width=height if content=='Icon' else 'hug',height=height)|extra))
 
 
-def icon_button(name,symbol='Plus',state='Default'):
-    return instance(name,'IconButton',{'State':state},sets={'Icon.props':{'Name':symbol}},width=ref('control.icon'),height=ref('control.icon'))
+def icon_button(name,symbol='Plus',state='Default',color=None):
+    sets={'Icon.props':{'Name':symbol}}
+    if color:sets['Icon.Glyph.color']=ref('color.'+color)
+    return instance(name,'IconButton',{'State':state},sets=sets,width=ref('control.icon'),height=ref('control.icon'))
 
 
 def badge(name,label,tone='Neutral',**extra):
@@ -620,7 +630,7 @@ def definitions():
             fill=ref('color.accentSoft' if selected else 'color.transparent'),radius=ref('radius.ctrl'))
     defs.append(component('Sidebar',box('Sidebar',[
         row('Brand',[box('NativeSafeArea',width=50,height=28),box('TopSpacer',width='fill',height=1),
-            icon_button('Search','Search'),icon_button('NewTask','Plus'),icon_button('SidebarToggle','PanelLeft')],
+            icon_button('Search','Search'),icon_button('NewTask','Plus',color='accent'),icon_button('SidebarToggle','PanelLeft')],
             height=ref('size.header'),padding=[0,ref('space.2')],gap=ref('space.1')),
         box('SidebarSurface',[
             nav('Partners','伙伴与群聊','Users'),nav('Automations','自动化','Calendar'),
@@ -643,8 +653,8 @@ def definitions():
             row('Footer',[box('Owner',[icon('Icon','User',color='accent')],width=28,height=28,align='center',justify='center',
                 fill=ref('color.accentSoft'),radius=ref('radius.pill')),
                 text('OwnerName','本地工作台'),icon_button('OpenSettings','Settings')],height=36,padding=4)
-        ],width='fill',height='fill',padding=ref('space.2'),gap=2,fill=ref('color.subtle'),
-            stroke=ref('color.border'),radius=ref('radius.card'))
+        ],width='fill',height='fill',padding=[ref('space.sidebarY'),ref('space.sidebarX')],gap=2,
+            fill=ref('color.sidebar'),stroke=ref('color.border'),radius=ref('radius.pane'))
     ],width=ref('size.sidebar'),height=960,padding=0,gap=ref('space.2'),fill=ref('color.transparent')),
         {'Area':['Work','Partners','Settings','New']},[
             {'when':{'Area':'Partners'},'set':{'LoginWorktreeRow.fill':ref('color.transparent'),'LoginSessionPrimary.props':{'State':'Default','Depth':'Grandchild'},'LoginWorktree.props':{'State':'Default','Depth':'Child'},'Partners.props':{'State':'Selected','Depth':'Root'}}},

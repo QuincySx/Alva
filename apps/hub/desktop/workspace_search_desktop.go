@@ -188,7 +188,7 @@ func (p *NativePage) loadWorkspaceSearchTarget(target workspacePageRequest[hub.S
 	v.request = workspacePageTarget(cursor, target.back, query)
 	v.loading, v.problem = true, ""
 	// A fresh query (not a title page step) also reads its first message page.
-	search := p.Service.Search
+	search := p.api().Search()
 	withMessages := search != nil && query != "" && cursor == (hub.SessionCursor{}) && len(target.back) == 0
 	// request fires after the cancel and epoch settle so the initial read, a
 	// pager step and an explicit retry all report the same epoch they carry.
@@ -198,7 +198,7 @@ func (p *NativePage) loadWorkspaceSearchTarget(target workspacePageRequest[hub.S
 		defer cancel()
 		trace.log("store-start", "cancelled_at_start", ctx.Err() != nil)
 		storeStarted := time.Now()
-		page, err := p.Service.Conversations.Page(ctx, query, cursor, workspaceSearchPageSize)
+		page, err := p.api().Conversations().Page(ctx, query, cursor, workspaceSearchPageSize)
 		trace.log("store-done", "store_ms", time.Since(storeStarted).Milliseconds(),
 			"err", err != nil, "result_count", len(page.Sessions))
 		var archived map[string]bool
@@ -359,8 +359,8 @@ func (p *NativePage) buildWorkspaceSearch(c *ui.Context) {
 				ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, v.problem).Label("Saved session search error").Grow(1).MinWidth(0).
 						FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.Danger)
-					workspaceControlButton(c, "session-search-retry", "重试", "danger", v.request.query != v.query).
-						Label("Retry saved session search").OnClick(p.retryWorkspaceSearch)
+					workspaceRetry(c, "session-search-retry", "重试", v.request.query != v.query, p.retryWorkspaceSearch).
+						Label("Retry saved session search")
 				})
 			case !valid:
 				// Typed but uncommitted text has no result set yet; the visible

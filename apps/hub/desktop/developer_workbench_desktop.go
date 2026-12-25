@@ -74,7 +74,7 @@ func (p *NativePage) openDeveloperWorkbench() {
 	if w.busy || p.window == nil && w.open == nil {
 		return
 	}
-	directory := p.Service.DataDirectory
+	directory := p.api().DataDirectory()
 	p.launchDeveloperWorkbench("无法准备 HTML 工作台", false, func() (string, error) {
 		return workbench.Bundled(directory)
 	})

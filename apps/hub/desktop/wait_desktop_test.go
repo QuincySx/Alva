@@ -9,7 +9,9 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -20,6 +22,7 @@ import (
 	"github.com/QuincySx/Alva/harness/durable"
 	"github.com/QuincySx/Alva/integration/engine"
 	"github.com/QuincySx/Alva/integration/llm/provider"
+	"github.com/QuincySx/Alva/sdk/kernel/abi"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -211,6 +214,8 @@ func TestNativeWaitWidgetsSaveWithoutExecutingAndExplicitlyContinue(t *testing.T
 		t.Fatal(err)
 	}
 	settlePage(t, tester, page)
+	click("Review abandonment")
+	tester.Frame()
 	click("Abandon reviewed checkpoint")
 	if calls.Load() != 3 || page.wait.View.Snapshot.State.Status != durable.Waiting {
 		t.Fatal("unconfirmed abandonment changed facts")
@@ -254,5 +259,131 @@ func TestWaitObservationRetainsOnlyTheSameUnresolvedBinding(t *testing.T) {
 	page.applyWaitView(updated)
 	if len(page.wait.Answers) != 0 {
 		t.Fatal("draft followed a different binding", page.wait)
+	}
+}
+
+func TestWaitApprovalContinuationRequiresSameSingleDecision(t *testing.T) {
+	answer := product.WaitResolution{
+		Target:    product.WaitTarget{BranchID: "branch", TurnID: "turn", Revision: 42},
+		RequestID: "reviewed", Binding: "exact", Result: json.RawMessage(`{"allow":true}`),
+	}
+	original := durable.Request{Kind: "approval", ID: answer.RequestID, Binding: answer.Binding, Result: answer.Result}
+	view := product.WaitView{CanResume: true, BranchID: "branch", TurnID: "turn", Snapshot: durable.Snapshot{
+		Revision: 50, State: durable.State{Requests: []durable.Request{original}},
+	}}
+	if !sameResolvedApproval(view, answer) {
+		t.Fatal("journal sequence need not be consecutive")
+	}
+	for name, change := range map[string]func(*product.WaitView){
+		"blocked":           func(v *product.WaitView) { v.CanResume = false },
+		"other branch":      func(v *product.WaitView) { v.BranchID = "other" },
+		"other turn":        func(v *product.WaitView) { v.TurnID = "other" },
+		"old":               func(v *product.WaitView) { v.Snapshot.Revision = 42 },
+		"another request":   func(v *product.WaitView) { v.Snapshot.State.Requests[0].ID = "other" },
+		"other binding":     func(v *product.WaitView) { v.Snapshot.State.Requests[0].Binding = "other" },
+		"opposite decision": func(v *product.WaitView) { v.Snapshot.State.Requests[0].Result = json.RawMessage(`{"allow":false}`) },
+		"multiple": func(v *product.WaitView) {
+			v.Snapshot.State.Requests = append(v.Snapshot.State.Requests, durable.Request{Kind: "external"})
+		},
+	} {
+		v := view
+		v.Snapshot.State.Requests = []durable.Request{original}
+		change(&v)
+		if sameResolvedApproval(v, answer) {
+			t.Error("continued", name)
+		}
+	}
+}
+
+func TestWaitWritePreviewUsesOnlyMatchingBatch(t *testing.T) {
+	claims := []abi.ResourceClaim{{Resource: "a.txt", Access: abi.AccessWrite}, {Resource: "b.txt", Access: abi.AccessWrite}}
+	summary := `{"files":[{"path":"a.txt","content":"first file"},{"path":"b.txt","edits":[{"old":"before","new":"after","all":true}]}]}`
+	shown := waitWritePreview(summary, claims)
+	for _, expected := range []string{"a.txt", "first file", "b.txt", "全部替换", "− before", "+ after"} {
+		if !strings.Contains(shown, expected) {
+			t.Fatal("missing edit detail", expected, shown)
+		}
+	}
+	claims[1].Resource = "different.txt"
+	if strings.Contains(waitWritePreview(summary, claims), "first file") {
+		t.Fatal("mismatched preview presented as the requested edit")
+	}
+}
+
+func TestWaitWritePreviewSingleFile(t *testing.T) {
+	claims := []abi.ResourceClaim{{Resource: "a.txt", Access: abi.AccessWrite}}
+	if got := waitWritePreview(`{"path":"a.txt","content":"hello"}`, claims); got != "写入内容\nhello" {
+		t.Fatal("missing write content", got)
+	}
+	if got := waitWritePreview(`{"path":"a.txt","edits":[{"old":"old","new":"new"}]}`, claims); got != "替换\n− old\n+ new" {
+		t.Fatal("missing edit preview", got)
+	}
+	for _, input := range []string{
+		`{"path":"b.txt","content":"different"}`,
+		`{"path":"a.txt","content":"different","edits":[{"old":"x","new":"y"}]}`,
+		`{"path":"a.txt","content":"different`,
+	} {
+		if strings.Contains(waitWritePreview(input, claims), "different") {
+			t.Fatal("presented an inconsistent or incomplete preview")
+		}
+	}
+}
+
+func TestWaitApprovalReviewKeepsAllPathsAndDecisionsReachable(t *testing.T) {
+	service, _ := fixture(t)
+	p := NewNativePage(service)
+	detail := waitApproval{ToolName: "write", Effect: abi.Effect{Kind: abi.EffectWrite}}
+	for i := 1; i <= 32; i++ {
+		detail.Effect.Resources = append(detail.Effect.Resources, abi.ResourceClaim{Access: abi.AccessWrite, Resource: fmt.Sprintf("reports/file-%02d.txt", i)})
+	}
+	payload, err := json.Marshal(detail)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := durable.Request{ID: "test", Kind: "approval", Payload: payload, ExpiresAt: time.Now().Add(time.Hour)}
+	v := product.WaitView{Supported: true, Enabled: true, Status: engine.Waiting, TurnID: "turn", Snapshot: durable.Snapshot{Revision: 2, State: durable.State{Status: durable.Waiting, Requests: []durable.Request{r}}}}
+	p.applyWaitView(v)
+	x := ui.NewTester(func(c *ui.Context) { ui.Column(c).Fill().Padding(12).Children(func() { p.buildWaits(c) }) }, 460, 480)
+	x.Frame()
+	if dir := os.Getenv("ALVA_ADE_AUDIT_DIR"); dir != "" {
+		saveADEAuditShot(t, dir, x, "wait-approval-narrow.png")
+	}
+	body, ok := x.Find("Approval details")
+	if !ok || body.H <= 0 || !x.HasText("共 32 项") {
+		t.Fatal("missing approval detail viewport")
+	}
+	for _, key := range []string{"允许一次并继续", "拒绝并继续"} {
+		button, found := x.Find(key)
+		if !found || button.Y < body.Y+body.H || button.Y+button.H > 480 || button.X+button.W > 460 {
+			t.Fatal("decision not reachable", key, button, body)
+		}
+	}
+	x.Scroll(body.X+30, body.Y+30, 0, 1600)
+	x.Frame()
+	tail, found := x.Find("写入  reports/file-32.txt")
+	if !found || tail.Y < body.Y || tail.Y+tail.H > body.Y+body.H {
+		t.Fatal("last file not reviewable", tail, body)
+	}
+	v.Snapshot.Revision++
+	v.Snapshot.State.Requests[0].Result = json.RawMessage(`{"allow":false}`)
+	p.applyWaitView(v)
+	x.Frame()
+	if !x.HasText("已拒绝") || strings.Contains(strings.Join(x.Texts(), "\n"), "allow") {
+		t.Fatal("stored decision rendered as protocol data")
+	}
+}
+
+func TestWaitApprovalDisclosesShellImpactAndTruncation(t *testing.T) {
+	// The security guard cuts at a UTF-8 boundary before appending "...".
+	detail := waitApproval{ToolName: "execute_shell", InputSummary: "echo " + strings.Repeat("x", 4085) + "...", Effect: abi.Effect{Kind: abi.EffectUnknown}}
+	x := ui.NewTester(func(c *ui.Context) { ui.Column(c).Fill().Children(func() { detail.buildDetails(c) }) }, 500, 420)
+	x.Frame()
+	if !x.HasText("命令将在本机运行，可能修改文件或访问网络。") || !x.HasText("操作摘要可能不完整。") {
+		t.Fatal("shell risk or omitted command tail not disclosed")
+	}
+	detail = waitApproval{ToolName: "other", InputSummary: "summary", Effect: abi.Effect{Kind: abi.EffectUnknown, Description: "impact on remote files"}}
+	x.Frame()
+	if !x.HasText(detail.Effect.Description) || x.HasText("操作摘要可能不完整。") {
+		t.Fatal("declared effect hidden behind a summary")
 	}
 }

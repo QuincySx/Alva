@@ -235,4 +235,54 @@ func TestHelpExitsBeforeStartup(t *testing.T) {
 	if err := run(t.Context(), []string{"--help"}, nil, io.Discard, &usage); err != nil || usage.Len() == 0 {
 		t.Fatalf("help returned err=%v, usage bytes=%d", err, usage.Len())
 	}
+	text := usage.String()
+	if !strings.Contains(text, "without --workspace-host") || !strings.Contains(text, "disables saved local engines") {
+		t.Fatalf("misleading --demo help text: %s", text)
+	}
+}
+
+func TestWorkspaceHostModePolicy(t *testing.T) {
+	token, err := loopback.NewToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	secrets, _ := json.Marshal(map[string]string{"token": token})
+	for _, tc := range []struct {
+		name     string
+		args     []string
+		wantDemo string
+	}{
+		{name: "connections-only", args: []string{"--workspace-host"}, wantDemo: "demo=false"},
+		{name: "demo", args: []string{"--workspace-host", "--demo"}, wantDemo: "demo=true"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			output := &startupWriter{ready: make(chan string, 1)}
+			done := make(chan error, 1)
+			args := append([]string{"--data-dir", filepath.Join(t.TempDir(), "data"), "--secrets-stdin"}, tc.args...)
+			go func() {
+				done <- run(ctx, args, bytes.NewReader(secrets), output, io.Discard)
+			}()
+			select {
+			case line := <-output.ready:
+				if !strings.Contains(line, tc.wantDemo) {
+					t.Fatalf("startup line %q missing %q", line, tc.wantDemo)
+				}
+			case err := <-done:
+				t.Fatalf("early exit: %v", err)
+			case <-time.After(5 * time.Second):
+				t.Fatal("server did not become ready")
+			}
+			cancel()
+			select {
+			case err := <-done:
+				if err != nil {
+					t.Fatal(err)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("server did not shut down")
+			}
+		})
+	}
 }

@@ -40,6 +40,7 @@ func htmlReply(sources ...string) string {
 // fakeHTMLPreviews records every open and close in order and how many pages
 // were alive at once; it never creates a WebView.
 type fakeHTMLPreviews struct {
+	patches   []string
 	mu        sync.Mutex
 	events    []string
 	documents []string
@@ -79,10 +80,16 @@ func (f *fakeHTMLPreviews) log() []string {
 // reports it under the pointer, but there is no page behind it.
 func (p *fakeHTMLPage) view() ui.NativeWebView { return (*mygo.WebView)(nil) }
 
-func (p *fakeHTMLPage) contentHeight(context.Context) (float64, error) {
+func (p *fakeHTMLPage) patch(_ context.Context, s string) bool {
 	p.owner.mu.Lock()
 	defer p.owner.mu.Unlock()
-	return p.owner.height, nil
+	p.owner.patches = append(p.owner.patches, s)
+	return true
+}
+func (p *fakeHTMLPage) measure(context.Context) (float64, string, error) {
+	p.owner.mu.Lock()
+	defer p.owner.mu.Unlock()
+	return p.owner.height, "", nil
 }
 
 func (p *fakeHTMLPage) snapshot() ([]byte, error) {

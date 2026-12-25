@@ -494,7 +494,13 @@ func (s *ConnectionsService) ContextWindow(target hub.Target) int {
 // routes, including user-enabled local engines and compatible external-engine
 // routes over saved API connections.
 func (s *HubService) AvailableTargets() []hub.Target {
-	out := append([]hub.Target(nil), s.Targets...)
+	return s.RoutesWithBase(s.Targets)
+}
+
+// RoutesWithBase adds the currently committed accounts to the caller's
+// immutable program routes, preserving the original billing target.
+func (s *HubService) RoutesWithBase(base []hub.Target) []hub.Target {
+	out := append([]hub.Target(nil), base...)
 	var connTargets []hub.Target
 	if s.Connections != nil {
 		connTargets = s.Connections.Targets()

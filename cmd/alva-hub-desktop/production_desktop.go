@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"github.com/QuincySx/Alva/apps/hub/workbench/relay"
 	"io"
 
 	"github.com/QuincySx/Alva/apps/debug"
@@ -27,8 +28,8 @@ const productionDesktop = true
 
 func prepareDataDirectory(directory string) (string, error) { return directory, nil }
 func validateMode(bool) error                               { return nil }
-func runDesktop(service *product.HubService, diagnostics *debug.Server) error {
-	return hubdesktop.RunDiagnosed(service, diagnostics, nil)
+func runDesktop(service *product.HubService, diagnostics *debug.Server, config relay.Config) error {
+	return hubdesktop.RunWorkspace(service, diagnostics, config)
 }
 
 // showStartupFailure runs the native application only long enough to show

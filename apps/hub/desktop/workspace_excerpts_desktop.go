@@ -52,7 +52,7 @@ func (p *NativePage) buildWorkspaceExcerptButton(c *ui.Context, label string, ca
 			if scope.Kind != "session" || scope.ID != observed.ID {
 				return hub.ComposerFile{}, product.ErrExcerptScope
 			}
-			return owner.Service.CaptureWorkspaceExcerpt(ctx, observed, excerpt)
+			return owner.api().CaptureWorkspaceExcerpt(ctx, observed, excerpt)
 		}, captureExcerpt)
 	}})
 }

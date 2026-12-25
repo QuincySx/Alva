@@ -106,21 +106,20 @@ func resolveExternalConnectionEnv(ctx context.Context, connections *product.Conn
 		if base != "" {
 			env["OPENAI_BASE_URL"] = base
 		}
-		if key != "" {
-			env["OPENAI_API_KEY"] = key
-		}
+		env["OPENAI_API_KEY"] = key
 	case "anthropic":
 		base := strings.TrimSuffix(strings.TrimSuffix(endpoint, "/v1/messages"), "/messages")
 		if base != "" {
 			env["ANTHROPIC_BASE_URL"] = base
 		}
-		if key != "" {
-			env["ANTHROPIC_API_KEY"] = key
-		}
+		env["ANTHROPIC_API_KEY"] = key
+		env["ANTHROPIC_AUTH_TOKEN"] = ""
+		env["CLAUDE_CODE_USE_BEDROCK"] = ""
+		env["CLAUDE_CODE_USE_VERTEX"] = ""
 	case "gemini":
-		if key != "" {
-			env["GEMINI_API_KEY"] = key
-		}
+		env["GEMINI_API_KEY"] = key
+		env["GOOGLE_GENAI_USE_VERTEXAI"] = ""
+		env["GOOGLE_API_KEY"] = ""
 	default:
 		return nil, nil, errors.New("unsupported connection protocol for external engine")
 	}

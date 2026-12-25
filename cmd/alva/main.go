@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/QuincySx/Alva/apps/developer"
+	"github.com/QuincySx/Alva/cmd/internal/callflags"
 	"github.com/QuincySx/Alva/cmd/internal/cliutil"
 	"github.com/QuincySx/Alva/harness"
 	"github.com/QuincySx/Alva/integration/llm/provider"
@@ -89,8 +90,18 @@ func run(ctx context.Context, args []string, input io.Reader, output, diagnostic
 	plugins.flags(flags)
 	waits.flags(flags)
 	flags.Var(&attachments, "attach", "explicit original file saved as a session reference; requires --data-dir; repeat at most eight times")
+	calls := callflags.Register(flags)
 	if err := flags.Parse(args); err != nil {
 		return cliutil.FlagError(err)
+	}
+	if err := calls.Validate(); err != nil {
+		return err
+	}
+	if (calls.PTC || calls.Format != "") && (!*live || sandbox.kind != "") {
+		return errors.New("tool formats and PTC require native --live")
+	}
+	if calls.PTC && *workspace == "" {
+		return errors.New("--ptc requires --workspace")
 	}
 	if *runTimeout < 0 || (*runTimeout > 0 && sandbox.kind != "") {
 		return errors.New("--run-timeout requires a nonnegative duration and the native runner")
@@ -275,7 +286,11 @@ func run(ctx context.Context, args []string, input io.Reader, output, diagnostic
 		Live                      bool
 		Provider, Endpoint, Model string
 	}{*live, *providerKind, *endpoint, *model})
-	config := cliNativeConfig{RunTimeout: *runTimeout, Model: liveModel, Repository: repository, Native: native, DataDirectory: *dataDir, Workspace: *workspace, Mode: mode, Memory: *persistentMemory, Approval: handler, Durable: waits.enabled || waits.resume, Resume: waits.resume, RouteHash: cliSHA(route), Diagnostics: diagnostics}
+	if calls.PTC || calls.Format != "" {
+		extra, _ := json.Marshal(calls)
+		route = append(route, extra...)
+	}
+	config := cliNativeConfig{Calls: *calls, RunTimeout: *runTimeout, Model: liveModel, Repository: repository, Native: native, DataDirectory: *dataDir, Workspace: *workspace, Mode: mode, Memory: *persistentMemory, Approval: handler, Durable: waits.enabled || waits.resume, Resume: waits.resume, RouteHash: cliSHA(route), Diagnostics: diagnostics}
 	if interactive != nil {
 		config.Questions = interactive
 	}

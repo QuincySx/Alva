@@ -746,8 +746,115 @@ func TestInlineVisualInNativeTranscript(t *testing.T) {
 	if page == nil || ctx.Err() != nil {
 		t.Fatal("completed reply did not present its file")
 	}
-	result, err := page.page.EvalContext(ctx, `(()=>{const old=document.getElementById("old"),fresh=document.getElementById("new");const initial=old.hidden&&!fresh.hidden;document.querySelector('[data-view="old"]').click();const changed=!old.hidden&&fresh.hidden;document.querySelector('[data-view="new"]').click();return initial&&changed&&old.hidden&&!fresh.hidden})()`)
+	result, err := page.page.EvalContext(ctx, `(()=>{const old=document.getElementById("old"),fresh=document.getElementById("new");const initial=old.hidden&&!fresh.hidden;document.querySelector('[data-view="old"]').click();const changed=!old.hidden&&fresh.hidden;document.querySelector('[data-view="new"]').click();document.body.setAttribute("data-alva-draft","采用调整后布局");return initial&&changed&&old.hidden&&!fresh.hidden})()`)
 	if err != nil || result != true {
 		t.Fatal("comparison did not switch in the transcript", result, err)
 	}
+	for ctx.Err() == nil {
+		var offer, draft string
+		mygo.RunOnMain(func() { offer = p.html.offer; draft = p.model.Draft })
+		if draft != "" {
+			t.Fatal("page wrote to composer without native click")
+		}
+		if offer == "采用调整后布局" {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatal("no native action offered")
+}
+
+// Exercise real WebKit under an inactive native window. Only the committed
+// page may execute code. Unfinished elements are replaced in the same page.
+func TestNativeVisualStream(t *testing.T) {
+	if os.Getenv("ALVA_HTML_SPIKE") != "1" {
+		t.Skip("opt-in WebKit acceptance")
+	}
+	const first = `<style>main{height:320px}</style><main id="a">first</main><button id="plain">分析</button><button style="border-radius:17px" id="custom">保存</button><script>window.runs=(window.runs||0)+1</script>`
+	p, _ := tablePage(t, visualStart+first, true, 1100, 810)
+	w := mygo.NewWindow(mygo.WindowOptions{Title: "Alva stream QA", Hidden: true, Opacity: .02, Width: 1100, Height: 810, Content: ui.View(workspaceStaticView(p))})
+	defer w.Destroy()
+	mygo.RunOnMain(func() {
+		p.window = w
+		p.html.open = newMyGoHTMLPreviewOpener(w)
+		w.SetIgnoreMouseEvents(true)
+		w.ShowInactive()
+		w.Invalidate()
+	})
+	defer func() {
+		var done chan struct{}
+		mygo.RunOnMain(func() { p.html.close(); done = p.html.done })
+		if done != nil {
+			select {
+			case <-done:
+			case <-time.After(8 * time.Second):
+				t.Error("worker not stopped")
+			}
+		}
+	}()
+	ctx, cancel := context.WithTimeout(t.Context(), 24*time.Second)
+	defer cancel()
+	wait := func(script string, partial bool) *mygoHTMLPreview {
+		t.Helper()
+		var page *mygoHTMLPreview
+		var problem string
+		var height float32
+		var state htmlLiveState
+		var result any
+		var err error
+		for ctx.Err() == nil {
+			mygo.RunOnMain(func() {
+				w.Invalidate()
+				state = p.html.state
+				problem = p.html.problem
+				height = p.html.height
+				page = nil
+				if partial == (p.html.stream != nil) {
+					page, _ = p.html.page.(*mygoHTMLPreview)
+				}
+			})
+			if problem != "" {
+				t.Fatal(problem)
+			}
+			if page != nil {
+				result, err = page.page.EvalContext(ctx, script)
+				if err == nil && result == true && height >= 320 {
+					return page
+				}
+			}
+			time.Sleep(45 * time.Millisecond)
+		}
+		t.Fatal("visual stream timeout", script, state, height, result, err)
+		return nil
+	}
+	change := func(src string, running bool) {
+		mygo.RunOnMain(func() {
+			replaceTranscript(t, p, chartHistory(p.selected, visualStart+src, running)...)
+			p.applyDetail()
+			w.Invalidate()
+		})
+	}
+	const styled = `document.querySelector("#plain") && getComputedStyle(document.querySelector("#plain")).minHeight==="32px" && getComputedStyle(document.querySelector("#plain")).borderRadius==="8px" && getComputedStyle(document.querySelector("#custom")).borderRadius==="17px" && `
+	a := wait(styled+`document.querySelector("#a")?.textContent==="first" && !window.runs && !document.querySelector("script")`, true)
+	if _, err := a.page.EvalContext(ctx, `window.keep=document.querySelector("#a");true`); err != nil {
+		t.Fatal(err)
+	}
+	const second = first + `<p id="b" onclick="window.clicked=true">second</p>`
+	change(second, true)
+	if b := wait(`document.querySelector("#b")?.textContent==="second" && !document.querySelector("#b").hasAttribute("onclick") && window.keep===document.querySelector("#a") && !window.runs`, true); a != b {
+		t.Fatal("rebuilt webview for delta")
+	}
+	change(second+"\n```", false)
+	final := wait(styled+`window.runs===1 && !!document.querySelector("#b")`, false)
+	if a == final {
+		t.Fatal("final shell reused")
+	}
+	if value, err := final.page.EvalContext(ctx, `(()=>{document.querySelector("#b").click();return window.clicked===true})()`); err != nil || value != true {
+		t.Fatal(value, err)
+	}
+	mygo.RunOnMain(func() {
+		if p.html.stats.opened != 2 || p.html.maxAlive.Load() != 1 || p.html.startingHeight(p.html.liveKey) < 320 {
+			t.Error("cache or lifecycle", p.html.stats, p.html.height)
+		}
+	})
 }

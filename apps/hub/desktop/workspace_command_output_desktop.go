@@ -131,7 +131,7 @@ func (p *NativePage) buildWorkspaceCommandOutput(c *ui.Context, tab *hub.Workspa
 			if r.code == nil {
 				r.code = &editor.State{Buffer: editor.NewBuffer(page.Text()), ReadOnly: true, Label: "命令输出内容", NoActiveLine: true, NoScrollPastEnd: true, SoftWrap: true, LineNumbers: editor.LineNumbersOff, NoFolding: true}
 			}
-			r.code.Theme = workspaceSyntaxTheme(c.Theme())
+			r.code.Theme = p.codeStyle(c)
 			r.code.Font = ui.Font{Family: workspaceCodeFont, Size: theme.FontSizeBody}
 			r.code.LineHeight = theme.LineReading
 			editor.View(c.Key("log"), r.code).FillWidth().MinWidth(0).MinHeight(0).Grow(1)

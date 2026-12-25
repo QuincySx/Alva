@@ -194,3 +194,20 @@ func TestWorkspaceModelOptionsUseSelectedAgentGenerationDeclaration(t *testing.T
 		})
 	}
 }
+
+func TestWorkspaceModelOptionsScopeAndQuickEffort(t *testing.T) {
+	p, v, target := workspaceOptionsFixture(t, 1240, 850)
+	connectionClick(t, v, "Model effort: 高")
+	waitWorkspace(t, p, v, func() bool { return !p.composer.modelPicker.saving })
+	if _, ok := v.Find("Model options effort title"); !ok || !v.HasText("模型默认") {
+		t.Fatal(v.Texts())
+	}
+	saveDefaultModelScreenshot(t, v, "effort.png")
+	v.SetDark(true)
+	saveDefaultModelScreenshot(t, v, "effort-dark.png")
+	p.selected = "unloaded"
+	p.saveWorkspaceInlineEffort(target, "low")
+	if p.composer.modelPicker.saving || p.Service.Connections.ModelPreference(target).Options.Generation.ReasoningEffort != "high" {
+		t.Fatal("unready session wrote model defaults")
+	}
+}

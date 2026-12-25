@@ -78,7 +78,12 @@ rm -rf "$iconset"
 
 licenses="$app/Contents/Resources/Licenses"
 mkdir -p "$licenses"
-cp "$root/LICENSE" "$root/NOTICE" "$root/apps/hub/desktop/internal/mermaid/LICENSE.go-mermaid" "$here/LICENSE.x-image" "$here/LICENSE.go-mp3" "$licenses/"
+cp "$root/LICENSE" "$root/NOTICE" "$root/apps/hub/desktop/internal/mermaid/LICENSE.go-mermaid" \
+  "$root/platform/sandbox/host/scriptwasm/LICENSE.quickjs" \
+  "$root/platform/system/ghosttyvt/LICENSE.ghostty" "$here/LICENSE.x-image" "$here/LICENSE.uniseg" "$here/LICENSE.yamux" "$here/LICENSE.go-mp3" "$licenses/"
+wazero_dir="$(cd "$root" && go list -mod=readonly -m -f '{{.Dir}}' github.com/tetratelabs/wazero)"
+cp "$wazero_dir/LICENSE" "$licenses/LICENSE.wazero"
+cp "$wazero_dir/NOTICE" "$licenses/NOTICE.wazero"
 
 echo "==> Info.plist / launch profile"
 cat > "$app/Contents/Info.plist" <<PLIST

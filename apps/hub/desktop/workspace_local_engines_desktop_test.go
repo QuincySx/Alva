@@ -57,7 +57,7 @@ func (f *uiLocalEngines) install(t *testing.T, s *product.HubService) {
 			}
 			return hub.Target{EngineID: engine.Vendor, ModelID: "engine-default", ProviderID: "engine-default", AccountSource: "explicit CLI configuration sha256:ui", BillingRoute: "external runtime account"}, nil
 		},
-		Supported: []string{"codex", "codex-acp", "claude", "claude-acp", "pi"},
+		Supported: []string{"codex", "codex-acp", "claude", "claude-acp", "pi", "antigravity-cli"},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -459,6 +459,15 @@ func TestConnectionSourcesLocalAgentAccountReusesTheConfirmation(t *testing.T) {
 	tester := openConnectionTestPage(t, p, 960, 680)
 	settleLocalEngines(t, p, tester)
 	connectionClick(t, tester, "添加连接")
+	if _, ok := tester.Find("Local account Codex"); ok {
+		t.Fatal("CLI offered on API tab")
+	}
+	saveConnectionsScreenshotPair(t, tester, "add-api")
+	connectionType(t, tester, "Search connection sources", "DeepSeek")
+	connectionClick(t, tester, "本机 CLI")
+	if _, ok := tester.Find("Add OpenAI connection"); ok {
+		t.Fatal("API offered on CLI tab")
+	}
 	for _, text := range []string{"本机 AI 工具", "Codex", "codex-cli 0.169.0 · /opt/homebrew/bin/codex", "Claude Code", "Pi", "未检测到"} {
 		if !tester.HasText(text) {
 			t.Fatalf("source chooser lacks %q: %q", text, tester.Texts())
@@ -520,6 +529,7 @@ func TestConnectionSourcesLocalAgentAccountReusesTheConfirmation(t *testing.T) {
 	}
 	// The source now reports it as enabled instead of offering it again.
 	connectionClick(t, tester, "添加连接")
+	connectionClick(t, tester, "本机 CLI")
 	tester.Frame()
 	if _, ok := tester.Find("Use local Codex account"); ok || !tester.HasText("已启用") {
 		t.Fatal("enabled CLI offered again in the account source")

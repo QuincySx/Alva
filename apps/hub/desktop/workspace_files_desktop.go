@@ -44,7 +44,22 @@ func (p *NativePage) bindWorkspaceFilesPanel() workspacePanel {
 			{kind: "git-file", reader: true, load: p.loadWorkspaceFilePanel, build: p.buildWorkspaceFilePanel,
 				describe: p.describeWorkspaceFileTab, match: sameWorkspaceFileTab, reopen: reopenWorkspaceGitFileTab},
 		},
-		observe: p.pollWorkspaceFileChanges,
+		observe: func() {
+			p.pollWorkspaceFileChanges()
+			active := p.workspaceActiveFileTree()
+			if p.resources.fileRefresh.fileWatch.stop != nil && p.workspaceVisibleFilePreview() == nil {
+				p.resources.fileRefresh.fileWatch.close()
+			}
+			for _, tree := range p.resources.files {
+				w := &tree.directoryPoll
+				if w.stop != nil && (active != tree || tree.hidden || p.isWorkspaceSettings() || !p.workspaceResourcesVisible()) {
+					w.stopWatch()
+					if w.cancel != nil {
+						w.cancel()
+					}
+				}
+			}
+		},
 		stop: func() {
 			p.stopWorkspaceFiles()
 			p.stopWorkspaceFileChanges()
@@ -52,6 +67,7 @@ func (p *NativePage) bindWorkspaceFilesPanel() workspacePanel {
 		reset: func(bool) {
 			p.resources.files, p.resources.filePages = nil, nil
 			p.resources.fileImage = workspaceFileImage{}
+			p.resources.recentImages = workspaceImageCache{}
 		},
 		forget: func(id string) {
 			p.forgetWorkspaceFiles(id)
@@ -115,6 +131,7 @@ type workspaceFileTree struct {
 	added           []string
 	removed         []string
 	removedChildren map[string]map[string]projectfiles.DirectoryEntry
+	directoryPoll   workspaceDirectoryPoll
 	diskRevision    uint64
 	listedRevision  uint64
 	outline         ui.OutlineState[string]
@@ -133,6 +150,7 @@ type workspaceFileTree struct {
 	notice    string
 	hidden    bool
 	preview   *hub.WorkspaceTab
+	peek      workspaceKeyboardPreview
 	pinSeq    uint64
 	pinCancel context.CancelFunc
 	// Search: the index is built on the first search and kept until refresh.
@@ -142,6 +160,7 @@ type workspaceFileTree struct {
 	indexProblem string
 	indexSeq     uint64
 	indexCancel  context.CancelFunc
+	search       *workspaceSearchJob
 	matches      []projectfiles.FileMatch
 	matched      string
 	matchesStale bool
@@ -169,20 +188,30 @@ func (t *workspaceFileTree) changed(dir string) {
 	if f == nil {
 		return
 	}
-	for _, entry := range f.entries {
-		delete(t.entries, entry.Path)
-	}
+	old := f.entries
 	f.entries = f.listing.Entries
 	if f.loaded {
 		f.entries = projectfiles.MergeDirectoryEntries(f.entries, t.removedChildren[dir])
 	}
-	for _, entry := range f.entries {
+	// Keep common runs intact. Single-file insertions, removals and updates
+	// only touch the affected keys, even in a large sorted directory.
+	added := f.entries
+	for len(old) > 0 && len(added) > 0 && old[0] == added[0] {
+		old, added = old[1:], added[1:]
+	}
+	for len(old) > 0 && len(added) > 0 && old[len(old)-1] == added[len(added)-1] {
+		old, added = old[:len(old)-1], added[:len(added)-1]
+	}
+	for _, entry := range old {
+		delete(t.entries, entry.Path)
+	}
+	for _, entry := range added {
 		t.entries[entry.Path] = entry
 	}
 	switch {
 	case f.problem != "" && !f.loaded:
 		f.rows = []string{workspaceFileRowError + dir}
-	case !f.loaded:
+	case !f.loaded && len(f.entries) == 0:
 		f.rows = []string{workspaceFileRowLoading + dir}
 	case len(f.entries) == 0:
 		f.rows = []string{workspaceFileRowEmpty + dir}
@@ -193,6 +222,8 @@ func (t *workspaceFileTree) changed(dir string) {
 			f.rows = append(f.rows, entry.Path)
 		}
 		switch {
+		case !f.loaded:
+			f.rows = append(f.rows, workspaceFileRowLoading+dir)
 		case shown < len(f.entries):
 			f.rows = append(f.rows, workspaceFileRowMore+dir)
 		case f.listing.Truncated:
@@ -217,7 +248,7 @@ func (t *workspaceFileTree) applyRemovedPaths(removed []string) bool {
 		}
 		t.changed(dir)
 		if folder.missing && t.removedChildren[dir] == nil {
-			delete(t.folders, dir)
+			t.discardFolder(dir)
 			t.outline.Open.Remove(dir)
 		}
 	}
@@ -282,9 +313,22 @@ func (p *NativePage) workspaceFileTree(tab *hub.WorkspaceTab) *workspaceFileTree
 	return t
 }
 
+func (t *workspaceFileTree) discardFolder(dir string) {
+	for _, entry := range t.folders[dir].entries {
+		delete(t.entries, entry.Path)
+	}
+	delete(t.folders, dir)
+}
+
 // stop cancels the tree's reads. A level, refresh or index read stopped
 // before its result counts as never read, and is read again when shown.
 func (t *workspaceFileTree) stop() {
+	t.cancelSearch()
+	t.directoryPoll.stopWatch()
+	if t.directoryPoll.cancel != nil {
+		t.directoryPoll.cancel()
+	}
+	t.peek = workspaceKeyboardPreview{}
 	t.cancelPin()
 	t.openFirst = false
 	for dir, f := range t.folders {
@@ -293,7 +337,7 @@ func (t *workspaceFileTree) stop() {
 			f.loading, f.cancel = false, nil
 			f.seq = 0
 			if !f.loaded && f.problem == "" {
-				delete(t.folders, dir)
+				t.discardFolder(dir)
 			}
 		}
 	}
@@ -352,7 +396,7 @@ func (p *NativePage) ensureWorkspaceFiles(tab *hub.WorkspaceTab) {
 
 // listWorkspaceFolder reads one level of dir off the UI thread.
 func (p *NativePage) listWorkspaceFolder(tabID string, t *workspaceFileTree, dir string) {
-	if p.Service.WorkspaceViews == nil {
+	if p.api().WorkspaceViews() == nil {
 		return
 	}
 	f := t.folders[dir]
@@ -369,7 +413,15 @@ func (p *NativePage) listWorkspaceFolder(tabID string, t *workspaceFileTree, dir
 	t.changed(dir)
 	session, branch := t.session, t.branch
 	go func() {
-		listing, err := p.Service.ListWorkspaceDirectory(ctx, session, branch, dir)
+		listing, err := p.api().ListWorkspaceDirectoryProgress(ctx, session, branch, dir, workspaceFilesStep, func(part projectfiles.DirectoryListing) {
+			p.dispatch(func() {
+				if ctx.Err() != nil || p.resources.files[tabID] != t || t.folders[dir] != f || f.seq != seq || f.loaded {
+					return
+				}
+				f.listing, f.shown = part, workspaceFilesStep
+				t.changed(dir)
+			})
+		})
 		p.dispatch(func() {
 			cancel()
 			if p.resources.files[tabID] != t || t.folders[dir] != f || f.seq != seq {
@@ -381,6 +433,9 @@ func (p *NativePage) listWorkspaceFolder(tabID string, t *workspaceFileTree, dir
 					f.missing = true
 					p.acceptWorkspaceFolder(t, dir, f, projectfiles.DirectoryListing{Path: dir})
 					return
+				}
+				if !f.loaded {
+					f.listing = projectfiles.DirectoryListing{}
 				}
 				f.problem = workspaceFolderProblem(err)
 				t.changed(dir)
@@ -422,7 +477,7 @@ func (p *NativePage) refreshWorkspaceFiles(tabID string, t *workspaceFileTree) {
 }
 
 func (p *NativePage) rereadWorkspaceFiles(tabID string, t *workspaceFileTree) {
-	if p.Service.WorkspaceViews == nil || t.refreshing {
+	if p.api().WorkspaceViews() == nil || t.refreshing {
 		return
 	}
 	for _, f := range t.folders {
@@ -448,7 +503,7 @@ func (p *NativePage) rereadWorkspaceFiles(tabID string, t *workspaceFileTree) {
 		listings := make(map[string]projectfiles.DirectoryListing, len(dirs))
 		problems := make(map[string]error)
 		for _, dir := range dirs {
-			listing, err := p.Service.ListWorkspaceDirectory(ctx, session, branch, dir)
+			listing, err := p.api().ListWorkspaceDirectory(ctx, session, branch, dir)
 			if ctx.Err() != nil {
 				break
 			}
@@ -461,7 +516,7 @@ func (p *NativePage) rereadWorkspaceFiles(tabID string, t *workspaceFileTree) {
 		var index projectfiles.Index
 		var indexErr error
 		if searching && ctx.Err() == nil {
-			index, indexErr = p.Service.WorkspaceFileIndex(ctx, session, branch)
+			index, indexErr = p.api().WorkspaceSearchIndex(ctx, session, branch)
 		}
 		p.dispatch(func() {
 			defer cancel()
@@ -507,7 +562,7 @@ func (p *NativePage) applyWorkspaceRefresh(t *workspaceFileTree, dirs []string, 
 					p.acceptWorkspaceFolder(t, dir, f, projectfiles.DirectoryListing{Path: dir})
 					continue
 				}
-				delete(t.folders, dir)
+				t.discardFolder(dir)
 				t.outline.Open.Remove(dir)
 				continue
 			}
@@ -551,15 +606,19 @@ func (t *workspaceFileTree) workspaceFolderStillListed(listings map[string]proje
 
 // indexWorkspaceFiles builds the search index once, off the UI thread.
 func (p *NativePage) indexWorkspaceFiles(tabID string, t *workspaceFileTree) {
-	if p.Service.WorkspaceViews == nil || t.indexing || t.refreshing {
+	if p.api().WorkspaceViews() == nil || t.indexing || t.refreshing {
 		return
 	}
 	ctx, cancel := context.WithCancel(p.ctx)
 	seq := t.next()
 	t.indexing, t.indexProblem, t.indexSeq, t.indexCancel = true, "", seq, cancel
 	session, branch := t.session, t.branch
+	readIndex := p.api().WorkspaceFileIndex
+	if t.query != "" || t.onlyChanges {
+		readIndex = p.api().WorkspaceSearchIndex
+	}
 	go func() {
-		index, err := p.Service.WorkspaceFileIndex(ctx, session, branch)
+		index, err := readIndex(ctx, session, branch)
 		p.dispatch(func() {
 			cancel()
 			if p.resources.files[tabID] != t || t.indexSeq != seq || !t.indexing {
@@ -677,7 +736,7 @@ func (p *NativePage) buildWorkspaceFilesBrowser(c *ui.Context, tab *hub.Workspac
 				input.OnShortcut(0, ui.KeyDown, func() {
 					if t.onlyChanges && t.query == "" {
 						t.changesTree.outline.List.Focus(c)
-					} else if len(t.matches) > 0 {
+					} else if t.matched == t.query && len(t.matches) > 0 {
 						t.results.Focus(c)
 					}
 				})
@@ -698,6 +757,7 @@ func (p *NativePage) buildWorkspaceFilesBrowser(c *ui.Context, tab *hub.Workspac
 				}
 				workspaceFileIconButton(c, icon.Filter, "只看改动", kit.IconButtonProps{Key: "files-only-changes", Tooltip: tooltip, Selected: t.onlyChanges,
 					OnClick: func() {
+						t.peek = workspaceKeyboardPreview{}
 						t.onlyChanges = !t.onlyChanges
 						t.openFirst = false
 						if t.onlyChanges && t.index == nil {
@@ -751,7 +811,9 @@ func (p *NativePage) buildWorkspaceFileTreeMenu(m *ui.Menu, tab *hub.WorkspaceTa
 // searchWorkspaceFiles follows the query: it keeps it on the tab, builds
 // the index on the first search and leaves the tree as it was.
 func (p *NativePage) searchWorkspaceFiles(c *ui.Context, tab *hub.WorkspaceTab, t *workspaceFileTree) {
-	t.matchAfter = c.Now().Add(150 * time.Millisecond)
+	t.peek = workspaceKeyboardPreview{}
+	t.cancelSearch()
+	t.matchAfter = c.Now().Add(55 * time.Millisecond)
 	t.openFirst = false
 	if len(t.query) > 256 {
 		t.query = toolSearchQuery(t.query[:256])
@@ -767,15 +829,62 @@ func (p *NativePage) searchWorkspaceFiles(c *ui.Context, tab *hub.WorkspaceTab, 
 	}
 }
 
+// Arrow keys move immediately. Only a settled cursor may start a preview.
+// No timer goroutine or queued read survives a change of selection.
+type workspaceKeyboardPreview struct {
+	moved bool
+	file  string
+	due   time.Time
+}
+
+func (k *workspaceKeyboardPreview) observe(ev ui.InputEvent) {
+	if ev.Kind == ui.InputPointerDown {
+		*k = workspaceKeyboardPreview{}
+		return
+	}
+	if ev.Kind != ui.InputKeyDown {
+		return
+	}
+	switch ev.Key {
+	case ui.KeyDown, ui.KeyUp, ui.KeyLeft, ui.KeyRight, ui.KeyPageDown, ui.KeyPageUp, ui.KeyHome, ui.KeyEnd:
+		k.moved = true
+	case ui.KeyEnter, ui.KeyEscape:
+		*k = workspaceKeyboardPreview{}
+	}
+}
+
+func (p *NativePage) followFileCursor(c *ui.Context, tab *hub.WorkspaceTab, t *workspaceFileTree, list ui.Element, file string) {
+	k := &t.peek
+	list.ObserveInput(k.observe)
+	if !list.Focused() || file == "" || list.Submitted() || t.refreshing || t.pinCancel != nil || p.resources.pathOpen != nil {
+		*k = workspaceKeyboardPreview{}
+		return
+	}
+	if k.moved {
+		*k = workspaceKeyboardPreview{file: file, due: c.Now().Add(90 * time.Millisecond)}
+	}
+	if k.file != file {
+		*k = workspaceKeyboardPreview{}
+		return
+	}
+	if c.Now().Before(k.due) {
+		c.AnimationFrame()
+		return
+	}
+	*k = workspaceKeyboardPreview{}
+	p.selectWorkspaceTreeFile(tab, t, file, false)
+	c.AnimationFrame()
+}
+
 func (p *NativePage) buildWorkspaceFileTree(c *ui.Context, tab *hub.WorkspaceTab, t *workspaceFileTree) {
 	root := t.folders["."]
 	switch {
-	case root == nil || !root.loaded && root.problem == "":
+	case root == nil || !root.loaded && len(root.entries) == 0 && root.problem == "":
 		ui.Column(c.Key("files-first")).FillWidth().Padding(32, 12, 0, 12).Children(func() {
 			kit.EmptyState(c, kit.EmptyStateProps{Kind: kit.EmptyLoading, Title: "正在列出项目文件…", Key: "files-listing"}).Label("Listing project files")
 		})
 		return
-	case !root.loaded:
+	case !root.loaded && len(root.entries) == 0:
 		ui.Column(c.Key("files-root-error")).FillWidth().Padding(32, 12, 0, 12).Children(func() {
 			kit.EmptyState(c, kit.EmptyStateProps{Kind: kit.EmptyError, Title: "无法列出项目文件", Description: "项目文件夹" + root.problem + "。", Key: "files-root-problem",
 				Action: func() {
@@ -811,10 +920,11 @@ func (p *NativePage) buildWorkspaceFileTree(c *ui.Context, tab *hub.WorkspaceTab
 		if t.selected >= 0 && t.selected < t.outline.Rows() {
 			parent = path.Dir(t.outline.Item(t.selected))
 		}
+		prefix := strings.ToLower(ev.Text)
 		for step := 1; step <= t.outline.Rows(); step++ {
 			i := (max(t.selected, 0) + step) % t.outline.Rows()
 			key := t.outline.Item(i)
-			if entry, ok := t.entries[key]; ok && path.Dir(key) == parent && strings.HasPrefix(strings.ToLower(entry.Name), strings.ToLower(ev.Text)) {
+			if entry, ok := t.entries[key]; ok && path.Dir(key) == parent && strings.HasPrefix(strings.ToLower(entry.Name), prefix) {
 				t.outline.List.Choose(i)
 				t.outline.List.ScrollIntoView(i)
 				t.selectedPath = key
@@ -827,11 +937,17 @@ func (p *NativePage) buildWorkspaceFileTree(c *ui.Context, tab *hub.WorkspaceTab
 		t.focusVisible = visible
 		c.AnimationFrame()
 	}
+	var candidate string
 	if t.selected >= 0 && t.selected < t.outline.Rows() {
-		if key := t.outline.Item(t.selected); !strings.HasPrefix(key, "\x00") {
+		key := t.outline.Item(t.selected)
+		if !strings.HasPrefix(key, "\x00") {
 			t.selectedPath = key
 		}
+		if e, ok := t.entries[key]; ok && !e.Directory && e.Unavailable == "" {
+			candidate = e.Path
+		}
 	}
+	p.followFileCursor(c, tab, t, outline, candidate)
 	if outline.Submitted() && !doubleClicked && t.selected >= 0 && t.selected < t.outline.Rows() {
 		p.activateWorkspaceFileRow(tab, t, t.outline.Item(t.selected), true)
 		c.AnimationFrame()
@@ -846,7 +962,7 @@ func (p *NativePage) buildWorkspaceFileTree(c *ui.Context, tab *hub.WorkspaceTab
 	for dir, f := range t.folders {
 		if dir != "." && f.loading && !f.loaded && !t.outline.Open.Has(dir) {
 			f.cancel()
-			delete(t.folders, dir)
+			t.discardFolder(dir)
 			t.generation++
 		}
 	}
@@ -1071,6 +1187,7 @@ func (p *NativePage) showMoreWorkspaceFiles(t *workspaceFileTree, dir string) {
 }
 
 func (p *NativePage) selectWorkspaceTreeFile(treeTab *hub.WorkspaceTab, t *workspaceFileTree, file string, pin bool) {
+	t.peek = workspaceKeyboardPreview{}
 	p.cancelWorkspaceResourceOpen()
 	t.cancelPin()
 	t.notice = ""
@@ -1123,7 +1240,7 @@ func (p *NativePage) selectWorkspaceTreeFile(treeTab *hub.WorkspaceTab, t *works
 	t.pinCancel, t.pinSeq = cancel, seq
 	go func() {
 		defer cancel()
-		tab, err := p.Service.WorkspaceFileTab(ctx, session, file)
+		tab, err := p.api().WorkspaceFileTab(ctx, session, file)
 		if err == nil && tab.BranchID != t.branch {
 			err = product.ErrWorkspaceReferenceChanged
 		}
@@ -1199,7 +1316,10 @@ func (p *NativePage) buildWorkspaceFileResults(c *ui.Context, tab *hub.Workspace
 				}}).Label("Project search problem")
 		})
 		return
-	case t.index == nil:
+	case t.index == nil || (t.index.Limited && !t.index.Expanded):
+		if t.index != nil && !t.indexing && !t.refreshing {
+			p.indexWorkspaceFiles(tab.ID, t)
+		}
 		ui.Column(c.Key("files-indexing")).FillWidth().Padding(32, 12, 0, 12).Children(func() {
 			kit.EmptyState(c, kit.EmptyStateProps{Kind: kit.EmptyLoading, Title: "正在查找…", Key: "files-index-loading"}).Label("Searching project files")
 		})
@@ -1226,15 +1346,11 @@ func (p *NativePage) buildWorkspaceFileResults(c *ui.Context, tab *hub.Workspace
 		if t.result >= 0 && t.result < len(t.matches) && t.matched == t.query {
 			selectedPath = t.matches[t.result].Path
 		}
-		index := projectfiles.WithRemoved(*t.index, t.removed, t.entries)
-		if changedFiles == nil {
-			t.matches = projectfiles.Match(index, t.query)
-		} else {
-			t.matches = projectfiles.MatchChanged(index, t.query, func(relative string) bool {
-				_, changed := changedFiles[relative]
-				return changed
-			})
+		matches, ready := p.workspaceMatches(t, gitRevision, changedFiles)
+		if !ready {
+			return
 		}
+		t.matches = matches
 		t.matched, t.matchedGit, t.shownMatches = t.query, gitRevision, workspaceFilesResultsStep
 		t.matchesStale = false
 		if browseChanges {
@@ -1259,7 +1375,7 @@ func (p *NativePage) buildWorkspaceFileResults(c *ui.Context, tab *hub.Workspace
 			return
 		}
 	}
-	limited := "只在前 " + fmt.Sprint(product.WorkspaceFileIndexNodes) + " 项中筛选"
+	limited := "只在前 " + fmt.Sprint(projectfiles.SearchNodes) + " 项中筛选"
 	if len(t.matches) == 0 {
 		title := "没有匹配的文件"
 		description := ""
@@ -1326,6 +1442,13 @@ func (p *NativePage) buildWorkspaceFileResults(c *ui.Context, tab *hub.Workspace
 			}
 		})
 	})
+	var candidate string
+	if t.result >= 0 && t.result < shown {
+		if m := t.matches[t.result]; !m.Directory && !m.Skipped {
+			candidate = m.Path
+		}
+	}
+	p.followFileCursor(c, tab, t, list, candidate)
 	// MyGo also reports a row's double click as a list submission. Only
 	// the independent keyboard submission should request a preview here.
 	if list.Submitted() && !doubleClicked {

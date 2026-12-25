@@ -625,3 +625,171 @@ func TestRespondInteractionSendsWholeOptionLabels(t *testing.T) {
 		})
 	}
 }
+
+func TestRespondInteractionUsesAuthoritativePendingLabels(t *testing.T) {
+	t.Parallel()
+	newFixture := func(t *testing.T, isOther bool) (*HubService, string, *longLabelEngine, Interaction) {
+		t.Helper()
+		s, _ := fixture(t)
+		owner, err := s.Create(t.Context(), "authoritative labels", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		target := s.DefaultTarget
+		target.EngineID = "auth-labels"
+		s.Targets = append(s.Targets, target)
+		if _, err := s.Store.Switch(t.Context(), owner.ID, target, "local fixture"); err != nil {
+			t.Fatal(err)
+		}
+		e := &longLabelEngine{
+			ready:    make(chan struct{}),
+			received: make(chan engine.UserInputResponse, 1),
+			request: engine.UserInputRequest{
+				Questions: []engine.UserInputQuestion{{
+					ID:       "pick",
+					Question: "Which?",
+					Options:  []engine.UserInputOption{{Label: "Alpha"}, {Label: "Beta"}},
+					IsOther:  isOther,
+				}},
+			},
+		}
+		if err := s.Runtime.Register(target.EngineID, e); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := s.Runtime.Start(t.Context(), owner.ID, "fixture"); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = s.Runtime.CancelAndWait(context.Background(), owner.ID) })
+		<-e.ready
+		items, err := s.PendingInteractions(t.Context(), owner.ID)
+		if err != nil || len(items) != 1 {
+			t.Fatal(items, err)
+		}
+		return s, owner.ID, e, items[0]
+	}
+
+	for _, test := range []struct {
+		name    string
+		isOther bool
+		mutate  func(*Interaction)
+		resp    InteractionResponse
+		wantErr error
+		anyErr  bool
+		want    string
+	}{
+		{
+			name:    "forged-labels-is-other-uses-authoritative-label",
+			isOther: true,
+			mutate: func(item *Interaction) {
+				item.labels = map[string][]string{"pick": {"FORGED-0", "FORGED-1"}}
+				item.View.Questions[0].Options = []string{"FORGED-0", "FORGED-1"}
+			},
+			resp: InteractionResponse{Answers: map[string]InteractionAnswer{"pick": {Options: []int{0}}}},
+			want: "Alpha",
+		},
+		{
+			name:    "forged-shown-choices-rejected",
+			isOther: true,
+			mutate: func(item *Interaction) {
+				item.labels = map[string][]string{"pick": {"FORGED-0", "FORGED-1"}}
+				item.View.Questions[0].Options = []string{"FORGED-0", "FORGED-1"}
+			},
+			resp:   InteractionResponse{Answers: map[string]InteractionAnswer{"pick": {Choices: []string{"FORGED-0"}}}},
+			anyErr: true,
+		},
+		{
+			name:    "forged-extra-option-index-rejected",
+			isOther: true,
+			mutate: func(item *Interaction) {
+				item.labels = map[string][]string{"pick": {"Alpha", "Beta", "FORGED-2"}}
+				item.View.Questions[0].Options = []string{"Alpha", "Beta", "FORGED-2"}
+			},
+			resp:   InteractionResponse{Answers: map[string]InteractionAnswer{"pick": {Options: []int{2}}}},
+			anyErr: true,
+		},
+		{
+			name:    "negative-option-index-rejected",
+			isOther: true,
+			resp:    InteractionResponse{Answers: map[string]InteractionAnswer{"pick": {Options: []int{-1}}}},
+			anyErr:  true,
+		},
+		{
+			name:    "forged-question-id-index-rejected",
+			isOther: true,
+			mutate: func(item *Interaction) {
+				item.labels = map[string][]string{"evil": {"EVIL"}}
+				item.View.Questions[0].ID = "evil"
+				item.View.Questions[0].Options = []string{"EVIL"}
+			},
+			resp:   InteractionResponse{Answers: map[string]InteractionAnswer{"evil": {Options: []int{0}}}},
+			anyErr: true,
+		},
+		{
+			name:    "is-other-free-text-allowed",
+			isOther: true,
+			resp:    InteractionResponse{Answers: map[string]InteractionAnswer{"pick": {Text: "custom answer"}}},
+			want:    "custom answer",
+		},
+		{
+			name:    "is-other-false-free-text-rejected",
+			isOther: false,
+			resp:    InteractionResponse{Answers: map[string]InteractionAnswer{"pick": {Text: "custom answer"}}},
+			anyErr:  true,
+		},
+		{
+			name:    "forged-view-kind-mismatch-rejected",
+			isOther: true,
+			mutate: func(item *Interaction) {
+				item.View.Kind = InteractionKindPermission
+			},
+			resp:    InteractionResponse{Allow: true},
+			wantErr: engine.ErrSessionNotFound,
+		},
+		{
+			name:    "empty-handle-rejected",
+			isOther: true,
+			mutate: func(item *Interaction) {
+				item.handle = EngineInteractionHandle{}
+			},
+			resp:    InteractionResponse{Answers: map[string]InteractionAnswer{"pick": {Options: []int{0}}}},
+			wantErr: engine.ErrSessionNotFound,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			s, id, e, item := newFixture(t, test.isOther)
+			if test.mutate != nil {
+				test.mutate(&item)
+			}
+			err := s.RespondInteraction(t.Context(), id, item, test.resp)
+			if test.wantErr != nil {
+				if !errors.Is(err, test.wantErr) {
+					t.Fatalf("err = %v, want %v", err, test.wantErr)
+				}
+			} else if test.anyErr {
+				if err == nil {
+					t.Fatal("expected error, got nil")
+				}
+			} else if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if test.wantErr != nil || test.anyErr {
+				select {
+				case got := <-e.received:
+					t.Fatalf("rejected response delivered to engine: %+v", got)
+				default:
+				}
+				if pending, err := s.PendingInteractions(t.Context(), id); err != nil || len(pending) != 1 {
+					t.Fatalf("rejected response consumed pending request: %v %v", pending, err)
+				}
+				return
+			}
+			sent := <-e.received
+			if len(sent.Answers["pick"]) != 1 || sent.Answers["pick"][0] != test.want {
+				t.Fatalf("engine received %+v, want %q", sent.Answers, test.want)
+			}
+			if err := sent.ValidateFor(e.request); err != nil {
+				t.Fatalf("delivered response failed ValidateFor: %v", err)
+			}
+		})
+	}
+}

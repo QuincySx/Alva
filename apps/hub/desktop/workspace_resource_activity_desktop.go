@@ -67,14 +67,14 @@ func (p *NativePage) loadWorkspaceResourceActivity(tab *hub.WorkspaceTab) {
 	checks := activity.checks
 	refreshChecks := tab.Kind == "processes" && (checks.branch != branch || time.Since(checks.observed) > 10*time.Second)
 	if activity.read == nil {
-		activity.read = p.Service.ObserveSessionActivity(session)
+		activity.read = p.api().ObserveSessionActivity(session)
 	}
 	read := activity.read
 	go func() {
 		defer cancel()
 		snapshot, err := read(ctx)
 		if refreshChecks && err == nil {
-			settings, settingsErr := p.Service.EffectiveSettings(ctx, session)
+			settings, settingsErr := p.api().EffectiveSettings(ctx, session)
 			checks = availableWorkspaceChecks(branch, settings, settingsErr)
 		}
 		slices.SortStableFunc(snapshot.Agents, func(a, b product.Subagent) int {
@@ -197,7 +197,7 @@ func (p *NativePage) buildWorkspaceResourceAgents(c *ui.Context, snapshot produc
 			facts = append(facts, fmt.Sprintf("输入 %d token · 输出 %d token", row.InputTokens, row.OutputTokens))
 		}
 		var actions func()
-		if target, ok := row.ActivityTarget(); ok && target.SessionID == p.selected && p.resources.popout == "" && p.Service.SubagentTranscripts != nil {
+		if target, ok := row.ActivityTarget(); ok && target.SessionID == p.selected && p.resources.popout == "" && p.api().SubagentTranscripts() != nil {
 			epoch := p.resources.epoch
 			actions = func() {
 				ui.Row(c.Key("inspect")).Gap(4).Children(func() {

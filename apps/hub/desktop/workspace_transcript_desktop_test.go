@@ -530,7 +530,10 @@ func TestWorkspaceTranscriptCanonicalMessagesInBothAppearances(t *testing.T) {
 					}
 				}
 				header, transcript, history := find("Workspace header"), find("Conversation transcript"), find("Message history")
-				near(transcript.Y, header.Y+header.H+workspaceHeaderGap)
+				shortcuts := find("Workspace shortcuts")
+				near(shortcuts.Y, header.Y+header.H+workspaceHeaderGap)
+				near(shortcuts.H, 34)
+				near(transcript.Y, shortcuts.Y+shortcuts.H)
 				near(history.Y, transcript.Y+16)
 				near(turn.Y, history.Y)
 				near(turn.H, bubble.H)

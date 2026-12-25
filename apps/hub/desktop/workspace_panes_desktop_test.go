@@ -144,8 +144,9 @@ func TestWorkspaceIndependentPaneControlsKeepPlacementAndDraft(t *testing.T) {
 	pixels := tester.Image()
 	canvas := pixels.RGBAAt(0, 0)
 	for _, box := range []ui.Rect{sidebar, main, resourceSurface} {
-		if pixels.RGBAAt(int(box.X+1), int(box.Y+1)) != canvas || pixels.RGBAAt(int(box.X+16), int(box.Y+24)) == canvas {
-			t.Fatal("one of the three panes lost its inset rounded surface", box)
+		corner := pixels.RGBAAt(int(box.X+1), int(box.Y+1))
+		if (corner == canvas) == (box == main) || pixels.RGBAAt(int(box.X+16), int(box.Y+24)) == canvas {
+			t.Fatal("only the main pane should join the leading tab", box)
 		}
 	}
 	if len(p.workspaceResourceSession().view.Tabs) != 0 || p.resources.loading {

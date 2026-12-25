@@ -25,7 +25,7 @@ func (p *NativePage) workspaceContextMeter() workspaceContextMeter {
 	if p.selected == "" || p.detail.Session.ID != p.selected || p.transcript == nil {
 		return workspaceContextMeter{}
 	}
-	return workspaceContextMeter{usage: p.transcript.Context(), pending: p.Service.ContextCompactionPending(p.selected), supported: p.Service.ContextCompactionSupported(p.detail)}
+	return workspaceContextMeter{usage: p.transcript.Context(), pending: p.api().ContextCompactionPending(p.selected), supported: p.api().ContextCompactionSupported(p.detail)}
 }
 
 // ratio is the used share of a declared window; 0 when undeclared.
@@ -172,13 +172,13 @@ func (p *NativePage) buildWorkspaceContextDetails(c *ui.Context, meter workspace
 	session := p.selected
 	if meter.pending {
 		p.workspaceControlAction(c, "context-compact-cancel", "取消压缩", "x", "secondary", false, func() {
-			p.Service.CancelContextCompaction(session)
+			p.api().CancelContextCompaction(session)
 		}).Label("Cancel context compaction").Tooltip("下次发送时会先把早期对话浓缩成摘要，原始记录保留。")
 		return
 	}
 	p.workspaceControlAction(c, "context-compact", "压缩", "file-text", "secondary", false, func() {
 		go func() {
-			err := p.Service.RequestContextCompaction(p.ctx, session)
+			err := p.api().RequestContextCompaction(p.ctx, session)
 			p.dispatch(func() {
 				if err != nil && p.selected == session {
 					p.problem = "无法请求压缩：" + err.Error()

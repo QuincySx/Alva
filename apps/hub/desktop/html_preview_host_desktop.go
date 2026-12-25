@@ -8,8 +8,10 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/QuincySx/Alva/apps/hub"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -23,9 +25,10 @@ import (
 // except view, which the UI thread calls while building.
 type htmlPreviewPage interface {
 	view() ui.NativeWebView
-	// contentHeight is the page's own content height in CSS pixels, read from
+	// measure is the page's own content height in CSS pixels, read from
 	// the page; callers clamp it, as a page can report anything.
-	contentHeight(ctx context.Context) (float64, error)
+	measure(ctx context.Context) (float64, string, error)
+	patch(context.Context, string) bool
 	// snapshot is a PNG of what the page shows.
 	snapshot() ([]byte, error)
 	close()
@@ -48,7 +51,7 @@ const htmlPreviewHeightScript = `(() => { const d = document.documentElement; ` 
 	`if (!d || location.protocol !== "` + htmlPreviewScheme + `:" || document.readyState === "loading") return 0; ` +
 	`const b = document.body; let h = d.getBoundingClientRect().height; ` +
 	`if (b) { const s = getComputedStyle(b); h = Math.max(h, b.getBoundingClientRect().height + parseFloat(s.marginTop || 0) + parseFloat(s.marginBottom || 0)); } ` +
-	`return Math.ceil(h); })()`
+	`const a=b?.getAttribute("data-alva-draft");return a && a.length<=64 ? Math.ceil(h)+"|"+a : Math.ceil(h); })()`
 
 // htmlPreviewPreload runs before the page's own scripts, in every frame. The
 // CSP and content rules cover loads; this removes the two things they cannot:
@@ -94,7 +97,11 @@ func serveHTMLPreview(w http.ResponseWriter, r *http.Request) {
 	htmlPreviewDocuments.served.Add(1)
 	h := w.Header()
 	h.Set("Content-Type", "text/html; charset=utf-8")
-	h.Set("Content-Security-Policy", product.HTMLPreviewCSP+"; "+product.HTMLPreviewSandbox)
+	policy := product.HTMLPreviewCSP
+	if doc.html == visualShell || doc.html == visualDarkShell {
+		policy = strings.Replace(policy, "script-src 'unsafe-inline'", "script-src 'none'", 1)
+	}
+	h.Set("Content-Security-Policy", policy+"; "+product.HTMLPreviewSandbox)
 	h.Set("Cache-Control", "no-store")
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Referrer-Policy", "no-referrer")
@@ -185,16 +192,25 @@ type mygoHTMLPreview struct {
 
 func (p *mygoHTMLPreview) view() ui.NativeWebView { return p.web }
 
-func (p *mygoHTMLPreview) contentHeight(ctx context.Context) (float64, error) {
+func (p *mygoHTMLPreview) measure(ctx context.Context) (float64, string, error) {
 	value, err := p.page.EvalContext(ctx, htmlPreviewHeightScript)
 	if err != nil {
-		return 0, err
+		return 0, "", err
 	}
-	height, ok := value.(float64)
-	if !ok {
-		return 0, fmt.Errorf("页面高度不是数字：%T", value)
+	if height, ok := value.(float64); ok {
+		return height, "", nil
 	}
-	return height, nil
+	if pair, ok := value.(string); ok {
+		raw, label, _ := strings.Cut(pair, "|")
+		h, err := strconv.ParseFloat(raw, 64)
+		if err == nil && h >= 0 && h < 1e7 {
+			if !hub.ValidActionLabel(label) {
+				label = ""
+			}
+			return h, label, nil
+		}
+	}
+	return 0, "", fmt.Errorf("页面尺寸无效：%T", value)
 }
 
 func (p *mygoHTMLPreview) snapshot() ([]byte, error) { return p.web.CapturePage() }

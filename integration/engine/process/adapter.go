@@ -502,7 +502,7 @@ func (a *Adapter) Execute(parent context.Context, request engine.Request, sink f
 	// emitMu orders the event stream: the stdout loop and a permission
 	// decision (Claude stream-json) both publish through it.
 	var emitMu sync.Mutex
-	emitRaw := func(event engine.Event) error {
+	publish := func(event engine.Event) error {
 		if event.Kind == engine.ToolStart || event.Kind == engine.ToolEnd {
 			// Print/exec transports get the same tool Input/Display redaction
 			// as the app-server and RPC paths, before anything is bounded.
@@ -513,6 +513,47 @@ func (a *Adapter) Execute(parent context.Context, request engine.Request, sink f
 			return err
 		}
 		return sink(event)
+	}
+	// Claude deltas may split a credential across JSON lines or mapper chunks.
+	var stream nativeStream
+	var pending engine.Event
+	emitRaw := func(event engine.Event) error {
+		if len(j.secrets) > 0 && a.config.Vendor == "claude" {
+			if pending.ID != "" && (event.Kind == engine.Completed || event.Kind == engine.Message || event.Kind == engine.MessageDelta && event.ID != pending.ID) {
+				tail := stream.streamTails[codexStreamKey{pending.ID, engine.MessageDelta}]
+				stream.clearStreams()
+				if tail != "" {
+					clean, e := redactCodexText(tail, j.secrets)
+					if e != nil {
+						return e
+					}
+					pending.Text = clean
+					if e = publish(pending); e != nil {
+						return e
+					}
+				}
+				pending = engine.Event{}
+			}
+			switch event.Kind {
+			case engine.MessageDelta:
+				clean, e := stream.filterDelta(event, j.secrets)
+				if e != nil {
+					return e
+				}
+				pending = event
+				if clean == "" {
+					return nil
+				}
+				event.Text = clean
+			case engine.Message:
+				clean, e := redactCodexText(event.Text, j.secrets)
+				if e != nil {
+					return e
+				}
+				event.Text = clean
+			}
+		}
+		return publish(event)
 	}
 	emit := func(event engine.Event) error {
 		emitMu.Lock()

@@ -25,13 +25,13 @@ type workspaceLocationState struct {
 func (p *NativePage) rememberWorkspaceLocation(id string) {
 	s := &p.location
 	s.want = id
-	if s.saving || s.restoring || p.Service == nil || p.Service.Conversations == nil || s.known && s.saved == id {
+	if s.saving || s.restoring || p.api().Operations == nil || p.api().Conversations() == nil || s.known && s.saved == id {
 		return
 	}
 	s.saving = true
 	ctx := p.ctx
 	go func() {
-		err := p.Service.Conversations.RememberSession(ctx, id)
+		err := p.api().Conversations().RememberSession(ctx, id)
 		p.dispatch(func() {
 			s.saving = false
 			if err == nil {
@@ -48,7 +48,7 @@ func (p *NativePage) rememberWorkspaceLocation(id string) {
 // at application launch. A session that no longer exists, a failed or slow
 // read, or any navigation the user made meanwhile keeps the new-task page.
 func (p *NativePage) restoreWorkspaceLocation() {
-	if p.Service == nil || p.Service.Conversations == nil {
+	if p.api().Operations == nil || p.api().Conversations() == nil {
 		return
 	}
 	s := &p.location
@@ -57,10 +57,10 @@ func (p *NativePage) restoreWorkspaceLocation() {
 	ctx, cancel := context.WithTimeout(p.ctx, workspaceLocationRestoreTimeout)
 	go func() {
 		defer cancel()
-		session, ok, err := p.Service.Conversations.LastSession(ctx)
+		session, ok, err := p.api().Conversations().LastSession(ctx)
 		p.dispatch(func() {
 			s.restoring = false
-			untouched := p.generation == generation && p.pane == pane && p.selected == "" && p.workspaces.scope.RepositoryID == "" && !p.busy
+			untouched := p.generation == generation && p.pane == pane && p.remote == nil && p.selected == "" && p.workspaces.scope.RepositoryID == "" && !p.busy
 			if err == nil && ok && untouched {
 				p.navigateWorkspaceConversation(session.ID)
 				return

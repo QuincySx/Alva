@@ -115,7 +115,7 @@ func (p *NativePage) setWorkspacePermission(policy hub.PermissionPolicy, confirm
 	p.generation++
 	p.busy, p.composer.settingsSaving = true, true
 	go func() {
-		err := p.Service.SetPermissionPolicy(p.ctx, id, policy, confirmed)
+		err := p.api().SetPermissionPolicy(p.ctx, id, policy, confirmed)
 		p.dispatch(func() {
 			p.busy, p.composer.settingsSaving = false, false
 			if p.selected != id || p.detail.Session.ActiveBranchID != branchID {

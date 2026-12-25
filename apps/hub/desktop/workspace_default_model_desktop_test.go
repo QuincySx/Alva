@@ -428,3 +428,33 @@ func TestDefaultModelKeepsStartupOverrideAndUnavailableVisible(t *testing.T) {
 	}
 	saveDefaultModelScreenshot(t, tester, "startup-override-and-unavailable-960.png")
 }
+
+func TestDefaultModelExecutorSearchAndReset(t *testing.T) {
+	s := defaultModelFixture(t)
+	target := saveDefaultModelConnection(t, s, "团队网关", "shared-model")
+	pi := target
+	pi.EngineID = "pi"
+	s.Targets = append(s.Targets, pi)
+	p := NewNativePage(s)
+	p.ctx = t.Context()
+	v := openConnectionTestPage(t, p, 960, 680)
+	connectionClick(t, v, "Default model")
+	connectionType(t, v, "Search models", "shared-model pi")
+	picker := &p.connections.defaultModel.picker
+	if len(picker.visible) != 1 || picker.rows[picker.visible[0]].routes[0].EngineID != "pi" {
+		t.Fatal("search leaked sibling executor", v.Texts())
+	}
+	connectionClick(t, v, "Use pi · shared-model")
+	waitWorkspace(t, p, v, func() bool { return !p.connections.defaultModel.saving })
+	if s.Preferences.Snapshot().DefaultModel != hub.RouteOf(pi) || !v.HasText("shared-model · 团队网关 · Pi") {
+		t.Fatal("wrong executor", p.connections.defaultModel.problem)
+	}
+	connectionClick(t, v, "Default model")
+	saveDefaultModelScreenshot(t, v, "default-executors.png")
+	connectionType(t, v, "Search models", "nonexistent")
+	connectionClick(t, v, "Reset default model")
+	waitWorkspace(t, p, v, func() bool { return !p.connections.defaultModel.saving })
+	if !s.Preferences.Snapshot().DefaultModel.IsZero() || s.Connections.ModelPreference(target).PreferredEngine != "" {
+		t.Fatal("reset changed per-model preference or retained default")
+	}
+}

@@ -27,6 +27,16 @@
    "type": "color"
   },
   {
+   "kit": "color.composerSurface",
+   "css": "color-composer-surface",
+   "type": "color"
+  },
+  {
+   "kit": "color.composerBorder",
+   "css": "color-composer-border",
+   "type": "color"
+  },
+  {
    "kit": "color.text",
    "css": "color-text",
    "type": "color"
@@ -54,6 +64,16 @@
   {
    "kit": "color.accentSoft",
    "css": "color-accent-soft",
+   "type": "color"
+  },
+  {
+   "kit": "color.brand",
+   "css": "color-brand",
+   "type": "color"
+  },
+  {
+   "kit": "color.onBrand",
+   "css": "color-on-brand",
    "type": "color"
   },
   {
@@ -207,6 +227,16 @@
    "type": "spacing"
   },
   {
+   "kit": "space.sidebarX",
+   "css": "spacing-sidebar-x",
+   "type": "spacing"
+  },
+  {
+   "kit": "space.sidebarY",
+   "css": "spacing-sidebar-y",
+   "type": "spacing"
+  },
+  {
    "kit": "radius.small",
    "css": "radius-small",
    "type": "border-radius"
@@ -217,8 +247,18 @@
    "type": "border-radius"
   },
   {
+   "kit": "radius.pane",
+   "css": "radius-pane",
+   "type": "border-radius"
+  },
+  {
    "kit": "radius.card",
    "css": "radius-card",
+   "type": "border-radius"
+  },
+  {
+   "kit": "radius.composer",
+   "css": "radius-composer",
    "type": "border-radius"
   },
   {
@@ -294,6 +334,11 @@
   {
    "kit": "shadow.popup",
    "css": "shadow-popup",
+   "type": "shadow"
+  },
+  {
+   "kit": "shadow.composer",
+   "css": "shadow-composer",
    "type": "shadow"
   },
   {

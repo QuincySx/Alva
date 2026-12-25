@@ -118,6 +118,11 @@ func validate(graph importGraph) []error {
 				if under(dependency, "integration/llm/codec/internal/magpie") && !under(current, "integration/llm/codec") {
 					failures = append(failures, fmt.Errorf("%s: absorbed Magpie IR is private to codec", strings.Join(next, " -> ")))
 				}
+				// The standalone entry imports the shared relay package, whose
+				// host-side preview code still uses SDK-backed project files.
+				if current == root && under(root, "cmd/alva-relay") && (under(dependency, "sdk") || under(dependency, "harness") || strings.Contains(strings.ToLower(dependency), "sqlite")) {
+					failures = append(failures, fmt.Errorf("%s: standalone relay cannot directly import SDK, harness or SQLite", strings.Join(next, " -> ")))
+				}
 				_, local := graph[dependency]
 				if reason := forbidden(root, dependency, imported != dependency || local || workspacePackage(dependency)); reason != "" {
 					failures = append(failures, fmt.Errorf("%s: %s", strings.Join(next, " -> "), reason))
@@ -156,6 +161,13 @@ func legacyWorkspacePackage(name string) bool {
 }
 
 func forbidden(root, dependency string, local bool) string {
+	if under(root, "platform/system/ghosttyvt") || under(root, "platform/system/localpty") {
+		for _, layer := range []string{"sdk", "extension", "harness", "integration", "apps"} {
+			if under(dependency, layer) {
+				return "terminal primitives must remain independent of application layers"
+			}
+		}
+	}
 	if (testSupport(dependency) || dependency == "testing") && !testSupport(root) && !under(root, "tests") && !under(root, "tools") {
 		return "runtime packages cannot depend on testing or conformance helpers"
 	}
@@ -337,6 +349,20 @@ func storageComposition(name string) bool {
 }
 func storageImplementation(name string) bool {
 	return concreteStorage(name) || name == "platform/storage/sqlite"
+}
+
+func TestRelayAndTerminalBoundaries(t *testing.T) {
+	for root, deps := range map[string][]string{
+		"cmd/alva-relay":            {"sdk/kernel/abi", "harness/coding", "apps/hub/sqlite", "platform/storage/sqlite", "modernc.org/sqlite"},
+		"platform/system/ghosttyvt": {"apps/hub", "sdk/kernel/abi", "extension/tools"},
+		"platform/system/localpty":  {"integration/engine", "harness/coding"},
+	} {
+		for _, dep := range deps {
+			if len(validate(importGraph{root: {dep}})) == 0 {
+				t.Errorf("allowed %s -> %s", root, dep)
+			}
+		}
+	}
 }
 
 func TestFirewallRejectsTransitiveHostDependency(t *testing.T) {
@@ -664,7 +690,7 @@ func TestStorageFirewallAcceptsSharedPortsAndExplicitComposition(t *testing.T) {
 }
 
 var (
-	productInterfaceRoots  = []string{"apps/hub/desktop", "apps/hub/server", "cmd/alva-hub"}
+	productInterfaceRoots  = []string{"apps/hub/desktop", "apps/hub/server", "cmd/alva-hub", "apps/hub/desktopapi", "apps/hub/workbench", "cmd/alva-hub-desktop", "cmd/alva-hub-server", "cmd/alva-relay"}
 	productInterfaceFields = map[string]bool{"Store": true, "Runtime": true, "Repository": true}
 )
 
@@ -706,13 +732,26 @@ func TestHubEntriesUseProductServicesOnly(t *testing.T) {
 				}
 				packages[name] = true
 			}
-			ast.Inspect(parsed, func(node ast.Node) bool {
+			ast.PreorderStack(parsed, nil, func(node ast.Node, stack []ast.Node) bool {
 				selector, ok := node.(*ast.SelectorExpr)
 				if !ok || !productInterfaceFields[selector.Sel.Name] {
 					return true
 				}
 				if ident, ok := selector.X.(*ast.Ident); ok && packages[ident.Name] {
 					return true
+				}
+				if call, ok := stack[len(stack)-1].(*ast.CallExpr); ok && call.Fun == selector && selector.Sel.Name == "Store" {
+					// Only these two synchronization calls use Store in product entries.
+					switch recv := selector.X.(type) {
+					case *ast.Ident:
+						if file == filepath.Join(root, "apps/hub/desktopapi/host.go") && recv.Name == "clientLeases" && len(call.Args) == 2 {
+							return true
+						}
+					case *ast.SelectorExpr:
+						if file == filepath.Join(root, "apps/hub/workbench/guishare/manager.go") && recv.Sel.Name == "snapshot" && len(call.Args) == 1 {
+							return true
+						}
+					}
 				}
 				violations = append(violations, fmt.Sprintf("%s (.%s)", set.Position(selector.Pos()), selector.Sel.Name))
 				return true

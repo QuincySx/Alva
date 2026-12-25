@@ -133,7 +133,9 @@ func (a *AutomationCoordinator) Tick(ctx context.Context, at int64) error {
 }
 
 // Close stops only the timer/admission seam; it does not synthesize Stop on a
-// current Turn. The application closes this owner before its normal Runtime.
+// current Turn. Application.Close runs this concurrently with Runtime.Close in
+// Phase 1 so a slow owner cannot starve other pending shutdowns (guarded by
+// TestApplicationCloseConcurrentPhase1DoesNotStarvePendingOwners).
 func (a *AutomationCoordinator) Close(ctx context.Context) error {
 	a.mu.Lock()
 	a.closed = true

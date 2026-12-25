@@ -164,7 +164,7 @@ func (p *NativePage) loadToolBody(binding workspaceTranscriptBinding, rowID stri
 	state.bodies[rowID] = body
 	scope, epoch := state.scope, state.epoch
 	target, ok := p.toolBodyTarget(binding, tool)
-	if !ok || p.Service.Traces == nil {
+	if !ok || p.api().Traces() == nil {
 		body.loading, body.problem = false, "这条工具记录没有可用的原始分支。"
 		return
 	}
@@ -174,7 +174,7 @@ func (p *NativePage) loadToolBody(binding workspaceTranscriptBinding, rowID stri
 		var err error
 		offset := int64(0)
 		for page := 0; page < toolBodyPages; page++ {
-			result, readErr := p.Service.Traces.Raw(p.ctx, target, uri, offset)
+			result, readErr := p.api().Traces().Raw(p.ctx, target, uri, offset)
 			if readErr != nil {
 				err = readErr
 				break
@@ -232,7 +232,7 @@ func (p *NativePage) openWorkspacePath(path string, current func() bool) {
 }
 
 func (p *NativePage) openWorkspaceLine(path string, line int, current func() bool) {
-	if p.Service.WorkspaceViews == nil {
+	if p.api().WorkspaceViews() == nil {
 		p.problem = "工作区资料面板不可用。"
 		return
 	}
@@ -246,7 +246,7 @@ func (p *NativePage) openWorkspaceLine(path string, line int, current func() boo
 	p.resources.pathOpen = request
 	go func() {
 		defer cancel()
-		tab, err := p.Service.WorkspaceFileTab(ctx, scope.session, path)
+		tab, err := p.api().WorkspaceFileTab(ctx, scope.session, path)
 		p.dispatch(func() {
 			if p.resources.pathOpen != request {
 				return
@@ -841,11 +841,9 @@ func (p *NativePage) buildToolAgentCard(c *ui.Context, row view.Message, block p
 				p.buildToolText(c, block.Text, status == view.Failed)
 			}
 		}
-		ui.Row(c).Label("Tool actions " + row.ID).FillWidth().Gap(8).Children(func() {
-			ui.Button(c, "进入子会话").Label("Enter agent session " + row.ID).Disabled(v.Jump != product.ToolJumpChild || p.trace.loading).
-				OnClick(func() { p.enterTranscriptToolChild(binding, row.ID, tool) })
-			ui.Button(c, "在轨迹中查看").Label("Inspect tool result " + row.ID).Disabled(p.trace.loading).
-				OnClick(func() { p.inspectTranscriptTool(binding, row.ID, tool) })
+		ui.Row(c).Label("Tool actions " + row.ID).FillWidth().Gap(8).Wrap().Children(func() {
+			kit.Button(c, "进入子会话", kit.ButtonProps{Key: "child", Kind: kit.Ghost, Disabled: v.Jump != product.ToolJumpChild || p.trace.loading, OnClick: func() { p.enterTranscriptToolChild(binding, row.ID, tool) }}).Label("Enter agent session " + row.ID)
+			kit.Button(c, "在轨迹中查看", kit.ButtonProps{Key: "trace", Kind: kit.Ghost, Disabled: p.trace.loading, OnClick: func() { p.inspectTranscriptTool(binding, row.ID, tool) }}).Label("Inspect tool result " + row.ID)
 		})
 	})
 }

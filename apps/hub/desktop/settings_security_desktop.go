@@ -41,7 +41,7 @@ func (p *NativePage) acceptPermissionDefault(policy hub.PermissionPolicy) {
 // read, was marked stale, or is old while the home composer shows it.
 func (p *NativePage) observePermissionDefault() {
 	d := &p.permissionDefault
-	if p.Service == nil || p.Service.Settings == nil || d.loading {
+	if p.api().Operations == nil || p.api().Settings() == nil || d.loading {
 		return
 	}
 	due := d.stale || time.Since(d.readAt) >= permissionDefaultRefresh && (!d.loaded || p.selected == "")
@@ -51,7 +51,7 @@ func (p *NativePage) observePermissionDefault() {
 	d.loading, d.readAt = true, time.Now()
 	epoch := d.epoch
 	go func() {
-		view, err := p.Service.Settings.Load(p.ctx, product.SettingsScope{App: true})
+		view, err := p.api().Settings().Load(p.ctx, product.SettingsScope{App: true})
 		p.dispatch(func() {
 			d.loading = false
 			if err != nil || d.epoch != epoch {
@@ -97,7 +97,7 @@ func (p *NativePage) saveDefaultPermission() {
 	run := func(confirmed bool) {
 		notice := "已保存。新任务从「" + nativePermissionTitle(draft) + "」开始；已有任务保留各自的权限。"
 		p.runSettings(notice, false, func(ctx context.Context, scope product.SettingsScope) (product.SettingsView, error) {
-			return p.Service.Settings.SaveDefaultPermission(ctx, scope, saved, draft, confirmed)
+			return p.api().Settings().SaveDefaultPermission(ctx, scope, saved, draft, confirmed)
 		})
 	}
 	if draft != hub.PermissionFull {
@@ -191,13 +191,13 @@ func (p *NativePage) buildSecurityCurrentTask(c *ui.Context) {
 // or the settings form reloaded or saved.
 func (p *NativePage) observeWorkspaceApprovals() {
 	s := &p.security
-	if p.Service.Settings == nil || s.loading || s.revoking != "" || s.loaded && s.epoch == p.settingsForm.epoch {
+	if p.api().Settings() == nil || s.loading || s.revoking != "" || s.loaded && s.epoch == p.settingsForm.epoch {
 		return
 	}
 	s.loading, s.epoch = true, p.settingsForm.epoch
 	epoch := s.epoch
 	go func() {
-		approvals, err := p.Service.Settings.WorkspaceApprovals(p.ctx)
+		approvals, err := p.api().Settings().WorkspaceApprovals(p.ctx)
 		p.dispatch(func() {
 			s.loading = false
 			if s.epoch != epoch {
@@ -219,7 +219,7 @@ func (p *NativePage) revokeWorkspaceApproval(approval product.WorkspaceApprovalV
 	key := approvalKey(approval.WorkspaceApproval)
 	s.revoking, s.revokeFailedKey, s.revokeProblem = key, "", ""
 	go func() {
-		err := p.Service.Settings.RevokeWorkspaceApproval(p.ctx, approval.Workspace, approval.Kind, approval.Item)
+		err := p.api().Settings().RevokeWorkspaceApproval(p.ctx, approval.Workspace, approval.Kind, approval.Item)
 		p.dispatch(func() {
 			s.revoking = ""
 			if err != nil {

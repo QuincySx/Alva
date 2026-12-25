@@ -16,9 +16,61 @@ type workspaceFileFreshness struct {
 	next       time.Time
 	cancel     context.CancelFunc
 	recovering bool
+	fileWatch  workspacePreviewWatch
+}
+
+type workspacePreviewWatch struct {
+	session, branch, relative string
+	stop                      context.CancelFunc
+	events                    chan struct{}
+	retry                     time.Time
+}
+
+func (w *workspacePreviewWatch) close() {
+	if w.stop != nil {
+		w.stop()
+	}
+	*w = workspacePreviewWatch{}
+}
+
+// At most one descriptor per active preview. Use a one-slot mailbox so a
+// writer cannot flood the UI. A replaced inode needs a fresh subscription.
+func (p *NativePage) previewChanged(w *workspacePreviewWatch, tab *hub.WorkspaceTab, now time.Time) bool {
+	relative, session, branch := workspacePreviewPath(tab), p.selected, tab.BranchID
+	if w.relative != relative || w.session != session || w.branch != branch {
+		w.close()
+		w.relative, w.session, w.branch = relative, session, branch
+	}
+	if w.events == nil && !now.Before(w.retry) {
+		ctx, cancel := context.WithCancel(p.ctx)
+		events := make(chan struct{}, 1)
+		w.events, w.stop = events, cancel
+		go func() {
+			defer close(events)
+			defer cancel()
+			_ = p.api().WatchWorkspaceFile(ctx, session, branch, relative, func() {
+				select {
+				case events <- struct{}{}:
+				default:
+				}
+			})
+		}()
+	}
+	select {
+	case _, ok := <-w.events:
+		if !ok {
+			w.stop = nil
+			w.events = nil
+			w.retry = now.Add(workspaceFileRefreshInterval)
+		}
+		return true
+	default:
+		return false
+	}
 }
 
 func (r *workspaceFileFreshness) stop() {
+	r.fileWatch.close()
 	if r.cancel != nil {
 		r.cancel()
 	}
@@ -39,13 +91,23 @@ func (p *NativePage) workspaceVisibleFilePreview() *hub.WorkspaceTab {
 }
 
 func (p *NativePage) pollWorkspaceFile(now time.Time) {
+	p.pollWorkspaceDirectories(now)
 	p.syncWorkspaceFileMedia()
 	tab := p.workspaceVisibleFilePreview()
 	r := &p.resources
 	refresh, body := &r.fileRefresh, r.page.Body
-	if tab == nil || refresh.cancel != nil || now.Before(refresh.next) || r.loading ||
+	if tab == nil {
+		refresh.fileWatch.close()
+		return
+	}
+	if refresh.cancel != nil || r.loading ||
 		body.Binary && (r.raw || !workspaceFileIsImage(body) && workspaceFileMediaFormat(body) == workspaceFileMediaNone) ||
 		!refresh.recovering && (r.problem != "" || body.Title == "" && tab.Kind != "git-file") {
+		return
+	}
+	// The first read pins and validates the preview before subscribing.
+	event := !refresh.next.IsZero() && !refresh.recovering && p.previewChanged(&refresh.fileWatch, tab, now)
+	if !event && now.Before(refresh.next) {
 		return
 	}
 	ctx, cancel := context.WithCancel(p.ctx)
@@ -59,7 +121,7 @@ func (p *NativePage) pollWorkspaceFile(now time.Time) {
 	go func() {
 		defer cancel()
 		pinned, err := p.pinWorkspaceFilePreview(ctx, session, location)
-		unchanged := err == nil && location.File != nil && *pinned.File == *location.File && !recovering
+		unchanged := !event && err == nil && location.File != nil && *pinned.File == *location.File && !recovering
 		var next workspaceFileRead
 		var picture workspaceFileImage
 		if err == nil && !unchanged {

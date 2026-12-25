@@ -5,6 +5,7 @@ package hubdesktop
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -563,4 +564,53 @@ func TestWorkspaceFilePollDiscardsCanceledReadAfterSwitch(t *testing.T) {
 	if p.resources.problem != "" || string(p.resources.page.Body.Data) != "selected" || workspacePreviewPath(p.workspaceActiveFilePreview()) != "second.txt" {
 		t.Fatal("late metadata result replaced the selected file")
 	}
+}
+
+func TestWorkspaceFileNativeRefreshSameMetadata(t *testing.T) {
+	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
+		t.Skip("native events unavailable")
+	}
+	p, s := resourcePageFixture(t)
+	writeResourceFiles(t, s.Workspace, map[string]string{"live.txt": "before"})
+	path := filepath.Join(s.Workspace, "live.txt")
+	st, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tester := resourceTester(p, 500, 680)
+	settleResource(t, p, tester, func() bool { return p.workspaceResourceSession().loaded })
+	tab, err := p.Service.WorkspaceFileTab(t.Context(), s.ID, "live.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.openWorkspaceResource(tab)
+	settleResource(t, p, tester, func() bool { return string(p.resources.page.Body.Data) == "before" })
+	now := time.Now()
+	p.pollWorkspaceFile(now)
+	settleResource(t, p, tester, func() bool { return p.resources.fileRefresh.cancel == nil })
+	p.pollWorkspaceFile(now)
+	// Freeze the fallback clock and preserve length and mtime on every write.
+	// Retry writes until the background subscription is established.
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if err = os.WriteFile(path, []byte("edited"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err = os.Chtimes(path, st.ModTime(), st.ModTime()); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(40 * time.Millisecond)
+		p.pollWorkspaceFile(now)
+		if p.resources.fileRefresh.cancel != nil {
+			settleResource(t, p, tester, func() bool { return p.resources.fileRefresh.cancel == nil })
+			if string(p.resources.page.Body.Data) == "edited" {
+				p.collapseWorkspaceResources()
+				if p.resources.fileRefresh.fileWatch.stop != nil {
+					t.Fatal("hidden subscription")
+				}
+				return
+			}
+		}
+	}
+	t.Fatal("file notification did not refresh preview")
 }

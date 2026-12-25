@@ -4,21 +4,24 @@ package hubdesktop
 
 import (
 	"encoding/json"
-	"fmt"
+	"slices"
+	"time"
+
 	"github.com/QuincySx/Alva/apps/hub/product"
 	"github.com/QuincySx/Alva/harness/durable"
 	"github.com/QuincySx/Alva/integration/engine"
 	"github.com/egoist/mygo/ui"
-	"time"
 )
 
 type waitPane struct {
-	View    product.WaitView
-	Answers map[string]string
-	Confirm string
-	Epoch   uint64
-	Current bool
-	Problem string
+	View          product.WaitView
+	WriteInputs   map[string]string
+	Answers       map[string]string
+	Confirm       string
+	AbandonReview bool
+	Epoch         uint64
+	Current       bool
+	Problem       string
 }
 
 // Observation can advance a checkpoint from another window. Keep only drafts
@@ -43,7 +46,9 @@ func (p *NativePage) applyWaitView(view product.WaitView) {
 		}
 	}
 	if previous.BranchID != view.BranchID || previous.TurnID != view.TurnID || previous.Snapshot.Revision != view.Snapshot.Revision {
+		p.wait.WriteInputs = nil
 		p.wait.Confirm = ""
+		p.wait.AbandonReview = false
 	}
 	p.wait.View, p.wait.Answers, p.wait.Current = view, answers, true
 	p.wait.Problem = ""
@@ -62,7 +67,7 @@ func (p *NativePage) openWaits() {
 	id, generation := p.selected, p.generation
 	p.paneBusy = true
 	go func() {
-		view, err := p.Service.Waits(p.ctx, id)
+		view, inputs, err := p.readWaitReview(id, product.WaitTarget{}, nil)
 		p.dispatch(func() {
 			p.paneBusy = false
 			if p.selected != id || p.generation != generation {
@@ -73,10 +78,15 @@ func (p *NativePage) openWaits() {
 				return
 			}
 			p.applyWaitView(view)
+			p.wait.WriteInputs = inputs
 		})
 	}()
 }
 func (p *NativePage) waitAction(action func(string) error) {
+	p.runWaitAction(false, action)
+}
+
+func (p *NativePage) runWaitAction(returnOnSuccess bool, action func(string) error) {
 	if p.paneBusy || p.selected == "" {
 		return
 	}
@@ -97,7 +107,9 @@ func (p *NativePage) waitAction(action func(string) error) {
 				p.problem = ""
 				p.wait.Confirm = ""
 			}
-			if p.pane == "waits" {
+			if p.pane == "waits" && err == nil && returnOnSuccess {
+				p.setPane("")
+			} else if p.pane == "waits" {
 				p.openWaits()
 			}
 			p.poll()
@@ -105,28 +117,39 @@ func (p *NativePage) waitAction(action func(string) error) {
 	}()
 }
 func (p *NativePage) waitTarget() product.WaitTarget {
-	return product.WaitTarget{BranchID: p.wait.View.BranchID, TurnID: p.wait.View.TurnID, Revision: p.wait.View.Snapshot.Revision}
+	return waitTargetFor(p.wait.View)
+}
+func waitTargetFor(view product.WaitView) product.WaitTarget {
+	return product.WaitTarget{BranchID: view.BranchID, TurnID: view.TurnID, Revision: view.Snapshot.Revision}
 }
 func (p *NativePage) resolveWait(id, binding string, result json.RawMessage) {
 	target := p.waitTarget()
 	p.waitAction(func(session string) error {
-		return p.Service.ResolveWait(p.ctx, session, product.WaitResolution{Target: target, RequestID: id, Binding: binding, Result: result})
+		return p.api().ResolveWait(p.ctx, session, product.WaitResolution{Target: target, RequestID: id, Binding: binding, Result: result})
 	})
 }
 func (p *NativePage) buildWaits(c *ui.Context) {
 	v := p.wait.View
 	blocked := p.paneBusy || !p.wait.Current
 	resolvable := !blocked && v.Status == engine.Waiting && v.Snapshot.State.Status == durable.Waiting && p.model.ActiveRunID == ""
-	ui.Row(c).Gap(8).Children(func() {
-		workspaceControlIconButton(c, "wait-refresh", "刷新", "refresh-cw", "secondary", p.paneBusy).Label("Refresh waiting tasks").OnClick(p.openWaits)
+	approving := slices.ContainsFunc(v.Snapshot.State.Requests, func(r durable.Request) bool { return r.Kind == "approval" })
+	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+		title := "等待中的任务"
+		if approving {
+			title = "操作审批"
+		}
+		settingsPageTitle(c, title, "")
+		workspaceIconAction(c, "wait-refresh", "Refresh waiting tasks", "refresh-cw").Tooltip("刷新等待事项").Disabled(p.paneBusy).OnClick(p.openWaits)
+		if approving && !v.CanResume {
+			return
+		}
 		workspaceControlButton(c, "wait-continue", "继续这一轮", "primary", blocked || !v.CanResume).Label("Continue this waiting Turn").
-			Tooltip("从检查点恢复这一轮。已完成的工具调用与输入不会重放。").OnClick(func() {
+			Tooltip("继续处理这一轮，不重复已完成的操作。").OnClick(func() {
 			target := p.waitTarget()
-			p.waitAction(func(id string) error { _, err := p.Service.ResumeWait(p.ctx, id, target); return err })
+			p.runWaitAction(approving, func(id string) error { _, err := p.api().ResumeWait(p.ctx, id, target); return err })
 		})
 	})
 	ui.Scroll(c).Label("Waiting task details").Grow(1).MinHeight(0).Gap(8).Children(func() {
-		settingsPageTitle(c, "等待中的任务", "")
 		if !p.wait.Current && p.wait.Problem == "" {
 			ui.Text(c, "检查点暂不可用").Role(ui.RoleStatus).FontSize(workspaceFontCaption)
 		}
@@ -139,62 +162,63 @@ func (p *NativePage) buildWaits(c *ui.Context) {
 			}
 			return
 		}
-		label, text := "Enable durable waits next Turn", "下一轮启用持久等待"
-		if v.Enabled {
-			label, text = "Disable durable waits next Turn", "下一轮停用持久等待"
-		}
-		workspaceControlButton(c, "wait-durable", text, "secondary").Label(label).Disabled(blocked || p.inputBlocked() || v.Snapshot.State.Status != durable.Idle).OnClick(func() {
-			p.waitAction(func(id string) error { return p.Service.EnableDurableWaits(p.ctx, id, !v.Enabled) })
-		})
-		ui.Text(c, fmt.Sprintf("轮次：%s · 检查点：%s · 版本：%d", v.TurnID, v.Snapshot.State.Status, v.Snapshot.Revision))
-		if v.TurnID != "" {
-			turn := v.TurnID
-			ui.TextInput(c.Key("wait-turn-id"), &turn).Label("Waiting Turn ID").ReadOnly(true)
+		if v.Snapshot.State.Status == durable.Idle && !p.inputBlocked() {
+			label, text := "Enable durable waits next Turn", "下一轮启用持久等待"
+			if v.Enabled {
+				label, text = "Disable durable waits next Turn", "下一轮停用持久等待"
+			}
+			workspaceControlButton(c, "wait-durable", text, "secondary").Label(label).Disabled(blocked).OnClick(func() {
+				p.waitAction(func(id string) error { return p.api().EnableDurableWaits(p.ctx, id, !v.Enabled) })
+			})
 		}
 		if v.ResumeProblem != "" {
-			ui.Text(c, v.ResumeProblem).FontSize(workspaceFontCaption)
+			ui.Text(c, "无法验证原来的执行配置。请检查模型、工具与工作区权限。").Role(ui.RoleStatus).TextColor(c.Theme().Danger).Wrap()
 		}
 		for _, request := range v.Snapshot.State.Requests {
 			r := request
 			live := time.Now().Before(r.ExpiresAt)
 			canResolve := resolvable && live
-			ui.Text(c, fmt.Sprintf("%s · %s · %s 到期", r.Kind, r.ID, r.ExpiresAt.Format("2006-01-02 15:04:05 MST"))).Bold()
-			if !live {
+			if live {
+				ui.Text(c, r.ExpiresAt.Local().Format("2006-01-02 15:04:05")+" 到期").FontSize(workspaceFontCaption).TextColor(c.Theme().TextMuted)
+			} else {
 				ui.Text(c, "请求已过期").Role(ui.RoleStatus).FontSize(workspaceFontCaption)
 			}
-			if r.Kind == "question" {
+			switch r.Kind {
+			case "approval":
+				ui.Column(c.Key("wait-approval-" + r.ID)).Gap(8).Children(func() {
+					p.buildWaitApproval(c, r, canResolve)
+				})
+				continue
+			case "question":
 				ui.Column(c.Key("wait-question-" + r.ID)).Gap(4).Children(func() {
 					p.buildWaitQuestion(c, r, canResolve)
 				})
+				continue
 			}
 			payload := string(r.Payload)
 			ui.TextArea(c.Key("wait-payload-"+r.ID), &payload).Label("Complete stored request — untrusted data").ReadOnly(true).Height(160)
-			ui.Text(c, "绑定："+r.Binding).FontSize(11)
 			if len(r.Result) != 0 {
 				ui.Text(c, "结果已保存").Role(ui.RoleStatus)
 				result := string(r.Result)
 				ui.TextArea(c.Key("wait-result-"+r.ID), &result).Label("Complete saved result — untrusted data").ReadOnly(true).Height(80)
 				continue
 			}
-			if r.Kind == "question" {
-				continue
-			} else if r.Kind == "approval" {
-				ui.Row(c).Gap(8).Children(func() {
-					ui.Button(c.Key("wait-allow-"+r.ID), "仅允许这一次").Label("Allow this exact action once").Disabled(!canResolve).OnClick(func() { p.resolveWait(r.ID, r.Binding, json.RawMessage(`{"allow":true}`)) })
-					ui.Button(c.Key("wait-deny-"+r.ID), "拒绝这次操作").Label("Deny this exact action").Disabled(!canResolve).OnClick(func() { p.resolveWait(r.ID, r.Binding, json.RawMessage(`{"allow":false}`)) })
-				})
-			} else {
-				answer := p.wait.Answers[r.ID]
-				ui.TextArea(c.Key("wait-answer-"+r.ID), &answer).Label("Explicit result JSON (at most 16 KiB)").Height(100).Disabled(!canResolve).OnChange(func() { p.wait.Answers[r.ID] = answer })
-				ui.Button(c.Key("wait-save-"+r.ID), "保存结果（不执行）").Label("Save bound result without executing").Disabled(!canResolve || len(answer) == 0 || len(answer) > 16<<10).OnClick(func() { p.resolveWait(r.ID, r.Binding, json.RawMessage(answer)) })
-			}
+			answer := p.wait.Answers[r.ID]
+			ui.TextArea(c.Key("wait-answer-"+r.ID), &answer).Label("Explicit result JSON (at most 16 KiB)").Height(100).Disabled(!canResolve).OnChange(func() { p.wait.Answers[r.ID] = answer })
+			ui.Button(c.Key("wait-save-"+r.ID), "保存结果（不执行）").Label("Save bound result without executing").Disabled(!canResolve || len(answer) == 0 || len(answer) > 16<<10).OnClick(func() { p.resolveWait(r.ID, r.Binding, json.RawMessage(answer)) })
 		}
 		if v.Snapshot.State.Status != durable.Idle || v.Status == engine.Waiting {
-			ui.Text(c, "放弃表示接受未知的后果：不会撤销已发生的操作，也不会取消外部工作。请先查看会话记录，再在下面输入准确的轮次 ID。").FontSize(workspaceFontCaption).Wrap()
+			if !p.wait.AbandonReview {
+				workspaceControlButton(c, "wait-review-abandon", "放弃这一轮…", "ghost", blocked).Label("Review abandonment").OnClick(func() { p.wait.AbandonReview = true })
+				return
+			}
+			turn := v.TurnID
+			ui.TextInput(c.Key("wait-turn-id"), &turn).Label("Waiting Turn ID").ReadOnly(true)
+			ui.Text(c, "放弃不会撤销已发生的操作，也不会取消外部任务。请核实记录并输入上方的轮次 ID。").FontSize(workspaceFontCaption).Wrap()
 			ui.TextInput(c.Key("wait-abandon-confirm"), &p.wait.Confirm).Label("Reviewed Turn ID for abandonment").Disabled(blocked)
-			ui.Button(c, "放弃这个检查点").Label("Abandon reviewed checkpoint").Disabled(blocked || v.TurnID == "" || p.wait.Confirm != v.TurnID || p.model.ActiveRunID != "").OnClick(func() {
+			workspaceControlButton(c, "wait-abandon", "确认放弃", "danger", blocked || v.TurnID == "" || p.wait.Confirm != v.TurnID || p.model.ActiveRunID != "").Label("Abandon reviewed checkpoint").OnClick(func() {
 				target := p.waitTarget()
-				p.waitAction(func(id string) error { return p.Service.AbandonWait(p.ctx, id, target) })
+				p.waitAction(func(id string) error { return p.api().AbandonWait(p.ctx, id, target) })
 			})
 		}
 	})

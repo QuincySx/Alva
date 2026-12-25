@@ -68,13 +68,13 @@ func (p *NativePage) loadMedia(after, high uint64) {
 		var err error
 		switch mode {
 		case "sources":
-			page, err = p.Service.MediaSources(p.ctx, id, branch, after, high)
+			page, err = p.api().MediaSources(p.ctx, id, branch, after, high)
 		case "selections":
-			page, err = p.Service.MediaSelections(p.ctx, id, branch, after, high)
+			page, err = p.api().MediaSelections(p.ctx, id, branch, after, high)
 		case "artifacts":
-			page, err = p.Service.MediaIndex(p.ctx, id, branch, source, after, high)
+			page, err = p.api().MediaIndex(p.ctx, id, branch, source, after, high)
 		case "receipts":
-			page, err = p.Service.MediaReceipts(p.ctx, id, branch, selection, after, high)
+			page, err = p.api().MediaReceipts(p.ctx, id, branch, selection, after, high)
 		}
 		p.dispatch(func() {
 			p.paneBusy = false
@@ -114,13 +114,13 @@ func (p *NativePage) readMedia(uri string, preview bool) {
 		switch mode {
 		case "artifacts":
 			if preview {
-				manifest, content, e := p.Service.MediaPreview(p.ctx, id, branch, uri)
+				manifest, content, e := p.api().MediaPreview(p.ctx, id, branch, uri)
 				value, data, err = manifest, content, e
 				if err == nil && (manifest.Artifact.MediaType == "image/jpeg" || manifest.Artifact.MediaType == "image/png") {
 					bitmap, err = ui.DecodeBitmap(data)
 				}
 			} else {
-				value, err = p.Service.MediaManifest(p.ctx, id, branch, uri)
+				value, err = p.api().MediaManifest(p.ctx, id, branch, uri)
 			}
 			if manifest, ok := value.(mediaextension.Manifest); ok && err == nil {
 				if manifest.Artifact.MediaType == "video/mp4" && manifest.Output.Operation.Kind == "transcode_video" {
@@ -132,9 +132,9 @@ func (p *NativePage) readMedia(uri string, preview bool) {
 				videoDuration = manifest.Output.DurationMillis
 			}
 		case "selections":
-			value, err = p.Service.MediaSelection(p.ctx, id, branch, uri)
+			value, err = p.api().MediaSelection(p.ctx, id, branch, uri)
 		case "receipts":
-			value, err = p.Service.MediaReceipt(p.ctx, id, branch, uri)
+			value, err = p.api().MediaReceipt(p.ctx, id, branch, uri)
 		}
 		var raw []byte
 		if err == nil {

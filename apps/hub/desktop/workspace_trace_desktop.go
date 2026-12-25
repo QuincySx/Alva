@@ -168,7 +168,7 @@ func (p *NativePage) clearTraceSearch() {
 // openTrace shows target, selecting the step folding in record focus when it
 // is set. A focus already inside the shown window is selected without a read.
 func (p *NativePage) openTrace(target product.TraceTarget, focus uint64, hint product.TraceHint) {
-	if p.Service.Traces == nil {
+	if p.api().Traces() == nil {
 		p.trace.problem = "执行轨迹读取服务不可用。"
 		return
 	}
@@ -201,9 +201,9 @@ func (p *NativePage) openTrace(target product.TraceTarget, focus uint64, hint pr
 		var chunk product.TraceChunk
 		var err error
 		if focus == 0 {
-			chunk, err = p.Service.Traces.Tail(p.ctx, target)
+			chunk, err = p.api().Traces().Tail(p.ctx, target)
 		} else {
-			chunk, err = p.Service.Traces.Around(p.ctx, target, focus, hint)
+			chunk, err = p.api().Traces().Around(p.ctx, target, focus, hint)
 		}
 		p.dispatch(func() {
 			if !p.settleTraceRead(session, generation, epoch) {
@@ -287,13 +287,13 @@ func (p *NativePage) setTraceScale(scale product.TraceScale) {
 // traceOlder prepends the previous page; the keyed list keeps the rows in view.
 func (p *NativePage) traceOlder() {
 	w := p.trace.window
-	if w == nil || p.trace.loading || !w.MoreBefore() || p.Service.Traces == nil {
+	if w == nil || p.trace.loading || !w.MoreBefore() || p.api().Traces() == nil {
 		return
 	}
 	p.trace.loading = true
 	session, generation, epoch, target, cursor := p.selected, p.generation, p.trace.epoch, p.trace.target, w.Cursor()
 	go func() {
-		chunk, err := p.Service.Traces.Older(p.ctx, target, cursor)
+		chunk, err := p.api().Traces().Older(p.ctx, target, cursor)
 		p.dispatch(func() {
 			if !p.settleTraceRead(session, generation, epoch) || p.trace.window != w {
 				return
@@ -314,7 +314,7 @@ func (p *NativePage) traceOlder() {
 // newest records, or paging forward (more) through a window that does not.
 func (p *NativePage) traceNewer(more bool) {
 	w := p.trace.window
-	if w == nil || p.trace.loading || w.MoreAfter() != more || w.Unsupported() || p.Service.Traces == nil {
+	if w == nil || p.trace.loading || w.MoreAfter() != more || w.Unsupported() || p.api().Traces() == nil {
 		return
 	}
 	if !more {
@@ -324,7 +324,7 @@ func (p *NativePage) traceNewer(more bool) {
 	session, generation, epoch, target, cursor := p.selected, p.generation, p.trace.epoch, p.trace.target, w.Cursor()
 	atEnd := p.trace.list.AtEnd()
 	go func() {
-		chunk, err := p.Service.Traces.Newer(p.ctx, target, cursor)
+		chunk, err := p.api().Traces().Newer(p.ctx, target, cursor)
 		p.dispatch(func() {
 			if !p.settleTraceRead(session, generation, epoch) || p.trace.window != w {
 				return
@@ -440,7 +440,7 @@ func (p *NativePage) loadTraceDetail(step product.TraceStep) {
 	p.trace.detailBusy, p.trace.detailShape = true, traceStepShape(step)
 	session, generation, epoch, detailEpoch, target, id := p.selected, p.generation, p.trace.epoch, p.trace.detailEpoch, p.trace.target, step.ID
 	go func() {
-		detail, err := p.Service.Traces.Detail(p.ctx, target, step)
+		detail, err := p.api().Traces().Detail(p.ctx, target, step)
 		p.dispatch(func() {
 			if p.trace.detailEpoch != detailEpoch || p.trace.selected != id {
 				return // a later read or selection owns detailBusy
@@ -534,7 +534,7 @@ func (p *NativePage) readTraceRaw(sequence uint64, move traceRawMove) {
 	p.trace.rawSeq, p.trace.rawURI, p.trace.rawBusy = sequence, record.URI, true
 	session, generation, epoch, selectEpoch, target := p.selected, p.generation, p.trace.epoch, p.trace.selectEpoch, p.trace.target
 	go func() {
-		page, err := p.Service.Traces.Raw(p.ctx, target, record.URI, offset)
+		page, err := p.api().Traces().Raw(p.ctx, target, record.URI, offset)
 		p.dispatch(func() {
 			if p.trace.selectEpoch != selectEpoch || p.trace.rawSeq != sequence {
 				return // a later selection or record owns rawBusy
@@ -604,7 +604,7 @@ func (p *NativePage) returnTraceParent() {
 // searchTrace pages a literal search; continuing appends the next page.
 func (p *NativePage) searchTrace(more bool) {
 	query := strings.TrimSpace(p.trace.query)
-	if p.trace.searchBusy || p.Service.Traces == nil || query == "" && !more {
+	if p.trace.searchBusy || p.api().Traces() == nil || query == "" && !more {
 		return
 	}
 	after, high := uint64(0), uint64(0)
@@ -617,7 +617,7 @@ func (p *NativePage) searchTrace(more bool) {
 	p.trace.searchEpoch++
 	session, token, target := p.selected, p.trace.searchEpoch, p.trace.target
 	go func() {
-		page, err := p.Service.Traces.Search(p.ctx, target, query, after, high)
+		page, err := p.api().Traces().Search(p.ctx, target, query, after, high)
 		p.dispatch(func() {
 			if p.trace.searchEpoch != token {
 				return // results were cleared or replaced; that path ended searchBusy
@@ -735,7 +735,7 @@ func traceLaneColor(c *ui.Context, step product.TraceStep) ui.Color {
 	return t.TextMuted
 }
 
-// buildWorkspaceViewSwitch is the header's conversation/trace choice.
+// buildWorkspaceViewSwitch is the active conversation’s view selector.
 func (p *NativePage) buildWorkspaceViewSwitch(c *ui.Context) {
 	if p.selected == "" || p.pane != "" || p.subagentViewing() {
 		return
@@ -744,7 +744,7 @@ func (p *NativePage) buildWorkspaceViewSwitch(c *ui.Context) {
 		conversation: !p.trace.active, trace: p.trace.active, onConversation: p.showConversation, onTrace: p.showTrace})
 }
 
-// workspaceViewSegments is one 对话/轨迹 choice: the header's for the main
+// workspaceViewSegments is one 对话/轨迹 choice: the toolbar's for the main
 // session and the sub-agent view's own, drawn the same way.
 type workspaceViewSegments struct {
 	key, label                    string
@@ -763,11 +763,11 @@ func buildWorkspaceViewSegments(c *ui.Context, v workspaceViewSegments) {
 			click            func()
 		}{{"view-conversation", "对话", v.conversationLabel, v.conversation, v.onConversation}, {"view-trace", "轨迹", v.traceLabel, v.trace, v.onTrace}} {
 			button := ui.ButtonBase(c.Key(choice.key)).Label(choice.label).Selected(choice.selected).Height(24).Padding(0, 10).
-				Radius(6).AlignItems(ui.Center).FontSize(workspaceFontBody).TextColor(t.TextMuted).FocusRing(false)
+				Radius(6).AlignItems(ui.Center).FontSize(workspaceFontBody).TextColor(t.TextMuted)
 			if choice.selected {
 				button.Background(t.Surface).TextColor(t.Text)
-			} else if button.Hovered() {
-				button.TextColor(t.Text)
+			} else if button.Hovered() || button.FocusVisible() {
+				button.Background(t.SurfaceHover).TextColor(t.Text)
 			}
 			button.OnClick(choice.click).Children(func() { ui.Text(c, choice.text).FontSize(workspaceFontBody).LineHeight(1.5).SingleLine() })
 		}

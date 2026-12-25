@@ -28,7 +28,7 @@ type workspaceModelDefaultsState struct {
 }
 
 func (p *NativePage) workspaceModelConfig(agent string) engine.ConfigSurface {
-	if description, ok := p.Service.Turns.Engine(agent); ok {
+	if description, ok := p.api().Turns().Engine(agent); ok {
 		return description.Config
 	}
 	return engine.ConfigSurface{}
@@ -36,24 +36,24 @@ func (p *NativePage) workspaceModelConfig(agent string) engine.ConfigSurface {
 
 func (p *NativePage) toggleWorkspaceModelFavorite(target hub.Target) {
 	s := &p.composer.modelPicker
-	if s.saving || p.Service.Connections == nil {
+	if s.saving || p.api().Connections() == nil {
 		return
 	}
-	pref := p.Service.Connections.ModelPreference(target)
+	pref := p.api().Connections().ModelPreference(target)
 	pref.Favorite = !pref.Favorite
 	p.saveWorkspaceModelPreference(target, pref, false)
 }
 
 func (p *NativePage) saveWorkspaceModelPreference(target hub.Target, pref hub.ModelPreference, defaults bool) {
 	s := &p.composer.modelPicker
-	if s.saving || p.Service.Connections == nil {
+	if s.saving || p.api().Connections() == nil {
 		return
 	}
 	s.saving = true
 	sequence := s.sequence
 	modalSession := s.defaults.sessionID
 	go func() {
-		saved, err := p.Service.Connections.SaveModelPreference(p.ctx, target, pref)
+		saved, err := p.api().Connections().SaveModelPreference(p.ctx, target, pref)
 		p.dispatch(func() {
 			s.saving = false
 			if sequence != s.sequence {
@@ -91,10 +91,10 @@ func (p *NativePage) openWorkspaceModelDefaults(target hub.Target) {
 
 func (p *NativePage) openWorkspaceModelOptionScope(target hub.Target, scope string) {
 	s := &p.composer.modelPicker
-	if s.saving || p.Service.Connections == nil {
+	if s.saving || p.api().Connections() == nil {
 		return
 	}
-	pref := p.Service.Connections.ModelPreference(target)
+	pref := p.api().Connections().ModelPreference(target)
 	v := workspaceModelDefaultsState{open: true, target: target, draft: pref, agent: pref.PreferredEngine, prompt: pref.Options.SystemPrompt, effort: pref.Options.Generation.ReasoningEffort}
 	if v.agent == "" {
 		v.agent = target.EngineID
@@ -137,10 +137,10 @@ func (p *NativePage) reloadWorkspaceSessionModelOptions() {
 	id, target, branch := s.defaults.sessionID, s.defaults.target, s.defaults.branchID
 	generation, optionsEpoch := p.generation, p.sessionModelOptions.epoch
 	go func() {
-		err := p.Service.Connections.ReloadModelPreferences(p.ctx)
+		err := p.api().Connections().ReloadModelPreferences(p.ctx)
 		var value hub.SessionModelOptionsSnapshot
 		if err == nil {
-			value, err = p.Service.SessionModelOptions(p.ctx, id)
+			value, err = p.api().SessionModelOptions(p.ctx, id)
 		}
 		p.dispatch(func() {
 			s.saving = false
@@ -166,7 +166,7 @@ func (p *NativePage) reloadWorkspaceSessionModelOptions() {
 			options, found := value.Options(target)
 			v.overridden = found
 			if !found {
-				options = p.Service.Connections.ModelPreference(target).Options
+				options = p.api().Connections().ModelPreference(target).Options
 			}
 			p.fillWorkspaceModelOptionFields(v, options)
 			if v.hasPendingEffort {
@@ -199,7 +199,7 @@ func (p *NativePage) saveWorkspaceSessionModelOptions(clear bool) {
 	s.saving = true
 	generation, optionsEpoch := p.generation, p.sessionModelOptions.epoch
 	go func() {
-		value, err := p.Service.SaveSessionModelOptions(p.ctx, edit)
+		value, err := p.api().SaveSessionModelOptions(p.ctx, edit)
 		p.dispatch(func() {
 			s.saving = false
 			if s.defaults.sessionID != edit.SessionID || p.selected != edit.SessionID || p.generation != generation || p.detail.Session.ActiveBranchID != edit.BranchID || s.defaults.branchID != edit.BranchID || hub.RouteKey(s.defaults.target) != hub.RouteKey(edit.Target) {
@@ -221,7 +221,7 @@ func (p *NativePage) saveWorkspaceSessionModelOptions(clear bool) {
 
 func (p *NativePage) reloadWorkspaceModelPreferences(defaults bool) {
 	s := &p.composer.modelPicker
-	if s.saving || p.Service.Connections == nil {
+	if s.saving || p.api().Connections() == nil {
 		return
 	}
 	s.saving = true
@@ -229,7 +229,7 @@ func (p *NativePage) reloadWorkspaceModelPreferences(defaults bool) {
 	sequence := s.sequence
 	modalSession := s.defaults.sessionID
 	go func() {
-		err := p.Service.Connections.ReloadModelPreferences(p.ctx)
+		err := p.api().Connections().ReloadModelPreferences(p.ctx)
 		p.dispatch(func() {
 			s.saving = false
 			if sequence != s.sequence || defaults && (s.defaults.sessionID != modalSession || p.selected != modalSession) {
@@ -248,7 +248,7 @@ func (p *NativePage) reloadWorkspaceModelPreferences(defaults bool) {
 			}
 			s.problem = ""
 			for i := range s.rows {
-				s.rows[i].favorite = p.Service.Connections.ModelPreference(s.rows[i].routes[0]).Favorite
+				s.rows[i].favorite = p.api().Connections().ModelPreference(s.rows[i].routes[0]).Favorite
 			}
 			if s.provider == "favorites" {
 				s.filter()
@@ -340,7 +340,7 @@ func (p *NativePage) buildWorkspaceModelDefaults(c *ui.Context) {
 				}
 				target := v.target
 				valid := false
-				for _, route := range p.Service.AvailableTargets() {
+				for _, route := range p.api().AvailableTargets() {
 					if hub.ModelPreferenceKey(route) == v.draft.Key && route.EngineID == v.agent {
 						target, valid = route, true
 						break
@@ -377,7 +377,7 @@ func (p *NativePage) buildWorkspaceModelDefaults(c *ui.Context) {
 				ui.Text(c, agentTitle).FontSize(workspaceFontCaption).FontWeight(600).LineHeight(1.4).TextColor(c.Theme().TextMuted)
 				var agentOpts []kit.Option[string]
 				seenAgents := map[string]bool{}
-				for _, target := range p.Service.AvailableTargets() {
+				for _, target := range p.api().AvailableTargets() {
 					if hub.ModelPreferenceKey(target) == v.draft.Key && !seenAgents[target.EngineID] {
 						seenAgents[target.EngineID] = true
 						agentOpts = append(agentOpts, kit.Option[string]{Value: target.EngineID, Label: hub.LocalEngineShortName(target.EngineID)})
@@ -401,7 +401,7 @@ func (p *NativePage) buildWorkspaceModelDefaults(c *ui.Context) {
 			})
 			ui.Row(c.Key("gen-row-2")).FillWidth().Gap(12).AlignItems(ui.Start).Children(func() {
 				ui.Column(c.Key("field-reasoning")).Basis(0).Grow(1).MinWidth(0).Gap(4).Children(func() {
-					ui.Text(c, "思考程度").FontSize(workspaceFontCaption).FontWeight(600).LineHeight(1.4).TextColor(c.Theme().TextMuted)
+					ui.Text(c, "思考强度").FontSize(workspaceFontCaption).FontWeight(600).LineHeight(1.4).TextColor(c.Theme().TextMuted)
 					kit.Select(c, &v.effort, []kit.Option[string]{
 						{Value: "", Label: "沿用默认"},
 						{Value: "none", Label: "关闭 (none)"},

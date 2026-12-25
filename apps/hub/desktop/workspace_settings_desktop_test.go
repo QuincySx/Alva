@@ -205,9 +205,9 @@ func TestWorkspaceSettingsBackStaysInMainHeader(t *testing.T) {
 			if size.width == 1000 {
 				navWidth = 176
 			}
-			if !ok || !navOK || !titleOK || !headerOK || nav.X != 8 || nav.Y != 44 || nav.W != navWidth ||
-				header.X != nav.X+navWidth+8 || header.Y != 4 || header.H != 36 || back.X != header.X+8 || back.Y != header.Y+2 || back.H != 32 ||
-				title.X != 16 || title.Y != 11.5 || title.H != 21 || back.X < nav.X+nav.W+8 {
+			if !ok || !navOK || !titleOK || !headerOK || nav.X != 8 || nav.Y != 40 || nav.W != navWidth ||
+				header.X != nav.X+navWidth+8 || header.Y != 3 || header.H != 36 || back.X != header.X+8 || back.Y != header.Y+2 || back.H != 32 ||
+				title.X != 16 || title.Y != 10.5 || title.H != 21 || back.X < nav.X+nav.W+8 {
 				t.Fatal("shared Back is not in the main header beside the compact settings navigation", back, nav, title, header)
 			}
 			if !tester.HasText("返回工作台") || tester.HasText("Back to conversation") || tester.HasText("权限设置") {

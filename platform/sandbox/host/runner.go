@@ -150,6 +150,7 @@ type mount struct {
 	root  *os.Root
 }
 type job struct {
+	scriptInvoke        ScriptInvoke
 	request             Request
 	caps                Capabilities
 	ctx                 context.Context

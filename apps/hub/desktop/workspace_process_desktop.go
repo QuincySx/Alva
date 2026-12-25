@@ -205,7 +205,7 @@ func workspaceProcessLabel(group *workspaceProcessGroup) string {
 	}
 	switch group.status {
 	case product.BlockStatusRunning:
-		return "正在工作…"
+		return "执行过程"
 	case product.BlockStatusCompleted:
 		if elapsed != "" {
 			return "工作了 " + elapsed
@@ -277,20 +277,15 @@ func (p *NativePage) buildWorkspaceProcess(c *ui.Context, id string, options *ma
 	if open {
 		chevron = icon.ChevronDown
 	}
-	// Running shows the loader in front; the chevron always trails (44/22).
-	var leading icon.Name
-	if group.status == product.BlockStatusRunning {
-		leading = icon.Loader
-	}
 	ui.Column(c.Key(id)).Label("Execution process " + id).FillWidth().MinWidth(0).Gap(4).Children(func() {
 		ui.Row(c.Key("summary-row")).FillWidth().AlignItems(ui.Center).Gap(6).Children(func() {
-			kit.Button(c, workspaceProcessLabel(group), kit.ButtonProps{Key: "summary", Kind: kit.Ghost, Icon: leading, TrailingIcon: chevron, OnClick: func() {
+			kit.Button(c, workspaceProcessLabel(group), kit.ButtonProps{Key: "summary", Kind: kit.Ghost, TrailingIcon: chevron, OnClick: func() {
 				if !valid() {
 					return
 				}
 				p.process.remember(id)
 				p.process.expanded[id] = !p.process.expanded[id]
-			}}).Label("Toggle execution process " + id).Height(workspaceNavigationRowHeight).Padding(0, 8, 0, 0).Expanded(open)
+			}}).Label("Toggle execution process "+id).Height(workspaceNavigationRowHeight).Padding(0, 8, 0, 0).Expanded(open)
 			if len(group.entries) > 0 && !open {
 				ui.Row(c.Key("step-count")).Padding(2, 6).Radius(999).Background(workspacePalette(c).hover).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, fmt.Sprintf("%d 步", len(group.entries))).FontSize(workspaceFontCaption).TextColor(c.Theme().TextMuted).SingleLine()

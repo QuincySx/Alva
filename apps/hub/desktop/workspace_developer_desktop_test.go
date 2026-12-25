@@ -70,7 +70,11 @@ func awaitWorkspaceDeveloper(t *testing.T, p *NativePage, tester *ui.Tester, don
 func newWorkspaceDeveloperTab(t *testing.T, p *NativePage, tester *ui.Tester) string {
 	t.Helper()
 	previous := p.workspaces.tabID
-	if err := tester.Click("New worktree conversation"); err != nil {
+	if err := tester.Click("Quick open tab"); err != nil {
+		t.Fatal(err)
+	}
+	tester.Frame()
+	if err := tester.Click("新建 Alva 对话"); err != nil {
 		t.Fatal(err)
 	}
 	awaitWorkspaceDeveloper(t, p, tester, func() bool {
@@ -142,7 +146,7 @@ func TestWorkspaceDeveloperDraftTabsRestoreAndKeepNormalHomeSeparate(t *testing.
 	awaitWorkspaceDeveloper(t, p, tester, func() bool { return !p.busy && len(p.workspaces.tabs.Tabs[0].Title) > 100 })
 	selectBox, selectOK := tester.Find("Select conversation " + a)
 	closeBox, closeOK := tester.Find("Archive conversation " + a)
-	if !selectOK || !closeOK || selectBox.X+selectBox.W > closeBox.X || closeBox.W != 16 || closeBox.H != 28 {
+	if !selectOK || !closeOK || selectBox.X+selectBox.W > closeBox.X || closeBox.W != 24 || closeBox.H != 28 {
 		t.Fatal("long title displaced close", selectBox, closeBox)
 	}
 	renderDensityReview(t, tester, "worktree-tabs-long.png")

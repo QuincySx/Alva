@@ -22,7 +22,7 @@ func (p *NativePage) workspaceComposerTransferBlocked() bool {
 	if p.busy || p.inputBlocked() || p.workspaceComposerRunning() || p.workspaces.loading || p.workspaceDeveloperEmpty() || p.workspaceComposerLoading() {
 		return true
 	}
-	if p.Service.ComposerDrafts != nil {
+	if p.api().ComposerDrafts() != nil {
 		e := p.durableDrafts.entries[p.workspaceComposerDraftScope()]
 		return e != nil && (e.loading || e.problem != "")
 	}
@@ -81,7 +81,7 @@ func (p *NativePage) captureWorkspaceClipboard(services ui.Services, text string
 		images[name] = raw
 	}
 	p.captureWorkspaceComposerInputs(names, func(ctx context.Context, scope hub.ComposerDraftScope, name string) (hub.ComposerFile, error) {
-		return p.Service.CaptureComposerImage(ctx, scope, images[name])
+		return p.api().CaptureComposerImage(ctx, scope, images[name])
 	}, captureClipboard)
 	return true
 }

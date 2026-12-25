@@ -36,12 +36,12 @@ type localEnginesPane struct {
 // locates executables and runs `--version`.
 func (p *NativePage) detectLocalEngines(force bool) {
 	v := &p.connections.local
-	if p.Service.LocalEngines == nil || v.busy || v.requested && !force {
+	if p.api().LocalEngines() == nil || v.busy || v.requested && !force {
 		return
 	}
 	v.requested, v.busy, v.problem = true, true, ""
 	go func() {
-		err := p.Service.LocalEngines.Detect(p.ctx)
+		err := p.api().LocalEngines().Detect(p.ctx)
 		p.dispatch(func() {
 			v.busy = false
 			if err != nil {
@@ -54,12 +54,12 @@ func (p *NativePage) detectLocalEngines(force bool) {
 func (p *NativePage) checkLocalExecutable(vendor string) {
 	v := &p.connections.local
 	path := strings.TrimSpace(v.manualPath)
-	if p.Service.LocalEngines == nil || v.busy || path == "" || v.manualVendor != vendor {
+	if p.api().LocalEngines() == nil || v.busy || path == "" || v.manualVendor != vendor {
 		return
 	}
 	v.busy, v.problem = true, ""
 	go func() {
-		candidate, err := p.Service.LocalEngines.ProbeExecutable(p.ctx, vendor, path)
+		candidate, err := p.api().LocalEngines().ProbeExecutable(p.ctx, vendor, path)
 		p.dispatch(func() {
 			v.busy = false
 			switch {
@@ -77,12 +77,12 @@ func (p *NativePage) checkLocalExecutable(vendor string) {
 func (p *NativePage) enableLocalEngine() {
 	v := &p.connections.local
 	vendor, revision := v.confirm, v.revision
-	if p.Service.LocalEngines == nil || v.busy || vendor == "" {
+	if p.api().LocalEngines() == nil || v.busy || vendor == "" {
 		return
 	}
 	v.busy, v.problem = true, ""
 	go func() {
-		err := p.Service.LocalEngines.Enable(p.ctx, revision, vendor)
+		err := p.api().LocalEngines().Enable(p.ctx, revision, vendor)
 		p.dispatch(func() {
 			v.busy, v.confirm = false, ""
 			if err != nil {
@@ -103,12 +103,12 @@ func (p *NativePage) enableLocalEngine() {
 
 func (p *NativePage) disableLocalEngine(vendor string, revision uint64) {
 	v := &p.connections.local
-	if p.Service.LocalEngines == nil || v.busy {
+	if p.api().LocalEngines() == nil || v.busy {
 		return
 	}
 	v.busy, v.problem = true, ""
 	go func() {
-		err := p.Service.LocalEngines.Disable(p.ctx, revision, vendor)
+		err := p.api().LocalEngines().Disable(p.ctx, revision, vendor)
 		p.dispatch(func() {
 			v.busy = false
 			if err != nil {
@@ -124,7 +124,7 @@ func (p *NativePage) disableLocalEngine(vendor string, revision uint64) {
 
 func (p *NativePage) refreshLocalEngineModels(vendor string, force bool) {
 	v := &p.connections.local
-	if p.Service.LocalEngines == nil {
+	if p.api().LocalEngines() == nil {
 		return
 	}
 	if v.modelsRequested == nil {
@@ -135,7 +135,7 @@ func (p *NativePage) refreshLocalEngineModels(vendor string, force bool) {
 	}
 	v.modelsRequested[vendor] = true
 	go func() {
-		_, err := p.Service.LocalEngines.RefreshModels(p.ctx, vendor)
+		_, err := p.api().LocalEngines().RefreshModels(p.ctx, vendor)
 		p.dispatch(func() {
 			if err != nil && force {
 				v.problem = hub.LocalEngineName(vendor) + " 获取模型失败：" + err.Error()
@@ -147,7 +147,7 @@ func (p *NativePage) refreshLocalEngineModels(vendor string, force bool) {
 
 func (p *NativePage) toggleLocalEngineModel(vendor string, revision uint64, current []string, modelID string) {
 	v := &p.connections.local
-	if p.Service.LocalEngines == nil || v.busy {
+	if p.api().LocalEngines() == nil || v.busy {
 		return
 	}
 	next := make([]string, 0, len(current)+1)
@@ -164,7 +164,7 @@ func (p *NativePage) toggleLocalEngineModel(vendor string, revision uint64, curr
 	}
 	v.busy, v.problem = true, ""
 	go func() {
-		err := p.Service.LocalEngines.SaveModels(p.ctx, revision, vendor, next)
+		err := p.api().LocalEngines().SaveModels(p.ctx, revision, vendor, next)
 		p.dispatch(func() {
 			v.busy = false
 			if err != nil {
@@ -177,7 +177,7 @@ func (p *NativePage) toggleLocalEngineModel(vendor string, revision uint64, curr
 
 func (p *NativePage) addLocalEngineCustomModels(vendor string, revision uint64, current []string) {
 	v := &p.connections.local
-	if p.Service.LocalEngines == nil || v.busy {
+	if p.api().LocalEngines() == nil || v.busy {
 		return
 	}
 	var raw string
@@ -191,7 +191,7 @@ func (p *NativePage) addLocalEngineCustomModels(vendor string, revision uint64, 
 	next := append(append([]string(nil), current...), added...)
 	v.busy, v.problem = true, ""
 	go func() {
-		err := p.Service.LocalEngines.SaveModels(p.ctx, revision, vendor, next)
+		err := p.api().LocalEngines().SaveModels(p.ctx, revision, vendor, next)
 		p.dispatch(func() {
 			v.busy = false
 			if err != nil {
@@ -206,12 +206,12 @@ func (p *NativePage) addLocalEngineCustomModels(vendor string, revision uint64, 
 
 func (p *NativePage) installLocalEngine(vendor, method string) {
 	v := &p.connections.local
-	if p.Service.LocalEngines == nil || v.busy {
+	if p.api().LocalEngines() == nil || v.busy {
 		return
 	}
 	v.busy, v.installMenuVendor, v.problem = true, "", ""
 	go func() {
-		err := p.Service.LocalEngines.Install(p.ctx, vendor, method)
+		err := p.api().LocalEngines().Install(p.ctx, vendor, method)
 		p.dispatch(func() {
 			v.busy = false
 			if err != nil {
@@ -261,12 +261,12 @@ func localPathSummary(path string) string {
 
 // buildLocalEngines is the detail pane for the local agent source.
 func (p *NativePage) buildLocalEngines(c *ui.Context) {
-	if p.Service.LocalEngines == nil {
+	if p.api().LocalEngines() == nil {
 		return
 	}
 	v := &p.connections.local
 	t := c.Theme()
-	view := p.Service.LocalEngines.Snapshot()
+	view := p.api().LocalEngines().Snapshot()
 	detecting := view.Detecting || !view.Detected && v.busy
 	ui.Column(c.Key("local-agent-detail")).Label("Local CLIs").FillWidth().Grow(1).MinHeight(0).Gap(theme.Space3).Children(func() {
 		ui.Row(c).FillWidth().AlignItems(ui.Start).Gap(theme.Space2).Shrink(0).Children(func() {
@@ -505,7 +505,7 @@ func (p *NativePage) buildLocalEngineRow(c *ui.Context, revision uint64, row pro
 								if len(ids) == 0 {
 									continue
 								}
-								ui.Row(c.Key("series-"+bucket.Label)).FillWidth().Gap(8).AlignItems(ui.Start).Children(func() {
+								ui.Row(c.Key("series-" + bucket.Label)).FillWidth().Gap(8).AlignItems(ui.Start).Children(func() {
 									ui.Text(c, bucket.Label).FontSize(workspaceFontCaption).FontWeight(600).TextColor(t.TextMuted).Width(52).Padding(4, 0, 0, 0).SingleLine().Shrink(0)
 									ui.Row(c.Key("chips")).Grow(1).MinWidth(0).Wrap().Gap(6).Children(func() {
 										for _, id := range ids {
@@ -555,7 +555,7 @@ func (p *NativePage) buildLocalEngineRow(c *ui.Context, revision uint64, row pro
 func (p *NativePage) buildLocalAccountSources(c *ui.Context, query string) bool {
 	v := &p.connections.local
 	t := c.Theme()
-	view := p.Service.LocalEngines.Snapshot()
+	view := p.api().LocalEngines().Snapshot()
 	detecting := view.Detecting || !view.Detected && v.busy
 	type entry struct {
 		row        product.LocalEngineRow
@@ -603,7 +603,7 @@ func (p *NativePage) buildLocalAccountSources(c *ui.Context, query string) bool 
 		for _, item := range entries {
 			row, detail, pending, installing := item.row, item.detail, item.pending, item.installing
 			canInstall := row.State == product.LocalEngineUnavailable && row.Detected && row.Supported && row.NPMPackage != "" && len(view.Installers) > 0
-			ui.Row(c.Key("account-" + row.Vendor)).Label("Local account " + row.Name).FillWidth().MinHeight(48).Padding(4, 8).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Row(c.Key("account-"+row.Vendor)).Label("Local account "+row.Name).FillWidth().MinHeight(48).Padding(4, 8).Gap(8).AlignItems(ui.Center).Children(func() {
 				brandAvatar(c, row.Brand, row.Name, 28)
 				ui.Column(c).Grow(1).MinWidth(0).Children(func() {
 					ui.Text(c, row.Name).FontSize(workspaceFontBody).FontWeight(600).LineHeight(1.5).SingleLine()
@@ -681,7 +681,7 @@ func (p *NativePage) buildLocalInstallMenu(c *ui.Context, anchor ui.Element, row
 					continue
 				}
 				title := "用 " + method + " 安装"
-				item := ui.ButtonBase(c.Key("install-method-"+method)).Label("Install " + row.Name + " with " + method).
+				item := ui.ButtonBase(c.Key("install-method-"+method)).Label("Install "+row.Name+" with "+method).
 					FillWidth().MinWidth(0).Padding(6, 8).Radius(8).AlignItems(ui.Start).Justify(ui.Start).Disabled(v.busy).
 					OnClick(func() { p.installLocalEngine(row.Vendor, method) })
 				if item.Hovered() || item.FocusVisible() {
@@ -702,7 +702,7 @@ func (p *NativePage) buildLocalInstallMenu(c *ui.Context, anchor ui.Element, row
 }
 
 func (p *NativePage) localEngineConfirmationRow() product.LocalEngineRow {
-	for _, candidate := range p.Service.LocalEngines.Snapshot().Rows {
+	for _, candidate := range p.api().LocalEngines().Snapshot().Rows {
 		if candidate.Vendor == p.connections.local.confirm {
 			return candidate
 		}

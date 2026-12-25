@@ -21,6 +21,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/QuincySx/Alva/apps/hub"
 	productstore "github.com/QuincySx/Alva/apps/hub/sqlite"
 	"github.com/QuincySx/Alva/integration/engine"
 	privatefs "github.com/QuincySx/Alva/platform/system/privatefs"
@@ -177,7 +178,7 @@ func inspect(t *testing.T, directory string, fn func(*productstore.Store)) {
 
 func TestOneShotNativeResumeAndColdCommandsNeverStartAnotherTurn(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "private")
-	out, diagnostic, err := invoke(t, []string{"--data-dir", dir, "--prompt", "first actual CLI turn"}, "")
+	out, diagnostic, err := invoke(t, []string{"--data-dir", dir, "--demo", "--prompt", "first actual CLI turn"}, "")
 	if err != nil || !strings.Contains(out, "Tool result: first actual CLI turn") || strings.Contains(out, "session-") || !strings.Contains(diagnostic, "Hub session:") {
 		t.Fatal(out, diagnostic, err)
 	}
@@ -197,7 +198,7 @@ func TestOneShotNativeResumeAndColdCommandsNeverStartAnotherTurn(t *testing.T) {
 			t.Fatal("actual native identity absent")
 		}
 	})
-	out, _, err = invoke(t, []string{"--data-dir", dir, "--session", id, "--prompt", "second actual CLI turn"}, "")
+	out, _, err = invoke(t, []string{"--data-dir", dir, "--demo", "--session", id, "--prompt", "second actual CLI turn"}, "")
 	if err != nil || !strings.Contains(out, "Tool result: second actual CLI turn") {
 		t.Fatal(out, err)
 	}
@@ -244,7 +245,7 @@ func TestREPLIsLazyAndManualEngineRoundTripRetainsBothNativeBranches(t *testing.
 		t.Fatal(err)
 	}
 	dir = filepath.Join(t.TempDir(), "switch")
-	out, _, err = invoke(t, []string{"--data-dir", dir, "--repl", "--codex-command", exe, "--codex-transport", "exec", "--external-host-approved"}, "first native turn\n/engine codex\nexternal turn\n/engine alva\nreturn native turn\n/session\n/quit\n")
+	out, _, err = invoke(t, []string{"--data-dir", dir, "--demo", "--repl", "--codex-command", exe, "--codex-transport", "exec", "--external-host-approved"}, "first native turn\n/engine codex\nexternal turn\n/engine alva\nreturn native turn\n/session\n/quit\n")
 	if err != nil || !strings.Contains(out, "external fixture answer") || !strings.Contains(out, "return native turn") {
 		t.Fatal(out, err)
 	}
@@ -490,7 +491,7 @@ type failedOutput struct{}
 func (failedOutput) Write([]byte) (int, error) { return 0, errors.New("fixture stdout unavailable") }
 func TestFailedFinalOutputIsNotASecondExecutionAndApplicationCloses(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "private")
-	err := run(t.Context(), []string{"--data-dir", dir, "--prompt", "one successful execution only"}, io.NopCloser(strings.NewReader("")), failedOutput{}, io.Discard)
+	err := run(t.Context(), []string{"--data-dir", dir, "--demo", "--prompt", "one successful execution only"}, io.NopCloser(strings.NewReader("")), failedOutput{}, io.Discard)
 	if err == nil {
 		t.Fatal("stdout failure hidden")
 	}
@@ -646,7 +647,7 @@ func TestTurnDeadlineKeepsIdentityOverBareSQLiteInterrupt(t *testing.T) {
 // its own sessions must not park a Turn in a durable wait (the product default).
 func TestCLICreatedSessionDisablesDurableWaits(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "private")
-	if _, _, err := invoke(t, []string{"--data-dir", dir, "--prompt", "one-shot"}, ""); err != nil {
+	if _, _, err := invoke(t, []string{"--data-dir", dir, "--demo", "--prompt", "one-shot"}, ""); err != nil {
 		t.Fatal(err)
 	}
 	inspect(t, dir, func(s *productstore.Store) {
@@ -664,7 +665,7 @@ func TestCLICreatedSessionDisablesDurableWaits(t *testing.T) {
 func TestREPLRenamePinDeleteManageSessions(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "manage")
 	var id string
-	out, _, err := invoke(t, []string{"--data-dir", dir, "--repl"}, "  first line of the first prompt \nsecond\n/rename 重命名后\n/pin\n/session\n/quit\n")
+	out, _, err := invoke(t, []string{"--data-dir", dir, "--demo", "--repl"}, "  first line of the first prompt \nsecond\n/rename 重命名后\n/pin\n/session\n/quit\n")
 	if err != nil {
 		t.Fatal(out, err)
 	}
@@ -692,7 +693,7 @@ func TestREPLRenamePinDeleteManageSessions(t *testing.T) {
 
 func TestCLITitleComesFromTheSharedRule(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "title")
-	if _, _, err := invoke(t, []string{"--data-dir", dir, "--prompt", "  标题来自首行  \n后面的行不进标题"}, ""); err != nil {
+	if _, _, err := invoke(t, []string{"--data-dir", dir, "--demo", "--prompt", "  标题来自首行  \n后面的行不进标题"}, ""); err != nil {
 		t.Fatal(err)
 	}
 	inspect(t, dir, func(s *productstore.Store) {
@@ -705,7 +706,7 @@ func TestCLITitleComesFromTheSharedRule(t *testing.T) {
 
 func TestREPLForkContinuesFromAnExplicitTurnInANewSession(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "fork")
-	if _, _, err := invoke(t, []string{"--data-dir", dir, "--prompt", "first prompt to fork from"}, ""); err != nil {
+	if _, _, err := invoke(t, []string{"--data-dir", dir, "--demo", "--prompt", "first prompt to fork from"}, ""); err != nil {
 		t.Fatal(err)
 	}
 	var id, turn string
@@ -736,4 +737,54 @@ func TestREPLForkContinuesFromAnExplicitTurnInANewSession(t *testing.T) {
 			}
 		}
 	})
+}
+
+func TestCLIDefaultModeIsConnectionsOnlyAndDemoRefusesSavedConnection(t *testing.T) {
+	emptyDir := filepath.Join(t.TempDir(), "empty")
+	out, _, err := invoke(t, []string{"--data-dir", emptyDir, "--prompt", "must not run demo"}, "")
+	if err == nil || out != "" {
+		t.Fatalf("omitting --demo and --live ran a built-in route: out=%q err=%v", out, err)
+	}
+
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprint(w, "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"saved connection answer\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
+	}))
+	defer server.Close()
+
+	dir := filepath.Join(t.TempDir(), "saved-conn")
+	var sessionID string
+	inspect(t, dir, func(s *productstore.Store) {
+		saved, err := s.SaveConnection(t.Context(), hub.ConnectionUpdate{
+			Name:     "CLI fixture",
+			Protocol: "openai_chat",
+			Endpoint: server.URL + "/v1/chat/completions",
+			Auth:     "none",
+			Enabled:  true,
+			Models:   []hub.ConnectionModel{{ID: "m1", Enabled: true}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		sess, err := s.CreateSession(t.Context(), "saved-conn", t.TempDir(), saved.Target(saved.Models[0]))
+		if err != nil {
+			t.Fatal(err)
+		}
+		sessionID = sess.ID
+	})
+
+	// Explicit --demo strictly refuses live saved-connection execution.
+	if out, _, err := invoke(t, []string{"--data-dir", dir, "--demo", "--session", sessionID, "--prompt", "blocked"}, ""); err == nil || !strings.Contains(err.Error(), "refuses live saved-connection") || out != "" || calls.Load() != 0 {
+		t.Fatalf("--demo did not refuse saved connection: out=%q calls=%d err=%v", out, calls.Load(), err)
+	}
+	// Cold read under --demo remains allowed.
+	if out, _, err := invoke(t, []string{"--data-dir", dir, "--demo", "--session", sessionID, "--history"}, ""); err != nil || !json.Valid([]byte(out)) || calls.Load() != 0 {
+		t.Fatalf("cold --history under --demo failed: out=%q calls=%d err=%v", out, calls.Load(), err)
+	}
+	// Omitting both --demo and --live runs against the saved connection.
+	if out, _, err := invoke(t, []string{"--data-dir", dir, "--session", sessionID, "--prompt", "run saved"}, ""); err != nil || !strings.Contains(out, "saved connection answer") || calls.Load() != 1 {
+		t.Fatalf("default connections-only mode failed saved connection: out=%q calls=%d err=%v", out, calls.Load(), err)
+	}
 }

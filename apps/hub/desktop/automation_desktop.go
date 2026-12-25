@@ -18,7 +18,7 @@ type automationPane struct {
 }
 
 func (p *NativePage) openAutomations() {
-	if p.selected == "" || p.paneBusy || p.Service.Automations == nil {
+	if p.selected == "" || p.paneBusy || p.api().Automations() == nil {
 		return
 	}
 	if p.pane != "automations" {
@@ -31,7 +31,7 @@ func (p *NativePage) openAutomations() {
 	id, generation := p.selected, p.generation
 	p.paneBusy = true
 	go func() {
-		entries, err := p.Service.Automations.List(p.ctx, id)
+		entries, err := p.api().Automations().List(p.ctx, id)
 		p.dispatch(func() {
 			p.paneBusy = false
 			if p.selected != id || p.generation != generation || p.pane != "automations" {
@@ -58,7 +58,7 @@ func (p *NativePage) openAutomations() {
 	}()
 }
 func (p *NativePage) automationAction(action string, entry hub.Automation) {
-	if p.selected == "" || p.paneBusy || p.Service.Automations == nil {
+	if p.selected == "" || p.paneBusy || p.api().Automations() == nil {
 		return
 	}
 	minutes, err := strconv.ParseInt(p.automation.Interval, 10, 64)
@@ -74,16 +74,16 @@ func (p *NativePage) automationAction(action string, entry hub.Automation) {
 		switch action {
 		case "save":
 			if editID == "" {
-				_, err = p.Service.Automations.Create(p.ctx, id, draft)
+				_, err = p.api().Automations().Create(p.ctx, id, draft)
 			} else {
-				_, err = p.Service.Automations.Update(p.ctx, id, editID, revision, draft)
+				_, err = p.api().Automations().Update(p.ctx, id, editID, revision, draft)
 			}
 		case "enable":
-			_, err = p.Service.SetAutomationEnabled(p.ctx, id, entry.ID, entry.Revision, true, true)
+			_, err = p.api().SetAutomationEnabled(p.ctx, id, entry.ID, entry.Revision, true, true)
 		case "pause":
-			_, err = p.Service.SetAutomationEnabled(p.ctx, id, entry.ID, entry.Revision, false, false)
+			_, err = p.api().SetAutomationEnabled(p.ctx, id, entry.ID, entry.Revision, false, false)
 		case "delete":
-			err = p.Service.Automations.Delete(p.ctx, id, entry.ID, entry.Revision)
+			err = p.api().Automations().Delete(p.ctx, id, entry.ID, entry.Revision)
 		}
 		p.dispatch(func() {
 			p.paneBusy = false
@@ -111,7 +111,7 @@ func (p *NativePage) automationAction(action string, entry hub.Automation) {
 func (p *NativePage) buildAutomations(c *ui.Context) {
 	ui.Scroll(c).Grow(1).MinHeight(0).Gap(8).Children(func() {
 		ui.Text(c, "Automation schedules").Bold()
-		if p.Service.Automations.HasError() {
+		if p.api().Automations().HasError() {
 			ui.Text(c, "Schedule admission failed. Review saved schedule status.").Role(ui.RoleStatus).FontSize(workspaceFontCaption)
 		}
 		workspaceIconAction(c, "automation-refresh", "Refresh saved schedules", "refresh-cw").Disabled(p.paneBusy).OnClick(p.openAutomations)

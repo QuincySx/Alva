@@ -22,17 +22,23 @@ const (
 // Preferences is the committed application appearance, independent of sessions.
 // Revision is a positive SQLite-compatible optimistic concurrency token.
 type Preferences struct {
-	PinnedPanels      PinnedPanels      `json:"pinned_panels,omitempty"`
-	DisabledUIPlugins DisabledUIPlugins `json:"disabled_ui_plugins,omitempty"`
-	Revision          uint64            `json:"revision"`
-	Theme             string            `json:"theme"`
-	Density           string            `json:"density"`
-	FontSize          int               `json:"font_size"`
-	ReadingSpacing    string            `json:"reading_spacing,omitempty"`
-	ReadingWidth      string            `json:"reading_width,omitempty"`
-	ReducedMotion     bool              `json:"reduced_motion"`
-	SidebarWidth      int               `json:"sidebar_width"`
-	SidebarCollapsed  bool              `json:"sidebar_collapsed"`
+	ActionKits           ActionKits        `json:"action_kits,omitempty"`
+	SavedActions         SavedActions      `json:"saved_actions,omitempty"`
+	PinnedPanels         PinnedPanels      `json:"pinned_panels,omitempty"`
+	DisabledUIPlugins    DisabledUIPlugins `json:"disabled_ui_plugins,omitempty"`
+	Revision             uint64            `json:"revision"`
+	TerminalTheme        string            `json:"terminal_theme,omitempty"`
+	CodeTheme            string            `json:"code_theme,omitempty"`
+	Theme                string            `json:"theme"`
+	Density              string            `json:"density"`
+	FontSize             int               `json:"font_size"`
+	ReadingSpacing       string            `json:"reading_spacing,omitempty"`
+	ReadingWidth         string            `json:"reading_width,omitempty"`
+	SkipWorkspaceRestore bool              `json:"skip_workspace_restore,omitempty"`
+	KeepTerminals        bool              `json:"keep_terminals,omitempty"`
+	ReducedMotion        bool              `json:"reduced_motion"`
+	SidebarWidth         int               `json:"sidebar_width"`
+	SidebarCollapsed     bool              `json:"sidebar_collapsed"`
 	// DefaultModel is the explicit application default route for new tasks
 	// (Settings › 模型与连接 › 默认模型). Zero means automatic: the first
 	// available route. It only seeds a new task, tab or draft without a route
@@ -68,23 +74,31 @@ func (r ModelRoute) IsZero() bool { return r == ModelRoute{} }
 // PreferenceUpdate changes only supplied fields at the expected revision.
 // Nil fields are unchanged; an update must supply at least one field.
 type PreferenceUpdate struct {
-	PanelPin         *PanelPin           `json:"panel_pin,omitempty"`
-	UIPlugin         *UIPluginPreference `json:"ui_plugin,omitempty"`
-	ExpectedRevision uint64              `json:"expected_revision"`
-	Theme            *string             `json:"theme,omitempty"`
-	Density          *string             `json:"density,omitempty"`
-	FontSize         *int                `json:"font_size,omitempty"`
-	ReadingSpacing   *string             `json:"reading_spacing,omitempty"`
-	ReadingWidth     *string             `json:"reading_width,omitempty"`
-	ReducedMotion    *bool               `json:"reduced_motion,omitempty"`
-	SidebarWidth     *int                `json:"sidebar_width,omitempty"`
-	SidebarCollapsed *bool               `json:"sidebar_collapsed,omitempty"`
+	Kit                  *KitUpdate          `json:"action_kit,omitempty"`
+	Action               *ActionPreference   `json:"action,omitempty"`
+	PanelPin             *PanelPin           `json:"panel_pin,omitempty"`
+	UIPlugin             *UIPluginPreference `json:"ui_plugin,omitempty"`
+	ExpectedRevision     uint64              `json:"expected_revision"`
+	TerminalTheme        *string             `json:"terminal_theme,omitempty"`
+	CodeTheme            *string             `json:"code_theme,omitempty"`
+	Theme                *string             `json:"theme,omitempty"`
+	Density              *string             `json:"density,omitempty"`
+	FontSize             *int                `json:"font_size,omitempty"`
+	ReadingSpacing       *string             `json:"reading_spacing,omitempty"`
+	ReadingWidth         *string             `json:"reading_width,omitempty"`
+	SkipWorkspaceRestore *bool               `json:"skip_workspace_restore,omitempty"`
+	KeepTerminals        *bool               `json:"keep_terminals,omitempty"`
+	ReducedMotion        *bool               `json:"reduced_motion,omitempty"`
+	SidebarWidth         *int                `json:"sidebar_width,omitempty"`
+	SidebarCollapsed     *bool               `json:"sidebar_collapsed,omitempty"`
 	// DefaultModel replaces the default route; a pointer to the zero route
 	// clears it back to automatic.
 	DefaultModel *ModelRoute `json:"default_model,omitempty"`
 }
 
 type PreferenceOptions struct {
+	TerminalThemes  []string
+	CodeThemes      []string
 	Themes          []string
 	Densities       []string
 	FontSizes       []int
@@ -95,6 +109,8 @@ type PreferenceOptions struct {
 // PreferenceChoices returns fresh option slices for all consumers.
 func PreferenceChoices() PreferenceOptions {
 	return PreferenceOptions{
+		TerminalThemes:  []string{"", "ocean", "forest", "violet", "amber", "carbon", "paper", "frost"},
+		CodeThemes:      []string{"", "ocean", "forest", "violet", "amber"},
 		Themes:          []string{"system", "light", "dark"},
 		Densities:       []string{"comfortable", "compact"},
 		FontSizes:       []int{12, 13, 14, 16, 18},
@@ -162,12 +178,24 @@ func (p Preferences) Validate() error {
 	if err := p.PinnedPanels.validate(); err != nil {
 		return err
 	}
+	if p.ActionKits != "" && p.ActionKits.List() == nil {
+		return ErrInvalidPreferences
+	}
+	if err := p.SavedActions.validate(); err != nil {
+		return err
+	}
 	if err := p.DisabledUIPlugins.validate(); err != nil {
 		return fmt.Errorf("%w: %v", ErrInvalidPreferences, err)
 	}
 	options := PreferenceChoices()
 	if p.Revision == 0 || p.Revision > math.MaxInt64 {
 		return fmt.Errorf("%w: revision", ErrInvalidPreferences)
+	}
+	if !slices.Contains(options.TerminalThemes, p.TerminalTheme) {
+		return fmt.Errorf("%w: terminal theme", ErrInvalidPreferences)
+	}
+	if !slices.Contains(options.CodeThemes, p.CodeTheme) {
+		return fmt.Errorf("%w: code theme", ErrInvalidPreferences)
 	}
 	if !slices.Contains(options.Themes, p.Theme) {
 		return fmt.Errorf("%w: theme", ErrInvalidPreferences)
@@ -204,7 +232,7 @@ func (p Preferences) Apply(update PreferenceUpdate) (Preferences, error) {
 	if err := p.Validate(); err != nil {
 		return Preferences{}, err
 	}
-	if update.ExpectedRevision == 0 || update.Theme == nil && update.Density == nil && update.FontSize == nil && update.ReadingSpacing == nil && update.ReadingWidth == nil && update.ReducedMotion == nil && update.SidebarWidth == nil && update.SidebarCollapsed == nil && update.DefaultModel == nil && update.UIPlugin == nil && update.PanelPin == nil {
+	if update.ExpectedRevision == 0 || update.CodeTheme == nil && update.TerminalTheme == nil && update.Theme == nil && update.Density == nil && update.FontSize == nil && update.ReadingSpacing == nil && update.ReadingWidth == nil && update.SkipWorkspaceRestore == nil && update.KeepTerminals == nil && update.ReducedMotion == nil && update.SidebarWidth == nil && update.SidebarCollapsed == nil && update.DefaultModel == nil && update.UIPlugin == nil && update.PanelPin == nil && update.Action == nil && update.Kit == nil {
 		return Preferences{}, fmt.Errorf("%w: expected revision and at least one change required", ErrInvalidPreferences)
 	}
 	if update.ExpectedRevision != p.Revision {
@@ -212,6 +240,12 @@ func (p Preferences) Apply(update PreferenceUpdate) (Preferences, error) {
 	}
 	if p.Revision == math.MaxInt64 {
 		return Preferences{}, fmt.Errorf("%w: revision exhausted", ErrInvalidPreferences)
+	}
+	if update.TerminalTheme != nil {
+		p.TerminalTheme = *update.TerminalTheme
+	}
+	if update.CodeTheme != nil {
+		p.CodeTheme = *update.CodeTheme
 	}
 	if update.Theme != nil {
 		p.Theme = *update.Theme
@@ -227,6 +261,15 @@ func (p Preferences) Apply(update PreferenceUpdate) (Preferences, error) {
 	}
 	if update.ReadingWidth != nil {
 		p.ReadingWidth = *update.ReadingWidth
+	}
+	if update.SkipWorkspaceRestore != nil {
+		p.SkipWorkspaceRestore = *update.SkipWorkspaceRestore
+	}
+	if update.KeepTerminals != nil {
+		p.KeepTerminals = *update.KeepTerminals
+	}
+	if p.SkipWorkspaceRestore {
+		p.KeepTerminals = false
 	}
 	if update.ReducedMotion != nil {
 		p.ReducedMotion = *update.ReducedMotion
@@ -246,6 +289,18 @@ func (p Preferences) Apply(update PreferenceUpdate) (Preferences, error) {
 			return Preferences{}, err
 		}
 		p.PinnedPanels = pins
+	}
+	if update.Kit != nil {
+		if err := p.applyKit(*update.Kit); err != nil {
+			return Preferences{}, err
+		}
+	}
+	if update.Action != nil {
+		next, err := p.SavedActions.change(*update.Action)
+		if err != nil {
+			return Preferences{}, err
+		}
+		p.SavedActions = next
 	}
 	if update.UIPlugin != nil {
 		v, err := p.DisabledUIPlugins.change(*update.UIPlugin)

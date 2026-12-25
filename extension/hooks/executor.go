@@ -94,7 +94,7 @@ func (p *Plugin) execute(ctx context.Context, entry Entry, input Input) (out hoo
 	defer cancel()
 	var release func()
 	var execErr error
-	if p.config.Locks != nil {
+	if p.config.Locks != nil && ctx.Value(serialOwnerKey{}) != p {
 		release, err = p.config.Locks.Acquire(deadline, abi.Scheduling{ExecutionMode: abi.SerialGlobal}, p.config.Cwd)
 		if err != nil {
 			execErr = err

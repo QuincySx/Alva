@@ -9,6 +9,7 @@ import (
 
 	"github.com/QuincySx/Alva/apps/hub/product"
 	view "github.com/QuincySx/Alva/apps/ui/chat"
+	"github.com/QuincySx/Alva/apps/ui/kit"
 	"github.com/QuincySx/Alva/integration/engine"
 	"github.com/egoist/mygo/ui"
 )
@@ -48,9 +49,9 @@ type workspaceInteractionCards struct {
 	scope   workspaceToolScope
 	epoch   uint64
 	actions map[string]product.Interaction
-	// first is the row of the first actionable card, set with the rows;
+	// rows indexes actionable cards in transcript order;
 	// pending is the request set those rows were bound to.
-	first   int
+	rows    []int
 	pending string
 	drafts  map[string]*workspaceInteractionDraft
 	busy    map[string]bool
@@ -191,28 +192,27 @@ func (p *NativePage) buildInteractionReadProblems(c *ui.Context) {
 	})
 }
 
-// markWaitingCardRow records the first actionable card's row once per
+// markWaitingCardRow records the actionable rows once per
 // projection, so frames never scan the rows.
 func (p *NativePage) markWaitingCardRow() {
 	cards := p.syncInteractionCards()
-	cards.first = -1
+	cards.rows = cards.rows[:0]
 	if len(cards.actions) == 0 {
 		return
 	}
 	for i, row := range p.transcriptRows {
 		if _, actionable := cards.actions[row.ID]; actionable {
-			cards.first = i
-			return
+			cards.rows = append(cards.rows, i)
 		}
 	}
 }
 
 // waitingCardRow is the first actionable card's row, or -1.
 func (p *NativePage) waitingCardRow() int {
-	if p.interactionCards.actions == nil || p.interactionCards.scope != p.toolScope() {
+	if len(p.interactionCards.rows) == 0 || p.interactionCards.scope != p.toolScope() {
 		return -1
 	}
-	return p.interactionCards.first
+	return p.interactionCards.rows[0]
 }
 
 // jumpToInteraction returns to the conversation and scrolls to the first
@@ -228,20 +228,6 @@ func (p *NativePage) jumpToInteraction() {
 	}
 }
 
-// buildInteractionJump offers a jump when a waiting card is out of view; it
-// never scrolls the list by itself.
-func (p *NativePage) buildInteractionJump(c *ui.Context) {
-	row := p.waitingCardRow()
-	if row < 0 {
-		return
-	}
-	first, last := p.chat.VisibleRows()
-	if last >= first && row >= first && row <= last {
-		return
-	}
-	ui.Button(c, "有请求等待处理").Label("Jump to the waiting request").OnClick(func() { p.chat.ScrollToRow(row) })
-}
-
 // buildInteractionEntry is the one-line entry other views keep: it names how
 // many requests wait and returns to their cards in the conversation.
 func (p *NativePage) buildInteractionEntry(c *ui.Context) {
@@ -249,7 +235,7 @@ func (p *NativePage) buildInteractionEntry(c *ui.Context) {
 	if count == 0 {
 		return
 	}
-	ui.Button(c, fmt.Sprintf("有 %d 个请求等待处理", count)).Label("Open waiting requests in the conversation").OnClick(p.jumpToInteraction)
+	kit.Button(c, fmt.Sprintf("有 %d 个请求等待处理", count), kit.ButtonProps{Kind: kit.Ghost, Key: "pending-requests", OnClick: p.jumpToInteraction}).Label("Open waiting requests in the conversation")
 }
 
 // interactionActivity names what a permission asks to run, by display kind.
@@ -389,8 +375,8 @@ func (p *NativePage) buildWorkspaceInteractionCard(c *ui.Context, row view.Messa
 		}
 		key := item.Key()
 		busy := p.interactionBusy(item)
-		ui.Column(c).Label("Interaction card "+row.ID).FillWidth().MinWidth(0).Padding(12).Gap(8).Radius(12).
-			Border(1, c.Theme().Accent).Background(c.Theme().Surface).Children(func() {
+		ui.Column(c).Label("Interaction card " + row.ID).FillWidth().MinWidth(0).Padding(12).Gap(8).Radius(12).
+			Background(workspacePalette(c).subtle).Children(func() {
 			icon, title := "shield-check", "需要你的允许"
 			if v.Kind == product.InteractionKindQuestion {
 				icon, title = "circle-question-mark", "需要你的回答"
@@ -423,10 +409,12 @@ func (p *NativePage) buildInteractionPermission(c *ui.Context, rowID string, ite
 		}
 		expanded := cards.expandedDetails[rowID]
 		longDetail := strings.Count(v.Detail, "\n") >= 4 || len(v.Detail) > 220
-		detail := ui.Text(c, v.Detail).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(c.Theme().TextMuted).Wrap()
-		if longDetail && !expanded {
-			detail.MaxLines(4)
-		}
+		ui.Column(c).FillWidth().MinWidth(0).Padding(8, 10).Radius(8).Background(c.Theme().Surface).Children(func() {
+			detail := ui.Text(c, v.Detail).Font(workspaceCodeFont).FontSize(13).LineHeight(1.5).TextColor(c.Theme().Text).Wrap()
+			if longDetail && !expanded {
+				detail.MaxLines(4)
+			}
+		})
 		if longDetail {
 			toggleLabel := "展开完整内容"
 			if expanded {
@@ -438,13 +426,14 @@ func (p *NativePage) buildInteractionPermission(c *ui.Context, rowID string, ite
 			})
 		}
 	}
-	ui.Row(c).Gap(8).Children(func() {
-		p.workspaceControlAction(c, "interaction-allow", "允许", "", "primary", busy, func() {
-			p.respondInteractionCard(rowID, item, product.InteractionResponse{Allow: true})
-		}).Tooltip("只允许这一次调用；不会自动批准后续请求。")
-		p.workspaceControlAction(c, "interaction-deny", "拒绝", "", "secondary", busy, func() {
+	ui.Row(c).FillWidth().Gap(8).Justify(ui.End).Wrap().Children(func() {
+
+		p.workspaceControlAction(c, "interaction-deny", "拒绝", "", "ghost", busy, func() {
 			p.respondInteractionCard(rowID, item, product.InteractionResponse{Allow: false})
 		})
+		p.workspaceControlAction(c, "interaction-allow", "允许一次", "", "primary", busy, func() {
+			p.respondInteractionCard(rowID, item, product.InteractionResponse{Allow: true})
+		}).Label("允许").Tooltip("只允许这一次调用；不会自动批准后续请求。")
 	})
 }
 
@@ -635,7 +624,7 @@ func (p *NativePage) respondInteractionCard(rowID string, item product.Interacti
 	p.interactionInFlight(item, true)
 	epoch, scope, id := cards.epoch, cards.scope, p.selected
 	go func() {
-		err := p.Service.RespondInteraction(p.ctx, id, item, response)
+		err := p.api().Workspace().RespondInteraction(p.ctx, id, item, response)
 		p.dispatch(func() {
 			cards := &p.interactionCards
 			current := cards.epoch == epoch && p.toolScope() == scope
@@ -685,4 +674,23 @@ func buildWorkspaceUsageLine(c *ui.Context, rowID string, usage engine.Usage) {
 	ui.Row(c).Label("Usage " + rowID).FillWidth().Gap(12).Children(func() {
 		ui.Text(c, usageText(usage)).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(workspacePalette(c).controlBorder).SingleLine()
 	})
+}
+
+// Keep the decision controls outside the virtualized transcript. Reuse its
+// session/branch-bound actions and in-flight guards, including native requests.
+func (p *NativePage) buildPinnedRequests(c *ui.Context) bool {
+	if p.selected == "" || p.waitingCardRow() < 0 {
+		return false
+	}
+	_, h := c.Size()
+	rows := p.interactionCards.rows
+	ui.Scroll(c.Key("pinned-approval-" + p.transcriptRows[rows[0]].ID)).Label("Pending approval").FillWidth().MaxHeight(max(150, h*.36)).Shrink(0).Children(func() {
+		ui.Column(c).FillWidth().Gap(8).Children(func() {
+			for _, i := range rows {
+				row := p.transcriptRows[i]
+				p.buildWorkspaceInteractionCard(c, row, p.transcriptBlocks[row.ID])
+			}
+		})
+	})
+	return true
 }

@@ -217,3 +217,87 @@ func TestGitAndSavepointDisclosuresStateWhatAlvaDoesAndDoesNot(t *testing.T) {
 		}
 	}
 }
+
+func TestWorkspaceFeaturesPendingRestartTransitions(t *testing.T) {
+	t.Parallel()
+	store := featureStore(t)
+	fake := &featureFixture{found: hub.GitCandidate{Command: "/opt/homebrew/bin/git", Version: "git version 2.47.0"}}
+
+	// Fresh process without active Git: undetected/available are not pending restart.
+	s := fake.service(t, store, WorkspaceFeaturesOptions{})
+	if view := s.Snapshot(); view.PendingRestart || view.GitState != GitAccessUndetected {
+		t.Fatalf("undetected must not be PendingRestart: %+v", view)
+	}
+	if err := s.DetectGit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if view := s.Snapshot(); view.PendingRestart || view.GitState != GitAccessAvailable {
+		t.Fatalf("available must not be PendingRestart: %+v", view)
+	}
+
+	// Enabling Git without an active Git owner marks PendingRestart=true.
+	if err := s.EnableGit(t.Context(), 1); err != nil {
+		t.Fatal(err)
+	}
+	if view := s.Snapshot(); !view.PendingRestart || view.GitState != GitAccessRestart || view.ActiveGit != "" {
+		t.Fatalf("enabled without active Git must be PendingRestart: %+v", view)
+	}
+
+	// Withdrawing approval while ActiveGit=="" clears PendingRestart.
+	if err := s.DisableGit(t.Context(), 2); err != nil {
+		t.Fatal(err)
+	}
+	if view := s.Snapshot(); view.PendingRestart || view.GitState != GitAccessAvailable {
+		t.Fatalf("withdrawing enable must clear PendingRestart: %+v", view)
+	}
+
+	// Re-enable and simulate a restarted backend serving that exact Git.
+	if err := s.EnableGit(t.Context(), 3); err != nil {
+		t.Fatal(err)
+	}
+	restarted := fake.service(t, store, WorkspaceFeaturesOptions{ActiveGit: "/opt/homebrew/bin/git"})
+	if view := restarted.Snapshot(); view.PendingRestart || view.GitState != GitAccessEnabled {
+		t.Fatalf("restarted matching ActiveGit must clear PendingRestart: %+v", view)
+	}
+
+	// Disabling while ActiveGit is running marks PendingRestart=true (stopping).
+	if err := restarted.DisableGit(t.Context(), 4); err != nil {
+		t.Fatal(err)
+	}
+	if view := restarted.Snapshot(); !view.PendingRestart || view.GitState != GitAccessStopping || view.ActiveGit != "/opt/homebrew/bin/git" {
+		t.Fatalf("disabling active Git must be PendingRestart: %+v", view)
+	}
+
+	// Re-enabling the SAME executable clears PendingRestart back to Enabled.
+	if err := restarted.DetectGit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := restarted.EnableGit(t.Context(), 5); err != nil {
+		t.Fatal(err)
+	}
+	if view := restarted.Snapshot(); view.PendingRestart || view.GitState != GitAccessEnabled {
+		t.Fatalf("re-enabling same active Git must clear PendingRestart: %+v", view)
+	}
+
+	// Switching to a different Git executable while old ActiveGit runs marks PendingRestart=true.
+	fake.found = hub.GitCandidate{Command: "/usr/local/bin/git", Version: "git version 2.48.0"}
+	if err := restarted.DetectGit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := restarted.EnableGit(t.Context(), 6); err != nil {
+		t.Fatal(err)
+	}
+	if view := restarted.Snapshot(); !view.PendingRestart || view.GitState != GitAccessRestart || view.ActiveGit != "/opt/homebrew/bin/git" {
+		t.Fatalf("switching to different Git must be PendingRestart: %+v", view)
+	}
+
+	// Startup flags and failed startup states are not PendingRestart.
+	flagged := fake.service(t, store, WorkspaceFeaturesOptions{GitStartup: true, ActiveGit: "/flag/git"})
+	if view := flagged.Snapshot(); view.PendingRestart || view.GitState != GitAccessStartup {
+		t.Fatalf("startup Git must not be PendingRestart: %+v", view)
+	}
+	failed := fake.service(t, store, WorkspaceFeaturesOptions{GitProblem: "missing executable"})
+	if view := failed.Snapshot(); view.PendingRestart || view.GitState != GitAccessFailed {
+		t.Fatalf("failed Git must not be PendingRestart: %+v", view)
+	}
+}

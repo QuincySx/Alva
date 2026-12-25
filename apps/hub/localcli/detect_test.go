@@ -178,10 +178,3 @@ func TestLoginShellPathReadsOnlyTheMarkedPath(t *testing.T) {
 		t.Fatal("output without markers accepted as PATH")
 	}
 }
-
-func TestUniqueDropsRelativeAndSeparatorEntries(t *testing.T) {
-	got := unique([]string{"/a", "", "rel/bin", "~/.dotnet/tools", "/a/", "/b:c", "/c"})
-	if strings.Join(got, ",") != "/a,/c" {
-		t.Fatalf("unique = %q", got)
-	}
-}

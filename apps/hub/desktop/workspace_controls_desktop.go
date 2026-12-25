@@ -6,9 +6,16 @@ import (
 	"time"
 
 	"github.com/QuincySx/Alva/apps/ui/kit"
+	"github.com/QuincySx/Alva/apps/ui/kit/icon"
 	"github.com/QuincySx/Alva/apps/ui/kit/theme"
 	"github.com/egoist/mygo/ui"
 )
+
+// Inline recovery is a secondary action. The status owns the error color.
+// Only use Refresh for retrying the same operation, never for starting a new session.
+func workspaceRetry(c *ui.Context, key, label string, disabled bool, retry func()) ui.Element {
+	return kit.Button(c, label, kit.ButtonProps{Key: key, Kind: kit.Ghost, Icon: icon.Refresh, Disabled: disabled, OnClick: retry}).AlignSelf(ui.Center)
+}
 
 // These values map cmp_alva_button / cmp_alva_input, rather than MyGo's
 // density-dependent defaults. Colors remain the committed Alva theme roles.
@@ -42,6 +49,10 @@ func workspaceControlButtonState(c *ui.Context, key, text, icon, kind string, bu
 func workspaceControlButtonMotion(c *ui.Context, key, text, icon, kind string, busy, reduced bool, disabled ...bool) ui.Element {
 	t := c.Theme()
 	palette := workspacePalette(c)
+	suggestion := kind == "suggestion"
+	if suggestion {
+		kind = "ghost"
+	}
 	fill, color := t.Surface, t.Text
 	border := t.Border
 	switch kind {
@@ -124,7 +135,10 @@ func workspaceControlButtonMotion(c *ui.Context, key, text, icon, kind string, b
 			if busy {
 				workspaceLoadingIconMotion(c.Key("activity"), workspaceIconSmall, color, reduced)
 			} else {
-				ui.Icon(c, workspaceIcon(icon)).Size(workspaceIconSmall, workspaceIconSmall).Shrink(0)
+				glyph := ui.Icon(c, workspaceIcon(icon)).Size(workspaceIconSmall, workspaceIconSmall).Shrink(0)
+				if suggestion && !b.IsDisabled() {
+					glyph.TextColor(t.Accent)
+				}
 			}
 		}
 		if text != "" {
@@ -144,7 +158,7 @@ func workspaceLoadingIcon(c *ui.Context, size float32, color ui.Color) ui.Elemen
 	return workspaceLoadingIconMotion(c, size, color, c.Preferences().ReduceMotion)
 }
 func (p *NativePage) reducedMotion(c *ui.Context) bool {
-	return c.Preferences().ReduceMotion || p.Service != nil && p.Service.Preferences != nil && p.Service.Preferences.Snapshot().ReducedMotion
+	return c.Preferences().ReduceMotion || p.readingPreferences().ReducedMotion
 }
 func (p *NativePage) workspaceLoadingIcon(c *ui.Context, size float32, color ui.Color) ui.Element {
 	return workspaceLoadingIconMotion(c, size, color, p.reducedMotion(c))

@@ -5,10 +5,10 @@ package hubdesktop
 import (
 	"context"
 	"errors"
+	"github.com/QuincySx/Alva/apps/hub/desktopapi"
 	"path/filepath"
 	"strings"
 
-	"github.com/QuincySx/Alva/apps/hub/product"
 	"github.com/QuincySx/Alva/platform/storage"
 	"github.com/QuincySx/Alva/sdk/agent/memory"
 	"github.com/egoist/mygo/ui"
@@ -31,9 +31,9 @@ func (p *NativePage) openProjectMemory() {
 	p.loadProjectMemories("")
 }
 
-func (p *NativePage) runProjectMemory(action func(context.Context, *product.WorkspaceMemoryService, string) (func(*workspaceMemoryPane), error)) {
+func (p *NativePage) runProjectMemory(action func(context.Context, desktopapi.MemoryPort, string) (func(*workspaceMemoryPane), error)) {
 	state, session, generation := p.projectMemory, p.selected, p.generation
-	service := p.Service.Memory
+	service := p.api().Memory()
 	if state == nil || state.loading || session == "" || service == nil || state.session != session || state.generation != generation {
 		return
 	}
@@ -57,7 +57,7 @@ func (p *NativePage) runProjectMemory(action func(context.Context, *product.Work
 }
 
 func (p *NativePage) loadProjectMemories(after string) {
-	p.runProjectMemory(func(ctx context.Context, service *product.WorkspaceMemoryService, session string) (func(*workspaceMemoryPane), error) {
+	p.runProjectMemory(func(ctx context.Context, service desktopapi.MemoryPort, session string) (func(*workspaceMemoryPane), error) {
 		files, next, err := service.Page(ctx, session, after)
 		return func(state *workspaceMemoryPane) {
 			*state = workspaceMemoryPane{session: state.session, generation: state.generation, files: files, after: after, next: next}
@@ -66,7 +66,7 @@ func (p *NativePage) loadProjectMemories(after string) {
 }
 
 func (p *NativePage) readProjectMemory(path string) {
-	p.runProjectMemory(func(ctx context.Context, service *product.WorkspaceMemoryService, session string) (func(*workspaceMemoryPane), error) {
+	p.runProjectMemory(func(ctx context.Context, service desktopapi.MemoryPort, session string) (func(*workspaceMemoryPane), error) {
 		file, text, err := service.Read(ctx, session, path)
 		return func(state *workspaceMemoryPane) {
 			state.current, state.text, state.savedText, state.confirm = file, text, text, false
@@ -75,7 +75,7 @@ func (p *NativePage) readProjectMemory(path string) {
 }
 
 func (p *NativePage) saveProjectMemory(file memory.File, text string) {
-	p.runProjectMemory(func(ctx context.Context, service *product.WorkspaceMemoryService, session string) (func(*workspaceMemoryPane), error) {
+	p.runProjectMemory(func(ctx context.Context, service desktopapi.MemoryPort, session string) (func(*workspaceMemoryPane), error) {
 		if err := service.Save(ctx, session, file, text); err != nil {
 			return nil, err
 		}
@@ -87,7 +87,7 @@ func (p *NativePage) saveProjectMemory(file memory.File, text string) {
 }
 
 func (p *NativePage) forgetProjectMemory(file memory.File, after string) {
-	p.runProjectMemory(func(ctx context.Context, service *product.WorkspaceMemoryService, session string) (func(*workspaceMemoryPane), error) {
+	p.runProjectMemory(func(ctx context.Context, service desktopapi.MemoryPort, session string) (func(*workspaceMemoryPane), error) {
 		if err := service.Forget(ctx, session, file); err != nil {
 			return nil, err
 		}

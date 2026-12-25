@@ -17,7 +17,10 @@ import (
 type preferencesPane struct {
 	base                 hub.Preferences
 	theme, density, size string
+	terminalTheme        string
+	codeTheme            string
 	spacing, width       string
+	restore, keep        bool
 	reducedMotion        bool
 	loading, saving      bool
 	readFailed           bool
@@ -27,18 +30,21 @@ type preferencesPane struct {
 }
 
 func (p *preferencesPane) dirty() bool {
-	return p.theme != p.base.Theme || p.density != p.base.Density || p.size != strconv.Itoa(p.base.FontSize) || p.spacing != p.base.ReadingSpacing || p.width != p.base.ReadingWidth || p.reducedMotion != p.base.ReducedMotion
+	return p.codeTheme != p.base.CodeTheme || p.terminalTheme != p.base.TerminalTheme || p.theme != p.base.Theme || p.density != p.base.Density || p.size != strconv.Itoa(p.base.FontSize) || p.spacing != p.base.ReadingSpacing || p.width != p.base.ReadingWidth || p.reducedMotion != p.base.ReducedMotion || p.restore == p.base.SkipWorkspaceRestore || p.keep != p.base.KeepTerminals
 }
 func (p *preferencesPane) accept(value hub.Preferences) {
 	if value.Revision != p.base.Revision {
 		p.saved = false
 	}
 	p.base = value
+	p.terminalTheme = value.TerminalTheme
+	p.codeTheme = value.CodeTheme
 	p.theme = value.Theme
 	p.density = value.Density
 	p.size = strconv.Itoa(value.FontSize)
 	p.spacing = value.ReadingSpacing
 	p.width = value.ReadingWidth
+	p.restore, p.keep = !value.SkipWorkspaceRestore, value.KeepTerminals
 	p.reducedMotion = value.ReducedMotion
 }
 
@@ -46,10 +52,13 @@ func (p *preferencesPane) accept(value hub.Preferences) {
 // Density keeps its hidden saved value because it has no visible control.
 func (p *preferencesPane) restoreDefaults() {
 	defaults := hub.DefaultPreferences()
+	p.terminalTheme = defaults.TerminalTheme
+	p.codeTheme = defaults.CodeTheme
 	p.theme = defaults.Theme
 	p.size = strconv.Itoa(defaults.FontSize)
 	p.spacing = defaults.ReadingSpacing
 	p.width = defaults.ReadingWidth
+	p.restore, p.keep = !defaults.SkipWorkspaceRestore, defaults.KeepTerminals
 	p.reducedMotion = defaults.ReducedMotion
 	p.problem = ""
 	p.saved = false
@@ -61,7 +70,7 @@ func (p *NativePage) openPreferences() {
 	}
 }
 func (p *NativePage) reloadPreferences() {
-	if p.Service.Preferences == nil || p.preferences.saving || p.preferences.loading {
+	if p.api().Preferences() == nil || p.preferences.saving || p.preferences.loading {
 		return
 	}
 	p.preferences.loading = true
@@ -69,7 +78,7 @@ func (p *NativePage) reloadPreferences() {
 	p.preferences.epoch++
 	epoch := p.preferences.epoch
 	go func() {
-		value, err := p.Service.Preferences.Read(p.ctx)
+		value, err := p.api().Preferences().Read(p.ctx)
 		p.dispatch(func() {
 			if p.preferences.epoch != epoch {
 				return
@@ -80,6 +89,7 @@ func (p *NativePage) reloadPreferences() {
 				p.preferences.problem = "Could not read saved preferences. Reload to retry."
 				return
 			}
+			p.acceptPresentationPreferences(value)
 			p.preferences.accept(value)
 			p.preferences.readFailed = false
 			p.preferences.problem = ""
@@ -88,7 +98,7 @@ func (p *NativePage) reloadPreferences() {
 }
 func (p *NativePage) savePreferences() {
 	v := &p.preferences
-	if p.Service.Preferences == nil || v.saving || v.loading || v.readFailed || v.base.Revision == 0 || !v.dirty() {
+	if p.api().Preferences() == nil || v.saving || v.loading || v.readFailed || v.base.Revision == 0 || !v.dirty() {
 		return
 	}
 	size, err := strconv.Atoi(v.size)
@@ -96,17 +106,21 @@ func (p *NativePage) savePreferences() {
 		v.problem = "Choose a supported body size."
 		return
 	}
+	terminalTheme := v.terminalTheme
+	codeTheme := v.codeTheme
 	theme, spacing, width := v.theme, v.spacing, v.width
-	update := hub.PreferenceUpdate{ExpectedRevision: v.base.Revision, Theme: &theme, ReadingSpacing: &spacing, ReadingWidth: &width, FontSize: &size}
+	update := hub.PreferenceUpdate{ExpectedRevision: v.base.Revision, Theme: &theme, TerminalTheme: &terminalTheme, CodeTheme: &codeTheme, ReadingSpacing: &spacing, ReadingWidth: &width, FontSize: &size}
 	reducedMotion := v.reducedMotion
 	update.ReducedMotion = &reducedMotion
+	skip, keep := !v.restore, v.keep
+	update.SkipWorkspaceRestore, update.KeepTerminals = &skip, &keep
 	v.saving = true
 	v.saved = false
 	v.problem = ""
 	v.epoch++
 	epoch := v.epoch
 	go func() {
-		value, err := p.Service.Preferences.Update(p.ctx, update)
+		value, err := p.api().Preferences().Update(p.ctx, update)
 		p.dispatch(func() {
 			if v.epoch != epoch {
 				return
@@ -123,9 +137,11 @@ func (p *NativePage) savePreferences() {
 				}
 				return
 			}
+			p.acceptPresentationPreferences(value)
 			v.accept(value)
 			v.problem = ""
 			v.saved = true
+			p.refreshPresentation()
 		})
 	}()
 }
@@ -180,7 +196,10 @@ func preferenceReadingWidthLabel(value string) string {
 }
 
 func preferenceSettingRow(c *ui.Context, key, label, accessibleLabel, description string, divided bool, control func()) {
-	row := ui.Row(c.Key(key)).FillWidth().AlignItems(ui.Center).Padding(theme.Space2, 0).Gap(theme.Space3)
+	// Shrink only the gutters between the eight rows on short windows.
+	_, height := c.Size()
+	inset := min(float32(theme.Space2), max(float32(2), (height-648)/16))
+	row := ui.Row(c.Key(key)).FillWidth().AlignItems(ui.Center).Padding(inset, 0).Gap(theme.Space3)
 	if divided {
 		border := c.Theme().Border
 		row.DrawOver(func(painter *ui.Painter, r ui.Rect) {
@@ -207,6 +226,12 @@ func (p *NativePage) preferenceChoiceWithLabels(c *ui.Context, key, label, acces
 		choices[i] = labelOf(option)
 	}
 	preferenceSettingRow(c, key, label, accessibleLabel, "", divided, func() {
+		if key == "code-theme" {
+			codeThemePreview(c, *value)
+		}
+		if key == "terminal-theme" {
+			terminalThemePreview(c, terminalColors(*value))
+		}
 		palette := workspacePalette(c)
 		choice := workspaceControlValueSelect(c, "preference-"+key, &display, choices).
 			Label("Select " + accessibleLabel).Width(112).MinWidth(0).
@@ -264,12 +289,31 @@ func (p *NativePage) buildPreferences(c *ui.Context) {
 			ui.Column(c.Key("preferences-appearance")).Label("Preferences appearance").FillWidth().Gap(theme.Space1).Children(func() {
 				ui.Text(c, "外观").Role(ui.RoleHeading).Level(2).FontSize(workspaceFontSubtitle).FontWeight(theme.FontWeightStrong).LineHeight(theme.LineNormal)
 				p.preferenceChoice(c, "theme", "颜色主题", "Color theme", &v.theme, options.Themes, disabled, true, edited)
-				preferenceSettingRow(c, "motion", "减弱动效", "Reduce motion setting", "", false, func() {
+				p.preferenceChoiceWithLabels(c, "terminal-theme", "终端主题", "Terminal theme", &v.terminalTheme, options.TerminalThemes, func(id string) string { return terminalColors(id).name }, disabled, true, edited)
+				p.preferenceChoiceWithLabels(c, "code-theme", "代码主题", "Code theme", &v.codeTheme, options.CodeThemes, codeThemeLabel, disabled, true, edited)
+				preferenceSettingRow(c, "motion", "减弱动效", "Reduce motion setting", "", true, func() {
 					control := workspaceControlSwitch(c, "preference-reduced-motion", &v.reducedMotion, disabled).
 						Label("Reduce application motion").Tooltip("系统要求减弱动效时始终遵循系统。").OnChange(edited)
 					if !disabled {
 						p.locateSetting("general-motion", control)
 					}
+				})
+				ui.Row(c.Key("preferences-recovery")).FillWidth().Gap(theme.Space4).Children(func() {
+					ui.Column(c).Grow(1).MinWidth(0).Children(func() {
+						preferenceSettingRow(c, "restore", "启动时恢复工作台", "Restore workspace setting", "", false, func() {
+							workspaceControlSwitch(c, "restore-workspace", &v.restore, disabled).Label("Restore workspace").OnChange(func() {
+								if !v.restore {
+									v.keep = false
+								}
+								edited()
+							})
+						})
+					})
+					ui.Column(c).Grow(1).MinWidth(0).Children(func() {
+						preferenceSettingRow(c, "keep", "关窗后保持工作台运行", "Keep terminals setting", "", false, func() {
+							workspaceControlSwitch(c, "keep-terminals", &v.keep, disabled || !v.restore).Label("Keep terminals running").Tooltip("关闭最后一个窗口后，Agent 和终端继续运行。退出应用时只保留终端。").OnChange(edited)
+						})
+					})
 				})
 			})
 			ui.Column(c.Key("preferences-reading")).Label("Preferences reading").FillWidth().Gap(theme.Space1).Children(func() {
@@ -311,7 +355,7 @@ func (p *NativePage) buildPreferenceActions(c *ui.Context, disabled bool) {
 	t := c.Theme()
 	dirty := v.dirty()
 	problem := v.problem
-	if problem == "" && !v.saving && !v.loading && p.Service.Preferences != nil && v.base.Revision != 0 && v.base.Revision != p.Service.Preferences.Snapshot().Revision && dirty {
+	if problem == "" && !v.saving && !v.loading && p.api().Preferences() != nil && v.base.Revision != 0 && v.base.Revision != p.api().Preferences().Snapshot().Revision && dirty {
 		problem = "Preferences changed in another window or client."
 	}
 	status, color := "", t.TextMuted
@@ -349,17 +393,17 @@ func (p *NativePage) buildPreferenceActions(c *ui.Context, disabled bool) {
 }
 
 func (p *NativePage) observePreferences() {
-	if p.Service.Preferences == nil {
+	if p.api().Preferences() == nil {
 		return
 	}
 	p.observeWorkspaceLayoutPreferences()
 	if !p.preferences.loading && !p.preferences.saving && (p.preferences.base.Revision == 0 || !p.preferences.dirty()) {
-		p.preferences.accept(p.Service.Preferences.Snapshot())
+		p.preferences.accept(p.api().Preferences().Snapshot())
 	}
 }
 
 func (p *NativePage) applyPreferences(c *ui.Context) {
-	value := p.readingPreferences()
+	value := p.displayPreferences(false)
 	appearance := theme.ForceLight
 	switch value.Theme {
 	case "system":
@@ -390,8 +434,8 @@ func (p *NativePage) readingLineHeight() float32 {
 }
 
 func (p *NativePage) readingPreferences() hub.Preferences {
-	if p.Service.Preferences != nil {
-		return p.Service.Preferences.Snapshot()
+	if p.api().Operations != nil && p.api().Preferences() != nil {
+		return p.api().Preferences().Snapshot()
 	}
 	return hub.DefaultPreferences()
 }

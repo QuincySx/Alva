@@ -114,3 +114,31 @@ func TestBrowserListsAndIndexesRejectReplacedRoot(t *testing.T) {
 		t.Fatalf("index after root replacement = %#v, error = %v", index, err)
 	}
 }
+
+func TestDirectoryProgressCheckedPrefixAndCancellation(t *testing.T) {
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []string{"z", "A", ".env", "b"} {
+		if err := os.WriteFile(filepath.Join(dir, n), nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	var first DirectoryListing
+	full, err := b.ListProgress(t.Context(), ".", 2, func(part DirectoryListing) { first = part })
+	if err != nil || len(first.Entries) != 2 || first.Entries[0].Unavailable == "" || first.Entries[1].Name != "A" || !reflect.DeepEqual(first.Entries, full.Entries[:2]) || first.Revision != full.Revision || first.Revision == "" {
+		t.Fatal(first, full, err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	_, err = b.ListProgress(ctx, ".", 1, func(DirectoryListing) { cancel() })
+	if !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+}

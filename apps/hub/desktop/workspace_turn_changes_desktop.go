@@ -36,7 +36,7 @@ func (s *workspaceTurnChangesState) closeReview() {
 }
 
 func (p *NativePage) openTurnChanges(turn string) {
-	if p.Service.Changes == nil || p.selected == "" || turn == "" || p.busy {
+	if p.api().Changes() == nil || p.selected == "" || turn == "" || p.busy {
 		return
 	}
 	s := &p.turnChanges
@@ -50,7 +50,7 @@ func (p *NativePage) openTurnChanges(turn string) {
 
 func (p *NativePage) readTurnChanges() {
 	s := &p.turnChanges
-	if !s.open || p.Service.Changes == nil || p.busy {
+	if !s.open || p.api().Changes() == nil || p.busy {
 		return
 	}
 	if s.cancel != nil {
@@ -62,7 +62,7 @@ func (p *NativePage) readTurnChanges() {
 	epoch, session, turn, generation := s.epoch, s.session, s.turn, s.generation
 	s.busy, s.confirm, s.problem = true, false, ""
 	go func() {
-		value, err := p.Service.Changes.Review(ctx, session, turn)
+		value, err := p.api().Changes().Review(ctx, session, turn)
 		p.dispatch(func() {
 			if !s.open || s.epoch != epoch || p.selected != session || p.generation != generation {
 				return
@@ -93,7 +93,7 @@ func (p *NativePage) readTurnChangeFile(path, side string, offset int) {
 	epoch, session, turn, generation, revision := s.epoch, s.session, s.turn, s.generation, s.value.Revision
 	s.busy, s.problem = true, ""
 	go func() {
-		page, err := p.Service.Changes.File(ctx, session, turn, revision, path, side, offset)
+		page, err := p.api().Changes().File(ctx, session, turn, revision, path, side, offset)
 		p.dispatch(func() {
 			if !s.open || s.epoch != epoch || p.selected != session || p.generation != generation {
 				return
@@ -128,7 +128,7 @@ func (p *NativePage) undoTurnChanges() {
 	s.writing, s.cancelRequested = true, false
 	// Runtime joins an admitted file action before application storage can close.
 	go func() {
-		err := p.Service.Turns.UndoChanges(ctx, session, turn, revision)
+		err := p.api().Turns().UndoChanges(ctx, session, turn, revision)
 		cancel()
 		p.dispatch(func() {
 			p.busy = false

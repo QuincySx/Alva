@@ -27,23 +27,28 @@ func (p *NativePage) uiPluginsSummary() string {
 }
 
 type uiPluginSettings struct {
-	revision uint64
-	disabled hub.DisabledUIPlugins
-	saving   bool
-	problem  string
+	installed []hub.ActionKit
+	kits      hub.ActionKits
+	revision  uint64
+	disabled  hub.DisabledUIPlugins
+	saving    bool
+	problem   string
 }
 
 func (p *NativePage) observeUIPlugins() {
-	if p.Service == nil || p.Service.Preferences == nil {
+	if p.api().Operations == nil || p.api().Preferences() == nil {
 		return
 	}
-	saved := p.Service.Preferences.Snapshot()
+	saved := p.api().Preferences().Snapshot()
 	v := &p.uiPluginSettings
 	if saved.Revision == v.revision {
 		return
 	}
 	old := v.disabled
 	v.revision, v.disabled = saved.Revision, saved.DisabledUIPlugins
+	if v.kits != saved.ActionKits {
+		p.syncActionKits(saved.ActionKits)
+	}
 	if old == saved.DisabledUIPlugins {
 		return
 	}
@@ -63,19 +68,19 @@ func (p *NativePage) saveUIPlugin(id string, enabled bool) {
 }
 func (p *NativePage) savePanelPreference(update hub.PreferenceUpdate) {
 	v := &p.uiPluginSettings
-	if v.saving || p.Service.Preferences == nil {
+	if v.saving || p.api().Preferences() == nil {
 		return
 	}
 	v.saving, v.problem = true, ""
-	update.ExpectedRevision = p.Service.Preferences.Snapshot().Revision
+	update.ExpectedRevision = p.api().Preferences().Snapshot().Revision
 	go func() {
 
-		_, err := p.Service.Preferences.Update(p.ctx, update)
+		_, err := p.api().Preferences().Update(p.ctx, update)
 		if errors.Is(err, hub.ErrPreferenceConflict) {
-			fresh, readErr := p.Service.Preferences.Read(p.ctx)
+			fresh, readErr := p.api().Preferences().Read(p.ctx)
 			if readErr == nil {
 				update.ExpectedRevision = fresh.Revision
-				_, err = p.Service.Preferences.Update(p.ctx, update)
+				_, err = p.api().Preferences().Update(p.ctx, update)
 			} else {
 				err = readErr
 			}
@@ -105,7 +110,7 @@ func (p *NativePage) buildUIPluginSettings(c *ui.Context) {
 				settingsGroup(c, group.key, group.name, "", func() {
 					for _, item := range group.items {
 						ui.Row(c.Key(item.ID)).Height(40).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-							ui.Text(c, item.Name).Grow(1)
+							ui.Text(c, item.Name).Grow(1).MinWidth(0).SingleLine().Tooltip(item.Name)
 							var category string
 							switch item.Category {
 							case UIPluginDynamic:
@@ -118,8 +123,13 @@ func (p *NativePage) buildUIPluginSettings(c *ui.Context) {
 							if category != "" {
 								ui.Text(c, category).TextColor(c.Theme().TextMuted)
 							}
+							for _, installed := range p.uiPluginSettings.installed {
+								if item.ID == installed.PluginID {
+									workspaceIconAction(c, "remove", "移除插件 · "+installed.Title, "x").OnClick(func() { p.changeActionKit(installed, true) })
+								}
+							}
 							on := item.Enabled
-							kit.Switch(c, &on, "启用"+item.Name, kit.SwitchProps{Key: "enabled", Disabled: p.Service.Preferences == nil || p.uiPluginSettings.saving}).OnChange(func() { p.saveUIPlugin(item.ID, on) })
+							kit.Switch(c, &on, "启用"+item.Name, kit.SwitchProps{Key: "enabled", Disabled: p.api().Preferences() == nil || p.uiPluginSettings.saving}).OnChange(func() { p.saveUIPlugin(item.ID, on) })
 						})
 					}
 				})

@@ -269,7 +269,7 @@ func TestWorkspaceComposerToolbarAlignsAndRunningDraftStaysIndependent(t *testin
 	if _, found := tester.Find("Send"); found {
 		t.Fatal("running composer retained a submission action")
 	}
-	if !tester.HasText("正在工作…") {
+	if _, ok := tester.Find("Composer activity"); !ok || tester.HasText("正在工作…") {
 		t.Fatal("actual running status is absent")
 	}
 	if message, ok := tester.Access("Message"); !ok || message.Placeholder != "补充消息…" || message.Description != "Enter 排队。" || tester.HasText("Enter 排队") {

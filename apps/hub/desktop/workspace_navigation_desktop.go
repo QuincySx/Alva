@@ -94,7 +94,7 @@ func (p *NativePage) loadWorkspaceProjectsTarget(target workspacePageRequest[hub
 	v.loading, v.problem = true, ""
 	go func() {
 		defer cancel()
-		page, err := p.Service.BrowseWorkspaces(ctx, query, cursor, 8)
+		page, err := p.api().BrowseWorkspaces(ctx, query, cursor, 8)
 		p.dispatch(func() {
 			if p.navigation.epoch != epoch {
 				return
@@ -192,7 +192,7 @@ func (p *NativePage) loadWorkspaceProjectSessionsTarget(path string, target work
 	query, cursor, epoch := target.query, target.cursor, p.navigation.epoch
 	s.request = workspacePageTarget(cursor, target.back, query)
 	go func() {
-		page, err := p.Service.BrowseWorkspaceSessions(p.ctx, path, query, cursor, 16)
+		page, err := p.api().BrowseWorkspaceSessions(p.ctx, path, query, cursor, 16)
 		p.dispatch(func() {
 			// This state admits only one child read at a time. Settle that
 			// owner's loading flag even if a failed parent refresh retained
@@ -400,7 +400,7 @@ func (p *NativePage) buildWorkspaceNavigation(c *ui.Context) {
 			case "files":
 				p.workspaceNavigationAction(c, r.key, r.label, "folder", false).
 					PaddingStart(theme.Space2 + leadingInset).
-					Disabled(p.busy || p.Service.WorkspaceViews == nil).OnClick(func() { p.openWorkspaceProjectFiles(r.path, r.session.ID) })
+					Disabled(p.busy || p.api().WorkspaceViews() == nil).OnClick(func() { p.openWorkspaceProjectFiles(r.path, r.session.ID) })
 			case "projects-pager":
 				p.buildWorkspaceProjectPager(c)
 			case "child-pager":

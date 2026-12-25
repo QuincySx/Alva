@@ -246,19 +246,11 @@ func TestWorkspaceInteractionJumpAndOtherViewsEntry(t *testing.T) {
 	p.chat.ScrollToRow(0)
 	tester.Frame()
 	tester.Frame()
-	if _, ok := tester.Find("Jump to the waiting request"); !ok {
-		t.Fatal("an out-of-view waiting card offers no jump", tester.Texts())
+	if _, ok := tester.Find("Jump to the waiting request"); ok || !tester.HasText("需要你的允许") || tester.HasText("等待你的确认") {
+		t.Fatal("request should appear once at the composer", tester.Texts())
 	}
 	if first, _ := p.chat.VisibleRows(); first != 0 {
-		t.Fatal("a new request scrolled the list by itself", first)
-	}
-	if err := tester.Click("Jump to the waiting request"); err != nil {
-		t.Fatal(err)
-	}
-	tester.Frame()
-	tester.Frame()
-	if !tester.HasText("需要你的允许") {
-		t.Fatal("jump did not bring the card into view")
+		t.Fatal("request moved history", first)
 	}
 	p.trace.active = true
 	tester.Frame()

@@ -24,10 +24,12 @@ import (
 type connectionHeaderDraft struct{ name, value string }
 
 type modelConnectionsPane struct {
-	entries                       []hub.ModelConnection
-	selected, mode, source, query string
-	localSelected                 bool // Explicit local source choice; the empty API list also shows local management.
-	draft                         hub.ConnectionUpdate
+	entries                []hub.ModelConnection
+	selected, mode, source string
+	sourceQueries          [2]string
+	sourceKind             int
+	localSelected          bool // Explicit local source choice; the empty API list also shows local management.
+	draft                  hub.ConnectionUpdate
 	// autoCatalog is the catalog URL the form filled in itself (preset or
 	// derived from the endpoint). While the draft still holds it, editing the
 	// endpoint re-derives it; a value the user typed is never replaced.
@@ -107,12 +109,12 @@ func (p *NativePage) openFirstConnection() {
 }
 
 func (p *NativePage) observeConnections() {
-	if p.Service.Connections == nil {
+	if p.api().Connections() == nil {
 		return
 	}
 	v := &p.connections
 	if !v.loading && !v.saving {
-		v.entries = p.Service.Connections.Snapshot()
+		v.entries = p.api().Connections().Snapshot()
 		if v.deleteReview {
 			reviewed := false
 			for _, entry := range v.entries {
@@ -135,23 +137,24 @@ func (p *NativePage) observeConnections() {
 			}
 		}
 	}
-	p.targets = p.Service.AvailableTargets()
+	p.targets = p.api().AvailableTargets()
 }
 
 func (p *NativePage) reloadConnections() {
 	v := &p.connections
-	if p.Service.Connections == nil || v.loading || v.saving {
+	if p.api().Connections() == nil || v.loading || v.saving {
 		return
 	}
 	v.loading = true
 	go func() {
-		entries, err := p.Service.Connections.Read(p.ctx)
+		entries, err := p.api().Connections().Read(p.ctx)
 		p.dispatch(func() {
 			v.loading = false
 			if err != nil {
 				v.readFailed = true
 				return
 			}
+			p.acceptPresentationConnections(entries)
 			v.entries, v.readFailed, v.readConflict, v.problem = entries, false, false, ""
 			if v.mode == "form" && v.draft.ID != "" {
 				v.draftMissing = true
@@ -167,6 +170,7 @@ func (p *NativePage) reloadConnections() {
 				}
 			}
 			p.observeConnections()
+			p.refreshPresentation()
 		})
 	}()
 }
@@ -417,7 +421,7 @@ func (p *NativePage) addConnectionModel() {
 
 func (p *NativePage) saveConnectionDraft() {
 	v := &p.connections
-	if p.Service.Connections == nil || v.connectionWriteBlocked() || v.requestBusy || v.draftMissing || v.draftStale {
+	if p.api().Connections() == nil || v.connectionWriteBlocked() || v.requestBusy || v.draftMissing || v.draftStale {
 		return
 	}
 	v.revealAPIKey = false
@@ -450,9 +454,9 @@ func (p *NativePage) saveConnectionDraft() {
 		var entry hub.ModelConnection
 		var err error
 		if requestID != "" {
-			entry, err = p.Service.Connections.Create(p.ctx, hub.ConnectionCreate{RequestID: requestID, Update: update})
+			entry, err = p.api().Connections().Create(p.ctx, hub.ConnectionCreate{RequestID: requestID, Update: update})
 		} else {
-			entry, err = p.Service.Connections.Save(p.ctx, update)
+			entry, err = p.api().Connections().Save(p.ctx, update)
 		}
 		p.dispatch(func() {
 			v.saving = false
@@ -474,13 +478,13 @@ func (p *NativePage) saveConnectionDraft() {
 
 func (p *NativePage) recoverConnectionCreation() {
 	v := &p.connections
-	if p.Service.Connections == nil || v.creationRequest == "" || v.saving || v.loading || v.requestBusy {
+	if p.api().Connections() == nil || v.creationRequest == "" || v.saving || v.loading || v.requestBusy {
 		return
 	}
 	v.loading, v.revealAPIKey = true, false
 	requestID := v.creationRequest
 	go func() {
-		receipt, err := p.Service.Connections.ResolveCreation(p.ctx, requestID)
+		receipt, err := p.api().Connections().ResolveCreation(p.ctx, requestID)
 		p.dispatch(func() {
 			v.loading = false
 			if v.creationRequest != requestID {
@@ -528,6 +532,7 @@ func (p *NativePage) finishConnectionDraft(id string, created bool) {
 		p.connections.selectConnection(id)
 	}
 	p.observeConnections()
+	p.refreshPresentation()
 	if !returnToComposer || product.ValidateConfiguredTarget(p.workspaceComposerTarget(), p.targets) != nil {
 		return
 	}
@@ -642,7 +647,7 @@ func (p *NativePage) changeConnectionEnabled(entry hub.ModelConnection) {
 	}
 	v.saving, v.problem = true, ""
 	go func() {
-		_, err := p.Service.Connections.SetEnabled(p.ctx, entry.ID, entry.Revision, !entry.Enabled)
+		_, err := p.api().Connections().SetEnabled(p.ctx, entry.ID, entry.Revision, !entry.Enabled)
 		p.dispatch(func() {
 			v.saving = false
 			if err != nil {
@@ -650,6 +655,7 @@ func (p *NativePage) changeConnectionEnabled(entry hub.ModelConnection) {
 				return
 			}
 			p.observeConnections()
+			p.refreshPresentation()
 		})
 	}()
 }
@@ -666,7 +672,7 @@ func (p *NativePage) deleteConnection(entry hub.ModelConnection) {
 	}
 	v.saving, v.problem = true, ""
 	go func() {
-		err := p.Service.Connections.Delete(p.ctx, entry.ID, entry.Revision)
+		err := p.api().Connections().Delete(p.ctx, entry.ID, entry.Revision)
 		p.dispatch(func() {
 			v.saving = false
 			if err != nil {
@@ -679,6 +685,7 @@ func (p *NativePage) deleteConnection(entry hub.ModelConnection) {
 				p.cancelConnectionDraft()
 			}
 			p.observeConnections()
+			p.refreshPresentation()
 		})
 	}()
 }
@@ -712,7 +719,7 @@ func connectionButton(c *ui.Context, key, text, icon string, disabled ...bool) u
 
 func (p *NativePage) buildConnections(c *ui.Context) {
 	v := &p.connections
-	if p.Service.Connections == nil {
+	if p.api().Connections() == nil {
 		ui.Text(c, "模型连接服务不可用").Role(ui.RoleStatus)
 		return
 	}
@@ -724,7 +731,7 @@ func (p *NativePage) buildConnections(c *ui.Context) {
 	switch {
 	case v.mode == "form":
 		p.buildConnectionForm(c)
-	case v.mode == "sources" || v.local.confirm != "" && p.Service.LocalEngines != nil:
+	case v.mode == "sources" || v.local.confirm != "" && p.api().LocalEngines() != nil:
 		p.buildConnectionSources(c)
 	default:
 		p.buildConnectionModelDialog(c)
@@ -764,7 +771,7 @@ func (p *NativePage) buildConnectionStatus(c *ui.Context) {
 
 func (p *NativePage) buildConnectionSources(c *ui.Context) {
 	v := &p.connections
-	confirming := v.local.confirm != "" && p.Service.LocalEngines != nil
+	confirming := v.local.confirm != "" && p.api().LocalEngines() != nil
 	title, label, closeLabel := "添加连接", "Connection source dialog", "Cancel connection sources"
 	cancel, locked := p.cancelConnectionDraft, v.saving
 	var localRow product.LocalEngineRow
@@ -779,6 +786,9 @@ func (p *NativePage) buildConnectionSources(c *ui.Context) {
 		props.BodyKey = "local-confirmation"
 		props.Footer = func() { p.buildLocalEngineConfirmationActions(c, localRow) }
 	}
+	if !confirming && v.sourceKind == 1 {
+		props.BodyKey = "cli-sources"
+	}
 	props.Header = func() {
 		ui.Column(c.Key("source-header")).FillWidth().Shrink(0).Gap(theme.Space3).Children(func() {
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(theme.Space2).Children(func() {
@@ -787,7 +797,14 @@ func (p *NativePage) buildConnectionSources(c *ui.Context) {
 				kit.IconButton(c, icon.Close, closeLabel, kit.IconButtonProps{Key: "connection-sources-close", Tooltip: "关闭", Disabled: locked, OnClick: cancel}).Shrink(0).MarginEnd(-theme.Space2)
 			})
 			if !confirming {
-				kit.Input(c, &v.query, kit.InputProps{Key: "connections-source-search", Label: "Search connection sources", Placeholder: "搜索来源", Leading: icon.Search})
+				if p.api().LocalEngines() != nil {
+					kit.Segmented(c, &v.sourceKind, []string{"模型 API", "本机 CLI"}, kit.SegmentedProps{Key: "source-kind", Label: "Connection type"})
+				}
+				key, hint := "connections-source-search", "搜索服务商或接口"
+				if v.sourceKind == 1 {
+					key, hint = "cli-source-search", "搜索本机工具"
+				}
+				kit.Input(c, &v.sourceQueries[v.sourceKind], kit.InputProps{Key: key, Label: "Search connection sources", Placeholder: hint, Leading: icon.Search})
 			}
 		})
 	}
@@ -837,7 +854,13 @@ func (p *NativePage) buildConnectionSourceChoices(c *ui.Context) {
 			{"Local", "本地 HTTP 服务", "plug", "自托管兼容模型服务"},
 		}},
 	}
-	query := strings.ToLower(strings.TrimSpace(v.query))
+	query := strings.ToLower(strings.TrimSpace(v.sourceQueries[v.sourceKind]))
+	if v.sourceKind == 1 && p.api().LocalEngines() != nil {
+		if !p.buildLocalAccountSources(c, query) {
+			ui.Text(c, "没有匹配的服务或智能体").Role(ui.RoleStatus).Padding(8).FontSize(workspaceFontBody).TextColor(c.Theme().TextMuted)
+		}
+		return
+	}
 	shown := false
 	for _, group := range groups {
 		matches := group.sources[:0]
@@ -868,11 +891,6 @@ func (p *NativePage) buildConnectionSourceChoices(c *ui.Context) {
 				})
 			}
 		})
-	}
-	if p.Service.LocalEngines != nil {
-		if p.buildLocalAccountSources(c, query) {
-			shown = true
-		}
 	}
 	if !shown {
 		ui.Text(c, "没有匹配的服务或智能体").Role(ui.RoleStatus).Padding(8).FontSize(workspaceFontBody).LineHeight(1.5).TextColor(c.Theme().TextMuted)
@@ -1264,7 +1282,7 @@ func (p *NativePage) cancelConnectionProbe() {
 }
 func (p *NativePage) runConnectionProbe(test bool) {
 	v := &p.connections
-	if p.Service.Connections == nil || v.requestBusy || v.saving || v.loading {
+	if p.api().Connections() == nil || v.requestBusy || v.saving || v.loading {
 		return
 	}
 	draft, valid := p.connectionDraftSnapshot()
@@ -1286,9 +1304,9 @@ func (p *NativePage) runConnectionProbe(test bool) {
 		var tested product.ConnectionTest
 		var err error
 		if test {
-			tested, err = p.Service.Connections.TestConnection(ctx, draft)
+			tested, err = p.api().Connections().TestConnection(ctx, draft)
 		} else {
-			result, err = p.Service.Connections.FetchModels(ctx, draft)
+			result, err = p.api().Connections().FetchModels(ctx, draft)
 		}
 		cancel()
 		p.dispatch(func() {
@@ -1431,7 +1449,7 @@ func (p *NativePage) buildConnectionCatalog(c *ui.Context, busy bool) {
 				included = included || selected.ID == model.ID
 			}
 			t := c.Theme()
-			row := ui.Row(c.Key("candidate-" + model.ID)).FillWidth().Padding(6, 8).Gap(8).Radius(8).AlignItems(ui.Center)
+			row := ui.Row(c.Key("candidate-"+model.ID)).FillWidth().Padding(6, 8).Gap(8).Radius(8).AlignItems(ui.Center)
 			if row.Hovered() {
 				row.Background(workspacePalette(c).subtle)
 			}

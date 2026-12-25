@@ -14,7 +14,7 @@ func initializeSchema(ctx context.Context, db *sql.DB) error {
 	if err := db.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&version); err != nil {
 		return err
 	}
-	if version < 0 || version > 11 {
+	if version < 0 || version > 12 {
 		return errors.New("unsupported Go product database schema; existing data was not modified")
 	}
 	if version == 0 {
@@ -233,6 +233,21 @@ func migrateSchema(ctx context.Context, tx *sql.Tx, version int) error {
 
 			return err
 		}
+	}
+	if version < 12 {
+		if _, err := tx.ExecContext(ctx, commandSchema); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `PRAGMA user_version=12`); err != nil {
+			return err
+		}
+	}
+	var keys int
+	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM pragma_table_info('hub_remote_commands') WHERE name IN ('scope','client') AND pk>0`).Scan(&keys); err != nil {
+		return err
+	}
+	if keys != 2 {
+		return errors.New("missing remote command journal key")
 	}
 	// The last catalog-test record is derived, non-critical data added without a
 	// version bump: older binaries ignore the table, and every existing schema

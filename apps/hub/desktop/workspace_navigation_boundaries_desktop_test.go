@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"reflect"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -54,7 +55,13 @@ func (g *workspaceNavigationReadGate) unblock() {
 	}
 }
 
+type workspaceDetailBarrier struct {
+	entered chan struct{}
+	release chan struct{}
+}
+
 type workspaceNavigationBoundaryStore struct {
+	barrier atomic.Pointer[workspaceDetailBarrier]
 	product.ServiceStore
 	port                              hub.WorkspaceNavigationStore
 	projects, children, scope, detail *workspaceNavigationReadGate
@@ -82,6 +89,17 @@ func (s *workspaceNavigationBoundaryStore) PageSessions(ctx context.Context, que
 }
 
 func (s *workspaceNavigationBoundaryStore) Detail(ctx context.Context, id string) (hub.Detail, error) {
+	if barrier := s.barrier.Load(); barrier != nil {
+		select {
+		case barrier.entered <- struct{}{}:
+		default:
+		}
+		select {
+		case <-barrier.release:
+		case <-ctx.Done():
+			return hub.Detail{}, ctx.Err()
+		}
+	}
 	if err := s.detail.read(ctx); err != nil {
 		return hub.Detail{}, err
 	}
@@ -366,17 +384,27 @@ func TestWorkspaceSettingsAndChooserKeepVerifiedScopeDuringBackgroundPoll(t *tes
 	p.openWorkspaceSettingsCategory("security")
 	tester.Frame()
 	connectionClick(t, tester, "Settings permission policy")
-	store.detail.block.Store(true)
+	// The approvals reader can issue a concurrent Detail and consume a
+	// single-use gate before poll reaches it. Hold every Detail until this
+	// assertion has observed the outstanding poll, regardless of ordering.
+	barrier := &workspaceDetailBarrier{entered: make(chan struct{}, 1), release: make(chan struct{})}
+	store.barrier.Store(barrier)
+	release := sync.OnceFunc(func() { store.barrier.Store(nil); close(barrier.release) })
+	t.Cleanup(release)
 	p.poll()
-	awaitWorkspaceRead(t, store.detail)
+	select {
+	case <-barrier.entered:
+	case <-time.After(3 * time.Second):
+		t.Fatal("background Detail did not start")
+	}
 	tester.Frame()
 	if !p.polling || !p.workspaceScopeReady() || !p.composer.permissionOpen || !tester.HasText("自动审批") {
-		t.Fatal("background polling revoked a verified scope or its open permission menu")
+		t.Fatalf("background polling revoked a verified scope or its open permission menu: polling=%v ready=%v menu=%v visible=%v", p.polling, p.workspaceScopeReady(), p.composer.permissionOpen, tester.HasText("自动审批"))
 	}
 	if _, ok := tester.Find("Settings permission policy"); !ok {
 		t.Fatal("background refresh removed the Settings operation")
 	}
-	store.detail.unblock()
+	release()
 	settleWorkspaceNavigation(t, p, tester)
 	if p.selected != owner.ID || service.Runtime.HasActive() {
 		t.Fatal("background refresh changed the owner or execution")

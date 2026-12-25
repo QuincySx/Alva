@@ -25,10 +25,12 @@ import (
 	managedmcp "github.com/QuincySx/Alva/extension/mcp"
 	mediaextension "github.com/QuincySx/Alva/extension/media"
 	memoryplugin "github.com/QuincySx/Alva/extension/memory"
+	"github.com/QuincySx/Alva/extension/ptc"
 	"github.com/QuincySx/Alva/extension/shell"
 	skillextension "github.com/QuincySx/Alva/extension/skill"
 	"github.com/QuincySx/Alva/extension/subagent"
 	"github.com/QuincySx/Alva/harness"
+	"github.com/QuincySx/Alva/harness/coding"
 	"github.com/QuincySx/Alva/harness/durable"
 	"github.com/QuincySx/Alva/integration/engine"
 	"github.com/QuincySx/Alva/integration/engine/alva"
@@ -73,6 +75,7 @@ type ExternalEngine struct {
 	resolveConnection  func(context.Context, engine.Request) (map[string]string, []string, error)
 }
 type Config struct {
+	Calls         coding.Calls
 	OpenStores    StoresFactory
 	OpenMemory    MemoryFactory
 	OpenBindings  BindingsFactory
@@ -83,6 +86,13 @@ type Config struct {
 	// application is connections-only: models come from saved Connections and
 	// configured external engines, and no built-in route is offered.
 	Demo bool
+	// OfflineDemo strictly refuses executing saved live-Connection routes when
+	// Demo is set (used by explicit `alva-hub --demo` invocations).
+	OfflineDemo bool
+	// SkipBackgroundSearchIndex constructs SearchService for direct reads
+	// without starting the background history backfill goroutine (used by cold
+	// read-only CLI commands). Zero keeps backfill enabled.
+	SkipBackgroundSearchIndex bool
 	// DefaultEngine explicitly chooses the initial route from configured engines.
 	// Empty/alva keeps the built-in route; it never starts a CLI or retargets saved sessions.
 	// A launch flag wins over the application default model (Preferences.DefaultModel):
@@ -163,6 +173,10 @@ type Application struct {
 	// Open closes exactly what exists and the final service is built once.
 	deps product.HubServiceDependencies
 }
+
+// RemoteCommands returns the narrow remote-command persistence port for
+// invitation hosts without coupling them to product.ServiceStore.
+func (a *Application) RemoteCommands() hub.RemoteCommandStore { return a.Store }
 
 // Open uses only the factories selected by the program. It creates no session,
 // executes no model/CLI/MCP process, and discovers no ambient account material.
@@ -250,6 +264,9 @@ func validateConfig(config Config) (Config, map[string]bool, bool, error) {
 		return config, nil, false, err
 	}
 	config.EnginePlugins = plugins
+	if config.OfflineDemo && !config.Demo {
+		return config, nil, false, errors.New("offline demo refusal requires Demo mode")
+	}
 	if config.Demo && config.ImageCapable {
 		return config, nil, false, errors.New("demo model does not claim image capability; operator declaration requires an explicit live route")
 	}
@@ -381,8 +398,10 @@ func (a *Application) openCoreStoresAndServices(ctx context.Context, config Conf
 	if a.deps.Search, err = product.NewSearchService(store); err != nil {
 		return workspaceFeaturePlan{}, nil, err
 	}
-	if err = a.deps.Search.StartIndexing(); err != nil {
-		return workspaceFeaturePlan{}, nil, err
+	if !config.SkipBackgroundSearchIndex {
+		if err = a.deps.Search.StartIndexing(); err != nil {
+			return workspaceFeaturePlan{}, nil, err
+		}
 	}
 	a.deps.Documents = document.NewProcessor()
 	if a.deps.Goals, err = product.NewGoalsService(store, store, repository); err != nil {
@@ -418,6 +437,9 @@ func (a *Application) openCoreStoresAndServices(ctx context.Context, config Conf
 		compatibilitySHA, err := compatibilityFingerprint(ctx, detail.Session.Workspace, settings.CompatibilityFile)
 		if err != nil {
 			return err
+		}
+		if config.OfflineDemo && product.IsConnectionTarget(branch.Target) {
+			return errors.New("demo mode refuses live saved-connection routes")
 		}
 		runConfig, err := resolveConnectionConfig(ctx, config, connections, branch.Target, branch.SessionID)
 		if err != nil {
@@ -508,6 +530,9 @@ func (a *Application) buildAlvaRunnerFactory(config Config, dir string, connecti
 		runConfig := config
 		requestTarget := hub.Target{EngineID: "alva", ModelID: request.Model, ProviderID: request.Provider, AccountSource: request.AccountSource, BillingRoute: request.BillingRoute}
 		if product.IsConnectionTarget(requestTarget) {
+			if config.OfflineDemo {
+				return nil, errors.New("demo mode refuses live saved-connection routes")
+			}
 			var err error
 			runConfig, err = resolveConnectionConfig(ctx, config, svc.connections, requestTarget, request.OwnerID)
 			if err != nil {
@@ -674,7 +699,12 @@ func (a *Application) buildAlvaRunnerFactory(config Config, dir string, connecti
 			}
 		}
 		tools := filetools.FileTools(workspace, guard, backend, nativeID)
-		jsonApprovalTools := append([]abi.Tool(nil), tools...)
+		if !runConfig.Demo {
+			if e := config.Calls.Install(builder, guard, tools); e != nil {
+				return nil, e
+			}
+		}
+		jsonApprovalTools := append(builder.DeclaredTools(), tools...)
 		history := &product.HistoryTool{Store: store, ProductID: request.OwnerID, NativeID: nativeID}
 		builder.Plugin(product.HistoryPlugin{Tool: history})
 		trustedTools := append(append(append([]abi.Tool(nil), builder.DeclaredTools()...), tools...), history)
@@ -761,6 +791,11 @@ func (a *Application) buildAlvaRunnerFactory(config Config, dir string, connecti
 			}})
 			if err != nil {
 				return nil, err
+			}
+			for _, candidate := range builder.DeclaredTools() {
+				if script, ok := candidate.(*ptc.Script); ok {
+					script.Hooks = plugin
+				}
 			}
 			loaded = append(loaded, plugin)
 			plugins = append(plugins, plugin)
@@ -888,6 +923,11 @@ func (a *Application) buildAlvaRunnerFactory(config Config, dir string, connecti
 			loaded = append(loaded, plugin)
 			plugins = append(plugins, plugin)
 			trustedTools = append(trustedTools, plugin.Tool())
+			for _, candidate := range builder.DeclaredTools() {
+				if script, ok := candidate.(*ptc.Script); ok {
+					script.Policies = append(script.Policies, plugin)
+				}
+			}
 		}
 		if request.TakeInterjections != nil && request.ReportDelivered != nil {
 			builder.Plugin(alva.InterjectionPlugin(request.TakeInterjections, request.ReportDelivered))

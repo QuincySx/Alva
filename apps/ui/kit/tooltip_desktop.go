@@ -80,18 +80,10 @@ func RichTooltip(c *ui.Context, anchor ui.Element, props RichTooltipProps) ui.El
 	audit.Described("Tooltip", desc)
 	anchor.Description(desc)
 	pl := pal(c)
-	render := func(tip ui.Element) {
+	return attachTooltip(c, anchor, func(tip ui.Element) {
 		richTipSurface(tip, pl).Children(func() {
 			buildRichTipBody(c, props, pl)
 		})
-	}
-	if overlayDepth.Load() > 0 {
-		overlayCustomTip(c, anchor, render)
-		return ui.Element{}
-	}
-	return ui.TooltipBase(c.Key(desc), anchor, func(tip ui.Element) {
-		tip.Margin(tipGap, 0, tipGap, 0)
-		render(tip)
 	})
 }
 
@@ -118,15 +110,20 @@ func tooltip(c *ui.Context, anchor ui.Element, text string, busy bool) ui.Elemen
 	}
 	audit.Described("Tooltip", description)
 	anchor.Description(description)
-	render := func(tip ui.Element) {
+	return attachTooltip(c, anchor, func(tip ui.Element) {
 		tipSurface(tip, pl).Children(func() { buildTipTextBody(c, text, pl) })
-	}
+	})
+}
+
+func attachTooltip(c *ui.Context, anchor ui.Element, render func(ui.Element)) ui.Element {
 	if overlayDepth.Load() > 0 {
 		overlayCustomTip(c, anchor, render)
 		return ui.Element{}
 	}
-	return ui.TooltipBase(c.Key(description), anchor, func(tip ui.Element) {
-		tip.Margin(tipGap, 0, tipGap, 0)
+	// TooltipBase builds nothing while hidden. A pending Context.Key would
+	// then change the next sibling's identity and steal its keyboard focus.
+	return ui.TooltipBase(c, anchor, func(tip ui.Element) {
+		tip.Key(anchor.ID()).Margin(tipGap, 0, tipGap, 0)
 		render(tip)
 	})
 }
@@ -260,7 +257,7 @@ func overlayCustomTip(c *ui.Context, anchor ui.Element, render func(ui.Element))
 		return
 	}
 	ui.Overlay(c, func() {
-		tip := ui.Box(c.Key("kit-tip")).Absolute().PassThrough().Role(ui.RoleTooltip)
+		tip := ui.Box(c.Key(anchor.ID())).Absolute().PassThrough().Role(ui.RoleTooltip)
 		tip.AttachTo(anchor, ui.AnchorTop, ui.AnchorBottom).Margin(tipGap, 0, tipGap, 0)
 		render(tip)
 	})

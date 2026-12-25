@@ -6,7 +6,6 @@ import (
 	_ "embed"
 	"encoding/json"
 	"errors"
-	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -20,17 +19,34 @@ import (
 //go:embed scriptwasm/quickjs.wasm
 var quickJSModule []byte
 
-var meteredQuickJS = sync.OnceValues(func() ([]byte, error) {
+// Cache successful instrumentation only. A canceled cold start must not
+// poison later jobs, and waiters retain their own operation deadlines.
+var quickJSBuild = make(chan struct{}, 1)
+var quickJSMetered []byte
+
+func meteredQuickJS(ctx context.Context) ([]byte, error) {
+	select {
+	case quickJSBuild <- struct{}{}:
+		defer func() { <-quickJSBuild }()
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	if quickJSMetered != nil {
+		return quickJSMetered, nil
+	}
 	// Validate the embedded original QuickJS binary once with the exact same
 	// Core V2 validator before instrumenting fuel globals.
-	ctx := context.Background()
 	validator := wazero.NewRuntimeWithConfig(ctx, wazero.NewRuntimeConfig().WithCompilationCache(sharedSandboxCache).WithMemoryLimitPages(1024))
-	defer validator.Close(ctx)
+	defer validator.Close(context.Background())
 	if _, err := validator.CompileModule(ctx, quickJSModule); err != nil {
 		return nil, err
 	}
-	return instrumentFuel(ctx, quickJSModule, MaxFuel)
-})
+	encoded, err := instrumentFuel(ctx, quickJSModule, MaxFuel)
+	if err == nil {
+		quickJSMetered = encoded
+	}
+	return encoded, err
+}
 
 type scriptState struct {
 	job                *job
@@ -135,13 +151,14 @@ func (j *job) script(ctx context.Context, request abi.ScriptRequest) (result abi
 	// is ready; race-enabled cold compilation can itself exceed ten seconds.
 	var compiled wazero.CompiledModule
 	var err error
-	if j.fuel != nil {
+	metered := j.fuel != nil || j.scriptInvoke != nil
+	if metered {
 		// Reuse the cached MaxFuel-metered engine, then seed its private
 		// counter from the suspended SDK worker. Inner instructions consume
 		// that SAME remaining job budget; invoking run_script cannot evade
 		// --wasm-fuel.
 		var encoded []byte
-		encoded, err = meteredQuickJS()
+		encoded, err = meteredQuickJS(ctx)
 		if err == nil {
 			compiled, err = runtime.CompileModule(ctx, encoded)
 		}
@@ -162,17 +179,26 @@ func (j *job) script(ctx context.Context, request abi.ScriptRequest) (result abi
 	defer cancel()
 	state.ctx = owned
 	instance, err := runtime.InstantiateModule(owned, compiled, wazero.NewModuleConfig().WithName("isolated-script").WithRandSource(rand.Reader).WithSysWalltime().WithSysNanotime().WithStartFunctions())
-	if err == nil && j.fuel != nil {
+	if err == nil && metered {
 		remaining, ok1 := instance.ExportedGlobal(fuelRemainingExport).(api.MutableGlobal)
 		exhausted, ok2 := instance.ExportedGlobal(fuelExhaustedExport).(api.MutableGlobal)
 		if !ok1 || !ok2 {
 			return result, errors.New("instrumented script fuel globals missing")
 		}
-		remaining.Set(j.fuel.Get())
+		const toolFuel = 100_000_000
+		if j.fuel != nil {
+			remaining.Set(j.fuel.Get())
+		} else {
+			remaining.Set(toolFuel)
+		}
 		defer func() {
-			j.fuel.Set(remaining.Get())
+			if j.fuel != nil {
+				j.fuel.Set(remaining.Get())
+			}
 			if exhausted.Get() != 0 {
-				j.fuelExhausted.Set(1)
+				if j.fuelExhausted != nil {
+					j.fuelExhausted.Set(1)
+				}
 				runErr = errors.Join(runErr, ErrFuelExhausted)
 				j.abort(ErrFuelExhausted)
 			}
@@ -233,4 +259,30 @@ func (j *job) script(ctx context.Context, request abi.ScriptRequest) (result abi
 		result.Error = "script result failed bounded UTF-8 validation"
 	}
 	return result, state.failure
+}
+
+// ScriptInvoke is the only delegated operation in a tool-only QuickJS job.
+// The caller must validate and authorize each invocation independently.
+type ScriptInvoke func(context.Context, []byte) (any, error)
+
+// RunToolScript uses the pinned WASM engine without granting a mount, network,
+// environment or process handle. The binding remains synchronous throughout.
+func RunToolScript(parent context.Context, source string, invoke ScriptInvoke) (abi.ScriptResult, error) {
+	if invoke == nil {
+		return abi.ScriptResult{}, errors.New("tool dispatcher required")
+	}
+	const prelude = `const callTool=((dispatch)=>(name,args={})=>dispatch(JSON.stringify({name,arguments:args})))(readFile);
+ for(const name of ["readFile","writeFile","appendFile","exists","remove","rename","mkdir","readDir","stat","glob","copyFile","readJson","writeJson","fetch"])delete globalThis[name];
+ `
+	req := abi.ScriptRequest{Version: abi.Version, Script: prelude + source}
+	if err := req.Validate(); err != nil {
+		return abi.ScriptResult{}, err
+	}
+	ctx, cancel := context.WithTimeout(parent, 60*time.Second)
+	defer cancel()
+	j := job{ctx: ctx, stop: cancel, cache: sharedSandboxCache, scriptInvoke: invoke}
+	j.request.Context.ScriptAvailable = true
+	j.request.Limits = Limits{MemoryBytes: 64 << 20, MaxIOBytes: 4 << 20}
+	res, err := j.script(ctx, req)
+	return res, errors.Join(err, j.failure)
 }

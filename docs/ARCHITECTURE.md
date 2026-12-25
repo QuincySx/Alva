@@ -28,8 +28,9 @@ storage根包提供共享契约，实现位于其子目录；native records/arti
 ```text
 第三方 harness → sdk/agent/core Builder → sdk/kernel/core AgentLoop
 我们的 direct CLI/desktop → harness BaseAgent → 同一 SDK 内核
-Hub CLI/desktop/server → apps/hub/product + bootstrap
-                     → engine 根契约 → Alva 完整 harness / 外部 process adapter
+Hub 桌面 → desktopapi 私有 Unix socket → herdr-core 托管的独立 Hub
+Hub CLI/server → 各自装配的 Hub
+各 Hub 入口 → apps/hub/product + bootstrap → engine 根契约 → Alva 完整 harness / 外部 process adapter
 Gateway → provider + codec（不运行 Agent）
 ```
 
