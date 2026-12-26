@@ -57,7 +57,7 @@ func workspaceControlButtonMotion(c *ui.Context, key, text, icon, kind string, b
 	border := t.Border
 	switch kind {
 	case "primary":
-		fill, color = t.Text, t.Surface
+		fill, color = t.Accent, theme.UI(theme.Of(c).OnAccent)
 		border = fill
 	case "ghost":
 		fill, color = ui.Transparent, t.TextMuted

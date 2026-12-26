@@ -13,11 +13,15 @@ import (
 	view "github.com/QuincySx/Alva/apps/ui/chat"
 	"github.com/QuincySx/Alva/apps/ui/kit"
 	"github.com/QuincySx/Alva/apps/ui/kit/icon"
+	"github.com/QuincySx/Alva/apps/ui/kit/theme"
 	"github.com/QuincySx/Alva/integration/engine"
 	"github.com/egoist/mygo/ui"
 )
 
-const workspaceThreadReadEvery = 700 * time.Millisecond
+const (
+	workspaceThreadReadEvery = 700 * time.Millisecond
+	workspaceQueueNoticeTTL  = 5 * time.Second
+)
 
 // workspaceThreadState is confined to the UI thread like NativePage. It holds
 // what the product services last reported for the open session.
@@ -34,10 +38,12 @@ type workspaceThreadState struct {
 	// disabled says why the whole conversation has no versions or forks.
 	disabled string
 	switches map[string]product.VersionSwitch
-	// notice is an inline hint (an interjection that became a queued message,
-	// a fork that carries only a summary); the user closes it.
-	notice  string
-	working bool
+	// notice is a transient hint (e.g. an interjection that fell back to the
+	// queue); it auto-dismisses after workspaceQueueNoticeTTL or on close.
+	notice     string
+	noticeText string
+	noticeAt   time.Time
+	working    bool
 	// queue entry being edited
 	queueEditID, queueEditText string
 	queueEditFocus             bool
@@ -277,38 +283,83 @@ func queueStateBadge(state hub.PendingState) (string, kit.BadgeTone) {
 	return "排队中", kit.BadgeNeutral
 }
 
-// buildWorkspaceQueue is the queue bar above the editor: every queued or
-// interjected message with its state, edit and cancel, the paused-queue
-// notice with its explicit send, and the inline hint.
+// buildWorkspaceQueue renders queued/interjected messages as a single tucked
+// card deck sitting flush behind the Composer's top rounded edge (inset 12px
+// on each side, with negative bottom margin so the Composer sits physically
+// over the deck). Each item stacks inside separated by a hairline divider.
 func (p *NativePage) buildWorkspaceQueue(c *ui.Context) {
 	t := &p.thread
 	if p.selected == "" || t.session != p.selected {
 		return
 	}
 	running := p.workspaceComposerRunning()
+	if t.notice != "" {
+		if t.noticeText != t.notice {
+			t.noticeText = t.notice
+			t.noticeAt = c.Now()
+		}
+		if left := workspaceQueueNoticeTTL - c.Now().Sub(t.noticeAt); left > 0 {
+			c.After(left)
+		} else {
+			t.notice, t.noticeText = "", ""
+		}
+	} else if t.noticeText != "" {
+		t.noticeText = ""
+	}
 	if len(t.items) == 0 && t.notice == "" {
 		return
 	}
+	pl := theme.Of(c)
+	deckBg := theme.UI(pl.Subtle)
+	deckBorder := theme.UI(pl.Border).Alpha(.9)
+	divider := theme.UI(pl.Border).Alpha(.55)
+	if c.Theme().Dark {
+		deckBg = theme.UI(pl.Sidebar).Mix(theme.UI(pl.Surface), .55)
+		deckBorder = ui.RGBA(255, 255, 255, .10)
+		divider = ui.RGBA(255, 255, 255, .07)
+	}
 	ui.Column(c.Key("queue-bar")).Label("Queued messages").FillWidth().Gap(4).Children(func() {
 		if t.notice != "" {
-			kit.Notice(c, kit.NoticeProps{Tone: kit.BadgeInfo, Title: t.notice, Key: "queue-notice", OnClose: func() { t.notice = "" }})
-		}
-		for i, item := range t.items {
-			p.buildWorkspaceQueueRow(c, i, item, running)
-		}
-		if len(t.items) == 0 || running {
-			return
-		}
-		switch {
-		case p.detail.Session.Status == engine.Succeeded && t.items[0].State == hub.PendingQueued:
-			// The last Turn succeeded: the head starts by itself in a moment.
-			kit.Text(c, "正在发送队首…", kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, Key: "queue-sending"})
-		case t.items[0].State != hub.PendingInterjecting:
-			ui.Row(c.Key("queue-paused")).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-				kit.Text(c, "队列已暂停", kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, Key: "queue-paused-text"})
-				kit.Button(c, "发送队首", kit.ButtonProps{Key: "queue-send-head", Kind: kit.Primary, Disabled: t.working || p.busy, OnClick: func() { p.sendQueuedNow("") }})
+			ui.Row(c.Key("queue-notice")).FillWidth().Padding(0, 14).Gap(6).AlignItems(ui.Center).Children(func() {
+				kit.Icon(c, icon.Info, kit.IconProps{Small: true, Tone: kit.ToneSecondary, Key: "i"})
+				kit.Text(c, t.notice, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, Key: "text"}).Grow(1).MinWidth(0)
+				kit.IconButton(c, icon.Close, "关闭提示", kit.IconButtonProps{Key: "close", OnClick: func() { t.notice, t.noticeText = "", "" }})
 			})
 		}
+		if len(t.items) == 0 {
+			return
+		}
+		ui.Column(c.Key("queue-deck-wrap")).FillWidth().
+			Padding(0, 14, 0, 14).Margin(0, 0, -12, 0).Children(func() {
+			ui.Column(c.Key("queue-deck")).FillWidth().
+				Padding(2, 5, 14, 5).Gap(0).
+				Radius(theme.RadiusCtrl+3).Background(deckBg).
+				DrawOver(func(painter *ui.Painter, bounds ui.Rect) {
+					painter.Stroke(bounds, deckBorder, theme.RadiusCtrl+3, 1)
+				}).Children(func() {
+				for i, item := range t.items {
+					if i > 0 {
+						ui.Box(c.Key("div-"+item.ID)).FillWidth().Height(1).Margin(0, 6).Background(divider)
+					}
+					p.buildWorkspaceQueueRow(c, i, item, running)
+				}
+				if running {
+					return
+				}
+				switch {
+				case p.detail.Session.Status == engine.Succeeded && t.items[0].State == hub.PendingQueued:
+					ui.Row(c.Key("queue-sending")).FillWidth().Padding(2, 6, 1, 6).AlignItems(ui.Center).Children(func() {
+						kit.Text(c, "正在发送队首…", kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, Key: "queue-sending-text"})
+					})
+				case t.items[0].State != hub.PendingInterjecting:
+					ui.Box(c.Key("foot-div")).FillWidth().Height(1).Margin(1, 6).Background(divider)
+					ui.Row(c.Key("queue-paused")).FillWidth().Padding(2, 6, 1, 6).AlignItems(ui.Center).Gap(8).Children(func() {
+						kit.Text(c, "队列已暂停", kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, Key: "queue-paused-text"}).Grow(1)
+						kit.Button(c, "发送队首", kit.ButtonProps{Key: "queue-send-head", Kind: kit.Primary, Disabled: t.working || p.busy, OnClick: func() { p.sendQueuedNow("") }})
+					})
+				}
+			})
+		})
 	})
 }
 
@@ -316,15 +367,15 @@ func (p *NativePage) buildWorkspaceQueueRow(c *ui.Context, index int, item hub.P
 	t := &p.thread
 	key := "queue-" + item.ID
 	if t.queueEditID == item.ID {
-		ui.Column(c.Key(key)).FillWidth().Gap(4).Children(func() {
+		ui.Column(c.Key(key)).FillWidth().Padding(4, 6).Gap(4).Children(func() {
 			area := kit.TextArea(c, &t.queueEditText, kit.TextAreaProps{Label: "Edit queued message", MinLines: 1, MaxLines: 4, Key: "amend"})
 			if t.queueEditFocus {
 				t.queueEditInput.Focus(c)
 				t.queueEditFocus = false
 			}
 			area.Bind(&t.queueEditInput)
-			ui.Row(c.Key("edit-actions")).Gap(8).Children(func() {
-				kit.Button(c, "取消", kit.ButtonProps{Key: "cancel", OnClick: func() { t.queueEditID, t.queueEditText = "", "" }})
+			ui.Row(c.Key("edit-actions")).FillWidth().Gap(6).Justify(ui.End).Children(func() {
+				kit.Button(c, "取消", kit.ButtonProps{Key: "cancel", Kind: kit.Ghost, OnClick: func() { t.queueEditID, t.queueEditText = "", "" }})
 				kit.Button(c, "保存", kit.ButtonProps{Key: "save", Kind: kit.Primary, Disabled: t.working, OnClick: p.saveQueueEdit})
 			})
 		})
@@ -333,15 +384,32 @@ func (p *NativePage) buildWorkspaceQueueRow(c *ui.Context, index int, item hub.P
 	label, tone := queueStateBadge(item.State)
 	editable := item.State == hub.PendingQueued
 	removable := item.State != hub.PendingInterjecting
-	kit.ListRow(c, item.Text, kit.ListRowProps{Key: key, Description: item.Error, Leading: func() {
-		kit.Badge(c, label, kit.BadgeProps{Tone: tone, Key: "state"})
-	}, Trailing: func() {
-		kit.IconButton(c, icon.Edit, "修改排队消息", kit.IconButtonProps{Key: "amend", Disabled: !editable || t.working, Tooltip: pickReason(map[bool]string{false: "已交给模型，不能修改"}[editable], "修改这条排队消息"), OnClick: func() { p.openQueueEdit(item) }})
-		kit.IconButton(c, icon.Close, "取消排队", kit.IconButtonProps{Key: "cancel", Disabled: !removable || t.working, Tooltip: pickReason(map[bool]string{false: "已交给模型，不能取消"}[removable], "取消这条消息"), OnClick: func() { p.cancelQueued(item) }})
-		if !running && item.State != hub.PendingInterjecting {
-			kit.IconButton(c, icon.ArrowUp, "现在发送", kit.IconButtonProps{Key: "send", Disabled: t.working || p.busy, Tooltip: "现在发送这条消息", OnClick: func() { p.sendQueuedNow(item.ID) }})
+	pl := theme.Of(c)
+	ui.Row(c.Key(key)).Label(item.Text).FillWidth().Padding(3, 6).Gap(6).
+		Radius(theme.RadiusCtrl).AlignItems(ui.Start).Children(func() {
+		ui.Box(c.Key("state-wrap")).Padding(1, 0, 0, 0).Shrink(0).Children(func() {
+			kit.Badge(c, label, kit.BadgeProps{Tone: tone, Key: "state"})
+		})
+		ui.Column(c.Key("body")).Grow(1).MinWidth(0).Gap(2).Children(func() {
+			ui.Text(c, item.Text).FontSize(workspaceFontBody).LineHeight(1.4).TextColor(theme.UI(pl.Text)).SingleLine()
+			if item.Error != "" {
+				ui.Text(c, item.Error).FontSize(workspaceFontCaption).LineHeight(1.4).TextColor(theme.UI(pl.Secondary))
+			}
+		})
+		if editable || removable || (!running && item.State != hub.PendingInterjecting) {
+			ui.Row(c.Key("actions")).Gap(2).AlignItems(ui.Center).Shrink(0).Children(func() {
+				if editable {
+					kit.IconButton(c, icon.Edit, "修改排队消息", kit.IconButtonProps{Key: "amend", Disabled: t.working, Tooltip: "修改这条排队消息", OnClick: func() { p.openQueueEdit(item) }})
+				}
+				if removable {
+					kit.IconButton(c, icon.Close, "取消排队", kit.IconButtonProps{Key: "cancel", Disabled: t.working, Tooltip: "取消这条消息", OnClick: func() { p.cancelQueued(item) }})
+				}
+				if !running && item.State != hub.PendingInterjecting {
+					kit.IconButton(c, icon.ArrowUp, "现在发送", kit.IconButtonProps{Key: "send", Disabled: t.working || p.busy, Tooltip: "现在发送这条消息", OnClick: func() { p.sendQueuedNow(item.ID) }})
+				}
+			})
 		}
-	}})
+	})
 	_ = index
 }
 
@@ -543,9 +611,6 @@ func (p *NativePage) buildWorkspaceUserActions(c *ui.Context, block product.Bloc
 		actions.FillWidth()
 	}
 	actions.Children(func() {
-		if versioned {
-			p.buildWorkspaceVersionSwitch(c, switcher, idle)
-		}
 		show := func(button ui.Element) {
 			if !visible {
 				button.Opacity(0)
@@ -582,6 +647,11 @@ func (p *NativePage) buildWorkspaceUserActions(c *ui.Context, block product.Bloc
 			}
 		})
 		show(more)
+		// Keep version switcher pinned flush-right under the bubble so hidden
+		// hover actions never shift it inward.
+		if versioned {
+			p.buildWorkspaceVersionSwitch(c, switcher, idle)
+		}
 	})
 }
 

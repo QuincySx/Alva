@@ -251,7 +251,6 @@ func (p *NativePage) buildWorkspaceComposer(c *ui.Context) {
 	ui.Column(c.Key("workspace-composer")).Label("Workspace composer region").FillWidth().Gap(8).Children(func() {
 		p.buildWorkspaceDraftNotice(c)
 		p.buildMCPApprovalNotice(c)
-		p.buildWorkspaceQueue(c)
 		p.buildSubagentBar(c)
 		if !p.buildPinnedRequests(c) {
 			status := p.workspaceComposerStatus()
@@ -279,6 +278,17 @@ func (p *NativePage) buildWorkspaceComposer(c *ui.Context) {
 				})
 			}
 		}
+		// Wrap the queue deck and Composer card together with Gap(0) so queued
+		// messages tuck directly underneath the Composer's top rounded border.
+		ui.Column(c.Key("composer-dock")).FillWidth().Gap(0).Children(func() {
+			p.buildWorkspaceQueue(c)
+			p.buildWorkspaceComposerCard(c, running, waiting, loading, target)
+		})
+	})
+}
+
+func (p *NativePage) buildWorkspaceComposerCard(c *ui.Context, running, waiting, loading bool, target hub.Target) {
+		t := c.Theme()
 		palette := theme.Of(c)
 
 		cardBg := theme.UI(palette.ComposerSurface)
@@ -414,7 +424,6 @@ func (p *NativePage) buildWorkspaceComposer(c *ui.Context) {
 				}
 			})
 		})
-	})
 }
 
 func (p *NativePage) buildWorkspaceComposerModel(c *ui.Context, target hub.Target, loading bool) {

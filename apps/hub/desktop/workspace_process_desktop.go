@@ -287,10 +287,21 @@ func (p *NativePage) buildWorkspaceProcess(c *ui.Context, id string, options *ma
 	}
 	ui.Column(c.Key(id)).Label("Execution process " + id).FillWidth().MinWidth(0).Gap(4).Children(func() {
 		ui.Row(c.Key("summary-row")).FillWidth().AlignItems(ui.Center).Children(func() {
+			t := c.Theme()
+			summaryColor := t.TextMuted
+			stateIcon := ""
+			switch group.status {
+			case product.BlockStatusFailed:
+				summaryColor, stateIcon = t.Danger, "triangle-alert"
+			case product.BlockStatusWaiting:
+				summaryColor, stateIcon = t.Warning, "clock"
+			case product.BlockStatusCancelled, product.BlockStatusInterrupted:
+				summaryColor, stateIcon = t.TextMuted.Alpha(.85), "square"
+			}
 			trigger := ui.ButtonBase(c.Key("summary")).Label("Toggle execution process "+id).
-				Height(22).Padding(0, 6).MarginStart(-6).Gap(4).Radius(6).
+				Height(22).Padding(0, 6).Gap(4).Radius(6).
 				AlignItems(ui.Center).Justify(ui.Start).AlignSelf(ui.Start).
-				Background(ui.Transparent).TextColor(c.Theme().TextMuted).
+				Background(ui.Transparent).TextColor(summaryColor).
 				Expanded(open).OnClick(func() {
 				if !valid() {
 					return
@@ -306,7 +317,7 @@ func (p *NativePage) buildWorkspaceProcess(c *ui.Context, id string, options *ma
 			trigger.Children(func() {
 				if group.status == product.BlockStatusRunning {
 					reduced := p.reducedMotion(c)
-					dotColor := c.Theme().Accent
+					dotColor := t.Accent
 					ui.Box(c.Key("activity")).Label("Process activity").Role(ui.RoleProgress).Size(10, 10).Shrink(0).Draw(func(paint *ui.Painter, r ui.Rect) {
 						alpha := float32(1)
 						if !reduced {
@@ -316,17 +327,19 @@ func (p *NativePage) buildWorkspaceProcess(c *ui.Context, id string, options *ma
 						}
 						paint.Fill(ui.Rect{X: r.X + 2, Y: r.Y + 2, W: 6, H: 6}, dotColor.Alpha(alpha), 3)
 					})
+				} else if stateIcon != "" {
+					ui.Icon(c, workspaceIcon(stateIcon)).Size(12, 12).TextColor(summaryColor).Shrink(0)
 				}
-				ui.Text(c, summary).FontSize(12).TextColor(c.Theme().TextMuted).SingleLine()
-				ui.Icon(c, workspaceIcon(chevron)).Size(14, 14).TextColor(c.Theme().TextMuted).Shrink(0)
+				ui.Text(c, summary).FontSize(12).FontFeatures("tnum").TextColor(summaryColor).SingleLine()
+				ui.Icon(c, workspaceIcon(chevron)).Size(14, 14).TextColor(t.TextMuted).Shrink(0)
 			})
 		})
 		if !open {
 			return
 		}
-		ui.Column(c.Key("contents")).Label("Execution process contents " + id).FillWidth().MinWidth(0).Padding(0, 0, 6, 16).Gap(4).
+		ui.Column(c.Key("contents")).Label("Execution process contents " + id).FillWidth().MinWidth(0).Padding(2, 0, 6, 18).Gap(4).
 			DrawOver(func(painter *ui.Painter, bounds ui.Rect) {
-				painter.Fill(ui.Rect{X: bounds.X + 5, Y: bounds.Y, W: 1, H: max(0, bounds.H-6)}, border.Alpha(.7), 0)
+				painter.Fill(ui.Rect{X: bounds.X + 6, Y: bounds.Y, W: 1, H: max(0, bounds.H-6)}, border.Alpha(.55), 0)
 			}).Children(func() {
 			start := workspaceProcessStart(group.entries, state.anchors[id])
 			state.anchors[id] = group.entries[start]

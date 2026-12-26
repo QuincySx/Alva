@@ -478,6 +478,10 @@ func toolBlockSummary(block product.Block, v product.ToolView, root string) (str
 		icon = "triangle-alert"
 	case view.Running, view.Stopping:
 		icon = "loader-circle"
+	case view.Status(product.BlockStatusWaiting):
+		icon = "clock"
+	case view.Cancelled, view.Status(product.BlockStatusInterrupted):
+		icon = "square"
 	}
 	return icon, label
 }
@@ -528,7 +532,7 @@ func (p *NativePage) buildWorkspaceToolBlock(c *ui.Context, row view.Message, to
 					tooltip = v.Path // the title shows it shortened
 				}
 				receipt, failed := toolBlockReceipt(block, v)
-				p.buildToolDisclosure(c, row.ID, icon, label, tooltip, receipt, failed, tool, binding, open)
+				p.buildToolDisclosure(c, row.ID, icon, label, tooltip, receipt, view.Status(block.Status), failed, tool, binding, open)
 				if open {
 					p.buildToolDetail(c, row, block, v, tool, binding)
 				}
@@ -540,36 +544,52 @@ func (p *NativePage) buildWorkspaceToolBlock(c *ui.Context, row view.Message, to
 // buildToolDisclosure is one call row (44 ToolCallList): icon and line, the
 // receipt (exit code, state, duration) before the chevron; a failed call reads
 // in danger.
-func (p *NativePage) buildToolDisclosure(c *ui.Context, rowID, icon, label, tooltip, receipt string, failed bool, tool transcriptTool, binding workspaceTranscriptBinding, open bool) {
+func (p *NativePage) buildToolDisclosure(c *ui.Context, rowID, icon, label, tooltip, receipt string, status view.Status, failed bool, tool transcriptTool, binding workspaceTranscriptBinding, open bool) {
+	t := c.Theme()
 	button := ui.ButtonBase(c.Key("tool-disclosure")).Label("Tool activity " + rowID).
 		Expanded(open)
 	if tooltip != "" {
 		button.Tooltip(tooltip)
 	}
-	color := c.Theme().TextMuted
-	if failed {
-		color = c.Theme().Danger
+	iconColor := t.TextMuted
+	labelColor := t.Text.Alpha(.86)
+	receiptColor := t.TextMuted.Alpha(.78)
+	switch {
+	case failed:
+		iconColor, labelColor, receiptColor = t.Danger, t.Danger, t.Danger
+	case status == view.Running || status == view.Stopping:
+		iconColor, labelColor, receiptColor = t.Accent, t.Text, t.Accent
+	case status == view.Status(product.BlockStatusWaiting):
+		iconColor, labelColor, receiptColor = t.Warning, t.Text, t.Warning
+	case status == view.Cancelled || status == view.Status(product.BlockStatusInterrupted):
+		iconColor, labelColor, receiptColor = t.TextMuted, t.TextMuted, t.TextMuted.Alpha(.78)
+	}
+	// Nest the hover wash into the rail gutter only when rendered inside an
+	// expanded execution process rail; standalone rows stay flush at X=0.
+	leftMargin := float32(0)
+	if p.process.rowGroups[rowID] != "" {
+		leftMargin = -6
 	}
 	button.
-		AlignSelf(ui.Start).MaxWidthPercent(100).MinHeight(24).Padding(2, 6).Gap(6).Radius(6).
+		AlignSelf(ui.Start).MaxWidthPercent(100).MinHeight(24).Padding(2, 6).MarginStart(leftMargin).Gap(6).Radius(6).
 		AlignItems(ui.Center).Justify(ui.Start).Background(ui.Transparent).
-		TextColor(color).FontSize(12.5).FontWeight(400).LineHeight(1.4)
+		TextColor(labelColor).FontSize(12.5).FontWeight(400).LineHeight(1.4)
 	if button.Pressed() {
 		button.Background(workspacePalette(c).hover)
 	} else if button.Hovered() || button.FocusVisible() {
 		button.Background(workspacePalette(c).subtle)
 	}
 	button.OnClick(func() { p.toggleToolBlock(binding, rowID, tool) }).Children(func() {
-		ui.Icon(c, workspaceIcon(icon)).Label("Tool activity icon "+rowID).Size(14, 14).Shrink(0)
-		ui.Text(c, label).MinWidth(0).Shrink(1).SingleLine()
+		ui.Icon(c, workspaceIcon(icon)).Label("Tool activity icon "+rowID).Size(14, 14).TextColor(iconColor).Shrink(0)
+		ui.Text(c, label).TextColor(labelColor).MinWidth(0).Shrink(1).SingleLine()
 		if receipt != "" {
-			ui.Text(c, receipt).FontSize(workspaceFontCaption).LineHeight(1.4).TextColor(color).SingleLine().Shrink(0)
+			ui.Text(c, receipt).FontSize(workspaceFontCaption).FontFeatures("tnum").LineHeight(1.4).TextColor(receiptColor).SingleLine().Shrink(0)
 		}
 		chevron := "chevron-right"
 		if open {
 			chevron = "chevron-down"
 		}
-		ui.Icon(c, workspaceIcon(chevron)).Label("Tool disclosure icon "+rowID).Size(14, 14).Shrink(0).TextColor(c.Theme().TextMuted)
+		ui.Icon(c, workspaceIcon(chevron)).Label("Tool disclosure icon "+rowID).Size(14, 14).Shrink(0).TextColor(t.TextMuted.Alpha(.75))
 	})
 }
 
@@ -729,8 +749,8 @@ func (p *NativePage) buildToolDiff(c *ui.Context, rowID string, block product.Bl
 		p.toolBlocks.diffs[rowID] = cached
 	}
 	headerBorder := c.Theme().Border.Alpha(.45)
-	ui.Column(c).Label("Tool diff "+rowID).FillWidth().MinWidth(0).Radius(theme.RadiusCtrl).Border(1, c.Theme().Border).Clip().Children(func() {
-		if extraActions != nil {
+	if header := (extraActions != nil); header {
+		ui.Column(c).Label("Tool diff "+rowID).FillWidth().MinWidth(0).Radius(theme.RadiusCtrl).Border(1, c.Theme().Border).Clip().Children(func() {
 			ui.Row(c.Key("diff-head")).FillWidth().Height(26).Padding(0, 4, 0, 10).Gap(4).AlignItems(ui.Center).
 				Background(workspacePalette(c).subtle).
 				DrawOver(func(pt *ui.Painter, r ui.Rect) {
@@ -739,7 +759,13 @@ func (p *NativePage) buildToolDiff(c *ui.Context, rowID string, block product.Bl
 				kit.Text(c, "差异", kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, Key: "lang"}).Grow(1)
 				ui.Row(c.Key("actions")).Label("Tool actions "+rowID).AlignItems(ui.Center).Gap(2).Shrink(0).Children(extraActions)
 			})
-		}
+			ui.Box(c.Key("diff-body")).FillWidth().Padding(4, 0).Children(func() {
+				editor.DiffView(c, cached.state).FillWidth()
+			})
+		})
+		return
+	}
+	ui.Column(c).Label("Tool diff "+rowID).FillWidth().MinWidth(0).Radius(theme.RadiusCtrl).Border(1, c.Theme().Border).Padding(4, 0).Clip().Children(func() {
 		editor.DiffView(c, cached.state).FillWidth()
 	})
 }
@@ -786,7 +812,8 @@ func (p *NativePage) buildToolDetail(c *ui.Context, row view.Message, block prod
 		}
 	case engine.ToolEdit:
 		if r := v.FileReceipt; r != nil {
-			if v.Files > 1 || v.Diff == nil {
+			// Skip redundant "已应用 N" when every file succeeded and the header already counts files.
+			if r.FailedPath != "" || (v.Diff == nil && v.Files <= 1) {
 				summary := "已应用 " + strconv.Itoa(r.Applied)
 				if r.FailedPath != "" {
 					summary += " · 失败 1"
@@ -817,24 +844,40 @@ func (p *NativePage) buildToolDetail(c *ui.Context, row view.Message, block prod
 			p.buildToolText(c, result, failed)
 			break
 		}
-		ui.Column(c).Label("Tool results " + row.ID).FillWidth().MinWidth(0).Gap(2).Children(func() {
-			for i, match := range v.Results {
-				label := match.Path
-				if match.Line > 0 {
-					label += ":" + strconv.Itoa(match.Line)
+		headerBorder := c.Theme().Border.Alpha(.45)
+		ui.Column(c).Label("Tool results "+row.ID).FillWidth().MinWidth(0).
+			Radius(theme.RadiusCtrl).Background(workspacePalette(c).subtle).Border(1, c.Theme().Border).Clip().Children(func() {
+			ui.Row(c.Key("search-head")).FillWidth().Height(26).Padding(0, 4, 0, 10).Gap(4).AlignItems(ui.Center).
+				DrawOver(func(pt *ui.Painter, r ui.Rect) {
+					pt.Fill(ui.Rect{X: r.X, Y: r.Y + r.H - 1, W: r.W, H: 1}, headerBorder, 0)
+				}).Children(func() {
+				kit.Text(c, "搜索结果", kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, Key: "lang"}).Grow(1)
+				ui.Row(c.Key("actions")).Label("Tool actions "+row.ID).AlignItems(ui.Center).Gap(2).Shrink(0).Children(renderActions)
+			})
+			ui.Column(c.Key("rows")).FillWidth().MinWidth(0).Padding(4, 4).Gap(1).Children(func() {
+				for i, match := range v.Results {
+					label := match.Path
+					if match.Line > 0 {
+						label += ":" + strconv.Itoa(match.Line)
+					}
+					if text := firstLine(strings.TrimSpace(match.Text)); text != "" {
+						label += " · " + text
+					}
+					path := match.Path
+					rowBtn := ui.ButtonBase(c.Key("tool-result-"+strconv.Itoa(i))).Label("Open search result "+row.ID+" "+strconv.Itoa(i)).
+						FillWidth().MinHeight(24).Padding(2, 6).Radius(6).AlignItems(ui.Center).Justify(ui.Start).Background(ui.Transparent).
+						TextColor(c.Theme().Text).FontSize(12).Disabled(path == "").
+						OnClick(func() { p.openToolLine(binding, path, match.Line) })
+					if rowBtn.Hovered() || rowBtn.FocusVisible() {
+						rowBtn.Background(workspacePalette(c).hover.Alpha(.7))
+					}
+					rowBtn.Children(func() {
+						ui.Text(c, label).Font("monospace").FontSize(12).TextColor(c.Theme().Text).FillWidth().MinWidth(0).Shrink(1).SingleLine()
+					})
 				}
-				if text := strings.TrimSpace(match.Text); text != "" {
-					label += " · " + firstLine(text)
-				}
-				path := match.Path
-				ui.ButtonBase(c.Key("tool-result-"+strconv.Itoa(i))).Label("Open search result "+row.ID+" "+strconv.Itoa(i)).
-					FillWidth().MinHeight(26).Padding(3, 8).Radius(6).AlignItems(ui.Center).Justify(ui.Start).Background(ui.Transparent).
-					TextColor(c.Theme().Text).FontSize(workspaceFontBody).Disabled(path == "").
-					OnClick(func() { p.openToolLine(binding, path, match.Line) }).Children(func() {
-					ui.Text(c, label).FillWidth().MinWidth(0).Shrink(1)
-				})
-			}
+			})
 		})
+		actionsPlaced = true
 	default:
 		if failed {
 			p.buildToolText(c, result, true)
@@ -910,7 +953,7 @@ func (p *NativePage) buildToolAgentCard(c *ui.Context, row view.Message, block p
 				p.buildToolText(c, block.Text, status == view.Failed)
 			}
 		}
-		ui.Row(c).Label("Tool actions " + row.ID).FillWidth().Gap(8).Wrap().Children(func() {
+		ui.Row(c).Label("Tool actions " + row.ID).FillWidth().Gap(4).MarginStart(-8).Wrap().Children(func() {
 			kit.Button(c, "进入子会话", kit.ButtonProps{Key: "child", Kind: kit.Ghost, Disabled: v.Jump != product.ToolJumpChild || p.trace.loading, OnClick: func() { p.enterTranscriptToolChild(binding, row.ID, tool) }}).Label("Enter agent session " + row.ID)
 			kit.Button(c, "在轨迹中查看", kit.ButtonProps{Key: "trace", Kind: kit.Ghost, Disabled: p.trace.loading, OnClick: func() { p.inspectTranscriptTool(binding, row.ID, tool) }}).Label("Inspect tool result " + row.ID)
 		})
@@ -921,33 +964,35 @@ func (p *NativePage) buildToolAgentCard(c *ui.Context, row view.Message, block p
 // ones as one "updated" line that can still be opened.
 func (p *NativePage) buildToolTodo(c *ui.Context, row view.Message, block product.Block, v product.ToolView, tool transcriptTool, binding workspaceTranscriptBinding, open bool) {
 	if v.Superseded && !open {
-		p.buildToolDisclosure(c, row.ID, "list", "待办已更新", "", "", false, tool, binding, false)
+		p.buildToolDisclosure(c, row.ID, "list", "待办已更新", "", "", view.Status(block.Status), false, tool, binding, false)
 		return
 	}
-	ui.Column(c).Label("Todo list "+row.ID).FillWidth().MinWidth(0).Padding(12).Gap(6).Radius(12).Border(1, c.Theme().Border).Children(func() {
+	ui.Column(c).Label("Todo list "+row.ID).FillWidth().MinWidth(0).Padding(12).Gap(6).Radius(12).
+		Border(1, c.Theme().Border).Background(workspacePalette(c).subtle).Children(func() {
 		title := "待办清单"
 		if text := toolStatusText(view.Status(block.Status)); text != "" {
 			title += " · " + text
 		}
 		if v.Superseded {
-			p.buildToolDisclosure(c, row.ID, "list", title+" · 已更新", "", "", false, tool, binding, true)
+			p.buildToolDisclosure(c, row.ID, "list", title+" · 已更新", "", "", view.Status(block.Status), false, tool, binding, true)
 		} else {
-			ui.Row(c).Label("Tool activity " + row.ID).FillWidth().Height(28).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Icon(c, workspaceIcon("list")).Label("Tool activity icon "+row.ID).Size(16, 16).Shrink(0)
+			ui.Row(c).Label("Tool activity " + row.ID).FillWidth().Height(24).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Icon(c, workspaceIcon("list")).Label("Tool activity icon "+row.ID).Size(15, 15).TextColor(c.Theme().TextMuted).Shrink(0)
 				ui.Text(c, title).FontSize(workspaceFontBody).FontWeight(600).MinWidth(0).SingleLine()
 			})
 		}
+		t := c.Theme()
 		for i, todo := range v.Todos {
-			icon, color := "square", c.Theme().Text
+			icon, iconColor, textColor := "square", t.TextMuted.Alpha(.75), t.Text
 			switch todo.Status {
 			case engine.TodoCompleted:
-				icon, color = "check", c.Theme().TextMuted
+				icon, iconColor, textColor = "check", t.Success.Alpha(.85), t.TextMuted
 			case engine.TodoInProgress:
-				icon = "loader-circle"
+				icon, iconColor, textColor = "loader-circle", t.Accent, t.Text
 			}
-			ui.Row(c).Label("Todo item " + row.ID + " " + strconv.Itoa(i)).FillWidth().Gap(8).AlignItems(ui.Start).Children(func() {
-				ui.Icon(c, workspaceIcon(icon)).Label("Todo status "+row.ID+" "+strconv.Itoa(i)+" "+string(todo.Status)).Size(14, 14).Shrink(0).Margin(3, 0, 0, 0)
-				ui.Text(c, todo.Text).FontSize(workspaceFontBody).LineHeight(1.5).TextColor(color).MinWidth(0)
+			ui.Row(c).Label("Todo item " + row.ID + " " + strconv.Itoa(i)).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Icon(c, workspaceIcon(icon)).Label("Todo status "+row.ID+" "+strconv.Itoa(i)+" "+string(todo.Status)).Size(14, 14).TextColor(iconColor).Shrink(0)
+				ui.Text(c, todo.Text).FontSize(workspaceFontBody).LineHeight(1.5).TextColor(textColor).MinWidth(0).Grow(1)
 			})
 		}
 		if len(v.Todos) == 0 {

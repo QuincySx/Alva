@@ -218,7 +218,7 @@ func workspaceContextStatusText(block product.Block) string {
 	}
 	switch c.Status {
 	case engine.ContextCompacted:
-		text := "已压缩早期对话 · 覆盖 " + strconv.FormatUint(c.Messages, 10) + " 条消息（记录 #" + strconv.FormatUint(c.FromSequence, 10) + "–#" + strconv.FormatUint(c.ThroughSequence, 10) + "）"
+		text := "已压缩 " + strconv.FormatUint(c.Messages, 10) + " 条早期对话"
 		if c.Trigger == "manual" {
 			text += " · 手动"
 		}

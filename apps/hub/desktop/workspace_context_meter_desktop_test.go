@@ -205,7 +205,7 @@ func TestWorkspaceCompactionStatusLines(t *testing.T) {
 		}
 		return entries
 	})
-	for _, text := range []string{"已压缩早期对话 · 覆盖 30 条消息（记录 #1–#40） · 手动", "摘要记录损坏，本次按近期对话截断", "压缩失败，本次按近期对话截断", "查看记录"} {
+	for _, text := range []string{"已压缩 30 条早期对话 · 手动", "摘要记录损坏，本次按近期对话截断", "压缩失败，本次按近期对话截断", "查看记录"} {
 		if !tester.HasText(text) {
 			t.Fatal("status line missing", text, tester.Texts())
 		}

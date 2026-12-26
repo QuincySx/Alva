@@ -362,16 +362,23 @@ func (p *NativePage) buildWorkspaceInteractionCard(c *ui.Context, row view.Messa
 	ui.Row(c.Key("interaction-" + row.ID)).FillWidth().Gap(12).AlignItems(ui.Start).Children(func() {
 		if !actionable || v.State != product.InteractionWaiting {
 			line := interactionLine(v)
-			icon := "check"
+			t := c.Theme()
+			icon, iconColor := "check", t.Success.Alpha(.85)
 			switch v.State {
-			case product.InteractionDenied, product.InteractionExpired, product.InteractionCancelled:
-				icon = "x"
+			case product.InteractionDenied:
+				icon, iconColor = "x", t.Danger.Alpha(.85)
+			case product.InteractionExpired:
+				icon, iconColor = "clock", t.Warning.Alpha(.88)
+			case product.InteractionCancelled:
+				icon, iconColor = "square", t.TextMuted
 			case product.InteractionWaiting:
-				icon = "clock"
+				icon, iconColor = "clock", t.Warning
+			case product.InteractionSkipped:
+				icon, iconColor = "x", t.TextMuted
 			}
 			ui.Row(c).Label("Interaction "+row.ID).FillWidth().MinWidth(0).MinHeight(workspaceNavigationRowHeight).Padding(4, 8).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Icon(c, workspaceIcon(icon)).Label("Interaction icon "+row.ID).Size(16, 16).Shrink(0)
-				ui.Text(c, line).FontSize(workspaceFontBody).LineHeight(1.5).TextColor(c.Theme().TextMuted).MinWidth(0).Shrink(1).SingleLine()
+				ui.Icon(c, workspaceIcon(icon)).Label("Interaction icon "+row.ID).Size(14, 14).TextColor(iconColor).Shrink(0)
+				ui.Text(c, line).FontSize(workspaceFontBody).LineHeight(1.5).TextColor(t.TextMuted).MinWidth(0).Shrink(1).SingleLine()
 			})
 			return
 		}
