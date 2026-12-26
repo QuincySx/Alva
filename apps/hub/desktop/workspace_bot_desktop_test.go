@@ -159,20 +159,27 @@ func TestWorkspaceBotSidebarVisibilityAndNavigation(t *testing.T) {
 	view := workspaceShellTester(p, 1280, 860)
 
 	botNav, botOK := view.Find("Alva Bot")
-	compNav, compOK := view.Find("Companions and groups")
-	if !botOK || !compOK {
-		t.Fatalf("expected Alva Bot and Companions nav rows: botOK=%v compOK=%v", botOK, compOK)
+	autoNav, autoOK := view.Find("Automations")
+	if !botOK || !autoOK {
+		t.Fatalf("expected Alva Bot and Automations nav rows: botOK=%v autoOK=%v", botOK, autoOK)
 	}
-	if botNav.Y >= compNav.Y {
-		t.Fatalf("Alva Bot nav row should sit directly above Companions: bot=%+v comp=%+v", botNav, compNav)
+	if botNav.Y >= autoNav.Y {
+		t.Fatalf("Alva Bot nav row should sit directly above Automations: bot=%+v auto=%+v", botNav, autoNav)
 	}
 
 	if err := view.Click("Alva Bot"); err != nil {
 		t.Fatal(err)
 	}
-	settleBotPage(t, view, p, func() bool { return p.pane == workspaceBotPane && p.botState().loaded })
-	if p.pane != workspaceBotPane {
-		t.Fatalf("pane = %q, want %q", p.pane, workspaceBotPane)
+	settleBotPage(t, view, p, func() bool { return (p.pane == workspaceBotPane || (p.pane == "companions" && p.companions.kind == "overview")) && p.botState().loaded })
+	if p.pane != workspaceBotPane && !(p.pane == "companions" && p.companions.kind == "overview") {
+		t.Fatalf("pane = %q (kind=%q), want bot overview", p.pane, p.companions.kind)
+	}
+	// When Companions is mounted, the unified Bot shell hosts overview + roster together.
+	if _, ok := view.Find("总控台"); !ok {
+		t.Fatal("expected unified Bot roster to expose 总控台 row")
+	}
+	if _, ok := view.Find("New companion"); !ok {
+		t.Fatal("expected unified Bot roster to expose New companion button")
 	}
 	header, ok := view.Find("Alva Bot header")
 	if !ok || header.H != workspaceBotHeaderHeight {
@@ -182,12 +189,13 @@ func TestWorkspaceBotSidebarVisibilityAndNavigation(t *testing.T) {
 		t.Fatalf("missing core bot control center sections: %q", view.Texts())
 	}
 
-	// Nil Teams port gracefully hides the sidebar nav and does not panic if rendered.
+	// Nil Teams and Companions ports gracefully hide the unified sidebar nav.
 	s.Teams = nil
+	s.Companions = nil
 	p2 := NewNativePage(s)
 	view2 := workspaceShellTester(p2, 1280, 860)
 	if _, ok := view2.Find("Alva Bot"); ok {
-		t.Fatal("Alva Bot sidebar row should be hidden when Teams port is nil")
+		t.Fatal("Alva Bot sidebar row should be hidden when both Teams and Companions ports are nil")
 	}
 	p2.pane = workspaceBotPane
 	view2.Frame()

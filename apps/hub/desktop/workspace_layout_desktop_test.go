@@ -63,7 +63,7 @@ func TestWorkspaceSidebarPointerKeyboardLimitsAndRestore(t *testing.T) {
 	if sidebarFound || !mainFound || main.X != workspaceWindowInset || !p.layout.sidebarCollapsed || p.layout.sidebarWidth != preferred {
 		t.Fatal("collapse left navigation or lost the expanded width", sidebar, main, p.layout)
 	}
-	for _, label := range []string{"New session", "Search / refresh sessions", "Companions and groups", "Automations", "Open settings", "Resize session navigation"} {
+	for _, label := range []string{"New session", "Search / refresh sessions", "Alva Bot", "Automations", "Open settings", "Resize session navigation"} {
 		if _, ok := tester.Find(label); ok {
 			t.Fatal("collapsed navigation retained a layout or focus target", label)
 		}

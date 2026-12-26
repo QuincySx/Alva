@@ -263,6 +263,14 @@ func (s *HubService) executeCompanionRound(ctx context.Context, r hub.CompanionR
 		if err := ctx.Err(); err != nil {
 			return s.finishCompanionRound(ctx, r, "cancelled", err)
 		}
+		memberKnowledgeBlock := knowledgeBlock
+		if sharedAndExp := s.buildGroupSharedAndMemberExpBlock(ctx, r.OwnerID, r.GroupID, c.Profile.ID); sharedAndExp != "" {
+			if memberKnowledgeBlock != "" {
+				memberKnowledgeBlock += "\n\n" + sharedAndExp
+			} else {
+				memberKnowledgeBlock = sharedAndExp
+			}
+		}
 		if r.Stage == "admitting" || r.Stage == "executing" || r.Stage == "waiting" || r.Stage == "publishing" || r.Stage == "unknown" {
 			detail, err := s.Store.Detail(ctx, c.SessionID)
 			if err != nil {
@@ -397,7 +405,7 @@ func (s *HubService) executeCompanionRound(ctx context.Context, r hub.CompanionR
 			}
 			knowledgeBlock = block
 		}
-		shared, err := s.groupContext(ctx, group, r, c, knowledgeBlock)
+		shared, err := s.groupContext(ctx, group, r, c, memberKnowledgeBlock)
 		if err != nil {
 			return r, err
 		}

@@ -807,6 +807,11 @@ func (a *Application) buildAlvaRunnerFactory(config Config, dir string, connecti
 			builder.Plugin(product.TeamPlugin{Tool: teamTool})
 			trustedTools = append(trustedTools, teamTool)
 		}
+		if a.features.Bot && a.Service != nil && a.Service.Companions != nil && companion.GroupID == "" {
+			companionTool := &product.CompanionManageTool{Service: a.Service, ProductID: request.OwnerID, NativeID: nativeID, Guard: guard}
+			builder.Plugin(product.CompanionManagePlugin{Tool: companionTool})
+			trustedTools = append(trustedTools, companionTool)
+		}
 		// The data block formats (chart and table) are a separate prompt part
 		// after the session's own SystemPrompt; it never uses that field or its
 		// 8 KiB budget.

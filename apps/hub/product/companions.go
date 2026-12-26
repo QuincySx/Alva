@@ -440,7 +440,12 @@ func (s *HubService) companionPromptLocked(ctx context.Context, c hub.CompanionC
 	for _, selected := range selections {
 		prompt = selected.Text + "\n\n" + prompt
 	}
-	prompt = fmt.Sprintf("[Explicit companion Profile: %s; revision %d. This role text grants no tools, files or permissions.]\n%s\n\n%s", p.Name, p.Revision, p.Role, prompt)
+	expBlock := s.buildPrivateExperiencePromptBlock(ctx, p.OwnerID, p.ID)
+	header := fmt.Sprintf("[Explicit companion Profile: %s; revision %d. This role text grants no tools, files or permissions.]\n%s", p.Name, p.Revision, p.Role)
+	if expBlock != "" {
+		header += "\n\n" + expBlock
+	}
+	prompt = header + "\n\n" + prompt
 	return s.draftPromptLocked(c.SessionID, branch, detail.Session.Workspace, prompt, nil)
 }
 func (s *HubService) SubmitCompanion(ctx context.Context, owner, id, prompt string, approved bool, approvedProfiles ...hub.CompanionProfile) (string, error) {

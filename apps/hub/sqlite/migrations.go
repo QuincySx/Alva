@@ -253,6 +253,9 @@ func migrateSchema(ctx context.Context, tx *sql.Tx, version int) error {
 	if err := validateCompanionKnowledgeSchema(ctx, tx); err != nil {
 		return err
 	}
+	if err := companionExperienceSchema(ctx, tx); err != nil {
+		return err
+	}
 	// The last catalog-test record is derived, non-critical data added without a
 	// version bump: older binaries ignore the table, and every existing schema
 	// step and failure/downgrade path stays byte-for-byte the same.

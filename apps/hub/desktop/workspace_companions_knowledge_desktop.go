@@ -600,6 +600,7 @@ func (p *NativePage) buildWorkspaceCompanionKnowledge(c *ui.Context) {
 	ui.Scroll(c.Key("knowledge-scroll")).Grow(1).MinHeight(0).FillWidth().Children(func() {
 		ui.Column(c.Key("knowledge-viewport")).FillWidth().AlignItems(ui.Center).Padding(24).Children(func() {
 			ui.Column(c.Key("knowledge-body")).FillWidth().MaxWidth(680).Gap(16).Children(func() {
+				p.buildGroupSharedSpecsMount(c, v.group.ID)
 				// Toolbar: status filter chips + add actions.
 				ui.Row(c.Key("knowledge-toolbar")).FillWidth().Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
 					filters := []struct {

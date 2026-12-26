@@ -91,7 +91,21 @@ func transcriptRow(block product.Block) view.Message {
 // settlement's own text is product bookkeeping too, so it becomes a line by
 // outcome, and a Stop's settlement is left to the stopped notice under the
 // reply. The original records stay in history, the trace and the handoff pane.
+func stripCompanionProfileHeader(text string) string {
+	const prefix = "[Explicit companion Profile: "
+	if !strings.HasPrefix(text, prefix) {
+		return text
+	}
+	if _, rest, ok := strings.Cut(text, "\n\n"); ok && strings.TrimSpace(rest) != "" {
+		return rest
+	}
+	return text
+}
+
 func workspaceConversationText(block product.Block) (string, bool) {
+	if block.Kind == product.BlockKindUser {
+		return stripCompanionProfileHeader(block.Text), true
+	}
 	switch block.Kind {
 	case product.BlockKindTimeline:
 		switch block.Name {

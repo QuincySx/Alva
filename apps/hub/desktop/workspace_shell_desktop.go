@@ -90,13 +90,9 @@ func (p *NativePage) buildWorkspaceSidebar(c *ui.Context) {
 		})
 		workspaceNavigationSurface(c, "session-navigation", "Session navigation").FillWidth().Children(func() {
 			ui.Column(c.Key("workspace-navigation")).Label("Navigation").Fill().Padding(theme.SpaceSidebarY, theme.SpaceSidebarX).Gap(2).Children(func() {
-				if p.api().Teams() != nil {
-					workspaceAction(c, "workspace-bot", "Alva Bot", "bot", p.pane == "bot").Height(workspaceNavigationRowHeight).Padding(0, 8).
-						Label("Alva Bot").Disabled(p.busy).OnClick(p.openWorkspaceBot)
-				}
-				if p.api().Companions() != nil {
-					workspaceAction(c, "workspace-companions", "伙伴与群聊", "users-round", p.pane == "companions").Height(workspaceNavigationRowHeight).Padding(0, 8).
-						Label("Companions and groups").Disabled(p.busy).OnClick(p.openWorkspaceCompanions)
+				if p.api().Teams() != nil || p.api().Companions() != nil {
+					workspaceAction(c, "workspace-bot", "Alva Bot", "bot", p.pane == "bot" || p.pane == "companions").Height(workspaceNavigationRowHeight).Padding(0, 8).
+						Label("Alva Bot").Disabled(p.busy).OnClick(p.openWorkspaceBotUnified)
 				}
 				workspaceAction(c, "workspace-automations", "自动化", "calendar", p.pane == "automation-index" || p.pane == "automations").
 					Height(workspaceNavigationRowHeight).Padding(0, 8).Label("Automations").Disabled(p.busy || p.api().Automations() == nil).OnClick(p.openWorkspaceAutomations)
@@ -254,12 +250,10 @@ func workspaceUnreadDot(c *ui.Context) {
 
 func (p *NativePage) workspaceTitle() string {
 	switch p.pane {
-	case "bot":
+	case "bot", "companions":
 		return "Alva Bot"
 	case "automation-index":
 		return "自动化"
-	case "companions":
-		return "伙伴与群聊"
 	case "workspace-scope":
 		return "选择任务"
 	}
