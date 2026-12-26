@@ -523,6 +523,9 @@ func (s *Store) archivedSessions(ctx context.Context, ids []string) (map[string]
 // index rows go with it (at most messagePurgeBound now, the rest on a later
 // backfill pass). Its history rows stay untouched.
 func (s *Store) forgetSessionMessages(ctx context.Context, tx *sql.Tx, id string) error {
+	if s.skipInlineSearchIndex.Load() {
+		return nil
+	}
 	more, err := purgeSessionMessages(ctx, tx, id, messagePurgeBound)
 	if err == nil && more {
 		s.messagesPurged.Store(false)

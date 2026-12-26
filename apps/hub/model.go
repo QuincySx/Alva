@@ -3,6 +3,7 @@ package hub
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -64,6 +65,9 @@ func ConnectionAccountID(accountSource string) (string, bool) {
 // RouteKey is the routing identity. A model connection route is exactly
 // (engine, connection ID, model ID): renaming, re-keying, adding headers or
 // moving the endpoint keeps the same route and is resolved at execution time.
+// Callers that must detect endpoint, protocol, credential-revision or header
+// drift (such as unattended automations, fallbacks or durable waits) must pair
+// RouteKey with ConnectionAuthorizationFingerprint.
 func RouteKey(target Target) string {
 	if id, ok := ConnectionAccount(target); ok {
 		data, _ := json.Marshal([]string{"connection", target.EngineID, id, target.ModelID})
@@ -76,11 +80,45 @@ func RouteKey(target Target) string {
 	return string(data)
 }
 
+// ConnectionAuthorizationFingerprint computes a stable SHA-256 hex digest of
+// the security-relevant routing attributes of a saved model connection:
+// canonicalized protocol, resolved endpoint, credential revision, and sorted
+// canonical header names (never secret header values or API keys).
+func ConnectionAuthorizationFingerprint(protocol, endpoint string, credentialRevision uint64, headerNames []string) string {
+	proto := strings.ToLower(strings.TrimSpace(protocol))
+	ep := strings.TrimSpace(endpoint)
+	names := make([]string, 0, len(headerNames))
+	seen := make(map[string]bool, len(headerNames))
+	for _, raw := range headerNames {
+		name := strings.ToLower(strings.TrimSpace(raw))
+		if name == "" || seen[name] {
+			continue
+		}
+		seen[name] = true
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	payload, _ := json.Marshal(struct {
+		Protocol           string   `json:"protocol"`
+		Endpoint           string   `json:"endpoint"`
+		CredentialRevision uint64   `json:"credential_revision"`
+		HeaderNames        []string `json:"header_names"`
+	}{
+		Protocol:           proto,
+		Endpoint:           ep,
+		CredentialRevision: credentialRevision,
+		HeaderNames:        names,
+	})
+	sum := sha256.Sum256(payload)
+	return hex.EncodeToString(sum[:])
+}
+
 // RouteFacts is what a route resolves to right now.
 type RouteFacts struct {
-	Target   Target // the same route with current protocol/endpoint facts
-	Revision uint64 // connection revision actually used (0 for static routes)
-	Endpoint string
+	Target                   Target // the same route with current protocol/endpoint facts
+	Revision                 uint64 // connection revision actually used (0 for static routes)
+	Endpoint                 string
+	AuthorizationFingerprint string // SHA-256 of protocol + endpoint + revision + sorted header names
 }
 
 // RouteSeen is the last resolved connection facts of one route on a branch.
@@ -397,6 +435,14 @@ var ErrNotFound = errors.New("product object is unavailable in this scope")
 // identity. The resolver is a storage capability, never a UI-supplied grant.
 type NativeOwnerResolver interface {
 	NativeOwner(context.Context, string, string) (string, error)
+}
+
+// WaitingAttemptStore is an optional WaitStore capability that exposes the
+// latest Turn and its ActiveAttempt so durable wait review and recipe
+// validation bind the exact waiting attempt's branch, target and native
+// session (including on a parked cross-engine fallback branch).
+type WaitingAttemptStore interface {
+	LatestTurnAttempt(context.Context, string) (Turn, Attempt, error)
 }
 
 type SessionStore interface {

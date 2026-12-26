@@ -12,6 +12,11 @@
 
 实现由共享产品知识服务管理，界面与执行入口消费同一能力，沿用已有文件／引用和存储契约；知识库归属按群组划分，不为每个群重做一套服务或向SDK内核添加产品默认。界面入口与检索实现单独验收，当前设计稿、SQLite或模型执行均未因本条需求而自动获得知识库能力。
 
+**Wave 11.5 实现定稿（2026-12-26）**：
+- 存储权威为 Hub `product.sqlite` 迁移 `v13`（`hub_companion_group_knowledge`，按 `(owner, group_id)` 归属，独立于 `scope_revision`；状态 `candidate | confirmed | stale | archived`，来源 `note | file | message`，含 `revision` CAS 与 `source_sha256` 校验；单群上限 512 条 / 64 候选 / 16 KiB 文本 / 512 KiB 原件）。群聊文件夹保留原文件，不隐式创建 `.ailoom/` 或目录扫描。
+- 每轮开始前仅将 `confirmed` 且通过 `*os.Root` + SHA-256 复验的条目冻结为有界引用快照（`KnowledgeFrozen` / `KnowledgeCitations`），并在 Turn 准入事务按 `PendingPromptSHA256` 原子写入真实投递回执（`KnowledgeDeliveries`）；移除知识条目不删外部原件，修改 `g.Workspace` 时事务性标记受影响文件条目为 `stale`。
+- 页面入口：`pages/伙伴/29 伙伴群聊.html` → `Header / GroupKnowledge`（`Book` 图标打开群组知识库）、消息菜单（`保存为候选`）与回合紧凑引用徽标（`KnowledgeCitation`）；`pages/伙伴/30 新建群聊.html` → `Form / KnowledgeField / ManageKnowledge`（已保存群聊的知识库管理入口）。
+
 ## 智能体与群聊的对象及目录归属 · 2026-11-14
 
 用户确认：列表展示的是具有各自配置的智能体，“伙伴”是称呼；与它的独立对话只是会话，不以“私聊”作为对象分类。群聊仍叫群聊，可围绕项目讨论或共同制作；不因此强制关联现有Project、Git仓库或新增项目层级。术语正本见根 [CONTEXT](../../../../CONTEXT.md#伙伴与群聊)。

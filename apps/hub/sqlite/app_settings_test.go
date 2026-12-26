@@ -28,7 +28,7 @@ func TestApplicationSettingsMigrationCASAndApprovalsPersist(t *testing.T) {
 		t.Fatal("v8 database did not migrate", err)
 	}
 	var version int
-	if err = store.db.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&version); err != nil || version != 12 {
+	if err = store.db.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&version); err != nil || version != 13 {
 		t.Fatal("schema not at v11", version, err)
 	}
 	value, err := store.AppSettings(ctx)

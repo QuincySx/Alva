@@ -782,7 +782,7 @@ func (p *NativePage) buildWorkspaceResourceMenu(m *ui.Menu) {
 }
 
 func (p *NativePage) buildWorkspaceResourceLauncher(c *ui.Context) {
-	const launcherWidth = 160
+	const launcherWidth = 208
 	scope := p.workspaceResourceEntryScope()
 	ui.Column(c.Key("resource-launcher")).Label("Resource empty state").Grow(1).MinHeight(0).FillWidth().Padding(theme.Space4).Center().Children(func() {
 		ui.Scroll(c).Label("Resource tools").Width(launcherWidth).MaxWidthPercent(100).MinHeight(0).Shrink(1).Children(func() {
@@ -851,10 +851,7 @@ func (p *NativePage) buildWorkspaceResources(c *ui.Context, split bool) {
 			}
 			ui.Box(c).Size(workspaceIconControlSize, workspaceIconControlSize).Shrink(0) // Fixed shell toggle owns this slot.
 		})
-		surface := workspaceAuxiliarySurface(c, "resource-surface", "Resource surface").FillWidth()
-		if tab := p.workspaceActiveResource(); tab != nil && p.resourcePanels.view(tab.Kind).reader {
-			surface.Clip()
-		}
+		surface := workspaceAuxiliarySurface(c, "resource-surface", "Resource surface").FillWidth().Clip()
 		surface.Children(func() {
 			if s == nil {
 				ui.Column(c).Label("Resource empty state").Grow(1).FillWidth().Padding(16).Gap(12).Children(func() {
@@ -1002,24 +999,33 @@ func (p *NativePage) buildWorkspaceResourceTabs(c *ui.Context, s *workspaceResou
 				tab := tab
 				appearance := p.workspacePanelTab(&tab)
 				label := appearance.label
+				active := s.view.Active == tab.ID
 				fill := workspacePalette(c).subtle
-				if s.view.Active == tab.ID {
+				stroke := ui.Transparent
+				if active {
 					fill = c.Theme().Surface
+					stroke = c.Theme().Border.Alpha(.85)
 				}
-				row := ui.Row(c.Key(tab.ID)).MaxWidth(180).Shrink(0).Height(workspaceNavigationRowHeight).Padding(0, 8).Gap(8).Radius(8).
+				row := ui.Row(c.Key(tab.ID)).MaxWidth(188).Shrink(0).Height(workspaceNavigationRowHeight).Padding(0, 8).Gap(6).Radius(8).
 					Background(fill).AlignItems(ui.Center).ContextMenu(func(m *ui.Menu) { p.buildWorkspaceResourceTabMenu(m, s, tab) })
 				p.bindResourceTabMiddleClick(c, row, s, tab.ID)
+				if !active && (row.Hovered() || row.FocusWithin()) {
+					row.Background(workspacePalette(c).hover)
+				}
 				if source, ok := ui.Drop[workspaceResourceDrag](row); ok {
 					p.reorderWorkspaceResource(source, tab.ID)
 				}
-				stroke := fill
 				if source, ok := ui.DragOver[workspaceResourceDrag](row); ok && source.session == p.selected && source.tab != tab.ID {
 					stroke = c.Theme().Accent
 				}
-				row.DrawOver(func(painter *ui.Painter, r ui.Rect) { painter.Stroke(r, stroke, 8, 1) })
+				row.DrawOver(func(painter *ui.Painter, r ui.Rect) {
+					if stroke != ui.Transparent {
+						painter.Stroke(r, stroke, 8, 1)
+					}
+				})
 				row.Children(func() {
-					button := ui.ButtonBase(c.Key("activate")).Label("Select resource "+label).Tooltip(label).MinWidth(0).Grow(1).Shrink(1).FillHeight().Padding(0).Gap(8).
-						AlignItems(ui.Center).Radius(8).Selected(s.view.Active == tab.ID).Background(fill).TextColor(c.Theme().Text).Drag(workspaceResourceDrag{p.selected, tab.ID}).OnClick(func() { p.activateWorkspaceResource(tab.ID) }).
+					button := ui.ButtonBase(c.Key("activate")).Label("Select resource "+label).Tooltip(label).MinWidth(0).Grow(1).Shrink(1).FillHeight().Padding(0).Gap(6).
+						AlignItems(ui.Center).Radius(8).Selected(active).Background(ui.Transparent).TextColor(c.Theme().Text).Drag(workspaceResourceDrag{p.selected, tab.ID}).OnClick(func() { p.activateWorkspaceResource(tab.ID) }).
 						OnShortcut(ui.Alt|ui.Shift, ui.KeyLeft, func() { p.moveWorkspaceResourceTab(tab.ID, -1) }).
 						OnShortcut(ui.Alt|ui.Shift, ui.KeyRight, func() { p.moveWorkspaceResourceTab(tab.ID, 1) })
 					if p.resources.focusTab == tab.ID {
@@ -1036,10 +1042,12 @@ func (p *NativePage) buildWorkspaceResourceTabs(c *ui.Context, s *workspaceResou
 							ui.Icon(c, workspaceIcon(appearance.icon)).Size(16, 16).Shrink(0)
 						}
 						color := c.Theme().TextMuted
-						if s.view.Active == tab.ID {
+						weight := 400
+						if active {
 							color = c.Theme().Text
+							weight = theme.FontWeightStrong
 						}
-						ui.Text(c, tab.Title).TextColor(color).FontSize(workspaceFontBody).FontWeight(400).LineHeight(1.5).MinWidth(0).SingleLine().Shrink(1)
+						ui.Text(c, tab.Title).TextColor(color).FontSize(workspaceFontBody).FontWeight(weight).LineHeight(1.5).MinWidth(0).SingleLine().TruncateMiddle().Shrink(1)
 						if appearance.suffix != nil {
 							appearance.suffix(c)
 						}
@@ -1048,12 +1056,14 @@ func (p *NativePage) buildWorkspaceResourceTabs(c *ui.Context, s *workspaceResou
 						row.ScrollIntoView()
 						p.resources.reveal = ""
 					}
-					close := ui.ButtonBase(c.Key("close")).Label("Close resource "+label).Tooltip("关闭 "+label).Size(16, workspaceNavigationRowHeight).Padding(0).Radius(8).AlignItems(ui.Center).Justify(ui.Center).
-						TextColor(c.Theme().TextMuted).OnClick(func() { p.closeWorkspaceResource(tab.ID) })
+					close := ui.ButtonBase(c.Key("close")).Label("Close resource "+label).Tooltip("关闭 "+label).Size(20, 20).Padding(0).Radius(5).AlignItems(ui.Center).Justify(ui.Center).
+						OnClick(func() { p.closeWorkspaceResource(tab.ID) })
 					if close.Hovered() || close.FocusVisible() {
-						close.TextColor(c.Theme().Text)
+						close.Background(workspacePalette(c).hover).TextColor(c.Theme().Text)
+					} else {
+						close.TextColor(c.Theme().TextMuted.Alpha(.55))
 					}
-					close.Children(func() { ui.Icon(c, workspaceIcon("x")).Size(16, 16) })
+					close.Children(func() { ui.Icon(c, workspaceIcon("x")).Size(13, 13) })
 				})
 			}
 		})

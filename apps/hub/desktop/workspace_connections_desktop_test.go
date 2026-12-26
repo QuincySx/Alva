@@ -160,8 +160,8 @@ func TestNativeConnectionsExplicitSaveRoutesAndSecretRedaction(t *testing.T) {
 	p.model.Draft = "保留任务草稿"
 	tester := openConnectionTestPage(t, p, 1240, 850)
 	startOpenAIConnection(t, tester)
-	if tester.HasText("完整请求地址") || !tester.HasText("检查模型列表") || !tester.HasText("获取模型列表") || tester.HasText("本机 Agent 账户") {
-		t.Fatal("preset expanded by default or did not expose explicit read-only catalog requests")
+	if tester.HasText("完整请求地址") || !tester.HasText("检查模型列表") || tester.HasText("获取模型列表") || tester.HasText("本机 Agent 账户") {
+		t.Fatal("preset expanded by default, duplicated catalog fetch, or leaked old local label")
 	}
 	connectionType(t, tester, "Edit API Key", "dummy-key-never-a-real-credential")
 	connectionType(t, tester, "Edit 模型 ID", "exact/model-ID")
@@ -527,7 +527,7 @@ func TestNativeConnectionCatalogRealClickSixStatesAndManualMerge(t *testing.T) {
 	}
 	connectionType(t, tester, "Edit 模型 ID", "manual-ID")
 	tester.Key(0, ui.KeyEnter)
-	connectionClick(t, tester, "Fetch connection models")
+	connectionClick(t, tester, "Check connection model list")
 	settleConnectionProbe(t, p, tester)
 	if p.connections.catalogState != "ready" || len(p.connections.catalogModels) != 11 || len(p.connections.draft.Models) != 1 {
 		t.Fatal("fetch did not produce candidates without selection")
@@ -620,7 +620,7 @@ func TestNativeConnectionCatalogLoadingCancelSourceEditLateAndClose(t *testing.T
 	p := NewNativePage(s)
 	tester := openConnectionTestPage(t, p, 960, 680)
 	startLocalCatalogForm(t, p, tester, server.URL)
-	connectionClick(t, tester, "Fetch connection models")
+	connectionClick(t, tester, "Check connection model list")
 	select {
 	case <-entered:
 	case <-time.After(time.Second):
@@ -639,7 +639,7 @@ func TestNativeConnectionCatalogLoadingCancelSourceEditLateAndClose(t *testing.T
 	if p.connections.catalogState != "idle" || len(p.connections.catalogModels) != 0 || p.connections.draft.Endpoint != server.URL+"/new-source" || len(p.connections.draft.Models) != 1 {
 		t.Fatal("late request overwrote edited source/manual draft")
 	}
-	connectionClick(t, tester, "Fetch connection models")
+	connectionClick(t, tester, "Check connection model list")
 	select {
 	case <-entered:
 	case <-time.After(time.Second):
@@ -650,7 +650,7 @@ func TestNativeConnectionCatalogLoadingCancelSourceEditLateAndClose(t *testing.T
 	if p.connections.catalogState != "idle" || !tester.HasText("请求已取消") {
 		t.Fatal("explicit cancellation not truthful")
 	}
-	connectionClick(t, tester, "Fetch connection models")
+	connectionClick(t, tester, "Check connection model list")
 	select {
 	case <-entered:
 	case <-time.After(time.Second):
@@ -664,7 +664,7 @@ func TestNativeConnectionCatalogLoadingCancelSourceEditLateAndClose(t *testing.T
 	if p.guardConnectionsClose(new(mygo.CloseEvent)) {
 		t.Fatal("finished cleanup retained close guard")
 	}
-	connectionClick(t, tester, "Fetch connection models")
+	connectionClick(t, tester, "Check connection model list")
 	select {
 	case <-entered:
 	case <-time.After(time.Second):
@@ -704,10 +704,13 @@ func TestNativeConnectionCatalogRetryKeepsItsActionWhileRequestIsInFlight(t *tes
 	p := NewNativePage(service)
 	tester := openConnectionTestPage(t, p, 960, 680)
 	startLocalCatalogForm(t, p, tester, server.URL)
-	connectionClick(t, tester, "Fetch connection models")
+	connectionClick(t, tester, "Check connection model list")
 	settleConnectionProbe(t, p, tester)
 	if p.connections.catalogState != "error" || !tester.HasText("重试") {
 		t.Fatal("catalog fixture did not reach its retry state")
+	}
+	if view, ok := tester.Find("Connection form details"); ok {
+		tester.Scroll(view.X+view.W/2, view.Y+view.H/2, 0, 10000)
 	}
 	before, _ := tester.Find("Fetch connection models")
 	connectionClick(t, tester, "Fetch connection models")
@@ -742,7 +745,7 @@ func TestNativeConnectionsFoundationGeometry(t *testing.T) {
 	list, listOK := tester.Find("Connection list")
 	models, modelsOK := tester.Find("Connection models")
 	row, rowOK := tester.Find("Connection OpenAI")
-	if !listOK || !modelsOK || !rowOK || list.W != 208 || list.Y != models.Y || models.X-list.X-list.W != 12 || row.H != 32 {
+	if !listOK || !modelsOK || !rowOK || list.W != 212 || list.Y != models.Y || models.X-list.X-list.W != 20 || row.H != 32 {
 		t.Fatalf("Foundation manager layout: list=%+v models=%+v row=%+v", list, models, row)
 	}
 	tester.SetSize(960, 680)
@@ -779,7 +782,15 @@ func TestNativeConnectionsFoundationGeometry(t *testing.T) {
 	if !dialogOK || !footerOK || !cancelOK || !saveOK || !keyOK || dialog.W != 620 || footer.W != 570 || footer.H != 32 || key.H != 32 || cancel.H != 32 || save.H != 32 || save.X-cancel.X-cancel.W != 8 || footer.X+footer.W != save.X+save.W {
 		t.Fatalf("Foundation dialog controls: dialog=%+v footer=%+v key=%+v cancel=%+v save=%+v", dialog, footer, key, cancel, save)
 	}
-	if fetchOK && fetch.H == 0 {
+	if fetchOK {
+		t.Fatal("duplicate Fetch connection models button shown while idle and untested")
+	}
+	if !passwordOK || !leadingOK || !revealOK || password.W != footer.W || leading.W != 14 || leading.H != 14 || reveal.W != 14 || reveal.H != 14 || leading.X-password.X != 8 || key.X-leading.X-leading.W != 8 || password.X+password.W-reveal.X-reveal.W != 8 {
+		t.Fatalf("Foundation Password slots alignment: control=%+v leading=%+v input=%+v reveal=%+v", password, leading, key, reveal)
+	}
+	p.connections.testHas = true
+	tester.Frame()
+	if fetch, fetchOK = tester.Find("Fetch connection models"); fetchOK && fetch.H == 0 {
 		view, ok := tester.Find("Connection form details")
 		if !ok {
 			t.Fatal("missing form viewport")
@@ -787,8 +798,8 @@ func TestNativeConnectionsFoundationGeometry(t *testing.T) {
 		tester.Scroll(view.X+view.W/2, view.Y+view.H/2, 0, 10000)
 		fetch, fetchOK = tester.Find("Fetch connection models")
 	}
-	if !passwordOK || !leadingOK || !revealOK || !fetchOK || password.W != footer.W || leading.W != 14 || leading.H != 14 || reveal.W != 14 || reveal.H != 14 || leading.X-password.X != 8 || key.X-leading.X-leading.W != 8 || password.X+password.W-reveal.X-reveal.W != 8 || fetch.X+fetch.W != footer.X+footer.W {
-		t.Fatalf("Foundation Password slots or model action alignment: control=%+v leading=%+v input=%+v reveal=%+v fetch=%+v", password, leading, key, reveal, fetch)
+	if !fetchOK || fetch.X+fetch.W != footer.X+footer.W {
+		t.Fatalf("Foundation model action alignment: fetch=%+v footer=%+v", fetch, footer)
 	}
 	back, backOK := tester.AccessByRole(ui.RoleButton, "Back from connection form")
 	if tester.HasText("模型目录地址（可选，同源）") || !tester.HasText("api.openai.com") || !backOK || back.Description != "返回选择来源" {

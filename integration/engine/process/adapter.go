@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -489,8 +490,10 @@ func (a *Adapter) Execute(parent context.Context, request engine.Request, sink f
 	}
 	defer j.file.Close()
 	j.secrets = redaction.EnvironmentSecrets(a.config.Env)
+	textSecrets := credentialEnvSecrets(a.config.Env)
 	if native != nil {
 		j.secrets = nativeEnvironmentSecrets(native, a.config.Env)
+		textSecrets = mergeSecrets(textSecrets, credentialEnvSecrets(native))
 	}
 	ctx, cancel := a.runContext(parent)
 	defer cancel()
@@ -515,15 +518,18 @@ func (a *Adapter) Execute(parent context.Context, request engine.Request, sink f
 		return sink(event)
 	}
 	// Claude deltas may split a credential across JSON lines or mapper chunks.
+	// Redact only credential-keyed overrides and connection overlay secrets from
+	// assistant prose so non-secret env values (e.g. fixture names or labels)
+	// never corrupt ordinary words into [REDACTED].
 	var stream nativeStream
 	var pending engine.Event
 	emitRaw := func(event engine.Event) error {
-		if len(j.secrets) > 0 && a.config.Vendor == "claude" {
+		if len(textSecrets) > 0 && a.config.Vendor == "claude" {
 			if pending.ID != "" && (event.Kind == engine.Completed || event.Kind == engine.Message || event.Kind == engine.MessageDelta && event.ID != pending.ID) {
 				tail := stream.streamTails[codexStreamKey{pending.ID, engine.MessageDelta}]
 				stream.clearStreams()
 				if tail != "" {
-					clean, e := redactCodexText(tail, j.secrets)
+					clean, e := redactCodexText(tail, textSecrets)
 					if e != nil {
 						return e
 					}
@@ -536,7 +542,7 @@ func (a *Adapter) Execute(parent context.Context, request engine.Request, sink f
 			}
 			switch event.Kind {
 			case engine.MessageDelta:
-				clean, e := stream.filterDelta(event, j.secrets)
+				clean, e := stream.filterDelta(event, textSecrets)
 				if e != nil {
 					return e
 				}
@@ -546,7 +552,7 @@ func (a *Adapter) Execute(parent context.Context, request engine.Request, sink f
 				}
 				event.Text = clean
 			case engine.Message:
-				clean, e := redactCodexText(event.Text, j.secrets)
+				clean, e := redactCodexText(event.Text, textSecrets)
 				if e != nil {
 					return e
 				}
@@ -577,6 +583,7 @@ func (a *Adapter) Execute(parent context.Context, request engine.Request, sink f
 	}
 	if len(connSecrets) != 0 {
 		j.secrets = append(j.secrets, connSecrets...)
+		textSecrets = mergeSecrets(textSecrets, connSecrets)
 		j.nativeStreamSecrets = true
 	}
 	if err = ctx.Err(); err != nil {
@@ -849,4 +856,54 @@ func pureCancellation(err error) bool {
 		return pureCancellation(wrapped.Unwrap())
 	}
 	return false
+}
+
+// credentialEnvSecrets extracts only values whose env key looks like a
+// credential (API key, token, secret, password, auth, cookie) so non-secret
+// config overrides never corrupt ordinary assistant prose into [REDACTED].
+func credentialEnvSecrets(env map[string]string) []string {
+	if len(env) == 0 {
+		return nil
+	}
+	seen := make(map[string]bool)
+	var out []string
+	for key, value := range env {
+		if value == "" {
+			continue
+		}
+		normalized := strings.ToUpper(strings.NewReplacer("-", "_", ".", "_").Replace(key))
+		if isCredentialEnvKey(normalized) && !seen[value] {
+			seen[value] = true
+			out = append(out, value)
+		}
+	}
+	return sortSecretsLongestFirst(out)
+}
+
+func mergeSecrets(base, extra []string) []string {
+	if len(extra) == 0 {
+		return base
+	}
+	seen := make(map[string]bool, len(base)+len(extra))
+	out := make([]string, 0, len(base)+len(extra))
+	for _, list := range [][]string{base, extra} {
+		for _, v := range list {
+			if v == "" || seen[v] {
+				continue
+			}
+			seen[v] = true
+			out = append(out, v)
+		}
+	}
+	return sortSecretsLongestFirst(out)
+}
+
+func sortSecretsLongestFirst(values []string) []string {
+	slices.SortFunc(values, func(a, b string) int {
+		if len(a) != len(b) {
+			return len(b) - len(a)
+		}
+		return strings.Compare(a, b)
+	})
+	return values
 }

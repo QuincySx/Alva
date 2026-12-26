@@ -488,12 +488,27 @@ func settingsScroll(c *ui.Context, key, label string) ui.Element {
 	return ui.Scroll(c.Key(key)).Label(label).Grow(1).FillWidth().MinHeight(0).PaddingEnd(theme.Space3)
 }
 
+// settingsCard frames a related group of setting rows or list items in a calm
+// inset surface so single-column settings pages read as structured groups.
+func settingsCard(c *ui.Context, key string, children func()) {
+	border := c.Theme().Border.Alpha(.55)
+	ui.Column(c.Key(key)).FillWidth().MinWidth(0).Padding(4, 14).Radius(10).
+		Background(workspacePalette(c).subtle.Alpha(.4)).
+		DrawOver(func(painter *ui.Painter, r ui.Rect) {
+			painter.Stroke(r, border, 10, 1)
+		}).Children(children)
+}
+
 // settingsSwitchRow is a SettingRow with a switch bound to one capability item.
 func (p *NativePage) settingsSwitchRow(c *ui.Context, kind, item, title, description string) {
 	p.settingsSwitchRowWithSubtitle(c, kind, item, title, "", description)
 }
 
 func (p *NativePage) settingsSwitchRowWithSubtitle(c *ui.Context, kind, item, title, subtitle, description string) {
+	p.settingsSwitchRowWithActions(c, kind, item, title, subtitle, description, nil)
+}
+
+func (p *NativePage) settingsSwitchRowWithActions(c *ui.Context, kind, item, title, subtitle, description string, actions func()) {
 	f := &p.settingsForm
 	state, ok := f.view.Item(kind, item)
 	enabled := state.Enabled
@@ -503,6 +518,9 @@ func (p *NativePage) settingsSwitchRowWithSubtitle(c *ui.Context, kind, item, ti
 	}
 	kit.SettingRow(c, kit.SettingRowProps{Title: title, Subtitle: subtitle, Key: "switch-" + kind + "-" + item}, func() {
 		ui.Row(c.Key("switch-control")).Gap(theme.Space2).AlignItems(ui.Center).Shrink(0).Children(func() {
+			if actions != nil {
+				actions()
+			}
 			value := enabled
 			label := "Toggle " + kind
 			if item != "" {

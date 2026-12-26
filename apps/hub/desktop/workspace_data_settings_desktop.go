@@ -186,14 +186,15 @@ func (p *NativePage) buildStorageUsageGroup(c *ui.Context) {
 		if !d.usageReady {
 			return
 		}
-		ui.Column(c.Key("usage-areas")).FillWidth().Children(func() {
+		settingsCard(c, "usage-areas", func() {
 			for i, area := range d.usage.Areas {
 				if i != 0 {
-					kit.Divider(c, false)
+					ui.Box(c).FillWidth().Height(1).Background(c.Theme().Border.Alpha(.4))
 				}
-				kit.SettingRow(c, kit.SettingRowProps{Title: area.Title, Description: area.Note, Key: "area-" + area.Key}, func() {
-					kit.Text(c, formatBytes(area.Bytes), kit.TextProps{Tone: kit.ToneSecondary, SingleLine: true, Key: "size"}).Shrink(0)
+				row := kit.SettingRow(c, kit.SettingRowProps{Title: area.Title, Key: "area-" + area.Key}, func() {
+					kit.Text(c, formatBytes(area.Bytes), kit.TextProps{Tone: kit.ToneSecondary, SingleLine: true, Key: "size"}).FontSize(workspaceFontCaption).FontFeatures("tnum").Shrink(0)
 				}).Label("Storage area "+area.Title).Padding(4, 0)
+				kit.Tooltip(c, row, area.Note)
 			}
 		})
 		if d.usage.Partial {
@@ -285,22 +286,27 @@ func (p *NativePage) exportConversations() {
 func (p *NativePage) buildConversationExportGroup(c *ui.Context) {
 	d := &p.data
 	settingsGroup(c, "conversation-export", "导出会话", "导出消息、工具调用摘要和附件名称。原始执行记录（Inspector JSONL）可在「开发者」页查看或导出。", func() {
-		kit.SettingRow(c, kit.SettingRowProps{Title: "范围", Key: "export-scope"}, func() {
-			kit.Segmented(c, &d.scope, []string{"当前任务", "全部会话"}, kit.SegmentedProps{Label: "Export scope", Key: "scope", Disabled: []bool{d.exporting, d.exporting}})
-		})
-		if d.scope == dataExportCurrent {
-			ui.Row(c.Key("export-session")).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-				label := "尚未选择任务"
-				if title := p.exportSessionTitle(); title != "" {
-					label = "当前任务 · " + title
-				}
-				kit.Text(c, label, kit.TextProps{Tone: kit.ToneSecondary, Key: "label"}).Label("Export session " + label).Grow(1).MinWidth(0)
-				control := kit.Button(c, "选择任务", kit.ButtonProps{Key: "export-choose", Kind: kit.Ghost, Disabled: d.exporting || p.busy || p.paneBusy, OnClick: func() { p.openWorkspaceSessionChooser("data") }}).Label("Choose export session")
-				p.locateSetting("data-export", control)
+		settingsCard(c, "export-card", func() {
+			kit.SettingRow(c, kit.SettingRowProps{Title: "范围", Key: "export-scope"}, func() {
+				kit.Segmented(c, &d.scope, []string{"当前任务", "全部会话"}, kit.SegmentedProps{Label: "Export scope", Key: "scope", Disabled: []bool{d.exporting, d.exporting}})
 			})
-		}
-		kit.SettingRow(c, kit.SettingRowProps{Title: "格式", Description: "Markdown 适合阅读；JSON 适合程序处理。", Key: "export-format"}, func() {
-			kit.Segmented(c, &d.format, []string{"Markdown", "JSON", "两者"}, kit.SegmentedProps{Label: "Export format", Key: "format", Disabled: []bool{d.exporting, d.exporting, d.exporting}})
+			if d.scope == dataExportCurrent {
+				ui.Box(c).FillWidth().Height(1).Background(c.Theme().Border.Alpha(.4))
+				ui.Row(c.Key("export-session")).FillWidth().MinHeight(38).Gap(8).AlignItems(ui.Center).Children(func() {
+					label := "尚未选择任务"
+					if title := p.exportSessionTitle(); title != "" {
+						label = "当前任务 · " + title
+					}
+					kit.Text(c, label, kit.TextProps{Tone: kit.ToneSecondary, Key: "label"}).Label("Export session " + label).Grow(1).MinWidth(0)
+					control := kit.Button(c, "选择任务", kit.ButtonProps{Key: "export-choose", Kind: kit.Ghost, Disabled: d.exporting || p.busy || p.paneBusy, OnClick: func() { p.openWorkspaceSessionChooser("data") }}).Label("Choose export session")
+					p.locateSetting("data-export", control)
+				})
+			}
+			ui.Box(c).FillWidth().Height(1).Background(c.Theme().Border.Alpha(.4))
+			kit.SettingRow(c, kit.SettingRowProps{Title: "格式", Key: "export-format"}, func() {
+				seg := kit.Segmented(c, &d.format, []string{"Markdown", "JSON", "两者"}, kit.SegmentedProps{Label: "Export format", Key: "format", Disabled: []bool{d.exporting, d.exporting, d.exporting}})
+				kit.Tooltip(c, seg, "Markdown 适合阅读；JSON 适合程序处理。")
+			})
 		})
 		ui.Row(c.Key("export-actions")).FillWidth().Gap(8).AlignItems(ui.Center).Justify(ui.End).Wrap().Children(func() {
 			ready := d.scope == dataExportAll || p.exportSessionTitle() != ""

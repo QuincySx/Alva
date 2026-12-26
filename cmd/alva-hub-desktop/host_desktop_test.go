@@ -21,7 +21,6 @@ import (
 	"github.com/QuincySx/Alva/apps/hub/bootstrap"
 	"github.com/QuincySx/Alva/apps/hub/desktopapi"
 	"github.com/QuincySx/Alva/apps/hub/product"
-	"github.com/QuincySx/Alva/apps/hub/workbench"
 	"github.com/QuincySx/Alva/platform/system/privatefs"
 )
 
@@ -324,7 +323,7 @@ func TestHostedDesktopCrash(t *testing.T) {
 	if !errors.As(err, &exit) || exit.ExitCode() != 42 {
 		t.Fatal(err, string(out))
 	}
-	core, err := workbench.NewHubCore(dir)
+	core, err := NewHubCore(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1049,7 +1048,7 @@ func TestLaunchHostControlledMissingHC(t *testing.T) {
 		t.Fatal(err)
 	}
 	missingErr := errors.New("未找到 herdr-core (hc)，请先安装")
-	h, err := launchHostWith(ctx, hostProfile{Directory: dataDir}, exe, func(error) {}, func(string) (*workbench.HubCore, error) {
+	h, err := launchHostWith(ctx, hostProfile{Directory: dataDir}, exe, func(error) {}, func(string) (*HubCore, error) {
 		return nil, missingErr
 	})
 	if h != nil || !errors.Is(err, missingErr) {

@@ -55,3 +55,34 @@ func TestTranscriptCodeThemeControls(t *testing.T) {
 		t.Fatal(v.Clipboard())
 	}
 }
+
+func TestTranscriptNoLanguageCodeBlockFloatsHoverActionsWithoutHeaderStrip(t *testing.T) {
+	plain := "alpha\nbeta"
+	_, vPlain := tablePage(t, "```\n"+plain+"\n```", false, 1120, 800)
+	vPlain.Frame()
+	plainBox, ok := vPlain.Find("Code")
+	if !ok {
+		t.Fatal("missing language-less code block", vPlain.Texts())
+	}
+	_, vLang := tablePage(t, "```go\n"+plain+"\n```", false, 1120, 800)
+	vLang.Frame()
+	langBox, ok := vLang.Find("Code, go")
+	if !ok {
+		t.Fatal("missing labeled code block", vLang.Texts())
+	}
+	if plainBox.H >= langBox.H-16 {
+		t.Fatalf("language-less code block did not drop the 26px header strip: plain=%v lang=%v", plainBox, langBox)
+	}
+	// Hovering/clicking floating controls still toggles wrap and copies code.
+	vPlain.Move(plainBox.X+20, plainBox.Y+16)
+	vPlain.Frame()
+	wrapBtn, hasWrap := vPlain.Find("Toggle code wrap")
+	copyBtn, hasCopy := vPlain.Find("Copy code")
+	if !hasWrap || !hasCopy || wrapBtn.H != 22 || copyBtn.H != 22 || wrapBtn.Y < plainBox.Y || wrapBtn.Y+wrapBtn.H > plainBox.Y+plainBox.H {
+		t.Fatalf("floating code controls misplaced: box=%v wrap=%v copy=%v", plainBox, wrapBtn, copyBtn)
+	}
+	connectionClick(t, vPlain, "Copy code")
+	if strings.TrimSuffix(vPlain.Clipboard(), "\n") != plain {
+		t.Fatalf("clipboard = %q, want %q", vPlain.Clipboard(), plain)
+	}
+}

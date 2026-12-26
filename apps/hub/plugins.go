@@ -1,0 +1,501 @@
+package hub
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"path"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+)
+
+const (
+	PluginManifestSchemaVersion   = 1
+	DeclarativePanelSchemaVersion = "alva.panel.v1"
+	DefaultAlvaVersion            = "0.1.0"
+	MaxPluginManifestBytes        = 64 << 10
+)
+
+var (
+	ErrPluginNotFound         = errors.New("plugin not found")
+	ErrPluginConflict         = errors.New("plugin state changed; reload before updating")
+	ErrInvalidPluginManifest  = errors.New("invalid plugin manifest")
+	ErrPluginNotEnabled       = errors.New("plugin is not enabled")
+	ErrPluginApprovalRequired = errors.New("plugin execution requires explicit approval")
+	ErrPluginStagingExpired   = errors.New("plugin staging token is missing or expired")
+	ErrPluginDigestMismatch   = errors.New("plugin integrity digest mismatch")
+)
+
+var (
+	pluginIDPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{1,47}$`)
+	targetKeyRe     = regexp.MustCompile(`^[a-z0-9]+-[a-z0-9]+$`)
+)
+
+var allowedPluginCapabilities = map[string]bool{
+	"workspace:read":        true,
+	"workspace:write_owned": true,
+	"mcp:stdio":             true,
+	"panel:right":           true,
+	"skill":                 true,
+	"network":               true,
+}
+
+var allowedPanelRenderers = map[string]bool{
+	"artideck.v1":    true,
+	"smallpen.v1":    true,
+	"ailoom.v1":      true,
+	"declarative.v1": true,
+	"html.v1":        true,
+}
+
+// SemVer is a strict MAJOR.MINOR.PATCH version.
+type SemVer struct {
+	Major int
+	Minor int
+	Patch int
+}
+
+// ParseSemVer parses a strict MAJOR.MINOR.PATCH version without leading zeros.
+func ParseSemVer(raw string) (SemVer, error) {
+	parts := strings.Split(raw, ".")
+	if len(parts) != 3 {
+		return SemVer{}, fmt.Errorf("%w: invalid semver %q", ErrInvalidPluginManifest, raw)
+	}
+	var nums [3]int
+	for i, part := range parts {
+		if part == "" || (len(part) > 1 && part[0] == '0') {
+			return SemVer{}, fmt.Errorf("%w: invalid semver %q", ErrInvalidPluginManifest, raw)
+		}
+		for j := 0; j < len(part); j++ {
+			if part[j] < '0' || part[j] > '9' {
+				return SemVer{}, fmt.Errorf("%w: invalid semver %q", ErrInvalidPluginManifest, raw)
+			}
+		}
+		n, err := strconv.Atoi(part)
+		if err != nil || n < 0 || n > 999999 {
+			return SemVer{}, fmt.Errorf("%w: invalid semver %q", ErrInvalidPluginManifest, raw)
+		}
+		nums[i] = n
+	}
+	return SemVer{Major: nums[0], Minor: nums[1], Patch: nums[2]}, nil
+}
+
+// CompareSemVer compares a and b, returning -1, 0, or 1.
+func CompareSemVer(a, b SemVer) int {
+	if a.Major != b.Major {
+		if a.Major < b.Major {
+			return -1
+		}
+		return 1
+	}
+	if a.Minor != b.Minor {
+		if a.Minor < b.Minor {
+			return -1
+		}
+		return 1
+	}
+	if a.Patch != b.Patch {
+		if a.Patch < b.Patch {
+			return -1
+		}
+		return 1
+	}
+	return 0
+}
+
+// ValidPluginID reports whether id matches the Hub plugin identifier contract.
+func ValidPluginID(id string) bool {
+	return pluginIDPattern.MatchString(id)
+}
+
+// ValidSHA256 reports whether digest is a 64-character lowercase hex SHA-256 string.
+func ValidSHA256(digest string) bool {
+	if len(digest) != 64 {
+		return false
+	}
+	for i := 0; i < len(digest); i++ {
+		c := digest[i]
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) {
+			return false
+		}
+	}
+	return true
+}
+
+// ValidPluginRelPath reports whether rel is a clean, normalized relative path inside a bundle.
+func ValidPluginRelPath(rel string) bool {
+	if rel == "" || strings.HasPrefix(rel, "/") || strings.Contains(rel, "\\") || strings.ContainsRune(rel, 0) {
+		return false
+	}
+	// Reject Windows drive/volume prefixes (e.g. C:foo, C:/foo) on all platforms.
+	if len(rel) >= 2 && rel[1] == ':' && ((rel[0] >= 'a' && rel[0] <= 'z') || (rel[0] >= 'A' && rel[0] <= 'Z')) {
+		return false
+	}
+	cleaned := path.Clean(rel)
+	if cleaned == "." || cleaned == ".." || strings.HasPrefix(cleaned, "../") || cleaned != rel {
+		return false
+	}
+	return true
+}
+
+// PluginBinaryTarget identifies one OS/ARCH native helper binary inside a plugin bundle.
+type PluginBinaryTarget struct {
+	Path   string `json:"path"`
+	SHA256 string `json:"sha256"`
+}
+
+// PluginSkillSpec identifies the bundled SKILL.md document.
+type PluginSkillSpec struct {
+	Path string `json:"path"`
+}
+
+// PluginMCPSpec declares a stdio MCP server exposed by the plugin.
+type PluginMCPSpec struct {
+	Name            string   `json:"name"`
+	Transport       string   `json:"transport"`
+	Command         string   `json:"command,omitempty"`
+	UsePluginBinary bool     `json:"use_plugin_binary,omitempty"`
+	Args            []string `json:"args,omitempty"`
+}
+
+// PluginRightPanelSpec declares the right-panel contribution of a plugin.
+type PluginRightPanelSpec struct {
+	ID         string   `json:"id"`
+	Kind       string   `json:"kind"`
+	Title      string   `json:"title"`
+	Icon       string   `json:"icon,omitempty"`
+	Renderer   string   `json:"renderer"`
+	DriverArgs []string `json:"driver_args,omitempty"`
+}
+
+// PluginEffects declares the host/workspace effects of a plugin for user consent.
+type PluginEffects struct {
+	WorkspacePaths []string `json:"workspace_paths,omitempty"`
+	Network        bool     `json:"network,omitempty"`
+	NativeProcess  bool     `json:"native_process,omitempty"`
+}
+
+// PluginManifest is the schema_version=1 Hub product plugin package manifest (alva-plugin.json).
+type PluginManifest struct {
+	SchemaVersion       int                           `json:"schema_version"`
+	ID                  string                        `json:"id"`
+	Name                string                        `json:"name"`
+	Version             string                        `json:"version"`
+	MinAlvaVersion      string                        `json:"min_alva_version"`
+	Description         string                        `json:"description,omitempty"`
+	Capabilities        []string                      `json:"capabilities,omitempty"`
+	OwnedWorkspacePaths []string                      `json:"owned_workspace_paths,omitempty"`
+	Targets             map[string]PluginBinaryTarget `json:"targets,omitempty"`
+	Files               map[string]string             `json:"files,omitempty"`
+	Skill               *PluginSkillSpec              `json:"skill,omitempty"`
+	MCP                 *PluginMCPSpec                `json:"mcp,omitempty"`
+	RightPanel          *PluginRightPanelSpec         `json:"right_panel,omitempty"`
+	Effects             PluginEffects                 `json:"effects,omitempty"`
+}
+
+// TargetFor returns the declared native binary target for goos-goarch.
+func (m PluginManifest) TargetFor(goos, goarch string) (PluginBinaryTarget, bool) {
+	if len(m.Targets) == 0 {
+		return PluginBinaryTarget{}, false
+	}
+	target, ok := m.Targets[goos+"-"+goarch]
+	return target, ok
+}
+
+// ParsePluginManifest decodes and strictly validates an alva-plugin.json document.
+func ParsePluginManifest(data []byte) (PluginManifest, error) {
+	if len(data) == 0 || len(data) > MaxPluginManifestBytes {
+		return PluginManifest{}, fmt.Errorf("%w: manifest size out of bounds", ErrInvalidPluginManifest)
+	}
+	var m PluginManifest
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&m); err != nil {
+		return PluginManifest{}, fmt.Errorf("%w: %v", ErrInvalidPluginManifest, err)
+	}
+	if err := dec.Decode(new(any)); err != io.EOF {
+		return PluginManifest{}, fmt.Errorf("%w: trailing content after manifest JSON", ErrInvalidPluginManifest)
+	}
+	if err := m.Validate(); err != nil {
+		return PluginManifest{}, err
+	}
+	return m, nil
+}
+
+// Validate checks manifest fields, identifiers, semver, capabilities, paths, and digests.
+func (m PluginManifest) Validate() error {
+	if m.SchemaVersion != PluginManifestSchemaVersion {
+		return fmt.Errorf("%w: unsupported schema_version %d", ErrInvalidPluginManifest, m.SchemaVersion)
+	}
+	if !ValidPluginID(m.ID) {
+		return fmt.Errorf("%w: invalid id %q", ErrInvalidPluginManifest, m.ID)
+	}
+	if strings.TrimSpace(m.Name) == "" || len(m.Name) > 80 {
+		return fmt.Errorf("%w: name must be 1..80 bytes", ErrInvalidPluginManifest)
+	}
+	if _, err := ParseSemVer(m.Version); err != nil {
+		return err
+	}
+	if _, err := ParseSemVer(m.MinAlvaVersion); err != nil {
+		return err
+	}
+	seenCap := make(map[string]bool, len(m.Capabilities))
+	for _, capName := range m.Capabilities {
+		if !allowedPluginCapabilities[capName] || seenCap[capName] {
+			return fmt.Errorf("%w: invalid or duplicate capability %q", ErrInvalidPluginManifest, capName)
+		}
+		seenCap[capName] = true
+	}
+	for _, owned := range m.OwnedWorkspacePaths {
+		if !ValidPluginRelPath(owned) {
+			return fmt.Errorf("%w: invalid owned_workspace_paths entry %q", ErrInvalidPluginManifest, owned)
+		}
+	}
+	for _, eff := range m.Effects.WorkspacePaths {
+		if eff == "" || strings.HasPrefix(eff, "/") || strings.Contains(eff, "..") || strings.Contains(eff, "\\") {
+			return fmt.Errorf("%w: invalid effects.workspace_paths entry %q", ErrInvalidPluginManifest, eff)
+		}
+	}
+	for key, target := range m.Targets {
+		if !targetKeyRe.MatchString(key) {
+			return fmt.Errorf("%w: invalid target platform %q", ErrInvalidPluginManifest, key)
+		}
+		if !ValidPluginRelPath(target.Path) || !ValidSHA256(target.SHA256) {
+			return fmt.Errorf("%w: invalid target %q", ErrInvalidPluginManifest, key)
+		}
+	}
+	for rel, digest := range m.Files {
+		if !ValidPluginRelPath(rel) || !ValidSHA256(digest) {
+			return fmt.Errorf("%w: invalid files entry %q", ErrInvalidPluginManifest, rel)
+		}
+	}
+	if m.Skill != nil && !ValidPluginRelPath(m.Skill.Path) {
+		return fmt.Errorf("%w: invalid skill.path %q", ErrInvalidPluginManifest, m.Skill.Path)
+	}
+	if m.MCP != nil {
+		if strings.TrimSpace(m.MCP.Name) == "" {
+			return fmt.Errorf("%w: mcp.name required", ErrInvalidPluginManifest)
+		}
+		if m.MCP.Transport != "stdio" {
+			return fmt.Errorf("%w: unsupported mcp.transport %q", ErrInvalidPluginManifest, m.MCP.Transport)
+		}
+		if !m.MCP.UsePluginBinary && strings.TrimSpace(m.MCP.Command) == "" {
+			return fmt.Errorf("%w: mcp requires use_plugin_binary or command", ErrInvalidPluginManifest)
+		}
+	}
+	if m.RightPanel != nil {
+		if !ValidUIPluginID(m.RightPanel.ID) || !strings.HasPrefix(m.RightPanel.ID, "right.") {
+			return fmt.Errorf("%w: invalid right_panel.id %q", ErrInvalidPluginManifest, m.RightPanel.ID)
+		}
+		if !ValidWorkspacePluginKind(m.RightPanel.Kind) {
+			return fmt.Errorf("%w: invalid right_panel.kind %q", ErrInvalidPluginManifest, m.RightPanel.Kind)
+		}
+		if strings.TrimSpace(m.RightPanel.Title) == "" {
+			return fmt.Errorf("%w: right_panel.title required", ErrInvalidPluginManifest)
+		}
+		if !allowedPanelRenderers[m.RightPanel.Renderer] {
+			return fmt.Errorf("%w: unsupported right_panel.renderer %q", ErrInvalidPluginManifest, m.RightPanel.Renderer)
+		}
+	}
+	return nil
+}
+
+// CapabilitiesAdded returns capabilities present in next that were not in prev, sorted.
+func CapabilitiesAdded(prev, next []string) []string {
+	existing := make(map[string]bool, len(prev))
+	for _, c := range prev {
+		existing[c] = true
+	}
+	var added []string
+	for _, c := range next {
+		if !existing[c] {
+			added = append(added, c)
+		}
+	}
+	slices.Sort(added)
+	return added
+}
+
+// InstalledPlugin is the single authoritative persisted state of an installed plugin generation.
+type InstalledPlugin struct {
+	ID           string         `json:"id"`
+	Name         string         `json:"name"`
+	Version      string         `json:"version"`
+	BundleSHA256 string         `json:"bundle_sha256"`
+	BinarySHA256 string         `json:"binary_sha256,omitempty"`
+	SkillSHA256  string         `json:"skill_sha256,omitempty"`
+	PackageDir   string         `json:"package_dir"`
+	Manifest     PluginManifest `json:"manifest"`
+	Enabled      bool           `json:"enabled"`
+	InstalledAt  time.Time      `json:"installed_at"`
+	UpdatedAt    time.Time      `json:"updated_at"`
+	Revision     uint64         `json:"revision"`
+}
+
+// Validate ensures persisted plugin metadata is internally consistent.
+func (p InstalledPlugin) Validate() error {
+	if err := p.Manifest.Validate(); err != nil {
+		return err
+	}
+	if p.ID != p.Manifest.ID || p.Version != p.Manifest.Version {
+		return fmt.Errorf("%w: installed plugin identity mismatch", ErrInvalidPluginManifest)
+	}
+	if !ValidSHA256(p.BundleSHA256) {
+		return fmt.Errorf("%w: invalid bundle_sha256", ErrInvalidPluginManifest)
+	}
+	if p.BinarySHA256 != "" && !ValidSHA256(p.BinarySHA256) {
+		return fmt.Errorf("%w: invalid binary_sha256", ErrInvalidPluginManifest)
+	}
+	if p.SkillSHA256 != "" && !ValidSHA256(p.SkillSHA256) {
+		return fmt.Errorf("%w: invalid skill_sha256", ErrInvalidPluginManifest)
+	}
+	if strings.TrimSpace(p.PackageDir) == "" {
+		return fmt.Errorf("%w: package_dir required", ErrInvalidPluginManifest)
+	}
+	return nil
+}
+
+// PluginApproval binds explicit user consent to a plugin's exact bundle and binary fingerprints.
+type PluginApproval struct {
+	PluginID     string    `json:"plugin_id"`
+	BundleSHA256 string    `json:"bundle_sha256"`
+	BinarySHA256 string    `json:"binary_sha256,omitempty"`
+	Workspace    string    `json:"workspace,omitempty"`
+	ApprovedAt   time.Time `json:"approved_at"`
+}
+
+// PluginInspectReceipt is returned by phase-1 InspectInstall before any code executes or state mutates.
+type PluginInspectReceipt struct {
+	StagingToken      string         `json:"staging_token"`
+	ExpiresAt         time.Time      `json:"expires_at"`
+	Manifest          PluginManifest `json:"manifest"`
+	BundleSHA256      string         `json:"bundle_sha256"`
+	BinarySHA256      string         `json:"binary_sha256,omitempty"`
+	SkillSHA256       string         `json:"skill_sha256,omitempty"`
+	OldVersion        string         `json:"old_version,omitempty"`
+	VersionChange     string         `json:"version_change"` // "install" | "upgrade" | "reinstall" | "downgrade"
+	CapabilitiesAdded []string       `json:"capabilities_added,omitempty"`
+	RequiresApproval  bool           `json:"requires_approval"`
+	NativeProcess     bool           `json:"native_process"`
+}
+
+// PluginCommitRequest commits a previously inspected staging token into immutable storage.
+type PluginCommitRequest struct {
+	StagingToken     string `json:"staging_token"`
+	Enable           bool   `json:"enable"`
+	Approve          bool   `json:"approve"`
+	ApproveWorkspace string `json:"approve_workspace,omitempty"`
+}
+
+// DeclarativePanelView is the schema-validated alva.panel.v1 JSON payload rendered by pure MyGo.
+type DeclarativePanelView struct {
+	Schema     string                   `json:"schema"`
+	PluginID   string                   `json:"plugin_id,omitempty"`
+	Title      string                   `json:"title,omitempty"`
+	Subtitle   string                   `json:"subtitle,omitempty"`
+	Revision   string                   `json:"revision,omitempty"`
+	EmptyTitle string                   `json:"empty_title,omitempty"`
+	Items      []DeclarativePanelItem   `json:"items,omitempty"`
+	SelectedID string                   `json:"selected_id,omitempty"`
+	Sections   []DeclarativePanelBlock  `json:"sections,omitempty"`
+	Actions    []DeclarativePanelAction `json:"actions,omitempty"`
+	HTML       string                   `json:"html,omitempty"`
+}
+
+// Validate enforces the alva.panel.v1 contract.
+func (v DeclarativePanelView) Validate() error {
+	if v.Schema != DeclarativePanelSchemaVersion {
+		return fmt.Errorf("unsupported declarative panel schema %q", v.Schema)
+	}
+	return nil
+}
+
+type DeclarativePanelItem struct {
+	ID       string `json:"id"`
+	Title    string `json:"title"`
+	Subtitle string `json:"subtitle,omitempty"`
+	Badge    string `json:"badge,omitempty"`
+	Tone     string `json:"tone,omitempty"`
+	Revision uint64 `json:"revision,omitempty"`
+	Status   string `json:"status,omitempty"`
+}
+
+type DeclarativePanelBlock struct {
+	ID        string                   `json:"id,omitempty"`
+	Kind      string                   `json:"kind"`
+	Title     string                   `json:"title,omitempty"`
+	Body      string                   `json:"body,omitempty"`
+	Prompt    string                   `json:"prompt,omitempty"`
+	Bullets   []string                 `json:"bullets,omitempty"`
+	Options   []DeclarativePanelOption `json:"options,omitempty"`
+	Metrics   []DeclarativePanelMetric `json:"metrics,omitempty"`
+	Checks    []DeclarativePanelCheck  `json:"checks,omitempty"`
+	Nodes     []DeclarativePanelNode   `json:"nodes,omitempty"`
+	Edges     []DeclarativePanelEdge   `json:"edges,omitempty"`
+	AllowText bool                     `json:"allow_text,omitempty"`
+}
+
+type DeclarativePanelOption struct {
+	ID          string   `json:"id"`
+	Label       string   `json:"label"`
+	Subtitle    string   `json:"subtitle,omitempty"`
+	Description string   `json:"description,omitempty"`
+	Accent      string   `json:"accent,omitempty"`
+	Recommended bool     `json:"recommended,omitempty"`
+	Selected    bool     `json:"selected,omitempty"`
+	Tags        []string `json:"tags,omitempty"`
+}
+
+type DeclarativePanelMetric struct {
+	Label string `json:"label"`
+	Value string `json:"value"`
+	Tone  string `json:"tone,omitempty"`
+}
+
+type DeclarativePanelCheck struct {
+	ID     string `json:"id,omitempty"`
+	Name   string `json:"name,omitempty"`
+	Label  string `json:"label,omitempty"`
+	Status string `json:"status"`
+	Detail string `json:"detail,omitempty"`
+}
+
+type DeclarativePanelNode struct {
+	ID    string `json:"id"`
+	Label string `json:"label"`
+	Group string `json:"group,omitempty"`
+	Tone  string `json:"tone,omitempty"`
+	Note  string `json:"note,omitempty"`
+}
+
+type DeclarativePanelEdge struct {
+	From  string `json:"from"`
+	To    string `json:"to"`
+	Label string `json:"label,omitempty"`
+}
+
+type DeclarativePanelAction struct {
+	ID    string `json:"id"`
+	Kind  string `json:"kind"`
+	Label string `json:"label"`
+}
+
+// PluginStore persists installed plugin generations and fingerprint-bound execution approvals.
+type PluginStore interface {
+	ListPlugins(ctx context.Context) ([]InstalledPlugin, error)
+	InstalledPlugin(ctx context.Context, id string) (InstalledPlugin, error)
+	UpsertPlugin(ctx context.Context, expectedRevision uint64, plugin InstalledPlugin) (InstalledPlugin, error)
+	CommitPluginGeneration(ctx context.Context, expectedRevision uint64, plugin InstalledPlugin, revokeApprovals bool, grant *PluginApproval) (InstalledPlugin, error)
+	SetPluginEnabled(ctx context.Context, id string, expectedRevision uint64, enabled bool) (InstalledPlugin, error)
+	DeletePlugin(ctx context.Context, id string) error
+
+	ListPluginApprovals(ctx context.Context, pluginID string) ([]PluginApproval, error)
+	SavePluginApproval(ctx context.Context, approval PluginApproval) error
+	RevokePluginApprovals(ctx context.Context, pluginID string) error
+}

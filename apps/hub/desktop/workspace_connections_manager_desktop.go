@@ -130,11 +130,11 @@ func (p *NativePage) buildConnectionManager(c *ui.Context) {
 	names := workspaceModelConnectionNames(v.entries)
 	hasLocal := p.api().LocalEngines() != nil
 	showLocal := hasLocal && (v.localSelected || len(v.entries) == 0)
-	ui.Row(c).Label("Connection manager").FillWidth().Grow(1).MinHeight(0).Gap(12).Children(func() {
+	ui.Row(c).Label("Connection manager").FillWidth().Grow(1).MinHeight(0).Gap(20).Children(func() {
 		if len(v.entries) != 0 || hasLocal {
-			ui.Column(c.Key("connection-list")).Label("Connection list").Basis(208).Grow(0).Shrink(0).FillHeight().MinHeight(0).
-				Padding(0, theme.Space3, 0, 0).Gap(theme.Space2).DrawOver(func(painter *ui.Painter, r ui.Rect) {
-				painter.Line(r.X+r.W-.5, r.Y, r.X+r.W-.5, r.Y+r.H, 1, t.Border)
+			ui.Column(c.Key("connection-list")).Label("Connection list").Basis(212).Grow(0).Shrink(0).FillHeight().MinHeight(0).
+				Padding(0, 14, 0, 0).Gap(theme.Space2).DrawOver(func(painter *ui.Painter, r ui.Rect) {
+				painter.Line(r.X+r.W-.5, r.Y, r.X+r.W-.5, r.Y+r.H, 1, t.Border.Alpha(.6))
 			}).Children(func() {
 				ui.Row(c).Label("My connections").FillWidth().AlignItems(ui.Center).Shrink(0).Gap(theme.Space2).Children(func() {
 					ui.Text(c, "API 连接").Role(ui.RoleHeading).Level(2).FontSize(workspaceFontCaption).FontWeight(theme.FontWeightStrong).
@@ -163,7 +163,7 @@ func (p *NativePage) buildConnectionManager(c *ui.Context) {
 				}
 				if hasLocal {
 					kit.Divider(c, false).Shrink(0)
-					connectionNavigationRow(c, "local-engines", "本机 CLI 账号", "Local agent settings", showLocal, false, v.saving).OnClick(func() {
+					connectionNavigationRow(c, "local-engines", localAIToolsTitle, "Local agent settings", showLocal, false, v.saving).OnClick(func() {
 						v.localSelected = true
 						v.accessOpen = false
 						v.deleteReview, v.problem = false, ""
@@ -171,7 +171,7 @@ func (p *NativePage) buildConnectionManager(c *ui.Context) {
 				}
 			})
 		}
-		ui.Column(c).Label("Connection models").Grow(1).MinWidth(0).FillHeight().Padding(0, 0, 0, 4).Gap(12).Children(func() {
+		ui.Column(c).Label("Connection models").Grow(1).MinWidth(0).FillHeight().Padding(0).Gap(12).Children(func() {
 			if showLocal {
 				p.buildLocalEngines(c)
 				return
@@ -249,9 +249,13 @@ func connectionNotices(entry hub.ModelConnection) []string {
 }
 
 func connectionNotice(c *ui.Context, text string, color ui.Color) {
-	ui.Row(c).Label("Connection notice").FillWidth().Gap(theme.Space2).AlignItems(ui.Start).Children(func() {
-		ui.Icon(c, workspaceIcon("triangle-alert")).Size(workspaceIconSize, workspaceIconSize).Shrink(0).TextColor(color)
-		ui.Text(c, text).Role(ui.RoleStatus).FontSize(workspaceFontBody).LineHeight(1.5).Grow(1).MinWidth(0).Wrap()
+	ui.Row(c).Label("Connection notice").FillWidth().Padding(8, 12).Gap(theme.Space2).Radius(8).
+		Background(color.Alpha(.08)).AlignItems(ui.Center).
+		DrawOver(func(painter *ui.Painter, r ui.Rect) {
+			painter.Stroke(r, color.Alpha(.25), 8, 1)
+		}).Children(func() {
+		ui.Icon(c, workspaceIcon("triangle-alert")).Size(14, 14).Shrink(0).TextColor(color)
+		ui.Text(c, text).Role(ui.RoleStatus).FontSize(workspaceFontBody).LineHeight(1.45).Grow(1).MinWidth(0).Wrap()
 	})
 }
 
@@ -278,7 +282,7 @@ func (p *NativePage) buildConnectionDetailHeader(c *ui.Context, entry hub.ModelC
 						v.deleteReview = false
 					}
 				},
-			}).Label("Connection access details").Expanded(v.accessOpen).Height(workspaceNavigationRowHeight)
+			}).Label("Connection access details").Expanded(v.accessOpen).Height(28).Padding(0, 6).Margin(0, 0, 0, -6)
 		})
 		workspaceControlButton(c, "connection-edit", "编辑连接", "ghost", locked).Label("Edit connection").TextColor(t.Text).
 			Shrink(0).Tooltip("编辑端点和认证").OnClick(func() { p.editConnection(entry) })
@@ -416,22 +420,23 @@ func (p *NativePage) buildConnectionModelList(c *ui.Context, entry hub.ModelConn
 	if len(entry.Models) == 0 {
 		return
 	}
-	ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
-		ui.Row(c).Label("Model filter").Shrink(0).Gap(theme.Space1).Children(func() {
-			for _, filter := range connectionModelFilters {
-				on := v.modelFilter == filter || v.modelFilter == "" && filter == "全部"
-				button := workspaceControlButton(c, "model-filter-"+filter, filter, "ghost").Height(workspaceNavigationRowHeight).
-					Label("Model filter " + filter).Checked(on).OnClick(func() { v.modelFilter = filter })
-				if on {
-					button.TextColor(t.Text).Draw(func(painter *ui.Painter, r ui.Rect) {
-						painter.Line(r.X+theme.Space2, r.Y+r.H-2, r.X+r.W-theme.Space2, r.Y+r.H-2, 2, t.Accent)
-					})
-				}
-			}
-		})
-		ui.Column(c).Grow(1).MinWidth(0).MaxWidth(240).Children(func() {
+	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
+		ui.Column(c).Grow(1).MinWidth(0).MaxWidth(280).Children(func() {
 			kit.Input(c, &v.modelQuery, kit.InputProps{Key: "connection-model-search", Label: "Search connection models", Placeholder: "搜索模型", Leading: icon.Search})
 		})
+		ui.Box(c).Grow(1)
+		activeFilter := v.modelFilter
+		if activeFilter == "" {
+			activeFilter = "全部"
+		}
+		palette := workspacePalette(c)
+		statusSel := workspaceControlValueSelect(c, "model-filter-select", &activeFilter, connectionModelFilters).
+			Label("Model status filter").Width(92).Shrink(0).
+			Background(palette.subtle).TextColor(t.Text).
+			OnChange(func() { v.modelFilter = activeFilter })
+		if statusSel.Hovered() {
+			statusSel.Background(palette.hover)
+		}
 	})
 	models := filterConnectionModels(entry.Models, v.modelFilter, v.modelQuery)
 	groupInputs := make([]modelGroupInput, 0, len(models))
@@ -528,7 +533,7 @@ func (p *NativePage) buildConnectionModelRow(c *ui.Context, entry hub.ModelConne
 		overrideLabel = "自定义端点"
 	}
 	on := model.Enabled
-	row := ui.Row(c.Key(model.ID)).Label("Connection model "+model.ID).FillWidth().MinHeight(44).Gap(8).Padding(4, 8).Radius(8).AlignItems(ui.Center)
+	row := ui.Row(c.Key(model.ID)).Label("Connection model "+model.ID).FillWidth().MinHeight(44).Gap(8).Padding(6, 10).Radius(8).AlignItems(ui.Center)
 	dialog := &p.connections.modelDialog
 	if dialog.open && dialog.base.ID == entry.ID && dialog.modelID == model.ID || row.Hovered() {
 		row.Background(workspacePalette(c).subtle)
@@ -560,12 +565,18 @@ func (p *NativePage) buildConnectionModelRow(c *ui.Context, entry hub.ModelConne
 				Meta:     rowMeta,
 			})
 			if showID || defaultLabel != "" || overrideLabel != "" || model.ImageCapable || priceLabel != "" {
-				ui.Row(c).FillWidth().MinWidth(0).Gap(theme.Space2).Children(func() {
+				ui.Row(c).FillWidth().MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
 					if showID {
 						ui.Text(c, model.ID).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.TextMuted).MinWidth(0).SingleLine()
 					}
 					if defaultLabel != "" {
-						ui.Text(c, defaultLabel).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(defaultColor).Shrink(0)
+						bg, fg := workspacePalette(c).selection, t.Accent
+						if defaultColor == t.Warning {
+							bg, fg = t.Warning.Alpha(.14), t.Warning
+						}
+						ui.Row(c.Key("default-pill")).Padding(1, 6).Radius(5).Shrink(0).Background(bg).AlignItems(ui.Center).Children(func() {
+							ui.Text(c, defaultLabel).FontSize(11).FontWeight(600).LineHeight(1.3).TextColor(fg).SingleLine()
+						})
 					}
 					if overrideLabel != "" {
 						badge := ui.Text(c, overrideLabel).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.Accent).Shrink(0)
@@ -579,10 +590,12 @@ func (p *NativePage) buildConnectionModelRow(c *ui.Context, entry hub.ModelConne
 						})
 					}
 					if model.ImageCapable {
-						ui.Text(c, "视觉").FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.TextMuted).Shrink(0)
+						ui.Row(c.Key("vision-chip")).Padding(1, 5).Radius(4).Shrink(0).Background(workspacePalette(c).subtle).AlignItems(ui.Center).Children(func() {
+							ui.Text(c, "视觉").FontSize(11).LineHeight(1.3).TextColor(t.TextMuted).SingleLine()
+						})
 					}
 					if priceLabel != "" {
-						ui.Text(c, priceLabel).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.TextMuted).Shrink(0)
+						ui.Text(c, priceLabel).FontSize(workspaceFontCaption).FontFeatures("tnum").LineHeight(1.5).TextColor(t.TextMuted).Shrink(0)
 					}
 				})
 			}

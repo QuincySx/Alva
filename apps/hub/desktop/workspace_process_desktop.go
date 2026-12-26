@@ -4,6 +4,7 @@ package hubdesktop
 
 import (
 	"fmt"
+	"math"
 	"strconv"
 	"time"
 
@@ -105,6 +106,9 @@ func (p *NativePage) projectWorkspaceProcessRows(rows []view.Message) []view.Mes
 	state.rowGroups = map[string]string{}
 	claimed := map[string]bool{}
 	for _, run := range runs {
+		if len(run.entries) == 0 {
+			continue
+		}
 		id := ""
 		// Earlier history or trimming must not replace the existing stable row.
 		for _, entry := range run.entries {
@@ -266,38 +270,63 @@ func workspaceToolGroupLabel(calls, failures int, page bool) string {
 func (p *NativePage) buildWorkspaceProcess(c *ui.Context, id string, options *markdown.Options) {
 	state := p.syncWorkspaceProcess()
 	group := state.groups[id]
-	if group == nil {
+	if group == nil || len(group.entries) == 0 {
 		return
 	}
 	scope := state.scope
 	border := c.Theme().Border
 	valid := func() bool { return p.toolScope() == scope && p.process.groups[id] != nil }
 	open := state.expanded[id]
-	chevron := icon.ChevronRight
+	chevron := "chevron-right"
 	if open {
-		chevron = icon.ChevronDown
+		chevron = "chevron-down"
+	}
+	summary := workspaceProcessLabel(group)
+	if !open && len(group.entries) > 0 {
+		summary += fmt.Sprintf(" · %d 步", len(group.entries))
 	}
 	ui.Column(c.Key(id)).Label("Execution process " + id).FillWidth().MinWidth(0).Gap(4).Children(func() {
-		ui.Row(c.Key("summary-row")).FillWidth().AlignItems(ui.Center).Gap(6).Children(func() {
-			kit.Button(c, workspaceProcessLabel(group), kit.ButtonProps{Key: "summary", Kind: kit.Ghost, TrailingIcon: chevron, OnClick: func() {
+		ui.Row(c.Key("summary-row")).FillWidth().AlignItems(ui.Center).Children(func() {
+			trigger := ui.ButtonBase(c.Key("summary")).Label("Toggle execution process "+id).
+				Height(22).Padding(0, 6).MarginStart(-6).Gap(4).Radius(6).
+				AlignItems(ui.Center).Justify(ui.Start).AlignSelf(ui.Start).
+				Background(ui.Transparent).TextColor(c.Theme().TextMuted).
+				Expanded(open).OnClick(func() {
 				if !valid() {
 					return
 				}
 				p.process.remember(id)
 				p.process.expanded[id] = !p.process.expanded[id]
-			}}).Label("Toggle execution process "+id).Height(workspaceNavigationRowHeight).Padding(0, 8, 0, 0).Expanded(open)
-			if len(group.entries) > 0 && !open {
-				ui.Row(c.Key("step-count")).Padding(2, 6).Radius(999).Background(workspacePalette(c).hover).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, fmt.Sprintf("%d 步", len(group.entries))).FontSize(workspaceFontCaption).TextColor(c.Theme().TextMuted).SingleLine()
-				})
+			})
+			if trigger.Pressed() {
+				trigger.Background(workspacePalette(c).hover)
+			} else if trigger.Hovered() || trigger.FocusVisible() {
+				trigger.Background(workspacePalette(c).subtle)
 			}
+			trigger.Children(func() {
+				if group.status == product.BlockStatusRunning {
+					reduced := p.reducedMotion(c)
+					dotColor := c.Theme().Accent
+					ui.Box(c.Key("activity")).Label("Process activity").Role(ui.RoleProgress).Size(10, 10).Shrink(0).Draw(func(paint *ui.Painter, r ui.Rect) {
+						alpha := float32(1)
+						if !reduced {
+							phase := float64(paint.Now().UnixMilli()%1600) * 2 * math.Pi / 1600
+							alpha = .66 + .34*float32(math.Cos(phase))
+							paint.After(60 * time.Millisecond)
+						}
+						paint.Fill(ui.Rect{X: r.X + 2, Y: r.Y + 2, W: 6, H: 6}, dotColor.Alpha(alpha), 3)
+					})
+				}
+				ui.Text(c, summary).FontSize(12).TextColor(c.Theme().TextMuted).SingleLine()
+				ui.Icon(c, workspaceIcon(chevron)).Size(14, 14).TextColor(c.Theme().TextMuted).Shrink(0)
+			})
 		})
 		if !open {
 			return
 		}
-		ui.Column(c.Key("contents")).Label("Execution process contents " + id).FillWidth().MinWidth(0).PaddingStart(12).Gap(4).
+		ui.Column(c.Key("contents")).Label("Execution process contents " + id).FillWidth().MinWidth(0).Padding(0, 0, 6, 16).Gap(4).
 			DrawOver(func(painter *ui.Painter, bounds ui.Rect) {
-				painter.Fill(ui.Rect{X: bounds.X + 4, Y: bounds.Y, W: 1, H: bounds.H}, border, 0)
+				painter.Fill(ui.Rect{X: bounds.X + 5, Y: bounds.Y, W: 1, H: max(0, bounds.H-6)}, border.Alpha(.7), 0)
 			}).Children(func() {
 			start := workspaceProcessStart(group.entries, state.anchors[id])
 			state.anchors[id] = group.entries[start]

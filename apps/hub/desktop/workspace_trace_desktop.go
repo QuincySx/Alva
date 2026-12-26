@@ -755,21 +755,26 @@ type workspaceViewSegments struct {
 
 func buildWorkspaceViewSegments(c *ui.Context, v workspaceViewSegments) {
 	t := c.Theme()
-	ui.Row(c.Key(v.key)).Label(v.label).Gap(2).Padding(2).Radius(8).
-		Background(workspacePalette(c).subtle).Shrink(0).Children(func() {
+	selectedBorder := t.Border.Alpha(.45)
+	ui.Row(c.Key(v.key)).Label(v.label).Height(22).Gap(1).Padding(1).Radius(6).
+		Background(workspacePalette(c).subtle).AlignItems(ui.Center).Shrink(0).Children(func() {
 		for _, choice := range []struct {
 			key, text, label string
 			selected         bool
 			click            func()
 		}{{"view-conversation", "对话", v.conversationLabel, v.conversation, v.onConversation}, {"view-trace", "轨迹", v.traceLabel, v.trace, v.onTrace}} {
-			button := ui.ButtonBase(c.Key(choice.key)).Label(choice.label).Selected(choice.selected).Height(24).Padding(0, 10).
-				Radius(6).AlignItems(ui.Center).FontSize(workspaceFontBody).TextColor(t.TextMuted)
+			button := ui.ButtonBase(c.Key(choice.key)).Label(choice.label).Selected(choice.selected).Height(20).Padding(0, 7).
+				Radius(5).AlignItems(ui.Center).FontSize(11.5).TextColor(t.TextMuted)
+			weight := 400
 			if choice.selected {
-				button.Background(t.Surface).TextColor(t.Text)
+				weight = 500
+				button.Background(t.Surface).TextColor(t.Text).DrawOver(func(painter *ui.Painter, r ui.Rect) {
+					painter.Stroke(r, selectedBorder, 5, 1)
+				})
 			} else if button.Hovered() || button.FocusVisible() {
 				button.Background(t.SurfaceHover).TextColor(t.Text)
 			}
-			button.OnClick(choice.click).Children(func() { ui.Text(c, choice.text).FontSize(workspaceFontBody).LineHeight(1.5).SingleLine() })
+			button.OnClick(choice.click).Children(func() { ui.Text(c, choice.text).FontSize(11.5).FontWeight(weight).LineHeight(1.3).SingleLine() })
 		}
 	})
 }

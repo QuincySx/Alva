@@ -14,7 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/QuincySx/Alva/apps/hub"
-	"github.com/QuincySx/Alva/apps/hub/internal/clipath"
+	"github.com/QuincySx/Alva/platform/system/clipath"
 )
 
 // Environment is everything detection consults. Tests replace each field;

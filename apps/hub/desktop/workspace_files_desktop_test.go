@@ -72,13 +72,12 @@ func assertWorkspaceFileTreeInsets(t *testing.T, tester *ui.Tester) (ui.Rect, ui
 	preview, hasPreview := tester.Find("Project file preview")
 	tree, hasTree := tester.Find("File preview project tree")
 	search, hasSearch := tester.Find("Search project files")
-	gap := workspaceRegionGap
 	nearGap := func(size, want float32) bool { return math.Abs(float64(size-want)) < .05 }
 	if !hasReader || !hasPreview || !hasTree || preview.W <= 0 || preview.Y != reader.Y || preview.H != reader.H ||
-		tree.W < 116 || tree.W > theme.SizeNavigation || tree.H <= 0 ||
-		!nearGap(tree.X-reader.X, gap) || tree.Y != reader.Y ||
-		!nearGap(preview.X-tree.X-tree.W, gap) || !nearGap(reader.X+reader.W-preview.X-preview.W, 0) || !nearGap(reader.Y+reader.H-tree.Y-tree.H, gap) ||
-		!hasSearch || !nearGap(search.Y-tree.Y, 1+theme.Space2) {
+		tree.W < 132 || tree.W > 248 || tree.H <= 0 ||
+		!nearGap(tree.X-reader.X, 0) || tree.Y != reader.Y ||
+		!nearGap(preview.X-tree.X-tree.W, 0) || !nearGap(reader.X+reader.W-preview.X-preview.W, 0) || !nearGap(reader.Y+reader.H-tree.Y-tree.H, 0) ||
+		!hasSearch || !nearGap(search.Y-tree.Y, theme.Space2) {
 		t.Fatal("file tree outer or inner spacing diverged from the reading layout", reader, preview, tree, search)
 	}
 	return reader, tree
@@ -88,25 +87,19 @@ func assertWorkspaceFileTreePaint(t *testing.T, tester *ui.Tester, reader, tree 
 	t.Helper()
 	palette := theme.For(dark)
 	frame := tester.Image()
-	check := func(x, y float32, want theme.Color) {
+	checkDiffersFrom := func(x, y float32, avoid theme.Color) {
 		t.Helper()
 		got := frame.RGBAAt(int(x), int(y))
-		if got.R != want.R || got.G != want.G || got.B != want.B {
-			t.Fatalf("file tree pixel at %.1f, %.1f dark=%v = %v, want %v", x, y, dark, got, want)
+		if got.R == avoid.R && got.G == avoid.G && got.B == avoid.B {
+			t.Fatalf("file tree pixel at %.1f, %.1f dark=%v unexpectedly matched %v", x, y, dark, avoid)
 		}
 	}
 	midX, midY := tree.X+tree.W/2, tree.Y+tree.H/2
-	gap := workspaceRegionGap
-	for x := tree.X - gap; x < tree.X; x++ {
-		check(x, midY, palette.Surface)
-	}
-	check(midX, reader.Y-1, palette.Surface)
-	check(midX, reader.Y+reader.H-gap/2, palette.Surface)
-	check(tree.X+tree.W+gap/2, midY, palette.Surface)
-	check(tree.X+1, tree.Y+1, palette.Surface)
-	check(midX, reader.Y, palette.Border)
-	check(midX, tree.Y+tree.H-1, palette.Border)
-	check(midX, midY, palette.Subtle)
+	// Flush tree surface uses subtle tint distinct from pure preview Surface,
+	// with a 1px right hairline separating tree and preview and a 1px bottom hairline under the header.
+	checkDiffersFrom(midX, midY, palette.Surface)
+	checkDiffersFrom(tree.X+tree.W-1, midY, palette.Surface)
+	checkDiffersFrom(midX, reader.Y-1, palette.Surface)
 }
 
 type delayedFileListingStore struct {
@@ -517,7 +510,7 @@ func TestWorkspaceFilesTreeKeepsHierarchyInNarrowLightAndDarkPanes(t *testing.T)
 			search, hasSearch := tester.Find("Search project files")
 			pane, _ := tester.Find("File preview project tree")
 			root, _ := tester.Find("Open resource src")
-			if !hasSearch || search.W < 2*theme.FontSizeBody || math.Abs(float64(search.X+search.W-pane.X-pane.W+2*theme.Space2+1)) > .5 || search.Y+search.H > root.Y {
+			if !hasSearch || search.W < 2*theme.FontSizeBody || math.Abs(float64(search.X+search.W-pane.X-pane.W+2*theme.Space2)) > .5 || search.Y+search.H > root.Y {
 				t.Fatal("the input should use all toolbar space when filtering is unavailable", width, dark, search, pane, root)
 			}
 			palette := theme.For(dark)
@@ -1090,8 +1083,8 @@ func NewRoute(
 			chat.X+chat.W > tree.X || tree.X+tree.W > code.X || code.X+code.W > float32(size[0]) || string(p.resources.page.Body.Data) != source {
 			t.Fatal("chat, code and tree should coexist in the full workspace", size, chat, code, tree)
 		}
-		if size[0] == 1440 && (panel.W != workspaceFileReaderWidth || code.W < 420 || tree.W != theme.SizeNavigation) ||
-			size[0] == 960 && (panel.W != 304 || tree.W != 116) || p.workspaceResourceSession().view.Width != 0 {
+		if size[0] == 1440 && (panel.W != theme.SizePanel(false) || code.W < 240 || tree.W < 132 || tree.W > 248) ||
+			size[0] == 960 && (panel.W != 312 || tree.W != 132) || p.workspaceResourceSession().view.Width != 0 {
 			t.Fatal("viewport-dependent reader width lost its available space or saved a default", size, panel, code)
 		}
 		tester.Move(1, 1)

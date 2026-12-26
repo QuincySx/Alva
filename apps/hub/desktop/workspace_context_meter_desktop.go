@@ -14,7 +14,12 @@ import (
 
 // workspaceContextWarnRatio is when the meter warns: the default automatic
 // compaction trigger, so the warning means "the next request compacts".
-const workspaceContextWarnRatio = 0.8
+// workspaceContextShowRatio hides the pill while context stays comfortably
+// below half of a declared window and no manual compaction is pending.
+const (
+	workspaceContextWarnRatio = 0.8
+	workspaceContextShowRatio = 0.5
+)
 
 type workspaceContextMeter struct {
 	usage              *engine.ContextUsage
@@ -62,8 +67,25 @@ func compactTokens(n uint64) string {
 	return strconv.FormatFloat(float64(n)/100_000_000, 'f', 1, 64) + "亿"
 }
 
+func (m workspaceContextMeter) showChip() bool {
+	if m.pending {
+		return true
+	}
+	if m.usage == nil {
+		return false
+	}
+	if m.usage.WindowTokens > 0 {
+		return m.ratio() >= workspaceContextShowRatio
+	}
+	return true
+}
+
 func (p *NativePage) buildWorkspaceContextMeter(c *ui.Context) {
 	meter := p.workspaceContextMeter()
+	if !meter.showChip() {
+		p.composer.contextOpen = false
+		return
+	}
 	text := meter.label()
 	if text == "" {
 		p.composer.contextOpen = false
@@ -219,15 +241,13 @@ func (p *NativePage) buildWorkspaceContextStatus(c *ui.Context, row string, bloc
 		icon, color = "triangle-alert", t.Warning
 	}
 	binding := p.transcriptBinding()
-	ui.Row(c).Label("Context status " + row).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
-		ui.Box(c).Width(32).Shrink(0).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-			ui.Icon(c, workspaceIcon(icon)).Size(14, 14).TextColor(color)
-		})
-		ui.Text(c, workspaceContextStatusText(block)).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(color).Grow(1).MinWidth(0)
+	ui.Row(c).Label("Context status " + row).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
+		ui.Icon(c, workspaceIcon(icon)).Size(14, 14).TextColor(color).Shrink(0)
+		ui.Text(c, workspaceContextStatusText(block)).FontSize(11.5).LineHeight(1.5).TextColor(color).Grow(1).MinWidth(0)
 		if block.Ref != nil && block.Ref.Sequence != 0 {
 			ui.ButtonBase(c.Key("open")).Label("Open summary record "+row).Padding(2, 6).Radius(6).TextColor(t.TextMuted).
-				FontSize(workspaceFontCaption).Tooltip("在执行轨迹中打开这条记录").OnClick(func() { p.openContextRecord(binding, row) }).Children(func() {
-				ui.Text(c, "查看记录").FontSize(workspaceFontCaption).LineHeight(1.5)
+				FontSize(11.5).Tooltip("在执行轨迹中打开这条记录").OnClick(func() { p.openContextRecord(binding, row) }).Children(func() {
+				ui.Text(c, "查看记录").FontSize(11.5).LineHeight(1.5)
 			})
 		}
 	})

@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "artideck": {
+      "command": "alva-deck",
+      "args": [
+        "mcp",
+        "--root",
+        "."
+      ]
+    }
+  }
+}

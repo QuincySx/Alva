@@ -14,7 +14,7 @@ func initializeSchema(ctx context.Context, db *sql.DB) error {
 	if err := db.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&version); err != nil {
 		return err
 	}
-	if version < 0 || version > 12 {
+	if version < 0 || version > 13 {
 		return errors.New("unsupported Go product database schema; existing data was not modified")
 	}
 	if version == 0 {
@@ -242,12 +242,16 @@ func migrateSchema(ctx context.Context, tx *sql.Tx, version int) error {
 			return err
 		}
 	}
-	var keys int
-	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM pragma_table_info('hub_remote_commands') WHERE name IN ('scope','client') AND pk>0`).Scan(&keys); err != nil {
-		return err
+	if version < 13 {
+		if err := companionKnowledgeSchema(ctx, tx); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `PRAGMA user_version=13`); err != nil {
+			return err
+		}
 	}
-	if keys != 2 {
-		return errors.New("missing remote command journal key")
+	if err := validateCompanionKnowledgeSchema(ctx, tx); err != nil {
+		return err
 	}
 	// The last catalog-test record is derived, non-critical data added without a
 	// version bump: older binaries ignore the table, and every existing schema
@@ -274,9 +278,80 @@ func migrateSchema(ctx context.Context, tx *sql.Tx, version int) error {
 
 		return err
 	}
+	if err := sessionClassificationSchema(ctx, tx); err != nil {
+		return err
+	}
 	if err := validateAppSettingsSchema(ctx, tx); err != nil {
 
 		return err
+	}
+	return nil
+}
+
+func tableExists(ctx context.Context, tx *sql.Tx, name string) (bool, error) {
+	var count int
+	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM sqlite_master WHERE type='table' AND name=?`, name).Scan(&count); err != nil {
+		return false, err
+	}
+	return count > 0, nil
+}
+
+// sessionClassificationSchema adds explicit session_kind, owner_module and
+// navigation_scope columns to hub_sessions without bumping user_version, and
+// backfills legacy rows whenever the corresponding feature tables exist.
+func sessionClassificationSchema(ctx context.Context, tx *sql.Tx) error {
+	rows, err := tx.QueryContext(ctx, `SELECT name FROM pragma_table_info('hub_sessions')`)
+	if err != nil {
+		return err
+	}
+	have := make(map[string]bool)
+	for rows.Next() {
+		var name string
+		if err = rows.Scan(&name); err != nil {
+			break
+		}
+		have[name] = true
+	}
+	if err = errors.Join(err, rows.Err(), rows.Close()); err != nil {
+		return err
+	}
+	for _, col := range []struct {
+		name string
+		ddl  string
+	}{
+		{"session_kind", `ALTER TABLE hub_sessions ADD COLUMN session_kind TEXT NOT NULL DEFAULT 'chat'`},
+		{"owner_module", `ALTER TABLE hub_sessions ADD COLUMN owner_module TEXT NOT NULL DEFAULT 'core'`},
+		{"navigation_scope", `ALTER TABLE hub_sessions ADD COLUMN navigation_scope TEXT NOT NULL DEFAULT 'ordinary'`},
+	} {
+		if !have[col.name] {
+			if _, err = tx.ExecContext(ctx, col.ddl); err != nil {
+				return err
+			}
+		}
+	}
+	if _, err = tx.ExecContext(ctx, `CREATE INDEX IF NOT EXISTS hub_sessions_class ON hub_sessions(owner_module, session_kind, navigation_scope, updated DESC, id DESC)`); err != nil {
+		return err
+	}
+	if exists, err := tableExists(ctx, tx, "hub_workers"); err != nil {
+		return err
+	} else if exists {
+		if _, err = tx.ExecContext(ctx, `UPDATE hub_sessions SET session_kind='worker', owner_module='team', navigation_scope='managed' WHERE id IN (SELECT session FROM hub_workers) AND (session_kind<>'worker' OR owner_module<>'team' OR navigation_scope<>'managed')`); err != nil {
+			return err
+		}
+	}
+	if exists, err := tableExists(ctx, tx, "hub_companion_conversations"); err != nil {
+		return err
+	} else if exists {
+		if _, err = tx.ExecContext(ctx, `UPDATE hub_sessions SET session_kind='companion', owner_module='companions', navigation_scope='managed' WHERE id IN (SELECT session FROM hub_companion_conversations) AND (session_kind<>'companion' OR owner_module<>'companions' OR navigation_scope<>'managed')`); err != nil {
+			return err
+		}
+	}
+	if exists, err := tableExists(ctx, tx, "hub_conversation_tab_sets"); err != nil {
+		return err
+	} else if exists {
+		if _, err = tx.ExecContext(ctx, `UPDATE hub_sessions SET navigation_scope='workspace' WHERE session_kind='chat' AND owner_module='core' AND navigation_scope='ordinary' AND id IN (SELECT json_extract(tab.value,'$.session_id') FROM hub_conversation_tab_sets ts, json_each(ts.data,'$.tabs') tab WHERE coalesce(json_extract(tab.value,'$.session_id'),'')<>'')`); err != nil {
+			return err
+		}
 	}
 	return nil
 }

@@ -133,8 +133,8 @@ func (p *NativePage) displayMenu(c *ui.Context, anchor ui.Element, terminal bool
 		}
 		ui.Box(c).Height(1).FillWidth().Background(theme.UI(palette.Border)).Margin(4, 0)
 		heading("宽度", "")
-		for _, item := range []struct{ name, width string }{{"舒适", "narrow"}, {"宽", ""}, {"全宽", "full"}} {
-			selected := pref.ReadingWidth == item.width
+		for _, item := range []struct{ name, width string }{{"舒适", ""}, {"宽", "wide"}, {"全宽", "full"}} {
+			selected := pref.ReadingWidth == item.width || (item.width == "" && pref.ReadingWidth == "narrow")
 			b := ui.ButtonBase(c.Key(item.name)).Label(item.name).FillWidth().Height(30).Padding(0, 8).Gap(8).AlignItems(ui.Center).Justify(ui.Start).Radius(6).Selected(selected).Background(ui.Transparent).TextColor(text).OnClick(func() {
 				d.hasWidth = true
 				d.width = item.width

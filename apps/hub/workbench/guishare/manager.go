@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/QuincySx/Alva/apps/hub"
-	"github.com/QuincySx/Alva/apps/hub/product"
 	"github.com/QuincySx/Alva/apps/hub/workbench"
 	"github.com/QuincySx/Alva/apps/hub/workbench/relay"
 )
@@ -300,7 +299,7 @@ func (s *Slot) Close() {
 // leaves and rejoins, until expiry, explicit revocation or host shutdown.
 type Manager struct {
 	Owner    context.Context
-	Service  *product.HubService
+	Service  ShareableWorkspace
 	Commands hub.RemoteCommandStore
 	Config   relay.Config
 	slot     Slot
@@ -348,7 +347,7 @@ func (m *Manager) workspace(ctx context.Context, cfg relay.Config, ids, names []
 		tabs = append(tabs, tab)
 	}
 	if len(names) > 0 {
-		c, terms, err := workbench.SharedTabs(ctx, m.Service.DataDirectory, names)
+		c, terms, err := workbench.SharedTabs(ctx, m.Service.DataDirectory(), names)
 		if err != nil {
 			return err
 		}

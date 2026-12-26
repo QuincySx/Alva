@@ -1,33 +1,27 @@
 package projectfiles
 
 import (
-	"errors"
 	"os"
-
-	"github.com/QuincySx/Alva/apps/internal/projectpath"
-	"github.com/QuincySx/Alva/platform/host/workspace"
-	"github.com/QuincySx/Alva/sdk/agent/security"
 )
 
 // Browser observes one explicitly opened project. Its caller closes it after
 // all file operations finish.
 type Browser struct {
 	directory string
-	guard     *security.Guard
+	guard     PathGuard
 	root      *os.Root
-	workspace *workspace.Workspace
 }
 
 // Open pins the caller's canonical project directory and creates its guard.
 func Open(directory string) (*Browser, error) {
-	w, guard, root, err := projectpath.Open(directory)
+	root, err := openPinnedRoot(directory)
 	if err != nil {
 		return nil, err
 	}
-	return &Browser{directory: directory, guard: guard, root: root, workspace: w}, nil
+	return &Browser{directory: directory, guard: newRootPathGuard(directory, root), root: root}, nil
 }
 
-// Close releases both owned filesystem handles.
+// Close releases the owned root filesystem handle.
 func (b *Browser) Close() error {
-	return errors.Join(b.root.Close(), b.workspace.Close())
+	return b.root.Close()
 }

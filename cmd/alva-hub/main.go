@@ -21,6 +21,7 @@ import (
 	"github.com/QuincySx/Alva/cmd/internal/callflags"
 	"github.com/QuincySx/Alva/cmd/internal/cliutil"
 	"github.com/QuincySx/Alva/cmd/internal/hubcli"
+	"github.com/QuincySx/Alva/cmd/internal/hubtui"
 	"github.com/QuincySx/Alva/integration/engine"
 	"github.com/QuincySx/Alva/platform/system/terminaltext"
 )
@@ -58,6 +59,9 @@ func run(ctx context.Context, args []string, input io.ReadCloser, output, diagno
 	if len(args) > 0 && args[0] == "relay" {
 		return runRelay(ctx, args[1:], input, output, diagnostic)
 	}
+	if len(args) > 0 && args[0] == "plugin-exec" {
+		return runPluginExec(ctx, args[1:], input, output, diagnostic)
+	}
 	flags := flag.NewFlagSet("alva-hub", flag.ContinueOnError)
 	flags.SetOutput(diagnostic)
 	var startup hubcli.StartupFlags
@@ -75,6 +79,9 @@ func run(ctx context.Context, args []string, input io.ReadCloser, output, diagno
 	handoff := flags.String("handoff", "", "cold read of an exact saved handoff in --session")
 	keyFD := flags.Int("api-key-fd", 0, "separate explicitly granted regular/pipe fd3..10; stdin remains REPL")
 	keyFile := flags.String("api-key-file", "", "explicit existing owner-only regular API key file; portable alternative to Unix fd3")
+	serverURL := flags.String("server", "", "thin HTTP client mode against a running alva-hub-server (no local DB)")
+	tokenFile := flags.String("token-file", "", "explicit owner-only bearer token file for --server")
+	tokenFD := flags.Int("token-fd", 0, "explicit granted regular/pipe fd3..10 carrying bearer token for --server")
 	permission := flags.String("permission", "deny", "deny (default), or ask with --repl; no automatic allow/bypass")
 	timeout := flags.Duration("timeout", 30*time.Minute, "per-Turn deadline1s..30m; cancellation joins actual execution")
 	calls := callflags.Register(flags)
@@ -89,7 +96,39 @@ func run(ctx context.Context, args []string, input io.ReadCloser, output, diagno
 			return errors.New("use --tui alone, or open /tui from --repl")
 		}
 		defer input.Close()
-		return runTUI(ctx, input, output)
+		return hubtui.Run(ctx, input, output)
+	}
+	if strings.TrimSpace(*serverURL) != "" {
+		var badFlag string
+		flags.Visit(func(f *flag.Flag) {
+			if badFlag != "" {
+				return
+			}
+			switch f.Name {
+			case "server", "token-file", "token-fd", "sessions", "history", "after", "session", "workspace", "title", "prompt", "timeout":
+			default:
+				badFlag = f.Name
+			}
+		})
+		if badFlag != "" {
+			return fmt.Errorf("flag --%s cannot be used with --server", badFlag)
+		}
+		if flags.NArg() != 0 || *timeout < time.Second || *timeout > 30*time.Minute || (!*history && *after != 0) {
+			return errors.New("invalid --server invocation; see --help")
+		}
+		return runRemoteClient(ctx, remoteClientOptions{
+			serverURL: *serverURL,
+			tokenFile: *tokenFile,
+			tokenFD:   *tokenFD,
+			list:      *list,
+			history:   *history,
+			after:     *after,
+			session:   *selected,
+			workspace: *workspace,
+			title:     *title,
+			prompt:    *prompt,
+			timeout:   *timeout,
+		}, output)
 	}
 	cold := 0
 	for _, v := range []bool{*list, *history, *handoff != ""} {
@@ -304,7 +343,7 @@ func (c *cli) command(ctx context.Context, line string) error {
 		if len(parts) != 1 {
 			return errors.New("/tui takes no arguments")
 		}
-		return runTUI(ctx, c.input.source, c.output)
+		return hubtui.Run(ctx, c.input.source, c.output)
 	case "/session":
 		if len(parts) != 1 {
 			return errors.New("/session takes no arguments")

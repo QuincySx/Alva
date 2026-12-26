@@ -112,8 +112,15 @@ func TestTerminalWorkspaceConnectionAndInput(t *testing.T) {
 	}
 	click("远程 SSH")
 	click("herdr-core")
-	if config.Backend != "" || !tester.HasText("连接可能启动所选主机上的 herdr-core。") {
-		t.Fatal("missing explicit consent before connecting")
+	backend, backendOK := tester.AccessByRole(ui.RoleRadioGroup, "服务")
+	if !backendOK {
+		backend, backendOK = tester.AccessByRole(ui.RoleGroup, "服务")
+	}
+	if !backendOK {
+		backend, backendOK = tester.AccessByRole(ui.RoleTabList, "服务")
+	}
+	if config.Backend != "" || !backendOK || !strings.Contains(backend.Description, "herdr-core") {
+		t.Fatalf("missing explicit herdr-core consent tooltip before connecting: backend=%q found=%v role=%v desc=%q", config.Backend, backendOK, backend.Role, backend.Description)
 	}
 	r.list(p)
 	if config.Backend != "" {

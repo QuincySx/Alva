@@ -115,7 +115,7 @@ func PreferenceChoices() PreferenceOptions {
 		Densities:       []string{"comfortable", "compact"},
 		FontSizes:       []int{12, 13, 14, 16, 18},
 		ReadingSpacings: []string{"compact", "", "relaxed"},
-		ReadingWidths:   []string{"narrow", "", "full"},
+		ReadingWidths:   []string{"", "wide", "full"},
 	}
 }
 
@@ -209,7 +209,7 @@ func (p Preferences) Validate() error {
 	if !slices.Contains(options.ReadingSpacings, p.ReadingSpacing) {
 		return fmt.Errorf("%w: reading spacing", ErrInvalidPreferences)
 	}
-	if !slices.Contains(options.ReadingWidths, p.ReadingWidth) {
+	if p.ReadingWidth != "narrow" && !slices.Contains(options.ReadingWidths, p.ReadingWidth) {
 		return fmt.Errorf("%w: reading width", ErrInvalidPreferences)
 	}
 	if p.SidebarWidth != 0 && (p.SidebarWidth < MinSidebarWidth || p.SidebarWidth > MaxSidebarWidth) {
@@ -330,23 +330,26 @@ type PreferencesStore interface {
 func (p Preferences) ReadingMetrics() (lineHeight, paragraphGap, turnGap float32) {
 	switch p.ReadingSpacing {
 	case "compact":
-		return 1.45, 6, 12
+		return 1.5, 8, 20
 	case "relaxed":
-		return 1.8, 12, 24
+		return 1.75, 14, 36
 	default:
-		return 1.6, 8, 16
+		return 1.62, 10, 28
 	}
 }
 
 // ReadingMaxWidth returns the maximum conversation column width in logical
-// pixels, or 0 for full width. Empty is the canonical wide (960px) column.
+// pixels, or 0 for full width. Empty is the canonical balanced (820px) column;
+// legacy "narrow" is 760px and "wide" is 960px.
 func (p Preferences) ReadingMaxWidth() float32 {
 	switch p.ReadingWidth {
 	case "narrow":
 		return 760
+	case "wide":
+		return 960
 	case "full":
 		return 0
 	default:
-		return 960
+		return 820
 	}
 }

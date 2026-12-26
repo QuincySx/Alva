@@ -56,6 +56,25 @@ func (s *Store) BranchTurn(ctx context.Context, id, branch string) (v hub.Turn, 
 	})
 	return
 }
+func (s *Store) LatestTurnAttempt(ctx context.Context, id string) (turn hub.Turn, attempt hub.Attempt, err error) {
+	defer func() { err = normalizeStoreError(err) }()
+	err = s.transaction(ctx, func(tx *sql.Tx) error {
+		t, e := currentTurn(ctx, tx, id)
+		if e != nil {
+			return e
+		}
+		if t.ActiveAttemptID == "" {
+			return hub.ErrNotFound
+		}
+		a, e := read[hub.Attempt](ctx, tx, `SELECT data FROM hub_attempts WHERE id=? AND session=?`, t.ActiveAttemptID, id)
+		if e != nil {
+			return e
+		}
+		turn, attempt = t, a
+		return nil
+	})
+	return
+}
 func (s *Store) BeginWaitResume(ctx context.Context, id, branchID, turnID string, revision uint64) (claim hub.Claim, err error) {
 	defer func() { err = normalizeStoreError(err) }()
 	if revision == 0 {
@@ -70,12 +89,15 @@ func (s *Store) BeginWaitResume(ctx context.Context, id, branchID, turnID string
 		if e != nil {
 			return e
 		}
-		if d.Session.Status != engine.Waiting || d.Session.ActiveBranchID != branchID || t.ID != turnID || t.Status != engine.Waiting {
+		if d.Session.Status != engine.Waiting || t.ID != turnID || t.Status != engine.Waiting {
 			return errors.New("waiting Turn/branch changed before continuation admission")
 		}
 		previous, e := read[hub.Attempt](ctx, tx, `SELECT data FROM hub_attempts WHERE id=? AND session=?`, t.ActiveAttemptID, id)
 		if e != nil {
 			return e
+		}
+		if previous.BranchID != branchID {
+			return errors.New("waiting Turn/branch changed before continuation admission")
 		}
 		b, e := read[hub.Branch](ctx, tx, `SELECT data FROM hub_branches WHERE id=? AND session=?`, branchID, id)
 		if e != nil {
@@ -103,6 +125,9 @@ func (s *Store) BeginWaitResume(ctx context.Context, id, branchID, turnID string
 		if e = writeSession(ctx, tx, d.Session); e != nil {
 			return e
 		}
+		if e = resumeWorkerTask(ctx, tx, t.ID); e != nil {
+			return e
+		}
 		claim = hub.Claim{Session: d.Session, Branch: b, Turn: t, Attempt: a, WaitRevision: revision}
 		return timeline(ctx, tx, id, t.ID, a.ID, hub.TimelineEvent{Kind: hub.TimelineWaitResumed, Text: "Explicit same-Turn continuation from a reviewed native checkpoint; original input/tools are not replayed"})
 	})
@@ -115,12 +140,40 @@ func (s *Store) AbandonWaitingTurn(ctx context.Context, id, branchID, turnID str
 		if e != nil {
 			return e
 		}
+		if d.Session.Status == hub.Running {
+			return errors.New("abandonment target is no longer the reviewed idle Turn")
+		}
 		t, e := branchTurn(ctx, tx, id, branchID)
 		if e != nil {
 			return e
 		}
-		if d.Session.ActiveBranchID != branchID || t.ID != turnID || d.Session.Status == hub.Running {
+		if t.ID != turnID {
 			return errors.New("abandonment target is no longer the reviewed idle Turn")
+		}
+		if d.Session.Status == engine.Waiting || t.Status == engine.Waiting {
+			// A waiting Turn belongs exclusively to its active waiting attempt's
+			// branch (which may be a parked cross-engine fallback branch, never
+			// the primary branch whose earlier attempt failed).
+			latest, latestErr := currentTurn(ctx, tx, id)
+			if latestErr != nil || latest.ID != t.ID || latest.ActiveAttemptID == "" {
+				return errors.New("abandonment target is no longer the reviewed idle Turn")
+			}
+			attempt, attemptErr := read[hub.Attempt](ctx, tx, `SELECT data FROM hub_attempts WHERE id=? AND session=?`, latest.ActiveAttemptID, id)
+			if attemptErr != nil || attempt.BranchID != branchID {
+				return errors.New("abandonment target is no longer the reviewed idle Turn")
+			}
+		} else if d.Session.ActiveBranchID != branchID {
+			// Permit abandoning an interrupted non-waiting Turn on a parked
+			// fallback branch only when it is the latest Turn's waiting-checkpoint
+			// attempt, without letting an unrelated branch borrow another Turn.
+			latest, latestErr := currentTurn(ctx, tx, id)
+			if latestErr != nil || latest.ID != t.ID || latest.ActiveAttemptID == "" {
+				return errors.New("abandonment target is no longer the reviewed idle Turn")
+			}
+			attempt, attemptErr := read[hub.Attempt](ctx, tx, `SELECT data FROM hub_attempts WHERE id=? AND session=?`, latest.ActiveAttemptID, id)
+			if attemptErr != nil || attempt.BranchID != branchID || attempt.Wait == nil {
+				return errors.New("abandonment target is no longer the reviewed idle Turn")
+			}
 		}
 		if t.Status != engine.Waiting {
 			return timeline(ctx, tx, id, t.ID, t.ActiveAttemptID, hub.TimelineEvent{Kind: hub.TimelineWaitAbandoned, Text: "Reviewed native checkpoint reset after interrupted execution; prior product outcome and effects are retained, external work was not cancelled"})
@@ -144,3 +197,4 @@ func (s *Store) AbandonWaitingTurn(ctx context.Context, id, branchID, turnID str
 }
 
 var _ hub.WaitStore = (*Store)(nil)
+var _ hub.WaitingAttemptStore = (*Store)(nil)

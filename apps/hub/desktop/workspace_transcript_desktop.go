@@ -4,6 +4,8 @@ package hubdesktop
 
 import (
 	"fmt"
+	"strings"
+	"time"
 
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/apps/hub/product"
@@ -151,8 +153,12 @@ func (p *NativePage) projectTranscript() {
 			}
 			p.transcriptSkipped[block.TurnID] = true
 		}
-		rows = append(rows, transcriptRow(block))
 		p.transcriptBlocks[block.ID] = block
+		if block.Usage != nil {
+			// Usage telemetry lives inside the turn's ⋯ menu rather than as a standalone stream row.
+			continue
+		}
+		rows = append(rows, transcriptRow(block))
 		if block.Kind == product.BlockKindTool {
 			p.transcriptTools[block.ID] = transcriptToolOf(block)
 		}
@@ -247,9 +253,14 @@ func (p *NativePage) bindingTool(binding workspaceTranscriptBinding, id string) 
 }
 
 // workspaceConversationWidth returns the active conversation column's maximum
-// width from preferences (760 narrow, 960 wide, or 0 for full width).
+// width from preferences (820 balanced single-pane / 760 split default, 760
+// legacy narrow, 960 wide, or 0 for full width).
 func (p *NativePage) workspaceConversationWidth() float32 {
-	return p.displayPreferences(false).ReadingMaxWidth()
+	width := p.displayPreferences(false).ReadingMaxWidth()
+	if width == 820 && p.workspaceResourcesVisible() {
+		return 760
+	}
+	return width
 }
 
 func (p *NativePage) applyWorkspaceConversationColumn(el ui.Element) ui.Element {
@@ -290,6 +301,48 @@ func (p *NativePage) renderPluginRow(c *ui.Context, b product.Block, row view.Me
 	return false
 }
 
+func (p *NativePage) isAssistantTurnStart(rowID string) bool {
+	if p.process.rowGroups[rowID] != "" {
+		return false
+	}
+	for i, m := range p.model.Messages {
+		if m.ID != rowID {
+			continue
+		}
+		if i == 0 {
+			return true
+		}
+		prev := p.model.Messages[i-1]
+		return prev.Role == "You"
+	}
+	return false
+}
+
+func (p *NativePage) assistantTurnAnchorLabel(row view.Message) string {
+	var author string
+	if row.Role == "Work trace" {
+		if g := p.process.groups[row.ID]; g != nil && len(g.entries) > 0 {
+			author, _ = p.transcriptAuthor(view.Message{ID: g.entries[0]})
+		}
+	} else {
+		author, _ = p.transcriptAuthor(row)
+	}
+	if author == "" || author == "Alva" {
+		return ""
+	}
+	return author
+}
+
+func (p *NativePage) buildAssistantTurnAnchor(c *ui.Context, row view.Message) {
+	author := p.assistantTurnAnchorLabel(row)
+	if author == "" {
+		return
+	}
+	ui.Row(c.Key("assistant-turn-anchor")).Label("Assistant turn header " + row.ID).AlignItems(ui.Center).Margin(0, 0, 2, 0).Children(func() {
+		ui.Text(c, author).FontSize(11.5).FontWeight(500).LineHeight(1.3).TextColor(c.Theme().TextMuted).SingleLine()
+	})
+}
+
 func (p *NativePage) buildWorkspaceTranscriptRow(c *ui.Context, row view.Message, options *markdown.Options) {
 	current := p.transcriptBinding()
 	if b, ok := p.bindingBlock(current, row.ID); ok {
@@ -298,6 +351,9 @@ func (p *NativePage) buildWorkspaceTranscriptRow(c *ui.Context, row view.Message
 		}
 	}
 	if row.Role == "Work trace" {
+		if p.isAssistantTurnStart(row.ID) {
+			p.buildAssistantTurnAnchor(c, row)
+		}
 		p.buildWorkspaceProcess(c, row.ID, options)
 		return
 	}
@@ -318,9 +374,6 @@ func (p *NativePage) buildWorkspaceTranscriptRow(c *ui.Context, row view.Message
 				p.buildWorkspaceInteractionCard(c, row, block)
 			}
 			return
-		case block.Usage != nil:
-			buildWorkspaceUsageLine(c, row.ID, *block.Usage)
-			return
 		case block.Context != nil:
 			p.buildWorkspaceContextStatus(c, row.ID, block)
 			return
@@ -328,8 +381,14 @@ func (p *NativePage) buildWorkspaceTranscriptRow(c *ui.Context, row view.Message
 	}
 	tool, exists := p.transcriptTools[row.ID]
 	if !exists {
+		if row.Role == "Alva" && p.isAssistantTurnStart(row.ID) {
+			p.buildAssistantTurnAnchor(c, row)
+		}
 		p.buildWorkspaceTranscriptMessage(c, row, current, options)
 		return
+	}
+	if p.isAssistantTurnStart(row.ID) {
+		p.buildAssistantTurnAnchor(c, row)
 	}
 	p.buildWorkspaceToolBlock(c, row, tool, current)
 }
@@ -368,6 +427,38 @@ func (p *NativePage) transcriptAuthor(row view.Message) (string, string) {
 	return author, model
 }
 
+const workspaceMessageCopiedFor = 1500 * time.Millisecond
+
+func (p *NativePage) markMessageCopied(c *ui.Context, id string) {
+	p.thread.copiedID, p.thread.copiedAt = id, c.Now()
+	c.After(workspaceMessageCopiedFor)
+}
+
+func (p *NativePage) isMessageCopied(c *ui.Context, id string) bool {
+	if p.thread.copiedID != id {
+		return false
+	}
+	if left := workspaceMessageCopiedFor - c.Now().Sub(p.thread.copiedAt); left > 0 {
+		c.After(left)
+		return true
+	}
+	p.thread.copiedID = ""
+	return false
+}
+
+func workspaceMessageIconButton(c *ui.Context, key, label, iconName, tip string) ui.Element {
+	t := c.Theme()
+	button := ui.ButtonBase(c.Key(key)).Label(label).Tooltip(tip).Size(24, 24).
+		Padding(0).Radius(6).AlignItems(ui.Center).Justify(ui.Center).TextColor(t.TextMuted)
+	if button.Pressed() {
+		button.Background(t.SurfacePressed)
+	} else if button.Hovered() || button.FocusVisible() {
+		button.Background(t.SurfaceHover)
+	}
+	button.Children(func() { ui.Icon(c, workspaceIcon(iconName)).Size(14, 14) })
+	return button
+}
+
 func (p *NativePage) copyTranscriptMessage(c *ui.Context, binding workspaceTranscriptBinding, id string) {
 	if !p.transcriptBindingCurrent(binding) {
 		return
@@ -375,15 +466,205 @@ func (p *NativePage) copyTranscriptMessage(c *ui.Context, binding workspaceTrans
 	if block, exists := p.bindingBlock(binding, id); exists && block.Text != "" {
 		c.WriteClipboard(block.Text)
 		c.Announce("已复制消息")
+		p.markMessageCopied(c, id)
 	}
+}
+
+func (p *NativePage) copyTranscriptText(c *ui.Context, binding workspaceTranscriptBinding, id, text, notice string) {
+	if !p.transcriptBindingCurrent(binding) || text == "" {
+		return
+	}
+	c.WriteClipboard(text)
+	c.Announce(notice)
+	p.markMessageCopied(c, id)
+}
+
+// stripMarkdownToPlainText removes common Markdown syntax so copied text pastes
+// cleanly into chat apps, email, or plain documents.
+func stripMarkdownToPlainText(src string) string {
+	lines := strings.Split(strings.ReplaceAll(src, "\r\n", "\n"), "\n")
+	out := make([]string, 0, len(lines))
+	inFence := false
+	fenceChar := byte(0)
+	for _, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if !inFence && (strings.HasPrefix(trimmed, "```") || strings.HasPrefix(trimmed, "~~~")) {
+			inFence = true
+			fenceChar = trimmed[0]
+			continue
+		}
+		if inFence {
+			if len(trimmed) >= 3 && trimmed[0] == fenceChar && strings.Trim(trimmed, string(fenceChar)) == "" {
+				inFence = false
+				continue
+			}
+			out = append(out, line)
+			continue
+		}
+		if trimmed == "---" || trimmed == "***" || trimmed == "___" {
+			continue
+		}
+		clean := line
+		// Strip leading blockquote markers and ATX heading prefixes.
+		for {
+			s := strings.TrimLeft(clean, " \t")
+			if strings.HasPrefix(s, "> ") {
+				clean = s[2:]
+			} else if strings.HasPrefix(s, ">") {
+				clean = s[1:]
+			} else {
+				break
+			}
+		}
+		s := strings.TrimLeft(clean, " \t")
+		if strings.HasPrefix(s, "#") {
+			i := 0
+			for i < len(s) && s[i] == '#' {
+				i++
+			}
+			if i <= 6 && i < len(s) && s[i] == ' ' {
+				clean = strings.TrimSpace(s[i+1:])
+			}
+		}
+		clean = stripInlineMarkdown(clean)
+		out = append(out, clean)
+	}
+	res := strings.Join(out, "\n")
+	for strings.Contains(res, "\n\n\n") {
+		res = strings.ReplaceAll(res, "\n\n\n", "\n\n")
+	}
+	return strings.TrimSpace(res)
+}
+
+func stripInlineMarkdown(s string) string {
+	// Replace Markdown links/images [label](url) -> label.
+	var b strings.Builder
+	for i := 0; i < len(s); {
+		if s[i] == '!' && i+1 < len(s) && s[i+1] == '[' {
+			i++
+		}
+		if s[i] == '[' {
+			if closeBracket := strings.IndexByte(s[i+1:], ']'); closeBracket >= 0 {
+				after := i + 1 + closeBracket + 1
+				if after < len(s) && s[after] == '(' {
+					if closeParen := strings.IndexByte(s[after+1:], ')'); closeParen >= 0 {
+						b.WriteString(s[i+1 : i+1+closeBracket])
+						i = after + 1 + closeParen + 1
+						continue
+					}
+				}
+			}
+		}
+		b.WriteByte(s[i])
+		i++
+	}
+	s = b.String()
+	for _, tok := range []string{"**", "__", "~~", "`"} {
+		s = strings.ReplaceAll(s, tok, "")
+	}
+	return s
+}
+
+func extractMarkdownCodeBlocks(src string) []string {
+	lines := strings.Split(strings.ReplaceAll(src, "\r\n", "\n"), "\n")
+	var blocks []string
+	inFence := false
+	fenceChar := byte(0)
+	var cur []string
+	for _, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if !inFence && (strings.HasPrefix(trimmed, "```") || strings.HasPrefix(trimmed, "~~~")) {
+			inFence = true
+			fenceChar = trimmed[0]
+			cur = cur[:0]
+			continue
+		}
+		if inFence {
+			if len(trimmed) >= 3 && trimmed[0] == fenceChar && strings.Trim(trimmed, string(fenceChar)) == "" {
+				inFence = false
+				if content := strings.Join(cur, "\n"); strings.TrimSpace(content) != "" {
+					blocks = append(blocks, content)
+				}
+				continue
+			}
+			cur = append(cur, line)
+		}
+	}
+	return blocks
+}
+
+func formatTurnQA(prompt, reply string) string {
+	quoted := "> " + strings.ReplaceAll(strings.TrimSpace(prompt), "\n", "\n> ")
+	return quoted + "\n\n" + strings.TrimSpace(reply)
+}
+
+func (p *NativePage) transcriptUsageFor(block product.Block) (engine.Usage, bool) {
+	if block.AttemptID == "" && block.TurnID == "" {
+		return engine.Usage{}, false
+	}
+	var fallback *engine.Usage
+	for _, candidate := range p.transcriptBlocks {
+		if candidate.Usage == nil {
+			continue
+		}
+		if block.AttemptID != "" && candidate.AttemptID == block.AttemptID {
+			return *candidate.Usage, true
+		}
+		if block.TurnID != "" && candidate.TurnID == block.TurnID {
+			u := *candidate.Usage
+			fallback = &u
+		}
+	}
+	if fallback != nil {
+		return *fallback, true
+	}
+	return engine.Usage{}, false
+}
+
+func (p *NativePage) transcriptDurationFor(block product.Block) (time.Duration, bool) {
+	if d, ok := block.AttemptSpan.Duration(); ok {
+		return d, true
+	}
+	if d, ok := block.Span.Duration(); ok {
+		return d, true
+	}
+	for _, candidate := range p.transcriptBlocks {
+		if block.AttemptID != "" && candidate.AttemptID == block.AttemptID {
+			if d, ok := candidate.AttemptSpan.Duration(); ok {
+				return d, true
+			}
+		}
+	}
+	return 0, false
+}
+
+func menuUsageText(usage engine.Usage) string {
+	text := "输入 " + formatTokens(usage.InputTokens) + " · 输出 " + formatTokens(usage.OutputTokens)
+	if usage.CachedInputTokens != nil && usage.InputTokens > 0 {
+		pct := (*usage.CachedInputTokens*100 + usage.InputTokens/2) / usage.InputTokens
+		text += fmt.Sprintf("（缓存 %d%%）", pct)
+	}
+	return text
+}
+
+func (p *NativePage) isLastAssistantRow(rowID string) bool {
+	for i := len(p.model.Messages) - 1; i >= 0; i-- {
+		m := p.model.Messages[i]
+		if m.Role == "Alva" && p.process.rowGroups[m.ID] == "" {
+			return m.ID == rowID
+		}
+	}
+	return false
 }
 
 func (p *NativePage) buildWorkspaceTranscriptMessage(c *ui.Context, row view.Message, binding workspaceTranscriptBinding, options *markdown.Options) {
 	// A sub-agent's conversation is read-only: no regenerate, versions or source menu.
 	own := binding.child == ""
 	assistant := row.Role == "Alva" && own
+	inProcess := p.process.rowGroups[row.ID] != ""
 	block, _ := p.bindingBlock(binding, row.ID)
-	ui.Column(c).Label("Message turn " + row.ID).FillWidth().MinWidth(0).Gap(8).Children(func() {
+	turn := ui.Column(c).Label("Message turn " + row.ID).FillWidth().MinWidth(0).Gap(8)
+	turn.Children(func() {
 		ui.Column(c).Label("Message content " + row.ID).FillWidth().MinWidth(0).Gap(4).Children(func() {
 			streaming := row.Status == view.Running || row.Status == view.Stopping
 			scope := documentScope(MiddleSurfaceTranscript, binding, row.ID, row.Text, streaming)
@@ -392,32 +673,89 @@ func (p *NativePage) buildWorkspaceTranscriptMessage(c *ui.Context, row view.Mes
 				ui.Text(c, "内容较长，这里只显示开头部分；完整内容保存在原始记录中。").Label("Message truncated " + row.ID).
 					FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(c.Theme().TextMuted)
 			}
-			if row.Text != "" {
-				ui.Row(c).Label("Message content actions " + row.ID).FillWidth().Gap(4).AlignItems(ui.Center).Children(func() {
-					workspaceIconAction(c, "message-copy", "Copy message "+row.ID, "copy").Tooltip("复制消息").OnClick(func() {
+			if row.Text != "" && !inProcess {
+				actionsRow := ui.Row(c).Label("Message content actions " + row.ID).FillWidth().Gap(2).AlignItems(ui.Center)
+				if assistant && !turn.Hovered() && !turn.FocusWithin() {
+					if p.isLastAssistantRow(row.ID) {
+						actionsRow.Opacity(.55)
+					} else {
+						actionsRow.Opacity(0)
+					}
+				}
+				actionsRow.Children(func() {
+					copied := p.isMessageCopied(c, row.ID)
+					copyIcon, copyTip := "copy", "复制 Markdown"
+					if copied {
+						copyIcon, copyTip = "check", "已复制"
+					}
+					copyBtn := workspaceMessageIconButton(c, "message-copy", "Copy message "+row.ID, copyIcon, copyTip).MarginStart(-5).OnClick(func() {
 						p.copyTranscriptMessage(c, binding, row.ID)
 					})
+					if copied {
+						copyBtn.TextColor(c.Theme().Success)
+					}
 					if assistant {
 						p.buildWorkspaceReplyActions(c, block)
 					} else if own && block.Kind == product.BlockKindStatus && block.Name == "error" {
 						p.buildWorkspaceFailureActions(c, binding, block)
 					}
-					workspaceIconAction(c, "message-more", "Message actions "+row.ID, "ellipsis").Menu(func(m *ui.Menu) {
-						key := fmt.Sprintf("%s\x00%s\x00%d\x00%s\x00%s\x00copy", binding.session, binding.branch, binding.generation, binding.child, row.ID)
-						if m.Item("复制消息").ID(key).Chosen() {
-							p.copyTranscriptMessage(c, binding, row.ID)
+					workspaceMessageIconButton(c, "message-more", "Message actions "+row.ID, "ellipsis", "更多操作").Menu(func(m *ui.Menu) {
+						prefix := fmt.Sprintf("%s\x00%s\x00%d\x00%s\x00%s\x00", binding.session, binding.branch, binding.generation, binding.child, row.ID)
+						if m.Item("复制纯文本").ID(prefix + "plain").Chosen() {
+							p.copyTranscriptText(c, binding, row.ID, stripMarkdownToPlainText(block.Text), "已复制纯文本")
+						}
+						if own && block.TurnID != "" {
+							if user, ok := p.workspaceUserBlockOf(block.TurnID); ok && user.Text != "" {
+								if m.Item("复制本轮问答").ID(prefix + "qa").Chosen() {
+									p.copyTranscriptText(c, binding, row.ID, formatTurnQA(user.Text, block.Text), "已复制本轮问答")
+								}
+							}
+						}
+						if codeBlocks := extractMarkdownCodeBlocks(block.Text); len(codeBlocks) > 0 {
+							codeLabel := "复制全部代码块"
+							if len(codeBlocks) == 1 {
+								codeLabel = "复制代码块"
+							}
+							if m.Item(codeLabel).ID(prefix + "code").Chosen() {
+								p.copyTranscriptText(c, binding, row.ID, strings.Join(codeBlocks, "\n\n"), "已复制代码块")
+							}
 						}
 						if !own {
 							return
 						}
-						author, model := p.transcriptAuthor(row)
-						if author != "" {
-							m.Item("来源：" + author).Disabled(true)
-						}
-						if model != "" {
-							m.Item("模型：" + model).Disabled(true)
+						hasTurnAction := block.TurnID != ""
+						if hasTurnAction {
+							m.Separator()
+							forkReason := p.workspaceVersionReason(block)
+							if m.Item("从此处分叉新会话").ID(prefix + "fork").Disabled(forkReason != "").Chosen() {
+								p.forkFromTurn(block.TurnID)
+							}
 						}
 						p.html.replyMenu(c, m, binding, row.ID)
+						author, model := p.transcriptAuthor(row)
+						usage, hasUsage := p.transcriptUsageFor(block)
+						dur, hasDur := p.transcriptDurationFor(block)
+						modelLine := ""
+						switch {
+						case model != "" && author != "":
+							modelLine = "模型：" + model + " · " + author
+						case model != "":
+							modelLine = "模型：" + model
+						case author != "":
+							modelLine = "来源：" + author
+						}
+						if modelLine != "" || hasUsage || hasDur {
+							m.Separator()
+							if modelLine != "" {
+								m.Item(modelLine).Disabled(true)
+							}
+							if hasUsage {
+								m.Item(menuUsageText(usage)).Disabled(true)
+							}
+							if hasDur {
+								m.Item("耗时：" + workspaceCallDuration(dur)).Disabled(true)
+							}
+						}
 					})
 				})
 			}
@@ -430,26 +768,31 @@ func (p *NativePage) buildWorkspaceTranscriptMarkdown(c *ui.Context, row view.Me
 		options = &markdown.Options{}
 	}
 	previous := options.Theme
-	theme := markdown.Theme{}
+	mdTheme := markdown.Theme{}
 	if previous != nil {
-		theme = *previous
+		mdTheme = *previous
 	}
-	theme.FontSize, theme.LineHeight = c.Theme().FontSize, workspaceReadingLineHeight
-	if theme.LineHeight == 0 {
-		theme.LineHeight = workspaceReadingLineHeight
+	mdTheme.FontSize, mdTheme.LineHeight = c.Theme().FontSize, workspaceReadingLineHeight
+	if mdTheme.LineHeight == 0 {
+		mdTheme.LineHeight = workspaceReadingLineHeight
 	}
 	lineHeight, paragraphGap, _ := p.readingPreferences().ReadingMetrics()
-	theme.LineHeight = lineHeight
-	theme.BlockSpacing = paragraphGap / theme.FontSize
+	mdTheme.LineHeight = lineHeight
+	mdTheme.BlockSpacing = paragraphGap / mdTheme.FontSize
+	if mdTheme.FontSize > 0 {
+		mdTheme.Headings[0] = markdown.HeadingStyle{Size: 17 / mdTheme.FontSize, Weight: 600, Top: 1.15, Bottom: 0.35}
+		mdTheme.Headings[1] = markdown.HeadingStyle{Size: 15 / mdTheme.FontSize, Weight: 600, Top: 1.15, Bottom: 0.35}
+		mdTheme.Headings[2] = markdown.HeadingStyle{Size: 14 / mdTheme.FontSize, Weight: 600, Top: 1.15, Bottom: 0.35}
+	}
 	if row.Status == view.Failed {
-		theme.Text = c.Theme().Danger
+		mdTheme.Text = c.Theme().Danger
 	} else if p.process.rowGroups[row.ID] != "" {
 		// A public note inside a work process reads secondary (44 ProcessNote).
-		theme.Text = c.Theme().TextMuted
+		mdTheme.Text = c.Theme().TextMuted
 	}
 	priorBlock := options.CodeBlock
-	p.styleMarkdownCode(c, &theme, options)
-	options.Theme = &theme
+	p.styleMarkdownCode(c, &mdTheme, options)
+	options.Theme = &mdTheme
 	defer func() { options.Theme = previous; options.CodeBlock = priorBlock }()
 	if row.Text == "" && (row.Status == view.Running || row.Status == view.Stopping) {
 		ui.Text(c, "正在整理思路…").FontSize(c.Theme().FontSize).LineHeight(p.readingLineHeight()).TextColor(c.Theme().TextMuted)
@@ -575,8 +918,11 @@ func (p *NativePage) buildWorkspaceUserTurn(c *ui.Context, row view.Message) {
 // and wrap below a wide bubble without changing geometry on hover or focus.
 func (p *NativePage) buildWorkspaceUserBubble(c *ui.Context, row view.Message, caption string, actions func(visible bool)) {
 	t := c.Theme()
-	bubbleEdge := t.Accent.Alpha(.24)
-	bubbleText := t.Text.Mix(t.Accent, .22)
+	bubbleEdge := t.Border.Alpha(.5)
+	if t.Dark {
+		bubbleEdge = t.Border.Alpha(.65)
+	}
+	bubbleText := t.Text
 	turn := ui.Column(c).Label("User turn " + row.ID).FillWidth().Gap(4).AlignItems(ui.End)
 	turn.Children(func() {
 		if caption != "" {
@@ -584,12 +930,12 @@ func (p *NativePage) buildWorkspaceUserBubble(c *ui.Context, row view.Message, c
 		}
 		ui.Row(c).Label("User message column " + row.ID).FillWidth().Reverse().Wrap().Gap(4).AlignItems(ui.Center).Children(func() {
 			textWidth, _ := c.MeasureText(0, ui.Span{Text: row.Text, Font: t.Font, Size: t.FontSize, Weight: 400})
-			ui.Column(c).Label("User message "+row.ID).Width(min(textWidth+24, 560)).MaxWidthPercent(100).MinWidth(0).
-				Padding(8, 12).Radius(workspacePaneRadius).Background(workspacePalette(c).subtle).
+			ui.Column(c).Label("User message "+row.ID).Width(min(textWidth+26, 560)).MaxWidthPercent(100).MinWidth(0).
+				Padding(8, 13).Radius(14).Background(workspacePalette(c).subtle).
 				DrawOver(func(painter *ui.Painter, r ui.Rect) {
-					painter.Stroke(r, bubbleEdge, workspacePaneRadius, 1)
+					painter.Stroke(r, bubbleEdge, 14, 1)
 				}).Children(func() {
-				ui.Text(c, row.Text).TextColor(bubbleText).FontSize(t.FontSize).FontWeight(400).LineHeight(p.readingLineHeight())
+				ui.Text(c, row.Text).Selectable().TextColor(bubbleText).FontSize(t.FontSize).FontWeight(400).LineHeight(p.readingLineHeight())
 			})
 			if actions != nil {
 				actions(turn.Hovered() || turn.FocusWithin())

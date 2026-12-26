@@ -16,8 +16,8 @@ import (
 	"github.com/QuincySx/Alva/apps/hub/product"
 	view "github.com/QuincySx/Alva/apps/ui/chat"
 	"github.com/QuincySx/Alva/apps/ui/kit"
-	kitblocks "github.com/QuincySx/Alva/apps/ui/kit/blocks"
 	kiticon "github.com/QuincySx/Alva/apps/ui/kit/icon"
+	"github.com/QuincySx/Alva/apps/ui/kit/theme"
 	"github.com/QuincySx/Alva/integration/engine"
 	"github.com/QuincySx/Alva/sdk/agent/security"
 	"github.com/egoist/mygo/ui"
@@ -551,20 +551,25 @@ func (p *NativePage) buildToolDisclosure(c *ui.Context, rowID, icon, label, tool
 		color = c.Theme().Danger
 	}
 	button.
-		FillWidth().MinHeight(workspaceNavigationRowHeight).Padding(4, 8).Gap(8).Radius(8).
+		AlignSelf(ui.Start).MaxWidthPercent(100).MinHeight(24).Padding(2, 6).Gap(6).Radius(6).
 		AlignItems(ui.Center).Justify(ui.Start).Background(ui.Transparent).
-		TextColor(color).FontSize(workspaceFontBody).FontWeight(400).LineHeight(1.5)
+		TextColor(color).FontSize(12.5).FontWeight(400).LineHeight(1.4)
+	if button.Pressed() {
+		button.Background(workspacePalette(c).hover)
+	} else if button.Hovered() || button.FocusVisible() {
+		button.Background(workspacePalette(c).subtle)
+	}
 	button.OnClick(func() { p.toggleToolBlock(binding, rowID, tool) }).Children(func() {
-		ui.Icon(c, workspaceIcon(icon)).Label("Tool activity icon "+rowID).Size(16, 16).Shrink(0)
-		ui.Text(c, label).FillWidth().MinWidth(0).Shrink(1)
+		ui.Icon(c, workspaceIcon(icon)).Label("Tool activity icon "+rowID).Size(14, 14).Shrink(0)
+		ui.Text(c, label).MinWidth(0).Shrink(1).SingleLine()
 		if receipt != "" {
-			ui.Text(c, receipt).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(color).SingleLine().Shrink(0)
+			ui.Text(c, receipt).FontSize(workspaceFontCaption).LineHeight(1.4).TextColor(color).SingleLine().Shrink(0)
 		}
 		chevron := "chevron-right"
 		if open {
 			chevron = "chevron-down"
 		}
-		ui.Icon(c, workspaceIcon(chevron)).Label("Tool disclosure icon "+rowID).Size(16, 16).Shrink(0).TextColor(c.Theme().TextMuted)
+		ui.Icon(c, workspaceIcon(chevron)).Label("Tool disclosure icon "+rowID).Size(14, 14).Shrink(0).TextColor(c.Theme().TextMuted)
 	})
 }
 
@@ -624,51 +629,98 @@ func buildToolMono(c *ui.Context, rowID, text string) {
 	})
 }
 
+func toolHeaderAction(c *ui.Context, key, text, label string, glyph kiticon.Name, disabled bool, onClick func()) ui.Element {
+	b := ui.ButtonBase(c.Key(key)).Label(label).Height(22).Padding(0, 6).Gap(4).Radius(6).
+		AlignItems(ui.Center).Justify(ui.Center).Background(ui.Transparent).Disabled(disabled).OnClick(onClick)
+	fg := c.Theme().TextMuted
+	if disabled {
+		fg = fg.Alpha(.45)
+	} else if b.Pressed() {
+		b.Background(workspacePalette(c).hover)
+		fg = c.Theme().Text
+	} else if b.Hovered() || b.FocusVisible() {
+		b.Background(workspacePalette(c).hover.Alpha(.75))
+		fg = c.Theme().Text
+	}
+	b.TextColor(fg).Children(func() {
+		if glyph != "" {
+			kit.Icon(c, glyph, kit.IconProps{Small: true, Tone: kit.ToneInherit, Key: "icon"}).Size(12, 12).Shrink(0)
+		}
+		ui.Text(c, text).FontSize(11).TextColor(fg).SingleLine()
+	})
+	return b
+}
+
 // buildToolOutput is a call's output preview (44 OutputPreview): the shown
-// text in a code block whose copy action copies exactly that text.
-func (p *NativePage) buildToolOutput(c *ui.Context, rowID, text string) {
+// text in a compact framed block whose top-right header hosts both tool jump
+// actions and the copy button.
+func (p *NativePage) buildToolOutput(c *ui.Context, rowID, text string, extraActions func()) bool {
 	if text == "" {
-		return
+		return false
 	}
 	state := p.syncToolBlocks()
-	copied := kitblocks.CopyDefault
+	copied := false
 	if state.copied == rowID {
 		if left := toolCopiedFor - c.Now().Sub(state.copiedAt); left > 0 {
-			copied = kitblocks.CopyCopied
+			copied = true
 			c.After(left)
 		} else {
 			state.copied = ""
 		}
 	}
 	scope := state.scope
-	ui.Column(c.Key("tool-output")).Label("Tool output " + rowID).FillWidth().MinWidth(0).Children(func() {
-		kitblocks.CodeBlock(c, kitblocks.CodeBlockView{Language: "输出", Code: text, Copy: copied}, func() {
-			if p.toolScope() != scope {
-				return
-			}
-			c.WriteClipboard(text)
-			c.Announce("已复制输出")
-			p.toolBlocks.copied, p.toolBlocks.copiedAt = rowID, c.Now()
-		}, "code")
+	copyLabel, copyGlyph := "复制", kiticon.Copy
+	if copied {
+		copyLabel, copyGlyph = "已复制", kiticon.Check
+	}
+	headerBorder := c.Theme().Border.Alpha(.45)
+	ui.Column(c.Key("tool-output")).Label("Tool output "+rowID).FillWidth().MinWidth(0).
+		Radius(theme.RadiusCtrl).Background(workspacePalette(c).subtle).Border(1, c.Theme().Border).Clip().Children(func() {
+		ui.Row(c.Key("head")).FillWidth().Height(26).Padding(0, 4, 0, 10).Gap(4).AlignItems(ui.Center).
+			DrawOver(func(pt *ui.Painter, r ui.Rect) {
+				pt.Fill(ui.Rect{X: r.X, Y: r.Y + r.H - 1, W: r.W, H: 1}, headerBorder, 0)
+			}).Children(func() {
+			kit.Text(c, "输出", kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, Key: "lang"}).Grow(1)
+			ui.Row(c.Key("actions")).Label("Tool actions "+rowID).AlignItems(ui.Center).Gap(2).Shrink(0).Children(func() {
+				if extraActions != nil {
+					extraActions()
+				}
+				toolHeaderAction(c, "copy", copyLabel, copyLabel, copyGlyph, false, func() {
+					if p.toolScope() != scope {
+						return
+					}
+					c.WriteClipboard(text)
+					c.Announce("已复制输出")
+					p.toolBlocks.copied, p.toolBlocks.copiedAt = rowID, c.Now()
+				})
+			})
+		})
+		ui.Scroll(c.Key("body")).FillWidth().MaxHeight(280).Children(func() {
+			kit.Text(c, text, kit.TextProps{Role: kit.RoleMono, Key: "code"}).Padding(theme.Space2, theme.Space3, theme.Space3).Selectable()
+		})
 	})
+	return true
 }
 
-func (p *NativePage) buildToolReferenceBody(c *ui.Context, rowID string) {
+func (p *NativePage) buildToolReferenceBody(c *ui.Context, rowID string, extraActions func()) bool {
 	body := p.toolBlocks.bodies[rowID]
 	switch {
 	case body == nil || body.loading:
 		ui.Text(c, "正在读取…").FontSize(workspaceFontBody).LineHeight(1.5).TextColor(c.Theme().TextMuted)
+		return false
 	case body.problem != "":
 		ui.Text(c, body.problem).FontSize(workspaceFontBody).LineHeight(1.5).TextColor(c.Theme().Danger)
+		return false
 	default:
-		p.buildToolOutput(c, rowID, body.text)
+		placed := p.buildToolOutput(c, rowID, body.text, extraActions)
 		if body.more {
 			ui.Text(c, "这里只显示开头部分；完整内容可在轨迹中查看。").FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(c.Theme().TextMuted)
 		}
+		return placed
 	}
 }
 
-func (p *NativePage) buildToolDiff(c *ui.Context, rowID string, block product.Block) {
+func (p *NativePage) buildToolDiff(c *ui.Context, rowID string, block product.Block, extraActions func()) {
 	cached, exists := p.toolBlocks.diffs[rowID]
 	if !exists || cached.source != block.Tool {
 		diff := block.Tool.Diff
@@ -676,16 +728,45 @@ func (p *NativePage) buildToolDiff(c *ui.Context, rowID string, block product.Bl
 		cached = workspaceToolDiff{source: block.Tool, state: &editor.DiffState{Old: editor.NewBuffer(old), New: editor.NewBuffer(changed), Layout: editor.DiffUnified, Indicators: editor.DiffClassic, FitContent: true, Wrap: true, NoLineNumbers: diff.Partial, Font: ui.Font{Family: "monospace", Size: 12}}}
 		p.toolBlocks.diffs[rowID] = cached
 	}
-	ui.Column(c).Label("Tool diff "+rowID).FillWidth().MinWidth(0).Radius(8).Border(1, c.Theme().Border).Clip().Children(func() {
+	headerBorder := c.Theme().Border.Alpha(.45)
+	ui.Column(c).Label("Tool diff "+rowID).FillWidth().MinWidth(0).Radius(theme.RadiusCtrl).Border(1, c.Theme().Border).Clip().Children(func() {
+		if extraActions != nil {
+			ui.Row(c.Key("diff-head")).FillWidth().Height(26).Padding(0, 4, 0, 10).Gap(4).AlignItems(ui.Center).
+				Background(workspacePalette(c).subtle).
+				DrawOver(func(pt *ui.Painter, r ui.Rect) {
+					pt.Fill(ui.Rect{X: r.X, Y: r.Y + r.H - 1, W: r.W, H: 1}, headerBorder, 0)
+				}).Children(func() {
+				kit.Text(c, "差异", kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, Key: "lang"}).Grow(1)
+				ui.Row(c.Key("actions")).Label("Tool actions "+rowID).AlignItems(ui.Center).Gap(2).Shrink(0).Children(extraActions)
+			})
+		}
 		editor.DiffView(c, cached.state).FillWidth()
 	})
 }
 
 // buildToolDetail is the expanded content of a command, read, edit, search
-// or other block, then its jumps.
+// or other block, folding its jump actions into the output/diff header whenever
+// a framed output block is shown.
 func (p *NativePage) buildToolDetail(c *ui.Context, row view.Message, block product.Block, v product.ToolView, tool transcriptTool, binding workspaceTranscriptBinding) {
 	failed := block.Status == product.BlockStatusFailed
 	result := p.toolResultText(block)
+	renderActions := func() {
+		traceLabel := "完整输出"
+		_, located := p.toolResourceLocation(binding, block, tool)
+		if v.Kind == engine.ToolCommand && v.OutputInTrace && located && block.Ref != nil && block.History != 0 && !block.Truncated {
+			traceLabel = "调用记录"
+			toolHeaderAction(c, "command-output", "命令输出", "Open command output "+row.ID, kiticon.Terminal, false, func() { p.openCommandOutput(binding, row.ID, tool) })
+		}
+		toolHeaderAction(c, "tool-trace-jump", traceLabel, "Inspect tool result "+row.ID, kiticon.External, p.trace.loading, func() { p.openToolFullOutput(binding, row.ID, tool) })
+		if v.Kind == engine.ToolEdit && located && (v.Diff != nil || (v.Files > 0 && block.Ref != nil)) {
+			toolHeaderAction(c, "tool-diff-jump", "在右栏查看差异", "Open tool diff "+row.ID, "", false, func() { p.openToolDiff(binding, row.ID, tool) })
+		}
+		if v.Jump == product.ToolJumpFile {
+			path := v.Path
+			toolHeaderAction(c, "tool-file-jump", "在右栏打开", "Open tool file "+row.ID, "", false, func() { p.openToolFile(binding, path) })
+		}
+	}
+	actionsPlaced := false
 	switch v.Kind {
 	case engine.ToolCommand:
 		if v.OutputInTrace {
@@ -693,15 +774,15 @@ func (p *NativePage) buildToolDetail(c *ui.Context, row view.Message, block prod
 			p.buildToolText(c, toolReceiptText(v), failed)
 			break
 		}
-		p.buildToolOutput(c, row.ID, product.ToolTail(result, toolTailLines, toolTailBytes))
+		actionsPlaced = p.buildToolOutput(c, row.ID, product.ToolTail(result, toolTailLines, toolTailBytes), renderActions)
 	case engine.ToolRead:
 		switch {
 		case v.Body == product.ToolBodyReference:
-			p.buildToolReferenceBody(c, row.ID)
+			actionsPlaced = p.buildToolReferenceBody(c, row.ID, renderActions)
 		case failed:
 			p.buildToolText(c, result, true)
 		default:
-			p.buildToolOutput(c, row.ID, result)
+			actionsPlaced = p.buildToolOutput(c, row.ID, result, renderActions)
 		}
 	case engine.ToolEdit:
 		if r := v.FileReceipt; r != nil {
@@ -726,7 +807,8 @@ func (p *NativePage) buildToolDetail(c *ui.Context, row view.Message, block prod
 			p.buildToolText(c, result, true)
 		}
 		if v.Diff != nil {
-			p.buildToolDiff(c, row.ID, block)
+			p.buildToolDiff(c, row.ID, block, renderActions)
+			actionsPlaced = true
 		} else if !failed && v.FileReceipt == nil {
 			p.buildToolText(c, block.Text, false)
 		}
@@ -746,7 +828,7 @@ func (p *NativePage) buildToolDetail(c *ui.Context, row view.Message, block prod
 				}
 				path := match.Path
 				ui.ButtonBase(c.Key("tool-result-"+strconv.Itoa(i))).Label("Open search result "+row.ID+" "+strconv.Itoa(i)).
-					FillWidth().MinHeight(28).Padding(4, 8).Radius(6).AlignItems(ui.Center).Justify(ui.Start).Background(ui.Transparent).
+					FillWidth().MinHeight(26).Padding(3, 8).Radius(6).AlignItems(ui.Center).Justify(ui.Start).Background(ui.Transparent).
 					TextColor(c.Theme().Text).FontSize(workspaceFontBody).Disabled(path == "").
 					OnClick(func() { p.openToolLine(binding, path, match.Line) }).Children(func() {
 					ui.Text(c, label).FillWidth().MinWidth(0).Shrink(1)
@@ -757,28 +839,15 @@ func (p *NativePage) buildToolDetail(c *ui.Context, row view.Message, block prod
 		if failed {
 			p.buildToolText(c, result, true)
 		} else {
-			p.buildToolOutput(c, row.ID, result)
+			actionsPlaced = p.buildToolOutput(c, row.ID, result, renderActions)
 		}
 	}
 	if block.Truncated {
 		ui.Text(c, "结果较长，这里只显示开头部分；完整内容见「完整输出」。").FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(c.Theme().TextMuted)
 	}
-	ui.Row(c).Label("Tool actions " + row.ID).FillWidth().Gap(8).Wrap().Children(func() {
-		traceLabel := "完整输出"
-		_, located := p.toolResourceLocation(binding, block, tool)
-		if v.Kind == engine.ToolCommand && v.OutputInTrace && located && block.Ref != nil && block.History != 0 && !block.Truncated {
-			traceLabel = "调用记录"
-			kit.Button(c, "命令输出", kit.ButtonProps{Key: "command-output", Kind: kit.Ghost, Icon: kiticon.Terminal, OnClick: func() { p.openCommandOutput(binding, row.ID, tool) }}).Label("Open command output " + row.ID)
-		}
-		kit.Button(c, traceLabel, kit.ButtonProps{Key: "tool-trace-jump", Kind: kit.Ghost, Icon: kiticon.External, Disabled: p.trace.loading, OnClick: func() { p.openToolFullOutput(binding, row.ID, tool) }}).Label("Inspect tool result " + row.ID)
-		if v.Kind == engine.ToolEdit && located && (v.Diff != nil || (v.Files > 0 && block.Ref != nil)) {
-			kit.Button(c, "在右栏查看差异", kit.ButtonProps{Key: "tool-diff-jump", Kind: kit.Ghost, OnClick: func() { p.openToolDiff(binding, row.ID, tool) }}).Label("Open tool diff " + row.ID)
-		}
-		if v.Jump == product.ToolJumpFile {
-			path := v.Path
-			kit.Button(c, "在右栏打开", kit.ButtonProps{Key: "tool-file-jump", Kind: kit.Ghost, OnClick: func() { p.openToolFile(binding, path) }}).Label("Open tool file " + row.ID)
-		}
-	})
+	if !actionsPlaced {
+		ui.Row(c).Label("Tool actions " + row.ID).FillWidth().Gap(4).Wrap().Children(renderActions)
+	}
 }
 
 // openToolFullOutput opens a call's complete record (44 FullOutput): its own
@@ -836,7 +905,7 @@ func (p *NativePage) buildToolAgentCard(c *ui.Context, row view.Message, block p
 		})
 		if open {
 			if v.Body == product.ToolBodyReference {
-				p.buildToolReferenceBody(c, row.ID)
+				p.buildToolReferenceBody(c, row.ID, nil)
 			} else {
 				p.buildToolText(c, block.Text, status == view.Failed)
 			}

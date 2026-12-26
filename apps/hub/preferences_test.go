@@ -83,7 +83,7 @@ func TestChatReadingPreferencesSharePolicyAndKeepLayout(t *testing.T) {
 	if _, err := initial.Apply(hub.PreferenceUpdate{ExpectedRevision: initial.Revision, ReadingSpacing: &bad}); !errors.Is(err, hub.ErrInvalidPreferences) {
 		t.Fatal(err)
 	}
-	for width, want := range map[string]float32{"narrow": 760, "": 960, "full": 0} {
+	for width, want := range map[string]float32{"narrow": 760, "": 820, "wide": 960, "full": 0} {
 		w := width
 		next, err := initial.Apply(hub.PreferenceUpdate{ExpectedRevision: initial.Revision, ReadingWidth: &w})
 		if err != nil || next.ReadingWidth != width || next.ReadingMaxWidth() != want {

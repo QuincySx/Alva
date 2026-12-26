@@ -8,6 +8,7 @@ import (
 
 	"github.com/QuincySx/Alva/apps/hub/workbench"
 	"github.com/QuincySx/Alva/apps/ui/kit"
+	"github.com/QuincySx/Alva/apps/ui/kit/theme"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -78,6 +79,15 @@ func (p *NativePage) buildTerminalWorkspace(c *ui.Context) {
 					ui.Text(c, fmt.Sprintf("终端 · %d", len(r.terminals))).FontSize(workspaceFontBody).FontWeight(600)
 				}
 			})
+			if r.problem == "" && r.listCancel == nil && r.view != nil && r.view.screen != nil {
+				pal := terminalColors(p.readingPreferences().TerminalTheme)
+				pal.scoped(c, "herdr-main").Grow(1).MinWidth(0).FillHeight().Children(func() {
+					ui.Column(c).Label("终端工作台").Fill().Radius(workspacePaneRadius).Background(pal.paper).Padding(14, 16).Gap(12).Clip().Children(func() {
+						r.view.build(c, p)
+					})
+				})
+				return
+			}
 			workspaceMainSurface(c, "herdr-main", "终端工作台").Padding(16).Gap(12).Children(func() {
 				switch {
 				case r.problem != "":
@@ -103,26 +113,31 @@ func (p *NativePage) buildTerminalConnect(c *ui.Context, r *terminalWorkspace) {
 		workspaceColumnToolbar(c, "herdr-connect-header", "工作台操作", workspaceLeftSafeInset(c, workspaceWindowInset), workspaceRightSafeInset(c), func() {
 			workspaceControlIconButton(c, "back", "本地工作台", "chevron-left", "ghost").OnClick(p.leaveTerminalWorkspace)
 		})
+		cardBorder := t.Border.Alpha(.65)
 		workspaceMainSurface(c, "herdr-setup", "连接工作台").FillWidth().AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-			ui.Column(c).FillWidth().MaxWidth(420).Padding(16).Gap(18).Children(func() {
+			ui.Column(c).FillWidth().MaxWidth(420).Padding(24).Gap(16).Radius(12).
+				Background(workspacePalette(c).subtle.Alpha(.38)).
+				DrawOver(func(painter *ui.Painter, rect ui.Rect) {
+					painter.Stroke(rect, cardBorder, 12, 1)
+				}).Children(func() {
 				ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 					ui.Icon(c, workspaceIcon("terminal")).Size(24, 24).TextColor(t.Accent)
 					ui.Text(c, "连接 herdr").FontWeight(600).FontSize(workspaceFontHeading)
 				})
-				choice := func(key, label string, index *int, labels []string) {
+				choice := func(key, label string, index *int, labels []string, tip string) {
 					ui.Row(c.Key(key)).FillWidth().AlignItems(ui.Center).Children(func() {
 						ui.Text(c, label).FontSize(workspaceFontBody).Grow(1)
-						kit.Segmented(c, index, labels, kit.SegmentedProps{Key: key, Label: label, Disabled: []bool{busy, busy}}).OnChange(func() { r.problem = "" })
+						seg := kit.Segmented(c, index, labels, kit.SegmentedProps{Key: key, Label: label, Disabled: []bool{busy, busy}}).OnChange(func() { r.problem = "" })
+						if tip != "" {
+							kit.Tooltip(c, seg, tip)
+						}
 					})
 				}
-				choice("location", "连接位置", &r.location, []string{"本机", "远程 SSH"})
+				choice("location", "连接位置", &r.location, []string{"本机", "远程 SSH"}, "")
 				if r.location == 1 {
 					workspaceControlInput(c, "host", &r.host).FillWidth().Label("SSH 主机").Placeholder("user@host").Disabled(busy).Tooltip("已信任的 SSH 主机").OnChange(func() { r.problem = "" })
 				}
-				choice("backend", "服务", &r.backend, []string{"herdr", "herdr-core"})
-				if r.backend == 1 {
-					ui.Text(c, "连接可能启动所选主机上的 herdr-core。").FontSize(workspaceFontCaption).TextColor(t.TextMuted)
-				}
+				choice("backend", "服务", &r.backend, []string{"herdr", "herdr-core"}, "连接 herdr-core 时可能按需启动所选主机上的服务")
 				if r.problem != "" {
 					terminalProblem(c, r.problem)
 				}
@@ -150,13 +165,8 @@ func terminalWaiting(c *ui.Context, message string) {
 
 func terminalRow(c *ui.Context, t workbench.Terminal, selected bool, open func()) {
 	title := terminalTitle(t)
-	detail := workbench.StatusLabel(t.Status)
-	if title != t.ID {
-		if detail != "" {
-			detail += " · "
-		}
-		detail += t.ID
-	}
+	statusLabel := workbench.StatusLabel(t.Status)
+	active := t.Status == "live" || t.Status == "running" || t.Status == "active" || strings.Contains(statusLabel, "运行")
 	row := ui.ButtonBase(c.Key("terminal:" + t.ID)).Label("查看终端 " + t.ID).Tooltip(title + " · " + t.ID).
 		FillWidth().MinWidth(0).Radius(8).Padding(8).Gap(8).AlignItems(ui.Center).Selected(selected).OnClick(open)
 	if selected {
@@ -169,10 +179,27 @@ func terminalRow(c *ui.Context, t workbench.Terminal, selected bool, open func()
 		if selected {
 			color = c.Theme().Accent
 		}
+		dotColor := c.Theme().TextMuted.Alpha(.45)
+		if active {
+			dotColor = c.Theme().Success
+		}
 		ui.Column(c).MinWidth(0).Grow(1).Gap(3).Children(func() {
-			ui.Text(c, title).SingleLine().FontSize(workspaceFontBody).TextColor(color)
-			if detail != "" {
-				ui.Text(c, detail).SingleLine().FontSize(workspaceFontCaption).TextColor(c.Theme().TextMuted)
+			ui.Row(c).MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
+				ui.Box(c).Size(6, 6).Radius(3).Shrink(0).Background(dotColor)
+				ui.Text(c, title).SingleLine().FontSize(workspaceFontBody).TextColor(color).MinWidth(0).Grow(1)
+			})
+			if statusLabel != "" || title != t.ID {
+				ui.Row(c).MinWidth(0).Gap(4).AlignItems(ui.Center).Children(func() {
+					if statusLabel != "" {
+						ui.Text(c, statusLabel).SingleLine().FontSize(workspaceFontCaption).TextColor(c.Theme().TextMuted).Shrink(0)
+					}
+					if title != t.ID {
+						if statusLabel != "" {
+							ui.Text(c, "·").FontSize(workspaceFontCaption).TextColor(c.Theme().TextMuted).Shrink(0)
+						}
+						ui.Text(c, t.ID).SingleLine().Font(workspaceCodeFont).FontSize(11.5).TextColor(c.Theme().TextMuted).MinWidth(0).TruncateMiddle()
+					}
+				})
 			}
 		})
 		if selected {
@@ -188,6 +215,16 @@ func terminalTitle(t workbench.Terminal) string {
 	return t.Title
 }
 
+func terminalModePill(c *ui.Context, label string, fg, bg ui.Color, dot bool) {
+	ui.Row(c.Key("mode-pill")).Shrink(0).Height(22).Padding(0, 8).Gap(5).Radius(theme.RadiusPill).
+		Background(bg).AlignItems(ui.Center).Children(func() {
+		if dot {
+			ui.Box(c).Size(6, 6).Radius(3).Shrink(0).Background(fg)
+		}
+		ui.Text(c, label).FontSize(workspaceFontCaption).FontWeight(500).LineHeight(1.3).TextColor(fg).SingleLine()
+	})
+}
+
 func (v *terminalView) buildHeader(c *ui.Context, p *NativePage) {
 	title := terminalTitle(v.target)
 	if v.owner != nil && v.owner.config().Host != "" {
@@ -195,22 +232,24 @@ func (v *terminalView) buildHeader(c *ui.Context, p *NativePage) {
 		title = "SSH · " + host + " / " + title
 	}
 	ui.Text(c, title).FontSize(workspaceFontBody).FontWeight(600).Grow(1).MinWidth(0).SingleLine().Tooltip(v.target.ID)
+	t := c.Theme()
 	if v.reconnecting {
-		ui.Text(c, "正在重连…").FontSize(workspaceFontCaption).TextColor(c.Theme().TextMuted)
+		terminalModePill(c, "正在重连…", t.Warning, t.Warning.Alpha(.15), false)
 	} else if v.ctx.Err() != nil {
-		ui.Text(c, "已断开").FontSize(workspaceFontCaption).TextColor(c.Theme().Danger)
+		terminalModePill(c, "已断开", t.Danger, t.Danger.Alpha(.14), false)
 	} else if v.input == nil {
-		ui.Text(c, "只读").FontSize(workspaceFontCaption).TextColor(c.Theme().TextMuted)
-		workspaceControlIconButton(c, "input", "开启输入", "pencil", "ghost", v.screen == nil || v.closing != nil).
+		terminalModePill(c, "只读", t.TextMuted, workspacePalette(c).subtle, false)
+		workspaceControlIconButton(c, "input", "开启输入", "pencil", "secondary", v.screen == nil || v.closing != nil).
 			Tooltip("允许向终端 " + v.target.ID + " 发送按键和文本").OnClick(func() { v.enableInput(p) })
 	} else {
+		terminalModePill(c, "输入中", t.Accent, t.Accent.Alpha(.14), true)
 		if p.remote.config().ManualCursor(*v.screen) {
 			workspaceControlButton(c, "cursor-mode", workbench.CursorModeLabel(v.applicationCursor), "ghost").
 				KeepFocus().Label("切换方向键模式").Tooltip("全屏程序未响应方向键时，可切换到应用模式").OnClick(func() {
 				v.applicationCursor = !v.applicationCursor
 			})
 		}
-		workspaceControlIconButton(c, "release", "恢复只读", "eye", "ghost").KeepFocus().OnClick(v.release)
+		workspaceControlIconButton(c, "release", "恢复只读", "eye", "secondary").KeepFocus().OnClick(v.release)
 	}
 	workspaceIconAction(c, "close", "停止查看", "x").OnClick(p.remote.closeView)
 }

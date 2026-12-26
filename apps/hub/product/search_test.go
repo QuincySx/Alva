@@ -11,6 +11,7 @@ import (
 
 	"github.com/QuincySx/Alva/apps/hub"
 	productstore "github.com/QuincySx/Alva/apps/hub/sqlite"
+	"github.com/QuincySx/Alva/apps/hub/sqlite/searchindex"
 	"github.com/QuincySx/Alva/integration/engine"
 )
 
@@ -198,5 +199,51 @@ func TestSearchServiceFindsMessagesAndOpensThemAroundTheirSequenceInALongSession
 	}
 	if around.First == 0 || around.First > hit.Sequence || around.Last < hit.Sequence || !around.More || !around.MoreAfter {
 		t.Fatalf("around window is not a bounded slice of the long session: first=%d last=%d hit=%d", around.First, around.Last, hit.Sequence)
+	}
+}
+
+func TestSearchServiceOverDedicatedSearchIndex(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := searchStore(t)
+	idx, err := searchindex.Open(ctx, filepath.Join(t.TempDir(), "search"), store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = idx.Close() }()
+
+	target := hub.Target{EngineID: "alva", ModelID: "fixture", ProviderID: "local", AccountSource: "test", BillingRoute: "no-billing"}
+	sess, err := store.CreateSession(ctx, "独立检索库", t.TempDir(), target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	searchTurn(t, store, sess.ID, "独立检索库测试问题", "独立 search/index.sqlite 成功命中")
+
+	search, err := NewSearchService(idx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = search.StartIndexing(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = search.Close(context.Background()) }()
+
+	page, err := search.FindMessages(ctx, "index.sqlite 命中", hub.MessageSearchCursor{}, 10)
+	if err != nil || len(page.Hits) != 1 || page.Hits[0].SessionID != sess.ID || page.Hits[0].Title != "独立检索库" {
+		t.Fatalf("dedicated searchindex query failed: %+v err=%v", page, err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		progress, problem := search.Progress()
+		if problem != "" {
+			t.Fatal(problem)
+		}
+		if progress.Done && progress.Total > 0 && progress.Scanned == progress.Total {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("dedicated searchindex backfill never finished: %+v", progress)
+		}
+		time.Sleep(5 * time.Millisecond)
 	}
 }

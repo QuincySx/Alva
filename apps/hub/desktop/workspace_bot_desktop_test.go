@@ -1,0 +1,532 @@
+//go:build desktop
+
+package hubdesktop
+
+import (
+	"context"
+	"image/png"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/QuincySx/Alva/apps/artideck"
+	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/apps/hub/bootstrap"
+	"github.com/QuincySx/Alva/apps/hub/product"
+	productstore "github.com/QuincySx/Alva/apps/hub/sqlite"
+	"github.com/QuincySx/Alva/integration/engine"
+	"github.com/QuincySx/Alva/platform/storage/session"
+	"github.com/egoist/mygo/ui"
+)
+
+type botTestEngine struct {
+	id  string
+	run func(ctx context.Context, req engine.Request, emit func(engine.Event) error) error
+}
+
+func botNativeID(req engine.Request) string {
+	if req.ResumeSession != "" {
+		return req.ResumeSession
+	}
+	return "native-" + req.OwnerID
+}
+
+func (e *botTestEngine) Capabilities() engine.Capabilities {
+	return engine.Capabilities{DurableWaits: true}
+}
+
+func (e *botTestEngine) Execute(ctx context.Context, req engine.Request, emit func(engine.Event) error) error {
+	if err := emit(engine.Event{Kind: engine.SessionStarted, SessionID: botNativeID(req)}); err != nil {
+		return err
+	}
+	if e.run != nil {
+		return e.run(ctx, req, emit)
+	}
+	return emit(engine.Event{Kind: engine.Completed, Outcome: engine.Succeeded, SessionID: botNativeID(req)})
+}
+
+func (e *botTestEngine) Cancel(context.Context, string) error { return nil }
+func (e *botTestEngine) RespondPermission(context.Context, string, string, engine.PermissionDecision) error {
+	return nil
+}
+
+func settleBotPage(t *testing.T, view *ui.Tester, p *NativePage, ready func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(4 * time.Second)
+	for time.Now().Before(deadline) {
+		view.Frame()
+		v := p.botState()
+		if !v.loading && !v.acting && !v.publishing && (ready == nil || ready()) {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	view.Frame()
+	if ready != nil && !ready() {
+		v := p.botState()
+		t.Fatalf("Alva Bot view did not settle: loaded=%v loading=%v acting=%v publishing=%v problem=%q notice=%q pane=%q selected=%q",
+			v.loaded, v.loading, v.acting, v.publishing, v.problem, v.notice, p.pane, p.selected)
+	}
+}
+
+func saveBotTestPNG(t *testing.T, view *ui.Tester, dir, name string) {
+	t.Helper()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Create(filepath.Join(dir, name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	encodeErr := png.Encode(f, view.Image())
+	closeErr := f.Close()
+	if encodeErr != nil || closeErr != nil {
+		t.Fatal(encodeErr, closeErr)
+	}
+}
+
+func botPageFixture(t *testing.T) (*NativePage, *product.HubService, hub.Session, string) {
+	t.Helper()
+	ctx := context.Background()
+	directory := filepath.Join(t.TempDir(), "private")
+	store, err := productstore.Open(ctx, filepath.Join(directory, "product"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	repo, err := session.Open(ctx, filepath.Join(directory, "native"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = repo.Close() })
+	runtime := hub.NewWithWaits(store)
+	t.Cleanup(func() { _ = runtime.Close(context.Background()) })
+	target := hub.Target{EngineID: "alva", ModelID: "fixture", ProviderID: "local", AccountSource: "test", BillingRoute: "no-billing"}
+	s, err := product.NewHubService(store, runtime, repo, target, directory, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Transcripts = &product.TranscriptService{Store: store}
+	s.Traces = product.NewTraceService(store, s)
+	if port, ok := s.Store.(hub.WorkspaceViewStore); ok {
+		wv, err := product.NewWorkspaceViewsService(port)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = wv.Close(context.Background()) })
+		s.WorkspaceViews = wv
+	}
+	if csStore, ok := s.Store.(hub.CompanionStore); ok {
+		cs, err := product.NewCompanionService(csStore)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = cs.Close(context.Background()) })
+		s.Companions = cs
+	}
+	s.ArtifactFeedback = bootstrap.NewArtideckFeedbackDriver()
+
+	if teams := s.Teams; teams != nil {
+		t.Cleanup(func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			defer cancel()
+			_ = teams.Close(ctx)
+		})
+	}
+	projectDir := t.TempDir()
+	lead, err := s.Create(t.Context(), "Alva Bot 总控任务", projectDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := NewNativePage(s)
+	p.selected = lead.ID
+	p.detail, err = s.Store.Detail(t.Context(), lead.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.acceptWorkspaceNavigationDetail(lead.ID, p.generation)
+	p.selectWorkspaceResources(lead.ID)
+	return p, s, lead, projectDir
+}
+
+func TestWorkspaceBotSidebarVisibilityAndNavigation(t *testing.T) {
+	p, s, _, _ := botPageFixture(t)
+	// Start from Home screen (no selected session) to ensure top-level pane opens cleanly.
+	p.selected = ""
+	view := workspaceShellTester(p, 1280, 860)
+
+	botNav, botOK := view.Find("Alva Bot")
+	compNav, compOK := view.Find("Companions and groups")
+	if !botOK || !compOK {
+		t.Fatalf("expected Alva Bot and Companions nav rows: botOK=%v compOK=%v", botOK, compOK)
+	}
+	if botNav.Y >= compNav.Y {
+		t.Fatalf("Alva Bot nav row should sit directly above Companions: bot=%+v comp=%+v", botNav, compNav)
+	}
+
+	if err := view.Click("Alva Bot"); err != nil {
+		t.Fatal(err)
+	}
+	settleBotPage(t, view, p, func() bool { return p.pane == workspaceBotPane && p.botState().loaded })
+	if p.pane != workspaceBotPane {
+		t.Fatalf("pane = %q, want %q", p.pane, workspaceBotPane)
+	}
+	header, ok := view.Find("Alva Bot header")
+	if !ok || header.H != workspaceBotHeaderHeight {
+		t.Fatalf("bot header rect = %+v (ok=%v), want H=%d", header, ok, workspaceBotHeaderHeight)
+	}
+	if !view.HasText("活跃") || !view.HasText("429 冷却") || !view.HasText("协作执行") || !view.HasText("可委派伙伴与引擎") {
+		t.Fatalf("missing core bot control center sections: %q", view.Texts())
+	}
+
+	// Nil Teams port gracefully hides the sidebar nav and does not panic if rendered.
+	s.Teams = nil
+	p2 := NewNativePage(s)
+	view2 := workspaceShellTester(p2, 1280, 860)
+	if _, ok := view2.Find("Alva Bot"); ok {
+		t.Fatal("Alva Bot sidebar row should be hidden when Teams port is nil")
+	}
+	p2.pane = workspaceBotPane
+	view2.Frame()
+}
+
+func TestWorkspaceBotOverviewAndPendingApprovalJump(t *testing.T) {
+	p, s, lead, projectDir := botPageFixture(t)
+	ctx := t.Context()
+
+	sched := product.NewAdmissionScheduler(product.SchedulerConfig{
+		MaxGlobal:          64,
+		InteractiveReserve: 2,
+		PerConnectionLimit: 4,
+		PerEngineLimit:     4,
+	})
+	s.SetScheduler(sched)
+	t.Cleanup(func() { s.SetScheduler(nil) })
+	permit, err := sched.Acquire(ctx, product.AdmissionRequest{ConnectionID: "conn-1", EngineID: "codex", Background: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(permit.Release)
+	sched.Cooldown().RecordRateLimit("conn-1", 0, 30*time.Second)
+
+	if _, err := s.SaveCompanionProfile(ctx, hub.CompanionProfile{
+		OwnerID:   hub.LocalCompanionOwner,
+		Name:      "架构审查伙伴",
+		Role:      "负责接口设计与回归审查",
+		Enabled:   true,
+		Workspace: projectDir,
+		Target:    s.DefaultTarget,
+	}, 0); err != nil {
+		t.Fatal(err)
+	}
+
+	team, err := s.Teams.Store.CreateTeam(ctx, lead.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wWaiting, err := s.AddWorker(ctx, lead.ID, team.Team.ID, "worker-audit", s.DefaultTarget, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wDone, err := s.AddWorker(ctx, lead.ID, team.Team.ID, "worker-tests", s.DefaultTarget, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Drive wWaiting into durable Waiting state and wDone into Succeeded via a deterministic engine.
+	s.Runtime.Register(s.DefaultTarget.EngineID, &botTestEngine{
+		id: s.DefaultTarget.EngineID,
+		run: func(_ context.Context, req engine.Request, emit func(engine.Event) error) error {
+			if strings.Contains(req.Prompt, "等待用户审批") {
+				return emit(engine.Event{
+					Kind:      engine.Completed,
+					Outcome:   engine.Waiting,
+					SessionID: botNativeID(req),
+					Wait:      &engine.WaitCheckpoint{Revision: 1, Requests: 1, ExpiresAt: time.Now().Add(time.Hour).UnixMilli()},
+				})
+			}
+			_ = emit(engine.Event{Kind: engine.MessageDelta, Text: "已完成单元测试与回归核查", SessionID: botNativeID(req)})
+			return emit(engine.Event{Kind: engine.Completed, Outcome: engine.Succeeded, SessionID: botNativeID(req)})
+		},
+	})
+
+	if _, err := s.Teams.EnqueueWorker(ctx, lead.ID, team.Team.ID, wWaiting.ID, "检查敏感配置并等待用户审批", nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Teams.Resume(ctx, lead.ID, team.Team.ID, wWaiting.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Teams.EnqueueWorker(ctx, lead.ID, team.Team.ID, wDone.ID, "执行全量回归测试", nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Teams.Resume(ctx, lead.ID, team.Team.ID, wDone.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	// Wait for both worker pumps to finish their deterministic runs.
+	deadline := time.Now().Add(4 * time.Second)
+	for time.Now().Before(deadline) {
+		pending, pErr := s.TeamPendingInteractions(ctx, lead.ID)
+		if pErr == nil && len(pending) == 1 && !s.Teams.Status(wDone.ID).Active && !s.Teams.Status(wWaiting.ID).Active {
+			break
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+
+	view := workspaceShellTester(p, 1280, 860)
+	if err := view.Click("Alva Bot"); err != nil {
+		t.Fatal(err)
+	}
+	settleBotPage(t, view, p, func() bool {
+		return p.botState().loaded && len(p.botState().overview.PendingInteractions) == 1 && len(p.botState().overview.Workers) == 2
+	})
+
+	for _, want := range []string{"待审批 1", "1/64", "429 冷却", "codex", "待处理审批 / 等待", "worker-audit", "worker-tests", "架构审查伙伴", "前往处理"} {
+		if !view.HasText(want) {
+			t.Fatalf("missing expected BotOverview text %q in %q", want, view.Texts())
+		}
+	}
+
+	// Clicking 前往处理 jumps straight to the waiting Worker's session.
+	if err := view.Click("前往处理"); err != nil {
+		t.Fatal(err)
+	}
+	settlePage(t, view, p)
+	if p.selected != wWaiting.SessionID || p.pane != "" {
+		t.Fatalf("after 前往处理: selected=%q (want %q), pane=%q (want empty)", p.selected, wWaiting.SessionID, p.pane)
+	}
+}
+
+func TestWorkspaceBotAutoWakeToggle(t *testing.T) {
+	p, s, lead, _ := botPageFixture(t)
+	view := workspaceShellTester(p, 1280, 860)
+
+	if err := view.Click("Alva Bot"); err != nil {
+		t.Fatal(err)
+	}
+	settleBotPage(t, view, p, func() bool { return p.botState().loaded })
+
+	if s.Delegation.State(lead.ID).Enabled {
+		t.Fatal("auto-wake should default to disabled")
+	}
+	if err := view.Click("启用自动唤醒"); err != nil {
+		t.Fatal(err)
+	}
+	settleBotPage(t, view, p, func() bool { return p.botState().overview.AutoWake.Enabled })
+	if !s.Delegation.State(lead.ID).Enabled {
+		t.Fatal("clicking 启用自动唤醒 did not enable Delegation auto-wake")
+	}
+
+	if err := view.Click("启用自动唤醒"); err != nil {
+		t.Fatal(err)
+	}
+	settleBotPage(t, view, p, func() bool { return !p.botState().overview.AutoWake.Enabled })
+	if s.Delegation.State(lead.ID).Enabled {
+		t.Fatal("second click on 启用自动唤醒 did not disable Delegation auto-wake")
+	}
+}
+
+func TestWorkspaceBotStopAll(t *testing.T) {
+	p, s, lead, _ := botPageFixture(t)
+	ctx := t.Context()
+
+	started := make(chan struct{}, 1)
+	var stopOnce sync.Once
+	cancelled := make(chan struct{})
+	s.Runtime.Register(s.DefaultTarget.EngineID, &botTestEngine{
+		id: s.DefaultTarget.EngineID,
+		run: func(runCtx context.Context, req engine.Request, emit func(engine.Event) error) error {
+			select {
+			case started <- struct{}{}:
+			default:
+			}
+			<-runCtx.Done()
+			stopOnce.Do(func() { close(cancelled) })
+			return emit(engine.Event{Kind: engine.Completed, Outcome: engine.Cancelled, SessionID: botNativeID(req)})
+		},
+	})
+
+	if _, err := s.Submit(ctx, lead.ID, "长时协调任务", nil); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-started:
+	case <-time.After(3 * time.Second):
+		t.Fatal("lead turn did not start")
+	}
+
+	view := workspaceShellTester(p, 1280, 860)
+	if err := view.Click("Alva Bot"); err != nil {
+		t.Fatal(err)
+	}
+	settleBotPage(t, view, p, func() bool { return p.botState().loaded && p.botState().overview.LeadActive })
+
+	if !view.HasText("运行中") {
+		t.Fatalf("expected 运行中 badge while Lead active: %q", view.Texts())
+	}
+	if err := view.Click("全部停止"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-cancelled:
+	case <-time.After(3 * time.Second):
+		t.Fatal("全部停止 did not cancel active Lead execution")
+	}
+	settleBotPage(t, view, p, func() bool { return !p.botState().overview.LeadActive })
+	if s.Runtime.HasActive() {
+		t.Fatal("runtime still has active execution after 全部停止")
+	}
+}
+
+func TestWorkspaceBotQuickDispatchStagesDraft(t *testing.T) {
+	p, s, _, projectDir := botPageFixture(t)
+	if _, err := s.SaveCompanionProfile(t.Context(), hub.CompanionProfile{
+		OwnerID:   hub.LocalCompanionOwner,
+		Name:      "前端视觉伙伴",
+		Role:      "负责桌面端视觉细节与暗黑模式检查",
+		Enabled:   true,
+		Workspace: projectDir,
+		Target:    s.DefaultTarget,
+	}, 0); err != nil {
+		t.Fatal(err)
+	}
+
+	view := workspaceShellTester(p, 1280, 860)
+	if err := view.Click("Alva Bot"); err != nil {
+		t.Fatal(err)
+	}
+	settleBotPage(t, view, p, func() bool { return p.botState().loaded && len(p.botState().overview.Companions) == 1 })
+
+	if err := view.Click("快速派单"); err != nil {
+		t.Fatal(err)
+	}
+	view.Frame()
+	if p.pane != "" {
+		t.Fatalf("快速派单 should return to composer pane, got %q", p.pane)
+	}
+	if !strings.Contains(p.model.Draft, "hub_team") || !strings.Contains(p.model.Draft, "前端视觉伙伴") {
+		t.Fatalf("staged draft missing expected dispatch prompt: %q", p.model.Draft)
+	}
+	if s.Runtime.HasActive() {
+		t.Fatal("快速派单 must only stage draft, never auto-send")
+	}
+}
+
+func TestWorkspaceBotPublishReportOpensArtideckFixedWidth(t *testing.T) {
+	p, _, _, projectDir := botPageFixture(t)
+	view := workspaceShellTester(p, 1280, 860)
+
+	// Load workspace resources and set a custom split width to verify zero width drift.
+	p.openWorkspaceResources()
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		view.Frame()
+		if rs := p.workspaceResourceSession(); rs != nil && rs.loaded {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	rs := p.workspaceResourceSession()
+	if rs == nil || !rs.loaded {
+		t.Fatal("workspace resource session did not load")
+	}
+	rs.view.Width = 420
+
+	if err := view.Click("Alva Bot"); err != nil {
+		t.Fatal(err)
+	}
+	settleBotPage(t, view, p, func() bool { return p.botState().loaded })
+
+	if err := view.Click("发布进度"); err != nil {
+		t.Fatal(err)
+	}
+	settleBotPage(t, view, p, func() bool { return p.botState().notice == "已发布到协作工件" })
+
+	artifact, err := artideck.Read(projectDir, "alva-bot-status")
+	if err != nil {
+		t.Fatalf("artideck.Read(alva-bot-status): %v", err)
+	}
+	if artifact.Kind != artideck.KindReport || artifact.Title != "Alva Bot 协作进度" || len(artifact.Metrics) < 4 {
+		t.Fatalf("published artifact unexpected: %+v", artifact)
+	}
+	if rs.view.Width != 420 {
+		t.Fatalf("publishing report mutated right-pane width: got %v, want 420", rs.view.Width)
+	}
+	foundArtideck := false
+	for _, tab := range rs.view.Tabs {
+		if tab.Kind == workspaceArtideckViewKind {
+			foundArtideck = true
+			break
+		}
+	}
+	if !foundArtideck || rs.view.Collapsed || p.resources.suppressed {
+		t.Fatalf("expected 协作工件 right tab open and visible: tabs=%+v collapsed=%v suppressed=%v", rs.view.Tabs, rs.view.Collapsed, p.resources.suppressed)
+	}
+}
+
+func TestWorkspaceBotScreenshots(t *testing.T) {
+	dir := os.Getenv("ALVA_BOT_SHOT_DIR")
+	if dir == "" {
+		t.Skip("set ALVA_BOT_SHOT_DIR to capture Alva Bot light/dark screenshots")
+	}
+	p, s, lead, projectDir := botPageFixture(t)
+	ctx := t.Context()
+
+	sched := product.NewAdmissionScheduler(product.SchedulerConfig{
+		MaxGlobal:          64,
+		InteractiveReserve: 2,
+		PerConnectionLimit: 4,
+		PerEngineLimit:     4,
+	})
+	s.SetScheduler(sched)
+	t.Cleanup(func() { s.SetScheduler(nil) })
+	p1, _ := sched.Acquire(ctx, product.AdmissionRequest{ConnectionID: "c1", EngineID: "codex", Background: true})
+	p2, _ := sched.Acquire(ctx, product.AdmissionRequest{ConnectionID: "c2", EngineID: "claude", Background: false})
+	t.Cleanup(func() { p1.Release(); p2.Release() })
+	sched.Cooldown().RecordRateLimit("c1", 0, 45*time.Second)
+
+	_, _ = s.SaveCompanionProfile(ctx, hub.CompanionProfile{
+		OwnerID: hub.LocalCompanionOwner, Name: "代码审查伙伴", Role: "架构与并发竞态审查",
+		Enabled: true, Workspace: projectDir, Target: s.DefaultTarget,
+	}, 0)
+	team, _ := s.Teams.Store.CreateTeam(ctx, lead.ID)
+	w1, _ := s.AddWorker(ctx, lead.ID, team.Team.ID, "worker-backend", s.DefaultTarget, true)
+	w2, _ := s.AddWorker(ctx, lead.ID, team.Team.ID, "worker-ui", s.DefaultTarget, true)
+	s.Runtime.Register(s.DefaultTarget.EngineID, &botTestEngine{
+		id: s.DefaultTarget.EngineID,
+		run: func(_ context.Context, req engine.Request, emit func(engine.Event) error) error {
+			if strings.Contains(req.Prompt, "审批") {
+				return emit(engine.Event{Kind: engine.Completed, Outcome: engine.Waiting, SessionID: botNativeID(req),
+					Wait: &engine.WaitCheckpoint{Revision: 1, Requests: 1, ExpiresAt: time.Now().Add(time.Hour).UnixMilli()}})
+			}
+			_ = emit(engine.Event{Kind: engine.MessageDelta, Text: "已完成 UI 暗黑主题与回归测试", SessionID: botNativeID(req)})
+			return emit(engine.Event{Kind: engine.Completed, Outcome: engine.Succeeded, SessionID: botNativeID(req)})
+		},
+	})
+	_, _ = s.Teams.EnqueueWorker(ctx, lead.ID, team.Team.ID, w1.ID, "迁移配置并请求审批", nil)
+	_ = s.Teams.Resume(ctx, lead.ID, team.Team.ID, w1.ID)
+	_, _ = s.Teams.EnqueueWorker(ctx, lead.ID, team.Team.ID, w2.ID, "验证暗黑主题回归", nil)
+	_ = s.Teams.Resume(ctx, lead.ID, team.Team.ID, w2.ID)
+	deadline := time.Now().Add(4 * time.Second)
+	for time.Now().Before(deadline) {
+		if pending, _ := s.TeamPendingInteractions(ctx, lead.ID); len(pending) == 1 && !s.Teams.Status(w2.ID).Active {
+			break
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+
+	view := workspaceShellTester(p, 1280, 860)
+	_ = view.Click("Alva Bot")
+	settleBotPage(t, view, p, func() bool { return p.botState().loaded && len(p.botState().overview.Workers) == 2 })
+
+	view.SetDark(false)
+	view.Frame()
+	saveBotTestPNG(t, view, dir, "bot-overview-light.png")
+
+	view.SetDark(true)
+	view.Frame()
+	saveBotTestPNG(t, view, dir, "bot-overview-dark.png")
+}

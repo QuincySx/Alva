@@ -95,7 +95,7 @@ func TestWaitingCrashEdgePreservesTurnWorkerAndAutomation(t *testing.T) {
 			}
 			if mode == "worker" {
 				tasks, e := s.WorkerTasks(t.Context(), lead.ID, team.Team.ID, worker.ID, 0, 32)
-				if e != nil || len(tasks.Tasks) != 2 || tasks.Tasks[0].ID != task.ID || tasks.Tasks[0].Status != hub.Running || tasks.Tasks[0].Outcome != nil || tasks.Tasks[1].Status != hub.TaskQueued {
+				if e != nil || len(tasks.Tasks) != 2 || tasks.Tasks[0].ID != task.ID || tasks.Tasks[0].Status != engine.Waiting || tasks.Tasks[0].Outcome != nil || tasks.Tasks[1].Status != hub.TaskQueued {
 					t.Fatal(tasks, e)
 				}
 			} else if mode == "automation" {
@@ -260,5 +260,101 @@ func TestWaitReviewCannotBorrowAnotherBranchLatestTurn(t *testing.T) {
 	}
 	if _, err = s.BranchTurn(t.Context(), "foreign", b.ID); !errors.Is(err, hub.ErrNotFound) {
 		t.Fatal(err)
+	}
+}
+
+func TestCrossEngineFallbackWaitingResumeAndAbandon(t *testing.T) {
+	t.Parallel()
+	for _, action := range []string{"resume", "abandon"} {
+		t.Run(action, func(t *testing.T) {
+			s := newStore(t)
+			cliTarget := target("codex")
+			alvaFallback := target("alva")
+			alvaFallback.AutomaticAuthorized = true
+
+			session, err := s.CreateSession(t.Context(), "cross-engine wait "+action, t.TempDir(), cliTarget)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err = s.SetDurableWaits(t.Context(), session.ID, true); err != nil {
+				t.Fatal(err)
+			}
+			if err = s.SetFallback(t.Context(), session.ID, []hub.Target{alvaFallback}); err != nil {
+				t.Fatal(err)
+			}
+
+			primaryClaim, err := s.BeginTurn(t.Context(), session.ID, "fallback durable wait input")
+			if err != nil {
+				t.Fatal(err)
+			}
+			// Primary CLI engine fails cleanly at startup with no side effects.
+			for _, ev := range []engine.Event{
+				{Kind: engine.Error, Text: "cli startup failed", Failure: engine.FailureStartup},
+				{Kind: engine.Completed, Outcome: engine.Failed, Failure: engine.FailureStartup},
+			} {
+				if err = s.Record(t.Context(), primaryClaim.Attempt.ID, ev, false); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			// Automatic fallback opens a parked alva branch while ActiveBranchID stays on codex.
+			fallbackClaim, err := s.BeginFallback(t.Context(), primaryClaim.Attempt.ID, alvaFallback)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if fallbackClaim.Branch.ID == primaryClaim.Branch.ID || !fallbackClaim.Branch.Parked {
+				t.Fatalf("expected parked fallback branch distinct from primary: primary=%s fallback=%+v", primaryClaim.Branch.ID, fallbackClaim.Branch)
+			}
+			recordWaiting(t, s, fallbackClaim)
+			if err = s.FinishTurn(t.Context(), fallbackClaim.Turn.ID, engine.Waiting); err != nil {
+				t.Fatal(err)
+			}
+
+			detail, err := s.Detail(t.Context(), session.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if detail.Session.Status != engine.Waiting || detail.Session.ActiveBranchID != primaryClaim.Branch.ID {
+				t.Fatalf("unexpected session state: %+v", detail.Session)
+			}
+
+			latestTurn, latestAttempt, err := s.LatestTurnAttempt(t.Context(), session.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if latestTurn.ID != fallbackClaim.Turn.ID || latestAttempt.ID != fallbackClaim.Attempt.ID || latestAttempt.BranchID != fallbackClaim.Branch.ID || latestAttempt.Target.EngineID != "alva" || latestAttempt.NativeSessionID != "waiting-native" {
+				t.Fatalf("LatestTurnAttempt mismatch: turn=%+v attempt=%+v", latestTurn, latestAttempt)
+			}
+
+			if action == "resume" {
+				// Primary CLI branch must NOT be admitted for the fallback wait.
+				if _, err = s.BeginWaitResume(t.Context(), session.ID, primaryClaim.Branch.ID, fallbackClaim.Turn.ID, 4); err == nil {
+					t.Fatal("primary branch was wrongly admitted to resume parked fallback wait")
+				}
+				resumed, err := s.BeginWaitResume(t.Context(), session.ID, fallbackClaim.Branch.ID, fallbackClaim.Turn.ID, 4)
+				if err != nil {
+					t.Fatalf("BeginWaitResume on parked fallback branch failed: %v", err)
+				}
+				if resumed.Branch.ID != fallbackClaim.Branch.ID || resumed.Branch.Target.EngineID != "alva" || resumed.Branch.NativeSessionID != "waiting-native" || resumed.Turn.ID != fallbackClaim.Turn.ID || resumed.WaitRevision != 4 {
+					t.Fatalf("resumed claim mismatch: %+v", resumed)
+				}
+				complete(t, s, resumed, "waiting-native")
+				after, err := s.Detail(t.Context(), session.ID)
+				if err != nil || after.Session.Status != engine.Succeeded || after.Session.ActiveBranchID != primaryClaim.Branch.ID {
+					t.Fatalf("post-resume session state mismatch: %+v err=%v", after, err)
+				}
+			} else {
+				if err = s.AbandonWaitingTurn(t.Context(), session.ID, primaryClaim.Branch.ID, fallbackClaim.Turn.ID); err == nil {
+					t.Fatal("primary branch was wrongly allowed to abandon parked fallback wait")
+				}
+				if err = s.AbandonWaitingTurn(t.Context(), session.ID, fallbackClaim.Branch.ID, fallbackClaim.Turn.ID); err != nil {
+					t.Fatalf("AbandonWaitingTurn on parked fallback branch failed: %v", err)
+				}
+				after, err := s.Detail(t.Context(), session.ID)
+				if err != nil || after.Session.Status != engine.Interrupted || after.Session.ActiveBranchID != primaryClaim.Branch.ID {
+					t.Fatalf("post-abandon session state mismatch: %+v err=%v", after, err)
+				}
+			}
+		})
 	}
 }

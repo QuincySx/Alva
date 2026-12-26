@@ -184,6 +184,15 @@ func TestWorkspaceContextMeterHiddenWithoutMeasurement(t *testing.T) {
 	}
 }
 
+func TestWorkspaceContextMeterHiddenBelowHalfWindow(t *testing.T) {
+	_, tester := contextPage(t, true, func(s string) []hub.HistoryEntry {
+		return contextHistory(s, contextUsageEntry(s, 4, 30_000, 1_000, 128_000))
+	})
+	if _, ok := tester.Find("Context usage"); ok {
+		t.Fatal("context chip should stay hidden below 50% of a declared window")
+	}
+}
+
 func TestWorkspaceCompactionStatusLines(t *testing.T) {
 	_, tester := contextPage(t, true, func(s string) []hub.HistoryEntry {
 		compacted := engine.ContextReport{Compaction: &engine.ContextCompaction{Status: engine.ContextCompacted, Trigger: "manual", FromSequence: 1, ThroughSequence: 40, Messages: 30, Reference: &engine.Reference{SessionID: "native-context", RecordID: "native-context:41", Sequence: 41}}}

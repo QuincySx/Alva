@@ -49,6 +49,9 @@ type workspaceThreadState struct {
 	// aroundSequence opens the next loaded session around that history
 	// sequence (the link back from a fork) instead of at its end.
 	aroundSequence uint64
+	// copiedID / copiedAt drive the 1.5s checkmark feedback on message copy buttons.
+	copiedID string
+	copiedAt time.Time
 }
 
 // workspaceThreadReset forgets everything about the previous session.
@@ -529,13 +532,13 @@ func (p *NativePage) buildWorkspaceForkBanner(c *ui.Context) {
 	})
 }
 
-// The version switcher stays visible. Editing actions appear on hover or keyboard focus.
+// The version switcher stays visible. Hover actions stay compact at 24x24.
 func (p *NativePage) buildWorkspaceUserActions(c *ui.Context, block product.Block, visible bool) {
 	t := &p.thread
 	switcher, versioned := t.switches[block.TurnID]
 	reason := p.workspaceVersionReason(block)
 	idle := !p.workspaceComposerRunning() && !p.busy && !t.working
-	actions := ui.Row(c.Key("user-actions-" + block.ID)).Label("User message actions").Gap(4).AlignItems(ui.Center).Justify(ui.End)
+	actions := ui.Row(c.Key("user-actions-" + block.ID)).Label("User message actions").Gap(2).AlignItems(ui.Center).Justify(ui.End)
 	if versioned {
 		actions.FillWidth()
 	}
@@ -548,13 +551,37 @@ func (p *NativePage) buildWorkspaceUserActions(c *ui.Context, block product.Bloc
 				button.Opacity(0)
 			}
 		}
-		edit := kit.IconButton(c, icon.Edit, "编辑并重新发送", kit.IconButtonProps{Key: "amend", Disabled: reason != "", Tooltip: pickReason(reason, "编辑并重新发送：旧版本会保留"), OnClick: func() { p.startVersionEdit(block) }})
-		show(edit)
-		fork := kit.IconButton(c, icon.Branch, "从这里分叉", kit.IconButtonProps{Key: "fork", Disabled: reason != "", Tooltip: pickReason(reason, "从这条消息分出一个新任务，不复制历史"), OnClick: func() { p.forkFromTurn(block.TurnID) }})
-		show(fork)
-		if p.workspaceTurnChangesOffered(block.TurnID) {
-			show(kit.Button(c, "查看改动", kit.ButtonProps{Key: "changes", Kind: kit.Ghost, Disabled: p.busy, OnClick: func() { p.openTurnChanges(block.TurnID) }}).Label("Review user Turn changes " + block.TurnID))
+		copied := p.isMessageCopied(c, block.ID)
+		copyIcon, copyTip := "copy", "复制消息"
+		if copied {
+			copyIcon, copyTip = "check", "已复制"
 		}
+		copyBtn := workspaceMessageIconButton(c, "copy", "Copy user message "+block.ID, copyIcon, copyTip).OnClick(func() {
+			if block.Text != "" {
+				c.WriteClipboard(block.Text)
+				c.Announce("已复制消息")
+				p.markMessageCopied(c, block.ID)
+			}
+		})
+		if copied {
+			copyBtn.TextColor(c.Theme().Success)
+		}
+		show(copyBtn)
+		edit := workspaceMessageIconButton(c, "amend", "编辑并重新发送", "pencil", pickReason(reason, "编辑并重新发送：旧版本会保留")).
+			Disabled(reason != "").OnClick(func() { p.startVersionEdit(block) })
+		show(edit)
+		hasChanges := p.workspaceTurnChangesOffered(block.TurnID)
+		more := workspaceMessageIconButton(c, "user-more", "User message actions "+block.ID, "ellipsis", "更多操作").Menu(func(m *ui.Menu) {
+			if m.Item("从这里分叉").ID("user-fork:" + block.ID).Disabled(reason != "").Chosen() {
+				p.forkFromTurn(block.TurnID)
+			}
+			if hasChanges {
+				if m.Item("查看本轮改动").ID("user-changes:" + block.ID).Disabled(p.busy).Chosen() {
+					p.openTurnChanges(block.TurnID)
+				}
+			}
+		})
+		show(more)
 	})
 }
 
@@ -569,15 +596,24 @@ func pickReason(reason, fallback string) string {
 // switch; the arrows then name the version they open.
 func (p *NativePage) buildWorkspaceVersionSwitch(c *ui.Context, s product.VersionSwitch, idle bool) {
 	reason := "任务进行中，结束后可切换版本"
-	ui.Row(c.Key("versions-" + s.TurnID)).Label("Message versions").AlignItems(ui.Center).Gap(0).Children(func() {
+	t := c.Theme()
+	ui.Row(c.Key("versions-" + s.TurnID)).Label("Message versions").AlignItems(ui.Center).Gap(2).Children(func() {
 		previous, next := s.Index-2, s.Index
 		previousTip, nextTip := "上一个版本", "下一个版本"
 		if !idle {
 			previousTip, nextTip = reason, reason
 		}
-		kit.IconButton(c, icon.ChevronLeft, "上一个版本", kit.IconButtonProps{Key: "previous", Disabled: previous < 0 || !idle, Tooltip: previousTip, OnClick: func() { p.selectVersion(s.Choices[previous].LineID) }})
-		kit.Text(c, strconv.Itoa(s.Index)+"/"+strconv.Itoa(s.Count), kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, Key: "count"})
-		kit.IconButton(c, icon.ChevronRight, "下一个版本", kit.IconButtonProps{Key: "next", Disabled: next >= len(s.Choices) || !idle, Tooltip: nextTip, OnClick: func() { p.selectVersion(s.Choices[next].LineID) }})
+		arrow := func(key, label, glyph, tip string, disabled bool, onClick func()) {
+			b := ui.ButtonBase(c.Key(key)).Label(label).Tooltip(tip).Size(20, 20).Padding(0).Radius(5).
+				AlignItems(ui.Center).Justify(ui.Center).TextColor(t.TextMuted).Disabled(disabled).OnClick(onClick)
+			if !disabled && (b.Hovered() || b.FocusVisible()) {
+				b.Background(t.SurfaceHover)
+			}
+			b.Children(func() { ui.Icon(c, workspaceIcon(glyph)).Size(12, 12) })
+		}
+		arrow("previous", "上一个版本", "chevron-left", previousTip, previous < 0 || !idle, func() { p.selectVersion(s.Choices[previous].LineID) })
+		ui.Text(c, strconv.Itoa(s.Index)+"/"+strconv.Itoa(s.Count)).FontSize(11.5).FontFeatures("tnum").TextColor(t.TextMuted).SingleLine()
+		arrow("next", "下一个版本", "chevron-right", nextTip, next >= len(s.Choices) || !idle, func() { p.selectVersion(s.Choices[next].LineID) })
 	})
 }
 
@@ -598,25 +634,34 @@ func (p *NativePage) buildWorkspaceVersionEditor(c *ui.Context, block product.Bl
 	})
 }
 
-// buildWorkspaceReplyActions adds "重新生成" under the last reply of an idle
-// conversation.
+// buildWorkspaceReplyActions adds icon-only regenerate and turn-changes buttons
+// under assistant replies.
 func (p *NativePage) buildWorkspaceReplyActions(c *ui.Context, block product.Block) {
-	if !p.workspaceLastReply(block) {
-		return
+	if p.workspaceLastReply(block) {
+		reason := p.thread.disabled
+		if reason == "" && (p.workspaceComposerRunning() || p.busy) {
+			reason = "任务进行中，结束后可重新生成"
+		}
+		if reason == "" {
+			if user, ok := p.workspaceUserBlockOf(block.TurnID); ok && user.Rich {
+				reason = "带附件或技能的轮次不支持重新生成"
+			}
+		}
+		workspaceMessageIconButton(c, "regenerate-"+block.ID, "重新生成", "refresh-cw", pickReason(reason, "再问一次，生成一个新版本；旧回复会保留")).
+			Disabled(reason != "" || p.thread.working).OnClick(func() { p.regenerateReply(block.TurnID) })
 	}
 	if p.workspaceTurnChangesOffered(block.TurnID) {
-		kit.Button(c, "查看改动", kit.ButtonProps{Key: "changes-" + block.ID, Kind: kit.Ghost, Disabled: p.busy, OnClick: func() { p.openTurnChanges(block.TurnID) }}).Label("Review Turn changes " + block.TurnID)
-	}
-	reason := p.thread.disabled
-	if reason == "" && (p.workspaceComposerRunning() || p.busy) {
-		reason = "任务进行中，结束后可重新生成"
-	}
-	if reason == "" {
-		if user, ok := p.workspaceUserBlockOf(block.TurnID); ok && user.Rich {
-			reason = "带附件或技能的轮次不支持重新生成"
+		t := c.Theme()
+		btn := ui.ButtonBase(c.Key("changes-"+block.ID)).Label("Review Turn changes "+block.TurnID).Tooltip("查看本轮改动").
+			Size(24, 24).Padding(0).Radius(6).AlignItems(ui.Center).Justify(ui.Center).TextColor(t.TextMuted).
+			Disabled(p.busy).OnClick(func() { p.openTurnChanges(block.TurnID) })
+		if btn.Pressed() {
+			btn.Background(t.SurfacePressed)
+		} else if btn.Hovered() || btn.FocusVisible() {
+			btn.Background(t.SurfaceHover)
 		}
+		btn.Children(func() { kit.Icon(c, icon.FileDiff, kit.IconProps{Small: true}) })
 	}
-	kit.Button(c, "重新生成", kit.ButtonProps{Key: "regenerate-" + block.ID, Kind: kit.Ghost, Icon: icon.Refresh, Disabled: reason != "" || p.thread.working, Tooltip: pickReason(reason, "再问一次，生成一个新版本；旧回复会保留"), OnClick: func() { p.regenerateReply(block.TurnID) }})
 }
 
 // workspaceLastReply is true for the newest reply of a conversation whose

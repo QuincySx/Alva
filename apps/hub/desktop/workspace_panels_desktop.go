@@ -3,11 +3,16 @@
 package hubdesktop
 
 import (
+	"context"
 	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/QuincySx/Alva/apps/artideck"
 	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/apps/hub/product"
 	kiticon "github.com/QuincySx/Alva/apps/ui/kit/icon"
 	"github.com/egoist/mygo/ui"
-	"strings"
 )
 
 type workspacePanelEntry struct {
@@ -32,7 +37,7 @@ type workspacePanelTab struct {
 // saved location after preparing the reused tab.
 type workspacePanelView struct {
 	kind, icon string
-	reader     bool // The clipped reading surface has a wider default when open.
+	reader     bool // Marks document/diff reading views; never overrides the user's split width.
 	load       func(*hub.WorkspaceTab)
 	build      func(*ui.Context, *hub.WorkspaceTab)
 	tick       func(*hub.WorkspaceTab)
@@ -45,6 +50,8 @@ type workspacePanelView struct {
 // stop is repeatable and only cancels observations owned by this window.
 type workspacePanel struct {
 	generated     bool
+	pkgManaged    bool
+	pkgPluginID   string
 	id, name      string
 	disabled      bool
 	entries       []workspacePanelEntry
@@ -58,6 +65,7 @@ type workspacePanelDirectory []workspacePanel
 
 func (p *NativePage) bindWorkspacePanels() {
 	p.resourcePanels = nil
+	host := p.rightPanelHost()
 	for _, plugin := range []RightPanelPlugin{
 		p.bindWorkspaceFilesPanel().asRightPanelPlugin("right.files", "项目文件"),
 		p.bindWorkspaceGitPanel().asRightPanelPlugin("right.git", "Git 改动"),
@@ -65,6 +73,9 @@ func (p *NativePage) bindWorkspacePanels() {
 		p.bindWorkspaceBrowserPanel().asRightPanelPlugin("right.browser", "浏览器"),
 		p.bindWorkspaceTeamPanel().asRightPanelPlugin("right.team", "协作"),
 		p.bindWorkspaceActivityPanel().asRightPanelPlugin("right.activity", "活动"),
+		BindWorkspaceAiloomPanel(host),
+		BindWorkspaceSmallPenPanel(host),
+		BindWorkspaceArtideckPanel(host),
 		p.actionPanelPlugin(),
 	} {
 		if err := p.RegisterRightPanelPlugin(plugin); err != nil {
@@ -283,4 +294,142 @@ func (d workspacePanelDirectory) unavailable(kind string) bool {
 		}
 	}
 	return hub.ValidWorkspacePluginKind(kind)
+}
+
+func workspacePanelKitIcon(name string) kiticon.Name {
+	switch name {
+	case "book", "book-open":
+		return kiticon.Book
+	case "image":
+		return kiticon.Image
+	case "folder":
+		return kiticon.Folder
+	case "globe":
+		return kiticon.Globe
+	default:
+		return kiticon.Sparkles
+	}
+}
+
+// syncInstalledPlugins dynamically binds installed third-party packages that
+// declare a right_panel without duplicating already-registered compiled builtins.
+func (p *NativePage) syncInstalledPlugins(installed []hub.InstalledPlugin) {
+	byID := make(map[string]hub.InstalledPlugin, len(installed))
+	for _, item := range installed {
+		byID[item.ID] = item
+	}
+
+	// Remove uninstalled pkgManaged panels cleanly and stop panels when disabled.
+	kept := p.resourcePanels[:0]
+	for _, panel := range p.resourcePanels {
+		if panel.pkgManaged {
+			item, ok := byID[panel.pkgPluginID]
+			if !ok || item.Manifest.RightPanel == nil {
+				if panel.stop != nil {
+					panel.stop()
+				}
+				continue
+			}
+			wasDisabled := panel.disabled
+			panel.disabled = !item.Enabled || !p.uiPluginSettings.disabled.Enabled(panel.id)
+			if !wasDisabled && panel.disabled && panel.stop != nil {
+				panel.stop()
+			}
+		}
+		kept = append(kept, panel)
+	}
+	p.resourcePanels = kept
+
+	// Register newly installed third-party panels.
+	for _, item := range installed {
+		item := item
+		rp := item.Manifest.RightPanel
+		if rp == nil || !hub.ValidUIPluginID(rp.ID) || !strings.HasPrefix(rp.ID, "right.") || !hub.ValidWorkspacePluginKind(rp.Kind) {
+			continue
+		}
+		exists := false
+		for _, existing := range p.resourcePanels {
+			if existing.id == rp.ID {
+				exists = true
+				break
+			}
+			for _, v := range existing.views {
+				if v.kind == rp.Kind {
+					exists = true
+					break
+				}
+			}
+			if exists {
+				break
+			}
+		}
+		if exists {
+			continue
+		}
+		iconName := rp.Icon
+		if iconName == "" {
+			iconName = "sparkles"
+		}
+		pluginID := item.ID
+		bound := p.bindWorkspaceDeclarativePanel(declarativePanelConfig{
+			PanelID:  rp.ID,
+			ViewKind: rp.Kind,
+			Title:    rp.Title,
+			Icon:     workspacePanelKitIcon(iconName),
+			IconName: iconName,
+			Load: func(ctx context.Context, root, _ string) (hub.DeclarativePanelView, string, error) {
+				port := p.pluginsPort()
+				if port == nil {
+					return hub.DeclarativePanelView{}, "", errors.New("插件服务不可用")
+				}
+				v, err := port.RenderDeclarativePanel(ctx, pluginID, root)
+				return v, v.HTML, err
+			},
+			OnAction: func(ctx context.Context, root string, ev declarativePanelActionEvent) (string, error) {
+				switch ev.ActionKind {
+				case "stage_draft":
+					return "已写入草稿", nil
+				case "submit_feedback":
+					if root == "" || ev.SelectedID == "" {
+						return "", errors.New("缺少工作区或工件标识")
+					}
+					if _, err := artideck.SaveFeedback(root, artideck.Feedback{
+						ArtifactID:  ev.SelectedID,
+						Choices:     ev.Choices,
+						TextAnswers: ev.TextAnswers,
+						Notes:       ev.Notes,
+						SummaryNote: ev.SummaryNote,
+					}); err != nil {
+						return "", err
+					}
+					return "已提交", nil
+				case "submit_and_send":
+					if ev.Operations == nil || ev.SessionID == "" || ev.SelectedID == "" {
+						return "", errors.New("当前会话不可发送反馈")
+					}
+					res, err := ev.Operations.SubmitArtifactFeedback(ctx, product.ArtifactFeedbackSubmitRequest{
+						SessionID:   ev.SessionID,
+						ArtifactID:  ev.SelectedID,
+						Choices:     ev.Choices,
+						TextAnswers: ev.TextAnswers,
+						Notes:       ev.Notes,
+						SummaryNote: ev.SummaryNote,
+					})
+					if err != nil {
+						return "", err
+					}
+					return artideckRouteStatusLabel(res.Routed), nil
+				default:
+					return "", fmt.Errorf("不支持的操作类型：%s", ev.ActionKind)
+				}
+			},
+		})
+		bound.pkgManaged = true
+		bound.pkgPluginID = item.ID
+		bound.disabled = !item.Enabled || !p.uiPluginSettings.disabled.Enabled(bound.id)
+		p.resourcePanels = append(p.resourcePanels, bound)
+	}
+	if p.window != nil {
+		p.window.Invalidate()
+	}
 }

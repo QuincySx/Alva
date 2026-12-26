@@ -1,0 +1,9 @@
+{
+  "name": "artideck",
+  "version": "0.1.0",
+  "description": "Project-local interactive collaboration artifacts (artboard, decision, whiteboard, report) in .alva-deck/ via alva-deck CLI and stdio MCP.",
+  "skills": [
+    "../SKILL.md"
+  ],
+  "mcp": "./.mcp.json"
+}

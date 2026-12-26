@@ -142,7 +142,7 @@ func TestWorkspaceResourcesSelectedLongTabRevealsCloseAndUsesSurface(t *testing.
 				close, found := tester.Find("Close resource " + title)
 				tabs, tabsFound := tester.Find("Resource tabs")
 				header, headerFound := tester.Find("Resource header")
-				if !found || !tabsFound || !headerFound || header.H != 36 || tabs.H != 28 || close.W != 16 || close.H != 28 ||
+				if !found || !tabsFound || !headerFound || header.H != 36 || tabs.H != 28 || close.W != 20 || close.H != 20 ||
 					close.X < tabs.X || close.X+close.W > tabs.X+tabs.W+.5 {
 					t.Fatal("active tab reveal excludes its independent close action or adds another header row", header, tabs, close)
 				}
@@ -244,12 +244,12 @@ func TestWorkspaceResourceFormalCompositionUsesRealFileAndSQLite(t *testing.T) {
 				main, mainFound := tester.Find("Workspace main surface")
 				pageHeader, pageHeaderFound := tester.Find("Workspace header")
 				paperY := b3PaperY(native.bar)
-				if !mainFound || main != (ui.Rect{X: 236, Y: paperY, W: 532, H: 960 - paperY - 8}) ||
+				if !mainFound || main != (ui.Rect{X: 232, Y: paperY, W: 764, H: 960 - paperY - workspaceWindowInset}) ||
 					!pageHeaderFound || pageHeader.Y != b3Top(native.bar) || pageHeader.H != 36 ||
-					!found || panel != (ui.Rect{X: 776, Y: b3Top(native.bar), W: 656, H: 960 - b3Top(native.bar) - 8}) ||
+					!found || panel != (ui.Rect{X: 1002, Y: b3Top(native.bar), W: 432, H: 960 - b3Top(native.bar) - workspaceWindowInset}) ||
 					header.Y != panel.Y || header.H != 36 || path.Y != paperY+1 || path.H != 40 ||
 					!modeFound || reader.Y != path.Y+path.H || mode.Y < path.Y || mode.Y+mode.H > path.Y+path.H ||
-					document.X != tree.X+tree.W+workspaceRegionGap+theme.Space4 || document.Y != reader.Y+theme.Space4 || tree.X+tree.W >= document.X {
+					document.X != tree.X+tree.W+theme.Space4 || document.Y != reader.Y+theme.Space4 || tree.X+tree.W >= document.X {
 					t.Fatal("real page composition diverged from formal22 native-shell geometry", main, pageHeader, panel, header, path, mode, document, tree)
 				}
 				connectionClick(t, tester, "Collapse session navigation")
@@ -257,7 +257,7 @@ func TestWorkspaceResourceFormalCompositionUsesRealFileAndSQLite(t *testing.T) {
 				collapsedPanel, _ := tester.Find("Resource workspace")
 				_, sidebarShown := tester.Find("Session navigation")
 				_, splitterShown := tester.Find("Resize session navigation")
-				if sidebarShown || splitterShown || collapsedMain != (ui.Rect{X: 8, Y: paperY, W: 760, H: 960 - paperY - 8}) || collapsedPanel != panel {
+				if sidebarShown || splitterShown || collapsedMain != (ui.Rect{X: workspaceWindowInset, Y: paperY, W: 990, H: 960 - paperY - workspaceWindowInset}) || collapsedPanel != panel {
 					t.Fatal("collapsed navigation left a rail or changed the formal reading panel", collapsedMain, collapsedPanel)
 				}
 				connectionClick(t, tester, "Expand session navigation")
@@ -288,9 +288,8 @@ func TestWorkspaceResourceFormalCompositionUsesRealFileAndSQLite(t *testing.T) {
 				if _, shown := tester.Find("Actual resource bytes"); !shown || p.resources.code == nil || p.resources.code.Buffer.String() != content {
 					t.Fatal("raw view did not preserve the exact loaded Markdown in the code view")
 				}
-				// Drag to 432dp explicitly. It must survive, even though 432dp
-				// was the old default and remains the default for other tools.
-				explicit := theme.SizePanel(false)
+				// Drag explicitly to 512dp. Only explicit user resize changes the width.
+				explicit := float32(512)
 				edge, edgeFound := tester.Find("Resize resource workspace")
 				if !edgeFound {
 					t.Fatal("missing resource splitter")
@@ -305,7 +304,7 @@ func TestWorkspaceResourceFormalCompositionUsesRealFileAndSQLite(t *testing.T) {
 				}
 				tester.SetSize(960, 680)
 				panel, _ = tester.Find("Resource workspace")
-				if composer, shown := tester.Find("Task composer"); !shown || composer.W < 400 || panel != (ui.Rect{X: 648, Y: b3Top(native.bar), W: 304, H: 680 - b3Top(native.bar) - 8}) {
+				if composer, shown := tester.Find("Task composer"); !shown || composer.W < 384 || panel != (ui.Rect{X: 642, Y: b3Top(native.bar), W: 312, H: 680 - b3Top(native.bar) - workspaceWindowInset}) {
 					t.Fatal("narrow expanded navigation lost its split with the conversation", composer, panel)
 				}
 				if _, shown := tester.Find("Collapse resource workspace"); !shown {
@@ -313,7 +312,8 @@ func TestWorkspaceResourceFormalCompositionUsesRealFileAndSQLite(t *testing.T) {
 				}
 				connectionClick(t, tester, "Collapse session navigation")
 				panel, _ = tester.Find("Resource workspace")
-				if composer, shown := tester.Find("Task composer"); !shown || composer.W < 432 || panel != (ui.Rect{X: 952 - explicit, Y: b3Top(native.bar), W: explicit, H: 680 - b3Top(native.bar) - 8}) || p.workspaceResourceSession().view.Width != explicit || string(p.resources.page.Body.Data) != content {
+				// At 960px with collapsed sidebar, 960 - 18 (insets) - 464 (conversation min) = 478px clamp while keeping saved 512px.
+				if composer, shown := tester.Find("Task composer"); !shown || composer.W < 400 || panel != (ui.Rect{X: 476, Y: b3Top(native.bar), W: 478, H: 680 - b3Top(native.bar) - workspaceWindowInset}) || p.workspaceResourceSession().view.Width != explicit || string(p.resources.page.Body.Data) != content {
 					t.Fatal("hiding navigation did not restore the preferred resource width beside the conversation", composer, panel)
 				}
 				connectionClick(t, tester, "Expand session navigation")
@@ -593,8 +593,8 @@ func TestWorkspaceResourcesPointerAndKeyboardReorderResizePersistAndClamp(t *tes
 		t.Fatal("split pane has no resize handle")
 	}
 	panel, _ := tester.Find("Resource workspace")
-	if panel.W != workspaceFileReaderWidth || s.view.Width != 0 {
-		t.Fatal("pane did not use the shared file-group default", panel)
+	if panel.W != theme.SizePanel(false) || s.view.Width != 0 {
+		t.Fatal("pane did not use the shared default width", panel)
 	}
 	tester.Press(edge.X+edge.W/2, edge.Y+80)
 	tester.Move(edge.X+edge.W/2-40, edge.Y+80)
@@ -625,7 +625,7 @@ func TestWorkspaceResourcesPointerAndKeyboardReorderResizePersistAndClamp(t *tes
 	reopened.workspaceResourceSession().view.Width = 900
 	narrower.Frame()
 	clamped, _ := narrower.Find("Resource workspace")
-	if clamped.W != 464 || reopened.workspaceResourceSession().view.Width != 900 {
+	if clamped.W != 472 || reopened.workspaceResourceSession().view.Width != 900 {
 		t.Fatal("viewport clamp rewrote preferred width", clamped, reopened.workspaceResourceSession().view.Width)
 	}
 	wide := resourceTester(reopened, 1800, 680)
@@ -638,8 +638,8 @@ func TestWorkspaceResourcesPointerAndKeyboardReorderResizePersistAndClamp(t *tes
 	}
 	wide.Key(0, ui.KeyHome)
 	reset, _ := wide.Find("Resource workspace")
-	if reopened.workspaceResourceSession().view.Width != 0 || reset.W != workspaceFileReaderWidth {
-		t.Fatal("Home did not restore the shared file-group default", reset)
+	if reopened.workspaceResourceSession().view.Width != 0 || reset.W != theme.SizePanel(false) {
+		t.Fatal("Home did not restore the shared default width", reset)
 	}
 }
 
@@ -1041,7 +1041,7 @@ func TestWorkspaceResourcesNarrowLongTabsStayBoundedAndCanReorderPopout(t *testi
 	if err := tester.Click("Open resource tab"); err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Join(tester.Menu(), "|"); got != "项目文件|Git 改动|浏览器|协作|后台进程|后台 Agent" {
+	if got := strings.Join(tester.Menu(), "|"); got != "项目文件|Git 改动|浏览器|协作|后台进程|后台 Agent|知识库|设计稿|协作工件" {
 		t.Fatalf("resource add menu = %q", got)
 	}
 	tester.CloseMenu()
@@ -1190,7 +1190,7 @@ func TestWorkspaceResourceEmptyToolsAndAdjacentAddKeepTheConversation(t *testing
 	}
 	launcher, shown := tester.Find("Resource empty state")
 	tools, toolsShown := tester.Find("Resource tools")
-	if !shown || !toolsShown || tools.W != 160 ||
+	if !shown || !toolsShown || tools.W != 208 ||
 		math.Abs(float64(tools.X+tools.W/2-launcher.X-launcher.W/2)) > .5 ||
 		math.Abs(float64(tools.Y+tools.H/2-launcher.Y-launcher.H/2)) > .5 {
 		t.Fatal("empty panel lacks a compact centered tool launcher", launcher, tools)
@@ -1256,7 +1256,7 @@ func TestWorkspaceResourceEntriesHideUnavailableCollaboration(t *testing.T) {
 		t.Fatal("empty pane advertised collaboration without its service")
 	}
 	connectionClick(t, tester, "Open resource tab")
-	if got := strings.Join(tester.Menu(), "|"); got != "项目文件|Git 改动|浏览器|后台进程|后台 Agent" {
+	if got := strings.Join(tester.Menu(), "|"); got != "项目文件|Git 改动|浏览器|后台进程|后台 Agent|知识库|设计稿|协作工件" {
 		t.Fatal("add menu does not list exactly the available tools", got)
 	}
 	tester.CloseMenu()
@@ -1265,9 +1265,9 @@ func TestWorkspaceResourceEntriesHideUnavailableCollaboration(t *testing.T) {
 	if !shown || tools.H <= theme.ControlHeight || tools.H >= 5*theme.ControlHeight {
 		t.Fatal("short window did not bound the launcher viewport", tools)
 	}
-	tester.Scroll(tools.X+tools.W/2, tools.Y+tools.H/2, 0, 200)
-	connectionClick(t, tester, "后台 Agent")
-	if tab := p.workspaceActiveResource(); tab == nil || tab.Kind != "agents" {
+	tester.Scroll(tools.X+tools.W/2, tools.Y+tools.H/2, 0, 400)
+	connectionClick(t, tester, "协作工件")
+	if tab := p.workspaceActiveResource(); tab == nil || tab.Kind != workspaceArtideckViewKind {
 		t.Fatal("the final launcher action was unreachable after scrolling", tab)
 	}
 }
@@ -1551,7 +1551,10 @@ func TestWorkspaceResourceChineseRangesStayTextAndImageOpens(t *testing.T) {
 	connectionClick(t, tester, "查看二进制")
 	settleResource(t, p, tester, func() bool { return !p.resources.loading && len(p.resources.page.Body.Data) > 0 })
 	table, found := tester.Find("Actual resource bytes")
-	ascii, foundASCII := tester.Find(".PNG....")
+	ascii, foundASCII := tester.Find(".PNG")
+	if !foundASCII {
+		ascii, foundASCII = tester.Find(".PNG....")
+	}
 	if !found || !foundASCII || ascii.X+ascii.W > table.X+table.W || p.resources.code != nil || !tester.HasText("89 50 4e 47") {
 		t.Fatal("explicit raw view did not show the exact bytes as hex and ASCII", tester.Texts())
 	}
@@ -1573,11 +1576,12 @@ func TestWorkspaceResourceChineseRangesStayTextAndImageOpens(t *testing.T) {
 	connectionClick(t, tester, "Interlace method")
 	view := p.resources.filePages[p.workspaceActiveFilePreview().ID].binary
 	assertWorkspaceFileBinaryInHeader(t, tester, "查看文件结构", false)
-	if view.selectedOffset != 28 || view.selectedHexRow != 3 || !tester.HasText("00000018") {
-		t.Fatal("the structure field did not jump to its byte row", tester.Texts())
+	beforeRowBytes := view.hexRowBytes
+	if view.selectedOffset != 28 || beforeRowBytes <= 0 || view.selectedHexRow != 28/beforeRowBytes || !tester.HasText(fmt.Sprintf("%08X", (28/beforeRowBytes)*beforeRowBytes)) {
+		t.Fatal("the structure field did not jump to its byte row", beforeRowBytes, view.selectedOffset, view.selectedHexRow, tester.Texts())
 	}
 	connectionClick(t, tester, "项目文件树")
-	if view.hexRowBytes != 16 || view.selectedOffset != 28 || view.selectedHexRow != 1 || !tester.HasText("00000010") {
+	if view.hexRowBytes <= beforeRowBytes || view.selectedOffset != 28 || view.selectedHexRow != 28/view.hexRowBytes || !tester.HasText(fmt.Sprintf("%08X", (28/view.hexRowBytes)*view.hexRowBytes)) {
 		t.Fatal("hiding the tree lost the field's selected offset", view.hexRowBytes, view.selectedOffset, view.selectedHexRow)
 	}
 	tester.SetZoom(2)

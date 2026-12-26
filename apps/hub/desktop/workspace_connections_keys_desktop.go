@@ -331,7 +331,11 @@ func (p *NativePage) buildConnectionTestBlock(c *ui.Context, busy bool) {
 	if status.when != "" {
 		detail = append(detail, status.when)
 	}
-	ui.Row(c).Label("Connection test result").FillWidth().Padding(12).Gap(12).Radius(8).Background(workspacePalette(c).subtle).AlignItems(ui.Center).Children(func() {
+	resultBorder := t.Border.Alpha(.55)
+	ui.Row(c).Label("Connection test result").FillWidth().Padding(10, 12).Gap(12).Radius(8).Background(workspacePalette(c).subtle).AlignItems(ui.Center).
+		DrawOver(func(painter *ui.Painter, r ui.Rect) {
+			painter.Stroke(r, resultBorder, 8, 1)
+		}).Children(func() {
 		ui.Icon(c, workspaceIcon(status.icon)).Size(workspaceIconSize, workspaceIconSize).Shrink(0).TextColor(status.color).AlignSelf(ui.Start)
 		ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
 			ui.Text(c, status.text).Role(ui.RoleStatus).FontSize(workspaceFontBody).FontWeight(600).LineHeight(1.5).Wrap()

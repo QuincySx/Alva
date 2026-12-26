@@ -8,9 +8,6 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
-
-	"github.com/QuincySx/Alva/sdk/agent/security"
-	"github.com/QuincySx/Alva/sdk/kernel/abi"
 )
 
 func TestReadBytesReturnsExactRangesAcrossTextLookingPages(t *testing.T) {
@@ -120,7 +117,7 @@ func TestBrowserRejectsAFileReplacedBeforeFinalValidation(t *testing.T) {
 			}
 			guard := browser.guard
 			checks := 0
-			browser.guard, err = security.NewGuard(browser.directory, nil, security.PathResolverFunc(func(ctx context.Context, name string, access abi.Access) (string, error) {
+			browser.guard = PathGuardFunc(func(ctx context.Context, name string) (string, error) {
 				checks++
 				if checks == 2 {
 					if err := os.Rename(path, path+".old"); err != nil {
@@ -128,11 +125,8 @@ func TestBrowserRejectsAFileReplacedBeforeFinalValidation(t *testing.T) {
 					}
 					writeReadFixture(t, path, "after!", stamp)
 				}
-				return guard.CheckPath(ctx, name, access)
-			}), nil)
-			if err != nil {
-				t.Fatal(err)
-			}
+				return guard.CheckRead(ctx, name)
+			})
 			var page Page
 			switch {
 			case tc.pin:

@@ -301,10 +301,18 @@ func (p *NativePage) buildWorkspaceModelDefaults(c *ui.Context) {
 	props.Header = func() {
 		ui.Column(c).FillWidth().Shrink(0).Gap(8).Children(func() {
 			ui.Text(c, v.target.ModelID).FontSize(workspaceFontHeading).FontWeight(600).LineHeight(1.5).SingleLine().FillWidth()
-			ui.Row(c.Key("scope")).FillWidth().Gap(8).Children(func() {
-				for _, scope := range []string{"当前会话", "模型默认"} {
-					label := "Model options scope: " + scope
-					workspaceControlButton(c, scope, scope, "secondary", s.saving || scope == "当前会话" && v.sessionID == "").Label(label).Checked(v.scope == scope).OnClick(func() { p.openWorkspaceModelOptionScope(v.target, scope) })
+			scopes := []string{"当前会话", "模型默认"}
+			selected := 0
+			if v.scope == "模型默认" {
+				selected = 1
+			}
+			kit.Segmented(c, &selected, scopes, kit.SegmentedProps{
+				Key:      "scope",
+				Label:    "Model options scope",
+				Disabled: []bool{s.saving || v.sessionID == "", s.saving},
+			}).OnChange(func() {
+				if selected >= 0 && selected < len(scopes) {
+					p.openWorkspaceModelOptionScope(v.target, scopes[selected])
 				}
 			})
 		})

@@ -37,7 +37,8 @@ type stubEngine struct {
 	// cut cannot be reached, before it emits anything.
 	unreachable bool
 	// checkErr is what CheckFork answers (the engine's own reachability check).
-	checkErr error
+	checkErr     error
+	interjectErr error
 }
 
 func (s *stubEngine) CheckFork(context.Context, engine.ForkPoint) error {
@@ -58,6 +59,9 @@ func (s *stubEngine) Interject(_ context.Context, id string, in engine.Interject
 	defer s.mu.Unlock()
 	if !s.active[id] {
 		return engine.ErrSessionNotFound
+	}
+	if s.interjectErr != nil {
+		return s.interjectErr
 	}
 	s.pending = append(s.pending, in)
 	return nil
@@ -557,4 +561,92 @@ func TestEditAcceptsAnOrdinaryLongPrompt(t *testing.T) {
 	<-stub.started
 	stub.gate <- struct{}{}
 	settled(t, s, c.ID)
+}
+
+func TestEditQueuedIfMatchAndDispatchDetectsStaleText(t *testing.T) {
+	t.Parallel()
+	stub := &stubEngine{caps: engine.Capabilities{Resume: true, Cancel: true}, started: make(chan string, 8), gate: make(chan struct{}, 8)}
+	s, c := queueFixture(t, stub)
+	ctx := t.Context()
+	if _, err := s.Turns.Send(ctx, c.ID, "first", nil); err != nil {
+		t.Fatal(err)
+	}
+	waitPrompt(t, stub, "first")
+	item, err := s.Turns.Queue(ctx, c.ID, "v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.Turns.EditQueuedIfMatch(ctx, c.ID, item.ID, "v1", "v2"); err != nil {
+		t.Fatalf("EditQueuedIfMatch matching text failed: %v", err)
+	}
+	if _, err = s.Turns.EditQueuedIfMatch(ctx, c.ID, item.ID, "v1", "stale"); !errors.Is(err, ErrPendingConflict) {
+		t.Fatalf("expected ErrPendingConflict for stale expected text, got %v", err)
+	}
+	// Dispatch with stale item snapshot must refuse instead of sending old text.
+	if _, err = s.Turns.dispatch(ctx, c.ID, item); !errors.Is(err, ErrPendingConflict) {
+		t.Fatalf("expected ErrPendingConflict for stale dispatch snapshot, got %v", err)
+	}
+	stub.gate <- struct{}{}
+	waitPrompt(t, stub, "v2")
+	stub.gate <- struct{}{}
+	settled(t, s, c.ID)
+}
+
+type testUncertainErr struct{}
+
+func (testUncertainErr) Error() string           { return "uncertain steer timeout" }
+func (testUncertainErr) InterjectUncertain() bool { return true }
+
+func TestInterjectUncertainDoesNotRequeue(t *testing.T) {
+	t.Parallel()
+	base := &stubEngine{caps: engine.Capabilities{Resume: true, Cancel: true, Interjection: true}, started: make(chan string, 4), gate: make(chan struct{}, 4), outcome: engine.Succeeded, interjectErr: testUncertainErr{}}
+	s, c := queueFixture(t, base)
+	ctx := t.Context()
+	start, err := s.Turns.Send(ctx, c.ID, "first", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitPrompt(t, base, "first")
+	res, err := s.Turns.Interject(ctx, c.ID, start.ExecutionID, "maybe-dup")
+	if err == nil || res.Mode != InterjectUncertain {
+		t.Fatalf("expected InterjectUncertain error result, got res=%+v err=%v", res, err)
+	}
+	items, err := s.Turns.Queued(ctx, c.ID)
+	if err != nil || len(items) != 1 || items[0].State != hub.PendingUncertain {
+		t.Fatalf("expected PendingUncertain row (never auto-requeued), got %+v err=%v", items, err)
+	}
+	base.gate <- struct{}{}
+	settled(t, s, c.ID)
+	// After turn finishes, uncertain input MUST remain un-dispatched.
+	items, err = s.Turns.Queued(ctx, c.ID)
+	if err != nil || len(items) != 1 || items[0].State != hub.PendingUncertain {
+		t.Fatalf("uncertain input should not auto-drain after turn: %+v err=%v", items, err)
+	}
+}
+
+func TestQueueRoutePinBlocksAutoDrainAfterSwitch(t *testing.T) {
+	t.Parallel()
+	stub := &stubEngine{caps: engine.Capabilities{Resume: true, Cancel: true}, started: make(chan string, 4), gate: make(chan struct{}, 4), outcome: engine.Failed}
+	s, c := queueFixture(t, stub)
+	ctx := t.Context()
+	if _, err := s.Turns.Send(ctx, c.ID, "first", nil); err != nil {
+		t.Fatal(err)
+	}
+	waitPrompt(t, stub, "first")
+	stub.gate <- struct{}{}
+	settled(t, s, c.ID)
+	// Queue stays paused because the latest Turn failed.
+	item, err := s.Turns.Queue(ctx, c.ID, "pinned-msg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := s.DefaultTarget
+	other.ModelID = "other-model"
+	s.Targets = append(s.Targets, other)
+	if _, err := s.Store.Switch(ctx, c.ID, other, "switch model"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Turns.SendQueued(ctx, c.ID, item.ID); !errors.Is(err, ErrPendingRouteChanged) {
+		t.Fatalf("expected ErrPendingRouteChanged after route switch, got %v", err)
+	}
 }

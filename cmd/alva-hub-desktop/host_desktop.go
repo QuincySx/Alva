@@ -23,6 +23,7 @@ import (
 	"github.com/QuincySx/Alva/apps/hub/desktopapi"
 	"github.com/QuincySx/Alva/apps/hub/workbench"
 	"github.com/QuincySx/Alva/apps/hub/workbench/guishare"
+	"github.com/QuincySx/Alva/apps/hub/workbench/guishare/hubadapter"
 	"github.com/QuincySx/Alva/apps/hub/workbench/relay"
 	"github.com/QuincySx/Alva/harness/coding"
 	"github.com/QuincySx/Alva/integration/llm/provider"
@@ -62,7 +63,7 @@ type hostDeps struct {
 func defaultHostDeps() hostDeps {
 	return hostDeps{
 		newHubCore: func(dir string) (string, error) {
-			core, err := workbench.NewHubCore(dir)
+			core, err := NewHubCore(dir)
 			if err != nil {
 				return "", err
 			}
@@ -228,7 +229,7 @@ func hostOpener(path string, deps hostDeps) func(context.Context, []byte) (*desk
 			return nil, e
 		}
 		c := desktopapi.Local(app.Service)
-		invites := &guishare.Manager{Owner: ctx, Service: app.Service, Commands: app.RemoteCommands(), Config: p.Share}
+		invites := &guishare.Manager{Owner: ctx, Service: hubadapter.Wrap(app.Service), Commands: app.RemoteCommands(), Config: p.Share}
 		c.Invitations = invites
 		c.Presentation = desktopapi.PresentationSource(c)
 		ok = true
@@ -269,7 +270,7 @@ type hosted struct {
 	closed bool
 	attach func(context.Context) (*desktopapi.Lease, error)
 	lease  *desktopapi.Lease
-	core   *workbench.HubCore
+	core   *HubCore
 	lock   *os.File
 }
 
@@ -334,9 +335,9 @@ func startHost(ctx context.Context, p hostProfile, lost func(error)) (*hosted, e
 	return launchHost(ctx, p, exe, lost)
 }
 func launchHost(ctx context.Context, p hostProfile, exe string, lost func(error)) (*hosted, error) {
-	return launchHostWith(ctx, p, exe, lost, workbench.NewHubCore)
+	return launchHostWith(ctx, p, exe, lost, NewHubCore)
 }
-func launchHostWith(ctx context.Context, p hostProfile, exe string, lost func(error), newHubCore func(string) (*workbench.HubCore, error)) (*hosted, error) {
+func launchHostWith(ctx context.Context, p hostProfile, exe string, lost func(error), newHubCore func(string) (*HubCore, error)) (*hosted, error) {
 	dir, err := privatefs.EnsureDir(p.Directory)
 	if err != nil {
 		return nil, err

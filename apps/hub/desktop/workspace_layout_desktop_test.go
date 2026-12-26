@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/apps/ui/kit/theme"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -48,7 +49,7 @@ func TestWorkspaceSidebarPointerKeyboardLimitsAndRestore(t *testing.T) {
 	tester.SetSize(740, 850)
 	sidebar, _ := tester.Find("Session navigation")
 	composer, _ := tester.Find("Task composer")
-	if sidebar.W != 236 || p.layout.sidebarWidth != preferred || p.layout.changed != version || composer.W < workspaceConversationMinWidth {
+	if sidebar.W != 242 || p.layout.sidebarWidth != preferred || p.layout.changed != version || composer.W < workspaceConversationMinWidth {
 		t.Fatal("viewport clamp lost the user's width or usable composer", sidebar, composer, p.layout)
 	}
 	tester.SetSize(1600, 850)
@@ -106,13 +107,13 @@ func TestWorkspaceLayoutSplitUsesVisibleNavigationAndKeepsResourceReturn(t *test
 		wantComposer                    float32
 		collapsed                       bool
 	}{
-		{960, 0, 192, 304, 400, false},
-		{1000, 0, 192, 320, 424, false},
-		{1000, 0, 0, 512, 432, true},
-		{1240, 0, 220, 524, 432, false},
-		{1240, 432, 424, 320, 432, false},
-		{1284, 432, 432, 356, 432, false},
-		{1600, 432, 432, 672, 432, false},
+		{960, 0, 192, 312, 384, false},
+		{1000, 0, 192, 320, 408, false},
+		{1000, 0, 0, 518, 416, true},
+		{1240, 0, 220, 532, 416, false},
+		{1240, 432, 432, 320, 416, false},
+		{1284, 432, 432, 364, 416, false},
+		{1600, 432, 432, 680, 416, false},
 	} {
 		t.Run(fmt.Sprintf("width=%d/sidebar=%g/collapsed=%v", item.width, item.sidebar, item.collapsed), func(t *testing.T) {
 			p, session := resourcePageFixture(t)
@@ -178,7 +179,7 @@ func TestWorkspaceOpeningFileAndGitKeepsChatAndHeaderActions(t *testing.T) {
 				transcript, transcriptOK := tester.Find("Conversation transcript")
 				composer, composerOK := tester.Find("Task composer")
 				body, bodyOK := tester.Find(resource)
-				if !mainOK || !panelOK || !transcriptOK || !composerOK || !bodyOK || panel.W < 300 || composer.W < 400 ||
+				if !mainOK || !panelOK || !transcriptOK || !composerOK || !bodyOK || panel.W < 300 || composer.W < 384 ||
 					main.X+main.W+workspaceRegionGap != panel.X || transcript.X+transcript.W > panel.X ||
 					body.X < panel.X || body.X+body.W > panel.X+panel.W ||
 					p.model.Draft != "打开资料后继续输入" || p.selected != session.ID || p.pane != "" || p.trace.active {
@@ -247,7 +248,7 @@ func TestWorkspaceResourceSplitterDragAndViewportClampPreserveWidth(t *testing.T
 	version := s.changed
 	tester.SetSize(960, 680)
 	panel, _ = tester.Find("Resource workspace")
-	if panel.W != 304 || s.view.Width != 496 || s.changed != version {
+	if panel.W != 312 || s.view.Width != 496 || s.changed != version {
 		t.Fatal("temporary compact geometry overwrote the saved preference", panel, s.view.Width, s.changed)
 	}
 	tester.SetSize(1600, 850)
@@ -265,13 +266,13 @@ func TestWorkspaceResourceSplitterDragAndViewportClampPreserveWidth(t *testing.T
 		t.Fatal(err)
 	}
 	panel, _ = tester.Find("Resource workspace")
-	if panel.W != workspaceFileReaderWidth || s.view.Width != 0 {
-		t.Fatal("file tab did not use its wider unsaved default", panel, s.view.Width)
+	if panel.W != theme.SizePanel(false) || s.view.Width != 0 {
+		t.Fatal("opening a file tab must not auto-widen the split", panel, s.view.Width)
 	}
 	p.openWorkspaceResource(hub.WorkspaceTab{Kind: "browser", Title: "浏览器", BranchID: session.ActiveBranchID})
 	tester.Frame()
 	panel, _ = tester.Find("Resource workspace")
-	if panel.W != workspaceFileReaderWidth || s.view.Width != 0 {
+	if panel.W != theme.SizePanel(false) || s.view.Width != 0 {
 		t.Fatal("switching away from an open file tab changed the split", panel, s.view.Width)
 	}
 	connectionClick(t, tester, "Select resource 项目文件")
@@ -280,9 +281,81 @@ func TestWorkspaceResourceSplitterDragAndViewportClampPreserveWidth(t *testing.T
 	}
 	connectionClick(t, tester, "Close resource 项目文件")
 	panel, _ = tester.Find("Resource workspace")
-	if panel.W != 432 || s.view.Width != 0 {
-		t.Fatal("closing the last file tab did not restore the ordinary tool split", panel, s.view.Width)
+	if panel.W != theme.SizePanel(false) || s.view.Width != 0 {
+		t.Fatal("closing the last file tab changed the split", panel, s.view.Width)
 	}
+}
+
+func TestWorkspaceResourceMenuAndFeatureSwitchesPreserveExactBounds(t *testing.T) {
+	p, _ := resourcePageFixture(t)
+	tester := ui.NewTester(workspaceStaticView(p), 1440, 900)
+	settleResource(t, p, tester, func() bool { return p.workspaceResourceSession().loaded })
+
+	// Open the right-hand empty launcher menu: default width stays at 432px and
+	// never stretches beyond the 1440px viewport.
+	connectionClick(t, tester, "Open resource workspace")
+	s := p.workspaceResourceSession()
+	basePanel, okPanel := tester.Find("Resource workspace")
+	baseMain, okMain := tester.Find("Workspace main surface")
+	baseEdge, okEdge := tester.Find("Resize resource workspace")
+	if !okPanel || !okMain || !okEdge || basePanel.W != theme.SizePanel(false) || basePanel.X+basePanel.W > 1440 || s.view.Width != 0 {
+		t.Fatalf("launcher opened with unexpected geometry: panel=%v main=%v edge=%v width=%v", basePanel, baseMain, baseEdge, s.view.Width)
+	}
+
+	assertUnchanged := func(step string, wantPanel, wantMain, wantEdge ui.Rect, wantSaved float32) {
+		t.Helper()
+		panel, okP := tester.Find("Resource workspace")
+		main, okM := tester.Find("Workspace main surface")
+		edge, okE := tester.Find("Resize resource workspace")
+		if !okP || !okM || !okE || panel != wantPanel || main != wantMain || edge != wantEdge || s.view.Width != wantSaved {
+			t.Fatalf("%s changed layout: panel=%v (want %v) main=%v (want %v) edge=%v (want %v) savedWidth=%v (want %v)",
+				step, panel, wantPanel, main, wantMain, edge, wantEdge, s.view.Width, wantSaved)
+		}
+	}
+
+	// Selecting features from the launcher / + menu must NEVER auto-resize the pane or window.
+	connectionClick(t, tester, "项目文件")
+	tester.Frame()
+	assertUnchanged("launcher -> 项目文件", basePanel, baseMain, baseEdge, 0)
+
+	for _, title := range []string{"Git 改动", "浏览器", "协作", "后台进程", "后台 Agent"} {
+		connectionClick(t, tester, "Open resource tab")
+		if err := tester.ChooseMenuItem(title); err != nil {
+			t.Fatalf("choose %s: %v", title, err)
+		}
+		tester.Frame()
+		assertUnchanged("menu -> "+title, basePanel, baseMain, baseEdge, 0)
+	}
+
+	// Switching back across opened feature tabs keeps identical bounds.
+	for _, tab := range append([]hub.WorkspaceTab(nil), s.view.Tabs...) {
+		p.activateWorkspaceResource(tab.ID)
+		tester.Frame()
+		assertUnchanged("tab -> "+tab.Title, basePanel, baseMain, baseEdge, 0)
+	}
+
+	// Only explicit user dragging changes the split width, and subsequent
+	// feature switches/closures strictly preserve that user-chosen width.
+	x, y := baseEdge.X+baseEdge.W/2, baseEdge.Y+200
+	tester.Press(x, y)
+	tester.Move(x-108, y)
+	tester.Release(x-108, y)
+	tester.Frame()
+	customPanel, _ := tester.Find("Resource workspace")
+	customMain, _ := tester.Find("Workspace main surface")
+	customEdge, _ := tester.Find("Resize resource workspace")
+	wantCustom := theme.SizePanel(false) + 108
+	if customPanel.W != wantCustom || s.view.Width != wantCustom {
+		t.Fatalf("user drag failed: panel=%v saved=%v want=%v", customPanel, s.view.Width, wantCustom)
+	}
+	for _, tab := range append([]hub.WorkspaceTab(nil), s.view.Tabs...) {
+		p.activateWorkspaceResource(tab.ID)
+		tester.Frame()
+		assertUnchanged("custom tab -> "+tab.Title, customPanel, customMain, customEdge, wantCustom)
+	}
+	p.closeWorkspaceResource(s.view.Tabs[0].ID)
+	tester.Frame()
+	assertUnchanged("close first tab at custom width", customPanel, customMain, customEdge, wantCustom)
 }
 
 func TestWorkspaceSidebarSettingsReturnRetainsLayoutAndDraft(t *testing.T) {

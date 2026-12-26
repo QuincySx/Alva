@@ -3,11 +3,53 @@ package product
 import (
 	"context"
 	"errors"
+	"sync"
 	"time"
 
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/integration/engine"
 )
+
+// ErrPendingConflict reports that a queued message changed before an edit or dispatch completed.
+var ErrPendingConflict = errors.New("queued input changed; reload before editing")
+
+// ErrPendingRouteChanged reports that the session's route or connection
+// authorization changed after a message was queued.
+var ErrPendingRouteChanged = errors.New("queued input route or authorization changed")
+
+type pendingRoutePinStore interface {
+	PinPendingRoute(ctx context.Context, sessionID, inputID, routeKey, authFingerprint string) error
+	PendingRoutePin(ctx context.Context, sessionID, inputID string) (routeKey, authFingerprint string, ok bool, err error)
+}
+
+type pendingUncertainStore interface {
+	MarkPendingUncertain(ctx context.Context, id, inputID, reason string) error
+}
+
+func isInterjectUncertain(err error) bool {
+	var u interface{ InterjectUncertain() bool }
+	return errors.As(err, &u) && u.InterjectUncertain()
+}
+
+var queueEditLocks struct {
+	mu sync.Mutex
+	by map[string]*sync.Mutex
+}
+
+func lockSessionQueue(sessionID string) func() {
+	queueEditLocks.mu.Lock()
+	if queueEditLocks.by == nil {
+		queueEditLocks.by = make(map[string]*sync.Mutex)
+	}
+	m, ok := queueEditLocks.by[sessionID]
+	if !ok {
+		m = &sync.Mutex{}
+		queueEditLocks.by[sessionID] = m
+	}
+	queueEditLocks.mu.Unlock()
+	m.Lock()
+	return m.Unlock
+}
 
 // InterjectMode says what became of an interjection.
 type InterjectMode string
@@ -18,6 +60,8 @@ const (
 	InterjectSent InterjectMode = "sent"
 	// InterjectQueued: the engine cannot take it now; it waits in the queue.
 	InterjectQueued InterjectMode = "queued"
+	// InterjectUncertain: the steer timed out after transmission; it is never auto-requeued.
+	InterjectUncertain InterjectMode = "uncertain"
 )
 
 // InterjectResult is the outcome of Interject.
@@ -67,10 +111,48 @@ func (t *TurnService) EngineCapabilities(engineID string) TurnCapabilities {
 // nothing to wait for, so the head starts at once; one that is paused (the last
 // Turn failed or was stopped, or older messages already wait) keeps the message
 // queued until the user resumes it with SendQueued.
+func (t *TurnService) capturePendingPin(ctx context.Context, id string) (routeKey, authFP string, ok bool, err error) {
+	detail, err := t.service.Store.Detail(ctx, id)
+	if err != nil {
+		return "", "", false, err
+	}
+	branch, err := ActiveBranch(detail)
+	if err != nil {
+		return "", "", false, err
+	}
+	routeKey = hub.RouteKey(branch.Target)
+	if t.service.Connections != nil && IsConnectionTarget(branch.Target) {
+		authFP, err = t.service.Connections.AuthorizationFingerprint(ctx, branch.Target)
+		if err != nil {
+			return "", "", false, err
+		}
+	}
+	return routeKey, authFP, true, nil
+}
+
 func (t *TurnService) Queue(ctx context.Context, id, text string) (hub.PendingInput, error) {
+	pinner, hasPinner := t.service.Store.(pendingRoutePinStore)
+	var (
+		pinRoute  string
+		pinAuthFP string
+		pinned    bool
+	)
+	if hasPinner {
+		var pinErr error
+		pinRoute, pinAuthFP, pinned, pinErr = t.capturePendingPin(ctx, id)
+		if pinErr != nil {
+			return hub.PendingInput{}, pinErr
+		}
+	}
 	item, err := t.service.Store.QueueInput(ctx, id, text, hub.PendingQueued)
 	if err != nil {
 		return item, err
+	}
+	if hasPinner && pinned {
+		if pinErr := pinner.PinPendingRoute(ctx, id, item.ID, pinRoute, pinAuthFP); pinErr != nil {
+			_ = t.service.Store.CancelPendingInput(context.WithoutCancel(ctx), id, item.ID)
+			return hub.PendingInput{}, pinErr
+		}
 	}
 	if _, active := t.service.Runtime.ActiveExecution(id); active {
 		return item, nil
@@ -95,8 +177,40 @@ func (t *TurnService) Queued(ctx context.Context, id string) ([]hub.PendingInput
 	return t.service.Store.PendingInputs(ctx, id)
 }
 
-// EditQueued replaces a still-queued message's text.
+// EditQueued replaces a still-queued message's text, serialized with in-process
+// queue dispatch for the same session to avoid lost updates.
 func (t *TurnService) EditQueued(ctx context.Context, id, inputID, text string) (hub.PendingInput, error) {
+	unlock := lockSessionQueue(id)
+	defer unlock()
+	return t.service.Store.EditPendingInput(ctx, id, inputID, text)
+}
+
+// EditQueuedIfMatch replaces a still-queued message's text only if its current
+// stored text still equals expectedText; otherwise returns ErrPendingConflict.
+func (t *TurnService) EditQueuedIfMatch(ctx context.Context, id, inputID, expectedText, text string) (hub.PendingInput, error) {
+	unlock := lockSessionQueue(id)
+	defer unlock()
+	items, err := t.service.Store.PendingInputs(ctx, id)
+	if err != nil {
+		return hub.PendingInput{}, err
+	}
+	found := false
+	for _, it := range items {
+		if it.ID != inputID {
+			continue
+		}
+		found = true
+		if it.State != hub.PendingQueued {
+			return hub.PendingInput{}, hub.ErrPendingGone
+		}
+		if it.Text != expectedText {
+			return hub.PendingInput{}, ErrPendingConflict
+		}
+		break
+	}
+	if !found {
+		return hub.PendingInput{}, hub.ErrPendingGone
+	}
 	return t.service.Store.EditPendingInput(ctx, id, inputID, text)
 }
 
@@ -130,8 +244,62 @@ func (t *TurnService) SendQueued(ctx context.Context, id, inputID string) (TurnS
 }
 
 // dispatch admits one queued message as an ordinary Turn. The message leaves
-// the queue in the admission transaction.
+// the queue in the admission transaction. It re-reads the queued row under the
+// per-session queue lock so a concurrent EditQueued cannot lose its update.
 func (t *TurnService) dispatch(ctx context.Context, id string, item hub.PendingInput) (TurnStart, error) {
+	unlock := lockSessionQueue(id)
+	defer unlock()
+	items, err := t.service.Store.PendingInputs(ctx, id)
+	if err != nil {
+		return TurnStart{}, err
+	}
+	found := false
+	for _, cur := range items {
+		if cur.ID != item.ID {
+			continue
+		}
+		if cur.State != hub.PendingQueued && cur.State != hub.PendingUncertain {
+			return TurnStart{}, hub.ErrPendingGone
+		}
+		if cur.Text != item.Text {
+			return TurnStart{}, ErrPendingConflict
+		}
+		found = true
+		break
+	}
+	if !found {
+		return TurnStart{}, hub.ErrPendingGone
+	}
+	if pinner, ok := t.service.Store.(pendingRoutePinStore); ok {
+		pinRoute, pinAuthFP, pinned, pErr := pinner.PendingRoutePin(ctx, id, item.ID)
+		if pErr != nil {
+			return TurnStart{}, pErr
+		}
+		if pinned && pinRoute != "" {
+			detail, dErr := t.service.Store.Detail(ctx, id)
+			if dErr != nil {
+				return TurnStart{}, dErr
+			}
+			branch, bErr := ActiveBranch(detail)
+			if bErr != nil {
+				return TurnStart{}, bErr
+			}
+			currentRoute := hub.RouteKey(branch.Target)
+			currentAuthFP := ""
+			if pinAuthFP != "" && t.service.Connections != nil && IsConnectionTarget(branch.Target) {
+				var fpErr error
+				currentAuthFP, fpErr = t.service.Connections.AuthorizationFingerprint(ctx, branch.Target)
+				if fpErr != nil {
+					_ = t.service.Store.NotePendingError(ctx, id, item.ID, "连接授权校验失败，已暂停自动发送")
+					return TurnStart{}, errors.Join(ErrPendingRouteChanged, fpErr)
+				}
+			}
+			if currentRoute != pinRoute || (pinAuthFP != "" && currentAuthFP != pinAuthFP) {
+				_ = t.service.Store.NotePendingError(ctx, id, item.ID, "会话模型或连接授权已变更，已暂停自动发送")
+				return TurnStart{}, ErrPendingRouteChanged
+			}
+		}
+	}
 	// An uncertain message (it may have reached the model before a crash) goes
 	// the same way as a queued one: the admission transaction deletes it, so a
 	// failed admission keeps its row, its mark and its place.
@@ -164,13 +332,45 @@ func (t *TurnService) Interject(ctx context.Context, id, executionID, text strin
 		}
 		return InterjectResult{Mode: InterjectQueued, Input: item, Notice: notice}, nil
 	}
+	pinner, hasPinner := t.service.Store.(pendingRoutePinStore)
+	var (
+		pinRoute  string
+		pinAuthFP string
+		pinned    bool
+	)
+	if hasPinner {
+		var pinErr error
+		pinRoute, pinAuthFP, pinned, pinErr = t.capturePendingPin(ctx, id)
+		if pinErr != nil {
+			return InterjectResult{}, pinErr
+		}
+	}
 	item, err := t.service.Store.QueueInput(ctx, id, text, hub.PendingInterjecting)
 	if err != nil {
 		return InterjectResult{}, err
 	}
+	if hasPinner && pinned {
+		if pinErr := pinner.PinPendingRoute(ctx, id, item.ID, pinRoute, pinAuthFP); pinErr != nil {
+			_ = t.service.Store.CancelPendingInput(context.WithoutCancel(ctx), id, item.ID)
+			return InterjectResult{}, pinErr
+		}
+	}
 	err = t.service.Runtime.Interject(ctx, id, identity, engine.Interjection{ID: item.ID, Text: text})
 	if err == nil {
 		return InterjectResult{Mode: InterjectSent, Input: item}, nil
+	}
+	if isInterjectUncertain(err) {
+		const reason = "插话超时，可能已送达模型，不会自动重发"
+		if marker, ok := t.service.Store.(pendingUncertainStore); ok {
+			if markErr := marker.MarkPendingUncertain(context.WithoutCancel(ctx), id, item.ID, reason); markErr != nil {
+				return InterjectResult{}, errors.Join(err, markErr)
+			}
+		} else {
+			_ = t.service.Store.NotePendingError(context.WithoutCancel(ctx), id, item.ID, reason)
+		}
+		item.State = hub.PendingUncertain
+		item.Error = reason
+		return InterjectResult{Mode: InterjectUncertain, Input: item, Notice: reason}, err
 	}
 	if requeueErr := t.service.Store.RequeuePendingInput(context.WithoutCancel(ctx), id, item.ID, "插话未能送达，已转为排队"); requeueErr != nil {
 		return InterjectResult{}, errors.Join(err, requeueErr)

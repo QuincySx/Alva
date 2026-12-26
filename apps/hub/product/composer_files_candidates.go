@@ -11,7 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/QuincySx/Alva/apps/hub"
-	"github.com/QuincySx/Alva/apps/internal/projectpath"
+	"github.com/QuincySx/Alva/apps/internal/projectguard"
 )
 
 type ComposerFileCandidate struct {
@@ -160,7 +160,7 @@ func (s *HubService) SearchComposerFileCandidates(ctx context.Context, scope hub
 		}
 	} else {
 		if workspace != "" {
-			w, guard, root, err := projectpath.Open(workspace)
+			w, guard, root, err := projectguard.Open(workspace)
 			if err != nil {
 				return page, err
 			}

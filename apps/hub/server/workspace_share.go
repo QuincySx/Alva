@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/QuincySx/Alva/apps/hub/workbench/guishare"
+	"github.com/QuincySx/Alva/apps/hub/workbench/guishare/hubadapter"
 )
 
 // Admission is owner-only on the authenticated loopback API. A guest
@@ -57,7 +58,7 @@ func (s *Server) workspaceShare(w http.ResponseWriter, r *http.Request, id strin
 	config.Lifetime = 30 * time.Minute
 	config.AllowInput = ask.Write
 	inv, err := s.invitation.slot.Open(r.Context(), context.Background(), s.done, id, ask.Write, 12*time.Second, func(ctx context.Context, announce func(string) error) error {
-		return guishare.ShareWithStore(ctx, s.service, s.config.Commands, id, config, announce)
+		return guishare.ShareWithStore(ctx, hubadapter.Wrap(s.service), s.config.Commands, id, config, announce)
 	})
 	switch {
 	case err == nil:

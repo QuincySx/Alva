@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/QuincySx/Alva/apps/internal/projectpath"
-	"github.com/QuincySx/Alva/sdk/agent/security"
 )
 
 // RemovedChildren groups removed entries by their immediate parent folder and
@@ -118,10 +117,9 @@ func visibleRemovedPath(relative string) bool {
 	if relative == "." || !projectpath.Valid(relative) {
 		return false
 	}
-	filter := security.SensitivePathFilter{}
 	for remaining := relative; ; {
 		name, rest, hasChild := strings.Cut(remaining, "/")
-		if strings.EqualFold(name, ".git") || filter.IsSensitive(name) || hasChild && skippedDirectory(name) != "" {
+		if strings.EqualFold(name, ".git") || IsSensitivePath(name) || hasChild && skippedDirectory(name) != "" {
 			return false
 		}
 		if !hasChild {

@@ -15,12 +15,12 @@ import (
 func TestWorkspaceWindowOptionsKeepNativeControlsAndWindowEdges(t *testing.T) {
 	for _, platform := range []string{"darwin", "windows", "linux"} {
 		options := workspaceWindowOptions(platform)
-		if options.TitleBarStyle != mygo.TitleBarHidden || options.HideWindowButtons || options.Frameless || options.TitleBarHeight != 40 ||
+		if options.TitleBarStyle != mygo.TitleBarHidden || options.HideWindowButtons || options.Frameless || options.TitleBarHeight != 42 ||
 			options.MinWidth != 960 || options.MinHeight != 680 || options.Width != 1240 || options.Height != 850 {
 			t.Fatal("window no longer keeps system controls, resize edges or existing minimum size", platform, options)
 		}
 		if platform == "darwin" {
-			if options.TrafficLightPosition == nil || *options.TrafficLightPosition != (mygo.Point{X: 16, Y: 13}) {
+			if options.TrafficLightPosition == nil || *options.TrafficLightPosition != (mygo.Point{X: 16, Y: 14}) {
 				t.Fatal("native traffic lights have no explicit symmetric toolbar position", options.TrafficLightPosition)
 			}
 		} else if options.TrafficLightPosition != nil {
@@ -43,7 +43,7 @@ func TestWorkspaceNativeTitleBarFactsKeepOneAlignedShell(t *testing.T) {
 						tester.SetTitleBar(bar)
 						tester.SetDark(dark)
 						top, paperY := b3Top(bar), b3PaperY(bar)
-						mainX := float32(236)
+						mainX := workspaceWindowInset + workspaceSidebarWidth + workspaceRegionGap
 						if collapsed {
 							mainX = workspaceWindowInset
 						}
@@ -66,14 +66,14 @@ func TestWorkspaceNativeTitleBarFactsKeepOneAlignedShell(t *testing.T) {
 							panel.X != b3RightToggleX(float32(width), bar) {
 							t.Fatal("tab or native controls lost their vertical alignment or right clearance", header, title, panel, more)
 						}
-						if bar.Right > 0 && (body.Y < bar.Height || panel.X+panel.W > float32(width)-bar.Right-8) {
+						if bar.Right > 0 && (body.Y < bar.Height || panel.X+panel.W > float32(width)-bar.Right-workspaceWindowInset) {
 							t.Fatal("body or header action overlaps the full native right control band", body, more, bar)
 						}
 						sidebar, sidebarOK := tester.Find("Session navigation")
 						_, splitterOK := tester.Find("Resize session navigation")
 						if collapsed {
 							expand, expandOK := tester.Find("Expand session navigation")
-							if sidebarOK || splitterOK || !expandOK || expand.X != mainX+max(float32(24), bar.Left+8-mainX) || expand.Y+expand.H/2 != header.Y+18 {
+							if sidebarOK || splitterOK || !expandOK || expand.X != mainX+max(3*workspaceRegionGap, bar.Left+workspaceWindowInset-mainX) || expand.Y+expand.H/2 != header.Y+18 {
 								t.Fatal("collapsed navigation left a rail, splitter or unsafe toggle", sidebar, expand)
 							}
 							if err := tester.Click("Expand session navigation"); err != nil {
@@ -82,9 +82,9 @@ func TestWorkspaceNativeTitleBarFactsKeepOneAlignedShell(t *testing.T) {
 						} else {
 							row, rowOK := tester.Find("Sidebar tools")
 							toggle, toggleOK := tester.Find("Collapse session navigation")
-							if !sidebarOK || !splitterOK || sidebar != (ui.Rect{X: 8, Y: paperY, W: 220, H: 850 - paperY - 8}) ||
+							if !sidebarOK || !splitterOK || sidebar != (ui.Rect{X: workspaceWindowInset, Y: paperY, W: 220, H: 850 - paperY - workspaceWindowInset}) ||
 								!rowOK || row.Y != header.Y || row.H != 36 ||
-								!toggleOK || toggle.X != sidebar.X+sidebar.W-workspaceWindowInset-workspaceIconControlSize || toggle.Y+toggle.H/2 != header.Y+18 || bar.Left > 0 && toggle.X < bar.Left+8 {
+								!toggleOK || toggle.X != sidebar.X+sidebar.W-workspaceWindowInset-workspaceIconControlSize || toggle.Y+toggle.H/2 != header.Y+18 || bar.Left > 0 && toggle.X < bar.Left+workspaceWindowInset {
 								t.Fatal("sidebar row does not align or avoid the native left controls", sidebar, row, toggle)
 							}
 							if err := tester.Click("Collapse session navigation"); err != nil {

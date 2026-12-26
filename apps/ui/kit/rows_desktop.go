@@ -223,7 +223,11 @@ func TreeRow(c *ui.Context, label string, p TreeRowProps) ui.Element {
 		case p.Leading != nil:
 			p.Leading()
 		case p.Compact && p.Kind == TreeFolder:
-			Icon(c, chevron, IconProps{Small: true, Tone: glyph, Key: "g"})
+			name := chevron
+			if name == "" {
+				name = icon.Folder
+			}
+			Icon(c, name, IconProps{Small: true, Tone: glyph, Key: "g"})
 		case p.Kind == TreeFolder:
 			Icon(c, icon.Folder, IconProps{Small: true, Tone: glyph, Key: "g"})
 		default:

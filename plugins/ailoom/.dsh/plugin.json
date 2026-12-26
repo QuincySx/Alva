@@ -1,0 +1,10 @@
+{
+  "name": "ailoom",
+  "version": "1.0.0",
+  "description": "Project-scoped Markdown knowledge base (AILoom wiki & repo-local notes).",
+  "skill": "../SKILL.md",
+  "mcp": {
+    "command": "alva-ailoom",
+    "args": ["mcp", "--root", "."]
+  }
+}

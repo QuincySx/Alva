@@ -756,7 +756,7 @@ func (p *NativePage) buildWorkspaceModelPicker(c *ui.Context, anchor ui.Element,
 				}
 				s.list.Key = func(i int) any { return s.rows[s.visible[i]].key }
 				list := ui.List(c.Key("model-list"), &s.list, len(s.visible)).Label("Configured agents and models").
-					FillWidth().Grow(1).MinHeight(0).Gap(modelPickerRowGap)
+					FillWidth().Grow(1).MinHeight(0).PaddingEnd(theme.Space3).Gap(modelPickerRowGap)
 				list.OnShortcut(0, ui.KeyHome, func() { p.moveWorkspaceModel(h, 0, true) }).
 					OnShortcut(0, ui.KeyEnd, func() { p.moveWorkspaceModel(h, len(s.visible)-1, true) }).
 					OnShortcut(0, ui.KeyUp, func() { p.moveWorkspaceModel(h, -1, false) }).

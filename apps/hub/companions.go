@@ -2,6 +2,7 @@ package hub
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"path/filepath"
@@ -131,24 +132,27 @@ type CompanionConversation struct {
 // Each round pins the original member order and profile revisions. Messages
 // from another revision/private conversation are never implicitly inherited.
 type CompanionRound struct {
-	OperationID         string                  `json:"operation_id"`
-	Revision            uint64                  `json:"revision"`
-	NextMember          int                     `json:"next_member"`
-	Stage               string                  `json:"stage"`
-	ActiveBranchID      string                  `json:"active_branch_id,omitempty"`
-	ActiveTurnID        string                  `json:"active_turn_id,omitempty"`
-	BeforeTurnID        string                  `json:"before_turn_id,omitempty"`
-	PendingPromptSHA256 string                  `json:"pending_prompt_sha256,omitempty"`
-	ID                  string                  `json:"id"`
-	OwnerID             string                  `json:"owner_id"`
-	GroupID             string                  `json:"group_id"`
-	GroupRevision       uint64                  `json:"group_revision"`
-	Prompt              string                  `json:"prompt"`
-	Members             []CompanionConversation `json:"members"`
-	Status              string                  `json:"status"`
-	Error               string                  `json:"error,omitempty"`
-	CreatedAt           int64                   `json:"created_at"`
-	EndedAt             int64                   `json:"ended_at"`
+	OperationID         string                          `json:"operation_id"`
+	Revision            uint64                          `json:"revision"`
+	NextMember          int                             `json:"next_member"`
+	Stage               string                          `json:"stage"`
+	ActiveBranchID      string                          `json:"active_branch_id,omitempty"`
+	ActiveTurnID        string                          `json:"active_turn_id,omitempty"`
+	BeforeTurnID        string                          `json:"before_turn_id,omitempty"`
+	PendingPromptSHA256 string                          `json:"pending_prompt_sha256,omitempty"`
+	KnowledgeFrozen     bool                            `json:"knowledge_frozen,omitempty"`
+	KnowledgeCitations  []CompanionGroupKnowledgeCitation `json:"knowledge_citations,omitempty"`
+	KnowledgeDeliveries []CompanionGroupKnowledgeDelivery `json:"knowledge_deliveries,omitempty"`
+	ID                  string                          `json:"id"`
+	OwnerID             string                          `json:"owner_id"`
+	GroupID             string                          `json:"group_id"`
+	GroupRevision       uint64                          `json:"group_revision"`
+	Prompt              string                          `json:"prompt"`
+	Members             []CompanionConversation         `json:"members"`
+	Status              string                          `json:"status"`
+	Error               string                          `json:"error,omitempty"`
+	CreatedAt           int64                           `json:"created_at"`
+	EndedAt             int64                           `json:"ended_at"`
 }
 type CompanionMessage struct {
 	ID            string `json:"id"`
@@ -217,4 +221,239 @@ type CompanionHistoryStore interface {
 	CompanionArchive(context.Context, string) (CompanionArchive, error)
 	CompanionMessagePage(context.Context, string, string, uint64, CompanionHistoryQuery) (CompanionMessagePage, error)
 	CompanionRoundPage(context.Context, string, string, uint64, CompanionHistoryQuery) (CompanionRoundPage, error)
+}
+
+// CompanionGroupKnowledgeStatus is the explicit lifecycle state of one group knowledge entry.
+type CompanionGroupKnowledgeStatus string
+
+const (
+	CompanionKnowledgeCandidate CompanionGroupKnowledgeStatus = "candidate"
+	CompanionKnowledgeConfirmed CompanionGroupKnowledgeStatus = "confirmed"
+	CompanionKnowledgeStale     CompanionGroupKnowledgeStatus = "stale"
+	CompanionKnowledgeArchived  CompanionGroupKnowledgeStatus = "archived"
+)
+
+// CompanionGroupKnowledgeSourceKind classifies the origin of a group knowledge entry.
+type CompanionGroupKnowledgeSourceKind string
+
+const (
+	CompanionKnowledgeSourceNote    CompanionGroupKnowledgeSourceKind = "note"
+	CompanionKnowledgeSourceFile    CompanionGroupKnowledgeSourceKind = "file"
+	CompanionKnowledgeSourceMessage CompanionGroupKnowledgeSourceKind = "message"
+)
+
+const (
+	CompanionKnowledgeStaleSourceChanged    = "source_changed"
+	CompanionKnowledgeStaleSourceMissing    = "source_missing"
+	CompanionKnowledgeStaleSourceDenied     = "source_denied"
+	CompanionKnowledgeStaleWorkspaceChanged = "workspace_changed"
+
+	MaxCompanionKnowledgeActive          = 512
+	MaxCompanionKnowledgeCandidates      = 64
+	MaxCompanionKnowledgeTitleBytes      = 256
+	MaxCompanionKnowledgeContentBytes    = 16 << 10
+	MaxCompanionKnowledgeSourcePathBytes = 1024
+	MaxCompanionKnowledgeSourceBytes     = 512 << 10
+	DefaultCompanionKnowledgePageLimit   = 20
+	MaxCompanionKnowledgePageLimit       = 50
+	MaxCompanionKnowledgeForRound        = 64
+)
+
+// CompanionKnowledgeWorkspaceSHA256 returns the lowercase SHA-256 hex digest of
+// a canonical group workspace path, or "" when workspace is empty.
+func CompanionKnowledgeWorkspaceSHA256(workspace string) string {
+	w := strings.TrimSpace(workspace)
+	if w == "" {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(filepath.Clean(w)))
+	return hex.EncodeToString(sum[:])
+}
+
+func ValidCompanionKnowledgeStatus(s CompanionGroupKnowledgeStatus) bool {
+	switch s {
+	case CompanionKnowledgeCandidate, CompanionKnowledgeConfirmed, CompanionKnowledgeStale, CompanionKnowledgeArchived:
+		return true
+	default:
+		return false
+	}
+}
+
+func ValidCompanionKnowledgeStaleReason(reason string) bool {
+	switch reason {
+	case CompanionKnowledgeStaleSourceChanged,
+		CompanionKnowledgeStaleSourceMissing,
+		CompanionKnowledgeStaleSourceDenied,
+		CompanionKnowledgeStaleWorkspaceChanged:
+		return true
+	default:
+		return false
+	}
+}
+
+func validLowerHexSHA256(s string) bool {
+	if len(s) != 64 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) {
+			return false
+		}
+	}
+	return true
+}
+
+// CompanionGroupKnowledgeSource records the immutable provenance pin of one knowledge item.
+type CompanionGroupKnowledgeSource struct {
+	Kind            CompanionGroupKnowledgeSourceKind `json:"kind"`
+	Path            string                            `json:"path,omitempty"`
+	WorkspaceSHA256 string                            `json:"workspace_sha256,omitempty"`
+	MessageID       string                            `json:"message_id,omitempty"`
+	ScopeRevision   uint64                            `json:"scope_revision,omitempty"`
+	SHA256          string                            `json:"sha256"`
+	Bytes           int64                             `json:"bytes"`
+}
+
+func (s CompanionGroupKnowledgeSource) Validate() error {
+	if !validLowerHexSHA256(s.SHA256) {
+		return errors.New("knowledge source requires lowercase 64-hex SHA-256")
+	}
+	if s.Bytes < 0 || s.Bytes > MaxCompanionKnowledgeSourceBytes {
+		return errors.New("knowledge source bytes out of bounds")
+	}
+	switch s.Kind {
+	case CompanionKnowledgeSourceNote:
+		if s.Path != "" || s.WorkspaceSHA256 != "" || s.MessageID != "" || s.ScopeRevision != 0 {
+			return errors.New("note knowledge source must not set file or message provenance fields")
+		}
+	case CompanionKnowledgeSourceFile:
+		if !ValidPluginRelPath(s.Path) || len(s.Path) > MaxCompanionKnowledgeSourcePathBytes || !validLowerHexSHA256(s.WorkspaceSHA256) || s.MessageID != "" || s.ScopeRevision != 0 {
+			return errors.New("file knowledge source requires relative path and workspace SHA-256")
+		}
+	case CompanionKnowledgeSourceMessage:
+		if s.Path != "" || s.WorkspaceSHA256 != "" || !companionText(s.MessageID, 128) || s.ScopeRevision == 0 {
+			return errors.New("message knowledge source requires message_id and scope_revision")
+		}
+	default:
+		return errors.New("invalid knowledge source kind")
+	}
+	return nil
+}
+
+// CompanionGroupKnowledgeItem is one group-owned knowledge entry persisted in Hub SQLite.
+type CompanionGroupKnowledgeItem struct {
+	ID          string                        `json:"id"`
+	OwnerID     string                        `json:"owner_id"`
+	GroupID     string                        `json:"group_id"`
+	Revision    uint64                        `json:"revision"`
+	Status      CompanionGroupKnowledgeStatus `json:"status"`
+	Title       string                        `json:"title"`
+	Content     string                        `json:"content"`
+	Source      CompanionGroupKnowledgeSource `json:"source"`
+	StaleReason string                        `json:"stale_reason,omitempty"`
+	CreatedAt   int64                         `json:"created_at"`
+	UpdatedAt   int64                         `json:"updated_at"`
+	ConfirmedAt int64                         `json:"confirmed_at,omitempty"`
+}
+
+func (item CompanionGroupKnowledgeItem) Validate() error {
+	if item.ID != "" && !companionText(item.ID, 128) {
+		return errors.New("invalid knowledge item id")
+	}
+	if !companionText(item.OwnerID, 128) || !companionText(item.GroupID, 128) {
+		return errors.New("knowledge item requires owner_id and group_id")
+	}
+	if !ValidCompanionKnowledgeStatus(item.Status) {
+		return errors.New("invalid knowledge item status")
+	}
+	if !companionText(item.Title, MaxCompanionKnowledgeTitleBytes) {
+		return errors.New("knowledge item title must be 1..256 UTF-8 bytes")
+	}
+	if len(item.Content) > MaxCompanionKnowledgeContentBytes || !utf8.ValidString(item.Content) || strings.ContainsRune(item.Content, 0) {
+		return errors.New("knowledge item content exceeds 16 KiB UTF-8 budget")
+	}
+	if err := item.Source.Validate(); err != nil {
+		return err
+	}
+	if item.Status == CompanionKnowledgeStale {
+		if !ValidCompanionKnowledgeStaleReason(item.StaleReason) {
+			return errors.New("stale knowledge item requires a valid stale_reason")
+		}
+	} else if item.StaleReason != "" {
+		return errors.New("non-stale knowledge item must not set stale_reason")
+	}
+	return nil
+}
+
+// CompanionGroupKnowledgeCitation is one frozen per-round citation record.
+type CompanionGroupKnowledgeCitation struct {
+	ID            string                            `json:"id"`
+	Revision      uint64                            `json:"revision"`
+	Title         string                            `json:"title"`
+	SourceKind    CompanionGroupKnowledgeSourceKind `json:"source_kind"`
+	SourcePath    string                            `json:"source_path,omitempty"`
+	MessageID     string                            `json:"message_id,omitempty"`
+	SHA256        string                            `json:"sha256"`
+	ExcerptSHA256 string                            `json:"excerpt_sha256"`
+	ExcerptBytes  int                               `json:"excerpt_bytes"`
+}
+
+func (c CompanionGroupKnowledgeCitation) Validate() error {
+	if !companionText(c.ID, 128) || c.Revision == 0 || !companionText(c.Title, MaxCompanionKnowledgeTitleBytes) {
+		return errors.New("invalid knowledge citation identity")
+	}
+	switch c.SourceKind {
+	case CompanionKnowledgeSourceNote, CompanionKnowledgeSourceFile, CompanionKnowledgeSourceMessage:
+	default:
+		return errors.New("invalid knowledge citation source_kind")
+	}
+	if !validLowerHexSHA256(c.SHA256) || !validLowerHexSHA256(c.ExcerptSHA256) || c.ExcerptBytes < 0 || c.ExcerptBytes > MaxCompanionKnowledgeContentBytes {
+		return errors.New("invalid knowledge citation digest or excerpt bounds")
+	}
+	return nil
+}
+
+// CompanionGroupKnowledgeDelivery records proof that a frozen knowledge prompt
+// was atomically admitted into a specific member Turn.
+type CompanionGroupKnowledgeDelivery struct {
+	CompanionID  string `json:"companion_id"`
+	SessionID    string `json:"session_id"`
+	TurnID       string `json:"turn_id"`
+	PromptSHA256 string `json:"prompt_sha256"`
+	DeliveredAt  int64  `json:"delivered_at"`
+}
+
+func (d CompanionGroupKnowledgeDelivery) Validate() error {
+	if !companionText(d.CompanionID, 128) || !companionText(d.SessionID, 128) || !companionText(d.TurnID, 128) || !validLowerHexSHA256(d.PromptSHA256) || d.DeliveredAt <= 0 {
+		return errors.New("invalid knowledge delivery receipt")
+	}
+	return nil
+}
+
+// CompanionGroupKnowledgeQuery filters and pages group knowledge items.
+type CompanionGroupKnowledgeQuery struct {
+	Status CompanionGroupKnowledgeStatus `json:"status,omitempty"`
+	Search string                        `json:"search,omitempty"`
+	Before string                        `json:"before,omitempty"`
+	Limit  int                           `json:"limit,omitempty"`
+}
+
+// CompanionGroupKnowledgePage is one keyset-paged slice of group knowledge items.
+type CompanionGroupKnowledgePage struct {
+	Items      []CompanionGroupKnowledgeItem `json:"items"`
+	NextBefore string                        `json:"next_before,omitempty"`
+	HasMore    bool                          `json:"has_more"`
+}
+
+// CompanionKnowledgeStore is the dedicated storage port for Group Knowledge Base
+// persistence, capability-checked like CompanionHistoryStore.
+type CompanionKnowledgeStore interface {
+	CompanionKnowledgePage(ctx context.Context, owner, groupID string, query CompanionGroupKnowledgeQuery) (CompanionGroupKnowledgePage, error)
+	CompanionKnowledgeItem(ctx context.Context, owner, groupID, itemID string) (CompanionGroupKnowledgeItem, error)
+	CompanionKnowledgeForRound(ctx context.Context, owner, groupID string, limit int) ([]CompanionGroupKnowledgeItem, error)
+	CompanionKnowledgeSourceMessage(ctx context.Context, owner, groupID string, scopeRevision uint64, messageID string) (CompanionMessage, error)
+	SaveCompanionKnowledge(ctx context.Context, item CompanionGroupKnowledgeItem, expectedGroupRev, expectedItemRev uint64) (CompanionGroupKnowledgeItem, error)
+	DeleteCompanionKnowledge(ctx context.Context, owner, groupID, itemID string, expectedGroupRev, expectedItemRev uint64) error
+	MarkCompanionKnowledgeStale(ctx context.Context, owner, groupID, itemID string, expectedItemRev uint64, reason string) (CompanionGroupKnowledgeItem, error)
 }

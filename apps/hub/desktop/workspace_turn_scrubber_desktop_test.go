@@ -85,9 +85,15 @@ func TestWorkspaceTurnScrubberHoverClickAndDrag(t *testing.T) {
 }
 
 func TestWorkspaceTurnScrubberHiddenForSingleTurnAndSamplesHugeSessions(t *testing.T) {
-	_, tester, _ := transcriptScrollPage(t, 1)
-	if _, shown := tester.Find("Conversation turn scrubber"); shown {
-		t.Fatal("turn scrubber should stay hidden when there is only 1 turn")
+	for _, turns := range []int{1, 2} {
+		_, tester, _ := transcriptScrollPage(t, turns)
+		if _, shown := tester.Find("Conversation turn scrubber"); shown {
+			t.Fatalf("turn scrubber should stay hidden when there are only %d turns", turns)
+		}
+	}
+	_, tester3, _ := transcriptScrollPage(t, 3)
+	if _, shown := tester3.Find("Conversation turn scrubber"); !shown {
+		t.Fatal("turn scrubber should show when there are at least 3 turns")
 	}
 
 	// Huge session sampling caps rendered ticks at turnScrubberMaxTicks while keeping first and last turns.

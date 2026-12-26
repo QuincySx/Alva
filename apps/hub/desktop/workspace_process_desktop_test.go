@@ -85,8 +85,8 @@ func TestWorkspaceProcessFourLayersRetainDetailAndPublicNotes(t *testing.T) {
 	if _, ok := tester.Find("Message truncated note"); !ok {
 		t.Fatal("commentary lost truncation warning")
 	}
-	if _, ok := tester.Find("Message actions note"); !ok {
-		t.Fatal("commentary lost recorded-source/copy menu")
+	if _, ok := tester.Find("Message actions note"); ok {
+		t.Fatal("commentary inside process must not show message action bar")
 	}
 	if !tester.HasText("本页 2 次调用 · 1 次失败") {
 		t.Fatal("tool group does not count its calls and failures", tester.Texts())
@@ -300,8 +300,11 @@ func TestWorkspaceProcessRunningShowsStepsWithoutTimes(t *testing.T) {
 	}
 	rows := projectProcessFixture(p, blocks)
 	shell := workspaceShellTester(p, 1240, 850)
-	if _, ok := shell.Find("Composer activity"); !ok || shell.HasText("正在工作…") {
-		t.Fatal("expected only one working dot", shell.Texts())
+	if _, orphan := shell.Find("Composer activity"); orphan || shell.HasText("正在工作…") {
+		t.Fatal("running composer should not show an orphan activity dot above the composer", shell.Texts())
+	}
+	if _, ok := shell.Find("Process activity"); !ok {
+		t.Fatal("expected running breathing dot at the start of the active process row", shell.Texts())
 	}
 	saveGitReviewScreenshot(t, shell, "activity.png")
 	tester := processTester(p)
@@ -384,6 +387,108 @@ func TestWorkspaceToolReceiptShowsOnlyReportedFacts(t *testing.T) {
 		got, failed := toolBlockReceipt(c.block, *c.block.Tool)
 		if got != c.want || failed != c.fail {
 			t.Fatalf("%s: got %q/%v want %q/%v", c.block.ID, got, failed, c.want, c.fail)
+		}
+	}
+}
+
+func TestWorkspaceProcessInlineSummaryAndHiddenCommentaryActions(t *testing.T) {
+	p, _, _ := transcriptPageFixture(t, false, false)
+	note := product.Block{
+		ID:            "note-1",
+		TurnID:        "turn",
+		AttemptID:     "attempt",
+		Kind:          product.BlockKindReply,
+		Phase:         engine.MessageCommentary,
+		Text:          "先检查配置结构",
+		Status:        product.BlockStatusCompleted,
+		AttemptStatus: product.BlockStatusCompleted,
+	}
+	tool := processTool("call-1")
+	tool.AttemptStatus = product.BlockStatusCompleted
+	reply := product.Block{
+		ID:            "reply-1",
+		TurnID:        "turn",
+		AttemptID:     "attempt",
+		Kind:          product.BlockKindReply,
+		Phase:         engine.MessageFinalAnswer,
+		Text:          "已完成检查。",
+		Status:        product.BlockStatusCompleted,
+		AttemptStatus: product.BlockStatusCompleted,
+	}
+	rows := projectProcessFixture(p, []product.Block{note, tool, reply})
+	tester := processTester(p)
+	if !tester.HasText("已完成 · 2 步") {
+		t.Fatalf("collapsed process should combine summary and step count, texts=%v", tester.Texts())
+	}
+	if _, ok := tester.Find("Message content actions reply-1"); !ok {
+		t.Fatal("final assistant reply lost its action row")
+	}
+	connectionClick(t, tester, "Toggle execution process "+rows[0].ID)
+	if !tester.HasText("先检查配置结构") {
+		t.Fatalf("expanded process did not show commentary note, texts=%v", tester.Texts())
+	}
+	if _, ok := tester.Find("Message content actions note-1"); ok {
+		t.Fatal("commentary note inside process must not show message action bar")
+	}
+}
+
+func TestWorkspaceProcessCompactHeaderAndInlineToolOutputActions(t *testing.T) {
+	service, _ := fixture(t)
+	p := NewNativePage(service)
+
+	// Plain reply with 0 tools and 0 commentary emits no empty process row.
+	plain := product.Block{
+		ID:            "plain-reply",
+		TurnID:        "turn-plain",
+		AttemptID:     "attempt-plain",
+		Kind:          product.BlockKindReply,
+		Phase:         engine.MessageFinalAnswer,
+		Text:          "直接回复。",
+		Status:        product.BlockStatusCompleted,
+		AttemptStatus: product.BlockStatusCompleted,
+	}
+	if rows := projectProcessFixture(p, []product.Block{plain}); len(rows) != 1 || rows[0].Role == "Work trace" {
+		t.Fatalf("plain reply should not emit an empty process row: %+v", rows)
+	}
+
+	read := product.Block{
+		ID:            "read-1",
+		TurnID:        "turn",
+		AttemptID:     "attempt",
+		Kind:          product.BlockKindTool,
+		Status:        product.BlockStatusCompleted,
+		AttemptStatus: product.BlockStatusCompleted,
+		Text:          "package main\nfunc main() {}\n",
+		Tool: &product.ToolView{
+			ToolDisplay: engine.ToolDisplay{Kind: engine.ToolRead, Path: "main.go"},
+			Name:        "read",
+			Body:        product.ToolBodyText,
+			Jump:        product.ToolJumpFile,
+		},
+	}
+	rows := projectProcessFixture(p, []product.Block{read})
+	tester := processTester(p)
+	trigger, ok := tester.Find("Toggle execution process " + rows[0].ID)
+	if !ok || trigger.H != 22 {
+		t.Fatalf("process trigger height = %v (found=%v), want 22", trigger, ok)
+	}
+	connectionClick(t, tester, "Toggle execution process "+rows[0].ID)
+	row, ok := tester.Find("Tool activity read-1")
+	if !ok || row.H != 24 {
+		t.Fatalf("tool disclosure row height = %v (found=%v), want 24", row, ok)
+	}
+	connectionClick(t, tester, "Tool activity read-1")
+	outBox, okOut := tester.Find("Tool output read-1")
+	inspectBtn, okInspect := tester.Find("Inspect tool result read-1")
+	openBtn, okOpen := tester.Find("Open tool file read-1")
+	copyBtn, okCopy := tester.Find("复制")
+	if !okOut || !okInspect || !okOpen || !okCopy {
+		t.Fatalf("missing folded output header controls: out=%v inspect=%v open=%v copy=%v", okOut, okInspect, okOpen, okCopy)
+	}
+	// All action buttons live in the top 26px header strip right beside 复制.
+	for name, rect := range map[string]ui.Rect{"inspect": inspectBtn, "open": openBtn, "copy": copyBtn} {
+		if rect.H != 22 || rect.Y < outBox.Y || rect.Y+rect.H > outBox.Y+28 {
+			t.Fatalf("%s button not folded into top output header: btn=%v outBox=%v", name, rect, outBox)
 		}
 	}
 }

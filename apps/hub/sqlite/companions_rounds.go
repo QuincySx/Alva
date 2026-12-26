@@ -32,10 +32,44 @@ func writeCompanionRound(ctx context.Context, tx *sql.Tx, r hub.CompanionRound) 
 	return err
 }
 func sameCompanionRound(a, b hub.CompanionRound) bool {
-	return a.ID == b.ID && a.OwnerID == b.OwnerID && a.GroupID == b.GroupID && a.GroupRevision == b.GroupRevision && a.Prompt == b.Prompt && a.CreatedAt == b.CreatedAt && reflect.DeepEqual(a.Members, b.Members)
+	if a.ID != b.ID || a.OwnerID != b.OwnerID || a.GroupID != b.GroupID || a.GroupRevision != b.GroupRevision || a.Prompt != b.Prompt || a.CreatedAt != b.CreatedAt || !reflect.DeepEqual(a.Members, b.Members) {
+		return false
+	}
+	// Frozen citations are immutable once frozen; initial freeze must occur before member 0 completes.
+	if a.KnowledgeFrozen {
+		if !b.KnowledgeFrozen || !reflect.DeepEqual(a.KnowledgeCitations, b.KnowledgeCitations) {
+			return false
+		}
+	} else if b.KnowledgeFrozen {
+		if a.NextMember != 0 {
+			return false
+		}
+	} else if len(b.KnowledgeCitations) > 0 {
+		return false
+	}
+	// Recorded deliveries are strictly append-only.
+	if len(b.KnowledgeDeliveries) < len(a.KnowledgeDeliveries) {
+		return false
+	}
+	for i := range a.KnowledgeDeliveries {
+		if a.KnowledgeDeliveries[i] != b.KnowledgeDeliveries[i] {
+			return false
+		}
+	}
+	return true
 }
 func (s *Store) SaveCompanionRoundProgress(ctx context.Context, owner string, next hub.CompanionRound, expected uint64) (out hub.CompanionRound, err error) {
 	defer func() { err = normalizeStoreError(err) }()
+	for _, c := range next.KnowledgeCitations {
+		if err = c.Validate(); err != nil {
+			return out, err
+		}
+	}
+	for _, d := range next.KnowledgeDeliveries {
+		if err = d.Validate(); err != nil {
+			return out, err
+		}
+	}
 	err = s.transaction(ctx, func(tx *sql.Tx) error {
 		old, e := companionRound(ctx, tx, owner, next.ID)
 		if e != nil {

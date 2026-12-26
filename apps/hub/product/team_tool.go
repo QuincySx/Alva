@@ -5,7 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path/filepath"
+	"strings"
 	"sync"
+	"time"
 	"unicode/utf8"
 
 	"github.com/QuincySx/Alva/apps/hub"
@@ -38,10 +41,10 @@ func (t *TeamTool) configuredTargets() []hub.Target {
 
 func (*TeamTool) Name() string { return "hub_team" }
 func (*TeamTool) Description() string {
-	return "Manage visible independent product Workers (not native subagents). list pages this Lead's Team roster; routes pages exact configured route identities with absolute target_index for add. Use after=next_index to continue either index. create/add/enqueue/edit/cancel/resume/stop/lifecycle require approval. Enqueue persists only; Resume explicitly starts FIFO. Read bounded task metadata/outcomes then selected 2KiB task ranges. No startup replay, automatic bypass, hidden credentials, implicit changed-file/test evidence or parent native-log grants."
+	return "Manage visible independent product Workers (not native subagents). digest returns all workers (up to 16) with latest task/pump status in one <8KiB response; wait blocks up to 20s (after_seq, timeout_ms) until digest advances. list pages the Team roster; routes pages exact configured route identities with absolute target_index for add. create/add/enqueue/edit/cancel/resume/stop/lifecycle require approval. Enqueue persists only; Resume explicitly starts FIFO. No startup replay, automatic bypass, hidden credentials, implicit changed-file/test evidence or parent native-log grants."
 }
 func (*TeamTool) ParametersSchema() json.RawMessage {
-	return json.RawMessage(`{"type":"object","properties":{"action":{"enum":["list","routes","create","add","tasks","read","enqueue","edit","cancel","resume","stop","active","hibernated","archived","end"]},"team_id":{"type":"string","maxLength":128},"worker_id":{"type":"string","maxLength":128},"name":{"type":"string","maxLength":80},"target_index":{"type":"integer","minimum":0,"maximum":16387},"task_id":{"type":"string","maxLength":128},"scope":{"type":"string","maxLength":16384},"claims":{"type":"array","maxItems":16,"items":{"type":"object","properties":{"path":{"type":"string","maxLength":1024},"write":{"type":"boolean"}},"required":["path","write"],"additionalProperties":false}},"after":{"type":"integer","minimum":0},"sequence":{"type":"integer","minimum":1},"offset":{"type":"integer","minimum":0}},"required":["action"],"additionalProperties":false}`)
+	return json.RawMessage(`{"type":"object","properties":{"action":{"enum":["list","digest","wait","routes","create","add","tasks","read","enqueue","edit","cancel","resume","stop","active","hibernated","archived","end"]},"team_id":{"type":"string","maxLength":128},"worker_id":{"type":"string","maxLength":128},"name":{"type":"string","maxLength":80},"target_index":{"type":"integer","minimum":0,"maximum":16387},"workspace":{"type":"string","maxLength":4096},"companion_id":{"type":"string","maxLength":128},"task_id":{"type":"string","maxLength":128},"scope":{"type":"string","maxLength":16384},"claims":{"type":"array","maxItems":16,"items":{"type":"object","properties":{"path":{"type":"string","maxLength":1024},"write":{"type":"boolean"}},"required":["path","write"],"additionalProperties":false}},"after":{"type":"integer","minimum":0},"after_seq":{"type":"integer","minimum":0},"timeout_ms":{"type":"integer","minimum":0,"maximum":20000},"sequence":{"type":"integer","minimum":1},"offset":{"type":"integer","minimum":0}},"required":["action"],"additionalProperties":false}`)
 }
 
 type teamArgs struct {
@@ -50,10 +53,14 @@ type teamArgs struct {
 	WorkerID    string              `json:"worker_id"`
 	Name        string              `json:"name"`
 	TargetIndex int                 `json:"target_index"`
+	Workspace   string              `json:"workspace"`
+	CompanionID string              `json:"companion_id"`
 	TaskID      string              `json:"task_id"`
 	Scope       string              `json:"scope"`
 	Claims      []hub.ResourceClaim `json:"claims"`
 	After       uint64              `json:"after"`
+	AfterSeq    uint64              `json:"after_seq"`
+	TimeoutMS   *int                `json:"timeout_ms"`
 	Sequence    uint64              `json:"sequence"`
 	Offset      int                 `json:"offset"`
 }
@@ -63,7 +70,7 @@ func teamReadOnly(call wire.ToolCall) bool {
 	if json.Unmarshal(call.Arguments, &a) != nil {
 		return false
 	}
-	return a.Action == "list" || a.Action == "routes" || a.Action == "tasks" || a.Action == "read"
+	return a.Action == "list" || a.Action == "digest" || a.Action == "wait" || a.Action == "routes" || a.Action == "tasks" || a.Action == "read"
 }
 
 // Only exact account/billing identity fields belong in this small index. Other
@@ -117,9 +124,18 @@ func (t *TeamTool) DescribeEffect(call wire.ToolCall) abi.Effect {
 	}
 	description := "Mutate this Lead's durable Worker queues or actual execution; account/billing and full task arguments require consent"
 	var a teamArgs
-	if json.Unmarshal(call.Arguments, &a) == nil && a.Action == "add" && t.Service != nil && a.TargetIndex >= 0 && a.TargetIndex < len(t.configuredTargets()) {
-		r := t.configuredTargets()[a.TargetIndex]
-		description = fmt.Sprintf("Create a durable Worker: engine=%s model=%s provider=%s account=%s billing=%s; separate permissions, no implicit autonomy", r.EngineID, r.ModelID, r.ProviderID, r.AccountSource, r.BillingRoute)
+	if json.Unmarshal(call.Arguments, &a) == nil && a.Action == "add" && t.Service != nil {
+		extra := ""
+		if a.Workspace != "" {
+			extra += " workspace=" + a.Workspace
+		}
+		if a.CompanionID != "" {
+			extra += " companion=" + a.CompanionID
+			description = fmt.Sprintf("Create a durable Worker seeded from Companion %s%s; separate permissions, no implicit autonomy", a.CompanionID, extra)
+		} else if a.TargetIndex >= 0 && a.TargetIndex < len(t.configuredTargets()) {
+			r := t.configuredTargets()[a.TargetIndex]
+			description = fmt.Sprintf("Create a durable Worker: engine=%s model=%s provider=%s account=%s billing=%s%s; separate permissions, no implicit autonomy", r.EngineID, r.ModelID, r.ProviderID, r.AccountSource, r.BillingRoute, extra)
+		}
 	}
 	return abi.Effect{Kind: abi.EffectUnknown, Description: description, Billable: true}
 }
@@ -178,16 +194,42 @@ func (t *TeamTool) Execute(ctx context.Context, e abi.ToolExecutionContext, call
 			HasMore    bool         `json:"has_more"`
 			RouteCount int          `json:"configured_route_count"`
 		}{team.Team, team.Workers[first:end], end, end < len(team.Workers), len(t.configuredTargets())}
+	case "digest":
+		payload, err = t.teamDigest(ctx, store)
+	case "wait":
+		timeoutMS := 15000
+		if a.TimeoutMS != nil {
+			timeoutMS = *a.TimeoutMS
+		}
+		if timeoutMS < 0 {
+			timeoutMS = 0
+		}
+		if timeoutMS > 20000 {
+			timeoutMS = 20000
+		}
+		payload, err = t.teamWait(ctx, store, a.AfterSeq, timeoutMS)
 	case "routes":
 		payload, err = t.routePage(a.After)
 
 	case "create":
 		payload, err = store.CreateTeam(ctx, t.ProductID)
 	case "add":
-		if a.TargetIndex < 0 || a.TargetIndex >= len(t.configuredTargets()) {
-			return wire.ToolResult{}, errors.New("unknown configured route index")
+		if a.CompanionID != "" {
+			payload, err = t.Service.AddWorkerWithOptions(ctx, t.ProductID, a.TeamID, a.Name, WorkerAddOptions{
+				Workspace:                 a.Workspace,
+				CompanionID:               a.CompanionID,
+				AccountAndBillingApproved: true,
+			})
+		} else {
+			if a.TargetIndex < 0 || a.TargetIndex >= len(t.configuredTargets()) {
+				return wire.ToolResult{}, errors.New("unknown configured route index")
+			}
+			payload, err = t.Service.AddWorkerWithOptions(ctx, t.ProductID, a.TeamID, a.Name, WorkerAddOptions{
+				Target:                    t.configuredTargets()[a.TargetIndex],
+				Workspace:                 a.Workspace,
+				AccountAndBillingApproved: true,
+			})
 		}
-		payload, err = t.Service.AddWorker(ctx, t.ProductID, a.TeamID, a.Name, t.configuredTargets()[a.TargetIndex], true)
 	case "tasks":
 		page, e := store.WorkerTasks(ctx, t.ProductID, a.TeamID, a.WorkerID, a.After, 8)
 		err = e
@@ -242,7 +284,7 @@ func (t *TeamTool) Execute(ctx context.Context, e abi.ToolExecutionContext, call
 			Processing string `json:"processing"`
 		}{string(data[a.Offset:end]), end, len(data), "Selected committed product task byte range only; terminal outcome is actual, absent changed-file/verification claims are not success evidence."}
 	case "enqueue":
-		task, e := store.EnqueueWorker(ctx, t.ProductID, a.TeamID, a.WorkerID, a.Scope, a.Claims)
+		task, e := t.Service.EnqueueWorkerWithAuthPin(ctx, t.ProductID, a.TeamID, a.WorkerID, a.Scope, a.Claims)
 		err = e
 		payload = map[string]any{"task_id": task.ID, "sequence": task.Sequence, "status": task.Status, "processing": "Queued only; call resume explicitly after consent. Do not resend on observation failure."}
 	case "edit":
@@ -276,6 +318,165 @@ func (t *TeamTool) Execute(ctx context.Context, e abi.ToolExecutionContext, call
 	return wire.ToolResult{CallID: call.ID, Content: []wire.ContentBlock{{Kind: wire.ContentText, Text: string(encoded)}}}, nil
 }
 
+type teamDigestWorker struct {
+	ID            string         `json:"id"`
+	Name          string         `json:"name"`
+	SessionID     string         `json:"session_id"`
+	Lifecycle     string         `json:"lifecycle"`
+	WorkspaceBase string         `json:"workspace_base,omitempty"`
+	Route         string         `json:"route,omitempty"`
+	TaskSeq       uint64         `json:"task_seq,omitempty"`
+	TaskStatus    engine.Outcome `json:"task_status,omitempty"`
+	WaitState     string         `json:"wait_state,omitempty"`
+	PumpActive    bool           `json:"pump_active,omitempty"`
+	Snippet       string         `json:"snippet,omitempty"`
+	Error         string         `json:"error,omitempty"`
+}
+
+type teamDigestPayload struct {
+	Team      hub.TeamRun        `json:"team"`
+	LatestSeq uint64             `json:"latest_seq"`
+	Workers   []teamDigestWorker `json:"workers"`
+}
+
+func (t *TeamTool) latestWorkerTask(ctx context.Context, store hub.TeamStore, teamID, workerID string) (hub.WorkerTask, bool) {
+	hint := t.Service.Teams.workerSeqHint(workerID)
+	var after uint64
+	if hint > 0 {
+		after = hint - 1
+	}
+	var latest hub.WorkerTask
+	found := false
+	for range 16 {
+		page, err := store.WorkerTasks(ctx, t.ProductID, teamID, workerID, after, 32)
+		if err != nil {
+			return latest, found
+		}
+		if len(page.Tasks) > 0 {
+			latest = page.Tasks[len(page.Tasks)-1]
+			found = true
+			t.Service.Teams.setWorkerSeqHint(workerID, latest.Sequence)
+		}
+		if !page.HasMore || page.Next <= after {
+			break
+		}
+		after = page.Next
+	}
+	return latest, found
+}
+
+func (t *TeamTool) teamDigest(ctx context.Context, store hub.TeamStore) (teamDigestPayload, error) {
+	team, err := store.TeamForLead(ctx, t.ProductID)
+	if err != nil && !errors.Is(err, hub.ErrNotFound) {
+		return teamDigestPayload{}, err
+	}
+	workers := make([]teamDigestWorker, 0, len(team.Workers))
+	var fp strings.Builder
+	fp.WriteString(team.Team.ID)
+	fp.WriteByte('|')
+	fp.WriteString(team.Team.Status)
+	for _, w := range team.Workers {
+		if len(workers) >= 16 {
+			break
+		}
+		dw := teamDigestWorker{
+			ID:        w.ID,
+			Name:      shortText(w.Name, 48),
+			SessionID: w.SessionID,
+			Lifecycle: string(w.Lifecycle),
+		}
+		if w.Worktree != nil && w.Worktree.Binding.Path != "" {
+			dw.WorkspaceBase = filepath.Base(w.Worktree.Binding.Path)
+		}
+		if w.SessionID != "" {
+			if wd, dErr := t.Service.Store.Detail(ctx, w.SessionID); dErr == nil {
+				if dw.WorkspaceBase == "" && wd.Session.Workspace != "" {
+					dw.WorkspaceBase = filepath.Base(wd.Session.Workspace)
+				}
+				if b, bErr := ActiveBranch(wd); bErr == nil {
+					dw.Route = b.Target.EngineID + "/" + b.Target.ModelID
+				}
+			}
+		}
+		pump := t.Service.Teams.Status(w.ID)
+		dw.PumpActive = pump.Active
+		if pump.Error != "" {
+			dw.Error = shortText(pump.Error, 160)
+		}
+		if latest, ok := t.latestWorkerTask(ctx, store, team.Team.ID, w.ID); ok {
+			dw.TaskSeq = latest.Sequence
+			dw.TaskStatus = latest.Status
+			if latest.Status == "waiting" {
+				dw.WaitState = "waiting"
+			}
+			if latest.Outcome != nil && latest.Outcome.Summary != "" {
+				dw.Snippet = shortText(latest.Outcome.Summary, 160)
+			} else if latest.Scope != "" {
+				dw.Snippet = shortText(latest.Scope, 120)
+			}
+		}
+		fmt.Fprintf(&fp, ";%s|%s|%d|%s|%t|%s|%s", dw.ID, dw.Lifecycle, dw.TaskSeq, dw.TaskStatus, dw.PumpActive, dw.WaitState, dw.Error)
+		workers = append(workers, dw)
+	}
+	seq := t.Service.Teams.ObserveDigest(team.Team.ID, fp.String())
+	out := teamDigestPayload{Team: team.Team, LatestSeq: seq, Workers: workers}
+	// Guarantee the batch digest always fits strictly within the 8 KiB tool budget.
+	if encoded, err := json.Marshal(out); err == nil && len(encoded) > 8<<10 {
+		for i := range out.Workers {
+			out.Workers[i].Snippet = shortText(out.Workers[i].Snippet, 48)
+			out.Workers[i].Error = shortText(out.Workers[i].Error, 64)
+		}
+	}
+	if encoded, err := json.Marshal(out); err == nil && len(encoded) > 8<<10 {
+		for i := range out.Workers {
+			out.Workers[i].Snippet = ""
+			out.Workers[i].Error = ""
+		}
+	}
+	return out, nil
+}
+
+func (t *TeamTool) teamWait(ctx context.Context, store hub.TeamStore, afterSeq uint64, timeoutMS int) (map[string]any, error) {
+	digest, err := t.teamDigest(ctx, store)
+	if err != nil {
+		return nil, err
+	}
+	if digest.LatestSeq > afterSeq {
+		return map[string]any{"status": "changed", "latest_seq": digest.LatestSeq, "digest": digest}, nil
+	}
+	if timeoutMS == 0 {
+		return map[string]any{"status": "timeout", "latest_seq": digest.LatestSeq, "digest": digest}, nil
+	}
+	deadline := time.NewTimer(time.Duration(timeoutMS) * time.Millisecond)
+	defer deadline.Stop()
+	ticker := time.NewTicker(100 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-deadline.C:
+			d, dErr := t.teamDigest(ctx, store)
+			if dErr != nil {
+				return nil, dErr
+			}
+			status := "timeout"
+			if d.LatestSeq > afterSeq {
+				status = "changed"
+			}
+			return map[string]any{"status": status, "latest_seq": d.LatestSeq, "digest": d}, nil
+		case <-ticker.C:
+			d, dErr := t.teamDigest(ctx, store)
+			if dErr != nil {
+				return nil, dErr
+			}
+			if d.LatestSeq > afterSeq {
+				return map[string]any{"status": "changed", "latest_seq": d.LatestSeq, "digest": d}, nil
+			}
+		}
+	}
+}
+
 func shortText(text string, limit int) string {
 	if len(text) <= limit {
 		return text
@@ -297,5 +498,5 @@ func (p TeamPlugin) Register(_ context.Context, r *core.Registrar) error {
 	if err := r.Tool(p.Tool); err != nil {
 		return err
 	}
-	return r.SystemPrompt("hub_team coordinates visible independent Hub Worker sessions, never native SDK children. list pages the roster; routes pages configured account/billing identities and absolute target_index for add. Continue either index with after=next_index while has_more. Route indices remain fixed for this Tool instance; changed connections may invalidate them. Read only selected task ranges. Creating/queuing does not start workers; explicit resume owns FIFO execution. Actual terminal status is separate from changed-file/test evidence, which may be unreported. No automatic bypass or inheritance of parent logs.")
+	return r.SystemPrompt("hub_team coordinates visible independent Hub Worker sessions, never native SDK children. digest returns all workers (up to 16) with latest task/pump status in one <8KiB response; wait blocks up to 20s (after_seq, timeout_ms) until digest advances. list pages the roster; routes pages configured account/billing identities and absolute target_index for add. Route indices remain fixed for this Tool instance; changed connections may invalidate them. Read only selected task ranges. Creating/queuing does not start workers; explicit resume owns FIFO execution. Actual terminal status is separate from changed-file/test evidence, which may be unreported. No automatic bypass or inheritance of parent logs.")
 }

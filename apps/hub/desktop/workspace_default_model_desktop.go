@@ -119,7 +119,12 @@ func (p *NativePage) buildConnectionManagerHeader(c *ui.Context) {
 			description += "\n" + status
 		}
 	}
-	ui.Column(c.Key("connection-manager-header")).Label("Connection manager header").FillWidth().Gap(theme.Space1).Shrink(0).Children(func() {
+	headerBorder := c.Theme().Border.Alpha(.55)
+	ui.Column(c.Key("connection-manager-header")).Label("Connection manager header").FillWidth().Gap(theme.Space1).Shrink(0).
+		Padding(0, 0, theme.Space3, 0).
+		DrawOver(func(painter *ui.Painter, r ui.Rect) {
+			painter.Fill(ui.Rect{X: r.X, Y: r.Y + r.H - 1, W: r.W, H: 1}, headerBorder, 0)
+		}).Children(func() {
 		width, _ := c.Size()
 		var header ui.Element
 		if width < 600 {
@@ -143,8 +148,18 @@ func (p *NativePage) buildConnectionManagerHeader(c *ui.Context) {
 				if unavailable {
 					props.Icon = icon.Warning
 				}
+				palette := workspacePalette(c)
+				pillBorder := c.Theme().Border.Alpha(.65)
 				button := kit.Button(c, label, props).Label("Default model").
-					TextColor(c.Theme().Text).MaxWidth(460).MinWidth(0).Shrink(1).AlignSelf(ui.Center).Expanded(d.open)
+					Height(30).Padding(0, 10).Radius(theme.RadiusCtrl).
+					Background(palette.subtle).TextColor(c.Theme().Text).
+					MaxWidth(460).MinWidth(0).Shrink(1).AlignSelf(ui.Center).Expanded(d.open).
+					DrawOver(func(painter *ui.Painter, r ui.Rect) {
+						painter.Stroke(r, pillBorder, theme.RadiusCtrl, 1)
+					})
+				if button.Hovered() {
+					button.Background(palette.hover)
+				}
 				p.buildWorkspaceModelPicker(c, button, p.workspaceDefaultModelPicker())
 				if p.api().Preferences() == nil {
 					kit.Help(c, "新任务默认模型", problem)

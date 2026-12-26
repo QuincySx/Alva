@@ -97,7 +97,7 @@ func TestWorkerWaitingReopenPreservesTaskAndRequiresSameTurnContinuation(t *test
 		t.Fatal(err)
 	}
 	page, err := app.Service.Teams.Store.WorkerTasks(t.Context(), lead.ID, team.Team.ID, worker.ID, 0, 8)
-	if err != nil || len(page.Tasks) != 2 || page.Tasks[0].ID != first.ID || page.Tasks[0].Status != hub.Running || page.Tasks[0].TurnID != waiting.TurnID || page.Tasks[1].Status != hub.TaskQueued || calls.Load() != 1 || app.Runtime.HasActive() {
+	if err != nil || len(page.Tasks) != 2 || page.Tasks[0].ID != first.ID || page.Tasks[0].Status != engine.Waiting || page.Tasks[0].TurnID != waiting.TurnID || page.Tasks[1].Status != hub.TaskQueued || calls.Load() != 1 || app.Runtime.HasActive() {
 		t.Fatal("restart replayed or settled waiting Worker task", page, err)
 	}
 	waiting, err = app.Service.Waits(t.Context(), worker.SessionID)

@@ -58,7 +58,7 @@ func TestWorkflowSchemaFivePreservesVersionFourFacts(t *testing.T) {
 	}
 	defer store.Close()
 	var version int
-	if err = store.db.QueryRowContext(t.Context(), `PRAGMA user_version`).Scan(&version); err != nil || version != 12 {
+	if err = store.db.QueryRowContext(t.Context(), `PRAGMA user_version`).Scan(&version); err != nil || version != 13 {
 		t.Fatal(version, err)
 	}
 	loaded, err := store.Goal(t.Context(), goal.ID)

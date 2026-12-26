@@ -246,13 +246,22 @@ func (p *NativePage) buildWorkspaceGoal(c *ui.Context) {
 				ui.Text(c, title).Role(ui.RoleHeading).FontSize(workspaceFontHeading).FontWeight(theme.FontWeightStrong).LineHeight(theme.LineNormal).Grow(1)
 				kit.IconButton(c, icon.Close, "Close new goal", kit.IconButtonProps{Key: "goal-close", Tooltip: "关闭", Disabled: v.saving, OnClick: p.cancelWorkspaceGoal}).MarginEnd(-theme.Space2)
 			})
-			ui.Row(c).FillWidth().Gap(theme.Space2).Children(func() {
-				workspaceControlButton(c, "goal-show-saved", "已保存目标", "secondary", v.saving || v.browsing || v.workspace == "").Label("Saved goals").OnClick(p.openSavedWorkspaceGoals)
-				workspaceControlButton(c, "goal-show-new", "新建目标", "secondary", v.saving || !v.browsing).Label("New goal form").OnClick(func() {
+			mode := 1
+			if v.browsing {
+				mode = 0
+			}
+			kit.Segmented(c, &mode, []string{"已保存目标", "新建目标"}, kit.SegmentedProps{
+				Label:    "Goal dialog mode",
+				Key:      "goal-mode",
+				Disabled: []bool{v.saving || v.workspace == "", v.saving},
+			}).OnChange(func() {
+				if mode == 0 {
+					p.openSavedWorkspaceGoals()
+				} else {
 					p.cancelWorkspaceGoalRead()
 					v.browsing, v.problem = false, ""
 					v.focus.Focus()
-				})
+				}
 			})
 			if v.browsing {
 				p.buildWorkspaceSavedGoalScope(c)

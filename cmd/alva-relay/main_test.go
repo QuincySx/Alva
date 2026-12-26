@@ -19,7 +19,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/QuincySx/Alva/apps/hub/workbench/relay"
+	relay "github.com/QuincySx/Alva/apps/relay/server"
 	"github.com/QuincySx/Alva/platform/system/privatefs"
 )
 

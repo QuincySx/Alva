@@ -20,6 +20,7 @@ import (
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/apps/hub/product"
 	"github.com/QuincySx/Alva/apps/hub/workbench/guishare"
+	"github.com/QuincySx/Alva/apps/hub/workbench/guishare/hubadapter"
 	"github.com/QuincySx/Alva/apps/hub/workbench/relay"
 	"github.com/QuincySx/Alva/platform/system/loopback"
 	"github.com/chromedp/chromedp"
@@ -287,7 +288,7 @@ func TestWorkspaceBackgroundApproval(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	m := guishare.Manager{Owner: t.Context(), Service: s, Config: cfg}
+	m := guishare.Manager{Owner: t.Context(), Service: hubadapter.Wrap(s), Config: cfg}
 	defer m.Close()
 	inv, e := m.OpenWorkspace(t.Context(), []string{other.ID, p.selected}, nil, true)
 	if e != nil {

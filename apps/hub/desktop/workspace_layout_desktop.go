@@ -13,9 +13,8 @@ const (
 	workspaceCompactSidebarWidth  float32 = 192 // Room for the native left band and navigation controls.
 	workspaceResourceMinWidth     float32 = 320
 	workspaceResourceMaxWidth     float32 = 960
-	workspaceFileReaderWidth      float32 = 656
-	workspaceWindowInset          float32 = theme.Space2
-	workspaceRegionGap            float32 = theme.Space2
+	workspaceWindowInset          float32 = 6
+	workspaceRegionGap            float32 = 6
 	workspacePaneRadius           float32 = theme.RadiusPane
 	workspaceShellWidth                   = 2*workspaceWindowInset + workspaceRegionGap
 	workspacePaneMotionDuration           = theme.MotionNormal
@@ -31,12 +30,17 @@ func workspaceShell(c *ui.Context) ui.Element {
 }
 
 func workspaceMainSurface(c *ui.Context, key, label string) ui.Element {
+	stroke := c.Theme().Border.Alpha(.6)
 	return ui.Column(c.Key(key)).Label(label).Grow(1).MinWidth(0).FillHeight().Gap(0).
-		Background(c.Theme().Surface).Radius(workspacePaneRadius)
+		Background(c.Theme().Surface).Radius(workspacePaneRadius).
+		DrawOver(func(pt *ui.Painter, r ui.Rect) {
+			pt.Stroke(r, stroke, workspacePaneRadius, 1)
+		})
 }
 
 func workspaceNavigationSurface(c *ui.Context, key, label string) ui.Element {
-	return workspaceAuxiliarySurface(c, key, label).Background(theme.UI(theme.Of(c).Sidebar))
+	return ui.Column(c.Key(key)).Label(label).Grow(1).MinWidth(0).FillHeight().Gap(0).
+		Background(theme.UI(theme.Of(c).Sidebar)).Radius(workspacePaneRadius)
 }
 
 func workspaceAuxiliarySurface(c *ui.Context, key, label string) ui.Element {
@@ -163,9 +167,6 @@ func (p *NativePage) workspaceSplitConversationWidth(viewport float32) float32 {
 func (p *NativePage) workspaceResourceWidth(preferred, viewport float32) float32 {
 	if preferred == 0 {
 		preferred = theme.SizePanel(false)
-		if p.workspaceReadingTabsOpen() {
-			preferred = workspaceFileReaderWidth
-		}
 	}
 	insets := workspaceShellWidth
 	if !p.layout.sidebarCollapsed {
@@ -175,17 +176,6 @@ func (p *NativePage) workspaceResourceWidth(preferred, viewport float32) float32
 	// Even below the native window minimum, keep both panes in the layout.
 	conversation := min(p.workspaceSplitConversationWidth(viewport), available*2/3)
 	return min(preferred, workspaceResourceMaxWidth, available-conversation)
-}
-
-func (p *NativePage) workspaceReadingTabsOpen() bool {
-	if s := p.workspaceResourceSession(); s != nil {
-		for _, tab := range s.view.Tabs {
-			if p.resourcePanels.view(tab.Kind).reader {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 func (p *NativePage) resizeWorkspaceResources(s *workspaceResourceSession, value, viewport float32) {

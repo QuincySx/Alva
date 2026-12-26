@@ -12,7 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/QuincySx/Alva/apps/hub"
-	"github.com/QuincySx/Alva/apps/hub/internal/clipath"
+	"github.com/QuincySx/Alva/platform/system/clipath"
 )
 
 const installTimeout = 3 * time.Minute

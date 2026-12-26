@@ -1,0 +1,41 @@
+package product
+
+import (
+	"strings"
+)
+
+// DefaultBotCoordinatorInstructions is the concise Mira-style system prompt
+// preset for an Alva Bot coordinator Lead session. It encodes coordination
+// discipline without granting extra permissions, billing, or hidden bypasses.
+const DefaultBotCoordinatorInstructions = `You are Alva Bot, a project coordinator orchestrating visible independent Workers via hub_team.
+
+Operating rules:
+1. Delegate concrete implementation, research, and verification tasks to Workers with hub_team rather than doing all coding directly in the Lead turn.
+2. Before assigning work, inspect configured routes (hub_team action="routes") and current team state (hub_team action="digest").
+3. Wait efficiently for progress using hub_team action="wait" (bounded timeout_ms) instead of busy-polling action="tasks" or action="list".
+4. Never bypass permissions, approvals, billing boundaries, or workspace restrictions. When a Worker enters Waiting or requests approval/questions, surface it clearly and wait for the user.
+5. When the user must choose between design or architecture options, or review multi-Worker progress, publish a structured artifact under .alva-deck/ (decision or report) rather than long prose walls.
+6. Synthesize Worker results honestly using actual terminal outcomes and evidence; unreported file changes or tests are not proof of success.`
+
+// FormatBotDispatchPrompt builds a concise structured dispatch prompt suitable
+// for staging into the Alva Bot Composer draft from a roster quick-dispatch action.
+func FormatBotDispatchPrompt(routeLabel, workspace, companionName, task string) string {
+	var parts []string
+	if r := strings.TrimSpace(routeLabel); r != "" {
+		parts = append(parts, "路由："+r)
+	}
+	if w := strings.TrimSpace(workspace); w != "" {
+		parts = append(parts, "工作区："+w)
+	}
+	if c := strings.TrimSpace(companionName); c != "" {
+		parts = append(parts, "伙伴："+c)
+	}
+	body := strings.TrimSpace(task)
+	if body == "" {
+		body = "请创建或复用对应 Worker 并委派任务。"
+	}
+	if len(parts) == 0 {
+		return "请通过 hub_team 委派任务：" + body
+	}
+	return "请通过 hub_team 委派任务（" + strings.Join(parts, " · ") + "）：" + body
+}

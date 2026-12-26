@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "id": "smallpen",
+  "name": "设计稿",
+  "version": "1.0.0",
+  "min_alva_version": "0.1.0",
+  "description": "Inspect *.smallpen design packages (pages, components, light/dark tokens) and persist companion review annotations.",
+  "capabilities": [
+    "workspace:read",
+    "workspace:write_owned",
+    "mcp:stdio",
+    "panel:right",
+    "skill"
+  ],
+  "owned_workspace_paths": [
+    ".alva-reviews.json"
+  ],
+  "skill": {
+    "path": "SKILL.md"
+  },
+  "mcp": {
+    "name": "smallpen",
+    "transport": "stdio",
+    "use_plugin_binary": true,
+    "args": [
+      "mcp",
+      "--root",
+      "${WORKSPACE_ROOT}"
+    ]
+  },
+  "right_panel": {
+    "id": "right.smallpen",
+    "kind": "plugin:smallpen",
+    "title": "设计稿",
+    "icon": "image",
+    "renderer": "smallpen.v1"
+  },
+  "effects": {
+    "workspace_paths": [
+      "*.smallpen/.alva-reviews.json"
+    ],
+    "native_process": true
+  }
+}

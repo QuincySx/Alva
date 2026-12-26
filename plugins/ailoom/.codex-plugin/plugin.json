@@ -1,0 +1,6 @@
+{
+  "name": "ailoom",
+  "version": "1.0.0",
+  "description": "Project-scoped Markdown knowledge base (AILoom wiki & repo-local notes).",
+  "skills": ["../SKILL.md"]
+}

@@ -78,6 +78,24 @@ func applyProviderSessionHeaders(cfg *provider.Config, sessionID string) {
 	cfg.Headers = headers
 }
 
+func isOfficialGeminiEndpoint(endpoint string) bool {
+	u, err := url.Parse(strings.TrimSpace(endpoint))
+	if err != nil {
+		return false
+	}
+	if !strings.EqualFold(u.Scheme, "https") || !strings.EqualFold(u.Hostname(), "generativelanguage.googleapis.com") {
+		return false
+	}
+	if u.Port() != "" && u.Port() != "443" {
+		return false
+	}
+	if u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return false
+	}
+	cleanPath := strings.TrimRight(u.Path, "/")
+	return cleanPath == "" || cleanPath == "/v1beta" || cleanPath == "/v1" || strings.HasPrefix(cleanPath, "/v1beta/models/") || strings.HasPrefix(cleanPath, "/v1/models/")
+}
+
 func resolveExternalConnectionEnv(ctx context.Context, connections *product.ConnectionsService, vendor string, req engine.Request) (map[string]string, []string, error) {
 	if connections == nil {
 		return nil, nil, errors.New("model connection service is unavailable")
@@ -93,6 +111,12 @@ func resolveExternalConnectionEnv(ctx context.Context, connections *product.Conn
 	if err != nil {
 		return nil, nil, err
 	}
+	if len(resolved.Config.Headers) > 0 {
+		return nil, nil, errors.New("external CLI overlay cannot transmit custom connection headers; use Alva native engine or remove custom headers")
+	}
+	if len(resolved.Config.ExtraBody) > 0 {
+		return nil, nil, errors.New("external CLI overlay cannot transmit custom provider routing options; use Alva native engine")
+	}
 	env := make(map[string]string, 2)
 	var secrets []string
 	key := strings.TrimSpace(resolved.Config.APIKey)
@@ -100,15 +124,30 @@ func resolveExternalConnectionEnv(ctx context.Context, connections *product.Conn
 		secrets = append(secrets, key)
 	}
 	endpoint := strings.TrimRight(strings.TrimSpace(resolved.Config.Endpoint), "/")
+	if endpoint != "" {
+		u, parseErr := url.Parse(endpoint)
+		if parseErr != nil || u.Scheme == "" || u.Host == "" {
+			return nil, nil, errors.New("invalid connection endpoint for external CLI overlay")
+		}
+		if u.RawQuery != "" || u.Fragment != "" {
+			return nil, nil, errors.New("external CLI overlay cannot represent connection endpoints with query parameters or fragments")
+		}
+	}
 	switch string(resolved.Kind) {
 	case "openai_responses", "openai_chat":
 		base := strings.TrimSuffix(strings.TrimSuffix(endpoint, "/responses"), "/chat/completions")
+		if endpoint != "" && base == "" {
+			return nil, nil, errors.New("external CLI overlay cannot derive OpenAI base URL from connection endpoint")
+		}
 		if base != "" {
 			env["OPENAI_BASE_URL"] = base
 		}
 		env["OPENAI_API_KEY"] = key
 	case "anthropic":
 		base := strings.TrimSuffix(strings.TrimSuffix(endpoint, "/v1/messages"), "/messages")
+		if endpoint != "" && base == "" {
+			return nil, nil, errors.New("external CLI overlay cannot derive Anthropic base URL from connection endpoint")
+		}
 		if base != "" {
 			env["ANTHROPIC_BASE_URL"] = base
 		}
@@ -117,6 +156,9 @@ func resolveExternalConnectionEnv(ctx context.Context, connections *product.Conn
 		env["CLAUDE_CODE_USE_BEDROCK"] = ""
 		env["CLAUDE_CODE_USE_VERTEX"] = ""
 	case "gemini":
+		if endpoint != "" && !isOfficialGeminiEndpoint(endpoint) {
+			return nil, nil, errors.New("external CLI overlay cannot target a custom Gemini endpoint; use Alva native engine or the official Gemini endpoint")
+		}
 		env["GEMINI_API_KEY"] = key
 		env["GOOGLE_GENAI_USE_VERTEXAI"] = ""
 		env["GOOGLE_API_KEY"] = ""

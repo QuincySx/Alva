@@ -3,12 +3,19 @@ package product
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
 
 	"github.com/QuincySx/Alva/apps/hub"
 )
+
+// ErrWorkerRouteChanged pauses a Worker pump when the saved connection's
+// endpoint, protocol, credential revision, or header set drifted after enqueue.
+var ErrWorkerRouteChanged = errors.New("Worker connection endpoint, protocol, credentials, or headers changed since task was queued; review and re-enqueue")
 
 type workerPump struct {
 	cancel context.CancelFunc
@@ -20,17 +27,99 @@ type WorkerPumpStatus struct {
 	Error  string `json:"error,omitempty"`
 }
 type TeamCoordinator struct {
-	Store    hub.TeamStore
-	runtime  *hub.Runtime
-	mu       sync.Mutex
-	pumps    map[string]*workerPump
-	problems map[string]string
-	stopping map[string]bool
-	closed   bool
+	Store          hub.TeamStore
+	runtime        *hub.Runtime
+	verifyTaskAuth func(ctx context.Context, lead, team, worker string) (string, error)
+	enqueuePinned  func(ctx context.Context, lead, team, worker, scope string, claims []hub.ResourceClaim) (hub.WorkerTask, error)
+	onWorkerExit   func(lead, team, worker string, runErr error)
+	onClose        func(ctx context.Context) error
+	mu             sync.Mutex
+	pumps          map[string]*workerPump
+	problems       map[string]string
+	stopping       map[string]bool
+	digestSeq      map[string]uint64
+	digestFP       map[string]string
+	workerLastSeq  map[string]uint64
+	closed         bool
 }
 
 func NewTeamCoordinator(store hub.TeamStore, runtime *hub.Runtime) *TeamCoordinator {
-	return &TeamCoordinator{Store: store, runtime: runtime, pumps: make(map[string]*workerPump), problems: make(map[string]string), stopping: make(map[string]bool)}
+	return &TeamCoordinator{
+		Store:         store,
+		runtime:       runtime,
+		pumps:         make(map[string]*workerPump),
+		problems:      make(map[string]string),
+		stopping:      make(map[string]bool),
+		digestSeq:     make(map[string]uint64),
+		digestFP:      make(map[string]string),
+		workerLastSeq: make(map[string]uint64),
+	}
+}
+
+// ObserveDigest advances the team's monotonic watermark when fingerprint changes.
+func (t *TeamCoordinator) ObserveDigest(teamID, fingerprint string) uint64 {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.digestSeq == nil {
+		t.digestSeq = make(map[string]uint64)
+		t.digestFP = make(map[string]string)
+	}
+	seq := t.digestSeq[teamID]
+	if seq == 0 || t.digestFP[teamID] != fingerprint {
+		seq++
+		t.digestSeq[teamID] = seq
+		t.digestFP[teamID] = fingerprint
+	}
+	return seq
+}
+
+func (t *TeamCoordinator) workerSeqHint(workerID string) uint64 {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.workerLastSeq[workerID]
+}
+
+func (t *TeamCoordinator) setWorkerSeqHint(workerID string, seq uint64) {
+	if seq == 0 {
+		return
+	}
+	t.mu.Lock()
+	if t.workerLastSeq == nil {
+		t.workerLastSeq = make(map[string]uint64)
+	}
+	if seq > t.workerLastSeq[workerID] {
+		t.workerLastSeq[workerID] = seq
+	}
+	t.mu.Unlock()
+}
+
+func (t *TeamCoordinator) latestTaskSummary(ctx context.Context, lead, teamID, workerID string) (hub.WorkerTask, bool) {
+	if t == nil || t.Store == nil {
+		return hub.WorkerTask{}, false
+	}
+	hint := t.workerSeqHint(workerID)
+	var after uint64
+	if hint > 0 {
+		after = hint - 1
+	}
+	var latest hub.WorkerTask
+	found := false
+	for range 16 {
+		page, err := t.Store.WorkerTasks(ctx, lead, teamID, workerID, after, 32)
+		if err != nil {
+			return latest, found
+		}
+		if len(page.Tasks) > 0 {
+			latest = page.Tasks[len(page.Tasks)-1]
+			found = true
+			t.setWorkerSeqHint(workerID, latest.Sequence)
+		}
+		if !page.HasMore || page.Next <= after {
+			break
+		}
+		after = page.Next
+	}
+	return latest, found
 }
 func boundedProblem(err error) string {
 	s := err.Error()
@@ -113,7 +202,25 @@ func (t *TeamCoordinator) Resume(ctx context.Context, lead, team, worker string)
 				}
 				continue
 			}
-			_, done, err := t.runtime.StartWorkerTask(owner, lead, team, worker)
+			var expectedTaskID string
+			if t.verifyTaskAuth != nil {
+				var authErr error
+				expectedTaskID, authErr = t.verifyTaskAuth(owner, lead, team, worker)
+				if authErr != nil {
+					t.mu.Lock()
+					delete(t.pumps, worker)
+					if len(t.problems) >= 64 {
+						for id := range t.problems {
+							delete(t.problems, id)
+							break
+						}
+					}
+					t.problems[worker] = boundedProblem(authErr)
+					t.mu.Unlock()
+					return
+				}
+			}
+			_, done, err := t.runtime.StartWorkerTaskExpected(owner, lead, team, worker, expectedTaskID)
 			if errors.Is(err, hub.ErrWorkerResourcesBlocked) {
 				timer := time.NewTimer(250 * time.Millisecond)
 				select {
@@ -146,7 +253,11 @@ func (t *TeamCoordinator) Resume(ctx context.Context, lead, team, worker string)
 				t.mu.Unlock()
 				return
 			}
-			if runErr := <-done; runErr != nil {
+			runErr := <-done
+			if t.onWorkerExit != nil {
+				t.onWorkerExit(lead, team, worker, runErr)
+			}
+			if runErr != nil {
 				t.mu.Lock()
 				if len(t.problems) < 64 {
 					t.problems[worker] = boundedProblem(runErr)
@@ -256,17 +367,274 @@ func (t *TeamCoordinator) Close(ctx context.Context) error {
 			return ctx.Err()
 		}
 	}
+	if t.onClose != nil {
+		return t.onClose(ctx)
+	}
 	return nil
 }
+
+// WorkerAddOptions configures optional cross-workspace and CompanionProfile
+// delegation when creating a Team Worker.
+type WorkerAddOptions struct {
+	Target                    hub.Target
+	Workspace                 string
+	CompanionID               string
+	AccountAndBillingApproved bool
+}
+
+type workerWorkspaceStore interface {
+	AddWorkerInWorkspace(ctx context.Context, lead, team, name, workspace string, target hub.Target) (hub.Worker, error)
+}
+
+type workerSeededStore interface {
+	AddWorkerSeeded(ctx context.Context, lead, team, name, workspace, companionID string, companionRevision uint64, companionName, companionRole string, target hub.Target) (hub.Worker, error)
+}
+
+type workerTaskAuthPinStore interface {
+	PinWorkerTaskAuth(ctx context.Context, lead, team, worker, taskID, routeKey, authFingerprint string) error
+	WorkerHeadAuthPin(ctx context.Context, lead, team, worker string) (taskID, routeKey, authFingerprint string, err error)
+}
+
+type workerPinnedEnqueueStore interface {
+	EnqueueWorkerPinned(ctx context.Context, lead, team, worker, scope string, claims []hub.ResourceClaim, routeKey, authFingerprint string) (hub.WorkerTask, error)
+}
+
 func (s *HubService) AddWorker(ctx context.Context, lead, team, name string, target hub.Target, accountAndBillingApproved bool) (hub.Worker, error) {
+	return s.AddWorkerWithOptions(ctx, lead, team, name, WorkerAddOptions{
+		Target:                    target,
+		AccountAndBillingApproved: accountAndBillingApproved,
+	})
+}
+
+// AddWorkerWithOptions creates a durable Worker, optionally targeting an
+// explicitly approved project workspace and/or seeding its role/workspace/target
+// snapshot from a saved enabled CompanionProfile.
+func (s *HubService) AddWorkerWithOptions(ctx context.Context, lead, team, name string, opts WorkerAddOptions) (hub.Worker, error) {
 	if s.Teams == nil {
 		return hub.Worker{}, errors.New("durable Team service unavailable")
 	}
-	if !accountAndBillingApproved {
+	if !opts.AccountAndBillingApproved {
 		return hub.Worker{}, errors.New("Worker account/billing route requires explicit approval")
 	}
+
+	target := opts.Target
+	workspace := strings.TrimSpace(opts.Workspace)
+	var companionProfile *hub.CompanionProfile
+	var allowedCompanionWorkspace string
+
+	if opts.CompanionID != "" {
+		if s.Companions == nil {
+			return hub.Worker{}, errors.New("companion service unavailable")
+		}
+		profile, err := s.Companions.Read(ctx, hub.LocalCompanionOwner, opts.CompanionID)
+		if err != nil {
+			return hub.Worker{}, err
+		}
+		if !profile.Enabled || profile.Deleted {
+			return hub.Worker{}, hub.ErrCompanionDisabled
+		}
+		companionProfile = &profile
+		target = profile.Target
+		if strings.TrimSpace(name) == "" {
+			name = profile.Name
+		}
+		if profile.Workspace != "" {
+			if canonical, cErr := canonicalExistingDir(profile.Workspace); cErr == nil {
+				allowedCompanionWorkspace = canonical
+			}
+		}
+		if workspace == "" && allowedCompanionWorkspace != "" {
+			workspace = allowedCompanionWorkspace
+		}
+	}
+
 	if s.ValidateTarget(target) != nil {
 		return hub.Worker{}, errors.New("Worker target is not one of the actually configured engine routes")
 	}
-	return s.Teams.Store.AddWorker(ctx, lead, team, name, target)
+
+	if workspace != "" {
+		canonical, err := s.validateApprovedWorkerWorkspace(ctx, lead, workspace, allowedCompanionWorkspace)
+		if err != nil {
+			return hub.Worker{}, err
+		}
+		workspace = canonical
+	}
+
+	var (
+		worker hub.Worker
+		err    error
+	)
+	switch {
+	case companionProfile != nil:
+		seededStore, ok := s.Teams.Store.(workerSeededStore)
+		if !ok {
+			return hub.Worker{}, errors.New("durable store does not support companion-seeded Workers")
+		}
+		worker, err = seededStore.AddWorkerSeeded(ctx, lead, team, name, workspace, companionProfile.ID, companionProfile.Revision, companionProfile.Name, companionProfile.Role, target)
+	case workspace != "":
+		wsStore, ok := s.Teams.Store.(workerWorkspaceStore)
+		if !ok {
+			return hub.Worker{}, errors.New("durable store does not support explicit Worker workspaces")
+		}
+		worker, err = wsStore.AddWorkerInWorkspace(ctx, lead, team, name, workspace, target)
+	default:
+		worker, err = s.Teams.Store.AddWorker(ctx, lead, team, name, target)
+	}
+	if err != nil {
+		return hub.Worker{}, err
+	}
+	if companionProfile != nil && target.EngineID == "alva" {
+		if err = s.Store.SetPermissionPolicy(ctx, worker.SessionID, companionProfile.PermissionPolicy, false); err != nil {
+			return hub.Worker{}, err
+		}
+	}
+	return worker, nil
+}
+
+func canonicalExistingDir(raw string) (string, error) {
+	if raw == "" || len(raw) > 4096 || !utf8.ValidString(raw) || strings.ContainsRune(raw, 0) || !filepath.IsAbs(raw) {
+		return "", errors.New("worker workspace must be a bounded absolute directory path")
+	}
+	clean := filepath.Clean(raw)
+	canonical, err := filepath.EvalSymlinks(clean)
+	if err != nil {
+		return "", errors.New("worker workspace must be an existing directory")
+	}
+	info, err := os.Stat(canonical)
+	if err != nil || !info.IsDir() {
+		return "", errors.New("worker workspace must be an existing directory")
+	}
+	return canonical, nil
+}
+
+func (s *HubService) validateApprovedWorkerWorkspace(ctx context.Context, lead, rawWorkspace, allowedCompanionWorkspace string) (string, error) {
+	canonical, err := canonicalExistingDir(rawWorkspace)
+	if err != nil {
+		return "", err
+	}
+	if allowedCompanionWorkspace != "" && canonical == allowedCompanionWorkspace {
+		return canonical, nil
+	}
+	if leadDetail, err := s.Store.Detail(ctx, lead); err == nil && leadDetail.Session.Workspace != "" {
+		if leadCanonical, cErr := canonicalExistingDir(leadDetail.Session.Workspace); cErr == nil && leadCanonical == canonical {
+			return canonical, nil
+		} else if filepath.Clean(leadDetail.Session.Workspace) == canonical {
+			return canonical, nil
+		}
+	}
+	if s.DeveloperWorkspaces != nil {
+		if repos, rErr := s.DeveloperWorkspaces.Repositories(ctx); rErr == nil {
+			for _, repo := range repos {
+				if repo.Path == canonical {
+					return canonical, nil
+				}
+				if wts, wErr := s.DeveloperWorkspaces.Worktrees(ctx, repo.ID); wErr == nil {
+					for _, wt := range wts {
+						if wt.Path == canonical {
+							return canonical, nil
+						}
+					}
+				}
+			}
+		}
+	} else if repoStore, ok := s.Store.(hub.DeveloperRepositoryStore); ok {
+		if repos, rErr := repoStore.ListDeveloperRepositories(ctx); rErr == nil {
+			for _, repo := range repos {
+				if repo.Path == canonical {
+					return canonical, nil
+				}
+			}
+		}
+	}
+	if s.Settings != nil {
+		if approvals, aErr := s.Settings.WorkspaceApprovals(ctx); aErr == nil {
+			for _, approval := range approvals {
+				if approval.Workspace == canonical {
+					return canonical, nil
+				}
+			}
+		}
+	}
+	return "", errors.New("worker workspace must be the Lead workspace, a registered repository/worktree, or an explicitly approved workspace")
+}
+
+// EnqueueWorkerWithAuthPin enqueues a Worker task and pins the Worker's active
+// branch RouteKey and current connection AuthorizationFingerprint atomically
+// (when supported by the store) so later endpoint/header drift is refused before claiming.
+func (s *HubService) EnqueueWorkerWithAuthPin(ctx context.Context, lead, team, worker, scope string, claims []hub.ResourceClaim) (hub.WorkerTask, error) {
+	if s.Teams == nil {
+		return hub.WorkerTask{}, errors.New("durable Team service unavailable")
+	}
+	routeKey, authFP, err := s.workerCurrentAuthPin(ctx, lead, team, worker)
+	if err != nil {
+		return hub.WorkerTask{}, err
+	}
+	if pinnedStore, ok := s.Teams.Store.(workerPinnedEnqueueStore); ok {
+		return pinnedStore.EnqueueWorkerPinned(ctx, lead, team, worker, scope, claims, routeKey, authFP)
+	}
+	task, err := s.Teams.Store.EnqueueWorker(ctx, lead, team, worker, scope, claims)
+	if err != nil {
+		return hub.WorkerTask{}, err
+	}
+	if pinStore, ok := s.Teams.Store.(workerTaskAuthPinStore); ok && (routeKey != "" || authFP != "") {
+		if err = pinStore.PinWorkerTaskAuth(ctx, lead, team, worker, task.ID, routeKey, authFP); err != nil {
+			return hub.WorkerTask{}, err
+		}
+	}
+	return task, nil
+}
+
+func (s *HubService) workerCurrentAuthPin(ctx context.Context, lead, team, worker string) (routeKey, authFP string, err error) {
+	detail, err := s.Teams.Store.Team(ctx, lead, team)
+	if err != nil {
+		return "", "", err
+	}
+	var sessionID string
+	for _, w := range detail.Workers {
+		if w.ID == worker {
+			sessionID = w.SessionID
+			break
+		}
+	}
+	if sessionID == "" {
+		return "", "", errors.New("Worker is not owned by this Team")
+	}
+	wd, err := s.Store.Detail(ctx, sessionID)
+	if err != nil {
+		return "", "", err
+	}
+	branch, err := ActiveBranch(wd)
+	if err != nil {
+		return "", "", err
+	}
+	routeKey = hub.RouteKey(branch.Target)
+	if s.Connections != nil {
+		authFP, err = s.Connections.AuthorizationFingerprint(ctx, branch.Target)
+		if err != nil {
+			return "", "", err
+		}
+	}
+	return routeKey, authFP, nil
+}
+
+func (s *HubService) verifyWorkerHeadAuth(ctx context.Context, lead, team, worker string) (string, error) {
+	pinStore, ok := s.Teams.Store.(workerTaskAuthPinStore)
+	if !ok {
+		return "", nil
+	}
+	taskID, expectedRoute, expectedFP, err := pinStore.WorkerHeadAuthPin(ctx, lead, team, worker)
+	if err != nil || taskID == "" || (expectedRoute == "" && expectedFP == "") {
+		return taskID, err
+	}
+	currentRoute, currentFP, err := s.workerCurrentAuthPin(ctx, lead, team, worker)
+	if err != nil {
+		return "", errors.Join(ErrWorkerRouteChanged, err)
+	}
+	if expectedRoute != "" && currentRoute != expectedRoute {
+		return "", ErrWorkerRouteChanged
+	}
+	if expectedFP != "" && currentFP != expectedFP {
+		return "", ErrWorkerRouteChanged
+	}
+	return taskID, nil
 }

@@ -3,6 +3,7 @@ package product
 import (
 	"context"
 	"errors"
+	"sync"
 
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/integration/engine"
@@ -27,6 +28,13 @@ type TurnStart struct {
 // outlives the caller's context: a UI timeout never cancels an admitted Turn.
 func (t *TurnService) Send(ctx context.Context, id, prompt string, references []DraftReferenceSelection) (TurnStart, error) {
 	return t.service.admitDraftWithFiles(ctx, context.Background(), id, prompt, nil, references, nil, prompt)
+}
+
+// SendOnBranchLine admits a prompt only if the session's active branch and
+// version line still match expectedBranchID/expectedLineID inside the session
+// admission lock (closing the branch-switch race for remote viewers).
+func (t *TurnService) SendOnBranchLine(ctx context.Context, id, expectedBranchID, expectedLineID, prompt string) (TurnStart, error) {
+	return t.service.admitWithExpectedBinding(ctx, context.Background(), id, prompt, nil, nil, nil, prompt, "", nil, "", expectedBranchID, expectedLineID)
 }
 
 // ContinuePrompt is the fixed instruction a continue Turn sends. The message
@@ -79,6 +87,9 @@ func (t *TurnService) AnyActive() bool {
 
 // Stop cancels only the execution with the observed identity.
 func (t *TurnService) Stop(ctx context.Context, id, executionID string) error {
+	if t.service.Delegation != nil {
+		t.service.Delegation.NoteLeadStopped(id)
+	}
 	return t.service.Runtime.CancelExecution(ctx, id, executionID)
 }
 
@@ -87,7 +98,78 @@ func (t *TurnService) Stop(ctx context.Context, id, executionID string) error {
 // owner is hub.ErrSessionNotRunning; a deadline leaves the cancellation
 // requested and the owner in place, never reported as stopped.
 func (t *TurnService) StopAndWait(ctx context.Context, id, executionID string) error {
+	if t.service.Delegation != nil {
+		t.service.Delegation.NoteLeadStopped(id)
+	}
 	return t.service.Runtime.CancelExecutionAndWait(ctx, id, executionID)
+}
+
+// StopWithChildren explicitly cancels a Lead execution (when active) AND every
+// active child Worker owned by leadID, joining all stops cleanly. Default
+// Stop/StopAndWait remain unchanged for single-session cancellation.
+func (t *TurnService) StopWithChildren(ctx context.Context, leadID, executionID string) error {
+	if t == nil || t.service == nil || leadID == "" {
+		return errors.New("lead session identity required")
+	}
+	if executionID != "" {
+		if activeID, active := t.Active(leadID); active && activeID != executionID {
+			return hub.ErrSessionNotRunning
+		}
+	}
+	if t.service.Delegation != nil {
+		t.service.Delegation.NoteLeadStopped(leadID)
+	}
+	var (
+		team      hub.TeamDetail
+		hasTeam   bool
+		errs      []error
+		errMu     sync.Mutex
+		wg        sync.WaitGroup
+		recordErr = func(err error) {
+			if err == nil {
+				return
+			}
+			errMu.Lock()
+			errs = append(errs, err)
+			errMu.Unlock()
+		}
+	)
+	if t.service.Teams != nil && t.service.Teams.Store != nil {
+		fetched, err := t.service.Teams.Store.TeamForLead(ctx, leadID)
+		if err != nil && !errors.Is(err, hub.ErrNotFound) {
+			recordErr(err)
+		} else if err == nil {
+			team = fetched
+			hasTeam = true
+		}
+	}
+	// Cancel Lead and all child Workers concurrently so a slow Lead cancel
+	// cannot delay Worker cancellation under the caller's deadline.
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		var err error
+		if executionID != "" {
+			err = t.service.Runtime.CancelExecutionAndWait(ctx, leadID, executionID)
+		} else {
+			err = t.service.Runtime.CancelAndWait(ctx, leadID)
+		}
+		if err != nil && !errors.Is(err, hub.ErrSessionNotRunning) {
+			recordErr(err)
+		}
+	}()
+	if hasTeam && len(team.Workers) > 0 {
+		for _, w := range team.Workers {
+			workerID := w.ID
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				recordErr(t.service.Teams.Stop(ctx, leadID, team.Team.ID, workerID))
+			}()
+		}
+	}
+	wg.Wait()
+	return errors.Join(errs...)
 }
 
 // Running lists every session's physical execution owner from memory,

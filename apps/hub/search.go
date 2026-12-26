@@ -104,6 +104,53 @@ type MessageSearchStore interface {
 	ArchivedSessions(ctx context.Context, ids []string) (map[string]bool, error)
 }
 
+// SearchableMessageEvent is one committed user/assistant message event exported
+// from product history for an external rebuildable search index projection.
+// Streaming deltas, tool calls/results, reasoning, and timeline entries are excluded.
+type SearchableMessageEvent struct {
+	Sequence  uint64
+	SessionID string
+	TurnID    string
+	Role      MessageRole
+	Text      string
+	Time      int64
+}
+
+// SearchSessionMeta describes a session's current visibility and active
+// version-line sequence ranges for filtering search hits without coupling the
+// search projection to core SQL tables.
+type SearchSessionMeta struct {
+	Visible   bool
+	Title     string
+	Workspace string
+	Lined     bool
+	Ranges    [][2]uint64
+}
+
+// VisibleSequence reports whether seq sits on the session's active version line.
+func (m SearchSessionMeta) VisibleSequence(seq uint64) bool {
+	if !m.Visible {
+		return false
+	}
+	if !m.Lined {
+		return true
+	}
+	for _, r := range m.Ranges {
+		if seq >= r[0] && seq <= r[1] {
+			return true
+		}
+	}
+	return false
+}
+
+// MessageSearchSource is the narrow read-only feed an external rebuildable
+// search index tails from product history in bounded batches.
+type MessageSearchSource interface {
+	SearchableMessagesAfter(ctx context.Context, afterSeq uint64, maxEvents int) (events []SearchableMessageEvent, examinedTo uint64, total uint64, err error)
+	SearchSessionMeta(ctx context.Context, sessionID string) (SearchSessionMeta, error)
+	ArchivedSessions(ctx context.Context, ids []string) (map[string]bool, error)
+}
+
 // ParseMessageQuery splits a query into its words. Control and format
 // characters are dropped; repeated words (ignoring case) count once.
 func ParseMessageQuery(query string) ([]string, error) {

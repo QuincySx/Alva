@@ -63,7 +63,7 @@ Go 是唯一受维护的实现，module path 为 `github.com/QuincySx/Alva`（�
 | [`extension/`](./extension/AGENTS.md) | L4 可选 Tool / Plugin / Middleware |
 | [`harness/`](./harness/AGENTS.md) | L5 BaseAgent 默认配方、引用/历史/摘要策略与可选 `durable/` |
 | [`apps/`](./apps/AGENTS.md) | L6 direct / Gateway / 共享 UI（`apps/ui`）与 L7 Hub 产品 |
-| [`cmd/`](./cmd/AGENTS.md) | 九个可执行程序入口及 `cmd/internal` 启动辅助 |
+| [`cmd/`](./cmd/AGENTS.md) | 十六个可执行程序入口及 `cmd/internal` 启动辅助 |
 | [`integration/`](./integration/AGENTS.md) | 外部 LLM 协议/Provider、MCP/AEP/CDP 与引擎适配（根 `integration/engine` 为 L4.5 契约） |
 | [`platform/`](./platform/AGENTS.md) | 执行/审批 owner、工作区文件、系统原语、共享存储契约/实现与 WASM 沙箱 |
 | `tests/` | `architecture`（边界/OOM/SDK 快照）、`storagecontract`、`scenarios`、`extensibility` |

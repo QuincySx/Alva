@@ -171,7 +171,7 @@ func TestWorkspaceToolBlocksSummariesAndExpandedBodies(t *testing.T) {
 	if tester.HasText("Echo result body") || tester.HasText("LAST LINE") || f.inspector.pages.Load() != 0 || f.inspector.reads.Load() != 0 {
 		t.Fatal("collapsed tool rows showed bodies or read evidence")
 	}
-	if icon, ok := tester.Find("Tool activity icon attempt-t1/cmd"); !ok || icon.W != 16 {
+	if icon, ok := tester.Find("Tool activity icon attempt-t1/cmd"); !ok || icon.W != 14 {
 		t.Fatal("failed command lost its icon", icon)
 	}
 	saveChatScreenshot(t, tester, "tools-1-collapsed.png")
@@ -715,7 +715,7 @@ func TestWorkspaceToolBlocksSkillRowsNameTheSkill(t *testing.T) {
 			t.Fatal("skill call shown as a generic tool or with its body in the title", text)
 		}
 	}
-	if icon, ok := tester.Find("Tool activity icon attempt-t1/load"); !ok || icon.W != 16 {
+	if icon, ok := tester.Find("Tool activity icon attempt-t1/load"); !ok || icon.W != 14 {
 		t.Fatal("skill row lost its icon", icon)
 	}
 	saveChatScreenshot(t, tester, "fx5-skill-rows.png")

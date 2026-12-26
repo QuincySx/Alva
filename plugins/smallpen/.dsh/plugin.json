@@ -1,0 +1,13 @@
+{
+  "name": "smallpen",
+  "version": "1.0.0",
+  "skill": "../SKILL.md",
+  "mcp": {
+    "command": "alva-smallpen",
+    "args": [
+      "mcp",
+      "--root",
+      "."
+    ]
+  }
+}

@@ -356,7 +356,10 @@ func TestWorkspaceTurnSpacingAndKeyboardActions(t *testing.T) {
 		return r
 	}
 	bubble, reply, next := rect("User message u1"), rect("Message turn a1"), rect("User message u2")
-	if math.Abs(float64(reply.Y-bubble.Y-bubble.H-8)) > .02 || math.Abs(float64(next.Y-reply.Y-reply.H-16)) > .02 {
+	if _, ok := tester.Find("Assistant turn header a1"); ok {
+		t.Fatal("default Alva turn must not render an assistant turn header")
+	}
+	if math.Abs(float64(reply.Y-bubble.Y-bubble.H-10)) > .02 || math.Abs(float64(next.Y-reply.Y-reply.H-28)) > .02 {
 		t.Fatal("expected one message group and a larger break before the next question", bubble, reply, next)
 	}
 	tester.Move(bubble.X+bubble.W/2, bubble.Y+bubble.H/2)
@@ -365,6 +368,10 @@ func TestWorkspaceTurnSpacingAndKeyboardActions(t *testing.T) {
 		t.Fatal("hover actions displaced the short question or its reply", edit, bubble)
 	}
 	tester.Move(0, 0)
+	tester.Key(0, ui.KeyTab)
+	if !tester.Focused("Copy user message u1") || rect("Message turn a1") != reply {
+		t.Fatal("keyboard access must focus copy first and keep the reply in place")
+	}
 	tester.Key(0, ui.KeyTab)
 	if !tester.Focused("编辑并重新发送") || rect("Message turn a1") != reply {
 		t.Fatal("keyboard access must keep the reply in place")

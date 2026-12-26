@@ -14,6 +14,7 @@ import (
 	"github.com/QuincySx/Alva/apps/internal/inspection"
 	"github.com/QuincySx/Alva/apps/ui/kit"
 	"github.com/QuincySx/Alva/apps/ui/kit/icon"
+	"github.com/QuincySx/Alva/apps/ui/kit/theme"
 	"github.com/QuincySx/Alva/platform/storage"
 	agentcontext "github.com/QuincySx/Alva/sdk/agent/context"
 	"github.com/QuincySx/Alva/sdk/kernel/abi"
@@ -177,7 +178,7 @@ func (p *NativePage) buildInspector(c *ui.Context) {
 					p.closeInspectorRecord()
 					p.inspectGroup = group.id
 					p.inspectList.ScrollTo(0, ui.Start)
-				}})
+				}}).Height(28).Padding(0, 10).Radius(theme.RadiusPill)
 				if selected {
 					button.Current(ui.CurrentPage).Background(workspacePalette(c).selection).TextColor(c.Theme().Accent)
 				}
@@ -279,10 +280,10 @@ func (p *NativePage) buildInspectorRecords(c *ui.Context, height float32) {
 			ui.Column(c).FillWidth().Children(func() {
 				row := kit.ListRow(c, title, kit.ListRowProps{Key: entry.ID, Selected: p.inspectURI != "" && p.inspectURI == entry.Value.URI, Disabled: p.paneBusy,
 					Leading: func() {
-						kit.Text(c, fmt.Sprintf("#%d", entry.Sequence), kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary}).Width(40)
+						kit.Text(c, fmt.Sprintf("#%d", entry.Sequence), kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary}).FontFeatures("tnum").Width(40)
 					}, Trailing: func() {
 						if !entry.Time.IsZero() {
-							kit.Text(c, entry.Time.Local().Format("15:04:05"), kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, SingleLine: true})
+							kit.Text(c, entry.Time.Local().Format("15:04:05"), kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, SingleLine: true}).FontFeatures("tnum")
 						}
 					}, OnClick: func() {
 						p.inspectText = agentcontext.TextPage{}

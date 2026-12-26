@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/QuincySx/Alva/apps/hub/workbench/guishare"
+	"github.com/QuincySx/Alva/apps/hub/workbench/guishare/hubadapter"
 	"github.com/QuincySx/Alva/apps/hub/workbench/relay"
 	"github.com/egoist/mygo/ui"
 )
@@ -73,7 +74,7 @@ func (s *workspaceShare) start(p *NativePage, write bool) {
 	s.failed = false
 	s.mu.Unlock()
 	s.slot.StartAsync(context.Background(), id, write, func(ctx context.Context, announce func(string) error) error {
-		return guishare.Share(ctx, service, id, cfg, announce)
+		return guishare.Share(ctx, hubadapter.Wrap(service), id, cfg, announce)
 	}, nil, func(err error, current bool) {
 		if !current {
 			return
@@ -123,10 +124,10 @@ func (s *workspaceShare) menu(c *ui.Context, m *ui.Menu, p *NativePage) {
 	if s.config.Server != "" {
 		where = "远程"
 	}
-	if m.Item(where + "分享当前会话 · 只读 30 分钟").Chosen() {
+	if m.Item(where + "分享当前会话（只读 · 30m）").Chosen() {
 		s.start(p, false)
 	}
-	if m.Item(where + "分享 · 可发送、停止和审批 30 分钟").Chosen() {
+	if m.Item(where + "分享当前会话（可操作 · 30m）").Chosen() {
 		s.start(p, true)
 	}
 }
@@ -263,7 +264,7 @@ func (s *workspaceShare) hostMenu(c *ui.Context, m *ui.Menu, p *NativePage) {
 	if s.config.Server != "" {
 		where = "远程"
 	}
-	for i, label := range []string{"分享当前会话 · 只读 30 分钟", "分享 · 可发送、停止和审批 30 分钟"} {
+	for i, label := range []string{"分享当前会话（只读 · 30m）", "分享当前会话（可操作 · 30m）"} {
 		if m.Item(where + label).Chosen() {
 			write := i == 1
 			s.runHostOp(p, func(ctx context.Context) (guishare.Invitation, error) {
@@ -294,8 +295,8 @@ func (s *workspaceShare) hostMenu(c *ui.Context, m *ui.Menu, p *NativePage) {
 	if n < 2 || n > relay.MaxTabs {
 		return
 	}
-	for i, access := range []string{"只读", "可发送、停止、审批和输入"} {
-		if m.Item(fmt.Sprintf("%s分享此目录 · %d 个对话、%d 个终端 · %s 30 分钟", where, len(ids), len(names), access)).Chosen() {
+	for i, access := range []string{"只读", "可操作"} {
+		if m.Item(fmt.Sprintf("%s分享工作台（%d 对话 · %d 终端 · %s · 30m）", where, len(ids), len(names), access)).Chosen() {
 			write := i == 1
 			s.runHostOp(p, func(ctx context.Context) (guishare.Invitation, error) {
 				return api.OpenWorkspace(ctx, ids, names, write)

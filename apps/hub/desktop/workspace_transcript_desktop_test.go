@@ -251,13 +251,13 @@ func TestWorkspaceTranscriptToolOpensItsTraceStep(t *testing.T) {
 				t.Fatal("collapsed tool read or dumped original evidence", tester.Texts())
 			}
 			activity, ok := tester.Find("Tool activity attempt/tool")
-			if !ok || math.Abs(float64(activity.H-28)) > .01 || activity.W > 960 {
+			if !ok || math.Abs(float64(activity.H-24)) > .01 || activity.W > 960 {
 				t.Fatal("tool disclosure lost compact reading geometry", activity)
 			}
 			for _, label := range []string{"Tool activity icon attempt/tool", "Tool disclosure icon attempt/tool"} {
 				icon, ok := tester.Find(label)
-				if !ok || math.Abs(float64(icon.W-16)) > .001 || math.Abs(float64(icon.H-16)) > .001 {
-					t.Fatal("tool icon does not use canonical sixteen pixel geometry", label, icon)
+				if !ok || math.Abs(float64(icon.W-14)) > .001 || math.Abs(float64(icon.H-14)) > .001 {
+					t.Fatal("tool icon does not use compact fourteen pixel geometry", label, icon)
 				}
 			}
 			connectionClick(t, tester, "Tool activity attempt/tool")
@@ -509,21 +509,25 @@ func TestWorkspaceTranscriptCanonicalMessagesInBothAppearances(t *testing.T) {
 				paper, composer := find("Workspace main surface"), find("Task composer")
 				turn, bubble, user := find("User turn turn/input"), find("User message turn/input"), find("User paragraph")
 				assistant, content, tool := find("Assistant paragraph"), find("Message content attempt/reply"), find("Tool activity attempt/tool")
-				w := min(paper.W-32, float32(960))
+				w := min(paper.W-48, float32(820))
 				left := paper.X + (paper.W-w)/2
-				for _, r := range []ui.Rect{turn, content, tool, composer} {
+				for _, r := range []ui.Rect{turn, content, composer} {
 					near(r.X, left)
 					near(r.W, w)
 				}
+				near(tool.X, left)
+				if tool.W <= 0 || tool.W > w+.02 {
+					t.Fatal("tool disclosure escaped reading column", tool, w)
+				}
 				near(bubble.X+bubble.W, turn.X+turn.W)
-				near(user.X, bubble.X+12)
+				near(user.X, bubble.X+13)
 				near(user.Y, bubble.Y+8)
 				near(bubble.H, user.H+16)
 				if bubble.W >= 560 {
 					t.Fatal("short bubble did not hug", bubble)
 				}
-				near(user.H, 16*1.6)
-				near(assistant.H, 16*1.6)
+				near(user.H, 16*1.62)
+				near(assistant.H, 16*1.62)
 				for _, label := range []string{"Message avatar attempt/reply", "Message header attempt/reply", "Message author attempt/reply", "Message model attempt/reply"} {
 					if _, ok := tester.Find(label); ok {
 						t.Fatal("repeated identity gutter", label)
@@ -532,13 +536,13 @@ func TestWorkspaceTranscriptCanonicalMessagesInBothAppearances(t *testing.T) {
 				header, transcript, history := find("Workspace header"), find("Conversation transcript"), find("Message history")
 				shortcuts := find("Workspace shortcuts")
 				near(shortcuts.Y, header.Y+header.H+workspaceHeaderGap)
-				near(shortcuts.H, 34)
+				near(shortcuts.H, 32)
 				near(transcript.Y, shortcuts.Y+shortcuts.H)
 				near(history.Y, transcript.Y+16)
 				near(turn.Y, history.Y)
 				near(turn.H, bubble.H)
-				near(tool.Y, turn.Y+turn.H+8)
-				near(content.Y, tool.Y+tool.H+8)
+				near(tool.Y, turn.Y+turn.H+10)
+				near(content.Y, tool.Y+tool.H+10)
 				region := find("Workspace composer region")
 				near(region.Y, transcript.Y+transcript.H+12)
 				near(composer.Y, region.Y)
@@ -604,14 +608,15 @@ func TestWorkspaceTranscriptSavedEngineIdentityNeverUsesComposerTarget(t *testin
 			}
 			content, _ := tester.Find("Message content saved-attempt/reply")
 			actions, _ := tester.Find("Message actions saved-attempt/reply")
-			if math.Abs(float64(actions.W-28)) > .02 || math.Abs(float64(actions.H-28)) > .02 || actions.X < content.X || actions.X+actions.W > content.X+content.W+.01 {
+			if math.Abs(float64(actions.W-24)) > .02 || math.Abs(float64(actions.H-24)) > .02 || actions.X < content.X || actions.X+actions.W > content.X+content.W+.01 {
 				t.Fatal("message action outside content", content, actions)
 			}
 			connectionClick(t, tester, "Message actions saved-attempt/reply")
-			want := []string{"复制消息", "来源：" + wantAuthor}
+			modelLine := "来源：" + wantAuthor
 			if model != "" {
-				want = append(want, "模型："+model)
+				modelLine = "模型：" + model + " · " + wantAuthor
 			}
+			want := []string{"复制纯文本", "-", modelLine}
 			if strings.Join(tester.Menu(), "\n") != strings.Join(want, "\n") {
 				t.Fatal("recorded origin missing", tester.Menu(), want)
 			}
@@ -621,7 +626,7 @@ func TestWorkspaceTranscriptSavedEngineIdentityNeverUsesComposerTarget(t *testin
 			p.applyDetail()
 			tester.Frame()
 			connectionClick(t, tester, "Message actions unknown-attempt/reply")
-			if got := tester.Menu(); len(got) != 1 || got[0] != "复制消息" {
+			if got := tester.Menu(); len(got) != 1 || got[0] != "复制纯文本" {
 				t.Fatal("unknown origin fabricated", got)
 			}
 			tester.CloseMenu()
@@ -658,7 +663,7 @@ func TestWorkspaceTranscriptStreamingCopyAndErrorStayInReplyColumn(t *testing.T)
 		t.Fatal("copy did not use the current retained reply content", tester.Clipboard())
 	}
 	connectionClick(t, tester, "Message actions attempt/reply")
-	if err := tester.ChooseMenuItem("复制消息"); err != nil {
+	if err := tester.ChooseMenuItem("复制纯文本"); err != nil {
 		t.Fatal(err)
 	}
 	appendTranscript(t, p, hub.HistoryEntry{Sequence: 5, SessionID: p.selected, AttemptID: "attempt", Event: engine.Event{Kind: engine.Error, Text: "Actual engine error"}})
@@ -697,7 +702,7 @@ func TestWorkspaceTranscriptBodyFollowsSavedGeneralSizeAndSystemScale(t *testing
 		t.Helper()
 		for _, label := range []string{"User paragraph", "Assistant paragraph"} {
 			body, ok := tester.Find(label)
-			if !ok || math.Abs(float64(body.H-size*1.6)) > .01 {
+			if !ok || math.Abs(float64(body.H-size*1.62)) > .01 {
 				t.Fatal("actual transcript did not consume saved body size and system scale", size, label, body)
 			}
 		}
@@ -740,7 +745,7 @@ func TestWorkspaceUserBubbleHugsAndWrapsRealContent(t *testing.T) {
 			if !ok {
 				t.Fatal("body missing")
 			}
-			if math.Abs(float64(body.X-bubble.X-12)) > .02 || math.Abs(float64(body.Y-bubble.Y-8)) > .02 || text == "好" && math.Abs(float64(bubble.H-body.H-16)) > .02 {
+			if math.Abs(float64(body.X-bubble.X-13)) > .02 || math.Abs(float64(body.Y-bubble.Y-8)) > .02 || text == "好" && math.Abs(float64(bubble.H-body.H-16)) > .02 {
 				t.Fatal("asymmetric bubble padding", body, bubble)
 			}
 			if text == "好" {
@@ -748,7 +753,7 @@ func TestWorkspaceUserBubbleHugsAndWrapsRealContent(t *testing.T) {
 					t.Fatal("short text stretches", bubble)
 				}
 			} else {
-				if math.Abs(float64(bubble.W-min(turn.W, 560))) > .02 || body.H <= 2*14*1.6 {
+				if math.Abs(float64(bubble.W-min(turn.W, 560))) > .02 || body.H <= 2*14*1.62 {
 					t.Fatal("long text does not wrap/cap", width, bubble, body)
 				}
 				// Tester.Find returns viewport-clipped bounds. Check bottom padding at
@@ -788,31 +793,31 @@ func TestWorkspaceCommittedReadingPreferencesReachPeerChat(t *testing.T) {
 			t.Fatal("shared reading metrics", first, second, size, leading, gap)
 		}
 	}
-	assertReading(b, 14, 1.6, 8, 16)
+	assertReading(b, 14, 1.62, 10, 28)
 	openPreferencePage(t, p, a)
 	choosePreference(t, a, "Body size", "16")
 	choosePreference(t, a, "Reading spacing", "relaxed")
 	if preferences.Snapshot().FontSize != 14 || preferences.Snapshot().ReadingSpacing != "" {
 		t.Fatal("draft changed committed style")
 	}
-	assertReading(b, 14, 1.6, 8, 16)
+	assertReading(b, 14, 1.62, 10, 28)
 	connectionClick(t, a, "Save preferences")
 	settlePreferences(t, p, a)
-	assertReading(b, 16, 1.8, 12, 24)
-	if peer.chat.MessageGap != 12 {
+	assertReading(b, 16, 1.75, 14, 36)
+	if peer.chat.MessageGap != 14 {
 		t.Fatal("peer within-turn gap did not update", peer.chat.MessageGap)
 	}
 	b.SetPreferences(ui.Preferences{TextScale: 1.5})
-	assertReading(b, 24, 1.8, 12, 24)
+	assertReading(b, 24, 1.75, 14, 36)
 	if preferences.Snapshot().FontSize != 16 || preferences.Snapshot().ReadingSpacing != "relaxed" {
 		t.Fatal("system scale changed saved preference")
 	}
 	connectionClick(t, a, "Restore default preferences")
-	assertReading(b, 24, 1.8, 12, 24)
+	assertReading(b, 24, 1.75, 14, 36)
 	connectionClick(t, a, "Save preferences")
 	settlePreferences(t, p, a)
 	b.SetPreferences(ui.Preferences{})
-	assertReading(b, 14, 1.6, 8, 16)
+	assertReading(b, 14, 1.62, 10, 28)
 	if p.Service.Runtime.HasActive() {
 		t.Fatal("appearance started execution")
 	}
@@ -833,7 +838,8 @@ func TestWorkspaceReadingWidthModesCenterConversationAndComposer(t *testing.T) {
 		want float32
 	}{
 		{"narrow", 760},
-		{"", 960},
+		{"", 820},
+		{"wide", 960},
 		{"full", 0},
 	} {
 		mode := tc.mode
@@ -848,7 +854,7 @@ func TestWorkspaceReadingWidthModesCenterConversationAndComposer(t *testing.T) {
 		if !okPaper || !okComp || !okContent || !okTurn {
 			t.Fatal("missing conversation elements", okPaper, okComp, okContent, okTurn)
 		}
-		wantW := paper.W - 32
+		wantW := paper.W - 48
 		if tc.want > 0 && tc.want < wantW {
 			wantW = tc.want
 		}
@@ -857,5 +863,21 @@ func TestWorkspaceReadingWidthModesCenterConversationAndComposer(t *testing.T) {
 			near(r.W, wantW)
 			near(r.X, wantX)
 		}
+	}
+}
+
+func TestWorkspaceCopyHelpersPlainTextCodeAndQA(t *testing.T) {
+	md := "## 标题\n\n请看 **关键点** 和 [文档](https://example.com) 以及 `code`。\n\n```go\nfmt.Println(\"hi\")\n```\n"
+	plain := stripMarkdownToPlainText(md)
+	if strings.Contains(plain, "##") || strings.Contains(plain, "**") || strings.Contains(plain, "```") || !strings.Contains(plain, "关键点") || !strings.Contains(plain, "文档") || !strings.Contains(plain, `fmt.Println("hi")`) {
+		t.Fatalf("unexpected plain text: %q", plain)
+	}
+	blocks := extractMarkdownCodeBlocks(md)
+	if len(blocks) != 1 || blocks[0] != `fmt.Println("hi")` {
+		t.Fatalf("unexpected code blocks: %#v", blocks)
+	}
+	qa := formatTurnQA("第一行\n第二行", "回复正文")
+	if qa != "> 第一行\n> 第二行\n\n回复正文" {
+		t.Fatalf("unexpected turn QA: %q", qa)
 	}
 }

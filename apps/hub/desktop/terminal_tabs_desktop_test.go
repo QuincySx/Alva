@@ -33,7 +33,7 @@ func TestQuickLauncherAndPinnedPermission(t *testing.T) {
 		t.Fatal("approval moved")
 	}
 	row, _ := tester.Find("Workspace shortcuts")
-	for _, name := range []string{"Middle window view", "Current conversation actions", "Hand off to agent"} {
+	for _, name := range []string{"Middle window view", "Current conversation actions"} {
 		b, ok := tester.Find(name)
 		if !ok || b.Y < row.Y || b.Y+b.H > row.Y+row.H {
 			t.Fatal(name, b, row)
@@ -122,7 +122,7 @@ func TestQuickRealCoreTabs(t *testing.T) {
 	saveGitReviewScreenshot(t, tester, "terminal-display.png")
 	click("舒适")
 	wait("result-42")
-	if p.displayPreferences(true).ReadingWidth != "narrow" {
+	if p.displayPreferences(true).ReadingWidth != "" || p.displayPreferences(true).ReadingMaxWidth() != 820 {
 		t.Fatal("terminal width not applied")
 	}
 	tester.Key(ui.Cmd, ui.KeyT)
@@ -173,14 +173,14 @@ func TestQuickRealCoreTabs(t *testing.T) {
 		t.Helper()
 		for _, label := range []string{"Select hc-1", "Close hc-1", "Quick open tab"} {
 			control, ok := tester.Find(label)
-			if !ok || control.Y+control.H/2 != 21 {
+			if !ok || control.Y+control.H/2 != workspaceHeaderInset+workspaceHeaderHeight/2 {
 				t.Fatal("uncentered tab control", label, control)
 			}
 		}
 		for _, pair := range [][2]string{{"Workspace ear", "Workspace main surface"}, {"Terminal ear hc-1", "Managed terminal"}} {
 			tab, ok := tester.Find(pair[0])
 			pane, visible := tester.Find(pair[1])
-			if !ok || !visible || tab.X != pane.X || tab.Y != 6 || tab.H != 34 || tab.Y+tab.H != pane.Y {
+			if !ok || !visible || tab.X != pane.X || tab.Y != workspaceHeaderInset+tabTop || tab.H != 30 || tab.Y+tab.H > pane.Y {
 				t.Fatal("misaligned compact tab", pair, tab, pane)
 			}
 		}
@@ -268,22 +268,30 @@ func TestQuickGUIIndependentSessions(t *testing.T) {
 
 func TestWorkspaceShortcutRow(t *testing.T) {
 	s, _ := fixture(t)
+	session, err := s.Create(t.Context(), "快捷栏会话", t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	p := NewNativePage(s)
-	p.workspace = t.TempDir()
+	p.selected = session.ID
+	p.detail, err = s.Store.Detail(t.Context(), session.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
 	tester := workspaceShellTester(p, 1320, 820)
 	row, ok := tester.Find("Workspace shortcuts")
 	if !ok {
 		t.Fatal("no shortcuts")
 	}
 	var right float32
-	for _, name := range []string{"Hand off to agent", "New workspace terminal", "Toggle workspace split", "Workspace shortcut settings"} {
+	for _, name := range []string{"Middle window view", "New workspace terminal", "Toggle workspace split", "Workspace shortcut settings", "Current conversation actions"} {
 		b, ok := tester.Find(name)
 		if !ok || b.X < right || b.Y < row.Y || b.Y+b.H > row.Y+row.H {
 			t.Fatal(name, b, row)
 		}
 		right = b.X + b.W
 	}
-	if row.X+row.W-right > 12 {
+	if row.X+row.W-right > 16 {
 		t.Fatal("not right aligned")
 	}
 	saveGitReviewScreenshot(t, tester, "gui.png")
@@ -305,7 +313,10 @@ func TestWorkspaceShortcutRow(t *testing.T) {
 	if p.termDeck.display.size != 0 {
 		t.Fatal("zoom reset")
 	}
-	connectionClick(t, tester, "Hand off to agent")
+	connectionClick(t, tester, "Current conversation actions")
+	if err := tester.ChooseMenuItem("交接给智能体"); err != nil {
+		t.Fatal(err)
+	}
 	if _, ok := tester.Find("交接给智能体"); !ok {
 		t.Fatal("handoff picker", tester.Texts())
 	}

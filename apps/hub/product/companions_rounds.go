@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"strings"
 
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/harness/durable"
@@ -136,12 +137,52 @@ func (s *HubService) waitCompanionExecution(ctx context.Context, sid, execution 
 		return errors.Join(ctx.Err(), cancelErr, <-done)
 	}
 }
-func (s *HubService) groupContext(ctx context.Context, r hub.CompanionRound) (string, error) {
+func (s *HubService) groupRosterHeader(ctx context.Context, g hub.CompanionGroup, r hub.CompanionRound, current hub.CompanionConversation) string {
+	memberNames := make([]string, 0, len(g.Members))
+	for _, mid := range g.Members {
+		name := mid
+		for _, mc := range r.Members {
+			if mc.CompanionID == mid && mc.Profile.Name != "" {
+				name = mc.Profile.Name
+				break
+			}
+		}
+		if name == mid {
+			if prof, err := s.Companions.readProfile(ctx, g.OwnerID, mid); err == nil && prof.Name != "" {
+				name = prof.Name
+			}
+		}
+		memberNames = append(memberNames, name)
+	}
+	orderNames := make([]string, 0, len(r.Members))
+	for _, mc := range r.Members {
+		if mc.Profile.Name != "" {
+			orderNames = append(orderNames, mc.Profile.Name)
+		} else {
+			orderNames = append(orderNames, mc.CompanionID)
+		}
+	}
+	return fmt.Sprintf("[Group: %s | Members: %s | This round order: %s | You are: %s]\n",
+		g.Name,
+		strings.Join(memberNames, ", "),
+		strings.Join(orderNames, " -> "),
+		current.Profile.Name,
+	)
+}
+
+func (s *HubService) groupContext(ctx context.Context, g hub.CompanionGroup, r hub.CompanionRound, current hub.CompanionConversation, knowledgeBlock string) (string, error) {
 	messages, err := s.Companions.messages(ctx, r.OwnerID, r.GroupID, r.GroupRevision, 32)
 	if err != nil {
 		return "", err
 	}
-	shared := "[Bounded group messages only. No private conversation or private memory is shared.]\n"
+	var sb strings.Builder
+	if knowledgeBlock != "" {
+		sb.WriteString(knowledgeBlock)
+	}
+	if g.Name != "" && len(r.Members) > 0 {
+		sb.WriteString(s.groupRosterHeader(ctx, g, r, current))
+	}
+	sb.WriteString("[Bounded group messages only. No private conversation or private memory is shared.]\n")
 	remaining := 24 << 10
 	parts := []string{}
 	omitted := 0
@@ -155,14 +196,68 @@ func (s *HubService) groupContext(ctx context.Context, r hub.CompanionRound) (st
 		remaining -= len(part)
 	}
 	if omitted > 0 {
-		shared += fmt.Sprintf("[%d saved messages omitted from this bounded selection; their originals remain in group history.]\n", omitted)
+		sb.WriteString(fmt.Sprintf("[%d saved messages omitted from this bounded selection; their originals remain in group history.]\n", omitted))
 	}
 	for i := len(parts) - 1; i >= 0; i-- {
-		shared += parts[i]
+		sb.WriteString(parts[i])
 	}
-	return shared + "\nUser request: " + r.Prompt, nil
+	sb.WriteString("\nUser request: ")
+	sb.WriteString(r.Prompt)
+	return sb.String(), nil
 }
+
+func companionKnowledgePromptBudget(r hub.CompanionRound) int {
+	// Keep total prompt safely within SQLite's 64 KiB Turn cap across all participating members.
+	const maxTurnPromptBytes = 64 << 10
+	const historyAndOverhead = (24 << 10) + 4096
+	maxRole := 0
+	for _, m := range r.Members {
+		if len(m.Profile.Role) > maxRole {
+			maxRole = len(m.Profile.Role)
+		}
+	}
+	avail := maxTurnPromptBytes - historyAndOverhead - maxRole - len(r.Prompt)
+	if avail <= len(knowledgePromptHeader)+256 {
+		return 0
+	}
+	if avail > maxKnowledgeBlockBytes {
+		return maxKnowledgeBlockBytes
+	}
+	return avail
+}
+
 func (s *HubService) executeCompanionRound(ctx context.Context, r hub.CompanionRound, resume *WaitTarget) (hub.CompanionRound, error) {
+	group, groupErr := s.Companions.readGroup(ctx, r.OwnerID, r.GroupID)
+	if groupErr != nil {
+		return r, groupErr
+	}
+	var knowledgeBlock string
+	if !r.KnowledgeFrozen && r.NextMember == 0 && r.Stage == "ready" {
+		if _, hasKnowledge := s.Companions.store.(hub.CompanionKnowledgeStore); hasKnowledge {
+			budget := companionKnowledgePromptBudget(r)
+			if budget > 0 {
+				block, citations, kErr := selectCompanionGroupKnowledge(ctx, s.Companions.store, group, r, budget)
+				if kErr != nil {
+					return r, kErr
+				}
+				knowledgeBlock = block
+				r.KnowledgeCitations = citations
+			}
+			r.KnowledgeFrozen = true
+			var err error
+			r, err = s.saveCompanionProgress(ctx, r)
+			if err != nil {
+				return r, err
+			}
+		}
+	} else if r.KnowledgeFrozen && len(r.KnowledgeCitations) > 0 && r.Stage == "ready" {
+		block, kErr := buildFrozenKnowledgeBlock(ctx, s.Companions.store, group, r.KnowledgeCitations)
+		if kErr != nil {
+			return r, kErr
+		}
+		knowledgeBlock = block
+	}
+
 	for r.NextMember < len(r.Members) {
 		c := r.Members[r.NextMember]
 		if err := ctx.Err(); err != nil {
@@ -219,6 +314,13 @@ func (s *HubService) executeCompanionRound(ctx context.Context, r hub.CompanionR
 				}
 				if resume.BranchID != r.ActiveBranchID || resume.TurnID != r.ActiveTurnID {
 					return r, hub.ErrCompanionConflict
+				}
+				// Re-verify frozen knowledge pins before resuming a Waiting Turn;
+				// never re-inject or mutate PendingPromptSHA256.
+				if r.KnowledgeFrozen && len(r.KnowledgeCitations) > 0 {
+					if err := verifyFrozenCompanionCitations(ctx, s.Companions.store, group, r.KnowledgeCitations); err != nil {
+						return r, err
+					}
 				}
 				r.Status = "running"
 				r.Stage = "executing"
@@ -288,7 +390,14 @@ func (s *HubService) executeCompanionRound(ctx context.Context, r hub.CompanionR
 		if r.Stage != "ready" {
 			return r, errors.New("unknown group progress requires review")
 		}
-		shared, err := s.groupContext(ctx, r)
+		if r.KnowledgeFrozen && len(r.KnowledgeCitations) > 0 && knowledgeBlock == "" {
+			block, kErr := buildFrozenKnowledgeBlock(ctx, s.Companions.store, group, r.KnowledgeCitations)
+			if kErr != nil {
+				return r, kErr
+			}
+			knowledgeBlock = block
+		}
+		shared, err := s.groupContext(ctx, group, r, c, knowledgeBlock)
 		if err != nil {
 			return r, err
 		}
@@ -322,6 +431,11 @@ func (s *HubService) executeCompanionRound(ctx context.Context, r hub.CompanionR
 		s.mu.Unlock()
 		if err != nil {
 			return r, err
+		}
+		if r.KnowledgeFrozen && len(r.KnowledgeCitations) > 0 {
+			if reloaded, reloadErr := s.Companions.round(context.WithoutCancel(ctx), r.OwnerID, r.ID); reloadErr == nil {
+				r.KnowledgeDeliveries = reloaded.KnowledgeDeliveries
+			}
 		}
 		r.ActiveTurnID = turn
 		r.Stage = "executing"

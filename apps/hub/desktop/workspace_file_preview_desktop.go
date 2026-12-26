@@ -436,8 +436,12 @@ func (p *NativePage) buildWorkspaceFilePreview(c *ui.Context, s *workspaceResour
 	if treeTab != nil {
 		tree = p.workspaceFileTree(treeTab)
 	}
+	headerBorder := c.Theme().Border.Alpha(.65)
 	ui.Row(c.Key("file-header")).Label("Resource path and find").FillWidth().Height(40).Shrink(0).
-		Padding(0, theme.Space3).Gap(theme.Space1).AlignItems(ui.Center).Background(c.Theme().Surface).Children(func() {
+		Padding(0, theme.Space3).Gap(theme.Space1).AlignItems(ui.Center).Background(c.Theme().Surface).
+		DrawOver(func(pt *ui.Painter, r ui.Rect) {
+			pt.Fill(ui.Rect{X: r.X, Y: r.Y + r.H - 1, W: r.W, H: 1}, headerBorder, 0)
+		}).Children(func() {
 		if tab == nil {
 			ui.Spacer(c).Grow(1)
 		} else {
@@ -505,7 +509,7 @@ func (p *NativePage) buildWorkspaceFilePreview(c *ui.Context, s *workspaceResour
 		})
 	})
 	ui.Row(c.Key("file-preview-split")).Label("Project file reading surface").FillWidth().Grow(1).MinHeight(0).
-		Gap(workspaceRegionGap).AlignItems(ui.Stretch).Background(c.Theme().Surface).Children(func() {
+		Gap(0).AlignItems(ui.Stretch).Background(c.Theme().Surface).Children(func() {
 		if tree != nil && !tree.hidden {
 			workspaceBrowserTreeCard(c, "preview-tree-panel", "File preview project tree", func(panel ui.Element) ui.Element {
 				return panel.Description("项目文件树。按 F5 刷新。").

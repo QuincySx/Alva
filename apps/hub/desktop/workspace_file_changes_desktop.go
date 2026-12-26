@@ -540,8 +540,13 @@ func (p *NativePage) buildWorkspaceDiffView(c *ui.Context, view *editor.DiffStat
 	view.Theme = &style
 	view.Font = ui.Font{Family: workspaceCodeFont, Size: theme.FontSizeBody}
 	view.LineHeight = theme.LineReading
-	navigation := ui.Row(c.Key("file-diff-hunks")).Label("File diff navigation").FillWidth().Height(theme.ControlIcon).Shrink(0).
-		Padding(0, theme.Space2).Gap(theme.Space1).AlignItems(ui.Center).Justify(ui.End)
+	hunkBorder := c.Theme().Border.Alpha(.5)
+	navigation := ui.Row(c.Key("file-diff-hunks")).Label("File diff navigation").FillWidth().Height(26).Shrink(0).
+		Padding(0, theme.Space3).Gap(theme.Space1).AlignItems(ui.Center).Justify(ui.End).
+		Background(workspacePalette(c).subtle.Alpha(.38)).
+		DrawOver(func(pt *ui.Painter, r ui.Rect) {
+			pt.Fill(ui.Rect{X: r.X, Y: r.Y + r.H - 1, W: r.W, H: 1}, hunkBorder, 0)
+		})
 	editor.DiffView(c.Key(key), view).Label(label).FillWidth().Grow(1).MinHeight(0)
 	// DiffView registers its buffers with MyGo before we count hunks.
 	// For large comparisons it will request a new frame after completion.
@@ -574,7 +579,8 @@ func (p *NativePage) buildWorkspaceDiffView(c *ui.Context, view *editor.DiffStat
 		if inside {
 			position = fmt.Sprintf("%d/%d", current+1, count)
 		}
-		kit.Text(c, position, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, Key: "position"}).Role(ui.RoleStatus)
+		kit.Text(c, position, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, SingleLine: true, Key: "position"}).
+			FontSize(11.5).FontFeatures("tnum").Role(ui.RoleStatus)
 		workspaceFileIconButton(c, icon.ChevronDown, "下一处改动", kit.IconButtonProps{
 			Key: "next", Disabled: next >= count, OnClick: func() { jump(next) },
 		})

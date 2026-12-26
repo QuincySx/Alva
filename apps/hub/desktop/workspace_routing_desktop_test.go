@@ -190,7 +190,10 @@ func TestWorkspaceTransferChangesBranchWithoutSending(t *testing.T) {
 	p.selectSession(session.ID)
 	waitWorkspace(t, p, tester, func() bool { return !p.busy && !p.polling && p.workspaceSessionModelOptionsProblem() == "" })
 	p.model.Draft = "保留草稿"
-	connectionClick(t, tester, "Hand off to agent")
+	connectionClick(t, tester, "Current conversation actions")
+	if err := tester.ChooseMenuItem("交接给智能体"); err != nil {
+		t.Fatal(err)
+	}
 	connectionClick(t, tester, "Use "+target.EngineID+" · "+target.ModelID)
 	waitWorkspace(t, p, tester, func() bool {
 		return !p.busy && !p.polling && hub.RouteKey(p.workspaceComposerTarget()) == hub.RouteKey(target)

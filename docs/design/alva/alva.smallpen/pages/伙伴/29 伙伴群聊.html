@@ -87,6 +87,7 @@
 <sp-use component="Icon" data-name="Icon" props="Name: Users" class="w-icon-size h-icon-size"></sp-use>
 </div>
 <p data-name="Title" class="w-full h-fit type-subtitle-strong text-text">产品讨论组</p>
+<sp-use component="IconButton" data-name="GroupKnowledge" props="State: Default" class="w-control-icon h-control-icon"><sp-use data-name="Icon" props="Name: Book"></sp-use></sp-use>
 <sp-use component="IconButton" data-name="RefreshMessages" props="State: Default" class="w-control-icon h-control-icon"><sp-use data-name="Icon" props="Name: Refresh"></sp-use></sp-use>
 <sp-use component="Button" data-name="Settings" props="Kind: Ghost; State: Default; Content: Leading" class="w-fit h-control-height" data-click="伙伴/30 新建群聊"><sp-use data-name="Icon" props="Name: Sliders"></sp-use><p data-name="Label">设置</p></sp-use>
 <sp-use component="IconButton" data-name="More" props="State: Default" class="w-control-icon h-control-icon"><sp-use data-name="Icon" props="Name: More"></sp-use></sp-use>
@@ -103,8 +104,9 @@
 </div>
 </div>
 <div data-name="ResearchMessage" class="flex flex-col items-start justify-start w-full h-fit gap-2">
-<sp-use component="MessageHeader" data-name="Header" props="Author: Partner" class="w-full h-fit"><sp-use data-name="Avatar"><p data-name="Label">研</p></sp-use><p data-name="Author">研究伙伴</p><p data-name="Model" class="hidden"></p><sp-use data-name="More" class="hidden"></sp-use></sp-use>
+<sp-use component="MessageHeader" data-name="Header" props="Author: Partner" class="w-full h-fit"><sp-use data-name="Avatar"><p data-name="Label">研</p></sp-use><p data-name="Author">研究伙伴</p><p data-name="Model" class="hidden"></p><sp-use data-name="More" props="State: Default"></sp-use></sp-use>
 <p data-name="Paragraph0" class="w-full h-fit type-subtitle-reading text-text">先固定本机 Codex 接入，再核对模型和账号路由。</p>
+<sp-use component="Badge" data-name="KnowledgeCitation" props="Tone: Neutral" class="w-fit h-fit"><p data-name="Label">已引用 1 条群组知识</p></sp-use>
 </div>
 <div data-name="ReviewerMessage" class="flex flex-col items-start justify-start w-full h-fit gap-2">
 <sp-use component="MessageHeader" data-name="Header" props="Author: Partner" class="w-full h-fit"><sp-use data-name="Avatar"><p data-name="Label">审</p></sp-use><p data-name="Author">审查伙伴</p><p data-name="Model" class="hidden"></p><sp-use data-name="More" class="hidden"></sp-use></sp-use>

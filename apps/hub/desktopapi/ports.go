@@ -50,6 +50,7 @@ type Client struct {
 	Goals               GoalsPort
 	LocalEngines        LocalEnginesPort
 	Memory              MemoryPort
+	Plugins             PluginsPort
 	Preferences         PreferencesPort
 	Search              SearchPort
 	Settings            SettingsPort
@@ -87,14 +88,24 @@ type ChangesPort interface {
 	Review(ctx context.Context, session string, turn string) (hub.TurnChanges, error)
 }
 type CompanionsPort interface {
+	AddKnowledgeNote(ctx context.Context, owner string, groupID string, title string, content string, expectedGroupRev uint64) (hub.CompanionGroupKnowledgeItem, error)
 	Archive(ctx context.Context, owner string) (hub.CompanionArchive, error)
+	ArchiveKnowledge(ctx context.Context, owner string, groupID string, itemID string, expectedGroupRev uint64, expectedItemRev uint64) (hub.CompanionGroupKnowledgeItem, error)
+	ConfirmKnowledge(ctx context.Context, owner string, groupID string, itemID string, expectedGroupRev uint64, expectedItemRev uint64) (hub.CompanionGroupKnowledgeItem, error)
 	Conversation(ctx context.Context, owner string, id string, group string, scope uint64) (hub.CompanionConversation, error)
 	Delete(ctx context.Context, owner string, id string, expected uint64) error
 	DeleteGroup(ctx context.Context, owner string, id string, expected uint64) error
+	DeleteKnowledge(ctx context.Context, owner string, groupID string, itemID string, expectedGroupRev uint64, expectedItemRev uint64) error
+	EditKnowledge(ctx context.Context, owner string, groupID string, itemID string, title string, content string, expectedGroupRev uint64, expectedItemRev uint64) (hub.CompanionGroupKnowledgeItem, error)
 	Groups(ctx context.Context, owner string) ([]hub.CompanionGroup, error)
+	KnowledgePage(ctx context.Context, owner string, groupID string, query hub.CompanionGroupKnowledgeQuery) (hub.CompanionGroupKnowledgePage, error)
 	List(ctx context.Context, owner string) ([]hub.CompanionProfile, error)
 	MessagePage(ctx context.Context, owner string, id string, scope uint64, query hub.CompanionHistoryQuery) (hub.CompanionMessagePage, error)
 	Messages(ctx context.Context, owner string, id string, scope uint64, limit int) ([]hub.CompanionMessage, error)
+	PinKnowledgeFile(ctx context.Context, owner string, groupID string, title string, relPath string, reviewedSHA256 string, expectedGroupRev uint64) (hub.CompanionGroupKnowledgeItem, error)
+	PreviewKnowledgeFile(ctx context.Context, owner string, groupID string, relPath string) (product.CompanionKnowledgeFilePreview, error)
+	ProposeKnowledgeMessage(ctx context.Context, owner string, groupID string, scopeRevision uint64, messageID string, title string, expectedGroupRev uint64) (hub.CompanionGroupKnowledgeItem, error)
+	RefreshKnowledgeFile(ctx context.Context, owner string, groupID string, itemID string, reviewedSHA256 string, expectedGroupRev uint64, expectedItemRev uint64) (hub.CompanionGroupKnowledgeItem, error)
 	RoundPage(ctx context.Context, owner string, id string, scope uint64, query hub.CompanionHistoryQuery) (hub.CompanionRoundPage, error)
 	Rounds(ctx context.Context, owner string, id string, scope uint64, limit int) ([]hub.CompanionRound, error)
 }
@@ -188,6 +199,17 @@ type MemoryPort interface {
 	Page(ctx context.Context, session string, after string) ([]memory.File, string, error)
 	Read(ctx context.Context, session string, path string) (memory.File, string, error)
 	Save(ctx context.Context, session string, expected memory.File, text string) error
+}
+type PluginsPort interface {
+	Approve(ctx context.Context, id string, bundleDigest string, workspace string) error
+	CommitInstall(ctx context.Context, req hub.PluginCommitRequest) (hub.InstalledPlugin, error)
+	ExternalMCPConfigJSON(ctx context.Context, id string, workspace string) (string, error)
+	Get(ctx context.Context, id string) (hub.InstalledPlugin, error)
+	InspectInstall(ctx context.Context, sourcePath string) (hub.PluginInspectReceipt, error)
+	List(ctx context.Context) ([]hub.InstalledPlugin, error)
+	RenderDeclarativePanel(ctx context.Context, id string, workspace string) (hub.DeclarativePanelView, error)
+	SetEnabled(ctx context.Context, id string, expectedRevision uint64, enabled bool) (hub.InstalledPlugin, error)
+	Uninstall(ctx context.Context, id string) error
 }
 type PreferencesPort interface {
 	Read(ctx context.Context) (hub.Preferences, error)
@@ -289,6 +311,7 @@ type Operations interface {
 	ArchiveProjectSkill(ctx context.Context, workspace string, name string) (string, error)
 	AudioPlayback(ctx context.Context, id string, branchID string, manifestURI string) (media.Manifest, []byte, error)
 	AvailableTargets() []hub.Target
+	BotOverview(ctx context.Context, leadSessionID string) (product.BotOverviewSnapshot, error)
 	BrowseAutomations(ctx context.Context) ([]hub.Automation, error)
 	BrowseWorkspaceSessions(ctx context.Context, workspace string, query string, cursor hub.SessionCursor, limit int) (hub.SessionPage, error)
 	BrowseWorkspaces(ctx context.Context, query string, cursor hub.WorkspaceCursor, limit int) (hub.WorkspacePage, error)
@@ -302,6 +325,7 @@ type Operations interface {
 	ComposerFileRecord(ctx context.Context, selection product.ComposerFileSelection) (hub.ComposerFile, error)
 	ComposerHomeCatalog(ctx context.Context, workspace string, query product.ComposerCatalogQuery) (product.ComposerCatalogPage, error)
 	ComposerHomeEntry(ctx context.Context, workspace string, entryID string) (product.ComposerEntryDetail, error)
+	ConfigureBotAutoWake(ctx context.Context, leadSessionID string, enabled bool, maxWakes int) error
 	ContextCompactionPending(sessionID string) bool
 	ContextCompactionSupported(detail hub.Detail) bool
 	ContinueCompanionGroup(ctx context.Context, owner string, id string, expected uint64, target *product.WaitTarget, approved bool) (hub.CompanionRound, error)
@@ -380,6 +404,7 @@ type Operations interface {
 	SaveInspectorBundleAt(ctx context.Context, id string, branchID string, path []product.ChildHop, highWater uint64, children bool) (product.InspectorExport, error)
 	SaveProjectSkillForm(ctx context.Context, workspace string, original string, form product.SkillForm) error
 	SaveSessionModelOptions(ctx context.Context, edit hub.SessionModelOptionsUpdate) (hub.SessionModelOptionsSnapshot, error)
+	SchedulerSnapshot(ctx context.Context) product.SchedulerSnapshot
 	SearchComposerFileCandidates(ctx context.Context, scope hub.ComposerDraftScope, workspace string, query string, limit int) (product.ComposerFileCandidatePage, error)
 	SelectBranch(ctx context.Context, id string, branchID string, reason string) (hub.Branch, error)
 	SessionModelOptions(ctx context.Context, id string) (hub.SessionModelOptionsSnapshot, error)
@@ -393,12 +418,15 @@ type Operations interface {
 	SetSkillsSwitch(ctx context.Context, sessionID string, enabled bool) error
 	ShellJobs(ctx context.Context, id string) ([]product.ShellJob, error)
 	SkillProjects(ctx context.Context, worktrees []hub.WorktreeScope, limit int) (product.SkillProjectList, error)
+	StopBotWithChildren(ctx context.Context, leadSessionID string, executionID string) error
 	StopCompanionGroup(ctx context.Context, owner string, groupID string, roundID string, expected uint64, operationID string) error
 	StopShellJob(ctx context.Context, id string, branchID string, job string) error
 	StorageUsage(ctx context.Context) (product.StorageUsage, error)
+	SubmitArtifactFeedback(ctx context.Context, req product.ArtifactFeedbackSubmitRequest) (product.ArtifactFeedbackSubmitResult, error)
 	SubmitCompanion(ctx context.Context, owner string, id string, prompt string, approved bool, approvedProfiles ...hub.CompanionProfile) (string, error)
 	SubmitComposerFileDraft(ctx context.Context, id string, prompt string, selections []product.ComposerPreparation, legacy []product.DraftReferenceSelection, captured []product.ComposerFileSelection) (string, error)
 	SwitchTarget(ctx context.Context, id string, target hub.Target, reason string) (hub.Branch, error)
+	TeamPendingInteractions(ctx context.Context, leadSessionID string) ([]product.WorkerPendingInteraction, error)
 	TerminateCompanionGroup(ctx context.Context, owner string, id string, expected uint64, confirmed bool) (hub.CompanionRound, error)
 	Upload(ctx context.Context, id string, path string) (product.DraftAttachment, error)
 	ValidateTarget(target hub.Target) error
@@ -465,6 +493,9 @@ func Local(s *product.HubService) *Client {
 	}
 	if s.Memory != nil {
 		c.Memory = s.Memory
+	}
+	if s.Plugins != nil {
+		c.Plugins = s.Plugins
 	}
 	if s.Preferences != nil {
 		c.Preferences = s.Preferences

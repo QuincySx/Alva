@@ -13,20 +13,86 @@ import (
 	"unicode/utf8"
 
 	"github.com/QuincySx/Alva/apps/hub"
-	"github.com/QuincySx/Alva/apps/hub/product"
 	"github.com/QuincySx/Alva/apps/hub/workbench/relay"
 	"github.com/QuincySx/Alva/apps/hub/workbench/syncwire"
 	"github.com/QuincySx/Alva/platform/storage"
 )
 
-func Share(ctx context.Context, s *product.HubService, id string, cfg relay.Config, announce func(string) error) error {
+// InteractionKind identifies the kind of pending host-bound interaction.
+type InteractionKind string
+
+const (
+	InteractionKindPermission InteractionKind = "permission"
+	InteractionKindQuestion   InteractionKind = "question"
+)
+
+// InteractionQuestion holds one display-safe question prompt projected to a guest.
+type InteractionQuestion struct {
+	ID       string
+	Text     string
+	Options  []string
+	Multiple bool
+	Other    bool
+	Secret   bool
+}
+
+// Interaction is a single host-bound pending approval or question snapshot.
+// Token holds the opaque host-side handle used only to compare identity and
+// route RespondInteraction back to the original request.
+type Interaction struct {
+	Kind           InteractionKind
+	Name           string
+	Detail         string
+	RawInputDetail bool
+	Truncated      bool
+	Questions      []InteractionQuestion
+	Token          any
+}
+
+// InteractionAnswer carries a guest's answer to one question.
+type InteractionAnswer struct {
+	QuestionID string
+	Text       string
+	Options    []int
+}
+
+// InteractionResponse decides a permission (Allow) or answers questions.
+type InteractionResponse struct {
+	Allow   bool
+	Answers map[string]InteractionAnswer
+}
+
+// SessionClient is the narrow session projection and control port used by one
+// shared conversation viewer.
+type SessionClient interface {
+	Detail(ctx context.Context, id string) (hub.Detail, error)
+	History(ctx context.Context, id string, after uint64, limit int) ([]hub.HistoryEntry, error)
+	HistoryBefore(ctx context.Context, id string, before uint64, limit int) ([]hub.HistoryEntry, error)
+	Active(id string) (executionID string, active bool)
+	Send(ctx context.Context, id, text string) error
+	Stop(ctx context.Context, id, executionID string) error
+	PendingInteractions(ctx context.Context, id string) ([]Interaction, error)
+	SameInteraction(a, b Interaction) bool
+	RespondInteraction(ctx context.Context, id string, item Interaction, response InteractionResponse) error
+}
+
+// ShareableWorkspace is the narrow host port required by guishare. It keeps
+// guishare decoupled from apps/hub/product and all engine/LLM/plugin packages.
+type ShareableWorkspace interface {
+	SessionClient() SessionClient
+	RemoteCommands() hub.RemoteCommandStore
+	MayHavePendingInteractions(id string) bool
+	DataDirectory() string
+}
+
+func Share(ctx context.Context, s ShareableWorkspace, id string, cfg relay.Config, announce func(string) error) error {
 	return ShareWithStore(ctx, s, nil, id, cfg, announce)
 }
 
 // ShareWithStore injects the narrow remote-command store explicitly instead of
-// requiring it on product.ServiceStore. When commands is nil, it falls back
-// to the embedded service command journal.
-func ShareWithStore(ctx context.Context, s *product.HubService, commands hub.RemoteCommandStore, id string, cfg relay.Config, announce func(string) error) error {
+// requiring it on the host store. When commands is nil, it falls back to the
+// workspace's embedded command journal.
+func ShareWithStore(ctx context.Context, s ShareableWorkspace, commands hub.RemoteCommandStore, id string, cfg relay.Config, announce func(string) error) error {
 	tab, _, err := bind(ctx, s, commands, id, cfg)
 	if err != nil {
 		return err
@@ -34,11 +100,11 @@ func ShareWithStore(ctx context.Context, s *product.HubService, commands hub.Rem
 	return relay.ShareGUI(ctx, cfg, tab.Conversation, announce)
 }
 
-func resolveCommandStore(explicit hub.RemoteCommandStore, s *product.HubService) (hub.RemoteCommandStore, error) {
+func resolveCommandStore(explicit hub.RemoteCommandStore, s ShareableWorkspace) (hub.RemoteCommandStore, error) {
 	if !storage.Missing(explicit) {
 		return explicit, nil
 	}
-	if s != nil {
+	if !storage.Missing(s) {
 		if store := s.RemoteCommands(); !storage.Missing(store) {
 			return store, nil
 		}
@@ -46,11 +112,14 @@ func resolveCommandStore(explicit hub.RemoteCommandStore, s *product.HubService)
 	return nil, errors.New("remote command storage required")
 }
 
-func bind(ctx context.Context, s *product.HubService, commands hub.RemoteCommandStore, id string, cfg relay.Config) (relay.Tab, string, error) {
-	if id == "" || s == nil {
+func bind(ctx context.Context, s ShareableWorkspace, commands hub.RemoteCommandStore, id string, cfg relay.Config) (relay.Tab, string, error) {
+	if id == "" || storage.Missing(s) {
 		return relay.Tab{}, "", errors.New("需要选择会话")
 	}
-	client := s.Workspace()
+	client := s.SessionClient()
+	if storage.Missing(client) {
+		return relay.Tab{}, "", errors.New("需要选择会话")
+	}
 	detail, err := client.Detail(ctx, id)
 	if err != nil {
 		return relay.Tab{}, "", err
@@ -109,9 +178,9 @@ func bind(ctx context.Context, s *product.HubService, commands hub.RemoteCommand
 type viewer struct {
 	line                                  string
 	seed                                  maphash.Seed
-	service                               product.WorkspaceClient
+	service                               SessionClient
 	id, branch, execution, stop, decision string
-	item                                  *product.Interaction
+	item                                  *Interaction
 	write, active                         bool
 	send                                  func(syncwire.GUI) bool
 	cursor                                uint64
@@ -307,17 +376,17 @@ func (v *viewer) syncState(ctx context.Context, initial bool) bool {
 	if e != nil {
 		return false
 	}
-	var current *product.Interaction
+	var current *Interaction
 	if len(pending) > 0 {
 		current = &pending[0]
 	}
-	if changed || (current == nil) != (v.item == nil) || current != nil && !current.Same(*v.item) {
+	if changed || (current == nil) != (v.item == nil) || current != nil && !v.service.SameInteraction(*current, *v.item) {
 		changed = true
 		v.item = current
 		v.decision = ""
-		if current != nil && v.write && !current.View.Truncated {
+		if current != nil && v.write && !current.Truncated {
 			v.decision = rand.Text()
-			for _, q := range current.View.Questions {
+			for _, q := range current.Questions {
 				if q.Secret {
 					v.decision = ""
 				}
@@ -329,14 +398,14 @@ func (v *viewer) syncState(ctx context.Context, initial bool) bool {
 	}
 	state := syncwire.GUI{Type: "state", Running: active, Stop: v.stop}
 	if current != nil {
-		state.Kind = string(current.View.Kind)
-		state.Name = current.View.Name
-		state.Detail = displayReason(current.View.Detail)
-		if current.View.Kind == product.InteractionKindPermission && (state.Detail == "" || current.View.RawInputDetail) {
+		state.Kind = string(current.Kind)
+		state.Name = current.Name
+		state.Detail = displayReason(current.Detail)
+		if current.Kind == InteractionKindPermission && (state.Detail == "" || current.RawInputDetail) {
 			state.Detail = ""
 			v.decision = ""
 		}
-		for _, q := range current.View.Questions {
+		for _, q := range current.Questions {
 			if !q.Secret {
 				state.Questions = append(state.Questions, syncwire.Question{Text: q.Text, Options: q.Options, Multiple: q.Multiple, Other: q.Other})
 			}
@@ -357,8 +426,12 @@ func (v *viewer) apply(ctx context.Context, a relay.GUIAction) bool {
 		if _, busy := v.service.Active(v.id); busy {
 			return false
 		}
-		_, e := v.service.Send(ctx, v.id, a.Text, nil)
-		return e == nil
+		if sender, ok := v.service.(interface {
+			SendOnBranchLine(ctx context.Context, id, branchID, lineID, text string) error
+		}); ok {
+			return sender.SendOnBranchLine(ctx, v.id, v.branch, v.line, a.Text) == nil
+		}
+		return v.service.Send(ctx, v.id, a.Text) == nil
 	case "stop":
 		if a.Handle == "" || a.Handle != v.stop {
 			return false
@@ -369,20 +442,20 @@ func (v *viewer) apply(ctx context.Context, a relay.GUIAction) bool {
 			return false
 		}
 		item := *v.item
-		response := product.InteractionResponse{Allow: a.Type == "allow"}
+		response := InteractionResponse{Allow: a.Type == "allow"}
 		if a.Type == "answer" {
-			if item.View.Kind != product.InteractionKindQuestion || len(a.Answers) != len(item.View.Questions) {
+			if item.Kind != InteractionKindQuestion || len(a.Answers) != len(item.Questions) {
 				return false
 			}
-			response.Answers = map[string]product.InteractionAnswer{}
-			for i, q := range item.View.Questions {
+			response.Answers = map[string]InteractionAnswer{}
+			for i, q := range item.Questions {
 				x := a.Answers[i]
 				if q.Secret || !q.Other && x.Text != "" || !q.Multiple && len(x.Options) > 1 {
 					return false
 				}
-				response.Answers[q.ID] = product.InteractionAnswer{QuestionID: q.ID, Text: x.Text, Options: x.Options}
+				response.Answers[q.ID] = InteractionAnswer{QuestionID: q.ID, Text: x.Text, Options: x.Options}
 			}
-		} else if item.View.Kind != product.InteractionKindPermission {
+		} else if item.Kind != InteractionKindPermission {
 			return false
 		}
 		if err := v.service.RespondInteraction(ctx, v.id, item, response); err != nil {

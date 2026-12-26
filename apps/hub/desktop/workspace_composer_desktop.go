@@ -3,6 +3,7 @@
 package hubdesktop
 
 import (
+	"fmt"
 	"math"
 	"strings"
 	"time"
@@ -254,9 +255,7 @@ func (p *NativePage) buildWorkspaceComposer(c *ui.Context) {
 		p.buildSubagentBar(c)
 		if !p.buildPinnedRequests(c) {
 			status := p.workspaceComposerStatus()
-			if status == "正在工作…" {
-				p.buildWorkingDot(c, status)
-			} else if status != "" && status != "已完成" {
+			if status != "" && status != "已完成" && status != "正在工作…" {
 				ui.Row(c.Key("status")).Label("Composer status").AlignItems(ui.Center).Gap(8).Children(func() {
 					icon := "loader-circle"
 					switch {
@@ -283,9 +282,18 @@ func (p *NativePage) buildWorkspaceComposer(c *ui.Context) {
 		palette := theme.Of(c)
 
 		cardBg := theme.UI(palette.ComposerSurface)
-		borderColor := theme.UI(palette.ComposerBorder).Mix(cardBg, .2)
-		editor := ui.Column(c.Key("editor")).Label("Task composer").FillWidth().Padding(12, 12, 10, 12).Gap(6).
-			Radius(theme.RadiusComposer).Background(cardBg)
+		borderColor := theme.UI(palette.ComposerBorder).Alpha(.85)
+		shadowColor := ui.RGBA(15, 23, 42, .06)
+		if t.Dark {
+			borderColor = ui.RGBA(255, 255, 255, .10)
+			shadowColor = ui.RGBA(0, 0, 0, .28)
+		}
+		editor := ui.Column(c.Key("editor")).Label("Task composer").FillWidth().Padding(14, 14, 10, 14).Gap(10).
+			Radius(theme.RadiusCard).Background(cardBg).
+			Shadow(0, 2, 10, -2, shadowColor)
+		if p.selected == "" {
+			editor.Padding(12, 12, 8, 12).Gap(8)
+		}
 		dropOver := p.buildWorkspaceComposerDrop(editor)
 		// The Foundation border is an inside stroke, separate from the card's
 		// content inset. MyGo's layout Border would add a second inset.
@@ -294,13 +302,13 @@ func (p *NativePage) buildWorkspaceComposer(c *ui.Context) {
 		editor.DrawOver(func(painter *ui.Painter, bounds ui.Rect) {
 			switch {
 			case dropOver:
-				painter.Stroke(bounds, t.Accent, theme.RadiusComposer, 2)
+				painter.Stroke(bounds, t.Accent, theme.RadiusCard, 2)
 			case composerFocused:
 				outer := ui.Rect{X: bounds.X - 1.5, Y: bounds.Y - 1.5, W: bounds.W + 3, H: bounds.H + 3}
-				painter.Stroke(outer, t.Accent.Alpha(.07), theme.RadiusComposer+1.5, 3)
-				painter.Stroke(bounds, t.Accent.Mix(borderColor, .55), theme.RadiusComposer, 1)
+				painter.Stroke(outer, t.Accent.Alpha(.07), theme.RadiusCard+1.5, 3)
+				painter.Stroke(bounds, t.Accent.Mix(borderColor, .55), theme.RadiusCard, 1)
 			default:
-				painter.Stroke(bounds, borderColor, theme.RadiusComposer, 1)
+				painter.Stroke(bounds, borderColor, theme.RadiusCard, 1)
 			}
 		})
 		editor.Children(func() {
@@ -326,9 +334,9 @@ func (p *NativePage) buildWorkspaceComposer(c *ui.Context) {
 				messageEditor.Tooltip(hint)
 			}
 			p.buildWorkspacePicker(c, messageEditor, editor)
-			ui.Row(c.Key("controls")).FillWidth().AlignItems(ui.Center).Gap(6).Children(func() {
-				add := workspaceComposerIconButton(c.Key("add"), "plus", "Add attachments", "", workspaceIconControlSize).
-					Radius(14).Disabled(p.busy || running || waiting || loading).Expanded(p.composer.addOpen).
+			ui.Row(c.Key("controls")).FillWidth().AlignItems(ui.Center).Gap(5).Children(func() {
+				add := workspaceComposerIconButton(c.Key("add"), "plus", "Add attachments", "", workspaceComposerControlHeight).
+					Radius(theme.RadiusCtrl).Disabled(p.busy || running || waiting || loading).Expanded(p.composer.addOpen).
 					OnClick(func() {
 						p.closeWorkspacePicker()
 						p.composer.addOpen = !p.composer.addOpen
@@ -341,9 +349,6 @@ func (p *NativePage) buildWorkspaceComposer(c *ui.Context) {
 						Title:    "添加文件与上下文",
 						Subtitle: "附加本地文件、图片或代码片段",
 					})
-				}
-				if !add.Hovered() && !add.FocusVisible() {
-					add.Background(theme.UI(palette.AccentSoft)).TextColor(t.Accent)
 				}
 				p.buildWorkspaceAttachmentMenu(c, add)
 				policy, policyDescription := p.workspacePermissionDescription(target.EngineID)
@@ -456,10 +461,24 @@ func (p *NativePage) buildWorkspaceComposerModel(c *ui.Context, target hub.Targe
 	})
 	model.Value(strings.TrimSpace(targetLabel + " " + fullSource))
 	if !p.composer.targetOpen {
+		var contextMeta *kit.TooltipMeta
+		if meter := p.workspaceContextMeter(); meter.usage != nil && !meter.showChip() {
+			used := formatTokens(meter.usage.UsedTokens())
+			val := used
+			if meter.usage.WindowTokens > 0 {
+				val = fmt.Sprintf("%d%% (%s / %s)", uint64(meter.ratio()*100+0.5), used, formatTokens(meter.usage.WindowTokens))
+			}
+			contextMeta = &kit.TooltipMeta{Label: "上下文", Value: val}
+		}
 		if target.ModelID == "" || hub.IsDemoTarget(target) || hub.IsUnconfiguredTarget(target) {
+			var meta []kit.TooltipMeta
+			if contextMeta != nil {
+				meta = append(meta, *contextMeta)
+			}
 			kit.RichTooltip(c, model, kit.RichTooltipProps{
 				Title:    targetLabel,
 				Subtitle: "点击切换模型与执行器",
+				Meta:     meta,
 			})
 		} else {
 			subtitle := ""
@@ -477,6 +496,9 @@ func (p *NativePage) buildWorkspaceComposerModel(c *ui.Context, target hub.Targe
 			}
 			if product.IsConnectionTarget(target) && target.ProviderID != "" {
 				meta = append(meta, kit.TooltipMeta{Label: "协议", Value: connectionProtocolLabel(target.ProviderID)})
+			}
+			if contextMeta != nil {
+				meta = append(meta, *contextMeta)
 			}
 			kit.RichTooltip(c, model, kit.RichTooltipProps{
 				Title:    targetLabel,
@@ -521,6 +543,12 @@ func composerActionRichTooltip(kind composerAction, hint string, disabled bool) 
 	return props
 }
 
+const (
+	workspaceComposerControlHeight float32 = 26
+	workspaceComposerActionSize    float32 = 28
+	workspaceComposerGlyphSize     float32 = 14
+)
+
 // Disabled native controls do not receive tooltips. Their fixed-size parent
 // exposes the reason to pointer and keyboard users while the action stays disabled.
 func (p *NativePage) workspaceComposerAction(c *ui.Context, icon string, kind composerAction, hint string, disabled, loading bool, action func()) {
@@ -530,7 +558,11 @@ func (p *NativePage) workspaceComposerAction(c *ui.Context, icon string, kind co
 	if disabled && !loading {
 		slotCtx = c.Key(hint)
 	}
-	slot := ui.Box(slotCtx).Size(workspaceIconControlSize, workspaceIconControlSize)
+	actionSize := workspaceComposerActionSize
+	if kind == composerQueue {
+		actionSize = workspaceComposerControlHeight
+	}
+	slot := ui.Box(slotCtx).Size(actionSize, actionSize)
 	if disabled && !loading {
 		slot.Label(label + " unavailable").Focusable()
 		kit.RichTooltip(slotCtx, slot, tip)
@@ -548,12 +580,26 @@ func (p *NativePage) workspaceComposerAction(c *ui.Context, icon string, kind co
 				fill, foreground = theme.UI(palette.AccentSoft), t.Accent
 			}
 		}
-		button := workspaceComposerIconButtonState(c.Key("control"), icon, label, "", workspaceIconControlSize, loading, foreground, p.reducedMotion(c)).
-			Radius(16).Background(fill).TextColor(foreground).Disabled(disabled && !loading).OnClick(func() {
-			if !disabled {
-				action()
-			}
-		})
+		var button ui.Element
+		if kind == composerStop && !loading {
+			button = ui.ButtonBase(c.Key("control")).Label(label).Size(actionSize, actionSize).Padding(0).Radius(actionSize / 2).
+				AlignItems(ui.Center).Justify(ui.Center).Background(fill).TextColor(foreground).
+				Disabled(disabled).OnClick(func() {
+				if !disabled {
+					action()
+				}
+			})
+			button.Children(func() {
+				ui.Box(c.Key("stop-glyph")).Size(9, 9).Radius(2).Background(foreground)
+			})
+		} else {
+			button = workspaceComposerIconButtonState(c.Key("control"), icon, label, "", actionSize, loading, foreground, p.reducedMotion(c)).
+				Radius(actionSize / 2).Background(fill).TextColor(foreground).Disabled(disabled && !loading).OnClick(func() {
+				if !disabled {
+					action()
+				}
+			})
+		}
 		if disabled && !loading {
 			button.Description(hint)
 		} else {
@@ -567,7 +613,7 @@ func workspaceComposerIconButton(c *ui.Context, icon, label, hint string, size f
 }
 
 func workspaceComposerIconButtonState(c *ui.Context, icon, label, hint string, size float32, loading bool, activityColor ui.Color, reduced bool) ui.Element {
-	b := ui.ButtonBase(c).Label(label).Size(size, size).Padding(0).Radius(10).
+	b := ui.ButtonBase(c).Label(label).Size(size, size).Padding(0).Radius(theme.RadiusCtrl).
 		AlignItems(ui.Center).Justify(ui.Center).TextColor(c.Theme().TextMuted)
 	if hint != "" {
 		kit.Tooltip(c, b, hint)
@@ -577,17 +623,16 @@ func workspaceComposerIconButtonState(c *ui.Context, icon, label, hint string, s
 	}
 	b.Children(func() {
 		if loading {
-			workspaceLoadingIconMotion(c.Key("activity"), workspaceIconSize, activityColor, reduced)
+			workspaceLoadingIconMotion(c.Key("activity"), workspaceComposerGlyphSize, activityColor, reduced)
 		} else {
-			iconSize := workspaceIconSize
-			ui.Icon(c, workspaceIcon(icon)).Size(iconSize, iconSize)
+			ui.Icon(c, workspaceIcon(icon)).Size(workspaceComposerGlyphSize, workspaceComposerGlyphSize)
 		}
 	})
 	return b
 }
 
 func workspaceComposerChipBase(c *ui.Context, label string) ui.Element {
-	b := ui.ButtonBase(c).Label(label).Height(workspaceIconControlSize).Padding(0, 8).Gap(5).Radius(10).
+	b := ui.ButtonBase(c).Label(label).Height(workspaceComposerControlHeight).Padding(0, 7).Gap(4).Radius(theme.RadiusCtrl).
 		AlignItems(ui.Center).Justify(ui.Center).TextColor(c.Theme().TextMuted)
 	if b.Hovered() || b.FocusVisible() {
 		b.Background(workspacePalette(c).hover).TextColor(c.Theme().Text)
@@ -597,9 +642,9 @@ func workspaceComposerChipBase(c *ui.Context, label string) ui.Element {
 
 func workspaceComposerChip(c *ui.Context, icon, text, label string) ui.Element {
 	return workspaceComposerChipBase(c, label).Children(func() {
-		ui.Icon(c, workspaceIcon(icon)).Size(16, 16).Shrink(0)
-		ui.Text(c, text).FontSize(workspaceFontBody).LineHeight(1.5).SingleLine().MinWidth(0).Shrink(1)
-		ui.Icon(c, workspaceIcon("chevron-down")).Size(14, 14).Shrink(0)
+		ui.Icon(c, workspaceIcon(icon)).Size(workspaceComposerGlyphSize, workspaceComposerGlyphSize).Shrink(0)
+		ui.Text(c, text).FontSize(12.5).LineHeight(1.4).SingleLine().MinWidth(0).Shrink(1)
+		ui.Icon(c, workspaceIcon("chevron-down")).Size(12, 12).Shrink(0)
 	})
 }
 
@@ -608,17 +653,17 @@ func workspaceComposerTargetChip(c *ui.Context, icon, name, source, effort strin
 	if source != "" {
 		nameMaxW = 164
 	}
-	return workspaceComposerChipBase(c, "Agent and model").Gap(6).MinWidth(0).Shrink(1).Children(func() {
-		ui.Icon(c, workspaceIcon(icon)).Size(16, 16).Shrink(0)
-		ui.Text(c, name).FontSize(workspaceFontBody).FontWeight(600).TextColor(c.Theme().Text).LineHeight(1.5).SingleLine().TruncateMiddle().MinWidth(0).MaxWidth(nameMaxW).Shrink(1)
+	return workspaceComposerChipBase(c, "Agent and model").Gap(5).MinWidth(0).Shrink(1).Children(func() {
+		ui.Icon(c, workspaceIcon(icon)).Size(workspaceComposerGlyphSize, workspaceComposerGlyphSize).Shrink(0)
+		ui.Text(c, name).FontSize(12.5).FontWeight(600).TextColor(c.Theme().Text).LineHeight(1.4).SingleLine().TruncateMiddle().MinWidth(0).MaxWidth(nameMaxW).Shrink(1)
 		if effort != "" {
-			ui.Text(c, effort).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(c.Theme().TextMuted).Shrink(0)
+			ui.Text(c, effort).FontSize(workspaceFontCaption).LineHeight(1.4).TextColor(c.Theme().TextMuted).Shrink(0)
 		}
 		if source != "" {
 			ui.Text(c, "·").FontSize(workspaceFontCaption).Shrink(0)
-			ui.Text(c, source).FontSize(workspaceFontCaption).LineHeight(1.5).SingleLine().TruncateMiddle().MinWidth(0).MaxWidth(104).Shrink(1)
+			ui.Text(c, source).FontSize(workspaceFontCaption).LineHeight(1.4).SingleLine().TruncateMiddle().MinWidth(0).MaxWidth(104).Shrink(1)
 		}
-		ui.Icon(c, workspaceIcon("chevron-down")).Size(14, 14).Shrink(0)
+		ui.Icon(c, workspaceIcon("chevron-down")).Size(12, 12).Shrink(0)
 	})
 }
 

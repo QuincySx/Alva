@@ -19,7 +19,7 @@ var claudeProfileVariables = []string{"CLAUDE_CONFIG_DIR", "CLAUDE_SECURESTORAGE
 func composeClaudeNativeEnvironment(inherited []string, overrides map[string]string, windows bool) map[string]string {
 	env := make(map[string]string)
 	for _, entry := range inherited {
-		if key, value, ok := strings.Cut(entry, "="); ok {
+		if key, value, ok := strings.Cut(entry, "="); ok && allowedNativeEnvKey(key) {
 			env[key] = value
 		}
 	}

@@ -10,9 +10,9 @@ import (
 
 const (
 	workspaceHeaderHeight   float32 = theme.SizeHeader
-	workspaceTitleBarHeight         = 40
-	// Move the shared control center one point below the geometric midpoint.
-	workspaceHeaderInset float32 = (workspaceTitleBarHeight-workspaceHeaderHeight)/2 + 1
+	workspaceTitleBarHeight         = 42
+	// Keep the floating pill tabs and outer window frame locked to exact 6px symmetry.
+	workspaceHeaderInset float32 = (workspaceTitleBarHeight - workspaceHeaderHeight) / 2
 	workspaceHeaderGap   float32 = workspaceTitleBarHeight - workspaceHeaderHeight - workspaceHeaderInset
 )
 
@@ -20,7 +20,7 @@ func workspaceWindowOptions(platform string) mygo.WindowOptions {
 	var lights *mygo.Point
 	if platform == "darwin" {
 		// MyGo derives the macOS title bar from the 14pt buttons plus twice Y.
-		lights = &mygo.Point{X: 16, Y: 13}
+		lights = &mygo.Point{X: 16, Y: 14}
 	}
 	return mygo.WindowOptions{Title: "Alva", Width: 1240, Height: 850, MinWidth: 960, MinHeight: 680,
 		TitleBarStyle: mygo.TitleBarHidden, TitleBarHeight: workspaceTitleBarHeight, TrafficLightPosition: lights}
@@ -47,9 +47,9 @@ func workspaceNativeRightBandGuard(c *ui.Context) float32 {
 }
 
 func workspaceLeftSafeInset(c *ui.Context, windowX float32) float32 {
-	return max(float32(8), c.TitleBar().Left+8-windowX)
+	return max(workspaceWindowInset, c.TitleBar().Left+workspaceWindowInset-windowX)
 }
 
 func workspaceRightSafeInset(c *ui.Context) float32 {
-	return max(float32(8), c.TitleBar().Right+8-workspaceWindowInset)
+	return max(workspaceWindowInset, c.TitleBar().Right)
 }

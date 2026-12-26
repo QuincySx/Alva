@@ -371,10 +371,11 @@ func (s *ConnectionsService) ResolveTarget(ctx context.Context, target hub.Targe
 // key; FallbackKeys are the remaining saved keys in use order, for a caller that
 // chooses a key-relay policy (the provider constructor itself has none).
 type ResolvedTarget struct {
-	Kind         provider.Kind
-	Config       provider.Config
-	ImageCapable bool
-	FallbackKeys []string
+	Kind                     provider.Kind
+	Config                   provider.Config
+	ImageCapable             bool
+	FallbackKeys             []string
+	AuthorizationFingerprint string
 }
 
 func matchesConnectionModel(c hub.ModelConnection, m hub.ConnectionModel, target hub.Target) bool {
@@ -419,7 +420,16 @@ func (s *ConnectionsService) ResolveTargetKeys(ctx context.Context, target hub.T
 			if orProvider := c.ProviderOptions.OpenRouterRequestProvider(); orProvider != nil {
 				config.ExtraBody = map[string]any{"provider": orProvider}
 			}
-			resolved := ResolvedTarget{Kind: provider.Kind(proto), Config: config, ImageCapable: m.ImageCapable}
+			headerNames := make([]string, 0, len(secret.Headers))
+			for name := range secret.Headers {
+				headerNames = append(headerNames, name)
+			}
+			resolved := ResolvedTarget{
+				Kind:                     provider.Kind(proto),
+				Config:                   config,
+				ImageCapable:             m.ImageCapable,
+				AuthorizationFingerprint: hub.ConnectionAuthorizationFingerprint(proto, ep, c.Revision, headerNames),
+			}
 			if keys := secret.Keys(); len(keys) > 1 {
 				resolved.FallbackKeys = keys[1:]
 			}
@@ -468,10 +478,44 @@ func (s *ConnectionsService) ResolveRoute(ctx context.Context, target hub.Target
 			fresh.EngineID = target.EngineID
 			fresh.AutomaticAuthorized = target.AutomaticAuthorized
 			fresh.RequiredCapabilities = append([]string(nil), target.RequiredCapabilities...)
-			return hub.RouteFacts{Target: fresh, Revision: c.Revision, Endpoint: fresh.BillingRoute}, nil
+			proto, ep := c.ResolveModelEndpoint(m)
+			fp := hub.ConnectionAuthorizationFingerprint(proto, ep, c.Revision, c.HeaderNames)
+			return hub.RouteFacts{Target: fresh, Revision: c.Revision, Endpoint: fresh.BillingRoute, AuthorizationFingerprint: fp}, nil
 		}
 	}
 	return hub.RouteFacts{}, errors.New("saved model connection route was deleted or its model removed; select a current route")
+}
+
+// AuthorizationFingerprint returns the current security-relevant route
+// fingerprint (protocol, resolved endpoint, credential revision, sorted header
+// names) for a saved-connection target. Non-connection targets return "" and
+// nil error so callers can distinguish connection drift from static routes.
+func (s *ConnectionsService) AuthorizationFingerprint(ctx context.Context, target hub.Target) (string, error) {
+	if !IsConnectionTarget(target) {
+		return "", nil
+	}
+	if s == nil {
+		return "", errors.New("model connection service is unavailable")
+	}
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	for _, c := range s.Snapshot() {
+		for _, m := range c.Models {
+			if !matchesConnectionModel(c, m, target) {
+				continue
+			}
+			if !c.Enabled || !m.Enabled {
+				return "", errors.New("model connection or model is disabled; select a current route")
+			}
+			proto, ep := c.ResolveModelEndpoint(m)
+			if target.ProviderID != proto {
+				return "", errors.New("model connection protocol changed; select a current route")
+			}
+			return hub.ConnectionAuthorizationFingerprint(proto, ep, c.Revision, c.HeaderNames), nil
+		}
+	}
+	return "", errors.New("saved model connection route changed or was deleted; select a current route")
 }
 
 // ContextWindow is the declared context window of an exact saved route: the

@@ -2,15 +2,14 @@ package guishare
 
 import (
 	"context"
-	"github.com/QuincySx/Alva/apps/hub"
-	"github.com/QuincySx/Alva/apps/hub/product"
-	"github.com/QuincySx/Alva/apps/hub/workbench/syncwire"
 	"testing"
 	"time"
+
+	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/apps/hub/workbench/syncwire"
 )
 
 type historyFixture struct {
-	product.WorkspaceClient
 	end   int
 	sends int
 }
@@ -19,13 +18,18 @@ func (f *historyFixture) Detail(context.Context, string) (hub.Detail, error) {
 	return hub.Detail{Session: hub.Session{ActiveBranchID: "branch"}}, nil
 }
 func (f *historyFixture) Active(string) (string, bool) { return "", false }
-func (f *historyFixture) PendingInteractions(context.Context, string) ([]product.Interaction, error) {
+func (f *historyFixture) PendingInteractions(context.Context, string) ([]Interaction, error) {
 	return nil, nil
 }
-func (f *historyFixture) Send(context.Context, string, string, []product.DraftReferenceSelection) (product.TurnStart, error) {
-	f.sends++
-	return product.TurnStart{}, nil
+func (f *historyFixture) SameInteraction(a, b Interaction) bool { return a.Token == b.Token }
+func (f *historyFixture) RespondInteraction(context.Context, string, Interaction, InteractionResponse) error {
+	return nil
 }
+func (f *historyFixture) Send(context.Context, string, string) error {
+	f.sends++
+	return nil
+}
+func (f *historyFixture) Stop(context.Context, string, string) error { return nil }
 func (f *historyFixture) HistoryBefore(ctx context.Context, id string, _ uint64, limit int) ([]hub.HistoryEntry, error) {
 	return f.History(ctx, id, uint64(max(0, f.end-limit)), limit)
 }

@@ -566,7 +566,7 @@ func TestSchemaTenAndElevenMigrateV9WithoutLosingFacts(t *testing.T) {
 			t.Fatal("branch row changed in migration", beforeRows[i], afterRows[i])
 		}
 	}
-	if rowCount(t, reopened, `PRAGMA user_version`) != 12 || rowCount(t, reopened, `SELECT count(*) FROM sqlite_master WHERE name IN ('hub_lines','hub_pending_inputs','hub_lines_session','hub_pending_session','hub_native_route')`) != 5 {
+	if rowCount(t, reopened, `PRAGMA user_version`) != 13 || rowCount(t, reopened, `SELECT count(*) FROM sqlite_master WHERE name IN ('hub_lines','hub_pending_inputs','hub_lines_session','hub_pending_session','hub_native_route')`) != 5 {
 		t.Fatal("v10 and v11 objects missing after migration")
 	}
 	// Old sessions still read and still admit; their branches are line ''.

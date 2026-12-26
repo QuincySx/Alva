@@ -19,6 +19,7 @@ import (
 
 var _ hub.CompanionStore = (*Store)(nil)
 var _ hub.CompanionHistoryStore = (*Store)(nil)
+var _ hub.CompanionKnowledgeStore = (*Store)(nil)
 
 func companionSchema(ctx context.Context, tx *sql.Tx) error {
 	for _, q := range []string{
@@ -211,6 +212,9 @@ func (s *Store) DeleteCompanion(ctx context.Context, owner, id string, expected 
 		if p.Revision != expected || p.Deleted {
 			return hub.ErrCompanionConflict
 		}
+		if err = retireCompanionBackgroundWork(ctx, tx, `SELECT session FROM hub_companion_conversations WHERE owner=? AND companion=?`, owner, id); err != nil {
+			return err
+		}
 		p.Revision++
 		p.Enabled = false
 		p.Deleted = true
@@ -241,6 +245,7 @@ func (s *Store) SaveCompanionGroup(ctx context.Context, g hub.CompanionGroup, ex
 				return hub.ErrCompanionDisabled
 			}
 		}
+		workspaceChanged := false
 		if expected == 0 {
 			if g.ID != "" {
 				return hub.ErrCompanionConflict
@@ -279,6 +284,7 @@ func (s *Store) SaveCompanionGroup(ctx context.Context, g hub.CompanionGroup, ex
 			if old.Workspace != g.Workspace || !reflect.DeepEqual(old.Members, g.Members) {
 				g.ScopeRevision++
 			}
+			workspaceChanged = old.Workspace != g.Workspace
 		}
 		g.Revision = expected + 1
 		g.UpdatedAt = now()
@@ -290,6 +296,9 @@ func (s *Store) SaveCompanionGroup(ctx context.Context, g hub.CompanionGroup, ex
 			_, err = tx.ExecContext(ctx, `INSERT INTO hub_companion_groups(id,owner,revision,data) VALUES(?,?,?,?)`, g.ID, g.OwnerID, g.Revision, b)
 		} else {
 			_, err = tx.ExecContext(ctx, `UPDATE hub_companion_groups SET revision=?,data=? WHERE owner=? AND id=? AND revision=?`, g.Revision, b, g.OwnerID, g.ID, expected)
+			if err == nil && workspaceChanged {
+				err = markCompanionGroupWorkspaceChangedStale(ctx, tx, g.OwnerID, g.ID, hub.CompanionKnowledgeWorkspaceSHA256(g.Workspace))
+			}
 		}
 		out = g
 		return err
@@ -312,6 +321,9 @@ func (s *Store) DeleteCompanionGroup(ctx context.Context, owner, id string, expe
 		}
 		if active > 0 {
 			return errors.New("stop group round before deleting")
+		}
+		if err = retireCompanionBackgroundWork(ctx, tx, `SELECT session FROM hub_companion_conversations WHERE owner=? AND group_id=?`, owner, id); err != nil {
+			return err
 		}
 		g.Revision++
 		g.Enabled = false
@@ -391,7 +403,7 @@ func openCompanionConversation(ctx context.Context, tx *sql.Tx, owner, id, group
 	if err != nil {
 		return out, err
 	}
-	if _, err = tx.ExecContext(ctx, `INSERT INTO hub_sessions VALUES(?,?,?,?)`, sid, session.Status, session.UpdatedAt, b); err != nil {
+	if _, err = tx.ExecContext(ctx, `INSERT INTO hub_sessions(id,status,updated,data,session_kind,owner_module,navigation_scope) VALUES(?,?,?,?,'companion','companions','managed')`, sid, session.Status, session.UpdatedAt, b); err != nil {
 		return out, err
 	}
 	if err = insertBranch(ctx, tx, hub.Branch{ID: bid, SessionID: sid, Target: p.Target}); err != nil {
@@ -706,9 +718,37 @@ func (s *Store) CompanionSession(ctx context.Context, session string) (out hub.C
 	return out, nil
 }
 
+// retireCompanionBackgroundWork refuses deleting a companion or group while
+// any of its sessions still leads an active Team Worker, and pauses any
+// enabled automations bound to those sessions.
+func retireCompanionBackgroundWork(ctx context.Context, tx *sql.Tx, query string, args ...any) error {
+	rows, err := tx.QueryContext(ctx, query, args...)
+	if err != nil {
+		return err
+	}
+	var sessions []string
+	for rows.Next() {
+		var sid string
+		if err = rows.Scan(&sid); err != nil {
+			break
+		}
+		sessions = append(sessions, sid)
+	}
+	if err = errors.Join(err, rows.Err(), rows.Close()); err != nil {
+		return err
+	}
+	for _, sid := range sessions {
+		if err = retireBackgroundWork(ctx, tx, sid); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // companionExecutionAllowed runs inside every Attempt claim, including fallback
-// and wait continuation. Historical bindings survive; deleted identities do not
-// regain execution through an ordinary session or a direct Runtime caller.
+// and wait continuation. Historical bindings survive; disabled or deleted
+// identities do not regain execution through an ordinary session or a direct
+// Runtime caller.
 func companionExecutionAllowed(ctx context.Context, tx *sql.Tx, session string) error {
 	c, err := read[hub.CompanionConversation](ctx, tx, `SELECT data FROM hub_companion_conversations WHERE session=?`, session)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -724,7 +764,7 @@ func companionExecutionAllowed(ctx context.Context, tx *sql.Tx, session string) 
 	if err != nil {
 		return err
 	}
-	if p.Deleted {
+	if !p.Enabled || p.Deleted {
 		return hub.ErrCompanionDisabled
 	}
 	if c.GroupID != "" {
@@ -732,7 +772,7 @@ func companionExecutionAllowed(ctx context.Context, tx *sql.Tx, session string) 
 		if err != nil {
 			return err
 		}
-		if g.Deleted {
+		if !g.Enabled || g.Deleted {
 			return hub.ErrCompanionDisabled
 		}
 	}

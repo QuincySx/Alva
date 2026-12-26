@@ -270,3 +270,289 @@ func TestTeamToolPagesManyDynamicRoutesWithStableAbsoluteIndices(t *testing.T) {
 		t.Fatal("stale route mutation created a Worker or skipped explicit approval", err)
 	}
 }
+
+func TestTeamToolDigestAndWait(t *testing.T) {
+	t.Parallel()
+	s, requests := fixture(t)
+	ctx := t.Context()
+	lead, err := s.Create(ctx, "Digest Lead", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.Submit(ctx, lead.ID, "bind native", nil); err != nil {
+		t.Fatal(err)
+	}
+	<-requests
+	waitIdle(t, s, lead.ID)
+	detail, err := s.Store.Detail(ctx, lead.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	branch, err := ActiveBranch(detail)
+	if err != nil {
+		t.Fatal(err)
+	}
+	workspace, err := workspacefs.OpenWorkspace(lead.Workspace)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer workspace.Close()
+	approvals := 0
+	guard, err := security.NewGuard(lead.Workspace, nil, workspace, security.NewPermissionManager(security.Ask, security.ApprovalFunc(func(_ context.Context, _ security.ApprovalRequest) (security.ApprovalDecision, error) {
+		approvals++
+		return security.ApprovalDecision{Allowed: false, Scope: security.Once}, nil
+	})))
+	if err != nil {
+		t.Fatal(err)
+	}
+	team, err := s.Teams.Store.CreateTeam(ctx, lead.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var workers []hub.Worker
+	for i := range 16 {
+		w, wErr := s.AddWorker(ctx, lead.ID, team.Team.ID, fmt.Sprintf("worker-%02d", i), s.DefaultTarget, true)
+		if wErr != nil {
+			t.Fatal(wErr)
+		}
+		if _, wErr = s.Teams.Store.EnqueueWorker(ctx, lead.ID, team.Team.ID, w.ID, strings.Repeat("task scope ", 10), nil); wErr != nil {
+			t.Fatal(wErr)
+		}
+		workers = append(workers, w)
+	}
+	tool := &TeamTool{Service: s, ProductID: lead.ID, NativeID: branch.NativeSessionID, Guard: guard}
+	call := func(id string, args map[string]any) string {
+		t.Helper()
+		raw, _ := json.Marshal(args)
+		res, cErr := tool.Execute(ctx, abi.ToolExecutionContext{SessionID: branch.NativeSessionID, CallID: id, ActualTool: tool}, wire.ToolCall{ID: id, Name: tool.Name(), Arguments: raw})
+		if cErr != nil {
+			t.Fatalf("%s failed: %v", id, cErr)
+		}
+		if len(res.Content[0].Text) > 8<<10 {
+			t.Fatalf("%s exceeded 8 KiB: %d", id, len(res.Content[0].Text))
+		}
+		return res.Content[0].Text
+	}
+
+	// Read-only digest returns all 16 workers in one <8 KiB response without approval.
+	var d1 teamDigestPayload
+	if err = json.Unmarshal([]byte(call("digest-1", map[string]any{"action": "digest"})), &d1); err != nil {
+		t.Fatal(err)
+	}
+	if approvals != 0 || len(d1.Workers) != 16 || d1.LatestSeq == 0 {
+		t.Fatalf("unexpected digest: approvals=%d workers=%d seq=%d", approvals, len(d1.Workers), d1.LatestSeq)
+	}
+
+	// Nonblocking wait at current seq returns timeout.
+	var w0 struct {
+		Status    string `json:"status"`
+		LatestSeq uint64 `json:"latest_seq"`
+	}
+	if err = json.Unmarshal([]byte(call("wait-0", map[string]any{"action": "wait", "after_seq": d1.LatestSeq, "timeout_ms": 0})), &w0); err != nil {
+		t.Fatal(err)
+	}
+	if w0.Status != "timeout" || w0.LatestSeq != d1.LatestSeq {
+		t.Fatalf("unexpected nonblocking wait: %+v", w0)
+	}
+
+	// Blocking wait detects a newly enqueued task and returns changed.
+	done := make(chan string, 1)
+	go func() {
+		done <- call("wait-1", map[string]any{"action": "wait", "after_seq": d1.LatestSeq, "timeout_ms": 3000})
+	}()
+	if _, err = s.Teams.Store.EnqueueWorker(ctx, lead.ID, team.Team.ID, workers[0].ID, "second task", nil); err != nil {
+		t.Fatal(err)
+	}
+	var w1 struct {
+		Status    string `json:"status"`
+		LatestSeq uint64 `json:"latest_seq"`
+	}
+	if err = json.Unmarshal([]byte(<-done), &w1); err != nil {
+		t.Fatal(err)
+	}
+	if w1.Status != "changed" || w1.LatestSeq <= d1.LatestSeq {
+		t.Fatalf("expected wait changed after enqueue, got %+v (prev=%d)", w1, d1.LatestSeq)
+	}
+}
+
+func TestTeamToolAddWorkerCrossWorkspaceAndCompanionDelegation(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s, requests := companionServiceFixture(t)
+
+	leadDir := t.TempDir()
+	approvedRepoDir := t.TempDir()
+	unapprovedDir := t.TempDir()
+
+	canonicalRepo, err := canonicalExistingDir(approvedRepoDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	repoStore, ok := s.Store.(hub.DeveloperRepositoryStore)
+	if !ok {
+		t.Fatal("missing DeveloperRepositoryStore")
+	}
+	if _, err = repoStore.ImportDeveloperRepository(ctx, hub.DeveloperRepository{
+		ID:        "repo-approved-1",
+		Name:      "approved-repo",
+		Path:      canonicalRepo,
+		CommonDir: canonicalRepo + "/.git",
+		CreatedAt: 1760000000000,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	lead, err := s.Create(ctx, "Lead", leadDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.Submit(ctx, lead.ID, "bind native", nil); err != nil {
+		t.Fatal(err)
+	}
+	<-requests
+	waitIdle(t, s, lead.ID)
+	detail, err := s.Store.Detail(ctx, lead.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	branch, err := ActiveBranch(detail)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ws, err := workspacefs.OpenWorkspace(lead.Workspace)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ws.Close()
+	guard, err := security.NewGuard(lead.Workspace, nil, ws, security.NewPermissionManager(security.Ask, security.ApprovalFunc(func(_ context.Context, _ security.ApprovalRequest) (security.ApprovalDecision, error) {
+		return security.ApprovalDecision{Allowed: true, Scope: security.Once}, nil
+	})))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tool := &TeamTool{Service: s, ProductID: lead.ID, NativeID: branch.NativeSessionID, Guard: guard}
+	exec := func(callID string, args map[string]any) (wire.ToolResult, error) {
+		raw, _ := json.Marshal(args)
+		return tool.Execute(ctx, abi.ToolExecutionContext{
+			SessionID:  branch.NativeSessionID,
+			RunID:      "run-cross-ws",
+			CallID:     callID,
+			ActualTool: tool,
+		}, wire.ToolCall{ID: callID, Name: tool.Name(), Arguments: raw})
+	}
+
+	createdRaw, err := exec("c1", map[string]any{"action": "create"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var created hub.TeamDetail
+	if err = json.Unmarshal([]byte(createdRaw.Content[0].Text), &created); err != nil {
+		t.Fatal(err)
+	}
+
+	// 1) Unapproved arbitrary workspace must be rejected!
+	if _, err = exec("a-bad", map[string]any{
+		"action":       "add",
+		"team_id":      created.Team.ID,
+		"name":         "unapproved-worker",
+		"target_index": 0,
+		"workspace":    unapprovedDir,
+	}); err == nil {
+		t.Fatal("hub_team(add) accepted unapproved workspace")
+	}
+
+	// 2) Registered repository workspace must succeed and bind worker session to canonicalRepo!
+	addedRaw, err := exec("a-ok", map[string]any{
+		"action":       "add",
+		"team_id":      created.Team.ID,
+		"name":         "repo-worker",
+		"target_index": 0,
+		"workspace":    approvedRepoDir,
+	})
+	if err != nil {
+		t.Fatalf("hub_team(add) with registered repo failed: %v", err)
+	}
+	var repoWorker hub.Worker
+	if err = json.Unmarshal([]byte(addedRaw.Content[0].Text), &repoWorker); err != nil {
+		t.Fatal(err)
+	}
+	repoWorkerDetail, err := s.Store.Detail(ctx, repoWorker.SessionID)
+	if err != nil || repoWorkerDetail.Session.Workspace != canonicalRepo {
+		t.Fatalf("worker workspace=%q want %q err=%v", repoWorkerDetail.Session.Workspace, canonicalRepo, err)
+	}
+
+	// 3) Disabled companion_id must be rejected with ErrCompanionDisabled!
+	disabledProf, err := s.SaveCompanionProfile(ctx, hub.CompanionProfile{
+		OwnerID:          hub.LocalCompanionOwner,
+		Name:             "DisabledBot",
+		Role:             "disabled role",
+		Target:           s.DefaultTarget,
+		Workspace:        canonicalRepo,
+		Enabled:          false,
+		PermissionPolicy: hub.PermissionAsk,
+	}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = exec("a-dis", map[string]any{
+		"action":       "add",
+		"team_id":      created.Team.ID,
+		"companion_id": disabledProf.ID,
+	}); !errors.Is(err, hub.ErrCompanionDisabled) {
+		t.Fatalf("expected ErrCompanionDisabled for disabled companion_id, got %v", err)
+	}
+
+	// 4) Enabled companion_id seeds worker role/workspace/target snapshot cleanly!
+	enabledProf, err := s.SaveCompanionProfile(ctx, hub.CompanionProfile{
+		OwnerID:          hub.LocalCompanionOwner,
+		Name:             "ReviewerBot",
+		Role:             "FROZEN-COMPANION-ROLE-PROMPT",
+		Target:           s.DefaultTarget,
+		Workspace:        canonicalRepo,
+		Enabled:          true,
+		PermissionPolicy: hub.PermissionAsk,
+	}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	compRaw, err := exec("a-comp", map[string]any{
+		"action":       "add",
+		"team_id":      created.Team.ID,
+		"companion_id": enabledProf.ID,
+	})
+	if err != nil {
+		t.Fatalf("hub_team(add) with enabled companion_id failed: %v", err)
+	}
+	var compWorker hub.Worker
+	if err = json.Unmarshal([]byte(compRaw.Content[0].Text), &compWorker); err != nil {
+		t.Fatal(err)
+	}
+	compDetail, err := s.Store.Detail(ctx, compWorker.SessionID)
+	if err != nil || compDetail.Session.Workspace != canonicalRepo {
+		t.Fatalf("companion worker workspace=%q want %q err=%v", compDetail.Session.Workspace, canonicalRepo, err)
+	}
+	enabledProf.Role = "MUTATED-AFTER-DELEGATION"
+	if _, err = s.SaveCompanionProfile(ctx, enabledProf, enabledProf.Revision); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = exec("enq-comp", map[string]any{
+		"action":    "enqueue",
+		"team_id":   created.Team.ID,
+		"worker_id": compWorker.ID,
+		"scope":     "audit PR diff",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = exec("res-comp", map[string]any{
+		"action":    "resume",
+		"team_id":   created.Team.ID,
+		"worker_id": compWorker.ID,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	req := <-requests
+	waitIdle(t, s, compWorker.SessionID)
+	if !strings.Contains(req.Prompt, "FROZEN-COMPANION-ROLE-PROMPT") || strings.Contains(req.Prompt, "MUTATED-AFTER-DELEGATION") {
+		t.Fatalf("companion delegated worker did not receive frozen role snapshot: %s", req.Prompt)
+	}
+}

@@ -14,14 +14,16 @@ import (
 )
 
 func workspaceBrowserTreeCard(c *ui.Context, key, label string, configure func(ui.Element) ui.Element, content func()) {
-	ui.Column(c.Key(key+"-slot")).WidthPercent(36).MinWidth(116).MaxWidth(theme.SizeNavigation).Shrink(0).MinHeight(0).
-		Margin(0, 0, workspaceRegionGap, workspaceRegionGap).Children(func() {
-		panel := workspaceAuxiliarySurface(c, key, label).FillWidth().MinHeight(0).Clip()
-		if configure != nil {
-			panel = configure(panel)
-		}
-		panel.Children(content)
-	})
+	border := c.Theme().Border.Alpha(.7)
+	panel := ui.Column(c.Key(key+"-slot")).Label(label).WidthPercent(34).MinWidth(132).MaxWidth(248).Shrink(0).
+		FillHeight().MinHeight(0).Background(workspacePalette(c).subtle.Alpha(.42)).Clip().
+		DrawOver(func(pt *ui.Painter, r ui.Rect) {
+			pt.Fill(ui.Rect{X: r.X + r.W - 1, Y: r.Y, W: 1, H: r.H}, border, 0)
+		})
+	if configure != nil {
+		panel = configure(panel)
+	}
+	panel.Children(content)
 }
 
 func workspaceBrowserOutlineTheme(c *ui.Context) ui.Theme {

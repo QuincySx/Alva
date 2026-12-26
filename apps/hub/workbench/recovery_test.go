@@ -371,8 +371,8 @@ func TestMissingHCCausesExplicitErrorWithoutFallback(t *testing.T) {
 	t.Cleanup(func() { resolveCorePath = prev })
 
 	dataDir := t.TempDir()
-	if _, err := NewHubCore(dataDir); !errors.Is(err, missingErr) {
-		t.Fatalf("NewHubCore() error = %v, want %v", err, missingErr)
+	if _, _, err := NewManagedCore(filepath.Join(dataDir, "hub-host")); !errors.Is(err, missingErr) {
+		t.Fatalf("NewManagedCore() error = %v, want %v", err, missingErr)
 	}
 
 	var core Core

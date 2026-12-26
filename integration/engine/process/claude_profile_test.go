@@ -86,9 +86,10 @@ func nativeProfileConfig(t *testing.T, profile string, env map[string]string) (C
 func TestClaudeNativeProfileRunsWithNativeHomeAndWithoutConfigDirectory(t *testing.T) {
 	home, profile := lockedHome(t)
 	t.Setenv("HOME", home)
+	t.Setenv("LANG", "en_US.UTF-8")
 	t.Setenv("CLAUDE_CONFIG_DIR", "/ambient/profile-must-be-removed")
 	t.Setenv("CLAUDE_SECURESTORAGE_CONFIG_DIR", "/ambient/keychain-profile-must-be-removed")
-	t.Setenv("ALVA_NATIVE_MARKER", "inherited")
+	t.Setenv("ALVA_NATIVE_MARKER", "must-not-inherit")
 	t.Setenv("ANTHROPIC_API_KEY", nativeProfileSecret)
 	scratch := t.TempDir()
 	argvFile, envFile := filepath.Join(scratch, "argv"), filepath.Join(scratch, "env")
@@ -122,12 +123,12 @@ func TestClaudeNativeProfileRunsWithNativeHomeAndWithoutConfigDirectory(t *testi
 		key, value, _ := strings.Cut(entry, "=")
 		env[key] = value
 	}
-	if env["HOME"] != home || env["PATH"] != saved || env["ALVA_NATIVE_MARKER"] != "inherited" {
-		t.Fatalf("child did not get the native HOME, saved PATH and inherited environment: HOME=%q PATH=%q", env["HOME"], env["PATH"])
+	if env["HOME"] != home || env["PATH"] != saved || env["LANG"] != "en_US.UTF-8" {
+		t.Fatalf("child did not get the native HOME, saved PATH and allowlisted LANG: HOME=%q PATH=%q LANG=%q", env["HOME"], env["PATH"], env["LANG"])
 	}
-	for _, key := range []string{"CLAUDE_CONFIG_DIR", "CLAUDE_SECURESTORAGE_CONFIG_DIR"} {
+	for _, key := range []string{"CLAUDE_CONFIG_DIR", "CLAUDE_SECURESTORAGE_CONFIG_DIR", "ALVA_NATIVE_MARKER", "ANTHROPIC_API_KEY"} {
 		if _, set := env[key]; set {
-			t.Fatalf("%s reached the child; Claude would use another login item and global config", key)
+			t.Fatalf("%s reached the child; non-allowlisted ambient variables and Claude profile overrides must be stripped", key)
 		}
 	}
 	argv := recordedArgv(t, argvFile)
@@ -209,12 +210,15 @@ func TestClaudeNativeProfileValidationAndChangedHomeRefuseBeforeIO(t *testing.T)
 
 func TestComposeClaudeNativeEnvironmentRemovesProfileVariables(t *testing.T) {
 	t.Parallel()
-	env := composeClaudeNativeEnvironment([]string{"HOME=/u", "claude_config_dir=/x", "CLAUDE_CONFIG_DIR=/y", "Path=/old", "KEEP=1"}, map[string]string{"PATH": "/saved"}, true)
-	if env["HOME"] != "/u" || env["PATH"] != "/saved" || env["KEEP"] != "1" || len(env) != 3 {
+	env := composeClaudeNativeEnvironment([]string{"HOME=/u", "LANG=en_US.UTF-8", "claude_config_dir=/x", "CLAUDE_CONFIG_DIR=/y", "Path=/old", "AMBIENT_SECRET=drop", "OPENAI_API_KEY=sk-drop"}, map[string]string{"PATH": "/saved"}, true)
+	if env["HOME"] != "/u" || env["PATH"] != "/saved" || env["LANG"] != "en_US.UTF-8" || len(env) != 3 {
 		t.Fatalf("windows composition: %+v", env)
 	}
-	env = composeClaudeNativeEnvironment([]string{"HOME=/u", "CLAUDE_SECURESTORAGE_CONFIG_DIR=", "PATH=/old"}, map[string]string{"PATH": "/saved"}, false)
+	env = composeClaudeNativeEnvironment([]string{"HOME=/u", "CLAUDE_SECURESTORAGE_CONFIG_DIR=", "PATH=/old", "AWS_SECRET_ACCESS_KEY=secret"}, map[string]string{"PATH": "/saved"}, false)
 	if _, set := env["CLAUDE_SECURESTORAGE_CONFIG_DIR"]; set || env["PATH"] != "/saved" {
 		t.Fatalf("unix composition: %+v", env)
+	}
+	if _, leaked := env["AWS_SECRET_ACCESS_KEY"]; leaked {
+		t.Fatalf("unix composition leaked ambient secret: %+v", env)
 	}
 }

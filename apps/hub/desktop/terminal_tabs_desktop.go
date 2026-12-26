@@ -268,28 +268,48 @@ func (p *NativePage) managedHeaders(c *ui.Context, g *terminalGroup, split bool)
 			}
 			for _, r := range slices.Clone(g.tabs) {
 				name := labels[r]
+				active := g.active == r
 				fill := ui.Transparent
-				if g.active == r {
+				if active {
 					fill = pal.paper
 				}
-				ear(c, r.tabKey, fill).Label("Terminal ear " + r.tabKey).Children(func() {
+				tab := ear(c, r.tabKey, fill).Label("Terminal ear " + r.tabKey)
+				tabHovered := tab.Hovered() || tab.FocusWithin()
+				if !active && tabHovered {
+					if c.Theme().Dark {
+						tab.Background(c.Theme().SurfaceHover.Alpha(.6))
+					} else {
+						tab.Background(c.Theme().Surface.Alpha(.5))
+					}
+				}
+				tab.Children(func() {
 					color := c.Theme().TextMuted
-					if r == g.active {
+					if active {
 						color = pal.ink
 					}
-					button := ui.ButtonBase(c.Key("choose")).Drag(terminalDrop{r, false}).Label("Select "+r.tabKey).Tooltip("本机 · "+r.launchDir).Role(ui.RoleTab).AccessSelected(g.active == r).Height(28).Padding(0, 5).Gap(7).AlignItems(ui.Center).OnClick(func() { g.selectTab(r) }).ContextMenu(func(m *ui.Menu) { p.splitMenu(c, m, g, r) })
+					button := ui.ButtonBase(c.Key("choose")).Drag(terminalDrop{r, false}).Label("Select "+r.tabKey).Tooltip("本机 · "+r.launchDir).Role(ui.RoleTab).AccessSelected(active).Height(28).Padding(0, 5).Gap(7).AlignItems(ui.Center).OnClick(func() { g.selectTab(r) }).ContextMenu(func(m *ui.Menu) { p.splitMenu(c, m, g, r) })
 					g.dragging = g.dragging || button.Dragging()
 					button.Children(func() {
 						ui.Icon(c, workspaceIcon("terminal")).Size(15, 15).TextColor(color)
-						ui.Text(c, name).SingleLine().FontSize(workspaceFontBody).TextColor(color)
+						ui.Text(c, name).SingleLine().MaxWidth(188).TruncateMiddle().FontSize(workspaceFontBody).TextColor(color)
 					})
 					tip := "结束终端及运行中的程序"
 					if r.view == nil || r.view.ctx.Err() != nil {
 						tip = "关闭标签"
 					}
-					closeButton := workspaceIconAction(c, "close", "Close "+r.tabKey, "x").Size(24, 24).Padding(4).TextColor(color).Tooltip(tip).OnClick(func() { p.requestTerminalClose(g, r) })
-					if g.active == r && (closeButton.Hovered() || closeButton.FocusVisible() || closeButton.Pressed()) {
-						closeButton.Background(pal.paper.Mix(pal.ink, .14))
+					closeButton := workspaceIconAction(c, "close", "Close "+r.tabKey, "x").Size(24, 24).Padding(4).Radius(6).Tooltip(tip).OnClick(func() { p.requestTerminalClose(g, r) })
+					closeActive := closeButton.Hovered() || closeButton.FocusVisible() || closeButton.Pressed()
+					closeColor := color
+					if !active && !tabHovered && !closeActive {
+						closeColor = color.Alpha(.45)
+					}
+					closeButton.TextColor(closeColor)
+					if closeActive {
+						if active {
+							closeButton.Background(pal.paper.Mix(pal.ink, .14))
+						} else {
+							closeButton.Background(workspacePalette(c).hover)
+						}
 					}
 				})
 			}
@@ -354,16 +374,26 @@ func (p *NativePage) quickGUITabs(c *ui.Context) bool {
 					leading = session.ID == p.selected
 					first = false
 				}
+				active := session.ID == p.selected
 				fill, color := ui.Transparent, c.Theme().TextMuted
-				if session.ID == p.selected {
+				if active {
 					fill, color = c.Theme().Surface, c.Theme().Accent
 				}
-				ear(c, session.ID, fill).MaxWidth(180).Shrink(0).Label("GUI ear " + session.ID).Children(func() {
-					ui.ButtonBase(c.Key("pick")).Label("GUI "+session.ID).Tooltip(session.Title+"\n本机 · GUI · "+session.Workspace).Role(ui.RoleTab).AccessSelected(session.ID == p.selected).MinWidth(0).Shrink(1).Disabled(p.busy).Padding(0, 5).Height(28).AlignItems(ui.Center).Gap(6).OnClick(func() { p.selectSession(session.ID) }).Children(func() {
+				tab := ear(c, session.ID, fill).MaxWidth(188).Shrink(0).Label("GUI ear " + session.ID)
+				tabHovered := tab.Hovered() || tab.FocusWithin()
+				if !active && tabHovered {
+					if c.Theme().Dark {
+						tab.Background(c.Theme().SurfaceHover.Alpha(.6))
+					} else {
+						tab.Background(c.Theme().Surface.Alpha(.5))
+					}
+				}
+				tab.Children(func() {
+					ui.ButtonBase(c.Key("pick")).Label("GUI "+session.ID).Tooltip(session.Title+"\n本机 · GUI · "+session.Workspace).Role(ui.RoleTab).AccessSelected(active).MinWidth(0).Shrink(1).Disabled(p.busy).Padding(0, 5).Height(28).AlignItems(ui.Center).Gap(6).OnClick(func() { p.selectSession(session.ID) }).Children(func() {
 						ui.Icon(c, workspaceIcon("message-square")).Size(15, 15).TextColor(color)
-						ui.Text(c, session.Title).MinWidth(0).Shrink(1).FontSize(workspaceFontBody).TextColor(color).SingleLine()
+						ui.Text(c, session.Title).MinWidth(0).Shrink(1).FontSize(workspaceFontBody).TextColor(color).SingleLine().TruncateMiddle()
 					})
-					workspaceIconAction(c, "close", "Close GUI "+session.ID, "x").Size(24, 24).Shrink(0).Padding(4).Disabled(p.busy).Tooltip("关闭标签，保留会话").OnClick(func() {
+					closeButton := workspaceIconAction(c, "close", "Close GUI "+session.ID, "x").Size(24, 24).Shrink(0).Padding(4).Radius(6).Disabled(p.busy).Tooltip("关闭标签，保留会话").OnClick(func() {
 						p.termDeck.gui = slices.DeleteFunc(p.termDeck.gui, func(s hub.Session) bool { return s.ID == session.ID })
 						if p.selected != session.ID {
 							return
@@ -376,6 +406,15 @@ func (p *NativePage) quickGUITabs(c *ui.Context) bool {
 						}
 						p.startWorkspaceTaskInProject(dir)
 					})
+					closeActive := closeButton.Hovered() || closeButton.FocusVisible() || closeButton.Pressed()
+					closeColor := c.Theme().TextMuted
+					if !active && !tabHovered && !closeActive {
+						closeColor = closeColor.Alpha(.45)
+					} else if closeActive {
+						closeColor = c.Theme().Text
+						closeButton.Background(workspacePalette(c).hover)
+					}
+					closeButton.TextColor(closeColor)
 				})
 			}
 		})
@@ -383,8 +422,6 @@ func (p *NativePage) quickGUITabs(c *ui.Context) bool {
 	return leading
 }
 func (p *NativePage) buildManagedColumn(c *ui.Context, g *terminalGroup, split bool, viewport float32) {
-	r := g.active
-
 	col := ui.Column(c.Key("hc-column")).Label("Terminal column").MinWidth(0).FillHeight().Gap(workspaceHeaderGap)
 	if split && g.width > 0 {
 		col.Width(min(g.width, viewport*.62)).Shrink(1)
@@ -401,10 +438,7 @@ func (p *NativePage) buildManagedColumn(c *ui.Context, g *terminalGroup, split b
 		}
 		workspaceColumnToolbar(c, "term-header", "Terminal header", left, right, func() { p.managedHeaders(c, g, split) })
 		surface := terminalColors(p.readingPreferences().TerminalTheme).scoped(c, "hc-content").Label("Managed terminal").Grow(1).MinWidth(0).FillHeight().Gap(0).Radius(workspacePaneRadius)
-		if split && left == 0 && len(g.tabs) > 0 && g.tabs[0] == r {
-			surface.Radius(0, workspacePaneRadius, workspacePaneRadius, workspacePaneRadius)
-		}
-		surface.Padding(0, 0, 14, 0).Children(func() {
+		surface.Padding(10, 0, 14, 0).Children(func() {
 			if g.active == nil {
 				return
 			}
@@ -472,23 +506,31 @@ const tabRadius float32 = 8
 const tabTop = (workspaceHeaderHeight - tabHeight) / 2
 
 func tabTail(c *ui.Context) float32 {
-	return tabTop + workspaceHeaderGap + workspaceNativeRightBandGuard(c)
+	_ = c
+	return 0
 }
 func tabStrip(c *ui.Context, e ui.Element) ui.Element {
-	return e.AlignSelf(ui.Start).Margin(tabTop, 0, 0, 0).Height(tabHeight + tabTail(c))
+	return e.AlignSelf(ui.Center).Height(tabHeight)
 }
 func tabStyle(c *ui.Context, e ui.Element, fill ui.Color, inset float32) ui.Element {
-	return e.Height(tabHeight+tabTail(c)).Radius(tabRadius, tabRadius, 0, 0).Padding(0, inset, tabTail(c), inset).AlignItems(ui.Center).Background(fill)
+	styled := e.Height(tabHeight).Radius(tabRadius).Padding(0, inset).AlignItems(ui.Center).Background(fill)
+	if fill != ui.Transparent {
+		stroke := c.Theme().Border.Alpha(.55)
+		if c.Theme().Dark {
+			stroke = ui.RGBA(255, 255, 255, .08)
+		}
+		styled.DrawOver(func(painter *ui.Painter, bounds ui.Rect) {
+			painter.Stroke(bounds, stroke, tabRadius, 1)
+		})
+	}
+	return styled
 }
 func ear(c *ui.Context, key string, fill ui.Color) ui.Element {
 	return tabStyle(c, ui.Row(c.Key(key)), fill, 6)
 }
 func tabSurface(c *ui.Context, key, label string, leading bool) ui.Element {
-	pane := workspaceMainSurface(c, key, label)
-	if leading {
-		pane.Radius(0, workspacePaneRadius, workspacePaneRadius, workspacePaneRadius)
-	}
-	return pane
+	_ = leading
+	return workspaceMainSurface(c, key, label)
 }
 
 type quickRoute struct {

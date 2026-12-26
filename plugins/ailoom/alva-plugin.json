@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "id": "ailoom",
+  "name": "知识库",
+  "version": "1.0.0",
+  "min_alva_version": "0.1.0",
+  "description": "Project-local Markdown knowledge base and wiki notes in .ailoom/ or wiki/.",
+  "capabilities": [
+    "workspace:read",
+    "workspace:write_owned",
+    "mcp:stdio",
+    "panel:right",
+    "skill"
+  ],
+  "owned_workspace_paths": [
+    ".ailoom",
+    "wiki"
+  ],
+  "skill": {
+    "path": "SKILL.md"
+  },
+  "mcp": {
+    "name": "ailoom",
+    "transport": "stdio",
+    "use_plugin_binary": true,
+    "args": [
+      "mcp",
+      "--root",
+      "${WORKSPACE_ROOT}"
+    ]
+  },
+  "right_panel": {
+    "id": "right.ailoom",
+    "kind": "plugin:ailoom",
+    "title": "知识库",
+    "icon": "book",
+    "renderer": "ailoom.v1"
+  },
+  "effects": {
+    "workspace_paths": [
+      ".ailoom",
+      "wiki"
+    ],
+    "native_process": true
+  }
+}

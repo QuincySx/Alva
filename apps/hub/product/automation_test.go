@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/integration/engine"
 )
 
 type automationReadBarrier struct {
@@ -255,5 +256,99 @@ func TestAutomationKeepsItsOwnModelAfterManualSameEngineSwitch(t *testing.T) {
 	request := <-requests
 	if request.Model != "accurate-ID" || request.Prompt != a.Prompt {
 		t.Fatal("the automation followed the user's manual model switch", request.Model)
+	}
+}
+
+func TestAutomationCapacityExhaustionSkipsWithoutPausing(t *testing.T) {
+	t.Parallel()
+	stub := &stubEngine{caps: engine.Capabilities{Resume: true, Cancel: true}, started: make(chan string, 80), gate: make(chan struct{})}
+	s, _ := queueFixture(t, stub)
+	ctx := t.Context()
+	// Fill the runtime's 64-slot execution budget.
+	for range 64 {
+		sess, err := s.Create(ctx, "filler", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := s.Runtime.Start(context.Background(), sess.ID, "hold"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(func() { close(stub.gate) })
+	p, err := s.Create(ctx, "due-automation", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := s.Automations.Store.CreateAutomation(ctx, p.ID, hub.AutomationDraft{Title: "cap", Prompt: "run later", IntervalMinutes: 5})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err = s.SetAutomationEnabled(ctx, p.ID, a.ID, a.Revision, true, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dueAt := a.NextRunAt
+	if err = s.Automations.Tick(ctx, dueAt); err != nil {
+		t.Fatalf("Tick at capacity failed: %v", err)
+	}
+	after, err := s.Automations.Store.Automation(ctx, p.ID, a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !after.Enabled || after.LastStatus != "skipped_busy" || after.NextRunAt <= dueAt {
+		t.Fatalf("capacity exhaustion must skip transiently instead of pausing: %+v (dueAt=%d)", after, dueAt)
+	}
+}
+
+func TestAutomationAuthorizationFingerprintPausesOnEndpointChange(t *testing.T) {
+	t.Parallel()
+	s, requests := fixture(t)
+	ctx := t.Context()
+	connections, err := NewConnectionsService(ctx, s.Store.(hub.ConnectionsStore))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Connections = connections
+	t.Cleanup(func() { _ = connections.Close(context.Background()) })
+
+	update := productConnectionFixture()
+	saved, err := connections.Save(ctx, update)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := s.Create(ctx, "auth-fp-automation", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.Store.Switch(ctx, p.ID, saved.Target(saved.Models[0]), "approved connection"); err != nil {
+		t.Fatal(err)
+	}
+	a, err := s.Automations.Store.CreateAutomation(ctx, p.ID, hub.AutomationDraft{Title: "review", Prompt: "must pause on endpoint change", IntervalMinutes: 5})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a, err = s.SetAutomationEnabled(ctx, p.ID, a.ID, a.Revision, true, true); err != nil {
+		t.Fatal(err)
+	}
+
+	// Change endpoint of the saved connection after approval.
+	edit := connectionEdit(saved)
+	edit.Endpoint = "http://127.0.0.1:54321/v1/chat/completions"
+	if _, err = connections.Save(ctx, edit); err != nil {
+		t.Fatal(err)
+	}
+
+	if err = s.Automations.Tick(ctx, a.NextRunAt); err != nil {
+		t.Fatalf("Tick after endpoint change failed: %v", err)
+	}
+	after, err := s.Automations.Store.Automation(ctx, p.ID, a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.Enabled {
+		t.Fatalf("automation must pause when connection AuthorizationFingerprint changes: %+v", after)
+	}
+	if len(requests) != 0 {
+		t.Fatalf("changed endpoint received %d unattended requests", len(requests))
 	}
 }

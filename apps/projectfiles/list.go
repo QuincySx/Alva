@@ -11,7 +11,6 @@ import (
 	"strings"
 
 	"github.com/QuincySx/Alva/apps/internal/projectpath"
-	"github.com/QuincySx/Alva/sdk/kernel/abi"
 )
 
 // DirectoryReadLimit is how many names a single folder listing returns.
@@ -102,7 +101,7 @@ func (b *Browser) DirectoryRevision(ctx context.Context, dir string) (string, er
 	if err := b.checkRoot(ctx); err != nil {
 		return "", err
 	}
-	if _, err := b.guard.CheckPath(ctx, dir, abi.AccessRead); err != nil {
+	if _, err := b.guard.CheckRead(ctx, dir); err != nil {
 		return "", err
 	}
 	// Reject links at every component, including a link used as an ancestor.
@@ -184,7 +183,7 @@ func (b *Browser) ListProgress(ctx context.Context, dir string, first int, emit 
 		}
 		entry := &result.Entries[i]
 		if entry.Unavailable == "" {
-			if _, err := b.guard.CheckPath(ctx, entry.Path, abi.AccessRead); err != nil {
+			if _, err := b.guard.CheckRead(ctx, entry.Path); err != nil {
 				if ctx.Err() != nil {
 					return DirectoryListing{}, ctx.Err()
 				}

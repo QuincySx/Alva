@@ -11,6 +11,20 @@ import (
 
 var _ engine.Interjector = (*Adapter)(nil)
 
+// ErrInterjectUncertain reports that a steer request may already have been
+// transmitted to the running child process before the caller's context expired.
+// Callers must NOT automatically requeue or replay it.
+var ErrInterjectUncertain = errors.New("interjection delivery is uncertain after timeout")
+
+type uncertainInterjectError struct{ err error }
+
+func (e uncertainInterjectError) Error() string {
+	return ErrInterjectUncertain.Error() + ": " + e.err.Error()
+}
+func (e uncertainInterjectError) Unwrap() error             { return e.err }
+func (e uncertainInterjectError) Is(target error) bool      { return target == ErrInterjectUncertain }
+func (e uncertainInterjectError) InterjectUncertain() bool  { return true }
+
 const (
 	// maxPendingInterjections bounds queued, not yet delivered interjections of one run.
 	maxPendingInterjections = 16
@@ -92,7 +106,7 @@ func (a *Adapter) interjectCodex(ctx context.Context, native string, input engin
 			return fmt.Errorf("Codex did not accept the interjection: %w", err)
 		}
 		// The steer may already be queued; a later receipt still reports it.
-		return err
+		return uncertainInterjectError{err: err}
 	}
 	if steered.TurnID != turn {
 		return errors.New("Codex steered a turn other than the running execution")
@@ -270,18 +284,22 @@ func (a *Adapter) interjectPi(ctx context.Context, native string, input engine.I
 	if err == nil && queued.Disposition != "queued" {
 		err = errors.New("Pi did not queue the interjection for the running prompt")
 	}
-	if err != nil && ctx.Err() == nil {
-		run.mu.Lock()
-		for i, pending := range run.steers {
-			if pending.ID == input.ID {
-				run.steers = append(run.steers[:i:i], run.steers[i+1:]...)
-				break
+	if err != nil {
+		if ctx.Err() == nil {
+			run.mu.Lock()
+			for i, pending := range run.steers {
+				if pending.ID == input.ID {
+					run.steers = append(run.steers[:i:i], run.steers[i+1:]...)
+					break
+				}
 			}
+			delete(run.steerIDs, input.ID)
+			run.mu.Unlock()
+			return err
 		}
-		delete(run.steerIDs, input.ID)
-		run.mu.Unlock()
+		return uncertainInterjectError{err: err}
 	}
-	return err
+	return nil
 }
 
 // piUserMessageEnded matches a delivered role=user message. The first one

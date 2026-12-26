@@ -14,6 +14,7 @@ func pendingInputsSchema(ctx context.Context, tx *sql.Tx) error {
 	for _, statement := range []string{
 		`CREATE TABLE IF NOT EXISTS hub_pending_inputs(id TEXT PRIMARY KEY,session TEXT NOT NULL REFERENCES hub_sessions(id),pos INTEGER NOT NULL,state TEXT NOT NULL,data BLOB NOT NULL)`,
 		`CREATE INDEX IF NOT EXISTS hub_pending_session ON hub_pending_inputs(session,pos)`,
+		`CREATE TABLE IF NOT EXISTS hub_pending_route_pins(input_id TEXT PRIMARY KEY,session TEXT NOT NULL,route_key TEXT NOT NULL,auth_fp TEXT NOT NULL)`,
 	} {
 		if _, err := tx.ExecContext(ctx, statement); err != nil {
 			return err
@@ -128,6 +129,52 @@ func (s *Store) EditPendingInput(ctx context.Context, id, inputID, text string) 
 	return item, err
 }
 
+// PinPendingRoute binds a queued input to the route key and optional connection
+// authorization fingerprint active when it was enqueued.
+func (s *Store) PinPendingRoute(ctx context.Context, sessionID, inputID, routeKey, authFingerprint string) (err error) {
+	defer func() { err = normalizeStoreError(err) }()
+	return s.transaction(ctx, func(tx *sql.Tx) error {
+		if _, e := readPending(ctx, tx, sessionID, inputID); e != nil {
+			return e
+		}
+		_, e := tx.ExecContext(ctx, `INSERT INTO hub_pending_route_pins(input_id,session,route_key,auth_fp) VALUES(?,?,?,?) ON CONFLICT(input_id) DO UPDATE SET route_key=excluded.route_key,auth_fp=excluded.auth_fp`, inputID, sessionID, routeKey, authFingerprint)
+		return e
+	})
+}
+
+// PendingRoutePin returns the stored route pin for a queued input, if any.
+func (s *Store) PendingRoutePin(ctx context.Context, sessionID, inputID string) (routeKey, authFingerprint string, ok bool, err error) {
+	defer func() { err = normalizeStoreError(err) }()
+	err = s.list.QueryRowContext(ctx, `SELECT route_key,auth_fp FROM hub_pending_route_pins WHERE input_id=? AND session=?`, inputID, sessionID).Scan(&routeKey, &authFingerprint)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", "", false, nil
+	}
+	if err != nil {
+		return "", "", false, err
+	}
+	return routeKey, authFingerprint, true, nil
+}
+
+// MarkPendingUncertain transitions an interjecting input to PendingUncertain so
+// it is never automatically requeued or replayed after a timeout.
+func (s *Store) MarkPendingUncertain(ctx context.Context, id, inputID, reason string) (err error) {
+	defer func() { err = normalizeStoreError(err) }()
+	if len(reason) > 512 {
+		reason = reason[:512]
+	}
+	return s.transaction(ctx, func(tx *sql.Tx) error {
+		current, e := readPending(ctx, tx, id, inputID)
+		if e != nil {
+			return e
+		}
+		if current.State != hub.PendingInterjecting {
+			return nil
+		}
+		current.State, current.Error = hub.PendingUncertain, reason
+		return writePending(ctx, tx, current)
+	})
+}
+
 // CancelPendingInput deletes a queued or uncertain input.
 func (s *Store) CancelPendingInput(ctx context.Context, id, inputID string) (err error) {
 	defer func() { err = normalizeStoreError(err) }()
@@ -138,6 +185,9 @@ func (s *Store) CancelPendingInput(ctx context.Context, id, inputID string) (err
 		}
 		if current.State == hub.PendingInterjecting {
 			return hub.ErrPendingGone // already with the engine: it cannot be retracted
+		}
+		if _, e = tx.ExecContext(ctx, `DELETE FROM hub_pending_route_pins WHERE input_id=? AND session=?`, inputID, id); e != nil {
+			return e
 		}
 		_, e = tx.ExecContext(ctx, `DELETE FROM hub_pending_inputs WHERE id=? AND session=?`, inputID, id)
 		return e
@@ -251,6 +301,7 @@ func recoverPending(ctx context.Context, tx *sql.Tx) error {
 // deliverPending is the delivery receipt: the input reached the model, so it
 // leaves the queue in the transaction that records the receipt event.
 func deliverPending(ctx context.Context, tx *sql.Tx, session, inputID string) error {
+	_, _ = tx.ExecContext(ctx, `DELETE FROM hub_pending_route_pins WHERE input_id=? AND session=?`, inputID, session)
 	_, err := tx.ExecContext(ctx, `DELETE FROM hub_pending_inputs WHERE id=? AND session=?`, inputID, session)
 	return err
 }

@@ -186,22 +186,26 @@ func preferenceValueLabel(value string) string {
 
 func preferenceReadingWidthLabel(value string) string {
 	switch value {
-	case "narrow":
-		return "窄"
+	case "wide":
+		return "宽"
 	case "full":
 		return "全宽"
 	default:
-		return "宽"
+		return "舒适"
 	}
 }
 
 func preferenceSettingRow(c *ui.Context, key, label, accessibleLabel, description string, divided bool, control func()) {
-	// Shrink only the gutters between the eight rows on short windows.
+	// Shrink row gutters and floor on short windows so actions stay visible at 680px.
 	_, height := c.Size()
-	inset := min(float32(theme.Space2), max(float32(2), (height-648)/16))
-	row := ui.Row(c.Key(key)).FillWidth().AlignItems(ui.Center).Padding(inset, 0).Gap(theme.Space3)
+	inset := min(float32(theme.Space2), max(float32(1), (height-648)/16))
+	minH := float32(40)
+	if height < 760 {
+		minH = 28
+	}
+	row := ui.Row(c.Key(key)).FillWidth().MinHeight(minH).AlignItems(ui.Center).Padding(inset, 0).Gap(theme.Space3)
 	if divided {
-		border := c.Theme().Border
+		border := c.Theme().Border.Alpha(.45)
 		row.DrawOver(func(painter *ui.Painter, r ui.Rect) {
 			painter.Fill(ui.Rect{X: r.X, Y: r.Y + r.H - 1, W: r.W, H: 1}, border, 0)
 		})
@@ -284,48 +288,51 @@ func (p *NativePage) buildPreferences(c *ui.Context) {
 	edited := func() { v.saved = false }
 	ui.Text(c, "通用").Role(ui.RoleHeading).Level(1).
 		FontSize(workspaceFontHeading).FontWeight(theme.FontWeightStrong).LineHeight(theme.LineNormal)
-	ui.Scroll(c.Key("general-settings-scroll")).Label("General settings content").Grow(1).FillWidth().MinWidth(0).MinHeight(0).Children(func() {
-		ui.Column(c).FillWidth().Gap(theme.Space4).Children(func() {
-			ui.Column(c.Key("preferences-appearance")).Label("Preferences appearance").FillWidth().Gap(theme.Space1).Children(func() {
+	_, height := c.Size()
+	sectionGap := float32(theme.Space4 + theme.Space1)
+	if height < 760 {
+		sectionGap = theme.Space3
+	}
+	ui.Scroll(c.Key("general-settings-scroll")).Label("General settings content").Grow(1).FillWidth().MinWidth(0).MinHeight(0).PaddingEnd(theme.Space3).Children(func() {
+		ui.Column(c).FillWidth().Gap(sectionGap).Children(func() {
+			ui.Column(c.Key("preferences-appearance")).Label("Preferences appearance").FillWidth().Gap(theme.Space2).Children(func() {
 				ui.Text(c, "外观").Role(ui.RoleHeading).Level(2).FontSize(workspaceFontSubtitle).FontWeight(theme.FontWeightStrong).LineHeight(theme.LineNormal)
-				p.preferenceChoice(c, "theme", "颜色主题", "Color theme", &v.theme, options.Themes, disabled, true, edited)
-				p.preferenceChoiceWithLabels(c, "terminal-theme", "终端主题", "Terminal theme", &v.terminalTheme, options.TerminalThemes, func(id string) string { return terminalColors(id).name }, disabled, true, edited)
-				p.preferenceChoiceWithLabels(c, "code-theme", "代码主题", "Code theme", &v.codeTheme, options.CodeThemes, codeThemeLabel, disabled, true, edited)
-				preferenceSettingRow(c, "motion", "减弱动效", "Reduce motion setting", "", true, func() {
-					control := workspaceControlSwitch(c, "preference-reduced-motion", &v.reducedMotion, disabled).
-						Label("Reduce application motion").Tooltip("系统要求减弱动效时始终遵循系统。").OnChange(edited)
-					if !disabled {
-						p.locateSetting("general-motion", control)
-					}
-				})
-				ui.Row(c.Key("preferences-recovery")).FillWidth().Gap(theme.Space4).Children(func() {
-					ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-						preferenceSettingRow(c, "restore", "启动时恢复工作台", "Restore workspace setting", "", false, func() {
-							workspaceControlSwitch(c, "restore-workspace", &v.restore, disabled).Label("Restore workspace").OnChange(func() {
-								if !v.restore {
-									v.keep = false
-								}
-								edited()
-							})
+				settingsCard(c, "appearance-card", func() {
+					p.preferenceChoice(c, "theme", "颜色主题", "Color theme", &v.theme, options.Themes, disabled, true, edited)
+					p.preferenceChoiceWithLabels(c, "terminal-theme", "终端主题", "Terminal theme", &v.terminalTheme, options.TerminalThemes, func(id string) string { return terminalColors(id).name }, disabled, true, edited)
+					p.preferenceChoiceWithLabels(c, "code-theme", "代码主题", "Code theme", &v.codeTheme, options.CodeThemes, codeThemeLabel, disabled, true, edited)
+					preferenceSettingRow(c, "motion", "减弱动效", "Reduce motion setting", "", true, func() {
+						control := workspaceControlSwitch(c, "preference-reduced-motion", &v.reducedMotion, disabled).
+							Label("Reduce application motion").Tooltip("系统要求减弱动效时始终遵循系统。").OnChange(edited)
+						if !disabled {
+							p.locateSetting("general-motion", control)
+						}
+					})
+					preferenceSettingRow(c, "restore", "启动时恢复工作台", "Restore workspace setting", "", true, func() {
+						workspaceControlSwitch(c, "restore-workspace", &v.restore, disabled).Label("Restore workspace").OnChange(func() {
+							if !v.restore {
+								v.keep = false
+							}
+							edited()
 						})
 					})
-					ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-						preferenceSettingRow(c, "keep", "关窗后保持工作台运行", "Keep terminals setting", "", false, func() {
-							workspaceControlSwitch(c, "keep-terminals", &v.keep, disabled || !v.restore).Label("Keep terminals running").Tooltip("关闭最后一个窗口后，Agent 和终端继续运行。退出应用时只保留终端。").OnChange(edited)
-						})
+					preferenceSettingRow(c, "keep", "关窗后保持工作台运行", "Keep terminals setting", "", false, func() {
+						workspaceControlSwitch(c, "keep-terminals", &v.keep, disabled || !v.restore).Label("Keep terminals running").Tooltip("关闭最后一个窗口后，Agent 和终端继续运行。退出应用时只保留终端。").OnChange(edited)
 					})
 				})
 			})
-			ui.Column(c.Key("preferences-reading")).Label("Preferences reading").FillWidth().Gap(theme.Space1).Children(func() {
+			ui.Column(c.Key("preferences-reading")).Label("Preferences reading").FillWidth().Gap(theme.Space2).Children(func() {
 				ui.Text(c, "聊天阅读").Role(ui.RoleHeading).Level(2).FontSize(workspaceFontSubtitle).FontWeight(theme.FontWeightStrong).LineHeight(theme.LineNormal)
-				p.preferenceChoice(c, "size", "聊天字号", "Body size", &v.size, sizes, disabled, true, edited)
-				p.preferenceChoice(c, "reading", "阅读间距", "Reading spacing", &v.spacing, options.ReadingSpacings, disabled, true, edited)
-				p.preferenceChoiceWithLabels(c, "width", "对话宽度", "Conversation width", &v.width, options.ReadingWidths, preferenceReadingWidthLabel, disabled, false, edited)
+				settingsCard(c, "reading-card", func() {
+					p.preferenceChoice(c, "size", "聊天字号", "Body size", &v.size, sizes, disabled, true, edited)
+					p.preferenceChoice(c, "reading", "阅读间距", "Reading spacing", &v.spacing, options.ReadingSpacings, disabled, true, edited)
+					p.preferenceChoiceWithLabels(c, "width", "对话宽度", "Conversation width", &v.width, options.ReadingWidths, preferenceReadingWidthLabel, disabled, false, edited)
+				})
 				p.buildPreferenceReadingPreview(c)
 			})
-			p.buildPreferenceActions(c, disabled)
 		})
 	})
+	p.buildPreferenceActions(c, disabled)
 }
 
 func (p *NativePage) buildPreferenceReadingPreview(c *ui.Context) {
@@ -340,8 +347,17 @@ func (p *NativePage) buildPreferenceReadingPreview(c *ui.Context) {
 	if scale <= 0 {
 		scale = 1
 	}
-	ui.Column(c.Key("reading-preview")).Label("Reading preview").FillWidth().Padding(theme.Space3).Gap(theme.Space2).
-		Margin(theme.Space1, 0, 0, 0).Radius(theme.RadiusCtrl).Background(workspacePalette(c).subtle).Children(func() {
+	_, height := c.Size()
+	padY, padX, gap := float32(14), float32(16), float32(theme.Space2)
+	if height < 760 {
+		padY, padX, gap = 8, 12, 4
+	}
+	specimenBorder := c.Theme().Border.Alpha(.55)
+	ui.Column(c.Key("reading-preview")).Label("Reading preview").FillWidth().Padding(padY, padX).Gap(gap).
+		Margin(theme.Space1, 0, 0, 0).Radius(10).Background(workspacePalette(c).subtle).
+		DrawOver(func(painter *ui.Painter, r ui.Rect) {
+			painter.Stroke(r, specimenBorder, 10, 1)
+		}).Children(func() {
 		ui.Text(c, "聊天预览").FontSize(theme.FontSizeCaption).LineHeight(theme.LineNormal).TextColor(c.Theme().TextMuted)
 		ui.Column(c).FillWidth().Gap(paragraph).Children(func() {
 			ui.Text(c, "我会先看项目结构，把值得关注的文件列出来。").FontSize(float32(size) * scale).LineHeight(lineHeight).Wrap()
@@ -374,7 +390,7 @@ func (p *NativePage) buildPreferenceActions(c *ui.Context, disabled bool) {
 	ui.Row(c.Key("preferences-actions")).Label("Preference actions").FillWidth().Gap(theme.Space4).AlignItems(ui.Center).
 		Padding(theme.Space3, 0, theme.Space1, 0).
 		DrawOver(func(painter *ui.Painter, r ui.Rect) {
-			painter.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 1}, t.Border, 0)
+			painter.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 1}, t.Border.Alpha(.55), 0)
 		}).Children(func() {
 		if status == "" {
 			ui.Spacer(c)
@@ -383,9 +399,13 @@ func (p *NativePage) buildPreferenceActions(c *ui.Context, disabled bool) {
 				FontSize(workspaceFontCaption).LineHeight(theme.LineNormal).TextColor(color).Wrap()
 		}
 		ui.Row(c).Shrink(0).Gap(theme.Space2).Children(func() {
+			reloadKind := "ghost"
+			if v.readFailed || problem != "" {
+				reloadKind = "secondary"
+			}
 			workspaceControlButton(c, "preference-defaults", "恢复默认", "ghost", disabled).Label("Restore default preferences").
 				Tooltip("把草稿改回默认外观，点保存后生效").OnClick(v.restoreDefaults)
-			workspaceControlButton(c, "preference-reload", "重新加载", "secondary", v.loading || v.saving).Label("Reload preferences").OnClick(p.reloadPreferences)
+			workspaceControlButton(c, "preference-reload", "重新加载", reloadKind, v.loading || v.saving).Label("Reload preferences").OnClick(p.reloadPreferences)
 			p.workspaceControlAction(c, "preference-save", "保存偏好", "", "primary", v.saving, p.savePreferences, disabled || v.readFailed || !dirty).
 				Label("Save preferences")
 		})

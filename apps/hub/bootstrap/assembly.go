@@ -134,6 +134,18 @@ type Config struct {
 	// DetectLocalEngines replaces locating installed CLIs (tests); nil uses the
 	// current user's login PATH and well-known install directories.
 	DetectLocalEngines *localcli.Environment
+	// OpenPlugins optionally overrides opening the dedicated plugins/registry.sqlite
+	// store. Nil defaults to LocalPluginRegistry.
+	OpenPlugins PluginRegistryFactory
+	// OpenRemoteCommands optionally overrides opening the dedicated
+	// remote/commands.sqlite idempotency journal. Nil defaults to LocalRemoteCommandStore.
+	OpenRemoteCommands RemoteCommandFactory
+	// OpenSearchIndex optionally overrides opening the dedicated rebuildable
+	// search/index.sqlite projection. Nil defaults to LocalSearchIndex.
+	OpenSearchIndex SearchIndexFactory
+	// Features selects which optional subsystems Open mounts. Nil defaults to
+	// DefaultFeatures() so existing callers retain the full Hub profile.
+	Features *FeatureSet
 	// MCPVault stores MCP OAuth authorizations. Nil opens the system
 	// keychain on first OAuth use; there is no plaintext fallback.
 	MCPVault keychain.Vault
@@ -142,6 +154,7 @@ type Application struct {
 	Store      ProductStorage
 	Repository storage.Repository
 	Runtime    *hub.Runtime
+	Scheduler  *product.AdmissionScheduler
 	Approvals  *host.ApprovalBroker
 	Questions  *host.QuestionBroker
 	Shells     *shell.Sessions
@@ -169,14 +182,30 @@ type Application struct {
 	mcp                 *mcpConnector
 	git                 *worktree.Manager
 	changes             *product.TurnChangesService
+	pluginRegistry      PluginStorage
+	remoteCommands      RemoteCommandStorage
+	searchIndex         SearchIndexStorage
+	features            FeatureSet
 	// deps accumulates the HubService owners as Open builds them, so a failed
 	// Open closes exactly what exists and the final service is built once.
 	deps product.HubServiceDependencies
 }
 
+// Features returns the effective FeatureSet this Application was opened with.
+func (a *Application) Features() FeatureSet { return a.features }
+
 // RemoteCommands returns the narrow remote-command persistence port for
 // invitation hosts without coupling them to product.ServiceStore.
-func (a *Application) RemoteCommands() hub.RemoteCommandStore { return a.Store }
+func (a *Application) RemoteCommands() hub.RemoteCommandStore {
+	if !a.features.Remote {
+		return nil
+	}
+	if a.remoteCommands != nil {
+		return a.remoteCommands
+	}
+	store, _ := a.Store.(hub.RemoteCommandStore)
+	return store
+}
 
 // Open uses only the factories selected by the program. It creates no session,
 // executes no model/CLI/MCP process, and discovers no ambient account material.
@@ -191,7 +220,7 @@ func Open(ctx context.Context, config Config) (application *Application, result 
 	if err != nil {
 		return nil, err
 	}
-	a := &Application{plugins: config.EnginePlugins, openMemory: config.OpenMemory, mcp: newMCPConnector(config.MCPVault)}
+	a := &Application{plugins: config.EnginePlugins, openMemory: config.OpenMemory, mcp: newMCPConnector(config.MCPVault), features: config.effectiveFeatures()}
 	defer func() {
 		if result != nil {
 			cleanup, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -207,7 +236,7 @@ func Open(ctx context.Context, config Config) (application *Application, result 
 		return nil, err
 	}
 	store, repository := a.Store, a.Repository
-	adapter := alva.NewConfigured(a.buildAlvaRunnerFactory(config, dir, connectionsOnly, alvaRunnerServices{store: store, repository: repository, approvals: a.Approvals, connections: a.deps.Connections, toolLocks: toolLocks}), func(ctx context.Context, nativeID, requestID string, decision engine.PermissionDecision) error {
+	adapter := alva.NewConfigured(a.buildAlvaRunnerFactory(config, dir, connectionsOnly, alvaRunnerServices{store: store, repository: repository, approvals: a.Approvals, connections: a.deps.Connections, toolLocks: toolLocks, cooldown: a.Scheduler.Cooldown()}), func(ctx context.Context, nativeID, requestID string, decision engine.PermissionDecision) error {
 		if a.Service == nil {
 			return errors.New("product permission service unavailable")
 		}
@@ -244,6 +273,7 @@ func Open(ctx context.Context, config Config) (application *Application, result 
 	if err != nil {
 		return nil, err
 	}
+	service.SetScheduler(a.Scheduler)
 	a.Targets = append([]hub.Target(nil), service.Targets...)
 	a.Service = service
 	return a, nil
@@ -348,7 +378,7 @@ func (a *Application) openCoreStoresAndServices(ctx context.Context, config Conf
 	if err != nil {
 		return workspaceFeaturePlan{}, nil, err
 	}
-	if features.gitExecutable != "" || features.gitApproved {
+	if a.features.GitWorktrees && (features.gitExecutable != "" || features.gitApproved) {
 		// UserGit is only a captured home/signing snapshot; Git reads the user's
 		// global configuration for desktop review and backend Git operations.
 		a.git, err = worktree.New(worktree.Config{GitExecutable: features.gitExecutable, Root: filepath.Join(dir, "managed-workers"), ApprovedHostAccess: features.gitApproved, UserGit: worktree.CurrentUserGit()})
@@ -373,6 +403,8 @@ func (a *Application) openCoreStoresAndServices(ctx context.Context, config Conf
 		a.changes.SetRecording(features.recording)
 		runtimeOptions = append(runtimeOptions, hub.WithTurnChangeRecorder(a.changes))
 	}
+	a.Scheduler = product.NewAdmissionScheduler(product.SchedulerConfig{})
+	runtimeOptions = append(runtimeOptions, hub.WithAdmissionScheduler(a.Scheduler))
 	runtime := hub.NewWithWaits(store, runtimeOptions...)
 	a.Runtime = runtime
 	approvals := host.NewApprovalBroker(32)
@@ -385,33 +417,88 @@ func (a *Application) openCoreStoresAndServices(ctx context.Context, config Conf
 	if err != nil {
 		return workspaceFeaturePlan{}, nil, err
 	}
-	a.deps.Store, a.deps.Runtime, a.deps.Repository, a.deps.DataDirectory, a.deps.Demo = store, runtime, repository, dir, config.Demo
+	a.deps.Store, a.deps.Runtime, a.deps.Repository, a.deps.DataDirectory, a.deps.Demo = serviceStoreForFeatures(store, a.features), runtime, repository, dir, config.Demo
 	a.deps.Approvals, a.deps.Questions, a.deps.Shells = a.Approvals, a.Questions, a.Shells
 	a.deps.Changes, a.deps.Worktrees, a.deps.MCPConnector = a.changes, a.git, a.mcp
 	if config.OpenMemory != nil {
 		a.deps.WorkspaceMemory = a.workspaceMemory
 	}
 	a.deps.Transcripts = &product.TranscriptService{Store: store}
-	// Message search indexes new commits in their own transaction; history
-	// from before the index is backfilled in bounded background batches that
-	// never hold up opening the application.
-	if a.deps.Search, err = product.NewSearchService(store); err != nil {
-		return workspaceFeaturePlan{}, nil, err
-	}
-	if !config.SkipBackgroundSearchIndex {
-		if err = a.deps.Search.StartIndexing(); err != nil {
+	if a.features.Search {
+		// Message search runs against the dedicated rebuildable <dir>/search/index.sqlite
+		// projection when the product store exposes MessageSearchSource (falling back
+		// to store directly for synthetic test stores).
+		var searchStore hub.MessageSearchStore = store
+		if source, ok := store.(hub.MessageSearchSource); ok {
+			openSearch := config.OpenSearchIndex
+			if openSearch == nil {
+				openSearch = LocalSearchIndex
+			}
+			idx, err := openSearch(ctx, dir, source)
+			if !storage.Missing(idx) {
+				a.searchIndex = idx
+			}
+			if err != nil {
+				return workspaceFeaturePlan{}, nil, err
+			}
+			// Dedicated search/index.sqlite owns FTS5 writes; avoid synchronous
+			// duplicate FTS5 updates inside product.sqlite transactions.
+			if toggle, ok := store.(interface{ SetInlineMessageIndexEnabled(bool) }); ok {
+				toggle.SetInlineMessageIndexEnabled(false)
+			}
+			searchStore = a.searchIndex
+		}
+		if a.deps.Search, err = product.NewSearchService(searchStore); err != nil {
 			return workspaceFeaturePlan{}, nil, err
+		}
+		if !config.SkipBackgroundSearchIndex {
+			if err = a.deps.Search.StartIndexing(); err != nil {
+				return workspaceFeaturePlan{}, nil, err
+			}
 		}
 	}
 	a.deps.Documents = document.NewProcessor()
 	if a.deps.Goals, err = product.NewGoalsService(store, store, repository); err != nil {
 		return workspaceFeaturePlan{}, nil, err
 	}
-	if a.deps.Companions, err = product.NewCompanionService(store); err != nil {
-		return workspaceFeaturePlan{}, nil, err
+	if a.features.Bot {
+		if a.deps.Companions, err = product.NewCompanionService(store); err != nil {
+			return workspaceFeaturePlan{}, nil, err
+		}
 	}
 	if a.deps.WorkspaceViews, err = product.NewWorkspaceViewsService(store); err != nil {
 		return workspaceFeaturePlan{}, nil, err
+	}
+	if a.features.Plugins {
+		openPlugins := config.OpenPlugins
+		if openPlugins == nil {
+			openPlugins = LocalPluginRegistry
+		}
+		pluginStore, err := openPlugins(ctx, dir)
+		if !storage.Missing(pluginStore) {
+			a.pluginRegistry = pluginStore
+		}
+		if err != nil {
+			return workspaceFeaturePlan{}, nil, err
+		}
+		if a.deps.Plugins, err = product.NewPluginsService(a.pluginRegistry, dir); err != nil {
+			return workspaceFeaturePlan{}, nil, err
+		}
+		a.deps.ArtifactFeedback = NewArtideckFeedbackDriver()
+	}
+	if a.features.Remote {
+		openRemote := config.OpenRemoteCommands
+		if openRemote == nil {
+			openRemote = LocalRemoteCommandStore
+		}
+		remoteStore, err := openRemote(ctx, dir)
+		if !storage.Missing(remoteStore) {
+			a.remoteCommands = remoteStore
+		}
+		if err != nil {
+			return workspaceFeaturePlan{}, nil, err
+		}
+		a.deps.RemoteCommands = a.remoteCommands
 	}
 	if a.deps.ComposerDrafts, err = product.NewComposerDraftsService(store); err != nil {
 		return workspaceFeaturePlan{}, nil, err
@@ -458,12 +545,14 @@ func (a *Application) openCoreStoresAndServices(ctx context.Context, config Conf
 	if redactor, redactErr := redaction.NewRedactor(secrets...); redactErr == nil {
 		runtime.SetErrorRedactor(redactor.Text)
 	}
-	developerRoutes := append([]developer.Route(nil), config.DeveloperRoutes...)
-	if !config.Demo && !connectionsOnly {
-		developerRoutes = append(developerRoutes, developer.Route{ID: "configured", Protocol: config.ProviderKind, Provider: config.Provider})
-	}
-	if a.deps.Developer, err = developer.NewServiceWithSource(developerRoutes, connectionDeveloperSource{connections: connections}); err != nil {
-		return workspaceFeaturePlan{}, nil, err
+	if a.features.Developer {
+		developerRoutes := append([]developer.Route(nil), config.DeveloperRoutes...)
+		if !config.Demo && !connectionsOnly {
+			developerRoutes = append(developerRoutes, developer.Route{ID: "configured", Protocol: config.ProviderKind, Provider: config.Provider})
+		}
+		if a.deps.Developer, err = developer.NewServiceWithSource(developerRoutes, connectionDeveloperSource{connections: connections}); err != nil {
+			return workspaceFeaturePlan{}, nil, err
+		}
 	}
 	if !config.Demo && !connectionsOnly {
 		if a.deps.Gateway, err = gateway.NewLocal(map[string]gateway.Route{"alva": {Kind: config.ProviderKind, Provider: config.Provider}}); err != nil {
@@ -482,6 +571,7 @@ type alvaRunnerServices struct {
 	approvals   *host.ApprovalBroker
 	connections *product.ConnectionsService
 	toolLocks   *core.ToolLockRegistry
+	cooldown    *product.CooldownTracker
 }
 
 // buildAlvaRunnerFactory returns the per-attempt native Alva assembly: it
@@ -591,6 +681,9 @@ func (a *Application) buildAlvaRunnerFactory(config Config, dir string, connecti
 				return nil, errors.New("companion session requires its explicit restricted Skill scope")
 			}
 			if companion.GroupID != "" {
+				if settings.PersistentMemory {
+					return nil, errors.New("group companion session cannot enable private persistent memory")
+				}
 				for _, ref := range settings.CompanionSkills.Skills {
 					if !ref.GroupAllowed {
 						return nil, errors.New("group Skill has not been explicitly shared")
@@ -641,7 +734,8 @@ func (a *Application) buildAlvaRunnerFactory(config Config, dir string, connecti
 		}
 		builder := harness.NewDemoBuilder(agentLog)
 		if !runConfig.Demo {
-			model, buildErr := buildKeyRelay(runConfig.ProviderKind, runConfig.Provider, runConfig.FallbackKeys)
+			connID, _ := hub.ConnectionAccountID(requestTarget.AccountSource)
+			model, buildErr := buildKeyRelayWithCooldown(runConfig.ProviderKind, runConfig.Provider, runConfig.FallbackKeys, connID, svc.cooldown)
 			err = buildErr
 			if err != nil {
 				return nil, err
@@ -708,9 +802,11 @@ func (a *Application) buildAlvaRunnerFactory(config Config, dir string, connecti
 		history := &product.HistoryTool{Store: store, ProductID: request.OwnerID, NativeID: nativeID}
 		builder.Plugin(product.HistoryPlugin{Tool: history})
 		trustedTools := append(append(append([]abi.Tool(nil), builder.DeclaredTools()...), tools...), history)
-		teamTool := &product.TeamTool{Service: a.Service, ProductID: request.OwnerID, NativeID: nativeID, Guard: guard}
-		builder.Plugin(product.TeamPlugin{Tool: teamTool})
-		trustedTools = append(trustedTools, teamTool)
+		if a.features.Bot && a.Service != nil && a.Service.Teams != nil && companion.GroupID == "" {
+			teamTool := &product.TeamTool{Service: a.Service, ProductID: request.OwnerID, NativeID: nativeID, Guard: guard}
+			builder.Plugin(product.TeamPlugin{Tool: teamTool})
+			trustedTools = append(trustedTools, teamTool)
+		}
 		// The data block formats (chart and table) are a separate prompt part
 		// after the session's own SystemPrompt; it never uses that field or its
 		// 8 KiB budget.
@@ -763,7 +859,7 @@ func (a *Application) buildAlvaRunnerFactory(config Config, dir string, connecti
 		if waits != nil {
 			builder.Middleware(durable.JSONApprovalMiddleware(jsonApprovalTools), -9501)
 		}
-		if settings.Browser.Enabled {
+		if a.features.Browser && settings.Browser.Enabled {
 			browserDirectory, err := private.EnsureDir(filepath.Join(dir, "browser-profiles"))
 			if err != nil {
 				return nil, err
@@ -1056,6 +1152,9 @@ func (a *Application) Close(ctx context.Context) error {
 	if a.deps.WorkspaceViews != nil {
 		launch(func() { addPhase1(a.deps.WorkspaceViews.Close(ctx)) })
 	}
+	if a.deps.Plugins != nil {
+		launch(func() { addPhase1(a.deps.Plugins.Close(ctx)) })
+	}
 	// ConversationTabs depends on DeveloperWorkspaces for first-Send live
 	// worktree proof, so ConversationTabs closes before DeveloperWorkspaces.
 	if a.deps.ConversationTabs != nil || a.deps.DeveloperWorkspaces != nil {
@@ -1220,6 +1319,21 @@ func (a *Application) Close(ctx context.Context) error {
 		}
 	}
 	a.memoryMu.Unlock()
+	if a.pluginRegistry != nil {
+		if closeErr := a.pluginRegistry.Close(); closeErr != nil {
+			storeErr = errors.Join(storeErr, closeErr)
+		}
+	}
+	if a.remoteCommands != nil {
+		if closeErr := a.remoteCommands.Close(); closeErr != nil {
+			storeErr = errors.Join(storeErr, closeErr)
+		}
+	}
+	if a.searchIndex != nil {
+		if closeErr := a.searchIndex.Close(); closeErr != nil {
+			storeErr = errors.Join(storeErr, closeErr)
+		}
+	}
 	if a.Repository != nil {
 		if closeErr := a.Repository.Close(); closeErr != nil {
 			storeErr = errors.Join(storeErr, closeErr)
@@ -1229,6 +1343,9 @@ func (a *Application) Close(ctx context.Context) error {
 		if closeErr := a.Store.Close(); closeErr != nil {
 			storeErr = errors.Join(storeErr, closeErr)
 		}
+	}
+	if a.Service != nil {
+		a.Service.SetScheduler(nil)
 	}
 	if storeErr != nil {
 		return errors.Join(retainedErr, storeErr)

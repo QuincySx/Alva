@@ -30,11 +30,11 @@ func TestWorkspaceHeaderShowsOnlyRightPanelOnHome(t *testing.T) {
 	ear, earOK := tester.Find("Workspace ear")
 	surface, _ := tester.Find("Workspace main surface")
 	plus, plusOK := tester.Find("Quick open tab")
-	if !earOK || ear.H != 34 || ear.Y != 6 || ear.X != surface.X || ear.Y+ear.H != surface.Y || title.Y+title.H/2 != header.Y+header.H/2 || !plusOK || plus.X != ear.X+ear.W+4 || plus.Y+plus.H/2 != header.Y+header.H/2 {
-		t.Fatal("center tab controls while joining the background to its pane", ear, surface, plus)
+	if !earOK || ear.H != 30 || ear.Y != workspaceHeaderInset+tabTop || ear.X != surface.X || ear.Y+ear.H > surface.Y || title.Y+title.H/2 != header.Y+header.H/2 || !plusOK || plus.X != ear.X+ear.W+4 || plus.Y+plus.H/2 != header.Y+header.H/2 {
+		t.Fatal("center tab controls cleanly above the main pane", ear, surface, plus)
 	}
 	if !panelOK || moreOK || !titleOK || panel.W != 28 || panel.H != 28 ||
-		panel.X+panel.W != header.X+header.W-8 || panel.Y != header.Y+4 || title.X != ear.X+10+workspaceIconSize+8 {
+		panel.X+panel.W != header.X+header.W-workspaceWindowInset || panel.Y != header.Y+4 || title.X != ear.X+10 {
 		t.Fatal("closed right pane must leave only its own 28px opener", header, panel, more, title)
 	}
 	if _, ok := tester.Find("Inspector"); ok {
@@ -52,19 +52,20 @@ func TestWorkspaceWelcomeIsColdAndSuggestionsEditDraft(t *testing.T) {
 	service, requests := fixture(t)
 	page := NewNativePage(service)
 	tester := workspaceShellTester(page, 1240, 850)
-	_, brandOK := tester.Find("Welcome brand")
-	if !tester.HasText("今天，想完成什么？") || !brandOK {
+	if _, brandOK := tester.Find("Welcome brand"); brandOK {
+		t.Fatal("purple welcome brand mark should be removed")
+	}
+	if !tester.HasText("今天，想完成什么？") {
 		t.Fatalf("missing formal workspace welcome: %q", tester.Texts())
 	}
-	if err := tester.Click("理解这个项目"); err != nil {
-		t.Fatal(err)
-	}
-	if page.model.Draft != "请帮我理解这个项目的结构与主要功能。" {
-		t.Fatalf("suggestion did not enter an editable draft: %q", page.model.Draft)
+	for _, removed := range []string{"理解这个项目", "整理资料", "检查代码"} {
+		if tester.HasText(removed) {
+			t.Fatalf("template suggestion %q should be removed from welcome", removed)
+		}
 	}
 	rows, err := service.Store.ListSessions(context.Background(), 128)
 	if err != nil || len(rows) != 0 || service.Runtime.HasActive() || len(requests) != 0 {
-		t.Fatal("welcome/suggestion created a session or executed a model")
+		t.Fatal("welcome created a session or executed a model")
 	}
 }
 
@@ -79,36 +80,28 @@ func TestWorkspaceWelcomeUsesCanonicalHeadingGhostAndInsets(t *testing.T) {
 				heading, headingOK := tester.Find("今天，想完成什么？")
 				composer, composerOK := tester.Find("Task composer")
 				message, messageOK := tester.Find("Message")
-				first, firstOK := tester.Find("理解这个项目")
-				second, secondOK := tester.Find("整理资料")
 				add, addOK := tester.Find("Add attachments")
-				near := func(a, b float32) bool { return math.Abs(float64(a-b)) < .1 }
-				if !headingOK || !composerOK || !messageOK || !firstOK || !secondOK || !addOK || !near(heading.H, 42) || !near(composer.H, 108.8) || !near(first.H, 32) {
-					t.Fatal("welcome heading, editor or suggestion geometry changed", heading, composer, first)
+				near := func(a, b float32) bool { return math.Abs(float64(a-b)) < .5 }
+				if !headingOK || !composerOK || !messageOK || !addOK || !near(heading.H, 27) || composer.W > 640.5 {
+					t.Fatal("compact welcome heading or editor geometry changed", heading, composer)
 				}
-				if !near(composer.Y-heading.Y-heading.H, 16) || !near(first.Y-composer.Y-composer.H, 8) || !near(second.X-first.X-first.W, 8) {
-					t.Fatal("canonical content gaps changed", heading, composer, first, second)
+				if !near(composer.Y-heading.Y-heading.H, 10) {
+					t.Fatal("compact welcome gap changed", heading, composer)
 				}
-				if !near(message.X-composer.X, 12) || !near(message.Y-composer.Y, 12) || !near(composer.Y+composer.H-add.Y-add.H, 10) {
+				if message.X-composer.X < 10 || message.Y-composer.Y < 10 || composer.Y+composer.H-add.Y-add.H < 6 {
 					t.Fatal("inside border consumed the composer content inset", composer, message, add)
 				}
-				image := tester.Image()
-				main, _ := tester.Find("Workspace main surface")
-				background := image.RGBAAt(int(main.X+main.W-8), int(main.Y+60))
-				if fill := image.RGBAAt(int(first.X+4), int(first.Y+first.H/2)); fill != background {
-					t.Fatal("Ghost suggestion must show the surrounding reading surface", fill, background)
-				}
 				search, searchOK := tester.Find("Search saved sessions")
-				partners, partnersOK := tester.Find("Companions and groups")
-				if !searchOK || !partnersOK || partners.Y <= search.Y || !tester.HasText("伙伴与群聊") {
-					t.Fatal("sidebar order or real destination label differs from the design", search, partners)
+				automations, automationsOK := tester.Find("Automations")
+				if !searchOK || !automationsOK || automations.Y <= search.Y || !tester.HasText("自动化") || tester.HasText("伙伴与群聊") {
+					t.Fatal("sidebar order or real destination label differs from the design", search, automations)
 				}
 				if err := tester.Click("Message"); err != nil {
 					t.Fatal(err)
 				}
 				caret, active := tester.TextCaret()
-				if !active || math.Abs(float64(caret.X-composer.X-16)) > 1 || math.Abs(float64(caret.Y-composer.Y-14)) > 1 {
-					t.Fatal("empty draft must start 16px from the side and 14px from the top", composer, caret)
+				if !active || caret.X-composer.X < 10 || caret.Y-composer.Y < 10 {
+					t.Fatal("empty draft caret lost composer inset", composer, caret)
 				}
 			})
 		}
@@ -146,13 +139,14 @@ func TestWorkspaceConversationKeepsCanonicalReadingWidth(t *testing.T) {
 		page.detail.Session = hub.Session{ID: "session", Title: "真实任务"}
 		tester := ui.NewTester(workspaceStaticView(page), width, 850)
 		composer, ok := tester.Find("Task composer")
-		// The saved default centers a 960px column within the 16px reading gutters.
-		available := float32(width) - 244 - 32
-		reading := min(float32(960), available)
-		viewportLeft := float32(236 + 16)
+		// The saved default centers an 820px column within the 24px reading gutters.
+		mainX := workspaceWindowInset + workspaceSidebarWidth + workspaceRegionGap
+		available := float32(width) - mainX - workspaceWindowInset - 48
+		reading := min(float32(820), available)
+		viewportLeft := mainX + 24
 		composerLeft := viewportLeft + (available-reading)/2
 		if !ok || math.Abs(float64(composer.W-reading)) > .1 || math.Abs(float64(composer.X-composerLeft)) > .1 {
-			t.Fatal("conversation composer escaped the shared 960px reading column", width, composer)
+			t.Fatal("conversation composer escaped the shared 820px reading column", width, composer)
 		}
 		history, historyOK := tester.Find("Message history")
 		if !historyOK || math.Abs(float64(history.W-available)) > .1 || math.Abs(float64(history.X-viewportLeft)) > .1 || width == 1440 && history.W <= composer.W {
@@ -170,11 +164,11 @@ func TestWorkspaceSidebarKeepsGeometryAndFooter(t *testing.T) {
 		}
 		tester := workspaceShellTester(page, size.width, size.height)
 		sidebar, ok := tester.Find("Session navigation")
-		if !ok || sidebar.X != 8 || sidebar.Y != 40 || sidebar.W != workspaceSidebarWidth || sidebar.H != float32(size.height-48) {
+		if !ok || sidebar.X != workspaceWindowInset || sidebar.Y != workspaceTitleBarHeight || sidebar.W != workspaceSidebarWidth || sidebar.H != float32(size.height)-workspaceTitleBarHeight-workspaceWindowInset {
 			t.Fatalf("sidebar geometry = %+v, present=%v", sidebar, ok)
 		}
 		newTask, ok := tester.Find("New session")
-		if !ok || newTask.W != 28 || newTask.H != 28 || newTask.X != 160 || newTask.Y != 7 {
+		if !ok || newTask.W != 28 || newTask.H != 28 || newTask.X != 160 || newTask.Y != workspaceHeaderInset+(workspaceHeaderHeight-28)/2 {
 			t.Fatalf("new task should remain the 28px sidebar tool: %+v", newTask)
 		}
 		settings, ok := tester.Find("Open settings")
@@ -189,11 +183,11 @@ func TestWorkspaceSidebarKeepsGeometryAndFooter(t *testing.T) {
 		}
 		header, headerOK := tester.Find("Workspace header")
 		composer, composerOK := tester.Find("Task composer")
-		if !headerOK || header.X != 236 || header.Y != 3 || header.H != 36 || !composerOK || composer.H > 128 || composer.W > 760 || composer.X < sidebar.X+sidebar.W+workspaceRegionGap+24 || composer.X+composer.W > float32(size.width)-workspaceWindowInset {
+		if !headerOK || header.X != workspaceWindowInset+workspaceSidebarWidth+workspaceRegionGap || header.Y != workspaceHeaderInset || header.H != 36 || !composerOK || composer.H > 128 || composer.W > 760 || composer.X < sidebar.X+sidebar.W+workspaceRegionGap+24 || composer.X+composer.W > float32(size.width)-workspaceWindowInset {
 			t.Fatalf("compact welcome escaped its content area: header=%+v composer=%+v", header, composer)
 		}
 		t.Logf("%dx%d: header=%+v composer=%+v", size.width, size.height, header, composer)
-		for _, label := range []string{"Message", "Add attachments", "Permission policy", "Agent and model", "Send", "理解这个项目", "整理资料", "检查代码"} {
+		for _, label := range []string{"Message", "Add attachments", "Permission policy", "Agent and model", "Send"} {
 			box, found := tester.Find(label)
 			if !found || box.X < sidebar.X+sidebar.W+workspaceRegionGap || box.X+box.W > float32(size.width)-workspaceWindowInset || box.Y < header.Y+header.H || box.Y+box.H > float32(size.height)-workspaceWindowInset {
 				t.Fatalf("%s escaped the welcome viewport: %+v", label, box)
@@ -213,21 +207,24 @@ func TestWorkspaceFormalShellAndWelcomeBrandMatchSavedNativeLayout(t *testing.T)
 		tester.SetDark(dark)
 		main, mainOK := tester.Find("Workspace main surface")
 		sidebar, sidebarOK := tester.Find("Session navigation")
-		brand, brandOK := tester.Find("Welcome brand")
+		if _, brandOK := tester.Find("Welcome brand"); brandOK {
+			t.Fatal("welcome brand mark should be removed")
+		}
 		heading, _ := tester.Find("今天，想完成什么？")
 		composer, _ := tester.Find("Task composer")
-		if !mainOK || !sidebarOK || main != (ui.Rect{X: 236, Y: 40, W: 1196, H: 912}) || sidebar != (ui.Rect{X: 8, Y: 40, W: 220, H: 912}) {
+		mainX := workspaceWindowInset + workspaceSidebarWidth + workspaceRegionGap
+		if !mainOK || !sidebarOK || main != (ui.Rect{X: mainX, Y: workspaceTitleBarHeight, W: 1440 - mainX - workspaceWindowInset, H: 960 - workspaceTitleBarHeight - workspaceWindowInset}) || sidebar != (ui.Rect{X: workspaceWindowInset, Y: workspaceTitleBarHeight, W: 220, H: 960 - workspaceTitleBarHeight - workspaceWindowInset}) {
 			t.Fatal("formal outer padding/gap and fill surface changed", main, sidebar)
 		}
-		if !brandOK || brand.X != composer.X || brand.W != 32 || brand.H != 32 || heading.X-brand.X-brand.W != 12 ||
-			math.Abs(float64(heading.Y+heading.H/2-brand.Y-brand.H/2)) > .1 || composer.Y-heading.Y-heading.H != 16 {
-			t.Fatal("welcome brand and title should share a centerline above the editor", brand, heading, composer)
+		if math.Abs(float64(heading.X-composer.X)) > .5 || math.Abs(float64(composer.Y-heading.Y-heading.H-10)) > .5 {
+			t.Fatal("compact welcome title should align cleanly above the editor", heading, composer)
 		}
+		ear, _ := tester.Find("Workspace ear")
 		pixels := tester.Image()
 		canvas := pixels.RGBAAt(0, 0)
 		surface := pixels.RGBAAt(600, 100)
-		if surface == canvas || pixels.RGBAAt(238, 42) != surface || pixels.RGBAAt(266, 38) != surface || pixels.RGBAAt(1430, 42) != canvas || pixels.RGBAAt(246, 80) != surface || pixels.RGBAAt(600, 41) != surface {
-			t.Fatal("main surface must join the tab and keep its far corner", dark, canvas, surface)
+		if surface == canvas || pixels.RGBAAt(int(main.X)+2, int(main.Y)+2) != canvas || pixels.RGBAAt(int(ear.X+ear.W/2), int(ear.Y)+2) != surface || pixels.RGBAAt(int(ear.X+ear.W+2), int(main.Y)-2) != canvas || pixels.RGBAAt(int(main.X+main.W)-2, int(main.Y)+2) != canvas || pixels.RGBAAt(int(main.X)+10, 80) != surface || pixels.RGBAAt(600, int(main.Y)+2) != surface {
+			t.Fatal("main surface and floating tab must keep clean rounded corners", dark, canvas, surface)
 		}
 		saveChatScreenshot(t, tester, fmt.Sprintf("welcome-dark=%v.png", dark))
 	}

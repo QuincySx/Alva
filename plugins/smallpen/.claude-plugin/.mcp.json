@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "smallpen": {
+      "command": "alva-smallpen",
+      "args": [
+        "mcp",
+        "--root",
+        "."
+      ]
+    }
+  }
+}

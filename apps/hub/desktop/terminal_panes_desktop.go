@@ -51,7 +51,7 @@ func (p *NativePage) terminalPanes(c *ui.Context, g *terminalGroup) {
 	panes := slices.Clone(g.displayed())
 	d := &p.termDeck
 	d.painted = append(d.painted, panes...)
-	layout := ui.Row(c.Key("terminal-body")).Grow(1).MinHeight(0).FillWidth().Gap(6)
+	layout := ui.Row(c.Key("terminal-body")).Grow(1).MinHeight(0).FillWidth().Gap(0)
 	if g.stacked && len(panes) > 1 {
 		layout.Column()
 	}
@@ -69,6 +69,17 @@ func (p *NativePage) terminalPanes(c *ui.Context, g *terminalGroup) {
 				if len(panes) == 2 && !g.stacked && i == 0 && g.paneWidth > 0 {
 					col.Grow(0).Basis(g.paneWidth).MaxWidthPercent(80)
 				}
+				if i > 0 {
+					divider := c.Theme().Border
+					stacked := g.stacked
+					col.DrawOver(func(pt *ui.Painter, r ui.Rect) {
+						if stacked {
+							pt.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 1}, divider, 0)
+						} else {
+							pt.Fill(ui.Rect{X: r.X, Y: r.Y, W: 1, H: r.H}, divider, 0)
+						}
+					})
+				}
 			}
 			col.Children(func() {
 				v := r.view
@@ -76,14 +87,14 @@ func (p *NativePage) terminalPanes(c *ui.Context, g *terminalGroup) {
 					return
 				}
 				if len(panes) > 1 {
-					color := c.Theme().Border
+					color := c.Theme().Border.Alpha(.45)
 					if r == g.active {
-						color = c.Theme().Accent.Mix(c.Theme().Surface,.32)
+						color = c.Theme().Accent
 					}
-					ui.Box(c).FillWidth().Height(1).Margin(0, 0, 8, 0).Background(color)
+					ui.Box(c).Width(24).Height(2).Radius(1).Margin(2, 0, 6, 0).AlignSelf(ui.Start).Background(color)
 					if len(panes) == 2 && !g.stacked && i == 0 {
 						width := col.Bounds().W
-						workspaceSplitter(c, &g.paneDivider, workspaceSplitterSpec{key: "terminal-divider", label: "Resize terminal split", tooltip: "调整分屏宽度", minimum: 140, maximum: max(160, layout.Bounds().W-140), width: width, direction: 1, valid: func() bool { return len(g.panes) == 2 }, resize: func(n float32) { g.paneWidth = max(140, min(n, layout.Bounds().W-140)) }, reset: func() { g.paneWidth = 0 }}).Right(-6)
+						workspaceSplitter(c, &g.paneDivider, workspaceSplitterSpec{key: "terminal-divider", label: "Resize terminal split", tooltip: "调整分屏宽度", minimum: 140, maximum: max(160, layout.Bounds().W-140), width: width, direction: 1, valid: func() bool { return len(g.panes) == 2 }, resize: func(n float32) { g.paneWidth = max(140, min(n, layout.Bounds().W-140)) }, reset: func() { g.paneWidth = 0 }}).Right(-4)
 					}
 				}
 				p.terminalNotice(c, g, r)

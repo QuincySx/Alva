@@ -6,8 +6,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"image/png"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"sync"
 	"sync/atomic"
@@ -120,7 +122,11 @@ func TestWorkspaceCompanionActualCRUDAndFiniteGroupUI(t *testing.T) {
 	if p.selected != private || p.Service.Runtime.HasActive() {
 		t.Fatal("private UI owner not retained")
 	}
-	companionClick(t, tester, "Toggle companion or group")
+	companionClick(t, tester, "More companion actions")
+	if err = tester.ChooseMenuItem("停用"); err != nil {
+		t.Fatal(err)
+	}
+	tester.Frame()
 	waitWorkspace(t, p, tester, func() bool { return !p.companions.busy })
 	if p.companions.profile.Enabled {
 		t.Fatal("disable failed")
@@ -336,11 +342,9 @@ func TestWorkspaceCompanionNarrowGroupAllLongNameMembersSelectable(t *testing.T)
 			t.Fatal("member did not receive actual selection", profile.Name)
 		}
 	}
-	for _, label := range []string{"Send companion group round", "Stop companion group round"} {
-		box, ok := tester.Find(label)
-		if !ok || box.W <= 0 || box.H <= 0 || box.Y < 0 || box.Y+box.H > 850 {
-			t.Fatal("group send/stop was displaced from the narrow viewport", label, box)
-		}
+	// In-place round Send/Stop button stays visible inside the narrow viewport.
+	if box, ok := tester.Find("Send companion group round"); !ok || box.W <= 0 || box.H <= 0 || box.Y < 0 || box.Y+box.H > 850 {
+		t.Fatal("group send was displaced from the narrow viewport", box)
 	}
 	if p.Service.Runtime.HasActive() {
 		t.Fatal("member selection executed")
@@ -430,7 +434,7 @@ func TestWorkspaceDeletedCompanionHistoryReopensAndLoadsEveryPage(t *testing.T) 
 	if !tester.HasText("saved-local-history-1") {
 		t.Fatal("saved private response not rendered")
 	}
-	for _, label := range []string{"Edit companion or group", "Toggle companion or group", "Approve companion account and billing route", "Send companion message", "Open companion private conversation"} {
+	for _, label := range []string{"Edit companion or group", "More companion actions", "Toggle companion or group", "Approve companion account and billing route", "Send companion message", "Open companion private conversation"} {
 		if _, found := tester.Find(label); found {
 			t.Fatal("deleted identity exposed mutation/approval", label)
 		}
@@ -466,7 +470,7 @@ func TestWorkspaceDeletedCompanionHistoryReopensAndLoadsEveryPage(t *testing.T) 
 		}
 		seen[r.ID] = true
 	}
-	for _, label := range []string{"Edit companion or group", "Toggle companion or group", "Approve group accounts and billing routes", "Send companion group round", "Stop companion group round"} {
+	for _, label := range []string{"Edit companion or group", "More companion actions", "Toggle companion or group", "Approve group accounts and billing routes", "Send companion group round", "Stop companion group round"} {
 		if _, found := tester.Find(label); found {
 			t.Fatal("deleted group exposed execution", label)
 		}
@@ -645,5 +649,114 @@ func TestWorkspaceOptionalHistoryPreservesGroupOwnerStop(t *testing.T) {
 	}
 	if _, err = p.Service.Store.BranchTurn(t.Context(), second.SessionID, detail.Session.ActiveBranchID); !errors.Is(err, hub.ErrNotFound) {
 		t.Fatal("Stop executed the next group member", err)
+	}
+}
+
+func saveCompanionShot(t *testing.T, tester *ui.Tester, dir, name string) {
+	t.Helper()
+	if dir == "" {
+		return
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range []struct {
+		suffix string
+		dark   bool
+	}{{"-light.png", false}, {"-dark.png", true}} {
+		tester.SetDark(m.dark)
+		tester.Frame()
+		tester.Frame()
+		f, err := os.Create(filepath.Join(dir, name+m.suffix))
+		if err != nil {
+			t.Fatal(err)
+		}
+		encErr := png.Encode(f, tester.Image())
+		closeErr := f.Close()
+		if encErr != nil || closeErr != nil {
+			t.Fatal(encErr, closeErr)
+		}
+	}
+	tester.SetDark(false)
+	tester.Frame()
+}
+
+func TestWorkspaceCompanion20261114VisualLayoutMoreMenuAndResolvedWorkspace(t *testing.T) {
+	p, tester := companionPage(t)
+	shotDir := os.Getenv("ALVA_COMPANION_SHOT_DIR")
+
+	createCompanionUI(t, p, tester, "研究伙伴")
+	createCompanionUI(t, p, tester, "审查伙伴")
+
+	// Verify 2026-11-14 roster terminology.
+	for _, want := range []string{"伙伴", "智能体", "群聊", "新建智能体", "新建群聊"} {
+		if !tester.HasText(want) {
+			t.Fatalf("roster missing %q; texts=%v", want, tester.Texts())
+		}
+	}
+
+	// Open private chat for 研究伙伴 with empty Profile.Workspace -> verify canonical workspace echo in 智能体配置 (28).
+	companionClick(t, tester, "Open companion 研究伙伴")
+	waitWorkspace(t, p, tester, func() bool { return !p.companions.busy })
+	companionClick(t, tester, "Approve companion account and billing route")
+	companionClick(t, tester, "Open companion private conversation")
+	waitWorkspace(t, p, tester, func() bool { return !p.companions.busy && !p.polling && p.companions.conversation.SessionID != "" })
+	companionType(t, tester, "Companion message", "请梳理模型接入检查清单")
+	companionClick(t, tester, "Send companion message")
+	waitWorkspace(t, p, tester, func() bool { return !p.companions.busy && !p.Service.Runtime.HasActive() && !p.polling })
+	saveCompanionShot(t, tester, shotDir, "27-agent-chat")
+
+	// Open 智能体配置 (28): verify resolved canonical workspace is echoed when Profile.Workspace is empty.
+	companionClick(t, tester, "Edit companion or group")
+	tester.Frame()
+	resolvedWS := p.resolvedCompanionWorkspace(p.companions.profile, p.companions.conversation.SessionID)
+	if resolvedWS == "" {
+		t.Fatal("expected resolved canonical workspace for opened companion session")
+	}
+	for _, want := range []string{"智能体配置", "模型与账号", "执行权限", "智能体文件夹", "保存配置", resolvedWS} {
+		if !tester.HasText(want) {
+			t.Fatalf("profile editor missing %q; texts=%v", want, tester.Texts())
+		}
+	}
+	saveCompanionShot(t, tester, shotDir, "28-agent-config")
+	companionClick(t, tester, "Back to companion")
+	tester.Frame()
+
+	// Create group (30) & inspect group chat (29).
+	companionClick(t, tester, "New companion group")
+	tester.Frame()
+	for _, want := range []string{"群设置", "群名称", "群成员", "响应方式", "回复上限", "群聊文件夹", "保存群聊"} {
+		if !tester.HasText(want) {
+			t.Fatalf("group editor missing %q; texts=%v", want, tester.Texts())
+		}
+	}
+	companionType(t, tester, "Companion group name", "产品讨论组")
+	companionClick(t, tester, "Group member 研究伙伴")
+	companionClick(t, tester, "Group member 审查伙伴")
+	saveCompanionShot(t, tester, shotDir, "30-group-settings")
+	companionClick(t, tester, "Save companion group")
+	waitWorkspace(t, p, tester, func() bool { return !p.companions.busy && p.companions.editor == "" })
+
+	companionClick(t, tester, "Mention companion 研究伙伴")
+	companionClick(t, tester, "Mention companion 审查伙伴")
+	companionClick(t, tester, "Approve group accounts and billing routes")
+	companionType(t, tester, "Companion group message", "先对齐接入顺序")
+	companionClick(t, tester, "Send companion group round")
+	waitWorkspace(t, p, tester, func() bool { return !p.companions.running && !p.companions.busy })
+	saveCompanionShot(t, tester, shotDir, "29-group-chat")
+
+	// Verify ⋯ More menu holds 停用 and 删除 with inline confirmation preserving history.
+	companionClick(t, tester, "More companion actions")
+	if err := tester.ChooseMenuItem("删除"); err != nil {
+		t.Fatal(err)
+	}
+	tester.Frame()
+	if !tester.HasText("确认删除") {
+		t.Fatalf("expected inline delete confirmation after choosing 删除 from ⋯ menu; texts=%v", tester.Texts())
+	}
+	companionClick(t, tester, "Confirm companion deletion")
+	waitWorkspace(t, p, tester, func() bool { return !p.companions.busy && p.companions.selected == "" })
+	if len(p.companions.archive.Groups) != 1 {
+		t.Fatalf("deleted group history not retained in archive: %+v", p.companions.archive)
 	}
 }

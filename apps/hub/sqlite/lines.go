@@ -180,7 +180,7 @@ func segmentRanges(line hub.Line) [][2]uint64 {
 // its own indexed (session,seq) query, so the read is bounded by the page and
 // never sorts a union. Forward returns ascending entries after `after`;
 // backward returns the newest entries below `before` (0 = end), ascending.
-func (s *Store) historySegments(ctx context.Context, id string, line hub.Line, after, before uint64, limit int, backward bool) ([]hub.HistoryEntry, error) {
+func historySegments(ctx context.Context, q querierRows, id string, line hub.Line, after, before uint64, limit int, backward bool) ([]hub.HistoryEntry, error) {
 	ranges := segmentRanges(line)
 	var result []hub.HistoryEntry
 	run := func(lo, hi uint64, remaining int, desc bool) error {
@@ -188,7 +188,7 @@ func (s *Store) historySegments(ctx context.Context, id string, line hub.Line, a
 		if desc {
 			order = "DESC"
 		}
-		rows, err := s.db.QueryContext(ctx, `SELECT e.seq,e.data,COALESCE(t.seq,0) FROM hub_events e LEFT JOIN hub_turns t ON t.id=e.turn WHERE e.session=? AND e.seq>=? AND e.seq<=? ORDER BY e.seq `+order+` LIMIT ?`, id, lo, hi, remaining)
+		rows, err := q.QueryContext(ctx, `SELECT e.seq,e.data,COALESCE(t.seq,0) FROM hub_events e LEFT JOIN hub_turns t ON t.id=e.turn WHERE e.session=? AND e.seq>=? AND e.seq<=? ORDER BY e.seq `+order+` LIMIT ?`, id, lo, hi, remaining)
 		if err != nil {
 			return err
 		}
@@ -701,10 +701,70 @@ func (s *Store) ForkSession(ctx context.Context, id string, input hub.SessionFor
 		if e = writeSession(ctx, tx, created); e != nil {
 			return e
 		}
+		if e = registerForkedConversationTab(ctx, tx, source, created); e != nil {
+			return e
+		}
 		result = created
 		return nil
 	})
 	return result, err
+}
+
+// registerForkedConversationTab attaches a forked worktree conversation to the
+// same hub_conversation_tab_sets scope as its source so the fork stays inside
+// that worktree's tab set instead of leaking as an orphaned ordinary session.
+func registerForkedConversationTab(ctx context.Context, tx *sql.Tx, source, forked hub.Session) error {
+	var scope hub.WorktreeScope
+	var data []byte
+	var revision uint64
+	err := tx.QueryRowContext(ctx, `SELECT repository,path,revision,data FROM hub_conversation_tab_sets WHERE path=?`, source.Workspace).Scan(&scope.RepositoryID, &scope.Path, &revision, &data)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	tabs, err := decodeConversationTabSet(data, scope, revision)
+	if err != nil {
+		return err
+	}
+	found := false
+	open := 0
+	for _, tab := range tabs.Tabs {
+		if tab.SessionID == source.ID {
+			found = true
+		}
+		if !tab.Archived {
+			open++
+		}
+	}
+	if !found {
+		return nil
+	}
+	if open >= hub.MaxConversationTabs {
+		return errors.New("conversation tab set has reached its open tab budget; close a tab before forking")
+	}
+	tabID, err := hub.NewID("tab-")
+	if err != nil {
+		return err
+	}
+	ts := now()
+	if ts <= 0 {
+		ts = 1
+	}
+	tabs.Tabs = append(tabs.Tabs, hub.ConversationTab{
+		ID:         tabID,
+		SessionID:  forked.ID,
+		Title:      forked.Title,
+		CreatedAt:  ts,
+		SelectedAt: ts,
+	})
+	tabs.ActiveTabID = tabID
+	tabs.Revision++
+	if err = tabs.Validate(); err != nil {
+		return err
+	}
+	return writeConversationTabs(ctx, tx, tabs)
 }
 
 // indexHandoff is the first Turn's handoff of a forked conversation whose

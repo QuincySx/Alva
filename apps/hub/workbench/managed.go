@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/QuincySx/Alva/platform/system/localpty"
+	"github.com/QuincySx/Alva/platform/system/privatefs"
 )
 
 // Core owns a private herdr-core namespace. Never stop the user's default
@@ -27,6 +28,44 @@ type Core struct {
 	state string
 	park  map[string]bool
 	owned map[string]bool
+}
+
+// NewManagedCore ensures stateDir, resolves herdr-core (hc), binds a Core to
+// stateDir, and prepares its isolated runtime directory.
+func NewManagedCore(stateDir string) (*Core, string, error) {
+	root, err := privatefs.EnsureDir(stateDir)
+	if err != nil {
+		return nil, "", err
+	}
+	hc, err := resolveCorePath()
+	if err != nil {
+		return nil, "", err
+	}
+	c := &Core{}
+	if err = c.Bind(root); err != nil {
+		return nil, "", err
+	}
+	c.mu.Lock()
+	err = c.prepare()
+	c.mu.Unlock()
+	if err != nil {
+		return nil, "", err
+	}
+	return c, hc, nil
+}
+
+// Dir returns the prepared private runtime directory for this Core.
+func (h *Core) Dir() string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.dir
+}
+
+// Environment returns the isolated environment slice for this Core's daemon.
+func (h *Core) Environment() []string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.environment()
 }
 
 func (h *Core) Open(dir string, cfg CLILaunch) (*Local, error) {

@@ -42,6 +42,35 @@ func (p *NativePage) matchingTerminal(dir string, cfg workbench.CLILaunch) *term
 	return nil
 }
 
+func (p *NativePage) openGUIHandoff() {
+	s := &p.composer
+	if s.handoff && s.targetOpen {
+		s.closePopovers()
+		return
+	}
+	if len(p.api().AvailableTargets()) == 0 && p.api().Connections() != nil {
+		p.openConnections()
+		return
+	}
+	p.closeWorkspacePicker()
+	s.closePopovers()
+	s.handoff, s.targetOpen = true, true
+}
+
+func (p *NativePage) attachGUIHandoffPicker(c *ui.Context, anchor ui.Element) {
+	s := &p.composer
+	if !s.handoff {
+		return
+	}
+	h := p.workspaceComposerModelPicker(p.workspaceComposerTarget())
+	h.below = true
+	h.key, h.label = "handoff-target", "交接给智能体"
+	p.buildWorkspaceModelPicker(c, anchor, h)
+	if !s.targetOpen {
+		s.handoff = false
+	}
+}
+
 func (p *NativePage) agentHandoff(c *ui.Context, terminal bool) {
 	if terminal {
 		g := p.currentGroup()
@@ -62,28 +91,12 @@ func (p *NativePage) agentHandoff(c *ui.Context, terminal bool) {
 	}
 	s := &p.composer
 	b := shortcutButton(c, "handoff", "Hand off to agent", "交接给智能体", chatShortcut, false, p.workspacePickerBlocked(), s.handoff && s.targetOpen).OnClick(func() {
-		if s.handoff && s.targetOpen {
-			s.closePopovers()
-			return
+		p.openGUIHandoff()
+		if s.handoff {
+			s.targetFocus.RequestFocus(c)
 		}
-		if len(p.api().AvailableTargets()) == 0 && p.api().Connections() != nil {
-			p.openConnections()
-			return
-		}
-		p.closeWorkspacePicker()
-		s.closePopovers()
-		s.handoff, s.targetOpen = true, true
-		s.targetFocus.RequestFocus(c)
 	})
-	if s.handoff {
-		h := p.workspaceComposerModelPicker(p.workspaceComposerTarget())
-		h.below = true
-		h.key, h.label = "handoff-target", "交接给智能体"
-		p.buildWorkspaceModelPicker(c, b, h)
-		if !s.targetOpen {
-			s.handoff = false
-		}
-	}
+	p.attachGUIHandoffPicker(c, b)
 }
 
 // Copy only after an explicit choice. Keep the text editable and never submit it.

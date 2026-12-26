@@ -10,6 +10,12 @@ var ErrWorkerQueueEmpty = errors.New("Worker queue is empty")
 var ErrWorkerResourcesBlocked = errors.New("Worker head is waiting for older or running resource claims")
 
 func (r *Runtime) StartWorkerTask(owner context.Context, lead, team, workerID string) (WorkerTask, <-chan error, error) {
+	return r.StartWorkerTaskExpected(owner, lead, team, workerID, "")
+}
+
+// StartWorkerTaskExpected claims and starts the Worker's queued head only if
+// it still matches expectedTaskID (when non-empty).
+func (r *Runtime) StartWorkerTaskExpected(owner context.Context, lead, team, workerID, expectedTaskID string) (WorkerTask, <-chan error, error) {
 	store, ok := r.store.(TeamStore)
 	if !ok {
 		return WorkerTask{}, nil, errors.New("product store has no durable teams")
@@ -28,9 +34,24 @@ func (r *Runtime) StartWorkerTask(owner context.Context, lead, team, workerID st
 	if sessionID == "" {
 		return WorkerTask{}, nil, errors.New("Worker is not owned by this Team")
 	}
+	type expectedClaimStore interface {
+		ClaimWorkerTaskExpected(context.Context, string, string, string, string) (WorkerClaim, error)
+	}
 	var task WorkerTask
 	_, done, err := r.start(owner, sessionID, func(ctx context.Context) (Claim, error) {
-		claimed, err := store.ClaimWorkerTask(ctx, lead, team, workerID)
+		var (
+			claimed WorkerClaim
+			err     error
+		)
+		if expectedTaskID != "" {
+			if ec, ok := store.(expectedClaimStore); ok {
+				claimed, err = ec.ClaimWorkerTaskExpected(ctx, lead, team, workerID, expectedTaskID)
+			} else {
+				claimed, err = store.ClaimWorkerTask(ctx, lead, team, workerID)
+			}
+		} else {
+			claimed, err = store.ClaimWorkerTask(ctx, lead, team, workerID)
+		}
 		if err != nil {
 			return Claim{}, err
 		}

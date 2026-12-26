@@ -58,7 +58,7 @@ func TestPreferencesDefaultsAndDurableAtomicUpdate(t *testing.T) {
 	if err = store.db.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&version); err != nil {
 		t.Fatal(err)
 	}
-	if err = store.db.QueryRowContext(ctx, `SELECT count(*) FROM hub_preferences`).Scan(&rows); err != nil || version != 12 || rows != 1 {
+	if err = store.db.QueryRowContext(ctx, `SELECT count(*) FROM hub_preferences`).Scan(&rows); err != nil || version != 13 || rows != 1 {
 		t.Fatalf("schema=%d singleton rows=%d: %v", version, rows, err)
 	}
 }

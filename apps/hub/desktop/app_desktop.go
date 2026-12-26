@@ -1272,6 +1272,10 @@ func (p *NativePage) buildWorkspaceMainContent(c *ui.Context) {
 		p.buildRuntimeStatus(c)
 		return
 	}
+	if p.pane == "bot" {
+		ui.Column(c).Grow(1).MinHeight(0).FillWidth().Padding(24).Gap(16).Children(func() { p.buildWorkspaceBot(c) })
+		return
+	}
 	if p.pane == "companions" {
 		ui.Column(c).Grow(1).MinHeight(0).FillWidth().Padding(24).Gap(16).Children(func() { p.buildWorkspaceCompanions(c) })
 		return
@@ -1285,7 +1289,7 @@ func (p *NativePage) buildWorkspaceMainContent(c *ui.Context) {
 	}
 	body := ui.Column(c).Grow(1).MinHeight(0).FillWidth().Padding(24).Gap(16)
 	if p.pane == "" && p.selected != "" {
-		body.Padding(0, theme.Space4, 12, theme.Space4)
+		body.Padding(0, theme.Space6, 16, theme.Space6)
 	}
 	body.Children(func() {
 		if p.problem != "" {

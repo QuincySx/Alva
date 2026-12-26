@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/QuincySx/Alva/apps/hub/product"
 	"github.com/QuincySx/Alva/integration/llm/provider"
 	agentabi "github.com/QuincySx/Alva/sdk/agent/abi"
 	"github.com/QuincySx/Alva/sdk/kernel/abi"
@@ -224,5 +225,109 @@ func TestKeyRelayNeverSwitchesAfterOutputWasDelivered(t *testing.T) {
 	err = model.Stream(t.Context(), abi.ModelRequest{}, func(wire.StreamChunk) error { delivered++; return nil })
 	if err != nil || first != 1 || second != 1 || delivered != 1 {
 		t.Fatalf("an undelivered relayable error did not switch: err=%v first=%d second=%d", err, first, second)
+	}
+}
+
+func TestKeyRelayWithCooldownRotatesAroundRateLimitedAndOverloadedKeys(t *testing.T) {
+	t.Parallel()
+	var mu sync.Mutex
+	statuses := map[string]int{"k1": http.StatusTooManyRequests}
+	retryAfters := map[string]string{"k1": "30"}
+	var seen []string
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		key := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+		mu.Lock()
+		seen = append(seen, key)
+		status := statuses[key]
+		ra := retryAfters[key]
+		mu.Unlock()
+		if status != 0 && status != http.StatusOK {
+			if ra != "" {
+				w.Header().Set("Retry-After", ra)
+			}
+			http.Error(w, "synthetic throttle", status)
+			return
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = w.Write([]byte(relayStream))
+	}))
+	defer srv.Close()
+
+	now := time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)
+	tracker := product.NewCooldownTrackerWithClock(func() time.Time { return now })
+	model, err := buildKeyRelayWithCooldown(
+		provider.OpenAIChatKind,
+		provider.Config{Endpoint: srv.URL + "/v1/chat/completions", Model: "relay-model", APIKey: "k1"},
+		[]string{"k2", "k3"},
+		"conn-cooldown-1",
+		tracker,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Call 1: k1 returns 429 Retry-After: 30 -> relays to k2 (200) and records cooldown on key 0.
+	if text, err := relayRun(t.Context(), model); err != nil || text != "first second" {
+		t.Fatalf("call 1 failed: %q %v", text, err)
+	}
+	if !tracker.IsCoolingDown("conn-cooldown-1", 0) || tracker.IsCoolingDown("conn-cooldown-1", 1) {
+		t.Fatalf("expected only key 0 cooling down: %+v", tracker.CoolingKeys())
+	}
+
+	// Call 2: skips cooling k1 and goes directly to k2 without hammering k1.
+	if text, err := relayRun(t.Context(), model); err != nil || text != "first second" {
+		t.Fatalf("call 2 failed: %q %v", text, err)
+	}
+
+	// Call 3: k2 returns HTTP 529 (Overloaded) -> relays to k3 (200) and cools key 1.
+	mu.Lock()
+	statuses["k2"] = statusOverloaded
+	retryAfters["k2"] = "20"
+	mu.Unlock()
+	if text, err := relayRun(t.Context(), model); err != nil || text != "first second" {
+		t.Fatalf("call 3 failed: %q %v", text, err)
+	}
+
+	// Call 4: goes directly to k3 without hitting cooling k1 or k2.
+	if text, err := relayRun(t.Context(), model); err != nil || text != "first second" {
+		t.Fatalf("call 4 failed: %q %v", text, err)
+	}
+
+	mu.Lock()
+	gotSeen := strings.Join(seen, ",")
+	mu.Unlock()
+	if gotSeen != "k1,k2,k2,k2,k3,k3" {
+		t.Fatalf("key request order hammered cooling keys: got %q, want %q", gotSeen, "k1,k2,k2,k2,k3,k3")
+	}
+
+	// CooldownTracker state must never store or leak raw API keys.
+	for _, entry := range tracker.CoolingKeys() {
+		if strings.Contains(entry.ConnectionID, "k1") || strings.Contains(entry.ConnectionID, "k2") || strings.Contains(entry.ConnectionID, "k3") {
+			t.Fatalf("cooldown entry leaked key material: %+v", entry)
+		}
+	}
+
+	// Call 5: k3 also returns 429 (Retry-After: 5s, shortest) -> all 3 cooling.
+	mu.Lock()
+	statuses["k3"] = http.StatusTooManyRequests
+	retryAfters["k3"] = "5"
+	seen = nil
+	mu.Unlock()
+	if _, err := relayRun(t.Context(), model); err == nil {
+		t.Fatal("expected error when all keys rate-limited")
+	}
+	// Next call while all 3 keys are cooling tries only soonest-expiring k3 once.
+	mu.Lock()
+	seen = nil
+	mu.Unlock()
+	if _, err := relayRun(t.Context(), model); err == nil {
+		t.Fatal("expected error while all keys cooling")
+	}
+	mu.Lock()
+	gotAllCooling := strings.Join(seen, ",")
+	mu.Unlock()
+	if gotAllCooling != "k3" {
+		t.Fatalf("all-cooling call tried %q, want soonest-expiring key k3 only", gotAllCooling)
 	}
 }

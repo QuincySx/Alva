@@ -239,8 +239,11 @@ func TestWorkspaceComposerWaitsOnExternalEngineRequests(t *testing.T) {
 	v.items = nil
 	p.projectInteractionsIfChanged()
 	tester.Frame()
-	if _, dot := tester.Find("Composer activity"); !dot || tester.HasText("需要你的允许") || tester.HasText("等待你的回应") || tester.HasText("正在工作…") {
-		t.Fatal("waiting card did not collapse", tester.Texts())
+	if _, dot := tester.Find("Composer activity"); dot || tester.HasText("需要你的允许") || tester.HasText("等待你的回应") || tester.HasText("正在工作…") {
+		t.Fatal("waiting card did not collapse cleanly", tester.Texts())
+	}
+	if _, stop := tester.Find("Stop"); !stop {
+		t.Fatal("running composer lost its Stop action")
 	}
 	saveGitReviewScreenshot(t, tester, "working.png")
 	if p.workspaceComposerStatus() != "正在工作…" {

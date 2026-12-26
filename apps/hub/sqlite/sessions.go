@@ -22,9 +22,9 @@ const notDeletedFilter = `coalesce(json_extract(data,'$.deleted_at'),0)=0`
 const liveSessionQuery = `SELECT data FROM hub_sessions WHERE id=? AND coalesce(json_extract(data,'$.deleted_at'),0)=0`
 const rawSessionQuery = `SELECT data FROM hub_sessions WHERE id=?`
 
-const ordinarySessionFilter = notDeletedFilter + ` AND NOT EXISTS(SELECT 1 FROM hub_workers WHERE hub_workers.session=hub_sessions.id) AND NOT EXISTS(SELECT 1 FROM hub_companion_conversations WHERE hub_companion_conversations.session=hub_sessions.id)`
+const ordinarySessionFilter = notDeletedFilter + ` AND session_kind='chat' AND owner_module='core'`
 
-const ordinaryNavigationFilter = ordinarySessionFilter + ` AND hub_sessions.id NOT IN (SELECT json_extract(tab.value,'$.session_id') FROM hub_conversation_tab_sets ts, json_each(ts.data,'$.tabs') tab WHERE coalesce(json_extract(tab.value,'$.session_id'),'')<>'')`
+const ordinaryNavigationFilter = ordinarySessionFilter + ` AND navigation_scope='ordinary'`
 
 func (s *Store) PageSessions(ctx context.Context, query string, cursor hub.SessionCursor, limit int) (providerResult0 hub.SessionPage, providerResult1 error) {
 	defer func() {

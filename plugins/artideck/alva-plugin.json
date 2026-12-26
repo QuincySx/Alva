@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "id": "artideck",
+  "name": "协作工件",
+  "version": "1.0.0",
+  "min_alva_version": "0.1.0",
+  "description": "Project-local interactive collaboration artifacts (artboard, decision, whiteboard, report) in .alva-deck/.",
+  "capabilities": [
+    "workspace:read",
+    "workspace:write_owned",
+    "mcp:stdio",
+    "panel:right",
+    "skill"
+  ],
+  "owned_workspace_paths": [
+    ".alva-deck"
+  ],
+  "skill": {
+    "path": "SKILL.md"
+  },
+  "mcp": {
+    "name": "artideck",
+    "transport": "stdio",
+    "use_plugin_binary": true,
+    "args": [
+      "mcp",
+      "--root",
+      "${WORKSPACE_ROOT}"
+    ]
+  },
+  "right_panel": {
+    "id": "right.artideck",
+    "kind": "plugin:artideck",
+    "title": "协作工件",
+    "icon": "sparkles",
+    "renderer": "artideck.v1",
+    "driver_args": [
+      "panel-view",
+      "--root",
+      "${WORKSPACE_ROOT}",
+      "--json"
+    ]
+  },
+  "effects": {
+    "workspace_paths": [
+      ".alva-deck"
+    ],
+    "native_process": true
+  }
+}

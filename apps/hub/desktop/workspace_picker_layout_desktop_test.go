@@ -144,12 +144,13 @@ func TestPreferencesFlatFoundationLayout(t *testing.T) {
 		t.Run(fmt.Sprint(width), func(t *testing.T) {
 			service := preferenceFixture(t)
 			p := NewNativePage(service)
-			height, navWidth, padding := 850, float32(208), float32(24)
+			height, navWidth, padY, padX := 850, float32(208), float32(24), float32(36)
 			if width == 960 {
-				height, navWidth, padding = 680, 176, 16
+				height, navWidth, padY, padX = 680, 176, 16, 16
 			}
 			tester := ui.NewTester(workspaceStaticView(p), width, height)
-			tester.SetTitleBar(ui.TitleBar{Height: 44, Left: 88})
+			bar := ui.TitleBar{Height: 44, Left: 88}
+			tester.SetTitleBar(bar)
 			openPreferencePage(t, p, tester)
 			pageTitle, titleOK := tester.AccessByRole(ui.RoleHeading, "通用")
 			title := pageTitle.Bounds
@@ -160,21 +161,31 @@ func TestPreferencesFlatFoundationLayout(t *testing.T) {
 			save, _ := tester.Find("Save preferences")
 			motion, _ := tester.Find("Reduce application motion")
 			actions, _ := tester.Find("Preference actions")
-			mainX := navWidth + 16
-			wantWidth := min(float32(704), float32(width)-mainX-8) - padding*2
+			mainX := workspaceWindowInset + navWidth + workspaceRegionGap
+			bodyOuter := min(float32(720), float32(width)-mainX-workspaceWindowInset)
+			wantWidth := bodyOuter - padX*2
+			wantScrollWidth := wantWidth - theme.Space3
+			wantTitleX := mainX + padX
 			main, _ := tester.Find("Settings main surface")
 			back, backOK := tester.Find("Back to workspace")
-			if main != (ui.Rect{X: mainX, Y: 44, W: float32(width) - mainX - 8, H: float32(height - 52)}) ||
-				!backOK || back.X != main.X+8 || back.Y != 6 || back.H != 32 ||
-				!titleOK || title.X != main.X+padding || title.Y != main.Y+padding ||
-				appearance.X != title.X || appearance.Y != title.Y+title.H+theme.Space4 || appearance.W != wantWidth ||
-				reading.X != appearance.X || reading.Y != appearance.Y+appearance.H+theme.Space4 || reading.W != appearance.W ||
+			paperY := b3PaperY(bar)
+			sectionGap := float32(theme.Space4 + theme.Space1)
+			previewPadY, previewPadX := float32(14), float32(16)
+			if height < 760 {
+				sectionGap = theme.Space3
+				previewPadY, previewPadX = 8, 12
+			}
+			if main != (ui.Rect{X: mainX, Y: paperY, W: float32(width) - mainX - workspaceWindowInset, H: float32(height) - paperY - workspaceWindowInset}) ||
+				!backOK || back.X != main.X+workspaceWindowInset || back.Y != b3Top(bar)+2 || back.H != 32 ||
+				!titleOK || math.Abs(float64(title.X-wantTitleX)) > .5 || title.Y != main.Y+padY ||
+				appearance.X != title.X || appearance.Y != title.Y+title.H+theme.Space4+theme.Space1 || appearance.W != wantScrollWidth ||
+				reading.X != appearance.X || reading.Y != appearance.Y+appearance.H+sectionGap || reading.W != appearance.W ||
 				!previewOK || !previewTitleOK || preview.X != reading.X || preview.W != reading.W || preview.Y+preview.H != reading.Y+reading.H ||
-				previewTitle.X != preview.X+theme.Space3 || previewTitle.Y != preview.Y+theme.Space3 ||
-				math.Abs(float64(actions.Y-preview.Y-preview.H-theme.Space4)) > .1 || save.Y != actions.Y+theme.Space3 ||
-				save.X+save.W != title.X+title.W || save.Y+save.H > main.Y+main.H ||
-				motion.X+motion.W != appearance.X+appearance.W || motion.Y >= reading.Y || motion.W != 38 || motion.H != 24 {
-				t.Fatal("General lost its bounded appearance and reading groups or adjacent Save", title, appearance, reading, preview, actions, save, motion)
+				previewTitle.X != preview.X+previewPadX || previewTitle.Y != preview.Y+previewPadY ||
+				actions.Y < main.Y || actions.Y+actions.H > main.Y+main.H-padY+1 ||
+				save.Y != actions.Y+theme.Space3 || save.X+save.W != title.X+wantWidth || save.Y+save.H > main.Y+main.H ||
+				motion.X+motion.W != appearance.X+appearance.W-14 || motion.Y >= reading.Y || motion.W != 38 || motion.H != 24 {
+				t.Fatal("General lost its left-aligned grouped card layout or sticky Save footer", title, appearance, reading, preview, previewTitle, actions, save, motion)
 			}
 		})
 	}

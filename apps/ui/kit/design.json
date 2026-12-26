@@ -4,7 +4,7 @@
     {
       "name": "color.canvas",
       "type": "color",
-      "value": "#E3E7F7",
+      "value": "#ECEFF5",
       "dark": "#111420"
     },
     {
@@ -28,14 +28,14 @@
     {
       "name": "color.sidebar",
       "type": "color",
-      "value": "#EFF1FC",
+      "value": "#F5F6FA",
       "dark": "#20263B"
     },
     {
       "name": "color.composerSurface",
       "type": "color",
       "value": "#FFFFFF",
-      "dark": "#2C303B"
+      "dark": "#232730"
     },
     {
       "name": "color.composerBorder",
@@ -379,10 +379,10 @@
       "type": "shadow",
       "value": {
         "offsetX": 0,
-        "offsetY": 4,
-        "blur": 18,
-        "spread": -4,
-        "color": "#39419921"
+        "offsetY": 2,
+        "blur": 10,
+        "spread": -2,
+        "color": "#0F172A0F"
       },
       "dark": {
         "offsetX": 0,

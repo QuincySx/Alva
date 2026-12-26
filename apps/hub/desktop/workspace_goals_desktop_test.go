@@ -40,7 +40,7 @@ func TestWorkspaceSavedGoalsActualBrowseAndPagesAreColdAndSelectionKeepsDraft(t 
 	foreign := savePageGoal(t, p, hub.GoalScope{Kind: hub.GoalProjectScope, Workspace: t.TempDir()}, "Foreign project outcome")
 	p.openWorkspaceGoal()
 	tester.Frame()
-	connectionClick(t, tester, "Saved goals")
+	connectionClick(t, tester, "已保存目标")
 	waitWorkspace(t, p, tester, func() bool { return !p.goal.loading })
 	if !p.goal.browsing || len(p.goal.rows) != 20 || !p.goal.hasMore || len(p.composerSelections[""]) != 0 {
 		t.Fatal("saved-goal list did not open a real bounded page", p.goal.problem)

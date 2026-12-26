@@ -379,10 +379,10 @@ func TestNativeConnectionsModelListFilterSearchAndToggle(t *testing.T) {
 		t.Fatal("the saved enabled flag is not a connection test result")
 	}
 	detail, detailOK := tester.Find("Connection models")
-	filter, filterOK := tester.Find("Model filter")
+	filter, filterOK := tester.Find("Model status filter")
 	search, searchOK := tester.Find("Search connection models")
-	if !detailOK || !filterOK || !searchOK || search.W < 100 || search.X < filter.X+filter.W || search.X+search.W > detail.X+detail.W {
-		t.Fatalf("model search overflowed the compact detail toolbar: detail=%+v filter=%+v search=%+v", detail, filter, search)
+	if !detailOK || !filterOK || !searchOK || search.W < 100 || filter.X < search.X+search.W || filter.X+filter.W > detail.X+detail.W {
+		t.Fatalf("model search/filter overflowed the compact detail toolbar: detail=%+v filter=%+v search=%+v", detail, filter, search)
 	}
 	if _, ok := tester.Find("Enable model alpha-model"); !ok {
 		t.Fatal("model row missing")
@@ -398,14 +398,16 @@ func TestNativeConnectionsModelListFilterSearchAndToggle(t *testing.T) {
 	if tester.Image().RGBAAt(x, y) == idle {
 		t.Fatal("hovering the trailing switch did not highlight the full model row")
 	}
-	connectionClick(t, tester, "Model filter 未启用")
+	connectionClick(t, tester, "Model status filter")
+	connectionClick(t, tester, "未启用")
 	if _, ok := tester.Find("Enable model alpha-model"); ok {
 		t.Fatal("filter 未启用 kept an enabled model")
 	}
 	if _, ok := tester.Find("Enable model beta-model"); !ok {
 		t.Fatal("filter 未启用 dropped a disabled model")
 	}
-	connectionClick(t, tester, "Model filter 全部")
+	connectionClick(t, tester, "Model status filter")
+	connectionClick(t, tester, "全部")
 	for _, name := range []string{"Model group 已启用", "Model group 未启用"} {
 		if _, present := tester.Find(name); present {
 			t.Fatal("model states remain duplicated as groups")
@@ -421,11 +423,13 @@ func TestNativeConnectionsModelListFilterSearchAndToggle(t *testing.T) {
 	if _, ok := tester.Find("Enable model alpha-model"); ok {
 		t.Fatal("search kept a non-matching model")
 	}
-	connectionClick(t, tester, "Model filter 未启用")
+	connectionClick(t, tester, "Model status filter")
+	connectionClick(t, tester, "未启用")
 	if !tester.HasText("没有匹配的模型") {
 		t.Fatal("combined search and state filter lost the empty result")
 	}
-	connectionClick(t, tester, "Model filter 全部")
+	connectionClick(t, tester, "Model status filter")
+	connectionClick(t, tester, "全部")
 	connectionType(t, tester, "Search connection models", "")
 	// The switch persists through the ordinary save and leaves keys alone.
 	connectionClick(t, tester, "Enable model beta-model")
@@ -466,7 +470,8 @@ func TestNativeConnectionsModelListShowsIDsWhenTheyDisambiguate(t *testing.T) {
 			t.Fatalf("model list lost distinguishing information %q: %v", text, tester.Texts())
 		}
 	}
-	connectionClick(t, tester, "Model filter 已启用")
+	connectionClick(t, tester, "Model status filter")
+	connectionClick(t, tester, "已启用")
 	if _, present := tester.Find("qwen-2"); !present {
 		t.Fatal("filtering hid an ID that distinguishes the model in the catalog")
 	}
@@ -531,7 +536,8 @@ func TestNativeConnectionsAccessDisclosureIsKeyboardOperableAndScoped(t *testing
 		t.Fatal("a real failure became invisible when details were closed", tester.Texts())
 	}
 	connectionClick(t, tester, "Connection access details")
-	connectionClick(t, tester, "Model filter 未启用")
+	connectionClick(t, tester, "Model status filter")
+	connectionClick(t, tester, "未启用")
 	connectionType(t, tester, "Search connection models", "Beta")
 	connectionClick(t, tester, "Connection "+second.Name)
 	if p.connections.accessOpen || p.connections.modelQuery != "" || p.connections.modelFilter != "" || tester.HasText(first.Endpoint) || tester.HasText("所有密钥都未能读取模型列表") {

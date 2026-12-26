@@ -60,7 +60,7 @@ func (p *NativePage) styleMarkdownCode(c *ui.Context, s *markdown.Theme, o *mark
 	s.CodeLineHeight = 1.6
 	s.CodeBlockPadding = 16 / s.FontSize
 	s.CodeBlockBackground = workspacePalette(c).subtle
-	s.CodeBlockBorder = s.CodeBlockBackground
+	s.CodeBlockBorder = c.Theme().Border.Alpha(.55)
 	s.CodeBlockRadius = 10
 	if o.CodeBlock != nil {
 		return
@@ -70,25 +70,44 @@ func (p *NativePage) styleMarkdownCode(c *ui.Context, s *markdown.Theme, o *mark
 		if b.Language != "" {
 			label += ", " + b.Language
 		}
-		box := ui.Column(c).Direction(ui.LeftToRight).FillWidth().MinWidth(0).Background(workspacePalette(c).subtle).Radius(10).Clip().Role(ui.RoleGroup).Label(label)
+		border := c.Theme().Border.Alpha(.55)
+		box := ui.Column(c).Direction(ui.LeftToRight).FillWidth().MinWidth(0).Background(workspacePalette(c).subtle).Radius(10).Clip().Role(ui.RoleGroup).Label(label).
+			DrawOver(func(painter *ui.Painter, bounds ui.Rect) {
+				painter.Stroke(bounds, border, 10, 1)
+			})
 		wrap := ui.Local(box, "code-wrap", func() bool { return o.WrapCode || b.Language == "" || b.Language == "text" })
 		box.Children(func() {
-			ui.Row(c).AlignItems(ui.Center).Padding(4, 6, 0, 16).Children(func() {
-				ui.Text(c, b.Language).FontSize(11).TextColor(c.Theme().TextMuted).Unselectable()
-				ui.Spacer(c)
-				actions := ui.Row(c).AlignItems(ui.Center).Gap(4)
+			buildActions := func(floating bool) {
+				actions := ui.Row(c.Key("code-actions")).AlignItems(ui.Center).Gap(4)
+				if floating {
+					actions.Absolute().Top(6).Right(6).Padding(2, 4).Radius(6).
+						Background(workspacePalette(c).subtle.Alpha(.88)).
+						DrawOver(func(painter *ui.Painter, bounds ui.Rect) {
+							painter.Stroke(bounds, border, 6, 1)
+						})
+				}
 				if !box.Hovered() && !box.FocusWithin() {
 					actions.Opacity(0)
 				}
 				actions.Children(func() {
-					workspaceControlButton(c, "wrap", "换行", "ghost").Height(24).Selected(*wrap).Label("Toggle code wrap").Tooltip("自动换行").OnClick(func() { *wrap = !*wrap })
-					b.CopyButton(c)
+					workspaceControlButton(c, "wrap", "换行", "ghost").Height(22).FontSize(11).Padding(0, 6).Selected(*wrap).Label("Toggle code wrap").Tooltip("自动换行").OnClick(func() { *wrap = !*wrap })
+					b.CopyButton(c).Height(22)
 				})
-			})
+			}
+			if b.Language != "" {
+				ui.Row(c.Key("code-header")).Height(26).AlignItems(ui.Center).Padding(0, 6, 0, 12).Children(func() {
+					ui.Text(c, b.Language).Font(workspaceCodeFont).FontSize(11).TextColor(c.Theme().TextMuted).Unselectable()
+					ui.Spacer(c)
+					buildActions(false)
+				})
+			}
 			prev := o.WrapCode
 			o.WrapCode = *wrap
 			defer func() { o.WrapCode = prev }()
 			b.Body(c)
+			if b.Language == "" {
+				buildActions(true)
+			}
 		})
 	}
 }

@@ -1104,9 +1104,11 @@ func (p *NativePage) buildConnectionFormFields(c *ui.Context, busy, custom bool)
 				ui.Text(c, fmt.Sprintf("已选 %d", len(v.draft.Models))).TextColor(c.Theme().TextMuted).FontSize(workspaceFontCaption).LineHeight(1.5)
 			}
 			ui.Box(c).Grow(1)
-			fetchBusy := v.requestBusy && v.catalogState == "loading"
-			p.workspaceControlAction(c, "connection-catalog-fetch", v.catalogActionLabel(), "refresh-cw", "secondary", fetchBusy, func() { p.runConnectionProbe(false) }, busy || v.requestBusy && !fetchBusy).
-				Label("Fetch connection models")
+			if !(v.catalogState == "idle" && !v.testHas) {
+				fetchBusy := v.requestBusy && v.catalogState == "loading"
+				p.workspaceControlAction(c, "connection-catalog-fetch", v.catalogActionLabel(), "refresh-cw", "secondary", fetchBusy, func() { p.runConnectionProbe(false) }, busy || v.requestBusy && !fetchBusy).
+					Label("Fetch connection models")
+			}
 		})
 		p.buildConnectionCatalog(c, busy)
 		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
@@ -1295,6 +1297,8 @@ func (p *NativePage) runConnectionProbe(test bool) {
 	v.requestCancel, v.requestBusy = cancel, true
 	if test {
 		v.testState, v.testProblem = "loading", ""
+		v.catalogAction = v.catalogActionLabel()
+		v.catalogState, v.catalogProblem = "loading", ""
 	} else {
 		v.catalogAction = v.catalogActionLabel()
 		v.catalogState, v.catalogProblem = "loading", ""
@@ -1331,9 +1335,14 @@ func (p *NativePage) runConnectionProbe(test bool) {
 				v.testState, v.testProblem = state, message
 				// Per-key results are kept even when every key failed.
 				v.testResult, v.testHas = tested, len(tested.Keys) > 0
-				if err == nil && len(tested.Catalog) > 0 {
+				if err == nil {
 					v.catalogModels, v.catalogPage, v.catalogGroup = tested.Catalog, 0, ""
 					v.catalogState, v.catalogProblem = "ready", ""
+					if len(tested.Catalog) == 0 {
+						v.catalogState = "empty"
+					}
+				} else {
+					v.catalogState, v.catalogProblem = state, message
 				}
 				return
 			}

@@ -6,7 +6,7 @@ import "github.com/egoist/mygo/ui"
 
 func b3Top(bar ui.TitleBar) float32 {
 	if bar.Height > 0 {
-		return max(3, (bar.Height-36)/2)
+		return max(workspaceHeaderInset, (bar.Height-workspaceHeaderHeight)/2)
 	}
 	return workspaceHeaderInset
 }
@@ -20,7 +20,7 @@ func b3PaperY(bar ui.TitleBar) float32 {
 }
 
 func b3RightSafe(bar ui.TitleBar) float32 {
-	return max(float32(8), bar.Right)
+	return max(workspaceWindowInset, bar.Right)
 }
 
 func b3RightToggleX(width float32, bar ui.TitleBar) float32 {
@@ -28,5 +28,5 @@ func b3RightToggleX(width float32, bar ui.TitleBar) float32 {
 }
 
 func b3LeftSafe(bar ui.TitleBar, windowX float32) float32 {
-	return max(float32(8), bar.Left+8-windowX)
+	return max(workspaceWindowInset, bar.Left+workspaceWindowInset-windowX)
 }

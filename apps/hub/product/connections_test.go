@@ -492,3 +492,70 @@ func TestConnectionMultiProtocolBaseURLPersistsAndResolves(t *testing.T) {
 		t.Fatalf("external claude target on anthropic-overridden model failed: (%q, %q, %v)", kind, cfg.Endpoint, err)
 	}
 }
+
+func TestConnectionsServiceAuthorizationFingerprintDetectsEndpointAndHeaderDrift(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, err := productsqlite.Open(ctx, filepath.Join(t.TempDir(), "private"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	service, err := NewConnectionsService(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer service.Close(ctx)
+
+	// Static non-connection target returns empty fingerprint without error.
+	staticTarget := hub.Target{EngineID: "alva", ModelID: "m", ProviderID: "openai_chat", AccountSource: "configured", BillingRoute: "https://static.example"}
+	if fp, err := service.AuthorizationFingerprint(ctx, staticTarget); err != nil || fp != "" {
+		t.Fatalf("static target fingerprint = (%q, %v), want (\"\", nil)", fp, err)
+	}
+
+	u := productConnectionFixture()
+	u.Auth, u.APIKey = "api_key", "synthetic-secret-key-001"
+	u.Headers, u.ReplaceHeaders = map[string]string{"X-Org": "synthetic-org-secret"}, true
+	saved, err := service.Save(ctx, u)
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := saved.Target(saved.Models[0])
+
+	fp1, err := service.AuthorizationFingerprint(ctx, target)
+	if err != nil || len(fp1) != 64 {
+		t.Fatalf("initial AuthorizationFingerprint = (%q, %v)", fp1, err)
+	}
+	resolved, err := service.ResolveTargetKeys(ctx, target)
+	if err != nil || resolved.AuthorizationFingerprint != fp1 {
+		t.Fatalf("ResolveTargetKeys fingerprint %q != service fingerprint %q (err=%v)", resolved.AuthorizationFingerprint, fp1, err)
+	}
+	facts, err := service.ResolveRoute(ctx, target)
+	if err != nil || facts.AuthorizationFingerprint != fp1 {
+		t.Fatalf("ResolveRoute fingerprint %q != service fingerprint %q (err=%v)", facts.AuthorizationFingerprint, fp1, err)
+	}
+
+	// Endpoint move preserves RouteKey but changes AuthorizationFingerprint.
+	edit := connectionEdit(saved)
+	edit.Endpoint = "http://127.0.0.1:33422/chat"
+	moved, err := service.Save(ctx, edit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fp2, err := service.AuthorizationFingerprint(ctx, target)
+	if err != nil || fp2 == fp1 {
+		t.Fatalf("endpoint move did not change fingerprint: before=%q after=%q err=%v", fp1, fp2, err)
+	}
+
+	// Adding another header name changes AuthorizationFingerprint without leaking values.
+	edit = connectionEdit(moved)
+	edit.Headers = map[string]string{"X-Org": "synthetic-org-secret", "X-Tenant": "synthetic-tenant-secret"}
+	edit.ReplaceHeaders = true
+	if _, err = service.Save(ctx, edit); err != nil {
+		t.Fatal(err)
+	}
+	fp3, err := service.AuthorizationFingerprint(ctx, target)
+	if err != nil || fp3 == fp2 || strings.Contains(fp3, "synthetic") {
+		t.Fatalf("header set change did not update fingerprint cleanly: before=%q after=%q err=%v", fp2, fp3, err)
+	}
+}

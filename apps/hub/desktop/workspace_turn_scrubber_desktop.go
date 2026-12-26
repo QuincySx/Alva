@@ -156,12 +156,12 @@ func (p *NativePage) jumpToTurnScrubberIndex(idx int) {
 }
 
 // buildWorkspaceTurnScrubber renders a minimalist right-edge tick-mark rail
-// (Codex / Alma style) when a conversation has at least two turns. Hovering
+// (Codex / Alma style) when a conversation has at least three turns. Hovering
 // magnifies nearby ticks and reveals a floating turn preview card; clicking or
 // dragging scrubs directly to each turn.
 func (p *NativePage) buildWorkspaceTurnScrubber(c *ui.Context) {
 	s := &p.turnScrubber
-	if len(s.ticks) < 2 {
+	if len(s.ticks) < 3 {
 		return
 	}
 	stageBounds := s.stage.Bounds(c)
@@ -177,7 +177,7 @@ func (p *NativePage) buildWorkspaceTurnScrubber(c *ui.Context) {
 		var railHovered bool
 		// Right-edge vertically centered tick rail, tucked into the conversation
 		// card's right margin gutter so idle ticks never overlap message bubbles.
-		ui.Column(c.Key("turn-scrubber-rail-wrap")).Absolute().Top(0).Bottom(0).Right(-14).
+		ui.Column(c.Key("turn-scrubber-rail-wrap")).Absolute().Top(0).Bottom(0).Right(-18).
 			Justify(ui.Center).AlignItems(ui.End).PassThrough().Children(func() {
 			rail := ui.Box(c.Key("turn-scrubber-rail")).
 				Label("Conversation turn scrubber").
@@ -235,14 +235,18 @@ func (p *NativePage) buildWorkspaceTurnScrubber(c *ui.Context) {
 					cy := turnScrubberTickCenterY(i, step)
 					inView := visLast >= visFirst && anchor.EndRow >= visFirst && anchor.RowIndex <= visLast
 
-					w := float32(10)
-					h := float32(2)
-					col := t.TextMuted.Alpha(.30)
+					w := float32(6)
+					h := float32(1.5)
+					col := t.TextMuted.Alpha(.18)
 					if t.Dark {
-						col = t.TextMuted.Alpha(.36)
+						col = t.TextMuted.Alpha(.24)
 					}
 					if inView {
-						col = t.Text.Alpha(.62)
+						w = 10
+						col = t.Text.Alpha(.48)
+						if t.Dark {
+							col = t.Text.Alpha(.52)
+						}
 					}
 
 					if activeMagnify {

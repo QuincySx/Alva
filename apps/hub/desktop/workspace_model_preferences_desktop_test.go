@@ -143,7 +143,7 @@ func TestWorkspaceSessionModelOptionsSaveCancelConflictClearAndSwitch(t *testing
 	if p.composer.modelPicker.defaults.temperature != "0.3" {
 		t.Fatal("clear did not show model default again")
 	}
-	connectionClick(t, tester, "Model options scope: 模型默认")
+	connectionClick(t, tester, "模型默认")
 	_, defaultScopeVisible := tester.Find("Default model options scope")
 	if p.composer.modelPicker.defaults.scope != "模型默认" || !defaultScopeVisible {
 		t.Fatal("default scope not explicit")

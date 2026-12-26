@@ -92,7 +92,13 @@ func Help(c *ui.Context, label, text string) ui.Element {
 	if strings.TrimSpace(text) == "" {
 		return ui.Element{}
 	}
-	anchor := Icon(c, icon.Warning, IconProps{Small: true, Tone: ToneSecondary, Label: label + "的说明", Key: "help"}).Focusable()
+	pl := pal(c)
+	anchor := Icon(c, icon.Info, IconProps{Small: true, Tone: ToneSecondary, Label: label + "的说明", Key: "help"}).Focusable()
+	if anchor.Hovered() || anchor.FocusVisible() {
+		anchor.TextColor(col(pl.Text))
+	} else {
+		anchor.TextColor(col(pl.Secondary).Alpha(.55))
+	}
 	Tooltip(c, anchor, text)
 	return anchor
 }

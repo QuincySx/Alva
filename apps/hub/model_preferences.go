@@ -31,27 +31,65 @@ func (v ModelOptions) Validate() error {
 }
 func (v ModelOptions) Clone() ModelOptions { v.Generation = v.Generation.Clone(); return v }
 
+func engineSupportsSampling(engineID string) bool {
+	switch engineID {
+	case "claude", "claude-acp", "codex", "codex-acp", "pi", "antigravity", "antigravity-cli":
+		return false
+	default:
+		return true
+	}
+}
+
+func engineSupportsPromptOptions(engineID string) bool {
+	switch engineID {
+	case "codex", "codex-acp", "claude-acp", "pi", "antigravity", "antigravity-cli":
+		return false
+	default:
+		return true
+	}
+}
+
 // ValidateTarget rejects unsupported defaults before a Turn is admitted. The
 // actual registered adapter still verifies its own declared capabilities.
 func (v ModelOptions) ValidateTarget(target Target) error {
 	if err := v.Validate(); err != nil {
 		return err
 	}
-	if (target.EngineID == "claude" || target.EngineID == "claude-acp" || target.EngineID == "codex" || target.EngineID == "codex-acp" || target.EngineID == "pi" || target.EngineID == "antigravity" || target.EngineID == "antigravity-cli") && v.Generation.HasSampling() {
+	if !engineSupportsSampling(target.EngineID) && v.Generation.HasSampling() {
 		return engine.ErrUnsupported
 	}
-	if (target.EngineID == "codex" || target.EngineID == "codex-acp" || target.EngineID == "claude-acp" || target.EngineID == "pi" || target.EngineID == "antigravity" || target.EngineID == "antigravity-cli") && (v.SystemPrompt != "" || v.MaxTurns != 0) {
+	if !engineSupportsPromptOptions(target.EngineID) && (v.SystemPrompt != "" || v.MaxTurns != 0) {
 		return engine.ErrUnsupported
 	}
 	return nil
 }
 
+// ForTarget returns a cloned copy of v with options unsupported by
+// target.EngineID cleared so shared (connection, model) defaults saved for
+// native Alva (such as temperature/max_tokens or prompt/max_turns) never leak
+// into or break external engines like Codex, Claude or Pi. Supported fields
+// (such as ReasoningEffort on external engines, or SystemPrompt/MaxTurns on
+// Claude) are preserved untouched.
+func (v ModelOptions) ForTarget(target Target) ModelOptions {
+	out := v.Clone()
+	if !engineSupportsSampling(target.EngineID) {
+		out.Generation.Temperature = nil
+		out.Generation.MaxTokens = nil
+	}
+	if !engineSupportsPromptOptions(target.EngineID) {
+		out.SystemPrompt = ""
+		out.MaxTurns = 0
+	}
+	return out
+}
+
 type ModelPreference struct {
-	Key             string       `json:"key"`
-	Revision        uint64       `json:"revision"`
-	Favorite        bool         `json:"favorite"`
-	PreferredEngine string       `json:"preferred_engine,omitempty"`
-	Options         ModelOptions `json:"options"`
+	Key             string                  `json:"key"`
+	Revision        uint64                  `json:"revision"`
+	Favorite        bool                    `json:"favorite"`
+	PreferredEngine string                  `json:"preferred_engine,omitempty"`
+	Options         ModelOptions            `json:"options"`
+	EngineOptions   map[string]ModelOptions `json:"engine_options,omitempty"`
 }
 
 func (v ModelPreference) Validate() error {
@@ -59,9 +97,54 @@ func (v ModelPreference) Validate() error {
 	if e != nil || len(x) != sha256.Size || len(v.PreferredEngine) > 64 || strings.ContainsAny(v.PreferredEngine, "\x00\r\n") || !utf8.ValidString(v.PreferredEngine) {
 		return errors.New("invalid model preference identity")
 	}
-	return v.Options.Validate()
+	if err := v.Options.Validate(); err != nil {
+		return err
+	}
+	if len(v.EngineOptions) > 16 {
+		return errors.New("too many per-engine model option overrides")
+	}
+	for engineID, opt := range v.EngineOptions {
+		if engineID == "" || len(engineID) > 64 || strings.ContainsAny(engineID, "\x00\r\n") || !utf8.ValidString(engineID) {
+			return errors.New("invalid engine identity in model preference")
+		}
+		if err := opt.ValidateTarget(Target{EngineID: engineID}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
-func (v ModelPreference) Clone() ModelPreference { v.Options = v.Options.Clone(); return v }
+func (v ModelPreference) Clone() ModelPreference {
+	v.Options = v.Options.Clone()
+	if v.EngineOptions != nil {
+		cp := make(map[string]ModelOptions, len(v.EngineOptions))
+		for k, opt := range v.EngineOptions {
+			cp[k] = opt.Clone()
+		}
+		v.EngineOptions = cp
+	}
+	return v
+}
+
+// EffectiveOptions returns the engine-safe options for target: an explicit
+// EngineOptions entry for target.EngineID when present, otherwise Options
+// filtered through ForTarget(target).
+func (v ModelPreference) EffectiveOptions(target Target) ModelOptions {
+	if target.EngineID != "" {
+		if opt, ok := v.EngineOptions[target.EngineID]; ok {
+			return opt.ForTarget(target)
+		}
+	}
+	return v.Options.ForTarget(target)
+}
+
+// ForTarget returns a cloned preference whose Options are projected to the
+// capability surface of target.EngineID while preserving Favorite and
+// PreferredEngine.
+func (v ModelPreference) ForTarget(target Target) ModelPreference {
+	out := v.Clone()
+	out.Options = out.EffectiveOptions(target)
+	return out
+}
 
 type ModelPreferencesSnapshot struct {
 	Revision uint64            `json:"revision"`

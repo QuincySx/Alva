@@ -153,6 +153,14 @@ func writeComposerDraft(ctx context.Context, tx *sql.Tx, value hub.ComposerDraft
 	return err
 }
 
+func hasSessionClassification(ctx context.Context, tx *sql.Tx) (bool, error) {
+	var count int
+	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM pragma_table_info('hub_sessions') WHERE name='session_kind'`).Scan(&count); err != nil {
+		return false, err
+	}
+	return count > 0, nil
+}
+
 // createSessionTx is the single session-creation policy shared by ordinary
 // CreateSession and the home draft's atomic first-Send identity binding.
 func createSessionTx(ctx context.Context, tx *sql.Tx, title, workspace string, target hub.Target) (hub.Session, error) {
@@ -178,8 +186,18 @@ func createSessionTx(ctx context.Context, tx *sql.Tx, title, workspace string, t
 	if err != nil {
 		return hub.Session{}, err
 	}
-	if _, err = tx.ExecContext(ctx, `INSERT INTO hub_sessions VALUES(?,?,?,?)`, value.ID, value.Status, value.UpdatedAt, data); err != nil {
+	classified, err := hasSessionClassification(ctx, tx)
+	if err != nil {
 		return hub.Session{}, err
+	}
+	if classified {
+		if _, err = tx.ExecContext(ctx, `INSERT INTO hub_sessions(id,status,updated,data,session_kind,owner_module,navigation_scope) VALUES(?,?,?,?,'chat','core','ordinary')`, value.ID, value.Status, value.UpdatedAt, data); err != nil {
+			return hub.Session{}, err
+		}
+	} else {
+		if _, err = tx.ExecContext(ctx, `INSERT INTO hub_sessions(id,status,updated,data) VALUES(?,?,?,?)`, value.ID, value.Status, value.UpdatedAt, data); err != nil {
+			return hub.Session{}, err
+		}
 	}
 	if err = insertBranch(ctx, tx, hub.Branch{ID: branchID, SessionID: id, Target: target}); err != nil {
 		return hub.Session{}, err

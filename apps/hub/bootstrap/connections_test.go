@@ -227,7 +227,11 @@ func TestResolveExternalConnectionEnv(t *testing.T) {
 	})
 
 	for proto, key := range map[string]string{"anthropic": "ANTHROPIC_API_KEY", "gemini": "GEMINI_API_KEY", "openai_responses": "OPENAI_API_KEY"} {
-		c := save(hub.ConnectionUpdate{Name: "No auth " + proto, Protocol: proto, Endpoint: "http://127.0.0.1:11434/v1", Auth: "none", Enabled: true, Models: []hub.ConnectionModel{{ID: "local", Enabled: true}}})
+		ep := "http://127.0.0.1:11434/v1"
+		if proto == "gemini" {
+			ep = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+		}
+		c := save(hub.ConnectionUpdate{Name: "No auth " + proto, Protocol: proto, Endpoint: ep, Auth: "none", Enabled: true, Models: []hub.ConnectionModel{{ID: "local", Enabled: true}}})
 		target := c.Target(c.Models[0])
 		env, secrets, err := resolveExternalConnectionEnv(t.Context(), a.Service.Connections, "pi", engine.Request{Model: target.ModelID, Provider: target.ProviderID, AccountSource: target.AccountSource, BillingRoute: target.BillingRoute})
 		if value, ok := env[key]; err != nil || !ok || value != "" || len(secrets) != 0 {
@@ -394,6 +398,93 @@ func TestResolveExternalConnectionEnv(t *testing.T) {
 			BillingRoute:  gemTarget.BillingRoute,
 		}); err == nil {
 			t.Fatal("expected error when pairing claude with gemini connection")
+		}
+	})
+
+	t.Run("fail closed on custom gemini endpoint, custom headers, extra body, and query endpoints", func(t *testing.T) {
+		customGemini := save(hub.ConnectionUpdate{
+			Name:     "Custom Gemini Proxy",
+			Protocol: "gemini",
+			Endpoint: "https://gemini-proxy.example.com/v1beta/models/{model}:generateContent",
+			Auth:     "api_key",
+			APIKey:   "gem-custom-secret",
+			Enabled:  true,
+			Models:   []hub.ConnectionModel{{ID: "gemini-2.5-pro", Enabled: true}},
+		})
+		gt := customGemini.Target(customGemini.Models[0])
+		if _, _, err := resolveExternalConnectionEnv(t.Context(), a.Service.Connections, "pi", engine.Request{
+			Model:         gt.ModelID,
+			Provider:      gt.ProviderID,
+			AccountSource: gt.AccountSource,
+			BillingRoute:  gt.BillingRoute,
+		}); err == nil || !strings.Contains(err.Error(), "custom Gemini endpoint") {
+			t.Fatalf("pi + custom Gemini endpoint was not rejected: %v", err)
+		}
+
+		headerConn := save(hub.ConnectionUpdate{
+			Name:           "Header OpenAI Proxy",
+			Protocol:       "openai_responses",
+			Endpoint:       "https://proxy.example.com/v1/responses",
+			Auth:           "api_key",
+			APIKey:         "sk-hdr-secret",
+			Headers:        map[string]string{"X-Tenant": "tenant-1"},
+			ReplaceHeaders: true,
+			Enabled:        true,
+			Models:         []hub.ConnectionModel{{ID: "gpt-5-hdr", Enabled: true}},
+		})
+		ht := headerConn.Target(headerConn.Models[0])
+		for _, vendor := range []string{"codex", "pi"} {
+			if _, _, err := resolveExternalConnectionEnv(t.Context(), a.Service.Connections, vendor, engine.Request{
+				Model:         ht.ModelID,
+				Provider:      ht.ProviderID,
+				AccountSource: ht.AccountSource,
+				BillingRoute:  ht.BillingRoute,
+			}); err == nil || !strings.Contains(err.Error(), "custom connection headers") {
+				t.Fatalf("%s + custom headers was not rejected: %v", vendor, err)
+			}
+		}
+
+		extraBodyConn := save(hub.ConnectionUpdate{
+			Name:     "OpenRouter ZDR Proxy",
+			Protocol: "openai_chat",
+			Endpoint: "https://openrouter.ai/api/v1/chat/completions",
+			Auth:     "api_key",
+			APIKey:   "sk-or-zdr",
+			Enabled:  true,
+			ProviderOptions: hub.ProviderOptions{
+				OpenRouter: &hub.OpenRouterOptions{ZeroDataRetention: true},
+			},
+			Models: []hub.ConnectionModel{{ID: "openai/gpt-5", Enabled: true}},
+		})
+		et := extraBodyConn.Target(extraBodyConn.Models[0])
+		if _, _, err := resolveExternalConnectionEnv(t.Context(), a.Service.Connections, "pi", engine.Request{
+			Model:         et.ModelID,
+			Provider:      et.ProviderID,
+			AccountSource: et.AccountSource,
+			BillingRoute:  et.BillingRoute,
+		}); err == nil || !strings.Contains(err.Error(), "custom provider routing options") {
+			t.Fatalf("pi + OpenRouter ExtraBody was not rejected: %v", err)
+		}
+
+		// Verify official Gemini endpoint guard rejects non-official hosts, non-HTTPS, custom ports, and queries.
+		for _, badEP := range []string{
+			"http://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-pro:generateContent",
+			"https://generativelanguage.googleapis.com:8443/v1beta/models/gemini-2.5-pro:generateContent",
+			"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-pro:generateContent?key=abc",
+			"https://evil.example.com/v1beta/models/gemini-2.5-pro:generateContent",
+		} {
+			if isOfficialGeminiEndpoint(badEP) {
+				t.Fatalf("isOfficialGeminiEndpoint(%q) = true, want false", badEP)
+			}
+		}
+		for _, goodEP := range []string{
+			"https://generativelanguage.googleapis.com/v1beta",
+			"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-pro:generateContent",
+			"https://generativelanguage.googleapis.com/v1/models/gemini-2.5-pro:generateContent",
+		} {
+			if !isOfficialGeminiEndpoint(goodEP) {
+				t.Fatalf("isOfficialGeminiEndpoint(%q) = false, want true", goodEP)
+			}
 		}
 	})
 }

@@ -9,47 +9,11 @@ import (
 	"sort"
 	"strings"
 	"unicode/utf8"
-
-	"github.com/QuincySx/Alva/platform/host/workspace"
-	"github.com/QuincySx/Alva/sdk/agent/security"
-	"github.com/QuincySx/Alva/sdk/kernel/abi"
 )
 
 // Valid reports whether path is a canonical, bounded project-relative name.
 func Valid(path string) bool {
 	return path != "" && len(path) <= 4096 && utf8.ValidString(path) && !strings.ContainsAny(path, "\\\x00") && filepath.IsLocal(path) && filepath.ToSlash(filepath.Clean(path)) == path
-}
-
-// Open pins the explicitly supplied canonical directory. The caller closes both
-// the workspace and the root when it finishes its reads.
-func Open(directory string) (*workspace.Workspace, *security.Guard, *os.Root, error) {
-	canonical, err := filepath.EvalSymlinks(directory)
-	if err != nil || canonical != directory {
-		return nil, nil, nil, errors.New("saved workspace must remain a canonical real directory")
-	}
-	observed, err := os.Lstat(directory)
-	if err != nil {
-		return nil, nil, nil, err
-	}
-	w, err := workspace.OpenWorkspace(directory)
-	if err != nil {
-		return nil, nil, nil, err
-	}
-	guard, err := security.NewGuard(directory, nil, w, nil)
-	if err != nil {
-		w.Close()
-		return nil, nil, nil, err
-	}
-	root, err := os.OpenRoot(directory)
-	if err != nil {
-		w.Close()
-		return nil, nil, nil, err
-	}
-	pinned, err := root.Stat(".")
-	if err != nil || !os.SameFile(observed, pinned) {
-		return nil, nil, nil, errors.Join(errors.New("project directory changed while opening"), err, root.Close(), w.Close())
-	}
-	return w, guard, root, nil
 }
 
 // Entry describes metadata observed during traversal.
@@ -68,7 +32,7 @@ type ScanResult struct {
 // Scan reads names and metadata, never file bodies. Every
 // directory read has the remaining node budget, including very wide roots.
 // Folders below start that skip names are listed but not entered.
-func Scan(ctx context.Context, start string, root *os.Root, guard *security.Guard, budget int, skip func(name string) bool) (ScanResult, error) {
+func Scan(ctx context.Context, start string, root *os.Root, check func(context.Context, string) error, budget int, skip func(name string) bool) (ScanResult, error) {
 	var page ScanResult
 	queue := []string{start}
 	for len(queue) > 0 {
@@ -80,11 +44,13 @@ func Scan(ctx context.Context, start string, root *os.Root, guard *security.Guar
 		if !Valid(path) {
 			continue
 		}
-		if _, err := guard.CheckPath(ctx, path, abi.AccessRead); err != nil {
-			if ctx.Err() != nil {
-				return page, ctx.Err()
+		if check != nil {
+			if err := check(ctx, path); err != nil {
+				if ctx.Err() != nil {
+					return page, ctx.Err()
+				}
+				continue
 			}
-			continue
 		}
 		info, err := root.Lstat(filepath.FromSlash(path))
 		if err != nil {

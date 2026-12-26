@@ -316,3 +316,47 @@ func TestBlankQueuedTextIsRefused(t *testing.T) {
 		t.Fatal("a blank edit was accepted")
 	}
 }
+
+func TestPendingRoutePinAndMarkUncertain(t *testing.T) {
+	t.Parallel()
+	s := newStore(t)
+	ctx := t.Context()
+	session, err := s.CreateSession(ctx, "pin", t.TempDir(), target("alva"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	queued, err := s.QueueInput(ctx, session.ID, "hello", hub.PendingQueued)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, ok, err := s.PendingRoutePin(ctx, session.ID, queued.ID); err != nil || ok {
+		t.Fatalf("expected no pin initially, got ok=%v err=%v", ok, err)
+	}
+	if err = s.PinPendingRoute(ctx, session.ID, queued.ID, "route-a", "fp-1"); err != nil {
+		t.Fatal(err)
+	}
+	rk, fp, ok, err := s.PendingRoutePin(ctx, session.ID, queued.ID)
+	if err != nil || !ok || rk != "route-a" || fp != "fp-1" {
+		t.Fatalf("unexpected pin: %q %q ok=%v err=%v", rk, fp, ok, err)
+	}
+	// Cancel deletes pin row as well.
+	if err = s.CancelPendingInput(ctx, session.ID, queued.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, ok, err = s.PendingRoutePin(ctx, session.ID, queued.ID); err != nil || ok {
+		t.Fatalf("expected pin removed on cancel, got ok=%v err=%v", ok, err)
+	}
+
+	// MarkPendingUncertain transitions interjecting -> uncertain.
+	inter, err := s.QueueInput(ctx, session.ID, "steer", hub.PendingInterjecting)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = s.MarkPendingUncertain(ctx, session.ID, inter.ID, "timeout"); err != nil {
+		t.Fatal(err)
+	}
+	items, err := s.PendingInputs(ctx, session.ID)
+	if err != nil || len(items) != 1 || items[0].State != hub.PendingUncertain || items[0].Error != "timeout" {
+		t.Fatalf("unexpected uncertain items: %+v err=%v", items, err)
+	}
+}

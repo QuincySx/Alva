@@ -11,7 +11,7 @@ import (
 	"github.com/QuincySx/Alva/integration/engine"
 )
 
-var errAutomationScoped = errors.New("automations require an ordinary session, not a Team Lead or Worker")
+var errAutomationScoped = errors.New("automations require an ordinary session, not a Team Lead, Worker, or Companion")
 
 func automation(ctx context.Context, q querier, owner, id string) (hub.Automation, error) {
 	a, err := read[hub.Automation](ctx, q, `SELECT data FROM hub_automations WHERE id=? AND session=?`, id, owner)
@@ -39,7 +39,7 @@ func ordinaryAutomationSession(ctx context.Context, tx *sql.Tx, id string) (hub.
 		return s, hub.Branch{}, err
 	}
 	var scoped int
-	if err = tx.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM hub_teams WHERE lead=?)+(SELECT count(*) FROM hub_workers WHERE session=?)`, id, id).Scan(&scoped); err != nil {
+	if err = tx.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM hub_teams WHERE lead=?)+(SELECT count(*) FROM hub_workers WHERE session=?)+(SELECT count(*) FROM hub_companion_conversations WHERE session=?)`, id, id, id).Scan(&scoped); err != nil {
 		return s, hub.Branch{}, err
 	}
 	if scoped != 0 {
@@ -171,6 +171,16 @@ func (s *Store) UpdateAutomation(ctx context.Context, owner, id string, revision
 }
 
 func (s *Store) SetAutomationEnabled(ctx context.Context, owner, id string, revision uint64, enabled, accountAndBillingApproved bool) (providerResult0 hub.Automation, providerResult1 error) {
+	return s.setAutomationEnabled(ctx, owner, id, revision, enabled, accountAndBillingApproved, "", false)
+}
+
+// SetAutomationEnabledWithAuthFingerprint atomically updates enablement and
+// persists the approved connection authorization fingerprint in the same row.
+func (s *Store) SetAutomationEnabledWithAuthFingerprint(ctx context.Context, owner, id string, revision uint64, enabled, accountAndBillingApproved bool, authFP string) (providerResult0 hub.Automation, providerResult1 error) {
+	return s.setAutomationEnabled(ctx, owner, id, revision, enabled, accountAndBillingApproved, authFP, true)
+}
+
+func (s *Store) setAutomationEnabled(ctx context.Context, owner, id string, revision uint64, enabled, accountAndBillingApproved bool, authFP string, setAuthFP bool) (providerResult0 hub.Automation, providerResult1 error) {
 	defer func() {
 		providerResult1 = normalizeStoreError(providerResult1)
 	}()
@@ -207,8 +217,14 @@ func (s *Store) SetAutomationEnabled(ctx context.Context, owner, id string, revi
 			if err != nil {
 				return err
 			}
+			if setAuthFP {
+				a.ApprovedAuthFingerprint = authFP
+			}
 		} else {
 			a.NextRunAt = 0
+			if setAuthFP {
+				a.ApprovedAuthFingerprint = ""
+			}
 		}
 		a.Enabled = enabled
 		a.Revision++

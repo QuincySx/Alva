@@ -50,7 +50,11 @@ func (b *Browser) scanIndex(ctx context.Context, budget int) (Index, error) {
 		return index, err
 	}
 	skip := func(name string) bool { return skippedDirectory(name) != "" }
-	scan, err := projectpath.Scan(ctx, ".", b.root, b.guard, budget, skip)
+	check := func(ctx context.Context, p string) error {
+		_, err := b.guard.CheckRead(ctx, p)
+		return err
+	}
+	scan, err := projectpath.Scan(ctx, ".", b.root, check, budget, skip)
 	if err != nil {
 		return index, err
 	}

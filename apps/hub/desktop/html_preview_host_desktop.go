@@ -74,7 +74,10 @@ var htmlPreviewDocuments = struct {
 	refused atomic.Int64
 }{byPage: make(map[*mygo.Page]htmlPreviewDocument)}
 
-type htmlPreviewDocument struct{ path, html string }
+type htmlPreviewDocument struct {
+	path, html string
+	static     bool
+}
 
 var (
 	htmlPreviewSchemeOnce sync.Once
@@ -83,6 +86,14 @@ var (
 	htmlPreviewRules      *mygo.ContentRules
 	htmlPreviewRulesErr   error
 )
+
+func htmlPreviewCSPForDocument(doc htmlPreviewDocument) string {
+	policy := product.HTMLPreviewCSP
+	if doc.static || doc.html == visualShell || doc.html == visualDarkShell {
+		policy = strings.Replace(policy, "script-src 'unsafe-inline'", "script-src 'none'", 1)
+	}
+	return policy + "; " + product.HTMLPreviewSandbox
+}
 
 func serveHTMLPreview(w http.ResponseWriter, r *http.Request) {
 	page := mygo.CallerPage(r.Context())
@@ -97,11 +108,7 @@ func serveHTMLPreview(w http.ResponseWriter, r *http.Request) {
 	htmlPreviewDocuments.served.Add(1)
 	h := w.Header()
 	h.Set("Content-Type", "text/html; charset=utf-8")
-	policy := product.HTMLPreviewCSP
-	if doc.html == visualShell || doc.html == visualDarkShell {
-		policy = strings.Replace(policy, "script-src 'unsafe-inline'", "script-src 'none'", 1)
-	}
-	h.Set("Content-Security-Policy", policy+"; "+product.HTMLPreviewSandbox)
+	h.Set("Content-Security-Policy", htmlPreviewCSPForDocument(doc))
 	h.Set("Cache-Control", "no-store")
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Referrer-Policy", "no-referrer")
@@ -129,6 +136,16 @@ func prepareHTMLPreview() (*mygo.ContentRules, error) {
 
 // newMyGoHTMLPreviewOpener opens previews as web views of window.
 func newMyGoHTMLPreviewOpener(window *mygo.Window) htmlPreviewOpener {
+	return newMyGoHTMLPreviewOpenerMode(window, false)
+}
+
+// newMyGoStaticHTMLPreviewOpener opens offline plugin HTML previews with
+// script-src 'none' CSP so static previews cannot execute JS.
+func newMyGoStaticHTMLPreviewOpener(window *mygo.Window) htmlPreviewOpener {
+	return newMyGoHTMLPreviewOpenerMode(window, true)
+}
+
+func newMyGoHTMLPreviewOpenerMode(window *mygo.Window, static bool) htmlPreviewOpener {
 	return func(document string) (htmlPreviewPage, error) {
 		if window == nil {
 			return nil, errors.New("没有窗口")
@@ -159,7 +176,7 @@ func newMyGoHTMLPreviewOpener(window *mygo.Window) htmlPreviewOpener {
 		page := view.Page()
 		path := "/" + hex.EncodeToString(token[:]) + "/"
 		htmlPreviewDocuments.Lock()
-		htmlPreviewDocuments.byPage[page] = htmlPreviewDocument{path: path, html: document}
+		htmlPreviewDocuments.byPage[page] = htmlPreviewDocument{path: path, html: document, static: static}
 		htmlPreviewDocuments.Unlock()
 		preview := &mygoHTMLPreview{web: view, page: page}
 		// Untrusted pages already get no permission, window, download or

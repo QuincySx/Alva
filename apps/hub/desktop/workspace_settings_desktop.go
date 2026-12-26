@@ -16,8 +16,8 @@ const (
 	workspaceSettingsNavWidth   float32 = theme.SizeNavigation
 	workspaceSettingsNavCompact float32 = theme.SizeNavigation - theme.Space8
 	workspaceSettingsCompactAt  float32 = 1000
-	workspaceSettingsGeneralMax float32 = 704
-	workspaceSettingsContentMax float32 = 1120
+	workspaceSettingsMax        float32 = 960
+	workspaceSettingsFormWidth  float32 = 720
 )
 
 type workspaceMediaLocation struct {
@@ -415,9 +415,9 @@ func settingsTermsMatch(haystack string, terms []string) bool {
 func (p *NativePage) buildWorkspaceSettings(c *ui.Context) {
 	t := c.Theme()
 	viewport, _ := c.Size()
-	navWidth, padding := workspaceSettingsNavWidth, float32(theme.Space6)
+	navWidth, padY, padX := workspaceSettingsNavWidth, float32(theme.Space6), float32(theme.Space6+theme.Space3)
 	if viewport <= workspaceSettingsCompactAt {
-		navWidth, padding = workspaceSettingsNavCompact, theme.Space4
+		navWidth, padY, padX = workspaceSettingsNavCompact, theme.Space4, theme.Space4
 	}
 	workspaceShell(c).OnShortcut(0, ui.KeyEscape, func() {
 		if p.settingsFind.open || p.connections.mode != "" || p.connections.modelDialog.open || p.settingsForm.editor != nil || p.settingsForm.confirm != nil || p.rules.form.open {
@@ -434,11 +434,10 @@ func (p *NativePage) buildWorkspaceSettings(c *ui.Context) {
 				p.buildWorkspaceSettingsNavigation(c)
 			})
 		})
-		alignment, maxWidth := ui.Center, workspaceSettingsContentMax
-		gap := float32(theme.Space6)
-		if p.pane == "preferences" {
-			alignment = ui.Start
-			maxWidth, gap = workspaceSettingsGeneralMax, theme.Space4
+		gap := float32(theme.Space4 + theme.Space1)
+		maxWidth := workspaceSettingsMax
+		if p.pane != "connections" && p.pane != "developer" {
+			maxWidth = workspaceSettingsFormWidth
 		}
 		ui.Column(c.Key("settings-main-column")).Label("Settings main column").Grow(1).MinWidth(0).FillHeight().Gap(workspaceHeaderGap).Children(func() {
 			mainLeft := workspaceWindowInset + navWidth + workspaceRegionGap
@@ -446,8 +445,8 @@ func (p *NativePage) buildWorkspaceSettings(c *ui.Context) {
 				workspaceControlIconButton(c, "settings-back-workspace", "返回工作台", "chevron-left", "ghost").
 					Label("Back to workspace").AlignSelf(ui.Center).OnClick(func() { p.setPane("") })
 			})
-			workspaceMainSurface(c, "settings-main", "Settings main surface").AlignItems(alignment).Children(func() {
-				ui.Column(c).Label("Settings body").FillWidth().MinWidth(0).MaxWidth(maxWidth).Grow(1).MinHeight(0).Padding(padding).Gap(gap).Children(func() {
+			workspaceMainSurface(c, "settings-main", "Settings main surface").AlignItems(ui.Start).Children(func() {
+				ui.Column(c).Label("Settings body").FillWidth().MinWidth(0).MaxWidth(maxWidth).Grow(1).MinHeight(0).Padding(padY, padX).Gap(gap).Children(func() {
 					if p.playerBusy {
 						ui.Button(c, "暂停本地播放").Label("Pause local video and wait for decoder cleanup").Disabled(p.playerStopping).OnClick(p.stopPlayback)
 					}

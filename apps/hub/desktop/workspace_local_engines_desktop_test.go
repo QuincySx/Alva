@@ -251,7 +251,7 @@ func TestEmptyConnectionManagerShowsLocalAgentsAndKeepsAPIEntry(t *testing.T) {
 	list, listOK := tester.Find("Connection list")
 	local, localOK := tester.Find("Local CLIs")
 	localEntry, localEntryOK := tester.AccessByRole(ui.RoleButton, "Local agent settings")
-	if !bodyOK || !listOK || !localOK || !localEntryOK || localEntry.Current != ui.CurrentPage || list.W != 208 || list.Y+list.H > body.Y+body.H ||
+	if !bodyOK || !listOK || !localOK || !localEntryOK || localEntry.Current != ui.CurrentPage || list.W != 212 || list.Y+list.H > body.Y+body.H ||
 		local.X < list.X+list.W || local.Y != list.Y || localEntry.Bounds.X < list.X || localEntry.Bounds.X+localEntry.Bounds.W > list.X+list.W {
 		t.Fatalf("local management should lead the detail pane: body=%+v list=%+v local=%+v entry=%+v", body, list, local, localEntry)
 	}
@@ -557,6 +557,8 @@ func TestLocalEngineModelsAppearInPickerAndSupportEffort(t *testing.T) {
 	waitWorkspace(t, p, tester, func() bool { return !p.connections.local.busy && p.connections.local.confirm == "" })
 	tester.Frame()
 
+	connectionClick(t, tester, "Add custom model for Codex")
+	tester.Frame()
 	connectionType(t, tester, "Codex models", "gpt-5.4, o3")
 	tester.Frame()
 	connectionClick(t, tester, "Save Codex models")

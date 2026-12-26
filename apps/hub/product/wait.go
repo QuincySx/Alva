@@ -45,6 +45,53 @@ func (s *HubService) waitView(ctx context.Context, id string) (WaitView, hub.Bra
 	if err != nil {
 		return view, b, nil, err
 	}
+	var (
+		t            hub.Turn
+		hasTurn      bool
+		usingAttempt bool
+	)
+	if attemptStore, ok := s.Store.(hub.WaitingAttemptStore); ok {
+		latestTurn, latestAttempt, attemptErr := attemptStore.LatestTurnAttempt(ctx, id)
+		if attemptErr != nil && !errors.Is(attemptErr, hub.ErrNotFound) {
+			return view, b, nil, attemptErr
+		}
+		if attemptErr == nil {
+			waitingAuthority := d.Session.Status == engine.Waiting || latestTurn.Status == engine.Waiting
+			if !waitingAuthority && latestAttempt.BranchID != b.ID && latestAttempt.Wait != nil && latestAttempt.Target.EngineID == "alva" && latestAttempt.NativeSessionID != "" && (d.Session.Status == engine.Interrupted || d.Session.Status == engine.Failed) {
+				if _, exists, recErr := s.Repository.LatestRecord(ctx, id, latestAttempt.NativeSessionID, durable.Namespace, durable.SnapshotType); recErr == nil && exists {
+					if bk, openErr := journal.Open(ctx, s.Repository, id, latestAttempt.NativeSessionID); openErr == nil {
+						if snap, loadErr := bk.Load(ctx); loadErr == nil && snap.State.Status != durable.Idle {
+							waitingAuthority = true
+						}
+					}
+				}
+			}
+			if waitingAuthority {
+				if latestAttempt.BranchID != "" && latestAttempt.BranchID != b.ID {
+					found := false
+					for _, candidate := range d.Branches {
+						if candidate.ID == latestAttempt.BranchID {
+							b = candidate
+							found = true
+							break
+						}
+					}
+					if !found {
+						return view, b, nil, hub.ErrNotFound
+					}
+				}
+				if latestAttempt.Target.EngineID != "" {
+					b.Target = latestAttempt.Target
+				}
+				if latestAttempt.NativeSessionID != "" {
+					b.NativeSessionID = latestAttempt.NativeSessionID
+				}
+				t = latestTurn
+				hasTurn = true
+				usingAttempt = true
+			}
+		}
+	}
 	view.BranchID, view.Status = b.ID, d.Session.Status
 	descriptor, ok := s.Runtime.Descriptor(b.Target.EngineID)
 	// This product controller binds the supplied Alva journal. Another engine's
@@ -55,11 +102,14 @@ func (s *HubService) waitView(ctx context.Context, id string) (WaitView, hub.Bra
 		return view, b, nil, err
 	}
 	view.Enabled = settings.DurableWaits
-	t, err := s.Store.BranchTurn(ctx, id, b.ID)
-	if err != nil && !errors.Is(err, hub.ErrNotFound) {
-		return view, b, nil, err
+	if !usingAttempt {
+		t, err = s.Store.BranchTurn(ctx, id, b.ID)
+		if err != nil && !errors.Is(err, hub.ErrNotFound) {
+			return view, b, nil, err
+		}
+		hasTurn = err == nil
 	}
-	if err == nil {
+	if hasTurn {
 		view.TurnID = t.ID
 	}
 	view.Snapshot.State = durable.State{Version: 1, Status: durable.Idle}

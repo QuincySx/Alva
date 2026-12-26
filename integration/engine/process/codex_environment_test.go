@@ -98,7 +98,7 @@ func TestCodexNativeEnvironmentReachesOwnedChildAndProtectsBothSinks(t *testing.
 		t.Run(fmt.Sprint(selected), func(t *testing.T) {
 			a, dir := codexAppServerFixture(t, "environment")
 			a.nativeEnvironment = func() []string {
-				return []string{"HOME=/fixture/native-home", "USERPROFILE=/fixture/userprofile", "XDG_CONFIG_HOME=/fixture/xdg", "MISE_DATA_DIR=/fixture/mise", "PATH=/fixture/native-bin", "CODEX_HOME=/fixture/unselected-profile", "NO_PROXY=corp.internal,localhost", "no_proxy= lower.internal,localhost ", "INHERITED_TEST_TOKEN=native-env-secret-ABCD"}
+				return []string{"HOME=/fixture/native-home", "USERPROFILE=/fixture/userprofile", "XDG_CONFIG_HOME=/fixture/xdg", "MISE_DATA_DIR=/fixture/mise", "PATH=/fixture/native-bin", "CODEX_HOME=/fixture/unselected-profile", "NO_PROXY=corp.internal,localhost", "no_proxy= lower.internal,localhost ", "AMBIENT_SECRET_TOKEN=must-never-inherit"}
 			}
 			if selected {
 				var err error
@@ -112,6 +112,14 @@ func TestCodexNativeEnvironmentReachesOwnedChildAndProtectsBothSinks(t *testing.
 				expected = filepath.Join(a.config.StateDirectory, "home", "codex")
 			}
 			a.config.Env["PATH"], a.config.Env["ALVA_EXPECTED_CODEX_HOME"] = "/fixture/override-bin", expected
+			a.config.Env["EXPLICIT_TEST_TOKEN"] = "native-env-secret-ABCD"
+			composed, err := a.codexEnvironment()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, leaked := composed["AMBIENT_SECRET_TOKEN"]; leaked {
+				t.Fatal("ambient secret leaked through codex native env allowlist")
+			}
 			var observed []engine.Event
 			var owner *codexRun
 			if err := a.Execute(t.Context(), engine.Request{OwnerID: "owner", Workspace: t.TempDir(), Prompt: "controlled environment fixture"}, func(event engine.Event) error {

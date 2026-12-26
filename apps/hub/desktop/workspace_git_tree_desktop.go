@@ -88,7 +88,7 @@ func (p *NativePage) openWorkspaceGitTreeFile(key string, pin bool) {
 func (p *NativePage) buildWorkspaceGitTree(c *ui.Context) {
 	s, t := &p.git, &p.git.tree
 	clear := func() { t.query = "" }
-	ui.Row(c.Key("git-tree-search")).FillWidth().Shrink(0).Padding(theme.Space2).Children(func() {
+	ui.Row(c.Key("git-tree-search")).FillWidth().Shrink(0).Padding(8, 8, 6, 8).Children(func() {
 		box := ui.Column(c.Key("git-query-box")).Grow(1).MinWidth(0)
 		const fullSearchWidth = 4*theme.FontSizeBody + theme.IconSmall + 3*theme.Space2
 		fullSearch := box.Bounds().W >= fullSearchWidth
@@ -231,9 +231,9 @@ func workspaceGitLineLabels(stats *hub.GitLineStats) (string, string) {
 func workspaceGitLineStats(c *ui.Context, stats *hub.GitLineStats) {
 	added, removed := workspaceGitLineLabels(stats)
 	kit.Text(c, added, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSuccess, SingleLine: true, Key: "insertions"}).
-		Shrink(0).Label(fmt.Sprintf("新增 %d 行", stats.Added))
+		FontFeatures("tnum").Shrink(0).Label(fmt.Sprintf("新增 %d 行", stats.Added))
 	kit.Text(c, removed, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneDanger, SingleLine: true, Key: "deletions"}).
-		Shrink(0).Label(fmt.Sprintf("删除 %d 行", stats.Removed))
+		FontFeatures("tnum").Shrink(0).Label(fmt.Sprintf("删除 %d 行", stats.Removed))
 }
 
 func (p *NativePage) buildWorkspaceGitTreeFileRow(c *ui.Context, file hub.GitChangedFile, focused bool, width float32) ui.Element {

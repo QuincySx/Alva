@@ -61,6 +61,9 @@ type ServiceStore interface {
 
 // RemoteCommands exposes the optional command journal for embedded sharing.
 func (s *HubService) RemoteCommands() hub.RemoteCommandStore {
+	if s.remoteCommands != nil {
+		return s.remoteCommands
+	}
 	store, _ := s.Store.(hub.RemoteCommandStore)
 	return store
 }
@@ -88,9 +91,13 @@ type HubService struct {
 	Goals               *GoalsService
 	Companions          *CompanionService
 	WorkspaceViews      *WorkspaceViewsService
+	Plugins             *PluginsService
+	ArtifactFeedback    ArtifactFeedbackDriver
+	remoteCommands      hub.RemoteCommandStore
 	DeveloperWorkspaces *DeveloperWorkspacesService
 	ConversationTabs    *ConversationTabsService
 	Teams               *TeamCoordinator
+	Delegation          *DelegationSupervisor
 	Automations         *AutomationCoordinator
 	Worktrees           *worktree.Manager
 	Shells              *shell.Sessions
@@ -123,12 +130,24 @@ type HubService struct {
 	Conversations *ConversationService
 	Turns         *TurnService
 	Changes       *TurnChangesService
-	// mu serializes admission and source preparation; draftMu protects only the
-	// small published draft lists so observers never wait for disk/admission I/O.
+	// mu serializes global/configuration mutations; sessionMu shards per-session
+	// admission and upload preparation across 64 stripes so independent sessions
+	// do not serialize behind one global lock; draftMu protects only the small
+	// published draft lists so observers never wait for disk/admission I/O.
 	mu                  sync.Mutex
+	sessionMu           [64]sync.Mutex
 	draftMu             sync.RWMutex
 	attachments         map[string][]DraftAttachment
 	workspaceReferences map[string][]DraftWorkspaceReference
+}
+
+func (s *HubService) sessionLock(id string) *sync.Mutex {
+	var h uint32 = 2166136261
+	for i := 0; i < len(id); i++ {
+		h ^= uint32(id[i])
+		h *= 16777619
+	}
+	return &s.sessionMu[h%uint32(len(s.sessionMu))]
 }
 
 // PendingApprovals derives native ownership from committed product routing.
@@ -228,6 +247,9 @@ type HubServiceDependencies struct {
 	Goals               *GoalsService
 	Companions          *CompanionService
 	WorkspaceViews      *WorkspaceViewsService
+	Plugins             *PluginsService
+	ArtifactFeedback    ArtifactFeedbackDriver
+	RemoteCommands      hub.RemoteCommandStore
 	ValidateWaitRecipe  func(context.Context, hub.Branch, hub.Settings) error
 	Approvals           *host.ApprovalBroker
 	Questions           *host.QuestionBroker
@@ -271,7 +293,7 @@ func NewHubServiceWithDependencies(deps HubServiceDependencies) (*HubService, er
 	store, runtime := deps.Store, deps.Runtime
 	service := &HubService{Store: store, Runtime: runtime, Repository: deps.Repository, DefaultTarget: deps.DefaultTarget, LaunchEngine: deps.LaunchEngine, Targets: targets, DataDirectory: dir, Demo: deps.Demo, Context: NewContextService(), attachments: make(map[string][]DraftAttachment),
 		ValidateWaitRecipe: deps.ValidateWaitRecipe, Approvals: deps.Approvals, Questions: deps.Questions, Gateway: deps.Gateway, Developer: deps.Developer, Preferences: deps.Preferences, ComposerDrafts: deps.ComposerDrafts,
-		Documents: deps.Documents, Connections: deps.Connections, LocalEngines: deps.LocalEngines, WorkspaceFeatures: deps.WorkspaceFeatures, Goals: deps.Goals, Companions: deps.Companions, WorkspaceViews: deps.WorkspaceViews,
+		Documents: deps.Documents, Connections: deps.Connections, LocalEngines: deps.LocalEngines, WorkspaceFeatures: deps.WorkspaceFeatures, Goals: deps.Goals, Companions: deps.Companions, WorkspaceViews: deps.WorkspaceViews, Plugins: deps.Plugins, ArtifactFeedback: deps.ArtifactFeedback, remoteCommands: deps.RemoteCommands,
 		DeveloperWorkspaces: deps.DeveloperWorkspaces, ConversationTabs: deps.ConversationTabs, Worktrees: deps.Worktrees, Shells: deps.Shells, GitReview: deps.GitReview, Transcripts: deps.Transcripts, Search: deps.Search, Changes: deps.Changes}
 	service.Conversations = &ConversationService{service: service}
 	service.Turns = &TurnService{service: service}
@@ -282,6 +304,13 @@ func NewHubServiceWithDependencies(deps HubServiceDependencies) (*HubService, er
 	}
 	if teams, ok := store.(hub.TeamStore); ok {
 		service.Teams = NewTeamCoordinator(teams, runtime)
+		service.Delegation = NewDelegationSupervisor(service)
+		service.Teams.verifyTaskAuth = service.verifyWorkerHeadAuth
+		service.Teams.enqueuePinned = service.EnqueueWorkerWithAuthPin
+		service.Teams.onWorkerExit = func(lead, _, worker string, _ error) {
+			service.Delegation.NotifyWorkerUpdate(lead, worker, "worker_settled:"+worker)
+		}
+		service.Teams.onClose = service.Delegation.Close
 	}
 	if schedules, ok := store.(hub.AutomationStore); ok {
 		service.Automations = newAutomationCoordinator(service, schedules)
@@ -296,11 +325,18 @@ func NewHubServiceWithDependencies(deps HubServiceDependencies) (*HubService, er
 			settings.InstallMCPConnector(deps.MCPConnector)
 		}
 	}
-	// A finished Turn releases its session to the next queued input.
-	// Install only after every fallible constructor step succeeds so a failed
-	// build never mutates runtime.
-	runtime.SetExitObserver(service.dispatchAfterExit)
+	// A finished Turn releases its session to the next queued input and notifies
+	// DelegationSupervisor for opt-in Lead auto-wakes. Install only after every
+	// fallible constructor step succeeds so a failed build never mutates runtime.
+	runtime.SetExitObserver(service.onSessionExit)
 	return service, nil
+}
+
+func (s *HubService) onSessionExit(exit hub.ExecutionExit) {
+	s.dispatchAfterExit(exit)
+	if s.Delegation != nil {
+		s.Delegation.HandleSessionExit(exit)
+	}
 }
 
 func (s *HubService) Create(ctx context.Context, title, workspace string) (hub.Session, error) {
@@ -362,9 +398,14 @@ func (s *HubService) admitTurn(ctx, owner context.Context, id, prompt string, se
 // before a Turn (edit, regenerate), queueID names the queued input this
 // admission dispatches.
 func (s *HubService) admitWith(ctx, owner context.Context, id, prompt string, selections []ComposerPreparation, references []DraftReferenceSelection, inputFiles []engine.InputFile, userText, origin string, line *hub.LineFork, queueID string) (TurnStart, error) {
+	return s.admitWithExpectedBinding(ctx, owner, id, prompt, selections, references, inputFiles, userText, origin, line, queueID, "", "")
+}
+
+func (s *HubService) admitWithExpectedBinding(ctx, owner context.Context, id, prompt string, selections []ComposerPreparation, references []DraftReferenceSelection, inputFiles []engine.InputFile, userText, origin string, line *hub.LineFork, queueID, expectedBranchID, expectedLineID string) (TurnStart, error) {
 	var start TurnStart
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	lock := s.sessionLock(id)
+	lock.Lock()
+	defer lock.Unlock()
 	if s.Companions != nil {
 		binding, err := s.Companions.Session(ctx, id)
 		if err != nil && !errors.Is(err, hub.ErrNotFound) {
@@ -378,9 +419,12 @@ func (s *HubService) admitWith(ctx, owner context.Context, id, prompt string, se
 			if readOnly {
 				return start, hub.ErrCompanionDisabled
 			}
-		}
-		if err == nil && binding.GroupID != "" {
-			return start, errors.New("send from the companion group; this member session is for execution review, approvals and original-Turn continuation")
+			if binding.GroupID != "" {
+				return start, errors.New("send from the companion group; this member session is for execution review, approvals and original-Turn continuation")
+			}
+			if origin != hub.TurnOriginContinue {
+				return start, errors.New("send from the companion; direct session admission bypasses companion profile, skill and permission enforcement")
+			}
 		}
 	}
 	var err error
@@ -402,6 +446,12 @@ func (s *HubService) admitWith(ctx, owner context.Context, id, prompt string, se
 	detail, err := s.Store.Detail(ctx, id)
 	if err != nil {
 		return start, err
+	}
+	if expectedBranchID != "" && detail.Session.ActiveBranchID != expectedBranchID {
+		return start, errors.New("session branch changed before admission")
+	}
+	if expectedLineID != "" && detail.Session.ActiveLineID != expectedLineID {
+		return start, errors.New("session line changed before admission")
 	}
 	branch, err := ActiveBranch(detail)
 	if err != nil {
@@ -447,6 +497,9 @@ func (s *HubService) admitWith(ctx, owner context.Context, id, prompt string, se
 	}
 	if err != nil {
 		return TurnStart{}, err
+	}
+	if s.Delegation != nil && origin == "" && !isAutoWakeContext(ctx) {
+		s.Delegation.ResetUserTurnBudget(id)
 	}
 	s.consumeDraftReferences(id, references)
 	return start, nil
@@ -605,8 +658,9 @@ func (s *HubService) UploadReader(ctx context.Context, id, name string, source i
 	if branch.Target.EngineID != "alva" {
 		return result, errors.New("native artifact reference tools are currently available only on Alva branches")
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	lock := s.sessionLock(id)
+	lock.Lock()
+	defer lock.Unlock()
 	count, total := s.draftReferenceBudgetLocked(id)
 	if count >= maxDraftReferenceCount {
 		return result, errors.New("shared session staging allows at most 8 files or project references")

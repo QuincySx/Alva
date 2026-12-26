@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 	"unicode/utf8"
@@ -33,7 +34,19 @@ type Store struct {
 	lock *private.Lock
 	// messagesPurged records that no soft-deleted session still has message
 	// index rows; a delete that leaves some behind clears it again.
-	messagesPurged atomic.Bool
+	messagesPurged        atomic.Bool
+	skipInlineSearchIndex atomic.Bool
+	// runnableMu guards volatile in-process runnable worker reservations so
+	// unresumed enqueue-only workers never starve other workers' path claims.
+	runnableMu    sync.Mutex
+	runnableHeads map[string]workerRunnableLease
+}
+
+// SetInlineMessageIndexEnabled toggles synchronous FTS5 index writes inside
+// product.sqlite transactions. Bootstrap disables them when the dedicated
+// rebuildable search/index.sqlite projection is mounted.
+func (s *Store) SetInlineMessageIndexEnabled(enabled bool) {
+	s.skipInlineSearchIndex.Store(!enabled)
 }
 
 func Open(ctx context.Context, dir string) (*Store, error) {
@@ -111,7 +124,17 @@ func body(value any) ([]byte, error) {
 	}
 	return data, nil
 }
+type skipInlineSearchIndexKey struct{}
+
+func inlineSearchIndexSkipped(ctx context.Context) bool {
+	v, _ := ctx.Value(skipInlineSearchIndexKey{}).(bool)
+	return v
+}
+
 func (s *Store) transaction(ctx context.Context, fn func(*sql.Tx) error) error {
+	if s.skipInlineSearchIndex.Load() {
+		ctx = context.WithValue(ctx, skipInlineSearchIndexKey{}, true)
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -121,6 +144,18 @@ func (s *Store) transaction(ctx context.Context, fn func(*sql.Tx) error) error {
 		return err
 	}
 	return tx.Commit()
+}
+func (s *Store) readTransaction(ctx context.Context, fn func(*sql.Tx) error) error {
+	db := s.list
+	if db == nil {
+		db = s.db
+	}
+	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	return fn(tx)
 }
 func writeSession(ctx context.Context, tx *sql.Tx, value hub.Session) error {
 	data, err := body(value)
@@ -256,7 +291,7 @@ func (s *Store) Detail(ctx context.Context, id string) (providerResult0 hub.Deta
 		providerResult1 = normalizeStoreError(providerResult1)
 	}()
 	var result hub.Detail
-	err := s.transaction(ctx, func(tx *sql.Tx) error { var err error; result, err = detail(ctx, tx, id); return err })
+	err := s.readTransaction(ctx, func(tx *sql.Tx) error { var err error; result, err = detail(ctx, tx, id); return err })
 	return result, err
 }
 
@@ -264,7 +299,7 @@ func (s *Store) Detail(ctx context.Context, id string) (providerResult0 hub.Deta
 // soft-deleted session. Product entries use Detail, which answers NotFound.
 func (s *Store) DetailIncludingDeleted(ctx context.Context, id string) (result hub.Detail, err error) {
 	defer func() { err = normalizeStoreError(err) }()
-	err = s.transaction(ctx, func(tx *sql.Tx) error { var e error; result, e = detailOf(ctx, tx, id, rawSessionQuery); return e })
+	err = s.readTransaction(ctx, func(tx *sql.Tx) error { var e error; result, e = detailOf(ctx, tx, id, rawSessionQuery); return e })
 	return result, err
 }
 
@@ -674,10 +709,19 @@ func beginComposerTurnAs(ctx context.Context, tx *sql.Tx, id string, input hub.C
 		if err != nil {
 			return err
 		}
-		if err = indexInserted(ctx, tx, inserted, id, turn.ID, hub.MessageRoleUser, userText, at); err != nil {
-			return err
+		if !inlineSearchIndexSkipped(ctx) {
+			if classified, classErr := hasSessionClassification(ctx, tx); classErr != nil {
+				return classErr
+			} else if classified {
+				if err = indexInserted(ctx, tx, inserted, id, turn.ID, hub.MessageRoleUser, userText, at); err != nil {
+					return err
+				}
+			}
 		}
 		if err = saveHandoff(ctx, tx, id, turn.ID, attempt.ID, h); err != nil {
+			return err
+		}
+		if err = recordCompanionKnowledgeDeliveryTx(ctx, tx, id, turn.ID, prompt, at); err != nil {
 			return err
 		}
 		if usedIndex {
@@ -719,14 +763,33 @@ func (s *Store) BeginComposerTurn(ctx context.Context, id, expectedBranch string
 				return errors.New("product routing changed before Turn admission; draft references were not sent")
 			}
 		}
-		var worker int
-		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM hub_workers WHERE session=?`, id).Scan(&worker); err != nil {
+		classified, err := hasSessionClassification(ctx, tx)
+		if err != nil {
 			return err
 		}
-		if worker != 0 {
-			return errors.New("Worker session must consume its durable task queue, not bypass it with a plain Turn")
+		if classified {
+			var sessionKind, ownerModule string
+			if err := tx.QueryRowContext(ctx, `SELECT session_kind, owner_module FROM hub_sessions WHERE id=?`, id).Scan(&sessionKind, &ownerModule); err != nil {
+				if errors.Is(err, sql.ErrNoRows) {
+					return hub.ErrNotFound
+				}
+				return err
+			}
+			if sessionKind == "worker" || ownerModule == "team" {
+				return errors.New("Worker session must consume its durable task queue, not bypass it with a plain Turn")
+			}
+			if ownerModule != "core" && ownerModule != "companions" {
+				return errors.New("session is owned by an external module and cannot accept plain Turns directly")
+			}
+		} else {
+			var worker int
+			if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM hub_workers WHERE session=?`, id).Scan(&worker); err != nil {
+				return err
+			}
+			if worker != 0 {
+				return errors.New("Worker session must consume its durable task queue, not bypass it with a plain Turn")
+			}
 		}
-		var err error
 		claim, err = beginComposerTurn(ctx, tx, id, input)
 		return err
 	})
@@ -859,14 +922,19 @@ func (s *Store) Record(ctx context.Context, attemptID string, event engine.Event
 		}
 		// A final assistant message and an interjection receipt are committed
 		// message text: index them in this same transaction.
-		switch event.Kind {
-		case engine.Message:
-			err = indexInserted(ctx, tx, inserted, attempt.SessionID, attempt.TurnID, hub.MessageRoleAssistant, event.Text, entry.Time)
-		case engine.InputDelivered:
-			err = indexInserted(ctx, tx, inserted, attempt.SessionID, attempt.TurnID, hub.MessageRoleUser, event.Text, entry.Time)
-		}
-		if err != nil {
-			return err
+		if !s.skipInlineSearchIndex.Load() && (event.Kind == engine.Message || event.Kind == engine.InputDelivered) {
+			if classified, classErr := hasSessionClassification(ctx, tx); classErr != nil {
+				return classErr
+			} else if classified {
+				if event.Kind == engine.Message {
+					err = indexInserted(ctx, tx, inserted, attempt.SessionID, attempt.TurnID, hub.MessageRoleAssistant, event.Text, entry.Time)
+				} else {
+					err = indexInserted(ctx, tx, inserted, attempt.SessionID, attempt.TurnID, hub.MessageRoleUser, event.Text, entry.Time)
+				}
+				if err != nil {
+					return err
+				}
+			}
 		}
 		if deltas := mergedDeltaKind(event); deltas != "" {
 			seq, err := inserted.LastInsertId()
@@ -980,21 +1048,27 @@ func (s *Store) History(ctx context.Context, id string, after uint64, limit int)
 	if limit < 1 || limit > 128 {
 		return nil, errors.New("history page must be 1..128")
 	}
-	session, err := read[hub.Session](ctx, s.db, liveSessionQuery, id)
-	if err != nil {
-		return nil, err
-	}
-	if line, ok, lineErr := activeLineOf(ctx, s.db, session); lineErr != nil {
-		return nil, lineErr
-	} else if ok {
-		return s.historySegments(ctx, id, line, after, 0, limit, false)
-	}
-	rows, err := s.db.QueryContext(ctx, `SELECT e.seq,e.data,COALESCE(t.seq,0) FROM hub_events e LEFT JOIN hub_turns t ON t.id=e.turn WHERE e.session=? AND e.seq>? ORDER BY e.seq LIMIT ?`, id, after, limit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	return historyRows(rows)
+	var result []hub.HistoryEntry
+	err := s.readTransaction(ctx, func(tx *sql.Tx) error {
+		session, err := read[hub.Session](ctx, tx, liveSessionQuery, id)
+		if err != nil {
+			return err
+		}
+		if line, ok, lineErr := activeLineOf(ctx, tx, session); lineErr != nil {
+			return lineErr
+		} else if ok {
+			result, err = historySegments(ctx, tx, id, line, after, 0, limit, false)
+			return err
+		}
+		rows, err := tx.QueryContext(ctx, `SELECT e.seq,e.data,COALESCE(t.seq,0) FROM hub_events e LEFT JOIN hub_turns t ON t.id=e.turn WHERE e.session=? AND e.seq>? ORDER BY e.seq LIMIT ?`, id, after, limit)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		result, err = historyRows(rows)
+		return err
+	})
+	return result, err
 }
 
 // historyRows decodes history pages. TurnSequence comes from the joined Turn
@@ -1024,36 +1098,41 @@ func (s *Store) HistoryBefore(ctx context.Context, id string, before uint64, lim
 	if limit < 1 || limit > 128 {
 		return nil, errors.New("history page must be 1..128")
 	}
-	session, err := read[hub.Session](ctx, s.db, liveSessionQuery, id)
-	if err != nil {
-		return nil, err
-	}
-	if line, ok, lineErr := activeLineOf(ctx, s.db, session); lineErr != nil {
-		return nil, lineErr
-	} else if ok {
-		return s.historySegments(ctx, id, line, 0, before, limit, true)
-	}
-	query := `SELECT e.seq,e.data,COALESCE(t.seq,0) FROM hub_events e LEFT JOIN hub_turns t ON t.id=e.turn WHERE e.session=?`
-	args := []any{id}
-	if before != 0 {
-		query += ` AND e.seq<?`
-		args = append(args, before)
-	}
-	query += ` ORDER BY e.seq DESC LIMIT ?`
-	args = append(args, limit)
-	rows, err := s.db.QueryContext(ctx, query, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	result, err := historyRows(rows)
-	if err != nil {
-		return nil, err
-	}
-	for i, j := 0, len(result)-1; i < j; i, j = i+1, j-1 {
-		result[i], result[j] = result[j], result[i]
-	}
-	return result, nil
+	var result []hub.HistoryEntry
+	err := s.readTransaction(ctx, func(tx *sql.Tx) error {
+		session, err := read[hub.Session](ctx, tx, liveSessionQuery, id)
+		if err != nil {
+			return err
+		}
+		if line, ok, lineErr := activeLineOf(ctx, tx, session); lineErr != nil {
+			return lineErr
+		} else if ok {
+			result, err = historySegments(ctx, tx, id, line, 0, before, limit, true)
+			return err
+		}
+		query := `SELECT e.seq,e.data,COALESCE(t.seq,0) FROM hub_events e LEFT JOIN hub_turns t ON t.id=e.turn WHERE e.session=?`
+		args := []any{id}
+		if before != 0 {
+			query += ` AND e.seq<?`
+			args = append(args, before)
+		}
+		query += ` ORDER BY e.seq DESC LIMIT ?`
+		args = append(args, limit)
+		rows, err := tx.QueryContext(ctx, query, args...)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		result, err = historyRows(rows)
+		if err != nil {
+			return err
+		}
+		for i, j := 0, len(result)-1; i < j; i, j = i+1, j-1 {
+			result[i], result[j] = result[j], result[i]
+		}
+		return nil
+	})
+	return result, err
 }
 
 // BindNative records an already-created, owner-scoped empty native session for

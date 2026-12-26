@@ -101,7 +101,7 @@ func TestAppearanceShadows(t *testing.T) {
 	}{
 		{"light popup", Light.Popup, Shadow{Y: 8, Blur: 30, Spread: -6, Color: Color{0x20, 0x26, 0x35, 0x1A}}},
 		{"dark popup", Dark.Popup, Shadow{Y: 8, Blur: 30, Spread: -6, Color: Color{A: 0x66}}},
-		{"light composer", Light.Composer, Shadow{Y: 4, Blur: 18, Spread: -4, Color: Color{0x39, 0x41, 0x99, 0x21}}},
+		{"light composer", Light.Composer, Shadow{Y: 2, Blur: 10, Spread: -2, Color: Color{0x0F, 0x17, 0x2A, 0x0F}}},
 		{"dark composer", Dark.Composer, Shadow{Y: 4, Blur: 20, Spread: -4, Color: Color{A: 0x48}}},
 	} {
 		if tc.got != tc.want {

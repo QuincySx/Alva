@@ -32,9 +32,8 @@ func TestWorkspaceWelcomeAndSendFollowTheme(t *testing.T) {
 				}
 			}
 			checkFill("Session navigation", theme.UI(palette.Sidebar))
-			checkFill("Welcome brand", theme.UI(palette.Brand))
 			checkFill("Task composer", card)
-			checkFill("Add attachments", theme.UI(palette.AccentSoft))
+			checkFill("Add attachments", card)
 			// MyGo paints disabled controls at half opacity over the composer.
 			checkFill("Send", theme.UI(palette.AccentSoft).Alpha(.5).Over(card))
 

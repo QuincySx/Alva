@@ -27,6 +27,66 @@ type activeRun struct {
 
 var ErrSessionNotRunning = errors.New("Hub session is not running")
 var ErrSessionBusy = errors.New("Hub session already running")
+var ErrRuntimeCapacity = errors.New("Hub execution budget exhausted (64 admitted runs)")
+
+// AdmissionRequest describes the scheduling dimensions of one engine attempt.
+type AdmissionRequest struct {
+	ConnectionID string
+	EngineID     string
+	Background   bool
+	NonBlocking  bool
+}
+
+// AdmissionController bounds concurrent engine runs across connections, CLI
+// engines, and interactive vs background reserves. AcquireAdmission returns an
+// idempotent release function that MUST be called when the attempt exits.
+type AdmissionController interface {
+	AcquireAdmission(ctx context.Context, req AdmissionRequest) (release func(), err error)
+}
+
+type admissionContextKey int
+
+const (
+	admissionBackgroundKey admissionContextKey = iota + 1
+	admissionNonBlockingKey
+)
+
+// WithBackgroundAdmission marks ctx as a background workload (Worker / Automation)
+// subject to interactive slot reservation when an AdmissionController is wired.
+func WithBackgroundAdmission(ctx context.Context) context.Context {
+	return context.WithValue(ctx, admissionBackgroundKey, true)
+}
+
+// IsBackgroundAdmission reports whether ctx carries a background admission mark.
+func IsBackgroundAdmission(ctx context.Context) bool {
+	if ctx == nil {
+		return false
+	}
+	v, _ := ctx.Value(admissionBackgroundKey).(bool)
+	return v
+}
+
+// WithNonBlockingAdmission marks ctx to fail immediately with ErrRuntimeCapacity
+// when AdmissionController slots are saturated instead of queueing in FIFO order.
+func WithNonBlockingAdmission(ctx context.Context) context.Context {
+	return context.WithValue(ctx, admissionNonBlockingKey, true)
+}
+
+// IsNonBlockingAdmission reports whether ctx forbids queueing on saturated slots.
+func IsNonBlockingAdmission(ctx context.Context) bool {
+	if ctx == nil {
+		return false
+	}
+	v, _ := ctx.Value(admissionNonBlockingKey).(bool)
+	return v
+}
+
+// WithAdmissionScheduler configures an optional AdmissionController on Runtime.
+func WithAdmissionScheduler(scheduler AdmissionController) RuntimeOption {
+	return func(r *Runtime) {
+		r.scheduler = scheduler
+	}
+}
 
 type Runtime struct {
 	store         ExecutionStore
@@ -39,6 +99,7 @@ type Runtime struct {
 	workspaces    *workspaceRegistry
 	actions       map[*workspaceAction]struct{}
 	resolver      RouteResolver
+	scheduler     AdmissionController
 	stuck         map[string]bool // sessions whose Turn could not be finished
 	redact        func(string) string
 	exit          func(ExecutionExit)
@@ -88,6 +149,15 @@ func (r *Runtime) redactor(text string) string {
 func (r *Runtime) SetRouteResolver(resolver RouteResolver) {
 	r.mu.Lock()
 	r.resolver = resolver
+	r.mu.Unlock()
+}
+
+// SetAdmissionScheduler installs the optional AdmissionController that bounds
+// concurrent attempts per connection, per CLI engine, and interactive reserve.
+// Passing nil restores unrestricted admission (up to the 64-run hard cap).
+func (r *Runtime) SetAdmissionScheduler(scheduler AdmissionController) {
+	r.mu.Lock()
+	r.scheduler = scheduler
 	r.mu.Unlock()
 }
 
@@ -356,7 +426,7 @@ func (r *Runtime) startOwned(owner context.Context, sessionID string, admit func
 	if len(r.active) >= 64 {
 		r.mu.Unlock()
 		cancel()
-		return "", "", nil, errors.New("Hub execution budget exhausted (64 admitted runs)")
+		return "", "", nil, ErrRuntimeCapacity
 	}
 	active := &activeRun{cancel: cancel, done: make(chan error, 1), exited: make(chan struct{})}
 	r.active[sessionID] = active
@@ -823,95 +893,120 @@ func (r *Runtime) attempt(ctx context.Context, active *activeRun, claim *Claim) 
 		// branch. That would lose its context and overwrite native authority.
 		executeErr = fmt.Errorf("%w: this engine cannot resume the retained native branch", engine.ErrUnsupported)
 	} else {
-		release, uncontended, admissionErr := r.workspaces.acquireObserved(ctx, claim.Session.Workspace, !target.Capabilities().ToolControl)
-		if admissionErr != nil {
-			executeErr = admissionErr
+		r.mu.Lock()
+		scheduler := r.scheduler
+		r.mu.Unlock()
+		var releaseAdmission func()
+		var admissionSchedulerErr error
+		if scheduler != nil {
+			connID, _ := ConnectionAccountID(claim.Attempt.Target.AccountSource)
+			req := AdmissionRequest{
+				ConnectionID: connID,
+				EngineID:     claim.Attempt.Target.EngineID,
+				Background:   claim.Turn.AutomationID != "" || IsBackgroundAdmission(ctx),
+				NonBlocking:  IsNonBlockingAdmission(ctx),
+			}
+			releaseAdmission, admissionSchedulerErr = scheduler.AcquireAdmission(ctx, req)
+			if releaseAdmission != nil {
+				defer releaseAdmission()
+			}
+		}
+		if admissionSchedulerErr != nil {
+			executeErr = admissionSchedulerErr
+			if errors.Is(admissionSchedulerErr, ErrRuntimeCapacity) {
+				failure = engine.FailureStartup
+			}
 		} else {
-			seal, retain, freeze := observableWorkspace(release)
-			defer seal()
-			handoff, handoffErr := EncodeHandoff(claim.Handoff)
-			if handoffErr != nil {
-				executeErr = handoffErr
+			release, uncontended, admissionErr := r.workspaces.acquireObserved(ctx, claim.Session.Workspace, !target.Capabilities().ToolControl)
+			if admissionErr != nil {
+				executeErr = admissionErr
 			} else {
-				resume := claim.Branch.NativeSessionID
-				if !target.Capabilities().Resume {
-					resume = ""
-				}
-				var forkPoint *engine.ForkPoint
-				if claim.Branch.NativeSessionID == "" && claim.Branch.Fork != nil {
-					point := claim.Branch.Fork.Point()
-					forkPoint = &point
-				}
-				request := engine.Request{Fork: forkPoint, OwnerID: claim.Session.ID, Prompt: handoff + claim.Turn.Prompt, ResumeSession: resume, Workspace: claim.Session.Workspace, Model: claim.Attempt.Target.ModelID, Provider: claim.Attempt.Target.ProviderID, AccountSource: claim.Attempt.Target.AccountSource, BillingRoute: claim.Attempt.Target.BillingRoute, SystemPrompt: claim.Attempt.ModelOptions.SystemPrompt, MaxTurns: claim.Attempt.ModelOptions.MaxTurns, Generation: claim.Attempt.ModelOptions.Generation.Clone()}
-				request.InputFiles = engine.CloneInputFiles(claim.Turn.InputFiles)
-				request.InputSkills = engine.CloneInputSkills(claim.Turn.InputSkills)
-				if claim.WaitRevision != 0 {
-					request.Prompt, request.WaitRevision = "", claim.WaitRevision
-				}
-				if target.Capabilities().ToolControl {
-					request.RetainWorkspace = retain
-				}
-				var recording TurnChangeRecording
-				if r.changes != nil {
-					recording, executeErr = r.changes.BeginTurnChanges(ctx, *claim)
-				}
-				if executeErr == nil {
-					// A paused model still publishes received text within one window.
-					stopTicker, tickerDone := make(chan struct{}), make(chan struct{})
-					go func() {
-						defer close(tickerDone)
-						ticker := time.NewTicker(tick)
-						defer ticker.Stop()
-						for {
-							select {
-							case <-stopTicker:
-								return
-							case <-ticker.C:
-								eventMu.Lock()
-								if accepting && eventErr == nil && buffered && time.Since(bufferedAt) >= window {
-									flush()
-								}
-								eventMu.Unlock()
-							}
-						}
-					}()
-					executeErr = target.Execute(ctx, request, observe)
-					if request.Fork != nil && errors.Is(executeErr, engine.ErrForkUnreachable) {
-						// The engine could not reach the recorded cut and reported
-						// nothing. Turn the branch into an index continuation in one
-						// transaction and run the Turn again, once, in place.
-						eventMu.Lock()
-						untouched := !contract.Started && !buffered && eventErr == nil
-						eventMu.Unlock()
-						if degrader, ok := r.store.(ForkDegrader); ok && untouched {
-							if degraded, degradeErr := degrader.DegradeFork(context.WithoutCancel(ctx), claim.Attempt.ID); degradeErr == nil {
-								indexed, encodeErr := EncodeHandoff(degraded)
-								if encodeErr == nil {
-									request.Fork, request.Prompt = nil, indexed+claim.Turn.Prompt
-									claim.Branch.Fork = nil
-									executeErr = target.Execute(ctx, request, observe)
+				seal, retain, freeze := observableWorkspace(release)
+				defer seal()
+				handoff, handoffErr := EncodeHandoff(claim.Handoff)
+				if handoffErr != nil {
+					executeErr = handoffErr
+				} else {
+					resume := claim.Branch.NativeSessionID
+					if !target.Capabilities().Resume {
+						resume = ""
+					}
+					var forkPoint *engine.ForkPoint
+					if claim.Branch.NativeSessionID == "" && claim.Branch.Fork != nil {
+						point := claim.Branch.Fork.Point()
+						forkPoint = &point
+					}
+					request := engine.Request{Fork: forkPoint, OwnerID: claim.Session.ID, Prompt: handoff + claim.Turn.Prompt, ResumeSession: resume, Workspace: claim.Session.Workspace, Model: claim.Attempt.Target.ModelID, Provider: claim.Attempt.Target.ProviderID, AccountSource: claim.Attempt.Target.AccountSource, BillingRoute: claim.Attempt.Target.BillingRoute, SystemPrompt: claim.Attempt.ModelOptions.SystemPrompt, MaxTurns: claim.Attempt.ModelOptions.MaxTurns, Generation: claim.Attempt.ModelOptions.Generation.Clone()}
+					request.InputFiles = engine.CloneInputFiles(claim.Turn.InputFiles)
+					request.InputSkills = engine.CloneInputSkills(claim.Turn.InputSkills)
+					if claim.WaitRevision != 0 {
+						request.Prompt, request.WaitRevision = "", claim.WaitRevision
+					}
+					if target.Capabilities().ToolControl {
+						request.RetainWorkspace = retain
+					}
+					var recording TurnChangeRecording
+					if r.changes != nil {
+						recording, executeErr = r.changes.BeginTurnChanges(ctx, *claim)
+					}
+					if executeErr == nil {
+						// A paused model still publishes received text within one window.
+						stopTicker, tickerDone := make(chan struct{}), make(chan struct{})
+						go func() {
+							defer close(tickerDone)
+							ticker := time.NewTicker(tick)
+							defer ticker.Stop()
+							for {
+								select {
+								case <-stopTicker:
+									return
+								case <-ticker.C:
+									eventMu.Lock()
+									if accepting && eventErr == nil && buffered && time.Since(bufferedAt) >= window {
+										flush()
+									}
+									eventMu.Unlock()
 								}
 							}
+						}()
+						executeErr = target.Execute(ctx, request, observe)
+						if request.Fork != nil && errors.Is(executeErr, engine.ErrForkUnreachable) {
+							// The engine could not reach the recorded cut and reported
+							// nothing. Turn the branch into an index continuation in one
+							// transaction and run the Turn again, once, in place.
+							eventMu.Lock()
+							untouched := !contract.Started && !buffered && eventErr == nil
+							eventMu.Unlock()
+							if degrader, ok := r.store.(ForkDegrader); ok && untouched {
+								if degraded, degradeErr := degrader.DegradeFork(context.WithoutCancel(ctx), claim.Attempt.ID); degradeErr == nil {
+									indexed, encodeErr := EncodeHandoff(degraded)
+									if encodeErr == nil {
+										request.Fork, request.Prompt = nil, indexed+claim.Turn.Prompt
+										claim.Branch.Fork = nil
+										executeErr = target.Execute(ctx, request, observe)
+									}
+								}
+							}
+						}
+						close(stopTicker)
+						<-tickerDone
+					}
+					eventMu.Lock()
+					flush()
+					accepting = false
+					eventMu.Unlock()
+					if recording != nil {
+						settled := freeze() && uncontended() && (executeErr == nil || cancellationOnly(executeErr))
+						finishCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Minute)
+						changeErr := recording.FinishTurnChanges(finishCtx, settled, outcome == engine.Waiting)
+						cancel()
+						if changeErr != nil {
+							executeErr = errors.Join(executeErr, changeErr)
+							sideEffects = true
 						}
 					}
-					close(stopTicker)
-					<-tickerDone
+					seal()
 				}
-				eventMu.Lock()
-				flush()
-				accepting = false
-				eventMu.Unlock()
-				if recording != nil {
-					settled := freeze() && uncontended() && (executeErr == nil || cancellationOnly(executeErr))
-					finishCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Minute)
-					changeErr := recording.FinishTurnChanges(finishCtx, settled, outcome == engine.Waiting)
-					cancel()
-					if changeErr != nil {
-						executeErr = errors.Join(executeErr, changeErr)
-						sideEffects = true
-					}
-				}
-				seal()
 			}
 		}
 	}

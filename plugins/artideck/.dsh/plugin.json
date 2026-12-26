@@ -1,0 +1,16 @@
+{
+  "name": "artideck",
+  "version": "0.1.0",
+  "description": "Project-local interactive collaboration artifacts in .alva-deck/.",
+  "skill": "../SKILL.md",
+  "mcp": {
+    "name": "artideck",
+    "transport": "stdio",
+    "command": "alva-deck",
+    "args": [
+      "mcp",
+      "--root",
+      "."
+    ]
+  }
+}

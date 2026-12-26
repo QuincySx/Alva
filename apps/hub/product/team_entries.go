@@ -27,6 +27,9 @@ func (t *TeamCoordinator) SetWorkerLifecycle(ctx context.Context, lead, team, wo
 }
 
 func (t *TeamCoordinator) EnqueueWorker(ctx context.Context, lead, team, worker, scope string, claims []hub.ResourceClaim) (hub.WorkerTask, error) {
+	if t.enqueuePinned != nil {
+		return t.enqueuePinned(ctx, lead, team, worker, scope, claims)
+	}
 	return t.Store.EnqueueWorker(ctx, lead, team, worker, scope, claims)
 }
 

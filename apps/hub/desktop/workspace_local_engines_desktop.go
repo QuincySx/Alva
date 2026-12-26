@@ -24,6 +24,7 @@ type localEnginesPane struct {
 	revision          uint64
 	manualVendor      string
 	manualPath        string
+	customVendor      string
 	installMenuVendor string
 	modelsRequested   map[string]bool
 	modelDrafts       map[string]*string
@@ -344,7 +345,19 @@ func (p *NativePage) buildLocalEngineRow(c *ui.Context, revision uint64, row pro
 					ui.Text(c, version).FontSize(workspaceFontCaption).LineHeight(theme.LineNormal).TextColor(t.TextMuted).SingleLine()
 				}
 			})
-			ui.Text(c, status).FontSize(workspaceFontBody).LineHeight(theme.LineNormal).TextColor(color).Width(96).Shrink(0).Tooltip(reason)
+			if status != "" {
+				pillBg := workspacePalette(c).subtle
+				dotColor := color
+				if color == t.Success || color == t.Warning || color == t.Danger {
+					pillBg = color.Alpha(.10)
+				}
+				pill := ui.Row(c.Key("status-pill")).Shrink(0).Height(22).Padding(0, 8).Gap(5).Radius(theme.RadiusPill).
+					Background(pillBg).AlignItems(ui.Center).Tooltip(reason)
+				pill.Children(func() {
+					ui.Box(c).Size(6, 6).Radius(3).Shrink(0).Background(dotColor)
+					ui.Text(c, status).FontSize(workspaceFontCaption).LineHeight(1.3).TextColor(color).SingleLine()
+				})
+			}
 			ui.Row(c).MinWidth(80).Shrink(0).Justify(ui.End).AlignItems(ui.Center).Gap(4).Children(func() {
 				switch {
 				case installing:
@@ -526,13 +539,31 @@ func (p *NativePage) buildLocalEngineRow(c *ui.Context, revision uint64, row pro
 						})
 					}
 				}
-				ui.Row(c.Key("custom-model-add")).FillWidth().AlignItems(ui.Center).Gap(theme.Space2).Children(func() {
-					workspaceControlInput(c, "local-models-"+row.Vendor, draftPtr).Label(row.Name + " models").
-						Placeholder(localEngineModelPlaceholder(row.Vendor)).Grow(1).MinWidth(0).Disabled(v.busy)
-					workspaceControlButton(c, "local-models-save-"+row.Vendor, "添加模型", "secondary", v.busy || strings.TrimSpace(*draftPtr) == "").
-						Label("Save " + row.Name + " models").
-						OnClick(func() { p.addLocalEngineCustomModels(row.Vendor, revision, row.Saved.Models) })
-				})
+					customExpanded := v.customVendor == row.Vendor || strings.TrimSpace(*draftPtr) != ""
+					if !customExpanded {
+						toggle := ui.ButtonBase(c.Key("custom-model-toggle-"+row.Vendor)).
+							Label("Add custom model for "+row.Name).Height(26).Padding(0, 10).Radius(theme.RadiusPill).
+							AlignItems(ui.Center).Justify(ui.Center).AlignSelf(ui.Start).Disabled(v.busy).
+							Background(workspacePalette(c).subtle).TextColor(t.TextMuted).
+							OnClick(func() { v.customVendor = row.Vendor })
+						if toggle.Hovered() || toggle.FocusVisible() {
+							toggle.Background(workspacePalette(c).hover).TextColor(t.Text)
+						}
+						toggle.Children(func() {
+							ui.Text(c, "+ 自定义").FontSize(workspaceFontCaption).FontWeight(500).LineHeight(1.3).SingleLine()
+						})
+					} else {
+						ui.Row(c.Key("custom-model-add")).FillWidth().AlignItems(ui.Center).Gap(theme.Space2).Children(func() {
+							workspaceControlInput(c, "local-models-"+row.Vendor, draftPtr).Label(row.Name + " models").
+								Placeholder(localEngineModelPlaceholder(row.Vendor)).Grow(1).MinWidth(0).Disabled(v.busy)
+							workspaceControlButton(c, "local-models-save-"+row.Vendor, "添加模型", "secondary", v.busy || strings.TrimSpace(*draftPtr) == "").
+								Label("Save " + row.Name + " models").
+								OnClick(func() { p.addLocalEngineCustomModels(row.Vendor, revision, row.Saved.Models) })
+							workspaceControlButton(c, "local-models-cancel-"+row.Vendor, "取消", "ghost", v.busy).
+								Label("Cancel custom model for " + row.Name).
+								OnClick(func() { v.customVendor = ""; *draftPtr = "" })
+						})
+					}
 			})
 		}
 		if showManual {

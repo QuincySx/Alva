@@ -10,6 +10,8 @@ import (
 	"github.com/QuincySx/Alva/apps/hub/product"
 	view "github.com/QuincySx/Alva/apps/ui/chat"
 	"github.com/QuincySx/Alva/apps/ui/kit"
+	kitblocks "github.com/QuincySx/Alva/apps/ui/kit/blocks"
+	"github.com/QuincySx/Alva/apps/ui/kit/theme"
 	"github.com/QuincySx/Alva/integration/engine"
 	"github.com/egoist/mygo/ui"
 )
@@ -375,8 +377,15 @@ func (p *NativePage) buildWorkspaceInteractionCard(c *ui.Context, row view.Messa
 		}
 		key := item.Key()
 		busy := p.interactionBusy(item)
-		ui.Column(c).Label("Interaction card " + row.ID).FillWidth().MinWidth(0).Padding(12).Gap(8).Radius(12).
-			Background(workspacePalette(c).subtle).Children(func() {
+		palette := theme.Of(c)
+		popup := palette.Popup
+		cardBorder := c.Theme().Border
+		ui.Column(c).Label("Interaction card " + row.ID).FillWidth().MinWidth(0).Padding(14, 16).Gap(10).Radius(theme.RadiusCard).
+			Background(c.Theme().Surface).
+			Shadow(popup.X, popup.Y, popup.Blur, popup.Spread, theme.UI(popup.Color)).
+			DrawOver(func(painter *ui.Painter, bounds ui.Rect) {
+				painter.Stroke(bounds, cardBorder, theme.RadiusCard, 1)
+			}).Children(func() {
 			icon, title := "shield-check", "需要你的允许"
 			if v.Kind == product.InteractionKindQuestion {
 				icon, title = "circle-question-mark", "需要你的回答"
@@ -409,7 +418,11 @@ func (p *NativePage) buildInteractionPermission(c *ui.Context, rowID string, ite
 		}
 		expanded := cards.expandedDetails[rowID]
 		longDetail := strings.Count(v.Detail, "\n") >= 4 || len(v.Detail) > 220
-		ui.Column(c).FillWidth().MinWidth(0).Padding(8, 10).Radius(8).Background(c.Theme().Surface).Children(func() {
+		detailBorder := c.Theme().Border.Alpha(.5)
+		ui.Column(c).FillWidth().MinWidth(0).Padding(8, 10).Radius(8).Background(workspacePalette(c).subtle).
+			DrawOver(func(painter *ui.Painter, bounds ui.Rect) {
+				painter.Stroke(bounds, detailBorder, 8, 1)
+			}).Children(func() {
 			detail := ui.Text(c, v.Detail).Font(workspaceCodeFont).FontSize(13).LineHeight(1.5).TextColor(c.Theme().Text).Wrap()
 			if longDetail && !expanded {
 				detail.MaxLines(4)
@@ -478,20 +491,21 @@ func (p *NativePage) buildInteractionQuestion(c *ui.Context, rowID string, item 
 			}
 			ui.Text(c, q.Text).FontSize(workspaceFontBody).LineHeight(1.5)
 			if len(q.Options) > 0 {
-				ui.Row(c).FillWidth().Gap(8).Wrap().Children(func() {
+				ui.Column(c).FillWidth().Gap(6).Children(func() {
 					for i, option := range q.Options {
 						index := i
 						chosen := false
 						for _, value := range draft.choices[q.ID] {
 							chosen = chosen || value == index
 						}
-						label := option
-						if chosen {
-							label = "✓ " + option
-						}
-						workspaceControlButton(c, "interaction-choice-"+strconv.Itoa(i), label, "secondary", busy).OnClick(func() {
+						kitblocks.QuestionOption(c, kitblocks.OptionView{
+							Label:    option,
+							Selected: chosen,
+							Disabled: busy,
+							Multi:    q.Multiple,
+						}, func() {
 							draft.choose(q, index)
-						})
+						}, "interaction-choice-"+strconv.Itoa(i))
 					}
 				})
 			}
@@ -684,8 +698,8 @@ func (p *NativePage) buildPinnedRequests(c *ui.Context) bool {
 	}
 	_, h := c.Size()
 	rows := p.interactionCards.rows
-	ui.Scroll(c.Key("pinned-approval-" + p.transcriptRows[rows[0]].ID)).Label("Pending approval").FillWidth().MaxHeight(max(150, h*.36)).Shrink(0).Children(func() {
-		ui.Column(c).FillWidth().Gap(8).Children(func() {
+	ui.Scroll(c.Key("pinned-approval-" + p.transcriptRows[rows[0]].ID)).Label("Pending approval").FocusRing(false).FillWidth().MaxHeight(max(180, h*.46)).Shrink(0).Children(func() {
+		ui.Column(c).FillWidth().Padding(2, 4, 6, 4).Gap(8).Children(func() {
 			for _, i := range rows {
 				row := p.transcriptRows[i]
 				p.buildWorkspaceInteractionCard(c, row, p.transcriptBlocks[row.ID])

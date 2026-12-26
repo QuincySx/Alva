@@ -15,7 +15,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/QuincySx/Alva/apps/internal/projectpath"
-	"github.com/QuincySx/Alva/sdk/kernel/abi"
 )
 
 // ErrChanged reports that a pin or the project's observed identity changed.
@@ -185,7 +184,7 @@ func (b *Browser) read(ctx context.Context, file File, offset int64, raw bool) (
 }
 
 func (b *Browser) checkFilePath(ctx context.Context, path string) error {
-	resolved, err := b.guard.CheckPath(ctx, path, abi.AccessRead)
+	resolved, err := b.guard.CheckRead(ctx, path)
 	if err != nil {
 		return err
 	}

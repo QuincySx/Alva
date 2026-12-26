@@ -13,7 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/QuincySx/Alva/apps/hub/internal/clipath"
+	"github.com/QuincySx/Alva/platform/system/clipath"
 	"github.com/QuincySx/Alva/platform/system/ghosttyvt"
 	"github.com/QuincySx/Alva/platform/system/localpty"
 )

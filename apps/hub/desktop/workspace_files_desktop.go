@@ -709,7 +709,7 @@ func (p *NativePage) buildWorkspaceFilesBrowser(c *ui.Context, tab *hub.Workspac
 		t.onlyChanges = false
 	}
 	ui.Column(c.Key("files-project")).Label("Project files header").Description(p.workspaceFilesTitle()).FillWidth().Shrink(0).Children(func() {
-		ui.Row(c.Key("files-search")).Label("Project files search").FillWidth().Shrink(0).Padding(theme.Space2).Gap(theme.Space1).AlignItems(ui.Center).Children(func() {
+		ui.Row(c.Key("files-search")).Label("Project files search").FillWidth().Shrink(0).Padding(8, 8, 6, 8).Gap(theme.Space1).AlignItems(ui.Center).Children(func() {
 			queryBox := ui.Column(c.Key("files-query-box")).Grow(1).MinWidth(0)
 			const fullSearchWidth = 4*theme.FontSizeBody + theme.IconSmall + 3*theme.Space2
 			fullSearch := queryBox.Bounds().W >= fullSearchWidth

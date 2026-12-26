@@ -255,7 +255,11 @@ func (p *NativePage) buildWorkspaceGit(c *ui.Context) {
 	p.syncWorkspaceGit()
 	s := &p.git
 	ui.Column(c.Key("git-review")).Label("Git review").Grow(1).MinHeight(0).FillWidth().Background(c.Theme().Surface).Children(func() {
-		ui.Row(c.Key("git-header")).Label("Git review toolbar").FillWidth().Height(40).Shrink(0).Padding(0, theme.Space3).Gap(theme.Space1).AlignItems(ui.Center).Children(func() {
+		headerBorder := c.Theme().Border.Alpha(.65)
+		ui.Row(c.Key("git-header")).Label("Git review toolbar").FillWidth().Height(40).Shrink(0).Padding(0, theme.Space3).Gap(theme.Space1).AlignItems(ui.Center).
+			DrawOver(func(pt *ui.Painter, r ui.Rect) {
+				pt.Fill(ui.Rect{X: r.X, Y: r.Y + r.H - 1, W: r.W, H: 1}, headerBorder, 0)
+			}).Children(func() {
 			label := "Git 改动"
 			tooltip := ""
 			if s.loaded && !s.notRepo {
@@ -351,7 +355,7 @@ func (p *NativePage) buildWorkspaceGitChanges(c *ui.Context) {
 			return
 		}
 		ui.Row(c.Key("git-review-split")).Label("Git review surface").FillWidth().Grow(1).MinHeight(0).
-			Gap(workspaceRegionGap).AlignItems(ui.Stretch).Children(func() {
+			Gap(0).AlignItems(ui.Stretch).Children(func() {
 			if !s.tree.hidden {
 				workspaceBrowserTreeCard(c, "git-tree", "Git changes tree", func(card ui.Element) ui.Element {
 					return card.OnShortcut(0, ui.KeyF5, func() { p.loadWorkspaceGit(true) })
@@ -407,8 +411,14 @@ func buildWorkspaceGitDiffSides(c *ui.Context, file hub.GitChangedFile, activeSi
 func (p *NativePage) buildWorkspaceGitDiff(c *ui.Context) {
 	s := &p.git
 	file := s.tree.files[s.selection.Path]
-	ui.Column(c.Key("git-diff")).Label("Git file diff").Grow(1).MinHeight(0).FillWidth().Gap(theme.Space1).Children(func() {
-		ui.Row(c.Key("git-diff-header")).FillWidth().Height(40).Shrink(0).Padding(0, theme.Space3).Gap(theme.Space1).AlignItems(ui.Center).Children(func() {
+	mixed := file.Staged != hub.GitUnchanged && file.Unstaged != hub.GitUnchanged
+	_, stats := workspaceGitFileSide(file, s.selection.Side)
+	ui.Column(c.Key("git-diff")).Label("Git file diff").Grow(1).MinHeight(0).FillWidth().Gap(0).Children(func() {
+		diffHeaderBorder := c.Theme().Border.Alpha(.5)
+		ui.Row(c.Key("git-diff-header")).FillWidth().Height(40).Shrink(0).Padding(0, theme.Space3).Gap(theme.Space1).AlignItems(ui.Center).
+			DrawOver(func(pt *ui.Painter, r ui.Rect) {
+				pt.Fill(ui.Rect{X: r.X, Y: r.Y + r.H - 1, W: r.W, H: 1}, diffHeaderBorder, 0)
+			}).Children(func() {
 			details := workspaceGitSideLabel(file, s.selection.Side)
 			if file.Conflicted() {
 				details = "合并冲突"
@@ -417,6 +427,9 @@ func (p *NativePage) buildWorkspaceGitDiff(c *ui.Context) {
 				details += " · 原路径 " + s.selection.OrigPath
 			}
 			buildWorkspaceFileBreadcrumb(c, s.selection.Path, details)
+			if !file.Conflicted() && stats != nil {
+				workspaceGitLineStats(c, stats)
+			}
 			if !s.diffLoading && !s.stale && s.diffProblem == "" && !file.Conflicted() {
 				p.buildGitExcerptButton(c, s.selection, s.diffView)
 			}
@@ -426,19 +439,11 @@ func (p *NativePage) buildWorkspaceGitDiff(c *ui.Context) {
 			buildWorkspaceGitDiffSummary(c, "合并冲突", "在 Git 中解决冲突后可预览差异。", kit.ToneWarning)
 			return
 		}
-		mixed := file.Staged != hub.GitUnchanged && file.Unstaged != hub.GitUnchanged
-		_, stats := workspaceGitFileSide(file, s.selection.Side)
-		if mixed || stats != nil {
-			ui.Row(c.Key("git-diff-sides")).Label("Git diff details").FillWidth().Shrink(0).Padding(0, theme.Space3).Gap(theme.Space1).AlignItems(ui.Center).Children(func() {
-				if mixed {
-					buildWorkspaceGitDiffSides(c, file, s.selection.Side, func(side string) {
-						p.selectWorkspaceGitDiff(workspaceGitDiffRequest(file, side))
-					})
-				}
-				if stats != nil {
-					ui.Spacer(c).Grow(1).MinWidth(0)
-					workspaceGitLineStats(c, stats)
-				}
+		if mixed {
+			ui.Row(c.Key("git-diff-sides")).Label("Git diff details").FillWidth().Shrink(0).Padding(theme.Space1, theme.Space3).Gap(theme.Space1).AlignItems(ui.Center).Children(func() {
+				buildWorkspaceGitDiffSides(c, file, s.selection.Side, func(side string) {
+					p.selectWorkspaceGitDiff(workspaceGitDiffRequest(file, side))
+				})
 			})
 		}
 		p.buildWorkspaceGitDiffContent(c, s.diff, s.diffView, &s.hunkCount, s.images, s.diffLoading, s.diffProblem)

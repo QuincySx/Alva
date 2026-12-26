@@ -18,8 +18,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/QuincySx/Alva/sdk/agent/security"
-	"github.com/QuincySx/Alva/sdk/kernel/abi"
 	"golang.org/x/image/bmp"
 	"golang.org/x/image/tiff"
 )
@@ -184,8 +182,7 @@ func TestBrowserReadImageRevalidatesAfterDecode(t *testing.T) {
 	file := pinImagePreviewFixture(t, b, "preview.png", data.Bytes())
 	checks := 0
 	guard := b.guard
-	var err error
-	b.guard, err = security.NewGuard(b.directory, nil, security.PathResolverFunc(func(ctx context.Context, name string, access abi.Access) (string, error) {
+	b.guard = PathGuardFunc(func(ctx context.Context, name string) (string, error) {
 		checks++
 		if checks == 2 {
 			stamp := time.Unix(1_700_000_000, 0)
@@ -193,11 +190,8 @@ func TestBrowserReadImageRevalidatesAfterDecode(t *testing.T) {
 				return "", err
 			}
 		}
-		return guard.CheckPath(ctx, name, access)
-	}), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+		return guard.CheckRead(ctx, name)
+	})
 	if img, err := b.ReadImage(t.Context(), file); img != nil || !errors.Is(err, ErrChanged) || checks != 2 {
 		t.Fatalf("source changed before final guard check: %T, %v (%d checks)", img, err, checks)
 	}

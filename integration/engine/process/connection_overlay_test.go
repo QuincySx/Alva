@@ -759,3 +759,108 @@ printf '%s\n' '{"type":"system","subtype":"init","session_id":"session-1"}' '{"t
 		t.Fatal("ambient endpoint retained")
 	}
 }
+
+func TestNativeProfileEnvAllowlistBlocksAmbientSecrets(t *testing.T) {
+	t.Parallel()
+	inherited := []string{
+		"PATH=/usr/local/bin:/usr/bin:/bin",
+		"HOME=/Users/tester",
+		"USER=tester",
+		"LOGNAME=tester",
+		"SHELL=/bin/zsh",
+		"TMPDIR=/tmp/tester",
+		"LANG=en_US.UTF-8",
+		"LC_CTYPE=UTF-8",
+		"TERM=xterm-256color",
+		"HTTP_PROXY=http://proxy.internal:8080",
+		"HTTPS_PROXY=http://proxy.internal:8443",
+		"NO_PROXY=corp.internal",
+		"SSL_CERT_FILE=/etc/ssl/corp.pem",
+		"SSH_AUTH_SOCK=/tmp/ssh.sock",
+		"XDG_CONFIG_HOME=/Users/tester/.config",
+		"MISE_DATA_DIR=/Users/tester/.local/share/mise",
+		// Ambient secrets & arbitrary vars that must NEVER be inherited:
+		"OPENAI_API_KEY=sk-ambient-openai",
+		"ANTHROPIC_API_KEY=sk-ambient-anthropic",
+		"GEMINI_API_KEY=gem-ambient",
+		"AWS_SECRET_ACCESS_KEY=aws-secret",
+		"GITHUB_TOKEN=ghp-ambient",
+		"DATABASE_URL=postgres://secret@db/prod",
+		"ARBITRARY_CUSTOM_ENV=ambient-leak",
+	}
+	overrides := map[string]string{
+		"EXPLICIT_OVERRIDE": "allowed-override",
+	}
+	wantAllowed := []string{
+		"PATH", "HOME", "USER", "LOGNAME", "SHELL", "TMPDIR", "LANG", "LC_CTYPE",
+		"TERM", "HTTP_PROXY", "HTTPS_PROXY", "SSL_CERT_FILE", "SSH_AUTH_SOCK",
+		"XDG_CONFIG_HOME", "MISE_DATA_DIR", "EXPLICIT_OVERRIDE",
+	}
+	wantBlocked := []string{
+		"OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY",
+		"AWS_SECRET_ACCESS_KEY", "GITHUB_TOKEN", "DATABASE_URL", "ARBITRARY_CUSTOM_ENV",
+	}
+
+	codexEnv := composeCodexEnvironment(inherited, overrides, "/managed/codex", false)
+	claudeEnv := composeClaudeNativeEnvironment(inherited, overrides, false)
+
+	for name, env := range map[string]map[string]string{"codex": codexEnv, "claude": claudeEnv} {
+		for _, key := range wantAllowed {
+			if env[key] == "" {
+				t.Errorf("%s native env dropped allowlisted key %s", name, key)
+			}
+		}
+		for _, key := range wantBlocked {
+			if val, exists := env[key]; exists {
+				t.Errorf("%s native env leaked non-allowlisted ambient key %s=%q", name, key, val)
+			}
+		}
+	}
+}
+
+func TestClaudeTextRedactionPreservesNonSecretEnvValuesAndRedactsCredentials(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	script := writeExecutableScript(t, dir, "claude", `#!/bin/sh
+IFS= read -r _input || true
+printf '%s\n' '{"type":"system","subtype":"init","session_id":"session-nonsecret-1"}'
+printf '%s\n' '{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"hello from claude with "}}}'
+printf '{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"%s"}}}\n' "$EXPLICIT_API_KEY"
+printf '{"type":"assistant","message":{"content":[{"type":"text","text":"hello from claude with %s"}]}}\n' "$EXPLICIT_API_KEY"
+printf '%s\n' '{"type":"result","subtype":"success","session_id":"session-nonsecret-1"}'
+`)
+	const apiSecret = "sk-claude-real-secret-999"
+	a, _ := openOverlayAdapter(t, Config{
+		Vendor:    "claude",
+		Transport: "exec",
+		Command:   script,
+		Env: map[string]string{
+			"ALVA_SCENARIO_ENGINE_FIXTURE": "claude",
+			"EXPLICIT_API_KEY":             apiSecret,
+		},
+	})
+	var delta, message string
+	err := a.Execute(t.Context(), engine.Request{
+		Workspace:     dir,
+		OwnerID:       "owner",
+		Prompt:        "hi",
+		AccountSource: a.AccountSource(),
+	}, func(ev engine.Event) error {
+		switch ev.Kind {
+		case engine.MessageDelta:
+			delta += ev.Text
+		case engine.Message:
+			message += ev.Text
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("Execute failed: %v", err)
+	}
+	if !strings.Contains(message, "hello from claude") || !strings.Contains(delta, "hello from claude") {
+		t.Fatalf("non-secret env value corrupted Claude prose: delta=%q message=%q", delta, message)
+	}
+	if strings.Contains(delta+message, apiSecret) || !strings.Contains(message, "[REDACTED]") {
+		t.Fatalf("credential-keyed env secret was not redacted from Claude prose: delta=%q message=%q", delta, message)
+	}
+}

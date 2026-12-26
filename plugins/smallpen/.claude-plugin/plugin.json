@@ -1,0 +1,9 @@
+{
+  "name": "smallpen",
+  "version": "1.0.0",
+  "description": "Inspect *.smallpen design packages (pages, components, tokens) and manage companion review annotations.",
+  "skills": [
+    "../SKILL.md"
+  ],
+  "mcpServers": "./.mcp.json"
+}

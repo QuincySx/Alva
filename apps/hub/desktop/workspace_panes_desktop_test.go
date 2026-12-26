@@ -47,7 +47,7 @@ func TestWorkspacePaneMotionSettlesAndHonorsReduction(t *testing.T) {
 			leftAfter := find("Expand session navigation")
 			mainAfter := find("Workspace main surface")
 			titleAfter := find("Workspace title 新任务")
-			if leftBefore.X != 192 || leftAfter.X != 94 || mainAfter.X != workspaceWindowInset || titleAfter.X < leftAfter.X+leftAfter.W+8 {
+			if leftBefore.X != 192 || leftAfter.X != 92 || mainAfter.X != workspaceWindowInset || titleAfter.X < leftAfter.X+leftAfter.W+workspaceWindowInset {
 				t.Fatal("wrong left endpoints or title clearance", leftBefore, leftAfter, mainAfter, titleAfter)
 			}
 			if !reduced && !(leftBefore.X > leftMiddle.X && leftMiddle.X > leftAfter.X &&
@@ -97,7 +97,7 @@ func TestWorkspacePaneMotionSettlesAndHonorsReduction(t *testing.T) {
 						panel := find("Resource workspace")
 						main := find("Workspace main surface")
 						gap := panel.X - main.X - main.W
-						if panel.X+panel.W != 1232 || gap < -0.01 || gap > workspaceRegionGap+0.01 {
+						if panel.X+panel.W != 1240-workspaceWindowInset || gap < -0.01 || gap > workspaceRegionGap+0.01 {
 							t.Fatal("right pane crossed the main surface or lost its fixed outer edge", panel, main, gap)
 						}
 					}
@@ -145,8 +145,8 @@ func TestWorkspaceIndependentPaneControlsKeepPlacementAndDraft(t *testing.T) {
 	canvas := pixels.RGBAAt(0, 0)
 	for _, box := range []ui.Rect{sidebar, main, resourceSurface} {
 		corner := pixels.RGBAAt(int(box.X+1), int(box.Y+1))
-		if (corner == canvas) == (box == main) || pixels.RGBAAt(int(box.X+16), int(box.Y+24)) == canvas {
-			t.Fatal("only the main pane should join the leading tab", box)
+		if corner != canvas || pixels.RGBAAt(int(box.X+16), int(box.Y+24)) == canvas {
+			t.Fatal("all three workspace panes must keep clean rounded corners", box)
 		}
 	}
 	if len(p.workspaceResourceSession().view.Tabs) != 0 || p.resources.loading {
@@ -154,7 +154,7 @@ func TestWorkspaceIndependentPaneControlsKeepPlacementAndDraft(t *testing.T) {
 	}
 	connectionClick(t, tester, "Collapse session navigation")
 	showLeft, _ := tester.Find("Expand session navigation")
-	if left.X != 192 || showLeft.X != 94 || showLeft.Y != left.Y || !p.workspaceResourcesVisible() {
+	if left.X != 192 || showLeft.X != 92 || showLeft.Y != left.Y || !p.workspaceResourcesVisible() {
 		t.Fatal("left toggle did not move from the sidebar corner to the native-safe anchor", left, showLeft)
 	}
 	connectionClick(t, tester, "Collapse resource workspace")
@@ -174,7 +174,7 @@ func TestWorkspaceIndependentPaneControlsKeepPlacementAndDraft(t *testing.T) {
 	connectionClick(t, tester, "Open resource workspace")
 	closeRight, _ = tester.Find("Collapse resource workspace")
 	narrowComposer, narrowComposerShown := tester.Find("Task composer")
-	if closeRight != right || !narrowComposerShown || narrowComposer.W < 400 {
+	if closeRight != right || !narrowComposerShown || narrowComposer.W < 384 {
 		t.Fatal("narrow split lost the stationary return or composer", right, closeRight, narrowComposer)
 	}
 	connectionClick(t, tester, "Collapse session navigation")

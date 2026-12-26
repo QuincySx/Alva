@@ -91,8 +91,20 @@ func (p remoteChanges) Review(a0 context.Context, a1 string, a2 string) (r0 hub.
 
 type remoteCompanions struct{ *transport }
 
+func (p remoteCompanions) AddKnowledgeNote(a0 context.Context, a1 string, a2 string, a3 string, a4 string, a5 uint64) (r0 hub.CompanionGroupKnowledgeItem, r1 error) {
+	p.invoke("Companions.AddKnowledgeNote", []any{a0, a1, a2, a3, a4, a5}, []any{&r0, &r1})
+	return
+}
 func (p remoteCompanions) Archive(a0 context.Context, a1 string) (r0 hub.CompanionArchive, r1 error) {
 	p.invoke("Companions.Archive", []any{a0, a1}, []any{&r0, &r1})
+	return
+}
+func (p remoteCompanions) ArchiveKnowledge(a0 context.Context, a1 string, a2 string, a3 string, a4 uint64, a5 uint64) (r0 hub.CompanionGroupKnowledgeItem, r1 error) {
+	p.invoke("Companions.ArchiveKnowledge", []any{a0, a1, a2, a3, a4, a5}, []any{&r0, &r1})
+	return
+}
+func (p remoteCompanions) ConfirmKnowledge(a0 context.Context, a1 string, a2 string, a3 string, a4 uint64, a5 uint64) (r0 hub.CompanionGroupKnowledgeItem, r1 error) {
+	p.invoke("Companions.ConfirmKnowledge", []any{a0, a1, a2, a3, a4, a5}, []any{&r0, &r1})
 	return
 }
 func (p remoteCompanions) Conversation(a0 context.Context, a1 string, a2 string, a3 string, a4 uint64) (r0 hub.CompanionConversation, r1 error) {
@@ -107,8 +119,20 @@ func (p remoteCompanions) DeleteGroup(a0 context.Context, a1 string, a2 string, 
 	p.invoke("Companions.DeleteGroup", []any{a0, a1, a2, a3}, []any{&r0})
 	return
 }
+func (p remoteCompanions) DeleteKnowledge(a0 context.Context, a1 string, a2 string, a3 string, a4 uint64, a5 uint64) (r0 error) {
+	p.invoke("Companions.DeleteKnowledge", []any{a0, a1, a2, a3, a4, a5}, []any{&r0})
+	return
+}
+func (p remoteCompanions) EditKnowledge(a0 context.Context, a1 string, a2 string, a3 string, a4 string, a5 string, a6 uint64, a7 uint64) (r0 hub.CompanionGroupKnowledgeItem, r1 error) {
+	p.invoke("Companions.EditKnowledge", []any{a0, a1, a2, a3, a4, a5, a6, a7}, []any{&r0, &r1})
+	return
+}
 func (p remoteCompanions) Groups(a0 context.Context, a1 string) (r0 []hub.CompanionGroup, r1 error) {
 	p.invoke("Companions.Groups", []any{a0, a1}, []any{&r0, &r1})
+	return
+}
+func (p remoteCompanions) KnowledgePage(a0 context.Context, a1 string, a2 string, a3 hub.CompanionGroupKnowledgeQuery) (r0 hub.CompanionGroupKnowledgePage, r1 error) {
+	p.invoke("Companions.KnowledgePage", []any{a0, a1, a2, a3}, []any{&r0, &r1})
 	return
 }
 func (p remoteCompanions) List(a0 context.Context, a1 string) (r0 []hub.CompanionProfile, r1 error) {
@@ -121,6 +145,22 @@ func (p remoteCompanions) MessagePage(a0 context.Context, a1 string, a2 string, 
 }
 func (p remoteCompanions) Messages(a0 context.Context, a1 string, a2 string, a3 uint64, a4 int) (r0 []hub.CompanionMessage, r1 error) {
 	p.invoke("Companions.Messages", []any{a0, a1, a2, a3, a4}, []any{&r0, &r1})
+	return
+}
+func (p remoteCompanions) PinKnowledgeFile(a0 context.Context, a1 string, a2 string, a3 string, a4 string, a5 string, a6 uint64) (r0 hub.CompanionGroupKnowledgeItem, r1 error) {
+	p.invoke("Companions.PinKnowledgeFile", []any{a0, a1, a2, a3, a4, a5, a6}, []any{&r0, &r1})
+	return
+}
+func (p remoteCompanions) PreviewKnowledgeFile(a0 context.Context, a1 string, a2 string, a3 string) (r0 product.CompanionKnowledgeFilePreview, r1 error) {
+	p.invoke("Companions.PreviewKnowledgeFile", []any{a0, a1, a2, a3}, []any{&r0, &r1})
+	return
+}
+func (p remoteCompanions) ProposeKnowledgeMessage(a0 context.Context, a1 string, a2 string, a3 uint64, a4 string, a5 string, a6 uint64) (r0 hub.CompanionGroupKnowledgeItem, r1 error) {
+	p.invoke("Companions.ProposeKnowledgeMessage", []any{a0, a1, a2, a3, a4, a5, a6}, []any{&r0, &r1})
+	return
+}
+func (p remoteCompanions) RefreshKnowledgeFile(a0 context.Context, a1 string, a2 string, a3 string, a4 string, a5 uint64, a6 uint64) (r0 hub.CompanionGroupKnowledgeItem, r1 error) {
+	p.invoke("Companions.RefreshKnowledgeFile", []any{a0, a1, a2, a3, a4, a5, a6}, []any{&r0, &r1})
 	return
 }
 func (p remoteCompanions) RoundPage(a0 context.Context, a1 string, a2 string, a3 uint64, a4 hub.CompanionHistoryQuery) (r0 hub.CompanionRoundPage, r1 error) {
@@ -438,6 +478,45 @@ func (p remoteMemory) Read(a0 context.Context, a1 string, a2 string) (r0 memory.
 }
 func (p remoteMemory) Save(a0 context.Context, a1 string, a2 memory.File, a3 string) (r0 error) {
 	p.invoke("Memory.Save", []any{a0, a1, a2, a3}, []any{&r0})
+	return
+}
+
+type remotePlugins struct{ *transport }
+
+func (p remotePlugins) Approve(a0 context.Context, a1 string, a2 string, a3 string) (r0 error) {
+	p.invoke("Plugins.Approve", []any{a0, a1, a2, a3}, []any{&r0})
+	return
+}
+func (p remotePlugins) CommitInstall(a0 context.Context, a1 hub.PluginCommitRequest) (r0 hub.InstalledPlugin, r1 error) {
+	p.invoke("Plugins.CommitInstall", []any{a0, a1}, []any{&r0, &r1})
+	return
+}
+func (p remotePlugins) ExternalMCPConfigJSON(a0 context.Context, a1 string, a2 string) (r0 string, r1 error) {
+	p.invoke("Plugins.ExternalMCPConfigJSON", []any{a0, a1, a2}, []any{&r0, &r1})
+	return
+}
+func (p remotePlugins) Get(a0 context.Context, a1 string) (r0 hub.InstalledPlugin, r1 error) {
+	p.invoke("Plugins.Get", []any{a0, a1}, []any{&r0, &r1})
+	return
+}
+func (p remotePlugins) InspectInstall(a0 context.Context, a1 string) (r0 hub.PluginInspectReceipt, r1 error) {
+	p.invoke("Plugins.InspectInstall", []any{a0, a1}, []any{&r0, &r1})
+	return
+}
+func (p remotePlugins) List(a0 context.Context) (r0 []hub.InstalledPlugin, r1 error) {
+	p.invoke("Plugins.List", []any{a0}, []any{&r0, &r1})
+	return
+}
+func (p remotePlugins) RenderDeclarativePanel(a0 context.Context, a1 string, a2 string) (r0 hub.DeclarativePanelView, r1 error) {
+	p.invoke("Plugins.RenderDeclarativePanel", []any{a0, a1, a2}, []any{&r0, &r1})
+	return
+}
+func (p remotePlugins) SetEnabled(a0 context.Context, a1 string, a2 uint64, a3 bool) (r0 hub.InstalledPlugin, r1 error) {
+	p.invoke("Plugins.SetEnabled", []any{a0, a1, a2, a3}, []any{&r0, &r1})
+	return
+}
+func (p remotePlugins) Uninstall(a0 context.Context, a1 string) (r0 error) {
+	p.invoke("Plugins.Uninstall", []any{a0, a1}, []any{&r0})
 	return
 }
 
@@ -786,6 +865,10 @@ func (p remoteOperations) AvailableTargets() (r0 []hub.Target) {
 	p.invoke("Operations.AvailableTargets", []any{}, []any{&r0})
 	return
 }
+func (p remoteOperations) BotOverview(a0 context.Context, a1 string) (r0 product.BotOverviewSnapshot, r1 error) {
+	p.invoke("Operations.BotOverview", []any{a0, a1}, []any{&r0, &r1})
+	return
+}
 func (p remoteOperations) BrowseAutomations(a0 context.Context) (r0 []hub.Automation, r1 error) {
 	p.invoke("Operations.BrowseAutomations", []any{a0}, []any{&r0, &r1})
 	return
@@ -836,6 +919,10 @@ func (p remoteOperations) ComposerHomeCatalog(a0 context.Context, a1 string, a2 
 }
 func (p remoteOperations) ComposerHomeEntry(a0 context.Context, a1 string, a2 string) (r0 product.ComposerEntryDetail, r1 error) {
 	p.invoke("Operations.ComposerHomeEntry", []any{a0, a1, a2}, []any{&r0, &r1})
+	return
+}
+func (p remoteOperations) ConfigureBotAutoWake(a0 context.Context, a1 string, a2 bool, a3 int) (r0 error) {
+	p.invoke("Operations.ConfigureBotAutoWake", []any{a0, a1, a2, a3}, []any{&r0})
 	return
 }
 func (p remoteOperations) ContextCompactionPending(a0 string) (r0 bool) {
@@ -1146,6 +1233,10 @@ func (p remoteOperations) SaveSessionModelOptions(a0 context.Context, a1 hub.Ses
 	p.invoke("Operations.SaveSessionModelOptions", []any{a0, a1}, []any{&r0, &r1})
 	return
 }
+func (p remoteOperations) SchedulerSnapshot(a0 context.Context) (r0 product.SchedulerSnapshot) {
+	p.invoke("Operations.SchedulerSnapshot", []any{a0}, []any{&r0})
+	return
+}
 func (p remoteOperations) SearchComposerFileCandidates(a0 context.Context, a1 hub.ComposerDraftScope, a2 string, a3 string, a4 int) (r0 product.ComposerFileCandidatePage, r1 error) {
 	p.invoke("Operations.SearchComposerFileCandidates", []any{a0, a1, a2, a3, a4}, []any{&r0, &r1})
 	return
@@ -1198,6 +1289,10 @@ func (p remoteOperations) SkillProjects(a0 context.Context, a1 []hub.WorktreeSco
 	p.invoke("Operations.SkillProjects", []any{a0, a1, a2}, []any{&r0, &r1})
 	return
 }
+func (p remoteOperations) StopBotWithChildren(a0 context.Context, a1 string, a2 string) (r0 error) {
+	p.invoke("Operations.StopBotWithChildren", []any{a0, a1, a2}, []any{&r0})
+	return
+}
 func (p remoteOperations) StopCompanionGroup(a0 context.Context, a1 string, a2 string, a3 string, a4 uint64, a5 string) (r0 error) {
 	p.invoke("Operations.StopCompanionGroup", []any{a0, a1, a2, a3, a4, a5}, []any{&r0})
 	return
@@ -1210,6 +1305,10 @@ func (p remoteOperations) StorageUsage(a0 context.Context) (r0 product.StorageUs
 	p.invoke("Operations.StorageUsage", []any{a0}, []any{&r0, &r1})
 	return
 }
+func (p remoteOperations) SubmitArtifactFeedback(a0 context.Context, a1 product.ArtifactFeedbackSubmitRequest) (r0 product.ArtifactFeedbackSubmitResult, r1 error) {
+	p.invoke("Operations.SubmitArtifactFeedback", []any{a0, a1}, []any{&r0, &r1})
+	return
+}
 func (p remoteOperations) SubmitCompanion(a0 context.Context, a1 string, a2 string, a3 string, a4 bool, a5 ...hub.CompanionProfile) (r0 string, r1 error) {
 	p.invoke("Operations.SubmitCompanion", []any{a0, a1, a2, a3, a4, a5}, []any{&r0, &r1})
 	return
@@ -1220,6 +1319,10 @@ func (p remoteOperations) SubmitComposerFileDraft(a0 context.Context, a1 string,
 }
 func (p remoteOperations) SwitchTarget(a0 context.Context, a1 string, a2 hub.Target, a3 string) (r0 hub.Branch, r1 error) {
 	p.invoke("Operations.SwitchTarget", []any{a0, a1, a2, a3}, []any{&r0, &r1})
+	return
+}
+func (p remoteOperations) TeamPendingInteractions(a0 context.Context, a1 string) (r0 []product.WorkerPendingInteraction, r1 error) {
+	p.invoke("Operations.TeamPendingInteractions", []any{a0, a1}, []any{&r0, &r1})
 	return
 }
 func (p remoteOperations) TerminateCompanionGroup(a0 context.Context, a1 string, a2 string, a3 uint64, a4 bool) (r0 hub.CompanionRound, r1 error) {
@@ -1338,6 +1441,9 @@ func newClient(t *transport, d Description) *Client {
 	}
 	if d.Features["Memory"] {
 		c.Memory = remoteMemory{t}
+	}
+	if d.Features["Plugins"] {
+		c.Plugins = remotePlugins{t}
 	}
 	if d.Features["Preferences"] {
 		c.Preferences = remotePreferences{t}

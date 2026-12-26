@@ -206,6 +206,7 @@ func TestResourceFairnessLifecycleAndQueuedCancellation(t *testing.T) {
 	lead, team, w1, w2 := teamFixture(t, s)
 	older := enqueue(t, s, lead.ID, team.Team.ID, w1.ID, "older writer", []hub.ResourceClaim{{Path: "src", Write: true}})
 	enqueue(t, s, lead.ID, team.Team.ID, w2.ID, "younger reader", []hub.ResourceClaim{{Path: "src/a.go"}})
+	s.SetWorkerRunnable(w1.ID, true)
 	blocked, err := s.ClaimWorkerTask(ctx, lead.ID, team.Team.ID, w2.ID)
 	if err != nil || blocked.Claim != nil || len(blocked.BlockedBy) != 1 || blocked.BlockedBy[0] != older.ID {
 		t.Fatal("younger conflicting head jumped queue", err)

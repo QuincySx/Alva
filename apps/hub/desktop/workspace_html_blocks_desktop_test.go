@@ -565,7 +565,8 @@ func TestInlineVisualSwitchKeepsReadingPosition(t *testing.T) {
 		settleHTML(t, tester, "changed content height", func() bool { return p.html.height == float32(height) })
 		tester.Frame()
 		live, ok := tester.Find(label)
-		if !ok || live.Y != start.Y || live.W != start.W || len(fake.log()) != 1 {
+		dy, dw := live.Y-start.Y, live.W-start.W
+		if !ok || dy < -.01 || dy > .01 || dw < -.01 || dw > .01 || len(fake.log()) != 1 {
 			t.Fatalf("switch moved or reopened the page: before=%+v after=%+v opens=%v", start, live, fake.log())
 		}
 	}

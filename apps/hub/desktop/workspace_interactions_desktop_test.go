@@ -69,16 +69,25 @@ func TestWorkspaceInteractionCardTextsAndUsageLines(t *testing.T) {
 	replaceTranscript(t, p, interactionHistory(session.ID)...)
 	p.applyDetail()
 	tester := ui.NewTester(workspaceStaticView(p), 1240, 2400)
-	for _, text := range []string{"已允许 · 运行命令 `go test ./...`", "已拒绝 · 修改 a.go", "已回答 · 选择了 B", "已回答 · 回答：[REDACTED]", "已跳过 · A or B?", "已回答 · Token?", "已处理 · 执行操作", "已过期 · 运行命令 `go test ./...`", "输入 1,000 · 输出 50 · 缓存命中 80%", "输入 200 · 输出 10"} {
+	for _, text := range []string{"已允许 · 运行命令 `go test ./...`", "已拒绝 · 修改 a.go", "已回答 · 选择了 B", "已回答 · 回答：[REDACTED]", "已跳过 · A or B?", "已回答 · Token?", "已处理 · 执行操作", "已过期 · 运行命令 `go test ./...`"} {
 		if !tester.HasText(text) {
-			t.Fatal("card or usage text missing", text, tester.Texts())
+			t.Fatal("card text missing", text, tester.Texts())
 		}
 	}
-	for _, text := range tester.Texts() {
-		if strings.HasPrefix(text, "输入 200") && strings.Contains(text, "缓存") {
-			t.Fatal("unreported cache shown as a hit rate", text)
-		}
+	if tester.HasText("输入 1,000 · 输出 50 · 缓存命中 80%") || tester.HasText("输入 200 · 输出 10") {
+		t.Fatal("standalone usage line must live inside the reply ⋯ menu, not the main stream", tester.Texts())
 	}
+	connectionClick(t, tester, "Message actions a1/reply")
+	if !strings.Contains(strings.Join(tester.Menu(), "\n"), "输入 1,000 · 输出 50（缓存 80%）") {
+		t.Fatal("cached usage telemetry missing from reply ⋯ menu", tester.Menu())
+	}
+	tester.CloseMenu()
+	connectionClick(t, tester, "Message actions a2/reply")
+	menu2 := strings.Join(tester.Menu(), "\n")
+	if !strings.Contains(menu2, "输入 200 · 输出 10") || strings.Contains(menu2, "缓存") {
+		t.Fatal("unreported cache usage telemetry wrong in reply ⋯ menu", tester.Menu())
+	}
+	tester.CloseMenu()
 	if _, found := tester.Find("允许"); found {
 		t.Fatal("a settled request still offers its action")
 	}
@@ -156,8 +165,9 @@ func TestWorkspaceNativeEngineCardsAnswerThroughTheProduct(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitWorkspace(t, p, tester, func() bool { return len(p.interactionCards.busy) == 0 && len(p.interactionCards.problem) == 1 })
-	if !tester.HasText("fixture answer was rejected") || !tester.HasText("✓ Blue") {
-		t.Fatal("failure was not shown on the card with its draft kept", tester.Texts())
+	blueChoice, blueOK := tester.Access("Blue")
+	if !tester.HasText("fixture answer was rejected") || !blueOK || !blueChoice.Checked {
+		t.Fatal("failure was not shown on the card with its draft kept", tester.Texts(), blueChoice)
 	}
 	if err := tester.Click("提交回答"); err != nil {
 		t.Fatal(err)
@@ -471,8 +481,9 @@ func TestWorkspaceCardDraftSurvivesAFailedRead(t *testing.T) {
 	p.Service.Store = healthy
 	p.pollEngineInteractions()
 	waitNativeRead(t, p, tester, func() bool { return p.engineInteractions.current })
-	if draft() != "private draft" || !tester.HasText("✓ Blue") {
-		t.Fatal("the restored card lost its draft")
+	blueRestored, blueRestoredOK := tester.Access("Blue")
+	if draft() != "private draft" || !blueRestoredOK || !blueRestored.Checked {
+		t.Fatal("the restored card lost its draft", blueRestored)
 	}
 	// A successful read without the request does drop the draft.
 	if err := p.Service.RespondEngineUserInput(t.Context(), p.selected, mustEngineHandle(t, item), engine.UserInputResponse{}); err != nil {

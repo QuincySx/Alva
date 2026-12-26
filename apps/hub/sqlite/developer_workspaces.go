@@ -259,8 +259,18 @@ func writeConversationTabs(ctx context.Context, tx *sql.Tx, value hub.Conversati
 	if err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, `INSERT INTO hub_conversation_tab_sets(repository,path,revision,data) VALUES(?,?,?,?) ON CONFLICT(repository,path) DO UPDATE SET revision=excluded.revision,data=excluded.data`, value.Scope.RepositoryID, value.Scope.Path, value.Revision, data)
-	return err
+	if _, err = tx.ExecContext(ctx, `INSERT INTO hub_conversation_tab_sets(repository,path,revision,data) VALUES(?,?,?,?) ON CONFLICT(repository,path) DO UPDATE SET revision=excluded.revision,data=excluded.data`, value.Scope.RepositoryID, value.Scope.Path, value.Revision, data); err != nil {
+		return err
+	}
+	for _, tab := range value.Tabs {
+		if tab.SessionID == "" {
+			continue
+		}
+		if _, err = tx.ExecContext(ctx, `UPDATE hub_sessions SET navigation_scope='workspace' WHERE id=? AND session_kind='chat' AND owner_module='core' AND navigation_scope<>'workspace'`, tab.SessionID); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Store) ConversationTabs(ctx context.Context, scope hub.WorktreeScope) (value hub.ConversationTabSet, err error) {
@@ -520,6 +530,9 @@ func (s *Store) AdmitConversationTab(ctx context.Context, captured hub.ComposerD
 		}
 		session, e := createSessionTx(ctx, tx, title, scope.Path, target)
 		if e != nil {
+			return e
+		}
+		if _, e = tx.ExecContext(ctx, `UPDATE hub_sessions SET navigation_scope='workspace' WHERE id=?`, session.ID); e != nil {
 			return e
 		}
 		draft := hub.CloneComposerDraft(current)

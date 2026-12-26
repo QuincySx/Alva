@@ -249,7 +249,7 @@ func TestWorkspaceComposerToolbarAlignsAndRunningDraftStaysIndependent(t *testin
 		if !found || box.X < composer.X+7 || box.X+box.W > composer.X+composer.W-7 {
 			t.Fatalf("%s overflows the padded composer: %v within %v", label, box, composer)
 		}
-		if box.W < 28 || box.H < 28 {
+		if box.W < 26 || box.H < 26 {
 			t.Fatalf("%s lost its minimum click area: %v", label, box)
 		}
 		if i == 0 {
@@ -257,7 +257,7 @@ func TestWorkspaceComposerToolbarAlignsAndRunningDraftStaysIndependent(t *testin
 		} else if delta := box.Y + box.H/2 - center; delta < -0.5 || delta > 0.5 {
 			t.Fatalf("%s does not share the toolbar center", label)
 		}
-		if (label == "Send" && (box.W != 28 || box.H != 28)) || (label == "Add attachments" && (box.W != 28 || box.H != 28)) {
+		if (label == "Send" && (box.W != 28 || box.H != 28)) || (label == "Add attachments" && (box.W != 26 || box.H != 26)) {
 			t.Fatalf("%s lost its symmetric icon slot: %v", label, box)
 		}
 	}
@@ -269,8 +269,11 @@ func TestWorkspaceComposerToolbarAlignsAndRunningDraftStaysIndependent(t *testin
 	if _, found := tester.Find("Send"); found {
 		t.Fatal("running composer retained a submission action")
 	}
-	if _, ok := tester.Find("Composer activity"); !ok || tester.HasText("正在工作…") {
-		t.Fatal("actual running status is absent")
+	if _, ok := tester.Find("Composer activity"); ok || tester.HasText("正在工作…") {
+		t.Fatal("running composer should not float an orphan activity dot or status text above the composer")
+	}
+	if _, ok := tester.Find("Stop"); !ok {
+		t.Fatal("running composer lost its Stop action")
 	}
 	if message, ok := tester.Access("Message"); !ok || message.Placeholder != "补充消息…" || message.Description != "Enter 排队。" || tester.HasText("Enter 排队") {
 		t.Fatal("running composer should keep shortcuts out of the placeholder", message)

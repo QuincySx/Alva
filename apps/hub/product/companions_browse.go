@@ -152,7 +152,7 @@ func (s *CompanionService) SessionReadOnly(ctx context.Context, id string) (bool
 	if err != nil {
 		return false, err
 	}
-	if p.Deleted {
+	if !p.Enabled || p.Deleted {
 		return true, nil
 	}
 	if c.GroupID != "" {
@@ -160,7 +160,7 @@ func (s *CompanionService) SessionReadOnly(ctx context.Context, id string) (bool
 		if err != nil {
 			return false, err
 		}
-		return g.Deleted, nil
+		return !g.Enabled || g.Deleted, nil
 	}
 	return false, nil
 }

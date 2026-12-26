@@ -637,3 +637,14 @@ func messageIndex(events []engine.Event) int {
 	}
 	return -1
 }
+
+func TestUncertainInterjectErrorContract(t *testing.T) {
+	err := uncertainInterjectError{err: context.DeadlineExceeded}
+	if !errors.Is(err, ErrInterjectUncertain) || !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("uncertainInterjectError missing Is/Unwrap semantics: %v", err)
+	}
+	var marker interface{ InterjectUncertain() bool }
+	if !errors.As(err, &marker) || !marker.InterjectUncertain() {
+		t.Fatalf("uncertainInterjectError missing InterjectUncertain marker")
+	}
+}

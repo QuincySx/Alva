@@ -30,15 +30,16 @@ type Automation struct {
 	ID        string `json:"id"`
 	SessionID string `json:"session_id"`
 	AutomationDraft
-	Enabled       bool   `json:"enabled"`
-	Revision      uint64 `json:"revision"`
-	BranchID      string `json:"branch_id"`
-	Target        Target `json:"target"`
-	NextRunAt     int64  `json:"next_run_at,omitempty"`
-	LastRunAt     int64  `json:"last_run_at,omitempty"`
-	LastStatus    string `json:"last_status"`
-	LastError     string `json:"last_error,omitempty"`
-	RunningTurnID string `json:"running_turn_id,omitempty"`
+	Enabled                 bool   `json:"enabled"`
+	Revision                uint64 `json:"revision"`
+	BranchID                string `json:"branch_id"`
+	Target                  Target `json:"target"`
+	ApprovedAuthFingerprint string `json:"approved_auth_fingerprint,omitempty"`
+	NextRunAt               int64  `json:"next_run_at,omitempty"`
+	LastRunAt               int64  `json:"last_run_at,omitempty"`
+	LastStatus              string `json:"last_status"`
+	LastError               string `json:"last_error,omitempty"`
+	RunningTurnID           string `json:"running_turn_id,omitempty"`
 }
 
 // An index candidate grants no execution: the claim must recheck its revision,

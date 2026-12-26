@@ -3,11 +3,11 @@
 @font-face { font-family: "JetBrains Mono"; font-weight: 400; src: url(assets/fonts/JetBrainsMono-Regular.ttf); }
 @font-face { font-family: "Alva Interface Icons"; font-weight: 400; src: url(assets/fonts/AlvaInterfaceIcons-Regular.ttf); }
 :root {
-  --color-canvas: #E3E7F7;
+  --color-canvas: #ECEFF5;
   --color-surface: #FFFFFF;
   --color-subtle: #F5F6F8;
   --color-hover: #E9EBF0;
-  --color-sidebar: #EFF1FC;
+  --color-sidebar: #F5F6FA;
   --color-composer-surface: #FFFFFF;
   --color-composer-border: #CACFE6;
   --color-text: #272A34;
@@ -70,7 +70,7 @@
   --size-header: 36px;
   --size-panel-header: 52px;
   --shadow-popup: 0px 8px 30px -6px #2026351A;
-  --shadow-composer: 0px 4px 18px -4px #39419921;
+  --shadow-composer: 0px 2px 10px -2px #0F172A0F;
   --string-motion-normal: "160";
   --string-motion-spinner: "840";
   --flag-motion-reduced: false;
@@ -97,7 +97,7 @@
   --color-subtle: #252932;
   --color-hover: #2C313C;
   --color-sidebar: #20263B;
-  --color-composer-surface: #2C303B;
+  --color-composer-surface: #232730;
   --color-composer-border: #50566C;
   --color-text: #EAECF3;
   --color-secondary: #B0B9CE;

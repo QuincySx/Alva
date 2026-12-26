@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/apps/internal/projectguard"
 	"github.com/QuincySx/Alva/apps/internal/projectpath"
 	"github.com/QuincySx/Alva/apps/projectfiles"
 	"github.com/QuincySx/Alva/platform/storage"
@@ -111,7 +112,11 @@ func referenceSkipped(name string) bool { return name == ".git" || name == "node
 // scanReferencePaths binds the shared traversal's observed metadata to the saved
 // session and branch before it is returned or serialized as a draft manifest.
 func scanReferencePaths(ctx context.Context, id string, branch hub.Branch, directory, start string, root *os.Root, guard *security.Guard, budget int, skip func(string) bool) (WorkspaceReferencePage, error) {
-	scan, err := projectpath.Scan(ctx, start, root, guard, budget, skip)
+	check := func(ctx context.Context, p string) error {
+		_, err := guard.CheckPath(ctx, p, abi.AccessRead)
+		return err
+	}
+	scan, err := projectpath.Scan(ctx, start, root, check, budget, skip)
 	page := WorkspaceReferencePage{Scanned: scan.Scanned, Truncated: scan.Truncated, Limited: scan.Limited}
 	for _, entry := range scan.Entries {
 		page.Entries = append(page.Entries, referenceSelection(id, branch, directory, entry.Path, entry.Info))
@@ -134,7 +139,7 @@ func (s *HubService) SearchWorkspaceReferences(ctx context.Context, id, query, a
 	if err != nil {
 		return WorkspaceReferencePage{}, err
 	}
-	w, guard, root, err := projectpath.Open(detail.Session.Workspace)
+	w, guard, root, err := projectguard.Open(detail.Session.Workspace)
 	if err != nil {
 		return WorkspaceReferencePage{}, err
 	}
@@ -204,7 +209,7 @@ func (s *HubService) PrepareWorkspaceReference(ctx context.Context, id string, s
 	if count >= maxDraftReferenceCount {
 		return result, errors.New("shared session staging allows at most 8 files or project references")
 	}
-	w, guard, root, err := projectpath.Open(detail.Session.Workspace)
+	w, guard, root, err := projectguard.Open(detail.Session.Workspace)
 	if err != nil {
 		return result, err
 	}

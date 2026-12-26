@@ -19,7 +19,7 @@ import (
 
 	"golang.org/x/net/netutil"
 
-	"github.com/QuincySx/Alva/apps/hub/workbench/relay"
+	relay "github.com/QuincySx/Alva/apps/relay/server"
 	"github.com/QuincySx/Alva/cmd/internal/cliutil"
 	"github.com/QuincySx/Alva/platform/system/loopback"
 	"github.com/QuincySx/Alva/platform/system/privatefs"

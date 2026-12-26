@@ -10,7 +10,6 @@ import (
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/apps/hub/product"
 	"github.com/QuincySx/Alva/apps/ui/kit"
-	"github.com/QuincySx/Alva/apps/ui/kit/theme"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
@@ -103,8 +102,8 @@ func (p *NativePage) buildPluginsCategory(c *ui.Context) {
 					return "未启用"
 				}
 				uiPluginsSummary := p.uiPluginsSummary()
-				ui.Column(c.Key("management-list")).FillWidth().Gap(theme.Space1).Children(func() {
-					for _, entry := range []struct {
+				settingsCard(c, "management-list", func() {
+					for i, entry := range []struct {
 						key, title, icon, summary string
 						open                      func()
 					}{
@@ -116,6 +115,9 @@ func (p *NativePage) buildPluginsCategory(c *ui.Context) {
 						{"browser", "浏览器工具", "globe", state(hub.CapabilityBrowser), p.openBrowserSettings},
 						{"media", "媒体工具", "folder", state(hub.CapabilityMedia), p.openMediaSettings},
 					} {
+						if i > 0 {
+							ui.Box(c).FillWidth().Height(1).Background(c.Theme().Border.Alpha(.4))
+						}
 						control := kit.ListRow(c, entry.title, kit.ListRowProps{
 							Key: "settings-open-" + entry.key, Description: entry.summary, OnClick: entry.open, Disabled: p.paneBusy,
 							Leading: func() {
@@ -130,9 +132,11 @@ func (p *NativePage) buildPluginsCategory(c *ui.Context) {
 				})
 			})
 			settingsGroup(c, "settings-capabilities", "能力开关", "", func() {
-				p.settingsSwitchRow(c, hub.CapabilitySubagents, "", "原生子 Agent", "允许 Alva 派生子 Agent 分担任务（最多 8 个，并行 2 个），每次派生仍需审批。")
-				kit.Divider(c, false)
-				p.settingsSwitchRow(c, hub.CapabilityMemory, "", "持久记忆", "按工作区保存记忆，同一项目的会话共享；写入仍需审批。")
+				settingsCard(c, "capabilities-card", func() {
+					p.settingsSwitchRow(c, hub.CapabilitySubagents, "", "原生子 Agent", "允许 Alva 派生子 Agent 分担任务（最多 8 个，并行 2 个），每次派生仍需审批。")
+					ui.Box(c).FillWidth().Height(1).Background(c.Theme().Border.Alpha(.4))
+					p.settingsSwitchRow(c, hub.CapabilityMemory, "", "持久记忆", "按工作区保存记忆，同一项目的会话共享；写入仍需审批。")
+				})
 				if p.api().Memory() != nil {
 					workspaceControlAction(c, "settings-open-memory", "管理项目记忆", "database", "secondary", false, p.openProjectMemory).AlignSelf(ui.Start)
 				}
@@ -315,8 +319,10 @@ func (p *NativePage) buildCommands(c *ui.Context) {
 				}
 				for i, hook := range f.view.Capabilities.Commands.Hooks {
 					index, hook := i, hook
-					p.settingsSwitchRowWithSubtitle(c, hub.CapabilityHook, hook.ID, hook.ID+" · "+hook.Event, hook.Command, "")
-					ui.Row(c).Gap(8).Children(func() {
+					if i > 0 {
+						ui.Box(c).FillWidth().Height(1).Background(c.Theme().Border.Alpha(.45))
+					}
+					p.settingsSwitchRowWithActions(c, hub.CapabilityHook, hook.ID, hook.ID+" · "+hook.Event, hook.Command, "", func() {
 						workspaceControlIconButton(c, "hook-edit-"+hook.ID, "编辑", "pencil", "ghost", f.saving).Label("Edit hook " + hook.ID).OnClick(func() { p.editCommand(hub.CapabilityHook, index) })
 						workspaceControlIconButton(c, "hook-delete-"+hook.ID, "删除", "trash-2", "danger", f.saving).Label("Delete hook " + hook.ID).OnClick(func() { p.deleteCommand(hub.CapabilityHook, index, hook.ID) })
 					})
@@ -329,8 +335,10 @@ func (p *NativePage) buildCommands(c *ui.Context) {
 				}
 				for i, profile := range f.view.Capabilities.Commands.Diagnostics {
 					index, profile := i, profile
-					p.settingsSwitchRowWithSubtitle(c, hub.CapabilityDiagnostic, profile.ID, profile.ID, profile.Description, "")
-					ui.Row(c).Gap(8).Children(func() {
+					if i > 0 {
+						ui.Box(c).FillWidth().Height(1).Background(c.Theme().Border.Alpha(.45))
+					}
+					p.settingsSwitchRowWithActions(c, hub.CapabilityDiagnostic, profile.ID, profile.ID, profile.Description, "", func() {
 						workspaceControlIconButton(c, "diagnostic-edit-"+profile.ID, "编辑", "pencil", "ghost", f.saving).Label("Edit diagnostic " + profile.ID).OnClick(func() { p.editCommand(hub.CapabilityDiagnostic, index) })
 						workspaceControlIconButton(c, "diagnostic-delete-"+profile.ID, "删除", "trash-2", "danger", f.saving).Label("Delete diagnostic " + profile.ID).OnClick(func() { p.deleteCommand(hub.CapabilityDiagnostic, index, profile.ID) })
 					})
@@ -538,6 +546,9 @@ func (p *NativePage) buildAEP(c *ui.Context) {
 			}
 			for i, entry := range f.view.Capabilities.AEP {
 				index, entry := i, entry
+				if i > 0 {
+					ui.Box(c).FillWidth().Height(1).Background(c.Theme().Border.Alpha(.45))
+				}
 				title := entry.Name
 				if title == "" {
 					title = entry.ID
@@ -546,8 +557,7 @@ func (p *NativePage) buildAEP(c *ui.Context) {
 				if entry.Version != "" {
 					detail = "版本 " + entry.Version + " · " + detail
 				}
-				p.settingsSwitchRowWithSubtitle(c, hub.CapabilityAEP, entry.ID, title, detail, "")
-				ui.Row(c).Gap(8).Children(func() {
+				p.settingsSwitchRowWithActions(c, hub.CapabilityAEP, entry.ID, title, detail, "", func() {
 					workspaceControlIconButton(c, "aep-edit-"+entry.ID, "编辑", "pencil", "ghost", f.saving).Label("Edit AEP " + entry.ID).OnClick(func() { p.editAEP(index) })
 					workspaceControlIconButton(c, "aep-delete-"+entry.ID, "删除", "trash-2", "danger", f.saving).Label("Delete AEP " + entry.ID).OnClick(func() { p.deleteAEP(index, title) })
 				})

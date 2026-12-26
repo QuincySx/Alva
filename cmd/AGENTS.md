@@ -17,8 +17,12 @@ cmd 表示可执行程序入口集合，CLI 是其中的终端交互形态。每
 
 | 名称 | 文件/子目录 | 职责 |
 |---|---|---|
-| 共享辅助 | internal/ | cliutil 提供输入与服务退出，hubcli 只向 Hub 入口提供外部引擎旗标 |
+| 共享辅助 | internal/ | cliutil 提供输入与服务退出，hubcli 只向 Hub 入口提供外部引擎旗标，pluginexec 提供独立插件验证与执行器 |
 | CLI | `alva/` | headless/REPL、独立developer test/eval、单选/多选/Other与权限审批、JS/WASIp1插件冷控制/持久等待恢复；可选compatibility |
+| 独立开发 CLI | `alva-dev/` | 独立开发者评测/测试 CLI（无 Hub 或 SQLite 依赖） |
+| 独立终端 TUI | `alva-tui/` | 独立 herdr 交互终端工作台（无 Hub、SDK、harness 或 SQLite 依赖） |
+| 插件执行代理 | `alva-plugin-exec/` | 独立插件进程验证与执行器（直连 `plugins/registry.sqlite`，无 bootstrap/harness/workbench 依赖） |
+| 独立插件 CLI | `alva-ailoom/`、`alva-smallpen/`、`alva-deck/` | AILoom、SmallPen、Artideck 纯标准库 Go 核心 + CLI + stdio MCP 入口 |
 | WASIp1 Worker | `alva-worker-wasm/` | 有界host ABI注入环境/模型、同SDK实际循环与显式guest目录能力 |
 | Desktop | `alva-desktop/` | `desktop` build tag 的 MyGo 自绘入口 |
 | Hub Desktop | `alva-hub-desktop/` | 独立多engine native产品入口；无参已安装bundle读取固定显式Resources profile，生产CLI可用--use-app-data打开同一默认数据目录；Codex/Claude/Pi配置来源与Pi RPC审批，desktop&&e2e使用上游automation，不发现或复制认证 |

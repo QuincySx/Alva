@@ -8,10 +8,10 @@ import (
 	"compress/gzip"
 	"context"
 	"crypto/tls"
-	"embed"
 	"errors"
 	"fmt"
 	"github.com/QuincySx/Alva/apps/hub/workbench/link"
+	"io/fs"
 	"net"
 	"net/http"
 	"net/netip"
@@ -23,12 +23,10 @@ import (
 
 	"github.com/QuincySx/Alva/apps/hub/workbench"
 	"github.com/QuincySx/Alva/apps/projectfiles"
+	relayserver "github.com/QuincySx/Alva/apps/relay/server"
 	"github.com/QuincySx/Alva/platform/system/ghosttyvt"
 	"github.com/QuincySx/Alva/platform/system/loopback"
 )
-
-//go:embed viewer.html viewer.css viewer.js viewer-wire.js viewer-vt.js
-var assets embed.FS
 
 // Config grants access to existing local terminals for this run.
 // Changing the terminal or extending the lifetime requires a new invitation.
@@ -316,7 +314,7 @@ func viewerRoutes(authority string, secure, public bool, sockets http.Handler) h
 			http.NotFound(w, r)
 			return
 		}
-		data, err := assets.ReadFile(file)
+		data, err := fs.ReadFile(relayserver.ViewerAssets(), file)
 		if err != nil {
 			w.WriteHeader(http.StatusInternalServerError)
 			return

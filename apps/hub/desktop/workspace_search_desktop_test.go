@@ -361,7 +361,7 @@ func TestWorkspaceSearchPagesForRealAndKeepsSidebarStateIndependent(t *testing.T
 	if _, shown := tester.Find("Saved session search dialog"); shown {
 		t.Fatal("close left the search dialog visible")
 	}
-	if !tester.HasText("伙伴与群聊") {
+	if !tester.HasText("自动化") {
 		t.Fatal("the sidebar navigation shell changed")
 	}
 	if service.Runtime.HasActive() || len(requests) != 0 {

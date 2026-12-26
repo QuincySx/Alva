@@ -72,10 +72,12 @@ func TestWorkspaceFileBinaryAndGitShareNarrowHeader(t *testing.T) {
 			t.Fatalf("dark=%v selected binary icon uses %v, want neutral %v", dark, got, want)
 		}
 		bar, _ := tester.Find("Resource path and find")
-		for _, y := range []int{int(bar.Y + bar.H - 1), int(bar.Y + bar.H)} {
-			if got, want := tester.Image().RGBAAt(int(bar.X+4), y), theme.For(dark).Surface; got.R != want.R || got.G != want.G || got.B != want.B {
-				t.Fatalf("dark=%v file title and reader have a visible seam at y=%d: %v, want %v", dark, y, got, want)
-			}
+		surface := theme.For(dark).Surface
+		if got := tester.Image().RGBAAt(int(bar.X+4), int(bar.Y+bar.H-1)); got.R == surface.R && got.G == surface.G && got.B == surface.B {
+			t.Fatalf("dark=%v file header missing 1px bottom hairline at y=%d: %v", dark, int(bar.Y+bar.H-1), got)
+		}
+		if got := tester.Image().RGBAAt(int(bar.X+bar.W-4), int(bar.Y+bar.H)); got.R != surface.R || got.G != surface.G || got.B != surface.B {
+			t.Fatalf("dark=%v file reader surface shifted at y=%d: %v, want %v", dark, int(bar.Y+bar.H), got, surface)
 		}
 		connectionClick(t, tester, "查看文件结构")
 		if got := assertWorkspaceFileBinaryInHeader(t, tester, "返回十六进制", true); got != structure || !tester.HasText("Binary format fields") {

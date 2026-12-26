@@ -2,28 +2,120 @@ package product
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"fmt"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/QuincySx/Alva/apps/hub"
 )
 
+type automationAuthPinStore interface {
+	SetAutomationEnabledWithAuthFingerprint(ctx context.Context, owner, id string, revision uint64, enabled, approved bool, authFP string) (hub.Automation, error)
+}
+
 type AutomationCoordinator struct {
-	Store   hub.AutomationStore
-	service *HubService
-	mu      sync.Mutex
-	gate    chan struct{}
-	owner   context.Context
-	cancel  context.CancelFunc
-	exited  chan struct{}
-	closed  bool
-	problem bool
+	Store          hub.AutomationStore
+	service        *HubService
+	mu             sync.Mutex
+	gate           chan struct{}
+	owner          context.Context
+	cancel         context.CancelFunc
+	exited         chan struct{}
+	approvedAuthFP map[string]string
+	closed         bool
+	problem        bool
 }
 
 func newAutomationCoordinator(service *HubService, store hub.AutomationStore) *AutomationCoordinator {
 	owner, cancel := context.WithCancel(context.Background())
-	return &AutomationCoordinator{Store: store, service: service, gate: make(chan struct{}, 1), owner: owner, cancel: cancel}
+	return &AutomationCoordinator{
+		Store:          store,
+		service:        service,
+		gate:           make(chan struct{}, 1),
+		owner:          owner,
+		cancel:         cancel,
+		approvedAuthFP: make(map[string]string),
+	}
+}
+
+func (a *AutomationCoordinator) recordAuthFingerprint(id, fp string) {
+	a.mu.Lock()
+	if a.approvedAuthFP == nil {
+		a.approvedAuthFP = make(map[string]string)
+	}
+	if fp == "" {
+		delete(a.approvedAuthFP, id)
+	} else {
+		a.approvedAuthFP[id] = fp
+	}
+	a.mu.Unlock()
+}
+
+func (a *AutomationCoordinator) approvedFingerprint(id string) string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.approvedAuthFP[id]
+}
+
+// automationAuthFingerprint computes a connection authorization fingerprint over
+// protocol, resolved endpoint, auth mode, key count, and sorted header names so
+// cosmetic renames survive while endpoint/protocol/auth/header changes pause.
+func (s *HubService) automationAuthFingerprint(ctx context.Context, target hub.Target) (string, error) {
+	if !IsConnectionTarget(target) {
+		return "", nil
+	}
+	if s == nil || s.Connections == nil {
+		return "", errors.New("model connection service is unavailable")
+	}
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	for _, c := range s.Connections.Snapshot() {
+		for _, m := range c.Models {
+			if !matchesConnectionModel(c, m, target) {
+				continue
+			}
+			if !c.Enabled || !m.Enabled {
+				return "", errors.New("model connection or model is disabled")
+			}
+			proto, ep := c.ResolveModelEndpoint(m)
+			if target.ProviderID != proto {
+				return "", errors.New("model connection protocol changed")
+			}
+			// Include masked KeyHints so same-count credential replacements change
+			// the fingerprint while cosmetic renames (which bump Revision) survive.
+			base := hub.ConnectionAuthorizationFingerprint(proto, ep, 0, c.HeaderNames)
+			sum := sha256.Sum256([]byte(fmt.Sprintf("%s\x00%s\x00%t\x00%d\x00%s", base, c.Auth, c.HasAPIKey, len(c.KeyHints), strings.Join(c.KeyHints, "\x1f"))))
+			return hex.EncodeToString(sum[:]), nil
+		}
+	}
+	return "", errors.New("saved model connection route changed or was deleted")
+}
+
+func (a *AutomationCoordinator) verifyAuthFingerprint(ctx context.Context, config hub.Automation) bool {
+	if !IsConnectionTarget(config.Target) {
+		return true
+	}
+	if a.service == nil || a.service.Connections == nil {
+		return false
+	}
+	approvedFP := config.ApprovedAuthFingerprint
+	if approvedFP == "" {
+		approvedFP = a.approvedFingerprint(config.ID)
+	}
+	// Fail closed if an enabled connection-backed automation has no persisted/recorded fingerprint.
+	if approvedFP == "" {
+		return false
+	}
+	currentFP, err := a.service.automationAuthFingerprint(ctx, config.Target)
+	if err != nil {
+		return false
+	}
+	return currentFP == approvedFP
 }
 
 // Start is an explicit application-owner action, not a side effect of Open,
@@ -103,7 +195,7 @@ func (a *AutomationCoordinator) Tick(ctx context.Context, at int64) error {
 		if err != nil {
 			return err
 		}
-		if !a.service.configuredAutomationRoute(config.Target) {
+		if !a.service.configuredAutomationRoute(config.Target) || !a.verifyAuthFingerprint(ctx, config) {
 			if err := a.Store.PauseInvalidAutomation(ctx, tick); err != nil && !errors.Is(err, hub.ErrAutomationStale) {
 				return err
 			}
@@ -115,7 +207,7 @@ func (a *AutomationCoordinator) Tick(ctx context.Context, at int64) error {
 			return err
 		}
 		_, _, err = a.service.Runtime.StartAutomation(context.Background(), ctx, tick, at)
-		if errors.Is(err, hub.ErrSessionBusy) {
+		if errors.Is(err, hub.ErrSessionBusy) || errors.Is(err, hub.ErrRuntimeCapacity) {
 			err = a.Store.SkipBusyAutomation(ctx, tick, at)
 		}
 		if err == nil || errors.Is(err, hub.ErrAutomationStale) || errors.Is(err, hub.ErrAutomationSkipped) || errors.Is(err, hub.ErrAutomationRouteChanged) {
@@ -168,6 +260,7 @@ func (s *HubService) SetAutomationEnabled(ctx context.Context, owner, id string,
 	if s.Automations == nil {
 		return hub.Automation{}, errors.New("durable automation service unavailable")
 	}
+	var authFP string
 	if enabled {
 		if !approved {
 			return hub.Automation{}, errors.New("automation account/billing route requires explicit approval")
@@ -179,6 +272,35 @@ func (s *HubService) SetAutomationEnabled(ctx context.Context, owner, id string,
 		if !s.configuredAutomationRoute(config.Target) {
 			return hub.Automation{}, errors.New("automation target is not an actually configured model/account route")
 		}
+		if IsConnectionTarget(config.Target) {
+			if s.Connections == nil {
+				return hub.Automation{}, errors.New("model connection service is unavailable")
+			}
+			authFP, err = s.automationAuthFingerprint(ctx, config.Target)
+			if err != nil {
+				return hub.Automation{}, err
+			}
+			if authFP == "" {
+				return hub.Automation{}, errors.New("automation connection fingerprint unavailable")
+			}
+		}
 	}
-	return s.Automations.Store.SetAutomationEnabled(ctx, owner, id, revision, enabled, approved)
+	var (
+		updated hub.Automation
+		err     error
+	)
+	if pinStore, ok := s.Automations.Store.(automationAuthPinStore); ok {
+		updated, err = pinStore.SetAutomationEnabledWithAuthFingerprint(ctx, owner, id, revision, enabled, approved, authFP)
+	} else {
+		updated, err = s.Automations.Store.SetAutomationEnabled(ctx, owner, id, revision, enabled, approved)
+	}
+	if err != nil {
+		return hub.Automation{}, err
+	}
+	if enabled {
+		s.Automations.recordAuthFingerprint(id, authFP)
+	} else {
+		s.Automations.recordAuthFingerprint(id, "")
+	}
+	return updated, nil
 }

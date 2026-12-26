@@ -118,10 +118,41 @@ func validate(graph importGraph) []error {
 				if under(dependency, "integration/llm/codec/internal/magpie") && !under(current, "integration/llm/codec") {
 					failures = append(failures, fmt.Errorf("%s: absorbed Magpie IR is private to codec", strings.Join(next, " -> ")))
 				}
-				// The standalone entry imports the shared relay package, whose
-				// host-side preview code still uses SDK-backed project files.
-				if current == root && under(root, "cmd/alva-relay") && (under(dependency, "sdk") || under(dependency, "harness") || strings.Contains(strings.ToLower(dependency), "sqlite")) {
-					failures = append(failures, fmt.Errorf("%s: standalone relay cannot directly import SDK, harness or SQLite", strings.Join(next, " -> ")))
+				// Standalone relay and its server package must never transitively depend on
+				// Hub, projectfiles, SDK, harness, terminals, herdr, or SQLite.
+				if (under(root, "cmd/alva-relay") || under(root, "apps/relay/server")) &&
+					(under(dependency, "apps/hub") || under(dependency, "apps/projectfiles") ||
+						under(dependency, "sdk") || under(dependency, "harness") ||
+						under(dependency, "platform/system/ghosttyvt") || under(dependency, "platform/system/localpty") ||
+						under(dependency, "integration/protocol/herdr") ||
+						strings.Contains(strings.ToLower(dependency), "sqlite")) {
+					failures = append(failures, fmt.Errorf("%s: standalone relay cannot transitively import %s", strings.Join(next, " -> "), dependency))
+				}
+				// Standalone plugin-exec broker must never pull bootstrap, harness, or workbench.
+				if under(root, "cmd/alva-plugin-exec") &&
+					(under(dependency, "apps/hub/bootstrap") || under(dependency, "harness") || under(dependency, "apps/hub/workbench")) {
+					failures = append(failures, fmt.Errorf("%s: standalone plugin-exec cannot transitively import %s", strings.Join(next, " -> "), dependency))
+				}
+				// Standalone terminal TUI must never pull bootstrap, harness, SDK, or SQLite.
+				if under(root, "cmd/alva-tui") &&
+					(under(dependency, "apps/hub/bootstrap") || under(dependency, "harness") || under(dependency, "sdk") || strings.Contains(strings.ToLower(dependency), "sqlite")) {
+					failures = append(failures, fmt.Errorf("%s: standalone alva-tui cannot transitively import %s", strings.Join(next, " -> "), dependency))
+				}
+				// Standalone developer/eval CLI must never pull Hub or SQLite.
+				if under(root, "cmd/alva-dev") &&
+					(under(dependency, "apps/hub") || strings.Contains(strings.ToLower(dependency), "sqlite")) {
+					failures = append(failures, fmt.Errorf("%s: standalone alva-dev cannot transitively import %s", strings.Join(next, " -> "), dependency))
+				}
+				// Standalone Artideck core must stay pure stdlib + platform/system/* only.
+				if under(root, "apps/artideck") && !under(dependency, "apps/artideck") && !under(dependency, "platform/system") &&
+					(under(dependency, "apps") || under(dependency, "sdk") || under(dependency, "integration") ||
+						under(dependency, "platform") || under(dependency, "extension") || under(dependency, "harness") ||
+						under(dependency, "cmd") || strings.Contains(dependency, ".")) {
+					failures = append(failures, fmt.Errorf("%s: standalone apps/artideck cannot transitively import %s", strings.Join(next, " -> "), dependency))
+				}
+				// guishare core must never import apps/hub/product (only leaf guishare/hubadapter bridges them).
+				if under(root, "apps/hub/workbench/guishare") && !under(root, "apps/hub/workbench/guishare/hubadapter") && under(dependency, "apps/hub/product") {
+					failures = append(failures, fmt.Errorf("%s: guishare core cannot transitively import %s", strings.Join(next, " -> "), dependency))
 				}
 				_, local := graph[dependency]
 				if reason := forbidden(root, dependency, imported != dependency || local || workspacePackage(dependency)); reason != "" {
@@ -210,8 +241,8 @@ func forbidden(root, dependency string, local bool) string {
 	}
 	if under(root, "apps/projectfiles") || under(root, "apps/internal/projectpath") {
 		if local && !under(dependency, "apps/projectfiles") && !under(dependency, "apps/internal/projectpath") &&
-			!under(dependency, "platform/host/workspace") && !under(dependency, "platform/system") && !under(dependency, "sdk") {
-			return "standalone project browsing may use the guarded filesystem, without a Hub, UI, Git runner or storage backend"
+			!under(dependency, "platform/system") {
+			return "standalone project browsing must remain SDK-free and independent of platform/host/workspace, Hub, UI, Git runner or storage backend"
 		}
 	}
 	if under(root, "platform/host/workspace") && local && !under(dependency, "sdk") && !under(dependency, "platform/system") && !under(dependency, "platform/host/workspace") {
@@ -353,7 +384,13 @@ func storageImplementation(name string) bool {
 
 func TestRelayAndTerminalBoundaries(t *testing.T) {
 	for root, deps := range map[string][]string{
-		"cmd/alva-relay":            {"sdk/kernel/abi", "harness/coding", "apps/hub/sqlite", "platform/storage/sqlite", "modernc.org/sqlite"},
+		"cmd/alva-relay":            {"apps/hub", "apps/projectfiles", "sdk/kernel/abi", "harness/coding", "platform/system/ghosttyvt", "platform/system/localpty", "integration/protocol/herdr", "apps/hub/sqlite", "platform/storage/sqlite", "modernc.org/sqlite"},
+		"apps/relay/server":         {"apps/hub", "apps/projectfiles", "sdk/kernel/abi", "harness/coding", "platform/system/ghosttyvt", "platform/system/localpty", "integration/protocol/herdr", "apps/hub/sqlite", "platform/storage/sqlite", "modernc.org/sqlite"},
+		"cmd/alva-plugin-exec":      {"apps/hub/bootstrap", "harness/coding", "apps/hub/workbench"},
+		"cmd/alva-tui":              {"apps/hub/bootstrap", "harness/coding", "sdk/kernel/abi", "apps/hub/sqlite", "platform/storage/sqlite"},
+		"cmd/alva-dev":              {"apps/hub", "apps/hub/sqlite", "platform/storage/sqlite"},
+		"apps/artideck":             {"apps/hub", "sdk/kernel/abi", "platform/storage/sqlite"},
+		"apps/hub/workbench/guishare": {"apps/hub/product"},
 		"platform/system/ghosttyvt": {"apps/hub", "sdk/kernel/abi", "extension/tools"},
 		"platform/system/localpty":  {"integration/engine", "harness/coding"},
 	} {
@@ -362,6 +399,10 @@ func TestRelayAndTerminalBoundaries(t *testing.T) {
 				t.Errorf("allowed %s -> %s", root, dep)
 			}
 		}
+	}
+	// Verify transitive rejection through an intermediate local package.
+	if len(validate(importGraph{"cmd/alva-relay": {"apps/relay/server"}, "apps/relay/server": {"platform/system/ghosttyvt"}, "platform/system/ghosttyvt": nil})) == 0 {
+		t.Error("allowed transitive cmd/alva-relay -> apps/relay/server -> ghosttyvt")
 	}
 }
 
@@ -690,7 +731,7 @@ func TestStorageFirewallAcceptsSharedPortsAndExplicitComposition(t *testing.T) {
 }
 
 var (
-	productInterfaceRoots  = []string{"apps/hub/desktop", "apps/hub/server", "cmd/alva-hub", "apps/hub/desktopapi", "apps/hub/workbench", "cmd/alva-hub-desktop", "cmd/alva-hub-server", "cmd/alva-relay"}
+	productInterfaceRoots  = []string{"apps/hub/desktop", "apps/hub/server", "cmd/alva-hub", "cmd/alva-plugin-exec", "cmd/alva-tui", "apps/hub/desktopapi", "apps/hub/workbench", "cmd/alva-hub-desktop", "cmd/alva-hub-server", "cmd/alva-relay"}
 	productInterfaceFields = map[string]bool{"Store": true, "Runtime": true, "Repository": true}
 )
 
