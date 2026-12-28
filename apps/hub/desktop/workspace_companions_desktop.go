@@ -53,6 +53,7 @@ type workspaceCompanionState struct {
 	terminationRound                               string
 	knowledge                                      workspaceCompanionKnowledgeState
 	experience                                     workspaceCompanionExperienceState
+	panel                                          workspaceCompanionPanelState
 }
 
 // openWorkspaceBotUnified opens the single unified Alva Bot workspace containing
@@ -221,7 +222,9 @@ func (p *NativePage) selectWorkspaceCompanionGroup(group hub.CompanionGroup) {
 	v.deleteConfirm = false
 	v.prompt = ""
 	v.knowledge.reset()
+	v.panel.bindGroup(group.ID)
 	p.loadWorkspaceCompanionGroup()
+	p.loadWorkspaceGroupPanel(false)
 }
 func (p *NativePage) clearWorkspaceCompanionGroupHistory() {
 	v := &p.companions
@@ -412,6 +415,7 @@ func (p *NativePage) saveWorkspaceCompanionGroup() {
 			}
 			scopeChanged := v.group.ID != saved.ID || v.group.ScopeRevision != saved.ScopeRevision
 			v.group = saved
+			v.panel.bindGroup(saved.ID)
 			v.groupDraft = hub.CompanionGroup{}
 			v.approved = false
 			v.approvedProfiles = nil
@@ -919,6 +923,12 @@ func (p *NativePage) buildWorkspaceCompanions(c *ui.Context) {
 					p.buildWorkspaceCompanionChat(c)
 				}
 			})
+
+			// Right-side collapsible group panel (待办 & GitHub) beside the center group chat.
+			viewportWidth, _ := c.Size()
+			if p.workspaceGroupPanelVisible(viewportWidth) {
+				p.buildWorkspaceGroupRightPanel(c)
+			}
 		})
 	})
 }
@@ -955,6 +965,18 @@ func (p *NativePage) buildWorkspaceCompanionHeader(c *ui.Context) {
 		if deleted {
 			workspacePluginChip(c, "hdr-deleted", "已删除历史（只读）", theme.UI(pl.Subtle), theme.UI(pl.Secondary))
 			if isGroup {
+				if p.api().Attention() != nil || p.api().PullRequests() != nil {
+					viewportWidth, _ := c.Size()
+					panelShown := p.workspaceGroupPanelVisible(viewportWidth)
+					kit.IconButton(c, kiticon.Panel, "Toggle group panel", kit.IconButtonProps{
+						Key:     "group-panel-toggle",
+						Tooltip: "群面板（待办与 GitHub）",
+						OnClick: p.toggleWorkspaceGroupPanel,
+					}).AlignSelf(ui.Center)
+					if n := v.panel.attention.OwnerTurnCount; n > 0 && !panelShown {
+						kit.Badge(c, fmt.Sprintf("%d", n), kit.BadgeProps{Tone: kit.BadgeDanger, Key: "group-panel-badge"})
+					}
+				}
 				kit.IconButton(c, kiticon.Book, "Open group knowledge", kit.IconButtonProps{
 					Key:     "group-knowledge-ro",
 					Tooltip: "群组知识库",
@@ -966,6 +988,18 @@ func (p *NativePage) buildWorkspaceCompanionHeader(c *ui.Context) {
 				workspacePluginChip(c, "hdr-disabled", "已停用", theme.UI(pl.Subtle), theme.UI(pl.Secondary))
 			}
 			if isGroup {
+				if p.api().Attention() != nil || p.api().PullRequests() != nil {
+					viewportWidth, _ := c.Size()
+					panelShown := p.workspaceGroupPanelVisible(viewportWidth)
+					kit.IconButton(c, kiticon.Panel, "Toggle group panel", kit.IconButtonProps{
+						Key:     "group-panel-toggle",
+						Tooltip: "群面板（待办与 GitHub）",
+						OnClick: p.toggleWorkspaceGroupPanel,
+					}).AlignSelf(ui.Center)
+					if n := v.panel.attention.OwnerTurnCount; n > 0 && !panelShown {
+						kit.Badge(c, fmt.Sprintf("%d", n), kit.BadgeProps{Tone: kit.BadgeDanger, Key: "group-panel-badge"})
+					}
+				}
 				kit.IconButton(c, kiticon.Book, "Open group knowledge", kit.IconButtonProps{
 					Key:     "group-knowledge",
 					Tooltip: "项目知识",

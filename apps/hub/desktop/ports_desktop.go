@@ -57,6 +57,24 @@ func (m *nativeWindows) api() servicePorts {
 	}
 	return portsFor(m.service, m.client)
 }
+func (a servicePorts) Attention() desktopapi.AttentionPort {
+	if a.client != nil {
+		return a.client.Attention
+	}
+	if a.local == nil || a.local.Attention == nil {
+		return nil
+	}
+	return a.local.Attention
+}
+func (a servicePorts) PullRequests() desktopapi.PullRequestsPort {
+	if a.client != nil {
+		return a.client.PullRequests
+	}
+	if a.local == nil || a.local.PullRequests == nil {
+		return nil
+	}
+	return a.local.PullRequests
+}
 func (a servicePorts) Automations() desktopapi.AutomationsPort {
 	if a.client != nil {
 		if a.client.Automations == nil {
