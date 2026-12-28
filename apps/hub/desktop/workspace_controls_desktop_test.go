@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/QuincySx/Alva/apps/ui/kit/kittest"
 	"github.com/QuincySx/Alva/apps/ui/kit/theme"
 	"github.com/egoist/mygo/ui"
 )
@@ -148,9 +149,10 @@ func TestWorkspaceCheckboxUsesFoundationControlBorder(t *testing.T) {
 		if !ok || bounds.W == 0 || bounds.H == 0 {
 			t.Fatal("checkbox is missing or invisible", bounds)
 		}
-		border := theme.For(dark).ControlBorder
-		pixel := tester.Image().RGBAAt(int(bounds.X+9), int(bounds.Y+(bounds.H-18)/2))
-		if pixel.R != border.R || pixel.G != border.G || pixel.B != border.B {
+		border := theme.UI(theme.For(dark).ControlBorder)
+		// The 16px mark is centered in an 18px slot. Sample the middle of its top stroke.
+		pixel := kittest.PixelAt(tester, 320, bounds.X+9, bounds.Y+(bounds.H-16)/2+.5)
+		if !kittest.Within(pixel, border, 1) {
 			t.Fatalf("checkbox border in dark=%t: got %v, want %v", dark, pixel, border)
 		}
 	}
