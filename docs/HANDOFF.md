@@ -1,32 +1,26 @@
 # Alva 项目交接 · 2026-12-28
 
-**接手第一件事是确认拿到的代码版本。** 本机 Git 提交、未提交工作区、已安装应用三者不同。当前工作重点是 Hub 的可选模块与后台任务。第一阶段已有实现，第二阶段已有[分工和验收计划](design/alva/proposals/hub-module-plan.md)，尚未按该计划实施。
+**接手请从 `feat/m1-message-stream` 分支开始，确认包含 `4b48a85b`。** 原交接稿中的 345 个待提交路径已分 17 批提交，包含 276 个修改、66 个新增和 3 个删除。Bot 触发器、群协作和桌面接线都已进入这个基线，不需要另找补丁。[第二阶段计划](design/alva/proposals/hub-module-plan.md)仍按独立任务交付。
 
 ## 1. 交接现场
 
-下表记录写入本文之前的状态。本文单独提交，代码基线不变。
-
 | 对象 | 核对结果 | 接手时注意 |
 | --- | --- | --- |
-| 本地分支 | `feat/m1-message-stream`，HEAD 为 `ccf3fe58` | 最近的实现提交是 `01541937`，其后是计划文档 |
-| 远端跟踪引用 | 本机记录的 `origin/feat/m1-message-stream` 为 `a9757d34`，落后本地 16 次提交 | 未联网刷新，未推送。异机接手先检查能否取得交接提交 |
-| 未提交工作区 | 345 个路径，276 个修改、66 个未跟踪、3 个删除，暂存区为空 | 这些内容不会随提交自动交付。另有一条 `autostash`，归属未核实，保留原状 |
+| 交付基线 | `2fa38156` 是整理前的交接稿，`4b48a85b` 是整理后的功能基线 | 本文与实施计划的状态更新在其后。代码变更见下方第 4 节 |
+| 并行工作 | 整理期间本机另有第二阶段模块与方案在编辑 | 该工作未计入上述 345 个路径。开始任务 1 前先向集成人核对最新进度 |
 | 本机 Alva Debug | `~/Applications/Alva Debug.app`，构建基线 `f116478f` | 早于本轮 Hub 解耦，未重装 |
 | 本机 Alva 正式版 | `~/Applications/Alva.app`，版本 `2026.12.27`，构建基线 `a9757d34` | 两个二进制的 Go 构建信息均为 `vcs.modified=true`，仅凭哈希无法复原安装包 |
 
-在项目根目录执行以下只读检查。若缺少 `ccf3fe58`，先从持有本地分支的人取得提交。若只有该提交，可以推进普通自动化与保存点，Bot 的工作区版本需另行交付。
+在项目根目录执行以下只读检查。第三条命令返回 0 表示当前分支已包含这批交付。
 
 ```sh
 git status --short --branch --untracked-files=all
 git log -8 --oneline
-git rev-parse --verify 'ccf3fe58^{commit}'
-git branch --contains ccf3fe58
-git diff --cached --stat
-git diff --stat
-git ls-files --others --exclude-standard
+git merge-base --is-ancestor 4b48a85b HEAD
+git diff --shortstat 2fa38156 4b48a85b
 ```
 
-不要整体重置、清理未跟踪文件或一键暂存。按功能核对依赖和差异，同一文件可按改动块拆提交。单独导出 `git diff` 会漏掉 66 个未跟踪文件。无需复制整个仓库、正式数据或编译缓存到 TMP。
+在原机器继续工作时，保留其他人的未提交文件和已有的 `autostash`。无需复制整个仓库、正式数据或编译缓存到 TMP。
 
 ## 2. 已确认的产品和架构决策
 
@@ -47,23 +41,24 @@ git ls-files --others --exclude-standard
 | `b3e52a2b`、`01541937` | [桌面断开](../apps/hub/desktopapi/host.go)后保护执行与收尾、普通定时任务、有效分享和终端恢复。每 30 秒复查，重连使旧检查失效 | 查询失败保留并重试。「保留终端」开启且允许恢复时，设置本身就能留驻。进程内嵌模式仍随进程退出。没有开机自启或跨机接管 |
 | `5c451a45`、`15b61cc8`、`ccf3fe58` | 宿主设计、发布阻断项、下一阶段实施计划 | 计划中的统一装配与模块拆分仍待实现 |
 
-## 4. 必须保住的未提交工作
+## 4. 分批提交索引
 
-以下是按路径核对的线索，**不能据此认定功能已完整或可发布**。路径均相对仓库根目录。
+以下按功能列出相关提交。跨层功能需要一起检查实现、接线与测试。路径相对仓库根目录。
 
 | 工作组 | 建议一起核对的文件与风险 |
 | --- | --- |
-| Bot 触发器 | `apps/hub/bot_triggers.go`、`product/bot_trigger*.go`、`sqlite/bot_triggers*.go`、`desktop/workspace_bot_triggers*.go`，后三组相对 `apps/hub/`。同时查装配、建表、产品入口、Server、桌面与测试。当前 `sqlite/background_work.go` 直接查询新表，单独移走这一段可能让普通调度查询失败、Hub 持续留驻 |
-| 群协作 | `apps/hub/product/companions_auto.go`、`companions_collab.go`、`companions_handoffs.go` 及其测试、SQLite 持久化、管理工具和选择器。当前目录已有更多候选模式，旧的六模式测量不足以证明现有全部模式的质量 |
-| 桌面与模型 | `apps/hub/desktop/` 有 171 个变动路径。优先检查 Codex 订阅、推理强度、模型选择、连接表单、标签、菜单和终端。共享组件在 `apps/ui/`，同时影响其他客户端 |
-| 轨迹、浏览器、SmallPen | `apps/hub/product/trace_external.go`、`apps/hub/sqlite/trace_history.go`、桌面消息跳转和瀑布图、`integration/protocol/browser/inspect.go`、`apps/smallpen/`。跨存储、协议和 UI 验收，不能只看截图 |
-| 终端协议 | `integration/protocol/herdr/` 中 `classic.go`、`classic_test.go`、`repaint.go` 已在工作区删除，另有客户端及流式测试改动。先审查替代路径与相关用例，避免误恢复或漏交删除 |
+| Bot、Team 与群协作 | `2c204327` 任务依赖和信箱，`382cb04f` 自动协作、经验范围、触发器与后台留驻，`9546d4eb` 桌面入口，`4b48a85b` [使用说明](USAGE.md)。目录包含 [Bot 触发器类型](../apps/hub/bot_triggers.go)、[调度](../apps/hub/product/bot_trigger_runner.go)和[建表](../apps/hub/sqlite/bot_triggers.go)。旧六模式测量不足以证明全部候选模式的质量 |
+| 共享组件与桌面 | `a7bc909c` 组件与设计变量，`01fe0a5c` Hub 控件，`db0064e9` 审批与开发者界面，`c9d7bf89` [界面清单](design/alva/desktop-surface-inventory.md)与离线审查工具 |
+| 模型与连接 | `d776b54a` Codex 订阅模型发现，`e786f444` 模型选择、连接表单与设置搜索。真实账户验收另列 |
+| 资源面板 | `68dcee92` SmallPen 组件预览，`5fe0c927` 浏览器元素检查与阅读，`9c979fe2` 两者的桌面交互 |
+| 会话、轨迹与项目 | `0fa3b4c2` 私有目录过滤，`de963c64` 外部执行器轨迹，`c307fbc9` 消息跳转、时间线与项目导航 |
+| 终端 | `4c128e9c` 统一使用 herdr-core，覆盖桌面、TUI 和 Relay。移除了 `integration/protocol/herdr/` 下的 `classic.go`、`classic_test.go`、`repaint.go` |
 
-**正式 Release 阻断项**：工作区的 `apps/hub/desktopapi/ports.go`、`client_gen.go` 和编码测试有改动。现有协议修订值 `-1` 无法单独识别方法编号和位置编码的变化。用户同意 Debug 暂缓，正式版发布前必须完成[新旧桌面与常驻 Hub 双向兼容检查](acceptance/JOURNEYS.md)，保护在途任务和分享。不要拿混合版本连接正式数据验证。
+**正式 Release 阻断项**：本批提交中的 `apps/hub/desktopapi/ports.go`、`client_gen.go` 和编码测试有改动。现有协议修订值 `-1` 无法单独识别方法编号和位置编码的变化。用户同意 Debug 暂缓，正式版发布前必须完成[新旧桌面与常驻 Hub 双向兼容检查](acceptance/JOURNEYS.md)，保护在途任务和分享。不要拿混合版本连接正式数据验证。
 
 ## 5. 第一轮接手操作与验收
 
-1. 先核对第 1 节并归档本次交付的提交列表。明确是干净的提交基线还是含未提交功能的工作区。集成人负责公共装配文件，其他人按[任务 0–6](design/alva/proposals/hub-module-plan.md)分工。
+1. 先核对第 1 节并归档本次交付的提交列表。确认当前任务依赖的提交已合入。集成人负责公共装配文件，其他人按[任务 0–6](design/alva/proposals/hub-module-plan.md)分工。
 2. 用隔离临时数据跑下方快速回归，记录原有失败。首个开发目标是**没有 GUI、没有 Bot，仍能完成一次到期的普通 Session 任务**。目前普通自动化仍随 Bot 端口装配，入口分别启动调度器，保存点仍由 bootstrap 直接构造。
 3. 合并前验证最小配置、完整配置、启动中断、重复启动、收尾超时与重连。完整命令和真实进程验收见实施计划第 6 节。涉及 GUI 时另验明暗、窄窗和实际点击。安装 Debug 与替换正式版分开安排。
 
@@ -73,4 +68,6 @@ tools/qa/check.sh test ./extension/files ./harness/coding ./apps/hub/desktop/int
 
 **已有验证记录**来自当时的本机工作区。文件工具绑定、双配置布局、桌面六分片、架构检查、相关竞态和 vet 在各自阶段通过。最后一轮在隔离数据上启动了真实 hc 与 Hub，验证了关闭终端保留时分享仍可访问、重连撤销、同一套接字复用及清理 TMP 后重开。另一次临时测试停掉最后一项计划后约 30 秒自行退出。该长周期测试用临时覆盖运行，仓库内保留了短周期回归。
 
-**仍缺的证据**包括干净检出全部提交后的完整回归、正式发行兼容性、最新代码的真实桌面窗口、真实手机、跨机文件和双根模型消融。真实模型评测先按仓库规则设置逐题累计 Token 中断线。不要将离线用例、真实进程、真实窗口和外部账户测试混为同一次验收。
+**本次交付复验**从 `4b48a85b` 导出隔离源码，覆盖本批改动涉及的 Hub、Direct、共享 UI、SmallPen、浏览器、终端、Relay、命令入口和架构检查。44 个有测试的包通过，含 Hub 桌面 6 个分片。原工作区对应范围的 `go vet` 也通过。
+
+**仍缺的证据**包括全仓竞态回归、正式发行兼容性、最新代码的真实桌面窗口、真实手机、跨机文件和双根模型消融。真实模型评测先按仓库规则设置逐题累计 Token 中断线。不要将离线用例、真实进程、真实窗口和外部账户测试混为同一次验收。

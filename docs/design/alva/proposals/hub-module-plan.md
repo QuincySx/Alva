@@ -1,6 +1,6 @@
 # Hub 第二阶段实施计划 · 可选模块与后台工作
 
-2026-12-28 · 交接稿 · 代码基线 `01541937`。本计划列出待做工作。产品方向见[宿主与扩展边界](hub-host.md)，现行约束见[仓库架构](../../../ARCHITECTURE.md)和 [ADR 0015](../../../adr/0015-plugin-lifecycle-and-html-preview.md)。
+2026-12-28 · 交接稿 · 整理后代码基线 `4b48a85b`。本计划列出待做工作。产品方向见[宿主与扩展边界](hub-host.md)，现行约束见[仓库架构](../../../ARCHITECTURE.md)和 [ADR 0015](../../../adr/0015-plugin-lifecycle-and-html-preview.md)。
 
 ## 接手后先看这里
 
@@ -13,14 +13,14 @@
 | 集成人 | 0 → 1 → 3 → 6 | 先核对基线 | 独占公共装配、入口切换、合并和最终验收 |
 | 自动化开发者 | 2 | 0 后可先写用例，1 后接接口 | 普通自动化、独立存储端口和留驻查询 |
 | 保存点开发者 | 4 | 0 后即可开始 | 保存点工厂、记录策略、关闭顺序 |
-| Bot 开发者 | 5 | 1 完成且 Bot 触发器代码可取得 | Bot、Team、群、触发器的接入与回归 |
+| Bot 开发者 | 5 | 1 完成，核对已提交的 Bot 端口 | Bot、Team、群、触发器的接入与回归 |
 
-单人按 0 → 1 → 2 → 3 → 4 → 5 → 6 做。多人时，2、4、5 各自在专属文件里提供构造入口与测试。由集成人合入公共文件，避免多人同时改 `assembly.go`、`features.go`、`product/service.go` 和三个启动入口。缺少 Bot 触发器源码时先交付 0–4，单列 5 和相关验收为待完成。
+单人按 0 → 1 → 2 → 3 → 4 → 5 → 6 做。多人时，2、4、5 各自在专属文件里提供构造入口与测试。由集成人合入公共文件，避免多人同时改 `assembly.go`、`features.go`、`product/service.go` 和三个启动入口。Bot 触发器已经随基线交付，任务 5 负责接入统一生命周期。
 
 ## 0 · 建立可复现基线
 
-- 记录分支、`git rev-parse HEAD` 和 `git status --short`。交接时工作区有未提交改动。**只检出上述提交拿不到 BotTriggers**。当前工作区另有 Bot 类型、协调器、SQLite 表、测试，以及启动、关闭和留驻查询的接线。先确认接手者拿到的是哪个版本。
-- 在干净基线上完成普通自动化。若沿用当前工作区，保留已有 Bot 行为。由原改动负责人提供完整的 Bot 提交或独立变更集，核对 [bootstrap](../../../../apps/hub/bootstrap/background_work.go)、[SQLite](../../../../apps/hub/sqlite/background_work.go) 和桌面、Server 的启动路径。不要只摘取 SQL 查询或直接提交整个工作区。
+- 记录分支、`git rev-parse HEAD` 和 `git status --short`。执行 `git merge-base --is-ancestor 4b48a85b HEAD` 确认具备[交接清单](../../../HANDOFF.md)中的功能基线。第二阶段另有并行工作，先核对集成人已接手哪些任务。
+- 普通自动化与 Bot 触发器已共存，参见 [bootstrap](../../../../apps/hub/bootstrap/background_work.go)、[SQLite](../../../../apps/hub/sqlite/background_work.go) 和桌面、Server 启动路径。保留既有行为，先补测试再拆分。不要只摘取 SQL 查询或直接提交整个工作区。
 - 先跑文末的定向回归，记录已有失败。全程使用隔离数据目录和本地 Demo，禁止复制正式数据库、凭据或会话。每个任务单独提交，交付时写明依赖的提交号。
 
 ## 1 · 集成人先确定模块如何装配和退出
