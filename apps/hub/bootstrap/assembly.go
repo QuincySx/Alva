@@ -151,6 +151,11 @@ type Config struct {
 	// AttentionSources registers optional read-only contributors into the core
 	// Attention Inbox projection (for example future GitHub PR or Offer modules).
 	AttentionSources []product.AttentionSource
+	// PullRequestProvider optionally overrides the GitHub PR remote provider
+	// (tests or custom transports). Nil defaults to explicit localcli gh CLI.
+	PullRequestProvider hub.PullRequestProvider
+	// PullRequestConflicts optionally overrides zero-token merge-tree conflict preflight.
+	PullRequestConflicts hub.PullRequestConflictChecker
 	// MCPVault stores MCP OAuth authorizations. Nil opens the system
 	// keychain on first OAuth use; there is no plaintext fallback.
 	MCPVault keychain.Vault
@@ -458,7 +463,10 @@ func (a *Application) openCoreStoresAndServices(ctx context.Context, config Conf
 	a.deps.AutomationStore = autoStore
 	a.deps.TeamStore = botSel.teamStore
 	a.deps.BotTriggerStore = botSel.botTriggerStore
-	a.deps.AttentionSources = config.AttentionSources
+	a.deps.AttentionSources = append([]product.AttentionSource(nil), config.AttentionSources...)
+	if err = a.mountGitHubPRsModule(config, dir, features.gitExecutable); err != nil {
+		return workspaceFeaturePlan{}, nil, err
+	}
 	a.deps.Approvals, a.deps.Questions, a.deps.Shells = a.Approvals, a.Questions, a.Shells
 	a.deps.Changes, a.deps.Worktrees, a.deps.MCPConnector = a.changes, a.git, a.mcp
 	if config.OpenMemory != nil {

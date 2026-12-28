@@ -27,6 +27,7 @@ type FeatureSet struct {
 	Automations  FeatureToggle
 	BotTriggers  FeatureToggle
 	Savepoints   FeatureToggle
+	GitHubPRs    FeatureToggle
 	Remote       bool
 	Plugins      bool
 	Search       bool
@@ -129,6 +130,19 @@ func WithModules(modules ...Module) OpenOption {
 func WithAttentionSources(sources ...product.AttentionSource) OpenOption {
 	return func(c *Config) {
 		c.AttentionSources = append(append([]product.AttentionSource(nil), c.AttentionSources...), sources...)
+	}
+}
+
+// WithGitHubPRs explicitly enables or disables the optional GitHub PR module.
+func WithGitHubPRs(enabled bool) OpenOption {
+	return func(c *Config) {
+		f := c.effectiveFeatures()
+		if enabled {
+			f.GitHubPRs = FeatureEnabled
+		} else {
+			f.GitHubPRs = FeatureDisabled
+		}
+		c.Features = &f
 	}
 }
 

@@ -132,6 +132,7 @@ type HubService struct {
 	Conversations *ConversationService
 	Turns         *TurnService
 	Attention     *AttentionService
+	PullRequests  *PullRequestsService
 	Changes       *TurnChangesService
 	// mu serializes global/configuration mutations; sessionMu shards per-session
 	// admission and upload preparation across 64 stripes so independent sessions
@@ -279,6 +280,7 @@ type HubServiceDependencies struct {
 	AutomationStore         hub.AutomationStore
 	BotTriggerStore         hub.BotTriggerClaimStore
 	AttentionSources        []AttentionSource
+	PullRequests            *PullRequestsService
 }
 
 // HasWorktrees reports whether managed Git worktree isolation is installed.
@@ -308,7 +310,7 @@ func NewHubServiceWithDependencies(deps HubServiceDependencies) (*HubService, er
 		explicitOptionalModules: deps.ExplicitOptionalModules,
 		ValidateWaitRecipe:      deps.ValidateWaitRecipe, Approvals: deps.Approvals, Questions: deps.Questions, Gateway: deps.Gateway, Developer: deps.Developer, Preferences: deps.Preferences, ComposerDrafts: deps.ComposerDrafts,
 		Documents: deps.Documents, Connections: deps.Connections, LocalEngines: deps.LocalEngines, WorkspaceFeatures: deps.WorkspaceFeatures, Goals: deps.Goals, Companions: deps.Companions, WorkspaceViews: deps.WorkspaceViews, Plugins: deps.Plugins, ArtifactFeedback: deps.ArtifactFeedback, remoteCommands: deps.RemoteCommands,
-		DeveloperWorkspaces: deps.DeveloperWorkspaces, ConversationTabs: deps.ConversationTabs, Worktrees: deps.Worktrees, Shells: deps.Shells, GitReview: deps.GitReview, Transcripts: deps.Transcripts, Search: deps.Search, Changes: deps.Changes}
+		DeveloperWorkspaces: deps.DeveloperWorkspaces, ConversationTabs: deps.ConversationTabs, Worktrees: deps.Worktrees, Shells: deps.Shells, GitReview: deps.GitReview, Transcripts: deps.Transcripts, Search: deps.Search, Changes: deps.Changes, PullRequests: deps.PullRequests}
 	service.Conversations = &ConversationService{service: service}
 	service.Turns = &TurnService{service: service}
 	service.Attention = newAttentionService(service, deps.AttentionSources)
