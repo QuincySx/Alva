@@ -40,7 +40,8 @@ git diff --shortstat 2fa38156 4b48a85b
 | `1d857d11` | [客户端布局](../apps/hub/desktop/internal/viewstate/layout.go)与共享资源分开。宽度、停靠、选中项、搜索和滚动由客户端保存 | 两个独立配置的测试已通过。未接真实手机。缓存为 `desktop-core/panel-layouts-v1.json`，最多 128 个会话、2 MiB |
 | `b3e52a2b`、`01541937` | [桌面断开](../apps/hub/desktopapi/host.go)后保护执行与收尾、普通定时任务、有效分享和终端恢复。每 30 秒复查，重连使旧检查失效 | 查询失败保留并重试。「保留终端」开启且允许恢复时，设置本身就能留驻。进程内嵌模式仍随进程退出。没有开机自启或跨机接管 |
 | `5c451a45`、`15b61cc8`、`ccf3fe58` | 宿主设计、发布阻断项、下一阶段实施计划 | 计划中的统一装配与模块拆分已在第二阶段完成（见下行） |
-| `448f9e12`..`2761edf9` | **第二阶段完成**：显式模块生命周期（`modules.go`）、`CoreProductStorage`、普通自动化脱离 Bot、`StartBackground` 入口统一、无 Git 保存点模块、Bot 触发器独立留驻、调度器窄依赖构造、Server 启动失败不宣告就绪与 A/B 切换基线 | 剩余老可选模块（`Search`/`Plugins`/`GitWorktrees`/`Developer`/`Remote`）仍待第三阶段收口；`desktopapi` 协议兼容仍为正式发布阻断项 |
+| `448f9e12`..`2761edf9` | **第二阶段完成**：显式模块生命周期（`modules.go`）、`CoreProductStorage`、普通自动化脱离 Bot、`StartBackground` 入口统一、无 Git 保存点模块、Bot 触发器独立留驻、调度器窄依赖构造、Server 启动失败不宣告就绪与 A/B 切换基线 | 第二阶段任务 0–6 闭环 |
+| `75e20597`..`75fcf3ec` | **协议兼容闸门 + 第三阶段底座收口**：`desktopapi.ProtocolRevision` 升至 `-2` 并锁定握手/全量线格式指纹 + 新旧双端互连测试；`Search`/`Plugins`/`Remote`/`Developer`/`Gateway`/`GitWorktrees` 全部迁入显式模块生命周期；核心只读「待办 / 需要你（`AttentionService`）」聚合投影与可选贡献槽位（`WithAttentionSources`） | 正式发版前仍须用新旧两版实际 `.app` 二进制在真实窗口完成一次互连复核；后续可在此底座上直接接入桌面侧栏待办 UI、GitHub PR 可选模块与远端资源提供方 |
 
 ## 4. 分批提交索引
 
@@ -55,7 +56,7 @@ git diff --shortstat 2fa38156 4b48a85b
 | 会话、轨迹与项目 | `0fa3b4c2` 私有目录过滤，`de963c64` 外部执行器轨迹，`c307fbc9` 消息跳转、时间线与项目导航 |
 | 终端 | `4c128e9c` 统一使用 herdr-core，覆盖桌面、TUI 和 Relay。移除了 `integration/protocol/herdr/` 下的 `classic.go`、`classic_test.go`、`repaint.go` |
 
-**正式 Release 阻断项**：本批提交中的 `apps/hub/desktopapi/ports.go`、`client_gen.go` 和编码测试有改动。现有协议修订值 `-1` 无法单独识别方法编号和位置编码的变化。用户同意 Debug 暂缓，正式版发布前必须完成[新旧桌面与常驻 Hub 双向兼容检查](acceptance/JOURNEYS.md)，保护在途任务和分享。不要拿混合版本连接正式数据验证。
+**正式 Release 阻断项**：`desktopapi.ProtocolRevision` 已由 `-1` 升至 `-2`（`75e20597`），握手包与 `a9757d34` 逐字节兼容，并已通过自动化 Schema 指纹锁定与新旧双端互连集成测试；正式版发布前仍须完成[新旧两版实际 `.app` 真实窗口互连复核](acceptance/JOURNEYS.md)。不要拿混合版本连接正式数据验证。
 
 ## 5. 第一轮接手操作与验收
 
