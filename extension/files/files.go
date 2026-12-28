@@ -1,12 +1,14 @@
 package files
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
 
 	workspacefs "github.com/QuincySx/Alva/platform/host/workspace"
+	"github.com/QuincySx/Alva/platform/storage"
 	strictjson "github.com/QuincySx/Alva/platform/system/strictjson"
 	agentcontext "github.com/QuincySx/Alva/sdk/agent/context"
 	"github.com/QuincySx/Alva/sdk/agent/security"
@@ -14,9 +16,23 @@ import (
 	"github.com/QuincySx/Alva/sdk/llm/wire"
 )
 
+// Workspace is selected by the host when constructing the tools. The
+// provider owns a stable root for their lifetime and must enforce the
+// supplied guard at the point of access. Neither provider selection nor a
+// second set of tools is exposed to the model.
+type Workspace interface {
+	Directory() string
+	ListDirectory(context.Context, string, *security.Guard) (workspacefs.DirectoryListing, error)
+	Search(context.Context, string, string, *security.Guard) (workspacefs.SearchResult, error)
+	ReadFile(context.Context, string, *security.Guard) ([]byte, error)
+	Update(context.Context, string, *security.Guard, func([]byte, bool) ([]byte, error)) error
+}
+
+var _ Workspace = (*workspacefs.Workspace)(nil)
+
 type fileTool struct {
 	kind      string
-	workspace *workspacefs.Workspace
+	workspace Workspace
 	guard     *security.Guard
 	backend   agentcontext.ReferenceBackend
 	sessionID string
@@ -24,16 +40,19 @@ type fileTool struct {
 
 // FileTools exposes one read and one mutation tool alongside listing and search.
 // A write is either a single change or an ordered batch of the same changes.
-func FileTools(workspace *workspacefs.Workspace, guard *security.Guard, backend agentcontext.ReferenceBackend, sessionID string) []abi.Tool {
+func FileTools(workspace Workspace, guard *security.Guard, backend agentcontext.ReferenceBackend, sessionID string) []abi.Tool {
 	return nativeTools(workspace, guard, backend, sessionID, "read", "write", "list_directory", "search_files")
 }
 
 // SingleFileTools supplies the original path-at-a-time contract for explicit integrations.
-func SingleFileTools(workspace *workspacefs.Workspace, guard *security.Guard, backend agentcontext.ReferenceBackend, sessionID string) []abi.Tool {
+func SingleFileTools(workspace Workspace, guard *security.Guard, backend agentcontext.ReferenceBackend, sessionID string) []abi.Tool {
 	return nativeTools(workspace, guard, backend, sessionID, "read_file", "write_file", "edit_file", "list_directory", "search_files")
 }
 
-func nativeTools(workspace *workspacefs.Workspace, guard *security.Guard, backend agentcontext.ReferenceBackend, sessionID string, names ...string) []abi.Tool {
+func nativeTools(workspace Workspace, guard *security.Guard, backend agentcontext.ReferenceBackend, sessionID string, names ...string) []abi.Tool {
+	if storage.Missing(workspace) {
+		workspace = nil
+	}
 	var out []abi.Tool
 	for _, name := range names {
 		out = append(out, &fileTool{name, workspace, guard, backend, sessionID})
