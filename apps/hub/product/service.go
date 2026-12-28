@@ -136,7 +136,8 @@ type HubService struct {
 	// admission and upload preparation across 64 stripes so independent sessions
 	// do not serialize behind one global lock; draftMu protects only the small
 	// published draft lists so observers never wait for disk/admission I/O.
-	mu                  sync.Mutex
+	explicitOptionalModules bool
+	mu                      sync.Mutex
 	sessionMu           [64]sync.Mutex
 	draftMu             sync.RWMutex
 	attachments         map[string][]DraftAttachment
@@ -268,6 +269,14 @@ type HubServiceDependencies struct {
 	GitReview           *GitReviewService
 	ConversationTabs    *ConversationTabsService
 	Shells              *shell.Sessions
+
+	// ExplicitOptionalModules disables implicit store type-assertion probing
+	// for Teams, Automations and BotTriggers so bootstrap constructs only the
+	// modules explicitly selected by the host configuration.
+	ExplicitOptionalModules bool
+	TeamStore               hub.TeamStore
+	AutomationStore         hub.AutomationStore
+	BotTriggerStore         hub.BotTriggerClaimStore
 }
 
 // HasWorktrees reports whether managed Git worktree isolation is installed.
@@ -294,7 +303,8 @@ func NewHubServiceWithDependencies(deps HubServiceDependencies) (*HubService, er
 	}
 	store, runtime := deps.Store, deps.Runtime
 	service := &HubService{Store: store, Runtime: runtime, Repository: deps.Repository, DefaultTarget: deps.DefaultTarget, LaunchEngine: deps.LaunchEngine, Targets: targets, DataDirectory: dir, Demo: deps.Demo, Context: NewContextService(), attachments: make(map[string][]DraftAttachment),
-		ValidateWaitRecipe: deps.ValidateWaitRecipe, Approvals: deps.Approvals, Questions: deps.Questions, Gateway: deps.Gateway, Developer: deps.Developer, Preferences: deps.Preferences, ComposerDrafts: deps.ComposerDrafts,
+		explicitOptionalModules: deps.ExplicitOptionalModules,
+		ValidateWaitRecipe:      deps.ValidateWaitRecipe, Approvals: deps.Approvals, Questions: deps.Questions, Gateway: deps.Gateway, Developer: deps.Developer, Preferences: deps.Preferences, ComposerDrafts: deps.ComposerDrafts,
 		Documents: deps.Documents, Connections: deps.Connections, LocalEngines: deps.LocalEngines, WorkspaceFeatures: deps.WorkspaceFeatures, Goals: deps.Goals, Companions: deps.Companions, WorkspaceViews: deps.WorkspaceViews, Plugins: deps.Plugins, ArtifactFeedback: deps.ArtifactFeedback, remoteCommands: deps.RemoteCommands,
 		DeveloperWorkspaces: deps.DeveloperWorkspaces, ConversationTabs: deps.ConversationTabs, Worktrees: deps.Worktrees, Shells: deps.Shells, GitReview: deps.GitReview, Transcripts: deps.Transcripts, Search: deps.Search, Changes: deps.Changes}
 	service.Conversations = &ConversationService{service: service}
@@ -304,8 +314,12 @@ func NewHubServiceWithDependencies(deps HubServiceDependencies) (*HubService, er
 	if deps.WorkspaceMemory != nil {
 		service.Memory = NewWorkspaceMemoryService(service.Conversations, deps.WorkspaceMemory)
 	}
-	if teams, ok := store.(hub.TeamStore); ok {
-		service.Teams = NewTeamCoordinator(teams, runtime)
+	teamsStore := deps.TeamStore
+	if !deps.ExplicitOptionalModules && storage.Missing(teamsStore) {
+		teamsStore, _ = store.(hub.TeamStore)
+	}
+	if !storage.Missing(teamsStore) {
+		service.Teams = NewTeamCoordinator(teamsStore, runtime)
 		service.Delegation = NewDelegationSupervisor(service)
 		service.Teams.verifyTaskAuth = service.verifyWorkerHeadAuth
 		service.Teams.enqueuePinned = service.EnqueueWorkerWithAuthPin
@@ -314,11 +328,19 @@ func NewHubServiceWithDependencies(deps HubServiceDependencies) (*HubService, er
 		}
 		service.Teams.onClose = service.Delegation.Close
 	}
-	if schedules, ok := store.(hub.AutomationStore); ok {
-		service.Automations = newAutomationCoordinator(service, schedules)
+	automationStore := deps.AutomationStore
+	if !deps.ExplicitOptionalModules && storage.Missing(automationStore) {
+		automationStore, _ = store.(hub.AutomationStore)
 	}
-	if trigStore, ok := store.(hub.BotTriggerClaimStore); ok && deps.Companions != nil {
-		service.BotTriggers = newBotTriggerCoordinator(service, trigStore)
+	if !storage.Missing(automationStore) {
+		service.Automations = newAutomationCoordinator(service, automationStore)
+	}
+	botTriggerStore := deps.BotTriggerStore
+	if !deps.ExplicitOptionalModules && storage.Missing(botTriggerStore) {
+		botTriggerStore, _ = store.(hub.BotTriggerClaimStore)
+	}
+	if !storage.Missing(botTriggerStore) && deps.Companions != nil {
+		service.BotTriggers = newBotTriggerCoordinator(service, botTriggerStore)
 	}
 	if app, ok := store.(hub.AppSettingsStore); ok {
 		settings, err := newSettingsService(service, app)

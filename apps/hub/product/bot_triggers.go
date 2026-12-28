@@ -26,7 +26,13 @@ var (
 )
 
 func (s *HubService) botTriggerStore() (hub.BotTriggerStore, bool) {
-	if s == nil || s.Store == nil {
+	if s == nil {
+		return nil, false
+	}
+	if s.BotTriggers != nil && s.BotTriggers.Store != nil {
+		return s.BotTriggers.Store, true
+	}
+	if s.explicitOptionalModules || s.Store == nil {
 		return nil, false
 	}
 	ts, ok := s.Store.(hub.BotTriggerStore)
