@@ -36,6 +36,7 @@ type Client struct {
 	Reconnect func(context.Context) error
 	Description
 	Operations
+	Attention           AttentionPort
 	Automations         AutomationsPort
 	Changes             ChangesPort
 	Companions          CompanionsPort
@@ -52,6 +53,7 @@ type Client struct {
 	Memory              MemoryPort
 	Plugins             PluginsPort
 	Preferences         PreferencesPort
+	PullRequests        PullRequestsPort
 	Search              SearchPort
 	Settings            SettingsPort
 	SubagentTranscripts SubagentTranscriptsPort
@@ -74,6 +76,10 @@ type InvitationsPort interface {
 	Open(context.Context, string, bool) (guishare.Invitation, error)
 	Current(context.Context) (guishare.Invitation, error)
 	Revoke(context.Context, string) error
+}
+type AttentionPort interface {
+	Query(ctx context.Context, query hub.AttentionQuery) (hub.AttentionSnapshot, error)
+	Snapshot(ctx context.Context) (hub.AttentionSnapshot, error)
 }
 type AutomationsPort interface {
 	Create(ctx context.Context, session string, draft hub.AutomationDraft) (hub.Automation, error)
@@ -458,6 +464,15 @@ type Operations interface {
 	WorkspaceResource(ctx context.Context, id string, tab hub.WorkspaceTab) (product.WorkspaceResourcePage, error)
 	WorkspaceSearchIndex(ctx context.Context, id string, branch string) (product.WorkspaceFileIndex, error)
 }
+type PullRequestsPort interface {
+	Config(ctx context.Context) (hub.PullRequestConfig, error)
+	Merge(ctx context.Context, req hub.PullRequestMergeRequest) (hub.PullRequestOp, error)
+	Override(ctx context.Context, req hub.PullRequestOverrideRequest) (hub.PullRequestOp, error)
+	PreflightConflicts(ctx context.Context, workspace string, baseRef string, headSHA string, number int) (hub.PullRequestConflictPreflight, error)
+	Refresh(ctx context.Context, query hub.PullRequestQuery) (hub.PullRequestSnapshot, error)
+	SaveConfig(ctx context.Context, next hub.PullRequestConfig) (hub.PullRequestConfig, error)
+	Snapshot(ctx context.Context, query hub.PullRequestQuery) (hub.PullRequestSnapshot, error)
+}
 type WorkspacePort interface {
 	Active(string) (string, bool)
 	Detail(context.Context, string) (hub.Detail, error)
@@ -470,6 +485,9 @@ func Local(s *product.HubService) *Client {
 		return nil
 	}
 	c := &Client{Description: Description{DataDirectory: s.DataDirectory, LaunchEngine: s.LaunchEngine, DefaultTarget: s.DefaultTarget, Targets: s.Targets, Demo: s.Demo}, Operations: s, Workspace: s.Workspace()}
+	if s.Attention != nil {
+		c.Attention = s.Attention
+	}
 	if s.Automations != nil {
 		c.Automations = s.Automations
 	}
@@ -517,6 +535,9 @@ func Local(s *product.HubService) *Client {
 	}
 	if s.Preferences != nil {
 		c.Preferences = s.Preferences
+	}
+	if s.PullRequests != nil {
+		c.PullRequests = s.PullRequests
 	}
 	if s.Search != nil {
 		c.Search = s.Search

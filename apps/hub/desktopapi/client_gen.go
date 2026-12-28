@@ -51,6 +51,17 @@ func (p remoteInvitations) Revoke(a0 context.Context, a1 string) (r0 error) {
 	return
 }
 
+type remoteAttention struct{ *transport }
+
+func (p remoteAttention) Query(a0 context.Context, a1 hub.AttentionQuery) (r0 hub.AttentionSnapshot, r1 error) {
+	p.invoke("Attention.Query", []any{a0, a1}, []any{&r0, &r1})
+	return
+}
+func (p remoteAttention) Snapshot(a0 context.Context) (r0 hub.AttentionSnapshot, r1 error) {
+	p.invoke("Attention.Snapshot", []any{a0}, []any{&r0, &r1})
+	return
+}
+
 type remoteAutomations struct{ *transport }
 
 func (p remoteAutomations) Create(a0 context.Context, a1 string, a2 hub.AutomationDraft) (r0 hub.Automation, r1 error) {
@@ -1446,6 +1457,37 @@ func (p remoteOperations) WorkspaceSearchIndex(a0 context.Context, a1 string, a2
 	return
 }
 
+type remotePullRequests struct{ *transport }
+
+func (p remotePullRequests) Config(a0 context.Context) (r0 hub.PullRequestConfig, r1 error) {
+	p.invoke("PullRequests.Config", []any{a0}, []any{&r0, &r1})
+	return
+}
+func (p remotePullRequests) Merge(a0 context.Context, a1 hub.PullRequestMergeRequest) (r0 hub.PullRequestOp, r1 error) {
+	p.invoke("PullRequests.Merge", []any{a0, a1}, []any{&r0, &r1})
+	return
+}
+func (p remotePullRequests) Override(a0 context.Context, a1 hub.PullRequestOverrideRequest) (r0 hub.PullRequestOp, r1 error) {
+	p.invoke("PullRequests.Override", []any{a0, a1}, []any{&r0, &r1})
+	return
+}
+func (p remotePullRequests) PreflightConflicts(a0 context.Context, a1 string, a2 string, a3 string, a4 int) (r0 hub.PullRequestConflictPreflight, r1 error) {
+	p.invoke("PullRequests.PreflightConflicts", []any{a0, a1, a2, a3, a4}, []any{&r0, &r1})
+	return
+}
+func (p remotePullRequests) Refresh(a0 context.Context, a1 hub.PullRequestQuery) (r0 hub.PullRequestSnapshot, r1 error) {
+	p.invoke("PullRequests.Refresh", []any{a0, a1}, []any{&r0, &r1})
+	return
+}
+func (p remotePullRequests) SaveConfig(a0 context.Context, a1 hub.PullRequestConfig) (r0 hub.PullRequestConfig, r1 error) {
+	p.invoke("PullRequests.SaveConfig", []any{a0, a1}, []any{&r0, &r1})
+	return
+}
+func (p remotePullRequests) Snapshot(a0 context.Context, a1 hub.PullRequestQuery) (r0 hub.PullRequestSnapshot, r1 error) {
+	p.invoke("PullRequests.Snapshot", []any{a0, a1}, []any{&r0, &r1})
+	return
+}
+
 type remoteWorkspace struct{ *transport }
 
 func (p remoteWorkspace) Active(a0 string) (r0 string, r1 bool) {
@@ -1471,6 +1513,9 @@ func newClient(t *transport, d Description) *Client {
 	}
 	if d.Features["Invitations"] {
 		c.Invitations = remoteInvitations{t}
+	}
+	if d.Features["Attention"] {
+		c.Attention = remoteAttention{t}
 	}
 	if d.Features["Automations"] {
 		c.Automations = remoteAutomations{t}
@@ -1549,6 +1594,9 @@ func newClient(t *transport, d Description) *Client {
 	}
 	if d.Features["Operations"] {
 		c.Operations = remoteOperations{t}
+	}
+	if d.Features["PullRequests"] {
+		c.PullRequests = remotePullRequests{t}
 	}
 	if d.Features["Workspace"] {
 		c.Workspace = remoteWorkspace{t}

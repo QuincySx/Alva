@@ -14,7 +14,8 @@ import (
 // History:
 //   -1: 2026.12.27 release baseline (a9757d34, 133 Operations methods)
 //   -2: 2026-12-28 baseline (151 Operations methods + trace/bot/companion fields)
-const ProtocolRevision int64 = -2
+//   -3: 2026-12-28 AttentionPort + PullRequestsPort for right-side group panel
+const ProtocolRevision int64 = -3
 
 // IDs are local to a protocol revision. Derive them from the port types,
 // independent of which optional services happen to be installed.
