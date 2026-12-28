@@ -95,7 +95,11 @@ func Dialog(c *ui.Context, open *bool, p DialogProps, content func()) {
 	}
 	modal := ui.DialogBase(c, open, func(backdrop, panel ui.Element) {
 		backdrop.Background(col(pl.Scrim).Alpha(scrimAlpha))
-		panel.Label(p.Label).Background(col(pl.Surface)).Border(1, col(pl.Border)).Padding(theme.Space6)
+		edge := popupBorder(pl)
+		if c.Preferences().HighContrast {
+			edge = col(pl.ControlBorder)
+		}
+		panel.Label(p.Label).Background(col(pl.Surface)).Border(1, edge).Padding(theme.Space6)
 		popupShadow(panel, pl)
 		if p.Sheet {
 			backdrop.Row().Justify(ui.End).AlignItems(ui.Stretch)
@@ -150,9 +154,13 @@ func Dialog(c *ui.Context, open *bool, p DialogProps, content func()) {
 
 // DialogHeader is the dialog title block: title, optional description and a close action when onClose is set.
 func DialogHeader(c *ui.Context, title, description string, onClose func()) ui.Element {
-	return ui.Row(c).FillWidth().Gap(theme.Space4).AlignItems(ui.Start).Children(func() {
+	align := ui.Start
+	if description == "" {
+		align = ui.Center
+	}
+	return ui.Row(c).FillWidth().Gap(theme.Space4).AlignItems(align).Children(func() {
 		ui.Column(c.Key("copy")).Grow(1).MinWidth(0).Gap(theme.Space1).Children(func() {
-			Text(c, title, TextProps{Role: RoleSubtitle, Strong: true, Key: "title"})
+			Text(c, title, TextProps{Role: RoleSubtitle, Strong: true, Key: "title"}).FontSize(15)
 			if description != "" {
 				Text(c, description, TextProps{Tone: ToneSecondary, Key: "desc"})
 			}

@@ -55,11 +55,14 @@ func TestNativeComposerRequiresExplicitSend(t *testing.T) {
 	if sends != 1 || m.ActiveRunID != "test-run" || m.Draft != "" {
 		t.Fatal("explicit Send was not reflected")
 	}
-	if err := tt.Click("Send"); err != nil {
-		t.Fatal(err)
+	if _, visible := tt.Find("Send"); visible || sends != 1 {
+		t.Fatal("running draft still offers a second Send")
 	}
-	if sends != 1 {
-		t.Fatal("running Send was not disabled")
+	stops := 0
+	v.Stop = func() { stops++ }
+	tt.Frame()
+	if err := tt.Click("Stop"); err != nil || stops != 1 || sends != 1 {
+		t.Fatal("running action should only stop the current request", err, stops, sends)
 	}
 }
 

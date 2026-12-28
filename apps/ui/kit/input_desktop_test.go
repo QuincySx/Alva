@@ -34,8 +34,13 @@ func TestInputGeometryTypingAndFillByAppearance(t *testing.T) {
 		}
 		p := theme.For(dark)
 		border, fill := edge(tester, 360, r, theme.Space2)
-		if !kittest.Near(border, theme.UI(p.Border)) || !kittest.Near(fill, theme.UI(p.Subtle)) {
-			t.Fatalf("default input border %v fill %v, want %v / %v", border, fill, theme.UI(p.Border), theme.UI(p.Subtle))
+		wantBorder, wantFill := theme.UI(p.Subtle), theme.UI(p.Subtle)
+		if !kittest.Near(border, wantBorder) || !kittest.Near(fill, wantFill) {
+			t.Fatalf("default input border %v fill %v, want %v / %v", border, fill, wantBorder, wantFill)
+		}
+		inner := kittest.PixelAt(tester, 360, r.X+r.W/2, r.Y+1.5)
+		if !kittest.Near(inner, fill) {
+			t.Fatal("unexpected inset shading at the upper edge", inner, fill)
 		}
 		tester.Key(0, ui.KeyTab)
 		tester.Type("Alva")
@@ -49,7 +54,7 @@ func TestInputGeometryTypingAndFillByAppearance(t *testing.T) {
 	}
 }
 
-func TestPointerEditingKeepsNeutralFieldEdges(t *testing.T) {
+func TestPointerEditingShowsFocusWithoutOverridingErrors(t *testing.T) {
 	var name, notes, invalid string
 	tester := ui.NewTester(kittest.Centered(func(c *ui.Context) {
 		ui.Column(c).Gap(theme.Space2).Children(func() {
@@ -63,8 +68,8 @@ func TestPointerEditingKeepsNeutralFieldEdges(t *testing.T) {
 		value *string
 		color ui.Color
 	}{
-		{"名称", &name, theme.UI(theme.Light.Border)},
-		{"备注", &notes, theme.UI(theme.Light.Border)},
+		{"名称", &name, theme.UI(theme.Light.Border).Mix(theme.UI(theme.Light.Secondary), .18)},
+		{"备注", &notes, theme.UI(theme.Light.Border).Mix(theme.UI(theme.Light.Secondary), .18)},
 		{"地址", &invalid, theme.UI(theme.Light.Danger)},
 	} {
 		if err := tester.Click(tc.label); err != nil {
@@ -129,6 +134,9 @@ func TestInputInvalidFocusUsesTheThickDangerBorder(t *testing.T) {
 	}), 360, 120)
 	tester.Key(0, ui.KeyTab)
 	r, _ := tester.Find("邮箱")
+	if outside := kittest.PixelAt(tester, 360, r.X+r.W/2, r.Y-1.5); !kittest.Near(outside, theme.UI(theme.Light.Surface)) {
+		t.Fatal("focused error field added a second ring", outside)
+	}
 	// A 2px stroke covers the second row too; the 1px default would leave it as the fill.
 	row2 := kittest.PixelAt(tester, 360, r.X+r.W/2, r.Y+1.5)
 	if !kittest.Near(row2, theme.UI(theme.Light.Danger)) {
@@ -280,5 +288,67 @@ func TestPasswordDisabledDisablesItsToggle(t *testing.T) {
 	tester.Frame()
 	if reveal {
 		t.Fatal("a disabled password revealed its text")
+	}
+}
+
+func TestSharedFieldHoverAndHighContrast(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		var value, notes, selection string
+		tester := ui.NewTester(kittest.Centered(func(c *ui.Context) {
+			ui.Column(c).Width(260).Gap(12).Children(func() {
+				Input(c, &value, InputProps{Key: "name", Label: "名称", Placeholder: "示例"})
+				TextArea(c, &notes, TextAreaProps{Key: "notes", Label: "说明", MinLines: 2})
+				Select(c, &selection, []Option[string]{{Value: "v", Label: "值"}}, SelectProps{Key: "choice", Label: "选项", Placeholder: "请选择"}).FillWidth()
+			})
+		}), 360, 300)
+		tester.SetDark(dark)
+		r, _ := tester.Find("名称")
+		rest, _ := edge(tester, 360, r, theme.Space2)
+		for _, label := range []string{"名称", "说明", "选项"} {
+			field, found := tester.Find(label)
+			if !found {
+				t.Fatal("missing field", label)
+			}
+			if got, _ := edge(tester, 360, field, theme.Space2); !kittest.Near(got, rest) {
+				t.Fatal("inconsistent field border", label, rest, got)
+			}
+			tester.Move(field.X+field.W/2, field.Y+field.H/2)
+			hover, _ := edge(tester, 360, field, theme.Space2)
+			inside := kittest.PixelAt(tester, 360, field.X+field.W/2, field.Y+3)
+			if !kittest.Near(inside, hover) {
+				t.Fatal("hover must tint the surface without adding a border", label, inside, hover)
+			}
+			if kittest.Near(hover, rest) || kittest.Near(hover, theme.UI(theme.For(dark).Accent)) {
+				t.Fatal("hover must differ from rest and focus", label, rest, hover)
+			}
+			tester.Move(0, 0)
+		}
+		tester.SetPreferences(ui.Preferences{HighContrast: true})
+		strong, _ := edge(tester, 360, r, theme.Space2)
+		if dark && strong.R <= rest.R || !dark && strong.R >= rest.R {
+			t.Fatal("high contrast did not strengthen the field edge", dark, rest, strong)
+		}
+	}
+}
+
+func TestDisabledInputDimsOnlyOnce(t *testing.T) {
+	value := "HHHH"
+	tester := ui.NewTester(kittest.Centered(func(c *ui.Context) {
+		Input(c, &value, InputProps{Key: "disabled", Label: "停用输入框", Disabled: true})
+	}), 300, 120)
+	for _, dark := range []bool{false, true} {
+		tester.SetDark(dark)
+		r, ok := tester.Find("停用输入框")
+		if !ok {
+			t.Fatal("disabled field missing")
+		}
+		p := theme.For(dark)
+		ink := kittest.Ink(tester, 300, r, theme.UI(p.Surface))
+		// Half-opacity text is still legible. Dimming both the row and
+		// the native editor would bring this down to a quarter.
+		contrast := float32(int(ink.R)-int(p.Surface.R)) / float32(int(p.Text.R)-int(p.Surface.R))
+		if contrast < .33 || contrast > .58 {
+			t.Fatal("disabled input text contrast", contrast, ink)
+		}
 	}
 }

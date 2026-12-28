@@ -271,18 +271,51 @@ func TestButtonBusyTakesPriorityOverDisabledIntent(t *testing.T) {
 	}
 }
 
+func TestPrimaryButtonAccentAndFocusSeparation(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		t.Run(darkName(dark), func(t *testing.T) {
+			p := theme.For(dark)
+			state := force.None
+			tester := ui.NewTester(kittest.Centered(func(c *ui.Context) {
+				force.With(state, func() { Button(c, "保存", ButtonProps{Kind: Primary}) })
+			}), 240, 120)
+			tester.SetDark(dark)
+			r, ok := tester.Find("保存")
+			if !ok {
+				t.Fatal("primary action missing")
+			}
+			sample := func(s force.State) ui.Color {
+				state = s
+				tester.Frame()
+				return kittest.PixelAt(tester, 240, r.X+6, r.Y+r.H/2)
+			}
+			idle, hover, press := sample(force.None), sample(force.Hover), sample(force.Pressed)
+			if !kittest.Within(idle, col(p.Accent), 9) || kittest.Near(idle, hover) || kittest.Near(hover, press) || kittest.Near(idle, press) {
+				t.Fatal("primary action lost its accent or interaction feedback", idle, hover, press)
+			}
+			sample(force.Focus)
+			ring := kittest.PixelAt(tester, 240, r.X+r.W/2, r.Y-1)
+			gap := kittest.PixelAt(tester, 240, r.X+r.W/2, r.Y+1)
+			if !kittest.Within(ring, col(p.Accent), 8) || !kittest.Within(gap, col(p.Surface), 24) {
+				t.Fatal("focus outline merged with the fill", ring, gap)
+			}
+		})
+	}
+}
+
 func TestButtonForcedStatesPaintTheDesignRoles(t *testing.T) {
 	for _, dark := range []bool{false, true} {
-		for state, role := range map[force.State]func(theme.Palette) theme.Color{
-			force.Hover:   func(p theme.Palette) theme.Color { return p.Hover },
-			force.Pressed: func(p theme.Palette) theme.Color { return p.Hover },
+		for state, role := range map[force.State]func(theme.Palette) ui.Color{
+			force.None:    func(p theme.Palette) ui.Color { return col(p.Subtle) },
+			force.Hover:   func(p theme.Palette) ui.Color { return col(p.Hover) },
+			force.Pressed: func(p theme.Palette) ui.Color { return col(p.Hover).Mix(col(p.Text), .08) },
 		} {
 			tester := ui.NewTester(kittest.Centered(func(c *ui.Context) {
 				force.With(state, func() { Button(c, "按钮", ButtonProps{Key: "b"}).Label("Forced") })
 			}), 240, 120)
 			tester.SetDark(dark)
 			r, _ := tester.Find("Forced")
-			want := theme.UI(role(theme.For(dark)))
+			want := role(theme.For(dark))
 			if got := kittest.PixelAt(tester, 240, r.X+3, r.Y+r.H/2); !kittest.Near(got, want) {
 				t.Fatalf("forced state %d paints %v, want %v", state, got, want)
 			}
@@ -293,13 +326,43 @@ func TestButtonForcedStatesPaintTheDesignRoles(t *testing.T) {
 		tester.SetDark(dark)
 		r, _ := tester.Find("Forced")
 		accent := theme.UI(theme.For(dark).Accent)
-		if got := kittest.PixelAt(tester, 240, r.X+r.W/2, r.Y+1); !kittest.Near(got, accent) {
+		if got := kittest.PixelAt(tester, 240, r.X+r.W/2, r.Y+3); !kittest.Near(got, accent) {
 			t.Fatalf("forced focus did not draw the 2px accent ring at the edge: %v want %v", got, accent)
 		}
 	}
 	// Forcing is scoped: a later button is unaffected.
 	if force.Current() != force.None {
 		t.Fatal("force leaked out of its scope")
+	}
+}
+
+func TestButtonCompactPaintKeepsTheFullClickTarget(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		calls := 0
+		tester := ui.NewTester(kittest.Centered(func(c *ui.Context) {
+			Button(c, "取消", ButtonProps{OnClick: func() { calls++ }})
+		}), 240, 120)
+		tester.SetDark(dark)
+		r, ok := tester.Find("取消")
+		if !ok || r.H != theme.ControlHeight {
+			t.Fatal("the button lost its 32px target", r)
+		}
+		pl := theme.For(dark)
+		x, y := r.X+r.W/2, r.Y+r.H/2
+		if !kittest.Near(kittest.PixelAt(tester, 240, x, r.Y+1), col(pl.Surface)) ||
+			!kittest.Near(kittest.PixelAt(tester, 240, x, r.Y+2), col(pl.Subtle)) ||
+			!kittest.Near(kittest.PixelAt(tester, 240, r.X, y), col(pl.Subtle)) {
+			t.Fatal("secondary action should paint a 28px surface without an idle outline")
+		}
+		tester.SetPreferences(ui.Preferences{HighContrast: true})
+		if got := kittest.PixelAt(tester, 240, r.X, y); !kittest.Near(got, col(pl.ControlBorder)) {
+			t.Fatal("missing high contrast outline", got)
+		}
+		tester.ClickAt(x, r.Y+1)
+		tester.ClickAt(x, r.Y+r.H-1)
+		if calls != 2 {
+			t.Fatal("transparent top or bottom edge did not activate", calls)
+		}
 	}
 }
 

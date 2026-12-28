@@ -4,6 +4,7 @@ package theme
 
 import (
 	"fmt"
+	"runtime"
 	"sync"
 
 	"github.com/egoist/mygo/ui"
@@ -60,6 +61,11 @@ func Apply(c *ui.Context, o Options) {
 	t.Radius = RadiusCtrl
 	t.Spacing = Space1
 	t.Font = FontFamily
+	// The bundled subset still serves the other platforms. Use the same
+	// macOS family for measurement and drawing throughout a Chinese sentence.
+	if runtime.GOOS == "darwin" {
+		t.Font = "PingFang SC, system-ui"
+	}
 	t.FontSize = FontSizeBody
 	c.SetTheme(t)
 	if o.ReduceMotion || c.Preferences().ReduceMotion {

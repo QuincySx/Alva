@@ -1,0 +1,45 @@
+//go:build desktop
+
+package kit
+
+import (
+	"github.com/QuincySx/Alva/apps/ui/kit/theme"
+	"github.com/egoist/mygo/ui"
+)
+
+// StyleComposer frames the editor and its actions as a single writing surface.
+// Focus returns here after navigation. Reserve the accent outline for file
+// drops and high-contrast keyboard navigation, keeping the text inset fixed.
+func StyleComposer(c *ui.Context, box, input ui.Element, dropOver bool) {
+	p := theme.Of(c)
+	t := c.Theme()
+	shadow := p.Composer
+	border, width := t.Border.Mix(t.Surface, .28), float32(1)
+	switch {
+	case dropOver || input.FocusVisible() && c.Preferences().HighContrast:
+		border, width = t.Accent, theme.BorderFocus
+	case input.FocusVisible():
+		border = t.TextMuted
+	case c.Preferences().HighContrast:
+		border = border.Mix(t.Text, .56)
+	case input.Focused():
+		border = t.Border.Mix(t.TextMuted, .18)
+	}
+	box.Radius(theme.RadiusCard).Background(theme.UI(p.ComposerSurface)).
+		Shadow(shadow.X, shadow.Y, shadow.Blur, shadow.Spread, theme.UI(shadow.Color)).
+		DrawOver(func(pt *ui.Painter, r ui.Rect) {
+			pt.Stroke(r, border, theme.RadiusCard, width)
+		})
+}
+
+// ComposerControl gives icon-only and text actions one hover response.
+func ComposerControl(c *ui.Context, label string) ui.Element {
+	t := c.Theme()
+	b := ui.ButtonBase(c).Label(label).Radius(theme.RadiusCtrl).AlignItems(ui.Center).Justify(ui.Center).TextColor(t.TextMuted)
+	if b.Pressed() {
+		b.TextColor(t.Text).Background(t.SurfacePressed)
+	} else if b.Hovered() || b.FocusVisible() {
+		b.TextColor(t.Text).Background(t.SurfacePressed.Alpha(.72))
+	}
+	return b
+}

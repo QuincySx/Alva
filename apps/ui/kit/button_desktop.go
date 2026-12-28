@@ -25,6 +25,8 @@ type ButtonProps struct {
 	Kind ButtonKind
 	// Icon is the leading icon; while Busy the loader replaces it.
 	Icon icon.Name
+	// LeadingSVG lets a host use its own glyph in the same slot and loading state as Icon.
+	LeadingSVG *ui.SVG
 	// TrailingIcon sits after the label; while Busy and without a leading Icon the loader replaces it.
 	TrailingIcon icon.Name
 	// IconOnly shows just the icon: the label stays as the accessible name and tooltip.
@@ -41,57 +43,85 @@ type ButtonProps struct {
 }
 
 type buttonLook struct {
-	fill, border, text ui.Color
-	opacity            float32
+	fill, text ui.Color
 }
 
-// buttonState resolves the look of a kind in a state; the rules are the Foundation Button variants.
-func buttonLook0(p theme.Palette, kind ButtonKind, hovered, pressed, busy, disabled bool) buttonLook {
-	l := buttonLook{fill: col(p.Surface), border: col(p.Border), text: col(p.Text), opacity: 1}
-	transparent := col(p.Transparent)
+// Resolve intent before interaction state. A busy action retains its normal
+// silhouette and contrast even if its caller also requests Disabled.
+func buttonColors(p theme.Palette, kind ButtonKind, hovered, pressed, busy, disabled bool) buttonLook {
+	surface, text, muted := col(p.Surface), col(p.Text), col(p.Secondary)
+	if disabled {
+		fill := col(p.Subtle)
+		if kind == Ghost {
+			fill = ui.Transparent
+		}
+		return buttonLook{fill: fill, text: muted}
+	}
+	if busy {
+		hovered, pressed = false, false
+	}
 	switch kind {
 	case Primary:
-		l.fill, l.border, l.text = col(p.Text), col(p.Text), col(p.Surface)
+		fill := col(p.Accent)
+		if pressed {
+			fill = fill.Mix(text, .22)
+		} else if hovered {
+			fill = fill.Mix(text, .1)
+		}
+		return buttonLook{fill: fill, text: col(p.OnAccent)}
 	case Ghost:
-		l.fill, l.border, l.text = transparent, transparent, col(p.Secondary)
+		if pressed {
+			return buttonLook{fill: col(p.Hover), text: text}
+		}
+		if hovered {
+			return buttonLook{fill: col(p.Subtle), text: text}
+		}
+		return buttonLook{text: muted}
 	case Danger:
-		l.fill, l.border, l.text = transparent, transparent, col(p.Danger)
+		if pressed {
+			return buttonLook{fill: col(p.Danger), text: surface}
+		}
+		if hovered {
+			return buttonLook{fill: col(p.DangerBg), text: col(p.Danger)}
+		}
+		return buttonLook{text: col(p.Danger)}
 	default:
-		if busy {
-			l.fill, l.border = col(p.Subtle), col(p.Subtle)
+		fill := col(p.Subtle)
+		if pressed {
+			fill = col(p.Hover).Mix(text, .08)
+		} else if hovered {
+			fill = col(p.Hover)
 		}
+		return buttonLook{fill: fill, text: text}
 	}
-	switch {
-	case disabled:
-		l.fill, l.border, l.text = col(p.Subtle), col(p.Subtle), col(p.Secondary)
-		if kind == Ghost {
-			l.fill, l.border = transparent, transparent
-		}
-	case busy:
-	case pressed:
-		switch kind {
-		case Primary:
-			l.opacity = pressedOpacity
-		case Ghost:
-			l.fill, l.text = col(p.Hover), col(p.Text)
-		case Danger:
-			l.fill, l.text = col(p.Danger), col(p.Surface)
-		default:
-			l.fill, l.border = col(p.Hover), col(p.Hover)
-		}
-	case hovered:
-		switch kind {
-		case Primary:
-			l.opacity = hoverOpacity
-		case Ghost:
-			l.fill = col(p.Subtle)
-		case Danger:
-			l.fill = col(p.DangerBg)
-		default:
-			l.fill, l.border = col(p.Hover), col(p.Hover)
-		}
+}
+
+func styleButton(b ui.Element, kind ButtonKind, look buttonLook, focused, highContrast bool, pl theme.Palette) {
+	b.TextColor(look.text)
+	if !focused && look.fill.A == 0 {
+		return
 	}
-	return l
+	accent, edge := col(pl.Accent), col(pl.ControlBorder)
+	b.Draw(func(pt *ui.Painter, r ui.Rect) {
+		// Keep the full hit target while matching the adjacent 28px controls.
+		if r.H == theme.ControlHeight {
+			r.Y += (theme.ControlHeight - theme.ControlRow) / 2
+			r.H = theme.ControlRow
+		}
+		if look.fill.A != 0 {
+			pt.Fill(r, look.fill, theme.RadiusCtrl)
+		}
+		switch {
+		case focused && kind == Primary:
+			// Leave a gap so the ring stays visible against the solid accent.
+			outer := ui.Rect{X: r.X - 3, Y: r.Y - 3, W: r.W + 6, H: r.H + 6}
+			pt.Stroke(outer, accent, theme.RadiusCtrl+3, 1.5)
+		case focused:
+			pt.Stroke(r, accent, theme.RadiusCtrl, theme.BorderFocus)
+		case highContrast && kind == Secondary:
+			pt.Stroke(r, edge, theme.RadiusCtrl, 1)
+		}
+	})
 }
 
 // Button draws a design Button. label is the visible text and the accessible name.
@@ -99,7 +129,15 @@ func Button(c *ui.Context, label string, p ButtonProps) ui.Element {
 	audit.Named("Button", label)
 	pl, fs := pal(c), force.Take()
 	b := ui.ButtonBase(keyed(c, p.Key)).Label(label)
-	b.Height(theme.ControlHeight).Padding(0, theme.Space2).Gap(theme.Space2).
+	hasIcon := p.LeadingSVG != nil || p.Icon != ""
+	left, right := float32(theme.Space2+2), float32(theme.Space2+2)
+	if hasIcon {
+		left = theme.Space2
+	}
+	if p.TrailingIcon != "" {
+		right = theme.Space2
+	}
+	b.Height(theme.ControlHeight).Padding(0, right, 0, left).Gap(5).
 		AlignItems(ui.Center).Justify(ui.Center).AlignSelf(ui.Start).Radius(theme.RadiusCtrl).
 		FontSize(theme.FontSizeBody).FontWeight(theme.FontWeightRegular).LineHeight(theme.LineNormal).FocusRing(false)
 	if p.IconOnly {
@@ -107,11 +145,8 @@ func Button(c *ui.Context, label string, p ButtonProps) ui.Element {
 	}
 	b.Disabled(!p.Busy && p.Disabled)
 	disabled := b.IsDisabled()
-	look := buttonLook0(pl, p.Kind, fs.Hovered(b.Hovered()), fs.Pressed(b.Pressed()), p.Busy, disabled)
-	b.Background(look.fill).TextColor(look.text)
-	if look.opacity != 1 {
-		b.Opacity(look.opacity)
-	}
+	look := buttonColors(pl, p.Kind, fs.Hovered(b.Hovered()), fs.Pressed(b.Pressed()), p.Busy, disabled)
+	styleButton(b, p.Kind, look, !disabled && fs.Focused(b.FocusVisible()), c.Preferences().HighContrast, pl)
 	if tip := p.Tooltip; tip != "" || p.IconOnly {
 		if tip == "" {
 			tip = label
@@ -120,36 +155,27 @@ func Button(c *ui.Context, label string, p ButtonProps) ui.Element {
 	} else if p.Busy {
 		b.Description(busyHint)
 	}
-	// Exit transitions can retain this painting after its build pass ends, so the callback keeps
-	// immutable paint state rather than a frame-scoped Element.
-	focused := !disabled && fs.Focused(b.FocusVisible())
-	surface, accent, border := col(pl.Surface), col(pl.Accent), look.border
-	b.DrawOver(func(pt *ui.Painter, r ui.Rect) {
-		if focused {
-			focusRing(pt, r, theme.RadiusCtrl, surface, accent)
-		} else {
-			pt.Stroke(r, border, theme.RadiusCtrl, 1)
-		}
-	})
 	leading, trailing := p.Icon, p.TrailingIcon
 	b.Children(func() {
-		slot := func(name icon.Name, loading bool, key string) {
+		slot := func(name icon.Name, custom *ui.SVG, loading bool, key string) {
 			if loading {
 				loader(c.Key(key), theme.IconSmall, look.text)
+			} else if custom != nil {
+				ui.Icon(c, custom).Size(theme.IconSmall, theme.IconSmall).Shrink(0)
 			} else {
 				Icon(c, name, IconProps{Small: true})
 			}
 		}
 		switch {
 		case p.IconOnly:
-			slot(leading, p.Busy, "activity")
+			slot(leading, p.LeadingSVG, p.Busy, "activity")
 			return
-		case leading != "":
-			slot(leading, p.Busy, "activity")
+		case hasIcon:
+			slot(leading, p.LeadingSVG, p.Busy, "activity")
 		}
 		if label != "" {
 			text := ui.Text(c, label).FontSize(theme.FontSizeBody).FontWeight(theme.FontWeightRegular).LineHeight(theme.LineNormal).SingleLine().MinWidth(0).Shrink(1)
-			if p.Busy && leading == "" && trailing == "" {
+			if p.Busy && !hasIcon && trailing == "" {
 				text.Opacity(0)
 				ui.Box(c.Key("loading-overlay")).Absolute().Top(0).Right(0).Bottom(0).Left(0).Center().Children(func() {
 					loader(c.Key("activity"), theme.IconSmall, look.text)
@@ -157,7 +183,7 @@ func Button(c *ui.Context, label string, p ButtonProps) ui.Element {
 			}
 		}
 		if trailing != "" {
-			slot(trailing, p.Busy && leading == "", "activity-trailing")
+			slot(trailing, nil, p.Busy && !hasIcon, "activity-trailing")
 		}
 	})
 	if p.OnClick != nil {

@@ -32,20 +32,20 @@ func IconButton(c *ui.Context, name icon.Name, label string, p IconButtonProps) 
 		AlignSelf(ui.Start).Radius(theme.RadiusCtrl).FocusRing(false).Selected(p.Selected)
 	b.Disabled(!p.Busy && p.Disabled)
 	disabled := b.IsDisabled()
-	fill, text := col(pl.Transparent), col(pl.Secondary)
-	switch {
-	case disabled || p.Busy:
-	case fs.Pressed(b.Pressed()):
-		fill, text = col(pl.Hover), col(pl.Text)
-	case p.Selected:
-		fill, text = col(pl.AccentSoft), col(pl.Accent)
-	case fs.Hovered(b.Hovered()):
-		fill, text = col(pl.Subtle), col(pl.Text)
+	hovered, pressed := fs.Hovered(b.Hovered()), fs.Pressed(b.Pressed())
+	look := buttonColors(pl, Ghost, hovered, pressed, p.Busy, disabled)
+	if p.Selected {
+		look.fill = col(pl.AccentSoft)
+		if !disabled && !p.Busy {
+			look.text = col(pl.Accent)
+			if pressed {
+				look.fill = look.fill.Mix(look.text, .14)
+			} else if hovered {
+				look.fill = look.fill.Mix(look.text, .07)
+			}
+		}
 	}
-	if p.Selected && (disabled || p.Busy) {
-		fill = col(pl.AccentSoft)
-	}
-	b.Background(fill).TextColor(text)
+	b.Background(look.fill).TextColor(look.text)
 	tip := p.Tooltip
 	if tip == "" {
 		tip = label
@@ -60,7 +60,7 @@ func IconButton(c *ui.Context, name icon.Name, label string, p IconButtonProps) 
 	})
 	b.Children(func() {
 		if p.Busy {
-			loader(c.Key("activity"), theme.IconSmall, text)
+			loader(c.Key("activity"), theme.IconSmall, look.text)
 		} else {
 			Icon(c, name, IconProps{Small: true})
 		}

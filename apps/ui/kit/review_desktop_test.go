@@ -50,7 +50,7 @@ func TestInlineActionIsLightweightAndFocusesInsideTheBox(t *testing.T) {
 	rest := kittest.Ink(tester, 320, eye, fill)
 	tester.Move(eye.X+eye.W/2, eye.Y+eye.H/2)
 	hovered := kittest.PixelAt(tester, 320, eye.X+1, eye.Y+eye.H/2)
-	if !kittest.Near(fill, hovered) || !kittest.Near(fill, theme.UI(theme.Light.Subtle)) {
+	if !kittest.Near(fill, hovered) || !kittest.Near(fill, theme.UI(theme.Light.Surface).Mix(theme.UI(theme.Light.Subtle), .78)) {
 		t.Fatal("hover painted a background on the inline action", fill, hovered)
 	}
 	if got := kittest.Ink(tester, 320, eye, fill); kittest.Near(got, rest) {

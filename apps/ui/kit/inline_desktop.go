@@ -17,8 +17,10 @@ type InlineActionProps struct {
 	Disabled bool
 	// Tooltip overrides the tooltip text; it defaults to the label.
 	Tooltip string
-	OnClick func()
-	Key     string
+	// IconLabel names the icon when it has its own accessible label.
+	IconLabel string
+	OnClick   func()
+	Key       string
 }
 
 // InlineAction draws a small icon action for the inside of an input box. label is the accessible name
@@ -28,7 +30,10 @@ func InlineAction(c *ui.Context, name icon.Name, label string, p InlineActionPro
 	audit.Named("InlineAction", label)
 	pl, fs := pal(c), force.Take()
 	b := ui.ButtonBase(keyed(c, p.Key)).Label(label).Width(theme.IconSmall + theme.Space2).Height(theme.ControlHeight).Padding(0).
-		AlignItems(ui.Center).Justify(ui.Center).Shrink(0).FocusRing(false).Selected(p.Selected).Disabled(p.Disabled)
+		AlignItems(ui.Center).Justify(ui.Center).Shrink(0).FocusRing(false).Selected(p.Selected)
+	if !b.IsDisabled() {
+		b.Disabled(p.Disabled)
+	}
 	text := col(pl.Secondary)
 	switch {
 	case p.Disabled:
@@ -45,7 +50,7 @@ func InlineAction(c *ui.Context, name icon.Name, label string, p InlineActionPro
 			inlineFocus(pt, ui.Rect{X: r.X + theme.Space1/2, Y: r.Y + theme.Space1, W: r.W - theme.Space1, H: r.H - 2*theme.Space1}, theme.RadiusSmall, accent)
 		}
 	})
-	b.Children(func() { Icon(c, name, IconProps{Small: true}) })
+	b.Children(func() { Icon(c, name, IconProps{Small: true, Label: p.IconLabel}) })
 	if p.OnClick != nil {
 		action := p.OnClick
 		b.OnClick(action)

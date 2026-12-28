@@ -1,80 +1,80 @@
 <sp-component name="Button" props="Kind: Primary | Secondary | Ghost | Danger; State: Default | Hover | Pressed | Focus | Disabled | Loading | LoadingFocus; Content: Text | Leading | Trailing | Icon">
-  <div data-name="Button" class="flex flex-row w-fit h-control-height items-center justify-center gap-2 px-2 bg-text border border-text border-inside rounded-ctrl">
+  <div data-name="Button" class="flex flex-row w-fit h-control-height items-center justify-center gap-2 px-3 bg-accent border border-accent border-inside rounded-ctrl">
     <sp-use component="Icon" data-name="Spinner" props="Name: Loader" class="w-icon-small h-icon-small hidden">
-      <p data-name="Glyph" class="type-icon-small text-surface"></p>
+      <p data-name="Glyph" class="type-icon-small text-on-accent"></p>
     </sp-use>
     <sp-use component="Icon" data-name="Icon" props="Name: Plus" class="w-icon-small h-icon-small hidden">
-      <p data-name="Glyph" class="type-icon-small text-surface"></p>
+      <p data-name="Glyph" class="type-icon-small text-on-accent"></p>
     </sp-use>
-    <p data-name="Label" class="w-fit h-fit text-surface text-center type-body">创建任务</p>
+    <p data-name="Label" class="w-fit h-fit text-on-accent text-center type-body">创建任务</p>
     <sp-use component="Icon" data-name="Trailing" props="Name: ChevronDown" class="w-icon-small h-icon-small hidden">
-      <p data-name="Glyph" class="type-icon-small text-surface"></p>
+      <p data-name="Glyph" class="type-icon-small text-on-accent"></p>
     </sp-use>
   </div>
-  <sp-variant when="Kind: Primary; State: Default; Content: Leading">
+  <sp-variant when="Kind: Primary; State: Default; Content: Leading" class="pl-2 pr-3">
     <sp-use data-name="Icon" props="Name: Plus" class="shown">
-      <p data-name="Glyph" class="type-icon-small text-surface"></p>
+      <p data-name="Glyph" class="type-icon-small text-on-accent"></p>
     </sp-use>
   </sp-variant>
-  <sp-variant when="Kind: Primary; State: Default; Content: Trailing">
+  <sp-variant when="Kind: Primary; State: Default; Content: Trailing" class="pl-3 pr-2">
     <sp-use data-name="Trailing" props="Name: ChevronDown" class="shown">
-      <p data-name="Glyph" class="type-icon-small text-surface"></p>
+      <p data-name="Glyph" class="type-icon-small text-on-accent"></p>
     </sp-use>
   </sp-variant>
   <sp-variant when="Kind: Primary; State: Default; Content: Icon" class="w-control-height p-[0px]">
     <sp-use data-name="Icon" props="Name: Plus" class="shown">
-      <p data-name="Glyph" class="type-icon-small text-surface"></p>
+      <p data-name="Glyph" class="type-icon-small text-on-accent"></p>
     </sp-use>
     <p data-name="Label" class="hidden"></p>
   </sp-variant>
   <sp-variant when="Kind: Primary; State: Hover; Content: Text" class="opacity-hover"></sp-variant>
-  <sp-variant when="Kind: Primary; State: Hover; Content: Leading" class="opacity-hover">
+  <sp-variant when="Kind: Primary; State: Hover; Content: Leading" class="pl-2 pr-3 opacity-hover">
     <sp-use data-name="Icon" props="Name: Plus" class="shown">
-      <p data-name="Glyph" class="type-icon-small text-surface"></p>
+      <p data-name="Glyph" class="type-icon-small text-on-accent"></p>
     </sp-use>
   </sp-variant>
-  <sp-variant when="Kind: Primary; State: Hover; Content: Trailing" class="opacity-hover">
+  <sp-variant when="Kind: Primary; State: Hover; Content: Trailing" class="pl-3 pr-2 opacity-hover">
     <sp-use data-name="Trailing" props="Name: ChevronDown" class="shown">
-      <p data-name="Glyph" class="type-icon-small text-surface"></p>
+      <p data-name="Glyph" class="type-icon-small text-on-accent"></p>
     </sp-use>
   </sp-variant>
   <sp-variant when="Kind: Primary; State: Hover; Content: Icon" class="w-control-height p-[0px] opacity-hover">
     <sp-use data-name="Icon" props="Name: Plus" class="shown">
-      <p data-name="Glyph" class="type-icon-small text-surface"></p>
+      <p data-name="Glyph" class="type-icon-small text-on-accent"></p>
     </sp-use>
     <p data-name="Label" class="hidden"></p>
   </sp-variant>
   <sp-variant when="Kind: Primary; State: Pressed; Content: Text" class="opacity-pressed"></sp-variant>
-  <sp-variant when="Kind: Primary; State: Pressed; Content: Leading" class="opacity-pressed">
+  <sp-variant when="Kind: Primary; State: Pressed; Content: Leading" class="pl-2 pr-3 opacity-pressed">
     <sp-use data-name="Icon" props="Name: Plus" class="shown">
-      <p data-name="Glyph" class="type-icon-small text-surface"></p>
+      <p data-name="Glyph" class="type-icon-small text-on-accent"></p>
     </sp-use>
   </sp-variant>
-  <sp-variant when="Kind: Primary; State: Pressed; Content: Trailing" class="opacity-pressed">
+  <sp-variant when="Kind: Primary; State: Pressed; Content: Trailing" class="pl-3 pr-2 opacity-pressed">
     <sp-use data-name="Trailing" props="Name: ChevronDown" class="shown">
-      <p data-name="Glyph" class="type-icon-small text-surface"></p>
+      <p data-name="Glyph" class="type-icon-small text-on-accent"></p>
     </sp-use>
   </sp-variant>
   <sp-variant when="Kind: Primary; State: Pressed; Content: Icon" class="w-control-height p-[0px] opacity-pressed">
     <sp-use data-name="Icon" props="Name: Plus" class="shown">
-      <p data-name="Glyph" class="type-icon-small text-surface"></p>
+      <p data-name="Glyph" class="type-icon-small text-on-accent"></p>
     </sp-use>
     <p data-name="Label" class="hidden"></p>
   </sp-variant>
   <sp-variant when="Kind: Primary; State: Focus; Content: Text" class="border-focus border-accent border-inside"></sp-variant>
-  <sp-variant when="Kind: Primary; State: Focus; Content: Leading" class="border-focus border-accent border-inside">
+  <sp-variant when="Kind: Primary; State: Focus; Content: Leading" class="pl-2 pr-3 border-focus border-accent border-inside">
     <sp-use data-name="Icon" props="Name: Plus" class="shown">
-      <p data-name="Glyph" class="type-icon-small text-surface"></p>
+      <p data-name="Glyph" class="type-icon-small text-on-accent"></p>
     </sp-use>
   </sp-variant>
-  <sp-variant when="Kind: Primary; State: Focus; Content: Trailing" class="border-focus border-accent border-inside">
+  <sp-variant when="Kind: Primary; State: Focus; Content: Trailing" class="pl-3 pr-2 border-focus border-accent border-inside">
     <sp-use data-name="Trailing" props="Name: ChevronDown" class="shown">
-      <p data-name="Glyph" class="type-icon-small text-surface"></p>
+      <p data-name="Glyph" class="type-icon-small text-on-accent"></p>
     </sp-use>
   </sp-variant>
   <sp-variant when="Kind: Primary; State: Focus; Content: Icon" class="w-control-height p-[0px] border-focus border-accent border-inside">
     <sp-use data-name="Icon" props="Name: Plus" class="shown">
-      <p data-name="Glyph" class="type-icon-small text-surface"></p>
+      <p data-name="Glyph" class="type-icon-small text-on-accent"></p>
     </sp-use>
     <p data-name="Label" class="hidden"></p>
   </sp-variant>
@@ -90,7 +90,7 @@
       <p data-name="Glyph" class="type-icon-small text-secondary"></p>
     </sp-use>
   </sp-variant>
-  <sp-variant when="State: Hover; Content: Text" class="bg-subtle border border-subtle border-inside">
+  <sp-variant when="Kind: Ghost; State: Hover; Content: Text" class="bg-subtle border border-subtle border-inside">
     <sp-use data-name="Spinner" props="Name: Loader">
       <p data-name="Glyph" class="type-icon-small text-secondary"></p>
     </sp-use>
@@ -102,7 +102,7 @@
       <p data-name="Glyph" class="type-icon-small text-secondary"></p>
     </sp-use>
   </sp-variant>
-  <sp-variant when="State: Disabled; Content: Leading" class="bg-subtle border border-subtle border-inside">
+  <sp-variant when="State: Disabled; Content: Leading" class="pl-2 pr-3 bg-subtle border border-subtle border-inside">
     <sp-use data-name="Spinner" props="Name: Loader">
       <p data-name="Glyph" class="type-icon-small text-secondary"></p>
     </sp-use>
@@ -114,7 +114,7 @@
       <p data-name="Glyph" class="type-icon-small text-secondary"></p>
     </sp-use>
   </sp-variant>
-  <sp-variant when="State: Hover; Content: Leading" class="bg-subtle border border-subtle border-inside">
+  <sp-variant when="Kind: Ghost; State: Hover; Content: Leading" class="pl-2 pr-3 bg-subtle border border-subtle border-inside">
     <sp-use data-name="Spinner" props="Name: Loader">
       <p data-name="Glyph" class="type-icon-small text-secondary"></p>
     </sp-use>
@@ -126,7 +126,7 @@
       <p data-name="Glyph" class="type-icon-small text-secondary"></p>
     </sp-use>
   </sp-variant>
-  <sp-variant when="State: Disabled; Content: Trailing" class="bg-subtle border border-subtle border-inside">
+  <sp-variant when="State: Disabled; Content: Trailing" class="pl-3 pr-2 bg-subtle border border-subtle border-inside">
     <sp-use data-name="Spinner" props="Name: Loader">
       <p data-name="Glyph" class="type-icon-small text-secondary"></p>
     </sp-use>
@@ -138,7 +138,7 @@
       <p data-name="Glyph" class="type-icon-small text-secondary"></p>
     </sp-use>
   </sp-variant>
-  <sp-variant when="State: Hover; Content: Trailing" class="bg-subtle border border-subtle border-inside">
+  <sp-variant when="Kind: Ghost; State: Hover; Content: Trailing" class="pl-3 pr-2 bg-subtle border border-subtle border-inside">
     <sp-use data-name="Spinner" props="Name: Loader">
       <p data-name="Glyph" class="type-icon-small text-secondary"></p>
     </sp-use>
@@ -162,7 +162,7 @@
       <p data-name="Glyph" class="type-icon-small text-secondary"></p>
     </sp-use>
   </sp-variant>
-  <sp-variant when="State: Hover; Content: Icon" class="w-control-height p-[0px] bg-subtle border border-subtle border-inside">
+  <sp-variant when="Kind: Ghost; State: Hover; Content: Icon" class="w-control-height p-[0px] bg-subtle border border-subtle border-inside">
     <sp-use data-name="Spinner" props="Name: Loader">
       <p data-name="Glyph" class="type-icon-small text-secondary"></p>
     </sp-use>
@@ -176,45 +176,45 @@
   </sp-variant>
   <sp-variant when="Kind: Primary; State: Loading; Content: Text">
     <sp-use data-name="Spinner" props="Name: Loader" class="shown">
-      <p data-name="Glyph" class="type-icon-small text-surface"></p>
+      <p data-name="Glyph" class="type-icon-small text-on-accent"></p>
     </sp-use>
     <p data-name="Label" class="opacity-none">创建任务</p>
   </sp-variant>
-  <sp-variant when="Kind: Primary; State: Loading; Content: Leading">
+  <sp-variant when="Kind: Primary; State: Loading; Content: Leading" class="pl-2 pr-3">
     <sp-use data-name="Spinner" props="Name: Loader" class="shown">
-      <p data-name="Glyph" class="type-icon-small text-surface"></p>
+      <p data-name="Glyph" class="type-icon-small text-on-accent"></p>
     </sp-use>
   </sp-variant>
-  <sp-variant when="Kind: Primary; State: Loading; Content: Trailing">
+  <sp-variant when="Kind: Primary; State: Loading; Content: Trailing" class="pl-3 pr-2">
     <sp-use data-name="Spinner" props="Name: Loader" class="shown">
-      <p data-name="Glyph" class="type-icon-small text-surface"></p>
+      <p data-name="Glyph" class="type-icon-small text-on-accent"></p>
     </sp-use>
   </sp-variant>
   <sp-variant when="Kind: Primary; State: Loading; Content: Icon" class="w-control-height p-[0px]">
     <sp-use data-name="Spinner" props="Name: Loader" class="shown">
-      <p data-name="Glyph" class="type-icon-small text-surface"></p>
+      <p data-name="Glyph" class="type-icon-small text-on-accent"></p>
     </sp-use>
     <p data-name="Label" class="hidden"></p>
   </sp-variant>
   <sp-variant when="Kind: Primary; State: LoadingFocus; Content: Text" class="border-focus border-accent border-inside">
     <sp-use data-name="Spinner" props="Name: Loader" class="shown">
-      <p data-name="Glyph" class="type-icon-small text-surface"></p>
+      <p data-name="Glyph" class="type-icon-small text-on-accent"></p>
     </sp-use>
     <p data-name="Label" class="opacity-none">创建任务</p>
   </sp-variant>
-  <sp-variant when="Kind: Primary; State: LoadingFocus; Content: Leading" class="border-focus border-accent border-inside">
+  <sp-variant when="Kind: Primary; State: LoadingFocus; Content: Leading" class="pl-2 pr-3 border-focus border-accent border-inside">
     <sp-use data-name="Spinner" props="Name: Loader" class="shown">
-      <p data-name="Glyph" class="type-icon-small text-surface"></p>
+      <p data-name="Glyph" class="type-icon-small text-on-accent"></p>
     </sp-use>
   </sp-variant>
-  <sp-variant when="Kind: Primary; State: LoadingFocus; Content: Trailing" class="border-focus border-accent border-inside">
+  <sp-variant when="Kind: Primary; State: LoadingFocus; Content: Trailing" class="pl-3 pr-2 border-focus border-accent border-inside">
     <sp-use data-name="Spinner" props="Name: Loader" class="shown">
-      <p data-name="Glyph" class="type-icon-small text-surface"></p>
+      <p data-name="Glyph" class="type-icon-small text-on-accent"></p>
     </sp-use>
   </sp-variant>
   <sp-variant when="Kind: Primary; State: LoadingFocus; Content: Icon" class="w-control-height p-[0px] border-focus border-accent border-inside">
     <sp-use data-name="Spinner" props="Name: Loader" class="shown">
-      <p data-name="Glyph" class="type-icon-small text-surface"></p>
+      <p data-name="Glyph" class="type-icon-small text-on-accent"></p>
     </sp-use>
     <p data-name="Label" class="hidden"></p>
   </sp-variant>
@@ -230,7 +230,7 @@
       <p data-name="Glyph" class="type-icon-small text-text"></p>
     </sp-use>
   </sp-variant>
-  <sp-variant when="Kind: Secondary; State: Default; Content: Leading" class="bg-surface border border-border border-inside">
+  <sp-variant when="Kind: Secondary; State: Default; Content: Leading" class="pl-2 pr-3 bg-surface border border-border border-inside">
     <sp-use data-name="Spinner" props="Name: Loader">
       <p data-name="Glyph" class="type-icon-small text-text"></p>
     </sp-use>
@@ -242,7 +242,7 @@
       <p data-name="Glyph" class="type-icon-small text-text"></p>
     </sp-use>
   </sp-variant>
-  <sp-variant when="Kind: Secondary; State: Default; Content: Trailing" class="bg-surface border border-border border-inside">
+  <sp-variant when="Kind: Secondary; State: Default; Content: Trailing" class="pl-3 pr-2 bg-surface border border-border border-inside">
     <sp-use data-name="Spinner" props="Name: Loader">
       <p data-name="Glyph" class="type-icon-small text-text"></p>
     </sp-use>
@@ -266,7 +266,7 @@
       <p data-name="Glyph" class="type-icon-small text-text"></p>
     </sp-use>
   </sp-variant>
-  <sp-variant when="Kind: Secondary; State: Hover; Content: Text" class="bg-hover border border-hover border-inside">
+  <sp-variant when="Kind: Secondary; State: Hover; Content: Text" class="bg-subtle border border-subtle border-inside">
     <sp-use data-name="Spinner" props="Name: Loader">
       <p data-name="Glyph" class="type-icon-small text-text"></p>
     </sp-use>
@@ -302,7 +302,7 @@
       <p data-name="Glyph" class="type-icon-small text-text"></p>
     </sp-use>
   </sp-variant>
-  <sp-variant when="Kind: Secondary; State: Hover; Content: Leading" class="bg-hover border border-hover border-inside">
+  <sp-variant when="Kind: Secondary; State: Hover; Content: Leading" class="pl-2 pr-3 bg-subtle border border-subtle border-inside">
     <sp-use data-name="Spinner" props="Name: Loader">
       <p data-name="Glyph" class="type-icon-small text-text"></p>
     </sp-use>
@@ -314,7 +314,7 @@
       <p data-name="Glyph" class="type-icon-small text-text"></p>
     </sp-use>
   </sp-variant>
-  <sp-variant when="Kind: Secondary; State: Pressed; Content: Leading" class="bg-hover border border-hover border-inside">
+  <sp-variant when="Kind: Secondary; State: Pressed; Content: Leading" class="pl-2 pr-3 bg-hover border border-hover border-inside">
     <sp-use data-name="Spinner" props="Name: Loader">
       <p data-name="Glyph" class="type-icon-small text-text"></p>
     </sp-use>
@@ -326,7 +326,7 @@
       <p data-name="Glyph" class="type-icon-small text-text"></p>
     </sp-use>
   </sp-variant>
-  <sp-variant when="Kind: Ghost; State: Pressed; Content: Leading" class="bg-hover border border-hover border-inside">
+  <sp-variant when="Kind: Ghost; State: Pressed; Content: Leading" class="pl-2 pr-3 bg-hover border border-hover border-inside">
     <sp-use data-name="Spinner" props="Name: Loader">
       <p data-name="Glyph" class="type-icon-small text-text"></p>
     </sp-use>
@@ -338,7 +338,7 @@
       <p data-name="Glyph" class="type-icon-small text-text"></p>
     </sp-use>
   </sp-variant>
-  <sp-variant when="Kind: Secondary; State: Hover; Content: Trailing" class="bg-hover border border-hover border-inside">
+  <sp-variant when="Kind: Secondary; State: Hover; Content: Trailing" class="pl-3 pr-2 bg-subtle border border-subtle border-inside">
     <sp-use data-name="Spinner" props="Name: Loader">
       <p data-name="Glyph" class="type-icon-small text-text"></p>
     </sp-use>
@@ -350,7 +350,7 @@
       <p data-name="Glyph" class="type-icon-small text-text"></p>
     </sp-use>
   </sp-variant>
-  <sp-variant when="Kind: Secondary; State: Pressed; Content: Trailing" class="bg-hover border border-hover border-inside">
+  <sp-variant when="Kind: Secondary; State: Pressed; Content: Trailing" class="pl-3 pr-2 bg-hover border border-hover border-inside">
     <sp-use data-name="Spinner" props="Name: Loader">
       <p data-name="Glyph" class="type-icon-small text-text"></p>
     </sp-use>
@@ -362,7 +362,7 @@
       <p data-name="Glyph" class="type-icon-small text-text"></p>
     </sp-use>
   </sp-variant>
-  <sp-variant when="Kind: Ghost; State: Pressed; Content: Trailing" class="bg-hover border border-hover border-inside">
+  <sp-variant when="Kind: Ghost; State: Pressed; Content: Trailing" class="pl-3 pr-2 bg-hover border border-hover border-inside">
     <sp-use data-name="Spinner" props="Name: Loader">
       <p data-name="Glyph" class="type-icon-small text-text"></p>
     </sp-use>
@@ -374,7 +374,7 @@
       <p data-name="Glyph" class="type-icon-small text-text"></p>
     </sp-use>
   </sp-variant>
-  <sp-variant when="Kind: Secondary; State: Hover; Content: Icon" class="w-control-height p-[0px] bg-hover border border-hover border-inside">
+  <sp-variant when="Kind: Secondary; State: Hover; Content: Icon" class="w-control-height p-[0px] bg-subtle border border-subtle border-inside">
     <sp-use data-name="Spinner" props="Name: Loader">
       <p data-name="Glyph" class="type-icon-small text-text"></p>
     </sp-use>
@@ -422,7 +422,7 @@
       <p data-name="Glyph" class="type-icon-small text-text"></p>
     </sp-use>
   </sp-variant>
-  <sp-variant when="Kind: Secondary; State: Focus; Content: Leading" class="bg-surface border-focus border-accent border-inside">
+  <sp-variant when="Kind: Secondary; State: Focus; Content: Leading" class="pl-2 pr-3 bg-surface border-focus border-accent border-inside">
     <sp-use data-name="Spinner" props="Name: Loader">
       <p data-name="Glyph" class="type-icon-small text-text"></p>
     </sp-use>
@@ -434,7 +434,7 @@
       <p data-name="Glyph" class="type-icon-small text-text"></p>
     </sp-use>
   </sp-variant>
-  <sp-variant when="Kind: Secondary; State: Focus; Content: Trailing" class="bg-surface border-focus border-accent border-inside">
+  <sp-variant when="Kind: Secondary; State: Focus; Content: Trailing" class="pl-3 pr-2 bg-surface border-focus border-accent border-inside">
     <sp-use data-name="Spinner" props="Name: Loader">
       <p data-name="Glyph" class="type-icon-small text-text"></p>
     </sp-use>
@@ -470,7 +470,7 @@
       <p data-name="Glyph" class="type-icon-small text-text"></p>
     </sp-use>
   </sp-variant>
-  <sp-variant when="Kind: Secondary; State: Loading; Content: Leading" class="bg-subtle border border-subtle border-inside">
+  <sp-variant when="Kind: Secondary; State: Loading; Content: Leading" class="pl-2 pr-3 bg-subtle border border-subtle border-inside">
     <sp-use data-name="Spinner" props="Name: Loader" class="shown">
       <p data-name="Glyph" class="type-icon-small text-text"></p>
     </sp-use>
@@ -482,7 +482,7 @@
       <p data-name="Glyph" class="type-icon-small text-text"></p>
     </sp-use>
   </sp-variant>
-  <sp-variant when="Kind: Secondary; State: Loading; Content: Trailing" class="bg-subtle border border-subtle border-inside">
+  <sp-variant when="Kind: Secondary; State: Loading; Content: Trailing" class="pl-3 pr-2 bg-subtle border border-subtle border-inside">
     <sp-use data-name="Spinner" props="Name: Loader" class="shown">
       <p data-name="Glyph" class="type-icon-small text-text"></p>
     </sp-use>
@@ -518,7 +518,7 @@
       <p data-name="Glyph" class="type-icon-small text-text"></p>
     </sp-use>
   </sp-variant>
-  <sp-variant when="Kind: Secondary; State: LoadingFocus; Content: Leading" class="bg-subtle border-focus border-accent border-inside">
+  <sp-variant when="Kind: Secondary; State: LoadingFocus; Content: Leading" class="pl-2 pr-3 bg-subtle border-focus border-accent border-inside">
     <sp-use data-name="Spinner" props="Name: Loader" class="shown">
       <p data-name="Glyph" class="type-icon-small text-text"></p>
     </sp-use>
@@ -530,7 +530,7 @@
       <p data-name="Glyph" class="type-icon-small text-text"></p>
     </sp-use>
   </sp-variant>
-  <sp-variant when="Kind: Secondary; State: LoadingFocus; Content: Trailing" class="bg-subtle border-focus border-accent border-inside">
+  <sp-variant when="Kind: Secondary; State: LoadingFocus; Content: Trailing" class="pl-3 pr-2 bg-subtle border-focus border-accent border-inside">
     <sp-use data-name="Spinner" props="Name: Loader" class="shown">
       <p data-name="Glyph" class="type-icon-small text-text"></p>
     </sp-use>
@@ -566,7 +566,7 @@
       <p data-name="Glyph" class="type-icon-small text-secondary"></p>
     </sp-use>
   </sp-variant>
-  <sp-variant when="Kind: Ghost; State: Default; Content: Leading" class="bg-transparent border border-transparent border-inside">
+  <sp-variant when="Kind: Ghost; State: Default; Content: Leading" class="pl-2 pr-3 bg-transparent border border-transparent border-inside">
     <sp-use data-name="Spinner" props="Name: Loader">
       <p data-name="Glyph" class="type-icon-small text-secondary"></p>
     </sp-use>
@@ -578,7 +578,7 @@
       <p data-name="Glyph" class="type-icon-small text-secondary"></p>
     </sp-use>
   </sp-variant>
-  <sp-variant when="Kind: Ghost; State: Default; Content: Trailing" class="bg-transparent border border-transparent border-inside">
+  <sp-variant when="Kind: Ghost; State: Default; Content: Trailing" class="pl-3 pr-2 bg-transparent border border-transparent border-inside">
     <sp-use data-name="Spinner" props="Name: Loader">
       <p data-name="Glyph" class="type-icon-small text-secondary"></p>
     </sp-use>
@@ -614,7 +614,7 @@
       <p data-name="Glyph" class="type-icon-small text-secondary"></p>
     </sp-use>
   </sp-variant>
-  <sp-variant when="Kind: Ghost; State: Focus; Content: Leading" class="bg-transparent border-focus border-accent border-inside">
+  <sp-variant when="Kind: Ghost; State: Focus; Content: Leading" class="pl-2 pr-3 bg-transparent border-focus border-accent border-inside">
     <sp-use data-name="Spinner" props="Name: Loader">
       <p data-name="Glyph" class="type-icon-small text-secondary"></p>
     </sp-use>
@@ -626,7 +626,7 @@
       <p data-name="Glyph" class="type-icon-small text-secondary"></p>
     </sp-use>
   </sp-variant>
-  <sp-variant when="Kind: Ghost; State: Focus; Content: Trailing" class="bg-transparent border-focus border-accent border-inside">
+  <sp-variant when="Kind: Ghost; State: Focus; Content: Trailing" class="pl-3 pr-2 bg-transparent border-focus border-accent border-inside">
     <sp-use data-name="Spinner" props="Name: Loader">
       <p data-name="Glyph" class="type-icon-small text-secondary"></p>
     </sp-use>
@@ -662,7 +662,7 @@
       <p data-name="Glyph" class="type-icon-small text-secondary"></p>
     </sp-use>
   </sp-variant>
-  <sp-variant when="Kind: Ghost; State: Loading; Content: Leading" class="bg-transparent border border-transparent border-inside">
+  <sp-variant when="Kind: Ghost; State: Loading; Content: Leading" class="pl-2 pr-3 bg-transparent border border-transparent border-inside">
     <sp-use data-name="Spinner" props="Name: Loader" class="shown">
       <p data-name="Glyph" class="type-icon-small text-secondary"></p>
     </sp-use>
@@ -674,7 +674,7 @@
       <p data-name="Glyph" class="type-icon-small text-secondary"></p>
     </sp-use>
   </sp-variant>
-  <sp-variant when="Kind: Ghost; State: Loading; Content: Trailing" class="bg-transparent border border-transparent border-inside">
+  <sp-variant when="Kind: Ghost; State: Loading; Content: Trailing" class="pl-3 pr-2 bg-transparent border border-transparent border-inside">
     <sp-use data-name="Spinner" props="Name: Loader" class="shown">
       <p data-name="Glyph" class="type-icon-small text-secondary"></p>
     </sp-use>
@@ -710,7 +710,7 @@
       <p data-name="Glyph" class="type-icon-small text-secondary"></p>
     </sp-use>
   </sp-variant>
-  <sp-variant when="Kind: Ghost; State: LoadingFocus; Content: Leading" class="bg-transparent border-focus border-accent border-inside">
+  <sp-variant when="Kind: Ghost; State: LoadingFocus; Content: Leading" class="pl-2 pr-3 bg-transparent border-focus border-accent border-inside">
     <sp-use data-name="Spinner" props="Name: Loader" class="shown">
       <p data-name="Glyph" class="type-icon-small text-secondary"></p>
     </sp-use>
@@ -722,7 +722,7 @@
       <p data-name="Glyph" class="type-icon-small text-secondary"></p>
     </sp-use>
   </sp-variant>
-  <sp-variant when="Kind: Ghost; State: LoadingFocus; Content: Trailing" class="bg-transparent border-focus border-accent border-inside">
+  <sp-variant when="Kind: Ghost; State: LoadingFocus; Content: Trailing" class="pl-3 pr-2 bg-transparent border-focus border-accent border-inside">
     <sp-use data-name="Spinner" props="Name: Loader" class="shown">
       <p data-name="Glyph" class="type-icon-small text-secondary"></p>
     </sp-use>
@@ -758,7 +758,7 @@
       <p data-name="Glyph" class="type-icon-small text-danger"></p>
     </sp-use>
   </sp-variant>
-  <sp-variant when="Kind: Danger; State: Default; Content: Leading" class="bg-transparent border border-transparent border-inside">
+  <sp-variant when="Kind: Danger; State: Default; Content: Leading" class="pl-2 pr-3 bg-transparent border border-transparent border-inside">
     <sp-use data-name="Spinner" props="Name: Loader">
       <p data-name="Glyph" class="type-icon-small text-danger"></p>
     </sp-use>
@@ -770,7 +770,7 @@
       <p data-name="Glyph" class="type-icon-small text-danger"></p>
     </sp-use>
   </sp-variant>
-  <sp-variant when="Kind: Danger; State: Default; Content: Trailing" class="bg-transparent border border-transparent border-inside">
+  <sp-variant when="Kind: Danger; State: Default; Content: Trailing" class="pl-3 pr-2 bg-transparent border border-transparent border-inside">
     <sp-use data-name="Spinner" props="Name: Loader">
       <p data-name="Glyph" class="type-icon-small text-danger"></p>
     </sp-use>
@@ -806,7 +806,7 @@
       <p data-name="Glyph" class="type-icon-small text-danger"></p>
     </sp-use>
   </sp-variant>
-  <sp-variant when="Kind: Danger; State: Hover; Content: Leading" class="bg-danger-bg border border-danger-bg border-inside">
+  <sp-variant when="Kind: Danger; State: Hover; Content: Leading" class="pl-2 pr-3 bg-danger-bg border border-danger-bg border-inside">
     <sp-use data-name="Spinner" props="Name: Loader">
       <p data-name="Glyph" class="type-icon-small text-danger"></p>
     </sp-use>
@@ -818,7 +818,7 @@
       <p data-name="Glyph" class="type-icon-small text-danger"></p>
     </sp-use>
   </sp-variant>
-  <sp-variant when="Kind: Danger; State: Hover; Content: Trailing" class="bg-danger-bg border border-danger-bg border-inside">
+  <sp-variant when="Kind: Danger; State: Hover; Content: Trailing" class="pl-3 pr-2 bg-danger-bg border border-danger-bg border-inside">
     <sp-use data-name="Spinner" props="Name: Loader">
       <p data-name="Glyph" class="type-icon-small text-danger"></p>
     </sp-use>
@@ -843,12 +843,12 @@
     </sp-use>
   </sp-variant>
   <sp-variant when="Kind: Danger; State: Pressed; Content: Text" class="bg-danger border border-danger border-inside"></sp-variant>
-  <sp-variant when="Kind: Danger; State: Pressed; Content: Leading" class="bg-danger border border-danger border-inside">
+  <sp-variant when="Kind: Danger; State: Pressed; Content: Leading" class="pl-2 pr-3 bg-danger border border-danger border-inside">
     <sp-use data-name="Icon" props="Name: Plus" class="shown">
       <p data-name="Glyph" class="type-icon-small text-surface"></p>
     </sp-use>
   </sp-variant>
-  <sp-variant when="Kind: Danger; State: Pressed; Content: Trailing" class="bg-danger border border-danger border-inside">
+  <sp-variant when="Kind: Danger; State: Pressed; Content: Trailing" class="pl-3 pr-2 bg-danger border border-danger border-inside">
     <sp-use data-name="Trailing" props="Name: ChevronDown" class="shown">
       <p data-name="Glyph" class="type-icon-small text-surface"></p>
     </sp-use>
@@ -871,7 +871,7 @@
       <p data-name="Glyph" class="type-icon-small text-danger"></p>
     </sp-use>
   </sp-variant>
-  <sp-variant when="Kind: Danger; State: Focus; Content: Leading" class="bg-transparent border-focus border-accent border-inside">
+  <sp-variant when="Kind: Danger; State: Focus; Content: Leading" class="pl-2 pr-3 bg-transparent border-focus border-accent border-inside">
     <sp-use data-name="Spinner" props="Name: Loader">
       <p data-name="Glyph" class="type-icon-small text-danger"></p>
     </sp-use>
@@ -883,7 +883,7 @@
       <p data-name="Glyph" class="type-icon-small text-danger"></p>
     </sp-use>
   </sp-variant>
-  <sp-variant when="Kind: Danger; State: Focus; Content: Trailing" class="bg-transparent border-focus border-accent border-inside">
+  <sp-variant when="Kind: Danger; State: Focus; Content: Trailing" class="pl-3 pr-2 bg-transparent border-focus border-accent border-inside">
     <sp-use data-name="Spinner" props="Name: Loader">
       <p data-name="Glyph" class="type-icon-small text-danger"></p>
     </sp-use>
@@ -919,7 +919,7 @@
       <p data-name="Glyph" class="type-icon-small text-danger"></p>
     </sp-use>
   </sp-variant>
-  <sp-variant when="Kind: Danger; State: Loading; Content: Leading" class="bg-transparent border border-transparent border-inside">
+  <sp-variant when="Kind: Danger; State: Loading; Content: Leading" class="pl-2 pr-3 bg-transparent border border-transparent border-inside">
     <sp-use data-name="Spinner" props="Name: Loader" class="shown">
       <p data-name="Glyph" class="type-icon-small text-danger"></p>
     </sp-use>
@@ -931,7 +931,7 @@
       <p data-name="Glyph" class="type-icon-small text-danger"></p>
     </sp-use>
   </sp-variant>
-  <sp-variant when="Kind: Danger; State: Loading; Content: Trailing" class="bg-transparent border border-transparent border-inside">
+  <sp-variant when="Kind: Danger; State: Loading; Content: Trailing" class="pl-3 pr-2 bg-transparent border border-transparent border-inside">
     <sp-use data-name="Spinner" props="Name: Loader" class="shown">
       <p data-name="Glyph" class="type-icon-small text-danger"></p>
     </sp-use>
@@ -967,7 +967,7 @@
       <p data-name="Glyph" class="type-icon-small text-danger"></p>
     </sp-use>
   </sp-variant>
-  <sp-variant when="Kind: Danger; State: LoadingFocus; Content: Leading" class="bg-transparent border-focus border-accent border-inside">
+  <sp-variant when="Kind: Danger; State: LoadingFocus; Content: Leading" class="pl-2 pr-3 bg-transparent border-focus border-accent border-inside">
     <sp-use data-name="Spinner" props="Name: Loader" class="shown">
       <p data-name="Glyph" class="type-icon-small text-danger"></p>
     </sp-use>
@@ -979,7 +979,7 @@
       <p data-name="Glyph" class="type-icon-small text-danger"></p>
     </sp-use>
   </sp-variant>
-  <sp-variant when="Kind: Danger; State: LoadingFocus; Content: Trailing" class="bg-transparent border-focus border-accent border-inside">
+  <sp-variant when="Kind: Danger; State: LoadingFocus; Content: Trailing" class="pl-3 pr-2 bg-transparent border-focus border-accent border-inside">
     <sp-use data-name="Spinner" props="Name: Loader" class="shown">
       <p data-name="Glyph" class="type-icon-small text-danger"></p>
     </sp-use>

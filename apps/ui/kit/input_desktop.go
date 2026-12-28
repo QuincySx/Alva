@@ -51,47 +51,65 @@ func (p InputProps) merge() InputProps {
 	return p
 }
 
-type controlPaint struct {
-	fill, border, halo ui.Color
-	width              float32
-	focused            bool
+// FieldState styles a field even when the native editor and its frame are
+// separate elements (search, password, and custom Hub controls).
+// Focused is a visible keyboard focus. Editing includes pointer and programmatic focus.
+type FieldState struct {
+	Focused, Editing, Hovered, Invalid, ReadOnly, Disabled bool
+	HighContrast                                           bool
 }
 
-// controlLook is shared by Input, TextArea and Select triggers.
-func controlLook(pl theme.Palette, focused, hovered, invalid, readOnly, disabled bool) controlPaint {
-	l := controlPaint{fill: col(pl.Subtle), border: col(pl.Border), width: 1}
-	if readOnly {
-		l.fill = col(pl.Surface)
+// Apply paints the field surface without changing its size or its native hit area.
+func (s FieldState) Apply(c *ui.Context, box ui.Element) {
+	t := c.Theme()
+	s.HighContrast = c.Preferences().HighContrast
+	// Idle editors read as a tinted surface. A pointer changes only that
+	// surface, so moving across a row of fields never lights up a frame.
+	fill := t.SurfaceHover
+	switch {
+	case s.Disabled:
+	case s.Editing || s.Focused || s.Invalid || s.ReadOnly:
+		fill = t.Surface
+	case s.Hovered:
+		fill = fill.Mix(t.SurfacePressed, .55)
 	}
-	if !disabled && !focused && hovered {
-		l.border = col(pl.Border).Mix(col(pl.Text), .14)
-	}
-	if focused {
-		l.fill = col(pl.Surface)
-		l.border = col(pl.Accent)
-		l.halo = col(pl.Accent).Alpha(.18)
-		l.focused = true
-	}
-	if invalid {
-		l.border = col(pl.Danger)
-		if focused {
-			l.width = theme.BorderFocus
-			l.halo = col(pl.Danger).Alpha(.18)
+	box.Radius(theme.RadiusCtrl).Background(fill).DrawOver(func(pt *ui.Painter, r ui.Rect) { s.DrawFrame(pt, r, theme.RadiusCtrl, t) })
+}
+
+// DrawFrame also serves custom triggers which own their background and radius.
+func (s FieldState) DrawFrame(pt *ui.Painter, r ui.Rect, radius float32, t *ui.Theme) {
+	var border ui.Color
+	width := float32(1)
+	switch {
+	case s.Invalid:
+		border = t.Danger
+		if (s.Focused || s.Editing) && !s.Disabled {
+			width = theme.BorderFocus
 		}
+	case s.Disabled:
+		return
+	case s.Focused:
+		border, width = t.Accent, theme.BorderFocus
+	case s.HighContrast:
+		border = t.Border.Mix(t.Text, .56)
+	case s.Editing:
+		border = t.Border.Mix(t.TextMuted, .18)
+	case s.ReadOnly:
+		border = t.Border
+	default:
+		return
 	}
-	return l
+	pt.Stroke(r, border, radius, width)
 }
 
-func paintControlFrame(pt *ui.Painter, r ui.Rect, radius float32, look controlPaint) {
-	if look.focused && look.halo.A > 0 {
-		outer := ui.Rect{X: r.X - 1.5, Y: r.Y - 1.5, W: r.W + 3, H: r.H + 3}
-		pt.Stroke(outer, look.halo, radius+1.5, 3)
-	}
-	pt.Stroke(r, look.border, radius, look.width)
+func placeholderColor(c *ui.Context) ui.Color {
+	return c.Theme().TextMuted
 }
 
-func inputText(e ui.Element, pl theme.Palette) ui.Element {
-	return e.FontSize(theme.FontSizeBody).FontWeight(theme.FontWeightRegular).LineHeight(theme.LineNormal).TextColor(col(pl.Text)).FocusRing(false)
+// StyleFieldText applies the same typography to native and composite editors.
+func StyleFieldText(c *ui.Context, e ui.Element) ui.Element {
+	return e.FontSize(theme.FontSizeBody).FontWeight(theme.FontWeightRegular).LineHeight(theme.LineNormal).
+		TextColor(c.Theme().Text).PlaceholderColor(placeholderColor(c)).FocusRing(false)
 }
 
 func markInvalid(e ui.Element, invalid bool, problem string) {
@@ -132,8 +150,9 @@ func inputBox(c *ui.Context, value *string, p InputProps, trailing slotBuilder, 
 		if p.Leading != "" {
 			Icon(c, p.Leading, IconProps{Small: true, Tone: ToneSecondary})
 		}
-		input = inputText(ui.TextInputBase(keyed(c, p.Key), value), pl).Grow(1).MinWidth(0).Height(theme.ControlHeight).Padding(0).
-			Label(p.Label).Placeholder(p.Placeholder).PlaceholderColor(col(pl.Secondary)).ReadOnly(p.ReadOnly).Disabled(p.Disabled)
+		// The outer row owns disabled semantics and dims the whole field once.
+		input = StyleFieldText(c, ui.TextInputBase(keyed(c, p.Key), value)).Grow(1).MinWidth(0).Height(theme.ControlHeight).Padding(0).
+			Label(p.Label).Placeholder(p.Placeholder).ReadOnly(p.ReadOnly)
 		markInvalid(input, invalid, p.Problem)
 		if p.Busy {
 			loader(c.Key("busy"), theme.IconSmall, col(pl.Secondary))
@@ -151,9 +170,10 @@ func inputBox(c *ui.Context, value *string, p InputProps, trailing slotBuilder, 
 			Icon(c, p.Trailing, IconProps{Small: true, Tone: ToneSecondary})
 		}
 	})
-	look := controlLook(pl, fs.Focused(input.FocusVisible()), !input.Focused() && (box.Hovered() || input.Hovered()), invalid, p.ReadOnly, p.Disabled)
-	box.Background(look.fill)
-	box.DrawOver(func(pt *ui.Painter, r ui.Rect) { paintControlFrame(pt, r, theme.RadiusCtrl, look) })
+	FieldState{
+		Focused: fs.Focused(input.FocusVisible()), Editing: input.Focused(), Hovered: fs.Hovered(input.Hovered()),
+		Invalid: invalid, ReadOnly: p.ReadOnly, Disabled: p.Disabled,
+	}.Apply(c, box)
 	return input
 }
 
@@ -206,16 +226,17 @@ func TextArea(c *ui.Context, value *string, p TextAreaProps) ui.Element {
 	p.Invalid = p.Invalid || f.Error != ""
 	p.Disabled, p.ReadOnly = p.Disabled || f.Disabled, p.ReadOnly || f.ReadOnly
 	audit.Named("TextArea", p.Label)
-	pl, fs := pal(c), force.Take()
+	fs := force.Take()
 	invalid := p.Invalid || p.Problem != ""
-	e := inputText(ui.TextAreaBase(keyed(c, p.Key), value), pl).Padding(theme.Space3).Radius(theme.RadiusCtrl).
-		Label(p.Label).Placeholder(p.Placeholder).PlaceholderColor(col(pl.Secondary)).ReadOnly(p.ReadOnly).Disabled(p.Disabled)
+	e := StyleFieldText(c, ui.TextAreaBase(keyed(c, p.Key), value)).Padding(theme.Space3).Radius(theme.RadiusCtrl).
+		Label(p.Label).Placeholder(p.Placeholder).ReadOnly(p.ReadOnly).Disabled(p.Disabled)
 	if p.MinLines > 0 || p.MaxLines > 0 {
 		e.Lines(max(p.MinLines, 1), max(p.MaxLines, p.MinLines, 1))
 	}
 	markInvalid(e, invalid, p.Problem)
-	look := controlLook(pl, fs.Focused(e.FocusVisible()), !e.Focused() && e.Hovered(), invalid, p.ReadOnly, p.Disabled)
-	e.Background(look.fill)
-	e.DrawOver(func(pt *ui.Painter, r ui.Rect) { paintControlFrame(pt, r, theme.RadiusCtrl, look) })
+	FieldState{
+		Focused: fs.Focused(e.FocusVisible()), Editing: e.Focused(), Hovered: fs.Hovered(e.Hovered()),
+		Invalid: invalid, ReadOnly: p.ReadOnly, Disabled: p.Disabled,
+	}.Apply(c, e)
 	return e
 }

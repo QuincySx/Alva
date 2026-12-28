@@ -38,39 +38,20 @@ func RadioGroup(c *ui.Context, label string, row bool, radios func()) ui.Element
 	return g
 }
 
-// Radio draws an 18px circle with a label row of control height; it selects value into *selected.
+// Radio draws a 16px circle in an 18px slot with a label row of control height; it selects value into *selected.
 func Radio[T comparable](c *ui.Context, selected *T, value T, label string, p RadioProps) ui.Element {
 	audit.Named("Radio", label)
 	if radioGroupDepth.Load() == 0 {
 		audit.Named("Radio used outside RadioGroup", "") // a nameless entry fails the audit test
 	}
-	pl, fs := pal(c), force.Take()
 	b := ui.RadioBase(keyed(c, p.Key), selected, value).Label(label).Height(theme.ControlHeight).Gap(theme.Space2).AlignItems(ui.Center).Disabled(p.Disabled).FocusRing(false)
-	on := *selected == value
-	focused := !p.Disabled && fs.Focused(b.FocusVisible())
-	surface, accent := col(pl.Surface), col(pl.Accent)
 	return b.Children(func() {
-		mark := ui.Box(c.Key("mark")).Size(radioSize, radioSize).Shrink(0).Center().Radius(theme.RadiusPill).Background(surface)
-		if on {
-			mark.Border(theme.BorderFocus, accent)
-		} else {
-			mark.Border(1, col(pl.ControlBorder))
-		}
-		mark.DrawOver(func(pt *ui.Painter, r ui.Rect) {
-			if focused {
-				focusRing(pt, r, theme.RadiusPill, surface, accent)
-			}
-		})
-		mark.Children(func() {
-			if on {
-				ui.Box(c.Key("dot")).Size(radioDot, radioDot).Radius(theme.RadiusPill).Background(accent)
-			}
-		})
+		ChoiceMark(c, b, ChoiceMarkProps{Checked: *selected == value, Radio: true})
 		Text(c, label, TextProps{SingleLine: true, Key: "label"}).MinWidth(0)
 	})
 }
 
-const radioDot = theme.Space2
+const radioDot = 6
 
 // segmentLook returns fill, text and weight for one segment or tab.
 func segmentLook(pl theme.Palette, selected, disabled, hovered bool) (fill, text ui.Color) {
@@ -104,19 +85,19 @@ func Segmented(c *ui.Context, selected *int, labels []string, p SegmentedProps) 
 	audit.Named("Segmented", p.Label)
 	pl, fs := pal(c), force.Take()
 	parts := ui.SegmentedBase(keyed(c, p.Key), selected, len(labels))
-	track := parts.Track.Label(p.Label).Padding(theme.Space1).Gap(theme.Space1).Radius(theme.RadiusCtrl).Background(col(pl.Subtle)).AlignSelf(ui.Start).AlignItems(ui.Center)
+	track := parts.Track.Label(p.Label).Padding(2).Gap(2).Radius(theme.RadiusCtrl).Background(col(pl.Subtle)).AlignSelf(ui.Start).AlignItems(ui.Center)
 	accent := col(pl.Accent)
 	track.Children(func() {
 		for i, label := range labels {
 			audit.Named("Segment", label)
-			seg := parts.Segment(i).Label(label).Height(theme.ControlRow).Padding(0, theme.Space3).Radius(theme.RadiusSmall + theme.Space1).AlignItems(ui.Center).Justify(ui.Center).
+			seg := parts.Segment(i).Label(label).Height(theme.ControlRow).Padding(0, 10).Radius(theme.RadiusCtrl - 2).AlignItems(ui.Center).Justify(ui.Center).
 				FocusRing(false).Disabled(isOff(p.Disabled, i))
 			fill, text := segmentLook(pl, i == *selected, isOff(p.Disabled, i), fs.Hovered(seg.Hovered()))
 			seg.Background(fill).TextColor(text)
 			focused := !isOff(p.Disabled, i) && fs.Focused(seg.FocusVisible())
 			seg.DrawOver(func(pt *ui.Painter, r ui.Rect) {
 				if focused {
-					inlineFocus(pt, r, theme.RadiusCtrl, accent)
+					inlineFocus(pt, r, theme.RadiusCtrl-2, accent)
 				}
 			})
 			seg.Children(func() { Text(c, label, TextProps{SingleLine: true, Strong: i == *selected, Key: "l"}) })
@@ -130,10 +111,10 @@ func segmentStatic(c *ui.Context, label string, selected, disabled bool, state f
 	pl := pal(c)
 	fill, text := segmentLook(pl, selected, disabled, state == force.Hover)
 	accent, focused := col(pl.Accent), state == force.Focus && !disabled
-	row := ui.Row(c).Height(theme.ControlRow).Padding(0, theme.Space3).Radius(theme.RadiusCtrl).AlignItems(ui.Center).Justify(ui.Center).Background(fill).TextColor(text).Disabled(disabled)
+	row := ui.Row(c).Height(theme.ControlRow).Padding(0, 10).Radius(theme.RadiusCtrl - 2).AlignItems(ui.Center).Justify(ui.Center).Background(fill).TextColor(text).Disabled(disabled)
 	row.DrawOver(func(pt *ui.Painter, r ui.Rect) {
 		if focused {
-			inlineFocus(pt, r, theme.RadiusCtrl, accent)
+			inlineFocus(pt, r, theme.RadiusCtrl-2, accent)
 		}
 	})
 	return row.Children(func() { Text(c, label, TextProps{SingleLine: true, Strong: selected, Key: "l"}) })
@@ -262,26 +243,26 @@ func ToggleButton(c *ui.Context, on *bool, label string, p ToggleButtonProps) ui
 	pl, fs := pal(c), force.Take()
 	b := ui.ToggleBase(keyed(c, p.Key), on).Label(label).Height(theme.ControlHeight).Padding(0, theme.Space2).Gap(theme.Space2).Radius(theme.RadiusCtrl).
 		AlignItems(ui.Center).Justify(ui.Center).AlignSelf(ui.Start).FocusRing(false).Disabled(p.Disabled)
-	fill, border, text := col(pl.Surface), col(pl.Border), col(pl.Text)
+	fill, text := col(pl.Subtle), col(pl.Text)
 	if *on {
-		fill, border, text = col(pl.AccentSoft), col(pl.Accent), col(pl.Accent)
+		fill, text = col(pl.AccentSoft), col(pl.Accent)
 	}
 	switch {
 	case p.Disabled:
-		fill, border, text = col(pl.Subtle), col(pl.Subtle), col(pl.Secondary)
+		fill, text = col(pl.Subtle), col(pl.Secondary)
 	case fs.Pressed(b.Pressed()), fs.Hovered(b.Hovered()):
 		if !*on {
-			fill, border = col(pl.Hover), col(pl.Hover)
+			fill = col(pl.Hover)
 		}
 	}
 	b.Background(fill).TextColor(text)
 	focused := !p.Disabled && fs.Focused(b.FocusVisible())
-	surface, accent := col(pl.Surface), col(pl.Accent)
+	highContrast, accent := c.Preferences().HighContrast, col(pl.Accent)
 	b.DrawOver(func(pt *ui.Painter, r ui.Rect) {
 		if focused {
-			focusRing(pt, r, theme.RadiusCtrl, surface, accent)
-		} else {
-			pt.Stroke(r, border, theme.RadiusCtrl, 1)
+			inlineFocus(pt, r, theme.RadiusCtrl, accent)
+		} else if highContrast {
+			pt.Stroke(r, text, theme.RadiusCtrl, 1)
 		}
 	})
 	return b.Children(func() {

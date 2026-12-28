@@ -56,20 +56,50 @@ func TestCheckboxMarkPixels(t *testing.T) {
 				t.Fatal("row is not 32px", row)
 			}
 			cy := row.Y + row.H/2
-			edgeColor := kittest.PixelAt(tester, 320, row.X+checkBoxSize/2, cy-checkBoxSize/2+.5)
+			if outside := kittest.PixelAt(tester, 320, row.X+checkBoxSize/2, cy-checkBoxSize/2+.5); !kittest.Near(outside, theme.UI(p.Surface)) {
+				t.Fatal("checkbox must keep a 1px inset inside its slot", outside)
+			}
+			edgeColor := kittest.PixelAt(tester, 320, row.X+checkBoxSize/2, cy-checkBoxSize/2+1.5)
 			inner := kittest.PixelAt(tester, 320, row.X+2, cy)
 			wantEdge, wantInner := theme.UI(p.ControlBorder), theme.UI(p.Surface)
 			if tc.checked || tc.mix {
-				wantEdge, wantInner = theme.UI(p.Accent), theme.UI(p.Accent)
+				wantInner = theme.UI(p.Brand)
+				wantEdge = wantInner
 			}
 			if !kittest.Near(edgeColor, wantEdge) || !kittest.Near(inner, wantInner) {
 				t.Fatalf("%s %s: edge %v inner %v, want %v / %v", tc.name, darkName(dark), edgeColor, inner, wantEdge, wantInner)
 			}
+			if tc.checked {
+				// The bend in the check is below the center, clear of the mixed bar.
+				ink := kittest.PixelAt(tester, 320, row.X+checkBoxSize/2-1.5, cy+2.5)
+				if !kittest.Within(ink, theme.UI(p.OnBrand), 12) {
+					t.Fatal("check mark missing", ink)
+				}
+			}
 			if tc.mix {
-				if bar := kittest.PixelAt(tester, 320, row.X+checkBoxSize/2, cy); !kittest.Near(bar, theme.UI(p.OnAccent)) {
+				if bar := kittest.PixelAt(tester, 320, row.X+checkBoxSize/2, cy); !kittest.Near(bar, theme.UI(p.OnBrand)) {
 					t.Fatal("mixed bar missing", bar)
 				}
 			}
+		}
+	}
+}
+
+func TestHighContrastCheckboxKeepsSolidFillAndLegibleMark(t *testing.T) {
+	on := true
+	tester := ui.NewTester(kittest.Centered(func(c *ui.Context) {
+		Checkbox(c, &on, "高对比度", CheckboxProps{Key: "contrast"})
+	}), 320, 120)
+	tester.SetPreferences(ui.Preferences{HighContrast: true})
+	for _, dark := range []bool{false, true} {
+		tester.SetDark(dark)
+		r, _ := tester.Find("高对比度")
+		p := theme.For(dark)
+		cy := r.Y + r.H/2
+		fill := kittest.PixelAt(tester, 320, r.X+2, cy)
+		tick := kittest.PixelAt(tester, 320, r.X+checkBoxSize/2-1.5, cy+2.5)
+		if !kittest.Near(fill, theme.UI(p.Accent)) || !kittest.Within(tick, theme.UI(p.OnAccent), 12) {
+			t.Fatal("check must remain visible at high contrast", dark, fill, tick)
 		}
 	}
 }
@@ -122,8 +152,9 @@ func TestSwitchInteractionAndPaint(t *testing.T) {
 		}
 		cy := r.Y + r.H/2
 		thumbOff := kittest.PixelAt(tester, 240, r.X+switchInset+switchThumb/2, cy)
-		if !kittest.Near(thumbOff, theme.UI(p.Secondary)) {
-			t.Fatalf("off thumb %v want secondary %v", thumbOff, theme.UI(p.Secondary))
+		offTrack := kittest.PixelAt(tester, 240, r.X+switchWidth-switchInset-switchThumb/2, cy)
+		if !kittest.Near(thumbOff, theme.UI(p.OnBrand)) || !kittest.Near(offTrack, theme.UI(p.Border).Mix(theme.UI(p.ControlBorder), .35)) {
+			t.Fatalf("off switch: thumb %v, track %v", thumbOff, offTrack)
 		}
 		tester.Key(0, ui.KeyTab)
 		tester.Key(0, ui.KeySpace)
@@ -132,8 +163,9 @@ func TestSwitchInteractionAndPaint(t *testing.T) {
 		}
 		track := kittest.PixelAt(tester, 240, r.X+switchInset+switchThumb/2, cy)
 		thumbOn := kittest.PixelAt(tester, 240, r.X+switchWidth-switchInset-switchThumb/2, cy)
-		if !kittest.Near(track, theme.UI(p.Accent)) || !kittest.Near(thumbOn, theme.UI(p.OnAccent)) {
-			t.Fatalf("on track %v thumb %v, want accent / onAccent", track, thumbOn)
+		wantTrack := theme.UI(p.Brand)
+		if !kittest.Near(track, wantTrack) || !kittest.Near(thumbOn, theme.UI(p.OnBrand)) {
+			t.Fatalf("on track %v thumb %v, want %v / %v", track, thumbOn, wantTrack, p.OnBrand)
 		}
 		// Focus ring: accent line just outside the track top edge row.
 		if ring := kittest.PixelAt(tester, 240, r.X+r.W/2, r.Y+.5); !kittest.Near(ring, theme.UI(p.Accent)) {
@@ -156,5 +188,57 @@ func TestSwitchDisabledStaysQuiet(t *testing.T) {
 	track := kittest.PixelAt(tester, 240, r.X+switchInset+switchThumb/2, r.Y+r.H/2)
 	if kittest.Within(track, theme.UI(theme.Light.Accent), 8) {
 		t.Fatal("disabled switch painted the active accent track", track)
+	}
+}
+
+func TestCheckboxAndSwitchShowHoverAndPress(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		var previousBox, previousTrack ui.Color
+		for _, state := range []force.State{force.None, force.Hover, force.Pressed} {
+			on := true
+			tt := ui.NewTester(kittest.Row(func(c *ui.Context) {
+				force.With(state, func() { Checkbox(c, &on, "choice", CheckboxProps{Key: "choice"}) })
+				force.With(state, func() { Switch(c, &on, "toggle", SwitchProps{Key: "switch"}) })
+			}), 320, 120)
+			tt.SetDark(dark)
+			checkbox, _ := tt.Find("choice")
+			toggle, _ := tt.Find("toggle")
+			box := kittest.PixelAt(tt, 320, checkbox.X+2, checkbox.Y+checkbox.H/2)
+			track := kittest.PixelAt(tt, 320, toggle.X+10, toggle.Y+toggle.H/2)
+			if state != force.None && (kittest.Near(box, previousBox) || kittest.Near(track, previousTrack)) {
+				t.Fatalf("dark=%t state=%v: checkbox %v -> %v, switch %v -> %v", dark, state, previousBox, box, previousTrack, track)
+			}
+			previousBox, previousTrack = box, track
+		}
+	}
+}
+
+// Every device-pixel column along each arm must contain foreground ink.
+// Sampling just the three vertices misses disconnected dots on some renderers.
+func TestCheckboxCheckHasContinuousArms(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		for _, scale := range []float32{1, 2} {
+			on := true
+			tt := ui.NewTester(kittest.Centered(func(c *ui.Context) {
+				Checkbox(c, &on, "checked", CheckboxProps{Key: "checked"})
+			}), 320, 120)
+			tt.SetDark(dark)
+			tt.SetScale(scale)
+			tt.Frame()
+			r, _ := tt.Find("checked")
+			ink := theme.UI(theme.For(dark).OnBrand)
+			step := 1 / scale
+			for dx := 5 + step/2; dx < 13.5; dx += step {
+				// The short arm descends to (7.75, 12); the long arm rises to (13.5, 6).
+				dy := dx - 7.75
+				if dy > 0 {
+					dy = -dy * 6 / 5.75
+				}
+				y := r.Y + r.H/2 + 3 + dy
+				if !kittest.Within(kittest.PixelAt(tt, 320, r.X+dx, y), ink, 80) {
+					t.Fatalf("disconnected check at x=%.2f, dark=%t, scale=%g", dx, dark, scale)
+				}
+			}
+		}
 	}
 }

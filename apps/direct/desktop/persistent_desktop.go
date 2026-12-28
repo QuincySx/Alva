@@ -12,6 +12,7 @@ import (
 	"github.com/QuincySx/Alva/apps/debug"
 	"github.com/QuincySx/Alva/apps/direct"
 	chat "github.com/QuincySx/Alva/apps/ui/chat"
+	"github.com/QuincySx/Alva/apps/ui/kit/theme"
 	"github.com/QuincySx/Alva/apps/ui/modules"
 	"github.com/QuincySx/Alva/platform/host"
 	"github.com/QuincySx/Alva/platform/storage"
@@ -59,6 +60,8 @@ func NewPersistentPage(service *direct.Service) *PersistentPage {
 	p := &PersistentPage{Service: service, model: m, ctx: context.Background(), updates: make(chan func(), 8), title: "New conversation", drafts: make(map[string]string)}
 	p.chat = chat.NewNativeView(m)
 	p.chat.SetMarkdownOptions(modules.NewRegistry().Options())
+	p.chat.DraftActions = p.buildAttachmentAction
+	p.chat.DraftReferences = p.buildDraftReferences
 	p.chat.Send = p.send
 	p.chat.Stop = p.stop
 	p.chat.LargePasteHint = "Pasted text exceeds 32 KiB. Attach a file instead."
@@ -486,6 +489,9 @@ func (p *PersistentPage) readInspector(uri string, offset int64) {
 }
 
 func RunPersistent(service *direct.Service, diagnostics *debug.Server, initialID string) error {
+	if err := theme.RegisterFonts(); err != nil {
+		return err
+	}
 	p := NewPersistentPage(service)
 	mygo.App.WhenReady(func() {
 		ctx, detach := context.WithCancel(context.Background())

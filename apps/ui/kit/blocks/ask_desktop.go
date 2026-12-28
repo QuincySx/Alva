@@ -8,7 +8,6 @@ import (
 	"github.com/QuincySx/Alva/apps/ui/kit"
 	"github.com/QuincySx/Alva/apps/ui/kit/icon"
 	"github.com/QuincySx/Alva/apps/ui/kit/internal/audit"
-	"github.com/QuincySx/Alva/apps/ui/kit/internal/force"
 	"github.com/QuincySx/Alva/apps/ui/kit/theme"
 	"github.com/egoist/mygo/ui"
 )
@@ -82,12 +81,26 @@ func approvalHandlers(v ApprovalView, a ApprovalActions) (allow, deny func()) {
 	return a.OnAllow, a.OnDeny
 }
 
+// DecisionPanel gives pending questions and approvals a common boundary,
+// including when the host supplies its own content and actions.
+func DecisionPanel(c *ui.Context, key string) ui.Element {
+	t := c.Theme()
+	border := t.Border
+	if !c.Preferences().HighContrast {
+		border = border.Mix(t.Surface, .15)
+	}
+	return ui.Column(keyed(c, key)).FillWidth().MinWidth(0).Padding(12, 16).Gap(9).
+		Radius(theme.RadiusCard).Background(t.Surface).DrawOver(func(p *ui.Painter, r ui.Rect) {
+		p.Stroke(r, border, theme.RadiusCard, 1)
+	})
+}
+
 // Approval is the permission request card.
 func Approval(c *ui.Context, v ApprovalView, a ApprovalActions, key string) ui.Element {
 	audit.Named("Approval", v.Title)
 	pl := pal(c)
 	busy := v.Status == AskBusy
-	return kit.Card(c, key, func() {
+	return DecisionPanel(c, key).Children(func() {
 		ui.Row(c.Key("head")).FillWidth().AlignItems(ui.Center).Gap(theme.Space2).Children(func() {
 			kit.Icon(c, icon.Shield, kit.IconProps{Tone: kit.ToneAccent, Key: "g"})
 			kit.Text(c, v.Title, kit.TextProps{Strong: true, SingleLine: true, Key: "title"}).Grow(1).MinWidth(0)
@@ -121,54 +134,27 @@ type OptionView struct {
 	Multi bool
 }
 
-// QuestionOption is one answer choice: a bordered row with a mark, a label and an optional description.
+// QuestionOption keeps the entire answer clickable. Only the mark indicates selection.
 func QuestionOption(c *ui.Context, v OptionView, onToggle func(), key string) ui.Element {
 	audit.Named("QuestionOption", v.Label)
-	pl, fs := pal(c), force.Take()
-	b := ui.ButtonBase(keyed(c, key)).Label(v.Label).Selected(v.Selected).FillWidth().MinHeight(theme.ControlHeight).Padding(theme.Space2, theme.Space3).Gap(theme.Space3).
-		Radius(theme.RadiusCtrl).AlignItems(ui.Center).FocusRing(false).Disabled(v.Disabled)
-	fill, border, text := col(pl.Surface), col(pl.Border), col(pl.Text)
-	switch {
-	case v.Selected:
-		fill, border = col(pl.AccentSoft), col(pl.Accent)
-	case !v.Disabled && fs.Hovered(b.Hovered()):
-		fill = col(pl.Subtle)
-	}
-	if v.Disabled {
-		text = col(pl.Secondary)
-	}
-	b.Background(fill).TextColor(text)
-	focused, accent := !v.Disabled && fs.Focused(b.FocusVisible()), col(pl.Accent)
-	b.DrawOver(func(pt *ui.Painter, r ui.Rect) {
-		if focused {
-			kit.InlineFocus(pt, r, theme.RadiusCtrl, accent)
-		} else {
-			pt.Stroke(r, border, theme.RadiusCtrl, 1)
+	var b ui.Element
+	if v.Multi {
+		b = ui.CheckboxBase(keyed(c, key), &v.Selected)
+		if onToggle != nil && !v.Disabled {
+			b.OnChange(onToggle)
 		}
-	})
-	if onToggle != nil {
-		off := v.Disabled
-		b.OnClick(func() {
-			if !off {
-				onToggle()
-			}
-		})
+	} else {
+		b = ui.ButtonBase(keyed(c, key)).Role(ui.RoleRadio).Checked(v.Selected)
+		if onToggle != nil && !v.Disabled {
+			b.OnClick(onToggle)
+		}
 	}
+	b.Label(v.Label).FillWidth().Padding(4, 0).Gap(8).MinHeight(30).AlignItems(ui.Center).
+		Radius(theme.RadiusCtrl).FocusRing(false).Disabled(v.Disabled)
 	return b.Children(func() {
-		mark := ui.Box(c.Key("mark")).Size(theme.IconSize, theme.IconSize).Shrink(0).Center().Radius(theme.RadiusPill).Background(col(pl.Surface)).Border(1, col(pl.ControlBorder))
-		if v.Multi {
-			mark.Radius(theme.RadiusSmall)
-		}
-		if v.Selected {
-			mark.Background(col(pl.Accent)).Border(1, col(pl.Accent))
-		}
-		mark.Children(func() {
-			if v.Selected {
-				kit.Icon(c, icon.Check, kit.IconProps{Small: true, Key: "check"}).TextColor(col(pl.OnAccent))
-			}
-		})
+		kit.ChoiceMark(c, b, kit.ChoiceMarkProps{Checked: v.Selected, Radio: !v.Multi})
 		ui.Column(c.Key("copy")).Grow(1).MinWidth(0).Children(func() {
-			kit.Text(c, v.Label, kit.TextProps{Key: "label"})
+			kit.Text(c, v.Label, kit.TextProps{Key: "label"}).FontSize(theme.FontSizeSubtitle).Wrap()
 			if v.Description != "" {
 				kit.Text(c, v.Description, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, Key: "desc"})
 			}
@@ -252,7 +238,7 @@ func Question(c *ui.Context, v QuestionView, a QuestionActions, key string) ui.E
 		v.Other = &local
 	}
 	busy := v.Status == AskBusy
-	return kit.Card(c, key, func() {
+	return DecisionPanel(c, key).Children(func() {
 		ui.Row(c.Key("head")).FillWidth().AlignItems(ui.Center).Gap(theme.Space2).Children(func() {
 			kit.Icon(c, icon.Help, kit.IconProps{Tone: kit.ToneAccent, Key: "g"})
 			kit.Text(c, v.Prompt, kit.TextProps{Strong: true, Key: "prompt"}).Grow(1).MinWidth(0)
@@ -260,7 +246,7 @@ func Question(c *ui.Context, v QuestionView, a QuestionActions, key string) ui.E
 				statusBadge(c, v.Status)
 			}
 		})
-		ui.Column(c.Key("options")).FillWidth().Gap(theme.Space2).Children(func() {
+		ui.Column(c.Key("options")).FillWidth().Gap(1).Children(func() {
 			options := v.Options
 			if v.AllowOther {
 				options = append(append([]OptionView(nil), options...), OptionView{Label: "其他"})

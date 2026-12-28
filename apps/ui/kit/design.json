@@ -28,14 +28,14 @@
     {
       "name": "color.sidebar",
       "type": "color",
-      "value": "#F5F6FA",
-      "dark": "#20263B"
+      "value": "#F6F7FA",
+      "dark": "#1F2330"
     },
     {
       "name": "color.composerSurface",
       "type": "color",
-      "value": "#FFFFFF",
-      "dark": "#232730"
+      "value": "#F8F9FB",
+      "dark": "#252832"
     },
     {
       "name": "color.composerBorder",
@@ -52,8 +52,8 @@
     {
       "name": "color.secondary",
       "type": "color",
-      "value": "#525D7D",
-      "dark": "#B0B9CE"
+      "value": "#606674",
+      "dark": "#AFB5C1"
     },
     {
       "name": "color.border",
@@ -382,14 +382,14 @@
         "offsetY": 2,
         "blur": 10,
         "spread": -2,
-        "color": "#0F172A0F"
+        "color": "#0F172A06"
       },
       "dark": {
         "offsetX": 0,
         "offsetY": 4,
         "blur": 20,
         "spread": -4,
-        "color": "#00000048"
+        "color": "#0000001B"
       }
     },
     {

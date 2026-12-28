@@ -25,11 +25,11 @@ def token_definitions():
         out.append(dict(name='ui.'+name,type=kind,value=value,**({'values':overrides} if overrides else {}),
             **({'description':description} if description else {})))
     pairs={
-        'canvas':('#E3E7F7','#111420'),'surface':('#FFFFFF','#1C1F26'),
+        'canvas':('#ECEFF5','#111420'),'surface':('#FFFFFF','#1C1F26'),
         'subtle':('#F5F6F8','#252932'),
-        'hover':('#E9EBF0','#2C313C'),'sidebar':('#EFF1FC','#20263B'),
-        'composerSurface':('#FFFFFF','#2C303B'),'composerBorder':('#CACFE6','#50566C'),
-        'text':('#272A34','#EAECF3'),'secondary':('#525D7D','#B0B9CE'),
+        'hover':('#E9EBF0','#2C313C'),'sidebar':('#F6F7FA','#1F2330'),
+        'composerSurface':('#F8F9FB','#252832'),'composerBorder':('#CACFE6','#50566C'),
+        'text':('#272A34','#EAECF3'),'secondary':('#606674','#AFB5C1'),
         'border':('#E2E5EB','#303640'),
         'accent':('#4D5CCE','#BAC2FF'),'onAccent':('#FFFFFF','#212557'),
         'accentSoft':('#E2E8FF','#353F79'),
@@ -68,8 +68,8 @@ def token_definitions():
     add('size.panelHeader','sizing',52)
     add('shadow.popup','shadow',{'offsetX':0,'offsetY':8,'blur':30,'spread':-6,'color':'#2026351A'},
         {'offsetX':0,'offsetY':8,'blur':30,'spread':-6,'color':'#00000066'})
-    add('shadow.composer','shadow',{'offsetX':0,'offsetY':4,'blur':18,'spread':-4,'color':'#39419921'},
-        {'offsetX':0,'offsetY':4,'blur':20,'spread':-4,'color':'#00000048'})
+    add('shadow.composer','shadow',{'offsetX':0,'offsetY':2,'blur':10,'spread':-2,'color':'#0F172A06'},
+        {'offsetX':0,'offsetY':4,'blur':20,'spread':-4,'color':'#0000001B'})
     add('motion.normal','number',160,description='One transition duration in milliseconds; reduced motion disables decorative transitions in the implementation.')
     add('motion.spinner','number',840,description='One linear revolution in milliseconds while busy; reduced motion uses a static indicator and text.')
     add('motion.reduced','boolean',False)
@@ -220,16 +220,17 @@ def button_definitions():
         # strokes/shadows are clipped by SmallPen's component export bounds.
         return {'stroke':{'color':ref('color.accent'),'width':ref('border.focus')}}
     base=row('Button',[icon('Spinner','Loader',small=True),icon('Icon','Plus',small=True),text('Label','创建任务','body',width='hug',textAlign='center'),icon('Trailing','ChevronDown',small=True)],
-        width='hug',height=ref('control.height'),justify='center',padding=[0,ref('space.2')],
+        width='hug',height=ref('control.height'),justify='center',padding=[0,ref('space.3')],
         fill=ref('color.subtle'),radius=ref('radius.ctrl'))
     rules=[rule({},paint('text')|{'Spinner.visible':False,'Trailing.visible':False}),
         rule({'Content':'Text'},{'Icon.visible':False}),
-        rule({'Content':'Trailing'},{'Icon.visible':False,'Trailing.visible':True}),
+        rule({'Content':'Leading'},{'padding':[0,ref('space.3'),0,ref('space.2')]}),
+        rule({'Content':'Trailing'},{'Icon.visible':False,'Trailing.visible':True,'padding':[0,ref('space.2'),0,ref('space.3')]}),
         rule({'Content':'Icon'},{'Label.visible':False,'padding':0,'width':ref('control.height')}),
     ]
     palette={
-        'Primary':('text','surface','text','text'),
-        'Secondary':('surface','text','hover','hover'),
+        'Primary':('accent','onAccent','accent','accent'),
+        'Secondary':('surface','text','subtle','hover'),
         'Ghost':('transparent','secondary','subtle','hover'),
         'Danger':('transparent','danger','dangerBg','dangerBg'),
     }
@@ -251,7 +252,7 @@ def button_definitions():
         rules.append(rule({'State':state,'Content':'Text'},{'Label.opacity':0}))
     button_spec=component('Button',base,{'Kind':['Primary','Secondary','Ghost','Danger'],'State':states,
         'Content':['Text','Leading','Trailing','Icon']},rules,'Controls',
-        'One 36px action height; width hugs content. Four intents and content placements share seven real interaction states. Primary uses text/surface inversion, Secondary uses a neutral surface and border, Ghost is quiet, Danger is contextual. Loading retains the action label: Text keeps transparent text in layout and overlays a centered Loader; Leading/Trailing replace the corresponding icon slot; Icon keeps its square. Keep the same content and allocated width across states. Runtime preserves accessible name/focus, exposes busy, suppresses repeat activation and owns motion. Icon-only actions require a name.')
+        'Buttons are 32px high with 12px padding on text edges and 8px on icon edges. Four intents and content placements share seven real interaction states. Primary uses accent and onAccent, Secondary uses a neutral surface and border with a subtle hover, Ghost is quiet, Danger is contextual. Loading retains the action label: Text keeps transparent text in layout and overlays a centered Loader; Leading/Trailing replace the corresponding icon slot; Icon keeps its square. Keep the same content and allocated width across states. Runtime preserves accessible name/focus, exposes busy, suppresses repeat activation and owns motion. Icon-only actions require a name.')
     icon_states=['Default','Hover','Pressed','Focus','Disabled','Loading','LoadingFocus','Selected','SelectedHover','SelectedPressed','SelectedFocus','SelectedDisabled']
     ibase=row('IconButton',[icon('Spinner','Loader'),icon('Icon')],width=ref('control.icon'),height=ref('control.icon'),
         justify='center',fill=ref('color.transparent'),stroke=ref('color.transparent'),radius=ref('radius.ctrl'))
@@ -447,21 +448,19 @@ def definitions():
             {'when':{'State':'Focus'},'set':{'fill':ref('color.surface'),'stroke':{'color':ref('color.accent'),'width':ref('border.focus')}}},
             {'when':{'State':'Error'},'set':{'fill':ref('color.surface'),'stroke':ref('color.danger')}},
             {'when':{'State':'Disabled'},'set':{'fill':ref('color.canvas'),'opacity':0.6}}]))
-    defs.append(component('Checkbox',row('Checkbox',[box('Mark',[icon('Check','Check',small=True,color='onAccent')],width=18,height=18,align='center',justify='center',
-        fill=ref('color.surface'),stroke=ref('color.controlBorder'),radius=ref('radius.small')),
+    defs.append(component('Checkbox',row('Checkbox',[box('Mark',[
+        icon('Check','Check',small=True,color='accent'),
+        box('MixedBar',width=8,height=2,fill=ref('color.accent'),radius=ref('radius.pill'),visible=False)],
+        width=18,height=18,align='center',justify='center',fill=ref('color.surface'),stroke=ref('color.controlBorder'),radius=ref('radius.small')),
         text('Label','选择此项','body')],width=240,height=32,fill=ref('color.surface')),
         {'State':['Off','On','Mixed','Focus','Disabled','OnFocus','OnDisabled','MixedFocus','MixedDisabled']},[
-            {'when':{'State':'Off'},'set':{'Check.visible':False}},
-            {'when':{'State':'On'},'set':{'Mark.fill':ref('color.accent'),'Mark.stroke':ref('color.accent')}},
-            {'when':{'State':'Mixed'},'set':{'Mark.fill':ref('color.accent'),'Check.props':{'Name':'More'}}},
-            {'when':{'State':'Focus'},'set':{'Mark.stroke':{'color':ref('color.accent'),'width':ref('border.focus')},'Check.visible':False}},
-            {'when':{'State':'Disabled'},'set':{'Mark.fill':ref('color.subtle'),'Check.visible':False,'Label.color':ref('color.secondary')}}]))
-    defs[-1]['variants'].extend([
-        {'when':{'State':s},'set':{'Mark.fill':ref('color.accent'),'Mark.stroke':ref('color.accent'),
-            **({'Mark.Check.props':{'Name':'More'}} if s.startswith('Mixed') else {})}}
-        for s in ['OnFocus','OnDisabled','MixedFocus','MixedDisabled']])
-    defs[-1]['variants'].extend([{'when':{'State':s},'set':{'Mark.stroke':{'color':ref('color.accent'),'width':ref('border.focus')}}} for s in ['OnFocus','MixedFocus']])
-    defs[-1]['variants'].extend([{'when':{'State':s},'set':{'Mark.fill':ref('color.subtle'),'Mark.stroke':ref('color.border'),'Mark.Check.Glyph.color':ref('color.secondary'),'Label.color':ref('color.secondary')}} for s in ['OnDisabled','MixedDisabled']])
+            {'when':{'State':s},'set':{'Mark.Check.visible':False}} for s in ['Off','Focus','Disabled','Mixed','MixedFocus','MixedDisabled']]+[
+            {'when':{'State':s},'set':{'Mark.MixedBar.visible':True}} for s in ['Mixed','MixedFocus','MixedDisabled']]+[
+            {'when':{'State':s},'set':{'Mark.fill':ref('color.accentSoft'),'Mark.stroke':ref('color.accent')}} for s in ['On','Mixed','OnFocus','MixedFocus']]+[
+            {'when':{'State':s},'set':{'Mark.stroke':{'color':ref('color.accent'),'width':ref('border.focus')}}} for s in ['Focus','OnFocus','MixedFocus']]+[
+            {'when':{'State':s},'set':{'Mark.fill':ref('color.subtle'),'Label.color':ref('color.secondary')}} for s in ['Disabled','OnDisabled','MixedDisabled']]+[
+            {'when':{'State':'OnDisabled'},'set':{'Mark.Check.Glyph.color':ref('color.secondary')}},
+            {'when':{'State':'MixedDisabled'},'set':{'Mark.MixedBar.fill':ref('color.secondary')}}]))
     defs.append(component('Radio',row('Radio',[box('Ring',[box('Dot',width=8,height=8,fill=ref('color.accent'),radius=ref('radius.pill'))],
         width=18,height=18,align='center',justify='center',fill=ref('color.surface'),stroke=ref('color.controlBorder'),radius=ref('radius.pill')),
         text('Label','单选项','body')],width=240,height=32),{'State':['Off','On','Focus','Disabled','OnFocus','OnDisabled']},[

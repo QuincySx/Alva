@@ -167,6 +167,30 @@ func TestMenuPaintsThePopoverRecipeAndDangerTone(t *testing.T) {
 	}
 }
 
+func TestMenuSelectionStaysDistinctFromHoveredSibling(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		h := &menuHarness{items: menuItems()}
+		h.items[2].Selected = true
+		var selection ui.Color
+		tester := ui.NewTester(func(c *ui.Context) {
+			h.view(c)
+			selection = MenuSelection(c)
+		}, 420, 360)
+		tester.SetDark(dark)
+		if err := tester.Click("更多"); err != nil {
+			t.Fatal(err)
+		}
+		chosen, _ := tester.Find("导出")
+		sibling, _ := tester.Find("复制")
+		tester.Move(sibling.X+8, sibling.Y+sibling.H/2)
+		active := kittest.PixelAt(tester, 420, chosen.X+4, chosen.Y+chosen.H/2)
+		hover := kittest.PixelAt(tester, 420, sibling.X+4, sibling.Y+sibling.H/2)
+		if !kittest.Near(active, selection) || !kittest.Near(hover, col(theme.For(dark).Subtle)) || kittest.Near(active, hover) {
+			t.Fatal("hover and persistent selection need separate surfaces", active, hover, selection)
+		}
+	}
+}
+
 func TestMenuRemountedAfterUnmountWhileOpenStartsFresh(t *testing.T) {
 	h := &menuHarness{items: menuItems()}
 	mounted := true

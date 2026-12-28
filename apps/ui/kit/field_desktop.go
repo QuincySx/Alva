@@ -44,7 +44,7 @@ func Field(c *ui.Context, p FieldProps, control func()) ui.Element {
 	return ui.Column(keyed(c, p.Key)).FillWidth().Gap(theme.Space1).Children(func() {
 		if p.Title != "" {
 			ui.Row(c.Key("heading")).FillWidth().Gap(theme.Space1).AlignItems(ui.Center).Children(func() {
-				Text(c, p.Title, TextProps{Strong: true, SingleLine: true, Key: "title"}).MinWidth(0)
+				Text(c, p.Title, TextProps{SingleLine: true, Key: "title"}).FontWeight(500).MinWidth(0)
 				Help(c, p.Title, p.Hint)
 			})
 		}

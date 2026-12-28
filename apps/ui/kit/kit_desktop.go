@@ -39,9 +39,6 @@ const (
 	mixedBarRadius = mixedBarH / 2
 	switchRadius   = switchHeight / 2
 	thumbRadius    = switchThumb / 2
-	// Primary buttons dim instead of changing fill: the Foundation Primary hover and pressed opacities.
-	hoverOpacity   = .98
-	pressedOpacity = .96
 	// mirror reverses a scale axis to flip an icon.
 	mirror       = -1
 	tipGap       = 6
@@ -130,13 +127,19 @@ func loader(c *ui.Context, size float32, color ui.Color) ui.Element {
 // popupShadow applies the single design popup shadow (shadow.popup) to a floating surface.
 func popupShadow(e ui.Element, p theme.Palette) ui.Element {
 	s := p.Popup
-	return e.Shadow(s.X, s.Y, s.Blur, s.Spread, col(s.Color))
+	ink := col(s.Color)
+	ink.A = uint8(float32(ink.A) * .8)
+	return e.Shadow(s.X, s.Y, s.Blur, s.Spread, ink)
+}
+
+func popupBorder(p theme.Palette) ui.Color {
+	return col(p.Border).Alpha(.65)
 }
 
 // popupSurface styles a floating panel with the design popover recipe: surface, border, card radius,
 // space.2 padding and the popup shadow.
 func popupSurface(e ui.Element, p theme.Palette) ui.Element {
-	border := col(p.Border)
+	border := popupBorder(p)
 	e.Padding(theme.Space2).Gap(theme.Space1).Radius(theme.RadiusCard).Background(col(p.Surface)).DrawOver(func(pt *ui.Painter, r ui.Rect) {
 		pt.Stroke(r, border, theme.RadiusCard, 1)
 	})

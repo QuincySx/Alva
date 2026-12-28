@@ -55,7 +55,9 @@ func ListRow(c *ui.Context, title string, p ListRowProps) ui.Element {
 		if p.Selected {
 			b.Background(col(pl.Hover))
 		}
-	case p.Selected, interactive && fs.Pressed(b.Pressed()):
+	case p.Selected:
+		b.Background(col(pl.AccentSoft))
+	case interactive && fs.Pressed(b.Pressed()):
 		b.Background(col(pl.Hover))
 	case interactive && fs.Hovered(b.Hovered()):
 		b.Background(col(pl.Subtle))
@@ -84,7 +86,10 @@ func ListRow(c *ui.Context, title string, p ListRowProps) ui.Element {
 			p.Leading()
 		}
 		ui.Column(c.Key("copy")).Grow(1).MinWidth(0).Children(func() {
-			Text(c, title, TextProps{SingleLine: true, Key: "title"})
+			label := Text(c, title, TextProps{SingleLine: true, Key: "title"})
+			if p.Selected {
+				label.FontWeight(500)
+			}
 			if p.Description != "" {
 				Text(c, p.Description, TextProps{Role: RoleCaption, Tone: ToneSecondary, SingleLine: true, Key: "desc"})
 			}
@@ -106,7 +111,11 @@ type NavItemProps struct {
 // NavItem is a 28px navigation row with an icon and a label.
 func NavItem(c *ui.Context, label string, p NavItemProps) ui.Element {
 	return ListRow(c, label, ListRowProps{Dense: true, Selected: p.Selected, Disabled: p.Disabled, OnClick: p.OnClick, Key: p.Key, Leading: func() {
-		Icon(c, p.Icon, IconProps{Small: true, Key: "g"})
+		tone := ToneSecondary
+		if p.Selected && !p.Disabled {
+			tone = ToneInherit
+		}
+		Icon(c, p.Icon, IconProps{Small: true, Tone: tone, Key: "g"})
 	}})
 }
 
@@ -121,7 +130,7 @@ const (
 // TreeRowProps configure TreeRow.
 type TreeRowProps struct {
 	Kind TreeKind
-	// Compact shows a 28px row with a single leading glyph, neutral selection
+	// Compact shows a 28px row with a single leading glyph, tinted selection
 	// and tree guides. The standard layout has separate chevron and icon slots.
 	Compact bool
 	// Icon replaces the default file glyph. Leading takes precedence.
@@ -177,7 +186,7 @@ func TreeRow(c *ui.Context, label string, p TreeRowProps) ui.Element {
 		text, glyph = col(pl.Secondary), ToneSecondary
 	case p.Selected && p.Compact:
 		glyph = ToneInherit
-		b.Background(col(pl.Border))
+		b.Background(col(pl.AccentSoft))
 	case p.Selected:
 		text = col(pl.Accent)
 		b.Background(col(pl.AccentSoft))
@@ -361,7 +370,7 @@ type SettingRowProps struct {
 // data or warnings) and optional help with its control on the right (a Switch,
 // a Ghost Button or a Select).
 func SettingRow(c *ui.Context, p SettingRowProps, control func()) ui.Element {
-	return ui.Row(keyed(c, p.Key)).FillWidth().Padding(theme.Space2, 0).Gap(theme.Space4).AlignItems(ui.Center).Children(func() {
+	return ui.Row(keyed(c, p.Key)).FillWidth().Padding(6, 0).Gap(theme.Space4).AlignItems(ui.Center).Children(func() {
 		ui.Column(c.Key("copy")).Grow(1).MinWidth(0).Gap(2).Children(func() {
 			ui.Row(c.Key("title-row")).FillWidth().MinWidth(0).Gap(theme.Space1).AlignItems(ui.Center).Children(func() {
 				Text(c, p.Title, TextProps{Key: "title"}).MinWidth(0)

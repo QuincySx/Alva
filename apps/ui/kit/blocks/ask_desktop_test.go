@@ -170,8 +170,20 @@ func TestQuestionOptionStatesPaintAndGate(t *testing.T) {
 		})
 	}), 420, 200)
 	sel, _ := tester.Find("选中项")
-	if px := kittest.PixelAt(tester, 420, sel.X+sel.W-8, sel.Y+sel.H/2); !kittest.Near(px, theme.UI(theme.Light.AccentSoft)) {
-		t.Fatal("selected option is not accentSoft", px)
+	for _, dark := range []bool{false, true} {
+		tester.SetDark(dark)
+		p := theme.For(dark)
+		for _, dy := range []float32{.5, sel.H / 2} {
+			if px := kittest.PixelAt(tester, 420, sel.X+sel.W-12, sel.Y+dy); !kittest.Near(px, theme.UI(p.Surface)) {
+				t.Fatal("selected option should leave its row unpainted", px)
+			}
+		}
+		if mark := kittest.PixelAt(tester, 420, sel.X+2, sel.Y+sel.H/2); !kittest.Near(mark, theme.UI(p.Brand)) {
+			t.Fatal("selected answer lost its check mark", mark)
+		}
+		if a, ok := tester.Access("选中项"); !ok || !a.Checked {
+			t.Fatal("selected answer lost checked state", a)
+		}
 	}
 	_ = tester.Click("选中项")
 	_ = tester.Click("停用项")

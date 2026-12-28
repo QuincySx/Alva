@@ -117,9 +117,9 @@ func TestSelectPlaceholderPlainAndDisabled(t *testing.T) {
 	if got := kittest.PixelAt(tester, 360, plain.X+plain.W/2, plain.Y+.5); !kittest.Near(got, theme.UI(theme.Light.Surface)) {
 		t.Fatal("plain select drew a border", got)
 	}
-	bordered, _ := tester.Find("未选")
-	if got := kittest.PixelAt(tester, 360, bordered.X+bordered.W/2, bordered.Y+.5); !kittest.Near(got, theme.UI(theme.Light.Border)) {
-		t.Fatal("bordered select lost its border", got)
+	filled, _ := tester.Find("未选")
+	if got := kittest.PixelAt(tester, 360, filled.X+filled.W/2, filled.Y+.5); !kittest.Near(got, theme.UI(theme.Light.Subtle)) {
+		t.Fatal("select must share the resting input surface", got)
 	}
 	_ = tester.Click("停用")
 	if tester.HasText("更快更省") {

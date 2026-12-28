@@ -22,7 +22,7 @@ type Option[T comparable] struct {
 	Disabled    bool
 }
 
-// SelectProps configure Select. The zero value is a bordered, enabled select.
+// SelectProps configure Select. The zero value is a filled, enabled select.
 type SelectProps struct {
 	// Label is the accessible name; required unless inside a Field with a Title.
 	Label string
@@ -70,31 +70,34 @@ func Select[T comparable](c *ui.Context, selected *T, opts []Option[T], p Select
 		}
 	}
 	if shown == "" {
-		shown, text = p.Placeholder, col(pl.Secondary)
+		shown, text = p.Placeholder, placeholderColor(c)
 	}
 	if p.Plain {
 		text = col(pl.Secondary)
 	}
 	b.TextColor(text)
 	focused := !p.Disabled && fs.Focused(b.FocusVisible())
-	surface, accent := col(pl.Surface), col(pl.Accent)
 	if p.Plain {
-		b.Background(col(pl.Transparent)).DrawOver(func(pt *ui.Painter, r ui.Rect) {
-			if focused {
-				focusRing(pt, r, theme.RadiusCtrl, surface, accent)
-			}
-		})
+		if !p.Disabled && !p.ReadOnly && fs.Hovered(b.Hovered()) {
+			b.Background(col(pl.Subtle))
+		}
+		if focused || invalid {
+			t := c.Theme()
+			state := FieldState{Focused: focused, Invalid: invalid, Disabled: p.Disabled}
+			b.DrawOver(func(pt *ui.Painter, r ui.Rect) { state.DrawFrame(pt, r, theme.RadiusCtrl, t) })
+		}
 	} else {
-		look := controlLook(pl, focused, b.Hovered(), invalid, p.ReadOnly, p.Disabled)
-		b.Background(look.fill)
-		b.DrawOver(func(pt *ui.Painter, r ui.Rect) { paintControlFrame(pt, r, theme.RadiusCtrl, look) })
+		FieldState{
+			Focused: focused, Editing: b.Focused(), Hovered: fs.Hovered(b.Hovered()),
+			Invalid: invalid, ReadOnly: p.ReadOnly, Disabled: p.Disabled,
+		}.Apply(c, b)
 	}
 	b.Children(func() {
 		Text(c, shown, TextProps{SingleLine: true, Key: "value"}).Grow(1).MinWidth(0)
 		if p.Busy {
 			loader(c.Key("busy"), theme.IconSmall, col(pl.Secondary))
 		} else {
-			Icon(c, icon.ChevronDown, IconProps{Small: true, Tone: ToneSecondary, Key: "chevron"})
+			Icon(c, icon.ChevronDown, IconProps{Small: true, Tone: ToneSecondary, Key: "chevron"}).Size(12, 12)
 		}
 	})
 	if p.ReadOnly {
@@ -117,13 +120,8 @@ func Select[T comparable](c *ui.Context, selected *T, opts []Option[T], p Select
 				}
 				item := parts.Item(o.Value).Label(o.Label).Padding(theme.Space1, theme.Space2).Gap(theme.Space2).MinHeight(theme.ControlHeight).
 					Radius(theme.RadiusCtrl).AlignItems(ui.Center).TextColor(col(pl.Text))
-				switch {
-				case item.Highlighted():
-					item.Background(col(pl.AccentSoft))
-				case item.Hovered():
+				if item.Highlighted() || item.Hovered() {
 					item.Background(col(pl.Hover))
-				case isSelected:
-					item.Background(col(pl.Subtle))
 				}
 				item.Children(content)
 			}
@@ -165,12 +163,8 @@ func selectOptionStatic(c *ui.Context, o Option[string], selected bool, state fo
 	switch {
 	case o.Disabled:
 		row.TextColor(col(pl.Secondary))
-	case state == force.Focus:
-		row.Background(col(pl.AccentSoft))
-	case state == force.Hover || state == force.Pressed:
+	case state == force.Focus || state == force.Hover || state == force.Pressed:
 		row.Background(col(pl.Hover))
-	case selected:
-		row.Background(col(pl.Subtle))
 	}
 	return row.Children(func() { optionContent(c, o, selected) })
 }

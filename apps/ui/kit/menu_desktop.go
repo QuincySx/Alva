@@ -100,11 +100,11 @@ func Menu(c *ui.Context, anchor ui.Element, open *bool, items []MenuItem, p Menu
 		}
 		for i, it := range items {
 			if it.Separator {
-				ui.Box(c.Key(i)).FillWidth().Height(1).Background(col(pl.Border)).Shrink(0)
+				ui.Box(c.Key(i)).FillWidth().Height(1).Background(col(pl.Border).Alpha(.6)).Shrink(0)
 				continue
 			}
 			audit.Named("MenuItem", it.Label)
-			row := ui.ButtonBase(c.Key(i)).Label(it.Label).Role(ui.RoleMenuItem).FillWidth().MinHeight(theme.ControlRow).
+			row := ui.ButtonBase(c.Key(i)).Label(it.Label).Role(ui.RoleMenuItem).Selected(it.Selected).FillWidth().MinHeight(theme.ControlRow).
 				Padding(theme.Space1, theme.Space2).Gap(theme.Space2).Radius(theme.RadiusCtrl).AlignItems(ui.Center).FocusRing(false).
 				Disabled(it.Disabled).Bind(&m.handles[i])
 			if it.Description != "" {
@@ -184,12 +184,25 @@ func inlineFocus(p *ui.Painter, r ui.Rect, radius float32, accent ui.Color) {
 	p.Stroke(r, accent, radius, theme.BorderFocus)
 }
 
-// menuRowFill is the row background of an item state: Selected and pressed use the hover role, hover the subtle one.
+// MenuSelection returns the quiet selected surface shared by menus and custom popover rows.
+func MenuSelection(c *ui.Context) ui.Color {
+	return menuSelection(pal(c))
+}
+
+func menuSelection(pl theme.Palette) ui.Color {
+	return col(pl.Surface).Mix(col(pl.Accent), .10)
+}
+
 func menuRowFill(pl theme.Palette, it MenuItem, pressed, hovered bool) (fill ui.Color, ok bool) {
 	switch {
 	case it.Disabled && !it.Selected:
-	case pressed && !it.Disabled, it.Selected:
+	case pressed && !it.Disabled:
 		fill, ok = col(pl.Hover), true
+	case it.Selected:
+		fill, ok = menuSelection(pl), true
+		if hovered && !it.Disabled {
+			fill = fill.Mix(col(pl.Accent), .06)
+		}
 	case hovered && !it.Disabled:
 		fill, ok = col(pl.Subtle), true
 	}
@@ -206,12 +219,19 @@ func menuRowText(pl theme.Palette, it MenuItem) ui.Color {
 // menuRowContent builds icon slot, label/description column and shortcut of one row.
 func menuRowContent(c *ui.Context, it MenuItem, reserve bool) {
 	if it.Icon != "" {
-		Icon(c, it.Icon, IconProps{Small: true})
+		tone := ToneSecondary
+		if it.Danger || it.Selected {
+			tone = ToneInherit
+		}
+		Icon(c, it.Icon, IconProps{Small: true, Tone: tone})
 	} else if reserve {
 		ui.Box(c.Key("icon-slot")).Size(theme.IconSmall, theme.IconSmall).Shrink(0)
 	}
 	ui.Column(c.Key("copy")).Grow(1).MinWidth(0).Children(func() {
-		Text(c, it.Label, TextProps{SingleLine: true, Key: "label"})
+		label := Text(c, it.Label, TextProps{SingleLine: true, Key: "label"})
+		if it.Selected {
+			label.FontWeight(500)
+		}
 		if it.Description != "" {
 			Text(c, it.Description, TextProps{Role: RoleCaption, Tone: ToneSecondary, SingleLine: true, Key: "description"})
 		}

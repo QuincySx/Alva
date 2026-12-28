@@ -29,10 +29,10 @@ func TestRadioSelectsPaintsAndSkipsDisabled(t *testing.T) {
 		t.Fatal("click did not select", selected)
 	}
 	cy := row.Y + row.H/2
-	if edge := kittest.PixelAt(tester, 320, row.X+radioSize/2, cy-radioSize/2+.5); !kittest.Within(edge, theme.UI(theme.Light.Accent), 12) {
-		t.Fatal("selected radio lost its accent border", edge)
+	if edge := kittest.PixelAt(tester, 320, row.X+radioSize/2, cy-radioSize/2+1.5); !kittest.Within(edge, theme.UI(theme.Light.Brand), 12) {
+		t.Fatal("selected radio lost its solid fill", edge)
 	}
-	if dot := kittest.PixelAt(tester, 320, row.X+radioSize/2, cy); !kittest.Near(dot, theme.UI(theme.Light.Accent)) {
+	if dot := kittest.PixelAt(tester, 320, row.X+radioSize/2, cy); !kittest.Near(dot, theme.UI(theme.Light.OnBrand)) {
 		t.Fatal("selected radio has no dot", dot)
 	}
 	_ = tester.Click("乙")
@@ -160,8 +160,8 @@ func TestRowsSelectedHoverGatingAndIndent(t *testing.T) {
 	if a.H != theme.ControlRow {
 		t.Fatal("nav row is not 28px", a)
 	}
-	if px := kittest.PixelAt(tester, 320, a.X+2, a.Y+a.H/2); !kittest.Near(px, theme.UI(theme.Light.Hover)) {
-		t.Fatal("selected row is not the hover role", px)
+	if px := kittest.PixelAt(tester, 320, a.X+2, a.Y+a.H/2); !kittest.Near(px, theme.UI(theme.Light.AccentSoft)) {
+		t.Fatal("selected row is missing the accent surface", px)
 	}
 	b, _ := tester.Find("伙伴")
 	tester.Move(b.X+b.W/2, b.Y+b.H/2)

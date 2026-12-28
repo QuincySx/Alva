@@ -289,3 +289,22 @@ func TestDirectLongApprovalKeepsDecisionsVisible(t *testing.T) {
 		}
 	}
 }
+
+func TestDirectProjectPathAndSessionAreAvailableInNarrowWindows(t *testing.T) {
+	p, tester := persistentFixture(t, direct.Config{Demo: true})
+	p.selected = "test-session"
+	p.meta.Title = "Review"
+	p.meta.Workspace = "/Projects/" + strings.Repeat("shared/", 15) + "current"
+	tester.SetSize(920, 680)
+	tester.Frame()
+	label := "Saved project: " + p.meta.Workspace
+	info, ok := tester.Access(label)
+	if !ok || !info.Focusable || !strings.Contains(info.Description, p.meta.Workspace) || !strings.Contains(info.Description, p.selected) {
+		t.Fatal("keyboard and pointer users must be able to inspect the full workspace and session", info)
+	}
+	path, _ := tester.Find(label)
+	tabs, _ := tester.Find("Chat")
+	if path.W <= 0 || path.X+path.W > tabs.X {
+		t.Fatal("long workspace covers the view switch", path, tabs)
+	}
+}

@@ -20,6 +20,9 @@ type NativeView struct {
 	Stop           func()
 	Busy           bool
 	LargePasteHint string
+	// DraftReferences and DraftActions place product-owned attachments and
+	// their controls with the editor. Neither changes message submission.
+	DraftReferences, DraftActions func(*ui.Context)
 	// RenderMessage optionally renders a BuildMessages row. Returning false keeps
 	// the shared presentation. BuildChat always uses its original presentation.
 	// It may run during virtual row layout and must only build presentation.
@@ -46,7 +49,7 @@ func (v *NativeView) Build(c *ui.Context) {
 			ui.Text(c, m.StatusText()).Role(ui.RoleStatus).FontSize(13)
 		}
 		if m.Error != "" {
-			ui.Text(c, "Error: "+m.Error).FontSize(13)
+			ui.Text(c, "Error: "+m.Error).Role(ui.RoleStatus).TextColor(c.Theme().Danger).FontSize(13)
 		}
 		if m.Notice != "" {
 			ui.Text(c, m.Notice).FontSize(12).TextColor(c.Theme().TextMuted)
@@ -60,28 +63,41 @@ func (v *NativeView) BuildChat(c *ui.Context) {
 	m := v.Model
 	ui.Column(c).Grow(1).MinHeight(0).FillWidth().Gap(10).Children(func() {
 		v.buildMessages(c, false, 0)
-		ui.TextArea(c.Key("composer"), &m.Draft).
-			Label("Message").Placeholder("Message").Tooltip("Enter adds a line. Choose Send to submit.").
-			Height(88).Disabled(m.ActiveRunID != "" || v.Busy).OnPaste(func(text string) bool {
-			if len(text) > MaxDraftBytes {
+		box := ui.Column(c.Key("draft")).Label("Draft").FillWidth().Gap(12).Padding(14, 12, 10, 12)
+		box.Children(func() {
+			if v.DraftReferences != nil {
+				v.DraftReferences(c)
+			}
+			editor := ui.TextAreaBase(c.Key("composer"), &m.Draft).Label("Message").Placeholder("Message").
+				Tooltip("Enter adds a line. Choose Send to submit.").FocusRing(false).Border(0, ui.Transparent).
+				Lines(2, 5).FillWidth().Padding(2, 6, 6, 6).FontSize(15).LineHeight(1.6).
+				Disabled(m.ActiveRunID != "" || v.Busy).OnPaste(func(text string) bool {
+				if len(text) <= MaxDraftBytes {
+					return false
+				}
 				m.Error = "Pasted text exceeds 32 KiB. Shorten the message or send it in parts."
 				if v.LargePasteHint != "" {
 					m.Error = v.LargePasteHint
 				}
 				return true
-			}
-			return false
-		})
-		ui.Row(c).Gap(8).Children(func() {
-			ui.Text(c, fmt.Sprintf("%d / %d KiB", len(m.Draft)/1024, MaxDraftBytes/1024)).FontSize(12).TextColor(c.Theme().TextMuted).Grow(1)
-			kit.IconButton(c, icon.Stop, "Stop", kit.IconButtonProps{Key: "stop", Disabled: m.ActiveRunID == "" || m.Status == Stopping || v.Busy}).OnClick(func() {
-				if v.Stop != nil {
-					v.Stop()
-				}
 			})
-			kit.IconButton(c, icon.ArrowUp, "Send", kit.IconButtonProps{Key: "send", Disabled: !m.CanSend() || v.Busy}).OnClick(func() {
-				if v.Send != nil {
-					v.Send()
+			kit.StyleComposer(c, box, editor, false)
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
+				if v.DraftActions != nil {
+					v.DraftActions(c)
+				}
+				ui.Spacer(c)
+				if len(m.Draft) >= MaxDraftBytes*3/4 {
+					ink := c.Theme().TextMuted
+					if len(m.Draft) > MaxDraftBytes {
+						ink = c.Theme().Danger
+					}
+					ui.Text(c, fmt.Sprintf("%.1f / %d KiB", float64(len(m.Draft))/1024, MaxDraftBytes/1024)).Role(ui.RoleStatus).FontSize(12).TextColor(ink)
+				}
+				if m.ActiveRunID != "" {
+					kit.Button(c, "Stop", kit.ButtonProps{Key: "stop", Icon: icon.Stop, IconOnly: true, Kind: kit.Danger, Disabled: m.Status == Stopping || v.Busy, OnClick: v.Stop})
+				} else {
+					kit.Button(c, "Send", kit.ButtonProps{Key: "send", Icon: icon.ArrowUp, IconOnly: true, Kind: kit.Primary, Disabled: !m.CanSend() || v.Busy, OnClick: v.Send})
 				}
 			})
 		})
@@ -121,7 +137,7 @@ func (v *NativeView) buildMessages(c *ui.Context, conversation bool, gutter floa
 
 func (v *NativeView) buildMessageList(c *ui.Context, conversation bool, gutter float32) {
 	m := v.Model
-	justify, gap := ui.End, float32(8)
+	justify, gap := ui.Start, float32(18)
 	if conversation {
 		justify, gap = ui.Start, 16
 		if v.MessageGap > 0 {
@@ -188,14 +204,20 @@ func (v *NativeView) buildMessageList(c *ui.Context, conversation bool, gutter f
 			})
 			return
 		}
-		ui.Column(c).Gap(6).Padding(8).Children(func() {
+		line := ui.Column(c).Gap(8).MinWidth(0).Padding(4, 0)
+		if row.Role == "You" {
+			line.AlignSelf(ui.End).Background(c.Theme().SurfaceHover).Padding(10, 14).Radius(theme.RadiusCard)
+		}
+		line.Children(func() {
 			label := row.Role
 			if row.Role == "Alva" {
 				label += " · " + string(row.Status)
 			}
-			ui.Text(c, label).FontSize(12).Bold().TextColor(c.Theme().TextMuted)
+			if row.Role != "You" {
+				ui.Text(c, label).FontSize(13).FontWeight(600).TextColor(c.Theme().TextMuted)
+			}
 			if row.Role == "You" {
-				ui.Text(c, row.Text)
+				ui.Text(c, row.Text).FontSize(14).LineHeight(1.6).Wrap()
 			} else if row.Text == "" && (row.Status == Running || row.Status == Stopping) {
 				ui.Text(c, "Waiting for output…").TextColor(c.Theme().TextMuted)
 			} else if row.Status == Running || row.Status == Stopping {
@@ -204,7 +226,7 @@ func (v *NativeView) buildMessageList(c *ui.Context, conversation bool, gutter f
 				markdown.View(c, row.Text, v.markdown)
 			}
 			if row.Error != "" {
-				ui.Text(c, "Run error: "+row.Error).FontSize(12)
+				ui.Text(c, "Run error: "+row.Error).FontSize(12).TextColor(c.Theme().Danger)
 			}
 		})
 	}).Label("Message history").Grow(1).Padding(0, gutter).Gap(gap).Justify(justify)

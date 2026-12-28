@@ -137,20 +137,20 @@ func attachTooltip(c *ui.Context, anchor ui.Element, render func(ui.Element)) ui
 // tipSurface is the refined design tip: surface, 1px hairline border, 8px radius and popup shadow.
 func tipSurface(tip ui.Element, pl theme.Palette) ui.Element {
 	tip.Column().MaxWidth(theme.SizeSidebar+theme.Space8).Padding(6, 10).Radius(theme.RadiusCtrl).
-		Background(col(pl.Surface)).Border(1, col(pl.Border).Alpha(.9)).TextColor(col(pl.Text))
+		Background(col(pl.Surface)).Border(1, popupBorder(pl)).TextColor(col(pl.Text))
 	return popupShadow(tip, pl)
 }
 
 func richTipSurface(tip ui.Element, pl theme.Palette) ui.Element {
 	tip.Column().MinWidth(160).MaxWidth(theme.SizeSidebar+theme.Space8+theme.Space4).Padding(9, 12).Radius(10).
-		Background(col(pl.Surface)).Border(1, col(pl.Border).Alpha(.9)).TextColor(col(pl.Text))
+		Background(col(pl.Surface)).Border(1, popupBorder(pl)).TextColor(col(pl.Text))
 	return popupShadow(tip, pl)
 }
 
 func buildTipTextBody(c *ui.Context, text string, pl theme.Palette) {
 	lines := strings.Split(text, "\n")
 	if len(lines) <= 1 {
-		Text(c, text, TextProps{Role: RoleCaption, Key: "tip"})
+		Text(c, text, TextProps{Role: RoleCaption, Key: "tip"}).FontSize(12)
 		return
 	}
 	ui.Column(c.Key("tip-lines")).Gap(3).Children(func() {
@@ -183,10 +183,8 @@ func buildRichTipBody(c *ui.Context, props RichTooltipProps, pl theme.Palette) {
 					}
 				})
 				if props.Shortcut != "" {
-					ui.Row(c.Key("shortcut")).Padding(1, 5).Radius(5).Shrink(0).
-						Background(col(pl.Subtle)).Border(1, col(pl.Border).Alpha(.85)).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, props.Shortcut).FontSize(10.5).FontWeight(600).LineHeight(1.3).TextColor(col(pl.Secondary)).SingleLine()
-					})
+					ui.Text(c.Key("shortcut"), props.Shortcut).Shrink(0).
+						FontSize(11.5).LineHeight(1.3).TextColor(col(pl.Secondary)).SingleLine()
 				}
 			})
 		}

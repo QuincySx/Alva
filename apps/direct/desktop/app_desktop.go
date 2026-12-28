@@ -6,6 +6,7 @@ import (
 	"context"
 	"github.com/QuincySx/Alva/apps/debug"
 	chat "github.com/QuincySx/Alva/apps/ui/chat"
+	"github.com/QuincySx/Alva/apps/ui/kit/theme"
 
 	"github.com/QuincySx/Alva/platform/host"
 	"github.com/egoist/mygo"
@@ -18,6 +19,9 @@ func Run(controller *host.Controller, demo bool, routeLabel string) error {
 }
 
 func RunWithDebug(controller *host.Controller, demo bool, routeLabel string, diagnostics *debug.Server) error {
+	if err := theme.RegisterFonts(); err != nil {
+		return err
+	}
 	m := chat.NewModel(demo)
 	m.RouteLabel = routeLabel
 	v := newDirectView(m)
