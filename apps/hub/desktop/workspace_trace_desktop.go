@@ -4,6 +4,7 @@ package hubdesktop
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -26,6 +27,7 @@ type workspaceTraceFrame struct {
 }
 
 type workspaceTraceState struct {
+	resourceID   string
 	timelineOpen bool
 	active       bool
 	target       product.TraceTarget
@@ -33,6 +35,7 @@ type workspaceTraceState struct {
 	window       *product.TraceWindow
 	steps        []product.TraceStep
 	layout       product.TraceLayout
+	waterfall    product.TraceLayout
 	scale        product.TraceScale
 	selected     string
 	list         ui.ListState
@@ -93,22 +96,117 @@ type workspaceTraceState struct {
 func (p *NativePage) resetTrace() {
 	old := p.trace
 	// Epochs only move forward, so no read started before the reset matches.
-	p.trace = workspaceTraceState{active: old.active, markdown: old.markdown, windowLimit: old.windowLimit, rawLimit: old.rawLimit,
+	p.trace = workspaceTraceState{active: old.active, resourceID: old.resourceID, markdown: old.markdown, windowLimit: old.windowLimit, rawLimit: old.rawLimit,
 		epoch: old.epoch + 1, selectEpoch: old.selectEpoch + 1, detailEpoch: old.detailEpoch + 1, searchEpoch: old.searchEpoch + 1}
 }
 
-func (p *NativePage) showTrace() {
-	if p.selected == "" {
+// The trace follows its resource tab independently of the central chat.
+// Switching tabs keeps the bounded window. Closing the tab discards it.
+func (p *NativePage) bindWorkspaceTracePanel() workspacePanel {
+	return workspacePanel{
+		entries: []workspacePanelEntry{{kind: "trace", title: "轨迹", icon: icon.Activity}},
+		views: []workspacePanelView{{
+			kind: "trace", match: sameWorkspacePanelKind, describe: func(tab *hub.WorkspaceTab) workspacePanelTab {
+				return workspacePanelTab{label: tab.Title, kitIcon: icon.Activity}
+			},
+			load: func(tab *hub.WorkspaceTab) { p.trace.active = true; p.trace.resourceID = tab.ID },
+			tick: func(*hub.WorkspaceTab) { p.pollTrace() },
+			build: func(c *ui.Context, tab *hub.WorkspaceTab) {
+				if p.trace.window == nil && !p.trace.loading && p.trace.problem == "" {
+					target := product.TraceTarget{SessionID: p.selected, BranchID: tab.BranchID, Turn: tab.TraceTurn}
+					for _, link := range tab.ChildPath {
+						if link == 0 {
+							break
+						}
+						target.Path = append(target.Path, product.ChildHop{LinkSequence: link})
+					}
+					p.openTrace(target, tab.Cursor, product.TraceHint{})
+				}
+				p.buildWorkspaceTrace(c)
+			},
+		}},
+		stop: func() { p.trace.active = false },
+		forget: func(id string) {
+			if id == p.trace.resourceID {
+				p.trace.active = false
+				p.resetTrace()
+			}
+		},
+		observe: p.observeTraceLocation,
+	}
+}
+
+// Save a location, never a query, payload or native session identifier.
+// Do not replace the last good location while a read is unresolved.
+func (p *NativePage) observeTraceLocation() {
+	t := &p.trace
+	if !t.active || t.window == nil || t.target.SessionID != p.selected || t.loading {
 		return
 	}
-	if p.pane != "" {
-		p.setPane("")
+	tab := p.workspaceActiveResource()
+	if tab == nil || tab.ID != t.resourceID || tab.Kind != "trace" {
+		return
 	}
-	p.leaveSubagent()
-	p.trace.active = true
-	if p.trace.window == nil || p.trace.generation != p.generation || p.trace.target.SessionID != p.selected {
-		p.openDefaultTrace()
+	var path [8]uint64
+	for i, hop := range t.target.Path {
+		path[i] = hop.LinkSequence
 	}
+	step, _ := p.traceSelectedStep()
+	if tab.ChildPath != path || tab.BranchID != t.target.BranchID || tab.Cursor != step.First || tab.TraceTurn != t.target.Turn {
+		tab.ChildPath, tab.BranchID, tab.Cursor, tab.TraceTurn = path, t.target.BranchID, step.First, t.target.Turn
+		p.changedWorkspaceResources()
+	}
+}
+
+// Record links and the launcher converge on the same tab, even if it was
+// moved to a different group. Start the bounded read while a cold dock loads.
+func (p *NativePage) revealTrace(target product.TraceTarget, focus uint64, hint product.TraceHint, child bool) {
+	if target.SessionID == "" || target.SessionID != p.selected || target.BranchID == "" {
+		return
+	}
+	if p.api().WorkspaceViews() == nil || p.resourcePanels.unavailable("trace") {
+		p.problem = "轨迹面板未启用。"
+		return
+	}
+	tab := hub.WorkspaceTab{Kind: "trace", Title: "轨迹", BranchID: target.BranchID}
+	reader := p
+	if s := p.workspaceResourceSession(); s != nil && s.loaded {
+		opened := p.openWorkspaceResourceTab(tab, true)
+		if opened == nil {
+			reader = nil
+			if m := p.resourceWindows; m != nil {
+				for popup := range m.pages {
+					if current := popup.workspaceActiveResource(); current != nil && current.Kind == "trace" && popup.selected == p.selected && m.resourceOrigins[popup] == p {
+						reader = popup
+						break
+					}
+				}
+			}
+			if reader == nil {
+				return
+			}
+		} else {
+			for side, group := range s.groups {
+				if group.view.Active == opened.ID {
+					reader = p.dockReader(side)
+					break
+				}
+			}
+		}
+	} else {
+		p.openToolResource(tab)
+	}
+	if reader == nil {
+		return
+	}
+	if reader != p {
+		reader.trace.tab = p.trace.tab
+	}
+	reader.trace.frames = nil
+	if child {
+		reader.trace.childJump = focus
+	}
+	reader.openTrace(target, focus, hint)
 }
 
 func (p *NativePage) showConversation() {
@@ -116,15 +214,6 @@ func (p *NativePage) showConversation() {
 		p.setPane("")
 	}
 	p.leaveSubagent()
-	p.trace.active = false
-}
-
-func (p *NativePage) openDefaultTrace() {
-	if p.selected == "" || p.detail.Session.ID != p.selected || p.detail.Session.ActiveBranchID == "" {
-		return
-	}
-	p.trace.frames = nil
-	p.openTrace(product.TraceTarget{SessionID: p.selected, BranchID: p.detail.Session.ActiveBranchID}, 0, product.TraceHint{})
 }
 
 // traceCurrent reports whether an asynchronous result still belongs to the
@@ -178,8 +267,14 @@ func (p *NativePage) openTrace(target product.TraceTarget, focus uint64, hint pr
 		childJump = 0
 	}
 	same := p.trace.window != nil && p.trace.generation == p.generation && sameTraceTarget(p.trace.target, target)
-	if same && focus != 0 {
-		if step, ok := p.trace.window.StepAt(focus); ok {
+	if hint.Message != "" {
+		p.trace.tab = "overview"
+		p.trace.query = ""
+		p.clearTraceSearch()
+		p.trace.problem = ""
+	}
+	if same && focus != 0 && !p.trace.loading {
+		if step, ok := p.trace.window.StepForJump(focus, hint); ok {
 			p.selectTraceStep(step.ID)
 			p.revealTraceStep(step.ID)
 			if childJump != 0 {
@@ -192,7 +287,7 @@ func (p *NativePage) openTrace(target product.TraceTarget, focus uint64, hint pr
 	p.trace.target, p.trace.generation = target, p.generation
 	p.trace.loading, p.trace.problem, p.trace.pageFailed = true, "", false
 	if !same {
-		p.trace.window, p.trace.steps, p.trace.layout = nil, nil, product.TraceLayout{}
+		p.trace.window, p.trace.steps, p.trace.layout, p.trace.waterfall = nil, nil, product.TraceLayout{}, product.TraceLayout{}
 		p.clearTraceSearch()
 	}
 	p.clearTraceSelection()
@@ -220,12 +315,14 @@ func (p *NativePage) openTrace(target product.TraceTarget, focus uint64, hint pr
 			p.trace.window = window
 			p.refreshTraceSteps()
 			if focus != 0 {
-				if step, ok := window.StepAt(focus); ok {
+				if step, ok := window.StepForJump(focus, hint); ok {
 					p.selectTraceStep(step.ID)
 					p.revealTraceStep(step.ID)
 					if childJump != 0 {
 						p.enterTraceChildOf(step)
 					}
+				} else if hint.Message != "" && !window.Unsupported() {
+					p.trace.problem = "未找到这条消息对应的执行记录。"
 				}
 				return
 			}
@@ -249,11 +346,15 @@ func sameTraceTarget(a, b product.TraceTarget) bool {
 func (p *NativePage) refreshTraceSteps() {
 	p.trace.version++
 	if p.trace.window == nil {
-		p.trace.steps, p.trace.layout = nil, product.TraceLayout{}
+		p.trace.steps, p.trace.layout, p.trace.waterfall = nil, product.TraceLayout{}, product.TraceLayout{}
 		return
 	}
 	p.trace.steps = p.trace.window.Steps()
-	p.trace.layout = product.LayoutTrace(p.trace.steps, p.traceScale())
+	// Only sort the detached presentation slice. Pairing, record cursors and
+	// request comparisons still use the inspector's original sequence.
+	slices.SortStableFunc(p.trace.steps, compareTraceStarts)
+	p.trace.waterfall = product.LayoutTrace(p.trace.steps, product.TraceScaleDuration)
+	p.setTraceScale(p.traceScale())
 	if p.trace.selected == "" {
 		return
 	}
@@ -281,6 +382,10 @@ func (p *NativePage) traceScale() product.TraceScale {
 
 func (p *NativePage) setTraceScale(scale product.TraceScale) {
 	p.trace.scale = scale
+	if scale == product.TraceScaleDuration {
+		p.trace.layout = p.trace.waterfall
+		return
+	}
 	p.trace.layout = product.LayoutTrace(p.trace.steps, scale)
 }
 
@@ -585,6 +690,16 @@ func (p *NativePage) enterTraceChildOf(step product.TraceStep) {
 
 func (p *NativePage) returnTraceParent() {
 	if len(p.trace.frames) == 0 {
+		// A restored child tab carries the verified link path, not its parents' windows.
+		if target := p.trace.target; len(target.Path) > 0 {
+			last := len(target.Path) - 1
+			link := target.Path[last].LinkSequence
+			target.Path = target.Path[:last]
+			if last == 0 {
+				target.Turn = 0
+			}
+			p.openTrace(target, link, product.TraceHint{})
+		}
 		return
 	}
 	frame := p.trace.frames[len(p.trace.frames)-1]
@@ -648,6 +763,10 @@ func traceKindLabel(kind product.TraceStepKind) string {
 	switch kind {
 	case product.TraceStepInput:
 		return "用户"
+	case product.TraceStepExecutor:
+		return "执行器"
+	case product.TraceStepEvent:
+		return "事件"
 	case product.TraceStepModel:
 		return "模型"
 	case product.TraceStepTool:
@@ -666,6 +785,10 @@ func traceStatusLabel(status string) string {
 		return "成功"
 	case "failed":
 		return "失败"
+	case "interrupted":
+		return "已中断"
+	case "waiting":
+		return "等待中"
 	case "cancelled":
 		return "已取消"
 	case "":
@@ -685,7 +808,7 @@ func traceDuration(d time.Duration) string {
 	case d < time.Second:
 		return strconv.FormatInt(d.Milliseconds(), 10) + " ms"
 	case d < time.Minute:
-		return strconv.FormatFloat(d.Seconds(), 'f', 1, 64) + " s"
+		return strconv.FormatFloat(d.Round(10*time.Millisecond).Seconds(), 'f', -1, 64) + " s"
 	}
 	return d.Round(time.Second).String()
 }
@@ -725,9 +848,9 @@ func traceLaneColor(c *ui.Context, step product.TraceStep) ui.Color {
 		return t.Danger
 	}
 	switch step.Kind {
-	case product.TraceStepInput:
+	case product.TraceStepInput, product.TraceStepTool:
 		return t.Accent
-	case product.TraceStepModel:
+	case product.TraceStepModel, product.TraceStepExecutor:
 		return t.Success
 	case product.TraceStepChild:
 		return t.Warning
@@ -735,57 +858,12 @@ func traceLaneColor(c *ui.Context, step product.TraceStep) ui.Color {
 	return t.TextMuted
 }
 
-// buildWorkspaceViewSwitch is the active conversation’s view selector.
-func (p *NativePage) buildWorkspaceViewSwitch(c *ui.Context) {
-	if p.selected == "" || p.pane != "" || p.subagentViewing() {
-		return
-	}
-	buildWorkspaceViewSegments(c, workspaceViewSegments{key: "workspace-view-switch", label: "Middle window view", conversationLabel: "Show conversation", traceLabel: "Show execution trace",
-		conversation: !p.trace.active, trace: p.trace.active, onConversation: p.showConversation, onTrace: p.showTrace})
-}
-
-// workspaceViewSegments is one 对话/轨迹 choice: the toolbar's for the main
-// session and the sub-agent view's own, drawn the same way.
-type workspaceViewSegments struct {
-	key, label                    string
-	conversationLabel, traceLabel string
-	conversation, trace           bool
-	onConversation, onTrace       func()
-}
-
-func buildWorkspaceViewSegments(c *ui.Context, v workspaceViewSegments) {
-	t := c.Theme()
-	selectedBorder := t.Border.Alpha(.45)
-	ui.Row(c.Key(v.key)).Label(v.label).Height(22).Gap(1).Padding(1).Radius(6).
-		Background(workspacePalette(c).subtle).AlignItems(ui.Center).Shrink(0).Children(func() {
-		for _, choice := range []struct {
-			key, text, label string
-			selected         bool
-			click            func()
-		}{{"view-conversation", "对话", v.conversationLabel, v.conversation, v.onConversation}, {"view-trace", "轨迹", v.traceLabel, v.trace, v.onTrace}} {
-			button := ui.ButtonBase(c.Key(choice.key)).Label(choice.label).Selected(choice.selected).Height(20).Padding(0, 7).
-				Radius(5).AlignItems(ui.Center).FontSize(11.5).TextColor(t.TextMuted)
-			weight := 400
-			if choice.selected {
-				weight = 500
-				button.Background(t.Surface).TextColor(t.Text).DrawOver(func(painter *ui.Painter, r ui.Rect) {
-					painter.Stroke(r, selectedBorder, 5, 1)
-				})
-			} else if button.Hovered() || button.FocusVisible() {
-				button.Background(t.SurfaceHover).TextColor(t.Text)
-			}
-			button.OnClick(choice.click).Children(func() { ui.Text(c, choice.text).FontSize(11.5).FontWeight(weight).LineHeight(1.3).SingleLine() })
-		}
-	})
-}
-
 func (p *NativePage) buildWorkspaceTrace(c *ui.Context) {
-	if p.trace.window == nil && !p.trace.loading && p.trace.problem == "" {
-		p.openDefaultTrace()
-	}
 	p.followTraceScroll()
 	t := c.Theme()
-	ui.Column(c.Key("workspace-trace")).Label("Execution trace").Grow(1).MinHeight(0).FillWidth().Padding(16, 0, 0, 0).Gap(12).Children(func() {
+	panel := ui.Column(c.Key("workspace-trace")).Label("Execution trace").Grow(1).MinHeight(0).FillWidth().Padding(10, 12).Gap(8)
+	compact := panel.Bounds().W < 740
+	panel.Children(func() {
 		p.buildTraceToolbar(c)
 		if p.trace.problem != "" {
 			ui.Text(c, p.trace.problem).Role(ui.RoleStatus).FontSize(workspaceFontBody).TextColor(t.Danger)
@@ -794,6 +872,8 @@ func (p *NativePage) buildWorkspaceTrace(c *ui.Context) {
 		switch {
 		case w != nil && w.Unsupported():
 			ui.Text(c, "当前引擎未提供执行轨迹").Role(ui.RoleStatus).FontSize(workspaceFontBody).TextColor(t.TextMuted)
+			return
+		case w == nil && p.trace.problem != "":
 			return
 		case w == nil:
 			ui.Text(c, "正在读取执行记录…").FontSize(workspaceFontBody).TextColor(t.TextMuted)
@@ -805,15 +885,21 @@ func (p *NativePage) buildWorkspaceTrace(c *ui.Context) {
 		p.buildTraceSearchResults(c)
 		if p.trace.timelineOpen {
 			p.buildTraceScale(c)
-			p.buildTraceTimeline(c)
+			p.buildTraceTimeline(c, panel.Bounds().W)
 		}
-		ui.Row(c).Grow(1).MinHeight(0).FillWidth().Gap(16).AlignItems(ui.Stretch).Children(func() {
-			ui.Column(c).Label("Trace steps").Basis(0).Grow(1).MinWidth(0).MinHeight(0).Gap(8).Children(func() {
+		var split ui.Element
+		if compact {
+			split = ui.Column(c.Key("trace-stack"))
+		} else {
+			split = ui.Row(c.Key("trace-columns"))
+		}
+		split.Grow(1).MinHeight(0).FillWidth().Gap(8).AlignItems(ui.Stretch).Children(func() {
+			ui.Column(c).Label("Trace steps").Basis(0).Grow(3).MinWidth(0).MinHeight(0).Gap(2).Children(func() {
 				p.buildTraceSteps(c)
 			})
 			if p.trace.selected != "" {
-				kit.Divider(c, true)
-				ui.Column(c).Label("Trace step detail").Basis(0).Grow(1).MinWidth(0).MinHeight(0).Gap(8).Children(func() { p.buildTraceDetail(c) })
+				kit.Divider(c, !compact)
+				ui.Column(c).Label("Trace step detail").Basis(0).Grow(3).MinWidth(0).MinHeight(0).Gap(6).Children(func() { p.buildTraceDetail(c) })
 			}
 		})
 	})
@@ -821,21 +907,26 @@ func (p *NativePage) buildWorkspaceTrace(c *ui.Context) {
 
 func (p *NativePage) buildTraceToolbar(c *ui.Context) {
 	t := c.Theme()
-	ui.Row(c).Label("Trace toolbar").FillWidth().Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
-		kit.Text(c, "执行过程", kit.TextProps{Role: kit.RoleHeading, Strong: true})
-		if len(p.trace.frames) > 0 {
-			workspaceControlIconButton(c, "trace-parent", "返回父会话", "chevron-left", "").Label("Return to parent trace").OnClick(p.returnTraceParent)
-			ui.Text(c, fmt.Sprintf("子 Agent 会话 · 第 %d 层", len(p.trace.target.Path))).FontSize(workspaceFontBody).TextColor(t.TextMuted).SingleLine()
-		} else if p.subagentViewing() {
-			// The sub-agent view's own bar names the child and returns.
-			ui.Text(c, "子智能体执行记录").FontSize(workspaceFontBody).TextColor(t.TextMuted).SingleLine()
-		} else {
-			p.buildTraceBranchMenu(c)
-		}
-		ui.Box(c).Grow(1)
-		kit.Button(c, "时间轴", kit.ButtonProps{Kind: kit.Ghost, Icon: icon.Activity, Key: "trace-show-timeline", OnClick: func() { p.trace.timelineOpen = !p.trace.timelineOpen }}).Expanded(p.trace.timelineOpen)
-		workspaceControlInput(c, "trace-query", &p.trace.query).Label("Trace literal search").Placeholder("搜索执行过程").Width(140).OnSubmit(func() { p.searchTrace(false) })
-		p.workspaceControlAction(c, "trace-search", "搜索", "search", "", p.trace.searchBusy, func() { p.searchTrace(false) }, strings.TrimSpace(p.trace.query) == "").Label("Search trace")
+	if len(p.trace.target.Path) > 0 {
+		ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
+			kit.IconButton(c, icon.ChevronLeft, "Return to parent trace", kit.IconButtonProps{Key: "trace-parent", Tooltip: "返回父会话", OnClick: p.returnTraceParent})
+			label := fmt.Sprintf("子 Agent 会话 · 第 %d 层", len(p.trace.target.Path))
+			if p.subagentViewing() && len(p.trace.frames) == 0 {
+				label = "子智能体执行记录"
+			}
+			ui.Text(c, label).FontSize(workspaceFontBody).TextColor(t.TextMuted).SingleLine().MinWidth(0)
+		})
+	} else {
+		p.buildTraceBranchMenu(c)
+	}
+	ui.Row(c).Label("Trace toolbar").FillWidth().Gap(4).AlignItems(ui.Center).Children(func() {
+		workspaceControlInput(c, "trace-query", &p.trace.query).Label("Trace literal search").Placeholder("搜索执行过程").Grow(1).MinWidth(0).OnChange(func() {
+			if strings.TrimSpace(p.trace.query) == "" {
+				p.clearTraceSearch()
+			}
+		}).OnSubmit(func() { p.searchTrace(false) })
+		p.workspaceControlAction(c, "trace-search", "", "search", "ghost", p.trace.searchBusy, func() { p.searchTrace(false) }, strings.TrimSpace(p.trace.query) == "").Label("Search trace").Tooltip("搜索")
+		kit.IconButton(c, icon.Activity, "时间轴", kit.IconButtonProps{Key: "trace-show-timeline", Tooltip: "时间轴概览", OnClick: func() { p.trace.timelineOpen = !p.trace.timelineOpen }}).Expanded(p.trace.timelineOpen).AccessSelected(p.trace.timelineOpen)
 	})
 }
 
@@ -891,8 +982,11 @@ func (p *NativePage) buildTraceSearchResults(c *ui.Context) {
 		if p.trace.searchBusy {
 			status += "，正在搜索…"
 		}
-		ui.Text(c, status).FontSize(workspaceFontCaption).TextColor(t.TextMuted)
-		ui.Scroll(c).FillWidth().MaxHeight(112).Children(func() {
+		ui.Row(c).FillWidth().Gap(4).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, status).FontSize(workspaceFontCaption).TextColor(t.TextMuted).SingleLine().MinWidth(0).Grow(1)
+			kit.IconButton(c, icon.Close, "Close trace search results", kit.IconButtonProps{Key: "trace-search-close", Tooltip: "关闭搜索结果", OnClick: p.clearTraceSearch})
+		})
+		ui.Scroll(c).FillWidth().MaxHeight(84).Children(func() {
 			for _, hit := range p.trace.searchHits {
 				hit := hit
 				ui.ButtonBase(c.Key("trace-hit-"+strconv.FormatUint(hit.Sequence, 10))).Label("Trace hit "+strconv.FormatUint(hit.Sequence, 10)).
@@ -903,28 +997,38 @@ func (p *NativePage) buildTraceSearchResults(c *ui.Context) {
 			}
 		})
 		if p.trace.search.HasMore {
-			p.workspaceControlAction(c, "trace-search-more", "继续搜索更早之后的记录", "", "ghost", p.trace.searchBusy, func() { p.searchTrace(true) }).Label("Continue trace search")
+			p.workspaceControlAction(c, "trace-search-more", "更多匹配", "", "ghost", p.trace.searchBusy, func() { p.searchTrace(true) }).Label("Continue trace search")
 		}
 	})
 }
 
-func (p *NativePage) buildTraceTimeline(c *ui.Context) {
+func (p *NativePage) buildTraceTimeline(c *ui.Context, panelWidth float32) {
 	t := c.Theme()
 	steps, layout := p.trace.steps, p.trace.layout
 	lanes := []chart.Tick{{At: 5.0 / 6, Label: "输入"}, {At: 0.5, Label: "模型"}, {At: 1.0 / 6, Label: "工具"}}
+	if p.trace.window.External() {
+		lanes[1].Label = "执行"
+	}
+	// Reserve space for lane labels and the final centered tick. Use elapsed
+	// intervals from zero so that long clock labels never crowd a docked panel.
+	divisions := 2
+	for divisions < 8 && panelWidth-80 >= float32(divisions*2)*76 {
+		divisions *= 2
+	}
 	var bottom []chart.Tick
 	if p.traceScale() == product.TraceScaleDuration {
-		if layout.To.After(layout.From) {
-			// Clock-style tick labels (".200", ":17") read as noise on a trace;
-			// label each tick with the time elapsed since the window's start.
-			scale := chart.NewTime(layout.From, layout.To)
-			bottom = scale.Ticks(5)
-			for i := range bottom {
-				bottom[i].Label = traceElapsedLabel(scale.Invert(bottom[i].At).Sub(layout.From))
+		if span := layout.To.Sub(layout.From); span > 0 {
+			for i := 0; i <= divisions; i++ {
+				fraction := float32(i) / float32(divisions)
+				elapsed := span / time.Duration(divisions) * time.Duration(i)
+				if i == divisions {
+					elapsed = span
+				}
+				bottom = append(bottom, chart.Tick{At: fraction, Label: traceElapsedLabel(elapsed)})
 			}
 		}
 	} else {
-		every := max(1, len(layout.Groups)/8)
+		every := max(1, (len(layout.Groups)+divisions-1)/divisions)
 		for i, group := range layout.Groups {
 			if i%every == 0 {
 				bottom = append(bottom, chart.Tick{At: (group.X0 + group.X1) / 2, Label: group.Label})
@@ -946,63 +1050,45 @@ func (p *NativePage) buildTraceTimeline(c *ui.Context) {
 				marked = i
 			}
 		}
-		border, accent := t.Border, t.Text
-		area.Draw(func(painter *ui.Painter, r ui.Rect) {
-			laneHeight := r.H / 3
-			for lane := 1; lane < 3; lane++ {
-				y := r.Y + float32(lane)*laneHeight
-				painter.Line(r.X, y, r.X+r.W, y, 1, border)
-			}
-			for i, bar := range bars {
-				x0 := r.X + bar.X0*r.W
-				width := max(3, (bar.X1-bar.X0)*r.W)
-				y := r.Y + float32(bar.Lane)*laneHeight + laneHeight*0.25
-				box := ui.Rect{X: x0, Y: y, W: width, H: laneHeight * 0.5}
-				painter.Fill(box, colors[i], 2)
-				if i == marked {
-					painter.Stroke(ui.Rect{X: box.X - 2, Y: box.Y - 2, W: box.W + 4, H: box.H + 4}, accent, 3, 1.5)
-				}
-			}
-		})
-		// One transparent hit target over the plot maps a click to its bar.
+		tracks := packTraceTracks(bars)
 		hit := ui.ButtonBase(c.Key("trace-timeline-hit")).Label("Select trace step on timeline").Absolute().Left(0).Top(0).Right(0).Bottom(0).
 			Background(ui.Transparent).FocusRing(false)
 		x, y, over := hit.PointerPosition()
-		bounds := hit.Bounds()
-		hit.OnClick(func() {
-			if !over || bounds.W <= 0 || bounds.H <= 0 {
-				return
+		hover := -1
+		if over {
+			hover = tracks.hit(bars, hit.Bounds(), x, y, marked)
+		}
+		if hover >= 0 {
+			step := steps[bars[hover].Step]
+			_, hint := traceWaterfallInfo(step, layout.From)
+			hit.Tooltip(hint).OnClick(func() {
+				p.trace.tab = "overview"
+				p.selectTraceStep(step.ID)
+				p.revealTraceStep(step.ID)
+			})
+		}
+		border, accent := t.Border, t.Text
+		area.Draw(func(painter *ui.Painter, r ui.Rect) {
+			for lane := 1; lane < 3; lane++ {
+				y := r.Y + float32(lane)*r.H/3
+				painter.Line(r.X, y, r.X+r.W, y, 1, border)
 			}
-			if step, ok := traceBarAt(steps, bars, x/bounds.W, y/bounds.H); ok {
-				p.selectTraceStep(step)
-				p.revealTraceStep(step)
+			for i, bar := range bars {
+				box := tracks.rect(r, i, bar)
+				if steps[bar.Step].Open {
+					painter.Stroke(box, colors[i], 2, 1.5)
+				} else {
+					painter.Fill(box, colors[i], 2)
+				}
+			}
+			for _, i := range []int{marked, hover} {
+				if i >= 0 {
+					box := tracks.rect(r, i, bars[i])
+					painter.Stroke(ui.Rect{X: box.X - 1, Y: box.Y - 1, W: box.W + 2, H: box.H + 2}, accent, 3, 1.5)
+				}
 			}
 		})
-	}).Height(148).Gap(6).FillWidth()
-}
-
-// traceBarAt picks the bar in the clicked lane nearest the click.
-func traceBarAt(steps []product.TraceStep, bars []product.TraceBar, fx, fy float32) (string, bool) {
-	lane := product.TraceLane(min(2, max(0, int(fy*3))))
-	best, distance := -1, float32(2)
-	for i, bar := range bars {
-		if bar.Lane != lane {
-			continue
-		}
-		d := float32(0)
-		if fx < bar.X0 {
-			d = bar.X0 - fx
-		} else if fx > bar.X1 {
-			d = fx - bar.X1
-		}
-		if d < distance {
-			best, distance = i, d
-		}
-	}
-	if best < 0 || distance > 0.05 {
-		return "", false
-	}
-	return steps[bars[best].Step].ID, true
+	}).Height(112).Gap(6).FillWidth().PaddingEnd(24)
 }
 
 func traceStepPresentation(step product.TraceStep) (string, icon.Name) {
@@ -1013,6 +1099,10 @@ func traceStepPresentation(step product.TraceStep) (string, icon.Name) {
 		return "调用 " + step.Name, icon.Terminal
 	case product.TraceStepChild:
 		return "子智能体任务", icon.Users
+	case product.TraceStepExecutor:
+		return step.Name, icon.Agent
+	case product.TraceStepEvent:
+		return step.Name, icon.Activity
 	case product.TraceStepModel:
 		if _, ok := step.Record("message"); ok && step.Summary != "模型调用" && step.Summary != "" {
 			return "模型回复", icon.Agent
@@ -1023,60 +1113,29 @@ func traceStepPresentation(step product.TraceStep) (string, icon.Name) {
 	}
 }
 
-func (p *NativePage) buildTraceSteps(c *ui.Context) {
-	w := p.trace.window
-	if w.MoreBefore() {
-		p.workspaceControlAction(c, "trace-older", "点击加载更早的历史", "", "ghost", p.trace.loading, p.loadEarlierTrace).Label("Load earlier trace")
-	}
-	steps := p.trace.steps
-	p.trace.built = p.trace.version
-	p.trace.list.Key = func(i int) any { return steps[i].ID }
-	ui.List(c.Key("trace-step-list"), &p.trace.list, len(steps), func(i int) {
-		step := steps[i]
-		ui.Column(c).FillWidth().Children(func() {
-			if step.Turn > 0 && (i == 0 || steps[i-1].Turn != step.Turn) {
-				kit.Text(c, fmt.Sprintf("第 %d 轮", step.Turn), kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, Strong: true}).Padding(8, 8, 4, 8)
-			}
-			title, glyph := traceStepPresentation(step)
-			description := step.Summary
-			if description == step.Name || description == title || description == "模型调用" {
-				description = ""
-			}
-			kit.ListRow(c, title, kit.ListRowProps{Key: "trace-step-" + step.ID, Selected: step.ID == p.trace.selected, Description: description,
-				Leading: func() { kit.Icon(c, glyph, kit.IconProps{Small: true, Tone: kit.ToneSecondary}) },
-				Trailing: func() {
-					value := traceDuration(step.Duration())
-					if step.Open || step.Status == "failed" || step.Status == "cancelled" {
-						value = traceStatusLabel(step.Status)
-					}
-					if value != "" {
-						kit.Text(c, value, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary})
-					}
-				}, OnClick: func() { p.trace.tab = "overview"; p.selectTraceStep(step.ID) }}).MinHeight(44).Label("Trace step " + step.ID)
-		})
-	}).Label("Trace step list").Grow(1).MinHeight(0).FillWidth()
-}
-
 func (p *NativePage) buildTraceDetail(c *ui.Context) {
 	step, ok := p.traceSelectedStep()
 	if !ok {
 		return
 	}
-	kit.Text(c, traceStepTitle(step), kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, Strong: true})
-	title, _ := traceStepPresentation(step)
-	kit.Text(c, title, kit.TextProps{Role: kit.RoleHeading, Strong: true})
-	ui.Row(c).Label("Trace detail tabs").Wrap().Gap(4).Children(func() {
+	ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
+		title, _ := traceStepPresentation(step)
+		kit.Text(c, title, kit.TextProps{Strong: true, SingleLine: true}).Grow(1).MinWidth(0).Tooltip(title)
+		kit.Text(c, traceStepTitle(step), kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, SingleLine: true}).MinWidth(0)
+		kit.IconButton(c, icon.Close, "Close trace detail", kit.IconButtonProps{Key: "trace-detail-close", Tooltip: "关闭详情", OnClick: p.clearTraceSelection})
+	})
+	ui.Row(c).Label("Trace detail tabs").FillWidth().Wrap().Gap(4).Children(func() {
 		for _, tab := range []struct{ key, text string }{{"overview", "概述"}, {"request", "请求"}, {"preview", "预览"}, {"raw", "原始内容"}} {
 			if tab.key == "request" && step.Kind != product.TraceStepModel {
 				continue
 			}
 			selected := p.trace.tab == tab.key
-			kind := "ghost"
-			if selected {
-				kind = ""
-			}
 			key := tab.key
-			workspaceControlButton(c, "trace-tab-"+key, tab.text, kind).Label("Trace detail " + tab.text).Selected(selected).OnClick(func() {
+			button := workspaceControlButton(c, "trace-tab-"+key, tab.text, "ghost").Label("Trace detail "+tab.text).Padding(0, 8).Height(28).Selected(selected)
+			if selected {
+				button.Background(workspacePalette(c).selection).TextColor(c.Theme().Text)
+			}
+			button.OnClick(func() {
 				p.trace.tab = key
 				if key == "raw" && p.trace.rawURI == "" && len(step.Records) > 0 {
 					p.readTraceRaw(step.Records[0].Sequence, traceRawOpen)
@@ -1084,7 +1143,8 @@ func (p *NativePage) buildTraceDetail(c *ui.Context) {
 			})
 		}
 	})
-	ui.Scroll(c).Label("Trace detail content").Grow(1).MinHeight(0).FillWidth().Gap(8).Children(func() {
+	content := ui.Scroll(c).Label("Trace detail content").Grow(1).MinHeight(0).FillWidth().Gap(8)
+	content.Children(func() {
 		switch p.trace.tab {
 		case "request":
 			p.buildTraceRequest(c, step)
@@ -1093,7 +1153,7 @@ func (p *NativePage) buildTraceDetail(c *ui.Context) {
 		case "raw":
 			p.buildTraceRaw(c, step)
 		default:
-			p.buildTraceOverview(c, step)
+			p.buildTraceOverview(c, step, content.Bounds().W < 350)
 		}
 	})
 	if p.trace.tab == "raw" && p.trace.rawText != "" {
@@ -1101,18 +1161,25 @@ func (p *NativePage) buildTraceDetail(c *ui.Context) {
 	}
 }
 
-func traceField(c *ui.Context, name, value string) {
-	ui.Row(c).Label("Trace field " + name).FillWidth().Gap(12).AlignItems(ui.Start).Children(func() {
-		ui.Text(c, name).Width(84).Shrink(0).FontSize(workspaceFontBody).TextColor(c.Theme().TextMuted)
-		ui.Text(c, value).Grow(1).MinWidth(0).FontSize(workspaceFontBody).LineHeight(1.5).Selectable()
+func traceField(c *ui.Context, name, value string) ui.Element {
+	return ui.Row(c).Label("Trace field " + name).FillWidth().Gap(12).AlignItems(ui.Start).Children(func() {
+		ui.Text(c, name).Width(72).Shrink(0).FontSize(workspaceFontBody).TextColor(c.Theme().TextMuted)
+		ui.Text(c, value).Grow(1).MinWidth(0).FontSize(workspaceFontBody).LineHeight(1.5).Wrap().Selectable()
 	})
 }
 
-func (p *NativePage) buildTraceOverview(c *ui.Context, step product.TraceStep) {
-	approximate := ""
-	if step.Approximate {
-		approximate = "（近似：记录提交时间）"
+func traceTimingField(c *ui.Context, name, short, full string, approximate bool) {
+	if approximate {
+		short = "约 " + short
+		full += "（根据记录提交时间估算）"
 	}
+	row := traceField(c, name, short)
+	if full != short {
+		row.Tooltip(full)
+	}
+}
+
+func (p *NativePage) buildTraceOverview(c *ui.Context, step product.TraceStep, compact bool) {
 	detail := p.trace.detail
 	busy := p.trace.detailBusy || detail.StepID != step.ID
 	if !busy && detail.Error != "" {
@@ -1128,18 +1195,27 @@ func (p *NativePage) buildTraceOverview(c *ui.Context, step product.TraceStep) {
 	if step.Status != "" {
 		traceField(c, "状态", traceStatusLabel(step.Status))
 	}
-	traceField(c, "开始", traceClock(step.Start)+approximate)
-	end := traceClock(step.End)
-	if step.Open {
-		end = "尚未结束"
+	clock := func(label string, at time.Time) {
+		if at.IsZero() {
+			traceField(c, label, "—")
+			return
+		}
+		short := traceClock(at)
+		if compact {
+			short = at.Local().Format("15:04:05.000")
+		}
+		traceTimingField(c, label, short, traceClock(at), step.Approximate)
 	}
-	if step.Open || traceClock(step.Start) != end {
-		traceField(c, "结束", end+approximate)
+	clock("开始", step.Start)
+	if step.Open {
+		traceField(c, "结束", "尚未结束")
+	} else {
+		clock("结束", step.End)
 	}
 	if d := traceDuration(step.Duration()); d != "" {
-		traceField(c, "耗时", d+approximate)
+		traceTimingField(c, "耗时", d, d, step.Approximate)
 	}
-	if step.Kind == product.TraceStepModel {
+	if step.Kind == product.TraceStepModel || step.Kind == product.TraceStepExecutor {
 		usage := "—"
 		if busy {
 			usage = "读取中…"
@@ -1187,7 +1263,7 @@ func (p *NativePage) buildTracePreview(c *ui.Context, step product.TraceStep) {
 		if rendered {
 			markdown.View(c, body, options)
 		} else {
-			ui.Text(c, body).FontSize(workspaceFontBody).LineHeight(1.5).Selectable()
+			ui.Text(c, body).FontSize(workspaceFontBody).LineHeight(1.5).Wrap().Selectable()
 		}
 	}
 	switch step.Kind {
@@ -1195,6 +1271,7 @@ func (p *NativePage) buildTracePreview(c *ui.Context, step product.TraceStep) {
 		section("参数", detail.Arguments, false)
 		section("结果", detail.Result, false)
 	default:
+		section("参数", detail.Arguments, false)
 		section("正文", detail.Message, true)
 	}
 	section("错误", detail.Error, false)

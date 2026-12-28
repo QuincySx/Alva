@@ -114,15 +114,6 @@ func (p *NativePage) showSubagentConversationOf(row product.Subagent) {
 	}
 }
 
-// showSubagentConversation is the view's 对话 choice.
-func (p *NativePage) showSubagentConversation() {
-	if !p.subagentViewing() {
-		return
-	}
-	p.subagents.trace = false
-	p.trace.active = false
-}
-
 // showSubagentTrace is the view's 轨迹 choice: the child's typed trace,
 // opened once the conversation located the child.
 func (p *NativePage) showSubagentTrace() {
@@ -136,24 +127,10 @@ func (p *NativePage) openSubagentTrace(focus uint64, child bool) {
 	if !p.subagentViewing() || conversation == nil || conversation.unsupported {
 		return
 	}
-	p.subagents.trace = true
-	p.trace.active = true
-	if !conversation.located {
-		// Opened once the conversation has located the child.
-		p.trace.window, p.trace.frames, p.trace.problem = nil, nil, "正在定位子会话记录…"
-		return
+	p.subagents.trace = !conversation.located
+	if conversation.located {
+		p.revealTrace(conversation.target, focus, product.TraceHint{}, child)
 	}
-	if !sameTraceTarget(p.trace.target, conversation.target) || len(p.trace.frames) > 0 {
-		p.trace.frames = nil
-		p.trace.window = nil
-	}
-	if child && focus != 0 {
-		p.trace.childJump = focus
-	}
-	if focus == 0 && p.trace.window != nil && sameTraceTarget(p.trace.target, conversation.target) {
-		return // the trace already shown keeps its position
-	}
-	p.openTrace(conversation.target, focus, product.TraceHint{})
 }
 
 // refreshSubagentConversation follows a panel update: the shown child's
@@ -208,7 +185,7 @@ func (p *NativePage) loadSubagentConversation(conversation *workspaceSubagentCon
 			case errors.Is(err, product.ErrSubagentTranscriptUnsupported):
 				conversation.unsupported = true
 				if p.subagents.view == key {
-					p.subagents.trace, p.trace.active = false, false
+					p.subagents.trace = false
 				}
 				return
 			case err != nil:
@@ -398,7 +375,7 @@ func (p *NativePage) buildSubagentConversationRow(c *ui.Context, key string, row
 	}
 	switch {
 	case shown && block.Kind == product.BlockKindUser:
-		p.buildWorkspaceUserBubble(c, row, "任务", nil)
+		p.buildWorkspaceUserBubble(c, row, "任务", p.traceBubbleActions(c, binding, block))
 	case shown && block.Kind == product.BlockKindInteraction:
 		p.buildWorkspaceInteractionCard(c, row, block)
 	case shown && block.Usage != nil:
@@ -429,7 +406,7 @@ func (p *NativePage) jumpSubagentTool(binding workspaceTranscriptBinding, rowID 
 // card; false when the view shows no such card.
 func (p *NativePage) revealSubagentRequest() bool {
 	conversation := p.subagentConversation(p.subagents.view)
-	if conversation == nil || p.subagents.trace {
+	if conversation == nil {
 		return false
 	}
 	for i, row := range conversation.chat.Model.Messages {

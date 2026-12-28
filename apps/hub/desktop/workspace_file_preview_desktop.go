@@ -524,9 +524,11 @@ func (p *NativePage) buildWorkspaceFilePreview(c *ui.Context, s *workspaceResour
 			}
 			if diffOpen {
 				p.buildWorkspaceFileDiff(c)
+				p.buildFileSelectionPopover(c, tab, true)
 				return
 			}
 			p.buildWorkspaceFilePreviewContent(c, s, tab, name)
+			p.buildFileSelectionPopover(c, tab, false)
 		})
 	})
 }

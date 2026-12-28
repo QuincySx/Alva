@@ -230,7 +230,7 @@ func (p *NativePage) acknowledgeNavigationAttention(focused bool) {
 	a := &p.attention
 	frame := a.frame
 	if !focused || a.reads == nil || frame.session == "" || p.selected != frame.session || p.generation != frame.generation ||
-		p.pane != "" || p.trace.active || p.subagentViewing() || p.resources.popout != "" {
+		p.pane != "" || p.subagentViewing() || p.resources.popout != "" {
 		return
 	}
 	first, last := p.chat.VisibleRows()

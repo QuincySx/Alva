@@ -107,7 +107,11 @@ func TestWorkspaceActivityOpensNestedConversationAndTraceWithoutLosingDraft(t *t
 		if err != nil {
 			t.Fatal(err)
 		}
-		appendNative(t, child.Session, abi.SessionRecord{Kind: abi.RecordConversation, Message: nativeMessage(wire.RoleUser, job.task)}, abi.SessionRecord{Kind: abi.RecordConversation, Message: nativeMessage(wire.RoleAssistant, job.text)})
+		appendNative(t, child.Session,
+			abi.SessionRecord{Kind: abi.RecordConversation, Message: nativeMessage(wire.RoleUser, job.task)},
+			abi.SessionRecord{Kind: abi.RecordModelIntent, ModelIntent: &abi.ModelIntent{RequestID: "check"}},
+			abi.SessionRecord{Kind: abi.RecordConversation, Message: nativeMessage(wire.RoleAssistant, job.text)},
+			abi.SessionRecord{Kind: abi.RecordModelOutcome, ModelOutcome: &abi.ModelOutcome{RequestID: "check", Status: abi.OutcomeSucceeded}})
 		appendNative(t, parent, abi.SessionRecord{Kind: abi.RecordToolOutcome, ToolOutcome: &abi.ToolOutcome{RunID: "run", CallID: "check", Status: abi.OutcomeSucceeded, Result: wire.ToolResult{CallID: "check"}}})
 		parent = child.Session
 	}
@@ -131,12 +135,18 @@ func TestWorkspaceActivityOpensNestedConversationAndTraceWithoutLosingDraft(t *t
 	}
 	saveChatScreenshot(t, tester, "ade-nested-agent.png")
 	connectionClick(t, tester, "查看子任务轨迹")
-	waitWorkspace(t, p, tester, func() bool { return p.subagents.trace && !p.trace.loading && p.trace.window != nil })
+	waitWorkspace(t, p, tester, func() bool { return p.trace.active && !p.trace.loading && p.trace.window != nil })
 	if !sameTraceTarget(p.trace.target, child.target) {
 		t.Fatal("trace changed children")
 	}
+	if step := chooseMessageTrace(t, p, tester, "Message actions "+child.chat.Model.Messages[1].ID); step.RequestID != "check" || p.trace.window.NativeID() != "child-b" {
+		t.Fatal("wrong nested reply", step)
+	}
+	if step := chooseMessageTrace(t, p, tester, "User message actions "+child.chat.Model.Messages[0].ID); step.Kind != product.TraceStepInput || p.trace.window.NativeID() != "child-b" {
+		t.Fatal("wrong nested task", step)
+	}
 	connectionClick(t, tester, "返回主会话")
-	if p.subagentViewing() || p.model.Draft != "只确认失败的文件" || p.trace.active {
+	if p.subagentViewing() || p.model.Draft != "只确认失败的文件" || !p.trace.active {
 		t.Fatal("inspection changed the parent draft or view", p.model.Draft)
 	}
 	p.inspectActivityAgent(child.row, p.resources.epoch+1, false)

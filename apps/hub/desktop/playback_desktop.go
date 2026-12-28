@@ -173,21 +173,30 @@ func (p *NativePage) buildPlayback(c *ui.Context) {
 	if p.media.PlaybackURI == "" {
 		return
 	}
+	kind, title := "video", "本地静音视频"
+	play, pause := "Play selected silent derivative", "Pause and reap local decoder"
+	playTip, pauseTip := "以每秒 5 帧播放已验证的视频", "暂停并关闭本地解码器"
 	if p.media.PlaybackKind == "audio" {
-		ui.Text(c, "Local audio playback").Bold()
-		ui.TextInput(c.Key("audio-seek"), &p.playerSeek).Label("Local audio seek milliseconds").Disabled(p.playerBusy)
-		ui.Row(c).Gap(6).Children(func() {
-			ui.Button(c, "Play selected audio derivative").Tooltip("Play the selected WAV through the system audio output.").Disabled(p.playerBusy || p.paneBusy).OnClick(p.playMedia)
-			ui.Button(c, "Pause and close local audio").Tooltip("Queued audio may take a moment to finish.").Disabled(!p.playerBusy || p.playerStopping).OnClick(p.stopPlayback)
-		})
-		ui.Text(c, fmt.Sprintf("Mixer position: %d / %d ms · playback/cleanup pending=%v", p.playerPosition, p.playerDuration, p.playerBusy)).FontSize(11)
-		return
+		kind, title = "audio", "本地音频"
+		play, pause = "Play selected audio derivative", "Pause and close local audio"
+		playTip, pauseTip = "通过系统音频输出播放 WAV", "暂停后已排队的音频可能短暂继续播放"
 	}
-	ui.Text(c, "Local silent video playback").Bold()
-	ui.TextInput(c.Key("video-seek"), &p.playerSeek).Label("Local video seek milliseconds").Disabled(p.playerBusy)
-	ui.Row(c).Gap(6).Children(func() {
-		ui.Button(c, "Play selected silent derivative").Tooltip("Play the verified transcode at 5 fps using the approved local decoder.").Disabled(p.playerBusy || p.paneBusy).OnClick(p.playMedia)
-		ui.Button(c, "Pause and reap local decoder").Disabled(!p.playerBusy || p.playerStopping).OnClick(p.stopPlayback)
+	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
+		ui.Text(c, title).FontSize(workspaceFontSubtitle).FontWeight(600)
+		ui.Spacer(c)
+		ui.Text(c, fmt.Sprintf("%d / %d ms", p.playerPosition, p.playerDuration)).FontSize(workspaceFontCaption).TextColor(c.Theme().TextMuted)
 	})
-	ui.Text(c, fmt.Sprintf("Nominal playback position: %d / %d ms · running/cleanup pending=%v", p.playerPosition, p.playerDuration, p.playerBusy)).FontSize(11)
+	ui.Row(c).FillWidth().Gap(8).Wrap().AlignItems(ui.Center).Children(func() {
+		ui.Text(c, "起点 (ms)").FontSize(workspaceFontBody)
+		workspaceControlInput(c, kind+"-seek", &p.playerSeek).Label("Local " + kind + " seek milliseconds").Width(84).Disabled(p.playerBusy)
+		workspaceControlButton(c, "play", "播放", "primary", p.playerBusy || p.paneBusy).Label(play).Tooltip(playTip).OnClick(p.playMedia)
+		workspaceControlButton(c, "pause", "暂停", "ghost", !p.playerBusy || p.playerStopping).Label(pause).Tooltip(pauseTip).OnClick(p.stopPlayback)
+		if p.playerBusy {
+			state := "播放中"
+			if p.playerStopping {
+				state = "正在停止…"
+			}
+			ui.Text(c, state).Role(ui.RoleStatus).FontSize(workspaceFontCaption).TextColor(c.Theme().TextMuted)
+		}
+	})
 }

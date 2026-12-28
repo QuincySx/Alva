@@ -42,8 +42,8 @@ type workspaceResourceDrag struct{ session, tab string }
 
 // workspaceProjectFilesRequest is valid only for the selection that made it.
 type workspaceProjectFilesRequest struct {
-	session    string
-	generation uint64
+	session, project string
+	generation       uint64
 }
 
 type workspaceResourcesState struct {
@@ -739,26 +739,34 @@ func (p *NativePage) workspaceResourcesFullWidth() bool {
 // project and otherwise selects the project's most recent listed task; it
 // never asks to choose a task.
 func (p *NativePage) openWorkspaceProjectFiles(project, latest string) {
-	if latest == "" || p.busy || p.api().WorkspaceViews() == nil {
+	if project == "" || p.busy || p.api().WorkspaceViews() == nil {
 		return
 	}
 	id := latest
-	if p.selected != "" && p.detail.Session.ID == p.selected && p.detail.Session.Workspace == project {
+	// A selected worktree tab already identifies its owning directory while
+	// its Detail is still loading. Do not jump to a sibling task in that gap.
+	if p.selected != "" && (p.detail.Session.ID == p.selected && p.detail.Session.Workspace == project ||
+		p.workspaceDeveloperOwns(p.selected) && p.workspaces.scope.Path == project) {
 		id = p.selected
 	}
-	if p.selected == id {
+	if id == "" {
+		return
+	}
+	open := func() {
+		if p.selected != id {
+			return
+		}
 		if p.pane != "" {
 			p.setPane("")
 		}
-		p.resources.projectFiles = workspaceProjectFilesRequest{session: id, generation: p.generation}
+		p.resources.projectFiles = workspaceProjectFilesRequest{session: id, project: project, generation: p.generation}
 		p.openPendingWorkspaceProjectFiles(id, p.generation)
+	}
+	if p.selected == id {
+		open()
 		return
 	}
-	p.navigateWorkspaceConversationAfter(id, func() {
-		if p.selected == id {
-			p.resources.projectFiles = workspaceProjectFilesRequest{session: id, generation: p.generation}
-		}
-	})
+	p.navigateWorkspaceConversationAfter(id, open)
 }
 
 // openPendingWorkspaceProjectFiles opens a waiting 「项目文件」 request once its
@@ -770,9 +778,12 @@ func (p *NativePage) openPendingWorkspaceProjectFiles(id string, generation uint
 		return
 	}
 	p.resources.projectFiles = workspaceProjectFilesRequest{}
-	if p.pane != "" {
+	if p.pane != "" || p.detail.Session.Workspace != request.project {
 		return
 	}
+	// The matching Detail is what resolves the terminal group. A split
+	// terminal stays open, but a single-column terminal must reveal the chat.
+	p.showDeckChat()
 	p.openToolResource(hub.WorkspaceTab{Kind: "files", Title: "项目文件", BranchID: p.detail.Session.ActiveBranchID})
 }
 

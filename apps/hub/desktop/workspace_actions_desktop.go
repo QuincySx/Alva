@@ -12,6 +12,7 @@ func (p *NativePage) startWorkspaceTask() {
 	if p.busy {
 		return
 	}
+	p.showConversation()
 	p.selectSession("")
 	p.detail = hub.Detail{}
 	p.chat.Busy = false
@@ -19,16 +20,17 @@ func (p *NativePage) startWorkspaceTask() {
 	p.model.Status = view.Idle
 	p.model.Notice = ""
 	p.composer.addOpen, p.composer.permissionOpen, p.composer.targetOpen = false, false, false
+	p.composer.editor.Focus()
 }
 
 func (p *NativePage) startWorkspaceTaskInProject(path string) {
 	if p.busy || path == "" {
 		return
 	}
-	p.pane = ""
 	p.startWorkspaceTask()
 	if p.selected == "" {
 		p.workspace = path
+		p.showDeckChat()
 		p.problem = ""
 	}
 }

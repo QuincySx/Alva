@@ -222,6 +222,7 @@ func TestNativeConnectionsContextWindowInputAndCatalogPrecedence(t *testing.T) {
 	tester := openConnectionTestPage(t, p, 1240, 850)
 	startOpenAIConnection(t, tester)
 	connectionType(t, tester, "Edit API Key", "dummy-key-never-a-real-credential")
+	connectionClick(t, tester, "Manage draft models")
 	connectionType(t, tester, "Edit 模型 ID", "operator-model")
 	connectionClick(t, tester, "Add model to connection draft")
 	connectionType(t, tester, "Context window tokens operator-model", "131072")
@@ -241,6 +242,7 @@ func TestNativeConnectionsContextWindowInputAndCatalogPrecedence(t *testing.T) {
 		t.Fatal("context windows not saved", entries)
 	}
 	connectionClick(t, tester, "Edit connection")
+	connectionClick(t, tester, "Manage draft models")
 	connectionType(t, tester, "Context window tokens operator-model", "about 100k")
 	connectionClick(t, tester, "Save connection")
 	settleConnections(t, p, tester)

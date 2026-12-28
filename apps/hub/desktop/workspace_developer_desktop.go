@@ -186,6 +186,7 @@ func (p *NativePage) refreshWorkspaceDeveloperRepositories() {
 				return
 			}
 			s.repositories = values
+			p.syncExpandedRepositoryProjects()
 		})
 	}()
 }
@@ -243,6 +244,7 @@ func (p *NativePage) acceptWorkspaceDeveloperTrees(id string, trees []hub.Develo
 		p.workspaces.expanded = make(map[string]bool)
 	}
 	p.workspaces.expanded[id] = true
+	p.syncExpandedRepositoryProjects()
 }
 
 func (p *NativePage) storeWorkspaceDeveloperTrees(id string, trees []hub.DeveloperWorktree) {
@@ -283,12 +285,14 @@ func (p *NativePage) toggleWorkspaceDeveloperRepository(id string) {
 	_, loaded := s.worktrees[id]
 	if loaded || s.navAttempted[id] {
 		s.expanded[id] = !s.expanded[id]
+		p.syncExpandedRepositoryProjects()
 		return
 	}
 	if s.navLoading {
 		return
 	}
 	s.expanded[id] = true
+	p.syncExpandedRepositoryProjects()
 	p.refreshWorkspaceDeveloperWorktrees(id)
 }
 
@@ -343,6 +347,19 @@ func (p *NativePage) acceptWorkspaceDeveloperPending(id string, displayed []hub.
 }
 
 func (p *NativePage) openWorkspaceDeveloper(scope hub.WorktreeScope, tabID string, reopen bool) {
+	// Returning from another pane to the mounted conversation is a focus
+	// change. Do not disable navigation or write a new revision for it.
+	// Keep explicit refreshes from chat, restores and other targets on the
+	// normal read path so an external tab change can still be discovered.
+	s := &p.workspaces
+	if !p.busy && !s.loading && !reopen && !p.sidebarShowsChat() &&
+		s.scope == scope && (tabID == "" || tabID == s.tabID) {
+		if tab := p.workspaceDeveloperTab(); tab != nil && tab.ID == s.tabs.ActiveTabID && tab.SessionID == p.selected {
+			s.historyOpen = false
+			p.revealWorkspaceConversation()
+			return
+		}
+	}
 	p.openWorkspaceDeveloperAfter(scope, tabID, reopen, nil)
 }
 
@@ -353,6 +370,7 @@ func (p *NativePage) openWorkspaceDeveloperAfter(scope hub.WorktreeScope, tabID 
 type workspaceConversationSelection struct {
 	tab, session string
 	reopen       bool
+	newTab       bool
 }
 
 func (p *NativePage) openWorkspaceDeveloperTarget(scope hub.WorktreeScope, target workspaceConversationSelection, after func()) {
@@ -371,7 +389,9 @@ func (p *NativePage) openWorkspaceDeveloperTarget(scope hub.WorktreeScope, targe
 	go func() {
 		defer cancel()
 		tabs, err := p.api().ConversationTabs().Read(ctx, scope)
-		if err == nil && (target.tab != "" || target.session != "") {
+		if err == nil && target.newTab {
+			err = appendWorkspaceConversationTab(&tabs)
+		} else if err == nil && (target.tab != "" || target.session != "") {
 			found := false
 			for i := range tabs.Tabs {
 				tab := &tabs.Tabs[i]
@@ -389,9 +409,9 @@ func (p *NativePage) openWorkspaceDeveloperTarget(scope hub.WorktreeScope, targe
 			if !found {
 				err = hub.ErrNotFound
 			}
-			if err == nil {
-				tabs, err = p.api().ConversationTabs().Save(ctx, tabs, tabs.Revision)
-			}
+		}
+		if err == nil && (target.newTab || target.tab != "" || target.session != "") {
+			tabs, err = p.api().ConversationTabs().Save(ctx, tabs, tabs.Revision)
 		}
 		p.dispatch(func() {
 			if s.epoch != epoch {
@@ -410,11 +430,27 @@ func (p *NativePage) openWorkspaceDeveloperTarget(scope hub.WorktreeScope, targe
 				return
 			}
 			p.showWorkspaceDeveloper(tabs)
+			if target.newTab && !p.sidebarTabsOpen(scope) {
+				p.toggleSidebarTabs(scope)
+			}
 			if after != nil {
 				after()
+			} else {
+				p.revealWorkspaceConversation()
 			}
 		})
 	}()
+}
+
+// A sidebar click can reselect the same tab from a different pane. Restore
+// the chat without reloading its draft or disturbing a split terminal.
+// Recovery and background tab updates own their own presentation.
+func (p *NativePage) revealWorkspaceConversation() {
+	p.showConversation()
+	p.showDeckChat()
+	if p.workspaceDeveloperTab() != nil {
+		p.composer.editor.Focus()
+	}
 }
 
 func (p *NativePage) showWorkspaceDeveloper(tabs hub.ConversationTabSet) {
@@ -472,22 +508,35 @@ func (p *NativePage) mutateWorkspaceConversationTabs(change func(*hub.Conversati
 			p.showWorkspaceDeveloper(value)
 			if len(target) > 0 && p.workspaces.tabID == value.ActiveTabID {
 				p.applyQuickTarget(target[0])
+				p.revealWorkspaceConversation()
 			}
 		})
 	}()
 }
+
+func (p *NativePage) newConversationInWorktree(scope hub.WorktreeScope) {
+	if p.workspaces.loading {
+		return
+	}
+	// Append to the chosen worktree before navigation. Opening its previously
+	// active session first would read an unrelated draft and transcript.
+	p.openWorkspaceDeveloperTarget(scope, workspaceConversationSelection{newTab: true}, nil)
+}
+
 func (p *NativePage) newWorkspaceConversationTab() { p.newConversationWithTarget(hub.Target{}) }
 func (p *NativePage) newConversationWithTarget(target hub.Target) {
-	p.mutateWorkspaceConversationTabs(func(tabs *hub.ConversationTabSet) error {
-		id, err := hub.NewID("conversation-")
-		if err != nil {
-			return err
-		}
-		now := time.Now().UnixMilli()
-		tabs.Tabs = append(tabs.Tabs, hub.ConversationTab{ID: id, DraftID: hub.ConversationTabDraftID(id), Title: fmt.Sprintf("新会话 %d", len(tabs.Tabs)+1), CreatedAt: now, SelectedAt: now})
-		tabs.ActiveTabID = id
-		return nil
-	}, target)
+	p.mutateWorkspaceConversationTabs(appendWorkspaceConversationTab, target)
+}
+
+func appendWorkspaceConversationTab(tabs *hub.ConversationTabSet) error {
+	id, err := hub.NewID("conversation-")
+	if err != nil {
+		return err
+	}
+	now := time.Now().UnixMilli()
+	tabs.Tabs = append(tabs.Tabs, hub.ConversationTab{ID: id, DraftID: hub.ConversationTabDraftID(id), Title: fmt.Sprintf("新会话 %d", len(tabs.Tabs)+1), CreatedAt: now, SelectedAt: now})
+	tabs.ActiveTabID = id
+	return nil
 }
 
 func (p *NativePage) selectWorkspaceConversationTab(id string) {

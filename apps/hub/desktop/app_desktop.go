@@ -668,9 +668,6 @@ func (p *NativePage) poll() {
 	if p.pane == "gateway" || p.gatewayStatus.Running || p.gatewayBusy {
 		p.observeGateway()
 	}
-	if p.trace.active {
-		p.pollTrace()
-	}
 	p.pollRuntimeStatus()
 	if p.selected == "" || p.polling || p.busy {
 		return
@@ -1278,7 +1275,7 @@ func (p *NativePage) buildWorkspaceBodyInner(c *ui.Context) {
 
 func (p *NativePage) buildWorkspaceMainContent(c *ui.Context) {
 	if p.playerBusy {
-		ui.Button(c, "暂停本地播放").Label("Pause local video and wait for decoder cleanup").Disabled(p.playerStopping).OnClick(p.stopPlayback)
+		workspaceControlButton(c, "pause-playback", "暂停本地播放", "secondary", p.playerStopping).Label("Pause local video and wait for decoder cleanup").OnClick(p.stopPlayback)
 	}
 	if p.pane == runtimeStatusPane {
 		p.buildRuntimeStatus(c)
@@ -1307,10 +1304,9 @@ func (p *NativePage) buildWorkspaceMainContent(c *ui.Context) {
 		if p.problem != "" {
 			ui.Text(c, p.problem).Role(ui.RoleStatus).TextColor(c.Theme().Danger).FontSize(workspaceFontBody)
 		}
-		// The conversation hosts inline request cards. Trace keeps a one-line
-		// entry back to them, and other destinations use the request panels.
+		// The conversation hosts inline request cards even with resources open.
 		pane := p.workspacePaneBuilder()
-		if p.selected != "" && (pane != nil || p.trace.active) {
+		if p.selected != "" && pane != nil {
 			p.buildInteractionEntry(c)
 		}
 		if p.selected != "" && pane == nil {
@@ -1331,10 +1327,6 @@ func (p *NativePage) buildWorkspaceMainContent(c *ui.Context) {
 		ui.Column(c).Grow(1).MinWidth(0).FillWidth().Gap(12).Children(func() {
 			if p.subagentViewing() {
 				p.buildSubagentView(c)
-				return
-			}
-			if p.trace.active {
-				p.buildWorkspaceTrace(c)
 				return
 			}
 			p.buildWorkspaceTranscript(c)

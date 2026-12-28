@@ -36,7 +36,7 @@ func TestWorkspaceNormalDensityFitsTaskNavigationAndScope(t *testing.T) {
 				return r
 			}
 			task, settings, caption := get("New session"), get("Open settings"), get("最近")
-			if task.H != 28 || settings.W != 28 || settings.H != 28 || caption.H != 20.5 {
+			if task.H != 28 || settings.W != 28 || settings.H != 28 || caption.H != 22 {
 				t.Fatal("normal control or caption scale drifted", task, settings, caption)
 			}
 			visible := 0
@@ -112,11 +112,15 @@ func TestWorkspaceNavigationRowsShareHoverAndSelection(t *testing.T) {
 				c.DisableAnimations()
 				p.applyPreferences(c)
 				palette := workspacePalette(c)
-				base, hover, selection = palette.subtle, palette.hover, palette.selection
+				base, hover = palette.subtle, palette.hover
+				selection = ui.Hex("#DFE2F4")
+				if dark {
+					selection = ui.Hex("#34394C")
+				}
 				ui.Column(c).Fill().Padding(8).Background(base).Children(func() {
 					ui.List(c, &rows, 2, func(i int) {
 						if i == 0 {
-							p.buildWorkspaceNavigationSession(c, session, true, "review-session", 0)
+							p.buildWorkspaceNavigationSession(c, session, true, "review-session", 0, p.selected == session.ID)
 							return
 						}
 						p.buildSidebarWorktree(c, workspaceNavigationRow{key: "review-worktree", label: "main", worktree: hub.DeveloperWorktree{RepositoryID: scope.RepositoryID, Path: scope.Path}})

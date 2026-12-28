@@ -170,6 +170,7 @@ func transcriptPageFixture(t *testing.T, failed, noReference bool) (*NativePage,
 	if err = s.Runtime.RegisterDescriptor("alva", engine.Descriptor{Runtime: transcriptColdRuntime{}, Inspector: inspector, Config: engine.ConfigSurface{ProviderProtocol: "native"}}); err != nil {
 		t.Fatal(err)
 	}
+	enableTraceResources(t, s)
 	p := NewNativePage(s)
 	p.ctx = t.Context()
 	p.selected = session.ID
@@ -233,7 +234,7 @@ func settleTrace(t *testing.T, tester *ui.Tester, p *NativePage) {
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
 		tester.Frame()
-		if !p.trace.loading && !p.trace.detailBusy && !p.trace.rawBusy && !p.trace.searchBusy {
+		if p.resources.pending == nil && !p.trace.loading && !p.trace.detailBusy && !p.trace.rawBusy && !p.trace.searchBusy {
 			tester.Frame()
 			return
 		}
@@ -313,7 +314,7 @@ func TestWorkspaceTranscriptNoReferenceAndStaleBindings(t *testing.T) {
 		t.Fatal("missing-reference fallback fabricated a selection or body, or hid failure", p.trace.active, p.trace.selected, inspector.pages.Load(), inspector.reads.Load())
 	}
 	pages := inspector.pages.Load()
-	p.showConversation()
+	connectionClick(t, tester, "Collapse resource workspace")
 	entries := transcriptFixtureHistory(oldBinding.session, "native-transcript", nil, true)
 	for _, change := range []func(){
 		func() { p.generation++ },
@@ -424,7 +425,7 @@ func TestWorkspaceTranscriptMissingReferenceClearsPreviouslySelectedStep(t *test
 		t.Fatal("first tool did not select and read its actual step", p.trace.problem, p.trace.selected, p.trace.detail)
 	}
 	reads := inspector.reads.Load()
-	connectionClick(t, tester, "Show conversation")
+	connectionClick(t, tester, "Collapse resource workspace")
 	appendTranscript(t, p, hub.HistoryEntry{Sequence: 4, SessionID: p.selected, AttemptID: "attempt", Event: engine.Event{Kind: engine.ToolEnd, SessionID: "native-transcript", ID: "without-ref", Name: "unavailable", Text: "Original failure without reference", IsError: true}})
 	p.applyDetail()
 	tester.Frame()
@@ -521,8 +522,8 @@ func TestWorkspaceTranscriptCanonicalMessagesInBothAppearances(t *testing.T) {
 				}
 				near(bubble.X+bubble.W, turn.X+turn.W)
 				near(user.X, bubble.X+13)
-				near(user.Y, bubble.Y+8)
-				near(bubble.H, user.H+16)
+				near(user.Y, bubble.Y+7)
+				near(bubble.H, user.H+14)
 				if bubble.W >= 560 {
 					t.Fatal("short bubble did not hug", bubble)
 				}
@@ -549,9 +550,9 @@ func TestWorkspaceTranscriptCanonicalMessagesInBothAppearances(t *testing.T) {
 				if _, shown := tester.Find("Composer status"); shown {
 					t.Fatal("settled completion repeats above the next draft")
 				}
-				want := ui.Hex("#F5F6F8")
+				want := ui.Hex("#EEEFF1")
 				if dark {
-					want = ui.Hex("#252932")
+					want = ui.Hex("#2C3039")
 				}
 				got := tester.Image().RGBAAt(int(bubble.X+20), int(bubble.Y+3))
 				if got.R != want.R || got.G != want.G || got.B != want.B {
@@ -745,7 +746,7 @@ func TestWorkspaceUserBubbleHugsAndWrapsRealContent(t *testing.T) {
 			if !ok {
 				t.Fatal("body missing")
 			}
-			if math.Abs(float64(body.X-bubble.X-13)) > .02 || math.Abs(float64(body.Y-bubble.Y-8)) > .02 || text == "好" && math.Abs(float64(bubble.H-body.H-16)) > .02 {
+			if math.Abs(float64(body.X-bubble.X-13)) > .02 || math.Abs(float64(body.Y-bubble.Y-7)) > .02 || text == "好" && math.Abs(float64(bubble.H-body.H-14)) > .02 {
 				t.Fatal("asymmetric bubble padding", body, bubble)
 			}
 			if text == "好" {
@@ -762,7 +763,7 @@ func TestWorkspaceUserBubbleHugsAndWrapsRealContent(t *testing.T) {
 				tester.Frame()
 				endBubble, shown := tester.Find("User message measured")
 				endBody, bodyShown := tester.Find(text)
-				if !shown || !bodyShown || math.Abs(float64(endBubble.Y+endBubble.H-endBody.Y-endBody.H-8)) > .03 {
+				if !shown || !bodyShown || math.Abs(float64(endBubble.Y+endBubble.H-endBody.Y-endBody.H-7)) > .03 {
 					t.Fatal("wrapped content lost bottom padding", endBubble, endBody)
 				}
 			}

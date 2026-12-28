@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/QuincySx/Alva/apps/hub/product"
+	"github.com/QuincySx/Alva/apps/ui/kit"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -103,6 +104,9 @@ func TestWorkspacePickerStaysAboveComposerAndLeavesControlsReachable(t *testing.
 			if panel.X < 0 || panel.Y < 0 || panel.X+panel.W > float32(tc.width) || panel.Y+panel.H > float32(tc.height) {
 				t.Fatalf("picker left viewport: %v", panel)
 			}
+			if !tc.conversation && tester.HasText("今天，想完成什么？") {
+				t.Fatal("the picker must not leave a clipped fragment of the welcome heading")
+			}
 			if before != composer || controls != send {
 				t.Fatalf("floating picker moved composer or controls: %v -> %v; %v -> %v", before, composer, controls, send)
 			}
@@ -131,6 +135,9 @@ func TestWorkspacePickerStaysAboveComposerAndLeavesControlsReachable(t *testing.
 				t.Fatal("Send does not share the composer's symmetric inset", composer, send)
 			}
 			tester.Key(0, ui.KeyEscape)
+			if !tc.conversation && !tester.HasText("今天，想完成什么？") {
+				t.Fatal("closing the picker must restore the welcome heading")
+			}
 			if p.picker.open || !tester.Focused("Message") || p.model.Draft != tc.prefix+tc.trigger || service.Runtime.HasActive() || len(requests) != 0 {
 				t.Fatal("closing picker changed input, focus or execution")
 			}
@@ -189,11 +196,12 @@ func TestWorkspaceComposerMenusMatchFoundationInsetsAndRows(t *testing.T) {
 		width         float32
 		items         []string
 	}{
-		{"add", "Add attachments", 352, []string{"Attach file", "文件或路径…", "命令与 Skills…", "Plan mode", "New Goal"}},
+		{"add", "Add attachments", 240, []string{"Attach file", "文件或路径…", "命令与 Skills…", "Plan mode", "New Goal"}},
 		{"permission", "Permission policy", 240, []string{"每次询问", "自动审批", "完全访问"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			service, requests := fixture(t)
+			installGoalFixture(t, service)
 			p := NewNativePage(service)
 			tester := ui.NewTester(func(c *ui.Context) {
 				p.applyPreferences(c)
@@ -257,7 +265,7 @@ func TestWorkspacePermissionMenuSelectedColorsMatchFoundation(t *testing.T) {
 				ui.Column(c).FillWidth().FillHeight().Justify(ui.Center).Children(func() {
 					p.buildNativePermissionMenu(c, ui.Box(c).Size(32, 32))
 				})
-				accent, text, selection = c.Theme().Accent, c.Theme().Text, workspacePalette(c).selection
+				accent, text, selection = c.Theme().Accent, c.Theme().Text, kit.MenuSelection(c)
 			}, 1240, 850)
 			tester.SetDark(dark)
 			image := tester.Image()

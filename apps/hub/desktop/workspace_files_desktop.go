@@ -77,11 +77,12 @@ func (p *NativePage) bindWorkspaceFilesPanel() workspacePanel {
 }
 
 func (p *NativePage) reopenWorkspaceFilesPanel(open *hub.WorkspaceTab, next hub.WorkspaceTab) bool {
+	tree := p.workspaceFileTree(open)
+	tree.hidden = false
 	if next.Query == "" {
 		return false
 	}
-	tree := p.workspaceFileTree(open)
-	tree.query, tree.hidden = next.Query, false
+	tree.query = next.Query
 	if open.Query == next.Query {
 		return false
 	}
@@ -1084,7 +1085,7 @@ func (p *NativePage) buildWorkspaceFileRow(c *ui.Context, tab *hub.WorkspaceTab,
 	if !props.Unavailable && change.Badge != "" {
 		props.Trailing = func() { workspaceFileChangeMark(c, change, entry.Directory, selected) }
 	}
-	// Outline paints the neutral state across the hit target, outside the inner row.
+	// Outline paints the selection across the hit target, outside the inner row.
 	row := kit.TreeRow(c, entry.Name, props).Background(ui.Transparent).Label("Open resource " + entry.Path).Tooltip(entry.Path)
 	if props.Meta != "" {
 		row.Tooltip(props.Meta)
@@ -1463,7 +1464,7 @@ func (p *NativePage) buildWorkspaceFileResult(c *ui.Context, tab *hub.WorkspaceT
 	pl := theme.Of(c)
 	fill := theme.UI(pl.Transparent)
 	if selected && !match.Skipped {
-		fill = theme.UI(pl.Border)
+		fill = theme.UI(pl.AccentSoft)
 	}
 	glyph := workspaceFileIcon(match.Name)
 	if match.Directory {

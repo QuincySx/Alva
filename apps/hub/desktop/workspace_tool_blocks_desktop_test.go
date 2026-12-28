@@ -467,7 +467,7 @@ func TestWorkspaceToolBlocksAgentCardEntersChildAndReturns(t *testing.T) {
 		t.Fatal("returning did not restore the parent trace at the agent call", f.p.trace.target, step)
 	}
 	// A failed call without a child cannot be entered.
-	connectionClick(t, tester, "Show conversation")
+	connectionClick(t, tester, "Collapse resource workspace")
 	if _, ok := tester.Find("Enter agent session attempt-t1/fail"); !ok {
 		t.Fatal("failed agent card lost its actions")
 	}
@@ -882,7 +882,7 @@ func TestWorkspaceToolBlockTitlesShowPathsRelativeToTheTask(t *testing.T) {
 	saveChatScreenshot(t, tester, "fx4-edit-relative-path.png")
 }
 
-// Tool-body regressions start after explicitly opening the two shared parents;
+// Tool-body regressions start after explicitly opening the process;
 // default collapsed/process chronology is covered by workspace_process tests.
 func openFixtureToolProcesses(t *testing.T, tester *ui.Tester, p *NativePage) {
 	t.Helper()
@@ -898,20 +898,6 @@ func openFixtureToolProcesses(t *testing.T, tester *ui.Tester, p *NativePage) {
 		}
 		if !p.process.expanded[row.ID] {
 			connectionClick(t, tester, label)
-		}
-		group := p.process.groups[row.ID]
-		if group == nil {
-			continue
-		}
-		for i, id := range group.entries {
-			if p.transcriptBlocks[id].Kind != product.BlockKindTool || i > 0 && p.transcriptBlocks[group.entries[i-1]].Kind == product.BlockKindTool {
-				continue
-			}
-			key := row.ID + "/tools/" + id
-			label = "Toggle process tools " + row.ID + " " + id
-			if box, shown := tester.Find(label); shown && box.W > 0 && box.H > 0 && !p.process.tools[key] {
-				connectionClick(t, tester, label)
-			}
 		}
 	}
 }

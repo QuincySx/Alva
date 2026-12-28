@@ -535,7 +535,7 @@ func TestWorkspaceFilesTreeKeepsHierarchyInNarrowLightAndDarkPanes(t *testing.T)
 				t.Fatal("file preview changed across appearances", width, dark)
 			}
 			selected, _ := tester.Find("Open resource " + file)
-			assertPixel(selected.X+selected.W-8, selected.Y+selected.H/2, palette.Border)
+			assertPixel(selected.X+selected.W-8, selected.Y+selected.H/2, palette.AccentSoft)
 			hover, _ := tester.Find("Open resource settings.json")
 			tester.Move(hover.X+hover.W-8, hover.Y+hover.H/2)
 			assertPixel(hover.X+hover.W-8, hover.Y+hover.H/2, palette.Hover)
@@ -671,7 +671,7 @@ func TestWorkspaceFilesFilterOnlyGitChangesKeepsBrowseAndPreview(t *testing.T) {
 			t.Fatal("missing changed file result", relative)
 		}
 		pixel := tester.Image().RGBAAt(int(row.X+theme.Space3), int(row.Y+2))
-		selected := theme.For(dark).Border
+		selected := theme.For(dark).AccentSoft
 		return pixel.R == selected.R && pixel.G == selected.G && pixel.B == selected.B
 	}
 	if rowSelection(removed, false) {

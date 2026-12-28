@@ -14,39 +14,62 @@ import (
 	"github.com/QuincySx/Alva/apps/ui/kit/icon"
 	"github.com/QuincySx/Alva/integration/engine"
 	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/markdown"
 )
 
 const workspaceProcessPageSize = 32
 const workspaceProcessStateLimit = 256
 
 type workspaceProcessGroup struct {
-	turn, attempt string
-	entries       []string
-	status        product.BlockStatus
-	partial       bool
+	turn, attempt             string
+	entries                   []string
+	status                    product.BlockStatus
+	partial, beforeReply      bool
+	failures, reads, commands int
 	// span is the attempt's committed start→Completed; timed marks the
 	// attempt's last process, the one that shows it.
 	span  product.TimeSpan
 	timed bool
 }
 type workspaceProcessState struct {
-	scope           workspaceToolScope
-	groups          map[string]*workspaceProcessGroup
-	rowGroups       map[string]string
-	expanded, tools map[string]bool
-	anchors         map[string]string
-	remembered      []string
+	scope      workspaceToolScope
+	expandAll  bool
+	groups     map[string]*workspaceProcessGroup
+	rowGroups  map[string]string
+	expanded   map[string]bool
+	anchors    map[string]string
+	remembered []string
+}
+
+// Keep a view default instead of allocating an expansion entry per record.
+// Individual disclosures can still override it in either direction.
+func (s *workspaceProcessState) open(id string) bool {
+	if v, ok := s.expanded[id]; ok {
+		return v
+	}
+	return s.expandAll
+}
+
+func (p *NativePage) setProcessExpansion(expand bool) {
+	state := p.syncWorkspaceProcess()
+	state.expandAll = expand
+	clear(state.expanded)
+
+	// The tool state is also used by child conversations. Leave their choices
+	// alone, and keep the current page anchors when changing display mode.
+	tools := p.syncToolBlocks()
+	for id := range p.transcriptTools {
+		delete(tools.expanded, id)
+	}
 }
 
 func (p *NativePage) syncWorkspaceProcess() *workspaceProcessState {
 	if p.process.groups == nil || p.process.scope != p.toolScope() {
-		p.process = workspaceProcessState{scope: p.toolScope(), groups: map[string]*workspaceProcessGroup{}, rowGroups: map[string]string{}, expanded: map[string]bool{}, tools: map[string]bool{}, anchors: map[string]string{}}
+		p.process = workspaceProcessState{scope: p.toolScope(), groups: map[string]*workspaceProcessGroup{}, rowGroups: map[string]string{}, expanded: map[string]bool{}, anchors: map[string]string{}}
 	}
 	return &p.process
 }
 
-// All root AND nested disclosure flags share one bounded recent-key cache.
+// Bound the retained disclosure and paging choices across history changes.
 func (s *workspaceProcessState) remember(id string) {
 	for i, saved := range s.remembered {
 		if saved == id {
@@ -59,7 +82,6 @@ func (s *workspaceProcessState) remember(id string) {
 		old := s.remembered[0]
 		s.remembered = s.remembered[1:]
 		delete(s.expanded, old)
-		delete(s.tools, old)
 		delete(s.anchors, old)
 	}
 }
@@ -81,8 +103,11 @@ func (p *NativePage) projectWorkspaceProcessRows(rows []view.Message) []view.Mes
 		if b.Kind == product.BlockKindReasoning || b.Kind == product.BlockKindActivity {
 			continue
 		}
-		eligible := b.TurnID != "" && (b.Kind == product.BlockKindTool || b.Kind == product.BlockKindReply && b.Phase == engine.MessageCommentary)
-		if !eligible {
+		// Public progress stays in reading order, even with tools collapsed.
+		if b.TurnID == "" || b.Kind != product.BlockKindTool {
+			if current != nil && b.Kind == product.BlockKindReply && b.Phase != engine.MessageCommentary && current.turn == b.TurnID && current.attempt == b.AttemptID {
+				current.beforeReply = true
+			}
 			current = nil
 			continue
 		}
@@ -91,6 +116,16 @@ func (p *NativePage) projectWorkspaceProcessRows(rows []view.Message) []view.Mes
 			runs = append(runs, current)
 		}
 		current.entries = append(current.entries, b.ID)
+		if b.Status == product.BlockStatusFailed {
+			current.failures++
+		} else if b.Status == product.BlockStatusCompleted && b.Tool != nil {
+			switch b.Tool.Kind {
+			case engine.ToolRead:
+				current.reads++
+			case engine.ToolCommand:
+				current.commands++
+			}
+		}
 		current.status, current.span = b.AttemptStatus, b.AttemptSpan
 	}
 	// The attempt's elapsed time belongs to its last process, the one above
@@ -267,7 +302,40 @@ func workspaceToolGroupLabel(calls, failures int, page bool) string {
 	return label
 }
 
-func (p *NativePage) buildWorkspaceProcess(c *ui.Context, id string, options *markdown.Options) {
+// Derive a stable summary from public call metadata, never from output text.
+func (p *NativePage) processSummary(g *workspaceProcessGroup) (label, duration string) {
+	count := len(g.entries)
+	label = workspaceToolGroupLabel(count, g.failures, g.partial)
+	if g.status != product.BlockStatusCompleted {
+		return workspaceProcessLabel(g) + " · " + label, ""
+	}
+	if d, ok := g.span.Duration(); ok && g.timed {
+		duration = "·  本轮 " + workspaceElapsed(d)
+	}
+	if g.partial || g.reads+g.commands != count {
+		return
+	}
+	if count == 1 && g.reads == 1 {
+		b := p.transcriptBlocks[g.entries[0]]
+		if b.Tool != nil && b.Tool.Path != "" {
+			_, title := toolBlockSummary(b, *b.Tool, p.workspaceToolRoot())
+			return "已" + title, duration
+		}
+	}
+	if g.reads > 0 {
+		label = fmt.Sprintf("读取文件 %d 次", g.reads)
+	}
+	if g.commands > 0 {
+		cmd := fmt.Sprintf("执行 %d 条命令", g.commands)
+		if g.reads == 0 {
+			return cmd, duration
+		}
+		label += "，" + cmd
+	}
+	return
+}
+
+func (p *NativePage) buildWorkspaceProcess(c *ui.Context, id string) {
 	state := p.syncWorkspaceProcess()
 	group := state.groups[id]
 	if group == nil || len(group.entries) == 0 {
@@ -276,20 +344,29 @@ func (p *NativePage) buildWorkspaceProcess(c *ui.Context, id string, options *ma
 	scope := state.scope
 	border := c.Theme().Border
 	valid := func() bool { return p.toolScope() == scope && p.process.groups[id] != nil }
-	open := state.expanded[id]
+	open := state.open(id)
 	chevron := "chevron-right"
 	if open {
 		chevron = "chevron-down"
 	}
-	summary := workspaceProcessLabel(group)
-	if !open && len(group.entries) > 0 {
-		summary += fmt.Sprintf(" · %d 步", len(group.entries))
+	summary, duration := p.processSummary(group)
+	var bottom float32
+	if group.beforeReply {
+		// The conversation list already inserts the reading paragraph gap.
+		_, gap, _ := p.readingPreferences().ReadingMetrics()
+		bottom = max(0, 14-gap)
+		if open {
+			bottom += 8
+		}
 	}
-	ui.Column(c.Key(id)).Label("Execution process " + id).FillWidth().MinWidth(0).Gap(4).Children(func() {
+	ui.Column(c.Key(id)).Label("Execution process "+id).FillWidth().MinWidth(0).Padding(0, 0, bottom, 0).Gap(6).Children(func() {
 		ui.Row(c.Key("summary-row")).FillWidth().AlignItems(ui.Center).Children(func() {
 			t := c.Theme()
-			summaryColor := t.TextMuted
+			summaryColor := t.TextMuted.Mix(t.Surface, .055)
 			stateIcon := ""
+			if group.reads == len(group.entries) {
+				stateIcon = "file-text"
+			}
 			switch group.status {
 			case product.BlockStatusFailed:
 				summaryColor, stateIcon = t.Danger, "triangle-alert"
@@ -299,7 +376,7 @@ func (p *NativePage) buildWorkspaceProcess(c *ui.Context, id string, options *ma
 				summaryColor, stateIcon = t.TextMuted.Alpha(.85), "square"
 			}
 			trigger := ui.ButtonBase(c.Key("summary")).Label("Toggle execution process "+id).
-				Height(22).Padding(0, 6).Gap(4).Radius(6).
+				Height(26).MinWidth(0).MaxWidthPercent(100).Padding(0, 6, 0, 0).Gap(6).Radius(6).
 				AlignItems(ui.Center).Justify(ui.Start).AlignSelf(ui.Start).
 				Background(ui.Transparent).TextColor(summaryColor).
 				Expanded(open).OnClick(func() {
@@ -307,7 +384,7 @@ func (p *NativePage) buildWorkspaceProcess(c *ui.Context, id string, options *ma
 					return
 				}
 				p.process.remember(id)
-				p.process.expanded[id] = !p.process.expanded[id]
+				p.process.expanded[id] = !open
 			})
 			if trigger.Pressed() {
 				trigger.Background(workspacePalette(c).hover)
@@ -328,18 +405,27 @@ func (p *NativePage) buildWorkspaceProcess(c *ui.Context, id string, options *ma
 						paint.Fill(ui.Rect{X: r.X + 2, Y: r.Y + 2, W: 6, H: 6}, dotColor.Alpha(alpha), 3)
 					})
 				} else if stateIcon != "" {
-					ui.Icon(c, workspaceIcon(stateIcon)).Size(12, 12).TextColor(summaryColor).Shrink(0)
+					ui.Icon(c, workspaceIcon(stateIcon)).Size(14, 14).TextColor(summaryColor).Shrink(0)
+				} else {
+					kit.Icon(c, icon.Terminal, kit.IconProps{Small: true}).Size(14, 14).TextColor(summaryColor).Shrink(0)
 				}
-				ui.Text(c, summary).FontSize(12).FontFeatures("tnum").TextColor(summaryColor).SingleLine()
-				ui.Icon(c, workspaceIcon(chevron)).Size(14, 14).TextColor(t.TextMuted).Shrink(0)
+				titleColor := summaryColor
+				if group.status == product.BlockStatusCompleted && (open || trigger.Hovered() || trigger.FocusVisible()) {
+					titleColor = t.Text
+				}
+				ui.Text(c, summary).FontSize(13.5).FontWeight(500).FontFeatures("tnum").TextColor(titleColor).SingleLine().TruncateMiddle().MinWidth(0).Shrink(1)
+				if duration != "" {
+					ui.Text(c, duration).FontSize(12).FontFeatures("tnum").TextColor(summaryColor).MarginStart(3).SingleLine().Shrink(0)
+				}
+				ui.Icon(c, workspaceIcon(chevron)).Size(12, 12).TextColor(t.TextMuted).Shrink(0)
 			})
 		})
 		if !open {
 			return
 		}
-		ui.Column(c.Key("contents")).Label("Execution process contents " + id).FillWidth().MinWidth(0).Padding(2, 0, 6, 18).Gap(4).
+		ui.Column(c.Key("contents")).Label("Execution process contents "+id).FillWidth().MinWidth(0).Padding(1, 0, 1, 14).Gap(3).
 			DrawOver(func(painter *ui.Painter, bounds ui.Rect) {
-				painter.Fill(ui.Rect{X: bounds.X + 6, Y: bounds.Y, W: 1, H: max(0, bounds.H-6)}, border.Alpha(.55), 0)
+				painter.Fill(ui.Rect{X: bounds.X + 6, Y: bounds.Y, W: 1, H: bounds.H}, border.Alpha(.7), 0)
 			}).Children(func() {
 			start := workspaceProcessStart(group.entries, state.anchors[id])
 			state.anchors[id] = group.entries[start]
@@ -347,74 +433,12 @@ func (p *NativePage) buildWorkspaceProcess(c *ui.Context, id string, options *ma
 			last := (len(group.entries) - 1) / workspaceProcessPageSize
 			page := start / workspaceProcessPageSize
 
-			entries := group.entries[from:to]
-			for i := 0; i < len(entries); {
-				block, exists := p.transcriptBlocks[entries[i]]
-				if !exists {
-					i++
-					continue
+			for _, callID := range group.entries[from:to] {
+				call, shown := p.transcriptBlocks[callID]
+				tool, known := p.transcriptTools[callID]
+				if shown && known {
+					p.buildWorkspaceToolBlock(c.Key(callID), transcriptRow(call), tool, p.transcriptBinding())
 				}
-				if block.Kind != product.BlockKindTool {
-					p.buildWorkspaceTranscriptMessage(c.Key(block.ID), transcriptRow(block), p.transcriptBinding(), options)
-					i++
-					continue
-				}
-				end := i + 1
-				for end < len(entries) && p.transcriptBlocks[entries[end]].Kind == product.BlockKindTool {
-					end++
-				}
-				calls := entries[i:end]
-				failures := 0
-				for _, callID := range calls {
-					if p.transcriptBlocks[callID].Status == product.BlockStatusFailed {
-						failures++
-					}
-				}
-				label := workspaceToolGroupLabel(len(calls), failures, group.partial || last > 0)
-				groupKey := calls[0]
-				toolsKey := id + "/tools/" + groupKey
-				buildCalls := func() {
-					for _, callID := range calls {
-						call, shown := p.transcriptBlocks[callID]
-						tool, known := p.transcriptTools[callID]
-						if shown && known {
-							p.buildWorkspaceToolBlock(c.Key(callID), transcriptRow(call), tool, p.transcriptBinding())
-						}
-					}
-				}
-				if len(calls) == 1 {
-					// A lone call is its own disclosure: a「1 次调用」group
-					// would only add a click. An opened call keeps its group
-					// open, so a later call joining the run never hides it.
-					if p.toolBlocks.expanded[groupKey] && !state.tools[toolsKey] {
-						state.remember(id)
-						state.remember(toolsKey)
-						state.tools[toolsKey] = true
-					}
-					ui.Column(c.Key(groupKey)).FillWidth().MinWidth(0).Children(buildCalls)
-					i = end
-					continue
-				}
-				toolsOpen := state.tools[toolsKey]
-				arrow := icon.ChevronRight
-				if toolsOpen {
-					arrow = icon.ChevronDown
-				}
-				ui.Column(c.Key(groupKey)).FillWidth().MinWidth(0).Gap(4).Children(func() {
-					kit.Button(c, label, kit.ButtonProps{Key: "tools", Kind: kit.Ghost, Icon: icon.Code, TrailingIcon: arrow, OnClick: func() {
-						if !valid() {
-							return
-						}
-						p.process.remember(id)
-						p.process.remember(toolsKey)
-						p.process.tools[toolsKey] = !p.process.tools[toolsKey]
-					}}).Label("Toggle process tools " + id + " " + groupKey).Height(workspaceNavigationRowHeight).Expanded(toolsOpen).AlignSelf(ui.Start)
-					if !toolsOpen {
-						return
-					}
-					ui.Column(c.Key("calls")).Label("Process calls "+id+" "+groupKey).FillWidth().MinWidth(0).Padding(0, 0, 0, 8).Children(buildCalls)
-				})
-				i = end
 			}
 			if last > 0 {
 				ui.Row(c.Key("pages")).FillWidth().Gap(4).AlignItems(ui.Center).Children(func() {

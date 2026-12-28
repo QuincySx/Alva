@@ -89,14 +89,7 @@ func TestSidebarReplyReadRequiresFocusedConversationAndPersistsAcrossWindows(t *
 	if !other.sessionAttention(session).Unread {
 		t.Fatal("an inactive window acknowledged a reply")
 	}
-	page.trace.active = true
-	tester.Frame()
-	page.acknowledgeNavigationAttention(true)
-	if !other.sessionAttention(session).Unread {
-		t.Fatal("the execution trace acknowledged a reply")
-	}
-	page.trace.active = false
-	tester.Frame()
+	openTraceView(t, tester, page)
 	page.acknowledgeNavigationAttention(true)
 	page.acknowledgeNavigationAttention(true)
 	if other.sessionAttention(session).Unread || len(reads.pending) != 1 {

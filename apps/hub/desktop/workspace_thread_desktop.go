@@ -636,7 +636,9 @@ func (p *NativePage) buildWorkspaceUserActions(c *ui.Context, block product.Bloc
 			Disabled(reason != "").OnClick(func() { p.startVersionEdit(block) })
 		show(edit)
 		hasChanges := p.workspaceTurnChangesOffered(block.TurnID)
+		binding := p.transcriptBinding()
 		more := workspaceMessageIconButton(c, "user-more", "User message actions "+block.ID, "ellipsis", "更多操作").Menu(func(m *ui.Menu) {
+			p.messageTraceMenu(m, binding, block)
 			if m.Item("从这里分叉").ID("user-fork:" + block.ID).Disabled(reason != "").Chosen() {
 				p.forkFromTurn(block.TurnID)
 			}

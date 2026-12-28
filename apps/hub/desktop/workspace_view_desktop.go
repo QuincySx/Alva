@@ -13,8 +13,6 @@ func (p *NativePage) buildSessionPaneBack(c *ui.Context) {
 	label, destination := "返回对话", ""
 	if p.pane == "automations" && p.automation.fromScope {
 		label, destination = "返回任务选择", "workspace-scope"
-	} else if p.trace.active {
-		label = "返回轨迹"
 	}
 	back := func() {
 		p.setPane(destination)

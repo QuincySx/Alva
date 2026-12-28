@@ -120,7 +120,6 @@ func (p *NativePage) terminalDraft(g *terminalGroup, r *terminalWorkspace) {
 	}
 	p.model.Draft += "终端画面（" + r.launchDir + "）\n" + body
 	p.markWorkspaceDraftEdited()
-	p.trace.active = false
 	g.side = 0
 	g.selectTab(nil)
 }
@@ -146,12 +145,7 @@ func (p *NativePage) continueAction(terminal bool) (label, hint string, disabled
 // Keep tab navigation out of the PTY byte stream. Only capture these chords
 // when a managed terminal owns the keyboard.
 func (p *NativePage) terminalTabKeys(c *ui.Context, g *terminalGroup) {
-	if g == nil || g.active == nil || g.active.view == nil {
-		return
-	}
-	if g.confirm != nil {
-		r := g.confirm
-		c.OnShortcut(0, ui.KeyEscape, func() { g.cancelClose(r) })
+	if g == nil || g.active == nil || g.active.view == nil || g.confirm != nil {
 		return
 	}
 	r := g.active

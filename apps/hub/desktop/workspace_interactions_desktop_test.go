@@ -262,17 +262,9 @@ func TestWorkspaceInteractionJumpAndOtherViewsEntry(t *testing.T) {
 	if first, _ := p.chat.VisibleRows(); first != 0 {
 		t.Fatal("request moved history", first)
 	}
-	p.trace.active = true
-	tester.Frame()
-	if _, pinned := tester.Find("Allow once"); pinned || !tester.HasText("有 1 个请求等待处理") {
-		t.Fatal("the trace view lacks its one-line entry or repeats the panel", tester.Texts())
-	}
-	if err := tester.Click("Open waiting requests in the conversation"); err != nil {
-		t.Fatal(err)
-	}
-	tester.Frame()
-	if p.trace.active || !tester.HasText("需要你的允许") {
-		t.Fatal("the entry did not return to the card")
+	openTraceView(t, tester, p)
+	if _, pinned := tester.Find("Pending approval"); !pinned || !tester.HasText("需要你的允许") || tester.HasText("有 1 个请求等待处理") {
+		t.Fatal("the side panel displaced or duplicated the waiting approval", tester.Texts())
 	}
 	for _, pane := range []string{"waits", "tools"} {
 		p.pane = pane
@@ -439,7 +431,9 @@ func TestWorkspaceConversationShowsPendingReadProblemsWithRetry(t *testing.T) {
 	if err := tester.Click("重新读取请求"); err != nil {
 		t.Fatal(err)
 	}
-	waitNativeRead(t, p, tester, func() bool { return p.engineInteractions.current })
+	// Retry starts both the interaction read and the session poll. Let the
+	// latter finish writing approval state before injecting the next error.
+	waitNativeRead(t, p, tester, func() bool { return p.engineInteractions.current && !p.polling })
 	if tester.HasText("fixture native request read failure") || !tester.HasText("需要你的回答") {
 		t.Fatal("retry did not restore the requests", tester.Texts())
 	}

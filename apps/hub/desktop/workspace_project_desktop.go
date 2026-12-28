@@ -5,7 +5,20 @@ package hubdesktop
 import "github.com/egoist/mygo"
 
 func (p *NativePage) chooseWorkspace() {
-	if p.selected != "" || p.busy || p.window == nil || p.workspaces.scope.RepositoryID != "" {
+	if p.selected != "" || p.workspaces.scope.RepositoryID != "" {
+		return
+	}
+	p.pickWorkspaceFolder(func(path string) {
+		if p.selected == "" && p.workspaces.scope.RepositoryID == "" {
+			p.workspace = path
+			p.problem = ""
+		}
+	})
+}
+
+// Wait for a confirmed folder before leaving the current conversation.
+func (p *NativePage) pickWorkspaceFolder(choose func(string)) {
+	if p.busy || p.window == nil || p.workspaces.loading {
 		return
 	}
 	p.busy = true
@@ -17,9 +30,8 @@ func (p *NativePage) chooseWorkspace() {
 				p.problem = err.Error()
 				return
 			}
-			if len(paths) > 0 && p.selected == "" {
-				p.workspace = paths[0]
-				p.problem = ""
+			if len(paths) > 0 && paths[0] != "" {
+				choose(paths[0])
 			}
 		})
 	}()

@@ -11,6 +11,8 @@ import (
 
 	"github.com/QuincySx/Alva/apps/hub"
 	view "github.com/QuincySx/Alva/apps/ui/chat"
+	"github.com/QuincySx/Alva/apps/ui/kit/kittest"
+	"github.com/QuincySx/Alva/apps/ui/kit/theme"
 	"github.com/QuincySx/Alva/integration/engine"
 	"github.com/egoist/mygo/ui"
 )
@@ -27,26 +29,27 @@ func TestWorkspaceComposerFocusFollowsTheControl(t *testing.T) {
 	tester := composerTester(p, 760)
 	card, _ := tester.Find("Task composer")
 	editor, _ := tester.Find("Message")
-	frame := tester.Image()
-	frameX, frameY := int(card.X+card.W/2), int(card.Y)
+	frameX, frameY := card.X+card.W/2, card.Y+.5
 	lineX, lineY := int(editor.X+editor.W/2), int(editor.Y+editor.H-1)
-	idleBorder, idleLine := frame.RGBAAt(frameX, frameY), frame.RGBAAt(lineX, lineY)
-	check := func(target string) {
+	idleLine := tester.Image().RGBAAt(lineX, lineY)
+	accent := theme.UI(theme.Light.Accent)
+	check := func(target string, keyboard bool) {
 		t.Helper()
-		frame := tester.Image()
-		if !tester.Focused(target) || frame.RGBAAt(frameX, frameY) != idleBorder || frame.RGBAAt(lineX, lineY) != idleLine {
-			t.Fatalf("focus on %s: expected unchanged card and editor edges", target)
+		border := kittest.PixelAt(tester, 760, frameX, frameY)
+		inner := kittest.PixelAt(tester, 760, frameX, frameY+1)
+		if !tester.Focused(target) || tester.Image().RGBAAt(lineX, lineY) != idleLine || kittest.Near(border, theme.UI(theme.Light.Secondary)) != keyboard || kittest.Near(inner, accent) || kittest.Near(border, accent) {
+			t.Fatalf("focus on %s: expected a neutral keyboard outline only on the active editor, got %v %v", target, border, inner)
 		}
 	}
 	if err := tester.Click("Message"); err != nil {
 		t.Fatal(err)
 	}
 	tester.Type("草稿")
-	check("Message")
+	check("Message", false)
 	tester.Key(0, ui.KeyTab)
-	check("Add attachments")
+	check("Add attachments", false)
 	tester.Key(ui.Shift, ui.KeyTab)
-	check("Message")
+	check("Message", true)
 	if p.model.Draft != "草稿" {
 		t.Fatalf("draft after moving focus: %q", p.model.Draft)
 	}
@@ -187,13 +190,10 @@ func TestWorkspaceComposerMenusUseActualRoutesAndPolicy(t *testing.T) {
 	if err := tester.Click("Add attachments"); err != nil {
 		t.Fatal(err)
 	}
-	if tester.HasText("文件引用暂仅支持 Alva 引擎。") || !tester.HasText("文件或路径…") || !tester.HasText("计划模式") || !tester.HasText("命令与 Skills…") || tester.HasText("协同模式") {
+	if tester.HasText("文件引用暂仅支持 Alva 引擎。") || !tester.HasText("文件或路径…") || tester.HasText("计划模式") || tester.HasText("新建或选择目标") || !tester.HasText("命令与 Skills…") || tester.HasText("协同模式") {
 		t.Fatal("attachment menu concealed prerequisites or actual supported actions")
 	}
-	if err := tester.Click("Plan mode"); err != nil {
-		t.Fatal(err)
-	}
-	if p.workspacePlanEnabled() {
+	if p.workspacePlanCanChange() || p.workspacePlanEnabled() {
 		t.Fatal("external engine accepted native Plan intent")
 	}
 	if err := tester.Click("Attach file"); err != nil {
@@ -325,8 +325,12 @@ func TestWorkspaceComposerTargetKeyboardScrollsConfiguredRoutes(t *testing.T) {
 		t.Fatal(err)
 	}
 	defaultLabel := "Use " + service.DefaultTarget.EngineID + " · " + service.DefaultTarget.ModelID
+	if !tester.Focused("Search models") {
+		t.Fatal("opening the target menu did not focus the search field")
+	}
+	tester.Key(0, ui.KeyDown)
 	if !tester.Focused(defaultLabel) {
-		t.Fatal("opening the target menu did not focus its actual selected route")
+		t.Fatal("Down from search did not focus the selected route")
 	}
 	tester.Key(0, ui.KeyEnd)
 	last := service.Targets[len(service.Targets)-1]
@@ -356,8 +360,12 @@ func TestWorkspaceComposerTargetKeyboardScrollsConfiguredRoutes(t *testing.T) {
 		t.Fatal("route keyboard gestures changed the draft or executed a request")
 	}
 	tester.Key(0, ui.KeyEnter)
+	if !tester.Focused("Search models") {
+		t.Fatal("reopening did not focus search")
+	}
+	tester.Key(0, ui.KeyDown)
 	if !tester.Focused(lastLabel) {
-		t.Fatal("reopening did not focus the newly selected actual route")
+		t.Fatal("Down from search did not focus the newly selected actual route")
 	}
 	tester.Key(0, ui.KeyEscape)
 	if p.composer.targetOpen || !tester.Focused("Agent and model") {

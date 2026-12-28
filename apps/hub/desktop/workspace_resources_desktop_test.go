@@ -1045,7 +1045,7 @@ func TestWorkspaceResourcesNarrowLongTabsStayBoundedAndCanReorderPopout(t *testi
 	if err := tester.Click("Open resource tab"); err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Join(tester.Menu(), "|"); got != "项目文件|Git 改动|浏览器|协作|后台进程|后台 Agent|知识库|设计稿|协作工件" {
+	if got := strings.Join(tester.Menu(), "|"); got != "项目文件|Git 改动|浏览器|轨迹|协作|后台进程|后台 Agent|知识库|设计稿|协作工件" {
 		t.Fatalf("resource add menu = %q", got)
 	}
 	tester.CloseMenu()
@@ -1142,7 +1142,7 @@ func TestWorkspaceResourceAddOpensOnlyRightSideContent(t *testing.T) {
 		t.Fatal("opening the right side selected an unsolicited tab")
 	}
 	for _, entry := range []struct{ label, kind string }{
-		{"项目文件", "files"}, {"Git 改动", "git"}, {"浏览器", "browser"},
+		{"项目文件", "files"}, {"Git 改动", "git"}, {"浏览器", "browser"}, {"轨迹", "trace"},
 		{"协作", "tasks"}, {"后台进程", "processes"}, {"后台 Agent", "agents"},
 	} {
 		connectionClick(t, tester, "Open resource tab")
@@ -1199,7 +1199,7 @@ func TestWorkspaceResourceEmptyToolsAndAdjacentAddKeepTheConversation(t *testing
 		math.Abs(float64(tools.Y+tools.H/2-launcher.Y-launcher.H/2)) > .5 {
 		t.Fatal("empty panel lacks a compact centered tool launcher", launcher, tools)
 	}
-	for _, label := range []string{"项目文件", "Git 改动", "浏览器", "协作", "后台进程", "后台 Agent"} {
+	for _, label := range []string{"项目文件", "Git 改动", "浏览器", "轨迹", "协作", "后台进程", "后台 Agent"} {
 		row, found := tester.Find(label)
 		if !found || row.X != tools.X || row.W != tools.W || row.H != theme.ControlHeight {
 			t.Fatalf("empty tool %s does not fill its aligned row: %v within %v", label, row, tools)
@@ -1260,7 +1260,7 @@ func TestWorkspaceResourceEntriesHideUnavailableCollaboration(t *testing.T) {
 		t.Fatal("empty pane advertised collaboration without its service")
 	}
 	connectionClick(t, tester, "Open resource tab")
-	if got := strings.Join(tester.Menu(), "|"); got != "项目文件|Git 改动|浏览器|后台进程|后台 Agent|知识库|设计稿|协作工件" {
+	if got := strings.Join(tester.Menu(), "|"); got != "项目文件|Git 改动|浏览器|轨迹|后台进程|后台 Agent|知识库|设计稿|协作工件" {
 		t.Fatal("add menu does not list exactly the available tools", got)
 	}
 	tester.CloseMenu()

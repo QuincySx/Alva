@@ -115,6 +115,112 @@ func (p *NativePage) buildCodeExcerptButton(c *ui.Context, tab *hub.WorkspaceTab
 	}
 }
 
+// buildFileSelectionPopover renders a floating selection action bar over the
+// file preview whenever code lines or diff lines are selected, offering
+// one-click 「引用」 and 「问这块」 actions into the session Composer.
+func (p *NativePage) buildFileSelectionPopover(c *ui.Context, tab *hub.WorkspaceTab, diffOpen bool) {
+	if tab == nil {
+		return
+	}
+	owner := p
+	if p.dockParent != nil {
+		owner = p.dockParent
+	}
+	observed := owner.detail.Session
+	if p.resources.popout != "" || observed.ID == "" || p.selected != observed.ID || owner.selected != observed.ID || observed.ActiveBranchID != tab.BranchID {
+		return
+	}
+	r := &p.resources
+	var spanLabel string
+	var capture func() (product.WorkspaceExcerpt, error)
+	if diffOpen {
+		diff := &r.fileChanges.diff
+		if !diff.loaded || diff.problem != "" || diff.view == nil || diff.view.Comparing() {
+			return
+		}
+		if sel, ok := diff.view.SelectedLines(); ok {
+			which := "新"
+			if sel.Side == editor.DiffOld {
+				which = "旧"
+			}
+			spanLabel = which + " " + lineSpan(sel.Start+1, sel.End+1)
+			req, view := diff.request, diff.view
+			capture = func() (product.WorkspaceExcerpt, error) {
+				return gitExcerpt(req, view)
+			}
+		}
+	} else {
+		state, path := r.code, workspacePreviewPath(tab)
+		if state == nil || r.loading || r.problem != "" || r.page.Body.Title != path || r.page.Body.Offset != 0 {
+			return
+		}
+		if excerpt, err := codeExcerpt(path, state); err == nil {
+			spanLabel = excerpt.Label
+			capture = func() (product.WorkspaceExcerpt, error) {
+				if p.resources.code != state || p.resources.page.Body.Title != path || p.workspaceFileDiffOpen() {
+					return product.WorkspaceExcerpt{}, product.ErrExcerptScope
+				}
+				return codeExcerpt(path, state)
+			}
+		}
+	}
+	if spanLabel == "" || capture == nil {
+		return
+	}
+	epoch, generation, tabID := r.epoch, owner.generation, tab.ID
+	trigger := func(askNow bool) {
+		current := p.workspaceActiveResource()
+		if current == nil || current.ID != tabID || p.resources.epoch != epoch || owner.generation != generation || owner.selected != observed.ID ||
+			owner.detail.Session.ActiveBranchID != observed.ActiveBranchID || owner.detail.Session.Workspace != observed.Workspace || owner.workspaceComposerTransferBlocked() {
+			return
+		}
+		if owner.workspaceTransferCapacity() < 1 {
+			owner.problem = "每份草稿最多选择 8 个文件。"
+			return
+		}
+		excerpt, err := capture()
+		if err != nil {
+			owner.problem = err.Error()
+			return
+		}
+		owner.captureWorkspaceComposerInputs([]string{excerpt.Name()}, func(ctx context.Context, scope hub.ComposerDraftScope, _ string) (hub.ComposerFile, error) {
+			if scope.Kind != "session" || scope.ID != observed.ID {
+				return hub.ComposerFile{}, product.ErrExcerptScope
+			}
+			return owner.api().CaptureWorkspaceExcerpt(ctx, observed, excerpt)
+		}, captureExcerpt)
+		if askNow {
+			if strings.TrimSpace(owner.model.Draft) == "" {
+				owner.model.Draft = "请结合这段引用分析："
+				if owner.drafts != nil {
+					owner.drafts[owner.selected] = owner.model.Draft
+				}
+			}
+			if owner.pane != "" {
+				owner.setPane("")
+			}
+		}
+	}
+	pl := c.Theme()
+	ui.Row(c.Key("file-selection-popover")).Label("Code selection actions").
+		Shrink(0).FillWidth().Justify(ui.Center).Padding(6, 12, 10, 12).Children(func() {
+		ui.Row(c.Key("file-selection-pill")).
+			Padding(4, 6, 4, 12).Gap(8).AlignItems(ui.Center).Radius(999).
+			Background(pl.Surface).Border(1, pl.Border.Alpha(.9)).
+			Shadow(0, 4, 14, -2, ui.RGBA(15, 23, 42, .16)).Children(func() {
+			kit.Text(c, "已选 "+spanLabel, kit.TextProps{Role: kit.RoleMono, Tone: kit.ToneSecondary, SingleLine: true, Key: "span"})
+			kit.Button(c, "引用", kit.ButtonProps{
+				Key:      "sel-cite",
+				Kind:     kit.Secondary,
+				Disabled: owner.workspaceComposerTransferBlocked(),
+				OnClick:  func() { trigger(false) },
+			}).Label("引用选中片段")
+			workspaceControlAction(c, "sel-ask", "问这块", "message-square", "primary", false,
+				func() { trigger(true) }, owner.workspaceComposerTransferBlocked()).Height(28).Label("问选中代码")
+		})
+	})
+}
+
 func diffLines(buffer *editor.Buffer, first, end int) (string, error) {
 	if first < 0 || end < first || end > buffer.LineCount() {
 		return "", product.ErrExcerptScope

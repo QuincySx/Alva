@@ -258,7 +258,7 @@ func TestWorkspaceSubagentPanelObservesEntersAndStopsOneChild(t *testing.T) {
 	if _, ok := tester.Find("Middle window view"); ok {
 		t.Fatal("the child view repeated its parent's view switch")
 	}
-	for _, text := range []string{"任务", "对话", "轨迹", "工作中 · "} {
+	for _, text := range []string{"任务", "工作中 · "} {
 		if !tester.HasText(text) {
 			t.Fatal("child view is missing", text, tester.Texts())
 		}
@@ -272,21 +272,21 @@ func TestWorkspaceSubagentPanelObservesEntersAndStopsOneChild(t *testing.T) {
 	saveSubagentScreenshot(t, tester, "subagent-conversation-dark.png")
 	tester.SetDark(false)
 	tester.Frame()
-	// 轨迹 shows the same child's trace; 对话 comes back as it was.
+	// The trace follows the child alongside its read-only conversation.
 	if err = tester.Click("Show sub-agent trace"); err != nil {
 		t.Fatal(err)
 	}
 	waitWorkspace(t, p, tester, func() bool {
-		return p.subagents.trace && p.trace.active && p.trace.window != nil && !p.trace.loading && len(p.trace.steps) > 0
+		return p.trace.active && p.trace.window != nil && !p.trace.loading && len(p.trace.steps) > 0
 	})
 	if p.trace.window.NativeID() != rowA.ChildSessionID || len(p.trace.target.Path) != 1 || p.trace.target.Path[0].LinkSequence != rowA.ChildLink {
 		t.Fatal("child trace shows another session", p.trace.window.NativeID(), p.trace.target)
 	}
-	if !tester.HasText("子智能体执行记录") || tester.HasText("子智能体由主会话驱动，不能直接发送消息") {
+	if !tester.HasText("子智能体执行记录") || !tester.HasText(draftA) || tester.HasText("子智能体由主会话驱动，不能直接发送消息") {
 		t.Fatal("trace mode", tester.Texts())
 	}
 	saveSubagentScreenshot(t, tester, "subagent-trace-light.png")
-	if err = tester.Click("Show sub-agent conversation"); err != nil {
+	if err = tester.Click("Collapse resource workspace"); err != nil {
 		t.Fatal(err)
 	}
 	tester.Frame()

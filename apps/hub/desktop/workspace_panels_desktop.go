@@ -73,6 +73,7 @@ func (p *NativePage) bindWorkspacePanels() {
 		p.bindWorkspaceGitPanel().asRightPanelPlugin("right.git", "Git 改动"),
 		p.bindWorkspaceGitPinnedPanel().asRightPanelPlugin("right.git-pinned", "Git 对比"),
 		p.bindWorkspaceBrowserPanel().asRightPanelPlugin("right.browser", "浏览器"),
+		p.bindWorkspaceTracePanel().asRightPanelPlugin("right.trace", "轨迹"),
 		p.bindWorkspaceTeamPanel().asRightPanelPlugin("right.team", "协作"),
 		p.bindWorkspaceActivityPanel().asRightPanelPlugin("right.activity", "活动"),
 		BindWorkspaceAiloomPanel(host),
@@ -110,7 +111,7 @@ func validRightPanelViewKind(kind string) bool {
 		return true
 	}
 	switch kind {
-	case "files", "file", "git", "git-file", "git-diff", "browser", "tasks", "task", "processes", "command-output", "agents":
+	case "files", "file", "git", "git-file", "git-diff", "browser", "trace", "tasks", "task", "processes", "command-output", "agents":
 		return true
 	default:
 		return false

@@ -144,7 +144,7 @@ func (p *NativePage) sidebarTabRows(scope hub.WorktreeScope) []workspaceNavigati
 func (p *NativePage) buildSidebarWorktree(c *ui.Context, r workspaceNavigationRow) {
 	scope := hub.WorktreeScope{RepositoryID: r.worktree.RepositoryID, Path: r.worktree.Path}
 	open := p.sidebarTabsOpen(scope)
-	selected := p.workspaces.scope == scope
+	selected := p.sidebarShowsChat() && p.workspaces.scope == scope
 	disabled := p.busy || p.workspaces.loading
 	var counts worktreeAttention
 	if !open {
@@ -169,14 +169,15 @@ func (p *NativePage) buildSidebarWorktree(c *ui.Context, r workspaceNavigationRo
 			ink, iconColor = t.Accent, t.Accent
 		}
 	}
-	workspaceNavigationRowSurface(c, r.key, selected && !open, disabled).Height(height).AlignItems(ui.Start).Children(func() {
+	row := workspaceNavigationRowSurface(c, r.key, selected && !open, disabled).Height(height).AlignItems(ui.Start)
+	row.Children(func() {
 		kit.ListRow(c, r.label, kit.ListRowProps{
 			Key: r.key + ":select", Description: details, Dense: true, Selected: selected && !open, Disabled: disabled,
 			OnClick: func() { p.openWorkspaceDeveloper(scope, "", false) },
 			Content: func() {
-				ui.Row(c.Key("heading")).FillWidth().Height(workspaceNavigationRowHeight).AlignItems(ui.Center).Gap(theme.Space2).Children(func() {
+				ui.Row(c.Key("heading")).FillWidth().Height(workspaceNavigationRowHeight).AlignItems(ui.Center).Gap(theme.Space2).PaddingEnd(workspaceIconControlSize).Children(func() {
 					ui.Icon(c, workspaceIcon("git-branch")).Size(workspaceIconSize, workspaceIconSize).TextColor(iconColor).Shrink(0)
-					ui.Text(c, r.label).TextColor(ink).FontSize(workspaceFontBody).FontWeight(weight).LineHeight(1.5).SingleLine().Grow(1).MinWidth(0)
+					ui.Text(c, r.label).TextColor(ink).FontSize(workspaceFontBody).FontWeight(weight).LineHeight(1.5).SingleLine().TruncateMiddle().Grow(1).MinWidth(0)
 					if counts.Unread > 0 {
 						workspaceUnreadDot(c)
 					}
@@ -206,8 +207,10 @@ func (p *NativePage) buildSidebarWorktree(c *ui.Context, r workspaceNavigationRo
 			arrow = icon.ChevronDown
 		}
 		kit.IconButton(c, arrow, "Toggle worktree sessions "+scope.RepositoryID+" "+scope.Path, kit.IconButtonProps{Key: "disclose", Disabled: p.busy || p.api().ConversationTabs() == nil, Tooltip: "展开或收起会话", OnClick: func() { p.toggleSidebarTabs(scope) }}).
-			Height(height).Justify(ui.Start).Padding((workspaceNavigationRowHeight-theme.IconSmall)/2, 0, 0).
+			Height(workspaceNavigationRowHeight).Width(workspaceIconControlSize).Padding(0).
 			Background(ui.Transparent).Expanded(open)
+		sidebarCreateAction(c, row, "new:"+r.key, "在此工作树新建会话 "+scope.Path, "在此工作树新建会话", disabled || p.api().ConversationTabs() == nil, func() { p.newConversationInWorktree(scope) }).
+			Absolute().Top(0).Right(workspaceIconControlSize)
 	})
 }
 
@@ -270,101 +273,94 @@ func workspaceWorktreeSummary(counts worktreeAttention) (count, pending, details
 	return count, pending, details
 }
 
+// The glyph shares the row hover region. Reserve its hit area so a title
+// or disclosure never moves under the pointer when the action appears.
+func sidebarCreateAction(c *ui.Context, row ui.Element, key, label, tip string, disabled bool, action func()) ui.Element {
+	button := navigationIconAction(c, key, label, "plus").Shrink(0).Tooltip(tip).Disabled(disabled).OnClick(action)
+	if !row.Hovered() && !row.FocusWithin() && !button.FocusVisible() && !button.Hovered() {
+		button.TextColor(ui.Transparent).Background(ui.Transparent)
+	} else if !button.Hovered() {
+		button.Background(ui.Transparent)
+	}
+	return button
+}
+
 func (p *NativePage) buildSidebarProject(c *ui.Context, r workspaceNavigationRow, repository bool) {
+	path, glyph := r.path, "folder"
 	open := false
-	symbol := icon.Folder
 	disabled := p.navigation.loading || p.navigation.query != p.sessionQuery
-	action := func() { p.toggleWorkspaceProject(r.path) }
+	action := func() { p.toggleWorkspaceProject(path) }
+	tip := path
+	var pending []hub.DeveloperWorktree
+	added := 0
 	if repository {
+		path, glyph = r.repository.Path, "code"
+		tip = path
+		if problem := p.workspaces.navProblems[r.repository.ID]; problem != "" {
+			tip += "\n工作树读取失败：" + problem
+		}
 		open = p.workspaces.expanded[r.repository.ID]
-		symbol = icon.Code
 		disabled = p.busy
 		action = func() { p.toggleWorkspaceDeveloperRepository(r.repository.ID) }
-	} else if child := p.navigation.projects[r.path]; child != nil {
-		open = child.open
+		pending = p.workspaces.pendingWorktrees[r.repository.ID]
+		added = workspaceDeveloperAddedTrees(p.workspaces.worktrees[r.repository.ID], pending)
+	} else if state := p.navigation.projects[path]; state != nil {
+		open = state.open
 	}
 	arrow := icon.ChevronRight
 	if open {
 		arrow = icon.ChevronDown
 	}
-	if !repository {
-		workspaceNavigationRowSurface(c, "row:"+r.key, false, disabled).AlignItems(ui.Center).Children(func() {
-			body := ui.ButtonBase(c.Key(r.key)).Label(r.label).Role(ui.RoleListItem).Expanded(open).Tooltip(r.project.Path).
-				Grow(1).MinWidth(0).Height(workspaceNavigationRowHeight).Padding(0, 8).Gap(theme.Space2).
-				AlignItems(ui.Center).Radius(theme.RadiusCtrl).Disabled(disabled).Background(ui.Transparent).
-				OnClick(func() {
-					if !disabled {
-						action()
-					}
-				})
-			if r.path != "" {
-				body.ContextMenu(func(m *ui.Menu) {
-					if m.Item("在此项目新建任务").Disabled(p.busy).Chosen() {
-						p.startWorkspaceTaskInProject(r.path)
-					}
-				})
+	addedLabel := fmt.Sprintf("显示新增的 %d 个 Worktree", added)
+	newTask := func() { p.startWorkspaceTaskInProject(path) }
+	row := workspaceNavigationRowSurface(c, "row:"+r.key, false, disabled).AlignItems(ui.Center)
+	row.Children(func() {
+		body := ui.ButtonBase(c.Key(r.key)).Label(r.label).Role(ui.RoleListItem).Expanded(open).Tooltip(tip).
+			Grow(1).MinWidth(0).Height(workspaceNavigationRowHeight).Padding(0, theme.Space2).Gap(theme.Space2).
+			AlignItems(ui.Center).Radius(theme.RadiusCtrl).Disabled(disabled).Background(ui.Transparent).OnClick(action)
+		body.ContextMenu(func(m *ui.Menu) {
+			if m.Item("在此项目新建任务").Disabled(p.busy || path == "").Chosen() {
+				newTask()
 			}
-			body.Children(func() {
-				kit.Icon(c, symbol, kit.IconProps{Key: "symbol"})
-				kit.Text(c, r.label, kit.TextProps{SingleLine: true, Key: "title"}).Grow(1).MinWidth(0)
-				kit.Icon(c, arrow, kit.IconProps{Key: "disclosure", Small: true, Tone: kit.ToneSecondary})
-			})
-			if !p.layout.sidebarCollapsed && r.path != "" {
-				workspaceIconAction(c, "project-new-task:"+r.path, "在此项目新建任务 "+r.label, "plus").
-					Background(ui.Transparent).Shrink(0).Tooltip("在此项目新建任务").Disabled(p.busy).
-					OnClick(func() { p.startWorkspaceTaskInProject(r.path) })
+			if repository {
+				if m.Item("刷新 Worktree").Disabled(p.busy || p.workspaces.navLoading).Chosen() {
+					p.refreshWorkspaceDeveloperWorktrees(r.repository.ID)
+				}
+				if added > 0 && m.Item(addedLabel).Disabled(p.busy || p.workspaces.navLoading).Chosen() {
+					p.acceptWorkspaceDeveloperPending(r.repository.ID, pending)
+				}
 			}
 		})
-		return
-	}
-	pending := p.workspaces.pendingWorktrees[r.repository.ID]
-	added := workspaceDeveloperAddedTrees(p.workspaces.worktrees[r.repository.ID], pending)
-	hint := fmt.Sprintf("显示新增的 %d 个 Worktree", added)
-	row := kit.ListRow(c, r.label, kit.ListRowProps{Key: r.key, Dense: true, Disabled: disabled, OnClick: action,
-		Leading: func() { kit.Icon(c, symbol, kit.IconProps{Key: "symbol"}) },
-		Trailing: func() {
-			if repository && added > 0 {
-				kit.Button(c, fmt.Sprintf("+%d", added), kit.ButtonProps{Key: "new-worktrees", Kind: kit.Ghost,
-					Disabled: p.busy || p.workspaces.navLoading, Tooltip: hint,
-					OnClick: func() { p.acceptWorkspaceDeveloperPending(r.repository.ID, pending) },
-				}).Height(workspaceNavigationRowHeight).Label(hint)
+		body.Children(func() {
+			if repository {
+				kit.Icon(c, icon.Code, kit.IconProps{Key: "code", Tone: kit.ToneSecondary})
+			} else {
+				ui.Icon(c, workspaceIcon(glyph)).Size(workspaceIconSize, workspaceIconSize).Shrink(0).TextColor(navigationSecondary(c))
 			}
+			ui.Text(c, r.label).FontSize(workspaceFontBody).FontWeight(500).SingleLine().TruncateMiddle().Grow(1).MinWidth(0)
 			if repository && p.workspaces.navLoading && p.workspaces.navRepository == r.repository.ID {
 				p.workspaceLoadingIcon(c.Key("reading-worktrees"), 14, c.Theme().TextMuted)
-				return
-			}
-			if repository && p.workspaces.navProblems[r.repository.ID] != "" {
+			} else if repository && p.workspaces.navProblems[r.repository.ID] != "" {
 				kit.Icon(c, icon.Warning, kit.IconProps{Key: "read-error", Small: true, Tone: kit.ToneDanger})
 			}
-			kit.Icon(c, arrow, kit.IconProps{Key: "disclosure", Small: true, Tone: kit.ToneSecondary})
-		},
-	}).Height(workspaceNavigationRowHeight).Padding(0, 8).Expanded(open).Tooltip(func() string {
-		if repository {
-			if problem := p.workspaces.navProblems[r.repository.ID]; problem != "" {
-				return r.repository.Path + "\nWorktree 读取失败：" + problem + "\n右键刷新 Worktree 以重试"
-			}
-			return r.repository.Path
-		}
-		return r.project.Path
-	}())
-	if repository {
-		row.ContextMenu(func(m *ui.Menu) {
-			if m.Item("刷新 Worktree").Disabled(p.busy || p.workspaces.navLoading).Chosen() {
-				p.refreshWorkspaceDeveloperWorktrees(r.repository.ID)
-			}
-			if added > 0 && m.Item(hint).Disabled(p.busy || p.workspaces.navLoading).Chosen() {
-				p.acceptWorkspaceDeveloperPending(r.repository.ID, pending)
-			}
 		})
-	}
+		if added > 0 {
+			kit.Button(c, fmt.Sprintf("+%d", added), kit.ButtonProps{Key: "new-worktrees", Kind: kit.Ghost, Disabled: p.busy || p.workspaces.navLoading, Tooltip: addedLabel,
+				OnClick: func() { p.acceptWorkspaceDeveloperPending(r.repository.ID, pending) }}).Height(workspaceNavigationRowHeight).Label(addedLabel)
+		} else if !p.layout.sidebarCollapsed && path != "" {
+			sidebarCreateAction(c, row, "project-new-task:"+path, "在此项目新建任务 "+r.label, "在此项目新建任务", p.busy, newTask)
+		}
+		kit.IconButton(c, arrow, "Toggle project "+path, kit.IconButtonProps{Key: "toggle:" + r.key, Disabled: disabled, Tooltip: "展开或收起项目", OnClick: action}).
+			Height(workspaceNavigationRowHeight).Width(workspaceIconControlSize).Padding(0).Background(ui.Transparent).Expanded(open)
+	})
 }
+
 func (p *NativePage) buildSidebarProjectsHeading(c *ui.Context) {
-	ui.Row(c).FillWidth().Height(workspaceNavigationRowHeight).Padding(0, 8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, "项目").FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(c.Theme().TextMuted).Grow(1)
-		workspaceIconAction(c, "add-project", "Add project", "plus").Tooltip("添加项目").Disabled(p.busy).Menu(func(m *ui.Menu) {
-			if m.Item("选择文件夹…").Disabled(p.window == nil || p.busy).Chosen() {
-				p.startWorkspaceTask()
-				p.chooseWorkspace()
+	ui.Row(c).FillWidth().Height(workspaceNavigationRowHeight+12).Padding(12, 0, 0, 8).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, "项目").FontSize(12).FontWeight(600).LineHeight(1.5).TextColor(c.Theme().TextMuted).Grow(1)
+		navigationIconAction(c, "add-project", "Add project", "plus").Tooltip("添加项目").Disabled(p.busy).Menu(func(m *ui.Menu) {
+			if m.Item("选择文件夹…").Disabled(p.window == nil || p.busy || p.workspaces.loading).Chosen() {
+				p.pickWorkspaceFolder(p.startWorkspaceTaskInProject)
 			}
 			if m.Item("Git 仓库…").Disabled(p.api().DeveloperWorkspaces() == nil || p.busy).Chosen() {
 				p.importWorkspaceDeveloperRepository()

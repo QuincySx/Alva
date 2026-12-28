@@ -11,6 +11,7 @@ import (
 	view "github.com/QuincySx/Alva/apps/ui/chat"
 	"github.com/QuincySx/Alva/apps/ui/kit"
 	kitblocks "github.com/QuincySx/Alva/apps/ui/kit/blocks"
+	"github.com/QuincySx/Alva/apps/ui/kit/icon"
 	"github.com/QuincySx/Alva/apps/ui/kit/theme"
 	"github.com/QuincySx/Alva/integration/engine"
 	"github.com/egoist/mygo/ui"
@@ -221,7 +222,6 @@ func (p *NativePage) waitingCardRow() int {
 // waiting card without changing which requests are pending.
 func (p *NativePage) jumpToInteraction() {
 	p.leaveSubagent()
-	p.trace.active = false
 	if p.pane != "" {
 		p.setPane("")
 	}
@@ -384,22 +384,28 @@ func (p *NativePage) buildWorkspaceInteractionCard(c *ui.Context, row view.Messa
 		}
 		key := item.Key()
 		busy := p.interactionBusy(item)
-		palette := theme.Of(c)
-		popup := palette.Popup
-		cardBorder := c.Theme().Border
-		ui.Column(c).Label("Interaction card " + row.ID).FillWidth().MinWidth(0).Padding(14, 16).Gap(10).Radius(theme.RadiusCard).
-			Background(c.Theme().Surface).
-			Shadow(popup.X, popup.Y, popup.Blur, popup.Spread, theme.UI(popup.Color)).
-			DrawOver(func(painter *ui.Painter, bounds ui.Rect) {
-				painter.Stroke(bounds, cardBorder, theme.RadiusCard, 1)
-			}).Children(func() {
+		kitblocks.DecisionPanel(c, "decision").Label("Interaction card " + row.ID).Children(func() {
 			icon, title := "shield-check", "需要你的允许"
 			if v.Kind == product.InteractionKindQuestion {
 				icon, title = "circle-question-mark", "需要你的回答"
 			}
-			ui.Row(c).FillWidth().Height(28).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Icon(c, workspaceIcon(icon)).Label("Interaction icon "+row.ID).Size(16, 16).Shrink(0).TextColor(c.Theme().Accent)
-				ui.Text(c, title).FontSize(workspaceFontBody).FontWeight(600).LineHeight(1.5).MinWidth(0).SingleLine()
+			ui.Row(c).FillWidth().Height(20).Gap(6).AlignItems(ui.Center).Children(func() {
+				ui.Icon(c, workspaceIcon(icon)).Label("Interaction icon "+row.ID).Size(15, 15).Shrink(0).TextColor(c.Theme().Accent)
+				ui.Text(c, title).FontSize(workspaceFontBody).TextColor(c.Theme().Accent).LineHeight(1.5).MinWidth(0).SingleLine()
+				if v.Kind == product.InteractionKindQuestion {
+					if len(v.Questions) == 1 {
+						q := v.Questions[0]
+						if q.Header != "" {
+							ui.Text(c, "·").TextColor(c.Theme().TextMuted)
+							ui.Text(c, q.Header).FontSize(workspaceFontBody).TextColor(c.Theme().TextMuted).SingleLine().MinWidth(0).Shrink(1).Tooltip(q.Header)
+						}
+						if q.Multiple {
+							ui.Box(c).Grow(1)
+							n := len(p.interactionDraft(item).choices[q.ID])
+							ui.Text(c, fmt.Sprintf("已选 %d / %d", n, len(q.Options))).FontSize(workspaceFontCaption).TextColor(c.Theme().TextMuted).SingleLine().Shrink(0)
+						}
+					}
+				}
 			})
 			if v.Kind == product.InteractionKindQuestion {
 				p.buildInteractionQuestion(c, row.ID, item, v, busy)
@@ -417,37 +423,33 @@ func (p *NativePage) buildWorkspaceInteractionCard(c *ui.Context, row view.Messa
 }
 
 func (p *NativePage) buildInteractionPermission(c *ui.Context, rowID string, item product.Interaction, v product.InteractionView, busy bool) {
-	ui.Text(c, interactionActivity(v)).FontSize(workspaceFontBody).LineHeight(1.5).TextColor(c.Theme().Text)
+	ui.Text(c, interactionActivity(v)).FontSize(15).FontWeight(theme.FontWeightStrong).LineHeight(1.5).Wrap()
+	cards := p.syncInteractionCards()
+	expanded := cards.expandedDetails[rowID]
+	longDetail := strings.Count(v.Detail, "\n") >= 4 || len(v.Detail) > 220
 	if v.Detail != "" {
-		cards := p.syncInteractionCards()
-		if cards.expandedDetails == nil {
-			cards.expandedDetails = map[string]bool{}
-		}
-		expanded := cards.expandedDetails[rowID]
-		longDetail := strings.Count(v.Detail, "\n") >= 4 || len(v.Detail) > 220
-		detailBorder := c.Theme().Border.Alpha(.5)
-		ui.Column(c).FillWidth().MinWidth(0).Padding(8, 10).Radius(8).Background(workspacePalette(c).subtle).
-			DrawOver(func(painter *ui.Painter, bounds ui.Rect) {
-				painter.Stroke(bounds, detailBorder, 8, 1)
-			}).Children(func() {
+		ui.Column(c).FillWidth().MinWidth(0).Padding(10, 12).Radius(theme.RadiusCtrl).Background(workspacePalette(c).subtle).Children(func() {
 			detail := ui.Text(c, v.Detail).Font(workspaceCodeFont).FontSize(13).LineHeight(1.5).TextColor(c.Theme().Text).Wrap()
 			if longDetail && !expanded {
 				detail.MaxLines(4)
 			}
 		})
+	}
+	ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Justify(ui.End).Wrap().Children(func() {
 		if longDetail {
-			toggleLabel := "展开完整内容"
+			toggleLabel, glyph := "展开完整内容", icon.ChevronDown
 			if expanded {
-				toggleLabel = "收起"
+				toggleLabel, glyph = "收起", icon.ChevronUp
 			}
-			workspaceControlButton(c, "interaction-detail-toggle", toggleLabel, "ghost").Height(24).
-				Label("Toggle approval detail " + rowID).OnClick(func() {
+			kit.Button(c, toggleLabel, kit.ButtonProps{Key: "interaction-detail-toggle", Icon: glyph, Kind: kit.Ghost}).
+				Label("Toggle approval detail " + rowID).Expanded(expanded).OnClick(func() {
+				if cards.expandedDetails == nil {
+					cards.expandedDetails = make(map[string]bool)
+				}
 				cards.expandedDetails[rowID] = !expanded
 			})
+			ui.Spacer(c)
 		}
-	}
-	ui.Row(c).FillWidth().Gap(8).Justify(ui.End).Wrap().Children(func() {
-
 		p.workspaceControlAction(c, "interaction-deny", "拒绝", "", "ghost", busy, func() {
 			p.respondInteractionCard(rowID, item, product.InteractionResponse{Allow: false})
 		})
@@ -490,15 +492,16 @@ func (d *workspaceInteractionDraft) response(v product.InteractionView) (product
 
 func (p *NativePage) buildInteractionQuestion(c *ui.Context, rowID string, item product.Interaction, v product.InteractionView, busy bool) {
 	draft := p.interactionDraft(item)
+	var inlineAnswer func()
 	for _, question := range v.Questions {
 		q := question
 		ui.Column(c.Key("interaction-question-" + q.ID)).FillWidth().Gap(6).Children(func() {
-			if q.Header != "" {
+			if len(v.Questions) > 1 && q.Header != "" {
 				ui.Text(c, q.Header).FontSize(workspaceFontBody).FontWeight(600).LineHeight(1.5)
 			}
-			ui.Text(c, q.Text).FontSize(workspaceFontBody).LineHeight(1.5)
+			ui.Text(c, q.Text).FontSize(15).FontWeight(theme.FontWeightStrong).LineHeight(1.5).Wrap()
 			if len(q.Options) > 0 {
-				ui.Column(c).FillWidth().Gap(6).Children(func() {
+				ui.Column(c).FillWidth().Gap(1).Children(func() {
 					for i, option := range q.Options {
 						index := i
 						chosen := false
@@ -506,13 +509,8 @@ func (p *NativePage) buildInteractionQuestion(c *ui.Context, rowID string, item 
 							chosen = chosen || value == index
 						}
 						kitblocks.QuestionOption(c, kitblocks.OptionView{
-							Label:    option,
-							Selected: chosen,
-							Disabled: busy,
-							Multi:    q.Multiple,
-						}, func() {
-							draft.choose(q, index)
-						}, "interaction-choice-"+strconv.Itoa(i))
+							Label: option, Selected: chosen, Disabled: busy, Multi: q.Multiple,
+						}, func() { draft.choose(q, index) }, "interaction-choice-"+strconv.Itoa(index))
 					}
 				})
 			}
@@ -526,23 +524,41 @@ func (p *NativePage) buildInteractionQuestion(c *ui.Context, rowID string, item 
 					label = "回答"
 				}
 				text := draft.text[q.ID]
-				// Typing an answer of one's own replaces a chosen option.
-				input := workspaceControlInput(c, "interaction-answer", text).Label(label + " · " + rowID).Disabled(busy).OnChange(func() {
-					if strings.TrimSpace(*text) != "" {
-						delete(draft.choices, q.ID)
+				answerField := func() {
+					input := workspaceControlInput(c, "interaction-answer", text).Label(label+" · "+rowID).MinWidth(0).Padding(0, 10).Disabled(busy).OnChange(func() {
+						if strings.TrimSpace(*text) != "" {
+							delete(draft.choices, q.ID)
+						}
+					})
+					if len(q.Options) > 0 {
+						input.Placeholder("或输入自定义回答")
+						kit.Tooltip(c, input, "输入自定义回答会清除已选项，再次选择会清除输入。")
 					}
-				})
-				if q.Secret {
-					input.Password()
+					if q.Secret {
+						input.Password()
+					}
+					if len(v.Questions) == 1 && len(q.Options) > 0 {
+						input.Grow(1)
+					} else {
+						input.FillWidth()
+					}
+				}
+				if len(v.Questions) == 1 && len(q.Options) > 0 {
+					inlineAnswer = answerField
+				} else {
+					answerField()
 				}
 			}
 		})
 	}
 	response, ready := draft.response(v)
-	ui.Row(c).Gap(8).Children(func() {
+	ui.Row(c).FillWidth().Gap(8).Justify(ui.End).AlignItems(ui.Center).Children(func() {
+		if inlineAnswer != nil {
+			inlineAnswer()
+		}
 		p.workspaceControlAction(c, "interaction-submit", "提交回答", "", "primary", busy, func() {
 			p.respondInteractionCard(rowID, item, response)
-		}, !ready)
+		}, !ready).Shrink(0)
 		if item.CanSkip {
 			p.workspaceControlAction(c, "interaction-skip", "跳过", "", "secondary", busy, func() {
 				p.respondInteractionCard(rowID, item, product.InteractionResponse{})
@@ -706,7 +722,7 @@ func (p *NativePage) buildPinnedRequests(c *ui.Context) bool {
 	_, h := c.Size()
 	rows := p.interactionCards.rows
 	ui.Scroll(c.Key("pinned-approval-" + p.transcriptRows[rows[0]].ID)).Label("Pending approval").FocusRing(false).FillWidth().MaxHeight(max(180, h*.46)).Shrink(0).Children(func() {
-		ui.Column(c).FillWidth().Padding(2, 4, 6, 4).Gap(8).Children(func() {
+		ui.Column(c).FillWidth().Padding(2, 0, 6, 0).Gap(12).Children(func() {
 			for _, i := range rows {
 				row := p.transcriptRows[i]
 				p.buildWorkspaceInteractionCard(c, row, p.transcriptBlocks[row.ID])

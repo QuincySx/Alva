@@ -45,6 +45,7 @@ func newTraceSeed(t *testing.T) *traceSeed {
 func newTraceSeedWith(t *testing.T, gate *gatedTraceInspector) *traceSeed {
 	t.Helper()
 	service, _ := fixture(t)
+	enableTraceResources(t, service)
 	real, err := alva.NewRepositoryInspector(service.Repository)
 	if err != nil {
 		t.Fatal(err)
@@ -163,10 +164,31 @@ func (s *traceSeed) page(t *testing.T) (*NativePage, *ui.Tester) {
 	return p, tester
 }
 
+func enableTraceResources(t *testing.T, service *product.HubService) {
+	t.Helper()
+	if service.WorkspaceViews != nil {
+		return
+	}
+	views, err := product.NewWorkspaceViewsService(service.Store.(hub.WorkspaceViewStore))
+	if err != nil {
+		t.Fatal(err)
+	}
+	service.WorkspaceViews = views
+	t.Cleanup(func() { _ = views.Close(context.Background()) })
+}
+
 func openTraceView(t *testing.T, tester *ui.Tester, p *NativePage) {
 	t.Helper()
-	connectionClick(t, tester, "Show execution trace")
-	waitTranscript(t, tester, func() bool { return p.trace.window != nil && !p.trace.loading })
+	enableTraceResources(t, p.Service)
+	if !p.workspaceResourcesVisible() {
+		connectionClick(t, tester, "Open resource workspace")
+	}
+	waitTranscript(t, tester, func() bool { s := p.workspaceResourceSession(); return s != nil && s.loaded })
+	connectionClick(t, tester, "Open resource tab")
+	if err := tester.ChooseMenuItem("轨迹"); err != nil {
+		t.Fatal(err)
+	}
+	settleResource(t, p, tester, func() bool { return p.trace.active && p.trace.window != nil && !p.trace.loading })
 	tester.Frame()
 }
 
@@ -199,8 +221,8 @@ func TestWorkspaceTraceSwitchKeepsEachViewScrollPosition(t *testing.T) {
 	chatFirst, _ := p.chat.VisibleRows()
 	chatAnchor := p.model.Messages[chatFirst].ID
 	openTraceView(t, tester, p)
-	if _, ok := tester.Find("Message history"); ok {
-		t.Fatal("conversation list is still rendered in the trace view")
+	if _, ok := tester.Find("Conversation transcript"); !ok {
+		t.Fatal("trace hid the conversation")
 	}
 	wheelTrace(t, tester, -120, func() bool {
 		first, last := p.trace.list.Visible()
@@ -208,12 +230,12 @@ func TestWorkspaceTraceSwitchKeepsEachViewScrollPosition(t *testing.T) {
 	})
 	traceFirst, _ := p.trace.list.Visible()
 	traceAnchor := p.trace.steps[traceFirst].ID
-	connectionClick(t, tester, "Show conversation")
+	connectionClick(t, tester, "Collapse resource workspace")
 	tester.Frame()
 	if first, last := p.chat.VisibleRows(); last < first || p.model.Messages[first].ID != chatAnchor {
 		t.Fatal("returning to the conversation lost its scroll position", chatAnchor, first)
 	}
-	connectionClick(t, tester, "Show execution trace")
+	connectionClick(t, tester, "Open resource workspace")
 	tester.Frame()
 	if first, last := p.trace.list.Visible(); last < first || p.trace.steps[first].ID != traceAnchor || p.trace.loading {
 		t.Fatal("returning to the trace lost its scroll position or reloaded", traceAnchor, first)
@@ -227,7 +249,7 @@ func TestWorkspaceTraceLoadingEarlierKeepsVisibleRows(t *testing.T) {
 	}
 	p, tester := seed.page(t)
 	openTraceView(t, tester, p)
-	if !p.trace.window.MoreBefore() || !tester.HasText("点击加载更早的历史") {
+	if !p.trace.window.MoreBefore() || !tester.HasText("加载更早记录") {
 		t.Fatal("long trace does not offer earlier history")
 	}
 	loaded := len(p.trace.steps)
@@ -280,7 +302,7 @@ func TestWorkspaceTraceSelectedStepShowsDetailTabs(t *testing.T) {
 	}
 	connectionClick(t, tester, "Trace step "+model.ID)
 	settleTrace(t, tester, p)
-	if !tester.HasText("第 2 轮 · 第 2 步") || !tester.HasText("输入 102 · 输出 9") || !tester.HasText("（近似：记录提交时间）") {
+	if !tester.HasText("第 2 轮 · 第 2 步") || !tester.HasText("输入 102 · 输出 9") || tester.HasText("（近似：记录提交时间）") {
 		t.Fatal("model step overview lacks its title, token usage or approximate times", tester.Texts())
 	}
 	// The trace Turn equals the conversation's block Turn for the same tool.
@@ -294,6 +316,7 @@ func TestWorkspaceTraceSelectedStepShowsDetailTabs(t *testing.T) {
 	if !tester.HasText("第 2 轮 · 第 3 步") || !tester.HasText("read_file") || !strings.Contains(strings.Join(tester.Texts(), "\n"), "file-2-0.go") {
 		t.Fatal("tool step overview", tester.Texts())
 	}
+	saveChatScreenshot(t, tester, "trace-step-light.png")
 	connectionClick(t, tester, "Trace detail 预览")
 	tester.Frame()
 	if !strings.Contains(strings.Join(tester.Texts(), "\n"), "长结果 long result") || !tester.HasText("结果") {
@@ -391,6 +414,7 @@ func (traceViewForeignRuntime) Execute(context.Context, engine.Request, func(eng
 
 func TestWorkspaceTraceUnsupportedEngineExplains(t *testing.T) {
 	service, _ := fixture(t)
+	enableTraceResources(t, service)
 	if err := service.Runtime.RegisterDescriptor("foreign", engine.Descriptor{Runtime: traceViewForeignRuntime{}, Config: engine.ConfigSurface{ProviderProtocol: "native"}}); err != nil {
 		t.Fatal(err)
 	}
@@ -453,10 +477,13 @@ func TestWorkspaceTraceSearchJumpAndTimelineClick(t *testing.T) {
 			target = bar
 		}
 	}
+	// The click can page in new steps in start-time order. The same row
+	// need not have the same index after the read completes.
+	expectedID := p.trace.steps[target.Step].ID
 	tester.ClickAt(area.X+(target.X0+target.X1)/2*area.W+1, area.Y+area.H/6)
 	settleTrace(t, tester, p)
-	if selected, ok := p.traceSelectedStep(); !ok || selected.ID != p.trace.steps[target.Step].ID {
-		t.Fatal("timeline click did not select the bar's step", selected.ID, p.trace.steps[target.Step].ID)
+	if selected, ok := p.traceSelectedStep(); !ok || selected.ID != expectedID {
+		t.Fatal("timeline click did not select the bar's step", selected.ID, expectedID)
 	}
 	for _, scale := range []string{"轮次", "调用", "子调用", "时长"} {
 		connectionClick(t, tester, "Trace scale "+scale)
@@ -752,7 +779,7 @@ func TestWorkspaceTracePageErrorBacksOff(t *testing.T) {
 	}
 }
 
-func TestConversationExecutionProcessOpensSameTraceAsHeader(t *testing.T) {
+func TestWorkspaceTracePanelPreservesCurrentPane(t *testing.T) {
 	seed := newTraceSeed(t)
 	seed.turn(t, 1, "", false)
 	p, tester := seed.page(t)
@@ -760,23 +787,24 @@ func TestConversationExecutionProcessOpensSameTraceAsHeader(t *testing.T) {
 	for _, origin := range []string{"", "routing"} {
 		p.setPane(origin)
 		tester.Frame()
-		if err := workspaceTestMenu(tester, "执行过程"); err != nil {
-			t.Fatal(err)
-		}
+		openTraceView(t, tester, p)
+		tester.Frame()
 		settleTrace(t, tester, p)
-		if _, ok := tester.Find("Execution trace"); !ok || p.pane != "" || !p.trace.active || p.model.Draft != "保留草稿" {
+		if _, ok := tester.Find("Execution trace"); !ok || p.pane != origin || !p.trace.active || p.model.Draft != "保留草稿" {
 			t.Fatal("menu did not show this session's trace", origin, p.pane)
 		}
 		if _, ok := tester.Find("Trace timeline"); ok || tester.HasText("记录原文") {
 			t.Fatal("diagnostics are open by default")
 		}
 		keep := p.trace.window
-		connectionClick(t, tester, "Show conversation")
-		connectionClick(t, tester, "Show execution trace")
+		connectionClick(t, tester, "Collapse resource workspace")
+		connectionClick(t, tester, "Open resource workspace")
 		if p.trace.window != keep {
-			t.Fatal("header and menu opened different traces")
+			t.Fatal("reopening the resource workspace lost the trace")
 		}
 	}
+	p.setPane("")
+	tester.Frame()
 	saveChatScreenshot(t, tester, "execution-steps-light.png")
 	tester.SetDark(true)
 	tester.Frame()
@@ -794,5 +822,107 @@ func TestTracePresentationDistinguishesToolOnlyModelCallAndSubmillisecondTool(t 
 	}
 	if got := traceDuration(175 * time.Microsecond); got != "175 µs" {
 		t.Fatal("lost measured tool duration", got)
+	}
+}
+
+func TestWorkspaceTraceResourceNarrowAndRestore(t *testing.T) {
+	seed := newTraceSeed(t)
+	seed.turn(t, 1, "", false)
+	p, tester := seed.page(t)
+	tester.SetSize(960, 680)
+	tester.Frame()
+	p.model.Draft = "草稿保持可编辑"
+	if _, found := tester.Find("Middle window view"); found {
+		t.Fatal("conversation header still contains the trace switch")
+	}
+	openTraceView(t, tester, p)
+	connectionClick(t, tester, "Trace step model/plan-1")
+	settleTrace(t, tester, p)
+	selected := p.trace.selected
+	steps, found := tester.Find("Trace steps")
+	detail, detailFound := tester.Find("Trace step detail")
+	composer, composerFound := tester.Find("Workspace composer region")
+	if !found || !detailFound || !composerFound || steps.W < 240 || steps.Y+steps.H > detail.Y || steps.X < composer.X+composer.W || detail.H < 140 || p.model.Draft != "草稿保持可编辑" {
+		t.Fatal("narrow trace must stack list and details alongside the composer", steps, detail, composer)
+	}
+	step, ok := p.traceSelectedStep()
+	if !ok || !step.Approximate {
+		t.Fatal("expected a step with estimated timing")
+	}
+	for _, field := range []struct{ label, short, full string }{
+		{"开始", step.Start.Local().Format("15:04:05.000"), traceClock(step.Start)},
+		{"结束", step.End.Local().Format("15:04:05.000"), traceClock(step.End)},
+		{"耗时", traceDuration(step.Duration()), traceDuration(step.Duration())},
+	} {
+		row, ok := tester.Access("Trace field " + field.label)
+		if !ok || !tester.HasText("约 "+field.short) || row.Description != field.full+"（根据记录提交时间估算）" {
+			t.Fatalf("%s lost its short estimate or complete timestamp: %+v", field.label, row)
+		}
+	}
+	saveChatScreenshot(t, tester, "trace-narrow-light.png")
+	tester.SetDark(true)
+	tester.Frame()
+	saveChatScreenshot(t, tester, "trace-narrow-dark.png")
+	p.observeWorkspaceResources()
+	s := p.workspaceResourceSession()
+	settleResource(t, p, tester, func() bool { return !s.saving && s.changed == s.saved })
+	restored, other := seed.page(t)
+	settleResource(t, restored, other, func() bool {
+		return restored.trace.active && !restored.trace.loading && restored.trace.selected == selected
+	})
+	if _, found := other.Find("Conversation transcript"); !found {
+		t.Fatal("restoring a trace hid the chat")
+	}
+	connectionClick(t, other, "Close resource 轨迹")
+	if restored.trace.active || restored.trace.window != nil || restored.workspaceActiveResource() != nil {
+		t.Fatal("closing the tab retained a live trace")
+	}
+}
+
+func TestWorkspaceTraceClaudeCodeHistory(t *testing.T) {
+	ctx := t.Context()
+	seed := newTraceSeed(t)
+	route := seed.service.DefaultTarget
+	route.EngineID = "claude"
+	branch, err := seed.service.Store.Switch(ctx, seed.session.ID, route, "Claude Code")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := seed.service.Store.BindNative(ctx, seed.session.ID, branch.ID, "claude-history"); err != nil {
+		t.Fatal(err)
+	}
+	claim, err := seed.service.Store.BeginTurn(ctx, seed.session.ID, "读取 README")
+	if err != nil {
+		t.Fatal(err)
+	}
+	display := &engine.ToolDisplay{Kind: engine.ToolRead, Path: "README.md"}
+	for _, ev := range []engine.Event{
+		{Kind: engine.SessionStarted, SessionID: "claude-history"},
+		{Kind: engine.ToolStart, ID: "toolu_1", Name: "Read", Input: json.RawMessage(`{"file_path":"README.md"}`), Display: display},
+		{Kind: engine.ToolEnd, ID: "toolu_1", Name: "Read", Text: "读取完成", Display: display},
+		{Kind: engine.Message, ID: "response", Text: "已核对项目说明。"},
+		{Kind: engine.Completed, Outcome: engine.Succeeded, Usage: &engine.Usage{InputTokens: 421, OutputTokens: 36}},
+	} {
+		seed.record(t, claim.Attempt.ID, ev)
+	}
+	if err := seed.service.Store.FinishTurn(ctx, claim.Turn.ID, engine.Succeeded); err != nil {
+		t.Fatal(err)
+	}
+	p, tester := seed.page(t)
+	openTraceView(t, tester, p)
+	if !p.trace.window.External() || len(p.trace.steps) != 4 || p.trace.steps[1].Kind != product.TraceStepExecutor || p.trace.steps[2].Name != "读取 README.md" || p.trace.steps[3].Kind != product.TraceStepEvent {
+		t.Fatal(p.trace.steps, p.trace.problem)
+	}
+	connectionClick(t, tester, "Trace step "+p.trace.steps[1].ID)
+	settleTrace(t, tester, p)
+	if !tester.HasText("输入 421 · 输出 36") || tester.HasText("Trace detail 请求") {
+		t.Fatal(tester.Texts())
+	}
+	connectionClick(t, tester, "Trace step "+p.trace.steps[2].ID)
+	settleTrace(t, tester, p)
+	connectionClick(t, tester, "Trace detail 预览")
+	settleTrace(t, tester, p)
+	if !tester.HasText("读取完成") || !strings.Contains(strings.Join(tester.Texts(), " "), "file_path") {
+		t.Fatal(tester.Texts())
 	}
 }

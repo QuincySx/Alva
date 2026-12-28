@@ -242,10 +242,11 @@ func (p *NativePage) inspectActivityAgent(observed product.Subagent, epoch uint6
 				break
 			}
 		}
-		owner.showWorkspaceSubagent(row)
 		if trace {
-			owner.showSubagentTrace()
+			owner.revealTrace(fresh, 0, product.TraceHint{}, false)
+			return
 		}
+		owner.showWorkspaceSubagent(row)
 		return
 	}
 }

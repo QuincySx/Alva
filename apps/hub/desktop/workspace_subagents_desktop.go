@@ -14,14 +14,6 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// workspaceSubagentReturn is what the main column showed before a sub-agent
-// view: the conversation (trace false) or a trace kept as it was.
-type workspaceSubagentReturn struct {
-	trace  bool
-	frame  workspaceTraceFrame
-	frames []workspaceTraceFrame
-}
-
 // workspaceSubagentsState is confined to the UI thread like NativePage.
 type workspaceSubagentsState struct {
 	session string
@@ -38,9 +30,7 @@ type workspaceSubagentsState struct {
 	// its last known value, kept if the row leaves the panel.
 	view string
 	row  product.Subagent
-	from workspaceSubagentReturn
-	// trace says the view shows the child's trace instead of its
-	// conversation; each entry starts on the conversation.
+	// trace records a request made before the child has been located.
 	trace bool
 	// conversations are the children's conversations kept for this session
 	// (at most subagentConversationsKept), so a return restores each one's
@@ -52,9 +42,6 @@ type workspaceSubagentsState struct {
 // resetSubagents forgets the previous session's panel; a sub-agent view that
 // replaced the conversation gives the conversation back.
 func (p *NativePage) resetSubagents() {
-	if p.subagents.view != "" && !p.subagents.from.trace {
-		p.trace.active = false
-	}
 	p.subagents = workspaceSubagentsState{}
 }
 
@@ -135,7 +122,7 @@ func (p *NativePage) subagentBranch(row product.Subagent) string {
 
 // enterSubagent shows one sub-agent in the main column: its conversation
 // (kept per child, so a return lands where it was left), which follows new
-// records while the child runs; 轨迹 shows its typed child trace instead.
+// records while the child runs; the resource pane can show its trace alongside.
 // The previous view is kept for the return; nothing is started or stopped.
 func (p *NativePage) enterSubagent(key string) {
 	row, ok := p.subagentPanel().Find(key)
@@ -146,44 +133,13 @@ func (p *NativePage) enterSubagent(key string) {
 }
 
 func (p *NativePage) showWorkspaceSubagent(row product.Subagent) {
-	if p.subagents.view == "" {
-		from := workspaceSubagentReturn{trace: p.trace.active}
-		if from.trace {
-			from.frame = workspaceTraceFrame{target: p.trace.target, window: p.trace.window, selected: p.trace.selected}
-			from.frames = p.trace.frames
-		}
-		p.subagents.from = from
-	}
 	p.subagents.view, p.subagents.row, p.subagents.trace = row.Key, row, false
-	// The conversation is shown; a parent trace kept for the return stops following.
-	p.trace.active = false
 	p.showSubagentConversationOf(row)
 }
 
-// leaveSubagent returns to what the main column showed before, as it was:
-// the conversation keeps its own scroll position, a trace its window.
+// The side panel owns its trace independently of the conversation.
 func (p *NativePage) leaveSubagent() {
-	if p.subagents.view == "" {
-		return
-	}
-	from := p.subagents.from
-	p.subagents.view, p.subagents.row, p.subagents.from, p.subagents.trace = "", product.Subagent{}, workspaceSubagentReturn{}, false
-	if !from.trace || from.frame.target.SessionID != p.selected {
-		p.resetTrace()
-		p.trace.active = false
-		return
-	}
-	p.trace.active = true
-	p.trace.epoch++
-	p.trace.loading, p.trace.problem, p.trace.pageFailed = false, "", false
-	p.trace.target, p.trace.window, p.trace.frames = from.frame.target, from.frame.window, from.frames
-	p.clearTraceSearch()
-	p.refreshTraceSteps()
-	p.clearTraceSelection()
-	if from.frame.selected != "" {
-		p.selectTraceStep(from.frame.selected)
-		p.revealTraceStep(from.frame.selected)
-	}
+	p.subagents.view, p.subagents.row, p.subagents.trace = "", product.Subagent{}, false
 }
 
 // stopSubagent asks the product to stop exactly this child and keeps the row
@@ -228,7 +184,6 @@ func (p *NativePage) jumpToSubagentRequest(row product.Subagent) {
 		return
 	}
 	p.leaveSubagent()
-	p.trace.active = false
 	if p.pane != "" {
 		p.setPane("")
 	}
@@ -414,9 +369,7 @@ func (p *NativePage) buildSubagentActions(c *ui.Context, row product.Subagent, p
 	}
 }
 
-// buildSubagentView is the main column while a sub-agent is shown: its status
-// bar with 对话/轨迹, stop and return; the child's read-only conversation or
-// trace; then the bar to switch sub-agents.
+// The child conversation remains visible when the trace tab opens.
 func (p *NativePage) buildSubagentView(c *ui.Context) {
 	row := p.subagents.row
 	now := time.Now()
@@ -438,8 +391,7 @@ func (p *NativePage) buildSubagentView(c *ui.Context) {
 			kit.Text(c, status, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, SingleLine: true, Key: "view-status"})
 		})
 		if !unsupported {
-			buildWorkspaceViewSegments(c, workspaceViewSegments{key: "subagent-view-switch-mode", label: "Sub-agent view mode", conversationLabel: "Show sub-agent conversation", traceLabel: "Show sub-agent trace",
-				conversation: !p.subagents.trace, trace: p.subagents.trace, onConversation: p.showSubagentConversation, onTrace: p.showSubagentTrace})
+			kit.IconButton(c, icon.Activity, "Show sub-agent trace", kit.IconButtonProps{Key: "view-trace", Tooltip: "在资料栏查看子会话轨迹", OnClick: p.showSubagentTrace})
 		}
 		p.buildSubagentActions(c, row, "view")
 		kit.Button(c, "返回主会话", kit.ButtonProps{Kind: kit.Ghost, Icon: icon.ChevronLeft, Key: "view-back", OnClick: p.leaveSubagent})
@@ -449,8 +401,6 @@ func (p *NativePage) buildSubagentView(c *ui.Context) {
 		ui.Column(c.Key("subagent-view-unsupported")).Label("Sub-agent records unavailable").Grow(1).MinHeight(0).FillWidth().Padding(24, 0).Children(func() {
 			kit.Text(c, "该引擎未提供子会话记录", kit.TextProps{Tone: kit.ToneSecondary, Key: "unsupported"})
 		})
-	case p.subagents.trace:
-		ui.Column(c.Key("subagent-view-trace")).Grow(1).MinHeight(0).FillWidth().Children(func() { p.buildWorkspaceTrace(c) })
 	default:
 		p.buildSubagentConversation(c, conversation)
 	}

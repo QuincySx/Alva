@@ -82,11 +82,11 @@ func TestWorkspaceWelcomeUsesCanonicalHeadingGhostAndInsets(t *testing.T) {
 				message, messageOK := tester.Find("Message")
 				add, addOK := tester.Find("Add attachments")
 				near := func(a, b float32) bool { return math.Abs(float64(a-b)) < .5 }
-				if !headingOK || !composerOK || !messageOK || !addOK || !near(heading.H, 27) || composer.W > 640.5 {
-					t.Fatal("compact welcome heading or editor geometry changed", heading, composer)
+				if !headingOK || !composerOK || !messageOK || !addOK || !near(heading.H, 34) || composer.W > 640.5 {
+					t.Fatal("centered welcome heading or editor geometry changed", heading, composer)
 				}
-				if !near(composer.Y-heading.Y-heading.H, 10) {
-					t.Fatal("compact welcome gap changed", heading, composer)
+				if !near(composer.Y-heading.Y-heading.H, 16) {
+					t.Fatal("centered welcome gap changed", heading, composer)
 				}
 				if message.X-composer.X < 10 || message.Y-composer.Y < 10 || composer.Y+composer.H-add.Y-add.H < 6 {
 					t.Fatal("inside border consumed the composer content inset", composer, message, add)
@@ -184,7 +184,7 @@ func TestWorkspaceSidebarKeepsGeometryAndFooter(t *testing.T) {
 		header, headerOK := tester.Find("Workspace header")
 		composer, composerOK := tester.Find("Task composer")
 		if !headerOK || header.X != workspaceWindowInset+workspaceSidebarWidth+workspaceRegionGap || header.Y != workspaceHeaderInset || header.H != 36 || !composerOK || composer.H > 128 || composer.W > 760 || composer.X < sidebar.X+sidebar.W+workspaceRegionGap+24 || composer.X+composer.W > float32(size.width)-workspaceWindowInset {
-			t.Fatalf("compact welcome escaped its content area: header=%+v composer=%+v", header, composer)
+			t.Fatalf("centered welcome escaped its content area: header=%+v composer=%+v", header, composer)
 		}
 		t.Logf("%dx%d: header=%+v composer=%+v", size.width, size.height, header, composer)
 		for _, label := range []string{"Message", "Add attachments", "Permission policy", "Agent and model", "Send"} {
@@ -216,8 +216,8 @@ func TestWorkspaceFormalShellAndWelcomeBrandMatchSavedNativeLayout(t *testing.T)
 		if !mainOK || !sidebarOK || main != (ui.Rect{X: mainX, Y: workspaceTitleBarHeight, W: 1440 - mainX - workspaceWindowInset, H: 960 - workspaceTitleBarHeight - workspaceWindowInset}) || sidebar != (ui.Rect{X: workspaceWindowInset, Y: workspaceTitleBarHeight, W: 220, H: 960 - workspaceTitleBarHeight - workspaceWindowInset}) {
 			t.Fatal("formal outer padding/gap and fill surface changed", main, sidebar)
 		}
-		if math.Abs(float64(heading.X-composer.X)) > .5 || math.Abs(float64(composer.Y-heading.Y-heading.H-10)) > .5 {
-			t.Fatal("compact welcome title should align cleanly above the editor", heading, composer)
+		if math.Abs(float64(heading.X+heading.W/2-composer.X-composer.W/2)) > .5 || math.Abs(float64(composer.Y-heading.Y-heading.H-16)) > .5 {
+			t.Fatal("centered welcome title should align cleanly above the editor", heading, composer)
 		}
 		ear, _ := tester.Find("Workspace ear")
 		pixels := tester.Image()
@@ -250,14 +250,14 @@ func TestWorkspaceHeaderMenuUsesSupportedDestinations(t *testing.T) {
 		t.Fatal(err)
 	}
 	items := tester.Menu()
-	for _, label := range []string{"对话", "等待中的任务", "执行过程", "路由与故障切换", "交接记录", "媒体资料", "协作", "自动化", "最新消息"} {
+	for _, label := range []string{"等待中的任务", "路由与故障切换", "交接记录", "媒体资料", "交接给智能体", "最新消息"} {
 		if !slices.Contains(items, label) {
 			t.Fatalf("missing real destination %q in %q", label, items)
 		}
 	}
-	for _, label := range []string{"Inspector", "会话设置", "应用设置", "项目技能", "伙伴与群聊", "模型与连接", "新窗口", "开发者", "Git 改动", "关闭当前标签"} {
+	for _, label := range []string{"对话", "执行过程", "协作", "自动化", "Inspector", "会话设置", "应用设置", "项目技能", "伙伴与群聊", "模型与连接", "新窗口", "开发者", "Git 改动", "关闭当前标签"} {
 		if slices.Contains(items, label) {
-			t.Fatalf("unsupported destination %q pretends to work", label)
+			t.Fatalf("redundant or unsupported destination %q should not be in more menu", label)
 		}
 	}
 	if err := tester.ChooseMenuItem("交接记录"); err != nil {
@@ -340,13 +340,21 @@ func TestSessionPaneBackReturnsToItsConversationOrTrace(t *testing.T) {
 			for _, trace := range []bool{false, true} {
 				back := "返回对话"
 				if trace {
-					connectionClick(t, tester, "Show execution trace")
+					openTraceView(t, tester, p)
 					settleTrace(t, tester, p)
-					back = "返回轨迹"
 				}
 				window, selectedStep := p.trace.window, p.trace.selected
-				if err := workspaceTestMenu(tester, pane.menu); err != nil {
-					t.Fatal(err)
+				switch pane.id {
+				case "team":
+					p.openTeam()
+					tester.Frame()
+				case "automations":
+					p.openAutomations()
+					tester.Frame()
+				default:
+					if err := workspaceTestMenu(tester, pane.menu); err != nil {
+						t.Fatal(err)
+					}
 				}
 				settlePage(t, tester, p)
 				if _, found := tester.Find(back); !found || p.pane != pane.id {

@@ -55,14 +55,14 @@ func TestWorkspaceProcessPreservesRequiredMessageBoundaries(t *testing.T) {
 		}
 	}
 }
-func TestWorkspaceProcessFourLayersRetainDetailAndPublicNotes(t *testing.T) {
+func TestWorkspaceProcessRetainsDetailAndPublicNotes(t *testing.T) {
 	p, inspector, _ := transcriptPageFixture(t, false, false)
 	failed := processTool("failed")
 	failed.Status = product.BlockStatusFailed
 	note := product.Block{ID: "note", TurnID: "turn", AttemptID: "attempt", Kind: product.BlockKindReply, Phase: engine.MessageCommentary, Text: "Public progress note", Truncated: true, AttemptStatus: product.BlockStatusCompleted}
 	final := product.Block{ID: "answer", TurnID: "turn", AttemptID: "attempt", Kind: product.BlockKindReply, Phase: engine.MessageFinalAnswer, Text: "Always visible final answer", AttemptStatus: product.BlockStatusCompleted}
 	projectProcessFixture(p, []product.Block{note, failed, processTool("second"), final})
-	processID := p.transcriptRows[0].ID
+	processID := p.transcriptRows[1].ID
 	tester := ui.NewTester(func(c *ui.Context) {
 		p.applyPreferences(c)
 		ui.Column(c).Fill().Children(func() {
@@ -71,40 +71,38 @@ func TestWorkspaceProcessFourLayersRetainDetailAndPublicNotes(t *testing.T) {
 			}
 		})
 	}, 900, 900)
-	if !tester.HasText(final.Text) || tester.HasText(note.Text) {
-		t.Fatal("default disclosure hides final or shows notes", tester.Texts())
+	if !tester.HasText(final.Text) || !tester.HasText(note.Text) {
+		t.Fatal("default disclosure hides final or public progress", tester.Texts())
 	}
 	saveChatScreenshot(t, tester, "process-1-collapsed.png")
 	if _, ok := tester.Find("Tool activity failed"); ok {
 		t.Fatal("tool visible before parent disclosure")
 	}
 	connectionClick(t, tester, "Toggle execution process "+processID)
-	if !tester.HasText(note.Text) || !tester.HasText("已完成") {
+	if !tester.HasText(note.Text) || !tester.HasText("1 次失败") {
 		t.Fatal("public note or successful owner status lost", tester.Texts())
 	}
 	if _, ok := tester.Find("Message truncated note"); !ok {
 		t.Fatal("commentary lost truncation warning")
 	}
-	if _, ok := tester.Find("Message actions note"); ok {
+	if _, ok := tester.Find("Message content actions note"); ok {
 		t.Fatal("commentary inside process must not show message action bar")
 	}
 	if !tester.HasText("本页 2 次调用 · 1 次失败") {
 		t.Fatal("tool group does not count its calls and failures", tester.Texts())
 	}
 	saveChatScreenshot(t, tester, "process-2-expanded.png")
-	connectionClick(t, tester, "Toggle process tools "+processID+" failed")
 	if _, ok := tester.Find("Tool activity failed"); !ok {
 		t.Fatal("tools did not expand")
 	}
 	if tester.HasText("Original output failed") {
 		t.Fatal("opening group expanded individual result")
 	}
-	saveChatScreenshot(t, tester, "process-3-tools.png")
 	connectionClick(t, tester, "Tool activity failed")
 	if !tester.HasText("Original output failed") {
 		t.Fatal("individual result did not open", tester.Texts())
 	}
-	saveChatScreenshot(t, tester, "process-4-result.png")
+	saveChatScreenshot(t, tester, "process-3-result.png")
 	connectionClick(t, tester, "Toggle execution process "+processID)
 	if tester.HasText("Original output failed") {
 		t.Fatal("closed parent leaked detail")
@@ -129,29 +127,28 @@ func TestWorkspaceProcessHistoryPrependKeepsRecordAnchorAndScope(t *testing.T) {
 	state.remember(id)
 	state.expanded[id] = true
 	state.anchors[id] = "call-032"
-	child := id + "/tools/call-032"
-	state.remember(child)
-	state.tools[child] = true
+	child := "call-032"
+	p.syncToolBlocks().expanded[child] = true
 	var older []product.Block
 	for i := 32; i > 0; i-- {
 		older = append(older, processTool(fmt.Sprintf("earlier-%03d", i)))
 	}
 	rows = projectProcessFixture(p, append(older, blocks...))
-	if rows[0].ID != id || p.process.anchors[id] != "call-032" || workspaceProcessStart(p.process.groups[id].entries, p.process.anchors[id]) != 64 || !p.process.tools[child] {
+	if rows[0].ID != id || p.process.anchors[id] != "call-032" || workspaceProcessStart(p.process.groups[id].entries, p.process.anchors[id]) != 64 || !p.syncToolBlocks().expanded[child] {
 		t.Fatal("prepending displaced page or child", p.process)
 	}
 	p.generation++
 	projectProcessFixture(p, append(append(older, blocks...), processTool("new-call")))
-	if p.process.anchors[id] != "call-032" || !p.process.tools[child] {
+	if p.process.anchors[id] != "call-032" || !p.syncToolBlocks().expanded[child] {
 		t.Fatal("stream/generation reset reading state")
 	}
 	p.detail.Session.ActiveBranchID = "other-branch"
 	p.syncWorkspaceProcess()
-	if len(p.process.expanded) != 0 || len(p.process.tools) != 0 || len(p.process.anchors) != 0 {
+	if len(p.process.expanded) != 0 || len(p.syncToolBlocks().expanded) != 0 || len(p.process.anchors) != 0 {
 		t.Fatal("branch leaked disclosure state")
 	}
 }
-func TestWorkspaceProcessBoundsRootAndNestedFlags(t *testing.T) {
+func TestWorkspaceProcessBoundsDisclosureFlags(t *testing.T) {
 	p, _, _ := transcriptPageFixture(t, false, false)
 	s := p.syncWorkspaceProcess()
 	for i := 0; i < 1000; i++ {
@@ -159,10 +156,10 @@ func TestWorkspaceProcessBoundsRootAndNestedFlags(t *testing.T) {
 		s.expanded["root"] = true
 		key := fmt.Sprintf("root/tools/%d", i)
 		s.remember(key)
-		s.tools[key] = true
+		s.expanded[key] = true
 	}
-	if len(s.remembered) > 256 || len(s.expanded)+len(s.tools) > 256 || !s.expanded["root"] {
-		t.Fatal("unbounded disclosure keys", len(s.remembered), len(s.tools))
+	if len(s.remembered) > 256 || len(s.expanded) > 256 || !s.expanded["root"] {
+		t.Fatal("unbounded disclosure keys", len(s.remembered), len(s.expanded))
 	}
 }
 func TestWorkspaceProcessNeverPublishesPrivateReasoning(t *testing.T) {
@@ -220,7 +217,7 @@ func TestWorkspaceProcessLoneCallIsItsOwnDisclosure(t *testing.T) {
 	// open, so the opened output stays where the reader left it.
 	projectProcessFixture(p, []product.Block{processTool("only"), processTool("next"), final})
 	tester.Frame()
-	if _, ok := tester.Find("Toggle process tools " + processID + " only"); !ok || !tester.HasText("Original output only") || !tester.HasText("2 次调用") {
+	if _, ok := tester.Find("Tool activity next"); !ok || !tester.HasText("Original output only") || !tester.HasText("2 次调用") {
 		t.Fatal("a joining call hid the opened output", tester.Texts())
 	}
 	if inspector.pages.Load() != 0 || inspector.reads.Load() != 0 || p.Service.Runtime.HasActive() {
@@ -228,10 +225,6 @@ func TestWorkspaceProcessLoneCallIsItsOwnDisclosure(t *testing.T) {
 	}
 }
 
-// TestWorkspaceProcessShowsCommittedTimesAndReceipts is page 44's four
-// layers with committed times: 「工作了 1m 26s」, 「3 次调用 · 1 次失败」,
-// receipts 「0.4s」/「退出 1 · 1.0s」 and an output preview with copy and
-// 「完整输出」. ALVA_CHAT_SCREENSHOT_DIR saves each layer light and dark.
 func TestWorkspaceProcessShowsCommittedTimesAndReceipts(t *testing.T) {
 	p, _, _ := transcriptPageFixture(t, false, false)
 	user := product.Block{ID: "turn/input", TurnID: "turn", AttemptID: "attempt", Kind: product.BlockKindUser, Text: "整理一下登录和模型连接的流程。", Status: product.BlockStatusCompleted}
@@ -245,7 +238,7 @@ func TestWorkspaceProcessShowsCommittedTimesAndReceipts(t *testing.T) {
 		blocks[i].AttemptStatus, blocks[i].AttemptSpan = product.BlockStatusCompleted, product.TimeSpan{Start: 1_000, End: 87_000}
 	}
 	projectProcessFixture(p, blocks)
-	processID := p.transcriptRows[1].ID
+	processID := p.transcriptRows[2].ID
 	tester := processTester(p)
 	shots := func(name string) {
 		saveChatScreenshot(t, tester, "process-44-"+name+"-light.png")
@@ -255,7 +248,7 @@ func TestWorkspaceProcessShowsCommittedTimesAndReceipts(t *testing.T) {
 		tester.SetDark(false)
 		tester.Frame()
 	}
-	if !tester.HasText("工作了 1m 26s") || tester.HasText(note.Text) {
+	if !tester.HasText("本轮 1m 26s") || !tester.HasText(note.Text) {
 		t.Fatal("collapsed process lacks its committed elapsed time", tester.Texts())
 	}
 	shots("1-collapsed")
@@ -263,24 +256,22 @@ func TestWorkspaceProcessShowsCommittedTimesAndReceipts(t *testing.T) {
 	if !tester.HasText(note.Text) || !tester.HasText("3 次调用 · 1 次失败") {
 		t.Fatal("process note or call count missing", tester.Texts())
 	}
-	shots("2-process")
-	connectionClick(t, tester, "Toggle process tools "+processID+" read")
 	for _, text := range []string{"读取 README.md", "0.4s", "npm run check", "退出 1 · 1.0s", "读取 build.log", "0.2s"} {
 		if !tester.HasText(text) {
 			t.Fatal("call row or receipt missing", text, tester.Texts())
 		}
 	}
-	shots("3-calls")
+	shots("2-calls")
 	connectionClick(t, tester, "Tool activity read")
-	if _, ok := tester.Find("Tool output read"); !ok || !tester.HasText(read.Text) || !tester.HasText("完整输出") {
+	if _, ok := tester.Find("Tool output read"); !ok || !tester.HasText(read.Text) || tester.HasText("输出") {
 		t.Fatal("output preview or full-output entry missing", tester.Texts())
 	}
 	if _, ok := tester.Find("Inspect tool result read"); !ok {
 		t.Fatal("full output is not the call's own trace entry")
 	}
-	shots("4-output")
+	shots("3-output")
 	connectionClick(t, tester, "复制")
-	if tester.Clipboard() != read.Text || !tester.HasText("已复制") {
+	if _, copied := tester.Find("已复制"); tester.Clipboard() != read.Text || !copied {
 		t.Fatal("output copy did not copy the shown preview", tester.Clipboard())
 	}
 	if p.Service.Runtime.HasActive() {
@@ -309,7 +300,6 @@ func TestWorkspaceProcessRunningShowsStepsWithoutTimes(t *testing.T) {
 	saveGitReviewScreenshot(t, shell, "activity.png")
 	tester := processTester(p)
 	connectionClick(t, tester, "Toggle execution process "+rows[1].ID)
-	connectionClick(t, tester, "Toggle process tools "+rows[1].ID+" done")
 	if !tester.HasText("执行过程") || !tester.HasText("进行中") || !tester.HasText("0.3s") || tester.HasText("工作了") {
 		t.Fatal("running process or its running call shows a time it does not have", tester.Texts())
 	}
@@ -417,13 +407,13 @@ func TestWorkspaceProcessInlineSummaryAndHiddenCommentaryActions(t *testing.T) {
 	}
 	rows := projectProcessFixture(p, []product.Block{note, tool, reply})
 	tester := processTester(p)
-	if !tester.HasText("已完成 · 2 步") {
+	if !tester.HasText("本页 1 次调用") || !tester.HasText(note.Text) {
 		t.Fatalf("collapsed process should combine summary and step count, texts=%v", tester.Texts())
 	}
 	if _, ok := tester.Find("Message content actions reply-1"); !ok {
 		t.Fatal("final assistant reply lost its action row")
 	}
-	connectionClick(t, tester, "Toggle execution process "+rows[0].ID)
+	connectionClick(t, tester, "Toggle execution process "+rows[1].ID)
 	if !tester.HasText("先检查配置结构") {
 		t.Fatalf("expanded process did not show commentary note, texts=%v", tester.Texts())
 	}
@@ -469,8 +459,8 @@ func TestWorkspaceProcessCompactHeaderAndInlineToolOutputActions(t *testing.T) {
 	rows := projectProcessFixture(p, []product.Block{read})
 	tester := processTester(p)
 	trigger, ok := tester.Find("Toggle execution process " + rows[0].ID)
-	if !ok || trigger.H != 22 {
-		t.Fatalf("process trigger height = %v (found=%v), want 22", trigger, ok)
+	if !ok || trigger.H != 26 {
+		t.Fatalf("process trigger height = %v (found=%v), want 26", trigger, ok)
 	}
 	connectionClick(t, tester, "Toggle execution process "+rows[0].ID)
 	row, ok := tester.Find("Tool activity read-1")
@@ -485,10 +475,96 @@ func TestWorkspaceProcessCompactHeaderAndInlineToolOutputActions(t *testing.T) {
 	if !okOut || !okInspect || !okOpen || !okCopy {
 		t.Fatalf("missing folded output header controls: out=%v inspect=%v open=%v copy=%v", okOut, okInspect, okOpen, okCopy)
 	}
-	// All action buttons live in the top 26px header strip right beside 复制.
+	// All actions fit into the title. The output has no extra header.
 	for name, rect := range map[string]ui.Rect{"inspect": inspectBtn, "open": openBtn, "copy": copyBtn} {
-		if rect.H != 22 || rect.Y < outBox.Y || rect.Y+rect.H > outBox.Y+28 {
-			t.Fatalf("%s button not folded into top output header: btn=%v outBox=%v", name, rect, outBox)
+		if rect.H != 22 || rect.Y < row.Y || rect.Y+rect.H > row.Y+row.H {
+			t.Fatalf("%s button not aligned to the title: btn=%v outBox=%v", name, rect, outBox)
+		}
+	}
+}
+
+func TestWorkspaceProcessReadingGapsAndHover(t *testing.T) {
+	p, inspector, _ := transcriptPageFixture(t, false, false)
+	done := product.BlockStatusCompleted
+	user := product.Block{ID: "input", TurnID: "turn", Kind: product.BlockKindUser, Text: "检查一下同步冲突的处理逻辑。"}
+	note := product.Block{ID: "note", TurnID: "turn", AttemptID: "attempt", Kind: product.BlockKindReply, Phase: engine.MessageCommentary, Text: "我先核对写入条件，再跑并发测试。", Status: done}
+	read := processCall("read", engine.ToolDisplay{Kind: engine.ToolRead, Path: "internal/sync/store.go"}, done, "func SaveNote(id string) error", product.TimeSpan{Start: 1200, End: 1500})
+	cmd := processCall("test", engine.ToolDisplay{Kind: engine.ToolCommand, Command: "go test ./internal/sync -run TestConcurrentEdits"}, done, "ok   internal/sync   1.2s", product.TimeSpan{Start: 1600, End: 2800})
+	cmd.AttemptSpan = product.TimeSpan{Start: 1000, End: 18000}
+	reply := note
+	reply.ID, reply.Phase, reply.Text = "answer", engine.MessageFinalAnswer, "**并发测试通过。** 同一条记录发生冲突时，后一次写入会返回错误。"
+	rows := projectProcessFixture(p, []product.Block{user, note, read, cmd, reply})
+	id := rows[2].ID
+	for _, width := range []int{800, 418} {
+		p.setProcessExpansion(false)
+		v := ui.NewTester(func(c *ui.Context) {
+			p.applyPreferences(c)
+			c.DisableAnimations()
+			ui.Column(c).Fill().Padding(20, 24).Background(c.Theme().Surface).Children(func() { p.buildWorkspaceTranscript(c) })
+		}, width, 520)
+		v.SetDark(width == 418)
+		v.Frame()
+		box := func(label string) ui.Rect {
+			t.Helper()
+			r, ok := v.Find(label)
+			if !ok || r.W <= 0 || r.H <= 0 {
+				t.Fatal("missing", label, v.Texts())
+			}
+			return r
+		}
+		shot := func(name string) { saveChatScreenshot(t, v, fmt.Sprintf("conversation-%d-%s.png", width, name)) }
+		checkGap := func(label string, want float32) {
+			t.Helper()
+			r := box(label)
+			if gap := box("Message turn answer").Y - r.Y - r.H; gap != want {
+				t.Fatalf("%s gap %.1f, want %.1f", label, gap, want)
+			}
+		}
+		if !v.HasText(note.Text) || !v.HasText("读取文件 1 次，执行 1 条命令") {
+			t.Fatal(v.Texts())
+		}
+		checkGap("Toggle execution process "+id, 14)
+		shot("collapsed")
+		connectionClick(t, v, "Toggle execution process "+id)
+		connectionClick(t, v, "Tool activity test")
+		checkGap("Execution process contents "+id, 22)
+		v.Move(0, 0)
+		v.Frame()
+		output, answer := box("Tool output test"), box("Message turn answer")
+		shot("expanded")
+		// The reserved action area must be blank at rest and paint on hover.
+		action := box("Inspect tool result test")
+		ink := func() int {
+			frame := v.Image()
+			x, y := int(action.X), int(action.Y)
+			base := frame.At(x, y)
+			pixels := 0
+			for j := y; j < y+int(action.H); j++ {
+				for i := x; i < x+int(action.W); i++ {
+					if frame.At(i, j) != base {
+						pixels++
+					}
+				}
+			}
+			return pixels
+		}
+		if ink() != 0 {
+			t.Fatal("tool actions visible at rest")
+		}
+		for _, target := range []string{"Tool output test", "Message turn note", "Message turn answer", "User turn input"} {
+			r := box(target)
+			v.Move(r.X+r.W/2, r.Y+r.H/2)
+			v.Frame()
+			if box("Tool output test") != output || box("Message turn answer") != answer {
+				t.Fatal("hover shifted transcript", target)
+			}
+			if (ink() > 0) != (target == "Tool output test") {
+				t.Fatal("tool actions leaked or stayed hidden", target)
+			}
+			shot(strings.ReplaceAll(target, " ", "-"))
+		}
+		if inspector.reads.Load() != 0 || inspector.pages.Load() != 0 || p.Service.Runtime.HasActive() {
+			t.Fatal("local display fetched records or started work")
 		}
 	}
 }

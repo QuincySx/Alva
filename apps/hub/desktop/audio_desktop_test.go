@@ -150,9 +150,8 @@ func TestNativeAudioIsExplicitSeekableClosedAndNeverModelInput(t *testing.T) {
 	}
 	awaitPlayback(t, tester, p, func() bool { return p.player != nil && p.playerPosition == 1000 })
 	second := p.player
-	if err = workspaceTestMenu(tester, "对话"); err != nil {
-		t.Fatal(err)
-	}
+	p.showConversation()
+	tester.Frame()
 	awaitPlayback(t, tester, p, func() bool { return !p.playerBusy })
 	if !second.CleanupComplete() || service.Runtime.HasActive() || len(requests) != 0 {
 		t.Fatal("navigation leaked audio or invoked model")

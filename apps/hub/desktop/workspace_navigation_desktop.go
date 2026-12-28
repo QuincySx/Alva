@@ -125,6 +125,7 @@ func (p *NativePage) loadWorkspaceProjectsTarget(target workspacePageRequest[hub
 					p.loadWorkspaceProjectSessions(item.Path, hub.SessionCursor{})
 				}
 			}
+			p.syncExpandedRepositoryProjects()
 		})
 	}()
 }
@@ -251,6 +252,51 @@ type workspaceNavigationRow struct {
 	tab                    hub.ConversationTab
 }
 
+// Reconcile independently loaded repository and project pages without reading
+// children during paint or resetting a user's existing task page.
+func (p *NativePage) syncExpandedRepositoryProjects() {
+	v := &p.navigation
+	if !v.loaded || v.loading || v.query != p.sessionQuery {
+		return
+	}
+	for _, project := range v.page.Items {
+		for _, repo := range p.workspaces.repositories {
+			if repo.Path != project.Path || !p.workspaces.expanded[repo.ID] {
+				continue
+			}
+			if child := v.projects[project.Path]; child == nil || !child.open {
+				p.toggleWorkspaceProject(project.Path)
+			}
+			break
+		}
+	}
+}
+
+func (p *NativePage) appendProjectChildren(rows []workspaceNavigationRow, project hub.WorkspaceEntry) []workspaceNavigationRow {
+	s := p.navigation.projects[project.Path]
+	if s == nil || !s.open {
+		return rows
+	}
+	if s.loading {
+		rows = append(rows, workspaceNavigationRow{kind: "status", key: "project-loading:" + project.Path, label: "正在加载任务…", path: project.Path})
+	} else if s.problem != "" {
+		rows = append(rows, workspaceNavigationRow{kind: "child-error", key: "project-error:" + project.Path, label: "任务加载失败", path: project.Path})
+	} else if len(s.page.Sessions) == 0 {
+		rows = append(rows, workspaceNavigationRow{kind: "status", key: "project-empty:" + project.Path, label: "此页没有匹配的任务", path: project.Path})
+	}
+	for _, session := range s.page.Sessions {
+		rows = append(rows, workspaceNavigationRow{kind: "session", key: "project-session:" + project.Path + ":" + session.ID, label: p.sessionLabel(session), path: project.Path, session: session})
+	}
+	if len(s.page.Sessions) > 0 {
+		rows = append(rows, workspaceNavigationRow{kind: "files", key: "project-files:" + project.Path, label: "项目文件", path: project.Path, session: s.page.Sessions[0]})
+	}
+	if len(s.back) > 0 || s.page.HasMore {
+		rows = append(rows, workspaceNavigationRow{kind: "child-pager", key: "project-pager:" + project.Path, path: project.Path, label: "项目任务分页"})
+	}
+
+	return rows
+}
+
 func (p *NativePage) workspaceNavigationRows() []workspaceNavigationRow {
 	var rows []workspaceNavigationRow
 	pinnedIDs := make(map[string]bool, len(p.sessionOps.pinned))
@@ -262,8 +308,45 @@ func (p *NativePage) workspaceNavigationRows() []workspaceNavigationRow {
 		}
 	}
 	rows = append(rows, workspaceNavigationRow{kind: "heading", key: "projects-heading", label: "项目"})
-	rows = append(rows, p.workspaceDeveloperRows()...)
 	v := &p.navigation
+	// The same directory may have both Git worktrees and ordinary tasks.
+	// Match the full project path, never the displayed basename.
+	developer := p.workspaceDeveloperRows()
+	projects := make(map[string]hub.WorkspaceEntry, len(v.page.Items))
+	for _, project := range v.page.Items {
+		projects[project.Path] = project
+	}
+	var repo hub.DeveloperRepository
+	var filesSession string
+	for i, row := range developer {
+		if row.kind == "repository" {
+			repo = row.repository
+		}
+		rows = append(rows, row)
+		last := i+1 == len(developer)
+		// Bound ADE tabs have a real files owner even when there is no
+		// ordinary task. Never create a session just to browse a draft.
+		if row.kind == "worktree-tab" {
+			if filesSession == "" {
+				filesSession = row.tab.SessionID
+			}
+			if last || developer[i+1].kind != "worktree-tab" {
+				path := row.tabScope.Path
+				if _, ordinary := projects[path]; filesSession != "" && !ordinary {
+					rows = append(rows, workspaceNavigationRow{kind: "files", key: "tree-files:" + row.tabScope.RepositoryID + ":" + path, label: "项目文件", path: path, session: hub.Session{ID: filesSession}, tabScope: row.tabScope})
+				}
+				filesSession = ""
+			}
+		}
+		if last || developer[i+1].kind == "repository" {
+			if project, ok := projects[repo.Path]; ok {
+				if p.workspaces.expanded[repo.ID] {
+					rows = p.appendProjectChildren(rows, project)
+				}
+				delete(projects, repo.Path)
+			}
+		}
+	}
 	if v.loading {
 		rows = append(rows, workspaceNavigationRow{kind: "status", key: "projects-loading", label: "正在加载项目…"})
 	} else if v.problem != "" {
@@ -280,27 +363,11 @@ func (p *NativePage) workspaceNavigationRows() []workspaceNavigationRow {
 		rows = append(rows, workspaceNavigationRow{kind: "status", key: "projects-empty", label: label})
 	}
 	for _, project := range v.page.Items {
-		rows = append(rows, workspaceNavigationRow{kind: "project", key: "project:" + project.Path, label: project.Name, path: project.Path, project: project})
-		s := v.projects[project.Path]
-		if s == nil || !s.open {
+		if _, standalone := projects[project.Path]; !standalone {
 			continue
 		}
-		if s.loading {
-			rows = append(rows, workspaceNavigationRow{kind: "status", key: "project-loading:" + project.Path, label: "正在加载任务…", path: project.Path})
-		} else if s.problem != "" {
-			rows = append(rows, workspaceNavigationRow{kind: "child-error", key: "project-error:" + project.Path, label: "任务加载失败", path: project.Path})
-		} else if len(s.page.Sessions) == 0 {
-			rows = append(rows, workspaceNavigationRow{kind: "status", key: "project-empty:" + project.Path, label: "此页没有匹配的任务", path: project.Path})
-		}
-		for _, session := range s.page.Sessions {
-			rows = append(rows, workspaceNavigationRow{kind: "session", key: "project-session:" + project.Path + ":" + session.ID, label: p.sessionLabel(session), path: project.Path, session: session})
-		}
-		if len(s.page.Sessions) > 0 {
-			rows = append(rows, workspaceNavigationRow{kind: "files", key: "project-files:" + project.Path, label: "项目文件", path: project.Path, session: s.page.Sessions[0]})
-		}
-		if len(s.back) > 0 || s.page.HasMore {
-			rows = append(rows, workspaceNavigationRow{kind: "child-pager", key: "project-pager:" + project.Path, path: project.Path, label: "项目任务分页"})
-		}
+		rows = append(rows, workspaceNavigationRow{kind: "project", key: "project:" + project.Path, label: project.Name, path: project.Path, project: project})
+		rows = p.appendProjectChildren(rows, project)
 	}
 	if len(v.back) > 0 || v.page.HasMore {
 		rows = append(rows, workspaceNavigationRow{kind: "projects-pager", key: "projects-pager", label: "项目分页"})
@@ -331,6 +398,17 @@ func (p *NativePage) workspaceNavigationRows() []workspaceNavigationRow {
 
 func (p *NativePage) buildWorkspaceNavigation(c *ui.Context) {
 	rows := p.workspaceNavigationRows()
+	// An open project and Recent can both list one task. Only its first
+	// occurrence (pinned, then project, then recent) represents selection.
+	selectedKey := ""
+	if p.sidebarShowsChat() && p.selected != "" {
+		for _, r := range rows {
+			if (r.kind == "session" || r.kind == "pinned" || r.kind == "recent") && r.session.ID == p.selected {
+				selectedKey = r.key
+				break
+			}
+		}
+	}
 	p.list.Key = func(i int) any { return rows[i].key }
 	p.list.Label = func(i int) string { return rows[i].label }
 	ui.List(c.Key("workspace-session-list"), &p.list, len(rows), func(i int) {
@@ -354,12 +432,12 @@ func (p *NativePage) buildWorkspaceNavigation(c *ui.Context) {
 			case "worktree-tab":
 				p.buildWorkspaceTaskRow(c, workspaceTaskRow{
 					key: r.key, title: r.tab.Title, label: r.label, symbol: "message-square", indent: theme.Space6,
-					selected: p.workspaces.scope == r.tabScope && p.workspaces.tabID == r.tab.ID,
+					selected: p.sidebarShowsChat() && p.workspaces.scope == r.tabScope && p.workspaces.tabID == r.tab.ID,
 					disabled: p.busy || p.workspaces.loading, attention: p.worktreeTabAttention(r.tab),
 					open: func() { p.openWorkspaceDeveloper(r.tabScope, r.tab.ID, false) },
 				})
 			case "worktree-tab-status":
-				ui.Text(c, r.label).FontSize(workspaceFontCaption).TextColor(c.Theme().TextMuted).Padding(4, 24)
+				ui.Text(c, r.label).FontSize(workspaceFontCaption).TextColor(navigationSecondary(c)).Padding(4, 24)
 
 			case "heading":
 				if r.key == "projects-heading" {
@@ -367,11 +445,11 @@ func (p *NativePage) buildWorkspaceNavigation(c *ui.Context) {
 					break
 				}
 				if !p.layout.sidebarCollapsed {
-					ui.Text(c, r.label).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(c.Theme().TextMuted).Padding(0, 12).Margin(4, 0, 0)
+					ui.Text(c, r.label).FontSize(12).FontWeight(600).LineHeight(1.5).TextColor(c.Theme().TextMuted).Padding(0, 8).Margin(4, 0, 0)
 				}
 			case "status":
 				if !p.layout.sidebarCollapsed {
-					label := ui.Text(c, r.label).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(c.Theme().TextMuted).Padding(4, 12)
+					label := ui.Text(c, r.label).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(navigationSecondary(c)).Padding(4, 12)
 					if nested {
 						label.PaddingStart(theme.Space2 + leadingInset)
 					}
@@ -396,8 +474,11 @@ func (p *NativePage) buildWorkspaceNavigation(c *ui.Context) {
 			case "project":
 				p.buildSidebarProject(c, r, false)
 			case "session", "recent", "pinned":
-				p.buildWorkspaceNavigationSession(c, r.session, r.kind == "recent", r.key, leadingInset)
+				p.buildWorkspaceNavigationSession(c, r.session, r.kind == "recent", r.key, leadingInset, r.key == selectedKey)
 			case "files":
+				if r.tabScope.RepositoryID != "" {
+					leadingInset = theme.Space4
+				}
 				p.workspaceNavigationAction(c, r.key, r.label, "folder", false).
 					PaddingStart(theme.Space2 + leadingInset).
 					Disabled(p.busy || p.api().WorkspaceViews() == nil).OnClick(func() { p.openWorkspaceProjectFiles(r.path, r.session.ID) })
@@ -408,6 +489,11 @@ func (p *NativePage) buildWorkspaceNavigation(c *ui.Context) {
 			case "recent-pager":
 				p.buildWorkspaceRecentPager(c)
 			}
+		}
+		// Separate projects from recent sessions without resizing the caption or the task controls.
+		if i+1 < len(rows) && rows[i+1].key == "recent-heading" {
+			ui.Column(c).FillWidth().Padding(0, 0, 10, 0).Children(buildRow)
+			return
 		}
 		buildRow()
 	}).Grow(1).MinHeight(0).Gap(4)

@@ -100,7 +100,7 @@ func (p *NativePage) buildWorkspaceContextMeter(c *ui.Context) {
 	case warn:
 		icon = "triangle-alert"
 	}
-	chip := workspaceComposerChip(c.Key("context-meter"), icon, text, "Context usage").Shrink(0).
+	chip := workspaceComposerChip(c.Key("context-meter"), icon, text, "Context usage", true).Shrink(0).
 		Expanded(p.composer.contextOpen).OnClick(func() {
 		p.closeWorkspacePicker()
 		p.composer.contextOpen = !p.composer.contextOpen
@@ -271,9 +271,5 @@ func (p *NativePage) openContextRecord(binding workspaceTranscriptBinding, row s
 		return
 	}
 	target := product.TraceTarget{SessionID: binding.session, BranchID: branchID}
-	p.trace.active = true
-	if !sameTraceTarget(p.trace.target, target) || len(p.trace.frames) > 0 {
-		p.trace.frames = nil
-	}
-	p.openTrace(target, block.Ref.Sequence, product.TraceHint{Turn: block.Turn, History: block.History})
+	p.revealTrace(target, block.Ref.Sequence, product.TraceHint{Turn: block.Turn, History: block.History}, false)
 }

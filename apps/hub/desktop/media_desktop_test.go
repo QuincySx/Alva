@@ -91,9 +91,8 @@ func TestNativeMediaMetadataIsColdAndJPEGPreviewIsExplicit(t *testing.T) {
 	if w != 17 || h != 9 {
 		t.Fatal("preview dimensions", w, h)
 	}
-	if err = workspaceTestMenu(tester, "对话"); err != nil {
-		t.Fatal(err)
-	}
+	page.showConversation()
+	tester.Frame()
 	if page.media.Bitmap != nil || page.media.JSON != "" || page.media.PreviewBytes != 0 {
 		t.Fatal("hidden pane retained media preview")
 	}

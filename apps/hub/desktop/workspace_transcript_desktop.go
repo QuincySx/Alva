@@ -4,6 +4,7 @@ package hubdesktop
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -97,10 +98,24 @@ func stripCompanionProfileHeader(text string) string {
 	if !strings.HasPrefix(text, prefix) {
 		return text
 	}
-	if _, rest, ok := strings.Cut(text, "\n\n"); ok && strings.TrimSpace(rest) != "" {
+	const endTag = "\n[/Explicit companion Profile]\n\n"
+	if _, rest, ok := strings.Cut(text, endTag); ok && strings.TrimSpace(rest) != "" {
 		return rest
 	}
-	return text
+	// Legacy stored messages without the explicit closing tag: strip profile
+	// block and any trailing confirmed-experience injection paragraph.
+	_, rest, ok := strings.Cut(text, "\n\n")
+	if !ok || strings.TrimSpace(rest) == "" {
+		return text
+	}
+	for strings.HasPrefix(rest, "[Confirmed personal experience and work summaries") {
+		_, next, found := strings.Cut(rest, "\n\n")
+		if !found || strings.TrimSpace(next) == "" {
+			break
+		}
+		rest = next
+	}
+	return rest
 }
 
 func workspaceConversationText(block product.Block) (string, bool) {
@@ -353,7 +368,7 @@ func (p *NativePage) buildAssistantTurnAnchor(c *ui.Context, row view.Message) {
 	if author == "" {
 		return
 	}
-	ui.Row(c.Key("assistant-turn-anchor")).Label("Assistant turn header " + row.ID).AlignItems(ui.Center).Margin(0, 0, 2, 0).Children(func() {
+	ui.Row(c.Key("assistant-turn-anchor")).Label("Assistant turn header "+row.ID).AlignItems(ui.Center).Margin(0, 0, 2, 0).Children(func() {
 		ui.Text(c, author).FontSize(11.5).FontWeight(500).LineHeight(1.3).TextColor(c.Theme().TextMuted).SingleLine()
 	})
 }
@@ -369,7 +384,7 @@ func (p *NativePage) buildWorkspaceTranscriptRow(c *ui.Context, row view.Message
 		if p.isAssistantTurnStart(row.ID) {
 			p.buildAssistantTurnAnchor(c, row)
 		}
-		p.buildWorkspaceProcess(c, row.ID, options)
+		p.buildWorkspaceProcess(c, row.ID)
 		return
 	}
 	if row.Role == "You" {
@@ -662,40 +677,46 @@ func menuUsageText(usage engine.Usage) string {
 	return text
 }
 
-func (p *NativePage) isLastAssistantRow(rowID string) bool {
-	for i := len(p.model.Messages) - 1; i >= 0; i-- {
-		m := p.model.Messages[i]
-		if m.Role == "Alva" && p.process.rowGroups[m.ID] == "" {
-			return m.ID == rowID
-		}
-	}
-	return false
-}
-
 func (p *NativePage) buildWorkspaceTranscriptMessage(c *ui.Context, row view.Message, binding workspaceTranscriptBinding, options *markdown.Options) {
 	// A sub-agent's conversation is read-only: no regenerate, versions or source menu.
 	own := binding.child == ""
 	assistant := row.Role == "Alva" && own
-	inProcess := p.process.rowGroups[row.ID] != ""
 	block, _ := p.bindingBlock(binding, row.ID)
+	commentary := own && block.Kind == product.BlockKindReply && block.Phase == engine.MessageCommentary
 	turn := ui.Column(c).Label("Message turn " + row.ID).FillWidth().MinWidth(0).Gap(8)
 	turn.Children(func() {
 		ui.Column(c).Label("Message content " + row.ID).FillWidth().MinWidth(0).Gap(4).Children(func() {
 			streaming := row.Status == view.Running || row.Status == view.Stopping
 			scope := documentScope(MiddleSurfaceTranscript, binding, row.ID, row.Text, streaming)
-			p.withMiddleScope(scope, func() { p.buildWorkspaceTranscriptMarkdown(c, row, options) })
+			body := func() {
+				p.withMiddleScope(scope, func() { p.buildWorkspaceTranscriptMarkdown(c, row, options, commentary) })
+			}
+			if commentary && row.Text != "" {
+				// Keep the hover action beside the commentary, without another toolbar.
+				ui.Row(c).FillWidth().MinWidth(0).Gap(4).Children(func() {
+					ui.Column(c).Grow(1).MinWidth(0).Children(body)
+					more := workspaceMessageIconButton(c, "note-more", "Message actions "+row.ID, "ellipsis", "更多操作").
+						Menu(func(m *ui.Menu) {
+							p.messageTraceMenu(m, binding, block)
+							if m.Item("复制纯文本").ID(fmt.Sprintf("note-plain:%q:%q:%d:%q", binding.session, binding.branch, binding.generation, row.ID)).Chosen() {
+								p.copyTranscriptText(c, binding, row.ID, stripMarkdownToPlainText(block.Text), "已复制纯文本")
+							}
+						})
+					if !turn.Hovered() && !turn.FocusWithin() {
+						more.Opacity(0)
+					}
+				})
+			} else {
+				body()
+			}
 			if block.Truncated {
 				ui.Text(c, "内容较长，这里只显示开头部分；完整内容保存在原始记录中。").Label("Message truncated " + row.ID).
 					FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(c.Theme().TextMuted)
 			}
-			if row.Text != "" && !inProcess {
+			if row.Text != "" && !commentary {
 				actionsRow := ui.Row(c).Label("Message content actions " + row.ID).FillWidth().Gap(2).AlignItems(ui.Center)
 				if assistant && !turn.Hovered() && !turn.FocusWithin() {
-					if p.isLastAssistantRow(row.ID) {
-						actionsRow.Opacity(.55)
-					} else {
-						actionsRow.Opacity(0)
-					}
+					actionsRow.Opacity(0)
 				}
 				actionsRow.Children(func() {
 					copied := p.isMessageCopied(c, row.ID)
@@ -703,7 +724,7 @@ func (p *NativePage) buildWorkspaceTranscriptMessage(c *ui.Context, row view.Mes
 					if copied {
 						copyIcon, copyTip = "check", "已复制"
 					}
-					copyBtn := workspaceMessageIconButton(c, "message-copy", "Copy message "+row.ID, copyIcon, copyTip).MarginStart(-5).OnClick(func() {
+					copyBtn := workspaceMessageIconButton(c, "message-copy", "Copy message "+row.ID, copyIcon, copyTip).OnClick(func() {
 						p.copyTranscriptMessage(c, binding, row.ID)
 					})
 					if copied {
@@ -715,6 +736,7 @@ func (p *NativePage) buildWorkspaceTranscriptMessage(c *ui.Context, row view.Mes
 						p.buildWorkspaceFailureActions(c, binding, block)
 					}
 					workspaceMessageIconButton(c, "message-more", "Message actions "+row.ID, "ellipsis", "更多操作").Menu(func(m *ui.Menu) {
+						p.messageTraceMenu(m, binding, block)
 						prefix := fmt.Sprintf("%s\x00%s\x00%d\x00%s\x00%s\x00", binding.session, binding.branch, binding.generation, binding.child, row.ID)
 						if m.Item("复制纯文本").ID(prefix + "plain").Chosen() {
 							p.copyTranscriptText(c, binding, row.ID, stripMarkdownToPlainText(block.Text), "已复制纯文本")
@@ -778,7 +800,7 @@ func (p *NativePage) buildWorkspaceTranscriptMessage(c *ui.Context, row view.Mes
 	})
 }
 
-func (p *NativePage) buildWorkspaceTranscriptMarkdown(c *ui.Context, row view.Message, options *markdown.Options) {
+func (p *NativePage) buildWorkspaceTranscriptMarkdown(c *ui.Context, row view.Message, options *markdown.Options, commentary bool) {
 	if options == nil {
 		options = &markdown.Options{}
 	}
@@ -787,22 +809,28 @@ func (p *NativePage) buildWorkspaceTranscriptMarkdown(c *ui.Context, row view.Me
 	if previous != nil {
 		mdTheme = *previous
 	}
-	mdTheme.FontSize, mdTheme.LineHeight = c.Theme().FontSize, workspaceReadingLineHeight
-	if mdTheme.LineHeight == 0 {
-		mdTheme.LineHeight = workspaceReadingLineHeight
-	}
+	mdTheme.Font, mdTheme.FontSize = c.Theme().Font, c.Theme().FontSize
 	lineHeight, paragraphGap, _ := p.readingPreferences().ReadingMetrics()
+	ink := c.Theme()
+	mdTheme.Text = ink.Text.Mix(ink.Surface, .12)
+	mdTheme.Strong = ink.Text
+	mdTheme.StrongWeight = 500
+	mdTheme.Code = ink.Text
+	mdTheme.CodeBackground = ink.Text.Alpha(.085)
 	mdTheme.LineHeight = lineHeight
 	mdTheme.BlockSpacing = paragraphGap / mdTheme.FontSize
-	if mdTheme.FontSize > 0 {
-		mdTheme.Headings[0] = markdown.HeadingStyle{Size: 17 / mdTheme.FontSize, Weight: 600, Top: 1.15, Bottom: 0.35}
-		mdTheme.Headings[1] = markdown.HeadingStyle{Size: 15 / mdTheme.FontSize, Weight: 600, Top: 1.15, Bottom: 0.35}
-		mdTheme.Headings[2] = markdown.HeadingStyle{Size: 14 / mdTheme.FontSize, Weight: 600, Top: 1.15, Bottom: 0.35}
+	mdTheme.ItemSpacing = mdTheme.BlockSpacing * .65
+	mdTheme.ListIndent = 1.65
+	mdTheme.Muted = c.Theme().TextMuted
+	mdTheme.TableCellPadding = [2]float32{.9, .58}
+	mdTheme.TableHeader = workspacePalette(c).subtle
+	mdTheme.TableBorder = c.Theme().Border.Alpha(.7)
+	for i, ratio := range [...]float32{1.35, 1.21, 1.08, 1.02, 1, 1} {
+		mdTheme.Headings[i] = markdown.HeadingStyle{Size: ratio, Weight: 600, Color: ink.Text, Top: 1.32, Bottom: .54}
 	}
 	if row.Status == view.Failed {
 		mdTheme.Text = c.Theme().Danger
-	} else if p.process.rowGroups[row.ID] != "" {
-		// A public note inside a work process reads secondary (44 ProcessNote).
+	} else if commentary {
 		mdTheme.Text = c.Theme().TextMuted
 	}
 	priorBlock := options.CodeBlock
@@ -850,7 +878,7 @@ func (p *NativePage) toolResourceLocation(binding workspaceTranscriptBinding, bl
 		return tab, tab.BranchID != "" && !p.subagentViewing()
 	}
 	child := p.subagentConversation(binding.child)
-	if child == nil || !child.located || p.subagents.view != binding.child || p.subagents.trace ||
+	if child == nil || !child.located || p.subagents.view != binding.child ||
 		child.target.SessionID != binding.session || child.target.BranchID == "" || len(child.target.Path) == 0 || len(child.target.Path) > len(tab.ChildPath) ||
 		block.Ref == nil || block.Ref.Sequence == 0 || block.History != block.Ref.Sequence || block.Ref.SessionID != child.row.ChildSessionID || block.NativeSessionID != child.row.ChildSessionID {
 		return hub.WorkspaceTab{}, false
@@ -894,18 +922,17 @@ func (p *NativePage) jumpTranscriptTool(binding workspaceTranscriptBinding, rowI
 	}
 	block := p.transcriptBlocks[rowID]
 	target := product.TraceTarget{SessionID: binding.session, BranchID: branch}
-	p.trace.active = true
-	if !sameTraceTarget(p.trace.target, target) || len(p.trace.frames) > 0 {
-		p.trace.frames = nil
+	for _, b := range p.detail.Branches {
+		if b.ID == branch && slices.Contains(hub.LocalEngineVendors, b.Target.EngineID) {
+			p.revealTrace(target, block.History, product.TraceHint{Turn: block.Turn, History: block.History}, false)
+			return
+		}
 	}
 	if !tool.hasRef || tool.reference.Sequence == 0 {
-		p.openTrace(target, 0, product.TraceHint{})
+		p.revealTrace(target, 0, product.TraceHint{}, false)
 		return
 	}
-	if child {
-		p.trace.childJump = tool.reference.Sequence
-	}
-	p.openTrace(target, tool.reference.Sequence, product.TraceHint{Turn: block.Turn, History: block.History})
+	p.revealTrace(target, tool.reference.Sequence, product.TraceHint{Turn: block.Turn, History: block.History}, child)
 }
 
 // buildWorkspaceUserTurn draws a user message: the bubble with its version
@@ -921,7 +948,7 @@ func (p *NativePage) buildWorkspaceUserTurn(c *ui.Context, row view.Message) {
 		return
 	}
 	if interjected {
-		p.buildWorkspaceUserBubble(c, row, "插话", nil)
+		p.buildWorkspaceUserBubble(c, row, "插话", p.traceBubbleActions(c, p.transcriptBinding(), block))
 		return
 	}
 	p.buildWorkspaceUserBubble(c, row, "", func(visible bool) {
@@ -933,11 +960,7 @@ func (p *NativePage) buildWorkspaceUserTurn(c *ui.Context, row view.Message) {
 // and wrap below a wide bubble without changing geometry on hover or focus.
 func (p *NativePage) buildWorkspaceUserBubble(c *ui.Context, row view.Message, caption string, actions func(visible bool)) {
 	t := c.Theme()
-	bubbleEdge := t.Border.Alpha(.5)
-	if t.Dark {
-		bubbleEdge = t.Border.Alpha(.65)
-	}
-	bubbleText := t.Text
+	bubbleText := t.Text.Mix(t.Surface, .05)
 	turn := ui.Column(c).Label("User turn " + row.ID).FillWidth().Gap(4).AlignItems(ui.End)
 	turn.Children(func() {
 		if caption != "" {
@@ -945,11 +968,14 @@ func (p *NativePage) buildWorkspaceUserBubble(c *ui.Context, row view.Message, c
 		}
 		ui.Row(c).Label("User message column " + row.ID).FillWidth().Reverse().Wrap().Gap(4).AlignItems(ui.Center).Children(func() {
 			textWidth, _ := c.MeasureText(0, ui.Span{Text: row.Text, Font: t.Font, Size: t.FontSize, Weight: 400})
-			ui.Column(c).Label("User message "+row.ID).Width(min(textWidth+26, 560)).MaxWidthPercent(100).MinWidth(0).
-				Padding(8, 13).Radius(14).Background(workspacePalette(c).subtle).
-				DrawOver(func(painter *ui.Painter, r ui.Rect) {
-					painter.Stroke(r, bubbleEdge, 14, 1)
-				}).Children(func() {
+			// Give a short second line more of the message when a single line just overflows.
+			const inset = 13
+			const maxBody = 560 - 2*inset
+			if textWidth > maxBody && !strings.ContainsRune(row.Text, '\n') {
+				textWidth *= .64
+			}
+			ui.Column(c).Label("User message "+row.ID).Width(min(textWidth, maxBody)+2*inset).MaxWidthPercent(100).MinWidth(0).
+				Padding(7, inset).Radius(14).Background(workspacePalette(c).subtle.Mix(t.Text, .034)).Children(func() {
 				ui.Text(c, row.Text).Selectable().TextColor(bubbleText).FontSize(t.FontSize).FontWeight(400).LineHeight(p.readingLineHeight())
 			})
 			if actions != nil {

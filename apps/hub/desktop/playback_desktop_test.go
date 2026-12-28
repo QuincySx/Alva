@@ -188,9 +188,8 @@ func TestNativeVideoPlaybackIsExplicitSelfDrawnSeekableAndReaped(t *testing.T) {
 	}
 	awaitPlayback(t, tester, p, func() bool { return p.playerBusy && p.playerPosition >= 1000 && p.player != nil && p.playerFrames > 0 })
 	seekPlayer := p.player
-	if err = workspaceTestMenu(tester, "对话"); err != nil {
-		t.Fatal(err)
-	}
+	p.showConversation()
+	tester.Frame()
 	awaitPlayback(t, tester, p, func() bool { return !p.playerBusy })
 	if !seekPlayer.CleanupComplete() || p.media.Bitmap != nil {
 		t.Fatal("navigation retained video decoder/bitmap")

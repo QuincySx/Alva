@@ -36,6 +36,7 @@ func (s *workspaceComposerState) closePopovers() {
 	s.targetActive = ""
 	s.confirmFull = false
 	s.targetFocus.CancelFocus()
+	s.modelPicker.searchFocus.CancelFocus()
 	s.modelPicker.open = false
 	s.contextOpen = false
 }
@@ -288,142 +289,115 @@ func (p *NativePage) buildWorkspaceComposer(c *ui.Context) {
 }
 
 func (p *NativePage) buildWorkspaceComposerCard(c *ui.Context, running, waiting, loading bool, target hub.Target) {
-		t := c.Theme()
-		palette := theme.Of(c)
-
-		cardBg := theme.UI(palette.ComposerSurface)
-		borderColor := theme.UI(palette.ComposerBorder).Alpha(.85)
-		shadowColor := ui.RGBA(15, 23, 42, .06)
-		if t.Dark {
-			borderColor = ui.RGBA(255, 255, 255, .10)
-			shadowColor = ui.RGBA(0, 0, 0, .28)
+	editor := ui.Column(c.Key("editor")).Label("Task composer").FillWidth().Padding(12, 14, 10, 14).Gap(6)
+	if p.selected == "" {
+		editor.Padding(18, 12, 8, 12).Gap(16)
+	}
+	dropOver := p.buildWorkspaceComposerDrop(editor)
+	editor.Children(func() {
+		p.buildWorkspaceAttachments(c)
+		minLines := 2
+		placeholder := "描述目标，或用 @ 引用文件…"
+		if p.selected != "" {
+			minLines = 1
+			placeholder = "补充问题或下一步…"
 		}
-		editor := ui.Column(c.Key("editor")).Label("Task composer").FillWidth().Padding(14, 14, 10, 14).Gap(10).
-			Radius(theme.RadiusCard).Background(cardBg).
-			Shadow(0, 2, 10, -2, shadowColor)
-		if p.selected == "" {
-			editor.Padding(12, 12, 8, 12).Gap(8)
+		if running {
+			placeholder = "补充消息…"
 		}
-		dropOver := p.buildWorkspaceComposerDrop(editor)
-		// The Foundation border is an inside stroke, separate from the card's
-		// content inset. MyGo's layout Border would add a second inset.
-		composerEl := c.Resolve(p.composer.editor)
-		composerFocused := composerEl.Valid() && composerEl.Focused()
-		editor.DrawOver(func(painter *ui.Painter, bounds ui.Rect) {
-			switch {
-			case dropOver:
-				painter.Stroke(bounds, t.Accent, theme.RadiusCard, 2)
-			case composerFocused:
-				outer := ui.Rect{X: bounds.X - 1.5, Y: bounds.Y - 1.5, W: bounds.W + 3, H: bounds.H + 3}
-				painter.Stroke(outer, t.Accent.Alpha(.07), theme.RadiusCard+1.5, 3)
-				painter.Stroke(bounds, t.Accent.Mix(borderColor, .55), theme.RadiusCard, 1)
-			default:
-				painter.Stroke(bounds, borderColor, theme.RadiusCard, 1)
+		messageEditor := ui.TextAreaBase(c.Key("workspace-message"), &p.model.Draft).Label("Message").
+			Placeholder(placeholder).FillWidth().MinWidth(0).FontSize(15).LineHeight(workspaceFontSubtitle*workspaceReadingLineHeight/15).
+			Lines(minLines, 5).Padding(2, 6, 6, 6).Border(0, ui.Transparent).FocusRing(false).Bind(&p.composer.editor).
+			Disabled(waiting || loading).OnChange(p.markWorkspaceDraftEdited)
+		kit.StyleComposer(c, editor, messageEditor, dropOver)
+		if p.workspaceRunningInput() {
+			hint := "Enter 排队。"
+			if p.thread.caps.Interject {
+				hint = "Enter 排队，⌘Enter 插话。"
 			}
-		})
-		editor.Children(func() {
-			p.buildWorkspaceAttachments(c)
-			minLines := 2
-			placeholder := "描述目标，或用 @ 引用文件…"
-			if p.selected != "" {
-				minLines = 1
-				placeholder = "补充问题或下一步…"
-			}
-			if running {
-				placeholder = "补充消息…"
-			}
-			messageEditor := ui.TextAreaBase(c.Key("workspace-message"), &p.model.Draft).Label("Message").
-				Placeholder(placeholder).FillWidth().MinWidth(0).FontSize(workspaceFontSubtitle).LineHeight(workspaceReadingLineHeight).
-				Lines(minLines, 5).Padding(2, 4, 6, 4).Border(0, ui.Transparent).FocusRing(false).Bind(&p.composer.editor).
-				Disabled(waiting || loading).OnChange(p.markWorkspaceDraftEdited)
-			if p.workspaceRunningInput() {
-				hint := "Enter 排队。"
-				if p.thread.caps.Interject {
-					hint = "Enter 排队，⌘Enter 插话。"
-				}
-				messageEditor.Tooltip(hint)
-			}
-			p.buildWorkspacePicker(c, messageEditor, editor)
-			ui.Row(c.Key("controls")).FillWidth().AlignItems(ui.Center).Gap(5).Children(func() {
-				add := workspaceComposerIconButton(c.Key("add"), "plus", "Add attachments", "", workspaceComposerControlHeight).
-					Radius(theme.RadiusCtrl).Disabled(p.busy || running || waiting || loading).Expanded(p.composer.addOpen).
-					OnClick(func() {
-						p.closeWorkspacePicker()
-						p.composer.addOpen = !p.composer.addOpen
-						p.composer.permissionOpen = false
-						p.composer.targetOpen = false
-						p.composer.contextOpen = false
-					})
-				if !p.composer.addOpen {
-					kit.RichTooltip(c, add, kit.RichTooltipProps{
-						Title:    "添加文件与上下文",
-						Subtitle: "附加本地文件、图片或代码片段",
-					})
-				}
-				p.buildWorkspaceAttachmentMenu(c, add)
-				policy, policyDescription := p.workspacePermissionDescription(target.EngineID)
-				policyIcon := "shield-check"
-				if target.EngineID == "alva" {
-					switch p.workspacePermissionPolicy() {
-					case hub.PermissionAuto:
-						policyIcon = "sparkles"
-					case hub.PermissionFull:
-						policyIcon = "triangle-alert"
-					}
-				}
-				if p.workspacePlanEnabled() {
-					policy, policyDescription = "只读计划", p.workspacePlanDescription()
-					policyIcon = "list"
-				}
-				permission := workspaceComposerChip(c.Key("permission"), policyIcon, policy, "Permission policy").
-					Expanded(p.composer.permissionOpen).OnClick(func() {
+			messageEditor.Tooltip(hint)
+		}
+		p.buildWorkspacePicker(c, messageEditor, editor)
+		ui.Row(c.Key("controls")).FillWidth().AlignItems(ui.Center).Gap(5).Children(func() {
+			add := workspaceComposerIconButton(c.Key("add"), "plus", "Add attachments", "", workspaceComposerControlHeight).
+				Radius(theme.RadiusCtrl).Disabled(p.busy || running || waiting || loading).Expanded(p.composer.addOpen).
+				OnClick(func() {
 					p.closeWorkspacePicker()
-					p.composer.permissionOpen = !p.composer.permissionOpen
-					p.composer.confirmFull = false
-					p.composer.addOpen, p.composer.targetOpen, p.composer.contextOpen = false, false, false
+					p.composer.addOpen = !p.composer.addOpen
+					p.composer.permissionOpen = false
+					p.composer.targetOpen = false
+					p.composer.contextOpen = false
 				})
-				if !p.composer.permissionOpen {
-					kit.RichTooltip(c, permission, kit.RichTooltipProps{
-						Title:       policy,
-						Subtitle:    policyDescription,
-						Description: policyDescription,
+			if !p.composer.addOpen {
+				kit.RichTooltip(c, add, kit.RichTooltipProps{
+					Title:    "添加文件与上下文",
+					Subtitle: "附加本地文件、图片或代码片段",
+				})
+			}
+			p.buildWorkspaceAttachmentMenu(c, add)
+			policy, policyDescription := p.workspacePermissionDescription(target.EngineID)
+			policyIcon := "shield-check"
+			if target.EngineID == "alva" {
+				switch p.workspacePermissionPolicy() {
+				case hub.PermissionAuto:
+					policyIcon = "sparkles"
+				case hub.PermissionFull:
+					policyIcon = "triangle-alert"
+				}
+			}
+			if p.workspacePlanEnabled() {
+				policy, policyDescription = "只读计划", p.workspacePlanDescription()
+				policyIcon = "list"
+			}
+			permission := workspaceComposerChip(c.Key("permission"), policyIcon, policy, "Permission policy", target.EngineID == "alva").
+				Expanded(p.composer.permissionOpen).OnClick(func() {
+				p.closeWorkspacePicker()
+				p.composer.permissionOpen = !p.composer.permissionOpen
+				p.composer.confirmFull = false
+				p.composer.addOpen, p.composer.targetOpen, p.composer.contextOpen = false, false, false
+			})
+			if !p.composer.permissionOpen {
+				kit.RichTooltip(c, permission, kit.RichTooltipProps{
+					Title:       policy,
+					Subtitle:    policyDescription,
+					Description: policyDescription,
+				})
+			}
+			p.buildWorkspacePermissionMenu(c, permission, target)
+			p.buildWorkspaceComposerModel(c, target, loading)
+			ui.Box(c).Grow(1).MinWidth(0)
+			p.buildWorkspaceContextMeter(c)
+			p.buildWorkspaceVoice(c)
+			if running {
+				if p.workspaceRunningInput() && strings.TrimSpace(p.model.Draft) != "" {
+					queueHint := "加入排队，当前轮次结束后发送"
+					if p.thread.caps.Interject {
+						queueHint = "加入排队（⌘Enter 插话）"
+					}
+					p.workspaceComposerAction(c.Key("queue-send"), "arrow-up", composerQueue, queueHint, p.busy, false, func() {
+						p.submitRunningDraft(false)
 					})
 				}
-				p.buildWorkspacePermissionMenu(c, permission, target)
-				ui.Box(c).Grow(1).MinWidth(0)
-				p.buildWorkspaceContextMeter(c)
-				p.buildWorkspaceComposerModel(c, target, loading)
-				p.buildWorkspaceVoice(c)
-				if running {
-					if p.workspaceRunningInput() && strings.TrimSpace(p.model.Draft) != "" {
-						queueHint := "加入排队，当前轮次结束后发送"
-						if p.thread.caps.Interject {
-							queueHint = "加入排队（⌘Enter 插话）"
-						}
-						p.workspaceComposerAction(c.Key("queue-send"), "arrow-up", composerQueue, queueHint, p.busy, false, func() {
-							p.submitRunningDraft(false)
-						})
-					}
-					hint := "停止任务；等待执行进程和回调清理完成。"
-					if p.stopRetry[p.selected] {
-						hint = "停止请求失败，可重试；执行仍在收尾。"
-					} else if p.modelStopping() {
-						hint = "正在停止，等待执行进程和回调清理完成。"
-					} else if p.busy {
-						hint = "正在提交，等待真实接收回执后可停止。"
-					}
-					id := p.selected
-					executionID, _ := p.api().Turns().Active(id)
-					p.workspaceComposerAction(c.Key("stop-"+id+"-"+executionID), "square", composerStop, hint, executionID == "" || p.busy || p.modelStopping() && !p.stopRetry[id], p.modelStopping() && !p.stopRetry[id], func() { p.stopExecution(id, executionID) })
-				} else {
-					hint, enabled := p.workspaceComposerSendProblem(), false
-					if hint == "" {
-						hint, enabled = "发送消息；Enter 发送，Shift+Enter 换行。", true
-					}
-					p.workspaceComposerAction(c.Key("send"), "arrow-up", composerSend, hint, !enabled, p.busy, p.sendWorkspaceDraft)
+				hint := "停止任务；等待执行进程和回调清理完成。"
+				if p.stopRetry[p.selected] {
+					hint = "停止请求失败，可重试；执行仍在收尾。"
+				} else if p.modelStopping() {
+					hint = "正在停止，等待执行进程和回调清理完成。"
+				} else if p.busy {
+					hint = "正在提交，等待真实接收回执后可停止。"
 				}
-			})
+				id := p.selected
+				executionID, _ := p.api().Turns().Active(id)
+				p.workspaceComposerAction(c.Key("stop-"+id+"-"+executionID), "square", composerStop, hint, executionID == "" || p.busy || p.modelStopping() && !p.stopRetry[id], p.modelStopping() && !p.stopRetry[id], func() { p.stopExecution(id, executionID) })
+			} else {
+				hint, enabled := p.workspaceComposerSendProblem(), false
+				if hint == "" {
+					hint, enabled = "发送消息；Enter 发送，Shift+Enter 换行。", true
+				}
+				p.workspaceComposerAction(c.Key("send"), "arrow-up", composerSend, hint, !enabled, p.busy, p.sendWorkspaceDraft)
+			}
 		})
+	})
 }
 
 func (p *NativePage) buildWorkspaceComposerModel(c *ui.Context, target hub.Target, loading bool) {
@@ -433,12 +407,8 @@ func (p *NativePage) buildWorkspaceComposerModel(c *ui.Context, target hub.Targe
 	}
 	if p.api().Connections() != nil && len(p.api().AvailableTargets()) == 0 {
 		if hub.IsUnconfiguredTarget(target) {
-			workspaceComposerChipBase(c.Key("add-first-connection"), "Add model connection").
-				Tooltip("添加模型连接").Disabled(p.busy || loading).OnClick(p.openFirstConnection).
-				Children(func() {
-					ui.Icon(c, workspaceIcon("plus")).Size(16, 16).Shrink(0)
-					ui.Text(c, "添加模型连接").FontSize(workspaceFontBody).LineHeight(1.5).SingleLine()
-				})
+			workspaceControlIconButton(c, "add-first-connection", "添加模型连接", "plus", "primary", p.busy || loading).Label("Add model connection").
+				Tooltip("添加模型连接").OnClick(p.openFirstConnection)
 			return
 		}
 		workspaceComposerIconButton(c.Key("add-first-connection"), "plus", "Add model connection", "添加模型连接", workspaceIconControlSize).
@@ -465,7 +435,7 @@ func (p *NativePage) buildWorkspaceComposerModel(c *ui.Context, target hub.Targe
 		p.composer.addOpen, p.composer.permissionOpen, p.composer.contextOpen = false, false, false
 		if p.composer.targetOpen {
 			p.composer.targetActive = ""
-			p.composer.targetFocus.RequestFocus(c)
+			p.composer.modelPicker.searchFocus.RequestFocus(c)
 		}
 	})
 	model.Value(strings.TrimSpace(targetLabel + " " + fullSource))
@@ -555,7 +525,7 @@ func composerActionRichTooltip(kind composerAction, hint string, disabled bool) 
 const (
 	workspaceComposerControlHeight float32 = 26
 	workspaceComposerActionSize    float32 = 28
-	workspaceComposerGlyphSize     float32 = 14
+	workspaceComposerGlyphSize     float32 = theme.IconSize
 )
 
 // Disabled native controls do not receive tooltips. Their fixed-size parent
@@ -586,7 +556,7 @@ func (p *NativePage) workspaceComposerAction(c *ui.Context, icon string, kind co
 		case kind == composerSend && !loading:
 			fill, foreground = theme.UI(palette.Brand), theme.UI(palette.OnBrand)
 			if disabled {
-				fill, foreground = theme.UI(palette.AccentSoft), t.Accent
+				fill, foreground = theme.UI(palette.Hover), t.TextMuted
 			}
 		}
 		var button ui.Element
@@ -622,13 +592,9 @@ func workspaceComposerIconButton(c *ui.Context, icon, label, hint string, size f
 }
 
 func workspaceComposerIconButtonState(c *ui.Context, icon, label, hint string, size float32, loading bool, activityColor ui.Color, reduced bool) ui.Element {
-	b := ui.ButtonBase(c).Label(label).Size(size, size).Padding(0).Radius(theme.RadiusCtrl).
-		AlignItems(ui.Center).Justify(ui.Center).TextColor(c.Theme().TextMuted)
+	b := kit.ComposerControl(c, label).Size(size, size).Padding(0)
 	if hint != "" {
 		kit.Tooltip(c, b, hint)
-	}
-	if b.Hovered() || b.FocusVisible() {
-		b.Background(workspacePalette(c).hover).TextColor(c.Theme().Text)
 	}
 	b.Children(func() {
 		if loading {
@@ -641,19 +607,22 @@ func workspaceComposerIconButtonState(c *ui.Context, icon, label, hint string, s
 }
 
 func workspaceComposerChipBase(c *ui.Context, label string) ui.Element {
-	b := ui.ButtonBase(c).Label(label).Height(workspaceComposerControlHeight).Padding(0, 7).Gap(4).Radius(theme.RadiusCtrl).
-		AlignItems(ui.Center).Justify(ui.Center).TextColor(c.Theme().TextMuted)
-	if b.Hovered() || b.FocusVisible() {
-		b.Background(workspacePalette(c).hover).TextColor(c.Theme().Text)
-	}
-	return b
+	return kit.ComposerControl(c, label).Height(workspaceComposerControlHeight).Padding(0, 5).Gap(5)
 }
 
-func workspaceComposerChip(c *ui.Context, icon, text, label string) ui.Element {
+func composerOptionText(c *ui.Context, text string) ui.Element {
+	return ui.Text(c, text).FontSize(workspaceFontBody).FontWeight(theme.FontWeightRegular).
+		LineHeight(theme.LineNormal).
+		SingleLine().MinWidth(0).Shrink(1)
+}
+
+func workspaceComposerChip(c *ui.Context, icon, text, label string, selectable bool) ui.Element {
 	return workspaceComposerChipBase(c, label).Children(func() {
 		ui.Icon(c, workspaceIcon(icon)).Size(workspaceComposerGlyphSize, workspaceComposerGlyphSize).Shrink(0)
-		ui.Text(c, text).FontSize(12.5).LineHeight(1.4).SingleLine().MinWidth(0).Shrink(1)
-		ui.Icon(c, workspaceIcon("chevron-down")).Size(12, 12).Shrink(0)
+		composerOptionText(c, text)
+		if selectable {
+			ui.Icon(c, workspaceIcon("chevron-down")).Size(11, 11).Shrink(0)
+		}
 	})
 }
 
@@ -662,17 +631,19 @@ func workspaceComposerTargetChip(c *ui.Context, icon, name, source, effort strin
 	if source != "" {
 		nameMaxW = 164
 	}
-	return workspaceComposerChipBase(c, "Agent and model").Gap(5).MinWidth(0).Shrink(1).Children(func() {
-		ui.Icon(c, workspaceIcon(icon)).Size(workspaceComposerGlyphSize, workspaceComposerGlyphSize).Shrink(0)
-		ui.Text(c, name).FontSize(12.5).FontWeight(600).TextColor(c.Theme().Text).LineHeight(1.4).SingleLine().TruncateMiddle().MinWidth(0).MaxWidth(nameMaxW).Shrink(1)
+	return workspaceComposerChipBase(c, "Agent and model").MinWidth(0).Shrink(1).Children(func() {
+		if icon != "cpu" {
+			ui.Icon(c, workspaceIcon(icon)).Size(workspaceComposerGlyphSize, workspaceComposerGlyphSize).Shrink(0)
+		}
+		composerOptionText(c, name).TextColor(c.Theme().Text.Mix(c.Theme().TextMuted, .25)).TruncateMiddle().MaxWidth(nameMaxW)
 		if effort != "" {
-			ui.Text(c, effort).FontSize(workspaceFontCaption).LineHeight(1.4).TextColor(c.Theme().TextMuted).Shrink(0)
+			ui.Text(c, effort).FontSize(12).LineHeight(theme.LineNormal).TextColor(c.Theme().TextMuted).Shrink(0)
 		}
 		if source != "" {
 			ui.Text(c, "·").FontSize(workspaceFontCaption).Shrink(0)
-			ui.Text(c, source).FontSize(workspaceFontCaption).LineHeight(1.4).SingleLine().TruncateMiddle().MinWidth(0).MaxWidth(104).Shrink(1)
+			ui.Text(c, source).FontSize(12).LineHeight(theme.LineNormal).SingleLine().TruncateMiddle().MinWidth(0).MaxWidth(104).Shrink(1)
 		}
-		ui.Icon(c, workspaceIcon("chevron-down")).Size(12, 12).Shrink(0)
+		ui.Icon(c, workspaceIcon("chevron-down")).Size(11, 11).Shrink(0)
 	})
 }
 
@@ -683,29 +654,29 @@ func workspaceComposerPopover(c *ui.Context, anchor ui.Element, open *bool, widt
 	kit.Popover(c, anchor, open, kit.PopoverProps{Label: "Composer menu", Width: width, Configure: func(panel ui.Element) {
 		panel.AttachTo(anchor, ui.AnchorTopLeft, ui.AnchorBottomLeft).MaxWidthPercent(95).MaxHeight(available).Margin(0, 0, 6, 0)
 	}}, func() {
-		ui.Scroll(c).Label("Composer menu contents").Column().FillWidth().Gap(0).MaxHeight(max(0, available-2*theme.Space2)).Children(content)
+		ui.Scroll(c).Label("Composer menu contents").Column().FocusGroup(ui.Vertical).FillWidth().Gap(0).MaxHeight(max(0, available-2*theme.Space2)).Children(content)
 	})
 }
 
 // Single-line MenuItem and SelectOption use the normal 28px row and
-// symmetric vertical padding; the inner focus stroke never alters layout.
+// symmetric vertical padding. Highlighting the row keeps the layout fixed.
 func workspaceComposerMenuItem(c *ui.Context, label string) ui.Element {
 	item := ui.ButtonBase(c).Label(label).FillWidth().MinHeight(workspaceNavigationRowHeight).Padding(4, 8).Gap(8).Radius(8).
 		AlignItems(ui.Center).Justify(ui.Start).TextColor(c.Theme().Text).
 		FontSize(workspaceFontBody).FontWeight(400).LineHeight(1.5).FocusRing(false)
-	if item.Hovered() {
+	if item.Pressed() {
 		item.Background(workspacePalette(c).hover)
+	} else if item.Hovered() || item.FocusVisible() {
+		item.Background(workspacePalette(c).subtle)
 	}
-	item.DrawOver(func(p *ui.Painter, r ui.Rect) {
-		if item.FocusVisible() {
-			paintWorkspaceInputStroke(p, r, 8, c.Theme(), c.Theme().Border, true, false)
-		}
-	})
+	if item.FocusVisible() && c.Preferences().HighContrast {
+		item.FocusRing(true)
+	}
 	return item
 }
 
 func (p *NativePage) buildWorkspaceAttachmentMenu(c *ui.Context, anchor ui.Element) {
-	workspaceComposerPopover(c, anchor, &p.composer.addOpen, 352, func() {
+	workspaceComposerPopover(c, anchor, &p.composer.addOpen, 240, func() {
 		target := p.workspaceComposerTarget()
 		enabled := p.window != nil && !p.busy && !p.inputBlocked()
 		item := workspaceComposerMenuItem(c, "Attach file").Disabled(!enabled).
@@ -734,8 +705,14 @@ func (p *NativePage) buildWorkspaceAttachmentMenu(c *ui.Context, anchor ui.Eleme
 				ui.Text(c, entry.label).FontSize(workspaceFontBody).LineHeight(1.5).SingleLine().Grow(1).MinWidth(0)
 			})
 		}
+		if target.EngineID != "alva" {
+			return
+		}
 		p.buildWorkspacePlanMenuItem(c)
-		disabled := p.api().Goals() == nil || target.EngineID != "alva" || p.busy || p.inputBlocked()
+		if p.api().Goals() == nil {
+			return
+		}
+		disabled := p.busy || p.inputBlocked()
 		goal := workspaceComposerMenuItem(c.Key("new-goal"), "New Goal").Disabled(disabled).
 			Tooltip("目标引用由 Alva Agent 使用").OnClick(func() { p.composer.addOpen = false; p.openWorkspaceGoal() })
 		if disabled {
@@ -765,9 +742,9 @@ func (p *NativePage) workspaceEnginePermission(engineID string) (string, string)
 	if p.api().Operations != nil && p.api().Turns() != nil {
 		if description, ok := p.api().Turns().Engine(engineID); ok {
 			if description.Execution.PermissionCallback {
-				return "逐次审批", "此引擎的写入、命令和网络操作会在这里弹出审批卡，由你逐次批准。当前界面不提供提升权限。"
+				return "逐次审批", "引擎请求写入、执行命令或访问网络时，你可以在审批卡上逐次决定。"
 			}
-			return "此引擎不会询问", "此引擎没有接入逐次审批：它按自带的固定限制自行运行，Alva 无法在执行前拦截或询问。当前界面不提供提升权限。"
+			return "此引擎不会询问", "权限由引擎控制，Alva 无法在执行前拦截或询问。"
 		}
 	}
 	return workspacePermissionPolicy(engineID)
@@ -778,29 +755,11 @@ func (p *NativePage) buildWorkspacePermissionMenu(c *ui.Context, anchor ui.Eleme
 		p.buildNativePermissionMenu(c, anchor)
 		return
 	}
-	workspaceComposerPopover(c, anchor, &p.composer.permissionOpen, 320, func() {
+	workspaceComposerPopover(c, anchor, &p.composer.permissionOpen, 272, func() {
 		label, description := p.workspaceEnginePermission(target.EngineID)
-		if p.workspacePlanEnabled() {
-			label, description = "只读计划", p.workspacePlanDescription()
-		}
-		ui.Row(c).Role(ui.RoleMenuItemRadio).Label("Current permission policy").Checked(true).
-			Focusable().Description(description).Tooltip(description).
-			FillWidth().Padding(8, 12).AlignItems(ui.Center).Gap(8).Children(func() {
-			ui.Icon(c, workspaceIcon("shield-check")).Size(16, 16).TextColor(c.Theme().Accent)
-			ui.Text(c, label).FontSize(workspaceFontBody).Grow(1)
-			ui.Icon(c, workspaceIcon("check")).Size(16, 16).TextColor(c.Theme().Accent)
+		ui.Column(c).Label("Current permission policy").Description(description).FillWidth().Gap(4).Padding(6, 8).Children(func() {
+			ui.Text(c, hub.LocalEngineShortName(target.EngineID)+" · "+label).FontSize(workspaceFontBody).FontWeight(550).Wrap()
+			ui.Text(c, description).FontSize(workspaceFontBody).LineHeight(1.5).TextColor(navigationSecondary(c)).FillWidth().Wrap()
 		})
-		if target.EngineID != "alva" {
-			workspaceUnavailablePermission(c, "每次询问（Ask）", "当前引擎未提供逐次审批策略切换。")
-		}
-		workspaceUnavailablePermission(c, "自动审批（Auto）", "当前宿主未配置自动审批策略，无法选择。")
-		workspaceUnavailablePermission(c, "完全访问（Full）", "当前宿主未配置完全访问的授权范围，无法选择。")
-	})
-}
-
-func workspaceUnavailablePermission(c *ui.Context, label, reason string) {
-	ui.Row(c).Role(ui.RoleMenuItemRadio).Label(label).Checked(false).AccessDisabled(true).
-		FillWidth().Padding(8, 12).Focusable().Description(reason).Tooltip(reason).Children(func() {
-		ui.Text(c, label+" · 不可用").FontSize(workspaceFontBody).TextColor(c.Theme().TextMuted)
 	})
 }

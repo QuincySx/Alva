@@ -166,82 +166,107 @@ func (p *NativePage) readMedia(uri string, preview bool) {
 }
 
 func (p *NativePage) buildMedia(c *ui.Context) {
-	ui.Scroll(c).Grow(1).MinHeight(0).Gap(8).Children(func() {
-		ui.Text(c, "Media evidence · read only").Bold()
-		ui.Row(c).Gap(6).Children(func() {
-			ui.Button(c, "Original upload index").Disabled(p.paneBusy).OnClick(func() { p.mediaNavigate("sources", "") })
-			ui.Button(c, "Selections and delivery receipts").Disabled(p.paneBusy).OnClick(func() { p.mediaNavigate("selections", "") })
-			workspaceIconAction(c, "media-refresh", "Refresh media index", "refresh-cw").Disabled(p.paneBusy).OnClick(func() { p.media.Back = nil; p.loadMedia(0, 0) })
-			workspaceIconAction(c, "media-close", "Close media evidence", "x").OnClick(func() { p.setPane("") })
+	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
+		ui.Text(c, "媒体资料").Role(ui.RoleHeading).Level(2).FontSize(workspaceFontHeading).FontWeight(600)
+		ui.Text(c, "只读").FontSize(workspaceFontCaption).TextColor(c.Theme().TextMuted)
+		ui.Spacer(c)
+		workspaceIconAction(c, "media-refresh", "Refresh media index", "refresh-cw").Tooltip("刷新资料").Disabled(p.paneBusy).OnClick(func() { p.media.Back = nil; p.loadMedia(0, 0) })
+		workspaceIconAction(c, "media-close", "Close media evidence", "x").Tooltip("关闭").OnClick(func() { p.setPane("") })
+	})
+	ui.Scroll(c).Grow(1).FillWidth().MinHeight(0).Gap(12).Children(func() {
+		ui.Row(c).FillWidth().Wrap().Gap(6).AlignItems(ui.Center).Children(func() {
+			for _, section := range []struct {
+				mode, name, label string
+				selected          bool
+			}{
+				{"sources", "原始上传", "Original upload index", p.media.Mode == "sources" || p.media.Mode == "artifacts"},
+				{"selections", "选取与回执", "Selections and delivery receipts", p.media.Mode == "selections" || p.media.Mode == "receipts"},
+			} {
+				button := workspaceControlButton(c, "media-"+section.mode, section.name, "ghost", p.paneBusy).Label(section.label).
+					Selected(section.selected).OnClick(func() { p.mediaNavigate(section.mode, "") })
+				if section.selected {
+					button.Background(workspacePalette(c).selection).TextColor(c.Theme().Text)
+				}
+			}
 		})
-		ui.Text(c, "Branch: "+p.media.Branch+" · page: "+p.media.Mode).FontSize(11)
-		ui.Row(c).Gap(6).Children(func() {
+		ui.Row(c).FillWidth().Wrap().Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, "分支").FontSize(workspaceFontCaption).TextColor(c.Theme().TextMuted)
 			for _, branch := range p.detail.Branches {
-				branch := branch
-				ui.Button(c.Key(branch.ID), "Inspect media "+branch.Target.EngineID).Disabled(p.paneBusy || branch.Target.EngineID != "alva" || branch.NativeSessionID == "" || branch.ID == p.media.Branch).OnClick(func() {
+				selected := branch.ID == p.media.Branch
+				button := workspaceControlButton(c, branch.ID, branch.Target.EngineID, "ghost", p.paneBusy || branch.Target.EngineID != "alva" || branch.NativeSessionID == "" || selected).
+					Label("Inspect media " + branch.Target.EngineID).Selected(selected).Tooltip(branch.ID).OnClick(func() {
 					p.media = MediaPane{Branch: branch.ID, Mode: "sources"}
 					p.loadMedia(0, 0)
 				})
+				if selected {
+					button.Background(workspacePalette(c).subtle)
+				}
 			}
 		})
 		if p.media.SourceURI != "" {
-			ui.Text(c, "Source reference: "+p.media.SourceURI).FontSize(11)
+			ui.Text(c, "来源  "+p.media.SourceURI).FontSize(11)
 		}
 		if p.media.SelectionID != "" {
-			ui.Text(c, "Selection: "+p.media.SelectionID).FontSize(11)
+			ui.Text(c, "选取  "+p.media.SelectionID).FontSize(11)
 		}
 		for _, entry := range p.media.Page.Entries {
-			entry := entry
-			ui.Text(c, fmt.Sprintf("%s · %s · %d bytes · SHA-256 %s", entry.Info.Name, entry.Info.MediaType, entry.Info.Bytes, entry.Info.SHA256)).FontSize(workspaceFontCaption)
-			ui.Text(c, entry.Info.Processing).FontSize(11)
-			switch p.media.Mode {
-			case "sources":
-				ui.Button(c.Key(entry.Info.ID), "List derived media for "+entry.Info.Name).Disabled(p.paneBusy).OnClick(func() { p.mediaNavigate("artifacts", entry.Info.Reference().URI) })
-			case "artifacts":
-				ui.Row(c).Gap(6).Children(func() {
-					ui.Button(c.Key("manifest-"+entry.Info.ID), "Read processing manifest").Disabled(p.paneBusy).OnClick(func() { p.readMedia(entry.Info.Reference().URI, false) })
-					ui.Button(c.Key("preview-"+entry.Info.ID), "Preview verified derivative").Disabled(p.paneBusy).OnClick(func() { p.readMedia(entry.Info.Reference().URI, true) })
+			info := entry.Info
+			ui.Column(c.Key(info.ID)).FillWidth().Gap(6).Padding(8, 0).Children(func() {
+				ui.Text(c, info.Name).FontWeight(600).FontSize(workspaceFontSubtitle).Wrap()
+				ui.Text(c, fmt.Sprintf("%s · %d B", info.MediaType, info.Bytes)).FontSize(workspaceFontBody).TextColor(c.Theme().TextMuted)
+				digest := "SHA-256 " + info.SHA256
+				ui.Text(c, digest).Font(workspaceCodeFont).FontSize(workspaceFontCaption).TextColor(c.Theme().TextMuted).SingleLine().TruncateMiddle().Tooltip(digest)
+				if info.Processing != "" {
+					ui.Text(c, info.Processing).FontSize(workspaceFontBody).Wrap()
+				}
+				ui.Row(c).Gap(8).FillWidth().Wrap().Children(func() {
+					switch p.media.Mode {
+					case "sources":
+						workspaceControlButton(c, "derived", "查看衍生文件", "secondary", p.paneBusy).Label("List derived media for " + info.Name).OnClick(func() { p.mediaNavigate("artifacts", info.Reference().URI) })
+					case "artifacts":
+						workspaceControlButton(c, "preview", "预览已验证文件", "secondary", p.paneBusy).Label("Preview verified derivative").OnClick(func() { p.readMedia(info.Reference().URI, true) })
+						workspaceControlButton(c, "manifest", "处理清单", "ghost", p.paneBusy).Label("Read processing manifest").OnClick(func() { p.readMedia(info.Reference().URI, false) })
+					case "selections":
+						workspaceControlButton(c, "selection", "选取清单", "secondary", p.paneBusy).Label("Read exact selection manifest").OnClick(func() { p.readMedia(info.Reference().URI, false) })
+						workspaceControlButton(c, "receipts", "投递回执", "ghost", p.paneBusy).Label("Read delivery receipt index").OnClick(func() { p.mediaNavigate("receipts", info.Name) })
+					case "receipts":
+						workspaceControlButton(c, "receipt", "查看回执", "secondary", p.paneBusy).Label("Read receipt state").
+							Tooltip("调用意图与实际响应分别记录").OnClick(func() { p.readMedia(info.Reference().URI, false) })
+					}
 				})
-			case "selections":
-				ui.Row(c).Gap(6).Children(func() {
-					ui.Button(c.Key("selection-"+entry.Info.ID), "Read exact selection manifest").Disabled(p.paneBusy).OnClick(func() { p.readMedia(entry.Info.Reference().URI, false) })
-					ui.Button(c.Key("receipts-"+entry.Info.ID), "Read delivery receipt index").Disabled(p.paneBusy).OnClick(func() { p.mediaNavigate("receipts", entry.Info.Name) })
-				})
-			case "receipts":
-				ui.Button(c.Key(entry.Info.ID), "Read receipt state").
-					Tooltip("Invocation intent and observed responses have separate receipt states.").
-					Disabled(p.paneBusy).OnClick(func() { p.readMedia(entry.Info.Reference().URI, false) })
-			}
+			})
 		}
 		if len(p.media.Page.Entries) == 0 && !p.paneBusy {
-			ui.Text(c, "No committed entries in this page range.").Role(ui.RoleStatus).FontSize(11)
+			ui.Text(c, "暂无记录").Role(ui.RoleStatus).FontSize(workspaceFontBody).TextColor(c.Theme().TextMuted)
 		}
-		ui.Row(c).Gap(6).Children(func() {
-			ui.Button(c, "Previous media page").Disabled(p.paneBusy || len(p.media.Back) == 0).OnClick(func() {
-				n := len(p.media.Back) - 1
-				previous := p.media.Back[n]
-				p.media.Back = p.media.Back[:n]
-				p.loadMedia(previous, p.media.Page.HighWater)
+		if len(p.media.Back) > 0 || p.media.Page.HasMore {
+			ui.Row(c).Gap(6).Children(func() {
+				workspaceControlButton(c, "prev", "上一页", "ghost", p.paneBusy || len(p.media.Back) == 0).Label("Previous media page").OnClick(func() {
+					n := len(p.media.Back) - 1
+					previous := p.media.Back[n]
+					p.media.Back = p.media.Back[:n]
+					p.loadMedia(previous, p.media.Page.HighWater)
+				})
+				workspaceControlButton(c, "next", "下一页", "ghost", p.paneBusy || !p.media.Page.HasMore).Label("Next media page").OnClick(func() {
+					p.media.Back = append(p.media.Back, p.media.Cursor)
+					p.loadMedia(p.media.Page.Next, p.media.Page.HighWater)
+				})
 			})
-			ui.Button(c, "Next media page").Disabled(p.paneBusy || !p.media.Page.HasMore).OnClick(func() {
-				p.media.Back = append(p.media.Back, p.media.Cursor)
-				p.loadMedia(p.media.Page.Next, p.media.Page.HighWater)
-			})
-		})
+		}
 		if p.media.PreviewBytes > 0 {
-			ui.Text(c, fmt.Sprintf("Verified preview · %d bytes", p.media.PreviewBytes)).Role(ui.RoleStatus).FontSize(11)
+			ui.Text(c, fmt.Sprintf("已验证预览 · %d B", p.media.PreviewBytes)).Role(ui.RoleStatus).FontSize(11)
 		}
 		if p.media.Bitmap != nil {
 			ui.Image(c, p.media.Bitmap).Width(400).MaxHeight(400).Fit(ui.Contain).Label("Verified derived media preview")
 		}
 		p.buildPlayback(c)
 		if p.media.JSON != "" {
-			ui.Button(c, "Close media detail and release preview").OnClick(func() {
+			workspaceControlButton(c, "close-preview", "关闭预览", "ghost").Label("Close media detail and release preview").OnClick(func() {
 				p.stopPlayback()
 				p.media.JSON, p.media.ManifestURI, p.media.Bitmap, p.media.PreviewBytes = "", "", nil, 0
 				p.media.PlaybackURI, p.media.PlaybackDuration, p.media.PlaybackKind = "", 0, ""
 			})
-			ui.Text(c, p.media.JSON).FontSize(11)
+			ui.Text(c, p.media.JSON).Font(workspaceCodeFont).FontSize(12).LineHeight(1.6).Wrap().Background(workspacePalette(c).subtle).Padding(12).Radius(8)
 		}
 	})
 }

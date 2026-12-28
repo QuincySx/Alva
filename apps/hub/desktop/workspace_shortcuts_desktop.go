@@ -5,7 +5,6 @@ package hubdesktop
 import (
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/apps/hub/workbench"
-	"github.com/QuincySx/Alva/apps/ui/kit"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -45,6 +44,9 @@ func shortcutButton(c *ui.Context, key, label, hint string, icon *ui.SVG, termin
 	b := ui.ButtonBase(c.Key(key)).Label(label).Tooltip(hint).Size(24, 24).Shrink(0).Padding(0).Radius(6).AlignItems(ui.Center).Justify(ui.Center).Disabled(disabled)
 	t := c.Theme()
 	fg, ink, hover, press := t.TextMuted, t.Text, t.SurfaceHover, t.SurfacePressed
+	if !terminal {
+		fg = navigationSecondary(c)
+	}
 
 	switch {
 	case disabled:
@@ -98,7 +100,7 @@ func (p *NativePage) workspaceShortcuts(c *ui.Context, terminal, split bool) {
 		return
 	}
 	if !conversation {
-		ui.Row(c.Key("workspace-shortcuts")).Label("Workspace shortcuts").FillWidth().Height(28).Shrink(0).AlignItems(ui.Center).Justify(ui.End).Gap(2).Padding(2, 12).Children(func() {
+		ui.Row(c.Key("workspace-shortcuts")).Label("Workspace shortcuts").FillWidth().Height(28).Shrink(0).AlignItems(ui.Center).Justify(ui.End).Gap(6).Padding(2, 12).Children(func() {
 			if shared {
 				p.buildWorkspaceShortcutControls(c, false, split, false, true, true)
 			}
@@ -106,27 +108,18 @@ func (p *NativePage) workspaceShortcuts(c *ui.Context, terminal, split bool) {
 		return
 	}
 	t := c.Theme()
-	border := t.Border.Alpha(.38)
-	bar := ui.Row(c.Key("workspace-shortcuts")).Label("Workspace shortcuts").FillWidth().Height(32).Shrink(0).AlignItems(ui.Center).Gap(10).Padding(0, 14).
-		DrawOver(func(painter *ui.Painter, bounds ui.Rect) {
-			painter.Fill(ui.Rect{X: bounds.X, Y: bounds.Y + bounds.H - 1, W: bounds.W, H: 1}, border, 0)
-		})
+	bar := ui.Row(c.Key("workspace-shortcuts")).Label("Workspace shortcuts").FillWidth().Height(32).Shrink(0).AlignItems(ui.Center).Gap(10).Padding(0, 14)
+	// The floating tab already names the session. Keep its alternate
+	// context menu here, even when several worktree tabs are open.
+	if session, ok := p.activeSessionRecord(); ok {
+		bar.ContextMenu(func(m *ui.Menu) { p.buildSessionMenu(m, session) })
+	}
 	bar.Children(func() {
-		title := p.workspaceTitle()
-		titleEl := ui.Text(c.Key("session-header-title"), title).FontSize(12.5).FontWeight(500).
-			TextColor(t.Text.Alpha(.82)).SingleLine().Grow(1).MinWidth(0)
-		kit.RichTooltip(c, titleEl, kit.RichTooltipProps{
-			Title: title,
-			Meta:  []kit.TooltipMeta{{Label: "目录", Value: p.workspaceLocation()}},
-		})
-		if session, ok := p.activeSessionRecord(); ok {
-			titleEl.ContextMenu(func(m *ui.Menu) { p.buildSessionMenu(m, session) })
-		}
-		ui.Row(c.Key("session-controls")).AlignItems(ui.Center).Gap(2).Shrink(0).Children(func() {
-			p.buildWorkspaceViewSwitch(c)
+		ui.Spacer(c)
+		ui.Row(c.Key("session-controls")).AlignItems(ui.Center).Gap(5).Shrink(0).Children(func() {
 			if shared {
-				ui.Box(c).Width(1).Height(12).Margin(0, 4).Background(t.Border.Alpha(.55))
 				p.buildWorkspaceShortcutControls(c, false, split, false, true, false)
+				ui.Box(c).Width(1).Height(13).Margin(0, 3).Background(t.Border)
 			}
 			p.conversationActionsButton(c)
 		})
@@ -141,7 +134,6 @@ func (p *NativePage) buildWorkspaceShortcutControls(c *ui.Context, terminal, spl
 		hint = "合并标签页"
 	}
 	if conversation {
-		p.buildWorkspaceViewSwitch(c)
 		p.conversationActionsButton(c)
 		if shared {
 			ui.Box(c).Width(1).Height(12).Margin(0, 4).Background(c.Theme().Border.Alpha(.55))
