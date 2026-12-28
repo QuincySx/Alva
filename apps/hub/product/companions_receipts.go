@@ -182,7 +182,7 @@ func (s *CompanionService) rounds(ctx context.Context, owner, id string, scope u
 		return nil, companionReceiptError()
 	}
 	for _, r := range out {
-		if r.ID == "" || seen[r.ID] || r.OwnerID != owner || r.GroupID != id || r.GroupRevision != scope || r.CreatedAt <= 0 || len(r.Members) > 16 {
+		if r.ID == "" || seen[r.ID] || r.OwnerID != owner || r.GroupID != id || r.GroupRevision != scope || r.CreatedAt <= 0 || len(r.Members) > 16 || !r.ValidContextSelection() {
 			return nil, companionReceiptError()
 		}
 		seen[r.ID] = true

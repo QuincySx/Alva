@@ -115,6 +115,7 @@ type botExtraPorts interface {
 	hub.CompanionHistoryStore
 	hub.CompanionKnowledgeStore
 	hub.CompanionExperienceStore
+	hub.BotTriggerClaimStore
 	hub.AutomationBrowseStore
 	hub.ComposerWorkerDraftStore
 	SetAutomationEnabledWithAuthFingerprint(ctx context.Context, owner, id string, revision uint64, enabled, approved bool, authFP string) (hub.Automation, error)

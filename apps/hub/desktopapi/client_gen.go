@@ -869,6 +869,10 @@ func (p remoteOperations) BotOverview(a0 context.Context, a1 string) (r0 product
 	p.invoke("Operations.BotOverview", []any{a0, a1}, []any{&r0, &r1})
 	return
 }
+func (p remoteOperations) BotTriggersEnabled() (r0 bool) {
+	p.invoke("Operations.BotTriggersEnabled", []any{}, []any{&r0})
+	return
+}
 func (p remoteOperations) BrowseAutomations(a0 context.Context) (r0 []hub.Automation, r1 error) {
 	p.invoke("Operations.BrowseAutomations", []any{a0}, []any{&r0, &r1})
 	return
@@ -899,6 +903,10 @@ func (p remoteOperations) CaptureComposerText(a0 context.Context, a1 hub.Compose
 }
 func (p remoteOperations) CaptureWorkspaceExcerpt(a0 context.Context, a1 hub.Session, a2 product.WorkspaceExcerpt) (r0 hub.ComposerFile, r1 error) {
 	p.invoke("Operations.CaptureWorkspaceExcerpt", []any{a0, a1, a2}, []any{&r0, &r1})
+	return
+}
+func (p remoteOperations) CompanionExperienceEnabled() (r0 bool) {
+	p.invoke("Operations.CompanionExperienceEnabled", []any{}, []any{&r0})
 	return
 }
 func (p remoteOperations) ComposerCatalog(a0 context.Context, a1 string, a2 product.ComposerCatalogQuery) (r0 product.ComposerCatalogPage, r1 error) {
@@ -941,12 +949,36 @@ func (p remoteOperations) Create(a0 context.Context, a1 string, a2 string) (r0 h
 	p.invoke("Operations.Create", []any{a0, a1, a2}, []any{&r0, &r1})
 	return
 }
+func (p remoteOperations) CreateBotEventRule(a0 context.Context, a1 hub.BotEventRule) (r0 hub.BotEventRule, r1 error) {
+	p.invoke("Operations.CreateBotEventRule", []any{a0, a1}, []any{&r0, &r1})
+	return
+}
+func (p remoteOperations) CreateBotTrigger(a0 context.Context, a1 hub.BotTrigger) (r0 hub.BotTrigger, r1 error) {
+	p.invoke("Operations.CreateBotTrigger", []any{a0, a1}, []any{&r0, &r1})
+	return
+}
+func (p remoteOperations) CreateBotWebhookTrigger(a0 context.Context, a1 string, a2 hub.BotTriggerTargetKind, a3 string, a4 string, a5 string) (r0 hub.BotTrigger, r1 string, r2 error) {
+	p.invoke("Operations.CreateBotWebhookTrigger", []any{a0, a1, a2, a3, a4, a5}, []any{&r0, &r1, &r2})
+	return
+}
 func (p remoteOperations) CreateComposerSession(a0 context.Context, a1 hub.ComposerDraft, a2 string, a3 string) (r0 hub.Session, r1 hub.ComposerDraft, r2 error) {
 	p.invoke("Operations.CreateComposerSession", []any{a0, a1, a2, a3}, []any{&r0, &r1, &r2})
 	return
 }
 func (p remoteOperations) CreateWithRoute(a0 context.Context, a1 string, a2 string, a3 hub.Target) (r0 hub.Session, r1 error) {
 	p.invoke("Operations.CreateWithRoute", []any{a0, a1, a2, a3}, []any{&r0, &r1})
+	return
+}
+func (p remoteOperations) DeleteBotEventRule(a0 context.Context, a1 string, a2 string, a3 uint64) (r0 error) {
+	p.invoke("Operations.DeleteBotEventRule", []any{a0, a1, a2, a3}, []any{&r0})
+	return
+}
+func (p remoteOperations) DeleteBotTrigger(a0 context.Context, a1 string, a2 string, a3 uint64) (r0 error) {
+	p.invoke("Operations.DeleteBotTrigger", []any{a0, a1, a2, a3}, []any{&r0})
+	return
+}
+func (p remoteOperations) DeleteCompanionExperience(a0 context.Context, a1 string, a2 string, a3 uint64) (r0 error) {
+	p.invoke("Operations.DeleteCompanionExperience", []any{a0, a1, a2, a3}, []any{&r0})
 	return
 }
 func (p remoteOperations) DraftAttachments(a0 string) (r0 []product.DraftAttachment) {
@@ -991,6 +1023,22 @@ func (p remoteOperations) InspectorAt(a0 context.Context, a1 string, a2 string, 
 }
 func (p remoteOperations) InspectorReadAt(a0 context.Context, a1 string, a2 string, a3 []product.ChildHop, a4 string, a5 int64) (r0 agentcontext.TextPage, r1 error) {
 	p.invoke("Operations.InspectorReadAt", []any{a0, a1, a2, a3, a4, a5}, []any{&r0, &r1})
+	return
+}
+func (p remoteOperations) ListBotEventRules(a0 context.Context, a1 string) (r0 []hub.BotEventRule, r1 error) {
+	p.invoke("Operations.ListBotEventRules", []any{a0, a1}, []any{&r0, &r1})
+	return
+}
+func (p remoteOperations) ListBotTriggers(a0 context.Context, a1 string) (r0 []hub.BotTrigger, r1 error) {
+	p.invoke("Operations.ListBotTriggers", []any{a0, a1}, []any{&r0, &r1})
+	return
+}
+func (p remoteOperations) ListCompanionExperience(a0 context.Context, a1 string, a2 hub.CompanionExperienceScope, a3 string, a4 bool) (r0 []hub.CompanionExperienceItem, r1 error) {
+	p.invoke("Operations.ListCompanionExperience", []any{a0, a1, a2, a3, a4}, []any{&r0, &r1})
+	return
+}
+func (p remoteOperations) ListGroupSharedSpecIDs(a0 context.Context, a1 string, a2 string) (r0 []string, r1 error) {
+	p.invoke("Operations.ListGroupSharedSpecIDs", []any{a0, a1, a2}, []any{&r0, &r1})
 	return
 }
 func (p remoteOperations) ListWorkspaceDirectory(a0 context.Context, a1 string, a2 string, a3 string) (r0 product.WorkspaceDirectoryListing, r1 error) {
@@ -1213,6 +1261,10 @@ func (p remoteOperations) RuntimeSnapshot(a0 context.Context) (r0 product.Runtim
 	p.invoke("Operations.RuntimeSnapshot", []any{a0}, []any{&r0, &r1})
 	return
 }
+func (p remoteOperations) SaveCompanionExperience(a0 context.Context, a1 hub.CompanionExperienceItem) (r0 hub.CompanionExperienceItem, r1 error) {
+	p.invoke("Operations.SaveCompanionExperience", []any{a0, a1}, []any{&r0, &r1})
+	return
+}
 func (p remoteOperations) SaveCompanionGroup(a0 context.Context, a1 hub.CompanionGroup, a2 uint64) (r0 hub.CompanionGroup, r1 error) {
 	p.invoke("Operations.SaveCompanionGroup", []any{a0, a1, a2}, []any{&r0, &r1})
 	return
@@ -1257,6 +1309,22 @@ func (p remoteOperations) SetAutomationEnabled(a0 context.Context, a1 string, a2
 	p.invoke("Operations.SetAutomationEnabled", []any{a0, a1, a2, a3, a4, a5}, []any{&r0, &r1})
 	return
 }
+func (p remoteOperations) SetBotEventRuleEnabled(a0 context.Context, a1 string, a2 string, a3 uint64, a4 bool, a5 bool) (r0 hub.BotEventRule, r1 error) {
+	p.invoke("Operations.SetBotEventRuleEnabled", []any{a0, a1, a2, a3, a4, a5}, []any{&r0, &r1})
+	return
+}
+func (p remoteOperations) SetBotTriggerEnabled(a0 context.Context, a1 string, a2 string, a3 uint64, a4 bool, a5 bool) (r0 hub.BotTrigger, r1 error) {
+	p.invoke("Operations.SetBotTriggerEnabled", []any{a0, a1, a2, a3, a4, a5}, []any{&r0, &r1})
+	return
+}
+func (p remoteOperations) SetCompanionExperienceGroupAllowed(a0 context.Context, a1 string, a2 string, a3 uint64, a4 bool) (r0 hub.CompanionExperienceItem, r1 error) {
+	p.invoke("Operations.SetCompanionExperienceGroupAllowed", []any{a0, a1, a2, a3, a4}, []any{&r0, &r1})
+	return
+}
+func (p remoteOperations) SetCompanionExperienceStatus(a0 context.Context, a1 string, a2 string, a3 uint64, a4 hub.CompanionExperienceStatus) (r0 hub.CompanionExperienceItem, r1 error) {
+	p.invoke("Operations.SetCompanionExperienceStatus", []any{a0, a1, a2, a3, a4}, []any{&r0, &r1})
+	return
+}
 func (p remoteOperations) SetCompatibilityFile(a0 context.Context, a1 string, a2 string) (r0 error) {
 	p.invoke("Operations.SetCompatibilityFile", []any{a0, a1, a2}, []any{&r0})
 	return
@@ -1267,6 +1335,10 @@ func (p remoteOperations) SetDefaultModel(a0 context.Context, a1 hub.Preferences
 }
 func (p remoteOperations) SetFallback(a0 context.Context, a1 string, a2 []hub.Target) (r0 error) {
 	p.invoke("Operations.SetFallback", []any{a0, a1, a2}, []any{&r0})
+	return
+}
+func (p remoteOperations) SetGroupSharedSpecLinked(a0 context.Context, a1 string, a2 string, a3 string, a4 bool) (r0 error) {
+	p.invoke("Operations.SetGroupSharedSpecLinked", []any{a0, a1, a2, a3, a4}, []any{&r0})
 	return
 }
 func (p remoteOperations) SetPermissionPolicy(a0 context.Context, a1 string, a2 hub.PermissionPolicy, a3 bool) (r0 error) {

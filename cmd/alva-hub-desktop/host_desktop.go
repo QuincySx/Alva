@@ -73,8 +73,17 @@ func defaultHostDeps() hostDeps {
 			return bootstrap.Open(ctx, bootstrap.Config{Calls: p.Calls, OpenStores: bootstrap.LocalStores, OpenMemory: bootstrap.LocalMemory, OpenBindings: bootstrap.LocalBindings, DataDirectory: p.Directory, DefaultEngine: p.Engine, ProviderKind: p.Kind, Provider: provider.Config{Endpoint: p.Endpoint, Model: p.Model, APIKey: p.APIKey}, External: p.External, ImageCapable: p.Images, GitExecutable: p.Git, GitHostAccessApproved: p.GitApproved, TurnChanges: p.Changes, LocalEngines: true, WorkspaceFeatures: true})
 		},
 		startAutomations: func(app *bootstrap.Application) error {
-			if app != nil && app.Service != nil && app.Service.Automations != nil {
-				return app.Service.Automations.Start()
+			if app != nil && app.Service != nil {
+				if app.Service.Automations != nil {
+					if err := app.Service.Automations.Start(); err != nil {
+						return err
+					}
+				}
+				if app.Service.BotTriggers != nil {
+					if err := app.Service.BotTriggers.Start(); err != nil {
+						return err
+					}
+				}
 			}
 			return nil
 		},

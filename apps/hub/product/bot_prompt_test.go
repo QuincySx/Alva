@@ -7,7 +7,7 @@ import (
 
 func TestBotCoordinatorPromptPresetAndDispatchFormatter(t *testing.T) {
 	t.Parallel()
-	for _, want := range []string{"hub_team", `action="routes"`, `action="digest"`, `action="wait"`, "Waiting", ".alva-deck/", "Never bypass"} {
+	for _, want := range []string{"hub_team", `action="routes"`, `action="digest"`, `action="wait"`, "Waiting", ".alva-deck/", "Never bypass", "hub_companion", "draft", "never store certificates"} {
 		if !strings.Contains(DefaultBotCoordinatorInstructions, want) {
 			t.Fatalf("DefaultBotCoordinatorInstructions missing %q", want)
 		}

@@ -471,7 +471,7 @@ func (s *Store) BeginCompanionRound(ctx context.Context, owner, id string, expec
 		if len(selected) == 0 || len(selected) > g.ReplyLimit {
 			return errors.New("select 1..reply-limit members")
 		}
-		out = hub.CompanionRound{OwnerID: owner, GroupID: id, GroupRevision: g.ScopeRevision, Prompt: prompt, Status: "running", Revision: 1, Stage: "ready", CreatedAt: now()}
+		out = hub.CompanionRound{OwnerID: owner, GroupID: id, GroupRevision: g.ScopeRevision, ContextMode: g.ContextMode, Prompt: prompt, Status: "running", Revision: 1, Stage: "ready", CreatedAt: now()}
 		for _, member := range g.Members {
 			if !selected[member] {
 				continue
@@ -485,6 +485,10 @@ func (s *Store) BeginCompanionRound(ctx context.Context, owner, id string, expec
 		}
 		if len(selected) > 0 {
 			return hub.ErrNotFound
+		}
+		if g.ContextMode == hub.CompanionContextHandoff && len(out.Members) > 1 {
+			out.Roster = append([]hub.CompanionConversation(nil), out.Members...)
+			out.Members = out.Members[:1]
 		}
 		out.ID, e = hub.NewID("round-")
 		if e != nil {

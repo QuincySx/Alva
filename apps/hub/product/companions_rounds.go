@@ -33,7 +33,7 @@ func (s *CompanionService) round(ctx context.Context, owner, id string) (hub.Com
 	if err != nil {
 		return hub.CompanionRound{}, companionError(err)
 	}
-	if r.ID != id || r.OwnerID != owner || r.Revision == 0 || r.NextMember < 0 || r.NextMember > len(r.Members) {
+	if r.ID != id || r.OwnerID != owner || !r.ValidContextSelection() || r.Revision == 0 || r.NextMember < 0 || r.NextMember > len(r.Members) {
 		return hub.CompanionRound{}, companionReceiptError()
 	}
 	return r, nil
@@ -116,6 +116,15 @@ func (s *HubService) finishCompanionRound(ctx context.Context, r hub.CompanionRo
 		problem = boundedProblem(cause)
 	}
 	out, err := s.commitCompanionTerminal(ctx, r, status, problem)
+	if err == nil && s.BotTriggers != nil && (status == "completed" || status == "failed") && ctx.Err() == nil {
+		summary := problem
+		if status == "completed" {
+			if msgs, mErr := s.roundMemberMessages(ctx, out); mErr == nil && len(msgs) > 0 {
+				summary = msgs[len(msgs)-1].Text
+			}
+		}
+		s.BotTriggers.OnSourceEvent(ctx, out.OwnerID, hub.BotTriggerTargetGroup, out.GroupID, status, summary)
+	}
 	return out, errors.Join(cause, err)
 }
 
@@ -171,17 +180,44 @@ func (s *HubService) groupRosterHeader(ctx context.Context, g hub.CompanionGroup
 }
 
 func (s *HubService) groupContext(ctx context.Context, g hub.CompanionGroup, r hub.CompanionRound, current hub.CompanionConversation, knowledgeBlock string) (string, error) {
-	messages, err := s.Companions.messages(ctx, r.OwnerID, r.GroupID, r.GroupRevision, 32)
-	if err != nil {
-		return "", err
+	if !r.ValidContextSelection() || g.ContextMode != r.ContextMode {
+		return "", hub.ErrCompanionConflict
 	}
 	var sb strings.Builder
 	if knowledgeBlock != "" {
-		sb.WriteString(knowledgeBlock)
+		sb.WriteString(strings.TrimRight(knowledgeBlock, "\n"))
+		sb.WriteString("\n\n")
 	}
 	if g.Name != "" && len(r.Members) > 0 {
 		sb.WriteString(s.groupRosterHeader(ctx, g, r, current))
 	}
+	// Resolve only the local prompt copy. The durable round keeps both
+	// the original group setting and its fixed choice across restarts.
+	if r.ContextMode == hub.CompanionContextAuto && r.NextMember > 0 {
+		r.ContextMode = r.SelectedMode
+	}
+	switch r.ContextMode {
+	case hub.CompanionContextAuto:
+		if len(r.Members) > 1 {
+			sb.WriteString(companionAutoInstructions)
+		}
+	case hub.CompanionContextHistory:
+		messages, err := s.Companions.messages(ctx, r.OwnerID, r.GroupID, r.GroupRevision, 32)
+		if err != nil {
+			return "", err
+		}
+		writeGroupHistory(&sb, messages)
+	default:
+		if err := s.writeRoundHandoffs(ctx, &sb, r); err != nil {
+			return "", err
+		}
+	}
+	sb.WriteString("\nUser request: ")
+	sb.WriteString(r.Prompt)
+	return sb.String(), nil
+}
+
+func writeGroupHistory(sb *strings.Builder, messages []hub.CompanionMessage) {
 	sb.WriteString("[Bounded group messages only. No private conversation or private memory is shared.]\n")
 	remaining := 24 << 10
 	parts := []string{}
@@ -201,15 +237,14 @@ func (s *HubService) groupContext(ctx context.Context, g hub.CompanionGroup, r h
 	for i := len(parts) - 1; i >= 0; i-- {
 		sb.WriteString(parts[i])
 	}
-	sb.WriteString("\nUser request: ")
-	sb.WriteString(r.Prompt)
-	return sb.String(), nil
 }
 
 func companionKnowledgePromptBudget(r hub.CompanionRound) int {
-	// Keep total prompt safely within SQLite's 64 KiB Turn cap across all participating members.
+	// Keep total prompt safely within SQLite's 64 KiB Turn cap across all participating members,
+	// reserving room for mounted shared specs + group-allowed personal experiences.
 	const maxTurnPromptBytes = 64 << 10
-	const historyAndOverhead = (24 << 10) + 4096
+	const experienceAndSpecReserve = maxGroupSharedSpecBytes + maxGroupExperienceBytes
+	const historyAndOverhead = (24 << 10) + 4096 + experienceAndSpecReserve
 	maxRole := 0
 	for _, m := range r.Members {
 		if len(m.Profile.Role) > maxRole {
@@ -231,6 +266,9 @@ func (s *HubService) executeCompanionRound(ctx context.Context, r hub.CompanionR
 	if groupErr != nil {
 		return r, groupErr
 	}
+	if group.ScopeRevision != r.GroupRevision || group.ContextMode != r.ContextMode {
+		return r, hub.ErrCompanionConflict
+	}
 	var knowledgeBlock string
 	if !r.KnowledgeFrozen && r.NextMember == 0 && r.Stage == "ready" {
 		if _, hasKnowledge := s.Companions.store.(hub.CompanionKnowledgeStore); hasKnowledge {
@@ -250,26 +288,12 @@ func (s *HubService) executeCompanionRound(ctx context.Context, r hub.CompanionR
 				return r, err
 			}
 		}
-	} else if r.KnowledgeFrozen && len(r.KnowledgeCitations) > 0 && r.Stage == "ready" {
-		block, kErr := buildFrozenKnowledgeBlock(ctx, s.Companions.store, group, r.KnowledgeCitations)
-		if kErr != nil {
-			return r, kErr
-		}
-		knowledgeBlock = block
 	}
 
 	for r.NextMember < len(r.Members) {
 		c := r.Members[r.NextMember]
 		if err := ctx.Err(); err != nil {
 			return s.finishCompanionRound(ctx, r, "cancelled", err)
-		}
-		memberKnowledgeBlock := knowledgeBlock
-		if sharedAndExp := s.buildGroupSharedAndMemberExpBlock(ctx, r.OwnerID, r.GroupID, c.Profile.ID); sharedAndExp != "" {
-			if memberKnowledgeBlock != "" {
-				memberKnowledgeBlock += "\n\n" + sharedAndExp
-			} else {
-				memberKnowledgeBlock = sharedAndExp
-			}
 		}
 		if r.Stage == "admitting" || r.Stage == "executing" || r.Stage == "waiting" || r.Stage == "publishing" || r.Stage == "unknown" {
 			detail, err := s.Store.Detail(ctx, c.SessionID)
@@ -356,17 +380,21 @@ func (s *HubService) executeCompanionRound(ctx context.Context, r hub.CompanionR
 				}
 				continue
 			case engine.Succeeded:
+				text, err := s.companionTurnText(ctx, c.SessionID, &r, turn.ActiveAttemptID)
+				if err != nil {
+					return r, err
+				}
+				text, err = s.applyRoundPublishDirectives(ctx, &r, text)
+				if err != nil {
+					return r, err
+				}
 				r.Status = "running"
 				r.Stage = "publishing"
 				r, err = s.saveCompanionProgress(ctx, r)
 				if err != nil {
 					return r, err
 				}
-				text, err := s.companionTurnText(ctx, c.SessionID, r.ActiveTurnID)
-				if err != nil {
-					return r, err
-				}
-				m := hub.CompanionMessage{ID: r.ID + "-" + c.CompanionID, RoundID: r.ID, GroupID: r.GroupID, GroupRevision: r.GroupRevision, CompanionID: c.CompanionID, Author: c.Profile.Name, Text: text, SessionID: c.SessionID, TurnID: r.ActiveTurnID, Status: "completed", CreatedAt: r.CreatedAt}
+				m := hub.CompanionMessage{ID: hub.CompanionRoundMessageID(r.ID, r.Members, r.NextMember), RoundID: r.ID, GroupID: r.GroupID, GroupRevision: r.GroupRevision, CompanionID: c.CompanionID, Author: c.Profile.Name, Text: text, SessionID: c.SessionID, TurnID: r.ActiveTurnID, Status: "completed", CreatedAt: r.CreatedAt}
 				out, err := s.Companions.store.PublishCompanionReply(ctx, r.OwnerID, r.ID, r.Revision, m)
 				if err != nil {
 					return r, companionError(err)
@@ -404,6 +432,21 @@ func (s *HubService) executeCompanionRound(ctx context.Context, r hub.CompanionR
 				return r, kErr
 			}
 			knowledgeBlock = block
+		}
+		if batchEnd := parallelFanOutEnd(r); batchEnd > r.NextMember+1 {
+			nextRound, stopRound, batchErr := s.executeCompanionParallelBatch(ctx, group, r, knowledgeBlock, batchEnd)
+			if stopRound || batchErr != nil {
+				return nextRound, batchErr
+			}
+			r = nextRound
+			continue
+		}
+		memberKnowledgeBlock := knowledgeBlock
+		if sharedAndExp := s.buildGroupSharedAndMemberExpBlock(ctx, r.OwnerID, r.GroupID, c.Profile.ID); sharedAndExp != "" {
+			if memberKnowledgeBlock != "" {
+				memberKnowledgeBlock += "\n\n"
+			}
+			memberKnowledgeBlock += sharedAndExp
 		}
 		shared, err := s.groupContext(ctx, group, r, c, memberKnowledgeBlock)
 		if err != nil {
@@ -502,10 +545,15 @@ func (s *HubService) ContinueCompanionGroup(ctx context.Context, owner, id strin
 	if err != nil {
 		return r, err
 	}
-	if g.ScopeRevision != r.GroupRevision {
+	if g.ScopeRevision != r.GroupRevision || g.ContextMode != r.ContextMode {
 		return r, hub.ErrCompanionConflict
 	}
 	for _, c := range r.Members {
+		if err = s.validateCompanionRoute(c.Profile.Target, approved); err != nil {
+			return r, err
+		}
+	}
+	for _, c := range r.Roster {
 		if err = s.validateCompanionRoute(c.Profile.Target, approved); err != nil {
 			return r, err
 		}

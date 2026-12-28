@@ -312,6 +312,7 @@ type Operations interface {
 	AudioPlayback(ctx context.Context, id string, branchID string, manifestURI string) (media.Manifest, []byte, error)
 	AvailableTargets() []hub.Target
 	BotOverview(ctx context.Context, leadSessionID string) (product.BotOverviewSnapshot, error)
+	BotTriggersEnabled() bool
 	BrowseAutomations(ctx context.Context) ([]hub.Automation, error)
 	BrowseWorkspaceSessions(ctx context.Context, workspace string, query string, cursor hub.SessionCursor, limit int) (hub.SessionPage, error)
 	BrowseWorkspaces(ctx context.Context, query string, cursor hub.WorkspaceCursor, limit int) (hub.WorkspacePage, error)
@@ -320,6 +321,7 @@ type Operations interface {
 	CaptureComposerImage(ctx context.Context, scope hub.ComposerDraftScope, data []byte) (hub.ComposerFile, error)
 	CaptureComposerText(ctx context.Context, scope hub.ComposerDraftScope, text string) (hub.ComposerFile, error)
 	CaptureWorkspaceExcerpt(ctx context.Context, observed hub.Session, excerpt product.WorkspaceExcerpt) (hub.ComposerFile, error)
+	CompanionExperienceEnabled() bool
 	ComposerCatalog(ctx context.Context, id string, query product.ComposerCatalogQuery) (product.ComposerCatalogPage, error)
 	ComposerEntry(ctx context.Context, id string, entryID string) (product.ComposerEntryDetail, error)
 	ComposerFileRecord(ctx context.Context, selection product.ComposerFileSelection) (hub.ComposerFile, error)
@@ -330,8 +332,14 @@ type Operations interface {
 	ContextCompactionSupported(detail hub.Detail) bool
 	ContinueCompanionGroup(ctx context.Context, owner string, id string, expected uint64, target *product.WaitTarget, approved bool) (hub.CompanionRound, error)
 	Create(ctx context.Context, title string, workspace string) (hub.Session, error)
+	CreateBotEventRule(ctx context.Context, rule hub.BotEventRule) (hub.BotEventRule, error)
+	CreateBotTrigger(ctx context.Context, trigger hub.BotTrigger) (hub.BotTrigger, error)
+	CreateBotWebhookTrigger(ctx context.Context, owner string, targetKind hub.BotTriggerTargetKind, targetID string, title string, prompt string) (hub.BotTrigger, string, error)
 	CreateComposerSession(ctx context.Context, captured hub.ComposerDraft, title string, workspace string) (hub.Session, hub.ComposerDraft, error)
 	CreateWithRoute(ctx context.Context, title string, workspace string, target hub.Target) (hub.Session, error)
+	DeleteBotEventRule(ctx context.Context, owner string, id string, expectedRev uint64) error
+	DeleteBotTrigger(ctx context.Context, owner string, id string, expectedRev uint64) error
+	DeleteCompanionExperience(ctx context.Context, owner string, id string, expectedRev uint64) error
 	DraftAttachments(id string) []product.DraftAttachment
 	DraftWorkspaceReferences(id string) []product.DraftWorkspaceReference
 	EffectiveSettings(ctx context.Context, id string) (hub.Settings, error)
@@ -343,6 +351,10 @@ type Operations interface {
 	InspectCompatibility(ctx context.Context, id string, file string) (receipt compatibility.Receipt, err error)
 	InspectorAt(ctx context.Context, id string, branchID string, path []product.ChildHop, query string, after uint64, highWater uint64) (product.InspectorPage, error)
 	InspectorReadAt(ctx context.Context, id string, branchID string, path []product.ChildHop, uri string, offset int64) (agentcontext.TextPage, error)
+	ListBotEventRules(ctx context.Context, owner string) ([]hub.BotEventRule, error)
+	ListBotTriggers(ctx context.Context, owner string) ([]hub.BotTrigger, error)
+	ListCompanionExperience(ctx context.Context, owner string, scope hub.CompanionExperienceScope, companionID string, includeArchived bool) ([]hub.CompanionExperienceItem, error)
+	ListGroupSharedSpecIDs(ctx context.Context, owner string, groupID string) ([]string, error)
 	ListWorkspaceDirectory(ctx context.Context, id string, branch string, dir string) (product.WorkspaceDirectoryListing, error)
 	ListWorkspaceDirectoryProgress(ctx context.Context, id string, branch string, dir string, first int, emit func(product.WorkspaceDirectoryListing)) (product.WorkspaceDirectoryListing, error)
 	MediaIndex(ctx context.Context, id string, branchID string, sourceURI string, after uint64, highWater uint64) (storage.ArtifactIndexPage, error)
@@ -399,6 +411,7 @@ type Operations interface {
 	RuntimeAction(ctx context.Context, kind string, id string, action string, expected string) (product.RuntimeTarget, error)
 	RuntimeCount() int
 	RuntimeSnapshot(ctx context.Context) (product.RuntimeSnapshot, error)
+	SaveCompanionExperience(ctx context.Context, item hub.CompanionExperienceItem) (hub.CompanionExperienceItem, error)
 	SaveCompanionGroup(ctx context.Context, g hub.CompanionGroup, expected uint64) (hub.CompanionGroup, error)
 	SaveCompanionProfile(ctx context.Context, p hub.CompanionProfile, expected uint64) (hub.CompanionProfile, error)
 	SaveInspectorBundleAt(ctx context.Context, id string, branchID string, path []product.ChildHop, highWater uint64, children bool) (product.InspectorExport, error)
@@ -410,9 +423,14 @@ type Operations interface {
 	SessionModelOptions(ctx context.Context, id string) (hub.SessionModelOptionsSnapshot, error)
 	SessionSettings(ctx context.Context, sessionID string) (hub.Settings, error)
 	SetAutomationEnabled(ctx context.Context, owner string, id string, revision uint64, enabled bool, approved bool) (hub.Automation, error)
+	SetBotEventRuleEnabled(ctx context.Context, owner string, id string, expectedRev uint64, enabled bool, approved bool) (hub.BotEventRule, error)
+	SetBotTriggerEnabled(ctx context.Context, owner string, id string, expectedRev uint64, enabled bool, approved bool) (hub.BotTrigger, error)
+	SetCompanionExperienceGroupAllowed(ctx context.Context, owner string, id string, expectedRev uint64, allowed bool) (hub.CompanionExperienceItem, error)
+	SetCompanionExperienceStatus(ctx context.Context, owner string, id string, expectedRev uint64, status hub.CompanionExperienceStatus) (hub.CompanionExperienceItem, error)
 	SetCompatibilityFile(ctx context.Context, id string, file string) error
 	SetDefaultModel(ctx context.Context, base hub.Preferences, target hub.Target) (hub.Preferences, error)
 	SetFallback(ctx context.Context, id string, targets []hub.Target) error
+	SetGroupSharedSpecLinked(ctx context.Context, owner string, groupID string, itemID string, linked bool) error
 	SetPermissionPolicy(ctx context.Context, id string, policy hub.PermissionPolicy, confirmed bool) error
 	SetPlanMode(ctx context.Context, id string, enabled bool) error
 	SetSkillsSwitch(ctx context.Context, sessionID string, enabled bool) error

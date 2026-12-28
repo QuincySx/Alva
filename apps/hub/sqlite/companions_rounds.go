@@ -14,7 +14,7 @@ func companionRound(ctx context.Context, q querier, owner, id string) (hub.Compa
 	if err != nil {
 		return r, err
 	}
-	if r.ID != id || r.OwnerID != owner || r.Revision == 0 || r.NextMember < 0 || r.NextMember > len(r.Members) {
+	if r.ID != id || r.OwnerID != owner || !r.ValidContextSelection() || r.Revision == 0 || r.NextMember < 0 || r.NextMember > len(r.Members) {
 		return hub.CompanionRound{}, errors.New("companion round progress is corrupt")
 	}
 	return r, nil
@@ -32,8 +32,37 @@ func writeCompanionRound(ctx context.Context, tx *sql.Tx, r hub.CompanionRound) 
 	return err
 }
 func sameCompanionRound(a, b hub.CompanionRound) bool {
-	if a.ID != b.ID || a.OwnerID != b.OwnerID || a.GroupID != b.GroupID || a.GroupRevision != b.GroupRevision || a.Prompt != b.Prompt || a.CreatedAt != b.CreatedAt || !reflect.DeepEqual(a.Members, b.Members) {
+	if a.ID != b.ID || a.OwnerID != b.OwnerID || a.GroupID != b.GroupID || a.GroupRevision != b.GroupRevision || a.ContextMode != b.ContextMode || a.Prompt != b.Prompt || a.CreatedAt != b.CreatedAt {
 		return false
+	}
+	if !b.ValidContextSelection() || b.Blackboard.Validate() != nil {
+		return false
+	}
+	if len(b.Members) == 0 || len(b.Members) > hub.MaxCompanionRoundSteps || b.RevisionCycle < a.RevisionCycle || b.RevisionCycle > hub.MaxCompanionRefineRevisions {
+		return false
+	}
+	// Freeze the decision with the first successful Turn before publishing
+	// its reply. Recovery can never select again or change the recipient set.
+	if a.SelectionSource != b.SelectionSource || a.SelectedMode != b.SelectedMode {
+		if a.SelectionSource != "" || a.NextMember != 0 || b.Stage != "publishing" || b.Status != "running" ||
+			a.ActiveTurnID == "" || a.ActiveTurnID != b.ActiveTurnID || a.ActiveBranchID != b.ActiveBranchID {
+			return false
+		}
+	}
+	if !reflect.DeepEqual(a.Members, b.Members) || !reflect.DeepEqual(a.Roster, b.Roster) ||
+		a.BaseMembers != b.BaseMembers || a.RevisionCycle != b.RevisionCycle || a.RouteSkipped != b.RouteSkipped {
+		if !validDynamicRoundMutation(a, b) {
+			return false
+		}
+	}
+	// Blackboard updates are monotonic and only occur when publishing a completed reply.
+	if !reflect.DeepEqual(a.Blackboard, b.Blackboard) {
+		if b.Stage != "publishing" || b.Status != "running" || a.ActiveTurnID == "" || a.ActiveTurnID != b.ActiveTurnID {
+			return false
+		}
+		if a.Blackboard != nil && (b.Blackboard == nil || b.Blackboard.Version < a.Blackboard.Version) {
+			return false
+		}
 	}
 	// Frozen citations are immutable once frozen; initial freeze must occur before member 0 completes.
 	if a.KnowledgeFrozen {
@@ -57,6 +86,64 @@ func sameCompanionRound(a, b hub.CompanionRound) bool {
 		}
 	}
 	return true
+}
+
+// validDynamicRoundMutation checks that any change to Members/Roster/RevisionCycle
+// occurs exclusively during the atomic "publishing" commit of an active turn and
+// only reuses already-authorized member conversations from the round.
+func validDynamicRoundMutation(a, b hub.CompanionRound) bool {
+	if b.Stage != "publishing" || b.Status != "running" || a.ActiveTurnID == "" || a.ActiveTurnID != b.ActiveTurnID || a.ActiveBranchID != b.ActiveBranchID {
+		return false
+	}
+	// Already-executed prefix (including current slot a.NextMember) is immutable.
+	if len(b.Members) <= a.NextMember || !reflect.DeepEqual(a.Members[:a.NextMember+1], b.Members[:a.NextMember+1]) {
+		return false
+	}
+	allowed := make(map[string]hub.CompanionConversation, len(a.Members)+len(a.Roster))
+	for _, m := range a.Members {
+		allowed[m.CompanionID+"\x00"+m.SessionID] = m
+	}
+	for _, m := range a.Roster {
+		allowed[m.CompanionID+"\x00"+m.SessionID] = m
+	}
+	for _, m := range b.Members {
+		orig, ok := allowed[m.CompanionID+"\x00"+m.SessionID]
+		if !ok || !reflect.DeepEqual(orig, m) {
+			return false
+		}
+	}
+	if len(a.Roster) > 0 && !reflect.DeepEqual(a.Roster, b.Roster) {
+		return false
+	}
+	if len(a.Roster) == 0 && len(b.Roster) > 0 {
+		// Auto-selecting handoff freezes the original Members as Roster at slot 0.
+		if a.NextMember != 0 || !reflect.DeepEqual(a.Members, b.Roster) {
+			return false
+		}
+	}
+	mode := b.EffectiveContextMode()
+	switch mode {
+	case hub.CompanionContextTriage:
+		// Triage only trims future members after slot 0.
+		return a.NextMember == 0 && len(b.Members) <= len(a.Members) && b.RevisionCycle == 0
+	case hub.CompanionContextRefine:
+		// Refine may append at most one full base pass per revision cycle.
+		if b.RevisionCycle > a.RevisionCycle+1 || b.RevisionCycle > hub.MaxCompanionRefineRevisions {
+			return false
+		}
+		if b.BaseMembers < 0 || b.BaseMembers > len(b.Members) {
+			return false
+		}
+		return true
+	case hub.CompanionContextHandoff:
+		// Handoff may append at most 1 next speaker (or keep/trim on auto->handoff).
+		if len(a.Roster) > 0 && len(b.Members) > len(a.Members)+1 {
+			return false
+		}
+		return len(b.Members) <= hub.MaxCompanionHandoffHops+1
+	default:
+		return false
+	}
 }
 func (s *Store) SaveCompanionRoundProgress(ctx context.Context, owner string, next hub.CompanionRound, expected uint64) (out hub.CompanionRound, err error) {
 	defer func() { err = normalizeStoreError(err) }()
@@ -113,7 +200,8 @@ func (s *Store) PublishCompanionReply(ctx context.Context, owner, id string, exp
 			return hub.ErrCompanionConflict
 		}
 		c := r.Members[r.NextMember]
-		if message.ID != r.ID+"-"+c.CompanionID || message.RoundID != r.ID || message.CompanionID != c.CompanionID || message.SessionID != c.SessionID || message.TurnID != r.ActiveTurnID || message.GroupID != r.GroupID || message.GroupRevision != r.GroupRevision {
+		wantID := hub.CompanionRoundMessageID(r.ID, r.Members, r.NextMember)
+		if message.ID != wantID || message.RoundID != r.ID || message.CompanionID != c.CompanionID || message.SessionID != c.SessionID || message.TurnID != r.ActiveTurnID || message.GroupID != r.GroupID || message.GroupRevision != r.GroupRevision {
 			return hub.ErrCompanionConflict
 		}
 		if e = appendCompanionMessage(ctx, tx, owner, message); e != nil {

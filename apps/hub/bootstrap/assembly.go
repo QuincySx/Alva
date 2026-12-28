@@ -1200,6 +1200,9 @@ func (a *Application) Close(ctx context.Context) error {
 		if a.Service.Automations != nil {
 			launch(func() { addPhase1(a.Service.Automations.Close(ctx)) })
 		}
+		if a.Service.BotTriggers != nil {
+			launch(func() { addPhase1(a.Service.BotTriggers.Close(ctx)) })
+		}
 		if a.Service.Teams != nil {
 			launch(func() { addPhase1(a.Service.Teams.Close(ctx)) })
 		}

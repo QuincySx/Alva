@@ -118,7 +118,7 @@ func (s *CompanionService) RoundPage(ctx context.Context, owner, id string, scop
 	out.Rounds = append([]hub.CompanionRound(nil), out.Rounds...)
 	seen := map[string]bool{}
 	for i, r := range out.Rounds {
-		if r.ID == "" || seen[r.ID] || r.OwnerID != owner || r.GroupID != id || r.GroupRevision != scope || r.CreatedAt <= 0 || len(r.Members) > 16 {
+		if r.ID == "" || seen[r.ID] || r.OwnerID != owner || r.GroupID != id || r.GroupRevision != scope || r.CreatedAt <= 0 || len(r.Members) > 16 || !r.ValidContextSelection() {
 			return hub.CompanionRoundPage{}, companionReceiptError()
 		}
 		seen[r.ID] = true

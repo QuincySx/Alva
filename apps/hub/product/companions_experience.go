@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 
 	"github.com/QuincySx/Alva/apps/hub"
@@ -89,27 +90,60 @@ func (s *HubService) ListGroupSharedSpecIDs(ctx context.Context, owner, groupID 
 	return es.ListGroupSharedSpecIDs(ctx, owner, groupID)
 }
 
+func sanitizeSingleLineField(s string) string {
+	return strings.TrimSpace(strings.Map(func(r rune) rune {
+		if r == '\n' || r == '\r' || r == '\t' || r < 0x20 || r == 0x7f {
+			return ' '
+		}
+		return r
+	}, s))
+}
+
+func sortConfirmedExperienceStable(items []hub.CompanionExperienceItem) {
+	sort.SliceStable(items, func(i, j int) bool {
+		if items[i].ConfirmedAt != items[j].ConfirmedAt {
+			return items[i].ConfirmedAt < items[j].ConfirmedAt
+		}
+		if items[i].CreatedAt != items[j].CreatedAt {
+			return items[i].CreatedAt < items[j].CreatedAt
+		}
+		return items[i].ID < items[j].ID
+	})
+}
+
 func formatBoundedExperienceBlock(header string, items []hub.CompanionExperienceItem, maxItems, maxBytes int) string {
 	if len(items) == 0 || maxItems <= 0 || maxBytes <= 0 {
 		return ""
 	}
+	ordered := append([]hub.CompanionExperienceItem(nil), items...)
+	sortConfirmedExperienceStable(ordered)
+
 	var b strings.Builder
 	b.WriteString(header)
 	b.WriteByte('\n')
 	count := 0
-	for _, it := range items {
+	omitted := 0
+	const omitReserve = 48
+	for _, it := range ordered {
 		if count >= maxItems {
-			break
+			omitted++
+			continue
 		}
-		entry := fmt.Sprintf("- [%s] %s: %s\n", it.Kind, strings.TrimSpace(it.Title), strings.TrimSpace(it.Content))
-		if b.Len()+len(entry) > maxBytes {
-			break
+		title := sanitizeSingleLineField(it.Title)
+		content := strings.TrimSpace(it.Content)
+		entry := fmt.Sprintf("- [%s] %s: %s\n", it.Kind, title, content)
+		if b.Len()+len(entry)+omitReserve > maxBytes {
+			omitted++
+			continue
 		}
 		b.WriteString(entry)
 		count++
 	}
 	if count == 0 {
 		return ""
+	}
+	if omitted > 0 {
+		fmt.Fprintf(&b, "- (%d additional item(s) omitted due to budget)\n", omitted)
 	}
 	return strings.TrimRight(b.String(), "\n")
 }

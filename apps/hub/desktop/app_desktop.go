@@ -323,6 +323,11 @@ func runClient(local *product.HubService, client *desktopapi.Client, profileDire
 			return err
 		}
 	}
+	if local != nil && local.BotTriggers != nil {
+		if err := local.BotTriggers.Start(); err != nil {
+			return err
+		}
+	}
 	windows := &nativeWindows{bind: bind, service: local, client: client, output: output, pages: make(map[*NativePage]struct{}), diagnostics: diagnostics, attention: attention}
 	if client != nil {
 		windows.layouts = desktopPanelLayouts(profileDirectory)

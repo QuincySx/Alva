@@ -9,7 +9,7 @@ type ScheduledWorkReader interface {
 }
 
 func (a *Application) HasScheduledWork(ctx context.Context) (bool, error) {
-	if a.Service == nil || a.Service.Automations == nil {
+	if a.Service == nil || a.Service.Automations == nil && a.Service.BotTriggers == nil {
 		return false, nil
 	}
 	if reader, ok := a.Store.(ScheduledWorkReader); ok {

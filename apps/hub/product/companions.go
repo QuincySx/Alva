@@ -440,11 +440,18 @@ func (s *HubService) companionPromptLocked(ctx context.Context, c hub.CompanionC
 	for _, selected := range selections {
 		prompt = selected.Text + "\n\n" + prompt
 	}
-	expBlock := s.buildPrivateExperiencePromptBlock(ctx, p.OwnerID, p.ID)
+	var expBlock string
+	if c.GroupID == "" {
+		// Personal (including private-only) experiences apply strictly to 1:1 chats.
+		// Group rounds receive only confirmed && group_allowed experiences plus
+		// explicitly mounted shared specs via buildGroupSharedAndMemberExpBlock.
+		expBlock = s.buildPrivateExperiencePromptBlock(ctx, p.OwnerID, p.ID)
+	}
 	header := fmt.Sprintf("[Explicit companion Profile: %s; revision %d. This role text grants no tools, files or permissions.]\n%s", p.Name, p.Revision, p.Role)
 	if expBlock != "" {
 		header += "\n\n" + expBlock
 	}
+	header += "\n[/Explicit companion Profile]"
 	prompt = header + "\n\n" + prompt
 	return s.draftPromptLocked(c.SessionID, branch, detail.Session.Workspace, prompt, nil)
 }
@@ -504,7 +511,13 @@ func (s *HubService) RunCompanionGroup(ctx context.Context, owner, id string, ex
 	if g.Revision != expected {
 		return out, hub.ErrCompanionConflict
 	}
-	expectedProfiles := map[string]uint64{}
+	// Mentions select participants. The saved roster determines who hands
+	// work to whom, including when a different store is installed.
+	type speaker struct {
+		id       string
+		revision uint64
+	}
+	expectedProfiles := make([]speaker, 0, len(g.Members))
 	for _, member := range g.Members {
 		p, e := s.Companions.readProfile(ctx, owner, member)
 		if e != nil {
@@ -518,7 +531,7 @@ func (s *HubService) RunCompanionGroup(ctx context.Context, owner, id string, ex
 			if len(approvedProfiles) > 0 && !companionApprovalMatches(p, approvedProfiles) {
 				return out, hub.ErrCompanionConflict
 			}
-			expectedProfiles[member] = p.Revision
+			expectedProfiles = append(expectedProfiles, speaker{member, p.Revision})
 			if e = s.validateCompanionRoute(p.Target, approved); e != nil {
 				return out, e
 			}
@@ -535,16 +548,27 @@ func (s *HubService) RunCompanionGroup(ctx context.Context, owner, id string, ex
 	if err != nil {
 		return out, companionError(err)
 	}
-	if out.ID == "" || out.OwnerID != owner || out.GroupID != id || out.GroupRevision != g.ScopeRevision || out.Status != "running" || len(out.Members) != len(expectedProfiles) {
+	if out.ID == "" || out.OwnerID != owner || out.GroupID != id || out.GroupRevision != g.ScopeRevision ||
+		out.ContextMode != g.ContextMode || out.SelectionSource != "" || !out.ValidContextSelection() ||
+		out.Status != "running" || out.NextMember != 0 {
 		return hub.CompanionRound{}, companionReceiptError()
 	}
-	seenMembers := map[string]bool{}
-	seenSessions := map[string]bool{}
-	for _, c := range out.Members {
-		if c.ID == "" || c.SessionID == "" || seenMembers[c.CompanionID] || seenSessions[c.SessionID] || c.OwnerID != owner || c.GroupID != id || c.GroupRevision != g.ScopeRevision || !validCompanion(c.Profile, owner, c.CompanionID) || expectedProfiles[c.CompanionID] != c.Profile.Revision {
+	checkPool := out.Members
+	if g.ContextMode == hub.CompanionContextHandoff && len(expectedProfiles) > 1 {
+		if len(out.Members) != 1 || len(out.Roster) != len(expectedProfiles) || out.Members[0].CompanionID != out.Roster[0].CompanionID {
 			return hub.CompanionRound{}, companionReceiptError()
 		}
-		seenMembers[c.CompanionID] = true
+		checkPool = out.Roster
+	} else if len(out.Members) != len(expectedProfiles) {
+		return hub.CompanionRound{}, companionReceiptError()
+	}
+	seenSessions := map[string]bool{}
+	for i, c := range checkPool {
+		if c.ID == "" || c.SessionID == "" || seenSessions[c.SessionID] || c.OwnerID != owner || c.GroupID != id ||
+			c.GroupRevision != g.ScopeRevision || !validCompanion(c.Profile, owner, c.CompanionID) ||
+			expectedProfiles[i] != (speaker{c.CompanionID, c.Profile.Revision}) {
+			return hub.CompanionRound{}, companionReceiptError()
+		}
 		seenSessions[c.SessionID] = true
 	}
 	out.OperationID = s.Companions.operationIdentity(ctx)
@@ -555,7 +579,8 @@ func (s *HubService) RunCompanionGroup(ctx context.Context, owner, id string, ex
 	return s.executeCompanionRound(ctx, out, nil)
 }
 
-func (s *HubService) companionTurnText(ctx context.Context, sid, turn string) (string, error) {
+func (s *HubService) companionTurnText(ctx context.Context, sid string, r *hub.CompanionRound, attemptID string) (string, error) {
+	turn := r.ActiveTurnID
 	var before uint64
 	var found []hub.HistoryEntry
 	seenTarget := false
@@ -596,13 +621,35 @@ func (s *HubService) companionTurnText(ctx context.Context, sid, turn string) (s
 	if !seenTarget {
 		return "", errors.New("original group member Turn was not found in bounded history; no reply was published")
 	}
-	order := []string{}
+	return companionReplyText(found, r, attemptID)
+}
+
+func companionReplyText(entries []hub.HistoryEntry, r *hub.CompanionRound, attemptID string) (string, error) {
+	var order []string
+	var choiceKey string
+	var afterTools int
 	messages := map[string]string{}
-	for _, entry := range found {
-		if entry.TurnID != turn || (entry.Event.Kind != engine.MessageDelta && entry.Event.Kind != engine.Message) {
+	for _, entry := range entries {
+		if entry.TurnID != r.ActiveTurnID {
+			continue
+		}
+		switch entry.Event.Kind {
+		case engine.ToolStart, engine.ToolEnd:
+			// A tool preface cannot opt other members into sharing history,
+			// even if the final response contains no text.
+			choiceKey = ""
+			afterTools = len(order)
+			continue
+		case engine.MessageDelta, engine.Message:
+		default:
 			continue
 		}
 		key := entry.AttemptID + "/" + entry.Event.ID
+		choiceKey = ""
+		if attemptID != "" && entry.AttemptID == attemptID && !entry.Event.Truncated &&
+			entry.Event.Phase != engine.MessageCommentary && entry.Event.Phase != engine.MessagePartialAnswer {
+			choiceKey = key
+		}
 		if _, ok := messages[key]; !ok {
 			order = append(order, key)
 		}
@@ -612,12 +659,26 @@ func (s *HubService) companionTurnText(ctx context.Context, sid, turn string) (s
 			messages[key] += entry.Event.Text
 		}
 	}
+	// Preserve public progress and join streamed chunks before reading any
+	// control line. The 32 KiB group budget applies to the published text.
 	var text strings.Builder
-	for _, key := range order {
-		if text.Len()+len(messages[key]) > 32<<10 {
+	var choice string
+	for i, key := range order {
+		part := messages[key]
+		if r.ContextMode == hub.CompanionContextAuto && r.NextMember == 0 && len(r.Members) > 1 {
+			value, body := splitAutoHeader(part)
+			part = body
+			if i == len(order)-1 && i >= afterTools && key == choiceKey {
+				choice = value
+			}
+		}
+		if text.Len()+len(part) > 32<<10 {
 			return "", errors.New("group reply exceeds bounded message budget; original member history remains available")
 		}
-		text.WriteString(messages[key])
+		text.WriteString(part)
+	}
+	if err := acceptAutoChoice(r, choice); err != nil {
+		return "", err
 	}
 	return text.String(), nil
 }

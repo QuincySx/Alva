@@ -100,6 +100,7 @@ type HubService struct {
 	Teams               *TeamCoordinator
 	Delegation          *DelegationSupervisor
 	Automations         *AutomationCoordinator
+	BotTriggers         *BotTriggerCoordinator
 	Worktrees           *worktree.Manager
 	Shells              *shell.Sessions
 	// GitReview serves the desktop's read-only status and diff views and
@@ -315,6 +316,9 @@ func NewHubServiceWithDependencies(deps HubServiceDependencies) (*HubService, er
 	}
 	if schedules, ok := store.(hub.AutomationStore); ok {
 		service.Automations = newAutomationCoordinator(service, schedules)
+	}
+	if trigStore, ok := store.(hub.BotTriggerClaimStore); ok && deps.Companions != nil {
+		service.BotTriggers = newBotTriggerCoordinator(service, trigStore)
 	}
 	if app, ok := store.(hub.AppSettingsStore); ok {
 		settings, err := newSettingsService(service, app)

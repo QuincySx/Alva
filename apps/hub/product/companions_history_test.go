@@ -40,7 +40,7 @@ func TestCompanionPublicationFindsOriginalTurnBehindNewerHistory(t *testing.T) {
 			s, requests := companionServiceFixture(t)
 			store := &companionPagedReplyStore{ServiceStore: s.Store, missing: missing}
 			s.Store = store
-			text, err := s.companionTurnText(t.Context(), "member-session", "original-turn")
+			text, err := s.companionTurnText(t.Context(), "member-session", &hub.CompanionRound{ActiveTurnID: "original-turn"}, "original-attempt")
 			if missing {
 				if err == nil {
 					t.Fatal("missing original Turn looked like a successfully empty reply")

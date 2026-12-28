@@ -256,6 +256,9 @@ func migrateSchema(ctx context.Context, tx *sql.Tx, version int) error {
 	if err := companionExperienceSchema(ctx, tx); err != nil {
 		return err
 	}
+	if err := botTriggersSchema(ctx, tx); err != nil {
+		return err
+	}
 	if err := teamMailboxSchema(ctx, tx); err != nil {
 		return err
 	}

@@ -79,20 +79,168 @@ type CompanionSkill struct {
 	GroupAllowed    bool   `json:"group_allowed"`
 }
 
+// CompanionContextMode selects which group replies accompany a member's
+// request. It does not change who speaks, session history or tool permissions.
+type CompanionContextMode string
+
+const (
+	CompanionContextHistory     CompanionContextMode = "" // Groups saved before mode selection.
+	CompanionContextAuto        CompanionContextMode = "auto"
+	CompanionContextRelay       CompanionContextMode = "relay"
+	CompanionContextBoard       CompanionContextMode = "board"
+	CompanionContextIndependent CompanionContextMode = "independent"
+	CompanionContextCritic      CompanionContextMode = "critic"
+	CompanionContextRefine      CompanionContextMode = "refine"
+	CompanionContextLead        CompanionContextMode = "lead"
+	CompanionContextTriage      CompanionContextMode = "triage"
+	CompanionContextVote        CompanionContextMode = "vote"
+	CompanionContextHandoff     CompanionContextMode = "handoff"
+	CompanionContextBlackboard  CompanionContextMode = "blackboard"
+)
+
+const (
+	MaxCompanionRoundSteps      = 16
+	MaxCompanionRefineRevisions = 2
+	MaxCompanionHandoffHops     = 4
+	MaxBlackboardEntriesPerKind = 32
+	MaxBlackboardBytes          = 12 << 10
+)
+
+func (m CompanionContextMode) Valid() bool {
+	switch m {
+	case CompanionContextAuto, CompanionContextHistory, CompanionContextRelay, CompanionContextBoard,
+		CompanionContextIndependent, CompanionContextCritic, CompanionContextRefine, CompanionContextLead,
+		CompanionContextTriage, CompanionContextVote, CompanionContextHandoff, CompanionContextBlackboard:
+		return true
+	}
+	return false
+}
+
+// CanAutoSelect checks the actual speakers, including any mention filter.
+func (m CompanionContextMode) CanAutoSelect(speakers int) bool {
+	if speakers < 2 || !m.Valid() || m == CompanionContextAuto {
+		return false
+	}
+	if (m == CompanionContextLead || m == CompanionContextVote) && speakers < 3 {
+		return false
+	}
+	return true
+}
+
+// EffectiveContextMode returns the active collaboration mode for this round,
+// resolving Auto after slot 0 has committed its selection.
+func (r CompanionRound) EffectiveContextMode() CompanionContextMode {
+	if r.ContextMode == CompanionContextAuto && r.SelectedMode != "" {
+		return r.SelectedMode
+	}
+	return r.ContextMode
+}
+
+// CompanionRoundMessageID returns the deterministic message ID for slot in r.
+// The first occurrence of a companion preserves the legacy "<round>-<companion>"
+// ID; later revisions/revisits append "-r<n>" to avoid primary-key collisions.
+func CompanionRoundMessageID(roundID string, members []CompanionConversation, slot int) string {
+	if slot < 0 || slot >= len(members) {
+		return ""
+	}
+	cid := members[slot].CompanionID
+	occ := 0
+	for i := 0; i < slot; i++ {
+		if members[i].CompanionID == cid {
+			occ++
+		}
+	}
+	if occ == 0 {
+		return roundID + "-" + cid
+	}
+	return roundID + "-" + cid + "-r" + itoaSmall(occ)
+}
+
+func itoaSmall(n int) string {
+	if n == 0 {
+		return "0"
+	}
+	var buf [12]byte
+	i := len(buf)
+	for n > 0 {
+		i--
+		buf[i] = byte('0' + n%10)
+		n /= 10
+	}
+	return string(buf[i:])
+}
+
+// CompanionBlackboardEntry is one structured entry written to a round's shared
+// blackboard by a participating companion.
+type CompanionBlackboardEntry struct {
+	Author string `json:"author"`
+	Slot   int    `json:"slot"`
+	Text   string `json:"text"`
+}
+
+// CompanionBlackboard is the versioned, typed shared state for Blackboard
+// collaboration rounds, replacing raw chat concatenation with structured slots.
+type CompanionBlackboard struct {
+	Version   int                        `json:"version"`
+	Facts     []CompanionBlackboardEntry `json:"facts,omitempty"`
+	Decisions []CompanionBlackboardEntry `json:"decisions,omitempty"`
+	Blockers  []CompanionBlackboardEntry `json:"blockers,omitempty"`
+	Artifacts []CompanionBlackboardEntry `json:"artifacts,omitempty"`
+}
+
+func (b *CompanionBlackboard) Validate() error {
+	if b == nil {
+		return nil
+	}
+	if b.Version < 0 {
+		return errors.New("blackboard version must be non-negative")
+	}
+	total := 0
+	for _, list := range [][]CompanionBlackboardEntry{b.Facts, b.Decisions, b.Blockers, b.Artifacts} {
+		if len(list) > MaxBlackboardEntriesPerKind {
+			return errors.New("blackboard section exceeds 32 entries")
+		}
+		for _, e := range list {
+			if strings.TrimSpace(e.Text) == "" || !utf8.ValidString(e.Text) || strings.ContainsRune(e.Text, 0) || e.Slot < 0 {
+				return errors.New("invalid blackboard entry")
+			}
+			total += len(e.Author) + len(e.Text)
+		}
+	}
+	if total > MaxBlackboardBytes {
+		return errors.New("blackboard exceeds 12 KiB budget")
+	}
+	return nil
+}
+
+func (b *CompanionBlackboard) Clone() *CompanionBlackboard {
+	if b == nil {
+		return nil
+	}
+	return &CompanionBlackboard{
+		Version:   b.Version,
+		Facts:     append([]CompanionBlackboardEntry(nil), b.Facts...),
+		Decisions: append([]CompanionBlackboardEntry(nil), b.Decisions...),
+		Blockers:  append([]CompanionBlackboardEntry(nil), b.Blockers...),
+		Artifacts: append([]CompanionBlackboardEntry(nil), b.Artifacts...),
+	}
+}
+
 type CompanionGroup struct {
-	ID            string   `json:"id"`
-	OwnerID       string   `json:"owner_id"`
-	Revision      uint64   `json:"revision"`
-	Name          string   `json:"name"`
-	Members       []string `json:"members"`
-	ScopeRevision uint64   `json:"scope_revision"`
-	ReplyMode     string   `json:"reply_mode"`
-	ReplyLimit    int      `json:"reply_limit"`
-	Workspace     string   `json:"workspace"`
-	Enabled       bool     `json:"enabled"`
-	Deleted       bool     `json:"deleted,omitempty"`
-	CreatedAt     int64    `json:"created_at"`
-	UpdatedAt     int64    `json:"updated_at"`
+	ID            string               `json:"id"`
+	OwnerID       string               `json:"owner_id"`
+	Revision      uint64               `json:"revision"`
+	Name          string               `json:"name"`
+	Members       []string             `json:"members"`
+	ScopeRevision uint64               `json:"scope_revision"`
+	ReplyMode     string               `json:"reply_mode"`
+	ReplyLimit    int                  `json:"reply_limit"`
+	ContextMode   CompanionContextMode `json:"context_mode,omitempty"`
+	Workspace     string               `json:"workspace"`
+	Enabled       bool                 `json:"enabled"`
+	Deleted       bool                 `json:"deleted,omitempty"`
+	CreatedAt     int64                `json:"created_at"`
+	UpdatedAt     int64                `json:"updated_at"`
 }
 
 func (g CompanionGroup) Validate() error {
@@ -104,6 +252,9 @@ func (g CompanionGroup) Validate() error {
 	}
 	if g.ReplyMode != "mentions" && g.ReplyMode != "all" {
 		return errors.New("group reply mode must be mentions or all")
+	}
+	if !g.ContextMode.Valid() {
+		return errors.New("invalid companion group context mode")
 	}
 	if g.Workspace != "" && (!filepath.IsAbs(g.Workspace) || filepath.Clean(g.Workspace) != g.Workspace) {
 		return errors.New("group workspace must be an explicit absolute path")
@@ -132,28 +283,63 @@ type CompanionConversation struct {
 // Each round pins the original member order and profile revisions. Messages
 // from another revision/private conversation are never implicitly inherited.
 type CompanionRound struct {
-	OperationID         string                          `json:"operation_id"`
-	Revision            uint64                          `json:"revision"`
-	NextMember          int                             `json:"next_member"`
-	Stage               string                          `json:"stage"`
-	ActiveBranchID      string                          `json:"active_branch_id,omitempty"`
-	ActiveTurnID        string                          `json:"active_turn_id,omitempty"`
-	BeforeTurnID        string                          `json:"before_turn_id,omitempty"`
-	PendingPromptSHA256 string                          `json:"pending_prompt_sha256,omitempty"`
-	KnowledgeFrozen     bool                            `json:"knowledge_frozen,omitempty"`
+	ContextMode         CompanionContextMode              `json:"context_mode,omitempty"`
+	SelectedMode        CompanionContextMode              `json:"selected_mode,omitempty"`
+	SelectionSource     string                            `json:"selection_source,omitempty"`
+	OperationID         string                            `json:"operation_id"`
+	Revision            uint64                            `json:"revision"`
+	NextMember          int                               `json:"next_member"`
+	Stage               string                            `json:"stage"`
+	ActiveBranchID      string                            `json:"active_branch_id,omitempty"`
+	ActiveTurnID        string                            `json:"active_turn_id,omitempty"`
+	BeforeTurnID        string                            `json:"before_turn_id,omitempty"`
+	PendingPromptSHA256 string                            `json:"pending_prompt_sha256,omitempty"`
+	KnowledgeFrozen     bool                              `json:"knowledge_frozen,omitempty"`
 	KnowledgeCitations  []CompanionGroupKnowledgeCitation `json:"knowledge_citations,omitempty"`
 	KnowledgeDeliveries []CompanionGroupKnowledgeDelivery `json:"knowledge_deliveries,omitempty"`
-	ID                  string                          `json:"id"`
-	OwnerID             string                          `json:"owner_id"`
-	GroupID             string                          `json:"group_id"`
-	GroupRevision       uint64                          `json:"group_revision"`
-	Prompt              string                          `json:"prompt"`
-	Members             []CompanionConversation         `json:"members"`
-	Status              string                          `json:"status"`
-	Error               string                          `json:"error,omitempty"`
-	CreatedAt           int64                           `json:"created_at"`
-	EndedAt             int64                           `json:"ended_at"`
+	ID                  string                            `json:"id"`
+	OwnerID             string                            `json:"owner_id"`
+	GroupID             string                            `json:"group_id"`
+	GroupRevision       uint64                            `json:"group_revision"`
+	Prompt              string                            `json:"prompt"`
+	Members             []CompanionConversation           `json:"members"`
+	Roster              []CompanionConversation           `json:"roster,omitempty"`
+	BaseMembers         int                               `json:"base_members,omitempty"`
+	RevisionCycle       int                               `json:"revision_cycle,omitempty"`
+	RouteSkipped        bool                              `json:"route_skipped,omitempty"`
+	Blackboard          *CompanionBlackboard              `json:"blackboard,omitempty"`
+	Status              string                            `json:"status"`
+	Error               string                            `json:"error,omitempty"`
+	CreatedAt           int64                             `json:"created_at"`
+	EndedAt             int64                             `json:"ended_at"`
 }
+
+// ValidContextSelection distinguishes a pending decision from a deliberate
+// choice of history, whose wire value is the empty string for compatibility.
+func (r CompanionRound) ValidContextSelection() bool {
+	if r.ContextMode != CompanionContextAuto {
+		return r.ContextMode.Valid() && r.SelectionSource == "" && r.SelectedMode == ""
+	}
+	if r.SelectionSource != "" && r.NextMember == 0 && (r.Stage != "publishing" || r.ActiveTurnID == "") {
+		return false
+	}
+	switch r.SelectionSource {
+	case "":
+		return r.NextMember == 0 && r.SelectedMode == "" && r.Stage != "publishing"
+	case "solo":
+		return len(r.Members) == 1 && r.SelectedMode == CompanionContextIndependent
+	case "fallback":
+		return len(r.Members) > 1 && r.SelectedMode == CompanionContextIndependent
+	case "model":
+		n := len(r.Members)
+		if len(r.Roster) > n {
+			n = len(r.Roster)
+		}
+		return r.SelectedMode.CanAutoSelect(n)
+	}
+	return false
+}
+
 type CompanionMessage struct {
 	ID            string `json:"id"`
 	RoundID       string `json:"round_id"`
