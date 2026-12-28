@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"os"
@@ -284,5 +285,45 @@ func TestWorkspaceHostModePolicy(t *testing.T) {
 				t.Fatal("server did not shut down")
 			}
 		})
+	}
+}
+
+func TestServerBackgroundStartFailureDoesNotAnnounceReadiness(t *testing.T) {
+	token, err := loopback.NewToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	secrets, _ := json.Marshal(map[string]string{"token": token})
+	output := &startupWriter{ready: make(chan string, 1)}
+	var closed bool
+	openWithFailingModule := func(ctx context.Context, cfg bootstrap.Config) (*bootstrap.Application, error) {
+		cfg.Modules = append(cfg.Modules, bootstrap.Module{
+			Name: "failing-bg",
+			Start: func(context.Context) error {
+				return errors.New("background module boom")
+			},
+			Close: func(context.Context) error {
+				closed = true
+				return nil
+			},
+		})
+		return bootstrap.Open(ctx, cfg)
+	}
+	err = runWith(
+		t.Context(),
+		[]string{"--data-dir", filepath.Join(t.TempDir(), "data"), "--secrets-stdin"},
+		bytes.NewReader(secrets),
+		output,
+		io.Discard,
+		openWithFailingModule,
+	)
+	if err == nil || !strings.Contains(err.Error(), "background module boom") {
+		t.Fatalf("expected background startup error, got %v", err)
+	}
+	if output.String() != "" {
+		t.Fatalf("server announced readiness despite failed background start: %q", output.String())
+	}
+	if !closed {
+		t.Fatal("application cleanup did not close modules after failed background start")
 	}
 }

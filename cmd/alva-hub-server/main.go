@@ -35,7 +35,11 @@ func main() {
 	}
 }
 
-func run(ctx context.Context, args []string, input io.Reader, output, diagnostic io.Writer) (result error) {
+func run(ctx context.Context, args []string, input io.Reader, output, diagnostic io.Writer) error {
+	return runWith(ctx, args, input, output, diagnostic, bootstrap.Open)
+}
+
+func runWith(ctx context.Context, args []string, input io.Reader, output, diagnostic io.Writer, openApp func(context.Context, bootstrap.Config) (*bootstrap.Application, error)) (result error) {
 	flags := flag.NewFlagSet("alva-hub-server", flag.ContinueOnError)
 	flags.SetOutput(diagnostic)
 	var startup hubcli.StartupFlags
@@ -153,7 +157,7 @@ func run(ctx context.Context, args []string, input io.Reader, output, diagnostic
 		config.WorkspaceFeatures = true
 		config.LocalEngines = !mode.Demo
 	}
-	application, err := bootstrap.Open(ctx, config)
+	application, err := openApp(ctx, config)
 	if application != nil {
 		defer func() {
 			cleanup, cancel := context.WithTimeout(context.Background(), 10*time.Second)
