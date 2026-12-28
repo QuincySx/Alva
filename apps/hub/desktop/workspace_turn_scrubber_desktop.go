@@ -177,7 +177,7 @@ func (p *NativePage) buildWorkspaceTurnScrubber(c *ui.Context) {
 		var railHovered bool
 		// Right-edge vertically centered tick rail, tucked into the conversation
 		// card's right margin gutter so idle ticks never overlap message bubbles.
-		ui.Column(c.Key("turn-scrubber-rail-wrap")).Absolute().Top(0).Bottom(0).Right(-18).
+		ui.Column(c.Key("turn-scrubber-rail-wrap")).Absolute().Top(0).Bottom(0).Right(-12).
 			Justify(ui.Center).AlignItems(ui.End).PassThrough().Children(func() {
 			rail := ui.Box(c.Key("turn-scrubber-rail")).
 				Label("Conversation turn scrubber").
@@ -311,7 +311,7 @@ func (p *NativePage) buildWorkspaceTurnScrubber(c *ui.Context) {
 
 			card := ui.ButtonBase(c.Key("turn-scrubber-preview")).
 				Label(fmt.Sprintf("Jump to turn %d", anchor.TurnNumber)).
-				Absolute().Top(tickTopInStage).Right(turnScrubberRailWidth - 2).
+				Absolute().Top(tickTopInStage).Right(turnScrubberRailWidth-2).
 				Width(cardWidth).
 				Padding(12, 14).Gap(6).
 				Radius(theme.RadiusCard).

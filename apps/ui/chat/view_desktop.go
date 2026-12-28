@@ -59,7 +59,7 @@ func (v *NativeView) Build(c *ui.Context) {
 func (v *NativeView) BuildChat(c *ui.Context) {
 	m := v.Model
 	ui.Column(c).Grow(1).MinHeight(0).FillWidth().Gap(10).Children(func() {
-		v.buildMessages(c, false)
+		v.buildMessages(c, false, 0)
 		ui.TextArea(c.Key("composer"), &m.Draft).
 			Label("Message").Placeholder("Message").Tooltip("Enter adds a line. Choose Send to submit.").
 			Height(88).Disabled(m.ActiveRunID != "" || v.Busy).OnPaste(func(text string) bool {
@@ -90,11 +90,23 @@ func (v *NativeView) BuildChat(c *ui.Context) {
 
 // BuildMessages reuses the bounded, keyed transcript without prescribing a composer.
 // Products keep their own input controls while sharing scrolling and Markdown.
-func (v *NativeView) BuildMessages(c *ui.Context) { v.buildMessages(c, true) }
+func (v *NativeView) BuildMessages(c *ui.Context) { v.buildMessages(c, true, 0) }
 
-func (v *NativeView) buildMessages(c *ui.Context, conversation bool) {
-	ui.Column(c.Key("message-viewport")).Grow(1).FillWidth().MinWidth(0).MinHeight(0).Clip().Children(func() {
-		v.buildMessageList(c, conversation)
+// BuildMessagesInGutter extends the list into the parent's horizontal padding.
+// Only the rows are inset, leaving the scrollbar at the panel edge.
+func (v *NativeView) BuildMessagesInGutter(c *ui.Context, gutter float32) {
+	v.buildMessages(c, true, gutter)
+}
+
+func (v *NativeView) buildMessages(c *ui.Context, conversation bool, gutter float32) {
+	viewport := ui.Column(c.Key("message-viewport")).Grow(1).MinWidth(0).MinHeight(0).Clip()
+	if gutter > 0 {
+		viewport.AlignSelf(ui.Stretch).Margin(0, -gutter)
+	} else {
+		viewport.FillWidth()
+	}
+	viewport.Children(func() {
+		v.buildMessageList(c, conversation, gutter)
 		first, last := v.VisibleRows()
 		if len(v.Model.Messages) == 0 || last < first || v.AtEnd() {
 			return
@@ -107,7 +119,7 @@ func (v *NativeView) buildMessages(c *ui.Context, conversation bool) {
 	})
 }
 
-func (v *NativeView) buildMessageList(c *ui.Context, conversation bool) {
+func (v *NativeView) buildMessageList(c *ui.Context, conversation bool, gutter float32) {
 	m := v.Model
 	justify, gap := ui.End, float32(8)
 	if conversation {
@@ -195,7 +207,7 @@ func (v *NativeView) buildMessageList(c *ui.Context, conversation bool) {
 				ui.Text(c, "Run error: "+row.Error).FontSize(12)
 			}
 		})
-	}).Label("Message history").Grow(1).Gap(gap).Justify(justify)
+	}).Label("Message history").Grow(1).Padding(0, gutter).Gap(gap).Justify(justify)
 }
 
 func (v *NativeView) AtEnd() bool  { return v.list.AtEnd() }

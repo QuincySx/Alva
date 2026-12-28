@@ -11,6 +11,7 @@ import (
 	"github.com/QuincySx/Alva/apps/hub/product"
 	view "github.com/QuincySx/Alva/apps/ui/chat"
 	"github.com/QuincySx/Alva/apps/ui/kit"
+	"github.com/QuincySx/Alva/apps/ui/kit/theme"
 	"github.com/QuincySx/Alva/integration/engine"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
@@ -220,7 +221,7 @@ func (p *NativePage) buildWorkspaceTranscript(c *ui.Context) {
 			kit.Button(c, "加载更早记录", kit.ButtonProps{Key: "earlier-process", Kind: kit.Ghost, Disabled: p.polling || p.busy, OnClick: p.older}).Label("Load earlier process history").AlignSelf(ui.Start)
 		}
 		ui.Column(c.Key("transcript-stage")).Grow(1).FillWidth().MinWidth(0).MinHeight(0).Bind(&p.turnScrubber.stage).Children(func() {
-			p.chat.BuildMessages(c)
+			p.chat.BuildMessagesInGutter(c, theme.Space6)
 			p.buildWorkspaceTurnScrubber(c)
 		})
 		p.captureNavigationAttentionFrame()

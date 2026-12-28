@@ -16,6 +16,13 @@ func TestWorkspaceTurnScrubberHoverClickAndDrag(t *testing.T) {
 		t.Fatalf("turn scrubber rail not rendered: %+v %t", rail, ok)
 	}
 	viewport, _ := tester.Find("Message history")
+	paper, _ := tester.Find("Workspace main surface")
+	if gap := paper.X + paper.W - viewport.X - viewport.W; gap < 0 || gap > 1 {
+		t.Fatalf("scrollbar is inset %.1f px from the paper edge", gap)
+	}
+	if rail.X+rail.W > viewport.X+viewport.W-12 {
+		t.Fatal("turn scrubber overlaps scrollbar track", rail, viewport)
+	}
 	if rail.X+rail.W < viewport.X+viewport.W-40 {
 		t.Fatalf("turn scrubber rail should sit on the right edge: rail=%+v viewport=%+v", rail, viewport)
 	}
