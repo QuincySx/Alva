@@ -848,7 +848,7 @@ func TestHostedWindowQuitAndRestartGuardCachedAndFailClosed(t *testing.T) {
 		t.Fatalf("nativeWindows lifecycle checks made %d synchronous RPCs, want 0", got)
 	}
 
-	// 2. Active turn reflected via async snapshot -> guards quit, close, and restart with ZERO RPCs.
+	// 2. A healthy independent host can detach during a turn, but cannot restart.
 	backend.mu.Lock()
 	backend.anyActive = true
 	backend.mu.Unlock()
@@ -862,8 +862,8 @@ func TestHostedWindowQuitAndRestartGuardCachedAndFailClosed(t *testing.T) {
 		return nil
 	}
 	before = backend.calls.Load()
-	if !m.shouldGuardQuit() || m.activeCloseProblem(page) == "" {
-		t.Fatal("expected quit/close guard when cached snapshot reports active Turn")
+	if m.shouldGuardQuit() || m.activeCloseProblem(page) != "" {
+		t.Fatal("a healthy independent host must retain its turn without terminal recovery")
 	}
 	page.restartWorkspaceHost()
 	if restartCalls.Load() != 0 || page.features.problem == "" {

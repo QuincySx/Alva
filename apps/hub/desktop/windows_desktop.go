@@ -11,6 +11,7 @@ import (
 	"github.com/QuincySx/Alva/apps/hub/desktop/internal/viewstate"
 	"github.com/QuincySx/Alva/apps/hub/desktopapi"
 	"github.com/QuincySx/Alva/apps/hub/product"
+	"github.com/QuincySx/Alva/apps/hub/workbench/link"
 	"github.com/QuincySx/Alva/apps/ui/kit"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -105,8 +106,12 @@ func (p *NativePage) closeFocusedResourceOrWindow() {
 	}
 }
 
-// Other windows can keep observing the same task. Only the final window
-// waits for a running turn, including the interval after Stop was requested.
+// A managed host protects admitted turns independently of terminal restore.
+// Local clients have no such independent owner.
+func (m *nativeWindows) independentHost() bool {
+	return m.client != nil && m.client.Path() == link.Unix
+}
+
 func (m *nativeWindows) activeCloseProblem(p *NativePage) string {
 	switch {
 	case p.playerStopping:
@@ -119,7 +124,7 @@ func (m *nativeWindows) activeCloseProblem(p *NativePage) string {
 		return "操作尚未完成，请稍后再关闭窗口。"
 	case len(m.pages) == 1 && !m.background() && m.hostTransportUnhealthy():
 		return "无法确认后台任务状态，请等待连接恢复或重试后再关闭窗口。"
-	case len(m.pages) == 1 && m.anyActive() && !m.background():
+	case len(m.pages) == 1 && !m.independentHost() && m.anyActive() && !m.background():
 		if p.modelStopping() && !p.stopRetry[p.selected] {
 			return "正在停止任务，请稍后再关闭窗口。"
 		}
@@ -720,9 +725,7 @@ func (m *nativeWindows) releaseClosedTab(source *NativePage, session, id string)
 	}
 }
 
-// retainInBackground aligns desktop retention with desktopapi.ShouldRetainHost
-// and workspace recovery: background retention applies only when KeepTerminals
-// is enabled and SkipWorkspaceRestore is false.
+// Terminal recovery is independent of scheduled or running Hub work.
 func retainInBackground(prefs hub.Preferences) bool {
 	return prefs.KeepTerminals && !prefs.SkipWorkspaceRestore
 }
@@ -794,11 +797,10 @@ func (m *nativeWindows) shouldGuardQuit() bool {
 	if m.hostTransportUnhealthy() && !m.background() {
 		return true
 	}
-	if !m.anyActive() {
+	if m.independentHost() || !m.anyActive() {
 		return false
 	}
 	// Embedded mode owns the Hub in-process so Cmd+Q always stops it.
-	// Hosted mode stops --internal-hub on quit unless background retention is on.
 	return m.client == nil || !m.background()
 }
 

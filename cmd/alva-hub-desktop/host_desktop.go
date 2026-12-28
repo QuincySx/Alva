@@ -254,8 +254,19 @@ func hostOpener(path string, deps hostDeps) func(context.Context, []byte) (*desk
 				}
 				return nil
 			},
-			OnLeaseEnd: func(end desktopapi.LeaseEnd, keep bool) {
-				if end == desktopapi.LeaseUnexpectedEOF && !keep && deps.sweepUnparked != nil {
+			Retain: func(end desktopapi.LeaseEnd) bool {
+				if desktopapi.ShouldRetainHost(c, end) || c.Turns != nil && c.Turns.AnyActive() {
+					return true
+				}
+				probe, cancel := context.WithTimeout(ctx, 2*time.Second)
+				defer cancel()
+				scheduled, err := app.HasScheduledWork(probe)
+				// A failed probe cannot establish that the owner is idle.
+				return err != nil || scheduled
+			},
+			OnLeaseEnd: func(end desktopapi.LeaseEnd, _ bool) {
+				// A scheduler retaining the Hub does not grant terminal retention.
+				if end == desktopapi.LeaseUnexpectedEOF && !desktopapi.ShouldRetainHost(c, end) && deps.sweepUnparked != nil {
 					sweepCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 					defer cancel()
 					_ = deps.sweepUnparked(sweepCtx, p.Directory)
