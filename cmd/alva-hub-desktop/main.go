@@ -87,12 +87,13 @@ func run() (result error) {
 		fmt.Fprintln(os.Stderr, "ALVA UI diagnostics:", address)
 	}
 	if startup.host != nil {
-		return hubdesktop.RunClient(startup.host.lease.Client, startup.diagnostics, startup.share)
+		return hubdesktop.RunClient(startup.host.lease.Client, startup.profileDir, startup.diagnostics, startup.share)
 	}
 	return runDesktop(startup.application.Service, startup.diagnostics, startup.share)
 }
 
 type desktopStartup struct {
+	profileDir  string
 	host        *hosted
 	share       relay.Config
 	application *bootstrap.Application
@@ -282,7 +283,7 @@ func prepareProfile(ctx context.Context, launch desktopLaunchProfile, input io.R
 			}
 			return nil, attributeDataDirectory(e, *directory)
 		}
-		return &desktopStartup{host: h, share: share, diagnostics: diagnostics, address: debugOptions.Address}, nil
+		return &desktopStartup{host: h, profileDir: *directory, share: share, diagnostics: diagnostics, address: debugOptions.Address}, nil
 	}
 	application, err := bootstrap.Open(ctx, bootstrap.Config{Calls: *calls, OpenStores: bootstrap.LocalStores, OpenMemory: bootstrap.LocalMemory, OpenBindings: bootstrap.LocalBindings, DataDirectory: *directory, Demo: !*live && allowDemoFixture, DefaultEngine: defaultEngine, ProviderKind: startupKind, Provider: config, ImageCapable: *imageCapable, External: external, GitExecutable: gitExecutable, GitHostAccessApproved: gitApproved, TurnChanges: turnChanges, LocalEngines: productionDesktop, WorkspaceFeatures: productionDesktop})
 	if err != nil {

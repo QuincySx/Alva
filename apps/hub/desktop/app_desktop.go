@@ -294,12 +294,15 @@ func RunWorkspace(service *product.HubService, diagnostics *debug.Server, config
 	return runNative(service, diagnostics, nil, nil, config)
 }
 func runNative(service *product.HubService, diagnostics *debug.Server, output io.Writer, bind func(*NativePage) error, config ...relay.Config) error {
-	return runClient(service, nil, diagnostics, output, bind, config...)
+	return runClient(service, nil, "", diagnostics, output, bind, config...)
 }
-func RunClient(client *desktopapi.Client, diagnostics *debug.Server, config relay.Config) error {
-	return runClient(nil, client, diagnostics, nil, nil, config)
+
+// RunClient receives a local profile from the launcher. Never let a server
+// description choose where the GUI writes its preferences.
+func RunClient(client *desktopapi.Client, profileDirectory string, diagnostics *debug.Server, config relay.Config) error {
+	return runClient(nil, client, profileDirectory, diagnostics, nil, nil, config)
 }
-func runClient(local *product.HubService, client *desktopapi.Client, diagnostics *debug.Server, output io.Writer, bind func(*NativePage) error, config ...relay.Config) error {
+func runClient(local *product.HubService, client *desktopapi.Client, profileDirectory string, diagnostics *debug.Server, output io.Writer, bind func(*NativePage) error, config ...relay.Config) error {
 	service := client
 	if service == nil {
 		service = desktopapi.Local(local)
@@ -322,6 +325,7 @@ func runClient(local *product.HubService, client *desktopapi.Client, diagnostics
 	}
 	windows := &nativeWindows{bind: bind, service: local, client: client, output: output, pages: make(map[*NativePage]struct{}), diagnostics: diagnostics, attention: attention}
 	if client != nil {
+		windows.layouts = desktopPanelLayouts(profileDirectory)
 		client.SetLostHandler(func(error) {
 			windows.invalidateAll()
 		})

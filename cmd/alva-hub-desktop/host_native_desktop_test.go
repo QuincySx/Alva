@@ -44,7 +44,7 @@ func hostWindow(m *testing.M) int {
 	}
 	result := make(chan int, 1)
 	mygo.App.WhenReady(func() { go func() { result <- m.Run(); mygo.App.Quit() }() })
-	if e := hubdesktop.RunClient(h.lease.Client, nil, relay.Config{}); e != nil {
+	if e := hubdesktop.RunClient(h.lease.Client, filepath.Join(dir, "profile"), nil, relay.Config{}); e != nil {
 		fmt.Println(e)
 		return 1
 	}

@@ -560,6 +560,7 @@ func TestWorkspaceResourcesPointerAndKeyboardReorderResizePersistAndClamp(t *tes
 		return !p.resources.loading && !s.saving && s.changed == s.saved
 	})
 	s := p.workspaceResourceSession()
+	resourceRevision := s.view.Revision
 	active := s.view.Active
 	// All three tabs remain accessible in the horizontally scrolling strip.
 	// Reveal the first two, drag the second onto the first, then use the
@@ -610,8 +611,8 @@ func TestWorkspaceResourcesPointerAndKeyboardReorderResizePersistAndClamp(t *tes
 	}
 	settleResource(t, p, tester, func() bool { return !s.saving && s.saved == s.changed && !p.resources.loading })
 	saved, err := p.Service.WorkspaceViews.Read(t.Context(), session.ID)
-	if err != nil || saved.Width != preferred || saved.Tabs[1].Title != "Originals" {
-		t.Fatal("drag/keyboard geometry did not use existing CAS", saved, err)
+	if err != nil || saved.Width != 0 || saved.Revision != resourceRevision {
+		t.Fatal("resizing or switching tabs changed shared session state", saved, err)
 	}
 	reopened := NewNativePage(p.Service)
 	reopened.selected, reopened.detail = session.ID, p.detail
@@ -621,6 +622,9 @@ func TestWorkspaceResourcesPointerAndKeyboardReorderResizePersistAndClamp(t *tes
 		s := reopened.workspaceResourceSession()
 		return s != nil && s.loaded && !reopened.resources.loading
 	})
+	if v := reopened.workspaceResourceSession().view; v.Width != preferred || len(v.Tabs) != 3 || v.Tabs[1].Title != "Originals" || v.Active != v.Tabs[1].ID {
+		t.Fatal("desktop did not restore local layout", v)
+	}
 	// Preferred width survives viewport changes even when display is clamped.
 	reopened.workspaceResourceSession().view.Width = 900
 	narrower.Frame()
@@ -783,7 +787,7 @@ func TestWorkspaceResourcesOldSaveCannotReplaceNewSessionABAEdits(t *testing.T) 
 	p.resizeWorkspaceResources(s, 640, 1600)
 	close(store.release)
 	settleResource(t, p, tester, func() bool { return !s.saving && s.changed == s.saved && !p.resources.loading })
-	saved, err := p.Service.WorkspaceViews.Read(t.Context(), a.ID)
+	saved, err := p.panelLayouts().Bind().Read(t.Context(), p.Service.WorkspaceViews, a.ID)
 	if err != nil || len(saved.Tabs) != 2 || saved.Tabs[0].Title != "Originals" || saved.Active != saved.Tabs[0].ID || saved.Width != 640 || saved.Revision != 2 {
 		t.Fatal("old accepted save overwrote newer same-session edits", saved, err)
 	}

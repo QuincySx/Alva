@@ -8,11 +8,13 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"path/filepath"
 	"slices"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/apps/hub/desktop/internal/viewstate"
 	"github.com/QuincySx/Alva/apps/hub/product"
 	"github.com/QuincySx/Alva/apps/ui/kit"
 	"github.com/QuincySx/Alva/apps/ui/kit/theme"
@@ -23,6 +25,7 @@ import (
 )
 
 type workspaceResourceSession struct {
+	layout                  *viewstate.Binding
 	groups                  map[string]*workspaceResourceSession
 	batching                bool
 	parked                  []hub.WorkspaceTab // Included in the durable view while another window displays them.
@@ -44,6 +47,7 @@ type workspaceProjectFilesRequest struct {
 }
 
 type workspaceResourcesState struct {
+	layouts  *viewstate.Store
 	focusTab string
 	// Keyboard focus wins over the last pointer hit on a non-focusable surface.
 	shellFocus, panelFocus, panelPointer bool
@@ -148,6 +152,30 @@ func (p *NativePage) selectWorkspaceResources(id string) {
 	p.reloadWorkspaceResources()
 }
 
+// A desktop profile owns its layout, including across windows. Only the
+// local desktop uses the on-disk profile and imports pre-split geometry.
+func desktopPanelLayouts(dir string) *viewstate.Store {
+	if dir != "" {
+		dir = filepath.Join(dir, "desktop-core")
+	}
+	return viewstate.New(dir, dir != "")
+}
+
+func (p *NativePage) panelLayouts() *viewstate.Store {
+	slot := &p.resources.layouts
+	if p.resourceWindows != nil {
+		slot = &p.resourceWindows.layouts
+	}
+	if *slot == nil {
+		dir := ""
+		if p.client == nil && p.Service != nil {
+			dir = p.Service.DataDirectory
+		}
+		*slot = desktopPanelLayouts(dir)
+	}
+	return *slot
+}
+
 func (p *NativePage) reloadWorkspaceResources() {
 	id := p.selected
 	if id == "" || p.api().WorkspaceViews() == nil {
@@ -165,11 +193,12 @@ func (p *NativePage) reloadWorkspaceResources() {
 	p.resources.session = id
 	p.resetWorkspacePanels(false)
 	s := &workspaceResourceSession{view: hub.WorkspaceView{SessionID: id}, loading: true, scroll: make(map[string]*ui.ScrollState)}
+	s.layout = p.panelLayouts().Bind()
 	ctx, cancel := context.WithCancel(p.ctx)
 	s.cancel = cancel
 	p.resources.sessions[id] = s
 	go func() {
-		value, err := p.api().WorkspaceViews().Read(ctx, id)
+		value, err := s.layout.Read(ctx, p.api().WorkspaceViews(), id)
 		p.dispatch(func() {
 			cancel()
 			if p.resources.sessions[id] != s {
@@ -233,9 +262,7 @@ func (p *NativePage) saveWorkspaceResources(s *workspaceResourceSession) {
 	version := s.changed
 	view := s.durableView()
 	go func() {
-		// The service owns this accepted save through completion, even if its
-		// initiating observer leaves. Application Close cancels and joins it.
-		value, err := p.api().WorkspaceViews().Save(context.Background(), view, view.Revision)
+		value, err := s.layout.Save(context.Background(), p.api().WorkspaceViews(), view)
 		p.dispatch(func() {
 			s.saving = false
 			if err != nil {

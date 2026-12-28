@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"github.com/QuincySx/Alva/apps/debug"
 	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/apps/hub/desktop/internal/viewstate"
 	"github.com/QuincySx/Alva/apps/hub/desktopapi"
 	"github.com/QuincySx/Alva/apps/hub/product"
 	"github.com/QuincySx/Alva/apps/ui/kit"
@@ -24,6 +25,7 @@ import (
 // openWindowsMu/openWindows which allow safe off-thread window invalidation.
 
 type nativeWindows struct {
+	layouts         *viewstate.Store
 	client          *desktopapi.Client
 	share           workspaceShare
 	bind            func(*NativePage) error

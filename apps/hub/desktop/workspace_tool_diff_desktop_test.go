@@ -184,7 +184,7 @@ func TestWorkspaceToolDiffOpensInRightPaneFocusesAndRestores(t *testing.T) {
 	waitToolBlocks(t, tester, f.p, func() bool { return toolDiffLoaded(f.p, "attempt-t1/edit") })
 	s := f.p.workspaceResourceSession()
 	waitToolBlocks(t, tester, f.p, func() bool { return !s.saving && s.saved == s.changed })
-	saved, err := f.p.Service.WorkspaceViews.Read(t.Context(), f.session.ID)
+	saved, err := f.p.panelLayouts().Bind().Read(t.Context(), f.p.Service.WorkspaceViews, f.session.ID)
 	if err != nil {
 		t.Fatal(err)
 	}

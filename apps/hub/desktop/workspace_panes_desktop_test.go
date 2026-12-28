@@ -164,7 +164,7 @@ func TestWorkspaceIndependentPaneControlsKeepPlacementAndDraft(t *testing.T) {
 	}
 	connectionClick(t, tester, "Expand session navigation")
 	settleResource(t, p, tester, func() bool { return !p.workspaceResourceSession().saving })
-	saved, err := p.Service.WorkspaceViews.Read(t.Context(), session.ID)
+	saved, err := p.panelLayouts().Bind().Read(t.Context(), p.Service.WorkspaceViews, session.ID)
 	if err != nil || !saved.Collapsed || len(saved.Tabs) != 0 || p.model.Draft != "保留这个草稿" || p.selected != session.ID || p.Service.Runtime.HasActive() {
 		t.Fatal("view toggles changed draft, session, persisted tabs or execution", saved, err)
 	}
