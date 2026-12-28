@@ -34,7 +34,7 @@ func LaneOf(kind TraceStepKind) TraceLane {
 	switch kind {
 	case TraceStepInput:
 		return TraceLaneInput
-	case TraceStepModel:
+	case TraceStepModel, TraceStepExecutor, TraceStepEvent:
 		return TraceLaneModel
 	}
 	return TraceLaneTool
@@ -119,10 +119,12 @@ func groupKeys(steps []TraceStep, scale TraceScale) ([]int, []string) {
 			lastTurn = step.Turn
 		case TraceScaleCall:
 			// A model call opens a group its tools and child Agents join.
-			if group < 0 || step.Kind == TraceStepModel || step.Kind == TraceStepInput || !callOpen {
+			if group < 0 || step.Kind == TraceStepModel || step.Kind == TraceStepExecutor || step.Kind == TraceStepInput || !callOpen {
 				group++
 				label := "输入"
 				switch step.Kind {
+				case TraceStepExecutor, TraceStepEvent:
+					label = "执行"
 				case TraceStepModel:
 					label = "调用"
 				case TraceStepTool, TraceStepChild:

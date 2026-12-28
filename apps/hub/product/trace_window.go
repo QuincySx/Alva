@@ -12,10 +12,12 @@ import (
 type TraceStepKind string
 
 const (
-	TraceStepInput TraceStepKind = "input"
-	TraceStepModel TraceStepKind = "model"
-	TraceStepTool  TraceStepKind = "tool"
-	TraceStepChild TraceStepKind = "child"
+	TraceStepInput    TraceStepKind = "input"
+	TraceStepModel    TraceStepKind = "model"
+	TraceStepTool     TraceStepKind = "tool"
+	TraceStepChild    TraceStepKind = "child"
+	TraceStepExecutor TraceStepKind = "executor"
+	TraceStepEvent    TraceStepKind = "event"
 )
 
 // TraceRecord is one committed native record a step folds in. Role names its
@@ -85,7 +87,7 @@ func (s TraceStep) Record(role string) (TraceRecord, bool) {
 // traceEntry is the compact native metadata a window retains per record.
 type traceEntry struct {
 	id                       string
-	sequence, parent         uint64
+	sequence, parent, turn   uint64
 	time                     time.Time
 	kind, namespace, kindExt string
 	summary                  string
@@ -330,6 +332,40 @@ func (w *TraceWindow) Step(id string) (TraceStep, bool) {
 	return step, true
 }
 
+// StepForJump keeps search's nearest-step behavior separate from a message
+// link. A transcript reply must belong to this exact call, even if only part
+// of a call is currently in the window.
+func (w *TraceWindow) StepForJump(sequence uint64, hint TraceHint) (TraceStep, bool) {
+	if hint.Message == "" {
+		return w.StepAt(sequence)
+	}
+	if hint.Message == BlockKindUser && !w.External() {
+		// A root input has no native reference of its own. The caller supplied
+		// the earliest referenced record of the same attempt. Walk back to
+		// its input in journal order (tool start times may be out of order).
+		i := sort.Search(len(w.entries), func(i int) bool { return w.entries[i].sequence >= sequence })
+		if i == len(w.entries) || w.entries[i].sequence != sequence {
+			return TraceStep{}, false
+		}
+		for ; i >= 0; i-- {
+			if w.entries[i].userInput() {
+				step, found := w.Step("input/" + strconv.FormatUint(w.entries[i].sequence, 10))
+				return step, found && (hint.Turn == 0 || step.Turn == hint.Turn)
+			}
+		}
+		return TraceStep{}, false
+	}
+	step, ok := w.StepAt(sequence)
+	if !ok || hint.Turn != 0 && step.Turn != hint.Turn {
+		return TraceStep{}, false
+	}
+	if w.External() {
+		return step, step.First == sequence && step.matchesExternalMessage(hint.Message)
+	}
+	record, found := step.Record("message")
+	return step, step.Kind == TraceStepModel && found && record.Sequence == sequence
+}
+
 // StepAt returns the step folding in the native record at sequence.
 func (w *TraceWindow) StepAt(sequence uint64) (TraceStep, bool) {
 	for _, step := range w.steps {
@@ -453,6 +489,20 @@ func (w *TraceWindow) rebuild() {
 		position[entries[i].sequence] = i
 	}
 	var steps []TraceStep
+	if w.External() {
+		steps = externalSteps(entries)
+	} else {
+		steps = nativeSteps(entries, position)
+		turns := w.labelTurns()
+		for i := range steps {
+			steps[i].Turn = turns[position[steps[i].First]]
+		}
+	}
+	w.indexSteps(steps)
+}
+
+func nativeSteps(entries []traceEntry, position map[uint64]int) []TraceStep {
+	var steps []TraceStep
 	models := map[string]int{}
 	tools := map[string]int{}
 	for i := range entries {
@@ -510,7 +560,10 @@ func (w *TraceWindow) rebuild() {
 			steps = append(steps, TraceStep{ID: "child/" + strconv.FormatUint(entry.sequence, 10), Kind: TraceStepChild, Name: name, Summary: "进入子 Agent 会话", Start: entry.time, End: entry.time, First: entry.sequence, Last: entry.sequence, ChildLink: entry.sequence, Records: []TraceRecord{entry.record("link")}})
 		}
 	}
-	turns := w.labelTurns()
+	return steps
+}
+
+func (w *TraceWindow) indexSteps(steps []TraceStep) {
 	counts := map[uint64]int{}
 	exact := map[uint64]bool{}
 	var previousID string
@@ -521,7 +574,6 @@ func (w *TraceWindow) rebuild() {
 			step.PreviousRequestID, step.previousAudit = previousID, previousAudit
 			previousID, previousAudit = step.RequestID, step.auditRecord("llm_call_start")
 		}
-		step.Turn = turns[position[step.First]]
 		if step.Turn == 0 {
 			continue
 		}
@@ -644,4 +696,9 @@ func (w *TraceWindow) labelTurns() []uint64 {
 		}
 	}
 	return labels
+}
+
+// External reports whether this window shows Hub events from an external executor.
+func (w *TraceWindow) External() bool {
+	return w != nil && len(w.entries) > 0 && w.entries[0].namespace == externalTraceNamespace && strings.HasPrefix(w.nativeID, "hub-trace/")
 }

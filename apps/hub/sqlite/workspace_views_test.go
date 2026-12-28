@@ -34,6 +34,7 @@ func TestWorkspaceViewsReopenAndSessionIsolation(t *testing.T) {
 	view.Tabs = append(view.Tabs, hub.WorkspaceTab{ID: "deleted", Kind: "git-file", BranchID: a.ActiveBranchID, Title: "old.go", URI: "pkg/old.go"})
 	view.Tabs = append(view.Tabs, hub.WorkspaceTab{ID: "rename", Kind: "git-diff", BranchID: a.ActiveBranchID, Title: "new.go",
 		GitDiff: &hub.GitDiffRequest{Path: "pkg/new.go", OrigPath: "pkg/old.go", Side: hub.GitDiffStaged}})
+	view.Tabs = append(view.Tabs, hub.WorkspaceTab{ID: "trace-tab", Kind: "trace", BranchID: a.ActiveBranchID, ChildPath: [8]uint64{13, 7}, TraceTurn: 3, Cursor: 6})
 	for _, kind := range []string{"browser", "processes", "agents"} {
 		view.Tabs = append(view.Tabs, hub.WorkspaceTab{ID: kind + "-tab", Kind: kind, BranchID: a.ActiveBranchID})
 	}

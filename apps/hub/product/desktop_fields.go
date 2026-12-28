@@ -16,7 +16,7 @@ func DesktopFields(value any) []any {
 	case *traceProductRange:
 		return []any{&v.low, &v.high, &v.start}
 	case *traceEntry:
-		return []any{&v.id, &v.sequence, &v.parent, &v.time, &v.kind, &v.namespace, &v.kindExt, &v.summary, &v.uri, &v.bytes, &v.requestID, &v.runID, &v.callID, &v.status, &v.startedAt, &v.endedAt}
+		return []any{&v.id, &v.sequence, &v.parent, &v.turn, &v.time, &v.kind, &v.namespace, &v.kindExt, &v.summary, &v.uri, &v.bytes, &v.requestID, &v.runID, &v.callID, &v.status, &v.startedAt, &v.endedAt}
 	case *traceAnchor:
 		return []any{&v.native, &v.turn, &v.product}
 	case *traceStart:

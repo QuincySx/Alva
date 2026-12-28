@@ -134,7 +134,7 @@ type PanelPin struct {
 
 func validPanelKind(kind string) bool {
 	switch kind {
-	case "files", "git", "browser", "tasks", "processes", "agents":
+	case "files", "git", "browser", "trace", "tasks", "processes", "agents":
 		return true
 	}
 	return ValidWorkspacePluginKind(kind)

@@ -54,6 +54,8 @@ func (t TraceTarget) childLink(link, turn uint64) (TraceTarget, error) {
 // a Message Stream tool block: its Turn and a product history sequence near the
 // record. The zero hint reads anchors from the end of product history.
 type TraceHint struct {
+	// Message requires an exact transcript match instead of a nearby step.
+	Message BlockKind
 	Turn    uint64
 	History uint64
 }
@@ -77,7 +79,7 @@ type TraceChunk struct {
 // traceTargets resolves a branch/typed child path to its owned Inspector
 // scope. Only HubService implements it, with the existing routing rules.
 type traceTargets interface {
-	traceTarget(ctx context.Context, id, branchID string, path []ChildHop) (engine.Inspector, engine.InspectionScope, error)
+	traceTarget(ctx context.Context, id, branchID string, path []ChildHop) (*traceSource, engine.InspectionScope, error)
 }
 
 // TraceService reads execution-trace pages. It owns no window state.
@@ -96,13 +98,13 @@ var errTraceEmpty = errors.New("branch has no native execution records yet")
 
 // traceTarget is inspectionTarget plus an explicit empty state for a branch
 // that has not started native execution.
-func (s *HubService) traceTarget(ctx context.Context, id, branchID string, path []ChildHop) (engine.Inspector, engine.InspectionScope, error) {
+func (s *HubService) traceTarget(ctx context.Context, id, branchID string, path []ChildHop) (*traceSource, engine.InspectionScope, error) {
 	if len(path) != 0 {
 		inspector, scope, err := s.inspectionTarget(ctx, id, branchID, path)
 		if err == nil && !inspector.InspectionCapabilities().BackwardPages {
 			return nil, engine.InspectionScope{}, engine.ErrUnsupported
 		}
-		return inspector, scope, err
+		return &traceSource{native: inspector}, scope, err
 	}
 	detail, err := s.Store.Detail(ctx, id)
 	if err != nil {
@@ -116,6 +118,11 @@ func (s *HubService) traceTarget(ctx context.Context, id, branchID string, path 
 		// The trace opens from the tail, so it needs an Inspector that declares
 		// backward pages; one that might ignore Before is treated as unsupported.
 		if !ok || descriptor.Inspector == nil {
+			// History remains available even after a built-in CLI is disabled.
+			if isExternalExecutor(branch.Target.EngineID) || ok && descriptor.Install.RequiredBinary != "" {
+				ext := &externalTrace{store: s.Store, session: id, branch: branch.ID, engineID: branch.Target.EngineID}
+				return &traceSource{external: ext}, engine.InspectionScope{OwnerID: id, NativeID: ext.identity()}, nil
+			}
 			return nil, engine.InspectionScope{}, engine.ErrUnsupported
 		}
 		if capabilities := descriptor.Inspector.InspectionCapabilities(); !capabilities.Historical || !capabilities.BackwardPages {
@@ -124,12 +131,13 @@ func (s *HubService) traceTarget(ctx context.Context, id, branchID string, path 
 		if branch.NativeSessionID == "" {
 			return nil, engine.InspectionScope{}, errTraceEmpty
 		}
-		return s.inspectionTarget(ctx, id, branchID, path)
+		inspector, scope, err := s.inspectionTarget(ctx, id, branchID, path)
+		return &traceSource{native: inspector}, scope, err
 	}
 	return nil, engine.InspectionScope{}, hub.ErrNotFound
 }
 
-func (s *TraceService) target(ctx context.Context, target TraceTarget) (engine.Inspector, engine.InspectionScope, error) {
+func (s *TraceService) target(ctx context.Context, target TraceTarget) (*traceSource, engine.InspectionScope, error) {
 	if s == nil || s.targets == nil || s.history == nil {
 		return nil, engine.InspectionScope{}, errors.New("trace reader is unavailable")
 	}
@@ -290,7 +298,7 @@ func (c *TraceChunk) addScan(scan productScan) {
 
 // open resolves the target into a chunk shell; ok is false when the chunk is
 // already final (unsupported engine or no native records yet).
-func (s *TraceService) open(ctx context.Context, target TraceTarget) (engine.Inspector, engine.InspectionScope, TraceChunk, bool, error) {
+func (s *TraceService) open(ctx context.Context, target TraceTarget) (*traceSource, engine.InspectionScope, TraceChunk, bool, error) {
 	inspector, scope, err := s.target(ctx, target)
 	switch {
 	case errors.Is(err, engine.ErrUnsupported):
@@ -309,10 +317,14 @@ func (s *TraceService) open(ctx context.Context, target TraceTarget) (engine.Ins
 
 // Tail reads the newest records and the product anchors that label them.
 func (s *TraceService) Tail(ctx context.Context, target TraceTarget) (TraceChunk, error) {
-	inspector, scope, chunk, ok, err := s.open(ctx, target)
+	source, scope, chunk, ok, err := s.open(ctx, target)
 	if !ok || err != nil {
 		return chunk, err
 	}
+	if ext := source.external; ext != nil {
+		return ext.page(ctx, 0, 0, true)
+	}
+	inspector := source.native
 	// Native first: product history read afterwards is never older than it.
 	chunk.entries, chunk.MoreBefore, chunk.HighWater, err = readBackward(ctx, inspector, scope, engine.InspectionEnd, 0, traceTailRecords)
 	if err != nil || len(chunk.entries) == 0 || len(target.Path) > 0 {
@@ -325,10 +337,14 @@ func (s *TraceService) Tail(ctx context.Context, target TraceTarget) (TraceChunk
 
 // Older reads records before the cursor's first record.
 func (s *TraceService) Older(ctx context.Context, target TraceTarget, cursor TraceCursor) (TraceChunk, error) {
-	inspector, scope, chunk, ok, err := s.open(ctx, target)
+	source, scope, chunk, ok, err := s.open(ctx, target)
 	if !ok || err != nil || cursor.First <= 1 {
 		return chunk, err
 	}
+	if ext := source.external; ext != nil {
+		return ext.page(ctx, 0, cursor.First-1, true)
+	}
+	inspector := source.native
 	chunk.entries, chunk.MoreBefore, chunk.HighWater, err = readBackward(ctx, inspector, scope, cursor.First, cursor.HighWater, traceTailRecords)
 	if err != nil || len(chunk.entries) == 0 || len(target.Path) > 0 || cursor.product.start {
 		return chunk, err
@@ -341,10 +357,14 @@ func (s *TraceService) Older(ctx context.Context, target TraceTarget, cursor Tra
 // Newer reads records after the cursor's last record against the current
 // high-water; an intent paired in a later page is completed by this read.
 func (s *TraceService) Newer(ctx context.Context, target TraceTarget, cursor TraceCursor) (TraceChunk, error) {
-	inspector, scope, chunk, ok, err := s.open(ctx, target)
+	source, scope, chunk, ok, err := s.open(ctx, target)
 	if !ok || err != nil {
 		return chunk, err
 	}
+	if ext := source.external; ext != nil {
+		return ext.page(ctx, cursor.Last, 0, false)
+	}
+	inspector := source.native
 	chunk.entries, chunk.MoreAfter, chunk.HighWater, err = readForward(ctx, inspector, scope, cursor.Last, 0, traceForwardPages)
 	if err != nil || len(target.Path) > 0 {
 		return chunk, err
@@ -361,13 +381,17 @@ func (s *TraceService) Newer(ctx context.Context, target TraceTarget, cursor Tra
 // product history next to it; without one, anchors come from the end of
 // product history within the same bounded scan.
 func (s *TraceService) Around(ctx context.Context, target TraceTarget, sequence uint64, hint TraceHint) (TraceChunk, error) {
-	inspector, scope, chunk, ok, err := s.open(ctx, target)
+	source, scope, chunk, ok, err := s.open(ctx, target)
 	if !ok || err != nil {
 		return chunk, err
 	}
 	if sequence == 0 {
 		return chunk, errors.New("trace jump requires a committed record sequence")
 	}
+	if ext := source.external; ext != nil {
+		return ext.around(ctx, sequence)
+	}
+	inspector := source.native
 	older, earlier, high, err := readBackward(ctx, inspector, scope, sequence+1, 0, traceAroundRecords)
 	if err != nil {
 		return chunk, err
@@ -450,10 +474,14 @@ func resultText(result wire.ToolResult) string {
 
 // Detail reads the bodies of a step's records for its overview and preview.
 func (s *TraceService) Detail(ctx context.Context, target TraceTarget, step TraceStep) (TraceDetail, error) {
-	inspector, scope, err := s.target(ctx, target)
+	source, scope, err := s.target(ctx, target)
 	if err != nil {
 		return TraceDetail{}, err
 	}
+	if ext := source.external; ext != nil {
+		return ext.detail(ctx, step)
+	}
+	inspector := source.native
 	detail := TraceDetail{StepID: step.ID, NativeID: scope.NativeID}
 	if step.Kind == TraceStepModel && step.RequestID != "" {
 		detail.readModelDiagnostics(ctx, inspector, scope, step)
@@ -506,10 +534,14 @@ func (s *TraceService) Detail(ctx context.Context, target TraceTarget, step Trac
 
 // Raw reads one 2 KiB page of a record's committed JSON.
 func (s *TraceService) Raw(ctx context.Context, target TraceTarget, uri string, offset int64) (agentcontext.TextPage, error) {
-	inspector, scope, err := s.target(ctx, target)
+	source, scope, err := s.target(ctx, target)
 	if err != nil {
 		return agentcontext.TextPage{}, err
 	}
+	if ext := source.external; ext != nil {
+		return ext.raw(ctx, uri, offset)
+	}
+	inspector := source.native
 	page, err := inspector.Read(ctx, scope, uri, offset)
 	return agentcontext.TextPage{URI: page.URI, Text: page.Text, Offset: page.Offset, NextOffset: page.NextOffset, TotalBytes: page.TotalBytes, Truncated: page.Truncated}, err
 }
@@ -533,10 +565,14 @@ type TraceSearchPage struct {
 
 // Search pages a literal search through the trace's records, oldest first.
 func (s *TraceService) Search(ctx context.Context, target TraceTarget, query string, after, highWater uint64) (TraceSearchPage, error) {
-	inspector, scope, err := s.target(ctx, target)
+	source, scope, err := s.target(ctx, target)
 	if err != nil {
 		return TraceSearchPage{}, err
 	}
+	if ext := source.external; ext != nil {
+		return ext.search(ctx, query, after, highWater)
+	}
+	inspector := source.native
 	page, err := inspector.Page(ctx, scope, engine.InspectionQuery{After: after, HighWater: highWater, Limit: traceInspectorPage, Literal: query})
 	if err != nil {
 		return TraceSearchPage{}, err

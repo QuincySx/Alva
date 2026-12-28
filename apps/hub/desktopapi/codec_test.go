@@ -393,7 +393,7 @@ func TestDesktopFieldsNonZeroRoundTripAndOrder(t *testing.T) {
 		{"TraceChunk", reflect.TypeFor[product.TraceChunk](), []string{"entries", "anchors", "starts", "product", "inherited"}},
 		{"TraceCursor", reflect.TypeFor[product.TraceCursor](), []string{"product"}},
 		{"traceProductRange", traceProductRangeType, []string{"low", "high", "start"}},
-		{"traceEntry", traceEntryType, []string{"id", "sequence", "parent", "time", "kind", "namespace", "kindExt", "summary", "uri", "bytes", "requestID", "runID", "callID", "status", "startedAt", "endedAt"}},
+		{"traceEntry", traceEntryType, []string{"id", "sequence", "parent", "turn", "time", "kind", "namespace", "kindExt", "summary", "uri", "bytes", "requestID", "runID", "callID", "status", "startedAt", "endedAt"}},
 		{"traceAnchor", traceAnchorType, []string{"native", "turn", "product"}},
 		{"traceStart", traceStartType, []string{"turn", "product"}},
 		{"TraceStep", reflect.TypeFor[product.TraceStep](), []string{"previousAudit"}},

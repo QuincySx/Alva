@@ -72,6 +72,7 @@ func (c Config) effectiveFeatures() FeatureSet {
 // session-activity, waiting-attempt, approval-settlement, and pending-route-pin ports.
 type coreServiceStoreBase struct {
 	hub.Store
+	hub.TraceHistoryStore
 	hub.WaitStore
 	hub.NativeOwnerResolver
 	hub.SessionModelOptionsStore
@@ -144,6 +145,7 @@ func serviceStoreForFeatures(store ProductStorage, features FeatureSet) product.
 		return store
 	}
 	base := coreServiceStoreBase{
+		TraceHistoryStore:             store,
 		Store:                         store,
 		WaitStore:                     store,
 		NativeOwnerResolver:           store,

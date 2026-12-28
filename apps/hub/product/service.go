@@ -51,6 +51,7 @@ func (d DraftAttachment) DraftSelection() DraftReferenceSelection {
 // Remote-command idempotency persistence belongs to invitation/host assembly
 // (guishare), not product.ServiceStore.
 type ServiceStore interface {
+	hub.TraceHistoryStore
 	hub.Store
 	hub.WaitStore
 	hub.NativeOwnerResolver

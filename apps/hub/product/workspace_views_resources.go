@@ -216,7 +216,7 @@ func (s *HubService) WorkspaceResource(ctx context.Context, id string, tab hub.W
 		} else {
 			return result, hub.ErrNotFound
 		}
-	case "git", "browser", "processes", "agents":
+	case "git", "browser", "trace", "processes", "agents":
 		// These tabs use their own content sources in the desktop.
 	case "files":
 		if detail.Session.ActiveBranchID != tab.BranchID {

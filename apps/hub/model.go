@@ -471,6 +471,13 @@ type SessionStore interface {
 	Recover(context.Context) error
 }
 
+// TraceHistoryStore reads public events in (after, through] for one visible
+// execution branch. A zero upper bound means latest. Both directions return
+// ascending sequence order.
+type TraceHistoryStore interface {
+	TraceHistory(context.Context, string, string, uint64, uint64, int, bool) ([]HistoryEntry, error)
+}
+
 type SettingsStore interface {
 	Settings(context.Context, string) (Settings, error)
 	SaveSettings(context.Context, Settings) error

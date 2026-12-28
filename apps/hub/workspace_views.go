@@ -34,14 +34,17 @@ type WorkspaceFileSource struct {
 // A git-diff tab stores a repository-relative comparison in GitDiff.
 // A command-output tab names a committed block at Cursor or, at Cursor 0,
 // a live owned job. ChildPath is the zero-padded chain of parent-to-child
-// link sequences for a tool or process. For a child's tool, Cursor refers
-// to its own native event. Offset and HighWater locate captured output.
+// link sequences for a tool, process or trace. A trace stores only its
+// branch, optional child path and parent turn, and selected record at Cursor.
+// For a child tool Cursor refers to its own native event. Offset and HighWater
+// locate captured output.
 type WorkspaceTab struct {
 	Dock                           string `json:",omitempty"` // Empty is the original right pane.
 	DockActive                     bool   `json:",omitempty"`
 	ID, Kind, Title, BranchID, URI string
 	File                           *WorkspaceFileSource `json:",omitempty"`
 	GitDiff                        *GitDiffRequest      `json:",omitempty"`
+	TraceTurn                      uint64               `json:",omitempty"`
 	ChildPath                      [8]uint64            `json:",omitzero"`
 	TeamID, WorkerID, TaskID       string
 	TaskSequence                   uint64
@@ -99,14 +102,17 @@ func (v WorkspaceView) Validate() error {
 		if tab.Kind != "git-diff" && tab.GitDiff != nil {
 			return errors.New("Git comparison belongs to a Git diff tab")
 		}
-		allowsChild := tab.Kind == "command-output" || tab.Kind == "tool-diff" && tab.Cursor != 0
+		if tab.TraceTurn != 0 && (tab.Kind != "trace" || tab.ChildPath[0] == 0) {
+			return errors.New("a parent turn requires a child trace")
+		}
+		allowsChild := tab.Kind == "trace" || tab.Kind == "command-output" || tab.Kind == "tool-diff" && tab.Cursor != 0
 		for i, link := range tab.ChildPath {
 			if link != 0 && (!allowsChild || i > 0 && tab.ChildPath[i-1] == 0) {
-				return errors.New("child links require a continuous path to an owned tool or process")
+				return errors.New("child links require a continuous path to an owned tool, process or trace")
 			}
 		}
 		switch tab.Kind {
-		case "files", "artifacts", "inspector", "tasks", "media", "git", "browser", "processes", "agents":
+		case "files", "artifacts", "inspector", "tasks", "media", "git", "browser", "trace", "processes", "agents":
 		case "file":
 			if tab.File == nil || tab.File.ID == "" || !valid(tab.File.ID, 256) || tab.File.BranchID != tab.BranchID || !valid(tab.File.Path, 4096) || !valid(tab.File.Name, 512) || !valid(tab.File.WorkspaceID, 256) || !valid(tab.File.Revision, 256) || tab.File.Kind != "file" || tab.File.Bytes < 0 {
 				return errors.New("file tab needs a pinned file source")

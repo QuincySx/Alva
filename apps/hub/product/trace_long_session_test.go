@@ -37,13 +37,13 @@ type countingTargets struct {
 	counting *countingTraceInspector
 }
 
-func (c countingTargets) traceTarget(ctx context.Context, id, branchID string, path []ChildHop) (engine.Inspector, engine.InspectionScope, error) {
+func (c countingTargets) traceTarget(ctx context.Context, id, branchID string, path []ChildHop) (*traceSource, engine.InspectionScope, error) {
 	inspector, scope, err := c.inner.traceTarget(ctx, id, branchID, path)
 	if err != nil {
 		return nil, scope, err
 	}
-	c.counting.Inspector = inspector
-	return c.counting, scope, nil
+	c.counting.Inspector = inspector.native
+	return &traceSource{native: c.counting}, scope, nil
 }
 
 // countTrace routes the fixture's trace reads through a counting Inspector.
