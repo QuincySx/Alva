@@ -25,6 +25,8 @@ storage根包提供共享契约，实现位于其子目录；native records/arti
 
 ## 两类装配与产品入口
 
+关于可替换的 GUI、Hub 插件、本地与远程资源、跨端审批，见[Hub 宿主与扩展边界（设计草案）](design/alva/proposals/hub-host.md)。下图描述当前实现。
+
 ```text
 第三方 harness → sdk/agent/core Builder → sdk/kernel/core AgentLoop
 我们的 direct CLI/desktop → harness BaseAgent → 同一 SDK 内核
