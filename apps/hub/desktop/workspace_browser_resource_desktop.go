@@ -5,8 +5,10 @@ package hubdesktop
 import (
 	"context"
 	"fmt"
+	"net/url"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/apps/ui/kit/icon"
@@ -15,13 +17,25 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+type browserPickedElement struct {
+	Tag      string
+	Selector string
+	Text     string
+	Href     string
+}
+
 type workspaceBrowserState struct {
 	session, tab, address, problem string
+	target, externalError          string
+	addressError                   string
+	started                        time.Time
 	history                        []webreader.Document
 	index                          int
 	request                        uint64
 	cancel                         context.CancelFunc
 	reads                          sync.WaitGroup
+	inspecting                     bool
+	picked                         *browserPickedElement
 }
 
 func (r *workspaceBrowserState) stop() {
@@ -30,40 +44,124 @@ func (r *workspaceBrowserState) stop() {
 		r.cancel = nil
 		r.request++
 		if len(r.history) > 0 {
-			r.address = r.history[r.index].Address
+			// Cancel the request without erasing a new draft in the editor.
+			if r.address == r.target {
+				r.address = r.history[r.index].Address
+			}
+			r.target = r.history[r.index].Address
+		} else {
+			r.problem = "已停止读取"
 		}
 	}
 }
 
 func (r *workspaceBrowserState) reset(session, tab string) {
 	r.stop()
+	r.request++
 	r.session, r.tab, r.address, r.problem = session, tab, "", ""
+	r.target, r.externalError, r.addressError = "", "", ""
 	r.history, r.index = nil, 0
+	r.inspecting, r.picked = false, nil
+}
+
+// A page or link can include private tokens in its query or fragment. Keep
+// them in the navigation target, out of tooltips and chat references.
+func browserReference(address string) string {
+	u, err := url.Parse(address)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return ""
+	}
+	u.User, u.ForceQuery = nil, false
+	u.RawQuery, u.Fragment, u.RawFragment = "", "", ""
+	return u.String()
+}
+
+func (p *NativePage) citeBrowserElement(doc webreader.Document, el browserPickedElement, askNow bool) {
+	owner := p
+	if p.dockParent != nil {
+		owner = p.dockParent
+	}
+	snippet := strings.TrimSpace(el.Text)
+	if len(snippet) > 600 {
+		snippet = strings.ToValidUTF8(snippet[:600], "") + "…"
+	}
+	header := fmt.Sprintf("[网页引用] %s (%s) · %s (%s)", strings.TrimSpace(doc.Title), browserReference(doc.Address), el.Tag, el.Selector)
+	if el.Href != "" {
+		header += " → " + browserReference(el.Href)
+	}
+	quote := header
+	if snippet != "" {
+		quote += "\n> " + strings.ReplaceAll(snippet, "\n", "\n> ")
+	}
+	if askNow {
+		quote += "\n\n请分析这个页面元素："
+	}
+	if !owner.workspacePluginStageDraft(quote) {
+		if strings.TrimSpace(owner.model.Draft) == "" {
+			owner.model.Draft = quote
+		} else {
+			owner.model.Draft = strings.TrimRight(owner.model.Draft, "\n") + "\n\n" + quote
+		}
+		if owner.drafts != nil {
+			owner.drafts[owner.selected] = owner.model.Draft
+		}
+	}
+	p.webReader.inspecting = false
+	p.webReader.picked = nil
+	if askNow && owner.pane != "" {
+		owner.setPane("")
+	}
 }
 
 func (p *NativePage) browseWorkspaceURL(address string) {
+	p.readWorkspaceURL(address, 15*time.Second)
+}
+
+// Escaping a Unicode path can expand a previously accepted address beyond
+// the reader's input limit. Reuse a shorter spelling only for a known
+// destination, and only if it round-trips to exactly the same URL.
+func (r *workspaceBrowserState) navigationInput(address string) string {
+	if address == "" || address != r.target {
+		return address
+	}
+	if _, ok := webreader.NormalizeURL(address); ok {
+		return address
+	}
+	if u, err := url.Parse(address); err == nil && u.Path != "" {
+		input := strings.Replace(address, u.EscapedPath(), u.Path, 1)
+		if dest, ok := webreader.NormalizeURL(input); ok && dest == address {
+			return input
+		}
+	}
+	return address
+}
+
+func (p *NativePage) readWorkspaceURL(address string, timeout time.Duration) {
 	r := &p.webReader
-	r.stop()
+	address = r.navigationInput(address)
+	// Reject the draft before changing the current page or its in-flight read.
 	target, ok := webreader.NormalizeURL(address)
 	if !ok {
-		r.address = address
-		r.problem = "请输入 HTTP 或 HTTPS 网址"
+		r.address, r.addressError = address, "请输入 HTTP 或 HTTPS 网址"
 		return
 	}
-	r.problem = ""
-	r.address = target
-	replace := len(r.history) > 0 && r.history[r.index].Address == target
-	ctx, cancel := context.WithCancel(p.ctx)
-	r.cancel = cancel
+	r.stop()
 	r.request++
+	r.addressError, r.problem, r.externalError = "", "", ""
+	r.inspecting, r.picked = false, nil
+	r.address = target
+	r.target, r.started = target, time.Now()
+	replace := len(r.history) > 0 && r.history[r.index].Address == target
+	ctx, cancel := context.WithTimeout(p.ctx, timeout)
+	r.cancel = cancel
 	id := r.request
 	r.reads.Add(1)
 	go func() {
+		defer r.reads.Done()
 		doc, err := webreader.Read(ctx, address)
-		cancelled := ctx.Err() != nil
+		reason := ctx.Err()
 		cancel()
-		r.reads.Done()
-		if cancelled {
+		if reason == context.Canceled {
 			return
 		}
 		p.dispatch(func() {
@@ -71,6 +169,10 @@ func (p *NativePage) browseWorkspaceURL(address string) {
 				return
 			}
 			r.cancel = nil
+			if reason == context.DeadlineExceeded {
+				r.problem = "网页响应超时"
+				return
+			}
 			if err != nil {
 				r.problem = err.Error()
 				return
@@ -87,54 +189,101 @@ func (p *NativePage) browseWorkspaceURL(address string) {
 				}
 				r.index = len(r.history) - 1
 			}
-			r.address = doc.Address
+			r.target = doc.Address
+			if r.address == target {
+				r.address = doc.Address
+			}
 		})
 	}()
 }
+
+func (r *workspaceBrowserState) restore(index int) {
+	r.stop()
+	r.request++
+	r.index = index
+	r.address = r.history[index].Address
+	r.target, r.problem, r.externalError, r.addressError = r.address, "", "", ""
+	r.inspecting, r.picked = false, nil
+}
+
+// Do not confuse a server-rendered placeholder with an active HTTP request.
+// Match only a short standalone message. A paragraph or link is still useful.
+func browserLoadingLabel(text string) bool {
+	if len(text) > 128 {
+		return false
+	}
+	text = strings.ToLower(strings.TrimRight(strings.TrimSpace(text), ".。…·!！ "))
+	switch strings.Join(strings.Fields(text), " ") {
+	case "loading", "loading page", "loading, please wait", "loading... please wait", "loading… please wait", "loading please wait",
+		"正在加载", "加载中", "正在加载中", "页面加载中", "网页加载中", "正在加载，请稍候", "加载中，请稍候", "正在加载，请稍等", "页面加载中，请稍候":
+		return true
+	}
+	return false
+}
+
+func browserPageStatus(doc webreader.Document) string {
+	if len(doc.Links) != 0 {
+		return ""
+	}
+	if strings.TrimSpace(doc.Text) == "" {
+		return "页面没有可读取的正文"
+	}
+	if browserLoadingLabel(doc.Text) {
+		return "无法在此预览完整网页"
+	}
+	return ""
+}
+
+func (r *workspaceBrowserState) openExternal(c *ui.Context, address string) {
+	target, ok := webreader.NormalizeURL(r.navigationInput(address))
+	if !ok {
+		r.externalError = "网址无效，未打开系统浏览器"
+		return
+	}
+	r.externalError = ""
+	id := r.request
+	c.OpenURLThen(target, func(err error) {
+		if err != nil && r.request == id {
+			r.externalError = "无法打开系统浏览器"
+		}
+	})
+}
+
 func (p *NativePage) buildWorkspaceBrowser(c *ui.Context, tab *hub.WorkspaceTab) {
 	r := &p.webReader
-	ui.Column(c.Key(tab.ID)).Label("Workspace web reader").Grow(1).MinHeight(0).FillWidth().Gap(theme.Space2).Padding(theme.Space2).Children(func() {
-		ui.Row(c.Key("address-bar")).FillWidth().Gap(theme.Space1).Children(func() {
-			for _, n := range []struct {
-				key, icon, label string
-				offset           int
-			}{{"back", "chevron-left", "后退", -1}, {"forward", "chevron-right", "前进", 1}} {
-				target := r.index + n.offset
-				workspaceIconAction(c, n.key, n.label, n.icon).Tooltip(n.label).Disabled(target < 0 || target >= len(r.history)).OnClick(func() { r.stop(); r.index = target; r.address = r.history[target].Address; r.problem = "" })
+	t := c.Theme()
+	ui.Column(c.Key(tab.ID)).Label("Workspace web reader").Grow(1).MinHeight(0).FillWidth().Gap(theme.Space2).Padding(theme.Space2).
+		OnShortcut(0, ui.KeyEscape, func() {
+			if r.addressError != "" {
+				r.address, r.addressError = r.target, ""
+			} else if r.cancel != nil {
+				r.stop()
+			} else if r.inspecting || r.picked != nil {
+				r.inspecting = false
+				r.picked = nil
+			} else if r.target != "" && r.address != r.target {
+				r.address = r.target
 			}
-			workspaceControlInput(c, "address", &r.address).Label("Website address").Placeholder("输入网址").Grow(1).MinWidth(0).OnSubmit(func() { p.browseWorkspaceURL(r.address) })
-			workspaceIconAction(c, "go", "打开网址", "chevron-right").Tooltip("打开网址").Disabled(strings.TrimSpace(r.address) == "").OnClick(func() { p.browseWorkspaceURL(r.address) })
-			if r.cancel != nil {
-				workspaceIconAction(c, "cancel", "取消网页读取", "x").OnClick(r.stop)
-			}
-		})
-		status := r.problem
-		if r.cancel != nil {
-			status = "正在读取网页…"
+		}).Children(func() {
+		var doc webreader.Document
+		address, problem := r.target, r.problem
+		if r.cancel == nil && problem == "" && len(r.history) > 0 {
+			doc = r.history[r.index]
+			address = doc.Address
+			problem = browserPageStatus(doc)
 		}
-		if status != "" {
-			ui.Text(c, status).Role(ui.RoleStatus).TextColor(c.Theme().TextMuted).Wrap()
+		readable := doc.Address != "" && problem == ""
+		if address != "" || len(r.history) > 0 {
+			p.browserToolbar(c, address, readable)
 		}
-		if len(r.history) == 0 {
+		if r.externalError != "" {
+			ui.Text(c, r.externalError).Role(ui.RoleStatus).TextColor(t.Danger).Wrap()
+		}
+		if !readable {
+			p.browserStatus(c, doc, address, problem)
 			return
 		}
-		doc := r.history[r.index]
-		ui.Scroll(c.Key("page:" + doc.Address)).Grow(1).FillWidth().MinHeight(0).Children(func() {
-			ui.Column(c).FillWidth().Gap(theme.Space3).Padding(theme.Space2).Children(func() {
-				if doc.Title != "" {
-					ui.Text(c, doc.Title).Role(ui.RoleHeading).FontSize(16).FontWeight(600).Wrap()
-				}
-				if doc.Text != "" {
-					ui.Text(c, doc.Text).FillWidth().Wrap()
-				} else {
-					ui.Text(c, "页面没有可读取的正文。").Wrap()
-				}
-				for i, link := range doc.Links {
-					label := link.Title
-					workspaceControlButton(c, fmt.Sprintf("link-%d", i), label, "ghost").Tooltip(link.Address).OnClick(func() { p.browseWorkspaceURL(link.Address) })
-				}
-			})
-		})
+		p.browserArticle(c, doc)
 	})
 }
 

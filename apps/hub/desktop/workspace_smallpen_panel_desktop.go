@@ -39,6 +39,9 @@ type workspaceSmallPenPanelState struct {
 	activeTab       int // 0=页面 1=组件 2=令牌 3=批注
 	tokenAppearance int // 0=浅色 1=深色
 	filter          string
+	componentFilter string
+	tokenFilter     string
+	inspector       smallPenInspector
 
 	selectedPage string
 	selectedComp string
@@ -96,7 +99,8 @@ func (s *workspaceSmallPenPanelState) resetWorkspace(root string) {
 	s.packages = nil
 	s.selectedPkg = ""
 	s.detail = nil
-	s.filter = ""
+	s.filter, s.componentFilter, s.tokenFilter = "", "", ""
+	s.inspector = smallPenInspector{}
 	s.selectedPage = ""
 	s.selectedComp = ""
 	s.reviewTarget = ""
@@ -172,6 +176,7 @@ func (p workspaceSmallPenPanel) bindWorkspaceSmallPenPanel() workspacePanel {
 		forget: func(kind string) {
 			if kind == "" || kind == workspaceSmallPenViewKind {
 				state.tracker.Forget()
+				state.clearPreview()
 			}
 		},
 	}
@@ -222,6 +227,7 @@ func (p workspaceSmallPenPanel) smallpenRefresh(s *workspaceSmallPenPanelState, 
 			if len(pkgs) == 0 {
 				s.selectedPkg = ""
 				s.detail = nil
+				s.clearPreview()
 				return
 			}
 			stillExists := false
@@ -252,6 +258,11 @@ func (p workspaceSmallPenPanel) smallpenLoadDetail(s *workspaceSmallPenPanelStat
 	s.detailCancel = cancel
 	s.detailGen++
 	gen := s.detailGen
+	if s.selectedPkg != pkgRel {
+		s.detail = nil
+		s.inspector = smallPenInspector{}
+		s.clearPreview()
+	}
 	s.selectedPkg = pkgRel
 	s.loading = true
 	s.problem = ""
@@ -268,6 +279,7 @@ func (p workspaceSmallPenPanel) smallpenLoadDetail(s *workspaceSmallPenPanelStat
 				s.problem = err.Error()
 				return
 			}
+			s.previewKey = ""
 			s.detail = &detail
 			// Sync package summary counts in header list.
 			for i := range s.packages {
@@ -582,31 +594,19 @@ func (p workspaceSmallPenPanel) buildWorkspaceSmallPenPanel(c *ui.Context, s *wo
 		ui.Row(c.Key("smallpen-header")).FillWidth().Padding(theme.Space2, theme.Space3).Gap(theme.Space2).AlignItems(ui.Center).Children(func() {
 			ui.Column(c.Key("smallpen-title-col")).Grow(1).MinWidth(0).Gap(2).Children(func() {
 				if len(s.packages) > 1 {
-					ui.Row(c.Key("smallpen-pkg-switch")).FillWidth().Gap(theme.Space1).AlignItems(ui.Center).Children(func() {
-						for _, pkg := range s.packages {
-							pkg := pkg
-							active := pkg.RelPath == s.selectedPkg
-							bg := theme.UI(pl.Subtle)
-							fg := theme.UI(pl.Secondary)
-							if active {
-								bg = theme.UI(pl.AccentSoft)
-								fg = theme.UI(pl.Accent)
-							}
-							label := pkg.Title
-							if label == "" {
-								label = pkg.Name
-							}
-							btn := ui.ButtonBase(c.Key("pkg:"+pkg.RelPath)).Label(label).Padding(3, 8).Radius(theme.RadiusSmall).Background(bg).Shrink(0)
-							btn.OnClick(func() {
-								if pkg.RelPath != s.selectedPkg {
-									s.selectedPage = ""
-									s.selectedComp = ""
-									p.smallpenLoadDetail(s, root, pkg.RelPath)
-								}
-							})
-							btn.Children(func() {
-								ui.Text(c, label).FontSize(workspaceFontCaption).FontWeight(theme.FontWeightStrong).TextColor(fg).SingleLine()
-							})
+					opts := make([]kit.Option[string], 0, len(s.packages))
+					for _, pkg := range s.packages {
+						name := pkg.Title
+						if name == "" {
+							name = pkg.Name
+						}
+						opts = append(opts, kit.Option[string]{Label: name, Value: pkg.RelPath, Description: pkg.RelPath})
+					}
+					current := s.selectedPkg
+					kit.Select(c, &current, opts, kit.SelectProps{Key: "smallpen-pkg-switch", Label: "选择设计稿", Plain: true, PopupMaxHeight: 256}).FillWidth().OnChange(func() {
+						if current != s.selectedPkg {
+							s.selectedPage, s.selectedComp = "", ""
+							p.smallpenLoadDetail(s, root, current)
 						}
 					})
 				} else {
@@ -622,7 +622,7 @@ func (p workspaceSmallPenPanel) buildWorkspaceSmallPenPanel(c *ui.Context, s *wo
 					})
 				}
 				if s.selectedPkg != "" {
-					ui.Text(c, s.selectedPkg).FontSize(workspaceFontCaption).TextColor(t.TextMuted).SingleLine().TruncateMiddle()
+					ui.Text(c, s.selectedPkg).FontSize(workspaceFontCaption).TextColor(t.TextMuted).SingleLine().TruncateMiddle().Tooltip(s.selectedPkg)
 				}
 			})
 			kit.IconButton(c, kiticon.Refresh, "刷新设计稿", kit.IconButtonProps{
@@ -660,6 +660,7 @@ func (p workspaceSmallPenPanel) buildWorkspaceSmallPenPanel(c *ui.Context, s *wo
 			return
 		}
 
+		s.syncInspector()
 		switch s.activeTab {
 		case 0:
 			p.buildWorkspaceSmallPenPagesTab(c, s)
@@ -673,46 +674,10 @@ func (p workspaceSmallPenPanel) buildWorkspaceSmallPenPanel(c *ui.Context, s *wo
 	})
 }
 
-func (p workspaceSmallPenPanel) smallpenLoadPageHTML(s *workspaceSmallPenPanelState, root, pkgRel, pageRel string, dark bool) {
-	if root == "" || pkgRel == "" || pageRel == "" {
-		return
-	}
-	key := fmt.Sprintf("%s|%s|%t", pkgRel, pageRel, dark)
-	if key == s.previewKey && (s.previewHTML != "" || s.previewLoading || s.previewErr != "") {
-		return
-	}
-	if s.previewCancel != nil {
-		s.previewCancel()
-	}
-	_, cancel := context.WithCancel(p.host.Context())
-	s.previewCancel = cancel
-	s.previewGen++
-	gen := s.previewGen
-	s.previewKey = key
-	s.previewLoading = true
-	s.previewErr = ""
-	s.previewHTML = ""
-	go func() {
-		doc, err := smallpen.RenderPagePreviewHTML(root, pkgRel, pageRel, dark)
-		p.host.Dispatch(func() {
-			cancel()
-			if s.previewGen != gen || s.root != root {
-				return
-			}
-			s.previewCancel = nil
-			s.previewLoading = false
-			if err != nil {
-				s.previewErr = err.Error()
-				return
-			}
-			s.previewHTML = doc
-		})
-	}()
-}
-
 func (p workspaceSmallPenPanel) buildWorkspaceSmallPenPagesTab(c *ui.Context, s *workspaceSmallPenPanelState) {
 	t := c.Theme()
 	pl := theme.Of(c)
+	_, winHeight := c.Size()
 
 	ui.Row(c.Key("smallpen-page-filter-row")).FillWidth().Padding(theme.Space2, theme.Space3).AlignItems(ui.Center).Children(func() {
 		kit.Input(c, &s.filter, kit.InputProps{
@@ -737,7 +702,7 @@ func (p workspaceSmallPenPanel) buildWorkspaceSmallPenPagesTab(c *ui.Context, s 
 	}
 
 	// Upper grouped page list.
-	ui.Column(c.Key("smallpen-page-list-wrap")).FillWidth().MaxHeight(200).MinHeight(72).Shrink(0).Children(func() {
+	ui.Column(c.Key("smallpen-page-list-wrap")).FillWidth().MaxHeight(min(152, winHeight*.19)).MinHeight(54).Shrink(0).Children(func() {
 		ui.Scroll(c.Key("smallpen-page-list-scroll")).Fill().Children(func() {
 			ui.Column(c.Key("smallpen-page-list")).FillWidth().Padding(theme.Space1, theme.Space2).Gap(2).Children(func() {
 				if len(filtered) == 0 {
@@ -756,15 +721,19 @@ func (p workspaceSmallPenPanel) buildWorkspaceSmallPenPagesTab(c *ui.Context, s 
 					active := pg.RelPath == s.selectedPage
 					bg := theme.UI(pl.Transparent)
 					if active {
-						bg = theme.UI(pl.Subtle)
+						bg = kit.MenuSelection(c)
 					}
 					row := ui.ButtonBase(c.Key("page:"+pg.RelPath)).Label(pg.Name).FillWidth().Padding(5, 8).Radius(theme.RadiusSmall).
 						Background(bg).AlignItems(ui.Center).Gap(theme.Space2).Justify(ui.Start)
+					row.AccessSelected(active)
+					if !active && (row.Hovered() || row.FocusVisible()) {
+						row.Background(theme.UI(pl.Subtle))
+					}
 					row.OnClick(func() {
 						s.selectedPage = pg.RelPath
 					})
 					row.Children(func() {
-						ui.Text(c, pg.Name).FontSize(workspaceFontBody).FontWeight(theme.FontWeightStrong).TextColor(t.Text).
+						ui.Text(c, pg.Name).FontSize(workspaceFontBody).TextColor(t.Text).
 							SingleLine().Grow(1).MinWidth(0)
 						if pg.Flow != "" {
 							workspacePluginChip(c, "flow:"+pg.RelPath, pg.Flow, theme.UI(pl.Subtle), theme.UI(pl.Secondary))
@@ -789,46 +758,33 @@ func (p workspaceSmallPenPanel) buildWorkspaceSmallPenPagesTab(c *ui.Context, s 
 		if pg.Group != "" {
 			target = pg.Group + "/" + pg.Name
 		}
-		ui.Scroll(c.Key("smallpen-page-detail-scroll")).Grow(1).MinHeight(0).FillWidth().Children(func() {
-			ui.Column(c.Key("smallpen-page-detail")).FillWidth().Padding(theme.Space3).Gap(theme.Space3).Children(func() {
-				// Title + metadata chips + 原生 / HTML toggle.
-				ui.Column(c.Key("smallpen-page-head")).FillWidth().Gap(theme.Space1).Children(func() {
-					title := pg.Name
-					if pg.Title != "" && pg.Title != pg.Name {
-						title = pg.Name + " · " + pg.Title
-					}
-					ui.Row(c.Key("smallpen-page-title-row")).FillWidth().Gap(theme.Space2).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, title).FontSize(workspaceFontSubtitle).FontWeight(theme.FontWeightStrong).TextColor(t.Text).Grow(1).MinWidth(0)
-						if s.htmlPreview != nil {
-							s.htmlPreview.buildModeToggle(c, "smallpen-html-mode", s.previewHTML)
-						}
-					})
-					ui.Text(c, pg.RelPath).FontSize(workspaceFontCaption).TextColor(t.TextMuted).SingleLine().TruncateMiddle()
-					ui.Row(c.Key("smallpen-page-meta")).FillWidth().Gap(theme.Space1).AlignItems(ui.Center).Children(func() {
-						if pg.Canvas != "" {
-							workspacePluginChip(c, "meta-canvas", pg.Canvas, theme.UI(pl.Subtle), theme.UI(pl.Secondary))
-						}
-						if pg.Flow != "" {
-							workspacePluginChip(c, "meta-flow", pg.Flow, theme.UI(pl.AccentSoft), theme.UI(pl.Accent))
-						}
-						if pg.Viewport != "" {
-							workspacePluginChip(c, "meta-vp", pg.Viewport, theme.UI(pl.Subtle), theme.UI(pl.Secondary))
-						}
-					})
-				})
 
-				if s.htmlPreview != nil && s.htmlPreview.modeHTML {
-					p.smallpenLoadPageHTML(s, s.root, s.selectedPkg, pg.RelPath, t.Dark)
-					if s.previewLoading {
-						ui.Text(c, "正在生成离线预览…").FontSize(workspaceFontCaption).TextColor(t.TextMuted)
-					} else if s.previewErr != "" {
-						ui.Text(c, "HTML 预览不可用："+s.previewErr).Role(ui.RoleStatus).FontSize(workspaceFontCaption).TextColor(t.Danger).FillWidth()
-					} else if s.previewHTML != "" {
-						s.htmlPreview.buildBody(c, "smallpen-html-body", pg.Name, s.previewHTML)
-					}
-					return
+		ui.Row(c.Key("page-bar")).FillWidth().Shrink(0).Padding(6, 12).Gap(4).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, pg.Name).FontSize(workspaceFontSubtitle).FontWeight(theme.FontWeightStrong).Grow(1).MinWidth(0).SingleLine().Tooltip(pg.RelPath)
+			if s.htmlPreview != nil {
+				if s.htmlPreview.modeHTML {
+					s.inspector.previewControls(c)
 				}
-
+				s.htmlPreview.buildModeToggle(c, "smallpen-html-mode", "")
+			}
+		})
+		if s.htmlPreview != nil && s.htmlPreview.modeHTML {
+			ui.Column(c.Key("page-canvas")).FillWidth().Grow(1).MinHeight(0).Padding(0, 12).Children(func() {
+				p.smallPenCanvas(c, s, pg.Name, pg.RelPath, false)
+			})
+			p.smallPenFeedback(c, s, target)
+			return
+		}
+		ui.Scroll(c.Key("smallpen-page-detail-scroll")).Grow(1).MinHeight(0).FillWidth().Children(func() {
+			ui.Column(c.Key("smallpen-page-detail")).FillWidth().Padding(0, 12, 12, 12).Gap(theme.Space3).Children(func() {
+				ui.Text(c, pg.RelPath).FontSize(workspaceFontCaption).TextColor(t.TextMuted).SingleLine().TruncateMiddle()
+				ui.Row(c).FillWidth().Gap(6).Wrap().Children(func() {
+					for i, value := range []string{pg.Canvas, pg.Flow, pg.Viewport} {
+						if value != "" {
+							workspacePluginChip(c, fmt.Sprintf("meta-%d", i), value, theme.UI(pl.Subtle), theme.UI(pl.Secondary))
+						}
+					}
+				})
 				// Referenced components (sp-use).
 				if len(pg.Uses) > 0 {
 					ui.Column(c.Key("smallpen-page-uses")).FillWidth().Gap(theme.Space1).Children(func() {
@@ -878,42 +834,26 @@ func (p workspaceSmallPenPanel) buildWorkspaceSmallPenPagesTab(c *ui.Context, s 
 		})
 
 		// Quick feedback bar staging to Composer draft.
-		ui.Row(c.Key("smallpen-page-feedback-divider")).FillWidth().Height(1).Background(t.Border)
-		ui.Row(c.Key("smallpen-page-feedback")).FillWidth().Padding(theme.Space2, theme.Space3).Gap(theme.Space2).AlignItems(ui.Center).Children(func() {
-			kit.Input(c, &s.feedbackDraft, kit.InputProps{
-				Key:         "smallpen-feedback-input",
-				Label:       "设计反馈",
-				Placeholder: "输入修改意见…",
-			})
-			kit.Button(c, "发回给 Agent", kit.ButtonProps{
-				Key:  "smallpen-page-send-feedback",
-				Kind: kit.Secondary,
-				OnClick: func() {
-					msg := smallpen.FormatFeedback(s.packageDisplayName(), target, s.openReviewsForTarget(target), s.feedbackDraft)
-					if p.host.StageDraft(msg) {
-						s.feedbackDraft = ""
-					}
-				},
-			})
-		})
+		p.smallPenFeedback(c, s, target)
 	})
 }
 
 func (p workspaceSmallPenPanel) buildWorkspaceSmallPenComponentsTab(c *ui.Context, s *workspaceSmallPenPanelState) {
 	t := c.Theme()
 	pl := theme.Of(c)
+	_, winHeight := c.Size()
 
 	ui.Row(c.Key("smallpen-comp-filter-row")).FillWidth().Padding(theme.Space2, theme.Space3).AlignItems(ui.Center).Children(func() {
-		kit.Input(c, &s.filter, kit.InputProps{
+		kit.Input(c, &s.componentFilter, kit.InputProps{
 			Key:         "smallpen-comp-filter",
 			Label:       "筛选组件",
 			Placeholder: "筛选组件…",
 			Leading:     kiticon.Search,
-			OnClear:     func() { s.filter = "" },
+			OnClear:     func() { s.componentFilter = "" },
 		})
 	})
 
-	q := strings.ToLower(strings.TrimSpace(s.filter))
+	q := strings.ToLower(strings.TrimSpace(s.componentFilter))
 	var filtered []smallpen.ComponentInfo
 	for _, comp := range s.detail.Components {
 		if q == "" || strings.Contains(strings.ToLower(comp.Name), q) {
@@ -922,7 +862,7 @@ func (p workspaceSmallPenPanel) buildWorkspaceSmallPenComponentsTab(c *ui.Contex
 	}
 
 	// Upper component list.
-	ui.Column(c.Key("smallpen-comp-list-wrap")).FillWidth().MaxHeight(200).MinHeight(72).Shrink(0).Children(func() {
+	ui.Column(c.Key("smallpen-comp-list-wrap")).FillWidth().MaxHeight(min(152, winHeight*.19)).MinHeight(54).Shrink(0).Children(func() {
 		ui.Scroll(c.Key("smallpen-comp-list-scroll")).Fill().Children(func() {
 			ui.Column(c.Key("smallpen-comp-list")).FillWidth().Padding(theme.Space1, theme.Space2).Gap(2).Children(func() {
 				if len(filtered) == 0 {
@@ -934,15 +874,19 @@ func (p workspaceSmallPenPanel) buildWorkspaceSmallPenComponentsTab(c *ui.Contex
 					active := comp.Name == s.selectedComp
 					bg := theme.UI(pl.Transparent)
 					if active {
-						bg = theme.UI(pl.Subtle)
+						bg = kit.MenuSelection(c)
 					}
 					row := ui.ButtonBase(c.Key("comp:"+comp.Name)).Label(comp.Name).FillWidth().Padding(5, 8).Radius(theme.RadiusSmall).
 						Background(bg).AlignItems(ui.Center).Gap(theme.Space2).Justify(ui.Start)
+					row.AccessSelected(active)
+					if !active && (row.Hovered() || row.FocusVisible()) {
+						row.Background(theme.UI(pl.Subtle))
+					}
 					row.OnClick(func() {
 						s.selectedComp = comp.Name
 					})
 					row.Children(func() {
-						ui.Text(c, comp.Name).FontSize(workspaceFontBody).FontWeight(theme.FontWeightStrong).TextColor(t.Text).
+						ui.Text(c, comp.Name).FontSize(workspaceFontBody).TextColor(t.Text).
 							SingleLine().Grow(1).MinWidth(0)
 						if len(comp.Variants) > 0 {
 							workspacePluginChip(c, "vc:"+comp.Name, fmt.Sprintf("%d 变体", len(comp.Variants)), theme.UI(pl.Subtle), theme.UI(pl.Secondary))
@@ -963,39 +907,32 @@ func (p workspaceSmallPenPanel) buildWorkspaceSmallPenComponentsTab(c *ui.Contex
 			})
 			return
 		}
-		ui.Scroll(c.Key("smallpen-comp-detail-scroll")).Grow(1).MinHeight(0).FillWidth().Children(func() {
-			ui.Column(c.Key("smallpen-comp-detail")).FillWidth().Padding(theme.Space3).Gap(theme.Space3).Children(func() {
-				ui.Row(c.Key("smallpen-comp-head")).FillWidth().Gap(theme.Space2).AlignItems(ui.Center).Children(func() {
-					ui.Column(c.Key("smallpen-comp-head-text")).Grow(1).MinWidth(0).Gap(2).Children(func() {
-						ui.Text(c, comp.Name).FontSize(workspaceFontSubtitle).FontWeight(theme.FontWeightStrong).TextColor(t.Text).SingleLine()
-						ui.Text(c, comp.RelPath).FontSize(workspaceFontCaption).TextColor(t.TextMuted).SingleLine().TruncateMiddle()
-					})
-					kit.Button(c, "发回给 Agent", kit.ButtonProps{
-						Key:  "smallpen-comp-send-feedback",
-						Kind: kit.Secondary,
-						OnClick: func() {
-							msg := smallpen.FormatFeedback(s.packageDisplayName(), comp.Name, s.openReviewsForTarget(comp.Name), s.feedbackDraft)
-							if p.host.StageDraft(msg) {
-								s.feedbackDraft = ""
-							}
-						},
-					})
-				})
 
+		v := &s.inspector
+		ui.Row(c.Key("comp-bar")).FillWidth().Shrink(0).Padding(6, 12).Gap(4).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, comp.Name).FontSize(workspaceFontSubtitle).FontWeight(theme.FontWeightStrong).SingleLine().MinWidth(0).Grow(1).Tooltip(comp.RelPath)
+			if v.compView == 0 {
+				v.previewControls(c)
 				if len(comp.Props) > 0 {
-					ui.Column(c.Key("smallpen-comp-props")).FillWidth().Gap(theme.Space1).Children(func() {
-						ui.Text(c, fmt.Sprintf("属性 (%d)", len(comp.Props))).FontSize(workspaceFontCaption).FontWeight(theme.FontWeightStrong).TextColor(t.TextMuted)
-						for _, pr := range comp.Props {
-							ui.Row(c.Key("prop:" + pr.Name)).FillWidth().Gap(theme.Space1).AlignItems(ui.Center).Wrap().Children(func() {
-								kit.Text(c, pr.Name, kit.TextProps{Role: kit.RoleMono, SingleLine: true}).FontSize(workspaceFontCaption).TextColor(t.Text)
-								for _, val := range pr.Values {
-									workspacePluginChip(c, "pv:"+pr.Name+":"+val, val, theme.UI(pl.Subtle), theme.UI(pl.Secondary))
-								}
-							})
-						}
-					})
+					kit.IconButton(c, kiticon.Refresh, "重置组件参数", kit.IconButtonProps{Key: "reset", OnClick: func() { v.resetInstance(comp) }})
 				}
-
+			}
+			kit.Segmented(c, &v.compView, []string{"预览", "结构"}, kit.SegmentedProps{Key: "view", Label: "组件视图"})
+		})
+		if v.compView == 0 {
+			ui.Column(c.Key("comp-canvas")).FillWidth().Grow(1).MinHeight(0).Gap(10).Padding(0, 12).Children(func() {
+				p.smallPenProps(c, s, comp)
+				p.smallPenCanvas(c, s, comp.Name, comp.RelPath, true)
+			})
+			p.smallPenFeedback(c, s, comp.Name)
+			return
+		}
+		if s.htmlPreview != nil && s.htmlPreview.modeHTML {
+			s.clearPreview()
+		}
+		ui.Scroll(c.Key("smallpen-comp-detail-scroll")).Grow(1).MinHeight(0).FillWidth().Children(func() {
+			ui.Column(c.Key("smallpen-comp-detail")).FillWidth().Padding(0, 12, 12, 12).Gap(theme.Space3).Children(func() {
+				ui.Text(c, comp.RelPath).FontSize(workspaceFontCaption).TextColor(t.TextMuted).SingleLine().TruncateMiddle()
 				if len(comp.Variants) > 0 {
 					ui.Column(c.Key("smallpen-comp-variants")).FillWidth().Gap(theme.Space1).Children(func() {
 						ui.Text(c, fmt.Sprintf("变体 (%d)", len(comp.Variants))).FontSize(workspaceFontCaption).FontWeight(theme.FontWeightStrong).TextColor(t.TextMuted)
@@ -1027,6 +964,7 @@ func (p workspaceSmallPenPanel) buildWorkspaceSmallPenComponentsTab(c *ui.Contex
 				}
 			})
 		})
+		p.smallPenFeedback(c, s, comp.Name)
 	})
 }
 
@@ -1039,12 +977,12 @@ func (p workspaceSmallPenPanel) buildWorkspaceSmallPenTokensTab(c *ui.Context, s
 			Key:   "smallpen-appearance",
 			Label: "令牌外观",
 		})
-		kit.Input(c, &s.filter, kit.InputProps{
+		kit.Input(c, &s.tokenFilter, kit.InputProps{
 			Key:         "smallpen-token-filter",
 			Label:       "筛选令牌",
 			Placeholder: "筛选令牌…",
 			Leading:     kiticon.Search,
-			OnClear:     func() { s.filter = "" },
+			OnClear:     func() { s.tokenFilter = "" },
 		})
 	})
 
@@ -1052,7 +990,7 @@ func (p workspaceSmallPenPanel) buildWorkspaceSmallPenTokensTab(c *ui.Context, s
 	if s.tokenAppearance == 1 {
 		tokens = s.detail.Tokens.Dark
 	}
-	q := strings.ToLower(strings.TrimSpace(s.filter))
+	q := strings.ToLower(strings.TrimSpace(s.tokenFilter))
 
 	ui.Scroll(c.Key("smallpen-tokens-scroll")).Grow(1).MinHeight(0).FillWidth().Children(func() {
 		ui.Column(c.Key("smallpen-tokens-list")).FillWidth().Padding(theme.Space1, theme.Space3, theme.Space3).Gap(4).Children(func() {

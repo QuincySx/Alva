@@ -15,7 +15,7 @@ import (
 
 func workspaceBrowserTreeCard(c *ui.Context, key, label string, configure func(ui.Element) ui.Element, content func()) {
 	border := c.Theme().Border.Alpha(.7)
-	panel := ui.Column(c.Key(key+"-slot")).Label(label).WidthPercent(34).MinWidth(132).MaxWidth(248).Shrink(0).
+	panel := ui.Column(c.Key(key + "-slot")).Label(label).WidthPercent(34).MinWidth(132).MaxWidth(248).Shrink(0).
 		FillHeight().MinHeight(0).Background(workspacePalette(c).subtle.Alpha(.42)).Clip().
 		DrawOver(func(pt *ui.Painter, r ui.Rect) {
 			pt.Fill(ui.Rect{X: r.X + r.W - 1, Y: r.Y, W: 1, H: r.H}, border, 0)
@@ -29,7 +29,7 @@ func workspaceBrowserTreeCard(c *ui.Context, key, label string, configure func(u
 func workspaceBrowserOutlineTheme(c *ui.Context) ui.Theme {
 	themed := *c.Theme()
 	pl := theme.Of(c)
-	themed.Accent, themed.InactiveAccent = theme.UI(pl.Border), theme.UI(pl.Border)
+	themed.Accent, themed.InactiveAccent = theme.UI(pl.AccentSoft), theme.UI(pl.AccentSoft)
 	themed.AccentText, themed.SurfaceHover, themed.Radius = theme.UI(pl.Text), theme.UI(pl.Hover), theme.RadiusSmall
 	return themed
 }
