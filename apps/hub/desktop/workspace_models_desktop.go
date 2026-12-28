@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/apps/hub/desktop/internal/modelmenu"
 	"github.com/QuincySx/Alva/apps/ui/kit"
 	"github.com/QuincySx/Alva/apps/ui/kit/theme"
 	"github.com/egoist/mygo/ui"
@@ -47,7 +48,7 @@ type workspaceModelPickerState struct {
 	defaults                        workspaceModelDefaultsState
 	query, provider, group, problem string
 	lastQuery, lastProvider         string
-	groups                          modelGroupClassification
+	groups                          modelmenu.Groups
 	rows                            []workspaceModelRow
 	sources                         []workspaceModelSource
 	visible                         []int
@@ -57,7 +58,7 @@ type workspaceModelPickerState struct {
 	optionsPanel                    ui.Handle
 	searchFocus                     ui.Handle
 	hoverOptionsPanel               ui.Handle
-	hover                           safeTriangleHoverState
+	hover                           modelmenu.Hover
 	inlineOptions                   workspaceModelOptionsState
 }
 
@@ -392,7 +393,7 @@ func defaultModelRows(rows []workspaceModelRow) []workspaceModelRow {
 func (s *workspaceModelPickerState) filter() {
 	s.visible = s.visible[:0]
 	query := strings.Fields(strings.ToLower(s.query))
-	var providerItems []modelGroupInput
+	var providerItems []modelmenu.Input
 	for _, row := range s.rows {
 		if row.automatic {
 			continue
@@ -400,9 +401,9 @@ func (s *workspaceModelPickerState) filter() {
 		if s.provider == "favorites" && !row.favorite || s.provider != "" && s.provider != "favorites" && row.connection != s.provider {
 			continue
 		}
-		providerItems = append(providerItems, modelGroupInput{ID: row.model, Name: row.name})
+		providerItems = append(providerItems, modelmenu.Input{ID: row.model, Name: row.name})
 	}
-	s.groups = classifyModelGroups(providerItems, false)
+	s.groups = modelmenu.Classify(providerItems, false)
 	if s.group != "" && s.groups.Active() {
 		found := false
 		for _, b := range s.groups.Buckets {
@@ -534,13 +535,13 @@ func (p *NativePage) buildWorkspaceModelPicker(c *ui.Context, anchor ui.Element,
 	if !*h.open {
 		s.open = false
 		s.config = ""
-		s.hover.reset()
+		s.hover.Reset()
 		return
 	}
 	if !s.open {
 		s.sequence++
 		s.open, s.query, s.provider, s.problem, s.config = true, "", "", "", ""
-		s.hover.reset()
+		s.hover.Reset()
 		s.providers.ScrollTo(0, ui.Start)
 		var connections []hub.ModelConnection
 		if p.api().Connections() != nil {
@@ -769,7 +770,7 @@ func (p *NativePage) buildWorkspaceModelPicker(c *ui.Context, anchor ui.Element,
 			})
 		})
 		if h.actions {
-			nextKey, schedule := s.hover.update(c.Now(), ui.Point{X: wx, Y: wy}, hasPointer, hoveredRow, pickerRect, optionsRect, s.config, optionsOver || (optionsEl.Valid() && optionsEl.FocusWithin()))
+			nextKey, schedule := s.hover.Update(c.Now(), ui.Point{X: wx, Y: wy}, hasPointer, hoveredRow, pickerRect, optionsRect, s.config, optionsOver || (optionsEl.Valid() && optionsEl.FocusWithin()))
 			if nextKey != s.config {
 				s.config = nextKey
 			}
@@ -935,11 +936,11 @@ func (p *NativePage) buildWorkspaceModelRow(c *ui.Context, h workspaceModelPicke
 			Expanded(s.config == row.key).OnClick(func() {
 			if s.config == row.key {
 				s.config = ""
-				s.hover.reset()
+				s.hover.Reset()
 			} else {
 				s.config = row.key
 				wx, wy, ok := c.Root().PointerPosition()
-				s.hover.lockKey(row.key, ui.Point{X: wx, Y: wy}, ok)
+				s.hover.LockKey(row.key, ui.Point{X: wx, Y: wy}, ok)
 			}
 		})
 		if s.config == row.key {

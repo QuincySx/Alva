@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/apps/hub/desktop/internal/modelmenu"
 	"github.com/QuincySx/Alva/apps/hub/product"
 	"github.com/QuincySx/Alva/apps/ui/kit"
 	"github.com/QuincySx/Alva/apps/ui/kit/theme"
@@ -454,11 +455,11 @@ func (p *NativePage) buildLocalEngineRow(c *ui.Context, revision uint64, row pro
 							}
 						}
 					}
-					inputs := make([]modelGroupInput, 0, len(filteredCatalog))
+					inputs := make([]modelmenu.Input, 0, len(filteredCatalog))
 					for _, id := range filteredCatalog {
-						inputs = append(inputs, modelGroupInput{ID: id, Name: id})
+						inputs = append(inputs, modelmenu.Input{ID: id, Name: id})
 					}
-					groups := classifyModelGroups(inputs, false)
+					groups := modelmenu.Classify(inputs, false)
 					activeGroup := v.modelGroupFilter[row.Vendor]
 					if activeGroup != "" && groups.Active() {
 						found := false

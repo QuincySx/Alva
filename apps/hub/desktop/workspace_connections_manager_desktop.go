@@ -8,6 +8,7 @@ import (
 	"unicode"
 
 	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/apps/hub/desktop/internal/modelmenu"
 	"github.com/QuincySx/Alva/apps/ui/kit"
 	"github.com/QuincySx/Alva/apps/ui/kit/icon"
 	"github.com/QuincySx/Alva/apps/ui/kit/theme"
@@ -439,11 +440,11 @@ func (p *NativePage) buildConnectionModelList(c *ui.Context, entry hub.ModelConn
 		}
 	})
 	models := filterConnectionModels(entry.Models, v.modelFilter, v.modelQuery)
-	groupInputs := make([]modelGroupInput, 0, len(models))
+	groupInputs := make([]modelmenu.Input, 0, len(models))
 	for _, model := range models {
-		groupInputs = append(groupInputs, modelGroupInput{ID: model.ID, Name: model.Name})
+		groupInputs = append(groupInputs, modelmenu.Input{ID: model.ID, Name: model.Name})
 	}
-	groups := classifyModelGroups(groupInputs, isMultiVendorEndpoint(entry.Endpoint))
+	groups := modelmenu.Classify(groupInputs, isMultiVendorEndpoint(entry.Endpoint))
 	if v.modelGroup != "" && groups.Active() {
 		validGroup := false
 		for _, b := range groups.Buckets {

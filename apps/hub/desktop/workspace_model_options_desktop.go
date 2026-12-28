@@ -250,7 +250,7 @@ func (p *NativePage) buildWorkspaceModelOptions(c *ui.Context, anchor ui.Element
 	})
 	if !open && s.config == row.key {
 		s.config, v.open = "", false
-		s.hover.reset()
+		s.hover.Reset()
 	}
 }
 

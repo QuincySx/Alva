@@ -1,13 +1,11 @@
-//go:build desktop
-
-package hubdesktop
+package modelmenu
 
 import (
 	"testing"
 )
 
 func TestClassifyModelGroupsDetectsOpenRouterVendors(t *testing.T) {
-	items := []modelGroupInput{
+	items := []Input{
 		{ID: "anthropic/claude-sonnet-4", Name: "Claude Sonnet 4"},
 		{ID: "anthropic/claude-opus-4-6", Name: "Claude Opus 4.6"},
 		{ID: "openai/gpt-5.4", Name: "GPT-5.4"},
@@ -15,8 +13,8 @@ func TestClassifyModelGroupsDetectsOpenRouterVendors(t *testing.T) {
 		{ID: "deepseek/deepseek-r1", Name: "DeepSeek R1"},
 		{ID: "qwen/qwen3-coder", Name: "Qwen3 Coder"},
 	}
-	got := classifyModelGroups(items, false)
-	if got.Mode != modelGroupByVendor || !got.Active() {
+	got := Classify(items, false)
+	if got.Mode != ByVendor || !got.Active() {
 		t.Fatalf("expected vendor grouping, got %+v", got)
 	}
 	wantOrder := []string{"Claude", "GPT", "Gemini", "DeepSeek", "Qwen"}
@@ -34,7 +32,7 @@ func TestClassifyModelGroupsDetectsOpenRouterVendors(t *testing.T) {
 }
 
 func TestClassifyModelGroupsDetectsSubscriptionSeriesNewestFirst(t *testing.T) {
-	items := []modelGroupInput{
+	items := []Input{
 		{ID: "engine-default", Name: "Codex 默认"},
 		{ID: "gpt-6.0-mini", Name: "gpt-6.0-mini"},
 		{ID: "gpt-6.1-terra", Name: "gpt-6.1-terra"},
@@ -44,8 +42,8 @@ func TestClassifyModelGroupsDetectsSubscriptionSeriesNewestFirst(t *testing.T) {
 		{ID: "gpt-6.3-astra", Name: "gpt-6.3-astra"},
 		{ID: "o3", Name: "o3"},
 	}
-	got := classifyModelGroups(items, false)
-	if got.Mode != modelGroupBySeries || !got.Active() {
+	got := Classify(items, false)
+	if got.Mode != BySeries || !got.Active() {
 		t.Fatalf("expected series grouping, got %+v", got)
 	}
 	wantOrder := []string{"6.3", "6.2", "6.1", "6.0", "o 系列"}

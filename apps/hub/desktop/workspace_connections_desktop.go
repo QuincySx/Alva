@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/apps/hub/desktop/internal/modelmenu"
 	"github.com/QuincySx/Alva/apps/hub/product"
 	"github.com/QuincySx/Alva/apps/ui/kit"
 	"github.com/QuincySx/Alva/apps/ui/kit/icon"
@@ -1412,11 +1413,11 @@ func (p *NativePage) buildConnectionCatalog(c *ui.Context, busy bool) {
 		kit.Text(c, "未能获取模型列表："+v.catalogProblem, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneDanger, Key: "catalog-error"}).Role(ui.RoleStatus)
 	case "ready":
 		workspaceControlInput(c, "connection-catalog-search", &v.catalogQuery).Label("Search fetched models").Placeholder("搜索模型…").FillWidth().OnChange(func() { v.catalogPage = 0 })
-		catalogInputs := make([]modelGroupInput, 0, len(v.catalogModels))
+		catalogInputs := make([]modelmenu.Input, 0, len(v.catalogModels))
 		for _, model := range v.catalogModels {
-			catalogInputs = append(catalogInputs, modelGroupInput{ID: model.ID, Name: model.Name})
+			catalogInputs = append(catalogInputs, modelmenu.Input{ID: model.ID, Name: model.Name})
 		}
-		catalogGroups := classifyModelGroups(catalogInputs, isMultiVendorEndpoint(v.draft.Endpoint))
+		catalogGroups := modelmenu.Classify(catalogInputs, isMultiVendorEndpoint(v.draft.Endpoint))
 		if v.catalogGroup != "" && catalogGroups.Active() {
 			found := false
 			for _, b := range catalogGroups.Buckets {

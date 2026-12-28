@@ -1,6 +1,6 @@
 //go:build desktop
 
-package hubdesktop
+package modelmenu
 
 import (
 	"time"
@@ -9,11 +9,11 @@ import (
 )
 
 const (
-	modelHoverOpenDelay     = 90 * time.Millisecond
-	modelHoverTriangleGrace = 240 * time.Millisecond
+	OpenDelay     = 90 * time.Millisecond
+	TriangleGrace = 240 * time.Millisecond
 )
 
-type safeTriangleHoverState struct {
+type Hover struct {
 	initialized   bool
 	prevPointer   ui.Point
 	anchorPointer ui.Point
@@ -21,11 +21,11 @@ type safeTriangleHoverState struct {
 	pendingAt     time.Time
 }
 
-func (s *safeTriangleHoverState) reset() {
-	*s = safeTriangleHoverState{}
+func (s *Hover) Reset() {
+	*s = Hover{}
 }
 
-func (s *safeTriangleHoverState) lockKey(key string, pointer ui.Point, hasPointer bool) {
+func (s *Hover) LockKey(key string, pointer ui.Point, hasPointer bool) {
 	s.pendingKey = ""
 	s.pendingAt = time.Time{}
 	if hasPointer {
@@ -35,7 +35,7 @@ func (s *safeTriangleHoverState) lockKey(key string, pointer ui.Point, hasPointe
 	}
 }
 
-func (s *safeTriangleHoverState) update(
+func (s *Hover) Update(
 	now time.Time,
 	cur ui.Point,
 	hasPointer bool,
@@ -71,10 +71,10 @@ func (s *safeTriangleHoverState) update(
 		if s.pendingKey != hoveredRow {
 			s.pendingKey = hoveredRow
 			s.pendingAt = now
-			return "", modelHoverOpenDelay
+			return "", OpenDelay
 		}
-		if elapsed := now.Sub(s.pendingAt); elapsed < modelHoverOpenDelay {
-			return "", modelHoverOpenDelay - elapsed
+		if elapsed := now.Sub(s.pendingAt); elapsed < OpenDelay {
+			return "", OpenDelay - elapsed
 		}
 		s.pendingKey = ""
 		s.anchorPointer = cur
@@ -111,10 +111,10 @@ func (s *safeTriangleHoverState) update(
 			if s.pendingKey != hoveredRow || movingTowardOptions(prev, cur, pickerRect, optionsRect) {
 				s.pendingKey = hoveredRow
 				s.pendingAt = now
-				return activeKey, modelHoverTriangleGrace
+				return activeKey, TriangleGrace
 			}
-			if elapsed := now.Sub(s.pendingAt); elapsed < modelHoverTriangleGrace {
-				return activeKey, modelHoverTriangleGrace - elapsed
+			if elapsed := now.Sub(s.pendingAt); elapsed < TriangleGrace {
+				return activeKey, TriangleGrace - elapsed
 			}
 		}
 	}
