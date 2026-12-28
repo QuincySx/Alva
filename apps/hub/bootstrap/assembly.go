@@ -146,12 +146,16 @@ type Config struct {
 	// Features selects which optional subsystems Open mounts. Nil defaults to
 	// DefaultFeatures() so existing callers retain the full Hub profile.
 	Features *FeatureSet
+	// Modules registers additional explicit lifecycle modules (for example
+	// test or extension background-retention modules) without modifying hosts.
+	Modules []Module
 	// MCPVault stores MCP OAuth authorizations. Nil opens the system
 	// keychain on first OAuth use; there is no plaintext fallback.
 	MCPVault keychain.Vault
 }
 type Application struct {
 	Store      ProductStorage
+	coreStore  CoreProductStorage
 	Repository storage.Repository
 	Runtime    *hub.Runtime
 	Scheduler  *product.AdmissionScheduler
@@ -182,10 +186,12 @@ type Application struct {
 	mcp                 *mcpConnector
 	git                 *worktree.Manager
 	changes             *product.TurnChangesService
+	savepoints          *savepointsModule
 	pluginRegistry      PluginStorage
 	remoteCommands      RemoteCommandStorage
 	searchIndex         SearchIndexStorage
 	features            FeatureSet
+	modules             *moduleSet
 	// deps accumulates the HubService owners as Open builds them, so a failed
 	// Open closes exactly what exists and the final service is built once.
 	deps product.HubServiceDependencies
@@ -203,7 +209,7 @@ func (a *Application) RemoteCommands() hub.RemoteCommandStore {
 	if a.remoteCommands != nil {
 		return a.remoteCommands
 	}
-	store, _ := a.Store.(hub.RemoteCommandStore)
+	store, _ := a.coreStore.(hub.RemoteCommandStore)
 	return store
 }
 
@@ -220,7 +226,7 @@ func Open(ctx context.Context, config Config) (application *Application, result 
 	if err != nil {
 		return nil, err
 	}
-	a := &Application{plugins: config.EnginePlugins, openMemory: config.OpenMemory, mcp: newMCPConnector(config.MCPVault), features: config.effectiveFeatures()}
+	a := &Application{plugins: config.EnginePlugins, openMemory: config.OpenMemory, mcp: newMCPConnector(config.MCPVault), features: config.effectiveFeatures(), modules: newModuleSet()}
 	defer func() {
 		if result != nil {
 			cleanup, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -235,7 +241,7 @@ func Open(ctx context.Context, config Config) (application *Application, result 
 	if err != nil {
 		return nil, err
 	}
-	store, repository := a.Store, a.Repository
+	store, repository := a.coreStore, a.Repository
 	adapter := alva.NewConfigured(a.buildAlvaRunnerFactory(config, dir, connectionsOnly, alvaRunnerServices{store: store, repository: repository, approvals: a.Approvals, connections: a.deps.Connections, toolLocks: toolLocks, cooldown: a.Scheduler.Cooldown()}), func(ctx context.Context, nativeID, requestID string, decision engine.PermissionDecision) error {
 		if a.Service == nil {
 			return errors.New("product permission service unavailable")
@@ -276,7 +282,34 @@ func Open(ctx context.Context, config Config) (application *Application, result 
 	service.SetScheduler(a.Scheduler)
 	a.Targets = append([]hub.Target(nil), service.Targets...)
 	a.Service = service
+	if err = a.registerServiceModules(service, config.Modules); err != nil {
+		return nil, err
+	}
 	return a, nil
+}
+
+func (a *Application) registerServiceModules(service *product.HubService, extra []Module) error {
+	if service.Automations != nil {
+		if err := a.modules.register(newAutomationsModule(service.Automations, a.deps.AutomationStore)); err != nil {
+			return err
+		}
+	}
+	if service.Teams != nil {
+		if err := a.modules.register(newTeamsModule(service.Teams)); err != nil {
+			return err
+		}
+	}
+	if service.BotTriggers != nil {
+		if err := a.modules.register(newBotTriggersModule(service.BotTriggers, a.deps.BotTriggerStore)); err != nil {
+			return err
+		}
+	}
+	for _, mod := range extra {
+		if err := a.modules.register(mod); err != nil {
+			return err
+		}
+	}
+	return a.modules.validate()
 }
 
 // validateConfig checks the explicit recipe and returns a defensive copy with
@@ -362,6 +395,12 @@ func (a *Application) openCoreStoresAndServices(ctx context.Context, config Conf
 	selected, err := config.OpenStores(ctx, dir)
 	if !storage.Missing(selected.Product) {
 		a.Store = selected.Product
+		a.coreStore = selected.Product
+	} else if !storage.Missing(selected.Core) {
+		a.coreStore = selected.Core
+		if full, ok := selected.Core.(ProductStorage); ok {
+			a.Store = full
+		}
 	}
 	if !storage.Missing(selected.Sessions) {
 		a.Repository = selected.Sessions
@@ -369,10 +408,18 @@ func (a *Application) openCoreStoresAndServices(ctx context.Context, config Conf
 	if err != nil {
 		return workspaceFeaturePlan{}, nil, err
 	}
-	if a.Store == nil || a.Repository == nil {
+	if a.coreStore == nil || a.Repository == nil {
 		return workspaceFeaturePlan{}, nil, errors.New("storage factory returned incomplete or typed-nil providers")
 	}
-	store, repository := a.Store, a.Repository
+	store, repository := a.coreStore, a.Repository
+	autoStore, err := selectAutomationsStore(store, a.features)
+	if err != nil {
+		return workspaceFeaturePlan{}, nil, err
+	}
+	botSel, err := selectBotStores(store, a.features)
+	if err != nil {
+		return workspaceFeaturePlan{}, nil, err
+	}
 	a.Shells = shell.NewSessions()
 	features, err := planWorkspaceFeatures(ctx, config, store)
 	if err != nil {
@@ -387,20 +434,12 @@ func (a *Application) openCoreStoresAndServices(ctx context.Context, config Conf
 		}
 	}
 	var runtimeOptions []hub.RuntimeOption
-	if features.changes {
-		changeStore, ok := store.(hub.TurnChangesStore)
-		if !ok {
-			return workspaceFeaturePlan{}, nil, errors.New("selected product storage does not support Turn changes")
-		}
-		snapshots, err := worktree.NewTurnSnapshots(filepath.Join(dir, "turn-changes"), a.git)
-		if err != nil {
-			return workspaceFeaturePlan{}, nil, err
-		}
-		a.changes, err = product.NewTurnChangesService(changeStore, snapshots)
-		if err != nil {
-			return workspaceFeaturePlan{}, nil, err
-		}
-		a.changes.SetRecording(features.recording)
+	a.savepoints, err = mountSavepointsModule(dir, store, a.git, a.features.Savepoints, features)
+	if err != nil {
+		return workspaceFeaturePlan{}, nil, err
+	}
+	if a.savepoints != nil {
+		a.changes = a.savepoints.service
 		runtimeOptions = append(runtimeOptions, hub.WithTurnChangeRecorder(a.changes))
 	}
 	a.Scheduler = product.NewAdmissionScheduler(product.SchedulerConfig{})
@@ -418,6 +457,10 @@ func (a *Application) openCoreStoresAndServices(ctx context.Context, config Conf
 		return workspaceFeaturePlan{}, nil, err
 	}
 	a.deps.Store, a.deps.Runtime, a.deps.Repository, a.deps.DataDirectory, a.deps.Demo = serviceStoreForFeatures(store, a.features), runtime, repository, dir, config.Demo
+	a.deps.ExplicitOptionalModules = true
+	a.deps.AutomationStore = autoStore
+	a.deps.TeamStore = botSel.teamStore
+	a.deps.BotTriggerStore = botSel.botTriggerStore
 	a.deps.Approvals, a.deps.Questions, a.deps.Shells = a.Approvals, a.Questions, a.Shells
 	a.deps.Changes, a.deps.Worktrees, a.deps.MCPConnector = a.changes, a.git, a.mcp
 	if config.OpenMemory != nil {
@@ -428,7 +471,7 @@ func (a *Application) openCoreStoresAndServices(ctx context.Context, config Conf
 		// Message search runs against the dedicated rebuildable <dir>/search/index.sqlite
 		// projection when the product store exposes MessageSearchSource (falling back
 		// to store directly for synthetic test stores).
-		var searchStore hub.MessageSearchStore = store
+		var searchStore hub.MessageSearchStore
 		if source, ok := store.(hub.MessageSearchSource); ok {
 			openSearch := config.OpenSearchIndex
 			if openSearch == nil {
@@ -447,6 +490,10 @@ func (a *Application) openCoreStoresAndServices(ctx context.Context, config Conf
 				toggle.SetInlineMessageIndexEnabled(false)
 			}
 			searchStore = a.searchIndex
+		} else if direct, ok := store.(hub.MessageSearchStore); ok && !storage.Missing(direct) {
+			searchStore = direct
+		} else {
+			return workspaceFeaturePlan{}, nil, errors.New(`hub module "search" requires hub.MessageSearchSource or hub.MessageSearchStore`)
 		}
 		if a.deps.Search, err = product.NewSearchService(searchStore); err != nil {
 			return workspaceFeaturePlan{}, nil, err
@@ -462,7 +509,10 @@ func (a *Application) openCoreStoresAndServices(ctx context.Context, config Conf
 		return workspaceFeaturePlan{}, nil, err
 	}
 	if a.features.Bot {
-		if a.deps.Companions, err = product.NewCompanionService(store); err != nil {
+		if a.deps.Companions, err = product.NewCompanionService(botSel.companionStore); err != nil {
+			return workspaceFeaturePlan{}, nil, err
+		}
+		if err = a.modules.register(newCompanionsModule(a.deps.Companions)); err != nil {
 			return workspaceFeaturePlan{}, nil, err
 		}
 	}
@@ -566,7 +616,7 @@ func (a *Application) openCoreStoresAndServices(ctx context.Context, config Conf
 // HubService itself is built after the runner factory exists, so the factory
 // reads it from a.Service when an attempt actually starts.
 type alvaRunnerServices struct {
-	store       ProductStorage
+	store       CoreProductStorage
 	repository  storage.Repository
 	approvals   *host.ApprovalBroker
 	connections *product.ConnectionsService
@@ -639,7 +689,7 @@ func (a *Application) buildAlvaRunnerFactory(config Config, dir string, connecti
 		// fork must leave nothing behind on disk.
 		var forked []wire.Message
 		if request.Fork != nil {
-			if forked, err = prepareForkedConversation(ctx, repository, a.Store, request); err != nil {
+			if forked, err = prepareForkedConversation(ctx, repository, store, request); err != nil {
 				return nil, err
 			}
 		}
@@ -672,7 +722,13 @@ func (a *Application) buildAlvaRunnerFactory(config Config, dir string, connecti
 		if err != nil {
 			return nil, err
 		}
-		companion, bindingErr := store.CompanionSession(ctx, request.OwnerID)
+		var companion hub.CompanionConversation
+		bindingErr := hub.ErrNotFound
+		if a.features.Bot {
+			if companionStore, ok := store.(hub.CompanionStore); ok {
+				companion, bindingErr = companionStore.CompanionSession(ctx, request.OwnerID)
+			}
+		}
 		if bindingErr != nil && !errors.Is(bindingErr, hub.ErrNotFound) {
 			return nil, bindingErr
 		}
@@ -1060,7 +1116,7 @@ func (a *Application) buildAlvaRunnerFactory(config Config, dir string, connecti
 // the saved local-engine, Git and savepoint choices, then records the
 // route list and the owners that depend on the launch route.
 func (a *Application) openExternalAndFeatureServices(ctx context.Context, config Config, dir string, features workspaceFeaturePlan, flagged map[string]bool, target hub.Target, connectionsOnly bool) error {
-	store := a.Store
+	store := a.coreStore
 	var targets []hub.Target
 	if !connectionsOnly {
 		// The placeholder only types new sessions; it is never a selectable route.
@@ -1075,14 +1131,22 @@ func (a *Application) openExternalAndFeatureServices(ctx context.Context, config
 	}
 	var err error
 	if config.LocalEngines {
+		localStore, ok := store.(hub.LocalEnginesStore)
+		if !ok {
+			return errors.New(`hub module "local-engines" requires hub.LocalEnginesStore`)
+		}
 		// Saved local CLI choices register like the flags above; a flag for the
 		// same vendor wins and the saved choice is shown as startup-configured.
-		if a.deps.LocalEngines, err = a.openLocalEngines(ctx, config.OpenBindings, dir, store, flagged, config.DetectLocalEngines); err != nil {
+		if a.deps.LocalEngines, err = a.openLocalEngines(ctx, config.OpenBindings, dir, localStore, flagged, config.DetectLocalEngines); err != nil {
 			return err
 		}
 	}
 	if config.WorkspaceFeatures {
-		if a.deps.WorkspaceFeatures, err = a.openWorkspaceFeatures(store, features, config.DetectGit); err != nil {
+		featureStore, ok := store.(hub.WorkspaceFeaturesStore)
+		if !ok {
+			return errors.New(`hub module "workspace-features" requires hub.WorkspaceFeaturesStore`)
+		}
+		if a.deps.WorkspaceFeatures, err = a.openWorkspaceFeatures(featureStore, features, config.DetectGit); err != nil {
 			return err
 		}
 	}
@@ -1099,7 +1163,11 @@ func (a *Application) openExternalAndFeatureServices(ctx context.Context, config
 		}
 	}
 	if a.git != nil {
-		if a.deps.DeveloperWorkspaces, err = product.NewDeveloperWorkspacesService(store, a.git); err != nil {
+		devRepoStore, ok := store.(hub.DeveloperRepositoryStore)
+		if !ok {
+			return errors.New(`hub module "git-worktrees" requires hub.DeveloperRepositoryStore`)
+		}
+		if a.deps.DeveloperWorkspaces, err = product.NewDeveloperWorkspacesService(devRepoStore, a.git); err != nil {
 			return err
 		}
 		if a.deps.GitReview, err = product.NewGitReviewService(store, a.git); err != nil {
@@ -1151,8 +1219,8 @@ func (a *Application) Close(ctx context.Context) error {
 	if a.deps.Search != nil {
 		launch(func() { addPhase1(a.deps.Search.Close(ctx)) })
 	}
-	if a.deps.Companions != nil {
-		launch(func() { addPhase1(a.deps.Companions.Close(ctx)) })
+	if a.modules != nil {
+		launch(func() { addPhase1(a.modules.close(ctx)) })
 	}
 	if a.deps.WorkspaceViews != nil {
 		launch(func() { addPhase1(a.deps.WorkspaceViews.Close(ctx)) })
@@ -1195,17 +1263,6 @@ func (a *Application) Close(ctx context.Context) error {
 	}
 	if a.deps.Gateway != nil {
 		launch(func() { addPhase1(a.deps.Gateway.Close(ctx)) })
-	}
-	if a.Service != nil {
-		if a.Service.Automations != nil {
-			launch(func() { addPhase1(a.Service.Automations.Close(ctx)) })
-		}
-		if a.Service.BotTriggers != nil {
-			launch(func() { addPhase1(a.Service.BotTriggers.Close(ctx)) })
-		}
-		if a.Service.Teams != nil {
-			launch(func() { addPhase1(a.Service.Teams.Close(ctx)) })
-		}
 	}
 	// GitReview and WorkspaceFeatures close before the managed Git owner.
 	if a.deps.GitReview != nil || a.deps.WorkspaceFeatures != nil || a.git != nil {
@@ -1261,13 +1318,15 @@ func (a *Application) Close(ctx context.Context) error {
 			a.externalMu.Unlock()
 		}
 	})
-	if a.Runtime != nil || a.changes != nil {
+	if a.Runtime != nil || a.savepoints != nil {
 		launch(func() {
+			var rtErr error
 			if a.Runtime != nil {
-				addPhase1(a.Runtime.Close(ctx))
+				rtErr = a.Runtime.Close(ctx)
+				addPhase1(rtErr)
 			}
-			if a.changes != nil {
-				addPhase1(a.changes.Close(ctx))
+			if rtErr == nil && a.savepoints != nil {
+				addPhase1(a.savepoints.close(ctx))
 			}
 		})
 	}
@@ -1347,8 +1406,8 @@ func (a *Application) Close(ctx context.Context) error {
 			storeErr = errors.Join(storeErr, closeErr)
 		}
 	}
-	if a.Store != nil {
-		if closeErr := a.Store.Close(); closeErr != nil {
+	if a.coreStore != nil {
+		if closeErr := a.coreStore.Close(); closeErr != nil {
 			storeErr = errors.Join(storeErr, closeErr)
 		}
 	}

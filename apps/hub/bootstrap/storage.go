@@ -13,28 +13,20 @@ import (
 	"github.com/QuincySx/Alva/platform/storage/session"
 )
 
-// ProductStorage is the complete current Hub product profile, composed from
-// the same consumer contracts used by Runtime, settings, Team and automation.
-type ProductStorage interface {
+// CoreProductStorage is the narrow persistence contract required by a
+// minimal core Hub profile (Session/Runtime/Settings/Preferences/Connections
+// without Automations, Bot, Plugins, Search, or Worktrees).
+type CoreProductStorage interface {
 	hub.Store
 	hub.TraceHistoryStore
 	hub.WaitStore
 	hub.ToolSettingsStore
-	hub.TeamStore
-	hub.WorkerDraftStore
-	hub.AutomationStore
-	hub.WorktreeStore
 	hub.NativeOwnerResolver
 	hub.PreferencesStore
 	hub.AppSettingsStore
 	hub.ConnectionsStore
-	hub.LocalEnginesStore
-	hub.WorkspaceFeaturesStore
 	hub.GoalStore
-	hub.CompanionStore
 	hub.WorkspaceViewStore
-	hub.PluginStore
-	hub.DeveloperRepositoryStore
 	hub.ConversationTabStore
 	hub.ConversationTabAdmissionStore
 	hub.SessionModelOptionsStore
@@ -45,8 +37,24 @@ type ProductStorage interface {
 	hub.ComposerExecutionStore
 	hub.PendingStore
 	hub.VersionStore
-	hub.MessageSearchStore
 	Close() error
+}
+
+// ProductStorage is the complete current Hub product profile, composed from
+// CoreProductStorage plus the optional module ports used by Team, Automations,
+// Worktrees, Plugins and Search.
+type ProductStorage interface {
+	CoreProductStorage
+	hub.TeamStore
+	hub.WorkerDraftStore
+	hub.AutomationStore
+	hub.WorktreeStore
+	hub.LocalEnginesStore
+	hub.WorkspaceFeaturesStore
+	hub.CompanionStore
+	hub.PluginStore
+	hub.DeveloperRepositoryStore
+	hub.MessageSearchStore
 }
 
 // PluginStorage is the dedicated plugin registry store port backed by
@@ -73,7 +81,11 @@ type SearchIndexStorage interface {
 }
 
 type Stores struct {
-	Product  ProductStorage
+	Product ProductStorage
+	// Core supplies a minimal core-only product store when Product is nil,
+	// allowing minimal hosts to open without implementing optional module ports
+	// such as AutomationStore, TeamStore or CompanionStore.
+	Core     CoreProductStorage
 	Sessions storage.Repository
 }
 

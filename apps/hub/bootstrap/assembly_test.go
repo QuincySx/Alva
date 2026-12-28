@@ -39,7 +39,7 @@ func awaitTerminal(t *testing.T, a *Application, id string) hub.Detail {
 	// misleading "demo" polling timeout under full race builds on slow runners.
 	deadline := time.Now().Add(60 * time.Second)
 	for time.Now().Before(deadline) {
-		detail, err := a.Store.Detail(context.Background(), id)
+		detail, err := a.coreStore.Detail(context.Background(), id)
 		if err != nil {
 			t.Fatal(err)
 		}

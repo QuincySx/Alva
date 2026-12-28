@@ -2,6 +2,7 @@ package bootstrap
 
 import (
 	"context"
+	"errors"
 	"os"
 
 	"github.com/QuincySx/Alva/apps/hub"
@@ -27,13 +28,17 @@ type workspaceFeaturePlan struct {
 // planWorkspaceFeatures applies a saved choice only where no launch flag
 // spoke. A saved Git whose executable disappeared stays on its settings row
 // and never blocks the application; the flags keep failing loudly as before.
-func planWorkspaceFeatures(ctx context.Context, config Config, store hub.WorkspaceFeaturesStore) (workspaceFeaturePlan, error) {
+func planWorkspaceFeatures(ctx context.Context, config Config, store CoreProductStorage) (workspaceFeaturePlan, error) {
 	plan := workspaceFeaturePlan{gitExecutable: config.GitExecutable, gitApproved: config.GitHostAccessApproved, gitFlags: config.GitExecutable != "" || config.GitHostAccessApproved,
 		changes: config.TurnChanges, recording: config.TurnChanges, turnChangesFlags: config.TurnChanges}
 	if !config.WorkspaceFeatures {
 		return plan, nil
 	}
-	saved, err := store.WorkspaceFeatures(ctx)
+	featureStore, ok := store.(hub.WorkspaceFeaturesStore)
+	if !ok {
+		return plan, errors.New(`hub module "workspace-features" requires hub.WorkspaceFeaturesStore`)
+	}
+	saved, err := featureStore.WorkspaceFeatures(ctx)
 	if err != nil {
 		return plan, err
 	}
