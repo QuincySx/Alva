@@ -141,15 +141,15 @@ func TestWorkspaceConversationKeepsCanonicalReadingWidth(t *testing.T) {
 		composer, ok := tester.Find("Task composer")
 		// The saved default centers an 820px column within the 24px reading gutters.
 		mainX := workspaceWindowInset + workspaceSidebarWidth + workspaceRegionGap
-		available := float32(width) - mainX - workspaceWindowInset - 48
+		panelWidth := float32(width) - mainX - workspaceWindowInset
+		available := panelWidth - 48
 		reading := min(float32(820), available)
-		viewportLeft := mainX + 24
-		composerLeft := viewportLeft + (available-reading)/2
+		composerLeft := mainX + (panelWidth-reading)/2
 		if !ok || math.Abs(float64(composer.W-reading)) > .1 || math.Abs(float64(composer.X-composerLeft)) > .1 {
 			t.Fatal("conversation composer escaped the shared 820px reading column", width, composer)
 		}
 		history, historyOK := tester.Find("Message history")
-		if !historyOK || math.Abs(float64(history.W-available)) > .1 || math.Abs(float64(history.X-viewportLeft)) > .1 || width == 1440 && history.W <= composer.W {
+		if !historyOK || math.Abs(float64(history.W-panelWidth)) > .1 || math.Abs(float64(history.X-mainX)) > .1 || width == 1440 && history.W <= composer.W {
 			t.Fatal("reading width must not shrink the transcript scroll viewport", width, history, composer)
 		}
 	}
