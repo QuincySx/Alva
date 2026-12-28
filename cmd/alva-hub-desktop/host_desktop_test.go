@@ -206,6 +206,9 @@ func TestHostedHubReal(t *testing.T) {
 	if _, e = os.Stat(socket); !os.IsNotExist(e) {
 		t.Fatal("host still listening", e)
 	}
+	if _, err := os.Lstat(filepath.Dir(socket)); !os.IsNotExist(err) {
+		t.Fatal("idle host left a runtime directory", err)
+	}
 	h = start()
 	if _, e = h.lease.Client.Workspace.Detail(ctx, session.ID); e != nil {
 		t.Fatal(e)

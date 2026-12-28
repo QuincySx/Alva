@@ -39,6 +39,9 @@ func (h *HubCore) Start(ctx context.Context, exe string) error {
 	if err != nil {
 		return err
 	}
+	if err := h.core.PrepareRuntime(); err != nil {
+		return err
+	}
 	bound, cancel := context.WithTimeout(ctx, 12*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(bound, h.executable, "run", "--bg", "--rm", "--no-parent", "--no-notify", "--name", "alva-hub", "--cwd", cwd, "--", exe, "--internal-hub", h.Socket())

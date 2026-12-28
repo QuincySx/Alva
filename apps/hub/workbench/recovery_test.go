@@ -446,3 +446,84 @@ func TestBoundCoreRuntimeSurvivesTemporaryDirectoryCleanup(t *testing.T) {
 		t.Fatal("non-private runtime", err)
 	}
 }
+
+func TestStopIdleReclaimsOnlyOwnEmptyRuntime(t *testing.T) {
+	installFakeHC(t, "#!/bin/sh\nexit 0\n")
+	start := func(t *testing.T) (*Core, string) {
+		t.Helper()
+		core, _, err := NewManagedCore(filepath.Join(t.TempDir(), "data"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		dir := core.Dir()
+		t.Cleanup(func() { _ = os.RemoveAll(dir) })
+		if err := os.Mkdir(filepath.Join(dir, "herdr-core"), 0700); err != nil {
+			t.Fatal(err)
+		}
+		return core, dir
+	}
+	other, sibling := start(t)
+	h, dir := start(t)
+	if err := h.StopIdle(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(dir); !os.IsNotExist(err) {
+		t.Fatal("empty runtime remained after shutdown", dir, err)
+	}
+	if _, err := os.Stat(filepath.Join(sibling, "herdr-core")); err != nil {
+		t.Fatal("touched another profile", err)
+	}
+	if err := h.StopIdle(); err != nil {
+		t.Fatal("second shutdown", err)
+	}
+	if err := h.prepare(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(dir); err != nil || h.Dir() != dir {
+		t.Fatal("restart lost the original address", err)
+	}
+	if err := h.StopIdle(); err != nil {
+		t.Fatal(err)
+	}
+	if err := other.StopIdle(); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, test := range []string{"parked", "attached", "file", "child", "symlink", "stop failure"} {
+		t.Run(test, func(t *testing.T) {
+			h, dir := start(t)
+			check := filepath.Join(dir, "herdr-core")
+			switch test {
+			case "parked":
+				h.Park("alva-aaaaaaaaaaaaaaaaaaaaaaaaaa")
+			case "attached":
+				h.count = 1
+			case "file":
+				check = filepath.Join(dir, "hub.sock")
+				if err := os.WriteFile(check, []byte("keep"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			case "child":
+				check = filepath.Join(check, "state")
+				if err := os.WriteFile(check, []byte("keep"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			case "symlink":
+				if err := os.Remove(check); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Symlink(t.TempDir(), check); err != nil {
+					t.Fatal(err)
+				}
+			case "stop failure":
+				installFakeHC(t, "#!/bin/sh\nexit 1\n")
+			}
+			if err := h.StopIdle(); (err != nil) != (test == "stop failure") {
+				t.Fatal("unexpected stop result", err)
+			}
+			if _, err := os.Lstat(check); err != nil {
+				t.Fatal("removed a live or nonempty entry", err)
+			}
+		})
+	}
+}

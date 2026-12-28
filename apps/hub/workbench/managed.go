@@ -45,13 +45,18 @@ func NewManagedCore(stateDir string) (*Core, string, error) {
 	if err = c.Bind(root); err != nil {
 		return nil, "", err
 	}
-	c.mu.Lock()
-	err = c.prepare()
-	c.mu.Unlock()
-	if err != nil {
+	if err := c.PrepareRuntime(); err != nil {
 		return nil, "", err
 	}
 	return c, hc, nil
+}
+
+// PrepareRuntime creates the private socket directory before an external
+// launcher starts hc, including a restart on the same Core after StopIdle.
+func (h *Core) PrepareRuntime() error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.prepare()
 }
 
 // Dir returns the prepared private runtime directory for this Core.

@@ -175,11 +175,11 @@ func SharedTabs(ctx context.Context, directory string, names []string) (Client, 
 	if err := h.Bind(directory); err != nil {
 		return nil, nil, err
 	}
-	if err := h.prepare(); err != nil {
-		return nil, nil, err
-	}
 	hc, err := resolveCorePath()
 	if err != nil {
+		return nil, nil, err
+	}
+	if err := h.prepare(); err != nil {
 		return nil, nil, err
 	}
 	c := &client{remote: herdr.PrivateCore(hc, h.dir, h.environment())}

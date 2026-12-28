@@ -16,6 +16,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/QuincySx/Alva/integration/protocol/herdr"
@@ -84,7 +85,9 @@ func coreRuntimeRoot() (string, error) {
 
 func (h *Core) prepare() error {
 	if h.dir != "" {
-		return nil
+		// A previously stopped core keeps its address for reattachment.
+		_, err := privatefs.EnsureDir(h.dir)
+		return err
 	}
 	root, err := coreRuntimeRoot()
 	if err != nil {
@@ -431,11 +434,29 @@ func (h *Core) connect(ctx context.Context, use func(context.Context, io.Reader,
 	}
 	return errors.Join(err, cmd.Wait())
 }
+
+// Release only this stopped owner's empty socket directories. Rmdir cannot
+// unlink a socket, a file, a symlink, or a directory that gained a new entry.
+// A leftover folder must never turn a successful shutdown into a failure.
+func releaseEmptyRuntime(dir string) {
+	if privatefs.CheckDir(dir) != nil {
+		return
+	}
+	_ = syscall.Rmdir(filepath.Join(dir, "herdr-core"))
+	_ = syscall.Rmdir(dir)
+}
+
 func (h *Core) StopIdle() error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.dir == "" || h.state == "" || h.count != 0 || len(h.park) > 0 {
 		return nil
+	}
+	if err := privatefs.CheckDir(h.dir); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		return err
 	}
 	hc, err := resolveCorePath()
 	if err != nil {
@@ -446,5 +467,9 @@ func (h *Core) StopIdle() error {
 	cmd := exec.CommandContext(ctx, hc, "server", "stop")
 	cmd.Dir = h.dir
 	cmd.Env = h.environment()
-	return cmd.Run()
+	if err := cmd.Run(); err != nil {
+		return err
+	}
+	releaseEmptyRuntime(h.dir)
+	return nil
 }
