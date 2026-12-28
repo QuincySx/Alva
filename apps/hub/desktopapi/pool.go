@@ -7,9 +7,14 @@ import (
 	"sync"
 )
 
-// Increment when the positional codec or port table changes incompatibly.
+// Increment (toward more negative values) whenever the positional codec,
+// port method table, or any wire-encoded struct layout changes incompatibly.
 // Negative revisions cannot collide with legacy filesystem timestamps.
-const ProtocolRevision int64 = -1
+//
+// History:
+//   -1: 2026.12.27 release baseline (a9757d34, 133 Operations methods)
+//   -2: 2026-12-28 baseline (151 Operations methods + trace/bot/companion fields)
+const ProtocolRevision int64 = -2
 
 // IDs are local to a protocol revision. Derive them from the port types,
 // independent of which optional services happen to be installed.

@@ -1412,3 +1412,170 @@ func TestHostedHubAfterTempCleanupReal(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestProtocolRevisionMismatchBidirectionalAndInFlightProtection verifies that
+// old (-1) and new (-2) desktop/Hub builds never dispatch business RPCs across
+// mismatched wire revisions: idle owners with the matching launcher retire
+// cleanly, mismatched launchers return ErrIncompatible, and active shares/turns
+// refuse retirement until idle.
+func TestProtocolRevisionMismatchBidirectionalAndInFlightProtection(t *testing.T) {
+	cases := []struct {
+		name        string
+		ownerBuild  int64
+		clientBuild int64
+		sameLaunch  bool
+		activeShare bool
+		wantRetired bool
+		wantIncomp  bool
+		wantBusy    bool
+	}{
+		{
+			name:        "new desktop (-2) cleanly retires idle old Hub (-1) with same launcher",
+			ownerBuild:  -1,
+			clientBuild: desktopapi.ProtocolRevision,
+			sameLaunch:  true,
+			wantRetired: true,
+		},
+		{
+			name:        "old desktop (-1) cleanly retires idle new Hub (-2) with same launcher",
+			ownerBuild:  desktopapi.ProtocolRevision,
+			clientBuild: -1,
+			sameLaunch:  true,
+			wantRetired: true,
+		},
+		{
+			name:        "new desktop (-2) refuses to interrupt busy old Hub (-1) with active share",
+			ownerBuild:  -1,
+			clientBuild: desktopapi.ProtocolRevision,
+			sameLaunch:  true,
+			activeShare: true,
+			wantBusy:    true,
+		},
+		{
+			name:        "old desktop (-1) refuses to interrupt busy new Hub (-2) with active share",
+			ownerBuild:  desktopapi.ProtocolRevision,
+			clientBuild: -1,
+			sameLaunch:  true,
+			activeShare: true,
+			wantBusy:    true,
+		},
+		{
+			name:        "mismatched launcher returns ErrIncompatible before any RPC",
+			ownerBuild:  -1,
+			clientBuild: desktopapi.ProtocolRevision,
+			sameLaunch:  false,
+			wantIncomp:  true,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			preserveHostEnvForTest(t)
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+			dir, err := privatefs.EnsureDir(filepath.Join(t.TempDir(), "data"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			socket := newPrivateHostTestSocket(t)
+			var startCalls atomic.Int32
+			deps := defaultHostDeps()
+			deps.newHubCore = func(string) (string, error) { return socket, nil }
+			deps.openApp = func(ctx context.Context, p hostProfile) (*bootstrap.Application, error) {
+				return bootstrap.Open(ctx, bootstrap.Config{
+					OpenStores:    bootstrap.LocalStores,
+					DataDirectory: p.Directory,
+					Demo:          true,
+				})
+			}
+			deps.startBackground = func(ctx context.Context, app *bootstrap.Application) error {
+				startCalls.Add(1)
+				return app.StartBackground(ctx)
+			}
+			ln, err := net.Listen("unix", socket)
+			if err != nil {
+				t.Fatal(err)
+			}
+			serveDone := make(chan error, 1)
+			go func() { serveDone <- desktopapi.Serve(ctx, ln, hostOpener(socket, deps)) }()
+			defer func() {
+				cancel()
+				if err := <-serveDone; err != nil {
+					t.Error(err)
+				}
+			}()
+
+			ownerLauncher := [32]byte{1, 2, 3, 4}
+			base := hostProfile{
+				Directory: dir,
+				Home:      t.TempDir(),
+				Temp:      t.TempDir(),
+				Path:      "/usr/bin:/bin",
+				Build:     tc.ownerBuild,
+				Launcher:  ownerLauncher,
+			}
+			ownerLease, err := desktopapi.Connect(ctx, socket, encodeHostProfile(t, base), func(e error) { t.Error(e) })
+			if err != nil {
+				t.Fatalf("initial owner connect: %v", err)
+			}
+			// Keep the owner retained after detach so the mismatched client hits an active Hub.
+			keep, skip := true, false
+			if _, err := ownerLease.Client.Preferences.Update(ctx, hub.PreferenceUpdate{
+				ExpectedRevision:     ownerLease.Client.Preferences.Snapshot().Revision,
+				KeepTerminals:        &keep,
+				SkipWorkspaceRestore: &skip,
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if tc.activeShare {
+				sess, err := ownerLease.Client.Create(ctx, "shared-session", t.TempDir())
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, err := ownerLease.Client.Invitations.Open(ctx, sess.ID, false); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if retained, err := ownerLease.Close(ctx); err != nil || !retained {
+				t.Fatalf("expected owner to stay retained: retained=%v err=%v", retained, err)
+			}
+
+			nextProfile := base
+			nextProfile.Build = tc.clientBuild
+			if !tc.sameLaunch {
+				nextProfile.Launcher = [32]byte{9, 8, 7, 6}
+			}
+			mismatchedLease, err := desktopapi.Connect(ctx, socket, encodeHostProfile(t, nextProfile), func(e error) { t.Error(e) })
+			if mismatchedLease != nil {
+				_, _ = mismatchedLease.Close(ctx)
+				t.Fatal("mismatched build unexpectedly connected without rejection")
+			}
+			switch {
+			case tc.wantRetired:
+				if !errors.Is(err, desktopapi.ErrRetired) {
+					t.Fatalf("expected ErrRetired, got %v", err)
+				}
+			case tc.wantIncomp:
+				if !errors.Is(err, desktopapi.ErrIncompatible) {
+					t.Fatalf("expected ErrIncompatible, got %v", err)
+				}
+			case tc.wantBusy:
+				if err == nil || !strings.Contains(err.Error(), "后台仍有任务或分享") {
+					t.Fatalf("expected active-work protection error, got %v", err)
+				}
+				// Reattaching with the original matching build still recovers the session and starts schedulers only once.
+				reattached, rErr := desktopapi.Connect(ctx, socket, encodeHostProfile(t, base), func(e error) { t.Error(e) })
+				if rErr != nil {
+					t.Fatalf("original build failed to reattach after busy refusal: %v", rErr)
+				}
+				if inv, iErr := reattached.Client.Invitations.Current(ctx); iErr != nil || inv.ID == "" {
+					t.Fatalf("active share lost after mismatched refusal: %+v err=%v", inv, iErr)
+				}
+				if startCalls.Load() != 1 {
+					t.Fatalf("background schedulers started %d times, want 1", startCalls.Load())
+				}
+				_, _ = reattached.Close(ctx)
+			}
+		})
+	}
+}
