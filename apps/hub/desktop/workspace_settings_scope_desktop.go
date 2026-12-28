@@ -11,6 +11,7 @@ import (
 
 type workspaceSettingsScopeState struct {
 	destination, query, loadedQuery string
+	newAutomation                   bool
 	page                            hub.SessionPage
 	cursor                          hub.SessionCursor
 	back                            []hub.SessionCursor
@@ -46,7 +47,10 @@ func (p *NativePage) openWorkspaceSessionChooser(destination string) {
 		p.settingsScope.cancel()
 	}
 	epoch := p.settingsScope.epoch + 1
-	p.settingsScope = workspaceSettingsScopeState{destination: destination, epoch: epoch}
+	// A new schedule starts with the general task chooser. An existing
+	// schedule uses the exact-owner chooser below. Keep that intent even
+	// when the user searches or pages through the task list.
+	p.settingsScope = workspaceSettingsScopeState{destination: destination, epoch: epoch, newAutomation: destination == "automation"}
 	p.setPane(workspaceScopePane(destination))
 	p.loadWorkspaceScopeSessions(hub.SessionCursor{})
 }

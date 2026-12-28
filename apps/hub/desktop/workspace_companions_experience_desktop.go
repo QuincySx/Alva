@@ -14,19 +14,21 @@ import (
 )
 
 type workspaceCompanionExperienceState struct {
-	open         bool
-	scope        hub.CompanionExperienceScope
-	companionID  string
-	companionName string
-	loaded       bool
-	busy         bool
-	items        []hub.CompanionExperienceItem
-	problem      string
-	adding       bool
-	kind         hub.CompanionExperienceKind
-	title        string
-	content      string
-	groupAllowed bool
+	open           bool
+	scope          hub.CompanionExperienceScope
+	companionID    string
+	companionName  string
+	loaded         bool
+	busy           bool
+	items          []hub.CompanionExperienceItem
+	problem        string
+	adding         bool
+	kind           hub.CompanionExperienceKind
+	title          string
+	content        string
+	groupAllowed   bool
+	deleteID       string
+	deleteRevision uint64
 	// Group shared-spec mounting cache.
 	sharedGroupID string
 	sharedSpecs   []hub.CompanionExperienceItem
@@ -34,7 +36,10 @@ type workspaceCompanionExperienceState struct {
 }
 
 func (p *NativePage) companionExperienceService() bool {
-	return p != nil && p.Service != nil && p.Service.CompanionExperienceEnabled()
+	if p == nil || p.api().Operations == nil {
+		return false
+	}
+	return p.api().Operations.CompanionExperienceEnabled()
 }
 
 func (p *NativePage) openWorkspaceCompanionExperience(profile hub.CompanionProfile) {
@@ -45,6 +50,7 @@ func (p *NativePage) openWorkspaceCompanionExperience(profile hub.CompanionProfi
 	e.companionID = profile.ID
 	e.companionName = profile.Name
 	e.adding = false
+	e.deleteID, e.deleteRevision = "", 0
 	e.problem = ""
 	e.kind = hub.CompanionKindExperience
 	e.groupAllowed = false
@@ -63,6 +69,7 @@ func (p *NativePage) openWorkspaceSharedSpecs() {
 	e.companionID = ""
 	e.companionName = "公共规范"
 	e.adding = false
+	e.deleteID, e.deleteRevision = "", 0
 	e.problem = ""
 	e.kind = hub.CompanionKindSpec
 	e.groupAllowed = false
@@ -81,7 +88,7 @@ func (p *NativePage) reloadWorkspaceCompanionExperience() {
 	e.busy = true
 	e.problem = ""
 	go func() {
-		items, err := p.Service.ListCompanionExperience(p.ctx, hub.LocalCompanionOwner, scope, compID, false)
+		items, err := p.api().Operations.ListCompanionExperience(p.ctx, hub.LocalCompanionOwner, scope, compID, false)
 		p.dispatch(func() {
 			e.busy = false
 			e.loaded = true
@@ -106,10 +113,10 @@ func (p *NativePage) reloadGroupSharedSpecs(groupID string) {
 		return
 	}
 	go func() {
-		specs, err := p.Service.ListCompanionExperience(p.ctx, hub.LocalCompanionOwner, hub.CompanionScopeShared, "", false)
+		specs, err := p.api().Operations.ListCompanionExperience(p.ctx, hub.LocalCompanionOwner, hub.CompanionScopeShared, "", false)
 		var linked []string
 		if err == nil {
-			linked, err = p.Service.ListGroupSharedSpecIDs(p.ctx, hub.LocalCompanionOwner, groupID)
+			linked, err = p.api().Operations.ListGroupSharedSpecIDs(p.ctx, hub.LocalCompanionOwner, groupID)
 		}
 		p.dispatch(func() {
 			if err != nil {
@@ -136,7 +143,7 @@ func (p *NativePage) toggleGroupSharedSpec(groupID, itemID string, linked bool) 
 	}
 	e := &p.companions.experience
 	go func() {
-		err := p.Service.SetGroupSharedSpecLinked(p.ctx, hub.LocalCompanionOwner, groupID, itemID, linked)
+		err := p.api().Operations.SetGroupSharedSpecLinked(p.ctx, hub.LocalCompanionOwner, groupID, itemID, linked)
 		p.dispatch(func() {
 			if err != nil {
 				p.companions.knowledge.problem = err.Error()
@@ -188,7 +195,7 @@ func (p *NativePage) saveNewCompanionExperience(confirmNow bool) {
 	e.busy = true
 	e.problem = ""
 	go func() {
-		_, err := p.Service.SaveCompanionExperience(p.ctx, item)
+		_, err := p.api().Operations.SaveCompanionExperience(p.ctx, item)
 		p.dispatch(func() {
 			e.busy = false
 			if err != nil {
@@ -211,7 +218,7 @@ func (p *NativePage) updateCompanionExperienceStatus(item hub.CompanionExperienc
 	}
 	e.busy = true
 	go func() {
-		_, err := p.Service.SetCompanionExperienceStatus(p.ctx, hub.LocalCompanionOwner, item.ID, item.Revision, next)
+		_, err := p.api().Operations.SetCompanionExperienceStatus(p.ctx, hub.LocalCompanionOwner, item.ID, item.Revision, next)
 		p.dispatch(func() {
 			e.busy = false
 			if err != nil {
@@ -230,7 +237,7 @@ func (p *NativePage) toggleCompanionExperienceGroupAllowed(item hub.CompanionExp
 	}
 	e.busy = true
 	go func() {
-		_, err := p.Service.SetCompanionExperienceGroupAllowed(p.ctx, hub.LocalCompanionOwner, item.ID, item.Revision, !item.GroupAllowed)
+		_, err := p.api().Operations.SetCompanionExperienceGroupAllowed(p.ctx, hub.LocalCompanionOwner, item.ID, item.Revision, !item.GroupAllowed)
 		p.dispatch(func() {
 			e.busy = false
 			if err != nil {
@@ -249,7 +256,7 @@ func (p *NativePage) deleteCompanionExperienceItem(item hub.CompanionExperienceI
 	}
 	e.busy = true
 	go func() {
-		err := p.Service.DeleteCompanionExperience(p.ctx, hub.LocalCompanionOwner, item.ID, item.Revision)
+		err := p.api().Operations.DeleteCompanionExperience(p.ctx, hub.LocalCompanionOwner, item.ID, item.Revision)
 		p.dispatch(func() {
 			e.busy = false
 			if err != nil {
@@ -264,7 +271,6 @@ func (p *NativePage) deleteCompanionExperienceItem(item hub.CompanionExperienceI
 func (p *NativePage) buildWorkspaceCompanionExperience(c *ui.Context) {
 	e := &p.companions.experience
 	t := c.Theme()
-	pl := theme.Of(c)
 	isShared := e.scope == hub.CompanionScopeShared
 	divider := t.Border.Alpha(.55)
 	title := e.companionName + " · 经验与总结"
@@ -276,35 +282,31 @@ func (p *NativePage) buildWorkspaceCompanionExperience(c *ui.Context) {
 		addTip = "仅存跨项目非敏感流程规范；证书私钥与密钥请勿写入"
 	}
 
-	ui.Row(c.Key("exp-header")).FillWidth().Height(52).Padding(0, theme.Space6).Gap(theme.Space3).AlignItems(ui.Center).
-		DrawOver(func(pt *ui.Painter, r ui.Rect) {
-			pt.Fill(ui.Rect{X: r.X, Y: r.Y + r.H - 1, W: r.W, H: 1}, divider, 0)
-		}).Children(func() {
-		if !isShared {
-			kit.IconButton(c, kiticon.ChevronLeft, "Back to companion", kit.IconButtonProps{
-				Key:     "exp-back",
-				Tooltip: "返回",
-				OnClick: func() { e.open = false },
-			})
+	addItem := func() {
+		workspaceControlAction(c, "exp-add", addLabel, "plus", "primary", false, func() {
+			e.adding = true
+			e.deleteID, e.deleteRevision = "", 0
+			e.problem = ""
+		}, e.busy || !p.companionExperienceService()).Tooltip(addTip).Label(addLabel).AlignSelf(ui.Center)
+	}
+	if e.adding {
+		title = addLabel
+	}
+	ui.Row(c.Key("exp-header")).FillWidth().Height(workspaceBotHeaderHeight).Padding(0, theme.Space6).Gap(theme.Space2).AlignItems(ui.Center).Children(func() {
+		if !isShared && !e.adding {
+			kit.IconButton(c, kiticon.ChevronLeft, "Back to companion", kit.IconButtonProps{Key: "exp-back", Tooltip: "返回", OnClick: func() { e.open = false }}).AlignSelf(ui.Center)
 		}
-		kit.Text(c, title, kit.TextProps{Role: kit.RoleSubtitle, Strong: true, SingleLine: true, Key: "title"}).Grow(1).MinWidth(0)
-		kit.Button(c, addLabel, kit.ButtonProps{
-			Key:      "exp-add",
-			Kind:     kit.Primary,
-			Icon:     kiticon.Plus,
-			Tooltip:  addTip,
-			Disabled: e.busy || !p.companionExperienceService(),
-			OnClick: func() {
-				e.adding = true
-				e.problem = ""
-			},
-		})
-		workspaceIconAction(c, "exp-refresh", "刷新", "refresh-cw").
-			Tooltip("刷新").Disabled(e.busy).OnClick(p.reloadWorkspaceCompanionExperience)
+		kit.Text(c, title, kit.TextProps{Role: kit.RoleHeading, Strong: true, SingleLine: true, Key: "title"}).Grow(1).MinWidth(0)
+		if !e.adding {
+			workspaceIconAction(c, "exp-refresh", "刷新", "refresh-cw").Tooltip("刷新").Disabled(e.busy).OnClick(p.reloadWorkspaceCompanionExperience)
+			if len(e.items) > 0 {
+				addItem()
+			}
+		}
 	})
 
 	ui.Scroll(c.Key("exp-scroll")).Grow(1).FillWidth().MinHeight(0).Children(func() {
-		ui.Column(c.Key("exp-viewport")).FillWidth().AlignItems(ui.Center).Padding(theme.Space6).Children(func() {
+		ui.Column(c.Key("exp-viewport")).FillWidth().AlignItems(ui.Center).Padding(theme.Space2, theme.Space6, theme.Space6).Children(func() {
 			ui.Column(c.Key("exp-body")).FillWidth().MaxWidth(680).Gap(theme.Space4).Children(func() {
 				if e.problem != "" {
 					kit.Text(c, e.problem, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneDanger, Key: "exp-problem"}).Role(ui.RoleStatus)
@@ -314,14 +316,13 @@ func (p *NativePage) buildWorkspaceCompanionExperience(c *ui.Context) {
 					return
 				}
 				if e.adding {
-					ui.Column(c.Key("exp-form")).FillWidth().Padding(theme.Space4).Gap(theme.Space3).
-						Radius(theme.RadiusCard).Background(theme.UI(pl.Subtle)).Border(1, theme.UI(pl.Border)).Children(func() {
+					ui.Column(c.Key("exp-form")).FillWidth().AlignSelf(ui.Center).MaxWidth(560).Gap(theme.Space6).Children(func() {
 						if !isShared {
 							kindLabel := "工作经验"
 							if e.kind == hub.CompanionKindSummary {
 								kindLabel = "工作总结"
 							}
-							workspaceControlSelect(c, "exp-kind", &kindLabel, []string{"工作经验", "工作总结"}).
+							workspaceControlSelect(c, "exp-kind", &kindLabel, []string{"工作经验", "工作总结"}).FillWidth().Disabled(e.busy).
 								Label("Experience kind").OnChange(func() {
 								if kindLabel == "工作总结" {
 									e.kind = hub.CompanionKindSummary
@@ -330,33 +331,40 @@ func (p *NativePage) buildWorkspaceCompanionExperience(c *ui.Context) {
 								}
 							})
 						}
-						workspaceControlInput(c, "exp-title", &e.title).Placeholder("标题").FillWidth().Disabled(e.busy)
-						workspaceControlTextArea(c, "exp-content", &e.content).Placeholder("内容").Height(96).FillWidth().Disabled(e.busy)
+						kit.Field(c, kit.FieldProps{Key: "exp-title-field", Title: "标题"}, func() {
+							workspaceControlInput(c, "exp-title", &e.title).Label("Experience title").FillWidth().Disabled(e.busy)
+						})
+						kit.Field(c, kit.FieldProps{Key: "exp-content-field", Title: "内容", Hint: addTip}, func() {
+							workspaceControlTextArea(c, "exp-content", &e.content).Label("Experience content").Height(148).FillWidth().Disabled(e.busy)
+						})
 						if !isShared {
 							workspaceControlCheckbox(c, "exp-group-allowed", &e.groupAllowed, "可带入项目群聊（仅通用方法论）").
 								Disabled(e.busy)
 						}
-						ui.Row(c.Key("exp-form-actions")).FillWidth().Gap(theme.Space2).Justify(ui.End).Children(func() {
+						ui.Row(c.Key("exp-form-actions")).FillWidth().Wrap().Gap(theme.Space2).Justify(ui.End).Children(func() {
 							kit.Button(c, "取消", kit.ButtonProps{Key: "cancel", Kind: kit.Ghost, Disabled: e.busy, OnClick: func() { e.adding = false }})
 							kit.Button(c, "存为草稿", kit.ButtonProps{Key: "draft", Kind: kit.Secondary, Disabled: e.busy, OnClick: func() { p.saveNewCompanionExperience(false) }})
 							kit.Button(c, "保存并确认", kit.ButtonProps{Key: "confirm", Kind: kit.Primary, Disabled: e.busy, OnClick: func() { p.saveNewCompanionExperience(true) }})
 						})
 					})
+					return
 				}
-				if len(e.items) == 0 && !e.adding {
-					ui.Row(c.Key("exp-empty")).FillWidth().MinHeight(72).AlignItems(ui.Center).Children(func() {
-						empty := "暂无个人经验或工作总结"
-						if isShared {
-							empty = "暂无公共规范"
-						}
-						kit.Text(c, empty, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, Key: "text"})
-					})
+				if len(e.items) == 0 {
+					if e.busy {
+						p.workspaceLoadingIcon(c, 16, t.TextMuted)
+						return
+					}
+					empty := "暂无个人经验或工作总结"
+					if isShared {
+						empty = "暂无公共规范"
+					}
+					kit.EmptyState(c, kit.EmptyStateProps{Key: "exp-empty", Icon: kiticon.Book, Title: empty, Action: addItem})
 					return
 				}
 				for i, item := range e.items {
 					item := item
 					if i > 0 {
-						ui.Box(c.Key("exp-div-"+item.ID)).FillWidth().Height(1).Background(divider)
+						ui.Box(c.Key("exp-div-" + item.ID)).FillWidth().Height(1).Background(divider)
 					}
 					statusLabel, statusTone := "草稿", kit.BadgeWarning
 					if item.Status == hub.CompanionExpConfirmed {
@@ -366,23 +374,26 @@ func (p *NativePage) buildWorkspaceCompanionExperience(c *ui.Context) {
 					}
 					ui.Column(c.Key("exp-item:"+item.ID)).FillWidth().Padding(theme.Space3, 0).Gap(theme.Space2).Children(func() {
 						ui.Row(c.Key("top")).FillWidth().Gap(theme.Space2).AlignItems(ui.Center).Children(func() {
+							kit.Text(c, item.Title, kit.TextProps{Role: kit.RoleSubtitle, Strong: true, Key: "title"}).Grow(1).MinWidth(0)
 							kit.Badge(c, statusLabel, kit.BadgeProps{Tone: statusTone, Key: "status"})
-							if !isShared {
-								kindText := "经验"
-								if item.Kind == hub.CompanionKindSummary {
-									kindText = "总结"
-								}
-								kit.Badge(c, kindText, kit.BadgeProps{Tone: kit.BadgeNeutral, Key: "kind"})
-								scopeText, scopeTone := "仅限私聊", kit.BadgeNeutral
-								if item.GroupAllowed {
-									scopeText, scopeTone = "可带入群", kit.BadgeAccent
-								}
-								kit.Badge(c, scopeText, kit.BadgeProps{Tone: scopeTone, Key: "scope"})
-							}
-							kit.Text(c, item.Title, kit.TextProps{Role: kit.RoleBody, Strong: true, SingleLine: true, Key: "title"}).Grow(1).MinWidth(0)
 						})
+						if !isShared {
+							kind, scope := "工作经验", "仅限私聊"
+							if item.Kind == hub.CompanionKindSummary {
+								kind = "工作总结"
+							}
+							if item.GroupAllowed {
+								scope = "可带入群"
+							}
+							kit.Text(c, kind+" · "+scope, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary})
+						}
 						ui.Text(c, item.Content).FontSize(workspaceFontBody).LineHeight(1.5).TextColor(t.TextMuted).Wrap()
-						ui.Row(c.Key("actions")).FillWidth().Gap(theme.Space2).Justify(ui.End).Children(func() {
+						ui.Row(c.Key("actions")).FillWidth().Wrap().Gap(theme.Space2).AlignItems(ui.Center).Children(func() {
+							if e.deleteID == item.ID && e.deleteRevision == item.Revision {
+								workspaceControlButton(c, "cancel-delete", "取消", "ghost", e.busy).OnClick(func() { e.deleteID, e.deleteRevision = "", 0 })
+								workspaceControlButton(c, "confirm-delete", "确认删除", "danger", e.busy).OnClick(func() { p.deleteCompanionExperienceItem(item) })
+								return
+							}
 							if item.Status == hub.CompanionExpDraft {
 								kit.Button(c, "确认生效", kit.ButtonProps{Key: "confirm", Kind: kit.Secondary, Disabled: e.busy, OnClick: func() {
 									p.updateCompanionExperienceStatus(item, hub.CompanionExpConfirmed)
@@ -400,9 +411,8 @@ func (p *NativePage) buildWorkspaceCompanionExperience(c *ui.Context) {
 							kit.Button(c, "归档", kit.ButtonProps{Key: "archive", Kind: kit.Ghost, Disabled: e.busy, OnClick: func() {
 								p.updateCompanionExperienceStatus(item, hub.CompanionExpArchived)
 							}})
-							kit.Button(c, "删除", kit.ButtonProps{Key: "delete", Kind: kit.Danger, Disabled: e.busy, OnClick: func() {
-								p.deleteCompanionExperienceItem(item)
-							}})
+							ui.Spacer(c)
+							kit.IconButton(c, kiticon.Trash, "Review delete "+item.Title, kit.IconButtonProps{Key: "delete", Tooltip: "删除…", Disabled: e.busy, OnClick: func() { e.deleteID, e.deleteRevision = item.ID, item.Revision }})
 						})
 					})
 				}
@@ -423,14 +433,12 @@ func (p *NativePage) buildGroupSharedSpecsMount(c *ui.Context, groupID string) {
 	if len(e.sharedSpecs) == 0 {
 		return
 	}
-	pl := theme.Of(c)
-	ui.Column(c.Key("group-shared-specs")).FillWidth().Padding(theme.Space3).Gap(theme.Space2).
-		Radius(theme.RadiusCtrl).Background(theme.UI(pl.Subtle)).Border(1, theme.UI(pl.Border)).Children(func() {
+	ui.Column(c.Key("group-shared-specs")).FillWidth().Gap(theme.Space2).Children(func() {
 		kit.Text(c, fmt.Sprintf("挂载的公共规范（%d）", len(e.linkedIDs)), kit.TextProps{Role: kit.RoleCaption, Strong: true, Key: "title"})
 		for _, spec := range e.sharedSpecs {
 			spec := spec
 			checked := e.linkedIDs[spec.ID]
-			workspaceControlCheckbox(c, "mount-spec-"+spec.ID, &checked, spec.Title).
+			workspaceControlCheckbox(c, "mount-spec-"+spec.ID, &checked, spec.Title).Disabled(p.companions.group.Deleted || p.workspaceCompanionGroupRunning()).
 				OnChange(func() {
 					p.toggleGroupSharedSpec(groupID, spec.ID, checked)
 				})

@@ -17,6 +17,8 @@ import (
 	view "github.com/QuincySx/Alva/apps/ui/chat"
 	"github.com/QuincySx/Alva/apps/ui/kit"
 	"github.com/QuincySx/Alva/apps/ui/kit/icon"
+	"github.com/QuincySx/Alva/apps/ui/kit/theme"
+	"github.com/QuincySx/Alva/integration/engine"
 )
 
 func (p *NativePage) bindWorkspaceTeamPanel() workspacePanel {
@@ -59,6 +61,7 @@ func (p *NativePage) openTeam() {
 	}
 	p.setPane("team")
 	p.teamLead = lead
+	p.teamAdding = false
 	p.teamWorker = ""
 	p.taskPage = hub.WorkerTaskPage{}
 	p.taskBack = nil
@@ -185,6 +188,9 @@ func (p *NativePage) teamAction(action, id string) {
 				return
 			}
 			p.problem = ""
+			if action == "add" {
+				p.teamAdding, p.workerName = false, ""
+			}
 			if action == "enqueue" {
 				p.workerDraft = ""
 				p.editTaskID = ""
@@ -282,114 +288,225 @@ func excerpt(text string, limit int) string {
 	}
 	return text + "…"
 }
+
 func (p *NativePage) buildTeam(c *ui.Context) {
 	defer p.buildEndTeamDialog(c)
-	ui.Scroll(c).Grow(1).MinHeight(0).Gap(6).Children(func() {
-		ui.Text(c, "Collaboration · durable Lead / Workers").Bold()
-		foreignTeam := p.team.Team.ID != "" && p.team.Team.LeadSessionID != p.teamLead
-		ui.Row(c).Gap(6).Children(func() {
-			ui.Button(c, "Refresh Team").Disabled(p.paneBusy).OnClick(p.loadTeam)
-			if foreignTeam {
-				return
-			}
-			if p.team.Team.ID == "" || p.team.Team.Status != "active" {
-				ui.Button(c, "Create Team on this Lead").Disabled(p.paneBusy).OnClick(func() { p.teamAction("create", "") })
-			}
-			if p.team.Team.ID != "" {
-				ui.Button(c, "Focus Lead").OnClick(func() { p.selectSession(p.teamLead) })
-				if p.team.Team.Status == "active" && p.selected == p.teamLead {
-					ui.Spacer(c)
-					kit.Button(c, "结束团队…", kit.ButtonProps{Key: "review-end-team", Kind: kit.Ghost, Disabled: p.paneBusy, OnClick: func() {
-						p.endTeamReview = p.team.Team.ID
+	team := p.team.Team
+	foreign := team.ID != "" && team.LeadSessionID != p.teamLead
+	active := team.ID != "" && team.Status == "active"
+	adding := active && (p.teamAdding || len(p.team.Workers) == 0)
+	ui.Scroll(c.Key("team-scroll")).Grow(1).MinHeight(0).FillWidth().Children(func() {
+		ui.Column(c.Key("team-viewport")).FillWidth().AlignItems(ui.Center).Padding(theme.Space4, theme.Space6, theme.Space8).Children(func() {
+			ui.Column(c.Key("team-body")).FillWidth().MaxWidth(640).Gap(theme.Space6).Children(func() {
+				ui.Row(c.Key("team-header")).FillWidth().AlignItems(ui.Center).Gap(theme.Space2).Wrap().Children(func() {
+					title := "团队协作"
+					if adding {
+						title = "添加成员"
+					}
+					kit.Text(c, title, kit.TextProps{Role: kit.RoleHeading, Strong: true}).Grow(1).MinWidth(0).Tooltip(team.ID)
+					workspaceIconAction(c, "team-refresh", "Refresh Team", "refresh-cw").Tooltip("刷新").Disabled(p.paneBusy).OnClick(p.loadTeam)
+					if foreign || team.ID == "" {
+						return
+					}
+					workspaceControlButton(c, "team-lead", "主会话", "ghost", p.paneBusy).Label("Focus Lead").OnClick(func() { p.selectSession(p.teamLead) })
+					if active && p.selected == p.teamLead {
+						kit.Button(c, "结束团队…", kit.ButtonProps{Key: "review-end-team", Kind: kit.Ghost, Disabled: p.paneBusy, OnClick: func() { p.endTeamReview = team.ID }})
+					}
+					if active && !adding {
+						workspaceControlAction(c, "team-add", "添加成员", "plus", "secondary", false, func() { p.teamAdding = true }, p.paneBusy).Label("Add team member")
+					}
+				})
+				if foreign {
+					return
+				}
+				if team.ID == "" {
+					if p.paneBusy {
+						p.workspaceLoadingIcon(c, 16, c.Theme().TextMuted)
+						return
+					}
+					kit.EmptyState(c, kit.EmptyStateProps{Key: "team-empty", Icon: icon.Users, Title: "当前任务还没有团队", Action: func() {
+						workspaceControlButton(c, "team-create", "创建团队", "primary", p.paneBusy).Label("Create Team on this Lead").AlignSelf(ui.Center).OnClick(func() { p.teamAction("create", "") })
 					}})
+					return
 				}
-			}
+				if !active {
+					ui.Row(c.Key("team-ended")).FillWidth().AlignItems(ui.Center).Children(func() {
+						kit.Text(c, "团队已结束", kit.TextProps{Tone: kit.ToneSecondary}).Grow(1)
+						workspaceControlButton(c, "team-create", "创建新团队", "primary", p.paneBusy).Label("Create Team on this Lead").AlignSelf(ui.Center).OnClick(func() { p.teamAction("create", "") })
+					})
+				}
+				if adding {
+					p.buildWorkerEditor(c)
+					return
+				}
+				p.buildTeamRoster(c)
+				for _, w := range p.team.Workers {
+					if w.ID == p.teamWorker {
+						p.buildTeamWorker(c, w)
+						return
+					}
+				}
+			})
 		})
-		if foreignTeam || p.team.Team.ID == "" {
-			return
+	})
+}
+
+func (p *NativePage) buildWorkerEditor(c *ui.Context) {
+	ui.Column(c.Key("worker-identity")).Gap(theme.Space2).FillWidth().Children(func() {
+		kit.Text(c, "成员名称", kit.TextProps{Tone: kit.ToneSecondary})
+		workspaceControlInput(c, "worker-name", &p.workerName).Label("New Worker name").FillWidth().Disabled(p.paneBusy)
+	})
+	hasTarget := p.workerTarget >= 0 && p.workerTarget < len(p.targets)
+	ui.Column(c.Key("worker-target")).FillWidth().Gap(theme.Space2).Children(func() {
+		kit.Text(c, "模型与账号", kit.TextProps{Tone: kit.ToneSecondary})
+		options := make([]kit.Option[int], len(p.targets))
+		for i, t := range p.targets {
+			options[i] = kit.Option[int]{Value: i, Label: workspaceTargetLabel(t) + " · " + t.EngineID, Description: t.ProviderID + " · " + t.AccountSource + " · " + t.BillingRoute}
 		}
-		ui.Text(c, p.team.Team.ID+" · "+p.team.Team.Status).FontSize(11)
-		ui.TextInput(c.Key("worker-name"), &p.workerName).Label("New Worker name")
-		ui.Row(c).Gap(4).Children(func() {
-			for i, target := range p.targets {
-				i, target := i, target
-				label := "Worker route: " + target.EngineID
-				if p.workerTarget == i {
-					label = "Selected " + target.EngineID
-				}
-				ui.Button(c.Key(fmt.Sprint(i)), label).OnClick(func() { p.workerTarget = i })
-			}
-		})
-		if p.workerTarget < len(p.targets) {
+		kit.Select(c, &p.workerTarget, options, kit.SelectProps{Key: "worker-route", Label: "Worker route", Placeholder: "请选择模型", Disabled: p.paneBusy || len(options) == 0, PopupMaxHeight: 320}).FillWidth()
+		if hasTarget {
 			route := p.targets[p.workerTarget]
-			ui.Text(c, "Adding confirms this actual account/billing route: "+route.ModelID+" · "+route.AccountSource+" · "+route.BillingRoute).FontSize(11)
+			kit.Text(c, "服务商  "+route.ProviderID+"     账号  "+route.AccountSource+"     计费  "+route.BillingRoute, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary}).Wrap().FillWidth()
 		}
-		ui.Row(c).Gap(6).Children(func() {
-			ui.Button(c, "Approve route and add Worker").Disabled(p.paneBusy || strings.TrimSpace(p.workerName) == "" || p.team.Team.Status != "active").OnClick(func() { p.teamAction("add", "") })
+	})
+	ui.Row(c.Key("add-worker-actions")).FillWidth().Wrap().Justify(ui.End).Gap(theme.Space2).Children(func() {
+		if len(p.team.Workers) > 0 {
+			workspaceControlButton(c, "cancel-add-worker", "取消", "ghost", p.paneBusy).Label("Cancel adding worker").OnClick(func() { p.teamAdding = false })
+		}
+		workspaceControlButton(c, "add-worker", "确认账号与计费并添加", "primary", p.paneBusy || !hasTarget || strings.TrimSpace(p.workerName) == "" || p.team.Team.Status != "active").Label("Approve route and add Worker").OnClick(func() { p.teamAction("add", "") })
+	})
+}
+
+func (p *NativePage) buildTeamRoster(c *ui.Context) {
+	if len(p.team.Workers) == 0 {
+		return
+	}
+	p.workerList.Key = func(i int) any { return p.team.Workers[i].ID }
+	p.workerList.Label = func(i int) string { return p.team.Workers[i].Name }
+	ui.List(c.Key("team-workers"), &p.workerList, len(p.team.Workers)).Label("Team members").FillWidth().Gap(0).Height(float32(40 * min(4, len(p.team.Workers)))).Shrink(0).Rows(func(row ui.ListRow) {
+		w := p.team.Workers[row.Index]
+		selected := w.ID == p.teamWorker
+		b := ui.ButtonBase(row.Context.Key(w.ID)).Label(w.Name+" · "+string(w.Lifecycle)).FillWidth().Height(40).AlignItems(ui.Center).Padding(0, theme.Space3).Gap(theme.Space2).Radius(theme.RadiusCtrl).Disabled(p.paneBusy).OnClick(func() { p.taskBack = nil; p.editTaskID = ""; p.loadWorkerTasks(w.ID, 0) })
+		if selected {
+			b.Background(workspacePalette(c).selection)
+		} else if b.Hovered() {
+			b.Background(c.Theme().SurfaceHover)
+		}
+		b.Children(func() {
+			kit.Icon(row.Context, icon.Users, kit.IconProps{Small: true, Tone: kit.ToneSecondary, Key: "icon"})
+			kit.Text(row.Context, w.Name, kit.TextProps{Strong: selected, SingleLine: true, Key: "name"}).Grow(1).MinWidth(0)
+			state := "可用"
+			if w.Lifecycle == hub.WorkerArchived {
+				state = "已归档"
+			} else if w.Lifecycle == hub.WorkerHibernated {
+				state = "休眠"
+			}
+			kit.Text(row.Context, state, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, Key: "state"})
+			kit.Icon(row.Context, icon.ChevronRight, kit.IconProps{Small: true, Tone: kit.ToneSecondary, Key: "chevron"})
 		})
-		p.workerList.Key = func(i int) any { return p.team.Workers[i].ID }
-		ui.List(c, &p.workerList, len(p.team.Workers), func(i int) {
-			w := p.team.Workers[i]
-			ui.Button(c.Key(w.ID), w.Name+" · "+string(w.Lifecycle)).Disabled(p.paneBusy).OnClick(func() { p.taskBack = nil; p.editTaskID = ""; p.loadWorkerTasks(w.ID, 0) })
-		}).Height(110).Shrink(0)
-		if p.teamWorker == "" {
+	})
+}
+
+func (p *NativePage) buildTeamWorker(c *ui.Context, selected hub.Worker) {
+	status := p.api().Teams().Status(selected.ID)
+	ui.Column(c.Key("worker-" + selected.ID)).FillWidth().Gap(theme.Space2).Children(func() {
+		ui.Row(c.Key("worker-heading")).FillWidth().Gap(theme.Space2).AlignItems(ui.Center).Children(func() {
+			kit.Text(c, selected.Name, kit.TextProps{Role: kit.RoleSubtitle, Strong: true, SingleLine: true}).MinWidth(0)
+			if status.Active {
+				kit.Badge(c, "执行中", kit.BadgeProps{Tone: kit.BadgeAccent})
+			}
+			ui.Spacer(c)
+			workspaceControlButton(c, "worker-history", "成员会话", "ghost").Label("Focus Worker history").OnClick(func() { p.selectSession(selected.SessionID) })
+		})
+		if status.Error != "" {
+			kit.Text(c, status.Error, kit.TextProps{Tone: kit.ToneDanger}).Role(ui.RoleStatus).Wrap()
+		}
+		ui.Row(c.Key("worker-actions")).FillWidth().Wrap().Gap(theme.Space2).AlignItems(ui.Center).Children(func() {
+			action := func(op, label, text, kind string) ui.Element {
+				return workspaceControlButton(c, "worker-"+op, text, kind, p.paneBusy).Label(label).OnClick(func() { p.teamAction(op, "") })
+			}
+			if selected.Lifecycle == hub.WorkerActive {
+				action("resume", "Resume queued tasks", "继续队列", "secondary").Tooltip("按顺序执行已排队的任务")
+			}
+			action("stop", "Stop Worker and pump", "停止执行", "ghost").Tooltip("停止当前执行及后续调度，保留队列")
+			if selected.Lifecycle == hub.WorkerActive {
+				action("hibernated", "Hibernate idle", "休眠", "ghost").Tooltip("休眠空闲成员")
+			} else {
+				action("active", "Restore Worker", "恢复成员", "secondary")
+			}
+			if selected.Lifecycle != hub.WorkerArchived {
+				action("archived", "Archive idle", "归档", "ghost").Tooltip("归档空闲成员")
+			}
+		})
+	})
+	p.buildWorkerQueueEditor(c)
+	p.buildWorkerQueue(c)
+	ui.Column(c.Key("worker-worktree")).FillWidth().Gap(theme.Space3).Children(func() { p.buildWorkerWorktree(c, selected) })
+}
+
+func (p *NativePage) buildWorkerQueueEditor(c *ui.Context) {
+	ui.Column(c.Key("worker-task-editor")).FillWidth().Gap(theme.Space3).Children(func() {
+		heading, label, save := "分配任务", "Queue task only", "加入队列"
+		if p.editTaskID != "" {
+			heading, label, save = "编辑任务", "Save queued edit", "保存修改"
+		}
+		kit.Text(c, heading, kit.TextProps{Role: kit.RoleSubtitle, Strong: true})
+		workspaceControlTextArea(c, "worker-task", &p.workerDraft).Label("Worker task / queued edit (16 KiB)").Height(88).FillWidth().Disabled(p.paneBusy)
+		if p.editTaskID != "" && len(p.editClaims) > 1 {
+			kit.Text(c, fmt.Sprintf("编辑第 1 项资源，共 %d 项", len(p.editClaims)), kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary})
+		}
+		ui.Row(c.Key("worker-resource-row")).FillWidth().Wrap().Gap(theme.Space3).AlignItems(ui.Center).Children(func() {
+			workspaceControlInput(c, "worker-path", &p.workerPath).Label("Declared workspace-relative resource (blank = whole workspace)").Placeholder("相对路径，留空为整个工作区").MinWidth(150).Grow(1).Disabled(p.paneBusy)
+			kit.RadioGroup(c, "资源声明", true, func() {
+				kit.Radio(c, &p.workerReadOnly, false, "写入", kit.RadioProps{Key: "write", Disabled: p.paneBusy}).Label("Writer claim (default)").Tooltip("声明写入用于任务调度，仍需操作授权")
+				kit.Radio(c, &p.workerReadOnly, true, "读取", kit.RadioProps{Key: "read", Disabled: p.paneBusy}).Label("Reader claim").Tooltip("声明读取用于任务调度，仍需操作授权")
+			}).Gap(theme.Space3)
+		})
+		workspaceControlButton(c, "worker-enqueue", save, "primary", p.paneBusy || strings.TrimSpace(p.workerDraft) == "" || len(p.workerDraft) > 16<<10).Label(label).AlignSelf(ui.End).OnClick(func() { p.teamAction("enqueue", "") })
+	})
+}
+
+func (p *NativePage) buildWorkerQueue(c *ui.Context) {
+	ui.Column(c.Key("worker-queue")).FillWidth().Gap(theme.Space3).Children(func() {
+		ui.Row(c.Key("worker-pagination")).FillWidth().Gap(theme.Space2).AlignItems(ui.Center).Children(func() {
+			kit.Text(c, "任务队列", kit.TextProps{Role: kit.RoleSubtitle, Strong: true}).Grow(1)
+			workspaceIconAction(c, "worker-prev", "Previous tasks", "chevron-left").Tooltip("上一页").Disabled(p.paneBusy || len(p.taskBack) == 0).OnClick(func() {
+				last := len(p.taskBack) - 1
+				cursor := p.taskBack[last]
+				p.taskBack = p.taskBack[:last]
+				p.loadWorkerTasks(p.teamWorker, cursor)
+			})
+			workspaceIconAction(c, "worker-next", "More tasks", "chevron-right").Tooltip("下一页").Disabled(p.paneBusy || !p.taskPage.HasMore).OnClick(func() {
+				p.taskBack = append(p.taskBack, p.taskCursor)
+				p.loadWorkerTasks(p.teamWorker, p.taskPage.Next)
+			})
+			workspaceIconAction(c, "worker-reload", "Refresh task page", "refresh-cw").Tooltip("刷新队列").Disabled(p.paneBusy).OnClick(func() { p.loadWorkerTasks(p.teamWorker, p.taskCursor) })
+		})
+		if len(p.taskPage.Tasks) == 0 {
+			kit.Text(c, "暂无任务", kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary})
 			return
 		}
-		var selected hub.Worker
-		for _, w := range p.team.Workers {
-			if w.ID == p.teamWorker {
-				selected = w
-			}
-		}
-		status := p.api().Teams().Status(p.teamWorker)
-		ui.Text(c, fmt.Sprintf("%s · owner active=%v · %s", selected.Name, status.Active, status.Error)).FontSize(11)
-		p.buildWorkerWorktree(c, selected)
-		ui.Column(c).Gap(4).Children(func() {
-			ui.Button(c, "Focus Worker history").OnClick(func() { p.selectSession(selected.SessionID) })
-			for _, entry := range []struct{ label, action string }{{"Resume queued tasks", "resume"}, {"Stop Worker and pump", "stop"}, {"Hibernate idle", "hibernated"}, {"Archive idle", "archived"}, {"Restore Worker", "active"}} {
-				entry := entry
-				button := ui.Button(c, entry.label).Disabled(p.paneBusy).OnClick(func() { p.teamAction(entry.action, "") })
-				if entry.action == "resume" {
-					button.Tooltip("Queued work survives restart and resumes on request.")
-				}
-			}
-		})
-		ui.TextInput(c.Key("worker-path"), &p.workerPath).Label("Declared workspace-relative resource (blank = whole workspace)")
-		ui.Row(c).Gap(4).Children(func() {
-			writer := ui.Button(c, "Writer claim (default)").Role(ui.RoleRadio).Checked(!p.workerReadOnly).
-				Tooltip("A write claim coordinates queued work. Permissions still apply.").OnClick(func() { p.workerReadOnly = false })
-			reader := ui.Button(c, "Reader claim").Role(ui.RoleRadio).Checked(p.workerReadOnly).
-				Tooltip("A read claim coordinates queued work. Permissions still apply.").OnClick(func() { p.workerReadOnly = true })
-			if p.workerReadOnly {
-				reader.Background(workspacePalette(c).selection)
-			} else {
-				writer.Background(workspacePalette(c).selection)
-			}
-		})
-		ui.TextArea(c.Key("worker-task"), &p.workerDraft).Label("Worker task / queued edit (16 KiB)").Height(70).Disabled(p.paneBusy)
-		if p.editTaskID != "" && len(p.editClaims) > 1 {
-			ui.Text(c, fmt.Sprintf("Editing claim 1 of %d", len(p.editClaims))).FontSize(11)
-		}
-		label := "Queue task only"
-		if p.editTaskID != "" {
-			label = "Save queued edit"
-		}
-		ui.Button(c, label).Disabled(p.paneBusy || strings.TrimSpace(p.workerDraft) == "" || len(p.workerDraft) > 16<<10).OnClick(func() { p.teamAction("enqueue", "") })
 		p.teamList.Key = func(i int) any { return p.taskPage.Tasks[i].ID }
-		ui.List(c, &p.teamList, len(p.taskPage.Tasks), func(i int) {
+		ui.List(c.Key("worker-tasks"), &p.teamList, len(p.taskPage.Tasks), func(i int) {
 			task := p.taskPage.Tasks[i]
-			ui.Column(c).Gap(3).Padding(4).Children(func() {
-				ui.Text(c, task.ID+" · "+string(task.Status)+" · "+excerpt(task.Scope, 160)).FontSize(workspaceFontCaption)
+			ui.Column(c.Key("task-"+task.ID)).FillWidth().Gap(theme.Space1).Padding(theme.Space2, 0).Children(func() {
+				label := toolOutcomeText(string(task.Status))
+				if task.Status == hub.TaskQueued {
+					label = "排队中"
+				}
+				if task.Status == engine.Waiting {
+					label = "等待确认"
+				}
+				kit.Text(c, label+" · "+excerpt(task.Scope, 160), kit.TextProps{Strong: true}).Wrap().FillWidth().Tooltip(task.ID)
 				if task.RequiredBranchID != "" {
-					ui.Text(c, "Pinned branch: "+task.RequiredBranchID).FontSize(11).
-						Focusable().Tooltip("Return to this branch before dispatching the task.")
+					kit.Text(c, "固定分支  "+task.RequiredBranchID, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary}).Focusable().Tooltip("执行前请切回此分支")
 				}
 				if task.Outcome != nil {
-					ui.Text(c, task.Outcome.Summary+"\n"+task.Outcome.Processing).FontSize(11)
+					kit.Text(c, task.Outcome.Summary+"\n"+task.Outcome.Processing, kit.TextProps{Role: kit.RoleCaption}).Wrap().FillWidth()
 				}
 				if task.Status == hub.TaskQueued {
-					ui.Row(c).Gap(4).Children(func() {
-						ui.Button(c.Key("edit-"+task.ID), "Edit queued").Disabled(p.paneBusy).OnClick(func() {
+					ui.Row(c.Key("actions")).Gap(theme.Space2).Children(func() {
+						workspaceControlButton(c, "edit-"+task.ID, "编辑", "ghost", p.paneBusy).Label("Edit queued").OnClick(func() {
 							p.editTaskID = task.ID
 							p.editClaims = append([]hub.ResourceClaim(nil), task.Claims...)
 							p.workerDraft = task.Scope
@@ -398,24 +515,11 @@ func (p *NativePage) buildTeam(c *ui.Context) {
 								p.workerReadOnly = !task.Claims[0].Write
 							}
 						})
-						ui.Button(c.Key("cancel-"+task.ID), "Cancel queued").Disabled(p.paneBusy).OnClick(func() { p.teamAction("cancel", task.ID) })
+						workspaceControlButton(c, "cancel-"+task.ID, "取消排队", "ghost", p.paneBusy).Label("Cancel queued").OnClick(func() { p.teamAction("cancel", task.ID) })
 					})
 				}
 			})
-		}).Height(220).Shrink(0)
-		ui.Row(c).Gap(6).Children(func() {
-			ui.Button(c, "Previous tasks").Disabled(p.paneBusy || len(p.taskBack) == 0).OnClick(func() {
-				last := len(p.taskBack) - 1
-				cursor := p.taskBack[last]
-				p.taskBack = p.taskBack[:last]
-				p.loadWorkerTasks(p.teamWorker, cursor)
-			})
-			ui.Button(c, "More tasks").Disabled(p.paneBusy || !p.taskPage.HasMore).OnClick(func() {
-				p.taskBack = append(p.taskBack, p.taskCursor)
-				p.loadWorkerTasks(p.teamWorker, p.taskPage.Next)
-			})
-			ui.Button(c, "Refresh task page").Disabled(p.paneBusy).OnClick(func() { p.loadWorkerTasks(p.teamWorker, p.taskCursor) })
-		})
+		}).FillWidth().Height(220).Shrink(0)
 	})
 }
 

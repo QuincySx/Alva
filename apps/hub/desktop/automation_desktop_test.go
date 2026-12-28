@@ -77,9 +77,8 @@ func TestNativeAutomationPausedCRUDAndIndependentBillingConsent(t *testing.T) {
 	}
 	p.applyDetail()
 	tester := ui.NewTester(workspaceStaticView(p), 1600, 1800)
-	if err = workspaceTestMenu(tester, "自动化"); err != nil {
-		t.Fatal(err)
-	}
+	p.openAutomations()
+	tester.Frame()
 	settlePage(t, tester, p)
 	for _, field := range []struct{ label, value string }{{"Automation title", "Explicit local review"}, {"Automation prompt", "Read only the saved task reference when due"}, {"Automation interval minutes", "5"}} {
 		if err = tester.Click(field.label); err != nil {
@@ -94,6 +93,19 @@ func TestNativeAutomationPausedCRUDAndIndependentBillingConsent(t *testing.T) {
 	settlePage(t, tester, p)
 	if p.problem != "" || len(p.automation.Entries) != 1 || p.automation.Entries[0].Enabled || p.automation.Entries[0].NextRunAt != 0 {
 		t.Fatal("schedule create started or self-approved", p.problem)
+	}
+	if _, ok := tester.Find("Automation title"); ok {
+		t.Fatal("draft fields remained visible after saving")
+	}
+	connectionClick(t, tester, "新建自动化")
+	if p.automation.EditID != "" || p.automation.Title != "" || p.automation.Prompt != "" {
+		t.Fatal("new schedule inherited a saved plan")
+	}
+	connectionClick(t, tester, "Cancel schedule edit")
+	connectionClick(t, tester, "Review schedule config deletion")
+	connectionClick(t, tester, "Cancel schedule deletion")
+	if p.automation.DeleteID != "" || len(p.automation.Entries) != 1 || p.paneBusy {
+		t.Fatal("cancelled deletion changed the plan")
 	}
 	if err = tester.Click("Confirm pinned account/billing and enable schedule"); err != nil {
 		t.Fatal(err)

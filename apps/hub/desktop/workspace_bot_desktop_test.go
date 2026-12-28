@@ -170,7 +170,9 @@ func TestWorkspaceBotSidebarVisibilityAndNavigation(t *testing.T) {
 	if err := view.Click("Alva Bot"); err != nil {
 		t.Fatal(err)
 	}
-	settleBotPage(t, view, p, func() bool { return (p.pane == workspaceBotPane || (p.pane == "companions" && p.companions.kind == "overview")) && p.botState().loaded })
+	settleBotPage(t, view, p, func() bool {
+		return (p.pane == workspaceBotPane || (p.pane == "companions" && p.companions.kind == "overview")) && p.botState().loaded
+	})
 	if p.pane != workspaceBotPane && !(p.pane == "companions" && p.companions.kind == "overview") {
 		t.Fatalf("pane = %q (kind=%q), want bot overview", p.pane, p.companions.kind)
 	}
@@ -292,7 +294,7 @@ func TestWorkspaceBotOverviewAndPendingApprovalJump(t *testing.T) {
 		return p.botState().loaded && len(p.botState().overview.PendingInteractions) == 1 && len(p.botState().overview.Workers) == 2
 	})
 
-	for _, want := range []string{"待审批 1", "1/64", "429 冷却", "codex", "待处理审批 / 等待", "worker-audit", "worker-tests", "架构审查伙伴", "前往处理"} {
+	for _, want := range []string{"待我处理 1", "1/64", "429 冷却", "codex", "等待 · 需要确认", "worker-audit", "worker-tests", "架构审查伙伴", "前往处理"} {
 		if !view.HasText(want) {
 			t.Fatalf("missing expected BotOverview text %q in %q", want, view.Texts())
 		}
@@ -537,4 +539,59 @@ func TestWorkspaceBotScreenshots(t *testing.T) {
 	view.SetDark(true)
 	view.Frame()
 	saveBotTestPNG(t, view, dir, "bot-overview-dark.png")
+
+	// Also capture the 触发器 view with populated schedule + route-changed rows & one-time secret banner.
+	p.openWorkspaceBotTriggers()
+	settleTriggers(t, view, p, func() bool { return p.botTriggerState().loaded })
+	ts := p.botTriggerState()
+	ts.createdTitle = "CI 安全扫描"
+	ts.createdSecret = "a1b2c3d4e5f60718293a4b5c6d7e8f90"
+	ts.items = []hub.BotTrigger{
+		{ID: "t1", Kind: hub.BotTriggerSchedule, TargetKind: hub.BotTriggerTargetCompanion, TargetID: "c1", Title: "每日上架检查", IntervalMinutes: 60, Enabled: true, LastStatus: "dispatched"},
+		{ID: "t2", Kind: hub.BotTriggerWebhook, TargetKind: hub.BotTriggerTargetGroup, TargetID: "g1", Title: "CI 安全扫描", SecretHint: "a1b2c3…8f90", Enabled: false, LastStatus: "route_changed", LastError: "目标路由或群成员已变更，请确认后重新启用"},
+	}
+	view.SetDark(false)
+	view.Frame()
+	saveBotTestPNG(t, view, dir, "bot-triggers-light.png")
+
+	view.SetDark(true)
+	view.Frame()
+	saveBotTestPNG(t, view, dir, "bot-triggers-dark.png")
+
+	// Capture 触发器 create form with zero targets (verifies placeholder hint).
+	p.companions.profiles = nil
+	p.companions.groups = nil
+	ts.items = nil
+	ts.createdSecret = ""
+	ts.adding = true
+	ts.targetID = ""
+	view.Frame()
+	saveBotTestPNG(t, view, dir, "bot-trigger-form-empty-dark.png")
+
+	// Capture 公共规范 view (verifies aligned 52px header + Accent button).
+	p.openWorkspaceSharedSpecs()
+	view.SetDark(false)
+	view.Frame()
+	saveBotTestPNG(t, view, dir, "bot-shared-specs-light.png")
+	view.SetDark(true)
+	view.Frame()
+	saveBotTestPNG(t, view, dir, "bot-shared-specs-dark.png")
+
+	// Capture 自动化 view (empty + populated).
+	p.setPane("automation-index")
+	p.workspaceAutomationIndex.loading = false
+	p.workspaceAutomationIndex.problem = ""
+	p.workspaceAutomationIndex.items = nil
+	view.SetDark(false)
+	view.Frame()
+	saveBotTestPNG(t, view, dir, "automations-empty-light.png")
+	view.SetDark(true)
+	view.Frame()
+	saveBotTestPNG(t, view, dir, "automations-empty-dark.png")
+	p.workspaceAutomationIndex.items = []hub.Automation{
+		{ID: "a1", SessionID: lead.ID, Title: "每日依赖安全巡检", IntervalMinutes: 1440, Enabled: true, NextRunAt: time.Now().Add(2 * time.Hour).UnixMilli()},
+		{ID: "a2", SessionID: lead.ID, Title: "每周发布检查清单", IntervalMinutes: 10080, Enabled: false},
+	}
+	view.Frame()
+	saveBotTestPNG(t, view, dir, "automations-populated-dark.png")
 }

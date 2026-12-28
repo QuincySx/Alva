@@ -567,9 +567,8 @@ func TestNativeCollaborationCreatesOnlyExplicitWorkerAndKeepsHomeClean(t *testin
 	}
 	page.applyDetail()
 	tester := ui.NewTester(workspaceStaticView(page), 1240, 850)
-	if err = workspaceTestMenu(tester, "协作"); err != nil {
-		t.Fatal(err)
-	}
+	page.openTeam()
+	tester.Frame()
 	settlePage(t, tester, page)
 	if page.team.Team.ID != "" || service.Runtime.HasActive() || len(requests) != 0 {
 		t.Fatal("observing collaboration created/executed Team")
@@ -591,6 +590,17 @@ func TestNativeCollaborationCreatesOnlyExplicitWorkerAndKeepsHomeClean(t *testin
 	settlePage(t, tester, page)
 	if len(page.team.Workers) != 1 || page.team.Workers[0].SessionID == s.ID || service.Runtime.HasActive() {
 		t.Fatal("Worker is not a distinct idle session")
+	}
+	if _, ok := tester.Find("New Worker name"); ok {
+		t.Fatal("member editor did not close after adding a worker")
+	}
+	connectionClick(t, tester, "Add team member")
+	if !tester.HasText(service.DefaultTarget.AccountSource) || !tester.HasText(service.DefaultTarget.BillingRoute) {
+		t.Fatal("worker editor hid account or billing details")
+	}
+	connectionClick(t, tester, "Cancel adding worker")
+	if len(page.team.Workers) != 1 || page.teamAdding || len(requests) != 0 {
+		t.Fatal("cancel added or executed a worker")
 	}
 	home, err := service.Store.PageSessions(context.Background(), "", hub.SessionCursor{}, 128)
 	if err != nil || len(home.Sessions) != 1 {
@@ -660,9 +670,8 @@ func TestEndTeamRequiresConfirmationForDisplayedTeam(t *testing.T) {
 	}
 	p.applyDetail()
 	tester := workspaceShellTester(p, 960, 680)
-	if err := workspaceTestMenu(tester, "协作"); err != nil {
-		t.Fatal(err)
-	}
+	p.openTeam()
+	tester.Frame()
 	settlePage(t, tester, p)
 	check := func(status string, archived int) {
 		t.Helper()

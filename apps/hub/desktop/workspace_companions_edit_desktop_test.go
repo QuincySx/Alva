@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -30,11 +31,8 @@ func companionEditableGroup(t *testing.T) (*NativePage, *ui.Tester, hub.Companio
 		}
 		profiles = append(profiles, profile)
 	}
-	// The editor saves members in roster order (按名册顺序发言), and member
-	// order is part of the group's scope. Two profiles created in the same
-	// millisecond are ordered by their random IDs, so commit the group in the
-	// roster's actual order: creation order would make an unrelated edit save
-	// a reordered member list and open a new scope.
+	// Match the initial roster. The context-mode tests separately exercise
+	// custom group orders, which are part of the saved scope.
 	roster, err := p.Service.Companions.List(t.Context(), hub.LocalCompanionOwner)
 	if err != nil {
 		t.Fatal(err)
@@ -356,12 +354,12 @@ func TestWorkspaceCompanionGroupCanRemoveAnAlreadyDisabledMember(t *testing.T) {
 	waitWorkspace(t, p, tester, func() bool { return !p.companions.busy })
 	companionClick(t, tester, "Edit companion or group")
 	companionClick(t, tester, "Group member "+disabled.Name)
-	if p.companions.members[disabled.ID] {
+	if slices.Contains(p.companions.groupDraft.Members, disabled.ID) {
 		t.Fatal("an already selected disabled member cannot be removed")
 	}
 	// Removing a stopped member must not make it selectable again while disabled.
 	companionClick(t, tester, "Group member "+disabled.Name)
-	if p.companions.members[disabled.ID] {
+	if slices.Contains(p.companions.groupDraft.Members, disabled.ID) {
 		t.Fatal("the editor re-added a disabled member")
 	}
 	companionClick(t, tester, "Save companion group")

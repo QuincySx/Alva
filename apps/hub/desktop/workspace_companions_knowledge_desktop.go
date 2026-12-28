@@ -575,15 +575,15 @@ func (p *NativePage) buildWorkspaceCompanionKnowledge(c *ui.Context) {
 		p.loadWorkspaceCompanionKnowledge(false)
 	}
 
-	// 52px Header.
-	ui.Row(c.Key("knowledge-header")).FillWidth().Height(52).Padding(0, 24).Gap(12).AlignItems(ui.Center).Children(func() {
+	editing := !v.group.Deleted && k.formMode != ""
+	ui.Row(c.Key("knowledge-header")).FillWidth().Height(workspaceBotHeaderHeight).Padding(0, 24).Gap(12).AlignItems(ui.Center).Children(func() {
 		kit.IconButton(c, kiticon.ChevronLeft, "Back from group knowledge", kit.IconButtonProps{
 			Key:      "knowledge-back",
 			Tooltip:  "返回",
 			Disabled: k.busy,
 			OnClick:  p.closeWorkspaceCompanionKnowledge,
 		}).AlignSelf(ui.Center)
-		ui.Text(c, "群组知识库").FontSize(workspaceFontSubtitle).FontWeight(theme.FontWeightStrong).TextColor(t.Text).SingleLine()
+		ui.Text(c, "群组知识库").FontSize(theme.FontSizeHeading).FontWeight(theme.FontWeightStrong).TextColor(t.Text).SingleLine()
 		ui.Text(c, v.group.Name).FontSize(workspaceFontCaption).TextColor(t.TextMuted).SingleLine().Grow(1).MinWidth(0)
 		if v.group.Deleted {
 			workspacePluginChip(c, "knowledge-ro", "只读", theme.UI(pl.Subtle), theme.UI(pl.Secondary))
@@ -595,106 +595,106 @@ func (p *NativePage) buildWorkspaceCompanionKnowledge(c *ui.Context) {
 			OnClick: func() { p.loadWorkspaceCompanionKnowledge(false) },
 		}).AlignSelf(ui.Center)
 	})
-	ui.Box(c.Key("knowledge-header-divider")).FillWidth().Height(1).Background(t.Border.Alpha(.6))
 
 	ui.Scroll(c.Key("knowledge-scroll")).Grow(1).MinHeight(0).FillWidth().Children(func() {
-		ui.Column(c.Key("knowledge-viewport")).FillWidth().AlignItems(ui.Center).Padding(24).Children(func() {
+		ui.Column(c.Key("knowledge-viewport")).FillWidth().AlignItems(ui.Center).Padding(theme.Space2, theme.Space6, theme.Space6).Children(func() {
 			ui.Column(c.Key("knowledge-body")).FillWidth().MaxWidth(680).Gap(16).Children(func() {
-				p.buildGroupSharedSpecsMount(c, v.group.ID)
-				// Toolbar: status filter chips + add actions.
-				ui.Row(c.Key("knowledge-toolbar")).FillWidth().Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
-					filters := []struct {
-						label  string
-						status hub.CompanionGroupKnowledgeStatus
-					}{
-						{"全部", ""},
-						{"候选", hub.CompanionKnowledgeCandidate},
-						{"已确认", hub.CompanionKnowledgeConfirmed},
-						{"待复核", hub.CompanionKnowledgeStale},
-						{"已归档", hub.CompanionKnowledgeArchived},
-					}
-					for _, f := range filters {
-						f := f
-						active := k.statusFilter == f.status
-						bg := theme.UI(pl.Subtle)
-						fg := theme.UI(pl.Secondary)
-						if active {
-							bg = theme.UI(pl.AccentSoft)
-							fg = theme.UI(pl.Accent)
+				if !editing {
+					p.buildGroupSharedSpecsMount(c, v.group.ID)
+					// Toolbar: status filter chips + add actions.
+					ui.Row(c.Key("knowledge-toolbar")).FillWidth().Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
+						filters := []struct {
+							label  string
+							status hub.CompanionGroupKnowledgeStatus
+						}{
+							{"全部", ""},
+							{"候选", hub.CompanionKnowledgeCandidate},
+							{"已确认", hub.CompanionKnowledgeConfirmed},
+							{"待复核", hub.CompanionKnowledgeStale},
+							{"已归档", hub.CompanionKnowledgeArchived},
 						}
-						btn := ui.ButtonBase(c.Key("kfilter-"+string(f.status))).Label("Filter knowledge " + f.label).
-							Padding(4, 10).Radius(theme.RadiusPill).Background(bg)
-						btn.OnClick(func() {
-							if k.statusFilter != f.status {
-								k.statusFilter = f.status
-								p.loadWorkspaceCompanionKnowledge(false)
+						for _, f := range filters {
+							f := f
+							active := k.statusFilter == f.status
+							bg := theme.UI(pl.Transparent)
+							fg := theme.UI(pl.Secondary)
+							if active {
+								bg = theme.UI(pl.AccentSoft)
+								fg = theme.UI(pl.Accent)
 							}
-						})
-						btn.Children(func() {
-							ui.Text(c, f.label).FontSize(workspaceFontCaption).FontWeight(theme.FontWeightStrong).TextColor(fg).SingleLine()
-						})
-					}
-					ui.Box(c.Key("kfilter-spacer")).Grow(1)
-					if !v.group.Deleted {
-						kit.Button(c, "新建笔记", kit.ButtonProps{
-							Key:      "knowledge-new-note",
-							Kind:     kit.Primary,
-							Icon:     kiticon.Plus,
-							Disabled: k.busy || readOnly,
-							OnClick: func() {
-								k.clearForm()
-								k.formMode = "note"
-								k.problem = ""
-							},
-						}).Label("New group knowledge note")
-						kit.Button(c, "引用文件", kit.ButtonProps{
-							Key:      "knowledge-pin-file",
-							Kind:     kit.Secondary,
-							Icon:     kiticon.Book,
-							Disabled: k.busy || readOnly,
-							OnClick: func() {
-								k.clearForm()
-								k.formMode = "file"
-								k.problem = ""
-							},
-						}).Label("Pin group knowledge file")
-					}
-				})
+							btn := ui.ButtonBase(c.Key("kfilter-"+string(f.status))).Label("Filter knowledge "+f.label).
+								Height(theme.ControlHeight).Padding(0, theme.Space2).Radius(theme.RadiusCtrl).AlignItems(ui.Center).Selected(active).Background(bg)
+							if !active && btn.Hovered() {
+								btn.Background(t.SurfaceHover)
+							}
+							btn.OnClick(func() {
+								if k.statusFilter != f.status {
+									k.statusFilter = f.status
+									p.loadWorkspaceCompanionKnowledge(false)
+								}
+							})
+							btn.Children(func() {
+								ui.Text(c, f.label).FontSize(workspaceFontCaption).FontWeight(theme.FontWeightStrong).TextColor(fg).SingleLine()
+							})
+						}
+						ui.Box(c.Key("kfilter-spacer")).Grow(1)
+						if !v.group.Deleted {
+							kit.Button(c, "新建笔记", kit.ButtonProps{
+								Key:      "knowledge-new-note",
+								Kind:     kit.Primary,
+								Icon:     kiticon.Plus,
+								Disabled: k.busy || readOnly,
+								OnClick: func() {
+									k.clearForm()
+									k.formMode = "note"
+									k.notice = ""
+									k.problem = ""
+								},
+							}).Label("New group knowledge note").AlignSelf(ui.Center)
+							kit.Button(c, "引用文件", kit.ButtonProps{
+								Key:      "knowledge-pin-file",
+								Kind:     kit.Secondary,
+								Icon:     kiticon.Book,
+								Disabled: k.busy || readOnly,
+								OnClick: func() {
+									k.clearForm()
+									k.formMode = "file"
+									k.notice = ""
+									k.problem = ""
+								},
+							}).Label("Pin group knowledge file").AlignSelf(ui.Center)
+						}
+					})
 
-				// Search box.
-				kit.Input(c, &k.search, kit.InputProps{
-					Key:         "knowledge-search",
-					Label:       "Search group knowledge",
-					Placeholder: "搜索知识条目…",
-					Leading:     kiticon.Search,
-					OnClear: func() {
-						k.search = ""
-						p.loadWorkspaceCompanionKnowledge(false)
-					},
-				})
+					// Search box.
+					kit.Input(c, &k.search, kit.InputProps{
+						Key:         "knowledge-search",
+						Label:       "Search group knowledge",
+						Placeholder: "搜索知识条目…",
+						Leading:     kiticon.Search,
+						OnClear: func() {
+							k.search = ""
+							p.loadWorkspaceCompanionKnowledge(false)
+						},
+					})
 
+				}
 				if k.problem != "" {
-					ui.Row(c.Key("knowledge-problem")).FillWidth().Padding(8, 12).Radius(theme.RadiusCtrl).
-						Background(theme.UI(pl.DangerBg)).Children(func() {
-						ui.Text(c, k.problem).Role(ui.RoleStatus).FontSize(workspaceFontCaption).TextColor(t.Danger).Wrap().FillWidth()
-					})
+					kit.Text(c, k.problem, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneDanger, Key: "knowledge-problem"}).Role(ui.RoleStatus).Wrap().FillWidth()
+				} else if k.notice != "" && !editing {
+					kit.Text(c, k.notice, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, Key: "knowledge-notice"}).Role(ui.RoleStatus)
 				}
-				if k.notice != "" {
-					ui.Row(c.Key("knowledge-notice")).FillWidth().Padding(8, 12).Radius(theme.RadiusCtrl).
-						Background(theme.UI(pl.SuccessBg)).Children(func() {
-						ui.Text(c, k.notice).Role(ui.RoleStatus).FontSize(workspaceFontCaption).TextColor(theme.UI(pl.Success)).Wrap().FillWidth()
-					})
-				}
-
-				// Inline forms.
-				if !v.group.Deleted {
+				if editing {
 					switch k.formMode {
 					case "note":
-						ui.Column(c.Key("knowledge-note-form")).FillWidth().Padding(14).Gap(10).
-							Radius(theme.RadiusCtrl).Background(theme.UI(pl.Subtle)).Border(1, theme.UI(pl.Border)).Children(func() {
+						ui.Column(c.Key("knowledge-note-form")).FillWidth().MaxWidth(560).AlignSelf(ui.Center).Gap(theme.Space4).Children(func() {
 							ui.Text(c, "新建笔记").FontSize(theme.FontSizeBody).FontWeight(theme.FontWeightStrong).TextColor(t.Text)
-							workspaceControlInput(c, "knote-title", &k.noteTitle).Label("Knowledge note title").Placeholder("标题").FillWidth().Disabled(k.busy)
-							workspaceControlTextArea(c, "knote-content", &k.noteContent).Label("Knowledge note content").Placeholder("Markdown 内容…").Height(96).FillWidth().Disabled(k.busy)
+							kit.Field(c, kit.FieldProps{Title: "标题", Key: "knote-title-field"}, func() {
+								workspaceControlInput(c, "knote-title", &k.noteTitle).Label("Knowledge note title").FillWidth().Disabled(k.busy)
+							})
+							kit.Field(c, kit.FieldProps{Title: "内容", Key: "knote-content-field"}, func() {
+								workspaceControlTextArea(c, "knote-content", &k.noteContent).Label("Knowledge note content").Placeholder("Markdown 内容…").Height(148).FillWidth().Disabled(k.busy)
+							})
 							ui.Row(c.Key("knote-actions")).FillWidth().Justify(ui.End).Gap(8).Children(func() {
 								kit.Button(c, "取消", kit.ButtonProps{Key: "knote-cancel", Kind: kit.Ghost, Disabled: k.busy, OnClick: k.clearForm})
 								kit.Button(c, "保存笔记", kit.ButtonProps{
@@ -708,8 +708,7 @@ func (p *NativePage) buildWorkspaceCompanionKnowledge(c *ui.Context) {
 						})
 
 					case "file":
-						ui.Column(c.Key("knowledge-file-form")).FillWidth().Padding(14).Gap(10).
-							Radius(theme.RadiusCtrl).Background(theme.UI(pl.Subtle)).Border(1, theme.UI(pl.Border)).Children(func() {
+						ui.Column(c.Key("knowledge-file-form")).FillWidth().MaxWidth(560).AlignSelf(ui.Center).Gap(theme.Space4).Children(func() {
 							ui.Text(c, "引用文件").FontSize(theme.FontSizeBody).FontWeight(theme.FontWeightStrong).TextColor(t.Text)
 							ui.Row(c.Key("kfile-path-row")).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 								ui.Box(c.Key("kfile-path-wrap")).Grow(1).MinWidth(0).Children(func() {
@@ -725,7 +724,7 @@ func (p *NativePage) buildWorkspaceCompanionKnowledge(c *ui.Context) {
 							})
 							if prev := k.filePreview; prev != nil {
 								ui.Column(c.Key("kfile-preview-box")).FillWidth().Padding(10).Gap(6).
-									Radius(theme.RadiusSmall).Background(theme.UI(pl.Surface)).Border(1, theme.UI(pl.Border)).Children(func() {
+									Radius(theme.RadiusSmall).Background(theme.UI(pl.Subtle)).Children(func() {
 									ui.Row(c.Key("kfile-preview-meta")).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 										ui.Text(c, prev.Path).FontSize(workspaceFontCaption).FontWeight(theme.FontWeightStrong).TextColor(t.Text).SingleLine().Grow(1).MinWidth(0)
 										ui.Text(c, "SHA-256 "+pluginShortDigest(prev.SHA256)).FontSize(workspaceFontCaption).TextColor(t.TextMuted).Tooltip(prev.SHA256)
@@ -736,7 +735,9 @@ func (p *NativePage) buildWorkspaceCompanionKnowledge(c *ui.Context) {
 										excerpt = string(r[:240]) + "…"
 									}
 									ui.Text(c, excerpt).FontSize(workspaceFontCaption).LineHeight(1.4).TextColor(t.TextMuted).Wrap().FillWidth()
-									workspaceControlInput(c, "kfile-title", &k.fileTitle).Label("Knowledge file title").Placeholder("条目标题").FillWidth().Disabled(k.busy)
+									kit.Field(c, kit.FieldProps{Title: "条目标题", Key: "kfile-title-field"}, func() {
+										workspaceControlInput(c, "kfile-title", &k.fileTitle).Label("Knowledge file title").FillWidth().Disabled(k.busy)
+									})
 								})
 							}
 							ui.Row(c.Key("kfile-actions")).FillWidth().Justify(ui.End).Gap(8).Children(func() {
@@ -752,11 +753,14 @@ func (p *NativePage) buildWorkspaceCompanionKnowledge(c *ui.Context) {
 						})
 
 					case "edit":
-						ui.Column(c.Key("knowledge-edit-form")).FillWidth().Padding(14).Gap(10).
-							Radius(theme.RadiusCtrl).Background(theme.UI(pl.Subtle)).Border(1, theme.UI(pl.Border)).Children(func() {
+						ui.Column(c.Key("knowledge-edit-form")).FillWidth().MaxWidth(560).AlignSelf(ui.Center).Gap(theme.Space4).Children(func() {
 							ui.Text(c, "编辑条目").FontSize(theme.FontSizeBody).FontWeight(theme.FontWeightStrong).TextColor(t.Text)
-							workspaceControlInput(c, "kedit-title", &k.editTitle).Label("Edit knowledge title").FillWidth().Disabled(k.busy)
-							workspaceControlTextArea(c, "kedit-content", &k.editContent).Label("Edit knowledge content").Height(96).FillWidth().Disabled(k.busy)
+							kit.Field(c, kit.FieldProps{Title: "标题", Key: "kedit-title-field"}, func() {
+								workspaceControlInput(c, "kedit-title", &k.editTitle).Label("Edit knowledge title").FillWidth().Disabled(k.busy)
+							})
+							kit.Field(c, kit.FieldProps{Title: "内容", Key: "kedit-content-field"}, func() {
+								workspaceControlTextArea(c, "kedit-content", &k.editContent).Label("Edit knowledge content").Height(148).FillWidth().Disabled(k.busy)
+							})
 							ui.Row(c.Key("kedit-actions")).FillWidth().Justify(ui.End).Gap(8).Children(func() {
 								kit.Button(c, "取消", kit.ButtonProps{Key: "kedit-cancel", Kind: kit.Ghost, Disabled: k.busy, OnClick: k.clearForm})
 								kit.Button(c, "保存修改", kit.ButtonProps{
@@ -770,8 +774,7 @@ func (p *NativePage) buildWorkspaceCompanionKnowledge(c *ui.Context) {
 						})
 
 					case "refresh":
-						ui.Column(c.Key("knowledge-refresh-form")).FillWidth().Padding(14).Gap(10).
-							Radius(theme.RadiusCtrl).Background(theme.UI(pl.Subtle)).Border(1, theme.UI(pl.Border)).Children(func() {
+						ui.Column(c.Key("knowledge-refresh-form")).FillWidth().MaxWidth(560).AlignSelf(ui.Center).Gap(theme.Space4).Children(func() {
 							ui.Text(c, "刷新复核 · "+k.refreshItem.Title).FontSize(theme.FontSizeBody).FontWeight(theme.FontWeightStrong).TextColor(t.Text)
 							if prev := k.refreshPreview; prev != nil {
 								ui.Row(c.Key("kref-meta")).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
@@ -798,6 +801,7 @@ func (p *NativePage) buildWorkspaceCompanionKnowledge(c *ui.Context) {
 							})
 						})
 					}
+					return
 				}
 
 				// Items list.
@@ -810,21 +814,22 @@ func (p *NativePage) buildWorkspaceCompanionKnowledge(c *ui.Context) {
 						ui.Text(c, label).FontSize(workspaceFontCaption).TextColor(t.TextMuted)
 					})
 				} else {
-					for _, item := range k.items {
-						item := item
+					for i, item := range k.items {
+						if i > 0 {
+							kit.Divider(c, false)
+						}
 						stLabel, stBg, stFg := companionKnowledgeStatusChip(pl, item.Status)
-						ui.Column(c.Key("kitem-"+item.ID)).FillWidth().Padding(12).Gap(8).
-							Radius(theme.RadiusCtrl).Background(theme.UI(pl.Surface)).Border(1, theme.UI(pl.Border)).Children(func() {
-							ui.Row(c.Key("kitem-head-"+item.ID)).FillWidth().Gap(6).AlignItems(ui.Center).Wrap().Children(func() {
+						ui.Column(c.Key("kitem-" + item.ID)).FillWidth().Gap(theme.Space2).Children(func() {
+							ui.Row(c.Key("kitem-head-" + item.ID)).FillWidth().Gap(6).AlignItems(ui.Center).Wrap().Children(func() {
 								ui.Text(c, item.Title).FontSize(theme.FontSizeBody).FontWeight(theme.FontWeightStrong).TextColor(t.Text).Grow(1).MinWidth(0)
 								workspacePluginChip(c, "kst-"+item.ID, stLabel, stBg, stFg)
-								workspacePluginChip(c, "ksrc-"+item.ID, companionKnowledgeSourceLabel(item.Source.Kind), theme.UI(pl.Subtle), theme.UI(pl.Secondary))
+								kit.Text(c, companionKnowledgeSourceLabel(item.Source.Kind), kit.TextProps{Key: "ksrc-" + item.ID, Role: kit.RoleCaption, Tone: kit.ToneSecondary})
 								if item.StaleReason != "" {
 									workspacePluginChip(c, "kstale-"+item.ID, companionKnowledgeStaleLabel(item.StaleReason), theme.UI(pl.DangerBg), theme.UI(pl.Danger))
 								}
 							})
 							if item.Source.Kind == hub.CompanionKnowledgeSourceFile && item.Source.Path != "" {
-								ui.Row(c.Key("kitem-src-"+item.ID)).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+								ui.Row(c.Key("kitem-src-" + item.ID)).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 									ui.Text(c, item.Source.Path).FontSize(workspaceFontCaption).TextColor(t.TextMuted).SingleLine().TruncateMiddle().Grow(1).MinWidth(0)
 									ui.Text(c, pluginShortDigest(item.Source.SHA256)).FontSize(workspaceFontCaption).TextColor(t.TextMuted).Tooltip(item.Source.SHA256)
 								})
@@ -834,14 +839,14 @@ func (p *NativePage) buildWorkspaceCompanionKnowledge(c *ui.Context) {
 								if r := []rune(preview); len(r) > 220 {
 									preview = string(r[:220]) + "…"
 								}
-								ui.Text(c, preview).FontSize(workspaceFontCaption).LineHeight(1.45).TextColor(t.Text).Wrap().FillWidth()
+								ui.Text(c, preview).FontSize(workspaceFontBody).LineHeight(1.5).TextColor(t.Text).Wrap().FillWidth()
 							}
 							if !v.group.Deleted {
-								ui.Row(c.Key("kitem-acts-"+item.ID)).FillWidth().Gap(6).AlignItems(ui.Center).Wrap().Children(func() {
+								ui.Row(c.Key("kitem-acts-" + item.ID)).FillWidth().Gap(6).AlignItems(ui.Center).Wrap().Children(func() {
 									if item.Status == hub.CompanionKnowledgeCandidate {
 										kit.Button(c, "确认", kit.ButtonProps{
 											Key:      "kconfirm-" + item.ID,
-											Kind:     kit.Primary,
+											Kind:     kit.Secondary,
 											Disabled: k.busy || readOnly,
 											OnClick:  func() { p.confirmWorkspaceCompanionKnowledge(item) },
 										}).Label("Confirm knowledge " + item.Title)
@@ -904,10 +909,10 @@ func (p *NativePage) buildWorkspaceCompanionKnowledge(c *ui.Context) {
 					if k.hasMore {
 						ui.Row(c.Key("knowledge-more-row")).FillWidth().Justify(ui.Center).Children(func() {
 							kit.Button(c, "加载更多", kit.ButtonProps{
-								Key:      "knowledge-more",
-								Kind:     kit.Secondary,
-								Busy:     k.loading,
-								OnClick:  func() { p.loadWorkspaceCompanionKnowledge(true) },
+								Key:     "knowledge-more",
+								Kind:    kit.Secondary,
+								Busy:    k.loading,
+								OnClick: func() { p.loadWorkspaceCompanionKnowledge(true) },
 							}).Label("Load more group knowledge")
 						})
 					}

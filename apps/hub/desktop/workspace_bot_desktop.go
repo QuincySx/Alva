@@ -24,23 +24,24 @@ import (
 
 const (
 	workspaceBotPane         = "bot"
-	workspaceBotHeaderHeight = 52
+	workspaceBotHeaderHeight = 64
 	workspaceBotDefaultWakes = 4
 )
 
 // workspaceBotState stores per-page Alva Bot control-center state without
 // adding fields to NativePage.
 type workspaceBotState struct {
-	loaded      bool
-	loading     bool
-	acting      bool
-	publishing  bool
-	generation  uint64
-	lastLeadID  string
-	overview    product.BotOverviewSnapshot
-	problem     string
-	notice      string
-	lastRefresh time.Time
+	loaded        bool
+	loading       bool
+	acting        bool
+	publishing    bool
+	showAllRoutes bool
+	generation    uint64
+	lastLeadID    string
+	overview      product.BotOverviewSnapshot
+	problem       string
+	notice        string
+	lastRefresh   time.Time
 }
 
 var (
@@ -315,6 +316,10 @@ func (p *NativePage) stageWorkspaceBotDispatch(routeLabel, workspacePath, compan
 		workspaceLabel = filepath.Base(filepath.Clean(ws))
 	}
 	prompt := product.FormatBotDispatchPrompt(routeLabel, workspaceLabel, companionName, "")
+	p.stageWorkspaceBotPrompt(prompt)
+}
+
+func (p *NativePage) stageWorkspaceBotPrompt(prompt string) {
 	if p.selected == "" {
 		if leadID := p.botLeadSessionID(); leadID != "" {
 			p.selectSession(leadID)
@@ -345,14 +350,11 @@ func botOverviewIsActive(overview product.BotOverviewSnapshot) bool {
 	return false
 }
 
-func botHeaderStatus(overview product.BotOverviewSnapshot) (string, kit.BadgeTone) {
-	if n := len(overview.PendingInteractions); n > 0 {
-		return fmt.Sprintf("待审批 %d", n), kit.BadgeWarning
-	}
+func botHeaderStatus(overview product.BotOverviewSnapshot) string {
 	if botOverviewIsActive(overview) {
-		return "运行中", kit.BadgeAccent
+		return "运行中"
 	}
-	return "空闲", kit.BadgeNeutral
+	return "空闲"
 }
 
 func botWorkerStatusBadge(w product.BotWorkerItem) (string, kit.BadgeTone) {
@@ -430,7 +432,8 @@ func (p *NativePage) buildWorkspaceBot(c *ui.Context) {
 		p.reloadWorkspaceBot()
 	}
 
-	pl := theme.Of(c)
+	width, _ := c.Size()
+	compact := width < 1120
 	t := c.Theme()
 	overview := v.overview
 	active := botOverviewIsActive(overview)
@@ -438,20 +441,21 @@ func (p *NativePage) buildWorkspaceBot(c *ui.Context) {
 	hasLead := leadID != ""
 	opsReady := p.api().Operations != nil && p.api().Teams() != nil
 	hasCompanions := p.api().Companions() != nil
-	divider := t.Border.Alpha(.55)
+	pending := len(overview.PendingInteractions) > 0
+	chatKind := kit.Primary
+	if pending {
+		chatKind = kit.Ghost
+	}
 
 	ui.Column(c.Key("workspace-bot")).Label("Alva Bot").Grow(1).FillWidth().MinHeight(0).Gap(0).Children(func() {
-		// Flat 52px header directly on the unified surface (no double bordered card,
-		// no repeated "Alva Bot" title since the outer chrome already displays it).
 		ui.Row(c.Key("bot-header")).Label("Alva Bot header").FillWidth().Height(workspaceBotHeaderHeight).Shrink(0).
-			Padding(0, theme.Space6).Gap(theme.Space3).AlignItems(ui.Center).
-			DrawOver(func(pt *ui.Painter, r ui.Rect) {
-				pt.Fill(ui.Rect{X: r.X, Y: r.Y + r.H - 1, W: r.W, H: 1}, divider, 0)
-			}).Children(func() {
+			Padding(0, theme.Space6).Gap(theme.Space3).AlignItems(ui.Center).Children(func() {
 			ui.Row(c.Key("bot-title-group")).Gap(theme.Space2).AlignItems(ui.Center).Grow(1).MinWidth(0).Children(func() {
-				kit.Text(c, "总控台", kit.TextProps{Role: kit.RoleSubtitle, Strong: true, SingleLine: true, Key: "title"}).Shrink(0)
-				statusText, statusTone := botHeaderStatus(overview)
-				kit.Badge(c, statusText, kit.BadgeProps{Tone: statusTone, Key: "status"})
+				kit.Text(c, "总控台", kit.TextProps{Role: kit.RoleHeading, Strong: true, SingleLine: true, Key: "title"}).Shrink(0)
+				if !pending && !compact {
+					statusText := botHeaderStatus(overview)
+					ui.Text(c, statusText).FontSize(12).TextColor(t.TextMuted)
+				}
 				if overview.LeadTitle != "" {
 					kit.Text(c, overview.LeadTitle, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, SingleLine: true, Key: "lead"}).MinWidth(0).Shrink(1)
 				}
@@ -468,10 +472,19 @@ func (p *NativePage) buildWorkspaceBot(c *ui.Context) {
 						p.toggleWorkspaceBotAutoWake(on)
 					})
 				})
+				if p.botTriggersAvailable() && p.pane != "companions" {
+					kit.Button(c, "触发器", kit.ButtonProps{
+						Key:     "bot-open-triggers",
+						Kind:    kit.Ghost,
+						Tooltip: "定时扫描与 Webhook",
+						OnClick: p.openWorkspaceBotTriggers,
+					}).Label("触发器")
+				}
 				kit.Button(c, "发布进度", kit.ButtonProps{
 					Key:      "bot-publish-report",
-					Kind:     kit.Secondary,
+					Kind:     kit.Ghost,
 					Icon:     kiticon.File,
+					IconOnly: compact,
 					Tooltip:  "写入 .alva-deck/alva-bot-status.json 并打开协作工件",
 					Busy:     v.publishing,
 					Disabled: !canPublish || !opsReady,
@@ -482,40 +495,44 @@ func (p *NativePage) buildWorkspaceBot(c *ui.Context) {
 						Key:      "bot-stop-all",
 						Kind:     kit.Danger,
 						Icon:     kiticon.Stop,
+						IconOnly: compact,
 						Disabled: v.acting || !hasLead || !opsReady,
 						OnClick:  p.stopWorkspaceBotAll,
 					})
 				}
-				workspaceControlAction(c, "bot-open-chat", "打开对话", "message-square", "primary", v.acting,
-					p.openWorkspaceBotConversation, !opsReady).Height(theme.ControlHeight)
+				kit.Button(c, "打开对话", kit.ButtonProps{Key: "bot-open-chat", Kind: chatKind, Icon: kiticon.Chat, IconOnly: compact, Busy: v.acting, Disabled: !opsReady, OnClick: p.openWorkspaceBotConversation})
 				workspaceIconAction(c, "bot-refresh", "刷新", "refresh-cw").
 					Tooltip("刷新").Disabled(v.loading || !opsReady).OnClick(p.reloadWorkspaceBot)
 			})
 		})
 
 		ui.Scroll(c.Key("bot-scroll")).Label("Alva Bot content").Grow(1).FillWidth().MinHeight(0).Children(func() {
-			ui.Column(c.Key("bot-viewport")).FillWidth().AlignItems(ui.Center).Padding(theme.Space6, theme.Space6, theme.Space8, theme.Space6).Children(func() {
+			ui.Column(c.Key("bot-viewport")).FillWidth().AlignItems(ui.Center).Padding(theme.Space2, theme.Space6, theme.Space8, theme.Space6).Children(func() {
 				ui.Column(c.Key("bot-body")).FillWidth().MaxWidth(920).Gap(theme.Space6).Children(func() {
 					if v.problem != "" {
 						kit.Text(c, v.problem, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneDanger, Key: "bot-problem"}).Role(ui.RoleStatus)
 					} else if v.notice != "" {
 						kit.Text(c, v.notice, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, Key: "bot-notice"}).Role(ui.RoleStatus)
 					}
-					p.buildWorkspaceBotSchedulerInline(c, overview.Scheduler)
-					if len(overview.PendingInteractions) > 0 {
-						p.buildWorkspaceBotPending(c, overview.PendingInteractions)
+					if pending {
+						p.buildWorkspaceBotPending(c, overview.PendingInteractions, overview.Workers)
 					}
-					p.buildWorkspaceBotRoster(c, overview, hasCompanions)
 					p.buildWorkspaceBotWorkers(c, overview.Workers, overview.Scheduler.ActiveByEngine)
+					p.buildWorkspaceBotSchedulerInline(c, overview.Scheduler)
+					p.buildWorkspaceBotRoster(c, overview, hasCompanions)
+					buildWorkspaceQuickPrompts(c, "bot-quick-prompts", []workspaceQuickPrompt{
+						{Key: "new-sec", Label: "新建安全审计伙伴", Prompt: "帮我创建一个「安全审计」伙伴，专注代码与依赖安全审查。"},
+						{Key: "new-grp", Label: "拉新项目上架群", Prompt: "帮我建一个「新项目上架」群聊，拉上相关角色并关联提审清单公共规范。"},
+						{Key: "exp", Label: "沉淀工作总结", Prompt: "把刚才的工作要点整理成一条草稿经验，方便后续复用。"},
+					}, p.stageWorkspaceBotPrompt)
+
 				})
 			})
 		})
 	})
-	_ = pl
 }
 
-// buildWorkspaceBotSchedulerInline folds compact tnum scheduler counters into
-// the flat 52px header instead of dedicating a separate bordered card row.
+// Scheduler counters follow the workers whose capacity they describe.
 func (p *NativePage) buildWorkspaceBotSchedulerInline(c *ui.Context, sched product.SchedulerSnapshot) {
 	maxGlobal := sched.Caps.MaxGlobal
 	if maxGlobal <= 0 {
@@ -536,7 +553,7 @@ func (p *NativePage) buildWorkspaceBotSchedulerInline(c *ui.Context, sched produ
 
 func botMetricChip(c *ui.Context, key, label, value string, warn bool) {
 	pl := theme.Of(c)
-	row := ui.Row(c.Key("metric:"+key)).Gap(theme.Space2).AlignItems(ui.Center).Shrink(0)
+	row := ui.Row(c.Key("metric:" + key)).Gap(theme.Space2).AlignItems(ui.Center).Shrink(0)
 	if warn {
 		row.Padding(2, theme.Space2).Radius(theme.RadiusPill).Background(theme.UI(pl.WarningBg))
 	}
@@ -552,37 +569,42 @@ func botMetricChip(c *ui.Context, key, label, value string, warn bool) {
 	})
 }
 
-func (p *NativePage) buildWorkspaceBotPending(c *ui.Context, items []product.WorkerPendingInteraction) {
+func (p *NativePage) buildWorkspaceBotPending(c *ui.Context, items []product.WorkerPendingInteraction, workers []product.BotWorkerItem) {
 	pl := theme.Of(c)
-	dividerColor := theme.UI(pl.Warning).Alpha(0.22)
-	ui.Column(c.Key("bot-pending")).Label("Pending worker interactions").FillWidth().Gap(0).
-		Padding(theme.Space3, theme.Space4).Radius(theme.RadiusCard).
-		Background(theme.UI(pl.WarningBg)).Border(1, theme.UI(pl.Warning).Alpha(0.55)).Children(func() {
-		ui.Row(c.Key("pending-header")).FillWidth().Padding(0, 0, theme.Space2, 0).Gap(theme.Space2).AlignItems(ui.Center).Children(func() {
-			kit.Icon(c, kiticon.Warning, kit.IconProps{Small: true, Tone: kit.ToneWarning, Key: "icon"})
-			kit.Text(c, "待处理审批 / 等待", kit.TextProps{Role: kit.RoleBody, Tone: kit.ToneWarning, Strong: true, SingleLine: true, Key: "title"})
-			ui.Box(c.Key("count")).Padding(1, theme.Space2).Radius(theme.RadiusPill).Background(theme.UI(pl.Surface)).Border(1, dividerColor).Children(func() {
-				kit.Text(c, fmt.Sprintf("%d", len(items)), kit.TextProps{Role: kit.RoleMono, Tone: kit.ToneWarning, Strong: true, SingleLine: true, Key: "t"})
-			})
+	task := make(map[string]string, len(workers))
+	for _, worker := range workers {
+		if worker.ID != "" {
+			task[worker.ID] = worker.Snippet
+		}
+	}
+	ui.Column(c.Key("bot-pending")).Label("Pending worker interactions").FillWidth().Gap(theme.Space3).
+		Padding(theme.Space4).Radius(theme.RadiusCtrl).Background(theme.UI(pl.WarningBg)).Children(func() {
+		ui.Row(c.Key("pending-header")).FillWidth().Gap(theme.Space2).AlignItems(ui.Center).Children(func() {
+			kit.Icon(c, kiticon.Warning, kit.IconProps{Tone: kit.ToneWarning, Key: "icon"})
+			ui.Text(c, fmt.Sprintf("待我处理 %d", len(items))).FontSize(theme.FontSizeSubtitle).FontWeight(theme.FontWeightStrong).TextColor(theme.UI(pl.Warning))
 		})
+		primarySet := false
 		for _, item := range items {
-			item := item
 			kind, summary := botPendingKindAndSummary(item)
+			action := kit.Secondary
+			if !primarySet && item.SessionID != "" {
+				action = kit.Primary
+				primarySet = true
+			}
 			rowKey := item.WorkerID
 			if rowKey == "" {
 				rowKey = item.SessionID
 			}
-			ui.Box(c.Key("pending-div:"+rowKey)).FillWidth().Height(1).Background(dividerColor)
-			ui.Row(c.Key("pending:"+rowKey)).Label("Pending "+item.WorkerName).FillWidth().
-				Padding(theme.Space2, 0).Gap(theme.Space2).AlignItems(ui.Center).Children(func() {
-				ui.Box(c.Key("kind")).Padding(2, theme.Space2).Radius(theme.RadiusPill).Background(theme.UI(pl.Surface)).Border(1, dividerColor).Shrink(0).Children(func() {
-					kit.Text(c, kind, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneWarning, Strong: true, SingleLine: true, Key: "t"})
+			ui.Row(c.Key("pending:" + rowKey)).Label("Pending " + item.WorkerName).FillWidth().Gap(theme.Space3).AlignItems(ui.Center).Children(func() {
+				ui.Column(c.Key("request")).Grow(1).MinWidth(0).Gap(theme.Space1).Children(func() {
+					if snippet := strings.TrimSpace(task[item.WorkerID]); snippet != "" && snippet != summary {
+						ui.Text(c, snippet).FontSize(theme.FontSizeSubtitle).FontWeight(theme.FontWeightStrong).Wrap().FillWidth()
+					}
+					ui.Text(c, item.WorkerName+" · "+kind+" · "+summary).FontSize(theme.FontSizeBody).TextColor(theme.UI(pl.Text)).Wrap().FillWidth()
 				})
-				kit.Text(c, item.WorkerName, kit.TextProps{Role: kit.RoleBody, Strong: true, SingleLine: true, Key: "name"}).Shrink(0)
-				kit.Text(c, summary, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, SingleLine: true, Key: "summary"}).Grow(1).MinWidth(0)
 				kit.Button(c, "前往处理", kit.ButtonProps{
 					Key:      "jump-" + rowKey,
-					Kind:     kit.Primary,
+					Kind:     action,
 					Disabled: item.SessionID == "",
 					OnClick:  func() { p.jumpWorkspaceBotSession(item.SessionID) },
 				})
@@ -608,8 +630,7 @@ func (p *NativePage) buildWorkspaceBotWorkers(c *ui.Context, workers []product.B
 				ui.Row(c.Key("bot-engines")).Gap(theme.Space2).AlignItems(ui.Center).Children(func() {
 					for _, eng := range engines {
 						count := activeByEngine[eng]
-						ui.Row(c.Key("eng:"+eng)).Padding(2, theme.Space2).Radius(theme.RadiusPill).
-							Background(theme.UI(pl.Subtle)).AlignItems(ui.Center).Gap(theme.Space1).Children(func() {
+						ui.Row(c.Key("eng:" + eng)).AlignItems(ui.Center).Gap(theme.Space1).Children(func() {
 							kit.Text(c, eng, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, SingleLine: true, Key: "name"})
 							kit.Text(c, fmt.Sprintf("%d", count), kit.TextProps{Role: kit.RoleMono, Strong: true, SingleLine: true, Key: "val"})
 						})
@@ -630,7 +651,7 @@ func (p *NativePage) buildWorkspaceBotWorkers(c *ui.Context, workers []product.B
 			for i, w := range workers {
 				w := w
 				if i > 0 {
-					ui.Box(c.Key("w-div-"+w.ID)).FillWidth().Height(1).Background(divider)
+					ui.Box(c.Key("w-div-" + w.ID)).FillWidth().Height(1).Background(divider)
 				}
 				badgeText, badgeTone := botWorkerStatusBadge(w)
 				ui.Row(c.Key("worker:"+w.ID)).Label("Worker "+w.Name).FillWidth().
@@ -640,7 +661,7 @@ func (p *NativePage) buildWorkspaceBotWorkers(c *ui.Context, workers []product.B
 						ui.Row(c.Key("top")).FillWidth().Gap(theme.Space2).AlignItems(ui.Center).Children(func() {
 							kit.Text(c, w.Name, kit.TextProps{Role: kit.RoleBody, Strong: true, SingleLine: true, Key: "name"}).Shrink(0)
 							if w.Route != "" {
-								ui.Box(c.Key("route")).Padding(1, theme.Space2).Radius(theme.RadiusPill).Background(theme.UI(pl.Subtle)).Shrink(0).Children(func() {
+								ui.Box(c.Key("route")).MinWidth(0).Shrink(1).Children(func() {
 									kit.Text(c, w.Route, kit.TextProps{Role: kit.RoleMono, Tone: kit.ToneSecondary, SingleLine: true, Key: "t"})
 								})
 							}
@@ -654,7 +675,7 @@ func (p *NativePage) buildWorkspaceBotWorkers(c *ui.Context, workers []product.B
 						if w.Error != "" {
 							kit.Text(c, w.Error, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneDanger, SingleLine: true, Key: "err"})
 						} else if w.Snippet != "" {
-							kit.Text(c, w.Snippet, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, SingleLine: true, Key: "snippet"})
+							kit.Text(c, w.Snippet, kit.TextProps{Role: kit.RoleBody, Tone: kit.ToneSecondary, SingleLine: true, Key: "snippet"})
 						}
 					})
 					kit.Button(c, "打开", kit.ButtonProps{
@@ -674,11 +695,11 @@ func (p *NativePage) buildWorkspaceBotRoster(c *ui.Context, overview product.Bot
 	divider := theme.UI(pl.Border).Alpha(.55)
 	total := len(overview.Companions) + len(overview.Routes)
 	ui.Column(c.Key("bot-roster")).Label("Delegatable roster").FillWidth().Gap(theme.Space2).Children(func() {
-		ui.Row(c.Key("roster-header")).FillWidth().Gap(theme.Space2).AlignItems(ui.Center).Padding(0, theme.Space1).Children(func() {
+		ui.Row(c.Key("roster-header")).FillWidth().Wrap().Gap(theme.Space2).AlignItems(ui.Center).Padding(0, theme.Space1).Children(func() {
 			kit.Text(c, "可委派伙伴与引擎", kit.TextProps{Role: kit.RoleSubtitle, Strong: true, SingleLine: true, Key: "title"})
 			kit.Text(c, fmt.Sprintf("%d", total), kit.TextProps{Role: kit.RoleMono, Tone: kit.ToneSecondary, SingleLine: true, Key: "count"})
 			ui.Spacer(c)
-			if hasCompanions {
+			if hasCompanions && p.pane != "companions" {
 				kit.Button(c, "新建伙伴", kit.ButtonProps{
 					Key:     "bot-new-companion",
 					Kind:    kit.Secondary,
@@ -703,7 +724,7 @@ func (p *NativePage) buildWorkspaceBotRoster(c *ui.Context, overview product.Bot
 					if hasCompanions {
 						kit.Button(c, "新建伙伴", kit.ButtonProps{
 							Key:     "bot-empty-new-companion",
-							Kind:    kit.Primary,
+							Kind:    kit.Secondary,
 							Icon:    kiticon.Plus,
 							OnClick: p.openNewWorkspaceCompanion,
 						})
@@ -715,7 +736,7 @@ func (p *NativePage) buildWorkspaceBotRoster(c *ui.Context, overview product.Bot
 			for _, comp := range overview.Companions {
 				comp := comp
 				if rowIdx > 0 {
-					ui.Box(c.Key("r-div-comp-"+comp.ID)).FillWidth().Height(1).Background(divider)
+					ui.Box(c.Key("r-div-comp-" + comp.ID)).FillWidth().Height(1).Background(divider)
 				}
 				rowIdx++
 				routeLabel := ""
@@ -728,20 +749,20 @@ func (p *NativePage) buildWorkspaceBotRoster(c *ui.Context, overview product.Bot
 				ui.Row(c.Key("comp:"+comp.ID)).Label("Companion "+comp.Name).FillWidth().
 					Padding(theme.Space2+2, theme.Space1).Gap(theme.Space3).AlignItems(ui.Center).Children(func() {
 					ui.Box(c.Key("avatar")).Size(28, 28).Radius(14).Shrink(0).
-						Background(theme.UI(pl.AccentSoft)).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-						ui.Text(c, initial).FontSize(12).FontWeight(600).TextColor(theme.UI(pl.Accent)).SingleLine()
+						Background(theme.UI(pl.Hover)).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+						ui.Text(c, initial).FontSize(12).FontWeight(600).TextColor(theme.UI(pl.Secondary)).SingleLine()
 					})
 					ui.Column(c.Key("meta")).Grow(1).MinWidth(0).Gap(2).Children(func() {
 						ui.Row(c.Key("top")).FillWidth().Gap(theme.Space2).AlignItems(ui.Center).Children(func() {
 							kit.Text(c, comp.Name, kit.TextProps{Role: kit.RoleBody, Strong: true, SingleLine: true, Key: "name"}).Shrink(0)
 							if routeLabel != "" {
-								ui.Box(c.Key("route")).Padding(1, theme.Space2).Radius(theme.RadiusPill).Background(theme.UI(pl.Subtle)).Shrink(0).Children(func() {
+								ui.Box(c.Key("route")).MinWidth(0).Shrink(1).Children(func() {
 									kit.Text(c, routeLabel, kit.TextProps{Role: kit.RoleMono, Tone: kit.ToneSecondary, SingleLine: true, Key: "t"})
 								})
 							}
 						})
 						if comp.RoleSummary != "" {
-							kit.Text(c, comp.RoleSummary, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, SingleLine: true, Key: "role"})
+							kit.Text(c, comp.RoleSummary, kit.TextProps{Role: kit.RoleBody, Tone: kit.ToneSecondary, SingleLine: true, Key: "role"})
 						}
 					})
 					ws := comp.Workspace
@@ -767,7 +788,14 @@ func (p *NativePage) buildWorkspaceBotRoster(c *ui.Context, overview product.Bot
 					})
 				})
 			}
-			for i, target := range overview.Routes {
+			const maxDefaultRoutes = 3
+			visibleRoutes := overview.Routes
+			hiddenRoutes := 0
+			if !p.botState().showAllRoutes && len(overview.Routes) > maxDefaultRoutes {
+				visibleRoutes = overview.Routes[:maxDefaultRoutes]
+				hiddenRoutes = len(overview.Routes) - maxDefaultRoutes
+			}
+			for i, target := range visibleRoutes {
 				target := target
 				if rowIdx > 0 {
 					ui.Box(c.Key(fmt.Sprintf("r-div-route-%d", i))).FillWidth().Height(1).Background(divider)
@@ -795,6 +823,22 @@ func (p *NativePage) buildWorkspaceBotRoster(c *ui.Context, overview product.Bot
 						Key:     "dispatch-" + key,
 						Kind:    kit.Secondary,
 						OnClick: func() { p.stageWorkspaceBotDispatch(routeLabel, ws, "") },
+					})
+				})
+			}
+			if len(overview.Routes) > maxDefaultRoutes {
+				ui.Box(c.Key("r-div-routes-toggle")).FillWidth().Height(1).Background(divider)
+				label := fmt.Sprintf("展开全部 %d 个路由", len(overview.Routes))
+				if p.botState().showAllRoutes {
+					label = "收起部分路由"
+				} else if hiddenRoutes > 0 {
+					label = fmt.Sprintf("展开其余 %d 个路由", hiddenRoutes)
+				}
+				ui.Row(c.Key("routes-toggle-row")).FillWidth().Padding(theme.Space1, theme.Space1).Justify(ui.Start).Children(func() {
+					kit.Button(c, label, kit.ButtonProps{
+						Key:     "bot-toggle-routes",
+						Kind:    kit.Ghost,
+						OnClick: func() { bs := p.botState(); bs.showAllRoutes = !bs.showAllRoutes },
 					})
 				})
 			}

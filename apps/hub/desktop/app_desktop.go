@@ -172,6 +172,7 @@ type NativePage struct {
 	updates                        []func()
 	team                           hub.TeamDetail
 	teamLead, teamWorker           string
+	teamAdding                     bool
 	workerName, workerDraft        string
 	workerPath, editTaskID         string
 	workerReadOnly                 bool
@@ -1288,7 +1289,7 @@ func (p *NativePage) buildWorkspaceMainContent(c *ui.Context) {
 		return
 	}
 	if p.pane == "companions" {
-		ui.Column(c).Grow(1).MinHeight(0).FillWidth().Padding(24).Gap(16).Children(func() { p.buildWorkspaceCompanions(c) })
+		ui.Column(c).Grow(1).MinHeight(0).FillWidth().Children(func() { p.buildWorkspaceCompanions(c) })
 		return
 	}
 	if p.buildWorkspaceSessionScope(c) || p.buildWorkspaceAutomationIndex(c) {
