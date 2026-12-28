@@ -76,7 +76,7 @@ type panelState struct {
 	watchCancel  context.CancelFunc
 	watchRetryAt time.Time
 
-	htmlPreview *Preview
+	htmlPreview *panels.Preview
 	previewHTML string
 	previewKey  string
 }
@@ -392,16 +392,9 @@ type Host interface {
 	CanSubmitFeedback() bool
 }
 
-// Preview keeps the window's shared WebView lifecycle in the desktop host.
-type Preview struct {
-	Stop   func()
-	Active func() bool
-	Toggle func(*ui.Context, string, string)
-	Body   func(*ui.Context, string, string, string)
-}
 type panel struct{ host Host }
 
-func Bind(host Host, preview *Preview) panels.Plugin {
+func Bind(host Host, preview *panels.Preview) panels.Plugin {
 	p := panel{host: host}
 	state := &panelState{
 		tracker:     panels.NewTracker(Kind, Name),

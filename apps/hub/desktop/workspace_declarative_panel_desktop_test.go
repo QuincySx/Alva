@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/apps/hub/desktop/internal/panels/declarative"
 )
 
 func TestDeclarativePanelRenderAllBlocksDirtyMergeAndHTMLToggle(t *testing.T) {
@@ -20,7 +21,7 @@ func TestDeclarativePanelRenderAllBlocksDirtyMergeAndHTMLToggle(t *testing.T) {
 		mu         sync.Mutex
 		curView    hub.DeclarativePanelView
 		curHTML    string
-		actionLogs []declarativePanelActionEvent
+		actionLogs []declarative.ActionEvent
 	)
 
 	makeViewV1 := func() hub.DeclarativePanelView {
@@ -107,11 +108,11 @@ func TestDeclarativePanelRenderAllBlocksDirtyMergeAndHTMLToggle(t *testing.T) {
 	curView = makeViewV1()
 	curHTML = ""
 
-	panel := p.bindWorkspaceDeclarativePanel(declarativePanelConfig{
-		PanelID:    "right.ext-demo",
-		ViewKind:   "plugin:ext-demo",
-		Title:      "声明式插件",
-		HTMLOpener: fakeHTML.open,
+	panel := p.bindWorkspaceDeclarativePanel(declarative.Config{
+		PanelID:  "right.ext-demo",
+		ViewKind: "plugin:ext-demo",
+		Title:    "声明式插件",
+		Preview:  panelPreview(newPluginHTMLPreview(p, fakeHTML.open)),
 		Load: func(_ context.Context, _, selectedID string) (hub.DeclarativePanelView, string, error) {
 			mu.Lock()
 			defer mu.Unlock()
@@ -121,7 +122,7 @@ func TestDeclarativePanelRenderAllBlocksDirtyMergeAndHTMLToggle(t *testing.T) {
 			}
 			return v, curHTML, nil
 		},
-		OnAction: func(_ context.Context, _ string, ev declarativePanelActionEvent) (string, error) {
+		OnAction: func(_ context.Context, _ string, ev declarative.ActionEvent) (string, error) {
 			mu.Lock()
 			actionLogs = append(actionLogs, ev)
 			mu.Unlock()
@@ -229,7 +230,7 @@ func TestDeclarativePanelRenderAllBlocksDirtyMergeAndHTMLToggle(t *testing.T) {
 	}
 
 	// Verify formatDeclarativeDraftSummary helper covers choices/text/notes/summary cleanly.
-	summary := formatDeclarativeDraftSummary(v2, ev)
+	summary := ev.DraftSummary
 	for _, want := range []string{"插件反馈（方案对比）", "palette → warm", "q1：需要离线安全预览", "n-plugin：保留租约清理", "批注：整体通过"} {
 		if !strings.Contains(summary, want) {
 			t.Fatalf("summary %q missing %q", summary, want)

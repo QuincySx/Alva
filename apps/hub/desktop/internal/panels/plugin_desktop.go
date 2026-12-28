@@ -36,3 +36,12 @@ type Plugin struct {
 	Reset         func(bool)
 	Forget        func(string)
 }
+
+// Preview keeps the window's shared WebView lifecycle in the desktop host.
+type Preview struct {
+	Stop       func()
+	Active     func() bool
+	ShowNative func()
+	Toggle     func(*ui.Context, string, string)
+	Body       func(*ui.Context, string, string, string)
+}

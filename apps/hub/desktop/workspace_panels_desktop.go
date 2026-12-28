@@ -11,6 +11,7 @@ import (
 	"github.com/QuincySx/Alva/apps/artideck"
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/apps/hub/desktop/internal/panels"
+	"github.com/QuincySx/Alva/apps/hub/desktop/internal/panels/declarative"
 	"github.com/QuincySx/Alva/apps/hub/product"
 	kiticon "github.com/QuincySx/Alva/apps/ui/kit/icon"
 	"github.com/egoist/mygo/ui"
@@ -349,7 +350,7 @@ func (p *NativePage) syncInstalledPlugins(installed []hub.InstalledPlugin) {
 			iconName = "sparkles"
 		}
 		pluginID := item.ID
-		bound := p.bindWorkspaceDeclarativePanel(declarativePanelConfig{
+		bound := p.bindWorkspaceDeclarativePanel(declarative.Config{
 			PanelID:  rp.ID,
 			ViewKind: rp.Kind,
 			Title:    rp.Title,
@@ -363,7 +364,7 @@ func (p *NativePage) syncInstalledPlugins(installed []hub.InstalledPlugin) {
 				v, err := port.RenderDeclarativePanel(ctx, pluginID, root)
 				return v, v.HTML, err
 			},
-			OnAction: func(ctx context.Context, root string, ev declarativePanelActionEvent) (string, error) {
+			OnAction: func(ctx context.Context, root string, ev declarative.ActionEvent) (string, error) {
 				switch ev.ActionKind {
 				case "stage_draft":
 					return "已写入草稿", nil
