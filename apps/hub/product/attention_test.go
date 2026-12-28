@@ -163,3 +163,75 @@ func TestAttentionProjectionBoundsOutputAtMaxAttentionItems(t *testing.T) {
 		t.Fatalf("bounding mismatch: truncated=%v len=%d ownerCount=%d", snap.Truncated, len(snap.Items), snap.OwnerTurnCount)
 	}
 }
+
+func TestAttentionQueryFiltersByGroupWorkspaceAndKind(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	f := newDependencyFixture(t)
+	f.deps.AttentionSources = []AttentionSource{
+		stubAttentionSource{
+			name: "github-prs",
+			items: []hub.AttentionItem{
+				{
+					ID:        "pr-g1",
+					Kind:      hub.AttentionKindPullReview,
+					Severity:  hub.AttentionOwnerTurn,
+					GroupID:   "grp-alpha",
+					Workspace: "/proj/alpha",
+					TargetID:  "org/alpha#10",
+					Version:   "sha10",
+					Title:     "Merge org/alpha#10?",
+				},
+				{
+					ID:        "pr-g2",
+					Kind:      hub.AttentionKindPullReview,
+					Severity:  hub.AttentionOwnerTurn,
+					GroupID:   "grp-beta",
+					Workspace: "/proj/beta",
+					TargetID:  "org/beta#20",
+					Version:   "sha20",
+					Title:     "Merge org/beta#20?",
+				},
+			},
+		},
+		stubAttentionSource{
+			name: "offers",
+			items: []hub.AttentionItem{
+				{
+					ID:        "offer-alpha-ws",
+					Kind:      hub.AttentionKindOffer,
+					Severity:  hub.AttentionOwnerTurn,
+					Workspace: "/proj/alpha",
+					TargetID:  "offer-1",
+					Title:     "Follow up on alpha CI",
+				},
+			},
+		},
+	}
+	s, err := NewHubServiceWithDependencies(f.deps)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Group query matches explicit GroupID and untagged items from the same workspace.
+	alphaAll, err := s.Attention.Query(ctx, hub.AttentionQuery{GroupID: "grp-alpha", Workspace: "/proj/alpha"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if alphaAll.OwnerTurnCount != 2 || len(alphaAll.Items) != 2 {
+		t.Fatalf("expected 2 alpha items (PR + workspace offer), got %+v", alphaAll)
+	}
+
+	// Kind filter isolates PR items for the group's GitHub panel.
+	alphaPRs, err := s.Attention.Query(ctx, hub.AttentionQuery{
+		GroupID:   "grp-alpha",
+		Workspace: "/proj/alpha",
+		Kinds:     []hub.AttentionKind{hub.AttentionKindPullReview},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(alphaPRs.Items) != 1 || alphaPRs.Items[0].TargetID != "org/alpha#10" {
+		t.Fatalf("expected only org/alpha#10, got %+v", alphaPRs.Items)
+	}
+}

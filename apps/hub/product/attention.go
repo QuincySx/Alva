@@ -77,14 +77,35 @@ func (a *AttentionService) UnregisterSource(name string) {
 }
 
 // Snapshot collects bounded core session attention items and all registered
-// optional contributors. Errors from an optional source are recorded in
-// SourceErrors without hiding core approvals or other healthy sources.
+// optional contributors globally. Reading never triggers execution or mutates state.
 func (a *AttentionService) Snapshot(ctx context.Context) (hub.AttentionSnapshot, error) {
+	return a.Query(ctx, hub.AttentionQuery{})
+}
+
+// Query collects a bounded, read-only AttentionSnapshot optionally scoped to a
+// companion group (matching items tagged with GroupID or belonging to that
+// group's workspace), a workspace path, or a subset of AttentionKind values.
+func (a *AttentionService) Query(ctx context.Context, query hub.AttentionQuery) (hub.AttentionSnapshot, error) {
 	if a == nil || a.service == nil || a.service.Conversations == nil {
 		return hub.AttentionSnapshot{}, errors.New("attention service unavailable")
 	}
 	if err := ctx.Err(); err != nil {
 		return hub.AttentionSnapshot{}, err
+	}
+
+	groupID := strings.TrimSpace(query.GroupID)
+	workspaceFilter := strings.TrimSpace(query.Workspace)
+	if groupID != "" && workspaceFilter == "" && a.service.Companions != nil {
+		if g, err := a.service.Companions.readGroup(ctx, hub.LocalCompanionOwner, groupID); err == nil {
+			workspaceFilter = strings.TrimSpace(g.Workspace)
+		}
+	}
+	var kindSet map[hub.AttentionKind]bool
+	if len(query.Kinds) > 0 {
+		kindSet = make(map[hub.AttentionKind]bool, len(query.Kinds))
+		for _, k := range query.Kinds {
+			kindSet[k] = true
+		}
 	}
 
 	page, err := a.service.Conversations.Page(ctx, "", hub.SessionCursor{}, hub.MaxAttentionSessions)
@@ -96,6 +117,12 @@ func (a *AttentionService) Snapshot(ctx context.Context) (hub.AttentionSnapshot,
 	for _, sess := range page.Sessions {
 		if err := ctx.Err(); err != nil {
 			return hub.AttentionSnapshot{}, err
+		}
+		var sessGroupID string
+		if a.service.Companions != nil {
+			if binding, bErr := a.service.Companions.Session(ctx, sess.ID); bErr == nil {
+				sessGroupID = binding.GroupID
+			}
 		}
 		title := strings.TrimSpace(sess.Title)
 		if title == "" {
@@ -115,6 +142,7 @@ func (a *AttentionService) Snapshot(ctx context.Context) (hub.AttentionSnapshot,
 						Source:    "core",
 						Kind:      hub.AttentionKindApproval,
 						Severity:  hub.AttentionOwnerTurn,
+						GroupID:   sessGroupID,
 						SessionID: sess.ID,
 						RequestID: req.ID,
 						TargetID:  sess.ID,
@@ -134,6 +162,7 @@ func (a *AttentionService) Snapshot(ctx context.Context) (hub.AttentionSnapshot,
 						Source:    "core",
 						Kind:      hub.AttentionKindQuestion,
 						Severity:  hub.AttentionOwnerTurn,
+						GroupID:   sessGroupID,
 						SessionID: sess.ID,
 						RequestID: q.ID,
 						TargetID:  sess.ID,
@@ -150,6 +179,7 @@ func (a *AttentionService) Snapshot(ctx context.Context) (hub.AttentionSnapshot,
 				Source:    "core",
 				Kind:      hub.AttentionKindWait,
 				Severity:  hub.AttentionOwnerTurn,
+				GroupID:   sessGroupID,
 				SessionID: sess.ID,
 				TargetID:  sess.ID,
 				Title:     title,
@@ -162,6 +192,7 @@ func (a *AttentionService) Snapshot(ctx context.Context) (hub.AttentionSnapshot,
 				Source:    "core",
 				Kind:      hub.AttentionKindFailed,
 				Severity:  hub.AttentionProblem,
+				GroupID:   sessGroupID,
 				SessionID: sess.ID,
 				TargetID:  sess.ID,
 				Title:     title,
@@ -197,6 +228,26 @@ func (a *AttentionService) Snapshot(ctx context.Context) (hub.AttentionSnapshot,
 			}
 			items = append(items, item)
 		}
+	}
+
+	if groupID != "" || workspaceFilter != "" || len(kindSet) > 0 {
+		filtered := items[:0]
+		for _, item := range items {
+			if len(kindSet) > 0 && !kindSet[item.Kind] {
+				continue
+			}
+			if groupID != "" {
+				matchGroup := item.GroupID == groupID
+				matchWorkspace := workspaceFilter != "" && strings.TrimSpace(item.Workspace) == workspaceFilter && (item.GroupID == "" || item.GroupID == groupID)
+				if !matchGroup && !matchWorkspace {
+					continue
+				}
+			} else if workspaceFilter != "" && strings.TrimSpace(item.Workspace) != workspaceFilter {
+				continue
+			}
+			filtered = append(filtered, item)
+		}
+		items = filtered
 	}
 
 	sort.Slice(items, func(i, j int) bool {

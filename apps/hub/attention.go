@@ -44,6 +44,7 @@ type AttentionItem struct {
 	Source    string            `json:"source"`
 	Kind      AttentionKind     `json:"kind"`
 	Severity  AttentionSeverity `json:"severity"`
+	GroupID   string            `json:"group_id,omitempty"`
 	SessionID string            `json:"session_id,omitempty"`
 	RequestID string            `json:"request_id,omitempty"`
 	TargetID  string            `json:"target_id,omitempty"`
@@ -52,6 +53,15 @@ type AttentionItem struct {
 	Summary   string            `json:"summary,omitempty"`
 	Workspace string            `json:"workspace,omitempty"`
 	UpdatedAt int64             `json:"updated_at,omitempty"`
+}
+
+// AttentionQuery scopes a read-only AttentionSnapshot to the global workspace,
+// one companion group, one workspace root, or specific item kinds. Zero value
+// returns the global cross-session projection.
+type AttentionQuery struct {
+	GroupID   string          `json:"group_id,omitempty"`
+	Workspace string          `json:"workspace,omitempty"`
+	Kinds     []AttentionKind `json:"kinds,omitempty"`
 }
 
 // AttentionSnapshot is a bounded, read-only aggregation across core sessions
