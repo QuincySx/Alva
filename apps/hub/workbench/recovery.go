@@ -10,8 +10,10 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"os/user"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -19,6 +21,8 @@ import (
 	"github.com/QuincySx/Alva/integration/protocol/herdr"
 	"github.com/QuincySx/Alva/platform/system/privatefs"
 )
+
+const coreServiceDir = "service"
 
 var coreName = regexp.MustCompile("^alva-[a-z2-7]{26}$")
 
@@ -49,26 +53,55 @@ func (h *Core) Bind(directory string) error {
 	if err != nil {
 		return err
 	}
+	// Keep the daemon lock namespace paired with the persistent socket layout.
+	// An old hc with an unlinked /tmp socket may still hold its own core.lock.
+	// Leave its processes alone. Workspace checkpoints stay in desktop-core.
+	if _, err := privatefs.EnsureDir(filepath.Join(state, coreServiceDir)); err != nil {
+		return err
+	}
 	h.state = state
 	return nil
 }
+
+// The host starts with an isolated HOME. Use the OS account so it and the
+// desktop derive the same address before the private handshake. Live IPC
+// must not disappear when the user empties TMPDIR or /tmp.
+func coreRuntimeRoot() (string, error) {
+	account, err := user.Current()
+	if err != nil {
+		return "", err
+	}
+	if !filepath.IsAbs(account.HomeDir) {
+		return "", errors.New("无法确定工作台通信目录")
+	}
+	root := filepath.Join(account.HomeDir, ".alva-run")
+	// Leave room for the longest hc holder socket on macOS (sun_path[104]).
+	if runtime.GOOS == "darwin" && len(root)+len("/alva-hc-0123456789abcdef01/herdr-core/default.holder.01234567.sock") >= 104 {
+		root = filepath.Join("/Users/Shared", ".alva-run-"+account.Uid)
+	}
+	return privatefs.EnsureDir(root)
+}
+
 func (h *Core) prepare() error {
 	if h.dir != "" {
 		return nil
 	}
-	var err error
+	root, err := coreRuntimeRoot()
+	if err != nil {
+		return err
+	}
 	if h.state == "" {
-		h.dir, err = os.MkdirTemp("/tmp", "alva-hc-")
+		h.dir, err = os.MkdirTemp(root, "alva-hc-")
 	} else {
-		root := fmt.Sprintf("/tmp/alva-hc-%x", sha256.Sum256([]byte(h.state)))[:30]
-		h.dir, err = privatefs.EnsureDir(root)
+		sum := sha256.Sum256([]byte(h.state))
+		h.dir, err = privatefs.EnsureDir(filepath.Join(root, fmt.Sprintf("alva-hc-%x", sum[:9])))
 	}
 	return err
 }
 func (h *Core) environment() []string {
-	root := h.state
-	if root == "" {
-		root = h.dir
+	root := h.dir
+	if h.state != "" {
+		root = filepath.Join(h.state, coreServiceDir)
 	}
 	return []string{"HOME=" + root, "XDG_CONFIG_HOME=" + root, "XDG_STATE_HOME=" + root, "XDG_DATA_HOME=" + root, "XDG_RUNTIME_DIR=" + h.dir, "PATH=/usr/bin:/bin:/usr/sbin:/sbin", "SHELL=/bin/sh", "TERM=xterm-256color", "LANG=en_US.UTF-8"}
 }
@@ -267,7 +300,7 @@ func (h *Core) HasStaleUnparked() bool {
 
 // SweepUnparked terminates only unparked desktop-core terminals recorded by a
 // crashed UI session under directory. It never stops the hc server over parked
-// or shared terminals and never removes persistent bound /tmp/alva-hc-* dirs.
+// or shared terminals and never removes bound runtime directories.
 func SweepUnparked(ctx context.Context, directory string) error {
 	var h Core
 	if err := h.Bind(directory); err != nil {

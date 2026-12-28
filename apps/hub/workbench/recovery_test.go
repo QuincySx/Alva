@@ -39,7 +39,7 @@ func TestUnparkedRegistryAndCrashSweepPreservesParkedAndSharedTerminals(t *testi
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(core.dir) })
 
-	// Place a sentinel inside the persistent bound /tmp/alva-hc-* dir to prove
+	// Place a sentinel inside the persistent bound runtime dir to prove
 	// SweepUnparked never runs os.RemoveAll on it.
 	sentinel := filepath.Join(core.dir, "bound-sentinel")
 	if err := os.WriteFile(sentinel, []byte("keep"), 0600); err != nil {
@@ -123,9 +123,9 @@ func TestUnparkedRegistryAndCrashSweepPreservesParkedAndSharedTerminals(t *testi
 		}
 	}
 
-	// Persistent bound /tmp/alva-hc-* dir must survive untouched.
+	// Persistent bound runtime dir must survive untouched.
 	if _, err := os.Stat(sentinel); err != nil {
-		t.Fatalf("bound /tmp/alva-hc-* dir was modified or removed: %v", err)
+		t.Fatalf("bound runtime dir was modified or removed: %v", err)
 	}
 
 	// Swept markers must be cleared from unparked/.
@@ -413,5 +413,36 @@ func TestAmbiguousTerminalStatus(t *testing.T) {
 		if confirmTerminalGone(func(ctx context.Context, _ ...string) *exec.Cmd { return exec.CommandContext(ctx, "sh", "-c", cmd) }, "one") {
 			t.Fatal(cmd)
 		}
+	}
+}
+
+func TestBoundCoreRuntimeSurvivesTemporaryDirectoryCleanup(t *testing.T) {
+	data := filepath.Join(t.TempDir(), strings.Repeat("x", 120))
+	prepare := func(dir string) string {
+		t.Helper()
+		var h Core
+		if err := h.Bind(dir); err != nil {
+			t.Fatal(err)
+		}
+		if err := h.prepare(); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.RemoveAll(h.dir) })
+		if !slices.Contains(h.environment(), "XDG_RUNTIME_DIR="+h.dir) {
+			t.Fatal("core and host disagree on runtime")
+		}
+		return h.dir
+	}
+	dir := prepare(data)
+	if dir != prepare(data) || dir == prepare(filepath.Join(data, "hub-host")) {
+		t.Fatal("runtime namespace is unstable or shared")
+	}
+	for _, root := range []string{"/tmp", os.TempDir()} {
+		if root, err := filepath.EvalSymlinks(root); err == nil && strings.HasPrefix(dir, root+string(os.PathSeparator)) {
+			t.Fatalf("live sockets under removable temp directory: %s", dir)
+		}
+	}
+	if info, err := os.Stat(dir); err != nil || info.Mode().Perm() != 0700 {
+		t.Fatal("non-private runtime", err)
 	}
 }

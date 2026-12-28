@@ -30,6 +30,12 @@ func TestHostedHubReal(t *testing.T) {
 		t.Skip("requires built desktop and private hc")
 	}
 	p := hostProfile{Directory: filepath.Join(t.TempDir(), "data")}
+	// Simulate the user's temp cleanup, never touch the machine's real TMPDIR.
+	scratch := filepath.Join(t.TempDir(), "scratch")
+	if err := os.Mkdir(scratch, 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("TMPDIR", scratch)
 	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Second)
 	defer cancel()
 	lost := func(e error) { t.Error(e) }
@@ -54,6 +60,15 @@ func TestHostedHubReal(t *testing.T) {
 	}
 	if _, e := launchHost(ctx, p, exe, lost); e == nil {
 		t.Fatal("duplicate desktop")
+	}
+	if err := os.RemoveAll(scratch); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(scratch, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.reconnect(ctx); err != nil {
+		t.Fatal("reconnect after temp cleanup", err)
 	}
 	project := t.TempDir()
 	for _, name := range []string{"one.txt", "two.txt", "three.txt"} {
@@ -1327,5 +1342,60 @@ func TestHostRetryRespawn(t *testing.T) {
 	defer h.lease.Close(t.Context())
 	if data, err := port.Read(t.Context(), desktopapi.PresentationQuery{}); err != nil || data.SelectedID != "second" || starts != 2 {
 		t.Fatal("respawn failed", err)
+	}
+}
+
+// A pre-upgrade hc can still own its lock after macOS moves the whole temp
+// directory to the Trash. Keep it alive and unreachable throughout startup.
+func TestHostedHubAfterTempCleanupReal(t *testing.T) {
+	exe := os.Getenv("ALVA_HOST_BINARY")
+	if exe == "" {
+		t.Skip("requires desktop and hc")
+	}
+	profile := hostProfile{Directory: filepath.Join(t.TempDir(), "data")}
+	state, err := privatefs.EnsureDir(filepath.Join(profile.Directory, "hub-host", "desktop-core"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	runtimeDir, err := os.MkdirTemp("/tmp", "alva-hc-test-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(runtimeDir)
+	core, err := NewHubCore(profile.Directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 40*time.Second)
+	defer cancel()
+	legacy := func(cmd string) error {
+		child := exec.CommandContext(ctx, core.executable, "server", cmd)
+		child.Dir = runtimeDir
+		child.Env = []string{"HOME=" + state, "XDG_CONFIG_HOME=" + state, "XDG_DATA_HOME=" + state, "XDG_STATE_HOME=" + state, "XDG_RUNTIME_DIR=" + runtimeDir, "PATH=/usr/bin:/bin:/usr/sbin:/sbin", "SHELL=/bin/sh"}
+		return child.Run()
+	}
+	if err := legacy("start"); err != nil {
+		t.Fatal("start isolated old core", err)
+	}
+	defer func() {
+		if err := legacy("stop"); err != nil {
+			t.Error("stop isolated old core", err)
+		}
+	}()
+	moved := runtimeDir + "-moved"
+	if err := os.Rename(runtimeDir, moved); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := os.Rename(moved, runtimeDir); err != nil {
+			t.Error(err)
+		}
+	}()
+	h, err := launchHost(ctx, profile, exe, func(e error) { t.Error(e) })
+	if err != nil {
+		t.Fatal("reopen with stranded old core", err)
+	}
+	if err := h.close(ctx); err != nil {
+		t.Fatal(err)
 	}
 }
