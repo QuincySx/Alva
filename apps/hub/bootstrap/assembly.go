@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/QuincySx/Alva/apps/developer"
-	"github.com/QuincySx/Alva/apps/gateway"
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/apps/hub/localcli"
 	"github.com/QuincySx/Alva/apps/hub/product"
@@ -425,13 +424,8 @@ func (a *Application) openCoreStoresAndServices(ctx context.Context, config Conf
 	if err != nil {
 		return workspaceFeaturePlan{}, nil, err
 	}
-	if a.features.GitWorktrees && (features.gitExecutable != "" || features.gitApproved) {
-		// UserGit is only a captured home/signing snapshot; Git reads the user's
-		// global configuration for desktop review and backend Git operations.
-		a.git, err = worktree.New(worktree.Config{GitExecutable: features.gitExecutable, Root: filepath.Join(dir, "managed-workers"), ApprovedHostAccess: features.gitApproved, UserGit: worktree.CurrentUserGit()})
-		if err != nil {
-			return workspaceFeaturePlan{}, nil, err
-		}
+	if err = a.mountGitWorktreesModule(dir, features); err != nil {
+		return workspaceFeaturePlan{}, nil, err
 	}
 	var runtimeOptions []hub.RuntimeOption
 	a.savepoints, err = mountSavepointsModule(dir, store, a.git, a.features.Savepoints, features)
@@ -467,42 +461,8 @@ func (a *Application) openCoreStoresAndServices(ctx context.Context, config Conf
 		a.deps.WorkspaceMemory = a.workspaceMemory
 	}
 	a.deps.Transcripts = &product.TranscriptService{Store: store}
-	if a.features.Search {
-		// Message search runs against the dedicated rebuildable <dir>/search/index.sqlite
-		// projection when the product store exposes MessageSearchSource (falling back
-		// to store directly for synthetic test stores).
-		var searchStore hub.MessageSearchStore
-		if source, ok := store.(hub.MessageSearchSource); ok {
-			openSearch := config.OpenSearchIndex
-			if openSearch == nil {
-				openSearch = LocalSearchIndex
-			}
-			idx, err := openSearch(ctx, dir, source)
-			if !storage.Missing(idx) {
-				a.searchIndex = idx
-			}
-			if err != nil {
-				return workspaceFeaturePlan{}, nil, err
-			}
-			// Dedicated search/index.sqlite owns FTS5 writes; avoid synchronous
-			// duplicate FTS5 updates inside product.sqlite transactions.
-			if toggle, ok := store.(interface{ SetInlineMessageIndexEnabled(bool) }); ok {
-				toggle.SetInlineMessageIndexEnabled(false)
-			}
-			searchStore = a.searchIndex
-		} else if direct, ok := store.(hub.MessageSearchStore); ok && !storage.Missing(direct) {
-			searchStore = direct
-		} else {
-			return workspaceFeaturePlan{}, nil, errors.New(`hub module "search" requires hub.MessageSearchSource or hub.MessageSearchStore`)
-		}
-		if a.deps.Search, err = product.NewSearchService(searchStore); err != nil {
-			return workspaceFeaturePlan{}, nil, err
-		}
-		if !config.SkipBackgroundSearchIndex {
-			if err = a.deps.Search.StartIndexing(); err != nil {
-				return workspaceFeaturePlan{}, nil, err
-			}
-		}
+	if err = a.mountSearchModule(ctx, config, dir, store); err != nil {
+		return workspaceFeaturePlan{}, nil, err
 	}
 	a.deps.Documents = document.NewProcessor()
 	if a.deps.Goals, err = product.NewGoalsService(store, store, repository); err != nil {
@@ -519,36 +479,11 @@ func (a *Application) openCoreStoresAndServices(ctx context.Context, config Conf
 	if a.deps.WorkspaceViews, err = product.NewWorkspaceViewsService(store); err != nil {
 		return workspaceFeaturePlan{}, nil, err
 	}
-	if a.features.Plugins {
-		openPlugins := config.OpenPlugins
-		if openPlugins == nil {
-			openPlugins = LocalPluginRegistry
-		}
-		pluginStore, err := openPlugins(ctx, dir)
-		if !storage.Missing(pluginStore) {
-			a.pluginRegistry = pluginStore
-		}
-		if err != nil {
-			return workspaceFeaturePlan{}, nil, err
-		}
-		if a.deps.Plugins, err = product.NewPluginsService(a.pluginRegistry, dir); err != nil {
-			return workspaceFeaturePlan{}, nil, err
-		}
-		a.deps.ArtifactFeedback = NewArtideckFeedbackDriver()
+	if err = a.mountPluginsModule(ctx, config, dir); err != nil {
+		return workspaceFeaturePlan{}, nil, err
 	}
-	if a.features.Remote {
-		openRemote := config.OpenRemoteCommands
-		if openRemote == nil {
-			openRemote = LocalRemoteCommandStore
-		}
-		remoteStore, err := openRemote(ctx, dir)
-		if !storage.Missing(remoteStore) {
-			a.remoteCommands = remoteStore
-		}
-		if err != nil {
-			return workspaceFeaturePlan{}, nil, err
-		}
-		a.deps.RemoteCommands = a.remoteCommands
+	if err = a.mountRemoteModule(ctx, config, dir); err != nil {
+		return workspaceFeaturePlan{}, nil, err
 	}
 	if a.deps.ComposerDrafts, err = product.NewComposerDraftsService(store); err != nil {
 		return workspaceFeaturePlan{}, nil, err
@@ -595,19 +530,11 @@ func (a *Application) openCoreStoresAndServices(ctx context.Context, config Conf
 	if redactor, redactErr := redaction.NewRedactor(secrets...); redactErr == nil {
 		runtime.SetErrorRedactor(redactor.Text)
 	}
-	if a.features.Developer {
-		developerRoutes := append([]developer.Route(nil), config.DeveloperRoutes...)
-		if !config.Demo && !connectionsOnly {
-			developerRoutes = append(developerRoutes, developer.Route{ID: "configured", Protocol: config.ProviderKind, Provider: config.Provider})
-		}
-		if a.deps.Developer, err = developer.NewServiceWithSource(developerRoutes, connectionDeveloperSource{connections: connections}); err != nil {
-			return workspaceFeaturePlan{}, nil, err
-		}
+	if err = a.mountDeveloperModule(config, connections, connectionsOnly); err != nil {
+		return workspaceFeaturePlan{}, nil, err
 	}
-	if !config.Demo && !connectionsOnly {
-		if a.deps.Gateway, err = gateway.NewLocal(map[string]gateway.Route{"alva": {Kind: config.ProviderKind, Provider: config.Provider}}); err != nil {
-			return workspaceFeaturePlan{}, nil, err
-		}
+	if err = a.mountGatewayModule(config, connectionsOnly); err != nil {
+		return workspaceFeaturePlan{}, nil, err
 	}
 	return features, toolLocks, nil
 }
@@ -1141,14 +1068,8 @@ func (a *Application) openExternalAndFeatureServices(ctx context.Context, config
 			return err
 		}
 	}
-	if config.WorkspaceFeatures {
-		featureStore, ok := store.(hub.WorkspaceFeaturesStore)
-		if !ok {
-			return errors.New(`hub module "workspace-features" requires hub.WorkspaceFeaturesStore`)
-		}
-		if a.deps.WorkspaceFeatures, err = a.openWorkspaceFeatures(featureStore, features, config.DetectGit); err != nil {
-			return err
-		}
+	if err = a.mountWorkspaceFeaturesModule(config, store, features); err != nil {
+		return err
 	}
 	// The launch flag wins over the application default model: a named external
 	// engine becomes the launch route, and any named engine (alva too) limits
@@ -1162,20 +1083,10 @@ func (a *Application) openExternalAndFeatureServices(ctx context.Context, config
 			}
 		}
 	}
-	if a.git != nil {
-		devRepoStore, ok := store.(hub.DeveloperRepositoryStore)
-		if !ok {
-			return errors.New(`hub module "git-worktrees" requires hub.DeveloperRepositoryStore`)
-		}
-		if a.deps.DeveloperWorkspaces, err = product.NewDeveloperWorkspacesService(devRepoStore, a.git); err != nil {
-			return err
-		}
-		if a.deps.GitReview, err = product.NewGitReviewService(store, a.git); err != nil {
-			return err
-		}
+	if err = a.mountGitDependentModules(store); err != nil {
+		return err
 	}
-	a.deps.ConversationTabs, err = product.NewConversationTabsService(store, a.deps.DefaultTarget, a.deps.ComposerDrafts, a.deps.DeveloperWorkspaces)
-	return err
+	return a.mountConversationTabsModule(store)
 }
 
 // Close never closes a fact store underneath still-running owned execution. A
@@ -1216,29 +1127,11 @@ func (a *Application) Close(ctx context.Context) error {
 			fn()
 		}()
 	}
-	if a.deps.Search != nil {
-		launch(func() { addPhase1(a.deps.Search.Close(ctx)) })
-	}
 	if a.modules != nil {
 		launch(func() { addPhase1(a.modules.close(ctx)) })
 	}
 	if a.deps.WorkspaceViews != nil {
 		launch(func() { addPhase1(a.deps.WorkspaceViews.Close(ctx)) })
-	}
-	if a.deps.Plugins != nil {
-		launch(func() { addPhase1(a.deps.Plugins.Close(ctx)) })
-	}
-	// ConversationTabs depends on DeveloperWorkspaces for first-Send live
-	// worktree proof, so ConversationTabs closes before DeveloperWorkspaces.
-	if a.deps.ConversationTabs != nil || a.deps.DeveloperWorkspaces != nil {
-		launch(func() {
-			if a.deps.ConversationTabs != nil {
-				addPhase1(a.deps.ConversationTabs.Close(ctx))
-			}
-			if a.deps.DeveloperWorkspaces != nil {
-				addPhase1(a.deps.DeveloperWorkspaces.Close(ctx))
-			}
-		})
 	}
 	if a.deps.ComposerDrafts != nil {
 		launch(func() { addPhase1(a.deps.ComposerDrafts.Close(ctx)) })
@@ -1257,30 +1150,6 @@ func (a *Application) Close(ctx context.Context) error {
 	}
 	if a.deps.Connections != nil {
 		launch(func() { addPhase1(a.deps.Connections.Close(ctx)) })
-	}
-	if a.deps.Developer != nil {
-		launch(func() { addPhase1(a.deps.Developer.Close(ctx)) })
-	}
-	if a.deps.Gateway != nil {
-		launch(func() { addPhase1(a.deps.Gateway.Close(ctx)) })
-	}
-	// GitReview and WorkspaceFeatures close before the managed Git owner.
-	if a.deps.GitReview != nil || a.deps.WorkspaceFeatures != nil || a.git != nil {
-		launch(func() {
-			if a.deps.GitReview != nil {
-				addPhase1(a.deps.GitReview.Close(ctx))
-			}
-			if a.deps.WorkspaceFeatures != nil {
-				addPhase1(a.deps.WorkspaceFeatures.Close(ctx))
-			}
-			if a.git != nil {
-				gitErr := a.git.Close(ctx)
-				addPhase1(gitErr)
-				if gitErr == nil && !a.git.CleanupComplete() {
-					addPhase1(errors.New("managed Git physical cleanup incomplete; stores retained"))
-				}
-			}
-		})
 	}
 	// LocalEngines stops live registration before closing external adapters and uninstalled bindings.
 	launch(func() {
