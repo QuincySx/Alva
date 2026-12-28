@@ -4,10 +4,14 @@ package hubdesktop
 
 import (
 	"errors"
-	"github.com/QuincySx/Alva/apps/hub"
 	"maps"
 	"strings"
 
+	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/apps/hub/desktop/internal/blocks"
+	"github.com/QuincySx/Alva/apps/hub/desktop/internal/blocks/charts"
+	"github.com/QuincySx/Alva/apps/hub/desktop/internal/blocks/diagrams"
+	"github.com/QuincySx/Alva/apps/hub/desktop/internal/blocks/tables"
 	"github.com/QuincySx/Alva/apps/hub/product"
 	"github.com/QuincySx/Alva/apps/ui/modules"
 	"github.com/egoist/mygo/ui"
@@ -28,22 +32,17 @@ type UIPluginDescriptor struct {
 	Category UIPluginCategory
 	Enabled  bool
 }
-type MiddleSurface uint8
+type MiddleSurface = blocks.Surface
 
 const (
-	MiddleSurfaceTranscript MiddleSurface = 1 << iota
-	MiddleSurfaceResourceMarkdown
+	MiddleSurfaceTranscript       = blocks.SurfaceTranscript
+	MiddleSurfaceResourceMarkdown = blocks.SurfaceResourceMarkdown
 )
 
-type MiddleDocumentScope struct {
-	Surface                                   MiddleSurface
-	SessionID, BranchID, ChildID, RowID, Text string
-	Generation                                uint64
-	Streaming                                 bool
-}
+type MiddleDocumentScope = blocks.Scope
 
 func documentScope(surface MiddleSurface, b workspaceTranscriptBinding, row, text string, streaming bool) MiddleDocumentScope {
-	return MiddleDocumentScope{surface, b.session, b.branch, b.child, row, text, b.generation, streaming}
+	return MiddleDocumentScope{Surface: surface, SessionID: b.session, BranchID: b.branch, ChildID: b.child, RowID: row, Text: text, Generation: b.generation, Streaming: streaming}
 }
 
 type MiddlePlugin struct {
@@ -66,10 +65,10 @@ type middlePluginRegistry struct {
 	disabled        map[string]bool
 	modules         *modules.Registry
 	resourceOptions markdown.Options
-	charts          *transcriptCharts
-	tables          *transcriptTables
+	charts          *charts.Renderer
+	tables          *tables.Renderer
 	html            *transcriptHTML
-	mermaid         *transcriptMermaid
+	mermaid         *diagrams.Renderer
 }
 
 func (p *NativePage) RegisterMiddlePlugin(plugin MiddlePlugin) error {
@@ -185,26 +184,24 @@ func (p *NativePage) RegisterModuleRenderer(kind string, version int, renderer m
 func (p *NativePage) bindMiddlePlugins() {
 	p.disabled = map[string]bool{}
 	p.modules = modules.NewRegistry()
-	p.charts = newTranscriptCharts()
-	p.tables = newTranscriptTables()
+	p.charts = charts.New()
+	p.tables = tables.New()
 	p.html = newTranscriptHTML(p.dispatch)
 	p.html.readFile = p.api().ReadWorkspaceHTML
 	p.html.latestReply = p.isLatestVisualReply
 	p.html.streamingReply = func(k htmlBlockKey) bool { return p.visualReplyStatus(k, product.BlockStatusRunning) }
 	p.html.stage = p.buildVisualAction
 	p.html.holdPlace = p.chat.HoldPlace
-	p.mermaid = newTranscriptMermaid()
+	p.mermaid = diagrams.New()
 	p.transcriptMarkdown = &markdown.Options{}
 	both := MiddleSurfaceTranscript | MiddleSurfaceResourceMarkdown
 	plugins := []MiddlePlugin{
 		p.inlineMedia.plugin(p),
 		p.actionPlugin(),
 		{ID: "middle.alva-module", Name: "Alva 消息模块", Category: UIPluginDynamic, Surfaces: MiddleSurfaceTranscript, Code: p.modules.Options().Code},
-		{ID: "middle.chart", Name: "图表", Category: UIPluginDynamic, Surfaces: both, Code: map[string]func(*ui.Context, *markdown.CodeBlockView){"chart": p.charts.render}, Scope: p.charts.bindScope},
-		{ID: "middle.table", Name: "表格", Category: UIPluginDynamic, Surfaces: both, Code: map[string]func(*ui.Context, *markdown.CodeBlockView){"table": p.tables.renderCode}, Scope: p.tables.bindScope, RenderBlock: p.tables.renderBlock},
-		{ID: "middle.mermaid", Name: "Mermaid 图", Category: UIPluginDynamic, Surfaces: both, Code: map[string]func(*ui.Context, *markdown.CodeBlockView){"mermaid": p.mermaid.render}, NoteBlock: p.mermaid.noteBlock, Scope: func(s MiddleDocumentScope) func() {
-			return p.mermaid.bind(workspaceTranscriptBinding{s.SessionID, s.BranchID, s.Generation, s.ChildID}, s.RowID, s.Text, s.Streaming)
-		}},
+		{ID: "middle.chart", Name: "图表", Category: UIPluginDynamic, Surfaces: both, Code: map[string]func(*ui.Context, *markdown.CodeBlockView){"chart": p.charts.Render}, Scope: p.charts.Bind},
+		{ID: "middle.table", Name: "表格", Category: UIPluginDynamic, Surfaces: both, Code: map[string]func(*ui.Context, *markdown.CodeBlockView){"table": p.tables.RenderCode}, Scope: p.tables.Bind, RenderBlock: p.tables.RenderBlock},
+		{ID: "middle.mermaid", Name: "Mermaid 图", Category: UIPluginDynamic, Surfaces: both, Code: map[string]func(*ui.Context, *markdown.CodeBlockView){"mermaid": p.mermaid.Render}, NoteBlock: p.mermaid.NoteBlock, Scope: p.mermaid.Bind},
 		{ID: "middle.html", Name: "HTML 预览", Category: UIPluginDynamic, Surfaces: MiddleSurfaceTranscript, Code: map[string]func(*ui.Context, *markdown.CodeBlockView){"html": p.html.render, "alva-visual": p.html.render}, Scope: p.html.bindScope, Follow: func(session string) {
 			p.html.follow(session, p.transcriptBinding().branch)
 			if p.html.stream != nil && !p.html.streamingReply(p.html.liveKey) {

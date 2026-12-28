@@ -70,7 +70,7 @@ func TestWorkspaceProjectMarkdownRendersNativeExtensions(t *testing.T) {
 			break
 		}
 	}
-	if len(p.mermaid.views) != 1 {
+	if p.mermaid.Stats().Views != 1 {
 		t.Fatal("the closed file fence did not use the native Mermaid renderer")
 	}
 	connectionClick(t, tester, "查看源码")
@@ -192,7 +192,7 @@ func TestWorkspaceProjectMarkdownChartSwitchesSourceAndScopesView(t *testing.T) 
 		t.Fatal("the chart lost its data view when returning to Markdown preview")
 	}
 	open(second)
-	if _, found := tester.Find("Code, chart"); found || p.charts.parses != 1 {
+	if _, found := tester.Find("Code, chart"); found || p.charts.ParseCount() != 1 {
 		t.Fatal("an identical chart shared its view state across files or reparsed its data")
 	}
 }

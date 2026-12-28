@@ -15,6 +15,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/QuincySx/Alva/apps/hub/desktop/internal/blocks"
 	"github.com/QuincySx/Alva/apps/hub/product"
 	"github.com/QuincySx/Alva/apps/ui/kit"
 	"github.com/QuincySx/Alva/apps/ui/kit/icon"
@@ -251,7 +252,7 @@ func (t *transcriptHTML) render(c *ui.Context, block *markdown.CodeBlockView) {
 		return
 	}
 	if block.Open {
-		if t.streaming || !fencedBlockUnclosedAtEnd(block.Code(), t.text, block.Language) {
+		if t.streaming || !blocks.UnclosedAtEnd(block.Code(), t.text, block.Language) {
 			htmlPlaceholder(c, label, visual)
 			return
 		}

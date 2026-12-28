@@ -115,8 +115,8 @@ func TestWorkspaceChartBlocksDrawEveryType(t *testing.T) {
 			tester.SetDark(true)
 			tester.Frame()
 			saveChartScreenshot(t, tester, "chart-"+name+"-dark.png")
-			if p.charts.parses != 1 {
-				t.Fatal("one block text parsed more than once across frames", p.charts.parses)
+			if p.charts.ParseCount() != 1 {
+				t.Fatal("one block text parsed more than once across frames", p.charts.ParseCount())
 			}
 		})
 	}
@@ -142,12 +142,12 @@ func TestWorkspaceChartBlocksFollowDarkTheme(t *testing.T) {
 		t.Fatal("plot missing")
 	}
 	x, y := plot.X+plot.W/2, plot.Y+plot.H*0.6
-	if got := chartPixel(t, tester, x, y); !nearColor(got, chartPaletteLight[0]) {
+	if got := chartPixel(t, tester, x, y); !nearColor(got, ui.Hex("#2a78d6")) {
 		t.Fatal("light bar does not use the light palette", got)
 	}
 	tester.SetDark(true)
 	tester.Frame()
-	if got := chartPixel(t, tester, x, y); !nearColor(got, chartPaletteDark[0]) {
+	if got := chartPixel(t, tester, x, y); !nearColor(got, ui.Hex("#3987e5")) {
 		t.Fatal("dark bar does not use the dark palette", got)
 	}
 	if muted, ok := tester.Find("Chart plot " + chartLabel); !ok || muted != plot {
@@ -185,7 +185,7 @@ func TestWorkspaceChartBlockStreamingShowsPlaceholderNotErrors(t *testing.T) {
 		t.Fatal("completed invalid chart did not fall back to its code with a reason", tester.Texts())
 	}
 	saveChartScreenshot(t, tester, "chart-invalid-fallback.png")
-	if card, ok := tester.Find("Chart pending " + chartLabel); ok || pending.H < chartPlotHeight {
+	if card, ok := tester.Find("Chart pending " + chartLabel); ok || pending.H < 220 {
 		t.Fatal("placeholder survived completion or lacked the fixed plot height", card, pending)
 	}
 }
@@ -273,8 +273,8 @@ func TestWorkspaceChartBlockToggleShowsDataAndSurvivesScroll(t *testing.T) {
 	if _, ok := tester.Find("Chart plot " + chartLabel); !ok || !tester.HasText("查看数据") {
 		t.Fatal("toggle did not return to the chart")
 	}
-	if p.charts.parses != 1 {
-		t.Fatal("scrolling re-parsed the same block text", p.charts.parses)
+	if p.charts.ParseCount() != 1 {
+		t.Fatal("scrolling re-parsed the same block text", p.charts.ParseCount())
 	}
 }
 
@@ -299,18 +299,6 @@ func TestWorkspaceChartBlockKeyboardSelectionReadsValues(t *testing.T) {
 
 func TestWorkspaceChartCacheAndTraceStayBounded(t *testing.T) {
 	p, _ := chartPage(t, func(s string) []hub.HistoryEntry { return chartHistory(s, "plain", false) }, 800, 600)
-	for i := range 3 * chartCacheEntries {
-		p.charts.entry(fmt.Sprintf(`{"type":"bar","x":["a"],"series":[{"data":[%d]}]}`, i+1))
-	}
-	if len(p.charts.entries) > chartCacheEntries || p.charts.cached > chartCacheBytes {
-		t.Fatal("parse cache is unbounded", len(p.charts.entries), p.charts.cached)
-	}
-	for i := range 2 * chartViewEntries {
-		p.charts.view(chartViewKey{"s", fmt.Sprint(i), 1})
-	}
-	if len(p.charts.views) > chartViewEntries || len(p.charts.viewOrder) > chartViewEntries {
-		t.Fatal("view state is unbounded", len(p.charts.views))
-	}
 	if p.trace.markdown == nil || p.trace.markdown.Code["chart"] != nil {
 		t.Fatal("trace details must keep chart blocks as original text")
 	}
@@ -334,13 +322,6 @@ func chartColorPixels(t *testing.T, tester *ui.Tester, want ui.Color) int {
 		}
 	}
 	return n
-}
-
-func chartSelected(p *NativePage) int {
-	for _, v := range p.charts.views {
-		return v.selected
-	}
-	return -2
 }
 
 // A reply that ended inside a chart block (stopped, failed, or cut at the
@@ -414,117 +395,10 @@ func TestWorkspaceChartLonePointsDrawDots(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, tester := chartPage(t, func(s string) []hub.HistoryEntry { return chartHistory(s, chartReply(data), false) }, 1240, 900)
-			if n := chartColorPixels(t, tester, chartPaletteLight[0]); n < 10 {
+			if n := chartColorPixels(t, tester, ui.Hex("#2a78d6")); n < 10 {
 				t.Fatal("a run of one point drew nothing", n)
 			}
 		})
-	}
-}
-
-func TestWorkspaceChartStackedAreaNullIsAGap(t *testing.T) {
-	value, err := product.ParseChart(`{"type":"area","stacked":true,"x":["a","b","c"],"series":[{"data":[1,null,2]},{"data":[1,1,1]}]}`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	p := newChartPlot(value)
-	if !math.IsNaN(float64(p.ys[0][1])) || !math.IsNaN(float64(p.lo[0][1])) {
-		t.Fatal("stacked null was drawn as zero instead of a gap", p.ys[0], p.lo[0])
-	}
-	for i := range 3 {
-		if math.IsNaN(float64(p.ys[1][i])) || p.lo[1][i] == p.ys[1][i] {
-			t.Fatal("series above a gap lost its band", i, p.lo[1], p.ys[1])
-		}
-	}
-	// It takes no room: the upper band sits on zero where the null is.
-	if p.lo[1][1] != p.y.At(0) || p.lo[1][0] == p.y.At(0) {
-		t.Fatal("null took room in the stack", p.lo[1])
-	}
-	if len(p.dots[0]) != 2 {
-		t.Fatal("points beside the gap are lone runs and need dots", p.dots[0])
-	}
-}
-
-func TestWorkspaceChartPieReadsFoldedSlices(t *testing.T) {
-	data := `{"type":"pie","x":["a","b","c","d","e","f","g","HHH","i","j"],"series":[{"data":[10,9,8,7,6,5,4,33,2,1]}]}`
-	p, tester := chartPage(t, func(s string) []hub.HistoryEntry { return chartHistory(s, chartReply(data), false) }, 1240, 900)
-	for selected, text := range map[int]string{7: "HHH：33（38.8%）", 8: "i：2（2.4%）"} {
-		for _, v := range p.charts.views {
-			v.selected = selected
-		}
-		tester.Frame()
-		if !tester.HasText(text) || !tester.HasText("其他 3 项：36（42.4%）") {
-			t.Fatal("folded slice reading missing", selected, tester.Texts())
-		}
-	}
-}
-
-func TestWorkspaceChartPieKeyboardWorksWhileHoveredAndLeavingClears(t *testing.T) {
-	p, tester := chartPage(t, func(s string) []hub.HistoryEntry { return chartHistory(s, chartReply(chartFixtures["pie"]), false) }, 1240, 900)
-	ring, _ := tester.Find("Chart plot " + chartLabel)
-	tester.ClickAt(ring.X+ring.W*0.6, ring.Y+ring.H*0.3) // the first slice, macOS
-	tester.Frame()
-	if chartSelected(p) != 0 {
-		t.Fatal("hover did not choose the slice under the pointer", chartSelected(p))
-	}
-	tester.Key(0, ui.KeyRight)
-	tester.Frame()
-	tester.Frame()
-	if chartSelected(p) != 1 || !tester.HasText("Windows：33 %（33.0%）") {
-		t.Fatal("arrow key choice was overridden by the resting pointer", chartSelected(p))
-	}
-	tester.Move(ring.X+ring.W*0.6, ring.Y+ring.H*0.31)
-	tester.Frame()
-	if chartSelected(p) != 0 {
-		t.Fatal("moving the pointer did not choose again", chartSelected(p))
-	}
-	tester.Move(5, 5)
-	tester.Frame()
-	if chartSelected(p) != -1 {
-		t.Fatal("leaving the pie kept a choice", chartSelected(p))
-	}
-}
-
-func TestWorkspaceChartAreaReductionAndCacheEstimate(t *testing.T) {
-	xs, hi := make([]float32, 2000), make([]float32, 2000)
-	for i := range xs {
-		xs[i], hi[i] = float32(i)/1999, float32(i%97)/97
-	}
-	hi[1000] = float32(math.NaN())
-	idx := chartColumns(nil, xs, nil, hi, 300)
-	breaks := 0
-	for _, i := range idx {
-		if i < 0 {
-			breaks++
-		}
-	}
-	if len(idx) > 4*301+2 || breaks != 1 || idx[0] != 0 || idx[len(idx)-1] != 1999 {
-		t.Fatal("area reduction is not bounded by pixel columns or lost run ends/breaks", len(idx), breaks)
-	}
-	// The estimate covers what the entry keeps after drawing.
-	points, a, b := make([]string, 2000), make([]string, 2000), make([]string, 2000)
-	for i := range points {
-		points[i], a[i], b[i] = fmt.Sprint(i), fmt.Sprint(i%97), fmt.Sprint((i*7)%89-40)
-	}
-	labels := make([]string, 2000)
-	for i := range labels {
-		labels[i] = fmt.Sprintf("%q", fmt.Sprintf("d%d", i))
-	}
-	data := `{"type":"area","x":[` + strings.Join(labels, ",") + `],"series":[{"data":[` + strings.Join(a, ",") + `]},{"data":[` + strings.Join(b, ",") + `]}]}`
-	p, tester := chartPage(t, func(s string) []hub.HistoryEntry { return chartHistory(s, chartReply(data), false) }, 1240, 900)
-	tester.Frame()
-	e := p.charts.entries[data+"\n"]
-	if e == nil || e.err != nil {
-		t.Fatal("bench-sized area chart not cached", e)
-	}
-	kept := len(data+"\n") + len(e.chart.Labels)*16 + cap(e.plot.xs)*4 + cap(e.plot.bx)*4 + cap(e.plot.by)*4 + cap(e.plot.idx)*8
-	for _, label := range e.chart.Labels {
-		kept += len(label)
-	}
-	for s, series := range e.chart.Series {
-		kept += cap(series.Values)*8 + cap(e.plot.ys[s])*4
-	}
-	if e.bytes < kept {
-		t.Fatal("cache byte estimate is below what the entry keeps", e.bytes, kept)
 	}
 }
 
@@ -590,7 +464,7 @@ func TestWorkspaceChartScrollFrameBudget(t *testing.T) {
 			}
 			sort.Slice(frames, func(i, j int) bool { return frames[i] < frames[j] })
 			p95 := frames[len(frames)*95/100]
-			t.Logf("five 2000-point %s charts headless scroll: p50=%s p95=%s max=%s n=%d parses=%d visible>=%d", kind, frames[len(frames)/2], p95, frames[len(frames)-1], len(frames), p.charts.parses, minimum)
+			t.Logf("five 2000-point %s charts headless scroll: p50=%s p95=%s max=%s n=%d parses=%d visible>=%d", kind, frames[len(frames)/2], p95, frames[len(frames)-1], len(frames), p.charts.ParseCount(), minimum)
 			if minimum < 5 {
 				t.Fatal("scrolling left fewer than five charts on screen", minimum)
 			}

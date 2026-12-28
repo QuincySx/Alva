@@ -9,6 +9,7 @@ import (
 	"image"
 
 	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/apps/hub/desktop/internal/blocks"
 	"github.com/QuincySx/Alva/apps/hub/product"
 	"github.com/QuincySx/Alva/apps/projectfiles"
 	"github.com/QuincySx/Alva/apps/ui/kit"
@@ -195,7 +196,7 @@ func (m *inlineMedia) start(p *NativePage, e *inlineMediaEntry, v product.MediaB
 }
 func (m *inlineMedia) render(p *NativePage, c *ui.Context, b *markdown.CodeBlockView) {
 	s := m.scope
-	if b.Open && (s.Streaming || !fencedBlockUnclosedAtEnd(b.Code(), s.Text, "media")) {
+	if b.Open && (s.Streaming || !blocks.UnclosedAtEnd(b.Code(), s.Text, "media")) {
 		ui.Text(c, "正在准备媒体…")
 		return
 	}

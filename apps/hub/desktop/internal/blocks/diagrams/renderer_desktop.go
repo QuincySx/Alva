@@ -1,6 +1,6 @@
 //go:build desktop
 
-package hubdesktop
+package diagrams
 
 import (
 	"crypto/sha256"
@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/QuincySx/Alva/apps/hub/desktop/internal/blocks"
 	"github.com/QuincySx/Alva/apps/hub/desktop/internal/mermaid"
 	"github.com/QuincySx/Alva/apps/ui/kit"
 	"github.com/QuincySx/Alva/apps/ui/kit/icon"
@@ -48,10 +49,8 @@ type mermaidView struct {
 }
 
 type mermaidMarkdownScope struct {
-	binding   workspaceTranscriptBinding
-	row, text string
-	streaming bool
-	fence     mermaidFence
+	blocks.Scope
+	fence mermaidFence
 }
 
 type mermaidFence struct {
@@ -62,7 +61,7 @@ type mermaidFence struct {
 
 // The UI thread owns all state. The sole background job only receives code
 // and theme and can publish once to its buffered channel, even after close.
-type transcriptMermaid struct {
+type Renderer struct {
 	scope mermaidMarkdownScope
 	cache map[mermaidRenderKey]*mermaidCacheEntry
 	bytes int
@@ -75,20 +74,21 @@ type transcriptMermaid struct {
 	viewOrder []mermaidViewKey
 }
 
-func newTranscriptMermaid() *transcriptMermaid {
-	return &transcriptMermaid{cache: make(map[mermaidRenderKey]*mermaidCacheEntry), views: make(map[mermaidViewKey]*mermaidView)}
+func New() *Renderer {
+	return &Renderer{cache: make(map[mermaidRenderKey]*mermaidCacheEntry), views: make(map[mermaidViewKey]*mermaidView)}
 }
 
-func (t *transcriptMermaid) bind(binding workspaceTranscriptBinding, row, text string, streaming bool) func() {
-	old := t.scope
-	t.scope = mermaidMarkdownScope{binding: binding, row: row, text: text, streaming: streaming}
-	return func() { t.scope = old }
+// Bind scopes one synchronous document build and returns its restore function.
+func (t *Renderer) Bind(s blocks.Scope) func() {
+	previous := t.scope
+	t.scope = mermaidMarkdownScope{Scope: s}
+	return func() { t.scope = previous }
 }
 
-// noteBlock captures the parser's byte bounds immediately before the code
+// NoteBlock captures the parser's byte bounds immediately before the code
 // hook. An implicit end (e.g. a block quote ending) leaves End on the last
 // content line. An explicit closing delimiter puts End on its own line.
-func (t *transcriptMermaid) noteBlock(d *parser.Document, i int) {
+func (t *Renderer) NoteBlock(d *parser.Document, i int) {
 	b := d.Block(i)
 	if b.Kind != parser.CodeBlock || b.Language() != "mermaid" {
 		return
@@ -98,19 +98,19 @@ func (t *transcriptMermaid) noteBlock(d *parser.Document, i int) {
 	if n := d.LineCount(i); n > 0 {
 		_, last = d.Line(i, n-1)
 	}
-	f := mermaidFence{start: b.Start, pending: b.Open && (t.scope.streaming || len(shown) < len(t.scope.text))}
-	if !b.Open && last < b.End && b.End <= min(len(shown), len(t.scope.text)) &&
+	f := mermaidFence{start: b.Start, pending: b.Open && (t.scope.Streaming || len(shown) < len(t.scope.Text))}
+	if !b.Open && last < b.End && b.End <= min(len(shown), len(t.scope.Text)) &&
 		strings.ContainsAny(shown[last:b.End], "\r\n") {
 		// While the line is growing, its backticks only tentatively close
 		// the fence. A following non-space byte would make them code again.
-		rest := strings.TrimLeft(t.scope.text[b.End:], " \t")
-		f.closed = strings.HasPrefix(rest, "\n") || strings.HasPrefix(rest, "\r") || rest == "" && !t.scope.streaming
+		rest := strings.TrimLeft(t.scope.Text[b.End:], " \t")
+		f.closed = strings.HasPrefix(rest, "\n") || strings.HasPrefix(rest, "\r") || rest == "" && !t.scope.Streaming
 		f.pending = !f.closed
 	}
 	t.scope.fence = f
 }
 
-func (t *transcriptMermaid) entry(c *ui.Context, key mermaidRenderKey, code string, visible bool) (mermaid.Diagram, bool) {
+func (t *Renderer) entry(c *ui.Context, key mermaidRenderKey, code string, visible bool) (mermaid.Diagram, bool) {
 	t.collect()
 	if entry := t.cache[key]; entry != nil {
 		if visible {
@@ -126,7 +126,7 @@ func (t *transcriptMermaid) entry(c *ui.Context, key mermaidRenderKey, code stri
 		result := make(chan mermaid.Diagram, 1)
 		t.pendingKey, t.pending = key, result
 		go func() {
-			diagram, err := mermaid.Render(code, key.dark, chartColors(key.dark))
+			diagram, err := mermaid.Render(code, key.dark, blocks.Colors(key.dark))
 			if err != nil {
 				diagram = mermaid.Diagram{}
 			}
@@ -137,7 +137,7 @@ func (t *transcriptMermaid) entry(c *ui.Context, key mermaidRenderKey, code stri
 	return mermaid.Diagram{}, false
 }
 
-func (t *transcriptMermaid) collect() {
+func (t *Renderer) collect() {
 	select {
 	case diagram := <-t.pending:
 		entry := &mermaidCacheEntry{diagram: diagram, used: t.clock}
@@ -163,7 +163,7 @@ func (t *transcriptMermaid) collect() {
 	}
 }
 
-func (t *transcriptMermaid) view(key mermaidViewKey) *mermaidView {
+func (t *Renderer) view(key mermaidViewKey) *mermaidView {
 	if len(t.viewOrder) == mermaidViewEntries {
 		delete(t.views, t.viewOrder[0])
 		t.viewOrder = t.viewOrder[1:]
@@ -174,8 +174,8 @@ func (t *transcriptMermaid) view(key mermaidViewKey) *mermaidView {
 	return v
 }
 
-func (t *transcriptMermaid) render(c *ui.Context, block *markdown.CodeBlockView) {
-	label := fmt.Sprintf("%s#%d", t.scope.row, block.Index)
+func (t *Renderer) Render(c *ui.Context, block *markdown.CodeBlockView) {
+	label := fmt.Sprintf("%s#%d", t.scope.RowID, block.Index)
 	f := t.scope.fence
 	if f.pending {
 		mermaidStatus(c, "正在生成 Mermaid 图形…")
@@ -189,8 +189,8 @@ func (t *transcriptMermaid) render(c *ui.Context, block *markdown.CodeBlockView)
 
 	code := block.Code()
 	source := sha256.Sum256([]byte(code))
-	binding := t.scope.binding
-	key := mermaidViewKey{binding.session, binding.branch, binding.child, t.scope.row, f.start, source}
+	binding := t.scope
+	key := mermaidViewKey{binding.SessionID, binding.BranchID, binding.ChildID, t.scope.RowID, f.start, source}
 	slot := ui.Column(c.Key("mermaid-slot")).FillWidth().MinWidth(0)
 	// A long message can lay out many fenced blocks at once. Only the
 	// visible blocks request rendering or keep their cached bitmap hot.
@@ -198,7 +198,7 @@ func (t *transcriptMermaid) render(c *ui.Context, block *markdown.CodeBlockView)
 	slot.Children(func() { t.draw(c, block, key, code, label, visible) })
 }
 
-func (t *transcriptMermaid) draw(c *ui.Context, block *markdown.CodeBlockView, key mermaidViewKey, code, label string, visible bool) {
+func (t *Renderer) draw(c *ui.Context, block *markdown.CodeBlockView, key mermaidViewKey, code, label string, visible bool) {
 	v := t.views[key]
 	var diagram mermaid.Diagram
 	if v == nil || !v.source {
@@ -250,5 +250,15 @@ func (t *transcriptMermaid) draw(c *ui.Context, block *markdown.CodeBlockView, k
 }
 
 func mermaidStatus(c *ui.Context, message string) {
-	ui.Text(c, message).FontSize(workspaceFontCaption).LineHeight(theme.LineNormal).TextColor(c.Theme().TextMuted)
+	ui.Text(c, message).FontSize(theme.FontSizeCaption).LineHeight(theme.LineNormal).TextColor(c.Theme().TextMuted)
+}
+
+// Stats reports retained diagrams and active view state without exposing bitmaps.
+type Stats struct {
+	Entries, Views int
+	Pending        bool
+}
+
+func (t *Renderer) Stats() Stats {
+	return Stats{Entries: len(t.cache), Views: len(t.views), Pending: t.pending != nil}
 }

@@ -1,6 +1,6 @@
 //go:build desktop
 
-package hubdesktop
+package charts
 
 import (
 	"fmt"
@@ -8,10 +8,11 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"unicode"
 	"unicode/utf8"
 
+	"github.com/QuincySx/Alva/apps/hub/desktop/internal/blocks"
 	"github.com/QuincySx/Alva/apps/hub/product"
+	"github.com/QuincySx/Alva/apps/ui/kit/theme"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/chart"
 	"github.com/egoist/mygo/ui/markdown"
@@ -28,24 +29,9 @@ const (
 	chartPieSize      = 200
 )
 
-// The categorical slots and their order are the validated reference palette
-// (adjacent-pair CVD ΔE ≥ 8.4, normal-vision ΔE ≥ 19.3 on the Hub light and
-// dark paper surfaces). Status colors stay reserved for state, never a series.
-var (
-	chartPaletteLight = [...]ui.Color{ui.Hex("#2a78d6"), ui.Hex("#eb6834"), ui.Hex("#1baf7a"), ui.Hex("#eda100"), ui.Hex("#e87ba4"), ui.Hex("#008300"), ui.Hex("#6250d6"), ui.Hex("#e34948")}
-	chartPaletteDark  = [...]ui.Color{ui.Hex("#3987e5"), ui.Hex("#d95926"), ui.Hex("#199e70"), ui.Hex("#c98500"), ui.Hex("#d55181"), ui.Hex("#008300"), ui.Hex("#9085e9"), ui.Hex("#e66767")}
-)
-
 func chartColor(t *ui.Theme, i int) ui.Color {
-	colors := chartColors(t.Dark)
+	colors := blocks.Colors(t.Dark)
 	return colors[i%len(colors)]
-}
-
-func chartColors(dark bool) []ui.Color {
-	if dark {
-		return chartPaletteDark[:]
-	}
-	return chartPaletteLight[:]
 }
 
 // chartViewKey names one chart block within one message of one session; the
@@ -70,8 +56,8 @@ type chartEntry struct {
 	bytes int
 }
 
-// transcriptCharts belongs to one page and is used only on the UI thread.
-type transcriptCharts struct {
+// Renderer belongs to one page and is used only on the UI thread.
+type Renderer struct {
 	entries   map[string]*chartEntry
 	cached    int
 	clock     uint64
@@ -84,22 +70,12 @@ type transcriptCharts struct {
 	streaming          bool
 }
 
-func newTranscriptCharts() *transcriptCharts {
-	return &transcriptCharts{entries: make(map[string]*chartEntry), views: make(map[chartViewKey]*chartView)}
+func New() *Renderer {
+	return &Renderer{entries: make(map[string]*chartEntry), views: make(map[chartViewKey]*chartView)}
 }
 
-// scope binds the chart hook to one document for its synchronous build.
-func (t *transcriptCharts) scope(session, row, text string, streaming bool, build func()) {
-	if t == nil {
-		build()
-		return
-	}
-	restore := t.bindScope(MiddleDocumentScope{SessionID: session, RowID: row, Text: text, Streaming: streaming})
-	defer restore()
-	build()
-}
-
-func (t *transcriptCharts) bindScope(scope MiddleDocumentScope) func() {
+// Bind scopes one synchronous document build and returns its restore function.
+func (t *Renderer) Bind(scope blocks.Scope) func() {
 	session, row, text, streaming := scope.SessionID, scope.RowID, scope.Text, scope.Streaming
 	previousSession, previousRow, previousText, previousStreaming := t.session, t.row, t.text, t.streaming
 	t.session, t.row, t.text, t.streaming = session, row, text, streaming
@@ -108,32 +84,9 @@ func (t *transcriptCharts) bindScope(scope MiddleDocumentScope) func() {
 	}
 }
 
-// fencedBlockUnclosedAtEnd reports whether an open data block's code (chart or
-// table, named by language) already ends the message's complete text, so no
-// closing fence can follow. Right after a reply completes, the reveal animation
-// may still show a prefix: the block then looks open only because the rest has
-// not been shown, and its code is not yet the end of the text. Whitespace is
-// ignored so indented (list) fences compare too.
-func fencedBlockUnclosedAtEnd(code, text, language string) bool {
-	squeeze := func(s string) string {
-		return strings.Map(func(r rune) rune {
-			if unicode.IsSpace(r) {
-				return -1
-			}
-			return r
-		}, s)
-	}
-	code, text = squeeze(code), squeeze(text)
-	if code == "" {
-		// An opening fence with nothing after it.
-		return strings.HasSuffix(text, "```"+language) || strings.HasSuffix(text, "~~~"+language)
-	}
-	return strings.HasSuffix(text, code)
-}
-
 // entry parses a block's text once and keeps the result, bounded by count and
 // estimated bytes, evicting the least recently drawn.
-func (t *transcriptCharts) entry(text string) *chartEntry {
+func (t *Renderer) entry(text string) *chartEntry {
 	t.clock++
 	if e, ok := t.entries[text]; ok {
 		e.used = t.clock
@@ -204,7 +157,7 @@ func chartEntryBytes(text string, e *chartEntry) int {
 	return n
 }
 
-func (t *transcriptCharts) view(key chartViewKey) *chartView {
+func (t *Renderer) view(key chartViewKey) *chartView {
 	if v, ok := t.views[key]; ok {
 		return v
 	}
@@ -219,10 +172,10 @@ func (t *transcriptCharts) view(key chartViewKey) *chartView {
 }
 
 // render is the Markdown "chart" code-block hook.
-func (t *transcriptCharts) render(c *ui.Context, block *markdown.CodeBlockView) {
+func (t *Renderer) Render(c *ui.Context, block *markdown.CodeBlockView) {
 	label := fmt.Sprintf("%s#%d", t.row, block.Index)
 	if block.Open {
-		if t.streaming || !fencedBlockUnclosedAtEnd(block.Code(), t.text, "chart") {
+		if t.streaming || !blocks.UnclosedAtEnd(block.Code(), t.text, "chart") {
 			chartPlaceholder(c, label)
 			return
 		}
@@ -261,7 +214,7 @@ func (t *transcriptCharts) render(c *ui.Context, block *markdown.CodeBlockView) 
 			}
 			button := ui.ButtonBase(c.Key(fmt.Sprintf("chart-toggle-%d", block.Index))).Label("Chart data toggle "+label).
 				Height(24).Padding(0, 8).Radius(6).Background(ui.Transparent).TextColor(th.TextMuted).
-				FontSize(workspaceFontCaption)
+				FontSize(theme.FontSizeCaption)
 			if button.Hovered() {
 				button.Background(th.SurfaceHover)
 			}
@@ -274,7 +227,7 @@ func (t *transcriptCharts) render(c *ui.Context, block *markdown.CodeBlockView) 
 func chartInvalid(c *ui.Context, block *markdown.CodeBlockView, label, reason string) {
 	markdown.DefaultCodeBlock(c, block)
 	ui.Row(c).Label("Chart invalid " + label).Children(func() {
-		ui.Text(c, "图表数据无效："+reason).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(c.Theme().TextMuted)
+		ui.Text(c, "图表数据无效："+reason).FontSize(theme.FontSizeCaption).LineHeight(1.5).TextColor(c.Theme().TextMuted)
 	})
 }
 
@@ -282,8 +235,8 @@ func chartPlaceholder(c *ui.Context, label string) {
 	th := c.Theme()
 	ui.Column(c).Label("Chart pending "+label).AlignSelf(ui.Stretch).FillWidth().Gap(8).Padding(12).Radius(12).
 		Border(1, th.Border).Children(func() {
-		ui.Text(c, "正在生成图表…").Height(chartHeaderHeight).FontSize(workspaceFontBody).TextColor(th.TextMuted).SingleLine()
-		ui.Box(c).FillWidth().Height(chartPlotHeight).Radius(8).Background(workspacePalette(c).subtle)
+		ui.Text(c, "正在生成图表…").Height(chartHeaderHeight).FontSize(theme.FontSizeBody).TextColor(th.TextMuted).SingleLine()
+		ui.Box(c).FillWidth().Height(chartPlotHeight).Radius(8).Background(theme.UI(theme.Of(c).Subtle))
 		ui.Box(c).Height(chartFooterHeight)
 	})
 }
@@ -295,9 +248,9 @@ func chartHeader(c *ui.Context, value product.Chart) {
 		title = map[product.ChartType]string{product.ChartBar: "柱状图", product.ChartLine: "折线图", product.ChartArea: "面积图", product.ChartPie: "饼图", product.ChartScatter: "散点图"}[value.Type]
 	}
 	ui.Row(c).Height(chartHeaderHeight).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, title).FontSize(workspaceFontBody).FontWeight(600).TextColor(th.Text).SingleLine().MinWidth(0).Shrink(1)
+		ui.Text(c, title).FontSize(theme.FontSizeBody).FontWeight(600).TextColor(th.Text).SingleLine().MinWidth(0).Shrink(1)
 		if value.Unit != "" {
-			ui.Text(c, "单位："+value.Unit).FontSize(workspaceFontCaption).TextColor(th.TextMuted).SingleLine().Shrink(0)
+			ui.Text(c, "单位："+value.Unit).FontSize(theme.FontSizeCaption).TextColor(th.TextMuted).SingleLine().Shrink(0)
 		}
 	})
 }
@@ -315,7 +268,7 @@ func chartLegend(c *ui.Context, value product.Chart) {
 		for i := range value.Series {
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Shrink(0).MaxWidth(180).Children(func() {
 				ui.Box(c).Size(10, 10).Radius(3).Background(chartColor(th, i)).Shrink(0)
-				ui.Text(c, chartSeriesName(value, i)).FontSize(workspaceFontCaption).TextColor(th.TextMuted).SingleLine().MinWidth(0)
+				ui.Text(c, chartSeriesName(value, i)).FontSize(theme.FontSizeCaption).TextColor(th.TextMuted).SingleLine().MinWidth(0)
 			})
 		}
 	})
@@ -610,7 +563,7 @@ func chartAreaInto(path *ui.Path, r ui.Rect, idx []int, xs, lo, hi []float32, ba
 func chartAxes(c *ui.Context, p *chartPlot) chart.Axes {
 	muted := c.Theme().TextMuted
 	return chart.Axes{Left: p.yTicks, Bottom: p.xTicks, Label: func(_ chart.Side, tick chart.Tick) {
-		ui.Text(c, tick.Label).NoWrap().FontSize(workspaceFontCaption).TextColor(muted)
+		ui.Text(c, tick.Label).NoWrap().FontSize(theme.FontSizeCaption).TextColor(muted)
 	}}
 }
 
@@ -626,7 +579,7 @@ func chartTooltip(c *ui.Context, x float32, lines []string) {
 	chart.Anchor(c, x, 1, align, ui.Start, func() {
 		ui.Column(c).Label("Chart reading").Padding(4, 8).Gap(2).Radius(6).Background(th.Surface).Border(1, th.Border).Children(func() {
 			for _, line := range lines {
-				ui.Text(c, line).NoWrap().FontSize(workspaceFontCaption).TextColor(th.Text)
+				ui.Text(c, line).NoWrap().FontSize(theme.FontSizeCaption).TextColor(th.Text)
 			}
 		})
 	})
@@ -888,15 +841,18 @@ func buildChartPie(c *ui.Context, e *chartEntry, v *chartView, label string) {
 					if i == selected {
 						weight = 600
 					}
-					ui.Text(c, text).FontSize(workspaceFontCaption).FontWeight(weight).TextColor(th.Text).SingleLine().MinWidth(0)
+					ui.Text(c, text).FontSize(theme.FontSizeCaption).FontWeight(weight).TextColor(th.Text).SingleLine().MinWidth(0)
 				})
 			}
 			// A folded slice (the eighth on) is read out below the legend.
 			if selected >= shown && len(values) > shown+1 {
 				ui.Row(c).Label("Chart reading").Children(func() {
-					ui.Text(c, reading(selected)).FontSize(workspaceFontCaption).TextColor(th.TextMuted).SingleLine()
+					ui.Text(c, reading(selected)).FontSize(theme.FontSizeCaption).TextColor(th.TextMuted).SingleLine()
 				})
 			}
 		})
 	})
 }
+
+// ParseCount reports cache misses over the renderer lifetime.
+func (t *Renderer) ParseCount() int { return t.parses }

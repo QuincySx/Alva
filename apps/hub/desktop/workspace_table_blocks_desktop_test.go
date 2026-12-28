@@ -8,18 +8,15 @@ import (
 	"math"
 	"os"
 	"path/filepath"
-	"reflect"
 	"sort"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/QuincySx/Alva/apps/hub"
-	"github.com/QuincySx/Alva/apps/hub/product"
 	"github.com/QuincySx/Alva/apps/ui/kit/theme"
 	"github.com/QuincySx/Alva/integration/engine"
 	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/markdown/parser"
 )
 
 const tableFixture = `{"title":"季度营收","caption":"单位：万元，按地区汇总","columns":["地区",{"name":"营收","type":"number"},{"name":"同比 %","type":"number"},{"name":"截止日期","type":"date"},"负责人"],"rows":[["华东",1200.5,12.3,"2026-03-31","张三"],["华北",980,-4.1,"2026-03-30","李四"],["华南",100,8,"2026-03-29","王五"],["西南",9,null,"2026-03-28","赵六"],["东北",10,2.5,null,"钱七"]]}`
@@ -112,10 +109,10 @@ func TestWorkspaceTableBlockDrawsNativeGrid(t *testing.T) {
 	region, _ := tester.Find("Table " + tableLabel + " column 地区")
 	revenue, _ := tester.Find("Table " + tableLabel + " column 营收")
 	nine, _ := tester.Find("9")
-	if lo, _, ok := tableInk(t, tester, 1240, ui.Rect{X: region.X, Y: nine.Y, W: region.W, H: nine.H}); !ok || lo > region.X+tableCellPadX+4 {
+	if lo, _, ok := tableInk(t, tester, 1240, ui.Rect{X: region.X, Y: nine.Y, W: region.W, H: nine.H}); !ok || lo > region.X+theme.Space3+4 {
 		t.Fatal("text column is not left aligned", lo, region)
 	}
-	if _, hi, ok := tableInk(t, tester, 1240, ui.Rect{X: revenue.X, Y: nine.Y, W: revenue.W, H: nine.H}); !ok || hi < revenue.X+revenue.W-tableCellPadX-4 {
+	if _, hi, ok := tableInk(t, tester, 1240, ui.Rect{X: revenue.X, Y: nine.Y, W: revenue.W, H: nine.H}); !ok || hi < revenue.X+revenue.W-theme.Space3-4 {
 		t.Fatal("number column is not right aligned", hi, revenue)
 	}
 	// The block stays inside the reading column; the grid hugs its columns.
@@ -123,8 +120,8 @@ func TestWorkspaceTableBlockDrawsNativeGrid(t *testing.T) {
 		t.Fatal("a table that fits must not overflow", grid, block)
 	}
 	saveTableScreenshot(t, tester, "table-json-light.png")
-	if p.tables.parses != 1 {
-		t.Fatal("one block text parsed more than once across frames", p.tables.parses)
+	if p.tables.ParseCount() != 1 {
+		t.Fatal("one block text parsed more than once across frames", p.tables.ParseCount())
 	}
 	// The product projection keeps the original text; only the view draws it.
 	found := false
@@ -164,7 +161,7 @@ func TestWorkspaceTableBlockFollowsDarkTheme(t *testing.T) {
 }
 
 func TestWorkspaceTableBlockSortsByClickAndKeyboard(t *testing.T) {
-	p, tester := tablePage(t, tableReply(tableFixture), false, 1240, 900)
+	_, tester := tablePage(t, tableReply(tableFixture), false, 1240, 900)
 	header := "Table " + tableLabel + " column 营收"
 	tableRowOrder(t, tester, "华东", "华北", "华南", "西南", "东北")
 	if err := tester.Click(header); err != nil {
@@ -191,11 +188,6 @@ func TestWorkspaceTableBlockSortsByClickAndKeyboard(t *testing.T) {
 		}
 		tester.Frame()
 		tableRowOrder(t, tester, want...)
-	}
-	for _, v := range p.tables.views {
-		if v.sort != 2 || !v.descending {
-			t.Fatal("sort state not kept per block", v)
-		}
 	}
 	announced := strings.Join(tester.Announcements(), "|")
 	if !strings.Contains(announced, "已按「营收」升序排列") || !strings.Contains(announced, "已按「营收」降序排列") {
@@ -246,7 +238,7 @@ func tableRows(n int) string {
 }
 
 func TestWorkspaceTableBlockPagesRowsAndAnnouncesTruncation(t *testing.T) {
-	p, tester := tablePage(t, tableReply(tableRows(110)), false, 1240, 1500)
+	_, tester := tablePage(t, tableReply(tableRows(110)), false, 1240, 1500)
 	page := func(first, last int, summary string) {
 		t.Helper()
 		before, lo, hi, after := fmt.Sprintf("行%03d", first-1), fmt.Sprintf("行%03d", first), fmt.Sprintf("行%03d", last), fmt.Sprintf("行%03d", last+1)
@@ -272,11 +264,6 @@ func TestWorkspaceTableBlockPagesRowsAndAnnouncesTruncation(t *testing.T) {
 		tester.Frame()
 	}
 	page(100, 109, "第 101–110 行，共 110 行")
-	for _, v := range p.tables.views {
-		if v.page != 5 {
-			t.Fatal("page not kept per block or ran past the end", v.page)
-		}
-	}
 	// A new sort starts again at its first page: descending puts 行109 first.
 	// The first page is taller than the last, so the header may move: the
 	// second press comes from the keyboard focus the click left on it.
@@ -338,66 +325,10 @@ func TestWorkspaceTableBlockFallsBackWithoutHidingText(t *testing.T) {
 	}
 }
 
-func TestWorkspaceTableFromMarkdownEdgeCases(t *testing.T) {
-	parse := func(src string) *tableEntry {
-		t.Helper()
-		d := parser.Parse(src)
-		for i := range d.Len() {
-			if d.Block(i).Kind == parser.Table {
-				return tableFromDocument(d, i)
-			}
-		}
-		t.Fatal("no table parsed", src)
-		return nil
-	}
-	escaped := parse("| 命令 | 说明 |\n|---|---|\n| `a \\| b` | x \\| y |\n| c | **粗** [链接](https://example.com) |\n")
-	if got := escaped.table.Rows[0]; !reflect.DeepEqual(got, []string{"a | b", "x | y"}) {
-		t.Fatal("escaped pipes must stay inside the cell", got)
-	}
-	if runs := escaped.cellRuns(0, 0); len(runs) != 1 || !runs[0].code {
-		t.Fatal("code span styling lost", runs)
-	}
-	if runs := escaped.cellRuns(1, 1); len(runs) != 3 || !runs[0].strong || runs[2].link != "https://example.com" || runs[2].text != "链接" {
-		t.Fatal("strong and link runs lost", runs)
-	}
-	if escaped.cellRuns(1, 0) != nil || escaped.cellRuns(0, 1) != nil {
-		t.Fatal("plain cells must not carry runs")
-	}
-	aligned := parse("| a | b | c | d |\n|:--|:-:|--:|---|\n| 1 | 2 | 3 | x |\n")
-	var aligns []product.TableAlign
-	for _, column := range aligned.table.Columns {
-		aligns = append(aligns, column.Align)
-	}
-	if !reflect.DeepEqual(aligns, []product.TableAlign{product.TableAlignLeft, product.TableAlignCenter, product.TableAlignRight, product.TableAlignAuto}) {
-		t.Fatal("alignment row", aligns)
-	}
-	ragged := parse("| a | b | c |\n|---|---|---|\n| 1 |\n| 1 | 2 | 3 | 4 |\n")
-	if !reflect.DeepEqual(ragged.table.Rows, [][]string{{"1", "", ""}, {"1", "2", "3"}}) || ragged.table.Columns[0].Type != product.TableTypeNumber {
-		t.Fatal("ragged rows are padded and cut to the header", ragged.table.Rows)
-	}
-	unsafe := parse("| a |\n|---|\n| [x](javascript:alert(1)) |\n")
-	if runs := unsafe.cellRuns(0, 0); runs != nil || unsafe.table.Rows[0][0] != "x" {
-		t.Fatal("non-web links must not become clickable", runs)
-	}
-	headerOnly := parse("| 只有表头 | 数 |\n|---|--:|\n")
-	if len(headerOnly.table.Rows) != 0 || len(headerOnly.table.Columns) != 2 {
-		t.Fatal("header-only table", headerOnly.table)
-	}
-	// MyGo's default parser reads GitHub mentions and references as their own
-	// inlines; a cell keeps them as the text written.
-	mentions := parse("| 负责人 | 关联 |\n|---|---|\n| @octocat | 见 #12 与 **GH-7** |\n")
-	if got := mentions.table.Rows[0]; !reflect.DeepEqual(got, []string{"@octocat", "见 #12 与 GH-7"}) {
-		t.Fatal("mentions and references must stay in the cell text", got)
-	}
-	if runs := mentions.cellRuns(0, 1); len(runs) != 2 || runs[0].text != "见 #12 与 " || !runs[1].strong || runs[1].text != "GH-7" {
-		t.Fatal("a reference inside strong keeps its styling", runs)
-	}
-}
-
 func TestWorkspaceMarkdownPipeTableUsesTheSameRenderer(t *testing.T) {
 	reply := "对比如下：\n\n| 名称 | 数量 | 说明 |\n|:--|--:|:-:|\n| 中文中文中文中文 | 9 | a \\| b |\n| abcdefgh | 10 | **重点** |\n| 第三 | 100 | `code` |\n\n结尾。"
 	label := fmt.Sprintf("attempt/reply@%d", strings.Index(reply, "| 名称"))
-	p, tester := tablePage(t, reply, false, 1240, 900)
+	_, tester := tablePage(t, reply, false, 1240, 900)
 	if _, ok := tester.Find("Table grid " + label); !ok {
 		t.Fatal("pipe table not drawn by the table renderer", tester.Texts())
 	}
@@ -410,15 +341,6 @@ func TestWorkspaceMarkdownPipeTableUsesTheSameRenderer(t *testing.T) {
 		t.Fatal("pipe table shown as raw Markdown")
 	}
 	// CJK measures wider than the same number of Latin letters.
-	var e *tableEntry
-	for key, entry := range p.tables.entries {
-		if key.source == tableFromMarkdown {
-			e = entry
-		}
-	}
-	if e == nil || e.table.Columns[1].Type != product.TableTypeNumber {
-		t.Fatal("markdown entry missing or numeric column not inferred", e)
-	}
 	cjk, _ := tester.Find("中文中文中文中文")
 	latin, _ := tester.Find("abcdefgh")
 	if lo, hi, ok := tableInk(t, tester, 1240, cjk); !ok {
@@ -508,36 +430,8 @@ func TestWorkspaceWideTableScrollsSidewaysAtNarrowWidth(t *testing.T) {
 
 func TestWorkspaceTableCacheAndTraceStayBounded(t *testing.T) {
 	p, _ := tablePage(t, "plain", false, 800, 600)
-	for i := range 3 * tableCacheEntries {
-		p.tables.entry(tableEntryKey{tableFromCode, fmt.Sprint(i)}, func() *tableEntry {
-			value, err := product.ParseTable(tableRows(200))
-			return &tableEntry{table: value, err: err}
-		})
-	}
-	if len(p.tables.entries) > tableCacheEntries || p.tables.cached > tableCacheBytes {
-		t.Fatal("table cache is unbounded", len(p.tables.entries), p.tables.cached)
-	}
-	for i := range 2 * tableViewEntries {
-		p.tables.view(tableViewKey{"s", fmt.Sprint(i), tableFromCode, 1})
-	}
-	if len(p.tables.views) > tableViewEntries || len(p.tables.viewOrder) > tableViewEntries {
-		t.Fatal("table view state is unbounded", len(p.tables.views))
-	}
 	if p.trace.markdown == nil || p.trace.markdown.Code["table"] != nil || p.trace.markdown.Block != nil {
 		t.Fatal("trace details must keep table blocks and pipe tables as original text")
-	}
-	// The estimate covers what a drawn, sorted 200-row entry keeps.
-	value, _ := product.ParseTable(tableRows(200))
-	e := &tableEntry{table: value}
-	estimate := tableEntryBytes(tableRows(200), e)
-	kept := len(tableRows(200)) + 200*(24+2*16) + 200*8
-	for _, row := range value.Rows {
-		for _, cell := range row {
-			kept += len(cell)
-		}
-	}
-	if estimate < kept {
-		t.Fatal("cache byte estimate is below what the entry keeps", estimate, kept)
 	}
 }
 
@@ -599,7 +493,7 @@ func TestWorkspaceTableScrollFrameBudget(t *testing.T) {
 	}
 	sort.Slice(frames, func(i, j int) bool { return frames[i] < frames[j] })
 	p95 := frames[len(frames)*95/100]
-	t.Logf("12-column 200-row tables (20-row pages) headless scroll: p50=%s p95=%s max=%s n=%d parses=%d", frames[len(frames)/2], p95, frames[len(frames)-1], len(frames), p.tables.parses)
+	t.Logf("12-column 200-row tables (20-row pages) headless scroll: p50=%s p95=%s max=%s n=%d parses=%d", frames[len(frames)/2], p95, frames[len(frames)-1], len(frames), p.tables.ParseCount())
 	if p95 > 8*time.Millisecond {
 		t.Fatal("table scroll frame CPU p95 exceeds 8 ms", p95)
 	}

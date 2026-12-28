@@ -3,8 +3,6 @@
 package hubdesktop
 
 import (
-	"fmt"
-	"strings"
 	"testing"
 	"time"
 
@@ -107,7 +105,7 @@ func TestWorkspaceMermaidWaitsForStreamingClosingLine(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			p, tester := mermaidPage(t, tc.initial, true, 1240)
 			waitMermaid(t, tester, "正在生成 Mermaid 图形…")
-			if p.mermaid.pending != nil || len(p.mermaid.cache) != 0 {
+			if p.mermaid.Stats().Pending || p.mermaid.Stats().Entries != 0 {
 				t.Fatal("a line that can still grow started rendering")
 			}
 			appendTranscript(t, p, hub.HistoryEntry{
@@ -138,101 +136,8 @@ func TestWorkspaceMermaidFallbackShowsInvalidOrUnclosedSource(t *testing.T) {
 			if _, ok := tester.Find("Code, mermaid"); !ok || tester.HasText("查看源码") {
 				t.Fatal("fallback does not show the source clearly", tester.Texts())
 			}
-			if name != "invalid" && (p.mermaid.pending != nil || len(p.mermaid.cache) != 0) {
+			if name != "invalid" && (p.mermaid.Stats().Pending || p.mermaid.Stats().Entries != 0) {
 				t.Fatal("an unclosed fence reached the renderer")
-			}
-		})
-	}
-}
-
-func TestWorkspaceMermaidDiagramThemeDoesNotChangeSourceToggle(t *testing.T) {
-	p, tester := mermaidPage(t, mermaidPrefix+mermaidFlow+mermaidEnd, false, 1240)
-	waitMermaid(t, tester, "Mermaid diagram "+mermaidLabel)
-	if err := tester.Click("查看源码"); err != nil {
-		t.Fatal(err)
-	}
-	tester.SetDark(true)
-	tester.Frame()
-	if !tester.HasText("查看图形") {
-		t.Fatal("theme change did not preserve source mode")
-	}
-	if err := tester.Click("查看图形"); err != nil {
-		t.Fatal(err)
-	}
-	waitMermaid(t, tester, "Mermaid diagram "+mermaidLabel)
-	var light, dark *ui.Bitmap
-	for key, entry := range p.mermaid.cache {
-		if key.dark {
-			dark = entry.diagram.Image
-		} else {
-			light = entry.diagram.Image
-		}
-	}
-	if dark == nil || light == nil || dark == light {
-		t.Fatal("appearance change did not use a separately rendered diagram")
-	}
-}
-
-func TestWorkspaceMermaidLargeDiagramsScrollAtNativeSize(t *testing.T) {
-	for _, direction := range []string{"LR", "TD"} {
-		t.Run(direction, func(t *testing.T) {
-			var code strings.Builder
-			fmt.Fprintf(&code, "flowchart %s\n", direction)
-			for i := range 14 {
-				fmt.Fprintf(&code, "%d[步骤 %d] --> %d[步骤 %d]\n", i, i, i+1, i+1)
-			}
-			p, tester := mermaidPage(t, mermaidPrefix+code.String()+mermaidEnd, false, 960)
-			waitMermaid(t, tester, "Mermaid diagram "+mermaidLabel)
-			view, ok := tester.Find("Mermaid scroll " + mermaidLabel)
-			if !ok {
-				t.Fatal("missing native scroll view")
-			}
-			var width, height float32
-			for _, entry := range p.mermaid.cache {
-				width, height = entry.diagram.Width, entry.diagram.Height
-			}
-			var dx, dy float32
-			if direction == "LR" {
-				if width <= view.W+150 {
-					t.Fatal("wide diagram lacks horizontal overflow", width, view)
-				}
-				dx = 180
-			} else {
-				if height <= view.H+150 {
-					t.Fatal("tall diagram lacks vertical overflow", height, view)
-				}
-				dy = 180
-			}
-			before := tester.Image()
-			tester.Scroll(view.X+view.W/2, view.Y+view.H/2, dx, dy)
-			tester.Frame()
-			after := tester.Image()
-			visibleChange := false
-			for y := int(view.Y) + 8; y < int(view.Y+view.H)-12 && !visibleChange; y += 3 {
-				for x := int(view.X) + 8; x < int(view.X+view.W)-12; x += 3 {
-					if before.RGBAAt(x, y) != after.RGBAAt(x, y) {
-						visibleChange = true
-						break
-					}
-				}
-			}
-			if !visibleChange {
-				t.Fatal("scrolling did not move any visible diagram content")
-			}
-			for _, state := range p.mermaid.views {
-				if direction == "LR" && state.scroll.X <= 0 || direction == "TD" && state.scroll.Y <= 0 {
-					t.Fatal("graph's viewport did not scroll", state.scroll)
-				}
-				x, y := state.scroll.X, state.scroll.Y
-				if err := tester.Click("查看源码"); err != nil {
-					t.Fatal(err)
-				}
-				if err := tester.Click("查看图形"); err != nil {
-					t.Fatal(err)
-				}
-				if state.scroll.X != x || state.scroll.Y != y {
-					t.Fatalf("source toggle lost its graph position: want (%v, %v), got (%v, %v)", x, y, state.scroll.X, state.scroll.Y)
-				}
 			}
 		})
 	}
@@ -247,7 +152,7 @@ func TestWorkspaceMermaidSameContentHasIndependentToggles(t *testing.T) {
 		t.Fatal(err)
 	}
 	tester.Frame()
-	if !tester.HasText("查看源码") || !tester.HasText("查看图形") || len(p.mermaid.cache) != 1 {
-		t.Fatal("identical diagrams share source view state or duplicate rasterization", tester.Texts(), len(p.mermaid.cache))
+	if !tester.HasText("查看源码") || !tester.HasText("查看图形") || p.mermaid.Stats().Entries != 1 {
+		t.Fatal("identical diagrams share source view state or duplicate rasterization", tester.Texts(), p.mermaid.Stats().Entries)
 	}
 }

@@ -1,6 +1,6 @@
 //go:build desktop
 
-package hubdesktop
+package tables
 
 import (
 	"fmt"
@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/QuincySx/Alva/apps/hub/desktop/internal/blocks"
 	"github.com/QuincySx/Alva/apps/hub/product"
 	"github.com/QuincySx/Alva/apps/ui/kit"
 	"github.com/QuincySx/Alva/apps/ui/kit/icon"
@@ -98,8 +99,8 @@ type tableEntry struct {
 	bytes     int
 }
 
-// transcriptTables belongs to one page and is used only on the UI thread.
-type transcriptTables struct {
+// Renderer belongs to one page and is used only on the UI thread.
+type Renderer struct {
 	entries   map[tableEntryKey]*tableEntry
 	cached    int
 	clock     uint64
@@ -111,23 +112,12 @@ type transcriptTables struct {
 	streaming          bool
 }
 
-func newTranscriptTables() *transcriptTables {
-	return &transcriptTables{entries: make(map[tableEntryKey]*tableEntry), views: make(map[tableViewKey]*tableView)}
+func New() *Renderer {
+	return &Renderer{entries: make(map[tableEntryKey]*tableEntry), views: make(map[tableViewKey]*tableView)}
 }
 
-// scope binds the table hooks to one message for the duration of build, as
-// transcriptCharts.scope does for charts.
-func (t *transcriptTables) scope(session, row, text string, streaming bool, build func()) {
-	if t == nil {
-		build()
-		return
-	}
-	restore := t.bindScope(MiddleDocumentScope{SessionID: session, RowID: row, Text: text, Streaming: streaming})
-	defer restore()
-	build()
-}
-
-func (t *transcriptTables) bindScope(scope MiddleDocumentScope) func() {
+// Bind scopes one synchronous document build and returns its restore function.
+func (t *Renderer) Bind(scope blocks.Scope) func() {
 	session, row, text, streaming := scope.SessionID, scope.RowID, scope.Text, scope.Streaming
 	previousSession, previousRow, previousText, previousStreaming := t.session, t.row, t.text, t.streaming
 	t.session, t.row, t.text, t.streaming = session, row, text, streaming
@@ -138,7 +128,7 @@ func (t *transcriptTables) bindScope(scope MiddleDocumentScope) func() {
 
 // entry builds a table once per source text and keeps it, bounded by count
 // and estimated bytes, evicting the least recently drawn.
-func (t *transcriptTables) entry(key tableEntryKey, build func() *tableEntry) *tableEntry {
+func (t *Renderer) entry(key tableEntryKey, build func() *tableEntry) *tableEntry {
 	t.clock++
 	if e, ok := t.entries[key]; ok {
 		e.used = t.clock
@@ -202,7 +192,7 @@ func tableEntryBytes(text string, e *tableEntry) int {
 	return n
 }
 
-func (t *transcriptTables) view(key tableViewKey) *tableView {
+func (t *Renderer) view(key tableViewKey) *tableView {
 	if v, ok := t.views[key]; ok {
 		return v
 	}
@@ -217,10 +207,10 @@ func (t *transcriptTables) view(key tableViewKey) *tableView {
 }
 
 // renderCode is the Markdown "table" code-block hook.
-func (t *transcriptTables) renderCode(c *ui.Context, block *markdown.CodeBlockView) {
+func (t *Renderer) RenderCode(c *ui.Context, block *markdown.CodeBlockView) {
 	label := fmt.Sprintf("%s#%d", t.row, block.Index)
 	if block.Open {
-		if t.streaming || !fencedBlockUnclosedAtEnd(block.Code(), t.text, "table") {
+		if t.streaming || !blocks.UnclosedAtEnd(block.Code(), t.text, "table") {
 			tablePlaceholder(c, label)
 			return
 		}
@@ -248,7 +238,7 @@ func (t *transcriptTables) renderCode(c *ui.Context, block *markdown.CodeBlockVi
 
 // renderBlock is the Markdown block hook: it takes pipe tables, wherever they
 // are nested, and leaves every other block to the default renderer.
-func (t *transcriptTables) renderBlock(c *ui.Context, d *parser.Document, i int) bool {
+func (t *Renderer) RenderBlock(c *ui.Context, d *parser.Document, i int) bool {
 	b := d.Block(i)
 	if b.Kind != parser.Table {
 		return false
@@ -479,7 +469,7 @@ func tableAlign(column product.TableColumn) ui.Align {
 
 // build draws one table block: title and caption, one page of the grid or
 // the original text, what the limits cut, and the actions with the pager.
-func (t *transcriptTables) build(c *ui.Context, e *tableEntry, v *tableView, label, rawLabel string, raw func()) {
+func (t *Renderer) build(c *ui.Context, e *tableEntry, v *tableView, label, rawLabel string, raw func()) {
 	th := c.Theme()
 	value := e.table
 	pages := max(1, (len(value.Rows)+tablePageRows-1)/tablePageRows)
@@ -492,7 +482,7 @@ func (t *transcriptTables) build(c *ui.Context, e *tableEntry, v *tableView, lab
 					ui.Text(c, value.Title).FontSize(th.FontSize).FontWeight(theme.FontWeightStrong).TextColor(th.Text)
 				}
 				if value.Caption != "" {
-					ui.Text(c, value.Caption).FontSize(workspaceFontCaption).LineHeight(theme.LineNormal).TextColor(th.TextMuted)
+					ui.Text(c, value.Caption).FontSize(theme.FontSizeCaption).LineHeight(theme.LineNormal).TextColor(th.TextMuted)
 				}
 			})
 		}
@@ -503,7 +493,7 @@ func (t *transcriptTables) build(c *ui.Context, e *tableEntry, v *tableView, lab
 		}
 		if value.Truncated() {
 			ui.Row(c).Label("Table truncated " + label).Children(func() {
-				ui.Text(c, tableTruncation(value, rawLabel)).FontSize(workspaceFontCaption).LineHeight(theme.LineNormal).TextColor(th.TextMuted)
+				ui.Text(c, tableTruncation(value, rawLabel)).FontSize(theme.FontSizeCaption).LineHeight(theme.LineNormal).TextColor(th.TextMuted)
 			})
 		}
 		// Actions sit at the table's left edge, under a narrow grid as under a
@@ -526,7 +516,7 @@ func (t *transcriptTables) build(c *ui.Context, e *tableEntry, v *tableView, lab
 				summary = fmt.Sprintf("第 %d–%d 行，共 %d 行", first+1, last, len(value.Rows))
 			}
 			ui.Row(c).Label("Table summary " + label).PaddingStart(theme.Space2).Shrink(0).Children(func() {
-				ui.Text(c, summary).FontSize(workspaceFontCaption).TextColor(th.TextMuted).SingleLine()
+				ui.Text(c, summary).FontSize(theme.FontSizeCaption).TextColor(th.TextMuted).SingleLine()
 			})
 			if pages > 1 && !v.raw {
 				kit.IconButton(c, icon.ChevronLeft, "上一页", kit.IconButtonProps{Key: "table-previous", Disabled: v.page == 0, OnClick: func() {
@@ -704,7 +694,7 @@ func tableSourceText(c *ui.Context, source string) {
 	th := c.Theme()
 	ui.ScrollHorizontal(c.Key("table-source")).AlignSelf(ui.Stretch).Children(func() {
 		ui.Column(c).Padding(theme.Space3).Radius(theme.RadiusCtrl).Background(theme.UI(theme.Of(c).Subtle)).Shrink(0).Children(func() {
-			ui.Text(c, strings.TrimRight(source, "\n")).Font(tableCodeFont).FontSize(workspaceFontBody).LineHeight(theme.LineNormal).
+			ui.Text(c, strings.TrimRight(source, "\n")).Font(tableCodeFont).FontSize(theme.FontSizeBody).LineHeight(theme.LineNormal).
 				TextColor(th.Text).NoWrap().Selectable()
 		})
 	})
@@ -714,14 +704,17 @@ func tableSourceText(c *ui.Context, source string) {
 func tableInvalid(c *ui.Context, block *markdown.CodeBlockView, label, reason string) {
 	markdown.DefaultCodeBlock(c, block)
 	ui.Row(c).Label("Table invalid " + label).Children(func() {
-		ui.Text(c, "表格数据无效："+reason).FontSize(workspaceFontCaption).LineHeight(theme.LineNormal).TextColor(c.Theme().TextMuted)
+		ui.Text(c, "表格数据无效："+reason).FontSize(theme.FontSizeCaption).LineHeight(theme.LineNormal).TextColor(c.Theme().TextMuted)
 	})
 }
 
 func tablePlaceholder(c *ui.Context, label string) {
 	th := c.Theme()
 	ui.Column(c).Label("Table pending " + label).AlignSelf(ui.Stretch).FillWidth().Gap(theme.Space2).Children(func() {
-		ui.Text(c, "正在生成表格…").FontSize(workspaceFontBody).TextColor(th.TextMuted).SingleLine()
+		ui.Text(c, "正在生成表格…").FontSize(theme.FontSizeBody).TextColor(th.TextMuted).SingleLine()
 		ui.Box(c).FillWidth().Height(tablePendingHeight).Radius(theme.RadiusCtrl).Background(theme.UI(theme.Of(c).Subtle))
 	})
 }
+
+// ParseCount reports cache misses over the renderer lifetime.
+func (t *Renderer) ParseCount() int { return t.parses }
