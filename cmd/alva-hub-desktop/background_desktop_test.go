@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"net"
 	"path/filepath"
 	"testing"
 	"time"
@@ -11,6 +12,7 @@ import (
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/apps/hub/bootstrap"
 	"github.com/QuincySx/Alva/apps/hub/desktopapi"
+	"github.com/QuincySx/Alva/apps/hub/workbench/guishare"
 	"github.com/QuincySx/Alva/platform/system/privatefs"
 )
 
@@ -33,8 +35,12 @@ func TestScheduledWorkOutlivesDesktopWithoutTerminals(t *testing.T) {
 		}
 		return a, err
 	}
+	ln, err := net.Listen("unix", socket)
+	if err != nil {
+		t.Fatal(err)
+	}
 	done := make(chan error, 1)
-	go func() { done <- serveHostMode(ctx, socket, deps) }()
+	go func() { done <- desktopapi.Serve(ctx, ln, hostOpener(socket, deps)) }()
 	defer func() {
 		cancel()
 		if err := <-done; err != nil {
@@ -80,5 +86,40 @@ func TestScheduledWorkOutlivesDesktopWithoutTerminals(t *testing.T) {
 	}
 	if retained, err := l.Close(ctx); err != nil || retained {
 		t.Fatalf("paused job held Hub: %v", err)
+	}
+}
+
+type invitationSnapshot struct {
+	desktopapi.InvitationsPort
+	id string
+}
+
+func (s *invitationSnapshot) Current(ctx context.Context) (guishare.Invitation, error) {
+	return guishare.Invitation{ID: s.id}, ctx.Err()
+}
+
+type scheduledSnapshot struct {
+	err error
+}
+
+func (s scheduledSnapshot) HasScheduledWork(context.Context) (bool, error) {
+	return false, s.err
+}
+
+func TestDesktopRetentionProtectsShareAndRetriesUnknownWork(t *testing.T) {
+	share := &invitationSnapshot{id: "active"}
+	client := &desktopapi.Client{Invitations: share}
+	for _, reason := range []desktopapi.LeaseEnd{desktopapi.LeaseClose, desktopapi.LeaseUnexpectedEOF} {
+		share.id = "active"
+		if !retainDesktopHost(t.Context(), client, scheduledSnapshot{}, reason) {
+			t.Fatal("lost published invitation")
+		}
+		share.id = ""
+		if !retainDesktopHost(t.Context(), client, scheduledSnapshot{err: context.DeadlineExceeded}, reason) {
+			t.Fatal("a timed-out schedule check cannot establish idleness")
+		}
+		if retainDesktopHost(t.Context(), client, scheduledSnapshot{}, reason) {
+			t.Fatal("ended share or previous timeout kept idle owner")
+		}
 	}
 }

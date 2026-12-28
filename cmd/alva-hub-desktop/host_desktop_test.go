@@ -153,7 +153,7 @@ func TestHostedHubReal(t *testing.T) {
 		t.Fatal(e)
 	}
 	t.Log("real hc, private IPC, single owner, Hub session and invitation")
-	keep := true
+	keep := false
 	if _, e = c.Preferences.Update(ctx, hub.PreferenceUpdate{ExpectedRevision: c.Preferences.Snapshot().Revision, KeepTerminals: &keep}); e != nil {
 		t.Fatal(e)
 	}
@@ -182,7 +182,17 @@ func TestHostedHubReal(t *testing.T) {
 	if e = h.lease.Client.Invitations.Revoke(ctx, inv.ID); e != nil {
 		t.Fatal(e)
 	}
-	t.Log("invitation survived desktop disconnect and was revoked after reattach")
+	t.Log("invitation survived desktop disconnect without terminal retention and was revoked after reattach")
+	c = h.lease.Client
+	keep = true
+	if _, e = c.Preferences.Update(ctx, hub.PreferenceUpdate{ExpectedRevision: c.Preferences.Snapshot().Revision, KeepTerminals: &keep}); e != nil {
+		t.Fatal(e)
+	}
+	if e = h.close(ctx); e != nil {
+		t.Fatal(e)
+	}
+	h = nil
+	h = start()
 	after, e := os.Stat(socket)
 	if e != nil || !os.SameFile(before, after) {
 		t.Fatal("replaced live Hub", e)

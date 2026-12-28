@@ -184,7 +184,7 @@ func (l *Lease) closeWith(ctx context.Context, command LeaseEnd) (bool, error) {
 }
 
 // ShouldRetainHost decides preference-based retention. Serve separately
-// protects active turns on explicit close and rejects a busy restart.
+// protects active turns on close or disconnect and rejects a busy restart.
 func ShouldRetainHost(client *Client, end LeaseEnd) bool {
 	if end == LeaseRestart || client == nil || client.Preferences == nil {
 		return false
@@ -200,15 +200,28 @@ type Owner struct {
 	// Retire checks the launcher capability and active work on mismatch.
 	// A nil hook never authorizes replacing an owner.
 	Retire func([]byte) error
-	// Retain optionally overrides the default ShouldRetainHost policy when the
-	// host context is live and the lease did not request LeaseRestart.
-	Retain func(LeaseEnd) bool
+	// Retain overrides the preference check. It must be a bounded, read-only
+	// probe: a detached host repeats it and a client can reattach during it.
+	Retain func(context.Context, LeaseEnd) bool
 	// OnLeaseEnd, if non-nil, runs after active calls drain and before the host
 	// releases the lease or begins shutdown.
 	OnLeaseEnd func(end LeaseEnd, keep bool)
 }
 
 func (o *Owner) activeTurn() bool { return o.Client.Turns != nil && o.Client.Turns.AnyActive() }
+
+func (o *Owner) retain(ctx context.Context, end LeaseEnd) bool {
+	if end == LeaseRestart {
+		return false
+	}
+	if o.activeTurn() {
+		return true
+	}
+	if o.Retain != nil {
+		return o.Retain(ctx, end) || o.activeTurn()
+	}
+	return ShouldRetainHost(o.Client, end)
+}
 
 type host struct {
 	mu               sync.Mutex
@@ -219,6 +232,32 @@ type host struct {
 	methods          map[uint64]reflect.Value
 	description      Description
 	opening, closing bool
+	handshakes       int
+	cancelDetached   context.CancelFunc
+}
+
+// Reattachment invalidates this particular detached period under the same
+// lock as shutdown, even if another detach occurs while the probe runs.
+func (h *host) watchDetached(ctx context.Context, stop context.CancelFunc, owner *Owner, end LeaseEnd, interval time.Duration) {
+	timer := time.NewTimer(interval)
+	defer timer.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-timer.C:
+		}
+		// Storage checks must never hold the connection lock.
+		if !owner.retain(ctx, end) {
+			h.mu.Lock()
+			if ctx.Err() == nil && !h.closing && h.lease == nil && h.handshakes == 0 {
+				h.closing = true
+				stop()
+			}
+			h.mu.Unlock()
+		}
+		timer.Reset(interval)
+	}
 }
 
 func Serve(ctx context.Context, ln net.Listener, open func(context.Context, []byte) (*Owner, error)) error {
@@ -230,18 +269,17 @@ func serveWithIdle(ctx context.Context, ln net.Listener, open func(context.Conte
 	defer ln.Close()
 	var h host
 	var all sync.WaitGroup
-	// Only an unclaimed listener expires. A retained owner has its own
-	// lifetime. An obsolete callback cannot expire a subsequent handshake.
+	// The initial connection deadline is distinct from detached retention.
+	// An obsolete callback cannot expire a subsequent handshake.
 	var idle *time.Timer
 	var epoch uint64
-	var handshakes int
 	arm := func() {
 		epoch++
 		ticket := epoch
 		idle = time.AfterFunc(timeout, func() {
 			h.mu.Lock()
 			defer h.mu.Unlock()
-			if ticket == epoch && h.owner == nil && handshakes == 0 && !h.opening {
+			if ticket == epoch && h.owner == nil && h.handshakes == 0 && !h.opening {
 				h.closing = true
 				stop()
 			}
@@ -269,15 +307,15 @@ func serveWithIdle(ctx context.Context, ln net.Listener, open func(context.Conte
 			conn.Close()
 			break
 		}
-		handshakes++
+		h.handshakes++
 		epoch++
 		idle.Stop()
 		h.mu.Unlock()
 		all.Go(func() {
 			defer func() {
 				h.mu.Lock()
-				handshakes--
-				if handshakes == 0 && h.owner == nil && !h.closing && ctx.Err() == nil {
+				h.handshakes--
+				if h.handshakes == 0 && h.owner == nil && !h.closing && ctx.Err() == nil {
 					arm()
 				}
 				retained := reply == conn
@@ -346,6 +384,10 @@ func serveWithIdle(ctx context.Context, ln net.Listener, open func(context.Conte
 						}
 					}
 				}
+				if h.cancelDetached != nil {
+					h.cancelDetached()
+					h.cancelDetached = nil
+				}
 				lease, cancel := context.WithCancel(ctx)
 				h.lease = lease
 				rand.Read(h.key[:])
@@ -377,24 +419,18 @@ func serveWithIdle(ctx context.Context, ln net.Listener, open func(context.Conte
 				h.key = [32]byte{}
 				h.mu.Unlock()
 				h.active.Wait()
-				keep := false
-				if ctx.Err() == nil && reason != LeaseRestart {
-					if current.Retain != nil {
-						keep = current.Retain(reason)
-					} else {
-						keep = ShouldRetainHost(current.Client, reason)
-					}
-				}
-				if ctx.Err() == nil && reason == LeaseClose && !keep {
-					keep = current.activeTurn()
-				}
+				keep := ctx.Err() == nil && current.retain(ctx, reason)
 				if current.OnLeaseEnd != nil {
 					current.OnLeaseEnd(reason, keep)
 				}
 				acknowledged := reason == LeaseClose || reason == LeaseRestart
 				h.mu.Lock()
 				h.lease = nil
-				if !keep {
+				if keep {
+					detached, cancelDetached := context.WithCancel(ctx)
+					h.cancelDetached = cancelDetached
+					all.Go(func() { h.watchDetached(detached, stop, current, reason, timeout) })
+				} else {
 					h.closing = true
 					if acknowledged {
 						reply = conn

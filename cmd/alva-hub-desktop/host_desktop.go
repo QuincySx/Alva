@@ -254,15 +254,8 @@ func hostOpener(path string, deps hostDeps) func(context.Context, []byte) (*desk
 				}
 				return nil
 			},
-			Retain: func(end desktopapi.LeaseEnd) bool {
-				if desktopapi.ShouldRetainHost(c, end) || c.Turns != nil && c.Turns.AnyActive() {
-					return true
-				}
-				probe, cancel := context.WithTimeout(ctx, 2*time.Second)
-				defer cancel()
-				scheduled, err := app.HasScheduledWork(probe)
-				// A failed probe cannot establish that the owner is idle.
-				return err != nil || scheduled
+			Retain: func(ctx context.Context, end desktopapi.LeaseEnd) bool {
+				return retainDesktopHost(ctx, c, app, end)
 			},
 			OnLeaseEnd: func(end desktopapi.LeaseEnd, _ bool) {
 				// A scheduler retaining the Hub does not grant terminal retention.
@@ -274,6 +267,25 @@ func hostOpener(path string, deps hostDeps) func(context.Context, []byte) (*desk
 			},
 		}, nil
 	}
+}
+
+// The transport protects active turns. Other reasons to keep this profile
+// live belong to the installed services, including published invitations.
+func retainDesktopHost(ctx context.Context, c *desktopapi.Client, work bootstrap.ScheduledWorkReader, end desktopapi.LeaseEnd) bool {
+	if desktopapi.ShouldRetainHost(c, end) {
+		return true
+	}
+	probe, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	if c.Invitations != nil {
+		inv, err := c.Invitations.Current(probe)
+		if err != nil || inv.ID != "" {
+			return true
+		}
+	}
+	scheduled, err := work.HasScheduledWork(probe)
+	// A failed probe cannot establish that the owner is idle.
+	return err != nil || scheduled
 }
 
 type hosted struct {

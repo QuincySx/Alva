@@ -80,7 +80,7 @@ func (t *TurnService) Active(id string) (executionID string, active bool) {
 }
 
 // AnyActive reports whether any session still has a physical owner, including
-// final cleanup; the last window cannot close over it.
+// final cleanup. A detached host retains the owner through that cleanup.
 func (t *TurnService) AnyActive() bool {
 	return t.service.Runtime.HasActive()
 }
