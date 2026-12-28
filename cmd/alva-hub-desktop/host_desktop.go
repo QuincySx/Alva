@@ -54,10 +54,10 @@ func readProfile(b []byte) (hostProfile, error) {
 }
 
 type hostDeps struct {
-	newHubCore       func(string) (string, error)
-	openApp          func(context.Context, hostProfile) (*bootstrap.Application, error)
-	startAutomations func(*bootstrap.Application) error
-	sweepUnparked    func(context.Context, string) error
+	newHubCore      func(string) (string, error)
+	openApp         func(context.Context, hostProfile) (*bootstrap.Application, error)
+	startBackground func(context.Context, *bootstrap.Application) error
+	sweepUnparked   func(context.Context, string) error
 }
 
 func defaultHostDeps() hostDeps {
@@ -72,20 +72,11 @@ func defaultHostDeps() hostDeps {
 		openApp: func(ctx context.Context, p hostProfile) (*bootstrap.Application, error) {
 			return bootstrap.Open(ctx, bootstrap.Config{Calls: p.Calls, OpenStores: bootstrap.LocalStores, OpenMemory: bootstrap.LocalMemory, OpenBindings: bootstrap.LocalBindings, DataDirectory: p.Directory, DefaultEngine: p.Engine, ProviderKind: p.Kind, Provider: provider.Config{Endpoint: p.Endpoint, Model: p.Model, APIKey: p.APIKey}, External: p.External, ImageCapable: p.Images, GitExecutable: p.Git, GitHostAccessApproved: p.GitApproved, TurnChanges: p.Changes, LocalEngines: true, WorkspaceFeatures: true})
 		},
-		startAutomations: func(app *bootstrap.Application) error {
-			if app != nil && app.Service != nil {
-				if app.Service.Automations != nil {
-					if err := app.Service.Automations.Start(); err != nil {
-						return err
-					}
-				}
-				if app.Service.BotTriggers != nil {
-					if err := app.Service.BotTriggers.Start(); err != nil {
-						return err
-					}
-				}
+		startBackground: func(ctx context.Context, app *bootstrap.Application) error {
+			if app == nil {
+				return nil
 			}
-			return nil
+			return app.StartBackground(ctx)
 		},
 		sweepUnparked: func(ctx context.Context, dir string) error {
 			return workbench.SweepUnparked(ctx, dir)
@@ -233,9 +224,11 @@ func hostOpener(path string, deps hostDeps) func(context.Context, []byte) (*desk
 			closeApp(app)
 			return nil, e
 		}
-		if e = deps.startAutomations(app); e != nil {
-			closeApp(app)
-			return nil, e
+		if deps.startBackground != nil {
+			if e = deps.startBackground(ctx, app); e != nil {
+				closeApp(app)
+				return nil, e
+			}
 		}
 		c := desktopapi.Local(app.Service)
 		invites := &guishare.Manager{Owner: ctx, Service: hubadapter.Wrap(app.Service), Commands: app.RemoteCommands(), Config: p.Share}

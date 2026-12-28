@@ -317,18 +317,6 @@ func runClient(local *product.HubService, client *desktopapi.Client, profileDire
 	if baseline, err := service.Conversations.NavigationAttentionBaseline(context.Background()); err == nil {
 		attention = &navigationAttentionReads{baseline: baseline}
 	}
-	// In-process desktop owns the scheduler lifecycle; hosted desktop delegates
-	// it to the managed Hub backend rather than starting it over RPC.
-	if local != nil && local.Automations != nil {
-		if err := local.Automations.Start(); err != nil {
-			return err
-		}
-	}
-	if local != nil && local.BotTriggers != nil {
-		if err := local.BotTriggers.Start(); err != nil {
-			return err
-		}
-	}
 	windows := &nativeWindows{bind: bind, service: local, client: client, output: output, pages: make(map[*NativePage]struct{}), diagnostics: diagnostics, attention: attention}
 	if client != nil {
 		windows.layouts = desktopPanelLayouts(profileDirectory)

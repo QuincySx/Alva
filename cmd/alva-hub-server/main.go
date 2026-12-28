@@ -170,15 +170,8 @@ func run(ctx context.Context, args []string, input io.Reader, output, diagnostic
 		return err
 	}
 	defer handler.Close()
-	if application.Service.Automations != nil {
-		if err = application.Service.Automations.Start(); err != nil {
-			return err
-		}
-	}
-	if application.Service.BotTriggers != nil {
-		if err = application.Service.BotTriggers.Start(); err != nil {
-			return err
-		}
+	if err = application.StartBackground(ctx); err != nil {
+		return err
 	}
 	httpServer := &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 32 << 10}
 	return cliutil.ServeHTTPGraceful(ctx, httpServer, listener, func() error {

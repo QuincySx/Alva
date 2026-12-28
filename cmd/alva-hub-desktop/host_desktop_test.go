@@ -442,12 +442,12 @@ func TestHostModeStartsAutomationsOnceAcrossReconnect(t *testing.T) {
 			openCalls.Add(1)
 			return defaults.openApp(ctx, p)
 		},
-		startAutomations: func(app *bootstrap.Application) error {
+		startBackground: func(ctx context.Context, app *bootstrap.Application) error {
 			startCalls.Add(1)
 			if app == nil || app.Service == nil || app.Service.Automations == nil {
 				return errors.New("expected Automations coordinator on managed host")
 			}
-			return defaults.startAutomations(app)
+			return defaults.startBackground(ctx, app)
 		},
 	}
 
@@ -555,7 +555,7 @@ func TestHostModeRejectedHandshakeDoesNotMutateEnv(t *testing.T) {
 					openCalled.Store(true)
 					return nil, errors.New("must not open")
 				},
-				startAutomations: func(*bootstrap.Application) error { return nil },
+				startBackground: func(context.Context, *bootstrap.Application) error { return nil },
 			})
 		}()
 
@@ -620,7 +620,7 @@ func TestHostModeRejectedHandshakeDoesNotMutateEnv(t *testing.T) {
 				openApp: func(context.Context, hostProfile) (*bootstrap.Application, error) {
 					return nil, errors.New("must not open")
 				},
-				startAutomations: func(*bootstrap.Application) error { return nil },
+				startBackground: func(context.Context, *bootstrap.Application) error { return nil },
 			})
 		}()
 
@@ -687,7 +687,7 @@ func TestHostModeRejectedHandshakeDoesNotMutateEnv(t *testing.T) {
 					openXDG = os.Getenv("XDG_CONFIG_HOME")
 					return defaults.openApp(ctx, p)
 				},
-				startAutomations: defaults.startAutomations,
+				startBackground: defaults.startBackground,
 			})
 		}()
 
@@ -744,7 +744,7 @@ func TestHostModeStartAutomationsErrorClosesAppAndRestoresEnv(t *testing.T) {
 		done <- serveHostMode(ctx, sock, hostDeps{
 			newHubCore:       func(string) (string, error) { return sock, nil },
 			openApp:          defaults.openApp,
-			startAutomations: func(*bootstrap.Application) error { return errors.New("automation boom") },
+			startBackground: func(context.Context, *bootstrap.Application) error { return errors.New("automation boom") },
 		})
 	}()
 
@@ -851,7 +851,7 @@ func TestHostModeCrashSweepOnlyWhenNotRetaining(t *testing.T) {
 			done <- serveHostMode(ctx, sock, hostDeps{
 				newHubCore:       func(string) (string, error) { return sock, nil },
 				openApp:          defaults.openApp,
-				startAutomations: defaults.startAutomations,
+				startBackground: defaults.startBackground,
 				sweepUnparked: func(_ context.Context, dir string) error {
 					swept <- dir
 					return nil
@@ -889,7 +889,7 @@ func TestHostModeCrashSweepOnlyWhenNotRetaining(t *testing.T) {
 			done <- serveHostMode(ctx, sock, hostDeps{
 				newHubCore:       func(string) (string, error) { return sock, nil },
 				openApp:          defaults.openApp,
-				startAutomations: defaults.startAutomations,
+				startBackground: defaults.startBackground,
 				sweepUnparked: func(_ context.Context, dir string) error {
 					swept <- dir
 					return nil
@@ -927,7 +927,7 @@ func TestHostModeCrashSweepOnlyWhenNotRetaining(t *testing.T) {
 			done <- serveHostMode(ctx, sock, hostDeps{
 				newHubCore:       func(string) (string, error) { return sock, nil },
 				openApp:          defaults.openApp,
-				startAutomations: defaults.startAutomations,
+				startBackground: defaults.startBackground,
 				sweepUnparked: func(_ context.Context, _ string) error {
 					sweepCalls.Add(1)
 					return nil
@@ -990,7 +990,7 @@ func TestHostModeRetainedGitPendingRestartAndDrainedRestart(t *testing.T) {
 			done <- serveHostMode(ctx, sock, hostDeps{
 				newHubCore:       func(string) (string, error) { return sock, nil },
 				openApp:          defaults.openApp,
-				startAutomations: defaults.startAutomations,
+				startBackground: defaults.startBackground,
 			})
 		}()
 		return done

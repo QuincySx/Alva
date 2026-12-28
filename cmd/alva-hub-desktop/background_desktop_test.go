@@ -6,6 +6,7 @@ import (
 	"context"
 	"net"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -121,5 +122,92 @@ func TestDesktopRetentionProtectsShareAndRetriesUnknownWork(t *testing.T) {
 		if retainDesktopHost(t.Context(), client, scheduledSnapshot{}, reason) {
 			t.Fatal("ended share or previous timeout kept idle owner")
 		}
+	}
+}
+
+func TestCustomRetentionModuleWorksWithoutTouchingDesktopOrProtocol(t *testing.T) {
+	preserveHostEnvForTest(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	dir, err := privatefs.EnsureDir(filepath.Join(t.TempDir(), "data"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	socket := newPrivateHostTestSocket(t)
+	var (
+		starts atomic.Int32
+		closes atomic.Int32
+		busy   atomic.Bool
+	)
+	busy.Store(true)
+
+	deps := defaultHostDeps()
+	deps.newHubCore = func(string) (string, error) { return socket, nil }
+	deps.openApp = func(ctx context.Context, p hostProfile) (*bootstrap.Application, error) {
+		return bootstrap.OpenWithOptions(ctx, bootstrap.Config{
+			OpenStores:    bootstrap.LocalStores,
+			DataDirectory: p.Directory,
+			Demo:          true,
+		}, bootstrap.WithFeatures(bootstrap.MinimalCoreFeatures()), bootstrap.WithModules(bootstrap.Module{
+			Name: "test-retention-ext",
+			Start: func(context.Context) error {
+				starts.Add(1)
+				return nil
+			},
+			HasWork: func(context.Context) (bool, error) {
+				return busy.Load(), nil
+			},
+			Close: func(context.Context) error {
+				closes.Add(1)
+				return nil
+			},
+		}))
+	}
+	ln, err := net.Listen("unix", socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- desktopapi.Serve(ctx, ln, hostOpener(socket, deps)) }()
+	defer func() {
+		cancel()
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	}()
+	profile := encodeHostProfile(t, hostProfile{Directory: dir, Home: t.TempDir(), Temp: t.TempDir(), Path: "/usr/bin:/bin"})
+	connect := func() *desktopapi.Lease {
+		t.Helper()
+		l, err := desktopapi.Connect(ctx, socket, profile, func(e error) { t.Error(e) })
+		if err != nil {
+			t.Fatal(err)
+		}
+		return l
+	}
+
+	l := connect()
+	keep, skip := false, true
+	if _, err = l.Client.Preferences.Update(ctx, hub.PreferenceUpdate{ExpectedRevision: l.Client.Preferences.Snapshot().Revision, KeepTerminals: &keep, SkipWorkspaceRestore: &skip}); err != nil {
+		t.Fatal(err)
+	}
+	if starts.Load() != 1 {
+		t.Fatalf("test module Start calls = %d, want 1", starts.Load())
+	}
+	// Test module reports active work -> closing desktop retains Hub.
+	if retained, err := l.Close(ctx); err != nil || !retained {
+		t.Fatalf("custom module did not retain detached Hub: retained=%v err=%v", retained, err)
+	}
+	// Reconnect must not start the module a second time.
+	l = connect()
+	if starts.Load() != 1 {
+		t.Fatalf("reconnect restarted custom module: %d", starts.Load())
+	}
+	// Release custom module work -> closing desktop shuts down and closes the module.
+	busy.Store(false)
+	if retained, err := l.Close(ctx); err != nil || retained {
+		t.Fatalf("idle custom module kept detached Hub: retained=%v err=%v", retained, err)
+	}
+	if closes.Load() != 1 {
+		t.Fatalf("custom module Close calls = %d, want 1", closes.Load())
 	}
 }

@@ -89,6 +89,9 @@ func run() (result error) {
 	if startup.host != nil {
 		return hubdesktop.RunClient(startup.host.lease.Client, startup.profileDir, startup.diagnostics, startup.share)
 	}
+	if err := startup.application.StartBackground(context.Background()); err != nil {
+		return err
+	}
 	return runDesktop(startup.application.Service, startup.diagnostics, startup.share)
 }
 
