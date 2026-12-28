@@ -17,29 +17,59 @@ type automationAuthPinStore interface {
 	SetAutomationEnabledWithAuthFingerprint(ctx context.Context, owner, id string, revision uint64, enabled, approved bool, authFP string) (hub.Automation, error)
 }
 
+// AutomationCoordinatorDependencies explicitly supplies the narrow storage,
+// route validation, authorization-fingerprint and Turn admission ports needed
+// by ordinary Session automations without coupling the scheduler to HubService.
+type AutomationCoordinatorDependencies struct {
+	Store           hub.AutomationStore
+	ValidateRoute   func(hub.Target) bool
+	AuthFingerprint func(context.Context, hub.Target) (string, error)
+	StartAutomation func(owner, admission context.Context, tick hub.AutomationTick, at int64) (string, <-chan error, error)
+}
+
 type AutomationCoordinator struct {
-	Store          hub.AutomationStore
-	service        *HubService
-	mu             sync.Mutex
-	gate           chan struct{}
-	owner          context.Context
-	cancel         context.CancelFunc
-	exited         chan struct{}
-	approvedAuthFP map[string]string
-	closed         bool
-	problem        bool
+	Store           hub.AutomationStore
+	validateRoute   func(hub.Target) bool
+	authFingerprint func(context.Context, hub.Target) (string, error)
+	startAutomation func(owner, admission context.Context, tick hub.AutomationTick, at int64) (string, <-chan error, error)
+	mu              sync.Mutex
+	gate            chan struct{}
+	owner           context.Context
+	cancel          context.CancelFunc
+	exited          chan struct{}
+	approvedAuthFP  map[string]string
+	closed          bool
+	problem         bool
+}
+
+func NewAutomationCoordinator(deps AutomationCoordinatorDependencies) (*AutomationCoordinator, error) {
+	if deps.Store == nil || deps.ValidateRoute == nil || deps.StartAutomation == nil {
+		return nil, errors.New("automation store, route validator and execution starter required")
+	}
+	owner, cancel := context.WithCancel(context.Background())
+	return &AutomationCoordinator{
+		Store:           deps.Store,
+		validateRoute:   deps.ValidateRoute,
+		authFingerprint: deps.AuthFingerprint,
+		startAutomation: deps.StartAutomation,
+		gate:            make(chan struct{}, 1),
+		owner:           owner,
+		cancel:          cancel,
+		approvedAuthFP:  make(map[string]string),
+	}, nil
 }
 
 func newAutomationCoordinator(service *HubService, store hub.AutomationStore) *AutomationCoordinator {
-	owner, cancel := context.WithCancel(context.Background())
-	return &AutomationCoordinator{
-		Store:          store,
-		service:        service,
-		gate:           make(chan struct{}, 1),
-		owner:          owner,
-		cancel:         cancel,
-		approvedAuthFP: make(map[string]string),
+	coord, err := NewAutomationCoordinator(AutomationCoordinatorDependencies{
+		Store:           store,
+		ValidateRoute:   service.configuredAutomationRoute,
+		AuthFingerprint: service.automationAuthFingerprint,
+		StartAutomation: service.Runtime.StartAutomation,
+	})
+	if err != nil {
+		panic(err)
 	}
+	return coord
 }
 
 func (a *AutomationCoordinator) recordAuthFingerprint(id, fp string) {
@@ -100,7 +130,7 @@ func (a *AutomationCoordinator) verifyAuthFingerprint(ctx context.Context, confi
 	if !IsConnectionTarget(config.Target) {
 		return true
 	}
-	if a.service == nil || a.service.Connections == nil {
+	if a.authFingerprint == nil {
 		return false
 	}
 	approvedFP := config.ApprovedAuthFingerprint
@@ -111,7 +141,7 @@ func (a *AutomationCoordinator) verifyAuthFingerprint(ctx context.Context, confi
 	if approvedFP == "" {
 		return false
 	}
-	currentFP, err := a.service.automationAuthFingerprint(ctx, config.Target)
+	currentFP, err := a.authFingerprint(ctx, config.Target)
 	if err != nil {
 		return false
 	}
@@ -195,7 +225,7 @@ func (a *AutomationCoordinator) Tick(ctx context.Context, at int64) error {
 		if err != nil {
 			return err
 		}
-		if !a.service.configuredAutomationRoute(config.Target) || !a.verifyAuthFingerprint(ctx, config) {
+		if !a.validateRoute(config.Target) || !a.verifyAuthFingerprint(ctx, config) {
 			if err := a.Store.PauseInvalidAutomation(ctx, tick); err != nil && !errors.Is(err, hub.ErrAutomationStale) {
 				return err
 			}
@@ -206,7 +236,7 @@ func (a *AutomationCoordinator) Tick(ctx context.Context, at int64) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		_, _, err = a.service.Runtime.StartAutomation(context.Background(), ctx, tick, at)
+		_, _, err = a.startAutomation(context.Background(), ctx, tick, at)
 		if errors.Is(err, hub.ErrSessionBusy) || errors.Is(err, hub.ErrRuntimeCapacity) {
 			err = a.Store.SkipBusyAutomation(ctx, tick, at)
 		}

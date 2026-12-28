@@ -352,3 +352,13 @@ func TestAutomationAuthorizationFingerprintPausesOnEndpointChange(t *testing.T) 
 		t.Fatalf("changed endpoint received %d unattended requests", len(requests))
 	}
 }
+
+func TestNewCoordinatorsRequireNarrowDependencies(t *testing.T) {
+	t.Parallel()
+	if _, err := NewAutomationCoordinator(AutomationCoordinatorDependencies{}); err == nil {
+		t.Fatal("expected missing automation coordinator dependencies error")
+	}
+	if _, err := NewBotTriggerCoordinator(BotTriggerCoordinatorDependencies{}); err == nil {
+		t.Fatal("expected missing bot trigger coordinator dependencies error")
+	}
+}

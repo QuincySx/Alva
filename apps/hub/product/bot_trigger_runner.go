@@ -13,31 +13,61 @@ import (
 	"github.com/QuincySx/Alva/apps/hub"
 )
 
+// BotTriggerCoordinatorDependencies explicitly supplies the narrow storage,
+// authorization-fingerprint, dispatch and webhook-ingress ports required by
+// Bot/group triggers without coupling the scheduler to HubService.
+type BotTriggerCoordinatorDependencies struct {
+	Store           hub.BotTriggerClaimStore
+	AuthFingerprint func(context.Context, hub.BotTrigger) (string, error)
+	Dispatch        func(context.Context, hub.BotTrigger, string) error
+	AcceptWebhook   func(ctx context.Context, owner, triggerID, secret string, unixSec int64, nonce string, body []byte, signature string, nowTime time.Time) (hub.BotTrigger, error)
+}
+
 // BotTriggerCoordinator owns explicit scheduled-scan ticking and verified
 // dispatch of Bot/group triggers into existing CompanionService/Runtime owners.
 // Opening a HubService never starts a background timer automatically; the
 // application owner calls Start() and Close(ctx) explicitly.
 type BotTriggerCoordinator struct {
-	Store   hub.BotTriggerClaimStore
-	service *HubService
-	mu      sync.Mutex
-	gate    chan struct{}
-	owner   context.Context
-	cancel  context.CancelFunc
-	exited  chan struct{}
-	closed  bool
-	problem bool
+	Store           hub.BotTriggerClaimStore
+	authFingerprint func(context.Context, hub.BotTrigger) (string, error)
+	dispatch        func(context.Context, hub.BotTrigger, string) error
+	acceptWebhook   func(ctx context.Context, owner, triggerID, secret string, unixSec int64, nonce string, body []byte, signature string, nowTime time.Time) (hub.BotTrigger, error)
+	mu              sync.Mutex
+	gate            chan struct{}
+	owner           context.Context
+	cancel          context.CancelFunc
+	exited          chan struct{}
+	closed          bool
+	problem         bool
+}
+
+func NewBotTriggerCoordinator(deps BotTriggerCoordinatorDependencies) (*BotTriggerCoordinator, error) {
+	if deps.Store == nil || deps.AuthFingerprint == nil || deps.Dispatch == nil {
+		return nil, errors.New("bot trigger store, authorization fingerprint and dispatcher required")
+	}
+	owner, cancel := context.WithCancel(context.Background())
+	return &BotTriggerCoordinator{
+		Store:           deps.Store,
+		authFingerprint: deps.AuthFingerprint,
+		dispatch:        deps.Dispatch,
+		acceptWebhook:   deps.AcceptWebhook,
+		gate:            make(chan struct{}, 1),
+		owner:           owner,
+		cancel:          cancel,
+	}, nil
 }
 
 func newBotTriggerCoordinator(service *HubService, store hub.BotTriggerClaimStore) *BotTriggerCoordinator {
-	owner, cancel := context.WithCancel(context.Background())
-	return &BotTriggerCoordinator{
-		Store:   store,
-		service: service,
-		gate:    make(chan struct{}, 1),
-		owner:   owner,
-		cancel:  cancel,
+	coord, err := NewBotTriggerCoordinator(BotTriggerCoordinatorDependencies{
+		Store:           store,
+		AuthFingerprint: service.botTriggerAuthFingerprint,
+		Dispatch:        service.dispatchBotTrigger,
+		AcceptWebhook:   service.AcceptAndDispatchWebhook,
+	})
+	if err != nil {
+		panic(err)
 	}
+	return coord
 }
 
 func (c *BotTriggerCoordinator) Start() error {
@@ -139,7 +169,7 @@ func (c *BotTriggerCoordinator) Tick(ctx context.Context, at int64) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		curFP, fpErr := c.service.botTriggerAuthFingerprint(ctx, trig)
+		curFP, fpErr := c.authFingerprint(ctx, trig)
 		if fpErr != nil || trig.AuthFingerprint == "" || curFP != trig.AuthFingerprint {
 			_ = c.Store.RecordBotTriggerOutcome(ctx, trig.OwnerID, trig.ID, at, 0, "route_changed", "target route or group changed; review and re-enable", true)
 			continue
@@ -152,7 +182,7 @@ func (c *BotTriggerCoordinator) Tick(ctx context.Context, at int64) error {
 		if !claimed {
 			continue
 		}
-		dispErr := c.service.dispatchBotTrigger(ctx, trig, trig.Prompt)
+		dispErr := c.dispatch(ctx, trig, trig.Prompt)
 		switch {
 		case dispErr == nil:
 			_ = c.Store.RecordBotTriggerOutcome(ctx, trig.OwnerID, trig.ID, at, nextRunAt, "dispatched", "", false)
@@ -266,7 +296,11 @@ func (c *BotTriggerCoordinator) WebhookHTTPHandler(owner string) http.Handler {
 			http.Error(w, "failed reading body", http.StatusBadRequest)
 			return
 		}
-		_, dispErr := c.service.AcceptAndDispatchWebhook(r.Context(), owner, triggerID, secret, unixSec, nonce, body, sig, time.Now().UTC())
+		if c.acceptWebhook == nil {
+			http.Error(w, "webhook handler unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		_, dispErr := c.acceptWebhook(r.Context(), owner, triggerID, secret, unixSec, nonce, body, sig, time.Now().UTC())
 		switch {
 		case dispErr == nil:
 			w.WriteHeader(http.StatusAccepted)
@@ -308,7 +342,7 @@ func (s *HubService) botEventChainStore() (hub.BotEventChainStore, error) {
 			return ecs, nil
 		}
 	}
-	if s.Store != nil {
+	if !s.explicitOptionalModules && s.Store != nil {
 		if ecs, ok := s.Store.(hub.BotEventChainStore); ok {
 			return ecs, nil
 		}
@@ -381,7 +415,7 @@ func (s *HubService) DeleteBotEventRule(ctx context.Context, owner, id string, e
 // or group terminal status, enforcing MaxBotEventChainDepth and target route
 // fingerprint pinning before dispatching fenced downstream prompts.
 func (c *BotTriggerCoordinator) OnSourceEvent(ctx context.Context, owner string, sourceKind hub.BotTriggerTargetKind, sourceID, status, summary string) int {
-	if c == nil || c.service == nil {
+	if c == nil || c.authFingerprint == nil || c.dispatch == nil {
 		return 0
 	}
 	depth := botEventChainDepth(ctx)
@@ -412,7 +446,7 @@ func (c *BotTriggerCoordinator) OnSourceEvent(ctx context.Context, owner string,
 			Prompt:          rule.Prompt,
 			AuthFingerprint: rule.AuthFingerprint,
 		}
-		curFP, fpErr := c.service.botTriggerAuthFingerprint(childCtx, trig)
+		curFP, fpErr := c.authFingerprint(childCtx, trig)
 		if fpErr != nil || rule.AuthFingerprint == "" || curFP != rule.AuthFingerprint {
 			_ = ecs.RecordBotEventRuleOutcome(context.WithoutCancel(childCtx), rule.OwnerID, rule.ID, at, "route_changed", "target route or group changed; review and re-enable", true)
 			continue
@@ -422,7 +456,7 @@ func (c *BotTriggerCoordinator) OnSourceEvent(ctx context.Context, owner string,
 			fenced := FenceWebhookPayload("event:"+string(sourceKind)+":"+sourceID+" ("+status+")", []byte(summary))
 			prompt = strings.TrimSpace(prompt) + "\n\n" + fenced
 		}
-		dispErr := c.service.dispatchBotTrigger(childCtx, trig, prompt)
+		dispErr := c.dispatch(childCtx, trig, prompt)
 		switch {
 		case dispErr == nil:
 			dispatched++
