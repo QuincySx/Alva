@@ -56,11 +56,11 @@ func (p *NativePage) codeStyle(c *ui.Context) *editor.Theme {
 func (p *NativePage) styleMarkdownCode(c *ui.Context, s *markdown.Theme, o *markdown.Options) {
 	s.CodeColors = p.codeStyle(c)
 	s.CodeFont = workspaceCodeFont
-	s.CodeSize = 13.0 / 14
+	s.CodeSize = 0.93
 	s.CodeLineHeight = 1.6
 	s.CodeBlockPadding = 16 / s.FontSize
 	s.CodeBlockBackground = workspacePalette(c).subtle
-	s.CodeBlockBorder = c.Theme().Border.Alpha(.55)
+	s.CodeBlockBorder = ui.Transparent
 	s.CodeBlockRadius = 10
 	if o.CodeBlock != nil {
 		return
@@ -71,10 +71,7 @@ func (p *NativePage) styleMarkdownCode(c *ui.Context, s *markdown.Theme, o *mark
 			label += ", " + b.Language
 		}
 		border := c.Theme().Border.Alpha(.55)
-		box := ui.Column(c).Direction(ui.LeftToRight).FillWidth().MinWidth(0).Background(workspacePalette(c).subtle).Radius(10).Clip().Role(ui.RoleGroup).Label(label).
-			DrawOver(func(painter *ui.Painter, bounds ui.Rect) {
-				painter.Stroke(bounds, border, 10, 1)
-			})
+		box := ui.Column(c).Direction(ui.LeftToRight).FillWidth().MinWidth(0).Background(workspacePalette(c).subtle).Radius(10).Clip().Role(ui.RoleGroup).Label(label)
 		wrap := ui.Local(box, "code-wrap", func() bool { return o.WrapCode || b.Language == "" || b.Language == "text" })
 		box.Children(func() {
 			buildActions := func(floating bool) {
@@ -90,13 +87,13 @@ func (p *NativePage) styleMarkdownCode(c *ui.Context, s *markdown.Theme, o *mark
 					actions.Opacity(0)
 				}
 				actions.Children(func() {
-					workspaceControlButton(c, "wrap", "换行", "ghost").Height(22).FontSize(11).Padding(0, 6).Selected(*wrap).Label("Toggle code wrap").Tooltip("自动换行").OnClick(func() { *wrap = !*wrap })
+					workspaceControlButton(c, "wrap", "换行", "ghost").Height(22).FontSize(12).Padding(0, 6).Selected(*wrap).Label("Toggle code wrap").Tooltip("自动换行").OnClick(func() { *wrap = !*wrap })
 					b.CopyButton(c).Height(22)
 				})
 			}
 			if b.Language != "" {
-				ui.Row(c.Key("code-header")).Height(26).AlignItems(ui.Center).Padding(0, 6, 0, 12).Children(func() {
-					ui.Text(c, b.Language).Font(workspaceCodeFont).FontSize(11).TextColor(c.Theme().TextMuted).Unselectable()
+				ui.Row(c.Key("code-header")).Height(30).AlignItems(ui.Center).Padding(0, 8, 0, 16).Children(func() {
+					ui.Text(c, b.Language).Font(workspaceCodeFont).FontSize(12).TextColor(c.Theme().TextMuted).Unselectable()
 					ui.Spacer(c)
 					buildActions(false)
 				})

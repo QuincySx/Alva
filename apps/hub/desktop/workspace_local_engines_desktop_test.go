@@ -18,6 +18,7 @@ type uiLocalEngines struct {
 	found      []hub.LocalEngineCandidate
 	installers []string
 	onInstall  func(spec hub.EngineSpec, method string) error
+	discover   func(context.Context, hub.LocalEngine) ([]string, error)
 	restart    bool
 	register   int
 }
@@ -26,6 +27,7 @@ func (f *uiLocalEngines) install(t *testing.T, s *product.HubService) {
 	t.Helper()
 	var err error
 	s.LocalEngines, err = product.NewLocalEnginesService(t.Context(), s.Store.(hub.LocalEnginesStore), product.LocalEnginesOptions{
+		DiscoverModels: f.discover,
 		Detect: func(context.Context) []hub.LocalEngineCandidate {
 			f.mu.Lock()
 			defer f.mu.Unlock()

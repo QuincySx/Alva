@@ -77,7 +77,7 @@ func (p *NativePage) openApplicationSettings() {
 }
 
 func (p *NativePage) openWorkspaceSettingsCategory(category string) {
-	p.settingsFind.target = ""
+	p.settingsFind.clearSelection()
 	switch category {
 	case "general":
 		p.openPreferences()
@@ -219,7 +219,20 @@ func (p *NativePage) restoreWorkspacePane() {
 
 type workspaceSettingsFind struct {
 	open, focus, restoreFocus bool
-	query, target             string
+	query, selected           string
+	target                    string // one-shot focus/scroll request, also across async page loads
+}
+
+func (f *workspaceSettingsFind) clearSelection() {
+	f.selected, f.target = "", ""
+}
+
+func (f *workspaceSettingsFind) start() {
+	f.open, f.focus = true, true
+}
+
+func (f *workspaceSettingsFind) close() {
+	*f = workspaceSettingsFind{restoreFocus: true}
 }
 
 type settingsControlTarget struct{ category, id, title, terms string }
@@ -229,6 +242,8 @@ var settingsControls = [...]settingsControlTarget{
 	{"general", "general-code-theme", "代码主题", "语法高亮 代码 配色 diff syntax code theme"},
 	{"general", "general-terminal-theme", "终端主题", "外观 终端 配色 terminal theme"},
 	{"general", "general-motion", "减弱动效", "动画 motion"},
+	{"general", "general-restore", "启动时恢复工作台", "启动 窗口 restore workspace"},
+	{"general", "general-keep", "关窗后保持工作台运行", "关闭 窗口 后台 终端 keep running"},
 	{"general", "general-size", "聊天字号", "字体大小 font"},
 	{"general", "general-reading", "阅读间距", "spacing"},
 	{"general", "general-width", "对话宽度", "阅读列宽 width"},
@@ -287,10 +302,15 @@ func (p *NativePage) hasSettingsControl(t settingsControlTarget) bool {
 }
 
 func (p *NativePage) jumpToSettingsControl(target settingsControlTarget) {
-	p.openWorkspaceSettingsCategory(target.category)
-	p.settingsFind.target = target.id
+	if target.category != "general" || p.pane != "preferences" {
+		p.openWorkspaceSettingsCategory(target.category)
+	}
+	p.settingsFind.selected, p.settingsFind.target = target.id, target.id
 }
 func (p *NativePage) locateSetting(id string, control ui.Element) {
+	if id == p.settingsFind.selected {
+		control.Current(ui.CurrentLocation)
+	}
 	if id != p.settingsFind.target {
 		return
 	}
@@ -301,54 +321,95 @@ func (p *NativePage) locateSetting(id string, control ui.Element) {
 	p.settingsFind.target = ""
 }
 
-func (p *NativePage) buildSettingsFind(c *ui.Context) {
+func (p *NativePage) buildSettingsFindHeader(c *ui.Context) {
 	find := &p.settingsFind
-	closeFind := func() { *find = workspaceSettingsFind{restoreFocus: true} }
-	if find.open {
-		input := kit.Input(c, &find.query, kit.InputProps{Key: "settings-find", Label: "搜索设置分类", Placeholder: "搜索设置", Leading: icon.Search}).
-			Grow(1).MinWidth(0).OnShortcut(0, ui.KeyEscape, closeFind).OnChange(func() { find.target = "" }).OnSubmit(func() {
-			if hits := p.matchingSettingsControls(); len(hits) > 0 {
-				p.jumpToSettingsControl(hits[0])
-			}
-		})
-		if find.focus {
-			input.Focus()
-			find.focus = false
-		}
-		kit.IconButton(c, icon.Close, "关闭设置搜索", kit.IconButtonProps{Key: "close-find", OnClick: closeFind})
-		return
-	}
 	ui.Text(c, "设置").FontSize(workspaceFontSubtitle).FontWeight(600).LineHeight(1.5).SingleLine()
 	ui.Spacer(c).Grow(1)
-	button := kit.IconButton(c, icon.Search, "搜索设置", kit.IconButtonProps{Key: "open-find", OnClick: func() { find.open, find.focus = true, true }})
+	if find.open {
+		kit.IconButton(c, icon.Close, "关闭设置搜索", kit.IconButtonProps{Key: "close-find", OnClick: find.close})
+		return
+	}
+	button := kit.IconButton(c, icon.Search, "搜索设置", kit.IconButtonProps{Key: "open-find", OnClick: find.start}).KeyShortcuts(ui.Cmd, ui.KeyF)
 	if find.restoreFocus {
 		button.Focus()
 		find.restoreFocus = false
 	}
 }
 
+func (p *NativePage) buildSettingsFind(c *ui.Context) {
+	find := &p.settingsFind
+	if !find.open {
+		return
+	}
+	// The native traffic lights can leave less than 60 px in the toolbar.
+	// Keep the query above the results, outside their scroll viewport.
+	ui.Row(c.Key("settings-find-row")).FillWidth().Shrink(0).Padding(theme.Space2, theme.Space2, 0, theme.Space2).Children(func() {
+		input := kit.Input(c, &find.query, kit.InputProps{
+			Key: "settings-find", Label: "搜索设置分类", Placeholder: "搜索设置", Leading: icon.Search,
+			OnClear: func() { find.clearSelection(); find.focus = true },
+		}).Grow(1).MinWidth(0).OnShortcut(0, ui.KeyEscape, find.close).OnChange(find.clearSelection).OnSubmit(p.openFirstSettingsMatch)
+		if find.focus {
+			input.Focus()
+			find.focus = false
+		}
+	})
+}
+
+type settingsCategory struct{ key, title, icon, label, terms string }
+
+var settingsGroups = [...]struct {
+	title string
+	items []settingsCategory
+}{
+	{"基本设置", []settingsCategory{
+		{"general", "通用", "sliders-horizontal", "General settings", "外观 主题 字号 阅读间距 减弱动效 theme font motion"},
+		{"models", "模型与连接", "plug", "Models and connections", "供应商 模型 API Key 密钥 本机账号 Codex Claude Pi Agy"},
+	}},
+	{"能力与数据", []settingsCategory{
+		{"plugins", "插件与工具", "puzzle", "Plugins and tools", "工具 界面插件 MCP 中间件 渲染 预览"},
+		{"rules", "规则与 Skills", "book-open", "Rules and Skills", "指令 技能 项目规则"},
+		{"security", "权限与安全", "shield", "Permissions and security", "审批 授权 执行策略 approval"},
+		{"data", "数据与存储", "database", "Data and storage", "Git 保存点 工作树 数据目录 用量 导出 会话 export worktree"},
+	}},
+	{"开发与服务", []settingsCategory{
+		{"gateway", "Gateway", "globe", "Gateway settings", "网关 服务地址"},
+		{"developer", "开发者", "code-xml", "Developer options", "测试 评估 审计 eval"},
+	}},
+}
+
+func (p *NativePage) settingsCategoryDisabled(key string) bool {
+	return key == "general" && p.api().Preferences() == nil || key == "models" && p.api().Connections() == nil
+}
+
+func (p *NativePage) settingsCategoryMatches(group string, item settingsCategory, query []string) bool {
+	if len(query) == 0 {
+		return true
+	}
+	haystack := strings.ToLower(strings.Join([]string{group, item.title, item.label, item.terms}, " "))
+	return !p.settingsCategoryDisabled(item.key) && settingsTermsMatch(haystack, query)
+}
+
+func (p *NativePage) openFirstSettingsMatch() {
+	if hits := p.matchingSettingsControls(); len(hits) > 0 {
+		p.jumpToSettingsControl(hits[0])
+		return
+	}
+	query := strings.Fields(strings.ToLower(p.settingsFind.query))
+	if len(query) == 0 {
+		return
+	}
+	for _, group := range settingsGroups {
+		for _, item := range group.items {
+			if p.settingsCategoryMatches(group.title, item, query) {
+				p.openWorkspaceSettingsCategory(item.key)
+				return
+			}
+		}
+	}
+}
+
 func (p *NativePage) buildWorkspaceSettingsNavigation(c *ui.Context) {
 	current := p.workspaceSettingsCategory()
-	type category struct{ key, title, icon, label, terms string }
-	groups := []struct {
-		title string
-		items []category
-	}{
-		{"基本设置", []category{
-			{"general", "通用", "sliders-horizontal", "General settings", "外观 主题 字号 阅读间距 减弱动效 theme font motion"},
-			{"models", "模型与连接", "plug", "Models and connections", "供应商 模型 API Key 密钥 本机账号 Codex Claude Pi Agy"},
-		}},
-		{"能力与数据", []category{
-			{"plugins", "插件与工具", "puzzle", "Plugins and tools", "工具 界面插件 MCP 中间件 渲染 预览"},
-			{"rules", "规则与 Skills", "book-open", "Rules and Skills", "指令 技能 项目规则"},
-			{"security", "权限与安全", "shield", "Permissions and security", "审批 授权 执行策略 approval"},
-			{"data", "数据与存储", "database", "Data and storage", "Git 保存点 工作树 数据目录 用量 导出 会话 export worktree"},
-		}},
-		{"开发与服务", []category{
-			{"gateway", "Gateway", "globe", "Gateway settings", "网关 服务地址"},
-			{"developer", "开发者", "code-xml", "Developer options", "测试 评估 审计 eval"},
-		}},
-	}
 	ui.Scroll(c.Key("settings-navigation")).Role(ui.RoleNavigation).Label("Settings categories").Fill().MinHeight(0).
 		Children(func() {
 			ui.Column(c).FillWidth().Padding(theme.Space4+theme.Space1, theme.Space2, theme.Space3, theme.Space2).Gap(theme.Space6).Children(func() {
@@ -358,15 +419,21 @@ func (p *NativePage) buildWorkspaceSettingsNavigation(c *ui.Context) {
 				if len(hits) > 0 {
 					ui.Column(c.Key("control-results")).FillWidth().Gap(theme.Space1).Children(func() {
 						for _, hit := range hits {
-							kit.ListRow(c, hit.title, kit.ListRowProps{Key: hit.id, OnClick: func() { p.jumpToSettingsControl(hit) }}).Role(ui.RoleButton).Label("定位" + hit.title)
+							selected := hit.id == p.settingsFind.selected
+							row := kit.ListRow(c, hit.title, kit.ListRowProps{
+								Key: hit.id, Selected: selected,
+								OnClick: func() { p.jumpToSettingsControl(hit) },
+							}).Role(ui.RoleButton).Label("定位" + hit.title)
+							if selected {
+								row.Current(ui.CurrentLocation)
+							}
 						}
 					})
 				}
-				for _, group := range groups {
-					var shown []category
+				for _, group := range settingsGroups {
+					var shown []settingsCategory
 					for _, item := range group.items {
-						haystack := strings.ToLower(strings.Join([]string{group.title, item.title, item.label, item.terms}, " "))
-						if settingsTermsMatch(haystack, query) {
+						if p.settingsCategoryMatches(group.title, item, query) {
 							shown = append(shown, item)
 						}
 					}
@@ -379,7 +446,7 @@ func (p *NativePage) buildWorkspaceSettingsNavigation(c *ui.Context) {
 							FontSize(workspaceFontCaption).FontWeight(theme.FontWeightStrong).LineHeight(theme.LineNormal).TextColor(c.Theme().TextMuted)
 						ui.Column(c.Key("categories")).FillWidth().Gap(theme.Space1).Children(func() {
 							for _, item := range shown {
-								disabled := item.key == "general" && p.api().Preferences() == nil || item.key == "models" && p.api().Connections() == nil
+								disabled := p.settingsCategoryDisabled(item.key)
 								selected := current == item.key
 								row := workspaceAction(c, "settings-"+item.key, item.title, item.icon, selected).
 									Height(theme.ControlHeight).Label(item.label).Disabled(disabled).
@@ -419,18 +486,27 @@ func (p *NativePage) buildWorkspaceSettings(c *ui.Context) {
 	if viewport <= workspaceSettingsCompactAt {
 		navWidth, padY, padX = workspaceSettingsNavCompact, theme.Space4, theme.Space4
 	}
-	workspaceShell(c).OnShortcut(0, ui.KeyEscape, func() {
-		if p.settingsFind.open || p.connections.mode != "" || p.connections.modelDialog.open || p.settingsForm.editor != nil || p.settingsForm.confirm != nil || p.rules.form.open {
+	// Focused elements and open popups handle Escape before a window
+	// shortcut. A shell shortcut would also dismiss Settings under a Select.
+	c.OnWindowShortcut(0, ui.KeyEscape, func() {
+		if p.connections.mode != "" || p.connections.modelDialog.open || p.settingsForm.editor != nil || p.settingsForm.confirm != nil || p.rules.form.open {
+			return
+		}
+		if p.settingsFind.open {
+			p.settingsFind.close()
 			return
 		}
 		p.setPane("")
-	}).Children(func() {
+	})
+	c.OnWindowShortcut(ui.Cmd, ui.KeyF, p.settingsFind.start)
+	workspaceShell(c).Children(func() {
 		ui.Column(c.Key("settings-navigation-column")).Label("Settings navigation column").Width(navWidth).Shrink(0).
 			FillHeight().Gap(workspaceHeaderGap).Children(func() {
 			workspaceColumnToolbar(c, "settings-navigation-header", "Settings navigation header", workspaceLeftSafeInset(c, workspaceWindowInset), workspaceWindowInset, func() {
-				p.buildSettingsFind(c)
+				p.buildSettingsFindHeader(c)
 			})
 			workspaceNavigationSurface(c, "settings-navigation-surface", "Settings navigation").FillWidth().Children(func() {
+				p.buildSettingsFind(c)
 				p.buildWorkspaceSettingsNavigation(c)
 			})
 		})
@@ -439,50 +515,55 @@ func (p *NativePage) buildWorkspaceSettings(c *ui.Context) {
 		if p.pane != "connections" && p.pane != "developer" {
 			maxWidth = workspaceSettingsFormWidth
 		}
+		subpage := p.workspaceSettingsCategory() == "plugins" && p.pane != "settings-plugins" && p.pane != "memory-settings" && p.pane != "settings-scope"
 		ui.Column(c.Key("settings-main-column")).Label("Settings main column").Grow(1).MinWidth(0).FillHeight().Gap(workspaceHeaderGap).Children(func() {
 			mainLeft := workspaceWindowInset + navWidth + workspaceRegionGap
 			workspaceColumnToolbar(c, "settings-header", "Settings header", workspaceLeftSafeInset(c, mainLeft), workspaceRightSafeInset(c), func() {
 				workspaceControlIconButton(c, "settings-back-workspace", "返回工作台", "chevron-left", "ghost").
 					Label("Back to workspace").AlignSelf(ui.Center).OnClick(func() { p.setPane("") })
+				if subpage {
+					ui.Icon(c, workspaceIcon("chevron-right")).Size(workspaceIconSmall, workspaceIconSmall).TextColor(c.Theme().TextMuted)
+					workspaceControlButton(c, "settings-category-back", "插件与工具", "ghost", p.paneBusy).Label("Back to settings category").Tooltip("返回插件与工具").OnClick(func() { p.openWorkspaceSettingsCategory("plugins") })
+				}
 			})
 			workspaceMainSurface(c, "settings-main", "Settings main surface").AlignItems(ui.Start).Children(func() {
-				ui.Column(c).Label("Settings body").FillWidth().MinWidth(0).MaxWidth(maxWidth).Grow(1).MinHeight(0).Padding(padY, padX).Gap(gap).Children(func() {
-					if p.playerBusy {
-						ui.Button(c, "暂停本地播放").Label("Pause local video and wait for decoder cleanup").Disabled(p.playerStopping).OnClick(p.stopPlayback)
-					}
-					if p.problem != "" {
-						ui.Text(c, p.problem).Role(ui.RoleStatus).TextColor(t.Danger).FontSize(workspaceFontBody)
-					}
-					p.buildInteractionEntry(c)
-					p.buildApprovals(c)
-					p.buildQuestions(c)
-					if p.pane == "developer" {
-						p.buildDeveloper(c)
-						return
-					}
-					if p.pane == "connections" {
-						p.buildConnections(c)
-						return
-					}
-					if p.pane == "preferences" {
-						p.buildPreferences(c)
-						return
-					}
-					if p.pane == "settings-scope" {
-						p.buildWorkspaceScopeChooser(c)
-						return
-					}
-					if p.pane == "gateway" {
-						p.buildGateway(c)
-						return
-					}
-					if p.pane == "settings-plugins" || p.pane == "settings-rules" || p.pane == "settings-data" || p.pane == "settings-security" || p.pane == "memory-settings" {
-						p.buildWorkspaceSettingsCategory(c)
-						return
-					}
-					workspaceControlIconButton(c, "settings-category-back", "返回"+workspaceScopeLabel(p.workspaceSettingsCategory()), "chevron-left", "ghost", p.paneBusy).
-						Label("Back to settings category").OnClick(func() { p.openWorkspaceSettingsCategory(p.workspaceSettingsCategory()) })
-					p.buildWorkspacePane(c)
+				ui.Column(c).Label("Settings body").FillWidth().Grow(1).MinHeight(0).AlignItems(ui.Center).Children(func() {
+					ui.Column(c.Key("settings-content")).Label("Settings content").FillWidth().MinWidth(0).MaxWidth(maxWidth).Grow(1).MinHeight(0).Padding(padY, padX).Gap(gap).Children(func() {
+						if p.playerBusy {
+							workspaceControlButton(c, "pause-playback", "暂停本地播放", "secondary", p.playerStopping).Label("Pause local video and wait for decoder cleanup").OnClick(p.stopPlayback)
+						}
+						if p.problem != "" {
+							ui.Text(c, p.problem).Role(ui.RoleStatus).TextColor(t.Danger).FontSize(workspaceFontBody)
+						}
+						p.buildInteractionEntry(c)
+						p.buildApprovals(c)
+						p.buildQuestions(c)
+						if p.pane == "developer" {
+							p.buildDeveloper(c)
+							return
+						}
+						if p.pane == "connections" {
+							p.buildConnections(c)
+							return
+						}
+						if p.pane == "preferences" {
+							p.buildPreferences(c)
+							return
+						}
+						if p.pane == "settings-scope" {
+							p.buildWorkspaceScopeChooser(c)
+							return
+						}
+						if p.pane == "gateway" {
+							p.buildGateway(c)
+							return
+						}
+						if p.pane == "settings-plugins" || p.pane == "settings-rules" || p.pane == "settings-data" || p.pane == "settings-security" || p.pane == "memory-settings" {
+							p.buildWorkspaceSettingsCategory(c)
+							return
+						}
+						p.buildWorkspacePane(c)
+					})
 				})
 			})
 		})

@@ -149,14 +149,11 @@ func (p *NativePage) buildConnectionManagerHeader(c *ui.Context) {
 					props.Icon = icon.Warning
 				}
 				palette := workspacePalette(c)
-				pillBorder := c.Theme().Border.Alpha(.65)
+
 				button := kit.Button(c, label, props).Label("Default model").
 					Height(30).Padding(0, 10).Radius(theme.RadiusCtrl).
 					Background(palette.subtle).TextColor(c.Theme().Text).
-					MaxWidth(460).MinWidth(0).Shrink(1).AlignSelf(ui.Center).Expanded(d.open).
-					DrawOver(func(painter *ui.Painter, r ui.Rect) {
-						painter.Stroke(r, pillBorder, theme.RadiusCtrl, 1)
-					})
+					MaxWidth(460).MinWidth(0).Shrink(1).AlignSelf(ui.Center).Expanded(d.open)
 				if button.Hovered() {
 					button.Background(palette.hover)
 				}
@@ -198,6 +195,9 @@ func (p *NativePage) chooseDefaultModel(index int) {
 			return
 		}
 		target = row.routes[row.chosen]
+		if p.saveCodexChoice(p.workspaceDefaultModelPicker(), index, target) {
+			return
+		}
 		var invalid bool
 		if p.isHosted() {
 			invalid = product.ValidateConfiguredTarget(target, p.api().AvailableTargets()) != nil

@@ -240,11 +240,12 @@ func TestNativeConnectionsModelListCheckReportsSingleKeyAndEmptyList(t *testing.
 	p := NewNativePage(s)
 	tester := openConnectionTestPage(t, p, 960, 680)
 	openEdit(t, p, tester, "Single key")
-	if !tester.HasText(connectionCatalogUnchecked) {
-		t.Fatal("unchecked form did not show unchecked status")
+	if tester.HasText(connectionCatalogUnchecked) || !tester.HasText("检查模型列表") {
+		t.Fatal("untested form should offer a check without a placeholder receipt")
 	}
 	connectionClick(t, tester, "Check connection model list")
 	settleConnectionProbe(t, p, tester)
+	connectionClick(t, tester, "Back from connection form")
 	if !tester.HasText("已收到模型列表（1 个模型）") || !hasTextContaining(tester, "· 耗时 ") ||
 		hasTextContaining(tester, "1 个密钥") || tester.HasText(keyAlpha) {
 		t.Fatalf("single-key check should report the list response without procedural counts or credentials: %v", tester.Texts())
@@ -280,7 +281,7 @@ func TestNativeConnectionsTestBarShowsPerKeyResultsAndStaleLastTest(t *testing.T
 	if v.testState != "ready" || !v.testHas || len(v.testResult.Keys) != 2 || !v.testResult.Keys[0].OK || v.testResult.Keys[1].OK {
 		t.Fatalf("partial failure: state=%q result=%+v", v.testState, v.testResult)
 	}
-	for _, want := range []string{"1 / 2 个密钥收到了模型列表", "…1111 ", " ms · …2222 失败", "重新检查"} {
+	for _, want := range []string{"1 / 2 个密钥收到了模型列表", "…1111 ", " ms · …2222 失败", "刷新"} {
 		if !hasTextContaining(tester, want) {
 			t.Fatalf("test bar lacks %q: %v", want, tester.Texts())
 		}

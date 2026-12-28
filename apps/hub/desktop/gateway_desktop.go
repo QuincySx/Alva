@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/QuincySx/Alva/apps/ui/kit"
+	"github.com/QuincySx/Alva/apps/ui/kit/icon"
 	"github.com/QuincySx/Alva/apps/ui/kit/theme"
 	"github.com/egoist/mygo/ui"
 )
@@ -72,15 +73,15 @@ func (p *NativePage) observeGateway() {
 func (p *NativePage) buildGateway(c *ui.Context) {
 	settingsPageTitle(c, "Gateway", "供其他程序在本机调用已配置的模型 API。")
 	if p.api().Gateway() == nil {
-		kit.Text(c, "Gateway 暂未开放。", kit.TextProps{Tone: kit.ToneSecondary, Key: "gateway-unavailable"}).Role(ui.RoleStatus)
+		kit.EmptyState(c, kit.EmptyStateProps{Title: "Gateway 暂未开放。", Icon: icon.Globe, Kind: kit.EmptyUnavailable, Key: "gateway-unavailable"}).Role(ui.RoleStatus).MinHeight(236)
 		return
 	}
 	status := p.gatewayStatus
 	settingsScroll(c, "gateway-settings-scroll", "Gateway controls").Children(func() {
 		ui.Column(c).FillWidth().Gap(theme.Space6).Children(func() {
-			settingsGroup(c, "gateway-listener", "本机模型 API", "每个调用方的请求都会计入模型账户的费用。", func() {
-				ui.Row(c.Key("gateway-status")).FillWidth().AlignItems(ui.Center).Gap(theme.Space3).Children(func() {
-					ui.Column(c.Key("gateway-state")).Grow(1).MinWidth(0).Gap(theme.Space1).Children(func() {
+			settingsGroup(c, "gateway-listener", "本机模型 API", "", func() {
+				ui.Row(c.Key("gateway-status")).FillWidth().Padding(14, 16).Radius(10).Background(workspacePalette(c).subtle).AlignItems(ui.Center).Gap(theme.Space3).Wrap().Children(func() {
+					ui.Column(c.Key("gateway-state")).Grow(1).MinWidth(160).Gap(theme.Space1).Children(func() {
 						switch {
 						case status.Running:
 							label, tone := "运行中", kit.ToneSuccess
@@ -103,7 +104,8 @@ func (p *NativePage) buildGateway(c *ui.Context) {
 								kit.Help(c, "再次启动", "重启应用后可再次启动本机模型 API。")
 							})
 						default:
-							kit.Text(c, "未运行", kit.TextProps{Tone: kit.ToneSecondary, Key: "gateway-stopped"}).Role(ui.RoleStatus)
+							kit.Text(c, "未运行", kit.TextProps{Strong: true, Key: "gateway-stopped"}).Role(ui.RoleStatus)
+							kit.Text(c, "请求会计入模型账户费用", kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, Key: "usage"})
 						}
 					})
 					switch {
@@ -122,7 +124,7 @@ func (p *NativePage) buildGateway(c *ui.Context) {
 			if p.gatewayCredentialsCurrent() {
 				settingsGroup(c, "gateway-secret", "访问凭据", "现在复制这些凭据：它们只在这个窗口显示，重启后会更换。", func() {
 					workspaceControlTextArea(c, "gateway-credentials", &p.gatewayCredentials).Label("Local API credentials").ReadOnly(true).Height(80).FillWidth()
-					ui.Row(c).Gap(8).Children(func() {
+					ui.Row(c).FillWidth().Gap(8).Justify(ui.End).Wrap().Children(func() {
 						lines := strings.Split(p.gatewayCredentials, "\n")
 						if len(lines) > 0 && lines[0] != "" {
 							addr := lines[0]

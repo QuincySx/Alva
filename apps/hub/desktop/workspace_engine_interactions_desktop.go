@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/QuincySx/Alva/apps/hub/product"
+	kitblocks "github.com/QuincySx/Alva/apps/ui/kit/blocks"
 	"github.com/QuincySx/Alva/integration/engine"
 	"github.com/egoist/mygo/ui"
 )
@@ -219,25 +220,22 @@ func (p *NativePage) buildEngineQuestions(c *ui.Context) {
 			for _, question := range item.Event.Question.Questions {
 				q := question
 				ui.Column(c.Key("native-question-" + q.ID)).Gap(4).Children(func() {
-					ui.Text(c, q.Header).Bold()
-					ui.Text(c, q.Question).FontSize(workspaceFontCaption)
+					ui.Text(c, q.Header).FontSize(workspaceFontCaption).TextColor(c.Theme().TextMuted)
+					ui.Text(c, q.Question).FontSize(workspaceFontSubtitle).Bold().Wrap()
 					for index, option := range q.Options {
 						option := option
-						label := option.Label
-						if draft.selected[q.ID] == option.Label && !draft.other[q.ID] {
-							label = "✓ " + label
-						}
-						workspaceControlButton(c, fmt.Sprintf("choice-%d", index), label, "secondary", !enabled).OnClick(func() { draft.selected[q.ID] = option.Label; draft.other[q.ID] = false })
-						if option.Description != "" {
-							ui.Text(c, option.Description).FontSize(11)
-						}
+						kitblocks.QuestionOption(c, kitblocks.OptionView{
+							Label: option.Label, Description: option.Description,
+							Selected: draft.selected[q.ID] == option.Label && !draft.other[q.ID], Disabled: !enabled,
+						}, func() {
+							draft.selected[q.ID] = option.Label
+							draft.other[q.ID] = false
+						}, fmt.Sprintf("choice-%d", index))
 					}
 					if q.IsOther && len(q.Options) > 0 {
-						label := "Other · " + q.Header
-						if draft.other[q.ID] {
-							label = "✓ " + label
-						}
-						workspaceControlButton(c, "choose-other", label, "secondary", !enabled).OnClick(func() { draft.other[q.ID] = true })
+						kitblocks.QuestionOption(c, kitblocks.OptionView{
+							Label: "Other · " + q.Header, Selected: draft.other[q.ID], Disabled: !enabled,
+						}, func() { draft.other[q.ID] = true }, "choose-other")
 					}
 					if q.IsOther || len(q.Options) == 0 {
 						if draft.text[q.ID] == nil {

@@ -4,6 +4,7 @@ package hubdesktop
 
 import (
 	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/apps/ui/kit"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -156,7 +157,7 @@ func (p *NativePage) buildNativePermissionMenu(c *ui.Context, anchor ui.Element)
 				})
 				iconColor := c.Theme().TextMuted
 				if selected {
-					item.Background(workspacePalette(c).selection).TextColor(c.Theme().Accent)
+					item.Background(kit.MenuSelection(c)).TextColor(c.Theme().Accent)
 					iconColor = c.Theme().Accent
 				}
 				if !p.workspacePlanCanChange() {

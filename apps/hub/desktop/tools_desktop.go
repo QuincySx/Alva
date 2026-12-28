@@ -5,7 +5,9 @@ package hubdesktop
 import (
 	"errors"
 	"fmt"
+
 	"github.com/QuincySx/Alva/apps/hub/product"
+	kitblocks "github.com/QuincySx/Alva/apps/ui/kit/blocks"
 	"github.com/QuincySx/Alva/extension/interaction"
 	"github.com/egoist/mygo/ui"
 )
@@ -40,7 +42,7 @@ func (p *NativePage) shellJobAction(branch, job string, reset bool) {
 }
 func (p *NativePage) buildShellJobs(c *ui.Context) {
 	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-		ui.Text(c, "后台 Shell 任务").Bold().Grow(1)
+		ui.Text(c, "后台 Shell 任务").Role(ui.RoleHeading).Level(2).FontSize(settingsGroupFont).FontWeight(600).Grow(1)
 		workspaceIconAction(c, "shell-refresh", "Refresh owned Shell jobs", "refresh-cw").Tooltip("刷新后台任务").Disabled(p.paneBusy).OnClick(func() { p.shellJobAction("", "", false) })
 	})
 	if len(p.shellJobs) == 0 {
@@ -50,12 +52,22 @@ func (p *NativePage) buildShellJobs(c *ui.Context) {
 		ui.List(c, &p.shellJobList, len(p.shellJobs), func(i int) {
 			entry := p.shellJobs[i]
 			status := entry.Job.Status
-			ui.Text(c, fmt.Sprintf("%s · %s · 已回收=%v · %d 帧输出\n分支 %s · 来源轮次 %s", status.Task.ID, status.Task.Status, status.Reaped, entry.Job.Frames, entry.BranchID, entry.Job.RunID)).FontSize(11)
-			ui.Button(c.Key("stop-"+status.Task.ID), "停止任务 "+status.Task.ID).Label("Stop owned Shell job " + status.Task.ID).Disabled(p.paneBusy || status.Reaped).OnClick(func() { p.shellJobAction(entry.BranchID, status.Task.ID, false) })
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Height(60).Gap(12).Children(func() {
+				ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
+					title := fmt.Sprintf("%s · %s", status.Task.ID, status.Task.Status)
+					if status.Reaped {
+						title += " · 已回收"
+					}
+					ui.Text(c, title).FontSize(workspaceFontBody).SingleLine().Tooltip(title)
+					detail := fmt.Sprintf("%d 帧输出 · 分支 %s · 来源轮次 %s", entry.Job.Frames, entry.BranchID, entry.Job.RunID)
+					ui.Text(c, detail).FontSize(workspaceFontCaption).SingleLine().TextColor(c.Theme().TextMuted).Tooltip(detail)
+				})
+				workspaceControlButton(c, "stop-"+status.Task.ID, "停止任务", "secondary", p.paneBusy || status.Reaped).Label("Stop owned Shell job " + status.Task.ID).OnClick(func() { p.shellJobAction(entry.BranchID, status.Task.ID, false) })
+			})
 		}).Height(min(float32(len(p.shellJobs))*64, 180)).Shrink(0)
 	}
 	if branch, err := product.ActiveBranch(p.detail); err == nil && branch.Target.EngineID == "alva" && branch.NativeSessionID != "" {
-		ui.Button(c, "停止当前分支全部后台任务并重置 Shell").Label("Stop all jobs in active branch and reset Shell owner").Disabled(p.paneBusy || p.inputBlocked()).OnClick(func() { p.shellJobAction(branch.ID, "", true) })
+		workspaceControlButton(c, "reset-shell", "停止当前分支全部后台任务并重置 Shell", "danger", p.paneBusy || p.inputBlocked()).Label("Stop all jobs in active branch and reset Shell owner").OnClick(func() { p.shellJobAction(branch.ID, "", true) })
 	}
 }
 func (p *NativePage) buildQuestions(c *ui.Context) {
@@ -74,24 +86,21 @@ func (p *NativePage) buildQuestions(c *ui.Context) {
 		p.questionSelected = map[int]bool{}
 	}
 	ui.Scroll(c.Key("human-question")).Label("Human clarification").Height(240).Gap(4).Children(func() {
-		ui.Text(c, "需要确认："+q.Header).Bold()
-		ui.Text(c, q.Prompt).FontSize(workspaceFontCaption).Wrap()
+		ui.Text(c, "需要确认："+q.Header).TextColor(c.Theme().Accent).FontSize(workspaceFontBody)
+		ui.Text(c, q.Prompt).FontSize(16).FontWeight(600).Wrap()
 		for i, choice := range q.Options {
 			index := i + 1
 			label := fmt.Sprintf("%d. %s", index, choice.Label)
-			if p.questionSelected[index] {
-				label = "✓ " + label
-			}
-			ui.Button(c.Key(fmt.Sprintf("choice-%d", index)), label).Disabled(submitting).OnClick(func() {
+			kitblocks.QuestionOption(c, kitblocks.OptionView{Label: label, Multi: q.MultiSelect, Selected: p.questionSelected[index], Disabled: submitting}, func() {
 				if !q.MultiSelect {
 					p.respondQuestion(q.ID, interaction.Answer{Selected: []int{index}})
 					return
 				}
 				p.questionSelected[index] = !p.questionSelected[index]
-			})
+			}, fmt.Sprintf("choice-%d", index))
 		}
 		if q.MultiSelect {
-			ui.Button(c, "提交所选").Label("Send selected choices").Disabled(submitting).OnClick(func() {
+			workspaceControlButton(c, "submit-choices", "提交所选", "primary", submitting).Label("Send selected choices").OnClick(func() {
 				var selected []int
 				for i := 1; i <= len(q.Options); i++ {
 					if p.questionSelected[i] {
@@ -101,8 +110,8 @@ func (p *NativePage) buildQuestions(c *ui.Context) {
 				p.respondQuestion(q.ID, interaction.Answer{Selected: selected})
 			})
 		}
-		ui.TextArea(c.Key(q.ID), &p.questionText).Label("Clarification answer").Height(60).Disabled(submitting)
-		ui.Button(c, "提交回答").Label("Send clarification answer").Disabled(submitting).OnClick(func() { text := p.questionText; p.respondQuestion(q.ID, interaction.Answer{Text: &text}) })
+		workspaceControlTextArea(c, q.ID, &p.questionText).Label("Clarification answer").Height(60).Disabled(submitting)
+		workspaceControlButton(c, "submit-answer", "提交回答", "secondary", submitting).Label("Send clarification answer").OnClick(func() { text := p.questionText; p.respondQuestion(q.ID, interaction.Answer{Text: &text}) })
 	})
 }
 func (p *NativePage) respondQuestion(question string, answer interaction.Answer) {

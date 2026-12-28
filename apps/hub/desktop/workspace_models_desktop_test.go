@@ -26,7 +26,7 @@ func TestWorkspaceModelRowWholeSurfaceAndIndependentActions(t *testing.T) {
 			tester := ui.NewTester(func(c *ui.Context) {
 				c.DisableAnimations()
 				p.Build(c)
-				hover, selected = workspacePalette(c).subtle, workspacePalette(c).selection
+				hover, selected = modelPickerPalette(c).hover, modelPickerPalette(c).selected
 			}, 1240, 850)
 			tester.SetDark(dark)
 			connectionClick(t, tester, "Agent and model")
@@ -38,17 +38,17 @@ func TestWorkspaceModelRowWholeSurfaceAndIndependentActions(t *testing.T) {
 				}
 				return r
 			}
-			if menu := rect("Composer menu"); menu.W > 528 || menu.H > 320 {
+			if menu := rect("Composer menu"); menu.W > 448 || menu.H > 320 {
 				t.Fatal("short list left excess space", menu)
 			}
 			row := rect("Use alva · " + other.ModelID)
 			star := rect("Favorite model: " + other.ModelID)
 			options := rect("Model options: " + other.ModelID)
 			close := func(a, b float32) bool { return math.Abs(float64(a-b)) <= .5 }
-			if !close(row.H, 48) || star.W != 28 || star.H != 28 || options.W != 28 || options.H != 28 ||
+			if !close(row.H, 31) || star.W != 28 || star.H != 28 || options.W != 28 || options.H != 28 ||
 				!close(star.Y+14, row.Y+row.H/2) || !close(options.Y+14, row.Y+row.H/2) ||
-				!close(options.X-star.X-star.W, 8) || !close(row.X+row.W-options.X-options.W, 12) {
-				t.Fatal("row actions do not follow centered 28px slots, gap8 and right inset12", row, star, options)
+				!close(options.X-star.X-star.W, 2) || !close(row.X+row.W-options.X-options.W, 10) {
+				t.Fatal("row actions do not follow centered 28px slots, gap2 and right inset10", row, star, options)
 			}
 			assertSurface := func(box ui.Rect, want ui.Color) {
 				t.Helper()
@@ -243,7 +243,9 @@ func TestWorkspaceModelPickerShowsExactConnectionAndLocalAgent(t *testing.T) {
 	if row, ok := narrow.Find("Use alva · qwen-coder-long-context-preview"); ok {
 		narrow.Move(row.X+100, row.Y+row.H/2)
 		narrow.Advance(time.Second)
-		if !narrow.HasText(longName + "\n" + gatewayName) {
+		name, hasName := narrow.Access("Model options name")
+		source, hasSource := narrow.Access("Model options source")
+		if !hasName || !hasSource || name.Description != longName || source.Description != gatewayName {
 			t.Fatal("hover doesn't show the unabridged model name and connection", narrow.Texts())
 		}
 	} else {
@@ -375,9 +377,12 @@ func TestWorkspaceModelPickerVirtualizesLargeCatalogAndHasEmptyStates(t *testing
 		target.ModelID = fmt.Sprintf("catalog-%05d", i)
 		service.Targets = append(service.Targets, target)
 	}
+	// The empty-catalog action disappears when targets arrive. Lay out the
+	// populated toolbar before clicking the model selector at its new position.
+	tester.Frame()
 	connectionClick(t, tester, "Agent and model")
 	menu, ok := tester.Find("Composer menu")
-	if !ok || menu.H > 420 || menu.W > 528 {
+	if !ok || menu.H > 339 || menu.W > 448 {
 		t.Fatal("large picker outside compact bounds", menu)
 	}
 	saveDefaultModelScreenshot(t, tester, "large.png")

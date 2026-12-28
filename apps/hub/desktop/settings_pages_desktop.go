@@ -72,71 +72,70 @@ func (p *NativePage) settingsItemsOn(kind string) (on, total int) {
 func (p *NativePage) buildPluginsCategory(c *ui.Context) {
 	p.ensureSettingsForm(nil)
 	f := &p.settingsForm
-	settingsPageTitle(c, "插件与工具", "")
-	p.buildSettingsScope(c)
+	p.settingsScopedTitle(c, "插件与工具", "")
 	p.buildSettingsStatus(c)
 	if !f.loaded {
 		return
 	}
 	settingsScroll(c, "plugins-settings-scroll", "Plugins and tools settings").Children(func() {
 		ui.Column(c).FillWidth().Gap(24).Children(func() {
-			settingsGroup(c, "settings-sections", "管理", "", func() {
-				count := func(kind string) string {
-					on, total := p.settingsItemsOn(kind)
-					if total == 0 {
-						return "未配置"
-					}
-					return fmt.Sprintf("%d 个，%d 个已启用", total, on)
+			count := func(kind string) string {
+				on, total := p.settingsItemsOn(kind)
+				if total == 0 {
+					return "未配置"
 				}
-				hooksOn, hooks := p.settingsItemsOn(hub.CapabilityHook)
-				diagOn, diags := p.settingsItemsOn(hub.CapabilityDiagnostic)
-				toolsOn := 0
-				for _, kind := range []string{hub.CapabilityPlanning, hub.CapabilityNotebook, hub.CapabilityInteraction, hub.CapabilityUtility, hub.CapabilityShell, hub.CapabilityWeb} {
-					on, _ := p.settingsItemsOn(kind)
-					toolsOn += on
+				return fmt.Sprintf("%d 个，%d 个已启用", total, on)
+			}
+			hooksOn, hooks := p.settingsItemsOn(hub.CapabilityHook)
+			diagOn, diags := p.settingsItemsOn(hub.CapabilityDiagnostic)
+			toolsOn := 0
+			for _, kind := range []string{hub.CapabilityPlanning, hub.CapabilityNotebook, hub.CapabilityInteraction, hub.CapabilityUtility, hub.CapabilityShell, hub.CapabilityWeb} {
+				on, _ := p.settingsItemsOn(kind)
+				toolsOn += on
+			}
+			state := func(kind string) string {
+				if on, _ := p.settingsItemsOn(kind); on > 0 {
+					return "已启用"
 				}
-				state := func(kind string) string {
-					if on, _ := p.settingsItemsOn(kind); on > 0 {
-						return "已启用"
-					}
-					return "未启用"
-				}
-				uiPluginsSummary := p.uiPluginsSummary()
-				settingsCard(c, "management-list", func() {
-					for i, entry := range []struct {
-						key, title, icon, summary string
-						open                      func()
-					}{
-						{"mcp", "MCP 服务器", "plug", count(hub.CapabilityMCP), p.openMCPSettings},
-						{"ui-plugins", "界面插件", "puzzle", uiPluginsSummary, func() { p.setPane("ui-plugins") }},
-						{"aep", "扩展插件", "puzzle", count(hub.CapabilityAEP), p.openAEP},
-						{"tools", "工具", "sliders-horizontal", fmt.Sprintf("%d 项已启用", toolsOn), p.openTools},
-						{"commands", "Hooks 与诊断", "terminal", fmt.Sprintf("Hooks %d/%d，诊断 %d/%d", hooksOn, hooks, diagOn, diags), p.openCommands},
-						{"browser", "浏览器工具", "globe", state(hub.CapabilityBrowser), p.openBrowserSettings},
-						{"media", "媒体工具", "folder", state(hub.CapabilityMedia), p.openMediaSettings},
-					} {
-						if i > 0 {
-							ui.Box(c).FillWidth().Height(1).Background(c.Theme().Border.Alpha(.4))
+				return "未启用"
+			}
+			type entry struct {
+				key, title, icon, summary string
+				open                      func()
+			}
+			section := func(key, title string, items []entry) {
+				settingsGroup(c, key, title, "", func() {
+					ui.Column(c.Key("items")).FillWidth().Gap(2).Children(func() {
+						for _, item := range items {
+							control := kit.ListRow(c, item.title, kit.ListRowProps{
+								Key: "settings-open-" + item.key, OnClick: item.open, Disabled: p.paneBusy,
+								Leading: func() {
+									ui.Icon(c, workspaceIcon(item.icon)).Size(workspaceIconSmall, workspaceIconSmall).Shrink(0).TextColor(c.Theme().TextMuted)
+								},
+								Trailing: func() {
+									kit.Text(c, item.summary, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, SingleLine: true, Key: "status"}).Shrink(0)
+									ui.Icon(c, workspaceIcon("chevron-right")).Size(workspaceIconSmall, workspaceIconSmall).Shrink(0).TextColor(c.Theme().TextMuted)
+								},
+							}).Role(ui.RoleButton).Label("Open " + item.title).Description(item.summary).MinHeight(38)
+							p.locateSetting("plugins-"+item.key, control)
 						}
-						control := kit.ListRow(c, entry.title, kit.ListRowProps{
-							Key: "settings-open-" + entry.key, Description: entry.summary, OnClick: entry.open, Disabled: p.paneBusy,
-							Leading: func() {
-								ui.Icon(c, workspaceIcon(entry.icon)).Size(workspaceIconSmall, workspaceIconSmall).Shrink(0).TextColor(c.Theme().TextMuted)
-							},
-							Trailing: func() {
-								ui.Icon(c, workspaceIcon("chevron-right")).Size(workspaceIconSmall, workspaceIconSmall).Shrink(0).TextColor(c.Theme().TextMuted)
-							},
-						}).Role(ui.RoleButton).Label("Open " + entry.title)
-						p.locateSetting("plugins-"+entry.key, control)
-					}
+					})
 				})
+			}
+			section("extensions", "扩展", []entry{
+				{"mcp", "MCP 服务器", "plug", count(hub.CapabilityMCP), p.openMCPSettings},
+				{"ui-plugins", "界面插件", "puzzle", p.uiPluginsSummary(), func() { p.setPane("ui-plugins") }},
+				{"aep", "扩展插件", "puzzle", count(hub.CapabilityAEP), p.openAEP},
 			})
-			settingsGroup(c, "settings-capabilities", "能力开关", "", func() {
-				settingsCard(c, "capabilities-card", func() {
-					p.settingsSwitchRow(c, hub.CapabilitySubagents, "", "原生子 Agent", "允许 Alva 派生子 Agent 分担任务（最多 8 个，并行 2 个），每次派生仍需审批。")
-					ui.Box(c).FillWidth().Height(1).Background(c.Theme().Border.Alpha(.4))
-					p.settingsSwitchRow(c, hub.CapabilityMemory, "", "持久记忆", "按工作区保存记忆，同一项目的会话共享；写入仍需审批。")
-				})
+			section("utilities", "工具与自动化", []entry{
+				{"tools", "工具", "sliders-horizontal", fmt.Sprintf("%d 项已启用", toolsOn), p.openTools},
+				{"commands", "Hooks 与诊断", "terminal", fmt.Sprintf("Hooks %d/%d，诊断 %d/%d", hooksOn, hooks, diagOn, diags), p.openCommands},
+				{"browser", "浏览器工具", "globe", state(hub.CapabilityBrowser), p.openBrowserSettings},
+				{"media", "媒体工具", "folder", state(hub.CapabilityMedia), p.openMediaSettings},
+			})
+			settingsGroup(c, "settings-capabilities", "Agent 能力", "", func() {
+				p.settingsSwitchRow(c, hub.CapabilitySubagents, "", "原生子 Agent", "允许 Alva 派生子 Agent 分担任务（最多 8 个，并行 2 个），每次派生仍需审批。")
+				p.settingsSwitchRow(c, hub.CapabilityMemory, "", "持久记忆", "按工作区保存记忆，同一项目的会话共享；写入仍需审批。")
 				if p.api().Memory() != nil {
 					workspaceControlAction(c, "settings-open-memory", "管理项目记忆", "database", "secondary", false, p.openProjectMemory).AlignSelf(ui.Start)
 				}
@@ -154,6 +153,7 @@ func initToolsEditor(p *NativePage) {
 	*e.str("web.search") = c.Tools.Web.SearchEndpoint
 	e.setList("web.origins", c.Tools.Web.AllowedPrivateOrigins)
 	e.setNumber("web.timeout", c.Tools.Web.TimeoutMS)
+	e.secondary = len(c.Tools.Web.AllowedPrivateOrigins) > 0 || c.Tools.Web.TimeoutMS != 0
 	p.settingsForm.editor = e
 }
 
@@ -169,7 +169,7 @@ func (p *NativePage) saveTools() {
 	desired.Tools.Web.AllowedPrivateOrigins = e.values("web.origins")
 	desired.Tools.Web.TimeoutMS = e.number("web.timeout", "tools.web.timeout", &problems)
 	if len(problems) > 0 {
-		f.errors, f.notice = problems, ""
+		f.showFieldErrors(problems)
 		return
 	}
 	p.saveSettingsSection(product.SectionTools, desired, true)
@@ -178,8 +178,7 @@ func (p *NativePage) saveTools() {
 func (p *NativePage) buildTools(c *ui.Context) {
 	p.ensureSettingsForm(initToolsEditor)
 	f := &p.settingsForm
-	settingsPageTitle(c, "工具", "可选工具从下一轮对话开始可用；每次调用仍按权限设置询问。")
-	p.buildSettingsScope(c)
+	p.settingsScopedTitle(c, "工具", "可选工具从下一轮对话开始可用；每次调用仍按权限设置询问。")
 	p.buildSettingsStatus(c)
 	if !f.loaded || f.editor == nil {
 		return
@@ -202,16 +201,19 @@ func (p *NativePage) buildTools(c *ui.Context) {
 				p.settingsSwitchRow(c, hub.CapabilityWeb, "", "启用网页工具", "")
 				p.settingsCheckRow(c, "tools-web-read", "读取网页", e.flag("web.read"))
 				p.settingsTextField(c, "tools-web-search", "搜索端点", "tools.web.search", "https://search.example.com/api", e.str("web.search"))
-				p.settingsListField(c, "tools-web-origins", "允许访问的内网来源", "tools.web.origins", "http://192.168.1.10:8080", e.list("web.origins"))
-				p.settingsTextField(c, "tools-web-timeout", "超时（毫秒）", "tools.web.timeout", "留空使用默认值，最多 60000", e.str("web.timeout"))
+				p.settingsDisclosure(c, "web", "内网来源与超时", func() {
+					p.settingsListField(c, "tools-web-origins", "允许访问的内网来源", "tools.web.origins", "http://192.168.1.10:8080", e.list("web.origins"))
+					p.settingsTextField(c, "tools-web-timeout", "超时（毫秒）", "tools.web.timeout", "留空使用默认值，最多 60000", e.str("web.timeout"))
+				})
 			})
-			p.settingsSaveBar(c, "tools", p.saveTools, func() {
-				p.resetSettingsSection(product.SectionTools, "恢复工具默认配置并清空自定义 Shell 与网页配置？")
-			})
+
 			if p.selected != "" {
 				p.buildShellJobs(c)
 			}
 		})
+	})
+	p.settingsSaveBar(c, "tools", p.saveTools, func() {
+		p.resetSettingsSection(product.SectionTools, "恢复工具默认配置并清空自定义 Shell 与网页配置？")
 	})
 }
 
@@ -224,6 +226,7 @@ func commandEditor(kind string, index int, command hub.NativeCommand, id, extra 
 	e.setList("args", command.Args)
 	e.setEnv("env", command.Env)
 	e.setNumber("timeout", command.TimeoutMS)
+	e.secondary = len(command.Env) > 0 || command.TimeoutMS != 0
 	*e.str("extra") = extra
 	return e
 }
@@ -261,7 +264,7 @@ func (p *NativePage) saveCommand() {
 	command.Env = e.environment("env", field+".env", &problems)
 	command.TimeoutMS = e.number("timeout", field+".timeout", &problems)
 	if len(problems) > 0 {
-		f.errors = problems
+		f.showFieldErrors(problems)
 		return
 	}
 	if e.kind == hub.CapabilityHook {
@@ -298,8 +301,15 @@ func (p *NativePage) deleteCommand(kind string, index int, label string) {
 func (p *NativePage) buildCommands(c *ui.Context) {
 	p.ensureSettingsForm(initCommandsEditor)
 	f := &p.settingsForm
-	settingsPageTitle(c, "Hooks 与诊断", "Hooks 在选定事件自动运行；诊断由 Alva 按需调用。命令以你的完整权限运行，保存不会启动它们。")
-	p.buildSettingsScope(c)
+	title, help := "Hooks 与诊断", "Hooks 在选定事件自动运行；诊断由 Alva 按需调用。命令以你的完整权限运行，保存不会启动它们。"
+	if e := f.editor; e != nil {
+		title = settingsEditorTitle("诊断命令", e.index)
+		if e.kind == hub.CapabilityHook {
+			title = settingsEditorTitle("Hook", e.index)
+		}
+		help += "改动后需要重新启用并批准。"
+	}
+	p.settingsScopedTitle(c, title, help)
 	p.buildSettingsStatus(c)
 	if !f.loaded {
 		return
@@ -359,18 +369,15 @@ func (p *NativePage) buildCommands(c *ui.Context) {
 
 func (p *NativePage) buildCommandEditor(c *ui.Context, e *settingsEditor) {
 	f := &p.settingsForm
-	title := "诊断配置"
-	if e.kind == hub.CapabilityHook {
-		title = "Hook 配置"
-	}
-	settingsGroup(c, "commands-editor", title, "改动后需要重新启用并批准。", func() {
+	ui.Column(c.Key("commands-editor")).FillWidth().Gap(12).Children(func() {
 		field := e.kind + "." + strings.TrimSpace(*e.str("id"))
 		if e.index < 0 {
 			p.settingsTextField(c, "command-id", "标识", field+".id", "例如 format-check", e.str("id"))
 		}
 		if e.kind == hub.CapabilityHook {
-			ui.Text(c, "触发事件").FontSize(workspaceFontBody)
-			workspaceControlSelect(c, "command-event", e.str("event"), hookEvents).Label("Hook event").FillWidth().Disabled(f.saving)
+			kit.SettingRow(c, kit.SettingRowProps{Title: "触发事件", Key: "command-event"}, func() {
+				workspaceControlValueSelect(c, "command-event", e.str("event"), hookEvents).Label("Hook event").Width(188).Disabled(f.saving)
+			})
 			p.settingsFieldError(c, field+".event")
 			p.settingsTextField(c, "command-matcher", "匹配工具（可选）", field+".matcher", "例如 *_file，只允许首尾 *", e.str("extra"))
 		} else {
@@ -378,8 +385,10 @@ func (p *NativePage) buildCommandEditor(c *ui.Context, e *settingsEditor) {
 		}
 		p.settingsPathField(c, "command-command", "命令", field+".command", "可执行文件的绝对路径", e.str("command"), false)
 		p.settingsListField(c, "command-args", "参数", field+".args", "", e.list("args"))
-		p.settingsEnvField(c, "command-env", "环境变量", field+".env", "名称", e.env("env"))
-		p.settingsTextField(c, "command-timeout", "超时（毫秒）", field+".timeout", "留空使用默认值", e.str("timeout"))
+		p.settingsDisclosure(c, "command", "环境变量与超时", func() {
+			p.settingsEnvField(c, "command-env", "环境变量", field+".env", "名称", e.env("env"))
+			p.settingsTextField(c, "command-timeout", "超时（毫秒）", field+".timeout", "留空使用默认值", e.str("timeout"))
+		})
 	})
 }
 
@@ -392,6 +401,7 @@ func initBrowserEditor(p *NativePage) {
 	*e.str("proxy") = b.Proxy
 	e.setNumber("startup", b.StartupTimeoutMS)
 	e.setNumber("operation", b.OperationTimeoutMS)
+	e.secondary = b.Proxy != "" || len(b.Env) > 0 || b.OperationTimeoutMS != 0 || b.StartupTimeoutMS != 0
 	p.settingsForm.editor = e
 }
 
@@ -407,7 +417,7 @@ func (p *NativePage) saveBrowser() {
 	desired.Browser.StartupTimeoutMS = e.number("startup", "browser.startup_timeout", &problems)
 	desired.Browser.OperationTimeoutMS = e.number("operation", "browser.operation_timeout", &problems)
 	if len(problems) > 0 {
-		f.errors, f.notice = problems, ""
+		f.showFieldErrors(problems)
 		return
 	}
 	p.saveSettingsSection(product.SectionBrowser, desired, true)
@@ -416,8 +426,7 @@ func (p *NativePage) saveBrowser() {
 func (p *NativePage) buildBrowserSettings(c *ui.Context) {
 	p.ensureSettingsForm(initBrowserEditor)
 	f := &p.settingsForm
-	settingsPageTitle(c, "浏览器工具", "每轮使用全新的私有配置文件，不读取你浏览器里的登录状态，结束后清理。")
-	p.buildSettingsScope(c)
+	p.settingsScopedTitle(c, "浏览器工具", "每轮使用全新的私有配置文件，不读取你浏览器里的登录状态，结束后清理。")
 	p.buildSettingsStatus(c)
 	if !f.loaded || f.editor == nil {
 		return
@@ -428,14 +437,19 @@ func (p *NativePage) buildBrowserSettings(c *ui.Context) {
 			p.settingsSwitchRow(c, hub.CapabilityBrowser, "", "启用浏览器工具", "导航、点击和输入可能产生外部影响，仍需逐次审批。")
 			p.settingsPathField(c, "browser-executable", "浏览器可执行文件", "browser.executable", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", e.str("executable"), false)
 			p.settingsCheckRow(c, "browser-headless", "无头模式", e.flag("headless"))
-			p.settingsTextField(c, "browser-proxy", "代理（可选）", "browser.proxy", "http://127.0.0.1:7890", e.str("proxy"))
-			p.settingsTextField(c, "browser-startup", "启动超时（毫秒）", "browser.startup_timeout", "留空使用默认值，最多 60000", e.str("startup"))
-			p.settingsTextField(c, "browser-operation", "操作超时（毫秒）", "browser.operation_timeout", "留空使用默认值，最多 60000", e.str("operation"))
-			p.settingsEnvField(c, "browser-env", "环境变量", "browser.env", "名称", e.env("env"))
-			p.settingsSaveBar(c, "browser", p.saveBrowser, func() {
-				p.resetSettingsSection(product.SectionBrowser, "关闭浏览器工具并清空它的配置？")
+			p.settingsDisclosure(c, "browser", "代理、超时与环境变量", func() {
+				p.settingsTextField(c, "browser-proxy", "代理（可选）", "browser.proxy", "http://127.0.0.1:7890", e.str("proxy"))
+				settingsFieldPair(c, "browser-timeouts", func() {
+					p.settingsTextField(c, "browser-startup", "启动超时（毫秒）", "browser.startup_timeout", "留空使用默认值，最多 60000", e.str("startup"))
+				}, func() {
+					p.settingsTextField(c, "browser-operation", "操作超时（毫秒）", "browser.operation_timeout", "留空使用默认值，最多 60000", e.str("operation"))
+				})
+				p.settingsEnvField(c, "browser-env", "环境变量", "browser.env", "名称", e.env("env"))
 			})
 		})
+	})
+	p.settingsSaveBar(c, "browser", p.saveBrowser, func() {
+		p.resetSettingsSection(product.SectionBrowser, "关闭浏览器工具并清空它的配置？")
 	})
 }
 
@@ -457,8 +471,7 @@ func (p *NativePage) saveMedia() {
 func (p *NativePage) buildMediaSettings(c *ui.Context) {
 	p.ensureSettingsForm(initMediaEditor)
 	f := &p.settingsForm
-	settingsPageTitle(c, "媒体工具", "")
-	p.buildSettingsScope(c)
+	p.settingsScopedTitle(c, "媒体工具", "")
 	p.buildSettingsStatus(c)
 	if !f.loaded || f.editor == nil {
 		return
@@ -472,9 +485,9 @@ func (p *NativePage) buildMediaSettings(c *ui.Context) {
 				p.settingsPathField(c, "media-ffmpeg", "ffmpeg 路径", "media.ffmpeg", "/opt/homebrew/bin/ffmpeg", e.str("ffmpeg"), false)
 				p.settingsPathField(c, "media-ffprobe", "ffprobe 路径", "media.ffprobe", "/opt/homebrew/bin/ffprobe", e.str("ffprobe"), false)
 			})
-			p.settingsSaveBar(c, "media", p.saveMedia, func() { p.resetSettingsSection(product.SectionMedia, "关闭媒体工具并清空解码器路径？") })
 		})
 	})
+	p.settingsSaveBar(c, "media", p.saveMedia, func() { p.resetSettingsSection(product.SectionMedia, "关闭媒体工具并清空解码器路径？") })
 }
 
 func initAEPEditor(p *NativePage) { p.settingsForm.editor = nil }
@@ -488,6 +501,7 @@ func (p *NativePage) editAEP(index int) {
 		*e.str("id"), *e.str("source"), *e.str("interpreter") = entry.ID, entry.SourceDirectory, entry.Interpreter
 		e.setList("args", entry.InterpreterArgs)
 		e.setEnv("env", entry.Env)
+		e.secondary = entry.Interpreter != "" || len(entry.InterpreterArgs) > 0 || len(entry.Env) > 0
 	} else if id, err := hub.NewID("aep-"); err == nil {
 		*e.str("id") = id
 	}
@@ -501,7 +515,7 @@ func (p *NativePage) saveAEPEntry() {
 	id := *e.str("id")
 	entry := hub.AEPBundle{ID: id, SourceDirectory: strings.TrimSpace(*e.str("source")), Interpreter: strings.TrimSpace(*e.str("interpreter")), InterpreterArgs: e.values("args"), Env: e.environment("env", "aep."+id+".env", &problems)}
 	if len(problems) > 0 {
-		f.errors = problems
+		f.showFieldErrors(problems)
 		return
 	}
 	desired := f.view.Capabilities.Clone()
@@ -525,8 +539,12 @@ func (p *NativePage) deleteAEP(index int, label string) {
 func (p *NativePage) buildAEP(c *ui.Context) {
 	p.ensureSettingsForm(initAEPEditor)
 	f := &p.settingsForm
-	settingsPageTitle(c, "扩展插件", "JS/Python 插件以你的权限运行；WASM 插件在隔离实例中运行，不能访问文件、环境变量和网络。保存时只检查源目录并记录指纹，不会运行插件。")
-	p.buildSettingsScope(c)
+	title, help := "扩展插件", "JS/Python 插件以你的权限运行；WASM 插件在隔离实例中运行，不能访问文件、环境变量和网络。保存时只检查源目录并记录指纹，不会运行插件。"
+	if e := f.editor; e != nil {
+		title = settingsEditorTitle("扩展插件", e.index)
+		help += "WASM 插件的解释器、参数和环境变量留空。"
+	}
+	p.settingsScopedTitle(c, title, help)
 	p.buildSettingsStatus(c)
 	if !f.loaded {
 		return
@@ -576,11 +594,13 @@ func (p *NativePage) buildAEP(c *ui.Context) {
 
 func (p *NativePage) buildAEPEditor(c *ui.Context, e *settingsEditor) {
 	id := *e.str("id")
-	settingsGroup(c, "aep-editor", "插件配置", "WASM 插件的解释器、参数和环境变量留空。", func() {
+	ui.Column(c.Key("aep-editor")).FillWidth().Gap(12).Children(func() {
 		p.settingsPathField(c, "aep-source", "源目录", "aep."+id+".source", "包含 manifest 的插件目录", e.str("source"), true)
-		p.settingsPathField(c, "aep-interpreter", "解释器（JS/Python）", "aep."+id+".interpreter", "例如 /opt/homebrew/bin/node", e.str("interpreter"), false)
-		p.settingsListField(c, "aep-args", "解释器参数", "aep."+id+".args", "", e.list("args"))
-		p.settingsEnvField(c, "aep-env", "环境变量", "aep."+id+".env", "名称", e.env("env"))
+		p.settingsDisclosure(c, "interpreter", "JS / Python 运行配置", func() {
+			p.settingsPathField(c, "aep-interpreter", "解释器（JS/Python）", "aep."+id+".interpreter", "例如 /opt/homebrew/bin/node", e.str("interpreter"), false)
+			p.settingsListField(c, "aep-args", "解释器参数", "aep."+id+".args", "", e.list("args"))
+			p.settingsEnvField(c, "aep-env", "环境变量", "aep."+id+".env", "名称", e.env("env"))
+		})
 		p.settingsFieldError(c, "aep")
 	})
 }

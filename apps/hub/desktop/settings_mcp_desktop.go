@@ -225,7 +225,7 @@ func (p *NativePage) buildMCPServerRow(c *ui.Context, index int, server hub.MCPS
 	if server.Remote() {
 		detail = "远程 · " + server.URL
 	}
-	ui.Column(c.Key("mcp-row-"+server.ID)).Label("MCP server "+server.ID).FillWidth().Gap(4).Padding(12).Radius(8).Border(1, t.Border).Children(func() {
+	ui.Column(c.Key("mcp-row-"+server.ID)).Label("MCP server "+server.ID).FillWidth().Gap(6).Padding(12, 14).Radius(10).Background(workspacePalette(c).subtle).Children(func() {
 		p.settingsSwitchRowWithSubtitle(c, hub.CapabilityMCP, server.ID, title, detail, "")
 		if mcpPlaintext(server) {
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
@@ -366,8 +366,12 @@ func (p *NativePage) buildMCPCredential(c *ui.Context, server hub.MCPServer) {
 func (p *NativePage) buildSettings(c *ui.Context) {
 	p.ensureSettingsForm(initMCPEditor)
 	f := &p.settingsForm
-	settingsPageTitle(c, "MCP 服务器", "为 Alva 接入本地命令或远程 HTTP 的 MCP 服务器。保存不会启动服务器；对话中按需连接，每次调用仍需审批。")
-	p.buildSettingsScope(c)
+	title, help := "MCP 服务器", "为 Alva 接入本地命令或远程 HTTP 的 MCP 服务器。保存不会启动服务器；对话中按需连接，每次调用仍需审批。"
+	if e := f.editor; e != nil && e.kind == hub.CapabilityMCP {
+		title = settingsEditorTitle("MCP 服务器", e.index)
+		help += "改动连接配置后，需要在每个工作区重新批准。"
+	}
+	p.settingsScopedTitle(c, title, help)
 	p.buildSettingsStatus(c)
 	if !f.loaded {
 		return
@@ -405,17 +409,20 @@ func (p *NativePage) buildMCPEditor(c *ui.Context, e *settingsEditor) {
 	t := c.Theme()
 	id := strings.TrimSpace(*e.str("id"))
 	field := "mcp." + id
-	title := "添加 MCP 服务器"
-	if e.index >= 0 {
-		title = "编辑 MCP 服务器"
-	}
-	settingsGroup(c, "mcp-editor", title, "改动连接配置后，需要在每个工作区重新批准。", func() {
-		if e.index < 0 {
-			p.settingsTextField(c, "mcp-id", "标识", field+".id", "例如 github，只能用字母、数字和 . _ : -", e.str("id"))
+	ui.Column(c.Key("mcp-editor")).FillWidth().Gap(12).Children(func() {
+		name := func() {
+			p.settingsTextField(c, "mcp-name", "显示名称（可选）", field+".name", "", e.str("name"))
 		}
-		p.settingsTextField(c, "mcp-name", "显示名称（可选）", field+".name", "", e.str("name"))
-		ui.Text(c, "类型").FontSize(workspaceFontBody)
-		workspaceControlSelect(c, "mcp-transport", e.str("transport"), mcpTransportLabels).Label("MCP transport").FillWidth().Disabled(f.saving)
+		if e.index < 0 {
+			settingsFieldPair(c, "mcp-identity", func() {
+				p.settingsTextField(c, "mcp-id", "标识", field+".id", "例如 github，只能用字母、数字和 . _ : -", e.str("id"))
+			}, name)
+		} else {
+			name()
+		}
+		kit.SettingRow(c, kit.SettingRowProps{Title: "类型", Key: "mcp-kind"}, func() {
+			workspaceControlValueSelect(c, "mcp-transport", e.str("transport"), mcpTransportLabels).Label("MCP transport").Width(125).Disabled(f.saving)
+		})
 		if *e.str("transport") == mcpTransportLabels[1] {
 			p.settingsTextField(c, "mcp-url", "地址", field+".url", "https://example.com/mcp", e.str("url"))
 			if address, err := url.Parse(strings.TrimSpace(*e.str("url"))); err == nil && address.Scheme == "http" && !hub.LoopbackHost(address.Hostname()) {
@@ -425,11 +432,14 @@ func (p *NativePage) buildMCPEditor(c *ui.Context, e *settingsEditor) {
 				})
 			}
 			p.settingsEnvField(c, "mcp-headers", "请求头", field+".headers", "例如 X-Api-Key", e.env("headers"))
-			ui.Text(c, "认证").FontSize(workspaceFontBody)
-			auth := workspaceControlSelect(c, "mcp-auth", e.str("auth"), mcpAuthLabels).Label("MCP authorization").FillWidth().Disabled(f.saving)
+			kit.SettingRow(c, kit.SettingRowProps{Title: "认证", Key: "mcp-auth-kind"}, func() {
+				auth := workspaceControlValueSelect(c, "mcp-auth", e.str("auth"), mcpAuthLabels).Label("MCP authorization").Width(125).Disabled(f.saving)
+				if *e.str("auth") == mcpAuthLabels[1] {
+					kit.Tooltip(c, auth, "保存后在列表里点「授权」，会用系统浏览器打开授权页面。令牌保存在系统钥匙串。")
+				}
+			})
 			p.settingsFieldError(c, field+".auth")
 			if *e.str("auth") == mcpAuthLabels[1] {
-				kit.Tooltip(c, auth, "保存后在列表里点「授权」，会用系统浏览器打开授权页面。令牌保存在系统钥匙串。")
 				p.settingsTextField(c, "mcp-client", "Client ID（可选）", field+".oauth_client_id", "服务器不支持自动注册时填写", e.str("client"))
 			}
 		} else {

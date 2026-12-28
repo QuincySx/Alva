@@ -478,7 +478,10 @@ func TestNativeQuestionAnswerFormatsUseActualControls(t *testing.T) {
 			case "multiple":
 				clickNativeQuestion(t, tester, "2. Second")
 				clickNativeQuestion(t, tester, "1. First")
-				clickNativeQuestion(t, tester, "✓ 2. Second")
+				if option, ok := tester.Access("2. Second"); !ok || !option.Checked {
+					t.Fatal("multi-select must expose its checked state")
+				}
+				clickNativeQuestion(t, tester, "2. Second")
 				if len(broker.PendingQuestionsSnapshot()) != 1 {
 					t.Fatal("selecting choices implicitly submitted")
 				}

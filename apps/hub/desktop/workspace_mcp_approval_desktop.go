@@ -8,6 +8,7 @@ import (
 
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/apps/hub/product"
+	kitblocks "github.com/QuincySx/Alva/apps/ui/kit/blocks"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -153,11 +154,11 @@ func (p *NativePage) buildMCPApprovalNotice(c *ui.Context) {
 			})
 		}
 		if n.confirm && len(n.pending) > 0 {
-			ui.Column(c.Key("confirm")).Label("Workspace approval confirmation").FillWidth().Gap(8).Padding(12).Radius(8).Border(1, t.Border).Children(func() {
+			kitblocks.DecisionPanel(c, "confirm").Label("Workspace approval confirmation").Children(func() {
 				ui.Text(c, "允许 "+mcpApprovalSubject(n.pending)+" 在工作区 "+n.workspace+" 中以你的权限运行当前配置？配置改变后需要重新批准，其他工作区仍要单独批准。").FontSize(workspaceFontBody).LineHeight(1.5).Wrap()
-				ui.Row(c).Gap(8).Children(func() {
-					workspaceControlButton(c, "mcp-approval-confirm", "批准", "primary", n.busy).Label("Confirm workspace approvals").OnClick(p.approveMCPPending)
+				ui.Row(c).FillWidth().Justify(ui.End).Gap(8).Children(func() {
 					workspaceControlButton(c, "mcp-approval-cancel", "取消", "secondary").Label("Cancel workspace approvals").OnClick(func() { n.confirm = false })
+					workspaceControlButton(c, "mcp-approval-confirm", "批准", "primary", n.busy).Label("Confirm workspace approvals").OnClick(p.approveMCPPending)
 				})
 			})
 		}

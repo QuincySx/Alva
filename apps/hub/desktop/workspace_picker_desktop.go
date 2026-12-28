@@ -473,7 +473,7 @@ func (p *NativePage) buildWorkspacePickerRows(c *ui.Context) {
 			button.Label("Select @" + row.reference.Path)
 		}
 		if index == s.active {
-			button.Background(workspacePalette(c).selection)
+			button.Background(kit.MenuSelection(c))
 			if s.revealed != row.identity() {
 				button.ScrollIntoView()
 				s.revealed = row.identity()

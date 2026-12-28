@@ -485,9 +485,7 @@ func TestWorkspaceSettingsPendingConnectionFormKeepsFixedActions(t *testing.T) {
 					p.connections.draft.Models = append(p.connections.draft.Models, hub.ConnectionModel{ID: fmt.Sprintf("pending-model-%02d", i)})
 				}
 				tester.Frame()
-				if source == "OpenAI" {
-					connectionClick(t, tester, "Connection details")
-				}
+				connectionClick(t, tester, "Manage draft models")
 				viewport := func(label string) ui.Rect {
 					t.Helper()
 					r, ok := tester.Find(label)
@@ -501,7 +499,7 @@ func TestWorkspaceSettingsPendingConnectionFormKeepsFixedActions(t *testing.T) {
 				footer := viewport("Connection form footer")
 				cancel, save := viewport("Cancel connection draft"), viewport("Save connection")
 				details := viewport("Connection form details")
-				if form.W != 620 || form.H < 472 || header.Y+header.H > details.Y || details.Y+details.H > footer.Y || cancel.H != 32 || save.H != 32 || footer.Y+footer.H > form.Y+form.H {
+				if form.W != 592 || form.H < 472 || header.Y+header.H > details.Y || details.Y+details.H > footer.Y || cancel.H != 28 || save.H != 36 || footer.Y+footer.H > form.Y+form.H {
 					t.Fatalf("form footer overlaps details, shrinks actions or leaves its viewport: details=%+v footer=%+v cancel=%+v save=%+v form=%+v", details, footer, cancel, save, form)
 				}
 				before, _ := tester.Find("Enable model pending-model-15")
@@ -527,7 +525,7 @@ func TestWorkspaceSettingsPendingConnectionFormKeepsFixedActions(t *testing.T) {
 	}
 }
 
-func TestWorkspaceSettingsConnectionFormRetainsDialogSize(t *testing.T) {
+func TestWorkspaceSettingsConnectionFormFitsContentAndViewport(t *testing.T) {
 	for _, size := range []struct{ width, height int }{{1240, 850}, {960, 680}, {960, 352}} {
 		for _, source := range []string{"OpenAI", "Custom", "Local"} {
 			t.Run(fmt.Sprintf("%dx%d/%s", size.width, size.height, source), func(t *testing.T) {
@@ -562,12 +560,18 @@ func TestWorkspaceSettingsConnectionFormRetainsDialogSize(t *testing.T) {
 				check := func() {
 					t.Helper()
 					dialog, ok := tester.Find("Connection form dialog")
-					if !ok || dialog != sourceFrame || dialog.W != 620 || dialog.H != min(680, float32(size.height)-120) {
-						t.Fatalf("form lost the shared source dialog bounds: dialog=%+v source=%+v", dialog, sourceFrame)
+					if !ok || dialog.W != 536 || dialog.H > min(716, float32(size.height)-120) || dialog.H < 220 || dialog.X*2+dialog.W != sourceFrame.X*2+sourceFrame.W || math.Abs(float64(dialog.Y*2+dialog.H-sourceFrame.Y*2-sourceFrame.H)) > .01 {
+						t.Fatalf("form no longer centered on the source chooser or sized to viewport: dialog=%+v source=%+v", dialog, sourceFrame)
 					}
 				}
 				check()
 				if size.width == 960 && source == "OpenAI" {
+					body, _ := tester.Find("Connection form details")
+					backup, _ := tester.Find("Add backup key")
+					key, _ := tester.Find("Edit API Key")
+					if backup.H < 28 || key.H != 40 || backup.Y < body.Y || key.Y+key.H > body.Y+body.H+.01 {
+						t.Fatal("first focused key or backup action was clipped", body, backup, key)
+					}
 					saveConnectionsScreenshotPair(t, tester, fmt.Sprintf("connection-form-%dx%d", size.width, size.height))
 				}
 				if source == "OpenAI" {

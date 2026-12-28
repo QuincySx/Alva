@@ -92,6 +92,7 @@ func TestFirstConnectionBecomesTheNewTaskModelWithoutPicking(t *testing.T) {
 	settleConnections(t, p, tester)
 	connectionClick(t, tester, "Add OpenAI connection")
 	connectionType(t, tester, "Edit API Key", "dummy-key-never-a-real-credential")
+	connectionClick(t, tester, "Manage draft models")
 	connectionType(t, tester, "Edit 模型 ID", "gpt-first")
 	tester.Key(0, ui.KeyEnter)
 	connectionClick(t, tester, "Save connection")
@@ -162,6 +163,7 @@ func TestFirstConnectionReturnRequiresAnActiveGuideAndUsableSave(t *testing.T) {
 				connectionClick(t, tester, "Cancel connection draft")
 				startOpenAIConnection(t, tester)
 			}
+			connectionClick(t, tester, "Manage draft models")
 			connectionType(t, tester, "Edit 模型 ID", "exact-model")
 			tester.Key(0, ui.KeyEnter)
 			switch scenario.name {
@@ -361,7 +363,7 @@ func TestDefaultModelShowsExactNameAndConnection(t *testing.T) {
 	}
 	connectionClick(t, tester, "Cancel model dialog")
 	connectionClick(t, tester, "Edit connection")
-	if !tester.HasText(chosenName+" · OpenAI Chat Completions") || p.connections.draft.Name != chosen.Name {
+	if !tester.HasText(chosenName) || !tester.HasText("OpenAI Chat Completions") || p.connections.draft.Name != chosen.Name {
 		t.Fatal("connection editor lost the selected identity or changed the stored name")
 	}
 }

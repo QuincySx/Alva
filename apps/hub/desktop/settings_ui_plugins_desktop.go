@@ -42,6 +42,7 @@ func (p *NativePage) uiPluginsSummary() string {
 }
 
 type uiPluginSettings struct {
+	filter    string
 	installed []hub.ActionKit
 	kits      hub.ActionKits
 	revision  uint64
@@ -536,7 +537,7 @@ func (p *NativePage) buildInstalledPluginPackagesGroup(c *ui.Context) {
 			for _, item := range v.packages {
 				item := item
 				ui.Box(c).FillWidth().Height(1).Background(t.Border.Alpha(.4))
-				ui.Row(c.Key("pkg:" + item.ID)).MinHeight(42).FillWidth().Padding(4, 0).AlignItems(ui.Center).Gap(6).Children(func() {
+				ui.Row(c.Key("pkg:"+item.ID)).MinHeight(42).FillWidth().Padding(4, 0).AlignItems(ui.Center).Gap(6).Children(func() {
 					ui.Row(c.Key("pkg-id:" + item.ID)).Grow(1).MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
 						ui.Text(c, item.Name).FontSize(workspaceFontBody).FontWeight(theme.FontWeightStrong).TextColor(t.Text).SingleLine().Tooltip(item.ID)
 						workspacePluginChip(c, "pkg-ver:"+item.ID, "v"+item.Version, theme.UI(pl.Subtle), theme.UI(pl.Secondary))
@@ -599,20 +600,38 @@ func (p *NativePage) buildInstalledPluginPackagesGroup(c *ui.Context) {
 
 func (p *NativePage) buildUIPluginSettings(c *ui.Context) {
 	p.observeUIPlugins()
-	settingsPageTitle(c, "界面插件", "")
+	ui.Row(c.Key("plugin-header")).FillWidth().PaddingEnd(theme.Space3).Gap(16).AlignItems(ui.Center).Children(func() {
+		settingsPageTitle(c, "界面插件", "")
+		ui.Spacer(c).Grow(1)
+		ui.Column(c).Width(222).MinWidth(0).Children(func() {
+			kit.Input(c, &p.uiPluginSettings.filter, kit.InputProps{Label: "Filter interface plugins", Placeholder: "搜索界面插件", Key: "filter", Leading: kiticon.Search})
+		})
+	})
+	query := strings.ToLower(strings.TrimSpace(p.uiPluginSettings.filter))
 	settingsScroll(c, "ui-plugins-scroll", "界面插件列表").Children(func() {
 		ui.Column(c).FillWidth().Gap(24).Children(func() {
 			p.buildInstalledPluginPackagesGroup(c)
+			matches := 0
 			for _, group := range []struct {
 				key, name string
 				items     []UIPluginDescriptor
 			}{{"middle", "中间渲染", p.MiddlePlugins()}, {"panels", "右侧面板", p.RightPanelPlugins()}, {"previews", "右侧预览", p.RightPreviewPlugins()}} {
-				settingsGroup(c, group.key, group.name, "", func() {
-					for i, item := range group.items {
-						if i > 0 {
-							ui.Box(c).FillWidth().Height(1).Background(c.Theme().Border.Alpha(.4))
+				items := group.items
+				if query != "" {
+					items = nil
+					for _, item := range group.items {
+						if strings.Contains(strings.ToLower(group.name+" "+item.Name+" "+item.ID), query) {
+							items = append(items, item)
 						}
-						ui.Row(c.Key(item.ID)).Height(40).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
+					}
+				}
+				if len(items) == 0 {
+					continue
+				}
+				matches += len(items)
+				settingsGroup(c, group.key, group.name, "", func() {
+					for _, item := range items {
+						ui.Row(c.Key(item.ID)).Height(32).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
 							ui.Text(c, item.Name).Grow(1).MinWidth(0).SingleLine().Tooltip(item.Name)
 							var category string
 							switch item.Category {
@@ -624,9 +643,7 @@ func (p *NativePage) buildUIPluginSettings(c *ui.Context) {
 								category = "多媒体"
 							}
 							if category != "" {
-								ui.Row(c.Key("category")).Padding(2, 7).Radius(5).Shrink(0).Background(workspacePalette(c).subtle).AlignItems(ui.Center).Children(func() {
-									ui.Text(c, category).FontSize(workspaceFontCaption).LineHeight(1.3).TextColor(c.Theme().TextMuted).SingleLine()
-								})
+								ui.Text(c, category).FontSize(workspaceFontCaption).TextColor(c.Theme().TextMuted).SingleLine().Shrink(0)
 							}
 							for _, installed := range p.uiPluginSettings.installed {
 								if item.ID == installed.PluginID {
@@ -638,6 +655,11 @@ func (p *NativePage) buildUIPluginSettings(c *ui.Context) {
 						})
 					}
 				})
+			}
+			if query != "" && matches == 0 {
+				kit.EmptyState(c, kit.EmptyStateProps{Title: "没有匹配的界面插件", Icon: kiticon.Search, Key: "empty", Action: func() {
+					kit.Button(c, "清除搜索", kit.ButtonProps{Kind: kit.Ghost, Key: "clear", OnClick: func() { p.uiPluginSettings.filter = "" }}).Label("Clear plugin filter").AlignSelf(ui.Center)
+				}})
 			}
 			if msg := p.uiPluginSettings.problem; msg != "" {
 				ui.Text(c, msg).TextColor(c.Theme().Danger)

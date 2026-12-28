@@ -490,3 +490,26 @@ func TestTerminalThemeSwitchLive(t *testing.T) {
 	settlePreferences(t, settings, tester)
 	check("")
 }
+
+func TestNativeGeneralWorkspaceSettingsCanBeFoundWithoutChangingDraft(t *testing.T) {
+	s := preferenceFixture(t)
+	p := NewNativePage(s)
+	tester, _ := preferenceTester(p)
+	openPreferencePage(t, p, tester)
+	appearance, _ := tester.Find("Preferences appearance")
+	workspace, ok := tester.Find("Preferences workspace")
+	reading, _ := tester.Find("Preferences reading")
+	if !ok || workspace.Y < appearance.Y+appearance.H || reading.Y < workspace.Y+workspace.H {
+		t.Fatal("workspace controls should form their own group between appearance and reading")
+	}
+	restore, keep := p.preferences.restore, p.preferences.keep
+	connectionClick(t, tester, "搜索设置")
+	for _, item := range []struct{ query, label string }{{"启动时恢复", "Restore workspace"}, {"关窗后", "Keep terminals running"}} {
+		settingsType(t, tester, "搜索设置分类", item.query)
+		tester.Key(0, ui.KeyEnter)
+		waitWorkspace(t, p, tester, func() bool { return tester.Focused(item.label) })
+		if restore != p.preferences.restore || keep != p.preferences.keep || p.preferences.dirty() {
+			t.Fatal("finding a control changed the preferences draft")
+		}
+	}
+}

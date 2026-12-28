@@ -118,12 +118,18 @@ func (p *NativePage) buildSecuritySettings(c *ui.Context) {
 				// The rows keep their place while the form loads, so nothing
 				// below them moves when the saved value arrives.
 				ready := f.loaded && f.editor != nil
-				ui.Column(c.Key("security-default-tiers")).Label("Default permission tiers").Role(ui.RoleRadioGroup).FocusGroup(ui.Vertical).FillWidth().Gap(theme.Space2).Children(func() {
+				ui.Column(c.Key("security-default-tiers")).Label("Default permission tiers").Role(ui.RoleRadioGroup).FocusGroup(ui.Vertical).FillWidth().Gap(theme.Space1).Children(func() {
 					for _, tier := range nativePermissionTiers {
 						selected := ready && p.securityDraft() == tier.policy
 						option := blocks.QuestionOption(c, blocks.OptionView{Label: tier.title, Description: tier.hint, Selected: selected, Disabled: !ready || f.saving}, func() {
 							*f.editor.str("permission"), f.notice, f.confirm = string(tier.policy), "", nil
-						}, "security-default-"+string(tier.policy)).Role(ui.RoleRadio).Checked(selected)
+						}, "security-default-"+string(tier.policy)).Role(ui.RoleRadio).Checked(selected).Padding(9, theme.Space3).Radius(theme.RadiusCtrl)
+						switch {
+						case selected:
+							option.Background(workspacePalette(c).selection)
+						case !option.IsDisabled() && option.Hovered():
+							option.Background(workspacePalette(c).subtle)
+						}
 						if ready && selected {
 							p.locateSetting("security-permission", option)
 						}

@@ -251,10 +251,7 @@ func connectionNotices(entry hub.ModelConnection) []string {
 
 func connectionNotice(c *ui.Context, text string, color ui.Color) {
 	ui.Row(c).Label("Connection notice").FillWidth().Padding(8, 12).Gap(theme.Space2).Radius(8).
-		Background(color.Alpha(.08)).AlignItems(ui.Center).
-		DrawOver(func(painter *ui.Painter, r ui.Rect) {
-			painter.Stroke(r, color.Alpha(.25), 8, 1)
-		}).Children(func() {
+		Background(color.Alpha(.08)).AlignItems(ui.Center).Children(func() {
 		ui.Icon(c, workspaceIcon("triangle-alert")).Size(14, 14).Shrink(0).TextColor(color)
 		ui.Text(c, text).Role(ui.RoleStatus).FontSize(workspaceFontBody).LineHeight(1.45).Grow(1).MinWidth(0).Wrap()
 	})
@@ -283,7 +280,7 @@ func (p *NativePage) buildConnectionDetailHeader(c *ui.Context, entry hub.ModelC
 						v.deleteReview = false
 					}
 				},
-			}).Label("Connection access details").Expanded(v.accessOpen).Height(28).Padding(0, 6).Margin(0, 0, 0, -6)
+			}).Label("Connection access details").Expanded(v.accessOpen).Height(28).Padding(0, 6, 0, 0)
 		})
 		workspaceControlButton(c, "connection-edit", "编辑连接", "ghost", locked).Label("Edit connection").TextColor(t.Text).
 			Shrink(0).Tooltip("编辑端点和认证").OnClick(func() { p.editConnection(entry) })
@@ -383,7 +380,7 @@ func (p *NativePage) buildConnectionAccess(c *ui.Context, entry hub.ModelConnect
 				v.deleteReview, v.deleteID, v.deleteRevision = true, entry.ID, entry.Revision
 			})
 		})
-		if v.deleteReview {
+		if v.mode == "" && v.deleteReview {
 			ui.Text(c, "删除连接会移除模型和凭据。已有会话保留。").Role(ui.RoleStatus).TextColor(t.Danger).Wrap()
 			ui.Row(c).Gap(8).Children(func() {
 				workspaceControlButton(c, "connection-delete-cancel", "取消删除", "secondary", locked).Label("Cancel delete connection").OnClick(func() { v.deleteReview = false })
@@ -411,9 +408,10 @@ func (p *NativePage) buildConnectionModelList(c *ui.Context, entry hub.ModelConn
 			ui.Text(c, fmt.Sprintf("已启用 %d / %d", active, len(entry.Models))).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.TextMuted)
 		}
 		ui.Box(c).Grow(1)
-		workspaceControlIconButton(c, "connection-fetch-models", "从目录获取", "refresh-cw", "secondary", locked).Label("Fetch models from catalog").
+		workspaceControlIconButton(c, "connection-fetch-models", "从目录获取", "refresh-cw", "ghost", locked).Label("Fetch models from catalog").
 			Tooltip("打开连接表单并拉取服务商模型目录").OnClick(func() {
 			p.editConnection(entry)
+			p.connectionScreen("catalog")
 			p.runConnectionProbe(false)
 		})
 		workspaceControlIconButton(c, "connection-add-model", "添加模型", "plus", "primary", locked).Label("Add model manually").OnClick(func() { p.openConnectionModelAdd(entry) })
@@ -422,10 +420,9 @@ func (p *NativePage) buildConnectionModelList(c *ui.Context, entry hub.ModelConn
 		return
 	}
 	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-		ui.Column(c).Grow(1).MinWidth(0).MaxWidth(280).Children(func() {
+		ui.Column(c).Grow(1).MinWidth(0).Children(func() {
 			kit.Input(c, &v.modelQuery, kit.InputProps{Key: "connection-model-search", Label: "Search connection models", Placeholder: "搜索模型", Leading: icon.Search})
 		})
-		ui.Box(c).Grow(1)
 		activeFilter := v.modelFilter
 		if activeFilter == "" {
 			activeFilter = "全部"
@@ -480,7 +477,9 @@ func (p *NativePage) buildConnectionModelList(c *ui.Context, entry hub.ModelConn
 			ui.Text(c, "没有匹配的模型").Role(ui.RoleStatus).FontSize(workspaceFontBody).LineHeight(1.5).TextColor(t.TextMuted).Padding(8)
 			return
 		}
-		groupedView := v.modelGroup == "" && strings.TrimSpace(v.modelQuery) == "" && groups.Active()
+		// A short list already fits below its filters. Repeating every series as
+		// a one- or two-row section crowds the model names and breaks their order.
+		groupedView := len(models) > 6 && v.modelGroup == "" && strings.TrimSpace(v.modelQuery) == "" && groups.Active()
 		if groupedView {
 			byGroup := make(map[string][]hub.ConnectionModel, len(groups.Buckets))
 			for _, model := range models {
@@ -566,18 +565,15 @@ func (p *NativePage) buildConnectionModelRow(c *ui.Context, entry hub.ModelConne
 				Meta:     rowMeta,
 			})
 			if showID || defaultLabel != "" || overrideLabel != "" || model.ImageCapable || priceLabel != "" {
-				ui.Row(c).FillWidth().MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
+				ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
 					if showID {
 						ui.Text(c, model.ID).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.TextMuted).MinWidth(0).SingleLine()
 					}
 					if defaultLabel != "" {
-						bg, fg := workspacePalette(c).selection, t.Accent
-						if defaultColor == t.Warning {
-							bg, fg = t.Warning.Alpha(.14), t.Warning
+						if defaultColor != t.Warning {
+							defaultColor = t.Accent
 						}
-						ui.Row(c.Key("default-pill")).Padding(1, 6).Radius(5).Shrink(0).Background(bg).AlignItems(ui.Center).Children(func() {
-							ui.Text(c, defaultLabel).FontSize(11).FontWeight(600).LineHeight(1.3).TextColor(fg).SingleLine()
-						})
+						ui.Text(c, defaultLabel).FontSize(workspaceFontCaption).FontWeight(500).LineHeight(1.5).TextColor(defaultColor).SingleLine()
 					}
 					if overrideLabel != "" {
 						badge := ui.Text(c, overrideLabel).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.Accent).Shrink(0)
@@ -591,9 +587,7 @@ func (p *NativePage) buildConnectionModelRow(c *ui.Context, entry hub.ModelConne
 						})
 					}
 					if model.ImageCapable {
-						ui.Row(c.Key("vision-chip")).Padding(1, 5).Radius(4).Shrink(0).Background(workspacePalette(c).subtle).AlignItems(ui.Center).Children(func() {
-							ui.Text(c, "视觉").FontSize(11).LineHeight(1.3).TextColor(t.TextMuted).SingleLine()
-						})
+						ui.Text(c, "视觉").FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.TextMuted).SingleLine()
 					}
 					if priceLabel != "" {
 						ui.Text(c, priceLabel).FontSize(workspaceFontCaption).FontFeatures("tnum").LineHeight(1.5).TextColor(t.TextMuted).Shrink(0)
@@ -634,7 +628,11 @@ func connectionNavigationRow(c *ui.Context, key, name, label string, selected, m
 		title = t.TextMuted
 	}
 	b.Children(func() {
-		ui.Text(c, name).FontSize(workspaceFontBody).FontWeight(theme.FontWeightStrong).LineHeight(theme.LineNormal).
+		weight := 500
+		if selected {
+			weight = theme.FontWeightStrong
+		}
+		ui.Text(c, name).FontSize(workspaceFontBody).FontWeight(weight).LineHeight(theme.LineNormal).
 			SingleLine().TextColor(title).Grow(1).MinWidth(0)
 		if selected {
 			ui.Icon(c, workspaceIcon("check")).Size(16, 16).Shrink(0).TextColor(t.Accent)

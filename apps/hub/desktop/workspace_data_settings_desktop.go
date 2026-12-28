@@ -146,7 +146,7 @@ func (p *NativePage) buildDataDirectoryGroup(c *ui.Context) {
 			return
 		}
 		ui.Row(c.Key("directory-row")).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-			kit.Text(c, directory, kit.TextProps{Key: "directory"}).Label("Application data directory " + directory).Grow(1).MinWidth(0).Selectable()
+			kit.Text(c, directory, kit.TextProps{Key: "directory", SingleLine: true}).TruncateMiddle().Tooltip(directory).Label("Application data directory " + directory).Grow(1).MinWidth(0).Selectable()
 			workspaceIconAction(c, "copy-data-dir", "Copy data directory path", "copy").Tooltip("复制路径").OnClick(func() {
 				c.WriteClipboard(directory)
 			})
@@ -186,14 +186,25 @@ func (p *NativePage) buildStorageUsageGroup(c *ui.Context) {
 		if !d.usageReady {
 			return
 		}
-		settingsCard(c, "usage-areas", func() {
-			for i, area := range d.usage.Areas {
-				if i != 0 {
-					ui.Box(c).FillWidth().Height(1).Background(c.Theme().Border.Alpha(.4))
-				}
-				row := kit.SettingRow(c, kit.SettingRowProps{Title: area.Title, Key: "area-" + area.Key}, func() {
-					kit.Text(c, formatBytes(area.Bytes), kit.TextProps{Tone: kit.ToneSecondary, SingleLine: true, Key: "size"}).FontSize(workspaceFontCaption).FontFeatures("tnum").Shrink(0)
-				}).Label("Storage area "+area.Title).Padding(4, 0)
+		ui.Column(c.Key("usage-areas")).FillWidth().Gap(2).Children(func() {
+			for _, area := range d.usage.Areas {
+				row := ui.Row(c.Key("area-" + area.Key)).Label("Storage area " + area.Title).FillWidth().AlignItems(ui.Center).MinHeight(30).Gap(12)
+				row.Children(func() {
+					kit.Text(c, area.Title, kit.TextProps{Key: "title"}).Width(124).MinWidth(0)
+					if d.usage.Total > 0 {
+						fraction := min(float32(1), max(float32(0), float32(area.Bytes)/float32(d.usage.Total)))
+						color := c.Theme().Accent
+						ui.Box(c.Key("meter")).Grow(1).MinWidth(0).Height(4).Radius(2).Background(workspacePalette(c).subtle).DrawOver(func(p *ui.Painter, r ui.Rect) {
+							if fraction > 0 {
+								r.W *= fraction
+								p.Fill(r, color, 2)
+							}
+						})
+					} else {
+						ui.Spacer(c).Grow(1)
+					}
+					kit.Text(c, formatBytes(area.Bytes), kit.TextProps{Tone: kit.ToneSecondary, SingleLine: true, Key: "size"}).FontFeatures("tnum").Width(84).Shrink(0).TextAlign(ui.End)
+				})
 				kit.Tooltip(c, row, area.Note)
 			}
 		})
@@ -286,12 +297,12 @@ func (p *NativePage) exportConversations() {
 func (p *NativePage) buildConversationExportGroup(c *ui.Context) {
 	d := &p.data
 	settingsGroup(c, "conversation-export", "导出会话", "导出消息、工具调用摘要和附件名称。原始执行记录（Inspector JSONL）可在「开发者」页查看或导出。", func() {
-		settingsCard(c, "export-card", func() {
+		ui.Column(c.Key("export-fields")).FillWidth().Children(func() {
 			kit.SettingRow(c, kit.SettingRowProps{Title: "范围", Key: "export-scope"}, func() {
 				kit.Segmented(c, &d.scope, []string{"当前任务", "全部会话"}, kit.SegmentedProps{Label: "Export scope", Key: "scope", Disabled: []bool{d.exporting, d.exporting}})
 			})
 			if d.scope == dataExportCurrent {
-				ui.Box(c).FillWidth().Height(1).Background(c.Theme().Border.Alpha(.4))
+
 				ui.Row(c.Key("export-session")).FillWidth().MinHeight(38).Gap(8).AlignItems(ui.Center).Children(func() {
 					label := "尚未选择任务"
 					if title := p.exportSessionTitle(); title != "" {
@@ -302,7 +313,7 @@ func (p *NativePage) buildConversationExportGroup(c *ui.Context) {
 					p.locateSetting("data-export", control)
 				})
 			}
-			ui.Box(c).FillWidth().Height(1).Background(c.Theme().Border.Alpha(.4))
+
 			kit.SettingRow(c, kit.SettingRowProps{Title: "格式", Key: "export-format"}, func() {
 				seg := kit.Segmented(c, &d.format, []string{"Markdown", "JSON", "两者"}, kit.SegmentedProps{Label: "Export format", Key: "format", Disabled: []bool{d.exporting, d.exporting, d.exporting}})
 				kit.Tooltip(c, seg, "Markdown 适合阅读；JSON 适合程序处理。")

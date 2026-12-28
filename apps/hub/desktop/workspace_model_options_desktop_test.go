@@ -7,9 +7,59 @@ import (
 	"testing"
 
 	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/apps/hub/desktop/internal/modelmenu"
 	"github.com/QuincySx/Alva/integration/engine"
 	"github.com/egoist/mygo/ui"
 )
+
+func TestWorkspaceModelOptionsHoverDiscoveredCodexIsReadOnly(t *testing.T) {
+	s := codexEffortFixture(t, "gpt-6.2-sol")
+	p := NewNativePage(s)
+	p.model.Draft = "保留草稿"
+	v := ui.NewTester(workspaceStaticView(p), 1240, 850)
+	before := p.workspaceComposerTarget()
+	revision := s.LocalEngines.Snapshot().Revision
+	connectionClick(t, v, "Agent and model")
+	connectionClick(t, v, "Filter models: Codex 订阅")
+	connectionClick(t, v, "Search models")
+	hover := func(id string) {
+		t.Helper()
+		row, ok := v.Find("Use codex · " + id)
+		if !ok {
+			t.Fatal("missing model", id, v.Texts())
+		}
+		v.Move(row.X+row.W/3, row.Y+row.H/2)
+		v.Advance(modelmenu.OpenDelay + modelmenu.TriangleGrace)
+		v.Frame()
+		source, sourceOK := v.Access("Model options source")
+		executor, executorOK := v.Access("Model executor name")
+		if !sourceOK || source.Description != "Codex 订阅" || !executorOK || executor.Description != "Codex" || !v.Focused("Search models") {
+			t.Fatalf("hover changed search focus or omitted route details: focused=%t source=%t/%q executor=%t/%q", v.Focused("Search models"), sourceOK, source.Description, executorOK, executor.Description)
+		}
+		checkCodexEffort(t, v, "默认")
+	}
+	hover("gpt-6.2-sol")
+	if id, ok := v.Access("Model options ID"); !ok || id.Description != "gpt-6.2-sol" {
+		t.Fatal("hover omitted exact model ID", v.Texts())
+	}
+	for _, label := range []string{"Edit model defaults: gpt-6.2-sol", "Favorite model in options: gpt-6.2-sol"} {
+		if _, ok := v.Find(label); ok {
+			t.Fatal("uncommitted route offered a write", label)
+		}
+	}
+	saveDefaultModelScreenshot(t, v, "codex-hover.png")
+	v.SetDark(true)
+	saveDefaultModelScreenshot(t, v, "codex-hover-dark.png")
+	hover("engine-default")
+	_, hasID := v.Find("Model options ID")
+	if _, ok := v.Find("Edit model defaults: engine-default"); !ok || hasID {
+		t.Fatal("default model did not regain its options or showed an internal ID", v.Texts())
+	}
+	if s.LocalEngines.Snapshot().Revision != revision || codexTargets(s) != 1 ||
+		hub.RouteKey(before) != hub.RouteKey(p.workspaceComposerTarget()) || p.model.Draft != "保留草稿" || s.Runtime.HasActive() {
+		t.Fatal("hover changed configuration, draft, route, or execution")
+	}
+}
 
 func workspaceOptionsFixture(t *testing.T, width, height int) (*NativePage, *ui.Tester, hub.Target) {
 	return workspaceOptionsFixtureWithDescriptor(t, width, height, true)
@@ -52,8 +102,8 @@ func TestWorkspaceModelOptionsMatchCanonicalFieldsAndOutsidePlacement(t *testing
 	}
 	close := func(a, b float32) bool { return math.Abs(float64(a-b)) <= .5 }
 	panel, picker := rect("Model options"), rect("Composer menu")
-	if !close(panel.W, 300) || !close(picker.X-panel.X-panel.W, 12) || panel.X < 4 || panel.Y < 4 || panel.Y+panel.H > 956 {
-		t.Fatal("options are not 300px wide outside the picker with a 12px gap", panel, picker)
+	if !close(panel.W, 264) || !close(picker.X-panel.X-panel.W, 12) || panel.X < 4 || panel.Y < 4 || panel.Y+panel.H > 956 {
+		t.Fatal("options are not 264px wide outside the picker with a 12px gap", panel, picker)
 	}
 	if panel.H < 240 || panel.H > 380 {
 		t.Fatal("compact option content height out of bounds", panel)
@@ -82,8 +132,15 @@ func TestWorkspaceModelOptionsMatchCanonicalFieldsAndOutsidePlacement(t *testing
 
 func TestWorkspaceModelOptionsAgentPillsSwitchExecutorAndPersist(t *testing.T) {
 	p, tester, target := workspaceOptionsFixture(t, 1440, 960)
+	id, idOK := tester.Access("Model options ID")
+	if current, ok := tester.Access("Use executor: Alva"); !ok || !current.Checked || !idOK || id.Description != target.ModelID {
+		t.Fatal("model details lack the current executor or exact ID", tester.Texts())
+	}
 	connectionClick(t, tester, "Use executor: Pi")
 	waitWorkspace(t, p, tester, func() bool { return !p.composer.modelPicker.saving })
+	if current, ok := tester.Access("Use executor: Pi"); !ok || !current.Checked {
+		t.Fatal("new executor isn't marked as selected", tester.Texts())
+	}
 	var chosen string
 	for _, row := range p.composer.modelPicker.rows {
 		if row.model == target.ModelID {
@@ -131,8 +188,8 @@ func TestWorkspaceModelOptionsPlacementFlipsAndUsesOutsideSpace(t *testing.T) {
 		width    float32
 		left     bool
 	}{
-		{"left", 1440, ui.Rect{X: 600, W: 640}, 300, true},
-		{"flip-right", 1440, ui.Rect{X: 40, W: 640}, 300, false},
+		{"left", 1440, ui.Rect{X: 600, W: 640}, 264, true},
+		{"flip-right", 1440, ui.Rect{X: 40, W: 640}, 264, false},
 		{"narrow-left", 960, ui.Rect{X: 240, W: 640}, 224, true},
 		{"narrow-right", 960, ui.Rect{X: 40, W: 640}, 264, false},
 	} {
@@ -143,12 +200,27 @@ func TestWorkspaceModelOptionsPlacementFlipsAndUsesOutsideSpace(t *testing.T) {
 			}
 		})
 	}
-	_, tester, _ := workspaceOptionsFixture(t, 960, 400)
+	p, tester, target := workspaceOptionsFixture(t, 960, 400)
+	const name = "Qwen 3.6 Coder · Long Context 128K · Preview 2026-11"
+	const source = "共享网关 · 开发组的模型与长上下文评估账号"
+	for i := range p.composer.modelPicker.rows {
+		if row := &p.composer.modelPicker.rows[i]; row.model == target.ModelID {
+			row.name, row.source = name, source
+		}
+	}
+	tester.Frame()
 	panel, ok := tester.Find("Model options")
 	picker, found := tester.Find("Composer menu")
 	if !ok || !found || panel.X < 4 || panel.Y < 4 || panel.X+panel.W > 956 || panel.Y+panel.H > 396 || panel.X+panel.W > picker.X-11.5 && panel.X < picker.X+picker.W+11.5 {
 		t.Fatal("short viewport options overlap the picker or escape the viewport", panel, picker)
 	}
+	if title, ok := tester.Access("Model options name"); !ok || title.Description != name || title.Bounds.H < 28 {
+		t.Fatal("long name should wrap inside the details panel", title)
+	}
+	if origin, ok := tester.Access("Model options source"); !ok || origin.Description != source || origin.Bounds.H < 24 {
+		t.Fatal("long source should wrap inside the details panel", origin)
+	}
+	saveDefaultModelScreenshot(t, tester, "model-hover-narrow.png")
 }
 
 func TestWorkspaceModelOptionsUseSelectedAgentGenerationDeclaration(t *testing.T) {

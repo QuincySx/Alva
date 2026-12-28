@@ -9,6 +9,7 @@ import (
 
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/apps/ui/kit"
+	"github.com/QuincySx/Alva/apps/ui/kit/icon"
 	"github.com/QuincySx/Alva/apps/ui/kit/theme"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -22,6 +23,7 @@ type preferencesPane struct {
 	spacing, width       string
 	restore, keep        bool
 	reducedMotion        bool
+	systemDark           bool
 	loading, saving      bool
 	readFailed           bool
 	saved                bool
@@ -30,11 +32,28 @@ type preferencesPane struct {
 }
 
 func (p *preferencesPane) dirty() bool {
-	return p.codeTheme != p.base.CodeTheme || p.terminalTheme != p.base.TerminalTheme || p.theme != p.base.Theme || p.density != p.base.Density || p.size != strconv.Itoa(p.base.FontSize) || p.spacing != p.base.ReadingSpacing || p.width != p.base.ReadingWidth || p.reducedMotion != p.base.ReducedMotion || p.restore == p.base.SkipWorkspaceRestore || p.keep != p.base.KeepTerminals
+	return p.density != p.base.Density || !p.matches(p.base)
 }
+
+func (p *preferencesPane) matches(v hub.Preferences) bool {
+	return p.codeTheme == v.CodeTheme && p.terminalTheme == v.TerminalTheme && p.theme == v.Theme &&
+		p.size == strconv.Itoa(v.FontSize) && p.spacing == v.ReadingSpacing && p.width == v.ReadingWidth &&
+		p.reducedMotion == v.ReducedMotion && p.restore == !v.SkipWorkspaceRestore && p.keep == v.KeepTerminals
+}
+
+func (p *preferencesPane) edited() {
+	p.saved = false
+	if !p.readFailed && p.problem != "Preferences changed in another window or client." {
+		p.problem = ""
+	}
+}
+
 func (p *preferencesPane) accept(value hub.Preferences) {
 	if value.Revision != p.base.Revision {
 		p.saved = false
+		if !p.readFailed {
+			p.problem = ""
+		}
 	}
 	p.base = value
 	p.terminalTheme = value.TerminalTheme
@@ -60,8 +79,7 @@ func (p *preferencesPane) restoreDefaults() {
 	p.width = defaults.ReadingWidth
 	p.restore, p.keep = !defaults.SkipWorkspaceRestore, defaults.KeepTerminals
 	p.reducedMotion = defaults.ReducedMotion
-	p.problem = ""
-	p.saved = false
+	p.edited()
 }
 func (p *NativePage) openPreferences() {
 	p.setPane("preferences")
@@ -186,6 +204,8 @@ func preferenceValueLabel(value string) string {
 
 func preferenceReadingWidthLabel(value string) string {
 	switch value {
+	case "narrow":
+		return "窄"
 	case "wide":
 		return "宽"
 	case "full":
@@ -195,65 +215,94 @@ func preferenceReadingWidthLabel(value string) string {
 	}
 }
 
-func preferenceSettingRow(c *ui.Context, key, label, accessibleLabel, description string, divided bool, control func()) {
-	// Shrink row gutters and floor on short windows so actions stay visible at 680px.
+func preferenceRows(c *ui.Context, key string, content func()) {
 	_, height := c.Size()
-	inset := min(float32(theme.Space2), max(float32(1), (height-648)/16))
-	minH := float32(40)
+	pad := float32(theme.Space1)
 	if height < 760 {
-		minH = 28
+		pad = 2
 	}
-	row := ui.Row(c.Key(key)).FillWidth().MinHeight(minH).AlignItems(ui.Center).Padding(inset, 0).Gap(theme.Space3)
-	if divided {
-		border := c.Theme().Border.Alpha(.45)
-		row.DrawOver(func(painter *ui.Painter, r ui.Rect) {
-			painter.Fill(ui.Rect{X: r.X, Y: r.Y + r.H - 1, W: r.W, H: 1}, border, 0)
-		})
+	ui.Column(c.Key(key)).FillWidth().Padding(pad, theme.Space1).Radius(10).
+		Background(workspacePalette(c).subtle).Children(content)
+}
+
+func (p *NativePage) preferenceSettingRow(c *ui.Context, key, label, accessibleLabel, hint string, control func()) {
+	_, height := c.Size()
+	minH := float32(theme.ControlHeight + theme.Space1)
+	if height < 760 {
+		minH = theme.ControlHeight
+	}
+	row := ui.Row(c.Key(key)).FillWidth().MinHeight(minH).Padding(0, theme.Space2).AlignItems(ui.Center).Gap(theme.Space2)
+	if p.settingsFind.selected == "general-"+key {
+		pal := workspacePalette(c)
+		row.Radius(theme.RadiusCtrl).Background(pal.subtle.Mix(pal.selection, .75))
+	}
+	if hint != "" {
+		row.Tooltip(hint)
 	}
 	row.Children(func() {
-		ui.Row(c).Grow(1).MinWidth(0).Gap(theme.Space1).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, label).Label(accessibleLabel).FontSize(workspaceFontBody).LineHeight(theme.LineNormal).MinWidth(0).Wrap()
-			kit.Help(c, label, description)
-		})
+		name := ui.Text(c, label).Label(accessibleLabel).FontSize(workspaceFontBody).LineHeight(theme.LineNormal).Grow(1).MinWidth(0).Wrap()
+		if hint != "" {
+			name.TextColor(c.Theme().TextMuted)
+		}
 		control()
 	})
 }
 
-func (p *NativePage) preferenceChoice(c *ui.Context, key, label, accessibleLabel string, value *string, options []string, disabled, divided bool, edited func()) {
-	p.preferenceChoiceWithLabels(c, key, label, accessibleLabel, value, options, preferenceValueLabel, disabled, divided, edited)
+// Keep the draft's colors local to its previews, including when returning
+// to the OS appearance from a forced light or dark theme.
+func (p *preferencesPane) previewPalette() theme.Palette {
+	return theme.For(p.theme == "dark" || p.theme == "system" && p.systemDark)
 }
 
-func (p *NativePage) preferenceChoiceWithLabels(c *ui.Context, key, label, accessibleLabel string, value *string, options []string, labelOf func(string) string, disabled, divided bool, edited func()) {
-	display := labelOf(*value)
-	choices := make([]string, len(options))
+func (p *preferencesPane) themePreview(c *ui.Context) {
+	pal := p.previewPalette()
+	ui.Row(c.Key("theme-preview")).Label("外观预览").Width(82).Height(26).AlignItems(ui.Center).Justify(ui.Center).Radius(6).
+		Background(theme.UI(pal.Surface)).Children(func() {
+		ui.Text(c, "Aa 文").FontSize(14).FontWeight(theme.FontWeightStrong).TextColor(theme.UI(pal.Text))
+	})
+}
+
+func (p *NativePage) preferenceChoice(c *ui.Context, key, label, accessibleLabel string, value *string, options []string, disabled bool, edited func()) {
+	p.preferenceChoiceWithLabels(c, key, label, accessibleLabel, value, options, preferenceValueLabel, disabled, edited)
+}
+
+func (p *NativePage) preferenceChoiceWithLabels(c *ui.Context, key, label, accessibleLabel string, value *string, options []string, labelOf func(string) string, disabled bool, edited func()) {
+	choices := make([]kit.Option[string], len(options))
 	for i, option := range options {
-		choices[i] = labelOf(option)
+		choices[i] = kit.Option[string]{Value: option, Label: labelOf(option)}
+		if key == "theme" {
+			switch option {
+			case "system":
+				choices[i].Icon = icon.Window
+			case "light":
+				choices[i].Icon = icon.Sun
+			case "dark":
+				choices[i].Icon = icon.Moon
+			}
+		}
 	}
-	preferenceSettingRow(c, key, label, accessibleLabel, "", divided, func() {
-		if key == "code-theme" {
-			codeThemePreview(c, *value)
+	p.preferenceSettingRow(c, key, label, accessibleLabel, "", func() {
+		width, _ := c.Size()
+		if width >= 540 {
+			switch key {
+			case "theme":
+				p.preferences.themePreview(c)
+			case "code-theme":
+				codeThemePreview(c, *value)
+			case "terminal-theme":
+				terminalThemePreview(c, terminalColors(*value))
+			}
 		}
-		if key == "terminal-theme" {
-			terminalThemePreview(c, terminalColors(*value))
-		}
-		palette := workspacePalette(c)
-		choice := workspaceControlValueSelect(c, "preference-"+key, &display, choices).
-			Label("Select " + accessibleLabel).Width(112).MinWidth(0).
-			Background(palette.subtle).TextColor(c.Theme().Text).Disabled(disabled).
-			OnChange(func() {
-				for i, option := range options {
-					if display == choices[i] {
-						*value = option
-						edited()
-						return
-					}
-				}
-			})
+		choice := kit.Select(c, value, choices, kit.SelectProps{
+			Key: "preference-" + key, Label: "Select " + accessibleLabel, Plain: true,
+			Placeholder: labelOf(*value), Disabled: disabled, PopupMaxHeight: 320,
+		}).Width(128).MinWidth(0).Value(labelOf(*value)).OnChange(edited)
 		if !disabled {
 			p.locateSetting("general-"+key, choice)
 		}
+		// The plain select and the group share the same subtle surface.
 		if !disabled && choice.Hovered() {
-			choice.Background(palette.hover)
+			choice.Background(workspacePalette(c).hover)
 		}
 	})
 }
@@ -285,48 +334,69 @@ func (p *NativePage) buildPreferences(c *ui.Context) {
 		sizes[i] = strconv.Itoa(n)
 	}
 	disabled := v.base.Revision == 0 || v.loading || v.saving
-	edited := func() { v.saved = false }
-	ui.Text(c, "通用").Role(ui.RoleHeading).Level(1).
-		FontSize(workspaceFontHeading).FontWeight(theme.FontWeightStrong).LineHeight(theme.LineNormal)
+	edited := v.edited
+	c.OnWindowShortcut(ui.Cmd, ui.KeyS, p.savePreferences)
+	settingsPageTitle(c, "通用", "")
 	_, height := c.Size()
-	sectionGap := float32(theme.Space4 + theme.Space1)
+	sectionGap, headingGap := float32(20), float32(theme.Space2)
 	if height < 760 {
 		sectionGap = theme.Space3
+		headingGap = theme.Space1
 	}
-	ui.Scroll(c.Key("general-settings-scroll")).Label("General settings content").Grow(1).FillWidth().MinWidth(0).MinHeight(0).PaddingEnd(theme.Space3).Children(func() {
+	settingsScroll(c, "general-settings-scroll", "General settings content").MinWidth(0).Children(func() {
 		ui.Column(c).FillWidth().Gap(sectionGap).Children(func() {
-			ui.Column(c.Key("preferences-appearance")).Label("Preferences appearance").FillWidth().Gap(theme.Space2).Children(func() {
-				ui.Text(c, "外观").Role(ui.RoleHeading).Level(2).FontSize(workspaceFontSubtitle).FontWeight(theme.FontWeightStrong).LineHeight(theme.LineNormal)
-				settingsCard(c, "appearance-card", func() {
-					p.preferenceChoice(c, "theme", "颜色主题", "Color theme", &v.theme, options.Themes, disabled, true, edited)
-					p.preferenceChoiceWithLabels(c, "terminal-theme", "终端主题", "Terminal theme", &v.terminalTheme, options.TerminalThemes, func(id string) string { return terminalColors(id).name }, disabled, true, edited)
-					p.preferenceChoiceWithLabels(c, "code-theme", "代码主题", "Code theme", &v.codeTheme, options.CodeThemes, codeThemeLabel, disabled, true, edited)
-					preferenceSettingRow(c, "motion", "减弱动效", "Reduce motion setting", "", true, func() {
+			ui.Column(c.Key("preferences-appearance")).Label("Preferences appearance").FillWidth().Gap(headingGap).Children(func() {
+				ui.Text(c, "外观").Role(ui.RoleHeading).Level(2).FontSize(settingsGroupFont).FontWeight(theme.FontWeightStrong).LineHeight(theme.LineNormal)
+				preferenceRows(c, "appearance-card", func() {
+					p.preferenceChoice(c, "theme", "颜色主题", "Color theme", &v.theme, options.Themes, disabled, edited)
+					p.preferenceChoiceWithLabels(c, "terminal-theme", "终端主题", "Terminal theme", &v.terminalTheme, options.TerminalThemes, func(id string) string { return terminalColors(id).name }, disabled, edited)
+					p.preferenceChoiceWithLabels(c, "code-theme", "代码主题", "Code theme", &v.codeTheme, options.CodeThemes, codeThemeLabel, disabled, edited)
+					p.preferenceSettingRow(c, "motion", "减弱动效", "Reduce motion setting", "", func() {
 						control := workspaceControlSwitch(c, "preference-reduced-motion", &v.reducedMotion, disabled).
 							Label("Reduce application motion").Tooltip("系统要求减弱动效时始终遵循系统。").OnChange(edited)
 						if !disabled {
 							p.locateSetting("general-motion", control)
 						}
 					})
-					preferenceSettingRow(c, "restore", "启动时恢复工作台", "Restore workspace setting", "", true, func() {
-						workspaceControlSwitch(c, "restore-workspace", &v.restore, disabled).Label("Restore workspace").OnChange(func() {
+				})
+			})
+			ui.Column(c.Key("preferences-workspace")).Label("Preferences workspace").FillWidth().Gap(headingGap).Children(func() {
+				ui.Text(c, "工作台").Role(ui.RoleHeading).Level(2).FontSize(settingsGroupFont).FontWeight(theme.FontWeightStrong).LineHeight(theme.LineNormal)
+				preferenceRows(c, "workspace-card", func() {
+					var dependency string
+					if !v.restore {
+						dependency = "需先开启「启动时恢复工作台」"
+					}
+					p.preferenceSettingRow(c, "restore", "启动时恢复工作台", "Restore workspace setting", "", func() {
+						restore := workspaceControlSwitch(c, "restore-workspace", &v.restore, disabled).Label("Restore workspace").OnChange(func() {
 							if !v.restore {
 								v.keep = false
 							}
 							edited()
 						})
+						if !disabled {
+							p.locateSetting("general-restore", restore)
+							if !v.restore {
+								p.locateSetting("general-keep", restore)
+							}
+						}
 					})
-					preferenceSettingRow(c, "keep", "关窗后保持工作台运行", "Keep terminals setting", "", false, func() {
-						workspaceControlSwitch(c, "keep-terminals", &v.keep, disabled || !v.restore).Label("Keep terminals running").Tooltip("关闭最后一个窗口后，Agent 和终端继续运行。退出应用时只保留终端。").OnChange(edited)
+					p.preferenceSettingRow(c, "keep", "关窗后保持工作台运行", "Keep terminals setting", dependency, func() {
+						keep := workspaceControlSwitch(c, "keep-terminals", &v.keep, disabled || !v.restore).Label("Keep terminals running").Tooltip("关闭最后一个窗口后，Agent 和终端继续运行。退出应用时只保留终端。").OnChange(edited)
+						if !v.restore {
+							keep.Description(dependency).Tooltip(dependency)
+						} else if !disabled {
+							p.locateSetting("general-keep", keep)
+						}
 					})
 				})
 			})
-			ui.Column(c.Key("preferences-reading")).Label("Preferences reading").FillWidth().Gap(theme.Space2).Children(func() {
-				ui.Text(c, "聊天阅读").Role(ui.RoleHeading).Level(2).FontSize(workspaceFontSubtitle).FontWeight(theme.FontWeightStrong).LineHeight(theme.LineNormal)
-				settingsCard(c, "reading-card", func() {
-					p.preferenceChoice(c, "size", "聊天字号", "Body size", &v.size, sizes, disabled, true, edited)
-					p.preferenceChoice(c, "reading", "阅读间距", "Reading spacing", &v.spacing, options.ReadingSpacings, disabled, true, edited)
-					p.preferenceChoiceWithLabels(c, "width", "对话宽度", "Conversation width", &v.width, options.ReadingWidths, preferenceReadingWidthLabel, disabled, false, edited)
+			ui.Column(c.Key("preferences-reading")).Label("Preferences reading").FillWidth().Gap(headingGap).Children(func() {
+				ui.Text(c, "聊天阅读").Role(ui.RoleHeading).Level(2).FontSize(settingsGroupFont).FontWeight(theme.FontWeightStrong).LineHeight(theme.LineNormal)
+				preferenceRows(c, "reading-card", func() {
+					p.preferenceChoice(c, "size", "聊天字号", "Body size", &v.size, sizes, disabled, edited)
+					p.preferenceChoice(c, "reading", "阅读间距", "Reading spacing", &v.spacing, options.ReadingSpacings, disabled, edited)
+					p.preferenceChoiceWithLabels(c, "width", "对话宽度", "Conversation width", &v.width, options.ReadingWidths, preferenceReadingWidthLabel, disabled, edited)
 				})
 				p.buildPreferenceReadingPreview(c)
 			})
@@ -348,20 +418,19 @@ func (p *NativePage) buildPreferenceReadingPreview(c *ui.Context) {
 		scale = 1
 	}
 	_, height := c.Size()
-	padY, padX, gap := float32(14), float32(16), float32(theme.Space2)
+	padY, padX, gap := float32(10), float32(16), float32(theme.Space1)
 	if height < 760 {
 		padY, padX, gap = 8, 12, 4
 	}
-	specimenBorder := c.Theme().Border.Alpha(.55)
+	pal := v.previewPalette()
 	ui.Column(c.Key("reading-preview")).Label("Reading preview").FillWidth().Padding(padY, padX).Gap(gap).
-		Margin(theme.Space1, 0, 0, 0).Radius(10).Background(workspacePalette(c).subtle).
-		DrawOver(func(painter *ui.Painter, r ui.Rect) {
-			painter.Stroke(r, specimenBorder, 10, 1)
-		}).Children(func() {
-		ui.Text(c, "聊天预览").FontSize(theme.FontSizeCaption).LineHeight(theme.LineNormal).TextColor(c.Theme().TextMuted)
+		Margin(theme.Space1, 0, 0, 0).Radius(10).Background(theme.UI(pal.Surface)).Children(func() {
+		ui.Text(c, "聊天预览").FontSize(theme.FontSizeCaption).LineHeight(theme.LineNormal).TextColor(theme.UI(pal.Secondary))
 		ui.Column(c).FillWidth().Gap(paragraph).Children(func() {
-			ui.Text(c, "我会先看项目结构，把值得关注的文件列出来。").FontSize(float32(size) * scale).LineHeight(lineHeight).Wrap()
-			ui.Text(c, "确认范围后，再逐项检查。").FontSize(float32(size) * scale).LineHeight(lineHeight).Wrap()
+			ui.Text(c, "我会先看项目结构，把值得关注的文件列出来。").TextColor(theme.UI(pal.Text)).FontSize(float32(size) * scale).LineHeight(lineHeight).Wrap()
+			if height >= 760 {
+				ui.Text(c, "确认范围后，再逐项检查。").TextColor(theme.UI(pal.Text)).FontSize(float32(size) * scale).LineHeight(lineHeight).Wrap()
+			}
 		})
 	})
 }
@@ -387,11 +456,10 @@ func (p *NativePage) buildPreferenceActions(c *ui.Context, disabled bool) {
 	case v.saved:
 		status, color = "偏好已保存", t.Success
 	}
-	ui.Row(c.Key("preferences-actions")).Label("Preference actions").FillWidth().Gap(theme.Space4).AlignItems(ui.Center).
-		Padding(theme.Space3, 0, theme.Space1, 0).
-		DrawOver(func(painter *ui.Painter, r ui.Rect) {
-			painter.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 1}, t.Border.Alpha(.55), 0)
-		}).Children(func() {
+	ui.Row(c.Key("preferences-actions")).Label("Preference actions").FillWidth().Gap(theme.Space2).AlignItems(ui.Center).
+		Padding(theme.Space3, theme.Space3, theme.Space1, 0).Children(func() {
+		workspaceControlButton(c, "preference-defaults", "恢复默认", "ghost", disabled || v.matches(hub.DefaultPreferences())).Label("Restore default preferences").
+			Tooltip("恢复通用设置的默认值，保存后生效").OnClick(v.restoreDefaults)
 		if status == "" {
 			ui.Spacer(c)
 		} else {
@@ -399,15 +467,19 @@ func (p *NativePage) buildPreferenceActions(c *ui.Context, disabled bool) {
 				FontSize(workspaceFontCaption).LineHeight(theme.LineNormal).TextColor(color).Wrap()
 		}
 		ui.Row(c).Shrink(0).Gap(theme.Space2).Children(func() {
-			reloadKind := "ghost"
-			if v.readFailed || problem != "" {
-				reloadKind = "secondary"
+			busy := v.loading || v.saving
+			switch {
+			case v.readFailed || problem != "":
+				workspaceControlButton(c, "preference-reload", "重新加载", "secondary", busy).Label("Reload preferences").
+					Tooltip("放弃本页更改，重新读取已保存的偏好").OnClick(p.reloadPreferences)
+			case dirty:
+				workspaceControlButton(c, "preference-reload", "放弃更改", "ghost", busy).Label("Reload preferences").
+					Tooltip("重新载入已保存的偏好").OnClick(p.reloadPreferences)
+			default:
+				kit.IconButton(c, icon.Refresh, "重新加载", kit.IconButtonProps{Key: "preference-reload", Disabled: busy, OnClick: p.reloadPreferences}).Label("Reload preferences")
 			}
-			workspaceControlButton(c, "preference-defaults", "恢复默认", "ghost", disabled).Label("Restore default preferences").
-				Tooltip("把草稿改回默认外观，点保存后生效").OnClick(v.restoreDefaults)
-			workspaceControlButton(c, "preference-reload", "重新加载", reloadKind, v.loading || v.saving).Label("Reload preferences").OnClick(p.reloadPreferences)
 			p.workspaceControlAction(c, "preference-save", "保存偏好", "", "primary", v.saving, p.savePreferences, disabled || v.readFailed || !dirty).
-				Label("Save preferences")
+				Label("Save preferences").KeyShortcuts(ui.Cmd, ui.KeyS)
 		})
 	})
 }
@@ -423,6 +495,7 @@ func (p *NativePage) observePreferences() {
 }
 
 func (p *NativePage) applyPreferences(c *ui.Context) {
+	p.preferences.systemDark = c.Theme().Dark
 	value := p.displayPreferences(false)
 	appearance := theme.ForceLight
 	switch value.Theme {

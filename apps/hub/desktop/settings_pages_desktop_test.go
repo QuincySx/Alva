@@ -311,6 +311,10 @@ func TestNativeAEPInspectAndApprovalAreExplicitWithoutExecution(t *testing.T) {
 	settingsClick(t, tester, p, "Open 扩展插件")
 	settingsClick(t, tester, p, "Add AEP plugin")
 	settingsType(t, tester, "源目录输入", source)
+	if tester.HasText("解释器（JS/Python）输入") {
+		t.Fatal("empty extension form shows interpreter settings before a runtime is chosen")
+	}
+	settingsClick(t, tester, p, "Show interpreter settings")
 	settingsType(t, tester, "解释器（JS/Python）输入", filepath.Join(source, "explicit-not-started-interpreter"))
 	settingsClick(t, tester, p, "Inspect and save AEP")
 	value := effective(t, service, p)
@@ -359,5 +363,53 @@ func TestNativeSettingsResetAsksAndRestoresDefaults(t *testing.T) {
 	settingsClick(t, tester, p, "Confirm reset-browser")
 	if effective(t, service, p).Browser.Executable != "" || *p.settingsForm.editor.str("executable") != "" {
 		t.Fatal("reset did not restore defaults")
+	}
+}
+
+func TestSettingsBrowserSecondaryFieldsPreserveDraftAndShowFailures(t *testing.T) {
+	_, p, tester, _ := settingsPageFixture(t, "browser options")
+	settingsClick(t, tester, p, "Open 浏览器工具")
+	if tester.HasText("启动超时（毫秒）输入") || !tester.HasText("浏览器可执行文件输入") {
+		t.Fatal("browser setup has the wrong initial fields")
+	}
+	settingsClick(t, tester, p, "Show browser settings")
+	settingsType(t, tester, "浏览器可执行文件输入", filepath.Join(t.TempDir(), "not-started-browser"))
+	settingsType(t, tester, "启动超时（毫秒）输入", "invalid")
+	settingsClick(t, tester, p, "Show browser settings")
+	if tester.HasText("启动超时（毫秒）输入") {
+		t.Fatal("secondary browser fields did not collapse")
+	}
+	settingsClick(t, tester, p, "Save browser")
+	if !tester.HasText("启动超时（毫秒）输入") || p.settingsForm.errors.For("browser.startup_timeout") == "" || *p.settingsForm.editor.str("startup") != "invalid" {
+		t.Fatal("invalid hidden draft was lost or not revealed", p.settingsForm.errors)
+	}
+	settingsType(t, tester, "启动超时（毫秒）输入", "1500")
+	settingsClick(t, tester, p, "Save browser")
+	settingsClick(t, tester, p, "Reload browser")
+	if p.settingsForm.view.Capabilities.Browser.StartupTimeoutMS != 1500 || !tester.HasText("启动超时（毫秒）输入") {
+		t.Fatal("saved custom timeout was not visible on reload", p.settingsForm.errors, p.settingsForm.problem)
+	}
+}
+
+func TestSettingsFilterInterfacePluginsDoesNotChangeSwitches(t *testing.T) {
+	s := preferenceFixture(t)
+	p := NewNativePage(s)
+	p.setPane("ui-plugins")
+	tester, _ := preferenceTester(p)
+	revision := s.Preferences.Snapshot().Revision
+	settingsType(t, tester, "Filter interface plugins", "middle.chart")
+	if !tester.HasText("启用图表") || tester.HasText("启用表格") {
+		t.Fatal("plugin filter did not narrow the list", tester.Texts())
+	}
+	settingsType(t, tester, "Filter interface plugins", "none-found")
+	if !tester.HasText("没有匹配的界面插件") {
+		t.Fatal("missing no results state")
+	}
+	if err := tester.Click("Clear plugin filter"); err != nil {
+		t.Fatal(err)
+	}
+	tester.Frame()
+	if !tester.HasText("启用表格") || !tester.HasText("启用图表") || s.Preferences.Snapshot().Revision != revision || p.uiPluginSettings.saving {
+		t.Fatal("filter changed plugin settings or did not restore the list")
 	}
 }

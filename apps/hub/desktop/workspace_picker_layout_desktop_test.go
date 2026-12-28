@@ -155,6 +155,9 @@ func TestPreferencesFlatFoundationLayout(t *testing.T) {
 			pageTitle, titleOK := tester.AccessByRole(ui.RoleHeading, "通用")
 			title := pageTitle.Bounds
 			appearance, _ := tester.Find("Preferences appearance")
+			workspace, workspaceOK := tester.Find("Preferences workspace")
+			restore, restoreOK := tester.Find("Restore workspace")
+			keep, keepOK := tester.Find("Keep terminals running")
 			reading, _ := tester.Find("Preferences reading")
 			preview, previewOK := tester.Find("Reading preview")
 			previewTitle, previewTitleOK := tester.Find("聊天预览")
@@ -165,12 +168,12 @@ func TestPreferencesFlatFoundationLayout(t *testing.T) {
 			bodyOuter := min(float32(720), float32(width)-mainX-workspaceWindowInset)
 			wantWidth := bodyOuter - padX*2
 			wantScrollWidth := wantWidth - theme.Space3
-			wantTitleX := mainX + padX
+			wantTitleX := mainX + (float32(width)-mainX-workspaceWindowInset-bodyOuter)/2 + padX
 			main, _ := tester.Find("Settings main surface")
 			back, backOK := tester.Find("Back to workspace")
 			paperY := b3PaperY(bar)
 			sectionGap := float32(theme.Space4 + theme.Space1)
-			previewPadY, previewPadX := float32(14), float32(16)
+			previewPadY, previewPadX := float32(10), float32(16)
 			if height < 760 {
 				sectionGap = theme.Space3
 				previewPadY, previewPadX = 8, 12
@@ -179,13 +182,15 @@ func TestPreferencesFlatFoundationLayout(t *testing.T) {
 				!backOK || back.X != main.X+workspaceWindowInset || back.Y != b3Top(bar)+2 || back.H != 32 ||
 				!titleOK || math.Abs(float64(title.X-wantTitleX)) > .5 || title.Y != main.Y+padY ||
 				appearance.X != title.X || appearance.Y != title.Y+title.H+theme.Space4+theme.Space1 || appearance.W != wantScrollWidth ||
-				reading.X != appearance.X || reading.Y != appearance.Y+appearance.H+sectionGap || reading.W != appearance.W ||
+				!workspaceOK || workspace.X != appearance.X || workspace.Y != appearance.Y+appearance.H+sectionGap || workspace.W != appearance.W ||
+				!restoreOK || !keepOK || restore.X != motion.X || keep.X != motion.X || restore.Y < workspace.Y || keep.Y < restore.Y+restore.H || keep.Y+keep.H > workspace.Y+workspace.H ||
+				reading.X != appearance.X || reading.Y != workspace.Y+workspace.H+sectionGap || reading.W != appearance.W ||
 				!previewOK || !previewTitleOK || preview.X != reading.X || preview.W != reading.W || preview.Y+preview.H != reading.Y+reading.H ||
 				previewTitle.X != preview.X+previewPadX || previewTitle.Y != preview.Y+previewPadY ||
 				actions.Y < main.Y || actions.Y+actions.H > main.Y+main.H-padY+1 ||
-				save.Y != actions.Y+theme.Space3 || save.X+save.W != title.X+wantWidth || save.Y+save.H > main.Y+main.H ||
-				motion.X+motion.W != appearance.X+appearance.W-14 || motion.Y >= reading.Y || motion.W != 38 || motion.H != 24 {
-				t.Fatal("General lost its left-aligned grouped card layout or sticky Save footer", title, appearance, reading, preview, previewTitle, actions, save, motion)
+				actions.X != title.X || actions.W != wantWidth || save.Y != actions.Y+theme.Space3 || save.X+save.W != title.X+wantScrollWidth || save.Y+save.H > main.Y+main.H ||
+				motion.X+motion.W != appearance.X+appearance.W-theme.Space3 || motion.Y+motion.H > appearance.Y+appearance.H || motion.W != 38 || motion.H != 24 {
+				t.Fatal("General lost its centered settings column, grouped controls or sticky Save footer", title, appearance, workspace, restore, keep, reading, preview, previewTitle, actions, save, motion)
 			}
 		})
 	}

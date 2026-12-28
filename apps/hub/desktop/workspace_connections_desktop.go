@@ -25,6 +25,8 @@ import (
 type connectionHeaderDraft struct{ name, value string }
 
 type modelConnectionsPane struct {
+	screen, returnScreen   string
+	manualFocus            ui.Handle
 	entries                []hub.ModelConnection
 	selected, mode, source string
 	sourceQueries          [2]string
@@ -34,38 +36,42 @@ type modelConnectionsPane struct {
 	// autoCatalog is the catalog URL the form filled in itself (preset or
 	// derived from the endpoint). While the draft still holds it, editing the
 	// endpoint re-derives it; a value the user typed is never replaced.
-	autoCatalog                     string
-	headers                         []connectionHeaderDraft
-	modelID, modelName              string
-	details, advanced, deleteReview bool
-	deleteID                        string
-	deleteRevision                  uint64
-	draftMissing                    bool
-	draftStale                      bool
-	creationRequest                 string
-	creationAttempt                 *hub.ConnectionUpdate
-	revealAPIKey                    bool
-	loading, saving, readFailed     bool
-	readConflict                    bool
-	problem                         string
-	focus                           ui.Handle
-	catalogState, testState         string
-	catalogProblem, testProblem     string
-	catalogQuery                    string
-	catalogGroup                    string
-	catalogAction                   string
-	catalogModels                   []hub.ConnectionModel
-	catalogPage                     int
-	requestID                       uint64
-	requestCancel                   context.CancelFunc
-	requestBusy                     bool
+	autoCatalog                 string
+	headers                     []connectionHeaderDraft
+	modelID, modelName          string
+	advanced, deleteReview      bool
+	deleteID                    string
+	deleteRevision              uint64
+	draftMissing                bool
+	draftStale                  bool
+	creationRequest             string
+	creationAttempt             *hub.ConnectionUpdate
+	revealAPIKey                bool
+	loading, saving, readFailed bool
+	readConflict                bool
+	problem                     string
+	focus                       ui.Handle
+	catalogState, testState     string
+	catalogProblem, testProblem string
+	catalogQuery                string
+	catalogGroup                string
+	checkRetry                  bool
+	catalogAction               string
+	catalogModels               []hub.ConnectionModel
+	catalogPage                 int
+	// Only new selections may be toggled off in the catalog. Saved and
+	// manually configured models are removed explicitly from the review.
+	catalogAdded  map[string]bool
+	requestID     uint64
+	requestCancel context.CancelFunc
+	requestBusy   bool
 	// contextWindows holds each draft model's typed context-window text (M4).
 	contextWindows map[string]*string
 	// Ordered key-list editor (workspace_connections_keys_desktop.go).
 	keyRows   []connectionKeyRow
 	keySaved  int
 	keyRowsID string
-	keyFocus  ui.Handle
+
 	// testResult is this form's latest catalog test (kept even when every key failed).
 	testResult hub.ConnectionTest
 	testHas    bool
@@ -332,7 +338,7 @@ func (p *NativePage) chooseConnectionSource(source string) {
 	if v.saving || v.loading {
 		return
 	}
-	v.revealAPIKey = false
+	v.hideConnectionKeys()
 	// Returning through the source chooser keeps the same source's draft.
 	if v.source != source {
 		p.resetConnectionProbe()
@@ -341,8 +347,8 @@ func (p *NativePage) chooseConnectionSource(source string) {
 		v.draft = hub.ConnectionUpdate{Auth: "api_key", Enabled: true}
 		v.seedProviderOptions(hub.ProviderOptions{})
 		v.headers, v.modelID, v.modelName = nil, "", ""
-		v.details, v.advanced, v.orOpen = false, false, false
-		v.contextWindows = nil
+		v.advanced, v.orOpen = false, false
+		v.contextWindows, v.catalogAdded = nil, nil
 		v.resetKeyRows()
 		v.draftMissing = false
 		v.draftStale, v.creationRequest, v.creationAttempt = false, "", nil
@@ -358,15 +364,17 @@ func (p *NativePage) chooseConnectionSource(source string) {
 		}
 		v.autoCatalog = v.draft.CatalogURL
 	}
+	v.screen, v.returnScreen = "", ""
 	v.source, v.mode, v.problem = source, "form", ""
 	v.focus.Focus()
 }
 
 func (p *NativePage) editConnection(entry hub.ModelConnection) {
 	v := &p.connections
-	v.revealAPIKey = false
+	v.hideConnectionKeys()
 	p.resetConnectionProbe()
 	v.selectConnection(entry.ID)
+	v.screen, v.returnScreen = "", ""
 	v.source, v.mode = "Custom", "form"
 	v.draft = hub.ConnectionUpdate{ID: entry.ID, ExpectedRevision: entry.Revision, Name: entry.Name,
 		Protocol: entry.Protocol, Endpoint: entry.Endpoint, CatalogURL: entry.CatalogURL, Auth: entry.Auth, Enabled: entry.Enabled,
@@ -377,8 +385,8 @@ func (p *NativePage) editConnection(entry hub.ModelConnection) {
 		v.autoCatalog = entry.CatalogURL
 	}
 	v.headers, v.modelID, v.modelName = nil, "", ""
-	v.details, v.advanced, v.orOpen, v.deleteReview, v.problem = true, false, entry.ProviderOptions.OpenRouter != nil, false, ""
-	v.contextWindows = nil
+	v.advanced, v.orOpen, v.deleteReview, v.problem = false, false, false, ""
+	v.contextWindows, v.catalogAdded = nil, nil
 	p.seedKeyRows(entry)
 	v.draftMissing = false
 	v.draftStale, v.creationRequest, v.creationAttempt = false, "", nil
@@ -392,32 +400,17 @@ func (p *NativePage) cancelConnectionDraft() {
 	}
 	p.workspaceReturn.firstConnection = false
 	p.resetConnectionProbe()
+	v.screen, v.returnScreen = "", ""
 	v.mode, v.source, v.problem = "", "", ""
 	v.deleteReview = false
 	v.draftMissing = false
 	v.draftStale, v.creationRequest, v.creationAttempt = false, "", nil
-	v.revealAPIKey = false
+	v.hideConnectionKeys()
 	v.draft, v.headers = hub.ConnectionUpdate{}, nil
 	v.seedProviderOptions(hub.ProviderOptions{})
 	v.modelID, v.modelName = "", ""
-	v.contextWindows = nil
+	v.contextWindows, v.catalogAdded = nil, nil
 	v.resetKeyRows()
-}
-
-func (p *NativePage) addConnectionModel() {
-	v := &p.connections
-	id := strings.TrimSpace(v.modelID)
-	name := strings.TrimSpace(v.modelName)
-	if id == "" || v.saving {
-		return
-	}
-	for _, model := range v.draft.Models {
-		if model.ID == id {
-			return
-		}
-	}
-	v.draft.Models = append(v.draft.Models, hub.ConnectionModel{ID: id, Name: name, Enabled: true})
-	v.modelID, v.modelName = "", ""
 }
 
 func (p *NativePage) saveConnectionDraft() {
@@ -425,7 +418,7 @@ func (p *NativePage) saveConnectionDraft() {
 	if p.api().Connections() == nil || v.connectionWriteBlocked() || v.requestBusy || v.draftMissing || v.draftStale {
 		return
 	}
-	v.revealAPIKey = false
+	v.hideConnectionKeys()
 	update, valid := p.connectionDraftSnapshot()
 	if !valid {
 		return
@@ -482,7 +475,8 @@ func (p *NativePage) recoverConnectionCreation() {
 	if p.api().Connections() == nil || v.creationRequest == "" || v.saving || v.loading || v.requestBusy {
 		return
 	}
-	v.loading, v.revealAPIKey = true, false
+	v.hideConnectionKeys()
+	v.loading = true
 	requestID := v.creationRequest
 	go func() {
 		receipt, err := p.api().Connections().ResolveCreation(p.ctx, requestID)
@@ -518,6 +512,9 @@ func (p *NativePage) recoverConnectionCreation() {
 				p.finishConnectionDraft(receipt.Created.ID, true)
 				return
 			}
+			// This draft already holds the new primary and backup values. Seeding
+			// saved hints over them would drop edits made after the lost receipt.
+			v.keyRowsID, v.keySaved = receipt.Created.ID, savedConnectionKeyCount(receipt.Created)
 			v.creationRequest, v.creationAttempt = "", nil
 			v.problem = ""
 		})
@@ -584,7 +581,7 @@ func (p *NativePage) connectionDraftSnapshot() (hub.ConnectionUpdate, bool) {
 		p.ensureKeyRows()
 		if edits, changed := v.connectionKeyEdits(); changed {
 			if update.ID == "" && len(edits) == 1 {
-				update.APIKey = edits[0].Value
+				update.APIKey, update.Auth = edits[0].Value, "api_key"
 			} else {
 				update.APIKey, update.ReplaceKeys, update.Keys = "", true, edits
 				update.Auth = "none"
@@ -782,34 +779,40 @@ func (p *NativePage) buildConnectionSources(c *ui.Context) {
 		closeLabel = "Close local engine confirmation"
 		cancel, locked = p.cancelLocalEngineConfirmation, v.local.busy
 	}
-	props := kit.DialogProps{Label: label, BodyLabel: "Connection sources viewport", BodyKey: "sources"}
+	props := kit.DialogProps{Label: label, BodyLabel: "Connection sources viewport", BodyKey: "sources",
+		Width: 620, Height: 572, DismissLocked: locked, OnDismiss: cancel}
 	if confirming {
-		props.BodyKey = "local-confirmation"
+		props.Width, props.Height, props.BodyKey = 536, 0, "local-confirmation"
 		props.Footer = func() { p.buildLocalEngineConfirmationActions(c, localRow) }
 	}
 	if !confirming && v.sourceKind == 1 {
-		props.BodyKey = "cli-sources"
+		props.Height, props.BodyKey = 540, "cli-sources"
 	}
 	props.Header = func() {
 		ui.Column(c.Key("source-header")).FillWidth().Shrink(0).Gap(theme.Space3).Children(func() {
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(theme.Space2).Children(func() {
 				ui.Text(c, title).Role(ui.RoleHeading).Level(1).FontSize(workspaceFontHeading).FontWeight(theme.FontWeightStrong).
 					LineHeight(theme.LineNormal).Grow(1).MinWidth(0).Wrap()
-				kit.IconButton(c, icon.Close, closeLabel, kit.IconButtonProps{Key: "connection-sources-close", Tooltip: "关闭", Disabled: locked, OnClick: cancel}).Shrink(0).MarginEnd(-theme.Space2)
+				kit.IconButton(c, icon.Close, closeLabel, kit.IconButtonProps{Key: "connection-sources-close", Tooltip: "关闭", Disabled: locked, OnClick: cancel}).Shrink(0)
 			})
 			if !confirming {
-				if p.api().LocalEngines() != nil {
-					kit.Segmented(c, &v.sourceKind, []string{"模型 API", "本机 CLI"}, kit.SegmentedProps{Key: "source-kind", Label: "Connection type"})
-				}
-				key, hint := "connections-source-search", "搜索服务商或接口"
-				if v.sourceKind == 1 {
-					key, hint = "cli-source-search", "搜索本机工具"
-				}
-				kit.Input(c, &v.sourceQueries[v.sourceKind], kit.InputProps{Key: key, Label: "Search connection sources", Placeholder: hint, Leading: icon.Search})
+				ui.Row(c.Key("source-controls")).FillWidth().Gap(theme.Space3).AlignItems(ui.Center).Children(func() {
+					if p.api().LocalEngines() != nil {
+						kit.Segmented(c, &v.sourceKind, []string{"模型 API", "本机 CLI"}, kit.SegmentedProps{Key: "source-kind", Label: "Connection type"})
+					}
+					key, hint := "connections-source-search", "搜索服务商或接口"
+					if v.sourceKind == 1 {
+						key, hint = "cli-source-search", "搜索本机工具"
+					}
+					ui.Column(c.Key("source-query")).Grow(1).MinWidth(0).Children(func() {
+						kit.Input(c, &v.sourceQueries[v.sourceKind], kit.InputProps{Key: key, Label: "Search connection sources", Placeholder: hint, Leading: icon.Search})
+					})
+				})
 			}
 		})
 	}
-	buildConnectionWorkflowDialog(c, props, locked, cancel, func() {
+	open := true
+	kit.Dialog(c.Key("connection-workflow-modal"), &open, props, func() {
 		if confirming {
 			p.buildLocalEngineConfirmationContent(c, localRow)
 			return
@@ -817,16 +820,6 @@ func (p *NativePage) buildConnectionSources(c *ui.Context) {
 		p.buildConnectionStatus(c)
 		p.buildConnectionSourceChoices(c)
 	})
-}
-
-func buildConnectionWorkflowDialog(c *ui.Context, props kit.DialogProps, locked bool, cancel, content func()) {
-	vw, vh := c.Size()
-	w := min(620, max(520, vw-48))
-	h := min(680, max(472, vh-48))
-	props.Width, props.Height = w, h
-	props.DismissLocked, props.OnDismiss = locked, cancel
-	open := true
-	kit.Dialog(c.Key("connection-workflow-modal"), &open, props, content)
 }
 
 func (p *NativePage) buildConnectionSourceChoices(c *ui.Context) {
@@ -900,27 +893,21 @@ func (p *NativePage) buildConnectionSourceChoices(c *ui.Context) {
 
 func connectionSourceRow(c *ui.Context, key, title, description, icon, trailing string) ui.Element {
 	t := c.Theme()
-	b := ui.ButtonBase(c.Key("connection-source-"+key)).FillWidth().MinWidth(0).MinHeight(46).Padding(6, 10).Gap(10).
+	b := ui.ButtonBase(c.Key("connection-source-"+key)).FillWidth().MinWidth(0).MinHeight(50).Padding(6, 6).Gap(10).
 		AlignItems(ui.Center).Justify(ui.Start).Radius(10).TextColor(t.Text).FocusRing(false)
-	borderColor := t.Border.Alpha(.55)
 	if b.Pressed() {
 		b.Background(t.SurfacePressed)
-		borderColor = t.Border
 	} else if b.Hovered() || b.FocusVisible() {
-		b.Background(workspacePalette(c).subtle)
-		borderColor = t.Border
+		b.Background(workspacePalette(c).hover)
 	}
-	b.DrawOver(func(painter *ui.Painter, bounds ui.Rect) {
-		if b.FocusVisible() {
+	if b.FocusVisible() {
+		b.DrawOver(func(painter *ui.Painter, bounds ui.Rect) {
 			paintWorkspaceInputStroke(painter, bounds, 10, t, t.Border, true, false)
-			return
-		}
-		painter.Stroke(bounds, borderColor, 10, 1)
-	})
+		})
+	}
 	b.Children(func() {
-		ui.Box(c).Size(32, 32).Shrink(0).Radius(8).Background(workspacePalette(c).subtle).AlignItems(ui.Center).Justify(ui.Center).
-			DrawOver(func(painter *ui.Painter, r ui.Rect) { painter.Stroke(r, t.Border.Alpha(.75), 8, 1) }).Children(func() {
-			ui.Icon(c, workspaceIcon(icon)).Size(workspaceIconSize, workspaceIconSize).Shrink(0).TextColor(t.TextMuted)
+		ui.Box(c).Size(34, 34).Shrink(0).Radius(10).Background(workspacePalette(c).subtle).Center().Children(func() {
+			ui.Icon(c, workspaceIcon(icon)).Size(18, 18).Shrink(0).TextColor(t.Text)
 		})
 		ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
 			ui.Text(c, title).FontSize(workspaceFontBody).FontWeight(600).LineHeight(1.4).SingleLine().MinWidth(0)
@@ -928,15 +915,17 @@ func connectionSourceRow(c *ui.Context, key, title, description, icon, trailing 
 				ui.Text(c, description).FontSize(workspaceFontCaption).LineHeight(1.35).TextColor(t.TextMuted).SingleLine().TruncateMiddle().MinWidth(0)
 			}
 		})
-		ui.Icon(c, workspaceIcon(trailing)).Size(workspaceIconSmall, workspaceIconSmall).Shrink(0).TextColor(t.TextMuted)
+		if b.Hovered() || b.FocusVisible() {
+			ui.Icon(c, workspaceIcon(trailing)).Size(workspaceIconSmall, workspaceIconSmall).Shrink(0).TextColor(t.TextMuted)
+		}
 	})
 	return b
 }
 
 func connectionTextField(c *ui.Context, key, title string, value *string, disabled bool) ui.Element {
 	var input ui.Element
-	ui.Column(c.Key(key + "-field")).FillWidth().Gap(8).Children(func() {
-		ui.Text(c, title).FontSize(workspaceFontBody).FontWeight(600).LineHeight(1.5)
+	ui.Column(c.Key(key + "-field")).FillWidth().Gap(6).Children(func() {
+		settingsFieldLabel(c, title)
 		input = workspaceControlInput(c, key, value).Label("Edit " + title).FillWidth().Disabled(disabled)
 	})
 	return input
@@ -976,7 +965,7 @@ func (p *NativePage) backConnectionForm() {
 	if v.saving || v.loading {
 		return
 	}
-	v.revealAPIKey = false
+	v.hideConnectionKeys()
 	if v.draft.ID != "" {
 		p.cancelConnectionDraft()
 	} else {
@@ -985,267 +974,6 @@ func (p *NativePage) backConnectionForm() {
 	}
 }
 
-func (p *NativePage) buildConnectionForm(c *ui.Context) {
-	v := &p.connections
-	busy := v.saving || v.loading
-	custom := v.source == "Custom" || v.source == "Local"
-	title, subtitle, back := "添加连接", v.source, "返回选择来源"
-	help := ""
-	switch v.source {
-	case "Custom":
-		subtitle = "自定义连接"
-	case "Local":
-		subtitle = "本地 HTTP 服务"
-	default:
-		if endpoint, err := url.Parse(v.draft.Endpoint); err == nil && endpoint.Host != "" {
-			subtitle += " · " + endpoint.Host
-		}
-	}
-	if v.draft.ID != "" {
-		title, back = "编辑连接", "返回模型与连接"
-		subtitle = v.connectionDisplayName(v.draft.ID, v.draft.Name) + " · " + connectionProtocolLabel(v.draft.Protocol)
-	}
-	props := kit.DialogProps{Label: "Connection form dialog", BodyLabel: "Connection form details", BodyKey: "form-" + v.source}
-	props.Header = func() {
-		ui.Row(c.Key("connection-form-header")).Label("Connection form header").MarginX(-theme.Space2).Shrink(0).AlignItems(ui.Center).Gap(theme.Space2).Children(func() {
-			kit.IconButton(c, icon.ChevronLeft, "Back from connection form", kit.IconButtonProps{Key: "connection-form-back", Tooltip: back, Disabled: busy, OnClick: p.backConnectionForm}).Shrink(0)
-			ui.Column(c).Grow(1).MinWidth(0).Gap(theme.Space1).Children(func() {
-				ui.Row(c.Key("title")).Gap(theme.Space1).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, title).Role(ui.RoleHeading).Level(1).FontSize(workspaceFontHeading).FontWeight(theme.FontWeightStrong).LineHeight(theme.LineNormal).SingleLine().MinWidth(0)
-					kit.Help(c, title, help)
-				})
-				byline := ui.Text(c, subtitle).FontSize(workspaceFontCaption).LineHeight(theme.LineNormal).TextColor(c.Theme().TextMuted).SingleLine()
-				kit.Tooltip(c, byline, subtitle)
-			})
-			if v.creationRequest != "" && v.creationAttempt != nil {
-				connectionButton(c, "connection-form-recover", "恢复保存结果", "refresh-cw", busy || v.requestBusy).AlignSelf(ui.Center).Label("Recover connection creation").OnClick(p.recoverConnectionCreation)
-			}
-			if v.draft.ID != "" {
-				connectionButton(c, "connection-form-reload", "重新载入", "refresh-cw", busy).AlignSelf(ui.Center).Label("Reload connection draft").OnClick(p.reloadConnections)
-			}
-			kit.IconButton(c, icon.Close, "Close connection draft", kit.IconButtonProps{Key: "connection-form-close", Tooltip: "关闭", Disabled: busy, OnClick: p.cancelConnectionDraft}).Shrink(0)
-		})
-	}
-	props.Footer = func() { p.buildConnectionFormActions(c, busy) }
-	buildConnectionWorkflowDialog(c, props, busy, p.cancelConnectionDraft, func() { p.buildConnectionFormFields(c, busy, custom) })
-}
-
-func (p *NativePage) buildConnectionFormFields(c *ui.Context, busy, custom bool) {
-	v := &p.connections
-	if !custom {
-		glyph := "chevron-right"
-		if v.details {
-			glyph = "chevron-down"
-		}
-		connectionButton(c, "connection-details", "连接设置", glyph, busy).Label("Connection details").Expanded(v.details).OnClick(func() { v.details = !v.details })
-	}
-	if custom || v.details {
-		if custom {
-			p.buildConnectionIdentity(c, busy)
-		} else {
-			connectionTextField(c, "connection-name", "连接名称", &v.draft.Name, busy).Ref(&v.focus).OnChange(p.resetConnectionProbe)
-		}
-		ui.Column(c).FillWidth().Gap(8).Children(func() {
-			ui.Text(c, "默认 API 协议").FontSize(workspaceFontBody).FontWeight(600).LineHeight(1.5).
-				Tooltip("此连接下模型的默认接口协议；可在单个模型的设置中按需覆盖。")
-			label := connectionProtocolLabel(v.draft.Protocol)
-			labels := make([]string, len(connectionProtocols))
-			for i, protocol := range connectionProtocols {
-				labels[i] = protocol.label
-			}
-			workspaceControlSelect(c, "connection-protocol", &label, labels).Label("Connection protocol").FillWidth().Disabled(busy).OnChange(func() {
-				for _, protocol := range connectionProtocols {
-					if protocol.label == label {
-						v.draft.Protocol = protocol.id
-						p.resetConnectionProbe()
-					}
-				}
-			})
-		})
-		ui.Column(c.Key("connection-endpoint-field")).FillWidth().Gap(8).Children(func() {
-			ui.Text(c, "服务地址（Base URL 或完整请求地址）").FontSize(workspaceFontBody).FontWeight(600).LineHeight(1.5).
-				Tooltip("填 Base URL（如 https://openrouter.ai/api/v1）时按模型协议自动派生端点；也兼容直接填写完整请求地址。")
-			workspaceControlInput(c, "connection-endpoint", &v.draft.Endpoint).Label("Edit 完整请求地址").FillWidth().Disabled(busy).
-				Placeholder(connectionEndpointPlaceholder(v.draft.Protocol)).OnChange(func() {
-				p.followConnectionCatalog()
-				p.resetConnectionProbe()
-			})
-		})
-	}
-	if v.connectionNoAuth() {
-		p.buildConnectionNoAuth(c)
-	} else {
-		p.buildConnectionKeys(c, busy, custom)
-	}
-	if v.showOpenRouterOptions() {
-		p.buildOpenRouterOptions(c, busy)
-	}
-	ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-		glyph := "chevron-right"
-		if v.advanced {
-			glyph = "chevron-down"
-		}
-		connectionButton(c, "connection-advanced", "高级设置", glyph, busy).Label("Advanced connection headers").Expanded(v.advanced).OnClick(func() { v.advanced = !v.advanced })
-	})
-	if v.advanced {
-		connectionTextField(c, "connection-catalog-url", "模型目录地址（可选，同源）", &v.draft.CatalogURL, busy).OnChange(func() {
-			v.autoCatalog = "" // Typed by the user: never re-derived unless cleared.
-			p.resetConnectionProbe()
-		})
-		if !v.showOpenRouterOptions() && (v.draft.Protocol == "openai_chat" || v.draft.Protocol == "openai_responses") {
-			p.buildOpenRouterOptions(c, busy)
-		}
-		p.buildConnectionHeaders(c, busy)
-	}
-	p.buildConnectionTestBlock(c, busy)
-	ui.Column(c).FillWidth().Gap(8).Children(func() {
-		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "模型（可选）").FontSize(workspaceFontSubtitle).FontWeight(600).LineHeight(1.5)
-			if len(v.draft.Models) > 0 {
-				ui.Text(c, fmt.Sprintf("已选 %d", len(v.draft.Models))).TextColor(c.Theme().TextMuted).FontSize(workspaceFontCaption).LineHeight(1.5)
-			}
-			ui.Box(c).Grow(1)
-			if !(v.catalogState == "idle" && !v.testHas) {
-				fetchBusy := v.requestBusy && v.catalogState == "loading"
-				p.workspaceControlAction(c, "connection-catalog-fetch", v.catalogActionLabel(), "refresh-cw", "secondary", fetchBusy, func() { p.runConnectionProbe(false) }, busy || v.requestBusy && !fetchBusy).
-					Label("Fetch connection models")
-			}
-		})
-		p.buildConnectionCatalog(c, busy)
-		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-			workspaceControlInput(c, "connection-model-id", &v.modelID).Label("Edit 模型 ID").Placeholder("输入模型 ID").Grow(1).MinWidth(0).Disabled(busy).OnTextKey(func(k ui.TextKey) bool {
-				if k.Mods != 0 || k.Key != ui.KeyEnter {
-					return false
-				}
-				v.modelID = k.Text()
-				p.addConnectionModel()
-				k.SetText(v.modelID)
-				return true
-			})
-			workspaceControlInput(c, "connection-model-name", &v.modelName).Label("Edit 显示名称").Placeholder("显示名称（可选）").Grow(1).MinWidth(0).Disabled(busy).OnTextKey(func(k ui.TextKey) bool {
-				if k.Mods != 0 || k.Key != ui.KeyEnter {
-					return false
-				}
-				v.modelName = k.Text()
-				p.addConnectionModel()
-				k.SetText(v.modelName)
-				return true
-			})
-			trimmedID := strings.TrimSpace(v.modelID)
-			canAdd := trimmedID != ""
-			for _, model := range v.draft.Models {
-				if model.ID == trimmedID {
-					canAdd = false
-				}
-			}
-			workspaceControlButton(c, "connection-model-add", "添加", "secondary", busy || !canAdd).Label("Add model to connection draft").OnClick(p.addConnectionModel)
-		})
-		for i := range v.draft.Models {
-			model := &v.draft.Models[i]
-			ui.Row(c.Key(model.ID)).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-				workspaceControlCheckbox(c, "enabled", &model.Enabled, model.ID).Label("Enable model " + model.ID).Disabled(busy).Grow(1).MinWidth(0)
-				workspaceControlCheckbox(c, "images", &model.ImageCapable, "声明图像输入").Label("Image input declaration " + model.ID).Disabled(busy)
-				p.buildConnectionContextWindow(c, model, busy)
-				workspaceIconAction(c, "remove-model", "Remove model "+model.ID, "trash-2").Disabled(busy).OnClick(func() { v.draft.Models = append(v.draft.Models[:i], v.draft.Models[i+1:]...) })
-			})
-		}
-	})
-}
-
-func (p *NativePage) buildConnectionFormActions(c *ui.Context, busy bool) {
-	v := &p.connections
-	ui.Column(c.Key("connection-form-actions")).FillWidth().Shrink(0).Gap(theme.Space2).Children(func() {
-		p.buildConnectionStatus(c)
-		if entry, ok := p.editingConnection(); ok && v.draft.ID != "" && v.deleteReview {
-			ui.Row(c).FillWidth().Gap(theme.Space2).AlignItems(ui.Center).Shrink(0).Children(func() {
-				ui.Text(c, "删除连接将移除其模型和凭据，之后无法再选择；现有会话记录保留。").TextColor(c.Theme().Danger).Grow(1).MinWidth(0).Wrap()
-				workspaceControlButton(c, "connection-delete-cancel", "取消删除", "secondary", busy).Label("Cancel delete connection").OnClick(func() { v.deleteReview = false })
-				workspaceControlButton(c, "connection-delete-confirm", "确认删除", "danger", busy).Label("Confirm delete connection").OnClick(func() { p.deleteConnection(entry) })
-			})
-		}
-		kit.Divider(c, false)
-		ui.Row(c.Key("action-row")).Label("Connection form footer").FillWidth().Height(theme.ControlHeight).Shrink(0).Gap(theme.Space2).AlignItems(ui.Center).Children(func() {
-			if entry, ok := p.editingConnection(); ok && v.draft.ID != "" {
-				workspaceControlIconButton(c, "connection-form-delete", "删除连接", "trash-2", "danger", v.connectionWriteBlocked()).Label("Delete connection").
-					OnClick(func() { v.deleteReview, v.deleteID, v.deleteRevision = true, entry.ID, entry.Revision })
-			}
-			workspaceControlCheckbox(c, "connection-enabled", &v.draft.Enabled, "启用此连接").Label("Enable connection draft").Disabled(busy)
-			ui.Box(c).Grow(1)
-			workspaceControlButton(c, "connection-cancel", "取消", "secondary", busy).Label("Cancel connection draft").OnClick(p.cancelConnectionDraft)
-			saveLabel := "保存连接"
-			if v.draft.ID != "" {
-				saveLabel = "保存修改"
-			}
-			p.workspaceControlAction(c, "connection-save", saveLabel, "", "primary", v.saving, p.saveConnectionDraft, v.loading || v.readFailed || v.requestBusy || v.draftMissing || v.draftStale).
-				Label("Save connection")
-		})
-	})
-}
-
-var connectionAuthChoices = []struct{ id, label string }{{"api_key", "API Key"}, {"none", "无需认证"}}
-
-// buildConnectionIdentity is the 连接名称 | 认证方式 row of the custom, local
-// and edit forms (designs 26/45). 无需认证 maps to Auth "none"; API Key keeps
-// the existing rule that an empty key still saves without authentication.
-func (p *NativePage) buildConnectionIdentity(c *ui.Context, busy bool) {
-	v := &p.connections
-	ui.Row(c.Key("connection-identity")).FillWidth().Gap(16).AlignItems(ui.Start).Children(func() {
-		ui.Column(c.Key("name")).Basis(0).Grow(1).MinWidth(0).Children(func() {
-			connectionTextField(c, "connection-name", "连接名称", &v.draft.Name, busy).Ref(&v.focus).OnChange(p.resetConnectionProbe)
-		})
-		ui.Column(c.Key("auth")).Basis(0).Grow(1).MinWidth(0).Gap(8).Children(func() {
-			ui.Text(c, "认证方式").FontSize(workspaceFontBody).FontWeight(600).LineHeight(1.5)
-			label, labels := connectionAuthChoices[0].label, make([]string, len(connectionAuthChoices))
-			for i, choice := range connectionAuthChoices {
-				labels[i] = choice.label
-				if v.connectionNoAuth() == (choice.id == "none") {
-					label = choice.label
-				}
-			}
-			selector := workspaceControlSelect(c, "connection-auth", &label, labels).Label("Connection auth").FillWidth().Disabled(busy).OnChange(func() {
-				for _, choice := range connectionAuthChoices {
-					if choice.label == label && v.draft.Auth != choice.id {
-						v.draft.Auth, v.revealAPIKey = choice.id, false
-						p.resetConnectionProbe()
-					}
-				}
-			})
-			kit.Tooltip(c, selector, "选择无需认证时，请求不会附带 API Key。")
-		})
-	})
-}
-
-// buildConnectionNoAuth replaces the key block under 无需认证 and says what
-// saving does to the keys an edited connection already has.
-func (p *NativePage) buildConnectionNoAuth(c *ui.Context) {
-	if entry, ok := p.editingConnection(); ok && p.connections.draft.ID != "" && entry.HasAPIKey {
-		ui.Text(c, fmt.Sprintf("保存后会移除此连接已保存的 %d 个密钥。", max(len(entry.KeyHints), 1))).Role(ui.RoleStatus).
-			FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(c.Theme().Warning).Wrap()
-	}
-}
-
-func (p *NativePage) buildConnectionHeaders(c *ui.Context, busy bool) {
-	v := &p.connections
-	if entry, ok := p.editingConnection(); ok && len(entry.HeaderNames) > 0 {
-		ui.Text(c, "已保存："+strings.Join(entry.HeaderNames, ", ")).TextColor(c.Theme().TextMuted).FontSize(workspaceFontCaption)
-	}
-	workspaceControlCheckbox(c, "connection-replace-headers", &v.draft.ReplaceHeaders, "替换请求头").Label("Replace saved headers").Disabled(busy).OnChange(p.resetConnectionProbe)
-	if !v.draft.ReplaceHeaders {
-		return
-	}
-	for i := range v.headers {
-		header := &v.headers[i]
-		ui.Row(c.Key(i)).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-			workspaceControlInput(c, "name", &header.name).Label(fmt.Sprintf("Header name %d", i+1)).Placeholder("名称").Grow(1).MinWidth(0).Disabled(busy).OnChange(p.resetConnectionProbe)
-			workspaceControlInput(c, "value", &header.value).Label(fmt.Sprintf("Header value %d", i+1)).Placeholder("值").Password().Grow(1).MinWidth(0).Disabled(busy).OnChange(p.resetConnectionProbe)
-			workspaceIconAction(c, "remove", fmt.Sprintf("Remove header %d", i+1), "trash-2").Disabled(busy).OnClick(func() { v.headers = append(v.headers[:i], v.headers[i+1:]...); p.resetConnectionProbe() })
-		})
-	}
-	connectionButton(c, "connection-header-add", "添加请求头", "plus", busy).Label("Add header").OnClick(func() { v.headers = append(v.headers, connectionHeaderDraft{}); p.resetConnectionProbe() })
-}
-
-// resetConnectionProbe invalidates evidence as soon as a source or credential draft changes.
-// An old operation retains ownership until its actual service call has returned.
 // followConnectionCatalog keeps a form-filled catalog URL on the endpoint's
 // origin. The field sits under 高级设置, so a preset's catalog that silently
 // stayed on another host after the endpoint changed could not be found.
@@ -1268,21 +996,26 @@ func connectionSameOrigin(a, b string) bool {
 	return errX == nil && errY == nil && x.Host != "" && x.Scheme == y.Scheme && strings.EqualFold(x.Host, y.Host)
 }
 
+// A stale request keeps ownership until the service call returns. Invalidating
+// its ID prevents the old response from modifying a changed or closed draft.
 func (p *NativePage) resetConnectionProbe() {
 	v := &p.connections
 	v.requestID++
 	if v.requestCancel != nil {
 		v.requestCancel()
 	}
+	v.checkRetry = false
 	v.catalogState, v.testState, v.catalogProblem, v.testProblem = "idle", "idle", "", ""
 	v.testResult, v.testHas = hub.ConnectionTest{}, false
 	v.catalogModels, v.catalogQuery, v.catalogPage = nil, "", 0
 }
+
 func (p *NativePage) cancelConnectionProbe() {
 	if p.connections.requestCancel != nil {
 		p.connections.requestCancel()
 	}
 }
+
 func (p *NativePage) runConnectionProbe(test bool) {
 	v := &p.connections
 	if p.api().Connections() == nil || v.requestBusy || v.saving || v.loading {
@@ -1297,13 +1030,11 @@ func (p *NativePage) runConnectionProbe(test bool) {
 	id := v.requestID
 	v.requestCancel, v.requestBusy = cancel, true
 	if test {
+		v.checkRetry = p.connectionHasTestRecord() || v.testProblem != ""
 		v.testState, v.testProblem = "loading", ""
-		v.catalogAction = v.catalogActionLabel()
-		v.catalogState, v.catalogProblem = "loading", ""
-	} else {
-		v.catalogAction = v.catalogActionLabel()
-		v.catalogState, v.catalogProblem = "loading", ""
 	}
+	v.catalogAction = v.catalogActionLabel()
+	v.catalogState, v.catalogProblem = "loading", ""
 	go func() {
 		var result product.ConnectionCatalog
 		var tested product.ConnectionTest
@@ -1337,7 +1068,11 @@ func (p *NativePage) runConnectionProbe(test bool) {
 				// Per-key results are kept even when every key failed.
 				v.testResult, v.testHas = tested, len(tested.Keys) > 0
 				if err == nil {
+					v.catalogQuery = ""
 					v.catalogModels, v.catalogPage, v.catalogGroup = tested.Catalog, 0, ""
+					if len(tested.Catalog) > 0 && v.screen == "" {
+						p.connectionScreen("catalog")
+					}
 					v.catalogState, v.catalogProblem = "ready", ""
 					if len(tested.Catalog) == 0 {
 						v.catalogState = "empty"
@@ -1369,8 +1104,9 @@ func (v *modelConnectionsPane) catalogActionLabel() string {
 	case "error":
 		return "重试"
 	}
-	return "获取模型列表"
+	return "刷新"
 }
+
 func connectionProbeError(err error) string {
 	switch {
 	case errors.Is(err, product.ErrConnectionCatalogUnavailable):
@@ -1383,18 +1119,12 @@ func connectionProbeError(err error) string {
 		return err.Error()
 	}
 }
-func (p *NativePage) buildConnectionProbe(c *ui.Context, busy bool) {
-	v := &p.connections
-	testing := v.requestBusy && v.testState == "loading"
-	label := "检查模型列表"
-	if p.connectionHasTestRecord() {
-		label = "重新检查"
-	}
-	p.workspaceControlAction(c, "connection-test", label, "", "secondary", testing, func() { p.runConnectionProbe(true) }, busy || v.requestBusy && !testing).Label("Check connection model list").
-		Tooltip("向服务商请求模型列表。配置了多个密钥时逐个检查。")
-	if v.requestBusy {
-		workspaceControlButton(c, "connection-request-cancel", "取消请求", "ghost").Label("Cancel connection request").OnClick(p.cancelConnectionProbe)
-	}
+
+func (v *modelConnectionsPane) removeDraftModel(i int) {
+	id := v.draft.Models[i].ID
+	delete(v.contextWindows, id)
+	delete(v.catalogAdded, id)
+	v.draft.Models = slices.Delete(v.draft.Models, i, i+1)
 }
 
 func (p *NativePage) buildConnectionCatalog(c *ui.Context, busy bool) {
@@ -1412,7 +1142,6 @@ func (p *NativePage) buildConnectionCatalog(c *ui.Context, busy bool) {
 	case "error":
 		kit.Text(c, "未能获取模型列表："+v.catalogProblem, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneDanger, Key: "catalog-error"}).Role(ui.RoleStatus)
 	case "ready":
-		workspaceControlInput(c, "connection-catalog-search", &v.catalogQuery).Label("Search fetched models").Placeholder("搜索模型…").FillWidth().OnChange(func() { v.catalogPage = 0 })
 		catalogInputs := make([]modelmenu.Input, 0, len(v.catalogModels))
 		for _, model := range v.catalogModels {
 			catalogInputs = append(catalogInputs, modelmenu.Input{ID: model.ID, Name: model.Name})
@@ -1436,40 +1165,75 @@ func (p *NativePage) buildConnectionCatalog(c *ui.Context, busy bool) {
 			v.catalogGroup = next
 			v.catalogPage = 0
 		})
+		query := strings.ToLower(strings.TrimSpace(v.catalogQuery))
 		matches := make([]hub.ConnectionModel, 0, len(v.catalogModels))
 		for _, model := range v.catalogModels {
 			if v.catalogGroup != "" && catalogGroups.Active() && catalogGroups.LabelFor(model.ID, model.Name) != v.catalogGroup {
 				continue
 			}
-			if strings.Contains(strings.ToLower(model.ID+" "+model.Name), strings.ToLower(v.catalogQuery)) {
+			if strings.Contains(strings.ToLower(model.ID+" "+model.Name), query) {
 				matches = append(matches, model)
 			}
 		}
-		pages := max(1, (len(matches)+7)/8)
+		pages := max(1, (len(matches)+5)/6)
 		v.catalogPage = min(v.catalogPage, pages-1)
 		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, fmt.Sprintf("目录 %d 个 · 筛选 %d 个 · 已加入 %d 个", len(v.catalogModels), len(matches), len(v.draft.Models))).Grow(1).FontSize(workspaceFontCaption)
-			workspaceControlButton(c, "connection-catalog-previous", "上一页", "ghost", v.catalogPage == 0).Label("Previous model catalog page").OnClick(func() { v.catalogPage-- })
-			ui.Text(c, fmt.Sprintf("%d / %d", v.catalogPage+1, pages)).FontSize(workspaceFontCaption)
-			workspaceControlButton(c, "connection-catalog-next", "下一页", "ghost", v.catalogPage+1 >= pages).Label("Next model catalog page").OnClick(func() { v.catalogPage++ })
-		})
-		for _, model := range matches[v.catalogPage*8 : min(len(matches), (v.catalogPage+1)*8)] {
-			included := false
-			for _, selected := range v.draft.Models {
-				included = included || selected.ID == model.ID
+			ui.Text(c, fmt.Sprintf("%d 个模型", len(matches))).Grow(1).FontSize(12).TextColor(c.Theme().TextMuted)
+			if len(v.draft.Models) >= 128 {
+				ui.Text(c, "已达 128 个模型上限").Role(ui.RoleStatus).FontSize(12).TextColor(c.Theme().Warning)
 			}
+			if pages > 1 {
+				workspaceIconAction(c, "prev", "Previous model catalog page", "chevron-left").Tooltip("上一页").Disabled(v.catalogPage == 0).OnClick(func() { v.catalogPage-- })
+				ui.Text(c, fmt.Sprintf("%d / %d", v.catalogPage+1, pages)).FontSize(12).TextColor(c.Theme().TextMuted)
+				workspaceIconAction(c, "next", "Next model catalog page", "chevron-right").Tooltip("下一页").Disabled(v.catalogPage+1 >= pages).OnClick(func() { v.catalogPage++ })
+			}
+		})
+		for _, model := range matches[v.catalogPage*6 : min(len(matches), (v.catalogPage+1)*6)] {
+			selected := slices.IndexFunc(v.draft.Models, func(m hub.ConnectionModel) bool { return m.ID == model.ID })
+			included := selected >= 0
 			t := c.Theme()
-			row := ui.Row(c.Key("candidate-"+model.ID)).FillWidth().Padding(6, 8).Gap(8).Radius(8).AlignItems(ui.Center)
-			if row.Hovered() {
+			row := ui.ButtonBase(c.Key("candidate-"+model.ID)).Label("Add catalog model "+model.ID).FillWidth().MinHeight(50).Padding(7, 12).Gap(12).Radius(10).AlignItems(ui.Center).Justify(ui.Start)
+			locked := included && !v.catalogAdded[model.ID]
+			row.Disabled(busy || locked || (!included && len(v.draft.Models) >= 128)).OnClick(func() {
+				if included {
+					if !locked {
+						v.removeDraftModel(selected)
+					}
+					return
+				}
+				if len(v.draft.Models) < 128 {
+					if v.catalogAdded == nil {
+						v.catalogAdded = make(map[string]bool)
+					}
+					v.catalogAdded[model.ID] = true
+					model.Enabled = true
+					v.draft.Models = append(v.draft.Models, model)
+				}
+			})
+			if included {
+				row.Background(workspacePalette(c).selection)
+				if locked {
+					row.Label("Added catalog model " + model.ID).Tooltip("已添加，可在已选模型中管理")
+				} else {
+					row.Label("Remove catalog model " + model.ID).Tooltip("移除 " + model.ID)
+				}
+			} else if row.Hovered() {
 				row.Background(workspacePalette(c).subtle)
 			}
 			row.Children(func() {
+				brand := strings.Split(model.ID, "/")[0]
+				if brand == "anthropic" {
+					brand = "claude"
+				} else if brand == "google" {
+					brand = "gemini"
+				}
+				ui.Icon(c, workspaceIcon(workspaceBrandIconName(brand, "cpu"))).Size(18, 18).Shrink(0).TextColor(t.Text)
 				ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
 					display := model.ID
 					if model.Name != "" {
 						display = model.Name
 					}
-					ui.Text(c, display).FontSize(workspaceFontBody).FontWeight(500).LineHeight(1.4).SingleLine().TruncateMiddle().MinWidth(0)
+					ui.Text(c, display).TextColor(t.Text).Tooltip(model.ID).FontSize(workspaceFontBody).FontWeight(500).LineHeight(1.4).SingleLine().TruncateMiddle().MinWidth(0)
 					var meta []string
 					if model.Name != "" && model.Name != model.ID {
 						meta = append(meta, model.ID)
@@ -1487,22 +1251,11 @@ func (p *NativePage) buildConnectionCatalog(c *ui.Context, busy bool) {
 						ui.Text(c, strings.Join(meta, " · ")).FontSize(workspaceFontCaption).LineHeight(1.35).TextColor(t.TextMuted).SingleLine().TruncateMiddle().MinWidth(0)
 					}
 				})
-				label := "加入"
+				mark, tint := "plus", t.TextMuted
 				if included {
-					label = "已加入"
+					mark, tint = "check", t.Accent
 				}
-				workspaceControlButton(c, "add", label, "secondary", busy || included || len(v.draft.Models) >= 128).Label("Add catalog model " + model.ID).OnClick(func() {
-					// Fetching never selects or enables a candidate. Explicitly adding
-					// one starts it enabled, like a new connection (G1-03); models
-					// already in the draft, saved or manual, keep their values.
-					for _, selected := range v.draft.Models {
-						if selected.ID == model.ID {
-							return
-						}
-					}
-					model.Enabled = true
-					v.draft.Models = append(v.draft.Models, model)
-				})
+				ui.Icon(c, workspaceIcon(mark)).Size(17, 17).Shrink(0).TextColor(tint)
 			})
 		}
 		if len(matches) == 0 {

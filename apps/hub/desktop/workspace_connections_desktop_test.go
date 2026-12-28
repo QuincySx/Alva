@@ -164,16 +164,19 @@ func TestNativeConnectionsExplicitSaveRoutesAndSecretRedaction(t *testing.T) {
 		t.Fatal("preset expanded by default, duplicated catalog fetch, or leaked old local label")
 	}
 	connectionType(t, tester, "Edit API Key", "dummy-key-never-a-real-credential")
+	connectionClick(t, tester, "Manage draft models")
 	connectionType(t, tester, "Edit 模型 ID", "exact/model-ID")
 	tester.Key(0, ui.KeyEnter)
 	if len(p.connections.draft.Models) != 1 || p.connections.modelID != "" {
 		t.Fatal("Enter did not add exactly one draft model")
 	}
+	connectionClick(t, tester, "Manage draft models")
 	connectionType(t, tester, "Edit 模型 ID", "exact/model-ID")
 	connectionClick(t, tester, "Add model to connection draft")
 	if len(p.connections.draft.Models) != 1 {
 		t.Fatal("duplicate model added")
 	}
+	connectionClick(t, tester, "Back from connection form")
 	if !p.connections.draft.Enabled {
 		t.Fatal("a new connection did not start enabled")
 	}
@@ -209,6 +212,7 @@ func TestNativeConnectionsExplicitSaveRoutesAndSecretRedaction(t *testing.T) {
 	if p.connections.draft.ID != id || p.connections.draft.APIKey != "" {
 		t.Fatal("edit lost identity or read a saved secret into its draft")
 	}
+	connectionClick(t, tester, "Connection details")
 	connectionClick(t, tester, "Advanced connection headers")
 	connectionClick(t, tester, "Replace saved headers")
 	connectionClick(t, tester, "Add header")
@@ -217,6 +221,7 @@ func TestNativeConnectionsExplicitSaveRoutesAndSecretRedaction(t *testing.T) {
 	if tester.HasText("dummy-header-secret") {
 		t.Fatal("header editor exposed secret text")
 	}
+	connectionClick(t, tester, "Finish connection options")
 	connectionClick(t, tester, "Save connection")
 	settleConnections(t, p, tester)
 	entry := s.Connections.Snapshot()[0]
@@ -265,6 +270,7 @@ func TestNativeConnectionsSaveWithoutAPIKey(t *testing.T) {
 	if tester.HasText("认证方式") {
 		t.Fatal("the form still asks for an authentication mode")
 	}
+	connectionClick(t, tester, "Manage draft models")
 	connectionType(t, tester, "Edit 模型 ID", "exact/model-ID")
 	connectionClick(t, tester, "Add model to connection draft")
 	connectionClick(t, tester, "Save connection")
@@ -488,8 +494,9 @@ func startLocalCatalogForm(t *testing.T, p *NativePage, tester *ui.Tester, addre
 	connectionClick(t, tester, "添加连接")
 	connectionClick(t, tester, "Add Local connection")
 	connectionType(t, tester, "Edit 完整请求地址", address+"/chat/completions")
-	connectionClick(t, tester, "Advanced connection headers")
+	connectionClick(t, tester, "Connection details")
 	connectionType(t, tester, "Edit 模型目录地址（可选，同源）", address+"/models")
+	connectionClick(t, tester, "Finish connection options")
 }
 func TestNativeConnectionCatalogRealClickSixStatesAndManualMerge(t *testing.T) {
 	var calls atomic.Int32
@@ -525,8 +532,10 @@ func TestNativeConnectionCatalogRealClickSixStatesAndManualMerge(t *testing.T) {
 	if p.connections.catalogState != "idle" || calls.Load() != 0 || store.writes.Load() != 0 {
 		t.Fatal("cold form performed network/storage or lacked Idle")
 	}
+	connectionClick(t, tester, "Manage draft models")
 	connectionType(t, tester, "Edit 模型 ID", "manual-ID")
 	tester.Key(0, ui.KeyEnter)
+	connectionClick(t, tester, "Back from connection form")
 	connectionClick(t, tester, "Check connection model list")
 	settleConnectionProbe(t, p, tester)
 	if p.connections.catalogState != "ready" || len(p.connections.catalogModels) != 11 || len(p.connections.draft.Models) != 1 {
@@ -558,6 +567,7 @@ func TestNativeConnectionCatalogRealClickSixStatesAndManualMerge(t *testing.T) {
 		}
 	}
 	// The user can still untick it before saving; the choice is kept.
+	connectionClick(t, tester, "Manage draft models")
 	connectionClick(t, tester, "Enable model candidate-ID")
 	if p.connections.draft.Models[1].Enabled {
 		t.Fatal("unticking the added model did not stick")
@@ -573,16 +583,20 @@ func TestNativeConnectionCatalogRealClickSixStatesAndManualMerge(t *testing.T) {
 		tester.SetSize(960, 680)
 		tester.Frame()
 	}
+	connectionClick(t, tester, "Back from connection form")
 	connectionType(t, tester, "Search fetched models", "manual")
-	connectionClick(t, tester, "Add catalog model manual-ID")
+	connectionClick(t, tester, "Added catalog model manual-ID")
 	if len(p.connections.draft.Models) != 2 || !p.connections.draft.Models[0].Enabled {
 		t.Fatal("catalog selection duplicated or changed manual model")
 	}
+	connectionClick(t, tester, "Back from connection form")
 	connectionClick(t, tester, "Check connection model list")
 	settleConnectionProbe(t, p, tester)
+	connectionClick(t, tester, "Back from connection form")
 	if p.connections.testState != "ready" || !tester.HasText("已收到模型列表（11 个模型）") {
 		t.Fatal("test result misstated validation scope")
 	}
+	connectionClick(t, tester, "Choose connection models")
 	for _, tc := range []struct {
 		mode  int32
 		state string
@@ -629,11 +643,13 @@ func TestNativeConnectionCatalogLoadingCancelSourceEditLateAndClose(t *testing.T
 	if !p.connections.requestBusy || p.connections.catalogState != "loading" {
 		t.Fatal("actual Loading missing")
 	}
+	connectionClick(t, tester, "Manage draft models")
 	connectionType(t, tester, "Edit 模型 ID", "typed-while-loading")
 	tester.Key(0, ui.KeyEnter)
 	if len(p.connections.draft.Models) != 1 {
 		t.Fatal("loading blocked manual entry")
 	}
+	connectionClick(t, tester, "Back from connection form")
 	connectionType(t, tester, "Edit 完整请求地址", server.URL+"/new-source")
 	settleConnectionProbe(t, p, tester)
 	if p.connections.catalogState != "idle" || len(p.connections.catalogModels) != 0 || p.connections.draft.Endpoint != server.URL+"/new-source" || len(p.connections.draft.Models) != 1 {
@@ -687,7 +703,11 @@ func TestNativeConnectionCatalogRetryKeepsItsActionWhileRequestIsInFlight(t *tes
 	entered, release := make(chan struct{}, 2), make(chan struct{})
 	var calls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if calls.Add(1) == 1 {
+		switch calls.Add(1) {
+		case 1:
+			fmt.Fprint(w, `{"data":[{"id":"initial-model"}]}`)
+			return
+		case 2:
 			http.Error(w, "temporary fixture failure", http.StatusServiceUnavailable)
 			return
 		}
@@ -705,6 +725,8 @@ func TestNativeConnectionCatalogRetryKeepsItsActionWhileRequestIsInFlight(t *tes
 	tester := openConnectionTestPage(t, p, 960, 680)
 	startLocalCatalogForm(t, p, tester, server.URL)
 	connectionClick(t, tester, "Check connection model list")
+	settleConnectionProbe(t, p, tester)
+	connectionClick(t, tester, "Fetch connection models")
 	settleConnectionProbe(t, p, tester)
 	if p.connections.catalogState != "error" || !tester.HasText("重试") {
 		t.Fatal("catalog fixture did not reach its retry state")
@@ -724,7 +746,7 @@ func TestNativeConnectionCatalogRetryKeepsItsActionWhileRequestIsInFlight(t *tes
 	}
 	connectionClick(t, tester, "Fetch connection models")
 	tester.Key(0, ui.KeyEnter)
-	if calls.Load() != 2 || !p.connections.requestBusy {
+	if calls.Load() != 3 || !p.connections.requestBusy {
 		t.Fatal("busy retry dispatched another request", calls.Load())
 	}
 	connectionClick(t, tester, "Cancel connection request")
@@ -779,17 +801,20 @@ func TestNativeConnectionsFoundationGeometry(t *testing.T) {
 	leading, leadingOK := tester.Find("API Key leading icon")
 	reveal, revealOK := tester.Find("API Key reveal icon")
 	fetch, fetchOK := tester.Find("Fetch connection models")
-	if !dialogOK || !footerOK || !cancelOK || !saveOK || !keyOK || dialog.W != 620 || footer.W != 570 || footer.H != 32 || key.H != 32 || cancel.H != 32 || save.H != 32 || save.X-cancel.X-cancel.W != 8 || footer.X+footer.W != save.X+save.W {
+	check, checkOK := tester.Find("Check connection model list")
+	if !dialogOK || !footerOK || !cancelOK || !saveOK || !keyOK || !checkOK || dialog.W != 536 || footer.W != 486 || footer.H != 36 || key.H != 40 || cancel.H != 28 || save.H != 36 || check.H != 36 || check.X-save.X-save.W != 8 || footer.X+footer.W != check.X+check.W {
 		t.Fatalf("Foundation dialog controls: dialog=%+v footer=%+v key=%+v cancel=%+v save=%+v", dialog, footer, key, cancel, save)
 	}
 	if fetchOK {
 		t.Fatal("duplicate Fetch connection models button shown while idle and untested")
 	}
-	if !passwordOK || !leadingOK || !revealOK || password.W != footer.W || leading.W != 14 || leading.H != 14 || reveal.W != 14 || reveal.H != 14 || leading.X-password.X != 8 || key.X-leading.X-leading.W != 8 || password.X+password.W-reveal.X-reveal.W != 8 {
+	if !passwordOK || !leadingOK || !revealOK || password.W != footer.W || leading.W != 14 || leading.H != 14 || reveal.W != 14 || reveal.H != 14 || leading.X-password.X != 12 || key.X-leading.X-leading.W != 8 || password.X+password.W-reveal.X-reveal.W != 10 {
 		t.Fatalf("Foundation Password slots alignment: control=%+v leading=%+v input=%+v reveal=%+v", password, leading, key, reveal)
 	}
-	p.connections.testHas = true
+	p.connections.catalogState = "ready"
 	tester.Frame()
+	connectionClick(t, tester, "Choose connection models")
+	footer, _ = tester.Find("Connection form footer")
 	if fetch, fetchOK = tester.Find("Fetch connection models"); fetchOK && fetch.H == 0 {
 		view, ok := tester.Find("Connection form details")
 		if !ok {
@@ -801,6 +826,7 @@ func TestNativeConnectionsFoundationGeometry(t *testing.T) {
 	if !fetchOK || fetch.X+fetch.W != footer.X+footer.W {
 		t.Fatalf("Foundation model action alignment: fetch=%+v footer=%+v", fetch, footer)
 	}
+	connectionClick(t, tester, "Back from connection form")
 	back, backOK := tester.AccessByRole(ui.RoleButton, "Back from connection form")
 	if tester.HasText("模型目录地址（可选，同源）") || !tester.HasText("api.openai.com") || !backOK || back.Description != "返回选择来源" {
 		t.Fatal("preset hierarchy expanded optional details or lost canonical source/header")
@@ -982,7 +1008,9 @@ func TestNativeConnectionsDeletedEditKeepsItsOwnDraftAndReloadExplainsAbsence(t 
 	connectionClick(t, tester, "Connection auth")
 	connectionClick(t, tester, "API Key")
 	connectionType(t, tester, "Edit API Key", "dummy-unsaved-edit")
+	connectionClick(t, tester, "Connection details")
 	connectionClick(t, tester, "Advanced connection headers")
+	connectionClick(t, tester, "Finish connection options")
 	connectionClick(t, removeUI, "Connection editing connection")
 	connectionClick(t, removeUI, "Connection access details")
 	connectionClick(t, removeUI, "Delete connection")
@@ -1056,6 +1084,7 @@ func TestNativeConnectionsLostCreationReceiptRetryRecoverAndCancel(t *testing.T)
 			tester := openConnectionTestPage(t, p, 960, 680)
 			startOpenAIConnection(t, tester)
 			connectionType(t, tester, "Edit API Key", "dummy-original-creation-key")
+			connectionClick(t, tester, "Manage draft models")
 			connectionType(t, tester, "Edit 模型 ID", "accurate-created-model")
 			tester.Key(0, ui.KeyEnter)
 			store.loseReceipt.Store(true)
@@ -1072,6 +1101,7 @@ func TestNativeConnectionsLostCreationReceiptRetryRecoverAndCancel(t *testing.T)
 					t.Fatalf("uncertain creation moved %s outside 960x680 viewport: %+v", label, bounds)
 				}
 			}
+			connectionClick(t, tester, "Back from connection form")
 			connectionClick(t, tester, "Back from connection form")
 			connectionClick(t, tester, "Add OpenAI connection")
 			if p.connections.creationRequest != request {
@@ -1114,6 +1144,7 @@ func TestNativeConnectionsPresetCatalogFollowsEditedEndpoint(t *testing.T) {
 	if got := p.connections.draft.CatalogURL; got != "https://api.deepseek.com/models" {
 		t.Fatal("preset catalog stayed on its own host after the endpoint moved", got)
 	}
+	connectionClick(t, tester, "Finish connection options")
 	connectionType(t, tester, "Edit API Key", "dummy-deepseek-key")
 	connectionClick(t, tester, "Save connection")
 	settleConnections(t, p, tester)
@@ -1122,8 +1153,9 @@ func TestNativeConnectionsPresetCatalogFollowsEditedEndpoint(t *testing.T) {
 		t.Fatal("moved preset connection did not save with a same-origin catalog", saved, p.connections.problem)
 	}
 	connectionClick(t, tester, "Edit connection")
-	connectionClick(t, tester, "Advanced connection headers")
+	connectionClick(t, tester, "Connection details")
 	connectionType(t, tester, "Edit 模型目录地址（可选，同源）", "https://api.deepseek.com/v1/models")
+	connectionClick(t, tester, "Finish connection options")
 	connectionType(t, tester, "Edit 完整请求地址", "https://api.deepseek.com/beta/chat/completions")
 	if got := p.connections.draft.CatalogURL; got != "https://api.deepseek.com/v1/models" {
 		t.Fatal("editing the endpoint replaced a catalog the user typed", got)
@@ -1142,6 +1174,7 @@ func TestNativeConnectionsRecoverCreationPreservesLaterFieldsAndSecrets(t *testi
 	request := p.connections.creationRequest
 	connectionClick(t, tester, "Connection details")
 	connectionType(t, tester, "Edit 连接名称", "later unsaved title")
+	connectionClick(t, tester, "Finish connection options")
 	connectionType(t, tester, "Edit API Key", "dummy-later-unsaved-key")
 	store.loseReceipt.Store(false)
 	connectionClick(t, tester, "Save connection")
@@ -1223,6 +1256,7 @@ func TestNativeConnectionsCreateStartsEnabledAndEditKeepsSavedFlag(t *testing.T)
 		t.Fatal("a new connection did not start enabled")
 	}
 	connectionType(t, tester, "Edit API Key", "dummy-key-g1-create")
+	connectionClick(t, tester, "Manage draft models")
 	connectionType(t, tester, "Edit 模型 ID", "picked-model")
 	tester.Key(0, ui.KeyEnter)
 	connectionClick(t, tester, "Save connection")
@@ -1269,6 +1303,7 @@ func TestNativeConnectionsZeroEnabledModelsExplainsModelSelection(t *testing.T) 
 	tester := openConnectionTestPage(t, p, 1240, 850)
 	startOpenAIConnection(t, tester)
 	connectionType(t, tester, "Edit API Key", "dummy-key-g1-zero")
+	connectionClick(t, tester, "Manage draft models")
 	connectionType(t, tester, "Edit 模型 ID", "picked-model")
 	tester.Key(0, ui.KeyEnter)
 	connectionClick(t, tester, "Enable model picked-model")

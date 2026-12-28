@@ -605,20 +605,38 @@ func (p *NativePage) rulesScopeCopy() string {
 func (p *NativePage) buildRulesSettings(c *ui.Context) {
 	p.observeRules()
 	r := &p.rules
-	ui.Row(c.Key("rules-title")).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
+	ui.Row(c.Key("rules-title")).FillWidth().PaddingEnd(12).AlignItems(ui.Center).Gap(8).Children(func() {
 		ui.Column(c).Grow(1).MinWidth(0).Children(func() { settingsPageTitle(c, "规则与 Skills", "") })
+		if r.form.open {
+			return
+		}
 		control := kit.Button(c, "添加 Skill", kit.ButtonProps{Kind: kit.Primary, Icon: icon.Plus, Key: "rules-add-skill",
-			Disabled: r.project == "" || !r.loaded || r.busy != "" || r.form.open, OnClick: p.newRulesSkill}).Label("Add skill")
+			Disabled: r.project == "" || !r.loaded || r.busy != "", OnClick: p.newRulesSkill}).Label("Add skill")
 		p.locateSetting("rules-add-skill", control)
 	})
-	ui.Scroll(c).Grow(1).FillWidth().MinHeight(0).Children(func() {
+	if r.form.open {
+		settingsEditorLayout(c, "rules-skill-form", "Skill editor", func() {
+			ui.Column(c).FillWidth().Gap(20).Children(func() {
+				ui.Row(c.Key("skill-project")).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+					kit.Icon(c, icon.Folder, kit.IconProps{Small: true, Tone: kit.ToneSecondary})
+					kit.Text(c, r.project, kit.TextProps{Tone: kit.ToneSecondary, SingleLine: true, Key: "directory"}).Grow(1).MinWidth(0).TruncateMiddle().Tooltip(r.project).Selectable()
+				})
+				p.buildRulesSkillForm(c)
+				if r.problem != "" {
+					ui.Text(c, r.problem).Role(ui.RoleStatus).FontSize(workspaceFontBody).LineHeight(1.5).TextColor(c.Theme().Danger).Wrap()
+				}
+			})
+		}, func() {
+			busy := r.busy != ""
+			kit.Button(c, "取消", kit.ButtonProps{Key: "cancel", Disabled: busy, OnClick: func() { r.form = skillFormState{} }}).Label("Cancel skill edit")
+			kit.Button(c, "保存", kit.ButtonProps{Kind: kit.Primary, Key: "save", Busy: r.busy == "save", Disabled: busy && r.busy != "save", OnClick: p.saveRulesSkill}).Label("Save skill")
+		})
+		return
+	}
+	settingsScroll(c, "rules-settings-scroll", "Project skills and rules").Children(func() {
 		ui.Column(c).FillWidth().Gap(24).Children(func() {
 			if p.buildRulesProject(c) {
-				if r.form.open {
-					p.buildRulesSkillForm(c)
-				}
 				p.buildRulesSkills(c)
-				p.buildRulesProjectRules(c)
 			}
 			p.buildRulesTask(c)
 		})
@@ -672,7 +690,11 @@ func (p *NativePage) buildRulesProject(c *ui.Context) bool {
 		if value != r.project {
 			p.chooseRulesProject(value, true)
 		}
-		ui.Text(c, "管理的目录："+filepath.Join(r.project, product.ManagedSkillDirectory)).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.TextMuted).Wrap().Selectable()
+		directory := filepath.Join(r.project, product.ManagedSkillDirectory)
+		ui.Row(c.Key("rules-skill-directory")).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, "管理的目录："+directory).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.TextMuted).Grow(1).MinWidth(0).SingleLine().TruncateMiddle().Tooltip(directory).Selectable()
+			workspaceIconAction(c, "copy-rules-directory", "Copy skill directory path", "copy").Tooltip("复制路径").OnClick(func() { c.WriteClipboard(directory) })
+		})
 		if r.projects.More {
 			ui.Text(c, fmt.Sprintf("只列出了前 %d 个项目。", rulesProjectLimit)).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.TextMuted)
 		}
@@ -688,7 +710,9 @@ func (p *NativePage) buildRulesSkills(c *ui.Context) {
 	t := c.Theme()
 	blocked := r.busy != "" || r.loading && !r.loaded
 	settingsGroup(c, "rules-skills", "Skills", "", func() {
-		kit.Input(c, &r.query, kit.InputProps{Label: "Search skills", Placeholder: "按名称搜索 Skill…", Leading: icon.Search, Key: "rules-search"})
+		if r.query != "" || len(r.view.Skills)+len(r.view.Archives) > 0 {
+			kit.Input(c, &r.query, kit.InputProps{Label: "Search skills", Placeholder: "搜索名称或说明", Leading: icon.Search, Key: "rules-search"})
+		}
 		if r.notice != "" {
 			ui.Text(c, r.notice).Role(ui.RoleStatus).FontSize(workspaceFontBody).LineHeight(1.5).TextColor(t.Success).Wrap()
 		}
@@ -784,27 +808,17 @@ func (p *NativePage) buildRulesSkillForm(c *ui.Context) {
 		if message := f.errors.For("skill"); message != "" {
 			ui.Text(c, message).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(c.Theme().Danger).Wrap()
 		}
-		ui.Row(c.Key("rules-skill-editor-actions")).FillWidth().Gap(8).Justify(ui.End).Children(func() {
-			kit.Button(c, "取消", kit.ButtonProps{Key: "cancel", Disabled: busy, OnClick: func() { r.form = skillFormState{} }}).Label("Cancel skill edit")
-			kit.Button(c, "保存", kit.ButtonProps{Kind: kit.Primary, Key: "save", Busy: r.busy == "save", Disabled: busy && r.busy != "save", OnClick: p.saveRulesSkill}).Label("Save skill")
-		})
 	})
-}
-
-// buildRulesProjectRules says where project rules are switched on: they are a
-// per-task compatibility choice, off by default.
-func (p *NativePage) buildRulesProjectRules(c *ui.Context) {
-	where := "选择这个项目里的任务后，在下方「当前任务」里开启。"
-	if workspace := p.rulesTaskWorkspace(); workspace != "" && workspace == p.rules.project {
-		where = "在下方「当前任务」里为这个任务开启。"
-	}
-	settingsGroup(c, "rules-project-rules", "项目规则", "项目里的规则文件（如 AGENTS.md、CLAUDE.md）默认不加载，只有某个任务指定了兼容配置后，才会把配置里列出的规则带进那个任务。"+where, func() {})
 }
 
 func (p *NativePage) buildRulesTask(c *ui.Context) {
 	r := &p.rules
 	t := c.Theme()
-	settingsGroup(c, "rules-task", "当前任务", "", func() {
+	title, help := "当前任务", ""
+	if r.project != "" {
+		title, help = "项目规则", "项目里的规则文件（如 AGENTS.md、CLAUDE.md）默认不加载。仅已指定兼容配置的任务会加载其中列出的规则。"
+	}
+	settingsGroup(c, "rules-task", title, help, func() {
 		if p.selected == "" {
 			ui.Row(c.Key("rules-task-none")).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, "未选择任务").FontSize(workspaceFontBody).LineHeight(1.5).TextColor(t.TextMuted).Grow(1).MinWidth(0).Wrap()
@@ -836,7 +850,10 @@ func (p *NativePage) buildRulesTask(c *ui.Context) {
 			return
 		}
 		blocked := task.busy || task.loading || p.inputBlocked()
-		ui.Text(c, p.workspaceTitle()).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.TextMuted).SingleLine()
+		ui.Row(c.Key("rules-task-title")).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
+			ui.Text(c, "当前任务").FontSize(workspaceFontBody).LineHeight(1.5).Shrink(0)
+			ui.Text(c, p.workspaceTitle()).FontSize(workspaceFontBody).LineHeight(1.5).TextColor(t.TextMuted).Grow(1).MinWidth(0).SingleLine().Tooltip(p.workspaceTitle())
+		})
 		kit.SettingRow(c, kit.SettingRowProps{Title: "在这个任务里使用项目技能", Key: "rules-task-skills"}, func() {
 			on := task.skillsEnabled
 			sw := kit.Switch(c, &on, "Toggle project skills", kit.SwitchProps{Disabled: blocked, Key: "switch"}).OnChange(func() { p.setRulesTaskSkills(on) })

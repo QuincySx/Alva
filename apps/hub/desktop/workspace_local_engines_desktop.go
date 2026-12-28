@@ -97,6 +97,7 @@ func (p *NativePage) enableLocalEngine() {
 				p.cancelConnectionDraft()
 			}
 			if err == nil {
+				p.refreshPresentation()
 				p.refreshLocalEngineModels(vendor, false)
 			}
 		})
@@ -118,6 +119,7 @@ func (p *NativePage) disableLocalEngine(vendor string, revision uint64) {
 			} else {
 				delete(v.modelDrafts, vendor)
 				delete(v.modelsRequested, vendor)
+				p.refreshPresentation()
 			}
 			p.observeConnections()
 		})
@@ -141,6 +143,9 @@ func (p *NativePage) refreshLocalEngineModels(vendor string, force bool) {
 		p.dispatch(func() {
 			if err != nil && force {
 				v.problem = hub.LocalEngineName(vendor) + " 获取模型失败：" + err.Error()
+			}
+			if err == nil {
+				p.refreshPresentation()
 			}
 			p.observeConnections()
 		})
@@ -171,6 +176,8 @@ func (p *NativePage) toggleLocalEngineModel(vendor string, revision uint64, curr
 			v.busy = false
 			if err != nil {
 				v.problem = localEngineError(err)
+			} else {
+				p.refreshPresentation()
 			}
 			p.observeConnections()
 		})
@@ -198,8 +205,11 @@ func (p *NativePage) addLocalEngineCustomModels(vendor string, revision uint64, 
 			v.busy = false
 			if err != nil {
 				v.problem = localEngineError(err)
-			} else if ptr := v.modelDrafts[vendor]; ptr != nil {
-				*ptr = ""
+			} else {
+				if ptr := v.modelDrafts[vendor]; ptr != nil {
+					*ptr = ""
+				}
+				p.refreshPresentation()
 			}
 			p.observeConnections()
 		})
@@ -483,7 +493,7 @@ func (p *NativePage) buildLocalEngineRow(c *ui.Context, revision uint64, row pro
 						checked := selectedSet[modelID]
 						pill := ui.ButtonBase(c.Key("model-chip-"+modelID)).
 							Label("Toggle "+row.Name+" model "+modelID).Role(ui.RoleCheckBox).Checked(checked).
-							Height(26).Padding(0, 10).Gap(5).Radius(theme.RadiusPill).
+							Height(28).Padding(0, 10).Gap(5).Radius(theme.RadiusCtrl).
 							AlignItems(ui.Center).Justify(ui.Center).Disabled(v.busy).
 							OnClick(func() { p.toggleLocalEngineModel(row.Vendor, revision, row.Saved.Models, modelID) })
 						if checked {
@@ -493,13 +503,6 @@ func (p *NativePage) buildLocalEngineRow(c *ui.Context, revision uint64, row pro
 						} else {
 							pill.Background(workspacePalette(c).subtle).TextColor(t.Text)
 						}
-						pill.DrawOver(func(painter *ui.Painter, bounds ui.Rect) {
-							stroke := t.Border
-							if checked {
-								stroke = t.Accent.Alpha(.35)
-							}
-							painter.Stroke(bounds, stroke, theme.RadiusPill, 1)
-						})
 						pill.Children(func() {
 							if checked {
 								ui.Icon(c, workspaceIcon("check")).Size(12, 12).Shrink(0)
@@ -540,31 +543,31 @@ func (p *NativePage) buildLocalEngineRow(c *ui.Context, revision uint64, row pro
 						})
 					}
 				}
-					customExpanded := v.customVendor == row.Vendor || strings.TrimSpace(*draftPtr) != ""
-					if !customExpanded {
-						toggle := ui.ButtonBase(c.Key("custom-model-toggle-"+row.Vendor)).
-							Label("Add custom model for "+row.Name).Height(26).Padding(0, 10).Radius(theme.RadiusPill).
-							AlignItems(ui.Center).Justify(ui.Center).AlignSelf(ui.Start).Disabled(v.busy).
-							Background(workspacePalette(c).subtle).TextColor(t.TextMuted).
-							OnClick(func() { v.customVendor = row.Vendor })
-						if toggle.Hovered() || toggle.FocusVisible() {
-							toggle.Background(workspacePalette(c).hover).TextColor(t.Text)
-						}
-						toggle.Children(func() {
-							ui.Text(c, "+ 自定义").FontSize(workspaceFontCaption).FontWeight(500).LineHeight(1.3).SingleLine()
-						})
-					} else {
-						ui.Row(c.Key("custom-model-add")).FillWidth().AlignItems(ui.Center).Gap(theme.Space2).Children(func() {
-							workspaceControlInput(c, "local-models-"+row.Vendor, draftPtr).Label(row.Name + " models").
-								Placeholder(localEngineModelPlaceholder(row.Vendor)).Grow(1).MinWidth(0).Disabled(v.busy)
-							workspaceControlButton(c, "local-models-save-"+row.Vendor, "添加模型", "secondary", v.busy || strings.TrimSpace(*draftPtr) == "").
-								Label("Save " + row.Name + " models").
-								OnClick(func() { p.addLocalEngineCustomModels(row.Vendor, revision, row.Saved.Models) })
-							workspaceControlButton(c, "local-models-cancel-"+row.Vendor, "取消", "ghost", v.busy).
-								Label("Cancel custom model for " + row.Name).
-								OnClick(func() { v.customVendor = ""; *draftPtr = "" })
-						})
+				customExpanded := v.customVendor == row.Vendor || strings.TrimSpace(*draftPtr) != ""
+				if !customExpanded {
+					toggle := ui.ButtonBase(c.Key("custom-model-toggle-"+row.Vendor)).
+						Label("Add custom model for "+row.Name).Height(28).Padding(0, 10).Radius(theme.RadiusCtrl).
+						AlignItems(ui.Center).Justify(ui.Center).AlignSelf(ui.Start).Disabled(v.busy).
+						Background(workspacePalette(c).subtle).TextColor(t.TextMuted).
+						OnClick(func() { v.customVendor = row.Vendor })
+					if toggle.Hovered() || toggle.FocusVisible() {
+						toggle.Background(workspacePalette(c).hover).TextColor(t.Text)
 					}
+					toggle.Children(func() {
+						ui.Text(c, "+ 自定义").FontSize(workspaceFontCaption).FontWeight(500).LineHeight(1.3).SingleLine()
+					})
+				} else {
+					ui.Row(c.Key("custom-model-add")).FillWidth().AlignItems(ui.Center).Gap(theme.Space2).Children(func() {
+						workspaceControlInput(c, "local-models-"+row.Vendor, draftPtr).Label(row.Name + " models").
+							Placeholder(localEngineModelPlaceholder(row.Vendor)).Grow(1).MinWidth(0).Disabled(v.busy)
+						workspaceControlButton(c, "local-models-save-"+row.Vendor, "添加模型", "secondary", v.busy || strings.TrimSpace(*draftPtr) == "").
+							Label("Save " + row.Name + " models").
+							OnClick(func() { p.addLocalEngineCustomModels(row.Vendor, revision, row.Saved.Models) })
+						workspaceControlButton(c, "local-models-cancel-"+row.Vendor, "取消", "ghost", v.busy).
+							Label("Cancel custom model for " + row.Name).
+							OnClick(func() { v.customVendor = ""; *draftPtr = "" })
+					})
+				}
 			})
 		}
 		if showManual {
@@ -767,8 +770,9 @@ func (p *NativePage) buildLocalEngineConfirmationContent(c *ui.Context, row prod
 
 func (p *NativePage) buildLocalEngineConfirmationActions(c *ui.Context, row product.LocalEngineRow) {
 	v := &p.connections.local
+	kit.Divider(c, false)
 	kit.DialogFooter(c, func() {
-		workspaceControlButton(c, "local-confirm-cancel", "取消", "secondary", v.busy).Label("Cancel local engine").OnClick(p.cancelLocalEngineConfirmation)
-		workspaceControlButton(c, "local-confirm", "接入 "+row.Name, "primary", v.busy || !row.Candidate.Usable()).Label("Confirm local engine").OnClick(p.enableLocalEngine)
+		workspaceControlButton(c, "local-confirm-cancel", "取消", "ghost", v.busy).Height(36).Label("Cancel local engine").OnClick(p.cancelLocalEngineConfirmation)
+		workspaceControlButton(c, "local-confirm", "接入 "+row.Name, "primary", v.busy || !row.Candidate.Usable()).Height(36).Label("Confirm local engine").OnClick(p.enableLocalEngine)
 	}).Shrink(0)
 }

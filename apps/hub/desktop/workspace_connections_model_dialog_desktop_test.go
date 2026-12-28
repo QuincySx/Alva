@@ -78,10 +78,15 @@ func TestConnectionModelSettingsDialogSavesOneModelAndKeepsKeys(t *testing.T) {
 	if !dialogOpen(tester, "Model settings dialog") || p.connections.mode != "" {
 		t.Fatalf("sliders did not open the model settings dialog: mode=%q %q", p.connections.mode, tester.Texts())
 	}
-	for _, text := range []string{"模型设置", "alpha-model · OpenAI · 主连接", "模型 ID", "显示名称", "Context 上限 · token", "模型启用", "能力声明", "视觉输入", "保存设置"} {
+	for _, text := range []string{"模型设置", "alpha-model · OpenAI · 主连接", "模型 ID", "显示名称", "上下文窗口", "启用此模型", "API 协议", "视觉输入", "保存设置"} {
 		if !tester.HasText(text) {
 			t.Fatalf("model settings dialog lacks %q: %q", text, tester.Texts())
 		}
+	}
+	vision, visionOK := tester.Find("Model image input")
+	enabled, enabledOK := tester.Find("Model visibility")
+	if !visionOK || !enabledOK || vision.X != enabled.X || vision.Y+vision.H > enabled.Y {
+		t.Fatal("model options should be aligned and individually reachable", vision, enabled)
 	}
 	requireSettingsHelp(t, tester, "模型 ID的说明", "已有模型的身份保持不变。")
 	saveConnectionsScreenshotPair(t, tester, "fx1-42-model-settings")
@@ -153,7 +158,7 @@ func TestConnectionModelAddDialogValidatesAndAppends(t *testing.T) {
 	if !dialogOpen(tester, "Add model dialog") || p.connections.mode != "" {
 		t.Fatalf("添加模型 did not open the manual-add dialog: %q", tester.Texts())
 	}
-	if tester.HasText("能力声明") {
+	if tester.HasText("视觉输入") {
 		t.Fatal("advanced fields should start collapsed")
 	}
 	for _, text := range []string{"手动添加模型", "添加到 OpenAI · 主连接", "模型 ID", "高级设置", "添加到连接"} {
@@ -181,7 +186,7 @@ func TestConnectionModelAddDialogValidatesAndAppends(t *testing.T) {
 	connectionType(t, tester, "Model ID", "Exact/Model-ID.v2")
 	connectionType(t, tester, "Model display name", "我的模型")
 	connectionClick(t, tester, "Advanced model settings")
-	if !tester.HasText("能力声明") {
+	if !tester.HasText("视觉输入") {
 		t.Fatal("missing advanced settings")
 	}
 	connectionType(t, tester, "Model context window", "200,000")

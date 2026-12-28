@@ -77,6 +77,7 @@ type presentationState struct {
 	query           desktopapi.PresentationQuery
 	refreshing      bool
 	pending         bool
+	afterRefresh    []func()
 	disconnectedErr error
 }
 
@@ -361,6 +362,10 @@ func (p *NativePage) requestPresentation(retry bool) {
 		return
 	}
 	p.presentation.refreshing = true
+	// Only complete writes that preceded this read. A write during the
+	// request will schedule a fresh read and must wait for that snapshot.
+	after := p.presentation.afterRefresh
+	p.presentation.afterRefresh = nil
 	startEpoch := p.presentation.mutationEpoch.Load()
 	startSeedEpoch := presentationSeedEpoch(p.client)
 	prev := p.presentationSnapshot()
@@ -388,6 +393,8 @@ func (p *NativePage) requestPresentation(retry bool) {
 				// A newer committed write landed while this refresh was in flight:
 				// discard stale data and schedule a fresh refresh.
 				p.presentation.pending = true
+				p.presentation.afterRefresh = append(after, p.presentation.afterRefresh...)
+				after = nil
 			} else {
 				p.presentation.disconnectedErr = nil
 				p.presentation.snapshot.Swap(next)
@@ -397,6 +404,9 @@ func (p *NativePage) requestPresentation(retry bool) {
 				p.observePreferences()
 				p.observeConnections()
 				p.observeGateway()
+			}
+			for _, finish := range after {
+				finish()
 			}
 			if p.presentation.pending && p.ctx.Err() == nil {
 				p.presentation.pending = false

@@ -39,12 +39,16 @@ func (p *NativePage) ensureKeyRows() {
 	p.seedKeyRows(entry)
 }
 
+func savedConnectionKeyCount(entry hub.ModelConnection) int {
+	if entry.HasAPIKey && len(entry.KeyHints) == 0 {
+		return 1
+	}
+	return len(entry.KeyHints)
+}
+
 func (p *NativePage) seedKeyRows(entry hub.ModelConnection) {
 	v := &p.connections
-	count := len(entry.KeyHints)
-	if count == 0 && entry.HasAPIKey {
-		count = 1
-	}
+	count := savedConnectionKeyCount(entry)
 	v.keyRows = make([]connectionKeyRow, count)
 	for i := range v.keyRows {
 		v.keyRows[i].saved = i
@@ -94,12 +98,18 @@ func (p *NativePage) addBackupKey() {
 	p.resetConnectionProbe()
 }
 
+// Existing keys always precede new backup entries. Deleting the last saved
+// row restores the primary input, even before saving the change.
+func (v *modelConnectionsPane) hasSavedKeyRow() bool {
+	return len(v.keyRows) > 0 && v.keyRows[0].saved >= 0
+}
+
 // connectionKeyCount is the number of key slots the draft occupies, including
 // still-empty backup rows, so the 8-key limit holds before anything is typed.
 func (p *NativePage) connectionKeyCount() int {
 	v := &p.connections
 	n := len(v.keyRows)
-	if v.draft.APIKey != "" && !(n > 0 && v.keyRows[0].saved >= 0) {
+	if !v.hasSavedKeyRow() { // The primary input owns a slot even before typing.
 		n++
 	}
 	return n
@@ -152,26 +162,33 @@ func connectionKeyCopy(source string, custom bool) (title, placeholder, hint str
 	return "API Key（可选）", "服务不需要认证时留空", ""
 }
 
+func (v *modelConnectionsPane) hideConnectionKeys() {
+	v.revealAPIKey = false
+	for i := range v.keyRows {
+		v.keyRows[i].reveal = false
+	}
+}
+
 // buildConnectionKeys is the 密钥 block of the connection form.
 func (p *NativePage) buildConnectionKeys(c *ui.Context, busy, custom bool) {
 	v := &p.connections
 	t := c.Theme()
 	p.ensureKeyRows()
-	entry, editing := p.editingConnection()
-	saved := editing && entry.HasAPIKey && v.keySaved > 0
-	locked := busy
-	ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, "密钥").FontSize(workspaceFontSubtitle).FontWeight(600).LineHeight(1.5)
-		ui.Spacer(c).Grow(1)
-		connectionButton(c, "connection-key-add", "添加备用密钥", "plus", locked || p.connectionKeyCount() >= hub.MaxConnectionKeys).
-			Label("Add backup key").Tooltip("请求先走第一个密钥；额度用完或被限流时由下一个接替").OnClick(p.addBackupKey)
-	})
-	hasSavedRow := false
-	for _, row := range v.keyRows {
-		hasSavedRow = hasSavedRow || row.saved >= 0
+	entry, _ := p.editingConnection()
+	saved := v.hasSavedKeyRow()
+	title, placeholder, hint := connectionKeyCopy(v.source, custom)
+	if saved {
+		title, hint = "密钥", ""
 	}
-	if hasSavedRow {
-		ui.Column(c).Label("Saved keys").FillWidth().Radius(8).DrawOver(func(painter *ui.Painter, r ui.Rect) { painter.Stroke(r, t.Border, 8, 1) }).Children(func() {
+	ui.Row(c).FillWidth().Gap(theme.Space1).AlignItems(ui.Center).Children(func() {
+		settingsFieldLabel(c, title)
+		kit.Help(c, title, hint)
+		ui.Spacer(c).Grow(1)
+		connectionButton(c, "connection-key-add", "添加备用密钥", "plus", busy || p.connectionKeyCount() >= hub.MaxConnectionKeys).
+			Padding(0, 4).Label("Add backup key").Tooltip("请求先走第一个密钥；额度用完或被限流时由下一个接替").OnClick(p.addBackupKey)
+	})
+	if saved {
+		ui.Column(c).Label("Saved keys").FillWidth().Children(func() {
 			position := 0
 			for i := range v.keyRows {
 				row := &v.keyRows[i]
@@ -185,10 +202,7 @@ func (p *NativePage) buildConnectionKeys(c *ui.Context, busy, custom bool) {
 				name, at, index := connectionKeyName(hint, row.saved), position, i
 				position++
 				ui.Column(c.Key(fmt.Sprintf("saved-key-%d", row.saved))).FillWidth().Children(func() {
-					if at > 0 {
-						ui.Box(c).FillWidth().Height(1).Background(t.Border)
-					}
-					ui.Row(c).FillWidth().MinHeight(44).Padding(0, 8, 0, 12).Gap(8).AlignItems(ui.Center).Children(func() {
+					ui.Row(c).FillWidth().MinHeight(40).Gap(8).AlignItems(ui.Center).Children(func() {
 						ui.Icon(c, workspaceIcon("key-round")).Size(workspaceIconSmall, workspaceIconSmall).Shrink(0).TextColor(t.TextMuted)
 						ui.Text(c, name).FontSize(workspaceFontBody).LineHeight(1.5).SingleLine().Grow(1).MinWidth(0)
 						if at == 0 {
@@ -196,20 +210,21 @@ func (p *NativePage) buildConnectionKeys(c *ui.Context, busy, custom bool) {
 						} else {
 							connectionStatusText(c, fmt.Sprintf("备用 %d", at), false)
 							workspaceIconAction(c, "promote", fmt.Sprintf("Promote key %d to primary", at+1), "arrow-up").
-								Tooltip("设为主密钥").Disabled(locked).OnClick(func() { p.promoteKeyRow(index) })
+								Tooltip("设为主密钥").Disabled(busy).OnClick(func() { p.promoteKeyRow(index) })
 						}
-						connectionButton(c, "replace", "替换", "", locked).Label(fmt.Sprintf("Replace key %d", at+1)).AlignSelf(ui.Center).OnClick(func() {
+						connectionButton(c, "replace", "替换", "", busy).Label(fmt.Sprintf("Replace key %d", at+1)).AlignSelf(ui.Center).OnClick(func() {
 							row.replacing = !row.replacing
+							row.reveal = false
 							if !row.replacing && row.value != "" {
 								row.value = ""
 								p.resetConnectionProbe()
 							}
 						})
-						workspaceIconAction(c, "delete", fmt.Sprintf("Delete key %d", at+1), "trash-2").Disabled(locked).OnClick(func() { p.removeKeyRow(index) })
+						workspaceIconAction(c, "delete", fmt.Sprintf("Delete key %d", at+1), "trash-2").Disabled(busy).OnClick(func() { p.removeKeyRow(index) })
 					})
 					if row.replacing {
 						ui.Row(c).FillWidth().Padding(0, 12, 8).Gap(8).Children(func() {
-							workspaceControlPassword(c, "replace-input", &row.value, &row.reveal, locked).
+							workspaceControlPassword(c, "replace-input", &row.value, &row.reveal, busy).
 								Label(fmt.Sprintf("Replacement for key %d", at+1)).Placeholder("输入新的密钥").OnChange(p.resetConnectionProbe)
 						})
 					}
@@ -217,20 +232,11 @@ func (p *NativePage) buildConnectionKeys(c *ui.Context, busy, custom bool) {
 			}
 		})
 	}
-	// Saved keys are edited through their rows; the single input only serves a
-	// connection that has no saved key (create, or an edit that started keyless).
+	// Saved keys already have an inline replacement action.
 	if !saved {
-		title, placeholder, hint := connectionKeyCopy(v.source, custom)
-		var key ui.Element
-		ui.Column(c).FillWidth().Gap(8).Children(func() {
-			ui.Row(c.Key("key-title")).Gap(theme.Space1).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, title).FontSize(workspaceFontBody).FontWeight(600).LineHeight(1.5)
-				kit.Help(c, title, hint)
-			})
-			key = workspaceControlPassword(c, "connection-key", &v.draft.APIKey, &v.revealAPIKey, locked).
-				Label("Edit API Key").Placeholder(placeholder).OnChange(p.resetConnectionProbe).Ref(&v.keyFocus)
-		})
-		if !custom && !v.details {
+		key := workspaceControlPasswordAtHeight(c, "connection-key", &v.draft.APIKey, &v.revealAPIKey, busy, 40).
+			Label("Edit API Key").Placeholder(placeholder).OnChange(p.resetConnectionProbe)
+		if !custom {
 			key.Ref(&v.focus)
 		}
 	}
@@ -244,10 +250,10 @@ func (p *NativePage) buildConnectionKeys(c *ui.Context, busy, custom bool) {
 		index, n := i, number
 		ui.Row(c.Key(fmt.Sprintf("backup-key-%d", i))).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-				workspaceControlPassword(c, "input", &row.value, &row.reveal, locked).
+				workspaceControlPassword(c, "input", &row.value, &row.reveal, busy).
 					Label(fmt.Sprintf("Backup key %d", n)).Placeholder(fmt.Sprintf("备用密钥 %d", n)).OnChange(p.resetConnectionProbe)
 			})
-			workspaceIconAction(c, "delete", fmt.Sprintf("Delete backup key %d", n), "trash-2").Disabled(locked).OnClick(func() { p.removeKeyRow(index) })
+			workspaceIconAction(c, "delete", fmt.Sprintf("Delete backup key %d", n), "trash-2").Disabled(busy).OnClick(func() { p.removeKeyRow(index) })
 		})
 	}
 }
@@ -293,7 +299,7 @@ func connectionKeyTestSummary(keys []hub.ConnectionKeyTest) string {
 
 // buildConnectionTestBlock shows the draft's latest model-list check, or the
 // saved check if it still applies. Per-key details show only redacted hints.
-func (p *NativePage) buildConnectionTestBlock(c *ui.Context, busy bool) {
+func (p *NativePage) buildConnectionTestBlock(c *ui.Context) {
 	v := &p.connections
 	t := c.Theme()
 	status := connectionCatalogStatus{text: connectionCatalogUnchecked, icon: "clock", color: t.TextMuted}
@@ -303,6 +309,8 @@ func (p *NativePage) buildConnectionTestBlock(c *ui.Context, busy bool) {
 	switch {
 	case v.testState == "loading":
 		status.text = "正在检查模型列表…"
+	case v.testState == "idle" && v.testProblem != "":
+		status.text = v.testProblem
 	case v.testHas:
 		keys, status = v.testResult.Keys, connectionModelListStatus(t, v.testResult)
 	case v.testProblem != "":
@@ -320,7 +328,15 @@ func (p *NativePage) buildConnectionTestBlock(c *ui.Context, busy bool) {
 			}
 		}
 	}
-	if v.testProblem != "" && v.testHas {
+	if v.testState == "unavailable" && len(keys) <= 1 {
+		status.text, status.icon, status.color, status.when = "此服务未提供可读取的模型列表。", "list", t.TextMuted, ""
+	} else if v.testProblem == "model catalog request failed (HTTP 401)" && len(keys) <= 1 {
+		status.text, status.color = "认证失败，请检查 API Key（HTTP 401）", t.Danger
+		status.when = ""
+	} else if v.testProblem == "model catalog request failed (HTTP 403)" && len(keys) <= 1 {
+		status.text, status.color = "没有读取模型列表的权限（HTTP 403）", t.Danger
+		status.when = ""
+	} else if v.testProblem != "" && v.testHas {
 		detail = append(detail, v.testProblem)
 	}
 	if len(keys) > 1 {
@@ -331,19 +347,18 @@ func (p *NativePage) buildConnectionTestBlock(c *ui.Context, busy bool) {
 	if status.when != "" {
 		detail = append(detail, status.when)
 	}
-	resultBorder := t.Border.Alpha(.55)
-	ui.Row(c).Label("Connection test result").FillWidth().Padding(10, 12).Gap(12).Radius(8).Background(workspacePalette(c).subtle).AlignItems(ui.Center).
-		DrawOver(func(painter *ui.Painter, r ui.Rect) {
-			painter.Stroke(r, resultBorder, 8, 1)
-		}).Children(func() {
-		ui.Icon(c, workspaceIcon(status.icon)).Size(workspaceIconSize, workspaceIconSize).Shrink(0).TextColor(status.color).AlignSelf(ui.Start)
+	if status.text == connectionCatalogUnchecked {
+		return
+	}
+	ui.Row(c).Label("Connection test result").FillWidth().Gap(theme.Space2).AlignItems(ui.Start).Children(func() {
+		ui.Icon(c, workspaceIcon(status.icon)).Size(workspaceIconSmall, workspaceIconSmall).Shrink(0).TextColor(status.color).Margin(3, 0, 0, 0)
 		ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-			ui.Text(c, status.text).Role(ui.RoleStatus).FontSize(workspaceFontBody).FontWeight(600).LineHeight(1.5).Wrap()
+			main := ui.Text(c, status.text).Role(ui.RoleStatus).FontSize(workspaceFontBody).LineHeight(theme.LineNormal).Wrap()
+			main.TextColor(status.color)
 			for _, line := range detail {
-				ui.Text(c, line).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.TextMuted).Wrap()
+				ui.Text(c, line).FontSize(workspaceFontBody).LineHeight(theme.LineNormal).TextColor(t.TextMuted).Wrap()
 			}
 		})
-		p.buildConnectionProbe(c, busy)
 	})
 }
 

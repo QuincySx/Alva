@@ -23,12 +23,13 @@ type settingsEnvRow struct {
 // settingsEditor holds the text drafts of one form: a single-section page or
 // the one list item being edited. Pointers keep control bindings stable.
 type settingsEditor struct {
-	kind  string
-	index int
-	text  map[string]*string
-	flags map[string]*bool
-	lists map[string]*[]string
-	envs  map[string]*[]settingsEnvRow
+	secondary bool
+	kind      string
+	index     int
+	text      map[string]*string
+	flags     map[string]*bool
+	lists     map[string]*[]string
+	envs      map[string]*[]settingsEnvRow
 }
 
 func newSettingsEditor(kind string, index int) *settingsEditor {
@@ -270,7 +271,7 @@ func (p *NativePage) runSettings(notice string, keepEditor bool, action func(con
 			var problems product.FieldErrors
 			switch {
 			case errors.As(err, &problems):
-				f.errors = problems
+				f.showFieldErrors(problems)
 				return
 			case err != nil:
 				f.problem = err.Error()
@@ -381,7 +382,7 @@ func (p *NativePage) buildSettingsScope(c *ui.Context) {
 		if running {
 			help += "本轮使用启动时的配置。"
 		}
-		kit.Text(c, title, kit.TextProps{Strong: true, Key: "scope-title"}).MinWidth(0)
+		kit.Text(c, title, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, Strong: !v.App, Key: "scope-title"}).MinWidth(0)
 		kit.Help(c, title, help)
 		if v.SessionTitle != "" {
 			kit.Text(c, v.SessionTitle, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, SingleLine: true, Key: "scope-task"}).MinWidth(0)
@@ -465,22 +466,45 @@ func settingsPageTitle(c *ui.Context, title, description string) {
 	})
 }
 
+// The application scope fits alongside the title. A task needs a separate
+// line for its name, overrides and pending approvals.
+func (p *NativePage) settingsScopedTitle(c *ui.Context, title, description string) {
+	if p.settingsForm.view.SessionID != "" {
+		settingsPageTitle(c, title, description)
+		p.buildSettingsScope(c)
+		return
+	}
+	ui.Row(c.Key("settings-scoped-header")).FillWidth().Gap(theme.Space3).AlignItems(ui.Center).Children(func() {
+		ui.Column(c).Grow(1).MinWidth(0).Children(func() { settingsPageTitle(c, title, description) })
+		ui.Column(c).Shrink(0).Children(func() { p.buildSettingsScope(c) })
+	})
+}
+
+const settingsGroupFont = 16
+
 func settingsGroup(c *ui.Context, key, title, description string, children func()) {
 	ui.Column(c.Key(key)).Label(title).FillWidth().MinWidth(0).Gap(theme.Space2).Children(func() {
 		ui.Row(c.Key("heading")).FillWidth().AlignItems(ui.Center).Gap(theme.Space2).Children(func() {
-			kit.Text(c, title, kit.TextProps{Role: kit.RoleSubtitle, Strong: true, Key: "title"}).Role(ui.RoleHeading).Level(2).MinWidth(0)
+			kit.Text(c, title, kit.TextProps{Role: kit.RoleSubtitle, Strong: true, Key: "title"}).Role(ui.RoleHeading).Level(2).FontSize(settingsGroupFont).MinWidth(0)
 			kit.Help(c, title, description)
 		})
 		children()
 	})
 }
 
+func settingsEditorTitle(name string, index int) string {
+	action := "添加"
+	if index >= 0 {
+		action = "编辑"
+	}
+	return action + " " + name
+}
+
 // settingsEditorLayout keeps the save and cancel actions reachable while
 // arguments and environment rows grow inside the editor.
 func settingsEditorLayout(c *ui.Context, key, label string, fields, actions func()) {
 	settingsScroll(c, key, label).Children(fields)
-	kit.Divider(c, false)
-	ui.Row(c.Key(key + "-actions")).FillWidth().Gap(theme.Space2).Justify(ui.End).Wrap().Children(actions)
+	ui.Row(c.Key(key + "-actions")).FillWidth().PaddingEnd(theme.Space3).Gap(theme.Space2).Justify(ui.End).Wrap().Children(actions)
 }
 
 func settingsScroll(c *ui.Context, key, label string) ui.Element {
@@ -488,15 +512,44 @@ func settingsScroll(c *ui.Context, key, label string) ui.Element {
 	return ui.Scroll(c.Key(key)).Label(label).Grow(1).FillWidth().MinHeight(0).PaddingEnd(theme.Space3)
 }
 
-// settingsCard frames a related group of setting rows or list items in a calm
-// inset surface so single-column settings pages read as structured groups.
-func settingsCard(c *ui.Context, key string, children func()) {
-	border := c.Theme().Border.Alpha(.55)
-	ui.Column(c.Key(key)).FillWidth().MinWidth(0).Padding(4, 14).Radius(10).
-		Background(workspacePalette(c).subtle.Alpha(.4)).
-		DrawOver(func(painter *ui.Painter, r ui.Rect) {
-			painter.Stroke(r, border, 10, 1)
-		}).Children(children)
+// Keep related fields side by side only when both have room for their values.
+func settingsFieldPair(c *ui.Context, key string, first, second func()) {
+	width, _ := c.Size()
+	if width < 780 {
+		first()
+		second()
+		return
+	}
+	ui.Row(c.Key(key)).FillWidth().Gap(theme.Space4).AlignItems(ui.Start).Children(func() {
+		ui.Column(c.Key("first")).Width(0).Grow(1).MinWidth(0).Children(first)
+		ui.Column(c.Key("second")).Width(0).Grow(1).MinWidth(0).Children(second)
+	})
+}
+
+func settingsFieldLabel(c *ui.Context, label string) ui.Element {
+	return ui.Text(c, label).FontSize(workspaceFontBody).FontWeight(500).LineHeight(theme.LineNormal)
+}
+
+// Keep invalid values reachable even if the user collapsed the fields before saving.
+func (f *settingsFormState) showFieldErrors(problems product.FieldErrors) {
+	f.errors, f.notice = problems, ""
+	if f.editor != nil {
+		f.editor.secondary = true
+	}
+}
+
+// Secondary options keep the draft in the editor, even while collapsed.
+func (p *NativePage) settingsDisclosure(c *ui.Context, key, title string, fields func()) {
+	f := &p.settingsForm
+	open := &f.editor.secondary
+	glyph := "chevron-right"
+	if *open {
+		glyph = "chevron-down"
+	}
+	workspaceControlIconButton(c, key+"-disclosure", title, glyph, "ghost", f.saving).Label("Show "+key+" settings").Padding(0, 6).Expanded(*open).AlignSelf(ui.Start).OnClick(func() { *open = !*open })
+	if *open {
+		ui.Column(c.Key(key + "-fields")).FillWidth().Gap(theme.Space3).Children(fields)
+	}
 }
 
 // settingsSwitchRow is a SettingRow with a switch bound to one capability item.
@@ -572,8 +625,8 @@ func (p *NativePage) markSettingsField(c *ui.Context, input ui.Element, field st
 
 // settingsTextField is a labelled input with its field error underneath.
 func (p *NativePage) settingsTextField(c *ui.Context, key, label, field, placeholder string, value *string) {
-	ui.Column(c.Key("field-" + key)).FillWidth().Gap(4).Children(func() {
-		ui.Text(c, label).FontSize(workspaceFontBody).LineHeight(1.5)
+	ui.Column(c.Key("field-" + key)).FillWidth().Gap(6).Children(func() {
+		settingsFieldLabel(c, label)
 		input := workspaceControlInput(c, key, value).Label(label + "输入").FillWidth().Disabled(p.settingsForm.saving)
 		if placeholder != "" {
 			input.Placeholder(placeholder)
@@ -585,8 +638,8 @@ func (p *NativePage) settingsTextField(c *ui.Context, key, label, field, placeho
 
 // settingsPathField adds an explicit file/folder chooser; choosing never runs anything.
 func (p *NativePage) settingsPathField(c *ui.Context, key, label, field, placeholder string, value *string, directory bool) {
-	ui.Column(c.Key("field-" + key)).FillWidth().Gap(4).Children(func() {
-		ui.Text(c, label).FontSize(workspaceFontBody).LineHeight(1.5)
+	ui.Column(c.Key("field-" + key)).FillWidth().Gap(6).Children(func() {
+		settingsFieldLabel(c, label)
 		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 			input := workspaceControlInput(c, key, value).Label(label + "输入").Grow(1).MinWidth(0).Disabled(p.settingsForm.saving)
 			if placeholder != "" {
@@ -610,7 +663,12 @@ func (p *NativePage) settingsCheckRow(c *ui.Context, key, label string, value *b
 // settingsListField edits an ordered list of plain strings (arguments, origins).
 func (p *NativePage) settingsListField(c *ui.Context, key, label, field, placeholder string, values *[]string) {
 	ui.Column(c.Key("list-" + key)).FillWidth().Gap(4).Children(func() {
-		ui.Text(c, label).FontSize(workspaceFontBody).LineHeight(1.5)
+		ui.Row(c.Key("heading")).FillWidth().AlignItems(ui.Center).Gap(theme.Space2).Children(func() {
+			settingsFieldLabel(c, label)
+			ui.Spacer(c).Grow(1)
+			workspaceControlIconButton(c, key+"-add", "添加", "plus", "ghost", p.settingsForm.saving || len(*values) >= 128).Label("Add " + label).
+				OnClick(func() { *values = append(*values, "") })
+		})
 		for i := range *values {
 			index := i
 			ui.Row(c.Key(key + "-row-" + strconv.Itoa(index))).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
@@ -623,8 +681,6 @@ func (p *NativePage) settingsListField(c *ui.Context, key, label, field, placeho
 					OnClick(func() { *values = append((*values)[:index:index], (*values)[index+1:]...) })
 			})
 		}
-		workspaceControlIconButton(c, key+"-add", "添加", "plus", "ghost", p.settingsForm.saving || len(*values) >= 128).Label("Add " + label).
-			OnClick(func() { *values = append(*values, "") })
 		p.settingsFieldError(c, field)
 	})
 }
@@ -633,7 +689,12 @@ func (p *NativePage) settingsListField(c *ui.Context, key, label, field, placeho
 // shown; leaving its box empty keeps it, typing replaces it.
 func (p *NativePage) settingsEnvField(c *ui.Context, key, label, field, namePlaceholder string, rows *[]settingsEnvRow) {
 	ui.Column(c.Key("env-" + key)).FillWidth().Gap(4).Children(func() {
-		ui.Text(c, label).FontSize(workspaceFontBody).LineHeight(1.5)
+		ui.Row(c.Key("heading")).FillWidth().AlignItems(ui.Center).Gap(theme.Space2).Children(func() {
+			settingsFieldLabel(c, label)
+			ui.Spacer(c).Grow(1)
+			workspaceControlIconButton(c, key+"-add", "添加", "plus", "ghost", p.settingsForm.saving || len(*rows) >= 64).Label("Add " + label).
+				OnClick(func() { *rows = append(*rows, settingsEnvRow{}) })
+		})
 		for i := range *rows {
 			index := i
 			row := &(*rows)[index]
@@ -657,8 +718,6 @@ func (p *NativePage) settingsEnvField(c *ui.Context, key, label, field, namePlac
 					OnClick(func() { *rows = append((*rows)[:index:index], (*rows)[index+1:]...) })
 			})
 		}
-		workspaceControlIconButton(c, key+"-add", "添加", "plus", "ghost", p.settingsForm.saving || len(*rows) >= 64).Label("Add " + label).AlignSelf(ui.Start).
-			OnClick(func() { *rows = append(*rows, settingsEnvRow{}) })
 		p.settingsFieldError(c, field)
 	})
 }
@@ -667,9 +726,10 @@ func (p *NativePage) settingsEnvField(c *ui.Context, key, label, field, namePlac
 func (p *NativePage) settingsSaveBar(c *ui.Context, key string, save func(), reset func()) {
 	f := &p.settingsForm
 	kit.Divider(c, false)
-	ui.Row(c.Key(key)).FillWidth().Gap(theme.Space2).Justify(ui.End).AlignItems(ui.Center).Wrap().Children(func() {
+	ui.Row(c.Key(key)).FillWidth().PaddingEnd(theme.Space3).Gap(theme.Space2).Justify(ui.End).AlignItems(ui.Center).Wrap().Children(func() {
 		if reset != nil {
 			workspaceControlButton(c, key+"-reset", "恢复默认", "ghost", f.saving || !f.loaded).Label("Reset " + key + " to defaults").OnClick(reset)
+			ui.Spacer(c).Grow(1)
 		}
 		workspaceControlButton(c, key+"-reload", "重新载入", "secondary", f.saving || f.loading).Label("Reload " + key).OnClick(p.reloadSettingsForm)
 		p.workspaceControlAction(c, key+"-save", "保存", "", "primary", f.saving, save, !f.loaded || f.loading).Label("Save " + key)

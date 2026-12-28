@@ -67,7 +67,7 @@ func TestConnectionFlowPresetsEachOpenTheSameNativeModal(t *testing.T) {
 			chooser := assertConnectionFlowModal(t, tester, "Connection source dialog")
 			connectionClick(t, tester, "Add "+tc.source+" connection")
 			form := assertConnectionFlowModal(t, tester, "Connection form dialog")
-			if form != chooser {
+			if form.W != 536 || form.X*2+form.W != chooser.X*2+chooser.W || form.Y < chooser.Y || form.Y+form.H > chooser.Y+chooser.H {
 				t.Fatalf("source-to-form navigation moved the overlay: chooser=%+v form=%+v", chooser, form)
 			}
 			if _, remains := tester.AccessByRole(ui.RoleDialog, "Connection source dialog"); remains {
@@ -92,7 +92,7 @@ func TestConnectionFlowOpenAIScrollbarClearsKeyActions(t *testing.T) {
 	tester := openConnectionFlowManager(t, p, width, height)
 	startOpenAIConnection(t, tester)
 	dialog := assertConnectionFlowModal(t, tester, "Connection form dialog")
-	if dialog.W != 620 {
+	if dialog.W != 536 {
 		t.Fatalf("expected the regular connection modal width in a short window, got %v", dialog)
 	}
 	bounds := func(label string) ui.Rect {
@@ -126,13 +126,18 @@ func TestConnectionFlowOpenAIScrollbarClearsKeyActions(t *testing.T) {
 	if p.connections.revealAPIKey || backup.X+backup.W >= trackStart {
 		t.Fatal("the password action or the backup key row crossed the scrollbar gutter")
 	}
+	for range 4 {
+		connectionClick(t, tester, "Add backup key")
+	}
+	body = bounds("Connection form details")
+	header, footer = bounds("Connection form header"), bounds("Connection form footer")
 	tester.Move(trackStart+theme.Space3/2, body.Y+theme.Space2)
 	kittest.Screenshot(t, tester, "connection-openai-scrollbar")
 	tester.Scroll(trackStart+theme.Space3/2, body.Y+body.H/2, 0, 10000)
 	if bounds("Connection form header") != header || bounds("Connection form footer") != footer {
 		t.Fatal("scrolling in the gutter moved the fixed dialog header or footer")
 	}
-	if r := bounds("Edit 模型 ID"); r.Y+r.H > body.Y+body.H || r.Y < body.Y {
+	if r := bounds("Connection details"); r.Y+r.H > body.Y+body.H || r.Y < body.Y {
 		t.Fatalf("scrolling from the gutter did not reach the last field: model=%v body=%v", r, body)
 	}
 }
@@ -168,19 +173,27 @@ func TestConnectionFlowNarrowCreateAndEditPreserveFooterAndSave(t *testing.T) {
 	}
 	connectionType(t, tester, "Edit 连接名称", name)
 	connectionType(t, tester, "Edit 完整请求地址", endpoint)
+	tester.SetSize(width, 420)
+	tester.Frame()
+	footer, save, cancel = rect("Connection form footer"), rect("Save connection"), rect("Cancel connection draft")
 	nameBefore := rect("Edit 连接名称")
-	connectionClick(t, tester, "Advanced connection headers")
 	body := rect("Connection form details")
 	tester.Scroll(body.X+body.W/2, body.Y+body.H/2, 0, 10000)
 	if nameAfter := rect("Edit 连接名称"); nameAfter == nameBefore {
 		t.Fatal("the narrow form's body did not scroll")
 	}
-	connectionType(t, tester, "Edit 模型目录地址（可选，同源）", catalog)
-	connectionType(t, tester, "Edit 模型 ID", modelID)
-	tester.Key(0, ui.KeyEnter)
 	if rect("Connection form footer") != footer || rect("Save connection") != save || rect("Cancel connection draft") != cancel {
 		t.Fatal("scrolling the form moved the fixed footer or its actions")
 	}
+	connectionClick(t, tester, "Connection details")
+	connectionType(t, tester, "Edit 模型目录地址（可选，同源）", catalog)
+	connectionClick(t, tester, "Finish connection options")
+	tester.SetSize(width, height)
+	tester.Frame()
+	connectionClick(t, tester, "Manage draft models")
+	connectionType(t, tester, "Edit 模型 ID", modelID)
+	tester.Key(0, ui.KeyEnter)
+	connectionClick(t, tester, "Back from connection form")
 	connectionClick(t, tester, "Back from connection form")
 	assertConnectionFlowModal(t, tester, "Connection source dialog")
 	connectionClick(t, tester, "Add Custom connection")
