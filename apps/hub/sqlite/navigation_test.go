@@ -3,10 +3,45 @@ package sqlite
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/QuincySx/Alva/apps/hub"
 )
+
+func TestWorkspaceNavigationFoldsOnlyManagedRoot(t *testing.T) {
+	t.Parallel()
+	s := newStore(t)
+	ctx := t.Context()
+	base := t.TempDir()
+	root := filepath.Join(base, "Alva", "workspaces")
+	alias := filepath.Join(base, "alva", "workspaces")
+	paths := []string{
+		filepath.Join(base, "A"), filepath.Join(base, "a"), alias,
+		filepath.Join(alias, "workspace-private"), filepath.Join(base, "alva", "workspaces-extra"),
+	}
+	for _, path := range paths {
+		if _, err := s.CreateSession(ctx, "task", path, target("a")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, fold := range []bool{false, true} {
+		query := hub.WorkspaceNavigationQuery{ExcludeRoot: root, FoldExcludeRoot: fold}
+		want := paths
+		if fold {
+			want = []string{paths[0], paths[1], paths[4]}
+		}
+		want = slices.Sorted(slices.Values(want))
+		var cursor hub.WorkspaceCursor
+		for i, path := range want {
+			page, err := s.PageWorkspaces(ctx, query, cursor, 1)
+			if err != nil || len(page.Items) != 1 || page.Items[0].Path != path || page.Next.Path != path || page.HasMore != (i+1 < len(want)) {
+				t.Fatalf("fold=%v want %s, got %+v (%v)", fold, path, page, err)
+			}
+			cursor = page.Next
+		}
+	}
+}
 
 func TestWorkspaceNavigationPagesAllSavedProjectsAndExactSessions(t *testing.T) {
 	t.Parallel()

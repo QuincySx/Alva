@@ -16,7 +16,18 @@ func (s *Store) PageWorkspaces(ctx context.Context, query hub.WorkspaceNavigatio
 		return page, err
 	}
 	prefix := strings.TrimRight(query.ExcludeRoot, string(filepath.Separator)) + string(filepath.Separator)
-	rows, err := s.list.QueryContext(ctx, `SELECT json_extract(data,'$.workspace') AS workspace, count(*), max(updated) FROM hub_sessions WHERE `+ordinaryNavigationFilter+` AND json_extract(data,'$.workspace')>? AND (?='' OR instr(lower(json_extract(data,'$.workspace')),lower(?))>0) AND (?='' OR (json_extract(data,'$.workspace')<>? AND substr(json_extract(data,'$.workspace'),1,length(?))<>?)) GROUP BY json_extract(data,'$.workspace') ORDER BY workspace COLLATE BINARY LIMIT ?`, cursor.Path, query.Query, query.Query, query.ExcludeRoot, query.ExcludeRoot, prefix, prefix, limit+1)
+	rootCollation := " COLLATE BINARY"
+	if query.FoldExcludeRoot {
+		rootCollation = " COLLATE NOCASE"
+	}
+	rows, err := s.list.QueryContext(ctx, `SELECT json_extract(data,'$.workspace') AS workspace, count(*), max(updated)
+		FROM hub_sessions WHERE `+ordinaryNavigationFilter+`
+		AND json_extract(data,'$.workspace')>?
+		AND (?='' OR instr(lower(json_extract(data,'$.workspace')),lower(?))>0)
+		AND (?='' OR (json_extract(data,'$.workspace')<>?`+rootCollation+`
+			AND substr(json_extract(data,'$.workspace'),1,length(?))<>?`+rootCollation+`))
+		GROUP BY json_extract(data,'$.workspace') ORDER BY workspace COLLATE BINARY LIMIT ?`,
+		cursor.Path, query.Query, query.Query, query.ExcludeRoot, query.ExcludeRoot, prefix, prefix, limit+1)
 	if err != nil {
 		return page, err
 	}

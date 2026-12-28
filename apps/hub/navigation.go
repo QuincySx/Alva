@@ -30,6 +30,9 @@ type WorkspacePage struct {
 type WorkspaceNavigationQuery struct {
 	Query       string
 	ExcludeRoot string
+	// FoldExcludeRoot accepts ASCII case aliases of the private root only.
+	// Project identities and cursor ordering always retain their exact spelling.
+	FoldExcludeRoot bool
 }
 
 func ValidateWorkspaceNavigation(query WorkspaceNavigationQuery, cursor WorkspaceCursor, limit int) error {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"math"
+	"os"
 	"path/filepath"
 	"strings"
 	"unicode/utf8"
@@ -140,6 +141,17 @@ func (c *ConversationService) RememberSession(ctx context.Context, id string) er
 	return port.SetLastSession(ctx, id)
 }
 
+// A launch can spell the same private directory differently on a case-insensitive
+// volume. Check the application's own directory, never probe saved project paths.
+func foldWorkspaceRoot(root string) bool {
+	info, err := os.Lstat(root)
+	if err != nil || !info.IsDir() {
+		return false
+	}
+	alias, err := os.Lstat(filepath.Join(filepath.Dir(root), "WORKSPACES"))
+	return err == nil && os.SameFile(info, alias)
+}
+
 func (s *HubService) BrowseWorkspaces(ctx context.Context, query string, cursor hub.WorkspaceCursor, limit int) (hub.WorkspacePage, error) {
 	filter := hub.WorkspaceNavigationQuery{Query: query, ExcludeRoot: filepath.Join(s.DataDirectory, "workspaces")}
 	if err := hub.ValidateWorkspaceNavigation(filter, cursor, limit); err != nil {
@@ -149,6 +161,7 @@ func (s *HubService) BrowseWorkspaces(ctx context.Context, query string, cursor 
 	if !ok {
 		return hub.WorkspacePage{}, engine.ErrUnsupported
 	}
+	filter.FoldExcludeRoot = foldWorkspaceRoot(filter.ExcludeRoot)
 	page, err := port.PageWorkspaces(ctx, filter, cursor, limit)
 	if err != nil {
 		return hub.WorkspacePage{}, err
@@ -163,8 +176,9 @@ func (s *HubService) BrowseWorkspaces(ctx context.Context, query string, cursor 
 		if hub.ValidateWorkspaceNavigation(hub.WorkspaceNavigationQuery{}, hub.WorkspaceCursor{Path: entry.Path}, 1) != nil || entry.Path == "" || entry.Path <= previous || entry.SessionCount <= 0 || entry.LastActiveAt < 0 {
 			return hub.WorkspacePage{}, errors.New("workspace navigation returned invalid stored metadata")
 		}
-		relative, relErr := filepath.Rel(filter.ExcludeRoot, entry.Path)
-		if relErr == nil && (relative == "." || relative != ".." && !filepath.IsAbs(relative) && !strings.HasPrefix(relative, ".."+string(filepath.Separator))) {
+		root := filter.ExcludeRoot
+		if n := len(root); len(entry.Path) >= n && (len(entry.Path) == n || entry.Path[n] == filepath.Separator) &&
+			(entry.Path[:n] == root || filter.FoldExcludeRoot && strings.EqualFold(entry.Path[:n], root)) {
 			return hub.WorkspacePage{}, errors.New("workspace navigation included the excluded managed location")
 		}
 		entry.Name = filepath.Base(entry.Path)
