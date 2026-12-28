@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -12,10 +13,113 @@ import (
 	"github.com/QuincySx/Alva/apps/hub"
 )
 
+func fakeCodexDiscovery(t *testing.T, script string) ([]string, error) {
+	t.Helper()
+	dir := t.TempDir()
+	cli := filepath.Join(dir, "codex")
+	writeExecutable(t, cli, "#!/bin/sh\nset -eu\n[ \"$1\" = app-server ]\n"+script)
+	return DiscoverModels(t.Context(), hub.LocalEngine{
+		Vendor: "codex", Command: cli, Path: dir, ConfigDirectory: dir,
+		Transport: "app-server", CodexSandbox: "readOnly", CodexApprovalPolicy: "onRequest",
+	})
+}
+
+const codexListHandshake = `
+read -r req
+case "$req" in *'"method":"initialize"'*) ;; *) exit 1 ;; esac
+echo '{"id":1,"result":{"userAgent":"test"}}'
+read -r req
+case "$req" in *'"method":"initialized"'*) ;; *) exit 1 ;; esac
+read -r req
+case "$req" in *'"method":"model/list"'*) ;; *) exit 1 ;; esac
+`
+
+func TestDiscoverCodexModelsPages(t *testing.T) {
+	got, err := fakeCodexDiscovery(t, codexListHandshake+`
+echo '{"method":"account/updated","params":{}}'
+echo '{"id":2,"result":{"data":[{"id":"preset","model":"model-one"},{"id":"internal","hidden":true}],"nextCursor":"page-2"}}'
+read -r req
+case "$req" in *'"cursor":"page-2"'*) ;; *) exit 1 ;; esac
+echo '{"id":3,"result":{"data":[{"id":"model-one"},{"id":"model-two"}],"nextCursor":null}}'
+`)
+	if err != nil || !slices.Equal(got, []string{"model-one", "model-two"}) {
+		t.Fatalf("got %v, %v", got, err)
+	}
+}
+
+func TestDiscoverCodexModelsUsesSelectedProfileOnly(t *testing.T) {
+	for _, key := range []string{"OPENAI_API_KEY", "CODEX_API_KEY", "CODEX_THREAD_ID", "LC_PRIVATE_TOKEN", "ALVA_UNRELATED"} {
+		t.Setenv(key, "fixture")
+	}
+	t.Setenv("CODEX_HOME", "/unselected/profile")
+	t.Setenv("HOME", "/fixture/home")
+	t.Setenv("MISE_DATA_DIR", "/fixture/tools")
+	t.Setenv("https_proxy", "http://proxy.example.test:8080")
+	t.Setenv("SSL_CERT_FILE", "/fixture/ca.crt")
+	got, err := fakeCodexDiscovery(t, `
+[ "$CODEX_HOME/codex" = "$0" ] && [ "$PATH" = "$CODEX_HOME" ] || exit 1
+[ "$HOME" = /fixture/home ] && [ "$MISE_DATA_DIR" = /fixture/tools ] || exit 1
+[ "$https_proxy" = http://proxy.example.test:8080 ] && [ "$SSL_CERT_FILE" = /fixture/ca.crt ] || exit 1
+[ -z "${OPENAI_API_KEY+x}${CODEX_API_KEY+x}${CODEX_THREAD_ID+x}${LC_PRIVATE_TOKEN+x}${ALVA_UNRELATED+x}" ]
+`+codexListHandshake+`echo '{"id":2,"result":{"data":[{"model":"selected"}]}}'`)
+	if err != nil || !slices.Equal(got, []string{"selected"}) {
+		t.Fatalf("wrong Codex discovery environment: %v, %v", got, err)
+	}
+}
+
+func TestDiscoverCodexModelsDoesNotFallBackToAmbientProfile(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("CODEX_HOME", dir)
+	cli := filepath.Join(dir, "codex")
+	writeExecutable(t, cli, "#!/bin/sh\n"+codexListHandshake+`echo '{"id":2,"result":{"data":[{"model":"unselected"}]}}'`)
+	got, err := DiscoverModels(t.Context(), hub.LocalEngine{
+		Vendor: "codex", Command: cli, Path: dir,
+		Transport: "app-server", CodexSandbox: "readOnly", CodexApprovalPolicy: "onRequest",
+	})
+	if err == nil || len(got) != 0 {
+		t.Fatalf("expected to reject missing Codex profile, got %v, %v", got, err)
+	}
+}
+
+func TestDiscoverCodexModelsEmpty(t *testing.T) {
+	got, err := fakeCodexDiscovery(t, codexListHandshake+`echo '{"id":2,"result":{"data":[],"nextCursor":null}}'`)
+	if err != nil || len(got) != 0 {
+		t.Fatalf("expected valid empty model list, got %v, %v", got, err)
+	}
+}
+
+func TestDiscoverCodexModelsErrors(t *testing.T) {
+	for name, script := range map[string]string{
+		"initialize": `
+read -r req
+echo '{"id":1,"error":{"code":-32001,"message":"sensitive details"}}'
+echo '{"id":2,"result":{"data":[{"id":"ignore"}]}}'
+`,
+		"list":           codexListHandshake + `echo '{"id":2,"error":{"code":-32001,"message":"sensitive details"}}'`,
+		"invalid result": codexListHandshake + `echo '{"id":2,"result":{"other":"sensitive details"}}'`,
+		"repeated cursor": codexListHandshake + `
+echo '{"id":2,"result":{"data":[{"id":"partial"}],"nextCursor":"same"}}'
+read -r req
+echo '{"id":3,"result":{"data":[],"nextCursor":"same"}}'
+`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := fakeCodexDiscovery(t, script)
+			if len(got) != 0 || err == nil || strings.Contains(err.Error(), "sensitive details") {
+				t.Fatalf("expected safe discovery failure, got %v, %v", got, err)
+			}
+		})
+	}
+}
+
 func TestModelDiscoveryParsers(t *testing.T) {
 	codexRaw := json.RawMessage(`{"data":[{"id":"gpt-5.4"},{"id":"o3"},{"id":"gpt-5.4"}]}`)
-	if got := parseModelIDList(codexRaw); !slices.Equal(got, []string{"gpt-5.4", "o3"}) {
-		t.Fatalf("parseModelIDList: %v", got)
+	var page codexModelPage
+	if err := json.Unmarshal(codexRaw, &page); err != nil {
+		t.Fatal(err)
+	}
+	if got := page.appendModels(nil); !slices.Equal(got, []string{"gpt-5.4", "o3"}) {
+		t.Fatalf("codex model list: %v", got)
 	}
 	acpRaw := json.RawMessage(`{"configOptions":[{"id":"model","options":[{"value":"default"},{"value":"claude-opus-4-6"},{"value":"claude-sonnet-4-6"}]}]}`)
 	if got := parseACPModelOptions(acpRaw); !slices.Equal(got, []string{"claude-opus-4-6", "claude-sonnet-4-6"}) {

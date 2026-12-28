@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -16,6 +17,7 @@ import (
 )
 
 const discoverModelsTimeout = 12 * time.Second
+const maxDiscoveredModels = 64
 
 // DiscoverModels queries an already-enabled local CLI for the models available
 // to its configured account. It never runs for unapproved CLIs.
@@ -40,9 +42,27 @@ func DiscoverModels(ctx context.Context, saved hub.LocalEngine) ([]string, error
 }
 
 func discoverEnv(saved hub.LocalEngine) []string {
+	if saved.Vendor == "codex" {
+		// Keep a narrow subset of the native Codex execution allowlist. The
+		// subscription must come from the selected profile, never a GUI API key.
+		env := []string{"PATH=" + saved.Path, "CODEX_HOME=" + saved.ConfigDirectory}
+		for _, key := range []string{
+			"HOME", "USER", "LOGNAME", "SHELL", "TMPDIR", "LANG", "LC_ALL", "LC_CTYPE", "TZ",
+			"USERPROFILE", "SYSTEMROOT", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP",
+			"XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", "XDG_RUNTIME_DIR",
+			"MISE_DATA_DIR", "MISE_CONFIG_DIR", "MISE_CACHE_DIR", "VOLTA_HOME", "NVM_DIR", "ASDF_DATA_DIR",
+			"HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "all_proxy", "no_proxy",
+			"SSL_CERT_FILE", "SSL_CERT_DIR", "NODE_EXTRA_CA_CERTS",
+		} {
+			if value, ok := os.LookupEnv(key); ok {
+				env = append(env, key+"="+value)
+			}
+		}
+		return env
+	}
 	env := append(withoutKey(os.Environ(), "PATH"), "PATH="+saved.Path)
 	switch saved.Vendor {
-	case "codex", "codex-acp":
+	case "codex-acp":
 		if saved.ConfigDirectory != "" {
 			env = append(withoutKey(env, "CODEX_HOME"), "CODEX_HOME="+saved.ConfigDirectory)
 		}
@@ -58,6 +78,9 @@ func discoverEnv(saved hub.LocalEngine) []string {
 }
 
 func discoverCodexModels(ctx context.Context, saved hub.LocalEngine) ([]string, error) {
+	if saved.ConfigDirectory == "" {
+		return nil, errors.New("请先选择 Codex 账号目录")
+	}
 	runCtx, cancel := context.WithTimeout(ctx, discoverModelsTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(runCtx, saved.Command, "app-server")
@@ -71,8 +94,18 @@ func discoverCodexModels(ctx context.Context, saved hub.LocalEngine) ([]string, 
 	if err != nil {
 		return nil, err
 	}
+	// An npm launcher can leave app-server holding the other ends of both
+	// pipes. Unblock I/O on cancellation even if the launcher exits first.
+	cmd.Cancel = func() error {
+		_ = stdin.Close()
+		_ = stdout.Close()
+		return cmd.Process.Kill()
+	}
 	if err := cmd.Start(); err != nil {
-		return nil, err
+		if runCtx.Err() != nil {
+			return nil, runCtx.Err()
+		}
+		return nil, errors.New("无法启动 Codex 获取模型")
 	}
 	defer func() {
 		_ = stdin.Close()
@@ -82,33 +115,66 @@ func discoverCodexModels(ctx context.Context, saved hub.LocalEngine) ([]string, 
 		_ = cmd.Wait()
 	}()
 	enc := json.NewEncoder(stdin)
-	_ = enc.Encode(map[string]any{
-		"jsonrpc": "2.0",
-		"id":      1,
-		"method":  "initialize",
-		"params": map[string]any{
-			"clientInfo": map[string]any{"name": "alva", "version": "1.0.0"},
-		},
-	})
-	_ = enc.Encode(map[string]any{"jsonrpc": "2.0", "method": "initialized"})
-	_ = enc.Encode(map[string]any{"jsonrpc": "2.0", "id": 2, "method": "model/list", "params": map[string]any{}})
-
 	scanner := bufio.NewScanner(stdout)
 	scanner.Buffer(make([]byte, 8<<10), 2<<20)
-	for scanner.Scan() {
-		var frame struct {
-			ID     json.RawMessage `json:"id"`
-			Result json.RawMessage `json:"result"`
+	call := func(id int, method string, params, result any) error {
+		if err := enc.Encode(map[string]any{"id": id, "method": method, "params": params}); err != nil {
+			return errors.New("无法向 Codex 发送请求")
 		}
-		if json.Unmarshal(scanner.Bytes(), &frame) != nil {
-			continue
+		for scanner.Scan() {
+			var frame struct {
+				ID, Result, Error json.RawMessage
+				Method            string
+			}
+			if json.Unmarshal(scanner.Bytes(), &frame) != nil || frame.Method != "" || string(frame.ID) != strconv.Itoa(id) {
+				continue
+			}
+			// Server error messages can contain account details.
+			if len(frame.Error) != 0 && string(frame.Error) != "null" {
+				if method == "initialize" {
+					return errors.New("Codex 初始化失败")
+				}
+				return errors.New("Codex 无法提供模型列表")
+			}
+			if string(frame.Result) == "null" || json.Unmarshal(frame.Result, result) != nil {
+				return errors.New("Codex 返回了无效响应")
+			}
+			return nil
 		}
-		if strings.TrimSpace(string(frame.ID)) != "2" {
-			continue
+		if err := runCtx.Err(); err != nil {
+			return err
 		}
-		return parseModelIDList(frame.Result), nil
+		return errors.New("Codex 未返回模型列表")
 	}
-	return nil, errors.New("Codex 未返回模型列表")
+	params := map[string]any{"clientInfo": map[string]string{"name": "alva", "version": "1.0.0"}}
+	if err := call(1, "initialize", params, &struct{}{}); err != nil {
+		return nil, err
+	}
+	if err := enc.Encode(map[string]any{"method": "initialized", "params": struct{}{}}); err != nil {
+		return nil, errors.New("Codex 初始化失败")
+	}
+	params = map[string]any{"limit": maxDiscoveredModels, "includeHidden": false}
+	var models []string
+	seen := map[string]bool{}
+	for id := 2; ; id++ {
+		var page codexModelPage
+		if err := call(id, "model/list", params, &page); err != nil {
+			return nil, err
+		}
+		if page.Data == nil && page.Models == nil {
+			return nil, errors.New("Codex 返回了无效模型列表")
+		}
+		models = page.appendModels(models)
+		cursor := page.NextCursor
+		if cursor == "" || len(models) == maxDiscoveredModels {
+			return models, nil
+		}
+		if seen[cursor] || len(seen) >= maxDiscoveredModels || len(cursor) > 4096 {
+			return nil, errors.New("Codex 模型列表分页异常")
+		}
+		seen[cursor] = true
+		params["cursor"] = cursor
+	}
 }
 
 func discoverACPModels(ctx context.Context, saved hub.LocalEngine) ([]string, error) {
@@ -192,19 +258,25 @@ func discoverAgyModels(ctx context.Context, saved hub.LocalEngine) ([]string, er
 	return parseAgyModelLines(string(out)), nil
 }
 
-func parseModelIDList(raw json.RawMessage) []string {
-	var body struct {
-		Data   []struct{ ID, Model string } `json:"data"`
-		Models []struct{ ID, Model string } `json:"models"`
-	}
-	if json.Unmarshal(raw, &body) != nil {
-		return nil
-	}
-	var ids []string
-	for _, entry := range append(body.Data, body.Models...) {
-		id := strings.TrimSpace(entry.ID)
+type codexModel struct {
+	ID, Model string
+	Hidden    bool
+}
+
+type codexModelPage struct {
+	Data, Models []codexModel
+	NextCursor   string
+}
+
+func (page codexModelPage) appendModels(ids []string) []string {
+	for _, entry := range append(page.Data, page.Models...) {
+		if entry.Hidden {
+			continue
+		}
+		// Codex accepts the model slug. The preset ID can differ.
+		id := strings.TrimSpace(entry.Model)
 		if id == "" {
-			id = strings.TrimSpace(entry.Model)
+			id = strings.TrimSpace(entry.ID)
 		}
 		if id != "" {
 			ids = append(ids, id)
@@ -302,7 +374,7 @@ func sanitizeDiscoveredModels(models []string) []string {
 		}
 		seen[id] = true
 		out = append(out, id)
-		if len(out) >= 64 {
+		if len(out) >= maxDiscoveredModels {
 			break
 		}
 	}

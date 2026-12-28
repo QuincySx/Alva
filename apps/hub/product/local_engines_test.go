@@ -8,6 +8,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/QuincySx/Alva/apps/hub"
 	productstore "github.com/QuincySx/Alva/apps/hub/sqlite"
@@ -349,5 +351,148 @@ func TestLocalEnginesSaveModelsExposesConcreteTargetsLive(t *testing.T) {
 	t.Cleanup(func() { _ = reopened.Close(context.Background()) })
 	if got := reopened.Targets(); len(got) != 3 || got[1].ModelID != "gpt-5.4" || got[2].ModelID != "o3" {
 		t.Fatalf("reopened targets lost saved models: %+v", got)
+	}
+}
+
+func enabledCodexFixture(t *testing.T) *LocalEnginesService {
+	t.Helper()
+	service, _ := localEnginesFixture(t, &localRegistrar{})
+	if err := service.Detect(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.Enable(t.Context(), 1, "codex"); err != nil {
+		t.Fatal(err)
+	}
+	return service
+}
+
+func TestLocalEnginesCodexDiscoverySharedAcrossPickers(t *testing.T) {
+	t.Parallel()
+	service := enabledCodexFixture(t)
+	if models, err := service.RefreshModels(t.Context(), "codex"); err != nil || len(models) != 0 {
+		t.Errorf("no discovery callback returned subscription models %v, %v", models, err)
+	}
+	synctest.Test(t, func(t *testing.T) {
+		release := make(chan struct{})
+		calls := 0
+		service.options.DiscoverModels = func(context.Context, hub.LocalEngine) ([]string, error) {
+			calls++
+			<-release
+			return []string{"subscription-model"}, nil
+		}
+		type result struct {
+			models []string
+			err    error
+		}
+		refresh := func(ctx context.Context) <-chan result {
+			ch := make(chan result, 1)
+			go func() {
+				models, err := service.RefreshModels(ctx, "codex")
+				ch <- result{models, err}
+			}()
+			synctest.Wait()
+			return ch
+		}
+		settings := refresh(t.Context())
+		picker := refresh(t.Context())
+		ctx, cancel := context.WithCancel(t.Context())
+		other := refresh(ctx)
+		cancel()
+		if got := <-other; !errors.Is(got.err, context.Canceled) {
+			t.Errorf("canceled waiter got %+v", got)
+		}
+		close(release)
+		a, b := <-settings, <-picker
+		if calls != 1 || a.err != nil || b.err != nil || !reflect.DeepEqual(a.models, []string{"subscription-model"}) || !reflect.DeepEqual(a.models, b.models) {
+			t.Fatalf("%d discoveries, settings %+v, picker %+v", calls, a, b)
+		}
+		a.models[0] = "other"
+		row := localRow(t, service, "codex")
+		if b.models[0] != "subscription-model" || !reflect.DeepEqual(row.DiscoveredModels, b.models) || row.DiscoveringModels || len(service.Targets()) != 1 {
+			t.Fatalf("discovery leaked mutable state or enabled a route: %+v, %+v", row, service.Targets())
+		}
+	})
+}
+
+func TestLocalEnginesCodexDiscoveryRejectsStaleResults(t *testing.T) {
+	t.Parallel()
+	service := enabledCodexFixture(t)
+	started, release := make(chan struct{}), make(chan struct{})
+	finish := sync.OnceFunc(func() { close(release) })
+	defer finish()
+	calls := 0
+	service.options.DiscoverModels = func(context.Context, hub.LocalEngine) ([]string, error) {
+		calls++
+		switch calls {
+		case 1:
+			return []string{"old"}, nil
+		case 2:
+			close(started)
+			<-release // Simulate a CLI finishing after revocation.
+			return []string{"stale"}, nil
+		default:
+			return []string{"new"}, nil
+		}
+	}
+	if _, err := service.RefreshModels(t.Context(), "codex"); err != nil {
+		t.Fatal(err)
+	}
+	result := make(chan error, 1)
+	go func() {
+		_, err := service.RefreshModels(t.Context(), "codex")
+		result <- err
+	}()
+	<-started
+	if err := service.Disable(t.Context(), 2, "codex"); err != nil {
+		t.Fatal(err)
+	}
+	if row := localRow(t, service, "codex"); row.DiscoveringModels || len(row.DiscoveredModels) != 0 {
+		t.Errorf("disabled account retained discovery: %+v", row)
+	}
+	if err := service.Enable(t.Context(), 3, "codex"); err != nil {
+		t.Fatal(err)
+	}
+	if models, err := service.RefreshModels(t.Context(), "codex"); err != nil || !reflect.DeepEqual(models, []string{"new"}) {
+		t.Errorf("new account discovery: %v, %v", models, err)
+	}
+	finish()
+	if err := <-result; err == nil {
+		t.Error("stale discovery succeeded after re-enabling")
+	}
+	if models := localRow(t, service, "codex").DiscoveredModels; !reflect.DeepEqual(models, []string{"new"}) {
+		t.Errorf("stale discovery overwrote cache: %v", models)
+	}
+}
+
+func TestLocalEnginesCodexDiscoveryCloseCancelsAndJoins(t *testing.T) {
+	t.Parallel()
+	service := enabledCodexFixture(t)
+	started := make(chan context.Context, 1)
+	release := make(chan struct{})
+	service.options.DiscoverModels = func(ctx context.Context, _ hub.LocalEngine) ([]string, error) {
+		started <- ctx
+		<-release
+		return []string{"stale"}, nil
+	}
+	result := make(chan error, 1)
+	go func() {
+		_, err := service.RefreshModels(t.Context(), "codex")
+		result <- err
+	}()
+	owned := <-started
+	short, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
+	defer cancel()
+	if err := service.Close(short); !errors.Is(err, context.DeadlineExceeded) || owned.Err() == nil {
+		t.Errorf("closed before discovery returned or failed to cancel it: %v, %v", err, owned.Err())
+	}
+	close(release)
+	if err := <-result; !errors.Is(err, context.Canceled) {
+		t.Errorf("closed discovery got %v", err)
+	}
+	if err := service.Close(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.RefreshModels(t.Context(), "codex"); !errors.Is(err, storage.ErrClosed) {
+		t.Errorf("new discovery after close: %v", err)
 	}
 }

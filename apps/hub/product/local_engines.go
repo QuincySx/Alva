@@ -82,6 +82,13 @@ type LocalEnginesOptions struct {
 	ValidateLocal func(hub.LocalEngine) error
 }
 
+type localModelDiscovery struct {
+	done   chan struct{}
+	cancel context.CancelFunc
+	models []string
+	err    error
+}
+
 type LocalEnginesService struct {
 	store   hub.LocalEnginesStore
 	options LocalEnginesOptions
@@ -98,10 +105,11 @@ type LocalEnginesService struct {
 	detectedVendors   map[string]bool
 	detectingVendors  map[string]bool
 	discoveredModels  map[string][]string
-	discoveringModels map[string]bool
+	discoveringModels map[string]*localModelDiscovery
 	installingVendor  string
 	installingMethod  string
 	owner             serialOwner
+	modelOwner        concurrentOwner
 }
 
 // NewLocalEnginesService reads the saved set once and registers each enabled
@@ -138,8 +146,8 @@ func NewLocalEnginesService(ctx context.Context, store hub.LocalEnginesStore, op
 		candidates: map[string]hub.LocalEngineCandidate{}, active: map[string]hub.Target{},
 		pending: map[string]string{}, problems: map[string]string{},
 		detectedVendors: map[string]bool{}, detectingVendors: map[string]bool{},
-		discoveredModels: map[string][]string{}, discoveringModels: map[string]bool{},
-		owner: newSerialOwner(storage.ErrClosed),
+		discoveredModels: map[string][]string{}, discoveringModels: map[string]*localModelDiscovery{},
+		owner: newSerialOwner(storage.ErrClosed), modelOwner: newConcurrentOwner(storage.ErrClosed),
 	}
 	for _, engine := range saved.Engines {
 		if s.startup(engine.Vendor) {
@@ -268,7 +276,7 @@ func (s *LocalEnginesService) Snapshot() LocalEnginesView {
 			Detected:          s.detected || s.detectedVendors[vendor],
 			Detecting:         s.detectingVendors[vendor],
 			DiscoveredModels:  slices.Clone(s.discoveredModels[vendor]),
-			DiscoveringModels: s.discoveringModels[vendor],
+			DiscoveringModels: s.discoveringModels[vendor] != nil,
 		}
 		if saved, ok := s.saved.Find(vendor); ok {
 			entry := saved
@@ -361,33 +369,70 @@ func (s *LocalEnginesService) Detect(ctx context.Context) error {
 	return nil
 }
 
-// RefreshModels queries an already-enabled local CLI for its available models.
+// RefreshModels shares an in-flight CLI query between settings and the model
+// picker. A discovered model becomes a route only after an explicit SaveModels.
 func (s *LocalEnginesService) RefreshModels(ctx context.Context, vendor string) ([]string, error) {
-	if s.options.DiscoverModels == nil {
-		return hub.SuggestedLocalModels(vendor), nil
-	}
-	s.mu.Lock()
-	saved, ok := s.saved.Find(vendor)
-	if !ok {
-		s.mu.Unlock()
-		return nil, errors.New("请先启用该本机工具再获取模型列表")
-	}
-	if s.discoveringModels[vendor] {
-		s.mu.Unlock()
-		return nil, nil
-	}
-	s.discoveringModels[vendor] = true
-	s.mu.Unlock()
-
-	models, err := s.options.DiscoverModels(ctx, saved)
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	delete(s.discoveringModels, vendor)
+	owned, end, err := s.modelOwner.begin(ctx)
 	if err != nil {
 		return nil, err
 	}
-	s.discoveredModels[vendor] = slices.Clone(models)
-	return slices.Clone(models), nil
+	defer end()
+	s.mu.Lock()
+	saved, ok := s.saved.Find(vendor)
+	if !ok || s.active[vendor].EngineID == "" {
+		s.mu.Unlock()
+		return nil, errors.New("请先启用该本机工具再获取模型列表")
+	}
+	if s.options.DiscoverModels == nil {
+		s.mu.Unlock()
+		if vendor == "codex" || vendor == "codex-acp" {
+			return nil, nil
+		}
+		return hub.SuggestedLocalModels(vendor), nil
+	}
+	if pending := s.discoveringModels[vendor]; pending != nil {
+		s.mu.Unlock()
+		select {
+		case <-owned.Done():
+			return nil, owned.Err()
+		case <-pending.done:
+			return slices.Clone(pending.models), pending.err
+		}
+	}
+	query, cancel := context.WithCancel(owned)
+	defer cancel()
+	pending := &localModelDiscovery{done: make(chan struct{}), cancel: cancel}
+	s.discoveringModels[vendor] = pending
+	s.mu.Unlock()
+
+	models, err := s.options.DiscoverModels(query, saved)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	defer close(pending.done)
+	if s.discoveringModels[vendor] != pending {
+		// The account was disabled or replaced while its CLI was running.
+		pending.err = hub.ErrLocalEnginesConflict
+		return nil, pending.err
+	}
+	delete(s.discoveringModels, vendor)
+	if query.Err() != nil {
+		err = query.Err()
+	}
+	if err != nil {
+		pending.err = err
+		return nil, err
+	}
+	pending.models = slices.Clone(models)
+	s.discoveredModels[vendor] = pending.models
+	return slices.Clone(pending.models), nil
+}
+
+func (s *LocalEnginesService) invalidateModelsLocked(vendor string) {
+	delete(s.discoveredModels, vendor)
+	if pending := s.discoveringModels[vendor]; pending != nil {
+		pending.cancel()
+		delete(s.discoveringModels, vendor)
+	}
 }
 
 func (s *LocalEnginesService) findSpec(vendor string) (hub.EngineSpec, bool) {
@@ -526,6 +571,8 @@ func (s *LocalEnginesService) Enable(ctx context.Context, expected uint64, vendo
 	}
 	s.mu.Lock()
 	s.saved = committed.Clone()
+	s.invalidateModelsLocked(vendor)
+	delete(s.active, vendor)
 	s.mu.Unlock()
 	s.activate(owned, engine)
 	return nil
@@ -558,6 +605,7 @@ func (s *LocalEnginesService) Disable(ctx context.Context, expected uint64, vend
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.saved = committed.Clone()
+	s.invalidateModelsLocked(vendor)
 	delete(s.active, vendor)
 	delete(s.pending, vendor)
 	delete(s.problems, vendor)
@@ -611,9 +659,13 @@ func (s *LocalEnginesService) acquire(ctx context.Context) (context.Context, err
 
 func (s *LocalEnginesService) release() { s.owner.release() }
 
-// Close stops admission, cancels the in-flight detection or save and waits for
-// it; a deadline leaves the operation owned for a later Close retry.
-func (s *LocalEnginesService) Close(ctx context.Context) error { return s.owner.close(ctx) }
+// Close cancels both owners before waiting for discovery and serialized work.
+// A deadline leaves unfinished operations owned for a later Close retry.
+func (s *LocalEnginesService) Close(ctx context.Context) error {
+	models := make(chan error, 1)
+	go func() { models <- s.modelOwner.close(ctx) }()
+	return errors.Join(s.owner.close(ctx), <-models)
+}
 
 // LocalEngineDisclosure is the truthful part of the "使用本机账号" confirmation:
 // which account the CLI uses and how its actions reach approval.
