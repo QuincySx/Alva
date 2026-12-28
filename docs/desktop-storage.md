@@ -39,6 +39,7 @@ macOS 上通常是 `~/.alva-run/`。为满足 Unix 套接字的路径长度限�
 | 目录 | 用途 |
 | --- | --- |
 | `desktop-core/`、`hub-host/` | 窗口和终端恢复记录、服务状态与锁。通信目录释放时继续保留 |
+| `desktop-core/panel-layouts-v1.json` | 当前客户端右侧面板布局、选中项、搜索词和阅读位置。一个文件，最多 128 个会话、2 MiB。缓存缺失或损坏时仍可从 Hub 读取已打开的资源 |
 | `managed-workers/{home,hooks,trees,evidence}/` | Git 工作树管理器初始化时预先建立。实际使用后可包含工作树、文件变更和对比证据 |
 | `turn-changes/{blobs,snapshots}/` | 启用改动保存点时使用的文件内容和快照记录 |
 | `plugins/`、`remote/` | 插件注册和安装状态、远程命令记录 |
