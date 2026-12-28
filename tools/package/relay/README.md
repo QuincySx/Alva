@@ -1,6 +1,6 @@
 # 自托管 Alva Relay
 
-手机和工作台都主动连接同一个 HTTPS 域名。默认模式下工作台不需要入站端口，服务器不需要安装 herdr、hc、桌面应用或配置模型。只在你管理并信任的独立域名上部署，因为浏览器运行的查看器由该域名提供。
+手机和工作台都主动连接同一个 HTTPS 域名。默认模式下工作台不需要入站端口，服务器不需要安装 hc、桌面应用或配置模型。只在你管理并信任的独立域名上部署，因为浏览器运行的查看器由该域名提供。
 
 发布包和镜像均包含 LICENSE、NOTICE、LICENSE.ghostty、LICENSE.uniseg 和 LICENSE.yamux。分发时请保留这些文件。
 
@@ -45,10 +45,10 @@ docker run -d --name alva-relay --restart unless-stopped \
 
 用可信的文件传输渠道把**注册文件**复制给要授权的工作台用户。两端各自保存一份仅当前运行账号可读的普通文件，权限设为 0600，不接受软链接或硬链接。注册文件只用于允许工作台创建分享。不要将它发给查看者，也不要把服务器 TLS 私钥复制到工作台。
 
-先用 `alva-hub --tui` 确认现有终端 ID。在运行终端的电脑上执行以下命令，保持该进程运行。经典版可把 `hc` 和 `t1` 替换为 `herdr` 和实际面板 ID，例如 `w1:p1`。
+先用 `alva-hub --tui` 确认现有终端 ID。在运行终端的电脑上执行以下命令，保持该进程运行。连接器使用 herdr-core，示例中的 `t1` 换成实际终端 ID。
 
 ```sh
-alva-hub relay --backend hc --terminal t1 \
+alva-hub relay --terminal t1 \
   --server https://relay.example.com:8443 \
   --registration-file "$HOME/alva-relay-registration" --ttl 15m
 ```
@@ -70,7 +70,7 @@ alva-hub relay --backend hc --terminal t1 \
 先更新中继的查看器和主机。桌面端和 Hub Server 在原有 `--workspace-relay`、`--workspace-registration` 基础上追加 `--workspace-direct 192.168.1.20:0 --workspace-cert /path/to/chain.pem --workspace-key /path/to/key.pem`。端口 0 为每份邀请分配独立端口。需要固定防火墙规则时可指定空闲端口，同一端口不能同时用于多份邀请。私网证书必须包含该 IP 并受查看器信任。终端独立分享示例
 
 ```sh
-alva-hub relay --backend hc --terminal t1 --server https://relay.example.com \
+alva-hub relay --terminal t1 --server https://relay.example.com \
   --registration-file "$HOME/alva-relay-registration" --auto-route \
   --listen 192.168.1.20:8443 --tls-cert /path/to/chain.pem --tls-key /path/to/key.pem
 ```

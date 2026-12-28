@@ -12,6 +12,14 @@ type observer struct {
 	input                   <-chan []byte
 }
 
+func TestTerminalCursorModeFromScreen(t *testing.T) {
+	for _, cfg := range []Config{{}, {Host: "dev@studio"}} {
+		if !cfg.ManualCursor(Screen{}) || cfg.ManualCursor(Screen{Renderer: "vt"}) {
+			t.Fatalf("only snapshots need manual cursor mode, host=%q", cfg.Host)
+		}
+	}
+}
+
 func (o *observer) Watch(ctx context.Context, t Terminal, emit func(Screen)) error {
 	close(o.viewing)
 	<-o.ready

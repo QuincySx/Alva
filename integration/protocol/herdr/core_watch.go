@@ -140,7 +140,7 @@ type VTEvent struct {
 }
 
 func (c *Client) WatchVT(ctx context.Context, t Terminal, emit func(VTEvent) error) error {
-	if !c.core || emit == nil {
+	if emit == nil {
 		return errCoreUnsupported
 	}
 	return coreAttach(ctx, c.run, t, true, func(ctx context.Context, s coreStream) error { return s.observe(ctx, nil, nil, emit) })

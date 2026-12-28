@@ -33,7 +33,10 @@ func TestQuickLauncherAndPinnedPermission(t *testing.T) {
 		t.Fatal("approval moved")
 	}
 	row, _ := tester.Find("Workspace shortcuts")
-	for _, name := range []string{"Middle window view", "Current conversation actions"} {
+	if _, present := tester.Find("Middle window view"); present {
+		t.Fatal("trace tabs must stay in the resource pane during approvals")
+	}
+	for _, name := range []string{"Workspace shortcut settings", "Current conversation actions"} {
 		b, ok := tester.Find(name)
 		if !ok || b.Y < row.Y || b.Y+b.H > row.Y+row.H {
 			t.Fatal(name, b, row)
@@ -45,6 +48,7 @@ func TestQuickRealCoreTabs(t *testing.T) {
 	if os.Getenv("ALVA_HC_REAL") != "1" {
 		t.Skip("requires hc")
 	}
+	t.Setenv("HOME", t.TempDir())
 	prepareModelTerminalRenderer(t)
 	s, requests := fixture(t)
 	p := NewNativePage(s)
@@ -138,6 +142,9 @@ func TestQuickRealCoreTabs(t *testing.T) {
 	tester.Frame()
 	wait("result-42")
 	click("Close hc-2")
+	if !tester.HasText("要结束「终端 2」吗？") || !tester.Focused("取消") {
+		t.Fatal("dialog must name the clicked tab, including its number")
+	}
 	saveGitReviewScreenshot(t, tester, "confirm.png")
 	tester.Key(0, ui.KeyEscape)
 	tester.Frame()
@@ -284,7 +291,7 @@ func TestWorkspaceShortcutRow(t *testing.T) {
 		t.Fatal("no shortcuts")
 	}
 	var right float32
-	for _, name := range []string{"Middle window view", "New workspace terminal", "Toggle workspace split", "Workspace shortcut settings", "Current conversation actions"} {
+	for _, name := range []string{"New workspace terminal", "Toggle workspace split", "Workspace shortcut settings", "Current conversation actions"} {
 		b, ok := tester.Find(name)
 		if !ok || b.X < right || b.Y < row.Y || b.Y+b.H > row.Y+row.H {
 			t.Fatal(name, b, row)

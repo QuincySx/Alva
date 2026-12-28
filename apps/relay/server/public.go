@@ -127,6 +127,14 @@ func DirectAuthority(path string) string {
 // ServePublic takes ownership of a TLS listener. It serves only the viewer
 // assets and the two rendezvous endpoints. It never opens a local terminal.
 func ServePublic(parent context.Context, ln net.Listener, origin, registration string) error {
+	return ServePublicWithWrapper(parent, ln, origin, registration, nil)
+}
+
+// ServePublicWithWrapper behaves like ServePublic while allowing the caller
+// (e.g. Hub's workbench relay) to mount additional verified static assets such
+// as the hash-versioned terminal WASM module without coupling apps/relay/server
+// to terminal dependencies.
+func ServePublicWithWrapper(parent context.Context, ln net.Listener, origin, registration string, wrap func(authority string, next http.Handler) http.Handler) error {
 	authority, err := PublicAuthority(origin)
 	if err != nil || !ValidToken(registration) {
 		_ = ln.Close()
@@ -135,7 +143,11 @@ func ServePublic(parent context.Context, ln net.Listener, origin, registration s
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 	b := newPublicBroker(authority, registration)
-	done := RunServer(ctx, cancel, ln, ViewerRoutes(authority, true, true, b))
+	handler := ViewerRoutes(authority, true, true, b)
+	if wrap != nil {
+		handler = wrap(authority, handler)
+	}
+	done := RunServer(ctx, cancel, ln, handler)
 	<-ctx.Done()
 	return errors.Join(b.Close(), <-done, parent.Err())
 }

@@ -23,7 +23,7 @@ import (
 // The tunnel transports HTTP streams, never a target address. The host
 // parses each request again and owns the one allowed destination.
 func ShareDevPort(ctx context.Context, cfg Config, port int, announce func(string) error) error {
-	if port < 1 || port > 65535 || cfg.Server == "" || cfg.Listen != "" || cfg.AutoRoute || cfg.AllowInput || cfg.VTStream || cfg.FilesRoot != "" || cfg.Backend != "" || cfg.TerminalID != "" || cfg.Lifetime <= 0 || cfg.Lifetime > time.Hour || announce == nil {
+	if port < 1 || port > 65535 || cfg.Server == "" || cfg.Listen != "" || cfg.AutoRoute || cfg.AllowInput || cfg.VTStream || cfg.FilesRoot != "" || cfg.TerminalID != "" || cfg.Lifetime <= 0 || cfg.Lifetime > time.Hour || announce == nil {
 		return errors.New("choose one development port and a dedicated relay invitation")
 	}
 	c, err := cfg.remote(ctx)

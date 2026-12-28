@@ -71,7 +71,7 @@ func run(ctx context.Context, args []string, input io.ReadCloser, output, diagno
 	title := flags.String("title", "", "title for an explicitly created session (default: first line of the first prompt)")
 	prompt := flags.String("prompt", "", "new prompt; one-shot or initial REPL turn")
 	repl := flags.Bool("repl", false, "explicit multi-turn REPL; commands /session /sessions /engine /history /tui /quit")
-	tui := flags.Bool("tui", false, "standalone interactive herdr workbench (local or SSH; no data directory needed)")
+	tui := flags.Bool("tui", false, "standalone interactive hc workbench (local or SSH; no data directory needed)")
 	engineID := flags.String("engine", "", "explicit configured engine route; resume keeps its branch unless provided")
 	list := flags.Bool("sessions", false, "cold list of at most64 durable product sessions; no creation/execution")
 	history := flags.Bool("history", false, "cold bounded history page for --session")

@@ -36,6 +36,7 @@ case "$channel" in
     out="$root/build/macos-debug"
     name="Alva Debug"
     bundle_id="$debug_bundle_id"
+    build_flags+=(-ldflags "-X github.com/QuincySx/Alva/apps/hub/desktop.buildChannel=debug")
     identity="-"
     notary_profile=""
     ;;

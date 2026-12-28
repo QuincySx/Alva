@@ -1119,6 +1119,7 @@ func (p *NativePage) sessionLabel(session hub.Session) string {
 
 func (p *NativePage) Build(c *ui.Context) {
 	p.termDeck.painted = p.termDeck.painted[:0]
+	p.termDeck.focused = nil
 	defer p.termDeck.syncVisible()
 	p.resources.panelFocus, p.resources.shellFocus = false, false
 	for _, g := range p.dockReaders {
@@ -1159,6 +1160,7 @@ func (p *NativePage) Build(c *ui.Context) {
 	if !p.isWorkspaceSettings() {
 		c.OnShortcut(ui.Cmd, ui.KeyN, p.startWorkspaceTask)
 	}
+	defer p.buildTerminalCloseDialog(c)
 	defer p.buildWorkspaceModelDefaults(c)
 	defer p.buildWorkspaceSearch(c)
 	defer p.buildWorkspaceDeveloperImport(c)

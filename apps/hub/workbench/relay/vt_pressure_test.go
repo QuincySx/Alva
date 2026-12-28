@@ -33,7 +33,7 @@ func (floodVT) WatchVT(ctx context.Context, _ workbench.Terminal, emit func(work
 // A paused terminal may delay its own bytes but not another channel.
 func TestVTSlowViewer(t *testing.T) {
 	files, _ := fileGrant(t)
-	h := host{client: floodVT{}, vt: true, backend: "hc", files: files, target: workbench.Terminal{ID: "test"}}
+	h := host{client: floodVT{}, vt: true, files: files, target: workbench.Terminal{ID: "test"}}
 	ctx, cancel := context.WithTimeout(t.Context(), 12*time.Second)
 	defer cancel()
 	links, done := make(chan string, 1), make(chan error, 1)

@@ -22,6 +22,7 @@ type terminalDeck struct {
 	guiOpen, termOpen bool
 	visible           []*terminalWorkspace
 	painted           []*terminalWorkspace
+	focused           *terminalWorkspace
 	dirs              map[string]*terminalGroup
 	serial            int
 	gui               []hub.Session
@@ -196,84 +197,167 @@ func (p *NativePage) quickButton(c *ui.Context, terminal bool) {
 	if terminal {
 		open, other = other, open
 	}
-	anchor := workspaceIconAction(c, "quick-open", "Quick open tab", "plus").Tooltip("快捷打开").Shrink(0).Disabled(p.busy || p.workspaces.loading).OnClick(func() { *other = false; *open = !*open })
+	anchor := workspaceIconAction(c, "quick-open", "Quick open tab", "plus").Tooltip("新建对话或打开终端").
+		Expanded(*open).Shrink(0).Disabled(p.busy || p.workspaces.loading).
+		OnClick(func() { *other = false; *open = !*open })
 	if !*open {
 		return
 	}
 	width, height := c.Size()
-	kit.Popover(c.Key("launch-menu"), anchor, open, kit.PopoverProps{Label: "Quick launcher", Width: 300, Configure: func(panel ui.Element) {
-		if anchor.Bounds().X+302 > width {
+	const panelWidth = 248
+	available := max(0, height-anchor.Bounds().Y-anchor.Bounds().H-14)
+	kit.Popover(c.Key("launch-menu"), anchor, open, kit.PopoverProps{Label: "Quick launcher", Width: panelWidth, Configure: func(panel ui.Element) {
+		if anchor.Bounds().X+panelWidth+6 > width {
 			panel.AttachTo(anchor, ui.AnchorBottomRight, ui.AnchorTopRight)
 		} else {
 			panel.AttachTo(anchor, ui.AnchorBottomLeft, ui.AnchorTopLeft)
 		}
-		panel.MaxWidthPercent(95).MaxHeight(max(150, height-58)).Margin(5, 0, 0, 0)
+		panel.MaxWidthPercent(95).MaxHeight(available).Margin(5, 0, 0, 0)
 	}}, func() {
-		selectAction := func(action func()) func() {
-			return func() {
+		action := func(key, title, icon string, run func()) ui.Element {
+			item := workspaceAction(c, key, title, icon, false).Role(ui.RoleMenuItem).FocusRing(false).
+				Height(30).Shrink(0).OnClick(func() {
 				*open = false
 				if !p.busy && !p.workspaces.loading {
-					action()
+					run()
+				}
+			})
+			if item.FocusVisible() {
+				item.Background(workspacePalette(c).selection)
+				if c.Preferences().HighContrast {
+					item.FocusRing(true)
 				}
 			}
+			return item
 		}
-		ui.Column(c).FillWidth().Gap(4).Children(func() {
-			workspaceAction(c, "new-chat", "新建 Alva 对话", "message-square", false).OnClick(selectAction(func() { p.quickGUI(hub.Target{}) }))
-			workspaceAction(c, "shell", "打开终端", "terminal", false).Disabled(!localTerminalSupported).OnClick(selectAction(func() { p.launchTerminal(workbench.CLILaunch{}) }))
-			ui.Box(c).FillWidth().Height(1).Background(c.Theme().Border)
-			for _, v := range p.quickRoutes() {
-				target, cfg, ok, enabled := v.target, v.cli, v.terminal, v.target.EngineID != ""
-				ui.Row(c.Key(v.key)).FillWidth().Gap(6).Padding(0, 8).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, v.title).FontSize(workspaceFontBody).FontWeight(550).Grow(1).MinWidth(0).SingleLine()
-					workspaceControlIconButton(c, "cli", "终端", "terminal", "secondary", !localTerminalSupported || !ok).Label(v.title + " · 终端").OnClick(selectAction(func() { p.launchTerminal(cfg) }))
-					gui := workspaceControlButton(c, "gui", "GUI", "secondary", !enabled).Label(v.title + " · GUI").OnClick(selectAction(func() { p.quickGUI(target) }))
-					if !enabled {
-						gui.Tooltip("先在本机 CLI 中启用账号")
-					} else {
-						gui.Tooltip(target.ProviderID + " · " + target.ModelID)
-					}
-				})
+		section := func(title string) {
+			ui.Text(c, title).FontSize(workspaceFontCaption).FontWeight(500).TextColor(c.Theme().TextMuted).Padding(10, 8, 3, 8).Shrink(0)
+		}
+		ui.Scroll(c).Label("Quick launcher actions").Column().FillWidth().FocusGroup(ui.Vertical).
+			MaxHeight(max(0, available-16)).Children(func() {
+			routes := p.quickRoutes()
+			action("new-chat", "新建 Alva 对话", "message-square", func() { p.quickGUI(hub.Target{}) }).AutoFocus()
+			if localTerminalSupported {
+				action("shell", "新建本机终端", "terminal", func() { p.launchTerminal(workbench.CLILaunch{}) })
 			}
-			ui.Box(c).FillWidth().Height(1).Background(c.Theme().Border)
-			workspaceAction(c, "cli-settings", "管理本机 CLI…", "settings", false).OnClick(selectAction(p.openConnections))
-			workspaceAction(c, "herdr", "连接 herdr…", "terminal", false).OnClick(selectAction(p.openTerminalWorkspace))
+			section("已有终端")
+			action("existing-local", localTerminalListLabel, "plug", func() { p.openTerminalConnection(false) })
+			action("existing-ssh", remoteTerminalListLabel, "globe", func() { p.openTerminalConnection(true) })
+			first := true
+			for _, v := range routes {
+				if v.target.EngineID == "" && !(localTerminalSupported && v.terminal) {
+					continue
+				}
+				if first {
+					section("本机智能体")
+					first = false
+				}
+				if v.target.EngineID != "" {
+					action("chat-"+v.key, v.title+" 对话", "message-square", func() { p.quickGUI(v.target) }).
+						Tooltip(v.target.ProviderID + " · " + v.target.ModelID)
+				}
+				if localTerminalSupported && v.terminal {
+					action("cli-"+v.key, v.title+" 终端", "terminal", func() { p.launchTerminal(v.cli) })
+				}
+			}
+			if p.api().Connections() != nil {
+				ui.Box(c).FillWidth().Height(1).Shrink(0).Margin(5, 0).Background(c.Theme().Border)
+				action("cli-settings", "管理模型与连接…", "settings", p.openConnections)
+			}
 		})
 	})
 }
-func (p *NativePage) managedHeaders(c *ui.Context, g *terminalGroup, split bool) {
-	pal := terminalColors(p.readingPreferences().TerminalTheme)
-	var size float32
+
+const (
+	localTerminalListLabel  = "查看本机已有终端…"
+	remoteTerminalListLabel = "连接远程终端（SSH）…"
+)
+
+// An explicit destination overrides the last SSH destination. Both entries
+// open the form only. Listing terminals always requires a separate action.
+func (p *NativePage) openTerminalConnection(ssh bool) {
+	p.openTerminalWorkspace()
+	if ssh {
+		p.remote.location = 1
+	} else {
+		p.remote.location = 0
+	}
+}
+
+func localTabTitle(name string) string {
+	if name == "终端" || strings.HasPrefix(name, "终端 ") {
+		return "本机" + name
+	}
+	return "本机 · " + name
+}
+
+func (g *terminalGroup) tabLabels() map[*terminalWorkspace]string {
 	counts := map[string]int{}
 	for _, r := range g.tabs {
 		counts[r.local.Terminal().Title]++
-	}
-	if !split && g.active != nil {
-		size = 134
 	}
 	labels := make(map[*terminalWorkspace]string, len(g.tabs))
 	for _, r := range g.tabs {
 		name := r.local.Terminal().Title
 		if counts[name] > 1 {
-			name += " " + r.tabKey[3:]
+			name += " " + strings.TrimPrefix(r.tabKey, "hc-")
 		}
 		labels[r] = name
-		tw, _ := c.MeasureText(0, ui.Span{Text: name, Size: workspaceFontBody})
-		size += tw + 68
 	}
-	tabStrip(c, ui.ScrollHorizontal(c.Key("local-tabs")).Label("Terminal tabs")).Width(size).Shrink(1).MinWidth(0).Children(func() {
-		ui.Row(c).Height(tabHeight + tabTail(c)).Gap(2).Children(func() {
-			if !split && g.active != nil {
-				back := workspaceControlIconButton(c, "back-gui", "Alva Agent", "message-square", "ghost").AlignSelf(ui.Start).Margin((tabHeight-workspaceIconControlSize)/2, 0, 0, 0).Label("Show GUI conversation").OnClick(func() { g.selectTab(nil) }).Drag(terminalDrop{g.active, true})
+	return labels
+}
+
+func (p *NativePage) managedTabs(c *ui.Context, g *terminalGroup, split bool, available float32) {
+	pal := terminalColors(p.readingPreferences().TerminalTheme)
+	const gap, menu = 2, workspaceIconControlSize + 2
+	backToChat := !split && g.active != nil
+	var size float32
+	if backToChat {
+		size = 116
+	}
+	labels := g.tabLabels()
+	for _, r := range g.tabs {
+		tw, _ := c.MeasureText(0, ui.Span{Text: localTabTitle(labels[r]), Font: c.Theme().Font, Size: workspaceFontBody})
+		size += min(tw, 188) + 70
+	}
+	desired := size
+	if available > 0 && size > available {
+		desired = workspaceIconControlSize
+	}
+	strip := tabStrip(c, ui.Row(c.Key("local-tabs")).Label("Terminal tabs")).Width(desired).Shrink(1).MinWidth(workspaceIconControlSize).Clip()
+	width := tabStripWidth(c, strip)
+	overflow := width+0.5 < size || desired < size
+	strip.Children(func() {
+		ui.Row(c).Height(tabHeight).AlignItems(ui.Center).Gap(gap).Children(func() {
+			room := width
+			if backToChat {
+				var back ui.Element
+				if overflow {
+					back = workspaceIconAction(c, "back-compact", "返回 Alva 对话", "message-square")
+					room -= menu
+				} else {
+					back = workspaceControlIconButton(c, "back-gui", "Alva Agent", "message-square", "ghost")
+				}
+				back.Label("Show GUI conversation").OnClick(func() { g.selectTab(nil) }).Drag(terminalDrop{g.active, true})
 				g.dragging = g.dragging || back.Dragging()
 			}
-			for _, r := range slices.Clone(g.tabs) {
-				name := labels[r]
+			var tabs []*terminalWorkspace
+			if !overflow {
+				tabs = slices.Clone(g.tabs)
+			} else if g.active != nil && room >= 84+menu {
+				tabs = []*terminalWorkspace{g.active}
+			}
+			for _, r := range tabs {
+				name := localTabTitle(labels[r])
 				active := g.active == r
 				fill := ui.Transparent
 				if active {
 					fill = pal.paper
 				}
 				tab := ear(c, r.tabKey, fill).Label("Terminal ear " + r.tabKey)
+				if overflow {
+					tab.MaxWidth(room - menu)
+				}
 				tabHovered := tab.Hovered() || tab.FocusWithin()
 				if !active && tabHovered {
 					if c.Theme().Dark {
@@ -287,17 +371,17 @@ func (p *NativePage) managedHeaders(c *ui.Context, g *terminalGroup, split bool)
 					if active {
 						color = pal.ink
 					}
-					button := ui.ButtonBase(c.Key("choose")).Drag(terminalDrop{r, false}).Label("Select "+r.tabKey).Tooltip("本机 · "+r.launchDir).Role(ui.RoleTab).AccessSelected(active).Height(28).Padding(0, 5).Gap(7).AlignItems(ui.Center).OnClick(func() { g.selectTab(r) }).ContextMenu(func(m *ui.Menu) { p.splitMenu(c, m, g, r) })
+					button := ui.ButtonBase(c.Key("choose")).Drag(terminalDrop{r, false}).Label("Select "+r.tabKey).Tooltip("本机 · "+r.launchDir).Role(ui.RoleTab).AccessSelected(active).MinWidth(0).Shrink(1).Height(28).Padding(0, 5).Gap(7).AlignItems(ui.Center).OnClick(func() { g.selectTab(r) }).ContextMenu(func(m *ui.Menu) { p.splitMenu(c, m, g, r) })
 					g.dragging = g.dragging || button.Dragging()
 					button.Children(func() {
-						ui.Icon(c, workspaceIcon("terminal")).Size(15, 15).TextColor(color)
-						ui.Text(c, name).SingleLine().MaxWidth(188).TruncateMiddle().FontSize(workspaceFontBody).TextColor(color)
+						ui.Icon(c, workspaceIcon("terminal")).Size(15, 15).Shrink(0).TextColor(color)
+						ui.Text(c, name).SingleLine().MinWidth(0).Shrink(1).MaxWidth(188).TruncateMiddle().FontSize(workspaceFontBody).TextColor(color)
 					})
 					tip := "结束终端及运行中的程序"
 					if r.view == nil || r.view.ctx.Err() != nil {
 						tip = "关闭标签"
 					}
-					closeButton := workspaceIconAction(c, "close", "Close "+r.tabKey, "x").Size(24, 24).Padding(4).Radius(6).Tooltip(tip).OnClick(func() { p.requestTerminalClose(g, r) })
+					closeButton := workspaceIconAction(c, "close", "Close "+r.tabKey, "x").Size(24, 24).Shrink(0).Padding(4).Radius(6).Tooltip(tip).OnClick(func() { p.requestTerminalClose(g, r) })
 					closeActive := closeButton.Hovered() || closeButton.FocusVisible() || closeButton.Pressed()
 					closeColor := color
 					if !active && !tabHovered && !closeActive {
@@ -313,10 +397,27 @@ func (p *NativePage) managedHeaders(c *ui.Context, g *terminalGroup, split bool)
 					}
 				})
 			}
+			if overflow && len(tabs) < len(g.tabs) {
+				if len(g.tabs) == 1 {
+					r := g.tabs[0]
+					workspaceIconAction(c, "terminal-only", "Select "+r.tabKey, "terminal").Tooltip(labels[r]).
+						OnClick(func() { g.selectTab(r) }).ContextMenu(func(m *ui.Menu) { p.splitMenu(c, m, g, r) })
+					return
+				}
+				glyph := "terminal"
+				if len(tabs) > 0 {
+					glyph = "chevron-down"
+				}
+				workspaceIconAction(c, "terminal-list", "Terminal list", glyph).Tooltip("切换终端").Menu(func(m *ui.Menu) {
+					for _, r := range g.tabs {
+						if m.Item(labels[r]).Chosen() {
+							g.selectTab(r)
+						}
+					}
+				})
+			}
 		})
 	})
-	p.quickButton(c, true)
-	ui.Spacer(c)
 }
 func (p *NativePage) splitMenu(c *ui.Context, m *ui.Menu, g *terminalGroup, r *terminalWorkspace) {
 	if v := r.launchConfig.Vendor; v == "codex" || v == "claude" || v == "antigravity-cli" {
@@ -436,7 +537,11 @@ func (p *NativePage) buildManagedColumn(c *ui.Context, g *terminalGroup, split b
 		if !p.workspaceResourcesVisible() && (!split || g.side > 0) {
 			right = workspaceRightSafeInset(c) + workspaceIconControlSize
 		}
-		workspaceColumnToolbar(c, "term-header", "Terminal header", left, right, func() { p.managedHeaders(c, g, split) })
+		workspaceColumnToolbar(c, "term-header", "Terminal header", left, right, func() {
+			p.managedTabs(c, g, split, 0)
+			p.quickButton(c, true)
+			ui.Spacer(c)
+		})
 		surface := terminalColors(p.readingPreferences().TerminalTheme).scoped(c, "hc-content").Label("Managed terminal").Grow(1).MinWidth(0).FillHeight().Gap(0).Radius(workspacePaneRadius)
 		surface.Padding(10, 0, 14, 0).Children(func() {
 			if g.active == nil {
@@ -511,6 +616,18 @@ func tabTail(c *ui.Context) float32 {
 }
 func tabStrip(c *ui.Context, e ui.Element) ui.Element {
 	return e.AlignSelf(ui.Center).Height(tabHeight)
+}
+
+// Side panes and adjacent tab groups resize independently of the window.
+// Refit complete tabs after layout without adding a scrollable viewport.
+func tabStripWidth(c *ui.Context, strip ui.Element) float32 {
+	width := strip.LayoutBounds().W
+	strip.DrawOver(func(_ *ui.Painter, bounds ui.Rect) {
+		if bounds.W != width {
+			c.AnimationFrame()
+		}
+	})
+	return width
 }
 func tabStyle(c *ui.Context, e ui.Element, fill ui.Color, inset float32) ui.Element {
 	styled := e.Height(tabHeight).Radius(tabRadius).Padding(0, inset).AlignItems(ui.Center).Background(fill)

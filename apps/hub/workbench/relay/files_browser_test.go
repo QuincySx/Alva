@@ -35,7 +35,7 @@ func (s losingTerminal) Watch(ctx context.Context, t workbench.Terminal, emit fu
 func TestRelayBrowserFileReconnect(t *testing.T) {
 	b, root := fileGrant(t)
 	term := losingTerminal{&sharedTerminal{watching: make(chan bool, 8)}, make(chan struct{})}
-	h := host{files: b, backend: "hc", device: "test", target: workbench.Terminal{ID: "t1"}, client: term}
+	h := host{files: b, device: "test", target: workbench.Terminal{ID: "t1"}, client: term}
 	ctx, stop := context.WithTimeout(t.Context(), 35*time.Second)
 	links := make(chan string, 1)
 	done := make(chan error, 1)
@@ -102,7 +102,7 @@ func TestChannelBrowserEncryptedStream(t *testing.T) {
 		t.Fatal(err)
 	}
 	term := &sharedTerminal{watching: make(chan bool, 4)}
-	h := host{client: term, files: files, backend: "hc", target: workbench.Terminal{ID: "t"}}
+	h := host{client: term, files: files, target: workbench.Terminal{ID: "t"}}
 	run, stop := context.WithCancel(ctx)
 	links, done := make(chan string, 1), make(chan error, 1)
 	go func() { done <- c.share(run, h, time.Minute, func(link string) error { links <- link; return nil }) }()

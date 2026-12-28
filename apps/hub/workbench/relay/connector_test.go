@@ -200,7 +200,7 @@ func TestPublicRelayEncryptedTerminalLifecycle(t *testing.T) {
 	c, cfg := publicFixture(t)
 	s := &sharedTerminal{watching: make(chan bool, 8), controlling: make(chan bool, 8), keys: make(chan string, 8)}
 	files, root := fileGrant(t)
-	h := host{files: files, client: s, backend: "hc", allowInput: true, target: workbench.Terminal{ID: "t1"}}
+	h := host{files: files, client: s, allowInput: true, target: workbench.Terminal{ID: "t1"}}
 	ctx, stop := context.WithCancel(t.Context())
 	defer stop()
 	links := make(chan string, 2)

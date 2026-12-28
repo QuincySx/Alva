@@ -12,44 +12,86 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-func (p *NativePage) buildWorkspaceConversationTabs(c *ui.Context) bool {
-	first, leading := true, false
-	s := &p.workspaces
-	tabStrip(c, ui.ScrollHorizontal(c.Key("conversation-tabs")).Label("Conversation tabs")).Grow(1).MinWidth(0).Children(func() {
-		ui.Row(c).Height(tabHeight + tabTail(c)).Gap(2).Children(func() {
-			for _, tab := range append([]hub.ConversationTab(nil), s.tabs.Tabs...) {
-				if tab.Archived || tab.Unavailable {
-					continue
-				}
-				if first {
-					leading = tab.ID == s.tabID
-					first = false
-				}
-				tab := tab
-				fill := ui.Transparent
-				if tab.ID == s.tabID {
-					fill = c.Theme().Surface
-				}
-				ear(c, tab.ID, fill).MaxWidth(180).Shrink(0).Gap(8).Children(func() {
-					color := c.Theme().TextMuted
-					if tab.ID == s.tabID {
-						color = c.Theme().Accent
-					}
-					kit.Button(c, tab.Title, kit.ButtonProps{Key: "activate", Kind: kit.Ghost, Icon: icon.Chat, Disabled: p.busy || s.loading,
-						OnClick: func() { p.selectWorkspaceConversationTab(tab.ID) }}).
-						Label("Select conversation " + tab.ID).Tooltip(tab.Title).Role(ui.RoleTab).MinWidth(0).Grow(1).Shrink(1).Height(workspaceNavigationRowHeight).
-						Padding(0).Gap(8).Justify(ui.Start).Selected(tab.ID == s.tabID).Background(fill).TextColor(color)
-					kit.InlineAction(c, icon.Close, "Archive conversation "+tab.ID, kit.InlineActionProps{Key: "close", Tooltip: "关闭并归档 · " + tab.Title,
-						Disabled: p.busy || s.loading, OnClick: func() { p.closeWorkspaceConversationTab(tab.ID) }}).Size(24, workspaceNavigationRowHeight).Shrink(0)
+const conversationTabWidth = 116
 
-				})
+func (p *NativePage) buildWorkspaceConversationTabs(c *ui.Context) bool {
+	s := &p.workspaces
+	const gap = 2
+	strip := tabStrip(c, ui.Row(c.Key("conversation-tabs")).Label("Conversation tabs")).
+		Grow(1).Basis(0).MinWidth(0).Gap(gap).Clip()
+	width := tabStripWidth(c, strip)
+	tabs := s.tabs.Tabs
+	open := make([]int, 0, len(tabs))
+	active := 0
+	for i, tab := range tabs {
+		if tab.Archived || tab.Unavailable {
+			continue
+		}
+		if tab.ID == s.tabID {
+			active = len(open)
+		}
+		open = append(open, i)
+	}
+	leading := false
+	// Keep a contiguous window in saved order. Below the width of a short
+	// title and a close target, use the existing history menu alone.
+	if len(open) > 0 && width >= 72 {
+		count := min(len(open), max(1, int((width+gap)/(conversationTabWidth+gap))))
+		start := min(max(0, active-count/2), len(open)-count)
+		limit := min(180, (width+gap)/float32(count)-gap)
+		leading = tabs[open[start]].ID == s.tabID
+		strip.Children(func() {
+			for _, i := range open[start : start+count] {
+				p.buildWorkspaceConversationTab(c, tabs[i], limit)
 			}
 		})
-	})
+	}
 	anchor := workspaceIconAction(c, "conversation-history", "Find worktree conversation", "chevron-down").Tooltip("全部会话与归档").Disabled(p.busy || s.loading).
 		OnClick(func() { s.historyOpen = !s.historyOpen })
 	p.buildWorkspaceConversationHistory(c, anchor)
 	return leading
+}
+
+func (p *NativePage) buildWorkspaceConversationTab(c *ui.Context, tab hub.ConversationTab, limit float32) {
+	t := c.Theme()
+	active, disabled := tab.ID == p.workspaces.tabID, p.busy || p.workspaces.loading
+	fill, glyph, title, weight := ui.Transparent, t.TextMuted, t.TextMuted, 400
+	if active {
+		fill, glyph, title, weight = t.Surface, t.Accent, t.Text, 500
+	}
+	if disabled {
+		glyph, title = t.TextMuted, t.TextMuted
+	}
+	const inset, iconGap, closeGap, closeWidth = 6, 6, 4, 24
+	controls := float32(2*inset + closeGap + closeWidth)
+	showIcon := limit >= conversationTabWidth
+	if showIcon {
+		controls += workspaceIconSize + iconGap
+	}
+	textWidth, _ := c.MeasureText(0, ui.Span{Text: tab.Title, Font: t.Font, Size: workspaceFontBody, Weight: weight})
+	item := tabStyle(c, ui.Row(c.Key(tab.ID)), fill, inset).Width(min(limit, controls+textWidth+1)).Gap(closeGap)
+	if !active && !disabled && (item.Hovered() || item.FocusWithin()) {
+		item.Background(t.Surface.Alpha(.5))
+	}
+	item.Children(func() {
+		choose := ui.ButtonBase(c.Key("activate")).Label("Select conversation " + tab.ID).Role(ui.RoleTab).AccessSelected(active).
+			Height(workspaceNavigationRowHeight).MinWidth(0).Grow(1).Padding(0).Gap(iconGap).AlignItems(ui.Center).
+			Disabled(disabled).OnClick(func() { p.selectWorkspaceConversationTab(tab.ID) })
+		if textWidth > limit-controls {
+			choose.Tooltip(tab.Title)
+		} else {
+			choose.Value(tab.Title)
+		}
+		choose.Children(func() {
+			if showIcon {
+				ui.Icon(c, workspaceIcon("message-square")).Size(workspaceIconSize, workspaceIconSize).TextColor(glyph).Shrink(0)
+			}
+			ui.Text(c, tab.Title).FontSize(workspaceFontBody).FontWeight(weight).LineHeight(1.5).TextColor(title).SingleLine().TruncateMiddle().MinWidth(0).Shrink(1)
+		})
+		kit.InlineAction(c, icon.Close, "Archive conversation "+tab.ID, kit.InlineActionProps{
+			Key: "close", Tooltip: "关闭并归档 · " + tab.Title, Disabled: disabled, OnClick: func() { p.closeWorkspaceConversationTab(tab.ID) },
+		}).Size(closeWidth, workspaceNavigationRowHeight).Shrink(0)
+	})
 }
 
 func (p *NativePage) buildWorkspaceConversationHistory(c *ui.Context, anchor ui.Element) {
@@ -85,8 +127,16 @@ func (p *NativePage) buildWorkspaceConversationHistory(c *ui.Context, anchor ui.
 				if tab.Archived {
 					label, icon = "已归档 · "+label, "clock"
 				}
-				workspaceAction(c, tab.ID, label, icon, tab.ID == s.tabID).Height(workspaceNavigationRowHeight).Tooltip(tab.Title).
+				row := workspaceAction(c, tab.ID, label, icon, tab.ID == s.tabID).Height(workspaceNavigationRowHeight).
 					Label("Restore conversation " + tab.ID).Disabled(p.busy || s.loading).OnClick(func() { s.historyOpen = false; p.selectWorkspaceConversationTab(tab.ID) })
+				// workspaceAction reserves two insets and an icon gap.
+				const controls = 2*8 + workspaceIconSize + 8
+				textWidth, _ := c.MeasureText(0, ui.Span{Text: label, Font: c.Theme().Font, Size: workspaceFontBody})
+				if width := row.LayoutBounds().W; width > 0 && textWidth > width-controls {
+					row.Tooltip(tab.Title)
+				} else {
+					row.Value(label)
+				}
 			}).Height(min(float32(len(tabs))*(workspaceNavigationRowHeight+2)-2, 224)).FillWidth().Gap(2)
 		})
 	})

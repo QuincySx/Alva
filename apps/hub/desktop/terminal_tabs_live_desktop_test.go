@@ -51,7 +51,7 @@ func TestQuickCodexGUIAccount(t *testing.T) {
 		t.Fatal(err)
 	}
 	tester.Frame()
-	if err := tester.Click("Codex · GUI"); err != nil {
+	if err := tester.Click("Codex 对话"); err != nil {
 		t.Fatal(err)
 	}
 	for p.selected == "" || p.detail.Session.ID != p.selected {

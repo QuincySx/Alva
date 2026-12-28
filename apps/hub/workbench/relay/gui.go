@@ -14,7 +14,7 @@ type Answer = syncwire.Answer
 type GUIHandler func(context.Context, <-chan GUIAction, func(syncwire.GUI) bool)
 
 func ShareGUI(ctx context.Context, cfg Config, handler GUIHandler, announce func(string) error) error {
-	if cfg.VTStream || handler == nil || announce == nil || cfg.Lifetime <= 0 || cfg.Lifetime > time.Hour || cfg.FilesRoot != "" || cfg.TerminalID != "" || cfg.Backend != "" {
+	if cfg.VTStream || handler == nil || announce == nil || cfg.Lifetime <= 0 || cfg.Lifetime > time.Hour || cfg.FilesRoot != "" || cfg.TerminalID != "" {
 		return errors.New("invalid session invitation")
 	}
 	remote, err := cfg.remote(ctx)

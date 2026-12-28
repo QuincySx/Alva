@@ -13,7 +13,7 @@ Hub 提供按序提交的业务记录。消息内容、所属轮次、执行身�
 | 本机 GUI | [私有 herdr-core](../../../../apps/hub/workbench/hub.go) 启动独立 Hub，Hub 装配引擎、存储与分享服务。 | MyGo 通过 [desktopapi](../../../../apps/hub/desktopapi) 读取业务数据并绘制。 |
 | 远程 GUI | 桌面或单独运行的 Hub 服务在授权后进入同一 [guishare](../../../../apps/hub/workbench/guishare/session.go) 路径。产品库保存会话事实与远程命令回执。 | 浏览器解码二进制业务帧，自己绘制对话、工具和审批。退出页面不等于停止任务。 |
 | 本机 TUI | [私有 herdr-core](../../../../apps/hub/workbench/managed.go) 托管 shell 或厂商 CLI，保留 CLI 的登录、交互和模型选择。 | 通过 PTY 接入，libghostty-vt 解析终端字节，MyGo 绘制可见网格。 |
-| 远端 TUI | herdr 或 hc 持有终端，主机限制可见目标和输入权。 | SSH 接入或通过 [Relay 网格流](../../../../apps/hub/workbench/relay/render.go) 更新画面。可信设备可用 `--vt-stream` 在客户端解码 hc 观察流。当前查看器通过[三种二进制通道](remote-viewers.md)传递控制、文件和网格，断线释放输入权，不重发按键。 |
+| 远端 TUI | herdr-core 持有终端，主机限制可见目标和输入权。 | SSH 接入或通过 [Relay 网格流](../../../../apps/hub/workbench/relay/render.go) 更新画面。可信设备可用 `--vt-stream` 在客户端解码 hc 观察流。当前查看器通过[三种二进制通道](remote-viewers.md)传递控制、文件和网格，断线释放输入权，不重发按键。 |
 
 GUI 和终端标签共用工作台恢复记录。Hub 和终端分别使用独立的 hc 实例，终端操作无法列出或接管 Hub。关闭最后一个桌面连接时，Hub 依据后台运行设置决定是否退出。启用后即使桌面崩溃也可重连，已有 GUI 邀请仍按原期限到期。Hub 本身终止后只能恢复已提交的事实，不能据此重放执行中的操作。
 

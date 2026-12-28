@@ -1,6 +1,6 @@
 # Alva 工作台 · herdr 首次接入与终端切换
 
-> **首版进度**　[实际用法与限制](../../../USAGE.md#从桌面或终端连接-herdr-工作台) · [Alma 远程实现调研](./alma-remote.md)。GUI 和 Hub TUI 已可通过本机或已信任的 SSH 主机查看 herdr / hc 终端并临时输入。以下内容保留完整设计目标。两个界面已共用内置 libghostty-vt 的彩色终端网格，旧版 hc 可回退文本快照。开启输入后直接在终端内交互，由远端程序回显。TUI 按 `Ctrl+]` 恢复只读，桌面点击「恢复只读」。首次主机信任交给系统 SSH。[Alva Relay](../../../USAGE.md#alva-relay-终端分享) 支持本机、私网 HTTPS 或[独立公网中继](../../../../tools/package/relay/README.md)分享一个终端，浏览器可读屏和临时输入。记住连接、会话记录解析与鼠标透传仍属后续设计。
+> 历史评审稿，含已撤销的双服务选择方案。当前桌面、TUI 与 Relay 仅支持 herdr-core，入口和连接条件见[现行使用说明](../../../USAGE.md#连接本机或远程已有终端)。下方交互原型只记录当时的方案。
 
 **评审草案 · 2026-12-19**　[打开交互原型](./herdr-onboarding.prototype.html) · [桌面工作台现状](../../../../apps/hub/desktop/workspace_shell_desktop.go) · [Hub CLI 现状](../../../../cmd/alva-hub/main.go)
 

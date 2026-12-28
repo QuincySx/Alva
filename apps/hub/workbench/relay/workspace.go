@@ -37,7 +37,7 @@ type Tab struct {
 
 func ShareWorkspace(ctx context.Context, cfg Config, tabs []Tab, announce func(string) error) error {
 	bad := errors.New("invalid workspace invitation")
-	if len(tabs) == 0 || len(tabs) > MaxTabs || announce == nil || cfg.Lifetime <= 0 || cfg.Lifetime > time.Hour || cfg.FilesRoot != "" || cfg.TerminalID != "" || cfg.Backend != "" {
+	if len(tabs) == 0 || len(tabs) > MaxTabs || announce == nil || cfg.Lifetime <= 0 || cfg.Lifetime > time.Hour || cfg.FilesRoot != "" || cfg.TerminalID != "" {
 		return bad
 	}
 	h := host{vt: cfg.VTStream}
@@ -48,7 +48,7 @@ func ShareWorkspace(ctx context.Context, cfg Config, tabs []Tab, announce func(s
 		if tab.Client != nil && (tab.Terminal.ID == "" || tab.Terminal.Identity == "") {
 			return bad
 		}
-		h.tabs = append(h.tabs, host{redactTarget: true, label: tab.Label, gui: tab.Conversation, activity: tab.Activity, backend: "hc", target: tab.Terminal, client: tab.Client, allowInput: cfg.AllowInput, vt: cfg.VTStream})
+		h.tabs = append(h.tabs, host{redactTarget: true, label: tab.Label, gui: tab.Conversation, activity: tab.Activity, target: tab.Terminal, client: tab.Client, allowInput: cfg.AllowInput, vt: cfg.VTStream})
 	}
 	remote, err := cfg.remote(ctx)
 	if err != nil {

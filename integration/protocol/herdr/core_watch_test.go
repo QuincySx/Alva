@@ -56,7 +56,7 @@ func TestCoreStreamReadOnlySplitPaintAndResize(t *testing.T) {
 		}
 		wire += coreFrame(8, 2, `{"reason":"holder_lost"}`) + coreFrame(8, 0, "replacement")
 		var seen []string
-		err := coreWatchStream(t.Context(), coreRunner(t, wire, &sent), term, func(s Screen) { seen = append(seen, s.Lines...) }, v.open)
+		err := coreWatchStream(t.Context(), coreRunner(wire, &sent), term, func(s Screen) { seen = append(seen, s.Lines...) }, v.open)
 		if !errors.Is(err, errCoreChanged) || !slices.Equal(seen, []string{strings.Join(parts, "")}) || v.closes != 1 || !slices.Equal(v.grids, [][2]int{{91, 22}, {132, 43}}) {
 			t.Fatalf("watch: %v seen=%q vt=%+v", err, seen, v)
 		}
@@ -103,7 +103,7 @@ func TestCoreStreamRejectInvalidTargetOrPacket(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var v coreTestVT
-			err := coreWatchStream(t.Context(), coreRunner(t, tc.wire, new(bytes.Buffer)), term, func(Screen) { t.Fatal("invalid stream displayed") }, v.open)
+			err := coreWatchStream(t.Context(), coreRunner(tc.wire, new(bytes.Buffer)), term, func(Screen) { t.Fatal("invalid stream displayed") }, v.open)
 			if !errors.Is(err, tc.want) || len(v.data) > 0 || v.closes != len(v.grids) {
 				t.Fatalf("err=%v vt=%+v", err, v)
 			}
@@ -117,7 +117,7 @@ func TestCoreStreamCancelWhileIdle(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
 		var sent bytes.Buffer
-		run := func(ctx context.Context, _ []string, use func(io.Reader, io.Writer) error) error {
+		run := func(ctx context.Context, use func(io.Reader, io.Writer) error) error {
 			start := coreObserveReply(coreRecord) + coreSize(100, 30) + coreFrame(8, 0, "idle")
 			r, w := io.Pipe()
 			defer r.Close()
@@ -144,7 +144,7 @@ func TestCoreWatchTextFallback(t *testing.T) {
 	defer cancel()
 	var sent bytes.Buffer
 	attempts := 0
-	run := func(ctx context.Context, _ []string, use func(io.Reader, io.Writer) error) error {
+	run := func(ctx context.Context, use func(io.Reader, io.Writer) error) error {
 		attempts++
 		if vtEnabled() && attempts == 1 {
 			return use(strings.NewReader(coreHello(true)), &sent)
@@ -177,7 +177,7 @@ func TestCoreWatchVT(t *testing.T) {
 	}
 	wire += coreFrame(8, 2, `{"reason":"exited"}`)
 	var s Screen
-	err := coreWatch(t.Context(), coreRunner(t, wire, new(bytes.Buffer)), term, func(screen Screen) { s = screen })
+	err := coreWatch(t.Context(), coreRunner(wire, new(bytes.Buffer)), term, func(screen Screen) { s = screen })
 	if !errors.Is(err, errCoreChanged) || s.Renderer != "libghostty-vt" || len(s.Lines) != 4 || s.Lines[0] != "测试" || s.Lines[1] != "  OK" || !s.CursorVisible || s.CursorX != 4 || s.CursorY != 1 {
 		t.Fatalf("paint: %+v err: %v", s, err)
 	}
@@ -191,7 +191,7 @@ func TestVTObserverPreservesPackets(t *testing.T) {
 	var sent bytes.Buffer
 	data := "\x1b[31m终"
 	wire := coreObserveReply(coreRecord) + coreSize(80, 24) + coreFrame(8, 0, data[:6]) + coreFrame(8, 0, data[6:]) + coreSize(99, 36) + coreFrame(8, 0, "after") + coreFrame(8, 2, "")
-	c := &Client{core: true, run: coreRunner(t, wire, &sent)}
+	c := &Client{run: coreRunner(wire, &sent)}
 	var events []VTEvent
 	err := c.WatchVT(t.Context(), term, func(e VTEvent) error { events = append(events, e); return nil })
 	if !errors.Is(err, errCoreChanged) || len(events) != 5 || events[0].Cols != 80 || events[0].Rows != 24 || string(events[1].Data)+string(events[2].Data) != data || events[3].Cols != 99 || events[3].Rows != 36 || string(events[4].Data) != "after" {

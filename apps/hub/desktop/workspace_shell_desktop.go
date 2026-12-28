@@ -17,6 +17,13 @@ const (
 	workspaceReadingWidth float32 = 760
 )
 
+// Keep quiet navigation labels neutral in both appearances. Accent is
+// reserved for the selected destination and actionable state.
+func navigationSecondary(c *ui.Context) ui.Color {
+	t := c.Theme()
+	return t.TextMuted.Mix(t.Text, .125)
+}
+
 func workspaceAction(c *ui.Context, key, label, icon string, selected bool) ui.Element {
 	t := c.Theme()
 	button := ui.ButtonBase(c.Key(key)).Label(label).FillWidth().MinWidth(0).
@@ -40,6 +47,10 @@ func workspaceAction(c *ui.Context, key, label, icon string, selected bool) ui.E
 		ui.Text(c, label).TextColor(labelColor).FontSize(workspaceFontBody).LineHeight(1.5).Grow(1).MinWidth(0).SingleLine()
 	})
 	return button
+}
+
+func navigationIconAction(c *ui.Context, key, label, icon string) ui.Element {
+	return workspaceIconAction(c, key, label, icon).TextColor(navigationSecondary(c))
 }
 
 func workspaceIconAction(c *ui.Context, key, label, icon string) ui.Element {
@@ -324,11 +335,24 @@ func (p *NativePage) buildWorkspaceHeader(c *ui.Context, terminalLeft bool) bool
 			return
 		}
 		if p.pane == "workspace-scope" {
-			workspaceIconAction(c, "scope-cancel", "Cancel scope selection", "chevron-left").Tooltip("返回").Disabled(p.busy).OnClick(p.cancelWorkspaceScopeSelection)
+			navigationIconAction(c, "scope-cancel", "Cancel scope selection", "chevron-left").Tooltip("返回").Disabled(p.busy).OnClick(p.cancelWorkspaceScopeSelection)
 		}
 		p.buildSessionPaneBack(c)
-		if p.workspaces.scope.RepositoryID != "" && p.pane == "" {
-			leading = p.buildWorkspaceConversationTabs(c)
+		worktree := p.workspaces.scope.RepositoryID != "" && p.pane == ""
+		if worktree {
+			row := ui.Row(c.Key("worktree-tabs")).Grow(1).Basis(0).MinWidth(0).Gap(4).AlignItems(ui.Center)
+			width := tabStripWidth(c, row)
+			row.Children(func() {
+				leading = p.buildWorkspaceConversationTabs(c)
+				if g := p.currentGroup(); g != nil && len(g.tabs) > 0 && g.active == nil {
+					// Keep one conversation, history and the launcher visible.
+					available := max(workspaceIconControlSize, width-conversationTabWidth-2*workspaceIconControlSize-3*4)
+					p.managedTabs(c, g, false, available)
+					p.quickButton(c, true)
+				} else {
+					p.quickButton(c, false)
+				}
+			})
 		} else if p.pane == "" && p.hasQuickGUI() {
 			leading = p.quickGUITabs(c)
 		} else {
@@ -348,31 +372,33 @@ func (p *NativePage) buildWorkspaceHeader(c *ui.Context, terminalLeft bool) bool
 						titleIcon = "bot"
 					}
 					ui.Icon(c, workspaceIcon(titleIcon)).Size(workspaceIconSize, workspaceIconSize).TextColor(t.Accent).Shrink(0)
-					ui.Text(c, title).Label("Workspace title " + title).Tooltip(title + "\n" + location).FontSize(workspaceFontBody).FontWeight(600).
-						LineHeight(1.5).SingleLine().MinWidth(0).Shrink(1)
+					titleEl := ui.Text(c, title).Label("Workspace title " + title).FontSize(workspaceFontBody).FontWeight(500).
+						LineHeight(1.5).SingleLine().MinWidth(0).Shrink(1).TextColor(t.Text)
+					kit.RichTooltip(c, titleEl, kit.RichTooltipProps{Title: title, Meta: []kit.TooltipMeta{{Label: "目录", Value: location}}})
 					if p.pane == "" {
-						workspaceIconAction(c, "close-gui", "Close GUI tab", "x").Tooltip("关闭会话标签").Disabled(p.busy).OnClick(func() { p.startWorkspaceTaskInProject(p.terminalScope()) })
+						if session, ok := p.activeSessionRecord(); ok {
+							titleEl.ContextMenu(func(m *ui.Menu) { p.buildSessionMenu(m, session) })
+						}
+						navigationIconAction(c, "close-gui", "Close GUI tab", "x").Tooltip("关闭会话标签").Disabled(p.busy).OnClick(func() { p.startWorkspaceTaskInProject(p.terminalScope()) })
 					}
 					return
 				}
-				ui.Text(c, title).Label("Workspace title " + title).Tooltip(location).FontSize(workspaceFontBody).FontWeight(600).
-					LineHeight(1.5).SingleLine().MinWidth(0).Shrink(1).TextColor(t.TextMuted)
+				ui.Text(c, title).Label("Workspace title " + title).Tooltip(location).FontSize(workspaceFontBody).FontWeight(500).
+					LineHeight(1.5).SingleLine().MinWidth(0).Shrink(1).TextColor(t.Text)
 			})
 
 		}
-		if p.pane == "" {
+		if p.pane == "" && !worktree {
 			if g := p.currentGroup(); g != nil && len(g.tabs) > 0 && g.active == nil {
-				p.managedHeaders(c, g, false)
-				ui.Spacer(c)
+				p.managedTabs(c, g, false, 0)
+				p.quickButton(c, true)
 			} else {
 				p.quickButton(c, false)
-				if p.workspaces.scope.RepositoryID == "" {
-					ui.Spacer(c)
-				}
 			}
+			ui.Spacer(c)
 		}
 		if p.workspaceComposerIsDemo() {
-			ui.Text(c, "演示模式").FontSize(workspaceFontCaption).TextColor(t.TextMuted).SingleLine().Shrink(0)
+			ui.Text(c, "演示模式").FontSize(workspaceFontCaption).TextColor(navigationSecondary(c)).SingleLine().Shrink(0)
 		}
 		if p.pane != "" {
 			p.conversationActionsButton(c)
@@ -394,7 +420,7 @@ func (p *NativePage) buildWorkspacePaneControls(c *ui.Context) {
 		left = max(workspaceWindowInset+3*workspaceRegionGap, c.TitleBar().Left+workspaceWindowInset)
 		label, hint = "Expand session navigation", "展开导航"
 	}
-	workspaceIconAction(c, "workspace-toggle-sidebar", label, "panel-left").
+	navigationIconAction(c, "workspace-toggle-sidebar", label, "panel-left").
 		Absolute().Left(left).Top(workspaceTopInset(c) + (workspaceHeaderHeight-workspaceIconControlSize)/2).
 		Transition(ui.ElementTransition{Duration: workspacePaneMotionDuration, Position: true}).
 		Tooltip(hint).OnClick(p.toggleWorkspaceSidebar)

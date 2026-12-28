@@ -74,7 +74,7 @@ func TestRealVTComparison(t *testing.T) {
 			}
 			run(args...)
 			defer run("server", "stop")
-			c, err := workbench.New(workbench.Config{Backend: "hc"})
+			c, err := workbench.New(workbench.Config{})
 			if err != nil {
 				t.Fatal(err)
 			}

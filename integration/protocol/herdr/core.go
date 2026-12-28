@@ -41,7 +41,7 @@ type coreConn struct {
 }
 
 func coreConnect(ctx context.Context, run runner, framed bool, use func(*coreConn) error) error {
-	return run(ctx, []string{"connect"}, func(r io.Reader, w io.Writer) error {
+	return run(ctx, func(r io.Reader, w io.Writer) error {
 		c := &coreConn{r: bufio.NewReaderSize(r, coreMessageLimit), w: w}
 		var hello struct {
 			Generation int

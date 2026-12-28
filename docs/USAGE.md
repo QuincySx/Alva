@@ -4,7 +4,7 @@
 
 ## 工具调用格式与脚本
 
-原生 Alva 运行器按启动参数启用。直接 CLI 使用 `--live`，Hub CLI、Hub Server 和 Hub Desktop 也接受相同的 `--tool-format` 与 `--ptc` 参数。它们只配置 Alva 的模型与工作区工具。herdr 托管的第三方 CLI、Codex 自身订阅、子 Agent 和整机 WASM 模式保留各自的工具边界。
+原生 Alva 运行器按启动参数启用。直接 CLI 使用 `--live`，Hub CLI、Hub Server 和 Hub Desktop 也接受相同的 `--tool-format` 与 `--ptc` 参数。它们只配置 Alva 的模型与工作区工具。herdr-core 托管的第三方 CLI、Codex 自身订阅、子 Agent 和整机 WASM 模式保留各自的工具边界。
 
 | 参数 | 模型看到什么 | 调用条件 |
 |---|---|---|
@@ -325,9 +325,9 @@ live的API key用独立`--api-key-fd 3`（显式regular/pipe FD3..10），不占
 
 ### 顶栏快捷打开与分栏
 
-在 Hub 桌面点顶栏的「＋」。新建 Alva 对话沿用 GUI 的模型路由。Codex、Antigravity 的「GUI」打开 Alva 对话，使用已启用的本机引擎。按钮灰显时先选择「管理本机 CLI…」启用相应账号。打开标签本身不会向模型提交消息。Worktree 保留会话归档和恢复。会话中的待审批操作固定在输入区上方，批准只作用于当前请求。
+顶栏「＋」中的「新建 Alva 对话」沿用当前模型路由。选「Codex 对话」等入口可用已启用的引擎打开对话。配置入口在「管理模型与连接…」。打开标签不会向模型发送消息。工作树支持会话归档和恢复。会话中的待审批操作固定在输入区上方，批准只作用于当前请求。
 
-选择「打开终端」启动 Shell，或在 Codex、Antigravity 行选择「终端」启动各自的交互式 CLI。终端沿用当前工作目录，未选择目录时使用主目录。正式桌面版需要本机安装 herdr-core（`hc`）托管 Hub。启动厂商终端还需安装相应 CLI。Alva 不替用户安装这些程序。
+选择「新建本机终端」启动 Shell。「Codex 终端」等入口打开相应的交互式 CLI。终端沿用当前工作目录，未选择目录时使用主目录。正式桌面版需要本机安装 herdr-core（`hc`）托管 Hub。启动厂商终端还需安装相应 CLI。Alva 不替用户安装这些程序。
 
 将终端标签拖到中间内容区左半边或右半边，或右键选择「终端在左」「终端在右」。拖动分隔线调整宽度。右键点击终端标签，选择「合并标签页」回到单栏。窄于 790 像素时只显示一栏。分栏同时显示一个 GUI 和一个终端，两个「＋」共用当前目录。后台终端继续执行并解析输出，切回来时恢复画面。
 
@@ -341,7 +341,7 @@ live的API key用独立`--api-key-fd 3`（显式regular/pipe FD3..10），不占
 
 GUI 和终端共用工作台记录。安装了 `hc` 时，Alva 通过私有 `hc connect` 文档交换会话引用和布局，同时保留本地副本。Hub 和各引擎适配器处理消息、执行和审批。工作台记录不含聊天正文、终端输入、启动命令或登录凭据。独立 Relay 默认不列出此私有实例。
 
-远端终端的侧栏和标题显示「SSH · 主机」。下次打开「连接 herdr…」会预填上次的 SSH 主机。确认连接后，只有主机、后端、终端 ID 和实例身份都匹配才接回原终端，默认只读。关闭窗口不会停止外部服务。
+远程终端的侧栏显示「SSH · 主机」，标题栏标明「远程 SSH」和输入权限。再次打开「连接远程终端（SSH）…」可预填上次的主机。明确连接后，只有主机、终端 ID 和实例身份都匹配时才接回原终端，默认只读。旧协议的目标不参与恢复。退出查看不会停止外部服务。
 
 ### 分享一个 GUI 会话
 
@@ -401,25 +401,25 @@ CLI 从当前项目或会话目录启动，未选目录时分配私有工作区�
 
 在会话工具栏选择「交接给智能体」可以切换执行器。终端中的交接菜单可将画面文字附到草稿，发送前请检查其中的敏感信息。支持原生续接且有匹配会话身份时，「在终端中继续」会复用对应终端或启动 CLI 恢复该会话。启动失败时将指针停在状态上可查看原因。
 
-### 从桌面或终端连接 herdr 工作台
+### 连接本机或远程已有终端
 
-在 Hub 桌面打开「本地工作台 → 连接 herdr…」。在交互式终端中可以从 Hub REPL 输入 `/tui`，也可以独立运行以下命令，无需模型配置或 Hub 数据目录。
+在顶栏「＋」或左下「本地工作台」中选择「查看本机已有终端…」或「连接远程终端（SSH）…」。这里列出目标主机默认 herdr-core 服务中的终端。本窗口私有服务创建的本机终端可直接在顶栏切回。在 Hub REPL 输入 `/tui`，也可以独立运行以下命令，无需模型配置或 Hub 数据目录。
 
 ```sh
 go run -mod=readonly ./cmd/alva-hub --tui
 ```
 
 1. 选择「本机」或「远程 SSH」。远程填已信任的主机别名或 `user@host`。Alva 调用系统 OpenSSH，采用非交互认证和严格主机校验。端口、代理和身份文件可通过 SSH 别名配置。首次连接前请在系统终端确认主机身份。
-2. 选择 `herdr` 或 `herdr-core`，确认读取终端列表。已验证 herdr 0.9.5 和 hc 0.1.23 的默认服务。classic 需要已启动的服务，`hc connect` 可能启动所选主机的 core。本机查找系统固定程序路径和 `~/.local/bin`。远程需要在非交互式 SSH 的 PATH 中找到对应命令。此入口不会替你安装程序。
+2. 确认后读取终端列表。若目标主机上的服务尚未运行，`hc connect` 可能会启动它。远程主机需要能在非交互式 SSH 的 PATH 中找到 `hc`。Alva 不会安装程序。
 3. 打开已有终端后默认只读。桌面点击「开启输入」，TUI 按 `i` 后回车确认。随后直接在终端里键入，当前程序负责回显、编辑和执行。回车、退格、Tab、Esc、方向键、`Ctrl+C` 和 `Ctrl+D` 都会发给它。每次授权共用一条持续的控制连接。
 4. 桌面点击「恢复只读」，TUI 按 `Ctrl+]` 恢复只读。只读时可用上下键和翻页键滚动，End 恢复跟随，Esc 返回列表，`r` 刷新。只读时 `Ctrl+C` 退出工作台，从 REPL 进入则返回 REPL。切换、断线和退出不停止原任务，重新打开需重新授权。
-5. hc 流式观察会自动识别应用光标模式。herdr 0.9.5 缺少这个信号，使用 ncurses 等全屏程序时，桌面点击「方向键 · 普通」或在 TUI 按 F12 切换到「方向键 · 应用」。再按一次切回，退出输入模式也会重置。
+5. 流式观察会自动识别应用光标模式。仅在使用纯文本快照且全屏程序未响应方向键时，在桌面点击「方向键 · 普通」或在 TUI 按 F12 切换光标模式。退出输入模式时重置。
 
 桌面通过 SSH 观察 herdr-core 时，断线后保留最后一帧，依次等待 0.5、1、2 秒尝试重新附着到同一终端身份。恢复后默认只读。切换终端或停止查看会取消后续重试。
 
 只有目标程序启用了括号粘贴（bracketed paste）且服务传递了该状态时，才允许粘贴多行或制表符。粘贴不会自动补回车。粘贴被拒绝、输入积压、窗口失焦或收到终端失焦事件时，Alva 收回输入权。已送出的按键可能已经改变远端状态，恢复控制前请核对画面。断线后不会重放按键。
 
-两个入口观察同一外部终端，不创建 Hub 会话或模型请求。默认内置 [libghostty-vt 1.1.0](../platform/system/ghosttyvt/README.md)，无需安装 Ghostty。herdr 与支持流式观察的 hc 都按终端输出更新网格，显示真彩色、粗体、斜体、下划线、删除线、中文、组合字符和光标，支持全屏程序切换备用屏幕。列表状态在刷新时更新。
+两个入口观察同一外部终端，不创建 Hub 会话或模型请求。默认内置 [libghostty-vt 1.1.0](../platform/system/ghosttyvt/README.md)，无需安装 Ghostty。支持流式观察的 hc 按终端输出更新网格，显示真彩色、粗体、斜体、下划线、删除线、中文、组合字符和光标，支持全屏程序切换备用屏幕。列表状态在刷新时更新。
 
 不支持流式观察的 hc 会改用可见文本快照。构建时指定 `-tags novt` 可省去 Wasm 资产，桌面构建使用 `-tags desktop,novt`。纯文本模式不保留颜色，方向键模式需手动切换。尚未支持鼠标透传、终端图像、剪贴板同步或对话记录导入。跨网访问可用下方的独立公网中继。交互式 TUI 适用于 macOS、Linux 和部分 BSD，需要真实 TTY。
 
@@ -427,10 +427,10 @@ go run -mod=readonly ./cmd/alva-hub --tui
 
 ### Alva Relay 终端分享
 
-在运行 herdr 的电脑上，从工作台列表确认终端 ID。下面的命令分享一个现有终端，默认仅本机可看。可用 `--terminal t1,t2` 指定最多 16 个已存在的终端，查看器按需切换，所有入选终端共用本次权限和截止时间。经典版可把 `--backend hc --terminal t1` 换成 `--backend herdr --terminal w1:p1`，ID 以实际列表为准。
+在运行 herdr-core 的电脑上，从工作台列表确认终端 ID。下面的命令分享一个现有终端，默认仅本机可看。可用 `--terminal t1,t2` 指定最多 16 个已存在的终端，查看器按需切换，所有入选终端共用本次权限和截止时间。命令行已移除 `--backend`，旧脚本请删去该参数和它的值，并重新核对目标 ID。
 
 ```sh
-go run -mod=readonly ./cmd/alva-hub relay --backend hc --terminal t1 --ttl 15m
+go run -mod=readonly ./cmd/alva-hub relay --terminal t1 --ttl 15m
 ```
 
 更新桌面时，IPC 协议和配置兼容即可接回原 Hub。配置变化后，后台有运行中的任务或有效的分享时会提示稍后重试。若旧版本明确提示无法自动切换，先确认可以中断旧任务和分享，再给原桌面启动命令加一次 `--restart-retained-hub`。该选项只用于不兼容的旧后台，无需删除工作目录或数据库。
@@ -444,7 +444,7 @@ go run -mod=readonly ./cmd/alva-hub relay --backend hc --terminal t1 --ttl 15m
 向可信设备分享 `hc` 终端时，可加 `--vt-stream`。浏览器支持时由本机 libghostty-vt 解析观察流。**原生流会交付控制序列和可能被样式隐藏的文本**，即使只读也仅适合可信设备。默认分享继续使用主机处理后的网格。`--allow-input` 单独授权，断线后须重新取得控制权。
 
 ```sh
-go run -mod=readonly ./cmd/alva-hub relay --backend hc --terminal t1 --vt-stream --ttl 15m
+go run -mod=readonly ./cmd/alva-hub relay --terminal t1 --vt-stream --ttl 15m
 ```
 
 命令在标准输出打印一条临时邀请链接。用浏览器打开，在「连接详情」查看设备、终端 ID、画面帧数和最近的连接事件。同一时间只接入一个浏览器。链接在有效期内可重复使用，持有者可看到屏幕上的内容。不要把完整链接写入共享日志。浏览器会从地址栏移除配对码，按标签页记住它。「忘记配对码」只清除当前标签页的配对。要立即撤销整个邀请，在运行分享服务的电脑上按 `Ctrl+C`。有效期默认 15 分钟，最长一小时。停止分享保留原终端和任务。
@@ -456,7 +456,7 @@ go run -mod=readonly ./cmd/alva-hub relay --backend hc --terminal t1 --vt-stream
 要从同一私网或 VPN 上的手机访问，显式指定电脑的私网 IP、端口和 TLS 证书。把示例替换为实际值，证书应包含该 IP 并受手机信任。只允许具体私网、共享地址段或回环地址。证书配置不完整时启动失败。
 
 ```sh
-go run -mod=readonly ./cmd/alva-hub relay --backend hc --terminal t1 \
+go run -mod=readonly ./cmd/alva-hub relay --terminal t1 \
   --listen 192.168.1.20:8443 --tls-cert /path/to/chain.pem --tls-key /path/to/key.pem
 ```
 
@@ -466,16 +466,16 @@ go run -mod=readonly ./cmd/alva-hub relay --backend hc --terminal t1 \
 
 首次连接失败或连接中断时，查看器最多自动重试四次。终端重连后恢复到只读状态。分享过期、手动断开或撤销后需要重新连接。公网中继与直连使用同一套画面更新机制，公网模式先压缩再加密。
 
-以上两种直连方式中，工作台连接器和中继运行在同一个进程里。连接器通过回环 WebSocket 注册，核对目标身份并用 libghostty-vt 解析终端。中继匹配双方的独立凭证，转发可见网格和输入事件。私网入口只提供浏览器页面和 `/viewer`，使用 HTTPS 和 WSS。`/host` 始终留在本机。没有暴露 Hub API、herdr 套接字、桌面整屏或其他终端列表。这两种方式都要求浏览器能直接访问工作台。
+以上两种直连方式中，工作台连接器和中继运行在同一个进程里。连接器通过回环 WebSocket 注册，核对目标身份并用 libghostty-vt 解析终端。中继匹配双方的独立凭证，转发可见网格和输入事件。私网入口只提供浏览器页面和 `/viewer`，使用 HTTPS 和 WSS。`/host` 始终留在本机。没有暴露 Hub API、herdr-core 套接字、桌面整屏或其他终端列表。这两种方式都要求浏览器能直接访问工作台。
 
 #### 通过独立的公网中继连接
 
-工作台在家或公司内网、手机在蜂窝网络时，可以部署独立的 `alva-relay`。工作台和手机分别向同一服务发起 WSS 连接，无需给工作台开放入站端口。服务端无需安装 herdr，支持同时分享最多 32 个终端。完整步骤见 [Linux、systemd 和 Docker 部署说明](../tools/package/relay/README.md)。
+工作台在家或公司内网、手机在蜂窝网络时，可以部署独立的 `alva-relay`。工作台和手机分别向同一服务发起 WSS 连接，无需给工作台开放入站端口。服务端无需安装 herdr-core，支持同时分享最多 32 个终端。完整步骤见 [Linux、systemd 和 Docker 部署说明](../tools/package/relay/README.md)。
 
 在服务器上配置域名、受信任的 TLS 证书和专门的注册文件。将注册文件安全传到工作台，按当前账号私有文件保存。工作台使用以下命令，示例里的域名、注册文件绝对路径和终端 ID 按实际情况替换。
 
 ```sh
-go run -mod=readonly ./cmd/alva-hub relay --backend hc --terminal t1 \
+go run -mod=readonly ./cmd/alva-hub relay --terminal t1 \
   --server https://relay.example.com:8443 \
   --registration-file "$HOME/alva-relay-registration" --ttl 15m
 ```
@@ -487,7 +487,7 @@ go run -mod=readonly ./cmd/alva-hub relay --backend hc --terminal t1 \
 先更新中继的查看器和主机。桌面端和 Hub Server 在原有 `--workspace-relay`、`--workspace-registration` 基础上追加 `--workspace-direct 192.168.1.20:0 --workspace-cert /path/to/chain.pem --workspace-key /path/to/key.pem`。端口 0 为每份邀请分配独立端口。需要固定防火墙规则时可指定空闲端口，同一端口不能同时用于多份邀请。私网证书必须包含该 IP 并受查看器信任。终端独立分享示例
 
 ```sh
-alva-hub relay --backend hc --terminal t1 --server https://relay.example.com \
+alva-hub relay --terminal t1 --server https://relay.example.com \
   --registration-file "$HOME/alva-relay-registration" --auto-route \
   --listen 192.168.1.20:8443 --tls-cert /path/to/chain.pem --tls-key /path/to/key.pem
 ```

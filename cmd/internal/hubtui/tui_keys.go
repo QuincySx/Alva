@@ -12,6 +12,7 @@ type tuiKey struct {
 }
 
 func (k tuiKey) local() bool { return k.name == "Blur" || k.name == "Release" }
+func (k tuiKey) enter() bool { return k.name == "Enter" || k.name == "Raw" && k.text == "\n" }
 
 type tuiDecoder struct {
 	pending []byte

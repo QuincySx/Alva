@@ -16,10 +16,7 @@ import (
 	"github.com/QuincySx/Alva/platform/system/process"
 )
 
-var (
-	hostPart    = regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$`)
-	commandWord = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.:-]*$`)
-)
+var hostPart = regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$`)
 
 func validHost(host string) bool {
 	if len(host) > 320 {
@@ -38,21 +35,15 @@ func validHost(host string) bool {
 	return err == nil && a.Is6() && a.Zone() == ""
 }
 
-// OpenSSH passes the command through a remote shell. Only fixed operations
-// and a restricted terminal id can appear there. Text travels over stdin.
-func sshArgs(host, backend string, args []string) ([]string, error) {
+// OpenSSH passes the command through a remote shell. Keep it constant:
+// terminal identities and input travel only over the protocol on stdin.
+func sshArgs(host string) ([]string, error) {
 	if !validHost(host) {
 		return nil, errors.New("SSH 主机无效")
 	}
-	for _, arg := range append([]string{backend}, args...) {
-		if arg != "--cols" && arg != "--rows" && !commandWord.MatchString(arg) {
-			return nil, errors.New("远端命令参数无效")
-		}
-	}
-	flags := []string{"-T", "-a", "-x", "-S", "none", "-oBatchMode=yes", "-oStrictHostKeyChecking=yes",
+	return []string{"-T", "-a", "-x", "-S", "none", "-oBatchMode=yes", "-oStrictHostKeyChecking=yes",
 		"-oUpdateHostKeys=no", "-oClearAllForwardings=yes", "-oPermitLocalCommand=no",
-		"-oConnectTimeout=8", "-oServerAliveInterval=10", "-oServerAliveCountMax=2", "--", host, backend}
-	return append(flags, args...), nil
+		"-oConnectTimeout=8", "-oServerAliveInterval=10", "-oServerAliveCountMax=2", "--", host, "hc", "connect"}, nil
 }
 
 func executable(home, name string) (string, error) {
@@ -65,8 +56,8 @@ func executable(home, name string) (string, error) {
 	return "", fmt.Errorf("未找到 %s，请检查安装位置", name)
 }
 
-func commandRunner(backend, host string) runner {
-	return func(ctx context.Context, args []string, use func(io.Reader, io.Writer) error) error {
+func commandRunner(host string) runner {
+	return func(ctx context.Context, use func(io.Reader, io.Writer) error) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -74,11 +65,11 @@ func commandRunner(backend, host string) runner {
 		if err != nil || !filepath.IsAbs(home) {
 			return errors.New("无法定位用户目录")
 		}
-		name := backend
+		name, args := "hc", []string{"connect"}
 		vars := []string{"HOME", "USERPROFILE", "USER", "LOGNAME", "TMPDIR", "TEMP", "SystemRoot"}
 		if host != "" {
 			name = "ssh"
-			args, err = sshArgs(host, backend, args)
+			args, err = sshArgs(host)
 			if err != nil {
 				return err
 			}
@@ -96,7 +87,7 @@ func commandRunner(backend, host string) runner {
 				env[k] = s
 			}
 		}
-		return runPipes(ctx, backend, path, home, args, env, use)
+		return runPipes(ctx, path, home, args, env, use)
 	}
 }
 
@@ -109,15 +100,18 @@ func PrivateCore(exe, dir string, environment []string) *Client {
 			env[k] = v
 		}
 	}
-	return &Client{core: true, run: func(ctx context.Context, args []string, use func(io.Reader, io.Writer) error) error {
-		return runPipes(ctx, "hc", exe, dir, args, env, use)
+	return &Client{run: func(ctx context.Context, use func(io.Reader, io.Writer) error) error {
+		return runPipes(ctx, exe, dir, []string{"connect"}, env, use)
 	}}
 }
 
-func runPipes(ctx context.Context, backend, path, home string, args []string, env map[string]string, use func(io.Reader, io.Writer) error) error {
+func runPipes(ctx context.Context, path, home string, args []string, env map[string]string, use func(io.Reader, io.Writer) error) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	p, err := process.Start(process.Config{Command: path, Cwd: home, Args: args, Env: env})
 	if err != nil {
-		return fmt.Errorf("无法启动 %s", backend)
+		return errors.New("无法启动 hc")
 	}
 	stop := context.AfterFunc(ctx, p.BeginClose)
 	defer stop()
@@ -140,10 +134,10 @@ func runPipes(ctx context.Context, backend, path, home string, args []string, en
 			err = errors.New("SSH 主机身份未验证或已变化，请在系统终端核对")
 		case strings.Contains(reason, "Permission denied"):
 			err = errors.New("SSH 登录失败，请检查主机别名和密钥")
-		case strings.Contains(reason, "command not found"), strings.Contains(reason, backend+": not found"):
-			err = fmt.Errorf("远端找不到 %s，请检查非交互式 SSH 的 PATH", backend)
+		case strings.Contains(reason, "command not found"), strings.Contains(reason, "hc: not found"):
+			err = errors.New("远端找不到 hc，请检查非交互式 SSH 的 PATH")
 		case errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF):
-			err = fmt.Errorf("%s 连接已关闭，请检查主机、服务和终端状态", backend)
+			err = errors.New("hc 连接已关闭，请检查主机、服务和终端状态")
 		}
 	}
 	return errors.Join(err, closeErr)

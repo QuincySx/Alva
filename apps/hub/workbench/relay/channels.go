@@ -43,7 +43,7 @@ func (h host) readyData(manual bool) []byte {
 	if h.redactTarget {
 		id, title = h.label, h.label
 	}
-	for _, s := range []string{h.device, h.backend, id, title} {
+	for _, s := range []string{h.device, terminalBackend, id, title} {
 		p.text(s)
 	}
 	return p

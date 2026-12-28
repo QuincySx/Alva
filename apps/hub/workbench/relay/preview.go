@@ -1,6 +1,6 @@
 // Package relay shares explicitly selected tabs for a bounded time.
 // It supports local viewers, private HTTPS, and an outbound WSS connector.
-// Neither the Hub HTTP API nor a raw herdr socket is published.
+// Neither the Hub HTTP API nor a raw herdr-core socket is published.
 package relay
 
 import (
@@ -34,7 +34,6 @@ type Config struct {
 	AutoRoute                        bool
 	VTStream                         bool
 	FilesRoot                        string // Optional, explicit read-only project grant.
-	Backend                          string
 	TerminalID                       string
 	AllowInput                       bool
 	Listen, CertFile, KeyFile        string // optional private HTTPS endpoint, all or none
@@ -55,8 +54,18 @@ func Preview(ctx context.Context, cfg Config, announce func(string) error) error
 	if cfg.TerminalID == "" || cfg.Lifetime <= 0 || cfg.Lifetime > time.Hour || announce == nil {
 		return errors.New("需要明确选择终端和不超过一小时的分享时长")
 	}
-	if cfg.VTStream && cfg.Backend != "hc" {
-		return errors.New("原生流需要 hc")
+	// Listing through hc connect may start a service. Reject malformed
+	// selections before opening any files, relay or terminal connection.
+	ids := strings.SplitN(cfg.TerminalID, ",", MaxTabs+1)
+	if len(ids) > MaxTabs {
+		return errors.New("分享标签过多")
+	}
+	seen := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		if strings.TrimSpace(id) == "" || seen[id] {
+			return errors.New("终端 ID 重复或为空")
+		}
+		seen[id] = true
 	}
 	var files *projectfiles.Browser
 	if root := cfg.FilesRoot; root != "" {
@@ -78,7 +87,7 @@ func Preview(ctx context.Context, cfg Config, announce func(string) error) error
 	if err != nil {
 		return err
 	}
-	client, err := workbench.New(workbench.Config{Backend: cfg.Backend})
+	client, err := workbench.New(workbench.Config{})
 	if err != nil {
 		return err
 	}
@@ -86,24 +95,15 @@ func Preview(ctx context.Context, cfg Config, announce func(string) error) error
 	if err != nil {
 		return err
 	}
-	ids := strings.Split(cfg.TerminalID, ",")
-	if len(ids) > MaxTabs {
-		return errors.New("分享标签过多")
-	}
 	name := "这台电脑"
 	if runtime.GOOS == "darwin" {
 		name = "这台 Mac"
 	}
 	var tabs []host
-	seen := map[string]bool{}
 	for _, id := range ids {
-		if seen[id] || id == "" {
-			return errors.New("终端 ID 重复或为空")
-		}
-		seen[id] = true
 		for _, target := range items {
 			if target.ID == id {
-				tabs = append(tabs, host{label: terminalLabel(target), vt: cfg.VTStream, files: files, device: name, backend: cfg.Backend, target: target, client: client, allowInput: cfg.AllowInput})
+				tabs = append(tabs, host{label: terminalLabel(target), vt: cfg.VTStream, files: files, device: name, target: target, client: client, allowInput: cfg.AllowInput})
 				break
 			}
 		}

@@ -87,7 +87,7 @@ func TestTerminalWorkspaceConnectionAndInput(t *testing.T) {
 	p := NewNativePage(service)
 	p.model.Draft = "保留在本地"
 	tester := workspaceShellTester(p, 960, 680)
-	if err := workspaceTestWorkbenchMenu(tester, "连接 herdr…"); err != nil {
+	if err := workspaceTestWorkbenchMenu(tester, "查看本机已有终端…"); err != nil {
 		t.Fatal(err)
 	}
 	r := p.remote
@@ -97,7 +97,8 @@ func TestTerminalWorkspaceConnectionAndInput(t *testing.T) {
 	t.Cleanup(func() { p.leaveTerminalWorkspace(); p.remoteTasks.Wait() })
 	f := &terminalFixture{sent: make(chan string, 64), offline: make(chan struct{})}
 	var config workbench.Config
-	r.newClient = func(cfg workbench.Config) (workbench.Client, error) { config = cfg; return f, nil }
+	connects := 0
+	r.newClient = func(cfg workbench.Config) (workbench.Client, error) { connects++; config = cfg; return f, nil }
 	click := func(label string) {
 		t.Helper()
 		if err := tester.Click(label); err != nil {
@@ -111,26 +112,19 @@ func TestTerminalWorkspaceConnectionAndInput(t *testing.T) {
 		}
 	}
 	click("远程 SSH")
-	click("herdr-core")
-	backend, backendOK := tester.AccessByRole(ui.RoleRadioGroup, "服务")
-	if !backendOK {
-		backend, backendOK = tester.AccessByRole(ui.RoleGroup, "服务")
-	}
-	if !backendOK {
-		backend, backendOK = tester.AccessByRole(ui.RoleTabList, "服务")
-	}
-	if config.Backend != "" || !backendOK || !strings.Contains(backend.Description, "herdr-core") {
-		t.Fatalf("missing explicit herdr-core consent tooltip before connecting: backend=%q found=%v role=%v desc=%q", config.Backend, backendOK, backend.Role, backend.Description)
+	if _, picker := tester.Find("服务"); picker || connects != 0 || tester.HasText("herdr") ||
+		!tester.HasText("若终端服务尚未运行，将在远程主机启动。") {
+		t.Fatal("remote setup must explain its effect without asking for a backend")
 	}
 	r.list(p)
-	if config.Backend != "" {
+	if connects != 0 {
 		t.Fatal("blank SSH address fell back to local")
 	}
 	developerTesterEdit(t, tester, "SSH 主机", "dev@studio")
 	shot("connect.png")
-	click("连接并读取终端列表")
+	click("连接远程主机")
 	awaitWorkspaceBoundary(t, tester, func() bool { return r.client != nil })
-	if config.Host != "dev@studio" || config.Backend != "hc" || r.view != nil || f.viewers.Load() != 0 {
+	if config.Host != "dev@studio" || connects != 1 || r.view != nil || f.viewers.Load() != 0 {
 		t.Fatal(config, r.problem)
 	}
 	click("查看终端 alpha")
@@ -221,7 +215,7 @@ func TestTerminalWorkspaceCancelLateList(t *testing.T) {
 	p.openTerminalWorkspace()
 	r := p.remote
 	r.newClient = func(cfg workbench.Config) (workbench.Client, error) {
-		if cfg.Host != "" || cfg.Backend != "herdr" {
+		if cfg.Host != "" {
 			t.Fatal(cfg)
 		}
 		return &terminalFixture{delayList: true}, nil
@@ -244,7 +238,7 @@ func TestTerminalWorkspaceControlDrainAndShortcuts(t *testing.T) {
 	release := sync.OnceFunc(func() { close(f.blockClose) })
 	defer release()
 	r := p.remote
-	r.client, r.backend = f, 1
+	r.client = f
 	r.terminals = []workbench.Terminal{{ID: "alpha"}}
 	r.watch(p, r.terminals[0])
 	v := r.view
@@ -351,7 +345,7 @@ func TestSSHReattachRestoresGridWithoutControl(t *testing.T) {
 	p.openTerminalWorkspace()
 	r := p.remote
 	f := &terminalFixture{offline: make(chan struct{}), sent: make(chan string, 1)}
-	r.location, r.host, r.backend, r.client = 1, "sample", 1, f
+	r.location, r.host, r.client = 1, "sample", f
 	tester := workspaceShellTester(p, 1200, 850)
 	defer func() { p.leaveTerminalWorkspace(); p.remoteTasks.Wait() }()
 	target := workbench.Terminal{ID: "alpha", Identity: "instance/7"}

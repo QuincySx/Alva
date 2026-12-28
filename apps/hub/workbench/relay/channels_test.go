@@ -13,6 +13,16 @@ import (
 	"golang.org/x/net/websocket"
 )
 
+func TestTerminalReadyWire(t *testing.T) {
+	h := host{device: "mac", allowInput: true, target: workbench.Terminal{ID: "t1", Title: "shell"}}
+	// Existing viewers read four length-prefixed strings, including the
+	// service field between the device and the target.
+	want := []byte("\x01\x30\x06\x03mac\x02hc\x02t1\x05shell")
+	if got := h.readyData(true); !bytes.Equal(got, want) {
+		t.Fatalf("unexpected terminal ready message %q", got)
+	}
+}
+
 func TestChannelCommands(t *testing.T) {
 	for _, b := range [][]byte{{1, 0x34, 1, 1}, {1, 0x35, 1}, {1, 0x36, 1, 0, 1, '.', 0}, {1, 0x37, 1, 0, 1, 'a', 0}, {1, 0x38}, {1, 0x39}, {1, 0x3a, 0, 2, 'U', 'p'}, {1, 0x3b, 1, 'x'}, {1, 0x3c, 1, 'y'}, {1, 0x3d, 1}} {
 		if a, e := terminalAction(b); e != nil || a.Type == "" {
@@ -58,7 +68,7 @@ func (c burstClient) Watch(ctx context.Context, _ workbench.Terminal, emit func(
 func TestFrameBackpressureAllowsFileStream(t *testing.T) {
 	b, _ := fileGrant(t)
 	c := burstClient{burst: make(chan struct{}), done: make(chan struct{})}
-	h := host{client: c, files: b, backend: "hc", target: workbench.Terminal{ID: "t"}}
+	h := host{client: c, files: b, target: workbench.Terminal{ID: "t"}}
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	links, done := make(chan string, 1), make(chan error, 1)

@@ -33,7 +33,7 @@ func ExchangeDocument(ctx context.Context, reader io.Reader, writer io.Writer, n
 }
 
 func streamRunner(reader io.Reader, writer io.Writer) runner {
-	return func(ctx context.Context, _ []string, use func(io.Reader, io.Writer) error) error {
+	return func(ctx context.Context, use func(io.Reader, io.Writer) error) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}

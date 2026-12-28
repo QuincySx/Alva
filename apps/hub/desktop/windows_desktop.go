@@ -76,9 +76,19 @@ func (p *NativePage) closeFocusedResourceOrWindow() {
 		}
 		return
 	}
-	if g := p.currentGroup(); g != nil && g.active != nil && (g.side == 0 || g.active.view.input != nil) {
-		p.requestTerminalClose(g, g.active)
-		return
+	if g := p.currentGroup(); g != nil {
+		// The native menu can send another Cmd+W while the dialog owns
+		// focus and the split terminal has released its input writer.
+		if g.confirm != nil {
+			return
+		}
+		if r := g.active; r != nil && (g.side == 0 || p.termDeck.focused == r || r.view != nil && r.view.input != nil) {
+			p.requestTerminalClose(g, r)
+			if p.window != nil {
+				p.window.Invalidate()
+			}
+			return
+		}
 	}
 	r := &p.resources
 	if !p.isWorkspaceSettings() {

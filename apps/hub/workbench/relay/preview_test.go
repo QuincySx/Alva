@@ -6,6 +6,7 @@ import (
 	"crypto/x509"
 	"encoding/pem"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -19,6 +20,32 @@ import (
 	"github.com/QuincySx/Alva/apps/hub/workbench"
 	"golang.org/x/net/websocket"
 )
+
+func TestPreviewRejectsInvalidSelectionBeforeConnect(t *testing.T) {
+	// If validation misses a bad selection, a canceled context rejects
+	// the first list operation without launching hc.
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	check := func(ids string) error {
+		return Preview(ctx, Config{TerminalID: ids, Lifetime: time.Minute}, func(string) error {
+			t.Fatal("announced an invalid share")
+			return nil
+		})
+	}
+	valid := make([]string, MaxTabs)
+	for i := range valid {
+		valid[i] = fmt.Sprintf("t%d", i)
+	}
+	full := strings.Join(valid, ",")
+	for _, ids := range []string{"", " ", ",t1", "t1,", "t1,,t2", "t1,  ,t2", "t1,t2,t1", full + ",extra"} {
+		if err := check(ids); err == nil || errors.Is(err, context.Canceled) {
+			t.Errorf("invalid selection %q reached connection setup: %v", ids, err)
+		}
+	}
+	if err := check(full); !errors.Is(err, context.Canceled) {
+		t.Fatalf("valid selection of %d terminals should reach canceled list operation: %v", MaxTabs, err)
+	}
+}
 
 // Use the standard library's loopback test certificate. Test the real TLS
 // listener without opening a LAN interface or changing the system trust store.
@@ -54,7 +81,7 @@ func TestRelayTLSViewer(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	shared := &sharedTerminal{watching: make(chan bool, 2)}
-	h := host{backend: "hc", client: shared, target: workbench.Terminal{ID: "t1"}}
+	h := host{client: shared, target: workbench.Terminal{ID: "t1"}}
 	done := make(chan error, 1)
 	links := make(chan string, 1)
 	go func() { done <- serve(ctx, h, cfg, st, func(link string) error { links <- link; return nil }) }()

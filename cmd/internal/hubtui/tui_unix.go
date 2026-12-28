@@ -16,12 +16,12 @@ import (
 	"github.com/QuincySx/Alva/apps/hub/workbench"
 )
 
-// Run launches the standalone interactive herdr workbench TUI.
+// Run launches the standalone interactive hc workbench TUI.
 func Run(ctx context.Context, input io.Reader, output io.Writer) (result error) {
 	in, inputOK := input.(*os.File)
 	out, outputOK := output.(*os.File)
 	if !inputOK || !outputOK || !term.IsTerminal(int(in.Fd())) || !term.IsTerminal(int(out.Fd())) {
-		return errors.New("herdr 工作台需要交互式终端 (TTY)")
+		return errors.New("hc 工作台需要交互式终端 (TTY)")
 	}
 	if err := ctx.Err(); err != nil {
 		return err
@@ -41,7 +41,7 @@ func Run(ctx context.Context, input io.Reader, output io.Writer) (result error) 
 		return err
 	}
 
-	u := workbenchTUI{connect: workbench.New, config: workbench.Config{Backend: "herdr"}}
+	u := workbenchTUI{connect: workbench.New}
 	defer u.stop()
 	var keys tuiDecoder
 	var buf [4096]byte

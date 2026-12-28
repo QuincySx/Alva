@@ -1,4 +1,4 @@
-// Command alva-tui launches the standalone interactive herdr terminal workbench.
+// Command alva-tui launches the standalone interactive herdr-core terminal workbench.
 // It has zero dependency on Hub, SQLite, bootstrap, harness, or the Alva SDK.
 package main
 

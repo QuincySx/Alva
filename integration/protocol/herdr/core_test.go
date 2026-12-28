@@ -17,14 +17,8 @@ import (
 
 const coreRecord = `{"address":"t1","pid":739,"created_ms":815,"state":"live","cols":91,"rows":22,"status":{"state":"working","title":"检查更新"}}`
 
-func coreRunner(t *testing.T, replies string, sent *bytes.Buffer) runner {
-	t.Helper()
-	return func(ctx context.Context, args []string, use func(io.Reader, io.Writer) error) error {
-		if !slices.Equal(args, []string{"connect"}) {
-			t.Fatalf("unexpected hc arguments %q", args)
-		}
-		return use(strings.NewReader(replies), sent)
-	}
+func coreRunner(replies string, sent *bytes.Buffer) runner {
+	return streamRunner(strings.NewReader(replies), sent)
 }
 
 func coreLine(id int, result string) string {
@@ -55,7 +49,8 @@ func listedCore(t *testing.T) Terminal {
 	ended := strings.Replace(coreRecord, "live", "finished", 1)
 	lost := strings.Replace(coreRecord, "739", "null", 1)
 	list := coreLine(3, `{"terminals":[`+strings.Join([]string{other, ended, lost, coreRecord}, ",")+`]}`)
-	terms, err := coreList(t.Context(), coreRunner(t, coreHello(false)+list, &b))
+	client := &Client{run: coreRunner(coreHello(false)+list, &b)}
+	terms, err := client.List(t.Context())
 	if err != nil || len(terms) != 1 || terms[0].ID != "t1" || terms[0].Title != "检查更新" || terms[0].Status != "working" || terms[0].Identity == "" {
 		t.Fatalf("list: %+v, %v", terms, err)
 	}
@@ -71,7 +66,7 @@ func TestCoreWatchReadOnlyAndReplacement(t *testing.T) {
 		replies := coreHello(false) + coreLine(3, coreRecord) + coreLine(4, screen) + coreLine(5, coreRecord) +
 			coreLine(6, screen) + coreLine(7, coreRecord) + coreLine(8, `{"text":"wrong program"}`) + coreLine(9, replacement)
 		var frames []Screen
-		err := coreWatchText(t.Context(), coreRunner(t, replies, &b), term, func(s Screen) { frames = append(frames, s) })
+		err := coreWatchText(t.Context(), coreRunner(replies, &b), term, func(s Screen) { frames = append(frames, s) })
 		if !errors.Is(err, errCoreChanged) || len(frames) != 1 || !slices.Equal(frames[0].Lines, []string{"你好🌊", "第二行"}) {
 			t.Fatalf("frames: %#v, err: %v", frames, err)
 		}
@@ -98,7 +93,7 @@ func TestCoreWatchReadOnlyAndReplacement(t *testing.T) {
 
 func TestCoreRejectBadResponses(t *testing.T) {
 	for _, wire := range []string{coreLine(1, `{"generation":2,"core":{"id":"x"}}`), coreHello(false) + coreLine(6, `{"terminals":[]}`), strings.Repeat("x", coreMessageLimit+1)} {
-		if _, err := coreList(t.Context(), coreRunner(t, wire, new(bytes.Buffer))); err == nil {
+		if _, err := coreList(t.Context(), coreRunner(wire, new(bytes.Buffer))); err == nil {
 			t.Fatal("accepted invalid core response")
 		}
 	}
@@ -106,7 +101,7 @@ func TestCoreRejectBadResponses(t *testing.T) {
 
 func TestCoreWatchTimeout(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		stalled := func(ctx context.Context, _ []string, _ func(io.Reader, io.Writer) error) error {
+		stalled := func(ctx context.Context, _ func(io.Reader, io.Writer) error) error {
 			<-ctx.Done()
 			return ctx.Err()
 		}
@@ -118,7 +113,7 @@ func TestCoreWatchTimeout(t *testing.T) {
 	})
 	synctest.Test(t, func(t *testing.T) {
 		term := listedCore(t)
-		slow := func(ctx context.Context, _ []string, use func(io.Reader, io.Writer) error) error {
+		slow := func(ctx context.Context, use func(io.Reader, io.Writer) error) error {
 			first := coreHello(false) + coreLine(3, coreRecord) + coreLine(4, `{"text":"hello"}`) + coreLine(5, coreRecord)
 			r, w := io.Pipe()
 			defer r.Close()

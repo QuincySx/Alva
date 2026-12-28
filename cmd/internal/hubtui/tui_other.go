@@ -8,7 +8,7 @@ import (
 	"io"
 )
 
-// Run launches the standalone interactive herdr workbench TUI.
+// Run launches the standalone interactive hc workbench TUI.
 func Run(context.Context, io.Reader, io.Writer) error {
-	return errors.New("herdr 工作台 TUI 目前支持 macOS、Linux 和 BSD")
+	return errors.New("hc 工作台 TUI 目前支持 macOS、Linux 和 BSD")
 }

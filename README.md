@@ -51,7 +51,7 @@ tools/qa/check.sh ui
 
 正式版 Hub 桌面需要本机安装 herdr-core（`hc`）。它托管独立的 Hub 进程，可在[关闭桌面后继续运行](./docs/USAGE.md#关闭与恢复工作台)。桌面端可[从模型选择器打开终端](./docs/USAGE.md#从模型选择器打开终端)。GUI 支持多模型。本机 Codex、Claude Code、Pi 和 Antigravity CLI 可直接打开各自的原生 TUI，沿用各自的登录。
 
-已有 herdr 或 herdr-core 终端时，可以[从桌面或 TUI 打开工作台](./docs/USAGE.md#从桌面或终端连接-herdr-工作台)，也可以[部署独立的 Alva Relay](./tools/package/relay/README.md) 从手机浏览器跨网访问指定终端。
+已有 herdr-core 终端时，可以[从桌面或 TUI 打开工作台](./docs/USAGE.md#连接本机或远程已有终端)，也可以[部署独立的 Alva Relay](./tools/package/relay/README.md) 从手机浏览器跨网访问指定终端。
 
 常用维护与验收命令见 [AGENTS.md](./AGENTS.md#开发验收与发布)，完整运行、配置、HTTP/CLI、WASM 与数据生命周期说明见 [USAGE.md](./docs/USAGE.md)。
 

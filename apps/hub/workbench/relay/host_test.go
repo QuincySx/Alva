@@ -61,7 +61,7 @@ func startScopedShare(t *testing.T, allow bool, lifetime time.Duration, files *p
 	t.Cleanup(stop)
 	links := make(chan string, 1)
 	done := make(chan error, 1)
-	h := host{files: files, backend: "hc", device: "test", target: workbench.Terminal{ID: "t1", Identity: "term_fixture"}, client: s, allowInput: allow}
+	h := host{files: files, device: "test", target: workbench.Terminal{ID: "t1", Identity: "term_fixture"}, client: s, allowInput: allow}
 	go func() {
 		done <- serve(ctx, h, Config{Lifetime: lifetime}, nil, func(link string) error { links <- link; return nil })
 	}()

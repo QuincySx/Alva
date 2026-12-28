@@ -55,6 +55,27 @@ func TestLocalTerminalRunsShellFromWorkbench(t *testing.T) {
 	if activeTestTab(p).view == v || activeTestTab(p).view.target.Identity == v.target.Identity {
 		t.Fatal("reused exited shell")
 	}
+	tab := activeTestTab(p)
+	before, _ := tester.Find("终端画面")
+	tester.Key(ui.Cmd, ui.KeyW)
+	tester.Frame()
+	saveGitReviewScreenshot(t, tester, "terminal-close.png")
+	dialog, ok := tester.Find("Close terminal dialog")
+	after, _ := tester.Find("终端画面")
+	if !ok || dialog.X+dialog.W/2 != 480 || dialog.Y+dialog.H/2 != 340 || before != after {
+		t.Fatal("close must overlay the window without resizing the terminal", dialog, before, after)
+	}
+	if !tester.Focused("取消") || !tester.HasText("要结束此终端吗？") || !tester.HasText("正在运行的程序也会终止，未保存的更改可能会丢失。") {
+		t.Fatal("confirmation must identify the target and consequences and default to cancel")
+	}
+	if tester.HasText("Alva Debug") != (buildChannel == "debug") {
+		t.Fatal("debug branding must match the build channel")
+	}
+	tester.Key(0, ui.KeyEnter)
+	awaitWorkspaceBoundary(t, tester, ready)
+	if activeTestTab(p) != tab || p.currentGroup().confirm != nil {
+		t.Fatal("enter must cancel and restore the same terminal")
+	}
 	tester.Key(ui.Cmd, ui.KeyW)
 	tester.Frame()
 	connectionClick(t, tester, "结束终端")
@@ -70,6 +91,55 @@ func TestLocalTerminalRunsShellFromWorkbench(t *testing.T) {
 	connectionClick(t, tester, "结束终端")
 	if activeTestTab(p) != nil {
 		t.Fatal("close did not leave local terminal")
+	}
+}
+
+func TestTerminalCloseDialogDuringSplitSearch(t *testing.T) {
+	if !localTerminalSupported {
+		t.Skip("local terminal unavailable")
+	}
+	requireTerminalCore(t)
+	prepareModelTerminalRenderer(t)
+	t.Setenv("HOME", t.TempDir())
+	service, _ := fixture(t)
+	p := NewNativePage(service)
+	p.workspace = t.TempDir()
+	t.Cleanup(func() { p.closeManagedTabs(); p.remoteTasks.Wait() })
+	tester := workspaceShellTester(p, 1120, 660)
+	tester.SetDark(true)
+	p.openLocalTerminal()
+	g := p.currentGroup()
+	if g == nil || g.active == nil {
+		t.Fatal("no local terminal", p.problem)
+	}
+	r := g.active
+	g.side = 1
+	awaitWorkspaceBoundary(t, tester, func() bool { return tester.Focused("终端画面") })
+	tester.Key(ui.Cmd, ui.KeyF)
+	awaitWorkspaceBoundary(t, tester, func() bool { return tester.Focused("搜索终端") })
+	tester.Type("needle")
+	tester.Frame()
+	// AppKit invokes this directly, even when the modal owns the keyboard.
+	p.closeFocusedResourceOrWindow()
+	tester.Frame()
+	p.closeFocusedResourceOrWindow()
+	tester.Frame()
+	if g.confirm != r || !tester.Focused("取消") {
+		t.Fatal("closing from terminal search must open a single confirmation")
+	}
+	saveGitReviewScreenshot(t, tester, "terminal-close-split-dark.png")
+	tester.Key(0, ui.KeyEscape)
+	awaitWorkspaceBoundary(t, tester, func() bool { return tester.Focused("搜索终端") })
+	if g.confirm != nil || g.active != r || r.view.history.query != "needle" {
+		t.Fatal("cancel lost the search or terminal")
+	}
+	tester.Key(0, ui.KeyEscape)
+	awaitWorkspaceBoundary(t, tester, func() bool { return tester.Focused("终端画面") })
+	connectionClick(t, tester, "Close "+r.tabKey)
+	tester.ClickAt(30, 140)
+	awaitWorkspaceBoundary(t, tester, func() bool { return tester.Focused("终端画面") })
+	if g.confirm != nil || g.active != r || p.pane != "" {
+		t.Fatal("backdrop must cancel without activating the underlying workspace")
 	}
 }
 

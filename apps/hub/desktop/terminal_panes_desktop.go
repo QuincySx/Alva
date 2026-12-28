@@ -58,6 +58,10 @@ func (p *NativePage) terminalPanes(c *ui.Context, g *terminalGroup) {
 	layout.Children(func() {
 		for i, r := range panes {
 			col := ui.Column(c.Key("pane-"+r.tabKey)).Label("Terminal pane "+r.tabKey).MinWidth(0).MinHeight(0).Grow(1).Basis(0).Padding(0, 16)
+			// Search and history controls own focus without a PTY writer.
+			if col.FocusWithin() {
+				d.focused = r
+			}
 			if len(panes) == 1 {
 				col.FillHeight()
 			} else {

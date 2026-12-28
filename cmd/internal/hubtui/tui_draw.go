@@ -154,22 +154,16 @@ func (u *workbenchTUI) draw(w, h int) string {
 		title = "远程 SSH  /  user@host"
 		row(3, "", tuiHostField(u.config.Host, w))
 		hint = "↵ 继续    Esc 返回"
-	case tuiBackend:
-		title = host + "  /  服务"
-		pick(3, u.config.Backend == "herdr", "herdr")
-		pick(4, u.config.Backend == "hc", "herdr-core  (hc)")
 	case tuiConsent, tuiLoading:
-		title = "连接  /  " + u.config.Backend
+		title = "连接  /  hc"
 		row(3, "", host)
-		if u.config.Backend == "hc" {
-			row(4, warn, "连接可能启动 herdr-core")
-		}
+		row(4, warn, "连接可能启动 herdr-core (hc)")
 		hint = "↵ 允许读取终端列表    Esc 返回"
 		if u.page == tuiLoading {
 			hint = "连接中…    Esc 取消"
 		}
 	case tuiList:
-		title = u.config.Backend + "  /  " + host
+		title = "hc  /  " + host
 		if len(u.targets) == 0 {
 			row(3, dim, "没有可用的终端")
 		}
@@ -179,7 +173,7 @@ func (u *workbenchTUI) draw(w, h int) string {
 		}
 		hint = "↵ 只读打开    r 刷新    Esc 返回"
 	case tuiGrant:
-		title = "允许控制此终端？  /  " + u.config.Backend
+		title = "允许控制此终端？  /  hc"
 		row(3, "", host)
 		row(4, accent, u.targets[u.index].ID)
 		row(5, "", u.targets[u.index].Title)

@@ -20,8 +20,7 @@ func runRelay(ctx context.Context, args []string, input io.Reader, out, diagnost
 	port := f.Int("dev-port", 0, "share one loopback HTTP development service, including WebSockets")
 	open := f.Bool("open-dev", false, "open a development invitation from stdin on a private localhost origin")
 	f.BoolVar(&cfg.AutoRoute, "auto-route", false, "use private WSS with public relay fallback (requires --listen and --server)")
-	f.StringVar(&cfg.Backend, "backend", "", "explicit local backend: herdr or hc")
-	f.StringVar(&cfg.TerminalID, "terminal", "", "existing terminal IDs, comma separated (up to 16)")
+	f.StringVar(&cfg.TerminalID, "terminal", "", "existing local hc terminal IDs, comma separated (up to 16; connecting may start herdr-core)")
 	f.StringVar(&cfg.Server, "server", "", "outbound connection to a trusted Alva Relay origin, e.g. https://relay.example.com")
 	f.StringVar(&cfg.RegistrationFile, "registration-file", "", "absolute path to the owner-only registration file from alva-relay init")
 	f.StringVar(&cfg.CAFile, "ca-file", "", "optional PEM trust roots for the selected relay instead of system roots")
@@ -38,15 +37,15 @@ func runRelay(ctx context.Context, args []string, input io.Reader, out, diagnost
 	if f.NArg() == 0 && (*open || *port != 0) {
 		publish := func(link string) error { _, e := fmt.Fprintln(out, link); return e }
 		if *open {
-			if *port != 0 || cfg.RegistrationFile != "" || cfg.AutoRoute || cfg.Listen != "" || cfg.CertFile != "" || cfg.KeyFile != "" || cfg.TerminalID != "" || cfg.Backend != "" || cfg.FilesRoot != "" || cfg.AllowInput || cfg.VTStream {
+			if *port != 0 || cfg.RegistrationFile != "" || cfg.AutoRoute || cfg.Listen != "" || cfg.CertFile != "" || cfg.KeyFile != "" || cfg.TerminalID != "" || cfg.FilesRoot != "" || cfg.AllowInput || cfg.VTStream {
 				return errors.New("use --open-dev only with --server and optional --ca-file")
 			}
 			return relay.OpenDevPort(ctx, cfg.Server, cfg.CAFile, input, publish)
 		}
 		return relay.ShareDevPort(ctx, cfg, *port, publish)
 	}
-	if f.NArg() != 0 || cfg.Backend == "" || cfg.TerminalID == "" {
-		return errors.New("usage: alva-hub relay --backend herdr|hc --terminal ID[,ID...] [--server HTTPS_ORIGIN --registration-file FILE] [--files-root DIR] [--vt-stream] [--ttl 15m] [--allow-input]")
+	if f.NArg() != 0 || cfg.TerminalID == "" {
+		return errors.New("usage: alva-hub relay --terminal ID[,ID...] [--server HTTPS_ORIGIN --registration-file FILE] [--files-root DIR] [--vt-stream] [--ttl 15m] [--allow-input]")
 	}
 	return relay.Preview(ctx, cfg, func(link string) error {
 		access := "只读"

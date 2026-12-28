@@ -1,4 +1,4 @@
-// Package herdr reads a classic herdr or herdr-core terminal over a local
+// Package herdr reads a herdr-core terminal over a local
 // process or an explicitly selected OpenSSH connection.
 package herdr
 
@@ -21,21 +21,17 @@ type Terminal struct {
 type Screen = ghosttyvt.Screen
 type Run = ghosttyvt.Run
 
-type runner func(context.Context, []string, func(io.Reader, io.Writer) error) error
+type runner func(context.Context, func(io.Reader, io.Writer) error) error
 
 type Client struct {
-	core bool
-	run  runner
+	run runner
 }
 
-func New(backend, host string) (*Client, error) {
-	if backend != "herdr" && backend != "hc" {
-		return nil, errors.New("请选择 herdr 或 hc")
-	}
+func New(host string) (*Client, error) {
 	if host != "" && !validHost(host) {
 		return nil, errors.New("请输入 SSH 主机别名、主机名或 user@host")
 	}
-	return &Client{core: backend == "hc", run: commandRunner(backend, host)}, nil
+	return &Client{run: commandRunner(host)}, nil
 }
 
 func clean(s string) string {
@@ -48,11 +44,7 @@ func clean(s string) string {
 }
 
 func (c *Client) List(ctx context.Context) ([]Terminal, error) {
-	list := classicList
-	if c.core {
-		list = coreList
-	}
-	items, err := list(ctx, c.run)
+	items, err := coreList(ctx, c.run)
 	if err != nil {
 		return nil, err
 	}
@@ -65,11 +57,7 @@ func (c *Client) List(ctx context.Context) ([]Terminal, error) {
 	return items, nil
 }
 func (c *Client) Watch(ctx context.Context, t Terminal, emit func(Screen)) error {
-	watch := classicWatch
-	if c.core {
-		watch = coreWatch
-	}
-	return watch(ctx, c.run, t, func(s Screen) {
+	return coreWatch(ctx, c.run, t, func(s Screen) {
 		for i, l := range s.Lines {
 			s.Lines[i] = clean(l)
 		}
@@ -87,8 +75,5 @@ func (c *Client) Control(ctx context.Context, t Terminal, input <-chan []byte, o
 	if input == nil {
 		return errors.New("缺少终端输入流")
 	}
-	if c.core {
-		return coreControl(ctx, c.run, t, input, onReady)
-	}
-	return classicControl(ctx, c.run, t, input, onReady)
+	return coreControl(ctx, c.run, t, input, onReady)
 }

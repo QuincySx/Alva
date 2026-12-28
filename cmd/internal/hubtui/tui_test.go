@@ -130,7 +130,7 @@ func tuiPress(t *testing.T, u *workbenchTUI, data string) {
 
 func TestTUIKeyboardStream(t *testing.T) {
 	fixture := &tuiFixture{sent: make(chan []byte), lost: make(chan struct{})}
-	u := workbenchTUI{client: fixture, page: tuiView, observing: true, config: workbench.Config{Backend: "hc"},
+	u := workbenchTUI{client: fixture, page: tuiView, observing: true,
 		targets: []workbench.Terminal{{ID: "b", Identity: "instance#1"}},
 		frame:   workbench.Screen{Lines: []string{"hello"}, CursorVisible: true, CursorX: 5, Renderer: "libghostty-vt"}}
 	defer u.stop()
@@ -200,20 +200,68 @@ func tuiWait(t *testing.T, u *workbenchTUI, f func() bool) {
 	}
 }
 
+func TestTUISelectHostAndConfirmLocalStartup(t *testing.T) {
+	attempts := 0
+	u := workbenchTUI{connect: func(cfg workbench.Config) (workbench.Client, error) {
+		attempts++
+		if cfg.Host != "" {
+			t.Fatalf("local consent retained SSH destination %q", cfg.Host)
+		}
+		return &tuiFixture{}, nil
+	}}
+	defer u.stop()
+	press := func(data string) { tuiPress(t, &u, data) }
+	home := u.draw(80, 24)
+	if !strings.Contains(home, "本机") || !strings.Contains(home, "远程 SSH") {
+		t.Fatal("expected local and SSH choices", home)
+	}
+	press("\t\r\r")
+	if u.page != tuiAddress || attempts != 0 {
+		t.Fatal("an empty SSH host must never select local")
+	}
+	press("user@dev\r")
+	press("\x1b")
+	if u.page != tuiAddress || u.config.Host != "user@dev" {
+		t.Fatal("Escape should return to the entered SSH host")
+	}
+	press("\x1b")
+	press("\t\r\r")
+	consent := u.draw(80, 24)
+	if u.page != tuiConsent || attempts != 0 || !strings.Contains(consent, "本机") || strings.Contains(consent, "user@dev") ||
+		!strings.Contains(consent, "可能启动 herdr-core") || !strings.Contains(consent, "读取终端列表") {
+		t.Fatal("local confirmation missing or a key burst started hc", consent, attempts)
+	}
+	press("\x1b")
+	if u.page != tuiHome || u.index != 0 || attempts != 0 {
+		t.Fatal("Escape should return directly to local/SSH selection")
+	}
+	press("\r\n\x1b")
+	if u.page != tuiHome || attempts != 0 {
+		t.Fatal("a repeated newline must not grant consent or swallow Escape")
+	}
+	press("\r")
+	press("\r")
+	tuiWait(t, &u, func() bool { return u.page == tuiList })
+	if attempts != 1 {
+		t.Fatal("expected one connection after confirmation", attempts)
+	}
+}
+
 func TestTUIRemoteConsentReadWriteAndDetach(t *testing.T) {
 	fixture := &tuiFixture{events: make(chan workbench.Screen, 1), sent: make(chan []byte, 1)}
 	attempts := 0
-	u := workbenchTUI{config: workbench.Config{Backend: "herdr"}, connect: func(cfg workbench.Config) (workbench.Client, error) {
+	u := workbenchTUI{connect: func(cfg workbench.Config) (workbench.Client, error) {
 		attempts++
-		if cfg.Host != "user@dev" || cfg.Backend != "hc" {
+		if cfg.Host != "user@dev" {
 			t.Fatalf("target %#v", cfg)
 		}
 		return fixture, nil
 	}}
 	defer u.stop()
 	press := func(data string) { tuiPress(t, &u, data) }
-	press("\x1b[B\ruser@dev\r\t\r")
-	if u.page != tuiConsent || attempts != 0 || !strings.Contains(u.draw(80, 24), "可能启动") {
+	press("\x1b[B\ruser@dev\r")
+	consent := u.draw(80, 24)
+	if u.page != tuiConsent || attempts != 0 || !strings.Contains(consent, "可能启动 herdr-core") || !strings.Contains(consent, "user@dev") {
 		t.Fatal("connection before consent")
 	}
 	press("\r")

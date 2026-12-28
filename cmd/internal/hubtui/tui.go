@@ -14,7 +14,6 @@ type tuiPage int
 const (
 	tuiHome tuiPage = iota
 	tuiAddress
-	tuiBackend
 	tuiConsent
 	tuiLoading
 	tuiList
@@ -174,8 +173,17 @@ func (u *workbenchTUI) watch(ctx context.Context) {
 // A tty read can contain a burst of repeats. Coalesce its ordinary keys
 // without splitting a paste or making later keys compete for queue slots.
 func (u *workbenchTUI) input(ctx context.Context, keys []tuiKey, w, h int) (running, dirty bool) {
+	consentShown := u.page == tuiConsent
 	for len(keys) > 0 {
 		key := keys[0]
+		// A key repeat in the same tty read cannot confirm a target and
+		// startup warning we have not drawn yet. Still honor Esc and Ctrl+C.
+		if u.page != tuiConsent {
+			consentShown = false
+		} else if !consentShown && key.enter() {
+			keys = keys[1:]
+			continue
+		}
 		if u.page == tuiWrite && !key.local() {
 			mode := u.applicationCursor
 			var packet []byte
@@ -240,13 +248,11 @@ func (u *workbenchTUI) back() bool {
 		return false
 	case tuiAddress:
 		u.page, u.index = tuiHome, 1
-	case tuiBackend:
+	case tuiConsent:
 		u.page, u.index = tuiHome, 0
 		if u.config.Host != "" {
 			u.page = tuiAddress
 		}
-	case tuiConsent:
-		u.page = tuiBackend
 	case tuiLoading, tuiList:
 		u.stop()
 		u.page, u.targets, u.index, u.client = tuiConsent, nil, 0, nil
@@ -278,7 +284,7 @@ func (u *workbenchTUI) key(ctx context.Context, key tuiKey) bool {
 	}
 	next := key.name == "Down" || key.name == "Tab"
 	prev := key.name == "Up"
-	enter := key.name == "Enter" || key.name == "Raw" && key.text == "\n"
+	enter := key.enter()
 	switch u.page {
 	case tuiHome:
 		switch {
@@ -288,7 +294,7 @@ func (u *workbenchTUI) key(ctx context.Context, key tuiKey) bool {
 			if u.index == 1 {
 				u.page = tuiAddress
 			} else {
-				u.config.Host, u.page = "", tuiBackend
+				u.config.Host, u.page = "", tuiConsent
 			}
 		case key.text == "q":
 			return false
@@ -297,20 +303,10 @@ func (u *workbenchTUI) key(ctx context.Context, key tuiKey) bool {
 		if enter {
 			u.config.Host = strings.TrimSpace(u.config.Host)
 			if u.config.Host != "" {
-				u.page = tuiBackend
+				u.page = tuiConsent
 			}
 		} else {
 			u.editHost(key)
-		}
-	case tuiBackend:
-		if next || prev {
-			if u.config.Backend == "hc" {
-				u.config.Backend = "herdr"
-			} else {
-				u.config.Backend = "hc"
-			}
-		} else if enter {
-			u.page = tuiConsent
 		}
 	case tuiConsent:
 		if enter {

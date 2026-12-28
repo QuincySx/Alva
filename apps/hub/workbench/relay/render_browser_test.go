@@ -61,7 +61,7 @@ func realWorkspace(t *testing.T, vt, encrypted, mux bool) {
 		run(shutdown, "server", "stop")
 	}()
 	run(ctx, "run", "--bg", "--no-parent", "--no-notify", "--name", "grid", "--cwd", root, "--", "/bin/sh", "-c", `printf 'GRID-START\n'; printf '\033[1;31m终端测试\033[0m\n'; while test ! -f next; do sleep 0.1; done; printf 'GRID-UPDATE\n'; while test ! -f flood; do sleep 0.1; done; i=0; while test $i -lt 45; do printf 'full frame %070d\n' "$i"; i=$((i+1)); done; printf 'GRID-END\n'; IFS= read -r line; printf 'INPUT-%s-OK\n' "$line"; sleep 50`)
-	client, err := workbench.New(workbench.Config{Backend: "hc"})
+	client, err := workbench.New(workbench.Config{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +69,7 @@ func realWorkspace(t *testing.T, vt, encrypted, mux bool) {
 	if err != nil || len(targets) != 1 {
 		t.Fatal(err, len(targets))
 	}
-	h := host{vt: vt, allowInput: true, client: client, target: targets[0], backend: "hc", device: "isolated"}
+	h := host{vt: vt, allowInput: true, client: client, target: targets[0], device: "isolated"}
 	closeChat := make(chan struct{})
 	if mux {
 		chat := host{label: "GUI", gui: func(ctx context.Context, actions <-chan GUIAction, send func(syncwire.GUI) bool) {

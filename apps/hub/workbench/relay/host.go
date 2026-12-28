@@ -18,24 +18,27 @@ import (
 	"github.com/QuincySx/Alva/platform/system/strictjson"
 )
 
+// Keep the existing ready message layout for both JSON and binary viewers.
+const terminalBackend = "hc"
+
 // The host alone owns the target identity. A viewer cannot supply a
-// replacement ID, command, URL, backend, or host path.
+// replacement ID, command, URL, or host path.
 type host struct {
-	routes          *routeOwner
-	dev             func(context.Context, *publicStream)
-	path            link.Path
-	tabs            []host
-	label           string
-	activity        func(context.Context) TabActivity
-	redactTarget    bool
-	vt              bool
-	channels        bool
-	gui             GUIHandler
-	files           *projectfiles.Browser
-	device, backend string
-	target          workbench.Terminal
-	client          workbench.Client
-	allowInput      bool
+	routes       *routeOwner
+	dev          func(context.Context, *publicStream)
+	path         link.Path
+	tabs         []host
+	label        string
+	activity     func(context.Context) TabActivity
+	redactTarget bool
+	vt           bool
+	channels     bool
+	gui          GUIHandler
+	files        *projectfiles.Browser
+	device       string
+	target       workbench.Terminal
+	client       workbench.Client
+	allowInput   bool
 }
 
 type action struct {
@@ -213,7 +216,7 @@ func (h host) serveTab(parent context.Context, conn *websocket.Conn, receive fun
 	observer, canVT := h.client.(workbench.VTObserver)
 	var vtOut chan workbench.VTEvent
 	var vtGzip bool
-	if canVT && h.vt && h.channels && h.backend == "hc" {
+	if canVT && h.vt && h.channels {
 		if write([]byte{1, 0x3e}) != nil {
 			return
 		}
@@ -412,12 +415,12 @@ func (h host) serveTab(parent context.Context, conn *websocket.Conn, receive fun
 		case screen = <-frames:
 			if !ready {
 				ready = true
-				cfg := workbench.Config{Backend: h.backend}
+				manual := workbench.Config{}.ManualCursor(screen)
 				if h.channels {
-					if !sendBytes(h.readyData(cfg.ManualCursor(screen))) {
+					if !sendBytes(h.readyData(manual)) {
 						return
 					}
-				} else if !send(map[string]any{"type": "ready", "render": "rows-v1", "device": h.device, "backend": h.backend, "target": h.target.ID, "title": h.target.Title, "canBrowse": h.files != nil, "canControl": h.allowInput, "manualCursor": cfg.ManualCursor(screen)}) {
+				} else if !send(map[string]any{"type": "ready", "render": "rows-v1", "device": h.device, "backend": terminalBackend, "target": h.target.ID, "title": h.target.Title, "canBrowse": h.files != nil, "canControl": h.allowInput, "manualCursor": manual}) {
 					return
 				}
 			}

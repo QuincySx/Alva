@@ -12,18 +12,16 @@ import (
 )
 
 type Config struct {
-	Host    string // empty for local, otherwise a trusted SSH host or user@host
-	Backend string // herdr or hc
+	Host string // empty for local, otherwise a trusted SSH host or user@host
 }
 
 type Terminal = herdr.Terminal
 type Screen = herdr.Screen
 type Run = herdr.Run
 
-// Classic re-encodes visible cells and omits DECCKM. Text snapshots have
-// the same limitation. Let the user choose SS3 for these viewers only.
-func (cfg Config) ManualCursor(s Screen) bool {
-	return cfg.Backend == "herdr" || s.Renderer == ""
+// Only text snapshots omit DECCKM and require manual cursor-key selection.
+func (Config) ManualCursor(s Screen) bool {
+	return s.Renderer == ""
 }
 
 func CursorModeLabel(application bool) string {
@@ -50,7 +48,7 @@ type client struct {
 
 // New validates the address only. List is the first explicit connection.
 func New(cfg Config) (Client, error) {
-	remote, err := herdr.New(cfg.Backend, cfg.Host)
+	remote, err := herdr.New(cfg.Host)
 	if err != nil {
 		return nil, err
 	}

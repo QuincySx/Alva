@@ -144,7 +144,8 @@ func (h *terminalHistory) buildBar(c *ui.Context, v *terminalView) {
 	}
 	terminalToolbar(c, "history-bar").Height(theme.ControlHeight).Children(func() {
 		if h.search {
-			input := ui.TextInputBase(c.Key("find"), &h.query).Background(c.Theme().SurfaceHover).TextColor(c.Theme().Text).FontSize(theme.FontSizeBody).Radius(theme.RadiusCtrl).Padding(0, theme.Space2).MaxWidth(300).Label("搜索终端").Placeholder("搜索终端").MinWidth(0).Grow(1).Height(theme.ControlIcon).OnChange(h.find).OnTextKey(func(k ui.TextKey) bool {
+			input := workspaceControlInput(c, "find", &h.query).MaxWidth(300).Label("搜索终端").Placeholder("搜索终端").
+				MinWidth(0).Grow(1).Height(theme.ControlIcon).OnChange(h.find).OnTextKey(func(k ui.TextKey) bool {
 				if k.Key == ui.KeyEnter || k.Key == ui.KeyUp || k.Key == ui.KeyDown {
 					if k.Key == ui.KeyUp || k.Mods&ui.Shift != 0 {
 						h.move(-1)

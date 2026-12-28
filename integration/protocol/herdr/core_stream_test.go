@@ -22,14 +22,14 @@ func TestCoreControlOneStream(t *testing.T) {
 		var sent bytes.Buffer
 		r, w := io.Pipe()
 		defer w.Close()
-		run := func(ctx context.Context, _ []string, use func(io.Reader, io.Writer) error) error {
+		run := func(ctx context.Context, use func(io.Reader, io.Writer) error) error {
 			defer r.Close()
 			return use(io.MultiReader(strings.NewReader(coreControlReply(coreRecord)), r), &sent)
 		}
 		done := make(chan error, 1)
 		input := make(chan []byte, 16)
 		ready := make(chan struct{})
-		client := &Client{core: true, run: run}
+		client := &Client{run: run}
 		go func() { done <- client.Control(t.Context(), term, input, func() { close(ready) }) }()
 		synctest.Wait()
 		select {
@@ -94,7 +94,7 @@ func TestCoreControlIdentityAndDisconnect(t *testing.T) {
 				input <- []byte("x")
 			}
 			ready := 0
-			err := coreControl(t.Context(), coreRunner(t, tc.wire, &sent), term, input, func() { ready++ })
+			err := coreControl(t.Context(), coreRunner(tc.wire, &sent), term, input, func() { ready++ })
 			if tc.queued && ready != 0 {
 				t.Fatal("invalid attachment granted input")
 			}
@@ -128,7 +128,7 @@ func TestCoreControlStopWithQueuedKeys(t *testing.T) {
 			}
 			close(input)
 			writes := 0
-			run := func(ctx context.Context, _ []string, use func(io.Reader, io.Writer) error) error {
+			run := func(ctx context.Context, use func(io.Reader, io.Writer) error) error {
 				r, w := io.Pipe()
 				defer r.Close()
 				defer w.Close()
@@ -157,7 +157,7 @@ func TestCoreControlLostAck(t *testing.T) {
 	term := listedCore(t)
 	synctest.Test(t, func(t *testing.T) {
 		var sent bytes.Buffer
-		run := func(ctx context.Context, _ []string, use func(io.Reader, io.Writer) error) error {
+		run := func(ctx context.Context, use func(io.Reader, io.Writer) error) error {
 			r, w := io.Pipe()
 			defer r.Close()
 			defer w.Close()

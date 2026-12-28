@@ -28,6 +28,11 @@ type workspaceRecord struct {
 	Groups                   map[string]groupRecord
 	Remote                   endpointRecord
 }
+
+// Keep the v1 disk discriminator: a different or missing value must never
+// reconnect a terminal using another protocol, even when its ID matches.
+const coreEndpoint = 1
+
 type endpointRecord struct {
 	Host, ID, Identity string
 	Backend            int
@@ -80,7 +85,7 @@ func (p *NativePage) workspaceRecord() workspaceRecord {
 	d := &p.termDeck
 	s := workspaceRecord{Version: 1, Directory: p.workspace, Selected: p.selected, Scope: p.workspaces.scope, Tab: p.workspaces.tabID, Groups: map[string]groupRecord{}, Remote: d.recovery.remote}
 	if r := p.remote; r != nil && r.location == 1 && r.client != nil {
-		s.Remote = endpointRecord{Host: r.config().Host, Backend: r.backend}
+		s.Remote = endpointRecord{Host: r.config().Host, Backend: coreEndpoint}
 		if r.view != nil {
 			s.Remote.ID, s.Remote.Identity = r.view.target.ID, r.view.target.Identity
 		}
@@ -227,7 +232,7 @@ func (p *NativePage) finishRecovery() {
 		var shells []string
 		for _, g := range d.dirs {
 			for _, r := range g.tabs {
-				// CLI tabs also return to a shell. herdr only reports its directory when it owns the foreground.
+				// CLI tabs also return to a shell. herdr-core only reports its directory when it owns the foreground.
 				if r.view != nil && r.view.ctx.Err() == nil {
 					shells = append(shells, r.local.Terminal().Identity)
 				}
@@ -318,7 +323,9 @@ func (p *NativePage) restoreWorkbench() {
 				return
 			}
 			d.gui = gui
-			d.recovery.remote = s.Remote
+			if s.Remote.Backend == coreEndpoint {
+				d.recovery.remote = s.Remote
+			}
 			p.restoreGroups(s)
 			after := func() { p.restoreSelection(s) }
 			switch {

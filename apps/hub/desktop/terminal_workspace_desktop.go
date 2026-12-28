@@ -21,7 +21,7 @@ type terminalWorkspace struct {
 	binding                         string
 	tabKey                          string
 	newClient                       func(workbench.Config) (workbench.Client, error)
-	location, backend               int
+	location                        int
 	host, problem                   string
 	client                          workbench.Client
 	local                           *workbench.Local
@@ -44,6 +44,7 @@ type terminalView struct {
 	scroll            ui.ScrollState
 	problem           string
 	input, closing    *workbench.Keyboard
+	inputReady        bool
 	focus, follow     bool
 	sentKey           ui.Key
 	preedit           string
@@ -61,8 +62,8 @@ func (p *NativePage) openTerminalWorkspace() {
 	p.finishWorkspaceVoiceForNavigation()
 	p.stopPlayback()
 	p.remote = &terminalWorkspace{newClient: workbench.New}
-	if s := p.termDeck.recovery.remote; s.Host != "" {
-		p.remote.location, p.remote.backend, p.remote.host = 1, s.Backend, s.Host
+	if s := p.termDeck.recovery.remote; s.Backend == coreEndpoint && s.Host != "" {
+		p.remote.location, p.remote.host = 1, s.Host
 	}
 }
 
@@ -97,10 +98,7 @@ func (r *terminalWorkspace) closeView() {
 }
 
 func (r *terminalWorkspace) config() workbench.Config {
-	cfg := workbench.Config{Backend: "herdr"}
-	if r.backend == 1 {
-		cfg.Backend = "hc"
-	}
+	var cfg workbench.Config
 	if r.location == 1 {
 		cfg.Host = strings.TrimSpace(r.host)
 	}
@@ -143,7 +141,7 @@ func (r *terminalWorkspace) list(p *NativePage) {
 			}
 			r.client, r.terminals = client, terms
 			saved := p.termDeck.recovery.remote
-			if saved.Host == cfg.Host && saved.Backend == r.backend && saved.Identity != "" {
+			if cfg.Host != "" && saved.Host == cfg.Host && saved.Backend == coreEndpoint && saved.Identity != "" {
 				for _, term := range terms {
 					if term.Identity == saved.Identity && term.ID == saved.ID {
 						r.watch(p, term)
@@ -157,7 +155,7 @@ func (r *terminalWorkspace) list(p *NativePage) {
 
 func (r *terminalWorkspace) watch(p *NativePage, t workbench.Terminal) {
 	if p.remote == r && r.location == 1 && r.client != nil {
-		p.termDeck.recovery.remote = endpointRecord{Host: r.config().Host, Backend: r.backend, ID: t.ID, Identity: t.Identity}
+		p.termDeck.recovery.remote = endpointRecord{Host: r.config().Host, Backend: coreEndpoint, ID: t.ID, Identity: t.Identity}
 	}
 	r.attach(p, t, 0, nil)
 }
@@ -213,7 +211,7 @@ func (r *terminalWorkspace) attach(p *NativePage, t workbench.Terminal, attempt 
 				v.problem = err.Error()
 			}
 			cfg := r.config()
-			if !r.managed && cfg.Host != "" && cfg.Backend == "hc" && t.Identity != "" && v.screen != nil && attempt < 3 && p.ctx.Err() == nil {
+			if !r.managed && cfg.Host != "" && t.Identity != "" && v.screen != nil && attempt < 3 && p.ctx.Err() == nil {
 				// Reattach only to the same immutable hc identity. Never recreate a
 				// writer, even if the connection failed while the view had control.
 				retry, cancel := context.WithCancel(p.ctx)
@@ -256,6 +254,7 @@ func (v *terminalView) release() {
 	if v.input != nil {
 		v.input.Cancel()
 		v.closing, v.input = v.input, nil
+		v.inputReady = false
 		v.sentKey = ui.KeyUnknown
 		v.preedit, v.preeditCaret = "", 0
 		v.applicationCursor, v.focus, v.follow = false, false, false
@@ -294,8 +293,21 @@ func (v *terminalView) enableInput(p *NativePage) {
 	v.input = k
 	v.problem, v.focus = "", true
 	v.operations.Add(1)
+	showGrant := !r.managed
 	p.remoteTasks.Go(func() {
 		defer v.operations.Done()
+		// Opening a control stream does not mean the backend granted it.
+		if showGrant {
+			select {
+			case <-k.Ready():
+				p.dispatch(func() {
+					if v.input == k {
+						v.inputReady = true
+					}
+				})
+			case <-k.Done():
+			}
+		}
 		err := k.Wait()
 		p.dispatch(func() {
 			if v.input == k {

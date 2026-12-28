@@ -103,7 +103,7 @@ func TestInitialHiddenBrowser(t *testing.T) {
 			share, cancel := context.WithCancel(ctx)
 			done := make(chan error, 1)
 			go func() {
-				done <- serve(share, host{backend: "hc", vt: vt, client: delayedTerminal{}}, Config{Lifetime: time.Minute}, nil, func(s string) error { links <- s; return nil })
+				done <- serve(share, host{vt: vt, client: delayedTerminal{}}, Config{Lifetime: time.Minute}, nil, func(s string) error { links <- s; return nil })
 			}()
 			var link string
 			select {
