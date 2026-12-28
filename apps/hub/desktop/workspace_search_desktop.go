@@ -307,8 +307,15 @@ func (p *NativePage) buildWorkspaceSearch(c *ui.Context) {
 		t := c.Theme()
 		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
 			ui.Icon(c, workspaceIcon("search")).Size(workspaceIconSize, workspaceIconSize).TextColor(t.TextMuted).Shrink(0)
-			search := workspaceControlInput(c, "session-search", &v.query).Label("Find saved session or message").
+			search := kit.StyleFieldText(c, ui.TextInputBase(c.Key("session-search"), &v.query)).Label("Find saved session or message").
+				Height(36).Padding(0, 4).FontSize(16).
 				Placeholder("搜索任务标题、目录或消息").Grow(1).MinWidth(0).Bind(&v.input)
+			if search.FocusVisible() {
+				ink := t.Accent
+				search.DrawOver(func(p *ui.Painter, r ui.Rect) {
+					p.Fill(ui.Rect{X: r.X, Y: r.Y + r.H - 2, W: r.W, H: 2}, ink, 1)
+				})
+			}
 			search.OnChange(func() {
 				v.active = -1
 				p.scheduleWorkspaceSearch()
@@ -342,9 +349,9 @@ func (p *NativePage) buildWorkspaceSearch(c *ui.Context) {
 				v.input.Focus(c)
 				v.wantFocus = false
 			}
-			workspaceControlIconButton(c, "session-search-submit", "搜索", "search", "secondary").
+			workspaceControlButton(c, "session-search-submit", "搜索", "ghost").
 				Label("Submit saved session search").OnClick(p.submitWorkspaceSearch)
-			kit.IconButton(c, icon.Close, "Close session search", kit.IconButtonProps{Key: "workspace-search-close", Tooltip: "关闭搜索", OnClick: p.closeWorkspaceSearch}).MarginEnd(-theme.Space2)
+			kit.IconButton(c, icon.Close, "Close session search", kit.IconButtonProps{Key: "workspace-search-close", Tooltip: "关闭搜索", OnClick: p.closeWorkspaceSearch})
 		})
 	}
 	kit.Dialog(c.Key("workspace-search-dialog"), &v.open, props, func() {

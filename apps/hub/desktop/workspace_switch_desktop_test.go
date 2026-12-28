@@ -14,10 +14,9 @@ func TestWorkspaceSwitchPaintsFoundationThumbAndKeepsNativeSemantics(t *testing.
 			value := false
 			service, _ := fixture(t)
 			page := NewNativePage(service)
-			var off, on ui.Color
+			thumb := ui.RGB(255, 255, 255)
 			tester := ui.NewTester(func(c *ui.Context) {
 				page.applyPreferences(c)
-				off, on = c.Theme().TextMuted, c.Theme().AccentText
 				ui.Box(c).Padding(8).Children(func() { workspaceControlSwitch(c, "switch", &value, false).Label("Motion switch") })
 			}, 80, 50)
 			tester.SetDark(dark)
@@ -26,8 +25,8 @@ func TestWorkspaceSwitchPaintsFoundationThumbAndKeepsNativeSemantics(t *testing.
 				t.Fatal("switch lost Foundation bounds", r)
 			}
 			pixel := tester.Image().RGBAAt(int(r.X+12), int(r.Y+12))
-			if pixel.R != off.R || pixel.G != off.G || pixel.B != off.B || pixel.A == 0 {
-				t.Fatal("off thumb is not visibly painted", pixel, off)
+			if pixel.R != thumb.R || pixel.G != thumb.G || pixel.B != thumb.B || pixel.A == 0 {
+				t.Fatal("off thumb is not visibly painted", pixel, thumb)
 			}
 			if err := tester.Click("Motion switch"); err != nil {
 				t.Fatal(err)
@@ -36,8 +35,8 @@ func TestWorkspaceSwitchPaintsFoundationThumbAndKeepsNativeSemantics(t *testing.
 				t.Fatal("painted switch lost native pointer toggling")
 			}
 			pixel = tester.Image().RGBAAt(int(r.X+26), int(r.Y+12))
-			if pixel.R != on.R || pixel.G != on.G || pixel.B != on.B || pixel.A == 0 {
-				t.Fatal("on thumb is not visibly painted", pixel, on)
+			if pixel.R != thumb.R || pixel.G != thumb.G || pixel.B != thumb.B || pixel.A == 0 {
+				t.Fatal("on thumb is not visibly painted", pixel, thumb)
 			}
 			tester.Key(0, ui.KeySpace)
 			if value {

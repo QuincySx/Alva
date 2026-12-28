@@ -17,7 +17,9 @@ import (
 var workspaceAssets embed.FS
 
 var workspaceIcons = sync.OnceValue(func() map[string]*ui.SVG {
-	icons := make(map[string]*ui.SVG)
+	icons := map[string]*ui.SVG{
+		"new-conversation": ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round"><path d="M6 4h12a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3H8l-5 3V7a3 3 0 0 1 3-3Z"/><path d="M12 8v7M8.5 11.5h7"/></svg>`)),
+	}
 	for _, spec := range []struct{ glob, prefix string }{
 		{"assets/lucide/*.svg", ""},
 		{"assets/brands/*.svg", "brand:"},

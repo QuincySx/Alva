@@ -271,10 +271,9 @@ func (p *NativePage) buildWorkspaceGit(c *ui.Context) {
 			kit.Text(c, label, kit.TextProps{Strong: true, SingleLine: true, Key: "git-summary"}).Grow(1).MinWidth(0).Tooltip(tooltip)
 			if s.loaded && !s.notRepo {
 				if branch := p.workspaceGitBranchLabel(); branch != "" {
-					ui.Row(c.Key("git-branch-badge")).Height(22).Padding(0, 8).Gap(4).Radius(theme.RadiusPill).
-						Background(workspacePalette(c).subtle).AlignItems(ui.Center).Shrink(0).Tooltip(s.status.Toplevel).Children(func() {
+					ui.Row(c.Key("git-branch-badge")).Height(24).Padding(0, 6).Gap(5).AlignItems(ui.Center).MinWidth(0).Shrink(1).Tooltip(tooltip).Children(func() {
 						kit.Icon(c, icon.Branch, kit.IconProps{Small: true, Tone: kit.ToneSecondary, Key: "icon"})
-						kit.Text(c, branch, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, SingleLine: true, Key: "name"}).MaxWidth(160)
+						kit.Text(c, branch, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, SingleLine: true, Key: "name"}).MaxWidth(160).MinWidth(0).SingleLine().TruncateMiddle()
 					})
 				}
 			}

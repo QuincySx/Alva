@@ -169,6 +169,10 @@ func TestNativeDeveloperAgentShowsActualStepsAndIndependentChecks(t *testing.T) 
 	settleDeveloper(t, p, tester)
 	tester.Frame()
 	result := p.developer.snapshot.Report.Reports[0].Results[0]
+	// Request hashes and tool receipts can push the last checks below the fold.
+	if !developerAgentDetailVisible(tester, "保留原始输入") {
+		scrollDeveloperAgentDetails(t, tester, 3000)
+	}
 	if p.developer.snapshot.State != "completed" || calls.Load() != 3 ||
 		p.developer.snapshot.Report.Reports[0].Passed != 1 || !tester.HasText("Agent 评估结果") ||
 		!tester.HasText("实际步骤 · 5") || !tester.HasText("独立验收 · 5/5 通过") ||
@@ -192,7 +196,17 @@ func TestNativeDeveloperAgentShowsActualStepsAndIndependentChecks(t *testing.T) 
 func developerAgentDetailVisible(tester *ui.Tester, label string) bool {
 	viewport, ok := tester.Find("Agent steps and artifact checks")
 	item, found := tester.Find(label)
-	return ok && found && item.Y >= viewport.Y && item.Y+item.H <= viewport.Y+viewport.H
+	return ok && found && item.W > 0 && item.H > 0 && item.Y >= viewport.Y && item.Y+item.H <= viewport.Y+viewport.H
+}
+
+func scrollDeveloperAgentDetails(t *testing.T, tester *ui.Tester, dy float32) {
+	t.Helper()
+	detail, ok := tester.Find("Agent steps and artifact checks")
+	if !ok || detail.W <= 0 || detail.H <= 0 {
+		t.Fatal("agent evidence viewport missing", detail)
+	}
+	tester.Scroll(detail.X+detail.W/2, detail.Y+detail.H/2, 0, dy)
+	tester.Frame()
 }
 
 func TestNativeDeveloperAgentLongTimelineCanScrollToLastCheck(t *testing.T) {
@@ -219,14 +233,16 @@ func TestNativeDeveloperAgentLongTimelineCanScrollToLastCheck(t *testing.T) {
 	if err := tester.Click("T06 · 发布报告 · 第 1 轮 · 未通过"); err != nil || selection != 1 {
 		t.Fatal("first trial could not be selected again", err)
 	}
-	scroll, ok := tester.Find("Agent steps and artifact checks")
-	if !ok || developerAgentDetailVisible(tester, "保留原始输入") {
-		t.Fatal("long agent evidence fits without scrolling")
-	}
-	tester.Scroll(scroll.X+scroll.W/2, scroll.Y+scroll.H/2, 0, 3000)
-	tester.Frame()
-	if !developerAgentDetailVisible(tester, "Agent step 40") || !developerAgentDetailVisible(tester, "保留原始输入") {
-		t.Fatal("could not scroll to the last step and artifact check")
+	for _, width := range []int{920, 560} {
+		tester.SetSize(width, 620)
+		scrollDeveloperAgentDetails(t, tester, -3000)
+		if !developerAgentDetailVisible(tester, "Agent step 1") || developerAgentDetailVisible(tester, "保留原始输入") {
+			t.Fatalf("expected the beginning of the long timeline at width %d", width)
+		}
+		scrollDeveloperAgentDetails(t, tester, 3000)
+		if !developerAgentDetailVisible(tester, "Agent step 40") || !developerAgentDetailVisible(tester, "保留原始输入") {
+			t.Fatalf("could not scroll to the last step and artifact check at width %d", width)
+		}
 	}
 }
 
@@ -392,9 +408,10 @@ func TestNativeSavedConnectionBecomesDeveloperTargetAndDisableInvalidatesPreview
 	connectionClick(t, tester, "Connection protocol")
 	connectionClick(t, tester, "OpenAI Chat Completions")
 	connectionType(t, tester, "Edit 完整请求地址", upstream.URL+"/chat")
-	connectionType(t, tester, "Edit API Key", "synthetic-ui-key")
-	connectionClick(t, tester, "Advanced connection headers")
 	connectionType(t, tester, "Edit 模型目录地址（可选，同源）", upstream.URL+"/models")
+	connectionClick(t, tester, "Finish connection options")
+	connectionType(t, tester, "Edit API Key", "synthetic-ui-key")
+	connectionClick(t, tester, "Manage draft models")
 	connectionType(t, tester, "Edit 模型 ID", "exact-ui-model")
 	tester.Key(0, ui.KeyEnter)
 	connectionClick(t, tester, "Save connection")

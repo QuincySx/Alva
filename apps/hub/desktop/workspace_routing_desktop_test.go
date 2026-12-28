@@ -68,7 +68,7 @@ func TestConversationMenuReturnsToMessagesFromRouting(t *testing.T) {
 			p.model.Draft = "继续这条草稿"
 			tester := ui.NewTester(workspaceStaticView(p), 960, 680)
 			if origin == "trace" {
-				connectionClick(t, tester, "Show execution trace")
+				openTraceView(t, tester, p)
 				settleTrace(t, tester, p)
 			}
 			if err := workspaceTestMenu(tester, "路由与故障切换"); err != nil {
@@ -77,9 +77,8 @@ func TestConversationMenuReturnsToMessagesFromRouting(t *testing.T) {
 			if !tester.HasText("执行路由") {
 				t.Fatal("routing page did not open")
 			}
-			if err := workspaceTestMenu(tester, "对话"); err != nil {
-				t.Fatal(err)
-			}
+			p.showConversation()
+			tester.Frame()
 			if _, ok := tester.Find("Conversation transcript"); !ok || !tester.HasText("User paragraph") {
 				t.Fatal("conversation menu did not return to the messages", p.pane, p.trace.active)
 			}

@@ -288,7 +288,7 @@ func (p *NativePage) buildDeveloper(c *ui.Context) {
 	hasReport := d.snapshot.ID > 0 && (d.snapshot.Report.Kind == d.mode || running)
 	hasReview := d.planBinding != "" || hasReport
 	showReview := hasReview && (running || !d.showConfiguration || !hasTargets)
-	ui.Scroll(c.Key("developer-content")).Label("Developer details").Grow(1).MinHeight(0).FillWidth().Children(func() {
+	settingsScroll(c, "developer-content", "Developer details").Children(func() {
 		ui.Column(c).FillWidth().MinWidth(0).Gap(theme.Space6).Children(func() {
 			names := p.developerConnectionNames()
 			switch {
@@ -311,9 +311,13 @@ func (p *NativePage) buildDeveloper(c *ui.Context) {
 			case hasTargets:
 				p.buildDeveloperOptions(c, names, running)
 			default:
-				settingsGroup(c, "developer-empty", "还没有可测试的模型", "", func() {
-					workspaceControlButton(c, "developer-connections", "去模型与连接", "secondary").OnClick(p.openConnections)
-				})
+				empty := kit.EmptyStateProps{Key: "developer-empty", Title: "还没有可测试的模型", Icon: icon.Plugin}
+				if p.api().Connections() != nil {
+					empty.Action = func() {
+						workspaceControlButton(c, "developer-connections", "去模型与连接", "primary").AlignSelf(ui.Center).OnClick(p.openConnections)
+					}
+				}
+				kit.EmptyState(c, empty).MinHeight(234)
 			}
 			if p.selected != "" && p.workspaceNavigationDetailReady() {
 				p.buildDeveloperDebug(c)
@@ -332,6 +336,7 @@ func (p *NativePage) buildDeveloper(c *ui.Context) {
 			}
 			ui.Row(c).FillWidth().Gap(theme.Space2).AlignItems(ui.Center).Wrap().Children(func() {
 				if running {
+					ui.Spacer(c).Grow(1)
 					workspaceControlButton(c, "developer-stop", "停止运行", "danger", d.stopping).Label("Stop developer run").OnClick(p.cancelDeveloper)
 					return
 				}
@@ -344,11 +349,13 @@ func (p *NativePage) buildDeveloper(c *ui.Context) {
 						d.showConfiguration = !d.showConfiguration
 					})
 				}
-				kind, runKind := "primary", "secondary"
+				ui.Spacer(c).Grow(1)
+				kind, runKind := "primary", "ghost"
 				hint := ""
 				if d.planBinding != "" {
-					kind, runKind = "secondary", "primary"
+					kind, runKind = "ghost", "primary"
 					hint = fmt.Sprintf("预计最多 %d 次请求，运行会使用所选模型的额度。", d.plan.TotalPlannedCalls)
+					kit.Text(c, fmt.Sprintf("最多 %d 次请求 · 使用模型额度", d.plan.TotalPlannedCalls), kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, Key: "usage"}).Label("Developer planned requests").Role(ui.RoleStatus)
 				}
 				workspaceControlButton(c, "developer-plan", "预览计划", kind, !hasTargets).Label("Preview developer plan").OnClick(p.planDeveloper)
 				run := workspaceControlButton(c, "developer-run", "运行"+modeTitle, runKind, !hasTargets || d.planBinding == "").Label(runLabel).OnClick(p.runDeveloper)
@@ -360,9 +367,8 @@ func (p *NativePage) buildDeveloper(c *ui.Context) {
 
 func (p *NativePage) buildDeveloperOptions(c *ui.Context, names map[string]string, running bool) {
 	d := &p.developer
-	settingsGroup(c, "developer-options", "测试配置", "", func() {
-		ui.Column(c).FillWidth().Gap(theme.Space1).Children(func() {
-			ui.Text(c, "模型").FontSize(workspaceFontCaption).TextColor(c.Theme().TextMuted)
+	settingsGroup(c, "developer-targets", "测试模型", "", func() {
+		ui.Column(c).FillWidth().Gap(theme.Space2).Children(func() {
 			for _, target := range p.api().Developer().Targets() {
 				selected := d.targets[target.ID]
 				name := names[target.ID]
@@ -377,6 +383,8 @@ func (p *NativePage) buildDeveloperOptions(c *ui.Context, names map[string]strin
 				})
 			}
 		})
+	})
+	settingsGroup(c, "developer-options", "请求与预算", "", func() {
 		ui.Row(c).FillWidth().Gap(theme.Space3).Wrap().Children(func() {
 			for _, field := range []struct {
 				key, title, label string
@@ -384,21 +392,26 @@ func (p *NativePage) buildDeveloperOptions(c *ui.Context, names map[string]strin
 			}{
 				{"developer-repeats", "每题次数", "Trials per case", &d.repeats},
 				{"developer-max-calls", "请求上限", "Total call budget", &d.maxCalls},
-				{"developer-timeout", "每次请求超时（毫秒）", "Timeout (ms)", &d.timeout},
-				{"developer-tokens", "每次请求输出 token 上限", "Output tokens", &d.tokens},
+				{"developer-timeout", "单次超时（毫秒）", "Timeout (ms)", &d.timeout},
+				{"developer-tokens", "单次输出上限（Token）", "Output tokens", &d.tokens},
 			} {
-				ui.Column(c).Width(136).MinWidth(0).Gap(theme.Space1).Children(func() {
-					ui.Text(c, field.title).FontSize(workspaceFontCaption).TextColor(c.Theme().TextMuted).Wrap()
+				ui.Column(c.Key(field.key)).Grow(1).Width(144).MinWidth(132).Gap(6).Children(func() {
+					settingsFieldLabel(c, field.title)
 					workspaceControlInput(c, field.key, field.value).Label(field.label).FillWidth().Disabled(running).OnChange(p.invalidateDeveloperPlan)
 				})
 			}
 		})
+	})
+	if d.mode == developer.EvaluateTools {
+		return
+	}
+	ui.Column(c.Key("developer-options-extra")).FillWidth().Gap(6).Children(func() {
 		if d.mode == developer.Test {
-			ui.Text(c, "提问工具名").FontSize(workspaceFontCaption).TextColor(c.Theme().TextMuted)
+			settingsFieldLabel(c, "提问工具名")
 			input := workspaceControlInput(c, "developer-names", &d.names).Label("Question tool names (comma-separated)").FillWidth().Disabled(running).OnChange(p.invalidateDeveloperPlan)
 			kit.Tooltip(c, input, "多个名称用逗号分隔。")
 		} else if d.mode == developer.Evaluate {
-			ui.Text(c, "评估任务集（JSON）").FontSize(workspaceFontCaption).TextColor(c.Theme().TextMuted)
+			settingsFieldLabel(c, "评估任务集（JSON）")
 			workspaceControlTextArea(c, "developer-dataset", &d.dataset).Label("Versioned evaluation task set JSON").Height(144).FillWidth().Disabled(running).OnChange(p.invalidateDeveloperPlan)
 		} else if d.mode == developer.EvaluateAgent {
 			p.buildDeveloperAuditOptions(c, running)

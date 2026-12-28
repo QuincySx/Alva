@@ -346,7 +346,7 @@ func (p *NativePage) buildInspectorExport(c *ui.Context) {
 		kit.Button(c, "导出快照全部记录", kit.ButtonProps{Icon: icon.Download, Key: "export", Disabled: p.paneBusy || p.inspectPage.NativeID == "", OnClick: p.exportInspector,
 			Tooltip: "以脱敏 JSONL 保存所有类别，最多 8 MiB 或 2048 条记录，附件以引用保存。"})
 		if p.inspectExportPath != "" {
-			ui.TextArea(c.Key("inspector-export-path"), &p.inspectExportPath).Label("导出回执").ReadOnly(true).Height(64)
+			kit.TextArea(c, &p.inspectExportPath, kit.TextAreaProps{Key: "inspector-export-path", Label: "导出回执", ReadOnly: true}).Height(64)
 		}
 	})
 }

@@ -73,7 +73,6 @@ func TestConversationKitchenSinkScreenshots(t *testing.T) {
 		groups:    map[string]*workspaceProcessGroup{},
 		rowGroups: map[string]string{},
 		expanded:  map[string]bool{},
-		tools:     map[string]bool{},
 		anchors:   map[string]string{},
 	}
 	p.thread.switches = map[string]product.VersionSwitch{
@@ -206,15 +205,14 @@ func TestConversationKitchenSinkScreenshots(t *testing.T) {
 		},
 	})
 
-	// Commentary inside process group
+	// Commentary before the process group
 	noteBlock := addBlock(product.Block{
 		ID: "ks-note", Kind: product.BlockKindReply, TurnID: "t1", AttemptID: "a1", Phase: engine.MessageCommentary,
 		Status: product.BlockStatusCompleted, Text: "先核对工具折叠行与过程组导轨在窄窗下的对齐情况。",
 	})
-	p.process.rowGroups[noteBlock.ID] = "proc-open"
 
 	// Process groups (all states collapsed + 1 expanded)
-	p.process.groups["proc-open"] = &workspaceProcessGroup{turn: "t1", attempt: "a1", entries: []string{noteBlock.ID, otherOK.ID}, status: product.BlockStatusCompleted, span: kitchenSpan(12400), timed: true}
+	p.process.groups["proc-open"] = &workspaceProcessGroup{turn: "t1", attempt: "a1", entries: []string{otherOK.ID}, status: product.BlockStatusCompleted, span: kitchenSpan(12400), timed: true}
 	p.process.rowGroups[otherOK.ID] = "proc-open"
 	p.process.expanded["proc-open"] = true
 	p.process.groups["proc-run"] = &workspaceProcessGroup{turn: "t2", attempt: "a2", entries: []string{otherOK.ID}, status: product.BlockStatusRunning}
@@ -302,7 +300,10 @@ func TestConversationKitchenSinkScreenshots(t *testing.T) {
 
 					sectionHeader(c, "02 · 执行过程组（全部折叠状态 + 展开导轨）")
 					for _, pid := range []string{"proc-run", "proc-done", "proc-fail", "proc-stop", "proc-wait", "proc-open"} {
-						p.buildWorkspaceProcess(c.Key(pid), pid, nil)
+						if pid == "proc-open" {
+							p.buildWorkspaceTranscriptMessage(c.Key("note"), noteBlock, p.transcriptBinding(), nil)
+						}
+						p.buildWorkspaceProcess(c.Key(pid), pid)
 					}
 
 					sectionHeader(c, "03 · 工具块全类型 × 全状态（命令 / 读取 / 修改 Diff / 搜索 / Skill / 通用）")

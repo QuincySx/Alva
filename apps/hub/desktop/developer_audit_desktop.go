@@ -45,7 +45,6 @@ type developerAuditDetails struct {
 
 func (p *NativePage) buildDeveloperAuditOptions(c *ui.Context, running bool) {
 	a := &p.developer.audit
-	kit.Divider(c, false)
 	enable := kit.Checkbox(c, &a.enabled, "启用 Agent 评估审计", kit.CheckboxProps{Key: "developer-audit-enable", Disabled: running}).OnChange(p.invalidateDeveloperPlan)
 	kit.Tooltip(c, enable, "记录请求、补充消息和交付物，保存时导出。")
 	if a.enabled {
@@ -108,7 +107,7 @@ func buildDeveloperAuditConditions(c *ui.Context, report developer.Report, expan
 func developerAuditReadOnly(c *ui.Context, key, label, value string, lines int) {
 	height := float32(lines)*theme.FontSizeBody*theme.LineNormal + theme.Space6
 	ui.Scroll(c.Key(key)).Label(label).FillWidth().MinWidth(0).Height(height).KeepScrollbars(true).
-		ScrollbarAxes(false, true).Border(1, c.Theme().Border).Radius(theme.RadiusCtrl).Children(func() {
+		ScrollbarAxes(false, true).Background(workspacePalette(c).subtle).Radius(theme.RadiusCtrl).Children(func() {
 		ui.Column(c).FillWidth().MinWidth(0).Padding(theme.Space3).Children(func() {
 			kit.Text(c, value, kit.TextProps{}).Selectable().FillWidth().MinWidth(0).Wrap()
 		})

@@ -5,6 +5,7 @@ package hubdesktop
 import (
 	"testing"
 
+	"github.com/QuincySx/Alva/apps/ui/kit/kittest"
 	"github.com/QuincySx/Alva/apps/ui/kit/theme"
 	"github.com/egoist/mygo/ui"
 )
@@ -27,7 +28,8 @@ func TestWorkspaceWelcomeAndSendFollowTheme(t *testing.T) {
 				}
 				// Sample inside the left edge, clear of the outline and centered glyph.
 				got := frame.RGBAAt(int(rect.X+3), int(rect.Y+rect.H/2))
-				if got.R != want.R || got.G != want.G || got.B != want.B {
+				// Half-opacity paint can round one channel differently on the GPU.
+				if !kittest.Within(ui.RGB(got.R, got.G, got.B), want, 1) {
 					t.Errorf("%s fill = %v, want %v", label, got, want)
 				}
 			}
@@ -35,7 +37,7 @@ func TestWorkspaceWelcomeAndSendFollowTheme(t *testing.T) {
 			checkFill("Task composer", card)
 			checkFill("Add attachments", card)
 			// MyGo paints disabled controls at half opacity over the composer.
-			checkFill("Send", theme.UI(palette.AccentSoft).Alpha(.5).Over(card))
+			checkFill("Send", theme.UI(palette.Hover).Alpha(.5).Over(card))
 
 			if err := tester.Click("Message"); err != nil {
 				t.Fatal(err)

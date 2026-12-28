@@ -307,9 +307,9 @@ func (p *NativePage) buildRuntimeStatus(c *ui.Context) {
 	v := &p.runtimeStatus
 	s := v.snapshot
 	ui.Scroll(c.Key("runtime-scroll")).Label("Runtime status").Grow(1).FillWidth().MinHeight(0).Children(func() {
-		ui.Column(c.Key("runtime-body")).FillWidth().Padding(theme.Space6).Gap(theme.Space6).Children(func() {
+		ui.Column(c.Key("runtime-body")).FillWidth().MaxWidth(1008).AlignSelf(ui.Center).Padding(theme.Space6).Gap(theme.Space6).Children(func() {
 			ui.Column(c.Key("runtime-title")).FillWidth().Gap(theme.Space1).Padding(0, theme.Space1).Children(func() {
-				kit.Text(c, "运行状态", kit.TextProps{Role: kit.RoleHeading, Strong: true, Key: "title"}).Role(ui.RoleHeading).Level(1)
+				kit.Text(c, "运行状态", kit.TextProps{Role: kit.RoleHeading, Strong: true, Key: "title"}).Role(ui.RoleHeading).Level(1).FontSize(22)
 				summary := runtimeSummary(s)
 				if !v.loaded {
 					summary = "正在读取…"
@@ -341,7 +341,7 @@ func (p *NativePage) buildRuntimeStatus(c *ui.Context) {
 }
 
 // runtimeSection is one 58 section: title, count, optional contextual help and the
-// bordered list card; a failed read shows the failure, never the empty state.
+// quiet list surface; a failed read shows the failure, never the empty state.
 func runtimeSection(c *ui.Context, key, title, count, note, problem string, empty func(), rows int, content func()) {
 	if rows == 0 && count != "" {
 		count, note = "0", "" // 58c: an empty section keeps only its title and 0.
@@ -359,8 +359,8 @@ func runtimeSection(c *ui.Context, key, title, count, note, problem string, empt
 			})
 		})
 		pl := theme.Of(c)
-		ui.Column(c.Key("list")).Label(title+" list").FillWidth().Gap(theme.Space1).Padding(theme.Space1).Radius(theme.RadiusCard).
-			Background(theme.UI(pl.Surface)).Border(1, theme.UI(pl.Border)).Children(func() {
+		ui.Column(c.Key("list")).Label(title + " list").FillWidth().Gap(theme.Space1).Padding(theme.Space1).Radius(theme.RadiusCard).
+			Background(theme.UI(pl.Subtle)).Children(func() {
 			if rows == 0 && problem != "" {
 				runtimeEmptyRow(c, icon.Warning, "读取失败："+problem, kit.ToneDanger, nil)
 				return

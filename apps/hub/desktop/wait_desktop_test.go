@@ -116,9 +116,8 @@ func TestNativeWaitWidgetsSaveWithoutExecutingAndExplicitlyContinue(t *testing.T
 	if page.problem != "" || !page.wait.View.Enabled || calls.Load() != 0 {
 		t.Fatal(page.problem, page.wait.View, calls.Load())
 	}
-	if err := workspaceTestMenu(tester, "对话"); err != nil {
-		t.Fatal(err)
-	}
+	page.showConversation()
+	tester.Frame()
 	click("Message")
 	tester.Type("one explicit native input")
 	click("Send")
@@ -205,9 +204,8 @@ func TestNativeWaitWidgetsSaveWithoutExecutingAndExplicitlyContinue(t *testing.T
 	if !observer.wait.Current || observer.wait.View.Snapshot.State.Status != durable.Idle || observer.wait.View.CanResume || observer.wait.View.Status != engine.Succeeded || calls.Load() != 2 {
 		t.Fatal("stale read resurrected a delivered checkpoint", observer.wait, calls.Load())
 	}
-	if err := workspaceTestMenu(tester, "对话"); err != nil {
-		t.Fatal(err)
-	}
+	page.showConversation()
+	tester.Frame()
 	click("Send") // This is a new, explicit Turn using the retained draft.
 	waitNativePage(t, tester, page, func() bool { return page.detail.Session.Status == engine.Waiting && !app.Runtime.SessionActive(s.ID) })
 	if err := workspaceTestMenu(tester, "等待中的任务"); err != nil {

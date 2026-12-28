@@ -4,6 +4,7 @@ package hubdesktop
 
 import (
 	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/apps/ui/kit"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -60,7 +61,7 @@ func (p *NativePage) buildWorkspacePlanMenuItem(c *ui.Context) {
 		Disabled(!p.workspacePlanCanChange()).Tooltip(p.workspacePlanDescription()).
 		OnClick(func() { p.composer.addOpen = false; p.setWorkspacePlanMode(!enabled) })
 	if enabled {
-		item.Background(workspacePalette(c).hover)
+		item.Background(kit.MenuSelection(c))
 	}
 	if !p.workspacePlanCanChange() {
 		item.TextColor(c.Theme().TextMuted)

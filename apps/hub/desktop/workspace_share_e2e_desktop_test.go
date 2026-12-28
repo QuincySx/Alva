@@ -198,7 +198,7 @@ func TestUnifiedCodexRelay(t *testing.T) {
 	p.workspace = t.TempDir()
 	ui := workspaceShellTester(p, 1320, 820)
 	connectionClick(t, ui, "Quick open tab")
-	connectionClick(t, ui, "Codex · GUI")
+	connectionClick(t, ui, "Codex 对话")
 	waitNativePage(t, ui, p, func() bool { return p.selected != "" && p.detail.Session.ID == p.selected })
 	if p.workspaceComposerTarget().EngineID != "codex" {
 		t.Fatal("wrong engine")

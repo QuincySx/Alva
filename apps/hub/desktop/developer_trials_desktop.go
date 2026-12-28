@@ -85,8 +85,8 @@ func buildDeveloperTrials(c *ui.Context, report developer.Report, names map[stri
 		height = 590
 	}
 	ui.Row(c.Key("developer-trial-inspector")).Label("测试步骤").FillWidth().Height(height).MinWidth(0).
-		Border(1, t.Border).Radius(theme.RadiusCtrl).Clip().Children(func() {
-		ui.Column(c).Width(248).Shrink(1).MinWidth(150).FillHeight().Padding(theme.Space2).Gap(theme.Space2).Children(func() {
+		Radius(theme.RadiusCtrl).Clip().Children(func() {
+		ui.Column(c).Width(248).Shrink(1).MinWidth(150).FillHeight().Padding(theme.Space2).Gap(theme.Space2).Background(workspacePalette(c).subtle).Radius(theme.RadiusCtrl).Children(func() {
 			ui.Text(c, fmt.Sprintf("用例轮次  %d", len(report.Trials))).FontSize(workspaceFontCaption).FontWeight(600).
 				TextColor(t.TextMuted).LineHeight(1.5)
 			ui.Scroll(c.Key("developer-trial-list")).Label("测试用例轮次").Grow(1).MinHeight(0).FillWidth().Children(func() {
@@ -116,7 +116,6 @@ func buildDeveloperTrials(c *ui.Context, report developer.Report, names map[stri
 				})
 			})
 		})
-		kit.Divider(c, true)
 		ui.Column(c).Grow(1).MinWidth(0).FillHeight().Padding(theme.Space3).Gap(theme.Space2).Children(func() {
 			title, round := developerTrialTitle(report.Kind, focused)
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(theme.Space2).Children(func() {

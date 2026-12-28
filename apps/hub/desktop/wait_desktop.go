@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/QuincySx/Alva/apps/hub/product"
+	"github.com/QuincySx/Alva/apps/ui/kit"
 	"github.com/QuincySx/Alva/harness/durable"
 	"github.com/QuincySx/Alva/integration/engine"
 	"github.com/egoist/mygo/ui"
@@ -196,16 +197,16 @@ func (p *NativePage) buildWaits(c *ui.Context) {
 				continue
 			}
 			payload := string(r.Payload)
-			ui.TextArea(c.Key("wait-payload-"+r.ID), &payload).Label("Complete stored request — untrusted data").ReadOnly(true).Height(160)
+			kit.TextArea(c, &payload, kit.TextAreaProps{Key: "wait-payload-" + r.ID, Label: "Complete stored request — untrusted data", ReadOnly: true}).Height(160)
 			if len(r.Result) != 0 {
 				ui.Text(c, "结果已保存").Role(ui.RoleStatus)
 				result := string(r.Result)
-				ui.TextArea(c.Key("wait-result-"+r.ID), &result).Label("Complete saved result — untrusted data").ReadOnly(true).Height(80)
+				kit.TextArea(c, &result, kit.TextAreaProps{Key: "wait-result-" + r.ID, Label: "Complete saved result — untrusted data", ReadOnly: true}).Height(80)
 				continue
 			}
 			answer := p.wait.Answers[r.ID]
-			ui.TextArea(c.Key("wait-answer-"+r.ID), &answer).Label("Explicit result JSON (at most 16 KiB)").Height(100).Disabled(!canResolve).OnChange(func() { p.wait.Answers[r.ID] = answer })
-			ui.Button(c.Key("wait-save-"+r.ID), "保存结果（不执行）").Label("Save bound result without executing").Disabled(!canResolve || len(answer) == 0 || len(answer) > 16<<10).OnClick(func() { p.resolveWait(r.ID, r.Binding, json.RawMessage(answer)) })
+			kit.TextArea(c, &answer, kit.TextAreaProps{Key: "wait-answer-" + r.ID, Label: "Explicit result JSON (at most 16 KiB)", Placeholder: "结果 JSON", Disabled: !canResolve}).Height(100).OnChange(func() { p.wait.Answers[r.ID] = answer })
+			workspaceControlButton(c, "wait-save-"+r.ID, "保存结果（不执行）", "primary", !canResolve || len(answer) == 0 || len(answer) > 16<<10).Label("Save bound result without executing").OnClick(func() { p.resolveWait(r.ID, r.Binding, json.RawMessage(answer)) })
 		}
 		if v.Snapshot.State.Status != durable.Idle || v.Status == engine.Waiting {
 			if !p.wait.AbandonReview {
@@ -213,9 +214,9 @@ func (p *NativePage) buildWaits(c *ui.Context) {
 				return
 			}
 			turn := v.TurnID
-			ui.TextInput(c.Key("wait-turn-id"), &turn).Label("Waiting Turn ID").ReadOnly(true)
+			kit.Input(c, &turn, kit.InputProps{Key: "wait-turn-id", Label: "Waiting Turn ID", ReadOnly: true})
 			ui.Text(c, "放弃不会撤销已发生的操作，也不会取消外部任务。请核实记录并输入上方的轮次 ID。").FontSize(workspaceFontCaption).Wrap()
-			ui.TextInput(c.Key("wait-abandon-confirm"), &p.wait.Confirm).Label("Reviewed Turn ID for abandonment").Disabled(blocked)
+			kit.Input(c, &p.wait.Confirm, kit.InputProps{Key: "wait-abandon-confirm", Label: "Reviewed Turn ID for abandonment", Placeholder: "轮次 ID", Disabled: blocked})
 			workspaceControlButton(c, "wait-abandon", "确认放弃", "danger", blocked || v.TurnID == "" || p.wait.Confirm != v.TurnID || p.model.ActiveRunID != "").Label("Abandon reviewed checkpoint").OnClick(func() {
 				target := p.waitTarget()
 				p.waitAction(func(id string) error { return p.api().AbandonWait(p.ctx, id, target) })

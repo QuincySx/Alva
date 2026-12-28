@@ -59,9 +59,8 @@ func TestNativeWorktreeIsolationEvidenceAndTwoStepAdoption(t *testing.T) {
 	}
 	page.applyDetail()
 	tester := ui.NewTester(workspaceStaticView(page), 1700, 4200)
-	if err = workspaceTestMenu(tester, "协作"); err != nil {
-		t.Fatal(err)
-	}
+	page.openTeam()
+	tester.Frame()
 	settlePage(t, tester, page)
 	if err = tester.Click("ui-worker · active"); err != nil {
 		t.Fatal(err)
@@ -165,9 +164,8 @@ func TestNativeWorktreeIsolationEvidenceAndTwoStepAdoption(t *testing.T) {
 	if err != nil || string(data) != "fixture isolated proposal\n" {
 		t.Fatal("removal changed shared adopted bytes", err)
 	}
-	if err = workspaceTestMenu(tester, "对话"); err != nil {
-		t.Fatal(err)
-	}
+	page.showConversation()
+	tester.Frame()
 	if page.worktreePatch.Text != "" || page.worktreeConfirm != "" {
 		t.Fatal("hidden pane retained raw patch/confirmation")
 	}

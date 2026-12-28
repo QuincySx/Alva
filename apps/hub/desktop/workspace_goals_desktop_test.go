@@ -217,15 +217,7 @@ func TestWorkspaceGoalLateCreationReceiptCannotBindChangedHomeProject(t *testing
 func goalPage(t *testing.T) (*NativePage, *ui.Tester) {
 	t.Helper()
 	s, _ := fixture(t)
-	store, ok := s.Store.(hub.GoalStore)
-	if !ok {
-		t.Fatal("fixture GoalStore unavailable")
-	}
-	var err error
-	s.Goals, err = product.NewGoalsService(store, s.Store, s.Repository)
-	if err != nil {
-		t.Fatal(err)
-	}
+	installGoalFixture(t, s)
 	p := NewNativePage(s)
 	p.workspace = t.TempDir()
 	p.model.Draft = "keep the original message"
@@ -402,5 +394,18 @@ func TestWorkspaceGoalUnknownReceiptWaitsForExplicitIdempotentRetry(t *testing.T
 	waitWorkspace(t, p, tester, func() bool { return !p.goal.saving })
 	if store.calls.Load() != 2 || p.goal.receipt == nil || !p.goal.receipt.Replayed || p.goal.receipt.Goal.ID != goals[0].ID || len(p.composerSelections[""]) != 1 {
 		t.Fatal("explicit retry lost the original committed Goal", p.goal)
+	}
+}
+
+func installGoalFixture(t *testing.T, s *product.HubService) {
+	t.Helper()
+	store, ok := s.Store.(hub.GoalStore)
+	if !ok {
+		t.Fatal("fixture GoalStore unavailable")
+	}
+	var err error
+	s.Goals, err = product.NewGoalsService(store, s.Store, s.Repository)
+	if err != nil {
+		t.Fatal(err)
 	}
 }
