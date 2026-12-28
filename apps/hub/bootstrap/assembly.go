@@ -148,6 +148,9 @@ type Config struct {
 	// Modules registers additional explicit lifecycle modules (for example
 	// test or extension background-retention modules) without modifying hosts.
 	Modules []Module
+	// AttentionSources registers optional read-only contributors into the core
+	// Attention Inbox projection (for example future GitHub PR or Offer modules).
+	AttentionSources []product.AttentionSource
 	// MCPVault stores MCP OAuth authorizations. Nil opens the system
 	// keychain on first OAuth use; there is no plaintext fallback.
 	MCPVault keychain.Vault
@@ -455,6 +458,7 @@ func (a *Application) openCoreStoresAndServices(ctx context.Context, config Conf
 	a.deps.AutomationStore = autoStore
 	a.deps.TeamStore = botSel.teamStore
 	a.deps.BotTriggerStore = botSel.botTriggerStore
+	a.deps.AttentionSources = config.AttentionSources
 	a.deps.Approvals, a.deps.Questions, a.deps.Shells = a.Approvals, a.Questions, a.Shells
 	a.deps.Changes, a.deps.Worktrees, a.deps.MCPConnector = a.changes, a.git, a.mcp
 	if config.OpenMemory != nil {

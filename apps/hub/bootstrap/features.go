@@ -125,6 +125,13 @@ func WithModules(modules ...Module) OpenOption {
 	}
 }
 
+// WithAttentionSources registers optional read-only Attention Inbox contributors.
+func WithAttentionSources(sources ...product.AttentionSource) OpenOption {
+	return func(c *Config) {
+		c.AttentionSources = append(append([]product.AttentionSource(nil), c.AttentionSources...), sources...)
+	}
+}
+
 // OpenWithOptions opens an Application with explicit functional options.
 func OpenWithOptions(ctx context.Context, config Config, opts ...OpenOption) (*Application, error) {
 	for _, opt := range opts {

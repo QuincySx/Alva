@@ -9,6 +9,9 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/apps/hub/product"
 )
 
 func TestModuleLifecycleRollbackOnStartFailureAndIdempotentStart(t *testing.T) {
@@ -248,5 +251,45 @@ func TestModuleHasWorkRespectsSharedContextTimeout(t *testing.T) {
 	hasWork, err := app.HasScheduledWork(probeCtx)
 	if hasWork || !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("HasScheduledWork = (%v, %v), want (false, DeadlineExceeded)", hasWork, err)
+	}
+}
+
+type bootstrapAttentionSource struct {
+	name  string
+	items []hub.AttentionItem
+}
+
+func (s bootstrapAttentionSource) Name() string { return s.name }
+func (s bootstrapAttentionSource) Collect(context.Context) ([]hub.AttentionItem, error) {
+	return s.items, nil
+}
+
+func TestMinimalCoreWiresOptionalAttentionSourceWithoutTouchingCoreStorage(t *testing.T) {
+	t.Parallel()
+	app, err := OpenWithOptions(t.Context(), Config{
+		OpenStores:    LocalStores,
+		DataDirectory: filepath.Join(t.TempDir(), "attention-ext"),
+		Demo:          true,
+	}, WithFeatures(MinimalCoreFeatures()), WithAttentionSources(product.AttentionSource(bootstrapAttentionSource{
+		name: "pr-workbench",
+		items: []hub.AttentionItem{{
+			Kind:     hub.AttentionKindPullReview,
+			Severity: hub.AttentionOwnerTurn,
+			TargetID: "QuincySx/Alva#1",
+			Version:  "deadbeef",
+			Title:    "Merge QuincySx/Alva#1?",
+		}},
+	})))
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer closeApp(t, app)
+
+	snap, err := app.Service.Attention.Snapshot(t.Context())
+	if err != nil {
+		t.Fatalf("Attention.Snapshot: %v", err)
+	}
+	if snap.OwnerTurnCount != 1 || len(snap.Items) != 1 || snap.Items[0].TargetID != "QuincySx/Alva#1" {
+		t.Fatalf("unexpected attention snapshot: %+v", snap)
 	}
 }

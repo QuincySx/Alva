@@ -131,6 +131,7 @@ type HubService struct {
 	// them, never through Store or Runtime (tests/architecture gate).
 	Conversations *ConversationService
 	Turns         *TurnService
+	Attention     *AttentionService
 	Changes       *TurnChangesService
 	// mu serializes global/configuration mutations; sessionMu shards per-session
 	// admission and upload preparation across 64 stripes so independent sessions
@@ -277,6 +278,7 @@ type HubServiceDependencies struct {
 	TeamStore               hub.TeamStore
 	AutomationStore         hub.AutomationStore
 	BotTriggerStore         hub.BotTriggerClaimStore
+	AttentionSources        []AttentionSource
 }
 
 // HasWorktrees reports whether managed Git worktree isolation is installed.
@@ -309,6 +311,7 @@ func NewHubServiceWithDependencies(deps HubServiceDependencies) (*HubService, er
 		DeveloperWorkspaces: deps.DeveloperWorkspaces, ConversationTabs: deps.ConversationTabs, Worktrees: deps.Worktrees, Shells: deps.Shells, GitReview: deps.GitReview, Transcripts: deps.Transcripts, Search: deps.Search, Changes: deps.Changes}
 	service.Conversations = &ConversationService{service: service}
 	service.Turns = &TurnService{service: service}
+	service.Attention = newAttentionService(service, deps.AttentionSources)
 	service.SubagentTranscripts = NewSubagentTranscriptService(service)
 	service.Traces = NewTraceService(store, service)
 	if deps.WorkspaceMemory != nil {
