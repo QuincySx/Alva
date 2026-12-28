@@ -149,3 +149,15 @@ func TestReadCancelsTheRequest(t *testing.T) {
 		t.Fatal("server request kept running after reader cancellation")
 	}
 }
+
+func TestAdjacentNavigationAndInlineLinks(t *testing.T) {
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprint(w, `<p>正文</p><a href="/one">查看文件预览</a><a href="/two"><b>延迟响应</b></a>
+		<p>阅读<a href="/guide">指南</a>即可。</p><p>指南</p><a href="javascript:void(0)">不可跳转</a>`)
+	}))
+	defer s.Close()
+	doc, err := webreader.Read(t.Context(), s.URL)
+	if err != nil || doc.Text != "正文\n\n阅读指南即可。\n\n指南\n\n不可跳转" || len(doc.Links) != 3 || doc.Links[1].Title != "延迟响应" {
+		t.Fatal(doc, err)
+	}
+}

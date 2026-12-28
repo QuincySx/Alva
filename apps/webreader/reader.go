@@ -125,7 +125,7 @@ func Read(ctx context.Context, address string) (Document, error) {
 	collect = func(n *html.Node, b *strings.Builder) {
 		if n.Type == html.TextNode {
 			b.WriteString(strings.Map(func(r rune) rune {
-				if unicode.IsSpace(r) {
+				if unicode.IsSpace(r) || r == 0 {
 					return ' '
 				}
 				return r
@@ -155,19 +155,23 @@ func Read(ctx context.Context, address string) (Document, error) {
 					collect(c, &text)
 				}
 				label := strings.Join(strings.Fields(text.String()), " ")
-				b.WriteString(text.String())
 				for _, attr := range n.Attr {
-					if attr.Key == "href" && label != "" && len(doc.Links) < 128 {
+					if b == &body && attr.Key == "href" && label != "" && len(doc.Links) < 128 {
 						dest, e := resp.Request.URL.Parse(attr.Val)
 						if e != nil || (dest.Scheme != "http" && dest.Scheme != "https") {
 							continue
 						}
 						if link, ok := NormalizeURL(dest.String()); ok {
 							doc.Links = append(doc.Links, Link{Title: label, Address: link})
+							// Preserve link positions until the whole line is known.
+							// Input text cannot contain this marker.
+							b.WriteByte(0)
+							return
 						}
 						break
 					}
 				}
+				b.WriteString(text.String())
 				return
 			}
 		}
@@ -180,7 +184,25 @@ func Read(ctx context.Context, address string) (Document, error) {
 	}
 	collect(node, &body)
 	var lines []string
-	for _, line := range strings.Split(body.String(), "\n") {
+	nextLink := 0
+	for line := range strings.SplitSeq(body.String(), "\n") {
+		// Navigation-only lines already have actionable rows. Inline links
+		// remain part of their sentence, even when several share one line.
+		if count := strings.Count(line, "\x00"); count > 0 {
+			first := nextLink
+			nextLink += count
+			if strings.TrimSpace(strings.ReplaceAll(line, "\x00", "")) == "" {
+				continue
+			}
+			var inline strings.Builder
+			for i, part := range strings.Split(line, "\x00") {
+				if i > 0 {
+					inline.WriteString(doc.Links[first+i-1].Title)
+				}
+				inline.WriteString(part)
+			}
+			line = inline.String()
+		}
 		if t := strings.Join(strings.Fields(line), " "); t != "" {
 			lines = append(lines, t)
 		}
