@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh-Hans">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Alva · 桌面界面评审</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#24273a;background:#edf0f6;font:14px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}
+body{display:grid;grid-template-columns:248px 1fr;height:100dvh}aside,main{min-width:0;min-height:0;display:flex;flex-direction:column}aside{background:#fafbfe;gap:10px;padding:20px 12px 12px}
+h1,h2,p{margin:0}h1{font-size:18px}h2{font-size:16px}small,output,p{font-size:12px;color:#60687d}
+header,footer,section,.actions{display:flex;align-items:center;gap:8px}header,footer{padding:14px 22px;flex-wrap:wrap}header{min-height:66px}footer{background:white}
+section{flex:1;min-height:0;overflow:auto;justify-content:center;padding:0 20px 20px}
+img{max-height:100%;max-width:100%;box-shadow:0 4px 19px #28325413;cursor:zoom-in}section.full{display:block}section.full img{max-height:none;max-width:none;cursor:zoom-out}
+input,select,textarea,button{font:inherit;color:inherit;padding:7px 10px;border:0;border-radius:8px;background:#eceff6}
+select,button{cursor:pointer}button:hover{background:#dfe4ef}button:focus-visible,textarea:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid #595fc8;outline-offset:-2px}
+nav{overflow:auto;min-height:0;flex:1}nav button{display:block;text-align:left;width:100%;background:transparent;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}nav button[aria-current=true]{color:#393faf;background:#e2e6fc}
+nav p{font-weight:600;padding:14px 10px 4px}nav small{margin-left:8px}.state{margin-left:auto}#export{background:#5057cb;color:white}
+#note{flex:1;min-width:160px;resize:vertical;background:#f5f6fa;min-height:38px}#verdict{max-width:145px}.actions{margin-left:auto}.actions button{background:#fff}
+[hidden]{display:none!important}@media(max-width:730px){body{grid-template-columns:1fr;grid-template-rows:29dvh 1fr}aside{padding:8px;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:auto 1fr}aside h1,aside>p{display:none}nav{grid-column:1 / 3}header,footer{padding:8px}section{padding:0 8px 8px}}
+</style>
+<aside>
+ <h1>Alva · 界面评审</h1>
+ <p>__DATE__ · 原生无窗口测试截图</p>
+ <input id="search" type="search" aria-label="筛选界面" placeholder="搜索页面、菜单、明暗或窄窗">
+ <select id="filter" aria-label="筛选评审状态"><option value="">全部界面</option><option>待评审</option><option>保留</option><option>要改</option><option>走不通</option></select>
+ <nav aria-label="界面列表"></nav>
+ <p>意见只保留在当前页面，关闭前可导出。</p>
+</aside>
+<main>
+ <header><h2 id="title"></h2><output id="stats"></output><div class="actions"><button id="prev">← 上一张</button><button id="next">下一张 →</button></div></header>
+ <section><img alt=""><p id="empty" hidden>没有符合条件的界面</p></section>
+ <footer>
+  <select id="verdict" aria-label="当前界面评审结论"><option>待评审</option><option>保留</option><option>要改</option><option>走不通</option></select>
+  <textarea rows="1" placeholder="想做什么，卡在哪里，希望点完发生什么" aria-label="具体意见" id="note"></textarea>
+  <button id="export">导出意见</button>
+ </footer>
+</main>
+<script>
+const frames=__FRAMES__;
+const $=s=>document.querySelector(s), nav=$('nav'), img=$('img'), search=$('#search'), filter=$('#filter'), verdict=$('#verdict'), note=$('#note');
+let current, visible=[];
+function reviewStatus(f){return f.status||'待评审'}
+function choose(f){
+ current=f;
+ for(const el of [img,verdict,note])el.hidden=!f;
+ $('#empty').hidden=!!f;
+ $('section').classList.remove('full');
+ $('#title').textContent=f?[f.title,f.state].filter(Boolean).join(' · '):'暂无结果';
+ $('#stats').textContent=visible.length+' 张 · 已评 '+frames.filter(x=>reviewStatus(x)!=='待评审').length+' / '+frames.length;
+ for(const button of nav.querySelectorAll('button')){
+   const active=!!f&&button.dataset.id===f.id;
+   button.setAttribute('aria-current',String(active));
+   if(active)button.scrollIntoView({block:'nearest'});
+ }
+ if(!f)return;
+ img.src=f.src;img.alt=f.title;note.value=f.note||'';verdict.value=reviewStatus(f);
+}
+function refresh(){
+ const terms=search.value.toLowerCase().trim().split(/\s+/);
+ visible=frames.filter(f=>(!filter.value||filter.value===reviewStatus(f))&&terms.every(q=>[f.group,f.id,f.title,f.state].join(' ').toLowerCase().includes(q)));
+ nav.replaceChildren();
+ let group='';
+ for(const f of visible){
+   if(f.group!==group){group=f.group;const p=document.createElement('p');p.textContent=group;nav.append(p)}
+   const b=document.createElement('button');b.dataset.id=f.id;b.textContent=f.title;
+   const s=document.createElement('small');s.textContent=[f.state,reviewStatus(f)==='待评审'?'':reviewStatus(f)].filter(Boolean).join(' · ');b.append(s);
+   b.onclick=()=>choose(f);nav.append(b);
+ }
+ choose(visible.includes(current)?current:visible[0]);
+}
+function step(d){if(visible.length)choose(visible[(visible.indexOf(current)+d+visible.length)%visible.length])}
+$('#prev').onclick=()=>step(-1);$('#next').onclick=()=>step(1);
+document.onkeydown=e=>{if(e.target.matches('textarea,input,select'))return;if(e.key==='ArrowRight')step(1);if(e.key==='ArrowLeft')step(-1)};
+img.onclick=()=>$('section').classList.toggle('full');
+search.oninput=filter.onchange=refresh;
+verdict.onchange=()=>{if(current){current.status=verdict.value;refresh()}};
+note.oninput=()=>{if(current)current.note=note.value};
+$('#export').onclick=()=>{
+ const rows=frames.filter(f=>reviewStatus(f)!=='待评审'||f.note).map(f=>'## '+reviewStatus(f)+' · '+f.group+' / '+f.title+' '+f.state+'\n\n'+f.id+'\n\n'+(f.note||''));
+ const a=document.createElement('a');a.download='Alva-界面评审-__DATE__.md';
+ a.href=URL.createObjectURL(new Blob(['# Alva 界面评审 · __DATE__\n\n'+rows.join('\n\n')],{type:'text/markdown'}));
+ a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+refresh();
+</script>
+</html>
