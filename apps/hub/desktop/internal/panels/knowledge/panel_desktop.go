@@ -1,6 +1,6 @@
 //go:build desktop
 
-package hubdesktop
+package knowledge
 
 import (
 	"context"
@@ -9,6 +9,7 @@ import (
 
 	"github.com/QuincySx/Alva/apps/ailoom"
 	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/apps/hub/desktop/internal/panels"
 	"github.com/QuincySx/Alva/apps/ui/kit"
 	kiticon "github.com/QuincySx/Alva/apps/ui/kit/icon"
 	"github.com/QuincySx/Alva/apps/ui/kit/theme"
@@ -16,13 +17,13 @@ import (
 )
 
 const (
-	workspaceAiloomPanelID   = "right.ailoom"
-	workspaceAiloomPanelName = "知识库"
-	workspaceAiloomViewKind  = "plugin:ailoom"
+	ID   = "right.ailoom"
+	Name = "知识库"
+	Kind = "plugin:ailoom"
 )
 
-type workspaceAiloomPanelState struct {
-	tracker workspacePluginAutoOpenTracker
+type panelState struct {
+	tracker panels.Tracker
 
 	root   string
 	loaded bool
@@ -55,7 +56,7 @@ type workspaceAiloomPanelState struct {
 	readCancel context.CancelFunc
 }
 
-func (s *workspaceAiloomPanelState) cancelOps() {
+func (s *panelState) cancelOps() {
 	if s.listCancel != nil {
 		s.listCancel()
 		s.listCancel = nil
@@ -69,7 +70,7 @@ func (s *workspaceAiloomPanelState) cancelOps() {
 	s.searching = false
 }
 
-func (s *workspaceAiloomPanelState) resetWorkspace(root string) {
+func (s *panelState) resetWorkspace(root string) {
 	s.cancelOps()
 	s.listGen++
 	s.readGen++
@@ -93,47 +94,41 @@ func (s *workspaceAiloomPanelState) resetWorkspace(root string) {
 	s.editContent = ""
 }
 
-type workspaceAiloomPanel struct {
-	host RightPanelHost
+type Host interface {
+	panels.Host
+	StageDraft(string) bool
 }
+type panel struct{ host Host }
 
-// BindWorkspaceAiloomPanel mounts the Ailoom knowledge-base right panel
-// strictly against the narrow RightPanelHost capability interface.
-func BindWorkspaceAiloomPanel(host RightPanelHost) RightPanelPlugin {
-	return (workspaceAiloomPanel{host: host}).bindWorkspaceAiloomPanel().asRightPanelPlugin(workspaceAiloomPanelID, workspaceAiloomPanelName)
-}
-
-func (p workspaceAiloomPanel) bindWorkspaceAiloomPanel() workspacePanel {
-	state := &workspaceAiloomPanelState{
-		tracker: workspacePluginAutoOpenTracker{
-			kind:  workspaceAiloomViewKind,
-			title: workspaceAiloomPanelName,
-		},
+func Bind(host Host) panels.Plugin {
+	p := panel{host: host}
+	state := &panelState{
+		tracker: panels.NewTracker(Kind, Name),
 	}
-	return workspacePanel{
-		id:   workspaceAiloomPanelID,
-		name: workspaceAiloomPanelName,
-		entries: []workspacePanelEntry{
-			{kind: workspaceAiloomViewKind, title: workspaceAiloomPanelName, icon: kiticon.Book},
+	return panels.Plugin{
+		ID:   ID,
+		Name: Name,
+		Entries: []panels.Entry{
+			{Kind: Kind, Title: Name, Icon: kiticon.Book},
 		},
-		views: []workspacePanelView{
+		Views: []panels.View{
 			{
-				kind:   workspaceAiloomViewKind,
-				icon:   "book-open",
-				reader: true,
-				load: func(*hub.WorkspaceTab) {
+				Kind:   Kind,
+				Icon:   "book-open",
+				Reader: true,
+				Load: func(*hub.WorkspaceTab) {
 					p.ailoomEnsureLoaded(state)
 				},
-				build: func(c *ui.Context, _ *hub.WorkspaceTab) {
+				Build: func(c *ui.Context, _ *hub.WorkspaceTab) {
 					p.buildWorkspaceAiloomPanel(c, state)
 				},
-				describe: func(*hub.WorkspaceTab) workspacePanelTab {
-					return workspacePanelTab{label: workspaceAiloomPanelName, icon: "book-open", kitIcon: kiticon.Book}
+				Describe: func(*hub.WorkspaceTab) panels.TabAppearance {
+					return panels.TabAppearance{Label: Name, Icon: "book-open", KitIcon: kiticon.Book}
 				},
 			},
 		},
-		observe: func() {
-			state.tracker.observe(p.host, func(_ context.Context, root string) (string, error) {
+		Observe: func() {
+			state.tracker.Observe(p.host, func(_ context.Context, root string) (string, error) {
 				return ailoom.Digest(root)
 			}, func(string) {
 				if root := p.host.WorkspaceRoot(); root != "" && state.root == root {
@@ -141,21 +136,21 @@ func (p workspaceAiloomPanel) bindWorkspaceAiloomPanel() workspacePanel {
 				}
 			})
 		},
-		stop: func() {
-			state.tracker.stop()
+		Stop: func() {
+			state.tracker.Stop()
 			state.cancelOps()
 		},
-		reset: func(bool) {
-			state.tracker.reset("")
+		Reset: func(bool) {
+			state.tracker.Reset("")
 			state.resetWorkspace("")
 		},
-		forget: func(string) {
-			state.tracker.forget()
+		Forget: func(string) {
+			state.tracker.Forget()
 		},
 	}
 }
 
-func (p workspaceAiloomPanel) ailoomEnsureLoaded(s *workspaceAiloomPanelState) {
+func (p panel) ailoomEnsureLoaded(s *panelState) {
 	root := p.host.WorkspaceRoot()
 	if root != s.root {
 		s.resetWorkspace(root)
@@ -165,7 +160,7 @@ func (p workspaceAiloomPanel) ailoomEnsureLoaded(s *workspaceAiloomPanelState) {
 	}
 }
 
-func (p workspaceAiloomPanel) ailoomRefresh(s *workspaceAiloomPanelState, root string, autoSelect bool) {
+func (p panel) ailoomRefresh(s *panelState, root string, autoSelect bool) {
 	if root == "" {
 		return
 	}
@@ -197,7 +192,7 @@ func (p workspaceAiloomPanel) ailoomRefresh(s *workspaceAiloomPanelState, root s
 			s.layout = layout
 			s.notes = items
 			if digest != "" {
-				s.tracker.markSeen(digest)
+				s.tracker.MarkSeen(digest)
 			}
 			if strings.TrimSpace(s.query) != "" {
 				p.ailoomStartSearch(s, root, s.query)
@@ -223,7 +218,7 @@ func (p workspaceAiloomPanel) ailoomRefresh(s *workspaceAiloomPanelState, root s
 	}()
 }
 
-func (p workspaceAiloomPanel) ailoomLoadNote(s *workspaceAiloomPanelState, root, relPath string) {
+func (p panel) ailoomLoadNote(s *panelState, root, relPath string) {
 	if root == "" || relPath == "" {
 		return
 	}
@@ -255,7 +250,7 @@ func (p workspaceAiloomPanel) ailoomLoadNote(s *workspaceAiloomPanelState, root,
 	}()
 }
 
-func (p workspaceAiloomPanel) ailoomStartSearch(s *workspaceAiloomPanelState, root, rawQuery string) {
+func (p panel) ailoomStartSearch(s *panelState, root, rawQuery string) {
 	trimmed := strings.TrimSpace(rawQuery)
 	s.lastSearchQuery = trimmed
 	s.searchGen++
@@ -282,7 +277,7 @@ func (p workspaceAiloomPanel) ailoomStartSearch(s *workspaceAiloomPanelState, ro
 	}()
 }
 
-func (p workspaceAiloomPanel) ailoomInit(s *workspaceAiloomPanelState) {
+func (p panel) ailoomInit(s *panelState) {
 	root := p.host.WorkspaceRoot()
 	if root == "" || s.saving {
 		return
@@ -304,7 +299,7 @@ func (p workspaceAiloomPanel) ailoomInit(s *workspaceAiloomPanelState) {
 				return
 			}
 			if digest != "" {
-				s.tracker.markSeen(digest)
+				s.tracker.MarkSeen(digest)
 			}
 			s.selectedPath = note.Path
 			s.selectedNote = &note
@@ -314,7 +309,7 @@ func (p workspaceAiloomPanel) ailoomInit(s *workspaceAiloomPanelState) {
 	}()
 }
 
-func (p workspaceAiloomPanel) ailoomSave(s *workspaceAiloomPanelState) {
+func (p panel) ailoomSave(s *panelState) {
 	root := p.host.WorkspaceRoot()
 	if root == "" || s.saving {
 		return
@@ -343,7 +338,7 @@ func (p workspaceAiloomPanel) ailoomSave(s *workspaceAiloomPanelState) {
 				return
 			}
 			if digest != "" {
-				s.tracker.markSeen(digest)
+				s.tracker.MarkSeen(digest)
 			}
 			s.selectedPath = note.Path
 			s.selectedNote = &note
@@ -354,7 +349,7 @@ func (p workspaceAiloomPanel) ailoomSave(s *workspaceAiloomPanelState) {
 	}()
 }
 
-func (p workspaceAiloomPanel) ailoomTogglePin(s *workspaceAiloomPanelState, relPath string, pinned bool) {
+func (p panel) ailoomTogglePin(s *panelState, relPath string, pinned bool) {
 	root := p.host.WorkspaceRoot()
 	if root == "" || relPath == "" || s.saving {
 		return
@@ -376,7 +371,7 @@ func (p workspaceAiloomPanel) ailoomTogglePin(s *workspaceAiloomPanelState, relP
 				return
 			}
 			if digest != "" {
-				s.tracker.markSeen(digest)
+				s.tracker.MarkSeen(digest)
 			}
 			if s.selectedNote != nil && s.selectedNote.Path == relPath {
 				s.selectedNote.Pinned = pinned
@@ -397,7 +392,7 @@ func ailoomLayoutChipLabel(layout string) string {
 	}
 }
 
-func (p workspaceAiloomPanel) buildWorkspaceAiloomPanel(c *ui.Context, s *workspaceAiloomPanelState) {
+func (p panel) buildWorkspaceAiloomPanel(c *ui.Context, s *panelState) {
 	root := p.host.WorkspaceRoot()
 	t := c.Theme()
 	pl := theme.Of(c)
@@ -406,7 +401,7 @@ func (p workspaceAiloomPanel) buildWorkspaceAiloomPanel(c *ui.Context, s *worksp
 		if root == "" {
 			ui.Column(c.Key("ailoom-no-root")).Fill().AlignItems(ui.Center).Justify(ui.Center).Gap(theme.Space2).Padding(theme.Space4).Children(func() {
 				kit.Icon(c, kiticon.Book, kit.IconProps{Tone: kit.ToneSecondary})
-				ui.Text(c, "未关联工作区").FontSize(workspaceFontBody).TextColor(t.TextMuted)
+				ui.Text(c, "未关联工作区").FontSize(theme.FontSizeBody).TextColor(t.TextMuted)
 			})
 			return
 		}
@@ -453,7 +448,7 @@ func (p workspaceAiloomPanel) buildWorkspaceAiloomPanel(c *ui.Context, s *worksp
 
 		if s.problem != "" {
 			ui.Row(c.Key("ailoom-error")).FillWidth().Padding(theme.Space2, theme.Space3).Background(theme.UI(pl.DangerBg)).Children(func() {
-				ui.Text(c, s.problem).Role(ui.RoleStatus).FontSize(workspaceFontCaption).LineHeight(1.4).TextColor(t.Danger).FillWidth()
+				ui.Text(c, s.problem).Role(ui.RoleStatus).FontSize(theme.FontSizeCaption).LineHeight(1.4).TextColor(t.Danger).FillWidth()
 			})
 		}
 
@@ -465,7 +460,7 @@ func (p workspaceAiloomPanel) buildWorkspaceAiloomPanel(c *ui.Context, s *worksp
 		if s.loaded && len(s.notes) == 0 && s.layout == ailoom.LayoutNone {
 			ui.Column(c.Key("ailoom-empty")).Fill().AlignItems(ui.Center).Justify(ui.Center).Gap(theme.Space3).Padding(theme.Space4).Children(func() {
 				kit.Icon(c, kiticon.Book, kit.IconProps{Tone: kit.ToneSecondary})
-				ui.Text(c, "暂无知识库").FontSize(workspaceFontBody).FontWeight(theme.FontWeightStrong).TextColor(t.Text)
+				ui.Text(c, "暂无知识库").FontSize(theme.FontSizeBody).FontWeight(theme.FontWeightStrong).TextColor(t.Text)
 				kit.Button(c, "初始化知识库", kit.ButtonProps{
 					Key:     "ailoom-init",
 					Kind:    kit.Primary,
@@ -489,7 +484,7 @@ func (p workspaceAiloomPanel) buildWorkspaceAiloomPanel(c *ui.Context, s *worksp
 						if s.loadingList {
 							label = "正在加载…"
 						}
-						ui.Text(c, label).FontSize(workspaceFontCaption).TextColor(t.TextMuted).Padding(theme.Space2)
+						ui.Text(c, label).FontSize(theme.FontSizeCaption).TextColor(t.TextMuted).Padding(theme.Space2)
 						return
 					}
 					for _, item := range s.notes {
@@ -499,7 +494,7 @@ func (p workspaceAiloomPanel) buildWorkspaceAiloomPanel(c *ui.Context, s *worksp
 						if active {
 							bg = theme.UI(pl.Subtle)
 						}
-						row := ui.ButtonBase(c.Key("note:" + item.Path)).Label(item.Title).FillWidth().Padding(6, 8).Radius(theme.RadiusSmall).
+						row := ui.ButtonBase(c.Key("note:"+item.Path)).Label(item.Title).FillWidth().Padding(6, 8).Radius(theme.RadiusSmall).
 							Background(bg).AlignItems(ui.Center).Gap(theme.Space2).Justify(ui.Start)
 						row.OnClick(func() {
 							p.ailoomLoadNote(s, root, item.Path)
@@ -508,9 +503,9 @@ func (p workspaceAiloomPanel) buildWorkspaceAiloomPanel(c *ui.Context, s *worksp
 							if item.Pinned {
 								kit.Icon(c, kiticon.Star, kit.IconProps{Small: true, Tone: kit.ToneAccent})
 							}
-							ui.Text(c, item.Title).FontSize(workspaceFontBody).FontWeight(theme.FontWeightStrong).TextColor(t.Text).
+							ui.Text(c, item.Title).FontSize(theme.FontSizeBody).FontWeight(theme.FontWeightStrong).TextColor(t.Text).
 								SingleLine().Grow(1).MinWidth(0)
-							workspacePluginChip(c, "chip:"+item.Path, ailoomLayoutChipLabel(item.Layout), theme.UI(pl.Subtle), theme.UI(pl.Secondary))
+							panels.Chip(c, "chip:"+item.Path, ailoomLayoutChipLabel(item.Layout), theme.UI(pl.Subtle), theme.UI(pl.Secondary))
 						})
 					}
 				})
@@ -523,15 +518,15 @@ func (p workspaceAiloomPanel) buildWorkspaceAiloomPanel(c *ui.Context, s *worksp
 	})
 }
 
-func (p workspaceAiloomPanel) buildWorkspaceAiloomSearchHits(c *ui.Context, s *workspaceAiloomPanelState, root string) {
+func (p panel) buildWorkspaceAiloomSearchHits(c *ui.Context, s *panelState, root string) {
 	t := c.Theme()
 	pl := theme.Of(c)
 	if s.searching {
-		ui.Text(c, "正在搜索…").FontSize(workspaceFontCaption).TextColor(t.TextMuted).Padding(theme.Space2)
+		ui.Text(c, "正在搜索…").FontSize(theme.FontSizeCaption).TextColor(t.TextMuted).Padding(theme.Space2)
 		return
 	}
 	if len(s.searchHits) == 0 {
-		ui.Text(c, "无匹配结果").FontSize(workspaceFontCaption).TextColor(t.TextMuted).Padding(theme.Space2)
+		ui.Text(c, "无匹配结果").FontSize(theme.FontSizeCaption).TextColor(t.TextMuted).Padding(theme.Space2)
 		return
 	}
 	for _, hit := range s.searchHits {
@@ -552,19 +547,19 @@ func (p workspaceAiloomPanel) buildWorkspaceAiloomSearchHits(c *ui.Context, s *w
 					if hit.Pinned {
 						kit.Icon(c, kiticon.Star, kit.IconProps{Small: true, Tone: kit.ToneAccent})
 					}
-					ui.Text(c, hit.Title).FontSize(workspaceFontBody).FontWeight(theme.FontWeightStrong).TextColor(t.Text).
+					ui.Text(c, hit.Title).FontSize(theme.FontSizeBody).FontWeight(theme.FontWeightStrong).TextColor(t.Text).
 						SingleLine().Grow(1).MinWidth(0)
-					ui.Text(c, fmt.Sprintf("%s:%d", hit.Path, hit.Line)).FontSize(workspaceFontCaption).TextColor(t.TextMuted).SingleLine().TruncateMiddle().Shrink(1)
+					ui.Text(c, fmt.Sprintf("%s:%d", hit.Path, hit.Line)).FontSize(theme.FontSizeCaption).TextColor(t.TextMuted).SingleLine().TruncateMiddle().Shrink(1)
 				})
 				if hit.Snippet != "" {
-					ui.Text(c, hit.Snippet).FontSize(workspaceFontCaption).TextColor(t.TextMuted).SingleLine().FillWidth()
+					ui.Text(c, hit.Snippet).FontSize(theme.FontSizeCaption).TextColor(t.TextMuted).SingleLine().FillWidth()
 				}
 			})
 		})
 	}
 }
 
-func (p workspaceAiloomPanel) buildWorkspaceAiloomReader(c *ui.Context, s *workspaceAiloomPanelState) {
+func (p panel) buildWorkspaceAiloomReader(c *ui.Context, s *panelState) {
 	t := c.Theme()
 	pl := theme.Of(c)
 	ui.Column(c.Key("ailoom-reader")).Grow(1).MinHeight(0).FillWidth().Children(func() {
@@ -574,7 +569,7 @@ func (p workspaceAiloomPanel) buildWorkspaceAiloomReader(c *ui.Context, s *works
 				msg = "正在读取…"
 			}
 			ui.Column(c.Key("ailoom-reader-empty")).Fill().AlignItems(ui.Center).Justify(ui.Center).Padding(theme.Space4).Children(func() {
-				ui.Text(c, msg).FontSize(workspaceFontCaption).TextColor(t.TextMuted)
+				ui.Text(c, msg).FontSize(theme.FontSizeCaption).TextColor(t.TextMuted)
 			})
 			return
 		}
@@ -582,13 +577,13 @@ func (p workspaceAiloomPanel) buildWorkspaceAiloomReader(c *ui.Context, s *works
 		ui.Row(c.Key("ailoom-reader-header")).FillWidth().Padding(theme.Space2, theme.Space3).Gap(theme.Space2).AlignItems(ui.Center).Children(func() {
 			ui.Column(c.Key("ailoom-reader-title-col")).Grow(1).MinWidth(0).Gap(2).Children(func() {
 				ui.Row(c.Key("ailoom-reader-title-row")).FillWidth().Gap(theme.Space2).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, note.Title).FontSize(workspaceFontSubtitle).FontWeight(theme.FontWeightStrong).TextColor(t.Text).SingleLine().Shrink(1)
-					workspacePluginChip(c, "reader-chip", ailoomLayoutChipLabel(note.Layout), theme.UI(pl.Subtle), theme.UI(pl.Secondary))
+					ui.Text(c, note.Title).FontSize(theme.FontSizeSubtitle).FontWeight(theme.FontWeightStrong).TextColor(t.Text).SingleLine().Shrink(1)
+					panels.Chip(c, "reader-chip", ailoomLayoutChipLabel(note.Layout), theme.UI(pl.Subtle), theme.UI(pl.Secondary))
 					if note.Truncated {
-						workspacePluginChip(c, "reader-trunc", "已截断", theme.UI(pl.Subtle), theme.UI(pl.Secondary))
+						panels.Chip(c, "reader-trunc", "已截断", theme.UI(pl.Subtle), theme.UI(pl.Secondary))
 					}
 				})
-				ui.Text(c, note.Path).FontSize(workspaceFontCaption).TextColor(t.TextMuted).SingleLine().TruncateMiddle()
+				ui.Text(c, note.Path).FontSize(theme.FontSizeCaption).TextColor(t.TextMuted).SingleLine().TruncateMiddle()
 			})
 			pinLabel := "置顶"
 			if note.Pinned {
@@ -625,18 +620,18 @@ func (p workspaceAiloomPanel) buildWorkspaceAiloomReader(c *ui.Context, s *works
 		ui.Row(c.Key("ailoom-reader-divider")).FillWidth().Height(1).Background(t.Border)
 		ui.Scroll(c.Key("ailoom-reader-scroll")).Grow(1).MinHeight(0).FillWidth().Children(func() {
 			ui.Column(c.Key("ailoom-reader-body")).FillWidth().Padding(theme.Space3).Children(func() {
-				ui.Text(c, note.Content).FontSize(workspaceFontBody).LineHeight(1.55).TextColor(t.Text).FillWidth()
+				ui.Text(c, note.Content).FontSize(theme.FontSizeBody).LineHeight(1.55).TextColor(t.Text).FillWidth()
 			})
 		})
 	})
 }
 
-func (p workspaceAiloomPanel) buildWorkspaceAiloomEditor(c *ui.Context, s *workspaceAiloomPanelState) {
+func (p panel) buildWorkspaceAiloomEditor(c *ui.Context, s *panelState) {
 	t := c.Theme()
 	ui.Scroll(c.Key("ailoom-editor-scroll")).Grow(1).MinHeight(0).FillWidth().Children(func() {
 		ui.Column(c.Key("ailoom-editor")).FillWidth().Padding(theme.Space3).Gap(theme.Space3).Children(func() {
 			ui.Column(c.Key("ailoom-edit-path-col")).FillWidth().Gap(theme.Space1).Children(func() {
-				ui.Text(c, "路径").FontSize(workspaceFontCaption).TextColor(t.TextMuted)
+				ui.Text(c, "路径").FontSize(theme.FontSizeCaption).TextColor(t.TextMuted)
 				kit.Input(c, &s.editPath, kit.InputProps{
 					Key:         "ailoom-edit-path",
 					Label:       "笔记路径",
@@ -645,7 +640,7 @@ func (p workspaceAiloomPanel) buildWorkspaceAiloomEditor(c *ui.Context, s *works
 				})
 			})
 			ui.Column(c.Key("ailoom-edit-title-col")).FillWidth().Gap(theme.Space1).Children(func() {
-				ui.Text(c, "标题").FontSize(workspaceFontCaption).TextColor(t.TextMuted)
+				ui.Text(c, "标题").FontSize(theme.FontSizeCaption).TextColor(t.TextMuted)
 				kit.Input(c, &s.editTitle, kit.InputProps{
 					Key:         "ailoom-edit-title",
 					Label:       "笔记标题",
@@ -653,7 +648,7 @@ func (p workspaceAiloomPanel) buildWorkspaceAiloomEditor(c *ui.Context, s *works
 				})
 			})
 			ui.Column(c.Key("ailoom-edit-content-col")).FillWidth().Gap(theme.Space1).Children(func() {
-				ui.Text(c, "内容").FontSize(workspaceFontCaption).TextColor(t.TextMuted)
+				ui.Text(c, "内容").FontSize(theme.FontSizeCaption).TextColor(t.TextMuted)
 				kit.TextArea(c, &s.editContent, kit.TextAreaProps{
 					Key:         "ailoom-edit-content",
 					Label:       "笔记内容",

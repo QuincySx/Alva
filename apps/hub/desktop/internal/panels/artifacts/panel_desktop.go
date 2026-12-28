@@ -1,6 +1,6 @@
 //go:build desktop
 
-package hubdesktop
+package artifacts
 
 import (
 	"context"
@@ -14,6 +14,7 @@ import (
 
 	"github.com/QuincySx/Alva/apps/artideck"
 	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/apps/hub/desktop/internal/panels"
 	"github.com/QuincySx/Alva/apps/hub/product"
 	"github.com/QuincySx/Alva/apps/ui/kit"
 	kiticon "github.com/QuincySx/Alva/apps/ui/kit/icon"
@@ -22,16 +23,16 @@ import (
 )
 
 const (
-	workspaceArtideckPanelID   = "right.artideck"
-	workspaceArtideckPanelName = "协作工件"
-	workspaceArtideckViewKind  = "plugin:artideck"
+	ID   = "right.artideck"
+	Name = "协作工件"
+	Kind = "plugin:artideck"
 
 	artideckWatchDebounce = 150 * time.Millisecond
 	artideckWatchRetry    = 5 * time.Second
 )
 
-type workspaceArtideckPanelState struct {
-	tracker workspacePluginAutoOpenTracker
+type panelState struct {
+	tracker panels.Tracker
 
 	root       string
 	loaded     bool
@@ -75,12 +76,12 @@ type workspaceArtideckPanelState struct {
 	watchCancel  context.CancelFunc
 	watchRetryAt time.Time
 
-	htmlPreview *pluginHTMLPreview
+	htmlPreview *Preview
 	previewHTML string
 	previewKey  string
 }
 
-func (s *workspaceArtideckPanelState) cancelOps() {
+func (s *panelState) cancelOps() {
 	if s.listCancel != nil {
 		s.listCancel()
 		s.listCancel = nil
@@ -93,7 +94,7 @@ func (s *workspaceArtideckPanelState) cancelOps() {
 	s.loadingRead = false
 }
 
-func (s *workspaceArtideckPanelState) stopWatch() {
+func (s *panelState) stopWatch() {
 	if s.watchCancel != nil {
 		s.watchCancel()
 		s.watchCancel = nil
@@ -106,7 +107,7 @@ func (s *workspaceArtideckPanelState) stopWatch() {
 	s.watchRetryAt = time.Time{}
 }
 
-func (s *workspaceArtideckPanelState) resetDraft() {
+func (s *panelState) resetDraft() {
 	s.choices = make(map[string]string)
 	s.dirtyChoices = make(map[string]bool)
 	s.textInputs = make(map[string]*string)
@@ -120,11 +121,11 @@ func (s *workspaceArtideckPanelState) resetDraft() {
 	s.syncNotice = ""
 }
 
-func (s *workspaceArtideckPanelState) resetWorkspace(root string) {
+func (s *panelState) resetWorkspace(root string) {
 	s.cancelOps()
 	s.stopWatch()
 	if s.htmlPreview != nil {
-		s.htmlPreview.stop()
+		s.htmlPreview.Stop()
 	}
 	s.previewHTML = ""
 	s.previewKey = ""
@@ -145,7 +146,7 @@ func (s *workspaceArtideckPanelState) resetWorkspace(root string) {
 	s.resetDraft()
 }
 
-func (s *workspaceArtideckPanelState) textPtr(key string) *string {
+func (s *panelState) textPtr(key string) *string {
 	if s.textInputs == nil {
 		s.textInputs = make(map[string]*string)
 	}
@@ -158,7 +159,7 @@ func (s *workspaceArtideckPanelState) textPtr(key string) *string {
 	return ptr
 }
 
-func (s *workspaceArtideckPanelState) notePtr(key string) *string {
+func (s *panelState) notePtr(key string) *string {
 	if s.noteInputs == nil {
 		s.noteInputs = make(map[string]*string)
 	}
@@ -180,7 +181,7 @@ func artideckArtifactFingerprint(a artideck.Artifact) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func (s *workspaceArtideckPanelState) applyFeedback(fb artideck.Feedback, submitted bool) {
+func (s *panelState) applyFeedback(fb artideck.Feedback, submitted bool) {
 	s.resetDraft()
 	s.currentSubmitted = submitted
 	s.currentSubmittedAt = fb.SubmittedAt
@@ -202,7 +203,7 @@ func (s *workspaceArtideckPanelState) applyFeedback(fb artideck.Feedback, submit
 	s.baseSummary = fb.SummaryNote
 }
 
-func (s *workspaceArtideckPanelState) mergeUpdatedArtifact(a artideck.Artifact, fb artideck.Feedback, submitted bool) {
+func (s *panelState) mergeUpdatedArtifact(a artideck.Artifact, fb artideck.Feedback, submitted bool) {
 	fp := artideckArtifactFingerprint(a)
 	changed := fp != "" && s.currentFingerprint != "" && fp != s.currentFingerprint
 	if !changed && s.current != nil && submitted == s.currentSubmitted && fb.SubmittedAt == s.currentSubmittedAt {
@@ -338,7 +339,7 @@ func (s *workspaceArtideckPanelState) mergeUpdatedArtifact(a artideck.Artifact, 
 	}
 }
 
-func (s *workspaceArtideckPanelState) buildFeedbackPayload(artifactID string) artideck.Feedback {
+func (s *panelState) buildFeedbackPayload(artifactID string) artideck.Feedback {
 	fb := artideck.Feedback{
 		ArtifactID:  artifactID,
 		SummaryNote: strings.TrimSpace(s.summaryNote),
@@ -383,75 +384,80 @@ func (s *workspaceArtideckPanelState) buildFeedbackPayload(artifactID string) ar
 	return fb
 }
 
-type workspaceArtideckPanel struct {
-	host RightPanelHost
+type Host interface {
+	panels.Host
+	StageDraft(string) bool
+	WatchDirectories(context.Context, string, string, []string, func([]string)) error
+	SubmitArtifactFeedback(context.Context, product.ArtifactFeedbackSubmitRequest) (product.ArtifactFeedbackSubmitResult, error)
+	CanSubmitFeedback() bool
 }
 
-// BindWorkspaceArtideckPanel mounts the Artideck collaboration-artifact right
-// panel strictly against the narrow RightPanelHost capability interface.
-func BindWorkspaceArtideckPanel(host RightPanelHost) RightPanelPlugin {
-	return (workspaceArtideckPanel{host: host}).bindWorkspaceArtideckPanel().asRightPanelPlugin(workspaceArtideckPanelID, workspaceArtideckPanelName)
+// Preview keeps the window's shared WebView lifecycle in the desktop host.
+type Preview struct {
+	Stop   func()
+	Active func() bool
+	Toggle func(*ui.Context, string, string)
+	Body   func(*ui.Context, string, string, string)
 }
+type panel struct{ host Host }
 
-func (p workspaceArtideckPanel) bindWorkspaceArtideckPanel() workspacePanel {
-	state := &workspaceArtideckPanelState{
-		tracker: workspacePluginAutoOpenTracker{
-			kind:  workspaceArtideckViewKind,
-			title: workspaceArtideckPanelName,
-		},
-		htmlPreview: p.host.NewHTMLPreview(nil),
+func Bind(host Host, preview *Preview) panels.Plugin {
+	p := panel{host: host}
+	state := &panelState{
+		tracker:     panels.NewTracker(Kind, Name),
+		htmlPreview: preview,
 	}
 	state.resetDraft()
-	return workspacePanel{
-		id:   workspaceArtideckPanelID,
-		name: workspaceArtideckPanelName,
-		entries: []workspacePanelEntry{
-			{kind: workspaceArtideckViewKind, title: workspaceArtideckPanelName, icon: kiticon.Sparkles},
+	return panels.Plugin{
+		ID:   ID,
+		Name: Name,
+		Entries: []panels.Entry{
+			{Kind: Kind, Title: Name, Icon: kiticon.Sparkles},
 		},
-		views: []workspacePanelView{
+		Views: []panels.View{
 			{
-				kind:   workspaceArtideckViewKind,
-				icon:   "sparkles",
-				reader: false,
-				match:  sameWorkspacePanelKind,
-				load: func(*hub.WorkspaceTab) {
+				Kind:   Kind,
+				Icon:   "sparkles",
+				Reader: false,
+				Match:  func(a, b hub.WorkspaceTab) bool { return a.Kind == b.Kind },
+				Load: func(*hub.WorkspaceTab) {
 					p.artideckEnsureLoaded(state)
 				},
-				build: func(c *ui.Context, _ *hub.WorkspaceTab) {
+				Build: func(c *ui.Context, _ *hub.WorkspaceTab) {
 					p.buildWorkspaceArtideckPanel(c, state)
 				},
-				describe: func(*hub.WorkspaceTab) workspacePanelTab {
-					return workspacePanelTab{label: workspaceArtideckPanelName, icon: "sparkles", kitIcon: kiticon.Sparkles}
+				Describe: func(*hub.WorkspaceTab) panels.TabAppearance {
+					return panels.TabAppearance{Label: Name, Icon: "sparkles", KitIcon: kiticon.Sparkles}
 				},
 			},
 		},
-		observe: func() {
+		Observe: func() {
 			p.artideckObserve(state)
 		},
-		stop: func() {
-			state.tracker.stop()
+		Stop: func() {
+			state.tracker.Stop()
 			state.stopWatch()
 			state.cancelOps()
 			if state.htmlPreview != nil {
-				state.htmlPreview.stop()
+				state.htmlPreview.Stop()
 			}
 		},
-		reset: func(bool) {
-			state.tracker.reset("")
+		Reset: func(bool) {
+			state.tracker.Reset("")
 			state.resetWorkspace("")
 		},
-		forget: func(string) {
-			state.tracker.forget()
+		Forget: func(string) {
+			state.tracker.Forget()
 		},
 	}
 }
 
-func (p workspaceArtideckPanel) artideckObserve(s *workspaceArtideckPanelState) {
+func (p panel) artideckObserve(s *panelState) {
 	root := p.host.WorkspaceRoot()
 	if root == "" {
 		s.stopWatch()
 	}
-	s.tracker.observe(p.host, func(_ context.Context, root string) (string, error) {
+	s.tracker.Observe(p.host, func(_ context.Context, root string) (string, error) {
 		return artideck.ArtifactDigest(root)
 	}, func(digest string) {
 		if cur := p.host.WorkspaceRoot(); cur != "" {
@@ -464,14 +470,14 @@ func (p workspaceArtideckPanel) artideckObserve(s *workspaceArtideckPanelState) 
 		}
 	})
 	if root != "" {
-		if s.tracker.seen != "" {
+		if s.tracker.HasDigest() {
 			s.deckExists = true
 		}
 		p.artideckSyncWatch(s, root)
 	}
 }
 
-func (p workspaceArtideckPanel) artideckSyncWatch(s *workspaceArtideckPanelState, root string) {
+func (p panel) artideckSyncWatch(s *panelState, root string) {
 	sessionID := p.host.SessionID()
 	if root == "" || sessionID == "" {
 		s.stopWatch()
@@ -577,21 +583,19 @@ func (p workspaceArtideckPanel) artideckSyncWatch(s *workspaceArtideckPanelState
 	}()
 }
 
-func (p workspaceArtideckPanel) artideckOnWatchTriggered(s *workspaceArtideckPanelState, root string) {
+func (p panel) artideckOnWatchTriggered(s *panelState, root string) {
 	if p.host.WorkspaceRoot() != root {
 		return
 	}
 	// Reset poll throttle so observe checks artifact digest immediately (~150ms debounce).
-	if s.tracker.baselineSet {
-		s.tracker.lastPoll = time.Time{}
-	}
+	s.tracker.Invalidate()
 	p.artideckObserve(s)
 	if s.loaded && s.root == root && !s.loadingList {
 		p.artideckRefresh(s, root, false)
 	}
 }
 
-func (p workspaceArtideckPanel) artideckEnsureLoaded(s *workspaceArtideckPanelState) {
+func (p panel) artideckEnsureLoaded(s *panelState) {
 	root := p.host.WorkspaceRoot()
 	if root != s.root {
 		s.resetWorkspace(root)
@@ -604,7 +608,7 @@ func (p workspaceArtideckPanel) artideckEnsureLoaded(s *workspaceArtideckPanelSt
 	}
 }
 
-func (p workspaceArtideckPanel) artideckRefresh(s *workspaceArtideckPanelState, root string, autoSelect bool) {
+func (p panel) artideckRefresh(s *panelState, root string, autoSelect bool) {
 	if root == "" {
 		return
 	}
@@ -636,7 +640,7 @@ func (p workspaceArtideckPanel) artideckRefresh(s *workspaceArtideckPanelState, 
 			s.deckExists = len(items) > 0
 			p.artideckSyncWatch(s, root)
 			if digest != "" {
-				s.tracker.markSeen(digest)
+				s.tracker.MarkSeen(digest)
 			}
 			if len(items) == 0 {
 				s.selectedID = ""
@@ -667,7 +671,7 @@ func (p workspaceArtideckPanel) artideckRefresh(s *workspaceArtideckPanelState, 
 	}()
 }
 
-func (p workspaceArtideckPanel) artideckLoadArtifact(s *workspaceArtideckPanelState, root, id string, preserveDraft bool) {
+func (p panel) artideckLoadArtifact(s *panelState, root, id string, preserveDraft bool) {
 	if root == "" || id == "" {
 		return
 	}
@@ -716,7 +720,7 @@ func (p workspaceArtideckPanel) artideckLoadArtifact(s *workspaceArtideckPanelSt
 	}()
 }
 
-func (p workspaceArtideckPanel) artideckInitDemo(s *workspaceArtideckPanelState) {
+func (p panel) artideckInitDemo(s *panelState) {
 	root := p.host.WorkspaceRoot()
 	if root == "" || s.saving {
 		return
@@ -742,7 +746,7 @@ func (p workspaceArtideckPanel) artideckInitDemo(s *workspaceArtideckPanelState)
 			s.deckExists = len(items) > 0
 			p.artideckSyncWatch(s, root)
 			if digest != "" {
-				s.tracker.markSeen(digest)
+				s.tracker.MarkSeen(digest)
 			}
 			if len(items) > 0 {
 				p.artideckLoadArtifact(s, root, items[0].ID, false)
@@ -751,7 +755,7 @@ func (p workspaceArtideckPanel) artideckInitDemo(s *workspaceArtideckPanelState)
 	}()
 }
 
-func (p workspaceArtideckPanel) artideckStageDraft(s *workspaceArtideckPanelState) {
+func (p panel) artideckStageDraft(s *panelState) {
 	if s.current == nil {
 		return
 	}
@@ -763,7 +767,7 @@ func (p workspaceArtideckPanel) artideckStageDraft(s *workspaceArtideckPanelStat
 	}
 }
 
-func (p workspaceArtideckPanel) artideckSubmitFeedback(s *workspaceArtideckPanelState) {
+func (p panel) artideckSubmitFeedback(s *panelState) {
 	root := p.host.WorkspaceRoot()
 	if root == "" || s.current == nil || s.saving {
 		return
@@ -815,24 +819,7 @@ func (p workspaceArtideckPanel) artideckSubmitFeedback(s *workspaceArtideckPanel
 	}()
 }
 
-func artideckRouteStatusLabel(routed string) string {
-	switch routed {
-	case "waiter":
-		return "已唤醒等待方"
-	case "interject":
-		return "已插入当前轮"
-	case "queued":
-		return "已加入队列"
-	case "turn":
-		return "已开启新对话"
-	case "published_but_unsent":
-		return "已保存（待审批）"
-	default:
-		return "已提交"
-	}
-}
-
-func (p workspaceArtideckPanel) artideckSubmitAndSend(s *workspaceArtideckPanelState) {
+func (p panel) artideckSubmitAndSend(s *panelState) {
 	root := p.host.WorkspaceRoot()
 	sessionID := p.host.SessionID()
 	if root == "" || s.current == nil || s.saving || !p.host.CanSubmitFeedback() || sessionID == "" {
@@ -888,12 +875,12 @@ func (p workspaceArtideckPanel) artideckSubmitAndSend(s *workspaceArtideckPanelS
 				}
 				s.baseSummary = payload.SummaryNote
 			}
-			s.feedbackStatus = artideckRouteStatusLabel(res.Routed)
+			s.feedbackStatus = panels.RouteStatusLabel(res.Routed)
 		})
 	}()
 }
 
-func (s *workspaceArtideckPanelState) ensurePreviewHTML(dark bool) string {
+func (s *panelState) ensurePreviewHTML(dark bool) string {
 	if s.current == nil {
 		return ""
 	}
@@ -925,47 +912,7 @@ func artideckKindChipColors(pl theme.Palette, kind string) (ui.Color, ui.Color) 
 	}
 }
 
-func artideckToneColor(pl theme.Palette, tone string) ui.Color {
-	switch tone {
-	case "accent":
-		return theme.UI(pl.Accent)
-	case "success", "pass":
-		return theme.UI(pl.Success)
-	case "warning", "warn":
-		return theme.UI(pl.Warning)
-	case "danger", "fail":
-		return theme.UI(pl.Danger)
-	default:
-		return theme.UI(pl.Secondary)
-	}
-}
-
-func artideckCheckStatusChip(pl theme.Palette, status string) (string, ui.Color, ui.Color) {
-	switch status {
-	case "pass":
-		return "通过", theme.UI(pl.SuccessBg), theme.UI(pl.Success)
-	case "warn":
-		return "警告", theme.UI(pl.WarningBg), theme.UI(pl.Warning)
-	case "fail":
-		return "失败", theme.UI(pl.DangerBg), theme.UI(pl.Danger)
-	default:
-		return status, theme.UI(pl.Subtle), theme.UI(pl.Secondary)
-	}
-}
-
-func parseArtideckHexColor(raw string) (ui.Color, bool) {
-	s := strings.TrimPrefix(strings.TrimSpace(raw), "#")
-	if len(s) != 6 {
-		return ui.Color{}, false
-	}
-	v, err := strconv.ParseUint(s, 16, 32)
-	if err != nil {
-		return ui.Color{}, false
-	}
-	return ui.RGB(uint8(v>>16), uint8((v>>8)&0xff), uint8(v&0xff)), true
-}
-
-func (p workspaceArtideckPanel) buildWorkspaceArtideckPanel(c *ui.Context, s *workspaceArtideckPanelState) {
+func (p panel) buildWorkspaceArtideckPanel(c *ui.Context, s *panelState) {
 	root := p.host.WorkspaceRoot()
 	t := c.Theme()
 	pl := theme.Of(c)
@@ -974,7 +921,7 @@ func (p workspaceArtideckPanel) buildWorkspaceArtideckPanel(c *ui.Context, s *wo
 		if root == "" {
 			ui.Column(c.Key("artideck-no-root")).Fill().AlignItems(ui.Center).Justify(ui.Center).Gap(theme.Space2).Padding(theme.Space4).Children(func() {
 				kit.Icon(c, kiticon.Sparkles, kit.IconProps{Tone: kit.ToneSecondary})
-				ui.Text(c, "未关联工作区").FontSize(workspaceFontBody).TextColor(t.TextMuted)
+				ui.Text(c, "未关联工作区").FontSize(theme.FontSizeBody).TextColor(t.TextMuted)
 			})
 			return
 		}
@@ -985,13 +932,13 @@ func (p workspaceArtideckPanel) buildWorkspaceArtideckPanel(c *ui.Context, s *wo
 
 		// Header bar.
 		ui.Row(c.Key("artideck-header")).FillWidth().Height(40).Padding(0, theme.Space3).Gap(theme.Space2).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, workspaceArtideckPanelName).FontSize(workspaceFontBody).FontWeight(theme.FontWeightStrong).TextColor(t.Text).SingleLine()
+			ui.Text(c, Name).FontSize(theme.FontSizeBody).FontWeight(theme.FontWeightStrong).TextColor(t.Text).SingleLine()
 			if len(s.items) > 0 {
-				workspacePluginChip(c, "artideck-count", strconv.Itoa(len(s.items)), theme.UI(pl.Subtle), theme.UI(pl.Secondary))
+				panels.Chip(c, "artideck-count", strconv.Itoa(len(s.items)), theme.UI(pl.Subtle), theme.UI(pl.Secondary))
 			}
 			ui.Box(c.Key("artideck-header-spacer")).Grow(1)
 			if s.current != nil && s.htmlPreview != nil {
-				s.htmlPreview.buildModeToggle(c, "artideck-html-mode", s.ensurePreviewHTML(t.Dark))
+				s.htmlPreview.Toggle(c, "artideck-html-mode", s.ensurePreviewHTML(t.Dark))
 			}
 			kit.IconButton(c, kiticon.Refresh, "刷新协作工件", kit.IconButtonProps{
 				Key:  "artideck-refresh",
@@ -1005,14 +952,14 @@ func (p workspaceArtideckPanel) buildWorkspaceArtideckPanel(c *ui.Context, s *wo
 
 		if s.problem != "" {
 			ui.Row(c.Key("artideck-error")).FillWidth().Padding(theme.Space2, theme.Space3).Background(theme.UI(pl.DangerBg)).Children(func() {
-				ui.Text(c, s.problem).Role(ui.RoleStatus).FontSize(workspaceFontCaption).LineHeight(1.4).TextColor(t.Danger).FillWidth()
+				ui.Text(c, s.problem).Role(ui.RoleStatus).FontSize(theme.FontSizeCaption).LineHeight(1.4).TextColor(t.Danger).FillWidth()
 			})
 		}
 
 		if s.loaded && len(s.items) == 0 {
 			ui.Column(c.Key("artideck-empty")).Fill().AlignItems(ui.Center).Justify(ui.Center).Gap(theme.Space3).Padding(theme.Space4).Children(func() {
 				kit.Icon(c, kiticon.Sparkles, kit.IconProps{Tone: kit.ToneSecondary})
-				ui.Text(c, "暂无协作工件").FontSize(workspaceFontBody).FontWeight(theme.FontWeightStrong).TextColor(t.Text)
+				ui.Text(c, "暂无协作工件").FontSize(theme.FontSizeBody).FontWeight(theme.FontWeightStrong).TextColor(t.Text)
 				kit.Button(c, "创建示例工件", kit.ButtonProps{
 					Key:     "artideck-init-demo",
 					Kind:    kit.Primary,
@@ -1032,7 +979,7 @@ func (p workspaceArtideckPanel) buildWorkspaceArtideckPanel(c *ui.Context, s *wo
 						if !s.loadingList {
 							label = "暂无协作工件"
 						}
-						ui.Text(c, label).FontSize(workspaceFontCaption).TextColor(t.TextMuted).Padding(theme.Space2)
+						ui.Text(c, label).FontSize(theme.FontSizeCaption).TextColor(t.TextMuted).Padding(theme.Space2)
 						return
 					}
 					for _, item := range s.items {
@@ -1042,20 +989,20 @@ func (p workspaceArtideckPanel) buildWorkspaceArtideckPanel(c *ui.Context, s *wo
 						if active {
 							bg = theme.UI(pl.Subtle)
 						}
-						row := ui.ButtonBase(c.Key("artifact:" + item.ID)).Label(item.Title).FillWidth().Padding(6, 8).Radius(theme.RadiusSmall).
+						row := ui.ButtonBase(c.Key("artifact:"+item.ID)).Label(item.Title).FillWidth().Padding(6, 8).Radius(theme.RadiusSmall).
 							Background(bg).AlignItems(ui.Center).Gap(theme.Space2).Justify(ui.Start)
 						row.OnClick(func() {
 							p.artideckLoadArtifact(s, root, item.ID, false)
 						})
 						row.Children(func() {
 							kbg, kfg := artideckKindChipColors(pl, item.Kind)
-							workspacePluginChip(c, "kind:"+item.ID, artideck.KindLabel(item.Kind), kbg, kfg)
-							ui.Text(c, item.Title).FontSize(workspaceFontBody).FontWeight(theme.FontWeightStrong).TextColor(t.Text).
+							panels.Chip(c, "kind:"+item.ID, artideck.KindLabel(item.Kind), kbg, kfg)
+							ui.Text(c, item.Title).FontSize(theme.FontSizeBody).FontWeight(theme.FontWeightStrong).TextColor(t.Text).
 								SingleLine().Grow(1).MinWidth(0)
 							if item.Submitted {
-								workspacePluginChip(c, "status:"+item.ID, "已提交", theme.UI(pl.SuccessBg), theme.UI(pl.Success))
+								panels.Chip(c, "status:"+item.ID, "已提交", theme.UI(pl.SuccessBg), theme.UI(pl.Success))
 							} else {
-								workspacePluginChip(c, "status:"+item.ID, "待确认", theme.UI(pl.Subtle), theme.UI(pl.Secondary))
+								panels.Chip(c, "status:"+item.ID, "待确认", theme.UI(pl.Subtle), theme.UI(pl.Secondary))
 							}
 						})
 					}
@@ -1072,7 +1019,7 @@ func (p workspaceArtideckPanel) buildWorkspaceArtideckPanel(c *ui.Context, s *wo
 					if s.loadingRead {
 						label = "正在加载…"
 					}
-					ui.Text(c, label).FontSize(workspaceFontCaption).TextColor(t.TextMuted)
+					ui.Text(c, label).FontSize(theme.FontSizeCaption).TextColor(t.TextMuted)
 				})
 				return
 			}
@@ -1083,22 +1030,22 @@ func (p workspaceArtideckPanel) buildWorkspaceArtideckPanel(c *ui.Context, s *wo
 					ui.Column(c.Key("artideck-meta")).FillWidth().Gap(theme.Space1).Children(func() {
 						ui.Row(c.Key("artideck-meta-top")).FillWidth().Gap(theme.Space2).AlignItems(ui.Center).Children(func() {
 							kbg, kfg := artideckKindChipColors(pl, a.Kind)
-							workspacePluginChip(c, "cur-kind", artideck.KindLabel(a.Kind), kbg, kfg)
-							ui.Text(c, a.Title).FontSize(workspaceFontBody).FontWeight(theme.FontWeightStrong).TextColor(t.Text).Grow(1).MinWidth(0)
+							panels.Chip(c, "cur-kind", artideck.KindLabel(a.Kind), kbg, kfg)
+							ui.Text(c, a.Title).FontSize(theme.FontSizeBody).FontWeight(theme.FontWeightStrong).TextColor(t.Text).Grow(1).MinWidth(0)
 							if s.syncNotice != "" {
-								workspacePluginChip(c, "cur-sync", s.syncNotice, theme.UI(pl.AccentSoft), theme.UI(pl.Accent))
+								panels.Chip(c, "cur-sync", s.syncNotice, theme.UI(pl.AccentSoft), theme.UI(pl.Accent))
 							}
 							if s.currentSubmitted {
-								workspacePluginChip(c, "cur-status", "已提交", theme.UI(pl.SuccessBg), theme.UI(pl.Success))
+								panels.Chip(c, "cur-status", "已提交", theme.UI(pl.SuccessBg), theme.UI(pl.Success))
 							}
 						})
 						if strings.TrimSpace(a.Summary) != "" {
-							ui.Text(c, a.Summary).FontSize(workspaceFontCaption).LineHeight(1.45).TextColor(t.TextMuted).FillWidth()
+							ui.Text(c, a.Summary).FontSize(theme.FontSizeCaption).LineHeight(1.45).TextColor(t.TextMuted).FillWidth()
 						}
 					})
 
-					if s.htmlPreview != nil && s.htmlPreview.modeHTML {
-						s.htmlPreview.buildBody(c, "artideck-html-body", a.Title, s.ensurePreviewHTML(t.Dark))
+					if s.htmlPreview != nil && s.htmlPreview.Active() {
+						s.htmlPreview.Body(c, "artideck-html-body", a.Title, s.ensurePreviewHTML(t.Dark))
 						return
 					}
 
@@ -1127,7 +1074,7 @@ func (p workspaceArtideckPanel) buildWorkspaceArtideckPanel(c *ui.Context, s *wo
 				})
 				ui.Row(c.Key("artideck-footer-actions")).FillWidth().Gap(theme.Space2).AlignItems(ui.Center).Children(func() {
 					if s.feedbackStatus != "" {
-						workspacePluginChip(c, "artideck-saved-chip", s.feedbackStatus, theme.UI(pl.SuccessBg), theme.UI(pl.Success))
+						panels.Chip(c, "artideck-saved-chip", s.feedbackStatus, theme.UI(pl.SuccessBg), theme.UI(pl.Success))
 					}
 					ui.Box(c.Key("artideck-footer-spacer")).Grow(1)
 					kit.Button(c, "写入草稿", kit.ButtonProps{
@@ -1155,15 +1102,15 @@ func (p workspaceArtideckPanel) buildWorkspaceArtideckPanel(c *ui.Context, s *wo
 	})
 }
 
-func (p workspaceArtideckPanel) buildArtideckArtboard(c *ui.Context, s *workspaceArtideckPanelState, a *artideck.Artifact, pl theme.Palette) {
+func (p panel) buildArtideckArtboard(c *ui.Context, s *panelState, a *artideck.Artifact, pl theme.Palette) {
 	t := c.Theme()
 	for _, g := range a.Groups {
 		g := g
 		ui.Column(c.Key("group:" + g.ID)).FillWidth().Gap(theme.Space2).Children(func() {
 			ui.Row(c.Key("group-head:" + g.ID)).FillWidth().Gap(theme.Space2).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, g.Title).FontSize(workspaceFontBody).FontWeight(theme.FontWeightStrong).TextColor(t.Text)
+				ui.Text(c, g.Title).FontSize(theme.FontSizeBody).FontWeight(theme.FontWeightStrong).TextColor(t.Text)
 				if strings.TrimSpace(g.Prompt) != "" {
-					ui.Text(c, g.Prompt).FontSize(workspaceFontCaption).TextColor(t.TextMuted).SingleLine().Grow(1).MinWidth(0)
+					ui.Text(c, g.Prompt).FontSize(theme.FontSizeCaption).TextColor(t.TextMuted).SingleLine().Grow(1).MinWidth(0)
 				}
 			})
 			for _, opt := range g.Options {
@@ -1175,7 +1122,7 @@ func (p workspaceArtideckPanel) buildArtideckArtboard(c *ui.Context, s *workspac
 					bg = theme.UI(pl.AccentSoft)
 					border = theme.UI(pl.Accent)
 				}
-				card := ui.ButtonBase(c.Key("opt:" + g.ID + ":" + opt.ID)).Label(opt.Label).FillWidth().
+				card := ui.ButtonBase(c.Key("opt:"+g.ID+":"+opt.ID)).Label(opt.Label).FillWidth().
 					Padding(theme.Space2, theme.Space3).Radius(theme.RadiusCtrl).
 					Background(bg).Border(1, border).AlignItems(ui.Stretch).Justify(ui.Start)
 				card.OnClick(func() {
@@ -1193,32 +1140,32 @@ func (p workspaceArtideckPanel) buildArtideckArtboard(c *ui.Context, s *workspac
 				card.Children(func() {
 					ui.Column(c.Key("opt-col:" + g.ID + ":" + opt.ID)).FillWidth().Gap(theme.Space1).Children(func() {
 						ui.Row(c.Key("opt-top:" + g.ID + ":" + opt.ID)).FillWidth().Gap(theme.Space2).AlignItems(ui.Center).Children(func() {
-							if dot, ok := parseArtideckHexColor(opt.Accent); ok {
-								ui.Box(c.Key("dot:" + g.ID + ":" + opt.ID)).Size(10, 10).Radius(theme.RadiusPill).Background(dot).Shrink(0)
+							if dot, ok := panels.ParseHexColor(opt.Accent); ok {
+								ui.Box(c.Key("dot:"+g.ID+":"+opt.ID)).Size(10, 10).Radius(theme.RadiusPill).Background(dot).Shrink(0)
 							}
-							ui.Text(c, opt.Label).FontSize(workspaceFontBody).FontWeight(theme.FontWeightStrong).TextColor(t.Text).Grow(1).MinWidth(0)
+							ui.Text(c, opt.Label).FontSize(theme.FontSizeBody).FontWeight(theme.FontWeightStrong).TextColor(t.Text).Grow(1).MinWidth(0)
 							if opt.Recommended {
-								workspacePluginChip(c, "rec:"+g.ID+":"+opt.ID, "推荐", theme.UI(pl.AccentSoft), theme.UI(pl.Accent))
+								panels.Chip(c, "rec:"+g.ID+":"+opt.ID, "推荐", theme.UI(pl.AccentSoft), theme.UI(pl.Accent))
 							}
 							if selected {
 								kit.Icon(c, kiticon.Check, kit.IconProps{Small: true, Tone: kit.ToneAccent})
 							}
 						})
 						if strings.TrimSpace(opt.Subtitle) != "" {
-							ui.Text(c, opt.Subtitle).FontSize(workspaceFontCaption).LineHeight(1.4).TextColor(t.TextMuted).FillWidth()
+							ui.Text(c, opt.Subtitle).FontSize(theme.FontSizeCaption).LineHeight(1.4).TextColor(t.TextMuted).FillWidth()
 						}
 						if len(opt.Preview) > 0 {
-							ui.Column(c.Key("prev:" + g.ID + ":" + opt.ID)).FillWidth().Padding(theme.Space1, theme.Space2).
+							ui.Column(c.Key("prev:"+g.ID+":"+opt.ID)).FillWidth().Padding(theme.Space1, theme.Space2).
 								Radius(theme.RadiusSmall).Background(theme.UI(pl.Subtle)).Gap(2).Children(func() {
 								for i, line := range opt.Preview {
-									ui.Text(c, line).Key("l-" + strconv.Itoa(i)).FontSize(workspaceFontCaption).LineHeight(1.35).TextColor(theme.UI(pl.Secondary)).FillWidth()
+									ui.Text(c, line).Key("l-" + strconv.Itoa(i)).FontSize(theme.FontSizeCaption).LineHeight(1.35).TextColor(theme.UI(pl.Secondary)).FillWidth()
 								}
 							})
 						}
 						if len(opt.Tags) > 0 {
 							ui.Row(c.Key("tags:" + g.ID + ":" + opt.ID)).FillWidth().Gap(theme.Space1).AlignItems(ui.Center).Children(func() {
 								for i, tag := range opt.Tags {
-									workspacePluginChip(c, "tag:"+g.ID+":"+opt.ID+":"+strconv.Itoa(i), tag, theme.UI(pl.Subtle), theme.UI(pl.Secondary))
+									panels.Chip(c, "tag:"+g.ID+":"+opt.ID+":"+strconv.Itoa(i), tag, theme.UI(pl.Subtle), theme.UI(pl.Secondary))
 								}
 							})
 						}
@@ -1229,29 +1176,29 @@ func (p workspaceArtideckPanel) buildArtideckArtboard(c *ui.Context, s *workspac
 	}
 }
 
-func (p workspaceArtideckPanel) buildArtideckDecision(c *ui.Context, s *workspaceArtideckPanelState, a *artideck.Artifact, pl theme.Palette) {
+func (p panel) buildArtideckDecision(c *ui.Context, s *panelState, a *artideck.Artifact, pl theme.Palette) {
 	t := c.Theme()
 	for i, sec := range a.Sections {
 		sec := sec
-		ui.Column(c.Key("sec:" + strconv.Itoa(i))).FillWidth().Padding(theme.Space2, theme.Space3).
+		ui.Column(c.Key("sec:"+strconv.Itoa(i))).FillWidth().Padding(theme.Space2, theme.Space3).
 			Radius(theme.RadiusCtrl).Background(theme.UI(pl.Subtle)).Gap(theme.Space1).Children(func() {
 			if strings.TrimSpace(sec.Title) != "" {
-				ui.Text(c, sec.Title).FontSize(workspaceFontBody).FontWeight(theme.FontWeightStrong).TextColor(t.Text)
+				ui.Text(c, sec.Title).FontSize(theme.FontSizeBody).FontWeight(theme.FontWeightStrong).TextColor(t.Text)
 			}
 			if strings.TrimSpace(sec.Body) != "" {
-				ui.Text(c, sec.Body).FontSize(workspaceFontCaption).LineHeight(1.45).TextColor(t.Text).FillWidth()
+				ui.Text(c, sec.Body).FontSize(theme.FontSizeCaption).LineHeight(1.45).TextColor(t.Text).FillWidth()
 			}
 			for j, b := range sec.Bullets {
-				ui.Text(c, "• "+b).Key("b-" + strconv.Itoa(j)).FontSize(workspaceFontCaption).LineHeight(1.4).TextColor(theme.UI(pl.Secondary)).FillWidth()
+				ui.Text(c, "• "+b).Key("b-" + strconv.Itoa(j)).FontSize(theme.FontSizeCaption).LineHeight(1.4).TextColor(theme.UI(pl.Secondary)).FillWidth()
 			}
 		})
 	}
 
 	for _, q := range a.Questions {
 		q := q
-		ui.Column(c.Key("q:" + q.ID)).FillWidth().Padding(theme.Space2, theme.Space3).
+		ui.Column(c.Key("q:"+q.ID)).FillWidth().Padding(theme.Space2, theme.Space3).
 			Radius(theme.RadiusCtrl).Background(theme.UI(pl.Surface)).Border(1, theme.UI(pl.Border)).Gap(theme.Space2).Children(func() {
-			ui.Text(c, q.Prompt).FontSize(workspaceFontBody).FontWeight(theme.FontWeightStrong).TextColor(t.Text).FillWidth()
+			ui.Text(c, q.Prompt).FontSize(theme.FontSizeBody).FontWeight(theme.FontWeightStrong).TextColor(t.Text).FillWidth()
 			for _, opt := range q.Options {
 				opt := opt
 				selected := s.choices[q.ID] == opt.ID
@@ -1261,7 +1208,7 @@ func (p workspaceArtideckPanel) buildArtideckDecision(c *ui.Context, s *workspac
 					bg = theme.UI(pl.AccentSoft)
 					border = theme.UI(pl.Accent)
 				}
-				btn := ui.ButtonBase(c.Key("qopt:" + q.ID + ":" + opt.ID)).Label(opt.Label).FillWidth().
+				btn := ui.ButtonBase(c.Key("qopt:"+q.ID+":"+opt.ID)).Label(opt.Label).FillWidth().
 					Padding(theme.Space2, theme.Space2).Radius(theme.RadiusSmall).
 					Background(bg).Border(1, border).AlignItems(ui.Stretch).Justify(ui.Start)
 				btn.OnClick(func() {
@@ -1279,16 +1226,16 @@ func (p workspaceArtideckPanel) buildArtideckDecision(c *ui.Context, s *workspac
 				btn.Children(func() {
 					ui.Column(c.Key("qopt-col:" + q.ID + ":" + opt.ID)).FillWidth().Gap(2).Children(func() {
 						ui.Row(c.Key("qopt-top:" + q.ID + ":" + opt.ID)).FillWidth().Gap(theme.Space2).AlignItems(ui.Center).Children(func() {
-							ui.Text(c, opt.Label).FontSize(workspaceFontBody).FontWeight(theme.FontWeightStrong).TextColor(t.Text).Grow(1).MinWidth(0)
+							ui.Text(c, opt.Label).FontSize(theme.FontSizeBody).FontWeight(theme.FontWeightStrong).TextColor(t.Text).Grow(1).MinWidth(0)
 							if q.Recommended == opt.ID {
-								workspacePluginChip(c, "qrec:"+q.ID+":"+opt.ID, "推荐", theme.UI(pl.AccentSoft), theme.UI(pl.Accent))
+								panels.Chip(c, "qrec:"+q.ID+":"+opt.ID, "推荐", theme.UI(pl.AccentSoft), theme.UI(pl.Accent))
 							}
 							if selected {
 								kit.Icon(c, kiticon.Check, kit.IconProps{Small: true, Tone: kit.ToneAccent})
 							}
 						})
 						if strings.TrimSpace(opt.Description) != "" {
-							ui.Text(c, opt.Description).FontSize(workspaceFontCaption).LineHeight(1.35).TextColor(t.TextMuted).FillWidth()
+							ui.Text(c, opt.Description).FontSize(theme.FontSizeCaption).LineHeight(1.35).TextColor(t.TextMuted).FillWidth()
 						}
 					})
 				})
@@ -1304,7 +1251,7 @@ func (p workspaceArtideckPanel) buildArtideckDecision(c *ui.Context, s *workspac
 	}
 }
 
-func (p workspaceArtideckPanel) buildArtideckWhiteboard(c *ui.Context, s *workspaceArtideckPanelState, a *artideck.Artifact, pl theme.Palette) {
+func (p panel) buildArtideckWhiteboard(c *ui.Context, s *panelState, a *artideck.Artifact, pl theme.Palette) {
 	t := c.Theme()
 	var groupOrder []string
 	grouped := map[string][]artideck.BoardNode{}
@@ -1324,7 +1271,7 @@ func (p workspaceArtideckPanel) buildArtideckWhiteboard(c *ui.Context, s *worksp
 	for _, gName := range groupOrder {
 		gName := gName
 		ui.Column(c.Key("wb-group:" + gName)).FillWidth().Gap(theme.Space2).Children(func() {
-			ui.Text(c, gName).FontSize(workspaceFontCaption).FontWeight(theme.FontWeightStrong).TextColor(t.TextMuted)
+			ui.Text(c, gName).FontSize(theme.FontSizeCaption).FontWeight(theme.FontWeightStrong).TextColor(t.TextMuted)
 			for _, n := range grouped[gName] {
 				n := n
 				notePtr := s.notePtr(n.ID)
@@ -1334,7 +1281,7 @@ func (p workspaceArtideckPanel) buildArtideckWhiteboard(c *ui.Context, s *worksp
 				if expanded || hasNote {
 					border = theme.UI(pl.Accent)
 				}
-				ui.Column(c.Key("wb-node:" + n.ID)).FillWidth().Padding(theme.Space2, theme.Space3).
+				ui.Column(c.Key("wb-node:"+n.ID)).FillWidth().Padding(theme.Space2, theme.Space3).
 					Radius(theme.RadiusCtrl).Background(theme.UI(pl.Surface)).Border(1, border).Gap(theme.Space1).Children(func() {
 					row := ui.ButtonBase(c.Key("wb-node-btn:" + n.ID)).Label(n.Label).FillWidth().
 						AlignItems(ui.Center).Gap(theme.Space2).Justify(ui.Start)
@@ -1346,14 +1293,14 @@ func (p workspaceArtideckPanel) buildArtideckWhiteboard(c *ui.Context, s *worksp
 						}
 					})
 					row.Children(func() {
-						ui.Box(c.Key("wb-dot:" + n.ID)).Size(8, 8).Radius(theme.RadiusPill).Background(artideckToneColor(pl, n.Tone)).Shrink(0)
-						ui.Text(c, n.Label).FontSize(workspaceFontBody).FontWeight(theme.FontWeightStrong).TextColor(t.Text).Grow(1).MinWidth(0)
+						ui.Box(c.Key("wb-dot:"+n.ID)).Size(8, 8).Radius(theme.RadiusPill).Background(panels.ToneColor(pl, n.Tone)).Shrink(0)
+						ui.Text(c, n.Label).FontSize(theme.FontSizeBody).FontWeight(theme.FontWeightStrong).TextColor(t.Text).Grow(1).MinWidth(0)
 						if hasNote {
-							workspacePluginChip(c, "wb-noted:"+n.ID, "已批注", theme.UI(pl.AccentSoft), theme.UI(pl.Accent))
+							panels.Chip(c, "wb-noted:"+n.ID, "已批注", theme.UI(pl.AccentSoft), theme.UI(pl.Accent))
 						}
 					})
 					if strings.TrimSpace(n.Note) != "" {
-						ui.Text(c, n.Note).FontSize(workspaceFontCaption).LineHeight(1.4).TextColor(t.TextMuted).FillWidth()
+						ui.Text(c, n.Note).FontSize(theme.FontSizeCaption).LineHeight(1.4).TextColor(t.TextMuted).FillWidth()
 					}
 					if expanded {
 						kit.Input(c, notePtr, kit.InputProps{
@@ -1362,7 +1309,7 @@ func (p workspaceArtideckPanel) buildArtideckWhiteboard(c *ui.Context, s *worksp
 							Placeholder: "输入节点批注…",
 						})
 					} else if hasNote {
-						ui.Text(c, *notePtr).FontSize(workspaceFontCaption).LineHeight(1.35).TextColor(theme.UI(pl.Accent)).FillWidth()
+						ui.Text(c, *notePtr).FontSize(theme.FontSizeCaption).LineHeight(1.35).TextColor(theme.UI(pl.Accent)).FillWidth()
 					}
 				})
 			}
@@ -1371,7 +1318,7 @@ func (p workspaceArtideckPanel) buildArtideckWhiteboard(c *ui.Context, s *worksp
 
 	if len(a.Edges) > 0 {
 		ui.Column(c.Key("wb-edges")).FillWidth().Gap(theme.Space1).Children(func() {
-			ui.Text(c, "连接关系").FontSize(workspaceFontCaption).FontWeight(theme.FontWeightStrong).TextColor(t.TextMuted)
+			ui.Text(c, "连接关系").FontSize(theme.FontSizeCaption).FontWeight(theme.FontWeightStrong).TextColor(t.TextMuted)
 			for i, e := range a.Edges {
 				fromLabel := nodeLabels[e.From]
 				if fromLabel == "" {
@@ -1381,11 +1328,11 @@ func (p workspaceArtideckPanel) buildArtideckWhiteboard(c *ui.Context, s *worksp
 				if toLabel == "" {
 					toLabel = e.To
 				}
-				ui.Row(c.Key("wb-edge:" + strconv.Itoa(i))).FillWidth().Padding(theme.Space1, theme.Space2).
+				ui.Row(c.Key("wb-edge:"+strconv.Itoa(i))).FillWidth().Padding(theme.Space1, theme.Space2).
 					Radius(theme.RadiusSmall).Background(theme.UI(pl.Subtle)).Gap(theme.Space2).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, fromLabel+" → "+toLabel).FontSize(workspaceFontCaption).TextColor(t.Text).Grow(1).MinWidth(0)
+					ui.Text(c, fromLabel+" → "+toLabel).FontSize(theme.FontSizeCaption).TextColor(t.Text).Grow(1).MinWidth(0)
 					if strings.TrimSpace(e.Label) != "" {
-						workspacePluginChip(c, "wb-elabel:"+strconv.Itoa(i), e.Label, theme.UI(pl.Surface), theme.UI(pl.Secondary))
+						panels.Chip(c, "wb-elabel:"+strconv.Itoa(i), e.Label, theme.UI(pl.Surface), theme.UI(pl.Secondary))
 					}
 				})
 			}
@@ -1393,7 +1340,7 @@ func (p workspaceArtideckPanel) buildArtideckWhiteboard(c *ui.Context, s *worksp
 	}
 }
 
-func (p workspaceArtideckPanel) buildArtideckReport(c *ui.Context, s *workspaceArtideckPanelState, a *artideck.Artifact, pl theme.Palette) {
+func (p panel) buildArtideckReport(c *ui.Context, s *panelState, a *artideck.Artifact, pl theme.Palette) {
 	t := c.Theme()
 	if len(a.Metrics) > 0 {
 		ui.Row(c.Key("rep-metrics")).FillWidth().Gap(theme.Space2).Children(func() {
@@ -1401,8 +1348,8 @@ func (p workspaceArtideckPanel) buildArtideckReport(c *ui.Context, s *workspaceA
 				m := m
 				ui.Column(c.Key("rep-m:" + strconv.Itoa(i))).Grow(1).MinWidth(0).Padding(theme.Space2).
 					Radius(theme.RadiusCtrl).Background(theme.UI(pl.Subtle)).Gap(2).Children(func() {
-					ui.Text(c, m.Label).FontSize(workspaceFontCaption).TextColor(t.TextMuted).SingleLine()
-					ui.Text(c, m.Value).FontSize(workspaceFontBody).FontWeight(theme.FontWeightStrong).TextColor(artideckToneColor(pl, m.Tone)).SingleLine()
+					ui.Text(c, m.Label).FontSize(theme.FontSizeCaption).TextColor(t.TextMuted).SingleLine()
+					ui.Text(c, m.Value).FontSize(theme.FontSizeBody).FontWeight(theme.FontWeightStrong).TextColor(panels.ToneColor(pl, m.Tone)).SingleLine()
 				})
 			}
 		})
@@ -1419,8 +1366,8 @@ func (p workspaceArtideckPanel) buildArtideckReport(c *ui.Context, s *workspaceA
 				if expanded || hasNote {
 					border = theme.UI(pl.Accent)
 				}
-				label, sbg, sfg := artideckCheckStatusChip(pl, ch.Status)
-				ui.Column(c.Key("rep-ch:" + ch.ID)).FillWidth().Padding(theme.Space2, theme.Space3).
+				label, sbg, sfg := panels.CheckStatusChip(pl, ch.Status)
+				ui.Column(c.Key("rep-ch:"+ch.ID)).FillWidth().Padding(theme.Space2, theme.Space3).
 					Radius(theme.RadiusCtrl).Background(theme.UI(pl.Surface)).Border(1, border).Gap(theme.Space1).Children(func() {
 					row := ui.ButtonBase(c.Key("rep-ch-btn:" + ch.ID)).Label(ch.Name).FillWidth().
 						AlignItems(ui.Center).Gap(theme.Space2).Justify(ui.Start)
@@ -1432,17 +1379,17 @@ func (p workspaceArtideckPanel) buildArtideckReport(c *ui.Context, s *workspaceA
 						}
 					})
 					row.Children(func() {
-						workspacePluginChip(c, "rep-st:"+ch.ID, label, sbg, sfg)
-						ui.Text(c, ch.Name).FontSize(workspaceFontBody).FontWeight(theme.FontWeightStrong).TextColor(t.Text).Grow(1).MinWidth(0)
+						panels.Chip(c, "rep-st:"+ch.ID, label, sbg, sfg)
+						ui.Text(c, ch.Name).FontSize(theme.FontSizeBody).FontWeight(theme.FontWeightStrong).TextColor(t.Text).Grow(1).MinWidth(0)
 						if hasNote {
-							workspacePluginChip(c, "rep-noted:"+ch.ID, "已批注", theme.UI(pl.AccentSoft), theme.UI(pl.Accent))
+							panels.Chip(c, "rep-noted:"+ch.ID, "已批注", theme.UI(pl.AccentSoft), theme.UI(pl.Accent))
 						}
 					})
 					if strings.TrimSpace(ch.Detail) != "" {
-						ui.Text(c, ch.Detail).FontSize(workspaceFontCaption).LineHeight(1.4).TextColor(t.Text).FillWidth()
+						ui.Text(c, ch.Detail).FontSize(theme.FontSizeCaption).LineHeight(1.4).TextColor(t.Text).FillWidth()
 					}
 					if strings.TrimSpace(ch.Evidence) != "" {
-						ui.Text(c, ch.Evidence).FontSize(workspaceFontCaption).TextColor(t.TextMuted).SingleLine().FillWidth()
+						ui.Text(c, ch.Evidence).FontSize(theme.FontSizeCaption).TextColor(t.TextMuted).SingleLine().FillWidth()
 					}
 					if expanded {
 						kit.Input(c, notePtr, kit.InputProps{
@@ -1451,7 +1398,7 @@ func (p workspaceArtideckPanel) buildArtideckReport(c *ui.Context, s *workspaceA
 							Placeholder: "输入跟进意见…",
 						})
 					} else if hasNote {
-						ui.Text(c, *notePtr).FontSize(workspaceFontCaption).LineHeight(1.35).TextColor(theme.UI(pl.Accent)).FillWidth()
+						ui.Text(c, *notePtr).FontSize(theme.FontSizeCaption).LineHeight(1.35).TextColor(theme.UI(pl.Accent)).FillWidth()
 					}
 				})
 			}

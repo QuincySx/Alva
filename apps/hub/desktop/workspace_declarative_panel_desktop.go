@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/apps/hub/desktop/internal/panels"
 	"github.com/QuincySx/Alva/apps/hub/desktopapi"
 	"github.com/QuincySx/Alva/apps/ui/kit"
 	kiticon "github.com/QuincySx/Alva/apps/ui/kit/icon"
@@ -688,7 +689,7 @@ func (p *NativePage) buildWorkspaceDeclarativePanel(c *ui.Context, s *workspaceD
 							if active {
 								bg = theme.UI(pl.Subtle)
 							}
-							row := ui.ButtonBase(c.Key("decl-item:" + item.ID)).Label(item.Title).FillWidth().Padding(6, 8).Radius(theme.RadiusSmall).
+							row := ui.ButtonBase(c.Key("decl-item:"+item.ID)).Label(item.Title).FillWidth().Padding(6, 8).Radius(theme.RadiusSmall).
 								Background(bg).AlignItems(ui.Center).Gap(theme.Space2).Justify(ui.Start)
 							row.OnClick(func() {
 								s.selectedID = item.ID
@@ -827,7 +828,7 @@ func (p *NativePage) buildDeclarativeBlock(c *ui.Context, s *workspaceDeclarativ
 					bg = theme.UI(pl.AccentSoft)
 					border = theme.UI(pl.Accent)
 				}
-				card := ui.ButtonBase(c.Key("blk-opt:" + key + ":" + opt.ID)).Label(opt.Label).FillWidth().
+				card := ui.ButtonBase(c.Key("blk-opt:"+key+":"+opt.ID)).Label(opt.Label).FillWidth().
 					Padding(theme.Space2, theme.Space3).Radius(theme.RadiusCtrl).
 					Background(bg).Border(1, border).AlignItems(ui.Stretch).Justify(ui.Start)
 				card.OnClick(func() {
@@ -839,8 +840,8 @@ func (p *NativePage) buildDeclarativeBlock(c *ui.Context, s *workspaceDeclarativ
 				card.Children(func() {
 					ui.Column(c.Key("blk-opt-col:" + key + ":" + opt.ID)).FillWidth().Gap(theme.Space1).Children(func() {
 						ui.Row(c.Key("blk-opt-top:" + key + ":" + opt.ID)).FillWidth().Gap(theme.Space2).AlignItems(ui.Center).Children(func() {
-							if dot, ok := parseArtideckHexColor(opt.Accent); ok {
-								ui.Box(c.Key("blk-dot:" + key + ":" + opt.ID)).Size(10, 10).Radius(theme.RadiusPill).Background(dot).Shrink(0)
+							if dot, ok := panels.ParseHexColor(opt.Accent); ok {
+								ui.Box(c.Key("blk-dot:"+key+":"+opt.ID)).Size(10, 10).Radius(theme.RadiusPill).Background(dot).Shrink(0)
 							}
 							ui.Text(c, opt.Label).FontSize(workspaceFontBody).FontWeight(theme.FontWeightStrong).TextColor(t.Text).Grow(1).MinWidth(0)
 							if opt.Recommended {
@@ -874,7 +875,7 @@ func (p *NativePage) buildDeclarativeBlock(c *ui.Context, s *workspaceDeclarativ
 		if prompt == "" {
 			prompt = strings.TrimSpace(blk.Title)
 		}
-		ui.Column(c.Key("blk-q:" + key)).FillWidth().Padding(theme.Space2, theme.Space3).
+		ui.Column(c.Key("blk-q:"+key)).FillWidth().Padding(theme.Space2, theme.Space3).
 			Radius(theme.RadiusCtrl).Background(theme.UI(pl.Surface)).Border(1, theme.UI(pl.Border)).Gap(theme.Space2).Children(func() {
 			if prompt != "" {
 				ui.Text(c, prompt).FontSize(workspaceFontBody).FontWeight(theme.FontWeightStrong).TextColor(t.Text).FillWidth()
@@ -888,7 +889,7 @@ func (p *NativePage) buildDeclarativeBlock(c *ui.Context, s *workspaceDeclarativ
 					bg = theme.UI(pl.AccentSoft)
 					border = theme.UI(pl.Accent)
 				}
-				btn := ui.ButtonBase(c.Key("blk-qopt:" + key + ":" + opt.ID)).Label(opt.Label).FillWidth().
+				btn := ui.ButtonBase(c.Key("blk-qopt:"+key+":"+opt.ID)).Label(opt.Label).FillWidth().
 					Padding(theme.Space2, theme.Space2).Radius(theme.RadiusSmall).
 					Background(bg).Border(1, border).AlignItems(ui.Stretch).Justify(ui.Start)
 				btn.OnClick(func() {
@@ -933,7 +934,7 @@ func (p *NativePage) buildDeclarativeBlock(c *ui.Context, s *workspaceDeclarativ
 					ui.Column(c.Key("blk-m:" + key + ":" + strconv.Itoa(j))).Grow(1).MinWidth(0).Padding(theme.Space2).
 						Radius(theme.RadiusCtrl).Background(theme.UI(pl.Subtle)).Gap(2).Children(func() {
 						ui.Text(c, m.Label).FontSize(workspaceFontCaption).TextColor(t.TextMuted).SingleLine()
-						ui.Text(c, m.Value).FontSize(workspaceFontBody).FontWeight(theme.FontWeightStrong).TextColor(artideckToneColor(pl, m.Tone)).SingleLine()
+						ui.Text(c, m.Value).FontSize(workspaceFontBody).FontWeight(theme.FontWeightStrong).TextColor(panels.ToneColor(pl, m.Tone)).SingleLine()
 					})
 				}
 			})
@@ -955,8 +956,8 @@ func (p *NativePage) buildDeclarativeBlock(c *ui.Context, s *workspaceDeclarativ
 				if expanded || hasNote {
 					border = theme.UI(pl.Accent)
 				}
-				label, sbg, sfg := artideckCheckStatusChip(pl, ch.Status)
-				ui.Column(c.Key("blk-ch:" + key + ":" + chKey)).FillWidth().Padding(theme.Space2, theme.Space3).
+				label, sbg, sfg := panels.CheckStatusChip(pl, ch.Status)
+				ui.Column(c.Key("blk-ch:"+key+":"+chKey)).FillWidth().Padding(theme.Space2, theme.Space3).
 					Radius(theme.RadiusCtrl).Background(theme.UI(pl.Surface)).Border(1, border).Gap(theme.Space1).Children(func() {
 					row := ui.ButtonBase(c.Key("blk-ch-btn:" + key + ":" + chKey)).Label(chTitle).FillWidth().
 						AlignItems(ui.Center).Gap(theme.Space2).Justify(ui.Start)
@@ -1019,7 +1020,7 @@ func (p *NativePage) buildDeclarativeBlock(c *ui.Context, s *workspaceDeclarativ
 						if expanded || hasNote {
 							border = theme.UI(pl.Accent)
 						}
-						ui.Column(c.Key("blk-nb-n:" + key + ":" + n.ID)).FillWidth().Padding(theme.Space2, theme.Space3).
+						ui.Column(c.Key("blk-nb-n:"+key+":"+n.ID)).FillWidth().Padding(theme.Space2, theme.Space3).
 							Radius(theme.RadiusCtrl).Background(theme.UI(pl.Surface)).Border(1, border).Gap(theme.Space1).Children(func() {
 							row := ui.ButtonBase(c.Key("blk-nb-btn:" + key + ":" + n.ID)).Label(n.Label).FillWidth().
 								AlignItems(ui.Center).Gap(theme.Space2).Justify(ui.Start)
@@ -1031,7 +1032,7 @@ func (p *NativePage) buildDeclarativeBlock(c *ui.Context, s *workspaceDeclarativ
 								}
 							})
 							row.Children(func() {
-								ui.Box(c.Key("blk-nb-dot:" + n.ID)).Size(8, 8).Radius(theme.RadiusPill).Background(artideckToneColor(pl, n.Tone)).Shrink(0)
+								ui.Box(c.Key("blk-nb-dot:"+n.ID)).Size(8, 8).Radius(theme.RadiusPill).Background(panels.ToneColor(pl, n.Tone)).Shrink(0)
 								ui.Text(c, n.Label).FontSize(workspaceFontBody).FontWeight(theme.FontWeightStrong).TextColor(t.Text).Grow(1).MinWidth(0)
 								if hasNote {
 									workspacePluginChip(c, "blk-nb-noted:"+n.ID, "已批注", theme.UI(pl.AccentSoft), theme.UI(pl.Accent))
@@ -1065,7 +1066,7 @@ func (p *NativePage) buildDeclarativeBlock(c *ui.Context, s *workspaceDeclarativ
 						if to == "" {
 							to = e.To
 						}
-						ui.Row(c.Key("blk-nb-e:" + key + ":" + strconv.Itoa(j))).FillWidth().Padding(theme.Space1, theme.Space2).
+						ui.Row(c.Key("blk-nb-e:"+key+":"+strconv.Itoa(j))).FillWidth().Padding(theme.Space1, theme.Space2).
 							Radius(theme.RadiusSmall).Background(theme.UI(pl.Subtle)).Gap(theme.Space2).AlignItems(ui.Center).Children(func() {
 							ui.Text(c, from+" → "+to).FontSize(workspaceFontCaption).TextColor(t.Text).Grow(1).MinWidth(0)
 							if strings.TrimSpace(e.Label) != "" {
@@ -1078,7 +1079,7 @@ func (p *NativePage) buildDeclarativeBlock(c *ui.Context, s *workspaceDeclarativ
 		})
 
 	default: // "markdown", "section", or unknown textual block
-		ui.Column(c.Key("blk-md:" + key)).FillWidth().Padding(theme.Space2, theme.Space3).
+		ui.Column(c.Key("blk-md:"+key)).FillWidth().Padding(theme.Space2, theme.Space3).
 			Radius(theme.RadiusCtrl).Background(theme.UI(pl.Subtle)).Gap(theme.Space1).Children(func() {
 			if strings.TrimSpace(blk.Title) != "" {
 				ui.Text(c, blk.Title).FontSize(workspaceFontBody).FontWeight(theme.FontWeightStrong).TextColor(t.Text)

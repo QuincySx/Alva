@@ -15,20 +15,21 @@ import (
 
 	"github.com/QuincySx/Alva/apps/ailoom"
 	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/apps/hub/desktop/internal/panels"
 	"github.com/QuincySx/Alva/apps/hub/product"
 	"github.com/egoist/mygo/ui"
 )
 
 type mockRightPanelHost struct {
-	ctx        context.Context
-	root       string
-	sessionID  string
-	branchID   string
-	loaded     bool
-	dark       bool
-	busy       bool
-	canSubmit  bool
-	unavail    map[string]bool
+	ctx       context.Context
+	root      string
+	sessionID string
+	branchID  string
+	loaded    bool
+	dark      bool
+	busy      bool
+	canSubmit bool
+	unavail   map[string]bool
 
 	mu        sync.Mutex
 	drafts    []string
@@ -55,7 +56,7 @@ func (m *mockRightPanelHost) Dispatch(fn func()) {
 		m.dispatchC <- fn
 	}
 }
-func (m *mockRightPanelHost) Invalidate()        {}
+func (m *mockRightPanelHost) Invalidate()           {}
 func (m *mockRightPanelHost) WorkspaceRoot() string { return m.root }
 func (m *mockRightPanelHost) StageDraft(text string) bool {
 	if text == "" {
@@ -164,14 +165,14 @@ func TestRightPanelHostPureMockStageDraftAndAutoOpen(t *testing.T) {
 	}
 
 	// Verify auto-open tracker calls host.OpenTab cleanly without NativePage.
-	tracker := &workspacePluginAutoOpenTracker{kind: workspaceAiloomViewKind, title: workspaceAiloomPanelName}
+	tracker := panels.NewTracker(workspaceAiloomViewKind, workspaceAiloomPanelName)
 	digest := "v1"
 	scan := func(_ context.Context, _ string) (string, error) { return digest, nil }
-	tracker.observe(host, scan, nil)
+	tracker.Observe(host, scan, nil)
 	host.drainDispatch(t, 80*time.Millisecond)
 	digest = "v2"
-	tracker.lastPoll = time.Time{}
-	tracker.observe(host, scan, nil)
+	tracker.Invalidate()
+	tracker.Observe(host, scan, nil)
 	host.drainDispatch(t, 80*time.Millisecond)
 	host.mu.Lock()
 	opened := slices.Clone(host.opened)
@@ -217,9 +218,9 @@ func TestRightPanelHostMinimalModeOmitsBuiltinFeaturePanels(t *testing.T) {
 func TestRightPanelHostFeatureFilesDoNotReferenceNativePage(t *testing.T) {
 	fset := token.NewFileSet()
 	for _, name := range []string{
-		"workspace_ailoom_panel_desktop.go",
+		"internal/panels/knowledge/panel_desktop.go",
 		"workspace_smallpen_panel_desktop.go",
-		"workspace_artideck_panel_desktop.go",
+		"internal/panels/artifacts/panel_desktop.go",
 	} {
 		file, err := parser.ParseFile(fset, name, nil, 0)
 		if err != nil {

@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/apps/hub/desktop/internal/panels"
 	"github.com/QuincySx/Alva/apps/smallpen"
 	"github.com/QuincySx/Alva/apps/ui/kit"
 	kiticon "github.com/QuincySx/Alva/apps/ui/kit/icon"
@@ -23,7 +24,7 @@ const (
 )
 
 type workspaceSmallPenPanelState struct {
-	tracker workspacePluginAutoOpenTracker
+	tracker panels.Tracker
 
 	root    string
 	loaded  bool
@@ -118,10 +119,7 @@ func BindWorkspaceSmallPenPanel(host RightPanelHost) RightPanelPlugin {
 
 func (p workspaceSmallPenPanel) bindWorkspaceSmallPenPanel() workspacePanel {
 	state := &workspaceSmallPenPanelState{
-		tracker: workspacePluginAutoOpenTracker{
-			kind:  workspaceSmallPenViewKind,
-			title: workspaceSmallPenPanelName,
-		},
+		tracker:     panels.NewTracker(workspaceSmallPenViewKind, workspaceSmallPenPanelName),
 		htmlPreview: p.host.NewHTMLPreview(nil),
 	}
 	return workspacePanel{
@@ -152,7 +150,7 @@ func (p workspaceSmallPenPanel) bindWorkspaceSmallPenPanel() workspacePanel {
 			},
 		},
 		observe: func() {
-			state.tracker.observe(p.host, func(_ context.Context, root string) (string, error) {
+			state.tracker.Observe(p.host, func(_ context.Context, root string) (string, error) {
 				return smallpen.Digest(root)
 			}, func(string) {
 				if root := p.host.WorkspaceRoot(); root != "" && state.root == root {
@@ -161,19 +159,19 @@ func (p workspaceSmallPenPanel) bindWorkspaceSmallPenPanel() workspacePanel {
 			})
 		},
 		stop: func() {
-			state.tracker.stop()
+			state.tracker.Stop()
 			state.cancelOps()
 			if state.htmlPreview != nil {
 				state.htmlPreview.stop()
 			}
 		},
 		reset: func(bool) {
-			state.tracker.reset("")
+			state.tracker.Reset("")
 			state.resetWorkspace("")
 		},
 		forget: func(kind string) {
 			if kind == "" || kind == workspaceSmallPenViewKind {
-				state.tracker.forget()
+				state.tracker.Forget()
 			}
 		},
 	}
@@ -219,7 +217,7 @@ func (p workspaceSmallPenPanel) smallpenRefresh(s *workspaceSmallPenPanelState, 
 			}
 			s.packages = pkgs
 			if digest != "" {
-				s.tracker.markSeen(digest)
+				s.tracker.MarkSeen(digest)
 			}
 			if len(pkgs) == 0 {
 				s.selectedPkg = ""
@@ -334,7 +332,7 @@ func (p workspaceSmallPenPanel) smallpenInitStarter(s *workspaceSmallPenPanelSta
 				return
 			}
 			if digest != "" {
-				s.tracker.markSeen(digest)
+				s.tracker.MarkSeen(digest)
 			}
 			s.selectedPkg = summary.RelPath
 			p.smallpenRefresh(s, root)
@@ -401,7 +399,7 @@ func (p workspaceSmallPenPanel) smallpenAddReview(s *workspaceSmallPenPanelState
 				return
 			}
 			if digest != "" {
-				s.tracker.markSeen(digest)
+				s.tracker.MarkSeen(digest)
 			}
 			s.reviewDraft = ""
 			p.smallpenLoadDetail(s, root, pkgRel)
@@ -456,7 +454,7 @@ func (p workspaceSmallPenPanel) smallpenToggleResolve(s *workspaceSmallPenPanelS
 				return
 			}
 			if digest != "" {
-				s.tracker.markSeen(digest)
+				s.tracker.MarkSeen(digest)
 			}
 			p.smallpenLoadDetail(s, root, pkgRel)
 		})
@@ -486,7 +484,7 @@ func (p workspaceSmallPenPanel) smallpenDeleteReview(s *workspaceSmallPenPanelSt
 				return
 			}
 			if digest != "" {
-				s.tracker.markSeen(digest)
+				s.tracker.MarkSeen(digest)
 			}
 			p.smallpenLoadDetail(s, root, pkgRel)
 		})
@@ -598,7 +596,7 @@ func (p workspaceSmallPenPanel) buildWorkspaceSmallPenPanel(c *ui.Context, s *wo
 							if label == "" {
 								label = pkg.Name
 							}
-							btn := ui.ButtonBase(c.Key("pkg:" + pkg.RelPath)).Label(label).Padding(3, 8).Radius(theme.RadiusSmall).Background(bg).Shrink(0)
+							btn := ui.ButtonBase(c.Key("pkg:"+pkg.RelPath)).Label(label).Padding(3, 8).Radius(theme.RadiusSmall).Background(bg).Shrink(0)
 							btn.OnClick(func() {
 								if pkg.RelPath != s.selectedPkg {
 									s.selectedPage = ""
@@ -760,7 +758,7 @@ func (p workspaceSmallPenPanel) buildWorkspaceSmallPenPagesTab(c *ui.Context, s 
 					if active {
 						bg = theme.UI(pl.Subtle)
 					}
-					row := ui.ButtonBase(c.Key("page:" + pg.RelPath)).Label(pg.Name).FillWidth().Padding(5, 8).Radius(theme.RadiusSmall).
+					row := ui.ButtonBase(c.Key("page:"+pg.RelPath)).Label(pg.Name).FillWidth().Padding(5, 8).Radius(theme.RadiusSmall).
 						Background(bg).AlignItems(ui.Center).Gap(theme.Space2).Justify(ui.Start)
 					row.OnClick(func() {
 						s.selectedPage = pg.RelPath
@@ -838,7 +836,7 @@ func (p workspaceSmallPenPanel) buildWorkspaceSmallPenPagesTab(c *ui.Context, s 
 						ui.Row(c.Key("smallpen-page-uses-row")).FillWidth().Gap(theme.Space1).Wrap().Children(func() {
 							for _, compName := range pg.Uses {
 								compName := compName
-								btn := ui.ButtonBase(c.Key("jump-comp:" + compName)).Label("组件 " + compName).Padding(2, 7).Radius(theme.RadiusSmall).
+								btn := ui.ButtonBase(c.Key("jump-comp:"+compName)).Label("组件 "+compName).Padding(2, 7).Radius(theme.RadiusSmall).
 									Background(theme.UI(pl.Subtle)).Shrink(0)
 								btn.OnClick(func() {
 									s.selectedComp = compName
@@ -938,7 +936,7 @@ func (p workspaceSmallPenPanel) buildWorkspaceSmallPenComponentsTab(c *ui.Contex
 					if active {
 						bg = theme.UI(pl.Subtle)
 					}
-					row := ui.ButtonBase(c.Key("comp:" + comp.Name)).Label(comp.Name).FillWidth().Padding(5, 8).Radius(theme.RadiusSmall).
+					row := ui.ButtonBase(c.Key("comp:"+comp.Name)).Label(comp.Name).FillWidth().Padding(5, 8).Radius(theme.RadiusSmall).
 						Background(bg).AlignItems(ui.Center).Gap(theme.Space2).Justify(ui.Start)
 					row.OnClick(func() {
 						s.selectedComp = comp.Name
@@ -1013,7 +1011,7 @@ func (p workspaceSmallPenPanel) buildWorkspaceSmallPenComponentsTab(c *ui.Contex
 						ui.Row(c.Key("smallpen-comp-uses-row")).FillWidth().Gap(theme.Space1).Wrap().Children(func() {
 							for _, u := range comp.Uses {
 								u := u
-								btn := ui.ButtonBase(c.Key("cuse:" + u)).Label("组件 " + u).Padding(2, 7).Radius(theme.RadiusSmall).
+								btn := ui.ButtonBase(c.Key("cuse:"+u)).Label("组件 "+u).Padding(2, 7).Radius(theme.RadiusSmall).
 									Background(theme.UI(pl.Subtle)).Shrink(0)
 								btn.OnClick(func() { s.selectedComp = u })
 								btn.Children(func() {
@@ -1100,7 +1098,7 @@ func (p workspaceSmallPenPanel) buildWorkspaceSmallPenTokensTab(c *ui.Context, s
 func buildSmallPenTokenRow(c *ui.Context, prefix string, tok smallpen.Token, t *ui.Theme, pl theme.Palette) {
 	ui.Row(c.Key(prefix+":"+tok.Name)).FillWidth().Padding(5, 6).Radius(theme.RadiusSmall).Gap(theme.Space2).AlignItems(ui.Center).Children(func() {
 		if r, g, b, a, ok := smallpen.ParseHexColor(tok.Value); ok {
-			ui.Box(c.Key("swatch:" + prefix + ":" + tok.Name)).Size(18, 18).Radius(4).Shrink(0).
+			ui.Box(c.Key("swatch:"+prefix+":"+tok.Name)).Size(18, 18).Radius(4).Shrink(0).
 				Background(theme.UI(theme.Color{R: r, G: g, B: b, A: a})).Border(1, t.Border)
 		} else {
 			workspacePluginChip(c, "cat:"+prefix+":"+tok.Name, tok.Category, theme.UI(pl.Subtle), theme.UI(pl.Secondary))
@@ -1152,7 +1150,7 @@ func (p workspaceSmallPenPanel) buildWorkspaceSmallPenReviewsTab(c *ui.Context, 
 				note := note
 				ui.Column(c.Key("rev:"+note.ID)).FillWidth().Padding(theme.Space2, theme.Space3).Radius(theme.RadiusSmall).
 					Background(theme.UI(pl.Subtle)).Gap(theme.Space1).Children(func() {
-					ui.Row(c.Key("rev-head:"+note.ID)).FillWidth().Gap(theme.Space1).AlignItems(ui.Center).Children(func() {
+					ui.Row(c.Key("rev-head:" + note.ID)).FillWidth().Gap(theme.Space1).AlignItems(ui.Center).Children(func() {
 						if note.Resolved {
 							workspacePluginChip(c, "st:"+note.ID, "已解决", theme.UI(pl.SuccessBg), theme.UI(pl.Success))
 						} else {
@@ -1163,7 +1161,7 @@ func (p workspaceSmallPenPanel) buildWorkspaceSmallPenReviewsTab(c *ui.Context, 
 							SingleLine().Grow(1).MinWidth(0)
 					})
 					ui.Text(c, note.Body).FontSize(workspaceFontBody).LineHeight(1.45).TextColor(t.Text).FillWidth()
-					ui.Row(c.Key("rev-actions:"+note.ID)).FillWidth().Gap(theme.Space2).AlignItems(ui.Center).Justify(ui.End).Children(func() {
+					ui.Row(c.Key("rev-actions:" + note.ID)).FillWidth().Gap(theme.Space2).AlignItems(ui.Center).Justify(ui.End).Children(func() {
 						toggleLabel := "解决"
 						if note.Resolved {
 							toggleLabel = "重开"

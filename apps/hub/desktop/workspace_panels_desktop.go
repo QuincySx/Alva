@@ -10,6 +10,7 @@ import (
 
 	"github.com/QuincySx/Alva/apps/artideck"
 	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/apps/hub/desktop/internal/panels"
 	"github.com/QuincySx/Alva/apps/hub/product"
 	kiticon "github.com/QuincySx/Alva/apps/ui/kit/icon"
 	"github.com/egoist/mygo/ui"
@@ -182,33 +183,10 @@ func (p *NativePage) resetWorkspacePanels(sessionChanged bool) {
 	}
 }
 
-type RightPanelEntry struct {
-	Kind, Title string
-	Icon        kiticon.Name
-	Available   func() bool
-}
-type RightPanelTabAppearance struct {
-	Label, Icon string
-	KitIcon     kiticon.Name
-	Suffix      func(*ui.Context)
-}
-type RightPanelView struct {
-	Kind, Icon string
-	Reader     bool
-	Load, Tick func(*hub.WorkspaceTab)
-	Build      func(*ui.Context, *hub.WorkspaceTab)
-	Describe   func(*hub.WorkspaceTab) RightPanelTabAppearance
-	Match      func(hub.WorkspaceTab, hub.WorkspaceTab) bool
-	Reopen     func(*hub.WorkspaceTab, hub.WorkspaceTab) bool
-}
-type RightPanelPlugin struct {
-	ID, Name      string
-	Entries       []RightPanelEntry
-	Views         []RightPanelView
-	Observe, Stop func()
-	Reset         func(bool)
-	Forget        func(string)
-}
+type RightPanelEntry = panels.Entry
+type RightPanelTabAppearance = panels.TabAppearance
+type RightPanelView = panels.View
+type RightPanelPlugin = panels.Plugin
 
 func (p *NativePage) RegisterRightPanelPlugin(v RightPanelPlugin) error {
 	if !hub.ValidUIPluginID(v.ID) || !strings.HasPrefix(v.ID, "right.") || v.Name == "" || len(v.Views) == 0 {
@@ -418,7 +396,7 @@ func (p *NativePage) syncInstalledPlugins(installed []hub.InstalledPlugin) {
 					if err != nil {
 						return "", err
 					}
-					return artideckRouteStatusLabel(res.Routed), nil
+					return panels.RouteStatusLabel(res.Routed), nil
 				default:
 					return "", fmt.Errorf("不支持的操作类型：%s", ev.ActionKind)
 				}
