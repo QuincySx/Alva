@@ -464,7 +464,7 @@ func (s *Store) EnqueueWorker(ctx context.Context, lead, team, id, scope string,
 	defer func() {
 		providerResult1 = normalizeStoreError(providerResult1)
 	}()
-	return s.enqueueWorker(ctx, lead, team, id, "", scope, claims, nil, "", "")
+	return s.enqueueWorker(ctx, lead, team, id, "", scope, claims, nil, nil, "", "")
 }
 
 // EnqueueWorkerPinned atomically inserts a queued Worker task together with its
@@ -476,7 +476,20 @@ func (s *Store) EnqueueWorkerPinned(ctx context.Context, lead, team, id, scope s
 	if len(routeKey) > 2048 || len(authFingerprint) > 256 || !utf8.ValidString(routeKey) || !utf8.ValidString(authFingerprint) {
 		return hub.WorkerTask{}, errors.New("worker task auth pin exceeds bounds")
 	}
-	return s.enqueueWorker(ctx, lead, team, id, "", scope, claims, nil, routeKey, authFingerprint)
+	return s.enqueueWorker(ctx, lead, team, id, "", scope, claims, nil, nil, routeKey, authFingerprint)
+}
+
+// EnqueueWorkerWithDeps enqueues a Worker task with explicit upstream task ID
+// dependencies (DAG) and optional auth pin atomically in one transaction.
+func (s *Store) EnqueueWorkerWithDeps(ctx context.Context, lead, team, id, scope string, claims []hub.ResourceClaim, dependsOn []string, routeKey, authFingerprint string) (task hub.WorkerTask, err error) {
+	defer func() { err = normalizeStoreError(err) }()
+	if err = hub.ValidateTaskDependencies(dependsOn); err != nil {
+		return task, err
+	}
+	if len(routeKey) > 2048 || len(authFingerprint) > 256 || !utf8.ValidString(routeKey) || !utf8.ValidString(authFingerprint) {
+		return task, errors.New("worker task auth pin exceeds bounds")
+	}
+	return s.enqueueWorker(ctx, lead, team, id, "", scope, claims, nil, dependsOn, routeKey, authFingerprint)
 }
 func (s *Store) EnqueueWorkerOnBranch(ctx context.Context, lead, team, id, branch, scope string, claims []hub.ResourceClaim) (providerResult0 hub.WorkerTask, providerResult1 error) {
 	defer func() {
@@ -485,7 +498,7 @@ func (s *Store) EnqueueWorkerOnBranch(ctx context.Context, lead, team, id, branc
 	if branch == "" {
 		return hub.WorkerTask{}, errors.New("exact saved Worker draft branch required")
 	}
-	return s.enqueueWorker(ctx, lead, team, id, branch, scope, claims, nil, "", "")
+	return s.enqueueWorker(ctx, lead, team, id, branch, scope, claims, nil, nil, "", "")
 }
 func (s *Store) EnqueueComposerWorkerOnBranch(ctx context.Context, lead, team, id, branch string, input hub.ComposerTurnInput, claims []hub.ResourceClaim) (task hub.WorkerTask, err error) {
 	defer func() { err = normalizeStoreError(err) }()
@@ -494,7 +507,7 @@ func (s *Store) EnqueueComposerWorkerOnBranch(ctx context.Context, lead, team, i
 	}
 	input.Files = engine.CloneInputFiles(input.Files)
 	input.Skills = engine.CloneInputSkills(input.Skills)
-	return s.enqueueWorker(ctx, lead, team, id, branch, input.UserText, claims, &input, "", "")
+	return s.enqueueWorker(ctx, lead, team, id, branch, input.UserText, claims, &input, nil, "", "")
 }
 
 func validateWorkerComposerInput(ctx context.Context, tx *sql.Tx, session string, input hub.ComposerTurnInput) error {
@@ -546,12 +559,15 @@ func validateWorkerComposerInput(ctx context.Context, tx *sql.Tx, session string
 	return nil
 }
 
-func (s *Store) enqueueWorker(ctx context.Context, lead, team, id, requiredBranch, scope string, claims []hub.ResourceClaim, composer *hub.ComposerTurnInput, expectedRouteKey, expectedAuthFP string) (hub.WorkerTask, error) {
+func (s *Store) enqueueWorker(ctx context.Context, lead, team, id, requiredBranch, scope string, claims []hub.ResourceClaim, composer *hub.ComposerTurnInput, dependsOn []string, expectedRouteKey, expectedAuthFP string) (hub.WorkerTask, error) {
 	var task hub.WorkerTask
 	if len(claims) == 0 {
 		claims = []hub.ResourceClaim{{Path: ".", Write: true}}
 	}
 	if err := hub.ValidateTask(scope, claims); err != nil {
+		return task, err
+	}
+	if err := hub.ValidateTaskDependencies(dependsOn); err != nil {
 		return task, err
 	}
 	err := s.transaction(ctx, func(tx *sql.Tx) error {
@@ -593,11 +609,20 @@ func (s *Store) enqueueWorker(ctx context.Context, lead, team, id, requiredBranc
 		if local >= 32 || global >= 256 {
 			return errors.New("queued task budget reached: 32 per Worker, 256 globally")
 		}
+		for _, depID := range dependsOn {
+			var depCount int
+			if err = tx.QueryRowContext(ctx, `SELECT count(*) FROM hub_worker_tasks WHERE team=? AND id=?`, team, depID).Scan(&depCount); err != nil {
+				return err
+			}
+			if depCount == 0 {
+				return errors.New("dependency task does not exist in this team: " + depID)
+			}
+		}
 		tid, err := hub.NewID("task-")
 		if err != nil {
 			return err
 		}
-		task = hub.WorkerTask{ID: tid, TeamID: team, WorkerID: id, Scope: scope, Claims: append([]hub.ResourceClaim(nil), claims...), Status: hub.TaskQueued, CreatedAt: now(), RequiredBranchID: requiredBranch, ComposerInput: composer}
+		task = hub.WorkerTask{ID: tid, TeamID: team, WorkerID: id, Scope: scope, Claims: append([]hub.ResourceClaim(nil), claims...), Status: hub.TaskQueued, CreatedAt: now(), RequiredBranchID: requiredBranch, ComposerInput: composer, DependsOn: append([]string(nil), dependsOn...)}
 		data, err := body(task)
 		if err != nil {
 			return err
@@ -811,6 +836,27 @@ func (s *Store) claimWorkerTask(ctx context.Context, lead, team, worker, expecte
 		}
 		if task.RequiredBranchID != "" && task.RequiredBranchID != current.ActiveBranchID {
 			return errors.New("queued Worker draft belongs to a parked branch; return to its saved branch or explicitly cancel/requeue the task, no attachment replay on another route")
+		}
+		// Enforce task DAG dependencies before acquiring resource claims.
+		for _, depID := range task.DependsOn {
+			var depStatus string
+			depErr := tx.QueryRowContext(ctx, `SELECT status FROM hub_worker_tasks WHERE team=? AND id=?`, team, depID).Scan(&depStatus)
+			if depErr != nil {
+				result.BlockedBy = append(result.BlockedBy, "missing:"+depID)
+				continue
+			}
+			if engine.Outcome(depStatus) != engine.Succeeded {
+				switch engine.Outcome(depStatus) {
+				case engine.Failed, engine.Cancelled, engine.Interrupted:
+					result.BlockedBy = append(result.BlockedBy, "failed:"+depID)
+				default:
+					result.BlockedBy = append(result.BlockedBy, depID)
+				}
+			}
+		}
+		if len(result.BlockedBy) > 0 {
+			s.noteWorkerBlocked(worker, task.ID, time.Now())
+			return nil
 		}
 		// Running and waiting tasks always hold their path claims. An older
 		// queued head reserves path claims only while its Worker is resumed and

@@ -257,6 +257,17 @@ func (t *TeamCoordinator) Resume(ctx context.Context, lead, team, worker string)
 			if t.onWorkerExit != nil {
 				t.onWorkerExit(lead, team, worker, runErr)
 			}
+			// Kick peer worker pumps in case a downstream task depended on this task.
+			t.mu.Lock()
+			for peerID, peerPump := range t.pumps {
+				if peerID != worker {
+					select {
+					case peerPump.kick <- struct{}{}:
+					default:
+					}
+				}
+			}
+			t.mu.Unlock()
 			if runErr != nil {
 				t.mu.Lock()
 				if len(t.problems) < 64 {
@@ -556,6 +567,26 @@ func (s *HubService) validateApprovedWorkerWorkspace(ctx context.Context, lead, 
 		}
 	}
 	return "", errors.New("worker workspace must be the Lead workspace, a registered repository/worktree, or an explicitly approved workspace")
+}
+
+// EnqueueWorkerWithDepsAuthPin enqueues a dependency-aware Worker task (DAG)
+// with the same route/auth pin invariant as EnqueueWorkerWithAuthPin.
+func (s *HubService) EnqueueWorkerWithDepsAuthPin(ctx context.Context, lead, team, worker, scope string, claims []hub.ResourceClaim, dependsOn []string) (hub.WorkerTask, error) {
+	if len(dependsOn) == 0 {
+		return s.EnqueueWorkerWithAuthPin(ctx, lead, team, worker, scope, claims)
+	}
+	if s.Teams == nil {
+		return hub.WorkerTask{}, errors.New("durable Team service unavailable")
+	}
+	dagStore, ok := s.Teams.Store.(hub.TeamDAGStore)
+	if !ok {
+		return hub.WorkerTask{}, errors.New("team store does not support task dependencies")
+	}
+	routeKey, authFP, err := s.workerCurrentAuthPin(ctx, lead, team, worker)
+	if err != nil {
+		return hub.WorkerTask{}, err
+	}
+	return dagStore.EnqueueWorkerWithDeps(ctx, lead, team, worker, scope, claims, dependsOn, routeKey, authFP)
 }
 
 // EnqueueWorkerWithAuthPin enqueues a Worker task and pins the Worker's active

@@ -44,25 +44,30 @@ func (*TeamTool) Description() string {
 	return "Manage visible independent product Workers (not native subagents). digest returns all workers (up to 16) with latest task/pump status in one <8KiB response; wait blocks up to 20s (after_seq, timeout_ms) until digest advances. list pages the Team roster; routes pages exact configured route identities with absolute target_index for add. create/add/enqueue/edit/cancel/resume/stop/lifecycle require approval. Enqueue persists only; Resume explicitly starts FIFO. No startup replay, automatic bypass, hidden credentials, implicit changed-file/test evidence or parent native-log grants."
 }
 func (*TeamTool) ParametersSchema() json.RawMessage {
-	return json.RawMessage(`{"type":"object","properties":{"action":{"enum":["list","digest","wait","routes","create","add","tasks","read","enqueue","edit","cancel","resume","stop","active","hibernated","archived","end"]},"team_id":{"type":"string","maxLength":128},"worker_id":{"type":"string","maxLength":128},"name":{"type":"string","maxLength":80},"target_index":{"type":"integer","minimum":0,"maximum":16387},"workspace":{"type":"string","maxLength":4096},"companion_id":{"type":"string","maxLength":128},"task_id":{"type":"string","maxLength":128},"scope":{"type":"string","maxLength":16384},"claims":{"type":"array","maxItems":16,"items":{"type":"object","properties":{"path":{"type":"string","maxLength":1024},"write":{"type":"boolean"}},"required":["path","write"],"additionalProperties":false}},"after":{"type":"integer","minimum":0},"after_seq":{"type":"integer","minimum":0},"timeout_ms":{"type":"integer","minimum":0,"maximum":20000},"sequence":{"type":"integer","minimum":1},"offset":{"type":"integer","minimum":0}},"required":["action"],"additionalProperties":false}`)
+	return json.RawMessage(`{"type":"object","properties":{"action":{"enum":["list","digest","wait","routes","create","add","tasks","read","enqueue","edit","cancel","resume","stop","active","hibernated","archived","end","send_message","messages"]},"team_id":{"type":"string","maxLength":128},"worker_id":{"type":"string","maxLength":128},"from_worker_id":{"type":"string","maxLength":128},"to_worker_id":{"type":"string","maxLength":128},"name":{"type":"string","maxLength":80},"target_index":{"type":"integer","minimum":0,"maximum":16387},"workspace":{"type":"string","maxLength":4096},"companion_id":{"type":"string","maxLength":128},"task_id":{"type":"string","maxLength":128},"scope":{"type":"string","maxLength":16384},"claims":{"type":"array","maxItems":16,"items":{"type":"object","properties":{"path":{"type":"string","maxLength":1024},"write":{"type":"boolean"}},"required":["path","write"],"additionalProperties":false}},"depends_on":{"type":"array","maxItems":16,"items":{"type":"string","maxLength":128}},"topic":{"type":"string","maxLength":120},"body":{"type":"string","maxLength":4096},"after":{"type":"integer","minimum":0},"after_seq":{"type":"integer","minimum":0},"timeout_ms":{"type":"integer","minimum":0,"maximum":20000},"sequence":{"type":"integer","minimum":1},"offset":{"type":"integer","minimum":0}},"required":["action"],"additionalProperties":false}`)
 }
 
 type teamArgs struct {
-	Action      string              `json:"action"`
-	TeamID      string              `json:"team_id"`
-	WorkerID    string              `json:"worker_id"`
-	Name        string              `json:"name"`
-	TargetIndex int                 `json:"target_index"`
-	Workspace   string              `json:"workspace"`
-	CompanionID string              `json:"companion_id"`
-	TaskID      string              `json:"task_id"`
-	Scope       string              `json:"scope"`
-	Claims      []hub.ResourceClaim `json:"claims"`
-	After       uint64              `json:"after"`
-	AfterSeq    uint64              `json:"after_seq"`
-	TimeoutMS   *int                `json:"timeout_ms"`
-	Sequence    uint64              `json:"sequence"`
-	Offset      int                 `json:"offset"`
+	Action       string              `json:"action"`
+	TeamID       string              `json:"team_id"`
+	WorkerID     string              `json:"worker_id"`
+	FromWorkerID string              `json:"from_worker_id"`
+	ToWorkerID   string              `json:"to_worker_id"`
+	Name         string              `json:"name"`
+	TargetIndex  int                 `json:"target_index"`
+	Workspace    string              `json:"workspace"`
+	CompanionID  string              `json:"companion_id"`
+	TaskID       string              `json:"task_id"`
+	Scope        string              `json:"scope"`
+	Claims       []hub.ResourceClaim `json:"claims"`
+	DependsOn    []string            `json:"depends_on"`
+	Topic        string              `json:"topic"`
+	Body         string              `json:"body"`
+	After        uint64              `json:"after"`
+	AfterSeq     uint64              `json:"after_seq"`
+	TimeoutMS    *int                `json:"timeout_ms"`
+	Sequence     uint64              `json:"sequence"`
+	Offset       int                 `json:"offset"`
 }
 
 func teamReadOnly(call wire.ToolCall) bool {
@@ -70,7 +75,7 @@ func teamReadOnly(call wire.ToolCall) bool {
 	if json.Unmarshal(call.Arguments, &a) != nil {
 		return false
 	}
-	return a.Action == "list" || a.Action == "digest" || a.Action == "wait" || a.Action == "routes" || a.Action == "tasks" || a.Action == "read"
+	return a.Action == "list" || a.Action == "digest" || a.Action == "wait" || a.Action == "routes" || a.Action == "tasks" || a.Action == "read" || a.Action == "messages"
 }
 
 // Only exact account/billing identity fields belong in this small index. Other
@@ -284,9 +289,29 @@ func (t *TeamTool) Execute(ctx context.Context, e abi.ToolExecutionContext, call
 			Processing string `json:"processing"`
 		}{string(data[a.Offset:end]), end, len(data), "Selected committed product task byte range only; terminal outcome is actual, absent changed-file/verification claims are not success evidence."}
 	case "enqueue":
-		task, e := t.Service.EnqueueWorkerWithAuthPin(ctx, t.ProductID, a.TeamID, a.WorkerID, a.Scope, a.Claims)
+		task, e := t.Service.EnqueueWorkerWithDepsAuthPin(ctx, t.ProductID, a.TeamID, a.WorkerID, a.Scope, a.Claims, a.DependsOn)
 		err = e
-		payload = map[string]any{"task_id": task.ID, "sequence": task.Sequence, "status": task.Status, "processing": "Queued only; call resume explicitly after consent. Do not resend on observation failure."}
+		payload = map[string]any{"task_id": task.ID, "sequence": task.Sequence, "status": task.Status, "depends_on": task.DependsOn, "processing": "Queued only; call resume explicitly after consent. Do not resend on observation failure."}
+	case "send_message":
+		mb, ok := store.(hub.TeamMailboxStore)
+		if !ok {
+			return wire.ToolResult{}, errors.New("team peer mailbox unavailable")
+		}
+		from := a.FromWorkerID
+		if from == "" {
+			from = a.WorkerID
+		}
+		msg, e := mb.PostTeamMessage(ctx, t.ProductID, a.TeamID, from, a.ToWorkerID, a.Topic, a.Body)
+		err = e
+		payload = msg
+	case "messages":
+		mb, ok := store.(hub.TeamMailboxStore)
+		if !ok {
+			return wire.ToolResult{}, errors.New("team peer mailbox unavailable")
+		}
+		msgs, e := mb.TeamMessages(ctx, t.ProductID, a.TeamID, a.ToWorkerID, a.After, 32)
+		err = e
+		payload = map[string]any{"messages": msgs}
 	case "edit":
 		err = store.EditQueuedTask(ctx, t.ProductID, a.TeamID, a.WorkerID, a.TaskID, a.Scope, a.Claims)
 	case "cancel":

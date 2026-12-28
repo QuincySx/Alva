@@ -94,6 +94,52 @@ type WorkerTask struct {
 	EndedAt          int64              `json:"ended_at"`
 	RequiredBranchID string             `json:"required_branch_id,omitempty"`
 	ComposerInput    *ComposerTurnInput `json:"composer_input,omitempty"`
+	DependsOn        []string           `json:"depends_on,omitempty"`
+}
+
+const (
+	MaxTaskDependencies     = 16
+	MaxTeamMessageBodyBytes = 4 << 10
+	MaxTeamMessagesPerTeam  = 256
+)
+
+func ValidateTaskDependencies(deps []string) error {
+	if len(deps) > MaxTaskDependencies {
+		return errors.New("task supports at most 16 dependencies")
+	}
+	seen := make(map[string]bool, len(deps))
+	for _, id := range deps {
+		if strings.TrimSpace(id) == "" || len(id) > 128 || !utf8.ValidString(id) || strings.ContainsRune(id, 0) || seen[id] {
+			return errors.New("task dependency IDs must be unique bounded non-empty strings")
+		}
+		seen[id] = true
+	}
+	return nil
+}
+
+// TeamMessage is one bounded peer-to-peer or team-broadcast mailbox message
+// exchanged between workers in the same active Team.
+type TeamMessage struct {
+	ID           string `json:"id"`
+	Sequence     uint64 `json:"sequence"`
+	TeamID       string `json:"team_id"`
+	FromWorkerID string `json:"from_worker_id"`
+	ToWorkerID   string `json:"to_worker_id,omitempty"`
+	Topic        string `json:"topic,omitempty"`
+	Body         string `json:"body"`
+	CreatedAt    int64  `json:"created_at"`
+}
+
+// TeamDAGStore extends TeamStore with dependency-aware task enqueueing.
+type TeamDAGStore interface {
+	EnqueueWorkerWithDeps(ctx context.Context, lead, team, worker, scope string, claims []ResourceClaim, dependsOn []string, routeKey, authFingerprint string) (WorkerTask, error)
+}
+
+// TeamMailboxStore provides a bounded peer-to-peer / broadcast mailbox scoped
+// to a single Team (Claude Code Agent Teams / Mesh style).
+type TeamMailboxStore interface {
+	PostTeamMessage(ctx context.Context, lead, team, fromWorker, toWorker, topic, body string) (TeamMessage, error)
+	TeamMessages(ctx context.Context, lead, team, toWorker string, afterSeq uint64, limit int) ([]TeamMessage, error)
 }
 
 // Drafts with native attachment references pin their exact saved branch at
