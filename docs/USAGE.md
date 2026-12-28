@@ -233,7 +233,18 @@ MyGo v0.9.1 的 [`ui.NewTester`](https://mygo.egoist.dev/docs/ui/testing) 在内
 
 ```sh
 tools/qa/check.sh ui
-tools/qa/check.sh test ./apps/hub/desktop
+tools/qa/check.sh test ./apps/hub/desktop/...
+```
+
+桌面端按功能包做局部回归。图表、表格和 Mermaid 渲染分别在 `internal/blocks/{charts,tables,diagrams}`，知识库、协作工件和声明式面板分别在 `internal/panels/{knowledge,artifacts,declarative}`，模型分组与悬停切换在 `internal/modelmenu`。这些包的测试可以独立编译。修改工作台装配、插件注册、跨面板交互或共享样式后，再运行上面的整套桌面回归，覆盖宿主和所有子包。
+
+```sh
+# 只检查图表
+tools/qa/check.sh test ./apps/hub/desktop/internal/blocks/charts
+# 检查所有面板的内部逻辑
+tools/qa/check.sh test ./apps/hub/desktop/internal/panels/...
+# 只检查模型目录分组，无需桌面构建标签
+go test -mod=readonly ./apps/hub/desktop/internal/modelmenu
 ```
 
 需要检查安装后的真实窗口时，`desktop e2e` 构建才导入 MyGo 官方 `plugins/automation`；额外显式设置 `MYGO_AUTOMATION` 为私有目录内的 Unix socket 路径，未设置则不监听。插件使用官方 JSONL 的 windows/tree/act/input/menu/capture/idle，可检查实际元素树与画面；它仍连接真实运行窗口，不能算无窗口验收。普通 `desktop` 发布构建不包含插件。此类专项探针使用本轮自建的临时程序和独立测试数据，结束后回收。日常实机交付使用固定的 Alva Debug。框架 Inspector 的窗口树/盒模型/性能面板见[官方说明](https://mygo.egoist.dev/docs/ui/inspector)，与无窗口测试及产品 Inspector 各有不同职责。
