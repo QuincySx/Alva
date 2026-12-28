@@ -1,6 +1,8 @@
 # Hub 第二阶段实施计划 · 可选模块与后台工作
 
-2026-12-28 · 交接稿 · 整理后代码基线 `4b48a85b`。本计划列出待做工作。产品方向见[宿主与扩展边界](hub-host.md)，现行约束见[仓库架构](../../../ARCHITECTURE.md)和 [ADR 0015](../../../adr/0015-plugin-lifecycle-and-html-preview.md)。
+2026-12-28 · **已完成交付（提交 `448f9e12`..`2761edf9`，基于 `4318341a`）**。产品方向见[宿主与扩展边界](hub-host.md)，现行约束见[仓库架构](../../../ARCHITECTURE.md)和 [ADR 0015](../../../adr/0015-plugin-lifecycle-and-html-preview.md)。
+
+> **第二阶段收口状态**：任务 0–6 已全部落地并完成单元、桌面 6 分片、`-race`、`go vet` 与真实 `hc` 托管进程验收（详见 [HANDOFF.md](../../../HANDOFF.md)）。后续演进按顺序进入：① 正式发布阻断项（[JOURNEYS.md](../../../acceptance/JOURNEYS.md) `desktopapi` 新旧双端兼容）；② 底座第三阶段（拆出 `assembly.go` 剩余内置模块与能力发现）；③ 底座之上的 A/B 可切换形态（统一待办投影、GitHub PR 决策台与多选提案 Offers）。
 
 ## 接手后先看这里
 

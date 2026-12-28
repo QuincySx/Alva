@@ -39,7 +39,8 @@ git diff --shortstat 2fa38156 4b48a85b
 | `d50421c0` | [构造文件工具](../extension/files/files.go)时绑定工作区，保留模型可见的名称、说明与参数 | 已用本地目录和测试替身验证。远端适配、双根真实模型消融待做 |
 | `1d857d11` | [客户端布局](../apps/hub/desktop/internal/viewstate/layout.go)与共享资源分开。宽度、停靠、选中项、搜索和滚动由客户端保存 | 两个独立配置的测试已通过。未接真实手机。缓存为 `desktop-core/panel-layouts-v1.json`，最多 128 个会话、2 MiB |
 | `b3e52a2b`、`01541937` | [桌面断开](../apps/hub/desktopapi/host.go)后保护执行与收尾、普通定时任务、有效分享和终端恢复。每 30 秒复查，重连使旧检查失效 | 查询失败保留并重试。「保留终端」开启且允许恢复时，设置本身就能留驻。进程内嵌模式仍随进程退出。没有开机自启或跨机接管 |
-| `5c451a45`、`15b61cc8`、`ccf3fe58` | 宿主设计、发布阻断项、下一阶段实施计划 | 计划中的统一装配与模块拆分仍待实现 |
+| `5c451a45`、`15b61cc8`、`ccf3fe58` | 宿主设计、发布阻断项、下一阶段实施计划 | 计划中的统一装配与模块拆分已在第二阶段完成（见下行） |
+| `448f9e12`..`2761edf9` | **第二阶段完成**：显式模块生命周期（`modules.go`）、`CoreProductStorage`、普通自动化脱离 Bot、`StartBackground` 入口统一、无 Git 保存点模块、Bot 触发器独立留驻、调度器窄依赖构造、Server 启动失败不宣告就绪与 A/B 切换基线 | 剩余老可选模块（`Search`/`Plugins`/`GitWorktrees`/`Developer`/`Remote`）仍待第三阶段收口；`desktopapi` 协议兼容仍为正式发布阻断项 |
 
 ## 4. 分批提交索引
 
@@ -69,5 +70,11 @@ tools/qa/check.sh test ./extension/files ./harness/coding ./apps/hub/desktop/int
 **已有验证记录**来自当时的本机工作区。文件工具绑定、双配置布局、桌面六分片、架构检查、相关竞态和 vet 在各自阶段通过。最后一轮在隔离数据上启动了真实 hc 与 Hub，验证了关闭终端保留时分享仍可访问、重连撤销、同一套接字复用及清理 TMP 后重开。另一次临时测试停掉最后一项计划后约 30 秒自行退出。该长周期测试用临时覆盖运行，仓库内保留了短周期回归。
 
 **本次交付复验**从 `4b48a85b` 导出隔离源码，覆盖本批改动涉及的 Hub、Direct、共享 UI、SmallPen、浏览器、终端、Relay、命令入口和架构检查。44 个有测试的包通过，含 Hub 桌面 6 个分片。原工作区对应范围的 `go vet` 也通过。
+
+**第二阶段交付复验（`448f9e12`..`2761edf9`）**：
+- `tools/qa/check.sh test ./extension/files ./harness/coding ./apps/hub/desktop/internal/viewstate ./apps/hub/bootstrap ./apps/hub/product ./apps/hub/sqlite ./apps/hub/desktopapi ./cmd/alva-hub ./cmd/alva-hub-server ./cmd/alva-hub-desktop ./tests/architecture` 通过；
+- `tools/qa/check.sh test ./apps/hub/desktop`（6 分片）与 `go vet -mod=readonly -tags desktop ./apps/hub/... ./cmd/alva-hub ./cmd/alva-hub-desktop ./cmd/alva-hub-server` 通过；
+- `tools/qa/check.sh race ./apps/hub/bootstrap ./apps/hub/product ./apps/hub/sqlite ./apps/hub/desktopapi ./cmd/alva-hub-desktop ./cmd/alva-hub-server` 覆盖全部通过；
+- 真实 `hc` 托管进程验证（`TestHostedHubReal`、`TestHostedHubAfterTempCleanupReal`）通过。
 
 **仍缺的证据**包括全仓竞态回归、正式发行兼容性、最新代码的真实桌面窗口、真实手机、跨机文件和双根模型消融。真实模型评测先按仓库规则设置逐题累计 Token 中断线。不要将离线用例、真实进程、真实窗口和外部账户测试混为同一次验收。
