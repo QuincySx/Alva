@@ -233,6 +233,7 @@ func (p *NativePage) connectionPreferences(c *ui.Context, busy, custom bool) {
 		p.buildConnectionEndpoints(c, busy, false)
 	}
 	connectionTextField(c, "connection-catalog-url", "模型目录地址（可选，同源）", &v.draft.CatalogURL, busy).OnChange(func() { v.autoCatalog = ""; p.resetConnectionProbe() })
+	connectionTextField(c, "connection-proxy-url", "代理地址（可选，如 http://127.0.0.1:7890 或 socks5://127.0.0.1:7891）", &v.draft.ProxyURL, busy).OnChange(p.resetConnectionProbe)
 	if v.draft.ID == "" {
 		workspaceControlCheckbox(c, "connection-enabled", &v.draft.Enabled, "启用此连接").Label("Enable connection draft").Disabled(busy)
 	}

@@ -24,6 +24,7 @@ type ModelConnection struct {
 	Protocol   string `json:"protocol"`
 	Endpoint   string `json:"endpoint"`
 	CatalogURL string `json:"catalog_url,omitempty"`
+	ProxyURL   string `json:"proxy_url,omitempty"`
 	Auth       string `json:"auth"`
 	Enabled    bool   `json:"enabled"`
 	HasAPIKey  bool   `json:"has_api_key"`
@@ -228,6 +229,7 @@ type ConnectionUpdate struct {
 	Protocol         string            `json:"protocol"`
 	Endpoint         string            `json:"endpoint"`
 	CatalogURL       string            `json:"catalog_url,omitempty"`
+	ProxyURL         string            `json:"proxy_url,omitempty"`
 	Auth             string            `json:"auth"`
 	Enabled          bool              `json:"enabled"`
 	Models          []ConnectionModel `json:"models"`
@@ -411,7 +413,7 @@ func (c ModelConnection) Clone() ModelConnection {
 // identity, revision and timestamps. Secret values remain a separate capability.
 func (c ModelConnection) SameConfiguration(other ModelConnection) bool {
 	return c.Name == other.Name && c.Protocol == other.Protocol && c.Endpoint == other.Endpoint && c.CatalogURL == other.CatalogURL &&
-		c.Auth == other.Auth && c.Enabled == other.Enabled && c.HasAPIKey == other.HasAPIKey &&
+		c.ProxyURL == other.ProxyURL && c.Auth == other.Auth && c.Enabled == other.Enabled && c.HasAPIKey == other.HasAPIKey &&
 		slices.Equal(c.Models, other.Models) && slices.Equal(c.HeaderNames, other.HeaderNames) &&
 		c.ProviderOptions.Equal(other.ProviderOptions)
 }
@@ -445,6 +447,28 @@ func validateConnectionEndpoint(raw, protocol string) (*url.URL, error) {
 	return endpoint, nil
 }
 
+// ValidateConnectionProxyURL validates an optional explicit proxy URL for a
+// model connection. Only HTTP(S) and SOCKS5(h) proxy origins without embedded
+// credentials, query, or fragment are accepted.
+func ValidateConnectionProxyURL(raw string) (*url.URL, error) {
+	if raw == "" {
+		return nil, nil
+	}
+	if len(raw) > 256 || strings.ContainsAny(raw, "\x00\r\n ") {
+		return nil, errors.New("proxy URL must be a valid HTTP(S) or SOCKS5 URL without credentials, query or fragment (maximum 256 bytes)")
+	}
+	parsed, err := url.Parse(raw)
+	if err != nil || parsed.Host == "" || parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" || (parsed.Path != "" && parsed.Path != "/") {
+		return nil, errors.New("proxy URL must be a valid HTTP(S) or SOCKS5 URL without credentials, query or fragment (maximum 256 bytes)")
+	}
+	switch strings.ToLower(parsed.Scheme) {
+	case "http", "https", "socks5", "socks5h":
+		return parsed, nil
+	default:
+		return nil, errors.New("proxy URL scheme must be http, https, socks5, or socks5h")
+	}
+}
+
 func (c ModelConnection) Validate() error {
 	if !connectionText(c.ID, 80) || c.Revision == 0 || !connectionText(c.Name, 120) {
 		return errors.New("connection requires an identity, revision and bounded name")
@@ -467,6 +491,9 @@ func (c ModelConnection) Validate() error {
 		if err != nil || len(c.CatalogURL) > 256 || catalog.Scheme != endpoint.Scheme || !strings.EqualFold(catalog.Host, endpoint.Host) || catalog.User != nil || catalog.RawQuery != "" || catalog.Fragment != "" || catalog.Path == "" || strings.ContainsAny(c.CatalogURL, "{}\r\n\x00") {
 			return errors.New("catalog URL must be an explicit same-origin HTTP(S) URL without credentials, query, fragment or model placeholder")
 		}
+	}
+	if _, err := ValidateConnectionProxyURL(c.ProxyURL); err != nil {
+		return err
 	}
 	if len(c.Models) > 128 || len(c.HeaderNames) > 64 {
 		return errors.New("connection exceeds model/header limits")
@@ -648,6 +675,7 @@ func (c ModelConnection) Apply(u ConnectionUpdate, secret ConnectionSecrets) (Mo
 	c.Protocol = u.Protocol
 	c.Endpoint = u.Endpoint
 	c.CatalogURL = u.CatalogURL
+	c.ProxyURL = strings.TrimSpace(u.ProxyURL)
 	c.Auth = u.Auth
 	// The API key is optional (product decision 2026-11-08): local and
 	// unauthenticated services need none, so a connection left without a key

@@ -104,7 +104,7 @@ func (p *NativePage) saveConnectionModelEnabled(entry hub.ModelConnection, model
 		return
 	}
 	update := hub.ConnectionUpdate{ID: entry.ID, ExpectedRevision: entry.Revision, Name: entry.Name, Protocol: entry.Protocol,
-		Endpoint: entry.Endpoint, CatalogURL: entry.CatalogURL, Auth: entry.Auth, Enabled: entry.Enabled,
+		Endpoint: entry.Endpoint, CatalogURL: entry.CatalogURL, ProxyURL: entry.ProxyURL, Auth: entry.Auth, Enabled: entry.Enabled,
 		Models: append([]hub.ConnectionModel(nil), entry.Models...), ProviderOptions: entry.ProviderOptions.Clone()}
 	for i := range update.Models {
 		if update.Models[i].ID == modelID {

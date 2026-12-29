@@ -277,7 +277,7 @@ func connectionTestPassedCount(keys []hub.ConnectionKeyTest) (passed int) {
 func (v *modelConnectionsPane) connectionTestDraftChanged(entry hub.ModelConnection) bool {
 	_, keysChanged := v.connectionKeyEdits()
 	return v.draft.ExpectedRevision != entry.Revision || v.draft.Protocol != entry.Protocol || v.draft.Endpoint != entry.Endpoint ||
-		v.draft.CatalogURL != entry.CatalogURL || v.draft.Auth != entry.Auth || v.draft.ReplaceHeaders || keysChanged
+		v.draft.CatalogURL != entry.CatalogURL || strings.TrimSpace(v.draft.ProxyURL) != entry.ProxyURL || v.draft.Auth != entry.Auth || v.draft.ReplaceHeaders || keysChanged
 }
 
 // connectionKeyTestSummary is the one-line per-key result: "…1111 312 ms · …2222 失败：原因".

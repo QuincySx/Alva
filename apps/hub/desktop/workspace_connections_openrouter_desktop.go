@@ -131,7 +131,7 @@ func (p *NativePage) deleteConnectionModel(entry hub.ModelConnection, modelID st
 	}
 	update := hub.ConnectionUpdate{
 		ID: entry.ID, ExpectedRevision: entry.Revision, Name: entry.Name, Protocol: entry.Protocol,
-		Endpoint: entry.Endpoint, CatalogURL: entry.CatalogURL, Auth: entry.Auth, Enabled: entry.Enabled,
+		Endpoint: entry.Endpoint, CatalogURL: entry.CatalogURL, ProxyURL: entry.ProxyURL, Auth: entry.Auth, Enabled: entry.Enabled,
 		Models: models, ProviderOptions: entry.ProviderOptions.Clone(),
 	}
 	v.saving, v.problem = true, ""
@@ -157,7 +157,7 @@ func (p *NativePage) probeSavedConnection(entry hub.ModelConnection) {
 	}
 	draft := hub.ConnectionUpdate{
 		ID: entry.ID, ExpectedRevision: entry.Revision, Name: entry.Name, Protocol: entry.Protocol,
-		Endpoint: entry.Endpoint, CatalogURL: entry.CatalogURL, Auth: entry.Auth, Enabled: entry.Enabled,
+		Endpoint: entry.Endpoint, CatalogURL: entry.CatalogURL, ProxyURL: entry.ProxyURL, Auth: entry.Auth, Enabled: entry.Enabled,
 		Models: append([]hub.ConnectionModel(nil), entry.Models...), ProviderOptions: entry.ProviderOptions.Clone(),
 	}
 	v.managerProbeID = entry.ID

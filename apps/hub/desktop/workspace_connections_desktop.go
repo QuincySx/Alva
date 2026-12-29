@@ -377,7 +377,7 @@ func (p *NativePage) editConnection(entry hub.ModelConnection) {
 	v.screen, v.returnScreen = "", ""
 	v.source, v.mode = "Custom", "form"
 	v.draft = hub.ConnectionUpdate{ID: entry.ID, ExpectedRevision: entry.Revision, Name: entry.Name,
-		Protocol: entry.Protocol, Endpoint: entry.Endpoint, CatalogURL: entry.CatalogURL, Auth: entry.Auth, Enabled: entry.Enabled,
+		Protocol: entry.Protocol, Endpoint: entry.Endpoint, CatalogURL: entry.CatalogURL, ProxyURL: entry.ProxyURL, Auth: entry.Auth, Enabled: entry.Enabled,
 		Models: append([]hub.ConnectionModel(nil), entry.Models...), ProviderOptions: entry.ProviderOptions.Clone()}
 	v.seedProviderOptions(entry.ProviderOptions)
 	v.autoCatalog = ""
@@ -589,6 +589,7 @@ func (p *NativePage) connectionDraftSnapshot() (hub.ConnectionUpdate, bool) {
 	update := v.draft
 	update.Endpoint = strings.TrimRight(strings.TrimSpace(update.Endpoint), "/")
 	update.CatalogURL = strings.TrimSpace(update.CatalogURL)
+	update.ProxyURL = strings.TrimSpace(update.ProxyURL)
 	update.Models = append([]hub.ConnectionModel(nil), update.Models...)
 	update.ProviderOptions = v.buildProviderOptions()
 	// With API Key chosen the key stays optional, as before: a key entered or

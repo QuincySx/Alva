@@ -66,7 +66,10 @@ func (s *ConnectionsService) TestConnection(ctx context.Context, draft hub.Conne
 	if len(keys) == 0 {
 		keys = []string{""} // an unauthenticated connection is probed once without a credential
 	}
-	transport := &http.Transport{Proxy: nil, DialContext: (&net.Dialer{Timeout: 10 * time.Second}).DialContext, TLSHandshakeTimeout: 10 * time.Second, ResponseHeaderTimeout: 10 * time.Second, DisableKeepAlives: true, MaxResponseHeaderBytes: 32 << 10}
+	transport, err := connectionCatalogTransport(c.ProxyURL)
+	if err != nil {
+		return ConnectionTest{}, err
+	}
 	defer transport.CloseIdleConnections()
 	client := &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	result := ConnectionTest{Scope: "model_catalog_access", At: time.Now().Unix()}
@@ -121,7 +124,7 @@ func probeProblem(err error) string {
 // the same revision, source and credentials, so the result describes it.
 func unchangedTestDraft(draft hub.ConnectionUpdate, saved hub.ModelConnection) bool {
 	if draft.ID == "" || draft.ExpectedRevision != saved.Revision || draft.Protocol != saved.Protocol || draft.Endpoint != saved.Endpoint ||
-		draft.CatalogURL != saved.CatalogURL || draft.Auth != saved.Auth || draft.APIKey != "" || draft.ClearAPIKey || draft.ReplaceHeaders {
+		draft.CatalogURL != saved.CatalogURL || strings.TrimSpace(draft.ProxyURL) != saved.ProxyURL || draft.Auth != saved.Auth || draft.APIKey != "" || draft.ClearAPIKey || draft.ReplaceHeaders {
 		return false
 	}
 	if draft.ReplaceKeys {
@@ -135,6 +138,25 @@ func unchangedTestDraft(draft hub.ConnectionUpdate, saved hub.ModelConnection) b
 		}
 	}
 	return true
+}
+
+func connectionCatalogTransport(proxyURL string) (*http.Transport, error) {
+	parsedProxy, err := hub.ValidateConnectionProxyURL(strings.TrimSpace(proxyURL))
+	if err != nil {
+		return nil, err
+	}
+	transport := &http.Transport{
+		Proxy:                  nil,
+		DialContext:            (&net.Dialer{Timeout: 10 * time.Second}).DialContext,
+		TLSHandshakeTimeout:    10 * time.Second,
+		ResponseHeaderTimeout:  10 * time.Second,
+		DisableKeepAlives:      true,
+		MaxResponseHeaderBytes: 32 << 10,
+	}
+	if parsedProxy != nil {
+		transport.Proxy = http.ProxyURL(parsedProxy)
+	}
+	return transport, nil
 }
 
 func (s *ConnectionsService) FetchModels(ctx context.Context, draft hub.ConnectionUpdate) (ConnectionCatalog, error) {
@@ -152,7 +174,10 @@ func (s *ConnectionsService) FetchModels(ctx context.Context, draft hub.Connecti
 	}
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	transport := &http.Transport{Proxy: nil, DialContext: (&net.Dialer{Timeout: 10 * time.Second}).DialContext, TLSHandshakeTimeout: 10 * time.Second, ResponseHeaderTimeout: 10 * time.Second, DisableKeepAlives: true, MaxResponseHeaderBytes: 32 << 10}
+	transport, err := connectionCatalogTransport(c.ProxyURL)
+	if err != nil {
+		return ConnectionCatalog{}, err
+	}
 	defer transport.CloseIdleConnections()
 	client := &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	return fetchConnectionCatalog(ctx, client, c, secret)

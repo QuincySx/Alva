@@ -175,7 +175,7 @@ func (s *ConnectionsService) Read(ctx context.Context) ([]hub.ModelConnection, e
 	return cloneConnections(value), nil
 }
 func connectionEdit(c hub.ModelConnection) hub.ConnectionUpdate {
-	return hub.ConnectionUpdate{ID: c.ID, ExpectedRevision: c.Revision, Name: c.Name, Protocol: c.Protocol, Endpoint: c.Endpoint, CatalogURL: c.CatalogURL, Auth: c.Auth, Enabled: c.Enabled, Models: append([]hub.ConnectionModel(nil), c.Models...), ProviderOptions: c.ProviderOptions.Clone()}
+	return hub.ConnectionUpdate{ID: c.ID, ExpectedRevision: c.Revision, Name: c.Name, Protocol: c.Protocol, Endpoint: c.Endpoint, CatalogURL: c.CatalogURL, ProxyURL: c.ProxyURL, Auth: c.Auth, Enabled: c.Enabled, Models: append([]hub.ConnectionModel(nil), c.Models...), ProviderOptions: c.ProviderOptions.Clone()}
 }
 func (s *ConnectionsService) Save(ctx context.Context, u hub.ConnectionUpdate) (hub.ModelConnection, error) {
 	ctx, err := s.acquire(ctx)
@@ -282,7 +282,7 @@ func (s *ConnectionsService) saveWith(ctx context.Context, u hub.ConnectionUpdat
 	}
 	for _, model := range models {
 		proto, ep := validated.ResolveModelEndpoint(model)
-		if _, err = provider.Build(provider.Kind(proto), provider.Config{Endpoint: ep, Model: model.ID, APIKey: secret.APIKey, Headers: secret.Headers}); err != nil {
+		if _, err = provider.Build(provider.Kind(proto), provider.Config{Endpoint: ep, Model: model.ID, ProxyURL: validated.ProxyURL, APIKey: secret.APIKey, Headers: secret.Headers}); err != nil {
 			return hub.ModelConnection{}, errors.New("model connection transport configuration is invalid")
 		}
 	}
@@ -416,7 +416,7 @@ func (s *ConnectionsService) ResolveTargetKeys(ctx context.Context, target hub.T
 			if _, secret, err = c.Apply(connectionEdit(c), secret); err != nil {
 				return ResolvedTarget{}, errors.New("saved model connection configuration is invalid")
 			}
-			config := provider.Config{Endpoint: ep, Model: m.ID, APIKey: secret.APIKey, Headers: secret.Headers}
+			config := provider.Config{Endpoint: ep, Model: m.ID, ProxyURL: c.ProxyURL, APIKey: secret.APIKey, Headers: secret.Headers}
 			if orProvider := c.ProviderOptions.OpenRouterRequestProvider(); orProvider != nil {
 				config.ExtraBody = map[string]any{"provider": orProvider}
 			}

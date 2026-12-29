@@ -165,7 +165,7 @@ func (p *NativePage) saveConnectionModelDialog() {
 	}
 	base := d.base
 	update := hub.ConnectionUpdate{ID: base.ID, ExpectedRevision: base.Revision, Name: base.Name, Protocol: base.Protocol,
-		Endpoint: base.Endpoint, CatalogURL: base.CatalogURL, Auth: base.Auth, Enabled: base.Enabled,
+		Endpoint: base.Endpoint, CatalogURL: base.CatalogURL, ProxyURL: base.ProxyURL, Auth: base.Auth, Enabled: base.Enabled,
 		Models: append([]hub.ConnectionModel(nil), base.Models...), ProviderOptions: base.ProviderOptions.Clone()}
 	if d.add {
 		update.Models = append(update.Models, model)

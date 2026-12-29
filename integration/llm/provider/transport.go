@@ -29,6 +29,7 @@ const (
 type Config struct {
 	Endpoint        string            `json:"endpoint"`
 	Model           string            `json:"model"`
+	ProxyURL        string            `json:"proxy_url,omitempty"`
 	APIKey          string            `json:"-"`
 	HTTPClient      *http.Client      `json:"-"`
 	MaxEventBytes   int               `json:"max_event_bytes,omitempty"`
@@ -82,6 +83,22 @@ func BuildTransport(kind Kind, config Config) (*RawTransport, error) {
 	if strings.TrimSpace(config.Model) == "" {
 		return nil, errors.New("explicit model required")
 	}
+	var parsedProxy *url.URL
+	if rawProxy := strings.TrimSpace(config.ProxyURL); rawProxy != "" {
+		if len(rawProxy) > 256 || strings.ContainsAny(rawProxy, "\x00\r\n ") {
+			return nil, errors.New("explicit HTTP(S) or SOCKS5 proxy URL without user info, query or fragment required")
+		}
+		u, err := url.Parse(rawProxy)
+		if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") {
+			return nil, errors.New("explicit HTTP(S) or SOCKS5 proxy URL without user info, query or fragment required")
+		}
+		switch strings.ToLower(u.Scheme) {
+		case "http", "https", "socks5", "socks5h":
+			parsedProxy = u
+		default:
+			return nil, errors.New("proxy URL scheme must be http, https, socks5, or socks5h")
+		}
+	}
 	// Plain HTTP is allowed for any host (LAN and self-hosted gateways); it
 	// sends the API key unencrypted, which is the caller's explicit choice.
 	if strings.ContainsAny(config.APIKey, "\r\n") {
@@ -110,9 +127,13 @@ func BuildTransport(kind Kind, config Config) (*RawTransport, error) {
 				TLSHandshakeTimeout: 10 * time.Second, ExpectContinueTimeout: time.Second,
 			}
 		}
-		// A client that only sets a timeout still uses our proxy-free default.
-		// Proxies require an explicitly supplied Config.HTTPClient.Transport.
-		transport.Proxy = nil
+		// A client that only sets a timeout still uses our proxy-free default
+		// unless an explicit ProxyURL is configured on this provider Config.
+		if parsedProxy != nil {
+			transport.Proxy = http.ProxyURL(parsedProxy)
+		} else {
+			transport.Proxy = nil
+		}
 		copyClient.Transport = transport
 	}
 	copyClient.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
