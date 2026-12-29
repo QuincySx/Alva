@@ -4,6 +4,7 @@ package hubdesktop
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -11,16 +12,21 @@ import (
 	"github.com/QuincySx/Alva/apps/hub/product"
 	"github.com/QuincySx/Alva/apps/ui/kit"
 	"github.com/QuincySx/Alva/apps/ui/kit/theme"
+	"github.com/QuincySx/Alva/platform/system/caffeinate"
 	"github.com/egoist/mygo/ui"
 )
 
 // workspaceModesState holds the desktop state for open ModeProfile switching,
 // custom mode creation, unified Inbox projection, per-session image filtering,
-// and Rex-style status strip indicators.
+// persistent MEMORY.md editing, real caffeinate assertions, and Rex-style
+// status strip indicators.
 type workspaceModesState struct {
 	service          *product.ModeService
+	memory           *product.ScopedMemoryIndex
 	inbox            *product.InboxStateMachine
 	images           *product.ImageContextFilter
+	caffeinateMgr    *caffeinate.Controller
+	dataDir          string
 	showAllHistory   bool
 	kanbanOpen       bool
 	creatorOpen      bool
@@ -30,24 +36,52 @@ type workspaceModesState struct {
 	creatorSidebar   string
 	creatorPacks     map[string]bool
 	creatorProblem   string
+	memoryOpen       bool
+	memoryScope      product.MemoryScope
+	memoryTitle      string
+	memorySummary    string
+	memoryProblem    string
 	caffeinateActive bool
 	activePortCount  int
+	portsLastScan    time.Time
+	portsScanning    bool
 	remoteDevices    int
 	remoteDesktopOn  bool
 }
 
+func (p *NativePage) modesDir() string {
+	if p.Service != nil && strings.TrimSpace(p.Service.DataDirectory) != "" {
+		return filepath.Join(p.Service.DataDirectory, "modes")
+	}
+	return ""
+}
+
 func (p *NativePage) ensureModes() *workspaceModesState {
-	if p.modes.service == nil {
-		svc, err := product.NewModeService("")
+	dir := p.modesDir()
+	if p.modes.service == nil || p.modes.dataDir != dir {
+		svc, err := product.NewModeService(dir)
 		if err == nil {
 			p.modes.service = svc
+			p.modes.dataDir = dir
 		}
+		if mem, err := product.OpenScopedMemoryIndex(dir); err == nil {
+			p.modes.memory = mem
+		}
+	}
+	if p.modes.memory == nil {
+		p.modes.memory = product.NewScopedMemoryIndex()
+	}
+	if p.modes.memoryScope == "" {
+		p.modes.memoryScope = product.MemoryScopeProject
 	}
 	if p.modes.inbox == nil {
 		p.modes.inbox = product.NewInboxStateMachine()
 	}
 	if p.modes.images == nil {
 		p.modes.images = product.NewImageContextFilter()
+	}
+	if p.modes.caffeinateMgr == nil {
+		p.modes.caffeinateMgr = caffeinate.NewController()
 	}
 	if p.modes.creatorPacks == nil {
 		p.modes.creatorPacks = map[string]bool{
@@ -57,6 +91,54 @@ func (p *NativePage) ensureModes() *workspaceModesState {
 		}
 	}
 	return &p.modes
+}
+
+func (p *NativePage) toggleWorkspaceCaffeinate() {
+	m := p.ensureModes()
+	if m.caffeinateActive {
+		m.caffeinateMgr.Release("desktop-status-bar")
+		active, _ := m.caffeinateMgr.Active()
+		m.caffeinateActive = active
+		return
+	}
+	if err := m.caffeinateMgr.Acquire("desktop-status-bar", caffeinate.ModeSystemIdle); err == nil {
+		m.caffeinateActive = true
+	}
+}
+
+func (p *NativePage) maybeRefreshListeningPorts() {
+	if p.window == nil || p.ctx == nil || p.ctx.Err() != nil {
+		return
+	}
+	m := p.ensureModes()
+	if m.portsScanning || time.Since(m.portsLastScan) < 15*time.Second {
+		return
+	}
+	m.portsScanning = true
+	m.portsLastScan = time.Now()
+	ctx := p.ctx
+	go func() {
+		ports := scanLocalListeningPorts(ctx)
+		p.dispatch(func() {
+			p.modes.portsScanning = false
+			p.modes.activePortCount = len(ports)
+		})
+	}()
+}
+
+// bindSessionToActiveMode locks a newly created session to the active mode ID
+// so future turns preserve Prompt Prefix Cache stability.
+func (p *NativePage) bindSessionToActiveMode(sessionID string) {
+	if strings.TrimSpace(sessionID) == "" {
+		return
+	}
+	m := p.ensureModes()
+	if m.service == nil {
+		return
+	}
+	if !m.service.HasExplicitSessionMode(sessionID) {
+		_ = m.service.BindSession(sessionID, m.service.ActiveMode().ID)
+	}
 }
 
 func (p *NativePage) activeMode() hub.ModeProfile {
@@ -338,11 +420,19 @@ func sanitizeModeSlug(name string) string {
 // remote devices without consuming sidebar task-list height.
 func (p *NativePage) buildWorkspaceStatusStrip(c *ui.Context) {
 	m := p.ensureModes()
+	p.maybeRefreshListeningPorts()
 	proj := p.workspaceInboxProjection()
 	active := p.activeMode()
 	t := c.Theme()
+	// Sync live remote device count from active remote relay configuration.
+	if p.remoteSettings.cfg.Mode == "relay" && p.remoteSettings.sessionID != "" && m.remoteDevices == 0 {
+		m.remoteDevices = 1
+	}
 
 	ui.Column(c.Key("workspace-status-strip-wrap")).FillWidth().MinWidth(0).Shrink(0).Gap(0).Children(func() {
+		if m.memoryOpen {
+			p.buildWorkspaceMemoryDrawer(c)
+		}
 		ui.Box(c).FillWidth().Height(1).Background(t.Border.Alpha(0.45))
 		ui.Row(c.Key("workspace-status-strip")).Label("Workspace status strip").FillWidth().MinWidth(0).
 			Height(25).Padding(0, 12).Gap(8).AlignItems(ui.Center).
@@ -362,10 +452,31 @@ func (p *NativePage) buildWorkspaceStatusStrip(c *ui.Context) {
 				ui.Text(c, fmt.Sprintf("运行 %d", proj.RunningCount)).FontSize(11).TextColor(t.Accent).SingleLine()
 			}
 			ui.Spacer(c)
-			// Caffeinate toggle (instant-apply).
+			// MEMORY.md quick drawer trigger.
+			memBtn := ui.ButtonBase(c.Key("status-memory")).Label("记忆管理").
+				Tooltip("个人与项目 MEMORY.md").Padding(2, 6).Radius(5).Selected(m.memoryOpen).
+				OnClick(func() { m.memoryOpen = !m.memoryOpen })
+			if m.memoryOpen {
+				memBtn.Background(t.Accent.Alpha(0.14))
+			} else if memBtn.Hovered() {
+				memBtn.Background(t.SurfaceHover)
+			}
+			memBtn.Children(func() {
+				fg := t.TextMuted
+				if m.memoryOpen {
+					fg = t.Accent
+				}
+				memEntries := len(m.memory.List(""))
+				label := "记忆"
+				if memEntries > 0 {
+					label = fmt.Sprintf("记忆 %d", memEntries)
+				}
+				ui.Text(c, label).FontSize(11).TextColor(fg).SingleLine()
+			})
+			// Caffeinate toggle (instant-apply real OS assertion).
 			caf := ui.ButtonBase(c.Key("status-caffeinate")).Label("防休眠开关").
 				Tooltip("运行中防系统休眠").Padding(2, 5).Radius(5).
-				OnClick(func() { m.caffeinateActive = !m.caffeinateActive })
+				OnClick(p.toggleWorkspaceCaffeinate)
 			if m.caffeinateActive {
 				caf.Background(t.Accent.Alpha(0.14))
 			} else if caf.Hovered() {
@@ -399,6 +510,111 @@ func (p *NativePage) buildWorkspaceStatusStrip(c *ui.Context) {
 					ui.Text(c, fmt.Sprintf("%d", m.remoteDevices)).FontSize(11).TextColor(t.TextMuted).SingleLine()
 				})
 			})
+		})
+	})
+}
+
+// buildWorkspaceMemoryDrawer renders the compact inline MEMORY.md inspector &
+// editor above the status strip, backed by product.ScopedMemoryIndex with
+// 4 KiB soft warning and 12 KiB hard expansion cap.
+func (p *NativePage) buildWorkspaceMemoryDrawer(c *ui.Context) {
+	m := p.ensureModes()
+	t := c.Theme()
+	scope := m.memoryScope
+	if scope == "" {
+		scope = product.MemoryScopeProject
+	}
+	entries := m.memory.List(scope)
+	usedBytes := m.memory.ScopeBytes(scope)
+	ui.Column(c.Key("workspace-memory-drawer")).Label("Memory drawer").FillWidth().MinWidth(0).
+		Padding(10, 12).Gap(8).Background(t.Surface).
+		DrawOver(func(painter *ui.Painter, r ui.Rect) {
+			painter.Stroke(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 1}, t.Border.Alpha(0.65), 0, 1)
+		}).Children(func() {
+		ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, "MEMORY.md").FontSize(12).FontWeight(600).TextColor(t.Text).SingleLine()
+			for _, sc := range []struct {
+				id    product.MemoryScope
+				label string
+			}{{product.MemoryScopeProject, "项目记忆"}, {product.MemoryScopeUser, "个人记忆"}} {
+				sc := sc
+				on := scope == sc.id
+				btn := ui.ButtonBase(c.Key("mem-scope-"+string(sc.id))).Label("Switch memory scope "+sc.label).
+					Height(22).Padding(0, 8).Radius(6).Selected(on).OnClick(func() {
+					m.memoryScope = sc.id
+					m.memoryProblem = ""
+				})
+				if on {
+					btn.Background(workspacePalette(c).selection)
+				} else if btn.Hovered() {
+					btn.Background(t.SurfaceHover)
+				}
+				btn.Children(func() {
+					fg := t.TextMuted
+					if on {
+						fg = t.Accent
+					}
+					ui.Text(c, sc.label).FontSize(11).FontWeight(500).TextColor(fg).SingleLine()
+				})
+			}
+			ui.Spacer(c)
+			budgetColor := t.TextMuted
+			if usedBytes >= product.MemoryIndexSoftLimitBytes {
+				budgetColor = t.Warning
+			}
+			ui.Text(c, fmt.Sprintf("%d / %d B", usedBytes, product.MemoryIndexSoftLimitBytes)).FontSize(11).TextColor(budgetColor).SingleLine()
+			ui.ButtonBase(c.Key("mem-close")).Label("关闭记忆面板").Size(20, 20).Radius(5).
+				AlignItems(ui.Center).Justify(ui.Center).OnClick(func() { m.memoryOpen = false }).
+				Children(func() { ui.Icon(c, workspaceIcon("x")).Size(12, 12).TextColor(t.TextMuted) })
+		})
+		ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.TextInput(c.Key("mem-title"), &m.memoryTitle).Label("记忆标题").Placeholder("标题（如：发布规范）").Width(160)
+			ui.TextInput(c.Key("mem-summary"), &m.memorySummary).Label("记忆内容").Placeholder("简短事实条目").Grow(1).MinWidth(0)
+			workspaceControlButton(c, "mem-add", "添加", "primary", strings.TrimSpace(m.memoryTitle) == "" || strings.TrimSpace(m.memorySummary) == "").OnClick(func() {
+				title := strings.TrimSpace(m.memoryTitle)
+				summary := strings.TrimSpace(m.memorySummary)
+				if title == "" || summary == "" {
+					return
+				}
+				id := sanitizeModeSlug(string(scope) + "-" + title)
+				res, err := m.memory.Upsert(p.selected, product.MemoryEntry{
+					ID:      id,
+					Scope:   scope,
+					Title:   title,
+					Summary: summary,
+				}, time.Now().UTC())
+				if err != nil {
+					m.memoryProblem = err.Error()
+					return
+				}
+				m.memoryTitle = ""
+				m.memorySummary = ""
+				if res.SoftLimitWarn {
+					m.memoryProblem = fmt.Sprintf("已达软上限（%d B），建议精简旧条目", res.TotalBytes)
+				} else {
+					m.memoryProblem = ""
+				}
+			})
+		})
+		if m.memoryProblem != "" {
+			ui.Text(c, m.memoryProblem).FontSize(11).TextColor(t.Warning).Wrap()
+		}
+		if len(entries) == 0 {
+			ui.Text(c, "暂无条目").FontSize(11).TextColor(t.TextMuted)
+			return
+		}
+		ui.Scroll(c.Key("mem-list")).FillWidth().MaxHeight(110).Gap(4).Children(func() {
+			for _, entry := range entries {
+				entry := entry
+				ui.Row(c.Key("mem-item-"+entry.ID)).FillWidth().Gap(6).AlignItems(ui.Center).Padding(2, 4).Radius(5).Children(func() {
+					ui.Text(c, entry.Title).FontSize(11).FontWeight(600).TextColor(t.Text).Shrink(0)
+					ui.Text(c, entry.Summary).FontSize(11).TextColor(t.TextMuted).Grow(1).MinWidth(0).SingleLine()
+					ui.Text(c, entry.UpdatedDay).FontSize(10).TextColor(t.TextMuted).Shrink(0)
+					ui.ButtonBase(c.Key("mem-del-"+entry.ID)).Label("删除记忆 "+entry.Title).Size(18, 18).Radius(4).
+						AlignItems(ui.Center).Justify(ui.Center).OnClick(func() { m.memory.Delete(entry.ID) }).
+						Children(func() { ui.Icon(c, workspaceIcon("x")).Size(10, 10).TextColor(t.TextMuted) })
+				})
+			}
 		})
 	})
 }

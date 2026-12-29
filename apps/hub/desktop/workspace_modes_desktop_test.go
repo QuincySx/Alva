@@ -52,13 +52,40 @@ func TestWorkspaceModeBarSwitchAndCustomCreation(t *testing.T) {
 		t.Fatal("new custom mode not shown in segmented bar")
 	}
 
-	// Status strip caffeinate toggles immediately with zero Save button.
+	// Status strip caffeinate toggles real caffeinate.Manager immediately with zero Save button.
 	if err := tester.Click("防休眠开关"); err != nil {
 		t.Fatalf("click caffeinate toggle: %v", err)
 	}
 	tester.Frame()
 	if !page.modes.caffeinateActive {
 		t.Fatal("expected caffeinateActive=true after single click")
+	}
+	// Toggle off to release OS assertion cleanly before test exits.
+	if err := tester.Click("防休眠开关"); err != nil {
+		t.Fatalf("click caffeinate toggle off: %v", err)
+	}
+	tester.Frame()
+	if page.modes.caffeinateActive {
+		t.Fatal("expected caffeinateActive=false after second click")
+	}
+
+	// Open inline MEMORY.md drawer, add a project memory entry, and verify it renders.
+	if err := tester.Click("记忆管理"); err != nil {
+		t.Fatalf("open memory drawer: %v", err)
+	}
+	tester.Frame()
+	if !tester.HasText("MEMORY.md") {
+		t.Fatal("expected MEMORY.md drawer open")
+	}
+	page.modes.memoryTitle = "架构守卫"
+	page.modes.memorySummary = "SDK 不得反向依赖 apps"
+	tester.Frame()
+	if err := tester.Click("添加"); err != nil {
+		t.Fatalf("click add memory: %v", err)
+	}
+	tester.Frame()
+	if !tester.HasText("架构守卫") || !tester.HasText("记忆 1") {
+		t.Fatalf("expected added memory entry and count badge, texts=%v", tester.Texts())
 	}
 }
 

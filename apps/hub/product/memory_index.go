@@ -1,8 +1,11 @@
 package product
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
@@ -44,6 +47,7 @@ type MemoryWriteResult struct {
 // shared/group-session privacy isolation (stripping user memory completely).
 type ScopedMemoryIndex struct {
 	mu             sync.RWMutex
+	dir            string
 	entries        map[string]MemoryEntry
 	sharedSessions map[string]bool // permanent shared/group registry (never un-marked)
 }
@@ -55,6 +59,106 @@ func NewScopedMemoryIndex() *ScopedMemoryIndex {
 	}
 }
 
+// OpenScopedMemoryIndex opens a ScopedMemoryIndex backed by dir (persisting
+// memory.json and rendered MEMORY.md atomically). Passing "" runs in memory.
+func OpenScopedMemoryIndex(dir string) (*ScopedMemoryIndex, error) {
+	idx := NewScopedMemoryIndex()
+	idx.dir = strings.TrimSpace(dir)
+	if idx.dir == "" {
+		return idx, nil
+	}
+	raw, err := os.ReadFile(filepath.Join(idx.dir, "memory.json"))
+	if err != nil {
+		if os.IsNotExist(err) {
+			return idx, nil
+		}
+		return nil, err
+	}
+	var persisted struct {
+		Entries        []MemoryEntry `json:"entries"`
+		SharedSessions []string      `json:"sharedSessions,omitempty"`
+	}
+	if err := json.Unmarshal(raw, &persisted); err != nil {
+		return nil, err
+	}
+	for _, e := range persisted.Entries {
+		if strings.TrimSpace(e.ID) != "" {
+			idx.entries[e.ID] = e
+		}
+	}
+	for _, sid := range persisted.SharedSessions {
+		if strings.TrimSpace(sid) != "" {
+			idx.sharedSessions[sid] = true
+		}
+	}
+	return idx, nil
+}
+
+func (m *ScopedMemoryIndex) persistLocked() error {
+	if m.dir == "" {
+		return nil
+	}
+	if err := os.MkdirAll(m.dir, 0o700); err != nil {
+		return err
+	}
+	entries := make([]MemoryEntry, 0, len(m.entries))
+	for _, e := range m.entries {
+		entries = append(entries, e)
+	}
+	sort.Slice(entries, func(i, j int) bool { return entries[i].ID < entries[j].ID })
+	shared := make([]string, 0, len(m.sharedSessions))
+	for sid := range m.sharedSessions {
+		shared = append(shared, sid)
+	}
+	sort.Strings(shared)
+	raw, err := json.MarshalIndent(struct {
+		Entries        []MemoryEntry `json:"entries"`
+		SharedSessions []string      `json:"sharedSessions,omitempty"`
+	}{Entries: entries, SharedSessions: shared}, "", "  ")
+	if err != nil {
+		return err
+	}
+	jsonPath := filepath.Join(m.dir, "memory.json")
+	if err := os.WriteFile(jsonPath+".tmp", raw, 0o600); err != nil {
+		return err
+	}
+	if err := os.Rename(jsonPath+".tmp", jsonPath); err != nil {
+		return err
+	}
+	var mdParts []string
+	if u := m.renderMarkdownLocked(MemoryScopeUser); u != "" {
+		mdParts = append(mdParts, "## User Memory\n"+u)
+	}
+	if p := m.renderMarkdownLocked(MemoryScopeProject); p != "" {
+		mdParts = append(mdParts, "## Project Memory\n"+p)
+	}
+	mdPath := filepath.Join(m.dir, "MEMORY.md")
+	_ = os.WriteFile(mdPath+".tmp", []byte(strings.Join(mdParts, "\n\n")), 0o600)
+	_ = os.Rename(mdPath+".tmp", mdPath)
+	return nil
+}
+
+// List returns all entries for the given scope in deterministic ID order.
+func (m *ScopedMemoryIndex) List(scope MemoryScope) []MemoryEntry {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	var out []MemoryEntry
+	for _, e := range m.entries {
+		if scope == "" || e.Scope == scope {
+			out = append(out, e)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	return out
+}
+
+// ScopeBytes returns the rendered MEMORY.md byte size for scope.
+func (m *ScopedMemoryIndex) ScopeBytes(scope MemoryScope) int {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return len(m.renderMarkdownLocked(scope))
+}
+
 // MarkSessionShared permanently marks sessionID as shared/group-visible so
 // personal user memory is stripped from all snapshots and writes.
 func (m *ScopedMemoryIndex) MarkSessionShared(sessionID string) {
@@ -64,6 +168,7 @@ func (m *ScopedMemoryIndex) MarkSessionShared(sessionID string) {
 	}
 	m.mu.Lock()
 	m.sharedSessions[sessionID] = true
+	_ = m.persistLocked()
 	m.mu.Unlock()
 }
 
@@ -110,6 +215,7 @@ func (m *ScopedMemoryIndex) Upsert(sessionID string, entry MemoryEntry, now time
 		}
 		return MemoryWriteResult{}, fmt.Errorf("memory index exceeds %d byte hard cap (%d bytes); delete or merge older entries first", MemoryIndexHardLimitBytes, nextSize)
 	}
+	_ = m.persistLocked()
 	return MemoryWriteResult{
 		SoftLimitWarn: nextSize >= MemoryIndexSoftLimitBytes,
 		TotalBytes:    nextSize,
@@ -120,6 +226,7 @@ func (m *ScopedMemoryIndex) Upsert(sessionID string, entry MemoryEntry, now time
 func (m *ScopedMemoryIndex) Delete(id string) {
 	m.mu.Lock()
 	delete(m.entries, strings.TrimSpace(id))
+	_ = m.persistLocked()
 	m.mu.Unlock()
 }
 

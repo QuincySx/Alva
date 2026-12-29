@@ -1,6 +1,7 @@
 package product
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,7 +12,74 @@ import (
 	"sync"
 
 	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/sdk/agent/core"
 )
+
+// ModeContextPlugin contributes the resolved ModeProfile capability summary
+// and cache-stable MEMORY.md snapshot as a separate system prompt part.
+type ModeContextPlugin struct {
+	CapabilitySummary string
+	MemorySnapshot    string
+}
+
+func (ModeContextPlugin) Name() string { return "hub-mode-context" }
+
+func (p ModeContextPlugin) Register(_ context.Context, r *core.Registrar) error {
+	var parts []string
+	if s := strings.TrimSpace(p.CapabilitySummary); s != "" {
+		parts = append(parts, s)
+	}
+	if m := strings.TrimSpace(p.MemorySnapshot); m != "" {
+		parts = append(parts, m)
+	}
+	if len(parts) == 0 {
+		return nil
+	}
+	return r.SystemPrompt(strings.Join(parts, "\n\n"))
+}
+
+// ApplyModePolicyToSettings projects a ModeResolvedPolicy onto a session's
+// effective hub.Settings without ever granting capabilities the host disabled.
+func ApplyModePolicyToSettings(settings hub.Settings, policy ModeResolvedPolicy) hub.Settings {
+	out := settings
+	if !policy.Tools.Shell.Enabled {
+		out.Tools.Shell.Enabled = false
+	}
+	if !policy.Tools.Web.Enabled {
+		out.Tools.Web.Enabled = false
+	}
+	if !policy.Tools.Planning {
+		out.Tools.Planning = false
+	}
+	if !policy.Tools.Notebook {
+		out.Tools.Notebook = false
+	}
+	if !policy.Tools.Interaction {
+		out.Tools.Interaction = false
+	}
+	if !policy.Tools.Utility {
+		out.Tools.Utility = false
+	}
+	if !policy.EnableSubagents {
+		out.SubagentsEnabled = false
+	}
+	if !policy.EnableBrowser {
+		out.Browser.Enabled = false
+	}
+	if !policy.EnableMemory {
+		out.PersistentMemory = false
+	}
+	return out
+}
+
+// HasExplicitSessionMode reports whether sessionID has an explicit birth-mode
+// binding stored in the service.
+func (s *ModeService) HasExplicitSessionMode(sessionID string) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	_, ok := s.sessionModes[strings.TrimSpace(sessionID)]
+	return ok
+}
 
 // ModeResolvedPolicy is the concrete, deterministic AI capability projection
 // derived from a ModeProfile. Prompts generated from this policy only promise

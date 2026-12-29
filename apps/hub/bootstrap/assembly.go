@@ -718,6 +718,39 @@ func (a *Application) buildAlvaRunnerFactory(config Config, dir string, connecti
 			return nil, err
 		}
 		settings = planExecutionSettings(settings)
+		var modePromptPlugin *product.ModeContextPlugin
+		var resolvedModePolicy *product.ModeResolvedPolicy
+		if a.Service != nil && a.Service.DataDirectory != "" {
+			modesDir := filepath.Join(a.Service.DataDirectory, "modes")
+			var capSummary, memSnapshot string
+			includeUserMem := companion.GroupID == ""
+			if modeSvc, modeErr := product.NewModeService(modesDir); modeErr == nil {
+				if modeSvc.HasExplicitSessionMode(request.OwnerID) {
+					modeID := modeSvc.SessionModeID(request.OwnerID)
+					if profile, ok := modeSvc.Get(modeID); ok && modeID != hub.ModeIDCoding {
+						policy := product.ResolveModePolicy(profile)
+						resolvedModePolicy = &policy
+						settings = product.ApplyModePolicyToSettings(settings, policy)
+						capSummary = policy.CapabilitySummary
+						if !policy.EnableMemory {
+							includeUserMem = false
+						}
+					}
+				}
+			}
+			if memIdx, memErr := product.OpenScopedMemoryIndex(modesDir); memErr == nil {
+				if companion.GroupID != "" {
+					memIdx.MarkSessionShared(request.OwnerID)
+				}
+				memSnapshot = memIdx.StartupSnapshot(request.OwnerID, includeUserMem)
+			}
+			if capSummary != "" || memSnapshot != "" {
+				modePromptPlugin = &product.ModeContextPlugin{
+					CapabilitySummary: capSummary,
+					MemorySnapshot:    memSnapshot,
+				}
+			}
+		}
 		var agentLog abi.ConversationLog = log
 		if waits != nil {
 			agentLog = waitBackend.Log()
@@ -797,12 +830,13 @@ func (a *Application) buildAlvaRunnerFactory(config Config, dir string, connecti
 		history := &product.HistoryTool{Store: store, ProductID: request.OwnerID, NativeID: nativeID}
 		builder.Plugin(product.HistoryPlugin{Tool: history})
 		trustedTools := append(append(append([]abi.Tool(nil), builder.DeclaredTools()...), tools...), history)
-		if a.features.Bot && a.Service != nil && a.Service.Teams != nil && companion.GroupID == "" {
+		allowTeamTools := resolvedModePolicy == nil || resolvedModePolicy.EnableSubagents
+		if allowTeamTools && a.features.Bot && a.Service != nil && a.Service.Teams != nil && companion.GroupID == "" {
 			teamTool := &product.TeamTool{Service: a.Service, ProductID: request.OwnerID, NativeID: nativeID, Guard: guard}
 			builder.Plugin(product.TeamPlugin{Tool: teamTool})
 			trustedTools = append(trustedTools, teamTool)
 		}
-		if a.features.Bot && a.Service != nil && a.Service.Companions != nil && companion.GroupID == "" {
+		if allowTeamTools && a.features.Bot && a.Service != nil && a.Service.Companions != nil && companion.GroupID == "" {
 			companionTool := &product.CompanionManageTool{Service: a.Service, ProductID: request.OwnerID, NativeID: nativeID, Guard: guard}
 			builder.Plugin(product.CompanionManagePlugin{Tool: companionTool})
 			trustedTools = append(trustedTools, companionTool)
@@ -811,6 +845,9 @@ func (a *Application) buildAlvaRunnerFactory(config Config, dir string, connecti
 		// after the session's own SystemPrompt; it never uses that field or its
 		// 8 KiB budget.
 		builder.Plugin(product.DataBlocksPlugin{})
+		if modePromptPlugin != nil {
+			builder.Plugin(*modePromptPlugin)
+		}
 		if waits != nil {
 			plugins = append(plugins, waits)
 			trustedTools = append(trustedTools, waits.Tool())
