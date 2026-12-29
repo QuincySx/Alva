@@ -27,7 +27,7 @@ func (p *NativePage) observeWorkspaceLayoutPreferences() {
 	}
 	s := &p.layoutPersistence
 	v := p.api().Preferences().Snapshot()
-	if !s.loaded || v.Revision != s.revision {
+	if !s.loaded || v.Revision > s.revision {
 		s.loaded, s.revision = true, v.Revision
 		p.projectWorkspaceLayoutPreferences(v, s.saved)
 	}
@@ -88,6 +88,7 @@ func (p *NativePage) flushWorkspaceLayoutPreferences(force bool) {
 				p.problem = workspaceLayoutSaveProblem
 				return
 			}
+			p.acceptPresentationPreferences(value)
 			s.saved, s.revision, s.failed = version, value.Revision, 0
 			p.projectWorkspaceLayoutPreferences(value, version)
 			if p.problem == workspaceLayoutSaveProblem {

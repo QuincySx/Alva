@@ -107,12 +107,12 @@ func (p *NativePage) savePanelPreference(update hub.PreferenceUpdate) {
 	v.saving, v.problem = true, ""
 	update.ExpectedRevision = p.api().Preferences().Snapshot().Revision
 	go func() {
-		_, err := p.api().Preferences().Update(p.ctx, update)
+		saved, err := p.api().Preferences().Update(p.ctx, update)
 		if errors.Is(err, hub.ErrPreferenceConflict) {
 			fresh, readErr := p.api().Preferences().Read(p.ctx)
 			if readErr == nil {
 				update.ExpectedRevision = fresh.Revision
-				_, err = p.api().Preferences().Update(p.ctx, update)
+				saved, err = p.api().Preferences().Update(p.ctx, update)
 			} else {
 				err = readErr
 			}
@@ -125,6 +125,8 @@ func (p *NativePage) savePanelPreference(update hub.PreferenceUpdate) {
 				} else {
 					v.problem = "保存插件设置失败：" + err.Error()
 				}
+			} else {
+				p.acceptPresentationPreferences(saved)
 			}
 			p.observeUIPlugins()
 		})

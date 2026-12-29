@@ -11,6 +11,7 @@ import (
 
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/apps/hub/bootstrap"
+	"github.com/QuincySx/Alva/apps/hub/desktopapi"
 	"github.com/QuincySx/Alva/apps/hub/product"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -345,5 +346,48 @@ func TestWorkspaceLayoutPreferencesCanceledPendingSaveDoesNotTrapObserverClose(t
 	tester.Frame()
 	if saved := service.Preferences.Snapshot(); saved.SidebarWidth != 0 || saved.SidebarCollapsed || store.writes.Load() != 1 {
 		t.Fatal("canceled pending layout was committed or replayed", saved)
+	}
+}
+
+func TestWorkspaceLayoutPreferencesHostedCollapseDoesNotSnapBackOnNextFrame(t *testing.T) {
+	service := preferenceFixture(t)
+	initial := service.Preferences.Snapshot()
+	backend := &countingPresentationBackend{prefs: initial}
+	client := &desktopapi.Client{
+		Operations:        countingOps{b: backend},
+		Preferences:       service.Preferences,
+		Connections:       countingConns{b: backend},
+		WorkspaceFeatures: countingWorkspaceFeatures{b: backend},
+		Turns:             countingTurns{b: backend},
+	}
+	p := newClientPage(nil, client)
+	p.presentation.snapshot.Store(&presentationSnapshot{preferences: initial})
+
+	tester := ui.NewTester(workspaceStaticView(p), 1240, 850)
+	tester.Frame()
+
+	// Collapse sidebar and flush the write to storage (advancing Revision from 1 to 2).
+	p.toggleWorkspaceSidebar()
+	if !p.layout.sidebarCollapsed {
+		t.Fatal("toggle did not collapse sidebar")
+	}
+	p.flushWorkspaceLayoutPreferences(true)
+	awaitWorkspaceBoundary(t, tester, func() bool { return !p.layoutPersistence.saving && p.layoutPersistence.saved == p.layout.changed })
+
+	// Move pointer across the window to trigger rebuild frames; sidebar must stay collapsed.
+	tester.Move(400, 300)
+	tester.Frame()
+	if !p.layout.sidebarCollapsed {
+		t.Fatal("sidebar snapped back open after hosted layout save and pointer move")
+	}
+	if _, visible := tester.Find("Session navigation"); visible {
+		t.Fatal("collapsed sidebar reappeared on pointer move")
+	}
+	// Even if a stale snapshot with an older revision were observed, monotonicity must reject rollback.
+	p.presentation.snapshot.Store(&presentationSnapshot{preferences: initial})
+	tester.Move(420, 320)
+	tester.Frame()
+	if !p.layout.sidebarCollapsed {
+		t.Fatal("stale lower-revision snapshot rolled back collapsed sidebar")
 	}
 }
