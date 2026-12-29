@@ -687,8 +687,10 @@ func (p *NativePage) buildWorkspaceVersionSwitch(c *ui.Context, s product.Versio
 		arrow := func(key, label, glyph, tip string, disabled bool, onClick func()) {
 			b := ui.ButtonBase(c.Key(key)).Label(label).Tooltip(tip).Size(20, 20).Padding(0).Radius(5).
 				AlignItems(ui.Center).Justify(ui.Center).TextColor(t.TextMuted).Disabled(disabled).OnClick(onClick)
-			if !disabled && (b.Hovered() || b.FocusVisible()) {
-				b.Background(t.SurfaceHover)
+			if !disabled && b.Pressed() {
+				b.Background(workspaceToolbarPressFill(c)).TextColor(t.Text)
+			} else if !disabled && (b.Hovered() || b.FocusVisible()) {
+				b.Background(workspaceToolbarHoverFill(c)).TextColor(t.Text)
 			}
 			b.Children(func() { ui.Icon(c, workspaceIcon(glyph)).Size(12, 12) })
 		}
@@ -737,9 +739,9 @@ func (p *NativePage) buildWorkspaceReplyActions(c *ui.Context, block product.Blo
 			Size(24, 24).Padding(0).Radius(6).AlignItems(ui.Center).Justify(ui.Center).TextColor(t.TextMuted).
 			Disabled(p.busy).OnClick(func() { p.openTurnChanges(block.TurnID) })
 		if btn.Pressed() {
-			btn.Background(t.SurfacePressed)
+			btn.Background(workspaceToolbarPressFill(c)).TextColor(t.Text)
 		} else if btn.Hovered() || btn.FocusVisible() {
-			btn.Background(t.SurfaceHover)
+			btn.Background(workspaceToolbarHoverFill(c)).TextColor(t.Text)
 		}
 		btn.Children(func() { kit.Icon(c, icon.FileDiff, kit.IconProps{Small: true}) })
 	}

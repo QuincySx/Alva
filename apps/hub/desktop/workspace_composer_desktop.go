@@ -352,10 +352,7 @@ func (p *NativePage) buildWorkspaceComposerCard(c *ui.Context, running, waiting,
 					p.composer.contextOpen = false
 				})
 			if !p.composer.addOpen {
-				kit.RichTooltip(c, add, kit.RichTooltipProps{
-					Title:    "添加文件与上下文",
-					Subtitle: "附加本地文件、图片或代码片段",
-				})
+				kit.Tooltip(c, add, "添加文件与上下文")
 			}
 			p.buildWorkspaceAttachmentMenu(c, add)
 			if p.selected == "" && (p.workspace != "" || p.window != nil || p.workspaces.scope.RepositoryID != "" || len(p.navigation.page.Items) > 0 || len(p.workspaces.repositories) > 0) {
@@ -383,11 +380,7 @@ func (p *NativePage) buildWorkspaceComposerCard(c *ui.Context, running, waiting,
 				p.composer.addOpen, p.composer.targetOpen, p.composer.folderOpen, p.composer.contextOpen = false, false, false, false
 			})
 			if !p.composer.permissionOpen {
-				kit.RichTooltip(c, permission, kit.RichTooltipProps{
-					Title:       policy,
-					Subtitle:    policyDescription,
-					Description: policyDescription,
-				})
+				kit.Tooltip(c, permission, policyDescription)
 			}
 			p.buildWorkspacePermissionMenu(c, permission, target)
 			trChannelKey := translateChannelKeyForTarget(target)
@@ -408,18 +401,21 @@ func (p *NativePage) buildWorkspaceComposerCard(c *ui.Context, running, waiting,
 				}
 			})
 			if translateOn {
-				translateChip.Background(workspacePalette(c).selection)
-			}
-			trTitle, trSub := trChannelLabel+" · 中⇄英（已关闭）", "点击后仅对 "+trChannelLabel+" 持久开启；不影响 CLI 终端或其它 Agent"
-			if translateOn {
-				trTitle = trChannelLabel + " · 中⇄英（已持久开启）"
-				if !p.translateBackendConfigured() {
-					trSub = "未配置翻译模型；请前往「设置 → 插件与工具 → 通道辅助」"
+				if translateChip.Hovered() || translateChip.FocusVisible() {
+					translateChip.Background(workspacePalette(c).selection.Mix(c.Theme().Accent, .08))
 				} else {
-					trSub = "该 Agent 通道下永久生效：发前中→英保缓存，回后英→中（点击关闭）"
+					translateChip.Background(workspacePalette(c).selection)
 				}
 			}
-			kit.RichTooltip(c, translateChip, kit.RichTooltipProps{Title: trTitle, Subtitle: trSub})
+			trTip := trChannelLabel + " · 中⇄英翻译（已关闭）"
+			if translateOn {
+				if !p.translateBackendConfigured() {
+					trTip = trChannelLabel + " · 未配置翻译模型"
+				} else {
+					trTip = trChannelLabel + " · 中⇄英翻译（已开启）"
+				}
+			}
+			kit.Tooltip(c, translateChip, trTip)
 			ui.Box(c).Grow(1).MinWidth(0)
 			p.buildWorkspaceComposerModel(c, target, loading)
 			p.buildWorkspaceContextMeter(c)
@@ -460,29 +456,16 @@ func (p *NativePage) buildWorkspacePromptSparkleButton(c *ui.Context, waiting, l
 	if p.canUndoComposerPromptFix() {
 		undo := workspaceComposerIconButton(c.Key("prompt-fix-undo"), "refresh-cw", "Undo prompt optimization", "", workspaceComposerControlHeight).
 			Radius(theme.RadiusCtrl).Disabled(p.busy || waiting || loading).OnClick(p.undoComposerPromptFix)
-		kit.RichTooltip(c, undo, kit.RichTooltipProps{
-			Title:    "还原优化前草稿",
-			Subtitle: "恢复点击小星星之前的原始内容",
-		})
+		kit.Tooltip(c, undo, "还原优化前草稿")
 	}
 	hasText := strings.TrimSpace(p.model.Draft) != ""
 	fixing := p.translate.promptFixing
 	disabled := p.busy || waiting || loading || fixing || !hasText
 	t := c.Theme()
-	// Warm luminous accent shimmer when ready with draft text ("布灵布灵" sparkle).
+	// Calm accent cue when draft text is ready; avoid time-based color flicker on pointer move.
 	glyphColor := t.TextMuted
 	if hasText && !disabled {
 		glyphColor = t.Accent
-		if !p.reducedMotion(c) {
-			phase := float32((time.Now().UnixMilli() % 2400)) / 2400.0
-			// Smooth triangle wave 0 -> 1 -> 0 so the sparkle gently breathes without jitter.
-			if phase > 0.5 {
-				phase = (1.0 - phase) * 2
-			} else {
-				phase *= 2
-			}
-			glyphColor = t.Accent.Mix(t.Warning, 0.35*phase)
-		}
 	}
 	btn := workspaceComposerIconButtonState(
 		c.Key("prompt-sparkle"),
@@ -494,18 +477,15 @@ func (p *NativePage) buildWorkspacePromptSparkleButton(c *ui.Context, waiting, l
 		t.Accent,
 		p.reducedMotion(c),
 	).Radius(theme.RadiusCtrl).TextColor(glyphColor).Disabled(disabled && !fixing).OnClick(p.optimizeComposerDraft)
-	if hasText && !disabled && !fixing {
-		btn.Background(workspacePalette(c).selection.Alpha(0.65))
-	}
-	title, sub := "修复与优化提示词", "修正语音输入错别字、口语与标点，保护代码块与路径"
+	tip := "优化提示词"
 	if fixing {
-		title, sub = "正在优化提示词…", "结合近期有界上下文修正错别字并润色表达"
+		tip = "正在优化提示词…"
 	} else if !hasText {
-		sub = "输入或语音听写内容后点击即可原地修复与优化"
+		tip = "优化提示词（输入内容后可用）"
 	} else if !p.translateBackendConfigured() {
-		sub = "请先在「设置 → 插件与工具 → 通道辅助」配置辅助模型"
+		tip = "未配置辅助模型"
 	}
-	kit.RichTooltip(c, btn, kit.RichTooltipProps{Title: title, Subtitle: sub})
+	kit.Tooltip(c, btn, tip)
 }
 
 func (p *NativePage) buildWorkspaceComposerModel(c *ui.Context, target hub.Target, loading bool) {
@@ -548,52 +528,31 @@ func (p *NativePage) buildWorkspaceComposerModel(c *ui.Context, target hub.Targe
 	})
 	model.Value(strings.TrimSpace(targetLabel + " " + fullSource))
 	if !p.composer.targetOpen {
-		var contextMeta *kit.TooltipMeta
+		var parts []string
+		if target.ModelID == "" || hub.IsDemoTarget(target) || hub.IsUnconfiguredTarget(target) {
+			parts = append(parts, targetLabel, "点击切换模型与执行器")
+		} else {
+			if target.ModelID != "engine-default" && !strings.EqualFold(target.ModelID, targetLabel) {
+				parts = append(parts, target.ModelID)
+			}
+			if fullSource != "" && fullSource != targetSource {
+				parts = append(parts, fullSource)
+			} else if targetSource != "" {
+				parts = append(parts, targetSource)
+			}
+			if len(parts) == 0 {
+				parts = append(parts, "切换模型")
+			}
+		}
 		if meter := p.workspaceContextMeter(); meter.usage != nil && !meter.showChip() {
 			used := formatTokens(meter.usage.UsedTokens())
-			val := used
 			if meter.usage.WindowTokens > 0 {
-				val = fmt.Sprintf("%d%% (%s / %s)", uint64(meter.ratio()*100+0.5), used, formatTokens(meter.usage.WindowTokens))
+				parts = append(parts, fmt.Sprintf("上下文 %d%% (%s / %s)", uint64(meter.ratio()*100+0.5), used, formatTokens(meter.usage.WindowTokens)))
+			} else {
+				parts = append(parts, "上下文 "+used)
 			}
-			contextMeta = &kit.TooltipMeta{Label: "上下文", Value: val}
 		}
-		if target.ModelID == "" || hub.IsDemoTarget(target) || hub.IsUnconfiguredTarget(target) {
-			var meta []kit.TooltipMeta
-			if contextMeta != nil {
-				meta = append(meta, *contextMeta)
-			}
-			kit.RichTooltip(c, model, kit.RichTooltipProps{
-				Title:    targetLabel,
-				Subtitle: "点击切换模型与执行器",
-				Meta:     meta,
-			})
-		} else {
-			subtitle := ""
-			if target.ModelID != "engine-default" && !strings.EqualFold(target.ModelID, targetLabel) {
-				subtitle = target.ModelID
-			}
-			var meta []kit.TooltipMeta
-			if fullSource != "" {
-				meta = append(meta, kit.TooltipMeta{Label: "来源", Value: fullSource})
-			} else if targetSource != "" {
-				meta = append(meta, kit.TooltipMeta{Label: "来源", Value: targetSource})
-			}
-			if target.EngineID != "" {
-				meta = append(meta, kit.TooltipMeta{Label: "执行器", Value: hub.LocalEngineShortName(target.EngineID)})
-			}
-			if product.IsConnectionTarget(target) && target.ProviderID != "" {
-				meta = append(meta, kit.TooltipMeta{Label: "协议", Value: connectionProtocolLabel(target.ProviderID)})
-			}
-			if contextMeta != nil {
-				meta = append(meta, *contextMeta)
-			}
-			kit.RichTooltip(c, model, kit.RichTooltipProps{
-				Title:    targetLabel,
-				Badge:    effortTag,
-				Subtitle: subtitle,
-				Meta:     meta,
-			})
-		}
+		kit.Tooltip(c, model, strings.Join(parts, " · "))
 	}
 	if !p.composer.handoff {
 		p.buildWorkspaceTargetMenu(c, model, target)
@@ -608,26 +567,23 @@ const (
 	composerQueue composerAction = "Queue message"
 )
 
-func composerActionRichTooltip(kind composerAction, hint string, disabled bool) kit.RichTooltipProps {
-	props := kit.RichTooltipProps{Subtitle: hint, Description: hint}
+func composerActionTooltip(kind composerAction, hint string, disabled, loading bool) string {
+	if disabled || loading {
+		return hint
+	}
 	switch kind {
 	case composerSend:
-		if disabled {
-			props.Title = "暂不可发送"
-		} else {
-			props.Title = "发送消息"
-			props.Shortcut = "↩"
-		}
+		return "发送  ↩"
 	case composerStop:
-		props.Title = "停止任务"
-		props.Shortcut = "Esc"
+		if strings.HasPrefix(hint, "正在停止") || strings.HasPrefix(hint, "停止请求失败") {
+			return hint
+		}
+		return "停止  Esc"
 	case composerQueue:
-		props.Title = "加入排队"
-		props.Shortcut = "⌘↩"
+		return hint
 	default:
-		props.Title = string(kind)
+		return hint
 	}
-	return props
 }
 
 const (
@@ -640,7 +596,7 @@ const (
 // exposes the reason to pointer and keyboard users while the action stays disabled.
 func (p *NativePage) workspaceComposerAction(c *ui.Context, icon string, kind composerAction, hint string, disabled, loading bool, action func()) {
 	label := string(kind)
-	tip := composerActionRichTooltip(kind, hint, disabled && !loading)
+	tip := composerActionTooltip(kind, hint, disabled && !loading, loading)
 	slotCtx := c
 	if disabled && !loading {
 		slotCtx = c.Key(hint)
@@ -652,7 +608,7 @@ func (p *NativePage) workspaceComposerAction(c *ui.Context, icon string, kind co
 	slot := ui.Box(slotCtx).Size(actionSize, actionSize)
 	if disabled && !loading {
 		slot.Label(label + " unavailable").Focusable()
-		kit.RichTooltip(slotCtx, slot, tip)
+		kit.Tooltip(slotCtx, slot, tip)
 	}
 	slot.Children(func() {
 		t := c.Theme()
@@ -690,7 +646,7 @@ func (p *NativePage) workspaceComposerAction(c *ui.Context, icon string, kind co
 		if disabled && !loading {
 			button.Description(hint)
 		} else {
-			kit.RichTooltip(c, button, tip)
+			kit.Tooltip(c, button, tip)
 		}
 	})
 }
@@ -773,9 +729,9 @@ func workspaceComposerMenuItem(c *ui.Context, label string) ui.Element {
 		AlignItems(ui.Center).Justify(ui.Start).TextColor(c.Theme().Text).
 		FontSize(workspaceFontBody).FontWeight(400).LineHeight(1.5).FocusRing(false)
 	if item.Pressed() {
-		item.Background(workspacePalette(c).hover)
+		item.Background(workspacePressFill(c))
 	} else if item.Hovered() || item.FocusVisible() {
-		item.Background(workspacePalette(c).subtle)
+		item.Background(workspacePalette(c).hover)
 	}
 	if item.FocusVisible() && c.Preferences().HighContrast {
 		item.FocusRing(true)

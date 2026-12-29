@@ -459,8 +459,6 @@ func (p *NativePage) buildWorkspaceSettingsNavigation(c *ui.Context) {
 									OnClick(func() { p.openWorkspaceSettingsCategory(item.key) })
 								if selected {
 									row.Current(ui.CurrentPage)
-								} else if !disabled && row.Hovered() {
-									row.Background(workspacePalette(c).hover)
 								}
 								if disabled {
 									row.Description("此安装未提供此项设置。")
@@ -530,7 +528,7 @@ func (p *NativePage) buildWorkspaceSettings(c *ui.Context) {
 					Label("Back to workspace").AlignSelf(ui.Center).OnClick(func() { p.setPane("") })
 				if subpage {
 					ui.Icon(c, workspaceIcon("chevron-right")).Size(workspaceIconSmall, workspaceIconSmall).TextColor(c.Theme().TextMuted)
-					workspaceControlButton(c, "settings-category-back", "插件与工具", "ghost", p.paneBusy).Label("Back to settings category").Tooltip("返回插件与工具").OnClick(func() { p.openWorkspaceSettingsCategory("plugins") })
+					workspaceControlButton(c, "settings-category-back", "插件与工具", "ghost", p.paneBusy).Label("Back to settings category").OnClick(func() { p.openWorkspaceSettingsCategory("plugins") })
 				}
 			})
 			workspaceMainSurface(c, "settings-main", "Settings main surface").AlignItems(ui.Start).Children(func() {

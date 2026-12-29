@@ -32,14 +32,18 @@ func StyleComposer(c *ui.Context, box, input ui.Element, dropOver bool) {
 		})
 }
 
-// ComposerControl gives icon-only and text actions one hover response.
+// ComposerControl gives icon-only and text actions one calm hover response.
 func ComposerControl(c *ui.Context, label string) ui.Element {
 	t := c.Theme()
 	b := ui.ButtonBase(c).Label(label).Radius(theme.RadiusCtrl).AlignItems(ui.Center).Justify(ui.Center).TextColor(t.TextMuted)
+	hoverFill, pressFill := t.Text.Alpha(.065), t.Text.Alpha(.11)
+	if t.Dark {
+		hoverFill, pressFill = t.Text.Alpha(.08), t.Text.Alpha(.13)
+	}
 	if b.Pressed() {
-		b.TextColor(t.Text).Background(t.SurfacePressed)
+		b.TextColor(t.Text).Background(pressFill)
 	} else if b.Hovered() || b.FocusVisible() {
-		b.TextColor(t.Text).Background(t.SurfacePressed.Alpha(.72))
+		b.TextColor(t.Text).Background(hoverFill)
 	}
 	return b
 }

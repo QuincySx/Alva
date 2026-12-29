@@ -544,27 +544,13 @@ func (p *NativePage) buildConnectionModelRow(c *ui.Context, entry hub.ModelConne
 			titleEl := ui.Text(c, name).FontSize(workspaceFontBody).FontWeight(600).LineHeight(1.5).SingleLine()
 			priceLabel := formatModelPriceCompact(model.PromptPricePer1M, model.CompletionPricePer1M)
 			resolvedProto, resolvedEP := entry.ResolveModelEndpoint(model)
-			var rowMeta []kit.TooltipMeta
-			rowMeta = append(rowMeta, kit.TooltipMeta{Label: "协议", Value: connectionProtocolLabel(resolvedProto)})
-			if ctxWin := model.DeclaredContextWindow(); ctxWin > 0 {
-				rowMeta = append(rowMeta, kit.TooltipMeta{Label: "上下文", Value: formatTokens(uint64(ctxWin))})
-			}
-			if priceLabel != "" {
-				rowMeta = append(rowMeta, kit.TooltipMeta{Label: "单价", Value: priceLabel})
-			}
 			if resolvedEP != "" {
-				rowMeta = append(rowMeta, kit.TooltipMeta{Label: "端点", Value: resolvedEP})
+				tip := connectionProtocolLabel(resolvedProto) + " · " + resolvedEP
+				if ctxWin := model.DeclaredContextWindow(); ctxWin > 0 {
+					tip = formatTokens(uint64(ctxWin)) + " · " + tip
+				}
+				titleEl.Tooltip(tip)
 			}
-			subID := ""
-			if name != model.ID {
-				subID = model.ID
-			}
-			kit.RichTooltip(c, titleEl, kit.RichTooltipProps{
-				Title:    name,
-				Badge:    overrideLabel,
-				Subtitle: subID,
-				Meta:     rowMeta,
-			})
 			if showID || defaultLabel != "" || overrideLabel != "" || model.ImageCapable || priceLabel != "" {
 				ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
 					if showID {
@@ -578,14 +564,9 @@ func (p *NativePage) buildConnectionModelRow(c *ui.Context, entry hub.ModelConne
 					}
 					if overrideLabel != "" {
 						badge := ui.Text(c, overrideLabel).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.Accent).Shrink(0)
-						kit.RichTooltip(c, badge, kit.RichTooltipProps{
-							Title: "独立协议覆盖",
-							Badge: overrideLabel,
-							Meta: []kit.TooltipMeta{
-								{Label: "协议", Value: connectionProtocolLabel(resolvedProto)},
-								{Label: "端点", Value: resolvedEP},
-							},
-						})
+						if resolvedEP != "" {
+							badge.Tooltip(connectionProtocolLabel(resolvedProto) + " · " + resolvedEP)
+						}
 					}
 					if model.ImageCapable {
 						ui.Text(c, "视觉").FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.TextMuted).SingleLine()
@@ -598,7 +579,7 @@ func (p *NativePage) buildConnectionModelRow(c *ui.Context, entry hub.ModelConne
 		})
 		if p.api().Developer() != nil && entry.Enabled && model.Enabled {
 			workspaceControlButton(c, "test-model", "测试模型", "ghost", locked).Label("Test model " + model.ID).AlignSelf(ui.Center).Shrink(0).
-				Tooltip("打开开发者测试。预览计划后运行，检查此模型能否回复").
+				Tooltip("测试模型回复").
 				OnClick(func() { p.openConnectionModelTest(entry.Target(model)) })
 		}
 		workspaceIconAction(c, "settings", "Model settings "+model.ID, "sliders-horizontal").Tooltip("模型设置").Disabled(locked).OnClick(func() { p.openConnectionModelSettings(entry, model.ID) })

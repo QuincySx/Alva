@@ -360,27 +360,33 @@ func (p *NativePage) buildWorkspaceModeBar(c *ui.Context) {
 		})
 	}
 
-	barBg := t.SurfaceHover.Alpha(0.75)
+	barBg := t.Text.Alpha(0.045)
+	activeStroke := t.Border.Alpha(0.75)
+	hoverBg := t.Text.Alpha(0.055)
+	if t.Dark {
+		barBg = t.Text.Alpha(0.06)
+		activeStroke = ui.RGBA(255, 255, 255, 0.08)
+		hoverBg = t.Text.Alpha(0.08)
+	}
 	ui.Row(c.Key("workspace-mode-bar")).Label("Workspace mode switcher").FillWidth().MinWidth(0).
-		Padding(2, 2).Gap(2).Radius(8).Background(barBg).AlignItems(ui.Center).
-		DrawOver(func(painter *ui.Painter, r ui.Rect) {
-			painter.Stroke(r, t.Border.Alpha(0.65), 8, 1)
-		}).Children(func() {
-		for _, mode := range modes {
+		Padding(2, 2).Gap(2).Radius(8).Background(barBg).AlignItems(ui.Center).Children(func() {
+		for idx, mode := range modes {
 			mode := mode
 			selected := mode.ID == active.ID
+			tip := mode.Name
+			if idx < len(keys) {
+				tip = fmt.Sprintf("%s  ⌘%d", mode.Name, idx+1)
+			}
 			btn := ui.ButtonBase(c.Key("mode-seg:"+mode.ID)).Label("Switch to "+mode.Name).
-				Tooltip(mode.Name).Grow(1).MinWidth(0).Height(22).Padding(0, 4).Radius(6).
+				Tooltip(tip).Grow(1).MinWidth(0).Height(22).Padding(0, 4).Radius(6).
 				AlignItems(ui.Center).Justify(ui.Center).Selected(selected).
 				OnClick(func() { p.switchWorkspaceMode(mode.ID) })
 			if selected {
 				btn.Background(t.Surface).DrawOver(func(painter *ui.Painter, r ui.Rect) {
-					painter.Stroke(r, t.Border.Alpha(0.85), 6, 1)
-					barW := max(float32(10), r.W-12)
-					painter.Fill(ui.Rect{X: r.X + (r.W-barW)/2, Y: r.Y + r.H - 2, W: barW, H: 2}, t.Accent, 1)
+					painter.Stroke(r, activeStroke, 6, 1)
 				})
 			} else if btn.Hovered() || btn.FocusVisible() {
-				btn.Background(t.Surface.Alpha(0.55))
+				btn.Background(hoverBg)
 			}
 			btn.Children(func() {
 				fg := navigationSecondary(c)
@@ -388,6 +394,8 @@ func (p *NativePage) buildWorkspaceModeBar(c *ui.Context) {
 				if selected {
 					fg = t.Text
 					weight = 600
+				} else if btn.Hovered() || btn.FocusVisible() {
+					fg = t.Text
 				}
 				ui.Text(c, mode.DisplayShortName()).FontSize(11).FontWeight(weight).TextColor(fg).SingleLine()
 			})
@@ -407,15 +415,17 @@ func (p *NativePage) buildWorkspaceModeBar(c *ui.Context) {
 				})
 			if boardOn {
 				boardBtn.Background(t.Surface).DrawOver(func(painter *ui.Painter, r ui.Rect) {
-					painter.Stroke(r, t.Border.Alpha(0.8), 6, 1)
+					painter.Stroke(r, activeStroke, 6, 1)
 				})
 			} else if boardBtn.Hovered() || boardBtn.FocusVisible() {
-				boardBtn.Background(t.Surface.Alpha(0.7))
+				boardBtn.Background(hoverBg)
 			}
 			boardBtn.Children(func() {
 				fg := navigationSecondary(c)
 				if boardOn {
 					fg = t.Accent
+				} else if boardBtn.Hovered() || boardBtn.FocusVisible() {
+					fg = t.Text
 				}
 				ui.Icon(c, workspaceIcon("panels-top-left")).Size(12, 12).TextColor(fg)
 			})
@@ -430,11 +440,19 @@ func (p *NativePage) buildWorkspaceModeBar(c *ui.Context) {
 					m.creatorProblem = ""
 				}
 			})
-		if addBtn.Hovered() || addBtn.FocusVisible() || m.creatorOpen {
-			addBtn.Background(t.Surface.Alpha(0.7))
+		if m.creatorOpen {
+			addBtn.Background(t.Surface).DrawOver(func(painter *ui.Painter, r ui.Rect) {
+				painter.Stroke(r, activeStroke, 6, 1)
+			})
+		} else if addBtn.Hovered() || addBtn.FocusVisible() {
+			addBtn.Background(hoverBg)
 		}
 		addBtn.Children(func() {
-			ui.Icon(c, workspaceIcon("plus")).Size(11, 11).TextColor(navigationSecondary(c))
+			fg := navigationSecondary(c)
+			if m.creatorOpen || addBtn.Hovered() || addBtn.FocusVisible() {
+				fg = t.Text
+			}
+			ui.Icon(c, workspaceIcon("plus")).Size(11, 11).TextColor(fg)
 		})
 	})
 
@@ -483,11 +501,11 @@ func (p *NativePage) buildWorkspaceInboxStrip(c *ui.Context) {
 			row := ui.Row(c.Key("inbox-row:" + entry.SessionID)).FillWidth().MinWidth(0).Height(26).
 				Gap(2).Radius(6).AlignItems(ui.Center)
 			if row.Hovered() {
-				row.Background(t.Surface.Alpha(0.75))
+				row.Background(workspaceToolbarHoverFill(c))
 			}
 			row.Children(func() {
 				openBtn := ui.ButtonBase(c.Key("inbox-open:"+entry.SessionID)).Label("Open inbox task "+title).
-					Tooltip(title).Grow(1).MinWidth(0).Height(26).Padding(0, 4).Gap(6).
+					Grow(1).MinWidth(0).Height(26).Padding(0, 4).Gap(6).
 					AlignItems(ui.Center).Radius(6).Background(ui.Transparent).OnClick(func() {
 					// Read != Done: opening jumps to the conversation without dismissing inbox state.
 					if p.selected != entry.SessionID {
@@ -501,7 +519,13 @@ func (p *NativePage) buildWorkspaceInboxStrip(c *ui.Context) {
 						dot = t.Warning
 					}
 					ui.Box(c).Size(6, 6).Radius(3).Shrink(0).Background(dot)
-					ui.Text(c, title).FontSize(12).FontWeight(500).TextColor(t.Text).SingleLine().Grow(1).MinWidth(0)
+					titleEl := ui.Text(c, title).FontSize(12).FontWeight(500).TextColor(t.Text).SingleLine().Grow(1).MinWidth(0)
+					if openBtn.Hovered() {
+						w, _ := c.MeasureText(0, ui.Span{Text: title, Font: t.Font, Size: 12, Weight: 500})
+						if w > titleEl.Bounds().W {
+							openBtn.Tooltip(title)
+						}
+					}
 					if entry.Priority == product.InboxPriorityWaiting {
 						ui.Text(c, "等待").FontSize(10).FontWeight(500).TextColor(t.Warning).SingleLine().Shrink(0)
 					}
@@ -609,9 +633,17 @@ func (p *NativePage) buildWorkspaceModeCreator(c *ui.Context) {
 		}).Children(func() {
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
 			ui.Text(c, "新建自定义模式").FontSize(12).FontWeight(600).TextColor(t.Text).Grow(1)
-			ui.ButtonBase(c.Key("mode-creator-close")).Label("关闭新建模式").Size(20, 20).Radius(6).
-				AlignItems(ui.Center).Justify(ui.Center).OnClick(func() { m.creatorOpen = false }).
-				Children(func() { ui.Icon(c, workspaceIcon("x")).Size(12, 12).TextColor(t.TextMuted) })
+			closeBtn := ui.ButtonBase(c.Key("mode-creator-close")).Label("关闭新建模式").Size(20, 20).Radius(6).
+				AlignItems(ui.Center).Justify(ui.Center).OnClick(func() { m.creatorOpen = false })
+			closeFg := t.TextMuted
+			if closeBtn.Pressed() {
+				closeBtn.Background(workspaceToolbarPressFill(c))
+				closeFg = t.Text
+			} else if closeBtn.Hovered() || closeBtn.FocusVisible() {
+				closeBtn.Background(workspaceToolbarHoverFill(c))
+				closeFg = t.Text
+			}
+			closeBtn.Children(func() { ui.Icon(c, workspaceIcon("x")).Size(12, 12).TextColor(closeFg) })
 		})
 		ui.TextInput(c.Key("mode-creator-name"), &m.creatorName).Label("模式名称").Placeholder("例如：只读代码审阅").FillWidth()
 		// Coarse capability pack toggles (instant state, 1 click per pack).
@@ -722,10 +754,10 @@ func (p *NativePage) buildWorkspaceStatusStrip(c *ui.Context) {
 		if m.memoryOpen {
 			p.buildWorkspaceMemoryDrawer(c)
 		}
-		ui.Box(c).FillWidth().Height(1).Background(t.Border.Alpha(0.45))
+		ui.Box(c).FillWidth().Height(1).Background(t.Border.Alpha(0.5))
 		ui.Row(c.Key("workspace-status-strip")).Label("Workspace status strip").FillWidth().MinWidth(0).
-			Height(25).Padding(0, 12).Gap(8).AlignItems(ui.Center).
-			Background(t.SurfaceHover.Alpha(0.32)).Children(func() {
+			Height(25).Padding(0, 12).Gap(6).AlignItems(ui.Center).
+			Background(workspacePalette(c).subtle.Alpha(0.55)).Children(func() {
 			ui.Row(c).Gap(5).AlignItems(ui.Center).Children(func() {
 				if active.ID != hub.ModeIDCoding {
 					ui.Box(c).Size(5, 5).Radius(3).Background(t.Accent)
@@ -734,7 +766,7 @@ func (p *NativePage) buildWorkspaceStatusStrip(c *ui.Context) {
 			})
 			if proj.NeedsYouCount > 0 {
 				pill := ui.ButtonBase(c.Key("status-needs-you")).Label(fmt.Sprintf("%d 项待处理", proj.NeedsYouCount)).
-					Padding(1, 6).Radius(6).Background(t.Warning.Alpha(0.16)).
+					Height(20).Padding(0, 6).Radius(5).AlignItems(ui.Center).Background(t.Warning.Alpha(0.14)).
 					OnClick(func() {
 						if len(proj.Inbox) > 0 {
 							topID := proj.Inbox[0].SessionID
@@ -746,6 +778,9 @@ func (p *NativePage) buildWorkspaceStatusStrip(c *ui.Context) {
 						}
 						p.openWorkspaceSearch()
 					})
+				if pill.Hovered() || pill.FocusVisible() {
+					pill.Background(t.Warning.Alpha(0.22))
+				}
 				pill.Children(func() {
 					ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
 						ui.Box(c).Size(5, 5).Radius(3).Background(t.Warning)
@@ -759,41 +794,45 @@ func (p *NativePage) buildWorkspaceStatusStrip(c *ui.Context) {
 			p.buildWorkspaceImageFilterPill(c)
 			// MEMORY.md quick drawer trigger.
 			memBtn := ui.ButtonBase(c.Key("status-memory")).Label("记忆管理").
-				Tooltip("个人与项目 MEMORY.md").Padding(2, 6).Radius(5).Selected(m.memoryOpen).
+				Tooltip("MEMORY.md").Height(20).Padding(0, 6).Radius(5).AlignItems(ui.Center).Selected(m.memoryOpen).
 				OnClick(func() { m.memoryOpen = !m.memoryOpen })
+			memFg := t.TextMuted
 			if m.memoryOpen {
 				memBtn.Background(t.Accent.Alpha(0.14))
-			} else if memBtn.Hovered() {
-				memBtn.Background(t.SurfaceHover)
+				memFg = t.Accent
+			} else if memBtn.Pressed() {
+				memBtn.Background(workspaceToolbarPressFill(c))
+				memFg = t.Text
+			} else if memBtn.Hovered() || memBtn.FocusVisible() {
+				memBtn.Background(workspaceToolbarHoverFill(c))
+				memFg = t.Text
 			}
 			memBtn.Children(func() {
-				fg := t.TextMuted
-				if m.memoryOpen {
-					fg = t.Accent
-				}
 				memEntries := len(m.memory.List(""))
 				label := "记忆"
 				if memEntries > 0 {
 					label = fmt.Sprintf("记忆 %d", memEntries)
 				}
-				ui.Text(c, label).FontSize(11).TextColor(fg).SingleLine()
+				ui.Text(c, label).FontSize(11).TextColor(memFg).SingleLine()
 			})
 			// Caffeinate toggle (instant-apply real OS assertion; hidden in minimal assistant mode).
 			if active.ID != hub.ModeIDAssistant {
 				caf := ui.ButtonBase(c.Key("status-caffeinate")).Label("防休眠开关").
-					Tooltip("运行中防系统休眠").Padding(2, 5).Radius(5).
+					Tooltip("防系统休眠").Height(20).Padding(0, 5).Radius(5).AlignItems(ui.Center).
 					OnClick(p.toggleWorkspaceCaffeinate)
+				cafFg := t.TextMuted
 				if m.caffeinateActive {
 					caf.Background(t.Accent.Alpha(0.14))
-				} else if caf.Hovered() {
-					caf.Background(t.SurfaceHover)
+					cafFg = t.Accent
+				} else if caf.Pressed() {
+					caf.Background(workspaceToolbarPressFill(c))
+					cafFg = t.Text
+				} else if caf.Hovered() || caf.FocusVisible() {
+					caf.Background(workspaceToolbarHoverFill(c))
+					cafFg = t.Text
 				}
 				caf.Children(func() {
-					fg := t.TextMuted
-					if m.caffeinateActive {
-						fg = t.Accent
-					}
-					ui.Icon(c, workspaceIcon("sparkles")).Size(12, 12).TextColor(fg)
+					ui.Icon(c, workspaceIcon("sparkles")).Size(12, 12).TextColor(cafFg)
 				})
 			}
 			// Active ports summary (coding/developer modes only).
@@ -802,10 +841,15 @@ func (p *NativePage) buildWorkspaceStatusStrip(c *ui.Context) {
 			}
 			// Remote devices & desktop indicator.
 			devBtn := ui.ButtonBase(c.Key("status-remote-devices")).Label("状态与设备").
-				Tooltip("远程与手机设备").Padding(2, 5).Radius(5).
+				Tooltip("远程设备").Height(20).Padding(0, 5).Radius(5).AlignItems(ui.Center).
 				OnClick(func() { p.openWorkspaceSettingsCategory("remote") })
-			if devBtn.Hovered() {
-				devBtn.Background(t.SurfaceHover)
+			devFg := t.TextMuted
+			if devBtn.Pressed() {
+				devBtn.Background(workspaceToolbarPressFill(c))
+				devFg = t.Text
+			} else if devBtn.Hovered() || devBtn.FocusVisible() {
+				devBtn.Background(workspaceToolbarHoverFill(c))
+				devFg = t.Text
 			}
 			devBtn.Children(func() {
 				dotColor := t.TextMuted.Alpha(0.55)
@@ -814,7 +858,7 @@ func (p *NativePage) buildWorkspaceStatusStrip(c *ui.Context) {
 				}
 				ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
 					ui.Box(c).Size(6, 6).Radius(3).Background(dotColor)
-					ui.Text(c, fmt.Sprintf("%d", m.remoteDevices)).FontSize(11).TextColor(t.TextMuted).SingleLine()
+					ui.Text(c, fmt.Sprintf("%d", m.remoteDevices)).FontSize(11).TextColor(devFg).SingleLine()
 				})
 			})
 		})
@@ -854,23 +898,25 @@ func (p *NativePage) buildWorkspaceImageFilterPill(c *ui.Context) {
 		tip = "恢复全部历史图片"
 	}
 	btn := ui.ButtonBase(c.Key("status-image-filter")).Label("图片上下文过滤").Tooltip(tip).
-		Padding(2, 6).Radius(5).Selected(filtered).OnClick(func() {
+		Height(20).Padding(0, 6).Radius(5).AlignItems(ui.Center).Selected(filtered).OnClick(func() {
 		if filtered {
 			m.images.RestoreAll(filterKey)
 		} else {
 			m.images.KeepLatest(filterKey, allIDs, 1)
 		}
 	})
+	fg := t.TextMuted
 	if filtered {
 		btn.Background(t.Accent.Alpha(0.14))
+		fg = t.Accent
+	} else if btn.Pressed() {
+		btn.Background(workspaceToolbarPressFill(c))
+		fg = t.Text
 	} else if btn.Hovered() || btn.FocusVisible() {
-		btn.Background(t.SurfaceHover)
+		btn.Background(workspaceToolbarHoverFill(c))
+		fg = t.Text
 	}
 	btn.Children(func() {
-		fg := t.TextMuted
-		if filtered {
-			fg = t.Accent
-		}
 		ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
 			ui.Icon(c, workspaceIcon("eye")).Size(11, 11).TextColor(fg)
 			ui.Text(c, label).FontSize(11).FontWeight(500).TextColor(fg).SingleLine()
@@ -910,8 +956,8 @@ func (p *NativePage) buildWorkspaceMemoryDrawer(c *ui.Context) {
 				})
 				if on {
 					btn.Background(workspacePalette(c).selection)
-				} else if btn.Hovered() {
-					btn.Background(t.SurfaceHover)
+				} else if btn.Hovered() || btn.FocusVisible() {
+					btn.Background(workspaceToolbarHoverFill(c))
 				}
 				btn.Children(func() {
 					fg := t.TextMuted
@@ -927,9 +973,17 @@ func (p *NativePage) buildWorkspaceMemoryDrawer(c *ui.Context) {
 				budgetColor = t.Warning
 			}
 			ui.Text(c, fmt.Sprintf("%d / %d B", usedBytes, product.MemoryIndexSoftLimitBytes)).FontSize(11).TextColor(budgetColor).SingleLine()
-			ui.ButtonBase(c.Key("mem-close")).Label("关闭记忆面板").Size(20, 20).Radius(5).
-				AlignItems(ui.Center).Justify(ui.Center).OnClick(func() { m.memoryOpen = false }).
-				Children(func() { ui.Icon(c, workspaceIcon("x")).Size(12, 12).TextColor(t.TextMuted) })
+			memClose := ui.ButtonBase(c.Key("mem-close")).Label("关闭记忆面板").Size(20, 20).Radius(5).
+				AlignItems(ui.Center).Justify(ui.Center).OnClick(func() { m.memoryOpen = false })
+			memCloseFg := t.TextMuted
+			if memClose.Pressed() {
+				memClose.Background(workspaceToolbarPressFill(c))
+				memCloseFg = t.Text
+			} else if memClose.Hovered() || memClose.FocusVisible() {
+				memClose.Background(workspaceToolbarHoverFill(c))
+				memCloseFg = t.Text
+			}
+			memClose.Children(func() { ui.Icon(c, workspaceIcon("x")).Size(12, 12).TextColor(memCloseFg) })
 		})
 		ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
 			ui.TextInput(c.Key("mem-title"), &m.memoryTitle).Label("记忆标题").Placeholder("标题（如：发布规范）").Width(160)
@@ -974,9 +1028,17 @@ func (p *NativePage) buildWorkspaceMemoryDrawer(c *ui.Context) {
 					ui.Text(c, entry.Title).FontSize(11).FontWeight(600).TextColor(t.Text).Shrink(0)
 					ui.Text(c, entry.Summary).FontSize(11).TextColor(t.TextMuted).Grow(1).MinWidth(0).SingleLine()
 					ui.Text(c, entry.UpdatedDay).FontSize(10).TextColor(t.TextMuted).Shrink(0)
-					ui.ButtonBase(c.Key("mem-del-"+entry.ID)).Label("删除记忆 "+entry.Title).Size(18, 18).Radius(4).
-						AlignItems(ui.Center).Justify(ui.Center).OnClick(func() { m.memory.Delete(entry.ID) }).
-						Children(func() { ui.Icon(c, workspaceIcon("x")).Size(10, 10).TextColor(t.TextMuted) })
+					delBtn := ui.ButtonBase(c.Key("mem-del-"+entry.ID)).Label("删除记忆 "+entry.Title).Size(18, 18).Radius(4).
+						AlignItems(ui.Center).Justify(ui.Center).OnClick(func() { m.memory.Delete(entry.ID) })
+					delFg := t.TextMuted
+					if delBtn.Pressed() {
+						delBtn.Background(workspaceToolbarPressFill(c))
+						delFg = t.Text
+					} else if delBtn.Hovered() || delBtn.FocusVisible() {
+						delBtn.Background(workspaceToolbarHoverFill(c))
+						delFg = t.Text
+					}
+					delBtn.Children(func() { ui.Icon(c, workspaceIcon("x")).Size(10, 10).TextColor(delFg) })
 				})
 			}
 		})

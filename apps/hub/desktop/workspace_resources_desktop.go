@@ -1056,17 +1056,20 @@ func (p *NativePage) buildWorkspaceResourceTabs(c *ui.Context, s *workspaceResou
 				appearance := p.workspacePanelTab(&tab)
 				label := appearance.label
 				active := s.view.Active == tab.ID
-				fill := workspacePalette(c).subtle
+				fill := ui.Transparent
 				stroke := ui.Transparent
 				if active {
 					fill = c.Theme().Surface
-					stroke = c.Theme().Border.Alpha(.85)
+					stroke = c.Theme().Border.Alpha(.75)
+					if c.Theme().Dark {
+						stroke = ui.RGBA(255, 255, 255, .08)
+					}
 				}
 				row := ui.Row(c.Key(tab.ID)).MaxWidth(188).Shrink(0).Height(workspaceNavigationRowHeight).Padding(0, 8).Gap(6).Radius(8).
 					Background(fill).AlignItems(ui.Center).ContextMenu(func(m *ui.Menu) { p.buildWorkspaceResourceTabMenu(m, s, tab) })
 				p.bindResourceTabMiddleClick(c, row, s, tab.ID)
 				if !active && (row.Hovered() || row.FocusWithin()) {
-					row.Background(workspacePalette(c).hover)
+					row.Background(workspaceToolbarHoverFill(c))
 				}
 				if source, ok := ui.Drop[workspaceResourceDrag](row); ok {
 					p.reorderWorkspaceResource(source, tab.ID)
@@ -1080,10 +1083,13 @@ func (p *NativePage) buildWorkspaceResourceTabs(c *ui.Context, s *workspaceResou
 					}
 				})
 				row.Children(func() {
-					button := ui.ButtonBase(c.Key("activate")).Label("Select resource "+label).Tooltip(label).MinWidth(0).Grow(1).Shrink(1).FillHeight().Padding(0).Gap(6).
+					button := ui.ButtonBase(c.Key("activate")).Label("Select resource "+label).MinWidth(0).Grow(1).Shrink(1).FillHeight().Padding(0).Gap(6).
 						AlignItems(ui.Center).Radius(8).Selected(active).Background(ui.Transparent).TextColor(c.Theme().Text).Drag(workspaceResourceDrag{p.selected, tab.ID}).OnClick(func() { p.activateWorkspaceResource(tab.ID) }).
 						OnShortcut(ui.Alt|ui.Shift, ui.KeyLeft, func() { p.moveWorkspaceResourceTab(tab.ID, -1) }).
 						OnShortcut(ui.Alt|ui.Shift, ui.KeyRight, func() { p.moveWorkspaceResourceTab(tab.ID, 1) })
+					if label != tab.Title {
+						button.Tooltip(label)
+					}
 					if p.resources.focusTab == tab.ID {
 						button.Focus()
 						p.resources.focusTab = ""
@@ -1103,7 +1109,13 @@ func (p *NativePage) buildWorkspaceResourceTabs(c *ui.Context, s *workspaceResou
 							color = c.Theme().Text
 							weight = theme.FontWeightStrong
 						}
-						ui.Text(c, tab.Title).TextColor(color).FontSize(workspaceFontBody).FontWeight(weight).LineHeight(1.5).MinWidth(0).SingleLine().TruncateMiddle().Shrink(1)
+						titleEl := ui.Text(c, tab.Title).TextColor(color).FontSize(workspaceFontBody).FontWeight(weight).LineHeight(1.5).MinWidth(0).SingleLine().TruncateMiddle().Shrink(1)
+						if label == tab.Title && button.Hovered() {
+							w, _ := c.MeasureText(0, ui.Span{Text: tab.Title, Font: c.Theme().Font, Size: workspaceFontBody, Weight: weight})
+							if w > titleEl.Bounds().W {
+								button.Tooltip(label)
+							}
+						}
 						if appearance.suffix != nil {
 							appearance.suffix(c)
 						}
@@ -1112,10 +1124,12 @@ func (p *NativePage) buildWorkspaceResourceTabs(c *ui.Context, s *workspaceResou
 						row.ScrollIntoView()
 						p.resources.reveal = ""
 					}
-					close := ui.ButtonBase(c.Key("close")).Label("Close resource "+label).Tooltip("关闭 "+label).Size(20, 20).Padding(0).Radius(5).AlignItems(ui.Center).Justify(ui.Center).
+					close := ui.ButtonBase(c.Key("close")).Label("Close resource "+label).Tooltip("关闭标签").Size(20, 20).Padding(0).Radius(5).AlignItems(ui.Center).Justify(ui.Center).
 						OnClick(func() { p.closeWorkspaceResource(tab.ID) })
-					if close.Hovered() || close.FocusVisible() {
-						close.Background(workspacePalette(c).hover).TextColor(c.Theme().Text)
+					if close.Pressed() {
+						close.Background(workspaceToolbarPressFill(c)).TextColor(c.Theme().Text)
+					} else if close.Hovered() || close.FocusVisible() {
+						close.Background(workspaceToolbarHoverFill(c)).TextColor(c.Theme().Text)
 					} else {
 						close.TextColor(c.Theme().TextMuted.Alpha(.55))
 					}

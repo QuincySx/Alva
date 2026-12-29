@@ -504,9 +504,9 @@ func workspaceMessageIconButton(c *ui.Context, key, label, iconName, tip string)
 	button := ui.ButtonBase(c.Key(key)).Label(label).Tooltip(tip).Size(24, 24).
 		Padding(0).Radius(6).AlignItems(ui.Center).Justify(ui.Center).TextColor(t.TextMuted)
 	if button.Pressed() {
-		button.Background(t.SurfacePressed)
+		button.Background(workspaceToolbarPressFill(c)).TextColor(t.Text)
 	} else if button.Hovered() || button.FocusVisible() {
-		button.Background(t.SurfaceHover)
+		button.Background(workspaceToolbarHoverFill(c)).TextColor(t.Text)
 	}
 	button.Children(func() { ui.Icon(c, workspaceIcon(iconName)).Size(14, 14) })
 	return button
@@ -1085,6 +1085,13 @@ func (p *NativePage) buildWorkspaceUserBubble(c *ui.Context, row view.Message, c
 					})
 					if showEN {
 						btn.TextColor(t.Accent)
+					} else if btn.Hovered() || btn.FocusVisible() {
+						btn.TextColor(t.Text)
+					}
+					if btn.Pressed() {
+						btn.Background(workspaceToolbarPressFill(c))
+					} else if btn.Hovered() || btn.FocusVisible() {
+						btn.Background(workspaceToolbarHoverFill(c))
 					}
 					btn.Children(func() {
 						ui.Text(c, lbl).FontSize(11.5).LineHeight(1.3).SingleLine()

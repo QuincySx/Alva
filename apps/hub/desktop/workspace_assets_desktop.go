@@ -83,3 +83,32 @@ func workspacePalette(c *ui.Context) workspaceColors {
 		scrim:         theme.UI(p.Scrim),
 	}
 }
+
+// workspacePressFill returns the calm pressed fill paired with workspacePalette(c).hover.
+func workspacePressFill(c *ui.Context) ui.Color {
+	t := c.Theme()
+	if t.Dark {
+		return workspacePalette(c).hover.Mix(t.Text, .08)
+	}
+	return workspacePalette(c).hover.Mix(t.Text, .06)
+}
+
+// workspaceToolbarHoverFill returns one calm Rex-style neutral hover fill that
+// reads consistently over Canvas, Sidebar, Surface, and Composer backgrounds
+// without inverting contrast.
+func workspaceToolbarHoverFill(c *ui.Context) ui.Color {
+	t := c.Theme()
+	if t.Dark {
+		return t.Text.Alpha(.08)
+	}
+	return t.Text.Alpha(.065)
+}
+
+// workspaceToolbarPressFill returns the calm pressed fill paired with workspaceToolbarHoverFill.
+func workspaceToolbarPressFill(c *ui.Context) ui.Color {
+	t := c.Theme()
+	if t.Dark {
+		return t.Text.Alpha(.13)
+	}
+	return t.Text.Alpha(.11)
+}

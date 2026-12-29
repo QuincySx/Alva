@@ -46,6 +46,8 @@ func shortcutButton(c *ui.Context, key, label, hint string, icon *ui.SVG, termin
 	fg, ink, hover, press := t.TextMuted, t.Text, t.SurfaceHover, t.SurfacePressed
 	if !terminal {
 		fg = navigationSecondary(c)
+		hover = workspaceToolbarHoverFill(c)
+		press = workspaceToolbarPressFill(c)
 	}
 
 	switch {

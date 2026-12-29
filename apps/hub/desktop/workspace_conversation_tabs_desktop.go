@@ -71,7 +71,7 @@ func (p *NativePage) buildWorkspaceConversationTab(c *ui.Context, tab hub.Conver
 	textWidth, _ := c.MeasureText(0, ui.Span{Text: tab.Title, Font: t.Font, Size: workspaceFontBody, Weight: weight})
 	item := tabStyle(c, ui.Row(c.Key(tab.ID)), fill, inset).Width(min(limit, controls+textWidth+1)).Gap(closeGap)
 	if !active && !disabled && (item.Hovered() || item.FocusWithin()) {
-		item.Background(t.Surface.Alpha(.5))
+		item.Background(workspaceToolbarHoverFill(c))
 	}
 	item.Children(func() {
 		choose := ui.ButtonBase(c.Key("activate")).Label("Select conversation " + tab.ID).Role(ui.RoleTab).AccessSelected(active).

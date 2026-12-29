@@ -261,10 +261,7 @@ func (p *NativePage) buildWorkspaceBoard(c *ui.Context) {
 						ui.Column(c).FillWidth().Padding(2, 10, 10, 10).Gap(8).Children(func() {
 							if len(col.items) == 0 {
 								ui.Column(c.Key("lane-empty:"+col.id)).FillWidth().Padding(18, 10).Radius(8).
-									AlignItems(ui.Center).Justify(ui.Center).
-									DrawOver(func(painter *ui.Painter, r ui.Rect) {
-										painter.Stroke(r, t.Border.Alpha(0.45), 8, 1)
-									}).Children(func() {
+									AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 									ui.Text(c, "暂无任务").FontSize(12).TextColor(t.TextMuted)
 								})
 								return
@@ -380,12 +377,14 @@ func (p *NativePage) buildWorkspaceBoardCard(c *ui.Context, sess hub.Session, co
 					Label("Move board task left "+sess.ID).Tooltip("移至上一列").
 					Size(20, 20).Radius(5).AlignItems(ui.Center).Justify(ui.Center).
 					OnClick(func() { p.moveWorkspaceBoardCard(sess.ID, prevCol) })
-				if leftBtn.Hovered() || leftBtn.FocusVisible() {
-					leftBtn.Background(t.SurfaceHover)
+				if leftBtn.Pressed() {
+					leftBtn.Background(workspaceToolbarPressFill(c))
+				} else if leftBtn.Hovered() || leftBtn.FocusVisible() {
+					leftBtn.Background(workspaceToolbarHoverFill(c))
 				}
 				leftBtn.Children(func() {
 					fg := navigationSecondary(c)
-					if leftBtn.Hovered() || leftBtn.FocusVisible() {
+					if leftBtn.Hovered() || leftBtn.FocusVisible() || leftBtn.Pressed() {
 						fg = t.Text
 					}
 					ui.Icon(c, workspaceIcon("chevron-left")).Size(12, 12).TextColor(fg)
@@ -397,12 +396,14 @@ func (p *NativePage) buildWorkspaceBoardCard(c *ui.Context, sess hub.Session, co
 					Label("Move board task right "+sess.ID).Tooltip("移至下一列").
 					Size(20, 20).Radius(5).AlignItems(ui.Center).Justify(ui.Center).
 					OnClick(func() { p.moveWorkspaceBoardCard(sess.ID, nextCol) })
-				if rightBtn.Hovered() || rightBtn.FocusVisible() {
-					rightBtn.Background(t.SurfaceHover)
+				if rightBtn.Pressed() {
+					rightBtn.Background(workspaceToolbarPressFill(c))
+				} else if rightBtn.Hovered() || rightBtn.FocusVisible() {
+					rightBtn.Background(workspaceToolbarHoverFill(c))
 				}
 				rightBtn.Children(func() {
 					fg := navigationSecondary(c)
-					if rightBtn.Hovered() || rightBtn.FocusVisible() {
+					if rightBtn.Hovered() || rightBtn.FocusVisible() || rightBtn.Pressed() {
 						fg = t.Text
 					}
 					ui.Icon(c, workspaceIcon("chevron-right")).Size(12, 12).TextColor(fg)

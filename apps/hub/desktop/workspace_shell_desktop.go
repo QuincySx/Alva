@@ -32,9 +32,9 @@ func workspaceAction(c *ui.Context, key, label, icon string, selected bool) ui.E
 	case selected:
 		button.Background(workspacePalette(c).selection)
 	case button.Pressed():
-		button.Background(t.SurfacePressed)
-	case button.Hovered():
-		button.Background(t.SurfaceHover)
+		button.Background(workspacePressFill(c))
+	case button.Hovered() || button.FocusVisible():
+		button.Background(workspacePalette(c).hover)
 	}
 	button.Children(func() {
 		iconColor, labelColor := t.TextMuted, t.Text
@@ -53,17 +53,21 @@ func workspaceAction(c *ui.Context, key, label, icon string, selected bool) ui.E
 }
 
 func navigationIconAction(c *ui.Context, key, label, icon string) ui.Element {
-	return workspaceIconAction(c, key, label, icon).TextColor(navigationSecondary(c))
+	return workspaceIconActionWithColor(c, key, label, icon, navigationSecondary(c))
 }
 
 func workspaceIconAction(c *ui.Context, key, label, icon string) ui.Element {
+	return workspaceIconActionWithColor(c, key, label, icon, c.Theme().TextMuted)
+}
+
+func workspaceIconActionWithColor(c *ui.Context, key, label, icon string, restingColor ui.Color) ui.Element {
 	t := c.Theme()
 	button := ui.ButtonBase(c.Key(key)).Label(label).Tooltip(label).Size(workspaceIconControlSize, workspaceIconControlSize).
-		Padding(6).Radius(8).AlignItems(ui.Center).Justify(ui.Center).TextColor(t.TextMuted)
+		Padding(6).Radius(8).AlignItems(ui.Center).Justify(ui.Center).TextColor(restingColor)
 	if button.Pressed() {
-		button.Background(t.SurfacePressed)
+		button.Background(workspaceToolbarPressFill(c)).TextColor(t.Text)
 	} else if button.Hovered() || button.FocusVisible() {
-		button.Background(t.SurfaceHover)
+		button.Background(workspaceToolbarHoverFill(c)).TextColor(t.Text)
 	}
 	button.Children(func() { ui.Icon(c, workspaceIcon(icon)).Size(workspaceIconSize, workspaceIconSize) })
 	return button
@@ -94,12 +98,10 @@ func (p *NativePage) buildWorkspaceSidebar(c *ui.Context) {
 			Exit:  &ui.Motion{X: -width, Opacity: 0}}).Children(func() {
 		workspaceColumnToolbar(c, "sidebar-tools", "Sidebar tools", workspaceLeftSafeInset(c, workspaceWindowInset), workspaceWindowInset, func() {
 			ui.Spacer(c)
-			searchBtn := navigationIconAction(c, "workspace-search", "Search saved sessions", "search").Tooltip("").
+			navigationIconAction(c, "workspace-search", "Search saved sessions", "search").Tooltip("搜索任务  ⌘K").
 				OnClick(p.openWorkspaceSearch)
-			kit.RichTooltip(c, searchBtn, kit.RichTooltipProps{Title: "搜索任务", Shortcut: "⌘K"})
-			newTaskBtn := navigationIconAction(c, "workspace-new-task", "新任务", "new-conversation").Label("New session").TextColor(c.Theme().Text).Tooltip("").
+			navigationIconAction(c, "workspace-new-task", "新任务", "new-conversation").Label("New session").TextColor(c.Theme().Text).Tooltip("新建任务  ⌘N").
 				Disabled(p.busy).OnClick(p.startWorkspaceTask)
-			kit.RichTooltip(c, newTaskBtn, kit.RichTooltipProps{Title: "新建任务", Shortcut: "⌘N"})
 			ui.Box(c).Size(workspaceIconControlSize, workspaceIconControlSize).Shrink(0) // The shell owns the moving toggle above both panes.
 		})
 		workspaceNavigationSurface(c, "session-navigation", "Session navigation").FillWidth().Children(func() {
@@ -130,9 +132,8 @@ func (p *NativePage) buildWorkspaceSidebar(c *ui.Context) {
 				ui.Row(c).Gap(4).Padding(4, 2).AlignItems(ui.Center).Children(func() {
 					p.buildWorkspaceLocalIdentity(c)
 					p.buildRuntimeIndicator(c)
-					settingsBtn := navigationIconAction(c, "workspace-preferences", "Open settings", "settings").
-						Tooltip("").OnClick(p.openApplicationSettings)
-					kit.RichTooltip(c, settingsBtn, kit.RichTooltipProps{Title: "应用设置", Shortcut: "⌘,"})
+					navigationIconAction(c, "workspace-preferences", "Open settings", "settings").
+						Tooltip("设置  ⌘,").OnClick(p.openApplicationSettings)
 				})
 			})
 		})
@@ -143,13 +144,12 @@ func (p *NativePage) buildWorkspaceSidebar(c *ui.Context) {
 // The product has no declared human profile source. A local-mode label is a
 // product mode, never an inferred OS user, CLI account or design sample name.
 func (p *NativePage) buildWorkspaceLocalIdentity(c *ui.Context) {
-	t := c.Theme()
 	button := kit.ListRow(c, "本地工作台", kit.ListRowProps{
 		Key: "workspace-actions", Dense: true,
 		Leading: func() {
 			ui.Box(c).Label("Local mode avatar").Size(28, 28).Shrink(0).Radius(14).
-				Background(workspacePalette(c).selection).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-				ui.Icon(c, workspaceIcon("circle-user-round")).Size(workspaceIconSize, workspaceIconSize).TextColor(t.Accent)
+				Background(workspaceToolbarHoverFill(c)).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+				ui.Icon(c, workspaceIcon("circle-user-round")).Size(workspaceIconSize, workspaceIconSize).TextColor(navigationSecondary(c))
 			})
 		},
 		Trailing: func() {
@@ -161,11 +161,10 @@ func (p *NativePage) buildWorkspaceLocalIdentity(c *ui.Context) {
 			owner.share.menu(c, m, p)
 		}
 	})
-	kit.RichTooltip(c, button, kit.RichTooltipProps{Title: "本地工作台", Subtitle: "终端、远程连接与窗口"})
 	if button.Pressed() {
-		button.Background(t.SurfacePressed)
+		button.Background(workspacePressFill(c))
 	} else if button.Hovered() || button.FocusVisible() {
-		button.Background(t.SurfaceHover)
+		button.Background(workspacePalette(c).hover)
 	}
 }
 
@@ -237,12 +236,6 @@ func (p *NativePage) buildWorkspaceTaskRow(c *ui.Context, r workspaceTaskRow) {
 		}
 	}
 	tip := details
-	if r.title != r.label {
-		tip = r.label
-		if details != "" {
-			tip += "\n" + details
-		}
-	}
 	row := workspaceNavigationRowSurface(c, "row:"+r.key, r.selected, r.disabled).AlignItems(ui.Center)
 	hasTrailingMenu := r.menu != nil && !p.layout.sidebarCollapsed
 	row.Children(func() {
@@ -266,10 +259,14 @@ func (p *NativePage) buildWorkspaceTaskRow(c *ui.Context, r workspaceTaskRow) {
 				ui.Icon(c, workspaceIcon(r.symbol)).Size(workspaceIconSize, workspaceIconSize).TextColor(iconColor).Shrink(0).MarginEnd(theme.Space1)
 			}
 			title := ui.Text(c, r.title).TextColor(titleColor).FontSize(workspaceFontBody).FontWeight(weight).LineHeight(1.5).SingleLine().Grow(1).MinWidth(0)
-			if tip == "" && body.Hovered() {
+			if body.Hovered() {
 				w, _ := c.MeasureText(0, ui.Span{Text: r.title, Font: t.Font, Size: workspaceFontBody})
 				if w > title.Bounds().W {
-					body.Tooltip(r.title)
+					if details != "" {
+						body.Tooltip(r.title + "\n" + details)
+					} else {
+						body.Tooltip(r.title)
+					}
 				}
 			}
 			if r.attention.Unread {
@@ -295,7 +292,7 @@ func (p *NativePage) buildWorkspaceTaskRow(c *ui.Context, r workspaceTaskRow) {
 			more := ui.ButtonBase(c.Key("session-more:"+r.key)).Label(r.menuLabel).
 				Size(workspaceIconControlSize, workspaceIconControlSize).Shrink(0).
 				Padding(6).Radius(8).AlignItems(ui.Center).Justify(ui.Center).
-				Background(ui.Transparent).Tooltip("任务操作").Menu(r.menu)
+				Background(ui.Transparent).Tooltip("更多").Menu(r.menu)
 			showEllipsis := row.Hovered() || row.FocusWithin() || more.FocusVisible() || more.Hovered()
 			more.Children(func() {
 				switch {
@@ -434,14 +431,15 @@ func (p *NativePage) buildWorkspaceHeader(c *ui.Context, terminalLeft bool) bool
 						titleIcon = "bot"
 					}
 					ui.Icon(c, workspaceIcon(titleIcon)).Size(workspaceIconSize, workspaceIconSize).TextColor(t.Accent).Shrink(0)
-					titleEl := ui.Text(c, title).Label("Workspace title " + title).FontSize(workspaceFontBody).FontWeight(500).
+					titleEl := ui.Text(c, title).Label("Workspace title " + title).Tooltip(location).FontSize(workspaceFontBody).FontWeight(500).
 						LineHeight(1.5).SingleLine().MinWidth(0).Shrink(1).TextColor(t.Text)
-					kit.RichTooltip(c, titleEl, kit.RichTooltipProps{Title: title, Meta: []kit.TooltipMeta{{Label: "目录", Value: location}}})
 					if p.pane == "" {
 						if session, ok := p.activeSessionRecord(); ok {
 							titleEl.ContextMenu(func(m *ui.Menu) { p.buildSessionMenu(m, session) })
 						}
-						navigationIconAction(c, "close-gui", "Close GUI tab", "x").Tooltip("关闭会话标签").Disabled(p.busy).OnClick(func() {
+						closeBtn := ui.ButtonBase(c.Key("close-gui")).Label("Close GUI tab").Tooltip("关闭标签").
+							Size(22, 22).Shrink(0).Padding(0).Radius(6).AlignItems(ui.Center).Justify(ui.Center).
+							TextColor(navigationSecondary(c)).Disabled(p.busy).OnClick(func() {
 							scope := p.terminalScope()
 							if scope == "" || location == "私有工作区" {
 								p.startWorkspaceTask()
@@ -449,6 +447,14 @@ func (p *NativePage) buildWorkspaceHeader(c *ui.Context, terminalLeft bool) bool
 								return
 							}
 							p.startWorkspaceTaskInProject(scope)
+						})
+						if closeBtn.Pressed() {
+							closeBtn.Background(workspaceToolbarPressFill(c)).TextColor(t.Text)
+						} else if closeBtn.Hovered() || closeBtn.FocusVisible() {
+							closeBtn.Background(workspaceToolbarHoverFill(c)).TextColor(t.Text)
+						}
+						closeBtn.Children(func() {
+							ui.Icon(c, workspaceIcon("x")).Size(13, 13)
 						})
 					}
 					return
@@ -650,17 +656,22 @@ func (p *NativePage) buildWorkspaceWelcome(c *ui.Context) {
 					for i, prompt := range active.UI.StarterPrompts {
 						prompt := prompt
 						chip := ui.ButtonBase(c.Key(fmt.Sprintf("assistant-prompt-%d", i))).Label("Starter prompt "+prompt).
-							Padding(6, 10).Radius(8).Background(t.SurfaceHover.Alpha(0.7)).
+							Padding(6, 10).Radius(8).Background(t.Surface).
 							DrawOver(func(painter *ui.Painter, r ui.Rect) {
-								painter.Stroke(r, t.Border.Alpha(0.65), 8, 1)
+								painter.Stroke(r, t.Border.Alpha(0.75), 8, 1)
 							}).OnClick(func() {
 							p.model.Draft = prompt
 						})
-						if chip.Hovered() || chip.FocusVisible() {
-							chip.Background(t.Surface)
+						fg := t.TextMuted
+						if chip.Pressed() {
+							chip.Background(workspaceToolbarPressFill(c))
+							fg = t.Text
+						} else if chip.Hovered() || chip.FocusVisible() {
+							chip.Background(workspaceToolbarHoverFill(c))
+							fg = t.Text
 						}
 						chip.Children(func() {
-							ui.Text(c, prompt).FontSize(12).TextColor(t.TextMuted).SingleLine()
+							ui.Text(c, prompt).FontSize(12).TextColor(fg).SingleLine()
 						})
 					}
 				})
@@ -702,7 +713,7 @@ func (p *NativePage) buildWelcomeFolderInline(c *ui.Context, centered bool) {
 		})
 	} else if usePopover {
 		if p.workspace == "" {
-			button.Label("Choose project folder").Tooltip("选择项目目录")
+			button.Label("Choose project folder")
 		} else {
 			name = filepath.Base(p.workspace)
 			button.Label("Active project folder").Tooltip(p.workspace)
@@ -717,14 +728,17 @@ func (p *NativePage) buildWelcomeFolderInline(c *ui.Context, centered bool) {
 			}
 		})
 	} else if p.workspace == "" {
-		button.Label("Choose project folder").Tooltip("选择项目目录").OnClick(p.chooseWorkspace)
+		button.Label("Choose project folder").OnClick(p.chooseWorkspace)
 	} else {
 		name = filepath.Base(p.workspace)
 		button.Label("Active project folder").Tooltip(p.workspace).Menu(p.buildWorkspaceFolderMenu)
 	}
 	ink := c.Theme().TextMuted
-	if button.Hovered() || button.FocusVisible() || (usePopover && p.composer.folderOpen) {
-		button.Background(workspacePalette(c).subtle)
+	if button.Pressed() {
+		button.Background(workspaceToolbarPressFill(c))
+		ink = c.Theme().Text
+	} else if button.Hovered() || button.FocusVisible() || (usePopover && p.composer.folderOpen) {
+		button.Background(workspaceToolbarHoverFill(c))
 		ink = c.Theme().Text
 	}
 	maxTextW := float32(240)
@@ -856,9 +870,9 @@ func (p *NativePage) conversationActionsButton(c *ui.Context) {
 				AlignItems(ui.Center).Justify(ui.Center).TextColor(navigationSecondary(c)).
 				Bind(&p.layout.sessionPaneOpener).Menu(p.buildWorkspaceConversationActions)
 			if button.Pressed() {
-				button.Background(t.SurfacePressed).TextColor(t.Text)
+				button.Background(workspaceToolbarPressFill(c)).TextColor(t.Text)
 			} else if button.Hovered() || button.FocusVisible() {
-				button.Background(t.SurfaceHover).TextColor(t.Text)
+				button.Background(workspaceToolbarHoverFill(c)).TextColor(t.Text)
 			}
 			button.Children(func() {
 				ui.Icon(c, workspaceIcon("ellipsis")).Size(14, 14)

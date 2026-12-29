@@ -639,11 +639,7 @@ func (p *NativePage) managedTabs(c *ui.Context, g *terminalGroup, split bool, av
 				}
 				tabHovered := tab.Hovered() || tab.FocusWithin()
 				if !active && tabHovered {
-					if c.Theme().Dark {
-						tab.Background(c.Theme().SurfaceHover.Alpha(.6))
-					} else {
-						tab.Background(c.Theme().Surface.Alpha(.5))
-					}
+					tab.Background(workspaceToolbarHoverFill(c))
 				}
 				tab.Children(func() {
 					color := c.Theme().TextMuted
@@ -774,11 +770,7 @@ func (p *NativePage) quickGUITabs(c *ui.Context) bool {
 				tab := ear(c, session.ID, fill).MaxWidth(188).Shrink(0).Label("GUI ear " + session.ID)
 				tabHovered := tab.Hovered() || tab.FocusWithin()
 				if !active && tabHovered {
-					if c.Theme().Dark {
-						tab.Background(c.Theme().SurfaceHover.Alpha(.6))
-					} else {
-						tab.Background(c.Theme().Surface.Alpha(.5))
-					}
+					tab.Background(workspaceToolbarHoverFill(c))
 				}
 				tab.Children(func() {
 					isACP := strings.Contains(strings.ToUpper(session.Title), "ACP")
@@ -928,9 +920,9 @@ func tabStripWidth(c *ui.Context, strip ui.Element) float32 {
 func tabStyle(c *ui.Context, e ui.Element, fill ui.Color, inset float32) ui.Element {
 	styled := e.Height(tabHeight).Radius(tabRadius).Padding(0, inset).AlignItems(ui.Center).Background(fill)
 	if fill != ui.Transparent {
-		stroke := c.Theme().Border.Alpha(.55)
+		stroke := c.Theme().Border.Alpha(.6)
 		if c.Theme().Dark {
-			stroke = ui.RGBA(255, 255, 255, .08)
+			stroke = ui.RGBA(255, 255, 255, .09)
 		}
 		styled.DrawOver(func(painter *ui.Painter, bounds ui.Rect) {
 			painter.Stroke(bounds, stroke, tabRadius, 1)

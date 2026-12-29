@@ -977,10 +977,12 @@ func (p *NativePage) buildWorkspaceModelRow(c *ui.Context, h workspaceModelPicke
 }
 
 func workspaceModelRowAction(c *ui.Context, icon, label, hint string) ui.Element {
-	button := ui.ButtonBase(c).Label(label).Tooltip(hint).Size(workspaceIconControlSize, workspaceIconControlSize).Padding(0).Radius(8).
+	button := ui.ButtonBase(c).Label(label).Tooltip(hint).Size(workspaceIconControlSize, workspaceIconControlSize).Padding(0).Radius(7).
 		AlignItems(ui.Center).Justify(ui.Center).TextColor(c.Theme().TextMuted)
-	if button.Hovered() || button.FocusVisible() {
-		button.TextColor(c.Theme().Text)
+	if button.Pressed() {
+		button.TextColor(c.Theme().Text).Background(workspaceToolbarPressFill(c))
+	} else if button.Hovered() || button.FocusVisible() {
+		button.TextColor(c.Theme().Text).Background(workspaceToolbarHoverFill(c))
 	}
 	button.Children(func() { ui.Icon(c, workspaceIcon(icon)).Size(14, 14).Shrink(0) })
 	return button

@@ -206,10 +206,10 @@ func (p *NativePage) buildSidebarWorktree(c *ui.Context, r workspaceNavigationRo
 		if open {
 			arrow = icon.ChevronDown
 		}
-		kit.IconButton(c, arrow, "Toggle worktree sessions "+scope.RepositoryID+" "+scope.Path, kit.IconButtonProps{Key: "disclose", Disabled: p.busy || p.api().ConversationTabs() == nil, Tooltip: "展开或收起会话", OnClick: func() { p.toggleSidebarTabs(scope) }}).
+		kit.IconButton(c, arrow, "Toggle worktree sessions "+scope.RepositoryID+" "+scope.Path, kit.IconButtonProps{Key: "disclose", Disabled: p.busy || p.api().ConversationTabs() == nil, Tooltip: "展开/收起", OnClick: func() { p.toggleSidebarTabs(scope) }}).
 			Height(workspaceNavigationRowHeight).Width(workspaceIconControlSize).Padding(0).
 			Background(ui.Transparent).Expanded(open)
-		sidebarCreateAction(c, row, "new:"+r.key, "在此工作树新建会话 "+scope.Path, "在此工作树新建会话", disabled || p.api().ConversationTabs() == nil, func() { p.newConversationInWorktree(scope) }).
+		sidebarCreateAction(c, row, "new:"+r.key, "在此工作树新建会话 "+scope.Path, "新建会话", disabled || p.api().ConversationTabs() == nil, func() { p.newConversationInWorktree(scope) }).
 			Absolute().Top(0).Right(workspaceIconControlSize)
 	})
 }
@@ -274,14 +274,25 @@ func workspaceWorktreeSummary(counts worktreeAttention) (count, pending, details
 }
 
 // The glyph shares the row hover region. Reserve its hit area so a title
-// or disclosure never moves under the pointer when the action appears.
+// or disclosure never moves under the pointer when the action appears, and keep
+// its background transparent so the parent row never splits or flashes on hover.
 func sidebarCreateAction(c *ui.Context, row ui.Element, key, label, tip string, disabled bool, action func()) ui.Element {
-	button := navigationIconAction(c, key, label, "plus").Shrink(0).Tooltip(tip).Disabled(disabled).OnClick(action)
-	if !row.Hovered() && !row.FocusWithin() && !button.FocusVisible() && !button.Hovered() {
-		button.TextColor(ui.Transparent).Background(ui.Transparent)
-	} else if !button.Hovered() {
-		button.Background(ui.Transparent)
+	t := c.Theme()
+	button := ui.ButtonBase(c.Key(key)).Label(label).Tooltip(tip).
+		Size(workspaceIconControlSize, workspaceIconControlSize).Shrink(0).
+		Padding(6).Radius(8).AlignItems(ui.Center).Justify(ui.Center).
+		Background(ui.Transparent).Disabled(disabled).OnClick(action)
+	revealed := row.Hovered() || row.FocusWithin() || button.FocusVisible() || button.Hovered()
+	ink := ui.Transparent
+	if revealed {
+		ink = navigationSecondary(c)
+		if !disabled && (button.Hovered() || button.FocusVisible() || button.Pressed()) {
+			ink = t.Text
+		}
 	}
+	button.TextColor(ink).Children(func() {
+		ui.Icon(c, workspaceIcon("plus")).Size(workspaceIconSize, workspaceIconSize)
+	})
 	return button
 }
 
@@ -348,9 +359,9 @@ func (p *NativePage) buildSidebarProject(c *ui.Context, r workspaceNavigationRow
 			kit.Button(c, fmt.Sprintf("+%d", added), kit.ButtonProps{Key: "new-worktrees", Kind: kit.Ghost, Disabled: p.busy || p.workspaces.navLoading, Tooltip: addedLabel,
 				OnClick: func() { p.acceptWorkspaceDeveloperPending(r.repository.ID, pending) }}).Height(workspaceNavigationRowHeight).Label(addedLabel)
 		} else if !p.layout.sidebarCollapsed && path != "" {
-			sidebarCreateAction(c, row, "project-new-task:"+path, "在此项目新建任务 "+r.label, "在此项目新建任务", p.busy, newTask)
+			sidebarCreateAction(c, row, "project-new-task:"+path, "在此项目新建任务 "+r.label, "新建任务", p.busy, newTask)
 		}
-		kit.IconButton(c, arrow, "Toggle project "+path, kit.IconButtonProps{Key: "toggle:" + r.key, Disabled: disabled, Tooltip: "展开或收起项目", OnClick: action}).
+		kit.IconButton(c, arrow, "Toggle project "+path, kit.IconButtonProps{Key: "toggle:" + r.key, Disabled: disabled, Tooltip: "展开/收起", OnClick: action}).
 			Height(workspaceNavigationRowHeight).Width(workspaceIconControlSize).Padding(0).Background(ui.Transparent).Expanded(open)
 	})
 }
