@@ -150,8 +150,11 @@ func (p *NativePage) buildWorkspaceSidebar(c *ui.Context) {
 			ui.Spacer(c)
 			navigationIconAction(c, "workspace-search", "Search saved sessions", "search").Tooltip("搜索任务  ⌘K").
 				OnClick(p.openWorkspaceSearch)
-			navigationIconAction(c, "workspace-new-task", "新任务", "new-conversation").Label("New session").TextColor(c.Theme().Text).Tooltip("新建任务  ⌘N").
-				Disabled(p.busy).OnClick(p.startWorkspaceTask)
+			navigationIconAction(c, "workspace-mode-new", "新建自定义模式", "sliders-horizontal").Tooltip("新建自定义模式").OnClick(p.toggleWorkspaceModeCreator)
+			if conversationMode(p.activeMode().ID) {
+				navigationIconAction(c, "workspace-new-task", "新任务", "new-conversation").Label("New session").TextColor(c.Theme().Text).Tooltip("新建任务  ⌘N").
+					Disabled(p.busy).OnClick(p.startWorkspaceTask)
+			}
 			ui.Box(c).Size(workspaceIconControlSize, workspaceIconControlSize).Shrink(0) // The shell owns the moving toggle above both panes.
 		})
 		workspaceNavigationSurface(c, "session-navigation", "Session navigation").FillWidth().Children(func() {
@@ -163,10 +166,10 @@ func (p *NativePage) buildWorkspaceSidebar(c *ui.Context) {
 					m := p.ensureModes()
 					memLabel := "记忆"
 					if n := m.memoryCount(); n > 0 {
-						memLabel = fmt.Sprintf("记忆 · %d", n)
+						memLabel = fmt.Sprintf("记忆 %d", n)
 					}
 					workspaceAction(c, "workspace-assistant-memory", memLabel, "book-open", m.memoryOpen).
-						Height(workspaceNavigationRowHeight).Padding(0, 8).Label("Assistant memory").
+						Height(workspaceNavigationRowHeight).Padding(0, 8).Label("记忆管理").Tooltip("管理记忆").
 						OnClick(p.toggleWorkspaceMemory)
 					p.buildWorkspaceInboxStrip(c)
 					p.buildWorkspaceSimpleNavigation(c)
@@ -175,12 +178,6 @@ func (p *NativePage) buildWorkspaceSidebar(c *ui.Context) {
 				case hub.ModeSidebarAutomation:
 					p.buildWorkspaceAutomationSidebar(c)
 				default:
-					if p.api().Teams() != nil || p.api().Companions() != nil {
-						workspaceAction(c, "workspace-bot", "Alva Bot", "bot", p.pane == "bot" || p.pane == "companions").Height(workspaceNavigationRowHeight).Padding(0, 8).
-							Label("Alva Bot").Disabled(p.busy).OnClick(p.openWorkspaceBotUnified)
-					}
-					workspaceAction(c, "workspace-automations", "自动化", "calendar", p.pane == "automation-index" || p.pane == "automations").
-						Height(workspaceNavigationRowHeight).Padding(0, 8).Label("Automations").Disabled(p.busy || p.paneBusy || p.api().Automations() == nil).OnClick(p.openWorkspaceAutomations)
 					p.buildWorkspaceInboxStrip(c)
 					p.buildWorkspaceNavigation(c)
 				}
@@ -570,7 +567,7 @@ func (p *NativePage) buildWorkspaceHeader(c *ui.Context, terminalLeft, split boo
 		if p.workspaceComposerIsDemo() {
 			ui.Text(c, "演示模式").FontSize(workspaceFontCaption).TextColor(navigationSecondary(c)).SingleLine().Shrink(0)
 		}
-		if p.pane == "" {
+		if p.pane == "" && (split || p.selected != "" || p.activeMode().UI.Sidebar != hub.ModeSidebarSimple || p.modelTerminalLabel() != "" || p.currentGroup() != nil && len(p.currentGroup().tabs) > 0) {
 			p.workspaceShortcutsInline(c, split)
 		}
 		if reserveRight {
@@ -731,6 +728,16 @@ func (p *NativePage) buildWorkspaceWelcome(c *ui.Context) {
 			})
 			return
 		}
+		active := p.activeMode()
+		heading := "今天，想完成什么？"
+		if active.ID == hub.ModeIDCoding {
+			heading = "想开发什么？"
+			if p.workspace != "" {
+				heading = "想在 " + filepath.Base(p.workspace) + " 里做什么？"
+			}
+		} else if !active.Builtin {
+			heading = active.Name
+		}
 		ui.Column(c).FillWidth().MaxWidth(640).Gap(16).Children(func() {
 			// Reserve the heading slot when a menu covers it so the editor and
 			// the popover anchor stay fixed as the user types or dismisses it.
@@ -738,40 +745,70 @@ func (p *NativePage) buildWorkspaceWelcome(c *ui.Context) {
 				if p.picker.open || p.composer.permissionOpen || p.composer.addOpen || p.composer.targetOpen || p.composer.folderOpen {
 					return
 				}
-				ui.Text(c, "今天，想完成什么？").Role(ui.RoleHeading).Level(1).MinWidth(0).
+				ui.Text(c, heading).Role(ui.RoleHeading).Level(1).MinWidth(0).SingleLine().TruncateMiddle().
 					FontSize(24).FontWeight(600).LineHeight(34.0 / 24).TextColor(t.Text).TextAlign(ui.Center)
 			})
 			if p.problem != "" {
 				ui.Text(c, p.problem).Role(ui.RoleStatus).FontSize(workspaceFontBody).TextColor(t.Danger)
 			}
 			p.buildWorkspaceComposer(c)
-			if active := p.activeMode(); active.ID == hub.ModeIDAssistant && len(active.UI.StarterPrompts) > 0 && p.model.Draft == "" && !p.workspaceComposerLoading() {
-				ui.Row(c.Key("assistant-starter-prompts")).Label("Assistant starter prompts").FillWidth().Gap(8).Wrap().Justify(ui.Center).Children(func() {
-					for i, prompt := range active.UI.StarterPrompts {
-						prompt := prompt
-						chip := ui.ButtonBase(c.Key(fmt.Sprintf("assistant-prompt-%d", i))).Label("Starter prompt "+prompt).
-							Padding(6, 10).Radius(8).Background(t.Surface).
-							DrawOver(func(painter *ui.Painter, r ui.Rect) {
-								painter.Stroke(r, t.Border.Alpha(0.75), 8, 1)
-							}).OnClick(func() {
-							if p.model.Draft == "" && !p.workspaceComposerLoading() && p.activeMode().ID == active.ID {
-								p.model.Draft = prompt
-								p.markWorkspaceDraftEdited()
-								p.composer.editor.RequestFocus(c)
-							}
-						})
-						fg := t.TextMuted
-						if chip.Pressed() {
-							chip.Background(workspaceToolbarPressFill(c))
-							fg = t.Text
-						} else if chip.Hovered() || chip.FocusVisible() {
-							chip.Background(workspaceToolbarHoverFill(c))
-							fg = t.Text
-						}
-						chip.Children(func() {
-							ui.Text(c, prompt).FontSize(12).TextColor(fg).SingleLine()
-						})
+			p.buildWorkspaceStarters(c, active)
+		})
+	})
+}
+
+// Reserve one row while typing. Moving the editor as a starter disappears
+// can put the user's pointer over a different action during the same click.
+func (p *NativePage) buildWorkspaceStarters(c *ui.Context, active hub.ModeProfile) {
+	width, height := c.Size()
+	if len(active.UI.StarterPrompts) == 0 || height < 570 || len(p.workspaceFiles[""])+len(p.composerFiles[""])+len(p.composerFilePending[""]) > 0 {
+		return
+	}
+	available := width - p.workspaceSidebarDisplayedWidth(width) - 72
+	if p.workspaceResourcesVisible() {
+		available = p.workspaceSplitConversationWidth(width) - 48
+	}
+	limit := min(3, len(active.UI.StarterPrompts))
+	if available < 380 {
+		limit = min(limit, 2)
+	}
+	if available < 230 {
+		return
+	}
+	ui.Box(c.Key("welcome-actions")).FillWidth().Height(32).Center().Children(func() {
+		if p.model.Draft != "" || p.workspaceComposerLoading() {
+			return
+		}
+		names := []string{"整理要点", "对比方案", "润色文字"}
+		icons := []string{"list", "panels-top-left", "pencil"}
+		label := "Assistant starter prompts"
+		if active.UI.Sidebar == hub.ModeSidebarWorktree {
+			names = []string{"检查改动", "梳理项目", "排查报错"}
+			icons = []string{"check", "folder", "terminal"}
+			label = "Coding starter prompts"
+		}
+		ui.Row(c.Key("welcome-prompts-" + active.ID)).Label(label).FillWidth().Gap(8).Justify(ui.Center).Children(func() {
+			for i, prompt := range active.UI.StarterPrompts[:limit] {
+				name := names[i]
+				if !active.Builtin {
+					name = prompt
+				}
+				button := ui.ButtonBase(c.Key(fmt.Sprintf("starter-%d", i))).Label("Starter prompt "+prompt).Tooltip(prompt).
+					MinWidth(0).MaxWidth(180).Height(30).Padding(0, 8).Gap(5).Radius(7).AlignItems(ui.Center).OnClick(func() {
+					if p.model.Draft == "" && !p.workspaceComposerLoading() && p.activeMode().ID == active.ID {
+						p.model.Draft = prompt
+						p.markWorkspaceDraftEdited()
+						p.composer.editor.RequestFocus(c)
 					}
+				})
+				fg := navigationSecondary(c)
+				if button.Hovered() || button.FocusVisible() {
+					button.Background(workspaceToolbarHoverFill(c))
+					fg = c.Theme().Text
+				}
+				button.Children(func() {
+					ui.Icon(c, workspaceIcon(icons[i])).Size(14, 14).Shrink(0).TextColor(fg)
+					ui.Text(c, name).MinWidth(0).FontSize(workspaceFontBody).TextColor(fg).SingleLine()
 				})
 			}
 		})
@@ -910,7 +947,7 @@ func (p *NativePage) buildWelcomeFolderPopover(c *ui.Context, anchor ui.Element)
 					item := workspaceComposerMenuItem(c.Key("folder-proj-"+path), filepath.Base(path)).
 						Role(ui.RoleMenuItemRadio).Checked(selected).Tooltip(path).OnClick(func() {
 						p.composer.folderOpen = false
-						p.workspace = path
+						p.startWorkspaceTaskInProject(path)
 						p.markWorkspaceDraftEdited()
 					})
 					if selected {

@@ -175,7 +175,11 @@ func (p *NativePage) buildWorkspaceShortcutControls(c *ui.Context, terminal, spl
 	if !splitActive && w < 790 {
 		hint = "拉宽窗口后可分栏"
 	}
-	shortcutButton(c, "split", "Toggle workspace split", hint, splitShortcut, terminal, busy || !splitActive && w < 790 || !localTerminalSupported, splitActive).OnClick(splitAction)
+	// In compact worktree headers, preserve the active tab and its close
+	// target before reserving space for an unavailable split control.
+	if splitActive || terminal || p.workspaces.scope.RepositoryID == "" || w >= 480 {
+		shortcutButton(c, "split", "Toggle workspace split", hint, splitShortcut, terminal, busy || !splitActive && w < 790 || !localTerminalSupported, splitActive).OnClick(splitAction)
+	}
 	if !welcome {
 		d := p.displayFor(terminal)
 		anchor := shortcutButton(c, "settings", "Workspace shortcut settings", "显示设置", workspaceIcon("sliders-horizontal"), terminal, false, d.open).OnClick(func() { d.open = !d.open })

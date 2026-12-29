@@ -12,6 +12,9 @@ func (p *NativePage) startWorkspaceTask() {
 	if p.busy {
 		return
 	}
+	if !conversationMode(p.activeMode().ID) {
+		p.switchWorkspaceMode(p.modes.chatID)
+	}
 	p.showConversation()
 	p.selectSession("")
 	p.detail = hub.Detail{}
@@ -27,6 +30,12 @@ func (p *NativePage) startWorkspaceTaskInProject(path string) {
 	if p.busy || path == "" {
 		return
 	}
+	if p.activeMode().UI.Sidebar != hub.ModeSidebarWorktree {
+		p.switchWorkspaceMode(hub.ModeIDCoding)
+		if p.activeMode().ID != hub.ModeIDCoding {
+			return
+		}
+	}
 	p.startWorkspaceTask()
 	if p.selected == "" {
 		p.workspace = path
@@ -36,6 +45,9 @@ func (p *NativePage) startWorkspaceTaskInProject(path string) {
 }
 
 func (p *NativePage) sendWorkspaceDraft() {
+	if !p.allowWorkspaceModeSend(p.selected) {
+		return
+	}
 	if p.selected == "" && p.api().ComposerDrafts() != nil {
 		if p.busy || !p.model.CanSend() || p.workspaceAttachmentProblem() != "" || p.workspaceTargetProblem() != "" {
 			return
@@ -109,6 +121,7 @@ func (p *NativePage) sendWorkspaceDraftReady(firstDraft workspaceDraftSubmission
 	}
 	tabScope, tabID, tabRevision := p.workspaces.scope, p.workspaces.tabID, p.workspaces.tabs.Revision
 	sourceHome := p.workspaceComposerDraftScope()
+	binding := p.captureWorkspaceMode()
 	if tabID != "" && (!firstDraft.valid || p.api().ConversationTabs() == nil) {
 		p.problem = "Worktree 会话需要耐久草稿与首发绑定服务。"
 		return
@@ -136,6 +149,11 @@ func (p *NativePage) sendWorkspaceDraftReady(firstDraft workspaceDraftSubmission
 				session, err = p.api().Create(p.ctx, title, workspace)
 			}
 		}
+		var bindErr error
+		if err == nil {
+			bindErr = binding.bind(session.ID)
+			err = bindErr
+		}
 		if err == nil && tabID == "" && hub.RouteKey(target) != hub.RouteKey(p.api().DefaultTarget()) {
 			_, err = p.api().SwitchTarget(p.ctx, session.ID, target, "Explicit new-task model selection")
 		}
@@ -154,6 +172,9 @@ func (p *NativePage) sendWorkspaceDraftReady(firstDraft workspaceDraftSubmission
 		p.dispatch(func() {
 			p.busy, p.chat.Busy = false, false
 			if session.ID != "" {
+				if bindErr != nil {
+					p.recordFailedModeBinding(session.ID, binding)
+				}
 				if tabID != "" {
 					p.workspaces.tabs = tabAdmission.Tabs
 				}

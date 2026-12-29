@@ -21,14 +21,14 @@ func TestPrimaryBotSetupDirectSendAndCollapsibleWorkersPanel(t *testing.T) {
 	view := workspaceShellTester(p, 1280, 860)
 
 	// 1. Entering Alva Bot with zero companions opens Primary Bot setup.
-	if err := view.Click("Alva Bot"); err != nil {
+	if err := view.Click("Switch to Bot 团队"); err != nil {
 		t.Fatal(err)
 	}
 	settleBotPage(t, view, p, func() bool {
 		return p.pane == "companions" && p.companions.loaded && p.companions.kind == "setup"
 	})
-	if !view.HasText("创建主 Bot") {
-		t.Fatalf("expected 创建主 Bot title in setup view, got %q", view.Texts())
+	if !view.HasText("创建总助") {
+		t.Fatalf("expected 创建总助 title in setup view, got %q", view.Texts())
 	}
 
 	// 2. One-click primary Bot creation saves DefaultBotCoordinatorInstructions without starting any model run.

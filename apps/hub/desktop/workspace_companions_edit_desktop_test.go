@@ -86,6 +86,7 @@ func TestWorkspaceCompanionGroupCancelKeepsCommittedExecutionPolicy(t *testing.T
 	if err != nil || !reflect.DeepEqual(saved, g) || !reflect.DeepEqual(p.companions.group, g) {
 		t.Fatalf("cancel changed the committed group: UI=%+v store=%+v error=%v", p.companions.group, saved, err)
 	}
+	companionClick(t, tester, "Choose group recipients")
 	companionClick(t, tester, "Mention companion "+profiles[0].Name)
 	companionClick(t, tester, "Approve group accounts and billing routes")
 	companionType(t, tester, "Companion group message", "Execute the saved mentions policy exactly once")
@@ -214,7 +215,7 @@ func TestWorkspaceCompanionGroupMetadataSavePreservesHistoryAndNavigationDiscard
 	g = p.companions.group
 	companionClick(t, tester, "Edit companion or group")
 	companionReplace(t, tester, "Companion group name", "Leave this in the form")
-	companionSelect(t, tester, "Group reply policy", "仅 @ 的伙伴")
+	companionSelect(t, tester, "Group reply policy", "仅点名的成员")
 	p.setPane("")
 	p.openWorkspaceCompanions()
 	tester.Frame()

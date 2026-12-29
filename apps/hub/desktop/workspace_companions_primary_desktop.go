@@ -129,7 +129,7 @@ func hasActiveCompanions(profiles []hub.CompanionProfile) bool {
 
 func companionRoleSummary(p hub.CompanionProfile) string {
 	if isCoordinatorCompanion(p) {
-		return "统筹派活 · 拆分专职伙伴与项目群 · 追踪底下 Agent 协作"
+		return "创建角色和群聊，分配任务，跟进进度"
 	}
 	role := strings.TrimSpace(p.Role)
 	if role == "" {
@@ -459,7 +459,7 @@ func (p *NativePage) buildWorkspacePrimaryBotSetup(c *ui.Context) {
 						Background(theme.UI(pl.Subtle)).Center().Children(func() {
 						ui.Icon(c, workspaceIcon("bot")).Size(20, 20).TextColor(t.Text)
 					})
-					kit.Text(c, "创建主 Bot", kit.TextProps{Role: kit.RoleHeading, Strong: true, Key: "title"})
+					kit.Text(c, "创建总助", kit.TextProps{Role: kit.RoleHeading, Strong: true, Key: "title"})
 				})
 
 				// Name.
@@ -519,7 +519,7 @@ func (p *NativePage) buildWorkspacePrimaryBotSetup(c *ui.Context) {
 
 				// Actions.
 				ui.Row(c.Key("setup-actions")).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
-					kit.Button(c, "创建主 Bot", kit.ButtonProps{
+					kit.Button(c, "创建总助", kit.ButtonProps{
 						Key:      "primary-bot-create",
 						Kind:     kit.Primary,
 						Icon:     kiticon.Sparkles,
@@ -651,7 +651,7 @@ func (p *NativePage) buildPrivatePanelWorkersTab(c *ui.Context) {
 			kit.Switch(c, &on, "子任务自动唤醒", kit.SwitchProps{
 				Key:      "private-panel-autowake",
 				Disabled: bot.acting,
-			}).Tooltip("底下 Agent 完成或等待时自动唤醒主 Bot").OnChange(func() {
+			}).Tooltip("成员完成或等待时通知总助").OnChange(func() {
 				p.toggleWorkspaceBotAutoWake(on)
 			})
 			kit.Text(c, "自动唤醒", kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, SingleLine: true})

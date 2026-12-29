@@ -169,9 +169,13 @@ func (p *NativePage) quickGUI(target hub.Target) {
 	if target.EngineID != "" {
 		title = hub.LocalEngineShortName(target.EngineID)
 	}
+	binding := p.captureWorkspaceMode()
 	p.busy = true
 	go func() {
 		session, err := p.api().CreateWithRoute(p.ctx, title, dir, target)
+		if err == nil {
+			err = binding.bind(session.ID)
+		}
 		p.dispatch(func() {
 			p.busy = false
 			if err != nil {
@@ -333,7 +337,7 @@ func (p *NativePage) quickButton(c *ui.Context, terminal bool) {
 		routeRow := func(prefix string, route quickRoute, title, iconName, tip string, defaultMode string, run func()) {
 			vendor := routeVendor(route)
 			active := selectedRoute != nil && selectedRoute.key == route.key
-			ui.Row(c.Key(prefix+"-row-"+route.key)).FillWidth().AlignItems(ui.Center).Gap(2).Shrink(0).Children(func() {
+			ui.Row(c.Key(prefix + "-row-" + route.key)).FillWidth().AlignItems(ui.Center).Gap(2).Shrink(0).Children(func() {
 				btn := workspaceAction(c, prefix+"-"+route.key, title, iconName, active).Role(ui.RoleMenuItem).FocusRing(false).
 					Height(30).Grow(1).MinWidth(0).Tooltip(tip).OnClick(func() {
 					*open = false

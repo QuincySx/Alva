@@ -63,6 +63,7 @@ func TestSidebarSessionActionsRenamePinAndSoftDelete(t *testing.T) {
 	}
 	page := NewNativePage(app.Service)
 	tester := ui.NewTester(workspaceStaticView(page), 1240, 850)
+	connectionClick(t, tester, "Switch to 编码工作台")
 	page.refreshSessions()
 	waitWorkspace(t, page, tester, func() bool { return len(page.sessions) == 2 && !page.sessionLoading })
 	saveSessionScreenshot(t, tester, "sidebar-session-actions.png")

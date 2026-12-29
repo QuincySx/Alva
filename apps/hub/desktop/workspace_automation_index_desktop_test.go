@@ -61,7 +61,7 @@ func TestWorkspaceAutomationIndexUsesRealPausedPlansFromHome(t *testing.T) {
 	}
 	p := NewNativePage(s)
 	tester := ui.NewTester(workspaceStaticView(p), 1440, 960)
-	if err := tester.Click("Automations"); err != nil {
+	if err := tester.Click("Switch to 自动化值守"); err != nil {
 		t.Fatal(err)
 	}
 	deadline := time.Now().Add(3 * time.Second)
@@ -117,7 +117,7 @@ func automationIndexOwners(t *testing.T) (*NativePage, *ui.Tester, hub.Automatio
 	a, b := planFor("甲"), planFor("乙")
 	p := NewNativePage(s)
 	tester := ui.NewTester(workspaceStaticView(p), 1240, 850)
-	connectionClick(t, tester, "Automations")
+	connectionClick(t, tester, "Switch to 自动化值守")
 	awaitWorkspaceBoundary(t, tester, func() bool { return !p.workspaceAutomationIndex.loading })
 	t.Cleanup(func() {
 		if s.Runtime.HasActive() || len(requests) != 0 {

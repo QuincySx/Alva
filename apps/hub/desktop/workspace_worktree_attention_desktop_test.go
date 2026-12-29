@@ -53,6 +53,7 @@ func TestWorkspaceWorktreeAttentionOpensOnlyTheBoundConversation(t *testing.T) {
 	p := NewNativePage(service)
 	p.ctx = t.Context()
 	tester := ui.NewTester(workspaceStaticView(p), 1440, 960)
+	connectionClick(t, tester, "Switch to 编码工作台")
 	repos, err := service.DeveloperWorkspaces.Repositories(t.Context())
 	if err != nil {
 		t.Fatal(err)

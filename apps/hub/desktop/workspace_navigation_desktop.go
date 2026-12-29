@@ -37,6 +37,7 @@ func (p *NativePage) acceptWorkspaceNavigationDetail(id string, generation uint6
 		return
 	}
 	p.navigation.detail = workspaceNavigationDetail{session: id, branch: p.detail.Session.ActiveBranchID, generation: generation}
+	p.reconcileWorkspaceSessionMode(id)
 	p.openPendingWorkspaceProjectFiles(id, generation)
 }
 
@@ -295,11 +296,12 @@ func (p *NativePage) appendProjectChildren(rows []workspaceNavigationRow, projec
 }
 
 func (p *NativePage) workspaceNavigationRows() []workspaceNavigationRow {
+	pinned, recent := p.visibleModeSessions(p.sessionOps.pinned), p.visibleModeSessions(p.sessions)
 	var rows []workspaceNavigationRow
-	pinnedIDs := make(map[string]bool, len(p.sessionOps.pinned))
-	if len(p.sessionOps.pinned) > 0 {
+	pinnedIDs := make(map[string]bool, len(pinned))
+	if len(pinned) > 0 {
 		rows = append(rows, workspaceNavigationRow{kind: "heading", key: "pinned-heading", label: "置顶"})
-		for _, session := range p.sessionOps.pinned {
+		for _, session := range pinned {
 			pinnedIDs[session.ID] = true
 			rows = append(rows, workspaceNavigationRow{kind: "pinned", key: "pinned:" + session.ID, label: p.sessionLabel(session), session: session})
 		}
@@ -357,7 +359,7 @@ func (p *NativePage) workspaceNavigationRows() []workspaceNavigationRow {
 	rows = append(rows, workspaceNavigationRow{kind: "heading", key: "recent-heading", label: "最近"})
 	if p.sessionLoading {
 		rows = append(rows, workspaceNavigationRow{kind: "status", key: "recent-loading", label: "正在加载任务…"})
-	} else if len(p.sessions) == 0 {
+	} else if len(recent) == 0 {
 		label := "还没有任务"
 		if p.sessionLoadedQuery != "" {
 			label = "没有匹配的任务"
@@ -366,7 +368,7 @@ func (p *NativePage) workspaceNavigationRows() []workspaceNavigationRow {
 		}
 		rows = append(rows, workspaceNavigationRow{kind: "status", key: "recent-empty", label: label})
 	}
-	for _, session := range p.sessions {
+	for _, session := range recent {
 		if pinnedIDs[session.ID] {
 			continue // already shown in the pinned group
 		}

@@ -152,10 +152,8 @@ func TestWorkspaceResourcesSelectedLongTabRevealsCloseAndUsesSurface(t *testing.
 					t.Fatal("selected resource lost its activation target", active, panel)
 				}
 				selected := tester.Image().RGBAAt(int(active.X+active.W/2), int(active.Y+2))
-				surface, subtle := ui.Hex("#FFFFFF"), ui.Hex("#F5F6F8")
-				if dark {
-					surface, subtle = ui.Hex("#1C1F26"), ui.Hex("#252932")
-				}
+				palette := theme.For(dark)
+				surface, subtle := theme.UI(palette.Surface), theme.UI(palette.Subtle)
 				background := tester.Image().RGBAAt(int(panel.X+panel.W/2), int(panel.Y+panel.H-4))
 				if selected.R != surface.R || selected.G != surface.G || selected.B != surface.B ||
 					background.R != subtle.R || background.G != subtle.G || background.B != subtle.B {

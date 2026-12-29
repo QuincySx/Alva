@@ -257,6 +257,7 @@ func TestSidebarProjectRowStartsNewTaskInProject(t *testing.T) {
 	sessions := createNavigationProject(t, service, project, 1)
 	p := NewNativePage(service)
 	tester := ui.NewTester(workspaceStaticView(p), 1440, 960)
+	connectionClick(t, tester, "Switch to 编码工作台")
 	p.refreshWorkspaceProjects()
 	settleWorkspaceNavigation(t, p, tester)
 	if len(p.navigation.page.Items) != 1 {

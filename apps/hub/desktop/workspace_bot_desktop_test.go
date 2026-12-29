@@ -158,16 +158,16 @@ func TestWorkspaceBotSidebarVisibilityAndNavigation(t *testing.T) {
 	p.selected = ""
 	view := workspaceShellTester(p, 1280, 860)
 
-	botNav, botOK := view.Find("Alva Bot")
-	autoNav, autoOK := view.Find("Automations")
+	botNav, botOK := view.Find("Switch to Bot 团队")
+	autoNav, autoOK := view.Find("Switch to 自动化值守")
 	if !botOK || !autoOK {
 		t.Fatalf("expected Alva Bot and Automations nav rows: botOK=%v autoOK=%v", botOK, autoOK)
 	}
-	if botNav.Y >= autoNav.Y {
-		t.Fatalf("Alva Bot nav row should sit directly above Automations: bot=%+v auto=%+v", botNav, autoNav)
+	if botNav.Y != autoNav.Y || botNav.X + botNav.W > autoNav.X {
+		t.Fatalf("team and automation should be peer destinations: bot=%+v auto=%+v", botNav, autoNav)
 	}
 
-	if err := view.Click("Alva Bot"); err != nil {
+	if err := view.Click("Switch to Bot 团队"); err != nil {
 		t.Fatal(err)
 	}
 	// First-time entry from Home with zero companions opens the Primary Bot setup view.
@@ -203,7 +203,7 @@ func TestWorkspaceBotSidebarVisibilityAndNavigation(t *testing.T) {
 	s.Companions = nil
 	p2 := NewNativePage(s)
 	view2 := workspaceShellTester(p2, 1280, 860)
-	if _, ok := view2.Find("Alva Bot"); ok {
+	if _, ok := view2.Find("Switch to Bot 团队"); ok {
 		t.Fatal("Alva Bot sidebar row should be hidden when both Teams and Companions ports are nil")
 	}
 	p2.pane = workspaceBotPane
@@ -294,7 +294,7 @@ func TestWorkspaceBotOverviewAndPendingApprovalJump(t *testing.T) {
 	}
 
 	view := workspaceShellTester(p, 1280, 860)
-	if err := view.Click("Alva Bot"); err != nil {
+	if err := view.Click("Switch to Bot 团队"); err != nil {
 		t.Fatal(err)
 	}
 	settleBotPage(t, view, p, func() bool {
@@ -321,7 +321,7 @@ func TestWorkspaceBotAutoWakeToggle(t *testing.T) {
 	p, s, lead, _ := botPageFixture(t)
 	view := workspaceShellTester(p, 1280, 860)
 
-	if err := view.Click("Alva Bot"); err != nil {
+	if err := view.Click("Switch to Bot 团队"); err != nil {
 		t.Fatal(err)
 	}
 	settleBotPage(t, view, p, func() bool { return p.botState().loaded })
@@ -376,7 +376,7 @@ func TestWorkspaceBotStopAll(t *testing.T) {
 	}
 
 	view := workspaceShellTester(p, 1280, 860)
-	if err := view.Click("Alva Bot"); err != nil {
+	if err := view.Click("Switch to Bot 团队"); err != nil {
 		t.Fatal(err)
 	}
 	settleBotPage(t, view, p, func() bool { return p.botState().loaded && p.botState().overview.LeadActive })
@@ -412,7 +412,7 @@ func TestWorkspaceBotQuickDispatchStagesDraft(t *testing.T) {
 	}
 
 	view := workspaceShellTester(p, 1280, 860)
-	if err := view.Click("Alva Bot"); err != nil {
+	if err := view.Click("Switch to Bot 团队"); err != nil {
 		t.Fatal(err)
 	}
 	settleBotPage(t, view, p, func() bool { return p.botState().loaded && len(p.botState().overview.Companions) == 1 })
@@ -452,7 +452,7 @@ func TestWorkspaceBotPublishReportOpensArtideckFixedWidth(t *testing.T) {
 	}
 	rs.view.Width = 420
 
-	if err := view.Click("Alva Bot"); err != nil {
+	if err := view.Click("Switch to Bot 团队"); err != nil {
 		t.Fatal(err)
 	}
 	settleBotPage(t, view, p, func() bool { return p.botState().loaded })
@@ -536,7 +536,7 @@ func TestWorkspaceBotScreenshots(t *testing.T) {
 	}
 
 	view := workspaceShellTester(p, 1280, 860)
-	_ = view.Click("Alva Bot")
+	_ = view.Click("Switch to Bot 团队")
 	settleBotPage(t, view, p, func() bool { return p.botState().loaded && len(p.botState().overview.Workers) == 2 })
 
 	view.SetDark(false)

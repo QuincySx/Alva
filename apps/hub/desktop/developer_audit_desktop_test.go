@@ -175,6 +175,14 @@ func TestNativeDeveloperAgentAuditCanGuideSaveAndCompare(t *testing.T) {
 	if !tester.HasText(guidance) || !tester.HasText("补充消息 · 2 条 · 已送达第 3 次请求") {
 		t.Fatal("history did not place the recorded guidance beside its delivery status")
 	}
+	// Longer guidance and status text can push the originals below the
+	// fold. Scroll the real comparison viewport before using its actions.
+	viewport, ok := tester.Find("审计报告历史对照")
+	if !ok {
+		t.Fatal("comparison viewport missing")
+	}
+	tester.Scroll(viewport.X+viewport.W-theme.Space2, viewport.Y+viewport.H/3, 0, viewport.H/3)
+	tester.Frame()
 	connectionClick(t, tester, "复制左侧交付物原文")
 	if tester.Clipboard() != finalArtifact {
 		t.Fatal("left view did not show the loaded original")

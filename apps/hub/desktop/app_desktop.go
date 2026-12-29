@@ -422,6 +422,12 @@ func (p *NativePage) drainUpdates() {
 }
 
 func (p *NativePage) setPane(name string) {
+	// Returning from a destination must restore the previous chat and
+	// draft, even when Team is temporarily observing a private Bot.
+	if name == "" && p.pane != "" && !p.isWorkspaceSettings() && p.modes.service != nil && !conversationMode(p.activeMode().ID) {
+		p.switchWorkspaceMode(p.modes.chatID)
+		return
+	}
 	p.termDeck.guiOpen, p.termDeck.termOpen = false, false
 	p.leaveTerminalWorkspace()
 	p.traceUI("open_pane")
@@ -458,6 +464,12 @@ func (p *NativePage) setPane(name string) {
 		p.stopPlayback()
 		p.media = MediaPane{}
 	}
+	switch name {
+	case "companions", "bot":
+		p.activateWorkspaceMode(hub.ModeIDTeam)
+	case "automations", "automation-index":
+		p.activateWorkspaceMode(hub.ModeIDAutomation)
+	}
 	p.pane = name
 	if name == "gateway" {
 		p.observeGateway()
@@ -482,8 +494,12 @@ func (p *NativePage) loadSessions(cursor hub.SessionCursor) {
 	}
 	p.sessionLoading = true
 	query := p.sessionQuery
+	modes := p.ensureModes().service
 	go func() {
 		page, err := p.api().Conversations().NavigationPage(p.ctx, query, cursor, 64)
+		if err == nil {
+			err = modes.RefreshBindings()
+		}
 		p.dispatch(func() {
 			p.sessionLoading = false
 			if p.sessionQuery != query {
@@ -526,14 +542,22 @@ func (p *NativePage) selectSessionNavigation(id string, change func()) {
 	p.drafts[p.selected] = p.model.Draft
 	p.stashWorkspaceHomeTransient()
 	prevRoute := p.currentRoute()
+	p.modes.pendingSession = ""
 	if change != nil {
 		change()
-	} else if !p.workspaceDeveloperOwns(id) {
-		p.leaveWorkspaceDeveloper()
+	} else {
+		if id != "" && !p.modes.bindingCompanion {
+			p.followWorkspaceSessionMode(id)
+		}
+		if !p.workspaceDeveloperOwns(id) {
+			p.leaveWorkspaceDeveloper()
+		}
 	}
 	p.selected = id
 	p.showDeckChat()
-	p.rememberWorkspaceLocation(id)
+	if !p.modes.bindingCompanion {
+		p.rememberWorkspaceLocation(id)
+	}
 	p.selectWorkspaceResources(id)
 	p.model.Draft = p.drafts[id]
 	if id == "" {
@@ -828,6 +852,9 @@ func (p *NativePage) sendPreparedSnapshot(prompt string, selections []product.Co
 }
 func (p *NativePage) sendPreparedFileSnapshot(prompt string, selections []product.ComposerPreparation, references []product.DraftReferenceSelection, files []product.ComposerFileSelection, draft workspaceDraftSubmission) {
 	p.traceUI("send")
+	if !p.allowWorkspaceModeSend(p.selected) {
+		return
+	}
 	if problem := p.workspaceSessionModelOptionsProblem(); problem != "" {
 		p.problem = problem
 		return
@@ -992,9 +1019,13 @@ func (p *NativePage) create() {
 		p.problem = "Enter a session title"
 		return
 	}
+	binding := p.captureWorkspaceMode()
 	p.busy = true
 	go func() {
 		session, err := p.api().Create(p.ctx, title, workspace)
+		if err == nil {
+			err = binding.bind(session.ID)
+		}
 		p.dispatch(func() {
 			p.busy = false
 			if err != nil {
@@ -1191,7 +1222,7 @@ func (p *NativePage) Build(c *ui.Context) {
 		})
 	}
 	if !p.isWorkspaceSettings() {
-		c.OnShortcut(ui.Cmd, ui.KeyN, p.startWorkspaceTask)
+		c.OnShortcut(ui.Cmd, ui.KeyN, p.newWorkspaceModeItem)
 	}
 	defer p.buildTerminalCloseDialog(c)
 	defer p.buildWorkspaceModelDefaults(c)
@@ -1224,6 +1255,12 @@ func (p *NativePage) Build(c *ui.Context) {
 	p.restoreWorkspacePane()
 	p.observePreferences()
 	p.observeConnections()
+	if m := p.ensureModes(); m.restoreDestination && !p.busy && !p.paneBusy {
+		m.restoreDestination = false
+		if p.pane == "" && p.selected == "" && p.workspace == "" {
+			p.switchWorkspaceMode(m.service.ActiveMode().ID)
+		}
+	}
 	p.applyPreferences(c)
 	p.buildWorkspaceBody(c)
 }
@@ -1251,6 +1288,7 @@ func (p *NativePage) buildWorkspaceBodyInner(c *ui.Context) {
 		return
 	}
 	p.bindWorkspaceNavigationShortcuts(c)
+	p.bindWorkspaceModeShortcuts(c)
 	shell := workspaceShell(c)
 	p.resources.shellFocus = shell.FocusWithin()
 	shell.ObserveInput(func(ev ui.InputEvent) {
@@ -1307,6 +1345,12 @@ func (p *NativePage) buildWorkspaceBodyInner(c *ui.Context) {
 }
 
 func (p *NativePage) buildWorkspaceMainContent(c *ui.Context) {
+	if p.pane == "mode-unavailable" {
+		ui.Column(c).Fill().Center().Children(func() {
+			ui.Text(c, p.activeMode().DisplayShortName()+"功能未启用").Role(ui.RoleStatus)
+		})
+		return
+	}
 	if p.playerBusy {
 		workspaceControlButton(c, "pause-playback", "暂停本地播放", "secondary", p.playerStopping).Label("Pause local video and wait for decoder cleanup").OnClick(p.stopPlayback)
 	}

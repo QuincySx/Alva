@@ -88,7 +88,9 @@ func TestWorkspaceCompanionActualCRUDAndFiniteGroupUI(t *testing.T) {
 	if err != nil || len(sessions) != 0 || p.Service.Runtime.HasActive() {
 		t.Fatal("creating group executed", err)
 	}
+	companionClick(t, tester, "Choose group recipients")
 	companionClick(t, tester, "Mention companion Research")
+	companionClick(t, tester, "Choose group recipients")
 	companionClick(t, tester, "Mention companion Review")
 	companionType(t, tester, "Companion group message", "Review the group flow.")
 	if err = tester.Click("Send companion group round"); err == nil && p.companions.running {
@@ -335,6 +337,7 @@ func TestWorkspaceCompanionNarrowGroupAllLongNameMembersSelectable(t *testing.T)
 	tester = ui.NewTester(workspaceStaticView(p), 960, 850)
 	waitWorkspace(t, p, tester, func() bool { return !p.companions.busy })
 	for _, profile := range profiles {
+		companionClick(t, tester, "Choose group recipients")
 		label := "Mention companion " + profile.Name
 		companionScrollTo(t, tester, label, "Group mention list")
 		companionClick(t, tester, label)
@@ -688,14 +691,14 @@ func TestWorkspaceCompanion20261114VisualLayoutMoreMenuAndResolvedWorkspace(t *t
 	createCompanionUI(t, p, tester, "研究伙伴")
 	createCompanionUI(t, p, tester, "审查伙伴")
 
-	// Verify 2026-11-14 roster terminology.
-	for _, want := range []string{"伙伴", "智能体", "群聊", "新建智能体", "新建群聊"} {
+	// The unified roster uses one noun for a role from creation to chat.
+	for _, want := range []string{"角色", "新建角色", "新建群聊"} {
 		if !tester.HasText(want) {
 			t.Fatalf("roster missing %q; texts=%v", want, tester.Texts())
 		}
 	}
 
-	// Open private chat for 研究伙伴 with empty Profile.Workspace -> verify canonical workspace echo in 智能体配置 (28).
+	// Open private chat for 研究伙伴 with empty Profile.Workspace -> verify canonical workspace echo in 角色设置 (28).
 	companionClick(t, tester, "Open companion 研究伙伴")
 	waitWorkspace(t, p, tester, func() bool { return !p.companions.busy })
 	companionClick(t, tester, "Approve companion account and billing route")
@@ -706,14 +709,14 @@ func TestWorkspaceCompanion20261114VisualLayoutMoreMenuAndResolvedWorkspace(t *t
 	waitWorkspace(t, p, tester, func() bool { return !p.companions.busy && !p.Service.Runtime.HasActive() && !p.polling })
 	saveCompanionShot(t, tester, shotDir, "27-agent-chat")
 
-	// Open 智能体配置 (28): verify resolved canonical workspace is echoed when Profile.Workspace is empty.
+	// Open 角色设置 (28): verify resolved canonical workspace is echoed when Profile.Workspace is empty.
 	companionClick(t, tester, "Edit companion or group")
 	tester.Frame()
 	resolvedWS := p.resolvedCompanionWorkspace(p.companions.profile, p.companions.conversation.SessionID)
 	if resolvedWS == "" {
 		t.Fatal("expected resolved canonical workspace for opened companion session")
 	}
-	for _, want := range []string{"智能体配置", "模型与账号", "审批模式", "智能体文件夹", "保存配置", resolvedWS} {
+	for _, want := range []string{"角色设置", "模型与账号", "审批模式", "角色工作目录", "保存配置", resolvedWS} {
 		if !tester.HasText(want) {
 			t.Fatalf("profile editor missing %q; texts=%v", want, tester.Texts())
 		}
@@ -737,7 +740,10 @@ func TestWorkspaceCompanion20261114VisualLayoutMoreMenuAndResolvedWorkspace(t *t
 	companionClick(t, tester, "Save companion group")
 	waitWorkspace(t, p, tester, func() bool { return !p.companions.busy && p.companions.editor == "" })
 
+	companionClick(t, tester, "Choose group recipients")
+
 	companionClick(t, tester, "Mention companion 研究伙伴")
+	companionClick(t, tester, "Choose group recipients")
 	companionClick(t, tester, "Mention companion 审查伙伴")
 	companionClick(t, tester, "Approve group accounts and billing routes")
 	companionType(t, tester, "Companion group message", "先对齐接入顺序")

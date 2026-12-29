@@ -176,7 +176,7 @@ func TestWorkspaceDeveloperDraftTabsRestoreAndKeepNormalHomeSeparate(t *testing.
 	if reopened.model.Draft != "" || len(reopened.composerFiles[""]) != 0 || reopened.workspaceComposerSendProblem() == "" {
 		t.Fatal("last close exposed ordinary home")
 	}
-	p.startWorkspaceTask()
+	connectionClick(t, tester, "Switch to 极简助理")
 	awaitWorkspaceDeveloper(t, p, tester, func() bool {
 		return p.workspaces.scope.RepositoryID == "" && p.model.Draft == "ordinary home remains separate"
 	})
@@ -391,6 +391,7 @@ func TestWorkspaceDeveloperExplicitImportDialog(t *testing.T) {
 	scope := installWorkspaceDeveloperFixture(t, service)
 	p := NewNativePage(service)
 	tester := ui.NewTester(workspaceStaticView(p), 1240, 850)
+	connectionClick(t, tester, "Switch to 编码工作台")
 	if err := tester.Click("Add project"); err != nil {
 		t.Fatal(err)
 	}

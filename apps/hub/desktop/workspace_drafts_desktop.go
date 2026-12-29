@@ -75,7 +75,13 @@ func (p *NativePage) workspaceComposerDraftScope() hub.ComposerDraftScope {
 	if tab := p.workspaceDeveloperTab(); tab != nil {
 		return hub.ComposerDraftScope{Kind: "home", ID: tab.DraftID}
 	}
-	return hub.ComposerDraftScope{Kind: "home", ID: "new-conversation"}
+	// Preserve the original personal home on upgrade. Project tabs keep
+	// their own durable IDs, and each other mode gets an independent home.
+	id := "new-conversation"
+	if mode := p.ensureModes().chatID; mode != hub.ModeIDAssistant {
+		id += "-" + mode
+	}
+	return hub.ComposerDraftScope{Kind: "home", ID: id}
 }
 
 func (p *NativePage) workspaceDraftEntry(scope hub.ComposerDraftScope) *workspaceDraftEntry {

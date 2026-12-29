@@ -74,6 +74,7 @@ func (p *NativePage) createWorkspaceBoardTask() {
 		return
 	}
 	m.boardProblem = ""
+	binding := p.captureWorkspaceMode()
 	ops := p.api().Operations
 	if ops == nil {
 		sess := hub.Session{
@@ -82,7 +83,7 @@ func (p *NativePage) createWorkspaceBoardTask() {
 			Workspace: p.workspace,
 			UpdatedAt: time.Now().UnixMilli(),
 		}
-		p.prependBoardSession(sess)
+		p.prependBoardSession(sess, binding)
 		m.boardDraftTitle = ""
 		return
 	}
@@ -97,7 +98,7 @@ func (p *NativePage) createWorkspaceBoardTask() {
 			m.boardProblem = err.Error()
 			return
 		}
-		p.prependBoardSession(sess)
+		p.prependBoardSession(sess, binding)
 		m.boardDraftTitle = ""
 		return
 	}
@@ -110,14 +111,17 @@ func (p *NativePage) createWorkspaceBoardTask() {
 				p.modes.boardProblem = err.Error()
 				return
 			}
-			p.prependBoardSession(sess)
+			p.prependBoardSession(sess, binding)
 			p.modes.boardDraftTitle = ""
 		})
 	}()
 }
 
-func (p *NativePage) prependBoardSession(sess hub.Session) {
-	p.bindSessionToActiveMode(sess.ID)
+func (p *NativePage) prependBoardSession(sess hub.Session, binding workspaceModeBinding) {
+	if err := binding.bind(sess.ID); err != nil {
+		p.modes.boardProblem = err.Error()
+		p.recordFailedModeBinding(sess.ID, binding)
+	}
 	p.setBoardColumnOverride(sess.ID, "todo")
 	for _, existing := range p.sessions {
 		if existing.ID == sess.ID {

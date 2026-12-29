@@ -145,7 +145,8 @@ func TestWorkspaceIndependentPaneControlsKeepPlacementAndDraft(t *testing.T) {
 	canvas := pixels.RGBAAt(0, 0)
 	for _, box := range []ui.Rect{sidebar, main, resourceSurface} {
 		corner := pixels.RGBAAt(int(box.X+1), int(box.Y+1))
-		if corner != canvas || pixels.RGBAAt(int(box.X+16), int(box.Y+24)) == canvas {
+		clean := corner == canvas || box == main && workspaceCanvasOrShadow(corner, canvas)
+		if !clean || pixels.RGBAAt(int(box.X+16), int(box.Y+24)) == canvas {
 			t.Fatal("all three workspace panes must keep clean rounded corners", box)
 		}
 	}

@@ -41,7 +41,7 @@ func TestWorkspaceBotTriggersAndQuickPrompts(t *testing.T) {
 	}
 
 	view := workspaceShellTester(p, 1280, 860)
-	if err := view.Click("Alva Bot"); err != nil {
+	if err := view.Click("Switch to Bot 团队"); err != nil {
 		t.Fatal(err)
 	}
 	settleBotPage(t, view, p, func() bool { return p.botState().loaded && p.companions.loaded })
@@ -59,7 +59,7 @@ func TestWorkspaceBotTriggersAndQuickPrompts(t *testing.T) {
 	}
 
 	// 2. Navigate to 触发器 and create a Webhook trigger.
-	if err := view.Click("Alva Bot"); err != nil {
+	if err := view.Click("Switch to Bot 团队"); err != nil {
 		t.Fatal(err)
 	}
 	settleBotPage(t, view, p, func() bool { return p.botState().loaded })

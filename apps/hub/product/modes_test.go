@@ -190,3 +190,35 @@ func TestModeServiceConcurrentWindowsPreserveSessionPolicy(t *testing.T) {
 		t.Fatal("silently lost restrictive modes after a malformed write")
 	}
 }
+
+func TestModeCreateNeverOverwritesExistingProfiles(t *testing.T) {
+	dir := t.TempDir()
+	a, err := NewModeService(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := NewModeService(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.CloneFromTemplate(hub.ModeIDAssistant, hub.ModeIDCoding, "覆盖"); err == nil {
+		t.Fatal("creation overwrote a built-in")
+	}
+	results := make(chan error, 2)
+	for _, window := range []*ModeService{a, b} {
+		go func() { _, err := window.CloneFromTemplate(hub.ModeIDAssistant, "only-one", "只读"); results <- err }()
+	}
+	if left, right := <-results, <-results; (left == nil) == (right == nil) {
+		t.Fatal("exactly one window should succeed", left, right)
+	}
+	reopened, err := NewModeService(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if coding, ok := reopened.Get(hub.ModeIDCoding); !ok || !ResolveModePolicy(coding).EnableCoding {
+		t.Fatal("built-in changed")
+	}
+	if item, ok := reopened.Get("only-one"); !ok || item.Builtin {
+		t.Fatal("new mode missing")
+	}
+}

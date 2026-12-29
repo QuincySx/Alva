@@ -47,7 +47,7 @@ func TestWorkspaceWelcomeAndSendFollowTheme(t *testing.T) {
 				t.Fatal("draft did not enable Send", page.workspaceComposerSendProblem())
 			}
 			frame = tester.Image()
-			checkFill("Send", theme.UI(palette.Brand))
+			checkFill("Send", theme.UI(palette.Accent))
 		})
 	}
 }

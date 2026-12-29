@@ -11,6 +11,7 @@ import (
 
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/apps/hub/product"
+	"github.com/QuincySx/Alva/apps/ui/kit/theme"
 	"github.com/QuincySx/Alva/integration/engine"
 	"github.com/egoist/mygo/ui"
 )
@@ -113,10 +114,7 @@ func TestWorkspaceNavigationRowsShareHoverAndSelection(t *testing.T) {
 				p.applyPreferences(c)
 				palette := workspacePalette(c)
 				base, hover = palette.subtle, palette.hover
-				selection = ui.Hex("#DFE2F4")
-				if dark {
-					selection = ui.Hex("#34394C")
-				}
+				selection = theme.UI(theme.For(dark).AccentSoft)
 				ui.Column(c).Fill().Padding(8).Background(base).Children(func() {
 					ui.List(c, &rows, 2, func(i int) {
 						if i == 0 {

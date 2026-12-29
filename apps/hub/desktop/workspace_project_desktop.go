@@ -10,8 +10,7 @@ func (p *NativePage) chooseWorkspace() {
 	}
 	p.pickWorkspaceFolder(func(path string) {
 		if p.selected == "" && p.workspaces.scope.RepositoryID == "" {
-			p.workspace = path
-			p.problem = ""
+			p.startWorkspaceTaskInProject(path)
 		}
 	})
 }

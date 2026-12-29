@@ -24,6 +24,7 @@ func TestADESidebarSingleProjectAndScopedActions(t *testing.T) {
 	p := NewNativePage(svc)
 	p.ctx = t.Context()
 	tester := workspaceShellTester(p, 1136, 744)
+	connectionClick(t, tester, "Switch to 编码工作台")
 	p.refreshWorkspaceProjects()
 	p.refreshWorkspaceDeveloperRepositories()
 	awaitWorkspaceDeveloper(t, p, tester, func() bool { return !p.workspaces.repositoriesLoading && p.navigation.loaded })
@@ -68,10 +69,11 @@ func TestADESidebarSingleProjectAndScopedActions(t *testing.T) {
 	if !p.sidebarTabsOpen(scope) {
 		t.Fatal("new tab hidden in tree")
 	}
-	connectionClick(t, tester, "Automations")
+	connectionClick(t, tester, "Switch to 自动化值守")
 	if p.pane == "" {
 		t.Fatal("automation did not open")
 	}
+	connectionClick(t, tester, "Switch to 编码工作台")
 	connectionClick(t, tester, "在此项目新建任务 "+name)
 	awaitWorkspaceDeveloper(t, p, tester, func() bool { return p.pane == "" && !p.busy && !p.workspaces.loading })
 	if p.workspace != scope.Path || p.workspaces.scope != (hub.WorktreeScope{}) || !tester.Focused("Message") {
@@ -202,6 +204,7 @@ func TestADEFilesOnBoundWorktreeWithoutOrdinaryTask(t *testing.T) {
 	p := NewNativePage(svc)
 	p.ctx = t.Context()
 	v := workspaceShellTester(p, 1080, 700)
+	connectionClick(t, v, "Switch to 编码工作台")
 	p.refreshWorkspaceDeveloperRepositories()
 	p.refreshWorkspaceProjects()
 	awaitWorkspaceDeveloper(t, p, v, func() bool { return !p.workspaces.repositoriesLoading && p.navigation.loaded })

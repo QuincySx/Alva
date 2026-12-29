@@ -147,8 +147,10 @@ func TestWorkspaceCompanionContextModes(t *testing.T) {
 	}
 	saveCompanionShot(t, tester, shots, "group-context-details")
 	companionClick(t, tester, "Group round details auto-board")
+	companionClick(t, tester, "Choose group recipients")
 	companionClick(t, tester, "Mention companion "+second.Name)
 	saveCompanionShot(t, tester, shots, "group-context-partial")
+	companionClick(t, tester, "Choose group recipients")
 	companionClick(t, tester, "Mention companion "+first.Name)
 	companionType(t, tester, "Companion group message", "请复核回滚演练结果。")
 	companionClick(t, tester, "Group billing details")
@@ -162,6 +164,7 @@ func TestWorkspaceCompanionContextModes(t *testing.T) {
 		t.Fatal("approval did not bind selected profiles")
 	}
 	saveCompanionShot(t, tester, shots, "group-context-approved")
+	companionClick(t, tester, "Choose group recipients")
 	companionClick(t, tester, "Mention companion "+first.Name)
 	if p.companions.approved || len(p.companions.approvedProfiles) != 0 {
 		t.Fatal("changed recipients kept old consent")

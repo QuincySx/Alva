@@ -486,6 +486,11 @@ func (p *NativePage) sendSplitChat(tab *hub.WorkspaceTab) {
 	if v.sessionID != "" && v.detailLoaded && hub.BlocksInput(v.detail.Session.Status) {
 		return
 	}
+	if !p.allowWorkspaceModeSend(v.sessionID) {
+		v.problem = p.problem
+		return
+	}
+	binding := p.captureWorkspaceMode()
 	v.sending = true
 	v.problem = ""
 	sessionID := v.sessionID
@@ -497,7 +502,7 @@ func (p *NativePage) sendSplitChat(tab *hub.WorkspaceTab) {
 	}
 	go func() {
 		createdID := sessionID
-		var err error
+		var err, bindErr error
 		if createdID == "" {
 			title := product.SessionTitle("", prompt)
 			var session hub.Session
@@ -508,6 +513,8 @@ func (p *NativePage) sendSplitChat(tab *hub.WorkspaceTab) {
 			}
 			if err == nil {
 				createdID = session.ID
+				bindErr = binding.bind(createdID)
+				err = bindErr
 			}
 		}
 		if err == nil {
@@ -515,6 +522,9 @@ func (p *NativePage) sendSplitChat(tab *hub.WorkspaceTab) {
 		}
 		p.dispatch(func() {
 			v.sending = false
+			if bindErr != nil {
+				p.recordFailedModeBinding(createdID, binding)
+			}
 			if sessionID == "" && createdID != "" {
 				p.refreshWorkspaceNavigation()
 			}
@@ -796,14 +806,14 @@ func (p *NativePage) buildSplitChatBlock(c *ui.Context, block product.Block, mdO
 	t := c.Theme()
 	switch block.Kind {
 	case product.BlockKindUser:
-		ui.Row(c.Key("sc-u-"+block.ID)).FillWidth().Justify(ui.End).Children(func() {
+		ui.Row(c.Key("sc-u-" + block.ID)).FillWidth().Justify(ui.End).Children(func() {
 			ui.Column(c.Key("bubble")).MaxWidthPercent(88).Padding(8, 12).Radius(16).Background(t.SurfaceHover).Children(func() {
 				ui.Text(c, block.Text).FontSize(workspaceFontBody).LineHeight(1.5).TextColor(t.Text).Wrap().Selectable()
 			})
 		})
 	case product.BlockKindReply:
 		raw := v.rawRows[block.ID]
-		ui.Column(c.Key("sc-a-"+block.ID)).FillWidth().Gap(4).Children(func() {
+		ui.Column(c.Key("sc-a-" + block.ID)).FillWidth().Gap(4).Children(func() {
 			if raw {
 				ui.Column(c.Key("raw")).FillWidth().Padding(8, 10).Radius(8).Background(workspacePalette(c).subtle).Children(func() {
 					ui.Text(c, block.Text).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.Text).Wrap().Selectable()

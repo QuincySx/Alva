@@ -48,6 +48,7 @@ func TestWorkspaceDeveloperSidebarReturnNeedsNoAsyncReceipt(t *testing.T) {
 	p := NewNativePage(service)
 	p.ctx = t.Context()
 	tester := workspaceShellTester(p, 1136, 744)
+	connectionClick(t, tester, "Switch to 编码工作台")
 	p.refreshWorkspaceDeveloperRepositories()
 	awaitWorkspaceDeveloper(t, p, tester, func() bool { return len(p.workspaces.repositories) == 1 })
 	connectionClick(t, tester, p.workspaces.repositories[0].Name)
@@ -60,13 +61,19 @@ func TestWorkspaceDeveloperSidebarReturnNeedsNoAsyncReceipt(t *testing.T) {
 	})
 	s := &p.workspaces
 	epoch, revision := s.epoch, s.tabs.Revision
+	connectionClick(t, tester, "Switch to 自动化值守")
+	if p.pane != "automation-index" {
+		t.Fatal("did not open automation workspace")
+	}
+	connectionClick(t, tester, "Switch to 编码工作台")
+	if s.loading || s.epoch != epoch || p.pane != "" || !tester.Focused("Message") || p.workspaceDeveloperTab() == nil {
+		t.Fatalf("returning to coding needs another receipt: loading=%v epoch=%d pane=%q focused=%v", s.loading, s.epoch, p.pane, tester.Focused("Message"))
+	}
+	// The mounted tree and tab are also still available on the coding
+	// board. Either click returns immediately without scheduling a read.
 	for _, label := range []string{s.tabs.Tabs[0].Title, "main"} {
-		connectionClick(t, tester, "Automations")
-		if p.pane != "automation-index" {
-			t.Fatal("did not open automation workspace")
-		}
-		// A background window might not repaint for the asynchronous tab
-		// receipt. The current conversation must be revealed by this click.
+		p.setPane("board")
+		tester.Frame()
 		connectionClick(t, tester, label)
 		if s.loading || s.epoch != epoch || p.pane != "" || !tester.Focused("Message") {
 			t.Fatalf("click %q needs another receipt: loading=%v epoch=%d pane=%q focused=%v", label, s.loading, s.epoch, p.pane, tester.Focused("Message"))
@@ -142,6 +149,7 @@ func TestWorkspaceDeveloperNewConversationInWorktree(t *testing.T) {
 	p := NewNativePage(service)
 	p.ctx = t.Context()
 	tester := workspaceShellTester(p, 1240, 850)
+	connectionClick(t, tester, "Switch to 编码工作台")
 	p.workspace = t.TempDir()
 	p.model.Draft = "project home"
 	p.acceptWorkspaceHomePermission(hub.PermissionAuto)

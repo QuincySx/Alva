@@ -3,10 +3,12 @@
 package hubdesktop
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -24,6 +26,13 @@ import (
 // Rex-style status strip indicators.
 type workspaceModesState struct {
 	service              *product.ModeService
+	loadErr              error
+	chatID               string
+	locations            map[string]workspaceModeLocation
+	restoreDestination   bool
+	bindingCompanion     bool
+	pendingSession       string
+	pendingModes         map[string]workspaceModeBinding
 	memory               *product.ScopedMemoryIndex
 	inbox                *product.InboxStateMachine
 	images               *product.ImageContextFilter
@@ -32,10 +41,7 @@ type workspaceModesState struct {
 	showAllHistory       bool
 	kanbanOpen           bool
 	creatorOpen          bool
-	creatorTemplate      string
 	creatorName          string
-	creatorID            string
-	creatorSidebar       string
 	creatorPacks         map[string]bool
 	creatorProblem       string
 	memoryOpen           bool
@@ -171,10 +177,21 @@ func (m *workspaceModesState) memoryCount() int {
 func (p *NativePage) ensureModes() *workspaceModesState {
 	dir := p.modesDir()
 	if p.modes.service == nil || p.modes.dataDir != dir {
-		svc, err := product.NewModeService(dir)
-		if err == nil {
-			p.modes.service = svc
-			p.modes.dataDir = dir
+		initial := p.initialWorkspaceMode()
+		svc, err := product.OpenModeService(dir, initial)
+		p.modes.loadErr = err
+		if err != nil {
+			// Keep navigation available for recovery. Never send a first
+			// message with a fallback profile when disk state was unreadable.
+			svc, _ = product.OpenModeService("", initial)
+			p.problem = "无法读取会话模式，" + err.Error()
+		}
+		p.modes.service, p.modes.dataDir = svc, dir
+		p.modes.locations = nil
+		p.modes.chatID = svc.ActiveMode().ID
+		p.modes.restoreDestination = !conversationMode(p.modes.chatID)
+		if p.modes.restoreDestination {
+			p.modes.chatID = initial
 		}
 		p.modes.memoryLoaded = false
 		p.modes.boardOverridesLoaded = false
@@ -188,13 +205,6 @@ func (p *NativePage) ensureModes() *workspaceModesState {
 	}
 	if p.modes.caffeinateMgr == nil {
 		p.modes.caffeinateMgr = caffeinate.NewController()
-	}
-	if p.modes.creatorPacks == nil {
-		p.modes.creatorPacks = map[string]bool{
-			hub.CapabilityPackWeb:           true,
-			hub.CapabilityPackFilesReadOnly: true,
-			hub.CapabilityPackInteraction:   true,
-		}
 	}
 	if p.modes.boardColumnOverrides == nil {
 		p.modes.boardColumnOverrides = make(map[string]string)
@@ -348,121 +358,16 @@ func (p *NativePage) maybeRefreshListeningPorts() {
 	}()
 }
 
-// bindSessionToActiveMode locks a newly created session to the active mode ID
-// so future turns preserve Prompt Prefix Cache stability.
-func (p *NativePage) bindSessionToActiveMode(sessionID string) {
-	if strings.TrimSpace(sessionID) == "" {
-		return
-	}
-	m := p.ensureModes()
-	if m.service == nil {
-		return
-	}
-	if !m.service.HasExplicitSessionMode(sessionID) {
-		_ = m.service.BindSession(sessionID, m.service.ActiveMode().ID)
-	}
-}
-
-func (p *NativePage) activeMode() hub.ModeProfile {
-	m := p.ensureModes()
-	if m.service == nil {
-		return hub.BuiltinModeProfiles()[0]
-	}
-	return m.service.ActiveMode()
-}
-
-func (p *NativePage) switchWorkspaceMode(modeID string) {
-	m := p.ensureModes()
-	if m.service == nil {
-		return
-	}
-	profile, err := m.service.SetActiveMode(modeID)
-	if err != nil {
-		return
-	}
-	// Close transient mode-specific views cleanly without stopping any running session.
-	if !profile.UI.ShowKanbanToggle {
-		m.kanbanOpen = false
-		if p.pane == "board" {
-			p.setPane("")
-		}
-	}
-	switch profile.ID {
-	case hub.ModeIDTeam:
-		if p.api().Teams() != nil || p.api().Companions() != nil {
-			p.openWorkspaceBotUnified()
-			if !p.companions.loaded {
-				p.reloadWorkspaceCompanions()
-			}
-		}
-	case hub.ModeIDAutomation:
-		if p.api().Automations() != nil {
-			p.openWorkspaceAutomations()
-		}
-	default:
-		if p.pane == "bot" || p.pane == "companions" || p.pane == "automation-index" || p.pane == "automations" {
-			p.setPane("")
-		}
-	}
-}
-
-// buildWorkspaceTeamSidebar renders the dedicated Multi-Bot & Group Chat
-// sidebar when in Team mode (hiding coding repos/worktrees and automations).
 func (p *NativePage) buildWorkspaceTeamSidebar(c *ui.Context) {
-	t := c.Theme()
-	workspaceAction(c, "team-bot-home", "Alva Bot", "bot", p.pane == "bot" || (p.pane == "companions" && p.companions.selected == "")).
-		Height(workspaceNavigationRowHeight).Padding(0, 8).Label("Alva Bot").Disabled(p.busy).OnClick(p.openWorkspaceBotUnified)
 	p.buildWorkspaceInboxStrip(c)
-
-	ui.Scroll(c.Key("team-sidebar-scroll")).Grow(1).MinHeight(0).FillWidth().Gap(2).Children(func() {
-		ui.Row(c).FillWidth().Height(24).Padding(0, 8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "项目群").FontSize(workspaceFontCaption).FontWeight(500).TextColor(navigationSecondary(c)).Grow(1)
-			addG := ui.ButtonBase(c.Key("team-add-group")).Label("新建项目群").Tooltip("新建项目群").
-				Size(20, 20).Radius(5).AlignItems(ui.Center).Justify(ui.Center).
-				OnClick(p.openNewWorkspaceCompanionGroup)
-			if addG.Hovered() {
-				addG.Background(workspaceToolbarHoverFill(c))
-			}
-			addG.Children(func() { ui.Icon(c, workspaceIcon("plus")).Size(12, 12).TextColor(navigationSecondary(c)) })
-		})
-		if len(p.companions.groups) == 0 {
-			ui.Text(c, "暂无项目群").FontSize(12).TextColor(t.TextMuted).Padding(2, 8)
-		}
-		for _, g := range p.companions.groups {
-			g := g
-			sel := p.pane == "companions" && p.companions.kind == "group" && p.companions.selected == g.ID
-			workspaceAction(c, "team-grp-"+g.ID, g.Name, "users-round", sel).
-				Height(workspaceNavigationRowHeight).Padding(0, 8).Label("Open team group " + g.Name).
-				OnClick(func() {
-					p.setPane("companions")
-					p.selectWorkspaceCompanionGroup(g)
-				})
-		}
-
-		ui.Row(c).FillWidth().Height(24).Margin(6, 0, 0, 0).Padding(0, 8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "角色 Bot").FontSize(workspaceFontCaption).FontWeight(500).TextColor(navigationSecondary(c)).Grow(1)
-			addR := ui.ButtonBase(c.Key("team-add-role")).Label("新建角色 Bot").Tooltip("新建角色 Bot").
-				Size(20, 20).Radius(5).AlignItems(ui.Center).Justify(ui.Center).
-				OnClick(p.openNewWorkspaceCompanion)
-			if addR.Hovered() {
-				addR.Background(workspaceToolbarHoverFill(c))
-			}
-			addR.Children(func() { ui.Icon(c, workspaceIcon("plus")).Size(12, 12).TextColor(navigationSecondary(c)) })
-		})
-		if len(p.companions.profiles) == 0 {
-			ui.Text(c, "暂无角色 Bot").FontSize(12).TextColor(t.TextMuted).Padding(2, 8)
-		}
-		for _, prof := range p.companions.profiles {
-			prof := prof
-			sel := p.pane == "companions" && p.companions.kind == "profile" && p.companions.selected == prof.ID
-			workspaceAction(c, "team-bot-"+prof.ID, prof.Name, "bot", sel).
-				Height(workspaceNavigationRowHeight).Padding(0, 8).Label("Open role bot " + prof.Name).
-				OnClick(func() {
-					p.setPane("companions")
-					p.selectWorkspaceCompanion(prof)
-				})
-		}
-	})
+	if p.api().Companions() != nil {
+		p.buildCompanionRoster(c)
+		return
+	}
+	if p.api().Teams() != nil {
+		workspaceAction(c, "team-overview", "总控台", "users-round", p.pane == "bot").OnClick(p.openWorkspaceBot)
+	}
+	ui.Box(c).Grow(1)
 }
 
 // buildWorkspaceAutomationSidebar renders the dedicated Unattended Watch &
@@ -470,9 +375,11 @@ func (p *NativePage) buildWorkspaceTeamSidebar(c *ui.Context) {
 func (p *NativePage) buildWorkspaceAutomationSidebar(c *ui.Context) {
 	m := p.ensureModes()
 	t := c.Theme()
-	workspaceAction(c, "watch-automations-home", "自动化", "calendar", p.pane == "automation-index" || p.pane == "automations").
-		Height(workspaceNavigationRowHeight).Padding(0, 8).Label("Automations").
-		Disabled(p.busy || p.paneBusy || p.api().Automations() == nil).OnClick(p.openWorkspaceAutomations)
+	if p.pane != "automation-index" {
+		workspaceAction(c, "watch-automations-home", "全部任务", "calendar", false).
+			Height(workspaceNavigationRowHeight).Padding(0, 8).Label("All automations").
+			Disabled(p.busy || p.paneBusy || p.api().Automations() == nil).OnClick(p.openWorkspaceAutomations)
+	}
 	p.buildWorkspaceInboxStrip(c)
 
 	ui.Scroll(c.Key("watch-sidebar-scroll")).Grow(1).MinHeight(0).FillWidth().Gap(2).Children(func() {
@@ -497,7 +404,7 @@ func (p *NativePage) buildWorkspaceAutomationSidebar(c *ui.Context) {
 			item := item
 			row := ui.ButtonBase(c.Key("watch-auto-"+item.ID)).Label("Automation item "+item.Title).
 				FillWidth().MinWidth(0).Height(workspaceNavigationRowHeight).Padding(0, 8).Radius(8).
-				AlignItems(ui.Center).OnClick(p.openWorkspaceAutomations)
+				AlignItems(ui.Center).Disabled(p.paneBusy || p.busy).OnClick(func() { p.openWorkspaceSessionChooserForSession("automation", item.SessionID) })
 			if row.Hovered() {
 				row.Background(workspaceToolbarHoverFill(c))
 			}
@@ -532,7 +439,7 @@ func (p *NativePage) workspaceInboxProjection() product.InboxProjection {
 		signals = append(signals, product.InboxSignal{
 			SessionID:       sess.ID,
 			Title:           sess.Title,
-			ModeID:          m.service.SessionModeID(sess.ID),
+			ModeID:          p.modeForSession(sess),
 			WaitingForUser:  att.Approval || att.Question,
 			Running:         att.Running,
 			HasUnreadResult: att.Unread,
@@ -543,129 +450,139 @@ func (p *NativePage) workspaceInboxProjection() product.InboxProjection {
 	return m.inbox.Project(signals, time.Now().UTC())
 }
 
-// buildWorkspaceModeBar renders the Rex-inspired crisp segmented mode switcher
-// at the top of the sidebar (Cmd+1..Cmd+4 shortcuts + instant-apply switching +
-// 10-second "+" custom mode creator).
+// Shortcuts remain fixed even if the sidebar is collapsed or the user
+// adds and hides custom modes.
+var workspaceModeKeys = []struct {
+	id  string
+	key ui.Key
+}{
+	{hub.ModeIDCoding, ui.Key1},
+	{hub.ModeIDAssistant, ui.Key2},
+	{hub.ModeIDTeam, ui.Key3},
+	{hub.ModeIDAutomation, ui.Key4},
+}
+
+func (p *NativePage) bindWorkspaceModeShortcuts(c *ui.Context) {
+	for _, item := range workspaceModeKeys {
+		c.OnWindowShortcut(ui.Cmd, item.key, func() {
+			if mode, ok := p.ensureModes().service.Get(item.id); ok && !mode.Hidden && p.modeAvailable(item.id) {
+				p.switchWorkspaceMode(item.id)
+			}
+		})
+	}
+}
+
+func (p *NativePage) modeAvailable(id string) bool {
+	switch id {
+	case hub.ModeIDTeam:
+		return p.api().Teams() != nil || p.api().Companions() != nil
+	case hub.ModeIDAutomation:
+		return p.api().Automations() != nil
+	}
+	return true
+}
+
+func workspaceModeDisplay(mode hub.ModeProfile) (name, icon, tip string) {
+	switch mode.ID {
+	case hub.ModeIDAssistant:
+		return "助理", "sparkles", "问答、写作与文件阅读"
+	case hub.ModeIDCoding:
+		return "编码", "terminal", "项目文件、代码修改与终端"
+	case hub.ModeIDTeam:
+		return "团队", "users-round", "总助、角色与群聊"
+	case hub.ModeIDAutomation:
+		return "自动化", "calendar", "定时任务与运行记录"
+	}
+	return mode.DisplayShortName(), "sliders-horizontal", mode.Name
+}
+
+func (p *NativePage) toggleWorkspaceModeCreator() {
+	m := p.ensureModes()
+	m.creatorOpen = !m.creatorOpen
+	if m.creatorOpen {
+		m.creatorPacks = map[string]bool{hub.CapabilityPackInteraction: true, hub.CapabilityPackFilesReadOnly: true, hub.CapabilityPackWeb: true}
+		m.creatorProblem = ""
+	}
+}
+
 func (p *NativePage) buildWorkspaceModeBar(c *ui.Context) {
 	m := p.ensureModes()
-	if m.service == nil {
-		return
-	}
-	modes := m.service.List(false)
-	active := m.service.ActiveMode()
 	t := c.Theme()
-
-	// Keyboard shortcuts Cmd+1 .. Cmd+4 for instant mode switching.
-	keys := []ui.Key{ui.Key1, ui.Key2, ui.Key3, ui.Key4}
-	for i := 0; i < len(modes) && i < len(keys); i++ {
-		id := modes[i].ID
-		c.OnWindowShortcut(ui.Cmd, keys[i], func() {
-			p.switchWorkspaceMode(id)
+	active := p.activeMode()
+	var buttons, custom []hub.ModeProfile
+	for _, id := range []string{hub.ModeIDAssistant, hub.ModeIDCoding, hub.ModeIDTeam, hub.ModeIDAutomation} {
+		if item, ok := m.service.Get(id); ok && !item.Hidden && p.modeAvailable(id) {
+			buttons = append(buttons, item)
+		}
+	}
+	for _, item := range m.service.List(false) {
+		if !item.Builtin {
+			custom = append(custom, item)
+		}
+	}
+	draw := func(mode hub.ModeProfile) {
+		name, icon, tip := workspaceModeDisplay(mode)
+		for i, item := range workspaceModeKeys {
+			if mode.ID == item.id {
+				tip += fmt.Sprintf("  ⌘%d", i+1)
+			}
+		}
+		selected := active.ID == mode.ID
+		button := ui.ButtonBase(c.Key("mode-"+mode.ID)).Label("Switch to "+mode.Name).
+			Tooltip(tip).Selected(selected).Disabled(p.busy || p.paneBusy).
+			Grow(1).Basis(0).MinWidth(0).Height(34).Padding(0, 10).Gap(7).Radius(8).AlignItems(ui.Center).
+			OnClick(func() { p.switchWorkspaceMode(mode.ID) })
+		fg, ink, weight := navigationSecondary(c), t.Text, 500
+		switch {
+		case selected:
+			button.Background(workspacePalette(c).selection)
+			fg, ink, weight = t.Accent, t.Accent, 600
+		case button.Pressed():
+			button.Background(workspacePressFill(c))
+		case button.Hovered() || button.FocusVisible():
+			button.Background(workspacePalette(c).hover)
+			fg = t.Text
+		}
+		button.Children(func() {
+			ui.Icon(c, workspaceIcon(icon)).Size(16, 16).Shrink(0).TextColor(fg)
+			ui.Text(c, name).SingleLine().MinWidth(0).FontSize(workspaceFontBody).FontWeight(weight).TextColor(ink)
 		})
 	}
-
-	barBg := t.Text.Alpha(0.045)
-	activeStroke := t.Border.Alpha(0.75)
-	hoverBg := t.Text.Alpha(0.055)
-	if t.Dark {
-		barBg = t.Text.Alpha(0.06)
-		activeStroke = ui.RGBA(255, 255, 255, 0.08)
-		hoverBg = t.Text.Alpha(0.08)
-	}
-	ui.Row(c.Key("workspace-mode-bar")).Label("Workspace mode switcher").FillWidth().MinWidth(0).
-		Padding(2, 2).Gap(2).Radius(8).Background(barBg).AlignItems(ui.Center).Children(func() {
-		for idx, mode := range modes {
-			mode := mode
-			selected := mode.ID == active.ID
-			tip := mode.Name
-			if idx < len(keys) {
-				tip = fmt.Sprintf("%s  ⌘%d", mode.Name, idx+1)
-			}
-			btn := ui.ButtonBase(c.Key("mode-seg:"+mode.ID)).Label("Switch to "+mode.Name).
-				Tooltip(tip).Grow(1).MinWidth(0).Height(22).Padding(0, 4).Radius(6).
-				AlignItems(ui.Center).Justify(ui.Center).Selected(selected).
-				OnClick(func() { p.switchWorkspaceMode(mode.ID) })
-			if selected {
-				btn.Background(t.Surface)
-				if !t.Dark {
-					btn.Shadow(0, 1, 3, 0, ui.RGBA(15, 23, 42, .09))
+	ui.Column(c.Key("workspace-mode-bar")).Label("Workspace mode switcher").FillWidth().MinWidth(0).Gap(3).Children(func() {
+		for i := 0; i < len(buttons); i += 2 {
+			ui.Row(c.Key("modes-" + buttons[i].ID)).FillWidth().Gap(4).Children(func() {
+				draw(buttons[i])
+				if i+1 < len(buttons) {
+					draw(buttons[i+1])
+				} else {
+					ui.Box(c).Grow(1).Basis(0)
 				}
-				btn.DrawOver(func(painter *ui.Painter, r ui.Rect) {
-					painter.Stroke(r, activeStroke, 6, 1)
-				})
-			} else if btn.Hovered() || btn.FocusVisible() {
-				btn.Background(hoverBg)
-			}
-			btn.Children(func() {
-				fg := navigationSecondary(c)
-				weight := 400
-				if selected {
-					fg = t.Accent
-					weight = 600
-				} else if btn.Hovered() || btn.FocusVisible() {
-					fg = t.Text
-				}
-				ui.Text(c, mode.DisplayShortName()).FontSize(11).FontWeight(weight).TextColor(fg).SingleLine()
 			})
 		}
-		if active.UI.ShowKanbanToggle {
-			boardOn := p.pane == "board"
-			boardBtn := ui.ButtonBase(c.Key("workspace-board-toggle")).Label("Workspace board").Tooltip("工作区板").
-				Size(22, 22).Shrink(0).Radius(6).AlignItems(ui.Center).Justify(ui.Center).Selected(boardOn).
-				OnClick(func() {
-					if p.pane == "board" {
-						m.kanbanOpen = false
-						p.setPane("")
-					} else {
-						m.kanbanOpen = true
-						p.setPane("board")
+		if len(custom) > 0 {
+			ui.Scroll(c.Key("workspace-custom-modes")).FillWidth().MaxHeight(102).Children(func() {
+				ui.Column(c).FillWidth().Children(func() {
+					for _, item := range custom {
+						ui.Row(c.Key(item.ID)).FillWidth().Children(func() { draw(item) })
 					}
 				})
-			if boardOn {
-				boardBtn.Background(t.Surface).DrawOver(func(painter *ui.Painter, r ui.Rect) {
-					painter.Stroke(r, activeStroke, 6, 1)
-				})
-			} else if boardBtn.Hovered() || boardBtn.FocusVisible() {
-				boardBtn.Background(hoverBg)
-			}
-			boardBtn.Children(func() {
-				fg := navigationSecondary(c)
-				if boardOn {
-					fg = t.Accent
-				} else if boardBtn.Hovered() || boardBtn.FocusVisible() {
-					fg = t.Text
-				}
-				ui.Icon(c, workspaceIcon("panels-top-left")).Size(12, 12).TextColor(fg)
 			})
 		}
-		addBtn := ui.ButtonBase(c.Key("mode-seg-add")).Label("新建自定义模式").Tooltip("新建自定义模式").
-			Size(22, 22).Shrink(0).Radius(6).AlignItems(ui.Center).Justify(ui.Center).
-			OnClick(func() {
-				m.creatorOpen = !m.creatorOpen
-				if m.creatorOpen {
-					m.creatorTemplate = active.ID
-					m.creatorSidebar = active.UI.Sidebar
-					m.creatorProblem = ""
-				}
-			})
-		if m.creatorOpen {
-			addBtn.Background(t.Surface).DrawOver(func(painter *ui.Painter, r ui.Rect) {
-				painter.Stroke(r, activeStroke, 6, 1)
-			})
-		} else if addBtn.Hovered() || addBtn.FocusVisible() {
-			addBtn.Background(hoverBg)
-		}
-		addBtn.Children(func() {
-			fg := navigationSecondary(c)
-			if m.creatorOpen || addBtn.Hovered() || addBtn.FocusVisible() {
-				fg = t.Text
-			}
-			ui.Icon(c, workspaceIcon("plus")).Size(11, 11).TextColor(fg)
-		})
+		ui.Box(c.Key("mode-divider")).FillWidth().Height(1).Margin(6, 6, 5, 6).Background(t.Border.Alpha(.6))
 	})
-
 	if m.creatorOpen {
 		p.buildWorkspaceModeCreator(c)
+	}
+	if active.UI.ShowKanbanToggle {
+		workspaceAction(c, "workspace-board-toggle", "任务看板", "panels-top-left", p.pane == "board").
+			Height(workspaceNavigationRowHeight).Label("Workspace board").OnClick(func() {
+			m.kanbanOpen = p.pane != "board"
+			if m.kanbanOpen {
+				p.setPane("board")
+			} else {
+				p.setPane("")
+			}
+		})
 	}
 }
 
@@ -771,10 +688,11 @@ func (p *NativePage) buildWorkspaceInboxStrip(c *ui.Context) {
 func (p *NativePage) buildWorkspaceSimpleNavigation(c *ui.Context) {
 	m := p.ensureModes()
 	var rows []workspaceNavigationRow
-	pinnedIDs := make(map[string]bool, len(p.sessionOps.pinned))
-	if len(p.sessionOps.pinned) > 0 {
+	pinned, recent := p.visibleModeSessions(p.sessionOps.pinned), p.visibleModeSessions(p.sessions)
+	pinnedIDs := make(map[string]bool, len(pinned))
+	if len(pinned) > 0 {
 		rows = append(rows, workspaceNavigationRow{kind: "heading", key: "simple-pinned-heading", label: "置顶"})
-		for _, session := range p.sessionOps.pinned {
+		for _, session := range pinned {
 			pinnedIDs[session.ID] = true
 			rows = append(rows, workspaceNavigationRow{kind: "pinned", key: "simple-pinned:" + session.ID, label: p.sessionLabel(session), session: session})
 		}
@@ -782,14 +700,14 @@ func (p *NativePage) buildWorkspaceSimpleNavigation(c *ui.Context) {
 	rows = append(rows, workspaceNavigationRow{kind: "heading", key: "simple-recent-heading", label: "最近"})
 	if p.sessionLoading {
 		rows = append(rows, workspaceNavigationRow{kind: "status", key: "simple-recent-loading", label: "正在加载任务…"})
-	} else if len(p.sessions) == 0 {
+	} else if len(recent) == 0 {
 		label := "还没有任务"
 		if p.sessionLoadedQuery != "" {
 			label = "没有匹配的任务"
 		}
 		rows = append(rows, workspaceNavigationRow{kind: "status", key: "simple-recent-empty", label: label})
 	}
-	for _, session := range p.sessions {
+	for _, session := range recent {
 		if pinnedIDs[session.ID] {
 			continue
 		}
@@ -868,7 +786,13 @@ func (p *NativePage) buildWorkspaceModeCreator(c *ui.Context) {
 				on := m.creatorPacks[pk.id]
 				chip := ui.ButtonBase(c.Key("mode-pack:"+pk.id)).Label("能力包 "+pk.label).
 					Padding(2, 7).Radius(6).Selected(on).OnClick(func() {
-					m.creatorPacks[pk.id] = !m.creatorPacks[pk.id]
+					m.creatorPacks[pk.id] = !on
+					if !on && pk.id == hub.CapabilityPackCoding {
+						m.creatorPacks[hub.CapabilityPackFilesReadOnly] = false
+					}
+					if !on && pk.id == hub.CapabilityPackFilesReadOnly {
+						m.creatorPacks[hub.CapabilityPackCoding] = false
+					}
 				})
 				if on {
 					chip.Background(workspacePalette(c).selection).DrawOver(func(painter *ui.Painter, r ui.Rect) {
@@ -899,30 +823,48 @@ func (p *NativePage) buildWorkspaceModeCreator(c *ui.Context) {
 					m.creatorProblem = "请输入模式名称"
 					return
 				}
-				slug := sanitizeModeSlug(name)
-				profile, err := m.service.CloneFromTemplate(m.creatorTemplate, slug, name)
+				profile, err := m.createConversationMode(name)
 				if err != nil {
 					m.creatorProblem = err.Error()
 					return
 				}
-				var selectedPacks []string
-				for pk, enabled := range m.creatorPacks {
-					if enabled {
-						selectedPacks = append(selectedPacks, pk)
-					}
-				}
-				profile.AI.CapabilityPacks = selectedPacks
-				if _, err := m.service.Save(profile); err != nil {
-					m.creatorProblem = err.Error()
-					return
-				}
-				_, _ = m.service.SetActiveMode(profile.ID)
+				p.switchWorkspaceMode(profile.ID)
 				m.creatorName = ""
 				m.creatorProblem = ""
 				m.creatorOpen = false
 			})
 		})
 	})
+}
+
+func (m *workspaceModesState) createConversationMode(name string) (hub.ModeProfile, error) {
+	name = strings.TrimSpace(name)
+	for _, candidate := range m.service.List(true) {
+		if strings.EqualFold(candidate.Name, name) || strings.EqualFold(candidate.ShortName, name) {
+			return hub.ModeProfile{}, fmt.Errorf("已存在同名模式，请换一个名称")
+		}
+	}
+	template := hub.ModeIDAssistant
+	if m.creatorPacks[hub.CapabilityPackCoding] {
+		template = hub.ModeIDCoding
+	}
+	profile, ok := m.service.Get(template)
+	if !ok {
+		return hub.ModeProfile{}, fmt.Errorf("找不到模式模板")
+	}
+	profile.ID, profile.Name, profile.ShortName = sanitizeModeSlug(name), name, name
+	var packs []string
+	for id, enabled := range m.creatorPacks {
+		if enabled {
+			packs = append(packs, id)
+		}
+	}
+	slices.Sort(packs)
+	profile.AI.CapabilityPacks = packs
+	if !m.creatorPacks[hub.CapabilityPackMemory] {
+		profile.AI.MemoryScope = hub.ModeMemoryScopeNone
+	}
+	return m.service.Create(profile)
 }
 
 func sanitizeModeSlug(name string) string {
@@ -937,8 +879,10 @@ func sanitizeModeSlug(name string) string {
 		}
 	}
 	s := strings.Trim(b.String(), "-")
-	if s == "" {
-		return fmt.Sprintf("custom-%d", time.Now().Unix()%100000)
+	if s == "" || len(s) > 80 || strings.IndexFunc(name, func(r rune) bool { return r > 127 }) >= 0 {
+		// Preserve non-Latin distinctions, including names created in the same second.
+		sum := sha256.Sum256([]byte(strings.ToLower(name)))
+		return fmt.Sprintf("custom-%x", sum[:12])
 	}
 	return s
 }
@@ -969,7 +913,8 @@ func (p *NativePage) buildWorkspaceStatusStrip(c *ui.Context) {
 				if active.ID != hub.ModeIDCoding {
 					ui.Box(c).Size(5, 5).Radius(3).Background(t.Accent)
 				}
-				ui.Text(c, active.Name).FontSize(11).FontWeight(400).TextColor(t.TextMuted.Alpha(0.75)).SingleLine()
+				name, _, tip := workspaceModeDisplay(active)
+				ui.Text(c, name).Tooltip(tip).FontSize(11).FontWeight(400).TextColor(t.TextMuted.Alpha(0.75)).SingleLine()
 			})
 			if proj.NeedsYouCount > 0 {
 				pill := ui.ButtonBase(c.Key("status-needs-you")).Label(fmt.Sprintf("%d 项待处理", proj.NeedsYouCount)).
@@ -999,7 +944,7 @@ func (p *NativePage) buildWorkspaceStatusStrip(c *ui.Context) {
 			}
 			ui.Spacer(c)
 			p.buildWorkspaceImageFilterPill(c)
-			if p.canManageWorkspaceMemory() {
+			if p.canManageWorkspaceMemory() && (active.UI.Sidebar != hub.ModeSidebarSimple || p.layout.sidebarCollapsed) {
 				memBtn := ui.ButtonBase(c.Key("status-memory")).Label("记忆管理").
 					Tooltip("MEMORY.md").Height(20).Padding(0, 6).Radius(5).AlignItems(ui.Center).Selected(m.memoryOpen).
 					OnClick(p.toggleWorkspaceMemory)

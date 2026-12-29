@@ -226,6 +226,10 @@ func (s *ModeService) loadFromDisk() error {
 }
 
 func (s *ModeService) persistProfileLocked(profile hub.ModeProfile) error {
+	return s.writeProfileLocked(profile, false)
+}
+
+func (s *ModeService) writeProfileLocked(profile hub.ModeProfile, create bool) error {
 	if s.dir == "" {
 		return nil
 	}
@@ -233,7 +237,16 @@ func (s *ModeService) persistProfileLocked(profile hub.ModeProfile) error {
 	if err != nil {
 		return err
 	}
-	return updateModeFile(s.dir, func() error { return writeModeFile(s.dir, profile.ID+".json", raw) })
+	return updateModeFile(s.dir, func() error {
+		if create {
+			if _, err := os.Lstat(filepath.Join(s.dir, profile.ID+".json")); err == nil {
+				return errors.New("已存在同名模式，请换一个名称")
+			} else if !os.IsNotExist(err) {
+				return err
+			}
+		}
+		return writeModeFile(s.dir, profile.ID+".json", raw)
+	})
 }
 
 // A window owns its local selection. Read under the same lock as the write so
@@ -362,6 +375,17 @@ func (s *ModeService) Get(id string) (hub.ModeProfile, bool) {
 // Save registers or updates a ModeProfile (user-created, plugin-provided, or
 // customized built-in).
 func (s *ModeService) Save(profile hub.ModeProfile) (hub.ModeProfile, error) {
+	return s.save(profile, false)
+}
+
+// Create publishes the final capability set once. A stale second window
+// cannot replace a built-in or another mode by picking the same identifier.
+func (s *ModeService) Create(profile hub.ModeProfile) (hub.ModeProfile, error) {
+	profile.Builtin, profile.PluginID, profile.Hidden, profile.Order = false, "", false, 0
+	return s.save(profile, true)
+}
+
+func (s *ModeService) save(profile hub.ModeProfile, create bool) (hub.ModeProfile, error) {
 	profile.ID = strings.TrimSpace(profile.ID)
 	if reservedModeID(profile.ID) {
 		return hub.ModeProfile{}, fmt.Errorf("模式标识 %q 已保留，请换一个名称", profile.ID)
@@ -377,6 +401,9 @@ func (s *ModeService) Save(profile hub.ModeProfile) (hub.ModeProfile, error) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if _, exists := s.profiles[profile.ID]; create && exists {
+		return hub.ModeProfile{}, errors.New("已存在同名模式，请换一个名称")
+	}
 	if _, isBuiltin := s.builtins[profile.ID]; isBuiltin {
 		profile.Builtin = true
 	}
@@ -384,7 +411,7 @@ func (s *ModeService) Save(profile hub.ModeProfile) (hub.ModeProfile, error) {
 		profile.Order = len(s.profiles) + 1
 	}
 	clean := profile.Clone()
-	if err := s.persistProfileLocked(clean); err != nil {
+	if err := s.writeProfileLocked(clean, create); err != nil {
 		return hub.ModeProfile{}, err
 	}
 	s.profiles[clean.ID] = clean
@@ -404,11 +431,7 @@ func (s *ModeService) CloneFromTemplate(templateID, newID, newName string) (hub.
 	cloned.ID = strings.TrimSpace(newID)
 	cloned.Name = strings.TrimSpace(newName)
 	cloned.ShortName = cloned.Name
-	cloned.Builtin = false
-	cloned.PluginID = ""
-	cloned.Hidden = false
-	cloned.Order = 0
-	return s.Save(cloned)
+	return s.Create(cloned)
 }
 
 // SetHidden hides or shows a mode in the top switcher bar. At least one mode

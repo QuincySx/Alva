@@ -67,12 +67,14 @@ func TestCompanionGroupRepairKeepsDraftRequiresFreshApproval(t *testing.T) {
 	waitWorkspace(t, p, view, func() bool { return !p.companions.busy })
 	p.selectWorkspaceCompanionGroup(g)
 	waitWorkspace(t, p, view, func() bool { return !p.companions.busy })
+	companionClick(t, view, "Choose group recipients")
 	companionClick(t, view, "Mention companion 设计")
 	companionType(t, view, "Companion group message", "讨论海报")
 	companionClick(t, view, "Approve group accounts and billing routes")
 	if !p.companions.approved {
 		t.Fatal("unselected member blocked the group")
 	}
+	companionClick(t, view, "Choose group recipients")
 	companionClick(t, view, "Mention companion 策划")
 	for _, label := range []string{"Approve group accounts and billing routes", "Send companion group round"} {
 		if e, ok := view.Access(label); !ok || !e.Disabled {

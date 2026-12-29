@@ -22,8 +22,8 @@ func TestWorkspaceModeBarSwitchAndCustomCreation(t *testing.T) {
 	}, 1280, 860)
 	tester.Frame()
 
-	// Default mode is coding; all 4 built-in short labels appear in the mode switcher.
-	for _, short := range []string{"编码", "助理", "团队", "值守"} {
+	// All four destinations fit at the default sidebar width.
+	for _, short := range []string{"编码", "助理", "团队", "自动化"} {
 		if !tester.HasText(short) {
 			t.Fatalf("mode switcher missing built-in mode %q", short)
 		}
@@ -107,7 +107,8 @@ func TestWorkspaceModeSwitchVisiblyTransformsSidebarAndStatusStrip(t *testing.T)
 	}, 1280, 860)
 	tester.Frame()
 
-	// Coding mode (default): shows project section, board toggle, caffeinate, and listening ports.
+	// Coding has a project section, board toggle, caffeinate and listening ports.
+	companionClick(t, tester, "Switch to 编码工作台")
 	if _, ok := tester.Find("Workspace board"); !ok {
 		t.Fatal("coding mode missing Workspace board toggle")
 	}
@@ -138,7 +139,7 @@ func TestWorkspaceModeSwitchVisiblyTransformsSidebarAndStatusStrip(t *testing.T)
 	if _, ok := tester.Find("防休眠开关"); ok {
 		t.Fatal("assistant mode should hide caffeinate toggle")
 	}
-	if _, ok := tester.Find("Assistant memory"); !ok {
+	if button, ok := tester.Find("记忆管理"); !ok || button.X >= workspaceSidebarWidth+workspaceWindowInset {
 		t.Fatal("assistant mode missing compact memory sidebar entry")
 	}
 	if !tester.HasText("整理周报与风险清单") {
@@ -392,7 +393,8 @@ func TestUIPolishAuditScreenshots(t *testing.T) {
 }
 
 func TestWorkspaceTeamAndAutomationModesTransformSidebar(t *testing.T) {
-	service, _ := fixture(t)
+	page, _ := companionPage(t)
+	service := page.Service
 	ctx := t.Context()
 	s, err := service.Create(ctx, "watch host session", "")
 	if err != nil {
@@ -405,7 +407,6 @@ func TestWorkspaceTeamAndAutomationModesTransformSidebar(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	page := NewNativePage(service)
 	page.companions.loaded = true
 	page.companions.groups = []hub.CompanionGroup{{ID: "g-1", Name: "架构评审群"}}
 	page.companions.profiles = []hub.CompanionProfile{{ID: "b-1", Name: "QA 审查员"}}
@@ -421,7 +422,7 @@ func TestWorkspaceTeamAndAutomationModesTransformSidebar(t *testing.T) {
 		t.Fatalf("switch to team mode: %v", err)
 	}
 	tester.Frame()
-	if !tester.HasText("项目群") || !tester.HasText("架构评审群") || !tester.HasText("QA 审查员") {
+	if !tester.HasText("群聊") || !tester.HasText("架构评审群") || !tester.HasText("QA 审查员") {
 		t.Fatalf("team mode sidebar missing groups/roles: %v", tester.Texts())
 	}
 	if tester.HasText("载入项目") {
@@ -436,7 +437,7 @@ func TestWorkspaceTeamAndAutomationModesTransformSidebar(t *testing.T) {
 	if !tester.HasText("值守状态") || !tester.HasText("防休眠 · 关") || !tester.HasText("每日依赖巡检") {
 		t.Fatalf("automation mode sidebar missing watch controls/tasks: %v", tester.Texts())
 	}
-	if tester.HasText("载入项目") || tester.HasText("项目群") {
+	if tester.HasText("载入项目") || tester.HasText("群聊") {
 		t.Fatal("automation mode should hide coding projects and team groups")
 	}
 }

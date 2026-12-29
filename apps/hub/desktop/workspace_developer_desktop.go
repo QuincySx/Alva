@@ -466,7 +466,17 @@ func (p *NativePage) showWorkspaceDeveloper(tabs hub.ConversationTabSet) {
 		p.snapshotCurrentSidebarTabs()
 		return
 	}
+	modeID := hub.ModeIDCoding
+	if id := p.ensureModes().service.SessionModeID(selected); id != "" {
+		modeID = id
+	} else if active := p.activeMode(); active.UI.Sidebar == hub.ModeSidebarWorktree {
+		modeID = active.ID
+	}
+	if !p.activateWorkspaceMode(modeID) {
+		return
+	}
 	p.selectSessionNavigation(selected, func() {
+		p.modes.chatID = modeID
 		p.workspaces.scope, p.workspaces.tabs, p.workspaces.tabID = tabs.Scope, tabs, tabs.ActiveTabID
 		p.workspaces.historyOpen = false
 		p.workspace = tabs.Scope.Path

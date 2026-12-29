@@ -123,6 +123,10 @@ func (p *NativePage) workspaceComposerKey(k ui.TextKey) bool {
 			p.submitRunningDraft(k.Mods == ui.Cmd)
 			return true
 		}
+		if p.needsFirstConnection() {
+			p.openFirstConnection()
+			return true
+		}
 		if p.workspaceComposerSendProblem() == "" {
 			p.sendWorkspaceDraft()
 			return true
@@ -130,6 +134,11 @@ func (p *NativePage) workspaceComposerKey(k ui.TextKey) bool {
 		return k.Mods == ui.Cmd // a blocked Enter stays a line break; a blocked Cmd+Enter is taken
 	}
 	return p.workspacePickerKey(k)
+}
+
+func (p *NativePage) needsFirstConnection() bool {
+	return p.selected == "" && !p.busy && !p.workspaceComposerLoading() && strings.TrimSpace(p.model.Draft) != "" &&
+		p.api().Connections() != nil && hub.IsUnconfiguredTarget(p.workspaceComposerTarget()) && len(p.api().AvailableTargets()) == 0
 }
 
 // Pointer and editor shortcuts share this view-level readiness check. Durable
@@ -319,7 +328,10 @@ func (p *NativePage) buildWorkspaceComposerCard(c *ui.Context, running, waiting,
 	editor.Children(func() {
 		p.buildWorkspaceAttachments(c)
 		minLines := 2
-		placeholder := "描述目标，或用 @ 引用文件…"
+		placeholder := "问个问题，或添加一份资料…"
+		if p.activeMode().UI.Sidebar == hub.ModeSidebarWorktree {
+			placeholder = "描述要改的代码，或用 @ 引用文件…"
+		}
 		if p.selected != "" {
 			minLines = 1
 			placeholder = "补充问题或下一步…"
@@ -355,7 +367,7 @@ func (p *NativePage) buildWorkspaceComposerCard(c *ui.Context, running, waiting,
 				kit.Tooltip(c, add, "添加文件与上下文")
 			}
 			p.buildWorkspaceAttachmentMenu(c, add)
-			if p.selected == "" && (p.workspace != "" || p.window != nil || p.workspaces.scope.RepositoryID != "" || len(p.navigation.page.Items) > 0 || len(p.workspaces.repositories) > 0) {
+			if p.selected == "" && (p.workspace != "" || p.workspaces.scope.RepositoryID != "" || p.activeMode().UI.Sidebar == hub.ModeSidebarWorktree && (p.window != nil || len(p.navigation.page.Items) > 0 || len(p.workspaces.repositories) > 0)) {
 				p.buildWelcomeFolderInline(c, false)
 			}
 			policy, policyDescription := p.workspacePermissionDescription(target.EngineID)
@@ -618,11 +630,7 @@ func (p *NativePage) workspaceComposerAction(c *ui.Context, icon string, kind co
 		case kind == composerQueue:
 			fill, foreground = theme.UI(palette.Hover), t.TextMuted
 		case kind == composerSend && !loading:
-			if t.Dark {
-				fill, foreground = t.Text, t.Surface
-			} else {
-				fill, foreground = theme.UI(palette.Accent), theme.UI(palette.OnAccent)
-			}
+			fill, foreground = theme.UI(palette.Accent), theme.UI(palette.OnAccent)
 			if disabled {
 				fill, foreground = theme.UI(palette.Hover), t.TextMuted
 			}

@@ -5,6 +5,7 @@ package hubdesktop
 import (
 	"context"
 	"fmt"
+	"image/color"
 	"math"
 	"path/filepath"
 	"slices"
@@ -92,7 +93,7 @@ func TestWorkspaceWelcomeUsesCanonicalHeadingGhostAndInsets(t *testing.T) {
 					t.Fatal("inside border consumed the composer content inset", composer, message, add)
 				}
 				search, searchOK := tester.Find("Search saved sessions")
-				automations, automationsOK := tester.Find("Automations")
+				automations, automationsOK := tester.Find("Switch to 自动化值守")
 				if !searchOK || !automationsOK || automations.Y <= search.Y || !tester.HasText("自动化") || tester.HasText("伙伴与群聊") {
 					t.Fatal("sidebar order or real destination label differs from the design", search, automations)
 				}
@@ -199,6 +200,13 @@ func TestWorkspaceSidebarKeepsGeometryAndFooter(t *testing.T) {
 	}
 }
 
+// The floating main pane casts a faint shadow outside its rounded corners.
+// No part of the lighter surface or its border should spill into this area.
+func workspaceCanvasOrShadow(pixel, canvas color.RGBA) bool {
+	dimmed := func(got, base uint8) bool { return got <= base && base-got <= 2 }
+	return pixel.A == canvas.A && dimmed(pixel.R, canvas.R) && dimmed(pixel.G, canvas.G) && dimmed(pixel.B, canvas.B)
+}
+
 func TestWorkspaceFormalShellAndWelcomeBrandMatchSavedNativeLayout(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		service, _ := fixture(t)
@@ -223,7 +231,12 @@ func TestWorkspaceFormalShellAndWelcomeBrandMatchSavedNativeLayout(t *testing.T)
 		pixels := tester.Image()
 		canvas := pixels.RGBAAt(0, 0)
 		surface := pixels.RGBAAt(600, 100)
-		if surface == canvas || pixels.RGBAAt(int(main.X)+2, int(main.Y)+2) != canvas || pixels.RGBAAt(int(ear.X+ear.W/2), int(ear.Y)+2) != surface || pixels.RGBAAt(int(ear.X+ear.W+2), int(main.Y)-2) != canvas || pixels.RGBAAt(int(main.X+main.W)-2, int(main.Y)+2) != canvas || pixels.RGBAAt(int(main.X)+10, 80) != surface || pixels.RGBAAt(600, int(main.Y)+2) != surface {
+		if surface == canvas ||
+			!workspaceCanvasOrShadow(pixels.RGBAAt(int(main.X)+2, int(main.Y)+2), canvas) ||
+			!workspaceCanvasOrShadow(pixels.RGBAAt(int(ear.X+ear.W+2), int(main.Y)-2), canvas) ||
+			!workspaceCanvasOrShadow(pixels.RGBAAt(int(main.X+main.W)-2, int(main.Y)+2), canvas) ||
+			pixels.RGBAAt(int(ear.X+ear.W/2), int(ear.Y)+2) != surface ||
+			pixels.RGBAAt(int(main.X)+10, 80) != surface || pixels.RGBAAt(600, int(main.Y)+2) != surface {
 			t.Fatal("main surface and floating tab must keep clean rounded corners", dark, canvas, surface)
 		}
 		saveChatScreenshot(t, tester, fmt.Sprintf("welcome-dark=%v.png", dark))

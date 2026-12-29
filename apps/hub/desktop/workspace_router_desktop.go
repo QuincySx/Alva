@@ -22,6 +22,7 @@ const (
 type workspaceRoute struct {
 	Pane      string
 	SessionID string
+	ModeID    string // two empty homes are distinct history entries
 }
 
 type workspaceRouteInfo struct {
@@ -199,7 +200,11 @@ func workspaceSettingsSubpageTitle(pane string) string {
 }
 
 func (p *NativePage) currentRoute() workspaceRoute {
-	return workspaceRoute{Pane: p.pane, SessionID: p.selected}
+	route := workspaceRoute{Pane: p.pane, SessionID: p.selected}
+	if p.pane == "" {
+		route.ModeID = p.modes.chatID
+	}
+	return route
 }
 
 func (p *NativePage) recordRouteTransition(prev, next workspaceRoute) {
@@ -479,6 +484,17 @@ func (p *NativePage) applyRoutedTarget(target workspaceRoute, fromPane string, c
 	p.router.navigating = true
 	defer func() { p.router.navigating = prevNav }()
 
+	if target.Pane == "companions" {
+		p.openWorkspaceBotUnified()
+		p.router.history.Replace(p.currentRoute())
+		return
+	}
+	if target.Pane == "" && target.ModeID != "" && target.ModeID != p.activeMode().ID {
+		p.switchWorkspaceMode(target.ModeID)
+		if target.ModeID != p.activeMode().ID {
+			return
+		}
+	}
 	if target.SessionID != p.selected {
 		if target.SessionID == "" {
 			p.startWorkspaceTask()
@@ -659,7 +675,7 @@ func (p *NativePage) buildWorkspacePaneHeaderNav(c *ui.Context) {
 			if meta.Icon != "" {
 				ui.Icon(c, workspaceIcon(meta.Icon)).Size(workspaceIconSmall, workspaceIconSmall).TextColor(t.Accent).Shrink(0)
 			}
-			ui.Text(c, meta.Title).Label("Route title "+meta.Title).FontSize(workspaceFontBody).FontWeight(500).
+			ui.Text(c, meta.Title).Label("Route title " + meta.Title).FontSize(workspaceFontBody).FontWeight(500).
 				TextColor(t.Text).SingleLine().MinWidth(0).Shrink(1)
 			if meta.Scope == routeScopeSession && p.selected != "" {
 				if sessTitle := p.workspaceTitle(); sessTitle != "" {
