@@ -36,6 +36,34 @@ func TestGenUIConversation(t *testing.T) {
 		t.Fatal("disabled")
 	}
 }
+
+func TestGenUITrailingProseAndSourceToggles(t *testing.T) {
+	reply := sheetReply + "\n\n如果你想，我可以直接开始改。"
+	p, v := tablePage(t, reply, false, 1240, 880)
+	if !v.HasText("分支检查") || !v.HasText("分析失败原因") {
+		t.Fatalf("expected alva-ui card with trailing prose to render: %v", v.Texts())
+	}
+	// Toggle alva-ui card -> source -> card.
+	connectionClick(t, v, "Show alva-ui source")
+	if !v.HasText("v1|review|分支检查") {
+		t.Fatalf("expected raw alva-ui source after toggle: %v", v.Texts())
+	}
+	connectionClick(t, v, "Show rendered alva-ui card")
+	if !v.HasText("分支检查") || v.HasText("v1|review|分支检查") {
+		t.Fatalf("expected rendered alva-ui card restored: %v", v.Texts())
+	}
+
+	// Toggle full reply Markdown -> raw source -> rendered.
+	rowID := p.model.Messages[len(p.model.Messages)-1].ID
+	connectionClick(t, v, "Toggle raw markdown "+rowID)
+	if !v.HasText("```alva-ui") {
+		t.Fatalf("expected raw markdown view for reply: %v", v.Texts())
+	}
+	connectionClick(t, v, "Toggle raw markdown "+rowID)
+	if !v.HasText("分支检查") || v.HasText("```alva-ui") {
+		t.Fatalf("expected rendered reply restored: %v", v.Texts())
+	}
+}
 func TestGenUIStaleAndStreaming(t *testing.T) {
 	for _, stream := range []bool{true, false} {
 		p, v := tablePage(t, sheetReply, stream, 850, 750)

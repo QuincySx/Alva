@@ -39,9 +39,10 @@ func (p *NativePage) stageAction(binding workspaceTranscriptBinding, text string
 
 func (p *NativePage) actionPlugin() MiddlePlugin {
 	var scope MiddleDocumentScope
+	var showSource map[string]bool
 	return MiddlePlugin{ID: "middle.actions", Name: "交互操作", Category: UIPluginDynamic, Surfaces: MiddleSurfaceTranscript,
 		Scope: func(s MiddleDocumentScope) func() { prev := scope; scope = s; return func() { scope = prev } },
-		Reset: func() { p.actionChoice = actionSelection{} },
+		Reset: func() { p.actionChoice = actionSelection{}; showSource = nil },
 		Code: map[string]func(*ui.Context, *markdown.CodeBlockView){"alva-ui": func(c *ui.Context, v *markdown.CodeBlockView) {
 			b := p.transcriptBlocks[scope.RowID]
 			if scope.Streaming && scope.ChildID == "" && b.Kind == product.BlockKindReply && b.Status == product.BlockStatusRunning && !b.Truncated {
@@ -52,16 +53,43 @@ func (p *NativePage) actionPlugin() MiddlePlugin {
 				}
 				return
 			}
-			if v.Open || len(v.Code()) > 2049 || scope.Streaming || scope.ChildID != "" || b.Kind != product.BlockKindReply || b.Status != product.BlockStatusCompleted || b.Truncated || !strings.HasSuffix(strings.TrimSpace(scope.Text), "```alva-ui\n"+strings.TrimSuffix(v.Code(), "\n")+"\n```") {
+			if v.Open || len(v.Code()) > 2049 || scope.Streaming || scope.ChildID != "" || b.Kind != product.BlockKindReply || b.Status != product.BlockStatusCompleted || b.Truncated {
 				markdown.DefaultCodeBlock(c, v)
 				return
 			}
-			sheet, ok := hub.ReplyActionSheet(scope.Text)
+			lastBody, hasFence := hub.LastActionSheetFence(scope.Text)
+			codeBody := strings.TrimSuffix(strings.ReplaceAll(v.Code(), "\r\n", "\n"), "\n")
+			if !hasFence || lastBody != codeBody {
+				markdown.DefaultCodeBlock(c, v)
+				return
+			}
+			sheet, ok := hub.ParseActionSheet(lastBody)
 			if !ok {
 				markdown.DefaultCodeBlock(c, v)
 				return
 			}
-			p.buildActionSheet(c, sheet, scope.RowID, false)
+			rowKey := scope.SessionID + "\x00" + scope.BranchID + "\x00" + scope.RowID
+			toggleSource := func() {
+				if showSource == nil {
+					showSource = make(map[string]bool)
+				}
+				showSource[rowKey] = !showSource[rowKey]
+			}
+			if showSource[rowKey] {
+				ui.Column(c.Key("alva-ui-source-"+rowKey)).FillWidth().MinWidth(0).Gap(4).Children(func() {
+					ui.Row(c).FillWidth().Justify(ui.End).Children(func() {
+						controls.Button(c, "查看卡片", controls.ButtonProps{
+							Key:     "alva-ui-show-card",
+							Kind:    controls.Ghost,
+							Icon:    icon.Sparkles,
+							OnClick: toggleSource,
+						}).Label("Show rendered alva-ui card")
+					})
+					markdown.DefaultCodeBlock(c, v)
+				})
+				return
+			}
+			p.buildActionSheetWithToggle(c, sheet, scope.RowID, false, toggleSource)
 		}}}
 }
 
@@ -79,6 +107,10 @@ func draftButton(c *ui.Context, key, label string, disabled bool, click func()) 
 }
 
 func (p *NativePage) buildActionSheet(c *ui.Context, s hub.ActionSheet, row string, panel bool) {
+	p.buildActionSheetWithToggle(c, s, row, panel, nil)
+}
+
+func (p *NativePage) buildActionSheetWithToggle(c *ui.Context, s hub.ActionSheet, row string, panel bool, toggleSource func()) {
 	bind := p.transcriptBinding()
 	source := p.transcriptBlocks[row].Text
 	active := p.currentSheet(bind, row, source)
@@ -98,12 +130,23 @@ func (p *NativePage) buildActionSheet(c *ui.Context, s hub.ActionSheet, row stri
 					p.offerActionKit(c, kit, bind, row, source)
 				}
 			}
-			if active && !panel && !p.resourcePanels.unavailable(actionPanel) {
-				controls.IconButton(c, icon.Panel, "在资料栏打开", controls.IconButtonProps{Key: "actions-panel", OnClick: func() {
-					if current() && !p.resourcePanels.unavailable(actionPanel) {
-						p.openWorkspaceResource(hub.WorkspaceTab{Kind: actionPanel, Title: "快捷操作", BranchID: bind.branch, URI: s.ID})
-					}
-				}})
+			if !panel && (toggleSource != nil || (active && !p.resourcePanels.unavailable(actionPanel))) {
+				ui.Spacer(c)
+				if toggleSource != nil {
+					controls.Button(c, "查看源码", controls.ButtonProps{
+						Key:     "alva-ui-show-source",
+						Kind:    controls.Ghost,
+						Icon:    icon.Code,
+						OnClick: toggleSource,
+					}).Label("Show alva-ui source")
+				}
+				if active && !p.resourcePanels.unavailable(actionPanel) {
+					controls.IconButton(c, icon.Panel, "在资料栏打开", controls.IconButtonProps{Key: "actions-panel", OnClick: func() {
+						if current() && !p.resourcePanels.unavailable(actionPanel) {
+							p.openWorkspaceResource(hub.WorkspaceTab{Kind: actionPanel, Title: "快捷操作", BranchID: bind.branch, URI: s.ID})
+						}
+					}})
+				}
 			}
 		})
 		for _, f := range s.Facts {

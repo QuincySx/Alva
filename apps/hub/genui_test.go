@@ -11,6 +11,11 @@ func TestActionSheet(t *testing.T) {
 	if !ok || s.ID != "test" || s.Options[1] != "dev" || s.Facts[0][1] != "8" {
 		t.Fatal(s)
 	}
+	// Trailing closing prose after the fenced alva-ui block should still render as an ActionSheet.
+	s2, ok2 := ReplyActionSheet("summary\n\n```alva-ui\n" + valid + "\n```\n\n如果你想，我可以直接按上面顺序开始改。")
+	if !ok2 || s2.ID != "test" || len(s2.Actions) != 1 || s2.Actions[0] != "运行测试" {
+		t.Fatalf("trailing prose broke ReplyActionSheet: %+v ok=%v", s2, ok2)
+	}
 	for _, v := range []string{"", valid + "|hidden", valid + "\nask|运行测试", valid + "\nask|\u202ehidden", valid + "\nrun|whoami", valid + "\nask|" + strings.Repeat("好", 22), "v1|a|title\nchoose|a|1|1\nask|run"} {
 		if _, ok := ParseActionSheet(v); ok {
 			t.Error(v)

@@ -106,15 +106,45 @@ func parseActionSheet(source string, preview bool) (ActionSheet, bool) {
 	return sheet, len(sheet.Actions) > 0
 }
 
+// LastActionSheetFence returns the body of the last complete standalone
+// ```alva-ui fenced block in text (allowing trailing closing prose after the
+// fence). Prose and earlier examples are left to the usual markdown renderer.
+func LastActionSheetFence(text string) (string, bool) {
+	const fence = "```alva-ui\n"
+	text = strings.ReplaceAll(text, "\r\n", "\n")
+	search := text
+	for {
+		start := strings.LastIndex(search, fence)
+		if start < 0 {
+			return "", false
+		}
+		if start > 0 && search[start-1] != '\n' {
+			search = search[:start]
+			continue
+		}
+		rest := text[start+len(fence):]
+		end := strings.Index(rest, "\n```")
+		if end < 0 {
+			search = search[:start]
+			continue
+		}
+		after := rest[end+len("\n```"):]
+		if after != "" && after[0] != '\n' && after[0] != ' ' && after[0] != '\t' {
+			search = search[:start]
+			continue
+		}
+		return rest[:end], true
+	}
+}
+
 // Only the last complete fence may supply controls. Prose and other
 // examples are always left to the usual markdown renderer.
 func ReplyActionSheet(text string) (ActionSheet, bool) {
-	text = strings.TrimSpace(text)
-	start := strings.LastIndex(text, "```alva-ui\n")
-	if start < 0 || start > 0 && text[start-1] != '\n' || !strings.HasSuffix(text, "\n```") {
+	body, ok := LastActionSheetFence(text)
+	if !ok {
 		return ActionSheet{}, false
 	}
-	return ParseActionSheet(strings.TrimSuffix(text[start+len("```alva-ui\n"):], "\n```"))
+	return ParseActionSheet(body)
 }
 
 // SavedActions stores just the explicitly chosen labels. No transcript,
