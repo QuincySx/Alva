@@ -558,3 +558,54 @@ func TestWorkspaceAlvaQuestionDraftSurvivesAFailedRead(t *testing.T) {
 		t.Fatal("a draft outlived its answered request")
 	}
 }
+
+func TestWorkspaceApprovalOpensBoundedPreviewWithoutDecision(t *testing.T) {
+	s, _ := fixture(t)
+	p := NewNativePage(s)
+	item := product.Interaction{}
+	v := product.InteractionView{Kind: product.InteractionKindPermission, Effect: engine.EffectWrite, Detail: "badge.txt", Tool: &engine.ToolDisplay{Kind: engine.ToolEdit, Path: "badge.txt", Diff: &engine.ToolDiff{New: "GUEST-087"}}}
+	u := ui.NewTester(func(c *ui.Context) {
+		p.applyPreferences(c)
+		ui.Column(c).Fill().Children(func() { p.buildInteractionPermission(c, "pending", item, v, false) })
+	}, 520, 350)
+	if u.HasText("GUEST-087") || strings.Count(strings.Join(u.Texts(), " "), "badge.txt") != 1 {
+		t.Fatal("content expanded before request or path repeated", u.Texts())
+	}
+	connectionClick(t, u, "Toggle approval detail pending")
+	if !u.HasText("GUEST-087") || !u.HasText("拟写入内容") {
+		t.Fatal("missing proposed contents", u.Texts())
+	}
+	v.Tool.Diff = &engine.ToolDiff{Old: "旧文字", New: "新文字", Partial: true}
+	u.Frame()
+	for _, text := range []string{"旧文字", "新文字", "局部预览"} {
+		if !u.HasText(text) {
+			t.Fatal("missing edit", text)
+		}
+	}
+	for _, label := range []string{"允许", "拒绝"} {
+		if b, ok := u.Find(label); !ok || b.H <= 0 || b.Y+b.H > 350 {
+			t.Fatal("preview obscured decision", label, b)
+		}
+	}
+	connectionClick(t, u, "Toggle approval detail pending")
+	if u.HasText("旧文字") || s.Runtime.HasActive() {
+		t.Fatal("preview changed execution state")
+	}
+}
+
+func TestWorkspaceDenialsAndFailuresCountSeparately(t *testing.T) {
+	s, _ := fixture(t)
+	p := NewNativePage(s)
+	denied, failed := processTool("declined"), processTool("failed")
+	denied.Status, denied.DeniedByUser, failed.Status = product.BlockStatusFailed, true, product.BlockStatusFailed
+	projectProcessFixture(p, []product.Block{denied, failed})
+	if len(p.process.groups) != 1 {
+		t.Fatal("missing process", p.process.groups)
+	}
+	for _, g := range p.process.groups {
+		label, _ := p.processSummary(g)
+		if g.failures != 1 || g.denied != 1 || !strings.Contains(label, "1 次失败") || !strings.Contains(label, "已拒绝 1 次") {
+			t.Fatal("denial counted as a failure", label)
+		}
+	}
+}

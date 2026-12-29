@@ -368,7 +368,7 @@ func (p *NativePage) buildWorkspaceInteractionCard(c *ui.Context, row view.Messa
 			icon, iconColor := "check", t.Success.Alpha(.85)
 			switch v.State {
 			case product.InteractionDenied:
-				icon, iconColor = "x", t.Danger.Alpha(.85)
+				icon, iconColor = "x", t.TextMuted
 			case product.InteractionExpired:
 				icon, iconColor = "clock", t.Warning.Alpha(.88)
 			case product.InteractionCancelled:
@@ -425,10 +425,20 @@ func (p *NativePage) buildWorkspaceInteractionCard(c *ui.Context, row view.Messa
 }
 
 func (p *NativePage) buildInteractionPermission(c *ui.Context, rowID string, item product.Interaction, v product.InteractionView, busy bool) {
-	ui.Text(c, interactionActivity(v)).FontSize(15).FontWeight(theme.FontWeightStrong).LineHeight(1.5).Wrap()
+	title := interactionActivity(v)
+	ui.Text(c, title).FontSize(15).FontWeight(theme.FontWeightStrong).LineHeight(1.5).Wrap()
 	cards := p.syncInteractionCards()
 	expanded := cards.expandedDetails[rowID]
+	// BindInteractions attaches a bounded display from the matching native
+	// call. Never reconstruct proposed file contents from chat or disk.
+	preview := v.Tool != nil && v.Tool.Kind == engine.ToolEdit && v.Tool.Diff != nil && v.Effect == engine.EffectWrite
+	if v.Tool != nil && v.Tool.Kind == engine.ToolEdit && v.Tool.Path != "" && v.Detail == v.Tool.Path && strings.Contains(title, v.Tool.Path) {
+		v.Detail = ""
+	}
 	longDetail := strings.Count(v.Detail, "\n") >= 4 || len(v.Detail) > 220
+	if preview && expanded {
+		buildApprovalPreview(c, rowID, v.Tool.Diff)
+	}
 	if v.Detail != "" {
 		ui.Column(c).FillWidth().MinWidth(0).Padding(10, 12).Radius(theme.RadiusCtrl).Background(workspacePalette(c).subtle).Children(func() {
 			detail := ui.Text(c, v.Detail).Font(workspaceCodeFont).FontSize(13).LineHeight(1.5).TextColor(c.Theme().Text).Wrap()
@@ -438,8 +448,11 @@ func (p *NativePage) buildInteractionPermission(c *ui.Context, rowID string, ite
 		})
 	}
 	ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Justify(ui.End).Wrap().Children(func() {
-		if longDetail {
+		if preview || longDetail {
 			toggleLabel, glyph := "展开完整内容", icon.ChevronDown
+			if preview {
+				toggleLabel = "预览改动"
+			}
 			if expanded {
 				toggleLabel, glyph = "收起", icon.ChevronUp
 			}
@@ -458,6 +471,31 @@ func (p *NativePage) buildInteractionPermission(c *ui.Context, rowID string, ite
 		p.workspaceControlAction(c, "interaction-allow", "允许一次", "", "primary", busy, func() {
 			p.respondInteractionCard(rowID, item, product.InteractionResponse{Allow: true})
 		}).Label("允许").Tooltip("只允许这一次调用；不会自动批准后续请求。")
+	})
+}
+
+func buildApprovalPreview(c *ui.Context, id string, diff *engine.ToolDiff) {
+	t := c.Theme()
+	ui.Scroll(c.Key("approval-preview-" + id)).Label("Proposed file changes").FillWidth().MaxHeight(146).Shrink(0).Children(func() {
+		ui.Column(c).FillWidth().MinWidth(0).Padding(8, 12).Gap(4).Radius(theme.RadiusCtrl).Background(workspacePalette(c).subtle).Children(func() {
+			section := func(label, body string, ink ui.Color) {
+				ui.Text(c, label).FontSize(12).TextColor(ink)
+				if body == "" {
+					ui.Text(c, "（空）").FontSize(12).TextColor(t.TextMuted)
+					return
+				}
+				ui.Text(c, body).Font(workspaceCodeFont).FontSize(13).LineHeight(1.5).FillWidth().Wrap().Selectable().TextColor(t.Text)
+			}
+			if diff.Old != "" {
+				section("移除", diff.Old, t.Danger)
+				section("替换为", diff.New, t.Success)
+			} else {
+				section("拟写入内容", diff.New, t.TextMuted)
+			}
+			if diff.Partial {
+				ui.Text(c, "局部预览").FontSize(12).TextColor(t.TextMuted)
+			}
+		})
 	})
 }
 
@@ -790,7 +828,7 @@ func (p *NativePage) buildInlineWaitPanel(c *ui.Context) bool {
 				live := time.Now().Before(r.ExpiresAt)
 				canResolve := resolvable && live
 				kitblocks.DecisionPanel(c, "inline-wait-"+r.ID).Label("Inline wait request " + r.ID).Children(func() {
-					ui.Row(c.Key("iw-head-"+r.ID)).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+					ui.Row(c.Key("iw-head-" + r.ID)).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 						ui.Spacer(c)
 						if !live {
 							ui.Text(c, "请求已过期").FontSize(workspaceFontCaption).TextColor(c.Theme().Danger)

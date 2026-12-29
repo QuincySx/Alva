@@ -58,6 +58,9 @@ const BlockNameSavepointSkipped = "savepoint_skipped"
 // carry their attempt's unambiguous committed origin. HandoffID names the saved
 // handoff snapshot a timeline block refers to.
 type Block struct {
+	// DeniedByUser is a local presentation fact. The engine failure and
+	// its original result remain unchanged for diagnostics.
+	DeniedByUser    bool
 	ID              string
 	Kind            BlockKind
 	SessionID       string
@@ -267,8 +270,9 @@ func visibleBlockID(entry hub.HistoryEntry) string {
 // its text is final and the committed sequence span folded into it.
 type blockState struct {
 	Block
-	final       bool
-	first, last uint64
+	deniedToolID string
+	final        bool
+	first, last  uint64
 	// requested says an interaction block folded its request event;
 	// resolution keeps a lone resolved event's facts until a page edge merge
 	// brings the request it settles.
@@ -529,6 +533,9 @@ func (p *projection) apply(entry hub.HistoryEntry) string {
 			}
 			b := p.upsert(interactionBlockID(entry.AttemptID, InteractionKindPermission, "settled/"+sequence), entry, BlockKindInteraction, BlockStatusCompleted)
 			b.Interaction, b.Status, b.final = view, BlockStatusCompleted, true
+			if !settled.Allowed && settled.CallID != "" && entry.AttemptID != "" {
+				b.deniedToolID = entry.AttemptID + "/" + settled.CallID
+			}
 			return changed
 		}
 		switch event.Kind {

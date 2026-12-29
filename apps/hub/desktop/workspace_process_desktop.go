@@ -20,11 +20,11 @@ const workspaceProcessPageSize = 32
 const workspaceProcessStateLimit = 256
 
 type workspaceProcessGroup struct {
-	turn, attempt             string
-	entries                   []string
-	status                    product.BlockStatus
-	partial, beforeReply      bool
-	failures, reads, commands int
+	turn, attempt                     string
+	entries                           []string
+	status                            product.BlockStatus
+	partial, beforeReply              bool
+	failures, denied, reads, commands int
 	// span is the attempt's committed start→Completed; timed marks the
 	// attempt's last process, the one that shows it.
 	span  product.TimeSpan
@@ -116,7 +116,9 @@ func (p *NativePage) projectWorkspaceProcessRows(rows []view.Message) []view.Mes
 			runs = append(runs, current)
 		}
 		current.entries = append(current.entries, b.ID)
-		if b.Status == product.BlockStatusFailed {
+		if b.DeniedByUser {
+			current.denied++
+		} else if b.Status == product.BlockStatusFailed {
 			current.failures++
 		} else if b.Status == product.BlockStatusCompleted && b.Tool != nil {
 			switch b.Tool.Kind {
@@ -306,6 +308,9 @@ func workspaceToolGroupLabel(calls, failures int, page bool) string {
 func (p *NativePage) processSummary(g *workspaceProcessGroup) (label, duration string) {
 	count := len(g.entries)
 	label = workspaceToolGroupLabel(count, g.failures, g.partial)
+	if g.denied > 0 {
+		label += " · 已拒绝 " + strconv.Itoa(g.denied) + " 次"
+	}
 	if g.status != product.BlockStatusCompleted {
 		return workspaceProcessLabel(g) + " · " + label, ""
 	}

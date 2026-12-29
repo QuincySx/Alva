@@ -206,6 +206,16 @@ func (w *TranscriptWindow) Blocks() []Block {
 			blocks[i].Span.End = 0
 		}
 	}
+	// Decisions can precede or follow the tool result and arrive on a
+	// separate page. Match only a root call within the same attempt.
+	for _, b := range w.view.blocks {
+		if b.deniedToolID == "" {
+			continue
+		}
+		if i, ok := w.view.index[b.deniedToolID]; ok && blocks[i].Kind == BlockKindTool && blocks[i].Status == BlockStatusFailed && blocks[i].AttemptID == b.AttemptID {
+			blocks[i].DeniedByUser = true
+		}
+	}
 	return blocks
 }
 

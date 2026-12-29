@@ -563,6 +563,9 @@ func (p *NativePage) buildWorkspaceToolBlock(c *ui.Context, row view.Message, to
 					tooltip = label
 				}
 				receipt, failed := toolBlockReceipt(block, v)
+				if block.DeniedByUser {
+					receipt, failed = "已拒绝", false
+				}
 				var preview string
 				if open {
 					preview = p.toolPreview(block, v)
@@ -902,6 +905,10 @@ func (p *NativePage) buildToolJumps(c *ui.Context, rowID string, block product.B
 }
 
 func (p *NativePage) buildToolDetail(c *ui.Context, row view.Message, block product.Block, v product.ToolView, tool transcriptTool, binding workspaceTranscriptBinding, preview string, compact bool) {
+	if block.DeniedByUser {
+		p.buildToolText(c, "你拒绝了这次调用。", false)
+		return
+	}
 	failed := block.Status == product.BlockStatusFailed
 	result := p.toolResultText(block)
 	var renderActions func()

@@ -639,3 +639,23 @@ func TestTranscriptEntriesWithoutCommitTimesHaveNoSpans(t *testing.T) {
 		t.Fatal("an inverted span has no duration")
 	}
 }
+
+func TestTranscriptDenialUsesAttemptAndCallInsteadOfErrorText(t *testing.T) {
+	for _, allowed := range []bool{false, true} {
+		w := NewTranscriptWindow(0)
+		fail := func(seq uint64, attempt string) hub.HistoryEntry {
+			return hub.HistoryEntry{Sequence: seq, SessionID: "s", TurnID: "turn", AttemptID: attempt, Event: engine.Event{Kind: engine.ToolEnd, ID: "c", Name: "write", IsError: true, Text: "same error"}}
+		}
+		w.Reset(TranscriptChunk{entries: []hub.HistoryEntry{fail(1, "a"), fail(2, "b")}, First: 1, Last: 2})
+		if w.Blocks()[0].DeniedByUser {
+			t.Fatal("inferred a decision from an error")
+		}
+		w.ApplyNewer(TranscriptChunk{entries: []hub.HistoryEntry{
+			{Sequence: 3, SessionID: "s", TurnID: "turn", AttemptID: "b", Timeline: &hub.TimelineEvent{Kind: hub.TimelineApprovalSettled, Approval: &hub.ApprovalSettled{CallID: "c", Allowed: allowed}}},
+		}, First: 3, Last: 3})
+		b := w.Blocks()
+		if len(b) != 3 || b[0].DeniedByUser || b[1].DeniedByUser == allowed || b[1].Status != BlockStatusFailed || b[1].Text != "same error" {
+			t.Fatal("wrong denial attribution", b)
+		}
+	}
+}
