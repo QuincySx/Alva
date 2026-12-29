@@ -10,8 +10,6 @@ import (
 
 	"github.com/QuincySx/Alva/apps/hub/desktop/internal/blocks"
 	"github.com/QuincySx/Alva/apps/hub/desktop/internal/mermaid"
-	"github.com/QuincySx/Alva/apps/ui/kit"
-	"github.com/QuincySx/Alva/apps/ui/kit/icon"
 	"github.com/QuincySx/Alva/apps/ui/kit/theme"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
@@ -223,12 +221,15 @@ func (t *Renderer) draw(c *ui.Context, block *markdown.CodeBlockView, key mermai
 	ui.Column(c.Key("mermaid-card")).Label("Mermaid block "+label).FillWidth().MinWidth(0).
 		Gap(theme.Space1).PaddingX(theme.Space3).PaddingY(theme.Space2).Radius(theme.RadiusCard).
 		Background(c.Theme().Surface).Border(1, c.Theme().Border).Children(func() {
-		title, symbol := "查看源码", icon.Code
-		if v.source {
-			title, symbol = "查看图形", icon.Image
-		}
-		kit.Button(c, title, kit.ButtonProps{Kind: kit.Ghost, Icon: symbol, Key: "mermaid-toggle", OnClick: func() { v.source = !v.source }}).
-			AlignSelf(ui.End)
+		blocks.SourceCapsule(c, blocks.SourceCapsuleProps{
+			Key:          "mermaid-toggle",
+			RenderedText: "图形",
+			SourceText:   "源码",
+			RenderedName: "查看图形",
+			SourceName:   "查看源码",
+			ShowingRaw:   v.source,
+			OnSelect:     func(showRaw bool) { v.source = showRaw },
+		}).AlignSelf(ui.End)
 		if v.source {
 			markdown.DefaultCodeBlock(c, block)
 			return

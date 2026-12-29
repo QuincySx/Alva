@@ -48,7 +48,7 @@ func TestWorkspaceMermaidBlocksRenderAndToggleSource(t *testing.T) {
 			reply := mermaidPrefix + source + mermaidEnd
 			p, tester := mermaidPage(t, reply, false, 1240)
 			bounds := waitMermaid(t, tester, "Mermaid diagram "+mermaidLabel)
-			if bounds.W < 50 || bounds.H < 45 || !tester.HasText("查看源码") || tester.HasText("查看图形") {
+			if bounds.W < 50 || bounds.H < 45 || !tester.HasText("查看源码") || !tester.HasText("查看图形") {
 				t.Fatal("default diagram is not usable", bounds, tester.Texts())
 			}
 			asset := tester.Image()

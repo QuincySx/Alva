@@ -208,17 +208,19 @@ func (t *Renderer) Render(c *ui.Context, block *markdown.CodeBlockView) {
 			buildChartPlot(c, e, v, label)
 		}
 		ui.Row(c).Height(chartFooterHeight).AlignItems(ui.Center).Children(func() {
-			text := "查看数据"
+			renderedName, sourceName := "查看图表", "Chart data toggle "+label
 			if v.raw {
-				text = "查看图表"
+				renderedName, sourceName = "Chart data toggle "+label, "查看数据"
 			}
-			button := ui.ButtonBase(c.Key(fmt.Sprintf("chart-toggle-%d", block.Index))).Label("Chart data toggle "+label).
-				Height(24).Padding(0, 8).Radius(6).Background(ui.Transparent).TextColor(th.TextMuted).
-				FontSize(theme.FontSizeCaption)
-			if button.Hovered() {
-				button.Background(th.SurfaceHover)
-			}
-			button.OnClick(func() { v.raw = !v.raw }).Children(func() { ui.Text(c, text).SingleLine() })
+			blocks.SourceCapsule(c, blocks.SourceCapsuleProps{
+				Key:          fmt.Sprintf("chart-toggle-%d", block.Index),
+				RenderedText: "图表",
+				SourceText:   "源码",
+				RenderedName: renderedName,
+				SourceName:   sourceName,
+				ShowingRaw:   v.raw,
+				OnSelect:     func(showRaw bool) { v.raw = showRaw },
+			})
 		})
 	})
 }

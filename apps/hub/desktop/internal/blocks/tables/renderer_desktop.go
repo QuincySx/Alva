@@ -499,12 +499,19 @@ func (t *Renderer) build(c *ui.Context, e *tableEntry, v *tableView, label, rawL
 		// Actions sit at the table's left edge, under a narrow grid as under a
 		// wide one.
 		ui.Row(c).Label("Table actions " + label).Gap(theme.Space1).AlignItems(ui.Center).Children(func() {
-			toggle := rawLabel
+			renderedName, sourceName := "查看表格", "Table data toggle "+label
 			if v.raw {
-				toggle = "查看表格"
+				renderedName, sourceName = "Table data toggle "+label, rawLabel
 			}
-			kit.Button(c, toggle, kit.ButtonProps{Kind: kit.Ghost, Key: "table-toggle", OnClick: func() { v.raw = !v.raw }}).
-				Label("Table data toggle " + label)
+			blocks.SourceCapsule(c, blocks.SourceCapsuleProps{
+				Key:          "table-toggle",
+				RenderedText: "表格",
+				SourceText:   "源码",
+				RenderedName: renderedName,
+				SourceName:   sourceName,
+				ShowingRaw:   v.raw,
+				OnSelect:     func(showRaw bool) { v.raw = showRaw },
+			})
 			tableCopyButton(c, v, "markdown", "复制 Markdown", "Copy table as Markdown "+label, func() string {
 				return product.TableMarkdown(value, e.rowOrder(v))
 			})

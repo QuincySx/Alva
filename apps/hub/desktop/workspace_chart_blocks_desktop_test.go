@@ -99,8 +99,8 @@ func TestWorkspaceChartBlocksDrawEveryType(t *testing.T) {
 			if !ok || plot.H < 150 || plot.W < 150 || plot.Y < card.Y || plot.Y+plot.H > card.Y+card.H {
 				t.Fatal("plot missing or outside its card", plot, card)
 			}
-			if tester.HasText("图表数据无效") || tester.HasText("正在生成图表…") || !tester.HasText("查看数据") {
-				t.Fatal("valid chart fell back or lacks the data toggle", tester.Texts())
+			if tester.HasText("图表数据无效") || tester.HasText("正在生成图表…") || !tester.HasText("图表") || !tester.HasText("源码") {
+				t.Fatal("valid chart fell back or lacks the source capsule", tester.Texts())
 			}
 			_, legend := tester.Find("Chart legend")
 			if !legend {
@@ -242,7 +242,7 @@ func TestWorkspaceChartBlockToggleShowsDataAndSurvivesScroll(t *testing.T) {
 		t.Fatal(err)
 	}
 	tester.Frame()
-	if _, ok := tester.Find("Chart plot " + chartLabel); ok || !tester.HasText("查看图表") || !tester.HasText(chartFixtures["bar"]) {
+	if _, ok := tester.Find("Chart plot " + chartLabel); ok || !tester.HasText("图表") || !tester.HasText(chartFixtures["bar"]) {
 		t.Fatal("toggle did not show the original JSON", tester.Texts())
 	}
 	saveChartScreenshot(t, tester, "chart-view-data.png")
@@ -263,14 +263,14 @@ func TestWorkspaceChartBlockToggleShowsDataAndSurvivesScroll(t *testing.T) {
 		tester.Scroll(list.X+list.W/2, list.Y+list.H/2, 0, -120)
 		tester.Frame()
 	}
-	if _, ok := tester.Find("Chart plot " + chartLabel); ok || !tester.HasText("查看图表") {
+	if _, ok := tester.Find("Chart plot " + chartLabel); ok || !tester.HasText("图表") {
 		t.Fatal("data view was lost after scrolling away and back", tester.Texts())
 	}
 	if err := tester.Click("Chart data toggle " + chartLabel); err != nil {
 		t.Fatal(err)
 	}
 	tester.Frame()
-	if _, ok := tester.Find("Chart plot " + chartLabel); !ok || !tester.HasText("查看数据") {
+	if _, ok := tester.Find("Chart plot " + chartLabel); !ok || !tester.HasText("源码") {
 		t.Fatal("toggle did not return to the chart")
 	}
 	if p.charts.ParseCount() != 1 {

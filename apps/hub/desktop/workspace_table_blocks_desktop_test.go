@@ -97,7 +97,7 @@ func TestWorkspaceTableBlockDrawsNativeGrid(t *testing.T) {
 	if !ok || grid.Y < block.Y || grid.Y+grid.H > block.Y+block.H || grid.H < 150 {
 		t.Fatal("grid missing or outside its block", grid, block)
 	}
-	for _, text := range []string{"季度营收", "单位：万元，按地区汇总", "地区", "营收", "截止日期", "华东", "1200.5", "-4.1", "2026-03-31", "钱七", "5 行 × 5 列", "查看数据", "复制 Markdown", "复制 CSV"} {
+	for _, text := range []string{"季度营收", "单位：万元，按地区汇总", "地区", "营收", "截止日期", "华东", "1200.5", "-4.1", "2026-03-31", "钱七", "5 行 × 5 列", "表格", "源码", "复制 Markdown", "复制 CSV"} {
 		if !tester.HasText(text) {
 			t.Fatal("table text missing", text, tester.Texts())
 		}
@@ -286,7 +286,7 @@ func TestWorkspaceTableBlockPagesRowsAndAnnouncesTruncation(t *testing.T) {
 		t.Fatal(err)
 	}
 	cut.Frame()
-	if _, ok := cut.Find("Table grid " + tableLabel); ok || !cut.HasText("查看表格") || !cut.HasText(`["行249",249]`) {
+	if _, ok := cut.Find("Table grid " + tableLabel); ok || !cut.HasText("表格") || !cut.HasText("源码") || !cut.HasText(`["行249",249]`) {
 		t.Fatal("data view must show the complete original text", cut.Texts())
 	}
 }

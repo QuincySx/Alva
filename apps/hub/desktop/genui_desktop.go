@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/apps/hub/desktop/internal/blocks"
 	"github.com/QuincySx/Alva/apps/hub/product"
 
 	controls "github.com/QuincySx/Alva/apps/ui/kit"
@@ -69,27 +70,32 @@ func (p *NativePage) actionPlugin() MiddlePlugin {
 				return
 			}
 			rowKey := scope.SessionID + "\x00" + scope.BranchID + "\x00" + scope.RowID
-			toggleSource := func() {
+			setSource := func(raw bool) {
 				if showSource == nil {
 					showSource = make(map[string]bool)
 				}
-				showSource[rowKey] = !showSource[rowKey]
+				showSource[rowKey] = raw
 			}
 			if showSource[rowKey] {
-				ui.Column(c.Key("alva-ui-source-"+rowKey)).FillWidth().MinWidth(0).Gap(4).Children(func() {
-					ui.Row(c).FillWidth().Justify(ui.End).Children(func() {
-						controls.Button(c, "查看卡片", controls.ButtonProps{
-							Key:     "alva-ui-show-card",
-							Kind:    controls.Ghost,
-							Icon:    icon.Sparkles,
-							OnClick: toggleSource,
-						}).Label("Show rendered alva-ui card")
+				ui.Column(c.Key("alva-ui-source-"+rowKey)).FillWidth().MinWidth(0).Gap(6).Children(func() {
+					ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(theme.Space2).Children(func() {
+						ui.Text(c, sheet.Title).Bold().Shrink(1).MinWidth(0).Wrap()
+						ui.Spacer(c)
+						blocks.SourceCapsule(c, blocks.SourceCapsuleProps{
+							Key:          "alva-ui-capsule",
+							RenderedText: "视图",
+							SourceText:   "源码",
+							RenderedName: "Show rendered alva-ui card",
+							SourceName:   "Show alva-ui source",
+							ShowingRaw:   true,
+							OnSelect:     setSource,
+						})
 					})
 					markdown.DefaultCodeBlock(c, v)
 				})
 				return
 			}
-			p.buildActionSheetWithToggle(c, sheet, scope.RowID, false, toggleSource)
+			p.buildActionSheetWithToggle(c, sheet, scope.RowID, false, setSource)
 		}}}
 }
 
@@ -110,7 +116,7 @@ func (p *NativePage) buildActionSheet(c *ui.Context, s hub.ActionSheet, row stri
 	p.buildActionSheetWithToggle(c, s, row, panel, nil)
 }
 
-func (p *NativePage) buildActionSheetWithToggle(c *ui.Context, s hub.ActionSheet, row string, panel bool, toggleSource func()) {
+func (p *NativePage) buildActionSheetWithToggle(c *ui.Context, s hub.ActionSheet, row string, panel bool, setSource func(bool)) {
 	bind := p.transcriptBinding()
 	source := p.transcriptBlocks[row].Text
 	active := p.currentSheet(bind, row, source)
@@ -130,15 +136,18 @@ func (p *NativePage) buildActionSheetWithToggle(c *ui.Context, s hub.ActionSheet
 					p.offerActionKit(c, kit, bind, row, source)
 				}
 			}
-			if !panel && (toggleSource != nil || (active && !p.resourcePanels.unavailable(actionPanel))) {
+			if !panel && (setSource != nil || (active && !p.resourcePanels.unavailable(actionPanel))) {
 				ui.Spacer(c)
-				if toggleSource != nil {
-					controls.Button(c, "查看源码", controls.ButtonProps{
-						Key:     "alva-ui-show-source",
-						Kind:    controls.Ghost,
-						Icon:    icon.Code,
-						OnClick: toggleSource,
-					}).Label("Show alva-ui source")
+				if setSource != nil {
+					blocks.SourceCapsule(c, blocks.SourceCapsuleProps{
+						Key:          "alva-ui-capsule",
+						RenderedText: "视图",
+						SourceText:   "源码",
+						RenderedName: "Show rendered alva-ui card",
+						SourceName:   "Show alva-ui source",
+						ShowingRaw:   false,
+						OnSelect:     setSource,
+					})
 				}
 				if active && !p.resourcePanels.unavailable(actionPanel) {
 					controls.IconButton(c, icon.Panel, "在资料栏打开", controls.IconButtonProps{Key: "actions-panel", OnClick: func() {
