@@ -43,32 +43,35 @@ type ButtonProps struct {
 }
 
 type buttonLook struct {
-	fill, text ui.Color
+	fill, text, border ui.Color
 }
 
 // Resolve intent before interaction state. A busy action retains its normal
 // silhouette and contrast even if its caller also requests Disabled.
 func buttonColors(p theme.Palette, kind ButtonKind, hovered, pressed, busy, disabled bool) buttonLook {
 	surface, text, muted := col(p.Surface), col(p.Text), col(p.Secondary)
+	border, ctrlBorder := col(p.Border), col(p.ControlBorder)
 	if disabled {
-		fill := col(p.Subtle)
+		fill, edge := col(p.Subtle), border.Alpha(.7)
 		if kind == Ghost {
-			fill = ui.Transparent
+			fill, edge = ui.Transparent, ui.Transparent
 		}
-		return buttonLook{fill: fill, text: muted}
+		return buttonLook{fill: fill, text: muted, border: edge}
 	}
 	if busy {
 		hovered, pressed = false, false
 	}
 	switch kind {
 	case Primary:
-		fill := col(p.Accent)
+		// Crisp Rex-style obsidian/ink primary action: high-contrast neutral ink
+		// on light surfaces and crisp light ink on dark surfaces.
+		fill := text
 		if pressed {
-			fill = fill.Mix(text, .22)
+			fill = fill.Mix(surface, .22)
 		} else if hovered {
-			fill = fill.Mix(text, .1)
+			fill = fill.Mix(surface, .12)
 		}
-		return buttonLook{fill: fill, text: col(p.OnAccent)}
+		return buttonLook{fill: fill, text: surface}
 	case Ghost:
 		if pressed {
 			return buttonLook{fill: col(p.Hover), text: text}
@@ -82,26 +85,27 @@ func buttonColors(p theme.Palette, kind ButtonKind, hovered, pressed, busy, disa
 			return buttonLook{fill: col(p.Danger), text: surface}
 		}
 		if hovered {
-			return buttonLook{fill: col(p.DangerBg), text: col(p.Danger)}
+			return buttonLook{fill: col(p.DangerBg), text: col(p.Danger), border: col(p.Danger).Alpha(.28)}
 		}
 		return buttonLook{text: col(p.Danger)}
 	default:
-		fill := col(p.Subtle)
+		// Crisp tactile Secondary surface with a 1px Rex hairline border.
+		fill, edge := surface, border
 		if pressed {
-			fill = col(p.Hover).Mix(text, .08)
+			fill, edge = col(p.Hover), border.Mix(ctrlBorder, .55)
 		} else if hovered {
-			fill = col(p.Hover)
+			fill, edge = col(p.Subtle), border.Mix(ctrlBorder, .35)
 		}
-		return buttonLook{fill: fill, text: text}
+		return buttonLook{fill: fill, text: text, border: edge}
 	}
 }
 
 func styleButton(b ui.Element, kind ButtonKind, look buttonLook, focused, highContrast bool, pl theme.Palette) {
 	b.TextColor(look.text)
-	if !focused && look.fill.A == 0 {
+	if !focused && look.fill.A == 0 && look.border.A == 0 {
 		return
 	}
-	accent, edge := col(pl.Accent), col(pl.ControlBorder)
+	accent, hcEdge := col(pl.Accent), col(pl.ControlBorder)
 	b.Draw(func(pt *ui.Painter, r ui.Rect) {
 		// Keep the full hit target while matching the adjacent 28px controls.
 		if r.H == theme.ControlHeight {
@@ -113,13 +117,15 @@ func styleButton(b ui.Element, kind ButtonKind, look buttonLook, focused, highCo
 		}
 		switch {
 		case focused && kind == Primary:
-			// Leave a gap so the ring stays visible against the solid accent.
+			// Leave a gap so the ring stays visible against the solid ink fill.
 			outer := ui.Rect{X: r.X - 3, Y: r.Y - 3, W: r.W + 6, H: r.H + 6}
 			pt.Stroke(outer, accent, theme.RadiusCtrl+3, 1.5)
 		case focused:
 			pt.Stroke(r, accent, theme.RadiusCtrl, theme.BorderFocus)
 		case highContrast && kind == Secondary:
-			pt.Stroke(r, edge, theme.RadiusCtrl, 1)
+			pt.Stroke(r, hcEdge, theme.RadiusCtrl, 1)
+		case look.border.A != 0:
+			pt.Stroke(r, look.border, theme.RadiusCtrl, 1)
 		}
 	})
 }
@@ -174,7 +180,11 @@ func Button(c *ui.Context, label string, p ButtonProps) ui.Element {
 			slot(leading, p.LeadingSVG, p.Busy, "activity")
 		}
 		if label != "" {
-			text := ui.Text(c, label).FontSize(theme.FontSizeBody).FontWeight(theme.FontWeightRegular).LineHeight(theme.LineNormal).SingleLine().MinWidth(0).Shrink(1)
+			weight := theme.FontWeightRegular
+			if p.Kind == Primary {
+				weight = 500
+			}
+			text := ui.Text(c, label).FontSize(theme.FontSizeBody).FontWeight(weight).LineHeight(theme.LineNormal).SingleLine().MinWidth(0).Shrink(1)
 			if p.Busy && !hasIcon && trailing == "" {
 				text.Opacity(0)
 				ui.Box(c.Key("loading-overlay")).Absolute().Top(0).Right(0).Bottom(0).Left(0).Center().Children(func() {

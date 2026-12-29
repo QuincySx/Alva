@@ -58,10 +58,16 @@ type BadgeProps struct {
 	Key  string
 }
 
-// Badge draws a pill with caption text.
+// Badge draws a crisp hairline pill with caption text.
 func Badge(c *ui.Context, text string, p BadgeProps) ui.Element {
-	fill, color := toneSurface(pal(c), p.Tone)
+	pl := pal(c)
+	fill, color := toneSurface(pl, p.Tone)
+	edge := color.Alpha(.20)
+	if p.Tone == BadgeNeutral || p.Tone == BadgeInfo {
+		edge = col(pl.Border)
+	}
 	return ui.Row(keyed(c, p.Key)).AlignItems(ui.Center).Padding(0, theme.Space2).Height(theme.Space6).Radius(theme.RadiusPill).Background(fill).TextColor(color).Shrink(0).
+		DrawOver(func(pt *ui.Painter, r ui.Rect) { pt.Stroke(r, edge, theme.RadiusPill, 1) }).
 		AlignSelf(ui.Start).Children(func() { Text(c, text, TextProps{Role: RoleCaption, Strong: true, SingleLine: true, Key: "t"}) })
 }
 
@@ -140,7 +146,12 @@ func Notice(c *ui.Context, p NoticeProps) ui.Element {
 	case BadgeWarning, BadgeDanger:
 		glyph = icon.Warning
 	}
-	return ui.Row(keyed(c, p.Key)).FillWidth().Padding(theme.Space3).Gap(theme.Space3).Radius(theme.RadiusCtrl).Background(fill).Role(ui.RoleStatus).Label(p.Title).Children(func() {
+	edge := color.Alpha(.24)
+	if p.Tone == BadgeNeutral || p.Tone == BadgeInfo {
+		edge = col(pl.Border)
+	}
+	return ui.Row(keyed(c, p.Key)).FillWidth().Padding(theme.Space3).Gap(theme.Space3).Radius(theme.RadiusCtrl).Background(fill).Role(ui.RoleStatus).Label(p.Title).
+		DrawOver(func(pt *ui.Painter, r ui.Rect) { pt.Stroke(r, edge, theme.RadiusCtrl, 1) }).Children(func() {
 		Icon(c, glyph, IconProps{Key: "g"}).TextColor(color).Shrink(0)
 		ui.Column(c.Key("copy")).Grow(1).MinWidth(0).Gap(theme.Space1).Children(func() {
 			Text(c, p.Title, TextProps{Strong: true, Key: "title"}).TextColor(color)

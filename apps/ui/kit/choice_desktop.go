@@ -86,21 +86,28 @@ func Segmented(c *ui.Context, selected *int, labels []string, p SegmentedProps) 
 	pl, fs := pal(c), force.Take()
 	parts := ui.SegmentedBase(keyed(c, p.Key), selected, len(labels))
 	track := parts.Track.Label(p.Label).Padding(2).Gap(2).Radius(theme.RadiusCtrl).Background(col(pl.Subtle)).AlignSelf(ui.Start).AlignItems(ui.Center)
+	trackEdge, activeEdge := col(pl.Border).Alpha(.75), col(pl.Border)
+	track.DrawOver(func(pt *ui.Painter, r ui.Rect) {
+		pt.Stroke(r, trackEdge, theme.RadiusCtrl, 1)
+	})
 	accent := col(pl.Accent)
 	track.Children(func() {
 		for i, label := range labels {
 			audit.Named("Segment", label)
+			isSelected := i == *selected
 			seg := parts.Segment(i).Label(label).Height(theme.ControlRow).Padding(0, 10).Radius(theme.RadiusCtrl - 2).AlignItems(ui.Center).Justify(ui.Center).
 				FocusRing(false).Disabled(isOff(p.Disabled, i))
-			fill, text := segmentLook(pl, i == *selected, isOff(p.Disabled, i), fs.Hovered(seg.Hovered()))
+			fill, text := segmentLook(pl, isSelected, isOff(p.Disabled, i), fs.Hovered(seg.Hovered()))
 			seg.Background(fill).TextColor(text)
 			focused := !isOff(p.Disabled, i) && fs.Focused(seg.FocusVisible())
 			seg.DrawOver(func(pt *ui.Painter, r ui.Rect) {
 				if focused {
 					inlineFocus(pt, r, theme.RadiusCtrl-2, accent)
+				} else if isSelected {
+					pt.Stroke(r, activeEdge, theme.RadiusCtrl-2, 1)
 				}
 			})
-			seg.Children(func() { Text(c, label, TextProps{SingleLine: true, Strong: i == *selected, Key: "l"}) })
+			seg.Children(func() { Text(c, label, TextProps{SingleLine: true, Strong: isSelected, Key: "l"}) })
 		}
 	})
 	return track

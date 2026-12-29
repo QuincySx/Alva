@@ -39,8 +39,12 @@ func workspaceMainSurface(c *ui.Context, key, label string) ui.Element {
 }
 
 func workspaceNavigationSurface(c *ui.Context, key, label string) ui.Element {
+	stroke := c.Theme().Border.Alpha(.55)
 	return ui.Column(c.Key(key)).Label(label).Grow(1).MinWidth(0).FillHeight().Gap(0).
-		Background(theme.UI(theme.Of(c).Sidebar)).Radius(workspacePaneRadius)
+		Background(theme.UI(theme.Of(c).Sidebar)).Radius(workspacePaneRadius).
+		DrawOver(func(pt *ui.Painter, r ui.Rect) {
+			pt.Stroke(r, stroke, workspacePaneRadius, 1)
+		})
 }
 
 func workspaceAuxiliarySurface(c *ui.Context, key, label string) ui.Element {

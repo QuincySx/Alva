@@ -63,11 +63,15 @@ func ChoiceMark(c *ui.Context, parent ui.Element, p ChoiceMarkProps) {
 		edge = col(pl.Text)
 	}
 	if !disabled {
+		target := col(pl.Text)
+		if on {
+			target = col(pl.Surface)
+		}
 		switch {
 		case fs.Pressed(parent.Pressed()):
-			fill = fill.Mix(col(pl.Text), .17)
+			fill = fill.Mix(target, .22)
 		case fs.Hovered(parent.Hovered()):
-			fill = fill.Mix(col(pl.Text), .07)
+			fill = fill.Mix(target, .12)
 		}
 	}
 	ui.Box(c.Key("mark")).Size(checkBoxSize, checkBoxSize).Shrink(0).Draw(func(pt *ui.Painter, r ui.Rect) {
@@ -130,11 +134,15 @@ func Switch(c *ui.Context, on *bool, label string, p SwitchProps) ui.Element {
 		}
 	}
 	if !p.Disabled {
+		target := col(pl.Text)
+		if *on {
+			target = col(pl.Surface)
+		}
 		switch {
 		case fs.Pressed(b.Pressed()):
-			track = track.Mix(col(pl.Text), .18)
+			track = track.Mix(target, .22)
 		case fs.Hovered(b.Hovered()):
-			track = track.Mix(col(pl.Text), .08)
+			track = track.Mix(target, .12)
 		}
 	}
 	shadow := col(theme.Light.Text).Alpha(.16)

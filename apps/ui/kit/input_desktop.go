@@ -63,15 +63,11 @@ type FieldState struct {
 func (s FieldState) Apply(c *ui.Context, box ui.Element) {
 	t := c.Theme()
 	s.HighContrast = c.Preferences().HighContrast
-	// Idle editors read as a tinted surface. A pointer changes only that
-	// surface, so moving across a row of fields never lights up a frame.
-	fill := t.SurfaceHover
-	switch {
-	case s.Disabled:
-	case s.Editing || s.Focused || s.Invalid || s.ReadOnly:
-		fill = t.Surface
-	case s.Hovered:
-		fill = fill.Mix(t.SurfacePressed, .55)
+	// Crisp Rex-style precision input: clean paper surface framed by a 1px
+	// neutral hairline border; disabled flattens to matte subtle fill.
+	fill := t.Surface
+	if s.Disabled {
+		fill = t.SurfaceHover
 	}
 	box.Radius(theme.RadiusCtrl).Background(fill).DrawOver(func(pt *ui.Painter, r ui.Rect) { s.DrawFrame(pt, r, theme.RadiusCtrl, t) })
 }
@@ -87,17 +83,17 @@ func (s FieldState) DrawFrame(pt *ui.Painter, r ui.Rect, radius float32, t *ui.T
 			width = theme.BorderFocus
 		}
 	case s.Disabled:
-		return
+		border = t.Border.Alpha(.65)
 	case s.Focused:
 		border, width = t.Accent, theme.BorderFocus
 	case s.HighContrast:
 		border = t.Border.Mix(t.Text, .56)
 	case s.Editing:
-		border = t.Border.Mix(t.TextMuted, .18)
-	case s.ReadOnly:
-		border = t.Border
+		border = t.Border.Mix(t.TextMuted, .45)
+	case s.Hovered && !s.ReadOnly:
+		border = t.Border.Mix(t.TextMuted, .28)
 	default:
-		return
+		border = t.Border
 	}
 	pt.Stroke(r, border, radius, width)
 }

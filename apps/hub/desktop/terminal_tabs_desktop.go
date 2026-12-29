@@ -920,9 +920,11 @@ func tabStripWidth(c *ui.Context, strip ui.Element) float32 {
 func tabStyle(c *ui.Context, e ui.Element, fill ui.Color, inset float32) ui.Element {
 	styled := e.Height(tabHeight).Radius(tabRadius).Padding(0, inset).AlignItems(ui.Center).Background(fill)
 	if fill != ui.Transparent {
-		stroke := c.Theme().Border.Alpha(.6)
+		stroke := c.Theme().Border.Alpha(.78)
 		if c.Theme().Dark {
-			stroke = ui.RGBA(255, 255, 255, .09)
+			stroke = ui.RGBA(255, 255, 255, .10)
+		} else {
+			styled.Shadow(0, 1, 2, 0, ui.RGBA(0, 0, 0, .05))
 		}
 		styled.DrawOver(func(painter *ui.Painter, bounds ui.Rect) {
 			painter.Stroke(bounds, stroke, tabRadius, 1)

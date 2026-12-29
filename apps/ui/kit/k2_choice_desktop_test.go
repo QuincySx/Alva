@@ -28,6 +28,7 @@ func TestRadioSelectsPaintsAndSkipsDisabled(t *testing.T) {
 	if err := tester.Click("甲"); err != nil || selected != 1 {
 		t.Fatal("click did not select", selected)
 	}
+	tester.Move(0, 0)
 	cy := row.Y + row.H/2
 	if edge := kittest.PixelAt(tester, 320, row.X+radioSize/2, cy-radioSize/2+1.5); !kittest.Within(edge, theme.UI(theme.Light.Brand), 12) {
 		t.Fatal("selected radio lost its solid fill", edge)

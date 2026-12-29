@@ -78,7 +78,10 @@ func workspaceIconActionWithColor(c *ui.Context, key, label, icon string, restin
 func workspaceNavigationRowSurface(c *ui.Context, key string, selected, disabled bool) ui.Element {
 	row := ui.Row(c.Key(key)).FillWidth().MinWidth(0).Height(workspaceNavigationRowHeight).Gap(0).Radius(8)
 	if selected {
-		row.Background(theme.UI(theme.Of(c).Sidebar).Mix(c.Theme().Accent, .137))
+		edge := c.Theme().Border.Alpha(.75)
+		row.Background(workspacePalette(c).selection).DrawOver(func(pt *ui.Painter, r ui.Rect) {
+			pt.Stroke(r, edge, 8, 1)
+		})
 	} else if !disabled && row.Hovered() {
 		row.Background(workspacePalette(c).hover)
 	}
@@ -440,7 +443,7 @@ func (p *NativePage) buildWorkspaceHeader(c *ui.Context, terminalLeft bool) bool
 					if p.pane == "bot" {
 						titleIcon = "bot"
 					}
-					ui.Icon(c, workspaceIcon(titleIcon)).Size(workspaceIconSize, workspaceIconSize).TextColor(t.Accent).Shrink(0)
+					ui.Icon(c, workspaceIcon(titleIcon)).Size(workspaceIconSize, workspaceIconSize).TextColor(navigationSecondary(c)).Shrink(0)
 					titleEl := ui.Text(c, title).Label("Workspace title " + title).Tooltip(location).FontSize(workspaceFontBody).FontWeight(500).
 						LineHeight(1.5).SingleLine().MinWidth(0).Shrink(1).TextColor(t.Text)
 					if p.pane == "" {

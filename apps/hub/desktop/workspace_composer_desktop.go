@@ -462,10 +462,10 @@ func (p *NativePage) buildWorkspacePromptSparkleButton(c *ui.Context, waiting, l
 	fixing := p.translate.promptFixing
 	disabled := p.busy || waiting || loading || fixing || !hasText
 	t := c.Theme()
-	// Calm accent cue when draft text is ready; avoid time-based color flicker on pointer move.
+	// Calm monochrome cue when draft text is ready; avoid time-based color flicker.
 	glyphColor := t.TextMuted
 	if hasText && !disabled {
-		glyphColor = t.Accent
+		glyphColor = t.Text
 	}
 	btn := workspaceComposerIconButtonState(
 		c.Key("prompt-sparkle"),
@@ -474,7 +474,7 @@ func (p *NativePage) buildWorkspacePromptSparkleButton(c *ui.Context, waiting, l
 		"",
 		workspaceComposerControlHeight,
 		fixing,
-		t.Accent,
+		t.Text,
 		p.reducedMotion(c),
 	).Radius(theme.RadiusCtrl).TextColor(glyphColor).Disabled(disabled && !fixing).OnClick(p.optimizeComposerDraft)
 	tip := "优化提示词"
@@ -618,7 +618,7 @@ func (p *NativePage) workspaceComposerAction(c *ui.Context, icon string, kind co
 		case kind == composerQueue:
 			fill, foreground = theme.UI(palette.Hover), t.TextMuted
 		case kind == composerSend && !loading:
-			fill, foreground = theme.UI(palette.Brand), theme.UI(palette.OnBrand)
+			fill, foreground = t.Text, t.Surface
 			if disabled {
 				fill, foreground = theme.UI(palette.Hover), t.TextMuted
 			}

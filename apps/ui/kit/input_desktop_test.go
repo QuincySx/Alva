@@ -34,7 +34,7 @@ func TestInputGeometryTypingAndFillByAppearance(t *testing.T) {
 		}
 		p := theme.For(dark)
 		border, fill := edge(tester, 360, r, theme.Space2)
-		wantBorder, wantFill := theme.UI(p.Subtle), theme.UI(p.Subtle)
+		wantBorder, wantFill := theme.UI(p.Border), theme.UI(p.Surface)
 		if !kittest.Near(border, wantBorder) || !kittest.Near(fill, wantFill) {
 			t.Fatalf("default input border %v fill %v, want %v / %v", border, fill, wantBorder, wantFill)
 		}
@@ -68,8 +68,8 @@ func TestPointerEditingShowsFocusWithoutOverridingErrors(t *testing.T) {
 		value *string
 		color ui.Color
 	}{
-		{"名称", &name, theme.UI(theme.Light.Border).Mix(theme.UI(theme.Light.Secondary), .18)},
-		{"备注", &notes, theme.UI(theme.Light.Border).Mix(theme.UI(theme.Light.Secondary), .18)},
+		{"名称", &name, theme.UI(theme.Light.Border).Mix(theme.UI(theme.Light.Secondary), .45)},
+		{"备注", &notes, theme.UI(theme.Light.Border).Mix(theme.UI(theme.Light.Secondary), .45)},
 		{"地址", &invalid, theme.UI(theme.Light.Danger)},
 	} {
 		if err := tester.Click(tc.label); err != nil {
@@ -315,11 +315,11 @@ func TestSharedFieldHoverAndHighContrast(t *testing.T) {
 			tester.Move(field.X+field.W/2, field.Y+field.H/2)
 			hover, _ := edge(tester, 360, field, theme.Space2)
 			inside := kittest.PixelAt(tester, 360, field.X+field.W/2, field.Y+3)
-			if !kittest.Near(inside, hover) {
-				t.Fatal("hover must tint the surface without adding a border", label, inside, hover)
+			if !kittest.Near(inside, theme.UI(theme.For(dark).Surface)) {
+				t.Fatal("hover must keep the clean paper interior", label, inside)
 			}
 			if kittest.Near(hover, rest) || kittest.Near(hover, theme.UI(theme.For(dark).Accent)) {
-				t.Fatal("hover must differ from rest and focus", label, rest, hover)
+				t.Fatal("hover must crisp the hairline border between rest and focus", label, rest, hover)
 			}
 			tester.Move(0, 0)
 		}
