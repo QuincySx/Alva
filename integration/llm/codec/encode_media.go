@@ -75,8 +75,22 @@ func encodeMedia(kind Protocol, block wire.ContentBlock) ([]map[string]any, erro
 	var media map[string]any
 	switch kind {
 	case OpenAIChat, OpenAIResponses:
+		if kind == OpenAIChat && block.Kind == wire.ContentAudio {
+			var format string
+			switch payload.MediaType {
+			case "audio/wav", "audio/wave", "audio/x-wav":
+				format = "wav"
+			case "audio/mp3", "audio/mpeg":
+				format = "mp3"
+			}
+			if format == "" || len(payload.Data) == 0 {
+				return nil, errors.New("chat audio input requires explicit WAV or MP3 bytes")
+			}
+			media = map[string]any{"type": "input_audio", "input_audio": map[string]any{"data": base64.StdEncoding.EncodeToString(payload.Data), "format": format}}
+			break
+		}
 		if block.Kind != wire.ContentImage {
-			return nil, errors.New("this OpenAI transport supports selected images or extracted video frames, not raw audio/video")
+			return nil, errors.New("selected audio or video is unsupported by this OpenAI transport")
 		}
 		location := payload.URL
 		if location == "" {

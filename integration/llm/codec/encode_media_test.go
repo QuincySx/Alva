@@ -63,3 +63,36 @@ func TestToolResultUnsupportedContentNeverSilentlyDisappears(t *testing.T) {
 		t.Fatal("unsupported result media silently ignored")
 	}
 }
+
+func TestChatAudioOnlySendsExplicitWAVAndMP3Bytes(t *testing.T) {
+	for _, tc := range []struct{ mime, format string }{
+		{"audio/wav", "wav"}, {"audio/x-wav", "wav"}, {"audio/wave", "wav"}, {"audio/mpeg", "mp3"}, {"audio/mp3", "mp3"}, {"audio/flac", ""},
+	} {
+		data := []byte("selected " + tc.mime)
+		block := wire.ContentBlock{Kind: wire.ContentAudio, Audio: &wire.Audio{Payload: wire.MediaPayload{MediaType: tc.mime, Data: data}}}
+		parts, err := encodeMedia(OpenAIChat, block)
+		if tc.format == "" {
+			if err == nil {
+				t.Fatal("unexpected audio format accepted", tc.mime)
+			}
+			continue
+		}
+		if err != nil || len(parts) != 2 || parts[1]["type"] != "input_audio" {
+			t.Fatal(tc, parts, err)
+		}
+		payload := parts[1]["input_audio"].(map[string]any)
+		if payload["format"] != tc.format || payload["data"] != base64.StdEncoding.EncodeToString(data) {
+			t.Fatal(tc, payload)
+		}
+		for _, kind := range []Protocol{OpenAIResponses, Anthropic} {
+			if _, err := encodeMedia(kind, block); err == nil {
+				t.Fatal(kind, "unexpected audio accepted")
+			}
+		}
+		block.Audio.Payload.Data = nil
+		block.Audio.Payload.URL = "https://example.invalid/audio"
+		if _, err := encodeMedia(OpenAIChat, block); err == nil {
+			t.Fatal("URL accepted as bytes")
+		}
+	}
+}
