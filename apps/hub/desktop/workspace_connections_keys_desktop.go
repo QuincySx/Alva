@@ -157,7 +157,7 @@ func connectionStatusText(c *ui.Context, text string, ok bool) {
 // (the manager then warns about a keyless preset).
 func connectionKeyCopy(source string, custom bool) (title, placeholder, hint string) {
 	if preset, ok := connectionPresetFor(source); ok && !custom && !preset.optionalKey {
-		return "API Key", "粘贴你的 API Key", preset.keyHint
+		return preset.name + " API Key", "粘贴你的 API Key", preset.keyHint
 	}
 	return "API Key（可选）", "服务不需要认证时留空", ""
 }

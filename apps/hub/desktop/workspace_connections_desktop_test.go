@@ -1373,10 +1373,10 @@ func TestNativeConnectionsPresetKeyWordingIsRequiredAndCustomStaysOptional(t *te
 			if _, placeholder, _ := connectionKeyCopy(p.connections.source, false); placeholder != "粘贴你的 API Key" {
 				t.Fatalf("%s: preset placeholder %q", preset.source, placeholder)
 			}
-			if !hasExact("API Key") || tester.HasText("API Key（可选）") {
+			if !hasExact(preset.name+" API Key") || tester.HasText("API Key（可选）") {
 				t.Fatalf("%s: preset key not presented as required: %q", preset.source, tester.Texts())
 			}
-			requireSettingsHelp(t, tester, "API Key的说明", preset.keyHint)
+			requireSettingsHelp(t, tester, preset.name+" API Key的说明", preset.keyHint)
 		}
 		if preset.source == "OpenAI" {
 			saveConnectionsScreenshotPair(t, tester, "g1-04-preset-key")

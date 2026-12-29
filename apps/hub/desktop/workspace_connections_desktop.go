@@ -831,7 +831,7 @@ func (p *NativePage) buildConnectionSources(c *ui.Context) {
 					if p.api().LocalEngines() != nil {
 						kit.Segmented(c, &v.sourceKind, []string{"模型 API", "本机 CLI"}, kit.SegmentedProps{Key: "source-kind", Label: "Connection type"})
 					}
-					key, hint := "connections-source-search", "搜索服务商或接口"
+					key, hint := "connections-source-search", "搜索服务商、模型或套餐"
 					if v.sourceKind == 1 {
 						key, hint = "cli-source-search", "搜索本机工具"
 					}
@@ -853,6 +853,29 @@ func (p *NativePage) buildConnectionSources(c *ui.Context) {
 	})
 }
 
+// A model name can match more than one credential issuer. Searching
+// never selects an endpoint or moves a key between providers.
+var connectionSourceAliases = map[string]string{
+	"OpenCodeGo": "opencode go deepseek token plan 深度求索 套餐 订阅",
+	"DeepSeek":   "deepseek 深度求索 官方 平台",
+	"OpenAI":     "chatgpt gpt",
+	"Anthropic":  "claude",
+	"Gemini":     "google 谷歌 gemini",
+}
+
+func connectionSourceMatches(id, label, query string) bool {
+	normalize := func(s string) string {
+		return strings.ToLower(strings.NewReplacer("-", "", "_", "", " ", "").Replace(s))
+	}
+	haystack := normalize(id + " " + label + " " + connectionSourceAliases[id])
+	for _, part := range strings.Fields(query) {
+		if !strings.Contains(haystack, normalize(part)) {
+			return false
+		}
+	}
+	return true
+}
+
 func (p *NativePage) buildConnectionSourceChoices(c *ui.Context) {
 	v := &p.connections
 	type source struct{ id, name, glyph, description string }
@@ -864,11 +887,11 @@ func (p *NativePage) buildConnectionSourceChoices(c *ui.Context) {
 		{"云端模型服务", []source{
 			{"OpenRouter", "OpenRouter", "globe", "多协议聚合 · 价格与 ZDR 路由"},
 			{"Vercel", "Vercel AI Gateway", "globe", "Token Pass · 聚合多家模型"},
-			{"OpenCodeGo", "OpenCode Go", "globe", "多协议推理 · OpenAI / Claude"},
+			{"OpenCodeGo", "OpenCode Go", "globe", "OpenCode Go 套餐 · 含 DeepSeek"},
 			{"OpenAI", "OpenAI", workspaceBrandIconName("openai", "cpu"), "官方 Responses API"},
 			{"Anthropic", "Anthropic", workspaceBrandIconName("claude", "cpu"), "Claude 官方 Messages API"},
 			{"Gemini", "Google Gemini", workspaceBrandIconName("gemini", "sparkles"), "Google 官方 Gemini API"},
-			{"DeepSeek", "DeepSeek", "cpu", "DeepSeek 官方 API"},
+			{"DeepSeek", "DeepSeek", "cpu", "DeepSeek 官方 API 密钥"},
 		}},
 		{"本机模型服务", []source{
 			{"Ollama", "Ollama（本机）", "plug", "127.0.0.1:11434 · 免 Key"},
@@ -882,7 +905,7 @@ func (p *NativePage) buildConnectionSourceChoices(c *ui.Context) {
 	query := strings.ToLower(strings.TrimSpace(v.sourceQueries[v.sourceKind]))
 	if v.sourceKind == 1 && p.api().LocalEngines() != nil {
 		if !p.buildLocalAccountSources(c, query) {
-			ui.Text(c, "没有匹配的服务或智能体").Role(ui.RoleStatus).Padding(8).FontSize(workspaceFontBody).TextColor(c.Theme().TextMuted)
+			ui.Text(c, "没有匹配的服务商").Role(ui.RoleStatus).Padding(8).FontSize(workspaceFontBody).TextColor(c.Theme().TextMuted)
 		}
 		return
 	}
@@ -890,7 +913,7 @@ func (p *NativePage) buildConnectionSourceChoices(c *ui.Context) {
 	for _, group := range groups {
 		matches := group.sources[:0]
 		for _, option := range group.sources {
-			if strings.Contains(strings.ToLower(option.name+" "+option.id+" "+option.description+" "+group.title), query) {
+			if connectionSourceMatches(option.id, option.name+" "+option.description+" "+group.title, query) {
 				matches = append(matches, option)
 			}
 		}
