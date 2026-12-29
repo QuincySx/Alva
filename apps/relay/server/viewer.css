@@ -68,7 +68,8 @@ main { background: var(--surface); flex: 1; min-height: 170px; display: flex; fl
 #welcome-title { font-size: 20px; }
 #pair { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; width: 100%; }
 label { grid-column: 1/-1; }
-input { min-width: 0; min-height: 42px; background: var(--surface); border: 1px solid #818b9c; padding: 0 10px; font-size: 16px; }
+input:not([type=checkbox]):not([type=radio]) { min-width: 0; min-height: 42px; background: var(--surface); border: 1px solid #818b9c; padding: 0 10px; font-size: 16px; }
+input[type=checkbox], input[type=radio] { width: 18px; height: 18px; min-height: 0; padding: 0; margin: 0; accent-color: var(--accent); flex: none; }
 #error { color: var(--bad); padding: 10px 16px; overflow-wrap: anywhere; max-height: 30%; overflow: auto; }
 #terminal-view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .toolbar { margin: 0 16px; padding: 12px 0; border-bottom: 1px solid var(--line); }
@@ -176,12 +177,17 @@ time { font-variant-numeric: tabular-nums; }
 .pending-actions {display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 #pending button {margin-right:0}
 #pending fieldset {border:0;margin:0;padding:0;display:grid;gap:6px}
-#pending label {display:block}
+#pending label {display:flex;align-items:center;gap:10px;min-height:38px;padding:4px 8px;border-radius:8px;cursor:pointer}
+#pending label:hover {background:var(--hover)}
 #compose {margin:0 12px 12px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:7px 7px 7px 12px;display:flex;gap:8px;align-items:flex-end;box-shadow:0 2px 10px rgb(0 0 0 / 6%)}
 #compose:focus-within {border-color:var(--accent)}
 #prompt {flex:1;min-width:0;background:transparent;color:inherit;border:0;font:inherit;resize:none;outline:none;padding:6px 4px;line-height:1.45;max-height:140px}
 #send {background:var(--accent);color:var(--on-accent);min-height:34px;padding:0 14px;border-radius:10px;font-size:13.5px;font-weight:600}
-@media (max-width: 650px) { #send {min-height:38px} }
+@media (max-width: 650px), (pointer: coarse) {
+  #prompt { font-size: 16px; }
+  #send { min-height: 38px; }
+  #pending label { min-height: 44px; }
+}
 #tabs { max-width: min(40vw, 18rem); min-width: 0; font: inherit; color: inherit; background: transparent; border: 0; }
 
 #attention { color: var(--waiting); padding: 0 6px; font-size: 13px; }
