@@ -32,7 +32,7 @@ func releaseGenerationSharedLock(f *os.File) {
 	_ = f.Close()
 }
 
-func holdGenerationExclusiveLock(ctx context.Context, lockPath string) (*os.File, error) {
+func holdExclusiveFileLock(ctx context.Context, lockPath string) (*os.File, error) {
 	f, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return nil, err
@@ -56,7 +56,7 @@ func holdGenerationExclusiveLock(ctx context.Context, lockPath string) (*os.File
 }
 
 func drainGenerationExclusiveLock(ctx context.Context, lockPath string) error {
-	f, err := holdGenerationExclusiveLock(ctx, lockPath)
+	f, err := holdExclusiveFileLock(ctx, lockPath)
 	if err != nil {
 		return err
 	}

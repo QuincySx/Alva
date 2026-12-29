@@ -328,6 +328,7 @@ func runClient(local *product.HubService, client *desktopapi.Client, profileDire
 	}
 	windows := &nativeWindows{bind: bind, service: local, client: client, output: output, pages: make(map[*NativePage]struct{}), diagnostics: diagnostics, attention: attention}
 	if client != nil {
+		windows.profileDirectory = profileDirectory
 		windows.layouts = desktopPanelLayouts(profileDirectory)
 		client.SetLostHandler(func(error) {
 			windows.invalidateAll()

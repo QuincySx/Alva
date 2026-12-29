@@ -266,11 +266,6 @@ func TestLiveHubStatisticalPassRateBenchmark(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open mode service: %v", err)
 	}
-	memIdx, err := product.OpenScopedMemoryIndex(modesDir)
-	if err != nil {
-		t.Fatalf("open scoped memory index: %v", err)
-	}
-
 	buildLiveModel := func(trialName string) *cutoffLanguageModel {
 		cfg, err := resolveConnectionConfig(ctx, Config{}, a.deps.Connections, target, trialName)
 		if err != nil {
@@ -372,6 +367,11 @@ func TestLiveHubStatisticalPassRateBenchmark(t *testing.T) {
 		if err := modeSvc.BindSession(sess.ID, hub.ModeIDAssistant); err != nil {
 			t.Fatal(err)
 		}
+		memIdx, err := product.OpenWorkspaceMemoryIndex(modesDir, workDir)
+		if err != nil {
+			t.Fatalf("open scoped memory index: %v", err)
+		}
+
 		if _, err := memIdx.Upsert(sess.ID, product.MemoryEntry{
 			ID:      "release-freeze-rule",
 			Scope:   product.MemoryScopeProject,

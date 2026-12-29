@@ -3,6 +3,7 @@ package bootstrap
 import (
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -738,9 +739,15 @@ func (a *Application) buildAlvaRunnerFactory(config Config, dir string, connecti
 					}
 				}
 			}
-			if memIdx, memErr := product.OpenScopedMemoryIndex(modesDir); memErr == nil {
+			if resolvedModePolicy == nil || resolvedModePolicy.MemoryScope != hub.ModeMemoryScopeNone {
+				memIdx, memErr := product.OpenWorkspaceMemoryIndex(modesDir, request.Workspace)
+				if memErr != nil {
+					return nil, fmt.Errorf("open workspace memory: %w", memErr)
+				}
 				if companion.GroupID != "" {
-					memIdx.MarkSessionShared(request.OwnerID)
+					if err := memIdx.MarkSessionShared(request.OwnerID); err != nil {
+						return nil, err
+					}
 				}
 				memSnapshot = memIdx.StartupSnapshot(request.OwnerID, includeUserMem)
 			}

@@ -768,7 +768,7 @@ func (s *PluginsService) drainAllLeasesHoldLock(ctx context.Context, id, activeD
 	if err != nil {
 		return nil, err
 	}
-	return holdGenerationExclusiveLock(ctx, lockPath)
+	return holdExclusiveFileLock(ctx, lockPath)
 }
 
 // RenderDeclarativePanel invokes an installed plugin's panel-view driver under

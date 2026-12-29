@@ -18,10 +18,10 @@ import (
 
 func TestAssistantModePolicyStripsShellAndInjectsScopedMemoryIntoHTTPRequest(t *testing.T) {
 	t.Parallel()
-	var capturedBody string
+	received := make(chan string, 4)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		raw, _ := io.ReadAll(r.Body)
-		capturedBody = string(raw)
+		received <- string(raw)
 		w.Header().Set("Content-Type", "text/event-stream")
 		_, _ = w.Write([]byte("data: {\"id\":\"local\",\"choices\":[{\"delta\":{\"role\":\"assistant\",\"content\":\"ok\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"local\",\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"))
 	}))
@@ -56,7 +56,7 @@ func TestAssistantModePolicyStripsShellAndInjectsScopedMemoryIntoHTTPRequest(t *
 	if err := modeSvc.BindSession(sess.ID, hub.ModeIDAssistant); err != nil {
 		t.Fatal(err)
 	}
-	memIdx, err := product.OpenScopedMemoryIndex(modesDir)
+	memIdx, err := product.OpenWorkspaceMemoryIndex(modesDir, workDir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,6 +91,7 @@ func TestAssistantModePolicyStripsShellAndInjectsScopedMemoryIntoHTTPRequest(t *
 		t.Fatalf("execute assistant turn: %v", err)
 	}
 
+	capturedBody := <-received
 	if !strings.Contains(capturedBody, "发布规则") || !strings.Contains(capturedBody, "永远不自动推送到远端仓库") {
 		t.Fatalf("expected MEMORY.md snapshot in HTTP prompt payload, got:\n%s", capturedBody)
 	}
@@ -102,5 +103,25 @@ func TestAssistantModePolicyStripsShellAndInjectsScopedMemoryIntoHTTPRequest(t *
 		if strings.Contains(capturedBody, forbidden) {
 			t.Fatalf("assistant mode leaked tool %s into HTTP request:\n%s", forbidden, capturedBody)
 		}
+	}
+
+	// A second workspace must not contain the first one's facts on the wire.
+	otherDir := t.TempDir()
+	other, err := a.Service.Create(ctx, "Other project", otherDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := modeSvc.BindSession(other.ID, hub.ModeIDAssistant); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Runtime.Execute(ctx, engine.Request{
+		OwnerID: other.ID, Workspace: other.Workspace, Model: target.ModelID, Provider: target.ProviderID,
+		AccountSource: target.AccountSource, BillingRoute: target.BillingRoute, Prompt: "hello", MaxTurns: 1,
+		RetainWorkspace: func() (func(), error) { return func() {}, nil },
+	}, func(engine.Event) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if body := <-received; strings.Contains(body, "发布规则") || strings.Contains(body, "永远不自动推送到远端仓库") {
+		t.Fatal("project A memory reached the model in project B")
 	}
 }

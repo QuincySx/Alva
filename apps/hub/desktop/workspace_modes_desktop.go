@@ -39,6 +39,10 @@ type workspaceModesState struct {
 	creatorPacks         map[string]bool
 	creatorProblem       string
 	memoryOpen           bool
+	memoryLoaded         bool
+	memoryWorkspace      string
+	memoryDrafts         map[memoryDraftKey]memoryDraft
+	memoryLoadError      string
 	memoryScope          product.MemoryScope
 	memoryTitle          string
 	memorySummary        string
@@ -63,10 +67,105 @@ type workspaceModesState struct {
 }
 
 func (p *NativePage) modesDir() string {
-	if p.Service != nil && strings.TrimSpace(p.Service.DataDirectory) != "" {
-		return filepath.Join(p.Service.DataDirectory, "modes")
+	var dir string
+	if p.Service != nil {
+		dir = p.Service.DataDirectory
+	} else if p.resourceWindows != nil {
+		dir = p.resourceWindows.profileDirectory
+	}
+	if dir != "" {
+		return filepath.Join(dir, "modes")
 	}
 	return ""
+}
+
+type memoryDraftKey struct {
+	workspace string
+	scope     product.MemoryScope
+}
+type memoryDraft struct{ title, summary string }
+
+func (m *workspaceModesState) selectMemoryScope(workspace string, scope product.MemoryScope) {
+	if m.memoryDrafts == nil {
+		m.memoryDrafts = make(map[memoryDraftKey]memoryDraft)
+	}
+	prev := memoryDraftKey{m.memoryWorkspace, m.memoryScope}
+	if m.memoryTitle != "" || m.memorySummary != "" {
+		m.memoryDrafts[prev] = memoryDraft{m.memoryTitle, m.memorySummary}
+	} else {
+		delete(m.memoryDrafts, prev)
+	}
+	next := m.memoryDrafts[memoryDraftKey{workspace, scope}]
+	m.memoryTitle, m.memorySummary = next.title, next.summary
+	m.memoryScope, m.memoryWorkspace = scope, workspace
+	m.memoryProblem = ""
+}
+
+func (p *NativePage) canManageWorkspaceMemory() bool {
+	return p.pane != "companions" && p.pane != "bot" && p.pane != "automation-index" && p.pane != "automations"
+}
+
+func (p *NativePage) memoryContext() (string, bool) {
+	if !p.canManageWorkspaceMemory() {
+		return "", false
+	}
+	if p.selected == "" {
+		return p.workspace, true
+	}
+	if p.detail.Session.ID == p.selected {
+		return p.detail.Session.Workspace, true
+	}
+	for _, session := range p.sessions {
+		if session.ID == p.selected {
+			return session.Workspace, true
+		}
+	}
+	return "", false
+}
+
+func (p *NativePage) loadWorkspaceMemory(m *workspaceModesState, force bool) {
+	workspace, ready := p.memoryContext()
+	if !ready {
+		m.memory = nil
+		m.memoryLoaded = false
+		m.memoryLoadError = ""
+		if !p.canManageWorkspaceMemory() {
+			m.memoryOpen = false
+		}
+		return
+	}
+	if !force && m.memoryLoaded && m.memoryWorkspace == workspace {
+		return
+	}
+	if m.memoryWorkspace != workspace || m.memoryScope == "" {
+		scope := product.MemoryScopeProject
+		if workspace == "" {
+			scope = product.MemoryScopeUser
+		}
+		m.selectMemoryScope(workspace, scope)
+	}
+	m.memoryLoaded = true
+	m.memoryLoadError = ""
+	idx, err := product.OpenWorkspaceMemoryIndex(m.dataDir, workspace)
+	m.memory = idx
+	if err != nil {
+		m.memoryLoadError = "无法读取记忆 · " + err.Error()
+	}
+}
+
+func (p *NativePage) toggleWorkspaceMemory() {
+	m := p.ensureModes()
+	m.memoryOpen = !m.memoryOpen
+	if m.memoryOpen {
+		p.loadWorkspaceMemory(m, true)
+	}
+}
+
+func (m *workspaceModesState) memoryCount() int {
+	if m.memory == nil {
+		return 0
+	}
+	return len(m.memory.List(""))
 }
 
 func (p *NativePage) ensureModes() *workspaceModesState {
@@ -77,17 +176,10 @@ func (p *NativePage) ensureModes() *workspaceModesState {
 			p.modes.service = svc
 			p.modes.dataDir = dir
 		}
-		if mem, err := product.OpenScopedMemoryIndex(dir); err == nil {
-			p.modes.memory = mem
-		}
+		p.modes.memoryLoaded = false
 		p.modes.boardOverridesLoaded = false
 	}
-	if p.modes.memory == nil {
-		p.modes.memory = product.NewScopedMemoryIndex()
-	}
-	if p.modes.memoryScope == "" {
-		p.modes.memoryScope = product.MemoryScopeProject
-	}
+	p.loadWorkspaceMemory(&p.modes, false)
 	if p.modes.inbox == nil {
 		p.modes.inbox = product.NewInboxStateMachine()
 	}
@@ -340,7 +432,7 @@ func (p *NativePage) buildWorkspaceTeamSidebar(c *ui.Context) {
 			g := g
 			sel := p.pane == "companions" && p.companions.kind == "group" && p.companions.selected == g.ID
 			workspaceAction(c, "team-grp-"+g.ID, g.Name, "users-round", sel).
-				Height(workspaceNavigationRowHeight).Padding(0, 8).Label("Open team group "+g.Name).
+				Height(workspaceNavigationRowHeight).Padding(0, 8).Label("Open team group " + g.Name).
 				OnClick(func() {
 					p.setPane("companions")
 					p.selectWorkspaceCompanionGroup(g)
@@ -364,7 +456,7 @@ func (p *NativePage) buildWorkspaceTeamSidebar(c *ui.Context) {
 			prof := prof
 			sel := p.pane == "companions" && p.companions.kind == "profile" && p.companions.selected == prof.ID
 			workspaceAction(c, "team-bot-"+prof.ID, prof.Name, "bot", sel).
-				Height(workspaceNavigationRowHeight).Padding(0, 8).Label("Open role bot "+prof.Name).
+				Height(workspaceNavigationRowHeight).Padding(0, 8).Label("Open role bot " + prof.Name).
 				OnClick(func() {
 					p.setPane("companions")
 					p.selectWorkspaceCompanion(prof)
@@ -907,29 +999,30 @@ func (p *NativePage) buildWorkspaceStatusStrip(c *ui.Context) {
 			}
 			ui.Spacer(c)
 			p.buildWorkspaceImageFilterPill(c)
-			// MEMORY.md quick drawer trigger.
-			memBtn := ui.ButtonBase(c.Key("status-memory")).Label("记忆管理").
-				Tooltip("MEMORY.md").Height(20).Padding(0, 6).Radius(5).AlignItems(ui.Center).Selected(m.memoryOpen).
-				OnClick(func() { m.memoryOpen = !m.memoryOpen })
-			memFg := t.TextMuted
-			if m.memoryOpen {
-				memBtn.Background(t.Accent.Alpha(0.14))
-				memFg = t.Accent
-			} else if memBtn.Pressed() {
-				memBtn.Background(workspaceToolbarPressFill(c))
-				memFg = t.Text
-			} else if memBtn.Hovered() || memBtn.FocusVisible() {
-				memBtn.Background(workspaceToolbarHoverFill(c))
-				memFg = t.Text
-			}
-			memBtn.Children(func() {
-				memEntries := len(m.memory.List(""))
-				label := "记忆"
-				if memEntries > 0 {
-					label = fmt.Sprintf("记忆 %d", memEntries)
+			if p.canManageWorkspaceMemory() {
+				memBtn := ui.ButtonBase(c.Key("status-memory")).Label("记忆管理").
+					Tooltip("MEMORY.md").Height(20).Padding(0, 6).Radius(5).AlignItems(ui.Center).Selected(m.memoryOpen).
+					OnClick(p.toggleWorkspaceMemory)
+				memFg := t.TextMuted
+				if m.memoryOpen {
+					memBtn.Background(t.Accent.Alpha(0.14))
+					memFg = t.Accent
+				} else if memBtn.Pressed() {
+					memBtn.Background(workspaceToolbarPressFill(c))
+					memFg = t.Text
+				} else if memBtn.Hovered() || memBtn.FocusVisible() {
+					memBtn.Background(workspaceToolbarHoverFill(c))
+					memFg = t.Text
 				}
-				ui.Text(c, label).FontSize(11).TextColor(memFg).SingleLine()
-			})
+				memBtn.Children(func() {
+					memEntries := m.memoryCount()
+					label := "记忆"
+					if memEntries > 0 {
+						label = fmt.Sprintf("记忆 %d", memEntries)
+					}
+					ui.Text(c, label).FontSize(11).TextColor(memFg).SingleLine()
+				})
+			}
 			// Caffeinate toggle (instant-apply real OS assertion; hidden in minimal assistant mode).
 			if active.ID != hub.ModeIDAssistant {
 				caf := ui.ButtonBase(c.Key("status-caffeinate")).Label("防休眠开关").
@@ -1049,8 +1142,12 @@ func (p *NativePage) buildWorkspaceMemoryDrawer(c *ui.Context) {
 	if scope == "" {
 		scope = product.MemoryScopeProject
 	}
-	entries := m.memory.List(scope)
-	usedBytes := m.memory.ScopeBytes(scope)
+	var entries []product.MemoryEntry
+	var usedBytes int
+	if m.memory != nil {
+		entries = m.memory.List(scope)
+		usedBytes = m.memory.ScopeBytes(scope)
+	}
 	ui.Column(c.Key("workspace-memory-drawer")).Label("Memory drawer").FillWidth().MinWidth(0).
 		Padding(10, 12).Gap(8).Background(t.Surface).
 		DrawOver(func(painter *ui.Painter, r ui.Rect) {
@@ -1066,8 +1163,7 @@ func (p *NativePage) buildWorkspaceMemoryDrawer(c *ui.Context) {
 				on := scope == sc.id
 				btn := ui.ButtonBase(c.Key("mem-scope-"+string(sc.id))).Label("Switch memory scope "+sc.label).
 					Height(22).Padding(0, 8).Radius(6).Selected(on).OnClick(func() {
-					m.memoryScope = sc.id
-					m.memoryProblem = ""
+					m.selectMemoryScope(m.memoryWorkspace, sc.id)
 				})
 				if on {
 					btn.Background(workspacePalette(c).selection)
@@ -1082,7 +1178,15 @@ func (p *NativePage) buildWorkspaceMemoryDrawer(c *ui.Context) {
 					ui.Text(c, sc.label).FontSize(11).FontWeight(500).TextColor(fg).SingleLine()
 				})
 			}
-			ui.Spacer(c)
+			if scope == product.MemoryScopeProject && m.memory != nil {
+				name := "未关联项目"
+				if m.memoryWorkspace != "" {
+					name = p.workspaceLocation()
+				}
+				ui.Text(c, name).FontSize(11).TextColor(t.TextMuted).Grow(1).MinWidth(0).SingleLine()
+			} else {
+				ui.Spacer(c)
+			}
 			budgetColor := t.TextMuted
 			if usedBytes >= product.MemoryIndexSoftLimitBytes {
 				budgetColor = t.Warning
@@ -1100,6 +1204,14 @@ func (p *NativePage) buildWorkspaceMemoryDrawer(c *ui.Context) {
 			}
 			memClose.Children(func() { ui.Icon(c, workspaceIcon("x")).Size(12, 12).TextColor(memCloseFg) })
 		})
+		if m.memory == nil {
+			if m.memoryLoadError != "" {
+				ui.Text(c, m.memoryLoadError).FontSize(12).TextColor(t.Warning).Wrap()
+			} else {
+				ui.Text(c, "正在读取项目…").FontSize(12).TextColor(t.TextMuted)
+			}
+			return
+		}
 		ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
 			ui.TextInput(c.Key("mem-title"), &m.memoryTitle).Label("记忆标题").Placeholder("标题（如：发布规范）").Width(160)
 			ui.TextInput(c.Key("mem-summary"), &m.memorySummary).Label("记忆内容").Placeholder("简短事实条目").Grow(1).MinWidth(0)
@@ -1109,7 +1221,11 @@ func (p *NativePage) buildWorkspaceMemoryDrawer(c *ui.Context) {
 				if title == "" || summary == "" {
 					return
 				}
-				id := sanitizeModeSlug(string(scope) + "-" + title)
+				id, err := hub.NewID("memory-")
+				if err != nil {
+					m.memoryProblem = err.Error()
+					return
+				}
 				res, err := m.memory.Upsert(p.selected, product.MemoryEntry{
 					ID:      id,
 					Scope:   scope,
@@ -1144,7 +1260,13 @@ func (p *NativePage) buildWorkspaceMemoryDrawer(c *ui.Context) {
 					ui.Text(c, entry.Summary).FontSize(11).TextColor(t.TextMuted).Grow(1).MinWidth(0).SingleLine()
 					ui.Text(c, entry.UpdatedDay).FontSize(10).TextColor(t.TextMuted).Shrink(0)
 					delBtn := ui.ButtonBase(c.Key("mem-del-"+entry.ID)).Label("删除记忆 "+entry.Title).Size(18, 18).Radius(4).
-						AlignItems(ui.Center).Justify(ui.Center).OnClick(func() { m.memory.Delete(entry.ID) })
+						AlignItems(ui.Center).Justify(ui.Center).OnClick(func() {
+						if err := m.memory.DeleteEntry(scope, entry.ID); err != nil {
+							m.memoryProblem = err.Error()
+						} else {
+							m.memoryProblem = ""
+						}
+					})
 					delFg := t.TextMuted
 					if delBtn.Pressed() {
 						delBtn.Background(workspaceToolbarPressFill(c))

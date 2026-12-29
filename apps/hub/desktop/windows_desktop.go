@@ -26,23 +26,24 @@ import (
 // openWindowsMu/openWindows which allow safe off-thread window invalidation.
 
 type nativeWindows struct {
-	layouts         *viewstate.Store
-	client          *desktopapi.Client
-	share           workspaceShare
-	bind            func(*NativePage) error
-	service         *product.HubService
-	output          io.Writer
-	pages           map[*NativePage]struct{}
-	openWindowsMu   sync.Mutex
-	openWindows     map[*mygo.Window]struct{}
-	resourceOrigins map[*NativePage]*NativePage
-	resourceKeys    map[*NativePage]string
-	resourceReturns map[*NativePage]string
-	diagnostics     *debug.Server
-	nextWindow      uint64
-	diagnosticNext  uint64
-	attention       *navigationAttentionReads
-	notch           *notchHUD
+	profileDirectory string // launcher-owned local profile, independent of the Hub description
+	layouts          *viewstate.Store
+	client           *desktopapi.Client
+	share            workspaceShare
+	bind             func(*NativePage) error
+	service          *product.HubService
+	output           io.Writer
+	pages            map[*NativePage]struct{}
+	openWindowsMu    sync.Mutex
+	openWindows      map[*mygo.Window]struct{}
+	resourceOrigins  map[*NativePage]*NativePage
+	resourceKeys     map[*NativePage]string
+	resourceReturns  map[*NativePage]string
+	diagnostics      *debug.Server
+	nextWindow       uint64
+	diagnosticNext   uint64
+	attention        *navigationAttentionReads
+	notch            *notchHUD
 	// restored is set once the first window has had its launch location.
 	restored bool
 	// restartingHost suppresses post-restart RPCs during deliberate host drain.

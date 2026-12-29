@@ -235,7 +235,7 @@ func TestLiveModelAblationSuite(t *testing.T) {
 	if _, err := modeSvc.Save(roMode); err != nil {
 		t.Fatal(err)
 	}
-	memIdx, err := product.OpenScopedMemoryIndex(modesDir)
+	memIdx, err := product.OpenWorkspaceMemoryIndex(modesDir, workDir)
 	if err != nil {
 		t.Fatal(err)
 	}

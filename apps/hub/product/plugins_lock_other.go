@@ -12,7 +12,7 @@ import (
 
 func acquireGenerationSharedLock(string) (*os.File, error) { return nil, nil }
 func releaseGenerationSharedLock(*os.File)                 {}
-func holdGenerationExclusiveLock(context.Context, string) (*os.File, error) {
+func holdExclusiveFileLock(context.Context, string) (*os.File, error) {
 	return nil, nil
 }
 func drainGenerationExclusiveLock(context.Context, string) error {

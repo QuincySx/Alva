@@ -162,12 +162,12 @@ func (p *NativePage) buildWorkspaceSidebar(c *ui.Context) {
 				case hub.ModeSidebarSimple:
 					m := p.ensureModes()
 					memLabel := "记忆"
-					if n := len(m.memory.List("")); n > 0 {
+					if n := m.memoryCount(); n > 0 {
 						memLabel = fmt.Sprintf("记忆 · %d", n)
 					}
 					workspaceAction(c, "workspace-assistant-memory", memLabel, "book-open", m.memoryOpen).
 						Height(workspaceNavigationRowHeight).Padding(0, 8).Label("Assistant memory").
-						OnClick(func() { m.memoryOpen = !m.memoryOpen })
+						OnClick(p.toggleWorkspaceMemory)
 					p.buildWorkspaceInboxStrip(c)
 					p.buildWorkspaceSimpleNavigation(c)
 				case hub.ModeSidebarTeam:
