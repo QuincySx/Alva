@@ -25,6 +25,7 @@ type Capabilities struct {
 	PersistentMemory bool            `json:"persistent_memory"`
 	MediaEnabled     bool            `json:"media_enabled"`
 	MediaDecoder     MediaDecoder    `json:"media_decoder"`
+	MediaFallback    MediaFallback   `json:"media_fallback,omitzero"`
 	Browser          BrowserSettings `json:"browser"`
 	Commands         CommandSettings `json:"commands"`
 	Tools            ToolSettings    `json:"tools"`
@@ -100,12 +101,13 @@ func (i CapabilityItem) Key() string { return i.Kind + "\x00" + i.Item }
 
 func (s Settings) Capabilities() Capabilities {
 	return Capabilities{MCP: s.MCP, AEP: s.AEP, SubagentsEnabled: s.SubagentsEnabled, PersistentMemory: s.PersistentMemory,
-		MediaEnabled: s.MediaEnabled, MediaDecoder: s.MediaDecoder, Browser: s.Browser, Commands: s.Commands, Tools: s.Tools}.Clone()
+		MediaEnabled: s.MediaEnabled, MediaDecoder: s.MediaDecoder, MediaFallback: s.MediaFallback, Browser: s.Browser, Commands: s.Commands, Tools: s.Tools}.Clone()
 }
 
 func (s Settings) WithCapabilities(c Capabilities) Settings {
 	c = c.Clone()
 	s.MCP, s.AEP, s.SubagentsEnabled, s.PersistentMemory = c.MCP, c.AEP, c.SubagentsEnabled, c.PersistentMemory
+	s.MediaFallback = c.MediaFallback
 	s.MediaEnabled, s.MediaDecoder, s.Browser, s.Commands, s.Tools = c.MediaEnabled, c.MediaDecoder, c.Browser, c.Commands, c.Tools
 	if s.MCP == nil {
 		s.MCP = []MCPServer{}

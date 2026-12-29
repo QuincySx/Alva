@@ -243,7 +243,10 @@ func sectionValue(c hub.Capabilities, section string) any {
 	case SectionBrowser:
 		return c.Browser
 	case SectionMedia:
-		return c.MediaDecoder
+		return struct {
+			Decoder  hub.MediaDecoder
+			Fallback hub.MediaFallback
+		}{c.MediaDecoder, c.MediaFallback}
 	}
 	return nil
 }
@@ -263,7 +266,7 @@ func replaceSection(current, desired hub.Capabilities, section string) (hub.Capa
 	case SectionBrowser:
 		next.Browser = desired.Browser
 	case SectionMedia:
-		next.MediaDecoder = desired.MediaDecoder
+		next.MediaDecoder, next.MediaFallback = desired.MediaDecoder, desired.MediaFallback
 	default:
 		return hub.Capabilities{}, errors.New("unknown settings section")
 	}
@@ -512,6 +515,20 @@ func (s *SettingsService) Save(ctx context.Context, scope SettingsScope, section
 	}
 	if problems := fieldErrors(next, section); len(problems) != 0 {
 		return SettingsView{}, problems
+	}
+	if section == SectionMedia {
+		for _, k := range []hub.MediaKind{hub.MediaImage, hub.MediaAudio, hub.MediaVideo} {
+			reader := next.MediaFallback.Reader(k)
+			if reader == (hub.MediaReader{}) || reader == current.MediaFallback.Reader(k) {
+				continue
+			}
+			if s.service.Connections == nil {
+				return SettingsView{}, FieldErrors{{Field: "media.fallback", Message: "媒体托底连接不可用。"}}
+			}
+			if _, _, err := reader.Resolve(s.service.Connections.Snapshot(), k); err != nil {
+				return SettingsView{}, FieldErrors{{Field: "media.fallback", Message: err.Error()}}
+			}
+		}
 	}
 	if section == SectionAEP {
 		if err = s.service.inspectAEP(ctx, next.AEP); err != nil {
@@ -778,7 +795,7 @@ func (s *SettingsService) Reset(ctx context.Context, scope SettingsScope, sectio
 	case SectionBrowser:
 		next.Browser = hub.BrowserSettings{}
 	case SectionMedia:
-		next.MediaDecoder = hub.MediaDecoder{}
+		next.MediaDecoder, next.MediaFallback = hub.MediaDecoder{}, hub.MediaFallback{}
 	}
 	if scope.App {
 		if _, err = s.store.SaveAppSettings(ctx, source.app.Revision, next); err != nil {

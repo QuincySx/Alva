@@ -76,3 +76,37 @@ func TestMediaSettingsAreDefaultOffAndDecoderEditsClearConsent(t *testing.T) {
 		t.Fatal("foreign media settings accepted")
 	}
 }
+
+func TestMediaReaderCannotBeAssignedBySettingsImport(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store, err := Open(ctx, filepath.Join(t.TempDir(), "private"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	session, err := store.CreateSession(ctx, "media", t.TempDir(), target("alva"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	approved := hub.MediaFallback{Image: hub.MediaReader{ConnectionID: "chosen", Revision: 1, ModelID: "model"}}
+	for _, want := range []hub.MediaFallback{{}, approved} {
+		if want == approved {
+			if err = store.SetCapabilityOverride(ctx, session.ID, true, hub.Capabilities{MediaFallback: approved}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		v, err := store.Settings(ctx, session.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		v.MediaFallback = hub.MediaFallback{Image: hub.MediaReader{ConnectionID: "unapproved", Revision: 2, ModelID: "model"}}
+		if err = store.SaveSettings(ctx, v); err != nil {
+			t.Fatal(err)
+		}
+		got, err := store.Settings(ctx, session.ID)
+		if err != nil || got.MediaFallback != want {
+			t.Fatal("settings import changed attachment destination", err, got.MediaFallback)
+		}
+	}
+}

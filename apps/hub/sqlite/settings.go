@@ -90,6 +90,8 @@ func (s *Store) SaveSettings(ctx context.Context, value hub.Settings) (providerR
 		value.ModelOptions = previous.ModelOptions.Clone()
 		value.SessionModelOptions = previous.SessionModelOptions.Clone()
 		value.CompanionSkills = previous.CompanionSkills.Clone()
+		// An imported settings file cannot authorize an additional paid route.
+		value.MediaFallback = previous.MediaFallback
 		return saveSettings(ctx, tx, value)
 	})
 }

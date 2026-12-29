@@ -27,6 +27,7 @@ type Settings struct {
 	PersistentMemory    bool                        `json:"persistent_memory"`
 	MediaEnabled        bool                        `json:"media_enabled"`
 	MediaDecoder        MediaDecoder                `json:"media_decoder"`
+	MediaFallback       MediaFallback               `json:"media_fallback,omitzero"`
 	Browser             BrowserSettings             `json:"browser"`
 	Commands            CommandSettings             `json:"commands"`
 	Tools               ToolSettings                `json:"tools"`
@@ -89,6 +90,9 @@ func (s Settings) Validate() error {
 		return err
 	}
 	if err := s.Tools.Validate(); err != nil {
+		return err
+	}
+	if err := s.MediaFallback.Validate(); err != nil {
 		return err
 	}
 	if err := s.MediaDecoder.Validate(); err != nil {

@@ -371,11 +371,13 @@ func (s *ConnectionsService) ResolveTarget(ctx context.Context, target hub.Targe
 // key; FallbackKeys are the remaining saved keys in use order, for a caller that
 // chooses a key-relay policy (the provider constructor itself has none).
 type ResolvedTarget struct {
-	Kind                     provider.Kind
-	Config                   provider.Config
-	ImageCapable             bool
-	FallbackKeys             []string
-	AuthorizationFingerprint string
+	Revision                   uint64
+	AudioCapable, VideoCapable bool
+	Kind                       provider.Kind
+	Config                     provider.Config
+	ImageCapable               bool
+	FallbackKeys               []string
+	AuthorizationFingerprint   string
 }
 
 func matchesConnectionModel(c hub.ModelConnection, m hub.ConnectionModel, target hub.Target) bool {
@@ -425,6 +427,8 @@ func (s *ConnectionsService) ResolveTargetKeys(ctx context.Context, target hub.T
 				headerNames = append(headerNames, name)
 			}
 			resolved := ResolvedTarget{
+				Revision:     c.Revision,
+				AudioCapable: c.SupportsInput(m, hub.MediaAudio), VideoCapable: c.SupportsInput(m, hub.MediaVideo),
 				Kind:                     provider.Kind(proto),
 				Config:                   config,
 				ImageCapable:             m.ImageCapable,

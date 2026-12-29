@@ -255,6 +255,9 @@ func fieldErrors(c hub.Capabilities, section string) FieldErrors {
 		checkTimeout(&problems, "browser.startup_timeout", b.StartupTimeoutMS, 60000)
 		checkTimeout(&problems, "browser.operation_timeout", b.OperationTimeoutMS, 60000)
 	case SectionMedia:
+		if c.MediaFallback.Validate() != nil {
+			problems = append(problems, FieldError{"media.fallback", "请重新选择媒体托底模型。"})
+		}
 		d := c.MediaDecoder
 		if d.FFmpeg == "" && d.FFprobe == "" {
 			break

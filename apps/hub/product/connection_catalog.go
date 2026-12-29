@@ -373,8 +373,12 @@ func decodeConnectionCatalogForOrigin(protocol, originEndpoint string, data []by
 		} `json:"pricing"`
 		Cost *struct {
 			Text *struct {
-				Input  *struct{ Price json.RawMessage `json:"price"` } `json:"input"`
-				Output *struct{ Price json.RawMessage `json:"price"` } `json:"output"`
+				Input *struct {
+					Price json.RawMessage `json:"price"`
+				} `json:"input"`
+				Output *struct {
+					Price json.RawMessage `json:"price"`
+				} `json:"output"`
 			} `json:"text"`
 		} `json:"cost"`
 		Architecture *struct {
@@ -418,22 +422,12 @@ func decodeConnectionCatalogForOrigin(protocol, originEndpoint string, data []by
 		if protocol == "gemini" {
 			window = catalogContextWindow(item.InputTokenLimit)
 		}
-		imageCapable := false
+		var inputs []string
 		if item.Architecture != nil {
-			for _, mod := range item.Architecture.InputModalities {
-				if catalogModalityIsImage(mod) {
-					imageCapable = true
-					break
-				}
-			}
+			inputs = append(inputs, item.Architecture.InputModalities...)
 		}
-		if !imageCapable && item.Modalities != nil {
-			for _, mod := range item.Modalities.Input {
-				if catalogModalityIsImage(mod) {
-					imageCapable = true
-					break
-				}
-			}
+		if item.Modalities != nil {
+			inputs = append(inputs, item.Modalities.Input...)
 		}
 		var promptPrice, completionPrice float64
 		if item.Pricing != nil {
@@ -451,7 +445,9 @@ func decodeConnectionCatalogForOrigin(protocol, originEndpoint string, data []by
 		models = append(models, hub.ConnectionModel{
 			ID:                   id,
 			Name:                 name,
-			ImageCapable:         imageCapable,
+			ImageCapable:         catalogAccepts(inputs, "image"),
+			AudioCapable:         catalogAccepts(inputs, "audio"),
+			VideoCapable:         catalogAccepts(inputs, "video"),
 			CatalogContextWindow: window,
 			PromptPricePer1M:     promptPrice,
 			CompletionPricePer1M: completionPrice,
@@ -472,9 +468,14 @@ func decodeConnectionCatalogForOrigin(protocol, originEndpoint string, data []by
 	return models, next, nil
 }
 
-func catalogModalityIsImage(mod string) bool {
-	m := strings.ToLower(strings.TrimSpace(mod))
-	return m == "image" || strings.HasPrefix(m, "image/")
+func catalogAccepts(inputs []string, kind string) bool {
+	for _, input := range inputs {
+		m := strings.ToLower(strings.TrimSpace(input))
+		if m == kind || strings.HasPrefix(m, kind+"/") {
+			return true
+		}
+	}
+	return false
 }
 
 func parseCatalogPriceAlreadyPer1M(raw json.RawMessage) float64 {

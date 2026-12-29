@@ -189,6 +189,8 @@ type ConnectionModel struct {
 	Enabled bool   `json:"enabled"`
 	// ImageCapable is an explicit operator declaration, never inferred from a model name.
 	ImageCapable bool `json:"image_capable"`
+	AudioCapable bool `json:"audio_capable,omitempty"`
+	VideoCapable bool `json:"video_capable,omitempty"`
 	// CatalogContextWindow is the context length the provider's model catalog
 	// explicitly stated for this model; ContextWindow is the operator's entry.
 	// Both count tokens and 0 means undeclared; neither is guessed from a name.
@@ -232,8 +234,8 @@ type ConnectionUpdate struct {
 	ProxyURL         string            `json:"proxy_url,omitempty"`
 	Auth             string            `json:"auth"`
 	Enabled          bool              `json:"enabled"`
-	Models          []ConnectionModel `json:"models"`
-	ProviderOptions ProviderOptions   `json:"provider_options,omitempty"`
+	Models           []ConnectionModel `json:"models"`
+	ProviderOptions  ProviderOptions   `json:"provider_options,omitempty"`
 	// Empty APIKey preserves the saved keys; a value replaces the first key.
 	// ClearAPIKey explicitly removes every key.
 	APIKey      string `json:"-"`
@@ -708,6 +710,7 @@ func cloneConnectionHeaders(source map[string]string) map[string]string {
 	}
 	return result
 }
+
 // EffectiveProtocol returns the model's explicit protocol override or the
 // connection's default protocol.
 func (c ModelConnection) EffectiveProtocol(model ConnectionModel) string {
