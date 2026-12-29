@@ -356,3 +356,33 @@ func TestWorkspaceTranscriptPartialProcessDoesNotDrainOlderHistory(t *testing.T)
 		t.Fatal("one explicit click caused repeated old reads")
 	}
 }
+
+func TestWorkspaceTranscriptUpwardScrollAtTopAutoLoadsPartialProcessHistory(t *testing.T) {
+	p, _, _ := transcriptPageFixture(t, false, false)
+	history := &countedProcessHistory{}
+	for i := range 400 {
+		for _, kind := range []engine.Kind{engine.ToolStart, engine.ToolEnd} {
+			history.fixedHistory = append(history.fixedHistory, hub.HistoryEntry{Sequence: uint64(len(history.fixedHistory) + 1), SessionID: p.selected, TurnID: "long-turn", AttemptID: "long-attempt", Event: engine.Event{Kind: kind, SessionID: "long-native", ID: fmt.Sprint(i), Name: "fixture", Display: show(engine.ToolDisplay{Kind: engine.ToolOther})}})
+		}
+	}
+	history.fixedHistory = append(history.fixedHistory, hub.HistoryEntry{Sequence: 801, SessionID: p.selected, TurnID: "long-turn", AttemptID: "long-attempt", Event: engine.Event{Kind: engine.Message, ID: "answer", Text: "Visible final", Phase: engine.MessageFinalAnswer}})
+	p.Service.Transcripts = &product.TranscriptService{Store: history}
+	chunk, err := p.Service.Transcripts.Tail(t.Context(), p.selected)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.transcript.Reset(chunk)
+	p.projectTranscript()
+	tester := ui.NewTester(workspaceStaticView(p), 1240, 850)
+	first := p.transcript.First()
+	tr, ok := tester.Find("Conversation transcript")
+	if !ok {
+		t.Fatal("missing Conversation transcript")
+	}
+	// Upward scroll (negative DY) at the top edge automatically loads one bounded older page.
+	tester.Scroll(tr.X+tr.W/2, tr.Y+40, 0, -120)
+	waitTranscript(t, tester, func() bool { return !p.polling && p.transcript.First() < first })
+	if p.transcript.First() >= first {
+		t.Fatalf("upward scroll at top did not auto-load earlier process history: first=%d", p.transcript.First())
+	}
+}

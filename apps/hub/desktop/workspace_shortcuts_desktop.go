@@ -110,7 +110,11 @@ func (p *NativePage) workspaceShortcuts(c *ui.Context, terminal, split bool) {
 		return
 	}
 	t := c.Theme()
-	bar := ui.Row(c.Key("workspace-shortcuts")).Label("Workspace shortcuts").FillWidth().Height(32).Shrink(0).AlignItems(ui.Center).Gap(10).Padding(0, 14)
+	barBorder := t.Border.Alpha(0.35)
+	bar := ui.Row(c.Key("workspace-shortcuts")).Label("Workspace shortcuts").FillWidth().Height(26).Shrink(0).AlignItems(ui.Center).Gap(8).Padding(0, 12).
+		DrawOver(func(pt *ui.Painter, r ui.Rect) {
+			pt.Fill(ui.Rect{X: r.X, Y: r.Y + r.H - 1, W: r.W, H: 1}, barBorder, 0)
+		})
 	// The floating tab already names the session. Keep its alternate
 	// context menu here, even when several worktree tabs are open.
 	if session, ok := p.activeSessionRecord(); ok {

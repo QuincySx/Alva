@@ -233,20 +233,30 @@ func (p *NativePage) buildWorkspaceTranscript(c *ui.Context) {
 	_, p.chat.MessageGap, _ = p.readingPreferences().ReadingMetrics()
 	first, last := p.chat.VisibleRows()
 	atTop := last < first || first == 0
-	ui.Column(c).Label("Conversation transcript").Grow(1).MinHeight(0).FillWidth().Padding(16, 0, 0, 0).Children(func() {
+	ui.Column(c).Label("Conversation transcript").Grow(1).MinHeight(0).FillWidth().Padding(4, 0, 0, 0).
+		HandleInput(func(ev ui.InputEvent) bool {
+			if ev.Kind == ui.InputScroll && ev.DY < 0 && atTop && p.transcript.MoreBefore() && p.workspacePartialProcessHead() && !p.polling && !p.busy {
+				p.older()
+			}
+			return false
+		}).Children(func() {
 		p.buildWorkspaceForkBanner(c)
 		if atTop && p.transcript.MoreBefore() && p.workspacePartialProcessHead() {
-			ui.Row(c.Key("earlier-process-row")).FillWidth().Justify(ui.Center).Padding(0, 0, 6, 0).Children(func() {
-				kit.Button(c, "加载更早记录", kit.ButtonProps{
-					Key:      "earlier-process",
-					Kind:     kit.Ghost,
-					Disabled: p.busy,
-					OnClick: func() {
-						if !p.polling && !p.busy {
-							p.older()
-						}
-					},
-				}).Label("Load earlier process history")
+			ui.Row(c.Key("earlier-process-row")).FillWidth().Justify(ui.Center).Padding(0, 0, 4, 0).Children(func() {
+				if p.polling {
+					ui.Text(c, "正在加载更早记录…").Role(ui.RoleStatus).FontSize(workspaceFontCaption).TextColor(c.Theme().TextMuted)
+				} else {
+					kit.Button(c, "加载更早记录", kit.ButtonProps{
+						Key:      "earlier-process",
+						Kind:     kit.Ghost,
+						Disabled: p.busy,
+						OnClick: func() {
+							if !p.polling && !p.busy {
+								p.older()
+							}
+						},
+					}).Label("Load earlier process history")
+				}
 			})
 		}
 		ui.Column(c.Key("transcript-stage")).Grow(1).FillWidth().MinWidth(0).MinHeight(0).Bind(&p.turnScrubber.stage).Children(func() {
