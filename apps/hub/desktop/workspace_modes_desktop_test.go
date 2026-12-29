@@ -390,3 +390,53 @@ func TestUIPolishAuditScreenshots(t *testing.T) {
 	tester.SetDark(true)
 	saveShot(tester, "workspace-board-dark.png")
 }
+
+func TestWorkspaceTeamAndAutomationModesTransformSidebar(t *testing.T) {
+	service, _ := fixture(t)
+	ctx := t.Context()
+	s, err := service.Create(ctx, "watch host session", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.Automations.Store.CreateAutomation(ctx, s.ID, hub.AutomationDraft{
+		Title:           "每日依赖巡检",
+		Prompt:          "check outdated deps",
+		IntervalMinutes: 60,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	page := NewNativePage(service)
+	page.companions.loaded = true
+	page.companions.groups = []hub.CompanionGroup{{ID: "g-1", Name: "架构评审群"}}
+	page.companions.profiles = []hub.CompanionProfile{{ID: "b-1", Name: "QA 审查员"}}
+
+	tester := ui.NewTester(func(c *ui.Context) {
+		c.DisableAnimations()
+		page.Build(c)
+	}, 1280, 860)
+	tester.Frame()
+
+	// Switch to Team mode: sidebar transforms to Groups & Role Bots, hiding Projects/Automations.
+	if err := tester.Click("Switch to Bot 团队"); err != nil {
+		t.Fatalf("switch to team mode: %v", err)
+	}
+	tester.Frame()
+	if !tester.HasText("项目群") || !tester.HasText("架构评审群") || !tester.HasText("QA 审查员") {
+		t.Fatalf("team mode sidebar missing groups/roles: %v", tester.Texts())
+	}
+	if tester.HasText("载入项目") {
+		t.Fatal("team mode should hide coding project loader")
+	}
+
+	// Switch to Automation (值守) mode: sidebar transforms to Watch controls & Scheduled items.
+	if err := tester.Click("Switch to 自动化值守"); err != nil {
+		t.Fatalf("switch to automation mode: %v", err)
+	}
+	settlePage(t, tester, page)
+	if !tester.HasText("值守状态") || !tester.HasText("防休眠 · 关") || !tester.HasText("每日依赖巡检") {
+		t.Fatalf("automation mode sidebar missing watch controls/tasks: %v", tester.Texts())
+	}
+	if tester.HasText("载入项目") || tester.HasText("项目群") {
+		t.Fatal("automation mode should hide coding projects and team groups")
+	}
+}

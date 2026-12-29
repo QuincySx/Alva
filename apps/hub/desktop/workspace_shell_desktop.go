@@ -108,7 +108,8 @@ func (p *NativePage) buildWorkspaceSidebar(c *ui.Context) {
 			ui.Column(c.Key("workspace-navigation")).Label("Navigation").Fill().Padding(theme.SpaceSidebarY, theme.SpaceSidebarX).Gap(2).Children(func() {
 				p.buildWorkspaceModeBar(c)
 				active := p.activeMode()
-				if active.UI.Sidebar == hub.ModeSidebarSimple {
+				switch active.UI.Sidebar {
+				case hub.ModeSidebarSimple:
 					m := p.ensureModes()
 					memLabel := "记忆"
 					if n := len(m.memory.List("")); n > 0 {
@@ -119,7 +120,11 @@ func (p *NativePage) buildWorkspaceSidebar(c *ui.Context) {
 						OnClick(func() { m.memoryOpen = !m.memoryOpen })
 					p.buildWorkspaceInboxStrip(c)
 					p.buildWorkspaceSimpleNavigation(c)
-				} else {
+				case hub.ModeSidebarTeam:
+					p.buildWorkspaceTeamSidebar(c)
+				case hub.ModeSidebarAutomation:
+					p.buildWorkspaceAutomationSidebar(c)
+				default:
 					if p.api().Teams() != nil || p.api().Companions() != nil {
 						workspaceAction(c, "workspace-bot", "Alva Bot", "bot", p.pane == "bot" || p.pane == "companions").Height(workspaceNavigationRowHeight).Padding(0, 8).
 							Label("Alva Bot").Disabled(p.busy).OnClick(p.openWorkspaceBotUnified)

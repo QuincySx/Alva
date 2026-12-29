@@ -299,6 +299,9 @@ func (p *NativePage) switchWorkspaceMode(modeID string) {
 	case hub.ModeIDTeam:
 		if p.api().Teams() != nil || p.api().Companions() != nil {
 			p.openWorkspaceBotUnified()
+			if !p.companions.loaded {
+				p.reloadWorkspaceCompanions()
+			}
 		}
 	case hub.ModeIDAutomation:
 		if p.api().Automations() != nil {
@@ -309,6 +312,115 @@ func (p *NativePage) switchWorkspaceMode(modeID string) {
 			p.setPane("")
 		}
 	}
+}
+
+// buildWorkspaceTeamSidebar renders the dedicated Multi-Bot & Group Chat
+// sidebar when in Team mode (hiding coding repos/worktrees and automations).
+func (p *NativePage) buildWorkspaceTeamSidebar(c *ui.Context) {
+	t := c.Theme()
+	workspaceAction(c, "team-bot-home", "Alva Bot", "bot", p.pane == "bot" || (p.pane == "companions" && p.companions.selected == "")).
+		Height(workspaceNavigationRowHeight).Padding(0, 8).Label("Alva Bot").Disabled(p.busy).OnClick(p.openWorkspaceBotUnified)
+	p.buildWorkspaceInboxStrip(c)
+
+	ui.Scroll(c.Key("team-sidebar-scroll")).Grow(1).MinHeight(0).FillWidth().Gap(2).Children(func() {
+		ui.Row(c).FillWidth().Height(24).Padding(0, 8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, "项目群").FontSize(workspaceFontCaption).FontWeight(500).TextColor(navigationSecondary(c)).Grow(1)
+			addG := ui.ButtonBase(c.Key("team-add-group")).Label("新建项目群").Tooltip("新建项目群").
+				Size(20, 20).Radius(5).AlignItems(ui.Center).Justify(ui.Center).
+				OnClick(p.openNewWorkspaceCompanionGroup)
+			if addG.Hovered() {
+				addG.Background(workspaceToolbarHoverFill(c))
+			}
+			addG.Children(func() { ui.Icon(c, workspaceIcon("plus")).Size(12, 12).TextColor(navigationSecondary(c)) })
+		})
+		if len(p.companions.groups) == 0 {
+			ui.Text(c, "暂无项目群").FontSize(12).TextColor(t.TextMuted).Padding(2, 8)
+		}
+		for _, g := range p.companions.groups {
+			g := g
+			sel := p.pane == "companions" && p.companions.kind == "group" && p.companions.selected == g.ID
+			workspaceAction(c, "team-grp-"+g.ID, g.Name, "users-round", sel).
+				Height(workspaceNavigationRowHeight).Padding(0, 8).Label("Open team group "+g.Name).
+				OnClick(func() {
+					p.setPane("companions")
+					p.selectWorkspaceCompanionGroup(g)
+				})
+		}
+
+		ui.Row(c).FillWidth().Height(24).Margin(6, 0, 0, 0).Padding(0, 8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, "角色 Bot").FontSize(workspaceFontCaption).FontWeight(500).TextColor(navigationSecondary(c)).Grow(1)
+			addR := ui.ButtonBase(c.Key("team-add-role")).Label("新建角色 Bot").Tooltip("新建角色 Bot").
+				Size(20, 20).Radius(5).AlignItems(ui.Center).Justify(ui.Center).
+				OnClick(p.openNewWorkspaceCompanion)
+			if addR.Hovered() {
+				addR.Background(workspaceToolbarHoverFill(c))
+			}
+			addR.Children(func() { ui.Icon(c, workspaceIcon("plus")).Size(12, 12).TextColor(navigationSecondary(c)) })
+		})
+		if len(p.companions.profiles) == 0 {
+			ui.Text(c, "暂无角色 Bot").FontSize(12).TextColor(t.TextMuted).Padding(2, 8)
+		}
+		for _, prof := range p.companions.profiles {
+			prof := prof
+			sel := p.pane == "companions" && p.companions.kind == "profile" && p.companions.selected == prof.ID
+			workspaceAction(c, "team-bot-"+prof.ID, prof.Name, "bot", sel).
+				Height(workspaceNavigationRowHeight).Padding(0, 8).Label("Open role bot "+prof.Name).
+				OnClick(func() {
+					p.setPane("companions")
+					p.selectWorkspaceCompanion(prof)
+				})
+		}
+	})
+}
+
+// buildWorkspaceAutomationSidebar renders the dedicated Unattended Watch &
+// Scheduled Tasks sidebar when in Automation mode (hiding repos & Bots).
+func (p *NativePage) buildWorkspaceAutomationSidebar(c *ui.Context) {
+	m := p.ensureModes()
+	t := c.Theme()
+	workspaceAction(c, "watch-automations-home", "自动化", "calendar", p.pane == "automation-index" || p.pane == "automations").
+		Height(workspaceNavigationRowHeight).Padding(0, 8).Label("Automations").
+		Disabled(p.busy || p.paneBusy || p.api().Automations() == nil).OnClick(p.openWorkspaceAutomations)
+	p.buildWorkspaceInboxStrip(c)
+
+	ui.Scroll(c.Key("watch-sidebar-scroll")).Grow(1).MinHeight(0).FillWidth().Gap(2).Children(func() {
+		ui.Text(c, "值守状态").FontSize(workspaceFontCaption).FontWeight(500).TextColor(navigationSecondary(c)).Padding(4, 8, 2, 8)
+		cafLabel := "防休眠 · 关"
+		if m.caffeinateActive {
+			cafLabel = "防休眠 · 开"
+		}
+		workspaceAction(c, "watch-caffeinate", cafLabel, "sparkles", m.caffeinateActive).
+			Height(workspaceNavigationRowHeight).Padding(0, 8).Label("Watch caffeinate toggle").
+			OnClick(p.toggleWorkspaceCaffeinate)
+		remLabel := fmt.Sprintf("远程设备 · %d", m.remoteDevices)
+		workspaceAction(c, "watch-remote", remLabel, "globe", false).
+			Height(workspaceNavigationRowHeight).Padding(0, 8).Label("Watch remote settings").
+			OnClick(func() { p.openWorkspaceSettingsCategory("remote") })
+
+		ui.Text(c, "定时任务").FontSize(workspaceFontCaption).FontWeight(500).TextColor(navigationSecondary(c)).Padding(8, 8, 2, 8)
+		if len(p.workspaceAutomationIndex.items) == 0 {
+			ui.Text(c, "暂无定时任务").FontSize(12).TextColor(t.TextMuted).Padding(2, 8)
+		}
+		for _, item := range p.workspaceAutomationIndex.items {
+			item := item
+			row := ui.ButtonBase(c.Key("watch-auto-"+item.ID)).Label("Automation item "+item.Title).
+				FillWidth().MinWidth(0).Height(workspaceNavigationRowHeight).Padding(0, 8).Radius(8).
+				AlignItems(ui.Center).OnClick(p.openWorkspaceAutomations)
+			if row.Hovered() {
+				row.Background(workspaceToolbarHoverFill(c))
+			}
+			row.Children(func() {
+				ui.Row(c).FillWidth().MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
+					dot := t.TextMuted.Alpha(0.5)
+					if item.Enabled {
+						dot = t.Success
+					}
+					ui.Box(c).Size(6, 6).Radius(3).Background(dot).Shrink(0)
+					ui.Text(c, item.Title).FontSize(workspaceFontBody).TextColor(t.Text).Grow(1).MinWidth(0).SingleLine()
+				})
+			})
+		}
+	})
 }
 
 func (p *NativePage) workspaceInboxProjection() product.InboxProjection {
