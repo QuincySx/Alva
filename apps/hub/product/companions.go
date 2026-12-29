@@ -227,7 +227,7 @@ func (s *HubService) validateCompanionRoute(target hub.Target, approved bool) er
 	if !approved {
 		return errors.New("companion account/billing route requires explicit approval")
 	}
-	if s.ValidateTarget(target) == nil {
+	if !hub.IsUnconfiguredTarget(target) && s.ValidateTarget(target) == nil {
 		return nil
 	}
 	return errors.New("companion route is not one of the actually configured engine routes")
@@ -240,6 +240,9 @@ func (s *HubService) SaveCompanionProfile(ctx context.Context, p hub.CompanionPr
 	defer done()
 	if err = p.Validate(); err != nil {
 		return hub.CompanionProfile{}, err
+	}
+	if p.Enabled && hub.IsUnconfiguredTarget(p.Target) {
+		return hub.CompanionProfile{}, ErrRouteUnavailable
 	}
 	for _, ref := range p.Skills {
 		if _, err = s.validateCompanionSkill(ctx, ref, p.Workspace); err != nil {

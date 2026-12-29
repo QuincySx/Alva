@@ -365,7 +365,10 @@ func (p *NativePage) stageWorkspaceGroupPRPrompt(pr hub.PullRequestItem) {
 	if pf, ok := v.panel.preflight[pr.ID]; ok && pf.Checked && !pf.Clean && len(pf.ConflictFiles) > 0 {
 		lines = append(lines, "预检冲突文件："+strings.Join(pf.ConflictFiles, ", "))
 	}
-	v.prompt = strings.Join(lines, "\n")
+	if v.prompt != "" {
+		v.prompt += "\n\n"
+	}
+	v.prompt += strings.Join(lines, "\n")
 }
 
 const groupPanelAutoOpenMinWidth float32 = 1080
@@ -501,9 +504,9 @@ func (p *NativePage) buildGroupPanelAttentionTab(c *ui.Context) {
 	}
 	for _, item := range ps.attention.Items {
 		item := item
-		ui.Column(c.Key("att-card-"+item.ID)).FillWidth().Padding(10).Gap(6).Radius(theme.RadiusCard).
+		ui.Column(c.Key("att-card-" + item.ID)).FillWidth().Padding(10).Gap(6).Radius(theme.RadiusCard).
 			Background(theme.UI(pl.Subtle)).Children(func() {
-			ui.Row(c.Key("att-head-"+item.ID)).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.Row(c.Key("att-head-" + item.ID)).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
 				kindLabel, tone := attentionKindBadge(item)
 				kit.Badge(c, kindLabel, kit.BadgeProps{Tone: tone, Key: "k-" + item.ID})
 				ui.Text(c, item.Title).FontSize(workspaceFontBody).FontWeight(theme.FontWeightStrong).TextColor(t.Text).SingleLine().Grow(1).MinWidth(0).Tooltip(item.Title)
@@ -511,7 +514,7 @@ func (p *NativePage) buildGroupPanelAttentionTab(c *ui.Context) {
 			if item.Summary != "" {
 				ui.Text(c, item.Summary).FontSize(workspaceFontCaption).TextColor(t.TextMuted).Wrap().FillWidth()
 			}
-			ui.Row(c.Key("att-act-"+item.ID)).FillWidth().Gap(6).Justify(ui.End).Children(func() {
+			ui.Row(c.Key("att-act-" + item.ID)).FillWidth().Gap(6).Justify(ui.End).Children(func() {
 				if item.Kind == hub.AttentionKindPullReview {
 					kit.Button(c, "处理", kit.ButtonProps{
 						Key:  "att-open-pr-" + item.ID,
@@ -585,9 +588,9 @@ func (p *NativePage) buildGroupPanelGitHubTab(c *ui.Context) {
 		if len(short) > 9 {
 			short = short[:9]
 		}
-		ui.Column(c.Key("pr-card-"+pr.ID)).FillWidth().Padding(10).Gap(6).Radius(theme.RadiusCard).
+		ui.Column(c.Key("pr-card-" + pr.ID)).FillWidth().Padding(10).Gap(6).Radius(theme.RadiusCard).
 			Background(theme.UI(pl.Subtle)).Children(func() {
-			ui.Row(c.Key("pr-top-"+pr.ID)).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.Row(c.Key("pr-top-" + pr.ID)).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
 				verdictLabel, verdictTone := prVerdictBadge(pr)
 				kit.Badge(c, verdictLabel, kit.BadgeProps{Tone: verdictTone, Key: "v-" + pr.ID})
 				if pr.ReviewStale {
@@ -630,10 +633,10 @@ func (p *NativePage) buildGroupPanelGitHubTab(c *ui.Context) {
 				if method == "" {
 					method = hub.PRMergeSquash
 				}
-				ui.Column(c.Key("pr-confirm-"+pr.ID)).FillWidth().Padding(8).Gap(6).Radius(theme.RadiusCtrl).
+				ui.Column(c.Key("pr-confirm-" + pr.ID)).FillWidth().Padding(8).Gap(6).Radius(theme.RadiusCtrl).
 					Background(theme.UI(pl.DangerBg)).Children(func() {
 					ui.Text(c, fmt.Sprintf("确认以 %s 合并 %s @ %s？", method, pr.ID, short)).FontSize(workspaceFontCaption).TextColor(t.Danger).Wrap().FillWidth()
-					ui.Row(c.Key("pr-confirm-row-"+pr.ID)).FillWidth().Gap(6).Justify(ui.End).Children(func() {
+					ui.Row(c.Key("pr-confirm-row-" + pr.ID)).FillWidth().Gap(6).Justify(ui.End).Children(func() {
 						kit.Button(c, "取消", kit.ButtonProps{
 							Key:     "pr-merge-cancel-" + pr.ID,
 							Kind:    kit.Ghost,
@@ -648,7 +651,7 @@ func (p *NativePage) buildGroupPanelGitHubTab(c *ui.Context) {
 					})
 				})
 			} else {
-				ui.Row(c.Key("pr-actions-"+pr.ID)).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
+				ui.Row(c.Key("pr-actions-" + pr.ID)).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
 					canMerge := !pr.IsDraft && pr.Mergeable != "CONFLICTING"
 					kit.Button(c, "合并", kit.ButtonProps{
 						Key:      "pr-merge-" + pr.ID,

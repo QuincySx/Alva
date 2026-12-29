@@ -745,7 +745,7 @@ func (p *NativePage) buildWorkspaceWelcome(c *ui.Context) {
 				ui.Text(c, p.problem).Role(ui.RoleStatus).FontSize(workspaceFontBody).TextColor(t.Danger)
 			}
 			p.buildWorkspaceComposer(c)
-			if active := p.activeMode(); active.ID == hub.ModeIDAssistant && len(active.UI.StarterPrompts) > 0 {
+			if active := p.activeMode(); active.ID == hub.ModeIDAssistant && len(active.UI.StarterPrompts) > 0 && p.model.Draft == "" && !p.workspaceComposerLoading() {
 				ui.Row(c.Key("assistant-starter-prompts")).Label("Assistant starter prompts").FillWidth().Gap(8).Wrap().Justify(ui.Center).Children(func() {
 					for i, prompt := range active.UI.StarterPrompts {
 						prompt := prompt
@@ -754,7 +754,11 @@ func (p *NativePage) buildWorkspaceWelcome(c *ui.Context) {
 							DrawOver(func(painter *ui.Painter, r ui.Rect) {
 								painter.Stroke(r, t.Border.Alpha(0.75), 8, 1)
 							}).OnClick(func() {
-							p.model.Draft = prompt
+							if p.model.Draft == "" && !p.workspaceComposerLoading() && p.activeMode().ID == active.ID {
+								p.model.Draft = prompt
+								p.markWorkspaceDraftEdited()
+								p.composer.editor.RequestFocus(c)
+							}
 						})
 						fg := t.TextMuted
 						if chip.Pressed() {

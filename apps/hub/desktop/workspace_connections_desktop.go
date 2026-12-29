@@ -537,7 +537,7 @@ func (p *NativePage) finishConnectionDraft(id string, created bool) {
 			// automatic NewTaskRoute adoption on first run when it already matches).
 			cur := p.workspaceComposerTarget()
 			hasExplicitDefault := p.api().Preferences() != nil && !p.api().Preferences().Snapshot().DefaultModel.IsZero()
-			if p.selected == "" && hub.RouteKey(cur) != hub.RouteKey(target) &&
+			if origin.pane != "companions" && p.selected == "" && hub.RouteKey(cur) != hub.RouteKey(target) &&
 				((!hasExplicitDefault && p.composer.target.EngineID == "") || hub.IsUnconfiguredTarget(cur) || product.ValidateConfiguredTarget(cur, p.targets) != nil) {
 				p.composer.target = target
 				p.markWorkspaceDraftEdited()
@@ -545,10 +545,14 @@ func (p *NativePage) finishConnectionDraft(id string, created bool) {
 			if p.companions.setup.initialized && (hub.IsUnconfiguredTarget(p.companions.setup.draft.Target) || hub.IsDemoTarget(p.companions.setup.draft.Target)) {
 				p.companions.setup.draft.Target = target
 			}
+			if returnToComposer && origin.pane == "companions" && p.companions.editor == "profile" &&
+				p.companions.profile.ID == "" && hub.IsUnconfiguredTarget(p.companions.profile.Target) {
+				p.companions.profile.Target = target
+			}
 		}
 	}
 	p.refreshPresentation()
-	if !returnToComposer || product.ValidateConfiguredTarget(p.workspaceComposerTarget(), p.targets) != nil {
+	if !returnToComposer || origin.pane != "companions" && product.ValidateConfiguredTarget(p.workspaceComposerTarget(), p.targets) != nil {
 		return
 	}
 	if slices.ContainsFunc(p.targets, func(target hub.Target) bool {

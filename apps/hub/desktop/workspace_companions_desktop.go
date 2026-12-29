@@ -18,7 +18,19 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+type companionDraftKey struct {
+	profile, workspace, group string
+	scope                     uint64
+}
+
+type companionDraft struct {
+	prompt   string
+	mentions map[string]bool
+}
+
 type workspaceCompanionState struct {
+	draftKey                                       companionDraftKey
+	drafts                                         map[companionDraftKey]companionDraft
 	groupBillingOpen                               bool
 	groupDetails                                   string
 	busy, running, stopping                        bool
@@ -62,6 +74,38 @@ type workspaceCompanionState struct {
 	prevGroup                                      hub.CompanionGroup
 }
 
+// Keep unsent text and mentions in this window, never approval or a model
+// route. Historical group scopes and different project roots are distinct.
+func (v *workspaceCompanionState) switchDraft(key companionDraftKey) {
+	v.approved, v.approvedProfiles = false, nil
+	if v.draftKey == key {
+		return
+	}
+	if v.draftKey != (companionDraftKey{}) && (v.prompt != "" || len(v.mentions) != 0) {
+		if v.drafts == nil {
+			v.drafts = make(map[companionDraftKey]companionDraft)
+		}
+		v.drafts[v.draftKey] = companionDraft{v.prompt, v.mentions}
+	}
+	d := v.drafts[key]
+	delete(v.drafts, key)
+	v.draftKey, v.prompt, v.mentions = key, d.prompt, d.mentions
+	if key.group != "" && v.mentions == nil {
+		v.mentions = make(map[string]bool)
+	}
+}
+
+func (v *workspaceCompanionState) clearSubmittedPrompt(key companionDraftKey, prompt string) {
+	if key == v.draftKey {
+		if v.prompt == prompt {
+			v.prompt = ""
+		}
+	} else if d, ok := v.drafts[key]; ok && d.prompt == prompt {
+		d.prompt = ""
+		v.drafts[key] = d
+	}
+}
+
 // bindCompanionSession binds an internal companion/member session while staying
 // inside the companions pane without pushing a phantom chat route onto history.
 func (p *NativePage) bindCompanionSession(id string) {
@@ -77,26 +121,31 @@ func (p *NativePage) stashCompanionDraftOrigin() {
 	v := &p.companions
 	v.prevKind, v.prevSelected = v.kind, v.selected
 	v.prevProfile, v.prevGroup = v.profile, v.group
+	v.switchDraft(companionDraftKey{})
 }
 
 func (p *NativePage) restoreCompanionDraftOrigin() {
 	v := &p.companions
 	if v.prevSelected != "" {
-		v.kind, v.selected = v.prevKind, v.prevSelected
-		v.profile, v.group = v.prevProfile, v.prevGroup
+		kind := v.prevKind
 		v.prevKind, v.prevSelected = "", ""
+		if kind == "group" {
+			p.selectWorkspaceCompanionGroup(v.prevGroup)
+		} else {
+			p.selectWorkspaceCompanion(v.prevProfile)
+		}
 		return
 	}
 	if primary, ok := primaryCoordinatorCompanion(v.profiles); ok {
-		v.kind, v.selected, v.profile = "profile", primary.ID, primary
+		p.selectWorkspaceCompanion(primary)
 		return
 	}
 	if len(v.profiles) > 0 {
-		v.kind, v.selected, v.profile = "profile", v.profiles[0].ID, v.profiles[0]
+		p.selectWorkspaceCompanion(v.profiles[0])
 		return
 	}
 	if len(v.groups) > 0 {
-		v.kind, v.selected, v.group = "group", v.groups[0].ID, v.groups[0]
+		p.selectWorkspaceCompanionGroup(v.groups[0])
 		return
 	}
 	if p.api().Teams() != nil {
@@ -282,9 +331,8 @@ func (p *NativePage) selectWorkspaceCompanion(profile hub.CompanionProfile) {
 	v.conversation = hub.CompanionConversation{}
 	p.clearWorkspaceCompanionGroupHistory()
 	v.problem = ""
-	v.approved = false
 	v.deleteConfirm = false
-	v.prompt = ""
+	v.switchDraft(companionDraftKey{profile: profile.ID, workspace: profile.Workspace})
 	v.knowledge.reset()
 	v.experience.open = false
 	v.privatePanel.bindProfile(profile.ID)
@@ -304,15 +352,13 @@ func (p *NativePage) selectWorkspaceCompanionGroup(group hub.CompanionGroup) {
 	v.userChoseOverview = false
 	v.memberHistory = ""
 	v.selected = group.ID
+	v.problem = ""
 	v.editor = ""
 	v.conversation = hub.CompanionConversation{}
 	p.clearWorkspaceCompanionGroupHistory()
 	v.scope = group.ScopeRevision
-	v.mentions = make(map[string]bool)
-	v.approved = false
-	v.approvedProfiles = nil
+	v.switchDraft(companionDraftKey{group: group.ID, scope: v.scope})
 	v.deleteConfirm = false
-	v.prompt = ""
 	v.knowledge.reset()
 	v.panel.bindGroup(group.ID)
 	p.loadWorkspaceCompanionGroup()
@@ -332,6 +378,7 @@ func (p *NativePage) clearWorkspaceCompanionGroupHistory() {
 func (p *NativePage) selectWorkspaceCompanionGroupScope(scope uint64) {
 	v := &p.companions
 	v.scope = scope
+	v.switchDraft(companionDraftKey{group: v.group.ID, scope: scope})
 	v.groupEpoch++
 	p.clearWorkspaceCompanionGroupHistory()
 	v.problem = ""
@@ -339,7 +386,7 @@ func (p *NativePage) selectWorkspaceCompanionGroupScope(scope uint64) {
 }
 func (p *NativePage) loadWorkspaceCompanionGroup() {
 	v := &p.companions
-	if v.group.ID == "" {
+	if v.group.ID == "" || p.api().Companions() == nil {
 		return
 	}
 	if v.busy {
@@ -399,7 +446,6 @@ func (p *NativePage) loadWorkspaceCompanionGroup() {
 			v.roundBefore, v.moreRounds = rounds.NextBefore, rounds.HasMore
 			v.roundReviews = reviews
 			v.historyWarning = historyWarning
-			v.problem = ""
 		})
 	}()
 }
@@ -412,7 +458,7 @@ func (p *NativePage) newWorkspaceCompanion() {
 	v.kind = "profile"
 	v.selected = ""
 	v.editor = "profile"
-	v.profile = hub.CompanionProfile{OwnerID: hub.LocalCompanionOwner, Target: p.api().DefaultTarget(), Enabled: true, PermissionPolicy: hub.PermissionAsk}
+	v.profile = hub.CompanionProfile{OwnerID: hub.LocalCompanionOwner, Target: p.api().NewTaskRoute().Target, Enabled: true, PermissionPolicy: hub.PermissionAsk}
 	v.conversation = hub.CompanionConversation{}
 	v.problem = ""
 	v.deleteConfirm = false
@@ -442,6 +488,10 @@ func (p *NativePage) saveWorkspaceCompanion() {
 	if v.busy {
 		return
 	}
+	if v.profile.Enabled && !p.companionRouteReady(v.profile.Target) {
+		v.problem = "请先选择可用模型"
+		return
+	}
 	v.busy = true
 	profile, epoch := v.profile, v.groupEpoch
 	go func() {
@@ -460,8 +510,7 @@ func (p *NativePage) saveWorkspaceCompanion() {
 				return
 			}
 			v.profile = saved
-			v.approved = false
-			v.approvedProfiles = nil
+			v.switchDraft(companionDraftKey{profile: saved.ID, workspace: saved.Workspace})
 			v.selected = saved.ID
 			v.editor = ""
 			v.problem = ""
@@ -513,13 +562,12 @@ func (p *NativePage) saveWorkspaceCompanionGroup() {
 			v.groupDraft = hub.CompanionGroup{}
 			v.approved = false
 			v.approvedProfiles = nil
-			v.mentions = make(map[string]bool)
 			v.selected = saved.ID
 			v.editor = ""
 			v.problem = ""
 			if scopeChanged {
-				v.prompt = ""
 				v.scope = saved.ScopeRevision
+				v.switchDraft(companionDraftKey{group: saved.ID, scope: v.scope})
 				v.groupEpoch++
 				p.clearWorkspaceCompanionGroupHistory()
 				v.groupReloadPending = true
@@ -571,6 +619,7 @@ func (p *NativePage) sendWorkspaceCompanion() {
 	v.busy = true
 	id, prompt, approved, epoch, generation := v.profile.ID, v.prompt, v.approved, v.groupEpoch, p.generation
 	existingSession := v.conversation.SessionID
+	key := v.draftKey
 	snapshots := append([]hub.CompanionProfile(nil), v.approvedProfiles...)
 	go func() {
 		var opened hub.CompanionConversation
@@ -594,10 +643,10 @@ func (p *NativePage) sendWorkspaceCompanion() {
 					p.bindCompanionSession(opened.SessionID)
 				}
 			}
-			if v.profile.ID == id && v.prompt == prompt {
-				v.prompt = ""
+			v.clearSubmittedPrompt(key, prompt)
+			if v.groupEpoch == epoch {
+				v.problem = ""
 			}
-			v.problem = ""
 			p.poll()
 			if v.privatePanel.open {
 				p.loadWorkspacePrivatePanel()
@@ -611,6 +660,7 @@ func (p *NativePage) runWorkspaceCompanionGroup() {
 		return
 	}
 	g, prompt, approved := v.group, v.prompt, v.approved
+	key := v.draftKey
 	snapshots := append([]hub.CompanionProfile(nil), v.approvedProfiles...)
 	var members []string
 	if g.ReplyMode == "mentions" {
@@ -627,13 +677,14 @@ func (p *NativePage) runWorkspaceCompanionGroup() {
 		p.dispatch(func() {
 			v.running = false
 			v.stopping = false
-			if v.group.ID != g.ID {
+			if err == nil {
+				v.clearSubmittedPrompt(key, prompt)
+			}
+			if v.group.ID != g.ID || v.scope != g.ScopeRevision {
 				return
 			}
 			if err != nil {
 				v.problem = err.Error()
-			} else if v.prompt == prompt {
-				v.prompt = ""
 			}
 			p.loadWorkspaceCompanionGroup()
 		})
@@ -1271,7 +1322,7 @@ func (p *NativePage) companionEditorHeader(c *ui.Context, group bool) {
 			kit.NavBackButton(c, kit.NavBackProps{Key: key + "-back", Label: backLabel, Tooltip: "返回 (Esc)", IconOnly: true, Disabled: busy, OnClick: back})
 			kit.Text(c, title, kit.TextProps{Role: kit.RoleHeading, Strong: true, SingleLine: true}).Grow(1).MinWidth(0)
 			kit.Button(c, "取消", kit.ButtonProps{Key: key + "-cancel", Kind: kit.Ghost, Disabled: busy, OnClick: back}).Label(cancelLabel)
-			kit.Button(c, saveText, kit.ButtonProps{Key: key + "-save", Kind: kit.Primary, Disabled: busy, OnClick: save}).Label(saveLabel)
+			kit.Button(c, saveText, kit.ButtonProps{Key: key + "-save", Kind: kit.Primary, Disabled: busy || !group && p.companions.profile.Enabled && !p.companionRouteReady(p.companions.profile.Target), OnClick: save}).Label(saveLabel)
 		})
 	})
 }
@@ -1316,24 +1367,7 @@ func (p *NativePage) buildWorkspaceCompanionProfile(c *ui.Context) {
 				ui.Row(c.Key("profile-route-row")).FillWidth().Gap(16).Wrap().AlignItems(ui.Start).Children(func() {
 					ui.Column(c.Key("profile-target-field")).Grow(1).MinWidth(168).Gap(8).Children(func() {
 						ui.Text(c, "模型与账号").FontSize(workspaceFontBody).FontWeight(500).TextColor(t.TextMuted)
-						targets := p.api().AvailableTargets()
-						labels := p.companionTargetOptionLabels(targets)
-						selected := ""
-						for i, target := range targets {
-							if hub.RouteKey(target) == hub.RouteKey(v.profile.Target) {
-								selected = labels[i]
-								break
-							}
-						}
-						workspaceControlSelect(c, "companion-target", &selected, labels).
-							Label("Companion model and Agent").Tooltip(companionTargetAuditTooltip(v.profile.Target)).
-							FillWidth().Disabled(v.busy).OnChange(func() {
-							for i, label := range labels {
-								if label == selected {
-									v.profile.Target = targets[i]
-								}
-							}
-						})
+						p.buildCompanionTargetField(c, "companion", "Companion", &v.profile.Target)
 					})
 					ui.Column(c.Key("profile-policy-field")).Width(146).Shrink(0).Gap(8).Children(func() {
 						ui.Text(c, "审批模式").FontSize(workspaceFontBody).FontWeight(500).TextColor(t.TextMuted)
@@ -1674,6 +1708,12 @@ func companionComposerFocus(c *ui.Context, card, input ui.Element) {
 	})
 }
 
+func (v *workspaceCompanionState) useStarter(prompt string) {
+	if v.prompt == "" {
+		v.prompt = prompt
+	}
+}
+
 func (p *NativePage) buildWorkspaceCompanionChat(c *ui.Context) {
 	v := &p.companions
 	t := c.Theme()
@@ -1734,7 +1774,9 @@ func (p *NativePage) buildWorkspaceCompanionChat(c *ui.Context) {
 									{Key: "delegate", Label: "委派并行任务", Prompt: "先查看当前可用路由，再把任务拆给底层 Worker 并行处理："},
 								}
 							}
-							buildWorkspaceQuickPrompts(c, "companion-quick-prompts", prompts, func(prompt string) { v.prompt = prompt })
+							if v.prompt == "" {
+								buildWorkspaceQuickPrompts(c, "companion-quick-prompts", prompts, v.useStarter)
+							}
 						})
 					})
 				})
@@ -1764,7 +1806,14 @@ func (p *NativePage) buildWorkspaceCompanionChat(c *ui.Context) {
 						p.buildQuestions(c)
 					}
 				}
-				if v.conversation.SessionID == "" || !v.approved {
+				ready := p.companionRouteReady(v.profile.Target)
+				if !ready {
+					if len(p.companionTargets()) == 0 {
+						p.buildAddCompanionConnection(c, "private", v.profile.Name)
+					} else {
+						ui.Text(c, "当前模型不可用，请重新选择").TextColor(t.Danger).FontSize(workspaceFontBody)
+					}
+				} else if v.conversation.SessionID == "" || !v.approved {
 					p.buildWorkspaceCompanionApproval(c, v.profile.Target)
 				}
 				card := companionComposer(c, "private-composer-card").Padding(12, 14, 10, 14).Gap(6)
@@ -1796,15 +1845,18 @@ func (p *NativePage) buildWorkspaceCompanionChat(c *ui.Context) {
 							kit.Button(c, "打开会话", kit.ButtonProps{
 								Key:      "companion-open-chat",
 								Kind:     kit.Ghost,
-								Disabled: v.busy || !v.profile.Enabled || !v.approved,
+								Disabled: v.busy || !ready || !v.profile.Enabled || !v.approved,
 								OnClick:  p.openWorkspaceCompanionChat,
 							}).Label("Open companion private conversation")
 						}
 						ui.Spacer(c)
-						targets := p.api().AvailableTargets()
+						targets := p.companionTargets()
 						if len(targets) > 0 && !v.profile.Deleted {
 							labels := p.companionTargetOptionLabels(targets)
 							curKey := hub.RouteKey(v.profile.Target)
+							if !ready {
+								curKey = ""
+							}
 							opts := make([]kit.Option[string], 0, len(targets)+1)
 							foundCur := false
 							for i, target := range targets {
@@ -1815,7 +1867,7 @@ func (p *NativePage) buildWorkspaceCompanionChat(c *ui.Context) {
 								opts = append(opts, kit.Option[string]{Value: rk, Label: labels[i]})
 							}
 							if !foundCur {
-								opts = append([]kit.Option[string]{{Value: curKey, Label: p.companionTargetShortLabel(v.profile.Target)}}, opts...)
+								opts = append([]kit.Option[string]{{Value: curKey, Label: "选择模型"}}, opts...)
 							}
 							selectedKey := curKey
 							kit.Select(c, &selectedKey, opts, kit.SelectProps{
@@ -1842,7 +1894,7 @@ func (p *NativePage) buildWorkspaceCompanionChat(c *ui.Context) {
 						} else {
 							companionRoundActionButton(c, "companion-send", kiticon.ArrowUp,
 								"Send companion message", "发送", false,
-								v.busy || !v.approved || !v.profile.Enabled || strings.TrimSpace(v.prompt) == "",
+								v.busy || !ready || !v.approved || !v.profile.Enabled || strings.TrimSpace(v.prompt) == "",
 								p.sendWorkspaceCompanion)
 						}
 					})
@@ -1929,14 +1981,14 @@ func (p *NativePage) buildWorkspaceCompanionGroupChat(c *ui.Context) {
 				ui.Column(c.Key("group-transcript-list")).FillWidth().Gap(theme.Space6).Children(func() {
 					if len(v.messages) == 0 && len(v.rounds) == 0 && v.problem == "" && !running {
 						kit.EmptyState(c, kit.EmptyStateProps{Key: "group-empty-state", Icon: kiticon.Users, Title: "本群还没有消息", Action: func() {
-							if v.group.Deleted || v.scope != v.group.ScopeRevision {
+							if v.prompt != "" || v.group.Deleted || v.scope != v.group.ScopeRevision {
 								return
 							}
 							buildWorkspaceQuickPrompts(c, "group-quick-prompts", []workspaceQuickPrompt{
 								{Key: "kickoff", Label: "召开首轮分工讨论", Prompt: "围绕当前项目目标，请各位按职责给出首轮分工与风险。"},
 								{Key: "specs", Label: "核对已挂载公共规范", Prompt: "逐项核对本群已挂载的公共规范，指出缺失项。"},
 								{Key: "kb", Label: "沉淀一条项目知识", Prompt: "把本群当前已确认的关键结论整理成一条项目知识草稿。"},
-							}, func(prompt string) { v.prompt = prompt })
+							}, v.useStarter)
 						}}).Margin(36, 0, 0, 0)
 					}
 					for _, m := range v.messages {
@@ -2124,18 +2176,19 @@ func (p *NativePage) buildWorkspaceCompanionGroupComposer(c *ui.Context, running
 			TextColor(t.Text).Background(ui.Transparent).Padding(2, 6, 6, 6).Border(0, ui.Transparent).FocusRing(false).
 			Lines(2, 5).FillWidth().MinWidth(0).Disabled(blocked)
 		companionComposerFocus(c, card, input)
-		invalidRecipients := len(recipients) == 0 || len(recipients) > v.group.ReplyLimit
+		needsRepair := p.buildGroupRouteRepair(c, recipients, blocked)
+		invalidRecipients := needsRepair || len(recipients) == 0 || len(recipients) > v.group.ReplyLimit
 		var routes []string
 		for _, profile := range recipients {
 			routes = append(routes, profile.Name+" · "+routeShort(profile))
 		}
 		if len(routes) == 0 {
 			routes = append(routes, "请先选择本轮成员")
-		} else if invalidRecipients {
+		} else if len(recipients) > v.group.ReplyLimit {
 			routes = append(routes, fmt.Sprintf("已超过 %d 位回复上限", v.group.ReplyLimit))
 		}
 		routeDetails := strings.Join(routes, "\n")
-		if !blocked && len(recipients) > 0 && strings.TrimSpace(v.prompt) != "" {
+		if !blocked && !needsRepair && len(recipients) > 0 && strings.TrimSpace(v.prompt) != "" {
 			summary := routeShort(recipients[0])
 			for _, profile := range recipients[1:] {
 				if routeShort(profile) != summary {
@@ -2227,6 +2280,10 @@ func (p *NativePage) finishCompanionWork(apply func()) {
 }
 
 func (p *NativePage) loadWorkspaceCompanionPrivate(id string, generation uint64) {
+	companions := p.api().Companions()
+	if companions == nil || id == "" {
+		return
+	}
 	v := &p.companions
 	epoch := v.groupEpoch
 	if v.busy {
@@ -2239,7 +2296,7 @@ func (p *NativePage) loadWorkspaceCompanionPrivate(id string, generation uint64)
 	}
 	v.busy = true
 	go func() {
-		conversation, err := p.api().Companions().Conversation(p.ctx, hub.LocalCompanionOwner, id, "", 0)
+		conversation, err := companions.Conversation(p.ctx, hub.LocalCompanionOwner, id, "", 0)
 		p.finishCompanionWork(func() {
 			if v.profile.ID != id || v.kind != "profile" || v.groupEpoch != epoch {
 				if v.groupReloadPending {

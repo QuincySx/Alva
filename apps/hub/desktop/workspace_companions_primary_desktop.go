@@ -150,19 +150,7 @@ func (p *NativePage) ensurePrimaryBotSetupDraft(force bool) {
 	if v.setup.initialized && !force {
 		return
 	}
-	target := p.api().DefaultTarget()
-	if targets := p.api().AvailableTargets(); len(targets) > 0 {
-		matched := false
-		for _, candidate := range targets {
-			if hub.RouteKey(candidate) == hub.RouteKey(target) {
-				matched = true
-				break
-			}
-		}
-		if !matched {
-			target = targets[0]
-		}
-	}
+	target := p.api().NewTaskRoute().Target
 	ws := ""
 	if strings.TrimSpace(p.workspace) != "" && !p.workspacePrivate(p.workspace) {
 		ws = p.workspace
@@ -203,6 +191,10 @@ func (p *NativePage) savePrimaryBotSetup() {
 		return
 	}
 	draft := v.setup.draft
+	if !p.companionRouteReady(draft.Target) {
+		v.problem = "请先选择可用模型"
+		return
+	}
 	if strings.TrimSpace(draft.Name) == "" {
 		draft.Name = primaryBotDefaultName
 	}
@@ -407,7 +399,7 @@ func (p *NativePage) switchWorkspaceCompanionModel(target hub.Target) {
 	if v.busy || v.profile.ID == "" || v.profile.Deleted {
 		return
 	}
-	if hub.RouteKey(v.profile.Target) == hub.RouteKey(target) {
+	if product.ValidateConfiguredTarget(v.profile.Target, []hub.Target{target}) == nil {
 		return
 	}
 	if v.conversation.SessionID != "" && p.selected == v.conversation.SessionID {
@@ -445,9 +437,8 @@ func (p *NativePage) applyWorkspaceCompanionModel(target hub.Target) {
 				return
 			}
 			v.profile = saved
-			// User explicitly picked this model right here in the chat composer.
-			v.approved = true
-			v.approvedProfiles = []hub.CompanionProfile{saved}
+			v.approved = false
+			v.approvedProfiles = nil
 			p.reloadWorkspaceCompanions()
 		})
 	}()
@@ -482,34 +473,7 @@ func (p *NativePage) buildWorkspacePrimaryBotSetup(c *ui.Context) {
 				ui.Row(c.Key("setup-route-row")).FillWidth().Gap(16).Wrap().AlignItems(ui.Start).Children(func() {
 					ui.Column(c.Key("setup-target-field")).Grow(1).MinWidth(180).Gap(8).Children(func() {
 						ui.Text(c, "模型与账号").FontSize(workspaceFontBody).FontWeight(500).TextColor(t.TextMuted)
-						targets := p.api().AvailableTargets()
-						if len(targets) == 0 && p.api().Connections() != nil {
-							kit.Button(c, "添加模型连接", kit.ButtonProps{
-								Key:      "primary-bot-add-connection",
-								Kind:     kit.Secondary,
-								Icon:     kiticon.Plus,
-								Disabled: v.busy,
-								OnClick:  p.openFirstConnection,
-							}).Label("Add model connection for primary Bot").FillWidth()
-						} else {
-							labels := p.companionTargetOptionLabels(targets)
-							selected := ""
-							for i, target := range targets {
-								if hub.RouteKey(target) == hub.RouteKey(v.setup.draft.Target) {
-									selected = labels[i]
-									break
-								}
-							}
-							workspaceControlSelect(c, "primary-bot-target", &selected, labels).
-								Label("Primary Bot model and Agent").Tooltip(companionTargetAuditTooltip(v.setup.draft.Target)).
-								FillWidth().Disabled(v.busy).OnChange(func() {
-								for i, label := range labels {
-									if label == selected {
-										v.setup.draft.Target = targets[i]
-									}
-								}
-							})
-						}
+						p.buildCompanionTargetField(c, "primary-bot", "Primary Bot", &v.setup.draft.Target)
 					})
 					ui.Column(c.Key("setup-policy-field")).Width(148).Shrink(0).Gap(8).Children(func() {
 						ui.Text(c, "审批模式").FontSize(workspaceFontBody).FontWeight(500).TextColor(t.TextMuted)
@@ -560,7 +524,7 @@ func (p *NativePage) buildWorkspacePrimaryBotSetup(c *ui.Context) {
 						Kind:     kit.Primary,
 						Icon:     kiticon.Sparkles,
 						Busy:     v.busy,
-						Disabled: v.busy,
+						Disabled: v.busy || !p.companionRouteReady(v.setup.draft.Target),
 						OnClick:  p.savePrimaryBotSetup,
 					}).Label("Create primary Bot")
 					if p.api().Teams() != nil {
@@ -714,7 +678,7 @@ func (p *NativePage) buildPrivatePanelWorkersTab(c *ui.Context) {
 			for _, item := range overview.PendingInteractions {
 				item := item
 				kind, summary := botPendingKindAndSummary(item)
-				ui.Row(c.Key("pwp-item-"+item.WorkerID)).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
+				ui.Row(c.Key("pwp-item-" + item.WorkerID)).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, item.WorkerName+" · "+kind+" · "+summary).FontSize(workspaceFontCaption).TextColor(t.Text).Wrap().Grow(1).MinWidth(0)
 					kit.Button(c, "处理", kit.ButtonProps{
 						Key:      "pwp-jump-" + item.WorkerID,
@@ -735,9 +699,9 @@ func (p *NativePage) buildPrivatePanelWorkersTab(c *ui.Context) {
 	for _, w := range overview.Workers {
 		w := w
 		badgeText, badgeTone := botWorkerStatusBadge(w)
-		ui.Column(c.Key("pw-card-"+w.ID)).FillWidth().Padding(10).Gap(6).Radius(theme.RadiusCard).
+		ui.Column(c.Key("pw-card-" + w.ID)).FillWidth().Padding(10).Gap(6).Radius(theme.RadiusCard).
 			Background(theme.UI(pl.Subtle)).Children(func() {
-			ui.Row(c.Key("pw-head-"+w.ID)).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.Row(c.Key("pw-head-" + w.ID)).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
 				kit.Badge(c, badgeText, kit.BadgeProps{Tone: badgeTone, Key: "st-" + w.ID})
 				ui.Text(c, w.Name).FontSize(workspaceFontBody).FontWeight(theme.FontWeightStrong).TextColor(t.Text).SingleLine().Grow(1).MinWidth(0).Tooltip(w.Name)
 				if w.EngineID != "" {
@@ -750,7 +714,7 @@ func (p *NativePage) buildPrivatePanelWorkersTab(c *ui.Context) {
 			if w.Error != "" {
 				ui.Text(c, w.Error).FontSize(workspaceFontCaption).TextColor(t.Danger).Wrap().FillWidth()
 			}
-			ui.Row(c.Key("pw-act-"+w.ID)).FillWidth().Justify(ui.End).Children(func() {
+			ui.Row(c.Key("pw-act-" + w.ID)).FillWidth().Justify(ui.End).Children(func() {
 				kit.Button(c, "查看过程", kit.ButtonProps{
 					Key:      "pw-open-" + w.ID,
 					Kind:     kit.Secondary,
@@ -773,9 +737,9 @@ func (p *NativePage) buildPrivatePanelAttentionTab(c *ui.Context) {
 	}
 	for _, item := range ps.attention.Items {
 		item := item
-		ui.Column(c.Key("patt-card-"+item.ID)).FillWidth().Padding(10).Gap(6).Radius(theme.RadiusCard).
+		ui.Column(c.Key("patt-card-" + item.ID)).FillWidth().Padding(10).Gap(6).Radius(theme.RadiusCard).
 			Background(theme.UI(pl.Subtle)).Children(func() {
-			ui.Row(c.Key("patt-head-"+item.ID)).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.Row(c.Key("patt-head-" + item.ID)).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
 				kindLabel, tone := attentionKindBadge(item)
 				kit.Badge(c, kindLabel, kit.BadgeProps{Tone: tone, Key: "pk-" + item.ID})
 				ui.Text(c, item.Title).FontSize(workspaceFontBody).FontWeight(theme.FontWeightStrong).TextColor(t.Text).SingleLine().Grow(1).MinWidth(0).Tooltip(item.Title)
@@ -784,7 +748,7 @@ func (p *NativePage) buildPrivatePanelAttentionTab(c *ui.Context) {
 				ui.Text(c, item.Summary).FontSize(workspaceFontCaption).TextColor(t.TextMuted).Wrap().FillWidth()
 			}
 			if item.SessionID != "" {
-				ui.Row(c.Key("patt-act-"+item.ID)).FillWidth().Justify(ui.End).Children(func() {
+				ui.Row(c.Key("patt-act-" + item.ID)).FillWidth().Justify(ui.End).Children(func() {
 					kit.Button(c, "查看", kit.ButtonProps{
 						Key:  "patt-open-" + item.ID,
 						Kind: kit.Secondary,
