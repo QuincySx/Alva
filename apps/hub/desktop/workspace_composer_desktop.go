@@ -390,6 +390,34 @@ func (p *NativePage) buildWorkspaceComposerCard(c *ui.Context, running, waiting,
 				})
 			}
 			p.buildWorkspacePermissionMenu(c, permission, target)
+			translateOn := p.translateEnabledForSession(p.selected)
+			translateChip := workspaceComposerChipBase(c.Key("translate-toggle"), "Toggle auto ZH-EN translation").
+				Disabled(p.busy || loading).OnClick(func() {
+				p.toggleTranslateForSession(p.selected)
+			}).Children(func() {
+				glyphColor := c.Theme().TextMuted
+				if translateOn {
+					glyphColor = c.Theme().Accent
+				}
+				ui.Icon(c, workspaceIcon("globe")).Size(workspaceComposerGlyphSize, workspaceComposerGlyphSize).Shrink(0).TextColor(glyphColor)
+				lbl := composerOptionText(c, "中⇄En")
+				if translateOn {
+					lbl.TextColor(c.Theme().Accent)
+				}
+			})
+			if translateOn {
+				translateChip.Background(workspacePalette(c).selection)
+			}
+			trTitle, trSub := "中⇄英自动互译（已关闭）", "仅手动开启：发送前中→英并保护代码，回复后英→中"
+			if translateOn {
+				trTitle = "中⇄英自动互译（已开启）"
+				if !p.translateBackendConfigured() {
+					trSub = "未配置翻译模型；请前往「设置 → 插件与工具 → 自动翻译」"
+				} else {
+					trSub = "发送前自动译为英文保缓存，回复后自动译回中文（点击关闭）"
+				}
+			}
+			kit.RichTooltip(c, translateChip, kit.RichTooltipProps{Title: trTitle, Subtitle: trSub})
 			ui.Box(c).Grow(1).MinWidth(0)
 			p.buildWorkspaceComposerModel(c, target, loading)
 			p.buildWorkspaceContextMeter(c)

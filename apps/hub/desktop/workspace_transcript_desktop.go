@@ -13,6 +13,7 @@ import (
 	view "github.com/QuincySx/Alva/apps/ui/chat"
 	"github.com/QuincySx/Alva/apps/ui/kit"
 	"github.com/QuincySx/Alva/apps/ui/kit/theme"
+	"github.com/QuincySx/Alva/extension/translate"
 	"github.com/QuincySx/Alva/integration/engine"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
@@ -709,19 +710,33 @@ func (p *NativePage) buildWorkspaceTranscriptMessage(c *ui.Context, row view.Mes
 	turn.Children(func() {
 		ui.Column(c).Label("Message content " + row.ID).FillWidth().MinWidth(0).Gap(4).Children(func() {
 			streaming := row.Status == view.Running || row.Status == view.Stopping
-			scope := documentScope(MiddleSurfaceTranscript, binding, row.ID, row.Text, streaming)
 			rawKey := binding.session + "\x00" + binding.branch + "\x00" + binding.child + "\x00" + row.ID
 			rawShown := assistant && !commentary && p.rawMarkdownRows[rawKey]
+			var translatedText, translateErr string
+			var translating, needsENToZH, showingTranslation bool
+			if assistant && !commentary && !streaming && row.Text != "" {
+				needsENToZH = translate.NeedsTranslation(row.Text, translate.DirENToZH)
+				if needsENToZH {
+					trigger := p.translateEnabledForSession(binding.session) || p.translate.rowManualOn[rawKey]
+					translatedText, translating, translateErr = p.lookupOrRequestOutputTranslation(rawKey, row.Text, trigger)
+					showingTranslation = translatedText != "" && !p.translate.rowShowOriginal[rawKey]
+				}
+			}
+			displayRow := row
+			if showingTranslation {
+				displayRow.Text = translatedText
+			}
+			scope := documentScope(MiddleSurfaceTranscript, binding, row.ID, displayRow.Text, streaming)
 			body := func() {
 				if rawShown {
 					t := c.Theme()
 					ui.Column(c.Key("raw-markdown-"+row.ID)).Label("Raw markdown "+row.ID).FillWidth().MinWidth(0).
 						Padding(10, 12).Radius(theme.RadiusCtrl).Background(workspacePalette(c).subtle).Children(func() {
-						ui.Text(c, row.Text).Font(workspaceCodeFont).FontSize(13).LineHeight(1.5).TextColor(t.Text).Wrap().Selectable().FillWidth()
+						ui.Text(c, displayRow.Text).Font(workspaceCodeFont).FontSize(13).LineHeight(1.5).TextColor(t.Text).Wrap().Selectable().FillWidth()
 					})
 					return
 				}
-				p.withMiddleScope(scope, func() { p.buildWorkspaceTranscriptMarkdown(c, row, options, commentary) })
+				p.withMiddleScope(scope, func() { p.buildWorkspaceTranscriptMarkdown(c, displayRow, options, commentary) })
 			}
 			if commentary && row.Text != "" {
 				// Keep the hover action beside the commentary, without another toolbar.
@@ -747,7 +762,7 @@ func (p *NativePage) buildWorkspaceTranscriptMessage(c *ui.Context, row view.Mes
 			}
 			if row.Text != "" && !commentary {
 				actionsRow := ui.Row(c).Label("Message content actions " + row.ID).FillWidth().Gap(2).AlignItems(ui.Center)
-				if assistant && !rawShown && !turn.Hovered() && !turn.FocusWithin() {
+				if assistant && !rawShown && !showingTranslation && !translating && translateErr == "" && !turn.Hovered() && !turn.FocusWithin() {
 					actionsRow.Opacity(0)
 				}
 				actionsRow.Children(func() {
@@ -775,6 +790,42 @@ func (p *NativePage) buildWorkspaceTranscriptMessage(c *ui.Context, row view.Mes
 						})
 						if rawShown {
 							rawBtn.TextColor(c.Theme().Accent)
+						}
+						if translating {
+							kit.Text(c, "翻译中…", kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, Key: "msg-tr-busy-" + row.ID}).Padding(0, 4)
+						} else if translatedText != "" {
+							trTip := "查看中文译文"
+							if showingTranslation {
+								trTip = "查看英文原文"
+							}
+							trBtn := workspaceMessageIconButton(c, "message-translate", "Toggle translation "+row.ID, "globe", trTip).OnClick(func() {
+								if p.translate.rowShowOriginal == nil {
+									p.translate.rowShowOriginal = map[string]bool{}
+								}
+								p.translate.rowShowOriginal[rawKey] = showingTranslation
+							})
+							if showingTranslation {
+								trBtn.TextColor(c.Theme().Accent)
+							}
+						} else if needsENToZH {
+							trTip := "翻译为中文"
+							if translateErr != "" {
+								trTip = "翻译失败，点击重试：" + translateErr
+							}
+							trBtn := workspaceMessageIconButton(c, "message-translate", "Translate message "+row.ID, "globe", trTip).OnClick(func() {
+								if p.translate.rowManualOn == nil {
+									p.translate.rowManualOn = map[string]bool{}
+								}
+								if p.translate.rowShowOriginal != nil {
+									delete(p.translate.rowShowOriginal, rawKey)
+								}
+								delete(p.translate.rowErrors, rawKey)
+								p.translate.rowManualOn[rawKey] = true
+								p.lookupOrRequestOutputTranslation(rawKey, row.Text, true)
+							})
+							if translateErr != "" {
+								trBtn.TextColor(c.Theme().Danger)
+							}
 						}
 						p.buildWorkspaceReplyActions(c, block)
 					} else if own && block.Kind == product.BlockKindStatus && block.Name == "error" {
@@ -1006,22 +1057,52 @@ func (p *NativePage) buildWorkspaceUserTurn(c *ui.Context, row view.Message) {
 func (p *NativePage) buildWorkspaceUserBubble(c *ui.Context, row view.Message, caption string, actions func(visible bool)) {
 	t := c.Theme()
 	bubbleText := t.Text.Mix(t.Surface, .05)
+	userKey := "user\x00" + p.selected + "\x00" + row.ID
+	enPrompt, hasEN := p.lookupUserEnglishTranslation(row.Text)
+	showEN := hasEN && p.translate.rowShowOriginal[userKey]
+	displayText := row.Text
+	if showEN {
+		displayText = enPrompt
+	}
 	turn := ui.Column(c).Label("User turn " + row.ID).FillWidth().Gap(4).AlignItems(ui.End)
 	turn.Children(func() {
-		if caption != "" {
-			kit.Text(c, caption, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, Key: "interjection-label"})
+		if caption != "" || hasEN {
+			ui.Row(c.Key("user-meta-"+row.ID)).Gap(6).AlignItems(ui.Center).Children(func() {
+				if caption != "" {
+					kit.Text(c, caption, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, Key: "interjection-label"})
+				}
+				if hasEN {
+					lbl := "已译为英文发送 · 查看英文"
+					if showEN {
+						lbl = "发给模型的英文 · 查看中文原文"
+					}
+					btn := ui.ButtonBase(c.Key("user-tr-"+row.ID)).Label("Toggle sent English " + row.ID).
+						Padding(1, 6).Radius(6).TextColor(t.TextMuted).OnClick(func() {
+						if p.translate.rowShowOriginal == nil {
+							p.translate.rowShowOriginal = map[string]bool{}
+						}
+						p.translate.rowShowOriginal[userKey] = !showEN
+					})
+					if showEN {
+						btn.TextColor(t.Accent)
+					}
+					btn.Children(func() {
+						ui.Text(c, lbl).FontSize(11.5).LineHeight(1.3).SingleLine()
+					})
+				}
+			})
 		}
 		ui.Row(c).Label("User message column " + row.ID).FillWidth().Reverse().Wrap().Gap(4).AlignItems(ui.Center).Children(func() {
-			textWidth, _ := c.MeasureText(0, ui.Span{Text: row.Text, Font: t.Font, Size: t.FontSize, Weight: 400})
+			textWidth, _ := c.MeasureText(0, ui.Span{Text: displayText, Font: t.Font, Size: t.FontSize, Weight: 400})
 			// Give a short second line more of the message when a single line just overflows.
 			const inset = 13
 			const maxBody = 560 - 2*inset
-			if textWidth > maxBody && !strings.ContainsRune(row.Text, '\n') {
+			if textWidth > maxBody && !strings.ContainsRune(displayText, '\n') {
 				textWidth *= .64
 			}
 			ui.Column(c).Label("User message "+row.ID).Width(min(textWidth, maxBody)+2*inset).MaxWidthPercent(100).MinWidth(0).
 				Padding(7, inset).Radius(14).Background(workspacePalette(c).subtle.Mix(t.Text, .034)).Children(func() {
-				ui.Text(c, row.Text).Selectable().TextColor(bubbleText).FontSize(t.FontSize).FontWeight(400).LineHeight(p.readingLineHeight())
+				ui.Text(c, displayText).Selectable().TextColor(bubbleText).FontSize(t.FontSize).FontWeight(400).LineHeight(p.readingLineHeight())
 			})
 			if actions != nil {
 				actions(turn.Hovered() || turn.FocusWithin())

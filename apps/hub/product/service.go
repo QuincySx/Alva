@@ -413,6 +413,11 @@ func (s *HubService) submitDraftWithFiles(ctx context.Context, id, prompt string
 	return start.TurnID, err
 }
 
+func (s *HubService) submitTranslatedDraftWithFiles(ctx context.Context, id, prompt string, selections []ComposerPreparation, references []DraftReferenceSelection, inputFiles []engine.InputFile, userText string) (string, error) {
+	start, err := s.admitWithExpectedBinding(ctx, context.Background(), id, prompt, selections, references, inputFiles, userText, "", nil, "", "", "", true)
+	return start.TurnID, err
+}
+
 // admitDraftWithFiles is the one admission path for every entry. owner bounds
 // the execution's lifetime; ctx bounds only admission.
 func (s *HubService) admitDraftWithFiles(ctx, owner context.Context, id, prompt string, selections []ComposerPreparation, references []DraftReferenceSelection, inputFiles []engine.InputFile, userText string) (TurnStart, error) {
@@ -430,10 +435,10 @@ func (s *HubService) admitTurn(ctx, owner context.Context, id, prompt string, se
 // before a Turn (edit, regenerate), queueID names the queued input this
 // admission dispatches.
 func (s *HubService) admitWith(ctx, owner context.Context, id, prompt string, selections []ComposerPreparation, references []DraftReferenceSelection, inputFiles []engine.InputFile, userText, origin string, line *hub.LineFork, queueID string) (TurnStart, error) {
-	return s.admitWithExpectedBinding(ctx, owner, id, prompt, selections, references, inputFiles, userText, origin, line, queueID, "", "")
+	return s.admitWithExpectedBinding(ctx, owner, id, prompt, selections, references, inputFiles, userText, origin, line, queueID, "", "", false)
 }
 
-func (s *HubService) admitWithExpectedBinding(ctx, owner context.Context, id, prompt string, selections []ComposerPreparation, references []DraftReferenceSelection, inputFiles []engine.InputFile, userText, origin string, line *hub.LineFork, queueID, expectedBranchID, expectedLineID string) (TurnStart, error) {
+func (s *HubService) admitWithExpectedBinding(ctx, owner context.Context, id, prompt string, selections []ComposerPreparation, references []DraftReferenceSelection, inputFiles []engine.InputFile, userText, origin string, line *hub.LineFork, queueID, expectedBranchID, expectedLineID string, separateDisplay ...bool) (TurnStart, error) {
 	var start TurnStart
 	lock := s.sessionLock(id)
 	lock.Lock()
@@ -508,6 +513,7 @@ func (s *HubService) admitWithExpectedBinding(ctx, owner context.Context, id, pr
 			return start, engine.ErrUnsupported
 		}
 	}
+	rawPrompt := prompt
 	prompt, err = s.draftPromptLocked(id, branch, detail.Session.Workspace, prompt, references)
 	if err != nil {
 		return start, err
@@ -522,7 +528,8 @@ func (s *HubService) admitWithExpectedBinding(ctx, owner context.Context, id, pr
 		forked.NativeFork = s.nativeForkable(ctx, id, line.TurnID, branch, false)
 		line = &forked
 	}
-	if len(inputFiles) == 0 && len(inputSkills) == 0 && origin == "" && line == nil && queueID == "" {
+	separate := len(separateDisplay) > 0 && separateDisplay[0] && userText != "" && userText != rawPrompt
+	if len(inputFiles) == 0 && len(inputSkills) == 0 && origin == "" && line == nil && queueID == "" && !separate {
 		start.TurnID, start.ExecutionID, start.Done, err = s.Runtime.StartOnBranchOwned(owner, id, branch.ID, prompt)
 	} else {
 		start.TurnID, start.ExecutionID, start.Done, err = s.Runtime.StartComposerOnBranchOwned(owner, id, branch.ID, hub.ComposerTurnInput{Origin: origin, Prompt: prompt, UserText: userText, Files: inputFiles, Skills: inputSkills, Line: line, QueueID: queueID})

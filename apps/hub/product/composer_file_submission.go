@@ -9,14 +9,30 @@ import (
 )
 
 func (s *HubService) SubmitComposerFileDraft(ctx context.Context, id, prompt string, selections []ComposerPreparation, legacy []DraftReferenceSelection, captured []ComposerFileSelection) (string, error) {
-	if len(captured) == 0 {
-		return s.submitDraft(ctx, id, prompt, selections, legacy)
+	return s.SubmitTranslatedComposerFileDraft(ctx, id, prompt, prompt, selections, legacy, captured)
+}
+
+// SubmitTranslatedComposerFileDraft records displayText as the user's visible
+// transcript message while delivering enginePrompt to the active engine once
+// (preserving prompt prefix cache stability across future turns).
+func (s *HubService) SubmitTranslatedComposerFileDraft(ctx context.Context, id, displayText, enginePrompt string, selections []ComposerPreparation, legacy []DraftReferenceSelection, captured []ComposerFileSelection) (string, error) {
+	if displayText == "" {
+		displayText = enginePrompt
 	}
-	modelPrompt, inputs, err := s.prepareComposerFileDraft(ctx, id, prompt, legacy, captured)
+	if len(captured) == 0 {
+		if displayText == enginePrompt {
+			return s.submitDraft(ctx, id, enginePrompt, selections, legacy)
+		}
+		return s.submitTranslatedDraftWithFiles(ctx, id, enginePrompt, selections, legacy, nil, displayText)
+	}
+	modelPrompt, inputs, err := s.prepareComposerFileDraft(ctx, id, enginePrompt, legacy, captured)
 	if err != nil {
 		return "", err
 	}
-	return s.submitDraftWithFiles(ctx, id, modelPrompt, selections, legacy, inputs, prompt)
+	if displayText == enginePrompt {
+		return s.submitDraftWithFiles(ctx, id, modelPrompt, selections, legacy, inputs, displayText)
+	}
+	return s.submitTranslatedDraftWithFiles(ctx, id, modelPrompt, selections, legacy, inputs, displayText)
 }
 
 func (s *HubService) prepareComposerFileDraft(ctx context.Context, id, prompt string, legacy []DraftReferenceSelection, captured []ComposerFileSelection) (string, []engine.InputFile, error) {

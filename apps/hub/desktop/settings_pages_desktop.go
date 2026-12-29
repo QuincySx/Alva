@@ -140,6 +140,7 @@ func (p *NativePage) buildPluginsCategory(c *ui.Context) {
 				{key: "media", title: "媒体工具", kitIcon: kiticon.Image, summary: state(hub.CapabilityMedia), open: p.openMediaSettings},
 				{key: "addon-rtk", title: "RTK 输出压缩", kitIcon: kiticon.Terminal, summary: p.addonRTKSummary(), open: p.openRTKAddonSettings},
 				{key: "addon-cua", title: "桌面操控（Cua Driver）", kitIcon: kiticon.Window, summary: p.addonCuaSummary(), open: p.openCuaAddonSettings},
+				{key: "addon-translate", title: "自动翻译（中⇄英）", icon: "globe", summary: p.addonTranslateSummary(), open: p.openTranslateAddonSettings},
 			})
 			settingsGroup(c, "settings-capabilities", "Agent 能力", "", func() {
 				p.settingsSwitchRow(c, hub.CapabilitySubagents, "", "原生子 Agent", "最多 8 个（并行 2 个），派生仍需审批")

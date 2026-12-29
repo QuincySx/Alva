@@ -120,6 +120,7 @@ type NativePage struct {
 	notchHUD                       *notchHUD
 	remoteSettings                 workspaceRemoteState
 	addons                         workspaceAddonsState
+	translate                      workspaceTranslateState
 	sessions                       []hub.Session
 	sessionQuery                   string
 	sessionLoadedQuery             string
@@ -856,8 +857,20 @@ func (p *NativePage) sendPreparedFileSnapshot(prompt string, selections []produc
 	}
 	p.busy = true
 	p.chat.Busy = true
+	translateOn := p.translateEnabledForSession(id)
 	go func() {
-		_, err := p.api().SubmitComposerFileDraft(p.ctx, id, prompt, selections, references, files)
+		enginePrompt := prompt
+		var err error
+		if translateOn {
+			enginePrompt, _, err = p.translateInputZHToEN(p.ctx, prompt)
+		}
+		if err == nil {
+			if p.Service != nil && enginePrompt != prompt {
+				_, err = p.Service.SubmitTranslatedComposerFileDraft(p.ctx, id, prompt, enginePrompt, selections, references, files)
+			} else {
+				_, err = p.api().SubmitComposerFileDraft(p.ctx, id, enginePrompt, selections, references, files)
+			}
+		}
 		var draftErr error
 		if err == nil && draft.valid {
 			_, draftErr = p.api().ComposerDrafts().Consume(p.ctx, draft.scope, draft.revision)

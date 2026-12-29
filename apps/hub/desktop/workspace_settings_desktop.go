@@ -39,7 +39,7 @@ func workspaceSettingsPane(name string) bool {
 	case "preferences", "developer", "connections", "gateway", "remote", "settings-scope",
 		"settings-plugins", "settings-rules", "settings-data", "settings-security",
 		"settings", "plugins", "tools", "commands", "media-settings", "browser-settings", "memory-settings", "ui-plugins",
-		"addon-rtk", "addon-cua":
+		"addon-rtk", "addon-cua", "addon-translate":
 		return true
 	}
 	return false
@@ -59,7 +59,7 @@ func (p *NativePage) workspaceSettingsCategory() string {
 		return "remote"
 	case "settings-scope":
 		return p.settingsScope.destination
-	case "settings-plugins", "settings", "plugins", "tools", "commands", "media-settings", "browser-settings", "memory-settings", "ui-plugins", "addon-rtk", "addon-cua":
+	case "settings-plugins", "settings", "plugins", "tools", "commands", "media-settings", "browser-settings", "memory-settings", "ui-plugins", "addon-rtk", "addon-cua", "addon-translate":
 		return "plugins"
 	case "settings-rules":
 		return "rules"
@@ -575,6 +575,10 @@ func (p *NativePage) buildWorkspaceSettings(c *ui.Context) {
 						}
 						if p.pane == "addon-cua" {
 							p.buildCuaDriverAddonSettings(c)
+							return
+						}
+						if p.pane == "addon-translate" {
+							p.buildTranslateAddonSettings(c)
 							return
 						}
 						if p.pane == "settings-plugins" || p.pane == "settings-rules" || p.pane == "settings-data" || p.pane == "settings-security" || p.pane == "memory-settings" {
