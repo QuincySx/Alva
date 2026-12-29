@@ -450,13 +450,6 @@ func (p *NativePage) splitMenu(c *ui.Context, m *ui.Menu, g *terminalGroup, r *t
 		if m.Item(trLabel).Chosen() {
 			p.setTranslateEnabledForKey(cliKey, !pol.Translate)
 		}
-		enhLabel := "开启提示词增强（CLI 独立）"
-		if pol.PromptEnhance {
-			enhLabel = "关闭提示词增强（CLI 独立）"
-		}
-		if m.Item(enhLabel).Chosen() {
-			p.setPromptEnhanceEnabledForKey(cliKey, !pol.PromptEnhance)
-		}
 		m.Separator()
 	}
 	if v := r.launchConfig.Vendor; v == "codex" || v == "claude" || v == "antigravity-cli" {

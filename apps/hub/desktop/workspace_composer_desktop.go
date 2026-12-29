@@ -392,78 +392,38 @@ func (p *NativePage) buildWorkspaceComposerCard(c *ui.Context, running, waiting,
 			p.buildWorkspacePermissionMenu(c, permission, target)
 			trChannelKey := translateChannelKeyForTarget(target)
 			trChannelLabel := translateChannelLabel(trChannelKey)
-			trPol := p.translateChannelPolicy(trChannelKey)
-			trActive := trPol.Any()
-			chipIcon, chipText := "globe", "通道辅助"
-			switch {
-			case trPol.Translate && trPol.PromptEnhance:
-				chipIcon, chipText = "sparkles", "中⇄En+润"
-			case trPol.Translate:
-				chipIcon, chipText = "globe", "中⇄En"
-			case trPol.PromptEnhance:
-				chipIcon, chipText = "sparkles", "提示词增强"
-			}
-			translateChip := workspaceComposerChipBase(c.Key("translate-toggle"), "Toggle channel assist").
-				Expanded(p.translate.popoverOpen).Disabled(p.busy || loading).OnClick(func() {
-				p.closeWorkspacePicker()
-				p.translate.popoverOpen = !p.translate.popoverOpen
-				p.composer.addOpen, p.composer.permissionOpen, p.composer.targetOpen, p.composer.folderOpen, p.composer.contextOpen = false, false, false, false, false
+			translateOn := p.translateEnabledForKey(trChannelKey)
+			translateChip := workspaceComposerChipBase(c.Key("translate-toggle"), "Toggle auto ZH-EN translation").
+				Disabled(p.busy || loading).OnClick(func() {
+				p.toggleTranslateForKey(trChannelKey)
 			}).Children(func() {
 				glyphColor := c.Theme().TextMuted
-				if trActive {
+				if translateOn {
 					glyphColor = c.Theme().Accent
 				}
-				ui.Icon(c, workspaceIcon(chipIcon)).Size(workspaceComposerGlyphSize, workspaceComposerGlyphSize).Shrink(0).TextColor(glyphColor)
-				lbl := composerOptionText(c, chipText)
-				if trActive {
+				ui.Icon(c, workspaceIcon("globe")).Size(workspaceComposerGlyphSize, workspaceComposerGlyphSize).Shrink(0).TextColor(glyphColor)
+				lbl := composerOptionText(c, "中⇄En")
+				if translateOn {
 					lbl.TextColor(c.Theme().Accent)
 				}
 			})
-			if trActive {
+			if translateOn {
 				translateChip.Background(workspacePalette(c).selection)
 			}
-			if !p.translate.popoverOpen {
-				trTitle, trSub := trChannelLabel+" · 通道辅助（已关闭）", "默认关闭；点击按当前 Agent 通道独立开启互译或提示词增强"
-				if trActive {
-					trTitle = trChannelLabel + " · " + chipText + "（已持久开启）"
-					if !p.translateBackendConfigured() {
-						trSub = "未配置辅助模型；请点击前往「通道辅助」设置"
-					} else {
-						trSub = "仅对当前 Agent 通道永久生效，使用有界近期上下文控制费用"
-					}
+			trTitle, trSub := trChannelLabel+" · 中⇄英（已关闭）", "点击后仅对 "+trChannelLabel+" 持久开启；不影响 CLI 终端或其它 Agent"
+			if translateOn {
+				trTitle = trChannelLabel + " · 中⇄英（已持久开启）"
+				if !p.translateBackendConfigured() {
+					trSub = "未配置翻译模型；请前往「设置 → 插件与工具 → 通道辅助」"
+				} else {
+					trSub = "该 Agent 通道下永久生效：发前中→英保缓存，回后英→中（点击关闭）"
 				}
-				kit.RichTooltip(c, translateChip, kit.RichTooltipProps{Title: trTitle, Subtitle: trSub})
 			}
-			workspaceComposerPopover(c, translateChip, &p.translate.popoverOpen, 256, func() {
-				ui.Column(c.Key("tr-pop-body")).FillWidth().Padding(6, 8).Gap(8).Children(func() {
-					kit.Text(c, trChannelLabel, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, SingleLine: true})
-					trOn := trPol.Translate
-					ui.Row(c.Key("tr-pop-trans")).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-						kit.Text(c, "中⇄英自动互译", kit.TextProps{SingleLine: true}).Grow(1)
-						kit.Switch(c, &trOn, "Toggle auto ZH-EN translation", kit.SwitchProps{Key: "pop-sw-translate"}).OnChange(func() {
-							p.setTranslateEnabledForKey(trChannelKey, trOn)
-						})
-					})
-					enhOn := trPol.PromptEnhance
-					ui.Row(c.Key("tr-pop-enh")).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-						kit.Text(c, "提示词增强", kit.TextProps{SingleLine: true}).Grow(1)
-						kit.Switch(c, &enhOn, "Toggle prompt enhance", kit.SwitchProps{Key: "pop-sw-enhance"}).OnChange(func() {
-							p.setPromptEnhanceEnabledForKey(trChannelKey, enhOn)
-						})
-					})
-					ui.Box(c).FillWidth().Height(1).Background(c.Theme().Border)
-					workspaceComposerMenuItem(c.Key("tr-pop-settings"), "配置模型与上下文预算…").OnClick(func() {
-						p.translate.popoverOpen = false
-						p.openTranslateAddonSettings()
-					}).Children(func() {
-						ui.Icon(c, workspaceIcon("settings")).Size(workspaceIconSize, workspaceIconSize).Shrink(0).TextColor(c.Theme().TextMuted)
-						ui.Text(c, "配置模型与上下文预算…").FontSize(workspaceFontBody).SingleLine()
-					})
-				})
-			})
+			kit.RichTooltip(c, translateChip, kit.RichTooltipProps{Title: trTitle, Subtitle: trSub})
 			ui.Box(c).Grow(1).MinWidth(0)
 			p.buildWorkspaceComposerModel(c, target, loading)
 			p.buildWorkspaceContextMeter(c)
+			p.buildWorkspacePromptSparkleButton(c, waiting, loading)
 			if running {
 				if p.workspaceRunningInput() && strings.TrimSpace(p.model.Draft) != "" {
 					queueHint := "加入排队，当前轮次结束后发送"
@@ -494,6 +454,58 @@ func (p *NativePage) buildWorkspaceComposerCard(c *ui.Context, running, waiting,
 			}
 		})
 	})
+}
+
+func (p *NativePage) buildWorkspacePromptSparkleButton(c *ui.Context, waiting, loading bool) {
+	if p.canUndoComposerPromptFix() {
+		undo := workspaceComposerIconButton(c.Key("prompt-fix-undo"), "refresh-cw", "Undo prompt optimization", "", workspaceComposerControlHeight).
+			Radius(theme.RadiusCtrl).Disabled(p.busy || waiting || loading).OnClick(p.undoComposerPromptFix)
+		kit.RichTooltip(c, undo, kit.RichTooltipProps{
+			Title:    "还原优化前草稿",
+			Subtitle: "恢复点击小星星之前的原始内容",
+		})
+	}
+	hasText := strings.TrimSpace(p.model.Draft) != ""
+	fixing := p.translate.promptFixing
+	disabled := p.busy || waiting || loading || fixing || !hasText
+	t := c.Theme()
+	// Warm luminous accent shimmer when ready with draft text ("布灵布灵" sparkle).
+	glyphColor := t.TextMuted
+	if hasText && !disabled {
+		glyphColor = t.Accent
+		if !p.reducedMotion(c) {
+			phase := float32((time.Now().UnixMilli() % 2400)) / 2400.0
+			// Smooth triangle wave 0 -> 1 -> 0 so the sparkle gently breathes without jitter.
+			if phase > 0.5 {
+				phase = (1.0 - phase) * 2
+			} else {
+				phase *= 2
+			}
+			glyphColor = t.Accent.Mix(t.Warning, 0.35*phase)
+		}
+	}
+	btn := workspaceComposerIconButtonState(
+		c.Key("prompt-sparkle"),
+		"sparkles",
+		"Optimize and fix prompt",
+		"",
+		workspaceComposerControlHeight,
+		fixing,
+		t.Accent,
+		p.reducedMotion(c),
+	).Radius(theme.RadiusCtrl).TextColor(glyphColor).Disabled(disabled && !fixing).OnClick(p.optimizeComposerDraft)
+	if hasText && !disabled && !fixing {
+		btn.Background(workspacePalette(c).selection.Alpha(0.65))
+	}
+	title, sub := "修复与优化提示词", "修正语音输入错别字、口语与标点，保护代码块与路径"
+	if fixing {
+		title, sub = "正在优化提示词…", "结合近期有界上下文修正错别字并润色表达"
+	} else if !hasText {
+		sub = "输入或语音听写内容后点击即可原地修复与优化"
+	} else if !p.translateBackendConfigured() {
+		sub = "请先在「设置 → 插件与工具 → 通道辅助」配置辅助模型"
+	}
+	kit.RichTooltip(c, btn, kit.RichTooltipProps{Title: title, Subtitle: sub})
 }
 
 func (p *NativePage) buildWorkspaceComposerModel(c *ui.Context, target hub.Target, loading bool) {

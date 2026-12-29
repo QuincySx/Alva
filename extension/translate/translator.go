@@ -77,7 +77,7 @@ func buildSystemPrompt(dir Direction, glossary []string) string {
 	case DirENToZH:
 		b.WriteString("You are a precise technical translator for software engineering answers. Translate the <input> English text into clear, idiomatic, concise Simplified Chinese.\n")
 	case Direction(ModePromptEnhance):
-		b.WriteString("You are a senior software engineering prompt editor. Clarify and structure the user's <input> prompt into a concise, actionable, unambiguous instruction in the SAME language as <input>, without inventing requirements or changing intent.\n")
+		b.WriteString("You are a precise prompt editor helping fix voice-IME transcription errors and polish software engineering prompts. Repair homophones/typos (using <recent_context> and glossary for project/technical terms), fix punctuation, remove spoken filler words, and organize <input> into a clear, concise, actionable prompt in the SAME language as <input>, without inventing requirements or changing intent.\n")
 	case Direction(ModeTranslateEnhance):
 		b.WriteString("You are a senior software engineering prompt editor and translator. Translate the user's <input> into clear, idiomatic, concise, well-structured English ready for a coding agent, clarifying ambiguous pronouns using <recent_context> without inventing new requirements.\n")
 	default:

@@ -857,13 +857,13 @@ func (p *NativePage) sendPreparedFileSnapshot(prompt string, selections []produc
 	}
 	p.busy = true
 	p.chat.Busy = true
-	assistPolicy := p.translateChannelPolicy(translateChannelKeyForTarget(p.workspaceComposerTarget()))
+	translateOn := p.translateEnabledForTarget(p.workspaceComposerTarget())
 	assistContext := p.recentAssistContextTurns()
 	go func() {
 		enginePrompt := prompt
 		var err error
-		if assistPolicy.Any() {
-			enginePrompt, _, err = p.processChannelInput(p.ctx, assistPolicy, prompt, assistContext)
+		if translateOn {
+			enginePrompt, _, err = p.processChannelInput(p.ctx, ChannelAssistPolicy{Translate: true}, prompt, assistContext)
 		}
 		if err == nil {
 			if p.Service != nil && enginePrompt != prompt {

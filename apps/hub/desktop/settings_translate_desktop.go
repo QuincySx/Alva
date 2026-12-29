@@ -59,11 +59,15 @@ type workspaceTranslateState struct {
 	hasCustomKey bool
 	keyDraft     string
 	clearKey     bool
-	testing      bool
-	testResult   string
-	problem      string
-	notice       string
-	popoverOpen  bool
+	testing           bool
+	testResult        string
+	problem           string
+	notice            string
+	promptFixing      bool
+	promptFixEpoch    uint64
+	promptUndoSession string
+	promptUndoBefore  string
+	promptUndoAfter   string
 
 	// Per-terminal-tab CLI assist draft & busy state (ephemeral UI input only).
 	cliDrafts  map[string]string
@@ -525,6 +529,63 @@ func (p *NativePage) resolveTranslator(ctx context.Context) (*translate.Translat
 	}, nil
 }
 
+func (p *NativePage) optimizeComposerDraft() {
+	p.ensureTranslateState()
+	tr := &p.translate
+	if tr.promptFixing || p.busy {
+		return
+	}
+	draft := p.model.Draft
+	if strings.TrimSpace(draft) == "" {
+		return
+	}
+	sessionID := p.selected
+	recent := p.recentAssistContextTurns()
+	tr.promptFixing = true
+	tr.promptFixEpoch++
+	epoch := tr.promptFixEpoch
+	p.problem = ""
+	go func() {
+		out, _, err := p.processChannelInput(p.ctx, ChannelAssistPolicy{PromptEnhance: true}, draft, recent)
+		p.dispatch(func() {
+			if tr.promptFixEpoch != epoch {
+				return
+			}
+			tr.promptFixing = false
+			if err != nil {
+				p.problem = "提示词优化失败：" + err.Error()
+				return
+			}
+			if p.selected != sessionID || p.model.Draft != draft {
+				return
+			}
+			if strings.TrimSpace(out) == "" || out == draft {
+				return
+			}
+			tr.promptUndoSession = sessionID
+			tr.promptUndoBefore = draft
+			tr.promptUndoAfter = out
+			p.model.Draft = out
+			p.markWorkspaceDraftEdited()
+		})
+	}()
+}
+
+func (p *NativePage) undoComposerPromptFix() {
+	tr := &p.translate
+	if tr.promptUndoBefore == "" || p.selected != tr.promptUndoSession || p.model.Draft != tr.promptUndoAfter {
+		return
+	}
+	p.model.Draft = tr.promptUndoBefore
+	tr.promptUndoBefore, tr.promptUndoAfter, tr.promptUndoSession = "", "", ""
+	p.markWorkspaceDraftEdited()
+}
+
+func (p *NativePage) canUndoComposerPromptFix() bool {
+	tr := &p.translate
+	return tr.promptUndoBefore != "" && p.selected == tr.promptUndoSession && p.model.Draft == tr.promptUndoAfter
+}
+
 func (p *NativePage) processChannelInput(ctx context.Context, pol ChannelAssistPolicy, text string, recent []translate.ContextTurn) (string, bool, error) {
 	if !pol.Any() {
 		return text, false, nil
@@ -891,25 +952,13 @@ func (p *NativePage) buildTranslateAddonSettings(c *ui.Context) {
 					ui.Column(c.Key("translate-ch-list-"+grp)).FillWidth().Gap(8).Children(func() {
 						for _, item := range items {
 							entry := item
-							pol := p.translateChannelPolicy(entry.Key)
-							trOn, enhOn := pol.Translate, pol.PromptEnhance
-							ui.Row(c.Key("tr-ch-"+entry.Key)).FillWidth().AlignItems(ui.Center).Gap(14).Children(func() {
+							trOn := p.translateEnabledForKey(entry.Key)
+							ui.Row(c.Key("tr-ch-"+entry.Key)).FillWidth().AlignItems(ui.Center).Gap(10).Children(func() {
 								kit.Text(c, entry.Label, kit.TextProps{SingleLine: true}).Grow(1)
-								ui.Row(c.Key("tr-ch-t-"+entry.Key)).Gap(6).AlignItems(ui.Center).Children(func() {
-									kit.Text(c, "中⇄英", kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, SingleLine: true})
-									kit.Switch(c, &trOn, "Toggle translation for "+entry.Key, kit.SwitchProps{
-										Key: "tr-sw-" + entry.Key,
-									}).OnChange(func() {
-										p.setTranslateEnabledForKey(entry.Key, trOn)
-									})
-								})
-								ui.Row(c.Key("tr-ch-e-"+entry.Key)).Gap(6).AlignItems(ui.Center).Children(func() {
-									kit.Text(c, "提示词增强", kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, SingleLine: true})
-									kit.Switch(c, &enhOn, "Toggle prompt enhance for "+entry.Key, kit.SwitchProps{
-										Key: "tr-enh-" + entry.Key,
-									}).OnChange(func() {
-										p.setPromptEnhanceEnabledForKey(entry.Key, enhOn)
-									})
+								kit.Switch(c, &trOn, "Toggle translation for "+entry.Key, kit.SwitchProps{
+									Key: "tr-sw-" + entry.Key,
+								}).OnChange(func() {
+									p.setTranslateEnabledForKey(entry.Key, trOn)
 								})
 							})
 						}
@@ -958,7 +1007,11 @@ func (p *NativePage) buildTerminalCLITranslateBar(c *ui.Context, r *terminalWork
 				Disabled(busy).Grow(1).MinWidth(0).OnChange(func() {
 				tr.cliDrafts[r.tabKey] = draft
 			})
-			kit.Button(c, "处理并发出", kit.ButtonProps{
+			workspaceIconAction(c, "cli-tr-fix-"+r.tabKey, "Fix CLI prompt "+r.tabKey, "sparkles").
+				Tooltip("修复语音输入错别字并优化提示词").
+				Disabled(busy || strings.TrimSpace(draft) == "").
+				OnClick(func() { p.optimizeCLITranslateDraft(r) })
+			kit.Button(c, "译并发出", kit.ButtonProps{
 				Key:      "cli-tr-send-" + r.tabKey,
 				Kind:     kit.Primary,
 				Busy:     busy,
@@ -966,7 +1019,7 @@ func (p *NativePage) buildTerminalCLITranslateBar(c *ui.Context, r *terminalWork
 				OnClick:  func() { p.sendTranslatedCLIInput(r) },
 			}).Label("Translate and send to CLI " + r.tabKey)
 			workspaceIconAction(c, "cli-tr-close-"+r.tabKey, "Close CLI translation bar "+r.tabKey, "x").
-				Tooltip("关闭该 CLI 通道的持久辅助开关").OnClick(func() {
+				Tooltip("关闭该 CLI 通道的持久翻译开关").OnClick(func() {
 				p.setTranslateChannelPolicy(cliKey, ChannelAssistPolicy{})
 			})
 		})
@@ -974,6 +1027,39 @@ func (p *NativePage) buildTerminalCLITranslateBar(c *ui.Context, r *terminalWork
 			kit.Text(c, errText, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneDanger, Key: "cli-tr-err-" + r.tabKey}).Wrap()
 		}
 	})
+}
+
+func (p *NativePage) optimizeCLITranslateDraft(r *terminalWorkspace) {
+	if r == nil {
+		return
+	}
+	tr := &p.translate
+	text := strings.TrimSpace(tr.cliDrafts[r.tabKey])
+	if text == "" || tr.cliBusy[r.tabKey] {
+		return
+	}
+	if tr.cliBusy == nil {
+		tr.cliBusy = map[string]bool{}
+	}
+	if tr.cliProblem == nil {
+		tr.cliProblem = map[string]string{}
+	}
+	tr.cliBusy[r.tabKey] = true
+	delete(tr.cliProblem, r.tabKey)
+	tabKey := r.tabKey
+	go func() {
+		out, _, err := p.processChannelInput(p.ctx, ChannelAssistPolicy{PromptEnhance: true}, text, nil)
+		p.dispatch(func() {
+			delete(tr.cliBusy, tabKey)
+			if err != nil {
+				tr.cliProblem[tabKey] = "优化失败：" + err.Error()
+				return
+			}
+			if strings.TrimSpace(out) != "" {
+				tr.cliDrafts[tabKey] = out
+			}
+		})
+	}()
 }
 
 func (p *NativePage) sendTranslatedCLIInput(r *terminalWorkspace) {

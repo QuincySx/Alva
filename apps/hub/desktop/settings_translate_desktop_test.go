@@ -113,15 +113,10 @@ func TestTranslateManualComposerToggleAndBidirectionalFlow(t *testing.T) {
 	p.selectSession(session.ID)
 	waitWorkspace(t, p, tester, func() bool { return p.selected == session.ID && p.detail.Session.ID == session.ID && !p.polling && !p.chat.Busy })
 
-	// Open channel assist popover and toggle ZH-EN translation ON for gui:alva permanently.
-	if err := tester.Click("Toggle channel assist"); err != nil {
-		t.Fatalf("open channel assist popover: %v", err)
-	}
-	tester.Frame()
+	// Click manual 1-click composer toggle "Toggle auto ZH-EN translation": enables gui:alva permanently.
 	if err := tester.Click("Toggle auto ZH-EN translation"); err != nil {
-		t.Fatalf("click translate toggle in popover: %v", err)
+		t.Fatalf("click translate toggle: %v", err)
 	}
-	p.translate.popoverOpen = false
 	tester.Frame()
 	if !p.translateEnabledForKey("gui:alva") {
 		t.Fatal("clicking composer toggle did not enable gui:alva channel")
@@ -212,4 +207,40 @@ func TestTopQuickLauncherSeparatesAgentGUIACPAndCLI(t *testing.T) {
 		}
 	}
 	saveSessionScreenshot(t, tester, "quick-launcher-gui-acp-cli.png")
+}
+
+func TestComposerSparkleButtonRepairsVoiceDraftInPlaceAndSupportsUndo(t *testing.T) {
+	service, _ := fixture(t)
+	p := NewNativePage(service)
+	p.translate.backendOverride = stubTranslateBackend{
+		fn: func(req translate.Request) (string, error) {
+			if req.Direction != translate.Direction(translate.ModePromptEnhance) {
+				t.Errorf("unexpected direction %q", req.Direction)
+			}
+			// Simulate repairing a voice-IME homophone while keeping inline code intact.
+			return strings.ReplaceAll(req.Text, "rely 链接", "Relay 链路"), nil
+		},
+	}
+	tester := ui.NewTester(workspaceStaticView(p), 1240, 850)
+	tester.SetDark(true)
+	p.model.Draft = "帮我检查一下 rely 链接和 `direct.go` 的重连逻辑"
+	tester.Frame()
+	saveSessionScreenshot(t, tester, "composer-sparkle-button.png")
+
+	if err := tester.Click("Optimize and fix prompt"); err != nil {
+		t.Fatalf("click sparkle button: %v", err)
+	}
+	waitWorkspace(t, p, tester, func() bool {
+		return !p.translate.promptFixing && p.model.Draft == "帮我检查一下 Relay 链路和 `direct.go` 的重连逻辑"
+	})
+	if !p.canUndoComposerPromptFix() {
+		t.Fatal("expected undo to be available right after sparkle optimization")
+	}
+	if err := tester.Click("Undo prompt optimization"); err != nil {
+		t.Fatalf("click undo prompt optimization: %v", err)
+	}
+	tester.Frame()
+	if p.model.Draft != "帮我检查一下 rely 链接和 `direct.go` 的重连逻辑" {
+		t.Fatalf("undo did not restore original draft: %q", p.model.Draft)
+	}
 }
