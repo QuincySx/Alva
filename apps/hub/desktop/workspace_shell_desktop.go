@@ -104,6 +104,7 @@ func (p *NativePage) buildWorkspaceSidebar(c *ui.Context) {
 		})
 		workspaceNavigationSurface(c, "session-navigation", "Session navigation").FillWidth().Children(func() {
 			ui.Column(c.Key("workspace-navigation")).Label("Navigation").Fill().Padding(theme.SpaceSidebarY, theme.SpaceSidebarX).Gap(2).Children(func() {
+				p.buildWorkspaceModeBar(c)
 				if p.api().Teams() != nil || p.api().Companions() != nil {
 					workspaceAction(c, "workspace-bot", "Alva Bot", "bot", p.pane == "bot" || p.pane == "companions").Height(workspaceNavigationRowHeight).Padding(0, 8).
 						Label("Alva Bot").Disabled(p.busy).OnClick(p.openWorkspaceBotUnified)
@@ -111,6 +112,7 @@ func (p *NativePage) buildWorkspaceSidebar(c *ui.Context) {
 				workspaceAction(c, "workspace-automations", "自动化", "calendar", p.pane == "automation-index" || p.pane == "automations").
 					Height(workspaceNavigationRowHeight).Padding(0, 8).Label("Automations").Disabled(p.busy || p.paneBusy || p.api().Automations() == nil).OnClick(p.openWorkspaceAutomations)
 				p.buildWorkspaceNavigation(c)
+				p.buildWorkspaceStatusStrip(c)
 				ui.Row(c).Gap(4).Padding(4, 2).AlignItems(ui.Center).Children(func() {
 					p.buildWorkspaceLocalIdentity(c)
 					p.buildRuntimeIndicator(c)

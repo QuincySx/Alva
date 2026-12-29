@@ -121,6 +121,7 @@ type NativePage struct {
 	remoteSettings                 workspaceRemoteState
 	addons                         workspaceAddonsState
 	translate                      workspaceTranslateState
+	modes                          workspaceModesState
 	sessions                       []hub.Session
 	sessionQuery                   string
 	sessionLoadedQuery             string
