@@ -8,6 +8,9 @@ import (
 	"sort"
 	"strings"
 	"sync"
+
+	"github.com/QuincySx/Alva/sdk/kernel/abi"
+	"github.com/QuincySx/Alva/sdk/llm/wire"
 )
 
 // MaxDirectTools caps the number of tools exposed directly in a single plugin
@@ -265,4 +268,123 @@ func missingRequiredArgs(schema map[string]any, args map[string]any) []string {
 		}
 	}
 	return missing
+}
+
+// MetaTools exposes the Two-Stage Discovery catalog as two native abi.Tool
+// implementations (`list_tools` and `call_tool`) that can be registered on any
+// core.Builder to keep prompt tool schemas tiny while preserving full capability.
+func (c *TwoStageCatalog) MetaTools() []abi.Tool {
+	return []abi.Tool{
+		&catalogMetaTool{
+			name:        "list_tools",
+			description: "List available tool categories, or pass category to inspect tool names, schemas, and category rules.",
+			schema:      json.RawMessage(`{"type":"object","properties":{"category":{"type":"string","description":"Optional category name to expand."}}}`),
+			readOnly:    true,
+			exec: func(_ context.Context, raw json.RawMessage) (string, error) {
+				var in struct {
+					Category string `json:"category"`
+				}
+				if len(raw) > 0 {
+					_ = json.Unmarshal(raw, &in)
+				}
+				resp, err := c.ListTools(in.Category)
+				if err != nil {
+					return "", err
+				}
+				b, err := json.Marshal(resp)
+				return string(b), err
+			},
+		},
+		&catalogMetaTool{
+			name:        "call_tool",
+			description: "Invoke any discovered tool by exact name and JSON arguments object.",
+			schema:      json.RawMessage(`{"type":"object","properties":{"name":{"type":"string"},"args":{"type":"object"}},"required":["name"]}`),
+			readOnly:    false,
+			exec: func(ctx context.Context, raw json.RawMessage) (string, error) {
+				var in struct {
+					Name string         `json:"name"`
+					Args map[string]any `json:"args"`
+				}
+				if err := json.Unmarshal(raw, &in); err != nil {
+					return "", err
+				}
+				out, err := c.CallTool(ctx, in.Name, in.Args)
+				if err != nil {
+					return "", err
+				}
+				b, err := json.Marshal(out)
+				return string(b), err
+			},
+		},
+	}
+}
+
+// DirectTools exposes every registered catalog entry directly as an abi.Tool
+// (for small catalogs <= MaxDirectTools or direct-vs-twostage ablation comparisons).
+func (c *TwoStageCatalog) DirectTools() []abi.Tool {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	out := make([]abi.Tool, 0, len(c.order))
+	for _, name := range c.order {
+		entry := c.tools[name]
+		schemaBytes := json.RawMessage(`{"type":"object","properties":{}}`)
+		if entry.Parameters != nil {
+			if b, err := json.Marshal(entry.Parameters); err == nil {
+				schemaBytes = b
+			}
+		}
+		toolName := entry.Name
+		out = append(out, &catalogMetaTool{
+			name:        entry.Name,
+			description: entry.Description,
+			schema:      schemaBytes,
+			readOnly:    true,
+			exec: func(ctx context.Context, raw json.RawMessage) (string, error) {
+				var args map[string]any
+				if len(raw) > 0 {
+					_ = json.Unmarshal(raw, &args)
+				}
+				res, err := c.CallTool(ctx, toolName, args)
+				if err != nil {
+					return "", err
+				}
+				b, err := json.Marshal(res)
+				return string(b), err
+			},
+		})
+	}
+	return out
+}
+
+type catalogMetaTool struct {
+	name        string
+	description string
+	schema      json.RawMessage
+	readOnly    bool
+	exec        func(context.Context, json.RawMessage) (string, error)
+}
+
+func (t *catalogMetaTool) Name() string                      { return t.name }
+func (t *catalogMetaTool) Description() string               { return t.description }
+func (t *catalogMetaTool) ParametersSchema() json.RawMessage { return t.schema }
+func (t *catalogMetaTool) Scheduling(wire.ToolCall) abi.Scheduling {
+	return abi.Scheduling{ConcurrentSafe: t.readOnly}
+}
+func (t *catalogMetaTool) DescribeEffect(wire.ToolCall) abi.Effect {
+	return abi.Effect{Description: t.description}
+}
+func (t *catalogMetaTool) IsReadOnly(wire.ToolCall) bool { return t.readOnly }
+func (t *catalogMetaTool) Execute(ctx context.Context, _ abi.ToolExecutionContext, call wire.ToolCall) (wire.ToolResult, error) {
+	text, err := t.exec(ctx, call.Arguments)
+	if err != nil {
+		return wire.ToolResult{
+			CallID:  call.ID,
+			Content: []wire.ContentBlock{{Kind: wire.ContentText, Text: err.Error()}},
+			IsError: true,
+		}, nil
+	}
+	return wire.ToolResult{
+		CallID:  call.ID,
+		Content: []wire.ContentBlock{{Kind: wire.ContentText, Text: text}},
+	}, nil
 }
