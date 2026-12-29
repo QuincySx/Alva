@@ -196,6 +196,19 @@ func (p *NativePage) buildWorkspaceModeBar(c *ui.Context) {
 	if m.creatorOpen {
 		p.buildWorkspaceModeCreator(c)
 	}
+	if active.UI.ShowKanbanToggle {
+		workspaceAction(c, "workspace-board-toggle", "工作区板", "panels-top-left", p.pane == "board").
+			Height(workspaceNavigationRowHeight).Padding(0, 8).Label("Workspace board").
+			OnClick(func() {
+				if p.pane == "board" {
+					m.kanbanOpen = false
+					p.setPane("")
+				} else {
+					m.kanbanOpen = true
+					p.setPane("board")
+				}
+			})
+	}
 }
 
 // buildWorkspaceModeCreator renders the 10-second 3-step custom mode composer

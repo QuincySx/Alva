@@ -1346,6 +1346,10 @@ func (p *NativePage) buildWorkspaceMainContent(c *ui.Context) {
 			p.buildApprovals(c)
 			p.buildQuestions(c)
 		}
+		if p.pane == "board" {
+			p.buildWorkspaceBoard(c)
+			return
+		}
 		if p.selected == "" {
 			p.buildWorkspaceWelcome(c)
 			return
