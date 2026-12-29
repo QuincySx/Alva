@@ -330,6 +330,35 @@ func (p *NativePage) showWorkspaceFileRaw() {
 
 func (r *workspaceResourcesState) closeFileFind() {
 	r.find, r.findFocus, r.findQuery = false, false, ""
+	r.findIndex, r.findTotal, r.findJumpPending = 0, 0, false
+}
+
+func (p *NativePage) openWorkspaceFileFind() {
+	r := &p.resources
+	if r.problem != "" || len(r.page.Body.Data) == 0 || r.page.Body.Binary {
+		return
+	}
+	if r.code != nil {
+		if sel := strings.TrimSpace(r.code.SelectedText()); sel != "" && len(sel) <= 120 && !strings.ContainsAny(sel, "\r\n") {
+			r.findQuery = sel
+			r.findIndex = 0
+		}
+	}
+	r.find, r.findFocus, r.findJumpPending = true, true, true
+}
+
+func (p *NativePage) triggerWorkspaceFileDecode() {
+	r := &p.resources
+	var src string
+	if r.code != nil {
+		src = strings.TrimSpace(r.code.SelectedText())
+	}
+	if src == "" && len(r.page.Body.Data) > 0 && !r.page.Body.Binary {
+		src = workspaceResourceText(r.page.Body.Data, r.page.Body.Offset)
+	}
+	r.decodeResults = decodeTextPayload(src)
+	r.decodeSelected = 0
+	r.decodeOpen = true
 }
 
 func (p *NativePage) buildWorkspaceFilePreviewMenu(c *ui.Context, m *ui.Menu, tab *hub.WorkspaceTab, name string, diffOpen, missing bool) {
@@ -339,9 +368,42 @@ func (p *NativePage) buildWorkspaceFilePreviewMenu(c *ui.Context, m *ui.Menu, ta
 	key := p.workspaceResourceReadingMenuKey(tab) + name + "\x00" + strconv.FormatUint(r.epoch, 10) + "\x00"
 	if !diffOpen {
 		body := r.page.Body
-		if r.problem == "" && len(body.Data) > 0 && !body.Binary &&
-			m.Item("在文件中查找…").ID(key+"file-find").Chosen() {
-			r.find, r.findFocus = true, true
+		if r.problem == "" && len(body.Data) > 0 && !body.Binary {
+			if m.Item("在文件中查找…").ID(key + "file-find").Chosen() {
+				p.openWorkspaceFileFind()
+			}
+			if m.Item("跳转到行…").ID(key + "file-goto").Chosen() {
+				r.gotoOpen, r.gotoFocus = true, true
+			}
+			fmtLabel := "格式化代码"
+			if r.codeFormatted {
+				fmtLabel = "恢复原始格式"
+			}
+			if m.Item(fmtLabel).ID(key + "file-format").Chosen() {
+				r.codeFormatted = !r.codeFormatted
+				r.code = nil
+			}
+			if m.Item("解码内容 / 选中文本").ID(key + "file-decode").Chosen() {
+				p.triggerWorkspaceFileDecode()
+			}
+			wrapLabel := "开启自动换行"
+			if r.codeWrap {
+				wrapLabel = "关闭自动换行"
+			}
+			if m.Item(wrapLabel).ID(key + "file-wrap").Chosen() {
+				r.codeWrap = !r.codeWrap
+			}
+			if m.Item("复制全文").ID(key + "file-copy-all").Chosen() {
+				text := workspaceResourceText(body.Data, body.Offset)
+				if r.codeFormatted {
+					if formatted, _, changed := formatCodeText(name, text); changed {
+						text = formatted
+					}
+				}
+				c.WriteClipboard(text)
+				c.Toast("已复制全文")
+			}
+			m.Separator()
 		}
 		if m.Item("刷新当前资料").ID(key + "refresh").Disabled(r.loading).Chosen() {
 			p.loadWorkspaceFile(true, false, r.raw)
@@ -517,7 +579,22 @@ func (p *NativePage) buildWorkspaceFilePreview(c *ui.Context, s *workspaceResour
 					OnShortcut(0, ui.KeyF5, func() { p.refreshWorkspaceFileTree(treeTab, tree) })
 			}, func() { p.buildWorkspaceFilesBrowser(c, treeTab, tree) })
 		}
-		ui.Column(c.Key("file-preview-content")).Label("Project file preview").Grow(1).MinWidth(0).MinHeight(0).Clip().Children(func() {
+		ui.Column(c.Key("file-preview-content")).Label("Project file preview").Grow(1).MinWidth(0).MinHeight(0).Clip().
+			OnShortcut(ui.Cmd, ui.KeyF, p.openWorkspaceFileFind).
+			OnShortcut(ui.Ctrl, ui.KeyF, p.openWorkspaceFileFind).
+			OnShortcut(ui.Cmd, ui.KeyG, func() {
+				if r.problem == "" && len(r.page.Body.Data) > 0 && !r.page.Body.Binary {
+					r.gotoOpen, r.gotoFocus = true, true
+				}
+			}).
+			OnShortcut(ui.Ctrl, ui.KeyG, func() {
+				if r.problem == "" && len(r.page.Body.Data) > 0 && !r.page.Body.Binary {
+					r.gotoOpen, r.gotoFocus = true, true
+				}
+			}).
+			OnShortcut(ui.Cmd|ui.Shift, ui.KeyD, p.triggerWorkspaceFileDecode).
+			OnShortcut(ui.Ctrl|ui.Shift, ui.KeyD, p.triggerWorkspaceFileDecode).
+			Children(func() {
 			if tab == nil {
 				kit.EmptyState(c, kit.EmptyStateProps{Icon: icon.File, Title: "选择文件以预览", Key: "file-unselected"}).Grow(1)
 				return
@@ -537,16 +614,45 @@ func (p *NativePage) buildWorkspaceFilePreviewContent(c *ui.Context, s *workspac
 	r := &p.resources
 	if r.problem != "" || r.page.Body.Binary {
 		r.closeFileFind()
+		r.gotoOpen = false
 	}
 	if r.find {
-		ui.Row(c.Key("file-find")).FillWidth().Padding(8, 16).Gap(8).AlignItems(ui.Center).Children(func() {
-			input := kit.Input(c, &r.findQuery, kit.InputProps{Label: "Find in currently loaded content", Placeholder: "查找当前载入内容", Key: "query"}).
-				Grow(1).MinWidth(0).OnShortcut(0, ui.KeyEscape, r.closeFileFind)
-			if r.findFocus {
-				input.Focus()
-				r.findFocus = false
+		buildCodeFindBar(c, codeFindBarProps{
+			Key:           "file-find",
+			InputLabel:    "Find in currently loaded content",
+			Placeholder:   "查找当前载入内容",
+			CloseLabel:    "Close resource find",
+			Query:         &r.findQuery,
+			Focus:         &r.findFocus,
+			CaseSensitive: &r.findCaseSensitive,
+			Index:         r.findIndex,
+			Total:         r.findTotal,
+			OnChange: func() {
+				r.findIndex = 0
+				r.findJumpPending = true
+			},
+			OnStep: func(delta int) {
+				if r.findTotal <= 0 {
+					return
+				}
+				r.findIndex = (r.findIndex + delta + r.findTotal) % r.findTotal
+				r.findJumpPending = true
+			},
+			OnClose: r.closeFileFind,
+		})
+	}
+	if r.gotoOpen {
+		maxLine := 0
+		if r.code != nil && r.code.Buffer != nil {
+			maxLine = r.code.Buffer.LineCount()
+		}
+		buildCodeGotoLineBar(c, "file-goto", &r.gotoQuery, &r.gotoFocus, maxLine, func(line int) {
+			r.codeLine = line
+			if r.code != nil {
+				r.code.ScrollTo(line - 1)
 			}
-			kit.IconButton(c, icon.Close, "Close resource find", kit.IconButtonProps{Key: "close", Tooltip: "关闭查找", OnClick: r.closeFileFind})
+		}, func() {
+			r.gotoOpen, r.gotoFocus, r.gotoQuery = false, false, ""
 		})
 	}
 	if r.problem != "" {
@@ -563,6 +669,11 @@ func (p *NativePage) buildWorkspaceFilePreviewContent(c *ui.Context, s *workspac
 	}
 	if !p.renderFilePreview(c, p.previewContext(tab)) {
 		return
+	}
+	if r.decodeOpen {
+		p.buildCodeDecodeDrawer(c, "file-decode-drawer", r.decodeResults, &r.decodeSelected, &r.decodeEditor, &r.decodeEditorText, func() {
+			r.decodeOpen = false
+		})
 	}
 	if r.page.Body.HasMore {
 		body := r.page.Body

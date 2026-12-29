@@ -66,10 +66,24 @@ type workspaceResourcesState struct {
 	epoch                                uint64
 	cancel                               context.CancelFunc
 	resize                               workspaceSplitterState
-	raw, metadata                        bool
-	find, findFocus                      bool
-	findQuery                            string
-	markdown                             markdown.Options
+	raw, metadata     bool
+	find, findFocus   bool
+	findQuery         string
+	findCaseSensitive bool
+	findIndex         int
+	findTotal         int
+	findJumpPending   bool
+	gotoOpen          bool
+	gotoFocus         bool
+	gotoQuery         string
+	codeWrap          bool
+	codeFormatted     bool
+	decodeOpen        bool
+	decodeSelected    int
+	decodeResults     []decodedPayload
+	decodeEditor      *editor.State
+	decodeEditorText  string
+	markdown          markdown.Options
 	// A path jump first resolves the file, then waits for the tab view if needed.
 	pathOpen *workspacePathOpen
 	pending  *workspacePendingResource
@@ -348,6 +362,10 @@ func (p *NativePage) closeWorkspaceResourcePage() {
 	p.resources.loading = false
 	p.resources.raw, p.resources.metadata = false, false
 	p.resources.closeFileFind()
+	p.resources.gotoOpen, p.resources.gotoFocus, p.resources.gotoQuery = false, false, ""
+	p.resources.codeFormatted = false
+	p.resources.decodeOpen, p.resources.decodeSelected = false, 0
+	p.resources.decodeResults, p.resources.decodeEditor, p.resources.decodeEditorText = nil, nil, ""
 	p.resources.markdown = markdown.Options{}
 	p.resources.toolDiff, p.resources.notFound = nil, false
 	p.resources.toolFile, p.resources.toolFragment = 0, 0
@@ -1204,10 +1222,37 @@ func (p *NativePage) buildWorkspaceCommittedResource(c *ui.Context, s *workspace
 			}
 		})
 	})
+	openCommittedFind := func() {
+		if p.resources.page.Body.Title != "" && !p.resources.page.Body.Binary {
+			p.resources.find, p.resources.findFocus = true, true
+		}
+	}
+	c.OnShortcut(ui.Cmd, ui.KeyF, openCommittedFind)
+	c.OnShortcut(ui.Ctrl, ui.KeyF, openCommittedFind)
 	if p.resources.find {
-		ui.Row(c).FillWidth().Padding(8, 24).Gap(8).AlignItems(ui.Center).Children(func() {
-			workspaceControlInput(c, "resource-find-query", &p.resources.findQuery).Label("Find in currently loaded content").Placeholder("查找当前载入内容").Grow(1).MinWidth(0)
-			workspaceIconAction(c, "resource-find-close", "Close resource find", "x").Tooltip("关闭查找").OnClick(func() { p.resources.find = false })
+		r := &p.resources
+		buildCodeFindBar(c, codeFindBarProps{
+			Key:           "resource-find-bar",
+			InputLabel:    "Find in currently loaded content",
+			Placeholder:   "查找当前载入内容",
+			CloseLabel:    "Close resource find",
+			Query:         &r.findQuery,
+			Focus:         &r.findFocus,
+			CaseSensitive: &r.findCaseSensitive,
+			Index:         r.findIndex,
+			Total:         r.findTotal,
+			OnChange: func() {
+				r.findIndex = 0
+				r.findJumpPending = true
+			},
+			OnStep: func(delta int) {
+				if r.findTotal <= 0 {
+					return
+				}
+				r.findIndex = (r.findIndex + delta + r.findTotal) % r.findTotal
+				r.findJumpPending = true
+			},
+			OnClose: r.closeFileFind,
 		})
 	}
 	if p.resources.loading {
@@ -1355,8 +1400,8 @@ func (p *NativePage) workspaceResourceCode(c *ui.Context, text, name string, mat
 		if file != nil {
 			numbers = editor.LineNumbersOn
 		}
-		r.code = &editor.State{Buffer: buffer, ReadOnly: true, FitContent: file == nil, SoftWrap: file == nil, LineNumbers: numbers,
-			NoFolding: true, NoActiveLine: true, NoScrollPastEnd: true, Label: "Resource code"}
+		r.code = &editor.State{Buffer: buffer, ReadOnly: true, FitContent: file == nil, SoftWrap: file == nil || r.codeWrap, LineNumbers: numbers,
+			NoFolding: file == nil, NoActiveLine: true, NoScrollPastEnd: true, Label: "Resource code"}
 		r.codeText, r.codeName = text, name
 		if file != nil {
 			if s := p.workspaceResourceSession(); s != nil {
@@ -1365,6 +1410,55 @@ func (p *NativePage) workspaceResourceCode(c *ui.Context, text, name string, mat
 					r.codeScrollPending = scroll.Y > 0
 				}
 			}
+		}
+	}
+	r.code.SoftWrap = file == nil || r.codeWrap
+	r.code.OnInput = func(ev ui.InputEvent) bool {
+		if ev.Kind != ui.InputKeyDown {
+			return false
+		}
+		if (ev.Mods == ui.Cmd || ev.Mods == ui.Ctrl) && ev.Key == ui.KeyF {
+			p.openWorkspaceFileFind()
+			return true
+		}
+		if (ev.Mods == ui.Cmd || ev.Mods == ui.Ctrl) && ev.Key == ui.KeyG {
+			r.gotoOpen, r.gotoFocus = true, true
+			return true
+		}
+		if (ev.Mods == ui.Cmd|ui.Shift || ev.Mods == ui.Ctrl|ui.Shift) && ev.Key == ui.KeyD {
+			p.triggerWorkspaceFileDecode()
+			return true
+		}
+		return false
+	}
+	r.code.ContextMenu = func(m *ui.Menu) {
+		if m.Item("在文件中查找… (⌘F)").Chosen() {
+			p.openWorkspaceFileFind()
+		}
+		if m.Item("跳转到行… (⌘G)").Chosen() {
+			r.gotoOpen, r.gotoFocus = true, true
+		}
+		if m.Item("解码选中 / 内容 (⌘⇧D)").Chosen() {
+			p.triggerWorkspaceFileDecode()
+		}
+		fmtLabel := "格式化代码"
+		if r.codeFormatted {
+			fmtLabel = "恢复原始格式"
+		}
+		if m.Item(fmtLabel).Chosen() {
+			r.codeFormatted = !r.codeFormatted
+			r.code = nil
+		}
+		wrapLabel := "开启自动换行"
+		if r.codeWrap {
+			wrapLabel = "关闭自动换行"
+		}
+		if m.Item(wrapLabel).Chosen() {
+			r.codeWrap = !r.codeWrap
+		}
+		if m.Item("复制全文").Chosen() {
+			c.WriteClipboard(text)
+			c.Toast("已复制全文")
 		}
 	}
 	style := *p.codeStyle(c)
@@ -1465,9 +1559,23 @@ func (p *NativePage) buildWorkspaceResourceBody(c *ui.Context, s *workspaceResou
 	if body.Binary {
 		ui.Text(c, "这段内容不是文本，按十六进制显示。").FontSize(workspaceFontCaption).TextColor(c.Theme().TextMuted)
 	}
+	if !body.Binary && p.resources.codeFormatted {
+		if formatted, lang, changed := formatCodeText(name, text); changed {
+			text = formatted
+			if name == "" && lang != "" {
+				name = "formatted." + lang
+			}
+		}
+	}
 	if p.resources.find && p.resources.findQuery != "" {
 		query := p.resources.findQuery
-		count := strings.Count(text, query)
+		count, found := findCodeMatches(text, query, p.resources.findCaseSensitive, 128)
+		p.resources.findTotal = len(found)
+		if len(found) == 0 {
+			p.resources.findIndex = 0
+		} else if p.resources.findIndex < 0 || p.resources.findIndex >= len(found) {
+			p.resources.findIndex = 0
+		}
 		label := fmt.Sprintf("当前载入内容：%d 处匹配", count)
 		if count > 128 {
 			label += "；高亮前 128 处"
@@ -1475,19 +1583,18 @@ func (p *NativePage) buildWorkspaceResourceBody(c *ui.Context, s *workspaceResou
 		ui.Text(c, label).Role(ui.RoleStatus).FontSize(workspaceFontCaption).TextColor(c.Theme().TextMuted)
 		// At most 128 highlighted matches over the raw text in the code
 		// view; neither search nor rendering loads another range.
-		matches := make([]editor.TextBackground, 0, min(count, 128))
-		for at := 0; len(matches) < 128; {
-			i := strings.Index(text[at:], query)
-			if i < 0 {
-				break
-			}
-			at += i
-			matches = append(matches, editor.TextBackground{Start: at, End: at + len(query), Color: workspacePalette(c).selection})
-			at += len(query)
-		}
+		matches := buildCodeMatchHighlights(c, found, p.resources.findIndex)
 		p.workspaceResourceCode(c, text, name, matches)
+		if p.resources.findJumpPending && len(found) > 0 && p.resources.code != nil {
+			targetLine := found[p.resources.findIndex].Line
+			if targetLine > 0 {
+				p.resources.code.ScrollTo(targetLine - 1)
+			}
+			p.resources.findJumpPending = false
+		}
 		return
 	}
+	p.resources.findTotal = 0
 	if !p.resources.raw && workspaceFileMarkdown(name, body) {
 		p.buildWorkspaceResourceMarkdown(c, tab, name, text)
 		return

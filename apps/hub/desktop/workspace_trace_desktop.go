@@ -13,10 +13,18 @@ import (
 	"github.com/QuincySx/Alva/apps/hub/product"
 	"github.com/QuincySx/Alva/apps/ui/kit"
 	"github.com/QuincySx/Alva/apps/ui/kit/icon"
+	"github.com/QuincySx/Alva/apps/ui/kit/theme"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/chart"
+	"github.com/egoist/mygo/ui/editor"
 	"github.com/egoist/mygo/ui/markdown"
 )
+
+type traceCodeEditor struct {
+	state *editor.State
+	text  string
+	lang  string
+}
 
 // workspaceTraceFrame is a parent trace kept while a child session is shown;
 // returning restores it as it was, without another read.
@@ -78,12 +86,33 @@ type workspaceTraceState struct {
 	// rawLimit overrides the raw segment bound (tests); 0 = traceRawSegment.
 	rawLimit int
 
-	query       string
-	searchQuery string
-	search      product.TraceSearchPage
-	searchHits  []product.TraceHit
-	searchBusy  bool
-	searchEpoch uint64
+	query          string
+	queryFocus     bool
+	searchQuery    string
+	search         product.TraceSearchPage
+	searchHits     []product.TraceHit
+	searchBusy     bool
+	searchEpoch    uint64
+
+	// Detail in-view find, code formatting, wrapping, and payload decode state.
+	detailFindOpen     bool
+	detailFindFocus    bool
+	detailFindQuery    string
+	detailFindCase     bool
+	detailFindIndex    int
+	detailFindTotal    int
+	detailFindJump     bool
+	detailFormatted    bool
+	detailFormattedSet bool
+	detailWrap         bool
+	detailWrapSet      bool
+	detailDecodeOpen   bool
+	detailDecodeIndex  int
+	detailDecodeItems  []decodedPayload
+	detailDecodeEditor *editor.State
+	detailDecodeText   string
+	detailEditors      map[string]*traceCodeEditor
+	detailActiveText   string
 
 	markdown *markdown.Options
 	// childJump is a tool record a pending jump selects and then enters the
@@ -858,10 +887,82 @@ func traceLaneColor(c *ui.Context, step product.TraceStep) ui.Color {
 	return t.TextMuted
 }
 
+func (p *NativePage) traceDetailFormatted() bool {
+	if !p.trace.detailFormattedSet {
+		return true
+	}
+	return p.trace.detailFormatted
+}
+
+func (p *NativePage) traceDetailWrap() bool {
+	if !p.trace.detailWrapSet {
+		return true
+	}
+	return p.trace.detailWrap
+}
+
+func (p *NativePage) openTraceFind() {
+	if p.trace.selected != "" {
+		if p.trace.tab == "" || p.trace.tab == "overview" {
+			p.trace.tab = "preview"
+		}
+		if ed := p.traceActiveCodeEditor(); ed != nil {
+			if sel := strings.TrimSpace(ed.SelectedText()); sel != "" && len(sel) <= 120 && !strings.ContainsAny(sel, "\r\n") {
+				p.trace.detailFindQuery = sel
+				p.trace.detailFindIndex = 0
+			}
+		}
+		p.trace.detailFindOpen, p.trace.detailFindFocus, p.trace.detailFindJump = true, true, true
+		return
+	}
+	p.trace.queryFocus = true
+}
+
+func (p *NativePage) closeTraceDetailFind() {
+	p.trace.detailFindOpen, p.trace.detailFindFocus, p.trace.detailFindQuery = false, false, ""
+	p.trace.detailFindIndex, p.trace.detailFindTotal, p.trace.detailFindJump = 0, 0, false
+}
+
+func (p *NativePage) traceActiveCodeEditor() *editor.State {
+	for _, entry := range p.trace.detailEditors {
+		if entry != nil && entry.state != nil && entry.state.Focused() {
+			return entry.state
+		}
+	}
+	return nil
+}
+
+func (p *NativePage) triggerTraceDecode() {
+	var src string
+	if ed := p.traceActiveCodeEditor(); ed != nil {
+		src = strings.TrimSpace(ed.SelectedText())
+	}
+	if src == "" {
+		for _, entry := range p.trace.detailEditors {
+			if entry != nil && entry.state != nil {
+				if sel := strings.TrimSpace(entry.state.SelectedText()); sel != "" {
+					src = sel
+					break
+				}
+			}
+		}
+	}
+	if src == "" {
+		src = strings.TrimSpace(p.trace.detailActiveText)
+	}
+	p.trace.detailDecodeItems = decodeTextPayload(src)
+	p.trace.detailDecodeIndex = 0
+	p.trace.detailDecodeOpen = true
+}
+
 func (p *NativePage) buildWorkspaceTrace(c *ui.Context) {
 	p.followTraceScroll()
 	t := c.Theme()
-	panel := ui.Column(c.Key("workspace-trace")).Label("Execution trace").Grow(1).MinHeight(0).FillWidth().Padding(10, 12).Gap(8)
+	panel := ui.Column(c.Key("workspace-trace")).Label("Execution trace").Grow(1).MinHeight(0).FillWidth().Padding(10, 12).Gap(8).
+		OnShortcut(ui.Cmd, ui.KeyF, p.openTraceFind).
+		OnShortcut(ui.Ctrl, ui.KeyF, p.openTraceFind).
+		OnShortcut(ui.Cmd|ui.Shift, ui.KeyD, p.triggerTraceDecode).
+		OnShortcut(ui.Ctrl|ui.Shift, ui.KeyD, p.triggerTraceDecode)
 	compact := panel.Bounds().W < 740
 	panel.Children(func() {
 		p.buildTraceToolbar(c)
@@ -920,11 +1021,15 @@ func (p *NativePage) buildTraceToolbar(c *ui.Context) {
 		p.buildTraceBranchMenu(c)
 	}
 	ui.Row(c).Label("Trace toolbar").FillWidth().Gap(4).AlignItems(ui.Center).Children(func() {
-		workspaceControlInput(c, "trace-query", &p.trace.query).Label("Trace literal search").Placeholder("搜索执行过程").Grow(1).MinWidth(0).OnChange(func() {
+		input := workspaceControlInput(c, "trace-query", &p.trace.query).Label("Trace literal search").Placeholder("搜索执行过程").Grow(1).MinWidth(0).OnChange(func() {
 			if strings.TrimSpace(p.trace.query) == "" {
 				p.clearTraceSearch()
 			}
 		}).OnSubmit(func() { p.searchTrace(false) })
+		if p.trace.queryFocus {
+			input.Focus()
+			p.trace.queryFocus = false
+		}
 		p.workspaceControlAction(c, "trace-search", "", "search", "ghost", p.trace.searchBusy, func() { p.searchTrace(false) }, strings.TrimSpace(p.trace.query) == "").Label("Search trace").Tooltip("搜索")
 		kit.IconButton(c, icon.Activity, "时间轴", kit.IconButtonProps{Key: "trace-show-timeline", Tooltip: "时间轴概览", OnClick: func() { p.trace.timelineOpen = !p.trace.timelineOpen }}).Expanded(p.trace.timelineOpen).AccessSelected(p.trace.timelineOpen)
 	})
@@ -1143,6 +1248,35 @@ func (p *NativePage) buildTraceDetail(c *ui.Context) {
 			})
 		}
 	})
+	if p.trace.tab == "preview" || p.trace.tab == "raw" {
+		p.buildTraceCodeUtilityBar(c)
+	}
+	if p.trace.detailFindOpen {
+		buildCodeFindBar(c, codeFindBarProps{
+			Key:           "trace-detail-find",
+			InputLabel:    "Find in trace detail",
+			Placeholder:   "在当前诊断详情中查找",
+			CloseLabel:    "Close trace detail find",
+			Query:         &p.trace.detailFindQuery,
+			Focus:         &p.trace.detailFindFocus,
+			CaseSensitive: &p.trace.detailFindCase,
+			Index:         p.trace.detailFindIndex,
+			Total:         p.trace.detailFindTotal,
+			OnChange: func() {
+				p.trace.detailFindIndex = 0
+				p.trace.detailFindJump = true
+			},
+			OnStep: func(delta int) {
+				if p.trace.detailFindTotal <= 0 {
+					return
+				}
+				p.trace.detailFindIndex = (p.trace.detailFindIndex + delta + p.trace.detailFindTotal) % p.trace.detailFindTotal
+				p.trace.detailFindJump = true
+			},
+			OnClose: p.closeTraceDetailFind,
+		})
+	}
+	p.trace.detailActiveText = ""
 	content := ui.Scroll(c).Label("Trace detail content").Grow(1).MinHeight(0).FillWidth().Gap(8)
 	content.Children(func() {
 		switch p.trace.tab {
@@ -1156,9 +1290,174 @@ func (p *NativePage) buildTraceDetail(c *ui.Context) {
 			p.buildTraceOverview(c, step, content.Bounds().W < 350)
 		}
 	})
+	if p.trace.detailDecodeOpen {
+		p.buildCodeDecodeDrawer(c, "trace-decode-drawer", p.trace.detailDecodeItems, &p.trace.detailDecodeIndex, &p.trace.detailDecodeEditor, &p.trace.detailDecodeText, func() {
+			p.trace.detailDecodeOpen = false
+		})
+	}
 	if p.trace.tab == "raw" && p.trace.rawText != "" {
 		p.buildTraceRawPaging(c)
 	}
+}
+
+func (p *NativePage) buildTraceCodeUtilityBar(c *ui.Context) {
+	t := c.Theme()
+	formatted := p.traceDetailFormatted()
+	wrap := p.traceDetailWrap()
+	ui.Row(c.Key("trace-code-actions")).Label("Trace code actions").FillWidth().Gap(4).AlignItems(ui.Center).Wrap().Children(func() {
+		pill := func(key, label, tip string, active bool, onClick func()) {
+			btn := ui.ButtonBase(c.Key(key)).Label(label).Tooltip(tip).Height(22).Padding(0, 7).Radius(6).Selected(active).OnClick(onClick)
+			if active {
+				btn.Background(workspacePalette(c).selection)
+			} else if btn.Hovered() {
+				btn.Background(t.SurfaceHover)
+			}
+			btn.Children(func() {
+				fg := t.TextMuted
+				if active {
+					fg = t.Accent
+				}
+				ui.Text(c, label).FontSize(11).FontWeight(500).TextColor(fg).SingleLine()
+			})
+		}
+		pill("trace-act-find", "查找", "在当前详情中查找  ⌘F", p.trace.detailFindOpen, func() {
+			if p.trace.detailFindOpen {
+				p.closeTraceDetailFind()
+			} else {
+				p.openTraceFind()
+			}
+		})
+		pill("trace-act-format", "格式化", "格式化 JSON / XML / SQL / 代码", formatted, func() {
+			p.trace.detailFormattedSet = true
+			p.trace.detailFormatted = !formatted
+		})
+		pill("trace-act-decode", "解码", "解码 JWT / Base64 / URL / Unicode / 转义 JSON  ⌘⇧D", p.trace.detailDecodeOpen, func() {
+			if p.trace.detailDecodeOpen {
+				p.trace.detailDecodeOpen = false
+			} else {
+				p.triggerTraceDecode()
+			}
+		})
+		pill("trace-act-wrap", "换行", "切换自动换行", wrap, func() {
+			p.trace.detailWrapSet = true
+			p.trace.detailWrap = !wrap
+		})
+		ui.Spacer(c)
+		pill("trace-act-copy", "复制", "复制当前内容", false, func() {
+			if p.trace.detailActiveText != "" {
+				c.WriteClipboard(p.trace.detailActiveText)
+				c.Toast("已复制内容")
+			}
+		})
+	})
+}
+
+// buildTraceCodeBlock renders a syntax-highlighted, foldable, searchable,
+// formattable read-only code block inside Trace Preview or Raw views.
+func (p *NativePage) buildTraceCodeBlock(c *ui.Context, blockKey, rawText string, matchOffset *int) {
+	display := rawText
+	lang := detectCodeLanguageFromContent(rawText)
+	if p.traceDetailFormatted() {
+		if formatted, fmtLang, changed := formatCodeText("", rawText); changed {
+			display = formatted
+			if fmtLang != "" {
+				lang = fmtLang
+			}
+		}
+	}
+	if p.trace.detailActiveText == "" {
+		p.trace.detailActiveText = display
+	} else {
+		p.trace.detailActiveText += "\n\n" + display
+	}
+	if p.trace.detailEditors == nil {
+		p.trace.detailEditors = map[string]*traceCodeEditor{}
+	}
+	entry := p.trace.detailEditors[blockKey]
+	if entry == nil || entry.text != display || entry.lang != lang {
+		buf := editor.NewBuffer(display)
+		if lang != "" {
+			if l := editor.LanguageNamed(lang); l != nil {
+				buf.SetLanguage(l)
+			}
+		} else if l := workspaceSourceLanguage("", display); l != nil {
+			buf.SetLanguage(l)
+		}
+		label := "Trace code " + blockKey
+		if brief := strings.TrimSpace(excerpt(display, 240)); brief != "" {
+			label += " " + brief
+		}
+		entry = &traceCodeEditor{
+			state: &editor.State{
+				Buffer:          buf,
+				ReadOnly:        true,
+				FitContent:      true,
+				SoftWrap:        p.traceDetailWrap(),
+				LineNumbers:     editor.LineNumbersOn,
+				NoFolding:       false,
+				NoActiveLine:    true,
+				NoScrollPastEnd: true,
+				Label:           label,
+			},
+			text: display,
+			lang: lang,
+		}
+		p.trace.detailEditors[blockKey] = entry
+	}
+	entry.state.SoftWrap = p.traceDetailWrap()
+	entry.state.OnInput = func(ev ui.InputEvent) bool {
+		if ev.Kind != ui.InputKeyDown {
+			return false
+		}
+		if (ev.Mods == ui.Cmd || ev.Mods == ui.Ctrl) && ev.Key == ui.KeyF {
+			p.openTraceFind()
+			return true
+		}
+		if (ev.Mods == ui.Cmd|ui.Shift || ev.Mods == ui.Ctrl|ui.Shift) && ev.Key == ui.KeyD {
+			p.triggerTraceDecode()
+			return true
+		}
+		return false
+	}
+	style := *p.codeStyle(c)
+	style.Background = workspacePalette(c).subtle
+	entry.state.Theme = &style
+	entry.state.Font = ui.Font{Family: workspaceCodeFont, Size: c.Theme().FontSize}
+	entry.state.LineHeight = theme.LineReading
+	entry.state.ContextMenu = func(m *ui.Menu) {
+		if m.Item("在详情中查找… (⌘F)").Chosen() {
+			p.openTraceFind()
+		}
+		if m.Item("解码选中 / 内容 (⌘⇧D)").Chosen() {
+			p.triggerTraceDecode()
+		}
+		if m.Item("复制这段内容").Chosen() {
+			c.WriteClipboard(display)
+			c.Toast("已复制内容")
+		}
+	}
+
+	var bgs []editor.TextBackground
+	if p.trace.detailFindOpen && p.trace.detailFindQuery != "" {
+		_, found := findCodeMatches(display, p.trace.detailFindQuery, p.trace.detailFindCase, 256)
+		base := *matchOffset
+		*matchOffset += len(found)
+		localActive := -1
+		if p.trace.detailFindIndex >= base && p.trace.detailFindIndex < base+len(found) {
+			localActive = p.trace.detailFindIndex - base
+		}
+		bgs = buildCodeMatchHighlights(c, found, localActive)
+		if p.trace.detailFindJump && localActive >= 0 {
+			if line := found[localActive].Line; line > 0 {
+				entry.state.ScrollTo(line - 1)
+			}
+			p.trace.detailFindJump = false
+		}
+	}
+	entry.state.TextBackgrounds = bgs
+	ui.Box(c.Key("trace-code-box-"+blockKey)).FillWidth().Radius(8).Background(workspacePalette(c).subtle).Padding(4, 6).Children(func() {
+		editor.View(c.Key("trace-code-ed-"+blockKey), entry.state).FillWidth()
+	})
 }
 
 func traceField(c *ui.Context, name, value string) ui.Element {
@@ -1255,26 +1554,47 @@ func (p *NativePage) buildTracePreview(c *ui.Context, step product.TraceStep) {
 	if options == nil {
 		options = &markdown.Options{}
 	}
-	section := func(title, body string, rendered bool) {
+	matchCount := 0
+	section := func(key, title, body string, rendered bool) {
 		if body == "" {
 			return
 		}
 		ui.Text(c, title).FontSize(workspaceFontCaption).FontWeight(600).TextColor(t.TextMuted)
-		if rendered {
+		if rendered && !p.trace.detailFindOpen {
+			if p.trace.detailActiveText == "" {
+				p.trace.detailActiveText = body
+			} else {
+				p.trace.detailActiveText += "\n\n" + body
+			}
 			markdown.View(c, body, options)
-		} else {
-			ui.Text(c, body).FontSize(workspaceFontBody).LineHeight(1.5).Wrap().Selectable()
+			return
 		}
+		// Render structured/code payloads (JSON/XML/SQL/Go/etc.) or active search
+		// in syntax-highlighted foldable editor; keep short plain prose selectable.
+		if detectCodeLanguageFromContent(body) != "" || p.trace.detailFindOpen || key == "arguments" {
+			p.buildTraceCodeBlock(c, step.ID+"-"+key, body, &matchCount)
+			return
+		}
+		if p.trace.detailActiveText == "" {
+			p.trace.detailActiveText = body
+		} else {
+			p.trace.detailActiveText += "\n\n" + body
+		}
+		ui.Text(c, body).FontSize(workspaceFontBody).LineHeight(1.5).Wrap().Selectable()
 	}
 	switch step.Kind {
 	case product.TraceStepTool:
-		section("参数", detail.Arguments, false)
-		section("结果", detail.Result, false)
+		section("arguments", "参数", detail.Arguments, false)
+		section("result", "结果", detail.Result, false)
 	default:
-		section("参数", detail.Arguments, false)
-		section("正文", detail.Message, true)
+		section("arguments", "参数", detail.Arguments, false)
+		section("message", "正文", detail.Message, true)
 	}
-	section("错误", detail.Error, false)
+	section("error", "错误", detail.Error, false)
+	p.trace.detailFindTotal = matchCount
+	if matchCount > 0 && (p.trace.detailFindIndex < 0 || p.trace.detailFindIndex >= matchCount) {
+		p.trace.detailFindIndex = 0
+	}
 	if detail.Truncated {
 		ui.Text(c, "预览已截断").Role(ui.RoleStatus).FontSize(workspaceFontCaption).TextColor(t.TextMuted)
 	}
@@ -1303,9 +1623,16 @@ func (p *NativePage) buildTraceRaw(c *ui.Context, step product.TraceStep) {
 	})
 	text := p.trace.rawText
 	if text == "" && p.trace.rawBusy {
-		text = "读取中…"
+		ui.Text(c, "读取中…").FontSize(workspaceFontBody).TextColor(c.Theme().TextMuted)
+		return
 	}
-	kit.Text(c, inspectorDisplayText(text, p.trace.rawStart == 0 && !p.trace.rawMore), kit.TextProps{Role: kit.RoleMono}).Selectable()
+	display := inspectorDisplayText(text, p.trace.rawStart == 0 && !p.trace.rawMore)
+	matchCount := 0
+	p.buildTraceCodeBlock(c, fmt.Sprintf("raw-%d-%d", p.trace.rawSeq, p.trace.rawStart), display, &matchCount)
+	p.trace.detailFindTotal = matchCount
+	if matchCount > 0 && (p.trace.detailFindIndex < 0 || p.trace.detailFindIndex >= matchCount) {
+		p.trace.detailFindIndex = 0
+	}
 }
 
 func (p *NativePage) buildTraceRawPaging(c *ui.Context) {

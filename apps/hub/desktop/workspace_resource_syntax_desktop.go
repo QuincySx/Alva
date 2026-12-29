@@ -40,7 +40,23 @@ func workspaceSourceLanguage(name, text string) *editor.Language {
 	case ".psql", ".pgsql":
 		return editor.LanguageNamed("sql")
 	}
-	return editor.LanguageForText(name, text)
+	if lang := editor.LanguageForText(name, text); lang != nil {
+		return lang
+	}
+	switch filepath.Ext(base) {
+	case ".jsonl", ".ndjson", ".jsonc":
+		return editor.LanguageNamed("json")
+	case ".svg", ".plist", ".xhtml":
+		return editor.LanguageNamed("xml")
+	case ".astro":
+		return editor.LanguageNamed("html")
+	case ".env":
+		return editor.LanguageNamed("sh")
+	}
+	if detected := detectCodeLanguageFromContent(text); detected != "" {
+		return editor.LanguageNamed(detected)
+	}
+	return nil
 }
 
 var workspaceGoModuleLanguage = &editor.Language{
