@@ -856,6 +856,9 @@ func (a *Application) buildAlvaRunnerFactory(config Config, dir string, connecti
 		if err = a.optionalTools(ctx, request.OwnerID, nativeID, request.Workspace, settings.Tools, workspace, guard, toolLocks, waits, reportCommand, request.RetainWorkspace, &plugins, &trustedTools, &jsonApprovalTools, &loaded); err != nil {
 			return nil, err
 		}
+		if settings.Tools.Shell.Enabled && dir != "" {
+			builder.Middleware(newRTKShellMiddleware(dir), 1600)
+		}
 		if waits != nil {
 			builder.Middleware(durable.JSONApprovalMiddleware(jsonApprovalTools), -9501)
 		}
