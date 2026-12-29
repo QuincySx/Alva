@@ -249,13 +249,13 @@ func (p *NativePage) buildWorkspaceModelOptions(c *ui.Context, anchor ui.Element
 					return
 				}
 				priceBadge := formatModelPriceCompact(row.promptPrice, row.completionPrice)
-				if row.imageCapable || row.contextWindow > 0 || priceBadge != "" || row.zdr {
+				if row.capabilities != "" || row.contextWindow > 0 || priceBadge != "" || row.zdr {
 					ui.Row(c.Key("capabilities")).Label("Model capabilities").FillWidth().Wrap().Gap(6).Children(func() {
 						if row.contextWindow > 0 {
 							modelCapabilityBadge(c, "ctx", formatContextWindowCompact(row.contextWindow))
 						}
-						if row.imageCapable {
-							modelCapabilityBadge(c, "vision", "视觉输入")
+						if row.capabilities != "" {
+							modelCapabilityBadge(c, "inputs", row.capabilities+"输入")
 						}
 						if priceBadge != "" {
 							modelCapabilityBadge(c, "price", priceBadge)

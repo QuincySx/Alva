@@ -183,7 +183,7 @@ func workspaceSettingsSubpageTitle(pane string) string {
 	case "commands":
 		return "斜杠命令"
 	case "media-settings":
-		return "媒体处理"
+		return "媒体工具"
 	case "browser-settings":
 		return "网页阅读"
 	case "ui-plugins":

@@ -499,6 +499,16 @@ func (p *NativePage) connectionManualModels(c *ui.Context, busy bool) {
 			})
 			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Padding(0, 0, 0, 26).Wrap().Children(func() {
 				workspaceControlCheckbox(c, "images", &model.ImageCapable, "图像输入").Label("Image input declaration " + model.ID).Disabled(busy)
+				protocol := model.Protocol
+				if protocol == "" {
+					protocol = v.draft.Protocol
+				}
+				if protocol == "gemini" || protocol == "openai_chat" {
+					workspaceControlCheckbox(c, "audio", &model.AudioCapable, "音频").Label("Audio input declaration " + model.ID).Disabled(busy).Tooltip("OpenAI Chat 支持 WAV 和 MP3，Gemini 支持原生音频")
+				}
+				if protocol == "gemini" {
+					workspaceControlCheckbox(c, "video", &model.VideoCapable, "视频").Label("Video input declaration " + model.ID).Disabled(busy)
+				}
 				ui.Box(c).Grow(1)
 				p.buildConnectionContextWindow(c, model, busy)
 			})

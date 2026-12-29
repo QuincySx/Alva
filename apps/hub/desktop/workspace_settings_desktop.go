@@ -264,7 +264,7 @@ var settingsControls = [...]settingsControlTarget{
 	{"plugins", "plugins-tools", "工具", "shell web"},
 	{"plugins", "plugins-commands", "Hooks 与诊断", "hooks"},
 	{"plugins", "plugins-browser", "浏览器工具", "browser"},
-	{"plugins", "plugins-media", "媒体工具", "media"},
+	{"plugins", "plugins-media", "媒体工具", "媒体托底 托底模型 备用模型 图片识别 音频转写 视频理解 视觉输入 语音识别 media fallback image audio video"},
 	{"rules", "rules-add-skill", "添加 Skill", "项目技能 skills"},
 	{"security", "security-permission", "新任务的默认权限", "审批 授权 默认策略"},
 	{"developer", "developer-test", "接入测试", "test"},

@@ -1406,8 +1406,8 @@ func (p *NativePage) buildConnectionCatalog(c *ui.Context, busy bool) {
 						if model.CatalogContextWindow > 0 {
 							meta = append(meta, formatTokens(uint64(model.CatalogContextWindow)))
 						}
-						if model.ImageCapable {
-							meta = append(meta, "视觉")
+						if label := modelInputLabel(hub.ModelConnection{Protocol: v.draft.Protocol}, model); label != "" {
+							meta = append(meta, label)
 						}
 						if price := formatModelPriceCompact(model.PromptPricePer1M, model.CompletionPricePer1M); price != "" {
 							meta = append(meta, price)

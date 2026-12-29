@@ -89,6 +89,7 @@ type NativePage struct {
 	composerFiles            map[string][]product.ComposerFileSelection
 	composerFileRecords      map[string]hub.ComposerFile
 	composerPictures         composerPictureState
+	mediaPreview             *composerMediaPreview
 	draftPreviews            draftPreviewState
 	composerFilePending      map[string][]workspaceComposerPendingFile
 	workspaceFiles           map[string][]workspaceSelectedFile

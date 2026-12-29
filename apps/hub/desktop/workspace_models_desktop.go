@@ -248,6 +248,22 @@ func workspaceModelIdentity(target hub.Target) string {
 	return workspaceModelConnection(target) + "\x00" + target.ModelID
 }
 
+// Reuse the same capability checks as the sender, including a model's
+// protocol override. Catalog declarations alone cannot enable a wire format.
+func modelInputLabel(entry hub.ModelConnection, model hub.ConnectionModel) string {
+	var labels []string
+	if entry.SupportsInput(model, hub.MediaImage) {
+		labels = append(labels, "视觉")
+	}
+	if entry.SupportsInput(model, hub.MediaAudio) {
+		labels = append(labels, "音频")
+	}
+	if entry.SupportsInput(model, hub.MediaVideo) {
+		labels = append(labels, "视频")
+	}
+	return strings.Join(labels, "、")
+}
+
 func workspaceModelRows(targets []hub.Target, connections []hub.ModelConnection, current, fallback hub.Target) ([]workspaceModelRow, []workspaceModelSource) {
 	names := workspaceModelConnectionNames(connections)
 	metadata := make(map[string]hub.ModelConnection, len(connections))
@@ -286,9 +302,7 @@ func workspaceModelRows(targets []hub.Target, connections []hub.ModelConnection,
 					row.contextWindow = model.DeclaredContextWindow()
 					row.promptPrice = model.PromptPricePer1M
 					row.completionPrice = model.CompletionPricePer1M
-					if model.ImageCapable {
-						row.capabilities = "视觉"
-					}
+					row.capabilities = modelInputLabel(entry, model)
 				}
 			}
 			index, indices[key] = len(rows), len(rows)

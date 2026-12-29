@@ -551,7 +551,8 @@ func (p *NativePage) buildConnectionModelRow(c *ui.Context, entry hub.ModelConne
 				}
 				titleEl.Tooltip(tip)
 			}
-			if showID || defaultLabel != "" || overrideLabel != "" || model.ImageCapable || priceLabel != "" {
+			inputLabel := modelInputLabel(entry, model)
+			if showID || defaultLabel != "" || overrideLabel != "" || inputLabel != "" || priceLabel != "" {
 				ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
 					if showID {
 						ui.Text(c, model.ID).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.TextMuted).MinWidth(0).SingleLine()
@@ -568,8 +569,8 @@ func (p *NativePage) buildConnectionModelRow(c *ui.Context, entry hub.ModelConne
 							badge.Tooltip(connectionProtocolLabel(resolvedProto) + " · " + resolvedEP)
 						}
 					}
-					if model.ImageCapable {
-						ui.Text(c, "视觉").FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.TextMuted).SingleLine()
+					if inputLabel != "" {
+						ui.Text(c, inputLabel).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(t.TextMuted).SingleLine()
 					}
 					if priceLabel != "" {
 						ui.Text(c, priceLabel).FontSize(workspaceFontCaption).FontFeatures("tnum").LineHeight(1.5).TextColor(t.TextMuted).Shrink(0)

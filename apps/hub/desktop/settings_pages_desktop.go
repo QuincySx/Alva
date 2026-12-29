@@ -137,7 +137,7 @@ func (p *NativePage) buildPluginsCategory(c *ui.Context) {
 				{key: "tools", title: "工具", icon: "sliders-horizontal", summary: fmt.Sprintf("%d 项已启用", toolsOn), open: p.openTools},
 				{key: "commands", title: "Hooks 与诊断", icon: "terminal", summary: fmt.Sprintf("Hooks %d/%d，诊断 %d/%d", hooksOn, hooks, diagOn, diags), open: p.openCommands},
 				{key: "browser", title: "浏览器工具", icon: "globe", summary: state(hub.CapabilityBrowser), open: p.openBrowserSettings},
-				{key: "media", title: "媒体工具", kitIcon: kiticon.Image, summary: state(hub.CapabilityMedia), open: p.openMediaSettings},
+				{key: "media", title: "媒体工具", kitIcon: kiticon.Image, summary: mediaSettingsSummary(f.view.Capabilities), open: p.openMediaSettings},
 				{key: "addon-rtk", title: "RTK 输出压缩", kitIcon: kiticon.Terminal, summary: p.addonRTKSummary(), open: p.openRTKAddonSettings},
 				{key: "addon-cua", title: "桌面操控（Cua Driver）", kitIcon: kiticon.Window, summary: p.addonCuaSummary(), open: p.openCuaAddonSettings},
 				{key: "addon-translate", title: "通道辅助（翻译与提示词）", icon: "globe", summary: p.addonTranslateSummary(), open: p.openTranslateAddonSettings},
@@ -465,6 +465,7 @@ func (p *NativePage) buildBrowserSettings(c *ui.Context) {
 func initMediaEditor(p *NativePage) {
 	d := p.settingsForm.view.Capabilities.MediaDecoder
 	e := newSettingsEditor("media", 0)
+	e.media = p.settingsForm.view.Capabilities.MediaFallback
 	*e.str("ffmpeg"), *e.str("ffprobe") = d.FFmpeg, d.FFprobe
 	p.settingsForm.editor = e
 }
@@ -472,6 +473,7 @@ func initMediaEditor(p *NativePage) {
 func (p *NativePage) saveMedia() {
 	f := &p.settingsForm
 	desired := f.view.Capabilities.Clone()
+	desired.MediaFallback = f.editor.media
 	desired.MediaDecoder.FFmpeg = strings.TrimSpace(*f.editor.str("ffmpeg"))
 	desired.MediaDecoder.FFprobe = strings.TrimSpace(*f.editor.str("ffprobe"))
 	p.saveSettingsSection(product.SectionMedia, desired, true)
@@ -488,6 +490,7 @@ func (p *NativePage) buildMediaSettings(c *ui.Context) {
 	e := f.editor
 	settingsScroll(c, "media-settings-scroll", "Media tool settings").Children(func() {
 		ui.Column(c).FillWidth().Gap(24).Children(func() {
+			p.buildMediaReaders(c, &e.media)
 			p.settingsSwitchRow(c, hub.CapabilityMedia, "", "图片工具", "读取 PNG、JPEG、GIF 并缩放到 512px 以内，不调用外部程序。只有声明支持图片的模型连接才会收到图片。")
 			settingsGroup(c, "media-decoder", "视频与 WebP 解码", "使用你指定的 ffmpeg/ffprobe，以完整权限运行。", func() {
 				p.settingsSwitchRow(c, hub.CapabilityDecoder, "", "启用外部解码器", "")
@@ -496,7 +499,9 @@ func (p *NativePage) buildMediaSettings(c *ui.Context) {
 			})
 		})
 	})
-	p.settingsSaveBar(c, "media", p.saveMedia, func() { p.resetSettingsSection(product.SectionMedia, "关闭媒体工具并清空解码器路径？") })
+	p.settingsSaveBar(c, "media", p.saveMedia, func() {
+		p.resetSettingsSection(product.SectionMedia, "关闭媒体托底和媒体工具，并清空解码器路径？")
+	})
 }
 
 func initAEPEditor(p *NativePage) { p.settingsForm.editor = nil }

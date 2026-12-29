@@ -57,6 +57,9 @@ func (p *NativePage) workspaceAttachmentProblem() string {
 	if problem := p.workspaceCapturedFileProblem(); problem != "" {
 		return problem
 	}
+	if problem := p.composerMediaProblem(); problem != "" {
+		return problem
+	}
 	if p.workspacePlanEnabled() && p.workspaceComposerTarget().EngineID != "alva" {
 		return "只读计划仅支持 Alva 引擎，请切回 Alva 或退出计划模式。"
 	}
@@ -92,6 +95,7 @@ func (p *NativePage) buildWorkspaceAttachments(c *ui.Context) {
 	p.syncDraftPreviews()
 	p.buildDraftPreviewDialog(c)
 	p.syncComposerPictures()
+	p.syncMediaPreview()
 	p.buildComposerPictureDialog(c)
 	pending, saved := p.workspaceFiles[p.selected], p.workspaceDraftAttachments(p.selected)
 	refs := p.workspaceDraftReferences(p.selected)
@@ -116,6 +120,7 @@ func (p *NativePage) buildWorkspaceAttachments(c *ui.Context) {
 	// sections could still crowd the message and toolbar out of the composer.
 	ui.Scroll(c.Key("composer-references")).Label("Composer attachments").FillWidth().MinWidth(0).Gap(8).MaxHeight(59*2 + 8).Children(func() {
 		p.buildWorkspaceVoiceNotice(c)
+		p.buildComposerMediaRoutes(c)
 		if len(p.composerSelections[p.selected]) != 0 {
 			ui.Row(c.Key("prepared-references")).FillWidth().MinWidth(0).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
 				p.buildWorkspaceSelections(c)

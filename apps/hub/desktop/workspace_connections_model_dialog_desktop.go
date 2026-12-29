@@ -24,13 +24,13 @@ type connectionModelDialog struct {
 	open, add bool
 	base      hub.ModelConnection
 	// modelID is the edited model's exact identity (42); empty when adding (43).
-	advanced      bool
-	modelID       string
-	id, name, ctx string
-	protocol      string
-	endpoint      string
-	image         bool
-	enabled       bool
+	advanced            bool
+	modelID             string
+	id, name, ctx       string
+	protocol            string
+	endpoint            string
+	image, audio, video bool
+	enabled             bool
 	// catalogContext is the window the model catalog stated; it takes
 	// precedence, so the dialog shows it read-only.
 	catalogContext                                      int
@@ -42,6 +42,7 @@ type connectionModelDialog struct {
 
 func (d *connectionModelDialog) seed(model hub.ConnectionModel) {
 	d.id, d.name, d.image, d.enabled = model.ID, model.Name, model.ImageCapable, model.Enabled
+	d.audio, d.video = model.AudioCapable, model.VideoCapable
 	d.protocol, d.endpoint = model.Protocol, model.Endpoint
 	d.catalogContext, d.ctx = model.CatalogContextWindow, ""
 	d.promptPrice, d.completionPrice = model.PromptPricePer1M, model.CompletionPricePer1M
@@ -124,6 +125,7 @@ func (d *connectionModelDialog) model() (hub.ConnectionModel, bool) {
 		d.nameProblem = "显示名称最多 120 字节。"
 	}
 	model.Enabled, model.ImageCapable = d.enabled, d.image
+	model.AudioCapable, model.VideoCapable = d.audio, d.video
 	model.Protocol = strings.TrimSpace(d.protocol)
 	model.Endpoint = strings.TrimSpace(d.endpoint)
 	if model.Endpoint != "" {
@@ -363,8 +365,13 @@ func (p *NativePage) buildConnectionModelDialog(c *ui.Context) {
 				kit.Text(c, "目录单价 · "+price, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, Key: "price"})
 			}
 			ui.Column(c.Key("capabilities")).FillWidth().Gap(4).Children(func() {
-				kit.SettingRow(c, kit.SettingRowProps{Title: "视觉输入", Description: "按服务说明填写。", Key: "vision"}, func() {
-					kit.Switch(c, &d.image, "Model image input", kit.SwitchProps{Disabled: busy, Key: "switch"})
+				protocol := d.base.EffectiveProtocol(hub.ConnectionModel{Protocol: d.protocol})
+				kit.SettingRow(c, kit.SettingRowProps{Title: "支持的输入", Key: "vision"}, func() {
+					ui.Row(c).AlignItems(ui.Center).Gap(12).Wrap().Children(func() {
+						workspaceControlCheckbox(c, "image", &d.image, "图片").Label("Model image input").Disabled(busy)
+						workspaceControlCheckbox(c, "audio", &d.audio, "音频").Label("Model audio input").Tooltip("OpenAI Chat 支持 WAV 和 MP3，Gemini 支持原生音频").Disabled(busy || protocol != "openai_chat" && protocol != "gemini")
+						workspaceControlCheckbox(c, "video", &d.video, "视频").Label("Model video input").Tooltip("原生视频输入需要 Gemini 协议").Disabled(busy || protocol != "gemini")
+					})
 				})
 				kit.SettingRow(c, kit.SettingRowProps{Title: "启用此模型", Key: "visibility"}, func() {
 					kit.Switch(c, &d.enabled, "Model visibility", kit.SwitchProps{Disabled: busy, Key: "switch"})

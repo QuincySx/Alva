@@ -23,6 +23,7 @@ type settingsEnvRow struct {
 // settingsEditor holds the text drafts of one form: a single-section page or
 // the one list item being edited. Pointers keep control bindings stable.
 type settingsEditor struct {
+	media     hub.MediaFallback
 	secondary bool
 	kind      string
 	index     int
