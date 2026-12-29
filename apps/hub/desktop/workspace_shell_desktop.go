@@ -105,13 +105,28 @@ func (p *NativePage) buildWorkspaceSidebar(c *ui.Context) {
 		workspaceNavigationSurface(c, "session-navigation", "Session navigation").FillWidth().Children(func() {
 			ui.Column(c.Key("workspace-navigation")).Label("Navigation").Fill().Padding(theme.SpaceSidebarY, theme.SpaceSidebarX).Gap(2).Children(func() {
 				p.buildWorkspaceModeBar(c)
-				if p.api().Teams() != nil || p.api().Companions() != nil {
-					workspaceAction(c, "workspace-bot", "Alva Bot", "bot", p.pane == "bot" || p.pane == "companions").Height(workspaceNavigationRowHeight).Padding(0, 8).
-						Label("Alva Bot").Disabled(p.busy).OnClick(p.openWorkspaceBotUnified)
+				active := p.activeMode()
+				if active.UI.Sidebar == hub.ModeSidebarSimple {
+					m := p.ensureModes()
+					memLabel := "记忆"
+					if n := len(m.memory.List("")); n > 0 {
+						memLabel = fmt.Sprintf("记忆 · %d", n)
+					}
+					workspaceAction(c, "workspace-assistant-memory", memLabel, "book-open", m.memoryOpen).
+						Height(workspaceNavigationRowHeight).Padding(0, 8).Label("Assistant memory").
+						OnClick(func() { m.memoryOpen = !m.memoryOpen })
+					p.buildWorkspaceInboxStrip(c)
+					p.buildWorkspaceSimpleNavigation(c)
+				} else {
+					if p.api().Teams() != nil || p.api().Companions() != nil {
+						workspaceAction(c, "workspace-bot", "Alva Bot", "bot", p.pane == "bot" || p.pane == "companions").Height(workspaceNavigationRowHeight).Padding(0, 8).
+							Label("Alva Bot").Disabled(p.busy).OnClick(p.openWorkspaceBotUnified)
+					}
+					workspaceAction(c, "workspace-automations", "自动化", "calendar", p.pane == "automation-index" || p.pane == "automations").
+						Height(workspaceNavigationRowHeight).Padding(0, 8).Label("Automations").Disabled(p.busy || p.paneBusy || p.api().Automations() == nil).OnClick(p.openWorkspaceAutomations)
+					p.buildWorkspaceInboxStrip(c)
+					p.buildWorkspaceNavigation(c)
 				}
-				workspaceAction(c, "workspace-automations", "自动化", "calendar", p.pane == "automation-index" || p.pane == "automations").
-					Height(workspaceNavigationRowHeight).Padding(0, 8).Label("Automations").Disabled(p.busy || p.paneBusy || p.api().Automations() == nil).OnClick(p.openWorkspaceAutomations)
-				p.buildWorkspaceNavigation(c)
 				ui.Row(c).Gap(4).Padding(4, 2).AlignItems(ui.Center).Children(func() {
 					p.buildWorkspaceLocalIdentity(c)
 					p.buildRuntimeIndicator(c)
@@ -312,6 +327,8 @@ func (p *NativePage) workspaceTitle() string {
 		return "自动化"
 	case "workspace-scope":
 		return "选择任务"
+	case "board":
+		return "工作区板"
 	}
 	if p.selected == "" {
 		return "新任务"
@@ -628,6 +645,26 @@ func (p *NativePage) buildWorkspaceWelcome(c *ui.Context) {
 				ui.Text(c, p.problem).Role(ui.RoleStatus).FontSize(workspaceFontBody).TextColor(t.Danger)
 			}
 			p.buildWorkspaceComposer(c)
+			if active := p.activeMode(); active.ID == hub.ModeIDAssistant && len(active.UI.StarterPrompts) > 0 {
+				ui.Row(c.Key("assistant-starter-prompts")).Label("Assistant starter prompts").FillWidth().Gap(8).Wrap().Justify(ui.Center).Children(func() {
+					for i, prompt := range active.UI.StarterPrompts {
+						prompt := prompt
+						chip := ui.ButtonBase(c.Key(fmt.Sprintf("assistant-prompt-%d", i))).Label("Starter prompt "+prompt).
+							Padding(6, 10).Radius(8).Background(t.SurfaceHover.Alpha(0.7)).
+							DrawOver(func(painter *ui.Painter, r ui.Rect) {
+								painter.Stroke(r, t.Border.Alpha(0.65), 8, 1)
+							}).OnClick(func() {
+							p.model.Draft = prompt
+						})
+						if chip.Hovered() || chip.FocusVisible() {
+							chip.Background(t.Surface)
+						}
+						chip.Children(func() {
+							ui.Text(c, prompt).FontSize(12).TextColor(t.TextMuted).SingleLine()
+						})
+					}
+				})
+			}
 		})
 	})
 }
@@ -809,7 +846,7 @@ func workspaceBrandMark(c *ui.Context, label string, size, fontSize float32) ui.
 }
 
 func (p *NativePage) conversationActionsButton(c *ui.Context) {
-	if p.selected != "" && !p.subagentViewing() && p.pane != "workspace-scope" && p.pane != "companions" && p.pane != "automation-index" && p.pane != "bot" {
+	if p.selected != "" && !p.subagentViewing() && p.pane != "workspace-scope" && p.pane != "companions" && p.pane != "automation-index" && p.pane != "bot" && p.pane != "board" {
 		t := c.Theme()
 		compact := p.pane == ""
 		var button ui.Element

@@ -3,7 +3,9 @@
 package hubdesktop
 
 import (
+	"encoding/json"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -18,35 +20,46 @@ import (
 
 // workspaceModesState holds the desktop state for open ModeProfile switching,
 // custom mode creation, unified Inbox projection, per-session image filtering,
-// persistent MEMORY.md editing, real caffeinate assertions, and Rex-style
-// status strip indicators.
+// persistent MEMORY.md editing, real caffeinate assertions, board lanes, and
+// Rex-style status strip indicators.
 type workspaceModesState struct {
-	service          *product.ModeService
-	memory           *product.ScopedMemoryIndex
-	inbox            *product.InboxStateMachine
-	images           *product.ImageContextFilter
-	caffeinateMgr    *caffeinate.Controller
-	dataDir          string
-	showAllHistory   bool
-	kanbanOpen       bool
-	creatorOpen      bool
-	creatorTemplate  string
-	creatorName      string
-	creatorID        string
-	creatorSidebar   string
-	creatorPacks     map[string]bool
-	creatorProblem   string
-	memoryOpen       bool
-	memoryScope      product.MemoryScope
-	memoryTitle      string
-	memorySummary    string
-	memoryProblem    string
-	caffeinateActive bool
-	activePortCount  int
-	portsLastScan    time.Time
-	portsScanning    bool
-	remoteDevices    int
-	remoteDesktopOn  bool
+	service              *product.ModeService
+	memory               *product.ScopedMemoryIndex
+	inbox                *product.InboxStateMachine
+	images               *product.ImageContextFilter
+	caffeinateMgr        *caffeinate.Controller
+	dataDir              string
+	showAllHistory       bool
+	kanbanOpen           bool
+	creatorOpen          bool
+	creatorTemplate      string
+	creatorName          string
+	creatorID            string
+	creatorSidebar       string
+	creatorPacks         map[string]bool
+	creatorProblem       string
+	memoryOpen           bool
+	memoryScope          product.MemoryScope
+	memoryTitle          string
+	memorySummary        string
+	memoryProblem        string
+	caffeinateActive     bool
+	activePortCount      int
+	portsLastScan        time.Time
+	portsScanning        bool
+	remoteDevices        int
+	remoteDesktopOn      bool
+	boardDraftTitle      string
+	boardCreating        bool
+	boardProblem         string
+	boardColumnOverrides map[string]string
+	boardOverridesLoaded bool
+	boardPRs             hub.PullRequestSnapshot
+	boardPRLoaded        bool
+	boardPRLoading       bool
+	boardPRLastLoad      time.Time
+	sessionImages        map[string][]string
+	simpleList           ui.ListState
 }
 
 func (p *NativePage) modesDir() string {
@@ -67,6 +80,7 @@ func (p *NativePage) ensureModes() *workspaceModesState {
 		if mem, err := product.OpenScopedMemoryIndex(dir); err == nil {
 			p.modes.memory = mem
 		}
+		p.modes.boardOverridesLoaded = false
 	}
 	if p.modes.memory == nil {
 		p.modes.memory = product.NewScopedMemoryIndex()
@@ -90,7 +104,123 @@ func (p *NativePage) ensureModes() *workspaceModesState {
 			hub.CapabilityPackInteraction:   true,
 		}
 	}
+	if p.modes.boardColumnOverrides == nil {
+		p.modes.boardColumnOverrides = make(map[string]string)
+	}
+	if !p.modes.boardOverridesLoaded {
+		p.modes.boardOverridesLoaded = true
+		p.loadBoardColumnOverridesLocked(dir)
+	}
+	if p.modes.sessionImages == nil {
+		p.modes.sessionImages = make(map[string][]string)
+	}
 	return &p.modes
+}
+
+func (p *NativePage) loadBoardColumnOverridesLocked(dir string) {
+	if strings.TrimSpace(dir) == "" {
+		return
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, "board-lanes.json"))
+	if err != nil {
+		return
+	}
+	var saved map[string]string
+	if err := json.Unmarshal(raw, &saved); err != nil {
+		return
+	}
+	for id, col := range saved {
+		if isValidBoardColumnID(col) && strings.TrimSpace(id) != "" {
+			p.modes.boardColumnOverrides[id] = col
+		}
+	}
+}
+
+func (p *NativePage) boardColumnOverride(sessionID string) string {
+	m := p.ensureModes()
+	return m.boardColumnOverrides[strings.TrimSpace(sessionID)]
+}
+
+func (p *NativePage) setBoardColumnOverride(sessionID, colID string) {
+	sessionID = strings.TrimSpace(sessionID)
+	if sessionID == "" || !isValidBoardColumnID(colID) {
+		return
+	}
+	m := p.ensureModes()
+	m.boardColumnOverrides[sessionID] = colID
+	if dir := strings.TrimSpace(p.modesDir()); dir != "" {
+		if err := os.MkdirAll(dir, 0o700); err == nil {
+			if raw, err := json.MarshalIndent(m.boardColumnOverrides, "", "  "); err == nil {
+				_ = os.WriteFile(filepath.Join(dir, "board-lanes.json"), raw, 0o600)
+			}
+		}
+	}
+}
+
+// trackSessionImages registers ordered image attachment IDs (oldest -> newest)
+// on a session for ImageContextFilter status strip controls.
+func (p *NativePage) trackSessionImages(sessionID string, ids ...string) {
+	m := p.ensureModes()
+	existing := m.sessionImages[sessionID]
+	seen := make(map[string]bool, len(existing))
+	for _, id := range existing {
+		seen[id] = true
+	}
+	for _, id := range ids {
+		id = strings.TrimSpace(id)
+		if id == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		existing = append(existing, id)
+	}
+	m.sessionImages[sessionID] = existing
+}
+
+func isImageFilePath(path string) bool {
+	switch strings.ToLower(filepath.Ext(strings.TrimSpace(path))) {
+	case ".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".heic":
+		return true
+	default:
+		return false
+	}
+}
+
+func (p *NativePage) trackedSessionImageIDs(sessionID string) []string {
+	m := p.ensureModes()
+	seen := make(map[string]bool)
+	var out []string
+	appendID := func(id string) {
+		id = strings.TrimSpace(id)
+		if id == "" || seen[id] {
+			return
+		}
+		seen[id] = true
+		out = append(out, id)
+	}
+	for _, id := range m.sessionImages[sessionID] {
+		appendID(id)
+	}
+	for _, sel := range p.composerFiles[sessionID] {
+		if rec, ok := p.composerFileRecords[sel.ID]; ok {
+			if strings.HasPrefix(strings.ToLower(rec.MediaType), "image/") || isImageFilePath(rec.Name) {
+				appendID(sel.ID)
+			}
+		}
+	}
+	for _, wf := range p.workspaceFiles[sessionID] {
+		if isImageFilePath(wf.path) {
+			appendID("file:" + wf.path)
+		}
+	}
+	if sessionID != "" && sessionID == p.selected {
+		for _, entry := range p.media.Page.Entries {
+			if strings.HasPrefix(strings.ToLower(entry.Info.MediaType), "image/") {
+				appendID("media:" + entry.Info.ID)
+			}
+		}
+	}
+	return out
 }
 
 func (p *NativePage) toggleWorkspaceCaffeinate() {
@@ -159,8 +289,11 @@ func (p *NativePage) switchWorkspaceMode(modeID string) {
 		return
 	}
 	// Close transient mode-specific views cleanly without stopping any running session.
-	if profile.ID != hub.ModeIDCoding {
+	if !profile.UI.ShowKanbanToggle {
 		m.kanbanOpen = false
+		if p.pane == "board" {
+			p.setPane("")
+		}
 	}
 	switch profile.ID {
 	case hub.ModeIDTeam:
@@ -190,7 +323,7 @@ func (p *NativePage) workspaceInboxProjection() product.InboxProjection {
 		case sess.UpdatedAt > 0:
 			ts = time.Unix(sess.UpdatedAt, 0).UTC()
 		default:
-			ts = time.Now().UTC()
+			ts = time.Unix(1, 0).UTC()
 		}
 		signals = append(signals, product.InboxSignal{
 			SessionID:       sess.ID,
@@ -236,13 +369,15 @@ func (p *NativePage) buildWorkspaceModeBar(c *ui.Context) {
 		for _, mode := range modes {
 			mode := mode
 			selected := mode.ID == active.ID
-			btn := ui.ButtonBase(c.Key("mode-seg:"+mode.ID)).Label("Switch to " + mode.Name).
+			btn := ui.ButtonBase(c.Key("mode-seg:"+mode.ID)).Label("Switch to "+mode.Name).
 				Tooltip(mode.Name).Grow(1).MinWidth(0).Height(22).Padding(0, 4).Radius(6).
 				AlignItems(ui.Center).Justify(ui.Center).Selected(selected).
 				OnClick(func() { p.switchWorkspaceMode(mode.ID) })
 			if selected {
 				btn.Background(t.Surface).DrawOver(func(painter *ui.Painter, r ui.Rect) {
-					painter.Stroke(r, t.Border.Alpha(0.8), 6, 1)
+					painter.Stroke(r, t.Border.Alpha(0.85), 6, 1)
+					barW := max(float32(10), r.W-12)
+					painter.Fill(ui.Rect{X: r.X + (r.W-barW)/2, Y: r.Y + r.H - 2, W: barW, H: 2}, t.Accent, 1)
 				})
 			} else if btn.Hovered() || btn.FocusVisible() {
 				btn.Background(t.Surface.Alpha(0.55))
@@ -308,6 +443,160 @@ func (p *NativePage) buildWorkspaceModeBar(c *ui.Context) {
 	}
 }
 
+// buildWorkspaceInboxStrip renders the compact "待你处理 (Needs You)" sidebar
+// strip above recent sessions strictly when NeedsYouCount > 0. Zero height is
+// consumed when the inbox is empty so normal density budgets stay untouched.
+func (p *NativePage) buildWorkspaceInboxStrip(c *ui.Context) {
+	m := p.ensureModes()
+	proj := p.workspaceInboxProjection()
+	if proj.NeedsYouCount == 0 || len(proj.Inbox) == 0 {
+		return
+	}
+	t := c.Theme()
+	const maxVisible = 4
+	items := proj.Inbox
+	overflow := 0
+	if len(items) > maxVisible {
+		overflow = len(items) - maxVisible
+		items = items[:maxVisible]
+	}
+
+	ui.Column(c.Key("workspace-inbox-strip")).Label("Needs You inbox").FillWidth().MinWidth(0).
+		Margin(2, 0, 4, 0).Padding(6, 6).Gap(3).Radius(8).
+		Background(t.Warning.Alpha(0.08)).
+		DrawOver(func(painter *ui.Painter, r ui.Rect) {
+			painter.Stroke(r, t.Warning.Alpha(0.28), 8, 1)
+		}).Children(func() {
+		ui.Row(c).FillWidth().Padding(0, 2).Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.Box(c).Size(6, 6).Radius(3).Shrink(0).Background(t.Warning)
+			ui.Text(c, "待你处理").FontSize(11).FontWeight(600).TextColor(t.Warning).Grow(1).SingleLine()
+			ui.Box(c).Padding(1, 5).Radius(6).Background(t.Warning.Alpha(0.18)).Children(func() {
+				ui.Text(c, fmt.Sprintf("%d", proj.NeedsYouCount)).FontSize(10).FontWeight(600).TextColor(t.Warning).SingleLine()
+			})
+		})
+		for _, entry := range items {
+			entry := entry
+			title := strings.TrimSpace(entry.Title)
+			if title == "" {
+				title = entry.SessionID
+			}
+			row := ui.Row(c.Key("inbox-row:" + entry.SessionID)).FillWidth().MinWidth(0).Height(26).
+				Gap(2).Radius(6).AlignItems(ui.Center)
+			if row.Hovered() {
+				row.Background(t.Surface.Alpha(0.75))
+			}
+			row.Children(func() {
+				openBtn := ui.ButtonBase(c.Key("inbox-open:"+entry.SessionID)).Label("Open inbox task "+title).
+					Tooltip(title).Grow(1).MinWidth(0).Height(26).Padding(0, 4).Gap(6).
+					AlignItems(ui.Center).Radius(6).Background(ui.Transparent).OnClick(func() {
+					// Read != Done: opening jumps to the conversation without dismissing inbox state.
+					if p.selected != entry.SessionID {
+						p.selectSession(entry.SessionID)
+					}
+					p.showConversation()
+				})
+				openBtn.Children(func() {
+					dot := t.Warning.Alpha(0.75)
+					if entry.Priority == product.InboxPriorityWaiting {
+						dot = t.Warning
+					}
+					ui.Box(c).Size(6, 6).Radius(3).Shrink(0).Background(dot)
+					ui.Text(c, title).FontSize(12).FontWeight(500).TextColor(t.Text).SingleLine().Grow(1).MinWidth(0)
+					if entry.Priority == product.InboxPriorityWaiting {
+						ui.Text(c, "等待").FontSize(10).FontWeight(500).TextColor(t.Warning).SingleLine().Shrink(0)
+					}
+				})
+				doneBtn := ui.ButtonBase(c.Key("inbox-done:"+entry.SessionID)).Label("Mark inbox done "+entry.SessionID).
+					Tooltip("标记已处理").Size(20, 20).Shrink(0).Radius(5).
+					AlignItems(ui.Center).Justify(ui.Center).OnClick(func() {
+					doneAt := time.Now().UTC()
+					if entry.LastActivityAt.After(doneAt) {
+						doneAt = entry.LastActivityAt
+					}
+					m.inbox.MarkDone(entry.SessionID, doneAt)
+				})
+				if doneBtn.Hovered() || doneBtn.FocusVisible() {
+					doneBtn.Background(t.Success.Alpha(0.16))
+				}
+				doneBtn.Children(func() {
+					fg := navigationSecondary(c)
+					if doneBtn.Hovered() || doneBtn.FocusVisible() {
+						fg = t.Success
+					}
+					ui.Icon(c, workspaceIcon("check")).Size(11, 11).TextColor(fg)
+				})
+			})
+		}
+		if overflow > 0 {
+			ui.Text(c, fmt.Sprintf("+%d 项", overflow)).FontSize(10).TextColor(t.TextMuted).Padding(0, 4)
+		}
+	})
+}
+
+// buildWorkspaceSimpleNavigation renders the ultra-clean sidebar session list
+// used in Assistant (极简助理) mode: pinned + recent sessions only, hiding all
+// developer projects, repositories, and worktrees.
+func (p *NativePage) buildWorkspaceSimpleNavigation(c *ui.Context) {
+	m := p.ensureModes()
+	var rows []workspaceNavigationRow
+	pinnedIDs := make(map[string]bool, len(p.sessionOps.pinned))
+	if len(p.sessionOps.pinned) > 0 {
+		rows = append(rows, workspaceNavigationRow{kind: "heading", key: "simple-pinned-heading", label: "置顶"})
+		for _, session := range p.sessionOps.pinned {
+			pinnedIDs[session.ID] = true
+			rows = append(rows, workspaceNavigationRow{kind: "pinned", key: "simple-pinned:" + session.ID, label: p.sessionLabel(session), session: session})
+		}
+	}
+	rows = append(rows, workspaceNavigationRow{kind: "heading", key: "simple-recent-heading", label: "最近"})
+	if p.sessionLoading {
+		rows = append(rows, workspaceNavigationRow{kind: "status", key: "simple-recent-loading", label: "正在加载任务…"})
+	} else if len(p.sessions) == 0 {
+		label := "还没有任务"
+		if p.sessionLoadedQuery != "" {
+			label = "没有匹配的任务"
+		}
+		rows = append(rows, workspaceNavigationRow{kind: "status", key: "simple-recent-empty", label: label})
+	}
+	for _, session := range p.sessions {
+		if pinnedIDs[session.ID] {
+			continue
+		}
+		rows = append(rows, workspaceNavigationRow{kind: "recent", key: "simple-recent:" + session.ID, label: p.sessionLabel(session), session: session})
+	}
+	if len(p.sessionBack) > 0 || p.sessionPage.HasMore {
+		rows = append(rows, workspaceNavigationRow{kind: "recent-pager", key: "simple-recent-pager", label: "最近任务分页"})
+	}
+
+	selectedKey := ""
+	if p.sidebarShowsChat() && p.selected != "" {
+		for _, r := range rows {
+			if (r.kind == "pinned" || r.kind == "recent") && r.session.ID == p.selected {
+				selectedKey = r.key
+				break
+			}
+		}
+	}
+	m.simpleList.Key = func(i int) any { return rows[i].key }
+	m.simpleList.Label = func(i int) string { return rows[i].label }
+	ui.List(c.Key("workspace-simple-session-list"), &m.simpleList, len(rows), func(i int) {
+		r := rows[i]
+		switch r.kind {
+		case "heading":
+			if !p.layout.sidebarCollapsed {
+				ui.Text(c, r.label).FontSize(12).FontWeight(600).LineHeight(1.5).TextColor(c.Theme().TextMuted).Padding(0, 8).Margin(4, 0, 0)
+			}
+		case "status":
+			if !p.layout.sidebarCollapsed {
+				ui.Text(c, r.label).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(navigationSecondary(c)).Padding(4, 12)
+			}
+		case "pinned", "recent":
+			p.buildWorkspaceNavigationSession(c, r.session, r.kind == "recent", r.key, 0, r.key == selectedKey)
+		case "recent-pager":
+			p.buildWorkspaceRecentPager(c)
+		}
+	}).Grow(1).MinHeight(0).Gap(4)
+}
+
 // buildWorkspaceModeCreator renders the 10-second 3-step custom mode composer
 // (Template + Name + Coarse Capability Packs) saving a real declarative mode.json.
 func (p *NativePage) buildWorkspaceModeCreator(c *ui.Context) {
@@ -337,7 +626,7 @@ func (p *NativePage) buildWorkspaceModeCreator(c *ui.Context) {
 			for _, pk := range packs {
 				pk := pk
 				on := m.creatorPacks[pk.id]
-				chip := ui.ButtonBase(c.Key("mode-pack:"+pk.id)).Label("能力包 " + pk.label).
+				chip := ui.ButtonBase(c.Key("mode-pack:"+pk.id)).Label("能力包 "+pk.label).
 					Padding(2, 7).Radius(6).Selected(on).OnClick(func() {
 					m.creatorPacks[pk.id] = !m.creatorPacks[pk.id]
 				})
@@ -437,11 +726,26 @@ func (p *NativePage) buildWorkspaceStatusStrip(c *ui.Context) {
 		ui.Row(c.Key("workspace-status-strip")).Label("Workspace status strip").FillWidth().MinWidth(0).
 			Height(25).Padding(0, 12).Gap(8).AlignItems(ui.Center).
 			Background(t.SurfaceHover.Alpha(0.32)).Children(func() {
-			ui.Text(c, active.Name).FontSize(11).FontWeight(500).TextColor(t.TextMuted).SingleLine()
+			ui.Row(c).Gap(5).AlignItems(ui.Center).Children(func() {
+				if active.ID != hub.ModeIDCoding {
+					ui.Box(c).Size(5, 5).Radius(3).Background(t.Accent)
+				}
+				ui.Text(c, active.Name).FontSize(11).FontWeight(500).TextColor(t.TextMuted).SingleLine()
+			})
 			if proj.NeedsYouCount > 0 {
 				pill := ui.ButtonBase(c.Key("status-needs-you")).Label(fmt.Sprintf("%d 项待处理", proj.NeedsYouCount)).
 					Padding(1, 6).Radius(6).Background(t.Warning.Alpha(0.16)).
-					OnClick(func() { p.openWorkspaceSearch() })
+					OnClick(func() {
+						if len(proj.Inbox) > 0 {
+							topID := proj.Inbox[0].SessionID
+							if p.selected != topID {
+								p.selectSession(topID)
+							}
+							p.showConversation()
+							return
+						}
+						p.openWorkspaceSearch()
+					})
 				pill.Children(func() {
 					ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
 						ui.Box(c).Size(5, 5).Radius(3).Background(t.Warning)
@@ -452,6 +756,7 @@ func (p *NativePage) buildWorkspaceStatusStrip(c *ui.Context) {
 				ui.Text(c, fmt.Sprintf("运行 %d", proj.RunningCount)).FontSize(11).TextColor(t.Accent).SingleLine()
 			}
 			ui.Spacer(c)
+			p.buildWorkspaceImageFilterPill(c)
 			// MEMORY.md quick drawer trigger.
 			memBtn := ui.ButtonBase(c.Key("status-memory")).Label("记忆管理").
 				Tooltip("个人与项目 MEMORY.md").Padding(2, 6).Radius(5).Selected(m.memoryOpen).
@@ -473,24 +778,26 @@ func (p *NativePage) buildWorkspaceStatusStrip(c *ui.Context) {
 				}
 				ui.Text(c, label).FontSize(11).TextColor(fg).SingleLine()
 			})
-			// Caffeinate toggle (instant-apply real OS assertion).
-			caf := ui.ButtonBase(c.Key("status-caffeinate")).Label("防休眠开关").
-				Tooltip("运行中防系统休眠").Padding(2, 5).Radius(5).
-				OnClick(p.toggleWorkspaceCaffeinate)
-			if m.caffeinateActive {
-				caf.Background(t.Accent.Alpha(0.14))
-			} else if caf.Hovered() {
-				caf.Background(t.SurfaceHover)
-			}
-			caf.Children(func() {
-				fg := t.TextMuted
+			// Caffeinate toggle (instant-apply real OS assertion; hidden in minimal assistant mode).
+			if active.ID != hub.ModeIDAssistant {
+				caf := ui.ButtonBase(c.Key("status-caffeinate")).Label("防休眠开关").
+					Tooltip("运行中防系统休眠").Padding(2, 5).Radius(5).
+					OnClick(p.toggleWorkspaceCaffeinate)
 				if m.caffeinateActive {
-					fg = t.Accent
+					caf.Background(t.Accent.Alpha(0.14))
+				} else if caf.Hovered() {
+					caf.Background(t.SurfaceHover)
 				}
-				ui.Icon(c, workspaceIcon("sparkles")).Size(12, 12).TextColor(fg)
-			})
-			// Active ports summary.
-			if m.activePortCount > 0 {
+				caf.Children(func() {
+					fg := t.TextMuted
+					if m.caffeinateActive {
+						fg = t.Accent
+					}
+					ui.Icon(c, workspaceIcon("sparkles")).Size(12, 12).TextColor(fg)
+				})
+			}
+			// Active ports summary (coding/developer modes only).
+			if active.UI.Sidebar != hub.ModeSidebarSimple && m.activePortCount > 0 {
 				ui.Text(c, fmt.Sprintf(":%d", m.activePortCount)).FontSize(11).TextColor(t.TextMuted).SingleLine()
 			}
 			// Remote devices & desktop indicator.
@@ -510,6 +817,63 @@ func (p *NativePage) buildWorkspaceStatusStrip(c *ui.Context) {
 					ui.Text(c, fmt.Sprintf("%d", m.remoteDevices)).FontSize(11).TextColor(t.TextMuted).SingleLine()
 				})
 			})
+		})
+	})
+}
+
+func imageFilterSessionKey(sessionID string) string {
+	if s := strings.TrimSpace(sessionID); s != "" {
+		return s
+	}
+	return "__draft__"
+}
+
+// buildWorkspaceImageFilterPill renders the 1-click historical image filter
+// control in the status strip whenever the active session tracks >1 image
+// (or already has filtered images), toggling between KeepLatest(1) and RestoreAll.
+func (p *NativePage) buildWorkspaceImageFilterPill(c *ui.Context) {
+	m := p.ensureModes()
+	sid := p.selected
+	allIDs := p.trackedSessionImageIDs(sid)
+	if len(allIDs) == 0 {
+		return
+	}
+	filterKey := imageFilterSessionKey(sid)
+	activeIDs := m.images.FilterIDs(filterKey, allIDs)
+	total := len(allIDs)
+	excluded := total - len(activeIDs)
+	if total <= 1 && excluded == 0 {
+		return
+	}
+	t := c.Theme()
+	filtered := excluded > 0
+	label := fmt.Sprintf("图片 %d", total)
+	tip := "仅保留最新 1 张图以节省视觉 Token"
+	if filtered {
+		label = fmt.Sprintf("图片 %d/%d", len(activeIDs), total)
+		tip = "恢复全部历史图片"
+	}
+	btn := ui.ButtonBase(c.Key("status-image-filter")).Label("图片上下文过滤").Tooltip(tip).
+		Padding(2, 6).Radius(5).Selected(filtered).OnClick(func() {
+		if filtered {
+			m.images.RestoreAll(filterKey)
+		} else {
+			m.images.KeepLatest(filterKey, allIDs, 1)
+		}
+	})
+	if filtered {
+		btn.Background(t.Accent.Alpha(0.14))
+	} else if btn.Hovered() || btn.FocusVisible() {
+		btn.Background(t.SurfaceHover)
+	}
+	btn.Children(func() {
+		fg := t.TextMuted
+		if filtered {
+			fg = t.Accent
+		}
+		ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
+			ui.Icon(c, workspaceIcon("eye")).Size(11, 11).TextColor(fg)
+			ui.Text(c, label).FontSize(11).FontWeight(500).TextColor(fg).SingleLine()
 		})
 	})
 }
