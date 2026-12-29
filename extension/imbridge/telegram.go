@@ -433,8 +433,12 @@ func (a *TelegramAdapter) isMentioned(msg *telegramMessage, text string, entitie
 	if msg.Chat != nil && strings.EqualFold(msg.Chat.Type, "private") {
 		return true
 	}
+	// Fail closed in non-private chats when the bot's own username is not configured.
+	if a.botUsername == "" {
+		return false
+	}
 	if msg.ReplyToMessage != nil && msg.ReplyToMessage.From != nil && msg.ReplyToMessage.From.IsBot {
-		if a.botUsername == "" || strings.EqualFold(msg.ReplyToMessage.From.Username, a.botUsername) {
+		if strings.EqualFold(msg.ReplyToMessage.From.Username, a.botUsername) {
 			return true
 		}
 	}
@@ -442,35 +446,28 @@ func (a *TelegramAdapter) isMentioned(msg *telegramMessage, text string, entitie
 		switch ent.Type {
 		case "mention":
 			token := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(extractUTF16Slice(text, ent.Offset, ent.Length))), "@")
-			if token == "" {
-				continue
-			}
-			if a.botUsername == "" || token == a.botUsername {
+			if token == a.botUsername {
 				return true
 			}
 		case "bot_command":
 			cmd := strings.ToLower(strings.TrimSpace(extractUTF16Slice(text, ent.Offset, ent.Length)))
-			if _, target, hasAt := strings.Cut(cmd, "@"); hasAt {
-				if a.botUsername == "" || target == a.botUsername {
-					return true
-				}
+			if _, target, hasAt := strings.Cut(cmd, "@"); hasAt && target == a.botUsername {
+				return true
 			}
 		}
 	}
-	if a.botUsername != "" {
-		lower := strings.ToLower(text)
-		needle := "@" + a.botUsername
-		for idx := strings.Index(lower, needle); idx >= 0; {
-			end := idx + len(needle)
-			if end == len(lower) || !isTelegramHandleChar(lower[end]) {
-				return true
-			}
-			next := strings.Index(lower[end:], needle)
-			if next < 0 {
-				break
-			}
-			idx = end + next
+	lower := strings.ToLower(text)
+	needle := "@" + a.botUsername
+	for idx := strings.Index(lower, needle); idx >= 0; {
+		end := idx + len(needle)
+		if end == len(lower) || !isTelegramHandleChar(lower[end]) {
+			return true
 		}
+		next := strings.Index(lower[end:], needle)
+		if next < 0 {
+			break
+		}
+		idx = end + next
 	}
 	return false
 }
@@ -511,9 +508,12 @@ func (a *TelegramAdapter) postJSON(ctx context.Context, method string, payload a
 func (a *TelegramAdapter) doAPI(req *http.Request, out any) error {
 	resp, err := a.httpClient.Do(req)
 	if err != nil {
-		// Never embed the raw URL error, which contains the bot token path.
-		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-			return fmt.Errorf("imbridge/telegram: request failed: %w", err)
+		// Never embed the raw *url.Error, which contains the bot token in the request URL.
+		if errors.Is(err, context.Canceled) {
+			return fmt.Errorf("imbridge/telegram: request failed: %w", context.Canceled)
+		}
+		if errors.Is(err, context.DeadlineExceeded) {
+			return fmt.Errorf("imbridge/telegram: request failed: %w", context.DeadlineExceeded)
 		}
 		return errors.New("imbridge/telegram: request failed")
 	}

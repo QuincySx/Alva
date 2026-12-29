@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func TestRouterRouteStrictAllowlistAndGates(t *testing.T) {
@@ -335,24 +336,181 @@ func TestTelegramErrorDoesNotLeakBotToken(t *testing.T) {
 	router.SetEnabled(true)
 
 	// Closed server triggers transport error containing the request URL if unwrapped.
-	srv := httptest.NewServer(http.NotFoundHandler())
-	baseURL := srv.URL
-	srv.Close()
+	closedSrv := httptest.NewServer(http.NotFoundHandler())
+	closedURL := closedSrv.URL
+	closedSrv.Close()
 
 	adapter, err := NewTelegramAdapter(TelegramConfig{
 		BotToken: secretToken,
-		BaseURL:  baseURL,
+		BaseURL:  closedURL,
 		Router:   router,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = adapter.SendMessage(context.Background(), "123", "ping")
-	if err == nil {
-		t.Fatal("expected error against closed server")
+	if err := adapter.SendMessage(context.Background(), "123", "ping"); err == nil || strings.Contains(err.Error(), secretToken) {
+		t.Fatalf("transport error must be non-nil and must not leak bot token: %v", err)
 	}
-	if strings.Contains(err.Error(), secretToken) {
-		t.Fatalf("error leaked bot token: %v", err)
+
+	// Cancelled and deadline-exceeded contexts must preserve sentinel errors without leaking BotToken.
+	slowSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		<-r.Context().Done()
+	}))
+	defer slowSrv.Close()
+
+	slowAdapter, err := NewTelegramAdapter(TelegramConfig{
+		BotToken:   secretToken,
+		BaseURL:    slowSrv.URL,
+		HTTPClient: slowSrv.Client(),
+		Router:     router,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	cancelCtx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := slowAdapter.PollOnce(cancelCtx); !errors.Is(err, context.Canceled) || strings.Contains(err.Error(), secretToken) {
+		t.Fatalf("canceled PollOnce must match context.Canceled without leaking token: %v", err)
+	}
+
+	deadlineCtx, stopDeadline := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer stopDeadline()
+	if _, err := slowAdapter.PollOnce(deadlineCtx); !errors.Is(err, context.DeadlineExceeded) || strings.Contains(err.Error(), secretToken) {
+		t.Fatalf("timed-out PollOnce must match context.DeadlineExceeded without leaking token: %v", err)
+	}
+}
+
+func TestGroupMentionGateFailsClosedWhenBotIdentityUnconfigured(t *testing.T) {
+	router := NewRouter()
+	router.SetEnabled(true)
+	if err := router.Bind(ChannelBinding{
+		Platform:       "telegram",
+		ChatID:         "-300",
+		Workspace:      "/repo/alva",
+		AllowedSenders: []string{"42"},
+		ReplyOnMention: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := router.Bind(ChannelBinding{
+		Platform:       "feishu",
+		ChatID:         "oc_group_unconfigured",
+		Workspace:      "/repo/alva",
+		AllowedSenders: []string{"ou_owner"},
+		ReplyOnMention: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Telegram: empty BotUsername must NOT match mentions of other users/bots or replies to other bots.
+	tgSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"ok": true,
+			"result": []map[string]any{
+				{
+					"update_id": 1,
+					"message": map[string]any{
+						"message_id": 1,
+						"from":       map[string]any{"id": 42},
+						"chat":       map[string]any{"id": -300, "type": "supergroup"},
+						"text":       "@someone_else hello",
+						"entities":   []map[string]any{{"type": "mention", "offset": 0, "length": 13}},
+					},
+				},
+				{
+					"update_id": 2,
+					"message": map[string]any{
+						"message_id": 2,
+						"from":       map[string]any{"id": 42},
+						"chat":       map[string]any{"id": -300, "type": "supergroup"},
+						"text":       "/status@other_bot",
+						"entities":   []map[string]any{{"type": "bot_command", "offset": 0, "length": 17}},
+					},
+				},
+				{
+					"update_id": 3,
+					"message": map[string]any{
+						"message_id": 3,
+						"from":       map[string]any{"id": 42},
+						"chat":       map[string]any{"id": -300, "type": "supergroup"},
+						"text":       "replying to another bot",
+						"reply_to_message": map[string]any{
+							"message_id": 99,
+							"from":       map[string]any{"id": 888, "is_bot": true, "username": "other_bot"},
+						},
+					},
+				},
+			},
+		})
+	}))
+	defer tgSrv.Close()
+
+	tgCalls := 0
+	tgAdapter, err := NewTelegramAdapter(TelegramConfig{
+		BotToken:   "123:tok",
+		BaseURL:    tgSrv.URL,
+		HTTPClient: tgSrv.Client(),
+		Router:     router,
+		OnMessage: func(_ context.Context, _ ChannelBinding, _ InboundMessage) error {
+			tgCalls++
+			return nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := tgAdapter.PollOnce(context.Background())
+	if err != nil {
+		t.Fatalf("PollOnce failed: %v", err)
+	}
+	if tgCalls != 0 || len(res.Messages) != 0 || len(res.Rejections) != 3 {
+		t.Fatalf("expected all 3 unconfigured-bot group messages rejected, calls=%d res=%+v", tgCalls, res)
+	}
+	for i, rej := range res.Rejections {
+		if !errors.Is(rej.Err, ErrMentionRequired) {
+			t.Fatalf("rejection[%d] = %v, want ErrMentionRequired", i, rej.Err)
+		}
+	}
+
+	// Feishu: empty BotOpenID + BotName must NOT treat a mention of another user as mentioning the bot.
+	feishuCalls := 0
+	feishuAdapter := NewFeishuAdapter(FeishuConfig{
+		Router: router,
+		OnMessage: func(_ context.Context, _ ChannelBinding, _ InboundMessage) error {
+			feishuCalls++
+			return nil
+		},
+	})
+	contentBytes, _ := json.Marshal(map[string]string{"text": "@_user_1 hey bob"})
+	raw, _ := json.Marshal(map[string]any{
+		"schema": "2.0",
+		"header": map[string]any{
+			"event_id":   "evt-unconfigured",
+			"event_type": "im.message.receive_v1",
+		},
+		"event": map[string]any{
+			"sender": map[string]any{
+				"sender_id": map[string]any{"open_id": "ou_owner"},
+			},
+			"message": map[string]any{
+				"message_id":   "om_unconfigured",
+				"chat_id":      "oc_group_unconfigured",
+				"chat_type":    "group",
+				"message_type": "text",
+				"content":      string(contentBytes),
+				"mentions": []map[string]any{
+					{"key": "@_user_1", "id": map[string]any{"open_id": "ou_bob"}, "name": "Bob"},
+				},
+			},
+		},
+	})
+	req := httptest.NewRequest(http.MethodPost, "/feishu/webhook", bytes.NewReader(raw))
+	rec := httptest.NewRecorder()
+	feishuAdapter.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || feishuCalls != 0 || !strings.Contains(rec.Body.String(), "mention_required") {
+		t.Fatalf("expected Feishu unconfigured-bot mention to fail closed: code=%d calls=%d body=%s", rec.Code, feishuCalls, rec.Body.String())
 	}
 }
 

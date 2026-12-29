@@ -317,10 +317,11 @@ func (a *FeishuAdapter) isFeishuMentioned(msg feishuEventMessage, text string) b
 	if strings.EqualFold(strings.TrimSpace(msg.ChatType), "p2p") {
 		return true
 	}
+	// Fail closed in non-p2p chats when the bot's own identity is unconfigured.
+	if a.botOpenID == "" && a.botName == "" {
+		return false
+	}
 	for _, m := range msg.Mentions {
-		if a.botOpenID == "" && a.botName == "" {
-			return true
-		}
 		if a.botOpenID != "" && (strings.TrimSpace(m.ID.OpenID) == a.botOpenID || strings.TrimSpace(m.ID.UserID) == a.botOpenID) {
 			return true
 		}
