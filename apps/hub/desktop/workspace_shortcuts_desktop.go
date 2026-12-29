@@ -84,8 +84,43 @@ func (p *NativePage) activeSessionRecord() (hub.Session, bool) {
 	return hub.Session{}, false
 }
 
-// Conversation controls belong to the compact 32px GUI session header bar.
-// On empty welcome only [>_] and [⫿] remain in a 28px borderless top-right row.
+// workspaceShortcutsInline places conversation and workspace quick controls
+// directly in the single top header bar so the conversation surface never
+// stacks a second chrome strip above the transcript.
+func (p *NativePage) workspaceShortcutsInline(c *ui.Context, split bool) {
+	shared := true
+	if g := p.currentGroup(); split && g != nil && g.side > 0 {
+		shared = false
+	}
+	conversation := p.selected != "" && !p.subagentViewing()
+	if !shared && !conversation {
+		return
+	}
+	t := c.Theme()
+	bar := ui.Row(c.Key("workspace-shortcuts")).Label("Workspace shortcuts").Height(26).Shrink(0).AlignItems(ui.Center).Gap(4)
+	if conversation {
+		if session, ok := p.activeSessionRecord(); ok {
+			bar.ContextMenu(func(m *ui.Menu) { p.buildSessionMenu(m, session) })
+		}
+	}
+	bar.Children(func() {
+		if !conversation {
+			if shared {
+				p.buildWorkspaceShortcutControls(c, false, split, false, true, true)
+			}
+			return
+		}
+		ui.Row(c.Key("session-controls")).AlignItems(ui.Center).Gap(4).Shrink(0).Children(func() {
+			if shared {
+				p.buildWorkspaceShortcutControls(c, false, split, false, true, false)
+				ui.Box(c).Width(1).Height(13).Margin(0, 2).Background(t.Border.Alpha(.7))
+			}
+			p.conversationActionsButton(c)
+		})
+	})
+}
+
+// workspaceShortcuts keeps the compact trailing toolbar for full-pane terminal columns.
 func (p *NativePage) workspaceShortcuts(c *ui.Context, terminal, split bool) {
 	shared := true
 	if g := p.currentGroup(); !terminal && split && g != nil && g.side > 0 {
@@ -101,35 +136,7 @@ func (p *NativePage) workspaceShortcuts(c *ui.Context, terminal, split bool) {
 		})
 		return
 	}
-	if !conversation {
-		ui.Row(c.Key("workspace-shortcuts")).Label("Workspace shortcuts").FillWidth().Height(28).Shrink(0).AlignItems(ui.Center).Justify(ui.End).Gap(6).Padding(2, 12).Children(func() {
-			if shared {
-				p.buildWorkspaceShortcutControls(c, false, split, false, true, true)
-			}
-		})
-		return
-	}
-	t := c.Theme()
-	barBorder := t.Border.Alpha(0.35)
-	bar := ui.Row(c.Key("workspace-shortcuts")).Label("Workspace shortcuts").FillWidth().Height(26).Shrink(0).AlignItems(ui.Center).Gap(8).Padding(0, 12).
-		DrawOver(func(pt *ui.Painter, r ui.Rect) {
-			pt.Fill(ui.Rect{X: r.X, Y: r.Y + r.H - 1, W: r.W, H: 1}, barBorder, 0)
-		})
-	// The floating tab already names the session. Keep its alternate
-	// context menu here, even when several worktree tabs are open.
-	if session, ok := p.activeSessionRecord(); ok {
-		bar.ContextMenu(func(m *ui.Menu) { p.buildSessionMenu(m, session) })
-	}
-	bar.Children(func() {
-		ui.Spacer(c)
-		ui.Row(c.Key("session-controls")).AlignItems(ui.Center).Gap(5).Shrink(0).Children(func() {
-			if shared {
-				p.buildWorkspaceShortcutControls(c, false, split, false, true, false)
-				ui.Box(c).Width(1).Height(13).Margin(0, 3).Background(t.Border)
-			}
-			p.conversationActionsButton(c)
-		})
-	})
+	p.workspaceShortcutsInline(c, split)
 }
 
 func (p *NativePage) buildWorkspaceShortcutControls(c *ui.Context, terminal, split, conversation, shared, welcome bool) {

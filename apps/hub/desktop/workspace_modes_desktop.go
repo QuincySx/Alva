@@ -870,15 +870,14 @@ func (p *NativePage) buildWorkspaceStatusStrip(c *ui.Context) {
 		if m.memoryOpen {
 			p.buildWorkspaceMemoryDrawer(c)
 		}
-		ui.Box(c).FillWidth().Height(1).Background(t.Border.Alpha(0.5))
 		ui.Row(c.Key("workspace-status-strip")).Label("Workspace status strip").FillWidth().MinWidth(0).
-			Height(25).Padding(0, 12).Gap(6).AlignItems(ui.Center).
-			Background(workspacePalette(c).subtle.Alpha(0.55)).Children(func() {
+			Height(22).Padding(0, 14, 2, 14).Gap(6).AlignItems(ui.Center).
+			Background(ui.Transparent).Children(func() {
 			ui.Row(c).Gap(5).AlignItems(ui.Center).Children(func() {
 				if active.ID != hub.ModeIDCoding {
 					ui.Box(c).Size(5, 5).Radius(3).Background(t.Accent)
 				}
-				ui.Text(c, active.Name).FontSize(11).FontWeight(500).TextColor(t.TextMuted).SingleLine()
+				ui.Text(c, active.Name).FontSize(11).FontWeight(400).TextColor(t.TextMuted.Alpha(0.75)).SingleLine()
 			})
 			if proj.NeedsYouCount > 0 {
 				pill := ui.ButtonBase(c.Key("status-needs-you")).Label(fmt.Sprintf("%d 项待处理", proj.NeedsYouCount)).

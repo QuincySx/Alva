@@ -17,6 +17,7 @@ import (
 	"github.com/QuincySx/Alva/apps/hub/bootstrap"
 	"github.com/QuincySx/Alva/apps/hub/product"
 	view "github.com/QuincySx/Alva/apps/ui/chat"
+	"github.com/QuincySx/Alva/apps/ui/kit/theme"
 	"github.com/QuincySx/Alva/integration/engine"
 	"github.com/QuincySx/Alva/integration/engine/alva"
 	"github.com/QuincySx/Alva/sdk/kernel/abi"
@@ -536,9 +537,10 @@ func TestWorkspaceTranscriptCanonicalMessagesInBothAppearances(t *testing.T) {
 				}
 				header, transcript, history := find("Workspace header"), find("Conversation transcript"), find("Message history")
 				shortcuts := find("Workspace shortcuts")
-				near(shortcuts.Y, header.Y+header.H+workspaceHeaderGap)
-				near(shortcuts.H, 26)
-				near(transcript.Y, shortcuts.Y+shortcuts.H)
+				if shortcuts.Y < header.Y || shortcuts.Y+shortcuts.H > header.Y+header.H {
+					t.Fatal("shortcuts should live inline inside the single workspace header", shortcuts, header)
+				}
+				near(transcript.Y, header.Y+header.H+workspaceHeaderGap)
 				near(history.Y, transcript.Y+4)
 				near(turn.Y, history.Y)
 				near(turn.H, bubble.H)
@@ -550,10 +552,11 @@ func TestWorkspaceTranscriptCanonicalMessagesInBothAppearances(t *testing.T) {
 				if _, shown := tester.Find("Composer status"); shown {
 					t.Fatal("settled completion repeats above the next draft")
 				}
-				want := ui.Hex("#EEEFF1")
+				pl := theme.Light
 				if dark {
-					want = ui.Hex("#2C3039")
+					pl = theme.Dark
 				}
+				want := theme.UI(pl.Subtle).Mix(theme.UI(pl.Text), .034)
 				got := tester.Image().RGBAAt(int(bubble.X+20), int(bubble.Y+3))
 				if got.R != want.R || got.G != want.G || got.B != want.B {
 					t.Fatal("subtle fill", got, want)

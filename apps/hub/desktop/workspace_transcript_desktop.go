@@ -684,6 +684,30 @@ func (p *NativePage) transcriptUsageFor(block product.Block) (engine.Usage, bool
 	return engine.Usage{}, false
 }
 
+func (p *NativePage) transcriptPulseLabel(block product.Block) string {
+	d, hasDur := p.transcriptDurationFor(block)
+	usage, hasUsage := p.transcriptUsageFor(block)
+	var parts []string
+	if hasDur && d >= 100*time.Millisecond {
+		if d < time.Minute {
+			if d < 10*time.Second {
+				parts = append(parts, fmt.Sprintf("%.1f 秒", d.Seconds()))
+			} else {
+				parts = append(parts, fmt.Sprintf("%d 秒", int(d.Round(time.Second)/time.Second)))
+			}
+		} else {
+			mins := int(d / time.Minute)
+			secs := int((d % time.Minute) / time.Second)
+			parts = append(parts, fmt.Sprintf("%d 分 %d 秒", mins, secs))
+		}
+	}
+	if hasUsage && usage.OutputTokens > 0 && hasDur && d.Seconds() >= 0.2 {
+		tps := float64(usage.OutputTokens) / d.Seconds()
+		parts = append(parts, fmt.Sprintf("%.1f tok/s", tps))
+	}
+	return strings.Join(parts, " · ")
+}
+
 func (p *NativePage) transcriptDurationFor(block product.Block) (time.Duration, bool) {
 	if d, ok := block.AttemptSpan.Duration(); ok {
 		return d, true
@@ -771,134 +795,144 @@ func (p *NativePage) buildWorkspaceTranscriptMessage(c *ui.Context, row view.Mes
 					FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(c.Theme().TextMuted)
 			}
 			if row.Text != "" && !commentary {
-				actionsRow := ui.Row(c).Label("Message content actions " + row.ID).FillWidth().Gap(2).AlignItems(ui.Center)
-				if assistant && !rawShown && !showingTranslation && !translating && translateErr == "" && !turn.Hovered() && !turn.FocusWithin() {
-					actionsRow.Opacity(0)
+				pulse := ""
+				if assistant && row.Status != view.Running && row.Status != view.Stopping {
+					pulse = p.transcriptPulseLabel(block)
 				}
-				actionsRow.Children(func() {
-					copied := p.isMessageCopied(c, row.ID)
-					copyIcon, copyTip := "copy", "复制 Markdown"
-					if copied {
-						copyIcon, copyTip = "check", "已复制"
+				hideActions := assistant && !rawShown && !showingTranslation && !translating && translateErr == "" && !turn.Hovered() && !turn.FocusWithin()
+				ui.Row(c).Label("Message footer " + row.ID).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+					if pulse != "" {
+						ui.Text(c, pulse).FontSize(11).TextColor(c.Theme().TextMuted.Alpha(.72)).SingleLine().Shrink(0)
 					}
-					copyBtn := workspaceMessageIconButton(c, "message-copy", "Copy message "+row.ID, copyIcon, copyTip).OnClick(func() {
-						p.copyTranscriptMessage(c, binding, row.ID)
-					})
-					if copied {
-						copyBtn.TextColor(c.Theme().Success)
+					actionsRow := ui.Row(c).Label("Message content actions " + row.ID).Grow(1).Gap(2).AlignItems(ui.Center)
+					if hideActions {
+						actionsRow.Opacity(0)
 					}
-					if assistant {
-						rawTip := "查看原文"
-						if rawShown {
-							rawTip = "查看渲染"
+					actionsRow.Children(func() {
+						copied := p.isMessageCopied(c, row.ID)
+						copyIcon, copyTip := "copy", "复制 Markdown"
+						if copied {
+							copyIcon, copyTip = "check", "已复制"
 						}
-						rawBtn := workspaceMessageIconButton(c, "message-raw", "Toggle raw markdown "+row.ID, "code-xml", rawTip).OnClick(func() {
-							if p.rawMarkdownRows == nil {
-								p.rawMarkdownRows = make(map[string]bool)
-							}
-							p.rawMarkdownRows[rawKey] = !p.rawMarkdownRows[rawKey]
+						copyBtn := workspaceMessageIconButton(c, "message-copy", "Copy message "+row.ID, copyIcon, copyTip).OnClick(func() {
+							p.copyTranscriptMessage(c, binding, row.ID)
 						})
-						if rawShown {
-							rawBtn.TextColor(c.Theme().Accent)
+						if copied {
+							copyBtn.TextColor(c.Theme().Success)
 						}
-						if translating {
-							kit.Text(c, "翻译中…", kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, Key: "msg-tr-busy-" + row.ID}).Padding(0, 4)
-						} else if translatedText != "" {
-							trTip := "查看中文译文"
-							if showingTranslation {
-								trTip = "查看英文原文"
+						if assistant {
+							rawTip := "查看原文"
+							if rawShown {
+								rawTip = "查看渲染"
 							}
-							trBtn := workspaceMessageIconButton(c, "message-translate", "Toggle translation "+row.ID, "globe", trTip).OnClick(func() {
-								if p.translate.rowShowOriginal == nil {
-									p.translate.rowShowOriginal = map[string]bool{}
+							rawBtn := workspaceMessageIconButton(c, "message-raw", "Toggle raw markdown "+row.ID, "code-xml", rawTip).OnClick(func() {
+								if p.rawMarkdownRows == nil {
+									p.rawMarkdownRows = make(map[string]bool)
 								}
-								p.translate.rowShowOriginal[rawKey] = showingTranslation
+								p.rawMarkdownRows[rawKey] = !p.rawMarkdownRows[rawKey]
 							})
-							if showingTranslation {
-								trBtn.TextColor(c.Theme().Accent)
+							if rawShown {
+								rawBtn.TextColor(c.Theme().Accent)
 							}
-						} else if needsENToZH {
-							trTip := "翻译为中文"
-							if translateErr != "" {
-								trTip = "翻译失败，点击重试：" + translateErr
-							}
-							trBtn := workspaceMessageIconButton(c, "message-translate", "Translate message "+row.ID, "globe", trTip).OnClick(func() {
-								if p.translate.rowManualOn == nil {
-									p.translate.rowManualOn = map[string]bool{}
+							if translating {
+								kit.Text(c, "翻译中…", kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, Key: "msg-tr-busy-" + row.ID}).Padding(0, 4)
+							} else if translatedText != "" {
+								trTip := "查看中文译文"
+								if showingTranslation {
+									trTip = "查看英文原文"
 								}
-								if p.translate.rowShowOriginal != nil {
-									delete(p.translate.rowShowOriginal, rawKey)
+								trBtn := workspaceMessageIconButton(c, "message-translate", "Toggle translation "+row.ID, "globe", trTip).OnClick(func() {
+									if p.translate.rowShowOriginal == nil {
+										p.translate.rowShowOriginal = map[string]bool{}
+									}
+									p.translate.rowShowOriginal[rawKey] = showingTranslation
+								})
+								if showingTranslation {
+									trBtn.TextColor(c.Theme().Accent)
 								}
-								delete(p.translate.rowErrors, rawKey)
-								p.translate.rowManualOn[rawKey] = true
-								p.lookupOrRequestOutputTranslation(rawKey, row.Text, true)
-							})
-							if translateErr != "" {
-								trBtn.TextColor(c.Theme().Danger)
-							}
-						}
-						p.buildWorkspaceReplyActions(c, block)
-					} else if own && block.Kind == product.BlockKindStatus && block.Name == "error" {
-						p.buildWorkspaceFailureActions(c, binding, block)
-					}
-					workspaceMessageIconButton(c, "message-more", "Message actions "+row.ID, "ellipsis", "更多操作").Menu(func(m *ui.Menu) {
-						p.messageTraceMenu(m, binding, block)
-						prefix := fmt.Sprintf("%s\x00%s\x00%d\x00%s\x00%s\x00", binding.session, binding.branch, binding.generation, binding.child, row.ID)
-						if m.Item("复制纯文本").ID(prefix + "plain").Chosen() {
-							p.copyTranscriptText(c, binding, row.ID, stripMarkdownToPlainText(block.Text), "已复制纯文本")
-						}
-						if own && block.TurnID != "" {
-							if user, ok := p.workspaceUserBlockOf(block.TurnID); ok && user.Text != "" {
-								if m.Item("复制本轮问答").ID(prefix + "qa").Chosen() {
-									p.copyTranscriptText(c, binding, row.ID, formatTurnQA(user.Text, block.Text), "已复制本轮问答")
+							} else if needsENToZH {
+								trTip := "翻译为中文"
+								if translateErr != "" {
+									trTip = "翻译失败，点击重试：" + translateErr
+								}
+								trBtn := workspaceMessageIconButton(c, "message-translate", "Translate message "+row.ID, "globe", trTip).OnClick(func() {
+									if p.translate.rowManualOn == nil {
+										p.translate.rowManualOn = map[string]bool{}
+									}
+									if p.translate.rowShowOriginal != nil {
+										delete(p.translate.rowShowOriginal, rawKey)
+									}
+									delete(p.translate.rowErrors, rawKey)
+									p.translate.rowManualOn[rawKey] = true
+									p.lookupOrRequestOutputTranslation(rawKey, row.Text, true)
+								})
+								if translateErr != "" {
+									trBtn.TextColor(c.Theme().Danger)
 								}
 							}
+							p.buildWorkspaceReplyActions(c, block)
+						} else if own && block.Kind == product.BlockKindStatus && block.Name == "error" {
+							p.buildWorkspaceFailureActions(c, binding, block)
 						}
-						if codeBlocks := extractMarkdownCodeBlocks(block.Text); len(codeBlocks) > 0 {
-							codeLabel := "复制全部代码块"
-							if len(codeBlocks) == 1 {
-								codeLabel = "复制代码块"
+						workspaceMessageIconButton(c, "message-more", "Message actions "+row.ID, "ellipsis", "更多操作").Menu(func(m *ui.Menu) {
+							p.messageTraceMenu(m, binding, block)
+							prefix := fmt.Sprintf("%s\x00%s\x00%d\x00%s\x00%s\x00", binding.session, binding.branch, binding.generation, binding.child, row.ID)
+							if m.Item("复制纯文本").ID(prefix + "plain").Chosen() {
+								p.copyTranscriptText(c, binding, row.ID, stripMarkdownToPlainText(block.Text), "已复制纯文本")
 							}
-							if m.Item(codeLabel).ID(prefix + "code").Chosen() {
-								p.copyTranscriptText(c, binding, row.ID, strings.Join(codeBlocks, "\n\n"), "已复制代码块")
+							if own && block.TurnID != "" {
+								if user, ok := p.workspaceUserBlockOf(block.TurnID); ok && user.Text != "" {
+									if m.Item("复制本轮问答").ID(prefix + "qa").Chosen() {
+										p.copyTranscriptText(c, binding, row.ID, formatTurnQA(user.Text, block.Text), "已复制本轮问答")
+									}
+								}
 							}
-						}
-						if !own {
-							return
-						}
-						hasTurnAction := block.TurnID != ""
-						if hasTurnAction {
-							m.Separator()
-							forkReason := p.workspaceVersionReason(block)
-							if m.Item("从此处分叉新会话").ID(prefix + "fork").Disabled(forkReason != "").Chosen() {
-								p.forkFromTurn(block.TurnID)
+							if codeBlocks := extractMarkdownCodeBlocks(block.Text); len(codeBlocks) > 0 {
+								codeLabel := "复制全部代码块"
+								if len(codeBlocks) == 1 {
+									codeLabel = "复制代码块"
+								}
+								if m.Item(codeLabel).ID(prefix + "code").Chosen() {
+									p.copyTranscriptText(c, binding, row.ID, strings.Join(codeBlocks, "\n\n"), "已复制代码块")
+								}
 							}
-						}
-						p.html.replyMenu(c, m, binding, row.ID)
-						author, model := p.transcriptAuthor(row)
-						usage, hasUsage := p.transcriptUsageFor(block)
-						dur, hasDur := p.transcriptDurationFor(block)
-						modelLine := ""
-						switch {
-						case model != "" && author != "":
-							modelLine = "模型：" + model + " · " + author
-						case model != "":
-							modelLine = "模型：" + model
-						case author != "":
-							modelLine = "来源：" + author
-						}
-						if modelLine != "" || hasUsage || hasDur {
-							m.Separator()
-							if modelLine != "" {
-								m.Item(modelLine).Disabled(true)
+							if !own {
+								return
 							}
-							if hasUsage {
-								m.Item(menuUsageText(usage)).Disabled(true)
+							hasTurnAction := block.TurnID != ""
+							if hasTurnAction {
+								m.Separator()
+								forkReason := p.workspaceVersionReason(block)
+								if m.Item("从此处分叉新会话").ID(prefix + "fork").Disabled(forkReason != "").Chosen() {
+									p.forkFromTurn(block.TurnID)
+								}
 							}
-							if hasDur {
-								m.Item("耗时：" + workspaceCallDuration(dur)).Disabled(true)
+							p.html.replyMenu(c, m, binding, row.ID)
+							author, model := p.transcriptAuthor(row)
+							usage, hasUsage := p.transcriptUsageFor(block)
+							dur, hasDur := p.transcriptDurationFor(block)
+							modelLine := ""
+							switch {
+							case model != "" && author != "":
+								modelLine = "模型：" + model + " · " + author
+							case model != "":
+								modelLine = "模型：" + model
+							case author != "":
+								modelLine = "来源：" + author
 							}
-						}
+							if modelLine != "" || hasUsage || hasDur {
+								m.Separator()
+								if modelLine != "" {
+									m.Item(modelLine).Disabled(true)
+								}
+								if hasUsage {
+									m.Item(menuUsageText(usage)).Disabled(true)
+								}
+								if hasDur {
+									m.Item("耗时：" + workspaceCallDuration(dur)).Disabled(true)
+								}
+							}
+						})
 					})
 				})
 			}
@@ -1077,7 +1111,7 @@ func (p *NativePage) buildWorkspaceUserBubble(c *ui.Context, row view.Message, c
 	turn := ui.Column(c).Label("User turn " + row.ID).FillWidth().Gap(4).AlignItems(ui.End)
 	turn.Children(func() {
 		if caption != "" || hasEN {
-			ui.Row(c.Key("user-meta-"+row.ID)).Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.Row(c.Key("user-meta-" + row.ID)).Gap(6).AlignItems(ui.Center).Children(func() {
 				if caption != "" {
 					kit.Text(c, caption, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, Key: "interjection-label"})
 				}
@@ -1086,7 +1120,7 @@ func (p *NativePage) buildWorkspaceUserBubble(c *ui.Context, row view.Message, c
 					if showEN {
 						lbl = "发给模型的英文 · 查看中文原文"
 					}
-					btn := ui.ButtonBase(c.Key("user-tr-"+row.ID)).Label("Toggle sent English " + row.ID).
+					btn := ui.ButtonBase(c.Key("user-tr-"+row.ID)).Label("Toggle sent English "+row.ID).
 						Padding(1, 6).Radius(6).TextColor(t.TextMuted).OnClick(func() {
 						if p.translate.rowShowOriginal == nil {
 							p.translate.rowShowOriginal = map[string]bool{}

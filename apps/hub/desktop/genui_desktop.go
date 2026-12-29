@@ -127,7 +127,13 @@ func (p *NativePage) buildActionSheetWithToggle(c *ui.Context, s hub.ActionSheet
 	if a := p.actionChoice; a.binding == bind && a.row == row && a.source == source {
 		choice = a.value
 	}
-	ui.Column(c).FillWidth().MinWidth(0).Gap(theme.Space2).Children(func() {
+	card := ui.Column(c).FillWidth().MinWidth(0).Gap(theme.Space2)
+	if !panel {
+		edge := c.Theme().Border.Alpha(.75)
+		card.Padding(12, 16).Radius(12).Background(workspacePalette(c).subtle).
+			DrawOver(func(pt *ui.Painter, r ui.Rect) { pt.Stroke(r, edge, 12, 1) })
+	}
+	card.Children(func() {
 		ui.Row(c).FillWidth().Gap(theme.Space1).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, s.Title).Bold().Shrink(1).MinWidth(0).Wrap()
 			if active && panel {

@@ -5,61 +5,61 @@
       "name": "color.canvas",
       "type": "color",
       "value": "#F0F2F4",
-      "dark": "#111315"
+      "dark": "#121212"
     },
     {
       "name": "color.surface",
       "type": "color",
       "value": "#FFFFFF",
-      "dark": "#1B1E22"
+      "dark": "#1A1A1A"
     },
     {
       "name": "color.subtle",
       "type": "color",
       "value": "#EFF1F4",
-      "dark": "#24282E"
+      "dark": "#232325"
     },
     {
       "name": "color.hover",
       "type": "color",
       "value": "#E6E9EE",
-      "dark": "#2C3139"
+      "dark": "#2C2C2E"
     },
     {
       "name": "color.sidebar",
       "type": "color",
       "value": "#F6F7F9",
-      "dark": "#16191D"
+      "dark": "#151515"
     },
     {
       "name": "color.composerSurface",
       "type": "color",
       "value": "#FFFFFF",
-      "dark": "#1E2228"
+      "dark": "#1E1E20"
     },
     {
       "name": "color.composerBorder",
       "type": "color",
       "value": "#DFE3EA",
-      "dark": "#2E343E"
+      "dark": "#2C2C2F"
     },
     {
       "name": "color.text",
       "type": "color",
       "value": "#14161A",
-      "dark": "#F2F4F7"
+      "dark": "#ECECEE"
     },
     {
       "name": "color.secondary",
       "type": "color",
       "value": "#606774",
-      "dark": "#9BA3B0"
+      "dark": "#8E8E93"
     },
     {
       "name": "color.border",
       "type": "color",
       "value": "#E5E8EE",
-      "dark": "#292E36"
+      "dark": "#262629"
     },
     {
       "name": "color.accent",
@@ -77,7 +77,7 @@
       "name": "color.accentSoft",
       "type": "color",
       "value": "#E8F1FF",
-      "dark": "#1A2B42"
+      "dark": "#25272C"
     },
     {
       "name": "color.brand",
@@ -100,7 +100,7 @@
       "name": "color.controlBorder",
       "type": "color",
       "value": "#8E95A4",
-      "dark": "#6B7280"
+      "dark": "#6E6E73"
     },
     {
       "name": "color.success",
@@ -112,7 +112,7 @@
       "name": "color.successBg",
       "type": "color",
       "value": "#EAFBF0",
-      "dark": "#152E22"
+      "dark": "#16281F"
     },
     {
       "name": "color.warning",
@@ -124,7 +124,7 @@
       "name": "color.warningBg",
       "type": "color",
       "value": "#FFF7E6",
-      "dark": "#312614"
+      "dark": "#2C2314"
     },
     {
       "name": "color.danger",
@@ -136,7 +136,7 @@
       "name": "color.dangerBg",
       "type": "color",
       "value": "#FEEFEF",
-      "dark": "#351C20"
+      "dark": "#301A1D"
     },
     {
       "name": "color.scrim",

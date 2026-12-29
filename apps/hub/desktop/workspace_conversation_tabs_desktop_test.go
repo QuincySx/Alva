@@ -159,11 +159,11 @@ func TestWorkspaceConversationTabsWithTerminals(t *testing.T) {
 		p.applyPreferences(c)
 		workspaceShell(c).Children(func() {
 			ui.Column(c).Grow(1).MinWidth(0).Gap(workspaceHeaderGap).Children(func() {
-				p.buildWorkspaceHeader(c, false)
+				p.buildWorkspaceHeader(c, false, false)
 				workspaceMainSurface(c, "main", "Conversation")
 			})
 		})
-	}, 600, 110)
+	}, 720, 110)
 	awaitWorkspaceDeveloper(t, p, tester, func() bool { return !p.workspaces.loading && p.workspaces.tabID == second.ID })
 	for range 2 {
 		p.launchTerminalIn(scope.Path, workbench.CLILaunch{})

@@ -618,7 +618,11 @@ func (p *NativePage) workspaceComposerAction(c *ui.Context, icon string, kind co
 		case kind == composerQueue:
 			fill, foreground = theme.UI(palette.Hover), t.TextMuted
 		case kind == composerSend && !loading:
-			fill, foreground = theme.UI(palette.Accent), theme.UI(palette.OnAccent)
+			if t.Dark {
+				fill, foreground = t.Text, t.Surface
+			} else {
+				fill, foreground = theme.UI(palette.Accent), theme.UI(palette.OnAccent)
+			}
 			if disabled {
 				fill, foreground = theme.UI(palette.Hover), t.TextMuted
 			}

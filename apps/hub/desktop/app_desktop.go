@@ -1281,16 +1281,12 @@ func (p *NativePage) buildWorkspaceBodyInner(c *ui.Context) {
 					Gap(workspaceHeaderGap).Transition(workspacePaneTransition()).Children(func() {
 					// A header menu can close a pane during this build. Keep the
 					// conversation opener in one row until the next frame.
-					showShortcuts := p.pane == ""
-					leading := p.buildWorkspaceHeader(c, split && g.side < 0)
+					leading := p.buildWorkspaceHeader(c, split && g.side < 0, split)
 					if width < 1000 {
 						p.buildDock(c, "left", true)
 					}
 					p.buildDock(c, "top", true)
 					tabSurface(c, "workspace-main", "Workspace main surface", leading).Children(func() {
-						if showShortcuts {
-							p.workspaceShortcuts(c, false, split)
-						}
 						p.buildWorkspaceMainContent(c)
 						if g != nil && !split && width >= 790 {
 							g.dropTargets(c)

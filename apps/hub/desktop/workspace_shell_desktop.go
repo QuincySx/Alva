@@ -5,6 +5,7 @@ package hubdesktop
 import (
 	"fmt"
 	"path/filepath"
+	"time"
 
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/apps/ui/kit"
@@ -82,9 +83,13 @@ func workspaceAction(c *ui.Context, key, label, icon string, selected bool) ui.E
 			iconColor = navigationSecondary(c)
 		}
 		if tileBg, ok := softNativeTileColor(key, selected); ok {
-			ui.Box(c.Key("tile")).Size(20, 20).Radius(6).Shrink(0).Background(tileBg).
+			bg, fg := tileBg, ui.RGB(0xFF, 0xFF, 0xFF)
+			if t.Dark {
+				bg, fg = tileBg.Alpha(.18), tileBg
+			}
+			ui.Box(c.Key("tile")).Size(20, 20).Radius(6).Shrink(0).Background(bg).
 				AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-				ui.Icon(c, workspaceIcon(icon)).Size(12, 12).TextColor(ui.RGB(0xFF, 0xFF, 0xFF))
+				ui.Icon(c, workspaceIcon(icon)).Size(12, 12).TextColor(fg)
 			})
 		} else {
 			ui.Icon(c, workspaceIcon(icon)).Size(workspaceIconSize, workspaceIconSize).TextColor(iconColor).Shrink(0)
@@ -241,6 +246,7 @@ func (p *NativePage) buildWorkspaceNavigationSession(c *ui.Context, session hub.
 		key: region, title: session.Title, label: p.sessionLabel(session), symbol: symbol,
 		selected: selected, muted: recent, disabled: p.busy,
 		indent: theme.Space2 + leadingInset, attention: p.sessionAttention(session),
+		updatedAt: session.UpdatedAt,
 		open: func() {
 			if p.selected != session.ID {
 				p.selectSession(session.ID)
@@ -260,8 +266,35 @@ type workspaceTaskRow struct {
 	selected, muted, disabled            bool
 	indent                               float32
 	attention                            sessionAttention
+	updatedAt                            int64
 	open                                 func()
 	menu                                 func(*ui.Menu)
+}
+
+func formatCompactRelativeTime(updatedAtMillis int64, now time.Time) string {
+	if updatedAtMillis <= 0 {
+		return ""
+	}
+	d := now.Sub(time.UnixMilli(updatedAtMillis))
+	if d < 0 {
+		d = 0
+	}
+	switch {
+	case d < time.Minute:
+		return "刚刚"
+	case d < time.Hour:
+		return fmt.Sprintf("%dm", int(d/time.Minute))
+	case d < 24*time.Hour:
+		return fmt.Sprintf("%dh", int(d/time.Hour))
+	case d < 14*24*time.Hour:
+		return fmt.Sprintf("%dd", int(d/(24*time.Hour)))
+	case d < 60*24*time.Hour:
+		return fmt.Sprintf("%dw", int(d/(7*24*time.Hour)))
+	case d < 365*24*time.Hour:
+		return fmt.Sprintf("%dmo", int(d/(30*24*time.Hour)))
+	default:
+		return fmt.Sprintf("%dy", int(d/(365*24*time.Hour)))
+	}
 }
 
 func (p *NativePage) buildWorkspaceTaskRow(c *ui.Context, r workspaceTaskRow) {
@@ -336,12 +369,15 @@ func (p *NativePage) buildWorkspaceTaskRow(c *ui.Context, r workspaceTaskRow) {
 			}
 		})
 		if hasTrailingMenu {
-			// Share the right-aligned trailing slot between the status indicator
-			// (spinner / failed glyph) and the hover/focus "..." menu so the
-			// spinner aligns cleanly with the right edge of project actions.
+			// Share the right-aligned trailing slot between the hover/focus "..."
+			// menu, active status glyph (spinner/failed), and quiet relative time.
+			relTime := ""
+			if summary == "" && !r.attention.Running && !r.attention.Failed && r.updatedAt > 0 {
+				relTime = formatCompactRelativeTime(r.updatedAt, time.Now())
+			}
 			more := ui.ButtonBase(c.Key("session-more:"+r.key)).Label(r.menuLabel).
-				Size(workspaceIconControlSize, workspaceIconControlSize).Shrink(0).
-				Padding(6).Radius(8).AlignItems(ui.Center).Justify(ui.Center).
+				MinWidth(workspaceIconControlSize).Height(workspaceIconControlSize).Shrink(0).
+				Padding(0, 4).Radius(8).AlignItems(ui.Center).Justify(ui.End).
 				Background(ui.Transparent).Tooltip("更多").Menu(r.menu)
 			showEllipsis := row.Hovered() || row.FocusWithin() || more.FocusVisible() || more.Hovered()
 			more.Children(func() {
@@ -356,6 +392,8 @@ func (p *NativePage) buildWorkspaceTaskRow(c *ui.Context, r workspaceTaskRow) {
 					p.workspaceLoadingIcon(c.Key("running"), 12, t.Accent).Label("运行中")
 				case summary == "" && r.attention.Failed:
 					ui.Icon(c, workspaceIcon("triangle-alert")).Size(12, 12).TextColor(t.Danger)
+				case relTime != "":
+					ui.Text(c, relTime).FontSize(11).TextColor(t.TextMuted.Alpha(.72)).SingleLine()
 				}
 			})
 		}
@@ -414,7 +452,7 @@ func (p *NativePage) workspaceHasProject() bool {
 	return p.selected != "" && p.detail.Session.ID == p.selected && !p.workspacePrivate(p.detail.Session.Workspace)
 }
 
-func (p *NativePage) buildWorkspaceHeader(c *ui.Context, terminalLeft bool) bool {
+func (p *NativePage) buildWorkspaceHeader(c *ui.Context, terminalLeft, split bool) bool {
 	leading := false
 	t := c.Theme()
 	viewport, _ := c.Size()
@@ -531,6 +569,9 @@ func (p *NativePage) buildWorkspaceHeader(c *ui.Context, terminalLeft bool) bool
 		p.buildWorkspaceHistoryControls(c)
 		if p.workspaceComposerIsDemo() {
 			ui.Text(c, "演示模式").FontSize(workspaceFontCaption).TextColor(navigationSecondary(c)).SingleLine().Shrink(0)
+		}
+		if p.pane == "" {
+			p.workspaceShortcutsInline(c, split)
 		}
 		if reserveRight {
 			ui.Box(c).Size(workspaceIconControlSize, workspaceIconControlSize).Shrink(0)
