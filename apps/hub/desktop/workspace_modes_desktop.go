@@ -147,20 +147,20 @@ func (p *NativePage) buildWorkspaceModeBar(c *ui.Context) {
 
 	barBg := t.SurfaceHover.Alpha(0.75)
 	ui.Row(c.Key("workspace-mode-bar")).Label("Workspace mode switcher").FillWidth().MinWidth(0).
-		Padding(2, 2).Gap(2).Radius(9).Background(barBg).AlignItems(ui.Center).
+		Padding(2, 2).Gap(2).Radius(8).Background(barBg).AlignItems(ui.Center).
 		DrawOver(func(painter *ui.Painter, r ui.Rect) {
-			painter.Stroke(r, t.Border.Alpha(0.65), 9, 1)
+			painter.Stroke(r, t.Border.Alpha(0.65), 8, 1)
 		}).Children(func() {
 		for _, mode := range modes {
 			mode := mode
 			selected := mode.ID == active.ID
 			btn := ui.ButtonBase(c.Key("mode-seg:"+mode.ID)).Label("Switch to " + mode.Name).
-				Tooltip(mode.Name).Grow(1).MinWidth(0).Height(26).Padding(0, 6).Radius(7).
+				Tooltip(mode.Name).Grow(1).MinWidth(0).Height(22).Padding(0, 4).Radius(6).
 				AlignItems(ui.Center).Justify(ui.Center).Selected(selected).
 				OnClick(func() { p.switchWorkspaceMode(mode.ID) })
 			if selected {
 				btn.Background(t.Surface).DrawOver(func(painter *ui.Painter, r ui.Rect) {
-					painter.Stroke(r, t.Border.Alpha(0.8), 7, 1)
+					painter.Stroke(r, t.Border.Alpha(0.8), 6, 1)
 				})
 			} else if btn.Hovered() || btn.FocusVisible() {
 				btn.Background(t.Surface.Alpha(0.55))
@@ -172,11 +172,39 @@ func (p *NativePage) buildWorkspaceModeBar(c *ui.Context) {
 					fg = t.Text
 					weight = 600
 				}
-				ui.Text(c, mode.DisplayShortName()).FontSize(12).FontWeight(weight).TextColor(fg).SingleLine()
+				ui.Text(c, mode.DisplayShortName()).FontSize(11).FontWeight(weight).TextColor(fg).SingleLine()
+			})
+		}
+		if active.UI.ShowKanbanToggle {
+			boardOn := p.pane == "board"
+			boardBtn := ui.ButtonBase(c.Key("workspace-board-toggle")).Label("Workspace board").Tooltip("工作区板").
+				Size(22, 22).Shrink(0).Radius(6).AlignItems(ui.Center).Justify(ui.Center).Selected(boardOn).
+				OnClick(func() {
+					if p.pane == "board" {
+						m.kanbanOpen = false
+						p.setPane("")
+					} else {
+						m.kanbanOpen = true
+						p.setPane("board")
+					}
+				})
+			if boardOn {
+				boardBtn.Background(t.Surface).DrawOver(func(painter *ui.Painter, r ui.Rect) {
+					painter.Stroke(r, t.Border.Alpha(0.8), 6, 1)
+				})
+			} else if boardBtn.Hovered() || boardBtn.FocusVisible() {
+				boardBtn.Background(t.Surface.Alpha(0.7))
+			}
+			boardBtn.Children(func() {
+				fg := navigationSecondary(c)
+				if boardOn {
+					fg = t.Accent
+				}
+				ui.Icon(c, workspaceIcon("panels-top-left")).Size(12, 12).TextColor(fg)
 			})
 		}
 		addBtn := ui.ButtonBase(c.Key("mode-seg-add")).Label("新建自定义模式").Tooltip("新建自定义模式").
-			Size(24, 26).Shrink(0).Radius(7).AlignItems(ui.Center).Justify(ui.Center).
+			Size(22, 22).Shrink(0).Radius(6).AlignItems(ui.Center).Justify(ui.Center).
 			OnClick(func() {
 				m.creatorOpen = !m.creatorOpen
 				if m.creatorOpen {
@@ -189,25 +217,12 @@ func (p *NativePage) buildWorkspaceModeBar(c *ui.Context) {
 			addBtn.Background(t.Surface.Alpha(0.7))
 		}
 		addBtn.Children(func() {
-			ui.Icon(c, workspaceIcon("plus")).Size(12, 12).TextColor(navigationSecondary(c))
+			ui.Icon(c, workspaceIcon("plus")).Size(11, 11).TextColor(navigationSecondary(c))
 		})
 	})
 
 	if m.creatorOpen {
 		p.buildWorkspaceModeCreator(c)
-	}
-	if active.UI.ShowKanbanToggle {
-		workspaceAction(c, "workspace-board-toggle", "工作区板", "panels-top-left", p.pane == "board").
-			Height(workspaceNavigationRowHeight).Padding(0, 8).Label("Workspace board").
-			OnClick(func() {
-				if p.pane == "board" {
-					m.kanbanOpen = false
-					p.setPane("")
-				} else {
-					m.kanbanOpen = true
-					p.setPane("board")
-				}
-			})
 	}
 }
 
@@ -317,65 +332,72 @@ func sanitizeModeSlug(name string) string {
 	return s
 }
 
-// buildWorkspaceStatusStrip renders the compact 26px Rex-inspired global status
-// strip inside the bottom of the sidebar showing Needs You, running agents,
-// caffeinate toggle, active ports, and connected remote devices.
+// buildWorkspaceStatusStrip renders the compact 24px Rex-inspired global status
+// strip along the bottom of the main workspace column showing active mode,
+// Needs You, running agents, caffeinate toggle, active ports, and connected
+// remote devices without consuming sidebar task-list height.
 func (p *NativePage) buildWorkspaceStatusStrip(c *ui.Context) {
 	m := p.ensureModes()
 	proj := p.workspaceInboxProjection()
+	active := p.activeMode()
 	t := c.Theme()
 
-	ui.Row(c.Key("workspace-status-strip")).Label("Workspace status strip").FillWidth().MinWidth(0).
-		Height(24).Padding(0, 4).Gap(6).AlignItems(ui.Center).Children(func() {
-		if proj.NeedsYouCount > 0 {
-			pill := ui.ButtonBase(c.Key("status-needs-you")).Label(fmt.Sprintf("%d 项待处理", proj.NeedsYouCount)).
-				Padding(1, 6).Radius(6).Background(t.Warning.Alpha(0.16)).
-				OnClick(func() { p.openWorkspaceSearch() })
-			pill.Children(func() {
-				ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
-					ui.Box(c).Size(5, 5).Radius(3).Background(t.Warning)
-					ui.Text(c, fmt.Sprintf("待处理 %d", proj.NeedsYouCount)).FontSize(11).FontWeight(500).TextColor(t.Warning).SingleLine()
+	ui.Column(c.Key("workspace-status-strip-wrap")).FillWidth().MinWidth(0).Shrink(0).Gap(0).Children(func() {
+		ui.Box(c).FillWidth().Height(1).Background(t.Border.Alpha(0.45))
+		ui.Row(c.Key("workspace-status-strip")).Label("Workspace status strip").FillWidth().MinWidth(0).
+			Height(25).Padding(0, 12).Gap(8).AlignItems(ui.Center).
+			Background(t.SurfaceHover.Alpha(0.32)).Children(func() {
+			ui.Text(c, active.Name).FontSize(11).FontWeight(500).TextColor(t.TextMuted).SingleLine()
+			if proj.NeedsYouCount > 0 {
+				pill := ui.ButtonBase(c.Key("status-needs-you")).Label(fmt.Sprintf("%d 项待处理", proj.NeedsYouCount)).
+					Padding(1, 6).Radius(6).Background(t.Warning.Alpha(0.16)).
+					OnClick(func() { p.openWorkspaceSearch() })
+				pill.Children(func() {
+					ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
+						ui.Box(c).Size(5, 5).Radius(3).Background(t.Warning)
+						ui.Text(c, fmt.Sprintf("待处理 %d", proj.NeedsYouCount)).FontSize(11).FontWeight(500).TextColor(t.Warning).SingleLine()
+					})
 				})
-			})
-		} else if proj.RunningCount > 0 {
-			ui.Text(c, fmt.Sprintf("运行 %d", proj.RunningCount)).FontSize(11).TextColor(t.Accent).SingleLine()
-		}
-		ui.Spacer(c)
-		// Caffeinate toggle (instant-apply).
-		caf := ui.ButtonBase(c.Key("status-caffeinate")).Label("防休眠开关").
-			Tooltip("运行中防系统休眠").Padding(2, 4).Radius(5).
-			OnClick(func() { m.caffeinateActive = !m.caffeinateActive })
-		if m.caffeinateActive {
-			caf.Background(t.Accent.Alpha(0.14))
-		} else if caf.Hovered() {
-			caf.Background(t.SurfaceHover)
-		}
-		caf.Children(func() {
-			fg := t.TextMuted
+			} else if proj.RunningCount > 0 {
+				ui.Text(c, fmt.Sprintf("运行 %d", proj.RunningCount)).FontSize(11).TextColor(t.Accent).SingleLine()
+			}
+			ui.Spacer(c)
+			// Caffeinate toggle (instant-apply).
+			caf := ui.ButtonBase(c.Key("status-caffeinate")).Label("防休眠开关").
+				Tooltip("运行中防系统休眠").Padding(2, 5).Radius(5).
+				OnClick(func() { m.caffeinateActive = !m.caffeinateActive })
 			if m.caffeinateActive {
-				fg = t.Accent
+				caf.Background(t.Accent.Alpha(0.14))
+			} else if caf.Hovered() {
+				caf.Background(t.SurfaceHover)
 			}
-			ui.Icon(c, workspaceIcon("sparkles")).Size(12, 12).TextColor(fg)
-		})
-		// Active ports summary.
-		if m.activePortCount > 0 {
-			ui.Text(c, fmt.Sprintf(":%d", m.activePortCount)).FontSize(11).TextColor(t.TextMuted).SingleLine()
-		}
-		// Remote devices & desktop indicator.
-		devBtn := ui.ButtonBase(c.Key("status-remote-devices")).Label("状态与设备").
-			Tooltip("远程与手机设备").Padding(2, 5).Radius(5).
-			OnClick(func() { p.openWorkspaceSettingsCategory("remote") })
-		if devBtn.Hovered() {
-			devBtn.Background(t.SurfaceHover)
-		}
-		devBtn.Children(func() {
-			dotColor := t.TextMuted.Alpha(0.55)
-			if m.remoteDevices > 0 || m.remoteDesktopOn {
-				dotColor = t.Success
+			caf.Children(func() {
+				fg := t.TextMuted
+				if m.caffeinateActive {
+					fg = t.Accent
+				}
+				ui.Icon(c, workspaceIcon("sparkles")).Size(12, 12).TextColor(fg)
+			})
+			// Active ports summary.
+			if m.activePortCount > 0 {
+				ui.Text(c, fmt.Sprintf(":%d", m.activePortCount)).FontSize(11).TextColor(t.TextMuted).SingleLine()
 			}
-			ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
-				ui.Box(c).Size(6, 6).Radius(3).Background(dotColor)
-				ui.Text(c, fmt.Sprintf("%d", m.remoteDevices)).FontSize(11).TextColor(t.TextMuted).SingleLine()
+			// Remote devices & desktop indicator.
+			devBtn := ui.ButtonBase(c.Key("status-remote-devices")).Label("状态与设备").
+				Tooltip("远程与手机设备").Padding(2, 5).Radius(5).
+				OnClick(func() { p.openWorkspaceSettingsCategory("remote") })
+			if devBtn.Hovered() {
+				devBtn.Background(t.SurfaceHover)
+			}
+			devBtn.Children(func() {
+				dotColor := t.TextMuted.Alpha(0.55)
+				if m.remoteDevices > 0 || m.remoteDesktopOn {
+					dotColor = t.Success
+				}
+				ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
+					ui.Box(c).Size(6, 6).Radius(3).Background(dotColor)
+					ui.Text(c, fmt.Sprintf("%d", m.remoteDevices)).FontSize(11).TextColor(t.TextMuted).SingleLine()
+				})
 			})
 		})
 	})

@@ -1289,6 +1289,7 @@ func (p *NativePage) buildWorkspaceBodyInner(c *ui.Context) {
 						if g != nil && !split && width >= 790 {
 							g.dropTargets(c)
 						}
+						p.buildWorkspaceStatusStrip(c)
 					})
 					p.buildDock(c, "bottom", true)
 				})
