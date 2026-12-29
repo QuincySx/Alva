@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/apps/hub/product"
 	view "github.com/QuincySx/Alva/apps/ui/chat"
 	"github.com/QuincySx/Alva/extension/translate"
@@ -28,22 +29,46 @@ func TestTranslateSettingsPersistenceAndRender(t *testing.T) {
 		t.Fatalf("unexpected default translate config: %+v hasKey=%v", cfg, hasKey)
 	}
 	want := translateConfig{
-		Mode:           "custom",
-		CustomEndpoint: "https://api.example.com/v1/chat/completions",
-		CustomModel:    "gpt-4o-mini",
-		CustomProxyURL: "http://127.0.0.1:7890",
-		Glossary:       "Alva, MyGo",
+		Mode:            "custom",
+		CustomEndpoint:  "https://api.example.com/v1/chat/completions",
+		CustomModel:     "gpt-4o-mini",
+		CustomProxyURL:  "http://127.0.0.1:7890",
+		Glossary:        "Alva, MyGo",
+		ContextMaxTurns: 4,
+		ContextMaxChars: 2400,
+		Channels: map[string]ChannelAssistPolicy{
+			"gui:claude":     {Translate: true, PromptEnhance: true},
+			"acp:claude-acp": {Translate: true},
+		},
 	}
 	hasKey, err := saveTranslateConfig(dir, want, "sk-translate-secret", false)
 	if err != nil || !hasKey {
 		t.Fatalf("saveTranslateConfig: hasKey=%v err=%v", hasKey, err)
 	}
 	got, gotHasKey := loadTranslateConfig(dir)
-	if got != want || !gotHasKey {
+	if got.Mode != want.Mode || got.CustomEndpoint != want.CustomEndpoint || got.CustomModel != want.CustomModel ||
+		got.CustomProxyURL != want.CustomProxyURL || got.Glossary != want.Glossary || !gotHasKey ||
+		got.ContextMaxTurns != 4 || got.ContextMaxChars != 2400 ||
+		!got.Channels["gui:claude"].Translate || !got.Channels["gui:claude"].PromptEnhance ||
+		!got.Channels["acp:claude-acp"].Translate || got.Channels["cli:claude"].Any() {
 		t.Fatalf("loaded %+v hasKey=%v, want %+v", got, gotHasKey, want)
 	}
 	if readTranslateCustomKey(dir) != "sk-translate-secret" {
 		t.Fatal("custom key not persisted cleanly")
+	}
+
+	// Verify GUI, ACP, and CLI channels are strictly distinct keys.
+	if k := translateChannelKeyForTarget(hub.Target{EngineID: "claude"}); k != "gui:claude" {
+		t.Fatalf("claude GUI key = %q", k)
+	}
+	if k := translateChannelKeyForTarget(hub.Target{EngineID: "claude-acp"}); k != "acp:claude-acp" {
+		t.Fatalf("claude ACP key = %q", k)
+	}
+	if k := translateChannelKeyForTarget(hub.Target{EngineID: "antigravity"}); k != "acp:antigravity" {
+		t.Fatalf("antigravity ACP key = %q", k)
+	}
+	if k := translateChannelKeyForCLI("claude"); k != "cli:claude" {
+		t.Fatalf("claude CLI key = %q", k)
 	}
 
 	app := openDemoApp(t)
@@ -52,7 +77,7 @@ func TestTranslateSettingsPersistenceAndRender(t *testing.T) {
 	tester := ui.NewTester(p.Build, 1280, 820)
 	tester.SetDark(true)
 	tester.Frame()
-	for _, wantText := range []string{"自动翻译（中⇄英）", "翻译引擎", "保护术语", "保存配置"} {
+	for _, wantText := range []string{"通道辅助（翻译与提示词）", "翻译引擎", "上下文预算", "保护术语", "Codex (GUI)", "Agent GUI 独立开关", "Agent ACP 独立开关", "Agent CLI（终端） 独立开关"} {
 		if !tester.HasText(wantText) {
 			t.Fatalf("translate settings page missing %q; texts=%v", wantText, tester.Texts())
 		}
@@ -79,21 +104,35 @@ func TestTranslateManualComposerToggleAndBidirectionalFlow(t *testing.T) {
 		},
 	}
 
-	// Default MUST be OFF (manual toggle only).
-	if p.translateEnabledForSession(session.ID) {
-		t.Fatal("translation must default OFF")
+	// Default MUST be OFF for every Agent channel (GUI, ACP, CLI).
+	if p.translateEnabledForKey("gui:alva") || p.translateEnabledForKey("acp:claude-acp") || p.translateEnabledForKey("cli:claude") {
+		t.Fatal("translation must default OFF for all Agent channels")
 	}
 
 	tester := ui.NewTester(workspaceStaticView(p), 1240, 850)
 	p.selectSession(session.ID)
 	waitWorkspace(t, p, tester, func() bool { return p.selected == session.ID && p.detail.Session.ID == session.ID && !p.polling && !p.chat.Busy })
 
-	// Click manual composer toggle "Toggle auto ZH-EN translation".
-	if err := tester.Click("Toggle auto ZH-EN translation"); err != nil {
-		t.Fatalf("click translate toggle: %v", err)
+	// Open channel assist popover and toggle ZH-EN translation ON for gui:alva permanently.
+	if err := tester.Click("Toggle channel assist"); err != nil {
+		t.Fatalf("open channel assist popover: %v", err)
 	}
-	if !p.translateEnabledForSession(session.ID) {
-		t.Fatal("clicking composer toggle did not enable session translation")
+	tester.Frame()
+	if err := tester.Click("Toggle auto ZH-EN translation"); err != nil {
+		t.Fatalf("click translate toggle in popover: %v", err)
+	}
+	p.translate.popoverOpen = false
+	tester.Frame()
+	if !p.translateEnabledForKey("gui:alva") {
+		t.Fatal("clicking composer toggle did not enable gui:alva channel")
+	}
+	if p.translateEnabledForKey("cli:claude") || p.translateEnabledForKey("acp:claude-acp") {
+		t.Fatal("enabling gui:alva must not affect other Agent channels (CLI or ACP)")
+	}
+	// Verify persistence across reload from disk!
+	reloadedCfg, _ := loadTranslateConfig(service.DataDirectory)
+	if !reloadedCfg.Channels["gui:alva"].Translate {
+		t.Fatalf("expected gui:alva to persist in translate.json, got %+v", reloadedCfg.Channels)
 	}
 
 	// Send Chinese input with protected inline code: engine must receive English,
@@ -150,4 +189,27 @@ func TestTranslateManualComposerToggleAndBidirectionalFlow(t *testing.T) {
 	if !strings.Contains(strings.Join(tester.Texts(), " "), "I fixed the timeout bug cleanly.") {
 		t.Fatalf("toggling back to English original failed; texts=%v", tester.Texts())
 	}
+}
+
+func TestTopQuickLauncherSeparatesAgentGUIACPAndCLI(t *testing.T) {
+	service, _ := fixture(t)
+	service.Targets = append(service.Targets,
+		hub.Target{EngineID: "claude", ProviderID: "engine-default", ModelID: "engine-default", AccountSource: "local"},
+		hub.Target{EngineID: "claude-acp", ProviderID: "engine-default", ModelID: "engine-default", AccountSource: "local"},
+		hub.Target{EngineID: "codex-acp", ProviderID: "engine-default", ModelID: "engine-default", AccountSource: "local"},
+	)
+	p := NewNativePage(service)
+	tester := ui.NewTester(workspaceStaticView(p), 1240, 850)
+	tester.SetDark(true)
+	tester.Frame()
+	if err := tester.Click("Quick open tab"); err != nil {
+		t.Fatalf("open quick launcher: %v", err)
+	}
+	tester.Frame()
+	for _, want := range []string{"Agent GUI", "Agent ACP", "Agent CLI（终端）", "新建 Alva 对话", "Claude Code 对话", "Claude ACP 对话", "Codex ACP 对话"} {
+		if !tester.HasText(want) {
+			t.Fatalf("quick launcher missing %q; texts=%v", want, tester.Texts())
+		}
+	}
+	saveSessionScreenshot(t, tester, "quick-launcher-gui-acp-cli.png")
 }

@@ -15,10 +15,11 @@ import (
 	"github.com/QuincySx/Alva/sdk/llm/wire"
 )
 
-// Request describes one masked prose translation call.
+// Request describes one masked prose translation or prompt-assist call.
 type Request struct {
 	Direction Direction
 	Text      string
+	Context   string // optional strictly-bounded recent conversation snippet
 	Glossary  []string
 }
 
@@ -37,11 +38,15 @@ func (b ModelBackend) Translate(ctx context.Context, req Request) (string, error
 		return "", errors.New("translation model is not configured")
 	}
 	system := buildSystemPrompt(req.Direction, req.Glossary)
+	userContent := req.Text
+	if strings.TrimSpace(req.Context) != "" {
+		userContent = "<recent_context>\n" + req.Context + "\n</recent_context>\n\n<input>\n" + req.Text + "\n</input>"
+	}
 	temp := 0.0
 	modelReq := abi.ModelRequest{
 		Messages: []wire.Message{
 			wire.TextMessage(wire.RoleSystem, system),
-			wire.TextMessage(wire.RoleUser, req.Text),
+			wire.TextMessage(wire.RoleUser, userContent),
 		},
 		Config: wire.ModelConfig{
 			Temperature: &temp,
@@ -66,15 +71,23 @@ func (b ModelBackend) Translate(ctx context.Context, req Request) (string, error
 
 func buildSystemPrompt(dir Direction, glossary []string) string {
 	var b strings.Builder
-	if dir == DirZHToEN {
-		b.WriteString("You are a precise technical translator for software engineering prompts. Translate the user's Chinese text into clear, idiomatic, concise English.\n")
-	} else {
-		b.WriteString("You are a precise technical translator for software engineering answers. Translate the English text into clear, idiomatic, concise Simplified Chinese.\n")
+	switch dir {
+	case DirZHToEN:
+		b.WriteString("You are a precise technical translator for software engineering prompts. Translate the <input> Chinese text into clear, idiomatic, concise English.\n")
+	case DirENToZH:
+		b.WriteString("You are a precise technical translator for software engineering answers. Translate the <input> English text into clear, idiomatic, concise Simplified Chinese.\n")
+	case Direction(ModePromptEnhance):
+		b.WriteString("You are a senior software engineering prompt editor. Clarify and structure the user's <input> prompt into a concise, actionable, unambiguous instruction in the SAME language as <input>, without inventing requirements or changing intent.\n")
+	case Direction(ModeTranslateEnhance):
+		b.WriteString("You are a senior software engineering prompt editor and translator. Translate the user's <input> into clear, idiomatic, concise, well-structured English ready for a coding agent, clarifying ambiguous pronouns using <recent_context> without inventing new requirements.\n")
+	default:
+		b.WriteString("Translate the <input> text accurately.\n")
 	}
 	b.WriteString("Strict rules:\n")
-	b.WriteString("1. Preserve every placeholder token like ⟦ALVA_KEEP_0⟧, ⟦ALVA_KEEP_1⟧ EXACTLY character-for-character and keep each token exactly once in its natural position.\n")
-	b.WriteString("2. Preserve all Markdown structure (headings, lists, tables, blockquotes, emphasis, line breaks).\n")
-	b.WriteString("3. Keep programming identifiers, CLI flags, API names, error codes, and technical terms accurate.\n")
+	b.WriteString("1. If <recent_context> is provided, use it ONLY to disambiguate references, pronouns, and terminology; NEVER translate or repeat <recent_context>.\n")
+	b.WriteString("2. Preserve every placeholder token like ⟦ALVA_KEEP_0⟧, ⟦ALVA_KEEP_1⟧ EXACTLY character-for-character and keep each token exactly once in its natural position.\n")
+	b.WriteString("3. Preserve all Markdown structure (headings, lists, tables, blockquotes, emphasis, line breaks).\n")
+	b.WriteString("4. Keep programming identifiers, CLI flags, API names, error codes, and technical terms accurate.\n")
 	if len(glossary) > 0 {
 		var clean []string
 		for _, term := range glossary {
@@ -83,12 +96,12 @@ func buildSystemPrompt(dir Direction, glossary []string) string {
 			}
 		}
 		if len(clean) > 0 {
-			b.WriteString("4. Keep these project terms untranslated verbatim: ")
+			b.WriteString("5. Keep these project terms untranslated verbatim: ")
 			b.WriteString(strings.Join(clean, ", "))
 			b.WriteString(".\n")
 		}
 	}
-	b.WriteString("Output ONLY the translated text with no preamble, explanation, or surrounding quotes.")
+	b.WriteString("Output ONLY the final transformed <input> text with no XML tags, preamble, explanation, or surrounding quotes.")
 	return b.String()
 }
 

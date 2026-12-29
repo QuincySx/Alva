@@ -110,6 +110,7 @@ func (p *NativePage) terminalPanes(c *ui.Context, g *terminalGroup) {
 				}
 				v.history.buildBar(c, v)
 				v.build(c.Key(r.tabKey), p)
+				p.buildTerminalCLITranslateBar(c, r)
 			})
 		}
 	})

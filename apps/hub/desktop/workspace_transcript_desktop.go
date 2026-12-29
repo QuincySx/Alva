@@ -717,7 +717,7 @@ func (p *NativePage) buildWorkspaceTranscriptMessage(c *ui.Context, row view.Mes
 			if assistant && !commentary && !streaming && row.Text != "" {
 				needsENToZH = translate.NeedsTranslation(row.Text, translate.DirENToZH)
 				if needsENToZH {
-					trigger := p.translateEnabledForSession(binding.session) || p.translate.rowManualOn[rawKey]
+					trigger := p.translateEnabledForTarget(p.workspaceComposerTarget()) || p.translate.rowManualOn[rawKey]
 					translatedText, translating, translateErr = p.lookupOrRequestOutputTranslation(rawKey, row.Text, trigger)
 					showingTranslation = translatedText != "" && !p.translate.rowShowOriginal[rawKey]
 				}

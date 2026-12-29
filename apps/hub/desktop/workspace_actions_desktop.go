@@ -188,10 +188,6 @@ func (p *NativePage) sendWorkspaceDraftReady(firstDraft workspaceDraftSubmission
 				}
 				delete(p.permissionPolicies, "")
 				p.homePermissionScope = ""
-				if p.translate.sessionEnabled != nil && p.translate.sessionEnabled[""] {
-					p.translate.sessionEnabled[session.ID] = true
-					delete(p.translate.sessionEnabled, "")
-				}
 				delete(p.drafts, "")
 				delete(p.workspaces.homes, sourceHome)
 				p.refreshWorkspaceNavigation()

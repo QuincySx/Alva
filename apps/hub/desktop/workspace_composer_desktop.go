@@ -390,34 +390,77 @@ func (p *NativePage) buildWorkspaceComposerCard(c *ui.Context, running, waiting,
 				})
 			}
 			p.buildWorkspacePermissionMenu(c, permission, target)
-			translateOn := p.translateEnabledForSession(p.selected)
-			translateChip := workspaceComposerChipBase(c.Key("translate-toggle"), "Toggle auto ZH-EN translation").
-				Disabled(p.busy || loading).OnClick(func() {
-				p.toggleTranslateForSession(p.selected)
+			trChannelKey := translateChannelKeyForTarget(target)
+			trChannelLabel := translateChannelLabel(trChannelKey)
+			trPol := p.translateChannelPolicy(trChannelKey)
+			trActive := trPol.Any()
+			chipIcon, chipText := "globe", "通道辅助"
+			switch {
+			case trPol.Translate && trPol.PromptEnhance:
+				chipIcon, chipText = "sparkles", "中⇄En+润"
+			case trPol.Translate:
+				chipIcon, chipText = "globe", "中⇄En"
+			case trPol.PromptEnhance:
+				chipIcon, chipText = "sparkles", "提示词增强"
+			}
+			translateChip := workspaceComposerChipBase(c.Key("translate-toggle"), "Toggle channel assist").
+				Expanded(p.translate.popoverOpen).Disabled(p.busy || loading).OnClick(func() {
+				p.closeWorkspacePicker()
+				p.translate.popoverOpen = !p.translate.popoverOpen
+				p.composer.addOpen, p.composer.permissionOpen, p.composer.targetOpen, p.composer.folderOpen, p.composer.contextOpen = false, false, false, false, false
 			}).Children(func() {
 				glyphColor := c.Theme().TextMuted
-				if translateOn {
+				if trActive {
 					glyphColor = c.Theme().Accent
 				}
-				ui.Icon(c, workspaceIcon("globe")).Size(workspaceComposerGlyphSize, workspaceComposerGlyphSize).Shrink(0).TextColor(glyphColor)
-				lbl := composerOptionText(c, "中⇄En")
-				if translateOn {
+				ui.Icon(c, workspaceIcon(chipIcon)).Size(workspaceComposerGlyphSize, workspaceComposerGlyphSize).Shrink(0).TextColor(glyphColor)
+				lbl := composerOptionText(c, chipText)
+				if trActive {
 					lbl.TextColor(c.Theme().Accent)
 				}
 			})
-			if translateOn {
+			if trActive {
 				translateChip.Background(workspacePalette(c).selection)
 			}
-			trTitle, trSub := "中⇄英自动互译（已关闭）", "仅手动开启：发送前中→英并保护代码，回复后英→中"
-			if translateOn {
-				trTitle = "中⇄英自动互译（已开启）"
-				if !p.translateBackendConfigured() {
-					trSub = "未配置翻译模型；请前往「设置 → 插件与工具 → 自动翻译」"
-				} else {
-					trSub = "发送前自动译为英文保缓存，回复后自动译回中文（点击关闭）"
+			if !p.translate.popoverOpen {
+				trTitle, trSub := trChannelLabel+" · 通道辅助（已关闭）", "默认关闭；点击按当前 Agent 通道独立开启互译或提示词增强"
+				if trActive {
+					trTitle = trChannelLabel + " · " + chipText + "（已持久开启）"
+					if !p.translateBackendConfigured() {
+						trSub = "未配置辅助模型；请点击前往「通道辅助」设置"
+					} else {
+						trSub = "仅对当前 Agent 通道永久生效，使用有界近期上下文控制费用"
+					}
 				}
+				kit.RichTooltip(c, translateChip, kit.RichTooltipProps{Title: trTitle, Subtitle: trSub})
 			}
-			kit.RichTooltip(c, translateChip, kit.RichTooltipProps{Title: trTitle, Subtitle: trSub})
+			workspaceComposerPopover(c, translateChip, &p.translate.popoverOpen, 256, func() {
+				ui.Column(c.Key("tr-pop-body")).FillWidth().Padding(6, 8).Gap(8).Children(func() {
+					kit.Text(c, trChannelLabel, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, SingleLine: true})
+					trOn := trPol.Translate
+					ui.Row(c.Key("tr-pop-trans")).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
+						kit.Text(c, "中⇄英自动互译", kit.TextProps{SingleLine: true}).Grow(1)
+						kit.Switch(c, &trOn, "Toggle auto ZH-EN translation", kit.SwitchProps{Key: "pop-sw-translate"}).OnChange(func() {
+							p.setTranslateEnabledForKey(trChannelKey, trOn)
+						})
+					})
+					enhOn := trPol.PromptEnhance
+					ui.Row(c.Key("tr-pop-enh")).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
+						kit.Text(c, "提示词增强", kit.TextProps{SingleLine: true}).Grow(1)
+						kit.Switch(c, &enhOn, "Toggle prompt enhance", kit.SwitchProps{Key: "pop-sw-enhance"}).OnChange(func() {
+							p.setPromptEnhanceEnabledForKey(trChannelKey, enhOn)
+						})
+					})
+					ui.Box(c).FillWidth().Height(1).Background(c.Theme().Border)
+					workspaceComposerMenuItem(c.Key("tr-pop-settings"), "配置模型与上下文预算…").OnClick(func() {
+						p.translate.popoverOpen = false
+						p.openTranslateAddonSettings()
+					}).Children(func() {
+						ui.Icon(c, workspaceIcon("settings")).Size(workspaceIconSize, workspaceIconSize).Shrink(0).TextColor(c.Theme().TextMuted)
+						ui.Text(c, "配置模型与上下文预算…").FontSize(workspaceFontBody).SingleLine()
+					})
+				})
+			})
 			ui.Box(c).Grow(1).MinWidth(0)
 			p.buildWorkspaceComposerModel(c, target, loading)
 			p.buildWorkspaceContextMeter(c)

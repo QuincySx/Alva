@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/apps/hub/workbench"
 	view "github.com/QuincySx/Alva/apps/ui/chat"
 	"github.com/QuincySx/Alva/apps/ui/kit"
 	"github.com/QuincySx/Alva/extension/translate"
@@ -21,14 +22,35 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// ChannelAssistPolicy holds persistent independent opt-in switches for one
+// Agent channel (e.g. gui:claude, acp:claude-acp, cli:claude). Both default OFF.
+type ChannelAssistPolicy struct {
+	Translate     bool `json:"translate,omitempty"`
+	PromptEnhance bool `json:"prompt_enhance,omitempty"`
+}
+
+func (p ChannelAssistPolicy) Any() bool { return p.Translate || p.PromptEnhance }
+
 type translateConfig struct {
-	Mode           string `json:"mode"` // "connection" | "custom"
-	ConnectionID   string `json:"connection_id,omitempty"`
-	ModelID        string `json:"model_id,omitempty"`
-	CustomEndpoint string `json:"custom_endpoint,omitempty"`
-	CustomModel    string `json:"custom_model,omitempty"`
-	CustomProxyURL string `json:"custom_proxy_url,omitempty"`
-	Glossary       string `json:"glossary,omitempty"`
+	Mode            string `json:"mode"` // "connection" | "custom"
+	ConnectionID    string `json:"connection_id,omitempty"`
+	ModelID         string `json:"model_id,omitempty"`
+	CustomEndpoint  string `json:"custom_endpoint,omitempty"`
+	CustomModel     string `json:"custom_model,omitempty"`
+	CustomProxyURL  string `json:"custom_proxy_url,omitempty"`
+	Glossary        string `json:"glossary,omitempty"`
+	ContextMaxTurns int    `json:"context_max_turns,omitempty"` // -1=off, 0=default(2), 2, 4
+	ContextMaxChars int    `json:"context_max_chars,omitempty"` // 0=default(1200), 600, 1200, 2400
+	// EnabledAgents is retained for backward-compatible reads; new writes persist Channels.
+	EnabledAgents map[string]bool                `json:"enabled_agents,omitempty"`
+	Channels      map[string]ChannelAssistPolicy `json:"channels,omitempty"`
+}
+
+func (c translateConfig) contextBudget() translate.ContextBudget {
+	return (translate.ContextBudget{
+		MaxTurns: c.ContextMaxTurns,
+		MaxChars: c.ContextMaxChars,
+	}).Normalized()
 }
 
 type workspaceTranslateState struct {
@@ -41,9 +63,13 @@ type workspaceTranslateState struct {
 	testResult   string
 	problem      string
 	notice       string
+	popoverOpen  bool
 
-	// Manual per-session toggle (default OFF; never auto-triggers unless toggled).
-	sessionEnabled map[string]bool
+	// Per-terminal-tab CLI assist draft & busy state (ephemeral UI input only).
+	cliDrafts  map[string]string
+	cliBusy    map[string]bool
+	cliProblem map[string]string
+
 	// Per-row original/translated toggle & async EN->ZH state.
 	rowShowOriginal map[string]bool
 	rowManualOn     map[string]bool
@@ -84,6 +110,18 @@ func loadTranslateConfig(dataDir string) (translateConfig, bool) {
 	}
 	if cfg.Mode != "custom" {
 		cfg.Mode = "connection"
+	}
+	if len(cfg.EnabledAgents) > 0 {
+		if cfg.Channels == nil {
+			cfg.Channels = map[string]ChannelAssistPolicy{}
+		}
+		for k, on := range cfg.EnabledAgents {
+			if on {
+				pol := cfg.Channels[k]
+				pol.Translate = true
+				cfg.Channels[k] = pol
+			}
+		}
 	}
 	hasKey := false
 	if kp := translateKeyPath(dataDir); kp != "" {
@@ -179,19 +217,190 @@ func (p *NativePage) ensureTranslateState() {
 	}
 }
 
-func (p *NativePage) translateEnabledForSession(sessionID string) bool {
-	if p.translate.sessionEnabled == nil {
+func isACPEngineID(engineID string) bool {
+	if engineID == "" || engineID == "alva" {
 		return false
 	}
-	return p.translate.sessionEnabled[sessionID]
+	for _, spec := range hub.BuiltinEngineSpecs() {
+		if spec.ID == engineID {
+			return len(spec.Transports) == 1 && spec.Transports[0] == "acp"
+		}
+	}
+	return strings.HasSuffix(engineID, "-acp")
 }
 
-func (p *NativePage) toggleTranslateForSession(sessionID string) {
-	p.ensureTranslateState()
-	if p.translate.sessionEnabled == nil {
-		p.translate.sessionEnabled = map[string]bool{}
+// translateChannelKeyForTarget returns the persistent per-Agent-channel key for
+// a GUI or ACP conversation target (strictly separated from CLI/TUI channels).
+func translateChannelKeyForTarget(target hub.Target) string {
+	id := strings.TrimSpace(target.EngineID)
+	if id == "" {
+		id = "alva"
 	}
-	p.translate.sessionEnabled[sessionID] = !p.translate.sessionEnabled[sessionID]
+	if isACPEngineID(id) {
+		return "acp:" + id
+	}
+	return "gui:" + id
+}
+
+// translateChannelKeyForCLI returns the persistent per-Agent-channel key for an
+// interactive Agent CLI (PTY TUI) tab.
+func translateChannelKeyForCLI(vendor string) string {
+	v := strings.TrimSpace(vendor)
+	if v == "" {
+		return ""
+	}
+	return "cli:" + v
+}
+
+func translateChannelLabel(channelKey string) string {
+	kind, id, ok := strings.Cut(channelKey, ":")
+	if !ok || id == "" {
+		return channelKey
+	}
+	name := hub.LocalEngineShortName(id)
+	if id == "alva" {
+		name = "Alva 原生"
+	}
+	switch kind {
+	case "gui":
+		return name + " (GUI)"
+	case "acp":
+		if strings.Contains(strings.ToUpper(name), "ACP") {
+			return name
+		}
+		return name + " (ACP)"
+	case "cli":
+		return strings.TrimSuffix(name, " CLI") + " (CLI 终端)"
+	default:
+		return channelKey
+	}
+}
+
+func (p *NativePage) translateChannelPolicy(channelKey string) ChannelAssistPolicy {
+	if channelKey == "" {
+		return ChannelAssistPolicy{}
+	}
+	p.ensureTranslateState()
+	return p.translate.cfg.Channels[channelKey]
+}
+
+func (p *NativePage) setTranslateChannelPolicy(channelKey string, pol ChannelAssistPolicy) {
+	if channelKey == "" {
+		return
+	}
+	p.ensureTranslateState()
+	if p.translate.cfg.Channels == nil {
+		p.translate.cfg.Channels = map[string]ChannelAssistPolicy{}
+	}
+	if p.translate.cfg.EnabledAgents == nil {
+		p.translate.cfg.EnabledAgents = map[string]bool{}
+	}
+	if pol.Any() {
+		p.translate.cfg.Channels[channelKey] = pol
+	} else {
+		delete(p.translate.cfg.Channels, channelKey)
+	}
+	if pol.Translate {
+		p.translate.cfg.EnabledAgents[channelKey] = true
+	} else {
+		delete(p.translate.cfg.EnabledAgents, channelKey)
+	}
+	_, _ = saveTranslateConfig(p.remoteDataDir(), p.translate.cfg, "", false)
+}
+
+func (p *NativePage) translateEnabledForKey(channelKey string) bool {
+	return p.translateChannelPolicy(channelKey).Translate
+}
+
+func (p *NativePage) translateEnabledForTarget(target hub.Target) bool {
+	return p.translateEnabledForKey(translateChannelKeyForTarget(target))
+}
+
+func (p *NativePage) setTranslateEnabledForKey(channelKey string, on bool) {
+	pol := p.translateChannelPolicy(channelKey)
+	pol.Translate = on
+	p.setTranslateChannelPolicy(channelKey, pol)
+}
+
+func (p *NativePage) setPromptEnhanceEnabledForKey(channelKey string, on bool) {
+	pol := p.translateChannelPolicy(channelKey)
+	pol.PromptEnhance = on
+	p.setTranslateChannelPolicy(channelKey, pol)
+}
+
+func (p *NativePage) toggleTranslateForKey(channelKey string) {
+	p.setTranslateEnabledForKey(channelKey, !p.translateEnabledForKey(channelKey))
+}
+
+func (p *NativePage) toggleTranslateForTarget(target hub.Target) {
+	p.toggleTranslateForKey(translateChannelKeyForTarget(target))
+}
+
+type translateChannelEntry struct {
+	Key   string
+	Group string // "Agent GUI" | "Agent ACP" | "Agent CLI（终端）"
+	Label string
+}
+
+func (p *NativePage) knownTranslateChannels() []translateChannelEntry {
+	var out []translateChannelEntry
+	seen := map[string]bool{}
+	add := func(group, key string) {
+		if key == "" || seen[key] {
+			return
+		}
+		seen[key] = true
+		out = append(out, translateChannelEntry{Key: key, Group: group, Label: translateChannelLabel(key)})
+	}
+	add("Agent GUI", "gui:alva")
+	for _, spec := range hub.BuiltinEngineSpecs() {
+		if isACPEngineID(spec.ID) {
+			add("Agent ACP", "acp:"+spec.ID)
+		} else {
+			if len(spec.Transports) > 0 {
+				add("Agent GUI", "gui:"+spec.ID)
+			}
+			if spec.Interactive {
+				add("Agent CLI（终端）", "cli:"+spec.ID)
+			}
+		}
+	}
+	// Include any extra persisted keys so nothing configured is ever hidden.
+	for k := range p.translate.cfg.Channels {
+		group := "Agent GUI"
+		if strings.HasPrefix(k, "acp:") {
+			group = "Agent ACP"
+		} else if strings.HasPrefix(k, "cli:") {
+			group = "Agent CLI（终端）"
+		}
+		add(group, k)
+	}
+	return out
+}
+
+// recentAssistContextTurns snapshots only the bounded tail of already-loaded
+// transcript rows (zero full-session reads) for context-aware translation and
+// prompt enhancement.
+func (p *NativePage) recentAssistContextTurns() []translate.ContextTurn {
+	if len(p.transcriptRows) == 0 {
+		return nil
+	}
+	start := len(p.transcriptRows) - 8
+	if start < 0 {
+		start = 0
+	}
+	out := make([]translate.ContextTurn, 0, len(p.transcriptRows)-start)
+	for _, row := range p.transcriptRows[start:] {
+		if strings.TrimSpace(row.Text) == "" {
+			continue
+		}
+		role := "user"
+		if row.Role == "Alva" {
+			role = "assistant"
+		}
+		out = append(out, translate.ContextTurn{Role: role, Text: row.Text})
+	}
+	return out
 }
 
 type translateRouteChoice struct {
@@ -316,8 +525,11 @@ func (p *NativePage) resolveTranslator(ctx context.Context) (*translate.Translat
 	}, nil
 }
 
-func (p *NativePage) translateInputZHToEN(ctx context.Context, text string) (string, bool, error) {
-	if !translate.NeedsTranslation(text, translate.DirZHToEN) {
+func (p *NativePage) processChannelInput(ctx context.Context, pol ChannelAssistPolicy, text string, recent []translate.ContextTurn) (string, bool, error) {
+	if !pol.Any() {
+		return text, false, nil
+	}
+	if !pol.PromptEnhance && !translate.NeedsTranslation(text, translate.DirZHToEN) {
 		return text, false, nil
 	}
 	tr, err := p.resolveTranslator(ctx)
@@ -326,17 +538,26 @@ func (p *NativePage) translateInputZHToEN(ctx context.Context, text string) (str
 	}
 	tctx, cancel := context.WithTimeout(ctx, 25*time.Second)
 	defer cancel()
-	return tr.Translate(tctx, translate.DirZHToEN, text)
+	return tr.ProcessInput(tctx, text, translate.AssistOptions{
+		Translate:     pol.Translate,
+		PromptEnhance: pol.PromptEnhance,
+		Context:       recent,
+		Budget:        p.translate.cfg.contextBudget(),
+	})
 }
 
 func (p *NativePage) lookupUserEnglishTranslation(chineseText string) (string, bool) {
 	p.ensureTranslateState()
-	key := translate.CacheKey(translate.DirZHToEN, chineseText, parseTranslateGlossary(p.translate.cfg.Glossary))
-	return p.translate.cache.Get(key)
+	glossary := parseTranslateGlossary(p.translate.cfg.Glossary)
+	if v, ok := p.translate.cache.Get(translate.CacheKey(translate.DirZHToEN, chineseText, glossary)); ok {
+		return v, true
+	}
+	return p.translate.cache.Get(translate.CacheKey(translate.Direction(translate.ModePromptEnhance), chineseText, glossary))
 }
 
 // lookupOrRequestOutputTranslation returns the cached Chinese translation for
-// an assistant reply or triggers a single deduplicated background EN->ZH job.
+// an assistant reply or triggers a single deduplicated background EN->ZH job
+// using the bounded context budget.
 func (p *NativePage) lookupOrRequestOutputTranslation(rowKey, text string, trigger bool) (translated string, translating bool, errText string) {
 	p.ensureTranslateState()
 	tr := &p.translate
@@ -362,13 +583,15 @@ func (p *NativePage) lookupOrRequestOutputTranslation(rowKey, text string, trigg
 	}
 	tr.rowTranslating[rowKey] = true
 	delete(tr.rowErrors, rowKey)
+	recent := p.recentAssistContextTurns()
+	budget := tr.cfg.contextBudget()
 	go func() {
 		tctx, cancel := context.WithTimeout(p.ctx, 35*time.Second)
 		defer cancel()
 		engine, err := p.resolveTranslator(tctx)
 		var out string
 		if err == nil {
-			out, _, err = engine.Translate(tctx, translate.DirENToZH, text)
+			out, _, err = engine.TranslateOutputWithContext(tctx, text, recent, budget)
 		}
 		p.dispatch(func() {
 			delete(tr.rowTranslating, rowKey)
@@ -484,7 +707,7 @@ func (p *NativePage) buildTranslateAddonSettings(c *ui.Context) {
 	tr := &p.translate
 	t := c.Theme()
 
-	settingsPageTitle(c, "自动翻译（中⇄英）", "")
+	settingsPageTitle(c, "通道辅助（翻译与提示词）", "")
 	settingsScroll(c, "addon-translate-scroll", "Auto translation settings").Children(func() {
 		ui.Column(c.Key("addon-translate-body")).FillWidth().Gap(20).Children(func() {
 			settingsGroup(c, "translate-backend", "翻译引擎", "", func() {
@@ -572,6 +795,53 @@ func (p *NativePage) buildTranslateAddonSettings(c *ui.Context) {
 				})
 			})
 
+			settingsGroup(c, "translate-context-budget", "上下文预算", "", func() {
+				ui.Column(c.Key("translate-budget-col")).FillWidth().Gap(10).Children(func() {
+					turnsLabel := "最近 2 轮（推荐）"
+					switch tr.cfg.ContextMaxTurns {
+					case -1:
+						turnsLabel = "关闭（0 轮）"
+					case 4:
+						turnsLabel = "最近 4 轮"
+					}
+					ui.Row(c.Key("translate-budget-turns-row")).FillWidth().AlignItems(ui.Center).Gap(12).Children(func() {
+						kit.Text(c, "上下文轮数上限", kit.TextProps{SingleLine: true}).Grow(1)
+						workspaceControlSelect(c, "translate-budget-turns", &turnsLabel, []string{"关闭（0 轮）", "最近 2 轮（推荐）", "最近 4 轮"}).
+							Label("Channel assist context turn limit").Width(180).OnChange(func() {
+							switch turnsLabel {
+							case "关闭（0 轮）":
+								tr.cfg.ContextMaxTurns = -1
+							case "最近 4 轮":
+								tr.cfg.ContextMaxTurns = 4
+							default:
+								tr.cfg.ContextMaxTurns = 2
+							}
+						})
+					})
+					charsLabel := "1200 字符（推荐）"
+					switch tr.cfg.ContextMaxChars {
+					case 600:
+						charsLabel = "600 字符"
+					case 2400:
+						charsLabel = "2400 字符"
+					}
+					ui.Row(c.Key("translate-budget-chars-row")).FillWidth().AlignItems(ui.Center).Gap(12).Children(func() {
+						kit.Text(c, "上下文字符硬上限", kit.TextProps{SingleLine: true}).Grow(1)
+						workspaceControlSelect(c, "translate-budget-chars", &charsLabel, []string{"600 字符", "1200 字符（推荐）", "2400 字符"}).
+							Label("Channel assist context char cap").Width(180).OnChange(func() {
+							switch charsLabel {
+							case "600 字符":
+								tr.cfg.ContextMaxChars = 600
+							case "2400 字符":
+								tr.cfg.ContextMaxChars = 2400
+							default:
+								tr.cfg.ContextMaxChars = 1200
+							}
+						})
+					})
+				})
+			})
+
 			settingsGroup(c, "translate-glossary-group", "保护术语", "", func() {
 				ui.Column(c.Key("translate-glossary-col")).FillWidth().Gap(8).Children(func() {
 					workspaceControlInput(c, "translate-glossary", &tr.cfg.Glossary).
@@ -604,8 +874,163 @@ func (p *NativePage) buildTranslateAddonSettings(c *ui.Context) {
 					}
 				})
 			})
+
+			// Per-Agent-channel persistent switches (Agent GUI / Agent ACP / Agent CLI strictly separated).
+			channels := p.knownTranslateChannels()
+			for _, grp := range []string{"Agent GUI", "Agent ACP", "Agent CLI（终端）"} {
+				var items []translateChannelEntry
+				for _, ch := range channels {
+					if ch.Group == grp {
+						items = append(items, ch)
+					}
+				}
+				if len(items) == 0 {
+					continue
+				}
+				settingsGroup(c, "translate-ch-"+grp, grp+" 独立开关", "", func() {
+					ui.Column(c.Key("translate-ch-list-"+grp)).FillWidth().Gap(8).Children(func() {
+						for _, item := range items {
+							entry := item
+							pol := p.translateChannelPolicy(entry.Key)
+							trOn, enhOn := pol.Translate, pol.PromptEnhance
+							ui.Row(c.Key("tr-ch-"+entry.Key)).FillWidth().AlignItems(ui.Center).Gap(14).Children(func() {
+								kit.Text(c, entry.Label, kit.TextProps{SingleLine: true}).Grow(1)
+								ui.Row(c.Key("tr-ch-t-"+entry.Key)).Gap(6).AlignItems(ui.Center).Children(func() {
+									kit.Text(c, "中⇄英", kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, SingleLine: true})
+									kit.Switch(c, &trOn, "Toggle translation for "+entry.Key, kit.SwitchProps{
+										Key: "tr-sw-" + entry.Key,
+									}).OnChange(func() {
+										p.setTranslateEnabledForKey(entry.Key, trOn)
+									})
+								})
+								ui.Row(c.Key("tr-ch-e-"+entry.Key)).Gap(6).AlignItems(ui.Center).Children(func() {
+									kit.Text(c, "提示词增强", kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, SingleLine: true})
+									kit.Switch(c, &enhOn, "Toggle prompt enhance for "+entry.Key, kit.SwitchProps{
+										Key: "tr-enh-" + entry.Key,
+									}).OnChange(func() {
+										p.setPromptEnhanceEnabledForKey(entry.Key, enhOn)
+									})
+								})
+							})
+						}
+					})
+				})
+			}
 		})
 	})
+}
+
+// buildTerminalCLITranslateBar renders an independent, persistent ZH->EN input
+// bar at the bottom of an Agent CLI (PTY TUI) tab when its cli:<vendor> channel
+// is explicitly enabled. Plain shell tabs (Vendor == "") never show it.
+func (p *NativePage) buildTerminalCLITranslateBar(c *ui.Context, r *terminalWorkspace) {
+	if r == nil || r.launchConfig.Vendor == "" || r.view == nil || r.view.ctx.Err() != nil {
+		return
+	}
+	cliKey := translateChannelKeyForCLI(r.launchConfig.Vendor)
+	pol := p.translateChannelPolicy(cliKey)
+	if !pol.Any() {
+		return
+	}
+	tr := &p.translate
+	if tr.cliDrafts == nil {
+		tr.cliDrafts = map[string]string{}
+	}
+	draft := tr.cliDrafts[r.tabKey]
+	busy := tr.cliBusy[r.tabKey]
+	errText := tr.cliProblem[r.tabKey]
+	badge := "中→En"
+	placeholder := "输入中文，自动译为英文并发送到终端…"
+	if pol.Translate && pol.PromptEnhance {
+		badge = "中→En+润色"
+		placeholder = "输入中文，自动润色并译为英文发送到终端…"
+	} else if pol.PromptEnhance {
+		badge = "提示词增强"
+		placeholder = "输入草稿，自动增强提示词并发送到终端…"
+	}
+
+	ui.Column(c.Key("cli-translate-"+r.tabKey)).Label("CLI translation bar "+r.tabKey).FillWidth().Gap(4).Padding(6, 0, 8, 0).Children(func() {
+		ui.Row(c.Key("cli-tr-row")).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+			kit.Badge(c, badge+" · "+translateChannelLabel(cliKey), kit.BadgeProps{Tone: kit.BadgeInfo, Key: "cli-tr-badge"})
+			workspaceControlInput(c, "cli-tr-input-"+r.tabKey, &draft).
+				Label("CLI translation input "+r.tabKey).
+				Placeholder(placeholder).
+				Disabled(busy).Grow(1).MinWidth(0).OnChange(func() {
+				tr.cliDrafts[r.tabKey] = draft
+			})
+			kit.Button(c, "处理并发出", kit.ButtonProps{
+				Key:      "cli-tr-send-" + r.tabKey,
+				Kind:     kit.Primary,
+				Busy:     busy,
+				Disabled: busy || strings.TrimSpace(draft) == "",
+				OnClick:  func() { p.sendTranslatedCLIInput(r) },
+			}).Label("Translate and send to CLI " + r.tabKey)
+			workspaceIconAction(c, "cli-tr-close-"+r.tabKey, "Close CLI translation bar "+r.tabKey, "x").
+				Tooltip("关闭该 CLI 通道的持久辅助开关").OnClick(func() {
+				p.setTranslateChannelPolicy(cliKey, ChannelAssistPolicy{})
+			})
+		})
+		if errText != "" {
+			kit.Text(c, errText, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneDanger, Key: "cli-tr-err-" + r.tabKey}).Wrap()
+		}
+	})
+}
+
+func (p *NativePage) sendTranslatedCLIInput(r *terminalWorkspace) {
+	if r == nil || r.view == nil {
+		return
+	}
+	tr := &p.translate
+	text := strings.TrimSpace(tr.cliDrafts[r.tabKey])
+	if text == "" || tr.cliBusy[r.tabKey] {
+		return
+	}
+	if tr.cliBusy == nil {
+		tr.cliBusy = map[string]bool{}
+	}
+	if tr.cliProblem == nil {
+		tr.cliProblem = map[string]string{}
+	}
+	tr.cliBusy[r.tabKey] = true
+	delete(tr.cliProblem, r.tabKey)
+	tabKey := r.tabKey
+	pol := p.translateChannelPolicy(translateChannelKeyForCLI(r.launchConfig.Vendor))
+	go func() {
+		en, _, err := p.processChannelInput(p.ctx, pol, text, nil)
+		p.dispatch(func() {
+			delete(tr.cliBusy, tabKey)
+			if err != nil {
+				tr.cliProblem[tabKey] = "翻译失败：" + err.Error()
+				return
+			}
+			v := r.view
+			if v == nil || v.ctx.Err() != nil {
+				tr.cliProblem[tabKey] = "终端已关闭。"
+				return
+			}
+			if v.input == nil {
+				v.enableInput(p)
+			}
+			if v.input == nil {
+				tr.cliProblem[tabKey] = "无法获取终端写入权限。"
+				return
+			}
+			bracketed := v.screen != nil && v.screen.BracketedPaste
+			payload, pasteErr := workbench.Paste(en, bracketed)
+			if pasteErr != nil {
+				tr.cliProblem[tabKey] = pasteErr.Error()
+				return
+			}
+			payload = append(payload, '\r')
+			if writeErr := v.input.Write(payload); writeErr != nil {
+				v.release()
+				tr.cliProblem[tabKey] = writeErr.Error()
+				return
+			}
+			tr.cliDrafts[tabKey] = ""
+			delete(tr.cliProblem, tabKey)
+		})
+	}()
 }
 
 // Keep unused view import satisfied if only used by sibling transcript helpers.

@@ -147,7 +147,7 @@ func TestQuickMenuExplicitDestinationAndEndpointIdentity(t *testing.T) {
 			v := workspaceShellTester(p, 860, 580)
 			connectionClick(t, v, "Quick open tab")
 			menu, ok := v.Find("Quick launcher")
-			if !ok || menu.Y < 0 || menu.Y+menu.H > 580 || menu.X+menu.W > 860 || v.HasText("GUI") {
+			if !ok || menu.Y < 0 || menu.Y+menu.H > 580 || menu.X+menu.W > 860 {
 				t.Fatal("unusable launcher", menu)
 			}
 			if tc.old == 1 && tc.location == 0 {

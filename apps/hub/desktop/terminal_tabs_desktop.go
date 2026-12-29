@@ -236,30 +236,50 @@ func (p *NativePage) quickButton(c *ui.Context, terminal bool) {
 		ui.Scroll(c).Label("Quick launcher actions").Column().FillWidth().FocusGroup(ui.Vertical).
 			MaxHeight(max(0, available-16)).Children(func() {
 			routes := p.quickRoutes()
-			action("new-chat", "新建 Alva 对话", "message-square", func() { p.quickGUI(hub.Target{}) }).AutoFocus()
-			if localTerminalSupported {
-				action("shell", "新建本机终端", "terminal", func() { p.launchTerminal(workbench.CLILaunch{}) })
+			var guiRoutes, acpRoutes, cliRoutes []quickRoute
+			for _, v := range routes {
+				if v.target.EngineID != "" {
+					if isACPEngineID(v.target.EngineID) {
+						acpRoutes = append(acpRoutes, v)
+					} else {
+						guiRoutes = append(guiRoutes, v)
+					}
+				}
+				if localTerminalSupported && v.terminal {
+					cliRoutes = append(cliRoutes, v)
+				}
 			}
+
+			section("Agent GUI")
+			action("new-chat", "新建 Alva 对话", "message-square", func() { p.quickGUI(hub.Target{}) }).AutoFocus()
+			for _, v := range guiRoutes {
+				route := v
+				action("chat-"+route.key, route.title+" 对话", "message-square", func() { p.quickGUI(route.target) }).
+					Tooltip("GUI 通道 · " + route.target.ProviderID + " · " + route.target.ModelID)
+			}
+
+			if len(acpRoutes) > 0 {
+				section("Agent ACP")
+				for _, v := range acpRoutes {
+					route := v
+					action("acp-"+route.key, route.title+" 对话", "plug", func() { p.quickGUI(route.target) }).
+						Tooltip("ACP 协议通道（结构化 GUI）· " + route.target.ModelID)
+				}
+			}
+
+			if localTerminalSupported {
+				section("Agent CLI（终端）")
+				action("shell", "新建本机终端", "terminal", func() { p.launchTerminal(workbench.CLILaunch{}) })
+				for _, v := range cliRoutes {
+					route := v
+					action("cli-"+route.key, route.title+" 终端", "terminal", func() { p.launchTerminal(route.cli) }).
+						Tooltip("CLI 终端 TUI 通道")
+				}
+			}
+
 			section("已有终端")
 			action("existing-local", localTerminalListLabel, "plug", func() { p.openTerminalConnection(false) })
 			action("existing-ssh", remoteTerminalListLabel, "globe", func() { p.openTerminalConnection(true) })
-			first := true
-			for _, v := range routes {
-				if v.target.EngineID == "" && !(localTerminalSupported && v.terminal) {
-					continue
-				}
-				if first {
-					section("本机智能体")
-					first = false
-				}
-				if v.target.EngineID != "" {
-					action("chat-"+v.key, v.title+" 对话", "message-square", func() { p.quickGUI(v.target) }).
-						Tooltip(v.target.ProviderID + " · " + v.target.ModelID)
-				}
-				if localTerminalSupported && v.terminal {
-					action("cli-"+v.key, v.title+" 终端", "terminal", func() { p.launchTerminal(v.cli) })
-				}
-			}
 			if p.api().Connections() != nil {
 				ui.Box(c).FillWidth().Height(1).Shrink(0).Margin(5, 0).Background(c.Theme().Border)
 				action("cli-settings", "管理模型与连接…", "settings", p.openConnections)
@@ -420,6 +440,25 @@ func (p *NativePage) managedTabs(c *ui.Context, g *terminalGroup, split bool, av
 	})
 }
 func (p *NativePage) splitMenu(c *ui.Context, m *ui.Menu, g *terminalGroup, r *terminalWorkspace) {
+	if v := r.launchConfig.Vendor; v != "" {
+		cliKey := translateChannelKeyForCLI(v)
+		pol := p.translateChannelPolicy(cliKey)
+		trLabel := "开启中⇄En 互译（CLI 独立）"
+		if pol.Translate {
+			trLabel = "关闭中⇄En 互译（CLI 独立）"
+		}
+		if m.Item(trLabel).Chosen() {
+			p.setTranslateEnabledForKey(cliKey, !pol.Translate)
+		}
+		enhLabel := "开启提示词增强（CLI 独立）"
+		if pol.PromptEnhance {
+			enhLabel = "关闭提示词增强（CLI 独立）"
+		}
+		if m.Item(enhLabel).Chosen() {
+			p.setPromptEnhanceEnabledForKey(cliKey, !pol.PromptEnhance)
+		}
+		m.Separator()
+	}
 	if v := r.launchConfig.Vendor; v == "codex" || v == "claude" || v == "antigravity-cli" {
 		if m.Item("绑定剪贴板中的会话 ID").Chosen() {
 			id := strings.TrimSpace(c.Services().ReadClipboard())
@@ -490,8 +529,13 @@ func (p *NativePage) quickGUITabs(c *ui.Context) bool {
 					}
 				}
 				tab.Children(func() {
-					ui.ButtonBase(c.Key("pick")).Label("GUI "+session.ID).Tooltip(session.Title+"\n本机 · GUI · "+session.Workspace).Role(ui.RoleTab).AccessSelected(active).MinWidth(0).Shrink(1).Disabled(p.busy).Padding(0, 5).Height(28).AlignItems(ui.Center).Gap(6).OnClick(func() { p.selectSession(session.ID) }).Children(func() {
-						ui.Icon(c, workspaceIcon("message-square")).Size(15, 15).TextColor(color)
+					isACP := strings.Contains(strings.ToUpper(session.Title), "ACP")
+					tabIcon, tabKind := "message-square", "GUI"
+					if isACP {
+						tabIcon, tabKind = "plug", "ACP"
+					}
+					ui.ButtonBase(c.Key("pick")).Label("GUI "+session.ID).Tooltip(session.Title+"\n本机 · "+tabKind+" · "+session.Workspace).Role(ui.RoleTab).AccessSelected(active).MinWidth(0).Shrink(1).Disabled(p.busy).Padding(0, 5).Height(28).AlignItems(ui.Center).Gap(6).OnClick(func() { p.selectSession(session.ID) }).Children(func() {
+						ui.Icon(c, workspaceIcon(tabIcon)).Size(15, 15).TextColor(color)
 						ui.Text(c, session.Title).MinWidth(0).Shrink(1).FontSize(workspaceFontBody).TextColor(color).SingleLine().TruncateMiddle()
 					})
 					closeButton := workspaceIconAction(c, "close", "Close GUI "+session.ID, "x").Size(24, 24).Shrink(0).Padding(4).Radius(6).Disabled(p.busy).Tooltip("关闭标签，保留会话").OnClick(func() {
