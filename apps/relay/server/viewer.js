@@ -281,7 +281,99 @@
     }
     if (follow) transcript.scrollTop = transcript.scrollHeight;
   }
+  const mobileOutbox = typeof AlvaMobileOutbox !== "undefined" ? AlvaMobileOutbox.createOutbox(window.sessionStorage) : null;
+  const actionGuard = typeof AlvaMobileOutbox !== "undefined" ? AlvaMobileOutbox.createPendingActionGuard({
+    onState(ev) {
+      if (ev.state === "slow" || ev.state === "timeout") {
+        error(ev.hint || "");
+      }
+    }
+  }) : null;
+  let desktopControlOn = false;
+
+  function renderOutboxStatus() {
+    const el = $("outbox-status");
+    if (!el || !mobileOutbox) return;
+    const queued = mobileOutbox.list();
+    if (!queued.length) {
+      el.hidden = true;
+      el.textContent = "";
+      return;
+    }
+    el.hidden = false;
+    el.textContent = `离线队列 ${queued.length} 条 · 重连后自动发送`;
+  }
+
+  async function flushMobileOutbox() {
+    if (!mobileOutbox || !host?.write || !attached || awaiting || !state || state.running || state.kind) return;
+    const queued = mobileOutbox.list();
+    if (!queued.length) return;
+    await mobileOutbox.flush(async item => {
+      if (!host?.write || awaiting || !state || state.running) return false;
+      submitAction("submit", { text: item.text, clientId: item.clientId });
+      return true;
+    });
+    renderOutboxStatus();
+  }
+
+  const desktopPane = $("desktop-pane");
+  const desktopImg = $("desktop-img");
+  const desktopMeta = $("desktop-meta");
+  const desktopLocked = $("desktop-locked");
+  const desktopEmpty = $("desktop-empty");
+  const desktopCtrlBtn = $("desktop-control");
+  const desktopBtn = $("desktop-btn");
+  if (desktopBtn && desktopPane) {
+    desktopBtn.onclick = () => {
+      desktopControlOn = false;
+      if (desktopCtrlBtn) {
+        desktopCtrlBtn.textContent = "开启触控";
+        desktopCtrlBtn.setAttribute("aria-pressed", "false");
+      }
+      if (desktopImg) desktopImg.classList.remove("control-on");
+      desktopPane.showModal();
+      send({ type: "desktop_subscribe", mode: "view_only" });
+    };
+    $("desktop-close").onclick = () => {
+      desktopPane.close();
+      send({ type: "desktop_unsubscribe" });
+    };
+    if (desktopCtrlBtn) {
+      desktopCtrlBtn.onclick = () => {
+        if (!host?.write) {
+          error("当前会话为只读，无法开启远程桌面触控");
+          return;
+        }
+        desktopControlOn = !desktopControlOn;
+        desktopCtrlBtn.textContent = desktopControlOn ? "切换只读" : "开启触控";
+        desktopCtrlBtn.setAttribute("aria-pressed", String(desktopControlOn));
+        if (desktopImg) desktopImg.classList.toggle("control-on", desktopControlOn);
+        send({ type: "desktop_mode", mode: desktopControlOn ? "control" : "view_only" });
+      };
+    }
+    if (desktopImg) {
+      desktopImg.addEventListener("click", ev => {
+        if (!desktopControlOn || !host?.write || typeof AlvaMobileOutbox === "undefined") return;
+        const { normX, normY } = AlvaMobileOutbox.normalizeTouchCoords(ev.clientX, ev.clientY, desktopImg.getBoundingClientRect());
+        send({ type: "desktop_input", kind: "click", normX, normY });
+      });
+    }
+  }
+
   function submitAction(type, data) {
+    if (type === "submit" && mobileOutbox && (!socket || !host?.write || !attached)) {
+      const text = String(data?.text || "").trim();
+      if (!text) return;
+      mobileOutbox.enqueue({
+        clientId: "mob-" + Date.now() + "-" + Math.random().toString(36).slice(2, 8),
+        sessionId: host?.scope || "",
+        text,
+      });
+      prompt.value = "";
+      resizePrompt();
+      renderOutboxStatus();
+      return;
+    }
     if (!host?.write || awaiting || !state || (!tabs.hidden && tabs.disabled)) return;
     const fields = type==="submit" ? [data.text] : (data.answers || []).map(a=>a.text);
     if (fields.some(s=>bodyEncoder.encode(s).length>16384)) {
@@ -292,6 +384,7 @@
     if (!send(action)) return;
     error("");
     awaiting = unconfirmed = action;
+    if (actionGuard) actionGuard.begin(String(action.seq));
     receiptTimer = setTimeout(() => {
       if (awaiting === action) retryConnection("操作回执超时");
     }, 15000);
@@ -791,9 +884,11 @@
         case "state":
           if (!attached || page.length) throw new Error();
           if (!document.hidden) renderState(msg);
+          flushMobileOutbox();
           break;
         case "receipt":
           if (awaiting && awaiting.seq === msg.seq) {
+            if (actionGuard) actionGuard.settle(String(msg.seq), !!msg.ok);
             pending(0);
             if (msg.ok && awaiting.type === "submit" && prompt.value === awaiting.text) { prompt.value = ""; resizePrompt(); }
             error(msg.ok ? "" : "操作未生效，请核对当前会话");
@@ -830,8 +925,28 @@
           resumeFiles = false;
           if (remote && host.device === "这台 Mac") host.device = "远端 Mac";
           if (remote && host.device === "这台电脑") host.device = "远端电脑";
+          if (desktopBtn) desktopBtn.hidden = !host;
           record(remote ? "工作台已加密连接" : "工作台已连接");
           update();
+          renderOutboxStatus();
+          break;
+        case "desktop_frame":
+          if (desktopImg && typeof msg.jpegBase64 === "string" && msg.jpegBase64.length > 0) {
+            desktopImg.src = "data:image/jpeg;base64," + msg.jpegBase64;
+            desktopImg.hidden = false;
+            if (desktopEmpty) desktopEmpty.hidden = true;
+            if (desktopLocked) desktopLocked.hidden = true;
+            if (desktopMeta) {
+              desktopMeta.textContent = `${msg.width || 0}×${msg.height || 0} · ${desktopControlOn ? "可触控" : "只读"} · #${msg.seq || 0}`;
+            }
+          }
+          break;
+        case "desktop_locked":
+          if (desktopLocked) {
+            desktopLocked.hidden = false;
+            desktopLocked.textContent = msg.reason || "主机已锁屏，等待解锁或虚拟屏恢复…";
+          }
+          if (desktopMeta) desktopMeta.textContent = "已锁屏";
           break;
         case "files":
           showFiles(msg);

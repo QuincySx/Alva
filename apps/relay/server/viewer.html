@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="/viewer.css">
   <script defer src="/viewer-vt.js"></script>
   <script defer src="/viewer-wire.js"></script>
+  <script defer src="/viewer_mobile_outbox.js"></script>
   <script defer src="/viewer.js"></script>
 </head>
 <body>
@@ -32,8 +33,22 @@
     <button id="attention" hidden></button>
     <select id="tabs" aria-label="工作台标签" hidden></select>
     <button id="files" hidden>文件</button>
+    <button id="desktop-btn" hidden>桌面</button>
     <button id="disconnect" hidden>断开</button>
   </header>
+  <dialog id="desktop-pane" aria-labelledby="desktop-title">
+    <div class="toolbar">
+      <h2 id="desktop-title">远程桌面</h2>
+      <span id="desktop-meta" role="status">只读</span>
+      <button id="desktop-control" aria-pressed="false">开启触控</button>
+      <button id="desktop-close">关闭</button>
+    </div>
+    <div id="desktop-stage">
+      <img id="desktop-img" alt="远程桌面画面" hidden>
+      <div id="desktop-locked" role="status" hidden>主机已锁屏，等待解锁或虚拟屏恢复…</div>
+      <div id="desktop-empty" role="status">等待桌面画面…</div>
+    </div>
+  </dialog>
   <dialog id="file-pane" aria-labelledby="file-path">
     <div class="toolbar">
       <button id="file-up">上级</button>
@@ -62,6 +77,7 @@
       </div>
       <div id="conversation" role="log" aria-label="会话" hidden></div>
       <div id="pending" hidden></div>
+      <div id="outbox-status" role="status" hidden></div>
       <form id="compose" hidden><textarea id="prompt" rows="1" placeholder="发消息…" maxlength="16384" aria-label="消息"></textarea><button id="send" disabled>发送</button></form>
       <div id="terminal" role="textbox" aria-label="终端画面" aria-readonly="true" aria-multiline="true"
            tabindex="0" spellcheck="false" autocapitalize="off" autocorrect="off" enterkeyhint="enter"

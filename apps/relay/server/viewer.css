@@ -208,3 +208,13 @@ time { font-variant-numeric: tabular-nums; }
 .action-sheet button {cursor:pointer}
 .action-sheet :is(button,select):focus-visible {outline:2px solid var(--accent);outline-offset:2px}
 @media (pointer:coarse) { .action-sheet :is(button,select) {min-height:44px} }
+
+#outbox-status { font-size: 12px; padding: 4px 12px; opacity: .82; }
+#desktop-pane { width: min(96vw, 1120px); max-height: 92dvh; padding: 0; border-radius: 12px; overflow: hidden; }
+#desktop-pane .toolbar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid rgba(128,128,128,.25); }
+#desktop-pane .toolbar h2 { margin: 0; font-size: 14px; font-weight: 600; }
+#desktop-meta { margin-right: auto; font-size: 12px; opacity: .75; }
+#desktop-stage { position: relative; display: flex; align-items: center; justify-content: center; min-height: 240px; max-height: calc(92dvh - 52px); background: #0e1118; overflow: auto; touch-action: manipulation; }
+#desktop-img { display: block; max-width: 100%; max-height: calc(92dvh - 52px); object-fit: contain; user-select: none; -webkit-user-drag: none; }
+#desktop-img.control-on { cursor: crosshair; }
+#desktop-locked, #desktop-empty { padding: 24px; font-size: 13px; color: #c7cde0; text-align: center; }

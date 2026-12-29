@@ -3,6 +3,9 @@ package server
 import (
 	"crypto/rand"
 	"encoding/base64"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -46,5 +49,37 @@ func TestPublicAuthorityAndEnvelope(t *testing.T) {
 	}
 	if kind := publicEnvelope([]byte(`{"type":"pong","extra":1}`)); kind != "" {
 		t.Fatalf("unknown member accepted: %q", kind)
+	}
+}
+
+func TestViewerRoutesServesMobileOutboxAndRemoteDesktopAssets(t *testing.T) {
+	handler := ViewerRoutes("127.0.0.1:8443", false, false, nil)
+	for _, tc := range []struct {
+		path string
+		want string
+	}{
+		{"/", `id="desktop-pane"`},
+		{"/", `src="/viewer_mobile_outbox.js"`},
+		{"/", `id="outbox-status"`},
+		{"/viewer_mobile_outbox.js", "AlvaMobileOutbox"},
+		{"/viewer.js", "desktop_subscribe"},
+		{"/viewer.css", "#desktop-stage"},
+	} {
+		req := httptest.NewRequest(http.MethodGet, tc.path, nil)
+		req.Host = "127.0.0.1:8443"
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET %s = %d, want 200", tc.path, rec.Code)
+		}
+		if !strings.Contains(rec.Body.String(), tc.want) {
+			t.Fatalf("GET %s missing %q", tc.path, tc.want)
+		}
+		if tc.path == "/" {
+			csp := rec.Header().Get("Content-Security-Policy")
+			if !strings.Contains(csp, "img-src 'self' data:") {
+				t.Fatalf("expected CSP img-src data: for remote desktop JPEG frames, got %q", csp)
+			}
+		}
 	}
 }

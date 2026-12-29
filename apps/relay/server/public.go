@@ -28,7 +28,7 @@ import (
 // ActivityHeader signals that a connecting host emits workspace activity hints.
 const ActivityHeader = "Alva-Workspace-Activity"
 
-//go:embed viewer.html viewer.css viewer.js viewer-wire.js viewer-vt.js
+//go:embed viewer.html viewer.css viewer.js viewer-wire.js viewer-vt.js viewer_mobile_outbox.js
 var viewerAssets embed.FS
 
 // ViewerAssets returns the embedded static viewer assets filesystem.
@@ -256,6 +256,8 @@ func ViewerRoutes(authority string, secure, public bool, sockets http.Handler) h
 			file, mime = "viewer-vt.js", "text/javascript"
 		case "/viewer-wire.js":
 			file, mime = "viewer-wire.js", "text/javascript"
+		case "/viewer_mobile_outbox.js":
+			file, mime = "viewer_mobile_outbox.js", "text/javascript"
 		case "/viewer.css":
 			file, mime = "viewer.css", "text/css"
 		default:
