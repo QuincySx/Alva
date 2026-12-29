@@ -30,15 +30,11 @@ const (
 	notchSimulatedMinWidth   = 160.0
 	notchSimulatedMaxWidth   = 240.0
 	// NSMainMenuWindowLevel (24) + 3 puts the panel cleanly over the menu bar / notch.
-	notchWindowLevel         = 27
-	notchCollectionBehavior  = (1 << 0) | (1 << 4) | (1 << 6) | (1 << 8) // CanJoinAllSpaces | Stationary | IgnoresCycle | FullScreenAuxiliary
-	notchNonActivatingStyle  = 1 << 7
+	notchWindowLevel        = 27
+	notchCollectionBehavior = (1 << 0) | (1 << 4) | (1 << 6) | (1 << 8) // CanJoinAllSpaces | Stationary | IgnoresCycle | FullScreenAuxiliary
 )
 
-var (
-	notchAppKitOnce sync.Once
-	notchPanelClass objc.Class
-)
+var notchAppKitOnce sync.Once
 
 func ensureNotchAppKit() {
 	notchAppKitOnce.Do(func() {
@@ -190,41 +186,11 @@ func prepareNotchNativeWindow(title string) (uintptr, bool) {
 		return 0, false
 	}
 
-	// Subclass the panel once to override constrainFrameRect:toScreen: so macOS
-	// does not push the window down below the menu bar.
-	if notchPanelClass == 0 {
-		superCls := objc.Class(target.Send(objc.RegisterName("class")))
-		if superCls != 0 {
-			if existing := objc.GetClass("AlvaNotchPanelV1"); existing != 0 {
-				notchPanelClass = existing
-			} else if cls, err := objc.RegisterClass(
-				"AlvaNotchPanelV1",
-				superCls,
-				nil,
-				nil,
-				[]objc.MethodDef{{
-					Cmd: objc.RegisterName("constrainFrameRect:toScreen:"),
-					Fn: func(_ objc.ID, _ objc.SEL, frame notchNSRect, _ objc.ID) notchNSRect {
-						return frame
-					},
-				}},
-			); err == nil {
-				notchPanelClass = cls
-			}
-		}
-	}
-	if notchPanelClass != 0 {
-		// object_setClass is available in libobjc.
-		if libobjc, err := purego.Dlopen("/usr/lib/libobjc.A.dylib", purego.RTLD_NOW); err == nil {
-			var setClass func(objc.ID, objc.Class) objc.Class
-			purego.RegisterLibFunc(&setClass, libobjc, "object_setClass")
-			setClass(target, notchPanelClass)
-		}
-	}
-
+	// Configure the borderless MyGo NSPanel in place without mutating its
+	// Objective-C isa or styleMask (mutating isa/styleMask on a live KVO-
+	// observed NSWindow crashes macOS 15+ NSTitlebarView observer teardown).
 	target.Send(objc.RegisterName("setHasShadow:"), false)
 	target.Send(objc.RegisterName("setHidesOnDeactivate:"), false)
-	target.Send(objc.RegisterName("setStyleMask:"), uintptr(notchNonActivatingStyle))
 	target.Send(objc.RegisterName("setLevel:"), uintptr(notchWindowLevel))
 	target.Send(objc.RegisterName("setCollectionBehavior:"), uintptr(notchCollectionBehavior))
 	target.Send(objc.RegisterName("setIgnoresMouseEvents:"), true)
