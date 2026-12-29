@@ -288,13 +288,18 @@ func (p *NativePage) buildWorkspaceBoardCard(c *ui.Context, sess hub.Session, co
 	rhythmSteps := p.boardCardRhythmSteps(sess, att, colID)
 
 	card := ui.Column(c.Key("board-card-shell:"+sess.ID)).FillWidth().MinWidth(0).
-		Padding(9, 10, 8, 10).Gap(6).Radius(8).Background(t.Surface)
-	borderColor := t.Border.Alpha(0.85)
+		Padding(10, 12, 9, 12).Gap(6).Radius(12).Background(t.Surface)
+	if t.Dark {
+		card.Shadow(0, 4, 14, -4, ui.RGBA(0, 0, 0, .35))
+	} else {
+		card.Shadow(0, 2, 10, -3, ui.RGBA(15, 23, 42, .07))
+	}
+	borderColor := t.Border.Alpha(0.7)
 	if card.Hovered() || card.FocusWithin() {
 		borderColor = t.Accent.Alpha(0.55)
 	}
 	card.DrawOver(func(painter *ui.Painter, r ui.Rect) {
-		painter.Stroke(r, borderColor, 8, 1)
+		painter.Stroke(r, borderColor, 12, 1)
 	}).Children(func() {
 		// Primary clickable area opens the session directly (kept separate from arrow buttons).
 		bodyBtn := ui.ButtonBase(c.Key("board-card:" + sess.ID)).Label("Open board task " + title).

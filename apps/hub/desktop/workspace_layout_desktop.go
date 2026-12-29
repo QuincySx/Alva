@@ -30,16 +30,28 @@ func workspaceShell(c *ui.Context) ui.Element {
 }
 
 func workspaceMainSurface(c *ui.Context, key, label string) ui.Element {
-	stroke := c.Theme().Border.Alpha(.6)
-	return ui.Column(c.Key(key)).Label(label).Grow(1).MinWidth(0).FillHeight().Gap(0).
-		Background(c.Theme().Surface).Radius(workspacePaneRadius).
-		DrawOver(func(pt *ui.Painter, r ui.Rect) {
-			pt.Stroke(r, stroke, workspacePaneRadius, 1)
-		})
+	t := c.Theme()
+	stroke := ui.RGBA(15, 23, 42, .06)
+	if t.Dark {
+		stroke = ui.RGBA(255, 255, 255, .07)
+	}
+	surface := ui.Column(c.Key(key)).Label(label).Grow(1).MinWidth(0).FillHeight().Gap(0).
+		Background(t.Surface).Radius(workspacePaneRadius)
+	if t.Dark {
+		surface.Shadow(0, 10, 28, -8, ui.RGBA(0, 0, 0, .42))
+	} else {
+		surface.Shadow(0, 6, 24, -8, ui.RGBA(15, 23, 42, .09))
+	}
+	return surface.DrawOver(func(pt *ui.Painter, r ui.Rect) {
+		pt.Stroke(r, stroke, workspacePaneRadius, 1)
+	})
 }
 
 func workspaceNavigationSurface(c *ui.Context, key, label string) ui.Element {
-	stroke := c.Theme().Border.Alpha(.55)
+	stroke := ui.RGBA(15, 23, 42, .05)
+	if c.Theme().Dark {
+		stroke = ui.RGBA(255, 255, 255, .05)
+	}
 	return ui.Column(c.Key(key)).Label(label).Grow(1).MinWidth(0).FillHeight().Gap(0).
 		Background(theme.UI(theme.Of(c).Sidebar)).Radius(workspacePaneRadius).
 		DrawOver(func(pt *ui.Painter, r ui.Rect) {

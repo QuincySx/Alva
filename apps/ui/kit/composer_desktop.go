@@ -13,8 +13,7 @@ import (
 func StyleComposer(c *ui.Context, box, input ui.Element, dropOver bool) {
 	p := theme.Of(c)
 	t := c.Theme()
-	shadow := p.Composer
-	border, width := t.Border.Mix(t.Surface, .28), float32(1)
+	border, width := theme.UI(p.ComposerBorder), float32(1)
 	switch {
 	case dropOver || input.FocusVisible() && c.Preferences().HighContrast:
 		border, width = t.Accent, theme.BorderFocus
@@ -23,13 +22,17 @@ func StyleComposer(c *ui.Context, box, input ui.Element, dropOver bool) {
 	case c.Preferences().HighContrast:
 		border = border.Mix(t.Text, .56)
 	case input.Focused():
-		border = t.Border.Mix(t.TextMuted, .18)
+		border = t.Border.Mix(t.TextMuted, .22)
 	}
-	box.Radius(theme.RadiusCard).Background(theme.UI(p.ComposerSurface)).
-		Shadow(shadow.X, shadow.Y, shadow.Blur, shadow.Spread, theme.UI(shadow.Color)).
-		DrawOver(func(pt *ui.Painter, r ui.Rect) {
-			pt.Stroke(r, border, theme.RadiusCard, width)
-		})
+	box.Radius(theme.RadiusCard).Background(theme.UI(p.ComposerSurface))
+	if t.Dark {
+		box.Shadow(0, 8, 24, -6, ui.RGBA(0, 0, 0, .38))
+	} else {
+		box.Shadow(0, 4, 18, -4, ui.RGBA(15, 23, 42, .08))
+	}
+	box.DrawOver(func(pt *ui.Painter, r ui.Rect) {
+		pt.Stroke(r, border, theme.RadiusCard, width)
+	})
 }
 
 // ComposerControl gives icon-only and text actions one calm hover response.

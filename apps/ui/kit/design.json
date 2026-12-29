@@ -4,86 +4,86 @@
     {
       "name": "color.canvas",
       "type": "color",
-      "value": "#F3F4F6",
-      "dark": "#0E0F12"
+      "value": "#F0F2F4",
+      "dark": "#111315"
     },
     {
       "name": "color.surface",
       "type": "color",
       "value": "#FFFFFF",
-      "dark": "#16171B"
+      "dark": "#1B1E22"
     },
     {
       "name": "color.subtle",
       "type": "color",
-      "value": "#F1F2F4",
-      "dark": "#1E2026"
+      "value": "#EFF1F4",
+      "dark": "#24282E"
     },
     {
       "name": "color.hover",
       "type": "color",
-      "value": "#E6E8EC",
-      "dark": "#272A32"
+      "value": "#E6E9EE",
+      "dark": "#2C3139"
     },
     {
       "name": "color.sidebar",
       "type": "color",
-      "value": "#F8F8FA",
-      "dark": "#121317"
+      "value": "#F6F7F9",
+      "dark": "#16191D"
     },
     {
       "name": "color.composerSurface",
       "type": "color",
       "value": "#FFFFFF",
-      "dark": "#1B1D23"
+      "dark": "#1E2228"
     },
     {
       "name": "color.composerBorder",
       "type": "color",
-      "value": "#D4D7DF",
-      "dark": "#2E313B"
+      "value": "#DFE3EA",
+      "dark": "#2E343E"
     },
     {
       "name": "color.text",
       "type": "color",
-      "value": "#18181B",
-      "dark": "#F1F2F4"
+      "value": "#14161A",
+      "dark": "#F2F4F7"
     },
     {
       "name": "color.secondary",
       "type": "color",
-      "value": "#636874",
-      "dark": "#9EA3B0"
+      "value": "#606774",
+      "dark": "#9BA3B0"
     },
     {
       "name": "color.border",
       "type": "color",
-      "value": "#E4E6EB",
-      "dark": "#272A33"
+      "value": "#E5E8EE",
+      "dark": "#292E36"
     },
     {
       "name": "color.accent",
       "type": "color",
-      "value": "#2457D6",
-      "dark": "#7EB6FF"
+      "value": "#006CE0",
+      "dark": "#4DA3FF"
     },
     {
       "name": "color.onAccent",
       "type": "color",
       "value": "#FFFFFF",
-      "dark": "#0D1424"
+      "dark": "#09182D"
     },
     {
       "name": "color.accentSoft",
       "type": "color",
-      "value": "#ECF0F6",
-      "dark": "#242834"
+      "value": "#E8F1FF",
+      "dark": "#1A2B42"
     },
     {
       "name": "color.brand",
       "type": "color",
-      "value": "#18181B",
-      "dark": "#2F63E0"
+      "value": "#006CE0",
+      "dark": "#0A7AFF"
     },
     {
       "name": "color.onBrand",
@@ -93,50 +93,50 @@
     {
       "name": "color.unread",
       "type": "color",
-      "value": "#2563EB",
-      "dark": "#60A5FA"
+      "value": "#007AFF",
+      "dark": "#4DA3FF"
     },
     {
       "name": "color.controlBorder",
       "type": "color",
-      "value": "#8A909E",
-      "dark": "#6B7180"
+      "value": "#8E95A4",
+      "dark": "#6B7280"
     },
     {
       "name": "color.success",
       "type": "color",
-      "value": "#166534",
-      "dark": "#86EFAC"
+      "value": "#15803D",
+      "dark": "#4ADE80"
     },
     {
       "name": "color.successBg",
       "type": "color",
-      "value": "#ECFDF3",
-      "dark": "#162B20"
+      "value": "#EAFBF0",
+      "dark": "#152E22"
     },
     {
       "name": "color.warning",
       "type": "color",
-      "value": "#92400E",
-      "dark": "#FCD34D"
+      "value": "#B45309",
+      "dark": "#FBBF24"
     },
     {
       "name": "color.warningBg",
       "type": "color",
-      "value": "#FEF9EC",
-      "dark": "#2E2514"
+      "value": "#FFF7E6",
+      "dark": "#312614"
     },
     {
       "name": "color.danger",
       "type": "color",
-      "value": "#B91C1C",
-      "dark": "#FCA5A5"
+      "value": "#DC2626",
+      "dark": "#F87171"
     },
     {
       "name": "color.dangerBg",
       "type": "color",
-      "value": "#FEF2F2",
-      "dark": "#331B1F"
+      "value": "#FEEFEF",
+      "dark": "#351C20"
     },
     {
       "name": "color.scrim",

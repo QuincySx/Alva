@@ -24,6 +24,44 @@ func navigationSecondary(c *ui.Context) ui.Color {
 	return t.TextMuted.Mix(t.Text, .125)
 }
 
+// softNativeTileColor concentrates semantic category color inside compact
+// 20x20 rounded-square icon badges (white linear glyph, flat, zero shadow)
+// for top-level navigation landmarks and Settings categories.
+func softNativeTileColor(key string, selected bool) (ui.Color, bool) {
+	switch key {
+	case "workspace-bot", "team-bot-home", "settings-models":
+		return ui.RGB(0x00, 0x7A, 0xFF), true // Soft Native Blue
+	case "workspace-automations", "watch-automations-home", "settings-plugins":
+		return ui.RGB(0xF5, 0x9E, 0x0B), true // Warm Amber
+	case "assistant-memory", "settings-rules":
+		return ui.RGB(0x8B, 0x5C, 0xF6), true // Soft Violet
+	case "watch-caffeinate":
+		if selected {
+			return ui.RGB(0x10, 0xB9, 0x81), true // Active Emerald
+		}
+		return ui.RGB(0x64, 0x74, 0x8B), true // Calm Slate
+	case "watch-remote", "settings-remote":
+		return ui.RGB(0x0E, 0xA5, 0xE9), true // Sky Blue
+	case "settings-general":
+		return ui.RGB(0x64, 0x74, 0x8B), true // Cool Slate
+	case "settings-security":
+		return ui.RGB(0x10, 0xB9, 0x81), true // Emerald
+	case "settings-data":
+		return ui.RGB(0x0D, 0x94, 0x88), true // Teal
+	case "settings-gateway":
+		return ui.RGB(0x06, 0xB6, 0xD4), true // Cyan
+	case "settings-developer":
+		return ui.RGB(0x63, 0x66, 0xF1), true // Indigo
+	}
+	if len(key) > 9 && key[:9] == "team-grp-" {
+		return ui.RGB(0x0D, 0x94, 0x88), true
+	}
+	if len(key) > 9 && key[:9] == "team-bot-" {
+		return ui.RGB(0x63, 0x66, 0xF1), true
+	}
+	return ui.Color{}, false
+}
+
 func workspaceAction(c *ui.Context, key, label, icon string, selected bool) ui.Element {
 	t := c.Theme()
 	button := ui.ButtonBase(c.Key(key)).Label(label).FillWidth().MinWidth(0).
@@ -43,9 +81,16 @@ func workspaceAction(c *ui.Context, key, label, icon string, selected bool) ui.E
 		} else if icon == "folder" || icon == "calendar" || icon == "users-round" || icon == "bot" {
 			iconColor = navigationSecondary(c)
 		}
-		ui.Icon(c, workspaceIcon(icon)).Size(workspaceIconSize, workspaceIconSize).TextColor(iconColor).Shrink(0)
+		if tileBg, ok := softNativeTileColor(key, selected); ok {
+			ui.Box(c.Key("tile")).Size(20, 20).Radius(6).Shrink(0).Background(tileBg).
+				AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+				ui.Icon(c, workspaceIcon(icon)).Size(12, 12).TextColor(ui.RGB(0xFF, 0xFF, 0xFF))
+			})
+		} else {
+			ui.Icon(c, workspaceIcon(icon)).Size(workspaceIconSize, workspaceIconSize).TextColor(iconColor).Shrink(0)
+		}
 		title := ui.Text(c, label).TextColor(labelColor).FontSize(workspaceFontBody).LineHeight(1.5).Grow(1).MinWidth(0).SingleLine()
-		if icon == "bot" || icon == "calendar" {
+		if selected || icon == "bot" || icon == "calendar" {
 			title.FontSize(workspaceFontBody).FontWeight(500)
 		}
 	})
@@ -78,10 +123,7 @@ func workspaceIconActionWithColor(c *ui.Context, key, label, icon string, restin
 func workspaceNavigationRowSurface(c *ui.Context, key string, selected, disabled bool) ui.Element {
 	row := ui.Row(c.Key(key)).FillWidth().MinWidth(0).Height(workspaceNavigationRowHeight).Gap(0).Radius(8)
 	if selected {
-		edge := c.Theme().Border.Alpha(.75)
-		row.Background(workspacePalette(c).selection).DrawOver(func(pt *ui.Painter, r ui.Rect) {
-			pt.Stroke(r, edge, 8, 1)
-		})
+		row.Background(workspacePalette(c).selection)
 	} else if !disabled && row.Hovered() {
 		row.Background(workspacePalette(c).hover)
 	}

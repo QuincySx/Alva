@@ -290,8 +290,8 @@ func TestPrimaryButtonAccentAndFocusSeparation(t *testing.T) {
 				return kittest.PixelAt(tester, 240, r.X+6, r.Y+r.H/2)
 			}
 			idle, hover, press := sample(force.None), sample(force.Hover), sample(force.Pressed)
-			if !kittest.Within(idle, col(p.Text), 9) || kittest.Near(idle, hover) || kittest.Near(hover, press) || kittest.Near(idle, press) {
-				t.Fatal("primary action lost its obsidian ink or interaction feedback", idle, hover, press)
+			if !kittest.Within(idle, col(p.Accent), 9) || kittest.Near(idle, hover) || kittest.Near(hover, press) || kittest.Near(idle, press) {
+				t.Fatal("primary action lost its soft-native accent or interaction feedback", idle, hover, press)
 			}
 			sample(force.Focus)
 			ring := kittest.PixelAt(tester, 240, r.X+r.W/2, r.Y-1)
@@ -306,9 +306,9 @@ func TestPrimaryButtonAccentAndFocusSeparation(t *testing.T) {
 func TestButtonForcedStatesPaintTheDesignRoles(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		for state, role := range map[force.State]func(theme.Palette) ui.Color{
-			force.None:    func(p theme.Palette) ui.Color { return col(p.Surface) },
-			force.Hover:   func(p theme.Palette) ui.Color { return col(p.Subtle) },
-			force.Pressed: func(p theme.Palette) ui.Color { return col(p.Hover) },
+			force.None:    func(p theme.Palette) ui.Color { return col(p.Subtle) },
+			force.Hover:   func(p theme.Palette) ui.Color { return col(p.Hover) },
+			force.Pressed: func(p theme.Palette) ui.Color { return col(p.Hover).Mix(col(p.Text), .06) },
 		} {
 			tester := ui.NewTester(kittest.Centered(func(c *ui.Context) {
 				force.With(state, func() { Button(c, "按钮", ButtonProps{Key: "b"}).Label("Forced") })
@@ -350,9 +350,8 @@ func TestButtonCompactPaintKeepsTheFullClickTarget(t *testing.T) {
 		pl := theme.For(dark)
 		x, y := r.X+r.W/2, r.Y+r.H/2
 		if !kittest.Near(kittest.PixelAt(tester, 240, x, r.Y+1), col(pl.Surface)) ||
-			!kittest.Near(kittest.PixelAt(tester, 240, x, r.Y+2), col(pl.Border)) ||
-			!kittest.Near(kittest.PixelAt(tester, 240, r.X, y), col(pl.Border)) {
-			t.Fatal("secondary action should paint a 28px surface with a 1px hairline border")
+			!kittest.Near(kittest.PixelAt(tester, 240, x, r.Y+4), col(pl.Subtle)) {
+			t.Fatal("secondary action should paint a 28px flat subtle surface")
 		}
 		tester.SetPreferences(ui.Preferences{HighContrast: true})
 		if got := kittest.PixelAt(tester, 240, r.X, y); !kittest.Near(got, col(pl.ControlBorder)) {

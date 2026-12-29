@@ -99,6 +99,9 @@ func Segmented(c *ui.Context, selected *int, labels []string, p SegmentedProps) 
 				FocusRing(false).Disabled(isOff(p.Disabled, i))
 			fill, text := segmentLook(pl, isSelected, isOff(p.Disabled, i), fs.Hovered(seg.Hovered()))
 			seg.Background(fill).TextColor(text)
+			if isSelected && !isOff(p.Disabled, i) && !c.Theme().Dark {
+				seg.Shadow(0, 1, 3, 0, ui.RGBA(15, 23, 42, .08))
+			}
 			focused := !isOff(p.Disabled, i) && fs.Focused(seg.FocusVisible())
 			seg.DrawOver(func(pt *ui.Painter, r ui.Rect) {
 				if focused {

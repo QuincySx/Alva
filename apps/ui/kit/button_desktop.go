@@ -63,15 +63,14 @@ func buttonColors(p theme.Palette, kind ButtonKind, hovered, pressed, busy, disa
 	}
 	switch kind {
 	case Primary:
-		// Crisp Rex-style obsidian/ink primary action: high-contrast neutral ink
-		// on light surfaces and crisp light ink on dark surfaces.
-		fill := text
+		// Soft Native vibrant accent primary CTA ("用一支强调色贯穿主按钮、选中项和焦点环").
+		fill := col(p.Accent)
 		if pressed {
-			fill = fill.Mix(surface, .22)
+			fill = fill.Mix(text, .20)
 		} else if hovered {
-			fill = fill.Mix(surface, .12)
+			fill = fill.Mix(text, .10)
 		}
-		return buttonLook{fill: fill, text: surface}
+		return buttonLook{fill: fill, text: col(p.OnAccent)}
 	case Ghost:
 		if pressed {
 			return buttonLook{fill: col(p.Hover), text: text}
@@ -89,12 +88,12 @@ func buttonColors(p theme.Palette, kind ButtonKind, hovered, pressed, busy, disa
 		}
 		return buttonLook{text: col(p.Danger)}
 	default:
-		// Crisp tactile Secondary surface with a 1px Rex hairline border.
-		fill, edge := surface, border
+		// Soft Native flat in-card control: calm subtle fill + whisper hairline, zero shadow.
+		fill, edge := col(p.Subtle), border.Alpha(.75)
 		if pressed {
-			fill, edge = col(p.Hover), border.Mix(ctrlBorder, .55)
+			fill, edge = col(p.Hover).Mix(text, .06), border.Mix(ctrlBorder, .35)
 		} else if hovered {
-			fill, edge = col(p.Subtle), border.Mix(ctrlBorder, .35)
+			fill, edge = col(p.Hover), border.Mix(ctrlBorder, .20)
 		}
 		return buttonLook{fill: fill, text: text, border: edge}
 	}
@@ -151,8 +150,13 @@ func Button(c *ui.Context, label string, p ButtonProps) ui.Element {
 	}
 	b.Disabled(!p.Busy && p.Disabled)
 	disabled := b.IsDisabled()
-	look := buttonColors(pl, p.Kind, fs.Hovered(b.Hovered()), fs.Pressed(b.Pressed()), p.Busy, disabled)
+	realPressed := b.Pressed()
+	look := buttonColors(pl, p.Kind, fs.Hovered(b.Hovered()), fs.Pressed(realPressed), p.Busy, disabled)
 	styleButton(b, p.Kind, look, !disabled && fs.Focused(b.FocusVisible()), c.Preferences().HighContrast, pl)
+	// Soft Native tactile press feedback (0.98) on standalone buttons when motion is enabled.
+	if realPressed && !disabled && !p.Busy && !theme.ReducedMotion(c) {
+		b.Scale(0.98, 0.98)
+	}
 	if tip := p.Tooltip; tip != "" || p.IconOnly {
 		if tip == "" {
 			tip = label

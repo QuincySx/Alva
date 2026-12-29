@@ -494,7 +494,11 @@ func (p *NativePage) buildWorkspaceModeBar(c *ui.Context) {
 				AlignItems(ui.Center).Justify(ui.Center).Selected(selected).
 				OnClick(func() { p.switchWorkspaceMode(mode.ID) })
 			if selected {
-				btn.Background(t.Surface).DrawOver(func(painter *ui.Painter, r ui.Rect) {
+				btn.Background(t.Surface)
+				if !t.Dark {
+					btn.Shadow(0, 1, 3, 0, ui.RGBA(15, 23, 42, .09))
+				}
+				btn.DrawOver(func(painter *ui.Painter, r ui.Rect) {
 					painter.Stroke(r, activeStroke, 6, 1)
 				})
 			} else if btn.Hovered() || btn.FocusVisible() {
@@ -504,7 +508,7 @@ func (p *NativePage) buildWorkspaceModeBar(c *ui.Context) {
 				fg := navigationSecondary(c)
 				weight := 400
 				if selected {
-					fg = t.Text
+					fg = t.Accent
 					weight = 600
 				} else if btn.Hovered() || btn.FocusVisible() {
 					fg = t.Text

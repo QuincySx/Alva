@@ -57,6 +57,7 @@ func ListRow(c *ui.Context, title string, p ListRowProps) ui.Element {
 		}
 	case p.Selected:
 		b.Background(col(pl.AccentSoft))
+		text = col(pl.Accent)
 	case interactive && fs.Pressed(b.Pressed()):
 		b.Background(col(pl.Hover))
 	case interactive && fs.Hovered(b.Hovered()):
@@ -64,12 +65,10 @@ func ListRow(c *ui.Context, title string, p ListRowProps) ui.Element {
 	}
 	b.TextColor(text)
 	focused := interactive && !p.Disabled && fs.Focused(b.FocusVisible())
-	accent, selBorder := col(pl.Accent), col(pl.Border).Alpha(.75)
+	accent := col(pl.Accent)
 	b.DrawOver(func(pt *ui.Painter, r ui.Rect) {
 		if focused {
 			inlineFocus(pt, r, theme.RadiusCtrl, accent)
-		} else if p.Selected && !p.Disabled {
-			pt.Stroke(r, selBorder, theme.RadiusCtrl, 1)
 		}
 	})
 	if p.OnClick != nil {

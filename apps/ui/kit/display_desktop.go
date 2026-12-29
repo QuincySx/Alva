@@ -288,7 +288,14 @@ func Divider(c *ui.Context, vertical bool) ui.Element {
 // Card is the content container: surface, 1px border, card radius, space.4 padding and gap.
 func Card(c *ui.Context, key string, content func()) ui.Element {
 	pl := pal(c)
-	return ui.Column(keyed(c, key)).FillWidth().Padding(theme.Space4).Gap(theme.Space4).Radius(theme.RadiusCard).Background(col(pl.Surface)).Border(1, col(pl.Border)).Children(content)
+	card := ui.Column(keyed(c, key)).FillWidth().Padding(theme.Space4).Gap(theme.Space4).Radius(theme.RadiusCard).
+		Background(col(pl.Surface)).Border(1, col(pl.Border).Alpha(.75))
+	if c.Theme().Dark {
+		card.Shadow(0, 6, 20, -6, ui.RGBA(0, 0, 0, .35))
+	} else {
+		card.Shadow(0, 4, 16, -4, ui.RGBA(15, 23, 42, .07))
+	}
+	return card.Children(content)
 }
 
 // StepState is the design State axis of Step; Current is the zero value.
