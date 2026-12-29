@@ -207,6 +207,16 @@ func TestTopQuickLauncherSeparatesAgentGUIACPAndCLI(t *testing.T) {
 		}
 	}
 	saveSessionScreenshot(t, tester, "quick-launcher-gui-acp-cli.png")
+
+	// Expand the right-side quick launch options for Codex (no chat box, direct model list + TUI/GUI toggle).
+	if err := tester.Click("Configure Codex launch"); err != nil {
+		t.Fatalf("expand Codex launch options: %v", err)
+	}
+	tester.Frame()
+	if !tester.HasText("引擎默认") || !tester.HasText("直接启动 TUI 终端") {
+		t.Fatalf("expanded launch panel missing expected controls; texts=%v", tester.Texts())
+	}
+	saveSessionScreenshot(t, tester, "quick-launcher-with-models.png")
 }
 
 func TestComposerSparkleButtonRepairsVoiceDraftInPlaceAndSupportsUndo(t *testing.T) {

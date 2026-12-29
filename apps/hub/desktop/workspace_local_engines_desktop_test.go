@@ -559,6 +559,8 @@ func TestLocalEngineModelsAppearInPickerAndSupportEffort(t *testing.T) {
 	waitWorkspace(t, p, tester, func() bool { return !p.connections.local.busy && p.connections.local.confirm == "" })
 	tester.Frame()
 
+	connectionClick(t, tester, "Manage Codex models")
+	tester.Frame()
 	connectionClick(t, tester, "Add custom model for Codex")
 	tester.Frame()
 	connectionType(t, tester, "Codex models", "gpt-5.4, o3")

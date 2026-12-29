@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/QuincySx/Alva/apps/hub"
@@ -28,6 +29,7 @@ type localEnginesPane struct {
 	customVendor      string
 	installMenuVendor string
 	modelsRequested   map[string]bool
+	modelsExpanded    map[string]bool
 	modelDrafts       map[string]*string
 	modelGroupFilter  map[string]string
 	modelSearchQuery  map[string]*string
@@ -379,6 +381,26 @@ func (p *NativePage) buildLocalEngineRow(c *ui.Context, revision uint64, row pro
 					workspaceControlButton(c, "local-use-"+row.Vendor, "接入", "secondary", v.busy).Label("Use local " + row.Name + " account").
 						OnClick(func() { v.confirm, v.revision, v.problem = row.Vendor, revision, "" })
 				case row.State == product.LocalEngineEnabled || row.State == product.LocalEngineRestart || row.State == product.LocalEngineFailed:
+					if row.State == product.LocalEngineEnabled && row.Saved != nil {
+						expanded := v.modelsExpanded[row.Vendor]
+						lbl := "模型"
+						if len(row.Saved.Models) > 0 {
+							lbl = "模型 · " + strconv.Itoa(len(row.Saved.Models))
+						}
+						if expanded {
+							lbl = "收起"
+						}
+						workspaceControlButton(c, "local-models-toggle-"+row.Vendor, lbl, "ghost", v.busy).
+							Label("Manage " + row.Name + " models").
+							Tooltip("可选：管理已保存模型（启动时也可直接选）").
+							Expanded(expanded).
+							OnClick(func() {
+								if v.modelsExpanded == nil {
+									v.modelsExpanded = make(map[string]bool)
+								}
+								v.modelsExpanded[row.Vendor] = !expanded
+							})
+					}
 					workspaceControlButton(c, "local-disable-"+row.Vendor, "停用", "ghost", v.busy).Label("Disable local " + row.Name).
 						OnClick(func() { p.disableLocalEngine(row.Vendor, revision) })
 				case manual && !showManual:
@@ -401,6 +423,9 @@ func (p *NativePage) buildLocalEngineRow(c *ui.Context, revision uint64, row pro
 		})
 		if row.State == product.LocalEngineEnabled && row.Saved != nil {
 			p.refreshLocalEngineModels(row.Vendor, false)
+			if !v.modelsExpanded[row.Vendor] {
+				return
+			}
 			selectedSet := make(map[string]bool, len(row.Saved.Models))
 			for _, id := range row.Saved.Models {
 				selectedSet[id] = true

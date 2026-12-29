@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/apps/hub/product"
 	"github.com/QuincySx/Alva/apps/hub/workbench"
 	"github.com/QuincySx/Alva/apps/ui/kit"
 	"github.com/egoist/mygo/ui"
@@ -20,6 +21,9 @@ type terminalDeck struct {
 	recovery          recoveryState
 	core              workbench.Core
 	guiOpen, termOpen bool
+	launcherKey       string
+	launcherMode      map[string]string // vendor -> "gui" | "cli"
+	launcherModel     map[string]string // vendor -> modelID ("" = engine-default)
 	visible           []*terminalWorkspace
 	painted           []*terminalWorkspace
 	focused           *terminalWorkspace
@@ -191,6 +195,70 @@ func (p *NativePage) applyQuickTarget(target hub.Target) {
 	p.composer.target = target
 	p.markWorkspaceDraftEdited()
 }
+func (p *NativePage) quickGUIWithModel(base hub.Target, modelID string) {
+	if modelID == "" || modelID == "engine-default" || base.EngineID == "" || base.EngineID == "alva" {
+		p.quickGUI(base)
+		return
+	}
+	target := base
+	target.ModelID = modelID
+	// If this discovered model isn't registered on the saved local engine yet,
+	// save it seamlessly before creating the route so ValidateTarget admits it.
+	if local := p.api().LocalEngines(); local != nil && hub.IsLocalEngineTarget(base) {
+		snap := local.Snapshot()
+		for _, row := range snap.Rows {
+			if row.Vendor == base.EngineID && row.State == product.LocalEngineEnabled && row.Saved != nil {
+				if !slices.Contains(row.Saved.Models, modelID) {
+					next := append(slices.Clone(row.Saved.Models), modelID)
+					rev := snap.Revision
+					p.busy = true
+					go func() {
+						err := local.SaveModels(p.ctx, rev, base.EngineID, next)
+						p.dispatch(func() {
+							p.busy = false
+							if err != nil {
+								p.problem = err.Error()
+								return
+							}
+							p.quickGUI(target)
+						})
+					}()
+					return
+				}
+				break
+			}
+		}
+	}
+	p.quickGUI(target)
+}
+
+func (p *NativePage) launcherVendorCatalog(vendor string) (models []string, discovering bool) {
+	seen := map[string]bool{}
+	add := func(ids []string) {
+		for _, id := range ids {
+			if id != "" && id != "engine-default" && !seen[id] {
+				seen[id] = true
+				models = append(models, id)
+			}
+		}
+	}
+	if local := p.api().LocalEngines(); local != nil {
+		snap := local.Snapshot()
+		for _, row := range snap.Rows {
+			if row.Vendor == vendor {
+				discovering = row.DiscoveringModels
+				add(row.DiscoveredModels)
+				if row.Saved != nil {
+					add(row.Saved.Models)
+				}
+				break
+			}
+		}
+	}
+	add(hub.SuggestedLocalModels(vendor))
+	return models, discovering
+}
+
 func (p *NativePage) quickButton(c *ui.Context, terminal bool) {
 	d := &p.termDeck
 	open, other := &d.guiOpen, &d.termOpen
@@ -199,12 +267,34 @@ func (p *NativePage) quickButton(c *ui.Context, terminal bool) {
 	}
 	anchor := workspaceIconAction(c, "quick-open", "Quick open tab", "plus").Tooltip("新建对话或打开终端").
 		Expanded(*open).Shrink(0).Disabled(p.busy || p.workspaces.loading).
-		OnClick(func() { *other = false; *open = !*open })
+		OnClick(func() {
+			*other = false
+			*open = !*open
+			if !*open {
+				d.launcherKey = ""
+			}
+		})
 	if !*open {
 		return
 	}
+	routes := p.quickRoutes()
+	var selectedRoute *quickRoute
+	if d.launcherKey != "" {
+		for i := range routes {
+			if routes[i].key == d.launcherKey {
+				selectedRoute = &routes[i]
+				break
+			}
+		}
+		if selectedRoute == nil {
+			d.launcherKey = ""
+		}
+	}
 	width, height := c.Size()
-	const panelWidth = 248
+	panelWidth := float32(248)
+	if selectedRoute != nil {
+		panelWidth = 516
+	}
 	available := max(0, height-anchor.Bounds().Y-anchor.Bounds().H-14)
 	kit.Popover(c.Key("launch-menu"), anchor, open, kit.PopoverProps{Label: "Quick launcher", Width: panelWidth, Configure: func(panel ui.Element) {
 		if anchor.Bounds().X+panelWidth+6 > width {
@@ -218,6 +308,7 @@ func (p *NativePage) quickButton(c *ui.Context, terminal bool) {
 			item := workspaceAction(c, key, title, icon, false).Role(ui.RoleMenuItem).FocusRing(false).
 				Height(30).Shrink(0).OnClick(func() {
 				*open = false
+				d.launcherKey = ""
 				if !p.busy && !p.workspaces.loading {
 					run()
 				}
@@ -233,56 +324,224 @@ func (p *NativePage) quickButton(c *ui.Context, terminal bool) {
 		section := func(title string) {
 			ui.Text(c, title).FontSize(workspaceFontCaption).FontWeight(500).TextColor(c.Theme().TextMuted).Padding(10, 8, 3, 8).Shrink(0)
 		}
-		ui.Scroll(c).Label("Quick launcher actions").Column().FillWidth().FocusGroup(ui.Vertical).
-			MaxHeight(max(0, available-16)).Children(func() {
-			routes := p.quickRoutes()
-			var guiRoutes, acpRoutes, cliRoutes []quickRoute
-			for _, v := range routes {
-				if v.target.EngineID != "" {
-					if isACPEngineID(v.target.EngineID) {
-						acpRoutes = append(acpRoutes, v)
-					} else {
-						guiRoutes = append(guiRoutes, v)
+		routeVendor := func(r quickRoute) string {
+			if r.target.EngineID != "" {
+				return r.target.EngineID
+			}
+			return r.cli.Vendor
+		}
+		routeRow := func(prefix string, route quickRoute, title, iconName, tip string, defaultMode string, run func()) {
+			vendor := routeVendor(route)
+			active := selectedRoute != nil && selectedRoute.key == route.key
+			ui.Row(c.Key(prefix+"-row-"+route.key)).FillWidth().AlignItems(ui.Center).Gap(2).Shrink(0).Children(func() {
+				btn := workspaceAction(c, prefix+"-"+route.key, title, iconName, active).Role(ui.RoleMenuItem).FocusRing(false).
+					Height(30).Grow(1).MinWidth(0).Tooltip(tip).OnClick(func() {
+					*open = false
+					d.launcherKey = ""
+					if !p.busy && !p.workspaces.loading {
+						run()
+					}
+				})
+				if btn.FocusVisible() {
+					btn.Background(workspacePalette(c).selection)
+				}
+				if vendor != "" && vendor != "alva" {
+					chevron := workspaceIconAction(c, prefix+"-cfg-"+route.key, "Configure "+route.title+" launch", "chevron-right").
+						Size(26, 26).Shrink(0).Tooltip("选择模型与 GUI / TUI 模式").OnClick(func() {
+						if d.launcherKey == route.key {
+							d.launcherKey = ""
+							return
+						}
+						d.launcherKey = route.key
+						if d.launcherMode == nil {
+							d.launcherMode = map[string]string{}
+						}
+						if d.launcherMode[vendor] == "" {
+							d.launcherMode[vendor] = defaultMode
+						}
+						p.refreshLocalEngineModels(vendor, false)
+					})
+					if active {
+						chevron.TextColor(c.Theme().Accent)
 					}
 				}
-				if localTerminalSupported && v.terminal {
-					cliRoutes = append(cliRoutes, v)
+			})
+		}
+
+		ui.Row(c.Key("launch-split")).FillWidth().AlignItems(ui.Start).MaxHeight(max(0, available-12)).Gap(0).Children(func() {
+			ui.Scroll(c).Label("Quick launcher actions").Column().Width(236).Shrink(0).FocusGroup(ui.Vertical).
+				MaxHeight(max(0, available-16)).Children(func() {
+				var guiRoutes, acpRoutes, cliRoutes []quickRoute
+				for _, v := range routes {
+					if v.target.EngineID != "" {
+						if isACPEngineID(v.target.EngineID) {
+							acpRoutes = append(acpRoutes, v)
+						} else {
+							guiRoutes = append(guiRoutes, v)
+						}
+					}
+					if localTerminalSupported && v.terminal {
+						cliRoutes = append(cliRoutes, v)
+					}
 				}
-			}
 
-			section("Agent GUI")
-			action("new-chat", "新建 Alva 对话", "message-square", func() { p.quickGUI(hub.Target{}) }).AutoFocus()
-			for _, v := range guiRoutes {
-				route := v
-				action("chat-"+route.key, route.title+" 对话", "message-square", func() { p.quickGUI(route.target) }).
-					Tooltip("GUI 通道 · " + route.target.ProviderID + " · " + route.target.ModelID)
-			}
-
-			if len(acpRoutes) > 0 {
-				section("Agent ACP")
-				for _, v := range acpRoutes {
+				section("Agent GUI")
+				action("new-chat", "新建 Alva 对话", "message-square", func() { p.quickGUI(hub.Target{}) }).AutoFocus()
+				for _, v := range guiRoutes {
 					route := v
-					action("acp-"+route.key, route.title+" 对话", "plug", func() { p.quickGUI(route.target) }).
-						Tooltip("ACP 协议通道（结构化 GUI）· " + route.target.ModelID)
+					vendor := routeVendor(route)
+					routeRow("chat", route, route.title+" 对话", "message-square", "GUI 通道 · 点击直接启动", "gui", func() {
+						p.quickGUIWithModel(route.target, d.launcherModel[vendor])
+					})
 				}
-			}
 
-			if localTerminalSupported {
-				section("Agent CLI（终端）")
-				action("shell", "新建本机终端", "terminal", func() { p.launchTerminal(workbench.CLILaunch{}) })
-				for _, v := range cliRoutes {
-					route := v
-					action("cli-"+route.key, route.title+" 终端", "terminal", func() { p.launchTerminal(route.cli) }).
-						Tooltip("CLI 终端 TUI 通道")
+				if len(acpRoutes) > 0 {
+					section("Agent ACP")
+					for _, v := range acpRoutes {
+						route := v
+						vendor := routeVendor(route)
+						routeRow("acp", route, route.title+" 对话", "plug", "ACP 协议通道（结构化 GUI）· 点击直接启动", "gui", func() {
+							p.quickGUIWithModel(route.target, d.launcherModel[vendor])
+						})
+					}
 				}
-			}
 
-			section("已有终端")
-			action("existing-local", localTerminalListLabel, "plug", func() { p.openTerminalConnection(false) })
-			action("existing-ssh", remoteTerminalListLabel, "globe", func() { p.openTerminalConnection(true) })
-			if p.api().Connections() != nil {
-				ui.Box(c).FillWidth().Height(1).Shrink(0).Margin(5, 0).Background(c.Theme().Border)
-				action("cli-settings", "管理模型与连接…", "settings", p.openConnections)
+				if localTerminalSupported {
+					section("Agent CLI（终端）")
+					action("shell", "新建本机终端", "terminal", func() { p.launchTerminal(workbench.CLILaunch{}) })
+					for _, v := range cliRoutes {
+						route := v
+						vendor := routeVendor(route)
+						routeRow("cli", route, route.title+" 终端", "terminal", "CLI 终端 TUI 通道 · 点击直接启动", "cli", func() {
+							cliCfg := route.cli
+							cliCfg.Model = d.launcherModel[vendor]
+							p.launchTerminal(cliCfg)
+						})
+					}
+				}
+
+				section("已有终端")
+				action("existing-local", localTerminalListLabel, "plug", func() { p.openTerminalConnection(false) })
+				action("existing-ssh", remoteTerminalListLabel, "globe", func() { p.openTerminalConnection(true) })
+				if p.api().Connections() != nil {
+					ui.Box(c).FillWidth().Height(1).Shrink(0).Margin(5, 0).Background(c.Theme().Border)
+					action("cli-settings", "管理模型与连接…", "settings", p.openConnections)
+				}
+			})
+
+			if selectedRoute != nil {
+				route := *selectedRoute
+				vendor := routeVendor(route)
+				canGUI := route.target.EngineID != ""
+				canCLI := localTerminalSupported && route.terminal
+				mode := d.launcherMode[vendor]
+				if mode == "" || (mode == "gui" && !canGUI) || (mode == "cli" && !canCLI) {
+					if canGUI {
+						mode = "gui"
+					} else {
+						mode = "cli"
+					}
+				}
+				models, discovering := p.launcherVendorCatalog(vendor)
+				chosenModel := d.launcherModel[vendor]
+
+				ui.Box(c).Width(1).FillHeight().Shrink(0).Margin(4, 6).Background(c.Theme().Border)
+				ui.Column(c.Key("launch-detail-"+vendor)).Label("Quick launch options").Grow(1).MinWidth(0).Gap(8).Padding(6, 6).MaxHeight(max(0, available-16)).Children(func() {
+					ui.Row(c.Key("ld-head")).FillWidth().AlignItems(ui.Center).Gap(6).Children(func() {
+						kit.Text(c, route.title, kit.TextProps{Strong: true, SingleLine: true}).Grow(1).MinWidth(0)
+						if discovering {
+							p.workspaceLoadingIcon(c.Key("ld-loading"), 13, c.Theme().TextMuted)
+						} else if p.api().LocalEngines() != nil {
+							workspaceIconAction(c, "ld-refresh-"+vendor, "Refresh launch models", "refresh-cw").
+								Size(24, 24).Tooltip("刷新模型列表").OnClick(func() {
+								p.refreshLocalEngineModels(vendor, true)
+							})
+						}
+					})
+
+					// Mode selector: GUI vs TUI (or channel badge when only one mode applies).
+					if canGUI && canCLI {
+						ui.Row(c.Key("ld-modes")).FillWidth().Gap(6).Children(func() {
+							modeBtn := func(id, lbl, ic string) {
+								active := mode == id
+								b := workspaceAction(c, "ld-mode-"+id, lbl, ic, active).Height(28).Grow(1).OnClick(func() {
+									if d.launcherMode == nil {
+										d.launcherMode = map[string]string{}
+									}
+									d.launcherMode[vendor] = id
+								})
+								if active {
+									b.Background(workspacePalette(c).selection)
+								}
+							}
+							modeBtn("gui", "GUI 对话", "message-square")
+							modeBtn("cli", "TUI 终端", "terminal")
+						})
+					} else if isACPEngineID(vendor) {
+						kit.Badge(c, "ACP 协议（结构化 GUI）", kit.BadgeProps{Tone: kit.BadgeInfo, Key: "ld-acp-badge"})
+					} else if canCLI {
+						kit.Badge(c, "CLI 终端（TUI）", kit.BadgeProps{Tone: kit.BadgeNeutral, Key: "ld-cli-badge"})
+					}
+
+					// Direct model list (default + discovered/suggested; zero chat box).
+					ui.Scroll(c.Key("ld-models")).Label("Launch model list").Column().FillWidth().Gap(2).MaxHeight(min(220, max(100, available-140))).Children(func() {
+						pickModelRow := func(modelID, display string) {
+							selected := chosenModel == modelID
+							row := ui.ButtonBase(c.Key("ld-m-"+display)).Label("Pick launch model "+display).
+								FillWidth().Height(28).Padding(0, 8).Radius(6).AlignItems(ui.Center).Gap(6).
+								OnClick(func() {
+									if d.launcherModel == nil {
+										d.launcherModel = map[string]string{}
+									}
+									d.launcherModel[vendor] = modelID
+								})
+							if selected {
+								row.Background(workspacePalette(c).selection).TextColor(c.Theme().Accent)
+							} else if row.Hovered() {
+								row.Background(workspacePalette(c).hover).TextColor(c.Theme().Text)
+							} else {
+								row.TextColor(c.Theme().Text)
+							}
+							row.Children(func() {
+								ui.Text(c, display).FontSize(workspaceFontBody).SingleLine().TruncateMiddle().Grow(1).MinWidth(0)
+								if selected {
+									ui.Icon(c, workspaceIcon("check")).Size(13, 13).Shrink(0)
+								}
+							})
+						}
+						pickModelRow("", "引擎默认")
+						for _, m := range models {
+							pickModelRow(m, m)
+						}
+					})
+
+					launchLabel := "直接启动 GUI"
+					if mode == "cli" {
+						launchLabel = "直接启动 TUI 终端"
+					} else if isACPEngineID(vendor) {
+						launchLabel = "直接启动 ACP"
+					}
+					kit.Button(c, launchLabel, kit.ButtonProps{
+						Key:  "ld-start-" + vendor,
+						Kind: kit.Primary,
+						OnClick: func() {
+							*open = false
+							d.launcherKey = ""
+							if p.busy || p.workspaces.loading {
+								return
+							}
+							if mode == "cli" && canCLI {
+								cliCfg := route.cli
+								cliCfg.Model = chosenModel
+								p.launchTerminal(cliCfg)
+								return
+							}
+							if canGUI {
+								p.quickGUIWithModel(route.target, chosenModel)
+							}
+						},
+					}).FillWidth().Label("Launch " + route.title)
+				})
 			}
 		})
 	})

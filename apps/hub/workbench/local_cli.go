@@ -17,6 +17,7 @@ type CLILaunch struct {
 	Resume                         bool
 	SessionID                      string
 	Vendor                         string
+	Model                          string // optional explicit model ID chosen at launch time
 	Command, Path, ConfigDirectory string
 	Sandbox, Approval              string
 }
@@ -134,6 +135,15 @@ func (cfg CLILaunch) arguments() ([]string, error) {
 	var args []string
 	if cfg.Vendor == "antigravity-cli" {
 		args = append(args, "--settings", `{"useG1Credits":false}`, "--sandbox")
+	}
+	if cfg.Model != "" {
+		if len(cfg.Model) > 256 || !utf8.ValidString(cfg.Model) || strings.ContainsAny(cfg.Model, " \t\r\n\x00") {
+			return nil, errors.New("CLI 模型名称无效")
+		}
+		switch cfg.Vendor {
+		case "codex", "claude", "pi":
+			args = append(args, "--model", cfg.Model)
+		}
 	}
 	if cfg.Sandbox != "" {
 		sandbox := map[string]string{"readOnly": "read-only", "workspaceWrite": "workspace-write"}[cfg.Sandbox]
