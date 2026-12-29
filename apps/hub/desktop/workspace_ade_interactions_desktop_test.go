@@ -49,8 +49,8 @@ func TestADESidebarSingleProjectAndScopedActions(t *testing.T) {
 	if _, ok := tester.Find(p.sessionLabel(saved)); !ok {
 		t.Fatal("ordinary task missing after grouping")
 	}
-	if _, ok := tester.Find("项目文件"); !ok {
-		t.Fatal("project files missing")
+	if _, ok := tester.Find("项目文件"); ok {
+		t.Fatal("sidebar should not render a redundant 项目文件 row under projects")
 	}
 	action := "在此工作树新建会话 " + scope.Path
 	box, ok := tester.Find(action)
@@ -209,10 +209,16 @@ func TestADEFilesOnBoundWorktreeWithoutOrdinaryTask(t *testing.T) {
 	awaitWorkspaceDeveloper(t, p, v, func() bool { return !p.workspaces.navLoading })
 	p.toggleSidebarTabs(scope)
 	awaitWorkspaceDeveloper(t, p, v, func() bool { return !p.workspaces.sidebarTabs[scope].loading })
+	foundBound := false
 	for _, r := range p.workspaceNavigationRows() {
-		if r.kind == "files" && r.session.ID == bound.Session.ID && r.tabScope == scope {
-			return
+		if r.kind == "files" {
+			t.Fatalf("sidebar should not emit a redundant files row: %+v", r)
+		}
+		if r.kind == "worktree-tab" && r.tab.SessionID == bound.Session.ID && r.tabScope == scope {
+			foundBound = true
 		}
 	}
-	t.Fatal("worktree with a real conversation must expose its files")
+	if !foundBound {
+		t.Fatal("worktree conversation row missing from sidebar")
+	}
 }

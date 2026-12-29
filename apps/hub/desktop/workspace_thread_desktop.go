@@ -170,6 +170,9 @@ func (p *NativePage) submitRunningDraft(interject bool) {
 		}
 		p.dispatch(func() {
 			p.thread.working = false
+			if p.selected != id {
+				return
+			}
 			if err != nil {
 				switch {
 				case errors.Is(err, hub.ErrPendingFull):
@@ -202,6 +205,9 @@ func (p *NativePage) cancelQueued(item hub.PendingInput) {
 		err := p.api().Turns().CancelQueued(p.ctx, id, item.ID)
 		p.dispatch(func() {
 			p.thread.working = false
+			if p.selected != id {
+				return
+			}
 			if err != nil && !errors.Is(err, hub.ErrPendingGone) {
 				p.thread.notice = err.Error()
 			}
@@ -230,6 +236,9 @@ func (p *NativePage) saveQueueEdit() {
 		_, err := p.api().Turns().EditQueued(p.ctx, id, inputID, text)
 		p.dispatch(func() {
 			t.working = false
+			if p.selected != id {
+				return
+			}
 			if err != nil {
 				t.notice = "这条消息已经发出或被取消，无法再修改。"
 			}

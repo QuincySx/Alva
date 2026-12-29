@@ -42,6 +42,7 @@ type nativeWindows struct {
 	nextWindow      uint64
 	diagnosticNext  uint64
 	attention       *navigationAttentionReads
+	notch           *notchHUD
 	// restored is set once the first window has had its launch location.
 	restored bool
 	// restartingHost suppresses post-restart RPCs during deliberate host drain.
@@ -160,6 +161,7 @@ func (m *nativeWindows) open(sessionID string) error {
 		}
 	}
 	p.attention.reads = m.attention
+	p.notchHUD = m.notch
 	if m.diagnostics != nil && !m.diagnostics.Closed() {
 		p.diagnosticLog = m.diagnostics.Logger()
 	}

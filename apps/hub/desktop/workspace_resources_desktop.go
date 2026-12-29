@@ -136,7 +136,7 @@ func (p *NativePage) selectWorkspaceResources(id string) {
 	}
 	p.resources.session = id
 	p.resources.openRequested = false
-	p.resources.emptyOpen, p.resources.suppressed = false, false
+	p.resources.emptyOpen, p.resources.suppressed = false, p.pane != ""
 	if id == "" || p.api().WorkspaceViews() == nil {
 		return
 	}

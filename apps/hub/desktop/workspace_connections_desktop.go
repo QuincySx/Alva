@@ -530,6 +530,23 @@ func (p *NativePage) finishConnectionDraft(id string, created bool) {
 		p.connections.selectConnection(id)
 	}
 	p.observeConnections()
+	if created {
+		if target, ok := firstTargetForConnection(p.targets, id); ok {
+			// When creating a new connection while on the Home composer, adopt its first
+			// enabled model if the live route did not already resolve to it (preserving
+			// automatic NewTaskRoute adoption on first run when it already matches).
+			cur := p.workspaceComposerTarget()
+			hasExplicitDefault := p.api().Preferences() != nil && !p.api().Preferences().Snapshot().DefaultModel.IsZero()
+			if p.selected == "" && hub.RouteKey(cur) != hub.RouteKey(target) &&
+				((!hasExplicitDefault && p.composer.target.EngineID == "") || hub.IsUnconfiguredTarget(cur) || product.ValidateConfiguredTarget(cur, p.targets) != nil) {
+				p.composer.target = target
+				p.markWorkspaceDraftEdited()
+			}
+			if p.companions.setup.initialized && (hub.IsUnconfiguredTarget(p.companions.setup.draft.Target) || hub.IsDemoTarget(p.companions.setup.draft.Target)) {
+				p.companions.setup.draft.Target = target
+			}
+		}
+	}
 	p.refreshPresentation()
 	if !returnToComposer || product.ValidateConfiguredTarget(p.workspaceComposerTarget(), p.targets) != nil {
 		return
@@ -540,6 +557,15 @@ func (p *NativePage) finishConnectionDraft(id string, created bool) {
 	}) {
 		p.setPane("")
 	}
+}
+
+func firstTargetForConnection(targets []hub.Target, connectionID string) (hub.Target, bool) {
+	for _, target := range targets {
+		if account, ok := hub.ConnectionAccount(target); ok && account == connectionID {
+			return target, true
+		}
+	}
+	return hub.Target{}, false
 }
 
 // connectionNoAuth reports the explicit 无需认证 choice. Only forms that show
@@ -1070,6 +1096,7 @@ func (p *NativePage) runConnectionProbe(test bool) {
 				if err == nil {
 					v.catalogQuery = ""
 					v.catalogModels, v.catalogPage, v.catalogGroup = tested.Catalog, 0, ""
+					v.preselectInitialCatalogModels(tested.Catalog)
 					if len(tested.Catalog) > 0 && v.screen == "" {
 						p.connectionScreen("catalog")
 					}
@@ -1085,6 +1112,7 @@ func (p *NativePage) runConnectionProbe(test bool) {
 			v.catalogState, v.catalogProblem = state, message
 			if err == nil {
 				v.catalogModels, v.catalogPage, v.catalogGroup = result.Models, 0, ""
+				v.preselectInitialCatalogModels(result.Models)
 				if len(result.Models) == 0 {
 					v.catalogState = "empty"
 				}
@@ -1117,6 +1145,55 @@ func connectionProbeError(err error) string {
 		return "连接版本已更改。"
 	default:
 		return err.Error()
+	}
+}
+
+const connectionCatalogPreselectCount = 3
+
+// preselectInitialCatalogModels picks the first few discovered models on a
+// brand-new connection whose draft has zero selected models, so saving right
+// after checking yields a usable connection without mutating catalogModels.
+func (v *modelConnectionsPane) preselectInitialCatalogModels(models []hub.ConnectionModel) {
+	if v.draft.ID != "" || len(v.draft.Models) > 0 || len(models) == 0 {
+		return
+	}
+	v.selectCatalogModels(models[:min(connectionCatalogPreselectCount, len(models))])
+}
+
+func (v *modelConnectionsPane) selectCatalogModels(models []hub.ConnectionModel) {
+	if v.catalogAdded == nil {
+		v.catalogAdded = make(map[string]bool)
+	}
+	for _, model := range models {
+		if len(v.draft.Models) >= 128 {
+			break
+		}
+		if slices.ContainsFunc(v.draft.Models, func(m hub.ConnectionModel) bool { return m.ID == model.ID }) {
+			continue
+		}
+		v.catalogAdded[model.ID] = true
+		model.Enabled = true
+		v.draft.Models = append(v.draft.Models, model)
+	}
+}
+
+func (v *modelConnectionsPane) deselectCatalogModels(models []hub.ConnectionModel) {
+	if len(models) == 0 || len(v.draft.Models) == 0 {
+		return
+	}
+	remove := make(map[string]bool, len(models))
+	for _, model := range models {
+		if v.catalogAdded[model.ID] {
+			remove[model.ID] = true
+		}
+	}
+	if len(remove) == 0 {
+		return
+	}
+	for i := len(v.draft.Models) - 1; i >= 0; i-- {
+		if remove[v.draft.Models[i].ID] {
+			v.removeDraftModel(i)
+		}
 	}
 }
 
@@ -1163,7 +1240,6 @@ func (p *NativePage) buildConnectionCatalog(c *ui.Context, busy bool) {
 		}
 		buildModelGroupFilterBar(c, "catalog-group-filter", "Catalog model group", v.catalogGroup, catalogGroups, func(next string) {
 			v.catalogGroup = next
-			v.catalogPage = 0
 		})
 		query := strings.ToLower(strings.TrimSpace(v.catalogQuery))
 		matches := make([]hub.ConnectionModel, 0, len(v.catalogModels))
@@ -1175,92 +1251,154 @@ func (p *NativePage) buildConnectionCatalog(c *ui.Context, busy bool) {
 				matches = append(matches, model)
 			}
 		}
-		pages := max(1, (len(matches)+5)/6)
-		v.catalogPage = min(v.catalogPage, pages-1)
-		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, fmt.Sprintf("%d 个模型", len(matches))).Grow(1).FontSize(12).TextColor(c.Theme().TextMuted)
+
+		// Compute selection counts for batch controls (current filter & full catalog).
+		includedSet := make(map[string]bool, len(v.draft.Models))
+		for _, m := range v.draft.Models {
+			includedSet[m.ID] = true
+		}
+		matchedSelected, matchedRemovable := 0, 0
+		for _, m := range matches {
+			if includedSet[m.ID] {
+				matchedSelected++
+				if v.catalogAdded[m.ID] {
+					matchedRemovable++
+				}
+			}
+		}
+		totalSelected, totalRemovable := 0, 0
+		for _, m := range v.catalogModels {
+			if includedSet[m.ID] {
+				totalSelected++
+				if v.catalogAdded[m.ID] {
+					totalRemovable++
+				}
+			}
+		}
+		filtered := v.catalogGroup != "" || query != ""
+		allMatchesSelected := len(matches) > 0 && matchedSelected == len(matches)
+		allCatalogSelected := len(v.catalogModels) > 0 && totalSelected == len(v.catalogModels)
+
+		ui.Row(c.Key("catalog-batch-bar")).FillWidth().Gap(6).AlignItems(ui.Center).Wrap().Children(func() {
+			status := fmt.Sprintf("已选 %d / %d", totalSelected, len(v.catalogModels))
+			if filtered {
+				status = fmt.Sprintf("当前 %d / %d · 总计 %d", matchedSelected, len(matches), len(v.draft.Models))
+			}
+			ui.Text(c, status).Grow(1).MinWidth(0).FontSize(12).TextColor(c.Theme().TextMuted).SingleLine()
 			if len(v.draft.Models) >= 128 {
-				ui.Text(c, "已达 128 个模型上限").Role(ui.RoleStatus).FontSize(12).TextColor(c.Theme().Warning)
+				ui.Text(c, "已达 128 上限").Role(ui.RoleStatus).FontSize(12).TextColor(c.Theme().Warning)
 			}
-			if pages > 1 {
-				workspaceIconAction(c, "prev", "Previous model catalog page", "chevron-left").Tooltip("上一页").Disabled(v.catalogPage == 0).OnClick(func() { v.catalogPage-- })
-				ui.Text(c, fmt.Sprintf("%d / %d", v.catalogPage+1, pages)).FontSize(12).TextColor(c.Theme().TextMuted)
-				workspaceIconAction(c, "next", "Next model catalog page", "chevron-right").Tooltip("下一页").Disabled(v.catalogPage+1 >= pages).OnClick(func() { v.catalogPage++ })
-			}
-		})
-		for _, model := range matches[v.catalogPage*6 : min(len(matches), (v.catalogPage+1)*6)] {
-			selected := slices.IndexFunc(v.draft.Models, func(m hub.ConnectionModel) bool { return m.ID == model.ID })
-			included := selected >= 0
-			t := c.Theme()
-			row := ui.ButtonBase(c.Key("candidate-"+model.ID)).Label("Add catalog model "+model.ID).FillWidth().MinHeight(50).Padding(7, 12).Gap(12).Radius(10).AlignItems(ui.Center).Justify(ui.Start)
-			locked := included && !v.catalogAdded[model.ID]
-			row.Disabled(busy || locked || (!included && len(v.draft.Models) >= 128)).OnClick(func() {
-				if included {
-					if !locked {
-						v.removeDraftModel(selected)
-					}
-					return
+			if filtered && len(matches) > 0 {
+				groupTag := v.catalogGroup
+				if groupTag == "" {
+					groupTag = "当前"
 				}
-				if len(v.draft.Models) < 128 {
-					if v.catalogAdded == nil {
-						v.catalogAdded = make(map[string]bool)
-					}
-					v.catalogAdded[model.ID] = true
-					model.Enabled = true
-					v.draft.Models = append(v.draft.Models, model)
-				}
-			})
-			if included {
-				row.Background(workspacePalette(c).selection)
-				if locked {
-					row.Label("Added catalog model " + model.ID).Tooltip("已添加，可在已选模型中管理")
+				if allMatchesSelected && matchedRemovable > 0 {
+					kit.Button(c, "取消 "+groupTag, kit.ButtonProps{
+						Key:      "catalog-clear-group",
+						Kind:     kit.Ghost,
+						Disabled: busy,
+						OnClick:  func() { v.deselectCatalogModels(matches) },
+					}).Label("Deselect current catalog group")
 				} else {
-					row.Label("Remove catalog model " + model.ID).Tooltip("移除 " + model.ID)
+					kit.Button(c, "全选 "+groupTag, kit.ButtonProps{
+						Key:      "catalog-select-group",
+						Kind:     kit.Ghost,
+						Disabled: busy || allMatchesSelected || len(v.draft.Models) >= 128,
+						OnClick:  func() { v.selectCatalogModels(matches) },
+					}).Label("Select current catalog group")
 				}
-			} else if row.Hovered() {
-				row.Background(workspacePalette(c).subtle)
 			}
-			row.Children(func() {
-				brand := strings.Split(model.ID, "/")[0]
-				if brand == "anthropic" {
-					brand = "claude"
-				} else if brand == "google" {
-					brand = "gemini"
-				}
-				ui.Icon(c, workspaceIcon(workspaceBrandIconName(brand, "cpu"))).Size(18, 18).Shrink(0).TextColor(t.Text)
-				ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
-					display := model.ID
-					if model.Name != "" {
-						display = model.Name
+			kit.Button(c, "全选", kit.ButtonProps{
+				Key:      "catalog-select-all",
+				Kind:     kit.Ghost,
+				Disabled: busy || len(v.catalogModels) == 0 || allCatalogSelected || len(v.draft.Models) >= 128,
+				OnClick:  func() { v.selectCatalogModels(v.catalogModels) },
+			}).Label("Select all catalog models")
+			kit.Button(c, "全不选", kit.ButtonProps{
+				Key:      "catalog-clear-all",
+				Kind:     kit.Ghost,
+				Disabled: busy || totalRemovable == 0,
+				OnClick:  func() { v.deselectCatalogModels(v.catalogModels) },
+			}).Label("Clear selected catalog models")
+		})
+
+		ui.Column(c.Key("catalog-model-list")).FillWidth().Gap(2).Children(func() {
+			for _, model := range matches {
+				model := model
+				selected := slices.IndexFunc(v.draft.Models, func(m hub.ConnectionModel) bool { return m.ID == model.ID })
+				included := selected >= 0
+				t := c.Theme()
+				row := ui.ButtonBase(c.Key("candidate-"+model.ID)).Label("Add catalog model "+model.ID).FillWidth().MinHeight(50).Padding(7, 12).Gap(12).Radius(10).AlignItems(ui.Center).Justify(ui.Start)
+				locked := included && !v.catalogAdded[model.ID]
+				row.Disabled(busy || locked || (!included && len(v.draft.Models) >= 128)).OnClick(func() {
+					if included {
+						if !locked {
+							v.removeDraftModel(selected)
+						}
+						return
 					}
-					ui.Text(c, display).TextColor(t.Text).Tooltip(model.ID).FontSize(workspaceFontBody).FontWeight(500).LineHeight(1.4).SingleLine().TruncateMiddle().MinWidth(0)
-					var meta []string
-					if model.Name != "" && model.Name != model.ID {
-						meta = append(meta, model.ID)
-					}
-					if model.CatalogContextWindow > 0 {
-						meta = append(meta, formatTokens(uint64(model.CatalogContextWindow)))
-					}
-					if model.ImageCapable {
-						meta = append(meta, "视觉")
-					}
-					if price := formatModelPriceCompact(model.PromptPricePer1M, model.CompletionPricePer1M); price != "" {
-						meta = append(meta, price)
-					}
-					if len(meta) > 0 {
-						ui.Text(c, strings.Join(meta, " · ")).FontSize(workspaceFontCaption).LineHeight(1.35).TextColor(t.TextMuted).SingleLine().TruncateMiddle().MinWidth(0)
+					if len(v.draft.Models) < 128 {
+						if v.catalogAdded == nil {
+							v.catalogAdded = make(map[string]bool)
+						}
+						v.catalogAdded[model.ID] = true
+						model.Enabled = true
+						v.draft.Models = append(v.draft.Models, model)
 					}
 				})
-				mark, tint := "plus", t.TextMuted
 				if included {
-					mark, tint = "check", t.Accent
+					row.Background(workspacePalette(c).selection)
+					if locked {
+						row.Label("Added catalog model " + model.ID).Tooltip("已添加，可在已选模型中管理")
+					} else {
+						row.Label("Remove catalog model " + model.ID).Tooltip("移除 " + model.ID)
+					}
+				} else if row.Hovered() {
+					row.Background(workspacePalette(c).subtle)
 				}
-				ui.Icon(c, workspaceIcon(mark)).Size(17, 17).Shrink(0).TextColor(tint)
-			})
-		}
-		if len(matches) == 0 {
-			ui.Text(c, "没有匹配的目录模型").TextColor(c.Theme().TextMuted)
-		}
+				row.Children(func() {
+					brand := strings.Split(model.ID, "/")[0]
+					if brand == "anthropic" {
+						brand = "claude"
+					} else if brand == "google" {
+						brand = "gemini"
+					}
+					ui.Icon(c, workspaceIcon(workspaceBrandIconName(brand, "cpu"))).Size(18, 18).Shrink(0).TextColor(t.Text)
+					ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
+						display := model.ID
+						if model.Name != "" {
+							display = model.Name
+						}
+						ui.Text(c, display).TextColor(t.Text).Tooltip(model.ID).FontSize(workspaceFontBody).FontWeight(500).LineHeight(1.4).SingleLine().TruncateMiddle().MinWidth(0)
+						var meta []string
+						if model.Name != "" && model.Name != model.ID {
+							meta = append(meta, model.ID)
+						}
+						if model.CatalogContextWindow > 0 {
+							meta = append(meta, formatTokens(uint64(model.CatalogContextWindow)))
+						}
+						if model.ImageCapable {
+							meta = append(meta, "视觉")
+						}
+						if price := formatModelPriceCompact(model.PromptPricePer1M, model.CompletionPricePer1M); price != "" {
+							meta = append(meta, price)
+						}
+						if len(meta) > 0 {
+							ui.Text(c, strings.Join(meta, " · ")).FontSize(workspaceFontCaption).LineHeight(1.35).TextColor(t.TextMuted).SingleLine().TruncateMiddle().MinWidth(0)
+						}
+					})
+					mark, tint := "plus", t.TextMuted
+					if included {
+						mark, tint = "check", t.Accent
+					}
+					ui.Icon(c, workspaceIcon(mark)).Size(17, 17).Shrink(0).TextColor(tint)
+				})
+			}
+			if len(matches) == 0 {
+				ui.Text(c, "没有匹配的目录模型").TextColor(c.Theme().TextMuted)
+			}
+		})
 	default:
 		if v.catalogProblem != "" {
 			ui.Text(c, v.catalogProblem).Role(ui.RoleStatus)

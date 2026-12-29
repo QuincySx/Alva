@@ -75,6 +75,9 @@ func (p *NativePage) botContext() context.Context {
 }
 
 func (p *NativePage) botLeadSessionID() string {
+	if p.pane == "companions" && p.companions.kind == "profile" && p.companions.conversation.SessionID != "" {
+		return p.companions.conversation.SessionID
+	}
 	if p.selected != "" {
 		return p.selected
 	}
@@ -146,6 +149,9 @@ func (p *NativePage) openWorkspaceBotConversation() {
 	if leadID := p.botLeadSessionID(); leadID != "" {
 		if leadID == p.selected {
 			p.setPane("")
+			return
+		}
+		if p.busy {
 			return
 		}
 		p.selectSession(leadID)
@@ -304,6 +310,9 @@ func (p *NativePage) jumpWorkspaceBotSession(sessionID string) {
 	}
 	if sessionID == p.selected {
 		p.setPane("")
+		return
+	}
+	if p.busy {
 		return
 	}
 	p.selectSession(sessionID)
@@ -722,6 +731,12 @@ func (p *NativePage) buildWorkspaceBotRoster(c *ui.Context, overview product.Bot
 				ui.Row(c.Key("roster-empty")).FillWidth().MinHeight(56).Padding(0, theme.Space1).Gap(theme.Space2).AlignItems(ui.Center).Children(func() {
 					kit.Text(c, "还没有伙伴或可用引擎路由", kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, Key: "text"}).Grow(1)
 					if hasCompanions {
+						kit.Button(c, "创建主 Bot", kit.ButtonProps{
+							Key:     "bot-empty-primary-bot",
+							Kind:    kit.Primary,
+							Icon:    kiticon.Sparkles,
+							OnClick: p.openPrimaryBotSetup,
+						})
 						kit.Button(c, "新建伙伴", kit.ButtonProps{
 							Key:     "bot-empty-new-companion",
 							Kind:    kit.Secondary,

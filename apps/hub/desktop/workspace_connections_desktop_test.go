@@ -539,13 +539,11 @@ func TestNativeConnectionCatalogRealClickSixStatesAndManualMerge(t *testing.T) {
 	connectionClick(t, tester, "Check connection model list")
 	settleConnectionProbe(t, p, tester)
 	if p.connections.catalogState != "ready" || len(p.connections.catalogModels) != 11 || len(p.connections.draft.Models) != 1 {
-		t.Fatal("fetch did not produce candidates without selection")
+		t.Fatal("fetch did not produce candidates without overriding existing selection")
 	}
-	connectionClick(t, tester, "Next model catalog page")
 	if _, found := tester.Find("Add catalog model extra-07"); !found {
-		t.Fatal("long catalog next page did not expose later candidates")
+		t.Fatal("scrollable catalog list did not expose later candidates without paging")
 	}
-	connectionClick(t, tester, "Previous model catalog page")
 	connectionType(t, tester, "Search fetched models", "candidate")
 	if !tester.HasText("candidate-ID") || tester.HasText("third-ID") {
 		t.Fatal("catalog query did not filter exact results")

@@ -36,9 +36,10 @@ type workspaceReturnState struct {
 
 func workspaceSettingsPane(name string) bool {
 	switch name {
-	case "preferences", "developer", "connections", "gateway", "settings-scope",
+	case "preferences", "developer", "connections", "gateway", "remote", "settings-scope",
 		"settings-plugins", "settings-rules", "settings-data", "settings-security",
-		"settings", "plugins", "tools", "commands", "media-settings", "browser-settings", "memory-settings", "ui-plugins":
+		"settings", "plugins", "tools", "commands", "media-settings", "browser-settings", "memory-settings", "ui-plugins",
+		"addon-rtk", "addon-cua":
 		return true
 	}
 	return false
@@ -54,9 +55,11 @@ func (p *NativePage) workspaceSettingsCategory() string {
 		return "developer"
 	case "gateway":
 		return "gateway"
+	case "remote":
+		return "remote"
 	case "settings-scope":
 		return p.settingsScope.destination
-	case "settings-plugins", "settings", "plugins", "tools", "commands", "media-settings", "browser-settings", "memory-settings", "ui-plugins":
+	case "settings-plugins", "settings", "plugins", "tools", "commands", "media-settings", "browser-settings", "memory-settings", "ui-plugins", "addon-rtk", "addon-cua":
 		return "plugins"
 	case "settings-rules":
 		return "rules"
@@ -89,6 +92,8 @@ func (p *NativePage) openWorkspaceSettingsCategory(category string) {
 		p.openDeveloper()
 	case "gateway":
 		p.setPane("gateway")
+	case "remote":
+		p.setPane("remote")
 	case "rules":
 		if p.pane != "settings-rules" {
 			p.resetRules()
@@ -361,18 +366,19 @@ var settingsGroups = [...]struct {
 	title string
 	items []settingsCategory
 }{
-	{"基本设置", []settingsCategory{
+	{"核心设置", []settingsCategory{
 		{"general", "通用", "sliders-horizontal", "General settings", "外观 主题 字号 阅读间距 减弱动效 theme font motion"},
 		{"models", "模型与连接", "plug", "Models and connections", "供应商 模型 API Key 密钥 本机账号 Codex Claude Pi Agy"},
+		{"security", "权限与安全", "shield", "Permissions and security", "审批 授权 执行策略 approval"},
 	}},
 	{"能力与数据", []settingsCategory{
-		{"plugins", "插件与工具", "puzzle", "Plugins and tools", "工具 界面插件 MCP 中间件 渲染 预览"},
 		{"rules", "规则与 Skills", "book-open", "Rules and Skills", "指令 技能 项目规则"},
-		{"security", "权限与安全", "shield", "Permissions and security", "审批 授权 执行策略 approval"},
+		{"plugins", "插件与工具", "puzzle", "Plugins and tools", "工具 界面插件 MCP 中间件 渲染 预览"},
 		{"data", "数据与存储", "database", "Data and storage", "Git 保存点 工作树 数据目录 用量 导出 会话 export worktree"},
 	}},
-	{"开发与服务", []settingsCategory{
-		{"gateway", "Gateway", "globe", "Gateway settings", "网关 服务地址"},
+	{"高级", []settingsCategory{
+		{"remote", "远程与手机访问", "cloud", "Remote and mobile access", "远程 手机 扫码 中继 relay share mobile"},
+		{"gateway", "本机 API", "globe", "Gateway settings", "Gateway 网关 本机 API 服务地址"},
 		{"developer", "开发者", "code-xml", "Developer options", "测试 评估 审计 eval"},
 	}},
 }
@@ -489,7 +495,8 @@ func (p *NativePage) buildWorkspaceSettings(c *ui.Context) {
 	// Focused elements and open popups handle Escape before a window
 	// shortcut. A shell shortcut would also dismiss Settings under a Select.
 	c.OnWindowShortcut(0, ui.KeyEscape, func() {
-		if p.connections.mode != "" || p.connections.modelDialog.open || p.settingsForm.editor != nil || p.settingsForm.confirm != nil || p.rules.form.open {
+		subEditorOpen := p.settingsForm.editor != nil && (p.pane == "settings" || p.pane == "commands" || p.pane == "plugins")
+		if p.connections.mode != "" || p.connections.modelDialog.open || subEditorOpen || p.settingsForm.confirm != nil || p.rules.form.open {
 			return
 		}
 		if p.settingsFind.open {
@@ -556,6 +563,18 @@ func (p *NativePage) buildWorkspaceSettings(c *ui.Context) {
 						}
 						if p.pane == "gateway" {
 							p.buildGateway(c)
+							return
+						}
+						if p.pane == "remote" {
+							p.buildRemoteSettings(c)
+							return
+						}
+						if p.pane == "addon-rtk" {
+							p.buildRTKAddonSettings(c)
+							return
+						}
+						if p.pane == "addon-cua" {
+							p.buildCuaDriverAddonSettings(c)
 							return
 						}
 						if p.pane == "settings-plugins" || p.pane == "settings-rules" || p.pane == "settings-data" || p.pane == "settings-security" || p.pane == "memory-settings" {

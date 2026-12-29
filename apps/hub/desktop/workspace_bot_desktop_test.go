@@ -170,19 +170,26 @@ func TestWorkspaceBotSidebarVisibilityAndNavigation(t *testing.T) {
 	if err := view.Click("Alva Bot"); err != nil {
 		t.Fatal(err)
 	}
+	// First-time entry from Home with zero companions opens the Primary Bot setup view.
 	settleBotPage(t, view, p, func() bool {
-		return (p.pane == workspaceBotPane || (p.pane == "companions" && p.companions.kind == "overview")) && p.botState().loaded
+		return p.pane == "companions" && p.companions.loaded && p.companions.kind == "setup"
 	})
-	if p.pane != workspaceBotPane && !(p.pane == "companions" && p.companions.kind == "overview") {
-		t.Fatalf("pane = %q (kind=%q), want bot overview", p.pane, p.companions.kind)
+	if _, ok := view.Find("Create primary Bot"); !ok {
+		t.Fatalf("expected Create primary Bot CTA on first entry: %q", view.Texts())
 	}
-	// When Companions is mounted, the unified Bot shell hosts overview + roster together.
+	// Unified Bot roster still exposes 总控台 and New companion, and clicking 总控台 opens the control center.
 	if _, ok := view.Find("总控台"); !ok {
 		t.Fatal("expected unified Bot roster to expose 总控台 row")
 	}
 	if _, ok := view.Find("New companion"); !ok {
 		t.Fatal("expected unified Bot roster to expose New companion button")
 	}
+	if err := view.Click("总控台"); err != nil {
+		t.Fatal(err)
+	}
+	settleBotPage(t, view, p, func() bool {
+		return p.pane == "companions" && p.companions.kind == "overview" && p.botState().loaded
+	})
 	header, ok := view.Find("Alva Bot header")
 	if !ok || header.H != workspaceBotHeaderHeight {
 		t.Fatalf("bot header rect = %+v (ok=%v), want H=%d", header, ok, workspaceBotHeaderHeight)

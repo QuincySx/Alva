@@ -111,6 +111,7 @@ type attentionObserver struct {
 	tracker    *attentionTracker
 	foreground func() bool
 	show       func(attention)
+	onNotch    func(notchSnapshot)
 }
 
 func newAttentionObserver(service *product.HubService) *attentionObserver {
@@ -133,22 +134,61 @@ func (o *attentionObserver) poll(ctx context.Context) {
 		return
 	}
 	requests := map[string]pendingRequests{}
+	var snap notchSnapshot
 	for _, session := range page.Sessions {
+		if session.Status == engine.Waiting {
+			snap.Pending = append(snap.Pending, notchPendingItem{
+				Kind:         notchPendingWait,
+				SessionID:    session.ID,
+				SessionTitle: strings.TrimSpace(session.Title),
+				Title:        "任务等待继续",
+				Detail:       "有待确认的操作或审批等待恢复。",
+			})
+			continue
+		}
 		if session.Status != hub.Running {
 			continue
 		}
+		snap.RunningCount++
 		var pending pendingRequests
 		if approvals, err := o.service.PendingApprovals(ctx, session.ID); err == nil {
 			for _, request := range approvals {
 				pending.Approvals = append(pending.Approvals, request.ID)
+				title := strings.TrimSpace(request.ToolName)
+				if title == "" {
+					title = "请求执行操作"
+				}
+				snap.Pending = append(snap.Pending, notchPendingItem{
+					Kind:         notchPendingApproval,
+					SessionID:    session.ID,
+					SessionTitle: strings.TrimSpace(session.Title),
+					RequestID:    request.ID,
+					Title:        title,
+					Detail:       strings.TrimSpace(request.InputSummary),
+				})
 			}
 		}
 		if questions, err := o.service.PendingQuestions(ctx, session.ID); err == nil {
 			for _, question := range questions {
 				pending.Questions = append(pending.Questions, question.ID)
+				title := strings.TrimSpace(question.Header)
+				if title == "" {
+					title = "需要你的回答"
+				}
+				snap.Pending = append(snap.Pending, notchPendingItem{
+					Kind:         notchPendingQuestion,
+					SessionID:    session.ID,
+					SessionTitle: strings.TrimSpace(session.Title),
+					RequestID:    question.ID,
+					Title:        title,
+					Detail:       strings.TrimSpace(question.Prompt),
+				})
 			}
 		}
 		requests[session.ID] = pending
+	}
+	if o.onNotch != nil {
+		o.onNotch(snap)
 	}
 	events := o.tracker.observe(page.Sessions, requests)
 	if o.foreground() {

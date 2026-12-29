@@ -86,14 +86,20 @@ func (s *workspaceCompanionPanelState) syncConfigForm(cfg hub.PullRequestConfig,
 	}
 }
 
-func (p *NativePage) toggleWorkspaceGroupPanel() {
+func (p *NativePage) toggleWorkspaceGroupPanelVisible(currentlyVisible bool) {
 	v := &p.companions
 	v.panel.ensureDefaults()
 	v.panel.userToggled = true
-	v.panel.open = !v.panel.open
+	v.panel.open = !currentlyVisible
 	if v.panel.open && v.kind == "group" && v.group.ID != "" {
 		p.loadWorkspaceGroupPanel(false)
 	}
+}
+
+func (p *NativePage) toggleWorkspaceGroupPanel() {
+	v := &p.companions
+	v.panel.ensureDefaults()
+	p.toggleWorkspaceGroupPanelVisible(v.panel.open)
 }
 
 func (p *NativePage) openWorkspaceGroupPanelTab(tab string) {

@@ -76,6 +76,7 @@ type NativePage struct {
 	planModes                map[string]bool
 	planLoaded               map[string]bool
 	permissionPolicies       map[string]hub.PermissionPolicy
+	pendingPermissions       map[string]pendingPermissionChoice
 	homePermissionScope      string
 	permissionDefault        permissionDefaultState
 	security                 workspaceSecurityState
@@ -103,7 +104,8 @@ type NativePage struct {
 	transcriptRows           []view.Message
 	transcriptBlocks         map[string]product.Block
 	transcriptTools          map[string]transcriptTool
-	transcriptSkipped        map[string]bool // Turn IDs whose savepoint was skipped
+	transcriptSkipped        map[string]bool
+	rawMarkdownRows          map[string]bool // Turn IDs whose savepoint was skipped
 	turnScrubber             workspaceTurnScrubberState
 	process                  workspaceProcessState
 	toolBlocks               workspaceToolBlocks
@@ -114,6 +116,10 @@ type NativePage struct {
 	transcriptMarkdown             *markdown.Options // the Message Stream's, shared with sub-agent conversations
 	trace                          workspaceTraceState
 	subagents                      workspaceSubagentsState
+	splitChat                      workspaceSplitChatState
+	notchHUD                       *notchHUD
+	remoteSettings                 workspaceRemoteState
+	addons                         workspaceAddonsState
 	sessions                       []hub.Session
 	sessionQuery                   string
 	sessionLoadedQuery             string
@@ -325,8 +331,16 @@ func runClient(local *product.HubService, client *desktopapi.Client, profileDire
 		})
 		defer client.SetLostHandler(nil)
 	}
-	if len(config) > 0 {
+	if len(config) > 0 && config[0].Server != "" {
 		windows.share.config = config[0]
+	} else {
+		dir := profileDirectory
+		if dir == "" && local != nil {
+			dir = local.DataDirectory
+		}
+		if saved := loadRemoteRelayConfig(dir); saved.Mode == "relay" {
+			windows.share.config = saved.toRelayConfig()
+		}
 	}
 	defer windows.share.close()
 	if output != nil {
@@ -351,11 +365,22 @@ func runClient(local *product.HubService, client *desktopapi.Client, profileDire
 			<-receiptsDone
 		}
 	}()
+	notchDir := profileDirectory
+	if notchDir == "" && local != nil {
+		notchDir = local.DataDirectory
+	}
+	windows.notch = newNotchHUD(service, notchDir, func(sessionID string) {
+		windows.openAttention(attentionID(sessionID))
+	})
+	defer windows.notch.Close()
 	defer windows.installLifetime()()
 	mygo.App.OnNotificationClick(windows.openAttention)
 	mygo.App.WhenReady(func() {
 		windows.installCloseMenu()
-		go clientAttentionObserver(service).run(observerCtx, 2*time.Second)
+		windows.notch.Start()
+		observer := clientAttentionObserver(service)
+		observer.onNotch = windows.notch.UpdateSnapshot
+		go observer.run(observerCtx, 2*time.Second)
 		if output != nil {
 			fmt.Fprintln(output, "native_qa: App ready; creating actual self-drawn window")
 		}
@@ -596,6 +621,7 @@ func (p *NativePage) loadTail() {
 func (p *NativePage) applyDetail() {
 	p.chat.Busy = p.busy || p.detail.Session.Status == engine.Waiting
 	p.model.Messages = p.transcriptRows
+	p.flushPendingWorkspacePermission()
 	p.model.Error = p.problem
 	wasStopping := p.modelStopping()
 	if p.stopRequests[p.selected] != "" && !wasStopping {
@@ -1044,10 +1070,10 @@ func (p *NativePage) changeWorkspaceBranch(change func(string) (hub.Branch, erro
 	go func() {
 		_, err := change(id)
 		p.dispatch(func() {
+			p.busy = false
 			if p.selected != id || p.generation != generation {
 				return
 			}
-			p.busy = false
 			if err != nil {
 				p.problem = err.Error()
 				return
@@ -1073,10 +1099,10 @@ func (p *NativePage) setFallback(target *hub.Target) {
 	go func() {
 		err := p.api().SetFallback(p.ctx, id, targets)
 		p.dispatch(func() {
+			p.busy = false
 			if p.selected != id || p.generation != generation {
 				return
 			}
-			p.busy = false
 			if err != nil {
 				p.problem = err.Error()
 				return

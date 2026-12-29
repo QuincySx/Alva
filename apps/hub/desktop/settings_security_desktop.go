@@ -114,7 +114,7 @@ func (p *NativePage) buildSecuritySettings(c *ui.Context) {
 	settingsPageTitle(c, "权限与安全", "")
 	settingsScroll(c, "security-settings-scroll", "Permissions and security settings").Children(func() {
 		ui.Column(c).FillWidth().Gap(24).Children(func() {
-			settingsGroup(c, "security-default", "新任务的默认权限", "适用于新建的 Alva 任务。已有任务和外部引擎继续使用各自的权限配置。", func() {
+			settingsGroup(c, "security-default", "新任务的默认权限", "", func() {
 				// The rows keep their place while the form loads, so nothing
 				// below them moves when the saved value arrives.
 				ready := f.loaded && f.editor != nil
@@ -147,6 +147,7 @@ func (p *NativePage) buildSecuritySettings(c *ui.Context) {
 				}
 			})
 			p.buildSecurityCurrentTask(c)
+			p.buildSecurityNotchSection(c)
 			p.buildWorkspaceApprovals(c)
 		})
 	})
@@ -186,10 +187,89 @@ func (p *NativePage) buildSecurityCurrentTask(c *ui.Context) {
 			if !nativePermissionEngine(engineID) {
 				return
 			}
-			anchor := workspaceControlIconButton(c, "settings-permission", "修改", "shield-check", "secondary", !p.workspacePlanCanChange()).
-				Label("Settings permission policy").OnClick(func() { p.composer.permissionOpen = !p.composer.permissionOpen })
+			anchor := workspaceControlIconButton(c, "settings-permission", "修改", "shield-check", "secondary", !p.workspacePermissionCanChange()).
+				Label("Settings permission policy").OnClick(func() {
+				p.composer.confirmFull = false
+				p.composer.permissionOpen = !p.composer.permissionOpen
+			})
 			p.buildNativePermissionMenu(c, anchor)
 		})
+	})
+}
+
+func (p *NativePage) securityNotchDataDir() string {
+	if p.notchHUD != nil && p.notchHUD.dataDir != "" {
+		return p.notchHUD.dataDir
+	}
+	if p.Service != nil {
+		return p.Service.DataDirectory
+	}
+	return ""
+}
+
+func (p *NativePage) securityNotchConfig() NotchConfig {
+	if p.notchHUD != nil {
+		return p.notchHUD.Config()
+	}
+	return loadNotchConfig(p.securityNotchDataDir())
+}
+
+func (p *NativePage) saveSecurityNotchConfig(cfg NotchConfig) {
+	if p.notchHUD != nil {
+		p.notchHUD.SetConfig(cfg)
+		return
+	}
+	_ = saveNotchConfig(p.securityNotchDataDir(), cfg)
+}
+
+func (p *NativePage) buildSecurityNotchSection(c *ui.Context) {
+	if !notchSupportedPlatform() && p.notchHUD == nil {
+		return
+	}
+	cfg := p.securityNotchConfig()
+	settingsGroup(c, "security-notch", "刘海状态与审批", "", func() {
+		ui.Row(c.Key("notch-enable-row")).FillWidth().AlignItems(ui.Center).Padding(4, 0).Gap(12).Children(func() {
+			ui.Row(c).Grow(1).MinWidth(0).Gap(theme.Space1).AlignItems(ui.Center).Children(func() {
+				kit.Text(c, "在刘海显示运行状态与审批", kit.TextProps{SingleLine: true, Key: "label"})
+				kit.Help(c, "刘海审批", "有待审批或运行中的任务时，在屏幕顶部刘海处展开提示，可直接允许或拒绝，无需切换应用。")
+			})
+			enabled := cfg.Enabled
+			kit.Switch(c, &enabled, "Enable macOS notch approvals", kit.SwitchProps{
+				Key: "security-notch-enabled",
+			}).OnChange(func() {
+				cfg.Enabled = enabled
+				p.saveSecurityNotchConfig(cfg)
+			})
+		})
+		if cfg.Enabled {
+			ui.Row(c.Key("notch-style-row")).FillWidth().AlignItems(ui.Center).Padding(4, 0).Gap(12).Children(func() {
+				kit.Text(c, "外观样式", kit.TextProps{Tone: kit.ToneSecondary, SingleLine: true, Key: "style-label"}).Grow(1)
+				styleVal := "刘海"
+				if cfg.Style == NotchStyleCapsule {
+					styleVal = "胶囊"
+				}
+				workspaceControlSelect(c, "security-notch-style", &styleVal, []string{"刘海", "胶囊"}).
+					Label("Notch HUD style").Width(112).OnChange(func() {
+					if styleVal == "胶囊" {
+						cfg.Style = NotchStyleCapsule
+					} else {
+						cfg.Style = NotchStyleNotch
+					}
+					p.saveSecurityNotchConfig(cfg)
+				})
+				if p.notchHUD != nil {
+					previewLabel := "预览审批"
+					if p.notchHUD.previewActive {
+						previewLabel = "收起预览"
+					}
+					kit.Button(c, previewLabel, kit.ButtonProps{
+						Key:     "security-notch-preview",
+						Kind:    kit.Secondary,
+						OnClick: p.notchHUD.TriggerPreview,
+					}).Label("Toggle notch approval preview")
+				}
+			})
+		}
 	})
 }
 

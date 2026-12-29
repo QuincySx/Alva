@@ -264,17 +264,16 @@ func TestWorkspaceVoiceToolbarKeepsSendAtNarrowWidths(t *testing.T) {
 				p.observeWorkspaceVoice()
 				ui.Column(c).Width(tc.width).Children(func() { p.buildWorkspaceComposer(c) })
 			}, 960, 680)
-			connectionClick(t, tester, "Start dictation")
-			recorder.update(speech.Snapshot{State: speech.Recording, StartedAt: time.Now()}, false)
 			tester.Frame()
+			if _, shown := tester.Find("Start dictation"); shown {
+				t.Fatal("voice dictation button should be removed from composer toolbar")
+			}
 			composer, ok := tester.Find("Task composer")
 			send, found := tester.Find("Send")
-			pill, recorded := tester.Find("Stop dictation")
-			if !ok || !found || !recorded || send.W != 28 || send.H != 28 || pill.H != 28 || pill.W > 160 || send.X+send.W > composer.X+composer.W || pill.X+pill.W > send.X || send.Y < 0 || send.Y+send.H > 680 {
-				t.Fatal("recording displaced the complete Send action", composer, pill, send)
+			model, modelOK := tester.Find("Agent and model")
+			if !ok || !found || !modelOK || send.W != 28 || send.H != 28 || send.X+send.W > composer.X+composer.W || model.X+model.W > send.X || send.Y < 0 || send.Y+send.H > 680 {
+				t.Fatal("right-aligned model picker displaced Send or misaligned", composer, model, send)
 			}
-			recorder.update(speech.Snapshot{State: speech.Cancelled}, true)
-			tester.Frame()
 		})
 	}
 }
@@ -310,15 +309,15 @@ func TestWorkspaceVoiceStopAndRunningTaskStopRemainIndependent(t *testing.T) {
 	recorder := newWorkspaceFakeRecorder()
 	p.voice.start = func(context.Context, speech.Options) (speech.Recorder, error) { return recorder, nil }
 	tester := ui.NewTester(workspaceStaticView(p), 960, 680)
-	connectionClick(t, tester, "Start dictation")
+	p.startWorkspaceVoice()
 	recorder.update(speech.Snapshot{State: speech.Recording, StartedAt: time.Now()}, false)
 	tester.Frame()
 	stop, found := tester.Find("Stop")
-	voice, recorded := tester.Find("Stop dictation")
-	if !found || !recorded || stop.W != 28 || stop.H != 28 || voice.H != 28 || voice.X+voice.W > stop.X {
-		t.Fatal("task and microphone stop are not independently reachable", voice, stop)
+	if !found || stop.W != 28 || stop.H != 28 {
+		t.Fatal("task stop is not reachable while voice is active", stop)
 	}
-	connectionClick(t, tester, "Stop dictation")
+	p.finishWorkspaceVoiceForNavigation()
+	tester.Frame()
 	if recorder.stops.Load() != 1 || recorder.cancels.Load() != 0 || owner.cancels.Load() != 0 || !s.Runtime.HasActive() {
 		t.Fatal("voice Stop changed the Agent owner")
 	}
@@ -351,7 +350,7 @@ func TestWorkspaceVoiceSettingsNavigationStopsCaptureAndRetainsBoundText(t *test
 	recorder := newWorkspaceFakeRecorder()
 	p.voice.start = func(context.Context, speech.Options) (speech.Recorder, error) { return recorder, nil }
 	tester, _ := preferenceTester(p)
-	connectionClick(t, tester, "Start dictation")
+	p.startWorkspaceVoice()
 	recorder.update(speech.Snapshot{State: speech.Recording, StartedAt: time.Now()}, false)
 	openPreferencePage(t, p, tester)
 	if p.pane != "preferences" || recorder.stops.Load() != 1 || recorder.cancels.Load() != 0 || p.voice.recorder == nil {
@@ -376,7 +375,8 @@ func TestWorkspaceVoiceRecordingBlocksHomeSendAndDirectAdmission(t *testing.T) {
 	recorder := newWorkspaceFakeRecorder()
 	p.voice.start = func(context.Context, speech.Options) (speech.Recorder, error) { return recorder, nil }
 	tester := ui.NewTester(workspaceStaticView(p), 960, 680)
-	connectionClick(t, tester, "Start dictation")
+	p.startWorkspaceVoice()
+	tester.Frame()
 	connectionClick(t, tester, "Send")
 	p.sendWorkspaceDraft()
 	p.sendPreparedSnapshot("direct attempted bypass", nil, nil)
@@ -421,7 +421,8 @@ func TestWorkspaceVoiceHomePendingFirstSendBindsOnlyItsCreatedSession(t *testing
 			recorder := newWorkspaceFakeRecorder()
 			p.voice.start = func(context.Context, speech.Options) (speech.Recorder, error) { return recorder, nil }
 			tester := ui.NewTester(workspaceStaticView(p), 960, 680)
-			connectionClick(t, tester, "Start dictation")
+			p.startWorkspaceVoice()
+			tester.Frame()
 			p.model.Draft = "send this edited text only"
 			p.voice.problem = "请先结束录音并确认文字，再发送。"
 			recorder.update(speech.Snapshot{State: speech.Completed, Text: "retained home voice"}, true)

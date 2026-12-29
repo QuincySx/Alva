@@ -1045,7 +1045,7 @@ func TestWorkspaceResourcesNarrowLongTabsStayBoundedAndCanReorderPopout(t *testi
 	if err := tester.Click("Open resource tab"); err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Join(tester.Menu(), "|"); got != "项目文件|Git 改动|浏览器|轨迹|协作|后台进程|后台 Agent|知识库|设计稿|协作工件" {
+	if got := strings.Join(tester.Menu(), "|"); got != "项目文件|Git 改动|浏览器|轨迹|协作|后台进程|后台 Agent|分屏对话|知识库|设计稿|协作工件" {
 		t.Fatalf("resource add menu = %q", got)
 	}
 	tester.CloseMenu()
@@ -1260,7 +1260,7 @@ func TestWorkspaceResourceEntriesHideUnavailableCollaboration(t *testing.T) {
 		t.Fatal("empty pane advertised collaboration without its service")
 	}
 	connectionClick(t, tester, "Open resource tab")
-	if got := strings.Join(tester.Menu(), "|"); got != "项目文件|Git 改动|浏览器|轨迹|后台进程|后台 Agent|知识库|设计稿|协作工件" {
+	if got := strings.Join(tester.Menu(), "|"); got != "项目文件|Git 改动|浏览器|轨迹|后台进程|后台 Agent|分屏对话|知识库|设计稿|协作工件" {
 		t.Fatal("add menu does not list exactly the available tools", got)
 	}
 	tester.CloseMenu()

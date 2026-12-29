@@ -94,3 +94,44 @@ func TestWorkspaceSavedPermissionWaitsForActualStore(t *testing.T) {
 		t.Fatal("failed store transition changed the visible policy")
 	}
 }
+
+func TestWorkspacePermissionCanSwitchWhileRunningAndCommitsWhenIdle(t *testing.T) {
+	service, _ := fixture(t)
+	session, err := service.Create(t.Context(), "running policy switch", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := NewNativePage(service)
+	p.selectSession(session.ID)
+	tester := ui.NewTester(workspaceStaticView(p), 1240, 850)
+	waitWorkspace(t, p, tester, func() bool {
+		return p.detail.Session.ID == session.ID && p.planLoaded[p.workspacePlanKey()] && !p.chat.Busy
+	})
+
+	// Simulate an active turn in the UI.
+	p.detail.Session.Status = hub.Running
+	p.model.ActiveRunID = "run-active"
+	tester.Frame()
+
+	if err := tester.Click("Permission policy"); err != nil {
+		t.Fatal(err)
+	}
+	tester.Frame()
+	if err := tester.Click("自动审批"); err != nil {
+		t.Fatal(err)
+	}
+	tester.Frame()
+	if p.workspacePermissionPolicy() != hub.PermissionAuto || !p.workspacePermissionQueued() {
+		t.Fatalf("expected Auto policy queued while running, got policy=%v queued=%v", p.workspacePermissionPolicy(), p.workspacePermissionQueued())
+	}
+
+	// Once the turn finishes, the composer flushes the queued choice to storage automatically.
+	p.detail.Session.Status = ""
+	p.model.ActiveRunID = ""
+	tester.Frame()
+	waitWorkspace(t, p, tester, func() bool { return !p.busy && !p.composer.settingsSaving })
+	stored, err := service.Store.Settings(t.Context(), session.ID)
+	if err != nil || stored.PermissionPolicy != hub.PermissionAuto || p.workspacePermissionQueued() {
+		t.Fatalf("queued permission did not commit when turn finished: stored=%+v queued=%v err=%v", stored, p.workspacePermissionQueued(), err)
+	}
+}

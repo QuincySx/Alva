@@ -54,21 +54,48 @@ type workspaceCompanionState struct {
 	knowledge                                      workspaceCompanionKnowledgeState
 	experience                                     workspaceCompanionExperienceState
 	panel                                          workspaceCompanionPanelState
+	setup                                          workspacePrimarySetupState
+	privatePanel                                   workspacePrivatePanelState
+	userChoseOverview                              bool
 }
 
 // openWorkspaceBotUnified opens the single unified Alva Bot workspace containing
-// the overview console ("总控台"), partners ("智能体"), and groups ("群聊").
+// the primary coordinator Bot, role partners ("智能体"), groups ("群聊"), and
+// control center ("总控台").
 func (p *NativePage) openWorkspaceBotUnified() {
 	if p.api().Companions() == nil {
 		p.openWorkspaceBot()
 		return
 	}
+	v := &p.companions
 	p.setPane("companions")
-	if !p.companions.loaded {
+	if !v.loaded {
+		if v.selected == "" && v.editor == "" {
+			if p.selected != "" && p.api().Teams() != nil {
+				v.kind = "overview"
+			} else {
+				v.kind = "setup"
+				p.ensurePrimaryBotSetupDraft(false)
+			}
+		}
 		p.reloadWorkspaceCompanions()
+		if p.api().Teams() != nil {
+			p.reloadWorkspaceBot()
+		}
+		return
 	}
-	if p.api().Teams() != nil && p.companions.selected == "" && p.companions.editor == "" {
-		p.companions.kind = "overview"
+	if v.selected == "" && v.editor == "" && !v.userChoseOverview {
+		if primary, ok := primaryCoordinatorCompanion(v.profiles); ok {
+			p.selectWorkspaceCompanion(primary)
+			return
+		}
+		if !hasActiveCompanions(v.profiles) && p.selected == "" {
+			p.openPrimaryBotSetup()
+			return
+		}
+	}
+	if p.api().Teams() != nil && v.selected == "" && v.editor == "" && v.kind != "setup" {
+		v.kind = "overview"
 		p.reloadWorkspaceBot()
 	}
 }
@@ -178,6 +205,20 @@ func (p *NativePage) reloadWorkspaceCompanions() {
 				v.archiveProblem = archiveErr.Error()
 			}
 			v.problem = ""
+			if p.pane == "companions" && v.selected == "" && v.editor == "" && !v.userChoseOverview {
+				if primary, ok := primaryCoordinatorCompanion(v.profiles); ok {
+					if v.kind == "" || v.kind == "setup" || v.kind == "overview" {
+						p.selectWorkspaceCompanion(primary)
+					}
+				} else if !hasActiveCompanions(v.profiles) && p.selected == "" && (v.kind == "" || v.kind == "setup") {
+					p.openPrimaryBotSetup()
+				} else if v.kind == "setup" && hasActiveCompanions(v.profiles) {
+					if p.api().Teams() != nil {
+						v.kind = "overview"
+						p.reloadWorkspaceBot()
+					}
+				}
+			}
 		})
 	}()
 }
@@ -189,6 +230,7 @@ func (p *NativePage) selectWorkspaceCompanion(profile hub.CompanionProfile) {
 	v.groupDraft = hub.CompanionGroup{}
 	v.groupEpoch++
 	v.kind = "profile"
+	v.userChoseOverview = false
 	v.memberHistory = ""
 	v.selected = profile.ID
 	v.editor = ""
@@ -200,7 +242,11 @@ func (p *NativePage) selectWorkspaceCompanion(profile hub.CompanionProfile) {
 	v.prompt = ""
 	v.knowledge.reset()
 	v.experience.open = false
+	v.privatePanel.bindProfile(profile.ID)
 	p.loadWorkspaceCompanionPrivate(profile.ID, p.generation)
+	if v.privatePanel.open {
+		p.loadWorkspacePrivatePanel()
+	}
 }
 func (p *NativePage) selectWorkspaceCompanionGroup(group hub.CompanionGroup) {
 	v := &p.companions
@@ -210,6 +256,7 @@ func (p *NativePage) selectWorkspaceCompanionGroup(group hub.CompanionGroup) {
 	v.groupEpoch++
 	v.profile = hub.CompanionProfile{}
 	v.kind = "group"
+	v.userChoseOverview = false
 	v.memberHistory = ""
 	v.selected = group.ID
 	v.editor = ""
@@ -424,6 +471,7 @@ func (p *NativePage) saveWorkspaceCompanionGroup() {
 			v.editor = ""
 			v.problem = ""
 			if scopeChanged {
+				v.prompt = ""
 				v.scope = saved.ScopeRevision
 				v.groupEpoch++
 				p.clearWorkspaceCompanionGroupHistory()
@@ -454,6 +502,13 @@ func (p *NativePage) openWorkspaceCompanionChat() {
 				return
 			}
 			v.conversation = conversation
+			// If this companion already has an opened conversation on the same
+			// route, preserve prior consent so the user is not forced to tick
+			// the approval checkbox every time they return to the Bot.
+			if conversation.SessionID != "" && !v.profile.Deleted && v.profile.Enabled && hub.RouteKey(conversation.Profile.Target) == hub.RouteKey(v.profile.Target) {
+				v.approved = true
+				v.approvedProfiles = []hub.CompanionProfile{v.profile}
+			}
 			if p.pane != "companions" || p.generation != generation {
 				return
 			}
@@ -464,24 +519,44 @@ func (p *NativePage) openWorkspaceCompanionChat() {
 }
 func (p *NativePage) sendWorkspaceCompanion() {
 	v := &p.companions
-	if v.busy || v.conversation.SessionID == "" {
+	if v.busy || v.profile.ID == "" || strings.TrimSpace(v.prompt) == "" {
 		return
 	}
 	v.busy = true
-	id, prompt, approved := v.profile.ID, v.prompt, v.approved
+	id, prompt, approved, epoch, generation := v.profile.ID, v.prompt, v.approved, v.groupEpoch, p.generation
+	existingSession := v.conversation.SessionID
 	snapshots := append([]hub.CompanionProfile(nil), v.approvedProfiles...)
 	go func() {
-		_, err := p.api().SubmitCompanion(context.Background(), hub.LocalCompanionOwner, id, prompt, approved, snapshots...)
+		var opened hub.CompanionConversation
+		var err error
+		if existingSession == "" {
+			opened, err = p.api().OpenCompanion(p.ctx, hub.LocalCompanionOwner, id, approved)
+		}
+		if err == nil {
+			_, err = p.api().SubmitCompanion(context.Background(), hub.LocalCompanionOwner, id, prompt, approved, snapshots...)
+		}
 		p.finishCompanionWork(func() {
 			if err != nil {
-				v.problem = err.Error()
+				if v.profile.ID == id && v.groupEpoch == epoch {
+					v.problem = err.Error()
+				}
 				return
+			}
+			if opened.SessionID != "" && v.profile.ID == id && v.kind == "profile" && v.groupEpoch == epoch {
+				v.conversation = opened
+				if p.pane == "companions" && p.generation == generation {
+					p.selectSession(opened.SessionID)
+					p.pane = "companions"
+				}
 			}
 			if v.profile.ID == id && v.prompt == prompt {
 				v.prompt = ""
 			}
 			v.problem = ""
 			p.poll()
+			if v.privatePanel.open {
+				p.loadWorkspacePrivatePanel()
+			}
 		})
 	}()
 }
@@ -757,36 +832,49 @@ func (p *NativePage) buildWorkspaceCompanions(c *ui.Context) {
 					}
 					ui.Scroll(c.Key("companion-roster-scroll")).Grow(1).MinHeight(0).FillWidth().Children(func() {
 						ui.Column(c.Key("companion-roster-list")).FillWidth().Gap(4).Children(func() {
-							if p.api().Teams() != nil {
-								selected := v.kind == "overview" && v.editor == ""
-								pendingCount := len(p.botState().overview.PendingInteractions)
-								overviewRow := companionRosterRow(c, "bot-overview-nav", "总控台", selected, v.busy || v.running)
-								overviewRow.OnClick(func() {
-									v.kind = "overview"
-									v.editor = ""
-									v.selected = ""
-									v.problem = ""
-									v.experience.open = false
-									v.knowledge.open = false
-									p.reloadWorkspaceBot()
-								})
-								overviewRow.Children(func() {
-									ui.Icon(c, workspaceIcon("bot")).Size(16, 16).Margin(0, 4).TextColor(t.TextMuted).Shrink(0)
-									ui.Text(c, "总控台").FontSize(theme.FontSizeBody).TextColor(t.Text).SingleLine().Grow(1).MinWidth(0)
-									if pendingCount > 0 {
-										kit.Badge(c, fmt.Sprintf("%d", pendingCount), kit.BadgeProps{Tone: kit.BadgeWarning, Key: "pending"})
-									}
-								})
-								ui.Box(c.Key("roster-overview-gap")).Height(6).FillWidth()
-							}
 							q := strings.ToLower(strings.TrimSpace(v.query))
 							allProfiles := append(append([]hub.CompanionProfile(nil), v.profiles...), v.archive.Profiles...)
 							allGroups := append(append([]hub.CompanionGroup(nil), v.groups...), v.archive.Groups...)
 
-							if len(allProfiles) > 0 {
+							// Primary coordinator Bot pinned at the top (or quick setup entry when absent).
+							primaryBot, hasPrimary := primaryCoordinatorCompanion(v.profiles)
+							if hasPrimary {
+								if q == "" || strings.Contains(strings.ToLower(primaryBot.Name), q) {
+									name := primaryBot.Name
+									if !primaryBot.Enabled {
+										name += " · 已停用"
+									}
+									selected := v.selected == primaryBot.ID && v.kind == "profile" && v.editor == ""
+									row := companionRosterRow(c, "companion-"+primaryBot.ID, "Open companion "+primaryBot.Name, selected, v.busy || v.running)
+									row.OnClick(func() { p.selectWorkspaceCompanion(primaryBot) })
+									row.Children(func() {
+										ui.Icon(c, workspaceIcon("bot")).Size(16, 16).Margin(0, 4).TextColor(t.Text).Shrink(0)
+										ui.Text(c, name).FontSize(theme.FontSizeBody).FontWeight(theme.FontWeightStrong).TextColor(t.Text).SingleLine().Grow(1).MinWidth(0)
+										kit.Badge(c, "主", kit.BadgeProps{Tone: kit.BadgeAccent, Key: "primary-badge"})
+									})
+								}
+							} else if q == "" {
+								selected := v.kind == "setup" && v.editor == ""
+								setupRow := companionRosterRow(c, "primary-bot-setup-nav", "创建主 Bot", selected, v.busy || v.running)
+								setupRow.OnClick(p.openPrimaryBotSetup)
+								setupRow.Children(func() {
+									ui.Icon(c, workspaceIcon("bot")).Size(16, 16).Margin(0, 4).TextColor(t.TextMuted).Shrink(0)
+									ui.Text(c, "创建主 Bot").FontSize(theme.FontSizeBody).TextColor(t.Text).SingleLine().Grow(1).MinWidth(0)
+								})
+							}
+
+							var otherProfiles []hub.CompanionProfile
+							for _, profile := range allProfiles {
+								if hasPrimary && profile.ID == primaryBot.ID {
+									continue
+								}
+								otherProfiles = append(otherProfiles, profile)
+							}
+							if len(otherProfiles) > 0 {
+								ui.Box(c.Key("roster-profiles-gap")).Height(6).FillWidth()
 								ui.Text(c, "智能体").FontSize(12).FontWeight(500).TextColor(t.TextMuted).Padding(0, 8)
 							}
-							for _, profile := range allProfiles {
+							for _, profile := range otherProfiles {
 								profile := profile
 								if q != "" && !strings.Contains(strings.ToLower(profile.Name), q) {
 									continue
@@ -833,8 +921,33 @@ func (p *NativePage) buildWorkspaceCompanions(c *ui.Context) {
 									ui.Text(c, name).FontSize(theme.FontSizeBody).TextColor(t.Text).SingleLine().Grow(1).MinWidth(0)
 								})
 							}
+
+							if p.api().Teams() != nil || p.companionExperienceService() || p.botTriggersAvailable() {
+								ui.Box(c.Key("roster-tools-sep")).Height(1).FillWidth().Margin(8, 4, 6, 4).Background(t.Border.Alpha(.5))
+							}
+							if p.api().Teams() != nil {
+								selected := v.kind == "overview" && v.editor == ""
+								pendingCount := len(p.botState().overview.PendingInteractions)
+								overviewRow := companionRosterRow(c, "bot-overview-nav", "总控台", selected, v.busy || v.running)
+								overviewRow.OnClick(func() {
+									v.kind = "overview"
+									v.userChoseOverview = true
+									v.editor = ""
+									v.selected = ""
+									v.problem = ""
+									v.experience.open = false
+									v.knowledge.open = false
+									p.reloadWorkspaceBot()
+								})
+								overviewRow.Children(func() {
+									kit.Icon(c, kiticon.Sliders, kit.IconProps{Small: true, Tone: kit.ToneSecondary, Key: "i"}).Margin(0, 5)
+									ui.Text(c, "总控台").FontSize(theme.FontSizeBody).TextColor(t.Text).SingleLine().Grow(1).MinWidth(0)
+									if pendingCount > 0 {
+										kit.Badge(c, fmt.Sprintf("%d", pendingCount), kit.BadgeProps{Tone: kit.BadgeWarning, Key: "pending"})
+									}
+								})
+							}
 							if p.companionExperienceService() {
-								ui.Box(c.Key("roster-shared-gap")).Height(8).FillWidth()
 								selected := v.kind == "shared" && v.experience.open
 								sharedRow := companionRosterRow(c, "companion-shared-specs", "公共规范", selected, v.busy || v.running)
 								sharedRow.OnClick(p.openWorkspaceSharedSpecs)
@@ -848,7 +961,7 @@ func (p *NativePage) buildWorkspaceCompanions(c *ui.Context) {
 								trigRow := companionRosterRow(c, "bot-triggers-nav", "触发器", selected, v.busy || v.running)
 								trigRow.OnClick(p.openWorkspaceBotTriggers)
 								trigRow.Children(func() {
-									kit.Icon(c, kiticon.Sliders, kit.IconProps{Small: true, Tone: kit.ToneSecondary, Key: "i"}).Margin(0, 5)
+									kit.Icon(c, kiticon.Clock, kit.IconProps{Small: true, Tone: kit.ToneSecondary, Key: "i"}).Margin(0, 5)
 									ui.Text(c, "触发器").FontSize(theme.FontSizeBody).TextColor(t.Text).SingleLine().Grow(1).MinWidth(0)
 								})
 							}
@@ -905,15 +1018,16 @@ func (p *NativePage) buildWorkspaceCompanions(c *ui.Context) {
 					p.buildWorkspaceBotTriggers(c)
 					return
 				}
+				if v.kind == "setup" {
+					p.buildWorkspacePrimaryBotSetup(c)
+					return
+				}
 				if v.kind == "overview" && p.api().Teams() != nil {
 					p.buildWorkspaceBot(c)
 					return
 				}
 				if v.selected == "" {
-					ui.Column(c.Key("companion-empty")).Fill().AlignItems(ui.Center).Justify(ui.Center).Gap(8).Children(func() {
-						kit.Icon(c, kiticon.Users, kit.IconProps{Tone: kit.ToneSecondary})
-						ui.Text(c, "选择智能体或群聊").FontSize(workspaceFontSubtitle).TextColor(t.TextMuted)
-					})
+					p.buildWorkspacePrimaryBotSetup(c)
 					return
 				}
 				p.buildWorkspaceCompanionHeader(c)
@@ -924,10 +1038,12 @@ func (p *NativePage) buildWorkspaceCompanions(c *ui.Context) {
 				}
 			})
 
-			// Right-side collapsible group panel (待办 & GitHub) beside the center group chat.
+			// Right-side collapsible panel: 待办 & GitHub for groups, 协作 & 待办 for private Bot chats.
 			viewportWidth, _ := c.Size()
 			if p.workspaceGroupPanelVisible(viewportWidth) {
 				p.buildWorkspaceGroupRightPanel(c)
+			} else if p.workspacePrivatePanelVisible() {
+				p.buildWorkspacePrivateRightPanel(c)
 			}
 		})
 	})
@@ -971,7 +1087,7 @@ func (p *NativePage) buildWorkspaceCompanionHeader(c *ui.Context) {
 					kit.IconButton(c, kiticon.Panel, "Toggle group panel", kit.IconButtonProps{
 						Key:     "group-panel-toggle",
 						Tooltip: "群面板（待办与 GitHub）",
-						OnClick: p.toggleWorkspaceGroupPanel,
+						OnClick: func() { p.toggleWorkspaceGroupPanelVisible(panelShown) },
 					}).AlignSelf(ui.Center)
 					if n := v.panel.attention.OwnerTurnCount; n > 0 && !panelShown {
 						kit.Badge(c, fmt.Sprintf("%d", n), kit.BadgeProps{Tone: kit.BadgeDanger, Key: "group-panel-badge"})
@@ -994,7 +1110,7 @@ func (p *NativePage) buildWorkspaceCompanionHeader(c *ui.Context) {
 					kit.IconButton(c, kiticon.Panel, "Toggle group panel", kit.IconButtonProps{
 						Key:     "group-panel-toggle",
 						Tooltip: "群面板（待办与 GitHub）",
-						OnClick: p.toggleWorkspaceGroupPanel,
+						OnClick: func() { p.toggleWorkspaceGroupPanelVisible(panelShown) },
 					}).AlignSelf(ui.Center)
 					if n := v.panel.attention.OwnerTurnCount; n > 0 && !panelShown {
 						kit.Badge(c, fmt.Sprintf("%d", n), kit.BadgeProps{Tone: kit.BadgeDanger, Key: "group-panel-badge"})
@@ -1011,14 +1127,30 @@ func (p *NativePage) buildWorkspaceCompanionHeader(c *ui.Context) {
 					Busy:    v.busy,
 					OnClick: p.loadWorkspaceCompanionGroup,
 				}).AlignSelf(ui.Center)
-			} else if p.companionExperienceService() {
-				kit.Button(c, "经验与总结", kit.ButtonProps{
-					Key:     "companion-experience",
-					Kind:    kit.Ghost,
-					Icon:    kiticon.Book,
-					Tooltip: "个人工作经验与总结",
-					OnClick: func() { p.openWorkspaceCompanionExperience(v.profile) },
-				}).Label("经验与总结").AlignSelf(ui.Center)
+			} else {
+				if p.workspacePrivatePanelAvailable() {
+					kit.IconButton(c, kiticon.Panel, "Toggle bot activity panel", kit.IconButtonProps{
+						Key:     "private-panel-toggle",
+						Tooltip: "协作与待办",
+						OnClick: p.toggleWorkspacePrivatePanel,
+					}).AlignSelf(ui.Center)
+					pendingN := len(p.botState().overview.PendingInteractions)
+					if v.privatePanel.attention.OwnerTurnCount > pendingN {
+						pendingN = v.privatePanel.attention.OwnerTurnCount
+					}
+					if pendingN > 0 && !v.privatePanel.open {
+						kit.Badge(c, fmt.Sprintf("%d", pendingN), kit.BadgeProps{Tone: kit.BadgeDanger, Key: "private-panel-badge"})
+					}
+				}
+				if p.companionExperienceService() {
+					kit.Button(c, "经验与总结", kit.ButtonProps{
+						Key:     "companion-experience",
+						Kind:    kit.Ghost,
+						Icon:    kiticon.Book,
+						Tooltip: "个人工作经验与总结",
+						OnClick: func() { p.openWorkspaceCompanionExperience(v.profile) },
+					}).Label("经验与总结").AlignSelf(ui.Center)
+				}
 			}
 			blocked := v.busy || p.workspaceCompanionGroupRunning()
 			if isGroup {
@@ -1103,8 +1235,24 @@ func (p *NativePage) buildWorkspaceCompanionProfile(c *ui.Context) {
 	ui.Scroll(c.Key("profile-editor-scroll")).Grow(1).MinHeight(0).FillWidth().Children(func() {
 		ui.Column(c.Key("profile-editor-viewport")).FillWidth().AlignItems(ui.Center).Padding(8, companionEditorGutter, 24).Children(func() {
 			ui.Column(c.Key("profile-editor-form")).FillWidth().MaxWidth(companionEditorWidth).Gap(24).Children(func() {
-				// Identity fields.
+				// Identity fields (with quick role presets when creating a new Bot).
 				ui.Column(c.Key("profile-identity")).FillWidth().Gap(16).Children(func() {
+					if v.profile.ID == "" {
+						ui.Row(c.Key("profile-presets")).FillWidth().Gap(6).Wrap().AlignItems(ui.Center).Children(func() {
+							for _, preset := range workspaceCompanionRolePresets {
+								preset := preset
+								kit.Button(c, preset.Label, kit.ButtonProps{
+									Key:      "preset-" + preset.Key,
+									Kind:     kit.Secondary,
+									Disabled: v.busy,
+									OnClick: func() {
+										v.profile.Name = preset.Name
+										v.profile.Role = preset.Role
+									},
+								})
+							}
+						})
+					}
 					ui.Column(c.Key("profile-name-field")).FillWidth().Gap(8).Children(func() {
 						ui.Text(c, "名字").FontSize(workspaceFontBody).FontWeight(500).TextColor(t.TextMuted)
 						workspaceControlInput(c, "companion-name", &v.profile.Name).Label("Companion name").FillWidth().Disabled(v.busy)
@@ -1119,17 +1267,18 @@ func (p *NativePage) buildWorkspaceCompanionProfile(c *ui.Context) {
 				ui.Row(c.Key("profile-route-row")).FillWidth().Gap(16).Wrap().AlignItems(ui.Start).Children(func() {
 					ui.Column(c.Key("profile-target-field")).Grow(1).MinWidth(168).Gap(8).Children(func() {
 						ui.Text(c, "模型与账号").FontSize(workspaceFontBody).FontWeight(500).TextColor(t.TextMuted)
-						labels := []string{}
 						targets := p.api().AvailableTargets()
+						labels := p.companionTargetOptionLabels(targets)
 						selected := ""
-						for _, target := range targets {
-							label := workspaceTargetLabel(target) + " · " + target.AccountSource + " · " + target.BillingRoute
-							labels = append(labels, label)
+						for i, target := range targets {
 							if hub.RouteKey(target) == hub.RouteKey(v.profile.Target) {
-								selected = label
+								selected = labels[i]
+								break
 							}
 						}
-						workspaceControlSelect(c, "companion-target", &selected, labels).Label("Companion model and Agent").FillWidth().Disabled(v.busy).OnChange(func() {
+						workspaceControlSelect(c, "companion-target", &selected, labels).
+							Label("Companion model and Agent").Tooltip(companionTargetAuditTooltip(v.profile.Target)).
+							FillWidth().Disabled(v.busy).OnChange(func() {
 							for i, label := range labels {
 								if label == selected {
 									v.profile.Target = targets[i]
@@ -1138,14 +1287,14 @@ func (p *NativePage) buildWorkspaceCompanionProfile(c *ui.Context) {
 						})
 					})
 					ui.Column(c.Key("profile-policy-field")).Width(146).Shrink(0).Gap(8).Children(func() {
-						ui.Text(c, "执行权限").FontSize(workspaceFontBody).FontWeight(500).TextColor(t.TextMuted)
+						ui.Text(c, "审批模式").FontSize(workspaceFontBody).FontWeight(500).TextColor(t.TextMuted)
 						policy := "每次询问"
 						if v.profile.PermissionPolicy == hub.PermissionAuto {
-							policy = "自动批准低风险"
+							policy = "自动审批"
 						}
-						workspaceControlSelect(c, "companion-policy", &policy, []string{"每次询问", "自动批准低风险"}).Label("Companion permission policy").FillWidth().Disabled(v.busy).OnChange(func() {
+						workspaceControlSelect(c, "companion-policy", &policy, []string{"每次询问", "自动审批"}).Label("Companion permission policy").FillWidth().Disabled(v.busy).OnChange(func() {
 							v.profile.PermissionPolicy = hub.PermissionAsk
-							if policy == "自动批准低风险" {
+							if policy == "自动审批" {
 								v.profile.PermissionPolicy = hub.PermissionAuto
 							}
 						})
@@ -1494,7 +1643,7 @@ func (p *NativePage) buildWorkspaceCompanionChat(c *ui.Context) {
 							Key:      "companion-stop-" + id + "-" + executionID,
 							Kind:     kit.Danger,
 							Icon:     kiticon.Stop,
-							Disabled: executionID == "" || p.modelStopping(),
+							Disabled: executionID == "" || (p.modelStopping() && !p.stopRetry[id]),
 							OnClick:  func() { p.stopExecution(id, executionID) },
 						}).Label("Stop companion execution")
 					}
@@ -1511,47 +1660,64 @@ func (p *NativePage) buildWorkspaceCompanionChat(c *ui.Context) {
 			if v.conversation.SessionID == "" {
 				ui.Scroll(c.Key("private-cold-open")).FillWidth().Grow(1).MinHeight(0).Children(func() {
 					ui.Column(c.Key("welcome")).FillWidth().AlignItems(ui.Center).Padding(theme.Space8, theme.Space4).Children(func() {
-						ui.Column(c.Key("private-start")).FillWidth().MaxWidth(500).Gap(theme.Space4).Children(func() {
-							kit.Text(c, v.profile.Name, kit.TextProps{Role: kit.RoleHeading, Strong: true})
-							if strings.TrimSpace(v.profile.Role) != "" {
-								ui.Text(c, v.profile.Role).FontSize(workspaceFontBody).LineHeight(1.5).TextColor(t.Text).Wrap().FillWidth()
+						ui.Column(c.Key("private-start")).FillWidth().MaxWidth(560).Gap(theme.Space4).Children(func() {
+							ui.Row(c.Key("private-start-head")).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
+								if isCoordinatorCompanion(v.profile) {
+									ui.Box(c.Key("private-bot-glyph")).Size(34, 34).Radius(theme.RadiusCtrl).Shrink(0).
+										Background(theme.UI(theme.Of(c).Subtle)).Center().Children(func() {
+										ui.Icon(c, workspaceIcon("bot")).Size(18, 18).TextColor(t.Text)
+									})
+								}
+								kit.Text(c, v.profile.Name, kit.TextProps{Role: kit.RoleHeading, Strong: true})
+							})
+							if summary := companionRoleSummary(v.profile); summary != "" {
+								ui.Text(c, summary).FontSize(workspaceFontBody).LineHeight(1.5).TextColor(t.TextMuted).Wrap().FillWidth()
 							}
-							buildWorkspaceQuickPrompts(c, "companion-quick-prompts", []workspaceQuickPrompt{
+							prompts := []workspaceQuickPrompt{
 								{Key: "exp", Label: "总结近期工作经验", Prompt: "总结近期与我职责相关的工作经验，整理为待确认草稿。"},
 								{Key: "check", Label: "整理审查清单", Prompt: "根据我的职责，整理一份可直接复用的审查清单。"},
 								{Key: "review", Label: "评审当前方案", Prompt: "按你的职责评审当前工作区方案，列出风险与改进点。"},
-							}, func(prompt string) { v.prompt = prompt })
-							p.buildWorkspaceCompanionApproval(c, v.profile.Target)
-							kit.Button(c, "打开会话", kit.ButtonProps{
-								Key:      "companion-open-chat",
-								Kind:     kit.Primary,
-								Disabled: v.busy || !v.profile.Enabled || !v.approved,
-								OnClick:  p.openWorkspaceCompanionChat,
-							}).Label("Open companion private conversation").AlignSelf(ui.Start)
+							}
+							if isCoordinatorCompanion(v.profile) {
+								prompts = []workspaceQuickPrompt{
+									{Key: "scan", Label: "盘点工作区", Prompt: "看看这个工作区里有什么，梳理关键模块与近期风险给我。"},
+									{Key: "team", Label: "拆分专职伙伴与群聊", Prompt: "帮我按当前项目拆分「研发」和「审查」两个专职伙伴，并拉一个项目群聊。"},
+									{Key: "delegate", Label: "委派并行任务", Prompt: "先查看当前可用路由，再把任务拆给底层 Worker 并行处理："},
+								}
+							}
+							buildWorkspaceQuickPrompts(c, "companion-quick-prompts", prompts, func(prompt string) { v.prompt = prompt })
 						})
 					})
 				})
-				return
+			} else {
+				// Transcript area (single-bot identity lives in the header only).
+				ui.Column(c.Key("private-transcript-wrap")).FillWidth().Grow(1).MinHeight(0).Gap(8).Children(func() {
+					if p.selected == v.conversation.SessionID {
+						p.syncToolBlocks()
+						p.followTranscriptScroll()
+						p.chat.BuildMessages(c)
+					} else {
+						kit.Button(c, "查看私聊记录", kit.ButtonProps{
+							Key:     "companion-observe-private",
+							Kind:    kit.Secondary,
+							OnClick: func() { p.selectSession(v.conversation.SessionID); p.pane = "companions" },
+						})
+					}
+				})
 			}
 
-			// Transcript area (single-bot identity lives in the header only).
-			ui.Column(c.Key("private-transcript-wrap")).FillWidth().Grow(1).MinHeight(0).Gap(8).Children(func() {
-				if p.selected == v.conversation.SessionID {
-					p.buildApprovals(c)
-					p.buildQuestions(c)
-					p.chat.BuildMessages(c)
-				} else {
-					kit.Button(c, "查看私聊记录", kit.ButtonProps{
-						Key:     "companion-observe-private",
-						Kind:    kit.Secondary,
-						OnClick: func() { p.selectSession(v.conversation.SessionID); p.pane = "companions" },
-					})
-				}
-			})
-
-			// Bottom Composer-matching input bar (single borderless surface, matching main chat).
+			// Bottom Composer-matching input bar with pinned approval prompt directly above it.
 			ui.Column(c.Key("private-compose-area")).FillWidth().Gap(6).Children(func() {
-				p.buildWorkspaceCompanionApproval(c, v.profile.Target)
+				p.buildModelSwitchContextGuard(c, true)
+				if v.conversation.SessionID != "" && p.selected == v.conversation.SessionID {
+					if !p.buildPinnedRequests(c) {
+						p.buildApprovals(c)
+						p.buildQuestions(c)
+					}
+				}
+				if v.conversation.SessionID == "" || !v.approved {
+					p.buildWorkspaceCompanionApproval(c, v.profile.Target)
+				}
 				card := companionComposer(c, "private-composer-card").Padding(12, 14, 10, 14).Gap(6)
 				card.Children(func() {
 					input := ui.TextAreaBase(c.Key("companion-prompt"), &v.prompt).
@@ -1561,10 +1727,68 @@ func (p *NativePage) buildWorkspaceCompanionChat(c *ui.Context) {
 						Background(ui.Transparent).Padding(2, 0).FocusRing(false).
 						Height(64).FillWidth().Disabled(v.busy)
 					companionComposerFocus(c, card, input)
-					ui.Row(c.Key("private-composer-controls")).FillWidth().Justify(ui.End).AlignItems(ui.Center).Children(func() {
-						if p.selected == v.conversation.SessionID && p.workspaceComposerRunning() {
+					ui.Row(c.Key("private-composer-controls")).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+						if v.profile.Target.EngineID == "alva" && !v.profile.Deleted {
+							curPolicy := v.profile.PermissionPolicy.Effective()
+							policyOpts := []kit.Option[hub.PermissionPolicy]{
+								{Value: hub.PermissionAsk, Icon: kiticon.Shield, Label: "每次询问"},
+								{Value: hub.PermissionAuto, Icon: kiticon.Sparkles, Label: "自动审批"},
+							}
+							kit.Select(c, &curPolicy, policyOpts, kit.SelectProps{
+								Key:      "companion-inline-policy",
+								Plain:    true,
+								Label:    "Companion approval policy",
+								Disabled: v.busy || !v.profile.Enabled,
+							}).Tooltip("切换审批模式").OnChange(func() {
+								p.setWorkspaceCompanionPermission(curPolicy)
+							})
+						}
+						if v.conversation.SessionID == "" {
+							kit.Button(c, "打开会话", kit.ButtonProps{
+								Key:      "companion-open-chat",
+								Kind:     kit.Ghost,
+								Disabled: v.busy || !v.profile.Enabled || !v.approved,
+								OnClick:  p.openWorkspaceCompanionChat,
+							}).Label("Open companion private conversation")
+						}
+						ui.Spacer(c)
+						targets := p.api().AvailableTargets()
+						if len(targets) > 0 && !v.profile.Deleted {
+							labels := p.companionTargetOptionLabels(targets)
+							curKey := hub.RouteKey(v.profile.Target)
+							opts := make([]kit.Option[string], 0, len(targets)+1)
+							foundCur := false
+							for i, target := range targets {
+								rk := hub.RouteKey(target)
+								if rk == curKey {
+									foundCur = true
+								}
+								opts = append(opts, kit.Option[string]{Value: rk, Label: labels[i]})
+							}
+							if !foundCur {
+								opts = append([]kit.Option[string]{{Value: curKey, Label: p.companionTargetShortLabel(v.profile.Target)}}, opts...)
+							}
+							selectedKey := curKey
+							kit.Select(c, &selectedKey, opts, kit.SelectProps{
+								Key:            "companion-inline-model",
+								Plain:          true,
+								Label:          "Companion inline model",
+								PopupMaxHeight: 280,
+								Disabled:       v.busy || !v.profile.Enabled,
+							}).MaxWidth(240).Tooltip(companionTargetAuditTooltip(v.profile.Target)).OnChange(func() {
+								for _, target := range targets {
+									if hub.RouteKey(target) == selectedKey {
+										p.switchWorkspaceCompanionModel(target)
+										break
+									}
+								}
+							})
+						} else if routeShort := p.companionTargetShortLabel(v.profile.Target); routeShort != "" {
+							ui.Text(c, routeShort).FontSize(workspaceFontCaption).TextColor(t.TextMuted).SingleLine().TruncateMiddle().MaxWidth(220).Tooltip(companionTargetAuditTooltip(v.profile.Target))
+						}
+						if v.conversation.SessionID != "" && p.selected == v.conversation.SessionID && p.workspaceComposerRunning() {
 							companionRoundActionButton(c, "companion-stop-"+id+"-"+executionID, kiticon.Stop,
-								"Stop companion execution", "停止", true, executionID == "" || p.modelStopping(),
+								"Stop companion execution", "停止", true, executionID == "" || (p.modelStopping() && !p.stopRetry[id]),
 								func() { p.stopExecution(id, executionID) })
 						} else {
 							companionRoundActionButton(c, "companion-send", kiticon.ArrowUp,
@@ -1581,9 +1805,10 @@ func (p *NativePage) buildWorkspaceCompanionChat(c *ui.Context) {
 
 func (p *NativePage) buildWorkspaceCompanionApproval(c *ui.Context, target hub.Target) {
 	v := &p.companions
-	routeText := fmt.Sprintf("本次使用 %s · %s · %s", workspaceTargetLabel(target), target.AccountSource, target.BillingRoute)
+	routeText := "本次使用 " + p.companionTargetShortLabel(target)
 	workspaceControlCheckbox(c, "companion-route-approved", &v.approved, routeText).
 		Label("Approve companion account and billing route").
+		Tooltip(companionTargetAuditTooltip(target)).
 		Disabled(v.busy || v.running).
 		OnChange(func() {
 			v.approvedProfiles = nil
@@ -1763,16 +1988,6 @@ func (p *NativePage) buildWorkspaceCompanionGroupChat(c *ui.Context) {
 							}
 						})
 					}
-					if p.selected != "" && !v.group.Deleted {
-						for _, r := range v.rounds {
-							for _, member := range r.Members {
-								if member.SessionID == p.selected {
-									p.buildApprovals(c)
-									p.buildQuestions(c)
-								}
-							}
-						}
-					}
 				})
 			})
 			if v.group.Deleted {
@@ -1781,6 +1996,21 @@ func (p *NativePage) buildWorkspaceCompanionGroupChat(c *ui.Context) {
 			if v.scope != v.group.ScopeRevision {
 				ui.Text(c, "正在查看旧成员范围；新消息仅发往当前范围。").FontSize(workspaceFontCaption).TextColor(t.TextMuted)
 				return
+			}
+
+			if p.selected != "" {
+			groupPinnedOuter:
+				for _, r := range v.rounds {
+					for _, member := range r.Members {
+						if member.SessionID == p.selected {
+							if !p.buildPinnedRequests(c) {
+								p.buildApprovals(c)
+								p.buildQuestions(c)
+							}
+							break groupPinnedOuter
+						}
+					}
+				}
 			}
 
 			p.buildWorkspaceCompanionGroupComposer(c, running)
@@ -1807,8 +2037,11 @@ func (p *NativePage) buildWorkspaceCompanionGroupComposer(c *ui.Context, running
 			recipients = append(recipients, profile)
 		}
 	}
-	routeLabel := func(profile hub.CompanionProfile) string {
-		return workspaceTargetLabel(profile.Target) + " · " + profile.Target.AccountSource + " · " + profile.Target.BillingRoute
+	routeShort := func(profile hub.CompanionProfile) string {
+		return p.companionTargetShortLabel(profile.Target)
+	}
+	routeAudit := func(profile hub.CompanionProfile) string {
+		return companionTargetAuditTooltip(profile.Target)
 	}
 	card := companionComposer(c, "group-composer-card").Padding(10, 12).Gap(7)
 	card.Children(func() {
@@ -1817,12 +2050,12 @@ func (p *NativePage) buildWorkspaceCompanionGroupComposer(c *ui.Context, running
 				for _, profile := range profiles {
 					selected := v.mentions[profile.ID]
 					if v.group.ReplyMode == "all" {
-						ui.Text(c, "@"+profile.Name).FontSize(workspaceFontBody).FontWeight(500).TextColor(t.Text).Tooltip(routeLabel(profile)).SingleLine().MaxWidth(220)
+						ui.Text(c, "@"+profile.Name).FontSize(workspaceFontBody).FontWeight(500).TextColor(t.Text).Tooltip(routeAudit(profile)).SingleLine().MaxWidth(220)
 						continue
 					}
 					item := kit.Checkbox(c, &selected, "@ "+profile.Name, kit.CheckboxProps{
 						Key: "group-mention-" + profile.ID, Disabled: blocked || !profile.Enabled,
-					}).Label("Mention companion "+profile.Name).Tooltip(profile.Name+" · "+routeLabel(profile)).
+					}).Label("Mention companion "+profile.Name).Tooltip(profile.Name+" · "+routeAudit(profile)).
 						Padding(0, theme.Space2).MaxWidth(244).Radius(theme.RadiusCtrl).
 						OnChange(func() {
 							v.mentions[profile.ID] = selected
@@ -1843,7 +2076,7 @@ func (p *NativePage) buildWorkspaceCompanionGroupComposer(c *ui.Context, running
 		invalidRecipients := len(recipients) == 0 || len(recipients) > v.group.ReplyLimit
 		var routes []string
 		for _, profile := range recipients {
-			routes = append(routes, profile.Name+" · "+routeLabel(profile))
+			routes = append(routes, profile.Name+" · "+routeShort(profile))
 		}
 		if len(routes) == 0 {
 			routes = append(routes, "请先选择本轮成员")
@@ -1851,13 +2084,11 @@ func (p *NativePage) buildWorkspaceCompanionGroupComposer(c *ui.Context, running
 			routes = append(routes, fmt.Sprintf("已超过 %d 位回复上限", v.group.ReplyLimit))
 		}
 		routeDetails := strings.Join(routes, "\n")
-		// Include one live cost summary just before confirmation. The adjacent
-		// disclosure retains every recipient's complete account and billing data.
 		if !blocked && len(recipients) > 0 && strings.TrimSpace(v.prompt) != "" {
-			summary := routeLabel(recipients[0])
+			summary := routeShort(recipients[0])
 			for _, profile := range recipients[1:] {
-				if routeLabel(profile) != summary {
-					summary = "多条账号与计费路由"
+				if routeShort(profile) != summary {
+					summary = "多条模型路由"
 					break
 				}
 			}
@@ -1899,14 +2130,14 @@ func (p *NativePage) buildWorkspaceCompanionGroupComposer(c *ui.Context, running
 				ui.Column(c).FillWidth().Gap(12).Padding(8).Children(func() {
 					ui.Text(c, "账号与计费路由").FontSize(workspaceFontBody).FontWeight(theme.FontWeightStrong)
 					for _, profile := range profiles {
-						ui.Column(c.Key(profile.ID)).FillWidth().Gap(4).Children(func() {
+						ui.Column(c.Key(profile.ID)).FillWidth().Gap(2).Children(func() {
 							ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 								ui.Text(c, profile.Name).FontSize(workspaceFontBody).TextColor(t.Text).SingleLine().MinWidth(0).Shrink(1).Tooltip(profile.Name)
 								if v.mentions[profile.ID] || v.group.ReplyMode == "all" {
 									kit.Icon(c, kiticon.Check, kit.IconProps{Small: true, Tone: kit.ToneAccent})
 								}
 							})
-							ui.Text(c, routeLabel(profile)).FontSize(workspaceFontBody).TextColor(t.TextMuted).Wrap()
+							ui.Text(c, routeShort(profile)).FontSize(workspaceFontBody).TextColor(t.TextMuted).SingleLine().TruncateMiddle().Tooltip(routeAudit(profile))
 						})
 					}
 				})
@@ -1972,6 +2203,13 @@ func (p *NativePage) loadWorkspaceCompanionPrivate(id string, generation uint64)
 				return
 			}
 			v.conversation = conversation
+			// If this companion already has an opened conversation on the same
+			// route, preserve prior consent so the user is not forced to tick
+			// the approval checkbox every time they return to the Bot.
+			if conversation.SessionID != "" && !v.profile.Deleted && v.profile.Enabled && hub.RouteKey(conversation.Profile.Target) == hub.RouteKey(v.profile.Target) {
+				v.approved = true
+				v.approvedProfiles = []hub.CompanionProfile{v.profile}
+			}
 			if p.pane != "companions" || p.generation != generation {
 				return
 			}
@@ -2006,7 +2244,9 @@ func (p *NativePage) buildWorkspaceCompanionRoundRecovery(c *ui.Context, r hub.C
 	review := v.roundReviews[r.ID]
 	ui.Text(c, fmt.Sprintf("已投递 %d / %d 位伙伴", r.NextMember, len(r.Members))).Role(ui.RoleStatus).FontSize(workspaceFontCaption).Wrap()
 	for _, member := range r.Members {
-		ui.Text(c, member.Profile.Name+" · 固定 "+workspaceTargetLabel(member.Profile.Target)+" · "+member.Profile.Target.AccountSource+" · "+member.Profile.Target.BillingRoute).FontSize(11).TextColor(c.Theme().TextMuted).Wrap()
+		ui.Text(c, member.Profile.Name+" · "+p.companionTargetShortLabel(member.Profile.Target)).
+			Tooltip(companionTargetAuditTooltip(member.Profile.Target)).
+			FontSize(11).TextColor(c.Theme().TextMuted).Wrap()
 	}
 	if review.Wait != nil && review.Wait.Status == engine.Waiting {
 		ui.Text(c, "等待伙伴检查点").Role(ui.RoleStatus).Wrap()

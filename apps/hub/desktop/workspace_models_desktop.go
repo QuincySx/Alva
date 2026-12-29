@@ -12,6 +12,7 @@ import (
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/apps/hub/desktop/internal/modelmenu"
 	"github.com/QuincySx/Alva/apps/ui/kit"
+	"github.com/QuincySx/Alva/apps/ui/kit/theme"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -524,8 +525,170 @@ func (p *NativePage) chooseWorkspaceModel(index int) {
 		p.composer.target = target
 		p.markWorkspaceDraftEdited()
 	} else {
+		if p.checkModelSwitchContext(target, false) {
+			return
+		}
 		p.switchBranch(target)
 	}
+}
+
+func (p *NativePage) targetContextWindow(target hub.Target) uint64 {
+	if p.api().Connections() == nil {
+		return 0
+	}
+	connID, ok := hub.ConnectionAccountID(target.AccountSource)
+	if !ok {
+		return 0
+	}
+	for _, entry := range p.api().Connections().Snapshot() {
+		if entry.ID != connID {
+			continue
+		}
+		for _, m := range entry.Models {
+			if m.ID != target.ModelID {
+				continue
+			}
+			if m.CatalogContextWindow > 0 {
+				return uint64(m.CatalogContextWindow)
+			}
+			if m.ContextWindow > 0 {
+				return uint64(m.ContextWindow)
+			}
+		}
+	}
+	return 0
+}
+
+// checkModelSwitchContext warns before switching into a smaller-window model
+// when the current conversation already exceeds 85% of the destination window.
+func (p *NativePage) checkModelSwitchContext(target hub.Target, forCompanion bool) bool {
+	if p.selected == "" {
+		return false
+	}
+	meter := p.workspaceContextMeter()
+	if meter.usage == nil || meter.usage.UsedTokens() == 0 {
+		return false
+	}
+	win := p.targetContextWindow(target)
+	if win == 0 {
+		return false
+	}
+	used := meter.usage.UsedTokens()
+	if float64(used) < float64(win)*0.85 {
+		return false
+	}
+	p.composer.switchGuard = modelSwitchGuard{
+		open:         true,
+		forCompanion: forCompanion,
+		sessionID:    p.selected,
+		target:       target,
+		usedTokens:   used,
+		windowTokens: win,
+	}
+	return true
+}
+
+func (p *NativePage) commitModelSwitch(target hub.Target, forCompanion, compactFirst bool) {
+	sessionID := p.selected
+	p.composer.switchGuard = modelSwitchGuard{}
+	applySwitch := func() {
+		if forCompanion {
+			p.applyWorkspaceCompanionModel(target)
+			return
+		}
+		if sessionID == "" {
+			p.composer.target = target
+			p.markWorkspaceDraftEdited()
+			return
+		}
+		p.switchBranch(target)
+	}
+	if compactFirst && sessionID != "" {
+		go func() {
+			err := p.api().RequestContextCompaction(p.ctx, sessionID)
+			p.dispatch(func() {
+				if p.selected != sessionID {
+					return
+				}
+				if err != nil {
+					p.problem = "无法请求压缩：" + err.Error()
+					return
+				}
+				applySwitch()
+			})
+		}()
+		return
+	}
+	applySwitch()
+}
+
+func (p *NativePage) buildModelSwitchContextGuard(c *ui.Context, forCompanion bool) {
+	g := p.composer.switchGuard
+	if !g.open || g.forCompanion != forCompanion {
+		return
+	}
+	if g.sessionID != p.selected {
+		p.composer.switchGuard = modelSwitchGuard{}
+		return
+	}
+	t := c.Theme()
+	pl := theme.Of(c)
+	meter := p.workspaceContextMeter()
+	exceeded := g.usedTokens > g.windowTokens
+	title := "目标模型上下文较紧"
+	if exceeded {
+		title = "目标模型上下文装不下当前会话"
+	}
+	summary := fmt.Sprintf("%s 上下文窗口 %s，当前会话已用 %s。", p.companionTargetShortLabel(g.target), compactTokens(g.windowTokens), compactTokens(g.usedTokens))
+	ui.Column(c.Key("model-switch-context-guard")).Label("Model switch context warning").FillWidth().
+		Padding(10, 12).Gap(8).Radius(theme.RadiusCard).Background(theme.UI(pl.WarningBg)).Children(func() {
+		ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.Icon(c, workspaceIcon("triangle-alert")).Size(15, 15).TextColor(theme.UI(pl.Warning)).Shrink(0)
+			ui.Text(c, title).FontSize(workspaceFontBody).FontWeight(theme.FontWeightStrong).TextColor(t.Text).Grow(1).MinWidth(0)
+		})
+		ui.Text(c, summary).FontSize(workspaceFontCaption).TextColor(t.TextMuted).Wrap().FillWidth()
+		ui.Row(c).FillWidth().Gap(6).Wrap().AlignItems(ui.Center).Children(func() {
+			if meter.supported {
+				kit.Button(c, "压缩并切换", kit.ButtonProps{
+					Key:     "switch-guard-compact",
+					Kind:    kit.Primary,
+					OnClick: func() { p.commitModelSwitch(g.target, forCompanion, true) },
+				}).Label("Compact context and switch model")
+			}
+			if !forCompanion {
+				newKind := kit.Secondary
+				if !meter.supported {
+					newKind = kit.Primary
+				}
+				kit.Button(c, "新开会话", kit.ButtonProps{
+					Key:      "switch-guard-new-session",
+					Kind:     newKind,
+					Disabled: p.busy,
+					OnClick: func() {
+						if p.busy {
+							return
+						}
+						target := g.target
+						p.composer.switchGuard = modelSwitchGuard{}
+						p.startWorkspaceTask()
+						p.composer.target = target
+						p.setPane("")
+					},
+				}).Label("Start new session with selected model")
+			}
+			kit.Button(c, "仍直接切换", kit.ButtonProps{
+				Key:     "switch-guard-force",
+				Kind:    kit.Ghost,
+				OnClick: func() { p.commitModelSwitch(g.target, forCompanion, false) },
+			}).Label("Switch model anyway")
+			ui.Spacer(c)
+			kit.Button(c, "取消", kit.ButtonProps{
+				Key:     "switch-guard-cancel",
+				Kind:    kit.Ghost,
+				OnClick: func() { p.composer.switchGuard = modelSwitchGuard{} },
+			}).Label("Cancel model switch")
+		})
+	})
 }
 
 func (p *NativePage) buildWorkspaceTargetMenu(c *ui.Context, anchor ui.Element, current hub.Target) {

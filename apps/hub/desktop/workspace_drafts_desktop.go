@@ -631,6 +631,7 @@ func (p *NativePage) completeWorkspaceDraftTransfer(saved hub.ComposerDraft, ver
 
 func (p *NativePage) scheduleWorkspaceFirstSend(id, prompt string, preparations []product.ComposerPreparation, references []product.DraftReferenceSelection, files []product.ComposerFileSelection, draft workspaceDraftSubmission) {
 	if p.selected != id {
+		p.busy, p.chat.Busy = false, false
 		return
 	}
 	if p.detail.Session.ID == id && !p.polling {

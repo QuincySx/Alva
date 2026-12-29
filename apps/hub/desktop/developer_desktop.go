@@ -239,7 +239,7 @@ func (p *NativePage) buildDeveloper(c *ui.Context) {
 	}
 	ui.Column(c).FillWidth().Gap(theme.Space3).Children(func() {
 		ui.Row(c).FillWidth().Gap(theme.Space3).AlignItems(ui.Center).Justify(ui.SpaceBetween).Wrap().Children(func() {
-			settingsPageTitle(c, "模型测试", "")
+			settingsPageTitle(c, "开发者", "")
 			ui.Row(c).Gap(theme.Space2).Wrap().Children(func() {
 				if d.mode == developer.EvaluateAgent && !running {
 					label, glyph := "历史对照", icon.Clock

@@ -713,7 +713,7 @@ func TestWorkspaceCompanion20261114VisualLayoutMoreMenuAndResolvedWorkspace(t *t
 	if resolvedWS == "" {
 		t.Fatal("expected resolved canonical workspace for opened companion session")
 	}
-	for _, want := range []string{"智能体配置", "模型与账号", "执行权限", "智能体文件夹", "保存配置", resolvedWS} {
+	for _, want := range []string{"智能体配置", "模型与账号", "审批模式", "智能体文件夹", "保存配置", resolvedWS} {
 		if !tester.HasText(want) {
 			t.Fatalf("profile editor missing %q; texts=%v", want, tester.Texts())
 		}

@@ -10,6 +10,7 @@ import (
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/apps/hub/product"
 	"github.com/QuincySx/Alva/apps/ui/kit"
+	kiticon "github.com/QuincySx/Alva/apps/ui/kit/icon"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
@@ -101,6 +102,7 @@ func (p *NativePage) buildPluginsCategory(c *ui.Context) {
 			}
 			type entry struct {
 				key, title, icon, summary string
+				kitIcon                   kiticon.Name
 				open                      func()
 			}
 			section := func(key, title string, items []entry) {
@@ -110,7 +112,11 @@ func (p *NativePage) buildPluginsCategory(c *ui.Context) {
 							control := kit.ListRow(c, item.title, kit.ListRowProps{
 								Key: "settings-open-" + item.key, OnClick: item.open, Disabled: p.paneBusy,
 								Leading: func() {
-									ui.Icon(c, workspaceIcon(item.icon)).Size(workspaceIconSmall, workspaceIconSmall).Shrink(0).TextColor(c.Theme().TextMuted)
+									if item.kitIcon != "" {
+										kit.Icon(c, item.kitIcon, kit.IconProps{Small: true, Tone: kit.ToneSecondary}).Shrink(0)
+									} else {
+										ui.Icon(c, workspaceIcon(item.icon)).Size(workspaceIconSmall, workspaceIconSmall).Shrink(0).TextColor(c.Theme().TextMuted)
+									}
 								},
 								Trailing: func() {
 									kit.Text(c, item.summary, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, SingleLine: true, Key: "status"}).Shrink(0)
@@ -122,20 +128,22 @@ func (p *NativePage) buildPluginsCategory(c *ui.Context) {
 					})
 				})
 			}
-			section("extensions", "扩展", []entry{
-				{"mcp", "MCP 服务器", "plug", count(hub.CapabilityMCP), p.openMCPSettings},
-				{"ui-plugins", "界面插件", "puzzle", p.uiPluginsSummary(), func() { p.setPane("ui-plugins") }},
-				{"aep", "扩展插件", "puzzle", count(hub.CapabilityAEP), p.openAEP},
+			section("extensions", "扩展与集成", []entry{
+				{key: "mcp", title: "MCP 服务器", icon: "plug", summary: count(hub.CapabilityMCP), open: p.openMCPSettings},
+				{key: "ui-plugins", title: "界面插件", icon: "sparkles", summary: p.uiPluginsSummary(), open: func() { p.setPane("ui-plugins") }},
+				{key: "aep", title: "扩展插件", icon: "puzzle", summary: count(hub.CapabilityAEP), open: p.openAEP},
 			})
-			section("utilities", "工具与自动化", []entry{
-				{"tools", "工具", "sliders-horizontal", fmt.Sprintf("%d 项已启用", toolsOn), p.openTools},
-				{"commands", "Hooks 与诊断", "terminal", fmt.Sprintf("Hooks %d/%d，诊断 %d/%d", hooksOn, hooks, diagOn, diags), p.openCommands},
-				{"browser", "浏览器工具", "globe", state(hub.CapabilityBrowser), p.openBrowserSettings},
-				{"media", "媒体工具", "folder", state(hub.CapabilityMedia), p.openMediaSettings},
+			section("utilities", "内置工具", []entry{
+				{key: "tools", title: "工具", icon: "sliders-horizontal", summary: fmt.Sprintf("%d 项已启用", toolsOn), open: p.openTools},
+				{key: "commands", title: "Hooks 与诊断", icon: "terminal", summary: fmt.Sprintf("Hooks %d/%d，诊断 %d/%d", hooksOn, hooks, diagOn, diags), open: p.openCommands},
+				{key: "browser", title: "浏览器工具", icon: "globe", summary: state(hub.CapabilityBrowser), open: p.openBrowserSettings},
+				{key: "media", title: "媒体工具", kitIcon: kiticon.Image, summary: state(hub.CapabilityMedia), open: p.openMediaSettings},
+				{key: "addon-rtk", title: "RTK 输出压缩", kitIcon: kiticon.Terminal, summary: p.addonRTKSummary(), open: p.openRTKAddonSettings},
+				{key: "addon-cua", title: "桌面操控（Cua Driver）", kitIcon: kiticon.Window, summary: p.addonCuaSummary(), open: p.openCuaAddonSettings},
 			})
 			settingsGroup(c, "settings-capabilities", "Agent 能力", "", func() {
-				p.settingsSwitchRow(c, hub.CapabilitySubagents, "", "原生子 Agent", "允许 Alva 派生子 Agent 分担任务（最多 8 个，并行 2 个），每次派生仍需审批。")
-				p.settingsSwitchRow(c, hub.CapabilityMemory, "", "持久记忆", "按工作区保存记忆，同一项目的会话共享；写入仍需审批。")
+				p.settingsSwitchRow(c, hub.CapabilitySubagents, "", "原生子 Agent", "最多 8 个（并行 2 个），派生仍需审批")
+				p.settingsSwitchRow(c, hub.CapabilityMemory, "", "持久记忆", "同项目会话共享，写入仍需审批")
 				if p.api().Memory() != nil {
 					workspaceControlAction(c, "settings-open-memory", "管理项目记忆", "database", "secondary", false, p.openProjectMemory).AlignSelf(ui.Start)
 				}

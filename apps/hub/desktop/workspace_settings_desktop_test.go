@@ -213,12 +213,12 @@ func TestWorkspaceSettingsBackStaysInMainHeader(t *testing.T) {
 			if !tester.HasText("返回工作台") || tester.HasText("Back to conversation") || tester.HasText("权限设置") {
 				t.Fatal("Settings omitted its shared return", tester.Texts())
 			}
-			for _, category := range []string{"通用", "模型与连接", "插件与工具", "规则与 Skills", "数据与存储", "权限与安全", "Gateway", "开发者"} {
+			for _, category := range []string{"通用", "模型与连接", "权限与安全", "规则与 Skills", "插件与工具", "数据与存储", "本机 API", "开发者"} {
 				if !tester.HasText(category) {
 					t.Fatal("formal Settings category missing", category)
 				}
 			}
-			for _, group := range []string{"基本设置", "能力与数据", "开发与服务"} {
+			for _, group := range []string{"核心设置", "能力与数据", "高级"} {
 				if _, ok := tester.AccessByRole(ui.RoleHeading, group); !ok {
 					t.Fatal("settings navigation group is missing", group)
 				}
@@ -249,9 +249,9 @@ func TestWorkspaceSettingsNavigationSpacingAndShortScroll(t *testing.T) {
 		title string
 		rows  []string
 	}{
-		{"基本设置", []string{"General settings", "Models and connections"}},
-		{"能力与数据", []string{"Plugins and tools", "Rules and Skills", "Permissions and security", "Data and storage"}},
-		{"开发与服务", []string{"Gateway settings", "Developer options"}},
+		{"核心设置", []string{"General settings", "Models and connections", "Permissions and security"}},
+		{"能力与数据", []string{"Rules and Skills", "Plugins and tools", "Data and storage"}},
+		{"高级", []string{"Remote and mobile access", "Gateway settings", "Developer options"}},
 	} {
 		header := find(group.title)
 		if header.Y-previousBottom != groupGap {

@@ -159,6 +159,9 @@ func (p *NativePage) confirmSessionDelete() {
 				return
 			}
 			p.closeSessionDelete()
+			if p.splitChat.sessionID == id {
+				p.selectSplitChatSession(p.workspaceActiveResource(), "", "")
+			}
 			if p.selected == id {
 				p.startWorkspaceTask() // leave the hidden session
 			}
@@ -171,6 +174,10 @@ func (p *NativePage) confirmSessionDelete() {
 // buildSessionMenu is the row's action menu, shared by the "更多" button and
 // the right-click context menu.
 func (p *NativePage) buildSessionMenu(m *ui.Menu, session hub.Session) {
+	if m.Item("在右侧分屏打开").Disabled(p.selected == "" || p.api().WorkspaceViews() == nil).Chosen() {
+		p.openSessionInSplitChat(session)
+	}
+	m.Separator()
 	if m.Item("重命名").Disabled(p.sessionOps.working).Chosen() {
 		p.openSessionRename(session)
 	}
@@ -182,7 +189,7 @@ func (p *NativePage) buildSessionMenu(m *ui.Menu, session hub.Session) {
 		p.toggleSessionPinned(session)
 	}
 	m.Separator()
-	if m.Item("删除…").Disabled(p.sessionOps.working || p.sessionRunning(session)).Chosen() {
+	if m.Item("删除…").Disabled(p.busy || p.sessionOps.working || p.sessionRunning(session)).Chosen() {
 		p.openSessionDelete(session)
 	}
 }

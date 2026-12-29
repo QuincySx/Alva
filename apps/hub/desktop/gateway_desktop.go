@@ -71,9 +71,9 @@ func (p *NativePage) observeGateway() {
 }
 
 func (p *NativePage) buildGateway(c *ui.Context) {
-	settingsPageTitle(c, "Gateway", "供其他程序在本机调用已配置的模型 API。")
+	settingsPageTitle(c, "本机 API", "")
 	if p.api().Gateway() == nil {
-		kit.EmptyState(c, kit.EmptyStateProps{Title: "Gateway 暂未开放。", Icon: icon.Globe, Kind: kit.EmptyUnavailable, Key: "gateway-unavailable"}).Role(ui.RoleStatus).MinHeight(236)
+		kit.EmptyState(c, kit.EmptyStateProps{Title: "Gateway 暂未开放。", Icon: icon.Globe, Kind: kit.EmptyUnavailable, Key: "gateway-unavailable"}).Role(ui.RoleStatus).FillWidth().MinHeight(236)
 		return
 	}
 	status := p.gatewayStatus

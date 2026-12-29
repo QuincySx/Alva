@@ -67,7 +67,7 @@ func (p *NativePage) buildWorkspaceAutomationIndex(c *ui.Context) bool {
 		newPlan := func() {
 			workspaceControlAction(c, "automation-index-new", "新建自动化", "plus", "primary", false, func() {
 				p.openWorkspaceSessionChooser("automation")
-			}, p.api().Automations() == nil || p.busy).Label("Choose task for new automation").AlignSelf(ui.Center)
+			}, p.api().Automations() == nil || p.busy || p.paneBusy).Label("Choose task for new automation").AlignSelf(ui.Center)
 		}
 		ui.Row(c.Key("automation-index-header")).FillWidth().Height(workspaceBotHeaderHeight).Shrink(0).
 			Padding(0, theme.Space6).Gap(theme.Space3).AlignItems(ui.Center).Children(func() {
@@ -109,6 +109,7 @@ func (p *NativePage) buildWorkspaceAutomationIndex(c *ui.Context) bool {
 					button := ui.ButtonBase(row.Context.Key(item.ID)).Label("Manage automation "+item.ID).FillWidth().
 						Padding(theme.Space3, theme.Space1).Gap(theme.Space3).
 						AlignItems(ui.Center).TextColor(c.Theme().Text).
+						Disabled(p.busy || p.paneBusy).
 						DrawOver(func(pt *ui.Painter, r ui.Rect) {
 							pt.Fill(ui.Rect{X: r.X, Y: r.Y + r.H - 1, W: r.W, H: 1}, divider, 0)
 						}).OnClick(func() { p.openWorkspaceSessionChooserForSession("automation", item.SessionID) })

@@ -158,7 +158,7 @@ func workspaceConversationText(block product.Block) (string, bool) {
 func (p *NativePage) resetTranscript() {
 	p.interactionCards.rows = nil
 	p.transcript = product.NewTranscriptWindow(0)
-	p.transcriptRows, p.transcriptBlocks, p.transcriptTools, p.transcriptSkipped = nil, nil, nil, nil
+	p.transcriptRows, p.transcriptBlocks, p.transcriptTools, p.transcriptSkipped, p.rawMarkdownRows = nil, nil, nil, nil, nil
 	p.turnScrubber.reset()
 }
 
@@ -230,10 +230,23 @@ func (p *NativePage) buildWorkspaceTranscript(c *ui.Context) {
 	p.syncToolBlocks() // Scope cleanup also runs while process parents are collapsed.
 	p.followTranscriptScroll()
 	_, p.chat.MessageGap, _ = p.readingPreferences().ReadingMetrics()
+	first, last := p.chat.VisibleRows()
+	atTop := last < first || first == 0
 	ui.Column(c).Label("Conversation transcript").Grow(1).MinHeight(0).FillWidth().Padding(16, 0, 0, 0).Children(func() {
 		p.buildWorkspaceForkBanner(c)
-		if p.transcript.MoreBefore() && p.workspacePartialProcessHead() {
-			kit.Button(c, "加载更早记录", kit.ButtonProps{Key: "earlier-process", Kind: kit.Ghost, Disabled: p.polling || p.busy, OnClick: p.older}).Label("Load earlier process history").AlignSelf(ui.Start)
+		if atTop && p.transcript.MoreBefore() && p.workspacePartialProcessHead() {
+			ui.Row(c.Key("earlier-process-row")).FillWidth().Justify(ui.Center).Padding(0, 0, 6, 0).Children(func() {
+				kit.Button(c, "加载更早记录", kit.ButtonProps{
+					Key:      "earlier-process",
+					Kind:     kit.Ghost,
+					Disabled: p.busy,
+					OnClick: func() {
+						if !p.polling && !p.busy {
+							p.older()
+						}
+					},
+				}).Label("Load earlier process history")
+			})
 		}
 		ui.Column(c.Key("transcript-stage")).Grow(1).FillWidth().MinWidth(0).MinHeight(0).Bind(&p.turnScrubber.stage).Children(func() {
 			p.chat.BuildMessagesInGutter(c, theme.Space6)
@@ -403,6 +416,15 @@ func (p *NativePage) buildWorkspaceTranscriptRow(c *ui.Context, row view.Message
 			if _, pending := p.syncInteractionCards().actions[row.ID]; !pending {
 				p.buildWorkspaceInteractionCard(c, row, block)
 			}
+			return
+		case block.Kind == product.BlockKindTimeline:
+			// Render timeline markers (e.g. "已从等待点继续。") as quiet compact
+			// event lines instead of full assistant message blocks with copy/more bars.
+			t := c.Theme()
+			ui.Row(c.Key("timeline-"+row.ID)).Label("Timeline "+row.ID).FillWidth().Padding(2, 4).Gap(6).AlignItems(ui.Center).Children(func() {
+				ui.Icon(c, workspaceIcon("clock")).Size(12, 12).TextColor(t.TextMuted).Shrink(0)
+				ui.Text(c, block.Text).FontSize(workspaceFontCaption).LineHeight(1.4).TextColor(t.TextMuted).Wrap().MinWidth(0).Grow(1)
+			})
 			return
 		case block.Context != nil:
 			p.buildWorkspaceContextStatus(c, row.ID, block)
@@ -688,7 +710,17 @@ func (p *NativePage) buildWorkspaceTranscriptMessage(c *ui.Context, row view.Mes
 		ui.Column(c).Label("Message content " + row.ID).FillWidth().MinWidth(0).Gap(4).Children(func() {
 			streaming := row.Status == view.Running || row.Status == view.Stopping
 			scope := documentScope(MiddleSurfaceTranscript, binding, row.ID, row.Text, streaming)
+			rawKey := binding.session + "\x00" + binding.branch + "\x00" + binding.child + "\x00" + row.ID
+			rawShown := assistant && !commentary && p.rawMarkdownRows[rawKey]
 			body := func() {
+				if rawShown {
+					t := c.Theme()
+					ui.Column(c.Key("raw-markdown-"+row.ID)).Label("Raw markdown "+row.ID).FillWidth().MinWidth(0).
+						Padding(10, 12).Radius(theme.RadiusCtrl).Background(workspacePalette(c).subtle).Children(func() {
+						ui.Text(c, row.Text).Font(workspaceCodeFont).FontSize(13).LineHeight(1.5).TextColor(t.Text).Wrap().Selectable().FillWidth()
+					})
+					return
+				}
 				p.withMiddleScope(scope, func() { p.buildWorkspaceTranscriptMarkdown(c, row, options, commentary) })
 			}
 			if commentary && row.Text != "" {
@@ -715,7 +747,7 @@ func (p *NativePage) buildWorkspaceTranscriptMessage(c *ui.Context, row view.Mes
 			}
 			if row.Text != "" && !commentary {
 				actionsRow := ui.Row(c).Label("Message content actions " + row.ID).FillWidth().Gap(2).AlignItems(ui.Center)
-				if assistant && !turn.Hovered() && !turn.FocusWithin() {
+				if assistant && !rawShown && !turn.Hovered() && !turn.FocusWithin() {
 					actionsRow.Opacity(0)
 				}
 				actionsRow.Children(func() {
@@ -731,6 +763,19 @@ func (p *NativePage) buildWorkspaceTranscriptMessage(c *ui.Context, row view.Mes
 						copyBtn.TextColor(c.Theme().Success)
 					}
 					if assistant {
+						rawTip := "查看原文"
+						if rawShown {
+							rawTip = "查看渲染"
+						}
+						rawBtn := workspaceMessageIconButton(c, "message-raw", "Toggle raw markdown "+row.ID, "code-xml", rawTip).OnClick(func() {
+							if p.rawMarkdownRows == nil {
+								p.rawMarkdownRows = make(map[string]bool)
+							}
+							p.rawMarkdownRows[rawKey] = !p.rawMarkdownRows[rawKey]
+						})
+						if rawShown {
+							rawBtn.TextColor(c.Theme().Accent)
+						}
 						p.buildWorkspaceReplyActions(c, block)
 					} else if own && block.Kind == product.BlockKindStatus && block.Name == "error" {
 						p.buildWorkspaceFailureActions(c, binding, block)

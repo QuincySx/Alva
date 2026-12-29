@@ -31,6 +31,42 @@ func nativePermissionTitle(policy hub.PermissionPolicy) string {
 	return string(policy)
 }
 
+type pendingPermissionChoice struct {
+	policy    hub.PermissionPolicy
+	confirmed bool
+}
+
+func (p *NativePage) workspacePermissionCanChange() bool {
+	if p.workspaceComposerTarget().EngineID != "alva" || p.busy || p.composer.settingsSaving {
+		return false
+	}
+	if p.selected == "" {
+		return true
+	}
+	return p.detail.Session.ID == p.selected && p.planLoaded[p.workspacePlanKey()]
+}
+
+func (p *NativePage) workspacePermissionQueued() bool {
+	if p.selected == "" || len(p.pendingPermissions) == 0 {
+		return false
+	}
+	_, ok := p.pendingPermissions[p.workspacePlanKey()]
+	return ok
+}
+
+func (p *NativePage) flushPendingWorkspacePermission() {
+	if p.selected == "" || len(p.pendingPermissions) == 0 || !p.workspacePlanCanChange() {
+		return
+	}
+	key := p.workspacePlanKey()
+	queued, ok := p.pendingPermissions[key]
+	if !ok {
+		return
+	}
+	delete(p.pendingPermissions, key)
+	p.setWorkspacePermission(queued.policy, queued.confirmed)
+}
+
 func (p *NativePage) workspacePermissionPolicy() hub.PermissionPolicy {
 	if p.selected == "" {
 		if policy, ok := p.workspaceHomePermission(); ok {
@@ -38,7 +74,11 @@ func (p *NativePage) workspacePermissionPolicy() hub.PermissionPolicy {
 		}
 		return p.permissionDefault.policy.Effective()
 	}
-	return p.permissionPolicies[p.workspacePlanKey()].Effective()
+	key := p.workspacePlanKey()
+	if queued, ok := p.pendingPermissions[key]; ok {
+		return queued.policy.Effective()
+	}
+	return p.permissionPolicies[key].Effective()
 }
 
 // workspaceHomePermission is the explicit home choice for the current project
@@ -100,7 +140,7 @@ func (p *NativePage) workspacePermissionDescription(engineID string) (string, st
 }
 
 func (p *NativePage) setWorkspacePermission(policy hub.PermissionPolicy, confirmed bool) {
-	if !p.workspacePlanCanChange() || policy.Validate() != nil || policy == hub.PermissionFull && !confirmed {
+	if !p.workspacePermissionCanChange() || policy.Validate() != nil || policy == hub.PermissionFull && !confirmed {
 		return
 	}
 	p.composer.permissionOpen, p.composer.confirmFull = false, false
@@ -112,7 +152,21 @@ func (p *NativePage) setWorkspacePermission(policy hub.PermissionPolicy, confirm
 		p.markWorkspaceDraftEdited()
 		return
 	}
+	// While a turn is running or waiting on a checkpoint, queue the chosen
+	// policy so the user can switch freely now and have it committed as soon
+	// as the active turn finishes (preserving current-turn recipe freeze).
+	if p.workspaceComposerRunning() || p.inputBlocked() || hub.BlocksInput(p.detail.Session.Status) {
+		if p.pendingPermissions == nil {
+			p.pendingPermissions = make(map[string]pendingPermissionChoice)
+		}
+		p.pendingPermissions[p.workspacePlanKey()] = pendingPermissionChoice{
+			policy:    policy.Effective(),
+			confirmed: confirmed,
+		}
+		return
+	}
 	id, branchID := p.selected, p.detail.Session.ActiveBranchID
+	delete(p.pendingPermissions, workspacePlanCacheKey(id, branchID))
 	p.generation++
 	p.busy, p.composer.settingsSaving = true, true
 	go func() {
@@ -135,12 +189,13 @@ func (p *NativePage) setWorkspacePermission(policy hub.PermissionPolicy, confirm
 }
 
 func (p *NativePage) buildNativePermissionMenu(c *ui.Context, anchor ui.Element) {
+	canChange := p.workspacePermissionCanChange()
 	workspaceComposerPopover(c, anchor, &p.composer.permissionOpen, 240, func() {
 		if p.composer.confirmFull {
 			ui.Text(c, nativeFullConfirmation+"选择只保存下一轮策略。").Label("Full permission scope").FontSize(workspaceFontBody).LineHeight(1.5).Padding(8, 12)
 			ui.Row(c).FillWidth().Gap(8).Justify(ui.End).Children(func() {
 				workspaceControlButton(c, "cancel-full", "取消", "secondary").Label("Cancel Full permission").OnClick(func() { p.composer.confirmFull = false })
-				workspaceControlButton(c, "confirm-full", "确认完全访问", "primary", !p.workspacePlanCanChange()).Label("Confirm Full permission").OnClick(func() { p.setWorkspacePermission(hub.PermissionFull, true) })
+				workspaceControlButton(c, "confirm-full", "确认完全访问", "primary", !canChange).Label("Confirm Full permission").OnClick(func() { p.setWorkspacePermission(hub.PermissionFull, true) })
 			})
 			return
 		}
@@ -148,7 +203,7 @@ func (p *NativePage) buildNativePermissionMenu(c *ui.Context, anchor ui.Element)
 			for _, choice := range nativePermissionTiers {
 				selected := !p.workspacePlanEnabled() && p.workspacePermissionPolicy() == choice.policy
 				item := workspaceComposerMenuItem(c.Key(string(choice.policy)), choice.title).Role(ui.RoleMenuItemRadio).Checked(selected).
-					Tooltip(choice.hint).Disabled(!p.workspacePlanCanChange()).OnClick(func() {
+					Tooltip(choice.hint).Disabled(!canChange).OnClick(func() {
 					if choice.policy == hub.PermissionFull {
 						p.composer.confirmFull = true
 					} else {
@@ -160,7 +215,7 @@ func (p *NativePage) buildNativePermissionMenu(c *ui.Context, anchor ui.Element)
 					item.Background(kit.MenuSelection(c)).TextColor(c.Theme().Accent)
 					iconColor = c.Theme().Accent
 				}
-				if !p.workspacePlanCanChange() {
+				if !canChange {
 					item.TextColor(c.Theme().TextMuted)
 					iconColor = c.Theme().TextMuted
 				}

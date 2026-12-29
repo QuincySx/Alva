@@ -66,15 +66,29 @@ func (s *workspaceShare) close() {
 }
 
 func (s *workspaceShare) start(p *NativePage, write bool) {
-	id, service := p.selected, p.Service
-	cfg := s.config
-	cfg.Lifetime = 30 * time.Minute
-	cfg.AllowInput = write
+	s.startSession(p, p.selected, write)
+}
+
+func (s *workspaceShare) startSession(p *NativePage, sessionID string, write bool) {
+	if sessionID == "" {
+		return
+	}
+	if p.client != nil && p.client.Invitations != nil {
+		api := p.client.Invitations
+		s.runHostOp(p, func(ctx context.Context) (guishare.Invitation, error) {
+			return api.Open(ctx, sessionID, write)
+		}, true)
+		return
+	}
+	service := p.Service
 	s.mu.Lock()
+	cfg := s.config
 	s.failed = false
 	s.mu.Unlock()
-	s.slot.StartAsync(context.Background(), id, write, func(ctx context.Context, announce func(string) error) error {
-		return guishare.Share(ctx, hubadapter.Wrap(service), id, cfg, announce)
+	cfg.Lifetime = 30 * time.Minute
+	cfg.AllowInput = write
+	s.slot.StartAsync(context.Background(), sessionID, write, func(ctx context.Context, announce func(string) error) error {
+		return guishare.Share(ctx, hubadapter.Wrap(service), sessionID, cfg, announce)
 	}, nil, func(err error, current bool) {
 		if !current {
 			return
@@ -87,6 +101,26 @@ func (s *workspaceShare) start(p *NativePage, write bool) {
 			invalidateSharePage(p)
 		}
 	})
+}
+
+func (s *workspaceShare) revokeActive(p *NativePage) {
+	if p.client != nil && p.client.Invitations != nil {
+		api := p.client.Invitations
+		s.mu.Lock()
+		cur := s.hostCurrent
+		s.mu.Unlock()
+		if cur.ID == "" {
+			return
+		}
+		s.runHostOp(p, func(ctx context.Context) (guishare.Invitation, error) {
+			return guishare.Invitation{}, api.Revoke(ctx, cur.ID)
+		}, true)
+		return
+	}
+	if cur := s.slot.Current(); cur.ID != "" {
+		_ = s.slot.Revoke(cur.ID)
+		invalidateSharePage(p)
+	}
 }
 
 func (s *workspaceShare) menu(c *ui.Context, m *ui.Menu, p *NativePage) {

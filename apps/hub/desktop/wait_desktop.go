@@ -15,6 +15,8 @@ import (
 )
 
 type waitPane struct {
+	SessionID     string
+	Loading       bool
 	View          product.WaitView
 	WriteInputs   map[string]string
 	Answers       map[string]string
@@ -55,6 +57,43 @@ func (p *NativePage) applyWaitView(view product.WaitView) {
 	p.wait.Problem = ""
 }
 
+// ensureInlineWaitReview fetches the active session's durable wait checkpoint
+// once so approval and question cards render directly above the composer
+// without jumping to a separate waits pane.
+func (p *NativePage) ensureInlineWaitReview() {
+	if p.selected == "" || p.detail.Session.ID != p.selected || p.detail.Session.Status != engine.Waiting {
+		return
+	}
+	if p.wait.Loading || p.paneBusy {
+		return
+	}
+	if p.wait.SessionID == p.selected && (p.wait.Current || p.wait.Problem != "") {
+		return
+	}
+	p.wait.SessionID = p.selected
+	p.wait.Loading = true
+	p.wait.Current = false
+	p.wait.Problem = ""
+	p.wait.Epoch++
+	id, generation, epoch := p.selected, p.generation, p.wait.Epoch
+	go func() {
+		view, inputs, err := p.readWaitReview(id, product.WaitTarget{}, nil)
+		p.dispatch(func() {
+			p.wait.Loading = false
+			if p.selected != id || p.generation != generation || p.wait.Epoch != epoch {
+				return
+			}
+			if err != nil {
+				p.wait.Problem = err.Error()
+				return
+			}
+			p.wait.SessionID = id
+			p.applyWaitView(view)
+			p.wait.WriteInputs = inputs
+		})
+	}()
+}
+
 func (p *NativePage) inputBlocked() bool {
 	return p.model.ActiveRunID != "" || p.detail.Session.Status == engine.Waiting
 }
@@ -63,14 +102,17 @@ func (p *NativePage) openWaits() {
 		return
 	}
 	p.setPane("waits")
+	p.wait.SessionID = p.selected
 	p.wait.Epoch++
 	p.wait.Current = false
+	p.wait.Loading = true
 	id, generation := p.selected, p.generation
 	p.paneBusy = true
 	go func() {
 		view, inputs, err := p.readWaitReview(id, product.WaitTarget{}, nil)
 		p.dispatch(func() {
 			p.paneBusy = false
+			p.wait.Loading = false
 			if p.selected != id || p.generation != generation {
 				return
 			}
@@ -78,6 +120,7 @@ func (p *NativePage) openWaits() {
 				p.wait.Problem = err.Error()
 				return
 			}
+			p.wait.SessionID = id
 			p.applyWaitView(view)
 			p.wait.WriteInputs = inputs
 		})
@@ -112,6 +155,11 @@ func (p *NativePage) runWaitAction(returnOnSuccess bool, action func(string) err
 				p.setPane("")
 			} else if p.pane == "waits" {
 				p.openWaits()
+			} else {
+				// Inline wait decision finished: clear cached view so if another
+				// wait request remains, ensureInlineWaitReview refreshes it in place.
+				p.wait.SessionID = ""
+				p.wait.Current = false
 			}
 			p.poll()
 		})

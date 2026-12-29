@@ -109,7 +109,7 @@ func (p *NativePage) buildWorkspaceSidebar(c *ui.Context) {
 						Label("Alva Bot").Disabled(p.busy).OnClick(p.openWorkspaceBotUnified)
 				}
 				workspaceAction(c, "workspace-automations", "自动化", "calendar", p.pane == "automation-index" || p.pane == "automations").
-					Height(workspaceNavigationRowHeight).Padding(0, 8).Label("Automations").Disabled(p.busy || p.api().Automations() == nil).OnClick(p.openWorkspaceAutomations)
+					Height(workspaceNavigationRowHeight).Padding(0, 8).Label("Automations").Disabled(p.busy || p.paneBusy || p.api().Automations() == nil).OnClick(p.openWorkspaceAutomations)
 				p.buildWorkspaceNavigation(c)
 				ui.Row(c).Gap(4).Padding(4, 2).AlignItems(ui.Center).Children(func() {
 					p.buildWorkspaceLocalIdentity(c)
@@ -228,6 +228,7 @@ func (p *NativePage) buildWorkspaceTaskRow(c *ui.Context, r workspaceTaskRow) {
 		}
 	}
 	row := workspaceNavigationRowSurface(c, "row:"+r.key, r.selected, r.disabled).AlignItems(ui.Center)
+	hasTrailingMenu := r.menu != nil && !p.layout.sidebarCollapsed
 	row.Children(func() {
 		body := ui.ButtonBase(c.Key(r.key)).Label(r.label).Description(details).Tooltip(tip).
 			Grow(1).MinWidth(0).Height(workspaceNavigationRowHeight).Padding(0, theme.Space1).Gap(theme.Space1).
@@ -265,19 +266,35 @@ func (p *NativePage) buildWorkspaceTaskRow(c *ui.Context, r workspaceTaskRow) {
 					color = t.Warning
 				}
 				ui.Text(c.Key("attention"), summary).FontSize(workspaceFontCaption).TextColor(color).SingleLine().Shrink(0)
-			case r.attention.Running:
+			case !hasTrailingMenu && r.attention.Running:
 				p.workspaceLoadingIcon(c.Key("running"), 12, t.Accent).Label("运行中")
-			case r.attention.Failed:
+			case !hasTrailingMenu && r.attention.Failed:
 				ui.Icon(c, workspaceIcon("triangle-alert")).Size(12, 12).TextColor(t.Danger).Shrink(0)
 			}
 		})
-		if r.menu != nil && !p.layout.sidebarCollapsed {
-			// Reserve the target even when the glyph is hidden so the title
-			// and attention indicator stay still on hover and keyboard focus.
-			more := navigationIconAction(c, "session-more:"+r.key, r.menuLabel, "ellipsis").Background(ui.Transparent).Shrink(0).Tooltip("任务操作").Menu(r.menu)
-			if !row.Hovered() && !row.FocusWithin() && !more.FocusVisible() && !more.Hovered() {
-				more.TextColor(ui.Transparent)
-			}
+		if hasTrailingMenu {
+			// Share the right-aligned trailing slot between the status indicator
+			// (spinner / failed glyph) and the hover/focus "..." menu so the
+			// spinner aligns cleanly with the right edge of project actions.
+			more := ui.ButtonBase(c.Key("session-more:"+r.key)).Label(r.menuLabel).
+				Size(workspaceIconControlSize, workspaceIconControlSize).Shrink(0).
+				Padding(6).Radius(8).AlignItems(ui.Center).Justify(ui.Center).
+				Background(ui.Transparent).Tooltip("任务操作").Menu(r.menu)
+			showEllipsis := row.Hovered() || row.FocusWithin() || more.FocusVisible() || more.Hovered()
+			more.Children(func() {
+				switch {
+				case showEllipsis:
+					ink := navigationSecondary(c)
+					if more.Hovered() || more.FocusVisible() || more.Pressed() {
+						ink = t.Text
+					}
+					ui.Icon(c, workspaceIcon("ellipsis")).Size(workspaceIconSize, workspaceIconSize).TextColor(ink)
+				case summary == "" && r.attention.Running:
+					p.workspaceLoadingIcon(c.Key("running"), 12, t.Accent).Label("运行中")
+				case summary == "" && r.attention.Failed:
+					ui.Icon(c, workspaceIcon("triangle-alert")).Size(12, 12).TextColor(t.Danger)
+				}
+			})
 		}
 	})
 }
@@ -406,7 +423,15 @@ func (p *NativePage) buildWorkspaceHeader(c *ui.Context, terminalLeft bool) bool
 						if session, ok := p.activeSessionRecord(); ok {
 							titleEl.ContextMenu(func(m *ui.Menu) { p.buildSessionMenu(m, session) })
 						}
-						navigationIconAction(c, "close-gui", "Close GUI tab", "x").Tooltip("关闭会话标签").Disabled(p.busy).OnClick(func() { p.startWorkspaceTaskInProject(p.terminalScope()) })
+						navigationIconAction(c, "close-gui", "Close GUI tab", "x").Tooltip("关闭会话标签").Disabled(p.busy).OnClick(func() {
+							scope := p.terminalScope()
+							if scope == "" || location == "私有工作区" {
+								p.startWorkspaceTask()
+								p.workspace = ""
+								return
+							}
+							p.startWorkspaceTaskInProject(scope)
+						})
 					}
 					return
 				}
@@ -592,7 +617,7 @@ func (p *NativePage) buildWorkspaceWelcome(c *ui.Context) {
 			// Reserve the heading slot when a menu covers it so the editor and
 			// the popover anchor stay fixed as the user types or dismisses it.
 			ui.Row(c).Label("Welcome heading").FillWidth().Height(34).Justify(ui.Center).Children(func() {
-				if p.picker.open || p.composer.permissionOpen || p.composer.addOpen || p.composer.targetOpen {
+				if p.picker.open || p.composer.permissionOpen || p.composer.addOpen || p.composer.targetOpen || p.composer.folderOpen {
 					return
 				}
 				ui.Text(c, "今天，想完成什么？").Role(ui.RoleHeading).Level(1).MinWidth(0).
@@ -602,24 +627,33 @@ func (p *NativePage) buildWorkspaceWelcome(c *ui.Context) {
 				ui.Text(c, p.problem).Role(ui.RoleStatus).FontSize(workspaceFontBody).TextColor(t.Danger)
 			}
 			p.buildWorkspaceComposer(c)
-			if p.workspace != "" || p.window != nil {
-				p.buildWelcomeFolder(c)
-			}
 		})
 	})
 }
 
-// Folder context belongs to the draft and never competes with the heading.
+// buildWelcomeFolder renders the compact workspace/worktree folder selector.
+// Inside the welcome Composer controls row it aligns with the other inline chips;
+// in the empty developer worktree view it sits centered beneath the heading.
 func (p *NativePage) buildWelcomeFolder(c *ui.Context) {
+	p.buildWelcomeFolderInline(c, true)
+}
+
+func (p *NativePage) buildWelcomeFolderInline(c *ui.Context, centered bool) {
 	name := "选择目录"
 	scope := p.workspaces.scope
-	button := ui.ButtonBase(c.Key("welcome-folder")).Height(28).Gap(6).Padding(0, 8).
-		AlignSelf(ui.Center).AlignItems(ui.Center).Radius(theme.RadiusCtrl).Disabled(p.busy)
+	button := ui.ButtonBase(c.Key("welcome-folder")).Height(workspaceComposerControlHeight).Gap(5).Padding(0, 8).
+		AlignItems(ui.Center).Radius(theme.RadiusCtrl).MinWidth(0).Disabled(p.busy)
+	if centered {
+		button.AlignSelf(ui.Center)
+	} else {
+		button.Shrink(1)
+	}
+	usePopover := !centered && scope.RepositoryID == ""
 	if scope.RepositoryID != "" {
 		name = filepath.Base(scope.Path)
 		for _, tree := range p.workspaces.worktrees[scope.RepositoryID] {
 			if tree.Path == scope.Path && tree.Branch != "" {
-				name += "  ·  " + tree.Branch
+				name += " · " + tree.Branch
 				break
 			}
 		}
@@ -628,16 +662,36 @@ func (p *NativePage) buildWelcomeFolder(c *ui.Context) {
 				p.problem = err.Error()
 			}
 		})
+	} else if usePopover {
+		if p.workspace == "" {
+			button.Label("Choose project folder").Tooltip("选择项目目录")
+		} else {
+			name = filepath.Base(p.workspace)
+			button.Label("Active project folder").Tooltip(p.workspace)
+		}
+		button.Expanded(p.composer.folderOpen).OnClick(func() {
+			p.closeWorkspacePicker()
+			open := !p.composer.folderOpen
+			p.composer.addOpen, p.composer.permissionOpen, p.composer.targetOpen, p.composer.contextOpen = false, false, false, false
+			p.composer.folderOpen = open
+			if open && !p.navigation.loaded && !p.navigation.loading {
+				p.refreshWorkspaceProjects()
+			}
+		})
 	} else if p.workspace == "" {
-		button.Label("Choose project folder").Tooltip("为新任务选择一个本地项目目录").OnClick(p.chooseWorkspace)
+		button.Label("Choose project folder").Tooltip("选择项目目录").OnClick(p.chooseWorkspace)
 	} else {
 		name = filepath.Base(p.workspace)
-		button.Label("Active project folder").Tooltip("当前工作目录：" + p.workspace + "\n点击切换或清除").Menu(p.buildWorkspaceFolderMenu)
+		button.Label("Active project folder").Tooltip(p.workspace).Menu(p.buildWorkspaceFolderMenu)
 	}
 	ink := c.Theme().TextMuted
-	if button.Hovered() || button.FocusVisible() {
+	if button.Hovered() || button.FocusVisible() || (usePopover && p.composer.folderOpen) {
 		button.Background(workspacePalette(c).subtle)
 		ink = c.Theme().Text
+	}
+	maxTextW := float32(240)
+	if !centered {
+		maxTextW = 136
 	}
 	button.Children(func() {
 		glyph := "folder"
@@ -645,10 +699,101 @@ func (p *NativePage) buildWelcomeFolder(c *ui.Context) {
 			glyph = "git-branch"
 		}
 		ui.Icon(c, workspaceIcon(glyph)).Size(14, 14).TextColor(ink).Shrink(0)
-		ui.Text(c, name).FontSize(workspaceFontBody).TextColor(ink).SingleLine().TruncateMiddle().MaxWidth(240).MinWidth(0)
-		if p.workspace != "" && scope.RepositoryID == "" {
+		ui.Text(c, name).FontSize(workspaceFontBody).TextColor(ink).SingleLine().TruncateMiddle().MaxWidth(maxTextW).MinWidth(0)
+		if usePopover || (p.workspace != "" && scope.RepositoryID == "") {
 			ui.Icon(c, workspaceIcon("chevron-down")).Size(12, 12).TextColor(ink).Shrink(0)
 		}
+	})
+	if usePopover {
+		p.buildWelcomeFolderPopover(c, button)
+	}
+}
+
+func (p *NativePage) buildWelcomeFolderPopover(c *ui.Context, anchor ui.Element) {
+	t := c.Theme()
+	workspaceComposerPopover(c, anchor, &p.composer.folderOpen, 276, func() {
+		ui.Column(c.Key("welcome-folder-menu")).FillWidth().Gap(4).FocusGroup(ui.Vertical).Children(func() {
+			// Option 1: No project (isolated temporary directory).
+			noProject := p.workspace == ""
+			clearItem := workspaceComposerMenuItem(c.Key("folder-none"), "No project directory").Role(ui.RoleMenuItemRadio).Checked(noProject).
+				OnClick(func() {
+					p.composer.folderOpen = false
+					if p.workspace != "" {
+						p.workspace = ""
+						p.markWorkspaceDraftEdited()
+					}
+				})
+			if noProject {
+				clearItem.Background(kit.MenuSelection(c)).TextColor(t.Accent)
+			}
+			clearItem.Children(func() {
+				ui.Icon(c, workspaceIcon("folder")).Size(15, 15).Shrink(0).TextColor(t.TextMuted)
+				ui.Text(c, "不选择项目").FontSize(workspaceFontBody).SingleLine().Grow(1).MinWidth(0)
+				if noProject {
+					ui.Icon(c, workspaceIcon("check")).Size(15, 15).Shrink(0).TextColor(t.Accent)
+				}
+			})
+
+			// Option 2: Known local project directories from sidebar navigation.
+			seen := map[string]bool{}
+			var projects []string
+			for _, repo := range p.workspaces.repositories {
+				if repo.Path != "" && !seen[repo.Path] {
+					seen[repo.Path] = true
+					projects = append(projects, repo.Path)
+				}
+			}
+			for _, item := range p.navigation.page.Items {
+				if item.Path != "" && !seen[item.Path] && !p.workspacePrivate(item.Path) {
+					seen[item.Path] = true
+					projects = append(projects, item.Path)
+				}
+			}
+			if len(projects) > 8 {
+				projects = projects[:8]
+			}
+			if len(projects) > 0 {
+				kit.Divider(c, false)
+				for _, path := range projects {
+					path := path
+					selected := p.workspace == path
+					item := workspaceComposerMenuItem(c.Key("folder-proj-"+path), filepath.Base(path)).
+						Role(ui.RoleMenuItemRadio).Checked(selected).Tooltip(path).OnClick(func() {
+						p.composer.folderOpen = false
+						p.workspace = path
+						p.markWorkspaceDraftEdited()
+					})
+					if selected {
+						item.Background(kit.MenuSelection(c)).TextColor(t.Accent)
+					}
+					item.Children(func() {
+						ui.Icon(c, workspaceIcon("folder")).Size(15, 15).Shrink(0).TextColor(t.TextMuted)
+						ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
+							ui.Text(c, filepath.Base(path)).FontSize(workspaceFontBody).SingleLine().TruncateMiddle().MinWidth(0)
+							ui.Text(c, path).FontSize(11).TextColor(t.TextMuted).SingleLine().TruncateMiddle().MinWidth(0)
+						})
+						if selected {
+							ui.Icon(c, workspaceIcon("check")).Size(15, 15).Shrink(0).TextColor(t.Accent)
+						}
+					})
+				}
+			}
+
+			// Option 3: Browse another folder via native OS dialog.
+			kit.Divider(c, false)
+			browse := workspaceComposerMenuItem(c.Key("folder-browse"), "Choose folder from disk").
+				Disabled(p.busy || p.window == nil).OnClick(func() {
+				p.composer.folderOpen = false
+				p.chooseWorkspace()
+			})
+			if p.window == nil {
+				browse.TextColor(t.TextMuted)
+			}
+			browse.Children(func() {
+				ui.Icon(c, workspaceIcon("plus")).Size(15, 15).Shrink(0).TextColor(t.TextMuted)
+				ui.Text(c, "选择目录…").FontSize(workspaceFontBody).SingleLine().Grow(1).MinWidth(0)
+			})
+		})
 	})
 }
 

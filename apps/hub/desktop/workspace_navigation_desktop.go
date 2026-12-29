@@ -287,9 +287,6 @@ func (p *NativePage) appendProjectChildren(rows []workspaceNavigationRow, projec
 	for _, session := range s.page.Sessions {
 		rows = append(rows, workspaceNavigationRow{kind: "session", key: "project-session:" + project.Path + ":" + session.ID, label: p.sessionLabel(session), path: project.Path, session: session})
 	}
-	if len(s.page.Sessions) > 0 {
-		rows = append(rows, workspaceNavigationRow{kind: "files", key: "project-files:" + project.Path, label: "项目文件", path: project.Path, session: s.page.Sessions[0]})
-	}
 	if len(s.back) > 0 || s.page.HasMore {
 		rows = append(rows, workspaceNavigationRow{kind: "child-pager", key: "project-pager:" + project.Path, path: project.Path, label: "项目任务分页"})
 	}
@@ -317,27 +314,12 @@ func (p *NativePage) workspaceNavigationRows() []workspaceNavigationRow {
 		projects[project.Path] = project
 	}
 	var repo hub.DeveloperRepository
-	var filesSession string
 	for i, row := range developer {
 		if row.kind == "repository" {
 			repo = row.repository
 		}
 		rows = append(rows, row)
 		last := i+1 == len(developer)
-		// Bound ADE tabs have a real files owner even when there is no
-		// ordinary task. Never create a session just to browse a draft.
-		if row.kind == "worktree-tab" {
-			if filesSession == "" {
-				filesSession = row.tab.SessionID
-			}
-			if last || developer[i+1].kind != "worktree-tab" {
-				path := row.tabScope.Path
-				if _, ordinary := projects[path]; filesSession != "" && !ordinary {
-					rows = append(rows, workspaceNavigationRow{kind: "files", key: "tree-files:" + row.tabScope.RepositoryID + ":" + path, label: "项目文件", path: path, session: hub.Session{ID: filesSession}, tabScope: row.tabScope})
-				}
-				filesSession = ""
-			}
-		}
 		if last || developer[i+1].kind == "repository" {
 			if project, ok := projects[repo.Path]; ok {
 				if p.workspaces.expanded[repo.ID] {

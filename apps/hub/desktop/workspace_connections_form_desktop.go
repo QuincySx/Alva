@@ -117,13 +117,12 @@ func (p *NativePage) buildConnectionForm(c *ui.Context) {
 		props.Width = 592
 	}
 	if v.screen == "catalog" {
-		// Preserve the prior page height during refresh, paging and filtering.
-		// A short upstream catalog does not need a six-row viewport.
-		props.Height = 264 + 56*float32(min(6, max(1, len(v.catalogModels))))
+		// Keep a steady scrollable viewport height during refresh and filtering.
+		props.Height = 296 + 54*float32(min(7, max(1, len(v.catalogModels))))
 		if len(v.testResult.Keys) > 1 {
 			props.Height += 84
 		}
-		props.Height = min(620, props.Height)
+		props.Height = min(640, props.Height)
 	}
 	_, height := c.Size()
 	iconSize, glyphSize, bodyTop := float32(38), float32(20), float32(6)

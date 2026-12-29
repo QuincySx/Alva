@@ -17,21 +17,31 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+type modelSwitchGuard struct {
+	open         bool
+	forCompanion bool
+	sessionID    string
+	target       hub.Target
+	usedTokens   uint64
+	windowTokens uint64
+}
+
 type workspaceComposerState struct {
-	handoff                             bool
-	addOpen, permissionOpen, targetOpen bool
-	target                              hub.Target
-	targetFocus, editor                 ui.Handle
-	targetActive, context               string
-	confirmFull                         bool
-	settingsSaving                      bool
-	modelPicker                         workspaceModelPickerState
-	targetCopy                          workspaceModelTargetCopy
-	contextOpen                         bool // context meter popover (M4)
+	handoff                                         bool
+	addOpen, permissionOpen, targetOpen, folderOpen bool
+	target                                          hub.Target
+	targetFocus, editor                             ui.Handle
+	targetActive, context                           string
+	confirmFull                                     bool
+	settingsSaving                                  bool
+	modelPicker                                     workspaceModelPickerState
+	targetCopy                                      workspaceModelTargetCopy
+	contextOpen                                     bool // context meter popover (M4)
+	switchGuard                                     modelSwitchGuard
 }
 
 func (s *workspaceComposerState) closePopovers() {
-	s.addOpen, s.permissionOpen, s.targetOpen = false, false, false
+	s.addOpen, s.permissionOpen, s.targetOpen, s.folderOpen = false, false, false, false
 	s.handoff = false
 	s.targetActive = ""
 	s.confirmFull = false
@@ -249,31 +259,43 @@ func (p *NativePage) buildWorkspaceComposer(c *ui.Context) {
 			p.resetWorkspaceHomePermission()
 		}
 	}
+	p.flushPendingWorkspacePermission()
 	ui.Column(c.Key("workspace-composer")).Label("Workspace composer region").FillWidth().Gap(8).Children(func() {
+		p.buildModelSwitchContextGuard(c, false)
 		p.buildWorkspaceDraftNotice(c)
 		p.buildMCPApprovalNotice(c)
 		p.buildSubagentBar(c)
 		if !p.buildPinnedRequests(c) {
 			status := p.workspaceComposerStatus()
 			if status != "" && status != "已完成" && status != "正在工作…" {
-				ui.Row(c.Key("status")).Label("Composer status").AlignItems(ui.Center).Gap(8).Children(func() {
+				pl := theme.Of(c)
+				row := ui.Row(c.Key("status")).Label("Composer status").FillWidth().AlignItems(ui.Center).Gap(8)
+				if waiting || len(p.approvals) != 0 {
+					row.Padding(8, 12).Radius(theme.RadiusCtrl).Background(theme.UI(pl.WarningBg))
+				}
+				row.Children(func() {
 					icon := "loader-circle"
+					iconColor := t.TextMuted
+					textColor := t.TextMuted
 					switch {
 					case waiting || len(p.approvals) != 0:
-						icon = "circle-question-mark"
+						icon = "shield-check"
+						iconColor = theme.UI(pl.Warning)
+						textColor = t.Text
 					case status == "已停止，已保留部分输出":
 						icon = "square"
 					case status == "执行失败":
 						icon = "triangle-alert"
+						iconColor = t.Danger
 					}
 					if icon == "loader-circle" {
 						p.workspaceLoadingIcon(c.Key("activity"), 16, t.TextMuted)
 					} else {
-						ui.Icon(c, workspaceIcon(icon)).Size(16, 16).TextColor(t.TextMuted)
+						ui.Icon(c, workspaceIcon(icon)).Size(16, 16).TextColor(iconColor).Shrink(0)
 					}
-					ui.Text(c, status).Role(ui.RoleStatus).FontSize(workspaceFontBody).LineHeight(1.5).TextColor(t.TextMuted)
+					ui.Text(c, status).Role(ui.RoleStatus).FontSize(workspaceFontBody).LineHeight(1.5).TextColor(textColor).Grow(1).MinWidth(0)
 					if waiting {
-						kit.Button(c, "审阅等待事项", kit.ButtonProps{Key: "review-wait", Kind: kit.Secondary,
+						kit.Button(c, "审阅等待事项", kit.ButtonProps{Key: "review-wait", Kind: kit.Primary,
 							Disabled: p.paneBusy, OnClick: p.openWaits}).Label("Review waiting task")
 					}
 				})
@@ -326,6 +348,7 @@ func (p *NativePage) buildWorkspaceComposerCard(c *ui.Context, running, waiting,
 					p.composer.addOpen = !p.composer.addOpen
 					p.composer.permissionOpen = false
 					p.composer.targetOpen = false
+					p.composer.folderOpen = false
 					p.composer.contextOpen = false
 				})
 			if !p.composer.addOpen {
@@ -335,6 +358,9 @@ func (p *NativePage) buildWorkspaceComposerCard(c *ui.Context, running, waiting,
 				})
 			}
 			p.buildWorkspaceAttachmentMenu(c, add)
+			if p.selected == "" && (p.workspace != "" || p.window != nil || p.workspaces.scope.RepositoryID != "" || len(p.navigation.page.Items) > 0 || len(p.workspaces.repositories) > 0) {
+				p.buildWelcomeFolderInline(c, false)
+			}
 			policy, policyDescription := p.workspacePermissionDescription(target.EngineID)
 			policyIcon := "shield-check"
 			if target.EngineID == "alva" {
@@ -354,7 +380,7 @@ func (p *NativePage) buildWorkspaceComposerCard(c *ui.Context, running, waiting,
 				p.closeWorkspacePicker()
 				p.composer.permissionOpen = !p.composer.permissionOpen
 				p.composer.confirmFull = false
-				p.composer.addOpen, p.composer.targetOpen, p.composer.contextOpen = false, false, false
+				p.composer.addOpen, p.composer.targetOpen, p.composer.folderOpen, p.composer.contextOpen = false, false, false, false
 			})
 			if !p.composer.permissionOpen {
 				kit.RichTooltip(c, permission, kit.RichTooltipProps{
@@ -364,10 +390,9 @@ func (p *NativePage) buildWorkspaceComposerCard(c *ui.Context, running, waiting,
 				})
 			}
 			p.buildWorkspacePermissionMenu(c, permission, target)
-			p.buildWorkspaceComposerModel(c, target, loading)
 			ui.Box(c).Grow(1).MinWidth(0)
+			p.buildWorkspaceComposerModel(c, target, loading)
 			p.buildWorkspaceContextMeter(c)
-			p.buildWorkspaceVoice(c)
 			if running {
 				if p.workspaceRunningInput() && strings.TrimSpace(p.model.Draft) != "" {
 					queueHint := "加入排队，当前轮次结束后发送"
@@ -432,7 +457,7 @@ func (p *NativePage) buildWorkspaceComposerModel(c *ui.Context, target hub.Targe
 		p.closeWorkspacePicker()
 		p.composer.handoff = false
 		p.composer.targetOpen = !p.composer.targetOpen
-		p.composer.addOpen, p.composer.permissionOpen, p.composer.contextOpen = false, false, false
+		p.composer.addOpen, p.composer.permissionOpen, p.composer.folderOpen, p.composer.contextOpen = false, false, false, false
 		if p.composer.targetOpen {
 			p.composer.targetActive = ""
 			p.composer.modelPicker.searchFocus.RequestFocus(c)

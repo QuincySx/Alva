@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/QuincySx/Alva/apps/hub/product"
 	view "github.com/QuincySx/Alva/apps/ui/chat"
@@ -13,6 +14,7 @@ import (
 	kitblocks "github.com/QuincySx/Alva/apps/ui/kit/blocks"
 	"github.com/QuincySx/Alva/apps/ui/kit/icon"
 	"github.com/QuincySx/Alva/apps/ui/kit/theme"
+	"github.com/QuincySx/Alva/harness/durable"
 	"github.com/QuincySx/Alva/integration/engine"
 	"github.com/egoist/mygo/ui"
 )
@@ -652,7 +654,18 @@ func (p *NativePage) removeInteraction(item product.Interaction) {
 func (p *NativePage) respondInteractionCard(rowID string, item product.Interaction, response product.InteractionResponse) {
 	cards := p.syncInteractionCards()
 	key := item.Key()
-	current, exists := cards.actions[rowID]
+	var current product.Interaction
+	var exists bool
+	if strings.HasPrefix(rowID, "direct:") {
+		for _, candidate := range p.pendingInteractions() {
+			if candidate.Same(item) {
+				current, exists = candidate, true
+				break
+			}
+		}
+	} else {
+		current, exists = cards.actions[rowID]
+	}
 	if p.selected == "" || p.interactionBusy(item) || !exists || !current.Same(item) {
 		return
 	}
@@ -715,19 +728,160 @@ func buildWorkspaceUsageLine(c *ui.Context, rowID string, usage engine.Usage) {
 
 // Keep the decision controls outside the virtualized transcript. Reuse its
 // session/branch-bound actions and in-flight guards, including native requests.
+// If pending interactions have not yet bound to a transcript row, still render
+// them directly above the composer so the user never has to hunt for approvals.
 func (p *NativePage) buildPinnedRequests(c *ui.Context) bool {
-	if p.selected == "" || p.waitingCardRow() < 0 {
+	if p.selected == "" {
 		return false
 	}
 	_, h := c.Size()
-	rows := p.interactionCards.rows
-	ui.Scroll(c.Key("pinned-approval-" + p.transcriptRows[rows[0]].ID)).Label("Pending approval").FocusRing(false).FillWidth().MaxHeight(max(180, h*.46)).Shrink(0).Children(func() {
-		ui.Column(c).FillWidth().Padding(2, 0, 6, 0).Gap(12).Children(func() {
-			for _, i := range rows {
-				row := p.transcriptRows[i]
-				p.buildWorkspaceInteractionCard(c, row, p.transcriptBlocks[row.ID])
+	if p.waitingCardRow() >= 0 {
+		rows := p.interactionCards.rows
+		ui.Scroll(c.Key("pinned-approval-" + p.transcriptRows[rows[0]].ID)).Label("Pending approval").FocusRing(false).FillWidth().MaxHeight(max(180, h*.46)).Shrink(0).Children(func() {
+			ui.Column(c).FillWidth().Padding(2, 0, 6, 0).Gap(12).Children(func() {
+				for _, i := range rows {
+					row := p.transcriptRows[i]
+					p.buildWorkspaceInteractionCard(c, row, p.transcriptBlocks[row.ID])
+				}
+			})
+		})
+		return true
+	}
+	pending := p.pendingInteractions()
+	if len(pending) > 0 {
+		ui.Scroll(c.Key("pinned-approval-direct-" + pending[0].Key())).Label("Pending approval").FocusRing(false).FillWidth().MaxHeight(max(180, h*.46)).Shrink(0).Children(func() {
+			ui.Column(c).FillWidth().Padding(2, 0, 6, 0).Gap(12).Children(func() {
+				for _, item := range pending {
+					item := item
+					rowID := "direct:" + item.Key()
+					p.buildWorkspaceDirectInteractionCard(c, rowID, item)
+				}
+			})
+		})
+		return true
+	}
+	return p.buildInlineWaitPanel(c)
+}
+
+func (p *NativePage) buildInlineWaitPanel(c *ui.Context) bool {
+	if p.selected == "" || p.detail.Session.ID != p.selected || p.detail.Session.Status != engine.Waiting {
+		return false
+	}
+	p.ensureInlineWaitReview()
+	if p.wait.SessionID != p.selected || !p.wait.Current {
+		return false
+	}
+	v := p.wait.View
+	if !v.Supported || len(v.Snapshot.State.Requests) == 0 {
+		return false
+	}
+	_, h := c.Size()
+	blocked := p.paneBusy || !p.wait.Current
+	resolvable := !blocked && v.Status == engine.Waiting && v.Snapshot.State.Status == durable.Waiting && p.model.ActiveRunID == ""
+	ui.Scroll(c.Key("pinned-wait-" + v.TurnID)).Label("Pending approval").FocusRing(false).FillWidth().MaxHeight(max(200, h*.48)).Shrink(0).Children(func() {
+		ui.Column(c).FillWidth().Padding(2, 0, 6, 0).Gap(10).Children(func() {
+			rendered := 0
+			for _, request := range v.Snapshot.State.Requests {
+				r := request
+				if len(r.Result) != 0 && len(v.Snapshot.State.Requests) > 1 {
+					continue
+				}
+				rendered++
+				live := time.Now().Before(r.ExpiresAt)
+				canResolve := resolvable && live
+				kitblocks.DecisionPanel(c, "inline-wait-"+r.ID).Label("Inline wait request " + r.ID).Children(func() {
+					ui.Row(c.Key("iw-head-"+r.ID)).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+						ui.Spacer(c)
+						if !live {
+							ui.Text(c, "请求已过期").FontSize(workspaceFontCaption).TextColor(c.Theme().Danger)
+						}
+						kit.Button(c, "详情", kit.ButtonProps{
+							Key:      "iw-details-" + r.ID,
+							Kind:     kit.Ghost,
+							Tooltip:  "查看完整检查点或放弃本轮",
+							Disabled: p.paneBusy,
+							OnClick:  p.openWaits,
+						}).Label("Review waiting task")
+					})
+					switch r.Kind {
+					case "approval":
+						p.buildWaitApproval(c, r, canResolve)
+					case "question":
+						p.buildWaitQuestion(c, r, canResolve)
+					default:
+						ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+							ui.Text(c, "任务正在等待外部处理").FontSize(workspaceFontBody).Grow(1)
+							kit.Button(c, "前往处理", kit.ButtonProps{Key: "iw-open-" + r.ID, Kind: kit.Primary, Disabled: p.paneBusy, OnClick: p.openWaits}).Label("Review waiting task")
+						})
+					}
+					if v.CanResume && len(r.Result) != 0 {
+						ui.Row(c).FillWidth().Justify(ui.End).Children(func() {
+							target := p.waitTarget()
+							kit.Button(c, "继续这一轮", kit.ButtonProps{
+								Key:      "iw-resume-" + r.ID,
+								Kind:     kit.Primary,
+								Disabled: blocked,
+								OnClick: func() {
+									p.runWaitAction(false, func(id string) error { _, err := p.api().ResumeWait(p.ctx, id, target); return err })
+								},
+							}).Label("Continue this waiting Turn")
+						})
+					}
+				})
+			}
+			if rendered == 0 {
+				kitblocks.DecisionPanel(c, "inline-wait-summary-"+v.TurnID).Label("Inline wait summary").Children(func() {
+					ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+						ui.Text(c, "等待项已全部处理，可继续本轮。").FontSize(workspaceFontBody).Grow(1)
+						kit.Button(c, "详情", kit.ButtonProps{
+							Key:      "iw-summary-details",
+							Kind:     kit.Ghost,
+							Disabled: p.paneBusy,
+							OnClick:  p.openWaits,
+						}).Label("Review waiting task")
+						if v.CanResume {
+							target := p.waitTarget()
+							kit.Button(c, "继续这一轮", kit.ButtonProps{
+								Key:      "iw-summary-resume",
+								Kind:     kit.Primary,
+								Disabled: blocked,
+								OnClick: func() {
+									p.runWaitAction(false, func(id string) error { _, err := p.api().ResumeWait(p.ctx, id, target); return err })
+								},
+							}).Label("Continue this waiting Turn")
+						}
+					})
+				})
 			}
 		})
 	})
 	return true
+}
+
+func (p *NativePage) buildWorkspaceDirectInteractionCard(c *ui.Context, rowID string, item product.Interaction) {
+	v := item.View
+	cards := p.syncInteractionCards()
+	key := item.Key()
+	busy := p.interactionBusy(item)
+	kitblocks.DecisionPanel(c, "decision-"+rowID).Label("Interaction card " + rowID).Children(func() {
+		glyph, title := "shield-check", "需要你的允许"
+		if v.Kind == product.InteractionKindQuestion {
+			glyph, title = "circle-question-mark", "需要你的回答"
+		}
+		ui.Row(c).FillWidth().Height(20).Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.Icon(c, workspaceIcon(glyph)).Label("Interaction icon "+rowID).Size(15, 15).Shrink(0).TextColor(c.Theme().Accent)
+			ui.Text(c, title).FontSize(workspaceFontBody).TextColor(c.Theme().Accent).LineHeight(1.5).MinWidth(0).SingleLine()
+		})
+		if v.Kind == product.InteractionKindQuestion {
+			p.buildInteractionQuestion(c, rowID, item, v, busy)
+		} else {
+			p.buildInteractionPermission(c, rowID, item, v, busy)
+		}
+		if v.Truncated {
+			ui.Text(c, "内容较长，这里只显示开头部分。").FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(c.Theme().TextMuted)
+		}
+		if problem := cards.problem[key]; problem != "" {
+			ui.Text(c, problem).Role(ui.RoleStatus).FontSize(workspaceFontCaption).LineHeight(1.5).TextColor(c.Theme().Danger)
+		}
+	})
 }

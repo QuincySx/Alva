@@ -180,3 +180,85 @@ func TestConnectionFormRecoverKeepsBackupChangesUntilExplicitSave(t *testing.T) 
 		t.Fatal("explicit update after creation recovery lost a newer backup")
 	}
 }
+
+func TestConnectionCatalogPreselectBatchSelectionAndHomeDefaultBind(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"data":[
+			{"id":"openai/gpt-5","name":"GPT-5"},
+			{"id":"openai/gpt-4.1","name":"GPT-4.1"},
+			{"id":"anthropic/claude-sonnet-4","name":"Claude Sonnet 4"},
+			{"id":"anthropic/claude-opus-4","name":"Claude Opus 4"},
+			{"id":"google/gemini-2.5-pro","name":"Gemini 2.5 Pro"}
+		]}`)
+	}))
+	defer server.Close()
+
+	s, _ := connectionsFixture(t)
+	p := NewNativePage(s)
+	tester := workspaceShellTester(p, 1120, 760)
+
+	// Start from Home first-connection flow.
+	p.openFirstConnection()
+	tester.Frame()
+	p.connections.source = "Local"
+	p.connections.mode = "form"
+	p.connections.draft = hub.ConnectionUpdate{
+		Name:       "Multi",
+		Protocol:   "openai_chat",
+		Auth:       "none",
+		Endpoint:   server.URL + "/v1/chat/completions",
+		CatalogURL: server.URL + "/v1/models",
+		Enabled:    true,
+	}
+	tester.Frame()
+
+	// Checking model list auto-preselects the first 3 discovered models without mutating catalogModels.
+	connectionClick(t, tester, "Check connection model list")
+	settleConnectionProbe(t, p, tester)
+	if len(p.connections.draft.Models) != 3 {
+		t.Fatalf("expected 3 preselected models, got %d (%+v)", len(p.connections.draft.Models), p.connections.draft.Models)
+	}
+	for _, candidate := range p.connections.catalogModels {
+		if candidate.Enabled {
+			t.Fatalf("preselecting mutated fetched catalog entry %q", candidate.ID)
+		}
+	}
+
+	// Clear all -> 0 selected, Select all -> all 5 selected.
+	connectionClick(t, tester, "Clear selected catalog models")
+	if len(p.connections.draft.Models) != 0 {
+		t.Fatalf("Clear all left %d models", len(p.connections.draft.Models))
+	}
+	connectionClick(t, tester, "Select all catalog models")
+	if len(p.connections.draft.Models) != 5 {
+		t.Fatalf("Select all picked %d models, want 5", len(p.connections.draft.Models))
+	}
+
+	// Clear all, filter by search ("claude"), and select current group/filter only.
+	connectionClick(t, tester, "Clear selected catalog models")
+	connectionType(t, tester, "Search fetched models", "claude")
+	connectionClick(t, tester, "Select current catalog group")
+	if len(p.connections.draft.Models) != 2 {
+		t.Fatalf("Select current filter picked %d models, want 2 (%+v)", len(p.connections.draft.Models), p.connections.draft.Models)
+	}
+	connectionClick(t, tester, "Deselect current catalog group")
+	if len(p.connections.draft.Models) != 0 {
+		t.Fatalf("Deselect current filter left %d models", len(p.connections.draft.Models))
+	}
+
+	// Re-select current group and save -> Home composer immediately selects the new connection's model.
+	connectionClick(t, tester, "Select current catalog group")
+	connectionClick(t, tester, "Save connection")
+	settleConnections(t, p, tester)
+	if p.pane != "" {
+		t.Fatalf("expected first connection save to return to Home composer, got pane=%q", p.pane)
+	}
+	gotTarget := p.workspaceComposerTarget()
+	savedEntries := s.Connections.Snapshot()
+	if len(savedEntries) == 0 {
+		t.Fatal("expected saved connection")
+	}
+	if account, ok := hub.ConnectionAccount(gotTarget); !ok || account != savedEntries[0].ID || !strings.Contains(gotTarget.ModelID, "claude") {
+		t.Fatalf("expected Home composer to default-select new connection model, got %+v (saved=%q)", gotTarget, savedEntries[0].ID)
+	}
+}

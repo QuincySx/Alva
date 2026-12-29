@@ -76,6 +76,7 @@ func (p *NativePage) bindWorkspacePanels() {
 		p.bindWorkspaceTracePanel().asRightPanelPlugin("right.trace", "轨迹"),
 		p.bindWorkspaceTeamPanel().asRightPanelPlugin("right.team", "协作"),
 		p.bindWorkspaceActivityPanel().asRightPanelPlugin("right.activity", "活动"),
+		p.bindWorkspaceSplitChatPanel().asRightPanelPlugin("right.split-chat", "分屏对话"),
 		BindWorkspaceAiloomPanel(host),
 		BindWorkspaceSmallPenPanel(host),
 		BindWorkspaceArtideckPanel(host),

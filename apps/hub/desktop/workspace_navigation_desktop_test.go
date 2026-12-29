@@ -206,13 +206,18 @@ func TestWorkspaceSidebarProjectFilesOpensTheFilesTab(t *testing.T) {
 			if len(child.page.Sessions) != 2 {
 				t.Fatal("project did not list both tasks", child.page.Sessions)
 			}
+			// Sidebar keeps project children focused on conversations only;
+			// project files are opened on demand in the right resource pane.
+			if _, ok := tester.Find("项目文件"); ok {
+				t.Fatal("sidebar should not render a 项目文件 row under expanded projects")
+			}
 			latest := child.page.Sessions[0]
 			older := child.page.Sessions[1]
 			filesOpen := func() bool {
 				tab := p.workspaceActiveResource()
 				return p.workspaceResourcesVisible() && tab != nil && tab.Kind == "files" && !p.resources.loading && resourceFilesCount(p) == 2
 			}
-			connectionClick(t, tester, "项目文件")
+			p.openWorkspaceProjectFiles(path, latest.ID)
 			settleResource(t, p, tester, filesOpen)
 			if p.selected != latest.ID || p.pane != "" || p.settingsScope.destination != "" || tester.HasText("选择任务") {
 				t.Fatal("project files went through the task chooser or selected another task", p.selected, latest.ID, p.pane, p.settingsScope.destination)
@@ -223,14 +228,13 @@ func TestWorkspaceSidebarProjectFilesOpensTheFilesTab(t *testing.T) {
 			if _, ok := tester.Find("Open resource main.go"); !ok {
 				t.Fatal("project files tab does not list the project's files", tester.Texts())
 			}
-			saveChatScreenshot(t, tester, "fx5-sidebar-project-files-"+mode+".png")
 
-			// A current task of the same project keeps its place; the row only
-			// brings back its files tab.
+			// A current task of the same project keeps its place; opening files
+			// only brings back its files tab in the right pane.
 			p.selectSession(older.ID)
 			settleWorkspaceNavigation(t, p, tester)
 			settleResource(t, p, tester, p.workspaceNavigationDetailReady)
-			connectionClick(t, tester, "项目文件")
+			p.openWorkspaceProjectFiles(path, older.ID)
 			settleResource(t, p, tester, filesOpen)
 			if p.selected != older.ID || p.pane != "" {
 				t.Fatal("project files moved away from the current task of the same project", p.selected, older.ID, p.pane)

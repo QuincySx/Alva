@@ -264,10 +264,15 @@ func (p *NativePage) runSettings(notice string, keepEditor bool, action func(con
 		view, err := action(p.ctx, scope)
 		p.dispatch(func() {
 			p.paneBusy = false
+			if f.epoch == epoch {
+				f.saving, f.busyItem = false, ""
+			}
 			if f.epoch != epoch || p.pane != pane || p.selected != session || p.generation != generation {
+				if f.epoch == epoch && err == nil {
+					f.loaded = false // Force fresh reload if user returns to this pane.
+				}
 				return
 			}
-			f.saving, f.busyItem = false, ""
 			var problems product.FieldErrors
 			switch {
 			case errors.As(err, &problems):
@@ -277,10 +282,15 @@ func (p *NativePage) runSettings(notice string, keepEditor bool, action func(con
 				f.problem = err.Error()
 				return
 			}
+			secondaryOpen := f.editor != nil && f.editor.secondary
 			editor := f.editor
 			p.acceptSettingsView(view)
 			if keepEditor {
-				f.editor = editor
+				if f.resetEditorFor != nil && f.editor != nil {
+					f.editor.secondary = secondaryOpen
+				} else {
+					f.editor = editor
+				}
 			}
 			f.notice = notice
 		})

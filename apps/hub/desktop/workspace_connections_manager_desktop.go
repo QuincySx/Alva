@@ -121,6 +121,7 @@ func (p *NativePage) saveConnectionModelEnabled(entry hub.ModelConnection, model
 				return
 			}
 			p.observeConnections()
+			p.refreshPresentation()
 		})
 	}()
 }

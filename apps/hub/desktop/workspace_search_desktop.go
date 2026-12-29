@@ -66,7 +66,7 @@ func (p *NativePage) openWorkspaceSearch() {
 	v := &p.search
 	v.open, v.wantFocus, v.active = true, true, -1
 	v.renderLogged = false
-	if v.query == "" && (!v.hasPage || v.loadedQuery != "") {
+	if v.query == "" {
 		p.submitWorkspaceSearch()
 	}
 }
