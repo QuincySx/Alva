@@ -142,10 +142,10 @@ func (p *NativePage) buildInspector(c *ui.Context) {
 	_, height := c.Size()
 	ui.Scroll(c).Label("Inspector workspace").Grow(1).MinHeight(0).Padding(12, 16).Gap(16).Children(func() {
 		ui.Row(c).AlignItems(ui.Center).Gap(8).Wrap().Children(func() {
-			kit.Text(c, "诊断记录", kit.TextProps{Role: kit.RoleHeading, Strong: true}).Grow(1)
 			if len(p.inspectFrames) > 0 {
-				kit.Button(c, "返回上级", kit.ButtonProps{Kind: kit.Ghost, Icon: icon.ChevronLeft, Disabled: p.paneBusy, OnClick: p.parentInspector})
+				kit.NavBackButton(c, kit.NavBackProps{Key: "inspect-parent", Text: "返回上级", Tooltip: "返回上级 (Esc)", Disabled: p.paneBusy, OnClick: p.parentInspector})
 			}
+			kit.Text(c, "诊断记录", kit.TextProps{Role: kit.RoleHeading, Strong: true}).Grow(1)
 			for _, option := range []string{"来源", "导出"} {
 				b := kit.Button(c, option, kit.ButtonProps{Key: option, Kind: kit.Ghost, TrailingIcon: icon.ChevronDown, OnClick: func() {
 					if p.inspectOptions == option {

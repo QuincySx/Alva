@@ -242,10 +242,6 @@ func (p *NativePage) buildRuntimeIndicator(c *ui.Context) {
 }
 
 // buildRuntimeHeader is the header row while the view replaces the main area.
-func (p *NativePage) buildRuntimeHeader(c *ui.Context) {
-	kit.Button(c, "返回工作台", kit.ButtonProps{Kind: kit.Ghost, Icon: icon.ChevronLeft, Key: "runtime-back", OnClick: p.closeRuntimeStatus}).AlignSelf(ui.Center)
-}
-
 func runtimeDuration(d time.Duration) string {
 	d = d.Round(time.Second)
 	if d < 0 {

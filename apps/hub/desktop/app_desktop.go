@@ -95,6 +95,7 @@ type NativePage struct {
 	workspaceReferences      map[string][]product.DraftReferenceSelection
 	referenceOwner           *workspaceReferenceOwner
 	workspaceReturn          workspaceReturnState
+	router                   workspaceRouter
 	settingsFind             workspaceSettingsFind
 	stopRequests             map[string]string
 	stopRetry                map[string]bool
@@ -423,6 +424,7 @@ func (p *NativePage) setPane(name string) {
 	p.termDeck.guiOpen, p.termDeck.termOpen = false, false
 	p.leaveTerminalWorkspace()
 	p.traceUI("open_pane")
+	prevRoute := p.currentRoute()
 	previousPane := p.pane
 	if name != p.pane {
 		p.closeWorkspacePicker()
@@ -466,6 +468,7 @@ func (p *NativePage) setPane(name string) {
 	if previousPane != "" && p.pane == "" && p.workspaceResourcesVisible() {
 		p.loadWorkspaceResource()
 	}
+	p.recordRouteTransition(prevRoute, p.currentRoute())
 }
 func (p *NativePage) refreshSessions() {
 	p.sessionBack = nil
@@ -521,6 +524,7 @@ func (p *NativePage) selectSessionNavigation(id string, change func()) {
 	p.observeWorkspaceResources()
 	p.drafts[p.selected] = p.model.Draft
 	p.stashWorkspaceHomeTransient()
+	prevRoute := p.currentRoute()
 	if change != nil {
 		change()
 	} else if !p.workspaceDeveloperOwns(id) {
@@ -542,6 +546,7 @@ func (p *NativePage) selectSessionNavigation(id string, change func()) {
 	p.workspaceThreadReset()
 	p.thread.aroundSequence, p.pendingAround = p.pendingAround, 0
 	p.sessionViewState = sessionViewState{}
+	p.recordRouteTransition(prevRoute, p.currentRoute())
 	p.model.Messages = nil
 	p.model.ActiveRunID = ""
 	p.model.Status = view.Idle
@@ -1244,6 +1249,7 @@ func (p *NativePage) buildWorkspaceBodyInner(c *ui.Context) {
 		p.buildWorkspaceSettings(c)
 		return
 	}
+	p.bindWorkspaceNavigationShortcuts(c)
 	shell := workspaceShell(c)
 	p.resources.shellFocus = shell.FocusWithin()
 	shell.ObserveInput(func(ev ui.InputEvent) {

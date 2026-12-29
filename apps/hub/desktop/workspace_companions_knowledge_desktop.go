@@ -577,12 +577,21 @@ func (p *NativePage) buildWorkspaceCompanionKnowledge(c *ui.Context) {
 
 	editing := !v.group.Deleted && k.formMode != ""
 	ui.Row(c.Key("knowledge-header")).FillWidth().Height(workspaceBotHeaderHeight).Padding(0, 24).Gap(12).AlignItems(ui.Center).Children(func() {
-		kit.IconButton(c, kiticon.ChevronLeft, "Back from group knowledge", kit.IconButtonProps{
+		kit.NavBackButton(c, kit.NavBackProps{
 			Key:      "knowledge-back",
-			Tooltip:  "返回",
+			Label:    "Back from group knowledge",
+			Tooltip:  "返回 (Esc)",
+			IconOnly: true,
 			Disabled: k.busy,
-			OnClick:  p.closeWorkspaceCompanionKnowledge,
-		}).AlignSelf(ui.Center)
+			OnClick: func() {
+				if k.formMode != "" {
+					k.formMode = ""
+					k.problem = ""
+					return
+				}
+				p.closeWorkspaceCompanionKnowledge()
+			},
+		})
 		ui.Text(c, "群组知识库").FontSize(theme.FontSizeHeading).FontWeight(theme.FontWeightStrong).TextColor(t.Text).SingleLine()
 		ui.Text(c, v.group.Name).FontSize(workspaceFontCaption).TextColor(t.TextMuted).SingleLine().Grow(1).MinWidth(0)
 		if v.group.Deleted {

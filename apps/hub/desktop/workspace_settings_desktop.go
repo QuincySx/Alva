@@ -492,17 +492,7 @@ func (p *NativePage) buildWorkspaceSettings(c *ui.Context) {
 	}
 	// Focused elements and open popups handle Escape before a window
 	// shortcut. A shell shortcut would also dismiss Settings under a Select.
-	c.OnWindowShortcut(0, ui.KeyEscape, func() {
-		subEditorOpen := p.settingsForm.editor != nil && (p.pane == "settings" || p.pane == "commands" || p.pane == "plugins")
-		if p.connections.mode != "" || p.connections.modelDialog.open || subEditorOpen || p.settingsForm.confirm != nil || p.rules.form.open {
-			return
-		}
-		if p.settingsFind.open {
-			p.settingsFind.close()
-			return
-		}
-		p.setPane("")
-	})
+	p.bindWorkspaceNavigationShortcuts(c)
 	c.OnWindowShortcut(ui.Cmd, ui.KeyF, p.settingsFind.start)
 	workspaceShell(c).Children(func() {
 		ui.Column(c.Key("settings-navigation-column")).Label("Settings navigation column").Width(navWidth).Shrink(0).
@@ -524,11 +514,26 @@ func (p *NativePage) buildWorkspaceSettings(c *ui.Context) {
 		ui.Column(c.Key("settings-main-column")).Label("Settings main column").Grow(1).MinWidth(0).FillHeight().Gap(workspaceHeaderGap).Children(func() {
 			mainLeft := workspaceWindowInset + navWidth + workspaceRegionGap
 			workspaceColumnToolbar(c, "settings-header", "Settings header", workspaceLeftSafeInset(c, mainLeft), workspaceRightSafeInset(c), func() {
-				workspaceControlIconButton(c, "settings-back-workspace", "返回工作台", "chevron-left", "ghost").
-					Label("Back to workspace").AlignSelf(ui.Center).OnClick(func() { p.setPane("") })
+				kit.NavBackButton(c, kit.NavBackProps{
+					Key:     "settings-back-workspace",
+					Text:    "返回工作台",
+					Label:   "Back to workspace",
+					Tooltip: p.routeBackTooltip(),
+					OnClick: func() { p.navigateBackRoute(c) },
+				})
 				if subpage {
 					ui.Icon(c, workspaceIcon("chevron-right")).Size(workspaceIconSmall, workspaceIconSmall).TextColor(c.Theme().TextMuted)
-					workspaceControlButton(c, "settings-category-back", "插件与工具", "ghost", p.paneBusy).Label("Back to settings category").OnClick(func() { p.openWorkspaceSettingsCategory("plugins") })
+					crumbs := []kit.NavCrumb{{
+						Key:      "settings-category-back",
+						Text:     "插件与工具",
+						Label:    "Back to settings category",
+						Disabled: p.paneBusy,
+						OnClick:  func() { p.openWorkspaceSettingsCategory("plugins") },
+					}}
+					if leaf := workspaceSettingsSubpageTitle(p.pane); leaf != "" {
+						crumbs = append(crumbs, kit.NavCrumb{Key: "settings-subpage-leaf", Text: leaf})
+					}
+					kit.NavBreadcrumbs(c, "settings-subpage-crumbs", crumbs)
 				}
 			})
 			workspaceMainSurface(c, "settings-main", "Settings main surface").AlignItems(ui.Start).Children(func() {

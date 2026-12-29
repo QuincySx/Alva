@@ -171,7 +171,6 @@ func (p *NativePage) buildMedia(c *ui.Context) {
 		ui.Text(c, "只读").FontSize(workspaceFontCaption).TextColor(c.Theme().TextMuted)
 		ui.Spacer(c)
 		workspaceIconAction(c, "media-refresh", "Refresh media index", "refresh-cw").Tooltip("刷新资料").Disabled(p.paneBusy).OnClick(func() { p.media.Back = nil; p.loadMedia(0, 0) })
-		workspaceIconAction(c, "media-close", "Close media evidence", "x").Tooltip("关闭").OnClick(func() { p.setPane("") })
 	})
 	ui.Scroll(c).Grow(1).FillWidth().MinHeight(0).Gap(12).Children(func() {
 		ui.Row(c).FillWidth().Wrap().Gap(6).AlignItems(ui.Center).Children(func() {

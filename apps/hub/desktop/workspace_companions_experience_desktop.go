@@ -293,8 +293,22 @@ func (p *NativePage) buildWorkspaceCompanionExperience(c *ui.Context) {
 		title = addLabel
 	}
 	ui.Row(c.Key("exp-header")).FillWidth().Height(workspaceBotHeaderHeight).Padding(0, theme.Space6).Gap(theme.Space2).AlignItems(ui.Center).Children(func() {
-		if !isShared && !e.adding {
-			kit.IconButton(c, kiticon.ChevronLeft, "Back to companion", kit.IconButtonProps{Key: "exp-back", Tooltip: "返回", OnClick: func() { e.open = false }}).AlignSelf(ui.Center)
+		if e.adding {
+			kit.NavBackButton(c, kit.NavBackProps{
+				Key:      "exp-add-back",
+				Label:    "Back to experience list",
+				Tooltip:  "返回列表 (Esc)",
+				IconOnly: true,
+				OnClick:  func() { e.adding = false; e.problem = "" },
+			})
+		} else if !isShared {
+			kit.NavBackButton(c, kit.NavBackProps{
+				Key:      "exp-back",
+				Label:    "Back to companion",
+				Tooltip:  "返回 (Esc)",
+				IconOnly: true,
+				OnClick:  func() { e.open = false },
+			})
 		}
 		kit.Text(c, title, kit.TextProps{Role: kit.RoleHeading, Strong: true, SingleLine: true, Key: "title"}).Grow(1).MinWidth(0)
 		if !e.adding {

@@ -6,6 +6,7 @@ import (
 	"context"
 
 	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/apps/ui/kit"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -193,13 +194,24 @@ func (p *NativePage) selectWorkspaceScopeSession(id string) {
 		return
 	}
 	destination := p.settingsScope.destination
+	savedReturn := p.workspaceReturn
+	prevNav := p.router.navigating
+	p.router.navigating = true
 	p.navigateWorkspaceConversationAfter(id, func() {
 		if p.selected != id {
 			return
 		}
+		innerPrev := p.router.navigating
+		p.router.navigating = true
 		p.settingsScope.selected, p.settingsScope.selectedGeneration = id, p.generation
 		p.setPane(workspaceScopePane(destination))
+		if workspaceSettingsPane(p.pane) {
+			p.workspaceReturn = savedReturn
+		}
+		p.router.history.Replace(p.currentRoute())
+		p.router.navigating = innerPrev
 	})
+	p.router.navigating = prevNav
 }
 
 func (p *NativePage) workspaceScopeReady() bool {
@@ -232,11 +244,31 @@ func (p *NativePage) buildWorkspaceSessionScope(c *ui.Context) bool {
 }
 
 func (p *NativePage) cancelWorkspaceScopeSelection() {
+	if p.busy {
+		return
+	}
 	s := &p.settingsScope
 	if s.cancel != nil {
 		s.cancel()
 	}
 	s.selected, s.selectedGeneration = "", 0
+	if p.pane == "workspace-scope" {
+		if cur, ok := p.router.history.Current(); ok && cur == p.currentRoute() && p.router.history.CanBack() {
+			for p.router.history.CanBack() {
+				target, popped := p.router.history.Back()
+				if !popped {
+					break
+				}
+				if target.Pane == "workspace-scope" {
+					continue
+				}
+				p.applyRoutedTarget(target, "workspace-scope", nil)
+				return
+			}
+		}
+	}
+	prevNav := p.router.navigating
+	p.router.navigating = true
 	if s.destination == "resources" {
 		p.setPane("")
 	} else if s.destination == "automation" {
@@ -244,6 +276,8 @@ func (p *NativePage) cancelWorkspaceScopeSelection() {
 	} else {
 		p.openWorkspaceSettingsCategory(s.destination)
 	}
+	p.router.history.Replace(p.currentRoute())
+	p.router.navigating = prevNav
 }
 
 func (p *NativePage) buildWorkspaceScopeChooser(c *ui.Context) {
@@ -251,8 +285,16 @@ func (p *NativePage) buildWorkspaceScopeChooser(c *ui.Context) {
 	t := c.Theme()
 	if p.pane != "workspace-scope" {
 		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+			kit.NavBackButton(c, kit.NavBackProps{
+				Key:      "scope-cancel",
+				Text:     "返回",
+				Label:    "Cancel scope selection",
+				Tooltip:  "返回 (Esc)",
+				Disabled: p.busy,
+				OnClick:  p.cancelWorkspaceScopeSelection,
+			})
+			ui.Box(c).Size(1, 14).Background(t.Border.Alpha(0.7)).Shrink(0)
 			ui.Text(c, "选择任务").FontSize(workspaceFontSubtitle).FontWeight(600).Grow(1)
-			workspaceControlButton(c, "scope-cancel", "返回", "ghost", p.busy).Label("Cancel scope selection").OnClick(p.cancelWorkspaceScopeSelection)
 		})
 	}
 	ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {

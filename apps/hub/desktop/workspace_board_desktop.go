@@ -225,10 +225,6 @@ func (p *NativePage) buildWorkspaceBoard(c *ui.Context) {
 				workspaceControlIconButton(c, "board-quick-create", "新建任务", "plus", "primary", disabled).
 					Height(28).OnClick(p.createWorkspaceBoardTask)
 			})
-			workspaceControlButton(c, "board-close", "返回工作区", "ghost", false).Height(28).OnClick(func() {
-				m.kanbanOpen = false
-				p.setPane("")
-			})
 		})
 
 		if m.boardProblem != "" {
@@ -305,8 +301,11 @@ func (p *NativePage) buildWorkspaceBoardCard(c *ui.Context, sess hub.Session, co
 			FillWidth().MinWidth(0).Padding(0).Radius(6).Background(ui.Transparent).
 			OnClick(func() {
 				p.modes.kanbanOpen = false
-				p.setPane("")
-				p.selectSession(sess.ID)
+				if p.selected != sess.ID {
+					p.selectSession(sess.ID)
+				} else {
+					p.setPane("")
+				}
 			})
 		bodyBtn.Children(func() {
 			ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {

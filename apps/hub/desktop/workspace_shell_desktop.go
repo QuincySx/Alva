@@ -394,14 +394,19 @@ func (p *NativePage) buildWorkspaceHeader(c *ui.Context, terminalLeft bool) bool
 		if p.layout.sidebarCollapsed && !terminalLeft {
 			ui.Box(c).Size(workspaceIconControlSize, workspaceIconControlSize).Shrink(0) // Reserve room before the title for the shell toggle.
 		}
-		if p.pane == runtimeStatusPane {
-			p.buildRuntimeHeader(c)
+		if p.pane != "" {
+			p.buildWorkspacePaneHeaderNav(c)
+			if p.workspaceComposerIsDemo() {
+				ui.Text(c, "演示模式").FontSize(workspaceFontCaption).TextColor(navigationSecondary(c)).SingleLine().Shrink(0)
+			}
+			if workspaceRouteMeta(p.pane).ShowConvActions {
+				p.conversationActionsButton(c)
+			}
+			if reserveRight && p.pane != runtimeStatusPane {
+				ui.Box(c).Size(workspaceIconControlSize, workspaceIconControlSize).Shrink(0)
+			}
 			return
 		}
-		if p.pane == "workspace-scope" {
-			navigationIconAction(c, "scope-cancel", "Cancel scope selection", "chevron-left").Tooltip("返回").Disabled(p.busy).OnClick(p.cancelWorkspaceScopeSelection)
-		}
-		p.buildSessionPaneBack(c)
 		worktree := p.workspaces.scope.RepositoryID != "" && p.pane == ""
 		if worktree {
 			row := ui.Row(c.Key("worktree-tabs")).Grow(1).Basis(0).MinWidth(0).Gap(4).AlignItems(ui.Center)
@@ -478,11 +483,9 @@ func (p *NativePage) buildWorkspaceHeader(c *ui.Context, terminalLeft bool) bool
 			}
 			ui.Spacer(c)
 		}
+		p.buildWorkspaceHistoryControls(c)
 		if p.workspaceComposerIsDemo() {
 			ui.Text(c, "演示模式").FontSize(workspaceFontCaption).TextColor(navigationSecondary(c)).SingleLine().Shrink(0)
-		}
-		if p.pane != "" {
-			p.conversationActionsButton(c)
 		}
 		if reserveRight {
 			ui.Box(c).Size(workspaceIconControlSize, workspaceIconControlSize).Shrink(0)

@@ -378,6 +378,8 @@ func (p *NativePage) buildSubagentView(c *ui.Context) {
 	unsupported := conversation != nil && conversation.unsupported
 	ui.Row(c.Key("subagent-view-bar")).Label("Sub-agent view").FillWidth().Padding(8, 12).Gap(8).Radius(12).AlignItems(ui.Center).
 		Border(1, t.Border).Background(workspacePalette(c).subtle).Children(func() {
+		kit.NavBackButton(c, kit.NavBackProps{Key: "view-back", Text: "返回主会话", Tooltip: "返回主会话 (Esc)", OnClick: p.leaveSubagent})
+		ui.Box(c.Key("view-sep")).Size(1, 14).Background(t.Border.Alpha(0.7)).Shrink(0)
 		subagentStatusIcon(c, row.State, "view-state")
 		kit.Icon(c, icon.Lock, kit.IconProps{Small: true, Tone: kit.ToneSecondary, Key: "view-agent"}).
 			Label("只读子会话").Tooltip("子智能体由主会话驱动，不能直接发送消息")
@@ -394,7 +396,6 @@ func (p *NativePage) buildSubagentView(c *ui.Context) {
 			kit.IconButton(c, icon.Activity, "Show sub-agent trace", kit.IconButtonProps{Key: "view-trace", Tooltip: "在资料栏查看子会话轨迹", OnClick: p.showSubagentTrace})
 		}
 		p.buildSubagentActions(c, row, "view")
-		kit.Button(c, "返回主会话", kit.ButtonProps{Kind: kit.Ghost, Icon: icon.ChevronLeft, Key: "view-back", OnClick: p.leaveSubagent})
 	})
 	switch {
 	case unsupported:

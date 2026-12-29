@@ -282,6 +282,13 @@ func (p *NativePage) buildWorkspaceBotTriggers(c *ui.Context) {
 		}
 		ui.Row(c.Key("triggers-header")).FillWidth().Height(workspaceBotHeaderHeight).Shrink(0).Padding(0, theme.Space6).Gap(theme.Space2).AlignItems(ui.Center).Children(func() {
 			if s.adding {
+				kit.NavBackButton(c, kit.NavBackProps{
+					Key:      "triggers-add-back",
+					Label:    "Back to triggers list",
+					Tooltip:  "返回触发器列表 (Esc)",
+					IconOnly: true,
+					OnClick:  func() { s.adding = false; s.problem = "" },
+				})
 				kit.Text(c, "新建触发器", kit.TextProps{Role: kit.RoleHeading, Strong: true})
 				return
 			}

@@ -57,6 +57,51 @@ type workspaceCompanionState struct {
 	setup                                          workspacePrimarySetupState
 	privatePanel                                   workspacePrivatePanelState
 	userChoseOverview                              bool
+	prevKind, prevSelected                         string
+	prevProfile                                    hub.CompanionProfile
+	prevGroup                                      hub.CompanionGroup
+}
+
+// bindCompanionSession binds an internal companion/member session while staying
+// inside the companions pane without pushing a phantom chat route onto history.
+func (p *NativePage) bindCompanionSession(id string) {
+	prevNav := p.router.navigating
+	p.router.navigating = true
+	p.selectSession(id)
+	p.pane = "companions"
+	p.router.history.Replace(p.currentRoute())
+	p.router.navigating = prevNav
+}
+
+func (p *NativePage) stashCompanionDraftOrigin() {
+	v := &p.companions
+	v.prevKind, v.prevSelected = v.kind, v.selected
+	v.prevProfile, v.prevGroup = v.profile, v.group
+}
+
+func (p *NativePage) restoreCompanionDraftOrigin() {
+	v := &p.companions
+	if v.prevSelected != "" {
+		v.kind, v.selected = v.prevKind, v.prevSelected
+		v.profile, v.group = v.prevProfile, v.prevGroup
+		v.prevKind, v.prevSelected = "", ""
+		return
+	}
+	if primary, ok := primaryCoordinatorCompanion(v.profiles); ok {
+		v.kind, v.selected, v.profile = "profile", primary.ID, primary
+		return
+	}
+	if len(v.profiles) > 0 {
+		v.kind, v.selected, v.profile = "profile", v.profiles[0].ID, v.profiles[0]
+		return
+	}
+	if len(v.groups) > 0 {
+		v.kind, v.selected, v.group = "group", v.groups[0].ID, v.groups[0]
+		return
+	}
+	if p.api().Teams() != nil {
+		v.kind = "overview"
+	}
 }
 
 // openWorkspaceBotUnified opens the single unified Alva Bot workspace containing
@@ -360,6 +405,7 @@ func (p *NativePage) loadWorkspaceCompanionGroup() {
 }
 func (p *NativePage) newWorkspaceCompanion() {
 	v := &p.companions
+	p.stashCompanionDraftOrigin()
 	v.group, v.groupDraft = hub.CompanionGroup{}, hub.CompanionGroup{}
 	v.groupEpoch++
 	p.clearWorkspaceCompanionGroupHistory()
@@ -375,6 +421,7 @@ func (p *NativePage) newWorkspaceCompanion() {
 }
 func (p *NativePage) newWorkspaceCompanionGroup() {
 	v := &p.companions
+	p.stashCompanionDraftOrigin()
 	v.group = hub.CompanionGroup{}
 	v.groupEpoch++
 	p.clearWorkspaceCompanionGroupHistory()
@@ -512,8 +559,7 @@ func (p *NativePage) openWorkspaceCompanionChat() {
 			if p.pane != "companions" || p.generation != generation {
 				return
 			}
-			p.selectSession(conversation.SessionID)
-			p.pane = "companions"
+			p.bindCompanionSession(conversation.SessionID)
 		})
 	}()
 }
@@ -545,8 +591,7 @@ func (p *NativePage) sendWorkspaceCompanion() {
 			if opened.SessionID != "" && v.profile.ID == id && v.kind == "profile" && v.groupEpoch == epoch {
 				v.conversation = opened
 				if p.pane == "companions" && p.generation == generation {
-					p.selectSession(opened.SessionID)
-					p.pane = "companions"
+					p.bindCompanionSession(opened.SessionID)
 				}
 			}
 			if v.profile.ID == id && v.prompt == prompt {
@@ -642,9 +687,13 @@ func (p *NativePage) editWorkspaceCompanionGroup() {
 }
 func (p *NativePage) cancelWorkspaceCompanionGroup() {
 	v := &p.companions
+	wasNew := v.groupDraft.ID == "" && v.selected == ""
 	v.groupDraft = hub.CompanionGroup{}
 	v.editor = ""
 	v.problem = ""
+	if wasNew {
+		p.restoreCompanionDraftOrigin()
+	}
 }
 func (p *NativePage) deleteWorkspaceCompanion() {
 	v := &p.companions
@@ -1219,7 +1268,7 @@ func (p *NativePage) companionEditorHeader(c *ui.Context, group bool) {
 	busy := p.companions.busy
 	ui.Row(c.Key(key+"-editor-header")).FillWidth().Height(workspaceBotHeaderHeight).Padding(0, companionEditorGutter-backSlot).Justify(ui.Center).Children(func() {
 		ui.Row(c.Key(key+"-editor-heading")).FillWidth().MaxWidth(companionEditorWidth+2*backSlot).Padding(0, backSlot, 0, 0).Gap(theme.Space1).AlignItems(ui.Center).Children(func() {
-			kit.IconButton(c, kiticon.ChevronLeft, backLabel, kit.IconButtonProps{Key: key + "-back", Tooltip: "返回", Disabled: busy, OnClick: back})
+			kit.NavBackButton(c, kit.NavBackProps{Key: key + "-back", Label: backLabel, Tooltip: "返回 (Esc)", IconOnly: true, Disabled: busy, OnClick: back})
 			kit.Text(c, title, kit.TextProps{Role: kit.RoleHeading, Strong: true, SingleLine: true}).Grow(1).MinWidth(0)
 			kit.Button(c, "取消", kit.ButtonProps{Key: key + "-cancel", Kind: kit.Ghost, Disabled: busy, OnClick: back}).Label(cancelLabel)
 			kit.Button(c, saveText, kit.ButtonProps{Key: key + "-save", Kind: kit.Primary, Disabled: busy, OnClick: save}).Label(saveLabel)
@@ -1651,7 +1700,7 @@ func (p *NativePage) buildWorkspaceCompanionChat(c *ui.Context) {
 					kit.Button(c, "查看私聊记录", kit.ButtonProps{
 						Key:     "companion-observe-private",
 						Kind:    kit.Secondary,
-						OnClick: func() { p.selectSession(v.conversation.SessionID); p.pane = "companions" },
+						OnClick: func() { p.bindCompanionSession(v.conversation.SessionID) },
 					})
 				}
 				return
@@ -1700,7 +1749,7 @@ func (p *NativePage) buildWorkspaceCompanionChat(c *ui.Context) {
 						kit.Button(c, "查看私聊记录", kit.ButtonProps{
 							Key:     "companion-observe-private",
 							Kind:    kit.Secondary,
-							OnClick: func() { p.selectSession(v.conversation.SessionID); p.pane = "companions" },
+							OnClick: func() { p.bindCompanionSession(v.conversation.SessionID) },
 						})
 					}
 				})
@@ -1853,12 +1902,15 @@ func (p *NativePage) buildWorkspaceCompanionGroupChat(c *ui.Context) {
 
 			if v.memberHistory != "" {
 				ui.Row(c.Key("group-member-history-bar")).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, "成员原始记录").FontSize(workspaceFontSubtitle).FontWeight(theme.FontWeightStrong).Grow(1)
-					kit.Button(c, "返回群记录", kit.ButtonProps{
+					kit.NavBackButton(c, kit.NavBackProps{
 						Key:     "group-member-back",
-						Kind:    kit.Secondary,
+						Text:    "返回群记录",
+						Label:   "Back to companion group messages",
+						Tooltip: "返回群记录 (Esc)",
 						OnClick: func() { v.memberHistory = "" },
-					}).Label("Back to companion group messages")
+					})
+					ui.Box(c.Key("group-member-sep")).Size(1, 14).Background(t.Border.Alpha(0.7)).Shrink(0)
+					ui.Text(c, "成员原始记录").FontSize(workspaceFontSubtitle).FontWeight(theme.FontWeightStrong).Grow(1)
 				})
 				if p.selected == v.memberHistory {
 					if !v.group.Deleted {
@@ -1979,8 +2031,7 @@ func (p *NativePage) buildWorkspaceCompanionGroupChat(c *ui.Context) {
 											Kind: kit.Ghost,
 											OnClick: func() {
 												v.memberHistory = member.SessionID
-												p.selectSession(member.SessionID)
-												p.pane = "companions"
+												p.bindCompanionSession(member.SessionID)
 											},
 										}).Label("Observe group member " + member.SessionID)
 									}
@@ -2213,14 +2264,14 @@ func (p *NativePage) loadWorkspaceCompanionPrivate(id string, generation uint64)
 			if p.pane != "companions" || p.generation != generation {
 				return
 			}
-			p.selectSession(conversation.SessionID)
-			p.pane = "companions"
+			p.bindCompanionSession(conversation.SessionID)
 		})
 	}()
 }
 
 func (p *NativePage) cancelWorkspaceCompanionProfile() {
 	v := &p.companions
+	wasNew := v.profile.ID == "" && v.selected == ""
 	for _, saved := range v.profiles {
 		if saved.ID == v.profile.ID {
 			v.profile = saved
@@ -2230,6 +2281,9 @@ func (p *NativePage) cancelWorkspaceCompanionProfile() {
 	}
 	v.editor = ""
 	v.problem = ""
+	if wasNew {
+		p.restoreCompanionDraftOrigin()
+	}
 }
 
 func companionRoundUnresolved(status string) bool {
