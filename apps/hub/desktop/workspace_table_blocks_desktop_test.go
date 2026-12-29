@@ -332,7 +332,7 @@ func TestWorkspaceMarkdownPipeTableUsesTheSameRenderer(t *testing.T) {
 	if _, ok := tester.Find("Table grid " + label); !ok {
 		t.Fatal("pipe table not drawn by the table renderer", tester.Texts())
 	}
-	for _, text := range []string{"中文中文中文中文", "a | b", "重点", "code", "3 行 × 3 列", "查看原文", "复制 CSV", "结尾。"} {
+	for _, text := range []string{"中文中文中文中文", "a | b", "重点", "code", "3 行 × 3 列", "表格", "源码", "复制 CSV", "结尾。"} {
 		if !tester.HasText(text) {
 			t.Fatal("pipe table text missing", text, tester.Texts())
 		}
