@@ -57,7 +57,11 @@ func directAuthority(path string) string {
 // This listener has no HTML, terminal discovery, registration or generic
 // forwarding routes. The browser stays on the original HTTPS viewer origin.
 func (c *connector) direct(ctx context.Context, h host, secret []byte) (string, func(), error) {
-	ln, err := net.Listen("tcp", c.listen)
+	return c.directAddr(ctx, h, secret, c.listen, link.LAN)
+}
+
+func (c *connector) directAddr(ctx context.Context, h host, secret []byte, listenAddr string, routePath link.Path) (string, func(), error) {
+	ln, err := net.Listen("tcp", listenAddr)
 	if err != nil {
 		return "", nil, err
 	}
@@ -133,7 +137,7 @@ func (c *connector) direct(ctx context.Context, h host, secret []byte) (string, 
 					}
 				}
 			})
-			h.paired(ctx, s, link.LAN)
+			h.paired(ctx, s, routePath)
 		}).ServeHTTP(w, r)
 	})
 	life, cancel := context.WithCancel(ctx)

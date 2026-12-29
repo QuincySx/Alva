@@ -8,6 +8,7 @@ import (
 	"errors"
 	"github.com/QuincySx/Alva/apps/hub/workbench/link"
 	"io"
+	"net/netip"
 	"os"
 	"strings"
 	"time"
@@ -18,10 +19,26 @@ import (
 )
 
 type connector struct {
-	listen       string
-	directTLS    *tls.Config
-	dial         *websocket.Config
-	registration string
+	listen        string
+	extraListens  []string
+	directTLS     *tls.Config
+	dial          *websocket.Config
+	registration  string
+	watchInterval time.Duration
+	probeIPs      func() map[netip.Addr]bool
+}
+
+func (c *connector) directListens() []string {
+	var all []string
+	if c.listen != "" {
+		all = append(all, c.listen)
+	}
+	for _, extra := range c.extraListens {
+		if extra != "" && extra != c.listen {
+			all = append(all, extra)
+		}
+	}
+	return sortDirectListens(all)
 }
 
 // Only explicit dual-route invitations can open a listener alongside WSS.
@@ -32,7 +49,7 @@ func (cfg Config) remote(ctx context.Context) (*connector, error) {
 	if cfg.Server == "" && cfg.RegistrationFile == "" && cfg.CAFile == "" {
 		return nil, nil
 	}
-	if !cfg.AutoRoute && (cfg.Listen != "" || cfg.CertFile != "" || cfg.KeyFile != "") {
+	if !cfg.AutoRoute && (cfg.Listen != "" || len(cfg.ExtraDirectListens) > 0 || cfg.CertFile != "" || cfg.KeyFile != "") {
 		return nil, errors.New("cannot combine an outbound relay with a viewer listener")
 	}
 	authority, err := PublicAuthority(cfg.Server)
@@ -61,7 +78,7 @@ func (cfg Config) remote(ctx context.Context) (*connector, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &connector{dial: dial, registration: registration, listen: cfg.Listen, directTLS: local}, nil
+	return &connector{dial: dial, registration: registration, listen: cfg.Listen, extraListens: append([]string(nil), cfg.ExtraDirectListens...), directTLS: local}, nil
 }
 
 var errRegistration = errors.New("relay rejected host registration")
@@ -77,7 +94,7 @@ func (c *connector) share(parent context.Context, h host, lifetime time.Duration
 	path := "/"
 	if c.directTLS != nil {
 		h.routes = &routeOwner{}
-		route, stop, e := c.direct(ctx, h, secret)
+		route, stop, e := c.startDirectRoutes(ctx, h, secret)
 		if e != nil {
 			return e
 		}

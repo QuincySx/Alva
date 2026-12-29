@@ -5,8 +5,12 @@
   const terminal = $("terminal"), grid = $("screen"), cursor = $("cursor");
   const grant = $("grant"), details = $("details");
   const {valid, remote, direct} = RelayWire;
-  let preferRelay = false, resumeOnline = false;
-  const storage = remote ? "alva.relay.v1" + (direct || "") : "alva.relay";
+  const directRoutes = Array.isArray(RelayWire.directRoutes)
+    ? RelayWire.directRoutes
+    : (direct ? [{url: direct, tier: 1, label: "局域网直连", isDirect: true}] : []);
+  const hasDirect = directRoutes.length > 0;
+  let minRouteTier = 0, resumeOnline = false, pendingRouteUpgrade = false, triggerRouteUpgrade = () => {};
+  const storage = remote ? "alva.relay.v1" + (directRoutes.map(r => r.addr || r.url).join(",") || "") : "alva.relay";
   let token = "", paused = false;
   try {
     const saved = sessionStorage.getItem(storage);
@@ -77,6 +81,7 @@
   function clearAwaiting() {
     clearTimeout(receiptTimer);
     awaiting = null;
+    if (pendingRouteUpgrade) triggerRouteUpgrade();
   }
   const records = new Map();
   const bodyEncoder = new TextEncoder();
@@ -614,9 +619,18 @@
     const reopen = pane.open || resumeFiles;
     const n = retries;
     const retry = n < 4;
-    if (direct) preferRelay = !!socket?.localRoute;
+    if (hasDirect) {
+      // Escalate strictly one tier upward when a direct route drops
+      // (LAN -> Overlay -> Public Relay), rather than looping on a dead LAN IP.
+      if (socket?.localRoute) {
+        const curTier = Number.isInteger(socket.routeTier) ? socket.routeTier : 1;
+        minRouteTier = Math.min(3, curTier + 1);
+      } else {
+        minRouteTier = 0;
+      }
+    }
     disconnect(reason,retry || !!unconfirmed);
-    resumeOnline = !!direct;
+    resumeOnline = hasDirect;
     if (!retry) return;
     retries = n + 1;
     resumeFiles = reopen;
@@ -633,7 +647,7 @@
     try {
       ws = RelayWire.connect(token, receive, reason => {
         if (socket === ws) retryConnection(reason);
-      }, preferRelay);
+      }, minRouteTier);
     } catch {
       return disconnect(remote ? "无法建立安全连接，请检查 HTTPS 和浏览器支持" : "无法连接工作台", !!unconfirmed);
     }
@@ -715,7 +729,11 @@
           } else disconnect(remote ? "工作台不在线、邀请已过期或已有设备连接" : "工作台暂不可用或已有设备连接", !!unconfirmed);
           break;
         case "connected":
-          if (direct) $("route-name").textContent = ws.localRoute ? "局域网直连" : "公网中继";
+          if (hasDirect) {
+            const label = ws.routeLabel || (ws.localRoute ? "局域网直连" : "公网中继");
+            $("route-name").textContent = label;
+            record("已通过" + label + "连接");
+          }
           record(ws.localRoute ? "已连接局域网" : remote ? "已连接公网中继" : "Relay 配对成功");
           break;
         case "body":
@@ -1139,32 +1157,98 @@
       error("配对码格式不正确");
     }
   }
-  if (direct) {
-    // A network change can leave an otherwise healthy relay connected.
-    // Probe only the authorized TLS endpoint, without joining a room.
-    let probe;
-    function preferDirect() {
+  if (hasDirect) {
+    // Bounded LAN/Overlay upgrade probing:
+    // - At most 3 probe rounds per network-change epoch with exponential
+    //   cooldown (3s -> 9s -> 27s) for passive visibility checks.
+    // - Real network transitions (online / connection.change) reset the epoch
+    //   budget immediately so returning to office/home Wi-Fi upgrades promptly.
+    // - Probe strictly from shortest tier upward (< currentTier), stopping at
+    //   the first reachable better tier without joining a room or sending input.
+    const MAX_UPGRADE_PROBES = 3;
+    let probe = null;
+    let probeCount = 0;
+    let nextAllowedAt = 0;
+    function probeBetterTier(resetBudget) {
+      if (resetBudget) {
+        probeCount = 0;
+        nextAllowedAt = 0;
+      }
       if (!socket) {
-        if (resumeOnline) { preferRelay = false; connect(); }
+        if (resumeOnline) { minRouteTier = 0; connect(); }
         return;
       }
-      if (!host || socket.localRoute || probe || document.hidden || awaiting || mode === "write") return;
+      const curTier = Number.isInteger(socket.routeTier) ? socket.routeTier : (socket.localRoute ? 1 : 3);
+      const better = directRoutes.filter(r => r.tier < curTier);
+      if (!host || !better.length || probe || document.hidden) return;
+      if (awaiting || mode === "write") {
+        pendingRouteUpgrade = true;
+        return;
+      }
+      const now = Date.now();
+      if (!resetBudget && (probeCount >= MAX_UPGRADE_PROBES || now < nextAllowedAt)) return;
+      pendingRouteUpgrade = false;
+      const cooldownMs = 3000 * (3 ** probeCount);
+      probeCount++;
+      nextAllowedAt = now + cooldownMs;
+
       const previous = socket;
-      const candidate = new WebSocket(direct);
-      probe = candidate;
-      const timer = setTimeout(() => candidate.close(), 2000);
-      candidate.onclose = () => { clearTimeout(timer); probe = null; };
-      candidate.onopen = () => {
-        candidate.close();
-        if (socket !== previous || awaiting || mode === "write") return;
-        disconnect("", true);
-        preferRelay = false;
-        connect();
-      };
+      let idx = 0;
+      function tryNext() {
+        if (socket !== previous || document.hidden || awaiting || mode === "write") {
+          probe = null;
+          return;
+        }
+        if (idx >= better.length) {
+          probe = null;
+          return;
+        }
+        const target = better[idx++];
+        let candidate;
+        try { candidate = new WebSocket(target.url); }
+        catch { return tryNext(); }
+        probe = candidate;
+        let settled = false;
+        const timer = setTimeout(() => {
+          if (settled) return;
+          settled = true;
+          candidate.onopen = candidate.onclose = null;
+          candidate.close();
+          if (probe === candidate) probe = null;
+          tryNext();
+        }, 1800);
+        candidate.onclose = () => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          if (probe === candidate) probe = null;
+          tryNext();
+        };
+        candidate.onopen = () => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          candidate.onclose = null;
+          candidate.close();
+          probe = null;
+          if (socket !== previous || awaiting || mode === "write") {
+            pendingRouteUpgrade = true;
+            return;
+          }
+          record("探测到" + target.label + "，正在切换链路");
+          disconnect("", true);
+          minRouteTier = target.tier;
+          connect();
+        };
+      }
+      tryNext();
     }
-    window.addEventListener("online", preferDirect);
-    navigator.connection?.addEventListener("change", preferDirect);
-    document.addEventListener("visibilitychange", () => { if (!document.hidden) preferDirect(); });
+    triggerRouteUpgrade = () => {
+      if (pendingRouteUpgrade) probeBetterTier(false);
+    };
+    window.addEventListener("online", () => probeBetterTier(true));
+    navigator.connection?.addEventListener("change", () => probeBetterTier(true));
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) probeBetterTier(false); });
   }
   window.addEventListener("hashchange", openInvitation);
   if (location.hash) openInvitation();

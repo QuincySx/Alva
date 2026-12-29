@@ -23,19 +23,21 @@ type remoteRelayConfig struct {
 	Server           string `json:"server,omitempty"`
 	RegistrationFile string `json:"registration_file,omitempty"`
 	Listen           string `json:"listen,omitempty"`
+	ExtraListens     string `json:"extra_listens,omitempty"` // optional comma-separated secondary tiers (e.g. Tailscale CGNAT)
 	CertFile         string `json:"cert_file,omitempty"`
 	KeyFile          string `json:"key_file,omitempty"`
 	CAFile           string `json:"ca_file,omitempty"`
 }
 
 type workspaceRemoteState struct {
-	loaded        bool
-	sessionID     string
-	allowWrite    bool
-	cfg           remoteRelayConfig
-	problem       string
-	notice        string
-	copiedLink    string
+	loaded            bool
+	sessionID         string
+	allowWrite        bool
+	cfg               remoteRelayConfig
+	detectedEndpoints []relay.RankedEndpoint
+	problem           string
+	notice            string
+	copiedLink        string
 }
 
 func remoteConfigPath(dataDir string) string {
@@ -90,16 +92,37 @@ func (c remoteRelayConfig) toRelayConfig() relay.Config {
 	if c.Mode != "relay" {
 		return relay.Config{}
 	}
+	var extras []string
+	for _, part := range strings.Split(c.ExtraListens, ",") {
+		if trimmed := strings.TrimSpace(part); trimmed != "" {
+			extras = append(extras, trimmed)
+		}
+	}
 	out := relay.Config{
-		Server:           strings.TrimSpace(c.Server),
-		RegistrationFile: strings.TrimSpace(c.RegistrationFile),
-		Listen:           strings.TrimSpace(c.Listen),
-		CertFile:         strings.TrimSpace(c.CertFile),
-		KeyFile:          strings.TrimSpace(c.KeyFile),
-		CAFile:           strings.TrimSpace(c.CAFile),
+		Server:             strings.TrimSpace(c.Server),
+		RegistrationFile:   strings.TrimSpace(c.RegistrationFile),
+		Listen:             strings.TrimSpace(c.Listen),
+		ExtraDirectListens: extras,
+		CertFile:           strings.TrimSpace(c.CertFile),
+		KeyFile:            strings.TrimSpace(c.KeyFile),
+		CAFile:             strings.TrimSpace(c.CAFile),
 	}
 	out.AutoRoute = out.Listen != "" && out.CertFile != "" && out.KeyFile != ""
 	return out
+}
+
+func (c remoteRelayConfig) routeLadderSummary() string {
+	if c.Mode != "relay" {
+		return "本机回环 (127.0.0.1)"
+	}
+	rc := c.toRelayConfig()
+	if !rc.AutoRoute {
+		return "公网中继"
+	}
+	if len(rc.ExtraDirectListens) > 0 {
+		return "局域网直连 → 私网直连 → 公网中继"
+	}
+	return "局域网直连 → 公网中继"
 }
 
 func (p *NativePage) remoteDataDir() string {
@@ -119,6 +142,7 @@ func (p *NativePage) ensureRemoteState() {
 	}
 	r.loaded = true
 	r.cfg = loadRemoteRelayConfig(p.remoteDataDir())
+	r.detectedEndpoints = relay.DiscoverPrivateEndpoints(8443)
 	if p.resourceWindows != nil && p.resourceWindows.share.config.Server != "" && r.cfg.Server == "" {
 		c := p.resourceWindows.share.config
 		r.cfg = remoteRelayConfig{
@@ -126,6 +150,7 @@ func (p *NativePage) ensureRemoteState() {
 			Server:           c.Server,
 			RegistrationFile: c.RegistrationFile,
 			Listen:           c.Listen,
+			ExtraListens:     strings.Join(c.ExtraDirectListens, ", "),
 			CertFile:         c.CertFile,
 			KeyFile:          c.KeyFile,
 			CAFile:           c.CAFile,
@@ -402,6 +427,10 @@ func (p *NativePage) buildRemoteSettings(c *ui.Context) {
 					})
 
 					if r.cfg.Mode == "relay" {
+						ui.Row(c.Key("remote-ladder-row")).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
+							kit.Text(c, "链路升级顺序", kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary})
+							kit.Badge(c, r.cfg.routeLadderSummary(), kit.BadgeProps{Tone: kit.BadgeInfo, Key: "remote-ladder-badge"})
+						})
 						field := func(key, label, placeholder string, val *string) {
 							ui.Column(c.Key("rf-"+key)).FillWidth().Gap(4).Children(func() {
 								kit.Text(c, label, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary})
@@ -410,8 +439,44 @@ func (p *NativePage) buildRemoteSettings(c *ui.Context) {
 						}
 						field("server", "中继地址（HTTPS Origin）", "https://relay.example.com", &r.cfg.Server)
 						field("reg", "注册凭证文件", "/path/to/relay-registration.token", &r.cfg.RegistrationFile)
-						field("listen", "可选：私网/局域网直连 WSS 监听", "192.168.1.10:8443", &r.cfg.Listen)
+						field("listen", "可选：优先局域网直连监听（Tier 1）", "192.168.1.10:8443", &r.cfg.Listen)
+						if len(r.detectedEndpoints) > 0 {
+							ui.Row(c.Key("remote-detected-ifaces")).FillWidth().Gap(6).AlignItems(ui.Center).Wrap().Children(func() {
+								kit.Text(c, "本机私网网卡", kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary})
+								for i, ep := range r.detectedEndpoints {
+									if i >= 4 {
+										break
+									}
+									endpoint := ep
+									kit.Button(c, endpoint.Label+" "+endpoint.Addr, kit.ButtonProps{
+										Key:  "remote-ep-" + endpoint.Addr,
+										Kind: kit.Ghost,
+										OnClick: func() {
+											if strings.TrimSpace(r.cfg.Listen) == "" || endpoint.Tier == relay.TierLAN {
+												r.cfg.Listen = endpoint.Addr
+											} else if !strings.Contains(r.cfg.ExtraListens, endpoint.Addr) {
+												if strings.TrimSpace(r.cfg.ExtraListens) == "" {
+													r.cfg.ExtraListens = endpoint.Addr
+												} else {
+													r.cfg.ExtraListens = strings.TrimSpace(r.cfg.ExtraListens) + ", " + endpoint.Addr
+												}
+											}
+											r.problem, r.notice = "", ""
+										},
+									}).Label("Use detected interface " + endpoint.Addr)
+								}
+								kit.Button(c, "", kit.ButtonProps{
+									Key:  "remote-refresh-ifaces",
+									Kind: kit.Ghost,
+									Icon: kiticon.Refresh,
+									OnClick: func() {
+										r.detectedEndpoints = relay.DiscoverPrivateEndpoints(8443)
+									},
+								}).Label("Refresh local network interfaces").Tooltip("刷新本机私网网卡")
+							})
+						}
 						if strings.TrimSpace(r.cfg.Listen) != "" {
+							field("extra-listens", "可选：次级私网/Overlay 直连监听（Tier 2，逗号分隔）", "100.64.0.5:8443", &r.cfg.ExtraListens)
 							field("cert", "直连 TLS 证书", "/path/to/cert.pem", &r.cfg.CertFile)
 							field("key", "直连 TLS 私钥", "/path/to/key.pem", &r.cfg.KeyFile)
 						}

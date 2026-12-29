@@ -36,7 +36,8 @@ type Config struct {
 	FilesRoot                        string // Optional, explicit read-only project grant.
 	TerminalID                       string
 	AllowInput                       bool
-	Listen, CertFile, KeyFile        string // optional private HTTPS endpoint, all or none
+	Listen, CertFile, KeyFile        string   // optional private HTTPS endpoint, all or none
+	ExtraDirectListens               []string // optional additional private/overlay HTTPS endpoints (max 2)
 	Lifetime                         time.Duration
 	Server, RegistrationFile, CAFile string // optional outbound public relay
 }
@@ -126,22 +127,35 @@ func (cfg Config) viewerTLS() (*tls.Config, error) {
 	if cfg.AutoRoute && (cfg.Server == "" || cfg.Listen == "") {
 		return nil, errors.New("automatic routing requires relay and private listener")
 	}
-	if cfg.Listen == "" && cfg.CertFile == "" && cfg.KeyFile == "" {
+	if cfg.Listen == "" && len(cfg.ExtraDirectListens) == 0 && cfg.CertFile == "" && cfg.KeyFile == "" {
 		return nil, nil
 	}
-	addr, err := netip.ParseAddrPort(cfg.Listen)
-	ip := addr.Addr()
-	if err != nil || addr.String() != cfg.Listen || ip.Zone() != "" || ip.Is4In6() ||
-		!(ip.IsPrivate() || ip.IsLoopback() || netip.MustParsePrefix("100.64.0.0/10").Contains(ip)) ||
-		cfg.CertFile == "" || cfg.KeyFile == "" {
+	if cfg.Listen == "" || cfg.CertFile == "" || cfg.KeyFile == "" {
 		return nil, errors.New("HTTPS 访问需要指定私网 IP 和端口、TLS 证书和私钥")
+	}
+	allListens := append([]string{cfg.Listen}, cfg.ExtraDirectListens...)
+	if len(allListens) > relayserver.MaxDirectAuthorities {
+		return nil, errors.New("最多配置 3 个私网直连监听地址")
 	}
 	cert, err := tls.LoadX509KeyPair(cfg.CertFile, cfg.KeyFile)
 	if err != nil {
 		return nil, err
 	}
-	if cert.Leaf == nil || cert.Leaf.VerifyHostname(ip.String()) != nil || time.Now().Before(cert.Leaf.NotBefore) || time.Now().After(cert.Leaf.NotAfter) {
+	if cert.Leaf == nil || time.Now().Before(cert.Leaf.NotBefore) || time.Now().After(cert.Leaf.NotAfter) {
 		return nil, errors.New("证书已过期、尚未生效或不包含指定的 IP")
+	}
+	seen := make(map[string]bool, len(allListens))
+	for _, raw := range allListens {
+		addr, err := netip.ParseAddrPort(raw)
+		ip := addr.Addr()
+		if err != nil || addr.String() != raw || ip.Zone() != "" || ip.Is4In6() ||
+			!(ip.IsPrivate() || ip.IsLoopback() || cgnatOverlayPrefix.Contains(ip)) || seen[raw] {
+			return nil, errors.New("HTTPS 访问需要指定私网 IP 和端口、TLS 证书和私钥")
+		}
+		seen[raw] = true
+		if cert.Leaf.VerifyHostname(ip.String()) != nil {
+			return nil, errors.New("证书已过期、尚未生效或不包含指定的 IP")
+		}
 	}
 	return &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS13}, nil
 }

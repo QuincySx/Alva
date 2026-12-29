@@ -113,15 +113,55 @@ func PublicAuthority(origin string) (string, error) {
 	return strings.TrimSuffix(authority, ":443"), nil
 }
 
-// DirectAuthority validates a /direct/<private-ip:port> viewer path.
-func DirectAuthority(path string) string {
-	addr, ok := strings.CutPrefix(path, "/direct/")
+const MaxDirectAuthorities = 3
+
+var cgnatPrefix = netip.MustParsePrefix("100.64.0.0/10")
+
+// ValidDirectAddr reports whether addr is a canonical loopback, RFC 1918/ULA
+// private, or RFC 6598 CGNAT (Tailscale/mesh) ip:port authority.
+func ValidDirectAddr(addr string) (netip.AddrPort, bool) {
 	a, err := netip.ParseAddrPort(addr)
+	if err != nil {
+		return netip.AddrPort{}, false
+	}
 	ip := a.Addr()
-	if !ok || err != nil || a.Port() == 0 || a.String() != addr || ip.Zone() != "" || ip.Is4In6() || !(ip.IsLoopback() || ip.IsPrivate() || netip.MustParsePrefix("100.64.0.0/10").Contains(ip)) {
+	if a.Port() == 0 || a.String() != addr || ip.Zone() != "" || ip.Is4In6() ||
+		!(ip.IsLoopback() || ip.IsPrivate() || cgnatPrefix.Contains(ip)) {
+		return netip.AddrPort{}, false
+	}
+	return a, true
+}
+
+// DirectAuthorities validates a /direct/<addr1>[,<addr2>,...] viewer path,
+// capped at MaxDirectAuthorities distinct private/loopback/CGNAT authorities.
+func DirectAuthorities(path string) []string {
+	raw, ok := strings.CutPrefix(path, "/direct/")
+	if !ok || raw == "" {
+		return nil
+	}
+	parts := strings.Split(raw, ",")
+	if len(parts) == 0 || len(parts) > MaxDirectAuthorities {
+		return nil
+	}
+	seen := make(map[string]bool, len(parts))
+	out := make([]string, 0, len(parts))
+	for _, part := range parts {
+		if _, ok := ValidDirectAddr(part); !ok || seen[part] {
+			return nil
+		}
+		seen[part] = true
+		out = append(out, part)
+	}
+	return out
+}
+
+// DirectAuthority validates a single /direct/<private-ip:port> viewer path.
+func DirectAuthority(path string) string {
+	addrs := DirectAuthorities(path)
+	if len(addrs) != 1 {
 		return ""
 	}
-	return addr
+	return addrs[0]
 }
 
 // ServePublic takes ownership of a TLS listener. It serves only the viewer
@@ -193,8 +233,14 @@ func ViewerRoutes(authority string, secure, public bool, sockets http.Handler) h
 			w.WriteHeader(http.StatusForbidden)
 			return
 		}
-		if addr := DirectAuthority(r.URL.Path); public && addr != "" {
-			w.Header().Set("Content-Security-Policy", policy+" wss://"+addr)
+		if addrs := DirectAuthorities(r.URL.Path); public && len(addrs) > 0 {
+			var b strings.Builder
+			b.WriteString(policy)
+			for _, addr := range addrs {
+				b.WriteString(" wss://")
+				b.WriteString(addr)
+			}
+			w.Header().Set("Content-Security-Policy", b.String())
 			r.URL.Path = "/"
 		}
 		var file, mime string

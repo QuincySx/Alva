@@ -22,6 +22,19 @@ func TestPublicAuthorityAndEnvelope(t *testing.T) {
 	if got := DirectAuthority("/direct/8.8.8.8:8443"); got != "" {
 		t.Fatalf("DirectAuthority public IP should be rejected, got %q", got)
 	}
+	multi := DirectAuthorities("/direct/192.168.1.10:8443,100.64.0.5:8443")
+	if len(multi) != 2 || multi[0] != "192.168.1.10:8443" || multi[1] != "100.64.0.5:8443" {
+		t.Fatalf("DirectAuthorities multi = %v", multi)
+	}
+	for _, bad := range []string{
+		"/direct/192.168.1.10:8443,192.168.1.10:8443",                     // duplicate
+		"/direct/192.168.1.10:8443,8.8.8.8:8443",                          // public IP mixed in
+		"/direct/127.0.0.1:8443,192.168.1.10:8443,10.0.0.2:8443,100.64.0.1:8443", // >3
+	} {
+		if got := DirectAuthorities(bad); len(got) != 0 {
+			t.Fatalf("DirectAuthorities(%q) should fail, got %v", bad, got)
+		}
+	}
 	raw := make([]byte, 32)
 	_, _ = rand.Read(raw)
 	tok := base64.RawURLEncoding.EncodeToString(raw)

@@ -43,6 +43,10 @@ func TestRemoteSettingsPersistenceAndValidation(t *testing.T) {
 		Mode:             "relay",
 		Server:           "https://relay.alva.example",
 		RegistrationFile: "/tmp/reg.token",
+		Listen:           "192.168.1.10:8443",
+		ExtraListens:     "100.64.0.5:8443",
+		CertFile:         "/tmp/cert.pem",
+		KeyFile:          "/tmp/key.pem",
 	}
 	if err := saveRemoteRelayConfig(dir, want); err != nil {
 		t.Fatal(err)
@@ -50,6 +54,13 @@ func TestRemoteSettingsPersistenceAndValidation(t *testing.T) {
 	got := loadRemoteRelayConfig(dir)
 	if got != want {
 		t.Fatalf("loaded %+v, want %+v", got, want)
+	}
+	rc := got.toRelayConfig()
+	if !rc.AutoRoute || rc.Listen != "192.168.1.10:8443" || len(rc.ExtraDirectListens) != 1 || rc.ExtraDirectListens[0] != "100.64.0.5:8443" {
+		t.Fatalf("toRelayConfig = %+v", rc)
+	}
+	if got.routeLadderSummary() != "局域网直连 → 私网直连 → 公网中继" {
+		t.Fatalf("unexpected ladder summary %q", got.routeLadderSummary())
 	}
 
 	app := openDemoApp(t)

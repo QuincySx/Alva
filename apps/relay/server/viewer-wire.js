@@ -421,15 +421,55 @@ const RelayWire = (() => {
     return Uint8Array.from(out);
   }
 
-  const direct = remote && location.pathname.startsWith("/direct/")
-    ? new URL("wss://" + location.pathname.slice(8) + "/viewer").href : "";
-  function connect(code, receive, ended, preferRelay = false) {
+  function classifyDirectHost(hostname) {
+    const h = hostname.replace(/^\[|\]$/g, "").toLowerCase();
+    if (h === "127.0.0.1" || h === "::1" || h.startsWith("127.")) {
+      return {tier: 0, label: "局域网直连"};
+    }
+    if (h.startsWith("100.")) {
+      const oct = Number(h.split(".")[1]);
+      if (oct >= 64 && oct <= 127) return {tier: 2, label: "私网直连"};
+    }
+    return {tier: 1, label: "局域网直连"};
+  }
+
+  function parseDirectRoutes() {
+    if (!remote || !location.pathname || !location.pathname.startsWith("/direct/")) return [];
+    const raw = location.pathname.slice(8);
+    if (!raw) return [];
+    const parts = raw.split(",").filter(Boolean).slice(0, 3);
+    const routes = [];
+    const seen = new Set();
+    for (const addr of parts) {
+      if (seen.has(addr)) continue;
+      seen.add(addr);
+      try {
+        const parsed = new URL("wss://" + addr + "/viewer");
+        const meta = classifyDirectHost(parsed.hostname);
+        routes.push({url: parsed.href, addr, tier: meta.tier, label: meta.label, isDirect: true});
+      } catch {}
+    }
+    routes.sort((a, b) => a.tier - b.tier);
+    return routes;
+  }
+
+  const directRoutes = parseDirectRoutes();
+  const direct = directRoutes[0]?.url || "";
+
+  function connect(code, receive, ended, startTierOrPreferRelay = 0) {
     if (!valid(code) || remote && (location.protocol !== "https:" || !crypto.subtle)) throw new Error();
     const url = (location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/viewer";
+    const minTier = typeof startTierOrPreferRelay === "boolean"
+      ? (startTierOrPreferRelay ? 3 : 0)
+      : (Number.isInteger(startTierOrPreferRelay) ? startTierOrPreferRelay : 0);
+    const ladder = [
+      ...directRoutes.filter(r => r.tier >= minTier),
+      {url, addr: location.host, tier: 3, label: remote ? "公网中继" : "本机直连", isDirect: false}
+    ];
     const candidates = new Set();
-    let ws, hedge, activity = false, guiMask = 0;
-    // Only race the transport upgrade. Exactly one socket may join a room,
-    // send a credential, start a session, or receive keyboard input.
+    let ws, activeRoute = ladder[ladder.length - 1], hedge, nextStep = 0, activity = false, guiMask = 0;
+    // Only race the transport upgrade tier by tier. Exactly one socket may join
+    // a room, send a credential, start a session, or receive keyboard input.
     function retire(peer) {
       peer.onclose = peer.onmessage = peer.onopen = null;
       peer.close();
@@ -439,21 +479,34 @@ const RelayWire = (() => {
       for (const peer of candidates) retire(peer);
       candidates.clear();
     }
-    function dial(target = url) {
+    function scheduleNextTier() {
+      clearTimeout(hedge);
+      if (closed || ws || nextStep >= ladder.length) return;
+      if (location.protocol !== "https:" && ladder[nextStep].isDirect === false && nextStep > 0) return;
+      hedge = setTimeout(() => {
+        try { dialNext(); } catch { /* active attempt still owns the deadline */ }
+      }, 1200);
+    }
+    function dialRoute(route) {
       if (closed || ws) return;
-      const peer = new WebSocket(target);
+      const peer = new WebSocket(route.url);
       peer.binaryType = "arraybuffer";
       candidates.add(peer);
       peer.onclose = () => {
         candidates.delete(peer);
-        if (!ws && !candidates.size) {
-          if (target === direct) { clearTimeout(hedge); dial(); }
-          else fail("连接未建立");
+        if (!ws) {
+          if (nextStep < ladder.length) {
+            clearTimeout(hedge);
+            dialNext();
+          } else if (!candidates.size) {
+            fail("连接未建立");
+          }
         }
       };
       peer.onopen = () => {
         if (closed || ws) return retire(peer);
         ws = peer;
+        activeRoute = route;
         candidates.delete(peer);
         stopDialing();
         ws.onopen = null;
@@ -461,6 +514,16 @@ const RelayWire = (() => {
         ws.onclose = () => fail("");
         join();
       };
+    }
+    function dialNext() {
+      if (closed || ws || nextStep >= ladder.length) return;
+      const route = ladder[nextStep++];
+      dialRoute(route);
+      // Bounded tier-by-tier escalation: wait up to 1200ms on a direct tier
+      // before stepping up one level (LAN -> Overlay -> Public Relay).
+      if (nextStep < ladder.length && (route.isDirect || location.protocol === "https:")) {
+        scheduleNextTier();
+      }
     }
     let gui = false, terminal = false, offered=false;
     let decodeTerminal=terminalDecoder(), count=0, switching=-1;
@@ -627,10 +690,12 @@ const RelayWire = (() => {
         incoming(frame, event.data.length);
       } catch { fail("无法读取工作台数据"); }
     }
-    dial(direct && !preferRelay ? direct : url);
-    if (location.protocol === "https:") hedge = setTimeout(() => {
-      try { dial(); } catch { /* the original attempt still owns the deadline */ }
-    }, 1200);
+    dialNext();
+    if (ladder.length === 1 && location.protocol === "https:") {
+      hedge = setTimeout(() => {
+        try { dialRoute(ladder[0]); } catch { /* the original attempt still owns the deadline */ }
+      }, 1200);
+    }
     function send(msg) {
       if (closed || switching>=0) return false;
       if(msg.type==="selectTab") {
@@ -656,7 +721,13 @@ const RelayWire = (() => {
       const data = utf8.encode(JSON.stringify(msg));
       outgoing(data, data.length);
     }
-    return {close, send, get localRoute() { return !!direct && ws?.url === direct; }};
+    return {
+      close,
+      send,
+      get localRoute() { return !!activeRoute?.isDirect; },
+      get routeTier() { return activeRoute ? activeRoute.tier : 3; },
+      get routeLabel() { return activeRoute ? activeRoute.label : (remote ? "公网中继" : "本机直连"); }
+    };
   }
-  return {connect, valid, remote, direct};
+  return {connect, valid, remote, direct, directRoutes};
 })();
