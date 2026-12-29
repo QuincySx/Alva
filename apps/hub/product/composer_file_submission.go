@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 
+	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/integration/engine"
 )
 
@@ -107,9 +108,51 @@ func (s *HubService) prepareComposerFileDraft(ctx context.Context, id, prompt st
 	if err = engine.ValidateInputFiles(inputs); err != nil {
 		return "", nil, err
 	}
+	if err := s.validateMediaInputs(ctx, id, branch.Target, inputs); err != nil {
+		return "", nil, err
+	}
 	manifest, err := json.Marshal(index)
 	if err != nil {
 		return "", nil, err
 	}
 	return prompt + "\n\n[Attached files. Read or search only as needed for the task.]\n" + string(manifest), inputs, nil
+}
+
+// Reject a stale reader before consuming a composer draft. Bootstrap repeats
+// validation at actual execution, including the secret-store revision check.
+func (s *HubService) validateMediaInputs(ctx context.Context, id string, target hub.Target, files []engine.InputFile) error {
+	if target.EngineID != "alva" || !IsConnectionTarget(target) || s.Connections == nil {
+		return nil
+	}
+	var entries []hub.ModelConnection
+	var support hub.MediaInputs
+	var readers hub.MediaFallback
+	var budget hub.MediaInputBudget
+	for _, file := range files {
+		if hub.InputMediaKind(file.MediaType) == "" {
+			continue
+		}
+		if entries == nil {
+			settings, err := s.EffectiveSettings(ctx, id)
+			if err != nil {
+				return err
+			}
+			readers = settings.MediaFallback
+			entries = s.Connections.Snapshot()
+			support = hub.MediaInputsFor(target, entries)
+		}
+		reader, send := readers.Delivery(support, file.MediaType)
+		if !send {
+			continue
+		}
+		if reader != (hub.MediaReader{}) {
+			if _, _, err := reader.ResolveFile(entries, file.MediaType); err != nil {
+				return err
+			}
+		}
+		if err := budget.Include(file.Bytes); err != nil {
+			return err
+		}
+	}
+	return nil
 }

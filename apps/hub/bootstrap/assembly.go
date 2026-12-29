@@ -103,7 +103,8 @@ type Config struct {
 	Provider      provider.Config
 	// ImageCapable is an operator declaration for exactly ProviderKind/Model.
 	// No protocol, model name or external route implies this capability.
-	ImageCapable bool
+	ImageCapable               bool
+	audioCapable, videoCapable bool // Bound by the resolved connection, never inferred from a name.
 	// FallbackKeys are the remaining saved keys of a connection route, in use
 	// order after Provider.APIKey. They are set only by connection resolution;
 	// each model call starts at Provider.APIKey and relays on rate-limit,
@@ -778,6 +779,21 @@ func (a *Application) buildAlvaRunnerFactory(config Config, dir string, connecti
 			if err != nil {
 				return nil, err
 			}
+			if request.WaitRevision == 0 && len(request.InputFiles) > 0 {
+				owned.media, err = a.planComposerMedia(ctx, request, nativeID, runConfig, settings.MediaFallback, svc.connections)
+				if err != nil {
+					return nil, err
+				}
+				if owned.media != nil && owned.media.direct != nil {
+					identity, ok := model.(abi.ModelIdentity)
+					if !ok || identity.ProviderID() != request.Provider || identity.ModelID() != request.Model {
+						return nil, errors.New("媒体输入的模型身份无法确认")
+					}
+					owned.media.direct.LanguageModel = model
+					owned.media.direct.ModelIdentity = identity
+					model = owned.media.direct
+				}
+			}
 			builder = harness.NewBuilder(model, agentLog).Plugin(harness.StreamingResponses{})
 		}
 		builder.Workspace(request.Workspace)
@@ -876,6 +892,9 @@ func (a *Application) buildAlvaRunnerFactory(config Config, dir string, connecti
 		resolveMedia, err := a.composerMediaResolver(ctx, request, nativeID)
 		if err != nil {
 			return nil, err
+		}
+		if owned.media != nil {
+			owned.media.resolve = resolveMedia
 		}
 		if settings.MediaEnabled || (resolveMedia != nil && runConfig.ImageCapable) {
 			var processor *nativemedia.Processor

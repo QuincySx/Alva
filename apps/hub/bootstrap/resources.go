@@ -23,6 +23,7 @@ type attemptResource interface {
 }
 
 type ownedRunner struct {
+	media   *composerMediaPlan
 	release func()
 	harness.Runner
 	workspace         *workspacefs.Workspace
@@ -40,6 +41,12 @@ type ownedRunner struct {
 
 func (r *ownedRunner) Run(ctx context.Context, messages []wire.Message, emit func(abi.Event) error) (err error) {
 	defer func() { err = errors.Join(err, r.Close(context.WithoutCancel(ctx))) }()
+	if r.media != nil {
+		messages, err = r.media.apply(ctx, messages, emit)
+		if err != nil {
+			return err
+		}
+	}
 	return r.Runner.Run(ctx, messages, emit)
 }
 func (r *ownedRunner) Close(ctx context.Context) error {

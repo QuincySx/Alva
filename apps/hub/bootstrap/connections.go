@@ -29,6 +29,7 @@ func resolveConnectionConfig(ctx context.Context, base Config, connections *prod
 	base.ProviderKind = resolved.Kind
 	base.Provider = resolved.Config
 	base.ImageCapable = resolved.ImageCapable
+	base.audioCapable, base.videoCapable = resolved.AudioCapable, resolved.VideoCapable
 	base.FallbackKeys = resolved.FallbackKeys
 	return base, nil
 }
