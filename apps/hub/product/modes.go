@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -63,6 +64,13 @@ func ApplyModePolicyToSettings(settings hub.Settings, policy ModeResolvedPolicy)
 	if !policy.EnableSubagents {
 		out.SubagentsEnabled = false
 	}
+	if !policy.EnableCoding {
+		out.Commands = hub.CommandSettings{}
+		out.AEP = nil
+		out.MCP = slices.DeleteFunc(slices.Clone(settings.MCP), func(server hub.MCPServer) bool {
+			return !slices.Contains(policy.AllowedMCP, server.ID)
+		})
+	}
 	if !policy.EnableBrowser {
 		out.Browser.Enabled = false
 	}
@@ -117,9 +125,14 @@ type ModeService struct {
 // persisting custom mode.json manifests and session mode bindings. Passing an
 // empty dir runs purely in-memory (ideal for headless tests).
 func NewModeService(dir string) (*ModeService, error) {
+	return OpenModeService(dir, hub.ModeIDCoding)
+}
+
+// OpenModeService uses initialID for a fresh workspace. A saved selection wins.
+func OpenModeService(dir, initialID string) (*ModeService, error) {
 	s := &ModeService{
 		dir:          strings.TrimSpace(dir),
-		activeModeID: hub.ModeIDCoding,
+		activeModeID: initialID,
 		profiles:     make(map[string]hub.ModeProfile),
 		builtins:     make(map[string]hub.ModeProfile),
 		sessionModes: make(map[string]string),
@@ -127,6 +140,9 @@ func NewModeService(dir string) (*ModeService, error) {
 	for _, m := range hub.BuiltinModeProfiles() {
 		s.builtins[m.ID] = m.Clone()
 		s.profiles[m.ID] = m.Clone()
+	}
+	if _, ok := s.profiles[initialID]; !ok {
+		return nil, fmt.Errorf("unknown initial mode %q", initialID)
 	}
 	if s.dir != "" {
 		if err := s.loadFromDisk(); err != nil {
@@ -141,6 +157,32 @@ type modeStateFile struct {
 	SessionModes map[string]string `json:"sessionModes,omitempty"`
 }
 
+// Profiles share a directory with the memory index, board and binding data.
+func reservedModeID(id string) bool {
+	switch id {
+	case "_state", "memory", "board-lanes":
+		return true
+	}
+	return false
+}
+
+func (s *ModeService) readState() (modeStateFile, error) {
+	st := modeStateFile{}
+	raw, err := os.ReadFile(filepath.Join(s.dir, "_state.json"))
+	if err != nil && !os.IsNotExist(err) {
+		return st, err
+	}
+	if err == nil {
+		if err := json.Unmarshal(raw, &st); err != nil {
+			return st, fmt.Errorf("read mode bindings: %w", err)
+		}
+	}
+	if st.SessionModes == nil {
+		st.SessionModes = make(map[string]string)
+	}
+	return st, nil
+}
+
 func (s *ModeService) loadFromDisk() error {
 	entries, err := os.ReadDir(s.dir)
 	if err != nil {
@@ -149,29 +191,22 @@ func (s *ModeService) loadFromDisk() error {
 		}
 		return err
 	}
+	st, err := s.readState()
+	if err != nil {
+		return err
+	}
+	s.sessionModes = st.SessionModes
 	for _, entry := range entries {
-		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".json") {
+		id, manifest := strings.CutSuffix(entry.Name(), ".json")
+		if entry.IsDir() || !manifest || reservedModeID(id) {
 			continue
 		}
-		full := filepath.Join(s.dir, entry.Name())
-		raw, err := os.ReadFile(full)
+		raw, err := os.ReadFile(filepath.Join(s.dir, entry.Name()))
 		if err != nil {
 			return err
 		}
-		if entry.Name() == "_state.json" {
-			var st modeStateFile
-			if err := json.Unmarshal(raw, &st); err == nil {
-				if st.ActiveModeID != "" {
-					s.activeModeID = st.ActiveModeID
-				}
-				for sid, mid := range st.SessionModes {
-					s.sessionModes[sid] = mid
-				}
-			}
-			continue
-		}
 		profile, err := hub.DecodeModeProfileJSON(raw)
-		if err != nil {
+		if err != nil || reservedModeID(profile.ID) {
 			continue
 		}
 		if _, isBuiltin := s.builtins[profile.ID]; isBuiltin {
@@ -179,8 +214,13 @@ func (s *ModeService) loadFromDisk() error {
 		}
 		s.profiles[profile.ID] = profile
 	}
-	if _, ok := s.profiles[s.activeModeID]; !ok {
-		s.activeModeID = hub.ModeIDCoding
+	if saved, ok := s.profiles[st.ActiveModeID]; ok && !saved.Hidden {
+		s.activeModeID = saved.ID
+	}
+	if s.profiles[s.activeModeID].Hidden {
+		if visible := s.listLocked(false); len(visible) > 0 {
+			s.activeModeID = visible[0].ID
+		}
 	}
 	return nil
 }
@@ -189,32 +229,63 @@ func (s *ModeService) persistProfileLocked(profile hub.ModeProfile) error {
 	if s.dir == "" {
 		return nil
 	}
-	if err := os.MkdirAll(s.dir, 0o700); err != nil {
-		return err
-	}
 	raw, err := json.MarshalIndent(profile, "", "  ")
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(s.dir, profile.ID+".json"), raw, 0o600)
+	return updateModeFile(s.dir, func() error { return writeModeFile(s.dir, profile.ID+".json", raw) })
 }
 
-func (s *ModeService) persistStateLocked() error {
+// A window owns its local selection. Read under the same lock as the write so
+// an older window binding a session cannot revert another window's selection
+// or discard a newly bound (and possibly read-only) session.
+func (s *ModeService) commitStateLocked(activeID, sessionID, modeID string) error {
+	if s.dir == "" {
+		if sessionID != "" {
+			s.sessionModes[sessionID] = modeID
+		}
+		return nil
+	}
+	return updateModeFile(s.dir, func() error {
+		st, err := s.readState()
+		if err != nil {
+			return err
+		}
+		if activeID != "" {
+			st.ActiveModeID = activeID
+		}
+		if sessionID != "" && st.SessionModes[sessionID] == "" {
+			if _, builtin := s.builtins[modeID]; !builtin {
+				if _, err := os.Stat(filepath.Join(s.dir, modeID+".json")); err != nil {
+					return err
+				}
+			}
+			st.SessionModes[sessionID] = modeID
+		}
+		raw, err := json.MarshalIndent(st, "", "  ")
+		if err != nil {
+			return err
+		}
+		if err := writeModeFile(s.dir, "_state.json", raw); err != nil {
+			return err
+		}
+		s.sessionModes = st.SessionModes
+		return nil
+	})
+}
+
+// RefreshBindings imports new session IDs without changing this window's mode.
+func (s *ModeService) RefreshBindings() error {
 	if s.dir == "" {
 		return nil
 	}
-	if err := os.MkdirAll(s.dir, 0o700); err != nil {
-		return err
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	st, err := s.readState()
+	if err == nil {
+		s.sessionModes = st.SessionModes
 	}
-	st := modeStateFile{
-		ActiveModeID: s.activeModeID,
-		SessionModes: s.sessionModes,
-	}
-	raw, err := json.MarshalIndent(st, "", "  ")
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(filepath.Join(s.dir, "_state.json"), raw, 0o600)
+	return err
 }
 
 // ActiveMode returns the currently selected desktop/workspace mode.
@@ -238,13 +309,15 @@ func (s *ModeService) SetActiveMode(id string) (hub.ModeProfile, error) {
 	}
 	if m.Hidden {
 		m.Hidden = false
+		if err := s.persistProfileLocked(m); err != nil {
+			return hub.ModeProfile{}, err
+		}
 		s.profiles[m.ID] = m
-		_ = s.persistProfileLocked(m)
 	}
-	s.activeModeID = m.ID
-	if err := s.persistStateLocked(); err != nil {
+	if err := s.commitStateLocked(m.ID, "", ""); err != nil {
 		return hub.ModeProfile{}, err
 	}
+	s.activeModeID = m.ID
 	return m.Clone(), nil
 }
 
@@ -289,6 +362,10 @@ func (s *ModeService) Get(id string) (hub.ModeProfile, bool) {
 // Save registers or updates a ModeProfile (user-created, plugin-provided, or
 // customized built-in).
 func (s *ModeService) Save(profile hub.ModeProfile) (hub.ModeProfile, error) {
+	profile.ID = strings.TrimSpace(profile.ID)
+	if reservedModeID(profile.ID) {
+		return hub.ModeProfile{}, fmt.Errorf("模式标识 %q 已保留，请换一个名称", profile.ID)
+	}
 	if profile.SchemaVersion == 0 {
 		profile.SchemaVersion = 1
 	}
@@ -307,10 +384,10 @@ func (s *ModeService) Save(profile hub.ModeProfile) (hub.ModeProfile, error) {
 		profile.Order = len(s.profiles) + 1
 	}
 	clean := profile.Clone()
-	s.profiles[clean.ID] = clean
 	if err := s.persistProfileLocked(clean); err != nil {
 		return hub.ModeProfile{}, err
 	}
+	s.profiles[clean.ID] = clean
 	return clean.Clone(), nil
 }
 
@@ -361,7 +438,9 @@ func (s *ModeService) SetHidden(id string, hidden bool) error {
 			s.activeModeID = cand.ID
 			break
 		}
-		_ = s.persistStateLocked()
+		if err := s.commitStateLocked(s.activeModeID, "", ""); err != nil {
+			return err
+		}
 	}
 	return s.persistProfileLocked(m)
 }
@@ -395,13 +474,38 @@ func (s *ModeService) Delete(id string) error {
 	if _, ok := s.profiles[id]; !ok {
 		return fmt.Errorf("mode %q not found", id)
 	}
+	remove := func() error {
+		bindings := s.sessionModes
+		if s.dir != "" {
+			st, err := s.readState()
+			if err != nil {
+				return err
+			}
+			bindings = st.SessionModes
+		}
+		for _, bound := range bindings {
+			if bound == id {
+				return errors.New("仍有会话使用此模式，请改用隐藏")
+			}
+		}
+		if s.dir != "" {
+			if err := os.Remove(filepath.Join(s.dir, id+".json")); err != nil && !os.IsNotExist(err) {
+				return err
+			}
+		}
+		return nil
+	}
+	if s.dir == "" {
+		if err := remove(); err != nil {
+			return err
+		}
+	} else if err := updateModeFile(s.dir, remove); err != nil {
+		return err
+	}
 	delete(s.profiles, id)
 	if s.activeModeID == id {
 		s.activeModeID = hub.ModeIDCoding
-		_ = s.persistStateLocked()
-	}
-	if s.dir != "" {
-		_ = os.Remove(filepath.Join(s.dir, id+".json"))
+		return s.commitStateLocked(s.activeModeID, "", "")
 	}
 	return nil
 }
@@ -415,10 +519,10 @@ func (s *ModeService) ResetBuiltin(id string) (hub.ModeProfile, error) {
 		return hub.ModeProfile{}, fmt.Errorf("mode %q is not a built-in mode", id)
 	}
 	clean := def.Clone()
-	s.profiles[clean.ID] = clean
 	if err := s.persistProfileLocked(clean); err != nil {
 		return hub.ModeProfile{}, err
 	}
+	s.profiles[clean.ID] = clean
 	return clean.Clone(), nil
 }
 
@@ -442,8 +546,7 @@ func (s *ModeService) BindSession(sessionID, modeID string) error {
 	if existing, ok := s.sessionModes[sessionID]; ok && existing != "" {
 		return nil
 	}
-	s.sessionModes[sessionID] = modeID
-	return s.persistStateLocked()
+	return s.commitStateLocked("", sessionID, modeID)
 }
 
 // EffectiveModeForSession returns the locked birth mode for an existing

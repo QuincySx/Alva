@@ -98,8 +98,11 @@ func TestAssistantModePolicyStripsShellAndInjectsScopedMemoryIntoHTTPRequest(t *
 	if !strings.Contains(capturedBody, "当前模式已挂载能力") {
 		t.Fatalf("expected resolved mode capability summary in HTTP prompt payload, got:\n%s", capturedBody)
 	}
-	// Verify shell, hub_team, and hub_companion tools were stripped by Assistant mode policy.
-	for _, forbidden := range []string{`"name":"shell"`, `"name":"bash"`, `"name":"hub_team"`, `"name":"hub_companion"`} {
+	if !strings.Contains(capturedBody, `"name":"read"`) {
+		t.Fatal("assistant cannot inspect attached workspace files")
+	}
+	// The read-only mode must not offer a direct write even when Shell is disabled.
+	for _, forbidden := range []string{`"name":"write"`, `"name":"shell"`, `"name":"bash"`, `"name":"hub_team"`, `"name":"hub_companion"`} {
 		if strings.Contains(capturedBody, forbidden) {
 			t.Fatalf("assistant mode leaked tool %s into HTTP request:\n%s", forbidden, capturedBody)
 		}
@@ -123,5 +126,38 @@ func TestAssistantModePolicyStripsShellAndInjectsScopedMemoryIntoHTTPRequest(t *
 	}
 	if body := <-received; strings.Contains(body, "发布规则") || strings.Contains(body, "永远不自动推送到远端仓库") {
 		t.Fatal("project A memory reached the model in project B")
+	}
+	// Explicit coding keeps write access. A pure dialogue custom mode gets
+	// neither read nor write, even if the host has both enabled.
+	custom, err := modeSvc.CloneFromTemplate(hub.ModeIDAssistant, "dialogue", "对话")
+	if err != nil {
+		t.Fatal(err)
+	}
+	custom.AI.CapabilityPacks = nil
+	custom.AI.MemoryScope = hub.ModeMemoryScopeNone
+	if _, err := modeSvc.Save(custom); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{hub.ModeIDCoding, custom.ID} {
+		session, err := a.Service.Create(ctx, id, workDir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := modeSvc.BindSession(session.ID, id); err != nil {
+			t.Fatal(err)
+		}
+		if err := d.Runtime.Execute(ctx, engine.Request{
+			OwnerID: session.ID, Workspace: session.Workspace, Model: target.ModelID, Provider: target.ProviderID,
+			AccountSource: target.AccountSource, BillingRoute: target.BillingRoute, Prompt: "hello", MaxTurns: 1,
+			RetainWorkspace: func() (func(), error) { return func() {}, nil },
+		}, func(engine.Event) error { return nil }); err != nil {
+			t.Fatal(err)
+		}
+		body := <-received
+		for _, fragment := range []string{`"name":"read"`, `"name":"write"`, "发布规则"} {
+			if strings.Contains(body, fragment) != (id == hub.ModeIDCoding) {
+				t.Fatalf("wrong file or memory access for mode %s: %s", id, fragment)
+			}
+		}
 	}
 }

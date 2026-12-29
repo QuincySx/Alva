@@ -142,3 +142,51 @@ func TestResolveModePolicyEnforcesTruthfulCapabilitiesAndGroupIsolation(t *testi
 		t.Fatal("team mode must enforce draftOnlySend by default")
 	}
 }
+
+func TestModeServiceConcurrentWindowsPreserveSessionPolicy(t *testing.T) {
+	dir := t.TempDir()
+	open := func() *ModeService {
+		m, err := NewModeService(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return m
+	}
+	a, b := open(), open()
+	if _, err := a.SetActiveMode(hub.ModeIDAssistant); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.BindSession("a", hub.ModeIDAssistant); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.BindSession("b", hub.ModeIDCoding); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.BindSession("a", hub.ModeIDCoding); err != nil {
+		t.Fatal(err)
+	}
+	if mode := open().ActiveMode().ID; mode != hub.ModeIDAssistant {
+		t.Fatalf("binding a background session reset the active mode to %q", mode)
+	}
+	if _, err := a.SetActiveMode(hub.ModeIDTeam); err != nil {
+		t.Fatal(err)
+	}
+	current := open()
+	if current.SessionModeID("a") != hub.ModeIDAssistant || current.SessionModeID("b") != hub.ModeIDCoding {
+		t.Fatalf("lost session policies after reopening: %v", current.sessionModes)
+	}
+	for _, name := range []string{"memory", "board-lanes", "_state"} {
+		if _, err := a.CloneFromTemplate(hub.ModeIDAssistant, name, "reserved"); err == nil {
+			t.Fatalf("allowed overwrite of %s.json", name)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(dir, "_state.json"), []byte("{"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.BindSession("c", hub.ModeIDAssistant); err == nil || a.HasExplicitSessionMode("c") {
+		t.Fatal("reported a failed binding as committed")
+	}
+	if _, err := NewModeService(dir); err == nil {
+		t.Fatal("silently lost restrictive modes after a malformed write")
+	}
+}

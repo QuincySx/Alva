@@ -725,18 +725,21 @@ func (a *Application) buildAlvaRunnerFactory(config Config, dir string, connecti
 			modesDir := filepath.Join(a.Service.DataDirectory, "modes")
 			var capSummary, memSnapshot string
 			includeUserMem := companion.GroupID == ""
-			if modeSvc, modeErr := product.NewModeService(modesDir); modeErr == nil {
-				if modeSvc.HasExplicitSessionMode(request.OwnerID) {
-					modeID := modeSvc.SessionModeID(request.OwnerID)
-					if profile, ok := modeSvc.Get(modeID); ok && modeID != hub.ModeIDCoding {
-						policy := product.ResolveModePolicy(profile)
-						resolvedModePolicy = &policy
-						settings = product.ApplyModePolicyToSettings(settings, policy)
-						capSummary = policy.CapabilitySummary
-						if !policy.EnableMemory {
-							includeUserMem = false
-						}
-					}
+			modeSvc, modeErr := product.NewModeService(modesDir)
+			if modeErr != nil {
+				return nil, fmt.Errorf("load session mode: %w", modeErr)
+			}
+			if modeID := modeSvc.SessionModeID(request.OwnerID); modeID != "" && modeID != hub.ModeIDCoding {
+				profile, ok := modeSvc.Get(modeID)
+				if !ok {
+					return nil, fmt.Errorf("session mode %q is unavailable", modeID)
+				}
+				policy := product.ResolveModePolicy(profile)
+				resolvedModePolicy = &policy
+				settings = product.ApplyModePolicyToSettings(settings, policy)
+				capSummary = policy.CapabilitySummary
+				if !policy.EnableMemory {
+					includeUserMem = false
 				}
 			}
 			if resolvedModePolicy == nil || resolvedModePolicy.MemoryScope != hub.ModeMemoryScopeNone {
@@ -828,6 +831,17 @@ func (a *Application) buildAlvaRunnerFactory(config Config, dir string, connecti
 			}
 		}
 		tools := filetools.FileTools(workspace, guard, backend, nativeID)
+		if resolvedModePolicy != nil && !resolvedModePolicy.EnableCoding {
+			// Filter before installing calls, middleware and trusted tool identities.
+			// A new file operation must opt in to the read-only surface.
+			tools = slices.DeleteFunc(tools, func(tool abi.Tool) bool {
+				switch tool.Name() {
+				case "read", "list_directory", "search_files":
+					return !resolvedModePolicy.ReadOnlyFiles
+				}
+				return true
+			})
+		}
 		if !runConfig.Demo {
 			if e := config.Calls.Install(builder, guard, tools); e != nil {
 				return nil, e
@@ -903,7 +917,7 @@ func (a *Application) buildAlvaRunnerFactory(config Config, dir string, connecti
 		if settings.Tools.Shell.Enabled && dir != "" {
 			builder.Middleware(newRTKShellMiddleware(dir), 1600)
 		}
-		if waits != nil {
+		if waits != nil && len(jsonApprovalTools) > 0 {
 			builder.Middleware(durable.JSONApprovalMiddleware(jsonApprovalTools), -9501)
 		}
 		if a.features.Browser && settings.Browser.Enabled {
