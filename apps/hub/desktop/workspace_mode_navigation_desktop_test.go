@@ -305,3 +305,22 @@ func TestWorkspaceModeUnpagedProjectSelectRestoresOrigin(t *testing.T) {
 		t.Fatal("lost original assistant home", p.selected, p.model.Draft)
 	}
 }
+
+func TestWorkspaceModeShortcutsFollowSidebarReadingOrder(t *testing.T) {
+	p, u := companionPage(t)
+	p.switchWorkspaceMode(hub.ModeIDAssistant)
+	u.Frame()
+	for _, row := range []struct {
+		key ui.Key
+		id  string
+	}{{ui.Key2, hub.ModeIDCoding}, {ui.Key3, hub.ModeIDTeam}, {ui.Key4, hub.ModeIDAutomation}, {ui.Key1, hub.ModeIDAssistant}} {
+		u.Key(ui.Cmd, row.key)
+		u.Frame()
+		if p.activeMode().ID != row.id {
+			t.Fatal("shortcut did not match sidebar", row.key, p.activeMode().ID, p.problem)
+		}
+		waitWorkspace(t, p, u, func() bool {
+			return !p.busy && !p.paneBusy && !p.companions.busy && !p.workspaceAutomationIndex.loading
+		})
+	}
+}

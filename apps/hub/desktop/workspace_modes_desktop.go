@@ -456,8 +456,8 @@ var workspaceModeKeys = []struct {
 	id  string
 	key ui.Key
 }{
-	{hub.ModeIDCoding, ui.Key1},
-	{hub.ModeIDAssistant, ui.Key2},
+	{hub.ModeIDAssistant, ui.Key1},
+	{hub.ModeIDCoding, ui.Key2},
 	{hub.ModeIDTeam, ui.Key3},
 	{hub.ModeIDAutomation, ui.Key4},
 }
@@ -510,8 +510,8 @@ func (p *NativePage) buildWorkspaceModeBar(c *ui.Context) {
 	t := c.Theme()
 	active := p.activeMode()
 	var buttons, custom []hub.ModeProfile
-	for _, id := range []string{hub.ModeIDAssistant, hub.ModeIDCoding, hub.ModeIDTeam, hub.ModeIDAutomation} {
-		if item, ok := m.service.Get(id); ok && !item.Hidden && p.modeAvailable(id) {
+	for _, shortcut := range workspaceModeKeys {
+		if item, ok := m.service.Get(shortcut.id); ok && !item.Hidden && p.modeAvailable(shortcut.id) {
 			buttons = append(buttons, item)
 		}
 	}
