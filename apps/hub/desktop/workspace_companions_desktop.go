@@ -134,6 +134,9 @@ func (p *NativePage) bindCompanionSession(id string) {
 	p.pane = "companions"
 	p.router.history.Replace(p.currentRoute())
 	p.router.navigating = prevNav
+	if p.workspacePrivatePanelVisible() {
+		p.loadWorkspacePrivatePanel()
+	}
 }
 
 func (p *NativePage) stashCompanionDraftOrigin() {
@@ -1059,7 +1062,7 @@ func (p *NativePage) buildCompanionRoster(c *ui.Context) {
 					}
 					if p.api().Teams() != nil {
 						selected := v.kind == "overview" && v.editor == ""
-						pendingCount := len(p.botState().overview.PendingInteractions)
+						pendingCount := len(p.visibleBotOverview().PendingInteractions)
 						overviewRow := companionRosterRow(c, "bot-overview-nav", "总控台", selected, v.busy || v.running || p.busy)
 						overviewRow.OnClick(func() {
 							v.kind = "overview"
@@ -1279,10 +1282,7 @@ func (p *NativePage) buildWorkspaceCompanionHeader(c *ui.Context) {
 						Tooltip: "协作与待办",
 						OnClick: p.toggleWorkspacePrivatePanel,
 					}).AlignSelf(ui.Center)
-					pendingN := len(p.botState().overview.PendingInteractions)
-					if v.privatePanel.attention.OwnerTurnCount > pendingN {
-						pendingN = v.privatePanel.attention.OwnerTurnCount
-					}
+					pendingN := max(len(p.visibleBotOverview().PendingInteractions), p.privateAttention().OwnerTurnCount)
 					if pendingN > 0 && !v.privatePanel.open {
 						kit.Badge(c, fmt.Sprintf("%d", pendingN), kit.BadgeProps{Tone: kit.BadgeDanger, Key: "private-panel-badge"})
 					}
@@ -2179,6 +2179,9 @@ func (p *NativePage) buildWorkspaceCompanionGroupComposer(c *ui.Context, running
 // cold projection and this page does not own a timer or execution cancellation.
 func (p *NativePage) pollWorkspaceCompanions() {
 	v := &p.companions
+	if v.kind == "overview" || p.workspacePrivatePanelVisible() {
+		p.pollBotOverview()
+	}
 	if v.busy {
 		return
 	}

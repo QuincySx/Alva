@@ -198,3 +198,50 @@ func TestModelSwitchContextWindowGuardWarnsAndSupportsNewSession(t *testing.T) {
 		t.Fatalf("new session action did not bind small-model on fresh draft: selected=%q target=%+v guard=%+v", p.selected, p.composer.target, p.composer.switchGuard)
 	}
 }
+
+func TestPrivatePanelNeverUsesPreviousLeadForNewBot(t *testing.T) {
+	p, s, lead, root := botPageFixture(t)
+	ctx := t.Context()
+	bot, err := s.SaveCompanionProfile(ctx, hub.CompanionProfile{OwnerID: hub.LocalCompanionOwner, Name: "刚建的总助", Workspace: root, Enabled: true, Role: "核对库存", Target: s.DefaultTarget, PermissionPolicy: hub.PermissionAsk}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.pane = "companions"
+	v := &p.companions
+	v.loaded = true
+	v.profiles = []hub.CompanionProfile{bot}
+	v.privatePanel.open = true
+	p.botState().overview = product.BotOverviewSnapshot{LeadSessionID: lead.ID, Workers: []product.BotWorkerItem{{ID: "previous", Name: "上一组专用", SessionID: "different"}}, PendingInteractions: []product.WorkerPendingInteraction{{WorkerName: "上一组专用", WorkerID: "previous", SessionID: "different"}}}
+	p.selectWorkspaceCompanion(bot)
+	if id := p.botLeadSessionID(); id != "" {
+		t.Errorf("unopened Bot used lead %s", id)
+	}
+	view := workspaceShellTester(p, 1280, 840)
+	if view.HasText("上一组专用") {
+		t.Error("leaked worker while loading")
+	}
+	settleBotPage(t, view, p, func() bool { return !v.busy && !v.privatePanel.loading })
+	if p.botState().overview.LeadSessionID != "" || v.conversation.SessionID != "" || p.selected != lead.ID || s.Runtime.HasActive() {
+		t.Fatal("opening private panel must not bind an unrelated lead or open a conversation")
+	}
+}
+
+func TestPrivatePanelScopesSharedWorkspaceAttentionToBotAndTeam(t *testing.T) {
+	p, _, lead, _ := botPageFixture(t)
+	p.pane = "companions"
+	v := &p.companions
+	v.kind, v.profile.ID = "profile", "bot"
+	v.conversation = hub.CompanionConversation{CompanionID: "bot", SessionID: lead.ID}
+	p.botState().overview = product.BotOverviewSnapshot{LeadSessionID: lead.ID, Workers: []product.BotWorkerItem{{ID: "a", SessionID: "member"}}}
+	v.privatePanel.attention = hub.AttentionSnapshot{OwnerTurnCount: 3, ProblemCount: 1, Items: []hub.AttentionItem{
+		{SessionID: "another", Severity: hub.AttentionOwnerTurn}, {SessionID: "member", Severity: hub.AttentionOwnerTurn}, {SessionID: lead.ID, Severity: hub.AttentionProblem}, {SessionID: "", Severity: hub.AttentionOwnerTurn},
+	}}
+	got := p.privateAttention()
+	if len(got.Items) != 2 || got.Items[0].SessionID != "member" || got.Items[1].SessionID != lead.ID || got.OwnerTurnCount != 1 || got.ProblemCount != 1 {
+		t.Fatalf("unscoped items: %+v", got)
+	}
+	v.profile.ID = "next"
+	if p.botLeadSessionID() != "" || len(p.privateAttention().Items) != 0 || len(p.visibleBotOverview().Workers) != 0 {
+		t.Fatal("previous bot visible while switching")
+	}
+}

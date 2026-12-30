@@ -75,8 +75,13 @@ func (p *NativePage) botContext() context.Context {
 }
 
 func (p *NativePage) botLeadSessionID() string {
-	if p.pane == "companions" && p.companions.kind == "profile" && p.companions.conversation.SessionID != "" {
-		return p.companions.conversation.SessionID
+	if v := &p.companions; p.pane == "companions" && v.kind == "profile" {
+		// A profile with no private chat has no lead. The main selection
+		// can still belong to another bot while the profile is loading.
+		if v.profile.ID == "" || v.conversation.CompanionID != v.profile.ID || v.conversation.GroupID != "" {
+			return ""
+		}
+		return v.conversation.SessionID
 	}
 	if p.selected != "" {
 		return p.selected
@@ -108,21 +113,51 @@ func (p *NativePage) openWorkspaceBot() {
 	p.reloadWorkspaceBot()
 }
 
+func (p *NativePage) visibleBotOverview() product.BotOverviewSnapshot {
+	view := p.botState().overview
+	if view.LeadSessionID != p.botLeadSessionID() {
+		return product.BotOverviewSnapshot{}
+	}
+	return view
+}
+
+// Refresh only a visible, bound lead. Reading progress never wakes a bot.
+func (p *NativePage) pollBotOverview() {
+	v := p.botState()
+	lead := p.botLeadSessionID()
+	if lead == "" || v.acting || v.loading || v.publishing || p.api().Teams() == nil {
+		return
+	}
+	period := 2 * time.Second
+	if botOverviewIsActive(v.overview) {
+		period = 750 * time.Millisecond
+	}
+	if lead != v.lastLeadID || time.Since(v.lastRefresh) >= period {
+		p.reloadWorkspaceBot()
+	}
+}
+
 func (p *NativePage) reloadWorkspaceBot() {
 	v := p.botState()
 	api := p.api()
-	if api.Operations == nil || api.Teams() == nil {
+	leadID := p.botLeadSessionID()
+	v.generation++
+	gen := v.generation
+	if v.overview.LeadSessionID != leadID {
+		v.overview = product.BotOverviewSnapshot{}
+		v.notice = ""
+	}
+	if api.Operations == nil || api.Teams() == nil || (leadID == "" && p.pane == "companions" && p.companions.kind == "profile") {
+		v.lastLeadID = leadID
+		v.lastRefresh = time.Now()
 		v.loaded = true
 		v.loading = false
 		v.problem = ""
 		v.overview = product.BotOverviewSnapshot{}
 		return
 	}
-	v.generation++
-	gen := v.generation
 	v.loading = true
 	v.problem = ""
-	leadID := p.botLeadSessionID()
 	ctx := p.botContext()
 	go func() {
 		snap, err := api.BotOverview(ctx, leadID)
@@ -131,6 +166,10 @@ func (p *NativePage) reloadWorkspaceBot() {
 				return
 			}
 			v.loading = false
+			if p.botLeadSessionID() != leadID {
+				v.loaded = false
+				return
+			}
 			v.loaded = true
 			v.lastLeadID = leadID
 			v.lastRefresh = time.Now()
@@ -186,7 +225,7 @@ func (p *NativePage) toggleWorkspaceBotAutoWake(enabled bool) {
 	v := p.botState()
 	api := p.api()
 	leadID := p.botLeadSessionID()
-	if v.acting || api.Operations == nil || leadID == "" {
+	if v.acting || api.Operations == nil || leadID == "" || v.overview.LeadSessionID != leadID {
 		return
 	}
 	maxWakes := v.overview.AutoWake.MaxWakes
@@ -201,6 +240,9 @@ func (p *NativePage) toggleWorkspaceBotAutoWake(enabled bool) {
 		err := api.ConfigureBotAutoWake(ctx, leadID, enabled, maxWakes)
 		p.dispatch(func() {
 			v.acting = false
+			if p.botLeadSessionID() != leadID || v.overview.LeadSessionID != leadID {
+				return
+			}
 			if err != nil {
 				v.problem = err.Error()
 				return
@@ -216,7 +258,7 @@ func (p *NativePage) stopWorkspaceBotAll() {
 	v := p.botState()
 	api := p.api()
 	leadID := p.botLeadSessionID()
-	if v.acting || api.Operations == nil || leadID == "" {
+	if v.acting || api.Operations == nil || leadID == "" || v.overview.LeadSessionID != leadID {
 		return
 	}
 	v.acting = true
@@ -228,6 +270,9 @@ func (p *NativePage) stopWorkspaceBotAll() {
 		err := api.StopBotWithChildren(ctx, leadID, execID)
 		p.dispatch(func() {
 			v.acting = false
+			if p.botLeadSessionID() != leadID || v.overview.LeadSessionID != leadID {
+				return
+			}
 			if err != nil {
 				v.problem = err.Error()
 				return
@@ -242,7 +287,7 @@ func (p *NativePage) botOverviewMatchesLead(v *workspaceBotState, leadID string)
 	if v == nil || v.loading || v.problem != "" {
 		return false
 	}
-	if leadID != "" && v.overview.LeadSessionID != leadID {
+	if v.overview.LeadSessionID != leadID {
 		return false
 	}
 	return true
@@ -444,7 +489,7 @@ func (p *NativePage) buildWorkspaceBot(c *ui.Context) {
 	width, _ := c.Size()
 	compact := width < 1120
 	t := c.Theme()
-	overview := v.overview
+	overview := p.visibleBotOverview()
 	active := botOverviewIsActive(overview)
 	canPublish := p.botOverviewMatchesLead(v, leadID) && p.botWorkspaceRoot(overview) != ""
 	hasLead := leadID != ""

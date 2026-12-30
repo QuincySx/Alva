@@ -252,6 +252,12 @@ func (p *NativePage) loadWorkspacePrivatePanel() {
 		p.reloadWorkspaceBot()
 	}
 
+	leadID := p.botLeadSessionID()
+	if leadID == "" {
+		ps.loadGen++
+		ps.loading, ps.attention, ps.problem = false, hub.AttentionSnapshot{}, ""
+		return
+	}
 	attPort := p.api().Attention()
 	if attPort == nil {
 		return
@@ -266,7 +272,7 @@ func (p *NativePage) loadWorkspacePrivatePanel() {
 	go func() {
 		snap, err := attPort.Query(p.ctx, hub.AttentionQuery{Workspace: workspace})
 		p.dispatch(func() {
-			if ps.loadGen != gen || v.profile.ID != profileID {
+			if ps.loadGen != gen || v.profile.ID != profileID || p.botLeadSessionID() != leadID {
 				return
 			}
 			ps.loading = false
@@ -548,6 +554,35 @@ func (p *NativePage) buildWorkspacePrimaryBotSetup(c *ui.Context) {
 	})
 }
 
+// A workspace can host several independent bots. Keep only the current
+// conversation and its own workers, including while the roster is refreshing.
+func (p *NativePage) privateAttention() hub.AttentionSnapshot {
+	lead := p.botLeadSessionID()
+	var scoped hub.AttentionSnapshot
+	if lead == "" {
+		return scoped
+	}
+	allowed := map[string]bool{lead: true}
+	for _, member := range p.visibleBotOverview().Workers {
+		if member.SessionID != "" {
+			allowed[member.SessionID] = true
+		}
+	}
+	for _, item := range p.companions.privatePanel.attention.Items {
+		if !allowed[item.SessionID] {
+			continue
+		}
+		scoped.Items = append(scoped.Items, item)
+		switch item.Severity {
+		case hub.AttentionOwnerTurn:
+			scoped.OwnerTurnCount++
+		case hub.AttentionProblem:
+			scoped.ProblemCount++
+		}
+	}
+	return scoped
+}
+
 func (p *NativePage) buildWorkspacePrivateRightPanel(c *ui.Context) {
 	v := &p.companions
 	ps := &v.privatePanel
@@ -555,7 +590,7 @@ func (p *NativePage) buildWorkspacePrivateRightPanel(c *ui.Context) {
 	t := c.Theme()
 	pl := theme.Of(c)
 	bot := p.botState()
-	overview := bot.overview
+	overview := p.visibleBotOverview()
 
 	ui.Box(c.Key("private-panel-divider")).Width(1).FillHeight().Background(t.Border.Alpha(.6))
 	ui.Column(c.Key("private-right-panel")).Label("Bot activity right panel").Width(groupRightPanelWidth).Shrink(0).FillHeight().Gap(0).Children(func() {
@@ -571,7 +606,7 @@ func (p *NativePage) buildWorkspacePrivateRightPanel(c *ui.Context) {
 				p.buildPrivatePanelTabButton(c, privatePanelTabWorkers, "协作", kiticon.Users, activeWorkers, kit.BadgeAccent)
 			}
 			if p.api().Attention() != nil {
-				p.buildPrivatePanelTabButton(c, privatePanelTabTodos, "待办", kiticon.Task, ps.attention.OwnerTurnCount, kit.BadgeDanger)
+				p.buildPrivatePanelTabButton(c, privatePanelTabTodos, "待办", kiticon.Task, p.privateAttention().OwnerTurnCount, kit.BadgeDanger)
 			}
 			ui.Spacer(c)
 			kit.IconButton(c, kiticon.Refresh, "Refresh bot activity panel", kit.IconButtonProps{
@@ -639,10 +674,10 @@ func (p *NativePage) buildPrivatePanelTabButton(c *ui.Context, tab, label string
 
 func (p *NativePage) buildPrivatePanelWorkersTab(c *ui.Context) {
 	bot := p.botState()
-	overview := bot.overview
+	overview := p.visibleBotOverview()
 	t := c.Theme()
 	pl := theme.Of(c)
-	hasLead := p.botLeadSessionID() != ""
+	hasLead := overview.LeadSessionID != ""
 
 	// Compact controls strip: auto-wake + stop all when active.
 	if hasLead {
@@ -727,15 +762,15 @@ func (p *NativePage) buildPrivatePanelWorkersTab(c *ui.Context) {
 }
 
 func (p *NativePage) buildPrivatePanelAttentionTab(c *ui.Context) {
-	ps := &p.companions.privatePanel
+	attention := p.privateAttention()
 	t := c.Theme()
 	pl := theme.Of(c)
 
-	if len(ps.attention.Items) == 0 {
+	if len(attention.Items) == 0 {
 		kit.EmptyState(c, kit.EmptyStateProps{Key: "private-att-empty", Icon: kiticon.Check, Title: "无待办"}).Margin(20, 0, 0, 0)
 		return
 	}
-	for _, item := range ps.attention.Items {
+	for _, item := range attention.Items {
 		item := item
 		ui.Column(c.Key("patt-card-" + item.ID)).FillWidth().Padding(10).Gap(6).Radius(theme.RadiusCard).
 			Background(theme.UI(pl.Subtle)).Children(func() {
