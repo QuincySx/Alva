@@ -199,7 +199,7 @@ func (s *HubService) writeRoundHandoffs(ctx context.Context, sb *strings.Builder
 		return hub.ErrCompanionConflict
 	}
 	if r.NextMember+1 < len(r.Members) {
-		fmt.Fprintf(sb, "Keep the handoff within %d bytes. For a long reply, end with one '交接：' or 'Handoff:' line covering result, blockers and evidence references.\n", summaryLimit)
+		fmt.Fprintf(sb, "Keep the handoff within %d bytes. Leave short answers in the requested format without a handoff label. Only for a longer reply, end with one '交接：' or 'Handoff:' line covering result, blockers and evidence references.\n", summaryLimit)
 	}
 	if count == 0 {
 		return nil

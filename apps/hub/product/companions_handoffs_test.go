@@ -58,6 +58,10 @@ func TestCompanionHandoffAfterUncertainPublication(t *testing.T) {
 				t.Fatal("continuation lost or replayed work", len(prompts), err)
 			}
 			for i, prompt := range prompts {
+				wantHandoff := mode != hub.CompanionContextIndependent && i+1 < len(prompts)
+				if strings.Contains(prompt, "short answers in the requested format") != wantHandoff {
+					t.Fatal("handoff prompt must preserve terse reply formats", i)
+				}
 				if strings.Count(prompt, "核对清单") != 1 || strings.Contains(prompt, "原始结果") {
 					t.Fatal("unexpected full reply or repeated request", i)
 				}
