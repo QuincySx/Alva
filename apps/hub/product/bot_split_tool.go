@@ -123,7 +123,7 @@ func (t *TeamTool) executeReview(ctx context.Context, e abi.ToolExecutionContext
 		return nil, err
 	}
 	if t.reply != nil {
-		t.reply.accepted(target.reviewTeam, e, a)
+		t.reply.accepted(target.reviewTeam, e, a, name)
 	}
 	return map[string]string{"status": "answered", "check_id": a.CheckID}, nil
 }

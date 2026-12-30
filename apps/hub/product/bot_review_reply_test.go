@@ -19,7 +19,7 @@ func TestBotReviewReplyRequiresMatchingTurnAndLastReceipt(t *testing.T) {
 			ctx := t.Context()
 			rt := abi.RuntimeContext{InvocationSessionID: r.native, RunID: "run"}
 			if mode != "unapproved" {
-				r.accepted(key, abi.ToolExecutionContext{RunID: rt.RunID, CallID: "call"}, teamArgs{Action: "guide", CheckID: "one", Body: "check sample"})
+				r.accepted(key, abi.ToolExecutionContext{RunID: rt.RunID, CallID: "call"}, teamArgs{Action: "guide", CheckID: "one", Body: "check sample"}, "name")
 			}
 			call := wire.ContentBlock{Kind: wire.ContentToolCall, ToolCall: &wire.ToolCall{ID: "call", Name: "hub_team"}}
 			result, e := teamResult("call", map[string]string{"status": "answered", "check_id": "one"})
@@ -69,6 +69,62 @@ func TestBotReviewReplyRequiresMatchingTurnAndLastReceipt(t *testing.T) {
 				}
 			} else if !paid || len(emitted) != 0 {
 				t.Fatal("unexpected reuse", paid, emitted)
+			}
+		})
+	}
+}
+
+func TestBotReviewReplyAllOrNothingAcrossWorkers(t *testing.T) {
+	for _, mode := range []string{"accepted", "partial", "refused", "missing", "wrong-id", "unrelated", "duplicate"} {
+		t.Run(mode, func(t *testing.T) {
+			r := &reviewReply{split: &botSplitChat{}, native: "session"}
+			rt := abi.RuntimeContext{InvocationSessionID: r.native, RunID: "work"}
+			req := abi.ModelRequest{Messages: []wire.Message{{Role: wire.RoleAssistant}}}
+			for _, id := range []string{"red", "blue"} {
+				call := wire.ToolCall{ID: id, Name: "hub_team"}
+				got, err := teamResult(id, map[string]string{"status": "answered", "check_id": "check-" + id})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if id == "blue" {
+					switch mode {
+					case "refused":
+						got.IsError = true
+					case "wrong-id":
+						got.CallID = "red"
+					case "unrelated":
+						call.Name = "other"
+					case "duplicate":
+						call.ID = "red"
+					}
+				}
+				req.Messages[0].Content = append(req.Messages[0].Content, wire.ContentBlock{Kind: wire.ContentToolCall, ToolCall: &call})
+				if mode != "missing" || id != "blue" {
+					req.Messages = append(req.Messages, wire.Message{Role: wire.RoleTool, Content: []wire.ContentBlock{{Kind: wire.ContentToolResult, ToolResult: &got}}})
+				}
+			}
+			// Approvals may resolve in a different order from the model calls.
+			for _, id := range []string{"blue", "red"} {
+				if mode == "partial" && id == "blue" {
+					continue
+				}
+				r.accepted(reviewTeam{"lead", "team"}, abi.ToolExecutionContext{RunID: rt.RunID, CallID: id}, teamArgs{CheckID: "check-" + id, Body: "use " + id}, id)
+			}
+			var text string
+			sent := false
+			err := r.WrapModel(t.Context(), rt, req, func(c wire.StreamChunk) error { text += c.Text; return nil }, func(context.Context, abi.RuntimeContext, abi.ModelRequest, func(wire.StreamChunk) error) error {
+				sent = true
+				return nil
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if mode == "accepted" {
+				if sent || text != "red · use red\n\nblue · use blue" {
+					t.Fatalf("unnecessary request=%t, reply=%q", sent, text)
+				}
+			} else if !sent || text != "" {
+				t.Fatalf("partial batch reused, reply=%q", text)
 			}
 		})
 	}
