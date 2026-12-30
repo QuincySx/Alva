@@ -609,3 +609,131 @@ func TestWorkspaceBotScreenshots(t *testing.T) {
 	view.Frame()
 	saveBotTestPNG(t, view, dir, "automations-populated-dark.png")
 }
+
+func TestWorkspaceBotTaskReviewers(t *testing.T) {
+	p, s, lead, _ := botPageFixture(t)
+	ctx := t.Context()
+	team, err := s.Teams.Store.CreateTeam(ctx, lead.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	enqueue := func(name string, a hub.WorkerAssignment) string {
+		w, e := s.AddWorker(ctx, lead.ID, team.Team.ID, name, s.DefaultTarget, true)
+		if e != nil {
+			t.Fatal(e)
+		}
+		job, e := s.EnqueueWorkerAssignment(ctx, lead.ID, team.Team.ID, w.ID, a)
+		if e != nil {
+			t.Fatal(e)
+		}
+		return job.ID
+	}
+	tech := enqueue("CTO", hub.WorkerAssignment{Scope: "核对构建配额", Supervise: true, ReviewCount: 2})
+	budget := enqueue("CFO", hub.WorkerAssignment{Scope: "核对本期单价", Supervise: true, ReviewCount: 1})
+	enqueue("构建员", hub.WorkerAssignment{Scope: "按获准配额生成清单", Checkpoint: "交一张样例", SupervisorTaskID: tech})
+	enqueue("核价员", hub.WorkerAssignment{Scope: "核实采购价格", Checkpoint: "交一张样例", SupervisorTaskID: budget})
+	enqueue("监控员", hub.WorkerAssignment{Scope: "生成监控规则", Checkpoint: "交一张样例", SupervisorTaskID: tech})
+	view := workspaceShellTester(p, 1360, 924)
+	if err := view.Click("Switch to Bot 团队"); err != nil {
+		t.Fatal(err)
+	}
+	settleBotPage(t, view, p, func() bool { return p.botState().loaded && len(p.visibleBotOverview().Workers) == 5 })
+	view.Advance(time.Second)
+	view.Frame()
+	saveSessionScreenshot(t, view, "bot-supervisors.png")
+	if botHeaderStatus(p.visibleBotOverview()) != "待启动" || botOverviewIsActive(p.visibleBotOverview()) {
+		t.Error("not yet started tasks were shown as running or idle")
+	}
+	for _, want := range []string{"主管 · 2 人", "主管 · 1 人", "汇报给 CTO", "汇报给 CFO", "待启动"} {
+		if !view.HasText(want) {
+			t.Errorf("missing review assignment %q", want)
+		}
+	}
+	for _, id := range []string{tech, budget} {
+		if strings.Contains(strings.Join(view.Texts(), "/"), id) {
+			t.Fatal("displayed internal task id")
+		}
+	}
+	for _, pair := range [][2]string{{"CTO", "构建员"}, {"CTO", "监控员"}, {"CFO", "核价员"}} {
+		parent, ok := view.Find("Worker " + pair[0])
+		child, found := view.Find("Worker " + pair[1])
+		if !ok || !found || child.Y <= parent.Y {
+			t.Errorf("wrong parent for %v: %+v/%+v", pair, parent, child)
+		}
+	}
+	if s.Runtime.SessionActive(lead.ID) || s.Delegation.State(lead.ID).WakesUsed != 0 {
+		t.Fatal("opening a roster must not start a run")
+	}
+}
+
+func TestPrivateBotTaskReviewers(t *testing.T) {
+	p, s, _, root := botPageFixture(t)
+	ctx := t.Context()
+	bot, e := s.SaveCompanionProfile(ctx, hub.CompanionProfile{OwnerID: hub.LocalCompanionOwner, Name: "项目总助", Role: "调度和确认进度", Enabled: true, Workspace: root, Target: s.DefaultTarget, PermissionPolicy: hub.PermissionAsk}, 0)
+	if e != nil {
+		t.Fatal(e)
+	}
+	binding, e := s.OpenCompanion(ctx, bot.OwnerID, bot.ID, true)
+	if e != nil {
+		t.Fatal(e)
+	}
+	lead := binding.SessionID
+	team, a, b := workerThreadFixture(t, s, lead)
+	manager, e := s.EnqueueWorkerAssignment(ctx, lead, team.ID, b.ID, hub.WorkerAssignment{Scope: "核对本组出库数量", Supervise: true, ReviewCount: 1})
+	if e != nil {
+		t.Fatal(e)
+	}
+	if _, e = s.EnqueueWorkerAssignment(ctx, lead, team.ID, a.ID, hub.WorkerAssignment{Scope: "按核准数量准备出库清单", SupervisorTaskID: manager.ID, Checkpoint: "首条样例"}); e != nil {
+		t.Fatal(e)
+	}
+	v := &p.companions
+	v.loaded = true
+	v.profiles = []hub.CompanionProfile{bot}
+	p.setPane("companions")
+	p.selectWorkspaceCompanion(bot)
+	view := workspaceShellTester(p, 1300, 818)
+	settleBotPage(t, view, p, func() bool { return !v.busy && p.selected == lead && !p.busy })
+	if e = view.Click("Toggle bot activity panel"); e != nil {
+		t.Fatal(e)
+	}
+	settleBotPage(t, view, p, func() bool { return !v.privatePanel.loading && len(p.visibleBotOverview().Workers) == 2 })
+	for _, width := range []int{1300, 846} {
+		view.SetSize(width, 760)
+		view.Advance(time.Second)
+		view.Frame()
+		name := "bot-review-team.png"
+		if width == 846 {
+			name = "bot-review-team-narrow.png"
+		}
+		saveSessionScreenshot(t, view, name)
+		if !view.HasText("主管 · 1 人") || !view.HasText("汇报给 "+b.Name) {
+			t.Errorf("no reporting relationship in width %d", width)
+		}
+		manager, ok := view.Find("Message worker " + b.Name)
+		worker, found := view.Find("Message worker " + a.Name)
+		if !ok || !found || manager.Y >= worker.Y || manager.X != worker.X {
+			t.Errorf("private worker controls unaligned: %+v / %+v", manager, worker)
+		}
+	}
+	if e = view.Click("Message worker " + a.Name); e != nil {
+		t.Fatal(e)
+	}
+	settleBotPage(t, view, p, func() bool { return v.privatePanel.thread != nil && v.privatePanel.thread.writable() })
+	if v.privatePanel.thread.addr.worker != a.ID || p.selected != lead || s.Runtime.HasActive() {
+		t.Fatal("grouping changed worker identity or started a run")
+	}
+}
+
+func TestReviewAssignmentRowsDoNotReparentOldTasks(t *testing.T) {
+	workers := []product.BotWorkerItem{
+		{ID: "old", SupervisorTaskID: "prior", Name: "旧审单"},
+		{ID: "report", SupervisorTaskID: "current", Name: "新审单"},
+		{ID: "regular", Name: "其他任务"},
+		{ID: "manager", TaskID: "current", Name: "财务", Supervise: true},
+		{ID: "same-name", TaskID: "another", Name: "财务", Supervise: true},
+	}
+	rows := reviewAssignmentRows(workers)
+	if len(rows) != len(workers) || rows[0].ID != "old" || rows[0].child || strings.Contains(rows[0].review, "财务") || rows[1].ID != "regular" || rows[1].review != "" || rows[2].ID != "manager" || rows[3].ID != "report" || !rows[3].child || rows[4].ID != "same-name" || rows[4].review != "主管" || workers[1].ID != "report" {
+		t.Errorf("unexpected review hierarchy %+v", rows)
+	}
+}

@@ -755,19 +755,21 @@ func (p *NativePage) buildPrivatePanelWorkersTab(c *ui.Context) {
 		return
 	}
 
-	for _, w := range overview.Workers {
-		w := w
+	for _, row := range reviewAssignmentRows(overview.Workers) {
+		w := row.BotWorkerItem
 		badgeText, badgeTone := botWorkerStatusBadge(w)
 		ui.Column(c.Key("pw-card-" + w.ID)).FillWidth().Padding(10).Gap(6).Radius(theme.RadiusCard).
 			Background(theme.UI(pl.Subtle)).Children(func() {
 			ui.Row(c.Key("pw-head-" + w.ID)).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
 				kit.Badge(c, badgeText, kit.BadgeProps{Tone: badgeTone, Key: "st-" + w.ID}).AlignSelf(ui.Center)
 				ui.Text(c, w.Name).FontSize(workspaceFontBody).FontWeight(theme.FontWeightStrong).TextColor(t.Text).SingleLine().Grow(1).MinWidth(0).Tooltip(w.Name)
-				if w.EngineID != "" {
+				if row.review != "" {
+					kit.Text(c, row.review, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, SingleLine: true, Key: "review"}).MinWidth(0).MaxWidth(124).Shrink(1).Tooltip(strings.TrimSpace(row.review + "  " + w.Route))
+				} else if w.EngineID != "" {
 					kit.Text(c, w.EngineID, kit.TextProps{Role: kit.RoleMono, Tone: kit.ToneSecondary, SingleLine: true})
 				}
 			})
-			if snippet := strings.TrimSpace(w.Snippet); snippet != "" {
+			if snippet := strings.TrimSpace(w.Snippet); snippet != "" && snippet != strings.TrimSpace(w.Error) {
 				ui.Text(c, snippet).FontSize(workspaceFontCaption).TextColor(t.TextMuted).Wrap().FillWidth()
 			}
 			if w.Error != "" {

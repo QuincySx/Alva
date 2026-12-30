@@ -451,7 +451,18 @@ func botHeaderStatus(overview product.BotOverviewSnapshot) string {
 	if queued {
 		return "排队中"
 	}
+	for _, w := range overview.Workers {
+		if botNeedsStart(w) {
+			return "待启动"
+		}
+	}
 	return "空闲"
+}
+
+// Enqueuing never starts a worker. Keep these out of the running count
+// and never offer Stop for a team consisting only of unstarted tasks.
+func botNeedsStart(w product.BotWorkerItem) bool {
+	return w.TaskStatus == hub.TaskQueued && w.Lifecycle == hub.WorkerActive && !w.PumpActive && w.WaitState == "" && w.BlockedOn == "" && w.Error == ""
 }
 
 func botWorkerStatusBadge(w product.BotWorkerItem) (string, kit.BadgeTone) {
@@ -474,14 +485,16 @@ func botWorkerStatusBadge(w product.BotWorkerItem) (string, kit.BadgeTone) {
 		return "等待", kit.BadgeWarning
 	case w.PumpActive || w.TaskStatus == hub.Running:
 		return "运行中", kit.BadgeAccent
-	case w.TaskStatus == hub.TaskQueued:
-		return "排队", kit.BadgeInfo
+	case botNeedsStart(w):
+		return "待启动", kit.BadgeInfo
 	case w.TaskStatus == engine.Succeeded:
 		return "已完成", kit.BadgeSuccess
 	case w.Lifecycle == hub.WorkerHibernated:
 		return "休眠", kit.BadgeNeutral
 	case w.Lifecycle == hub.WorkerArchived:
 		return "已归档", kit.BadgeNeutral
+	case w.TaskStatus == hub.TaskQueued:
+		return "排队", kit.BadgeInfo
 	default:
 		return "就绪", kit.BadgeNeutral
 	}
@@ -739,6 +752,51 @@ func (p *NativePage) buildWorkspaceBotPending(c *ui.Context, items []product.Wor
 	})
 }
 
+type botReviewRow struct {
+	product.BotWorkerItem
+	review string
+	child  bool
+}
+
+// Group only the bounded current task rows. A new assignment on the same
+// worker must never take over a previous task's reports.
+func reviewAssignmentRows(workers []product.BotWorkerItem) []botReviewRow {
+	supervisors := make(map[string]bool)
+	for _, w := range workers {
+		if w.Supervise && w.TaskID != "" {
+			supervisors[w.TaskID] = true
+		}
+	}
+	children := make(map[string][]product.BotWorkerItem)
+	for _, w := range workers {
+		if !w.Supervise && supervisors[w.SupervisorTaskID] {
+			children[w.SupervisorTaskID] = append(children[w.SupervisorTaskID], w)
+		}
+	}
+	out := make([]botReviewRow, 0, len(workers))
+	for _, w := range workers {
+		if !w.Supervise && supervisors[w.SupervisorTaskID] {
+			continue
+		}
+		row := botReviewRow{BotWorkerItem: w}
+		if w.Supervise {
+			row.review = "主管"
+			if n := len(children[w.TaskID]); n > 0 {
+				row.review = fmt.Sprintf("主管 · %d 人", n)
+			}
+		} else if w.SupervisorTaskID != "" {
+			row.review = "主管核对"
+		}
+		out = append(out, row)
+		if w.Supervise {
+			for _, child := range children[w.TaskID] {
+				out = append(out, botReviewRow{BotWorkerItem: child, review: "汇报给 " + w.Name, child: true})
+			}
+		}
+	}
+	return out
+}
+
 func (p *NativePage) buildWorkspaceBotWorkers(c *ui.Context, workers []product.BotWorkerItem, activeByEngine map[string]int) {
 	pl := theme.Of(c)
 	divider := theme.UI(pl.Border).Alpha(.55)
@@ -774,18 +832,25 @@ func (p *NativePage) buildWorkspaceBotWorkers(c *ui.Context, workers []product.B
 				})
 				return
 			}
-			for i, w := range workers {
-				w := w
+			for i, row := range reviewAssignmentRows(workers) {
+				w := row.BotWorkerItem
 				if i > 0 {
 					ui.Box(c.Key("w-div-" + w.ID)).FillWidth().Height(1).Background(divider)
 				}
 				badgeText, badgeTone := botWorkerStatusBadge(w)
+				indent := float32(theme.Space1)
+				if row.child {
+					indent += theme.Space4
+				}
 				ui.Row(c.Key("worker:"+w.ID)).Label("Worker "+w.Name).FillWidth().
-					Padding(theme.Space2+2, theme.Space1).Gap(theme.Space3).AlignItems(ui.Center).Children(func() {
+					Padding(theme.Space2+2, theme.Space1, theme.Space2+2, indent).Gap(theme.Space3).AlignItems(ui.Center).Children(func() {
 					kit.Badge(c, badgeText, kit.BadgeProps{Tone: badgeTone, Key: "status"}).AlignSelf(ui.Center)
 					ui.Column(c.Key("meta")).Grow(1).MinWidth(0).Gap(2).Children(func() {
 						ui.Row(c.Key("top")).FillWidth().Gap(theme.Space2).AlignItems(ui.Center).Children(func() {
 							kit.Text(c, w.Name, kit.TextProps{Role: kit.RoleBody, Strong: true, SingleLine: true, Key: "name"}).MinWidth(0).Shrink(1).Tooltip(w.Name)
+							if row.review != "" {
+								kit.Text(c, row.review, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, SingleLine: true, Key: "review"}).MinWidth(0).Shrink(1).Tooltip(row.review)
+							}
 							if w.Route != "" {
 								ui.Box(c.Key("route")).MinWidth(0).Shrink(1).Children(func() {
 									kit.Text(c, w.Route, kit.TextProps{Role: kit.RoleMono, Tone: kit.ToneSecondary, SingleLine: true, Key: "t"})
