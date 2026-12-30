@@ -41,7 +41,7 @@ func (t *TeamTool) configuredTargets() []hub.Target {
 
 func (*TeamTool) Name() string { return "hub_team" }
 func (*TeamTool) Description() string {
-	return "Manage visible independent product Workers (not native subagents). digest returns all workers (up to 16) with latest task/pump status in one <8KiB response; wait blocks up to 20s (after_seq, timeout_ms) until digest advances. From digest or list, copy team.id into team_id and workers[].id into worker_id. Both are required for worker actions including resume and stop. routes pages exact configured route identities with absolute target_index for add. create/add/enqueue/edit/cancel/resume/stop/lifecycle require approval. Enqueue persists only; Resume explicitly starts FIFO. No startup replay, automatic bypass, hidden credentials, implicit changed-file/test evidence or parent native-log grants."
+	return "Manage visible independent product Workers (not native subagents). digest returns all workers (up to 16) with latest task/pump status in one <8KiB response; wait blocks up to 20s (after_seq, timeout_ms) until digest advances. From digest or list, copy team.id into team_id and workers[].id into worker_id. Both are required for resume, stop, tasks and read. For read use the task sequence from tasks, not task_id alone. routes pages exact configured route identities with absolute target_index for add. create/add/enqueue/edit/cancel/resume/stop/lifecycle require approval. Enqueue persists only; Resume explicitly starts FIFO. No startup replay, automatic bypass, hidden credentials, implicit changed-file/test evidence or parent native-log grants."
 }
 func (*TeamTool) ParametersSchema() json.RawMessage {
 	return json.RawMessage(`{"type":"object","properties":{"action":{"enum":["list","digest","wait","routes","create","add","tasks","read","enqueue","edit","cancel","resume","stop","active","hibernated","archived","end","send_message","messages"]},"team_id":{"type":"string","maxLength":128},"worker_id":{"type":"string","maxLength":128},"from_worker_id":{"type":"string","maxLength":128},"to_worker_id":{"type":"string","maxLength":128},"name":{"type":"string","maxLength":80},"target_index":{"type":"integer","minimum":0,"maximum":16387},"workspace":{"type":"string","maxLength":4096},"companion_id":{"type":"string","maxLength":128},"task_id":{"type":"string","maxLength":128},"scope":{"type":"string","maxLength":16384},"claims":{"type":"array","maxItems":16,"items":{"type":"object","properties":{"path":{"type":"string","maxLength":1024},"write":{"type":"boolean"}},"required":["path","write"],"additionalProperties":false}},"depends_on":{"type":"array","maxItems":16,"items":{"type":"string","maxLength":128}},"topic":{"type":"string","maxLength":120},"body":{"type":"string","maxLength":4096},"after":{"type":"integer","minimum":0},"after_seq":{"type":"integer","minimum":0},"timeout_ms":{"type":"integer","minimum":0,"maximum":20000},"sequence":{"type":"integer","minimum":1},"offset":{"type":"integer","minimum":0}},"required":["action"],"additionalProperties":false}`)
@@ -197,7 +197,9 @@ func (t *TeamTool) Execute(ctx context.Context, e abi.ToolExecutionContext, call
 		return wire.ToolResult{}, err
 	}
 	if err = a.validateTarget(); err != nil {
-		return wire.ToolResult{}, err
+		// No approval was requested and no tool ran. Let the model supply
+		// the missing fields without repeating any successful action.
+		return wire.ToolResult{}, &abi.ToolFailedError{Reason: err.Error()}
 	}
 	if err = t.Guard.Authorize(ctx, e, call, t.DescribeEffect(call)); err != nil {
 		return wire.ToolResult{}, err
@@ -285,7 +287,7 @@ func (t *TeamTool) Execute(ctx context.Context, e abi.ToolExecutionContext, call
 		}{entries, page.Next, page.HasMore, t.Service.Teams.Status(a.WorkerID)}
 	case "read":
 		if a.Sequence == 0 || a.Offset < 0 {
-			return wire.ToolResult{}, errors.New("selected sequence and nonnegative UTF-8 offset required")
+			return wire.ToolResult{}, &abi.ToolFailedError{Reason: "read requires a positive sequence from tasks and a nonnegative UTF-8 offset"}
 		}
 		page, e := store.WorkerTasks(ctx, t.ProductID, a.TeamID, a.WorkerID, a.Sequence-1, 1)
 		if e != nil {

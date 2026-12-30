@@ -82,12 +82,14 @@ func TestTeamToolActualBindingAndFailClosedMutation(t *testing.T) {
 		{`{"action":"stop","team_id":"team-1","worker_id":" "}`, "worker_id"},
 		{`{"action":"enqueue","team_id":"team-1","scope":"inspect"}`, "worker_id"},
 		{`{"action":"cancel","team_id":"team-1","worker_id":"worker-1"}`, "task_id"},
+		{`{"action":"read","team_id":"team-1","worker_id":"worker-1","task_id":"task-1"}`, "sequence"},
 		{`{"action":"end"}`, "team_id"},
 	} {
 		input := call
 		input.Arguments = []byte(tc.args)
 		_, err := tool.Execute(ctx, execution, input)
-		if err == nil || !strings.Contains(err.Error(), tc.field) || approvals != 0 {
+		var correctable *abi.ToolFailedError
+		if !errors.As(err, &correctable) || !strings.Contains(err.Error(), tc.field) || approvals != 0 {
 			t.Fatalf("incomplete target reached approval or lacked %s guidance: approvals=%d err=%v", tc.field, approvals, err)
 		}
 	}
