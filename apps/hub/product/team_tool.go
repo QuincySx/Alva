@@ -192,7 +192,12 @@ func (a teamArgs) assignment() (hub.WorkerAssignment, error) {
 		BriefPattern: a.BriefPattern, Supervise: a.Supervise, ReviewCount: a.ReviewCount, SupervisorTaskID: a.SupervisorTaskID,
 	}
 	if a.Action == "enqueue_review" {
-		if assignment.RequiresReview() || len(a.Claims) != 0 || len(a.DependsOn) != 0 {
+		// The roster is authoritative. Accept a redundant supervisor flag
+		// or matching count as an assertion, never as a second assignment.
+		if a.ReviewCount != 0 && a.ReviewCount != len(a.Reports) {
+			return assignment, errors.New("review_count must match the number of reports or be omitted")
+		}
+		if a.Checkpoint != "" || a.BriefPattern != "" || a.SupervisorTaskID != "" || len(a.Claims) != 0 || len(a.DependsOn) != 0 {
 			return assignment, errors.New("enqueue_review: use team_id, worker_id (supervisor), scope and reports only. Put each checkpoint and optional claims inside reports. Review count and links are automatic")
 		}
 		return assignment, a.reviewPlan().Validate()
